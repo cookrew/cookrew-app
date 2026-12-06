@@ -83,7 +83,7 @@ func p1Btn(c *ui.Context, k Ink, label, tone string, disabled bool, do func()) u
 	}
 	switch tone {
 	case "primary":
-		b = ui.Row(c).Height(29).Padding(0, 10).AlignItems(ui.Center).Background(k.Gold).Border(2, k.Rule).Shadow(2, 2, 0, 0, k.Rule).Label(label).Children(func() { text(k.Ink, true) })
+		b = ui.Row(c).Height(29).Padding(0, 10).AlignItems(ui.Center).Background(k.Gold).Border(2, k.Rule).Shadow(2, 2, 0, 0, k.shadow(k.Rule)).Label(label).Children(func() { text(k.Ink, true) })
 	case "ghost":
 		b = ui.Row(c).Height(29).Padding(0, 10).AlignItems(ui.Center).Background(k.Card).Border(2, k.Rule).Label(label).Children(func() { text(k.InkSoft, false) })
 	default:

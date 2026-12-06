@@ -251,7 +251,7 @@ func (s *Store) waitCardLook(c *ui.Context, k Ink, a FleetAgent, v *waitView, ma
 	ch := v.choice
 	const cw = 340.0
 	card := ui.Column(c).Width(cw).Padding(10, 12, 12, 12).Gap(8).
-		Background(k.Card).Radius(14).Border(1, k.Hair2).Shadow(0, 14, 36, 0, k.Shadow).Clip()
+		Background(k.Card).Radius(k.R(14)).Border(1, k.Hair2).Shadow(0, 14, 36, 0, k.shadow(k.Shadow)).Clip()
 	if maxH > 0 {
 		card.MaxHeight(maxH)
 	}
@@ -268,7 +268,7 @@ func (s *Store) waitCardLook(c *ui.Context, k Ink, a FleetAgent, v *waitView, ma
 			// ✓ and – just before the ×, as round as it (owner 12-05: read, later, close).
 			ui.Row(c).Gap(m17ButtonGap).Margin(-4, -6, 0, 0).AlignSelf(ui.Start).Children(func() {
 				s.m17HitlButtons(c, k, hitl, m17WaitX)
-				ui.Box(c).Size(28, 28).Radius(8).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+				ui.Box(c).Size(28, 28).Radius(k.R(8)).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 					ui.Text(c, "×").Font(Mono).FontSize(18).LineHeight(1).TextColor(k.Muted).Translate(0, -1)
 				}).Key("bar-wait-x").Label("Close " + a.Name + "'s card").OnClick(s.m17BarClose)
 			})
@@ -375,7 +375,7 @@ func (s *Store) m17AwayCard(c *ui.Context, k Ink, b *m17BarCard, face rect, w, h
 	}
 	// .cr-pet-card.zv-away-card: 280 wide, 12/14 in, its parts 8 apart (a flex column: no margin collapses).
 	card := At(ui.Column(c).Width(280).ZIndex(55).Padding(12, 14).Gap(8).
-		Background(k.Card).Radius(14).Border(1, k.Hair2).Shadow(0, 14, 36, 0, k.Shadow).
+		Background(k.Card).Radius(k.R(14)).Border(1, k.Hair2).Shadow(0, 14, 36, 0, k.shadow(k.Shadow)).
 		Opacity(map[bool]float32{true: 1, false: 0}[shown]).IgnoreInput(!shown).Children(func() {
 		if a.hitl != nil {
 			ui.Row(c).Absolute().Top(6).Right(6).Gap(m17ButtonGap).ZIndex(2).Children(func() {
@@ -410,7 +410,7 @@ func (s *Store) m17AwayCard(c *ui.Context, k Ink, b *m17BarCard, face rect, w, h
 			steadyGap(c)
 		}
 		// .zv-away-open: the way there, the card's width, 32 high, on its 1.5 ink edge (drawn 1 at ×1).
-		ui.Box(c).FillWidth().Height(32).Margin(10, 0, 0, 0).Border(1, k.Ink).Radius(8).Background(k.Paper).
+		ui.Box(c).FillWidth().Height(32).Margin(10, 0, 0, 0).Border(1, k.Ink).Radius(k.R(8)).Background(k.Paper).
 			AlignItems(ui.Center).Justify(ui.Center).Key("bar-away-open").Label(openWord).OnClick(a.open).Children(func() {
 			ui.Text(c, openWord).Font(Mono).FontSize(12).FontWeight(600).TextColor(openCol).NoWrap().Translate(0, -1)
 		})
@@ -482,8 +482,8 @@ func (s *Store) m17BarItem(c *ui.Context, k Ink, b *m17BarCard, face rect, w, h 
 	}
 	cardH := b.p4H
 	x, y := m17BarSpot(face, p4ItemCardW, cardH, w, s.m17BarFloor(h, w), 0)
-	card := At(ui.Column(c).Width(p4ItemCardW).ZIndex(55).Padding(14).Gap(12).Background(k.Card).Radius(14).
-		Border(1, k.Hair2).Shadow(0, 14, 36, 0, k.Shadow).Opacity(map[bool]float32{true: 1, false: 0}[cardH > 0]).IgnoreInput(cardH == 0).Children(func() {
+	card := At(ui.Column(c).Width(p4ItemCardW).ZIndex(55).Padding(14).Gap(12).Background(k.Card).Radius(k.R(14)).
+		Border(1, k.Hair2).Shadow(0, 14, 36, 0, k.shadow(k.Shadow)).Opacity(map[bool]float32{true: 1, false: 0}[cardH > 0]).IgnoreInput(cardH == 0).Children(func() {
 		s.p4ItemCard(c, k, it, crew, petControls{
 			Open:  func() { s.m17BarClose(); s.m17BarGoTo("item", art.ID, b.Away) },
 			Close: s.m17BarClose,

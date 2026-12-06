@@ -157,7 +157,7 @@ func (s *Store) eventToastCard(c *ui.Context, k Ink, t *eventToast, showWs bool,
 				border = fg
 			}
 			ui.Box(c).Size(26, 26).Radius(k.R(13)).InsetShadow(0, 0, 0, 1, border).Background(bg).Shrink(0).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-				CrGlyph(c, meta.Icon, fg, 13)
+				k.CrGlyph(c, meta.Icon, fg, 13)
 			})
 		}
 		body := width - 26 - 26 - 10

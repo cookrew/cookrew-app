@@ -9,8 +9,8 @@ import "github.com/egoist/mygo/ui"
 // these: the import sheet, its gate, the unlock sheets, the sandbox share.
 
 // gsLift is the ink skin's --lift: a hairline drop and a long soft one.
-func gsLift(e ui.Element) ui.Element {
-	return e.Shadow(0, 1, 2, 0, ui.RGBA(40, 30, 15, .06)).Shadow(0, 10, 28, 0, ui.RGBA(40, 30, 15, .1))
+func gsLift(k Ink, e ui.Element) ui.Element {
+	return e.Shadow(0, 1, 2, 0, k.shadow(ui.RGBA(40, 30, 15, .06))).Shadow(0, 10, 28, 0, k.shadow(ui.RGBA(40, 30, 15, .1)))
 }
 
 // gsSheet is .gs-scrim.cr-sheet + .gs-sheet(.gs-small).cr-sheet: the ink
@@ -28,9 +28,7 @@ func gsSheet(c *ui.Context, k Ink, w, h, width float32, z int, label string, dis
 	scrim.Children(func() {
 		sheet := ui.Column(c).Width(width).MaxHeight(h*.9).Padding(22, 24).Background(k.Card).Border(1, k.Hair2).Radius(k.R(12)).
 			Attach(ui.AnchorCenter, ui.AnchorCenter).OnClick(func() {}).Role(ui.RoleDialog).Label(label)
-		if !k.squareChrome() {
-			sheet = gsLift(sheet)
-		}
+		sheet = gsLift(k, sheet)
 		sheet.Children(func() {
 			ui.Scroll(c).Width(width - 50).Children(func() {
 				ui.Column(c).Width(width - 50).Children(func() { body(width - 50) })
@@ -97,7 +95,7 @@ func gsButton(c *ui.Context, k Ink, label string, primary, disabled bool, click 
 	b := ui.Box(c).Height(29).Padding(0, 10).AlignItems(ui.Center).Justify(ui.Center).Background(bg).Border(edge, k.Rule).
 		Label(label).Disabled(disabled).OnClick(click)
 	if primary && k.VI == nil {
-		b.Shadow(2, 2, 0, 0, k.Rule)
+		b.Shadow(2, 2, 0, 0, k.shadow(k.Rule))
 	}
 	if k.VI != nil {
 		b = k.raised(b)

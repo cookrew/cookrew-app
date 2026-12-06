@@ -46,13 +46,12 @@ func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
 		ctlW := stageW - 16 - 5 - 6 - 34 - 6 - 6 - 43
 		barBG, barInk := k.Card, k.Hair2
 		if k.darkStrip() {
-			barBG, _ = k.stripColors()
-			barInk = k.Gold
+			barBG, barInk = k.stripBG(), k.Gold
 		}
 		bar := ui.Row(c.Key("stage-dock-narrow")).Absolute().Bottom(dockBottom).Left(8).Right(8).Height(44).Padding(0, 6, 0, 5).Gap(6).AlignItems(ui.Center).
 			Background(barBG).Radius(k.R(22)).InsetShadow(0, 0, 0, 1, barInk)
 		if !k.darkStrip() {
-			bar = bar.Shadow(0, 8, 24, 0, k.Shadow)
+			bar = bar.Shadow(0, 8, 24, 0, k.shadow(k.Shadow))
 		}
 		bar.Children(func() {
 			back := ui.Box(c).Size(34, 34).Radius(k.R(17)).Background(k.Paper).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
@@ -81,14 +80,13 @@ func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
 		Draw(func(_ *ui.Painter, r ui.Rect) { s.p6.rowX, s.p6.rowW = r.X, r.W }).Children(func() {
 		barBG, barInk := k.Card, k.Hair2
 		if k.darkStrip() {
-			barBG, _ = k.stripColors()
-			barInk = k.Gold
+			barBG, barInk = k.stripBG(), k.Gold
 		}
 		bar := ui.Row(c).Height(dockH).Padding(0, 6).Gap(10).AlignItems(ui.Center).Background(barBG).Radius(k.R(999)).
 			InsetShadow(0, 0, 0, 1, barInk).
 			Draw(func(_ *ui.Painter, r ui.Rect) { s.p6.navX = s.p6.rowX + (s.p6.rowW-r.W)/2 })
 		if !k.darkStrip() {
-			bar = bar.Shadow(0, 8, 24, 0, k.Shadow)
+			bar = bar.Shadow(0, 8, 24, 0, k.shadow(k.Shadow))
 		}
 		bar.Children(func() {
 			// Back: one stop out.
@@ -140,7 +138,7 @@ func (s *Store) attentionStack(c *ui.Context, k Ink, faces []p6Face) {
 			defer func() { s.p6.bake = 0 }()
 			for i, f := range faces {
 				// A paper coin with a 1.5 hairline, the next 10 over it (bar-groups.css · .zv-gf).
-				el := ui.Box(c).Absolute().Left(float32(i)*step).Top(0).Size(24, 24).Radius(12).Background(k.Paper).Border(s.p6Border(1.5), k.Hair2)
+				el := ui.Box(c).Absolute().Left(float32(i)*step).Top(0).Size(24, 24).Radius(k.R(12)).Background(k.Paper).Border(s.p6Border(1.5), k.Hair2)
 				if e := f.remote; e != nil {
 					key := m17RemoteFaceKey(e.MachineID, e.AgentID)
 					label := m17RemoteAgentLabel(*e)
@@ -211,7 +209,7 @@ func (s *Store) p6FaceAt(c *ui.Context, face func()) {
 
 // p6Dot is the waiting face's dot (bar-groups.css · .zv-gf-dot): 7 across, 2 past its top right, ringed in paper.
 func p6Dot(c *ui.Context, k Ink) {
-	ui.Box(c).Absolute().Right(-2).Top(-2).Size(7, 7).Radius(3.5).Background(k.Wait).Shadow(0, 0, 0, 1.5, k.Paper).IgnoreInput(true)
+	ui.Box(c).Absolute().Right(-2).Top(-2).Size(7, 7).Radius(k.R(3.5)).Background(k.Wait).Shadow(0, 0, 0, 1.5, k.shadow(k.Paper)).IgnoreInput(true)
 }
 
 // m17ArtifactFaces is the artifacts group's stack: what agents changed and no
@@ -236,10 +234,10 @@ func (s *Store) m17ArtifactFaces(c *ui.Context, k Ink, shown []m17Artifact, remo
 				if j < len(shown) {
 					a := shown[j]
 					label := map[bool]string{true: "Browser", false: "Note"}[a.Kind == "browser"] + ": " + a.Title + ", " + a.WorkspaceName + ", new"
-					el := ui.Box(c).Absolute().Left(float32(i)*istep).Top(0).Size(36, 24).Radius(4).
+					el := ui.Box(c).Absolute().Left(float32(i)*istep).Top(0).Size(36, 24).Radius(k.R(4)).
 						Clip().Key("bar-item-face-" + a.ID).Label(label)
 					if a.Kind != "note" {
-						el.Shadow(0, 1, 4, 0, ui.RGBA(0, 0, 0, 0.18)) // a note's clip takes its shadow (p6ItemPage)
+						el.Shadow(0, 1, 4, 0, k.shadow(ui.RGBA(0, 0, 0, 0.18))) // a note's clip takes its shadow (p6ItemPage)
 					}
 					el.OnClick(func() { s.m17TapItem(a) })
 					el.Draw(func(_ *ui.Painter, r ui.Rect) {
@@ -252,10 +250,10 @@ func (s *Store) m17ArtifactFaces(c *ui.Context, k Ink, shown []m17Artifact, remo
 				e := remote[j-len(shown)]
 				key := m17RemoteFaceKey(e.MachineID, e.ID)
 				label := m17RemoteItemLabel(e)
-				el := ui.Box(c).Absolute().Left(float32(i)*istep).Top(0).Size(36, 24).Radius(4).
+				el := ui.Box(c).Absolute().Left(float32(i)*istep).Top(0).Size(36, 24).Radius(k.R(4)).
 					Key("ritem-face-" + key).Label(label).Tooltip(strings.ReplaceAll(label, ", ", " · "))
 				if e.Kind != "note" {
-					el.Shadow(0, 1, 4, 0, ui.RGBA(0, 0, 0, 0.18)) // a note's clip takes its shadow (p6ItemPage)
+					el.Shadow(0, 1, 4, 0, k.shadow(ui.RGBA(0, 0, 0, 0.18))) // a note's clip takes its shadow (p6ItemPage)
 				}
 				el.OnClick(func() { s.m17BarOpenRemote("item", key, e.MachineID, e.ID, s.m17.face[key], s.m17.faceSeen[key], e.At) })
 				el.Draw(func(_ *ui.Painter, r ui.Rect) {
@@ -276,11 +274,11 @@ func (s *Store) m17ArtifactFaces(c *ui.Context, k Ink, shown []m17Artifact, remo
 // note's sheet.
 func p6ItemPage(c *ui.Context, k Ink, id, kind string) {
 	if kind == "browser" {
-		ui.Column(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Background(k.GlassCard()).Radius(4).Children(func() {
+		ui.Column(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Background(k.GlassCard()).Radius(k.R(4)).Children(func() {
 			ui.Box(c).Height(5).Background(tintOf(id))
 		})
 		// .zv-th::before: the hairline over the picture, inset 1px at its radius.
-		ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Radius(4).InsetShadow(0, 0, 0, 1, k.Hair2).IgnoreInput(true)
+		ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Radius(k.R(4)).InsetShadow(0, 0, 0, 1, k.Hair2).IgnoreInput(true)
 		return
 	}
 	// .zv-th.note: the card's paper at the face's radius 4, clipped at a 10px

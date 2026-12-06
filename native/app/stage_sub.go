@@ -165,7 +165,7 @@ func (s *Store) subagentSheet(c *ui.Context, k Ink, parent *FleetAgent, card dec
 		s.pickSub(nil)
 		return
 	}
-	At(ui.Box(c).Size(f(sw), f(sh)).Background(k.Card).Radius(k.R(16)).Border(1, k.Hair2).Shadow(0, 14, 40, 0, k.Shadow).Clip().Children(func() {
+	At(ui.Box(c).Size(f(sw), f(sh)).Background(k.Card).Radius(k.R(16)).Border(1, k.Hair2).Shadow(0, 14, 40, 0, k.shadow(k.Shadow)).Clip().Children(func() {
 		s.p1DeckGrip(c, card.key, f(sw), 78) // the head is the grip (use-deck-swipe.ts · MOUSE_FROM)
 		At(ui.Box(c).Size(46, 46).Children(func() {
 			s.inkFace(c, FaceOf("sub:"+info.ID, parent.Harness, subFace[info.State], false, weightFor(46)), 46, subFace[info.State])
@@ -360,19 +360,19 @@ func (s *Store) subBead(c *ui.Context, k Ink, deck []deckCard, i int, on bool) {
 		d := ui.Rect{X: r.X + (r.W-w)/2, Y: r.Y + 9.5, W: w, H: 5}
 		switch {
 		case card.info.State == "failed":
-			p.Stroke(ui.Rect{X: d.X + 0.6, Y: d.Y + 0.6, W: d.W - 1.2, H: 3.8}, k.Ink, 1.9, 1.2)
+			p.Stroke(ui.Rect{X: d.X + 0.6, Y: d.Y + 0.6, W: d.W - 1.2, H: 3.8}, k.Ink, k.RF(1.9), 1.2)
 		case card.info.State == "done":
 			a := float32(0.35)
 			if on {
 				a = 1
 			}
-			p.Fill(d, k.Ink.Alpha(a), 2.5)
+			p.Fill(d, k.Ink.Alpha(a), k.RF(2.5))
 		default:
 			a := float32(0.7)
 			if on {
 				a = 1
 			}
-			p.Fill(d, k.Wait.Alpha(a), 2.5)
+			p.Fill(d, k.Wait.Alpha(a), k.RF(2.5))
 		}
 	})
 }

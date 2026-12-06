@@ -333,7 +333,7 @@ func (v *castView) viewWith(c *ui.Context, k Ink, label string, w, h float32, ac
 		// page's own input handler takes every press on its box (as the renderer's buttons stop
 		// the pointer reaching the page's handlers), so inside it they never got a click.
 		ui.Row(c).Absolute().Right(8).Bottom(8).Gap(6).AlignItems(ui.Center).ZIndex(3).Children(func() {
-			v.p3FrameKeys(c)
+			v.p3FrameKeys(c, k)
 			if actions != nil {
 				actions()
 			}
@@ -398,7 +398,7 @@ func (v *castView) pageView(c *ui.Context, k Ink, label string, w, h float32) {
 			// No picture yet: the browser's mark and what the line is doing (.browser-frame-loading).
 			ui.Column(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).AlignItems(ui.Center).Justify(ui.Center).Gap(8).Children(func() {
 				ui.Box(c).Size(28, 28).Opacity(0.7).Children(func() {
-					At(CrGlyph(c, "browser", k.Muted, 14), 0, 5)
+					At(k.CrGlyph(c, "browser", k.Muted, 14), 0, 5)
 				})
 				ui.Text(c, Caps(p6StatusText[state])).Font(Mono).FontSize(10).LetterSpacing(1).TextColor(k.InkSoft).NoWrap()
 			})

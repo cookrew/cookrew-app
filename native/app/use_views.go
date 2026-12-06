@@ -48,7 +48,7 @@ func (s *Store) drawLines(c *ui.Context, k Ink, w float32, ls []uline, h lineHoo
 		case "error":
 			ui.Text(c, l.Text).Font(Sans).FontSize(12).LineHeight(1.4).TextColor(k.Seal).Wrap().Width(w).Label("alert: " + l.Text)
 		case "words":
-			ui.Box(c).Width(w).Padding(8, 10).Radius(6).Background(k.Paper2).Children(func() {
+			ui.Box(c).Width(w).Padding(8, 10).Radius(k.R(6)).Background(k.Paper2).Children(func() {
 				ui.Text(c, l.Text).Font(Mono).FontSize(14).FontWeight(600).LetterSpacing(.4).TextColor(k.Ink).Wrap().Width(w - 20)
 			})
 		case "link":
@@ -59,7 +59,7 @@ func (s *Store) drawLines(c *ui.Context, k Ink, w float32, ls []uline, h lineHoo
 			}
 		case "check":
 			ui.Row(c).Width(w).Gap(8).AlignItems(ui.Center).Label(l.Text).OnClick(func() { h.act(l.Act) }).Children(func() {
-				box := ui.Box(c).Size(14, 14).Radius(3).Border(1.5, k.Ink)
+				box := ui.Box(c).Size(14, 14).Radius(k.R(3)).Border(1.5, k.Ink)
 				if h.disabled != nil && h.disabled("checked") {
 					box.Background(k.Ink)
 				}
@@ -91,7 +91,7 @@ func useSheet(c *ui.Context, k Ink, ww, wh, width float32, z int, label string, 
 			onCancel()
 		}
 	}).Children(func() {
-		ui.Column(c).Width(sw).MaxHeight(wh-48).Padding(20, 22).Gap(10).Background(k.Card).Radius(12).Shadow(0, 14, 36, 0, k.Shadow).
+		ui.Column(c).Width(sw).MaxHeight(wh-48).Padding(20, 22).Gap(10).Background(k.Card).Radius(k.R(12)).Shadow(0, 14, 36, 0, k.shadow(k.Shadow)).
 			Attach(ui.AnchorCenter, ui.AnchorCenter).OnClick(func() {}).Label(label).Children(func() { body(sw - 44) })
 	})
 }
@@ -106,7 +106,7 @@ func (s *Store) remotePanelView(c *ui.Context, k Ink, w float32, a *remoteActs, 
 func (s *Store) remotePanelIn(c *ui.Context, k Ink, w float32, a *remoteActs, st *source.RemoteState, pal rpPalette) {
 	v := remoteView(st, s.useWhere(), nowMs(), s.useReach())
 	ui.Column(c).Width(w).AlignItems(ui.Center).Key("rp-panel-" + st.ID).Label("remote state: " + st.ID).Role(ui.RoleStatus).Children(func() {
-		s.rpPanel(c, w, panelLines(v, a.note), lineHooks{
+		s.rpPanel(c, k, w, panelLines(v, a.note), lineHooks{
 			act: func(id string) {
 				for _, x := range v.Actions {
 					if x.ID == id {
@@ -142,7 +142,7 @@ func (s *Store) remoteHostBanner(c *ui.Context, k Ink, ww float32) {
 	if words == nil {
 		return
 	}
-	s.p3HostBanner(c, ww, words)
+	s.p3HostBanner(c, k, ww, words)
 }
 
 // remoteSwitchRow is RemoteSwitch.tsx · RemoteSwitchRow in the ⋯ menu: the

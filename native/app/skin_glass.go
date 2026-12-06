@@ -119,17 +119,6 @@ func (k Ink) note(c *ui.Context, text string, size float32) ui.Element {
 	return ui.Text(c, Caps(text)).Font(Mono).FontSize(small).LetterSpacing(small * tracking)
 }
 
-// stripColors is the frame's dark strip (the dock, the status line) and the ink on it:
-// the palette's dark end, whichever side that is. A light palette (POI) sets its ink as
-// the strip under paper words; a dark one (Glass) keeps its second paper under its ink —
-// the ink there is light, and a light strip on a dark glass stage was a paper capsule.
-func (k Ink) stripColors() (ground, ink ui.Color) {
-	if k.Dark {
-		return k.Paper2, k.Ink
-	}
-	return k.Ink, k.Paper
-}
-
 // glassWear is whether the worn theme is glass and its window clear.
 func (k Ink) glassWear() bool { return k.Clear && k.VI != nil && k.VI.Chrome.Terminal == "glass" }
 

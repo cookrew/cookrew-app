@@ -308,7 +308,7 @@ func p6TileCardLines(h, f float32) int {
 // gone from the agent (its row and its card) a second, it goes back to the fan.
 func (s *Store) p6TileCard(c *ui.Context, k Ink, ws *FleetWorkspace, t *p6Tile, a FleetAgent, top, w, h, f float32, rowHovered bool) {
 	L := func(v float32) float32 { return v * f }
-	card := ui.Column(c).Absolute().Left(0).Top(top).Size(w, h).ZIndex(5).Background(k.Card).Shadow(0, L(2), L(6), 0, k.Shadow).
+	card := ui.Column(c).Absolute().Left(0).Top(top).Size(w, h).ZIndex(5).Background(k.Card).Shadow(0, L(2), L(6), 0, k.shadow(k.Shadow)).
 		Padding(L(10), L(16)).Gap(L(6)).Clip().Key("tile-card").Label("Open " + a.Name + " in full").OnClick(func() {
 		if t.tapped() {
 			s.p6OpenAgent(ws.ID, a.ID, true)

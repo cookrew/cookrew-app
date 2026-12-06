@@ -168,7 +168,7 @@ func (s *Store) p6Deck(c *ui.Context, k Ink, items []FleetAttachment, position f
 		t := items[sh.i]
 		sheet := ui.Box(c).Absolute().Left(bx+bw*float32(pct)/100+L(float32(x))).Top(by+L(float32(y))).Size(bw, bh).
 			TransformOrigin(0.5, 1).Rotate(float32(rot)).Opacity(float32(op)).
-			Shadow(0, L(1), L(2), 0, k.Shadow).HitTest(p6NoHit).Key("sheet-" + t.ID)
+			Shadow(0, L(1), L(2), 0, k.shadow(k.Shadow)).HitTest(p6NoHit).Key("sheet-" + t.ID)
 		if front {
 			// The sheet painted in front says so (.dm-bag-sheet.front): what a press on the open fan opens.
 			sheet.Label("In front: " + t.Title)
@@ -186,12 +186,12 @@ func (s *Store) p6Page(c *ui.Context, k Ink, t FleetAttachment, front, open bool
 	if open {
 		barH, barSz, lineH, gap, padY, padX, block = L(20), L(10), L(6), L(8), L(12), L(14), L(34)
 	}
-	page := ui.Column(c).Size(w, h).Background(k.Card).Radius(L(6), L(6), 0, 0).InsetShadow(0, 0, 0, 1, k.Hair2).Clip()
+	page := ui.Column(c).Size(w, h).Background(k.Card).Radius(k.R(L(6)), k.R(L(6)), 0, 0).InsetShadow(0, 0, 0, 1, k.Hair2).Clip()
 	if t.Kind == "note" {
 		page.Padding(L(10)).Gap(L(5)).Children(func() {
 			ui.Text(c, t.Title).Font(k.face()).FontSize(L(10)).FontWeight(600).LineHeight(1.3).TextColor(k.Ink).SingleLine().Width(w - L(20))
 			for _, pct := range []float32{1, 1, 0.62} {
-				ui.Box(c).Size((w-L(20))*pct, L(4)).Radius(L(2)).Background(k.Hair2)
+				ui.Box(c).Size((w-L(20))*pct, L(4)).Radius(k.R(L(2))).Background(k.Hair2)
 			}
 		})
 		// clip-path: the top right corner cut 14 along each edge, the paper under it showing.
@@ -207,7 +207,7 @@ func (s *Store) p6Page(c *ui.Context, k Ink, t FleetAttachment, front, open bool
 		ui.Row(c).Height(barH).Padding(0, L(6)).Gap(L(5)).AlignItems(ui.Center).Background(k.Paper2).
 			BorderWidth(0, 0, 1, 0).BorderColor(k.Hair).Children(func() {
 			// .dm-bar i is 7 round, but .dm-page i (later, as specific) makes it 4 tall at radius 2: a pill.
-			ui.Box(c).Size(L(7), L(4)).Radius(L(2)).Background(tint)
+			ui.Box(c).Size(L(7), L(4)).Radius(k.R(L(2))).Background(tint)
 			host := t.Title
 			if t.Host != nil && *t.Host != "" {
 				host = *t.Host
@@ -226,10 +226,10 @@ func (s *Store) p6Page(c *ui.Context, k Ink, t FleetAttachment, front, open bool
 		}
 		inner := w - 2*padX
 		bar := func(width, height float32) ui.Element {
-			return ui.Box(c).Size(width, height).Radius(L(3)).Background(tint).Opacity(0.85)
+			return ui.Box(c).Size(width, height).Radius(k.R(L(3))).Background(tint).Opacity(0.85)
 		}
 		line := func(width float32) ui.Element {
-			return ui.Box(c).Size(width, lineH).Radius(L(2)).Background(k.Hair2)
+			return ui.Box(c).Size(width, lineH).Radius(k.R(L(2))).Background(k.Hair2)
 		}
 		switch p6Look(t.ID) {
 		case "code":
@@ -248,7 +248,7 @@ func (s *Store) p6Page(c *ui.Context, k Ink, t FleetAttachment, front, open bool
 				cell := (inner - 2*gap) / 3
 				ui.Row(c).Gap(gap).Children(func() {
 					for range 3 {
-						ui.Box(c).Size(cell, block).Radius(L(3)).Background(k.Hair2)
+						ui.Box(c).Size(cell, block).Radius(k.R(L(3))).Background(k.Hair2)
 					}
 				})
 				line(inner)

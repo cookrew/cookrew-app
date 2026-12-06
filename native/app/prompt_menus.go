@@ -65,7 +65,7 @@ func (s *Store) waitBox(c *ui.Context, k Ink, to, name string, row whoRow, v *wa
 	// .wc-box sits 10 over the prompt's top (bottom: calc(100% + 10px)); this column's foot is 8,
 	// and the box's own content runs a pixel tall (MyGo's line boxes), so it starts 3 down.
 	box := ui.Column(c.Key("wait-box")).Width(float32(min(520, pw))).AlignSelf(ui.Start).Margin(0, 0, 3, 0).Padding(8, 9, 6, 9).Gap(6).Radius(k.R(12)).Background(k.Card).
-		InsetShadow(0, 0, 0, 1.5, k.Wait).Shadow(0, 10, 28, 0, k.Shadow).Label(ch.Question).Transition(waitBoxIn)
+		InsetShadow(0, 0, 0, 1.5, k.Wait).Shadow(0, 10, 28, 0, k.shadow(k.Shadow)).Label(ch.Question).Transition(waitBoxIn)
 	opacity := float32(1)
 	if v.sent != noneSent {
 		opacity = 0.85

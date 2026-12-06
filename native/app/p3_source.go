@@ -33,7 +33,7 @@ func (s *Store) p3SourceSheet(c *ui.Context, k Ink, ww, wh float32, p *pickerSta
 			closeIt()
 		}
 	}).Children(func() {
-		gsLift(ui.Column(c).Width(sw).Height(sh).Padding(22, 24).Background(k.Card).Border(1, k.Hair2).Radius(12).Clip()).
+		gsLift(k, ui.Column(c).Width(sw).Height(sh).Padding(22, 24).Background(k.Card).Border(1, k.Hair2).Radius(k.R(12)).Clip()).
 			Attach(ui.AnchorCenter, ui.AnchorCenter).OnClick(func() {}).Role(ui.RoleDialog).Label(heading).Children(func() {
 			ui.Row(c).Width(inner).Height(27).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, heading).Font(k.face()).FontSize(18).FontWeight(600).TextColor(k.Ink).Grow(1)
@@ -113,7 +113,7 @@ func (s *Store) spBody(c *ui.Context, k Ink, p *pickerState, props sourceSheetPr
 	case "failed":
 		ui.Column(c).Width(inner).Gap(10).AlignItems(ui.Center).Margin(44, 0, 44, 0).Role(ui.RoleStatus).Children(func() {
 			ui.Text(c, body.Text).Font(Sans).FontSize(13.5).LineHeight(1.5).TextColor(k.InkSoft).TextAlign(ui.Center).Wrap().MaxWidth(min(inner, 46*7.6))
-			ui.Box(c).MinHeight(36).Padding(0, 14).Margin(6, 0, 0, 0).AlignItems(ui.Center).Justify(ui.Center).Border(1, k.Seal).Radius(8).
+			ui.Box(c).MinHeight(36).Padding(0, 14).Margin(6, 0, 0, 0).AlignItems(ui.Center).Justify(ui.Center).Border(1, k.Seal).Radius(k.R(8)).
 				Label("Try again").OnClick(func() { s.readSources(p) }).Children(func() {
 				ui.Text(c, "Try again").Font(Sans).FontSize(13).FontWeight(600).TextColor(k.Ink)
 			})
@@ -168,7 +168,7 @@ func (s *Store) spTile(c *ui.Context, k Ink, p *pickerState, src useSource, w, t
 		tile.OnClick(func() { s.pickSource(p, src) })
 	}
 	tile.Children(func() {
-		ui.Box(c).Width(w).Height(thumbH).Radius(7).Border(1, k.Hair2).Background(k.Paper2).Clip().AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		ui.Box(c).Width(w).Height(thumbH).Radius(k.R(7)).Border(1, k.Hair2).Background(k.Paper2).Clip().AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			if src.Thumb == nil {
 				ui.Text(c, jsFirstUpper(src.Title)).Font(Sans).FontSize(28).FontWeight(600).TextColor(k.InkSoft)
 			} else if img := p.thumb(src.ID, *src.Thumb); img != nil {

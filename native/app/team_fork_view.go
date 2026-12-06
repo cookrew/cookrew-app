@@ -108,7 +108,7 @@ func (s *Store) forkNodeRow(c *ui.Context, k Ink, f *teamFork, n *Card, inner fl
 			ui.Box(c).Size(18, 18).Radius(k.R(3)).Border(1, k.Rule).Background(map[bool]ui.Color{true: k.Gold, false: k.Card}[on]).
 				AlignItems(ui.Center).Justify(ui.Center).Label(tick + " " + n.Name).OnClick(func() { f.included[id] = !f.included[id] }).Children(func() {
 				if on {
-					CrGlyph(c, "check", k.OnGold, 12)
+					k.CrGlyph(c, "check", k.OnGold, 12)
 				}
 			})
 			icon := kindIcon[n.Kind]
@@ -119,7 +119,7 @@ func (s *Store) forkNodeRow(c *ui.Context, k Ink, f *teamFork, n *Card, inner fl
 			if !on {
 				alpha = .4
 			}
-			CrGlyph(c, icon, k.InkSoft.Alpha(alpha), 14)
+			k.CrGlyph(c, icon, k.InkSoft.Alpha(alpha), 14)
 			ui.Text(c, n.Name).Font(Mono).FontSize(12).TextColor(k.Ink).Opacity(alpha).Grow(1).SingleLine()
 			if terminal {
 				open := f.expanded[id]
@@ -130,7 +130,7 @@ func (s *Store) forkNodeRow(c *ui.Context, k Ink, f *teamFork, n *Card, inner fl
 						RoleAvatar(c, k, role, 14)
 					}
 					ui.Text(c, Caps(modeChipLabel(choice, role))).Font(Mono).FontSize(8.5).LetterSpacing(.51).TextColor(k.Ink).SingleLine()
-					CrGlyph(c, map[bool]string{true: "caret-down", false: "caret-right"}[open], k.Ink, 10)
+					k.CrGlyph(c, map[bool]string{true: "caret-down", false: "caret-right"}[open], k.Ink, 10)
 				})
 				if len(f.forkDirs) > 1 {
 					cwd := n.Cwd
@@ -224,7 +224,7 @@ func (s *Store) turnRow(c *ui.Context, k Ink, f *teamFork, id string, choice ter
 		// .tf-turn-mark: the check, or an empty 10px box.
 		ui.Box(c).Size(14, 14).Shrink(0).Justify(ui.Center).Children(func() {
 			if selected {
-				CrGlyph(c, "check", k.SealText, 14)
+				k.CrGlyph(c, "check", k.SealText, 14)
 			} else {
 				ui.Box(c).Size(10, 10).InsetShadow(0, 0, 0, 1, k.Hair2)
 			}

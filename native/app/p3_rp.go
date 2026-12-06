@@ -41,7 +41,7 @@ func rpDialog(c *ui.Context, k Ink, ww, wh float32, z int, label string, busy bo
 	}).Children(func() {
 		// 16 / 18 inside; MyGo sets a line one pixel lower than Chrome, so the top gives one to the bottom.
 		// Shrink-to-fit, as <dialog> and the prompt's grid both size it: as wide as its widest line, 46ch at most.
-		ui.Column(c).MaxWidth(inner+36).MaxHeight(wh-32).Padding(15, 18, 17, 18).AlignItems(ui.Center).Background(rpCard).Radius(12).
+		ui.Column(c).MaxWidth(inner+36).MaxHeight(wh-32).Padding(15, 18, 17, 18).AlignItems(ui.Center).Background(rpCard).Radius(k.R(12)).
 			Attach(ui.AnchorCenter, ui.AnchorCenter).OnClick(func() {}).Role(ui.RoleDialog).Label(label).Children(func() { body(inner) })
 	})
 }
@@ -53,8 +53,8 @@ func rpText(c *ui.Context, text string, size, lh float32, weight int, col ui.Col
 }
 
 // rpButton is .rp-action (.rp-primary): 36 tall, 7/14, a faint ring, 9 round.
-func rpButton(c *ui.Context, label string, primary, disabled bool, click func()) ui.Element {
-	b := ui.Box(c).MinHeight(36).Padding(0, 14).AlignItems(ui.Center).Justify(ui.Center).Radius(9).Border(1, rpLine).
+func rpButton(c *ui.Context, k Ink, label string, primary, disabled bool, click func()) ui.Element {
+	b := ui.Box(c).MinHeight(36).Padding(0, 14).AlignItems(ui.Center).Justify(ui.Center).Radius(k.R(9)).Border(1, rpLine).
 		Label(label).Disabled(disabled).DimDisabled(false).OnClick(click)
 	col := rpInk
 	if primary {
@@ -70,9 +70,9 @@ func rpButton(c *ui.Context, label string, primary, disabled bool, click func())
 }
 
 // rpInput is .rp-unlock-input on Chromium's own field: white, a grey hairline, 16 px words, 10 inside, 8 above and below.
-func rpInput(c *ui.Context, key, label string, value *string, w float32) ui.Element {
+func rpInput(c *ui.Context, k Ink, key, label string, value *string, w float32) ui.Element {
 	return imeTextInputBase(c.Key(key), value).Label(label).Font("Arial, Helvetica, sans-serif").FontSize(16).
-		TextColor(ui.RGB(0, 0, 0)).CaretColor(ui.RGB(0, 0, 0)).Background(ui.RGB(255, 255, 255)).Border(1, rpField).Radius(2).
+		TextColor(ui.RGB(0, 0, 0)).CaretColor(ui.RGB(0, 0, 0)).Background(ui.RGB(255, 255, 255)).Border(1, rpField).Radius(k.R(2)).
 		Width(w).Height(42).Padding(0, 11).Margin(8, 0, 8, 0)
 }
 
@@ -100,7 +100,7 @@ func (s *Store) rpLines(c *ui.Context, k Ink, w float32, ls []uline, h lineHooks
 				for ; j < len(ls) && (ls[j].Role == "button" || ls[j].Role == "primary"); j++ {
 					b := ls[j]
 					off := h.disabled != nil && h.disabled(b.Act)
-					rpButton(c, b.Text, b.Role == "primary", off, func() {
+					rpButton(c, k, b.Text, b.Role == "primary", off, func() {
 						if h.act != nil {
 							h.act(b.Act)
 						}
@@ -150,9 +150,9 @@ func (s *Store) rpLines(c *ui.Context, k Ink, w float32, ls []uline, h lineHooks
 			gap(0)
 			on := h.checked != nil && h.checked()
 			ui.Row(c).Width(w).Gap(8).AlignItems(ui.Start).Label(l.Text).OnClick(func() { h.act(l.Act) }).Children(func() {
-				box := ui.Box(c).Size(13, 13).Margin(3, 3, 3, 4).Radius(2.5).AlignItems(ui.Center).Justify(ui.Center)
+				box := ui.Box(c).Size(13, 13).Margin(3, 3, 3, 4).Radius(k.R(2.5)).AlignItems(ui.Center).Justify(ui.Center)
 				if on {
-					box.Background(ui.RGB(0, 117, 255)).Children(func() { CrGlyph(c, "check", ui.RGB(255, 255, 255), 10) })
+					box.Background(ui.RGB(0, 117, 255)).Children(func() { k.CrGlyph(c, "check", ui.RGB(255, 255, 255), 10) })
 				} else {
 					box.Background(ui.RGB(255, 255, 255)).Border(1, rpField)
 				}
@@ -185,7 +185,7 @@ func rpSheetPalette(k Ink) rpPalette { return rpPalette{k.Ink, k.InkSoft, k.Seal
 
 // rpPanel is .rp-panel: a 46ch grid, 8 apart, its items centred and as wide
 // as their words; the actions 6 lower still (a grid's margins never collapse).
-func (s *Store) rpPanel(c *ui.Context, w float32, ls []uline, h lineHooks, pal rpPalette) {
+func (s *Store) rpPanel(c *ui.Context, k Ink, w float32, ls []uline, h lineHooks, pal rpPalette) {
 	w = min(w, rpContent+36)
 	ui.Column(c).Width(w).Gap(8).AlignItems(ui.Center).Children(func() {
 		for i := 0; i < len(ls); i++ {
@@ -206,7 +206,7 @@ func (s *Store) rpPanel(c *ui.Context, w float32, ls []uline, h lineHooks, pal r
 					for ; j < len(ls) && (ls[j].Role == "button" || ls[j].Role == "primary"); j++ {
 						b := ls[j]
 						off := h.disabled != nil && h.disabled(b.Act)
-						rpPanelButton(c, b.Text, b.Role == "primary", off, pal, func() {
+						rpPanelButton(c, k, b.Text, b.Role == "primary", off, pal, func() {
 							if h.act != nil {
 								h.act(b.Act)
 							}
@@ -221,8 +221,8 @@ func (s *Store) rpPanel(c *ui.Context, w float32, ls []uline, h lineHooks, pal r
 	})
 }
 
-func rpPanelButton(c *ui.Context, label string, primary, disabled bool, pal rpPalette, click func()) ui.Element {
-	b := ui.Box(c).MinHeight(36).Padding(0, 14).AlignItems(ui.Center).Justify(ui.Center).Radius(9).Border(1, pal.ring).
+func rpPanelButton(c *ui.Context, k Ink, label string, primary, disabled bool, pal rpPalette, click func()) ui.Element {
+	b := ui.Box(c).MinHeight(36).Padding(0, 14).AlignItems(ui.Center).Justify(ui.Center).Radius(k.R(9)).Border(1, pal.ring).
 		Label(label).Disabled(disabled).DimDisabled(false).OnClick(click)
 	col := pal.ink
 	if primary {

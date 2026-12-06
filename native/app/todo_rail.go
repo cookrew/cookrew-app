@@ -124,7 +124,7 @@ func (s *Store) railSection(c *ui.Context, k Ink, sec railSection, t thing, w fl
 func (s *Store) railHead(c *ui.Context, k Ink, card *Card, t thing, w float32) {
 	ui.Row(c).Absolute().Left(0).Top(0).Size(w, todoRailHeadH).Padding(0, 8, 0, 12).Gap(8).AlignItems(ui.Center).
 		Background(k.Paper2).BorderWidth(0, 0, 1, 0).BorderColor(k.Hair).Children(func() {
-		CrGlyph(c, card.Kind, k.InkSoft, 12)
+		k.CrGlyph(c, card.Kind, k.InkSoft, 12)
 		ui.Text(c, t.Title).Font(Sans).FontSize(12).FontWeight(600).TextColor(k.Ink).SingleLine().Shrink(1).MinWidth(0).MaxWidth(w * 0.45)
 		if card.Kind == "browser" {
 			ui.Text(c, urlHost(activeBrowserTab(*card).URL)).Font(Mono).FontSize(10).TextColor(k.Muted).SingleLine().Shrink(1).MinWidth(0).MaxWidth(w * 0.3)

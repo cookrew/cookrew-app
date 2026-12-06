@@ -181,7 +181,7 @@ func (s *Store) pictureStrip(c *ui.Context, k Ink, a *FleetAgent, pics []Picture
 					tw = min(w*0.8, 560)
 					th = min(tw*p.h/p.w, 520)
 				}
-				ui.Box(c).Size(tw, th).Radius(8).Clip().Background(k.Ink.Alpha(0.06)).InsetShadow(0, 0, 0, 1, k.Hair2).
+				ui.Box(c).Size(tw, th).Radius(k.R(8)).Clip().Background(k.Ink.Alpha(0.06)).InsetShadow(0, 0, 0, 1, k.Hair2).
 					Key("pic-" + pic.Key).Label(pic.Label).
 					Draw(func(*ui.Painter, ui.Rect) {
 						if s.deep.pictures.claim(p) {
@@ -210,10 +210,10 @@ func (s *Store) pictureStrip(c *ui.Context, k Ink, a *FleetAgent, pics []Picture
 					}
 					if pic.Pasted {
 						ui.Text(c, pic.Label).Font(Mono).FontSize(9.5).FontWeight(600).TextColor(ui.Hex("#fff")).
-							Background(ui.RGBA(0, 0, 0, 140.0/255)).Padding(1, 5).Radius(4).Absolute().Left(4).Bottom(4)
+							Background(ui.RGBA(0, 0, 0, 140.0/255)).Padding(1, 5).Radius(k.R(4)).Absolute().Left(4).Bottom(4)
 					} else if badge := mediaBadge(pic.Kind); badge != "" {
 						ui.Text(c, badge).Font(Mono).FontSize(9.5).FontWeight(600).TextColor(ui.Hex("#fff")).
-							Background(ui.RGBA(0, 0, 0, 140.0/255)).Padding(1, 5).Radius(4).Absolute().Left(4).Bottom(4).PassThrough()
+							Background(ui.RGBA(0, 0, 0, 140.0/255)).Padding(1, 5).Radius(k.R(4)).Absolute().Left(4).Bottom(4).PassThrough()
 					}
 				})
 			}

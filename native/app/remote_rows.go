@@ -107,7 +107,7 @@ func (s *Store) remoteRowsView(c *ui.Context, k Ink, w float32) {
 		Font(Sans).FontSize(12).LineHeight(1.45).TextColor(k.Muted).Wrap().Width(w).Margin(0, 0, 10, 0)
 	row := func(title, does, grant, note, press string, run func()) {
 		ui.Row(c).Width(w).Padding(9, 0).Gap(12).AlignItems(ui.Center).Children(func() {
-			dot := ui.Box(c).Size(8, 8).Radius(4)
+			dot := ui.Box(c).Size(8, 8).Radius(k.R(4))
 			if grant == "on" {
 				dot.Background(ui.Hex("#3c8a5c"))
 			} else {
@@ -122,7 +122,7 @@ func (s *Store) remoteRowsView(c *ui.Context, k Ink, w float32) {
 			})
 			ui.Text(c, map[string]string{"on": "On", "off": "Off", "restart": "Restart needed"}[grant]).Font(Sans).FontSize(11.5).TextColor(k.Muted).NoWrap()
 			if press != "" {
-				b := ui.Box(c).Height(32).Padding(0, 12).Radius(999).Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).
+				b := ui.Box(c).Height(32).Padding(0, 12).Radius(k.R(999)).Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).
 					Label(press + ": " + title).Children(func() { ui.Text(c, press).Font(Sans).FontSize(12).TextColor(k.Ink).NoWrap() })
 				if r.busy {
 					b.Opacity(0.5)
@@ -179,7 +179,7 @@ func (s *Store) restartAsk(c *ui.Context, k Ink, w, h float32) {
 	}
 	sw := min(float32(380), w-40)
 	ui.Box(c).Absolute().Left(0).Top(0).Size(w, h).ZIndex(107).Background(ui.RGB(0, 0, 0).Alpha(.55)).OnClick(no).Children(func() {
-		ui.Column(c).Width(sw).Padding(20, 22).Gap(10).Background(k.Card).Radius(12).Shadow(0, 14, 36, 0, k.Shadow).
+		ui.Column(c).Width(sw).Padding(20, 22).Gap(10).Background(k.Card).Radius(k.R(12)).Shadow(0, 14, 36, 0, k.shadow(k.Shadow)).
 			Attach(ui.AnchorCenter, ui.AnchorCenter).OnClick(func() {}).Label("Restart Cookrew?").Children(func() {
 			ui.Text(c, "Restart Cookrew?").Font(k.face()).FontSize(18).FontWeight(600).TextColor(k.Ink)
 			ui.Text(c, restartSentence(r.access.State.Build)).Font(Sans).FontSize(12.5).LineHeight(1.45).TextColor(k.InkSoft).Wrap().Width(sw - 44)

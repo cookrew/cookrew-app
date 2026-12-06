@@ -55,7 +55,7 @@ func newSheetView(c *ui.Context, k Ink, inner float32, face, title string, field
 			ui.Column(c).Width(cell).Padding(9).Gap(4).Radius(k.R(5)).Background(bg).InsetShadow(0, 0, 0, edge, col).
 				Key("source-" + id).Label(src.Name).Disabled(busy).OnClick(func() { onSelect(id) }).Children(func() {
 				if src.Icon != "" {
-					CrGlyph(c, src.Icon, k.Ink, 16)
+					k.CrGlyph(c, src.Icon, k.Ink, 16)
 				}
 				ui.Text(c, src.Name).Font(Mono).FontSize(12).LineHeight(1.33).TextColor(k.Ink).Wrap().Width(cell - 18)
 				if src.Meta != "" {
@@ -132,7 +132,7 @@ func newDeviceDialog(c *ui.Context, k Ink, w, h float32, dismiss func(), body fu
 		OnClick(func() {}).Children(func() {
 		// The dialog's 16 and 2px rule, the sheet's own 4 above and 2 below (new-sheet.css).
 		ui.Column(c).Width(width).Padding(16+2+4, 16+2+4, 16+2+2, 16+2+4).Gap(10).Background(k.Card).InsetShadow(0, 0, 0, 2, k.Rule).Radius(k.R(8)).
-			Shadow(4, 4, 0, 0, ui.RGB(45, 42, 32).Alpha(.18)).Label("New device").OnClick(func() {}).
+			Shadow(4, 4, 0, 0, k.shadow(ui.RGB(45, 42, 32).Alpha(.18))).Label("New device").OnClick(func() {}).
 			Children(func() { body(inner) })
 	})
 }

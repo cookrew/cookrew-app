@@ -77,7 +77,7 @@ func (s *Store) workspaceMoreMenu(c *ui.Context, k Ink, w, h float32) {
 				ui.Text(c, fmt.Sprintf("%d/%d WORKING", busy, total)).Font(Mono).FontSize(10).LetterSpacing(1).TextColor(k.InkSoft).NoWrap()
 				if s.shell.demo {
 					ui.Box(c).Size(21, 17).Padding(2, 4).Radius(k.R(4)).Background(k.VioletSoft).Label("Demo data").Children(func() {
-						CrGlyph(c, "demo", k.Ink, 11)
+						k.CrGlyph(c, "demo", k.Ink, 11)
 					})
 				}
 			})
@@ -223,10 +223,9 @@ func (s *Store) moreLabel(c *ui.Context, k Ink, label string) ui.Element {
 
 // moreItem is one .cr-more-item: a 13px glyph (or lead), its words in capitals, lit when on.
 func (s *Store) moreItem(c *ui.Context, k Ink, icon, label string, on, enabled bool, press func(), lead func()) {
-	bg, fg := ui.Transparent, k.Ink
+	bg, ink := ui.Transparent, k.Ink
 	if on {
-		// The words on the gold take on-gold: the ink is light on a dark skin (Glass).
-		bg, fg = k.Gold, k.OnGold
+		bg, ink = k.Gold, k.primaryInk() // a VI theme's on-gold; Paper's ink as it was
 	}
 	row := ui.Row(c).FillWidth().MinHeight(32).Padding(6, 8).Gap(9).AlignItems(ui.Center).Background(bg).Label(label).Key("more-" + label)
 	if enabled {
@@ -238,17 +237,17 @@ func (s *Store) moreItem(c *ui.Context, k Ink, icon, label string, on, enabled b
 		if lead != nil {
 			lead()
 		} else {
-			CrGlyph(c, icon, fg, 13)
+			k.CrGlyph(c, icon, ink, 13)
 		}
-		s.moreLabel(c, k, label).TextColor(fg)
+		s.moreLabel(c, k, label).TextColor(ink)
 	})
 }
 
 // moreTall is a .cr-more-item.tall: the words, and a note under them in the body face.
 func (s *Store) moreTall(c *ui.Context, k Ink, icon string, r moreRow, press func()) {
-	bg, note := ui.Transparent, k.Muted
+	bg, note, ink := ui.Transparent, k.Muted, k.Ink
 	if r.on {
-		bg, note = k.Gold, k.Ink
+		bg, note, ink = k.Gold, k.primaryInk(), k.primaryInk()
 	}
 	row := ui.Row(c).FillWidth().MinHeight(32).Padding(6, 8).Gap(9).AlignItems(ui.Start).Background(bg).Label(r.label).Key("more-" + r.label)
 	if r.enabled {
@@ -257,12 +256,12 @@ func (s *Store) moreTall(c *ui.Context, k Ink, icon string, r moreRow, press fun
 		row.Disabled(true)
 	}
 	row.Children(func() {
-		CrGlyph(c, icon, k.Ink, 13)
+		k.CrGlyph(c, icon, ink, 13)
 		ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
 			// 13 high: Chrome rounds the mono line (9.5 × 1.32 = 12.54) up to the pixel,
 			// and a tall row is that much taller; the note's glyphs stay where the
 			// unrounded line puts them: a pixel up, in the same room (MyGo snaps the half).
-			s.moreLabel(c, k, r.label).Height(13)
+			s.moreLabel(c, k, r.label).TextColor(ink).Height(13)
 			ui.Text(c, r.note).Font(Mono).FontSize(10).LineHeight(1.4).TextColor(note).Wrap().FillWidth().MaxWidth(214).Margin(-1, 0, 1, 0)
 		})
 	})

@@ -113,22 +113,22 @@ func (s *Store) skinPick(c *ui.Context, k Ink, sk skinInfo, on, night, narrow bo
 		OnClick(func() { s.chooseSkin(sk.ID) })
 	if on {
 		// box-shadow: 0 0 0 1px ink — a second ring outside the border, the content where it was.
-		b.Shadow(0, 0, 0, 1, border)
+		b.Shadow(0, 0, 0, 1, k.shadow(border))
 	}
 	b.Children(func() {
 		// .skin-swatch: the skin's ground, a card in its ink and face, and its seal.
 		ui.Box(c).Width(w-16).Height(72).Radius(k.R(6)).Background(ParseColor(sw.Paper)).Border(1, ui.RGBA(127, 127, 127, 0.18)).Clip().Margin(0, 0, 4, 0).Children(func() {
 			ui.Column(c).Absolute().Left(10).Top(12).Right(34).Bottom(12).Padding(0, 10).Gap(4).Justify(ui.Center).
-				Radius(k.R(5)).Background(ParseColor(sw.Card)).Shadow(0, 1, 3, 0, ui.RGBA(0, 0, 0, 0.12)).Children(func() {
+				Radius(k.R(5)).Background(ParseColor(sw.Card)).Shadow(0, 1, 3, 0, k.shadow(ui.RGBA(0, 0, 0, 0.12))).Children(func() {
 				ui.Text(c, "Aa").Font(sw.Display).FontSize(17).FontWeight(600).LineHeight(1).TextColor(ParseColor(sw.Ink))
 				bar := (w - 16 - 44 - 20)
-				ui.Box(c).Width(bar * 0.7).Height(2).Radius(1).Background(ParseColor(sw.Muted)).Opacity(0.7)
-				ui.Box(c).Width(bar * 0.45).Height(2).Radius(1).Background(ParseColor(sw.Muted)).Opacity(0.7)
+				ui.Box(c).Width(bar * 0.7).Height(2).Radius(k.R(1)).Background(ParseColor(sw.Muted)).Opacity(0.7)
+				ui.Box(c).Width(bar * 0.45).Height(2).Radius(k.R(1)).Background(ParseColor(sw.Muted)).Opacity(0.7)
 			})
 			ui.Box(c).Absolute().Right(9).Bottom(9).Size(18, 18).Radius(k.R(9)).Background(ParseColor(sw.Accent)).
 				AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 				if on {
-					CrGlyph(c, "check", ParseColor(sw.OnAccent), 11)
+					k.CrGlyph(c, "check", ParseColor(sw.OnAccent), 11)
 				}
 			})
 		})

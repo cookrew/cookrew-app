@@ -30,7 +30,7 @@ func (s *Store) accountToasts(c *ui.Context, k Ink, w float32) {
 			}
 			// The line is drawn inside the box (an inset), so the padding carries it.
 			ui.Box(c).Width(width).Padding(10, 12, 10, 10+edge).Background(k.Card).
-				InsetShadow(0, 0, 0, 2, k.Rule).Shadow(3, 3, 0, 0, k.Rule).Label(toast.Sentence).Children(func() {
+				InsetShadow(0, 0, 0, 2, k.Rule).Shadow(3, 3, 0, 0, k.shadow(k.Rule)).Label(toast.Sentence).Children(func() {
 				if edge == 4 {
 					ui.Box(c).Absolute().Left(0).Top(0).Bottom(0).Width(4).Background(routeRose)
 				}

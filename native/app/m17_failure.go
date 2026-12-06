@@ -349,7 +349,7 @@ func (s *Store) m17FailureView(c *ui.Context, k Ink, L func(float64) float32, w 
 }
 
 func m17FailureGo(c *ui.Context, k Ink, L func(float64) float32, label string) ui.Element {
-	return ui.Box(c).AlignSelf(ui.Start).Margin(L(4), 0, 0, 0).Padding(L(3), L(10)).Border(1, k.Ink).Radius(L(6)).Children(func() {
+	return ui.Box(c).AlignSelf(ui.Start).Margin(L(4), 0, 0, 0).Padding(L(3), L(10)).Border(1, k.Ink).Radius(k.R(L(6))).Children(func() {
 		// font: inherit — the latest's 11.5px on its 16px line, so the button is 24 tall at ×1.
 		ui.Text(c, label).Font(Mono).FontSize(L(11.5)).LineHeight(16.0 / 11.5).TextColor(k.Ink).NoWrap()
 	}).Key("ag-failure-go").Label(label)

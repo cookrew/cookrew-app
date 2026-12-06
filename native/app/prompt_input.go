@@ -161,7 +161,7 @@ func (s *Store) trayButton(c *ui.Context, k Ink, phone bool) func(icon, label, t
 		}
 		if phone {
 			// Each chip its own card over whatever is under it (THE TRAY FLOATS · drop-shadow).
-			p3TrayLift(b)
+			p3TrayLift(k, b)
 		}
 		if icon == "Esc" {
 			b.Width(d * 38.5 / 26)
@@ -238,7 +238,7 @@ func (s *Store) promptTrayMore(c *ui.Context, k Ink, shown, phone bool) {
 		p.toolsPick, p.toolsSaved, p.toolsSet = &next, next, true
 	})
 	if phone && !shown {
-		p3TrayLift(more.InsetShadow(0, 0, 0, 1, k.Hair2))
+		p3TrayLift(k, more.InsetShadow(0, 0, 0, 1, k.Hair2))
 	}
 	if p.voice.on && !shown {
 		more.Background(k.Gold)

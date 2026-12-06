@@ -142,10 +142,10 @@ func (s *Store) cardMenuView(c *ui.Context, k Ink, ww, wh float32) {
 	menu.Children(func() {
 		ui.Row(c).FillWidth().Padding(6, 8).Gap(6).AlignItems(ui.Center).Children(func() {
 			if m.mode != "root" {
-				ui.Box(c).Padding(2).Key("menu-back").Label("Back").OnClick(func() { m.goTo("root", n) }).Children(func() { CrGlyph(c, "prev", k.InkSoft, 14) })
+				ui.Box(c).Padding(2).Key("menu-back").Label("Back").OnClick(func() { m.goTo("root", n) }).Children(func() { k.CrGlyph(c, "prev", k.InkSoft, 14) })
 			}
 			ui.Text(c, Caps(title)).Font(Mono).FontSize(9.5).LetterSpacing(0.76).TextColor(k.Ink).SingleLine().Grow(1).Shrink(1).MinWidth(0)
-			ui.Box(c).Padding(2).Key("menu-close").Label("Close").OnClick(close).Children(func() { CrGlyph(c, "close", k.InkSoft, 14) })
+			ui.Box(c).Padding(2).Key("menu-close").Label("Close").OnClick(close).Children(func() { k.CrGlyph(c, "close", k.InkSoft, 14) })
 		})
 		ui.Box(c).FillWidth().Height(2).Background(k.Rule) // .cr-cardmenu-head's 2px rule
 		switch m.mode {

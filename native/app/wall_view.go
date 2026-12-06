@@ -281,9 +281,9 @@ func (s *Store) wallScreenView(c *ui.Context, k Ink, wall *workspaceWall, sc wal
 			bezel.BorderStyle(ui.BorderDashed)
 		}
 		if sc.Picked {
-			bezel.Shadow(0, 0, 0, 2, ring).Shadow(0, 30, 72, 0, ui.RGB(0, 0, 0).Alpha(.68))
+			bezel.Shadow(0, 0, 0, 2, k.shadow(ring)).Shadow(0, 30, 72, 0, k.shadow(ui.RGB(0, 0, 0).Alpha(.68)))
 		} else {
-			bezel.Shadow(0, 26, 60, 0, ui.RGB(0, 0, 0).Alpha(.62))
+			bezel.Shadow(0, 26, 60, 0, k.shadow(ui.RGB(0, 0, 0).Alpha(.62)))
 		}
 		if landing {
 			bezel.Radius(k.R(0)).Padding(0)

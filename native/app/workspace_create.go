@@ -170,7 +170,7 @@ func (s *Store) workspaceCreateSheet(c *ui.Context, k Ink, w, h float32) {
 		// NewSheet.tsx in the ink (.cr-ws-new.cr-new-sheet): the card, its hairline (inset,
 		// so 13 in for the CSS 1 + 12), radius 12, the lift; its parts 10 apart.
 		ui.Column(c).Width(width).MaxHeight(h-32).Padding(13).Gap(10).Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Radius(k.R(12)).
-			Shadow(0, 1, 2, 0, ui.RGB(40, 30, 15).Alpha(.06)).Shadow(0, 10, 28, 0, ui.RGB(40, 30, 15).Alpha(.1)).
+			Shadow(0, 1, 2, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(.06))).Shadow(0, 10, 28, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(.1))).
 			Attach(ui.AnchorCenter, ui.AnchorCenter).OnClick(func() {}).Children(func() {
 			ui.Text(c, "NEW WORKSPACE").Font(Mono).FontSize(11).LetterSpacing(1.1).TextColor(k.Ink).Height(14)
 			input := func(key, label, placeholder string, value *string) ui.Element {

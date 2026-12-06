@@ -460,7 +460,7 @@ func p5PairDraw(c *ui.Context, k Ink, p *p5PairPage, who console.SessionState, f
 	prow(asking, 66.8, 14, func() {
 		field := imeTextInputBase(c.Key("p5-pair-code"), &p.code).Label(p5PageCodeLabel).Placeholder("ABCD-EFGH").
 			Width(280).Height(52.8).Padding(8, 12).Font(Mono).FontSize(24).FontWeight(600).LetterSpacing(2.88).TextColor(k.Ink).
-			TextAlign(ui.Center).Border(2, k.Ink).Radius(6).Disabled(p.busy)
+			TextAlign(ui.Center).Border(2, k.Ink).Radius(k.R(6)).Disabled(p.busy)
 		// Enter is Pair (ConsolePairView's keydown).
 		if field.Submitted() && shaped && !p.busy && p.wait == 0 {
 			goPair()

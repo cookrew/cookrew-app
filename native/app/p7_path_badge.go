@@ -391,9 +391,9 @@ func p7PathDot(c *ui.Context, k Ink, v p7PathView) {
 	case "RELAY":
 		dot = k.Gold
 	}
-	d := ui.Box(c).Size(7, 7).Radius(3.5).Background(dot).Shrink(0)
+	d := ui.Box(c).Size(7, 7).Radius(k.R(3.5)).Background(dot).Shrink(0)
 	if v.state == "TURN" {
-		d.Shadow(0, 0, 0, 1, k.Gold)
+		d.Shadow(0, 0, 0, 1, k.shadow(k.Gold))
 	}
 	if v.pulsing {
 		t := p7PathPulse()
