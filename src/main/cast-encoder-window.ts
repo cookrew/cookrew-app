@@ -17,11 +17,32 @@ const PAGE = '<!doctype html><meta charset="utf-8"><title>cookrew encoder</title
 
 export class ElectronEncoderWindow {
   private window: Promise<BrowserWindow> | null = null
+  /** Closed with the app: a late `ready()` must not open a window after it (the quit would wait on it). */
+  private disposed = false
 
   constructor(private readonly pageFile: string) {}
 
   private ready(): Promise<BrowserWindow> {
-    if (this.window) return this.window
+    const held = this.window
+    if (held !== null) {
+      return held.then((win) => {
+        if (!win.isDestroyed()) return win
+        // Gone under the app without its `closed` event (a build swapped underneath it): open a fresh one once,
+        // rather than hand out a window every call will refuse (2026-12-06, the encoder-window storm).
+        if (this.window === held) this.window = null
+        return this.ready()
+      })
+    }
+    if (this.disposed) return Promise.reject(new Error('The encoder window is closed.'))
+    const opening = this.openWindow()
+    this.window = opening
+    opening.catch(() => {
+      if (this.window === opening) this.window = null
+    })
+    return opening
+  }
+
+  private openWindow(): Promise<BrowserWindow> {
     const opening = (async (): Promise<BrowserWindow> => {
       const ses = session.fromPartition(PARTITION)
       ses.setPermissionRequestHandler((_wc, _permission, callback) => callback(false))
@@ -46,10 +67,6 @@ export class ElectronEncoderWindow {
       await win.loadFile(this.pageFile)
       return win
     })()
-    this.window = opening
-    opening.catch(() => {
-      if (this.window === opening) this.window = null
-    })
     return opening
   }
 
@@ -70,6 +87,7 @@ export class ElectronEncoderWindow {
   }
 
   dispose(): void {
+    this.disposed = true
     const pending = this.window
     this.window = null
     void pending?.then((win) => {
