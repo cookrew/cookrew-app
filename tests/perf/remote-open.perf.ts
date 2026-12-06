@@ -34,8 +34,12 @@ import { builtRendererPresent, rendererDir, startFixtureCompanion, type FixtureC
  */
 
 const OBSERVER = `(() => {
-  const marks = { firstCard: null }
+  const marks = { firstCard: null, clocks: [], beaconCalls: [] }
   window.__courier = marks
+  const si = window.setInterval.bind(window)
+  window.setInterval = (fn, ms, ...rest) => { if (ms === 3000) marks.clocks.push(Date.now()); return si(fn, ms, ...rest) }
+  const f = window.fetch.bind(window)
+  window.fetch = (input, init) => { const u = String(input && input.url || input); if (u.includes('/api/beacon')) marks.beaconCalls.push(Date.now()); return f(input, init) }
   const seen = () => {
     if (marks.firstCard === null && document.querySelector(${JSON.stringify(FIRST_CARD_SELECTOR)})) {
       marks.firstCard = Date.now()
@@ -87,6 +91,7 @@ describe.skipIf(!ready)('the remote canvas boot asks for each thing once', () =>
   const hosts = new Set<string>()
   /** When the PAGE issued each beacon (CDP monotonic ms), before any wait for a connection. */
   const beaconSentAt: number[] = []
+  const beaconWall: number[] = []
   let firstCardAt = 0
   let navigatedAt = 0
   /** When the recording stopped looking, before anything was torn down. */
@@ -111,6 +116,7 @@ describe.skipIf(!ready)('the remote canvas boot asks for each thing once', () =>
         hosts.add(parsed.host)
         if (request.method === 'POST' && parsed.pathname.endsWith('/api/beacon') && recordedUntil === 0) {
           beaconSentAt.push(Number(p.timestamp) * 1000)
+          beaconWall.push(Math.round(Number(p.wallTime) * 1000))
         }
       } catch {
         // Not a URL this can reason about; the fixture's own log has it.
@@ -134,6 +140,10 @@ describe.skipIf(!ready)('the remote canvas boot asks for each thing once', () =>
     // periods: what keeps asking, and whether the streams stay open.
     if (firstCardAt > 0) await sleep(Math.max(0, firstCardAt + RECORD_AFTER_CARD_MS - Date.now()))
     recordedUntil = Date.now()
+    {
+      const reply = await cdp.send('Runtime.evaluate', { expression: 'JSON.stringify(window.__courier)', returnByValue: true })
+      try { (globalThis as { __traceMarks?: unknown }).__traceMarks = JSON.parse(String((reply.result as { value?: unknown }).value)) } catch { /* trace only */ }
+    }
   })
 
   afterAll(async () => {
@@ -252,6 +262,11 @@ describe.skipIf(!ready)('the remote canvas boot asks for each thing once', () =>
     // together, so from the boot one on every gap is a whole period; a timer
     // runs late, never early, and a second clock or an off-clock beacon lands short.
     const gaps = beaconSentAt.slice(1).map((at, i) => at - beaconSentAt[i])
+    {
+      const m = (globalThis as { __traceMarks?: { clocks: number[]; beaconCalls: number[]; firstCard: number } }).__traceMarks
+      const t0 = m?.clocks?.[0] ?? 0
+      process.stdout.write(`TRACE beacon clocks=${JSON.stringify((m?.clocks ?? []).map((t) => t - t0))} calls=${JSON.stringify((m?.beaconCalls ?? []).map((t) => t - t0))} wire=${JSON.stringify(beaconWall.map((t) => t - t0))} gaps=${JSON.stringify(gaps.map(Math.round))} firstCard=${m ? m.firstCard - t0 : 'n/a'}\n`)
+    }
     expect(gaps.filter((gap) => gap < BEACON_CLOCK_MS * 0.8)).toEqual([])
     // And no more than the clock allows over the recording.
     expect(beacons.length).toBeLessThanOrEqual(2 + Math.floor((recordedUntil - beacons[0].at) / (BEACON_CLOCK_MS * 0.8)))
