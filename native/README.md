@@ -70,6 +70,13 @@ go test ./app -run Parity -v                             # parity/out/<stop>.png
 node parity/preview.mjs                                  # the console (wasm) on the demo cast, :18680
 ```
 
+From `native/`, build with `go tool mygo build -platform web` and run
+`node parity/preview.mjs --background-activity` to verify the background shell
+panel. Open `http://127.0.0.1:18680/?machine=preview` at phone width. In Release
+Room, tap Checker, then the card's avatar to open the full view. Tap **Shell
+running · 1** and check that the panel shows **Build the console** and its
+elapsed time. Tap **×** to close it.
+
 What is lighter than the renderer by construction: the paper's grain and the
 workspace's wash are bitmaps made once per size (the renderer repaints a
 gradient grain and a double-masked layer), and a workspace's artifacts beyond

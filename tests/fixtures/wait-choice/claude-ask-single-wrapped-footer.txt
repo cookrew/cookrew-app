@@ -1,0 +1,16 @@
+⏺ I’ll wait for your color selection.
+───────────────────────────────────────────
+ ☐ Verification
+
+Which verification color should I use?
+
+❯ 1. Red
+     Use red for verification.
+  2. Blue
+     Use blue for verification.
+  3. Type something.
+───────────────────────────────────────────
+  4. Chat about this
+
+Enter to select · ↑/↓ to navigate · Esc to
+cancel

@@ -241,8 +241,10 @@ export interface MainSignals {
    * A background launch's immediate result ('async_launched') says nothing.
    */
   readonly returned: ReadonlyMap<string, Notified>
-  /** Every Monitor this session launched, oldest first, with what it has reported. */
+  /** Background activity this session launched, oldest first. */
   readonly monitors: ReadonlyMap<string, MonitorInfo>
+  /** Tool calls awaiting a result, carried over when the next JSONL batch comes in. */
+  readonly pendingTasks: ReadonlyMap<string, PendingTask>
   /**
    * When a subagent was last sent back to work, by agent id: the result of the
    * SendMessage that resumed it. The notice of its run before is taken back
@@ -251,7 +253,31 @@ export interface MainSignals {
   readonly resumed: ReadonlyMap<string, number>
 }
 
-const NO_SIGNALS: MainSignals = { turnStart: null, notified: new Map(), returned: new Map(), monitors: new Map(), resumed: new Map() }
+interface PendingTask {
+  readonly tool: 'Monitor' | 'Bash'
+  readonly description: string
+  readonly earlyEnd?: { readonly id: string; readonly status: MonitorEnd }
+}
+
+const NO_SIGNALS: MainSignals = { turnStart: null, notified: new Map(), returned: new Map(), monitors: new Map(), pendingTasks: new Map(), resumed: new Map() }
+
+function backgroundTaskOf(call: PendingTask, result: Rec, at: number): MonitorInfo | null {
+  const shell = call.tool === 'Bash'
+  const id = shell ? result.backgroundTaskId : result.taskId
+  if (typeof id !== 'string' || id.length === 0 || result.interrupted === true) return null
+  if (!shell && result.timeoutMs === undefined) return null
+  return {
+    id,
+    ...(shell ? { kind: 'shell' as const } : {}),
+    description: call.description,
+    startedAt: at,
+    timeoutMs: !shell && typeof result.timeoutMs === 'number' ? result.timeoutMs : null,
+    events: 0,
+    lastEvent: null,
+    lastAt: at,
+    ended: call.earlyEnd?.id === id ? call.earlyEnd.status : null
+  }
+}
 
 /** The agent a SendMessage result says it resumed; null for any other result, and for a refused one. */
 function resumedAgentOf(result: Rec | null): string | null {
@@ -267,15 +293,20 @@ export function mainSignalsOf(lines: readonly string[], before: MainSignals = NO
   const returned = new Map(before.returned)
   const monitors = new Map(before.monitors)
   const resumed = new Map(before.resumed)
-  // A Monitor names itself in its tool_use; its result gives the task id the events carry.
-  const watching = new Map<string, string>()
+  const pendingTasks = new Map(before.pendingTasks)
   for (const rec of parseLines(lines)) {
-    if (rec.type === 'assistant') {
+    if (rec.type === 'queue-operation' && rec.operation === 'enqueue' && typeof rec.content === 'string') {
+      const notice = taskNoticeOf(rec.content)
+      if (notice) recordShellNotice(monitors, pendingTasks, notice, timeOf(rec))
+      continue
+    }
+    if (rec.type === 'assistant' && rec.isSidechain !== true) {
       for (const part of contentOf(rec)) {
         const call = asRec(part)
-        if (call?.type === 'tool_use' && call.name === 'Monitor' && typeof call.id === 'string') {
+        if (call?.type === 'tool_use' && (call.name === 'Monitor' || call.name === 'Bash') && typeof call.id === 'string') {
           const said = asRec(call.input)?.description
-          watching.set(call.id, typeof said === 'string' && said.trim().length > 0 ? oneLine(said, 160) : 'a monitor')
+          const description = typeof said === 'string' ? oneLine(said, 160) : ''
+          pendingTasks.set(call.id, { tool: call.name, description: description || (call.name === 'Bash' ? 'Shell command' : 'a monitor') })
         }
       }
     }
@@ -284,64 +315,86 @@ export function mainSignalsOf(lines: readonly string[], before: MainSignals = NO
       turnStart = timeOf(rec) ?? turnStart
       continue
     }
-    // A Monitor's launch result carries its task id; the events and the end come by that id.
     const launched = asRec(rec.toolUseResult)
     const again = resumedAgentOf(launched)
     if (again !== null) {
       notified.delete(again)
       resumed.set(again, timeOf(rec) ?? 0)
     }
-    if (launched && typeof launched.taskId === 'string' && launched.timeoutMs !== undefined) {
-      const said = contentOf(rec).flatMap((part) => {
-        const result = asRec(part)
-        const toolUseId = result?.type === 'tool_result' && typeof result.tool_use_id === 'string' ? result.tool_use_id : null
-        const description = toolUseId ? watching.get(toolUseId) : undefined
-        return description ? [description] : []
-      })[0]
-      if (said !== undefined) {
-        monitors.set(launched.taskId, {
-          id: launched.taskId,
-          description: said,
-          startedAt: timeOf(rec) ?? 0,
-          timeoutMs: typeof launched.timeoutMs === 'number' ? launched.timeoutMs : null,
-          events: 0,
-          lastEvent: null,
-          lastAt: timeOf(rec) ?? 0,
-          ended: null
-        })
-        continue
+    for (const part of contentOf(rec)) {
+      const result = asRec(part)
+      if (result?.type !== 'tool_result' || typeof result.tool_use_id !== 'string') continue
+      const id = result.tool_use_id
+      const call = pendingTasks.get(id)
+      pendingTasks.delete(id)
+      if (launched && (call || launched.task_type === 'local_bash') && result.is_error !== true && rec.isSidechain !== true) {
+        const at = timeOf(rec)
+        if (launched.task_type === 'local_bash' && typeof launched.task_id === 'string') {
+          endShell(monitors, launched.task_id, 'stopped', at)
+        }
+        const task = call ? backgroundTaskOf(call, launched, at ?? 0) : null
+        if (task) {
+          monitors.set(task.id, task)
+          continue
+        }
       }
-    }
-    if (launched?.status !== 'async_launched') {
-      for (const part of contentOf(rec)) {
-        const result = asRec(part)
-        if (result?.type === 'tool_result' && typeof result.tool_use_id === 'string') returned.set(result.tool_use_id, result.is_error === true ? 'failed' : 'completed')
-      }
+      if (launched?.status !== 'async_launched') returned.set(id, result.is_error === true ? 'failed' : 'completed')
     }
     const text = textOf(rec)
-    if (!text.includes('<task-notification>')) continue
-    const id = /<task-id>([^<]+)<\/task-id>/.exec(text)?.[1]
-    if (!id) continue
+    const notice = taskNoticeOf(text)
+    if (!notice) continue
+    const { id, status } = notice
+    const ended = monitorEndOf(status)
+    if (recordShellNotice(monitors, pendingTasks, notice, timeOf(rec))) continue
     const watched = monitors.get(id)
     if (watched) {
+      const at = timeOf(rec) ?? watched.lastAt
       // A Monitor's event is news (it starts a turn); its end notice is the only one without one.
       const event = /<event>([\s\S]*?)<\/event>/.exec(text)?.[1]
-      const at = timeOf(rec) ?? watched.lastAt
       // An expiry or a stop arrives as an event of its own ("[Monitor expired after 30m …]"):
       // it is the monitor's end, and it used to leave the card saying `monitoring` for ever.
       const over = event !== undefined && /^\[Monitor (?:expired|stopped|timed out|ended)/i.test(event.trim())
       monitors.set(id, event !== undefined
         ? { ...watched, events: watched.events + 1, lastEvent: oneLine(event, 200), lastAt: at, ...(over ? { ended: 'stopped' as const } : {}) }
-        : { ...watched, ended: (monitorEndOf(/<status>([^<]+)<\/status>/.exec(text)?.[1]) ?? 'stopped'), lastAt: at })
+        : { ...watched, ended: ended ?? 'stopped', lastAt: at })
       continue
     }
-    const status = /<status>([^<]+)<\/status>/.exec(text)?.[1]
     if (status === 'completed' || status === 'failed' || status === 'killed') notified.set(id, status)
   }
-  return { turnStart, notified, returned, monitors, resumed }
+  return { turnStart, notified, returned, monitors, pendingTasks, resumed }
 }
 
-/** A Monitor's end notice: completed, stopped, failed or killed. Anything else is an end we cannot name. */
+interface TaskNotice {
+  readonly id: string
+  readonly status: string | undefined
+  readonly toolUseId: string | undefined
+}
+
+function taskNoticeOf(text: string): TaskNotice | null {
+  if (!text.includes('<task-notification>')) return null
+  const id = /<task-id>([^<]+)<\/task-id>/.exec(text)?.[1]
+  return id ? { id, status: /<status>([^<]+)<\/status>/.exec(text)?.[1], toolUseId: /<tool-use-id>([^<]+)<\/tool-use-id>/.exec(text)?.[1] } : null
+}
+
+function recordShellNotice(tasks: Map<string, MonitorInfo>, pending: Map<string, PendingTask>, notice: TaskNotice, at: number | null): boolean {
+  const status = monitorEndOf(notice.status)
+  if (endShell(tasks, notice.id, status, at)) return true
+  if (status === null || !notice.toolUseId) return false
+  const call = pending.get(notice.toolUseId)
+  if (call?.tool !== 'Bash') return false
+  // Fast jobs can finish before their launch result carries the task id into the transcript.
+  if (!call.earlyEnd) pending.set(notice.toolUseId, { ...call, earlyEnd: { id: notice.id, status } })
+  return true
+}
+
+function endShell(tasks: Map<string, MonitorInfo>, id: string, ended: MonitorEnd | null, at: number | null): boolean {
+  const task = tasks.get(id)
+  if (task?.kind !== 'shell') return false
+  if (ended !== null && task.ended === null) tasks.set(id, { ...task, ended, lastAt: at ?? task.lastAt })
+  return true
+}
+
+/** Terminal statuses shared by Monitor and Bash notices. */
 const monitorEndOf = (status: string | undefined): MonitorEnd | null =>
   status === 'completed' || status === 'stopped' || status === 'failed' || status === 'killed' ? status : null
 
@@ -487,13 +540,13 @@ export const stamp = async (file: string): Promise<string | null> => {
 const HEAD_BYTES = 64 * 1024
 const TAIL_BYTES = 256 * 1024
 const MAIN_TAIL_BYTES = 512 * 1024
-/** How far back the first read looks for the owner's last prompt before giving up. */
+/** Maximum history to scan on the first read for the last prompt and live tasks. */
 const MAIN_MAX_BYTES = 32 * 1024 * 1024
 
 export class SubagentReader {
   /** Each subagent's parsed facts, by transcript file, kept while its files' size and mtime hold. */
   private readonly subs = new Map<string, { key: string; facts: SubagentFacts }>()
-  private readonly mains = new Map<string, { ino: number; offset: number; signals: MainSignals }>()
+  private readonly mains = new Map<string, { ino: number; offset: number; processStartedAt: number | null; signals: MainSignals }>()
 
   /** This turn's subagents of the session whose transcript is `transcript`; [] when it never had any. */
   async read(transcript: string, processStartedAt: number | null): Promise<SubagentInfo[]> {
@@ -507,7 +560,7 @@ export class SubagentReader {
     const ids = names.flatMap((n) => /^agent-([A-Za-z0-9_-]+)\.meta\.json$/.exec(n)?.slice(1, 2) ?? [])
     const runs = names.includes('workflows') ? await this.runsIn(transcript, path.join(dir, 'workflows'), processStartedAt) : []
     if (ids.length === 0 && runs.length === 0) return []
-    const main = await this.mainSignals(transcript)
+    const main = await this.mainSignals(transcript, processStartedAt)
     const all: SubagentInfo[] = []
     for (const id of ids) {
       const facts = await this.factsFor(dir, id)
@@ -603,9 +656,9 @@ export class SubagentReader {
     }
   }
 
-  /** Every Monitor the session launched (live ones first picked by the caller), oldest first. */
-  async monitors(transcript: string): Promise<MonitorInfo[]> {
-    const main = await this.mainSignals(transcript)
+  /** Every background task found in this session, oldest first. The caller picks the live ones. */
+  async monitors(transcript: string, processStartedAt: number | null): Promise<MonitorInfo[]> {
+    const main = await this.mainSignals(transcript, processStartedAt)
     return [...main.monitors.values()].sort((a, b) => a.startedAt - b.startedAt)
   }
 
@@ -621,10 +674,10 @@ export class SubagentReader {
   }
 
   /**
-   * The main transcript is read once backwards until the owner's last prompt
-   * turns up (a long turn puts it megabytes back), then only what is appended.
+   * Read back to the last prompt and the live process's start on a cold open,
+   * within MAIN_MAX_BYTES. Then read only what is appended.
    */
-  private async mainSignals(transcript: string): Promise<MainSignals> {
+  private async mainSignals(transcript: string, processStartedAt: number | null): Promise<MainSignals> {
     let st: { size: number; ino: number }
     try {
       st = await stat(transcript)
@@ -632,11 +685,11 @@ export class SubagentReader {
       return NO_SIGNALS
     }
     const hit = this.mains.get(transcript)
-    if (hit && hit.ino === st.ino && st.size >= hit.offset) {
+    if (hit && hit.ino === st.ino && st.size >= hit.offset && hit.processStartedAt === processStartedAt) {
       if (st.size === hit.offset) return hit.signals
       const { lines, end } = await readSpan(transcript, hit.offset, st.size)
       const signals = mainSignalsOf(lines, hit.signals)
-      this.mains.set(transcript, { ino: st.ino, offset: end, signals })
+      this.mains.set(transcript, { ino: st.ino, offset: end, processStartedAt, signals })
       return signals
     }
     let signals: MainSignals = NO_SIGNALS
@@ -644,11 +697,16 @@ export class SubagentReader {
     for (let chunk = MAIN_TAIL_BYTES; ; chunk *= 2) {
       const from = Math.max(0, st.size - chunk)
       const span = await readSpan(transcript, from, st.size, from > 0)
+      const lastChunk = from === 0 || chunk >= MAIN_MAX_BYTES
+      if (processStartedAt !== null && !lastChunk) {
+        const first = parseLines(span.lines.slice(0, 10)).map(timeOf).find((at) => at !== null)
+        if (first === undefined || first > processStartedAt) continue
+      }
       signals = mainSignalsOf(span.lines)
       end = span.end
-      if (signals.turnStart !== null || from === 0 || chunk >= MAIN_MAX_BYTES) break
+      if (lastChunk || signals.turnStart !== null) break
     }
-    this.mains.set(transcript, { ino: st.ino, offset: end, signals })
+    this.mains.set(transcript, { ino: st.ino, offset: end, processStartedAt, signals })
     return signals
   }
 

@@ -169,6 +169,68 @@ export function bootCharged(rows, pathOf) {
 }
 
 /**
+ * THE SHIPPED SERIF (styles.css · Literata, f10159e44, 2026-12-04). Every
+ * serif stack names the Mac's faces first (Iowan Old Style, Palatino) and the
+ * shipped Literata before its generic, so a platform without the Mac's faces
+ * (a stock Linux, Android) fetches this one file to draw the names, and a Mac
+ * never does (its unicode-range keeps even an odd glyph from asking).
+ *
+ * It is a real boot request and is charged as one, but budgeted apart from the
+ * rest: once where the platform has none of the Mac's serifs, never on a Mac.
+ * Folding it into the shared count would let a Mac boot grow by one request
+ * unnoticed; leaving it in made every Linux boot (the CI runner, the nightly)
+ * fail on a request the boot is meant to make.
+ */
+export const SHIPPED_SERIF_OFF_MAC = 1
+
+export function isShippedSerif(pathOrUrl) {
+  return /^\/assets\/literata-[^/]+\.woff2$/.test(companionPath(pathOrUrl))
+}
+
+/**
+ * A boot's charged paths, as the budget reads them: the shipped serif apart
+ * (how many, and how many this platform may make), then everything else in
+ * all, of it /api/, and the page and its files.
+ */
+export function bootBudget(paths, platform) {
+  const rest = paths.filter((p) => !isShippedSerif(p))
+  const api = rest.filter((p) => companionPath(p).startsWith('/api/')).length
+  return {
+    serif: paths.length - rest.length,
+    serifAllowed: platform === 'darwin' ? 0 : SHIPPED_SERIF_OFF_MAC,
+    charged: rest.length,
+    api,
+    static: rest.length - api
+  }
+}
+
+/**
+ * THE BEACON CLOCK, BY PERIOD (phone-beacon.ts: one beacon at boot, then a
+ * 3 s setInterval started with it). A tick can run late, never early, and
+ * Chrome keeps an interval's cadence after a late tick: on a busy macos-latest
+ * runner the first tick waited 1.5 s on the booting page (4544 ms after the
+ * boot beacon) and the next came on time (6018 ms), a 1474 ms gap that the old
+ * neighbour-gap check failed as an off-clock beacon (debug traces, 2026-12-07).
+ * So each send after the boot one is placed in its clock period, counted from
+ * the boot beacon with a fifth of a period's slack for a boot send that left a
+ * little after the clock started: two sends in one period (a second clock, an
+ * off-clock beacon) are `repeated`; a send sooner than 0.8 of a period after
+ * boot, before the clock could have ticked, is `early`.
+ */
+export function beaconClockPeriods(sentAt, periodMs) {
+  const t0 = sentAt[0] ?? 0
+  const rel = sentAt.slice(1).map((t) => t - t0)
+  const periods = rel.map((t) => Math.floor((t + periodMs * 0.2) / periodMs))
+  const seen = new Set()
+  const repeated = []
+  for (const p of periods) {
+    if (seen.has(p) && !repeated.includes(p)) repeated.push(p)
+    seen.add(p)
+  }
+  return { periods, repeated, early: rel.filter((t) => t < periodMs * 0.8) }
+}
+
+/**
  * Critical-path depth: the longest chain of requests where each began only
  * after the previous had finished. Level 1 is the document.
  */

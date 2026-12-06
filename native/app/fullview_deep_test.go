@@ -390,6 +390,30 @@ func TestAgentArtifactsAndSecret(t *testing.T) {
 	}
 }
 
+func TestShellRunningPanel(t *testing.T) {
+	s, _, pump, cancel := deepStore(t)
+	defer cancel()
+	tt := ui.NewTester(s.View, 430, 860)
+	s.openFull("rr-checker")
+	pump("the transcript", func() bool { tt.Frame(); return s.chat != nil && s.chat.loaded })
+	s.deep.watch.mons["rr-checker"] = []MonitorInfo{{ID: "b7shell", Kind: "shell", Description: "Build the console", StartedAt: float64(time.Now().UnixMilli() - 22_000)}}
+	tt.Frame()
+	if err := tt.Click("Background activity"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	for _, text := range []string{"SHELL RUNNING · 1", "Build the console", "22s"} {
+		if !tt.HasText(text) {
+			t.Errorf("missing %q in %q", text, tt.Texts())
+		}
+	}
+	delete(s.deep.watch.mons, "rr-checker")
+	tt.Frame()
+	if tt.HasText("Build the console") || s.deep.watchOn {
+		t.Error("the panel stayed open after the shell finished")
+	}
+}
+
 func TestMonitorsAndSubagentCard(t *testing.T) {
 	s, _, pump, cancel := deepStore(t)
 	defer cancel()

@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { describe, expect, it, vi } from 'vitest'
 import { createBackendPhaseGate } from '../src/main/backend-phase-gate'
+import { TurnTracker } from '../src/main/turn-tracker'
 import type { TurnPhase } from '../src/shared/turn'
+import { waitChoiceOfScreen } from '../src/shared/wait-choice'
 
 const RULE = '─'.repeat(60)
 const PICKER = `❯ /model\n${RULE}\n  Select model\n  ❯ 1. Opus\n  Enter to set as default · Esc to cancel`
@@ -130,6 +133,147 @@ describe('backend phase gate', () => {
 describe('herdr going quiet over an open turn', () => {
   const RESTING = `❯ fix the bug\n⏺ Stopped here\n${RULE}\n❯ \n${RULE}`
 
+  it('publishes the choices and keeps the question waiting when herdr reports done', async () => {
+    vi.useFakeTimers()
+    try {
+      const question = readFileSync(new URL('./fixtures/wait-choice/claude-ask-single-wrapped-footer.txt', import.meta.url), 'utf8')
+      const turns = new TurnTracker(async () => null)
+      let screen: string | null = question
+      let phase: TurnPhase | null = 'thinking'
+      let open = true
+      const gate = createBackendPhaseGate({
+        read: async () => RESTING,
+        readRows: async () => screen,
+        current: () => phase,
+        apply: (id, next, agent) => turns.observeBackendPhase(id, next, agent),
+        menu: async (id, rows) => turns.observeBackendChoice(id, rows ? waitChoiceOfScreen(rows) : null),
+        turnOpen: () => open
+      })
+      const activity = () => turns.list().find((row) => row.terminalId === 't')
+      const waiting = {
+        phase: 'waiting',
+        waitChoice: {
+          question: 'Which verification color should I use?',
+          options: expect.arrayContaining([expect.objectContaining({ label: 'Red' }), expect.objectContaining({ label: 'Blue' })])
+        }
+      }
+      gate.observe('t', phase, true)
+      await vi.advanceTimersByTimeAsync(0)
+      phase = null
+      gate.observe('t', phase, true)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(activity()).toMatchObject(waiting)
+      expect(turns.inTurn('t')).toBe(true)
+
+      screen = null
+      await vi.advanceTimersByTimeAsync(6_000)
+      expect(activity()).toMatchObject(waiting)
+      screen = question
+      open = false // The file watcher can drain on a detached, silent pane.
+      phase = 'waiting'
+      gate.observe('t', phase, true)
+      await vi.advanceTimersByTimeAsync(0)
+      phase = null
+      gate.observe('t', phase, true)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(activity()).toMatchObject(waiting)
+
+      // A pending question can stay untouched longer than the spinner watchdog.
+      await vi.advanceTimersByTimeAsync(31 * 60_000)
+      expect(activity()).toMatchObject(waiting)
+
+      screen = `answered\n${RESTING}`
+      await vi.advanceTimersByTimeAsync(12_000)
+      expect(activity()?.phase ?? 'idle').toBe('idle')
+      expect(activity()?.waitChoice ?? null).toBeNull()
+
+      screen = question
+      phase = 'waiting'
+      gate.observe('t', phase, true)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(activity()).toMatchObject(waiting)
+      phase = null
+      gate.observe('t', phase, true)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(activity()).toMatchObject(waiting)
+
+      screen = `answered\n${RESTING}`
+      await vi.advanceTimersByTimeAsync(12_000)
+      expect(activity()?.phase ?? 'idle').toBe('idle')
+      expect(activity()?.waitChoice ?? null).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps a confirmed question through one partial redraw, then lets it go', async () => {
+    const question = readFileSync(new URL('./fixtures/wait-choice/claude-ask-single-wrapped-footer.txt', import.meta.url), 'utf8')
+    const applied: (TurnPhase | null)[] = []
+    const timers: Array<() => void> = []
+    let screen = question
+    let open = true
+    const gate = createBackendPhaseGate({
+      read: async () => screen,
+      readRows: async () => screen,
+      current: () => null,
+      apply: (_id, phase) => void applied.push(phase),
+      menu: async () => undefined,
+      turnOpen: () => open,
+      schedule: (run) => timers.push(run),
+      cancel: () => undefined
+    })
+    gate.observe('t', 'waiting', true)
+    await settle()
+    gate.observe('t', null, true)
+    await settle()
+    expect(applied.at(-1)).toBe('waiting')
+    open = false
+    screen = 'Which verification color should I use?'
+    timers.pop()?.()
+    await settle()
+    expect(applied.at(-1)).toBe('waiting')
+    screen = question
+    timers.pop()?.()
+    await settle()
+    expect(applied.at(-1)).toBe('waiting')
+    screen = RESTING
+    timers.pop()?.()
+    await settle()
+    timers.pop()?.()
+    await settle()
+    expect(applied.at(-1)).toBeNull()
+    gate.forget('t', true)
+  })
+
+  it.each(['first', 'after the spinner'])('recovers the question when a partial frame comes %s', async (when) => {
+    const partial = `☐ Verification\n\nWhich verification color should I use?`
+    const frame = { text: (when === 'first' ? partial : WORKING) as string | null }
+    const applied: (TurnPhase | null)[] = []
+    const timers: Array<() => void> = []
+    const gate = createBackendPhaseGate({
+      read: async () => frame.text,
+      readRows: async () => frame.text,
+      current: () => null,
+      apply: (_id, phase) => void applied.push(phase),
+      turnOpen: () => true,
+      schedule: (run) => timers.push(run),
+      cancel: () => undefined
+    })
+    gate.observe('t', null, true)
+    await settle()
+    if (when !== 'first') {
+      frame.text = partial
+      timers.shift()?.()
+      await settle()
+    }
+    expect(applied.at(-1)).toBeNull()
+    frame.text = readFileSync(new URL('./fixtures/wait-choice/claude-ask-single-wrapped-footer.txt', import.meta.url), 'utf8')
+    timers.shift()?.()
+    await settle()
+    expect(applied.at(-1)).toBe('waiting')
+    gate.forget('t', true)
+  })
+
   it('holds the agent working while its pane shows the spinner', async () => {
     const { gate, applied } = world({ text: WORKING }, { phase: null }, { open: true })
     gate.observe('t', null, true)
@@ -144,9 +288,31 @@ describe('herdr going quiet over an open turn', () => {
     expect(applied).toEqual([null])
   })
 
-  it('an unreadable pane retracts: nothing stands behind the turn', async () => {
-    const { gate, applied } = world({ text: null }, { phase: null }, { open: true })
+  it('retracts an unreadable pane after retrying the capture', async () => {
+    const { gate, applied, timers } = world({ text: null }, { phase: null }, { open: true })
     gate.observe('t', null, true)
+    await settle()
+    expect(applied).toEqual([])
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      timers.shift()?.()
+      await settle()
+    }
+    expect(applied).toEqual([null])
+    expect(timers).toHaveLength(0)
+  })
+
+  it('forgets a terminal even while its open turn has a capture in flight', async () => {
+    let finish: (screen: string) => void = () => undefined
+    const applied: (TurnPhase | null)[] = []
+    const gate = createBackendPhaseGate({
+      read: () => new Promise((resolve) => { finish = resolve }),
+      current: () => null,
+      turnOpen: () => true,
+      apply: (_id, phase) => void applied.push(phase)
+    })
+    gate.observe('t', null, true)
+    gate.forget('t', true)
+    finish(WORKING)
     await settle()
     expect(applied).toEqual([null])
   })
@@ -174,6 +340,10 @@ describe('herdr going quiet over an open turn', () => {
     timers.shift()?.()
     await settle()
     expect(applied).toEqual(['thinking', null])
+    expect(timers).toHaveLength(1) // One settle read, not a poll over a resting agent.
+    timers.shift()?.()
+    await settle()
+    expect(applied.at(-1)).toBeNull()
     expect(timers).toHaveLength(0)
   })
 

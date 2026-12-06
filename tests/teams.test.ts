@@ -21,8 +21,7 @@ import {
   resolveTerminalContext,
   resolveWorktrees,
   workspaceFromTemplate,
-  type TeamForkSource
-} from '../src/main/teams'
+  type TeamForkSource, assertRoleForks, roleForkBoots } from '../src/main/teams'
 
 const T0 = Date.parse('2026-07-20T10:00:00.000Z')
 
@@ -319,6 +318,33 @@ describe('planTeamFork', () => {
     expect(forked.forkOf).toBeNull()
   })
 
+  it('role mode launches a v2 role (no saved command) on the line its preset resolves to, never a shell', () => {
+    const src = source([terminal('a')], { a: [turn(1)] })
+    const v2 = { ...ROLE, command: '' }
+    const plan = planTeamFork(
+      src,
+      { nodeIds: ['a'], choices: [{ nodeId: 'a', mode: 'role', roleName: 'backend dev' }] },
+      { ...planDeps(), roleOf: () => v2, roleCommand: (role) => (role.command || 'claude --permission-mode bypassPermissions') }
+    )
+    expect((plan.nodes[0] as TerminalNodeData).command).toBe('claude --permission-mode bypassPermissions')
+  })
+
+  it('role forks are checked for file delivery before anything is created, and get only a pointer at boot', () => {
+    const src = source([terminal('a'), terminal('b')], { a: [turn(1)], b: [turn(1)] })
+    const plan = planTeamFork(
+      src,
+      { nodeIds: ['a', 'b'], choices: [{ nodeId: 'a', mode: 'role', roleName: 'backend dev' }] },
+      planDeps()
+    )
+    const asserted: string[] = []
+    assertRoleForks(plan, (command) => asserted.push(command))
+    expect(asserted).toEqual(['codex'])
+    expect(() => assertRoleForks(plan, () => { throw new Error('cannot load a role') })).toThrow(/cannot load a role/)
+    expect(() => assertRoleForks(plan, undefined)).toThrow(/cannot load a role/)
+    const boots = roleForkBoots(plan, (node) => `POINTER ${node.role}`)
+    expect([...boots.entries()]).toEqual([[plan.terminals[0].newId, 'POINTER Backend Dev']])
+  })
+
   it('rejects an empty selection', () => {
     expect(() => planTeamFork(source([]), { nodeIds: [], choices: [] }, planDeps())).toThrow(
       /at least one/
@@ -335,14 +361,11 @@ describe('resolveTerminalContext', () => {
       .terminals[0]
   }
 
-  it('role mode injects the role boot message', () => {
+  it('role mode types no role text: the role reaches the fork by file (role-service.ts)', () => {
     const plan = planFor(source([terminal('a')]), [
       { nodeId: 'a', mode: 'role', roleName: 'Backend Dev' }
     ])
-    const ctx = resolveTerminalContext(plan, { fromSnapshot: false })
-    expect(ctx.claudeSessionId).toBeNull()
-    expect(ctx.inject).toContain('[Cookrew role: Backend Dev]')
-    expect(ctx.inject).toContain('backend developer')
+    expect(resolveTerminalContext(plan, { fromSnapshot: false })).toEqual({ inject: null, claudeSessionId: null })
   })
 
   it('assembled mode replays exactly the picked turns', () => {

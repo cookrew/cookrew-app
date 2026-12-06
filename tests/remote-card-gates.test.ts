@@ -181,7 +181,7 @@ describe('P10 refusal-honesty (auto half)', () => {
 
 describe('P11 no-dead-affordance (auto half)', () => {
   it('the menu for a Remote node offers no FORK, SAVE ROLE, WORKDIR or LANE; a local node keeps all four', () => {
-    const caps = { listTurns: true, roleFromCheckpoint: true }
+    const caps = { listTurns: true, makeRole: true }
     expect(cardAffordances(remoteNode(), caps)).toEqual({
       rename: true,
       role: false,

@@ -1582,8 +1582,8 @@ export class TurnTracker extends EventEmitter {
 
   /**
    * Does the tracker believe a turn is running here? Live scrape phase when a
-   * PTY is attached; detached, the witnesses are herdr's push feed (a
-   * positive working/blocked claim), an armed dispatch (work this app itself
+   * PTY is attached; detached, the witnesses include a question seen by the
+   * backend gate, herdr's push feed, an armed dispatch (work this app itself
    * submitted), and the OWNED open-turn fact (Sol r4 P1): a switched-away
    * human turn whose status feed went absent is still an observed open — a
    * rotation gate that ignored it would rotate a session out from under work
@@ -1593,6 +1593,7 @@ export class TurnTracker extends EventEmitter {
   inTurn(terminalId: string): boolean {
     const t = this.tracked.get(terminalId)
     if (t) return t.phase === 'thinking' || t.phase === 'waiting'
+    if (this.backendPhase.get(terminalId)?.phase === 'waiting') return true
     if (this.pendingDispatch.has(terminalId)) return true
     if (this.openTurnFacts.has(terminalId)) return true
     const reported = agentStatus(sessionNameFor(terminalId))
