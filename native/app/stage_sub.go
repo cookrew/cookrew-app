@@ -178,7 +178,7 @@ func (s *Store) subagentSheet(c *ui.Context, k Ink, parent *FleetAgent, card dec
 			ui.Text(c, parent.Name+" › "+what+" "+itoa(card.nth)+"/"+itoa(card.of)).Font(Mono).FontSize(10).LetterSpacing(0.4).LineHeight(1.3).
 				TextColor(k.Seal).Padding(2, 8).Radius(k.R(9)).Background(k.Wash).NoWrap().
 				Key("sub-crumb").Label("Back to " + parent.Name).OnClick(func() { s.pickSub(nil) })
-			ui.Text(c, info.Type).Font(Serif).FontSize(21).FontWeight(600).LineHeight(1.15).TextColor(k.Ink).SingleLine().Width(f(sw - 120))
+			ui.Text(c, info.Type).Font(k.face()).FontSize(21).FontWeight(600).LineHeight(1.15).TextColor(k.Ink).SingleLine().Width(f(sw - 120))
 			ui.Row(c).Gap(10).Children(func() {
 				word := subWord[info.State]
 				if info.Workflow != nil && info.State == "done" {
@@ -232,7 +232,7 @@ func (s *Store) subTranscript(c *ui.Context, k Ink, parent *FleetAgent, p *subPi
 				b.Final = &fin
 				s.chatTurn(c, k, parent, sc.fold, b, w-36, true)
 			}
-			ui.Text(c, foot).Font(Serif).FontSize(12.5).LineHeight(1.5).TextColor(k.Muted).Width(w-36).Margin(14, 0, 0, 0).
+			ui.Text(c, foot).Font(k.face()).FontSize(12.5).LineHeight(1.5).TextColor(k.Muted).Width(w-36).Margin(14, 0, 0, 0).
 				Padding(10, 0, 0, 0).BorderWidth(1, 0, 0, 0).BorderColor(k.Hair2)
 		})
 	})
@@ -287,7 +287,7 @@ func (s *Store) workflowRun(c *ui.Context, k Ink, parent *FleetAgent, card deckC
 	iw := w - 36
 	ui.Scroll(c).Size(w, h).Key("wf-scroll").Children(func() {
 		ui.Column(c).Width(w).Padding(8, 18, 24, 18).Gap(10).Children(func() {
-			ui.Text(c, card.info.Description).Font(Serif).FontSize(14).LineHeight(1.5).TextColor(k.InkSoft).Wrap().Width(iw)
+			ui.Text(c, card.info.Description).Font(k.face()).FontSize(14).LineHeight(1.5).TextColor(k.InkSoft).Wrap().Width(iw)
 			ui.Row(c).Width(iw).Wrap().Gap(4).Children(func() {
 				for i, ph := range phases {
 					t := ui.Text(c, itoa(i+1)+" "+ph).Font(Mono).FontSize(10.5).LetterSpacing(0.4).LineHeight(1.3).Padding(3, 9).Radius(k.R(10))
@@ -343,7 +343,7 @@ func (s *Store) workflowRun(c *ui.Context, k Ink, parent *FleetAgent, card deckC
 					}
 				})
 			}
-			ui.Text(c, foot).Font(Serif).FontSize(12.5).LineHeight(1.5).TextColor(k.Muted).Width(iw).Margin(14, 0, 0, 0).
+			ui.Text(c, foot).Font(k.face()).FontSize(12.5).LineHeight(1.5).TextColor(k.Muted).Width(iw).Margin(14, 0, 0, 0).
 				Padding(10, 0, 0, 0).BorderWidth(1, 0, 0, 0).BorderColor(k.Hair2)
 		})
 	})

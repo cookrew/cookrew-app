@@ -133,8 +133,8 @@ func (s *Store) skinPick(c *ui.Context, k Ink, sk skinInfo, on, night, narrow bo
 			})
 		})
 		ui.Row(c).Width(w - 16).Gap(6).AlignItems(ui.Baseline).Children(func() {
-			ui.Text(c, sk.Name).Font(Serif).FontSize(14).FontWeight(600).TextColor(k.Ink)
-			ui.Text(c, sk.Zh).Font(Serif).FontSize(14).TextColor(k.Muted)
+			ui.Text(c, sk.Name).Font(k.face()).FontSize(14).FontWeight(600).TextColor(k.Ink)
+			ui.Text(c, sk.Zh).Font(k.face()).FontSize(14).TextColor(k.Muted)
 		})
 		if !narrow {
 			ui.Text(c, sk.Note).Font(Sans).FontSize(11.5).LineHeight(1.35).TextColor(k.Muted).Width(w - 16)

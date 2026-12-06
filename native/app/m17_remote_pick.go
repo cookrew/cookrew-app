@@ -302,7 +302,7 @@ func (s *Store) p4RemotePlate(c *ui.Context, k Ink, L func(float64) float32, p *
 		s.inkFace(c, FaceOf(p.AgentID, HarnessOf(m17PresetOf(card)), status, m17OrchOf(card), weightFor(L(64*0.62))), L(64*0.62), status)
 	}), float64(L(15.15)), float64(L(15.15))).Key("rm-face").Label("Open " + name + " in full").OnClick(func() { s.m17OpenRemoteAt(p) })
 	At(ui.Column(c).Children(func() {
-		ui.Text(c, name).Font(Serif).FontSize(L(15)).FontWeight(600).LineHeight(1.2).TextColor(k.Ink).NoWrap().Tooltip(name + " on " + machine)
+		ui.Text(c, name).Font(k.face()).FontSize(L(15)).FontWeight(600).LineHeight(1.2).TextColor(k.Ink).NoWrap().Tooltip(name + " on " + machine)
 		col, weight := stateColor(k, status)
 		ui.Text(c, Caps(m17RemoteWord(card, status))).Font(Mono).FontSize(L(10)).FontWeight(weight).LetterSpacing(L(1.2)).
 			LineHeight(1.2).TextColor(col).NoWrap().Margin(L(2.2), 0, 0, 0)

@@ -85,7 +85,7 @@ func (s *Store) p4ItemPage(c *ui.Context, k Ink, it itemFace, w float32, open fu
 			Label(label).OnClick(open).Children(func() {
 			ui.Column(c).FillWidth().Padding(14, 12, 0, 12).Gap(6).Children(func() {
 				ui.Image(c, p4NoteGlyph(k.InkSoft)).Size(13, 13)
-				ui.Text(c, it.Title).Font(Serif).FontSize(13).FontWeight(600).LineHeight(1.1).TextColor(k.Ink).SingleLine().Height(14.3).Translate(0, -3)
+				ui.Text(c, it.Title).Font(k.face()).FontSize(13).FontWeight(600).LineHeight(1.1).TextColor(k.Ink).SingleLine().Height(14.3).Translate(0, -3)
 				line := it.Line
 				if line == "" {
 					line = "empty note"
@@ -139,11 +139,11 @@ func (s *Store) p4ItemCard(c *ui.Context, k Ink, it itemFace, crew map[string]Fl
 			})
 		} else {
 			seal.Background(k.Paper).Children(func() {
-				ui.Text(c, "¶").Font(Serif).FontSize(24).FontWeight(600).LineHeight(1).TextColor(k.InkSoft).Translate(0, -1)
+				ui.Text(c, "¶").Font(k.face()).FontSize(24).FontWeight(600).LineHeight(1).TextColor(k.InkSoft).Translate(0, -1)
 			})
 		}
 		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(4).Children(func() {
-			ui.Text(c, it.Title).Font(Serif).FontSize(15).FontWeight(600).LineHeight(1.15).TextColor(k.Ink).SingleLine().Height(17.25).Translate(0, -2)
+			ui.Text(c, it.Title).Font(k.face()).FontSize(15).FontWeight(600).LineHeight(1.15).TextColor(k.Ink).SingleLine().Height(17.25).Translate(0, -2)
 			// The meta line: what it is, who uses it, why the bar holds it, shrunk
 			// into the column as CSS flex shrinks them and wrapped word by word at
 			// line-height 1 (which MyGo's text will not set: it keeps a line at
@@ -193,7 +193,7 @@ func (s *Store) p4ItemCard(c *ui.Context, k Ink, it itemFace, crew map[string]Fl
 		ui.Text(c, line).Font(Mono).FontSize(10.5).LineHeight(1.2).TextColor(k.InkSoft).SingleLine().Height(12.6).Translate(0, -1).Tooltip(it.Line)
 	} else if body := jsTrim(it.Body); body != "" {
 		ui.Box(c).FillWidth().MaxHeight(110).Clip().Children(func() {
-			ui.Text(c, body).Font(Serif).FontSize(12.5).LineHeight(1.45).TextColor(k.Ink).FillWidth()
+			ui.Text(c, body).Font(k.face()).FontSize(12.5).LineHeight(1.45).TextColor(k.Ink).FillWidth()
 		})
 	}
 	if len(users) > 0 {
@@ -203,7 +203,7 @@ func (s *Store) p4ItemCard(c *ui.Context, k Ink, it itemFace, crew map[string]Fl
 				ui.Row(c).Height(26).Padding(2, 8, 2, 2).Gap(5).Radius(k.R(13)).Background(k.Paper).AlignItems(ui.Center).
 					Label("Open " + u.Name).Tooltip("Open " + u.Name).OnClick(func() { onAgent(u.ID) }).Children(func() {
 					Avatar(c, FaceOf(u.ID, HarnessOf(u.Harness), "idle", u.Orch, "regular"), 22)
-					ui.Text(c, u.Name).Font(Serif).FontSize(11.5).FontWeight(600).LineHeight(1).TextColor(k.Ink).NoWrap().Translate(0, -1)
+					ui.Text(c, u.Name).Font(k.face()).FontSize(11.5).FontWeight(600).LineHeight(1).TextColor(k.Ink).NoWrap().Translate(0, -1)
 				})
 			}
 			if len(users) > 4 {
@@ -352,7 +352,7 @@ func p4SmallPage(c *ui.Context, k Ink, L func(float64) float32, it p4Thumb, tint
 		return ui.Box(c).Size(w, h).Radius(k.R(L(5))).Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Children(func() {
 			ui.Column(c).FillWidth().Padding(L(13), L(6), 0, L(6)).Gap(L(3)).Children(func() {
 				// Each line its CSS line box (MyGo keeps the face's own line height otherwise).
-				ui.Text(c, it.Title).Font(Serif).FontSize(L(7.5)).FontWeight(600).LineHeight(1.1).TextColor(k.Ink).SingleLine().Height(L(7.5 * 1.1))
+				ui.Text(c, it.Title).Font(k.face()).FontSize(L(7.5)).FontWeight(600).LineHeight(1.1).TextColor(k.Ink).SingleLine().Height(L(7.5 * 1.1))
 				// page-parts.tsx · Page: a note's sheet says its first line, or that it is empty.
 				line := it.Line
 				if line == "" {

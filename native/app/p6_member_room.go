@@ -176,7 +176,7 @@ func (s *Store) p6MemberRoomView(c *ui.Context, k Ink, w, h float64) {
 		ui.Row(c).Absolute().Left(0).Top(0).Size(fw, 54).Padding(4, 10, 10, 10).Gap(12).AlignItems(ui.Center).Children(func() {
 			p6LookCorner(c, k, "‹", "Back to devices", 1, s.p6LeaveRoom).Height(28)
 			ui.Column(c).Gap(3).Children(func() {
-				ui.Text(c, agent).Font(Serif).FontSize(21).FontWeight(600).LetterSpacing(0.21).LineHeight(1.15).TextColor(k.Ink).NoWrap()
+				ui.Text(c, agent).Font(k.face()).FontSize(21).FontWeight(600).LetterSpacing(0.21).LineHeight(1.15).TextColor(k.Ink).NoWrap()
 				ui.Row(c).Gap(10).Children(func() {
 					for _, t := range []string{row.Workspace, "Room · @" + owner + "’s sandbox"} {
 						ui.Text(c, Caps(t)).Font(Mono).FontSize(10.5).LetterSpacing(1.05).LineHeight(1.2).TextColor(k.Muted).NoWrap().Translate(0, -3)

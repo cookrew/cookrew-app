@@ -55,7 +55,7 @@ func (s *Store) daemonSheet(c *ui.Context, k Ink, w, h float32) {
 		Key("daemon-gone").Label(title).OnClick(func() {}).Children(func() {
 		ui.Column(c).Width(sw).Padding(20, 22).Gap(10).Background(k.Card).Radius(k.R(12)).
 			Shadow(0, 14, 36, 0, k.Shadow).Attach(ui.AnchorCenter, ui.AnchorCenter).Children(func() {
-			ui.Text(c, title).Font(Serif).FontSize(18).FontWeight(600).TextColor(k.Ink)
+			ui.Text(c, title).Font(k.face()).FontSize(18).FontWeight(600).TextColor(k.Ink)
 			ui.Text(c, say).
 				Font(Sans).FontSize(12.5).LineHeight(1.45).TextColor(k.InkSoft).Wrap().Width(sw - 44)
 			ui.Row(c).Gap(8).Justify(ui.End).Width(sw - 44).Children(func() {

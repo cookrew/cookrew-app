@@ -115,7 +115,7 @@ func (s *Store) chatEmpty(c *ui.Context, k Ink, w, h float32) {
 	ui.Column(c).Absolute().Left(0).Top(0).Size(w, h).Gap(10).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 		// full-views.css · .zv-fullview .chat-empty: the full view's serif, 13 on the body's 1.4.
 		// Iowan sets a pixel low in MyGo, as the mono faces do.
-		ui.Text(c, "No conversation yet.").Font(Serif).FontSize(13).LineHeight(1.4).TextColor(k.Muted).Translate(0, -1)
+		ui.Text(c, "No conversation yet.").Font(k.face()).FontSize(13).LineHeight(1.4).TextColor(k.Muted).Translate(0, -1)
 		s.p2OpenTerminal(c, k, "chat-open-terminal")
 	})
 }
@@ -246,7 +246,7 @@ func (s *Store) steps(c *ui.Context, k Ink, steps []ChatStep, w float32) {
 		for _, st := range steps {
 			switch st.Kind {
 			case "thought":
-				ui.Text(c, st.Text).Font(Serif).FontSize(12.5).Italic().TextColor(k.Muted).Wrap().Width(w)
+				ui.Text(c, st.Text).Font(k.face()).FontSize(12.5).Italic().TextColor(k.Muted).Wrap().Width(w)
 			case "said":
 				Markdown(c, k, st.Text, w)
 			default:

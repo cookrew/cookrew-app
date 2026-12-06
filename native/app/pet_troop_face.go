@@ -117,11 +117,11 @@ func itemPetMember(it itemFace, onStage string, dim bool) petMember {
 			// .cr-pet-note-face under the ink skin: a note's letter in the serif, a
 			// browser's on the item coin's own 22 px seal.
 			if it.Kind == "note" {
-				ui.Text(c, petNoteLetter(it.Title)).Font(Serif).FontSize(15).FontWeight(700).TextColor(k.Ink)
+				ui.Text(c, petNoteLetter(it.Title)).Font(k.face()).FontSize(15).FontWeight(700).TextColor(k.Ink)
 				return
 			}
 			ui.Box(c).Size(22, 22).Radius(11).Background(k.Seal).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-				ui.Text(c, petBrowserLetter(it.Title)).Font(Serif).FontSize(11).FontWeight(700).TextColor(k.OnSeal)
+				ui.Text(c, petBrowserLetter(it.Title)).Font(k.face()).FontSize(11).FontWeight(700).TextColor(k.OnSeal)
 			})
 		},
 	}

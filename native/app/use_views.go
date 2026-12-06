@@ -40,7 +40,7 @@ func (s *Store) drawLines(c *ui.Context, k Ink, w float32, ls []uline, h lineHoo
 			})
 			i = j - 1
 		case "title":
-			ui.Text(c, l.Text).Font(Serif).FontSize(18).FontWeight(600).TextColor(k.Ink).Wrap().Width(w)
+			ui.Text(c, l.Text).Font(k.face()).FontSize(18).FontWeight(600).TextColor(k.Ink).Wrap().Width(w)
 		case "body", "step":
 			ui.Text(c, l.Text).Font(Sans).FontSize(12.5).LineHeight(1.45).TextColor(k.InkSoft).Wrap().Width(w)
 		case "note", "label", "said":

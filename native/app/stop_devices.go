@@ -158,7 +158,7 @@ func (s *Store) machineFrame(c *ui.Context, k Ink, m *Machine, w, h float32, S, 
 func (s *Store) machineScreen(c *ui.Context, k Ink, m *Machine, u func(float64) float32, inner float32) {
 	// .da-title: its serif sits lower again in MyGo than the list's: lifted, the room kept.
 	ui.Row(c).Height(u(20.4)).Margin(-3, 0, 3, 0).Gap(u(10)).AlignItems(ui.Baseline).Children(func() {
-		ui.Text(c, m.Snapshot.Machine.Name).Font(Serif).FontSize(u(17)).FontWeight(600).TextColor(k.Ink).NoWrap()
+		ui.Text(c, m.Snapshot.Machine.Name).Font(k.face()).FontSize(u(17)).FontWeight(600).TextColor(k.Ink).NoWrap()
 		ui.Text(c, Caps(plural(len(m.Snapshot.Workspaces), "workspace"))).Font(Mono).FontSize(u(10)).LetterSpacing(u(1)).TextColor(k.InkSoft).NoWrap()
 	})
 	// devices-agents.css · .da-list: side by side as their faces allow, wrapping (gap 12 18);
@@ -176,7 +176,7 @@ func (s *Store) machineScreen(c *ui.Context, k Ink, m *Machine, u func(float64) 
 				// .da-ws-name: a press goes into the workspace (this machine's crew, or into the other machine).
 				name := ui.Row(c).Height(u(18.7)).Gap(u(6)).AlignItems(ui.Center).Key("dv-ws-" + m.ID + "-" + ws.ID).
 					Label("Open " + ws.Name).Cursor(ui.CursorPointer).Children(func() {
-					ui.Text(c, ws.Name).Font(Serif).FontSize(u(15)).FontWeight(600).TextColor(k.Ink).NoWrap()
+					ui.Text(c, ws.Name).Font(k.face()).FontSize(u(15)).FontWeight(600).TextColor(k.Ink).NoWrap()
 					if waiting > 0 {
 						ui.Text(c, fmt.Sprint(waiting)).Font(Mono).FontSize(u(11)).FontWeight(600).TextColor(k.Card).
 							Size(u(18), u(18)).TextAlign(ui.Center).LineHeight(1.6).Radius(u(9)).Background(k.Wait)
@@ -277,7 +277,7 @@ func (s *Store) machineCaption(c *ui.Context, k Ink, m *Machine, K cam) ui.Eleme
 		}
 		// Iowan sits three pixels low in MyGo's line box at 18 px (measured on the devices stop against the
 		// renderer's 536, and again in p8-desk-tiles): lifted, the box kept, as the serif text elsewhere is.
-		ui.Text(c, name).Font(Serif).FontSize(nameSz).FontWeight(600).LineHeight(1.1).TextColor(k.Ink).NoWrap().Translate(0, -3)
+		ui.Text(c, name).Font(k.face()).FontSize(nameSz).FontWeight(600).LineHeight(1.1).TextColor(k.Ink).NoWrap().Translate(0, -3)
 		words := plural(nws, "workspace")
 		if m.Snapshot != nil {
 			words += " · " + plural(nag, "agent")

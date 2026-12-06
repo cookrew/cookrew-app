@@ -328,7 +328,7 @@ func (a *ConsoleApp) m17PushMenu(c *ui.Context, k Ink) {
 	if says != nil && *says != "" {
 		// 2/4 in the renderer; MyGo sets this serif 2 px lower than Chrome does.
 		ui.Box(c).Padding(0, 0, 6, 0).Children(func() {
-			ui.Text(c, *says).Font(Serif).FontSize(13).LineHeight(1.45).TextColor(k.InkSoft).Width(170).Wrap().Label(*says)
+			ui.Text(c, *says).Font(k.face()).FontSize(13).LineHeight(1.45).TextColor(k.InkSoft).Width(170).Wrap().Label(*says)
 		})
 	}
 	if len(a.push.rows) == 0 {
@@ -340,7 +340,7 @@ func (a *ConsoleApp) m17PushMenu(c *ui.Context, k Ink) {
 			line := m17PushRowLine(row)
 			// On one baseline with Remove, whose word sits in the middle of its 40: the line starts that far down.
 			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Start).Justify(ui.SpaceBetween).Children(func() {
-				ui.Text(c, line).Font(Serif).FontSize(13).LineHeight(1.45).TextColor(k.InkSoft).Wrap().Grow(1).Shrink(1).MinWidth(0).
+				ui.Text(c, line).Font(k.face()).FontSize(13).LineHeight(1.45).TextColor(k.InkSoft).Wrap().Grow(1).Shrink(1).MinWidth(0).
 					Margin((40-13*1.45)/2-1, 0, 1, 0)
 				cdQuietAt(c, k, "Remove", 13, false, func() { a.m17PushRemove(row.ID) }).Key("cd-push-remove-" + row.ID)
 			})

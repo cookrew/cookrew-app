@@ -116,7 +116,7 @@ func (s *Store) p6BarNarrow(c *ui.Context, k Ink, ctlW, stageW float32) {
 			if s.stop == st.stop {
 				bg, fg = k.Ink, k.Paper
 			}
-			ui.Box(c).Width(st.w).Height(28).AlignItems(ui.Center).Justify(ui.Center).Background(bg).Radius(999).Children(func() {
+			ui.Box(c).Width(st.w).Height(28).AlignItems(ui.Center).Justify(ui.Center).Background(bg).Radius(k.R(999)).Children(func() {
 				if !st.grows {
 					CrGlyph(c, st.icon, fg, 15)
 					return
@@ -125,7 +125,7 @@ func (s *Store) p6BarNarrow(c *ui.Context, k Ink, ctlW, stageW float32) {
 			}).Key("stop-" + st.label).Label(st.label).OnClick(func() { s.goStop(st.stop) })
 		}
 		ui.Row(c).Width(groupsW).Margin(0, 0, 0, 6).Height(28).Gap(2).AlignItems(ui.Center).Children(func() {
-			ui.Box(c).Absolute().Left(-2).Top(-2).Right(-2).Bottom(-2).Radius(999).Border(1, k.Hair2).HitTest(p6NoHit)
+			ui.Box(c).Absolute().Left(-2).Top(-2).Right(-2).Bottom(-2).Radius(k.R(999)).Border(1, k.Hair2).HitTest(p6NoHit)
 			s.p6GroupNarrow(c, k, "artifacts", StopArtifacts, itemsW, iEnd-iStart, iMore, iMoreLabel, func() { s.p6.itemPage++ }, func() {
 				s.m17ArtifactFaces(c, k, items, ritems, iStart, iEnd)
 			})
@@ -143,7 +143,7 @@ func (s *Store) p6GroupNarrow(c *ui.Context, k Ink, label string, stop Stop, w f
 	if s.stop == stop {
 		bg, fg = k.Ink, k.Paper
 	}
-	ui.Row(c).Width(w).Height(28).AlignItems(ui.Center).Radius(999).Background(bg).Children(func() {
+	ui.Row(c).Width(w).Height(28).AlignItems(ui.Center).Radius(k.R(999)).Background(bg).Children(func() {
 		if n == 0 {
 			ui.Text(c, Caps(label)).Font(Mono).FontSize(11).LetterSpacing(0.22).TextColor(fg).NoWrap().Grow(1).TextAlign(ui.Center).Padding(0, 0, 1, 0).IgnoreInput(true)
 			return

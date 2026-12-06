@@ -235,7 +235,7 @@ func (s *Store) monitorsPanel(c *ui.Context, k Ink, a *FleetAgent, w float32) {
 	pw := min(420, w-28)
 	item := func(key, title, small, body string) {
 		ui.Column(c).Width(pw-24).Padding(7, 9).Gap(2).Radius(8).Background(k.Wash).Key(key).Children(func() {
-			ui.Text(c, title).Font(Serif).FontSize(12.5).FontWeight(600).LineHeight(1.3).TextColor(k.Ink).SingleLine()
+			ui.Text(c, title).Font(k.face()).FontSize(12.5).FontWeight(600).LineHeight(1.3).TextColor(k.Ink).SingleLine()
 			if small != "" {
 				ui.Text(c, small).Font(Mono).FontSize(10).LetterSpacing(0.6).TextColor(k.Muted)
 			}

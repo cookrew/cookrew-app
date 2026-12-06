@@ -205,7 +205,7 @@ func (s *Store) preflight(c *ui.Context, k Ink, w float32) {
 	// .fr-title is a 36px line box (30 over 1.2): the face's own line is taller,
 	// so the box is pinned to it and the glyphs hang where they may.
 	ui.Box(c).Width(w).Height(36).Children(func() {
-		ui.Text(c, "Let’s check this computer").Font(Serif).FontSize(30).FontWeight(500).LineHeight(1.2).LetterSpacing(-0.3).TextColor(k.Ink).Wrap().Width(w)
+		ui.Text(c, "Let’s check this computer").Font(k.face()).FontSize(30).FontWeight(500).LineHeight(1.2).LetterSpacing(-0.3).TextColor(k.Ink).Wrap().Width(w)
 	})
 	ui.Text(c, "Cookrew runs AI agents that do real work in your folders. Here is what it found.").Font(Mono).FontSize(13).LineHeight(1.45).
 		TextColor(k.Muted).Wrap().Width(w).Margin(8, 0, 22, 0)
@@ -356,7 +356,7 @@ func frFix(c *ui.Context, k Ink, label, name string, disabled bool, do func()) u
 
 func (s *Store) firstScreen(c *ui.Context, k Ink, w float32) {
 	f := s.first
-	ui.Text(c, "What should your agent do?").Font(Serif).FontSize(30).FontWeight(500).LineHeight(1.2).TextColor(k.Ink).Wrap().Width(w)
+	ui.Text(c, "What should your agent do?").Font(k.face()).FontSize(30).FontWeight(500).LineHeight(1.2).TextColor(k.Ink).Wrap().Width(w)
 	ui.Text(c, "It can read, change and run files in the folder you choose, without stopping to ask. You can watch every step.").
 		Font(Sans).FontSize(14).LineHeight(1.5).TextColor(k.Muted).Wrap().Width(w).Margin(8, 0, 22, 0)
 	ui.Row(c).Width(w).Height(52).Padding(8, 16).Gap(12).Radius(k.R(12)).Background(k.Card).AlignItems(ui.Center).Label("Choose a folder").
@@ -437,7 +437,7 @@ func (s *Store) firstWait(c *ui.Context, k Ink, w float32) {
 	if !ok {
 		copy = waitCopy["starting"]
 	}
-	ui.Text(c, fmt.Sprintf(copy[0], t.Harness)).Font(Serif).FontSize(30).FontWeight(500).LineHeight(1.2).TextColor(k.Ink).Wrap().Width(w)
+	ui.Text(c, fmt.Sprintf(copy[0], t.Harness)).Font(k.face()).FontSize(30).FontWeight(500).LineHeight(1.2).TextColor(k.Ink).Wrap().Width(w)
 	ui.Text(c, copy[1]).Font(Sans).FontSize(14).LineHeight(1.5).TextColor(k.Muted).Wrap().Width(w).Margin(8, 0, 22, 0)
 	if t.Wait != "starting" && t.Wait != "" {
 		ui.Box(c).Size(w, 320).Radius(k.R(8)).Clip().Margin(16, 0, 0, 0).Children(func() {

@@ -51,11 +51,11 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 				ui.Text(c, s.machineName()).Font("Arial, Helvetica, sans-serif").FontSize(13.333).TextColor(btn).NoWrap()
 			}).Key("route-device").OnClick(func() { s.goStop(StopDevices) })
 			if ws := s.routeWorkspace(); ws != nil {
-				ui.Text(c, "/").Font(Serif).FontSize(14).TextColor(k.Dim).Width(16.5).TextAlign(ui.Center)
+				ui.Text(c, "/").Font(k.face()).FontSize(14).TextColor(k.Dim).Width(16.5).TextAlign(ui.Center)
 				agent, _ := s.fullAgent()
 				wsStep := ui.Row(c).Height(28).Padding(0, 8).Gap(6).AlignItems(ui.Center).Radius(k.R(6)).Children(func() {
 					ui.Text(c, iconOf(ws)).FontSize(12).Width(15.1).NoWrap() // .cr-route-emoji: 12px, 15.1 wide
-					ui.Text(c, ws.Name).Font(Serif).FontSize(14).FontWeight(600).LetterSpacing(0.07).TextColor(k.Ink).NoWrap()
+					ui.Text(c, ws.Name).Font(k.face()).FontSize(14).FontWeight(600).LetterSpacing(0.07).TextColor(k.Ink).NoWrap()
 				}).Key("route-workspace").OnClick(func() { s.goStop(StopWorkspaces) })
 				// .cr-route-btn in the ink: always its 1px edge, drawn only while current.
 				if agent == nil {
@@ -63,10 +63,10 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 				} else {
 					wsStep.Border(1, ui.Color{})
 					// The agent in full is where the route ends (Header.tsx · cr-route-agent).
-					ui.Text(c, "/").Font(Serif).FontSize(14).TextColor(k.Dim).Width(16.5).TextAlign(ui.Center)
+					ui.Text(c, "/").Font(k.face()).FontSize(14).TextColor(k.Dim).Width(16.5).TextAlign(ui.Center)
 					ui.Row(c).Height(28).Padding(0, 8).Gap(6).AlignItems(ui.Center).Background(k.Card).Radius(k.R(6)).Border(1, k.Hair2).Children(func() {
-						Glyph(c, "agent", k.Ink, 13)
-						ui.Text(c, agent.Name).Font(Serif).FontSize(14).FontWeight(600).LetterSpacing(0.07).TextColor(k.Ink).NoWrap()
+						k.Glyph(c, "agent", k.Ink, 13)
+						ui.Text(c, agent.Name).Font(k.face()).FontSize(14).FontWeight(600).LetterSpacing(0.07).TextColor(k.Ink).NoWrap()
 					}).Key("route-agent")
 				}
 			}
@@ -86,7 +86,7 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 			Background(k.Card).Radius(k.R(6)).Border(1, k.Rule).Label("Search the board").OnClick(s.openBoard).Children(func() {
 			ui.Icon(c, IconOf("search")).Size(14, 14).TextColor(k.Muted)
 			ui.Box(c).Size(128, 26).Clip().Children(func() {
-				ui.Text(c, "Search agents, browsers, notes").Font(Serif).FontSize(14).Italic().TextColor(k.Muted).NoWrap().MarginY(4)
+				ui.Text(c, "Search agents, browsers, notes").Font(k.face()).FontSize(14).Italic().TextColor(k.Muted).NoWrap().MarginY(4)
 			})
 			ui.Spacer(c)
 			if n := s.needsYouHere(); n > 0 {
@@ -165,11 +165,11 @@ func (s *Store) p7RemoteRouteSteps(c *ui.Context, k Ink, in *p7RemoteRoute, btn 
 		steadyGap(c)
 		steadyGap(c)
 	} else {
-		ui.Text(c, "/").Font(Serif).FontSize(14).TextColor(k.Dim).Width(16.5).TextAlign(ui.Center)
+		ui.Text(c, "/").Font(k.face()).FontSize(14).TextColor(k.Dim).Width(16.5).TextAlign(ui.Center)
 		ws := ui.Row(c).Height(28).Padding(0, 8).Gap(6).AlignItems(ui.Center).Radius(k.R(6)).Key("route-workspace").
 			Label("back to the workspace").OnClick(command("workspace")).Children(func() {
 			ui.Text(c, "🗂").FontSize(12).Width(15.1).NoWrap()
-			ui.Text(c, in.workspace).Font(Serif).FontSize(14).FontWeight(600).LetterSpacing(0.07).TextColor(k.SealText).NoWrap()
+			ui.Text(c, in.workspace).Font(k.face()).FontSize(14).FontWeight(600).LetterSpacing(0.07).TextColor(k.SealText).NoWrap()
 		})
 		if in.agent == "" {
 			ws.Background(k.Paper2).Border(1, k.Hair2) // aria-current: here
@@ -182,10 +182,10 @@ func (s *Store) p7RemoteRouteSteps(c *ui.Context, k Ink, in *p7RemoteRoute, btn 
 		steadyGap(c)
 		return
 	}
-	ui.Text(c, "/").Font(Serif).FontSize(14).TextColor(k.Dim).Width(16.5).TextAlign(ui.Center)
+	ui.Text(c, "/").Font(k.face()).FontSize(14).TextColor(k.Dim).Width(16.5).TextAlign(ui.Center)
 	ui.Row(c).Height(28).Padding(0, 8).Gap(6).AlignItems(ui.Center).Background(k.Card).Radius(k.R(6)).Border(1, k.Hair2).
 		Key("route-agent").Label(in.agent).Children(func() {
-		Glyph(c, "agent", k.Ink, 13)
-		ui.Text(c, in.agent).Font(Serif).FontSize(14).FontWeight(600).LetterSpacing(0.07).TextColor(k.SealText).NoWrap()
+		k.Glyph(c, "agent", k.Ink, 13)
+		ui.Text(c, in.agent).Font(k.face()).FontSize(14).FontWeight(600).LetterSpacing(0.07).TextColor(k.SealText).NoWrap()
 	})
 }

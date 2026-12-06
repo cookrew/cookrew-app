@@ -94,7 +94,7 @@ func (s *Store) waitBox(c *ui.Context, k Ink, to, name string, row whoRow, v *wa
 					ui.Text(c, name).Font(Mono).FontSize(9.5).LineHeight(1.3).TextColor(k.Wait)
 					ui.Text(c, "NEEDS YOU").Font(Mono).FontSize(9.5).LineHeight(1.3).FontWeight(600).LetterSpacing(0.76).TextColor(k.Wait)
 				})
-				ui.Text(c, ch.Question).Font(Serif).FontSize(13).LineHeight(1.3).FontWeight(600).TextColor(k.Ink)
+				ui.Text(c, ch.Question).Font(k.face()).FontSize(13).LineHeight(1.3).FontWeight(600).TextColor(k.Ink)
 				ui.Text(c, subWords(ch)).Font(Mono).FontSize(10).LineHeight(1.4).TextColor(k.Muted)
 			})
 		})
@@ -329,7 +329,7 @@ func (s *Store) whoPicker(c *ui.Context, k Ink, to string, rows []whoRow, harnes
 			// Centred 2 short of the foot: Chrome sets these glyphs a pixel higher than MyGo centres them.
 			r := ui.Row(c).Height(38).Padding(0, 8, 2, 8).Gap(10).AlignItems(ui.Center).Radius(k.R(9)).Children(func() {
 				ui.Box(c).Size(26, 26).AlignItems(ui.Center).Justify(ui.Center).Children(face)
-				ui.Text(c, label).Font(Serif).FontSize(14).FontWeight(600).LineHeight(1.2).TextColor(k.Ink).Grow(1).Shrink(1).SingleLine()
+				ui.Text(c, label).Font(k.face()).FontSize(14).FontWeight(600).LineHeight(1.2).TextColor(k.Ink).Grow(1).Shrink(1).SingleLine()
 				col := k.Muted
 				if waiting {
 					col = k.Wait

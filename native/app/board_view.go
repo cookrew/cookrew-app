@@ -97,7 +97,7 @@ func boardLine(c *ui.Context, k Ink, title, detail string, open func()) {
 		row.Label(title).OnClick(open)
 	}
 	row.Children(func() {
-		ui.Text(c, title).Font(Serif).FontWeight(600).FontSize(14).TextColor(k.Ink).SingleLine()
+		ui.Text(c, title).Font(k.face()).FontWeight(600).FontSize(14).TextColor(k.Ink).SingleLine()
 		if detail != "" {
 			ui.Text(c, detail).Font(Mono).FontSize(11).TextColor(k.Muted).MaxLines(2)
 		}

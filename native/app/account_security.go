@@ -118,7 +118,7 @@ func (s *Store) securityCardView(c *ui.Context, k Ink, w float32, sec *securityC
 		}
 		ui.Column(c).Width(w).Gap(8).Label(lit("SecurityCard.tsx", "Recovery codes")).Children(func() {
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, lit("SecurityCard.tsx", "Recovery codes")).Font(Serif).FontSize(17).TextColor(k.Ink)
+				ui.Text(c, lit("SecurityCard.tsx", "Recovery codes")).Font(k.face()).FontSize(17).TextColor(k.Ink)
 				ui.Text(c, cp("ACCOUNT_COPY.CODES_EACH")).Font(Sans).FontSize(12).TextColor(k.Muted)
 			})
 			ui.Row(c).Width(w).Wrap().Gap(6).Children(func() {

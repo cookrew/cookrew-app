@@ -116,7 +116,7 @@ func (s *Store) p7RosterPanel(c *ui.Context, k Ink, b *boardPanel, w, maxH float
 		// .tf-head
 		ui.Row(c).Width(inner).Height(25).Gap(8).AlignItems(ui.Center).Children(func() {
 			CrGlyph(c, "agent", k.Ink, 14)
-			ui.Text(c, "BOARD").Font(Serif).FontSize(18).FontWeight(600).TextColor(k.Ink).Grow(1).Basis(0).NoWrap()
+			ui.Text(c, "BOARD").Font(k.face()).FontSize(18).FontWeight(600).TextColor(k.Ink).Grow(1).Basis(0).NoWrap()
 			count := fmt.Sprintf("%d active · %d total", active, len(agents))
 			if searching {
 				count = p7FoundWords(counts)
@@ -226,7 +226,7 @@ func (s *Store) p7BoardEntry(c *ui.Context, k Ink, b *boardPanel, e p7Entry, w f
 	case "head":
 		ui.Row(c).Width(w).Height(28).Padding(6, 10, 4, 10).Gap(8).AlignItems(ui.End).Background(k.Card).BorderWidth(0, 0, 1, 0).BorderColor(k.Hair2).Children(func() {
 			word := p7KindMany[e.of]
-			ui.Text(c, strings.ToUpper(word[:1])+word[1:]).Font(Serif).FontSize(13).FontWeight(600).LetterSpacing(.13).TextColor(k.Ink).NoWrap()
+			ui.Text(c, strings.ToUpper(word[:1])+word[1:]).Font(k.face()).FontSize(13).FontWeight(600).LetterSpacing(.13).TextColor(k.Ink).NoWrap()
 			ui.Text(c, fmt.Sprint(e.count)).Font(Mono).FontSize(11).TextColor(k.Muted).NoWrap()
 		})
 	case "more":

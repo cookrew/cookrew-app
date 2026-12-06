@@ -160,7 +160,7 @@ func (a *ConsoleApp) devicesBar(c *ui.Context, k Ink, front *Machine, busy bool)
 			InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 8, 24, 0, k.Shadow).Label("Semantic zoom").Children(func() {
 			ui.Box(c).Size(34, 34).Radius(k.R(17)).Background(k.Paper).Border(1.5, k.Rule).Padding(0, 0, 3, 0).AlignItems(ui.Center).Justify(ui.Center).
 				Opacity(0.45).Label("Zoom out").Disabled(true).Children(func() {
-				ui.Text(c, "‹").Font(Serif).FontSize(20).FontWeight(600).LineHeight(1).TextColor(k.Ink)
+				ui.Text(c, "‹").Font(k.face()).FontSize(20).FontWeight(600).LineHeight(1).TextColor(k.Ink)
 			})
 			ui.Row(c).Width(380).Height(28).Gap(2).AlignItems(ui.Center).Children(func() {
 				word("devices", true, true, nil)
@@ -254,7 +254,7 @@ func (s *Store) sandboxLine(c *ui.Context, k Ink, p *sandboxPanel) {
 	}
 	ui.Row(c).Absolute().Top(16).Left(0).Right(0).Justify(ui.Center).ZIndex(12).PassThrough().Children(func() {
 		ui.Box(c).MaxWidth(320).Padding(6, 10).Background(k.Card).Border(1, k.Rule).Radius(k.R(6)).Label(line).Children(func() {
-			ui.Text(c, line).Font(Serif).FontSize(14).LineHeight(1.45).TextColor(k.Ink).Wrap()
+			ui.Text(c, line).Font(k.face()).FontSize(14).LineHeight(1.45).TextColor(k.Ink).Wrap()
 		})
 	})
 }
