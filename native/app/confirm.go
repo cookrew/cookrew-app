@@ -109,7 +109,7 @@ func (s *Store) confirmClose(c *ui.Context, k Ink, ww, wh float32) {
 			h += 26
 		}
 		panel := ui.Column(c).Absolute().Left((ww-680)/2).Top((wh-h)/2).Width(680).Padding(14).Gap(10).
-			Background(k.Card).Radius(k.R(12)).Border(1, k.Hair2).InsetShadow(3, 0, 0, 0, k.Ink).
+			Background(k.Card).Radius(k.R(12)).Border(1, k.Hair2).InsetShadow(3, 0, 0, 0, k.Spine()).
 			Shadow(0, 1, 2, 0, k.shadow(k.ShadowSm)).Shadow(0, 10, 28, 0, k.shadow(k.Shadow))
 		k.Panel(panel, "sheet").Key("close-panel").Label(p.title).
 			OnClick(func() {}).Children(func() {

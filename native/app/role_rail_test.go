@@ -132,3 +132,56 @@ func TestRoleBadgeSolidOrDashed(t *testing.T) {
 }
 
 var sessionRoleFixture = sessionRole("qa-lead", "QA Lead", true)
+
+// THE ROLE DETAIL IS A GLASS SHEET (Test Line, 0.7.16 review): on Glass the role
+// detail wore a solid card, no corner marks, and a 1px ink spine down its left —
+// k.Ink is light on a dark skin. It is a glass sheet now, marked at its corners,
+// with no spine; the close confirmation, which had the same spine, loses it too.
+func TestRoleSheetIsGlassInTheGlassSkin(t *testing.T) {
+	r := newCardsRig(t)
+	r.s.Skin = "glass"
+	r.tt.SetDark(true)
+	r.click("Role QA Lead, coordinator · 1 skill")
+	r.tt.Frame()
+	const x0, y0, w = (1180 - 680) / 2, (760 - 712) / 2, 680
+	img := r.tt.Image()
+	card := InkOf("glass", true).Card
+	// Its body, 24 below the head, on its left edge: no light ink spine, and not the solid card.
+	for _, at := range [][2]int{{x0 + 1, y0 + 40}, {x0 + 2, y0 + 200}, {x0 + w/2, y0 + 200}} {
+		c := img.RGBAAt(at[0], at[1])
+		if lum(c) > 0.5 {
+			t.Errorf("the role sheet's %v is light (%v): a spine in the glass", at, c)
+		}
+		if c.A == 255 && glassNear(c.R, card.R, 4) && glassNear(c.G, card.G, 4) && glassNear(c.B, card.B, 4) {
+			t.Errorf("the role sheet's %v is the solid card (%v), not glass", at, c)
+		}
+	}
+	for _, c := range [][2]int{{x0, y0}, {x0 + w - 1, y0}, {x0, y0 + 711}, {x0 + w - 1, y0 + 711}} {
+		if !goldNear(img, c[0], c[1], 3) {
+			t.Errorf("the role sheet has no corner mark at %v", c)
+		}
+	}
+}
+
+// The spine is the ink's on every skin but Glass, and only Glass gets the panel.
+func TestRoleSheetKeepsItsCardOnPaperAndPoi(t *testing.T) {
+	for _, skin := range []string{"ink", "poi"} {
+		r := newCardsRig(t)
+		r.s.Skin = skin
+		r.tt.SetDark(skin == "poi")
+		r.click("Role QA Lead, coordinator · 1 skill")
+		r.tt.Frame()
+		const x0, y0 = (1180 - 680) / 2, (760 - 712) / 2
+		img := r.tt.Image()
+		k := InkOf(skinFrom(skin), skin == "poi")
+		if k.Spine() != k.Ink {
+			t.Errorf("%s: the spine is not the ink", skin)
+		}
+		if c := img.RGBAAt(x0+1, y0+200); !glassNear(c.R, k.Ink.R, 24) && !glassNear(c.R, k.Card.R, 24) {
+			t.Errorf("%s: the role sheet's left edge is %v (ink %v, card %v)", skin, c, k.Ink, k.Card)
+		}
+		if c := img.RGBAAt(x0+680/2, y0+200); c.A != 255 {
+			t.Errorf("%s: the role sheet is not opaque (%v)", skin, c)
+		}
+	}
+}
