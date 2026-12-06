@@ -270,17 +270,14 @@ import {
   claudeCwdRepair,
   locateClaudeSessionFile,
   realCwd,
-  resolveClaudeSessionId,
-  resumeRoleSession,
-  roleSessionDir,
-  saveRoleSessionCopy
+  resolveClaudeSessionId
 } from './claude-fork'
 import { isCodexCommand, resolveCodexRolloutByPid, validCodexSessionRef } from './codex-bind'
 import { codexRolloutToFollow } from './codex-lineage'
 import { harnessLaunchLine } from './harness-launch'
 import { boardBase, boardLines, boardName, boardPrompt, boardUrl, ensureBoardCard, postBoardOp, refreshBoardCard } from './todo-board'
-import { BoardTurns } from './board-turns'
 import { createLocalNoteServer } from '../../note-site/server.mjs'
+import { BoardTurns } from './board-turns'
 import { agyLastConversation } from './agy-bind'
 import { devinNewerLock } from './devin-bind'
 import { hostedNewerTranscript } from './hosted-bind'
@@ -445,7 +442,10 @@ import {
 import { copyMarks, type MarkPatch } from './marks'
 import { LatestFileWatcher } from './latest-watch'
 import { SessionTurnSync } from './session-sync'
-import { RoleStore } from './roles'
+import { RoleStore, type ListedRole, type RoleSaveResult } from './roles'
+import { RoleService } from './role-service'
+import { distillerFor, runDistiller } from './role-distill'
+import { onPath } from './route/setup'
 import {
   TeamStore,
   copyTeam,
@@ -544,7 +544,6 @@ import { provedSessions, strayPanes } from './orphan-reap'
 import type { StrayPane } from '../shared/stray-pane'
 import { UNCOPYABLE_PHASES, type TurnPhase } from '../shared/turn'
 import { GitInfoCache, addWorktree } from './git'
-import { buildRoleBootMessage } from '../shared/fork'
 import { pageTurns, uiCommandOpen } from '../shared/turn'
 import type { TurnPageRequest } from '../shared/turn'
 import { defaultAttachmentsDir, saveAttachment } from './attachments'
@@ -732,7 +731,10 @@ const sessionSync = new SessionTurnSync(turns, undefined, {
 })
 const routines = new RoutineScheduler(store, ptys)
 const voice = new VoiceEngine()
-const roles = new RoleStore()
+// Saved roles v2 (roles.ts): a save is refused on any value the scrub would redact.
+const roles = new RoleStore(undefined, { scrubValues: (text) => scrub(text) })
+let localNoteServer: ReturnType<typeof createLocalNoteServer> | null = null
+let localNoteOrigin: string | null = null
 const teams = new TeamStore()
 // Bring templates saved before the entry-orchestrator field onto the new logic:
 // stamp each with its orch entry point. Non-destructive; logged once at boot.
@@ -4532,9 +4534,6 @@ function adoptablePiSession(terminalId: string, cwd: string): string | null {
  * instructions its agents get. Undefined when the board is off; a failure only
  * costs this spawn its board, never the spawn.
  */
-let localNoteServer: ReturnType<typeof createLocalNoteServer> | null = null
-let localNoteOrigin: string | null = null
-
 function boardPromptFor(node: TerminalNodeData): string | undefined {
   const base = localNoteOrigin ?? boardBase()
   const workspaceId = base ? store.ownerOf(node.id) : undefined
@@ -4672,9 +4671,17 @@ function spawnTracked(t: {
   // Per-harness launch arguments (harness-launch.ts): Codex inline, agy's session settings,
   // and the TODO board's instructions. Never a served session's: a stranger's seat writes to no board.
   const board = !served && cardNode?.kind === 'terminal' ? boardPromptFor(cardNode) : undefined
+  // The role the card was recruited with, installed for this process alone (role-service.ts).
+  const roleLaunch = !served && cardNode?.kind === 'terminal' ? roleService.launchFor({ ...cardNode, command: effective, cwd: t.cwd }, board) : null
   const launched = harnessLaunchLine(
     spawnRoute && route && (route.effective !== 'direct' || access) ? withoutRoutedPick(effective, harnessFor(effective)?.id) : directClaudeLine(effective),
-    { cwd: t.cwd, terminalId: t.id, ...(spawnRoute && route?.settings ? { settings: route.settings } : {}), ...(board ? { boardPrompt: board } : {}) }
+    {
+      cwd: t.cwd,
+      terminalId: t.id,
+      ...(spawnRoute && route?.settings ? { settings: route.settings } : {}),
+      ...(board ? { boardPrompt: board } : {}),
+      ...(roleLaunch ? { role: roleLaunch } : {})
+    }
   )
   const fresh = !ptys.get(t.id)
   let session: PtySession
@@ -4699,6 +4706,8 @@ function spawnTracked(t: {
   }
   // A new process owes nothing to an old death still on file.
   if (fresh && !session.reattached) takePaneExit(ptys.runtimeDir, sessionNameFor(t.id))
+  // A role follows the conversation across a resume or reattach (role-give.ts).
+  roleService.spawned(t.id, fresh && !session.reattached, effective)
   // The route is RECORDED only when a process was created: a tmux reattach
   // rode a surviving session and ignored the boot command, so what this
   // spawn computed never reached it; the card then reads "applies on restart".
@@ -5674,6 +5683,8 @@ function commitRotatedClaudeSession(
   )
   store.updateNodeAcrossWorkspacesUnsafe(terminalId, patch)
   agents.setSessionRef(terminalId, rotated)
+  // A compaction can drop the session role's message: it goes in again (role-give.ts).
+  roleService.compacted(terminalId)
   // The successor file is the durable record now. MIGRATE the observer —
   // rebind swaps the file while the pin count, subscriber count and drain
   // state survive (an unwatch would wipe them: a background dispatch would
@@ -5981,6 +5992,46 @@ const dispatchService = new DispatchService({
   }
 })
 
+/** PATH for the distiller: the daemon's own, then where harness installers put their binaries. */
+const distillPath = [process.env.PATH, path.join(homedir(), '.local', 'bin'), path.join(homedir(), '.claude', 'local'), '/opt/homebrew/bin', '/usr/local/bin']
+  .filter(Boolean)
+  .join(path.delimiter)
+
+/** Saved roles v2: make (distill), save, give, recruit with (role-service.ts). */
+const roleService = new RoleService({
+  roles,
+  terminal: (id) => {
+    const node = store.nodeAcrossWorkspaces(id)?.node
+    return node?.kind === 'terminal' ? node : null
+  },
+  harnessOf: (command) => harnessFor(command)?.id ?? null,
+  phaseOf: (id) => turns.phaseOf(id) ?? null,
+  sessionKeyOf: (id) => {
+    const node = store.nodeAcrossWorkspaces(id)?.node
+    if (node?.kind !== 'terminal') return null
+    return node.claudeSessionId ?? node.codexSessionRef ?? node.opencodeSessionId ?? node.piSessionId ?? node.agySessionId ?? node.devinSessionId ?? node.dshSessionId ?? node.almaThreadId ?? null
+  },
+  turnsOf: (id) => turnHistoryFor(id),
+  send: async (id, text) => {
+    const answer = await dispatchService.dispatch(id, { text })
+    if (answer.status >= 300) return null
+    return typeof answer.body.dispatchId === 'string' ? answer.body.dispatchId : ''
+  },
+  // A dispatch accepted (202) can still fail to go in: the giver puts the role back in the queue.
+  deliveryFailed: (dispatchId) => {
+    const state = dispatchService.get(dispatchId)?.state
+    return state === 'failed' || state === 'interrupted'
+  },
+  setSessionRole: (id, role) => {
+    store.updateNodeUnsafe(id, { sessionRole: role ?? undefined } as Partial<CanvasNode>)
+  },
+  scrub: (text) => scrub(text),
+  completer: () => {
+    const distiller = distillerFor((bin) => onPath(bin, distillPath))
+    return distiller ? runDistiller(distiller, { ...process.env, PATH: distillPath }) : null
+  }
+})
+
 /**
  * The conductor's view of a card a recruit just made (recruit-delivery.ts):
  * the brief waits for the harness's own input prompt — the readiness a forked
@@ -6200,6 +6251,8 @@ async function endWorkspace(meta: WorkspaceMeta): Promise<ReturnType<WorkspaceSt
     const servedHere = serving.instantiator.sessionForWorkspace(meta.id)
     if (servedHere) serving.instantiator.end(servedHere.identity.sessionId)
     store.removeWorkspace(meta.id) // switches away first if active (fires 'switch')
+    // Their roles were installed for those cards alone (role-session.ts).
+    for (const id of ended) roleService.removed(id)
     void Promise.all(browserIds.map((id) => browserManager.discard(id))).catch((error) =>
       console.error('Failed to discard removed workspace browser profiles:', error)
     )
@@ -7153,6 +7206,8 @@ async function removeNode(id: string, opContext: { actor?: EventActor; via?: str
   if (node?.kind === 'terminal') {
     const [survivor] = await endTerminals([id], 'terminal removed')
     if (survivor) return { ok: false, error: survivor.error }
+    // Its roles were installed for this card alone (role-session.ts): they go with it.
+    roleService.removed(id)
   }
   try {
     // Everything below only once the process is gone: a card that keeps a
@@ -7236,41 +7291,52 @@ function realDir(dir: string): string {
   }
 }
 
+/**
+ * The preset a role starts on: the one asked for, else the one its source agent
+ * ran; an unknown one, or a shell, gives way to the first agent preset, so a
+ * role is never typed into a shell.
+ */
+function rolePresetFor(role: { preset: string }, asked?: string): (typeof PRESETS)[number] {
+  const picked = PRESETS.find((p) => p.name === (asked || role.preset))
+  if (picked && picked.command.trim() !== '') return picked
+  return PRESETS.find((p) => p.command.trim() !== '') ?? PRESETS[PRESETS.length - 1]
+}
+
+/** The line a role launches (team fork): a pre-v2 role's saved line, else its preset's. */
+function roleLaunchCommand(role: AgentRole & { legacy?: true }): string {
+  return role.legacy && role.command.trim() ? role.command : rolePresetFor(role).command
+}
+
 function createTerminal(opts: CreateTerminalOpts): CanvasNode {
   const role = opts.roleName ? roles.get(opts.roleName) : undefined
   if (opts.roleName && !role) throw new Error(`No saved role '${opts.roleName}'`)
 
-  const preset = PRESETS.find((p) => p.name === opts.preset) ?? PRESETS[PRESETS.length - 1]
-  // Native restore: a role saved from a checkpoint carries a truncated session
-  // copy — materialize it under a fresh id so the booted Claude agent resumes
-  // the checkpoint conversation. Codex/absent copy → boot fresh (rolePrompt
-  // injection below is unchanged either way).
-  const restoredSessionId =
-    role?.sessionCopyRef && harnessHas('roleSessionCopy', role.command)
-      ? resumeRoleSession({
-          sessionCopyRef: role.sessionCopyRef,
-          copyDir: roleSessionDir(),
-          cwd: store.focusedState.dir
-        })
-      : null
+  // A v2 role carries no command: it starts on rolePresetFor's preset. A legacy
+  // role keeps the exact line it was saved with.
+  const preset = role && !role.legacy ? rolePresetFor(role, opts.preset) : (PRESETS.find((p) => p.name === opts.preset) ?? PRESETS[PRESETS.length - 1])
+  const legacyRole = role?.legacy && role.command.trim() ? role : undefined
   const terminal: TerminalNodeData = {
     kind: 'terminal',
     id: randomUUID(),
     name: opts.name || role?.name || preset.name,
-    preset: role ? role.preset : preset.name,
+    preset: legacyRole ? legacyRole.preset : preset.name,
     // The catalogs are read only when a pick came with the ask: most terminals bring none.
     command:
       opts.command ??
-      (role ? role.command : opts.tune === undefined ? preset.command : newAgentLaunch(preset.command, opts.tune).command),
+      (legacyRole ? legacyRole.command : opts.tune === undefined ? preset.command : newAgentLaunch(preset.command, opts.tune).command),
     cwd: opts.cwd ?? store.focusedState.dir,
     orch: opts.orch ?? false,
     role: role ? role.name : null,
-    ...(restoredSessionId ? { claudeSessionId: restoredSessionId } : {}),
     position: opts.position ?? { ...DEFAULT_CANVAS_POSITION },
     size: DEFAULT_TERMINAL_SIZE
   }
+  // Checked, and a boot pointer's session copy written, BEFORE the card exists:
+  // a harness that cannot load a role by file, or a copy that cannot be written,
+  // leaves nothing behind (role-service.ts).
+  if (role) roleService.assertDelivery(terminal.command)
+  const roleBoot = role ? (roleService.bootMessageFor(terminal) ?? '') : ''
   // A pick from the one list carries its route (model-pick.ts); an older bare alias is routed as before.
-  const pickedRoute = !role && opts.command === undefined && opts.tune !== undefined ? newAgentLaunch(preset.command, opts.tune).route : undefined
+  const pickedRoute = !legacyRole && opts.command === undefined && opts.tune !== undefined ? newAgentLaunch(preset.command, opts.tune).route : undefined
   const placed = pickedRoute !== undefined ? { ...terminal, route: pickedRoute } : opts.tune === undefined ? terminal : routedNewAgent(terminal)
   // The person chose this folder for the agent, on a screen saying what it may
   // do there: the owner's ruling (2026-11-05) is that this answers Claude's trust
@@ -7282,7 +7348,7 @@ function createTerminal(opts: CreateTerminalOpts): CanvasNode {
   if (terminal.command.trim() !== '') countUsage('agent_started')
   // A bare shell takes no first prompt: typed into zsh, the words would run as a command.
   const first = typeof opts.prompt === 'string' && terminal.command.trim() ? opts.prompt.trim() : ''
-  const boot = [role ? buildRoleBootMessage(role.name, role.rolePrompt) : '', first].filter(Boolean).join('\n\n')
+  const boot = [roleBoot, first].filter(Boolean).join('\n\n')
   if (opts.patient === true && first) firstTasks.hold(added.id, first, added.kind === 'terminal' ? added.preset : preset.name)
   else if (boot) {
     const session = ptys.get(added.id)
@@ -7321,7 +7387,13 @@ function teamForkDeps(): Parameters<typeof forkTeam>[0] {
     isWorking: terminalIsWorking,
     carrySession: carrySessionToPastedCard,
     git: { gitInfo: (dir) => gitCache.info(dir), addWorktree },
-    worktreeRoot: path.join(cookrewHome(), 'worktrees')
+    worktreeRoot: path.join(cookrewHome(), 'worktrees'),
+    // A role-mode fork loads its role by file, never typed in (role-service.ts).
+    roleDelivery: {
+      command: (role) => roleLaunchCommand(role),
+      assert: (command) => roleService.assertDelivery(command),
+      boot: (node) => roleService.bootMessageFor(node)
+    }
   }
 }
 
@@ -7934,40 +8006,26 @@ interface RoleSaveInput {
   nodeId: string
   name: string
   rolePrompt: string
-  /** Checkpoint provenance (save role from this checkpoint), optional. */
-  sourceTurnUuid?: string
-  sourceTurnPrompt?: string
-  sessionCopyRef?: string
 }
 
-function roleSaveTracked(input: RoleSaveInput): AgentRole {
-  const role = roleSaveInner(input)
-  store.recordEvent('role.saved', role.name, role.name, role.preset)
-  return role
+/**
+ * The pre-v2 save (role:save, /api/role/save, `cookrew role save`): a role
+ * written by hand from a prompt, scanned like a distilled one and refused on
+ * a secret. Checkpoint provenance and session copies are retired: a role is
+ * distilled from the agent's record now (role:distill).
+ */
+function roleSaveTracked(input: RoleSaveInput): ListedRole {
+  const saved = roleService.saveWritten(input)
+  if (!saved.ok) throw new Error(saved.error)
+  store.recordEvent('role.saved', saved.role.name, saved.role.name, saved.role.source?.preset ?? '')
+  return roles.get(saved.role.id) ?? { ...saved.role, preset: saved.role.source?.preset ?? '', command: '', rolePrompt: saved.role.prompt }
 }
 
-function roleSaveInner(input: RoleSaveInput): AgentRole {
-  const node = store.node(input.nodeId)
-  if (!node || node.kind !== 'terminal') throw new Error('Role source is not a terminal node')
-  // Produce the native restore point: a truncated copy of the source Claude
-  // session at the checkpoint uuid. sessionCopyRef was dead plumbing — nothing
-  // wrote it — so a role recovered only the prompt, not the conversation.
-  let sessionCopyRef = input.sessionCopyRef
-  if (!sessionCopyRef && input.sourceTurnUuid) {
-    sessionCopyRef =
-      saveRoleSessionCopy({
-        command: node.command,
-        cwd: node.cwd,
-        sessionId: node.claudeSessionId,
-        sourceTurnUuid: input.sourceTurnUuid,
-        destDir: roleSessionDir()
-      }) ?? undefined
-  }
-  return roles.save(node, input.name, input.rolePrompt, {
-    sourceTurnUuid: input.sourceTurnUuid,
-    sourceTurnPrompt: input.sourceTurnPrompt,
-    sessionCopyRef
-  })
+/** role:save-draft: a reviewed draft, saved whole or refused with its findings. */
+function roleSaveDraftTracked(draft: unknown): RoleSaveResult {
+  const saved = roleService.save(draft)
+  if (saved.ok) store.recordEvent('role.saved', saved.role.name, saved.role.name, saved.role.source?.preset ?? '')
+  return saved
 }
 
 /**
@@ -8816,6 +8874,14 @@ refuseSelfHostedLaunch(process.env, HERDR_SESSION, (code) => app.exit(code))
 let cliSocket: SocketServerHandle | null = null
 
 app.whenReady().then(async () => {
+  // Load role bindings before panes attach. Only sweep on a strict read of every
+  // workspace: a card hidden by a bad file must not lose its session copy.
+  try {
+    const known = new Set(store.allTerminalIdsStrict())
+    roleService.startup(store.terminalsAcross().filter((t) => known.has(t.id)))
+  } catch (error) {
+    console.error('[roles] start-up sweep skipped:', error)
+  }
   if (!boardBase() && process.env.COOKREW_TODO_BOARD !== '') {
     try {
       localNoteServer = createLocalNoteServer({
@@ -9526,7 +9592,14 @@ app.whenReady().then(async () => {
     teamList: () => teams.list(),
     roleSave: roleSaveTracked,
     roleList: () => roles.list(),
-    roleDelete: (name: string) => roles.delete(name)
+    roleDelete: (name: string) => roles.delete(name),
+    roles: {
+      show: (nameOrId) => roleService.show(nameOrId),
+      distill: (terminalId) => roleService.distill(terminalId),
+      saveDraft: (draft) => roleSaveDraftTracked(draft),
+      give: (nameOrId, terminalId) => roleService.give(nameOrId, terminalId),
+      takeBack: (terminalId) => roleService.takeBack(terminalId)
+    }
   })
   routines.start()
 
@@ -9825,7 +9898,14 @@ app.whenReady().then(async () => {
       teamList: () => teams.list(),
       roleSave: roleSaveTracked,
       roleList: () => roles.list(),
-      roleDelete: (name: string) => roles.delete(name)
+      roleDelete: (name: string) => roles.delete(name),
+      roles: {
+        show: (nameOrId) => roleService.show(nameOrId),
+        distill: (terminalId) => roleService.distill(terminalId),
+        saveDraft: (draft) => roleSaveDraftTracked(draft),
+        give: (nameOrId, terminalId) => roleService.give(nameOrId, terminalId),
+        takeBack: (terminalId) => roleService.takeBack(terminalId)
+      }
     },
     saveAttachment: (name, data) => saveAttachment(defaultAttachmentsDir(), name, data),
     promptImage: promptImages,
@@ -10035,8 +10115,6 @@ let appShutdownStarted = false
 let appShutdownComplete = false
 
 app.on('will-quit', () => {
-  localNoteServer?.close()
-  localNoteServer?.closeAllConnections()
   remoteCatalogRefresh.dispose()
   magpieWeb.stop()
   void magpieRemote.stop()
@@ -10815,9 +10893,9 @@ function registerIpc(handlers: RestoreHandlers): void {
   // (board-turns.ts). Off while no board address is set: cardOf says null.
   const boardTurns = new BoardTurns({
     cardOf: (id) => {
-      const base = localNoteOrigin ?? boardBase()
+      const base = boardBase()
       const hit = base ? store.nodeAcrossWorkspaces(id) : undefined
-      if (!base || !hit || hit.node.kind !== 'terminal' || isServedWorkspace(hit.workspaceId) || ptys.isServed(id) || hit.node.servedSession) return null
+      if (!base || !hit || hit.node.kind !== 'terminal') return null
       return { url: boardUrl(base, store.slugOf(hit.workspaceId), hit.workspaceId), name: hit.node.name }
     },
     post: postBoardOp,
@@ -10830,6 +10908,8 @@ function registerIpc(handlers: RestoreHandlers): void {
   // Turn/summary activity for the canvas cards.
   turns.on('activity', (activity) => {
     boardTurns.onActivity(activity)
+    // A role given while the agent was busy goes in at its turn's end; after a /compact it goes in again.
+    roleService.onActivity(activity)
     lazyTerminals.reconsider(activity.terminalId)
     noteMoments(activity)
     // A routed card in flight is followed at the gateway; at rest, it is not.
@@ -11286,6 +11366,13 @@ function registerIpc(handlers: RestoreHandlers): void {
   )
   ipcMain.handle('role:list', () => roles.list())
   ipcMain.handle('role:delete', (_e, name: string) => roles.delete(name))
+  // Saved roles v2 (role-service.ts): make one from an agent's record, review,
+  // save; show it (prompt AND skills); give it to a session; take it back.
+  ipcMain.handle('role:distill', (_e, terminalId: string) => roleService.distill(terminalId))
+  ipcMain.handle('role:save-draft', (_e, draft: unknown) => roleSaveDraftTracked(draft))
+  ipcMain.handle('role:show', (_e, nameOrId: string) => roleService.show(nameOrId))
+  ipcMain.handle('role:give', (_e, input: { role: string; terminalId: string }) => roleService.give(input.role, input.terminalId))
+  ipcMain.handle('role:take-back', (_e, terminalId: string) => roleService.takeBack(terminalId))
 
   // 📎 attach: native multi-file picker for the desktop renderer. Dropped
   // files never come through here — the preload resolves their paths locally.

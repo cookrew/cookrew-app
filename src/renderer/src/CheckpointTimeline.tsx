@@ -50,8 +50,8 @@ const IDLE_AFTER_MS = 1700
  *    live agent's own output cannot scroll it away in the meantime.
  *  - In the list: tap/click a row → jump. Rows carry NO actions: SAVE ROLE,
  *    FORK and ⟲ REWIND were retired from the rail by the owner on 2026-11-03
- *    (the features are @deprecated where they live — role-checkpoint.ts and
- *    the fork / rewind calls in api.ts), and the press-and-hold that
+ *    (SAVE ROLE is gone: a role is distilled from the agent's whole record,
+ *    role-service.ts; the fork / rewind calls are @deprecated in api.ts), and the press-and-hold that
  *    revealed them went with them.
  *
  * Rows span the WHOLE trace (unified-scroll item 3): identities below the record

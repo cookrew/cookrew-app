@@ -99,7 +99,6 @@ describe('G9 · the support matrix changes only on purpose', () => {
       sessionCwdRepair: ['claude'],
       idleSleep: ['claude'],
       heldSessionFork: ['claude'],
-      roleSessionCopy: ['claude'],
       nativeFork: ['claude'],
       restore: ['claude'],
       sessionLineage: ['claude'],

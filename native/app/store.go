@@ -28,18 +28,20 @@ type Card struct {
 		Width  float32 `json:"width"`
 		Height float32 `json:"height"`
 	} `json:"size"`
-	ID           string             `json:"id"`
-	Kind         string             `json:"kind"`
-	Name         string             `json:"name"`
-	Preset       string             `json:"preset,omitempty"`
-	Command      string             `json:"command,omitempty"`
-	Role         *string            `json:"role,omitempty"`
-	Orch         bool               `json:"orch,omitempty"`
-	Cwd          string             `json:"cwd,omitempty"`
-	Brief        string             `json:"brief,omitempty"`
-	Git          *source.GitInfo    `json:"git,omitempty"`
-	LaneAutoLand bool               `json:"laneAutoLand,omitempty"`
-	LaneLast     *source.LandResult `json:"laneLast,omitempty"`
+	ID      string  `json:"id"`
+	Kind    string  `json:"kind"`
+	Name    string  `json:"name"`
+	Preset  string  `json:"preset,omitempty"`
+	Command string  `json:"command,omitempty"`
+	Role    *string `json:"role,omitempty"`
+	// SessionRole is a role given to this session only (the dashed badge; role_rail.go).
+	SessionRole  *source.SessionRole `json:"sessionRole,omitempty"`
+	Orch         bool                `json:"orch,omitempty"`
+	Cwd          string              `json:"cwd,omitempty"`
+	Brief        string              `json:"brief,omitempty"`
+	Git          *source.GitInfo     `json:"git,omitempty"`
+	LaneAutoLand bool                `json:"laneAutoLand,omitempty"`
+	LaneLast     *source.LandResult  `json:"laneLast,omitempty"`
 	// A browser's page and tabs, a note's words.
 	URL         string    `json:"url,omitempty"`
 	Tabs        []CardTab `json:"tabs,omitempty"`
@@ -252,7 +254,11 @@ type Store struct {
 	ak akHands
 	// crew is the crew's drag and the swaps a drop made (crew_slots.go).
 	crew crewHands
-	p6   p6State
+	// roles is the Agents view's roles rail, its drag, its undo and its sheets (role_rail.go).
+	roles roleDesk
+	// crewLeft is where the crew's stage starts this frame: the roles rail's width, else 0 (view.go).
+	crewLeft float64
+	p6       p6State
 	// p7Room is the rooms this window holds (p7_room_store.go).
 	p7Room p7Rooms
 	// p7Devices is the devices stop's rooms (p7_rooms_devices.go), and p7MemberRoom the one open (p7_member_room_place.go).
