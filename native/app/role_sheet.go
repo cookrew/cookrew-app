@@ -150,8 +150,10 @@ func roleSheet(c *ui.Context, k Ink, ww, wh float32, key, title, sub string, clo
 	w := min(ww-32, 680)
 	h := min(wh-48, 780)
 	ui.Box(c).Absolute().Left(0).Top(0).Size(ww, wh).ZIndex(120).Background(k.Scrim).Key(key + "-scrim").OnClick(close).Children(func() {
-		ui.Column(c.Key(key)).Absolute().Left((ww-w)/2).Top((wh-h)/2).Size(w, h).Background(k.Card).Radius(k.R(12)).Border(1, k.Hair2).
-			InsetShadow(3, 0, 0, 0, k.Ink).Shadow(0, 10, 28, 0, k.shadow(k.Shadow)).Label(title).OnClick(func() {}).Children(func() {
+		sheet := ui.Column(c.Key(key)).Absolute().Left((ww-w)/2).Top((wh-h)/2).Size(w, h).Background(k.Card).Radius(k.R(12)).Border(1, k.Hair2).
+			InsetShadow(3, 0, 0, 0, k.Spine()).Shadow(0, 10, 28, 0, k.shadow(k.Shadow))
+		// The theme's glass sheet (Glass) over the stage; on every other skin, the card it was.
+		k.Panel(sheet, "sheet").Label(title).OnClick(func() {}).Children(func() {
 			ui.Row(c).FillWidth().Padding(12, 16).Gap(10).AlignItems(ui.Center).Children(func() {
 				ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(2).Children(func() {
 					ui.Text(c, title).Font(k.face()).FontSize(18).FontWeight(600).TextColor(k.Ink).SingleLine()

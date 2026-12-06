@@ -159,6 +159,15 @@ func (k Ink) GlassSheet() ui.Color {
 	return k.Card
 }
 
+// Spine is the ink bar down a sheet's left edge as a VI draws it: none on glass, whose
+// corner marks say it is over the stage (k.Ink is light on a dark skin, a bright line).
+func (k Ink) Spine() ui.Color {
+	if k.glassVI() {
+		return ui.Transparent
+	}
+	return k.Ink
+}
+
 // Inner is the fill of what lies inside a glass sheet (the chat under the head): nothing on
 // glass, so the sheet's own glass is what shows; else the card it always was.
 func (k Ink) Inner() ui.Color {
