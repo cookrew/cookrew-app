@@ -285,7 +285,7 @@ func (s *Store) roleChip(c *ui.Context, k Ink, role source.SavedRole, w float32)
 	chip.Children(func() {
 		ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Baseline).Children(func() {
 			ui.Text(c, glyph).FontSize(11).TextColor(k.SealText)
-			ui.Text(c, role.Name).Font(Serif).FontSize(14).FontWeight(500).TextColor(k.Ink).SingleLine().Shrink(1).MinWidth(0)
+			ui.Text(c, role.Name).Font(k.face()).FontSize(14).FontWeight(500).TextColor(k.Ink).SingleLine().Shrink(1).MinWidth(0)
 		})
 		ui.Text(c, sub).Font(Mono).FontSize(8).LetterSpacing(0.4).TextColor(k.InkSoft).SingleLine()
 		if role.Summary != "" {
@@ -466,7 +466,7 @@ func (s *Store) roleOverlay(c *ui.Context, k Ink, ww, wh float32) {
 		glyph, _ := kindMark(d.role.Kind)
 		At(ui.Column(c.Key("role-ghost")).Padding(6, 10).Gap(2).Radius(k.R(6)).Background(k.Card).Border(1, k.Rule).
 			Shadow(0, 8, 20, 0, k.shadow(k.Shadow)).ZIndex(140).PassThrough().Children(func() {
-			ui.Text(c, glyph+" "+d.role.Name).Font(Serif).FontSize(13).TextColor(k.Ink).NoWrap()
+			ui.Text(c, glyph+" "+d.role.Name).Font(k.face()).FontSize(13).TextColor(k.Ink).NoWrap()
 			ui.Text(c, Caps(hint)).Font(Mono).FontSize(8).LetterSpacing(0.4).TextColor(k.SealText).NoWrap()
 		}), float64(x)+12, float64(y)+10)
 	}
