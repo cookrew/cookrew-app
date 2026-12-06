@@ -248,6 +248,7 @@ describe('the room’s agent is never gated by a member’s browser grant (owner
 describe('the element a cursor names', () => {
   it('prefers the page\'s data-use-label over the tag and id', () => {
     const src = readFileSync('src/main/headless-browser-command.ts', 'utf8')
-    expect(src).toContain("el.getAttribute('data-use-label')")
+    expect(src).toContain("closest('[data-use-target]')")
+    expect(src).toContain("getAttribute('data-use-label')")
   })
 })
