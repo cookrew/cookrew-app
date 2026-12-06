@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"math"
 
 	"github.com/cookrew/cookrew-app/native/core/console"
 	"github.com/egoist/mygo/ui"
@@ -294,19 +295,23 @@ func p5InviteView(c *ui.Context, k Ink, state p5InviteState, signedIn, signing b
 				lead(p5InvitedNoName)
 				// Sign in: the why, then SIGN IN 12 under it; the line under it only when it has one.
 				// 94.3: 16 in at the top and bottom and a 1px line round 60.3 (the why, then the verb).
-				signH := float32(94.3)
+				// Each line is measured in the worn face (Glass's mono runs half again as wide as
+				// the serif), and the card grows by the lines it takes, as the pair page's do.
+				whyW, whyLines := p5InviteMeasure(c, k.face(), p5SignInWhy, 14)
+				signH := float32(94.3) + (whyLines-1)*lineH
+				underW, underLines := p5InviteMeasure(c, k.face(), signLine, 14)
 				if signLine != "" {
-					signH += lineH
+					signH += underLines * lineH
 				}
 				gate(signH, "Sign in", func() {
-					// The sentence is 265.0 wide — the card's whole inner width; a pixel of room
-					// keeps it on the one line Chrome draws it on.
-					ui.Box(c).Height(lineH).Children(func() { text(p5SignInWhy, 14, lineH, k.Ink).Width(266) })
+					// The sentence is 265.0 wide in Chrome's serif — the card's whole inner width;
+					// a pixel of room keeps it on the one line Chrome draws it on.
+					ui.Box(c).Height(whyLines * lineH).Children(func() { text(p5SignInWhy, 14, lineH, k.Ink).Width(max(266, whyW)) })
 					ui.Row(c).Height(40).AlignItems(ui.Center).Children(func() {
 						cdPrimary(c, k, "Sign in", signing, signIn)
 					})
 					if signLine != "" {
-						ui.Box(c).Height(lineH).Children(func() { text(signLine, 14, lineH, k.InkSoft) })
+						ui.Box(c).Height(underLines * lineH).Children(func() { text(signLine, 14, lineH, k.InkSoft).Width(underW) })
 					}
 				})
 				waysLine(func() {
@@ -325,24 +330,24 @@ func p5InviteView(c *ui.Context, k Ink, state p5InviteState, signedIn, signing b
 				}
 				lead(title)
 				// .cd-gate with the room: name · account's sandbox, ROOM; shared by; the verb 12 under.
-				// 114.6: the same 34 round 80.6 — the name's line, the line under it, the verb.
-				roomH := float32(114.6)
-				if state.line != "" {
-					roomH += lineH
+				// 114.6: the same 34 round 80.6 — the name's line, the line under it, the verb —
+				// and every line counted in the worn face, so a long name or Glass's mono grows the card.
+				sandbox := "· @" + state.room.Account + "’s sandbox"
+				by := "Shared by @" + state.room.Owner
+				if left, ok := p7TimeUntil(state.expires, now); ok {
+					by += " · ends in " + left
 				}
+				nameLines := p5InviteRoomLines(c, k.face(), state.room.Workspace, sandbox)
+				byW, byLines := p5InviteMeasure(c, k.face(), by, 14)
+				lineW, lineLines := p5InviteMeasure(c, k.face(), state.line, 14)
+				roomH := float32(114.6) + (nameLines-1)*lineH + (byLines-1)*lineH + lineLines*lineH
 				gate(roomH, "The room", func() {
-					ui.Row(c).Wrap().GapX(4).AlignItems(ui.Center).Height(lineH).Children(func() {
+					ui.Row(c).Wrap().GapX(4).AlignItems(ui.Center).MaxWidth(p5InviteCardInner).Height(nameLines * lineH).Children(func() {
 						ui.Text(c, state.room.Workspace).Font(k.face()).FontSize(14).FontWeight(700).FixedLineHeight(lineH).TextColor(k.Ink)
-						ui.Text(c, "· @"+state.room.Account+"’s sandbox").Font(k.face()).FontSize(14).FixedLineHeight(lineH).TextColor(k.Ink)
+						ui.Text(c, sandbox).Font(k.face()).FontSize(14).FixedLineHeight(lineH).TextColor(k.Ink)
 						p5InviteRoomTag(c, k)
 					})
-					ui.Box(c).Height(lineH).Children(func() {
-						by := "Shared by @" + state.room.Owner
-						if left, ok := p7TimeUntil(state.expires, now); ok {
-							by += " · ends in " + left
-						}
-						text(by, 14, lineH, k.InkSoft)
-					})
+					ui.Box(c).Height(byLines * lineH).Children(func() { text(by, 14, lineH, k.InkSoft).Width(byW) })
 					label := action
 					if state.joining {
 						label = action + "ing…"
@@ -351,7 +356,7 @@ func p5InviteView(c *ui.Context, k Ink, state p5InviteState, signedIn, signing b
 						cdPrimary(c, k, label, state.joining, join)
 					})
 					if state.line != "" {
-						ui.Box(c).Height(lineH).Children(func() { text(state.line, 14, lineH, k.InkSoft) })
+						ui.Box(c).Height(lineLines * lineH).Children(func() { text(state.line, 14, lineH, k.InkSoft).Width(lineW) })
 					}
 				})
 			case "joined":
@@ -383,4 +388,44 @@ func p5InviteRoomTag(c *ui.Context, k Ink) {
 		AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 		ui.Text(c, "ROOM").Font(k.face()).FontSize(10).FontWeight(500).FixedLineHeight(15).TextColor(k.InkSoft).LetterSpacing(.5)
 	})
+}
+
+// p5InviteCardInner is a .cd-gate card's text width at most: 480 less its 19 in at each side.
+const p5InviteCardInner float32 = 480 - 2*19
+
+// p5InviteMeasure is a line in a card, in face at size: the width to give it (a pixel of
+// room, the card's inner width at most) and the lines it takes there.
+func p5InviteMeasure(c *ui.Context, face, line string, size float32) (w, lines float32) {
+	if line == "" {
+		return 0, 0
+	}
+	m, _ := c.MeasureText(0, ui.Span{Text: line, Font: face, Size: size})
+	return min(m+1, p5InviteCardInner), max(1, textLines(c, face, line, size, 0, p5InviteCardInner))
+}
+
+// p5InviteRoomLines is the room card's first row in face: the name (700), "· @account's
+// sandbox" and the ROOM tag, 4 apart, packed into the card's inner width as the row
+// wraps them; a part wider than the width takes the lines it fills.
+func p5InviteRoomLines(c *ui.Context, face, name, sandbox string) float32 {
+	measure := func(s string, size float32, weight int) float32 {
+		w, _ := c.MeasureText(0, ui.Span{Text: s, Font: face, Size: size, Weight: weight})
+		return w
+	}
+	tag := 8 + 12 + measure("ROOM", 10, 500) + 4*.5 // its margin, its padding, the word and its tracking
+	lines, used := float32(1), float32(0)
+	for _, w := range []float32{measure(name, 14, 700), measure(sandbox, 14, 0), tag} {
+		if used > 0 && used+4+w > p5InviteCardInner {
+			lines, used = lines+1, 0
+		}
+		if used > 0 {
+			used += 4
+		}
+		if w > p5InviteCardInner {
+			extra := float32(math.Ceil(float64(w/p5InviteCardInner))) - 1
+			lines += extra
+			w -= extra * p5InviteCardInner
+		}
+		used += w
+	}
+	return lines
 }

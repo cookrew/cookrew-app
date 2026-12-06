@@ -467,8 +467,19 @@ func p5PairDraw(c *ui.Context, k Ink, p *p5PairPage, who console.SessionState, f
 		}
 	})
 	// .cd-line: 14/1.45 in ink-soft, 12 under the row above, 14 under it.
-	prow(p.stage != nil && p.stage.kind == "problem", 46.3, 26, func() {
-		ui.Box(c).Width(480).Height(20.3).Children(func() {
+	// The page's one-line rows (the problem, a step, the wait) are 26 over and as many 20.3
+	// lines as the sentence takes in the worn face.
+	lineRow := func(text string) (row, box float32) {
+		n := p5PairLines(c, k.face(), text, 14)
+		return 26 + n*20.3, n * 20.3
+	}
+	problem := ""
+	if p.stage != nil {
+		problem = p.stage.message
+	}
+	problemRow, problemBox := lineRow(problem)
+	prow(p.stage != nil && p.stage.kind == "problem", problemRow, 26, func() {
+		ui.Box(c).Width(480).Height(problemBox).Children(func() {
 			ui.Text(c, p.stage.message).Font(k.face()).FontSize(14).LineHeight(20.3/14).TextColor(k.InkSoft).Wrap().Width(480).Translate(0, -1)
 		})
 	})
@@ -484,8 +495,9 @@ func p5PairDraw(c *ui.Context, k Ink, p *p5PairPage, who console.SessionState, f
 		})
 	})
 	// A step's line (checking, joining, finding, done).
-	prow(p5PairStepLine[p.stageKind()] != "", 46.3, 26, func() {
-		ui.Box(c).Width(480).Height(20.3).Children(func() {
+	stepRow, stepBox := lineRow(p5PairStepLine[p.stageKind()])
+	prow(p5PairStepLine[p.stageKind()] != "", stepRow, 26, func() {
+		ui.Box(c).Width(480).Height(stepBox).Children(func() {
 			ui.Text(c, p5PairStepLine[p.stageKind()]).Font(k.face()).FontSize(14).LineHeight(20.3/14).TextColor(k.InkSoft).Wrap().Width(480).Translate(0, -1)
 		})
 	})
@@ -497,8 +509,9 @@ func p5PairDraw(c *ui.Context, k Ink, p *p5PairPage, who console.SessionState, f
 	prow(p.stage != nil && p.stage.kind == "words", 14+4+66+4, 18, func() { // .cd-pair-words: 22/1.5, 4 over and under
 		p5PairWordsLine(c, k, p.stage.words, 480)
 	})
-	prow(p.stage != nil && p.stage.kind == "words", 46.3, 26, func() {
-		ui.Box(c).Width(480).Height(20.3).Children(func() {
+	waitRow, waitBox := lineRow(p5PageWaiting)
+	prow(p.stage != nil && p.stage.kind == "words", waitRow, 26, func() {
+		ui.Box(c).Width(480).Height(waitBox).Children(func() {
 			ui.Text(c, p5PageWaiting).Font(k.face()).FontSize(14).LineHeight(20.3/14).TextColor(k.InkSoft).Wrap().Width(480).Translate(0, -1)
 		})
 	})
@@ -581,8 +594,7 @@ var p5PairNow = func() float64 { return float64(time.Now().UnixMilli()) }
 // face: the face the sentence is drawn in (k.face()), so Glass's wider mono is not
 // counted in the serif's fewer lines and cut short in its box.
 func p5PairLines(c *ui.Context, face, text string, size float32) float32 {
-	w, _ := c.MeasureText(0, ui.Span{Text: text, Font: face, Size: size})
-	return max(1, float32(math.Ceil(float64(w/480))))
+	return max(1, textLines(c, face, text, size, 0, 480))
 }
 
 // stageKind is the stage's kind, "" when the page is asking.
