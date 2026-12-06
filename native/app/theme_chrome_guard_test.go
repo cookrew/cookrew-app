@@ -56,7 +56,6 @@ func topArgs(s string) []string {
 }
 
 var (
-	// k.FaceR is themed too: a face squares where the VI is square, and keeps its circle elsewhere.
 	themedRadius = regexp.MustCompile(`^(\w+\.(R|FaceR)\(|0$)`)
 	shadowCall   = regexp.MustCompile(`(^|[^\w])Shadow\(`)
 	radiusCall   = regexp.MustCompile(`(^|[^\w])Radius\(`)
@@ -162,6 +161,7 @@ func TestUnthemedChromeScannerCatchesEachForm(t *testing.T) {
 	}
 	for _, line := range []string{
 		"\tui.Box(c).Radius(k.R(999))",
+		"\tui.Box(c).Radius(k.FaceR(d / 2))", // a face's own circle: square on POI, round on Glass
 		"\tui.Box(c).Radius(k.R(L(6)), k.R(L(6)), 0, 0)",
 		"\t\tShadow(0, 1, 2, 0, k.shadow(k.ShadowSm)).",
 		"\tp.Fill(d, k.Ink, k.RF(4))",
