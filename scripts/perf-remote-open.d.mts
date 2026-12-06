@@ -24,6 +24,9 @@ export interface BootBudget {
 
 export function bootBudget(paths: readonly string[], platform: string): BootBudget
 
+/** Each send after the boot beacon in its clock period; repeated periods; sends before the clock could tick. */
+export function beaconClockPeriods(sentAt: readonly number[], periodMs: number): { periods: number[]; repeated: number[]; early: number[] }
+
 export interface RecordedRequest {
   url: string
   type?: string

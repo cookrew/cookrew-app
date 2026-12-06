@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { chromeBinary, connectCdp, launchChrome, pageTarget, type CdpClient } from '../../scripts/perf-cdp.mjs'
-import { FIRST_CARD_SELECTOR, bootBudget, bootCharged, requestKind } from '../../scripts/perf-remote-open.mjs'
+import { FIRST_CARD_SELECTOR, beaconClockPeriods, bootBudget, bootCharged, requestKind } from '../../scripts/perf-remote-open.mjs'
 import { REMOTE_OPEN } from './budgets'
 import { builtRendererPresent, rendererDir, startFixtureCompanion, type FixtureCompanion, type FixtureRequest } from './remote-open-fixture'
 
@@ -251,11 +251,14 @@ describe.skipIf(!ready)('the remote canvas boot asks for each thing once', () =>
     // Judged by when the PAGE sent each one, not when it arrived: any beacon can
     // queue for a connection on a slow runner and arrive late, so arrival gaps
     // came in short between clock ticks too (2117 ms after boot on PR #124,
-    // 2305 ms between ticks on PR #128). The boot beacon and the clock start
-    // together, so from the boot one on every gap is a whole period; a timer
-    // runs late, never early, and a second clock or an off-clock beacon lands short.
-    const gaps = beaconSentAt.slice(1).map((at, i) => at - beaconSentAt[i])
-    expect(gaps.filter((gap) => gap < BEACON_CLOCK_MS * 0.8)).toEqual([])
+    // 2305 ms between ticks on PR #128). And judged by PERIOD, not by the gap to
+    // the one before: a tick runs late, never early, but the interval keeps its
+    // cadence, so a late tick and the on-time one after it come in short (1474 ms
+    // on macos-latest, 2026-12-07) with no beacon off the clock. Two sends in one
+    // period, or one before the clock could tick, is the regression.
+    const clock = beaconClockPeriods(beaconSentAt, BEACON_CLOCK_MS)
+    expect(clock.early, `sends before the clock could tick (ms after boot): ${JSON.stringify(clock.early)}`).toEqual([])
+    expect(clock.repeated, `periods with two sends: ${JSON.stringify(clock.periods)}`).toEqual([])
     // And no more than the clock allows over the recording.
     expect(beacons.length).toBeLessThanOrEqual(2 + Math.floor((recordedUntil - beacons[0].at) / (BEACON_CLOCK_MS * 0.8)))
   })
