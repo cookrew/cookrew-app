@@ -190,13 +190,13 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 			// The crew always lays out beside it, so drawing it only once `moving`
 			// ended left an empty column — the page jumped, vanished, then came back
 			// (owner, 2026-12-06).
-			rw := s.todoRailW(w)
+			// Folded it is an edge strip, and on a narrow stage a tab over the crew
+			// that opens as a sheet (rail_fold.go).
+			rail := s.railLayoutAt(w)
 			s.m15Under(c, k, w, h)
-			s.m15Page(c, StopAgents, w, h, func() { s.stopAgents(c, k, w-rw, h) })
-			if rw > 0 {
-				s.todoRail(c, k, w-rw, rw, h)
-				s.railShown = rw
-			}
+			s.m15Page(c, StopAgents, w, h, func() { s.stopAgents(c, k, w-rail.reserve, h) })
+			s.railView(c, k, rail, w, h)
+			s.railShown = rail.reserve
 		case s.stop == StopArtifacts:
 			s.m15Under(c, k, w, h)
 			s.m15Page(c, StopArtifacts, w, h, func() { s.stopArtifacts(c, k, w, h) })

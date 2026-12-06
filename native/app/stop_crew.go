@@ -338,15 +338,27 @@ func (s *Store) artifactsAt(c *ui.Context, k Ink, ws *FleetWorkspace, th zoom.Th
 			}
 		}
 		captionY := y + float64(ch) + K.S*6
-		At(ui.Column(c).Width(cw-K.L(pinSize+6)).Children(func() {
+		// The pin beside the caption: at the camera's scale on a desk; on a phone a
+		// thumb's target (pinTapMin square), from the thumb's foot so it never takes
+		// the thumb's own press, the caption narrowing by it.
+		pinW, pinY := K.L(pinSize), captionY
+		if s.p6.narrowStage {
+			pinW, pinY = pinTapMin, y+float64(ch)
+		}
+		At(ui.Column(c).Width(cw-pinW-K.L(6)).Children(func() {
 			ui.Text(c, t.Title).Font(Serif).FontSize(ttlSize).FontWeight(600).LineHeight(1.19).TextColor(k.Ink).SingleLine().Margin(0, 0, K.L(2), 0)
 			ui.Text(c, kind).Font(Mono).FontSize(capSize).LineHeight(1.24).TextColor(k.InkSoft).SingleLine().Margin(0, 0, K.L(2), 0)
 			if owner != "" {
 				ui.Text(c, owner).Font(Mono).FontSize(capSize).LineHeight(1.24).TextColor(k.Ink).SingleLine()
 			}
 		}), x, captionY)
-		At(s.pinButton(c, k, "stop-pin-"+id, id, t.Title).TransformOrigin(0, 0).Scale(float32(K.S), float32(K.S)),
-			x+float64(cw-K.L(pinSize)), captionY)
+		pin := s.pinButton(c, k, "stop-pin-"+id, id, t.Title)
+		if s.p6.narrowStage {
+			pin.Size(pinTapMin, pinTapMin)
+		} else {
+			pin.TransformOrigin(0, 0).Scale(float32(K.S), float32(K.S))
+		}
+		At(pin, x+float64(cw-pinW), pinY)
 	}
 }
 

@@ -57,6 +57,8 @@ type shellPrefs struct {
 	Later  string `json:"cookrew.old-login.later,omitempty"`
 	// Title is checkpoint-sync.ts · TITLE_MODE_KEY: conclusion (default) or precise.
 	Title string `json:"cookrew-checkpoint-title-mode,omitempty"`
+	// Rail is the Agents view's pinned rail by workspace id: folded, and its dragged width (rail_fold.go).
+	Rail map[string]railPref `json:"cookrew.agents-rail,omitempty"`
 }
 
 // KeepShellPrefsAt keeps the ⋯ menu's own switches in a file (the renderer's localStorage keys).
@@ -74,6 +76,7 @@ func (s *Store) KeepShellPrefsAt(path string) {
 		}
 		s.shell.later = p.Later
 		s.shell.titleMode = p.Title
+		s.rail.prefs = p.Rail
 	}
 }
 
@@ -82,7 +85,7 @@ func (s *Store) saveShellPrefs() {
 	if sh.prefs == "" {
 		return
 	}
-	p := shellPrefs{Sounds: "on", Light: sh.lightNow(), Later: sh.later, Title: sh.titleMode}
+	p := shellPrefs{Sounds: "on", Light: sh.lightNow(), Later: sh.later, Title: sh.titleMode, Rail: s.rail.prefs}
 	if sh.soundsOff {
 		p.Sounds = "off"
 	}

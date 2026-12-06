@@ -1,8 +1,6 @@
 package app
 
 import (
-	"math"
-
 	"github.com/egoist/mygo/ui"
 )
 
@@ -22,9 +20,10 @@ import (
 // hairline against the crew. A waiting browser shows its tappable thumb.
 //
 // No pinned card: the Agents view is as it was. The crew keeps its desk
-// layout: the rail stands only where the crew left of it is still wider than
-// a phone's (p6Narrow), so a window too narrow for both shows the crew alone.
-// TODO(phone): a phone gets no rail in this pass.
+// layout: the rail stands beside it only where the crew left of it is still
+// wider than a phone's (p6Narrow). It folds to an edge strip, and on a phone or
+// a window too narrow for both it is a tab that opens as a sheet over the
+// stage (rail_fold.go).
 
 const (
 	todoRailMin      = 360.0
@@ -33,7 +32,6 @@ const (
 	railControlSize  = 24
 	railControlInset = 4
 	railControlGap   = 4
-	railControlsSpan = 2*railControlSize + railControlGap + 2*railControlInset
 )
 
 // pinnedCards is the open workspace's pinned browsers and notes in the canvas's
@@ -61,20 +59,20 @@ type railSection struct {
 	live bool
 }
 
-// todoRailW is the rail's width on a stage w wide; 0 is no rail.
+// todoRailW is the width the rail takes from the crew on a stage w wide: the
+// open rail's, the folded strip's, or 0 (nothing pinned, or a narrow stage,
+// where it stands over the crew as a tab or a sheet).
 func (s *Store) todoRailW(w float64) float64 {
-	if len(s.pinnedCards()) == 0 {
-		return 0
-	}
-	rw := math.Max(todoRailMin, math.Min(todoRailMax, w*todoRailShare))
-	if p6Narrow(w - rw) {
-		return 0
-	}
-	return rw
+	return s.railLayoutAt(w).reserve
 }
 
 // todoRail draws the pinned sections in the stage's right rw, from x.
 func (s *Store) todoRail(c *ui.Context, k Ink, x, rw, h float64) {
+	s.todoRailAt(c, k, deskRail, x, 0, rw, h)
+}
+
+// todoRailAt draws the pinned sections in an rw×h box at (x, y), their controls geo's size.
+func (s *Store) todoRailAt(c *ui.Context, k Ink, geo railGeo, x, y, rw, h float64) {
 	sections := railSections(s.pinnedCards(), s.deep.arts.railFront, float32(h))
 	if len(sections) == 0 {
 		return
@@ -82,7 +80,7 @@ func (s *Store) todoRail(c *ui.Context, k Ink, x, rw, h float64) {
 	// The thumbs' titles: a section is named as its cell in the artifacts is.
 	_, things, _ := s.itemDeck()
 	W := float32(rw)
-	ui.Box(c.Key("todo-rail")).Absolute().Left(float32(x)).Top(0).Size(W, float32(h)).Background(k.Card).
+	ui.Box(c.Key("todo-rail")).Absolute().Left(float32(x)).Top(float32(y)).Size(W, float32(h)).Background(k.Card).
 		BorderWidth(0, 0, 0, 1).BorderColor(k.Hair2).ZIndex(5).Clip().Children(func() {
 		for _, sec := range sections {
 			t, ok := things[sec.card.ID]
@@ -90,19 +88,19 @@ func (s *Store) todoRail(c *ui.Context, k Ink, x, rw, h float64) {
 				t = thing{FleetAttachment: FleetAttachment{ID: sec.card.ID, Kind: sec.card.Kind, Title: sec.card.Name}}
 			}
 			At(ui.Box(c.Key("todo-rail-"+sec.card.ID)).Size(W, sec.h).Clip().Label("Pinned: "+t.Title).Children(func() {
-				s.railSection(c, k, sec, t, W)
+				s.railSection(c, k, geo, sec, t, W)
 			}), 0, float64(sec.top))
 		}
 	})
 }
 
 // railSection shows a note, a live page or a thumb beside its controls.
-func (s *Store) railSection(c *ui.Context, k Ink, sec railSection, t thing, w float32) {
+func (s *Store) railSection(c *ui.Context, k Ink, geo railGeo, sec railSection, t thing, w float32) {
 	card, h := sec.card, sec.h
 	if h <= 0 {
 		return
 	}
-	gutter := s.railControls(c, k, card, t.Title, h)
+	gutter := s.railControls(c, k, geo, card, t.Title, h)
 	bodyW := w - gutter
 	At(ui.Box(c).Size(bodyW, h).Clip().Children(func() {
 		switch {
@@ -129,20 +127,20 @@ func (s *Store) railSection(c *ui.Context, k Ink, sec railSection, t thing, w fl
 
 // railControls returns the width it reserves beside the artifact. Short
 // sections put the buttons side by side so both stay within the section.
-func (s *Store) railControls(c *ui.Context, k Ink, card *Card, title string, h float32) float32 {
+func (s *Store) railControls(c *ui.Context, k Ink, geo railGeo, card *Card, title string, h float32) float32 {
 	controls := ui.Column(c)
-	width := float32(railControlSize + 2*railControlInset)
-	if h < railControlsSpan {
+	width := geo.gutter()
+	if h < geo.span() {
 		controls.Row()
-		width = railControlsSpan
+		width = geo.span()
 	}
 	controls.Absolute().Left(0).Top(0).Width(width).Padding(railControlInset).Gap(railControlGap).Children(func() {
-		ui.Box(c.Key("rail-full-"+card.ID)).Size(railControlSize, railControlSize).Radius(6).
+		ui.Box(c.Key("rail-full-"+card.ID)).Size(geo.ctl, geo.ctl).Radius(6).
 			AlignItems(ui.Center).Justify(ui.Center).Focusable().Label("Open " + title + " in full").Tooltip("Open it in full").
 			OnClick(func() { s.openItem(card.ID) }).Children(func() {
 			ui.Text(c, "⤢").Font(Mono).FontSize(13).LineHeight(1).TextColor(k.InkSoft).PassThrough()
 		})
-		s.pinButton(c, k, "rail-pin-"+card.ID, card.ID, title).Size(railControlSize, railControlSize).Focusable()
+		s.pinButton(c, k, "rail-pin-"+card.ID, card.ID, title).Size(geo.ctl, geo.ctl).Focusable()
 	})
 	return width
 }
