@@ -151,7 +151,7 @@ func (s *Store) trayButton(c *ui.Context, k Ink, phone bool) func(icon, label, t
 				ui.Text(c, "Esc").Font(Mono).FontSize(11).FontWeight(600).TextColor(fg)
 				return
 			}
-			Glyph(c, icon, fg, 13)
+			k.Glyph(c, icon, fg, 13)
 		}).Key("tray-" + label).Label(label).Tooltip(tip)
 		if ring || phone {
 			b.InsetShadow(0, 0, 0, 1, k.Hair2)
@@ -231,8 +231,8 @@ func (s *Store) promptTrayMore(c *ui.Context, k Ink, shown, phone bool) {
 	} else if phone {
 		d, m = 28, 2
 	}
-	more := ui.Box(c).Size(d, d).Margin(m).Shrink(0).Radius(d / 2).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-		Glyph(c, "more-tools", fg, 13)
+	more := ui.Box(c).Size(d, d).Margin(m).Shrink(0).Radius(k.R(d / 2)).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		k.Glyph(c, "more-tools", fg, 13)
 	}).Key("tray-more").Label("More tools").Tooltip(tip).OnClick(func() {
 		next := !shown
 		p.toolsPick, p.toolsSaved, p.toolsSet = &next, next, true

@@ -45,15 +45,21 @@ func IconOf(name string) *ui.SVG {
 // Glyph draws a stroked icon in one colour as an image: ui.Icon paints an
 // icon as a mask of its shapes, which fills a glyph made of strokes only.
 func Glyph(c *ui.Context, name string, col ui.Color, size float32) ui.Element {
-	return ui.Image(c, glyphSVG(name, col)).Size(size, size)
+	return ui.Image(c, glyphSVGFor(name, col, false)).Size(size, size)
+}
+
+// Glyph is the icon in this theme's hand: a square VI gives every glyph the same
+// 1.5px square-ended line. Each view asks with its own Ink, so no theme drawn
+// earlier, in this window or another, leaks into it.
+func (k Ink) Glyph(c *ui.Context, name string, col ui.Color, size float32) ui.Element {
+	return ui.Image(c, k.glyphSVG(name, col)).Size(size, size)
+}
+
+func (k Ink) glyphSVG(name string, col ui.Color) *ui.SVG {
+	return glyphSVGFor(name, col, k.squareChrome())
 }
 
 var glyphCache = map[string]*ui.SVG{}
-
-// iconVI is the worn theme's VI while a frame is drawn: a square theme gives
-// every glyph the same 1.5px square-ended line, so the icons change with the
-// rest of the app. Set once per pass (view.go).
-var iconVI *skinVI
 
 var (
 	glyphWidth = regexp.MustCompile(`stroke-width="[0-9.]+"`)
@@ -68,8 +74,7 @@ func squareGlyph(src string) string {
 	return src
 }
 
-func glyphSVG(name string, col ui.Color) *ui.SVG {
-	square := iconVI != nil && iconVI.Shape.Square
+func glyphSVGFor(name string, col ui.Color, square bool) *ui.SVG {
 	key := fmt.Sprintf("%s/%02x%02x%02x%02x/%v", name, col.R, col.G, col.B, col.A, square)
 	grainMu.Lock()
 	defer grainMu.Unlock()

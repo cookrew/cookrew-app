@@ -55,7 +55,7 @@ func (s *Store) p6PhoneHeader(c *ui.Context, k Ink, w float32) {
 				step.Border(1, ui.Color{})
 				sep()
 				ui.Row(c).Height(25).Padding(0, 4).Gap(4).AlignItems(ui.Center).Background(k.Card).Radius(6).Border(1, k.Hair2).Children(func() {
-					Glyph(c, "agent", k.Ink, 12)
+					k.Glyph(c, "agent", k.Ink, 12)
 					ui.Text(c, agent.Name).Font(k.face()).FontSize(13).FontWeight(600).LetterSpacing(0.065).TextColor(k.Ink).NoWrap()
 				}).Key("route-agent")
 			}), 40, 11.5+float64(dy))

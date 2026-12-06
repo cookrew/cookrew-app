@@ -222,7 +222,7 @@ func (s *Store) coin(c *ui.Context, k Ink, t FleetAttachment, d float32) ui.Elem
 			note = note.Shadow(0, 1, 3, 0, k.Shadow)
 		}
 		return note.AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			Glyph(c, "note", k.Ink, d*0.5)
+			k.Glyph(c, "note", k.Ink, d*0.5)
 		})
 	}
 	initial := strings.ToUpper(string([]rune(t.Title + " ")[0]))

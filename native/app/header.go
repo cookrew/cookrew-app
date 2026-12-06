@@ -65,7 +65,7 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 					// The agent in full is where the route ends (Header.tsx · cr-route-agent).
 					ui.Text(c, "/").Font(k.face()).FontSize(14).TextColor(k.Dim).Width(16.5).TextAlign(ui.Center)
 					ui.Row(c).Height(28).Padding(0, 8).Gap(6).AlignItems(ui.Center).Background(k.Card).Radius(k.R(6)).Border(1, k.Hair2).Children(func() {
-						Glyph(c, "agent", k.Ink, 13)
+						k.Glyph(c, "agent", k.Ink, 13)
 						ui.Text(c, agent.Name).Font(k.face()).FontSize(14).FontWeight(600).LetterSpacing(0.07).TextColor(k.Ink).NoWrap()
 					}).Key("route-agent")
 				}
@@ -185,7 +185,7 @@ func (s *Store) p7RemoteRouteSteps(c *ui.Context, k Ink, in *p7RemoteRoute, btn 
 	ui.Text(c, "/").Font(k.face()).FontSize(14).TextColor(k.Dim).Width(16.5).TextAlign(ui.Center)
 	ui.Row(c).Height(28).Padding(0, 8).Gap(6).AlignItems(ui.Center).Background(k.Card).Radius(k.R(6)).Border(1, k.Hair2).
 		Key("route-agent").Label(in.agent).Children(func() {
-		Glyph(c, "agent", k.Ink, 13)
+		k.Glyph(c, "agent", k.Ink, 13)
 		ui.Text(c, in.agent).Font(k.face()).FontSize(14).FontWeight(600).LetterSpacing(0.07).TextColor(k.SealText).NoWrap()
 	})
 }

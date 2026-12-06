@@ -130,6 +130,42 @@ func (k Ink) control(el ui.Element) ui.Element {
 	return el
 }
 
+// flat is the VI's shadow rule: nothing floats on a lift, edges alone say what is over what.
+func (k Ink) flat() bool { return k.VI != nil && k.VI.Shape.Shadow == "none" }
+
+// drop is a drop shadow as the worn theme allows it: none on a flat theme.
+func (k Ink) drop(el ui.Element, x, y, blur, spread float32, col ui.Color) ui.Element {
+	if k.flat() {
+		return el
+	}
+	return el.Shadow(x, y, blur, spread, col)
+}
+
+// RF is a painter's corner radius as the worn theme draws it: 0 on a square theme.
+func (k Ink) RF(r float32) float32 {
+	if k.squareChrome() {
+		return 0
+	}
+	return r
+}
+
+// shadow is a drop shadow's colour as the worn theme allows it: none on a flat theme.
+func (k Ink) shadow(c ui.Color) ui.Color {
+	if k.flat() {
+		return ui.Transparent
+	}
+	return c
+}
+
+// primaryInk is the ink on a primary (gold) fill: a VI theme's on-gold, and
+// Paper's own ink as it always was (on-gold is dark where Paper's night ink is light).
+func (k Ink) primaryInk() ui.Color {
+	if k.VI != nil {
+		return k.OnGold
+	}
+	return k.Ink
+}
+
 // sunken paints a field: dark top/left, light bottom/right, the VI's 1px line.
 func (k Ink) sunken(el ui.Element) ui.Element {
 	if k.VI == nil || k.VI.Shape.Shadow != "none" {

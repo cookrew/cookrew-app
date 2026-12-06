@@ -188,7 +188,7 @@ func (s *Store) workspaceDirectoriesView(c *ui.Context, k Ink, w, h float32) {
 						heading("TERMINAL WORKING DIRECTORIES")
 						for _, card := range terminals {
 							ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-								Glyph(c, "agent", k.Ink, 13)
+								k.Glyph(c, "agent", k.Ink, 13)
 								ui.Text(c, card.Name).Font(Sans).FontSize(13).TextColor(k.Ink).SingleLine().Grow(1).MinWidth(0)
 								selected := card.Cwd
 								if !slices.Contains(dirs, selected) {

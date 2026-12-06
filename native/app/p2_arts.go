@@ -25,7 +25,7 @@ func (s *Store) p2BigThumb(c *ui.Context, k Ink, t thing) ui.Element {
 				line = "empty note"
 			}
 			ui.Column(c).Size(w, h).Padding(14, 12, 0, 12).Gap(6).Background(k.Card).Radius(k.R(8)).Clip().Children(func() {
-				Glyph(c, "note", k.InkSoft, 13)
+				k.Glyph(c, "note", k.InkSoft, 13)
 				ui.Text(c, t.Title).Font(k.face()).FontSize(13).FontWeight(600).LineHeight(1.1).TextColor(k.Ink).SingleLine()
 				ui.Text(c, line).Font(Mono).FontSize(10).LineHeight(1.2).TextColor(k.InkSoft).SingleLine()
 				ui.Box(c).Height(1).FillWidth().Background(k.Hair2).Margin(2, 0, 0, 0)

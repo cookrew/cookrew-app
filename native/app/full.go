@@ -110,9 +110,9 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 		if gl != nil {
 			sheet = glassSheet(sheet, gl, k)
 		} else {
-			sheet = sheet.Background(k.Card).Radius(16)
+			sheet = sheet.Background(k.Card).Radius(k.R(16))
 		}
-		sheet = sheet.InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 14, 40, 0, k.Shadow)
+		sheet = sheet.InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 14, 40, 0, k.shadow(k.Shadow))
 	}
 	At(sheet.Children(func() {
 		if poi {
@@ -155,7 +155,7 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 		bodyY := 66.0
 		// The paste key's note, in the live look (p2_clip_note.go): over everything else in the body.
 		if note := s.p2ClipOf(a.ID); note != "" && look == LookLive {
-			At(s.p2ClipLine(c, k, note, bw).Radius(12, 12, 0, 0), 7, bodyY)
+			At(s.p2ClipLine(c, k, note, bw).Radius(k.R(12)), 7, bodyY)
 			bodyY += p2ClipH
 			bh -= p2ClipH
 		}
@@ -252,9 +252,9 @@ func (s *Store) fullWhere(c *ui.Context, k Ink, crew []FleetAgent, w, h, sh floa
 	a, _ := s.fullAgent()
 
 	// Where it was opened from, at the top (zoom.css · .zv-controls at the full stop).
-	At(ui.Row(c).Height(36).Padding(4, 14, 4, 4).Gap(8).AlignItems(ui.Center).Radius(999).Background(k.Card).Opacity(0.9).
-		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 8, 24, 0, k.ShadowSm).Children(func() {
-		ui.Box(c).Size(28, 28).Radius(14).Background(k.Paper).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+	At(ui.Row(c).Height(36).Padding(4, 14, 4, 4).Gap(8).AlignItems(ui.Center).Radius(k.R(999)).Background(k.Card).Opacity(0.9).
+		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 8, 24, 0, k.shadow(k.ShadowSm)).Children(func() {
+		ui.Box(c).Size(28, 28).Radius(k.R(14)).Background(k.Paper).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			ui.Text(c, "‹").Font(k.face()).FontSize(20).FontWeight(600).TextColor(k.Ink).LineHeight(1)
 		}).Key("full-back").Label("Back to agents").OnClick(func() { s.openFull("") })
 		ui.Text(c, "agents").Font(k.face()).FontSize(12).Italic().TextColor(k.InkSoft)
@@ -294,7 +294,7 @@ func (s *Store) fullTools(c *ui.Context, k Ink, a *FleetAgent, sw float64) {
 			case LookLive:
 				fg, ring = k.Seal, k.Seal
 			}
-			ui.Box(c).Size(48, 28).Radius(6).Background(bg).InsetShadow(0, 0, 0, 1, ring).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			ui.Box(c).Size(48, 28).Radius(k.R(6)).Background(bg).InsetShadow(0, 0, 0, 1, ring).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 				ui.Text(c, lookLabel[look]).Font(Mono).FontSize(10).LetterSpacing(1.4).TextColor(fg)
 			}).Key("full-look").Label("Showing " + look + " — switch to " + nextLook(look)).OnClick(func() { s.look = nextLook(look) })
 		}
@@ -314,7 +314,7 @@ func (s *Store) fullPager(c *ui.Context, k Ink, crew []FleetAgent, w, y float64)
 	// ends (disabled at .35) rather than wrap.
 	arrow := func(glyph, label string, d int) {
 		off := at+d < 0 || at+d > len(deck)-1
-		b := ui.Box(c).Size(24, 22).Radius(7).Background(k.Card).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		b := ui.Box(c).Size(24, 22).Radius(k.R(7)).Background(k.Card).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			ui.Text(c, glyph).Font(Mono).FontSize(13).TextColor(k.Ink)
 		}).Key("pager-" + label).Label(label)
 		if off {
@@ -334,7 +334,7 @@ func (s *Store) fullPager(c *ui.Context, k Ink, crew []FleetAgent, w, y float64)
 	}
 	At(ui.Row(c).Height(30).Gap(6).AlignItems(ui.Center).Children(func() {
 		arrow("‹", "Previous", -1)
-		ui.Row(c).Height(24).Padding(0, 4).Radius(13).Background(k.Ink.Alpha(0.1)).Children(func() {
+		ui.Row(c).Height(24).Padding(0, 4).Radius(k.R(13)).Background(k.Ink.Alpha(0.1)).Children(func() {
 			for i, card := range deck {
 				if card.kind == "sub" {
 					s.subBead(c, k, deck, i, i == at)
@@ -366,19 +366,19 @@ func (s *Store) fullPager(c *ui.Context, k Ink, crew []FleetAgent, w, y float64)
 					dot.Draw(func(p *ui.Painter, d ui.Rect) {
 						switch {
 						case on:
-							p.Fill(d, k.Ink, 4)
+							p.Fill(d, k.Ink, k.RF(4))
 						case st == "waiting" || st == "failed":
-							p.Fill(d, k.Wait, 4)
+							p.Fill(d, k.Wait, k.RF(4))
 						case st == "done":
-							p.Fill(d, k.Seal, 4)
+							p.Fill(d, k.Seal, k.RF(4))
 						case st == "monitoring":
-							p.Stroke(d, k.Watch, 4, 1.5) // .cr-deck-pip.agent.monitoring: the watch's teal ring
+							p.Stroke(d, k.Watch, k.RF(4), 1.5) // .cr-deck-pip.agent.monitoring: the watch's teal ring
 						case st == "working":
 							p.FillConicGradient(d, ui.ConicGradient{Stops: []ui.GradientStop{{Color: k.Wait, At: 0}, {Color: k.Wait, At: 1.0 / 3}, {Color: ui.Transparent, At: 1.0 / 3}, {Color: ui.Transparent, At: 1}}}, 4)
-							p.Stroke(d, k.Card, 4, 4) // inset 0 0 0 4px card (MyGo strokes inside the rect, as box-shadow inset does)
-							p.Stroke(d, k.Muted, 4, 1.5)
+							p.Stroke(d, k.Card, k.RF(4), 4) // inset 0 0 0 4px card (MyGo strokes inside the rect, as box-shadow inset does)
+							p.Stroke(d, k.Muted, k.RF(4), 1.5)
 						default:
-							p.Stroke(d, k.Muted, 4, 1.5)
+							p.Stroke(d, k.Muted, k.RF(4), 1.5)
 						}
 					})
 				})
