@@ -135,12 +135,13 @@ export interface SpawnRoute {
   offline: boolean
   /** The provider a direct Codex resume must use, including when bypassing a different own endpoint. */
   codexResumeProvider?: string
-  /** The original Codex provider needs a gateway route that is temporarily unavailable. */
   blocked?: string
+  blockedFix?: string
 }
 
 const DEFAULT_FILE = 'route.json'
 const ANNOUNCE_MS = 1000
+const CODEX_PROVIDER_UNAVAILABLE = 'Cookrew could not read the provider for this saved Codex thread.'
 
 const defaultSchedule = (fn: () => void, ms: number): (() => void) => {
   const id = setTimeout(fn, ms)
@@ -162,8 +163,6 @@ export class RouteService extends EventEmitter {
   /** What the hub shares, read with each probe (names only). */
   private mcpServers: string[] | null = null
   private readonly offlineAtSpawn = new Set<string>()
-  /** The first rollout record is immutable. Cache successful reads by card and rollout. */
-  private readonly codexProviders = new Map<string, { ref: string; provider: string }>()
   /** Cards whose running process was handed a route — the only ones a turn is followed for. */
   private readonly routed = new Set<string>()
   private readonly decisions: RouteDecisions
@@ -386,13 +385,15 @@ export class RouteService extends EventEmitter {
     const node = this.deps.node(terminalId)
     const route = this.routeOf(node)
     const effective = node?.routeEffective ?? null
-    const provider = node ? this.threadProvider(node) : null
-    const deferred = node !== null && !codexRouteFitsThread(provider, this.askedRoute(node))
-    const codexNote = deferred ? `This Codex thread uses ${provider}. The selected route applies to new threads.` : null
+    const resume = node ? this.codexResume(node) : null
+    const unknownProvider = resume !== null && resume.provider === null
+    const deferred = node !== null && resume !== null && !codexRouteFitsThread(resume.provider, this.askedRoute(node))
+    const codexNote = unknownProvider ? CODEX_PROVIDER_UNAVAILABLE
+      : deferred ? `This Codex thread uses ${resume?.provider}. The selected route applies to new threads.` : null
     return {
       route,
       effective,
-      appliesOn: deferred ? 'new-thread' : effective === null || effective === route ? 'now' : 'restart',
+      appliesOn: unknownProvider ? 'restart' : deferred ? 'new-thread' : effective === null || effective === route ? 'now' : 'restart',
       live: this.decisions.cardLive(terminalId),
       turn: this.decisions.cardTurn(terminalId),
       offline: this.offlineAtSpawn.has(terminalId),
@@ -497,9 +498,10 @@ export class RouteService extends EventEmitter {
     const idle = (phase === undefined || phase === 'idle' || phase === 'replied') && !(this.deps.delivering?.(terminalId) ?? false)
     const after = this.deps.node(terminalId)
     if (idle && after && (after.routeEffective ?? null) !== route && this.restorable(after)) {
-      const provider = this.threadProvider(after)
+      const resume = this.codexResume(after)
+      const provider = resume?.provider ?? null
       const gatewayReady = provider !== CODEX_ROUTE_PROVIDER || this.deps.monitor.probe.status === 'online'
-      if (gatewayReady && codexRouteFitsThread(provider, route)) await this.deps.respawn(terminalId)
+      if ((!resume || provider) && gatewayReady && codexRouteFitsThread(provider, route)) await this.deps.respawn(terminalId)
     }
     this.emitCard(terminalId)
     return this.cardState(terminalId)
@@ -512,7 +514,15 @@ export class RouteService extends EventEmitter {
    */
   envFor(node: TerminalNodeData): SpawnRoute {
     if (this.isServedNode(node)) return { env: {}, args: [], effective: DIRECT, offline: false }
-    const provider = this.threadProvider(node)
+    const resume = this.codexResume(node)
+    const provider = resume?.provider ?? null
+    if (resume && !provider) {
+      return {
+        env: {}, args: [], effective: DIRECT, offline: false,
+        blocked: CODEX_PROVIDER_UNAVAILABLE,
+        blockedFix: 'Make the original Codex session available on this machine, then retry.'
+      }
+    }
     const direct = (offline: boolean): SpawnRoute => ({
       env: {},
       args: provider ? codexProviderArgs(provider) : [],
@@ -585,7 +595,6 @@ export class RouteService extends EventEmitter {
   forget(terminalId: string): void {
     this.decisions.forget(terminalId)
     this.offlineAtSpawn.delete(terminalId)
-    this.codexProviders.delete(terminalId)
     this.routed.delete(terminalId)
   }
 
@@ -600,15 +609,12 @@ export class RouteService extends EventEmitter {
 
   // ---- internals
 
-  private threadProvider(node: TerminalNodeData): string | null {
+  private codexResume(node: TerminalNodeData): { provider: string | null } | null {
     if (this.deps.harnessOf(node.command) !== 'codex' || this.isServedNode(node)) return null
     const ref = codexResumeRef(node.codexSessionRef, node.command)
     if (!ref) return null
-    const cached = this.codexProviders.get(node.id)
-    if (cached?.ref === ref) return cached.provider
-    const provider = codexThreadProvider(ref, path.join(this.deps.home, '.codex', 'sessions'))
-    if (provider) this.codexProviders.set(node.id, { ref, provider })
-    return provider
+    const codexHome = process.env.CODEX_HOME || path.join(this.deps.home, '.codex')
+    return { provider: codexThreadProvider(ref, path.join(codexHome, 'sessions')) }
   }
 
   private codexFallbackRoute(node: TerminalNodeData, provider: string | null): CardRoute {

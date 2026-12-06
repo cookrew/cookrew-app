@@ -434,6 +434,7 @@ export interface PtySessionOptions {
    * mistake cannot leak it.
    */
   route?: { env: Record<string, string>; args: string[] }
+  prepareBoot?: (recovering: boolean) => Pick<PtySessionOptions, 'command' | 'route'> & { onBoot?: () => void }
 }
 
 /** The CLI's names on a pane's PATH: the full one and its short alias. */
@@ -597,7 +598,7 @@ export class PtySession extends EventEmitter {
     // resumed here — see migrateForeignSession. Without this, switching
     // hosts forked the whole agent population.
     migrateForeignSession(this.attachSpec, mux, allBackends, (c) => harnessFor(c)?.turns ?? null)
-    this.startAttach(false)
+    this.startAttach(false, options.prepareBoot)
   }
 
   /**
@@ -608,15 +609,25 @@ export class PtySession extends EventEmitter {
   reattached = false
 
   /** Spawn one attach client and bind it to this stable session object. */
-  private startAttach(recovering: boolean): void {
+  private startAttach(recovering: boolean, prepare?: PtySessionOptions['prepareBoot']): void {
     // Asked BEFORE the attach: `new-session -A` creates or reattaches in one
     // step and never says which, so the question is put to the backend first.
     this.reattached = this.mux.sessionExists(this.sessionName)
     // Idempotent, and a no-op for tmux (whose `new-session -A` does it inside
     // the attach). On recovery herdr also verifies the server and refreshes
     // runtime-only agent registration before resolving a new attach argv.
-    if (recovering && this.mux.recoverAttach) this.mux.recoverAttach(this.attachSpec)
-    else this.mux.ensureSession(this.attachSpec)
+    const boot: { result?: ReturnType<NonNullable<PtySessionOptions['prepareBoot']>> } = {}
+    const prepareBoot = prepare && (() => {
+      const { command, route } = boot.result = prepare(recovering)
+      const { env, args } = ownerSpawnExtras(route)
+      return { ...this.attachSpec, command, env, args }
+    })
+    if (recovering && this.mux.recoverAttach) this.mux.recoverAttach(this.attachSpec, prepareBoot)
+    else this.mux.ensureSession(this.attachSpec, prepareBoot)
+    if (boot.result) {
+      this.reattached = false
+      boot.result.onBoot?.()
+    }
 
     const spawnSpec = this.mux.attachSpawn(this.attachSpec)
     const launch = this.servedProfilePath !== null
@@ -671,7 +682,7 @@ export class PtySession extends EventEmitter {
         if (!this.disposed && this.scheduleAttachRecovery({
           exitCode,
           tail: this.attachOutputTail
-        }, proc)) return
+        }, proc, prepare)) return
 
         // A SERVED agent dying is a paying caller's crew going silent, and it
         // used to happen in total silence: the direct backend has no exit
@@ -703,9 +714,9 @@ export class PtySession extends EventEmitter {
    * is load-bearing: renderer streams, mobile SSE, turn tracking, input guards
    * and registry listeners are all subscribed to its EventEmitter identity.
    */
-  private scheduleAttachRecovery(exit: { exitCode: number; tail: string }, failed: IPty): boolean {
+  private scheduleAttachRecovery(exit: { exitCode: number; tail: string }, failed: IPty, prepare?: PtySessionOptions['prepareBoot']): boolean {
     if (this.mux.id !== 'herdr') return false
-    const decision = decideReattach(exit, this.reattachState, Date.now())
+    const decision = decideReattach(exit, this.reattachState, Date.now(), prepare !== undefined)
     if (!decision.reattach) return false
 
     this.reattachState = decision.state
@@ -717,13 +728,13 @@ export class PtySession extends EventEmitter {
       if (this.reattachTimer === timer) this.reattachTimer = null
       if (this.disposed || this.proc !== failed) return
       try {
-        this.startAttach(true)
+        this.startAttach(true, prepare)
       } catch (error) {
         console.error(`Terminal ${this.terminalId}: reattach attempt failed:`, error)
         // The original disconnect established that this recovery is safe to
         // retry. Preparation/spawn can fail before a child exists to emit the
         // next exit, so explicitly spend the next bounded attempt here.
-        if (!this.scheduleAttachRecovery(exit, failed)) {
+        if (!this.scheduleAttachRecovery(exit, failed, prepare)) {
           try {
             this.emit('exit', exit.exitCode)
           } catch (listenerError) {

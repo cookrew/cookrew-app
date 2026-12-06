@@ -254,7 +254,7 @@ export interface Multiplexer {
    * do NOTHING — in particular it must not re-run the agent command, because
    * reattaching a surviving agent is the behaviour this whole layer protects.
    */
-  ensureSession(spec: AttachSpec): void
+  ensureSession(spec: AttachSpec, prepareBoot?: () => AttachSpec): void
 
   /**
    * When ensureSession last typed this session's boot, in ms since the epoch:
@@ -274,7 +274,7 @@ export interface Multiplexer {
    * restore any runtime-only attachment metadata before a replacement client
    * is spawned. It must remain idempotent: the pane may still be healthy.
    */
-  recoverAttach?(spec: AttachSpec): void
+  recoverAttach?(spec: AttachSpec, prepareBoot?: () => AttachSpec): void
 
   attachSpawn(spec: AttachSpec): AttachSpawn
 

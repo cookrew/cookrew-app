@@ -38,11 +38,12 @@ vi.mock('node-pty', () => ({
 }))
 
 import { CLEAR_SCREEN, PtySession, setBackends, setMultiplexer } from '../src/main/pty'
+import type { PtySessionOptions } from '../src/main/pty'
 import type { AttachSpec, Multiplexer } from '../src/main/multiplexer'
 
 const EAGAIN = 'herdr: lost connection to server: Resource temporarily unavailable (os error 35)'
 
-function herdrMux(recover: (spec: AttachSpec) => void): Multiplexer {
+function herdrMux(recover: NonNullable<Multiplexer['recoverAttach']>): Multiplexer {
   return {
     id: 'herdr',
     capabilities: {
@@ -70,7 +71,10 @@ function herdrMux(recover: (spec: AttachSpec) => void): Multiplexer {
   } as Multiplexer
 }
 
-function session(recover: (spec: AttachSpec) => void = () => undefined): PtySession {
+function session(
+  recover: NonNullable<Multiplexer['recoverAttach']> = () => undefined,
+  options: Partial<PtySessionOptions> = {}
+): PtySession {
   const mux = herdrMux(recover)
   setMultiplexer(mux)
   setBackends([mux])
@@ -79,7 +83,8 @@ function session(recover: (spec: AttachSpec) => void = () => undefined): PtySess
     command: 'claude',
     cwd: '/tmp',
     socketPath: '/tmp/cookrew-test.sock',
-    cliDir: '/tmp'
+    cliDir: '/tmp',
+    ...options
   })
 }
 
@@ -126,6 +131,36 @@ describe('live transcript recovery', () => {
     expect(stable.write('owner input')).toBe('allow')
     expect(guarded).toBe(1)
     expect(processes[1].writes).toEqual(['owner input'])
+    stable.dispose()
+  })
+
+  it('rebuilds a Codex boot after a server restart without reusing the old route', async () => {
+    const thread = '01a24a66-b087-75e2-9c27-312260954d8d'
+    const starts: AttachSpec[] = []
+    const prepareBoot = vi.fn(() => ({
+      command: `codex resume ${thread}`,
+      route: { env: {}, args: ['-c', 'model_provider="openai"'] }
+    }))
+    const stable = session((spec, prepare) => {
+      expect(spec.command).toBe('codex')
+      if (prepare) starts.push(prepare())
+    }, {
+      command: 'codex',
+      route: { env: { MAGPIE_GATEWAY_KEY: 'test-gateway-key' }, args: ['-c', 'model_provider=magpie'] },
+      prepareBoot
+    })
+    expect(prepareBoot).not.toHaveBeenCalled()
+
+    processes[0].emitData('herdr: server shut down: terminal term_test exited')
+    processes[0].emitExit(1)
+    await vi.advanceTimersByTimeAsync(250)
+
+    expect(prepareBoot).toHaveBeenCalledWith(true)
+    expect(starts).toEqual([expect.objectContaining({
+      command: `codex resume ${thread}`,
+      args: ['-c', 'model_provider="openai"']
+    })])
+    expect(starts[0].env).not.toHaveProperty('MAGPIE_GATEWAY_KEY')
     stable.dispose()
   })
 

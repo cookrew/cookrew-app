@@ -807,9 +807,9 @@ export class HerdrHostMultiplexer implements Multiplexer {
    * Restarting a healthy server would kill every hosted agent, so liveness is
    * checked first rather than treating every dropped client as server death.
    */
-  recoverAttach(spec: AttachSpec): void {
+  recoverAttach(spec: AttachSpec, prepareBoot?: () => AttachSpec): void {
     this.serverUp = this.serverRunning()
-    this.ensureSession(spec)
+    this.ensureSession(spec, prepareBoot)
   }
 
   /**
@@ -1195,7 +1195,7 @@ export class HerdrHostMultiplexer implements Multiplexer {
    * while reporting the agent recovered. Under tmux the two conditions were
    * the same condition, which is exactly why the port got it wrong.
    */
-  ensureSession(spec: AttachSpec): void {
+  ensureSession(spec: AttachSpec, prepareBoot?: () => AttachSpec): void {
     if (!this.available()) return
     if (!this.ensureServer()) throw new Error('herdr server did not come up on Cookrew\'s socket')
 
@@ -1219,6 +1219,8 @@ export class HerdrHostMultiplexer implements Multiplexer {
       if (spec.card) this.reportPaneCardTo(existing, spec.card)
       return
     }
+
+    if (prepareBoot) spec = prepareBoot()
 
     // The launch check passes a husk (a pane is there): it is here that a boot
     // would start. A `cd` would fail it, but only after a dozen seconds of verify.

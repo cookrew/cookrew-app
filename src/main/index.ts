@@ -10,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { createHash, randomUUID } from 'node:crypto'
 import { parseSharedRoots } from '../shared/shared-roots'
 import { WorkspaceStore } from './store'
-import { PtyManager, multiplexer, paneSizes, sessionNameFor } from './pty'
+import { PtyManager, multiplexer, paneSizes, sessionNameFor, type PtySessionOptions } from './pty'
 import { buildInbox, type InboxNode } from './inbox'
 import { cachedDispatchReader, wireInbox } from './inbox-wiring'
 import { createWindowHold } from './inbox-window-hold'
@@ -311,7 +311,7 @@ import type { UpdateStatus } from '../shared/update-check'
 import { commandRun, createSessionReader, linuxSession, remoteBuild, remoteSettingsFile } from './remote-probe'
 import { createRemoteTray } from './remote-tray'
 import { claudeSettingsGateway, launchPick, newAgentPlan, withGatewayModel } from './claude-model-route'
-import { harnessFor, namedLaunch, settlesFromFile, type Harness as HarnessEntry, type SessionField } from './harness'
+import { harnessFor, namedLaunch, settlesFromFile, type Harness as HarnessEntry, type HarnessId, type SessionField } from './harness'
 import { harnessHas } from './harness-features'
 import { inputFor } from './harness-input'
 import { HARNESS_CARDS, HARNESS_IDS, HARNESS_NAMES, isHarnessId } from '../shared/harness-catalog'
@@ -4642,52 +4642,59 @@ function spawnTracked(t: {
   // The card's route, as env and args the harness is spawned with. Decided
   // here, at the spawn, so what the process got is what the node records as
   // `routeEffective`; a served session gets none (the service refuses it).
-  const route = cardNode?.kind === 'terminal' ? routeService.envFor({ ...cardNode, command, codexSessionRef: t.codexSessionRef }) : null
-  if (route?.blocked && !served && !ptys.get(t.id) && panePresence(t.id) !== true) {
+  const launch = terminalLaunch(t, effective, harness?.id, cardNode?.kind === 'terminal' ? cardNode : undefined, Boolean(served))
+  const { route } = launch
+  const preparesHerdrBoot = !served && harness?.id === 'codex' && multiplexer()?.id === 'herdr'
+  const noteRouteBlock = (why: string, fix?: string): void => {
     noteLaunchFailure(t.id, {
       kind: 'resume-route-unavailable',
-      why: route.blocked,
-      fix: 'Bring Magpie back or pick a Magpie model, then send again to resume this thread.',
+      why,
+      fix: fix ?? 'Bring Magpie back or pick a Magpie model, then send again to resume this thread.',
       blocked: false,
       exitCode: null,
       lastLines: [],
       at: Date.now()
     }, true)
+  }
+  if (route?.blocked && !preparesHerdrBoot && !ptys.get(t.id) && panePresence(t.id) !== true) {
+    noteRouteBlock(route.blocked, route.blockedFix)
     return false
   }
-  // Magpie's one MCP hub, handed to every agent so the fleet shares one copy
-  // of each MCP server (route/shared-mcp.ts). Appended AFTER the route's args:
-  // claude's --mcp-config is variadic and must be last on the line.
-  const mcpArgs = cardNode?.kind === 'terminal' && !served ? routeService.sharedMcpFor(cardNode) : []
-  // A person's own endpoint, for a card nothing else routes. Never a served
-  // session: a stranger's seat must not run on the owner's key.
-  // A codex thread born on another provider never gets the endpoint: it would end the resume.
-  const access = !served && route?.effective === 'direct' ? accessStore.launchFor(harness?.id, route.codexResumeProvider) : null
-  const spawnRoute = route && !served ? { env: { ...route.env, ...access?.env }, args: [...route.args, ...(access?.args ?? []), ...mcpArgs] } : null
-  // A routed card runs the route's model: a launch pick's model gives way to it.
-  // A direct claude card's alias is spelled for the gateway its own settings name (claude-model-route.ts).
-  // Per-harness launch arguments (harness-launch.ts): Codex inline, agy's session settings,
-  // and the TODO board's instructions. Never a served session's: a stranger's seat writes to no board.
-  const board = !served && cardNode?.kind === 'terminal' ? boardPromptFor(cardNode) : undefined
-  const launched = harnessLaunchLine(
-    spawnRoute && route && (route.effective !== 'direct' || access) ? withoutRoutedPick(effective, harnessFor(effective)?.id) : directClaudeLine(effective),
-    { cwd: t.cwd, terminalId: t.id, ...(spawnRoute && route?.settings ? { settings: route.settings } : {}), ...(board ? { boardPrompt: board } : {}) }
-  )
+  let routeBlocked = false
+  const prepareBoot: PtySessionOptions['prepareBoot'] = preparesHerdrBoot && harness ? (recovering) => {
+    const current = recovering ? store.nodeAcrossWorkspaces(t.id)?.node : cardNode
+    if (current?.kind !== 'terminal' || closingTerminals.has(t.id)) throw new Error('Codex card was closed')
+    if (recovering && harnessFor(current.command)?.id !== harness.id) throw new Error('Codex card now has a different harness')
+    const planned = recovering
+      ? terminalLaunch(current, pidHeldResumeLine(harness, current, current.command), harness.id, current, false)
+      : launch
+    const refreshedRoute = planned.route
+    if (refreshedRoute?.blocked) {
+      routeBlocked = true
+      noteRouteBlock(refreshedRoute.blocked, refreshedRoute.blockedFix)
+      throw new Error(refreshedRoute.blocked)
+    }
+    return {
+      ...planned.options,
+      onBoot: recovering && refreshedRoute ? () => routeService.recordEffective(t.id, refreshedRoute) : undefined
+    }
+  } : undefined
   const fresh = !ptys.get(t.id)
   let session: PtySession
   try {
     session = ptys.spawn(
       {
         terminalId: t.id,
-        command: launched,
+        ...launch.options,
         cwd: t.cwd,
         card,
         served,
-        ...(spawnRoute ? { route: spawnRoute } : {})
+        ...(prepareBoot ? { prepareBoot } : {})
       },
       owner
     )
   } catch (error) {
+    if (routeBlocked) return false
     // A husk the check let by (it has a pane) refuses here: the card says why.
     const block = bootBlockOf(t)
     if (!block) throw error
@@ -4760,6 +4767,27 @@ function spawnTracked(t: {
 }
 
 type SpawnSubject = Parameters<typeof spawnTracked>[0]
+
+function terminalLaunch(
+  terminal: SpawnSubject,
+  effective: string,
+  harnessId: HarnessId | undefined,
+  card: TerminalNodeData | undefined,
+  served: boolean
+) {
+  const route = card ? routeService.envFor({ ...card, command: effective, codexSessionRef: terminal.codexSessionRef }) : null
+  const mcpArgs = card && !served ? routeService.sharedMcpFor(card) : []
+  const access = !served && !route?.blocked && route?.effective === 'direct' ? accessStore.launchFor(harnessId, route.codexResumeProvider) : null
+  const spawnRoute = route && !served
+    ? { env: { ...route.env, ...access?.env }, args: [...route.args, ...(access?.args ?? []), ...mcpArgs] }
+    : undefined
+  const board = card && !served ? boardPromptFor(card) : undefined
+  const command = harnessLaunchLine(
+    spawnRoute && route && (route.effective !== 'direct' || access) ? withoutRoutedPick(effective, harnessId) : directClaudeLine(effective),
+    { cwd: terminal.cwd, terminalId: terminal.id, ...(spawnRoute && route?.settings ? { settings: route.settings } : {}), ...(board ? { boardPrompt: board } : {}) }
+  )
+  return { route, options: { command, ...(spawnRoute ? { route: spawnRoute } : {}) } }
+}
 
 /** A waking pane waits for its input box only where every input does (harness-input.ts). */
 function wakeDrawn(session: PtySession): (() => boolean) | undefined {

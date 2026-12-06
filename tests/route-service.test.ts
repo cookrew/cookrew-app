@@ -384,6 +384,53 @@ describe('routing a saved Codex thread', () => {
       const fromCommand = terminal('command', `codex resume ${id}`)
       expect(svc.envFor(fromRef).args).toEqual(['-c', 'model_provider="openai"'])
       expect(svc.envFor(fromCommand).args).toEqual(['-c', 'model_provider="openai"'])
+      const moved = terminal('moved', 'codex', {
+        codexSessionRef: path.join(w.home, '.codex', 'sessions', 'removed', `rollout-2026-11-19T16-08-07-${id}.jsonl`)
+      })
+      expect(svc.envFor(moved).args).toEqual(['-c', 'model_provider="openai"'])
+    } finally {
+      svc.dispose()
+      await fake.close()
+    }
+  })
+
+  it('reads updated provider metadata before restarting the same bound rollout', async () => {
+    const fake = await fakeGateway()
+    const svc = service(w, { MAGPIE_ADDR: `:${fake.port}` })
+    try {
+      await svc.refresh()
+      const node = terminal('codex-resume', 'codex', {
+        codexSessionRef: savedThread('magpie'),
+        route: 'group/smart'
+      })
+      w.nodes.set(node.id, node)
+      expect(svc.envFor(node).args).toContain('model_provider=magpie')
+
+      savedThread('openai')
+      expect(svc.envFor(node)).toMatchObject({
+        effective: 'direct',
+        args: ['-c', 'model_provider="openai"']
+      })
+      expect(svc.cardState(node.id)).toMatchObject({ appliesOn: 'new-thread', note: expect.stringContaining('openai') })
+    } finally {
+      svc.dispose()
+      await fake.close()
+    }
+  })
+
+  it('holds a saved resume with no readable metadata before applying a route', async () => {
+    const node = terminal('codex-resume', 'codex', {
+      codexSessionRef: path.join(w.home, '.codex', 'sessions', 'rollout-2026-11-19T16-08-07-01a1f2d9-4367-7483-a12b-66016b3e2102.jsonl'),
+      route: 'group/smart'
+    })
+    w.nodes.set(node.id, node)
+    const fake = await fakeGateway()
+    const svc = service(w, { MAGPIE_ADDR: `:${fake.port}` })
+    try {
+      await svc.refresh()
+      expect(svc.envFor(node)).toMatchObject({ args: [], env: {}, blocked: expect.stringContaining('provider') })
+      await svc.setCardRoute(node.id, 'deepseek/deepseek-chat')
+      expect(w.respawned).toEqual([])
     } finally {
       svc.dispose()
       await fake.close()

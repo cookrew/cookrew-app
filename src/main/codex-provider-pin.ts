@@ -13,24 +13,37 @@ export function codexResumeRef(ref: string | null | undefined, command: string):
   return RESUME_ID.exec(command)?.[1] ?? null
 }
 
-function rolloutForId(id: string, sessionsDir: string): string | null {
+function rolloutsForId(id: string, sessionsDir: string): string[] {
   try {
-    const match = readdirSync(sessionsDir, { recursive: true, withFileTypes: true }).find(
-      (entry) => entry.isFile() && sessionIdFromRolloutPath(entry.name)?.toLowerCase() === id.toLowerCase()
-    )
-    return match ? path.join(match.parentPath, match.name) : null
+    return readdirSync(sessionsDir, { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile() && sessionIdFromRolloutPath(entry.name)?.toLowerCase() === id)
+      .map((entry) => path.join(entry.parentPath, entry.name))
   } catch {
-    return null
+    return []
   }
 }
 
 /** Codex rejects a resume that selects a different provider than its rollout. */
 export function codexThreadProvider(ref: string, sessionsDir: string): string | null {
-  const file = THREAD_ID.test(ref) ? rolloutForId(ref, sessionsDir) : validCodexSessionRef(ref, sessionsDir)
-  const line = file && readFirstLine(file)
+  const id = (THREAD_ID.test(ref) ? ref : sessionIdFromRolloutPath(ref))?.toLowerCase()
+  if (!id) return null
+  const file = validCodexSessionRef(ref, sessionsDir)
+  const provider = file && rolloutProvider(file, id)
+  if (provider) return provider
+  const providers = new Set(
+    rolloutsForId(id, sessionsDir).filter((candidate) => candidate !== file)
+      .map((candidate) => rolloutProvider(candidate, id)).filter((candidate) => candidate !== null)
+  )
+  return providers.size === 1 ? [...providers][0] : null
+}
+
+function rolloutProvider(file: string, threadId: string): string | null {
+  const line = readFirstLine(file)
   if (!line) return null
   try {
-    const meta = JSON.parse(line) as { type?: unknown; payload?: { model_provider?: unknown } } | null
+    const meta = JSON.parse(line) as { type?: unknown; payload?: { id?: unknown; session_id?: unknown; model_provider?: unknown } } | null
+    const recordedId = meta?.payload?.id ?? meta?.payload?.session_id
+    if (typeof recordedId === 'string' && recordedId.toLowerCase() !== threadId) return null
     const provider = meta?.type === 'session_meta' ? meta.payload?.model_provider : null
     // A provider id is a TOML table key; anything else is not passed to a launch line.
     return typeof provider === 'string' && /^[A-Za-z0-9_.-]{1,64}$/.test(provider) ? provider : null

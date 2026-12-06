@@ -25,6 +25,7 @@
 /** Text a dropped-but-recoverable attach leaves on screen. */
 const TRANSIENT_DISCONNECT =
   /lost connection to server|os error 35|resource temporarily unavailable|\beagain\b/i
+const SERVER_SHUTDOWN = /herdr: server shut down: terminal \S+ exited/i
 
 /**
  * Exits that mean "the pane is gone", never worth reattaching. `agent attach`
@@ -65,13 +66,14 @@ export const freshReattachState = (): ReattachState => ({ attempts: 0, since: 0 
 export function decideReattach(
   exit: AttachExit,
   state: ReattachState,
-  now: number
+  now: number,
+  canResumeAfterShutdown = false
 ): ReattachDecision {
   if (GONE.test(exit.tail)) return { reattach: false, reason: 'pane-gone' }
   // The exact disconnect is authoritative even if a herdr version maps it to
   // exit 0. PtySession filters its deliberate dispose before calling here, so
   // this cannot resurrect a card the user intentionally closed.
-  if (!TRANSIENT_DISCONNECT.test(exit.tail)) {
+  if (!TRANSIENT_DISCONNECT.test(exit.tail) && !(canResumeAfterShutdown && SERVER_SHUTDOWN.test(exit.tail))) {
     return { reattach: false, reason: exit.exitCode === 0 ? 'clean-exit' : 'not-transient' }
   }
 
