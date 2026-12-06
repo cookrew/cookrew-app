@@ -164,7 +164,7 @@ func (s *Store) promptFaceView(c *ui.Context, k Ink, key string) ui.Element {
 			ui.Text(c, name).Font(k.face()).FontSize(11).FontWeight(600).LineHeight(1.3).LetterSpacing(0.22).TextColor(k.Card).NoWrap().Margin(-2, 0, 2, 0) // .pf-tip b inherits the spacing
 			ui.Text(c, tail).Font(Mono).FontSize(11).LineHeight(1.3).LetterSpacing(0.22).TextColor(k.Card).NoWrap().Margin(-1, 0, 1, 0)
 			ui.Text(c, "⏎").Font(Mono).FontSize(10).LineHeight(1).TextColor(k.Card).Size(16, 15).
-				Radius(4).Background(ui.RGB(251, 248, 241).Alpha(0.18)).AlignItems(ui.Center).TextAlign(ui.Center)
+				Radius(k.R(4)).Background(ui.RGB(251, 248, 241).Alpha(0.18)).AlignItems(ui.Center).TextAlign(ui.Center)
 		})
 	} else {
 		steadyGap(c) // the tip comes and goes by itself: the place held (steady.go)
@@ -208,7 +208,7 @@ func (s *Store) itemRefChip(c *ui.Context, k Ink, a promptArtifact, boxW float32
 	// its 12px icon, the name 600 → bolder (900) 11.5px/1 mono, and a 26×26 × in the muted 14px.
 	ui.Row(c).Height(26).MaxWidth(boxW*0.3).Padding(0, 0, 0, 8).Gap(4).AlignItems(ui.Center).Radius(k.R(999)).Background(k.Paper2).
 		Tooltip("The " + a.Kind + " \"" + a.Name + "\" goes with the words").Children(func() {
-		CrGlyph(c, a.Kind, k.Seal, 12)
+		k.CrGlyph(c, a.Kind, k.Seal, 12)
 		// MyGo sets the mono a pixel lower than Chrome in its line: the words and the × go up one.
 		ui.Text(c, "#"+a.Name).Font(Mono).FontSize(11.5).FontWeight(900).LineHeight(1).TextColor(k.Seal).SingleLine().Shrink(1).MinWidth(0).Translate(0, -1)
 		ui.Box(c).Size(26, 26).AlignItems(ui.Center).Justify(ui.Center).Key("ref-off").Label("Leave " + a.Name + " out").

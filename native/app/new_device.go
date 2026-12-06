@@ -55,7 +55,7 @@ func newSheetView(c *ui.Context, k Ink, inner float32, face, title string, field
 			ui.Column(c).Width(cell).Padding(9).Gap(4).Radius(k.R(5)).Background(bg).InsetShadow(0, 0, 0, edge, col).
 				Key("source-" + id).Label(src.Name).Disabled(busy).OnClick(func() { onSelect(id) }).Children(func() {
 				if src.Icon != "" {
-					CrGlyph(c, src.Icon, k.Ink, 16)
+					k.CrGlyph(c, src.Icon, k.Ink, 16)
 				}
 				ui.Text(c, src.Name).Font(Mono).FontSize(12).LineHeight(1.33).TextColor(k.Ink).Wrap().Width(cell - 18)
 				if src.Meta != "" {

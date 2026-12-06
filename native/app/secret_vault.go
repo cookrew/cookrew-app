@@ -221,7 +221,7 @@ func (s *Store) vaultRowView(c *ui.Context, k Ink, v *vaultState, name string, c
 	ui.Column(c).Width(cols[0]+cols[1]+cols[2]).Padding(5, 0).Key("vault-" + name).Children(func() {
 		ui.Row(c).AlignItems(ui.Center).Children(func() {
 			ui.Row(c).Width(cols[0]).Gap(5).AlignItems(ui.Center).Children(func() {
-				CrGlyph(c, "lock", k.Ink, 12)
+				k.CrGlyph(c, "lock", k.Ink, 12)
 				ui.Text(c, name).Font(Mono).FontSize(12).FontWeight(700).TextColor(k.Ink).SingleLine().Shrink(1)
 			})
 			ui.Row(c).Width(cols[1]).Gap(5).AlignItems(ui.Center).Children(func() {
@@ -231,7 +231,7 @@ func (s *Store) vaultRowView(c *ui.Context, k Ink, v *vaultState, name string, c
 				}
 				in := imeTextInputBase(c.Key("vault-in-"+name), &r.value).Password().Placeholder(hint).Font(Mono).FontSize(12).
 					TextColor(k.Ink).PlaceholderColor(k.Muted).CaretColor(k.Ink).Grow(1).Shrink(1).MinWidth(40).Padding(3, 5).
-					Radius(4).InsetShadow(0, 0, 0, 1, k.Hair2).Label(secretCopy.secret + " " + name)
+					Radius(k.R(4)).InsetShadow(0, 0, 0, 1, k.Hair2).Label(secretCopy.secret + " " + name)
 				if in.Submitted() {
 					s.sealRow(v, name, r)
 				}
@@ -279,7 +279,7 @@ func (s *Store) vaultAddView(c *ui.Context, k Ink, v *vaultState, names []string
 	plan := vaultAdd(a.raw, a.value, v.sealedNames(), names)
 	ui.Row(c).AlignItems(ui.Center).Padding(5, 0).Children(func() {
 		ui.Row(c).Width(cols[0]).Gap(5).AlignItems(ui.Center).Children(func() {
-			CrGlyph(c, "lock", k.Ink, 12)
+			k.CrGlyph(c, "lock", k.Ink, 12)
 			in := imeTextInputBase(c.Key("vault-new-name"), &a.raw).Placeholder("name").Font(Mono).FontSize(12).TextColor(k.Ink).
 				PlaceholderColor(k.Muted).CaretColor(k.Ink).Grow(1).Shrink(1).MinWidth(40).Padding(3, 5).Radius(k.R(4)).
 				InsetShadow(0, 0, 0, 1, k.Hair2).Label("The secret's name").AutoFocus()

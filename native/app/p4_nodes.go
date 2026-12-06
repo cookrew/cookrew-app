@@ -148,7 +148,7 @@ func p4Line(c *ui.Context, e ui.Element) ui.Element {
 func p4Tools(c *ui.Context, k Ink, tools []string) {
 	call := tools[len(tools)-1]
 	ui.Row(c).FillWidth().Height(14).MinWidth(0).AlignItems(ui.Center).Children(func() {
-		CrGlyph(c, p4ToolGlyph(call), k.SealText, 11)
+		k.CrGlyph(c, p4ToolGlyph(call), k.SealText, 11)
 		ui.Text(c, " "+call).Font(Mono).FontSize(10.5).LineHeight(1.33).TextColor(k.InkSoft).MinWidth(0).SingleLine()
 	})
 }
@@ -389,7 +389,7 @@ func (s *Store) p4ExternalButton(c *ui.Context, k Ink, raw string) ui.Element {
 		// The mark sits in the button's 4 DIP padding; MyGo's SVG raster
 		// rounds its own inset a pixel in from the renderer's, so it is placed
 		// where the renderer puts it rather than centred.
-		CrGlyph(c, "external", k.Muted, 14).Absolute().Left(3).Top(2)
+		k.CrGlyph(c, "external", k.Muted, 14).Absolute().Left(3).Top(2)
 	})
 }
 
@@ -403,7 +403,7 @@ func p4CardClose(c *ui.Context, k Ink, id string, close func()) ui.Element {
 				close()
 			}
 		}).Children(func() {
-		CrGlyph(c, "close", k.Muted, 14)
+		k.CrGlyph(c, "close", k.Muted, 14)
 	})
 }
 

@@ -103,14 +103,26 @@ var (
 	crIconSVG  = map[string]*ui.SVG{}
 )
 
-// CrGlyph draws a CrIcon in col at size.
+// CrGlyph draws a CrIcon in col at size, as the app's own hand draws it.
 func CrGlyph(c *ui.Context, name string, col ui.Color, size float32) ui.Element {
+	return crGlyphFor(c, name, col, size, false)
+}
+
+// CrGlyph is the CrIcon in this theme's hand: a square VI's 1.5px square-ended line.
+func (k Ink) CrGlyph(c *ui.Context, name string, col ui.Color, size float32) ui.Element {
+	return crGlyphFor(c, name, col, size, k.squareChrome())
+}
+
+func crGlyphFor(c *ui.Context, name string, col ui.Color, size float32, square bool) ui.Element {
 	crIconOnce.Do(func() { json.Unmarshal(crIconData, &crIcons) })
-	key := fmt.Sprintf("%s/%02x%02x%02x%02x", name, col.R, col.G, col.B, col.A)
+	key := fmt.Sprintf("%s/%02x%02x%02x%02x/%v", name, col.R, col.G, col.B, col.A, square)
 	crIconMu.Lock()
 	g, ok := crIconSVG[key]
 	if !ok {
 		src := strings.ReplaceAll(crIcons[name], "currentColor", fmt.Sprintf("#%02x%02x%02x", col.R, col.G, col.B))
+		if square {
+			src = squareGlyph(src)
+		}
 		if col.A < 255 {
 			src = strings.Replace(src, "<svg ", fmt.Sprintf(`<svg opacity="%.3f" `, float32(col.A)/255), 1)
 		}

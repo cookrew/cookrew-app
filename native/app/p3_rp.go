@@ -152,7 +152,7 @@ func (s *Store) rpLines(c *ui.Context, k Ink, w float32, ls []uline, h lineHooks
 			ui.Row(c).Width(w).Gap(8).AlignItems(ui.Start).Label(l.Text).OnClick(func() { h.act(l.Act) }).Children(func() {
 				box := ui.Box(c).Size(13, 13).Margin(3, 3, 3, 4).Radius(k.R(2.5)).AlignItems(ui.Center).Justify(ui.Center)
 				if on {
-					box.Background(ui.RGB(0, 117, 255)).Children(func() { CrGlyph(c, "check", ui.RGB(255, 255, 255), 10) })
+					box.Background(ui.RGB(0, 117, 255)).Children(func() { k.CrGlyph(c, "check", ui.RGB(255, 255, 255), 10) })
 				} else {
 					box.Background(ui.RGB(255, 255, 255)).Border(1, rpField)
 				}
