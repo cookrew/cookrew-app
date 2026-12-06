@@ -58,8 +58,20 @@ export const UP_BYTES_IN_FLIGHT = 2 * 1024 * 1024
  * page opening (eight requests) seals its records one by one over a few
  * milliseconds; sent as they come, the first four took a POST each and the rest
  * waited a round trip. A few milliseconds against a relay round trip of hundreds.
+ *
+ * And it waits on while more of its burst is still being sealed (the
+ * connection's `queued`), up to UP_GATHER_MAX_MS after the first (2026-12-07):
+ * on a slow CPU (a shared macos CI runner, a slow phone) a page opening's
+ * records were sealed 5-14 ms apart, the fixed window caught one, and eight
+ * requests left in eight POSTs; the Mac's inbox, answering in order, held all
+ * eight answers for the slowest of them (+145-264 ms;
+ * tests/perf/sealed-latency.perf.ts "eight at once"). Waiting on what is
+ * queued, not on a longer clock, costs a fast machine nothing: there the
+ * queue is empty when the window ends, as before.
  */
 export const UP_GATHER_MS = 4
+/** The longest the first record of a burst waits for the rest still being sealed: a few percent of a relay round trip. */
+export const UP_GATHER_MAX_MS = 25
 
 export interface HttpLinkDeps {
   /** Where a seal path lives: the relay's prefix for this machine, or the machine's own origin. */
@@ -233,13 +245,26 @@ export function runSeal2Link(deps: HttpLinkDeps, session: Seal2Session, options:
   }
 
   let gathering: ReturnType<typeof setTimeout> | null = null
-  /** The first record of a burst waits UP_GATHER_MS for the rest, then they leave together. */
+  /** When the burst being gathered began: its first record. */
+  let gatherFrom = 0
+  /**
+   * The first record of a burst waits UP_GATHER_MS for the rest, and on, a
+   * window at a time, while more is still being sealed, until UP_GATHER_MAX_MS
+   * after it; then they leave together.
+   */
   function gather(): void {
     if (gathering !== null) return
-    gathering = setTimeout(() => {
-      gathering = null
-      flush()
-    }, UP_GATHER_MS)
+    gatherFrom = Date.now()
+    gathering = setTimeout(gathered, UP_GATHER_MS)
+  }
+  function gathered(): void {
+    gathering = null
+    const left = gatherFrom + UP_GATHER_MAX_MS - Date.now()
+    if (left > 0 && connection.stats().queued > 0) {
+      gathering = setTimeout(gathered, Math.min(UP_GATHER_MS, left))
+      return
+    }
+    flush()
   }
 
   /** A new POST may open: always onto an empty line, beside others only for what a request or an answer waits for. */
