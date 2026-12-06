@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex, nofollow">
 <title>TODO · note.cookrew.dev</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%231d1a16'/><text x='50' y='72' font-size='58' text-anchor='middle' fill='%23fbf8f1'>☑</text></svg>">
 <style>
@@ -52,10 +53,15 @@ h1{font:600 22px/1.1 var(--serif);margin:0;letter-spacing:-.01em}
 .tools{display:flex;gap:6px;flex:0 0 auto}
 .tool{font:600 10px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--ink-soft);text-decoration:none;padding:7px 9px;border:1px solid var(--hair-2);border-radius:7px;background:var(--card)}
 .tool:hover{border-color:var(--rule);color:var(--ink)}
+.tool:disabled{opacity:.55}
+.local-note{font-size:12px;color:var(--ink-soft);margin:4px 2px 12px}
+.cloud-review{max-width:min(580px,calc(100vw - 32px));max-height:85vh;background:var(--card);color:var(--ink);border:1px solid var(--hair-2);border-radius:10px;padding:20px}
+.cloud-review::backdrop{background:#0007}
+.cloud-review pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:40vh;overflow:auto;background:var(--paper);padding:10px}
+.cursor-label{display:inline-flex;gap:4px;align-items:center;font:700 9px var(--mono);color:var(--cursor);margin-left:7px;white-space:nowrap}
 
 .roster{display:flex;flex-wrap:wrap;gap:5px;padding:2px 2px 10px}
 .agent{display:inline-flex;align-items:center;gap:5px;padding:2px 8px 2px 2px;border:1px solid var(--hair-2);border-radius:999px;background:var(--card);font-size:11.5px;white-space:nowrap}
-.face{width:18px;height:18px;border-radius:50%;display:grid;place-items:center;color:#fff;font:700 9px/1 var(--serif);background:var(--c);flex:0 0 auto}
 .agent .kind{font:9px/1 var(--mono);letter-spacing:.04em;color:var(--muted);text-transform:uppercase}
 .agent .kind i{font-style:normal;color:var(--k,var(--muted))}
 
@@ -99,7 +105,6 @@ h1{font:600 22px/1.1 var(--serif);margin:0;letter-spacing:-.01em}
 .s-done .c-task{color:var(--muted);text-decoration:line-through}
 .s-waiting .c-task{color:var(--wait)}
 .c-who{display:flex;align-items:center;gap:5px;min-width:0;font-size:11.5px;color:var(--ink-soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.c-who .face{width:16px;height:16px;font-size:8px}
 .c-who .caret{width:1.5px;height:11px;background:var(--c);animation:blink 1.1s steps(1) infinite}
 .c-who.free{color:var(--dim);font:10.5px var(--mono)}
 @keyframes blink{50%{opacity:0}}
@@ -123,10 +128,9 @@ input.cmd::placeholder{color:var(--dim)}
 /* ---- the log: a second, smaller sheet ---- */
 .logwrap{margin-top:18px}
 .log{list-style:none;margin:0;padding:0;border:1px solid var(--hair-2);border-radius:8px;background:var(--card);overflow:hidden}
-.log li{display:grid;grid-template-columns:52px 18px minmax(0,1fr);gap:7px;align-items:baseline;padding:4px 10px;border-top:1px solid var(--hair);font-size:11.5px;color:var(--ink-soft)}
+.log li{display:grid;grid-template-columns:52px minmax(0,1fr);gap:7px;align-items:baseline;padding:4px 10px;border-top:1px solid var(--hair);font-size:11.5px;color:var(--ink-soft)}
 .log li:first-child{border-top:0}
 .log .t{font:10px var(--mono);color:var(--dim);text-align:right}
-.log .face{width:15px;height:15px;font-size:8px;align-self:center}
 .log .who{font-weight:600;color:var(--ink)}
 .log .bad{color:var(--wait)}
 .log .via{font:9px var(--mono);color:var(--seal-text);letter-spacing:.05em}
@@ -151,7 +155,7 @@ input.cmd::placeholder{color:var(--dim)}
   .join .hint{display:none}
   .host .sep,.host .hostname{display:none}
   .tools .tool[href="#ax"]{display:none}
-  .log li{grid-template-columns:42px 14px minmax(0,1fr)}
+  .log li{grid-template-columns:52px minmax(0,1fr)}
 }
 @media (prefers-reduced-motion:reduce){.c-who .caret,.row.flash{animation:none}}
 </style>
@@ -162,26 +166,37 @@ input.cmd::placeholder{color:var(--dim)}
     <div class="mark" aria-hidden="true">☑</div>
     <div class="titles">
       <h1>TODO</h1>
-      <div class="host"><span class="live" id="live">connecting</span> <span class="doc" id="docname"></span> <span class="sep" aria-hidden="true">·</span> <span class="hostname">note.cookrew.dev</span></div>
+      <div class="host"><span class="live" id="live">Local</span> <span class="doc" id="docname"></span></div>
     </div>
     <nav class="tools" aria-label="Board tools">
       <a class="tool" id="json" href="#" title="The whole sheet as JSON">JSON</a>
       <a class="tool" id="rules" href="#" title="The sheet's rules for agents, as plain text">Rules</a>
       <a class="tool" href="#ax" title="The command grammar agents use">For agents</a>
+      <button class="tool" id="save-cloud" type="button" hidden>Save to cloud</button>
     </nav>
   </header>
+  <p class="local-note" id="local-note" role="status">Edits stay on this device.</p>
+  <a id="saved-note" class="tool" hidden>Open saved copy</a>
+  <dialog class="cloud-review" id="cloud-review" aria-labelledby="cloud-heading">
+    <h2 id="cloud-heading">Save a copy to the cloud</h2>
+    <p>Review the tasks, statuses and results below. Cloud copies expire after 30 days. Further edits stay on this device until you save again.</p>
+    <pre id="cloud-content"></pre>
+    <p id="cloud-status" role="status"></p>
+    <button class="tool" id="cloud-cancel" type="button">Cancel</button>
+    <button class="tool" id="cloud-confirm" type="button">Save copy</button>
+  </dialog>
 
   <section id="roster" class="roster" aria-label="Agents on this sheet"></section>
 
   <div class="sheet">
     <div class="add">
       <span class="plus" aria-hidden="true">＋</span>
-      <input id="new" data-input="new" autocomplete="off" spellcheck="false" placeholder="Name: one line — what you are about to do" aria-label="Add a row: write your name, a colon, and the task">
+      <input id="new" data-input="new" data-use-label="Add a task" autocomplete="off" spellcheck="false" placeholder="Name: one line — what you are about to do" aria-label="Add a row: write your name, a colon, and the task">
       <span class="hold">you hold it</span>
     </div>
     <div class="join">
       <span class="lbl">JOIN</span>
-      <input id="join" data-input="join" autocomplete="off" spellcheck="false" placeholder="Name: executor · orchestrator · coordinator test · coordinator release" aria-label="Join: your name, a colon, then executor, orchestrator, or coordinator with test or release">
+      <input id="join" data-input="join" data-use-label="Join the board" autocomplete="off" spellcheck="false" placeholder="Name: executor · orchestrator · coordinator test · coordinator release" aria-label="Join: your name, a colon, then executor, orchestrator, or coordinator with test or release">
       <span class="hint">executor · orchestrator · coordinator</span>
     </div>
     <div class="msg" id="msg-new" role="status" aria-live="polite"></div>
@@ -217,21 +232,31 @@ input.cmd::placeholder{color:var(--dim)}
   <pre id="ax-state" class="ax-state" aria-hidden="true"></pre>
   <pre id="agent-rules" class="ax-state" aria-hidden="true"></pre>
 </main>
-<script>
-const doc = decodeURIComponent(location.pathname.split('/')[2] || 'demo')
+<script type="module">
+import { applyOp, emptyDoc } from '/note-assets/board.mjs'
+import { agentRules } from '/note-assets/rules.mjs'
+import { snapshotOf, cursorsOf, hueOf } from '/note-assets/local.mjs'
+
+const doc = /^\/d\/([a-z0-9][a-z0-9-]{0,63})$/.exec(location.pathname)?.[1] ?? 'demo'
 const api = `/api/d/${doc}`
-const PALETTE = ['#a8692b', '#3b6fb6', '#7d6a9a', '#5f8a4c', '#2f6b6f', '#b5651d', '#8a4f7d', '#4b7a8c']
+const localKey = `cookrew.note.v1:${doc}`
+const machineBoard = document.body.dataset.machine === 'true'
+const cloudEnabled = document.body.dataset.cloud === 'true'
+const handoffKey = 'cookrew.note.handoff'
 const LANE = { doing: 'var(--seal)', open: 'var(--dim)', done: 'var(--moss)', test: 'var(--watch)', release: 'var(--violet)' }
 const NEXT = { doing: 'Name: done <result> · wait · sub <child>', waiting: 'Name: resume · done <result>', open: 'Name: claim', done: 'Name: reopen <why>' }
-const colorOf = (name) => { let h = 0; for (const ch of String(name)) h = (h * 31 + ch.codePointAt(0)) >>> 0; return PALETTE[h % PALETTE.length] }
+const colorOf = (name) => `hsl(${hueOf(Object.hasOwn(state?.agentIds ?? {}, name) ? state.agentIds[name] : name)} 72% 42%)`
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 const $ = (id) => document.getElementById(id)
 let state = null
 let lastSeen = 0
+let pendingSnapshot = null
 const msgs = new Map()
+const snapshotText = (items) => items.map(({ text, status, result }) =>
+  `[${{ open: 'To do', doing: 'In progress', waiting: 'Waiting', done: 'Done' }[status]}] ${text}${result ? `\n  ${result}` : ''}`).join('\n')
 
 $('docname').textContent = doc
-$('json').href = api
+$('json').href = machineBoard ? api : '#ax-state'
 $('rules').href = `/d/${doc}/agents.txt`
 const alt = document.createElement('link')
 alt.rel = 'alternate'
@@ -239,10 +264,10 @@ alt.type = 'text/plain'
 alt.title = 'The sheets rules for agents'
 alt.href = `/d/${doc}/agents.txt`
 document.head.append(alt)
-const loadRules = () => fetch(`/d/${doc}/agents.txt`).then((r) => (r.ok ? r.text() : '')).then((text) => { $('agent-rules').textContent = text }).catch(() => undefined)
-loadRules()
+function loadRules() {
+  $('agent-rules').textContent = agentRules({ doc, url: location.href.split('#')[0], api: machineBoard ? `${location.origin}${api}` : null, card: 'TODO', state })
+}
 
-const face = (name, cls = 'face') => `<span class="${cls}" style="--c:${colorOf(name)}" aria-hidden="true">${esc(name[0] ?? '?')}</span>`
 
 /** "3m" — when this line last changed, from the log it wrote. */
 function whenOf(id) {
@@ -258,7 +283,7 @@ function whenOf(id) {
 function row(l, child) {
   const holder = l.claim
   const who = holder
-    ? `<span class="c-who" style="--c:${colorOf(holder)}">${face(holder)}${esc(holder)}<i class="caret" aria-hidden="true"></i></span>`
+    ? `<span class="c-who" style="--c:${colorOf(holder)}">${esc(holder)}<i class="caret" aria-hidden="true"></i></span>`
     : l.doneBy
       ? `<span class="c-who free">done · ${esc(l.doneBy)}</span>`
       : '<span class="c-who free">open</span>'
@@ -268,13 +293,16 @@ function row(l, child) {
       ? `<span class="c-result note" title="${esc(l.note)}">${esc(l.note)}</span>`
       : '<span class="c-result empty">—</span>'
   const m = msgs.get(l.id)
-  return `<div class="row s-${l.status}${child ? ' child' : ''}" id="${l.id}" role="row" data-line="${l.id}" data-status="${l.status}" data-claim="${esc(l.claim ?? '')}" data-lane="${esc(l.lane)}"${l.parent ? ` data-parent="${esc(l.parent)}"` : ''} style="--c:${colorOf(l.claim || l.doneBy || '')}">
+  const cursors = cursorsOf(state.log, l.id).map((name) =>
+    `<span class="cursor-label" data-until="${state.log.find((entry) => entry.ok && entry.via !== 'cookrew' && entry.by === name && entry.line === l.id).at + 12000}" style="--cursor:${colorOf(name)}" aria-label="${esc(name)} recently acted here">↖ ${esc(name)}</span>`).join('')
+  const label = esc(Array.from(`${l.id} · ${l.text}`).slice(0, 60).join(''))
+  return `<div class="row s-${l.status}${child ? ' child' : ''}" id="${l.id}" role="row" data-use-target data-use-label="${label}" data-line="${l.id}" data-status="${l.status}" data-claim="${esc(l.claim ?? '')}" data-lane="${esc(l.lane)}"${l.parent ? ` data-parent="${esc(l.parent)}"` : ''} style="--c:${colorOf(l.claim || l.doneBy || '')}">
     <span class="c-id"><span class="glyph" aria-hidden="true"></span>${l.id}</span>
-    <span class="c-task">${esc(l.text)}${l.via === 'cookrew' ? ' <span class="auto" title="Kept by Cookrew from this agent\'s turn">AUTO</span>' : ''}</span>
+    <span class="c-task">${esc(l.text)}${l.via === 'cookrew' ? ' <span class="auto" title="Kept by Cookrew from this agent\'s turn">AUTO</span>' : ''}${cursors}</span>
     ${who}
     <span class="c-when">${whenOf(l.id)}</span>
     ${result}
-    <span class="c-cmd"><span class="caret" aria-hidden="true">›</span><input class="cmd" id="act-${l.id}" data-input="${l.id}" autocomplete="off" spellcheck="false" placeholder="${NEXT[l.status] ?? 'Name: claim'}" aria-label="Command for ${l.id}: ${NEXT[l.status] ?? 'claim'}"></span>
+    <span class="c-cmd"><span class="caret" aria-hidden="true">›</span><input class="cmd" id="act-${l.id}" data-input="${l.id}" data-use-label="${label}" autocomplete="off" spellcheck="false" placeholder="${NEXT[l.status] ?? 'Name: claim'}" aria-label="Command for ${l.id}: ${NEXT[l.status] ?? 'claim'}"></span>
     <span class="c-msg${m && !m.ok ? ' bad' : ''}" id="msg-${l.id}" role="status">${m ? esc(m.msg) : ''}</span>
   </div>`
 }
@@ -290,6 +318,7 @@ function group(key, title, html, n, who = '') {
 }
 
 function render() {
+  loadRules()
   const lines = state.lines
   const tops = lines.filter((l) => l.lane === 'work' && !l.parent)
   const busy = (t) => t.claim || lines.some((c) => c.parent === t.id && c.claim)
@@ -311,9 +340,9 @@ function render() {
     group('done', 'Done', tree(done, lines), rows(done))
 
   $('roster').innerHTML = Object.entries(state.roster).map(([n, r]) =>
-    `<span class="agent" style="--c:${colorOf(n)};--k:${r.kind === 'coordinator' ? 'var(--watch)' : r.kind === 'orchestrator' ? 'var(--seal-text)' : 'var(--muted)'}">${face(n)}${esc(n)}<span class="kind"><i>${r.kind === 'coordinator' ? '◆' : r.kind === 'orchestrator' ? '▲' : '●'}</i> ${esc(r.kind)}${r.lane ? ` · ${esc(r.lane)}` : ''}</span></span>`).join('')
+    `<span class="agent" style="--c:${colorOf(n)};--k:${r.kind === 'coordinator' ? 'var(--watch)' : r.kind === 'orchestrator' ? 'var(--seal-text)' : 'var(--muted)'}">${esc(n)}<span class="kind"><i>${r.kind === 'coordinator' ? '◆' : r.kind === 'orchestrator' ? '▲' : '●'}</i> ${esc(r.kind)}${r.lane ? ` · ${esc(r.lane)}` : ''}</span></span>`).join('')
 
-  $('log').innerHTML = state.log.slice(0, 12).map((e) => `<li class="${e.ok ? '' : 'bad'}"><span class="t">${new Date(e.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>${face(e.by)}<span><b class="who">${esc(e.by)}</b>${e.via === 'cookrew' ? ' <span class="via">via Cookrew</span>' : ''} · ${esc(e.msg)}${e.ok ? '' : ` <b>[${e.code ?? '4xx'}]</b>`}</span></li>`).join('')
+  $('log').innerHTML = state.log.slice(0, 12).map((e) => `<li class="${e.ok ? '' : 'bad'}"><span class="t">${new Date(e.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span><span><b class="who">${esc(e.by)}</b>${e.via === 'cookrew' ? ' <span class="via">via Cookrew</span>' : ''} · ${esc(e.msg)}${e.ok ? '' : ` <b>[${e.code ?? '4xx'}]</b>`}</span></li>`).join('')
 
   const nm = msgs.get('new') ?? msgs.get('join')
   $('msg-new').textContent = nm ? `${nm.ok ? '' : `[${nm.code ?? '4xx'}] `}${nm.msg}` : ''
@@ -356,28 +385,145 @@ document.addEventListener('change', async (ev) => {
   el.value = ''
   el.blur()
   try {
-    const res = await fetch(`${api}/op`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ input: el.dataset.input, value }) })
-    const out = await res.json()
+    const operation = { input: el.dataset.input, value }
+    const out = machineBoard
+      ? await (await fetch(`${api}/op`, { method: 'POST', redirect: 'error', headers: { 'content-type': 'application/json' }, body: JSON.stringify(operation) })).json()
+      : await updateLocal(operation)
     msgs.set(el.dataset.input, out)
     setTimeout(() => { if (msgs.get(el.dataset.input) === out) { msgs.delete(el.dataset.input); if (state) render() } }, 9000)
-    loadRules()
   } catch {
-    msgs.set(el.dataset.input, { ok: false, code: 0, msg: 'not sent: the sheet is unreachable' })
+    el.value = value
+    msgs.set(el.dataset.input, { ok: false, code: 0, msg: machineBoard ? 'Not saved: the local sheet is unreachable.' : 'Not saved: this browser refused local storage.' })
   }
   if (state) render()
 })
 
 function connect() {
   const es = new EventSource(`${api}/stream`)
-  es.onopen = () => { $('live').textContent = 'live'; $('live').className = 'live on' }
+  es.onopen = () => { $('live').textContent = 'Local · live'; $('live').className = 'live on' }
   es.onmessage = (m) => {
     state = JSON.parse(m.data)
     if (!lastSeen && state.last) lastSeen = state.last.at
     render()
   }
-  es.onerror = () => { $('live').textContent = 'reconnecting'; $('live').className = 'live' }
+  es.onerror = () => { $('live').textContent = 'Local · reconnecting'; $('live').className = 'live' }
 }
-connect()
+
+function readLocal() {
+  const raw = localStorage.getItem(localKey)
+  return raw ? JSON.parse(raw) : emptyDoc()
+}
+
+async function updateLocal(operation) {
+  const update = () => {
+    const step = applyOp(readLocal(), operation, Date.now())
+    localStorage.setItem(localKey, JSON.stringify(step.doc))
+    state = step.doc
+    return step.result
+  }
+  return navigator.locks ? navigator.locks.request(localKey, update) : update()
+}
+
+if (machineBoard) connect()
+else {
+  try { state = readLocal() } catch {
+    state = emptyDoc()
+    $('local-note').textContent = 'This browser could not read local storage.'
+  }
+  render()
+  addEventListener('storage', (event) => {
+    if (event.key !== localKey) return
+    try { state = readLocal(); render() } catch {}
+  })
+}
+
+if (cloudEnabled) {
+  const review = $('cloud-review')
+  const confirm = $('cloud-confirm')
+  $('save-cloud').hidden = false
+  const savedId = /^\/saved\/([A-Za-z0-9_-]{43})$/.exec(location.pathname)?.[1]
+  const newRecord = /^#note=([A-Za-z0-9_-]{43})$/.exec(location.hash)?.[1]
+  const encode = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+  const startSignIn = async () => {
+    const verifier = encode(crypto.getRandomValues(new Uint8Array(32)))
+    const challenge = encode(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)))
+    sessionStorage.setItem(handoffKey, JSON.stringify({ verifier, back: location.pathname }))
+    location.assign(`${document.body.dataset.console}/note-connect.html#${challenge}`)
+  }
+  if (newRecord && !machineBoard) {
+    history.replaceState(null, '', location.pathname)
+    try {
+      const { verifier, back } = JSON.parse(sessionStorage.getItem(handoffKey) ?? '{}')
+      sessionStorage.removeItem(handoffKey)
+      const response = await fetch('/api/note-session', { method: 'POST', redirect: 'error', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: newRecord, verifier }) })
+      if (!response.ok) throw new Error()
+      if (/^(\/|\/d\/[a-z0-9][a-z0-9-]{0,63}|\/saved\/[A-Za-z0-9_-]{43})$/.test(back) && back !== location.pathname) location.replace(back)
+      $('local-note').textContent = 'Signed in. Your local draft has not been uploaded.'
+    } catch { $('local-note').textContent = 'Sign-in could not finish. Your local draft is unchanged.' }
+  }
+  if (savedId && !machineBoard) {
+    document.querySelector('.sheet').hidden = true
+    $('save-cloud').hidden = true
+    const copy = document.createElement('pre')
+    copy.style.whiteSpace = 'pre-wrap'
+    $('local-note').after(copy)
+    try {
+      const response = await fetch(`/api/note-snapshots/${savedId}`, { redirect: 'error' })
+      if (response.status === 401) {
+        const connect = document.createElement('button')
+        connect.className = 'tool'
+        connect.textContent = 'Continue with Cookrew Console'
+        connect.addEventListener('click', () => void startSignIn())
+        copy.after(connect)
+      }
+      if (!response.ok) throw new Error()
+      const saved = await response.json()
+      $('local-note').textContent = 'Saved cloud copy. The local sheet is separate.'
+      copy.textContent = snapshotText(saved.items)
+    } catch { $('local-note').textContent = 'This cloud copy is unavailable or requires sign-in.' }
+  }
+  $('save-cloud').addEventListener('click', () => {
+    pendingSnapshot = state === null ? null : snapshotOf(state)
+    $('cloud-content').textContent = snapshotText(pendingSnapshot?.items ?? [])
+    $('cloud-status').textContent = pendingSnapshot?.items.length ? '' : 'There are no shareable tasks. Automatic turn notes and suspected secrets stay local.'
+    confirm.disabled = !pendingSnapshot?.items.length
+    review.showModal()
+  })
+  $('cloud-cancel').addEventListener('click', () => review.close())
+  review.addEventListener('close', () => { pendingSnapshot = null })
+  confirm.addEventListener('click', async (event) => {
+    if (!event.isTrusted || !review.open || !pendingSnapshot || confirm.disabled) return
+    const body = JSON.stringify(pendingSnapshot)
+    confirm.disabled = true
+    try {
+      const session = machineBoard ? null : await fetch('/api/note-session', { redirect: 'error' })
+      if (session?.status === 401 && document.body.dataset.console) {
+        $('cloud-status').textContent = 'Connect your Console session, then return here to confirm Save.'
+        const connect = document.createElement('button')
+        connect.type = 'button'
+        connect.className = 'tool'
+        connect.textContent = 'Continue with Cookrew Console'
+        connect.addEventListener('click', () => { void startSignIn().catch(() => { $('cloud-status').textContent = 'Sign-in could not start.' }) })
+        $('cloud-status').append(' ', connect)
+        confirm.disabled = false
+        return
+      }
+      if (session && !session.ok) throw new Error('Could not check your sign-in.')
+      const response = await fetch(machineBoard ? `${api}/save` : '/api/note-snapshots', { method: 'POST', redirect: 'error', headers: { 'content-type': 'application/json' }, body })
+      const saved = await response.json()
+      if (!response.ok) throw new Error(saved.msg ?? (response.status === 401 ? 'Sign in to Cookrew on this computer first.' : 'Could not save this copy.'))
+      $('local-note').textContent = 'Cloud copy saved. New edits stay on this device.'
+      if (saved.url) { $('saved-note').href = saved.url; $('saved-note').hidden = false }
+      review.close()
+    } catch (error) {
+      $('cloud-status').textContent = `${error.message} The local sheet is unchanged.`
+      confirm.disabled = false
+    }
+  })
+}
+setInterval(() => {
+  for (const cursor of document.querySelectorAll('.cursor-label[data-until]')) if (Number(cursor.dataset.until) < Date.now()) cursor.remove()
+}, 1000)
 </script>
 </body>
 </html>

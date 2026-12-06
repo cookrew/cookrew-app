@@ -2,7 +2,7 @@
 export function agentRules(input: {
   doc: string
   url: string
-  api: string
+  api: string | null
   card: string
   state: Record<string, unknown>
 }): string

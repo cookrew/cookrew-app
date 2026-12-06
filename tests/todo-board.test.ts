@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { BrowserNodeData, CanvasNode } from '../src/shared/model'
 import { harnessLaunchLine } from '../src/main/harness-launch'
 import { harnessFor } from '../src/main/harness'
@@ -33,7 +33,7 @@ describe('the board is off until an address is set', () => {
     expect(boardBase({}, home)).toBeNull()
     writeFileSync(path.join(home, 'todo-board.json'), JSON.stringify({ url: 'http://127.0.0.1:5410/ignored?x=1' }))
     expect(boardBase({}, home)).toBe('http://127.0.0.1:5410')
-    expect(boardBase({ COOKREW_TODO_BOARD: 'https://note.cookrew.dev' }, home)).toBe('https://note.cookrew.dev')
+    expect(boardBase({ COOKREW_TODO_BOARD: 'https://note.cookrew.dev' }, home)).toBeNull()
   })
 
   it('takes nothing but http(s)', () => {
@@ -135,11 +135,22 @@ describe('the board card', () => {
   it('takes the name the workspace gave it when TODO was taken', () => {
     expect(ensureBoardCard([], 'u', (n) => ({ ...n, name: 'TODO 2' }))).toBe('TODO 2')
   })
+
+  it('updates a restored board after the loopback port changes without duplicating or repinning it', () => {
+    const old = 'http://127.0.0.1:5410/d/demo'
+    const next = 'http://127.0.0.1:5411/d/demo'
+    const add = vi.fn((node: BrowserNodeData) => node)
+    const refresh = vi.fn()
+    const tab = { id: 'tab', url: old, title: 'TODO' }
+    expect(ensureBoardCard([card({ url: old, tabs: [tab], pinned: false })], next, add, refresh)).toBe('Board')
+    expect(refresh).toHaveBeenCalledWith('b1', { url: next, tabs: [{ ...tab, url: next }] })
+    expect(add).not.toHaveBeenCalled()
+  })
 })
 
 describe('the board API', () => {
   it('is the document address under /api, and nothing else', () => {
-    expect(boardApi('https://note.cookrew.dev/d/cookrew-dev')).toBe('https://note.cookrew.dev/api/d/cookrew-dev')
+    expect(boardApi('https://note.cookrew.dev/d/cookrew-dev')).toBeNull()
     expect(boardApi('http://127.0.0.1:5410/d/w-1')).toBe('http://127.0.0.1:5410/api/d/w-1')
     expect(boardApi('https://note.cookrew.dev/d/../x')).toBeNull()
     expect(boardApi('not a url')).toBeNull()

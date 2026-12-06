@@ -128,6 +128,7 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return
   const url = new URL(request.url)
   if (url.origin !== self.location.origin) return
+  if (['/note-connect', '/note-connect.html', '/note-connect.js'].includes(url.pathname)) return
   if (request.mode === 'navigate') return event.respondWith(held(SHELL, request))
   if (HELD.has(url.pathname)) return event.respondWith(held(url.pathname, request))
 ${wasmShards ? "  // The large immutable shards are downloaded on demand and use HTTP caching.\n  if (url.pathname.startsWith('/assets/wasm/')) return\n" : ''}  if (url.pathname.startsWith('/assets/')) event.respondWith(ofAnotherBuild(url.pathname, request))
