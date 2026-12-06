@@ -70,6 +70,16 @@ func (k Ink) face() string {
 	return Serif
 }
 
+// bodyFace is what a chat bubble's own words are set in (your prompt, a reply's list
+// items, a room's lines: --font-body in the renderer): the skin's own face when it
+// declares a VI (Glass's mono, POI's Plex Sans), else the app's sans.
+func (k Ink) bodyFace() string {
+	if k.VI != nil {
+		return k.Face
+	}
+	return Sans
+}
+
 // squareChrome is the VI's shape rule: no circle, no radius, anywhere.
 func (k Ink) squareChrome() bool { return k.VI != nil && k.VI.Shape.Square }
 

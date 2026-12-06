@@ -245,40 +245,102 @@ func contrastOf(a, b ui.Color) float64 {
 // face: Glass's mono, POI's Plex Sans); here that is k.face(), which keeps the
 // serif for a skin without a VI (Paper). No bare Serif in those places, and none
 // inside markdownIn, whose paragraphs and headings take the face they are given.
-var bareSerif = regexp.MustCompile(`(^|[^\w.])Serif\b`)
+//
+// Test Line, rc 372f6cbd4: the CHAT look was missed. Its replies went through
+// Markdown(), which still passed the serif, and its prompt bubbles were a bare
+// Sans, so Glass's bubble was not its mono. Markdown() is the chat's entry now
+// (k.face(), list items k.bodyFace()); an artifact's page keeps the serif through
+// SerifMarkdown. So chat.go and the room's lines are scanned whole for a bare
+// Serif, Markdown() itself too, and every chat bubble's words for a bare Sans.
+var (
+	bareSerif     = regexp.MustCompile(`(^|[^\w.])Serif\b`)
+	bareSans      = regexp.MustCompile(`(^|[^\w.])Sans\b`)
+	serifMarkdown = regexp.MustCompile(`\b(SerifMarkdown|NoteMarkdown)\(`)
+)
+
+// chatSource is file, or only the part of it from `from` to the first `to` after it.
+func chatSource(t *testing.T, file, from, to string) string {
+	t.Helper()
+	b, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(b)
+	if from == "" {
+		return src
+	}
+	at := strings.Index(src, from)
+	if at < 0 {
+		t.Fatalf("%s: no %q", file, from)
+	}
+	src = src[at:]
+	if end := strings.Index(src[len(from):], to); end >= 0 {
+		src = src[:len(from)+end]
+	}
+	return src
+}
+
+// facedLines is src's lines whose code (a // comment cut off) re matches.
+func facedLines(src string, re *regexp.Regexp) []string {
+	var out []string
+	for _, line := range strings.Split(src, "\n") {
+		if code, _, _ := strings.Cut(line, "//"); re.MatchString(code) {
+			out = append(out, strings.TrimSpace(line))
+		}
+	}
+	return out
+}
 
 func TestChatBodyWearsTheThemeFace(t *testing.T) {
-	scan := func(file, from, to string) {
+	type place struct{ file, from string }
+	scan := func(re *regexp.Regexp, why string, places ...place) {
 		t.Helper()
-		b, err := os.ReadFile(file)
-		if err != nil {
-			t.Fatal(err)
-		}
-		src := string(b)
-		if from != "" {
-			at := strings.Index(src, from)
-			if at < 0 {
-				t.Fatalf("%s: no %q", file, from)
-			}
-			src = src[at:]
-			if end := strings.Index(src[len(from):], to); end >= 0 {
-				src = src[:len(from)+end]
-			}
-		}
-		for i, line := range strings.Split(src, "\n") {
-			code, _, _ := strings.Cut(line, "//")
-			if bareSerif.MatchString(code) {
-				t.Errorf("%s: the chat body is set in a hard-coded serif (use k.face()): %s", file, strings.TrimSpace(line))
-				_ = i
+		for _, p := range places {
+			for _, line := range facedLines(chatSource(t, p.file, p.from, "\n}\n"), re) {
+				t.Errorf("%s: %s: %s", p.file, why, line)
 			}
 		}
 	}
-	scan("p2_log.go", "", "")
-	scan("p4_room_lines.go", "func (s *Store) p4TranscriptRoomLines", "\n}\n")
-	scan("md_view.go", "func markdownIn(", "\n}\n")
-	for id, want := range map[string]string{"glass": faceMono, "poi": poiFace, "ink": Serif} {
-		if got := InkOf(id, true).face(); got != want {
-			t.Errorf("%s: the chat body would be %q, want %q", id, got, want)
+	scan(bareSerif, "the chat body is set in a hard-coded serif (use k.face())",
+		place{"p2_log.go", ""}, place{"chat.go", ""}, place{"p4_room_lines.go", ""},
+		place{"md_view.go", "func Markdown("}, place{"md_view.go", "func markdownIn("})
+	scan(bareSans, "a chat bubble's words are set in a hard-coded sans (use k.bodyFace())",
+		place{"chat.go", "func (s *Store) chatTurnRoom("}, place{"md_view.go", "func Markdown("},
+		place{"p4_room_lines.go", "func (s *Store) p4RoomLines("},
+		place{"p4_room_lines.go", "func p4RoomPrompt("}, place{"p4_room_lines.go", "func p4RoomWords("})
+	scan(serifMarkdown, "the chat draws its words through Markdown, not a page's serif entry",
+		place{"p2_log.go", ""}, place{"chat.go", ""}, place{"p4_room_lines.go", ""})
+	for id, want := range map[string][2]string{
+		"glass": {faceMono, faceMono}, "poi": {poiFace, poiFace}, "ink": {Serif, Sans},
+	} {
+		k := InkOf(id, true)
+		if got := k.face(); got != want[0] {
+			t.Errorf("%s: a chat reply would be %q, want %q", id, got, want[0])
+		}
+		if got := k.bodyFace(); got != want[1] {
+			t.Errorf("%s: a chat bubble would be %q, want %q", id, got, want[1])
+		}
+	}
+}
+
+// The scanners catch the lines that shipped in rc 372f6cbd4, and pass their fixes.
+func TestChatFaceScannersCatchTheShippedLines(t *testing.T) {
+	for _, c := range []struct {
+		re   *regexp.Regexp
+		line string
+		hit  bool
+	}{
+		{bareSerif, `markdownIn(c, k, src, w, Serif, Sans, mdLine, false)`, true},
+		{bareSans, `markdownIn(c, k, src, w, Serif, Sans, mdLine, false)`, true},
+		{bareSans, `t := ui.Text(c, words).Font(Sans).FontSize(13.5).LineHeight(1.45)`, true},
+		{serifMarkdown, `SerifMarkdown(c, k, fold.Answer, bubbleMax-24)`, true},
+		{bareSerif, `markdownIn(c, k, src, w, k.face(), k.bodyFace(), mdLine, false)`, false},
+		{bareSans, `t := ui.Text(c, words).Font(k.bodyFace()).FontSize(13.5)`, false},
+		{bareSerif, `Face: faceSerif, // set in Serif before`, false},
+		{serifMarkdown, `Markdown(c, k, fold.Answer, bubbleMax-24)`, false},
+	} {
+		if got := len(facedLines(c.line, c.re)) > 0; got != c.hit {
+			t.Errorf("%s on %q: caught %v, want %v", c.re, c.line, got, c.hit)
 		}
 	}
 }

@@ -48,7 +48,7 @@ func (s *Store) p4RoomLines(c *ui.Context, k Ink, w float32, lines []source.Room
 			ui.Column(c).MaxWidth(w*0.8).Padding(8, 12).Background(k.GoldSoft).Radius(k.R(16), k.R(16), k.R(4), k.R(16)).Children(func() {
 				p4RoomTag(c, k, "@"+one.Author.Username, one.Author.Username)
 				// 13.5 on Chrome's baseline (p1TextLift): MyGo puts it a pixel low.
-				p1BodyLift(ui.Text(c, one.Text).Font(Sans).FontSize(13.5).FixedLineHeight(13.5*1.45).TextColor(k.Ink).Wrap(), 13.5, 13.5*1.45)
+				p1BodyLift(ui.Text(c, one.Text).Font(k.bodyFace()).FontSize(13.5).FixedLineHeight(13.5*1.45).TextColor(k.Ink).Wrap(), 13.5, 13.5*1.45)
 			})
 		})
 	}
@@ -60,7 +60,7 @@ func p4RoomPrompt(c *ui.Context, k Ink, w float32, words string, facts *p7TurnRo
 	ui.Row(c).Width(w).Padding(0, 4, 0, 0).Justify(ui.End).Children(func() {
 		ui.Column(c).MaxWidth(w*0.62).Padding(8, 12).Background(k.GoldSoft).Radius(k.R(16), k.R(16), k.R(4), k.R(16)).Children(func() {
 			p4RoomTag(c, k, facts.Tag, "")
-			t := p1BodyLift(ui.Text(c, words).Font(Sans).FontSize(13.5).FixedLineHeight(13.5*1.45).TextColor(k.Ink).Wrap(), 13.5, 13.5*1.45)
+			t := p1BodyLift(ui.Text(c, words).Font(k.bodyFace()).FontSize(13.5).FixedLineHeight(13.5*1.45).TextColor(k.Ink).Wrap(), 13.5, 13.5*1.45)
 			if marked {
 				t.Padding(0, 0, 0, 6).BorderWidth(0, 0, 0, 2).BorderColor(k.SealText)
 			}
@@ -100,9 +100,9 @@ func (s *Store) p4TranscriptRoomLines(c *ui.Context, k Ink, a *FleetAgent, w flo
 }
 
 // p4RoomWords is the room line's words as a card's chat sets them: the app's own
-// markdown, in the body face (transcript-paper.css · .look-chat .ctx-chat-bubble
-// .ctx-block-reply), where Markdown's paragraphs are the serif. A block that is
-// not a paragraph is left to Markdown.
+// markdown, in the bubble's body face (transcript-paper.css · .look-chat
+// .ctx-chat-bubble .ctx-block-reply; k.bodyFace()), where Markdown's paragraphs
+// are the display face. A block that is not a paragraph is left to Markdown.
 func p4RoomWords(c *ui.Context, k Ink, src string, w float32) {
 	blocks := ParseMarkdown(src)
 	for _, b := range blocks {
@@ -117,7 +117,7 @@ func p4RoomWords(c *ui.Context, k Ink, src string, w float32) {
 			if i > 0 {
 				_, gap = mdMargins(b)
 			}
-			p1BodyLift(ui.RichText(c, mdSpans(k, b.Children, Sans, 400, false, k.Ink)...).Font(Sans).FontSize(mdSize).
+			p1BodyLift(ui.RichText(c, mdSpans(k, b.Children, k.bodyFace(), 400, false, k.Ink)...).Font(k.bodyFace()).FontSize(mdSize).
 				FixedLineHeight(mdSize*1.45).Wrap().MaxWidth(w), mdSize, mdSize*1.45).Margin(gap, 0, 0, 0)
 		}
 	})

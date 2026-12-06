@@ -60,9 +60,18 @@ func mdMargins(b MdBlock) (top, bottom float32) {
 	return 2, mdSize * 0.4
 }
 
-// Markdown draws src, at most w wide: it takes the width its lines need, as
-// a bubble shrinks to its words.
+// Markdown draws an agent's words in the chat, src at most w wide: it takes the
+// width its lines need, as a bubble shrinks to its words. Its paragraphs and
+// headings wear the skin's display face (.zv-fullview .ctx-block-reply p,
+// --fv-serif: k.face()), its list items the bubble's body face (k.bodyFace()).
 func Markdown(c *ui.Context, k Ink, src string, w float32) {
+	markdownIn(c, k, src, w, k.face(), k.bodyFace(), mdLine, false)
+}
+
+// SerifMarkdown is Markdown for a page that keeps the app's serif whatever the
+// skin (an artifact's markdown, on its white page): paragraphs and headings in
+// the serif, list items in the sans. A chat's words go through Markdown.
+func SerifMarkdown(c *ui.Context, k Ink, src string, w float32) {
 	markdownIn(c, k, src, w, Serif, Sans, mdLine, false)
 }
 
