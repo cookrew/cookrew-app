@@ -192,10 +192,9 @@ func (s *Store) artCell(c *ui.Context, k Ink, a *FleetAgent, t thing) {
 		if card := s.itemCard(t.ID); card != nil {
 			pinned = card.Pinned
 		}
-		pin := s.pinButton(c, k, "art-pin-"+t.ID, t.ID, title).Absolute().Right(30).Top(16+4+5).Background(k.Card).Border(1, k.Hair2).Radius(11)
-		if !hot && !pinned {
-			pin.Opacity(0)
-		}
+		// The pin stays visible, unlike the × (owner, 12-06: "按钮也没有的" — a pin found only by hovering is no pin).
+		_ = pinned
+		s.pinButton(c, k, "art-pin-"+t.ID, t.ID, title).Absolute().Right(30).Top(16+4+5).Background(k.Card).Border(1, k.Hair2).Radius(11)
 	})
 }
 
