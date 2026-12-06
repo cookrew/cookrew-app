@@ -152,6 +152,18 @@ describe('opening the page', () => {
     expect(w.route.get()).toEqual({ kind: 'machine', machine: M, workspace: 'w-1', agent: null, side: 'items' })
   })
 
+  // A BOARD row is a handoff to its own place (owner 2026-12-06): a browser or note opens at its full view.
+  it('an artifact chosen goes in at that artifact, in its workspace’s artifacts', async () => {
+    const w = world()
+    const runtime = createConsoleRuntime(w.deps)
+    await runtime.boot()
+    runtime.open(M, 'w-1', 'items', null, 'n-1')
+    expect(w.route.get()).toEqual({ kind: 'machine', machine: M, workspace: 'w-1', agent: null, side: 'items', item: 'n-1' })
+    // An artifact with no workspace is no level: the machine's own workspaces.
+    runtime.open(M, null, 'items', null, 'n-1')
+    expect(w.route.get()).toEqual({ kind: 'machine', machine: M, workspace: null, agent: null, side: 'agents' })
+  })
+
   // A face pressed twice on the Devices level (owner, 2026-11-28): that agent in full, as on the desktop's own machine.
   it('an agent chosen goes in at that agent, in full; never an agent without its workspace', async () => {
     const w = world()

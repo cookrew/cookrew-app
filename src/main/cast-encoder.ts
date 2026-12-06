@@ -112,8 +112,10 @@ export function createCastEncoder(page: () => Promise<EncoderPage>): CastEncoder
           .then((ok) => ok === true)
           .catch((error: unknown) => {
             console.error('The live view encoder could not be checked:', error)
-            // Not an answer: asked again next time.
-            if (answers.get(key) === asking) answers.delete(key)
+            // Not an answer: asked again next time, and on a FRESH page — the window may be gone, and keeping
+            // the dead page answered every later viewer with it (the 2026-12-06 storm: ~70 "encoder window is
+            // gone" lines, and the recreated window never used).
+            forget()
             return false
           })
         answer = asking

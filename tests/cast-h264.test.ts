@@ -871,6 +871,28 @@ describe('the encoder host', () => {
     quiet.mockRestore()
   })
 
+  // 2026-12-06, the installed app: `The live view encoder could not be checked: Error: The encoder window is
+  // gone.` ~70 times. The check's catch deleted the failed answer but kept the DEAD PAGE, so every viewer after
+  // the window died was answered by the same gone window, and the window was never opened again. A check that
+  // fails forgets the page (as an encode already did), so the next one opens a fresh window: one report, not a
+  // storm.
+  it('a check that finds its window gone opens a fresh one, so the next viewer is answered instead of the same dead page', async () => {
+    let pages = 0
+    const first = fakePage()
+    const second = fakePage()
+    const host = createCastEncoder(async () => (++pages === 1 ? first.page : second.page))
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    expect(await host.supported(CAST_CODEC, 10, 10)).toBe(true)
+    first.state.dead = true
+    // A second size: the first answer is remembered, so this one really asks the page.
+    expect(await host.supported(CAST_CODEC, 12, 12)).toBe(false)
+    expect(await host.supported(CAST_CODEC, 12, 12)).toBe(true)
+    expect(pages).toBe(2)
+    // Exactly one report of the dead window: the check does not retry the same gone page for ever.
+    expect(quiet).toHaveBeenCalledTimes(1)
+    quiet.mockRestore()
+  })
+
   it('builds every page call from numbers and JSON only', async () => {
     const { page, state } = fakePage()
     const host = createCastEncoder(async () => page)
