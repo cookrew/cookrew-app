@@ -106,7 +106,7 @@ func (s *Store) chatBody(c *ui.Context, k Ink, a *FleetAgent, w, h float32) {
 // p2OpenTerminal is the full view's .cr-btn.sm "Open terminal" (its status line's and its empty
 // record's): 20 tall, 8 in, a 1px rule on the card, 8.5px mono capitals at .08em.
 func (s *Store) p2OpenTerminal(c *ui.Context, k Ink, key string) ui.Element {
-	return ui.Box(c).Height(20).Padding(0, 8).Radius(5).Background(k.Card).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+	return ui.Box(c).Height(20).Padding(0, 8).Radius(k.R(5)).Background(k.Card).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 		ui.Text(c, "OPEN TERMINAL").Font(Mono).FontSize(8.5).LetterSpacing(0.68).TextColor(k.Ink).Translate(0, -1) // MyGo's mono sits a pixel low
 	}).Key(key).Label("Open terminal").OnClick(func() { s.look = LookLive })
 }
@@ -115,7 +115,7 @@ func (s *Store) chatEmpty(c *ui.Context, k Ink, w, h float32) {
 	ui.Column(c).Absolute().Left(0).Top(0).Size(w, h).Gap(10).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 		// full-views.css · .zv-fullview .chat-empty: the full view's serif, 13 on the body's 1.4.
 		// Iowan sets a pixel low in MyGo, as the mono faces do.
-		ui.Text(c, "No conversation yet.").Font(Serif).FontSize(13).LineHeight(1.4).TextColor(k.Muted).Translate(0, -1)
+		ui.Text(c, "No conversation yet.").Font(k.face()).FontSize(13).LineHeight(1.4).TextColor(k.Muted).Translate(0, -1)
 		s.p2OpenTerminal(c, k, "chat-open-terminal")
 	})
 }
@@ -190,14 +190,14 @@ func (s *Store) agentLeg(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, key 
 	unfolded := s.look == LookLog || m.open[key]
 	bubbleMax := w - 4 - 30 - 8 - 92
 	ui.Row(c).Width(w).Padding(0, 0, 0, 4).Gap(8).AlignItems(ui.Start).Children(func() {
-		ui.Box(c).Size(30, 30).Radius(15).Background(k.Paper).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		ui.Box(c).Size(30, 30).Radius(k.R(15)).Background(k.Paper).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			Avatar(c, FaceOf(a.ID, a.Harness, "idle", a.Orch, "mini"), 22)
 		})
 		// .ctx-chat-bubble: 9px 12px; the fold's line and the answer 8 + 6 apart.
 		ui.Column(c).MaxWidth(bubbleMax).Padding(9, 12).Gap(14).Background(k.Paper).Border(1, k.Hair2).Radius(4, 16, 16, 16).Children(func() {
 			if len(fold.Steps) > 0 {
 				// .ctx-process-toggle: 2px 8px 2px 4px, 11px/1.4, the ▸ 1.2em wide, what it does now 8 on.
-				ui.Row(c).Padding(2, 8, 2, 4).Radius(6).Gap(8).AlignItems(ui.Start).Children(func() {
+				ui.Row(c).Padding(2, 8, 2, 4).Radius(k.R(6)).Gap(8).AlignItems(ui.Start).Children(func() {
 					ui.Row(c).Children(func() {
 						arrow := "▸"
 						if unfolded {
@@ -246,7 +246,7 @@ func (s *Store) steps(c *ui.Context, k Ink, steps []ChatStep, w float32) {
 		for _, st := range steps {
 			switch st.Kind {
 			case "thought":
-				ui.Text(c, st.Text).Font(Serif).FontSize(12.5).Italic().TextColor(k.Muted).Wrap().Width(w)
+				ui.Text(c, st.Text).Font(k.face()).FontSize(12.5).Italic().TextColor(k.Muted).Wrap().Width(w)
 			case "said":
 				Markdown(c, k, st.Text, w)
 			default:
@@ -283,7 +283,7 @@ func (s *Store) chatStatus(c *ui.Context, k Ink, a *FleetAgent, act *Activity, p
 		left, sw = (w-860)/2, 860
 	}
 	ui.Row(c).Absolute().Left(left).Top(y).Size(sw, 31.5).Padding(0, 12).Gap(8).AlignItems(ui.Center).Background(k.Card).Children(func() {
-		ui.Box(c).Size(8, 8).Radius(4).Background(dot).Opacity(0.55)
+		ui.Box(c).Size(8, 8).Radius(k.R(4)).Background(dot).Opacity(0.55)
 		ui.Text(c, text).Font(Sans).FontSize(12.5).TextColor(k.Ink).NoWrap()
 		if tool != "" {
 			ui.Text(c, tool).Font(Mono).FontSize(11).TextColor(k.Muted).SingleLine().MaxWidth(sw * 0.5)

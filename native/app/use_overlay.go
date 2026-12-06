@@ -123,7 +123,7 @@ func (s *Store) useFrame(c *ui.Context, k Ink, id string, v *castView, w, h, top
 			bg = ui.RGBA(120, 53, 15, .86)
 		}
 		At(ui.Row(c).Width(w).Justify(ui.Center).ZIndex(6).PassThrough().Children(func() {
-			ui.Box(c).MaxWidth(w-24).Padding(4, 10).Radius(10).Background(bg).Role(ui.RoleStatus).Label("device: " + text).Children(func() {
+			ui.Box(c).MaxWidth(w-24).Padding(4, 10).Radius(k.R(10)).Background(bg).Role(ui.RoleStatus).Label("device: " + text).Children(func() {
 				ui.Text(c, text).Font(rpFace).FontSize(11).FontWeight(500).LineHeight(1.35).TextColor(rpInk).TextAlign(ui.Center).Wrap().
 					// MyGo sets a line 1px lower than Chrome, and snaps the pill Chrome centres by
 					// translateX(-50%) on its fractional width: the words give both back.
@@ -253,7 +253,7 @@ func (s *Store) remoteBarView(c *ui.Context, k Ink, card string, d *cardDesk, ct
 			iw := float32(r.Width) - 10
 			ui.Column(c).Fill().Padding(8, 5).Gap(6).Children(func() {
 				ui.Row(c).Width(iw).Height(7).Justify(ui.Center).Children(func() {
-					ui.Box(c).Size(7, 7).Radius(3.5).Background(link).Label(connectionWords[connection])
+					ui.Box(c).Size(7, 7).Radius(k.R(3.5)).Background(link).Label(connectionWords[connection])
 				})
 				for _, l := range ls {
 					if l.Act == "" {
@@ -286,7 +286,7 @@ func (s *Store) remoteBarView(c *ui.Context, k Ink, card string, d *cardDesk, ct
 							link = ui.Hex("#fbbf24")
 						}
 						ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
-							ui.Box(c).Size(7, 7).Radius(3.5).Background(link)
+							ui.Box(c).Size(7, 7).Radius(k.R(3.5)).Background(link)
 							ui.Text(c, l.Text).Font(rpFace).FontSize(12).FontWeight(500).LineHeight(1.35).TextColor(rpInk).NoWrap().Margin(-1, 0, 1, 0)
 						})
 					case l.Act == "":
@@ -322,7 +322,7 @@ func barButton(c *ui.Context, k Ink, l uline, busy bool, act func(string)) {
 	if l.Role == "primary" {
 		bg, fg, ring = rpSeal, ui.RGB(255, 255, 255), ui.Transparent
 	}
-	b := ui.Box(c).MinHeight(32).Padding(0, 11).Radius(8).Background(bg).Border(1, ring).AlignItems(ui.Center).Justify(ui.Center).
+	b := ui.Box(c).MinHeight(32).Padding(0, 11).Radius(k.R(8)).Background(bg).Border(1, ring).AlignItems(ui.Center).Justify(ui.Center).
 		Key("rp-bar-" + l.Act).Label(barLabels[l.Act])
 	if busy && (l.Act == "take" || l.Act == "give") {
 		b.Opacity(.5)
@@ -366,7 +366,7 @@ func (s *Store) goneOffer(c *ui.Context, k Ink, card string, d *cardDesk, w, h, 
 					continue
 				}
 				id := l.Act
-				b := ui.Box(c).MinHeight(36).Padding(0, 13).Radius(9).Background(ui.RGBA(20, 20, 24, .82)).Border(1, rpLine).
+				b := ui.Box(c).MinHeight(36).Padding(0, 13).Radius(k.R(9)).Background(ui.RGBA(20, 20, 24, .82)).Border(1, rpLine).
 					AlignItems(ui.Center).Justify(ui.Center).Label(l.Text).Disabled(d.goneBusy).DimDisabled(false).OnClick(func() {
 					if id == "pick-another" {
 						s.openSourcePicker(card, false)
@@ -383,7 +383,7 @@ func (s *Store) goneOffer(c *ui.Context, k Ink, card string, d *cardDesk, w, h, 
 			}
 			if d.goneErr != "" {
 				// .use-offer-error: a full row, rust, 4/10, 8 round.
-				ui.Box(c).Width(ow).Padding(4, 10).Radius(8).Background(ui.RGBA(120, 53, 15, .86)).Role(ui.RoleStatus).Label("alert: " + d.goneErr).Children(func() {
+				ui.Box(c).Width(ow).Padding(4, 10).Radius(k.R(8)).Background(ui.RGBA(120, 53, 15, .86)).Role(ui.RoleStatus).Label("alert: " + d.goneErr).Children(func() {
 					ui.Text(c, d.goneErr).Font(rpFace).FontSize(11).FontWeight(500).LineHeight(1.35).TextColor(rpInk).TextAlign(ui.Center).Wrap().Width(ow - 20)
 				})
 			}

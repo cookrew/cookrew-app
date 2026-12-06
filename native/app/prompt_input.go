@@ -146,7 +146,7 @@ func (s *Store) trayButton(c *ui.Context, k Ink, phone bool) func(icon, label, t
 		if ring || phone {
 			bg, fg = k.Card, k.InkSoft
 		}
-		b := ui.Box(c).Size(d, d).Margin(m).Shrink(0).Radius(d / 2).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		b := ui.Box(c).Size(d, d).Margin(m).Shrink(0).Radius(k.R(d / 2)).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			if icon == "Esc" {
 				ui.Text(c, "Esc").Font(Mono).FontSize(11).FontWeight(600).TextColor(fg)
 				return
@@ -155,6 +155,9 @@ func (s *Store) trayButton(c *ui.Context, k Ink, phone bool) func(icon, label, t
 		}).Key("tray-" + label).Label(label).Tooltip(tip)
 		if ring || phone {
 			b.InsetShadow(0, 0, 0, 1, k.Hair2)
+		}
+		if k.VI != nil {
+			b = k.control(b)
 		}
 		if phone {
 			// Each chip its own card over whatever is under it (THE TRAY FLOATS · drop-shadow).

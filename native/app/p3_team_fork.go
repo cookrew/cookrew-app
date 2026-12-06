@@ -21,7 +21,7 @@ func p3ForkFrame(c *ui.Context, k Ink, w, h float32, dismiss func(), body func(f
 func p3ForkHead(c *ui.Context, k Ink, dismiss func()) {
 	ui.Row(c).FillWidth().Height(30).Gap(8).AlignItems(ui.Center).Children(func() {
 		CrGlyph(c, "fork", k.Ink, 14)
-		ui.Text(c, tsw(forkTSX, "FORK TEAM")).Font(Serif).FontSize(18).FontWeight(600).TextColor(k.Ink).Grow(1)
+		ui.Text(c, tsw(forkTSX, "FORK TEAM")).Font(k.face()).FontSize(18).FontWeight(600).TextColor(k.Ink).Grow(1)
 		ui.Box(c).Size(30, 30).Radius(5).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Label("Close").OnClick(dismiss).Children(func() {
 			CrGlyph(c, "close", k.Ink, 14)
 		})

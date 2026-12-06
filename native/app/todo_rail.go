@@ -130,7 +130,7 @@ func (s *Store) railHead(c *ui.Context, k Ink, card *Card, t thing, w float32) {
 			ui.Text(c, urlHost(activeBrowserTab(*card).URL)).Font(Mono).FontSize(10).TextColor(k.Muted).SingleLine().Shrink(1).MinWidth(0).MaxWidth(w * 0.3)
 		}
 		ui.Box(c).Grow(1)
-		ui.Box(c.Key("rail-full-"+card.ID)).Size(22, 22).Radius(6).AlignItems(ui.Center).Justify(ui.Center).
+		ui.Box(c.Key("rail-full-"+card.ID)).Size(22, 22).Radius(k.R(6)).AlignItems(ui.Center).Justify(ui.Center).
 			Label("Open " + t.Title + " in full").Tooltip("Open it in full").OnClick(func() { s.openItem(card.ID) }).Children(func() {
 			ui.Text(c, "⤢").Font(Mono).FontSize(13).LineHeight(1).TextColor(k.InkSoft).PassThrough()
 		})

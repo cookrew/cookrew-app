@@ -193,7 +193,7 @@ func (s *Store) sheetDevicesView(c *ui.Context, k Ink, l *launchSheet, w float32
 
 // lsSmallBtn is .gs-ghost.ls-small-btn: a quiet 12px button in the sheet's rows.
 func lsSmallBtn(c *ui.Context, k Ink, label string, disabled bool, do func()) ui.Element {
-	b := ui.Box(c).Padding(4, 8).Radius(4).Border(1, k.Rule).AlignItems(ui.Center).Label(label).Children(func() {
+	b := ui.Box(c).Padding(4, 8).Radius(k.R(4)).Border(1, k.Rule).AlignItems(ui.Center).Label(label).Children(func() {
 		ui.Text(c, label).Font(Sans).FontSize(12).TextColor(k.InkSoft).NoWrap()
 	})
 	if disabled {

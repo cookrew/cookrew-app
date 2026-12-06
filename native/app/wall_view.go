@@ -276,7 +276,7 @@ func (s *Store) wallScreenView(c *ui.Context, k Ink, wall *workspaceWall, sc wal
 		return true
 	})
 	el.Children(func() {
-		bezel := ui.Box(c).Absolute().Left(0).Top(0).Size(sw, sh).Background(ui.RGB(13, 11, 7)).Radius(6).Border(1, border).Padding(6)
+		bezel := ui.Box(c).Absolute().Left(0).Top(0).Size(sw, sh).Background(ui.RGB(13, 11, 7)).Radius(k.R(6)).Border(1, border).Padding(6)
 		if sc.New && !sc.Picked {
 			bezel.BorderStyle(ui.BorderDashed)
 		}
@@ -286,20 +286,20 @@ func (s *Store) wallScreenView(c *ui.Context, k Ink, wall *workspaceWall, sc wal
 			bezel.Shadow(0, 26, 60, 0, ui.RGB(0, 0, 0).Alpha(.62))
 		}
 		if landing {
-			bezel.Radius(0).Padding(0)
+			bezel.Radius(k.R(0)).Padding(0)
 		}
 		bezel.Children(func() {
 			s.wallGlass(c, k, wall, sc)
 		})
 		if sc.Age != "" {
 			ui.Text(c, sc.Age).Font(Mono).FontSize(10).TextColor(ui.RGB(0xcf, 0xc7, 0xb4)).Background(ui.RGB(18, 15, 9).Alpha(.6)).
-				Padding(2, 6).Radius(3).Absolute().Right(8).Bottom(7).ZIndex(3)
+				Padding(2, 6).Radius(k.R(3)).Absolute().Right(8).Bottom(7).ZIndex(3)
 		}
 		// The sheen: light off the glass, top left.
-		ui.Box(c).Absolute().Left(0).Top(0).Size(sw, sh).Radius(6).PassThrough().LinearGradient(ui.LinearGradient{
+		ui.Box(c).Absolute().Left(0).Top(0).Size(sw, sh).Radius(k.R(6)).PassThrough().LinearGradient(ui.LinearGradient{
 			From: ui.RGB(255, 255, 255).Alpha(.16), To: ui.RGB(255, 255, 255).Alpha(0), Angle: 118, Start: 0, End: .46})
 		if sc.Shade > 0 {
-			ui.Box(c).Absolute().Left(0).Top(0).Size(sw, sh).Radius(6).PassThrough().Background(ui.RGB(0x12, 0x10, 0x0a)).Opacity(float32(sc.Shade))
+			ui.Box(c).Absolute().Left(0).Top(0).Size(sw, sh).Radius(k.R(6)).PassThrough().Background(ui.RGB(0x12, 0x10, 0x0a)).Opacity(float32(sc.Shade))
 		}
 		if sc.Mirror && wall.shots[sc.ID] != nil {
 			mirrorH := float32(78)
@@ -342,7 +342,7 @@ func (s *Store) wallGlass(c *ui.Context, k Ink, wall *workspaceWall, sc wallScre
 	case shot == nil && !(sc.Live && s.Workspace != nil && len(s.Workspace.Nodes) > 0):
 		bg = ui.RGB(0x17, 0x15, 0x0f)
 	}
-	ui.Column(c).Fill().Radius(2).Clip().Background(bg).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+	ui.Column(c).Fill().Radius(k.R(2)).Clip().Background(bg).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 		blank := func(words string) {
 			ui.Text(c, words).Font(Mono).FontSize(9).FontWeight(700).LetterSpacing(1.26).TextColor(ui.RGB(0x6e, 0x68, 0x5c)).Padding(0, 10).TextAlign(ui.Center)
 		}

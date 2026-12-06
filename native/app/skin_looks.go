@@ -24,6 +24,7 @@ var skinCatalog = []skinInfo{
 	{ID: "aurora", Name: "Aurora", Zh: "极光", Note: "Curtains of green and violet over a polar night", Mode: "dark", Accent: "#5FF0B0"},
 	{ID: "obsidian", Name: "Obsidian", Zh: "黑曜", Note: "True black, hairlines and one ember of orange", Mode: "dark", Accent: "#FF7A1A"},
 	{ID: "glass", Name: "Glass", Zh: "玻璃", Note: "A see-through navy terminal over a blurred desk, and one yellow", Mode: "dark", Accent: "#F2D338"},
+	{ID: "poi", Name: "POI Machine", Zh: "POI 机器", Note: "Local preview: beige windows, black monitors, and a navy terminal", Mode: "both", Accent: poiAccent},
 	{ID: "riso", Name: "Riso", Zh: "孔版", Note: "Risograph: blue ink, fluorescent pink and halftone dots", Mode: "light", Accent: "#FF48A0"},
 	{ID: "root", Name: "Root", Zh: "根", Note: "Black, pale ink and one red, as a terminal draws", Mode: "dark", Accent: "#FF3B3B"},
 }
@@ -81,6 +82,7 @@ func skinPickN(dark bool, a, b float64) float64 {
 }
 
 var skinLooks = map[string]skinLook{
+	"poi": poiLook,
 	"broadsheet": {
 		Light:   &skinPal{Dark: false, Paper: "#efe7d4", Paper2: "#e7dec8", Card: "#f5eedd", Sheet: "#f8f2e4", Ink: "#1b1712", Ink2: "#3e372d", Mute: "#6f6555", Faint: "#bcb098", Signal: "#b3261e", Good: "#2f6b3a", Warn: "#a8700c", Blue: "#1f3f74", AI: "#6b3d7a", Media: "#b3261e", Dev: "#2b6a66"},
 		Dark:    &skinPal{Dark: true, Paper: "#1a1814", Paper2: "#201d18", Card: "#24211b", Sheet: "#2a261f", Ink: "#efe6d0", Ink2: "#cdc3ab", Mute: "#9a917b", Faint: "#4e483b", Signal: "#e0533f", Good: "#6fb87a", Warn: "#e2a540", Blue: "#7d9bd1", AI: "#b48ac4", Media: "#e0705f", Dev: "#66b3a9"},

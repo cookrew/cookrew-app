@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"regexp"
 	"strings"
 	"sync"
 
@@ -49,8 +50,27 @@ func Glyph(c *ui.Context, name string, col ui.Color, size float32) ui.Element {
 
 var glyphCache = map[string]*ui.SVG{}
 
+// iconVI is the worn theme's VI while a frame is drawn: a square theme gives
+// every glyph the same 1.5px square-ended line, so the icons change with the
+// rest of the app. Set once per pass (view.go).
+var iconVI *skinVI
+
+var (
+	glyphWidth = regexp.MustCompile(`stroke-width="[0-9.]+"`)
+	glyphRx    = regexp.MustCompile(`\br[xy]="[0-9.]+"`)
+)
+
+func squareGlyph(src string) string {
+	src = strings.ReplaceAll(src, `stroke-linecap="round"`, `stroke-linecap="butt"`)
+	src = strings.ReplaceAll(src, `stroke-linejoin="round"`, `stroke-linejoin="miter"`)
+	src = glyphWidth.ReplaceAllString(src, `stroke-width="1.5"`)
+	src = glyphRx.ReplaceAllString(src, `r="0"`)
+	return src
+}
+
 func glyphSVG(name string, col ui.Color) *ui.SVG {
-	key := fmt.Sprintf("%s/%02x%02x%02x%02x", name, col.R, col.G, col.B, col.A)
+	square := iconVI != nil && iconVI.Shape.Square
+	key := fmt.Sprintf("%s/%02x%02x%02x%02x/%v", name, col.R, col.G, col.B, col.A, square)
 	grainMu.Lock()
 	defer grainMu.Unlock()
 	if g, ok := glyphCache[key]; ok {
@@ -61,6 +81,9 @@ func glyphSVG(name string, col ui.Color) *ui.SVG {
 	json.Unmarshal(iconData, &raw)
 	hex := fmt.Sprintf("#%02x%02x%02x", col.R, col.G, col.B)
 	src := strings.ReplaceAll(raw[name], "currentColor", hex)
+	if square {
+		src = squareGlyph(src)
+	}
 	if col.A < 255 {
 		src = strings.Replace(src, "<svg ", fmt.Sprintf(`<svg opacity="%.3f" `, float32(col.A)/255), 1)
 	}

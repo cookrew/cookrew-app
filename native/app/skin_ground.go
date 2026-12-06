@@ -38,10 +38,10 @@ var (
 )
 
 // SkinGround is the texture over the paper for skin id, w×h DIPs at scale, or
-// nil while it is being drawn (or for a skin with none: ink and root). ready
+// nil while it is being drawn (or for a skin with no drawn texture). ready
 // is told once a texture that was not ready is.
 func SkinGround(id string, night bool, w, h float32, scale float32, vmax float64, ready func()) *ui.Bitmap {
-	if !isDrawnSkin(id) || w <= 0 || h <= 0 {
+	if !isDrawnSkin(id) || id == "poi" || w <= 0 || h <= 0 {
 		return nil
 	}
 	k := groundKey{id, night, int(w*scale + 0.5), int(h*scale + 0.5), scale, vmax}

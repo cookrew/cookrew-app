@@ -63,7 +63,7 @@ func (s *Store) p2AttachPanel(c *ui.Context, k Ink, a *FleetAgent, t *thing, w, 
 			// .attach-note-head: the note's glyph and its name, 600 12px in the sheet's serif.
 			ui.Row(c).Absolute().Left(10).Top(0).Height(31).Gap(6).AlignItems(ui.Center).PassThrough().Children(func() {
 				CrGlyph(c, "note", k.Ink, 14)
-				ui.Text(c, t.Title).Font(Serif).FontSize(12).FontWeight(600).LineHeight(1.2).TextColor(k.Ink).NoWrap()
+				ui.Text(c, t.Title).Font(k.face()).FontSize(12).FontWeight(600).LineHeight(1.2).TextColor(k.Ink).NoWrap()
 			})
 			return
 		}

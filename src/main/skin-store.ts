@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
-import { DEFAULT_SKIN, isSkinId, skinFrom, type SkinId } from '../shared/skins'
+import { DEFAULT_SKIN, isAccountSkinId, isSkinId, skinFrom, type SkinId } from '../shared/skins'
 import { cookrewHome } from './cookrew-home'
 import { writeFileAtomic } from './atomic-file'
 
@@ -74,10 +74,11 @@ export function createSkinStore({ file, account }: { readonly file: string; read
     choose(input) {
       if (!isSkinId(input)) return null
       picks += 1
-      if (take(input)) send(input)
+      if (take(input) && isAccountSkinId(input)) send(input)
       return current
     },
     async pull() {
+      if (!isAccountSkinId(current)) return current
       const asked = picks
       const held = await account.read().catch(() => undefined)
       if (asked !== picks || held === undefined) return current

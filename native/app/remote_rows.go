@@ -181,7 +181,7 @@ func (s *Store) restartAsk(c *ui.Context, k Ink, w, h float32) {
 	ui.Box(c).Absolute().Left(0).Top(0).Size(w, h).ZIndex(107).Background(ui.RGB(0, 0, 0).Alpha(.55)).OnClick(no).Children(func() {
 		ui.Column(c).Width(sw).Padding(20, 22).Gap(10).Background(k.Card).Radius(12).Shadow(0, 14, 36, 0, k.Shadow).
 			Attach(ui.AnchorCenter, ui.AnchorCenter).OnClick(func() {}).Label("Restart Cookrew?").Children(func() {
-			ui.Text(c, "Restart Cookrew?").Font(Serif).FontSize(18).FontWeight(600).TextColor(k.Ink)
+			ui.Text(c, "Restart Cookrew?").Font(k.face()).FontSize(18).FontWeight(600).TextColor(k.Ink)
 			ui.Text(c, restartSentence(r.access.State.Build)).Font(Sans).FontSize(12.5).LineHeight(1.45).TextColor(k.InkSoft).Wrap().Width(sw - 44)
 			ui.Row(c).Gap(8).Justify(ui.End).Width(sw - 44).Children(func() {
 				frButton(c, k, "Cancel", false, false, no)

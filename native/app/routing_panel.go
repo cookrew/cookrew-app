@@ -130,7 +130,7 @@ func (s *Store) routeBody(c *ui.Context, k Ink, st *RouteState, w float32) {
 		bg, border, lamp = routeRose.Alpha(.07), routeRose, routeRose
 	}
 	ui.Row(c).Width(w).Padding(9, 12).Gap(10).Background(bg).Border(2, border).AlignItems(ui.Center).Label("Routing status").Children(func() {
-		ui.Box(c).Size(10, 10).Radius(5).Background(lamp).Border(1.5, k.Rule)
+		ui.Box(c).Size(10, 10).Radius(k.R(5)).Background(lamp).Border(1.5, k.Rule)
 		ui.Text(c, "MAGPIE").Font(Mono).FontSize(11).LetterSpacing(1.1).TextColor(fg)
 		ui.Text(c, line.Text).Font(Sans).FontSize(13).TextColor(fg).SingleLine().Width(w - 420)
 		if line.Source != "" {

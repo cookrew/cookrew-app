@@ -21,7 +21,7 @@ func bandTone(k Ink, variant string) (edge, fill ui.Color) {
 
 func gateBand(c *ui.Context, k Ink, variant string, b bandCopy, w float32) {
 	edge, fill := bandTone(k, variant)
-	ui.Row(c).FillWidth().Gap(10).Padding(8, 10).Background(fill).Border(1, edge).Radius(3).Key("band-" + variant + b.Said).Children(func() {
+	ui.Row(c).FillWidth().Gap(10).Padding(8, 10).Background(fill).Border(1, edge).Radius(k.R(3)).Key("band-" + variant + b.Said).Children(func() {
 		ui.Text(c, b.Glyph).Font(Sans).FontSize(16).TextColor(k.Ink)
 		ui.Column(c).Gap(2).Grow(1).MinWidth(0).Children(func() {
 			ui.Text(c, b.Said).Font(Sans).FontSize(13).FontWeight(600).TextColor(k.Ink).Wrap().Width(w - 50)
