@@ -153,7 +153,7 @@ export function refreshBoardCard(
   const target = new URL(url)
   const previous = (value: string): boolean => Boolean(boardApi(value) && new URL(value).pathname === target.pathname && new URL(value).origin !== target.origin)
   const stale = nodes.find((node): node is BrowserNodeData => node.kind === 'browser' &&
-    (previous(node.url) || node.tabs?.some((tab) => tab.title === BOARD_CARD_NAME && previous(tab.url))))
+    (previous(node.url) || (node.tabs?.some((tab) => tab.title === BOARD_CARD_NAME && previous(tab.url)) ?? false)))
   if (!stale) return null
   refresh(stale.id, {
     url: previous(stale.url) ? url : stale.url,

@@ -154,6 +154,8 @@ input.cmd::placeholder{color:var(--dim)}
   .join{flex-wrap:wrap}
   .join .hint{display:none}
   .host .sep,.host .hostname{display:none}
+  .host{flex-wrap:wrap;white-space:normal;row-gap:3px}
+  .host .doc{overflow-wrap:anywhere}
   .tools .tool[href="#ax"]{display:none}
   .log li{grid-template-columns:52px minmax(0,1fr)}
 }
@@ -191,12 +193,12 @@ input.cmd::placeholder{color:var(--dim)}
   <div class="sheet">
     <div class="add">
       <span class="plus" aria-hidden="true">＋</span>
-      <input id="new" data-input="new" data-use-label="Add a task" autocomplete="off" spellcheck="false" placeholder="Name: one line — what you are about to do" aria-label="Add a row: write your name, a colon, and the task">
+      <input id="new" data-input="new" data-use-label="Add a task" autocomplete="off" spellcheck="false" placeholder="Name: what you are about to do" aria-label="Add a row: write your name, a colon, and the task">
       <span class="hold">you hold it</span>
     </div>
     <div class="join">
       <span class="lbl">JOIN</span>
-      <input id="join" data-input="join" data-use-label="Join the board" autocomplete="off" spellcheck="false" placeholder="Name: executor · orchestrator · coordinator test · coordinator release" aria-label="Join: your name, a colon, then executor, orchestrator, or coordinator with test or release">
+      <input id="join" data-input="join" data-use-label="Join the board" autocomplete="off" spellcheck="false" placeholder="Name: executor · orchestrator · coordinator" aria-label="Join: your name, a colon, then executor, orchestrator, or coordinator with test or release">
       <span class="hint">executor · orchestrator · coordinator</span>
     </div>
     <div class="msg" id="msg-new" role="status" aria-live="polite"></div>
