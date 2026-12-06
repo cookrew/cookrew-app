@@ -120,8 +120,9 @@ func (s *Store) p1MetricsPanel(c *ui.Context, k Ink, m *p1Metrics, w, h float32)
 	ph = min(ph, fixed+timelineH)
 
 	ui.Box(c).Absolute().Left(0).Top(0).Size(w, h).ZIndex(120).Background(k.Scrim).OnClick(closeIt).Children(func() {
-		ui.Column(c).Width(pw).Height(ph).Padding(15).Gap(10).Background(k.Card).Radius(k.R(12)).InsetShadow(0, 0, 0, 1, k.Hair2).
-			Shadow(0, 1, 2, 0, k.shadow(k.ShadowSm)).Shadow(0, 10, 28, 0, k.shadow(k.Shadow)).
+		activity := ui.Column(c).Width(pw).Height(ph).Padding(15).Gap(10).Background(k.Card).Radius(k.R(12)).InsetShadow(0, 0, 0, 1, k.Hair2).
+			Shadow(0, 1, 2, 0, k.shadow(k.ShadowSm)).Shadow(0, 10, 28, 0, k.shadow(k.Shadow))
+		k.Panel(activity, "sheet").
 			Attach(ui.AnchorCenter, ui.AnchorCenter).OnClick(func() {}).Label("Activity").Children(func() {
 			// .tf-head: the search mark, the serif title, the count at the right, ✕.
 			ui.Row(c).Width(inner).Height(30).Gap(8).AlignItems(ui.Center).Children(func() {
