@@ -56,6 +56,9 @@ type useSignalIn struct {
 		Height float64 `json:"height"`
 	} `json:"box"`
 	Label *string `json:"label"`
+	// Own: the page named what the action holds ([data-use-target]); Box and
+	// Label are that thing (a TODO's row), not the input the agent filled.
+	Own bool `json:"own"`
 }
 
 // fracBox is a box as fractions of the page's viewport.
@@ -74,6 +77,13 @@ type agentCursor struct {
 	MovedAt time.Time
 	ActedAt time.Time
 	Pressed bool // the last action pointed somewhere (a ripple)
+	// Held: the last placed action landed on something the page names as held
+	// (a TODO's row). A held cursor stays parked on it while its agent is
+	// still at work (Keep), instead of leaving after cursorLeaveAfter.
+	Held bool
+	// Keep is set at draw time from the agent's own turn (keepHeld): working
+	// or waiting on the owner. Never stored from a signal.
+	Keep bool
 	// Hue is this cursor's colour on this card, fixed when it arrives: hueOf's
 	// when no other cursor here is near it, else the next free slot of
 	// hueWheel (distinctHue), so two agents on one page never share a colour.
@@ -193,6 +203,7 @@ func withSignal(list []agentCursor, sig useSignalIn, now time.Time) []agentCurso
 		if sig.Label != nil {
 			next.Label = cutLabel(*sig.Label)
 		}
+		next.Held = sig.Own && next.Label != ""
 	}
 	if at < 0 && !placed {
 		return list
@@ -247,7 +258,7 @@ const (
 func (cur agentCursor) phaseAt(now time.Time) cursorPhase {
 	idle := now.Sub(cur.ActedAt)
 	switch {
-	case idle >= cursorLeaveAfter:
+	case idle >= cursorLeaveAfter && !(cur.Held && cur.Keep):
 		return cursorGone
 	case idle >= cursorDimAfter:
 		return cursorParked
@@ -314,6 +325,10 @@ func turnDot(turn string) (ui.Color, bool) {
 
 // chipWords is what a cursor's chip says.
 func chipWords(name string, cur agentCursor) string {
+	if cur.Held {
+		// The page said what it is ("L3 · Fix the login"): the verb adds nothing.
+		return name + " · " + cur.Label
+	}
 	if cur.Label != "" {
 		return fmt.Sprintf("%s · %s %s", name, cur.Verb, cur.Label)
 	}
@@ -412,10 +427,34 @@ func (s *Store) applyUseSignal(raw json.RawMessage, now time.Time) {
 	if s.use.cursors == nil {
 		s.use.cursors = map[string][]agentCursor{}
 	}
-	s.use.cursors[sig.Card] = withSignal(liveCursors(s.use.cursors[sig.Card], now), sig, now)
+	s.use.cursors[sig.Card] = withSignal(liveCursors(s.keepHeld(s.use.cursors[sig.Card]), now), sig, now)
 	// The dim and the leave happen with no event: ask for a frame at each.
 	s.wakeAfter(cursorDimAfter + 20*time.Millisecond)
 	s.wakeAfter(cursorLeaveAfter + 20*time.Millisecond)
+}
+
+// keepHeld is the cursors with Keep read from each agent's own turn: an agent
+// still working, or waiting on the owner, keeps its cursor parked on the row
+// it holds however long ago it acted there.
+func (s *Store) keepHeld(list []agentCursor) []agentCursor {
+	out := make([]agentCursor, len(list))
+	for i, cur := range list {
+		cur.Keep = false
+		if cur.Held {
+			cur.Keep = keepsHold(s.phaseOf(cur.Agent))
+		}
+		out[i] = cur
+	}
+	return out
+}
+
+// keepsHold: the turns in which an agent is still on what it took.
+func keepsHold(turn string) bool {
+	switch turn {
+	case "thinking", "working", "waiting":
+		return true
+	}
+	return false
 }
 
 // cursorName is an agent's card name: on the open canvas, else in any machine's fleet.
@@ -534,7 +573,7 @@ func (s *Store) drawCursors(c *ui.Context, card string, fx, fy, fw, fh float32) 
 	}
 	now := c.Now()
 	reduced := c.Preferences().ReduceMotion
-	placed := layoutCursors(list, s.cursorName, float64(fw), float64(fh), now, reduced)
+	placed := layoutCursors(s.keepHeld(list), s.cursorName, float64(fw), float64(fh), now, reduced)
 	for i := range placed {
 		// The agent's own turn state, not the cursor's: a waiter reads red even
 		// while its cursor sits still on the line it holds.

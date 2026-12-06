@@ -45,6 +45,12 @@ export interface UseSignal {
   readonly box?: UseBox | null
   /** That element in a few words (`input#act-L3 "Name: claim"`), at most LABEL_MAX characters. */
   readonly label?: string | null
+  /**
+   * The page named what the action holds (`[data-use-target]` with its
+   * `data-use-label`, e.g. a TODO's row): box and label are that thing, and a
+   * viewer keeps the cursor parked on it while the agent is still at work.
+   */
+  readonly own?: boolean
   readonly at: number
 }
 
