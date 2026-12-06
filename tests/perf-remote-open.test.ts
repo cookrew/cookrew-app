@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FIRST_CARD_SELECTOR, bootBudget, bootCharged, isShippedSerif, requestKind, summarise, type RecordedRequest } from '../scripts/perf-remote-open.mjs'
+import { FIRST_CARD_SELECTOR, beaconClockPeriods, bootBudget, bootCharged, isShippedSerif, requestKind, summarise, type RecordedRequest } from '../scripts/perf-remote-open.mjs'
 
 /**
  * The remote-open recorder (scripts/perf-remote-open.mjs) feeds the nightly
@@ -77,6 +77,31 @@ describe('the shipped serif (styles.css · Literata)', () => {
     expect(plusOne.charged).toBe(30)
     expect(plusOne.static).toBe(12)
     expect(bootBudget([...LINUX_BOOT, '/assets/literata-again.woff2'], 'linux').serif).toBe(2)
+  })
+})
+
+// The beacon clock as the page's sends were seen on CI (2026-12-07, debug
+// traces): the boot beacon at 0, then the 3 s clock.
+describe('the beacon clock, judged by period', () => {
+  const P = 3000
+  it('a tick that ran late and the on-time tick after it are two periods, not an off-clock beacon', () => {
+    // macos-latest: the first tick waited 1.5 s on a booting page, the next kept the clock (gap 1474 ms).
+    expect(beaconClockPeriods([0, 4544, 6018, 9010, 12036], P)).toEqual({ periods: [1, 2, 3, 4], repeated: [], early: [] })
+    // ubuntu-latest: on time.
+    expect(beaconClockPeriods([0, 3002, 6002, 9002], P)).toEqual({ periods: [1, 2, 3], repeated: [], early: [] })
+  })
+
+  it('a second clock or an off-clock beacon puts two sends in one period', () => {
+    expect(beaconClockPeriods([0, 1500, 3000, 4500, 6000], P).repeated.length).toBeGreaterThan(0)
+    expect(beaconClockPeriods([0, 3000, 3900, 6000], P).repeated).toEqual([1])
+  })
+
+  it('a send before the clock could have ticked is early', () => {
+    expect(beaconClockPeriods([0, 1200, 3000], P).early).toEqual([1200])
+  })
+
+  it('a boot send that left a little after the clock started still sees the first tick in period 1', () => {
+    expect(beaconClockPeriods([0, 2700, 5700, 8700], P)).toEqual({ periods: [1, 2, 3], repeated: [], early: [] })
   })
 })
 
