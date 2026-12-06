@@ -23,7 +23,7 @@ func p6RoomCoin(c *ui.Context, k Ink, username string, d, edge float32, owner, p
 	if present {
 		title += " · here now"
 	}
-	ui.Box(c).Size(d, d).Radius(d/2).Clip().Background(k.Gold).Border(edge, k.Rule).AlignItems(ui.Center).Justify(ui.Center).
+	ui.Box(c).Size(d, d).Radius(k.R(d/2)).Clip().Background(k.Gold).Border(edge, k.Rule).AlignItems(ui.Center).Justify(ui.Center).
 		Label(title).Children(func() {
 		ui.Text(c, p7InitialsOf(username)).Font(Mono).FontSize(d * 8.5 / 24).LetterSpacing(0).TextColor(k.Ink).NoWrap().LineHeight(1)
 	})
@@ -50,7 +50,7 @@ func p6RoomMembers(c *ui.Context, k Ink, owner string, members []source.ChatMemb
 // p6LookCorner is .cr-look-toggle.cr-look-corner at scale S: 24 high, 9 in, 48 at least, 6 round, a hair
 // inside, on the card, its word in 10 px mono tracked 0.14em.
 func p6LookCorner(c *ui.Context, k Ink, word, label string, S float32, click func()) ui.Element {
-	return ui.Box(c).Height(24*S).MinWidth(48*S).Padding(0, 9*S).Radius(6*S).Background(k.Card).InsetShadow(0, 0, 0, S, k.Hair2).
+	return ui.Box(c).Height(24*S).MinWidth(48*S).Padding(0, 9*S).Radius(k.R(6*S)).Background(k.Card).InsetShadow(0, 0, 0, S, k.Hair2).
 		AlignItems(ui.Center).Justify(ui.Center).Key("room-" + label).Label(label).OnClick(click).Children(func() {
 		ui.Text(c, word).Font(Mono).FontSize(10*S).LetterSpacing(1.4*S).LineHeight(1).TextColor(k.Ink).NoWrap().Padding(0, 0, S, 0)
 	})

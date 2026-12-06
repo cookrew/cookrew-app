@@ -50,6 +50,15 @@ func (s *Store) pinnedCards() []*Card {
 	return out
 }
 
+// railFill is the rail's ground: the card (tinted on glass) on the stage, and nothing of its
+// own inside the phone's sheet, which already is that layer.
+func (s *Store) railFill(k Ink) ui.Color {
+	if s.rail.sheet != "" {
+		return ui.Transparent
+	}
+	return k.GlassCard()
+}
+
 // railSection is one pinned card's place in the rail, in the rail's own
 // coordinates; live is the one browser whose page streams (pin.go · railSections).
 type railSection struct {
@@ -80,7 +89,7 @@ func (s *Store) todoRailAt(c *ui.Context, k Ink, geo railGeo, x, y, rw, h float6
 	// The thumbs' titles: a section is named as its cell in the artifacts is.
 	_, things, _ := s.itemDeck()
 	W := float32(rw)
-	ui.Box(c.Key("todo-rail")).Absolute().Left(float32(x)).Top(float32(y)).Size(W, float32(h)).Background(k.Card).
+	ui.Box(c.Key("todo-rail")).Absolute().Left(float32(x)).Top(float32(y)).Size(W, float32(h)).Background(s.railFill(k)).
 		BorderWidth(0, 0, 0, 1).BorderColor(k.Hair2).ZIndex(5).Clip().Children(func() {
 		for _, sec := range sections {
 			t, ok := things[sec.card.ID]
@@ -140,7 +149,7 @@ func (s *Store) railControls(c *ui.Context, k Ink, geo railGeo, card *Card, titl
 		width = geo.span()
 	}
 	controls.Absolute().Left(0).Top(0).Width(width).Padding(railControlInset).Gap(railControlGap).Children(func() {
-		ui.Box(c.Key("rail-full-"+card.ID)).Size(geo.ctl, geo.ctl).Radius(6).
+		ui.Box(c.Key("rail-full-"+card.ID)).Size(geo.ctl, geo.ctl).Radius(k.R(6)).
 			AlignItems(ui.Center).Justify(ui.Center).Focusable().Label("Open " + title + " in full").Tooltip("Open it in full").
 			OnClick(func() { s.openItem(card.ID) }).Children(func() {
 			ui.Text(c, "⤢").Font(Mono).FontSize(13).LineHeight(1).TextColor(k.InkSoft).PassThrough()

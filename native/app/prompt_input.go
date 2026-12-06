@@ -146,19 +146,22 @@ func (s *Store) trayButton(c *ui.Context, k Ink, phone bool) func(icon, label, t
 		if ring || phone {
 			bg, fg = k.Card, k.InkSoft
 		}
-		b := ui.Box(c).Size(d, d).Margin(m).Shrink(0).Radius(d / 2).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		b := ui.Box(c).Size(d, d).Margin(m).Shrink(0).Radius(k.R(d / 2)).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			if icon == "Esc" {
 				ui.Text(c, "Esc").Font(Mono).FontSize(11).FontWeight(600).TextColor(fg)
 				return
 			}
-			Glyph(c, icon, fg, 13)
+			k.Glyph(c, icon, fg, 13)
 		}).Key("tray-" + label).Label(label).Tooltip(tip)
 		if ring || phone {
 			b.InsetShadow(0, 0, 0, 1, k.Hair2)
 		}
+		if k.VI != nil {
+			b = k.control(b)
+		}
 		if phone {
 			// Each chip its own card over whatever is under it (THE TRAY FLOATS · drop-shadow).
-			p3TrayLift(b)
+			p3TrayLift(k, b)
 		}
 		if icon == "Esc" {
 			b.Width(d * 38.5 / 26)
@@ -228,14 +231,14 @@ func (s *Store) promptTrayMore(c *ui.Context, k Ink, shown, phone bool) {
 	} else if phone {
 		d, m = 28, 2
 	}
-	more := ui.Box(c).Size(d, d).Margin(m).Shrink(0).Radius(d / 2).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-		Glyph(c, "more-tools", fg, 13)
+	more := ui.Box(c).Size(d, d).Margin(m).Shrink(0).Radius(k.R(d / 2)).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		k.Glyph(c, "more-tools", fg, 13)
 	}).Key("tray-more").Label("More tools").Tooltip(tip).OnClick(func() {
 		next := !shown
 		p.toolsPick, p.toolsSaved, p.toolsSet = &next, next, true
 	})
 	if phone && !shown {
-		p3TrayLift(more.InsetShadow(0, 0, 0, 1, k.Hair2))
+		p3TrayLift(k, more.InsetShadow(0, 0, 0, 1, k.Hair2))
 	}
 	if p.voice.on && !shown {
 		more.Background(k.Gold)

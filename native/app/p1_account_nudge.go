@@ -26,12 +26,12 @@ func (s *Store) accountNudgeView(c *ui.Context, k Ink, w float32) {
 	// padding 14 + 10, two gaps of 10
 	box := min(text+b1+b2+44, w-24)
 	button := func(label string, pad, width float32, fill, fg ui.Color, weight int, do func()) {
-		ui.Box(c).Width(width).Height(36).Padding(0, pad).Radius(999).Background(fill).AlignItems(ui.Center).Justify(ui.Center).Label(label).OnClick(do).Children(func() {
+		ui.Box(c).Width(width).Height(36).Padding(0, pad).Radius(k.R(999)).Background(fill).AlignItems(ui.Center).Justify(ui.Center).Label(label).OnClick(do).Children(func() {
 			ui.Text(c, label).Font(Mono).FontSize(12.5).FontWeight(weight).LineHeight(1.3).TextColor(fg).NoWrap().Translate(0, -1)
 		})
 	}
 	ui.Row(c).Absolute().Left((w-box)/2).Bottom(96).Width(box).ZIndex(60).Padding(8, 10, 8, 14).Gap(10).AlignItems(ui.Center).
-		Radius(999).Background(k.Paper).Shadow(0, 6, 24, 0, ui.RGB(0, 0, 0).Alpha(.18)).InsetShadow(0, 0, 0, 1, k.Hair2).
+		Radius(k.R(999)).Background(k.Paper).Shadow(0, 6, 24, 0, k.shadow(ui.RGB(0, 0, 0).Alpha(.18))).InsetShadow(0, 0, 0, 1, k.Hair2).
 		Children(func() {
 			// Mono sits a pixel lower in its line in MyGo than in Chrome: drawn one up.
 			ui.Text(c, words).Font(Mono).FontSize(12.5).LineHeight(1.3).TextColor(k.Ink).Wrap().Width(max(0, box-44-b1-b2)).Translate(0, -1)

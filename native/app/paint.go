@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"regexp"
 	"strings"
 	"sync"
 
@@ -44,13 +45,37 @@ func IconOf(name string) *ui.SVG {
 // Glyph draws a stroked icon in one colour as an image: ui.Icon paints an
 // icon as a mask of its shapes, which fills a glyph made of strokes only.
 func Glyph(c *ui.Context, name string, col ui.Color, size float32) ui.Element {
-	return ui.Image(c, glyphSVG(name, col)).Size(size, size)
+	return ui.Image(c, glyphSVGFor(name, col, false)).Size(size, size)
+}
+
+// Glyph is the icon in this theme's hand: a square VI gives every glyph the same
+// 1.5px square-ended line. Each view asks with its own Ink, so no theme drawn
+// earlier, in this window or another, leaks into it.
+func (k Ink) Glyph(c *ui.Context, name string, col ui.Color, size float32) ui.Element {
+	return ui.Image(c, k.glyphSVG(name, col)).Size(size, size)
+}
+
+func (k Ink) glyphSVG(name string, col ui.Color) *ui.SVG {
+	return glyphSVGFor(name, col, k.squareChrome())
 }
 
 var glyphCache = map[string]*ui.SVG{}
 
-func glyphSVG(name string, col ui.Color) *ui.SVG {
-	key := fmt.Sprintf("%s/%02x%02x%02x%02x", name, col.R, col.G, col.B, col.A)
+var (
+	glyphWidth = regexp.MustCompile(`stroke-width="[0-9.]+"`)
+	glyphRx    = regexp.MustCompile(`\br[xy]="[0-9.]+"`)
+)
+
+func squareGlyph(src string) string {
+	src = strings.ReplaceAll(src, `stroke-linecap="round"`, `stroke-linecap="butt"`)
+	src = strings.ReplaceAll(src, `stroke-linejoin="round"`, `stroke-linejoin="miter"`)
+	src = glyphWidth.ReplaceAllString(src, `stroke-width="1.5"`)
+	src = glyphRx.ReplaceAllString(src, `r="0"`)
+	return src
+}
+
+func glyphSVGFor(name string, col ui.Color, square bool) *ui.SVG {
+	key := fmt.Sprintf("%s/%02x%02x%02x%02x/%v", name, col.R, col.G, col.B, col.A, square)
 	grainMu.Lock()
 	defer grainMu.Unlock()
 	if g, ok := glyphCache[key]; ok {
@@ -61,6 +86,9 @@ func glyphSVG(name string, col ui.Color) *ui.SVG {
 	json.Unmarshal(iconData, &raw)
 	hex := fmt.Sprintf("#%02x%02x%02x", col.R, col.G, col.B)
 	src := strings.ReplaceAll(raw[name], "currentColor", hex)
+	if square {
+		src = squareGlyph(src)
+	}
 	if col.A < 255 {
 		src = strings.Replace(src, "<svg ", fmt.Sprintf(`<svg opacity="%.3f" `, float32(col.A)/255), 1)
 	}

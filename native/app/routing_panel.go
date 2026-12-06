@@ -40,7 +40,7 @@ func routeBtn(c *ui.Context, k Ink, label string, primary, disabled bool, do fun
 		bg, fg = k.Gold, k.OnGold
 	}
 	// 24 tall: the label's own line plus the padding and the 2px frame.
-	b := ui.Box(c).Height(24).Padding(0, 9).Background(bg).Border(2, k.Rule).Shadow(2, 2, 0, 0, k.Rule).Label(label).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+	b := ui.Box(c).Height(24).Padding(0, 9).Background(bg).Border(2, k.Rule).Shadow(2, 2, 0, 0, k.shadow(k.Rule)).Label(label).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 		ui.Text(c, Caps(label)).Font(Mono).FontSize(8.5).LetterSpacing(0.68).TextColor(fg).NoWrap()
 	})
 	if disabled {
@@ -75,7 +75,7 @@ func (s *Store) routingPanel(c *ui.Context, k Ink, w, h float32) {
 	inner := pw - 32
 	ui.Box(c).Absolute().Left(0).Top(s.headH()).Size(w, h-s.headH()).ZIndex(104).Padding(18).Background(ui.RGB(45, 42, 32).Alpha(.28)).
 		OnClick(closeIt).Children(func() {
-		ui.Scroll(c).Width(pw).MaxHeight(h-s.headH()-36).Background(k.Card).Border(2, k.Rule).Shadow(6, 6, 0, 0, k.Gold).
+		ui.Scroll(c).Width(pw).MaxHeight(h-s.headH()-36).Background(k.Card).Border(2, k.Rule).Shadow(6, 6, 0, 0, k.shadow(k.Gold)).
 			AlignSelf(ui.Center).OnClick(func() {}).Label("Routing").Children(func() {
 			ui.Column(c).Width(pw - 4).Padding(14).Gap(6).Children(func() {
 				ui.Row(c).Width(inner).Gap(10).AlignItems(ui.Center).Children(func() {
@@ -130,7 +130,7 @@ func (s *Store) routeBody(c *ui.Context, k Ink, st *RouteState, w float32) {
 		bg, border, lamp = routeRose.Alpha(.07), routeRose, routeRose
 	}
 	ui.Row(c).Width(w).Padding(9, 12).Gap(10).Background(bg).Border(2, border).AlignItems(ui.Center).Label("Routing status").Children(func() {
-		ui.Box(c).Size(10, 10).Radius(5).Background(lamp).Border(1.5, k.Rule)
+		ui.Box(c).Size(10, 10).Radius(k.R(5)).Background(lamp).Border(1.5, k.Rule)
 		ui.Text(c, "MAGPIE").Font(Mono).FontSize(11).LetterSpacing(1.1).TextColor(fg)
 		ui.Text(c, line.Text).Font(Sans).FontSize(13).TextColor(fg).SingleLine().Width(w - 420)
 		if line.Source != "" {

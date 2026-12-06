@@ -206,7 +206,7 @@ func (s *Store) railFoldButton(c *ui.Context, k Ink, x, h float64) {
 		return // a rail too short for it keeps its cards' controls clear
 	}
 	ui.Box(c.Key("rail-fold")).Absolute().Left(float32(x)+railControlInset).Top(float32(h)-railControlSize-railControlInset).
-		Size(railControlSize, railControlSize).Radius(6).ZIndex(6).AlignItems(ui.Center).Justify(ui.Center).
+		Size(railControlSize, railControlSize).Radius(k.R(6)).ZIndex(6).AlignItems(ui.Center).Justify(ui.Center).
 		Focusable().Label("Fold the pinned rail").Tooltip("Fold it to the edge").OnClick(func() { s.foldRail(true) }).Children(func() {
 		ui.Text(c, "»").Font(Mono).FontSize(14).LineHeight(1).TextColor(k.InkSoft).PassThrough()
 	})
@@ -216,9 +216,9 @@ func (s *Store) railFoldButton(c *ui.Context, k Ink, x, h float64) {
 func (s *Store) railEdgeStrip(c *ui.Context, k Ink, w, h float64) {
 	n := len(s.pinnedCards())
 	ui.Column(c.Key("rail-strip")).Absolute().Left(float32(w-railStripW)).Top(0).Size(railStripW, float32(h)).
-		Background(k.Card).BorderWidth(0, 0, 0, 1).BorderColor(k.Hair2).ZIndex(5).AlignItems(ui.Center).Padding(10, 0).Gap(6).
+		Background(k.GlassCard()).BorderWidth(0, 0, 0, 1).BorderColor(k.Hair2).ZIndex(5).AlignItems(ui.Center).Padding(10, 0).Gap(6).
 		Focusable().Label("Open the pinned " + s.railName()).Tooltip("Open the pinned rail").OnClick(func() { s.foldRail(false) }).Children(func() {
-		pinGlyph(c, k.Seal, 14, true)
+		pinGlyph(c, k, k.Seal, 14, true)
 		if n > 1 {
 			ui.Text(c, fmt.Sprint(n)).Font(Mono).FontSize(10).TextColor(k.InkSoft).PassThrough()
 		}
@@ -235,9 +235,9 @@ func (s *Store) railEdgeTab(c *ui.Context, k Ink, w, h float64) {
 	ui.Row(c.Key("rail-tab")).Absolute().Left(float32(w-railTabW)).Top(float32(top)).Size(railTabW, railTabH).ZIndex(6).
 		Justify(ui.End).Focusable().Label("Open the pinned " + s.railName()).Tooltip("Open the pinned rail").
 		OnClick(func() { s.rail.sheet = ws }).Children(func() {
-		ui.Column(c).Size(railTabFaceW, railTabH).Background(k.Card).Border(1, k.Hair2).Radius(12).
-			Shadow(0, 4, 12, 0, k.ShadowSm).AlignItems(ui.Center).Justify(ui.Center).Gap(6).PassThrough().Children(func() {
-			pinGlyph(c, k.Seal, 14, true)
+		ui.Column(c).Size(railTabFaceW, railTabH).Background(k.GlassCard()).Border(1, k.Hair2).Radius(k.R(12)).
+			Shadow(0, 4, 12, 0, k.shadow(k.ShadowSm)).AlignItems(ui.Center).Justify(ui.Center).Gap(6).PassThrough().Children(func() {
+			pinGlyph(c, k, k.Seal, 14, true)
 			ui.Text(c, "«").Font(Mono).FontSize(13).LineHeight(1).TextColor(k.InkSoft).PassThrough()
 		})
 	})
@@ -255,19 +255,19 @@ func (s *Store) railSheetView(c *ui.Context, k Ink, lay railLayout, w, h float64
 		geo = railGeo{ctl: railPhoneControl}
 	}
 	// No border of its own: the rail inside draws the hairline along its left.
-	ui.Box(c.Key("rail-sheet")).Absolute().Left(x).Top(0).Size(W, float32(h)).Background(k.Card).
-		Shadow(0, 10, 28, 0, k.Shadow).ZIndex(60).Label("Pinned").
+	ui.Box(c.Key("rail-sheet")).Absolute().Left(x).Top(0).Size(W, float32(h)).Background(k.GlassCard()).
+		Shadow(0, 10, 28, 0, k.shadow(k.Shadow)).ZIndex(60).Label("Pinned").
 		OnClick(func() {}).Children(func() {
 		ui.Row(c).Absolute().Left(0).Top(0).Size(W, railSheetHeadH).Padding(0, 4, 0, 12).Gap(6).AlignItems(ui.Center).Children(func() {
-			pinGlyph(c, k.Seal, 14, true)
-			ui.Text(c, s.railName()).Font(Serif).FontSize(14).FontWeight(600).TextColor(k.Ink).SingleLine().Grow(1).Shrink(1)
+			pinGlyph(c, k, k.Seal, 14, true)
+			ui.Text(c, s.railName()).Font(k.face()).FontSize(14).FontWeight(600).TextColor(k.Ink).SingleLine().Grow(1).Shrink(1)
 			// The live card's two controls sit here, not in a column over the page.
 			if cards := s.pinnedCards(); len(cards) > 0 {
 				secs := railSections(cards, s.deep.arts.railFront, 1)
 				if len(secs) > 0 {
 					front := secs[len(secs)-1].card
 					ctl := float32(railSheetHeadH)
-					ui.Box(c.Key("rail-full-"+front.ID)).Size(ctl, ctl).Radius(6).AlignItems(ui.Center).Justify(ui.Center).
+					ui.Box(c.Key("rail-full-"+front.ID)).Size(ctl, ctl).Radius(k.R(6)).AlignItems(ui.Center).Justify(ui.Center).
 						Focusable().Label("Open " + front.Name + " in full").Tooltip("Open it in full").
 						OnClick(func() { s.openItem(front.ID) }).Children(func() {
 						ui.Text(c, "⤢").Font(Mono).FontSize(15).LineHeight(1).TextColor(k.InkSoft).PassThrough()

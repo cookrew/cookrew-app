@@ -637,13 +637,13 @@ func drawCursor(c *ui.Context, p placedCursor, fx, fy, fw, fh float32, now time.
 		if p.Phase == cursorParked {
 			wash, line = 0.05, 0.4
 		}
-		At(ui.Box(c).Size(float32(bw)+4, float32(bh)+4).Radius(4).Background(withAlpha(ink, wash)).Border(1.5, withAlpha(ink, line)), bx-2, by-2)
+		At(ui.Box(c).Size(float32(bw)+4, float32(bh)+4).Radius(4).Background(withAlpha(ink, wash)).Border(1.5, withAlpha(ink, line)), bx-2, by-2) // round: an agent's pointer over a web page, not app chrome
 	}
 	x, y := float64(fx)+p.PX, float64(fy)+p.PY
 	if p.Pressed && p.Phase == cursorActive && !reduced {
 		if t := float64(now.Sub(p.ActedAt)) / float64(cursorRipple); t < 1 {
 			r := 14 * (0.3 + 1.3*t)
-			At(ui.Box(c).Size(float32(2*r), float32(2*r)).Radius(float32(r)).Border(2, withAlpha(ink, 0.9*(1-t))), x-r, y-r)
+			At(ui.Box(c).Size(float32(2*r), float32(2*r)).Radius(float32(r)).Border(2, withAlpha(ink, 0.9*(1-t))), x-r, y-r) // round: an agent's pointer over a web page, not app chrome
 		}
 	}
 	if p.Tethered {
@@ -653,7 +653,7 @@ func drawCursor(c *ui.Context, p placedCursor, fx, fy, fw, fh float32, now time.
 	if p.Off {
 		// Off the frame: a dot on the edge it lies past, in the hue, its arrow
 		// pointing where the agent acts ("acting down there").
-		At(ui.Box(c).Size(16, 16).Radius(8).Background(withAlpha(ink, a)).Border(1.5, ui.RGB(0xff, 0xff, 0xff)).Children(func() {
+		At(ui.Box(c).Size(16, 16).Radius(8).Background(withAlpha(ink, a)).Border(1.5, ui.RGB(0xff, 0xff, 0xff)).Children(func() { // round: an agent's pointer over a web page, not app chrome
 			At(edgeArrow(c, p.Toward), 3, 3)
 		}), x-8, y-8)
 	} else {
@@ -663,18 +663,18 @@ func drawCursor(c *ui.Context, p placedCursor, fx, fy, fw, fh float32, now time.
 		if r, _ := utf8.DecodeRuneInString(p.Name); r != utf8.RuneError {
 			initial = string(r)
 		}
-		At(ui.Box(c).Size(18, 18).Radius(9).Background(withAlpha(ink, a)).Border(1.5, ui.RGB(0xff, 0xff, 0xff)).Children(func() {
+		At(ui.Box(c).Size(18, 18).Radius(9).Background(withAlpha(ink, a)).Border(1.5, ui.RGB(0xff, 0xff, 0xff)).Children(func() { // round: an agent's pointer over a web page, not app chrome
 			ui.Text(c, initial).FontSize(10).FontWeight(600).TextColor(ui.RGB(0xff, 0xff, 0xff)).Absolute().Left(0).Right(0).Top(2).TextAlign(ui.Center)
 		}), x+12, y+14)
 	}
 	// The chip: who and what (.use-verb), held while it parks, so the crew stays legible.
 	words := chipWords(p.Name, p.agentCursor)
-	At(ui.Box(c).Height(chipH).Width(float32(p.ChipW)).Radius(8).Background(withAlpha(ink, a)).Children(func() {
+	At(ui.Box(c).Height(chipH).Width(float32(p.ChipW)).Radius(8).Background(withAlpha(ink, a)).Children(func() { // round: an agent's pointer over a web page, not app chrome
 		ui.Text(c, words).FontSize(10).TextColor(ui.RGB(0xff, 0xff, 0xff)).NoWrap().Absolute().Left(17).Top(1)
 	}), float64(fx)+p.ChipX, float64(fy)+p.ChipY)
 	// What the agent itself is doing: a dot before its name, white while it
 	// works, red while it waits on the owner, moss once it has replied.
 	if dot, ok := turnDot(p.Turn); ok {
-		At(ui.Box(c).Size(7, 7).Radius(4).Background(withAlpha(dot, a)).Border(1, withAlpha(ui.RGB(0xff, 0xff, 0xff), 0.9*a)), float64(fx)+p.ChipX+7, float64(fy)+p.ChipY+5)
+		At(ui.Box(c).Size(7, 7).Radius(4).Background(withAlpha(dot, a)).Border(1, withAlpha(ui.RGB(0xff, 0xff, 0xff), 0.9*a)), float64(fx)+p.ChipX+7, float64(fy)+p.ChipY+5) // round: an agent's pointer over a web page, not app chrome
 	}
 }

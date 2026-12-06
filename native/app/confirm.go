@@ -108,13 +108,14 @@ func (s *Store) confirmClose(c *ui.Context, k Ink, ww, wh float32) {
 		if s.closeErr != "" {
 			h += 26
 		}
-		ui.Column(c).Absolute().Left((ww-680)/2).Top((wh-h)/2).Width(680).Padding(14).Gap(10).
-			Background(k.Card).Radius(12).Border(1, k.Hair2).InsetShadow(3, 0, 0, 0, k.Ink).
-			Shadow(0, 1, 2, 0, k.ShadowSm).Shadow(0, 10, 28, 0, k.Shadow).Key("close-panel").Label(p.title).
+		panel := ui.Column(c).Absolute().Left((ww-680)/2).Top((wh-h)/2).Width(680).Padding(14).Gap(10).
+			Background(k.Card).Radius(k.R(12)).Border(1, k.Hair2).InsetShadow(3, 0, 0, 0, k.Ink).
+			Shadow(0, 1, 2, 0, k.shadow(k.ShadowSm)).Shadow(0, 10, 28, 0, k.shadow(k.Shadow))
+		k.Panel(panel, "sheet").Key("close-panel").Label(p.title).
 			OnClick(func() {}).Children(func() {
 			ui.Row(c).Height(25).Gap(8).AlignItems(ui.Center).Padding(0, 1).Children(func() {
 				ui.Text(c, "✕").FontSize(14).FontWeight(600).TextColor(k.Ink)
-				ui.Text(c, p.title).Font(Serif).FontSize(18).FontWeight(600).TextColor(k.Ink).NoWrap()
+				ui.Text(c, p.title).Font(k.face()).FontSize(18).FontWeight(600).TextColor(k.Ink).NoWrap()
 			})
 			ui.Text(c, p.subject).Font(Mono).FontSize(13).FontWeight(600).TextColor(k.Ink).SingleLine().Width(650)
 			ui.Text(c, p.consequence).Font(Sans).FontSize(12.5).LineHeight(1.5).TextColor(k.Ink).Wrap().Width(650)
@@ -127,7 +128,7 @@ func (s *Store) confirmClose(c *ui.Context, k Ink, ww, wh float32) {
 					if primary {
 						bg, fg, border = k.Ink, k.Paper, k.Ink
 					}
-					ui.Box(c).Height(27).Padding(0, 10).Radius(6).Background(bg).Border(1, border).AlignItems(ui.Center).Justify(ui.Center).
+					ui.Box(c).Height(27).Padding(0, 10).Radius(k.R(6)).Background(bg).Border(1, border).AlignItems(ui.Center).Justify(ui.Center).
 						Opacity(map[bool]float32{true: 0.6, false: 1}[s.closeBusy]).Children(func() {
 						ui.Text(c, Caps(label)).Font(Mono).FontSize(9.5).LetterSpacing(0.76).TextColor(fg).NoWrap()
 					}).Key("close-" + label).Focusable().Label(label).OnClick(do)

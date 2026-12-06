@@ -157,7 +157,7 @@ func (t *petTroop) view(c *ui.Context, k Ink, vw, vh, bandTop, floor float32, me
 			tagged = true
 			top, h, left, right := nameTagSpot(f, t.side, W)
 			tag := ui.Row(c).Absolute().Top(float32(top)).Height(float32(h)).MaxWidth(220).AlignItems(ui.Center).
-				Background(k.Card).Border(2, k.Rule).Radius(999).Shadow(0, 4, 12, 0, ui.RGBA(0, 0, 0, 0.16)).ZIndex(54).Clip()
+				Background(k.Card).Border(2, k.Rule).Radius(k.R(999)).Shadow(0, 4, 12, 0, k.shadow(ui.RGBA(0, 0, 0, 0.16))).ZIndex(54).Clip()
 			if right != nil {
 				tag.Right(float32(*right)).Padding(0, 26, 0, 12)
 			} else {
@@ -179,7 +179,7 @@ func (t *petTroop) view(c *ui.Context, k Ink, vw, vh, bandTop, floor float32, me
 	}
 	if !group {
 		// .cr-pets:not(.right) under the ink skin: paper, a hairline, the soft lift.
-		troop.Border(1, k.Hair2).Radius(999).Background(k.Card).Shadow(0, 1, 2, 0, k.ShadowSm).Shadow(0, 10, 28, 0, k.Shadow)
+		troop.Border(1, k.Hair2).Radius(k.R(999)).Background(k.Card).Shadow(0, 1, 2, 0, k.shadow(k.ShadowSm)).Shadow(0, 10, 28, 0, k.shadow(k.Shadow))
 	}
 	if t.side == "right" {
 		troop.Right(float32(spot.X)).Bottom(float32(spot.Bottom))
@@ -206,7 +206,7 @@ func (t *petTroop) view(c *ui.Context, k Ink, vw, vh, bandTop, floor float32, me
 		case group && !t.tucked:
 			// The whole count, in the seal (agents-group.tsx · GroupSeal): never "+N".
 			ui.Text(c, strconv.Itoa(total)).Font(Mono).FontSize(11).FontWeight(600).LineHeight(18.0/11).TextAlign(ui.Center).
-				MinWidth(18).Height(18).Padding(0, 3).Radius(2).Background(k.SealFill).TextColor(k.OnSeal).Tooltip(strconv.Itoa(total) + " agents")
+				MinWidth(18).Height(18).Padding(0, 3).Radius(k.R(2)).Background(k.SealFill).TextColor(k.OnSeal).Tooltip(strconv.Itoa(total) + " agents")
 		case !group && !t.tucked && len(more) > 0:
 			word, title := "+"+strconv.Itoa(len(more)), strconv.Itoa(len(more))+" more"
 			if t.expanded {
@@ -239,7 +239,7 @@ func (t *petTroop) view(c *ui.Context, k Ink, vw, vh, bandTop, floor float32, me
 			if group {
 				frame.Height(cardH)
 			} else {
-				frame.Gap(8).Padding(10, 12, 12, 12).Background(k.Card).Border(1.5, k.Rule).Radius(14).Shadow(0, 10, 30, 0, ui.RGBA(0, 0, 0, 0.22))
+				frame.Gap(8).Padding(10, 12, 12, 12).Background(k.Card).Border(1.5, k.Rule).Radius(k.R(14)).Shadow(0, 10, 30, 0, k.shadow(ui.RGBA(0, 0, 0, 0.22)))
 			}
 			if t.card[1] == 0 {
 				frame.Opacity(0) // unplaced: measured first, as visibility: hidden

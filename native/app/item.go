@@ -112,7 +112,19 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 	}
 	f := func(v float64) float32 { return float32(v) }
 
-	At(ui.Box(c).Size(f(sw), f(sh)).Background(k.Card).Radius(16).Border(1, k.Hair2).Shadow(0, 14, 40, 0, k.Shadow).Clip().Children(func() {
+	poi := s.pageSkin() == "poi"
+	sheet := ui.Box(c).Size(f(sw), f(sh))
+	head, faceFont, titleInk, closeRadius := k, k.face(), k.Ink, float32(11)
+	if poi {
+		sheet = poiFrame(sheet, k)
+		head, faceFont, titleInk, closeRadius = InkOf("poi", true), k.Face, k.Gold, 0
+	} else {
+		sheet = k.Panel(sheet.Background(k.Card).Radius(k.R(16)).Border(1, k.Hair2).Shadow(0, 14, 40, 0, k.shadow(k.Shadow)), "card")
+	}
+	At(sheet.Clip().Children(func() {
+		if poi {
+			poiHead(c, k, f(sw), f(g.rule))
+		}
 		// The head: its face, its name and what it is, the agents holding it, the pin and the ×.
 		At(s.itemFace(c, k, t, 38), g.face[0], g.face[1])
 		line := "note"
@@ -125,24 +137,28 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 			}
 		}
 		At(ui.Column(c).Children(func() {
-			ui.Text(c, t.Title).Font(Serif).FontSize(f(g.title)).FontWeight(600).LetterSpacing(f(g.title * 0.01)).LineHeight(1.15).TextColor(k.Ink).SingleLine().Width(f(max(0, textW)))
-			ui.Text(c, Caps(line)).Font(Mono).FontSize(f(g.line)).LetterSpacing(f(g.line * 0.1)).LineHeight(1.2).TextColor(k.Muted).SingleLine().Width(f(max(0, textW)))
+			ui.Text(c, t.Title).Font(faceFont).FontSize(f(g.title)).FontWeight(600).LetterSpacing(f(g.title * 0.01)).LineHeight(1.15).TextColor(titleInk).SingleLine().Width(f(max(0, textW)))
+			ui.Text(c, Caps(line)).Font(Mono).FontSize(f(g.line)).LetterSpacing(f(g.line * 0.1)).LineHeight(1.2).TextColor(head.Muted).SingleLine().Width(f(max(0, textW)))
 		}), g.who[0], g.who[1]) // .zv-fv-who sits at 10; MyGo sets the serif and mono 3 lower in their line boxes
 		for i, o := range t.owners[:faces] {
 			a := byID[o]
-			At(ui.Box(c).Size(26, 26).Radius(13).Children(func() {
+			At(ui.Box(c).Size(26, 26).Radius(k.R(13)).Children(func() {
 				s.inkFace(c, FaceOf(a.ID, a.Harness, InkStatus(a.Phase), a.Orch, "mini"), 26, InkStatus(a.Phase))
 			}).Label("Used by "+a.Name).OnClick(func() { s.openFull(a.ID) }), ownerX-float64(i)*itemFaceStep, g.owner[1])
 		}
 		if more > 0 {
 			// The rest as a count, where the next face would stand.
 			label := fmt.Sprintf("Used by %d more", more)
-			At(ui.Box(c.Key("item-owners-more")).Size(26, 26).Radius(13).Background(k.Paper).Border(1, k.Hair2).
+			plate := k.Paper
+			if poi {
+				plate = head.Card
+			}
+			At(ui.Box(c.Key("item-owners-more")).Size(26, 26).Radius(k.R(13)).Background(plate).Border(1, head.Hair2).
 				AlignItems(ui.Center).Justify(ui.Center).Label(label).Tooltip(label).Children(func() {
-				ui.Text(c, fmt.Sprintf("+%d", more)).Font(Mono).FontSize(10).FontWeight(600).TextColor(k.InkSoft).NoWrap()
+				ui.Text(c, fmt.Sprintf("+%d", more)).Font(Mono).FontSize(10).FontWeight(600).TextColor(head.InkSoft).NoWrap()
 			}), ownerX-float64(faces)*itemFaceStep, g.owner[1])
 		}
-		At(s.pinButton(c, k, "item-pin-"+t.ID, t.ID, t.Title).Background(k.Card).Border(1, k.Hair2).Radius(pinSize/2), pinX, g.del[1])
+		At(s.pinButton(c, head, "item-pin-"+t.ID, t.ID, t.Title).Background(head.GlassCard()).Border(1, head.Hair2).Radius(k.R(pinSize/2)), pinX, g.del[1])
 		// A pin the Mac refused says why in a band under the head; the body moves down for it.
 		band := 0.0
 		if st := s.deep.arts; st.pinErr != "" && st.pinErrFor == t.ID {
@@ -153,10 +169,12 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 		}
 		// No "open in a real browser" here: BrowserLayer.tsx hands that to the mobile frame's
 		// actions and the canvas card's corner (BrowserNode), never this sheet's head.
-		At(ui.Box(c).Size(22, 22).Radius(11).Background(k.Card).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			ui.Text(c, "×").Font(Mono).FontSize(14).TextColor(k.Muted)
+		At(ui.Box(c).Size(22, 22).Radius(k.R(closeRadius)).Background(head.Card).Border(1, head.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			ui.Text(c, "×").Font(Mono).FontSize(14).TextColor(head.Muted)
 		}), sw-g.del[0], g.del[1]).Key("item-del").Label("Remove " + t.Title).OnClick(func() { s.closing, s.closeErr = t.ID, "" })
-		ui.Box(c).Absolute().Left(0).Top(f(g.rule)).Size(f(sw), 1).Background(k.Hair2).ZIndex(1) // the head's own bottom edge (.zv-fv-head), over the body's first row
+		if !poi {
+			ui.Box(c).Absolute().Left(0).Top(f(g.rule)).Size(f(sw), 1).Background(k.Hair2).ZIndex(1) // the head's own bottom edge (.zv-fv-head), over the body's first row
+		}
 
 		body := f(sh - g.rule - 1 - band)
 		At(ui.Box(c).Size(f(sw), body).Children(func() {
@@ -185,12 +203,12 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 		return
 	}
 
-	At(ui.Row(c).Height(36).Padding(4, 14, 4, 4).Gap(8).AlignItems(ui.Center).Radius(999).Background(k.Card).Opacity(0.9).
-		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 8, 24, 0, k.ShadowSm).Children(func() {
-		ui.Box(c).Size(28, 28).Radius(14).Background(k.Paper).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			ui.Text(c, "‹").Font(Serif).FontSize(20).FontWeight(600).TextColor(k.Ink).LineHeight(1)
+	At(ui.Row(c).Height(36).Padding(4, 14, 4, 4).Gap(8).AlignItems(ui.Center).Radius(k.R(999)).Background(k.Card).Opacity(0.9).
+		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 8, 24, 0, k.shadow(k.ShadowSm)).Children(func() {
+		ui.Box(c).Size(28, 28).Radius(k.R(14)).Background(k.Paper).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			ui.Text(c, "‹").Font(k.face()).FontSize(20).FontWeight(600).TextColor(k.Ink).LineHeight(1)
 		}).Key("item-back").Label("Back to artifacts").OnClick(func() { s.openItem("") })
-		ui.Text(c, "artifacts").Font(Serif).FontSize(12).Italic().TextColor(k.InkSoft)
+		ui.Text(c, "artifacts").Font(k.face()).FontSize(12).Italic().TextColor(k.InkSoft)
 	}), w/2-52.4, 10)
 
 	s.itemPager(c, k, ids, things, w, insetY+sh+6)
@@ -200,13 +218,13 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 // itemFace is an item's face (zoom.css · .zv-fv-face): a note's ¶, a page's initial on its tint.
 func (s *Store) itemFace(c *ui.Context, k Ink, t thing, d float32) ui.Element {
 	if t.Kind == "note" {
-		return ui.Box(c).Size(d, d).Radius(d/2).Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		return ui.Box(c).Size(d, d).Radius(k.FaceR(d/2)).Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			ui.Text(c, "¶").Font(Mono).FontSize(16).FontWeight(600).TextColor(k.Ink)
 		})
 	}
 	initial := strings.ToUpper(string([]rune(t.Title + " ")[0]))
 	// full-views.css · .zv-fv-face.browser: the seal, whichever page it is (its tint is the dot's).
-	return ui.Box(c).Size(d, d).Radius(d / 2).Background(k.Seal).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+	return ui.Box(c).Size(d, d).Radius(k.FaceR(d / 2)).Background(k.Seal).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 		ui.Text(c, initial).Font(Mono).FontSize(16).FontWeight(600).TextColor(k.Card)
 	})
 }
@@ -229,7 +247,7 @@ func (s *Store) itemPagerAt(c *ui.Context, k Ink, ids []string, things map[strin
 	}
 	step := func(d int) { s.openItem(ids[(at+d+len(ids))%len(ids)]) }
 	arrow := func(glyph, label string, d int) {
-		ui.Box(c).Size(24, 22).Radius(7).Background(k.Card).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		ui.Box(c).Size(24, 22).Radius(k.R(7)).Background(k.Card).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			ui.Text(c, glyph).Font(Mono).FontSize(13).TextColor(k.Ink)
 		}).Label(label).OnClick(func() { step(d) })
 	}
@@ -242,7 +260,7 @@ func (s *Store) itemPagerAt(c *ui.Context, k Ink, ids []string, things map[strin
 		if arrows {
 			arrow("‹", "Previous", -1)
 		}
-		ui.Row(c).Height(24).Padding(0, 4).Radius(13).Background(k.Ink.Alpha(0.1)).Children(func() {
+		ui.Row(c).Height(24).Padding(0, 4).Radius(k.R(13)).Background(k.Ink.Alpha(0.1)).Children(func() {
 			for _, id := range ids {
 				t, on := things[id], id == s.item
 				pw := float32(20)
@@ -253,11 +271,11 @@ func (s *Store) itemPagerAt(c *ui.Context, k Ink, ids []string, things map[strin
 					d := ui.Rect{X: r.X + (r.W-8)/2, Y: r.Y + 8, W: 8, H: 8}
 					switch {
 					case on:
-						p.Fill(ui.Rect{X: r.X + 5, Y: d.Y, W: 20, H: 8}, k.Ink, 4)
+						p.Fill(ui.Rect{X: r.X + 5, Y: d.Y, W: 20, H: 8}, k.Ink, k.RF(4))
 					case t.Kind == "note":
-						p.Stroke(d, k.Muted, 4, 1.5) // deck.css · .cr-deck-pip::before: inset 1.5px muted
+						p.Stroke(d, k.Muted, k.RF(4), 1.5) // deck.css · .cr-deck-pip::before: inset 1.5px muted
 					default: // deck.css · .cr-deck-pip.item.browser: the seal
-						p.Fill(d, k.Seal, 4)
+						p.Fill(d, k.Seal, k.RF(4))
 					}
 				}).Label(t.Title).OnClick(func() { s.openItem(id) })
 			}
@@ -328,15 +346,15 @@ func (s *Store) noteBodyIn(c *ui.Context, k Ink, t thing, card *Card, w, h float
 		case locked:
 			ui.Text(c, "locked").Font(Mono).FontSize(10).LetterSpacing(0.8).TextColor(k.Muted)
 		case editing:
-			ui.Text(c, "Esc to save").Font(Serif).FontSize(12).TextColor(k.Muted)
+			ui.Text(c, "Esc to save").Font(k.face()).FontSize(12).TextColor(k.Muted)
 		default:
-			ui.Text(c, "Double-click to edit").Font(Serif).FontSize(12).TextColor(k.Muted)
+			ui.Text(c, "Double-click to edit").Font(k.face()).FontSize(12).TextColor(k.Muted)
 		}
 		s.artifactOpenHere(c, k, t.ID, t.Title)
 		if !minimize {
 			return
 		}
-		ui.Box(c).Size(28, 18).Radius(5).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		ui.Box(c).Size(28, 18).Radius(k.R(5)).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			ui.Box(c).Size(7, 1.5).Background(k.Ink).Margin(4, 0, 0, 0)
 		}).Label("Minimize").OnClick(s.p2Minimize)
 	})

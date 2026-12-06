@@ -29,8 +29,8 @@ func (s *Store) p2FailureCard(c *ui.Context, k Ink, a *FleetAgent, f *LaunchFail
 		trust = src.TrustFolder
 	}
 	cw := min(560, w-32)
-	ui.Box(c).Absolute().Left((w-cw)/2).Top(12).Width(cw).ZIndex(3).Padding(12, 14).Radius(10).
-		Background(k.Card).Border(1, k.Rule).Shadow(0, 6, 20, 0, ui.RGB(0, 0, 0).Alpha(0.18)).Key("chat-failure").Children(func() {
+	ui.Box(c).Absolute().Left((w-cw)/2).Top(12).Width(cw).ZIndex(3).Padding(12, 14).Radius(k.R(10)).
+		Background(k.Card).Border(1, k.Rule).Shadow(0, 6, 20, 0, k.shadow(ui.RGB(0, 0, 0).Alpha(0.18))).Key("chat-failure").Children(func() {
 		s.m17FailureView(c, k, func(v float64) float32 { return float32(v) }, cw-30, f, a.ID, trust)
 	})
 }

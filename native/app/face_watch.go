@@ -168,7 +168,7 @@ func (s *Store) faceMarks(c *ui.Context, k Ink, id, given string, size float32, 
 		if n > 99 {
 			n = 99
 		}
-		ui.Box(c).Absolute().Left(x-float32(rr)).Top(y-float32(rr)).Size(float32(2*rr), float32(2*rr)).Radius(float32(rr)).
+		ui.Box(c).Absolute().Left(x-float32(rr)).Top(y-float32(rr)).Size(float32(2*rr), float32(2*rr)).Radius(k.R(float32(rr))).
 			Background(k.Wait).Border(float32(2.6*sc), k.Card).AlignItems(ui.Center).Justify(ui.Center).PassThrough().Key("face-seal").Children(func() {
 			ui.Text(c, itoa(n)).Font(Mono).FontSize(float32(rr * 1.35)).FontWeight(700).TextColor(ui.Hex("#fff")).NoWrap()
 		})

@@ -42,7 +42,7 @@ func (s *Store) fullMoreRows(c *ui.Context, k Ink, w float32) {
 		kbdRow := func(icon, label, kbd string, press func()) {
 			ui.Row(c).FillWidth().MinHeight(32).Padding(6, 8).Gap(9).AlignItems(ui.Center).Label(label).Key("more-" + label).
 				OnClick(press).Children(func() {
-				CrGlyph(c, icon, k.Ink, 13)
+				k.CrGlyph(c, icon, k.Ink, 13)
 				s.moreLabel(c, k, label)
 				if kbd != "" {
 					// .cr-more-item kbd: 10px mono in the muted ink, as the row's capitals. The menu is as

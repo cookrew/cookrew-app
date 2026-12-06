@@ -99,10 +99,10 @@ func (s *Store) workspaceDirectoriesView(c *ui.Context, k Ink, w, h float32) {
 	}
 	width := min(float32(620), w-32)
 	ui.Box(c).Absolute().Left(0).Top(0).Size(w, h).ZIndex(105).Background(k.Scrim).OnClick(closePanel).Children(func() {
-		ui.Column(c).Width(width).MaxHeight(h-32).Padding(14).Gap(10).Radius(12).Background(k.Card).Border(1, k.Hair2).
-			Shadow(0, 14, 36, 0, k.Shadow).Attach(ui.AnchorCenter, ui.AnchorCenter).OnClick(func() {}).Children(func() {
+		ui.Column(c).Width(width).MaxHeight(h-32).Padding(14).Gap(10).Radius(k.R(12)).Background(k.Card).Border(1, k.Hair2).
+			Shadow(0, 14, 36, 0, k.shadow(k.Shadow)).Attach(ui.AnchorCenter, ui.AnchorCenter).OnClick(func() {}).Children(func() {
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-				ui.Text(c, meta.Name+" · Directories").Font(Serif).FontSize(18).FontWeight(600).TextColor(k.Ink).SingleLine().Grow(1)
+				ui.Text(c, meta.Name+" · Directories").Font(k.face()).FontSize(18).FontWeight(600).TextColor(k.Ink).SingleLine().Grow(1)
 				workspaceSheetButton(c, k, "Close", false, f.busy, closePanel)
 			})
 			ui.Scroll(c).FillWidth().MaxHeight(max(100, h-154)).Children(func() {
@@ -110,7 +110,7 @@ func (s *Store) workspaceDirectoriesView(c *ui.Context, k Ink, w, h float32) {
 					heading := func(text string) { ui.Text(c, text).Font(Mono).FontSize(10).LetterSpacing(.9).TextColor(k.Muted) }
 					input := func(key, label, placeholder string, v *string) ui.Element {
 						return imeTextInputBase(c.Key(key), v).Label(label).Placeholder(placeholder).PlaceholderColor(k.Muted).Grow(1).MinWidth(0).
-							Height(34).Padding(0, 8).Font(Mono).FontSize(12).TextColor(k.Ink).Background(k.Paper).Border(1, k.Rule).Radius(4).Disabled(f.busy)
+							Height(34).Padding(0, 8).Font(Mono).FontSize(12).TextColor(k.Ink).Background(k.Paper).Border(1, k.Rule).Radius(k.R(4)).Disabled(f.busy)
 					}
 					heading("BRIEF")
 					ui.Row(c).FillWidth().Gap(6).Children(func() {
@@ -137,7 +137,7 @@ func (s *Store) workspaceDirectoriesView(c *ui.Context, k Ink, w, h float32) {
 							if i == 0 {
 								ui.Text(c, "★").Font(Mono).FontSize(15).TextColor(k.Seal).Width(34).TextAlign(ui.Center)
 							} else {
-								ui.Box(c).Size(34, 34).Radius(4).Background(k.Paper).AlignItems(ui.Center).Justify(ui.Center).Label("Set primary: " + dir).
+								ui.Box(c).Size(34, 34).Radius(k.R(4)).Background(k.Paper).AlignItems(ui.Center).Justify(ui.Center).Label("Set primary: " + dir).
 									Disabled(f.busy).OnClick(func() {
 									s.directoryAction(f, func(ctx context.Context) error { return f.backend.SetPrimaryDir(ctx, f.id, dir) }, nil)
 								}).
@@ -151,7 +151,7 @@ func (s *Store) workspaceDirectoriesView(c *ui.Context, k Ink, w, h float32) {
 							if i == 0 {
 								heading("PRIMARY")
 							}
-							ui.Box(c).Size(34, 34).Radius(4).Background(k.Paper).AlignItems(ui.Center).Justify(ui.Center).Label("Remove directory: " + dir).
+							ui.Box(c).Size(34, 34).Radius(k.R(4)).Background(k.Paper).AlignItems(ui.Center).Justify(ui.Center).Label("Remove directory: " + dir).
 								Disabled(f.busy || len(dirs) <= 1 || used).OnClick(func() {
 								s.directoryAction(f, func(ctx context.Context) error { return f.backend.RemoveWorkspaceDir(ctx, f.id, dir) }, nil)
 							}).
@@ -188,7 +188,7 @@ func (s *Store) workspaceDirectoriesView(c *ui.Context, k Ink, w, h float32) {
 						heading("TERMINAL WORKING DIRECTORIES")
 						for _, card := range terminals {
 							ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-								Glyph(c, "agent", k.Ink, 13)
+								k.Glyph(c, "agent", k.Ink, 13)
 								ui.Text(c, card.Name).Font(Sans).FontSize(13).TextColor(k.Ink).SingleLine().Grow(1).MinWidth(0)
 								selected := card.Cwd
 								if !slices.Contains(dirs, selected) {

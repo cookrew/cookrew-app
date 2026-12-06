@@ -35,17 +35,17 @@ func (s *Store) p7SearchRight() float32 {
 // p7BoardBox is BoardSearch's box while open: 320 wide, the ink's edge, its clear.
 func (s *Store) p7BoardBox(c *ui.Context, k Ink, b *boardPanel) {
 	ui.Row(c).Absolute().Right(s.p7SearchRight()).Top(10).Size(320, 28).Padding(0, 7, 0, 9).Gap(6).AlignItems(ui.Center).
-		Background(k.Card).Radius(6).InsetShadow(0, 0, 0, 1, k.Ink).OnClick(func() {}).Children(func() {
-		Glyph(c, "search", k.Ink, 14)
+		Background(k.GlassCard()).Radius(k.R(6)).InsetShadow(0, 0, 0, 1, k.Ink).OnClick(func() {}).Children(func() {
+		k.Glyph(c, "search", k.Ink, 14)
 		// The ink's placeholder is italic (ink-theme.css · .cr-board-input::placeholder),
 		// which an input here cannot set: the words lie under it, the field over them.
 		ui.Box(c).Height(26).Grow(1).MinWidth(0).Children(func() {
 			if b.query == "" {
-				ui.Text(c, "Search agents, browsers, notes…").Font(Serif).FontSize(14).Italic().TextColor(k.Muted).SingleLine().
+				ui.Text(c, "Search agents, browsers, notes…").Font(k.face()).FontSize(14).Italic().TextColor(k.Muted).SingleLine().
 					Absolute().Left(0).Top(3).Right(0)
 			}
 			in := imeTextInputBase(c.Key("board-query"), &b.query).AutoFocus().Label("Search the board").Placeholder("Search agents, browsers, notes…").
-				PlaceholderColor(ui.Color{}).CaretColor(k.Ink).Height(26).FillWidth().Font(Serif).FontSize(14).TextColor(k.Ink)
+				PlaceholderColor(ui.Color{}).CaretColor(k.Ink).Height(26).FillWidth().Font(k.face()).FontSize(14).TextColor(k.Ink)
 			if b.p7.refocus {
 				b.p7.refocus = false
 				in.Focus()
@@ -55,14 +55,14 @@ func (s *Store) p7BoardBox(c *ui.Context, k Ink, b *boardPanel) {
 		if b.query != "" {
 			label = "Clear"
 		}
-		ui.Box(c).Size(20, 20).Radius(4).AlignItems(ui.Center).Justify(ui.Center).Label(label).OnClick(func() {
+		ui.Box(c).Size(20, 20).Radius(k.R(4)).AlignItems(ui.Center).Justify(ui.Center).Label(label).OnClick(func() {
 			if b.query != "" {
 				b.query = ""
 			} else {
 				s.closeBoard()
 			}
 		}).Children(func() {
-			CrGlyph(c, "close", k.Muted, 12)
+			k.CrGlyph(c, "close", k.Muted, 12)
 		})
 	})
 }
@@ -74,7 +74,7 @@ func p7Chip(c *ui.Context, k Ink, text string, violet bool) ui.Element {
 		bg, edge = k.VioletSoft, ui.Color{}
 	}
 	// The CSS border sits outside its 6px padding; the inset edge here takes none, so 7.
-	return ui.Box(c).Height(18).Padding(0, 7).Radius(4).Background(bg).InsetShadow(0, 0, 0, 1, edge).AlignItems(ui.Center).Justify(ui.Center).Shrink(0).Children(func() {
+	return ui.Box(c).Height(18).Padding(0, 7).Radius(k.R(4)).Background(bg).InsetShadow(0, 0, 0, 1, edge).AlignItems(ui.Center).Justify(ui.Center).Shrink(0).Children(func() {
 		ui.Text(c, Caps(text)).Font(Mono).FontSize(8.5).LetterSpacing(.51).TextColor(k.Ink).NoWrap()
 	})
 }
@@ -85,7 +85,7 @@ func p7Button(c *ui.Context, k Ink, label string, primary, disabled bool, click 
 	if primary {
 		bg, edge = k.Gold, ui.Color{}
 	}
-	b := ui.Box(c).Height(20).Padding(0, 9).Radius(5).Background(bg).InsetShadow(0, 0, 0, 1, edge).AlignItems(ui.Center).Justify(ui.Center).
+	b := ui.Box(c).Height(20).Padding(0, 9).Radius(k.R(5)).Background(bg).InsetShadow(0, 0, 0, 1, edge).AlignItems(ui.Center).Justify(ui.Center).
 		Shrink(0).Label(label).Children(func() {
 		ui.Text(c, Caps(label)).Font(Mono).FontSize(8.5).LetterSpacing(.68).TextColor(k.Ink).NoWrap()
 	})
@@ -242,7 +242,7 @@ func p7TurnView(c *ui.Context, k Ink, m TurnView, w float32) {
 		ui.Row(c).Width(w).Height(18.1).AlignItems(ui.Start).Children(func() {
 			room := w
 			if tone != "done" {
-				ui.Box(c).Size(5.7, 5.7).Radius(2.85).Background(col).Margin(6.2, 13.6, 0, .7)
+				ui.Box(c).Size(5.7, 5.7).Radius(k.R(2.85)).Background(col).Margin(6.2, 13.6, 0, .7)
 				room -= 20
 			}
 			ui.Text(c, text).Font(Sans).FontSize(12.5).FontWeight(weight).LineHeight(1.3).TextColor(col).SingleLine().Width(room)
@@ -268,7 +268,7 @@ func p7TurnView(c *ui.Context, k Ink, m TurnView, w float32) {
 		if n := len(m.Tools); n > 0 {
 			call := m.Tools[n-1]
 			ui.Row(c).Width(w).Height(14).Gap(3).AlignItems(ui.Center).Label(call).Children(func() {
-				CrGlyph(c, toolGlyph(call), k.SealText, 11)
+				k.CrGlyph(c, toolGlyph(call), k.SealText, 11)
 				ui.Text(c, call).Font(Mono).FontSize(10.5).TextColor(k.InkSoft).SingleLine().Shrink(1).MinWidth(0)
 			})
 		}
@@ -318,7 +318,7 @@ func p7ElementTile(c *ui.Context, k Ink, kind string) {
 		bg = k.GoldSoft
 	}
 	ui.Box(c).Size(24, 24).Background(bg).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Shrink(0).Children(func() {
-		CrGlyph(c, kind, k.Ink, 14)
+		k.CrGlyph(c, kind, k.Ink, 14)
 	})
 }
 

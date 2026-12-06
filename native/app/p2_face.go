@@ -38,7 +38,7 @@ func p2Verb(c *ui.Context, k Ink, arrow bool) ui.Element {
 	if arrow {
 		verb = "→"
 	}
-	return ui.Box(c).Size(16, 16).Radius(8).Background(k.Gold).Shadow(0, 0, 0, 2, k.Card).PassThrough().Label(verb).
+	return ui.Box(c).Size(16, 16).Radius(k.R(8)).Background(k.Gold).Shadow(0, 0, 0, 2, k.shadow(k.Card)).PassThrough().Label(verb).
 		Draw(func(p *ui.Painter, r ui.Rect) {
 			s := float32(9) / 16   // the 16 viewBox into 9px
 			ox, oy := r.X+4, r.Y+4 // place-items: center puts it at 3.5; Chrome lands the svg on the pixel

@@ -46,7 +46,7 @@ func noteSpans(k Ink, nodes []MdInline, size float32, weight int) []ui.Span {
 func NoteMarkdown(c *ui.Context, k Ink, src string, w float32) {
 	blocks := ParseMarkdown(src)
 	if len(blocks) == 0 {
-		ui.Text(c, "Empty note.").Font(Serif).FontSize(noteSize).Italic().TextColor(k.Muted)
+		ui.Text(c, "Empty note.").Font(k.face()).FontSize(noteSize).Italic().TextColor(k.Muted)
 		return
 	}
 	// styles.css · .note-body: h1–h3 1.15em with .4em/.25em margins, p .3em,
@@ -89,16 +89,16 @@ func NoteMarkdown(c *ui.Context, k Ink, src string, w float32) {
 							if b.Ordered {
 								marker = itoa(n+1) + "."
 							}
-							ui.Text(c, marker).Font(Serif).FontSize(noteSize).LineHeight(noteLine).TextColor(k.Ink).Width(40).TextAlign(ui.End).Padding(0, 10, 0, 0) // the disc outside, where Chrome hangs it
+							ui.Text(c, marker).Font(k.face()).FontSize(noteSize).LineHeight(noteLine).TextColor(k.Ink).Width(40).TextAlign(ui.End).Padding(0, 10, 0, 0) // the disc outside, where Chrome hangs it
 							if task {
-								p1NoteTaskBox(c, done)
+								p1NoteTaskBox(c, k, done)
 							}
 							ui.RichText(c, noteSpans(k, rest, noteSize, 400)...).LineHeight(noteLine).Wrap().Width(w - 65)
 						})
 					}
 				})
 			case "code":
-				ui.Box(c).Width(w).Padding(8, 10).Background(k.Paper2).Radius(4).Clip().Margin(top, 0, 0, 0).Children(func() {
+				ui.Box(c).Width(w).Padding(8, 10).Background(k.Paper2).Radius(k.R(4)).Clip().Margin(top, 0, 0, 0).Children(func() {
 					ui.Text(c, b.Value).Font(Mono).FontSize(12.5).LineHeight(1.45).TextColor(k.Ink).NoWrap()
 				})
 			case "table":
@@ -113,8 +113,8 @@ var p1TaskTick, _ = ui.ParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" 
 // p1NoteTaskBox is marked's task box as Chrome draws it: a disabled checkbox,
 // 13px with its 3/3/3/4 margin — filled #d0d0cd with a pale tick when done,
 // a #d0cfcd hairline on #f7f6f3 when not.
-func p1NoteTaskBox(c *ui.Context, done bool) {
-	b := ui.Box(c).Size(13, 13).Radius(2).Margin(3, 7, 0, 4) // 3 of margin and the space after it
+func p1NoteTaskBox(c *ui.Context, k Ink, done bool) {
+	b := ui.Box(c).Size(13, 13).Radius(k.R(2)).Margin(3, 7, 0, 4) // 3 of margin and the space after it
 	if done {
 		b.Background(ui.RGB(208, 208, 205)).Children(func() { ui.Image(c, p1TaskTick).Size(13, 13) })
 	} else {

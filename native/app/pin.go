@@ -86,28 +86,33 @@ func (s *Store) pinButton(c *ui.Context, k Ink, key, id, title string) ui.Elemen
 		label, tip, col = "Unpin "+title, "Take it out of the Agents view", k.Seal
 	}
 	// Until the canvas holds the card there is nothing to pin: the pin shows, but does not take a press.
-	return ui.Box(c.Key(key)).Size(pinSize, pinSize).Radius(6).AlignItems(ui.Center).Justify(ui.Center).Focusable().Label(label).Tooltip(tip).
-		Disabled(card == nil).OnClick(func() { s.setPinned(id, !pinned) }).Children(func() {
-		pinGlyph(c, col, 14, pinned)
+	button := ui.Box(c.Key(key)).Size(pinSize, pinSize).Radius(k.R(6)).AlignItems(ui.Center).Justify(ui.Center).Focusable().Label(label).Tooltip(tip).
+		Disabled(card == nil).OnClick(func() { s.setPinned(id, !pinned) })
+	return k.focusMarks(button, card != nil && button.Focused()).Children(func() {
+		pinGlyph(c, k, col, 14, pinned)
 	})
 }
 
 // pinGlyph is a pushpin size square: a round-shouldered head over its bar and needle, filled when pinned.
-func pinGlyph(c *ui.Context, col ui.Color, size float32, filled bool) ui.Element {
+func pinGlyph(c *ui.Context, k Ink, col ui.Color, size float32, filled bool) ui.Element {
 	return ui.Box(c).Size(size, size).PassThrough().Draw(func(p *ui.Painter, r ui.Rect) {
 		u := r.W / 16
 		at := func(x, y float32) (float32, float32) { return r.X + x*u, r.Y + y*u }
 		head := new(ui.Path)
 		head.MoveTo(at(5.5, 1.5)).LineTo(at(10.5, 1.5)).LineTo(at(10.5, 7.5)).LineTo(at(12.5, 9.5)).
 			LineTo(at(3.5, 9.5)).LineTo(at(5.5, 7.5)).Close()
+		lineCap, headWidth, needleWidth := ui.RoundCap, float32(1.3), float32(1.4)
+		if k.squareChrome() {
+			lineCap, headWidth, needleWidth = ui.ButtCap, 1.5, 1.5
+		}
 		if filled {
 			p.FillPath(head, col)
 		} else {
-			p.StrokePath(head, 1.3*u, col)
+			p.StrokePath(head, headWidth*u, col)
 		}
-		needle := new(ui.Path).Cap(ui.RoundCap)
+		needle := new(ui.Path).Cap(lineCap)
 		needle.MoveTo(at(8, 9.5)).LineTo(at(8, 15))
-		p.StrokePath(needle, 1.4*u, col)
+		p.StrokePath(needle, needleWidth*u, col)
 	})
 }
 

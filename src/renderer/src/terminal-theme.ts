@@ -1,6 +1,7 @@
 import type { ITheme } from '@xterm/xterm'
 import type { ThemeName } from './color-scheme'
-import { isDrawnSkin, skinGlass, skinTerminal } from './skins/skin-look'
+import { isDrawnSkin, skinTerminal } from './skins/skin-look'
+import { skinVI } from '../../shared/skins'
 
 /* THE LIVE TERMINAL'S COLOURS. xterm draws on a canvas, so no stylesheet
    reaches it: each theme of the app names its palette here. */
@@ -102,7 +103,14 @@ export const terminalTheme = (theme: ThemeName, night: boolean): ITheme =>
  * Glass) it has no ground of its own, so the sheet's glass shows through its
  * cells, and xterm must be told to allow it (allowTransparency).
  */
-export const liveTerminalTheme = (theme: ThemeName, night: boolean): { theme: ITheme; transparent: boolean } => {
+export const liveTerminalTheme = (theme: ThemeName, night: boolean): { theme: ITheme; transparent: boolean; ground: string } => {
   const palette = terminalTheme(theme, night)
-  return skinGlass(theme) ? { theme: { ...palette, background: 'rgba(0, 0, 0, 0)' }, transparent: true } : { theme: palette, transparent: false }
+  // ground is what the theme's own cells sit on, kept for the surfaces that copy the
+  // terminal into plain DOM — the phone's scrolling history and the repaint curtain —
+  // where a transparent ground would show the page through the copy.
+  const ground = palette.background ?? PAPER_THEME.background
+  // The VI says what the terminal sits on (shared/skins.ts · SkinVI.chrome.terminal).
+  return skinVI(theme)?.chrome.terminal === 'glass'
+    ? { theme: { ...palette, background: 'rgba(0, 0, 0, 0)' }, transparent: true, ground }
+    : { theme: palette, transparent: false, ground }
 }

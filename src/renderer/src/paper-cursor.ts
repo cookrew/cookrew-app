@@ -1,3 +1,5 @@
+import type { SkinId } from '../../shared/skins'
+
 // CLAUDE CODE'S CURSOR ON PAPER (owner, 2026-10-31: "the input box has no
 // cursor").
 //
@@ -20,8 +22,9 @@ const PAPER_FG = '38;2;255;254;245'
 
 const SGR = /\x1b\[([0-9;]*)m/g
 
-export function paperCursor(chunk: string): string {
-  if (!chunk.includes(WHITE_BG)) return chunk
+/** Fix the cursor on light paper, not in a terminal whose ground is already dark. */
+export function paperCursor(chunk: string, skin: SkinId = 'ink', night = false): string {
+  if (night || skin === 'poi' || !chunk.includes(WHITE_BG)) return chunk
   return chunk.replace(SGR, (whole, params: string) => {
     if (!params.includes(WHITE_BG)) return whole
     const swapped = params.replace(WHITE_BG, INK_BG).replace(BLACK_FG, PAPER_FG)

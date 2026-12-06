@@ -53,7 +53,7 @@ const out = (c) => {
         info: [info.id, info.name, info.zh, info.note, info.mode, info.accent, v.isSkinId(c.id)],
         swatch: sw && [sw.paper, sw.card, sw.ink, sw.muted, sw.accent, sw.onAccent, sw.display],
         pal: p,
-        look: look ? [look.display, look.body ?? '', look.glow ?? '', look.glass ? `${look.glass.tint} ${look.glass.blur} ${look.glass.radius}` : ''] : null,
+        look: look ? [look.display, look.body ?? '', look.glow ?? ''] : null,
         tokens: p ? Object.entries(v.sumiTokens(p, info.accent)) : null,
         texture: tex.map(layer),
         bare: drawn ? Object.values(v.layered(tex, false)) : null,

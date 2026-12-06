@@ -33,11 +33,11 @@ func (s *Store) p4RoomLines(c *ui.Context, k Ink, w float32, lines []source.Room
 				if face != nil {
 					face()
 				} else {
-					ui.Box(c).Size(30, 30).Radius(15).Background(k.Paper).Border(1, k.Hair2)
+					ui.Box(c).Size(30, 30).Radius(k.R(15)).Background(k.Paper).Border(1, k.Hair2)
 				}
 				// .ctx-chat-agent is at most 92% across; .ctx-chat-bubble 9/12, its words 12 in.
 				bubble := w*0.92 - 38
-				ui.Column(c).MaxWidth(bubble).Padding(9, 12).Gap(14).Background(k.Paper).Border(1, k.Hair2).Radius(4, 16, 16, 16).Children(func() {
+				ui.Column(c).MaxWidth(bubble).Padding(9, 12).Gap(14).Background(k.Paper).Border(1, k.Hair2).Radius(k.R(4), k.R(16), k.R(16), k.R(16)).Children(func() {
 					p4RoomWords(c, k, one.Text, bubble-24)
 				})
 			})
@@ -45,7 +45,7 @@ func (s *Store) p4RoomLines(c *ui.Context, k Ink, w float32, lines []source.Room
 		}
 		// A member's: the prompt bubble, its tag over the words.
 		ui.Row(c).Width(w).Justify(ui.End).Children(func() {
-			ui.Column(c).MaxWidth(w*0.8).Padding(8, 12).Background(k.GoldSoft).Radius(16, 16, 4, 16).Children(func() {
+			ui.Column(c).MaxWidth(w*0.8).Padding(8, 12).Background(k.GoldSoft).Radius(k.R(16), k.R(16), k.R(4), k.R(16)).Children(func() {
 				p4RoomTag(c, k, "@"+one.Author.Username, one.Author.Username)
 				// 13.5 on Chrome's baseline (p1TextLift): MyGo puts it a pixel low.
 				p1BodyLift(ui.Text(c, one.Text).Font(Sans).FontSize(13.5).FixedLineHeight(13.5*1.45).TextColor(k.Ink).Wrap(), 13.5, 13.5*1.45)
@@ -58,7 +58,7 @@ func (s *Store) p4RoomLines(c *ui.Context, k Ink, w float32, lines []source.Room
 // it: who asked ('@mira asked'), the avatar beside it, then the words.
 func p4RoomPrompt(c *ui.Context, k Ink, w float32, words string, facts *p7TurnRoomFacts, marked bool) {
 	ui.Row(c).Width(w).Padding(0, 4, 0, 0).Justify(ui.End).Children(func() {
-		ui.Column(c).MaxWidth(w*0.62).Padding(8, 12).Background(k.GoldSoft).Radius(16, 16, 4, 16).Children(func() {
+		ui.Column(c).MaxWidth(w*0.62).Padding(8, 12).Background(k.GoldSoft).Radius(k.R(16), k.R(16), k.R(4), k.R(16)).Children(func() {
 			p4RoomTag(c, k, facts.Tag, "")
 			t := p1BodyLift(ui.Text(c, words).Font(Sans).FontSize(13.5).FixedLineHeight(13.5*1.45).TextColor(k.Ink).Wrap(), 13.5, 13.5*1.45)
 			if marked {
@@ -93,7 +93,7 @@ func (s *Store) p4TranscriptRoomLines(c *ui.Context, k Ink, a *FleetAgent, w flo
 		return
 	}
 	s.p4RoomLines(c, k, w, lines, func() ui.Element {
-		return ui.Box(c).Size(30, 30).Radius(15).Background(k.Paper).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		return ui.Box(c).Size(30, 30).Radius(k.R(15)).Background(k.Paper).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			Avatar(c, FaceOf(a.ID, a.Harness, "idle", a.Orch, "mini"), 22)
 		})
 	})

@@ -214,8 +214,8 @@ func (s *Store) artFloats(c *ui.Context, k Ink, a *FleetAgent) {
 func (s *Store) artFloat(c *ui.Context, k Ink, a *FleetAgent, t thing, f *artFloat) {
 	fl := &s.deep.arts.fl
 	id := t.ID
-	card := ui.Column(c.Key("float-"+id)).Absolute().Left(f.x).Top(f.y).Size(f.w, f.h).Radius(10).Background(k.Card).
-		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 14, 36, 0, k.Shadow).Clip().Label(t.Title + ", floating")
+	card := ui.Column(c.Key("float-"+id)).Absolute().Left(f.x).Top(f.y).Size(f.w, f.h).Radius(k.R(10)).Background(k.Card).
+		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 14, 36, 0, k.shadow(k.Shadow)).Clip().Label(t.Title + ", floating")
 	target := float32(0)
 	if f.docking {
 		target = 1
@@ -282,10 +282,10 @@ func (s *Store) artFloatHead(c *ui.Context, k Ink, t thing, f *artFloat) {
 		s.artLetGo(id)
 	}
 	head.Children(func() {
-		CrGlyph(c, t.Kind, k.InkSoft, 12)
+		k.CrGlyph(c, t.Kind, k.InkSoft, 12)
 		ui.Text(c, t.Title).Font(Mono).FontSize(11).LineHeight(1).TextColor(k.Ink).SingleLine().Grow(1).Shrink(1).MinWidth(0).PassThrough()
 		btn := func(word, label, tip string, do func()) {
-			ui.Box(c).Size(22, 22).Radius(6).AlignItems(ui.Center).Justify(ui.Center).Key("float-" + word + "-" + id).Label(label).Tooltip(tip).
+			ui.Box(c).Size(22, 22).Radius(k.R(6)).AlignItems(ui.Center).Justify(ui.Center).Key("float-" + word + "-" + id).Label(label).Tooltip(tip).
 				OnClick(do).Children(func() {
 				ui.Text(c, word).Font(Mono).FontSize(13).LineHeight(1).TextColor(k.InkSoft).PassThrough()
 			})

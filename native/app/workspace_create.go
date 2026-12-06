@@ -169,13 +169,13 @@ func (s *Store) workspaceCreateSheet(c *ui.Context, k Ink, w, h float32) {
 	ui.Box(c).Absolute().Left(0).Top(0).Size(w, h).ZIndex(105).Background(ui.RGB(16, 13, 8).Alpha(.55)).OnClick(closeSheet).Children(func() {
 		// NewSheet.tsx in the ink (.cr-ws-new.cr-new-sheet): the card, its hairline (inset,
 		// so 13 in for the CSS 1 + 12), radius 12, the lift; its parts 10 apart.
-		ui.Column(c).Width(width).MaxHeight(h-32).Padding(13).Gap(10).Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Radius(12).
-			Shadow(0, 1, 2, 0, ui.RGB(40, 30, 15).Alpha(.06)).Shadow(0, 10, 28, 0, ui.RGB(40, 30, 15).Alpha(.1)).
+		ui.Column(c).Width(width).MaxHeight(h-32).Padding(13).Gap(10).Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Radius(k.R(12)).
+			Shadow(0, 1, 2, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(.06))).Shadow(0, 10, 28, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(.1))).
 			Attach(ui.AnchorCenter, ui.AnchorCenter).OnClick(func() {}).Children(func() {
 			ui.Text(c, "NEW WORKSPACE").Font(Mono).FontSize(11).LetterSpacing(1.1).TextColor(k.Ink).Height(14)
 			input := func(key, label, placeholder string, value *string) ui.Element {
 				return imeTextInputBase(c.Key(key), value).Label(label).Placeholder(placeholder).PlaceholderColor(k.Muted).
-					Height(30).Padding(0, 9).Font(Mono).FontSize(12).TextColor(k.Ink).Background(k.Paper).InsetShadow(0, 0, 0, 1, k.Hair2).Radius(3).Disabled(f.busy)
+					Height(30).Padding(0, 9).Font(Mono).FontSize(12).TextColor(k.Ink).Background(k.Paper).InsetShadow(0, 0, 0, 1, k.Hair2).Radius(k.R(3)).Disabled(f.busy)
 			}
 			name := input("workspace-new-name", "Workspace name", "workspace name", &f.name).FillWidth().AutoFocus()
 			if name.Changed() {
@@ -252,7 +252,7 @@ func workspaceSheetButton(c *ui.Context, k Ink, label string, primary, disabled 
 	if primary {
 		bg, fg = k.Ink, k.Card
 	}
-	button := ui.Box(c).Height(34).Padding(0, 10).AlignItems(ui.Center).Justify(ui.Center).Radius(3).Border(1, k.Rule).
+	button := ui.Box(c).Height(34).Padding(0, 10).AlignItems(ui.Center).Justify(ui.Center).Radius(k.R(3)).Border(1, k.Rule).
 		Background(bg).Label(label).Disabled(disabled).OnClick(click).Children(func() {
 		ui.Text(c, Caps(label)).Font(Mono).FontSize(10).LetterSpacing(.8).TextColor(fg).SingleLine()
 	})

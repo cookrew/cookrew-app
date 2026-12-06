@@ -283,8 +283,8 @@ func (s *Store) accountCards(c *ui.Context, k Ink, w float32) {
 	// .cr-acct-firstrun: a .gs-sheet.gs-small on the canvas itself, 72 down and
 	// 24 in, no scrim — the paper card that lifts, 22/24 in.
 	cw := min(float32(420), w-48)
-	ui.Column(c).Absolute().Left(24).Top(72).Width(cw).Padding(22, 24).Background(k.Card).Border(1, k.Hair2).Radius(12).
-		Shadow(0, 1, 2, 0, ui.RGB(40, 30, 15).Alpha(.06)).Shadow(0, 10, 28, 0, ui.RGB(40, 30, 15).Alpha(.1)).ZIndex(108).Children(func() {
+	ui.Column(c).Absolute().Left(24).Top(72).Width(cw).Padding(22, 24).Background(k.Card).Border(1, k.Hair2).Radius(k.R(12)).
+		Shadow(0, 1, 2, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(.06))).Shadow(0, 10, 28, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(.1))).ZIndex(108).Children(func() {
 		if a.join != nil {
 			s.joinCard(c, k, cw-50)
 			return

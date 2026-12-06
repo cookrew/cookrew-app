@@ -76,12 +76,16 @@ func (s *Store) skinSheetView(c *ui.Context, k Ink, w, h float32) {
 	worn := s.skinWorn()
 	ui.Box(c).Absolute().Left(0).Top(0).Size(w, h).ZIndex(120).Padding(20).Background(k.Scrim).
 		AlignItems(ui.Center).Justify(ui.Center).OnClick(func() {}).Children(func() {
-		ui.Scroll(c).Width(sw).MaxHeight(h*0.9).Background(k.Card).Border(1, k.Hair2).Radius(12).
-			Shadow(0, 10, 28, 0, k.Shadow).Role(ui.RoleDialog).Label("Skin").Children(func() {
+		sheet := k.Panel(ui.Scroll(c).Width(sw).MaxHeight(h*0.9).Background(k.Card).Border(1, k.Hair2).Radius(k.R(12)), "sheet").
+			Role(ui.RoleDialog).Label("Skin")
+		if !k.squareChrome() {
+			sheet = sheet.Shadow(0, 10, 28, 0, k.shadow(k.Shadow))
+		}
+		sheet.Children(func() {
 			ui.Column(c).Width(sw-2).Padding(22, 24).Children(func() {
 				gsHead(c, k, "Skin", func() { s.skinSheet = false })
-				ui.Text(c, "The whole app’s look, kept with your account: every Mac signed in to it, and every phone paired with them, wears the same one.").
-					Font(Sans).FontSize(12).LineHeight(1.25).TextColor(k.InkSoft).Width(inner)
+				k.note(c, "The whole app’s look, kept with your account: every Mac signed in to it, and every phone paired with them, wears the same one.", 12).
+					LineHeight(1.25).TextColor(k.InkSoft).Width(inner)
 				ui.Column(c).Width(inner).Gap(10).Margin(14, 0, 10, 0).Role(ui.RoleRadioGroup).Label("Skins").Children(func() {
 					for row := 0; row < len(skinCatalog); row += cols {
 						ui.Row(c).Width(inner).Gap(10).AlignItems(ui.Stretch).Children(func() {
@@ -91,7 +95,7 @@ func (s *Store) skinSheetView(c *ui.Context, k Ink, w, h float32) {
 						})
 					}
 				})
-				ui.Text(c, "Wearing "+skinOf(worn).Name+".").Font(Sans).FontSize(11.5).TextColor(k.Muted).Margin(5, 0, 0, 0)
+				k.note(c, "Wearing "+skinOf(worn).Name+".", 11.5).TextColor(k.Muted).Margin(5, 0, 0, 0)
 			})
 		})
 	})
@@ -104,36 +108,36 @@ func (s *Store) skinPick(c *ui.Context, k Ink, sk skinInfo, on, night, narrow bo
 	if on {
 		border = k.Ink
 	}
-	b := ui.Column(c).Width(w).Gap(4).Padding(8, 8, 10, 8).Background(k.Card).Radius(10).Border(1, border).
+	b := ui.Column(c).Width(w).Gap(4).Padding(8, 8, 10, 8).Background(k.Card).Radius(k.R(10)).Border(1, border).
 		Role(ui.RoleRadio).Checked(on).Label(sk.Name).Tooltip(sk.Note).Key("skin-" + sk.ID).
 		OnClick(func() { s.chooseSkin(sk.ID) })
 	if on {
 		// box-shadow: 0 0 0 1px ink — a second ring outside the border, the content where it was.
-		b.Shadow(0, 0, 0, 1, border)
+		b.Shadow(0, 0, 0, 1, k.shadow(border))
 	}
 	b.Children(func() {
 		// .skin-swatch: the skin's ground, a card in its ink and face, and its seal.
-		ui.Box(c).Width(w-16).Height(72).Radius(6).Background(ParseColor(sw.Paper)).Border(1, ui.RGBA(127, 127, 127, 0.18)).Clip().Margin(0, 0, 4, 0).Children(func() {
+		ui.Box(c).Width(w-16).Height(72).Radius(k.R(6)).Background(ParseColor(sw.Paper)).Border(1, ui.RGBA(127, 127, 127, 0.18)).Clip().Margin(0, 0, 4, 0).Children(func() {
 			ui.Column(c).Absolute().Left(10).Top(12).Right(34).Bottom(12).Padding(0, 10).Gap(4).Justify(ui.Center).
-				Radius(5).Background(ParseColor(sw.Card)).Shadow(0, 1, 3, 0, ui.RGBA(0, 0, 0, 0.12)).Children(func() {
+				Radius(k.R(5)).Background(ParseColor(sw.Card)).Shadow(0, 1, 3, 0, k.shadow(ui.RGBA(0, 0, 0, 0.12))).Children(func() {
 				ui.Text(c, "Aa").Font(sw.Display).FontSize(17).FontWeight(600).LineHeight(1).TextColor(ParseColor(sw.Ink))
 				bar := (w - 16 - 44 - 20)
-				ui.Box(c).Width(bar * 0.7).Height(2).Radius(1).Background(ParseColor(sw.Muted)).Opacity(0.7)
-				ui.Box(c).Width(bar * 0.45).Height(2).Radius(1).Background(ParseColor(sw.Muted)).Opacity(0.7)
+				ui.Box(c).Width(bar * 0.7).Height(2).Radius(k.R(1)).Background(ParseColor(sw.Muted)).Opacity(0.7)
+				ui.Box(c).Width(bar * 0.45).Height(2).Radius(k.R(1)).Background(ParseColor(sw.Muted)).Opacity(0.7)
 			})
-			ui.Box(c).Absolute().Right(9).Bottom(9).Size(18, 18).Radius(9).Background(ParseColor(sw.Accent)).
+			ui.Box(c).Absolute().Right(9).Bottom(9).Size(18, 18).Radius(k.R(9)).Background(ParseColor(sw.Accent)).
 				AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 				if on {
-					CrGlyph(c, "check", ParseColor(sw.OnAccent), 11)
+					k.CrGlyph(c, "check", ParseColor(sw.OnAccent), 11)
 				}
 			})
 		})
 		ui.Row(c).Width(w - 16).Gap(6).AlignItems(ui.Baseline).Children(func() {
-			ui.Text(c, sk.Name).Font(Serif).FontSize(14).FontWeight(600).TextColor(k.Ink)
-			ui.Text(c, sk.Zh).Font(Serif).FontSize(14).TextColor(k.Muted)
+			ui.Text(c, sk.Name).Font(k.face()).FontSize(14).FontWeight(600).TextColor(k.Ink)
+			ui.Text(c, sk.Zh).Font(k.face()).FontSize(14).TextColor(k.Muted)
 		})
 		if !narrow {
-			ui.Text(c, sk.Note).Font(Sans).FontSize(11.5).LineHeight(1.35).TextColor(k.Muted).Width(w - 16)
+			k.note(c, sk.Note, 11.5).LineHeight(1.35).TextColor(k.Muted).Width(w - 16)
 		}
 		if sk.Mode != "both" {
 			mode := "Always light"

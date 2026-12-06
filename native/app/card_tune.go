@@ -121,7 +121,7 @@ func (s *Store) cardTune(c *ui.Context, k Ink, id string, ww, wh float32) {
 
 func (s *Store) tuneButton(c *ui.Context, k Ink, p *tuneProps, m *tuneMenu, shown bool, label string, wh float32) {
 	id := p.id
-	btn := ui.Row(c).Height(26).Padding(0, 10, 0, 9).Gap(5).AlignItems(ui.Center).Radius(13).Background(k.Card).Shrink(1).MinWidth(0).MaxWidth(326)
+	btn := ui.Row(c).Height(26).Padding(0, 10, 0, 9).Gap(5).AlignItems(ui.Center).Radius(k.R(13)).Background(k.Card).Shrink(1).MinWidth(0).MaxWidth(326)
 	hot := shown || btn.Hovered()
 	if hot {
 		btn.InsetShadow(0, 0, 0, 1, k.InkSoft)
@@ -139,7 +139,7 @@ func (s *Store) tuneButton(c *ui.Context, k Ink, p *tuneProps, m *tuneMenu, show
 		}
 		*m = tuneMenu{id: id}
 	}).Children(func() {
-		ui.Box(c).Size(6, 6).Radius(3).Background(k.Seal)
+		ui.Box(c).Size(6, 6).Radius(k.R(3)).Background(k.Seal)
 		ui.Text(c, p.summary.model).Font(Mono).FontSize(11).FontWeight(600).LetterSpacing(0.22).TextColor(fg).SingleLine().Shrink(1).MinWidth(0)
 		if p.summary.effort != nil {
 			ui.Text(c, "· "+*p.summary.effort).Font(Mono).FontSize(11).FontWeight(600).TextColor(k.InkSoft).NoWrap()
@@ -151,7 +151,7 @@ func (s *Store) tuneButton(c *ui.Context, k Ink, p *tuneProps, m *tuneMenu, show
 	}
 	// Open UP, over the button: it sits at the foot of the app.
 	panel := ui.Column(c).Absolute().Left(0).Bottom(32).Width(tunePanelW).MaxHeight(min(wh*0.7, 520)).ZIndex(200).
-		Background(k.Card).Radius(12).Border(1, k.Hair2).Shadow(0, 12, 32, 0, k.Shadow).Clip().Key("tune-panel")
+		Background(k.Card).Radius(k.R(12)).Border(1, k.Hair2).Shadow(0, 12, 32, 0, k.shadow(k.Shadow)).Clip().Key("tune-panel")
 	panel.Children(func() {
 		ui.Scroll(c).FillWidth().MaxHeight(min(wh*0.7, 520) - 2).Children(func() {
 			s.tuneRail(c, k, p)
