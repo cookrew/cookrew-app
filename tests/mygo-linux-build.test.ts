@@ -4,7 +4,7 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { checkArchiveSize, checkLinuxFolder, elfArch, isGoBinary, LINUX_ARCHIVE_BUDGET_MIB } from '../scripts/check-mygo-linux.mjs'
+import { checkArchiveSize, checkLinuxFolder, elfArch, glibcNeeded, isGoBinary, LINUX_ARCHIVE_BUDGET_MIB, LINUX_GLIBC_FLOOR, TEMPLATE_BASE } from '../scripts/check-mygo-linux.mjs'
 import { cookrewKind, mygoProblems, unpackCookrew } from '../sandbox/template/cookrew-folder.mjs'
 import { expectExecutable, HAS_POSIX_MODES } from './support/file-mode'
 
@@ -19,6 +19,7 @@ import { expectExecutable, HAS_POSIX_MODES } from './support/file-mode'
  */
 
 const require = createRequire(import.meta.url)
+const yaml = require('js-yaml') as { load(text: string): unknown }
 const { graftLinux, mygoFiles } = require('../scripts/mygo-graft-linux.cjs') as {
   graftLinux: (appOutDir: string, mygo: { dir: string; files: string[] }, node: string) => void
   mygoFiles: (dir: string) => string[]
@@ -160,6 +161,35 @@ describe('check-mygo-linux', () => {
     graftLinux(out, mygoBuild(), node())
     const electron = checkLinuxFolder(out, { arch: 'x64', run: (_bin, args) => (args[0] === '-p' ? JSON.stringify({ node: 'v42.0.0', electron: '42.11.18' }) : '') })
     expect(electron.filter((r) => !r.ok).map((r) => r.what)).toEqual([expect.stringMatching(/^cookrewd is node v\d+/)])
+  })
+
+  // 12-07: v0.7.14's archive was built on ubuntu-latest = Ubuntu 26.04 (glibc 2.42); its
+  // node-pty asked for GLIBC_2.42, so on the template's ubuntu:24.04 (2.39) cookrewd died
+  // at start. The check loaded node-pty on the runner itself, where it worked.
+  it('reads the newest glibc a native file asks for', () => {
+    expect(glibcNeeded(elf(X64, '\0GLIBC_2.2.5\0GLIBC_2.34\0GLIBC_2.42\0GLIBC_2.4\0'))).toBe('2.42')
+    expect(glibcNeeded(elf(X64, '\0GLIBC_2.17\0'))).toBe('2.17')
+    expect(glibcNeeded(elf(X64, 'no versions here'))).toBeNull()
+  })
+
+  it.skipIf(!HAS_POSIX_MODES)('refuses a native file that needs a newer glibc than the sandbox template has', () => {
+    const out = packed()
+    graftLinux(out, mygoBuild(), node())
+    const failed = (): string[] => checkLinuxFolder(out, { arch: 'x64' }).filter((r) => !r.ok).map((r) => r.what)
+    const pty = path.join(out, 'resources', 'app', 'node_modules', 'node-pty', 'build', 'Release', 'pty.node')
+    put(pty, elf(X64, '\0GLIBC_2.34\0GLIBC_2.39\0'))
+    expect(failed()).toEqual([])
+    put(pty, elf(X64, '\0GLIBC_2.34\0GLIBC_2.42\0'))
+    expect(failed()).toEqual([`every native file runs on glibc ${LINUX_GLIBC_FLOOR} (${TEMPLATE_BASE}, the sandbox template)`])
+    const why = checkLinuxFolder(out, { arch: 'x64' }).find((r) => !r.ok)?.why ?? ''
+    expect(why).toContain('pty.node needs 2.42')
+  })
+
+  it('builds on the template\'s Ubuntu, and the floor follows the template\'s base', () => {
+    const build = readFileSync(path.join(__dirname, '..', 'sandbox', 'template', 'build.mjs'), 'utf8')
+    expect(build).toContain(`.fromImage('${TEMPLATE_BASE}')`)
+    const { jobs } = yaml.load(readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'release.yml'), 'utf8')) as { jobs: Record<string, { 'runs-on'?: string }> }
+    expect(jobs.linux['runs-on']).toBe(`ubuntu-${TEMPLATE_BASE.split(':')[1]}`)
   })
 
   it('holds the archive to its budget', () => {
