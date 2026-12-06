@@ -74,8 +74,11 @@ func (s *Store) castFor(id, tab string) *castView {
 	if s.cast != nil && s.cast.id == id && s.cast.tab == tab && s.cast.src == s.src {
 		return s.cast
 	}
+	// The picture it had stays up until the new line paints (openCast · prev):
+	// tapping a thumb to make it live must not blank the rail (QA F3, 12-06).
+	prev := s.cast
 	s.closeCast()
-	return s.openCast(id, tab, nil)
+	return s.openCast(id, tab, prev)
 }
 
 // openCast dials a card's stream. prev is the line this one replaces after it

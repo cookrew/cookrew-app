@@ -258,9 +258,23 @@ func (s *Store) railSheetView(c *ui.Context, k Ink, lay railLayout, w, h float64
 	ui.Box(c.Key("rail-sheet")).Absolute().Left(x).Top(0).Size(W, float32(h)).Background(k.Card).
 		Shadow(0, 10, 28, 0, k.Shadow).ZIndex(60).Label("Pinned").
 		OnClick(func() {}).Children(func() {
-		ui.Row(c).Absolute().Left(0).Top(0).Size(W, railSheetHeadH).Padding(0, 0, 0, 12).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Absolute().Left(0).Top(0).Size(W, railSheetHeadH).Padding(0, 4, 0, 12).Gap(6).AlignItems(ui.Center).Children(func() {
 			pinGlyph(c, k.Seal, 14, true)
 			ui.Text(c, s.railName()).Font(Serif).FontSize(14).FontWeight(600).TextColor(k.Ink).SingleLine().Grow(1).Shrink(1)
+			// The live card's two controls sit here, not in a column over the page.
+			if cards := s.pinnedCards(); len(cards) > 0 {
+				secs := railSections(cards, s.deep.arts.railFront, 1)
+				if len(secs) > 0 {
+					front := secs[len(secs)-1].card
+					ctl := float32(railSheetHeadH)
+					ui.Box(c.Key("rail-full-"+front.ID)).Size(ctl, ctl).Radius(6).AlignItems(ui.Center).Justify(ui.Center).
+						Focusable().Label("Open " + front.Name + " in full").Tooltip("Open it in full").
+						OnClick(func() { s.openItem(front.ID) }).Children(func() {
+						ui.Text(c, "⤢").Font(Mono).FontSize(15).LineHeight(1).TextColor(k.InkSoft).PassThrough()
+					})
+					s.pinButton(c, k, "rail-pin-"+front.ID, front.ID, front.Name).Size(ctl, ctl).Focusable()
+				}
+			}
 			ui.Box(c.Key("rail-sheet-close")).Size(railSheetHeadH, railSheetHeadH).AlignItems(ui.Center).Justify(ui.Center).
 				Focusable().Label("Back to the crew").Tooltip("Back to the crew").OnClick(close).Children(func() {
 				ui.Text(c, "×").Font(Mono).FontSize(18).LineHeight(1).TextColor(k.Ink).PassThrough()

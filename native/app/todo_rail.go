@@ -100,7 +100,12 @@ func (s *Store) railSection(c *ui.Context, k Ink, geo railGeo, sec railSection, 
 	if h <= 0 {
 		return
 	}
-	gutter := s.railControls(c, k, geo, card, t.Title, h)
+	gutter := float32(0)
+	if s.rail.sheet == "" {
+		// In the phone's sheet the two controls live in its head, beside ×, so
+		// the page is full width (QA m2, 12-06): no full-height control column.
+		gutter = s.railControls(c, k, geo, card, t.Title, h)
+	}
 	bodyW := w - gutter
 	At(ui.Box(c).Size(bodyW, h).Clip().Children(func() {
 		switch {

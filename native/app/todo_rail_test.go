@@ -1,7 +1,10 @@
 package app
 
 import (
+	"bytes"
 	"encoding/json"
+	"image"
+	"image/png"
 	"os"
 	"slices"
 	"testing"
@@ -372,5 +375,63 @@ func TestAnUnpinnedFullViewSurvivesAWorkspaceChange(t *testing.T) {
 	s.setPinned("rr-browser", false)
 	if s.cast != nil {
 		t.Fatalf("an unpinned rail page kept its stream: %+v", s.cast)
+	}
+}
+
+// QA m2 (12-06): on a phone the sheet's two controls sit in its head beside ×,
+// not as a full-height column over the page.
+func TestThePhoneSheetPutsItsControlsInTheHead(t *testing.T) {
+	s, _, pump, cancel := deepStore(t)
+	defer cancel()
+	pinCard(t, s, "rr-browser")
+	tt := ui.NewTester(s.View, 390, 844)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	tt.Frame()
+	clickCentre(tt, railButton(t, tt, railStripLabel))
+	pump("the sheet's page", func() bool { tt.Frame(); return s.cast != nil })
+	tt.Frame()
+	head := railButton(t, tt, "Back to the crew")
+	for _, name := range []string{"Unpin Release notes", "Open Release notes in full"} {
+		r := railButton(t, tt, name)
+		if r.Y < head.Y-1 || r.Y > head.Y+head.H {
+			t.Errorf("%q is at y %v, not in the sheet's head row (× at %v)", name, r.Y, head.Y)
+		}
+	}
+	// The page takes the whole sheet: no 52 px control column on its left.
+	page := railTarget(t, tt, "Release notes's page")
+	if page.X > 3 {
+		t.Errorf("the page starts at %v: a column still takes its left", page.X)
+	}
+}
+
+// QA F3 (12-06): tapping a thumb to make it live must not blank the rail; the
+// last picture stays until the new line paints.
+func TestSwitchingTheLiveCardKeepsItsPicture(t *testing.T) {
+	s, _, pump, cancel := deepStore(t)
+	defer cancel()
+	pinCard(t, s, "rr-browser")
+	pinCard(t, s, "rr-screen")
+	s.deep.arts.railFront = "rr-browser"
+	s.goStop(StopAgents)
+	tt := ui.NewTester(s.View, 1440, 900)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	tt.Frame()
+	tt.Frame()
+	pump("the first page", func() bool { return s.cast != nil && s.cast.id == "rr-browser" })
+	var buf bytes.Buffer
+	png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 40, 30)))
+	pic, err := ui.DecodeImage(buf.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.cast.frame = pic
+	s.deep.arts.railFront = "rr-screen"
+	tt.Frame()
+	tt.Frame()
+	if s.cast == nil || s.cast.id != "rr-screen" {
+		t.Fatalf("the tapped thumb did not go live: %+v", s.cast)
+	}
+	if s.cast.still != pic {
+		t.Fatal("the switch blanked the rail instead of keeping the last picture")
 	}
 }
