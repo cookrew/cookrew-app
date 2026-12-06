@@ -28,17 +28,14 @@ func (s *Store) viewSized(c *ui.Context, ww, wh float32) {
 	s.m17LookPass() // replies and changes looked at, snoozes' ends (m17_hitl_bar.go)
 	RegisterFonts()
 	k := InkOf(s.pageSkin(), s.night(c))
+	k.Clear = wearClear(c, k)
 	s.keepPageSkin()
 	if s.board == nil && s.inspector == nil && s.full == "" && s.item == "" && s.card == "" && s.wall == nil && s.creating == nil && s.directories == nil && !s.teams.open() && !s.skinSheet && !s.m13.open() && !s.firstShowing() && (s.routing == nil || !s.routing.open) && s.crashAsk == nil {
 		c.OnShortcut(0, ui.KeySlash, s.openBoard)
 	}
 	s.noteRecent()
 	// Every press in the window passes the root on its way (press_hold.go).
-	root := ui.Box(c).Size(ww, wh).Background(k.Paper)
-	if k.VI != nil && k.VI.Chrome.Terminal == "glass" {
-		root = root.Background(ui.Transparent) // the window's material shows the desktop
-	}
-	root.ObserveInput(func(ev ui.InputEvent) { s.noteUserInput(ev); s.pressWatch(ev) }).Children(func() {
+	ui.Box(c).Size(ww, wh).Background(k.GlassPaper()).ObserveInput(func(ev ui.InputEvent) { s.noteUserInput(ev); s.pressWatch(ev) }).Children(func() {
 		if s.shell.crash != nil {
 			s.crashPanel(c, k, ww, wh)
 			return
@@ -143,16 +140,17 @@ func (s *Store) window(c *ui.Context, k Ink, ww, wh float32) {
 		ui.Column(c.Key("window-content")).Fill().Children(func() {
 			s.header(c, k, ww)
 			ui.Box(c).FillWidth().Grow(1).Clip().Children(func() {
-				// Glass draws no paper: the window's material is the ground.
-				if k.VI == nil || k.VI.Chrome.Terminal != "glass" {
-					ui.Box(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) {
-						p.Image(Grain(int(r.W+0.5), int(r.H+0.5), p.Scale(), k.Paper, k.Grain), r, ui.FillBox)
-						// The skin's texture over the paper (skin_ground.go).
-						if tex := SkinGround(s.Skin, k.Dark, r.W, r.H, p.Scale(), float64(max(ww, wh)), s.groundReady); tex != nil {
-							p.Image(tex, r, ui.FillBox)
-						}
-					})
-				}
+				ui.Box(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) {
+					if k.Clear {
+						// The window's material is the ground: no paper, no grain, no texture over it.
+						return
+					}
+					p.Image(Grain(int(r.W+0.5), int(r.H+0.5), p.Scale(), k.Paper, k.Grain), r, ui.FillBox)
+					// The skin's texture over the paper (skin_ground.go).
+					if tex := SkinGround(s.Skin, k.Dark, r.W, r.H, p.Scale(), float64(max(ww, wh)), s.groundReady); tex != nil {
+						p.Image(tex, r, ui.FillBox)
+					}
+				})
 				s.stage(c, k, float64(ww), float64(wh-s.headH()))
 			})
 		})

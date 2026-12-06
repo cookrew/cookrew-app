@@ -101,14 +101,15 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 	// The sheet: paper, glass, or the flat POI monitor frame.
 	sheet := ui.Box(c).Size(f(sw), f(sh))
 	skin := s.pageSkin()
-	gl, poi := skinGlassOf(skin), skin == "poi"
+	_, _, _, glassMark := glassOf(k)
+	gl, poi := glassMark != nil, skin == "poi"
 	head, faceFont, titleInk, bodyRadius := k, Serif, k.Ink, float32(12)
 	if poi {
 		sheet = poiFrame(sheet, k)
 		head, faceFont, titleInk, bodyRadius = InkOf("poi", true), k.Face, k.Gold, 0
 	} else {
-		if gl != nil {
-			sheet = glassSheet(sheet, gl, k)
+		if gl {
+			sheet = glassSheet(sheet, k)
 		} else {
 			sheet = sheet.Background(k.Card).Radius(k.R(16))
 		}
@@ -232,7 +233,7 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 				around = TermTheme(skin, k.Dark).Background
 				pane = pane.Background(around)
 			}
-			if g, ok := t.Scr.(p2Grounded); ok && gl == nil {
+			if g, ok := t.Scr.(p2Grounded); ok && !gl {
 				pane.Draw(func(p *ui.Painter, r ui.Rect) { g.Ground(p, r, around) })
 			}
 			pane.Children(func() { t.Scr.View(c.Key("term-"+a.ID), a.Name+"'s terminal") })

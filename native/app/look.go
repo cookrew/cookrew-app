@@ -60,9 +60,12 @@ type Ink struct {
 	Note, NoteText, Wash, Grain, Scrim    ui.Color
 	Shadow, ShadowSm                      ui.Color
 	Dark                                  bool
-	Skin                                  string
-	Face                                  string
-	VI                                    *skinVI
+	// Clear: the window has a material behind it (c.Vibrancy()) and the theme is glass, so
+	// the root lets it through and its glass surfaces are tinted, not opaque (skin_glass.go).
+	Clear bool
+	Skin  string
+	Face  string
+	VI    *skinVI
 }
 
 type skinFile map[string]struct {

@@ -24,7 +24,7 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 		return
 	}
 	s.p6.headerH = HeaderH
-	ui.Box(c).Size(w, HeaderH).Background(k.Paper).Children(func() {
+	ui.Box(c).Size(w, HeaderH).Background(k.Frame()).Children(func() {
 		ui.Box(c).Absolute().Left(0).Right(0).Bottom(0).Height(1).Background(k.Hair2)
 		At(ui.Icon(c, IconOf("mark")).Size(20, 25).TextColor(k.Ink), 16, 11.5)
 

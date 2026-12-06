@@ -17,7 +17,7 @@ func (s *Store) p7BoardPop(c *ui.Context, k Ink, b *boardPanel, w, h float32, ac
 	ui.Column(c).Absolute().Right(12).Top(55).Width(pw).OnClick(func() {}).Children(func() {
 		// .cr-board-actions: flush over the panel, the rule's 2px on three sides, 6 in, rows 2 apart.
 		if len(actions) > 0 {
-			ui.Column(c).Width(pw).Padding(8, 8, 6, 8).Gap(2).Background(k.Card).
+			ui.Column(c).Width(pw).Padding(8, 8, 6, 8).Gap(2).Background(k.GlassCard()).
 				DrawOver(func(p *ui.Painter, r ui.Rect) {
 					p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 2}, k.Rule, 0)
 					p.Fill(ui.Rect{X: r.X, Y: r.Y + 2, W: 2, H: r.H - 2}, k.Rule, 0)
@@ -111,7 +111,7 @@ func (s *Store) p7RosterPanel(c *ui.Context, k Ink, b *boardPanel, w, maxH float
 
 	// The room the list may take: the panel's height less its edges and the rows above and below.
 	chrome := float32(2 + 10 + 12 + 25)
-	ui.Column(c).Width(w).MaxHeight(maxH).Padding(11, 13, 13, 13).Gap(10).Background(k.Card).Radius(12).InsetShadow(0, 0, 0, 1, k.Hair2).
+	ui.Column(c).Width(w).MaxHeight(maxH).Padding(11, 13, 13, 13).Gap(10).Background(k.GlassCard()).Radius(12).InsetShadow(0, 0, 0, 1, k.Hair2).
 		Shadow(0, 1, 2, 0, ui.RGB(40, 30, 15).Alpha(.06)).Shadow(0, 10, 28, 0, ui.RGB(40, 30, 15).Alpha(.1)).Key("board-panel").Children(func() {
 		// .tf-head
 		ui.Row(c).Width(inner).Height(25).Gap(8).AlignItems(ui.Center).Children(func() {

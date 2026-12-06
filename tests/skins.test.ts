@@ -7,7 +7,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { accountSkinFrom, DEFAULT_SKIN, POI_ACCENT, SKIN_IDS, SKIN_VI, SKINS, skinFrom, type SkinId } from '../src/shared/skins'
+import { accountSkinFrom, DEFAULT_SKIN, POI_ACCENT, SKIN_IDS, SKIN_VI, SKINS, skinFrom, skinVI, type SkinId } from '../src/shared/skins'
 import { applyColorScheme, applyTheme, isNight, themeFrom } from '../src/renderer/src/color-scheme'
 import { NIGHT_THEME, PAPER_THEME, ROOT_THEME, liveTerminalTheme, terminalTheme } from '../src/renderer/src/terminal-theme'
 import {
@@ -17,7 +17,6 @@ import {
   isDrawnSkin,
   paletteOf,
   skinCss,
-  skinGlass,
   skinSwatch,
   skinTerminal,
   sumiTokens,
@@ -181,19 +180,38 @@ describe('the live terminal', () => {
 
 // GLASS (owner 2026-12-04, from a see-through terminal over a blurred desk):
 // the agent's sheet shows the ground through it, blurred, and the live
-// terminal draws no ground of its own, so its words sit on the glass.
+// terminal draws no ground of its own, so its words sit on the glass. Since
+// 12-05 the skin does not carry that itself: it is its share of the shared
+// whole-app contract (SkinVI), drawn by viRules like POI.
 describe('the glass sheet', () => {
-  it('is glass only where a skin says so', () => {
-    expect(skinGlass('glass')).toMatchObject({ tint: expect.any(Number), blur: expect.any(Number) })
-    for (const id of SKIN_IDS.filter((s) => s !== 'glass')) expect(skinGlass(id), id).toBeNull()
+  it('is the only theme with glass layers, and they are its own contract', () => {
+    expect(skinVI('glass')).toMatchObject({
+      shape: { square: false, radius: 4, edge: 1, shadow: 'none', mark: { arm: 18, thickness: 2 } },
+      type: { label: 'mono-upper' },
+      chrome: { focus: 'marks', strip: 'dark', terminal: 'glass' }
+    })
+    expect(skinVI('glass')?.surfaces).toMatchObject({
+      card: { tint: 0.6, blur: 22 },
+      sheet: { tint: 0.72, blur: 16 },
+      prompt: { tint: 0.65, blur: 12 },
+      menu: { tint: 0.7, blur: 14 }
+    })
+    for (const id of SKIN_IDS.filter((s) => s !== 'glass')) expect(skinVI(id)?.surfaces ?? null, id).toBeNull()
   })
 
-  it('tints the sheet over a blur and lets the terminal’s ground go', () => {
+  it('tints the sheet over a blur, brackets its corners and lets the terminal’s ground go', () => {
     const css = bare(skinCss('glass'))
-    expect(css).toMatch(/\.zv-fv-card \{[^}]*backdrop-filter: blur\(\d+px\)/)
-    expect(css).toMatch(/\.zv-fv-card \{[^}]*rgba\(20, 36, 74, 0\.6\)/)
+    expect(css).toMatch(/\.zv-fv-card \{[^}]*backdrop-filter: blur\(22px\) saturate\(1\.2\)/)
+    expect(css).toMatch(/\.zv-fv-card \{[^}]*background:[^;]*rgba\(20, 36, 74, 0\.6\)/)
+    expect(css).toMatch(/\.zv-fv-card \{[^}]*linear-gradient\(var\(--sumi-gold\), var\(--sumi-gold\)\) left top \/ 18px 2px/)
+    expect(css).toMatch(/\.zv-fv-card \{[^}]*border-radius: 4px/)
     expect(css).toMatch(/\.popout-terminal \{\s*background: transparent;/)
+    // The xterm viewport's own rule falls back to the paper cream; on glass it must not,
+    // or paper shows behind the terminal's transparent cells.
+    expect(css).toMatch(/\.popout-terminal \.xterm-viewport \{\s*background-color: transparent !important;/)
+    expect(css).toMatch(/prefers-reduced-transparency: reduce/)
     expect(bare(skinCss('obsidian'))).not.toMatch(/backdrop-filter/)
+    expect(bare(skinCss('poi'))).not.toMatch(/backdrop-filter/)
   })
 
   it('draws the live terminal transparent on glass, and opaque everywhere else', () => {
