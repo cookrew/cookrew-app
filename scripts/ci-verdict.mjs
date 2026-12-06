@@ -80,7 +80,7 @@ function parseArgs(argv) {
   const si = rest.indexOf('--since')
   const since = si >= 0 ? rest[si + 1] : ''
   if (si >= 0 && Number.isNaN(Date.parse(since))) throw new Error('--since takes an ISO time')
-  return { sha, waitMs: minutes * 60_000, anyGreen: rest.includes('--any-green'), since }
+  return { sha, waitMs: minutes * 60_000, anyGreen: rest.includes('--any-green'), since, failFast: rest.includes('--fail-fast') }
 }
 
 async function anyGreen(repo, sha) {
@@ -93,8 +93,17 @@ async function anyGreen(repo, sha) {
   return null
 }
 
+/** A gating job that has already failed while its run is still going. */
+export function earlyFailure(jobs) {
+  const gating = jobs.filter((job) => FAMILIES.some((f) => f.test(job.name)))
+  const failed = gating.some((job) => job.status === 'completed' && job.conclusion !== 'success' && job.conclusion !== 'skipped')
+  return failed && gating.some((job) => job.status !== 'completed')
+}
+
+const CANCEL_WAIT_MS = Number(process.env.COOKREW_CI_CANCEL_WAIT_MS || 150_000)
+
 async function main() {
-  const { sha, waitMs, anyGreen: any, since } = parseArgs(process.argv.slice(2))
+  const { sha, waitMs, anyGreen: any, since, failFast } = parseArgs(process.argv.slice(2))
   const repo = process.env.GITHUB_REPOSITORY || 'cookrew/cookrew-app'
   if (any) {
     const run = await anyGreen(repo, sha)
@@ -115,6 +124,28 @@ async function main() {
         if (v.verdict === 'red') {
           say({ ...v, run: run.id, url: run.html_url })
           process.exit(1)
+        }
+        // FAIL FAST (12-06): one shard has failed while the rest still run, and the slowest
+        // (native -race) is 15-20 minutes away. GitHub refuses `rerun --failed` on a run that
+        // is still going, so waiting is the only way to retry it — unless the run is cancelled,
+        // which is seconds. A real failure costs the retry; a flake costs nothing.
+        if (failFast && earlyFailure(jobs)) {
+          process.stderr.write(`ci-verdict: ${run.id} has a failed job; cancelling so a retry can run\n`)
+          try {
+            execFileSync('gh', ['run', 'cancel', String(run.id), '-R', repo], { env: process.env, stdio: 'ignore' })
+          } catch {
+            // Already finished or already cancelled: the next poll sees the end.
+          }
+          const until = Date.now() + CANCEL_WAIT_MS
+          while (Date.now() < until) {
+            const now = gh(`repos/${repo}/actions/runs/${run.id}`)
+            if (!now || now.status === 'completed') break
+            await sleep(POLL_MS)
+          }
+          const settled = gh(`repos/${repo}/actions/runs/${run.id}/jobs?per_page=100`)?.jobs ?? jobs
+          const after = ciVerdict(settled)
+          say({ ...after, run: run.id, url: run.html_url, cancelled: true })
+          process.exit(after.verdict === 'green' ? 0 : 1)
         }
         // A finished run without the native jobs never gets them (an older ci.yml),
         // and a related-scope run (ci-scope.mjs) never runs the full set: say so

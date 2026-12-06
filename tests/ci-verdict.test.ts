@@ -1,6 +1,6 @@
 // THE GATE TRUSTS CI ONLY WHEN CI RAN ALL OF WHAT THE GATE WOULD.
 import { describe, expect, it } from 'vitest'
-import { ciVerdict, pickRun } from '../scripts/ci-verdict.mjs'
+import { ciVerdict, earlyFailure, pickRun } from '../scripts/ci-verdict.mjs'
 
 const done = (name: string, conclusion = 'success') => ({ name, status: 'completed', conclusion })
 const running = (name: string) => ({ name, status: 'in_progress', conclusion: null })
@@ -63,5 +63,24 @@ describe('pickRun', () => {
     ]
     expect(pickRun(runs)?.id).toBe(3)
     expect(pickRun([runs[1]])).toBeNull()
+  })
+})
+
+describe('earlyFailure', () => {
+  it('is true when a shard has failed while the run still has jobs going', () => {
+    expect(earlyFailure([
+      { name: 'check (macos-latest, 1/3)', status: 'completed', conclusion: 'failure' },
+      { name: 'native (race, 1/1)', status: 'in_progress', conclusion: null }
+    ])).toBe(true)
+  })
+  it('is false once every job has come to rest, and when nothing failed', () => {
+    expect(earlyFailure([
+      { name: 'check (macos-latest, 1/3)', status: 'completed', conclusion: 'failure' },
+      { name: 'native (race, 1/1)', status: 'completed', conclusion: 'success' }
+    ])).toBe(false)
+    expect(earlyFailure([
+      { name: 'check (macos-latest, 1/3)', status: 'completed', conclusion: 'success' },
+      { name: 'native (race, 1/1)', status: 'in_progress', conclusion: null }
+    ])).toBe(false)
   })
 })
