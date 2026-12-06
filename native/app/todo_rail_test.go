@@ -286,11 +286,17 @@ func TestTheRailStandsThroughTheWalkToAgents(t *testing.T) {
 	tt.Frame()
 	tt.Frame()
 	s.goStop(StopAgents)
-	// The first frame of the walk: the motion is in flight, the rail is already
-	// at its place, and the crew is already beside it.
+	// Mid-walk, made deterministic: the motion is frozen part-way between the
+	// two stops, so this frame is one of the walk's whatever the machine's speed.
+	s.m15Aim()
+	if s.m15.m == nil {
+		t.Fatal("no motion to sample")
+	}
+	s.m15.m.V = s.m15.m.Target().V - 0.5
+	s.m15.freeze = true
 	tt.Frame()
 	if !s.m15Moving() {
-		t.Fatal("the walk settled on its first frame: this test would not see the bug")
+		t.Fatal("the walk is not in flight: this test would not see the bug")
 	}
 	if !railUp(tt) {
 		t.Fatalf("the rail is missing mid-walk: %q", tt.Texts())
