@@ -255,11 +255,13 @@ func (cur agentCursor) phaseAt(now time.Time) cursorPhase {
 	return cursorActive
 }
 
-// liveCursors drops the cursors that have left.
-func liveCursors(list []agentCursor, now time.Time) []agentCursor {
+// liveCursors drops the cursors that have left, except one whose agent is
+// still on the work (stay): an agent holding a TODO keeps its cursor on the
+// row while it thinks or waits, and loses it once it replies or goes idle.
+func liveCursors(list []agentCursor, now time.Time, stay func(string) bool) []agentCursor {
 	out := make([]agentCursor, 0, len(list))
 	for _, cur := range list {
-		if cur.phaseAt(now) != cursorGone {
+		if cur.phaseAt(now) != cursorGone || stay(cur.Agent) {
 			out = append(out, cur)
 		}
 	}
@@ -323,8 +325,8 @@ func chipWords(name string, cur agentCursor) string {
 // layoutCursors lays every live cursor out in a frame of fw×fh points: the
 // oldest first, so a newer chip that would cover an older one is shifted down
 // under it, and the newest is drawn last (on top).
-func layoutCursors(list []agentCursor, nameOf func(string) string, fw, fh float64, now time.Time, reduced bool) []placedCursor {
-	live := liveCursors(list, now)
+func layoutCursors(list []agentCursor, nameOf func(string) string, fw, fh float64, now time.Time, reduced bool, stay func(string) bool) []placedCursor {
+	live := liveCursors(list, now, stay)
 	sort.SliceStable(live, func(i, j int) bool { return live[i].ActedAt.Before(live[j].ActedAt) })
 	out := make([]placedCursor, 0, len(live))
 	// Every cursor's mark (arrow and badge) first: a chip keeps clear of the
@@ -359,7 +361,11 @@ func layoutCursors(list []agentCursor, nameOf func(string) string, fw, fh float6
 				toward = "left"
 			}
 		}
-		out = append(out, placedCursor{agentCursor: cur, PX: px, PY: py, Off: off, Toward: toward, Phase: cur.phaseAt(now)})
+		phase := cur.phaseAt(now)
+		if phase == cursorGone && stay(cur.Agent) {
+			phase = cursorParked // held by its agent, not left
+		}
+		out = append(out, placedCursor{agentCursor: cur, PX: px, PY: py, Off: off, Toward: toward, Phase: phase})
 		marks[i] = rect{px - 2, py - 2, 34, 36}
 	}
 	hits := func(x, y, w, h float64, r rect) bool { return x < r.x+r.w && r.x < x+w && y < r.y+r.h && r.y < y+h }
@@ -412,10 +418,21 @@ func (s *Store) applyUseSignal(raw json.RawMessage, now time.Time) {
 	if s.use.cursors == nil {
 		s.use.cursors = map[string][]agentCursor{}
 	}
-	s.use.cursors[sig.Card] = withSignal(liveCursors(s.use.cursors[sig.Card], now), sig, now)
+	s.use.cursors[sig.Card] = withSignal(liveCursors(s.use.cursors[sig.Card], now, s.cursorStays), sig, now)
 	// The dim and the leave happen with no event: ask for a frame at each.
 	s.wakeAfter(cursorDimAfter + 20*time.Millisecond)
 	s.wakeAfter(cursorLeaveAfter + 20*time.Millisecond)
+}
+
+// cursorStays is whether an agent is still on the work its cursor marks: it
+// thinks or waits on the owner, so the cursor stays on its row past the leave
+// time. A reply or idle is the work moving on, and the cursor leaves.
+func (s *Store) cursorStays(agent string) bool {
+	switch s.phaseOf(agent) {
+	case "thinking", "waiting", "working":
+		return true
+	}
+	return false
 }
 
 // cursorName is an agent's card name: on the open canvas, else in any machine's fleet.
@@ -534,7 +551,7 @@ func (s *Store) drawCursors(c *ui.Context, card string, fx, fy, fw, fh float32) 
 	}
 	now := c.Now()
 	reduced := c.Preferences().ReduceMotion
-	placed := layoutCursors(list, s.cursorName, float64(fw), float64(fh), now, reduced)
+	placed := layoutCursors(list, s.cursorName, float64(fw), float64(fh), now, reduced, s.cursorStays)
 	for i := range placed {
 		// The agent's own turn state, not the cursor's: a waiter reads red even
 		// while its cursor sits still on the line it holds.
