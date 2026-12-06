@@ -49,21 +49,6 @@ interface Layer {
   readonly repeat?: string
 }
 
-/**
- * A skin whose agent sheet is glass: the sheet shows the ground through it,
- * blurred, under a tint of its card colour, and the live terminal draws no
- * ground of its own, so its words sit on the glass. Corner brackets in the
- * theme colour mark the sheet's edges.
- */
-export interface Glass {
-  /** How much of the card colour tints the glass, 0 to 1. */
-  readonly tint: number
-  /** How far what is under the glass blurs, in px (CSS blur(), a Gaussian's deviation). */
-  readonly blur: number
-  /** The sheet's corner radius, in px: a terminal's window, nearly square. */
-  readonly radius: number
-}
-
 interface Look {
   readonly light?: Pal
   readonly dark?: Pal
@@ -73,8 +58,6 @@ interface Look {
   readonly body?: string
   /** The big type's glow, where the skin glows. */
   readonly glow?: string
-  /** The agent sheet as glass, where the skin has it. */
-  readonly glass?: Glass
   readonly texture: (p: Pal) => readonly Layer[]
 }
 
@@ -525,7 +508,6 @@ export const LOOKS: Readonly<Record<DrawnSkin, Look>> = {
       blue: '#7fa8ff', ai: '#b9a2ff', media: '#ff8fb0', dev: '#5fd3e6'
     }),
     display: FACE.mono,
-    glass: { tint: 0.6, blur: 22, radius: 4 },
     texture: (p) => [...bokeh([p.warn, p.blue, p.ink, p.dev], 14), vignette('#000000', 0.5)]
   },
   poi: {
@@ -549,8 +531,6 @@ export const LOOKS: Readonly<Record<DrawnSkin, Look>> = {
 
 export const isDrawnSkin = (id: SkinId): id is DrawnSkin => id in LOOKS
 
-/** The glass a skin's agent sheet is made of, or null for a sheet of paper. */
-export const skinGlass = (id: SkinId): Glass | null => (isDrawnSkin(id) ? (LOOKS[id].glass ?? null) : null)
 
 /** The palette a skin draws with: its dark one at night, else whichever it has. */
 export const paletteOf = (id: DrawnSkin, night: boolean): Pal => {
@@ -695,25 +675,6 @@ const paletteRules = (scope: string, look: Look, p: Pal, accent: string): string
 }
 
 /**
- * The glass sheet (Look.glass): the agent's card tinted over a blur of what
- * is under it, the theme colour's brackets at its corners, and the live
- * terminal's ground let go, so its words sit on the glass (TerminalOverlay
- * makes xterm's own ground transparent: terminal-theme.ts · liveTerminalTheme).
- */
-const glassRules = (scope: string, g: Glass, p: Pal): string => {
-  const arm = 'linear-gradient(var(--sumi-gold), var(--sumi-gold))'
-  const corners = ['left top', 'right top', 'left bottom', 'right bottom'].flatMap((at) => [
-    `${arm} ${at} / 18px 2px no-repeat`,
-    `${arm} ${at} / 2px 18px no-repeat`
-  ])
-  const blur = `blur(${g.blur}px) saturate(1.2)`
-  return [
-    `${scope} .zv-fullview:is(.agent, .item) .zv-fv-card {\n  background: ${[...corners, alpha(p.card, g.tint)].join(',\n    ')};\n  -webkit-backdrop-filter: ${blur};\n  backdrop-filter: ${blur};\n  border-radius: ${g.radius}px;\n}`,
-    `${scope} :is(.zv-fullview, .lod-overlay) .popout-terminal {\n  background: transparent;\n}`
-  ].join('\n\n')
-}
-
-/**
  * A theme's whole-app VI (shared/skins.ts · SkinVI): shape, labels, focus,
  * selection and — for a glass theme — the surfaces each layer is made of.
  * Opaque themes still lay their own palette and textures; this only changes
@@ -732,7 +693,9 @@ const viRules = (scope: string, vi: SkinVI, p: Pal): string => {
   }
   parts.push(`${scope} :is(.cr-dock, .cr-prompt, .cr-sheet, .gs-sheet, .cr-more-menu, .cr-tune-rail, .zv-fv-card) {\n  border-color: ${edge} !important;\n}`)
   if (vi.chrome.focus === 'marks') {
-    parts.push(`${scope} :focus-visible {\n  outline: none !important;\n  background-image: ${Array.from({ length: 8 }, () => `linear-gradient(${mark}, ${mark})`).join(', ')};\n  background-size: ${'10px 2px, 2px 10px, 10px 2px, 2px 10px, 10px 2px, 2px 10px, 10px 2px, 2px 10px'};\n  background-position: left top, left top, right top, right top, left bottom, left bottom, right bottom, right bottom;\n  background-repeat: no-repeat;\n}`)
+    const m = vi.shape.mark ?? { arm: 10, thickness: 2 }
+    const bar = `${m.arm}px ${m.thickness}px`, upright = `${m.thickness}px ${m.arm}px`
+    parts.push(`${scope} :focus-visible {\n  outline: none !important;\n  background-image: ${Array.from({ length: 8 }, () => `linear-gradient(${mark}, ${mark})`).join(', ')};\n  background-size: ${Array.from({ length: 2 }, () => `${bar}, ${upright}, ${bar}, ${upright}`).join(', ')};\n  background-position: left top, left top, right top, right top, left bottom, left bottom, right bottom, right bottom;\n  background-repeat: no-repeat;\n}`)
   }
   parts.push(`${scope} ::selection {\n  background: var(--sumi-gold);\n  color: var(--sumi-on-gold);\n}`)
   if (vi.type.label === 'mono-upper') {
@@ -742,16 +705,33 @@ const viRules = (scope: string, vi: SkinVI, p: Pal): string => {
   parts.push(`${scope} :is(.cr-btn, .cr-more-btn, .gs-primary, .skin-pick, .zv-controls button) {\n  border: 1px solid ${edge} !important;\n  box-shadow: inset 1px 1px 0 ${alpha('#ffffff', 0.5)}, inset -1px -1px 0 ${alpha('#000000', 0.22)} !important;\n}`)
   parts.push(`${scope} :is(input, textarea, .cr-prompt) {\n  border: 1px solid ${edge} !important;\n  box-shadow: inset 1px 1px 0 ${alpha('#000000', 0.35)}, inset -1px -1px 0 ${alpha('#ffffff', 0.45)} !important;\n}`)
   if (vi.surfaces) {
+    // The glass card is the theme's signature: the accent's brackets at its corners, as a
+    // background of its own, over the tint (shape.mark, 18×2 on Glass).
+    const brackets = (): string => {
+      const m = vi.shape.mark
+      if (!m) return ''
+      const bar = `${m.arm}px ${m.thickness}px`, upright = `${m.thickness}px ${m.arm}px`
+      const arm = `linear-gradient(${mark}, ${mark})`
+      const at = ['left top', 'right top', 'left bottom', 'right bottom'].flatMap((c) => [`${arm} ${c} / ${bar} no-repeat`, `${arm} ${c} / ${upright} no-repeat`])
+      return `${at.join(',\n    ')},\n    `
+    }
     const layer = (name: keyof NonNullable<SkinVI['surfaces']>, selectors: string): void => {
       const s = vi.surfaces?.[name]
       if (!s) return
-      parts.push(`${selectors} {\n  background: ${alpha(p.card, s.tint)} !important;\n  -webkit-backdrop-filter: blur(${s.blur}px) saturate(${s.saturate});\n  backdrop-filter: blur(${s.blur}px) saturate(${s.saturate});\n  border: 1px solid ${alpha('#ffffff', 0.18)} !important;\n}`)
+      const corners = name === 'card' ? brackets() : ''
+      const radius = vi.shape.square ? '' : `\n  border-radius: ${vi.shape.radius}px;`
+      parts.push(`${selectors} {\n  background: ${corners}${alpha(p.card, s.tint)} !important;\n  -webkit-backdrop-filter: blur(${s.blur}px) saturate(${s.saturate});\n  backdrop-filter: blur(${s.blur}px) saturate(${s.saturate});\n  border: 1px solid ${alpha('#ffffff', 0.18)} !important;${radius}\n}`)
     }
     layer('card', `${scope} .zv-fullview:is(.agent, .item) .zv-fv-card`)
     layer('sheet', `${scope} :is(.cr-sheet, .gs-sheet)`)
     layer('prompt', `${scope} .cr-prompt`)
     layer('menu', `${scope} :is(.cr-more-menu, .cr-tune-rail)`)
     parts.push(`@media (prefers-reduced-transparency: reduce) {\n${scope} :is(.cr-sheet, .gs-sheet, .cr-prompt, .zv-fv-card, .cr-more-menu, .cr-tune-rail) {\n  -webkit-backdrop-filter: none;\n  backdrop-filter: none;\n  background: var(--sumi-card) !important;\n}\n}`)
+  }
+  // A glass theme's terminal has no ground of its own: its words sit on the sheet's glass
+  // (google's cells are transparent; terminal-theme.ts · liveTerminalTheme lets them be).
+  if (vi.chrome.terminal === 'glass') {
+    parts.push(`${scope} :is(.zv-fullview, .lod-overlay) .popout-terminal {\n  background: transparent;\n}`)
   }
   return parts.join('\n\n')
 }
@@ -777,11 +757,10 @@ export const skinCss = (id: DrawnSkin): string => {
     `${scope} .lod-overlay .ctx-block.active {\n  background: var(--sumi-wash);\n}`
   ]
   if (look.glow) parts.push(`${scope} :is(${BIG_TYPE}) {\n  text-shadow: 0 0 12px ${look.glow};\n}`)
-  if (look.glass) parts.push(glassRules(scope, look.glass, first))
-  // Glass switches to this generator when its lane lands; POI is on it now.
+  // Every theme with a whole-app VI walks the one generator (shared/skins.ts · SkinVI).
   const vi = skinVI(id)
   if (id === 'poi') parts.push(poiRules(scope))
-  if (vi && id === 'poi') parts.push(viRules(scope, vi, first))
+  if (vi) parts.push(viRules(scope, vi, first))
   if (look.light && look.dark) {
     const night = paletteRules(`html:root[data-scheme='auto'][data-theme='${id}']`, look, look.dark, accent)
     parts.push(`@media (prefers-color-scheme: dark) {\n${night}\n}`)

@@ -53,7 +53,6 @@ func isSkinID(id string) bool {
 type skinLook struct {
 	Light, Dark         *skinPal
 	Display, Body, Glow string
-	Glass               *skinGlass
 	Texture             func(p skinPal) []skinLayer
 }
 

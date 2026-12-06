@@ -1,6 +1,7 @@
 import type { ITheme } from '@xterm/xterm'
 import type { ThemeName } from './color-scheme'
-import { isDrawnSkin, skinGlass, skinTerminal } from './skins/skin-look'
+import { isDrawnSkin, skinTerminal } from './skins/skin-look'
+import { skinVI } from '../../shared/skins'
 
 /* THE LIVE TERMINAL'S COLOURS. xterm draws on a canvas, so no stylesheet
    reaches it: each theme of the app names its palette here. */
@@ -104,5 +105,8 @@ export const terminalTheme = (theme: ThemeName, night: boolean): ITheme =>
  */
 export const liveTerminalTheme = (theme: ThemeName, night: boolean): { theme: ITheme; transparent: boolean } => {
   const palette = terminalTheme(theme, night)
-  return skinGlass(theme) ? { theme: { ...palette, background: 'rgba(0, 0, 0, 0)' }, transparent: true } : { theme: palette, transparent: false }
+  // The VI says what the terminal sits on (shared/skins.ts · SkinVI.chrome.terminal).
+  return skinVI(theme)?.chrome.terminal === 'glass'
+    ? { theme: { ...palette, background: 'rgba(0, 0, 0, 0)' }, transparent: true }
+    : { theme: palette, transparent: false }
 }
