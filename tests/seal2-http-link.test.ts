@@ -169,30 +169,44 @@ describe('the sealed carrier, sending up over a slow line', () => {
 // A page opening on a slow CPU (macos-latest, 2026-12-07 traces): eight requests' records were
 // sealed 11-70 ms after the first (5-14 ms apart), the gather window waited UP_GATHER_MS from the
 // first and caught one, and they left in eight POSTs; the Mac's inbox, answering in order, held
-// all eight answers for the slowest. Here the cipher is made that slow: every seal takes SEAL_MS.
+// all eight answers for the slowest. Here the cipher is made that slow: every seal waits SEAL_MS
+// first. That is a timer, so how long it really takes is the platform's (Windows rounds to ~15.6 ms:
+// 16 records took ~250 ms there, not 96, run 47710367323): the bounds below are computed from when
+// each record was really sealed, never from SEAL_MS.
 const SEAL_MS = 6
-const slowSession = (): ReturnType<typeof session> => {
+const slowSession = (): { session: ReturnType<typeof session>; sealedAt: number[] } => {
   const real = session()
-  return new Proxy(real, {
+  const sealedAt: number[] = []
+  const slow = new Proxy(real, {
     get(target, key) {
-      if (key === 'seal') return async (plain: Uint8Array) => (await settle(SEAL_MS), target.seal(plain))
+      if (key === 'seal') {
+        return async (plain: Uint8Array) => {
+          await settle(SEAL_MS)
+          const record = await target.seal(plain)
+          sealedAt.push(Date.now())
+          return record
+        }
+      }
       const value = Reflect.get(target, key)
       return typeof value === 'function' ? value.bind(target) : value
     }
   })
+  return { session: slow, sealedAt }
 }
 
 describe('a burst sealed slowly still leaves together', () => {
   it('a page opening (eight requests at once) waits for the rest still being sealed, up to UP_GATHER_MAX_MS', async () => {
     const line = slowLine()
-    link = runSeal2Link({ url, fetchFn: line.fetchFn, retryMs: 20 }, slowSession())
+    const slow = slowSession()
+    link = runSeal2Link({ url, fetchFn: line.fetchFn, retryMs: 20 }, slow.session)
     for (let n = 0; n < 8; n += 1) get(link, `/api/page-${n}`)
     await sealedAndGathered(link)
     const records = link.connection.stats().sent
-    // Each POST waits for what is still being sealed, up to UP_GATHER_MAX_MS: about one POST per
-    // UP_GATHER_MAX_MS of sealing, plus the last; never one per record.
-    const bound = Math.ceil((records * SEAL_MS) / UP_GATHER_MAX_MS) + 1
-    expect(line.ups.length, `POSTs: ${line.ups.length} for ${records} records sealed ${SEAL_MS} ms apart`).toBeLessThanOrEqual(bound)
+    // Each POST waits for what is still being sealed, up to UP_GATHER_MAX_MS from its first record:
+    // about one POST per UP_GATHER_MAX_MS of the sealing it really took, plus the last; never one per record.
+    const span = slow.sealedAt[slow.sealedAt.length - 1] - slow.sealedAt[0]
+    const bound = Math.ceil(span / UP_GATHER_MAX_MS) + 1
+    expect(line.ups.length, `POSTs: ${line.ups.length} for ${records} records sealed over ${span} ms`).toBeLessThanOrEqual(bound)
     expect(line.ups.length).toBeLessThan(records)
     inOrderOnce(seqsOn(line))
     expect(new Set(seqsOn(line)).size).toBe(records)
@@ -201,13 +215,14 @@ describe('a burst sealed slowly still leaves together', () => {
 
   it('never holds the first record past UP_GATHER_MAX_MS, however long the sealing goes on', async () => {
     const line = slowLine()
-    link = runSeal2Link({ url, fetchFn: line.fetchFn, retryMs: 20 }, slowSession())
-    const started = Date.now()
+    const slow = slowSession()
+    link = runSeal2Link({ url, fetchFn: line.fetchFn, retryMs: 20 }, slow.session)
     for (let n = 0; n < 40; n += 1) get(link, `/api/long-${n}`)
     await sealedAndGathered(link)
-    // Forty requests sealed one by one take ~240 ms here: the first POST leaves long before that.
-    const firstSealed = SEAL_MS
-    expect(line.ups[0].at - started, 'the first POST left this long after the first request').toBeLessThan(firstSealed + UP_GATHER_MAX_MS + 40)
+    // Forty requests sealed one by one take hundreds of ms: the first POST leaves long before that,
+    // UP_GATHER_MAX_MS after the first record was sealed (plus a timer's worth of slack).
+    const firstSealed = slow.sealedAt[0]
+    expect(line.ups[0].at - firstSealed, 'the first POST left this long after the first record was sealed').toBeLessThan(UP_GATHER_MAX_MS + 40)
     expect(line.ups.length).toBeGreaterThanOrEqual(2)
     inOrderOnce(seqsOn(line))
     for (const up of line.ups) up.answer(204)
