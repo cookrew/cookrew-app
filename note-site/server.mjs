@@ -9,13 +9,13 @@
 // the value and fires `change` in one step, so two agents never interleave.
 // Agents outside Cookrew use the same grammar over HTTP (POST /api/d/<slug>/op).
 //
-//   node note-site/server.mjs            PORT=5410 NOTE_DATA=note-site/data
+//   node note-site/start.mjs             PORT=5410 NOTE_DATA=note-site/data
 //
 // The standalone board needs no sign-in. Only the desktop daemon can offer Cloud Save.
 import { createServer } from 'node:http'
 import { mkdirSync, readFileSync, renameSync, writeFileSync, existsSync } from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
 import { applyOp, emptyDoc } from './board.mjs'
 import { agentRules } from './rules.mjs'
 import { snapshotOf, readSnapshot } from './local.mjs'
@@ -151,12 +151,4 @@ return createServer((req, res) => {
     else res.end()
   })
 })
-}
-
-if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
-  const port = Number(process.env.PORT ?? 5410)
-  const data = process.env.NOTE_DATA ?? path.join(here, 'data')
-  createLocalNoteServer({ data, browserOnly: process.env.NOTE_MODE === 'browser' }).listen(port, '127.0.0.1', () => {
-    console.log(`note on http://127.0.0.1:${port}/d/demo`)
-  })
 }
