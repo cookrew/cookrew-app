@@ -234,7 +234,13 @@ func (s *Store) railEdgeTab(c *ui.Context, k Ink, w, h float64) {
 	ws := s.railWorkspace()
 	ui.Row(c.Key("rail-tab")).Absolute().Left(float32(w-railTabW)).Top(float32(top)).Size(railTabW, railTabH).ZIndex(6).
 		Justify(ui.End).Focusable().Label("Open the pinned " + s.railName()).Tooltip("Open the pinned rail").
-		OnClick(func() { s.rail.sheet = ws }).Children(func() {
+		OnClick(func() {
+			// One sheet at a time on a phone: the pinned page takes the screen
+			// from a role's detail or review (role_sheet.go closes this one the
+			// other way, with s.rail.sheet = "").
+			s.roles.detail, s.roles.review = nil, nil
+			s.rail.sheet = ws
+		}).Children(func() {
 		ui.Column(c).Size(railTabFaceW, railTabH).Background(k.Card).Border(1, k.Hair2).Radius(12).
 			Shadow(0, 4, 12, 0, k.ShadowSm).AlignItems(ui.Center).Justify(ui.Center).Gap(6).PassThrough().Children(func() {
 			pinGlyph(c, k.Seal, 14, true)
