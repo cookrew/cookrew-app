@@ -131,7 +131,7 @@ func (s *Store) eventToastCard(c *ui.Context, k Ink, t *eventToast, showWs bool,
 	meta := eventMeta(metaOf)
 	// .spawn-toast in the ink: the card on its hairline (inset, so 11/13 in), radius 12, the lift.
 	card := ui.Row(c).Width(width).Padding(11, 13).Gap(10).AlignItems(ui.Start).Background(k.Card).Radius(k.R(12)).InsetShadow(0, 0, 0, 1, k.Hair2).
-		Shadow(0, 1, 2, 0, ui.RGB(40, 30, 15).Alpha(.06)).Shadow(0, 10, 28, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(.1))).
+		Shadow(0, 1, 2, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(.06))).Shadow(0, 10, 28, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(.1))).
 		Key(fmt.Sprint("toast-", t.key)).Label("Dismiss").OnClick(func() { s.dismissToast(t.key) })
 	if t.leaving {
 		card.Opacity(0.4)

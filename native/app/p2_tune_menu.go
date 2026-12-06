@@ -57,7 +57,7 @@ func (s *Store) p2TuneMenu(c *ui.Context, k Ink, harness string, x, bottom float
 		ui.Box(c).Height(2) // its margin's 2 under it
 	}
 	ui.Column(c).Absolute().Left(x).Bottom(bottom).MinWidth(170).Padding(4).Radius(k.R(10)).Background(k.Card).
-		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 10, 30, 0, ui.RGB(40, 30, 15).Alpha(0.16)).
+		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 10, 30, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(0.16))).
 		Key("tune-menu").Label("The new agent's model and effort").Children(func() {
 		first := true
 		if merged {

@@ -15,7 +15,7 @@ import (
 // in the serif, its first line, two rules. ×N when others share it.
 func (s *Store) p2BigThumb(c *ui.Context, k Ink, t thing) ui.Element {
 	const w, h = 168, 108
-	return ui.Box(c).Size(w, h).Radius(k.R(8)).Shadow(0, 6, 18, 0, k.Shadow).Children(func() {
+	return ui.Box(c).Size(w, h).Radius(k.R(8)).Shadow(0, 6, 18, 0, k.shadow(k.Shadow)).Children(func() {
 		if t.Kind == "note" {
 			line := ""
 			if card := s.itemCard(t.ID); card != nil {

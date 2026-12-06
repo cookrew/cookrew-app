@@ -22,7 +22,7 @@ func gkPanel(c *ui.Context, k Ink, w, h float32, label string, dismiss func(), b
 		panel := ui.Column(c).Width(width).MaxHeight(min(h*.9, 760)).Padding(14).Gap(10).Background(k.Card).
 			Border(1, k.Hair2).Radius(k.R(12)).Attach(ui.AnchorCenter, ui.AnchorCenter).OnClick(func() {}).
 			Role(ui.RoleDialog).Label(label)
-		gsLift(panel).Children(func() { body(width - 28) })
+		gsLift(k, panel).Children(func() { body(width - 28) })
 	})
 }
 
@@ -54,7 +54,7 @@ func gkChip(c *ui.Context, k Ink, label string, sel bool, click func()) ui.Eleme
 		ch.Background(k.Gold)
 	}
 	if click != nil && sel {
-		ch.Shadow(1.5, 1.5, 0, 0, k.Seal)
+		ch.Shadow(1.5, 1.5, 0, 0, k.shadow(k.Seal))
 	}
 	if click != nil {
 		ch.OnClick(click)
@@ -161,7 +161,7 @@ func gkRail(c *ui.Context, k Ink, steps []walkStep) {
 				case "done":
 					tick.Background(k.Moss)
 				case "now":
-					tick.Background(k.Gold).Shadow(0, 0, 0, 3, k.GoldSoft)
+					tick.Background(k.Gold).Shadow(0, 0, 0, 3, k.shadow(k.GoldSoft))
 				case "skip":
 					tick.Background(ui.Transparent).BorderColor(k.Dim).BorderStyle(ui.BorderDashed)
 				}

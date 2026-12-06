@@ -131,7 +131,7 @@ func (s *Store) magpieSwitches(c *ui.Context, k Ink, w float32, installed bool) 
 			pinned := slices.Contains(g.live.Pinned, name)
 			off := g.liveBusy || blocked || pinned
 			row := ui.Row(c).Width(w).Gap(10).AlignItems(ui.Start).Key("guide-switch-" + name).Label(label).Children(func() {
-				p1Checkbox(c, checked, off)
+				p1Checkbox(c, k, checked, off)
 				ui.Column(c).Width(w - 23).Children(func() {
 					ui.Text(c, label).Font(Mono).FontSize(13).LineHeight(1.45).TextColor(k.Ink).Wrap().Width(w - 23)
 					// MyGo sets mono a pixel lower in its line than Chrome: drawn one up.
@@ -177,8 +177,8 @@ var p1Tick, _ = ui.ParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" view
 
 // p1Checkbox is Chrome's own checkbox at 13px: 3 down, accent blue with a white
 // tick when on, white in a grey 1px line when off; dimmed when it cannot change.
-func p1Checkbox(c *ui.Context, on, disabled bool) {
-	b := ui.Box(c).Size(13, 13).Margin(3, 0, 0, 0).Radius(2)
+func p1Checkbox(c *ui.Context, k Ink, on, disabled bool) {
+	b := ui.Box(c).Size(13, 13).Margin(3, 0, 0, 0).Radius(k.R(2))
 	if on {
 		b.Background(ui.Hex("#0075ff")).Children(func() { ui.Image(c, p1Tick).Size(13, 13) })
 	} else {

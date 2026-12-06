@@ -120,8 +120,8 @@ func (s *Store) p1MetricsPanel(c *ui.Context, k Ink, m *p1Metrics, w, h float32)
 	ph = min(ph, fixed+timelineH)
 
 	ui.Box(c).Absolute().Left(0).Top(0).Size(w, h).ZIndex(120).Background(k.Scrim).OnClick(closeIt).Children(func() {
-		ui.Column(c).Width(pw).Height(ph).Padding(15).Gap(10).Background(k.Card).Radius(12).InsetShadow(0, 0, 0, 1, k.Hair2).
-			Shadow(0, 1, 2, 0, k.ShadowSm).Shadow(0, 10, 28, 0, k.Shadow).
+		ui.Column(c).Width(pw).Height(ph).Padding(15).Gap(10).Background(k.Card).Radius(k.R(12)).InsetShadow(0, 0, 0, 1, k.Hair2).
+			Shadow(0, 1, 2, 0, k.shadow(k.ShadowSm)).Shadow(0, 10, 28, 0, k.shadow(k.Shadow)).
 			Attach(ui.AnchorCenter, ui.AnchorCenter).OnClick(func() {}).Label("Activity").Children(func() {
 			// .tf-head: the search mark, the serif title, the count at the right, ✕.
 			ui.Row(c).Width(inner).Height(30).Gap(8).AlignItems(ui.Center).Children(func() {
@@ -134,7 +134,7 @@ func (s *Store) p1MetricsPanel(c *ui.Context, k Ink, m *p1Metrics, w, h float32)
 				ui.Box(c).Grow(1).Margin(0, 4, 0, 0).AlignItems(ui.End).Children(func() {
 					ui.Text(c, count).Font(Mono).FontSize(11).TextColor(k.Muted).NoWrap()
 				})
-				ui.Box(c).Size(30, 30).Radius(5).Background(k.Card).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center).
+				ui.Box(c).Size(30, 30).Radius(k.R(5)).Background(k.Card).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center).
 					Label("Close").OnClick(closeIt).Children(func() { CrGlyph(c, "close", k.Ink, 12) })
 			})
 			if m.truncated {

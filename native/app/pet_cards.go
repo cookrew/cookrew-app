@@ -151,7 +151,7 @@ func (s *Store) petOwners() map[string][]string {
 
 // petCardButton is .cr-pet-card-open / -x.
 func petCardButton(c *ui.Context, k Ink, word string, w float32) ui.Element {
-	b := ui.Box(c).Height(24).Padding(0, 8).Border(1.5, k.Rule).Radius(6).Background(k.Paper).AlignItems(ui.Center).Justify(ui.Center)
+	b := ui.Box(c).Height(24).Padding(0, 8).Border(1.5, k.Rule).Radius(k.R(6)).Background(k.Paper).AlignItems(ui.Center).Justify(ui.Center)
 	if w > 0 {
 		b.Width(w).Padding(0)
 	}
@@ -174,7 +174,7 @@ func (s *Store) itemPetCard(c *ui.Context, k Ink, it itemFace, crew map[string]F
 		}
 	}
 	ui.Row(c).FillWidth().Gap(9).AlignItems(ui.Center).Children(func() {
-		seal := ui.Box(c).Size(26, 26).Radius(13).AlignItems(ui.Center).Justify(ui.Center)
+		seal := ui.Box(c).Size(26, 26).Radius(k.R(13)).AlignItems(ui.Center).Justify(ui.Center)
 		if it.Kind == "browser" {
 			seal.Background(tintOf(it.ID)).Children(func() {
 				ui.Text(c, it.Initial).Font(Mono).FontSize(12).FontWeight(700).TextColor(k.Card)
@@ -218,7 +218,7 @@ func (s *Store) itemPetCard(c *ui.Context, k Ink, it itemFace, crew map[string]F
 		}
 		ui.Text(c, line).Font(Mono).FontSize(11.5).TextColor(k.InkSoft).SingleLine().Tooltip(it.Line)
 	} else if body := jsTrim(it.Body); body != "" {
-		ui.Text(c, body).Font(Mono).FontSize(12).LineHeight(1.45).TextColor(k.NoteText).Padding(9, 11).Radius(10).Background(k.Note).FillWidth()
+		ui.Text(c, body).Font(Mono).FontSize(12).LineHeight(1.45).TextColor(k.NoteText).Padding(9, 11).Radius(k.R(10)).Background(k.Note).FillWidth()
 	}
 	if len(users) > 0 {
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {

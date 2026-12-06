@@ -99,7 +99,7 @@ func (s *Store) m17ExternalButton(c *ui.Context, k Ink, raw string) ui.Element {
 	if href == "" {
 		edge, ink = ui.RGBA(255, 255, 255, 0.24), ui.RGBA(255, 255, 255, 0.5)
 	}
-	b := ui.Box(c).Size(30, 30).Radius(6).Border(1, edge).Background(ui.RGBA(0, 0, 0, 0.55)).AlignItems(ui.Center).Justify(ui.Center)
+	b := ui.Box(c).Size(30, 30).Radius(k.R(6)).Border(1, edge).Background(ui.RGBA(0, 0, 0, 0.55)).AlignItems(ui.Center).Justify(ui.Center)
 	return b.Key("browser-external").Label(label).Tooltip(label).Children(func() {
 		CrGlyph(c, "external", ink, 14)
 	}).OnClick(func() {

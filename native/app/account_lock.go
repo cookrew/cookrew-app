@@ -149,8 +149,8 @@ func (s *Store) lockScreen(c *ui.Context, k Ink, w, h float32) {
 		inner := cw - 48
 		// .cr-acct-lockcard, re-dressed by the ink theme: a paper card that lifts,
 		// 26/24 in, its parts 12 apart and centred.
-		ui.Column(c).Width(cw).Padding(26, 24).Gap(12).AlignItems(ui.Center).Background(k.Card).Border(1, k.Hair2).Radius(12).
-			Shadow(0, 1, 2, 0, k.ShadowSm).Shadow(0, 10, 28, 0, k.Shadow).
+		ui.Column(c).Width(cw).Padding(26, 24).Gap(12).AlignItems(ui.Center).Background(k.Card).Border(1, k.Hair2).Radius(k.R(12)).
+			Shadow(0, 1, 2, 0, k.shadow(k.ShadowSm)).Shadow(0, 10, 28, 0, k.shadow(k.Shadow)).
 			Label(lit("LockScreen.tsx", "Cookrew is locked")).Children(func() {
 			a.sheetAvatar.draw(c, k, status.AccountFace, 44)
 			p1Title(c, k, "@"+strings.ToUpper(status.Username))

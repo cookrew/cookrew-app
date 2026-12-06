@@ -12,7 +12,7 @@ func p3WsFrame(c *ui.Context, k Ink, w, h, width float32, label string, closeIt 
 	width = min(width, w-32)
 	h -= HeaderH
 	ui.Box(c).Absolute().Left(0).Top(HeaderH).Size(w, h).ZIndex(105).Background(ui.RGB(16, 13, 8).Alpha(.55)).OnClick(closeIt).Children(func() {
-		gsLift(ui.Column(c).Width(width).MaxHeight(h-32).Padding(12).Gap(8).Background(k.Card).Border(1, k.Hair2).Radius(k.R(12))).
+		gsLift(k, ui.Column(c).Width(width).MaxHeight(h-32).Padding(12).Gap(8).Background(k.Card).Border(1, k.Hair2).Radius(k.R(12))).
 			Attach(ui.AnchorCenter, ui.AnchorCenter).OnClick(func() {}).Role(ui.RoleDialog).Label(label).Children(func() {
 			body(width - 26)
 		})

@@ -66,7 +66,7 @@ func p1PassEmpty(_, _ float32, _ ui.Rect) bool { return false }
 func (s *Store) p1DeckPreview(c *ui.Context, k Ink, crew []FleetAgent, card deckCard, sw, sh float64) {
 	f := func(v float64) float32 { return float32(v) }
 	a := s.crewAgent(crew, card.id)
-	At(ui.Box(c).Size(f(sw), f(sh)).Background(k.Card).Radius(16).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 14, 40, 0, k.Shadow).Clip().Children(func() {
+	At(ui.Box(c).Size(f(sw), f(sh)).Background(k.Card).Radius(k.R(16)).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 14, 40, 0, k.shadow(k.Shadow)).Clip().Children(func() {
 		s.p1DeckGrip(c, card.key, f(sw), f(sh))
 		// .zv-fv-head's rule under the head.
 		At(ui.Box(c).Size(f(sw-2), 1).Background(k.Hair2), 1, 65)

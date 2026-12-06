@@ -51,7 +51,7 @@ func HarnessGlyph(c *ui.Context, preset string, size float32) bool {
 	if src == nil {
 		return false
 	}
-	ui.Image(c, src).Size(size, size).Radius(4)
+	ui.Image(c, src).Size(size, size).Radius(4) // round: harness logo, kept round in every theme
 	return true
 }
 
@@ -99,7 +99,7 @@ func (s *Store) promptFaceView(c *ui.Context, k Ink, key string) ui.Element {
 		}
 	}
 	face.Children(func() {
-		ring := ui.Box(c).Size(30, 30).Radius(15).Absolute().Left(2).Top(2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		ring := ui.Box(c).Size(30, 30).Radius(k.R(15)).Absolute().Left(2).Top(2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			if to != "" {
 				r := rowOf(rows, to)
 				s.agentFace(c, k, to, HarnessOf(r.Preset), r.Status, r.Orch, 24, "small")
@@ -125,7 +125,7 @@ func (s *Store) promptFaceView(c *ui.Context, k Ink, key string) ui.Element {
 		}
 		// A seal dot: words wait in its draft.
 		if draft && !dropping {
-			ui.Box(c).Size(8, 8).Radius(4).Background(k.Seal).Shadow(0, 0, 0, 1.5, k.Card).Absolute().Right(-1).Top(-1)
+			ui.Box(c).Size(8, 8).Radius(k.R(4)).Background(k.Seal).Shadow(0, 0, 0, 1.5, k.shadow(k.Card)).Absolute().Right(-1).Top(-1)
 		} else {
 			steadyGap(c)
 		}
@@ -156,8 +156,8 @@ func (s *Store) promptFaceView(c *ui.Context, k Ink, key string) ui.Element {
 			word, tail = "Reply to", "· click, or press"
 		}
 		// face-tip.ts · tipPlace: its right edge on the face's, 12 (TIP_GAP) above it.
-		tipRow := ui.Row(c).Absolute().Right(0).Top(-12-25).Height(25).Padding(5, 8, 5, 9).Gap(5).Radius(7).Background(k.Ink).
-			Shadow(0, 10, 28, 0, ui.RGB(40, 30, 15).Alpha(0.1)).Key(key + "-tip").Label(tip).PassThrough()
+		tipRow := ui.Row(c).Absolute().Right(0).Top(-12-25).Height(25).Padding(5, 8, 5, 9).Gap(5).Radius(k.R(7)).Background(k.Ink).
+			Shadow(0, 10, 28, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(0.1))).Key(key + "-tip").Label(tip).PassThrough()
 		tipRow.Children(func() {
 			// MyGo sets the mono line 1 px and the serif 2 px lower than Chrome: lifted, their room kept.
 			ui.Text(c, word).Font(Mono).FontSize(11).LineHeight(1.3).LetterSpacing(0.22).TextColor(k.Card).NoWrap().Margin(-1, 0, 1, 0)

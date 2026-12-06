@@ -37,7 +37,7 @@ func p1SheetFrameHead(c *ui.Context, k Ink, w, h, width, headH float32, label st
 	}
 	ui.Box(c).Absolute().Left(0).Top(0).Size(w, h).ZIndex(113).Background(k.Scrim).OnClick(scrim).Children(func() {
 		ui.Column(c).Width(pw).MaxHeight(h*0.9).Padding(22, 24).Background(k.Card).Border(1, k.Hair2).Radius(k.R(12)).
-			Shadow(0, 1, 2, 0, ui.RGB(40, 30, 15).Alpha(.06)).Shadow(0, 10, 28, 0, ui.RGB(40, 30, 15).Alpha(.1)).
+			Shadow(0, 1, 2, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(.06))).Shadow(0, 10, 28, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(.1))).
 			Attach(ui.AnchorCenter, ui.AnchorCenter).OnClick(func() {}).Label(label).Children(func() {
 			// .gs-sheet-head aligns its h2 and the x on their baselines: 27 tall at least.
 			if head != nil {
@@ -83,7 +83,7 @@ func p1Btn(c *ui.Context, k Ink, label, tone string, disabled bool, do func()) u
 	}
 	switch tone {
 	case "primary":
-		b = ui.Row(c).Height(29).Padding(0, 10).AlignItems(ui.Center).Background(k.Gold).Border(2, k.Rule).Shadow(2, 2, 0, 0, k.Rule).Label(label).Children(func() { text(k.Ink, true) })
+		b = ui.Row(c).Height(29).Padding(0, 10).AlignItems(ui.Center).Background(k.Gold).Border(2, k.Rule).Shadow(2, 2, 0, 0, k.shadow(k.Rule)).Label(label).Children(func() { text(k.Ink, true) })
 	case "ghost":
 		b = ui.Row(c).Height(29).Padding(0, 10).AlignItems(ui.Center).Background(k.Card).Border(2, k.Rule).Label(label).Children(func() { text(k.InkSoft, false) })
 	default:

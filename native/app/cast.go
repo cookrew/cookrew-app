@@ -333,7 +333,7 @@ func (v *castView) viewWith(c *ui.Context, k Ink, label string, w, h float32, ac
 		// page's own input handler takes every press on its box (as the renderer's buttons stop
 		// the pointer reaching the page's handlers), so inside it they never got a click.
 		ui.Row(c).Absolute().Right(8).Bottom(8).Gap(6).AlignItems(ui.Center).ZIndex(3).Children(func() {
-			v.p3FrameKeys(c)
+			v.p3FrameKeys(c, k)
 			if actions != nil {
 				actions()
 			}

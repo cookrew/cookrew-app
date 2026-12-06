@@ -153,7 +153,7 @@ func (s *Store) p1MetricsFilters(c *ui.Context, k Ink, m *p1Metrics, w float32, 
 				// .metrics-seg .cr-chip.amber's edge is --line, which the ink theme's
 				// rule already is: the chosen range looks like the others.
 				line := k.Rule
-				ui.Box(c).Height(18).Padding(0, 6).Radius(4).Background(k.Paper2).Border(1, line).Justify(ui.Center).
+				ui.Box(c).Height(18).Padding(0, 6).Radius(k.R(4)).Background(k.Paper2).Border(1, line).Justify(ui.Center).
 					Label(label).OnClick(func() {
 					if m.rng != r {
 						m.rng = r

@@ -138,7 +138,7 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 			s.stateWord(c, head, a, status)
 		}), 73, 10)
 		s.fullTools(c, head, a, sw)
-		At(ui.Box(c).Size(22, 22).Radius(min(11, bodyRadius)).Background(head.Card).Border(1, head.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		At(ui.Box(c).Size(22, 22).Radius(k.R(min(11, bodyRadius))).Background(head.Card).Border(1, head.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			ui.Text(c, "×").Font(Mono).FontSize(14).TextColor(head.Muted)
 		}), sw-31, 9).Key("full-del").Label("Remove " + a.Name).OnClick(func() { s.closing, s.closeErr = a.ID, "" })
 
@@ -171,7 +171,7 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 		}
 		// Files dragged over the body show the drop hint over all of it, and a drop attaches them
 		// (p2_drop_hint.go). dropHeld stands in for a drag held over it (the Tester only drops).
-		body := ui.Box(c).Size(bw, bh).Radius(bodyRadius).Clip()
+		body := ui.Box(c).Size(bw, bh).Radius(k.R(bodyRadius)).Clip()
 		served := s.p2ServedOf(a.ID) != nil
 		over := body.FileDragOver() || s.deep.dropHeld
 		if files := body.DroppedFiles(); files != nil && !served {

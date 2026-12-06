@@ -160,7 +160,7 @@ func (s *Store) newPasswordView(c *ui.Context, k Ink, w float32, sec *securityCa
 	// shadow — 12/14 in, 14 under it (the security card below).
 	// 12/14 in the CSS; 11/13 here, because MyGo's box puts the border's own
 	// pixel inside the padding and the renderer's does not.
-	ui.Box(c).Width(w).Margin(0, 0, 14, 0).Padding(11, 14, 13, 14).Background(k.Card).Border(2, k.Rule).Shadow(3, 3, 0, 0, k.Rule).
+	ui.Box(c).Width(w).Margin(0, 0, 14, 0).Padding(11, 14, 13, 14).Background(k.Card).Border(2, k.Rule).Shadow(3, 3, 0, 0, k.shadow(k.Rule)).
 		Label(lit("NewPasswordCard.tsx", "Set a new password")).Children(func() {
 		inner := w - 32
 		// The caption is .cr-acct-cardhead: pixel 11, 700, .06em.

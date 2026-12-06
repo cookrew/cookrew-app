@@ -87,7 +87,7 @@ func chip(c *ui.Context, k Ink, text string, violet bool) {
 
 func browserGlyph(c *ui.Context, k Ink, w, h float32) ui.Element {
 	return ui.Box(c).Size(w, h).Background(k.Paper).Border(1.5, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-		ui.Icon(c, IconOf("fv-browser")).Size(18, 18).TextColor(k.Dim)
+		k.Glyph(c, "fv-browser", k.Dim, 18)
 	})
 }
 
@@ -101,7 +101,7 @@ func (s *Store) browserRow(c *ui.Context, k Ink, card Card, workspaceName, query
 	ui.Row(c).FillWidth().Padding(6, 8).Gap(9).AlignItems(ui.Start).Background(k.Paper2).Radius(k.R(4)).
 		Key("browser-row-" + card.ID).Label(card.Name).OnClick(open).Children(func() {
 		ui.Box(c).Size(28, 28).Radius(k.R(4)).Background(k.Paper3).Border(1.5, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			ui.Icon(c, IconOf("fv-browser")).Size(15, 15).TextColor(k.Ink)
+			k.Glyph(c, "fv-browser", k.Ink, 15)
 		})
 		ui.Column(c).Grow(1).MinWidth(0).Gap(5).Children(func() {
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
@@ -166,13 +166,13 @@ func (s *Store) browserRow(c *ui.Context, k Ink, card Card, workspaceName, query
 // the card as a part, for the views that place it.
 func (s *Store) browserNode(c *ui.Context, k Ink, card Card, w, h float32, mini bool, open func()) ui.Element {
 	if mini {
-		return ui.Box(c).Size(w, h).Background(k.Card).Border(2, k.Rule).Shadow(3, 3, 0, 0, k.Rule).Padding(8).AlignItems(ui.Center).Justify(ui.Center).
+		return ui.Box(c).Size(w, h).Background(k.Card).Border(2, k.Rule).Shadow(3, 3, 0, 0, k.shadow(k.Rule)).Padding(8).AlignItems(ui.Center).Justify(ui.Center).
 			Key("browser-node-" + card.ID).Label(card.Name).OnClick(open).Children(func() {
 			ui.Text(c, card.Name).Font(Mono).FontSize(10).LetterSpacing(.04).TextColor(k.Ink).TextAlign(ui.Center).MaxLines(5)
 		})
 	}
 	tabs := len(browserTabs(card))
-	return ui.Column(c).Size(w, h).Background(k.Card).Border(2, k.Rule).Shadow(3, 3, 0, 0, k.Rule).Clip().Key("browser-node-" + card.ID).Children(func() {
+	return ui.Column(c).Size(w, h).Background(k.Card).Border(2, k.Rule).Shadow(3, 3, 0, 0, k.shadow(k.Rule)).Clip().Key("browser-node-" + card.ID).Children(func() {
 		// The head: dot, name, open-in-browser, the address, ✕ (BrowserNode.tsx).
 		ui.Row(c).FillWidth().Height(30).Padding(6, 10).Gap(7).AlignItems(ui.Center).Background(k.Paper2).Children(func() {
 			ui.Box(c).Size(8, 8).Radius(k.R(4)).Background(k.Violet).Border(1.5, k.Rule)

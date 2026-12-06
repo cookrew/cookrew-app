@@ -241,7 +241,7 @@ func (s *Store) accountWorkspacesView(c *ui.Context, k Ink, w float32) {
 			s.refreshAccount()
 		})
 	}).Children(func() {
-		ui.Box(c).Size(13, 13).Border(1, k.Rule).Radius(2).Background(k.Paper).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		ui.Box(c).Size(13, 13).Border(1, k.Rule).Radius(k.R(2)).Background(k.Paper).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			if status.WorkspacesReachable {
 				ui.Text(c, "✓").Font(Sans).FontSize(10).TextColor(k.Ink)
 			}

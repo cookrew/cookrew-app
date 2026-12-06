@@ -272,14 +272,14 @@ func (s *Store) p6RoomLine(c *ui.Context, k Ink, msg source.RoomMessage, inner f
 	if msg.Author.Role == "agent" {
 		ui.Row(c).Gap(8).AlignItems(ui.Start).Children(func() {
 			ui.Box(c).Size(30, 30).Radius(k.R(15)).Background(k.Paper).Border(1, k.Hair2)
-			ui.Box(c).MaxWidth(inner-38-56).Padding(9, 12).Background(k.Paper).Border(1, k.Hair2).Radius(4, 16, 16, 16).Children(func() {
+			ui.Box(c).MaxWidth(inner-38-56).Padding(9, 12).Background(k.Paper).Border(1, k.Hair2).Radius(k.R(4), k.R(16), k.R(16), k.R(16)).Children(func() {
 				p1BodyLift(ui.Text(c, msg.Text).Font(Sans).FontSize(13.5).FixedLineHeight(20.25).TextColor(k.Ink).Wrap().MaxWidth(inner-38-56-26), 13.5, 20.25)
 			})
 		})
 		return
 	}
 	ui.Row(c).Width(inner).Justify(ui.End).Children(func() {
-		ui.Column(c).MaxWidth(inner*0.8).Padding(8, 12).Background(k.GoldSoft).Radius(16, 16, 4, 16).Children(func() {
+		ui.Column(c).MaxWidth(inner*0.8).Padding(8, 12).Background(k.GoldSoft).Radius(k.R(16), k.R(16), k.R(4), k.R(16)).Children(func() {
 			ui.Row(c).Gap(5).AlignItems(ui.Center).Margin(0, 0, 2, 0).Children(func() {
 				p7RoomAvatar(c, k, msg.Author.Username, 16, false, false)
 				ui.Text(c, "@"+msg.Author.Username).Font(Mono).FontSize(11).LineHeight(1.3).TextColor(k.Muted).NoWrap().Translate(0, -1)

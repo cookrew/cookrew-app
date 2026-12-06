@@ -83,7 +83,7 @@ const m17ButtonGap = 4
 
 // m17HitlButton is one round button as a card's × is drawn.
 func m17HitlButton(c *ui.Context, k Ink, look m17ButtonLook, glyph, label, key string, tap func()) {
-	el := ui.Box(c).Size(look.size, look.size).Radius(look.radius).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+	el := ui.Box(c).Size(look.size, look.size).Radius(k.R(look.radius)).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 		t := ui.Text(c, glyph).Font(Mono).FontSize(look.font).TextColor(k.Muted)
 		if look.lift != 0 {
 			t.LineHeight(1).Translate(0, -look.lift)

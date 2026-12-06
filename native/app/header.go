@@ -47,7 +47,7 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 				} else {
 					steadyGap(c)
 				}
-				ui.Icon(c, IconOf("device")).Size(13, 13).TextColor(btn)
+				k.Glyph(c, "device", btn, 13)
 				ui.Text(c, s.machineName()).Font("Arial, Helvetica, sans-serif").FontSize(13.333).TextColor(btn).NoWrap()
 			}).Key("route-device").OnClick(func() { s.goStop(StopDevices) })
 			if ws := s.routeWorkspace(); ws != nil {
@@ -84,14 +84,14 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 		}
 		ui.Row(c).Absolute().Right(searchRight).Top(10).Size(210, 28).Padding(0, 6, 0, 8).Gap(6).AlignItems(ui.Center).
 			Background(k.Card).Radius(k.R(6)).Border(1, k.Rule).Label("Search the board").OnClick(s.openBoard).Children(func() {
-			ui.Icon(c, IconOf("search")).Size(14, 14).TextColor(k.Muted)
+			k.Glyph(c, "search", k.Muted, 14)
 			ui.Box(c).Size(128, 26).Clip().Children(func() {
 				ui.Text(c, "Search agents, browsers, notes").Font(k.face()).FontSize(14).Italic().TextColor(k.Muted).NoWrap().MarginY(4)
 			})
 			ui.Spacer(c)
 			if n := s.needsYouHere(); n > 0 {
 				ui.Text(c, fmt.Sprint(n)).Font(Mono).FontSize(10).FontWeight(700).TextColor(k.Card).
-					Size(16, 16).TextAlign(ui.Center).LineHeight(1.6).Background(k.Wait).Radius(8)
+					Size(16, 16).TextAlign(ui.Center).LineHeight(1.6).Background(k.Wait).Radius(k.R(8))
 			}
 			ui.Text(c, "/").Font(Mono).FontSize(10).TextColor(k.Muted).Size(18, 17).TextAlign(ui.Center).
 				LineHeight(1.6).Background(k.Paper2).Radius(k.R(3)).Border(1, k.Hair2)
@@ -101,7 +101,7 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 			moreBg = k.GoldSoft
 		}
 		ui.Box(c).Absolute().Right(16).Top(10).Size(30, 28).Background(moreBg).Radius(k.R(6)).Border(1, k.Rule).Children(func() {
-			At(ui.Icon(c, IconOf("more")).Size(14, 14).TextColor(k.Ink), 7, 6)
+			At(k.Glyph(c, "more", k.Ink, 14), 7, 6)
 			s.moreUpdateDot(c, k)
 		}).Label(s.moreButtonLabel()).OnClick(func() {
 			if s.wall != nil {
@@ -158,7 +158,7 @@ func (s *Store) p7RemoteRouteSteps(c *ui.Context, k Ink, in *p7RemoteRoute, btn 
 		} else {
 			steadyGap(c)
 		}
-		ui.Icon(c, IconOf("device")).Size(13, 13).TextColor(btn)
+		k.Glyph(c, "device", btn, 13)
 		ui.Text(c, in.device).Font("Arial, Helvetica, sans-serif").FontSize(13.333).TextColor(k.SealText).NoWrap()
 	})
 	if in.workspace == "" {

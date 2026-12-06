@@ -302,7 +302,7 @@ func (s *Store) translationStrip(c *ui.Context, k Ink, agent string, w float32, 
 	}
 	button := func(word string) {
 		// .cr-btn.sm, as the full view's other buttons (p2OpenTerminal).
-		ui.Box(c).Height(20).Padding(0, 8).Background(k.Card).Border(1, k.Rule).Radius(5).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		ui.Box(c).Height(20).Padding(0, 8).Background(k.Card).Border(1, k.Rule).Radius(k.R(5)).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			ui.Text(c, word).Font(Mono).FontSize(8.5).LetterSpacing(0.68).TextColor(k.Ink).Translate(0, -1) // MyGo's mono sits a pixel low
 		}).Key("tr-" + strings.ToLower(word)).Label(word).OnClick(t.clear)
 	}
@@ -347,7 +347,7 @@ func (s *Store) fullTranslateRows(c *ui.Context, k Ink) {
 	// header.css · .cr-zoom-translate: 2 8 2 2 in, gap 9; its TranslateButton a bare 30×22 .cr-btn sm icon
 	// (lit while a translation shows), then the label in the menu's capitals.
 	row := ui.Row(c).FillWidth().MinHeight(32).Padding(2, 8, 2, 2).Gap(9).AlignItems(ui.Center).Key("more-translate").Label(title).Children(func() {
-		box := ui.Box(c).Size(30, 22).Radius(4).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		box := ui.Box(c).Size(30, 22).Radius(k.R(4)).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			deepGlyph(c, translateSVG, k.Ink, 13)
 		})
 		if t.showing != nil {

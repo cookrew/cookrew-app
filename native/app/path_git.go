@@ -73,7 +73,7 @@ func gitChip(c *ui.Context, k Ink, git *source.GitInfo, onCream ...bool) {
 				fg, bg = k.InkSoft, k.Paper2
 				size, icon, h, padX = 9, 9, 16, 6 // 5 in, on its 1px edge (the CSS's 1.5 at ×1)
 			}
-			pill := ui.Row(c).Height(h).Padding(0, padX).Gap(3).Radius(5).Background(bg).AlignItems(ui.Center).MaxWidth(140).Shrink(1).MinWidth(0).
+			pill := ui.Row(c).Height(h).Padding(0, padX).Gap(3).Radius(k.R(5)).Background(bg).AlignItems(ui.Center).MaxWidth(140).Shrink(1).MinWidth(0).
 				Label(git.Branch)
 			if cream {
 				pill.InsetShadow(0, 0, 0, 1, k.Hair2)
@@ -88,7 +88,7 @@ func gitChip(c *ui.Context, k Ink, git *source.GitInfo, onCream ...bool) {
 			if cream {
 				d, fill = 6, k.SealText
 			}
-			ui.Box(c).Size(d, d).Radius(d/2).Background(fill).InsetShadow(0, 0, 0, 1, k.Ink).Shrink(0).Label("Uncommitted changes")
+			ui.Box(c).Size(d, d).Radius(k.R(d/2)).Background(fill).InsetShadow(0, 0, 0, 1, k.Ink).Shrink(0).Label("Uncommitted changes")
 		}
 		if git.Ahead > 0 || git.Behind > 0 {
 			size := float32(9)

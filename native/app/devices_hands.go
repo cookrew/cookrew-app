@@ -292,8 +292,8 @@ func (s *Store) dvFace(c *ui.Context, m *Machine, ws *FleetWorkspace, a FleetAge
 		s.dv.inRing[key] = true
 		s.dv.ring = append(s.dv.ring, p)
 	}
-	el := ui.Box(c).Size(size, size).Radius(size / 2).Key("dv-face-" + a.ID).
-		Label(a.Name + ", " + StatusWord(status) + ", on " + m.nameOf())
+	el := ui.Box(c).Size(size, size).Radius(size / 2).Key("dv-face-" + a.ID). // round: avatar artwork (logo), kept round in every theme
+											Label(a.Name + ", " + StatusWord(status) + ", on " + m.nameOf())
 	if m.Local {
 		el.Label(a.Name + ", " + StatusWord(status) + ", in " + ws.Name)
 	}

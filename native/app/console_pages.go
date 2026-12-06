@@ -10,7 +10,7 @@ import (
 // The console's pages (ConsoleShell.tsx, ConsoleDevicesView.tsx), console.css's sizes.
 
 func cdPrimary(c *ui.Context, k Ink, label string, disabled bool, click func()) ui.Element {
-	b := ui.Box(c).Height(40).Padding(0, 18).Radius(999).Background(k.Gold).AlignItems(ui.Center).Justify(ui.Center).
+	b := ui.Box(c).Height(40).Padding(0, 18).Radius(k.R(999)).Background(k.Gold).AlignItems(ui.Center).Justify(ui.Center).
 		Label(label).Disabled(disabled).Children(func() {
 		ui.Text(c, label).Font(k.face()).FontSize(14).FontWeight(600).TextColor(k.OnGold).NoWrap()
 	})
@@ -105,7 +105,7 @@ func (a *ConsoleApp) devicesPage(c *ui.Context, k Ink, view console.View, notice
 			if notice != "" {
 				pad(func() {
 					// console.css · .cd-notice: the words and a quiet ×, a finger's height.
-					ui.Row(c).FillWidth().Padding(10, 14).Gap(12).Radius(10).Border(1, k.Hair2).Background(k.Card).AlignItems(ui.Center).Children(func() {
+					ui.Row(c).FillWidth().Padding(10, 14).Gap(12).Radius(k.R(10)).Border(1, k.Hair2).Background(k.Card).AlignItems(ui.Center).Children(func() {
 						ui.Text(c, notice).Font(k.face()).FontSize(14).LineHeight(1.45).TextColor(k.Ink).Wrap().Grow(1)
 						cdQuiet(c, k, "×", false, a.C.Runtime.DismissNotice).Label("Dismiss").Key("cd-dismiss")
 					})
@@ -151,7 +151,7 @@ func (a *ConsoleApp) devicesPage(c *ui.Context, k Ink, view console.View, notice
 					}
 					// console.css · .cd-canvas .cd-opening: a pill above the bar, centred.
 					ui.Row(c).Absolute().Left(0).Right(0).Bottom(28 + 72).Justify(ui.Center).ZIndex(45).PassThrough().Children(func() {
-						ui.Box(c).Padding(6, 14).Radius(999).Border(1, k.Hair2).Background(k.Card).Shadow(0, 1, 2, 0, k.ShadowSm).Shadow(0, 10, 28, 0, k.Shadow).
+						ui.Box(c).Padding(6, 14).Radius(k.R(999)).Border(1, k.Hair2).Background(k.Card).Shadow(0, 1, 2, 0, k.shadow(k.ShadowSm)).Shadow(0, 10, 28, 0, k.shadow(k.Shadow)).
 							Label("Opening " + name + "…").Children(func() {
 							ui.Text(c, "Opening "+name+"…").Font(k.face()).FontSize(14).LineHeight(1.45).TextColor(k.InkSoft).NoWrap()
 						})
@@ -171,7 +171,7 @@ func (a *ConsoleApp) devicesPage(c *ui.Context, k Ink, view console.View, notice
 
 // gateCard is ConsoleDevicesView.tsx · Gate.
 func (a *ConsoleApp) gateCard(c *ui.Context, k Ink, g console.GateState, wants string) {
-	ui.Column(c).FillWidth().Padding(16, 18).Radius(12).Border(1, k.Hair2).Background(k.Card).Shadow(0, 1, 2, 0, k.ShadowSm).Shadow(0, 10, 28, 0, k.Shadow).
+	ui.Column(c).FillWidth().Padding(16, 18).Radius(k.R(12)).Border(1, k.Hair2).Background(k.Card).Shadow(0, 1, 2, 0, k.shadow(k.ShadowSm)).Shadow(0, 10, 28, 0, k.shadow(k.Shadow)).
 		Label("Prove it is you").Children(func() {
 		opens := ""
 		if wants != "" {
@@ -206,14 +206,14 @@ func (a *ConsoleApp) topBar(c *ui.Context, k Ink, w float32, username string) {
 	ui.Box(c).Size(w, HeaderH).Background(k.Paper).Children(func() {
 		ui.Box(c).Absolute().Left(0).Right(0).Bottom(0).Height(1).Background(k.Hair2)
 		At(ui.Icon(c, IconOf("mark")).Size(20, 25).TextColor(k.Ink).Label("Cookrew"), 16, 11.5)
-		At(ui.Row(c).Height(23).Padding(0, 9).Gap(6).AlignItems(ui.Center).Background(k.Card).Radius(6).Border(1, k.Hair2).Label("Route").Children(func() {
-			ui.Icon(c, IconOf("device")).Size(13, 13).TextColor(k.Ink)
+		At(ui.Row(c).Height(23).Padding(0, 9).Gap(6).AlignItems(ui.Center).Background(k.Card).Radius(k.R(6)).Border(1, k.Hair2).Label("Route").Children(func() {
+			k.Glyph(c, "device", k.Ink, 13)
 			ui.Text(c, "Devices").Font("Arial, Helvetica, sans-serif").FontSize(13.333).TextColor(k.Ink).NoWrap()
 		}), 48, 12.5)
 		// The app's avatar, in a finger's box: the console holds its own controls to 40px.
 		ui.Box(c).Absolute().Right(12).Top(4).Size(40, 40).AlignItems(ui.Center).Justify(ui.Center).
 			Label("Account @" + username).Key("cd-acct").OnClick(func() { a.toggleMenu() }).Children(func() {
-			ui.Box(c).Size(24, 24).Radius(12).Background(k.Gold).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			ui.Box(c).Size(24, 24).Radius(k.R(12)).Background(k.Gold).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 				ui.Text(c, consoleInitials(username)).Font(Mono).FontSize(10).FontWeight(600).TextColor(k.Ink)
 			})
 		})
@@ -242,7 +242,7 @@ func (a *ConsoleApp) accountMenu(c *ui.Context, k Ink, username string) {
 	ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).PassThrough().OnClick(a.closeMenu)
 	// console.css · .cd-acct-menu: under the avatar, at least 200 wide, a grid of what it holds.
 	ui.Column(c).Absolute().Right(16).Top(44).MinWidth(200).MaxWidth(288).Padding(10, 14).Gap(2).AlignItems(ui.Start).
-		Radius(12).Border(1, k.Hair2).Background(k.Card).Shadow(0, 1, 2, 0, k.ShadowSm).Shadow(0, 10, 28, 0, k.Shadow).ZIndex(60).
+		Radius(12).Border(1, k.Hair2).Background(k.Card).Shadow(0, 1, 2, 0, k.shadow(k.ShadowSm)).Shadow(0, 10, 28, 0, k.shadow(k.Shadow)).ZIndex(60).
 		Label("@" + username).Children(func() {
 		// 4/6 in the renderer; MyGo sets this serif 2 px lower than Chrome does.
 		ui.Box(c).Padding(2, 0, 8, 0).Children(func() {

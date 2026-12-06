@@ -132,7 +132,7 @@ func newDeviceDialog(c *ui.Context, k Ink, w, h float32, dismiss func(), body fu
 		OnClick(func() {}).Children(func() {
 		// The dialog's 16 and 2px rule, the sheet's own 4 above and 2 below (new-sheet.css).
 		ui.Column(c).Width(width).Padding(16+2+4, 16+2+4, 16+2+2, 16+2+4).Gap(10).Background(k.Card).InsetShadow(0, 0, 0, 2, k.Rule).Radius(k.R(8)).
-			Shadow(4, 4, 0, 0, ui.RGB(45, 42, 32).Alpha(.18)).Label("New device").OnClick(func() {}).
+			Shadow(4, 4, 0, 0, k.shadow(ui.RGB(45, 42, 32).Alpha(.18))).Label("New device").OnClick(func() {}).
 			Children(func() { body(inner) })
 	})
 }
