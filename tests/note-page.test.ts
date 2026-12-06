@@ -39,8 +39,7 @@ describe('a page an agent can drive', () => {
 
   it('gives agents their own rules page, fetched where they can read it', () => {
     expect(page).toContain('id="agent-rules"')
-    expect(page).toContain('fetch(`/d/${doc}/agents.txt`)')
-    expect(page).toContain("$('agent-rules').textContent = text")
+    expect(page).toContain("$('agent-rules').textContent = agentRules(")
     expect(page).toContain('rel = \'alternate\'')
   })
 
@@ -61,6 +60,8 @@ describe('a page an agent can drive', () => {
     for (const attr of ['data-line="${l.id}"', 'data-status="${l.status}"', 'data-claim="${esc(l.claim', 'data-lane="${esc(l.lane)}"']) {
       expect(page).toContain(attr)
     }
+    expect(page).toContain('data-use-target data-use-label="${label}"')
+    expect(page).toContain('id="act-${l.id}" data-input="${l.id}" data-use-label="${label}"')
   })
 
   it('offers nothing that only a pointer can find', () => {

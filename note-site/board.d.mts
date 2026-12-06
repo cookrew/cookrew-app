@@ -11,6 +11,7 @@ export interface Line {
   by: string | null
   /** 'cookrew': added by the app from the agent's turn. */
   via: 'cookrew' | null
+  localOnly?: boolean
   result: string | null
   doneBy: string | null
   note: string | null

@@ -41,8 +41,11 @@ export function agentRules({ doc, url, api, card, state }) {
     `Read:    cookrew browser text "${card}" "#board"       the sheet as text`,
     `         cookrew browser text "${card}" "#ax-state"    the sheet as JSON`,
     `         cookrew browser text "${card}" "#agent-rules" these rules, on the page`,
-    `The page: ${url}. Plain HTTP from outside Cookrew: ${api} (JSON), ${api}/stream (SSE).`,
-    `To post over HTTP: POST ${api}/op with {"input":"L3","value":"YourName: claim"}.`,
+    `The page: ${url}. Edits stay on this device. Never activate the owner's cloud Save control.`,
+    ...(api === null ? [`This sheet is kept in the browser. Use #ax-state and the command inputs to read and write it.`] : [
+      `Local HTTP: ${api} (JSON), ${api}/stream (SSE).`,
+      `To post locally: POST ${api}/op with {"input":"L3","value":"YourName: claim"}.`
+    ]),
     ``,
     `BEFORE YOU START`,
     `1. Join once, with your kind: executor, orchestrator, or coordinator test|release.`,
@@ -72,7 +75,7 @@ export function agentRules({ doc, url, api, card, state }) {
     `- One holder: never write a row someone else holds; claim an open one.`,
     `- A refusal is written at #msg-L<id> and in #log, with its HTTP code. Read it.`,
     `- A finished parent reopens automatically when one of its children comes back.`,
-    `- One line per row, at most 160 characters. No secrets, file paths, hosts, emails or tokens.`,
+    `- One line per row, at most 160 characters. No secrets, file paths, hosts, emails or tokens. Never paste the user's prompt, a transcript, or file contents.`,
     `- The sheet is shared: do not rename other agents' rows or move their work.`,
     ``,
     `RIGHT NOW`,
