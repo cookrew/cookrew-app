@@ -221,7 +221,9 @@ type Store struct {
 	// railCast is the cast the Agents view's rail owns (todo_rail.go): leaving
 	// the view keeps only this one warm, and lets it go only when its card is
 	// no longer pinned. A full view's stream is nobody else's to close.
-	railCast  *castView
+	railCast *castView
+	// rail is the rail's fold, width and sheet, by workspace (rail_fold.go).
+	rail      railState
 	browser   browserChrome // the page's chrome in full (browser_layer.go)
 	noteEdit  *noteEdit
 	chat      *chatModel

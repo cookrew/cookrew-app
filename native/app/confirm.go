@@ -97,10 +97,13 @@ func (s *Store) confirmClose(c *ui.Context, k Ink, ww, wh float32) {
 			s.closing, s.closeErr = "", ""
 		}
 	}
-	if c.Shortcut(0, ui.KeyEscape) {
-		cancel()
-	}
-	ui.Box(c).Absolute().Left(0).Top(0).Size(ww, wh).ZIndex(100).Background(k.Scrim).Key("close-scrim").OnClick(cancel).Children(func() {
+	// The sheet is MODAL (note-qa round 1): the focus moves into it and Tab goes
+	// round its own buttons, so no key reaches what is behind the scrim (a pin
+	// Tab used to find, that Space then toggled). Its shortcuts are built inside it.
+	ui.Box(c).Absolute().Left(0).Top(0).Size(ww, wh).ZIndex(100).Background(k.Scrim).Key("close-scrim").Modal().OnClick(cancel).Children(func() {
+		if c.Shortcut(0, ui.KeyEscape) {
+			cancel()
+		}
 		h := float32(152)
 		if s.closeErr != "" {
 			h += 26
@@ -127,7 +130,7 @@ func (s *Store) confirmClose(c *ui.Context, k Ink, ww, wh float32) {
 					ui.Box(c).Height(27).Padding(0, 10).Radius(6).Background(bg).Border(1, border).AlignItems(ui.Center).Justify(ui.Center).
 						Opacity(map[bool]float32{true: 0.6, false: 1}[s.closeBusy]).Children(func() {
 						ui.Text(c, Caps(label)).Font(Mono).FontSize(9.5).LetterSpacing(0.76).TextColor(fg).NoWrap()
-					}).Key("close-" + label).Label(label).OnClick(do)
+					}).Key("close-" + label).Focusable().Label(label).OnClick(do)
 				}
 				button("Cancel", false, cancel)
 				button(p.confirm, true, func() { s.removeAgent(closing) })

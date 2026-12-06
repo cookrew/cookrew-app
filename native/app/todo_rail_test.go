@@ -68,12 +68,13 @@ func TestPinnedCardTakesTheAgentsRail(t *testing.T) {
 		writePNG(t, "/tmp/todo-rail-shots/2-pinned.png", tt.Image())
 	}
 
-	// A window too narrow for both shows the crew alone.
+	// A window too narrow for both shows the crew alone, the pinned page a tab on its edge (rail_fold.go).
 	tt.SetSize(1000, 760)
 	tt.Frame()
 	if railUp(tt) {
 		t.Errorf("a rail that leaves the crew a phone's width: %q", tt.Texts())
 	}
+	railButton(t, tt, railStripLabel)
 }
 
 func TestPinnedNoteActionsReceiveCoordinateClicks(t *testing.T) {

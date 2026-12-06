@@ -34,6 +34,8 @@ type artsState struct {
 	fl artFloats
 	// railFront is the pinned browser tapped live in the Agents view's rail (pin.go · railSections), "" for the first.
 	railFront string
+	// pinErr is why the Mac refused pinErrFor's pin, for its own full view to say (item.go).
+	pinErr, pinErrFor string
 	// opening is a browser card made for a file (media_open.go), opened once the workspace has it.
 	opening   string
 	openingAt time.Time

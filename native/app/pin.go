@@ -14,6 +14,8 @@ import (
 
 const (
 	pinSize = 22
+	// pinTapMin is a pin's press target where a finger presses it (a phone): 44 pt.
+	pinTapMin = 44
 
 	// railNoteH is a pinned note's height in a rail it shares with a live page.
 	railNoteH = 220
@@ -30,9 +32,13 @@ func (s *Store) setPinned(id string, on bool) {
 		return
 	}
 	st := &s.deep.arts
+	if st.pinErrFor == id {
+		st.pinErr, st.pinErrFor = "", "" // asked again: the old refusal is over
+	}
 	nodes, ok := s.src.(source.Nodes)
 	if !ok || s.ctx == nil {
 		st.err, st.errAgent = "This build cannot pin a card.", s.full
+		st.pinErr, st.pinErrFor = st.err, id
 		return
 	}
 	was := card.Pinned
@@ -64,7 +70,9 @@ func (s *Store) setPinned(id string, on bool) {
 				verb = "unpinned"
 			}
 			st.err, st.errAgent = "That card could not be "+verb+": "+err.Error(), s.full
-			s.Err = st.err // the Agents view has no artifacts column to say it in
+			// Its full view says it under its head (item.go); the Agents view has no artifacts column to say it in.
+			st.pinErr, st.pinErrFor = st.err, id
+			s.Err = st.err
 		})
 	}()
 }

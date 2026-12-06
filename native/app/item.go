@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"net/url"
 	"strings"
 	"time"
@@ -26,6 +27,9 @@ func (s *Store) openItem(id string) {
 	s.closeCast()
 	s.noteEdit = nil
 	s.browser.full = false
+	if st := &s.deep.arts; st.pinErrFor != id {
+		st.pinErr, st.pinErrFor = "", "" // a refusal is said where it was asked, then let go
+	}
 	s.openFull("")
 	s.item, s.card = id, ""
 	if id != "" {
@@ -102,8 +106,9 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 	const pinSpace = pinSize + 4
 	pinX, ownerX := sw-g.del[0]-pinSpace, sw-g.owner[0]-pinSpace
 	textW := sw - g.who[0] - 120
-	if n := len(t.owners); n > 0 {
-		textW = min(textW, ownerX-float64(n-1)*30-g.who[0]-4)
+	faces, more := itemHeadFaces(len(t.owners), ownerX-g.who[0]-4)
+	if slots := faces + min(more, 1); slots > 0 {
+		textW = min(textW, ownerX-float64(slots-1)*itemFaceStep-g.who[0]-4)
 	}
 	f := func(v float64) float32 { return float32(v) }
 
@@ -123,13 +128,29 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 			ui.Text(c, t.Title).Font(Serif).FontSize(f(g.title)).FontWeight(600).LetterSpacing(f(g.title * 0.01)).LineHeight(1.15).TextColor(k.Ink).SingleLine().Width(f(max(0, textW)))
 			ui.Text(c, Caps(line)).Font(Mono).FontSize(f(g.line)).LetterSpacing(f(g.line * 0.1)).LineHeight(1.2).TextColor(k.Muted).SingleLine().Width(f(max(0, textW)))
 		}), g.who[0], g.who[1]) // .zv-fv-who sits at 10; MyGo sets the serif and mono 3 lower in their line boxes
-		for i, o := range t.owners {
+		for i, o := range t.owners[:faces] {
 			a := byID[o]
 			At(ui.Box(c).Size(26, 26).Radius(13).Children(func() {
 				s.inkFace(c, FaceOf(a.ID, a.Harness, InkStatus(a.Phase), a.Orch, "mini"), 26, InkStatus(a.Phase))
-			}).Label("Used by "+a.Name).OnClick(func() { s.openFull(a.ID) }), ownerX-float64(i)*30, g.owner[1])
+			}).Label("Used by "+a.Name).OnClick(func() { s.openFull(a.ID) }), ownerX-float64(i)*itemFaceStep, g.owner[1])
+		}
+		if more > 0 {
+			// The rest as a count, where the next face would stand.
+			label := fmt.Sprintf("Used by %d more", more)
+			At(ui.Box(c.Key("item-owners-more")).Size(26, 26).Radius(13).Background(k.Paper).Border(1, k.Hair2).
+				AlignItems(ui.Center).Justify(ui.Center).Label(label).Tooltip(label).Children(func() {
+				ui.Text(c, fmt.Sprintf("+%d", more)).Font(Mono).FontSize(10).FontWeight(600).TextColor(k.InkSoft).NoWrap()
+			}), ownerX-float64(faces)*itemFaceStep, g.owner[1])
 		}
 		At(s.pinButton(c, k, "item-pin-"+t.ID, t.ID, t.Title).Background(k.Card).Border(1, k.Hair2).Radius(pinSize/2), pinX, g.del[1])
+		// A pin the Mac refused says why in a band under the head; the body moves down for it.
+		band := 0.0
+		if st := s.deep.arts; st.pinErr != "" && st.pinErrFor == t.ID {
+			band = itemPinErrH
+			At(ui.Text(c, st.pinErr).Font(Mono).FontSize(11).LineHeight(1.3).TextColor(k.Wait).SingleLine().Width(f(sw-2*g.face[0])).
+				Key("item-pin-error").Label(st.pinErr).Tooltip(st.pinErr), g.face[0], g.rule+5)
+			ui.Box(c).Absolute().Left(0).Top(f(g.rule+band)).Size(f(sw), 1).Background(k.Hair2)
+		}
 		// No "open in a real browser" here: BrowserLayer.tsx hands that to the mobile frame's
 		// actions and the canvas card's corner (BrowserNode), never this sheet's head.
 		At(ui.Box(c).Size(22, 22).Radius(11).Background(k.Card).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
@@ -137,7 +158,7 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 		}), sw-g.del[0], g.del[1]).Key("item-del").Label("Remove " + t.Title).OnClick(func() { s.closing, s.closeErr = t.ID, "" })
 		ui.Box(c).Absolute().Left(0).Top(f(g.rule)).Size(f(sw), 1).Background(k.Hair2).ZIndex(1) // the head's own bottom edge (.zv-fv-head), over the body's first row
 
-		body := f(sh - g.rule - 1)
+		body := f(sh - g.rule - 1 - band)
 		At(ui.Box(c).Size(f(sw), body).Children(func() {
 			if t.Kind == "note" {
 				s.noteBody(c, k, t, card, f(sw), body)
@@ -151,10 +172,10 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 					if ww, _ := c.Size(); ww <= p6NarrowW {
 						head = 44.4
 					}
-					s.p2ReplicaRect(t.ID, ui.Rect{X: float32(insetX), Y: float32(insetY + g.rule + 1 + float64(head)), W: f(sw), H: body - head})
+					s.p2ReplicaRect(t.ID, ui.Rect{X: float32(insetX), Y: float32(insetY + g.rule + 1 + band + float64(head)), W: f(sw), H: body - head})
 				}
 			}
-		}), 0, g.rule+1)
+		}), 0, g.rule+1+band)
 	}), insetX, insetY).Key("item-sheet")
 
 	// On a phone the way back is the header's (zoom.css · max-width 700: the full view's
@@ -245,6 +266,31 @@ func (s *Store) itemPagerAt(c *ui.Context, k Ink, ids []string, things map[strin
 			arrow("›", "Next", 1)
 		}
 	}), w/2-span/2, y)
+}
+
+// The head's holders: a face every itemFaceStep leftwards from the pin, at
+// most itemFacesMax and a "+N" for the rest, fewer where the name would keep
+// less than itemTitleMin (a phone's 320 with six holders; note-qa round 1).
+const (
+	// itemPinErrH is the band under the head that says why a pin was refused.
+	itemPinErrH   = 24.0
+	itemFaceStep  = 30.0
+	itemFacesMax  = 3
+	itemTitleMin  = 88.0
+	itemSlotsMost = itemFacesMax + 1
+)
+
+// itemHeadFaces is how many of n holders show their face and how many the
+// count stands for, with room between the name's left and the first face's right.
+func itemHeadFaces(n int, room float64) (faces, more int) {
+	if n <= 0 {
+		return 0, 0
+	}
+	slots := max(1, min(itemSlotsMost, 1+int((room-itemTitleMin)/itemFaceStep)))
+	if n <= slots {
+		return n, 0
+	}
+	return slots - 1, n - (slots - 1)
 }
 
 // p6ItemHead is where the sheet's head puts its parts, inside its 1 px border:
