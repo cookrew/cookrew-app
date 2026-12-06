@@ -50,17 +50,19 @@ export const CENTER_OF = (selector: string): string => `(() => {
   const el = (${selectorFor(selector)}) || (${byText(selector)})
   if (!el) return null
   const r = el.getBoundingClientRect()
+  // A page may name what an action holds: the nearest [data-use-target] is the
+  // thing outlined (a TODO's whole row, not its command input) and its
+  // data-use-label is what the cursor's chip says ("L3 · Fix the login").
+  const target = el.closest('[data-use-target]')
+  const own = target ? (target.getAttribute('data-use-label') || '').replace(/\\s+/g, ' ').trim() : ''
+  const b = own ? target.getBoundingClientRect() : r
   const id = el.id ? '#' + el.id : ''
   const words = (el.getAttribute('aria-label') || el.getAttribute('placeholder') || el.innerText || el.value || '').replace(/\\s+/g, ' ').trim()
-  // A page can name the thing an action lands on for the cursor chip: the
-  // sheet sets data-use-label="L5 · <task>" on a row's command, so the chip
-  // says the row, not "input#act-L5".
-  const named = el.getAttribute('data-use-label')
-  const label = (named || (el.tagName.toLowerCase() + id + (words ? ' "' + words.slice(0, 32) + '"' : ''))).slice(0, ${LABEL_MAX})
+  const label = (own || (el.tagName.toLowerCase() + id + (words ? ' "' + words.slice(0, 32) + '"' : ''))).slice(0, ${LABEL_MAX})
   return {
     x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2), w: innerWidth, h: innerHeight,
-    box: { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) },
-    label
+    box: { x: Math.round(b.x), y: Math.round(b.y), width: Math.round(b.width), height: Math.round(b.height) },
+    label, own: !!own
   }
 })()`
 
@@ -369,7 +371,7 @@ export class HeadlessBrowserCommandEngine {
   /** The cursor for a DOM action: the element's centre. Best effort — a miss never blocks the action. */
   private async signalAt(instance: BrowserInstance, card: string, agent: string, verb: string, selector: string | undefined): Promise<void> {
     if (!this.deps.onUse || !selector) return
-    type Center = { x: number; y: number; w: number; h: number; box?: UseSignal['box']; label?: string }
+    type Center = { x: number; y: number; w: number; h: number; box?: UseSignal['box']; label?: string; own?: boolean }
     const at = await instance.evaluate(CENTER_OF(selector)).then(
       (value) => (value ?? null) as Center | null,
       () => null
@@ -383,6 +385,7 @@ export class HeadlessBrowserCommandEngine {
       viewport: at ? { width: at.w, height: at.h } : null,
       box: at?.box ?? null,
       label: at?.label ?? null,
+      ...(at?.own ? { own: true } : {}),
       at: (this.deps.now ?? Date.now)()
     })
   }
