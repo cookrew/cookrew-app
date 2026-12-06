@@ -39,3 +39,9 @@ require (
 	golang.org/x/sys v0.48.0 // indirect
 	golang.org/x/text v0.43.0 // indirect
 )
+
+// MyGo v0.10.0 with egoist/mygo#2952 backported (branch backport/v0.10.0-glyphs):
+// large paths painted before text, as the crew's light, filled the coverage
+// atlas and the glyphs after them showed as gaps. Drop this once a MyGo release
+// that Cookrew moves to has #2952; app/crew_light_glyphs_test.go fails without it.
+replace github.com/egoist/mygo => github.com/anvztor/mygo v0.10.1-0.20261206155745-57a7e1ce7720
