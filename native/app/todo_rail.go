@@ -17,10 +17,9 @@ import (
 // unpinning are pin.go's.
 //
 // NO FRAME (owner, 2026-12-06: "至少把外框什么都去掉"): a pinned artifact is
-// the page itself, edge to edge. There is no head bar, no paper band, no title
-// and no host line; only two small controls float in the top-right corner (⤢
-// and the unpin), and the rail keeps one hairline against the crew. A note or
-// a waiting browser fills the same way: the thumb, tappable for live.
+// the page itself. Two small controls sit beside it along the crew edge so
+// the full page, including its corners, takes input. The rail keeps one
+// hairline against the crew. A waiting browser shows its tappable thumb.
 //
 // No pinned card: the Agents view is as it was. The crew keeps its desk
 // layout: the rail stands only where the crew left of it is still wider than
@@ -28,9 +27,13 @@ import (
 // TODO(phone): a phone gets no rail in this pass.
 
 const (
-	todoRailMin   = 360.0
-	todoRailMax   = 560.0
-	todoRailShare = 0.4
+	todoRailMin      = 360.0
+	todoRailMax      = 560.0
+	todoRailShare    = 0.4
+	railControlSize  = 24
+	railControlInset = 4
+	railControlGap   = 4
+	railControlsSpan = 2*railControlSize + railControlGap + 2*railControlInset
 )
 
 // pinnedCards is the open workspace's pinned browsers and notes in the canvas's
@@ -70,8 +73,7 @@ func (s *Store) todoRailW(w float64) float64 {
 	return rw
 }
 
-// todoRail draws the rail in the stage's right rw, from x: a hairline at its
-// left edge, and each section: its head over its body.
+// todoRail draws the pinned sections in the stage's right rw, from x.
 func (s *Store) todoRail(c *ui.Context, k Ink, x, rw, h float64) {
 	sections := railSections(s.pinnedCards(), s.deep.arts.railFront, float32(h))
 	if len(sections) == 0 {
@@ -94,48 +96,52 @@ func (s *Store) todoRail(c *ui.Context, k Ink, x, rw, h float64) {
 	})
 }
 
-// railSection is one pinned card: its head, then its live page, its thumb (a browser waiting its turn: a tap
-// makes it the live one), or its note.
+// railSection shows a note, a live page or a thumb beside its controls.
 func (s *Store) railSection(c *ui.Context, k Ink, sec railSection, t thing, w float32) {
-	card := sec.card
-	body := sec.h
-	if body <= 0 {
+	card, h := sec.card, sec.h
+	if h <= 0 {
 		return
 	}
-	at := func(e ui.Element) { At(e, 0, 0) }
-	switch {
-	case card.Kind == "note":
-		at(ui.Box(c).Size(w, body).Clip().Children(func() { s.noteBodyIn(c, k, t, card, w, body, false) }))
-	case sec.live:
-		active := activeBrowserTab(*card)
-		v := s.castFor(card.ID, active.ID)
-		at(ui.Box(c).Size(w, body).Children(func() {
-			v.viewWith(c, k, t.Title+"'s page", w, body, func() { s.m17ExternalButton(c, k, active.URL) })
-		}))
-	default:
-		at(ui.Box(c.Key("rail-wake-"+card.ID)).Size(w, body).AlignItems(ui.Center).Justify(ui.Center).
-			Label("Show " + t.Title + " live here").Tooltip("Show its page here").
-			OnClick(func() { s.deep.arts.railFront = card.ID }).Children(func() {
-			s.p2BigThumb(c, k, t)
-		}))
-	}
-	s.railControls(c, k, card, t, w)
+	gutter := s.railControls(c, k, card, t.Title, h)
+	bodyW := w - gutter
+	At(ui.Box(c).Size(bodyW, h).Clip().Children(func() {
+		switch {
+		case card.Kind == "note":
+			s.noteBodyIn(c, k, t, card, bodyW, h, false)
+		case sec.live:
+			active := activeBrowserTab(*card)
+			v := s.castFor(card.ID, active.ID)
+			v.viewWith(c, k, t.Title+"'s page", bodyW, h, func() { s.m17ExternalButton(c, k, active.URL) })
+		default:
+			ui.Box(c.Key("rail-wake-"+card.ID)).Size(bodyW, h).AlignItems(ui.Center).Justify(ui.Center).
+				Label("Show " + t.Title + " live here").Tooltip("Show its page here").
+				OnClick(func() { s.deep.arts.railFront = card.ID }).Children(func() {
+				s.p2BigThumb(c, k, t)
+			})
+		}
+	}), float64(gutter), 0)
 	// The hairline between sections, and none under the foot's.
 	ui.Box(c).Absolute().Left(0).Bottom(0).Size(w, 1).Background(k.Hair2).PassThrough()
 }
 
-// railControls floats a section's two controls over its top-right corner: ⤢
-// to open it in full, and the filled pin that takes it out of the rail. No
-// bar behind them: the page is edge to edge.
-func (s *Store) railControls(c *ui.Context, k Ink, card *Card, t thing, w float32) {
-	ui.Row(c).Absolute().Left(w - 54).Top(6).Gap(4).Children(func() {
-		ui.Box(c.Key("rail-full-"+card.ID)).Size(22, 22).Radius(6).AlignItems(ui.Center).Justify(ui.Center).
-			Background(withAlpha(k.Card, 0.78)).Label("Open " + t.Title + " in full").Tooltip("Open it in full").
+// railControls returns the width it reserves beside the artifact. Short
+// sections put the buttons side by side so both stay within the section.
+func (s *Store) railControls(c *ui.Context, k Ink, card *Card, title string, h float32) float32 {
+	controls := ui.Column(c)
+	width := float32(railControlSize + 2*railControlInset)
+	if h < railControlsSpan {
+		controls.Row()
+		width = railControlsSpan
+	}
+	controls.Absolute().Left(0).Top(0).Width(width).Padding(railControlInset).Gap(railControlGap).Children(func() {
+		ui.Box(c.Key("rail-full-"+card.ID)).Size(railControlSize, railControlSize).Radius(6).
+			AlignItems(ui.Center).Justify(ui.Center).Focusable().Label("Open " + title + " in full").Tooltip("Open it in full").
 			OnClick(func() { s.openItem(card.ID) }).Children(func() {
 			ui.Text(c, "⤢").Font(Mono).FontSize(13).LineHeight(1).TextColor(k.InkSoft).PassThrough()
 		})
-		s.pinButton(c, k, "rail-pin-"+card.ID, card.ID, t.Title)
+		s.pinButton(c, k, "rail-pin-"+card.ID, card.ID, title).Size(railControlSize, railControlSize).Focusable()
 	})
+	return width
 }
 
 // leaveTodoRail ends the rail's streams when the Agents view is left: nothing else shows them.

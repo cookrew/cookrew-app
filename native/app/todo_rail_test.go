@@ -2,6 +2,7 @@ package app
 
 import (
 	"os"
+	"slices"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -72,6 +73,145 @@ func TestPinnedCardTakesTheAgentsRail(t *testing.T) {
 	if railUp(tt) {
 		t.Errorf("a rail that leaves the crew a phone's width: %q", tt.Texts())
 	}
+}
+
+func TestPinnedNoteActionsReceiveCoordinateClicks(t *testing.T) {
+	for _, tc := range []struct {
+		action  string
+		receipt string
+	}{
+		{action: "Files", receipt: "Home"},
+		{action: "OPEN HERE", receipt: "Heading İ"},
+	} {
+		t.Run(tc.action, func(t *testing.T) {
+			s, _, tt, settle := runTeams(t)
+			tt.SetSize(1440, 900)
+			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+			pinCard(t, s, "rr-note")
+			s.goStop(StopAgents)
+			settle()
+
+			r := railTarget(t, tt, tc.action)
+			if button, ok := tt.AccessByRole(ui.RoleButton, tc.action); !ok || !button.Focusable {
+				t.Errorf("%q is not a focusable button", tc.action)
+			}
+			// Click within the right edge of the action using the real hit test.
+			x, y := r.X+r.W-2, r.Y+r.H/2
+			tt.ClickAt(x, y)
+			settle()
+			if !tt.HasText(tc.receipt) {
+				t.Fatalf("click %q at (%.1f, %.1f) did not show %q", tc.action, x, y, tc.receipt)
+			}
+		})
+	}
+}
+
+func TestPinnedRailControlsReceiveCoordinateClicks(t *testing.T) {
+	s, src, pump, cancel := deepStore(t)
+	defer cancel()
+	pinCard(t, s, "rr-note")
+	tt := ui.NewTester(s.View, 1440, 900)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	tt.Frame()
+	tt.Frame()
+
+	expand := railTarget(t, tt, "Open release-checklist in full")
+	tt.ClickAt(expand.X+expand.W/2, expand.Y+expand.H/2)
+	if s.item != "rr-note" || s.stop != StopArtifacts {
+		t.Fatalf("expand opened item %q at stop %v", s.item, s.stop)
+	}
+	s.openItem("")
+	s.goStop(StopAgents)
+	tt.Frame()
+	tt.Frame()
+
+	unpin := railTarget(t, tt, "Unpin release-checklist")
+	tt.ClickAt(unpin.X+unpin.W/2, unpin.Y+unpin.H/2)
+	if s.itemCard("rr-note").Pinned || railUp(tt) {
+		t.Fatal("unpin left the note pinned in the rail")
+	}
+	pump("the unpin update", func() bool {
+		pinned, ok := lastPinPatch(src.accountSource, "rr-note")
+		return ok && !pinned
+	})
+}
+
+func TestPinnedRailControlsAcceptKeyboardInShortSection(t *testing.T) {
+	s, _, _, cancel := deepStore(t)
+	defer cancel()
+	pinCard(t, s, "rr-note")
+	const width, height = 520, 45
+	tt := ui.NewTester(func(c *ui.Context) {
+		s.todoRail(c, InkOf("ink", false), 0, width, height)
+	}, width, height)
+	tt.Frame()
+
+	const expand, unpin = "Open release-checklist in full", "Unpin release-checklist"
+	for _, action := range []string{expand, unpin} {
+		button, ok := tt.AccessByRole(ui.RoleButton, action)
+		if !ok || !button.Focusable || button.Bounds.H < 24 {
+			t.Fatalf("%q lacks a full-sized focusable button: %+v", action, button)
+		}
+		tt.Key(0, ui.KeyTab)
+		if !tt.Focused(action) {
+			t.Fatalf("Tab did not focus %q", action)
+		}
+	}
+	tt.Key(ui.Shift, ui.KeyTab)
+	tt.Key(0, ui.KeyEnter)
+	if s.item != "rr-note" {
+		t.Fatalf("Enter opened %q", s.item)
+	}
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeySpace)
+	if s.itemCard("rr-note").Pinned {
+		t.Fatal("Space did not unpin the note")
+	}
+}
+
+func TestPinnedBrowserUpperRightReceivesCoordinateClicks(t *testing.T) {
+	s, src, pump, cancel := deepStore(t)
+	defer cancel()
+	pinCard(t, s, "rr-browser")
+	// Keep the stage close to the fixture frame's aspect ratio, so the clicks
+	// land on the picture itself even when the frame is letterboxed.
+	tt := ui.NewTester(s.View, 1440, 450)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	tt.Frame()
+	pump("the live pinned browser", func() bool { return s.cast != nil && s.cast.canDrive() })
+	tt.Frame()
+
+	page := railTarget(t, tt, "Release notes's page")
+	// Click inside the upper-right page where each floating button used to sit.
+	for _, fromRight := range []float32{38, 17} {
+		tt.ClickAt(page.X+page.W-fromRight, page.Y+17)
+	}
+	src.accountSource.mu.Lock()
+	defer src.accountSource.mu.Unlock()
+	var got []string
+	for _, event := range src.sentCast {
+		kind, _ := event["t"].(string)
+		if kind != "down" && kind != "up" {
+			continue
+		}
+		got = append(got, kind)
+		x, y := event["x"].(float64), event["y"].(float64)
+		if x <= 700 || x >= 800 || y <= 0 || y >= 40 || event["revision"] != 3 || event["frameSeq"] != 1 {
+			t.Errorf("misrouted upper-right click: %v", event)
+		}
+	}
+	if want := []string{"down", "up", "down", "up"}; !slices.Equal(got, want) {
+		t.Fatalf("upper-right page got %v, want two complete clicks", got)
+	}
+}
+
+func railTarget(t *testing.T, tt *ui.Tester, label string) ui.Rect {
+	t.Helper()
+	r, ok := tt.Find(label)
+	if !ok {
+		t.Fatalf("no %q in the rail: %q", label, tt.Texts())
+	}
+	return r
 }
 
 // Leaving the Agents view ends the rail's stream: nothing else shows it.
