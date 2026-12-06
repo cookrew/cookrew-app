@@ -262,7 +262,24 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 func (s *Store) fullWhere(c *ui.Context, k Ink, crew []FleetAgent, w, h, sh float64) {
 	a, _ := s.fullAgent()
 
-	// Where it was opened from, at the top (zoom.css · .zv-controls at the full stop).
+	// Where it was opened from, at the top (zoom.css · .zv-controls at the full stop). At a
+	// phone's width the header's round ‹ is the way back (p6PhoneFullRoute); the pill would
+	// cover the head's CHAT toggle (Test Line, 0.7.16), so it is not drawn.
+	if w <= p6NarrowW {
+		steadyGap(c)
+	} else {
+		s.fullWherePill(c, k, w)
+	}
+
+	// The pager: a pip for each agent, the one in front a pill.
+	s.fullPager(c, k, crew, w, deckInset+sh+6)
+
+	// The prompt.
+	s.prompt(c, k, a, w, h)
+}
+
+// fullWherePill is the round ‹ and "agents", centred at the stage's top.
+func (s *Store) fullWherePill(c *ui.Context, k Ink, w float64) {
 	At(ui.Row(c).Height(36).Padding(4, 14, 4, 4).Gap(8).AlignItems(ui.Center).Radius(k.R(999)).Background(k.Card).Opacity(0.9).
 		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 8, 24, 0, k.shadow(k.ShadowSm)).Children(func() {
 		ui.Box(c).Size(28, 28).Radius(k.R(14)).Background(k.Paper).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
@@ -270,12 +287,6 @@ func (s *Store) fullWhere(c *ui.Context, k Ink, crew []FleetAgent, w, h, sh floa
 		}).Key("full-back").Label("Back to agents").OnClick(func() { s.openFull("") })
 		ui.Text(c, "agents").Font(k.face()).FontSize(12).Italic().TextColor(k.InkSoft)
 	}), w/2-52.4, 10).Key("full-where")
-
-	// The pager: a pip for each agent, the one in front a pill.
-	s.fullPager(c, k, crew, w, deckInset+sh+6)
-
-	// The prompt.
-	s.prompt(c, k, a, w, h)
 }
 
 // fullTools is the head's tools: the look, a new note, browser or secret of
