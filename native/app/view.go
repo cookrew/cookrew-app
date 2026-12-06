@@ -118,6 +118,8 @@ func (s *Store) window(c *ui.Context, k Ink, ww, wh float32) {
 			if s.cards.menu != nil {
 				s.cardMenuView(c, k, ww, wh)
 			}
+			// The roles rail's drag, undo, word and sheets (role_rail.go, role_sheet.go).
+			s.roleOverlay(c, k, ww, wh)
 			if s.closing != "" {
 				s.confirmClose(c, k, ww, wh)
 			}
