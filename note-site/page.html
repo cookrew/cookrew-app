@@ -130,7 +130,7 @@ input.cmd::placeholder{color:var(--dim)}
 .log{list-style:none;margin:0;padding:0;border:1px solid var(--hair-2);border-radius:8px;background:var(--card);overflow:hidden}
 .log li{display:grid;grid-template-columns:52px minmax(0,1fr);gap:8px;align-items:baseline;padding:4px 10px;border-top:1px solid var(--hair);font-size:11.5px;color:var(--ink-soft)}
 .log li:first-child{border-top:0}
-.log .t{font:10px var(--mono);color:var(--dim);text-align:right}
+.log .t{font:10px var(--mono);color:var(--dim);text-align:right;white-space:nowrap}
 .log .who{font-weight:600;color:var(--ink)}
 .log .bad{color:var(--wait)}
 .log .via{font:9px var(--mono);color:var(--seal-text);letter-spacing:.05em}
@@ -157,7 +157,7 @@ input.cmd::placeholder{color:var(--dim)}
   .host{flex-wrap:wrap;white-space:normal;row-gap:3px}
   .host .doc{overflow-wrap:anywhere}
   .tools .tool[href="#ax"]{display:none}
-  .log li{grid-template-columns:42px minmax(0,1fr)}
+  .log li{grid-template-columns:52px minmax(0,1fr)}
 }
 @media (prefers-reduced-motion:reduce){.c-who .caret,.row.flash{animation:none}}
 </style>
