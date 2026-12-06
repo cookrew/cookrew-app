@@ -9,8 +9,8 @@ import "github.com/egoist/mygo/ui"
 // these: the import sheet, its gate, the unlock sheets, the sandbox share.
 
 // gsLift is the ink skin's --lift: a hairline drop and a long soft one.
-func gsLift(e ui.Element) ui.Element {
-	return e.Shadow(0, 1, 2, 0, ui.RGBA(40, 30, 15, .06)).Shadow(0, 10, 28, 0, ui.RGBA(40, 30, 15, .1))
+func gsLift(k Ink, e ui.Element) ui.Element {
+	return e.Shadow(0, 1, 2, 0, k.shadow(ui.RGBA(40, 30, 15, .06))).Shadow(0, 10, 28, 0, k.shadow(ui.RGBA(40, 30, 15, .1)))
 }
 
 // gsSheet is .gs-scrim.cr-sheet + .gs-sheet(.gs-small).cr-sheet: the ink
@@ -26,9 +26,10 @@ func gsSheet(c *ui.Context, k Ink, w, h, width float32, z int, label string, dis
 		scrim.OnClick(dismiss)
 	}
 	scrim.Children(func() {
-		sheet := ui.Column(c).Width(width).MaxHeight(h*.9).Padding(22, 24).Background(k.Card).Border(1, k.Hair2).Radius(12).
+		sheet := ui.Column(c).Width(width).MaxHeight(h*.9).Padding(22, 24).Background(k.Card).Border(1, k.Hair2).Radius(k.R(12)).
 			Attach(ui.AnchorCenter, ui.AnchorCenter).OnClick(func() {}).Role(ui.RoleDialog).Label(label)
-		gsLift(sheet).Children(func() {
+		sheet = gsLift(k, sheet)
+		sheet.Children(func() {
 			ui.Scroll(c).Width(width - 50).Children(func() {
 				ui.Column(c).Width(width - 50).Children(func() { body(width - 50) })
 			})
@@ -39,7 +40,7 @@ func gsSheet(c *ui.Context, k Ink, w, h, width float32, z int, label string, dis
 // gsHead is .gs-sheet-head: the serif title and the ✕, on one baseline.
 func gsHead(c *ui.Context, k Ink, title string, onClose func()) {
 	ui.Row(c).FillWidth().Height(27).Children(func() {
-		ui.Text(c, title).Font(Serif).FontSize(18).FontWeight(600).TextColor(k.Ink).Height(25).Grow(1)
+		ui.Text(c, title).Font(k.face()).FontSize(18).FontWeight(600).TextColor(k.Ink).Height(25).Grow(1)
 		if onClose != nil {
 			ui.Text(c, "✕").Font("Arial, Helvetica, sans-serif").FontSize(16).TextColor(k.InkSoft).Padding(4, 8).Margin(1, 0, 0, 0).
 				Label("Close").OnClick(onClose)
@@ -60,8 +61,12 @@ func gsShelfTitle(c *ui.Context, k Ink, text string, w float32) ui.Element {
 
 // gsInput is .gs-input in the ink look: mono 12 on paper, a rule, 8 round.
 func gsInput(c *ui.Context, k Ink, key, label, placeholder string, value *string) ui.Element {
-	return imeTextInputBase(c.Key(key), value).Label(label).Placeholder(placeholder).PlaceholderColor(k.Muted).
-		Height(36).Padding(0, 11).Font(Mono).FontSize(12).TextColor(k.Ink).Background(k.Paper).Border(1, k.Rule).Radius(8)
+	in := imeTextInputBase(c.Key(key), value).Label(label).Placeholder(placeholder).PlaceholderColor(k.Muted).
+		Height(36).Padding(0, 11).Font(Mono).FontSize(12).TextColor(k.Ink).Background(k.Paper).Border(1, k.Rule).Radius(k.R(8))
+	if k.VI != nil && k.VI.Shape.Shadow == "none" {
+		in = k.sunken(in)
+	}
+	return in
 }
 
 // gsFoot is .gs-sheet-foot: the buttons, right-aligned, 18 under the body.
@@ -72,14 +77,24 @@ func gsFoot(c *ui.Context, children func()) {
 // gsButton is .cr-sheet .gs-primary / .gs-ghost: pixel capitals in a 2px
 // rule; the primary is amber, bold, with a hard 2px shadow.
 func gsButton(c *ui.Context, k Ink, label string, primary, disabled bool, click func()) ui.Element {
-	bg, fg, weight := k.Card, k.InkSoft, 400
+	bg, fg, weight, edge := k.Card, k.InkSoft, 400, float32(2)
 	if primary {
-		bg, fg, weight = k.Gold, k.Ink, 700
+		bg, fg, weight = k.Gold, k.OnGold, 700
 	}
-	b := ui.Box(c).Height(29).Padding(0, 10).AlignItems(ui.Center).Justify(ui.Center).Background(bg).Border(2, k.Rule).
+	if k.VI != nil {
+		edge = 1
+		fg = k.Ink
+		if primary {
+			fg = k.OnGold
+		}
+	}
+	b := ui.Box(c).Height(29).Padding(0, 10).AlignItems(ui.Center).Justify(ui.Center).Background(bg).Border(edge, k.Rule).
 		Label(label).Disabled(disabled).OnClick(click)
-	if primary {
-		b.Shadow(2, 2, 0, 0, k.Rule)
+	if primary && k.VI == nil {
+		b.Shadow(2, 2, 0, 0, k.shadow(k.Rule))
+	}
+	if k.VI != nil {
+		b = k.raised(b)
 	}
 	if disabled {
 		b.Opacity(.45)

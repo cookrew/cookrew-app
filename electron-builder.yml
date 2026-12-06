@@ -32,6 +32,8 @@ directories:
 files:
   - out/**/*
   - package.json
+  - note-site/*.mjs
+  - note-site/page.html
 
 asarUnpack:
   # node-pty is native and must be a real file on disk to be spawnable.

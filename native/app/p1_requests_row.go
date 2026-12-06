@@ -32,7 +32,7 @@ func (s *Store) requestRow(c *ui.Context, k Ink, w float32, row requestRow) {
 			ui.Column(c).Width(inner).Gap(10).Children(func() {
 				ui.Row(c).Width(inner).Height(32).Gap(10).AlignItems(ui.Center).Children(func() {
 					// .cr-acct-avatar.cr-acct-claimed, 24: the initials, no face picture.
-					ui.Box(c).Size(24, 24).Radius(12).Background(k.Gold).Border(2, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+					ui.Box(c).Size(24, 24).Radius(k.R(12)).Background(k.Gold).Border(2, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 						ui.Text(c, row.Initials).Font(Mono).FontSize(8.5).LetterSpacing(.34).TextColor(k.Ink)
 					})
 					ui.Column(c).Grow(1).Height(32).Children(func() {
@@ -48,7 +48,7 @@ func (s *Store) requestRow(c *ui.Context, k Ink, w float32, row requestRow) {
 				}
 				in := imeTextInputBase(c.Key("match-"+row.ID), match).Label(row.MatchLabel).Placeholder(row.MatchLabel).
 					Height(36).Width(inner).Padding(0, 11).Font(Mono).FontSize(12).LetterSpacing(2.16).
-					TextAlign(ui.Center).TextColor(k.Ink).Background(k.Paper).Border(1, k.Rule).Radius(8).Disabled(busy)
+					TextAlign(ui.Center).TextColor(k.Ink).Background(k.Paper).Border(1, k.Rule).Radius(k.R(8)).Disabled(busy)
 				if in.Changed() {
 					*match = digitsOnly(*match, 2)
 				}

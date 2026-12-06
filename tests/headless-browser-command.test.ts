@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -240,5 +240,15 @@ describe('the room’s agent is never gated by a member’s browser grant (owner
     })
     await expect(engine.run(['navigate', 'Shared', 'https://example.test/next'], 'agent-1')).resolves.toBe('Navigated to https://example.test/next')
     expect(instance.navigate).toHaveBeenCalledWith('https://example.test/next')
+  })
+})
+
+// QA (Note Dev, 2026-12-06): a cursor chip names the row it acts on, when the
+// page says so (note.cookrew.dev sets data-use-label on #act-L<n>).
+describe('the element a cursor names', () => {
+  it('prefers the page\'s data-use-label over the tag and id', () => {
+    const src = readFileSync('src/main/headless-browser-command.ts', 'utf8')
+    expect(src).toContain("closest('[data-use-target]')")
+    expect(src).toContain("getAttribute('data-use-label')")
   })
 })

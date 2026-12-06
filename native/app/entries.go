@@ -27,8 +27,8 @@ func (s *Store) remoteDeskButton(c *ui.Context, k Ink) {
 		return
 	}
 	label := tsw("zoom/ViewTools.tsx", "Remote desktop")
-	ui.Box(c).Size(28, 28).Radius(6).Background(k.Card).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-		ui.Icon(c, IconOf("popout")).Size(15, 15).TextColor(k.Ink)
+	ui.Box(c).Size(28, 28).Radius(k.R(6)).Background(k.Card).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		k.Glyph(c, "popout", k.Ink, 15)
 	}).Key("view-tool-desk").Label(label).OnClick(func() { s.openSourcePicker("", true) })
 }
 
@@ -38,8 +38,8 @@ func (s *Store) stageDeskTool(c *ui.Context, k Ink) {
 		return
 	}
 	label := tsw("zoom/ViewTools.tsx", "Remote desktop")
-	ui.Box(c).Size(30, 28).Radius(6).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-		Glyph(c, "fv-desk", k.Ink, 13)
+	ui.Box(c).Size(30, 28).Radius(k.R(6)).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		k.Glyph(c, "fv-desk", k.Ink, 13)
 	}).Key("tool-fv-desk").Label(label).OnClick(func() { s.openSourcePicker("", true) })
 }
 
@@ -61,7 +61,7 @@ func (s *Store) openNowRows(c *ui.Context, k Ink, query string, done func()) {
 	const file = "prompt/WhoPicker.tsx"
 	ui.Text(c, Caps(tsw(file, "open now"))).Font(Mono).FontSize(9).LetterSpacing(0.8).TextColor(k.Muted).Padding(4, 4, 0, 4)
 	label := tsw(file, "Window or screen")
-	ui.Row(c).Height(32).Padding(0, 6).Gap(8).AlignItems(ui.Center).Radius(6).Children(func() {
+	ui.Row(c).Height(32).Padding(0, 6).Gap(8).AlignItems(ui.Center).Radius(k.R(6)).Children(func() {
 		ui.Text(c, label).Font(Mono).FontSize(12).TextColor(k.Ink).NoWrap()
 	}).Key("who-open-source").Label(label).OnClick(func() {
 		s.openSourcePicker("", false)

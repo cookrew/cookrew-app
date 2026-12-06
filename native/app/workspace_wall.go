@@ -108,7 +108,7 @@ func wallButton(c *ui.Context, k Ink, label string, primary bool, click func()) 
 	if primary {
 		bg, fg, border = k.Gold, k.Ink, ui.RGB(143, 85, 32)
 	}
-	ui.Box(c).Height(28).Padding(0, 12).Radius(3).Border(1, border).Background(bg).AlignItems(ui.Center).Justify(ui.Center).
+	ui.Box(c).Height(28).Padding(0, 12).Radius(k.R(3)).Border(1, border).Background(bg).AlignItems(ui.Center).Justify(ui.Center).
 		Label(label).OnClick(click).Children(func() {
 		ui.Text(c, Caps(label)).Font(Mono).FontSize(9).FontWeight(700).LetterSpacing(.9).TextColor(fg).NoWrap()
 	})
@@ -216,11 +216,11 @@ func (s *Store) workspaceEditSheet(c *ui.Context, k Ink, w, h float32) {
 	}
 	width := min(float32(360), w-32)
 	ui.Box(c).Absolute().Top(0).Left(0).Size(w, h).ZIndex(105).Background(ui.RGB(16, 13, 8).Alpha(.55)).OnClick(cancel).Children(func() {
-		ui.Column(c).Width(width).Padding(14).Gap(8).Background(k.Card).Border(2, k.Rule).Radius(4).Shadow(4, 4, 0, 0, k.Shadow).
+		ui.Column(c).Width(width).Padding(14).Gap(8).Background(k.Card).Border(2, k.Rule).Radius(k.R(4)).Shadow(4, 4, 0, 0, k.shadow(k.Shadow)).
 			Attach(ui.AnchorCenter, ui.AnchorCenter).OnClick(func() {}).Children(func() {
 			ui.Text(c, "RENAME WORKSPACE").Font(Mono).FontSize(9).LetterSpacing(1).TextColor(k.Muted)
 			name := imeTextInputBase(c.Key("workspace-edit-name"), &edit.name).Label("Workspace name").FillWidth().Height(34).Padding(0, 8).
-				Font(Mono).FontSize(12).TextColor(k.Ink).Background(k.Paper).Border(1, k.Rule).Radius(3).AutoFocus().Disabled(edit.busy)
+				Font(Mono).FontSize(12).TextColor(k.Ink).Background(k.Paper).Border(1, k.Rule).Radius(k.R(3)).AutoFocus().Disabled(edit.busy)
 			if name.Changed() {
 				edit.problem = ""
 			}
@@ -236,7 +236,7 @@ func (s *Store) workspaceEditSheet(c *ui.Context, k Ink, w, h float32) {
 						if edit.icon == icon {
 							border = k.Gold
 						}
-						ui.Box(c).Size(32, 32).Radius(3).Border(1, border).Background(k.Paper).AlignItems(ui.Center).Justify(ui.Center).
+						ui.Box(c).Size(32, 32).Radius(k.R(3)).Border(1, border).Background(k.Paper).AlignItems(ui.Center).Justify(ui.Center).
 							Label("Icon " + icon).Disabled(edit.busy).OnClick(func() { edit.icon = icon }).Children(func() { ui.Text(c, icon).FontSize(16) })
 					}
 				})

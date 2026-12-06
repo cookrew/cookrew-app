@@ -17,7 +17,7 @@ func (s *Store) dialTag(c *ui.Context, k Ink, id string, size float32, stack boo
 		return
 	}
 	title := tuningTitle(t)
-	chip := ui.Row(c).Padding(1, 5).Radius(3).InsetShadow(0, 0, 0, 1, k.Hair2).Shrink(1).MinWidth(0).Key("dial-tag-" + id)
+	chip := ui.Row(c).Padding(1, 5).Radius(k.R(3)).InsetShadow(0, 0, 0, 1, k.Hair2).Shrink(1).MinWidth(0).Key("dial-tag-" + id)
 	if title != "" {
 		chip.Label(title)
 	}

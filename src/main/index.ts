@@ -278,8 +278,9 @@ import {
 import { isCodexCommand, resolveCodexRolloutByPid, validCodexSessionRef } from './codex-bind'
 import { codexRolloutToFollow } from './codex-lineage'
 import { harnessLaunchLine } from './harness-launch'
-import { boardBase, boardLines, boardPrompt, boardUrl, ensureBoardCard, postBoardOp } from './todo-board'
+import { boardBase, boardLines, boardName, boardPrompt, boardUrl, ensureBoardCard, postBoardOp, refreshBoardCard } from './todo-board'
 import { BoardTurns } from './board-turns'
+import { createLocalNoteServer } from '../../note-site/server.mjs'
 import { agyLastConversation } from './agy-bind'
 import { devinNewerLock } from './devin-bind'
 import { hostedNewerTranscript } from './hosted-bind'
@@ -359,7 +360,7 @@ import { findChrome } from './headless-chrome'
 import { interactiveBrowserDefault, relayOrigin, widenedPath } from './launch-defaults'
 import { createLaunchSettings, launchSettingsPath } from './launch-settings'
 import { createSkinStore, skinPath } from './skin-store'
-import { isSkinId, type SkinId } from '../shared/skins'
+import { accountSkinFrom, type SkinId } from '../shared/skins'
 import { forgetCardWindow } from './use-window-memory'
 import { addPaneDirs, installerDirs, panePath } from './pane-path'
 import { bootStep, paintFailure } from './boot-failure'
@@ -1317,9 +1318,7 @@ const skins = createSkinStore({
     read: async () => {
       if (accounts.account() === null) return undefined
       const result = await accounts.profile()
-      // A registry that keeps no skins says nothing, which is not "none".
-      if (!result.ok || result.value.skin === undefined) return undefined
-      return isSkinId(result.value.skin) ? result.value.skin : null
+      return result.ok ? accountSkinFrom(result.value.skin) : undefined
     },
     write: async (skin) => accounts.account() !== null && (await accounts.setProfile({ skin })).ok
   }
@@ -4533,13 +4532,17 @@ function adoptablePiSession(terminalId: string, cwd: string): string | null {
  * instructions its agents get. Undefined when the board is off; a failure only
  * costs this spawn its board, never the spawn.
  */
+let localNoteServer: ReturnType<typeof createLocalNoteServer> | null = null
+let localNoteOrigin: string | null = null
+
 function boardPromptFor(node: TerminalNodeData): string | undefined {
-  const base = boardBase()
+  const base = localNoteOrigin ?? boardBase()
   const workspaceId = base ? store.ownerOf(node.id) : undefined
   if (!base || !workspaceId) return undefined
   try {
     const url = boardUrl(base, store.slugOf(workspaceId), workspaceId)
-    const card = ensureBoardCard(store.workspaceState(workspaceId).nodes, url, (made) => store.addNodeToWorkspace(workspaceId, made))
+    const card = ensureBoardCard(store.workspaceState(workspaceId).nodes, url,
+      (made) => store.addNodeToWorkspace(workspaceId, made), (id, patch) => store.updateNodeUnsafe(id, patch))
     return boardPrompt({ url, card, name: node.name, role: node.role })
   } catch (error) {
     console.error('[cookrew] todo board: no board for this spawn:', error)
@@ -8812,7 +8815,63 @@ refuseSelfHostedLaunch(process.env, HERDR_SESSION, (code) => app.exit(code))
  */
 let cliSocket: SocketServerHandle | null = null
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
+  if (!boardBase() && process.env.COOKREW_TODO_BOARD !== '') {
+    try {
+      localNoteServer = createLocalNoteServer({
+        data: path.join(cookrewHome(), 'todo-boards'),
+        assets: path.join(app.getAppPath(), 'note-site'),
+        agentIds: (doc) => {
+          const workspace = store.list().workspaces.find((entry) => entry.slug === doc && !entry.served)
+          if (!workspace) return {}
+          const ids = new Map<string, string>()
+          const ambiguous = new Set<string>()
+          for (const node of store.workspaceState(workspace.id).nodes) {
+            if (node.kind !== 'terminal' || node.servedSession) continue
+            const name = boardName(node.name)
+            if (ids.has(name)) ambiguous.add(name)
+            ids.set(name, node.id)
+          }
+          for (const name of ambiguous) ids.delete(name)
+          return Object.fromEntries(ids)
+        },
+        saveCloud: async (snapshot) => {
+          const account = accounts.account()
+          if (!account || !accounts.sessionLive() || ownerLock.locked) return { status: 401, body: { msg: 'Sign in to Cookrew on this computer first.' } }
+          const answer = await dialog.showMessageBox({
+            type: 'question', message: `Save ${snapshot.items.length} reviewed tasks to the Cookrew cloud?`,
+            detail: snapshot.items.map(({ text, status, result }) => `[${status}] ${text}${result ? `\n  ${result}` : ''}`).join('\n'),
+            buttons: ['Cancel', 'Save copy'], defaultId: 0, cancelId: 0
+          }).catch(() => null)
+          const current = accounts.account()
+          if (answer?.response !== 1 || ownerLock.locked || current?.username !== account.username || current?.deviceId !== account.deviceId) {
+            return { status: 409, body: { msg: 'Save cancelled.' } }
+          }
+          const saved = await accounts.authed<{ id: string; url: string }>('/v2/me/note-snapshots', {
+            method: 'POST', body: JSON.stringify(snapshot), redirect: 'error', signal: AbortSignal.timeout(10_000)
+          })
+          if (saved.ok) return { status: 201, body: saved.value }
+          if (saved.reason === 'no_account' || saved.reason === 'session-expired') return { status: 401, body: { msg: 'Sign in to Cookrew on this computer first.' } }
+          return { status: 503, body: { msg: 'Cloud save is unavailable.' } }
+        }
+      })
+      const server = localNoteServer
+      await new Promise<void>((resolve) => {
+        server.on('error', () => { localNoteOrigin = null; resolve() })
+        server.listen(0, '127.0.0.1', () => {
+          const address = server.address()
+          if (address && typeof address !== 'string') localNoteOrigin = `http://127.0.0.1:${address.port}`
+          resolve()
+        })
+      })
+      const base = localNoteOrigin
+      if (base) for (const workspace of store.list().workspaces) {
+        if (workspace.served) continue
+        refreshBoardCard(store.workspaceState(workspace.id).nodes, boardUrl(base, workspace.slug, workspace.id),
+          (id, patch) => store.updateNodeUnsafe(id, patch))
+      }
+    } catch { console.error('[cookrew] local TODO board unavailable') }
+  }
   // A desktop blocked by an older build kept its admission and key: they go now (seal-blocked.ts). Never in the way of the start.
   try {
     const blockedIds = forgetBlocked(sealPins, { ...blockedDesktopHoldings, refuseMachine: (id) => refusedMachines.add(id) })
@@ -9976,6 +10035,8 @@ let appShutdownStarted = false
 let appShutdownComplete = false
 
 app.on('will-quit', () => {
+  localNoteServer?.close()
+  localNoteServer?.closeAllConnections()
   remoteCatalogRefresh.dispose()
   magpieWeb.stop()
   void magpieRemote.stop()
@@ -10754,9 +10815,9 @@ function registerIpc(handlers: RestoreHandlers): void {
   // (board-turns.ts). Off while no board address is set: cardOf says null.
   const boardTurns = new BoardTurns({
     cardOf: (id) => {
-      const base = boardBase()
+      const base = localNoteOrigin ?? boardBase()
       const hit = base ? store.nodeAcrossWorkspaces(id) : undefined
-      if (!base || !hit || hit.node.kind !== 'terminal') return null
+      if (!base || !hit || hit.node.kind !== 'terminal' || isServedWorkspace(hit.workspaceId) || ptys.isServed(id) || hit.node.servedSession) return null
       return { url: boardUrl(base, store.slugOf(hit.workspaceId), hit.workspaceId), name: hit.node.name }
     },
     post: postBoardOp,

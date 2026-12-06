@@ -300,7 +300,7 @@ var foldLightNames = map[string]string{"hover": "Hover only", "every": "Every ag
 var skinNames = map[string]string{
 	"ink": "Paper", "broadsheet": "Broadsheet", "phosphor": "Phosphor", "neon": "Neon", "blueprint": "Blueprint",
 	"sakura": "Sakura", "shanshui": "Shanshui", "celadon": "Celadon", "dunhuang": "Dunhuang", "dusk": "Dusk",
-	"aurora": "Aurora", "obsidian": "Obsidian", "glass": "Glass", "riso": "Riso", "root": "Root",
+	"aurora": "Aurora", "obsidian": "Obsidian", "glass": "Glass", "poi": "POI Machine", "riso": "Riso", "root": "Root",
 }
 
 func skinName(id string) string {

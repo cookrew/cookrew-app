@@ -363,7 +363,7 @@ func (s *Store) devicesGuide(c *ui.Context, k Ink, w float32, modelHint string) 
 	}
 	step := func(title, does string, done bool, block string, body func()) {
 		// .cr-devices-step: padding 10px 12px inside a 1px line (MyGo draws it outside the padding), rounded 8, its parts 4 apart.
-		ui.Column(c).Width(w).Padding(10, 12).Gap(4).Border(1, k.Rule).Radius(8).Label(title).Children(func() {
+		ui.Column(c).Width(w).Padding(10, 12).Gap(4).Border(1, k.Rule).Radius(k.R(8)).Label(title).Children(func() {
 			ui.Row(c).Children(func() {
 				up(ui.Text(c, title).Font(Mono).FontSize(13).FontWeight(700).LineHeight(1.45).TextColor(k.Ink).NoWrap())
 				if done {
@@ -416,7 +416,7 @@ func (s *Store) devicesGuide(c *ui.Context, k Ink, w float32, modelHint string) 
 					item := func(draw func()) {
 						ui.Row(c).Width(iw).Children(func() {
 							ui.Box(c).Size(18, 18.85).Children(func() {
-								ui.Box(c).Absolute().Left(4).Top(7).Size(5, 5).Radius(2.5).Border(1, k.Ink)
+								ui.Box(c).Absolute().Left(4).Top(7).Size(5, 5).Radius(k.R(2.5)).Border(1, k.Ink)
 							})
 							draw()
 						})
@@ -541,7 +541,7 @@ func (s *Store) magpieSettingsView(c *ui.Context, k Ink, w, h float32) {
 	pw, ph := min(w-40, 1240), min(h-40, 900)
 	ui.Box(c).Absolute().Left(0).Top(0).Size(w, h).ZIndex(125).Background(ui.RGB(45, 42, 32).Alpha(.35)).
 		AlignItems(ui.Center).Justify(ui.Center).OnClick(closeSheet).Children(func() {
-		ui.Column(c).Size(pw, ph).Padding(10, 12, 12, 12).Gap(8).Border(2, k.Rule).Background(k.Card).Shadow(6, 6, 0, 0, routeAmber).
+		ui.Column(c).Size(pw, ph).Padding(10, 12, 12, 12).Gap(8).Border(2, k.Rule).Background(k.Card).Shadow(6, 6, 0, 0, k.shadow(routeAmber)).
 			Label("Magpie").OnClick(func() {}).Children(func() {
 			inner := pw - 28
 			ui.Row(c).Width(inner).Gap(8).AlignItems(ui.Center).Children(func() {

@@ -148,7 +148,7 @@ func p4Line(c *ui.Context, e ui.Element) ui.Element {
 func p4Tools(c *ui.Context, k Ink, tools []string) {
 	call := tools[len(tools)-1]
 	ui.Row(c).FillWidth().Height(14).MinWidth(0).AlignItems(ui.Center).Children(func() {
-		CrGlyph(c, p4ToolGlyph(call), k.SealText, 11)
+		k.CrGlyph(c, p4ToolGlyph(call), k.SealText, 11)
 		ui.Text(c, " "+call).Font(Mono).FontSize(10.5).LineHeight(1.33).TextColor(k.InkSoft).MinWidth(0).SingleLine()
 	})
 }
@@ -188,7 +188,7 @@ func p4Latest(c *ui.Context, k Ink, l Latest) ui.Element {
 	return ui.Box(c).FillWidth().Height(18.125).AlignItems(ui.Start).Children(func() {
 		ui.Row(c).FillWidth().MinWidth(0).LineHeight(1.45).Gap(6).AlignItems(ui.Center).Margin(-1, 0, 0, 0).Children(func() {
 			if l.Tone != "done" {
-				ui.Box(c).Size(7, 7).Radius(3.5).Background(col).Margin(0, 7, 0, 0)
+				ui.Box(c).Size(7, 7).Radius(k.R(3.5)).Background(col).Margin(0, 7, 0, 0)
 			}
 			ui.Text(c, l.Text).Font(Sans).FontSize(12.5).FontWeight(weight).TextColor(col).Grow(1).MinWidth(0).SingleLine()
 		})
@@ -389,7 +389,7 @@ func (s *Store) p4ExternalButton(c *ui.Context, k Ink, raw string) ui.Element {
 		// The mark sits in the button's 4 DIP padding; MyGo's SVG raster
 		// rounds its own inset a pixel in from the renderer's, so it is placed
 		// where the renderer puts it rather than centred.
-		CrGlyph(c, "external", k.Muted, 14).Absolute().Left(3).Top(2)
+		k.CrGlyph(c, "external", k.Muted, 14).Absolute().Left(3).Top(2)
 	})
 }
 
@@ -403,7 +403,7 @@ func p4CardClose(c *ui.Context, k Ink, id string, close func()) ui.Element {
 				close()
 			}
 		}).Children(func() {
-		CrGlyph(c, "close", k.Muted, 14)
+		k.CrGlyph(c, "close", k.Muted, 14)
 	})
 }
 
@@ -488,9 +488,9 @@ var p4Tick = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" wid
 // a white tick when on.
 func p4Checkbox(c *ui.Context, k Ink, on bool) ui.Element {
 	if !on {
-		return ui.Box(c).Size(13, 13).Radius(2).Border(1, ui.Hex("#767676")).Background(ui.Hex("#ffffff"))
+		return ui.Box(c).Size(13, 13).Radius(k.R(2)).Border(1, ui.Hex("#767676")).Background(ui.Hex("#ffffff"))
 	}
-	return ui.Box(c).Size(13, 13).Radius(2).Background(ui.Hex("#0075ff")).Children(func() {
+	return ui.Box(c).Size(13, 13).Radius(k.R(2)).Background(ui.Hex("#0075ff")).Children(func() {
 		ui.Image(c, p4Tick).Size(13, 13)
 	})
 }
@@ -499,7 +499,7 @@ func p4Checkbox(c *ui.Context, k Ink, on bool) ui.Element {
 // offset shadow, cream inside, uppercased.
 func crButton(c *ui.Context, k Ink, label string, pressed, disabled bool, click func()) ui.Element {
 	// The ink skin's .cr-btn: a 1px rule, rounded 6, no offset shadow.
-	b := ui.Box(c).Height(27).Padding(6, 10).Background(k.Card).Border(1, k.Rule).Radius(6).AlignItems(ui.Center).Justify(ui.Center)
+	b := ui.Box(c).Height(27).Padding(6, 10).Background(k.Card).Border(1, k.Rule).Radius(k.R(6)).AlignItems(ui.Center).Justify(ui.Center)
 	if pressed {
 		b = b.Background(k.GoldSoft)
 	}

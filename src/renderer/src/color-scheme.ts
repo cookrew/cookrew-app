@@ -161,6 +161,15 @@ export const useTheme = (): ThemeName => useSyncExternalStore(subscribeTheme, th
 /** Would a skin with both sides wear its dark one here? Only a page that follows a dark system. */
 export const schemeIsDark = (): boolean => mode === 'auto' && (darkQuery()?.matches ?? false)
 
+const subscribeSystemScheme = (update: () => void): (() => void) => {
+  const query = darkQuery()
+  query?.addEventListener('change', update)
+  return () => query?.removeEventListener('change', update)
+}
+
+/** The system scheme for a skin preview, independent of the skin currently worn. */
+export const useSchemeIsDark = (): boolean => useSyncExternalStore(subscribeSystemScheme, schemeIsDark, () => false)
+
 /** Is the page drawn dark right now? For what CSS cannot reach (xterm's canvas). */
 export const isNight = (): boolean => {
   const skin = skinInfo(theme).mode

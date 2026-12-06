@@ -78,7 +78,7 @@ func turnBlock(c *ui.Context, k Ink, m TurnView, w float32) {
 				col = k.Ink
 			}
 			ui.Row(c).Width(w).Gap(4).AlignItems(ui.Center).Label(call).Children(func() {
-				CrGlyph(c, toolGlyph(call), col, 11)
+				k.CrGlyph(c, toolGlyph(call), col, 11)
 				ui.Text(c, call).Font(Mono).FontSize(11).TextColor(col).SingleLine().Shrink(1)
 			})
 		}
@@ -92,7 +92,7 @@ func turnBlock(c *ui.Context, k Ink, m TurnView, w float32) {
 			}
 			ui.Row(c).Width(w).Gap(5).AlignItems(ui.Center).Children(func() {
 				if m.Latest.Tone != "done" {
-					ui.Box(c).Size(6, 6).Radius(3).Background(col)
+					ui.Box(c).Size(6, 6).Radius(k.R(3)).Background(col)
 				}
 				ui.Text(c, m.Latest.Text).Font(Mono).FontSize(11).TextColor(col).SingleLine().Shrink(1)
 			})
@@ -213,7 +213,7 @@ func (s *Store) turnPagerBar(c *ui.Context, k Ink, id string, p *turnPaging, for
 	count := p.total()
 	atOldest := p.cursor != nil && *p.cursor+1 <= 1
 	btn := func(key, title string, disabled bool, do func(), body func()) {
-		b := ui.Row(c).Height(20).Padding(0, 5).Gap(3).AlignItems(ui.Center).Radius(3).InsetShadow(0, 0, 0, 1, k.Hair2).Key(key).Label(title).Children(body)
+		b := ui.Row(c).Height(20).Padding(0, 5).Gap(3).AlignItems(ui.Center).Radius(k.R(3)).InsetShadow(0, 0, 0, 1, k.Hair2).Key(key).Label(title).Children(body)
 		if disabled {
 			b.Opacity(0.4)
 		} else {
@@ -221,7 +221,7 @@ func (s *Store) turnPagerBar(c *ui.Context, k Ink, id string, p *turnPaging, for
 		}
 	}
 	ui.Row(c).Height(26).Gap(6).AlignItems(ui.Center).Padding(0, 6).Children(func() {
-		btn("pager-prev-"+id, "Previous checkpoint", count == 0 || atOldest, func() { s.pageBack(id, p) }, func() { CrGlyph(c, "prev", k.Ink, 10) })
+		btn("pager-prev-"+id, "Previous checkpoint", count == 0 || atOldest, func() { s.pageBack(id, p) }, func() { k.CrGlyph(c, "prev", k.Ink, 10) })
 		label := fmt.Sprintf("LIVE · %d CHECKPOINT", count)
 		if count != 1 {
 			label += "S"
@@ -230,7 +230,7 @@ func (s *Store) turnPagerBar(c *ui.Context, k Ink, id string, p *turnPaging, for
 			label = "CHECKPOINT " + strconv.Itoa(v.Index)
 		}
 		ui.Text(c, label).Font(Mono).FontSize(9).LetterSpacing(0.7).TextColor(k.InkSoft).NoWrap()
-		btn("pager-next-"+id, "Next checkpoint", v == nil, p.forward, func() { CrGlyph(c, "next", k.Ink, 10) })
+		btn("pager-next-"+id, "Next checkpoint", v == nil, p.forward, func() { k.CrGlyph(c, "next", k.Ink, 10) })
 		if v != nil {
 			btn("pager-live-"+id, "Back to live view", false, p.live, func() {
 				ui.Text(c, "LIVE").Font(Mono).FontSize(9).LetterSpacing(0.7).TextColor(k.Ink)
@@ -242,7 +242,7 @@ func (s *Store) turnPagerBar(c *ui.Context, k Ink, id string, p *turnPaging, for
 				title = "Fork a new agent from checkpoint " + strconv.Itoa(v.Index)
 			}
 			btn("pager-fork-"+id, title, count == 0 || p.forking, func() { s.forkFrom(id, p) }, func() {
-				CrGlyph(c, "fork", k.Ink, 10)
+				k.CrGlyph(c, "fork", k.Ink, 10)
 				word := "FORK"
 				if p.forking {
 					word = "…"

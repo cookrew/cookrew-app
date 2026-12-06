@@ -13,6 +13,7 @@
  *   resources/app/             out/daemon/index.js and a node-pty built for the arch
  *                              (no app.asar: a plain node reads none)
  *   (no Electron)              no chrome-sandbox, .pak, libffmpeg.so, locales/
+ *   (glibc floor)              no native file asks for a newer glibc than the template's base
  *
  * and an archive stays under the size budget below. On a Linux machine of the same
  * arch it also runs cookrewd, to ask what it is and to load node-pty (no pty opened).
@@ -35,6 +36,46 @@ const { NODE_VERSION } = createRequire(import.meta.url)('./node-runtime.cjs')
  * accident: raise it with the reason.
  */
 export const LINUX_ARCHIVE_BUDGET_MIB = 120
+
+/**
+ * THE GLIBC FLOOR. The archive runs in the sandbox template (sandbox/template/build.mjs,
+ * TEMPLATE_BASE) and on any Linux at least that old, so no native file in it may ask
+ * for a newer glibc than that base has. A native module asks for the glibc of the
+ * machine it was compiled on: on 12-07 the release's ubuntu-latest had become 26.04
+ * (2.42) and v0.7.14's node-pty would not load on 24.04 (2.39), while the check, which
+ * loaded it on the runner, passed. Raise the two together, with the template.
+ */
+export const TEMPLATE_BASE = 'ubuntu:24.04'
+export const LINUX_GLIBC_FLOOR = '2.39'
+
+/** The newest GLIBC_x.y symbol version an ELF file asks for ('2.42'), or null for none. */
+export function glibcNeeded(bytes) {
+  let best = null
+  for (const [, major, minor] of bytes.toString('latin1').matchAll(/GLIBC_(\d+)\.(\d+)/g)) {
+    const v = [Number(major), Number(minor)]
+    if (best === null || v[0] > best[0] || (v[0] === best[0] && v[1] > best[1])) best = v
+  }
+  return best === null ? null : best.join('.')
+}
+
+const versionAbove = (a, b) => {
+  const [x, y] = [a, b].map((v) => v.split('.').map(Number))
+  return x[0] > y[0] || (x[0] === y[0] && x[1] > y[1])
+}
+
+/** Every native file under dir (*.node, *.so*, and the folder's two executables). */
+function nativeFiles(dir) {
+  const found = []
+  const walk = (sub) => {
+    for (const entry of readdirSync(path.join(dir, sub), { withFileTypes: true })) {
+      const rel = path.join(sub, entry.name)
+      if (entry.isDirectory()) walk(rel)
+      else if (entry.isFile() && (/\.node$|\.so(\.\d+)*$/.test(entry.name) || ['cookrew', 'cookrewd'].includes(rel))) found.push(rel)
+    }
+  }
+  walk('')
+  return found
+}
 
 /** ELF e_machine values, by electron-builder's arch name. */
 const MACHINES = { x64: 0x3e, arm64: 0xb7 }
@@ -96,6 +137,14 @@ export function checkLinuxFolder(dir, { arch = 'x64', run = null } = {}) {
   const prebuilds = at('resources', 'app', 'node_modules', 'node-pty', 'prebuilds')
   const foreign = existsSync(prebuilds) ? readdirSync(prebuilds).filter((d) => !d.startsWith('linux-')) : []
   check("no other system's node-pty prebuilds", foreign.length === 0, foreign.join(', '))
+  const tooNew = nativeFiles(dir)
+    .map((rel) => ({ rel, needs: elfArch(head(at(rel), 64)) === null ? null : glibcNeeded(readFileSync(at(rel))) }))
+    .filter(({ needs }) => needs !== null && versionAbove(needs, LINUX_GLIBC_FLOOR))
+  check(
+    `every native file runs on glibc ${LINUX_GLIBC_FLOOR} (${TEMPLATE_BASE}, the sandbox template)`,
+    tooNew.length === 0,
+    tooNew.map(({ rel, needs }) => `${rel} needs ${needs}`).join(', ')
+  )
 
   if (run) {
     try {

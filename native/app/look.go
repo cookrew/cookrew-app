@@ -60,10 +60,19 @@ type Ink struct {
 	Note, NoteText, Wash, Grain, Scrim    ui.Color
 	Shadow, ShadowSm                      ui.Color
 	Dark                                  bool
+	// Clear: the window has a material behind it (c.Vibrancy()) and the theme is glass, so
+	// the root lets it through and its glass surfaces are tinted, not opaque (skin_glass.go).
+	Clear bool
+	// Solid: the system asks for reduced transparency, so glass surfaces are opaque cards.
+	Solid bool
+	Skin  string
+	Face  string
+	VI    *skinVI
 }
 
 type skinFile map[string]struct {
-	Mode  string `json:"mode"`
+	Mode  string  `json:"mode"`
+	VI    *skinVI `json:"vi"`
 	Light struct {
 		Tokens map[string]string `json:"tokens"`
 	} `json:"light"`
@@ -102,6 +111,7 @@ func InkOf(id string, dark bool) Ink {
 		Note: c("note"), NoteText: c("note-text"), Wash: c("wash"), Grain: c("grain"), Scrim: c("scrim"),
 		Shadow: c("shadow"), ShadowSm: c("shadow-sm"),
 		Dark: dark && s.Mode != "light" || s.Mode == "dark",
+		Skin: id, Face: skinFaceOf(id), VI: s.VI,
 	}
 }
 

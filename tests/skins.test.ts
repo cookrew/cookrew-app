@@ -7,7 +7,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { DEFAULT_SKIN, SKINS, SKIN_IDS, skinFrom, type SkinId } from '../src/shared/skins'
+import { accountSkinFrom, DEFAULT_SKIN, POI_ACCENT, SKIN_IDS, SKIN_VI, SKINS, skinFrom, skinVI, type SkinId } from '../src/shared/skins'
 import { applyColorScheme, applyTheme, isNight, themeFrom } from '../src/renderer/src/color-scheme'
 import { NIGHT_THEME, PAPER_THEME, ROOT_THEME, liveTerminalTheme, terminalTheme } from '../src/renderer/src/terminal-theme'
 import {
@@ -17,7 +17,6 @@ import {
   isDrawnSkin,
   paletteOf,
   skinCss,
-  skinGlass,
   skinSwatch,
   skinTerminal,
   sumiTokens,
@@ -54,9 +53,9 @@ const palettes = drawn.flatMap((id) => {
 }) as [string, ReturnType<typeof paletteOf>][]
 
 describe('the list', () => {
-  it('is bowel’s thirteen, Cookrew’s glass and root, ink first and the default', () => {
-    expect(SKIN_IDS).toHaveLength(15)
-    expect(new Set(SKIN_IDS).size).toBe(15)
+  it('includes POI without changing the default', () => {
+    expect(SKIN_IDS).toContain('poi')
+    expect(new Set(SKIN_IDS).size).toBe(SKIN_IDS.length)
     expect(SKINS.map((s) => s.id)).toEqual([...SKIN_IDS])
     expect(DEFAULT_SKIN).toBe('ink')
     expect(SKIN_IDS[0]).toBe('ink')
@@ -71,7 +70,7 @@ describe('the list', () => {
   })
 
   it('draws every skin but ink and root from a palette, in the mode the list says', () => {
-    expect(drawn).toHaveLength(13)
+    expect(drawn).toEqual(SKIN_IDS.filter((id) => id !== 'ink' && id !== 'root'))
     for (const skin of SKINS.filter((s) => isDrawnSkin(s.id))) {
       const look = LOOKS[skin.id as DrawnSkin]
       const mode = look.light && look.dark ? 'both' : look.light ? 'light' : 'dark'
@@ -181,19 +180,42 @@ describe('the live terminal', () => {
 
 // GLASS (owner 2026-12-04, from a see-through terminal over a blurred desk):
 // the agent's sheet shows the ground through it, blurred, and the live
-// terminal draws no ground of its own, so its words sit on the glass.
+// terminal draws no ground of its own, so its words sit on the glass. Since
+// 12-05 the skin does not carry that itself: it is its share of the shared
+// whole-app contract (SkinVI), drawn by viRules like POI.
 describe('the glass sheet', () => {
-  it('is glass only where a skin says so', () => {
-    expect(skinGlass('glass')).toMatchObject({ tint: expect.any(Number), blur: expect.any(Number) })
-    for (const id of SKIN_IDS.filter((s) => s !== 'glass')) expect(skinGlass(id), id).toBeNull()
+  it('is the only theme with glass layers, and they are its own contract', () => {
+    expect(skinVI('glass')).toMatchObject({
+      shape: { square: false, radius: 4, edge: 1, shadow: 'none', mark: { arm: 18, thickness: 2 } },
+      type: { label: 'mono-upper' },
+      chrome: { focus: 'marks', strip: 'dark', terminal: 'glass' }
+    })
+    expect(skinVI('glass')?.surfaces).toMatchObject({
+      card: { tint: 0.6, blur: 22 },
+      sheet: { tint: 0.72, blur: 16 },
+      prompt: { tint: 0.65, blur: 12 },
+      menu: { tint: 0.7, blur: 14 }
+    })
+    for (const id of SKIN_IDS.filter((s) => s !== 'glass')) expect(skinVI(id)?.surfaces ?? null, id).toBeNull()
   })
 
-  it('tints the sheet over a blur and lets the terminal’s ground go', () => {
+  it('tints the sheet over a blur, brackets its corners and lets the terminal’s ground go', () => {
     const css = bare(skinCss('glass'))
-    expect(css).toMatch(/\.zv-fv-card \{[^}]*backdrop-filter: blur\(\d+px\)/)
-    expect(css).toMatch(/\.zv-fv-card \{[^}]*rgba\(20, 36, 74, 0\.6\)/)
+    expect(css).toMatch(/\.zv-fv-card \{[^}]*backdrop-filter: blur\(22px\) saturate\(1\.2\)/)
+    expect(css).toMatch(/\.zv-fv-card \{[^}]*background:[^;]*rgba\(20, 36, 74, 0\.6\)/)
+    expect(css).toMatch(/\.zv-fv-card \{[^}]*linear-gradient\(var\(--sumi-gold\), var\(--sumi-gold\)\) left top \/ 18px 2px/)
+    expect(css).toMatch(/\.zv-fv-card \{[^}]*border-radius: 4px/)
     expect(css).toMatch(/\.popout-terminal \{\s*background: transparent;/)
+    // The xterm viewport's own rule falls back to the paper cream; on glass it must not,
+    // or paper shows behind the terminal's transparent cells.
+    expect(css).toMatch(/\.popout-terminal \.xterm-viewport \{\s*background-color: transparent !important;/)
+    expect(css).toMatch(/prefers-reduced-transparency: reduce/)
+    // One chrome corner: keys and the dock are 4px, not pills; faces are not listed.
+    expect(css).toMatch(/:is\(\.cr-btn,[^)]*\.cr-dock[^)]*\) \{\s*border-radius: 4px !important;/)
+    expect(css).not.toMatch(/vi-avatar[^{]*\{\s*border-radius: 4px/)
+    expect(bare(skinCss('poi' as DrawnSkin))).not.toMatch(/border-radius: 4px !important/)
     expect(bare(skinCss('obsidian'))).not.toMatch(/backdrop-filter/)
+    expect(bare(skinCss('poi'))).not.toMatch(/backdrop-filter/)
   })
 
   it('draws the live terminal transparent on glass, and opaque everywhere else', () => {
@@ -206,6 +228,58 @@ describe('the glass sheet', () => {
       expect(live.transparent, id).toBe(false)
       expect(live.theme, id).toEqual(terminalTheme(id, true))
     }
+  })
+})
+
+describe('POI Machine', () => {
+  const poi = 'poi' as DrawnSkin
+
+  it('wears the classic window by day and the black monitor at night', () => {
+    expect(SKINS.find((skin) => skin.id === poi)).toMatchObject({ mode: 'both', accent: '#f2e02a' })
+    expect(skinSwatch(poi, false)).toMatchObject({ paper: '#d4ccb8' })
+    expect(skinSwatch(poi, true)).toMatchObject({ paper: '#050505' })
+    const css = bare(skinCss(poi))
+    expect(css).toMatch(/\.zv-fv-card[^}]*border-radius:\s*0/)
+    expect(css).toMatch(/@media \(prefers-color-scheme: dark\)/)
+  })
+
+  it('declares a whole-app VI, not only a palette', () => {
+    expect(SKIN_VI.poi).toMatchObject({
+      shape: { square: true, radius: 0, edge: 1, shadow: 'none' },
+      chrome: { focus: 'marks', strip: 'dark', terminal: 'frame' }
+    })
+    expect(SKIN_VI.glass).toMatchObject({
+      shape: { square: false, radius: 4, edge: 1, shadow: 'none' },
+      chrome: { focus: 'marks', terminal: 'glass' }
+    })
+    expect(SKIN_VI.glass?.surfaces?.card).toMatchObject({ tint: 0.6, blur: 22 })
+    for (const id of SKIN_IDS) if (id !== 'poi' && id !== 'glass') expect(SKIN_VI[id], id).toBeUndefined()
+  })
+
+  it('builds the app in that VI: one radius rule, focus marks, one selection', () => {
+    const css = bare(skinCss(poi))
+    expect(css).toMatch(/border-radius:\s*0 !important/)
+    expect(css).toMatch(/linear-gradient\(var\(--sumi-gold\), var\(--sumi-gold\)\)/)
+    expect(css).toMatch(/::selection \{\s*background: var\(--sumi-gold\);\s*color: var\(--sumi-on-gold\)/)
+    expect(css).not.toMatch(/backdrop-filter/)
+  })
+
+  it('keeps small text readable on the classic seal', () => {
+    const tokens = sumiTokens(paletteOf(poi, false), POI_ACCENT)
+    expect(contrast(tokens['--sumi-seal-fill'], tokens['--sumi-on-seal'])).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('extends the navy terminal across the xterm viewport, including beside the cell grid', () => {
+    expect(bare(skinCss(poi))).toMatch(/\.popout-terminal[^}]*--cr-terminal-viewport:\s*#0c1a3d/)
+    const transcript = readFileSync('src/renderer/src/transcript-paper.css', 'utf8')
+    expect(transcript).toMatch(/\.xterm-viewport[^}]*background-color:\s*var\(--cr-terminal-viewport, var\(--cream-hi\)\)/)
+  })
+
+  it.each([false, true])('keeps the opaque navy terminal by day and night (%s)', (night) => {
+    const { theme, transparent } = liveTerminalTheme(poi, night)
+    expect(transparent).toBe(false)
+    expect(theme).toMatchObject({ background: '#0c1a3d', foreground: '#ece4cf', cursor: '#f2e02a' })
+    expect(contrast(theme.foreground!, theme.background!)).toBeGreaterThanOrEqual(7)
   })
 })
 
@@ -270,6 +344,17 @@ describe('the account’s pick, on this Mac', () => {
     expect(createSkinStore({ file, account: acct }).get()).toBe('celadon')
   })
 
+  it('keeps the POI preview local even when a previous account skin is held', async () => {
+    const acct = account('sakura')
+    const store = createSkinStore({ file, account: acct })
+    expect(store.choose('poi')).toBe('poi')
+    expect(await store.pull()).toBe('poi')
+    expect(await createSkinStore({ file, account: account(null) }).pull()).toBe('poi')
+    expect(acct.sent).toEqual([])
+    expect(store.choose('riso')).toBe('riso')
+    expect(acct.sent).toEqual(['riso'])
+  })
+
   it('takes the account’s pick from another Mac', async () => {
     const store = createSkinStore({ file, account: account('aurora') })
     const heard: string[] = []
@@ -304,6 +389,14 @@ describe('the account’s pick, on this Mac', () => {
 })
 
 describe('the registry', () => {
+  it('distinguishes an unset profile from a newer or machine-only value', () => {
+    expect(accountSkinFrom(null)).toBeNull()
+    expect(accountSkinFrom('riso')).toBe('riso')
+    expect(accountSkinFrom('poi')).toBeUndefined()
+    expect(accountSkinFrom('future-skin')).toBeUndefined()
+    expect(accountSkinFrom(undefined)).toBeUndefined()
+  })
+
   it('tells the owner the account’s skin, and none for an older account', () => {
     const account = { username: 'drej', displayName: 'Drej', avatar: null, claimedAt: 0, devices: [], desktops: [], recovery: [] } as unknown as V2Account
     expect(meBody(account, 'dev').skin).toBeNull()

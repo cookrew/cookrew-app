@@ -216,8 +216,14 @@ type Store struct {
 	look string
 	term *liveTerm
 	// item is the browser or note shown in full ("" = none).
-	item      string
-	cast      *castView
+	item string
+	cast *castView
+	// railCast is the cast the Agents view's rail owns (todo_rail.go): leaving
+	// the view keeps only this one warm, and lets it go only when its card is
+	// no longer pinned. A full view's stream is nobody else's to close.
+	railCast *castView
+	// rail is the rail's fold, width and sheet, by workspace (rail_fold.go).
+	rail      railState
 	browser   browserChrome // the page's chrome in full (browser_layer.go)
 	noteEdit  *noteEdit
 	chat      *chatModel
@@ -464,6 +470,9 @@ func (s *Store) applyWorkspace(raw json.RawMessage) bool {
 		return false
 	}
 	s.Workspace, s.Err = w, ""
+	// Another workspace's pinned cards are not this one's: a warm rail page
+	// that is not pinned there is let go (todo_rail.go).
+	s.closeCastUnlessPinned()
 	return true
 }
 
@@ -623,8 +632,10 @@ func (s *Store) tiesOf(ws *FleetWorkspace) []zoom.Tie {
 func (s *Store) goStop(stop Stop) {
 	s.openFull("")
 	s.openItem("")
+	// The pinned page stays warm through the walk (todo_rail.go): only a card
+	// that is no longer pinned is let go.
 	if stop != StopAgents {
-		s.leaveTodoRail()
+		s.closeCastUnlessPinned()
 	}
 	s.stop = stop
 	s.card = ""

@@ -30,8 +30,8 @@ func (s *Store) workspaceRemoveSheet(c *ui.Context, k Ink, w, h float32) {
 	width := min(float32(360), w-32)
 	inner := width - 26
 	ui.Box(c).Absolute().Top(0).Left(0).Size(w, h).ZIndex(105).Background(ui.RGB(16, 13, 8).Alpha(.55)).OnClick(cancel).Children(func() {
-		ui.Column(c).Width(width).MaxHeight(h-32).Padding(13).Gap(6).Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Radius(12).
-			Shadow(0, 1, 2, 0, ui.RGB(40, 30, 15).Alpha(.06)).Shadow(0, 10, 28, 0, ui.RGB(40, 30, 15).Alpha(.1)).
+		ui.Column(c).Width(width).MaxHeight(h-32).Padding(13).Gap(6).Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Radius(k.R(12)).
+			Shadow(0, 1, 2, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(.06))).Shadow(0, 10, 28, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(.1))).
 			Attach(ui.AnchorCenter, ui.AnchorCenter).OnClick(func() {}).Label("Remove workspace").Children(func() {
 			title := "Remove workspace?"
 			if r.plan != nil {
@@ -61,7 +61,7 @@ func (s *Store) workspaceRemoveSheet(c *ui.Context, k Ink, w, h float32) {
 				if offer {
 					const words = "Also remove the worktree and branch. They hold nothing that is not kept elsewhere."
 					ui.Row(c).Width(inner).Gap(8).AlignItems(ui.Start).Label("Also remove the worktree and branch").OnClick(func() { r.worktree = !r.worktree }).Children(func() {
-						ui.Box(c).Margin(-1, 0, 0, 0).Children(func() { p1Checkbox(c, r.worktree, false) })
+						ui.Box(c).Margin(-1, 0, 0, 0).Children(func() { p1Checkbox(c, k, r.worktree, false) })
 						line(words, k.Ink, inner-21)
 					})
 				}
@@ -79,7 +79,7 @@ func (s *Store) workspaceRemoveSheet(c *ui.Context, k Ink, w, h float32) {
 							bg, fg, edge = p7Saturate(bg, .4), p7Saturate(fg, .4), p7Saturate(edge, .4)
 						}
 					}
-					b := ui.Box(c).Height(26).Padding(0, 10).Radius(3).Background(bg).InsetShadow(0, 0, 0, 1, edge).AlignItems(ui.Center).Justify(ui.Center).
+					b := ui.Box(c).Height(26).Padding(0, 10).Radius(k.R(3)).Background(bg).InsetShadow(0, 0, 0, 1, edge).AlignItems(ui.Center).Justify(ui.Center).
 						Label(label).Disabled(disabled).DimDisabled(false).OnClick(do).Children(func() {
 						ui.Text(c, Caps(label)).Font(Mono).FontSize(9).LetterSpacing(.72).TextColor(fg).SingleLine()
 					})

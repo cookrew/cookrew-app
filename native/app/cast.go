@@ -74,8 +74,11 @@ func (s *Store) castFor(id, tab string) *castView {
 	if s.cast != nil && s.cast.id == id && s.cast.tab == tab && s.cast.src == s.src {
 		return s.cast
 	}
+	// The picture it had stays up until the new line paints (openCast · prev):
+	// tapping a thumb to make it live must not blank the rail (QA F3, 12-06).
+	prev := s.cast
 	s.closeCast()
-	return s.openCast(id, tab, nil)
+	return s.openCast(id, tab, prev)
 }
 
 // openCast dials a card's stream. prev is the line this one replaces after it
@@ -179,6 +182,9 @@ func castRedial(attempt int) time.Duration {
 func (s *Store) closeCast() {
 	if s.cast == nil {
 		return
+	}
+	if s.railCast == s.cast {
+		s.railCast = nil
 	}
 	if s.cast.cancel != nil {
 		s.cast.cancel()
@@ -333,7 +339,7 @@ func (v *castView) viewWith(c *ui.Context, k Ink, label string, w, h float32, ac
 		// page's own input handler takes every press on its box (as the renderer's buttons stop
 		// the pointer reaching the page's handlers), so inside it they never got a click.
 		ui.Row(c).Absolute().Right(8).Bottom(8).Gap(6).AlignItems(ui.Center).ZIndex(3).Children(func() {
-			v.p3FrameKeys(c)
+			v.p3FrameKeys(c, k)
 			if actions != nil {
 				actions()
 			}
@@ -389,7 +395,7 @@ func (v *castView) pageView(c *ui.Context, k Ink, label string, w, h float32) {
 				fw, fh = dw*sc, dh*sc
 				fx, fy = (w-fw)/2, (h-fh)/2
 			}
-			At(ui.Image(c, pic).Size(fw, fh).Fit(ui.Contain).Radius(10).Clip(), float64(fx), float64(fy))
+			At(ui.Image(c, pic).Size(fw, fh).Fit(ui.Contain).Radius(k.R(10)).Clip(), float64(fx), float64(fy))
 			// Who is acting on the page, over it (every host of a cast draws this one).
 			if v.overlay != nil {
 				v.overlay(c, fx, fy, fw, fh)
@@ -398,14 +404,14 @@ func (v *castView) pageView(c *ui.Context, k Ink, label string, w, h float32) {
 			// No picture yet: the browser's mark and what the line is doing (.browser-frame-loading).
 			ui.Column(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).AlignItems(ui.Center).Justify(ui.Center).Gap(8).Children(func() {
 				ui.Box(c).Size(28, 28).Opacity(0.7).Children(func() {
-					At(CrGlyph(c, "browser", k.Muted, 14), 0, 5)
+					At(k.CrGlyph(c, "browser", k.Muted, 14), 0, 5)
 				})
 				ui.Text(c, Caps(p6StatusText[state])).Font(Mono).FontSize(10).LetterSpacing(1).TextColor(k.InkSoft).NoWrap()
 			})
 		}
 		// The live dot keeps the corner to itself (.browser-frame-live).
 		if state == "live" && v.device == nil {
-			ui.Box(c).Absolute().Top(8).Right(8).Size(9, 9).Radius(4.5).Background(p6LiveDot).ZIndex(2)
+			ui.Box(c).Absolute().Top(8).Right(8).Size(9, 9).Radius(k.R(4.5)).Background(p6LiveDot).ZIndex(2)
 		}
 	}).HandleInput(func(ev ui.InputEvent) bool {
 		if !macPointer && v.fingerInput(ev) {

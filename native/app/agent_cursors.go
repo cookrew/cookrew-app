@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
+	"net/url"
 )
 
 // THE AGENTS' CURSORS OVER A BROWSER CARD (use-cursors.ts + use/UseOverlay.tsx,
@@ -56,6 +57,9 @@ type useSignalIn struct {
 		Height float64 `json:"height"`
 	} `json:"box"`
 	Label *string `json:"label"`
+	// Own: the page named what the action holds ([data-use-target]); Box and
+	// Label are that thing (a TODO's row), not the input the agent filled.
+	Own bool `json:"own"`
 }
 
 // fracBox is a box as fractions of the page's viewport.
@@ -74,6 +78,13 @@ type agentCursor struct {
 	MovedAt time.Time
 	ActedAt time.Time
 	Pressed bool // the last action pointed somewhere (a ripple)
+	// Held: the last placed action landed on something the page names as held
+	// (a TODO's row). A held cursor stays parked on it while its agent is
+	// still at work (Keep), instead of leaving after cursorLeaveAfter.
+	Held bool
+	// Keep is set at draw time from the agent's own turn (keepHeld): working
+	// or waiting on the owner. Never stored from a signal.
+	Keep bool
 	// Hue is this cursor's colour on this card, fixed when it arrives: hueOf's
 	// when no other cursor here is near it, else the next free slot of
 	// hueWheel (distinctHue), so two agents on one page never share a colour.
@@ -103,6 +114,25 @@ func hueDistance(a, b int) int {
 		d = 360 - d
 	}
 	return d
+}
+
+// isBoardArtifact says whether a card is the crew's TODO board (the page's
+// Who column colours by hueOf): the daemon names it "TODO" (todo-board.ts ·
+// BOARD_CARD_NAME), or it serves note.cookrew.dev.
+func isBoardArtifact(name, raw string) bool {
+	if name == "TODO" {
+		return true
+	}
+	u, err := url.Parse(raw)
+	return err == nil && u.Host == "note.cookrew.dev"
+}
+
+// plainHue is whether this card's cursors wear exactly their agent's hueOf,
+// so the page's Who column and the cursor agree there. Other cards keep the
+// distinct-hue rule (two agents on one page never share a colour).
+func (s *Store) plainHue(card string) bool {
+	n := s.cardNode(card)
+	return n != nil && isBoardArtifact(n.Name, n.URL)
 }
 
 // distinctHue is a new cursor's hue among those already on the card
@@ -193,6 +223,7 @@ func withSignal(list []agentCursor, sig useSignalIn, now time.Time) []agentCurso
 		if sig.Label != nil {
 			next.Label = cutLabel(*sig.Label)
 		}
+		next.Held = sig.Own && next.Label != ""
 	}
 	if at < 0 && !placed {
 		return list
@@ -247,7 +278,7 @@ const (
 func (cur agentCursor) phaseAt(now time.Time) cursorPhase {
 	idle := now.Sub(cur.ActedAt)
 	switch {
-	case idle >= cursorLeaveAfter:
+	case idle >= cursorLeaveAfter && !(cur.Held && cur.Keep):
 		return cursorGone
 	case idle >= cursorDimAfter:
 		return cursorParked
@@ -314,6 +345,10 @@ func turnDot(turn string) (ui.Color, bool) {
 
 // chipWords is what a cursor's chip says.
 func chipWords(name string, cur agentCursor) string {
+	if cur.Held {
+		// The page said what it is ("L3 · Fix the login"): the verb adds nothing.
+		return name + " · " + cur.Label
+	}
 	if cur.Label != "" {
 		return fmt.Sprintf("%s · %s %s", name, cur.Verb, cur.Label)
 	}
@@ -412,10 +447,44 @@ func (s *Store) applyUseSignal(raw json.RawMessage, now time.Time) {
 	if s.use.cursors == nil {
 		s.use.cursors = map[string][]agentCursor{}
 	}
-	s.use.cursors[sig.Card] = withSignal(liveCursors(s.use.cursors[sig.Card], now), sig, now)
+	list := withSignal(liveCursors(s.keepHeld(s.use.cursors[sig.Card]), now), sig, now)
+	if s.plainHue(sig.Card) {
+		// The board's page colours each agent by hueOf: the cursor wears the
+		// same hue, not a distinct one, so Who and the cursor are one colour.
+		for i := range list {
+			if list[i].Agent == sig.Agent {
+				list[i].Hue = hueOf(sig.Agent)
+			}
+		}
+	}
+	s.use.cursors[sig.Card] = list
 	// The dim and the leave happen with no event: ask for a frame at each.
 	s.wakeAfter(cursorDimAfter + 20*time.Millisecond)
 	s.wakeAfter(cursorLeaveAfter + 20*time.Millisecond)
+}
+
+// keepHeld is the cursors with Keep read from each agent's own turn: an agent
+// still working, or waiting on the owner, keeps its cursor parked on the row
+// it holds however long ago it acted there.
+func (s *Store) keepHeld(list []agentCursor) []agentCursor {
+	out := make([]agentCursor, len(list))
+	for i, cur := range list {
+		cur.Keep = false
+		if cur.Held {
+			cur.Keep = keepsHold(s.phaseOf(cur.Agent))
+		}
+		out[i] = cur
+	}
+	return out
+}
+
+// keepsHold: the turns in which an agent is still on what it took.
+func keepsHold(turn string) bool {
+	switch turn {
+	case "thinking", "working", "waiting":
+		return true
+	}
+	return false
 }
 
 // cursorName is an agent's card name: on the open canvas, else in any machine's fleet.
@@ -534,7 +603,7 @@ func (s *Store) drawCursors(c *ui.Context, card string, fx, fy, fw, fh float32) 
 	}
 	now := c.Now()
 	reduced := c.Preferences().ReduceMotion
-	placed := layoutCursors(list, s.cursorName, float64(fw), float64(fh), now, reduced)
+	placed := layoutCursors(s.keepHeld(list), s.cursorName, float64(fw), float64(fh), now, reduced)
 	for i := range placed {
 		// The agent's own turn state, not the cursor's: a waiter reads red even
 		// while its cursor sits still on the line it holds.
@@ -568,13 +637,13 @@ func drawCursor(c *ui.Context, p placedCursor, fx, fy, fw, fh float32, now time.
 		if p.Phase == cursorParked {
 			wash, line = 0.05, 0.4
 		}
-		At(ui.Box(c).Size(float32(bw)+4, float32(bh)+4).Radius(4).Background(withAlpha(ink, wash)).Border(1.5, withAlpha(ink, line)), bx-2, by-2)
+		At(ui.Box(c).Size(float32(bw)+4, float32(bh)+4).Radius(4).Background(withAlpha(ink, wash)).Border(1.5, withAlpha(ink, line)), bx-2, by-2) // round: an agent's pointer over a web page, not app chrome
 	}
 	x, y := float64(fx)+p.PX, float64(fy)+p.PY
 	if p.Pressed && p.Phase == cursorActive && !reduced {
 		if t := float64(now.Sub(p.ActedAt)) / float64(cursorRipple); t < 1 {
 			r := 14 * (0.3 + 1.3*t)
-			At(ui.Box(c).Size(float32(2*r), float32(2*r)).Radius(float32(r)).Border(2, withAlpha(ink, 0.9*(1-t))), x-r, y-r)
+			At(ui.Box(c).Size(float32(2*r), float32(2*r)).Radius(float32(r)).Border(2, withAlpha(ink, 0.9*(1-t))), x-r, y-r) // round: an agent's pointer over a web page, not app chrome
 		}
 	}
 	if p.Tethered {
@@ -584,7 +653,7 @@ func drawCursor(c *ui.Context, p placedCursor, fx, fy, fw, fh float32, now time.
 	if p.Off {
 		// Off the frame: a dot on the edge it lies past, in the hue, its arrow
 		// pointing where the agent acts ("acting down there").
-		At(ui.Box(c).Size(16, 16).Radius(8).Background(withAlpha(ink, a)).Border(1.5, ui.RGB(0xff, 0xff, 0xff)).Children(func() {
+		At(ui.Box(c).Size(16, 16).Radius(8).Background(withAlpha(ink, a)).Border(1.5, ui.RGB(0xff, 0xff, 0xff)).Children(func() { // round: an agent's pointer over a web page, not app chrome
 			At(edgeArrow(c, p.Toward), 3, 3)
 		}), x-8, y-8)
 	} else {
@@ -594,18 +663,18 @@ func drawCursor(c *ui.Context, p placedCursor, fx, fy, fw, fh float32, now time.
 		if r, _ := utf8.DecodeRuneInString(p.Name); r != utf8.RuneError {
 			initial = string(r)
 		}
-		At(ui.Box(c).Size(18, 18).Radius(9).Background(withAlpha(ink, a)).Border(1.5, ui.RGB(0xff, 0xff, 0xff)).Children(func() {
+		At(ui.Box(c).Size(18, 18).Radius(9).Background(withAlpha(ink, a)).Border(1.5, ui.RGB(0xff, 0xff, 0xff)).Children(func() { // round: an agent's pointer over a web page, not app chrome
 			ui.Text(c, initial).FontSize(10).FontWeight(600).TextColor(ui.RGB(0xff, 0xff, 0xff)).Absolute().Left(0).Right(0).Top(2).TextAlign(ui.Center)
 		}), x+12, y+14)
 	}
 	// The chip: who and what (.use-verb), held while it parks, so the crew stays legible.
 	words := chipWords(p.Name, p.agentCursor)
-	At(ui.Box(c).Height(chipH).Width(float32(p.ChipW)).Radius(8).Background(withAlpha(ink, a)).Children(func() {
+	At(ui.Box(c).Height(chipH).Width(float32(p.ChipW)).Radius(8).Background(withAlpha(ink, a)).Children(func() { // round: an agent's pointer over a web page, not app chrome
 		ui.Text(c, words).FontSize(10).TextColor(ui.RGB(0xff, 0xff, 0xff)).NoWrap().Absolute().Left(17).Top(1)
 	}), float64(fx)+p.ChipX, float64(fy)+p.ChipY)
 	// What the agent itself is doing: a dot before its name, white while it
 	// works, red while it waits on the owner, moss once it has replied.
 	if dot, ok := turnDot(p.Turn); ok {
-		At(ui.Box(c).Size(7, 7).Radius(4).Background(withAlpha(dot, a)).Border(1, withAlpha(ui.RGB(0xff, 0xff, 0xff), 0.9*a)), float64(fx)+p.ChipX+7, float64(fy)+p.ChipY+5)
+		At(ui.Box(c).Size(7, 7).Radius(4).Background(withAlpha(dot, a)).Border(1, withAlpha(ui.RGB(0xff, 0xff, 0xff), 0.9*a)), float64(fx)+p.ChipX+7, float64(fy)+p.ChipY+5) // round: an agent's pointer over a web page, not app chrome
 	}
 }

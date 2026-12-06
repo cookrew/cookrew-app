@@ -161,6 +161,12 @@ func TestSkinSheetNarrow(t *testing.T) {
 func TestSkinGroundDrawsEveryLayer(t *testing.T) {
 	for id := range skinLooks {
 		for _, night := range []bool{false, true} {
+			if id == "poi" {
+				if SkinGround(id, night, 100, 100, 1, 100, nil) != nil {
+					t.Fatal("the POI monitor and window surfaces are flat")
+				}
+				continue
+			}
 			for i, l := range skinTextureOf(id, night) {
 				tw, th := layerSize(l, 1180, 711)
 				src, ok := layerSVG(l.Image, tw, th, 1180, 711, 1180)

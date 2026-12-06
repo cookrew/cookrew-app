@@ -27,8 +27,8 @@ func (s *Store) p2DropHint(c *ui.Context, k Ink, w, h float32, served bool) {
 			p2DashedEdges(p, r, 3, 6, 3, k.SealText)
 		}).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 		ui.Row(c).Padding(10, 16).Gap(0).AlignItems(ui.Center).Background(k.Card).Border(2, k.Rule).
-			Shadow(3, 3, 0, 0, k.Rule).Children(func() {
-			ui.Box(c).Size(14, 14).Translate(0, 0.5).Children(func() { CrGlyph(c, "attach", k.Ink, 14) })
+			Shadow(3, 3, 0, 0, k.shadow(k.Rule)).Children(func() {
+			ui.Box(c).Size(14, 14).Translate(0, 0.5).Children(func() { k.CrGlyph(c, "attach", k.Ink, 14) })
 			ui.Text(c, " "+words).Font(Mono).FontSize(12).LetterSpacing(1.68).TextColor(k.Ink).NoWrap().Translate(0, -1)
 		})
 	})

@@ -66,7 +66,7 @@ func p1PassEmpty(_, _ float32, _ ui.Rect) bool { return false }
 func (s *Store) p1DeckPreview(c *ui.Context, k Ink, crew []FleetAgent, card deckCard, sw, sh float64) {
 	f := func(v float64) float32 { return float32(v) }
 	a := s.crewAgent(crew, card.id)
-	At(ui.Box(c).Size(f(sw), f(sh)).Background(k.Card).Radius(16).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 14, 40, 0, k.Shadow).Clip().Children(func() {
+	At(ui.Box(c).Size(f(sw), f(sh)).Background(k.Card).Radius(k.R(16)).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 14, 40, 0, k.shadow(k.Shadow)).Clip().Children(func() {
 		s.p1DeckGrip(c, card.key, f(sw), f(sh))
 		// .zv-fv-head's rule under the head.
 		At(ui.Box(c).Size(f(sw-2), 1).Background(k.Hair2), 1, 65)
@@ -74,7 +74,7 @@ func (s *Store) p1DeckPreview(c *ui.Context, k Ink, crew []FleetAgent, card deck
 			// .cr-deck-preview-body: 16/20 in, 10 apart, the serif at 15/1.55 in the soft ink.
 			At(ui.Column(c).Width(f(sw-42)).Gap(10).Children(func() {
 				for _, l := range lines {
-					t := ui.Text(c, l[1]).Font(Serif).FontSize(15).LineHeight(1.55).Wrap().Width(f(sw - 42)).MaxLines(12)
+					t := ui.Text(c, l[1]).Font(k.face()).FontSize(15).LineHeight(1.55).Wrap().Width(f(sw - 42)).MaxLines(12)
 					if l[0] == "ink" {
 						t.TextColor(k.Ink).FontWeight(600)
 					} else if l[0] == "brief" {
@@ -91,7 +91,7 @@ func (s *Store) p1DeckPreview(c *ui.Context, k Ink, crew []FleetAgent, card deck
 				s.inkFace(c, FaceOf("sub:"+info.ID, a.Harness, subFace[info.State], false, weightFor(46)), 46, subFace[info.State])
 			}), 15, 11)
 			At(ui.Column(c).Gap(3).Children(func() {
-				ui.Text(c, a.Name+" › "+info.Type).Font(Serif).FontSize(21).FontWeight(600).LineHeight(1.15).TextColor(k.Ink).SingleLine().Width(f(sw - 120))
+				ui.Text(c, a.Name+" › "+info.Type).Font(k.face()).FontSize(21).FontWeight(600).LineHeight(1.15).TextColor(k.Ink).SingleLine().Width(f(sw - 120))
 			}), 73, 14)
 			lines := [][2]string{{"brief", info.Description}}
 			if info.Latest != "" {
@@ -105,7 +105,7 @@ func (s *Store) p1DeckPreview(c *ui.Context, k Ink, crew []FleetAgent, card deck
 			s.agentFace(c, k, a.ID, a.Harness, status, a.Orch, 46, weightFor(46))
 		}), 15, 11)
 		At(ui.Column(c).Children(func() {
-			ui.Text(c, a.Name).Font(Serif).FontSize(21).FontWeight(600).LetterSpacing(0.21).LineHeight(1.15).TextColor(k.Ink).SingleLine().Width(f(sw - 73 - 40))
+			ui.Text(c, a.Name).Font(k.face()).FontSize(21).FontWeight(600).LetterSpacing(0.21).LineHeight(1.15).TextColor(k.Ink).SingleLine().Width(f(sw - 73 - 40))
 			s.stateWord(c, k, &a, status)
 		}), 73, 10)
 		turn := TurnViewOf(s.activityOf(a))

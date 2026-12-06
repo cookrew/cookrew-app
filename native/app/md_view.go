@@ -60,18 +60,28 @@ func mdMargins(b MdBlock) (top, bottom float32) {
 	return 2, mdSize * 0.4
 }
 
-// Markdown draws src, at most w wide: it takes the width its lines need, as
-// a bubble shrinks to its words.
+// Markdown draws an agent's words in the chat, src at most w wide: it takes the
+// width its lines need, as a bubble shrinks to its words. Its paragraphs and
+// headings wear the skin's display face (.zv-fullview .ctx-block-reply p,
+// --fv-serif: k.face()), its list items the bubble's body face (k.bodyFace()).
 func Markdown(c *ui.Context, k Ink, src string, w float32) {
-	markdownIn(c, k, src, w, Sans, mdLine, false)
+	markdownIn(c, k, src, w, k.face(), k.bodyFace(), mdLine, false)
 }
 
-// markdownIn is Markdown with the list items' face and the line height given:
-// the log look sets the whole reply in the serif at 1.45 (full-views.css ·
-// .look-log .ctx-block-reply *). inlineFirst: a first paragraph is inline
+// SerifMarkdown is Markdown for a page that keeps the app's serif whatever the
+// skin (an artifact's markdown, on its white page): paragraphs and headings in
+// the serif, list items in the sans. A chat's words go through Markdown.
+func SerifMarkdown(c *ui.Context, k Ink, src string, w float32) {
+	markdownIn(c, k, src, w, Serif, Sans, mdLine, false)
+}
+
+// markdownIn is Markdown with its paragraphs' and headings' face (body), the list
+// items' face and the line height given: the log look sets the whole reply in the
+// skin's display face at 1.45 (full-views.css · .look-log .ctx-block-reply *,
+// --fv-serif; k.face() here, the serif for a skin without a VI). inlineFirst: a first paragraph is inline
 // there (transcript-paper.css · .look-log .md > p:first-child), so its bottom
 // margin is not kept.
-func markdownIn(c *ui.Context, k Ink, src string, w float32, itemFont string, line float32, inlineFirst bool) {
+func markdownIn(c *ui.Context, k Ink, src string, w float32, body, itemFont string, line float32, inlineFirst bool) {
 	blocks := ParseMarkdown(src)
 	ui.Column(c).MaxWidth(w).Children(func() {
 		prevBottom := float32(0)
@@ -87,14 +97,14 @@ func markdownIn(c *ui.Context, k Ink, src string, w float32, itemFont string, li
 			}
 			switch b.Type {
 			case "paragraph":
-				ui.RichText(c, mdSpans(k, b.Children, Serif, 400, false, k.Ink)...).LineHeight(line).Wrap().MaxWidth(w).Margin(gap, 0, 0, 0)
+				ui.RichText(c, mdSpans(k, b.Children, body, 400, false, k.Ink)...).LineHeight(line).Wrap().MaxWidth(w).Margin(gap, 0, 0, 0)
 			case "heading":
 				size := map[int]float32{1: 1.15, 2: 1.07}[b.Level]
 				if size == 0 {
 					size = 1
 				}
-				spans := append([]ui.Span{{Text: strings.Repeat("#", min(b.Level, 3)) + " ", Font: Serif, Weight: 600, Color: k.Muted}},
-					mdSpans(k, b.Children, Serif, 600, false, k.Ink)...)
+				spans := append([]ui.Span{{Text: strings.Repeat("#", min(b.Level, 3)) + " ", Font: body, Weight: 600, Color: k.Muted}},
+					mdSpans(k, b.Children, body, 600, false, k.Ink)...)
 				for j := range spans {
 					spans[j].Size = mdSize * size
 				}
@@ -127,7 +137,7 @@ func markdownIn(c *ui.Context, k Ink, src string, w float32, itemFont string, li
 					}
 				})
 			case "code":
-				ui.Box(c).MaxWidth(w).Padding(8, 10).Background(k.Paper2).Radius(4).Clip().Margin(gap, 0, 0, 0).Children(func() {
+				ui.Box(c).MaxWidth(w).Padding(8, 10).Background(k.Paper2).Radius(k.R(4)).Clip().Margin(gap, 0, 0, 0).Children(func() {
 					ui.Text(c, b.Value).Font(Mono).FontSize(12).LineHeight(1.45).TextColor(k.Ink).NoWrap()
 				})
 			case "table":
@@ -177,7 +187,7 @@ func mdTable(c *ui.Context, k Ink, b MdBlock, w, gap float32) {
 		})
 		ui.Box(c).Width(w).Height(1).Background(k.Hair2)
 	}
-	ui.Column(c).Width(w).Margin(gap, 0, 0, 0).Border(1, k.Hair2).Radius(6).Clip().Children(func() {
+	ui.Column(c).Width(w).Margin(gap, 0, 0, 0).Border(1, k.Hair2).Radius(k.R(6)).Clip().Children(func() {
 		row(b.Head, true)
 		for _, r := range b.Rows {
 			row(r, false)

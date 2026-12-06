@@ -74,6 +74,7 @@ const CONSOLE_ROUTES: readonly [method: string, path: RegExp][] = [
   ...CONSOLE_ROOM_ROUTES,
   ...CONSOLE_ROOM_INVITE_ROUTES,
   ['GET', /^\/v2\/me$/],
+  ['POST', /^\/v2\/me\/note-handoff$/],
   ['GET', /^\/v2\/me\/desktops$/],
   ['GET', /^\/v2\/me\/presence$/],
   ['POST', /^\/v2\/me\/device-grant$/],

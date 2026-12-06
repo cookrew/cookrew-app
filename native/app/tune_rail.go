@@ -42,7 +42,7 @@ func (s *Store) tuneRail(c *ui.Context, k Ink, p *tuneProps) {
 
 // tuneChip is a dial's chip: its label, value and flags. tone is "", "pending" or "refused".
 func tuneChip(c *ui.Context, k Ink, key, label, title, value string, flags []string, tone string, open bool, click func()) {
-	b := ui.Row(c).FillWidth().Padding(7, 8).Gap(8).AlignItems(ui.Center).Radius(4).Border(1, k.Hair2).Background(k.Paper2.Alpha(0.5))
+	b := ui.Row(c).FillWidth().Padding(7, 8).Gap(8).AlignItems(ui.Center).Radius(k.R(4)).Border(1, k.Hair2).Background(k.Paper2.Alpha(0.5))
 	if open {
 		b.Border(1, k.InkSoft)
 	}
@@ -74,7 +74,7 @@ func tuneRow(c *ui.Context, k Ink, key, text, title, state string, group, disabl
 	if group && state == "plain" {
 		col = k.SealText
 	}
-	r := ui.Row(c).FillWidth().Padding(4, 6).Radius(3)
+	r := ui.Row(c).FillWidth().Padding(4, 6).Radius(k.R(3))
 	if state == "current" {
 		r.InsetShadow(0, 0, 0, 1, k.Seal)
 	}
@@ -268,7 +268,7 @@ func modelList(c *ui.Context, k Ink, m *tuneMenu, all []ModelRow, current, asked
 	}
 	if searchable {
 		in := imeTextInputBase(c.Key("model-search"), &m.query).Placeholder("search models").Font(Mono).FontSize(11).
-			TextColor(k.Ink).PlaceholderColor(k.Muted).CaretColor(k.Ink).FillWidth().Padding(4, 6).Radius(3).Border(1, k.Hair2).Label("Search models")
+			TextColor(k.Ink).PlaceholderColor(k.Muted).CaretColor(k.Ink).FillWidth().Padding(4, 6).Radius(k.R(3)).Border(1, k.Hair2).Label("Search models")
 		if in.Submitted() && strings.TrimSpace(m.query) != "" && len(rows) > 0 && !disabled {
 			pick(rows[0].Value)
 		}

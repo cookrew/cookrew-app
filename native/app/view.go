@@ -28,13 +28,15 @@ func (s *Store) viewSized(c *ui.Context, ww, wh float32) {
 	s.m17LookPass() // replies and changes looked at, snoozes' ends (m17_hitl_bar.go)
 	RegisterFonts()
 	k := InkOf(s.pageSkin(), s.night(c))
+	k.Clear = wearClear(c, k)
+	k.Solid = c.Preferences().ReduceTransparency
 	s.keepPageSkin()
 	if s.board == nil && s.inspector == nil && s.full == "" && s.item == "" && s.card == "" && s.wall == nil && s.creating == nil && s.directories == nil && !s.teams.open() && !s.skinSheet && !s.m13.open() && !s.firstShowing() && (s.routing == nil || !s.routing.open) && s.crashAsk == nil {
 		c.OnShortcut(0, ui.KeySlash, s.openBoard)
 	}
 	s.noteRecent()
 	// Every press in the window passes the root on its way (press_hold.go).
-	ui.Box(c).Size(ww, wh).Background(k.Paper).ObserveInput(func(ev ui.InputEvent) { s.noteUserInput(ev); s.pressWatch(ev) }).Children(func() {
+	ui.Box(c).Size(ww, wh).Background(k.GlassPaper()).ObserveInput(func(ev ui.InputEvent) { s.noteUserInput(ev); s.pressWatch(ev) }).Children(func() {
 		if s.shell.crash != nil {
 			s.crashPanel(c, k, ww, wh)
 			return
@@ -140,6 +142,10 @@ func (s *Store) window(c *ui.Context, k Ink, ww, wh float32) {
 			s.header(c, k, ww)
 			ui.Box(c).FillWidth().Grow(1).Clip().Children(func() {
 				ui.Box(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) {
+					if k.Clear {
+						// The window's material is the ground: no paper, no grain, no texture over it.
+						return
+					}
 					p.Image(Grain(int(r.W+0.5), int(r.H+0.5), p.Scale(), k.Paper, k.Grain), r, ui.FillBox)
 					// The skin's texture over the paper (skin_ground.go).
 					if tex := SkinGround(s.Skin, k.Dark, r.W, r.H, p.Scale(), float64(max(ww, wh)), s.groundReady); tex != nil {
@@ -184,15 +190,19 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 		case s.stop == StopDevices:
 			s.m15Page(c, StopDevices, w, h, func() { s.stopDevices(c, k, w, h) })
 		case s.stop == StopAgents:
-			// The pinned card's rail takes the right of the stage once the zoom has
-			// settled there; the crew fits the rest (todo_rail.go).
-			rw := s.todoRailW(w)
+			// The pinned card's rail takes the right of the stage; the crew fits the
+			// rest (todo_rail.go). It is a PANEL, not a page: it stands at its final
+			// place from the first frame of the walk, never fading in at the end.
+			// The crew always lays out beside it, so drawing it only once `moving`
+			// ended left an empty column — the page jumped, vanished, then came back
+			// (owner, 2026-12-06).
+			// Folded it is an edge strip, and on a narrow stage a tab over the crew
+			// that opens as a sheet (rail_fold.go).
+			rail := s.railLayoutAt(w)
 			s.m15Under(c, k, w, h)
-			s.m15Page(c, StopAgents, w, h, func() { s.stopAgents(c, k, w-rw, h) })
-			if rw > 0 && !moving {
-				s.todoRail(c, k, w-rw, rw, h)
-				s.railShown = rw
-			}
+			s.m15Page(c, StopAgents, w, h, func() { s.stopAgents(c, k, w-rail.reserve, h) })
+			s.railView(c, k, rail, w, h)
+			s.railShown = rail.reserve
 		case s.stop == StopArtifacts:
 			s.m15Under(c, k, w, h)
 			s.m15Page(c, StopArtifacts, w, h, func() { s.stopArtifacts(c, k, w, h) })
@@ -217,8 +227,8 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 			}
 			// first-run.css · .fr-back: centred under the bar.
 			tw, _ := c.MeasureText(0, ui.Span{Text: "Back to getting started", Font: Mono, Size: 12})
-			ui.Box(c).Absolute().Left(float32(w)/2-tw/2-16).Top(7).Height(32).Padding(0, 16).Radius(999).Background(k.Card).
-				Shadow(0, 4, 12, 0, k.ShadowSm).AlignItems(ui.Center).ZIndex(50).Label("Back to getting started").
+			ui.Box(c).Absolute().Left(float32(w)/2-tw/2-16).Top(7).Height(32).Padding(0, 16).Radius(k.R(999)).Background(k.Card).
+				Shadow(0, 4, 12, 0, k.shadow(k.ShadowSm)).AlignItems(ui.Center).ZIndex(50).Label("Back to getting started").
 				OnClick(func() { s.first.away = false }).Children(func() {
 				ui.Text(c, "Back to getting started").Font(Mono).FontSize(12).TextColor(k.Ink).NoWrap()
 			})
@@ -253,9 +263,9 @@ func (s *Store) viewTools(c *ui.Context, k Ink) {
 			if i == on {
 				bg, fg = k.Ink, k.Paper
 			}
-			ui.Box(c).Size(30, 28).Radius(6).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			ui.Box(c).Size(30, 28).Radius(k.R(6)).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 				if l == "grid" {
-					ui.Icon(c, IconOf("grid")).Size(12, 12).TextColor(fg)
+					k.Glyph(c, "grid", fg, 12)
 					return
 				}
 				size := float32(11)
@@ -281,8 +291,8 @@ func (s *Store) viewTools(c *ui.Context, k Ink) {
 		door := func() ui.Element {
 			// zoom.css · .zv-new-workspace: 32 high, 4 12 round, 6 between, the hairline
 			// inside and the 0 6 18 shadow; 12 px mono; the mark is a full-width ＋.
-			return ui.Row(c).Height(32).Padding(0, 12).Gap(6).AlignItems(ui.Center).Radius(999).
-				Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 6, 18, 0, k.Shadow).Children(func() {
+			return ui.Row(c).Height(32).Padding(0, 12).Gap(6).AlignItems(ui.Center).Radius(k.R(999)).
+				Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 6, 18, 0, k.shadow(k.Shadow)).Children(func() {
 				ui.Text(c, "＋").Font(Mono).FontSize(12).TextColor(k.Ink).Padding(0, 0, 1, 0)
 				ui.Text(c, "New workspace").Font(Mono).FontSize(12).TextColor(k.Ink).Padding(0, 0, 1, 0)
 			}).Label("New workspace").OnClick(s.startWorkspaceCreate)
@@ -306,8 +316,8 @@ func (s *Store) viewToolsBar(c *ui.Context, k Ink, seg func(labels []string, on 
 	if narrow {
 		right = 16
 	}
-	ui.Row(c).Absolute().Right(right).Top(12).Height(36).Padding(4).Gap(2).AlignItems(ui.Center).Radius(10).
-		Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 4, 12, 0, k.ShadowSm).Children(func() {
+	ui.Row(c).Absolute().Right(right).Top(12).Height(36).Padding(4).Gap(2).AlignItems(ui.Center).Radius(k.R(10)).
+		Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 4, 12, 0, k.shadow(k.ShadowSm)).Children(func() {
 		switch s.stop {
 		case StopAgents:
 			choices := []int{3, 4, 5}

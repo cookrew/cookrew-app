@@ -457,7 +457,7 @@ func m17RemoteItemLabel(e m17RemoteItem) string {
 // avatar (an agent's) or its page's tint (an item's), and its two marks — the
 // workspace's badge and the machine's first letter (BarRemote.tsx · Marks).
 func (s *Store) m17RemoteFace(c *ui.Context, k Ink, key, label string, body func()) ui.Element {
-	el := ui.Box(c).Size(24, 24).Radius(12).Background(k.Paper).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).
+	el := ui.Box(c).Size(24, 24).Radius(k.R(12)).Background(k.Paper).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).
 		Key(key).Label(label)
 	return el.Children(func() {
 		body()
@@ -474,8 +474,8 @@ func m17RemoteMarks(c *ui.Context, k Ink, icon *string, workspace, machine strin
 		p7SealRing(p, r, radius, k.Seal)
 	})
 	p6Badge(c, k, icon, workspace, back)
-	ui.Box(c).Absolute().Right(-4).Bottom(-4).Height(12).MinWidth(12).Padding(0, 2).Radius(6).Background(k.Seal).
-		Shadow(0, 0, 0, 1.5, k.Paper).AlignItems(ui.Center).Justify(ui.Center).IgnoreInput(true).Children(func() {
+	ui.Box(c).Absolute().Right(-4).Bottom(-4).Height(12).MinWidth(12).Padding(0, 2).Radius(k.R(6)).Background(k.Seal).
+		Shadow(0, 0, 0, 1.5, k.shadow(k.Paper)).AlignItems(ui.Center).Justify(ui.Center).IgnoreInput(true).Children(func() {
 		ui.Text(c, m17MachineMark(machine)).Font(p7UIMono).FontSize(8).FontWeight(700).TextColor(k.Paper).NoWrap().LineHeight(1).Margin(-3, 0, 0, 0).Translate(back, 0)
 	})
 }

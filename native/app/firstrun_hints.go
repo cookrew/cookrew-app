@@ -176,8 +176,8 @@ func (s *Store) hintCard(c *ui.Context, k Ink, w, h float32) {
 	para := func(text string, weight int, color ui.Color) ui.Element {
 		return ui.Text(c, text).Font(Mono).FontSize(12.5).FontWeight(weight).LineHeight(1.45).TextColor(color).Wrap().Width(inner).Translate(0, -1)
 	}
-	ui.Column(c).Absolute().Right(16).Bottom(88).Width(cw).Padding(14, 16).Radius(14).Background(k.Card).
-		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 12, 32, 0, k.Shadow).ZIndex(60).Label(title).Children(func() {
+	ui.Column(c).Absolute().Right(16).Bottom(88).Width(cw).Padding(14, 16).Radius(k.R(14)).Background(k.Card).
+		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 12, 32, 0, k.shadow(k.Shadow)).ZIndex(60).Label(title).Children(func() {
 		para(title, 700, k.Ink)
 		para(lede, 400, k.Muted).Margin(6, 0, 10, 0)
 		ui.Row(c).Gap(6).Children(func() {
@@ -203,7 +203,7 @@ func hintButton(c *ui.Context, k Ink, label string, primary bool, do func()) {
 	if primary {
 		bg, fg, pad, weight = k.Ink, k.Paper, 18, 600
 	}
-	ui.Box(c).Height(36).Padding(0, pad).Radius(999).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Label(label).OnClick(do).Children(func() {
+	ui.Box(c).Height(36).Padding(0, pad).Radius(k.R(999)).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Label(label).OnClick(do).Children(func() {
 		ui.Text(c, label).Font(Mono).FontSize(12.5).FontWeight(weight).LineHeight(1.45).TextColor(fg).NoWrap().Translate(0, -1)
 	})
 }
@@ -236,7 +236,7 @@ func (s *Store) pairSheet(c *ui.Context, k Ink, w, h float32) {
 	}
 	sw := min(float32(420), w-40)
 	ui.Box(c).Absolute().Left(0).Top(0).Size(w, h).ZIndex(106).Background(ui.RGB(0, 0, 0).Alpha(.55)).OnClick(closeIt).Children(func() {
-		ui.Column(c).Width(sw).Padding(22, 24).Gap(10).Background(k.Card).Border(2, k.Rule).Shadow(4, 4, 0, 0, k.Rule).
+		ui.Column(c).Width(sw).Padding(22, 24).Gap(10).Background(k.Card).Border(2, k.Rule).Shadow(4, 4, 0, 0, k.shadow(k.Rule)).
 			Attach(ui.AnchorCenter, ui.AnchorCenter).OnClick(func() {}).Label("Pair a phone").Children(func() {
 			ui.Row(c).Width(sw - 48).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, "PAIR A PHONE").Font(Mono).FontSize(11).LetterSpacing(1).FontWeight(700).TextColor(k.Ink).Grow(1)

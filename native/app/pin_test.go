@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"math"
 	"os"
 	"testing"
 
@@ -110,6 +111,97 @@ func TestPinFromTheFloatTheColumnAndTheRail(t *testing.T) {
 	if s.todoRailW(1440) != 0 || len(s.pinnedCards()) != 0 {
 		t.Errorf("the rail stayed with nothing pinned: %v", s.pinnedCards())
 	}
+}
+
+func TestArtifactsStopPinReceivesCoordinateClicks(t *testing.T) {
+	s, src, pump, cancel := deepStore(t)
+	defer cancel()
+	tt := ui.NewTester(s.View, 1180, 760)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	s.goStop(StopArtifacts)
+	tt.Frame()
+	tt.Frame()
+
+	thumb := railTarget(t, tt, "note: release-checklist")
+	pin := checkRenderedPin(t, tt, s, src, pump, "rr-note", "release-checklist")
+	if thumb.W == 168 || math.Abs(float64(pin.W-thumb.W*22/168)) > 0.5 {
+		t.Fatalf("pin %v does not follow the desk camera scale of thumb %v", pin, thumb)
+	}
+	if pin.Y < thumb.Y+thumb.H || pin.X < thumb.X || pin.X+pin.W > thumb.X+thumb.W+0.5 {
+		t.Fatalf("pin %v should sit beside the caption under thumb %v", pin, thumb)
+	}
+	if s.item != "" {
+		t.Fatalf("the pin opened %q before the thumb was clicked", s.item)
+	}
+	tt.ClickAt(thumb.X+thumb.W/2, thumb.Y+thumb.H/2)
+	if s.item != "rr-note" {
+		t.Fatalf("thumb opened %q", s.item)
+	}
+}
+
+func TestItemHeadPinReceivesCoordinateClicks(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		width, height int
+	}{
+		{"desk", 1180, 760},
+		{"phone", 390, 844},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, src, pump, cancel := deepStore(t)
+			defer cancel()
+			s.openItem("rr-note")
+			tt := ui.NewTester(s.View, tc.width, tc.height)
+			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+			tt.Frame()
+			tt.Frame()
+
+			remove := railTarget(t, tt, "Remove release-checklist")
+			owner := railTarget(t, tt, "Used by Planner")
+			pin := checkRenderedPin(t, tt, s, src, pump, "rr-note", "release-checklist")
+			if owner.X+owner.W > pin.X || pin.X+pin.W > remove.X || pin.Y >= remove.Y+remove.H || pin.Y+pin.H <= remove.Y {
+				t.Fatalf("owner %v, pin %v and remove %v should have separate targets in the same row", owner, pin, remove)
+			}
+			if s.item != "rr-note" || s.closing != "" {
+				t.Fatalf("pin changed the open item (%q) or opened the removal dialog (%q)", s.item, s.closing)
+			}
+			tt.ClickAt(remove.X+remove.W/2, remove.Y+remove.H/2)
+			if s.closing != "rr-note" || !tt.HasText("Delete this note?") {
+				t.Fatalf("remove did not open the note's dialog: %q", tt.Texts())
+			}
+		})
+	}
+}
+
+// checkRenderedPin uses measured bounds with the real hit test, starting with the pointer away.
+func checkRenderedPin(t *testing.T, tt *ui.Tester, s *Store, src *deepSource, pump func(string, func() bool), id, title string) ui.Rect {
+	t.Helper()
+	var first ui.Rect
+	for _, on := range []bool{true, false} {
+		label := "Pin " + title
+		if !on {
+			label = "Unpin " + title
+		}
+		tt.Move(1, 1)
+		tt.Frame()
+		button, ok := tt.AccessByRole(ui.RoleButton, label)
+		if !ok || !button.Focusable || button.Offscreen || button.Bounds.W <= 0 || button.Bounds.H <= 0 {
+			t.Fatalf("%q is not a visible focusable button at rest: %+v", label, button)
+		}
+		r := button.Bounds
+		if on {
+			first = r
+		}
+		tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+		if card := s.itemCard(id); card == nil || card.Pinned != on {
+			t.Fatalf("clicking %q at %v did not set pinned to %t", label, r, on)
+		}
+		pump(label+" node update", func() bool {
+			pinned, ok := lastPinPatch(src.accountSource, id)
+			return ok && pinned == on
+		})
+	}
+	return first
 }
 
 // A pinned note stands in the rail with its words.

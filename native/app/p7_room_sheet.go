@@ -119,8 +119,8 @@ func (s *Store) p7RoomSheetView(c *ui.Context, w, h float32, k Ink) {
 		// The window's padding 16, the sheet centred in it while it is shorter than the window (place-items:center).
 		ui.Column(c).Absolute().Left((w - sheetW) / 2).Top(16).Width(sheetW).Height(maxH).Justify(ui.Center).Children(func() {
 			ui.Column(c).Width(sheetW).MaxHeight(maxH).Padding(pad).Gap(gap).
-				Background(k.Card).Border(1, k.Hair2).Radius(12).Background(k.Card).Border(1, k.Hair2).Radius(12).
-				Shadow(0, 1, 2, 0, ui.RGB(40, 30, 15).Alpha(.06)).Shadow(0, 10, 28, 0, ui.RGB(40, 30, 15).Alpha(.1)).
+				Background(k.Card).Border(1, k.Hair2).Radius(k.R(12)).Background(k.Card).Border(1, k.Hair2).Radius(k.R(12)).
+				Shadow(0, 1, 2, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(.06))).Shadow(0, 10, 28, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(.1))).
 				OnClick(func() {}).Role(ui.RoleDialog).Label(title).Children(func() {
 				ui.Scroll(c).Width(inner).MaxHeight(maxH - 2*pad - 2).Vertical().Scrollbars(false).TrackScroll(&s.p7RoomScroll).Children(func() {
 					ui.Column(c).Width(inner).Gap(gap).Children(func() {
@@ -278,12 +278,12 @@ func p7RoomAvatar(c *ui.Context, k Ink, username string, size float32, owner, pr
 	if present {
 		title += " · here now"
 	}
-	ui.Box(c).Size(size, size).Radius(size/2).Background(k.Gold).Border(2, k.Rule).AlignItems(ui.Center).Justify(ui.Center).
+	ui.Box(c).Size(size, size).Radius(k.R(size/2)).Background(k.Gold).Border(2, k.Rule).AlignItems(ui.Center).Justify(ui.Center).
 		Label(title).Children(func() {
 		ui.Text(c, p7InitialsOf(username)).Font(Mono).FontSize(size*8.5/24).TextColor(k.Ink).NoWrap().LineHeight(1).Margin(-1, 0, 0, 0) // 1px up, as the sheet's body text
 		// .cr-room-ava.present::after: a 7px dot at the coin's lower right, 2 out, ringed in cream.
 		if present {
-			ui.Box(c).Absolute().Right(-2).Bottom(-2).Size(9, 9).Radius(4.5).Background(ui.Hex("#2e7d32")).Border(1, k.Card)
+			ui.Box(c).Absolute().Right(-2).Bottom(-2).Size(9, 9).Radius(k.R(4.5)).Background(ui.Hex("#2e7d32")).Border(1, k.Card)
 		}
 	})
 }
@@ -312,7 +312,7 @@ func (s *Store) p7InviteLink(c *ui.Context, k Ink, inner float32, room source.Ch
 		if live {
 			ui.Row(c).Width(inner).Gap(6).AlignItems(ui.Center).Children(func() {
 				imeTextInputBase(c.Key("room-link"), &rs.Link.URL).ReadOnly(true).Height(30).Padding(0, 8).Font(Mono).FontSize(12).
-					TextColor(k.Ink).Background(k.Paper).Border(1, k.Hair2).Radius(3).Grow(1).Label("Invite link")
+					TextColor(k.Ink).Background(k.Paper).Border(1, k.Hair2).Radius(k.R(3)).Grow(1).Label("Invite link")
 				p7RoomPick(c, k, "COPY LINK", rs.LinkBusy, func() { s.p7RoomCopyLink() })
 			})
 		}
@@ -353,7 +353,7 @@ func (s *Store) p7RoomCollab(c *ui.Context, k Ink, inner float32) {
 				ui.Row(c).Width(inner).AlignItems(ui.Start).Children(func() {
 					ui.Box(c).Width(18).Height(18).Children(func() {
 						// The list marker is a disc in the 18px CSS indent.
-						ui.Box(c).Absolute().Left(3).Top(7).Size(4, 4).Radius(2).Background(k.Ink)
+						ui.Box(c).Absolute().Left(3).Top(7).Size(4, 4).Radius(k.R(2)).Background(k.Ink)
 					})
 					p7SayAt(c, k, line, k.Ink, inner-18, 18)
 				})
@@ -366,7 +366,7 @@ func (s *Store) p7RoomCollab(c *ui.Context, k Ink, inner float32) {
 		// The checkbox label uses the browser's normal 15px line box. Its
 		// first baseline sits a row above the preceding fixed-line paragraphs.
 		ui.Row(c).Width(inner).Gap(8).Margin(-1, 0, 0, 0).AlignItems(ui.Start).Children(func() {
-			ui.Box(c).Size(13, 13).Margin(3, 3, 0, 4).Border(1, k.Rule).Radius(3).Background(k.Paper).AlignItems(ui.Center).Justify(ui.Center).
+			ui.Box(c).Size(13, 13).Margin(3, 3, 0, 4).Border(1, k.Rule).Radius(k.R(3)).Background(k.Paper).AlignItems(ui.Center).Justify(ui.Center).
 				Disabled(!hosted).OnClick(func() {
 				if hosted {
 					rs.Understood = !rs.Understood
@@ -406,7 +406,7 @@ func (s *Store) p7RoomGrants(c *ui.Context, k Ink, inner float32, members []stri
 		}
 		for _, card := range rs.Cards {
 			card := card
-			ui.Column(c).Width(inner).Gap(4).Padding(8).Border(1, k.Hair2).Radius(6).Children(func() {
+			ui.Column(c).Width(inner).Gap(4).Padding(8).Border(1, k.Hair2).Radius(k.R(6)).Children(func() {
 				ui.Text(c, card.Name).Font(Sans).FontSize(16).FontWeight(700).TextColor(k.Ink).NoWrap()
 				sub := card.Title
 				if sub == "" {
@@ -454,7 +454,7 @@ func p7RoomSay(c *ui.Context, k Ink, text, tone string, inner float32) {
 // p7RoomWho is a grant's press: .cr-ws-cancel, and when it is on, the border in
 // currentColor and the words at 600 (.cr-room-grant-who .on).
 func p7RoomWho(c *ui.Context, k Ink, label string, on, disabled bool, click func()) {
-	b := ui.Box(c).Height(26).Padding(0, 10).AlignItems(ui.Center).Justify(ui.Center).Border(1, k.Hair2).Radius(3).
+	b := ui.Box(c).Height(26).Padding(0, 10).AlignItems(ui.Center).Justify(ui.Center).Border(1, k.Hair2).Radius(k.R(3)).
 		Label(label).Disabled(disabled).DimDisabled(false).OnClick(click)
 	if on {
 		b.BorderColor(k.Muted)
@@ -474,7 +474,7 @@ const p7RoomCopyLinkFailed = "The link could not be copied. Select it and copy i
 // p7RoomPick is .cr-ws-dir-pick: the sheet's own pick button — mono 11 in ink on
 // cream, a 1.5 soft line, rounded 3, 6/8 in — not the pixel caps of .cr-ws-cancel.
 func p7RoomPick(c *ui.Context, k Ink, label string, busy bool, click func()) {
-	b := ui.Box(c).Height(30).Padding(0, 8).Radius(3).Background(k.Paper).Border(1.5, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).
+	b := ui.Box(c).Height(30).Padding(0, 8).Radius(k.R(3)).Background(k.Paper).Border(1.5, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).
 		Label(label).Disabled(busy).DimDisabled(false).OnClick(click)
 	if busy {
 		b.Opacity(.5)

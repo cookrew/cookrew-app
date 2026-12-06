@@ -9,14 +9,14 @@ func (s *Store) p2LogTurn(c *ui.Context, k Ink, a *FleetAgent, b TraceBlock, w f
 		prompt := func(words string) {
 			ui.RichText(c,
 				ui.Span{Text: "You", Font: Mono, Size: 11.5, Weight: 600, Color: k.Seal},
-				ui.Span{Text: "   " + words, Font: Serif, Size: 13.5, Color: k.Ink},
+				ui.Span{Text: "   " + words, Font: k.face(), Size: 13.5, Color: k.Ink},
 			).Wrap().MaxWidth(w).LineHeight(1.45)
 		}
 		drawSteps := func(steps []ChatStep) {
 			for _, step := range steps {
 				switch step.Kind {
 				case "said":
-					markdownIn(c, k, step.Text, w, Serif, 1.45, true)
+					markdownIn(c, k, step.Text, w, k.face(), k.face(), 1.45, true)
 				case "tool":
 					if call := step.Call; call != nil {
 						ui.Column(c).Children(func() {
@@ -66,7 +66,7 @@ func (s *Store) p2LogTurn(c *ui.Context, k Ink, a *FleetAgent, b TraceBlock, w f
 				reply = *tReply
 			}
 			if reply != "" {
-				markdownIn(c, k, reply, w, Serif, 1.45, true)
+				markdownIn(c, k, reply, w, k.face(), k.face(), 1.45, true)
 			}
 			drawSteps(leg.Fold.After)
 		}

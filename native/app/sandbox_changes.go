@@ -70,7 +70,7 @@ func changesBody(c *ui.Context, k Ink, r shareReview, inner, h float32) {
 		})
 	})
 	// .cr-share-diff: a <pre>, whose last newline draws no line.
-	ui.Scroll(c).Width(inner).MaxHeight(h*.46).Background(k.Paper).Border(1, k.Hair2).Radius(3).Children(func() {
+	ui.Scroll(c).Width(inner).MaxHeight(h*.46).Background(k.Paper).Border(1, k.Hair2).Radius(k.R(3)).Children(func() {
 		ui.Text(c, strings.TrimSuffix(r.Text, "\n")).Font(Mono).FontSize(11).LineHeight(1.45).TextColor(k.Ink).Padding(8).NoWrap()
 	})
 	if r.Cut {

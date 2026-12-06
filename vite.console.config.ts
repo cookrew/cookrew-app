@@ -21,6 +21,7 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { createHash } from 'node:crypto'
 import { consoleWorkerSource } from './scripts/console-sw.mjs'
+import { consoleNoteConnect } from './scripts/console-note-connect.mjs'
 import { consoleHeaders, relayOriginsFrom, withIntegrity } from './scripts/console-host-files.mjs'
 
 const root = path.dirname(fileURLToPath(import.meta.url))
@@ -70,6 +71,7 @@ function consolePage(): Plugin {
       ]
     }),
     generateBundle(_options, bundle) {
+      this.emitFile({ type: 'asset', fileName: 'note-connect.html', source: consoleNoteConnect(origins.COOKREW_API_ORIGIN) })
       const page = bundle['console.html']
       if (page) page.fileName = 'index.html'
       const built = Object.values(bundle).map((file) => `/${file.fileName}`)

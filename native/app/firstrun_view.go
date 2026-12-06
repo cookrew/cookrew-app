@@ -160,7 +160,7 @@ func frButton(c *ui.Context, k Ink, label string, primary, disabled bool, do fun
 	if primary {
 		bg, fg = k.Ink, k.Paper
 	}
-	b := ui.Box(c).Height(36).Padding(0, 18).Radius(999).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Label(label).Children(func() {
+	b := ui.Box(c).Height(36).Padding(0, 18).Radius(k.R(999)).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Label(label).Children(func() {
 		w := 400
 		if primary {
 			w = 600
@@ -204,8 +204,10 @@ func (s *Store) preflight(c *ui.Context, k Ink, w float32) {
 	// .fr-title: 500 30px/1.2 serif; the lede 13px/1.45 mono, 8 under it and 22 above the list.
 	// .fr-title is a 36px line box (30 over 1.2): the face's own line is taller,
 	// so the box is pinned to it and the glyphs hang where they may.
-	ui.Box(c).Width(w).Height(36).Children(func() {
-		ui.Text(c, "Let’s check this computer").Font(Serif).FontSize(30).FontWeight(500).LineHeight(1.2).LetterSpacing(-0.3).TextColor(k.Ink).Wrap().Width(w)
+	// As many 36px lines as the title takes in the worn face (Glass's 30px mono is wider).
+	titleLines := max(1, textLines(c, k.face(), "Let’s check this computer", 30, 500, w))
+	ui.Box(c).Width(w).Height(36 * titleLines).Children(func() {
+		ui.Text(c, "Let’s check this computer").Font(k.face()).FontSize(30).FontWeight(500).LineHeight(1.2).LetterSpacing(-0.3).TextColor(k.Ink).Wrap().Width(w)
 	})
 	ui.Text(c, "Cookrew runs AI agents that do real work in your folders. Here is what it found.").Font(Mono).FontSize(13).LineHeight(1.45).
 		TextColor(k.Muted).Wrap().Width(w).Margin(8, 0, 22, 0)
@@ -242,7 +244,7 @@ func (s *Store) preflight(c *ui.Context, k Ink, w float32) {
 			// .fr-setup: 16 above; its title 11.5px, 6 above the screen.
 			ui.Text(c, "Installing here. It may ask you a question.").Font(Mono).FontSize(11.5).LineHeight(1.45).TextColor(k.Muted).Margin(16, 0, 6, 0)
 			// Its own screen, fitted to the box (SetupScreen.tsx).
-			ui.Box(c).Size(w, 200).Radius(8).Clip().Background(TermTheme(m17SetupScreen, false).Background).Children(func() {
+			ui.Box(c).Size(w, 200).Radius(k.R(8)).Clip().Background(TermTheme(m17SetupScreen, false).Background).Children(func() {
 				s.m17SetupPane(c, k, run.card, w, 200, run.asking == "password")
 			})
 		}
@@ -288,7 +290,7 @@ func (s *Store) frRow(c *ui.Context, k Ink, w float32, r frRowData) {
 			if !r.bare {
 				// The dot's grid column is 10 wide; the dot is 8 in it.
 				ui.Box(c).Width(10).Children(func() {
-					dot := ui.Box(c).Size(8, 8).Radius(4).Background(k.Muted.Alpha(.45))
+					dot := ui.Box(c).Size(8, 8).Radius(k.R(4)).Background(k.Muted.Alpha(.45))
 					switch r.state {
 					case "found":
 						dot.Background(ui.Hex("#3c8a5c"))
@@ -342,7 +344,7 @@ func (s *Store) frRow(c *ui.Context, k Ink, w float32, r frRowData) {
 
 // frFix is .fr-fix: a 32px pill, the card's face under a hairline, 11.5px.
 func frFix(c *ui.Context, k Ink, label, name string, disabled bool, do func()) ui.Element {
-	b := ui.Box(c).Height(32).MaxWidth(220).Padding(0, 12).Radius(999).Background(k.Card).
+	b := ui.Box(c).Height(32).MaxWidth(220).Padding(0, 12).Radius(k.R(999)).Background(k.Card).
 		InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Label(name).Children(func() {
 		ui.Text(c, label).Font(Mono).FontSize(11.5).TextColor(k.Ink).NoWrap().Padding(0, 0, 2, 0)
 	})
@@ -356,10 +358,10 @@ func frFix(c *ui.Context, k Ink, label, name string, disabled bool, do func()) u
 
 func (s *Store) firstScreen(c *ui.Context, k Ink, w float32) {
 	f := s.first
-	ui.Text(c, "What should your agent do?").Font(Serif).FontSize(30).FontWeight(500).LineHeight(1.2).TextColor(k.Ink).Wrap().Width(w)
+	ui.Text(c, "What should your agent do?").Font(k.face()).FontSize(30).FontWeight(500).LineHeight(1.2).TextColor(k.Ink).Wrap().Width(w)
 	ui.Text(c, "It can read, change and run files in the folder you choose, without stopping to ask. You can watch every step.").
 		Font(Sans).FontSize(14).LineHeight(1.5).TextColor(k.Muted).Wrap().Width(w).Margin(8, 0, 22, 0)
-	ui.Row(c).Width(w).Height(52).Padding(8, 16).Gap(12).Radius(12).Background(k.Card).AlignItems(ui.Center).Label("Choose a folder").
+	ui.Row(c).Width(w).Height(52).Padding(8, 16).Gap(12).Radius(k.R(12)).Background(k.Card).AlignItems(ui.Center).Label("Choose a folder").
 		OnClick(s.chooseFolder).Children(func() {
 		if f.folder == "" {
 			ui.Text(c, "Choose a folder").Font(Sans).FontSize(14).FontWeight(600).TextColor(k.Ink)
@@ -389,13 +391,13 @@ func (s *Store) firstScreen(c *ui.Context, k Ink, w float32) {
 				ui.Text(c, f.task.Fix).Font(Sans).FontSize(12).TextColor(k.Muted).Wrap().Width(w).Margin(6, 0, 0, 0)
 			}
 			if len(f.task.Lines) > 0 {
-				ui.Text(c, joinLines(f.task.Lines)).Font(Mono).FontSize(11).TextColor(k.Ink).Wrap().Width(w).Padding(8).Background(k.Paper2).Radius(6).Margin(6, 0, 0, 0)
+				ui.Text(c, joinLines(f.task.Lines)).Font(Mono).FontSize(11).TextColor(k.Ink).Wrap().Width(w).Padding(8).Background(k.Paper2).Radius(k.R(6)).Margin(6, 0, 0, 0)
 			}
 		}
 	}
 	// The words: the first task's box, Enter starts it.
 	draft := s.draftOf("first-task")
-	ui.Row(c).Width(w).Height(48).Padding(0, 6, 0, 16).Gap(8).Radius(24).Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).
+	ui.Row(c).Width(w).Height(48).Padding(0, 6, 0, 16).Gap(8).Radius(k.R(24)).Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).
 		AlignItems(ui.Center).Margin(18, 0, 0, 0).Children(func() {
 		in := imeTextInputBase(c.Key("first-task"), draft).Placeholder("Describe the task…").Font(Mono).FontSize(13).
 			TextColor(k.Ink).PlaceholderColor(k.Muted).CaretColor(k.Ink).Grow(1).MinWidth(60).Label("First task").AutoFocus().Disabled(f.busy)
@@ -410,7 +412,7 @@ func (s *Store) firstScreen(c *ui.Context, k Ink, w float32) {
 	})
 	ui.Text(c, "Try one of these, or type your own").Font(Sans).FontSize(11.5).TextColor(k.Muted).Margin(22, 0, 8, 0)
 	for _, t := range exampleTasks {
-		ui.Box(c).Width(w).Height(40).Padding(0, 14).Radius(10).Background(k.Card).AlignItems(ui.Start).Justify(ui.Center).Margin(0, 0, 8, 0).
+		ui.Box(c).Width(w).Height(40).Padding(0, 14).Radius(k.R(10)).Background(k.Card).AlignItems(ui.Start).Justify(ui.Center).Margin(0, 0, 8, 0).
 			Label(t).OnClick(func() { *draft = t }).Children(func() {
 			ui.Text(c, t).Font(Sans).FontSize(13).TextColor(k.Ink)
 		})
@@ -437,10 +439,10 @@ func (s *Store) firstWait(c *ui.Context, k Ink, w float32) {
 	if !ok {
 		copy = waitCopy["starting"]
 	}
-	ui.Text(c, fmt.Sprintf(copy[0], t.Harness)).Font(Serif).FontSize(30).FontWeight(500).LineHeight(1.2).TextColor(k.Ink).Wrap().Width(w)
+	ui.Text(c, fmt.Sprintf(copy[0], t.Harness)).Font(k.face()).FontSize(30).FontWeight(500).LineHeight(1.2).TextColor(k.Ink).Wrap().Width(w)
 	ui.Text(c, copy[1]).Font(Sans).FontSize(14).LineHeight(1.5).TextColor(k.Muted).Wrap().Width(w).Margin(8, 0, 22, 0)
 	if t.Wait != "starting" && t.Wait != "" {
-		ui.Box(c).Size(w, 320).Radius(8).Clip().Margin(16, 0, 0, 0).Children(func() {
+		ui.Box(c).Size(w, 320).Radius(k.R(8)).Clip().Margin(16, 0, 0, 0).Children(func() {
 			lt := s.termOf(&FleetAgent{ID: t.ID}, k)
 			if lt.Err == nil {
 				lt.Scr.View(c.Key("first-wait-"+t.ID), t.Harness+"'s terminal")

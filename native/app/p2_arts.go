@@ -15,7 +15,7 @@ import (
 // in the serif, its first line, two rules. ×N when others share it.
 func (s *Store) p2BigThumb(c *ui.Context, k Ink, t thing) ui.Element {
 	const w, h = 168, 108
-	return ui.Box(c).Size(w, h).Radius(8).Shadow(0, 6, 18, 0, k.Shadow).Children(func() {
+	return ui.Box(c).Size(w, h).Radius(k.R(8)).Shadow(0, 6, 18, 0, k.shadow(k.Shadow)).Children(func() {
 		if t.Kind == "note" {
 			line := ""
 			if card := s.itemCard(t.ID); card != nil {
@@ -24,9 +24,9 @@ func (s *Store) p2BigThumb(c *ui.Context, k Ink, t thing) ui.Element {
 			if line == "" {
 				line = "empty note"
 			}
-			ui.Column(c).Size(w, h).Padding(14, 12, 0, 12).Gap(6).Background(k.Card).Radius(8).Clip().Children(func() {
-				Glyph(c, "note", k.InkSoft, 13)
-				ui.Text(c, t.Title).Font(Serif).FontSize(13).FontWeight(600).LineHeight(1.1).TextColor(k.Ink).SingleLine()
+			ui.Column(c).Size(w, h).Padding(14, 12, 0, 12).Gap(6).Background(k.Card).Radius(k.R(8)).Clip().Children(func() {
+				k.Glyph(c, "note", k.InkSoft, 13)
+				ui.Text(c, t.Title).Font(k.face()).FontSize(13).FontWeight(600).LineHeight(1.1).TextColor(k.Ink).SingleLine()
 				ui.Text(c, line).Font(Mono).FontSize(10).LineHeight(1.2).TextColor(k.InkSoft).SingleLine()
 				ui.Box(c).Height(1).FillWidth().Background(k.Hair2).Margin(2, 0, 0, 0)
 				ui.Box(c).Height(1).FillWidth().Background(k.Hair2).Margin(2, 0, 0, 0)
@@ -42,23 +42,23 @@ func (s *Store) p2BigThumb(c *ui.Context, k Ink, t thing) ui.Element {
 			if t.Host != nil && *t.Host != "" {
 				host = *t.Host
 			}
-			ui.Column(c).Size(w, h).Background(k.Paper).Radius(8).Clip().Children(func() {
+			ui.Column(c).Size(w, h).Background(k.Paper).Radius(k.R(8)).Clip().Children(func() {
 				ui.Row(c).Height(20).Padding(0, 0, 0, 8).Gap(6).AlignItems(ui.Center).Background(k.Paper2).
 					BorderWidth(0, 0, 1, 0).BorderColor(k.Hair).Children(func() {
-					ui.Box(c).Size(12, 12).Radius(6).Background(tint).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+					ui.Box(c).Size(12, 12).Radius(k.R(6)).Background(tint).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 						ui.Text(c, itemInitial(t.Title)).Font(Mono).FontSize(7).FontWeight(600).LineHeight(1).TextColor(k.Card)
 					})
 					ui.Text(c, host).Font(Mono).FontSize(9.5).LineHeight(1).TextColor(k.InkSoft).NoWrap()
 				})
 				ui.Column(c).Padding(9, 10).Gap(7).Children(func() {
-					ui.Box(c).Height(24).FillWidth().Radius(2).Background(tint).Opacity(0.85)
-					ui.Box(c).Height(5).FillWidth().Radius(2).Background(k.Hair2)
-					ui.Box(c).Height(5).WidthPercent(70).Radius(2).Background(k.Hair2)
+					ui.Box(c).Height(24).FillWidth().Radius(k.R(2)).Background(tint).Opacity(0.85)
+					ui.Box(c).Height(5).FillWidth().Radius(k.R(2)).Background(k.Hair2)
+					ui.Box(c).Height(5).WidthPercent(70).Radius(k.R(2)).Background(k.Hair2)
 				})
 			})
 		}
 		// .zv-th::before: the hairline over the picture.
-		ui.Box(c).Absolute().Left(0).Top(0).Size(w, h).Radius(8).InsetShadow(0, 0, 0, 1, k.Hair2).PassThrough()
+		ui.Box(c).Absolute().Left(0).Top(0).Size(w, h).Radius(k.R(8)).InsetShadow(0, 0, 0, 1, k.Hair2).PassThrough()
 		if n := len(t.owners); n > 1 {
 			ui.Text(c, "×"+itoa(n)).Font(Mono).FontSize(10).FontWeight(600).LineHeight(1).TextColor(k.InkSoft).Absolute().Right(7).Bottom(6)
 		}

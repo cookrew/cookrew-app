@@ -54,7 +54,7 @@ func (s *Store) routeAccounts(c *ui.Context, k Ink, st *RouteState, w float32) {
 		routeBtn(c, k, "Add", false, false, func() { r.addOpen = !r.addOpen })
 	})
 	if r.addOpen {
-		ui.Column(c).Width(min(w, 360)).AlignSelf(ui.End).Background(k.Card).Border(2, k.Rule).Shadow(4, 4, 0, 0, k.Rule).Children(func() {
+		ui.Column(c).Width(min(w, 360)).AlignSelf(ui.End).Background(k.Card).Border(2, k.Rule).Shadow(4, 4, 0, 0, k.shadow(k.Rule)).Children(func() {
 			item := func(title, hint, line string) {
 				busy := ""
 				if line != "" {

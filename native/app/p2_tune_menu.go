@@ -31,7 +31,7 @@ func (s *Store) p2TuneMenu(c *ui.Context, k Ink, harness string, x, bottom float
 	item := func(knob, label string, on bool, do func()) {
 		// Chrome sets JetBrains Mono's glyphs a pixel higher in the line box than MyGo's centring
 		// does: centred 1 short of the foot, they land where the renderer's do.
-		r := ui.Row(c).Height(28.4).Padding(0, 10, 2, 10).Radius(7).AlignItems(ui.Center).Children(func() {
+		r := ui.Row(c).Height(28.4).Padding(0, 10, 2, 10).Radius(k.R(7)).AlignItems(ui.Center).Children(func() {
 			col := k.Ink
 			if on {
 				col = k.Seal
@@ -56,8 +56,8 @@ func (s *Store) p2TuneMenu(c *ui.Context, k Ink, harness string, x, bottom float
 		})
 		ui.Box(c).Height(2) // its margin's 2 under it
 	}
-	ui.Column(c).Absolute().Left(x).Bottom(bottom).MinWidth(170).Padding(4).Radius(10).Background(k.Card).
-		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 10, 30, 0, ui.RGB(40, 30, 15).Alpha(0.16)).
+	k.Panel(ui.Column(c).Absolute().Left(x).Bottom(bottom).MinWidth(170).Padding(4).Radius(k.R(10)).Background(k.Card).
+		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 10, 30, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(0.16))), "menu").
 		Key("tune-menu").Label("The new agent's model and effort").Children(func() {
 		first := true
 		if merged {
