@@ -170,7 +170,7 @@ func (s *Store) artCell(c *ui.Context, k Ink, a *FleetAgent, t thing) {
 		ui.Column(c).Gap(4).Children(func() {
 			// The head line: glyph and name, mono 10.5, cut with an ellipsis.
 			ui.Row(c).Height(16).Width(168).Gap(5).Padding(0, 2).AlignItems(ui.Center).PassThrough().Children(func() {
-				CrGlyph(c, t.Kind, k.InkSoft, 11)
+				k.CrGlyph(c, t.Kind, k.InkSoft, 11)
 				ui.Text(c, title).Font(Mono).FontSize(10.5).LineHeight(1).TextColor(k.Ink).SingleLine().Shrink(1).MinWidth(0)
 			})
 			ui.Box(c).Size(168, 108).PassThrough().Children(func() {

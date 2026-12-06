@@ -26,7 +26,7 @@ func (s *Store) p7BoardPop(c *ui.Context, k Ink, b *boardPanel, w, h float32, ac
 				for _, a := range actions {
 					// .cr-board-action: 16 | the verb | its hint at .65, 8 apart, 8 in.
 					ui.Row(c).Width(pw-16).Height(31).Padding(0, 8).Gap(8).Radius(k.R(4)).AlignItems(ui.Center).Label(a.label).OnClick(func() { s.closeBoard(); a.run() }).Children(func() {
-						ui.Box(c).Size(16, 16).Shrink(0).AlignItems(ui.Center).Justify(ui.Center).Children(func() { CrGlyph(c, "plus", k.Ink, 14) })
+						ui.Box(c).Size(16, 16).Shrink(0).AlignItems(ui.Center).Justify(ui.Center).Children(func() { k.CrGlyph(c, "plus", k.Ink, 14) })
 						ui.Text(c, a.label).Font(Sans).FontSize(12).FontWeight(700).TextColor(k.Ink).NoWrap()
 						ui.Text(c, a.hint).Font(Sans).FontSize(12).TextColor(k.Ink).Opacity(.65).SingleLine().Shrink(1).MinWidth(0)
 					})
@@ -115,7 +115,7 @@ func (s *Store) p7RosterPanel(c *ui.Context, k Ink, b *boardPanel, w, maxH float
 		Shadow(0, 1, 2, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(.06))).Shadow(0, 10, 28, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(.1))).Key("board-panel").Children(func() {
 		// .tf-head
 		ui.Row(c).Width(inner).Height(25).Gap(8).AlignItems(ui.Center).Children(func() {
-			CrGlyph(c, "agent", k.Ink, 14)
+			k.CrGlyph(c, "agent", k.Ink, 14)
 			ui.Text(c, "BOARD").Font(k.face()).FontSize(18).FontWeight(600).TextColor(k.Ink).Grow(1).Basis(0).NoWrap()
 			count := fmt.Sprintf("%d active · %d total", active, len(agents))
 			if searching {
@@ -390,7 +390,7 @@ func (s *Store) p7BrowserRow(c *ui.Context, k Ink, b *boardPanel, card Card, wor
 					ui.Image(c, img).Size(108, 60).Fit(ui.Cover).InsetShadow(0, 0, 0, 1, k.Hair2).Label(card.Name)
 				} else {
 					ui.Box(c).Size(108, 60).Background(k.Paper).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-						CrGlyph(c, "browser", k.Dim, 15.4)
+						k.CrGlyph(c, "browser", k.Dim, 15.4)
 					})
 				}
 				if query == "" {

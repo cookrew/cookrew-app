@@ -184,7 +184,7 @@ func (s *Store) pendingTile(c *ui.Context, k Ink, p *sandboxPanel, o sandboxOrde
 	id := o.ID
 	return ui.Column(c).Size(K.L(fw), K.L(fh)).Radius(k.R(K.L(12))).Border(K.L(2), k.Rule).Background(k.Paper).
 		Padding(K.L(12), K.L(14), K.L(14), K.L(14)).Gap(em(0.45)).AlignItems(ui.Center).Justify(ui.Center).Key("dc-order-" + id).Children(func() {
-		CrGlyph(c, "remote-desktop", k.Ink, em(1.1))
+		k.CrGlyph(c, "remote-desktop", k.Ink, em(1.1))
 		ui.Text(c, shownOr(o.Name, "Cloud sandbox")).Font(Mono).FontSize(em(1)).FontWeight(700).TextColor(k.Ink).TextAlign(ui.Center).Wrap()
 		ui.Text(c, orderStateWords(o.State)).Font(Mono).FontSize(em(1)).TextColor(k.Ink).Label(orderStateWords(o.State))
 		if e := shownSentence(o.Error); e != "" {

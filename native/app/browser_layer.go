@@ -177,7 +177,7 @@ func (s *Store) browserPage(c *ui.Context, k Ink, t thing, card Card, w, h float
 			Key("browser-" + label).Label(label).OnClick(click).Children(func() {
 			switch glyph {
 			case "plus", "expand", "collapse", "minimize":
-				CrGlyph(c, glyph, k.Ink, 12)
+				k.CrGlyph(c, glyph, k.Ink, 12)
 			default:
 				ui.Text(c, glyph).Font(Mono).FontSize(8.5).TextColor(k.Ink).NoWrap()
 			}
@@ -242,7 +242,7 @@ func (s *Store) browserPage(c *ui.Context, k Ink, t thing, card Card, w, h float
 			pill := ui.Row(c).Height(18).Width(37.8).Padding(0, 8).Gap(4).Radius(k.R(6)).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).
 				Key("browser-" + fmt.Sprintf("%d tabs", len(tabs))).Label(fmt.Sprintf("%d tabs", len(tabs))).
 				OnClick(func() { b.tabsOpen = !b.tabsOpen }).Children(func() {
-				CrGlyph(c, "browser", k.Ink, 12)
+				k.CrGlyph(c, "browser", k.Ink, 12)
 				ui.Text(c, strconv.Itoa(len(tabs))).Font(Mono).FontSize(9).LineHeight(1).TextColor(k.Ink).NoWrap()
 			})
 			_ = pill // .on paints nothing over the second paper here (the reference shows it bare)

@@ -191,7 +191,7 @@ func (s *Store) browserNode(c *ui.Context, k Ink, card Card, w, h float32, mini 
 				return
 			}
 			ui.Column(c).Fill().Gap(8).AlignItems(ui.Center).Justify(ui.Center).Background(k.Paper2).Children(func() {
-				CrGlyph(c, "browser", k.Violet, 34)
+				k.CrGlyph(c, "browser", k.Violet, 34)
 				ui.Text(c, Caps(shortURL(card.URL))).Font(Mono).FontSize(10).LetterSpacing(.1).TextColor(k.InkSoft).SingleLine()
 			})
 		})
@@ -204,7 +204,7 @@ func (s *Store) browserNode(c *ui.Context, k Ink, card Card, w, h float32, mini 
 			ui.Text(c, status).Font(Mono).FontSize(8).LetterSpacing(.1).TextColor(k.Muted).NoWrap()
 			ui.Row(c).Gap(2).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, "CLICK TO ZOOM").Font(Mono).FontSize(7.5).LetterSpacing(.08).TextColor(k.Dim).NoWrap()
-				CrGlyph(c, "expand", k.Dim, 9)
+				k.CrGlyph(c, "expand", k.Dim, 9)
 			})
 		})
 	})

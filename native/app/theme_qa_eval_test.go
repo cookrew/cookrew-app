@@ -38,7 +38,9 @@ func TestThemeQA(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 			defer cancel()
 			updates := make(chan func(), 64)
-			s := &Store{stop: StopWorkspaces}
+			// The desktop draws a both-ways skin by day; only an auto page (the console)
+			// follows the system dark (p8_scheme.go · skinNight). Night needs SchemeAuto.
+			s := &Store{stop: StopWorkspaces, SchemeAuto: mode.dark}
 			s.Run(ctx, &skinSource{accountSource: &accountSource{fx: loadFixture(t)}, answer: "hold"}, func(fn func()) {
 				select {
 				case updates <- fn:

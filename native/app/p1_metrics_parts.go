@@ -122,7 +122,7 @@ func p1LatencyRowView(c *ui.Context, k Ink, cols []float32, r p1LatencyRow, last
 	}
 	ui.Row(c).Width(cols[0] + cols[1] + cols[2] + cols[3] + cols[4] + cols[5]).Height(p1LatRowH).Label(r.Label + " " + r.Type).Children(func() {
 		ui.Box(c).Width(cols[0]).Height(p1LatRowH).Padding(0, 6, 0, 10).Children(func() {
-			ui.Box(c).Absolute().Left(10).Top(11.5).Children(func() { CrGlyph(c, meta.Icon, p1KindInk(k, r.Type), 11) })
+			ui.Box(c).Absolute().Left(10).Top(11.5).Children(func() { k.CrGlyph(c, meta.Icon, p1KindInk(k, r.Type), 11) })
 			ui.Box(c).Absolute().Left(26).Top(10.5).Children(func() {
 				ui.Text(c, r.Label).Font(Mono).FontSize(11).FontWeight(600).TextColor(k.Ink).NoWrap()
 			})
@@ -253,7 +253,7 @@ func p1EventRow(c *ui.Context, k Ink, w float32, e source.MetricEvent) {
 	ui.Row(c).Width(w).Height(p1EventH).Padding(5, 10, 6, 10).Gap(8).AlignItems(ui.Center).InsetShadow(0, -1, 0, 0, k.Hair2).
 		Label(e.EntityName + " " + meta.Verb).Children(func() {
 		ui.Text(c, p1TimeLabel(e.Timestamp)).Font(Mono).FontSize(10).LineHeight(1.3).TextColor(k.Muted).Wrap().Width(44)
-		CrGlyph(c, meta.Icon, p1KindInk(k, e.Type), 12)
+		k.CrGlyph(c, meta.Icon, p1KindInk(k, e.Type), 12)
 		spans := []ui.Span{{Text: e.EntityName, Font: Mono, Size: 11, Weight: 600, Color: k.Ink}, {Text: " " + meta.Verb, Font: Mono, Size: 11, Color: k.InkSoft}}
 		if d := eventDetail(e.Type, details); d != nil && *d != "" {
 			spans = append(spans, ui.Span{Text: " · " + *d, Font: Mono, Size: 11, Color: k.Muted})

@@ -128,7 +128,7 @@ func (s *Store) skinPick(c *ui.Context, k Ink, sk skinInfo, on, night, narrow bo
 			ui.Box(c).Absolute().Right(9).Bottom(9).Size(18, 18).Radius(k.R(9)).Background(ParseColor(sw.Accent)).
 				AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 				if on {
-					CrGlyph(c, "check", ParseColor(sw.OnAccent), 11)
+					k.CrGlyph(c, "check", ParseColor(sw.OnAccent), 11)
 				}
 			})
 		})

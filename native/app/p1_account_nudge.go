@@ -31,7 +31,7 @@ func (s *Store) accountNudgeView(c *ui.Context, k Ink, w float32) {
 		})
 	}
 	ui.Row(c).Absolute().Left((w-box)/2).Bottom(96).Width(box).ZIndex(60).Padding(8, 10, 8, 14).Gap(10).AlignItems(ui.Center).
-		Radius(999).Background(k.Paper).Shadow(0, 6, 24, 0, k.shadow(ui.RGB(0, 0, 0).Alpha(.18))).InsetShadow(0, 0, 0, 1, k.Hair2).
+		Radius(k.R(999)).Background(k.Paper).Shadow(0, 6, 24, 0, k.shadow(ui.RGB(0, 0, 0).Alpha(.18))).InsetShadow(0, 0, 0, 1, k.Hair2).
 		Children(func() {
 			// Mono sits a pixel lower in its line in MyGo than in Chrome: drawn one up.
 			ui.Text(c, words).Font(Mono).FontSize(12.5).LineHeight(1.3).TextColor(k.Ink).Wrap().Width(max(0, box-44-b1-b2)).Translate(0, -1)

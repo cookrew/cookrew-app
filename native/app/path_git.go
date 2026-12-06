@@ -79,7 +79,7 @@ func gitChip(c *ui.Context, k Ink, git *source.GitInfo, onCream ...bool) {
 				pill.InsetShadow(0, 0, 0, 1, k.Hair2)
 			}
 			pill.Children(func() {
-				ui.Box(c).Size(icon, icon).Opacity(.85).Shrink(0).Children(func() { CrGlyph(c, "fork", fg, icon) })
+				ui.Box(c).Size(icon, icon).Opacity(.85).Shrink(0).Children(func() { k.CrGlyph(c, "fork", fg, icon) })
 				ui.Text(c, git.Branch).Font(Mono).FontSize(size).FontWeight(600).TextColor(fg).SingleLine().Shrink(1).MinWidth(0)
 			})
 		}

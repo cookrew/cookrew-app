@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/egoist/mygo/ui"
 )
 
 // Theme QA 12-06 (rounds 1 and 2): chrome drew fixed radii, soft drop shadows
@@ -56,6 +58,8 @@ func topArgs(s string) []string {
 var (
 	themedRadius = regexp.MustCompile(`^(\w+\.R\(|0$)`)
 	shadowCall   = regexp.MustCompile(`(^|[^\w])Shadow\(`)
+	radiusCall   = regexp.MustCompile(`(^|[^\w])Radius\(`)
+	plainCrGlyph = regexp.MustCompile(`(^|[^\w.])CrGlyph\(c, `)
 	painterFill  = regexp.MustCompile(`\bp\.(Fill|Stroke)\(`)
 	numeric      = regexp.MustCompile(`^[0-9.]+$`)
 	plainIcon    = regexp.MustCompile(`ui\.Icon\(c, IconOf\("([\w-]+)"\)\)`)
@@ -70,21 +74,18 @@ func unthemedChrome(src string) []string {
 			continue
 		}
 		at := func(why string) { bad = append(bad, fmt.Sprintf("%d: %s: %s", i+1, why, code)) }
-		for j := strings.Index(line, ".Radius("); j >= 0; {
-			args, ok := callArgs(line, j+len(".Radius"))
-			if ok {
-				for _, a := range topArgs(args) {
-					if a != "" && !themedRadius.MatchString(a) {
-						at("a corner the theme cannot square (k.R)")
-						break
-					}
+		// A chain wrapped onto its own line starts with Radius( itself: matched too.
+		for _, m := range radiusCall.FindAllStringIndex(line, -1) {
+			args, ok := callArgs(line, m[1]-1)
+			if !ok {
+				continue
+			}
+			for _, a := range topArgs(args) {
+				if a != "" && !themedRadius.MatchString(a) {
+					at("a corner the theme cannot square (k.R)")
+					break
 				}
 			}
-			next := strings.Index(line[j+1:], ".Radius(")
-			if next < 0 {
-				break
-			}
-			j += 1 + next
 		}
 		for _, m := range shadowCall.FindAllStringIndex(line, -1) {
 			args, ok := callArgs(line, m[1]-1)
@@ -108,6 +109,9 @@ func unthemedChrome(src string) []string {
 			if r != "0" && numeric.MatchString(r) {
 				at("a painted corner the theme cannot square (k.RF)")
 			}
+		}
+		if plainCrGlyph.MatchString(line) {
+			at("an icon outside the theme's hand (k.CrGlyph)")
 		}
 		for _, m := range plainIcon.FindAllStringSubmatch(line, -1) {
 			if m[1] != "mark" {
@@ -147,6 +151,9 @@ func TestUnthemedChromeScannerCatchesEachForm(t *testing.T) {
 		"\te.Shadow(0, 10, 28, 0, k.Shadow)",
 		"\tp.Fill(d, k.Ink, 4)",
 		"\tui.Icon(c, IconOf(\"grid\")).Size(12, 12)",
+		"\t\tRadius(999).Background(k.Paper2).Border(1.5, k.Hair2).ZIndex(45).", // a chain wrapped onto its own line: round 2 missed these
+		"\t\tRadius(12).Border(1, k.Hair2).Background(k.Card).",
+		"\tCrGlyph(c, icon, k.Ink, 13)",
 	} {
 		if len(unthemedChrome(line)) == 0 {
 			t.Errorf("not caught: %s", line)
@@ -160,6 +167,9 @@ func TestUnthemedChromeScannerCatchesEachForm(t *testing.T) {
 		"\tk.Glyph(c, \"grid\", fg, 12)",
 		"\tui.Icon(c, IconOf(\"mark\")).Size(20, 25)",
 		"\tui.Box(c).Radius(size / 2) // round: avatar artwork",
+		"\t\tRadius(k.R(999)).Background(k.Paper2).",
+		"\tk.CrGlyph(c, icon, k.Ink, 13)",
+		"\tfunc (k Ink) R(v float32) float32 {",
 	} {
 		if b := unthemedChrome(line); len(b) != 0 {
 			t.Errorf("themed form flagged: %v", b)
@@ -200,4 +210,30 @@ func TestGlyphCacheKeepsPaperSeparateFromPOI(t *testing.T) {
 	if after := paper.glyphSVG("send", colour); after != before {
 		t.Fatal("Paper did not get its own glyph after POI was drawn")
 	}
+}
+
+// Theme QA round 3: at night the dark strip's band was k.Ink, light at night,
+// and the more menu's lit row put light ink on the gold. A strip is dark and
+// its words read on it, in both schemes; ink on a gold fill reads on it.
+func TestStripAndLitRowsReadInBothSchemes(t *testing.T) {
+	for _, id := range []string{"poi", "glass"} {
+		for _, night := range []bool{false, true} {
+			k := InkOf(id, night)
+			if l := luminance(k.stripBG()); l > 0.1 {
+				t.Errorf("%s night=%v: the status strip is light (%.2f)", id, night, l)
+			}
+			if r := contrastOf(k.stripInk(), k.stripBG()); r < 4.5 {
+				t.Errorf("%s night=%v: strip words %.2f:1 on the strip", id, night, r)
+			}
+			if r := contrastOf(k.primaryInk(), k.Gold); r < 4.5 {
+				t.Errorf("%s night=%v: ink on a lit (gold) row %.2f:1", id, night, r)
+			}
+		}
+	}
+}
+
+func luminance(c ui.Color) float64 { return skinLuminance(fmt.Sprintf("#%02x%02x%02x", c.R, c.G, c.B)) }
+
+func contrastOf(a, b ui.Color) float64 {
+	return skinContrast(fmt.Sprintf("#%02x%02x%02x", a.R, a.G, a.B), fmt.Sprintf("#%02x%02x%02x", b.R, b.G, b.B))
 }

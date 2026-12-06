@@ -138,7 +138,7 @@ func (s *Store) promptSuggestRow(c *ui.Context, k Ink, g promptSuggest, i int, o
 	}
 	// .cr-prompt-menu button: 7 10 in, 7 round, 12px/1.2 mono; the one ⏎ takes on the second paper, in the seal.
 	r := ui.Row(c).Padding(7, 10).Gap(8).Radius(k.R(7)).AlignItems(ui.Center).Children(func() {
-		CrGlyph(c, icon, k.InkSoft, 13).Shrink(0)
+		k.CrGlyph(c, icon, k.InkSoft, 13).Shrink(0)
 		ui.Text(c, o.name).Font(Mono).FontSize(12).LineHeight(1.2).TextColor(fg).Grow(1).Shrink(1).MinWidth(0).SingleLine()
 		ui.Text(c, Caps(o.kind)).Font(Mono).FontSize(10).LineHeight(1).LetterSpacing(0.8).TextColor(k.Muted).NoWrap().Shrink(0)
 	}).Key("suggest-" + o.kind + ":" + o.name).Label(o.name + ", " + o.kind).OnClick(func() {

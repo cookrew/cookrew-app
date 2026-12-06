@@ -259,7 +259,7 @@ func (s *Store) p7LanePane(c *ui.Context, k Ink, m *cardMenu, n *Card) {
 				ui.Box(c).Size(13, 13).Margin(0, 3, 0, 4).Radius(k.R(3)).Background(ui.RGB(255, 255, 255)).InsetShadow(0, 0, 0, 1, ui.RGB(118, 118, 118).Alpha(.6)).
 					Justify(ui.Center).AlignItems(ui.Center).Shrink(0).Children(func() {
 					if auto {
-						CrGlyph(c, "check", k.Ink, 10)
+						k.CrGlyph(c, "check", k.Ink, 10)
 					}
 				})
 				ui.Text(c, "AUTO-LAND after each turn").Font(Mono).FontSize(11).LetterSpacing(.66).TextColor(k.InkSoft).NoWrap()

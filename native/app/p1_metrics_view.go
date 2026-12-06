@@ -125,7 +125,7 @@ func (s *Store) p1MetricsPanel(c *ui.Context, k Ink, m *p1Metrics, w, h float32)
 			Attach(ui.AnchorCenter, ui.AnchorCenter).OnClick(func() {}).Label("Activity").Children(func() {
 			// .tf-head: the search mark, the serif title, the count at the right, ✕.
 			ui.Row(c).Width(inner).Height(30).Gap(8).AlignItems(ui.Center).Children(func() {
-				CrGlyph(c, "search", k.Ink, 14)
+				k.CrGlyph(c, "search", k.Ink, 14)
 				ui.Text(c, "ACTIVITY").Font(k.face()).FontSize(18).FontWeight(600).TextColor(k.Ink).NoWrap()
 				count := strconv.Itoa(len(events)) + " events"
 				if m.truncated {
@@ -135,7 +135,7 @@ func (s *Store) p1MetricsPanel(c *ui.Context, k Ink, m *p1Metrics, w, h float32)
 					ui.Text(c, count).Font(Mono).FontSize(11).TextColor(k.Muted).NoWrap()
 				})
 				ui.Box(c).Size(30, 30).Radius(k.R(5)).Background(k.Card).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center).
-					Label("Close").OnClick(closeIt).Children(func() { CrGlyph(c, "close", k.Ink, 12) })
+					Label("Close").OnClick(closeIt).Children(func() { k.CrGlyph(c, "close", k.Ink, 12) })
 			})
 			if m.truncated {
 				p1MetricsBanner(c, k, inner, m.rng)

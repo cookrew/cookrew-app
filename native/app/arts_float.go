@@ -282,7 +282,7 @@ func (s *Store) artFloatHead(c *ui.Context, k Ink, t thing, f *artFloat) {
 		s.artLetGo(id)
 	}
 	head.Children(func() {
-		CrGlyph(c, t.Kind, k.InkSoft, 12)
+		k.CrGlyph(c, t.Kind, k.InkSoft, 12)
 		ui.Text(c, t.Title).Font(Mono).FontSize(11).LineHeight(1).TextColor(k.Ink).SingleLine().Grow(1).Shrink(1).MinWidth(0).PassThrough()
 		btn := func(word, label, tip string, do func()) {
 			ui.Box(c).Size(22, 22).Radius(k.R(6)).AlignItems(ui.Center).Justify(ui.Center).Key("float-" + word + "-" + id).Label(label).Tooltip(tip).

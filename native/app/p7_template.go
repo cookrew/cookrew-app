@@ -88,9 +88,9 @@ func (s *Store) p7TemplateGrid(c *ui.Context, k Ink, f *workspaceCreate, w float
 			case cd.team != nil && cd.team.Preview != nil && len(cd.team.Preview.Items) > 0:
 				templateThumb(c, k, *cd.team)
 			case cd.team != nil:
-				CrGlyph(c, "fork", k.Ink, 16)
+				k.CrGlyph(c, "fork", k.Ink, 16)
 			default:
-				CrGlyph(c, "canvas", k.Ink, 16)
+				k.CrGlyph(c, "canvas", k.Ink, 16)
 			}
 			ui.Text(c, cd.name).Font(Mono).FontSize(12).LineHeight(1.33).TextColor(k.Ink).Wrap().Width(cell - 18)
 			// 13px lines, as the CSS's normal height for 10px mono; the text here would take 13.2.

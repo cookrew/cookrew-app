@@ -60,12 +60,12 @@ func sheetShell(c *ui.Context, k Ink, w, h, width float32, label string, dismiss
 func sheetHead(c *ui.Context, k Ink, icon, title string, onClose func()) {
 	ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 		if icon != "" {
-			CrGlyph(c, icon, k.Ink, 14)
+			k.CrGlyph(c, icon, k.Ink, 14)
 		}
 		ui.Text(c, title).Font(Mono).FontSize(11).FontWeight(700).LetterSpacing(1.2).TextColor(k.Ink).Grow(1).SingleLine()
 		if onClose != nil {
 			ui.Box(c).Size(24, 24).AlignItems(ui.Center).Justify(ui.Center).Radius(k.R(3)).Border(1, k.Rule).Label("Close").OnClick(onClose).Children(func() {
-				CrGlyph(c, "close", k.Ink, 12)
+				k.CrGlyph(c, "close", k.Ink, 12)
 			})
 		}
 	})

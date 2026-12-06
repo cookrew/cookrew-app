@@ -63,7 +63,7 @@ func (s *Store) p2ServedLine(c *ui.Context, k Ink, sv *p2Served, w float32) ui.E
 		ui.Text(c, "·").Font(Mono).FontSize(10.5).LineHeight(1.45).TextColor(k.Hair2).NoWrap().Translate(0, -1)
 	}
 	return ui.Row(c).Size(w, p2ServedH).Padding(5, 12, 6, 12).Gap(6).AlignItems(ui.End).Background(k.Paper2).
-		Radius(12, 12, 0, 0).BorderWidth(0, 0, 1, 0).BorderColor(k.Hair2).Label("This session").Children(func() {
+		Radius(k.R(12), k.R(12), 0, 0).BorderWidth(0, 0, 1, 0).BorderColor(k.Hair2).Label("This session").Children(func() {
 		// .k: 7px capitals at .07em in the dim ink, on the line's baseline.
 		ui.Text(c, "THIS SESSION").Font(Mono).FontSize(7).LetterSpacing(0.49).TextColor(k.Dim).NoWrap().Margin(0, 0, 2, 0).Translate(0, -1)
 		word("opened " + p2OpenedLabel(sv.OpenedAt, time.Now()))

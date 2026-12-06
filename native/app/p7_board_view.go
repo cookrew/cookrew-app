@@ -62,7 +62,7 @@ func (s *Store) p7BoardBox(c *ui.Context, k Ink, b *boardPanel) {
 				s.closeBoard()
 			}
 		}).Children(func() {
-			CrGlyph(c, "close", k.Muted, 12)
+			k.CrGlyph(c, "close", k.Muted, 12)
 		})
 	})
 }
@@ -268,7 +268,7 @@ func p7TurnView(c *ui.Context, k Ink, m TurnView, w float32) {
 		if n := len(m.Tools); n > 0 {
 			call := m.Tools[n-1]
 			ui.Row(c).Width(w).Height(14).Gap(3).AlignItems(ui.Center).Label(call).Children(func() {
-				CrGlyph(c, toolGlyph(call), k.SealText, 11)
+				k.CrGlyph(c, toolGlyph(call), k.SealText, 11)
 				ui.Text(c, call).Font(Mono).FontSize(10.5).TextColor(k.InkSoft).SingleLine().Shrink(1).MinWidth(0)
 			})
 		}
@@ -318,7 +318,7 @@ func p7ElementTile(c *ui.Context, k Ink, kind string) {
 		bg = k.GoldSoft
 	}
 	ui.Box(c).Size(24, 24).Background(bg).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Shrink(0).Children(func() {
-		CrGlyph(c, kind, k.Ink, 14)
+		k.CrGlyph(c, kind, k.Ink, 14)
 	})
 }
 
