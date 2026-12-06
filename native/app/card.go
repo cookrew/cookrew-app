@@ -94,7 +94,7 @@ func (s *Store) agentCardScaled(c *ui.Context, k Ink, host string, a FleetAgent,
 		}
 	}
 	cardEl := At(ui.Box(c).Size(float32(w), float32(h)).ZIndex(50).Children(func() {
-		ui.Box(c).Fill().Background(k.Card).Radius(L(14)).Border(1, k.Hair2).Shadow(0, 14, 36, 0, k.Shadow)
+		ui.Box(c).Fill().Background(k.GlassCard()).Radius(L(14)).Border(1, k.Hair2).Shadow(0, 14, 36, 0, k.Shadow)
 		// The face, in its corner (zoom.css · .cr-pet-card-face: the crew's face at 0.62).
 		At(ui.Box(c).Size(L(64*0.62), L(64*0.62)).Radius(L(32*0.62)).Background(k.Paper).Children(func() {
 			s.agentFace(c, k, a.ID, a.Harness, status, a.Orch, L(64*0.62), weightFor(L(64*0.62)))

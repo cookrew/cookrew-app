@@ -35,7 +35,7 @@ func (s *Store) p7SearchRight() float32 {
 // p7BoardBox is BoardSearch's box while open: 320 wide, the ink's edge, its clear.
 func (s *Store) p7BoardBox(c *ui.Context, k Ink, b *boardPanel) {
 	ui.Row(c).Absolute().Right(s.p7SearchRight()).Top(10).Size(320, 28).Padding(0, 7, 0, 9).Gap(6).AlignItems(ui.Center).
-		Background(k.Card).Radius(6).InsetShadow(0, 0, 0, 1, k.Ink).OnClick(func() {}).Children(func() {
+		Background(k.GlassCard()).Radius(6).InsetShadow(0, 0, 0, 1, k.Ink).OnClick(func() {}).Children(func() {
 		Glyph(c, "search", k.Ink, 14)
 		// The ink's placeholder is italic (ink-theme.css · .cr-board-input::placeholder),
 		// which an input here cannot set: the words lie under it, the field over them.
