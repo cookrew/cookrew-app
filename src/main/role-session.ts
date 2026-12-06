@@ -21,12 +21,12 @@
 // The library keeps paths as placeholders ({{home}}, {{dir0}}, preset-scrub.ts);
 // the copy gets them back for THIS card: the owner's home and the card's folder.
 
-import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import { cookrewHome } from './cookrew-home'
 import { HOME_PLACEHOLDER, PLACEHOLDER_PREFIX } from './preset-scrub'
-import { ROLE_FILE_NAME, renderSkillMd, roleSystemPrompt, type RoleMessageSkill, type RoleSkill, type SavedRole } from '../shared/role'
+import { ROLE_FILE_NAME, ROLE_KINDS, renderSkillMd, roleSystemPrompt, type RoleSkill, type SavedRole, type SessionRole } from '../shared/role'
 
 export function roleSessionsDir(base: string = cookrewHome()): string {
   return path.join(base, 'role-sessions')
@@ -52,10 +52,6 @@ export interface InstalledRole {
   dir: string
   /** ROLE.md: the kind, the prompt and the skills by path, as one file. */
   roleFile: string
-  /** The prompt with this card's paths. */
-  prompt: string
-  /** Each skill, by its path in the copy, and its body for a harness that reads no files. */
-  skills: (RoleMessageSkill & { path: string; body: string })[]
 }
 
 /**
@@ -89,27 +85,68 @@ export function installRoleSession(
     JSON.stringify({ name: role.id, description: role.summary || role.name, version: '1.0.0' }, null, 2),
     'utf8'
   )
-  const installed = skills.map((s) => {
-    const body = expand(s.body)
-    mkdirSync(into('skills', s.name), { recursive: true })
-    writeFileSync(into('skills', s.name, 'SKILL.md'), renderSkillMd({ ...s, description: expand(s.description), body }), 'utf8')
-    return { name: s.name, description: expand(s.description), path: at('skills', s.name, 'SKILL.md'), body }
+  const index = skills.map((skill) => {
+    const { name } = skill
+    const description = expand(skill.description)
+    mkdirSync(into('skills', name), { recursive: true })
+    writeFileSync(into('skills', name, 'SKILL.md'), renderSkillMd({ name, description, body: expand(skill.body) }), 'utf8')
+    return { name, description, path: at('skills', name, 'SKILL.md') }
   })
-  const index = installed.map(({ name, description, path: p }) => ({ name, description, path: p }))
   writeFileSync(into(ROLE_FILE_NAME), `${roleSystemPrompt({ ...role, prompt }, index)}\n`, 'utf8')
   const old = `${final}.old-${process.pid}-${Date.now()}`
   if (existsSync(final)) renameSync(final, old)
   renameSync(staging, final)
   rmSync(old, { recursive: true, force: true })
-  return { dir: final, roleFile: at(ROLE_FILE_NAME), prompt, skills: installed }
+  return { dir: final, roleFile: at(ROLE_FILE_NAME) }
+}
+
+type RoleDelivery = 'first' | 'again'
+
+/** Only the binding and delivery state live alongside ROLE.md. */
+export interface GivenRoleState {
+  role: SessionRole
+  sessionKey: string | null
+  owed: RoleDelivery | null
+  sent: { dispatchId: string; owed: RoleDelivery } | null
+  replaces?: string
+}
+
+export function writeGivenRoleState(terminalId: string, state: GivenRoleState, root = roleSessionsDir()): void {
+  const file = path.join(sessionDir(root, terminalId, 'given'), 'assignment.json')
+  const tmp = `${file}.tmp`
+  writeFileSync(tmp, JSON.stringify(state), { mode: 0o600 })
+  renameSync(tmp, file)
+}
+
+export function readGivenRoleState(terminalId: string, root = roleSessionsDir()): (GivenRoleState & { roleFile: string }) | null {
+  try {
+    const dir = sessionDir(root, terminalId, 'given')
+    const roleFile = path.join(dir, ROLE_FILE_NAME)
+    if (!existsSync(roleFile)) return null
+    const state = JSON.parse(readFileSync(path.join(dir, 'assignment.json'), 'utf8')) as GivenRoleState
+    // A null session key is a role given before its session was bound: the reattach adopts it (role-give.ts).
+    if ((state.sessionKey !== null && (typeof state.sessionKey !== 'string' || !state.sessionKey)) ||
+        typeof state.role?.roleId !== 'string' || typeof state.role.name !== 'string' ||
+        !ROLE_KINDS.includes(state.role.kind) || !Number.isFinite(state.role.givenAt) ||
+        (state.role.pending !== undefined && state.role.pending !== true) ||
+        (state.owed !== null && state.owed !== 'first' && state.owed !== 'again') ||
+        (state.replaces !== undefined && typeof state.replaces !== 'string') ||
+        (state.sent !== null && (typeof state.sent?.dispatchId !== 'string' ||
+          (state.sent.owed !== 'first' && state.sent.owed !== 'again')))) return null
+    return { ...state, roleFile }
+  } catch {
+    return null
+  }
 }
 
 /** The card's session copy (one slot, or all of them), gone. Quiet when there is none. */
 export function removeRoleSession(terminalId: string, slot?: RoleSlot, root: string = roleSessionsDir()): void {
   try {
     rmSync(sessionDir(root, terminalId, slot), { recursive: true, force: true })
+    if (slot) rmdirSync(sessionDir(root, terminalId))
   } catch (error) {
-    console.error('[roles] could not remove a session copy:', error)
+    const code = (error as NodeJS.ErrnoException).code
+    if (code !== 'ENOENT' && code !== 'ENOTEMPTY') console.error('[roles] could not remove a session copy:', error)
   }
 }
 

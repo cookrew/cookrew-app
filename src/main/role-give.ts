@@ -14,13 +14,13 @@
 //
 // An agent that reads files is pointed at ROLE.md in its session copy
 // (role-session.ts) and never sent the role's text, so the text is not copied
-// into dispatch records or the turn ledger. A harness that reads no files
-// gets the role inline. Nothing global is ever installed.
+// into dispatch records or the turn ledger. A harness without file-based
+// delivery is refused. Nothing global is ever installed.
 
 import type { SessionRole, SavedRole, RoleSkill } from '../shared/role'
-import { roleMessage, rolePointerMessage } from '../shared/role'
+import { rolePointerMessage } from '../shared/role'
 import type { TerminalActivity, TurnPhase } from '../shared/turn'
-import type { InstalledRole } from './role-session'
+import type { GivenRoleState, InstalledRole } from './role-session'
 
 export interface RoleGiveDeps {
   /** The card's folder, or null when it is not an agent card here. */
@@ -37,6 +37,7 @@ export interface RoleGiveDeps {
   uninstall(terminalId: string): void
   /** True when the harness can read a file the message names. */
   readsFiles(terminalId: string): boolean
+  persist?(terminalId: string, state: GivenRoleState): void
   /** Submit the text as the agent's next prompt: its dispatch id ('' when none), null when refused (busy). */
   send(terminalId: string, text: string): Promise<string | null>
   /** An accepted dispatch that did not go in after all (failed, interrupted). */
@@ -46,18 +47,11 @@ export interface RoleGiveDeps {
   now(): number
 }
 
-interface Held {
-  role: SessionRole
-  message: string
-  againMessage: string
-  /** What still has to go in: the first message, a re-send after a compact, or nothing. */
-  owed: 'first' | 'again' | null
-  /** A /compact was typed; its end owes the message again. */
+interface Held extends GivenRoleState {
+  roleFile: string
   compacting: boolean
-  /** The session it was given to; null until the card's session is known. */
-  sessionKey: string | null
-  /** The last message's dispatch, watched until a turn end shows it went in (or did not). */
-  sent: { dispatchId: string; owed: 'first' | 'again' } | null
+  /** Restored state cannot send until the pane is reattached or resumed. */
+  awaitingAttach: boolean
 }
 
 /** A Codex session key is its rollout's path; a resume names the session by the UUID inside it. */
@@ -74,6 +68,8 @@ export function resumesSession(launchLine: string, sessionKey: string): boolean 
 const takesPrompt = (phase: TurnPhase | null): boolean => phase === null || phase === 'idle' || phase === 'replied'
 
 const isCompact = (prompt: string | null | undefined): boolean => /^\s*\/compact\b/.test(prompt ?? '')
+
+export const ROLE_DELIVERY_UNSUPPORTED = 'This harness cannot load a role from a session file. Choose an agent that supports file-based roles.'
 
 export class RoleGiver {
   private readonly held = new Map<string, Held>()
@@ -94,34 +90,47 @@ export class RoleGiver {
     const card = this.deps.cardOf(terminalId)
     if (!card) throw new Error('That card is not an agent on this machine.')
     if (!card.agent) throw new Error('A plain shell cannot take a role: start an agent in it first.')
+    if (!this.deps.readsFiles(terminalId)) throw new Error(ROLE_DELIVERY_UNSUPPORTED)
     // The agent is told what it replaces only if it was ever told the old one.
     const before = this.held.get(terminalId)
-    const replaces = before && before.owed !== 'first' ? before.role.name : undefined
+    const replaces = before && before.owed !== 'first' ? before.role.name : before?.replaces
     const installed = this.deps.install(role, this.deps.skillsOf(role), { terminalId, cwd: card.cwd })
-    const base = { name: role.name, kind: role.kind, ...(role.lane ? { lane: role.lane } : {}), prompt: installed.prompt }
-    let message: string
-    let againMessage: string
-    if (this.deps.readsFiles(terminalId)) {
-      message = rolePointerMessage(role, installed.roleFile, { replaces })
-      againMessage = rolePointerMessage(role, installed.roleFile, { again: true })
-    } else {
-      const skills = installed.skills.map((s) => ({ name: s.name, description: s.description, body: s.body }))
-      message = roleMessage(base, skills, { replaces })
-      againMessage = roleMessage(base, skills, { again: true })
-    }
     const session: SessionRole = { roleId: role.id, name: role.name, kind: role.kind, pending: true, givenAt: this.deps.now() }
-    this.held.set(terminalId, {
+    const held: Held = {
       role: session,
-      message,
-      againMessage,
-      owed: 'first',
+      roleFile: installed.roleFile,
       compacting: false,
+      awaitingAttach: false,
       sessionKey: this.deps.sessionKeyOf(terminalId),
-      sent: null
-    })
+      owed: 'first',
+      sent: null,
+      ...(replaces ? { replaces } : {})
+    }
+    this.persist(terminalId, held)
+    this.held.set(terminalId, held)
     this.deps.publish(terminalId, session)
     await this.flush(terminalId)
     return this.roleOf(terminalId) ?? session
+  }
+
+  /**
+   * A role the last run gave, read back at start-up. It waits for the pane to
+   * reattach (or resume) its session before anything is sent. The last run's
+   * dispatch is forgotten: a restart marks every open dispatch interrupted,
+   * including one whose pointer had already gone in, and that is no reason to
+   * send it again.
+   */
+  restore(terminalId: string, state: GivenRoleState & { roleFile: string }): void {
+    this.held.set(terminalId, { ...state, sent: null, compacting: false, awaitingAttach: true })
+  }
+
+  private persist(terminalId: string, h: Held): void {
+    const { role, sessionKey, owed, sent, replaces } = h
+    try {
+      this.deps.persist?.(terminalId, { role, sessionKey, owed, sent, ...(replaces ? { replaces } : {}) })
+    } catch (error) {
+      console.error('[roles] could not record the session assignment:', error)
+    }
   }
 
   /** Taken back (the card's ⋯, or the CLI): nothing more goes in; the copy is removed. */
@@ -145,9 +154,15 @@ export class RoleGiver {
    */
   spawned(terminalId: string, newProcess: boolean, launchLine: string): void {
     const h = this.held.get(terminalId)
-    if (!h || !newProcess) return
-    if (h.sessionKey && resumesSession(launchLine, h.sessionKey)) return
-    this.sessionEnded(terminalId)
+    if (!h) return
+    if (newProcess && !(h.sessionKey && resumesSession(launchLine, h.sessionKey))) {
+      this.sessionEnded(terminalId)
+      return
+    }
+    if (h.awaitingAttach && !this.sessionChanged(terminalId, h)) {
+      h.awaitingAttach = false
+      this.deps.publish(terminalId, h.role)
+    }
   }
 
   /** A compaction the tracker proved (a Claude transcript rotation): same conversation, new session id. */
@@ -155,22 +170,25 @@ export class RoleGiver {
     const h = this.held.get(terminalId)
     if (!h) return
     h.sessionKey = this.deps.sessionKeyOf(terminalId)
-    if (h.owed === 'first') return
-    h.owed = 'again'
+    if (h.owed !== 'first') h.owed = 'again'
+    this.persist(terminalId, h)
     void this.flush(terminalId)
   }
 
   /** Every activity from the turn tracker: a turn's end lets a queued role in. */
   onActivity(a: TerminalActivity): void {
     const h = this.held.get(a.terminalId)
-    if (!h) return
+    if (!h || h.awaitingAttach) return
     if (this.sessionChanged(a.terminalId, h)) return
     this.checkDelivery(a.terminalId, h)
     if (a.phase === 'thinking' && isCompact(a.prompt)) h.compacting = true
     if (!takesPrompt(a.phase)) return
     if (h.compacting) {
       h.compacting = false
-      if (h.owed === null) h.owed = 'again'
+      if (h.owed === null) {
+        h.owed = 'again'
+        this.persist(a.terminalId, h)
+      }
     }
     if (h.owed) void this.flush(a.terminalId)
   }
@@ -185,6 +203,7 @@ export class RoleGiver {
     if (!now) return false
     if (!h.sessionKey) {
       h.sessionKey = now
+      this.persist(terminalId, h)
       return false
     }
     if (now === h.sessionKey) return false
@@ -198,21 +217,23 @@ export class RoleGiver {
     if (!sent || !sent.dispatchId) return
     if (!this.deps.deliveryFailed(sent.dispatchId)) return
     h.sent = null
-    h.owed = sent.owed
+    h.owed ??= sent.owed
     if (sent.owed === 'first' && !h.role.pending) {
       h.role = { ...h.role, pending: true }
       this.deps.publish(terminalId, h.role)
     }
+    this.persist(terminalId, h)
   }
 
   private async flush(terminalId: string): Promise<void> {
     const h = this.held.get(terminalId)
-    if (!h || !h.owed || this.sending.has(terminalId)) return
+    if (!h || h.awaitingAttach || !h.owed || this.sending.has(terminalId)) return
     if (!takesPrompt(this.deps.phaseOf(terminalId))) return
     const owed = h.owed
     this.sending.add(terminalId)
     try {
-      const dispatchId = await this.deps.send(terminalId, owed === 'first' ? h.message : h.againMessage)
+      const message = rolePointerMessage(h.role, h.roleFile, { again: owed === 'again', replaces: h.replaces })
+      const dispatchId = await this.deps.send(terminalId, message)
       // Replaced or taken back while it was going in: the new holder decides.
       if (dispatchId === null || this.held.get(terminalId) !== h) return
       h.owed = null
@@ -222,6 +243,7 @@ export class RoleGiver {
         h.role = given
         this.deps.publish(terminalId, given)
       }
+      this.persist(terminalId, h)
     } catch (error) {
       console.error('[roles] the role message did not go in; it waits for the next turn end:', error)
     } finally {

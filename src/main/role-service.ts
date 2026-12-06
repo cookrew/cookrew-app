@@ -10,16 +10,16 @@
 
 import type { HarnessId } from '../shared/harness-catalog'
 import type { TerminalNodeData } from '../shared/model'
-import { roleMessage, rolePointerMessage, type RoleDistillResult, type SavedRole, type SessionRole, type RoleSkill } from '../shared/role'
+import { rolePointerMessage, type RoleDistillResult, type SavedRole, type SessionRole, type RoleSkill } from '../shared/role'
 import type { TerminalActivity, TurnPhase, TurnRecord } from '../shared/turn'
 import { distillRole, type Complete } from './role-distill'
-import { RoleGiver } from './role-give'
+import { ROLE_DELIVERY_UNSUPPORTED, RoleGiver } from './role-give'
 import { readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { installRoleSession, removeRoleSession, sweepRoleSessions, type InstalledRole } from './role-session'
+import { installRoleSession, readGivenRoleState, removeRoleSession, sweepRoleSessions, writeGivenRoleState, type InstalledRole } from './role-session'
 import type { ListedRole, RoleSaveResult, RoleStore } from './roles'
 
-/** Harnesses whose agents read files: they get skills by path, every other one inline. */
+/** Harnesses whose agents can read the role and skills from session files. */
 const READS_FILES: ReadonlySet<HarnessId> = new Set(['claude', 'codex', 'opencode', 'pi', 'agy', 'devin', 'alma'])
 
 /** Harnesses that take a system prompt on their launch line (harness-launch.ts). */
@@ -78,7 +78,8 @@ export class RoleService {
       skillsOf: (role) => deps.roles.skillsOf(role),
       install: (role, skills, card) => installRoleSession(role, skills, card, 'given', root),
       uninstall: (id) => removeRoleSession(id, 'given', root),
-      readsFiles: (id) => this.readsFiles(id),
+      readsFiles: (id) => this.supportsDelivery(deps.terminal(id)?.command ?? ''),
+      persist: (id, state) => writeGivenRoleState(id, state, root),
       send: (id, text) => deps.send(id, text),
       deliveryFailed: (dispatchId) => deps.deliveryFailed(dispatchId),
       publish: (id, role) => deps.setSessionRole(id, role),
@@ -154,7 +155,7 @@ export class RoleService {
    * `system.md` = the role file then the board's prompt (Claude reads it with
    * --append-system-prompt-file), and a one-line pointer for Codex's
    * developer_instructions. Only paths ride the line. Null for any other
-   * harness, a card without a role, or a legacy role (its boot message stays).
+   * harness, a card without a role, or a legacy role (delivered at boot).
    */
   launchFor(
     t: Pick<TerminalNodeData, 'id' | 'command' | 'cwd' | 'role'>,
@@ -178,21 +179,20 @@ export class RoleService {
     }
   }
 
-  /**
-   * The first message a recruited card gets when its harness takes no system
-   * prompt on its line (Alma, OpenCode, …): a pointer to the role file in its
-   * `launch` copy, or the role inline where the harness reads no files.
-   */
+  assertDelivery(command: string): void {
+    if (!this.supportsDelivery(command)) throw new Error(ROLE_DELIVERY_UNSUPPORTED)
+  }
+
+  /** Alma and other file-reading harnesses without a launch flag get a pointer at boot. */
   bootMessageFor(t: Pick<TerminalNodeData, 'id' | 'command' | 'cwd' | 'role'>): string | null {
     if (!t.role) return null
-    const harness = this.deps.harnessOf(t.command)
-    if (harness && PROMPT_ON_LINE.has(harness)) return null
     const role = this.deps.roles.get(t.role)
-    if (!role || role.legacy) return null
+    if (!role) return null
+    this.assertDelivery(t.command)
+    const harness = this.deps.harnessOf(t.command)
+    if (!role.legacy && harness && PROMPT_ON_LINE.has(harness)) return null
     const installed = this.install(role, t, 'launch')
-    if (this.readsFiles(t.id, t.command)) return rolePointerMessage(role, installed.roleFile)
-    const skills = installed.skills.map((s) => ({ name: s.name, description: s.description, body: s.body }))
-    return roleMessage({ ...role, prompt: installed.prompt }, skills)
+    return rolePointerMessage(role, installed.roleFile)
   }
 
   /** A pane was started: a new session ends the session role; a resume or reattach of the same one keeps it. */
@@ -214,14 +214,20 @@ export class RoleService {
     this.giver.compacted(terminalId)
   }
 
-  /**
-   * Start-up: session roles lived in the last run's memory, so their badges
-   * go; copies of cards that are gone, or that hold no recruited role, too.
-   */
+  /** Restore durable assignments. A pane must reattach or resume before any queued pointer can go out. */
   startup(terminals: readonly Pick<TerminalNodeData, 'id' | 'role' | 'sessionRole'>[]): void {
-    for (const t of terminals) if (t.sessionRole) this.deps.setSessionRole(t.id, null)
     const keep = new Set(terminals.filter((t) => t.role).map((t) => t.id))
-    for (const t of terminals) removeRoleSession(t.id, 'given', this.deps.sessionsRoot)
+    for (const t of terminals) {
+      const assignment = readGivenRoleState(t.id, this.deps.sessionsRoot)
+      const command = this.deps.terminal(t.id)?.command ?? ''
+      if (assignment && this.supportsDelivery(command)) {
+        this.giver.restore(t.id, assignment)
+        keep.add(t.id)
+      } else {
+        if (t.sessionRole) this.deps.setSessionRole(t.id, null)
+        removeRoleSession(t.id, 'given', this.deps.sessionsRoot)
+      }
+    }
     sweepRoleSessions((id) => keep.has(id), this.deps.sessionsRoot)
   }
 
@@ -229,9 +235,8 @@ export class RoleService {
     return installRoleSession(role, this.deps.roles.skillsOf(role), { terminalId: t.id, cwd: t.cwd }, slot, this.deps.sessionsRoot)
   }
 
-  private readsFiles(terminalId: string, command?: string): boolean {
-    const cmd = command ?? this.deps.terminal(terminalId)?.command ?? ''
-    const harness = this.deps.harnessOf(cmd)
+  private supportsDelivery(command: string): boolean {
+    const harness = this.deps.harnessOf(command)
     return harness !== null && READS_FILES.has(harness)
   }
 

@@ -127,11 +127,12 @@ describe('giving a role to a running session', () => {
     expect(r.sent[0]).not.toContain('replaces')
   })
 
-  it('inlines the role for a harness that reads no files', async () => {
+  it('rejects a harness that cannot receive a role by file before publishing', async () => {
     const r = rig({ readsFiles: false })
-    await r.giver.give(role('QA'), 't1')
-    expect(r.sent[0]).toContain('MARKER-QA')
-    expect(r.sent[0]).toContain('QA skill body')
+    await expect(r.giver.give(role('QA'), 't1')).rejects.toThrow(/cannot load a role/)
+    expect(r.sent).toEqual([])
+    expect(r.badges).toEqual([])
+    expect(existsSync(r.copy)).toBe(false)
   })
 
   it('refuses a plain shell and an unknown card', async () => {

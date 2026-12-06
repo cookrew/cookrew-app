@@ -3,7 +3,6 @@ import {
   parseRoleDraft,
   renderSkillMd,
   roleId,
-  roleMessage,
   rolePointerMessage,
   skillMdBody,
   skillName
@@ -88,13 +87,5 @@ describe('what the agent is told', () => {
 
   it('names the role a second one replaces', () => {
     expect(rolePointerMessage({ name: 'QA' }, '/f', { replaces: 'Release' })).toContain('It replaces the role "Release"')
-    expect(roleMessage({ name: 'QA', kind: 'executor', prompt: 'p' }, [], { replaces: 'Release' })).toContain('"Release"')
-  })
-
-  it('inlines skill bodies for an agent that reads no files', () => {
-    const msg = roleMessage({ name: 'QA', kind: 'executor', prompt: 'Do QA.' }, [{ name: 'qa-pass', description: 'Use when testing', body: '1. test it' }])
-    expect(msg).toContain('Do QA.')
-    expect(msg).toContain('### qa-pass')
-    expect(msg).toContain('1. test it')
   })
 })

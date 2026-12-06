@@ -247,41 +247,7 @@ export const ROLE_FILE_NAME = 'ROLE.md'
 export interface RoleMessageSkill {
   name: string
   description: string
-  /** Absolute SKILL.md path, for a harness that reads files. */
-  path?: string
-  /** The body, inlined for a harness that cannot read files. */
-  body?: string
-}
-
-/**
- * What the agent is told when it takes a role on in a running session: the
- * prompt, then each skill's name and when to use it, with where to read it
- * (or the body itself where the harness cannot read files). Progressive
- * disclosure, as the harnesses' own skill loaders do it: the bodies are read
- * when they apply, not pasted into every turn.
- */
-export function roleMessage(
-  role: { name: string; kind: RoleKind; lane?: RoleLane; prompt: string },
-  skills: readonly RoleMessageSkill[],
-  opts: { again?: boolean; replaces?: string } = {}
-): string {
-  const head = opts.again
-    ? `[Cookrew role: ${role.name}] Your context was compacted, so here is your role again. Keep working as before.`
-    : `[Cookrew role: ${role.name}] For the rest of this session, take on this role.${replacing(opts.replaces)}`
-  const kindLine = `${KIND_LINE[role.kind]}${role.kind === 'coordinator' && role.lane ? ` Your lane: ${role.lane}.` : ''}`
-  const lines = [head, '', kindLine, '', role.prompt.trim()]
-  if (skills.length > 0) {
-    lines.push('', '## Skills that come with this role')
-    for (const s of skills) {
-      if (s.body !== undefined) {
-        lines.push('', `### ${s.name}`, `Use when: ${s.description}`, '', s.body.trim())
-      } else {
-        lines.push(`- ${s.name}: ${s.description}${s.path ? ` Read ${s.path} when this applies, and follow it.` : ''}`)
-      }
-    }
-  }
-  lines.push('', 'Reply with one line saying you have taken the role on, then wait for the next task.')
-  return lines.join('\n')
+  path: string
 }
 
 const replacing = (was: string | undefined): string =>
@@ -309,7 +275,7 @@ export function rolePointerMessage(
 
 /**
  * The system prompt a NEW agent starts with when it is recruited with a role
- * (Claude --append-system-prompt, Codex developer_instructions). Its skills
+ * (Claude --append-system-prompt-file, Codex reads the role file). Its skills
  * are loaded natively where the harness can (Claude --plugin-dir), so only
  * the index is named here when `skills` is given.
  */
@@ -322,7 +288,7 @@ export function roleSystemPrompt(
   if (skills.length > 0) {
     lines.push('', '## Skills that come with this role')
     for (const s of skills) {
-      lines.push(`- ${s.name}: ${s.description}${s.path ? ` Read ${s.path} when this applies, and follow it.` : ''}`)
+      lines.push(`- ${s.name}: ${s.description} Read ${s.path} when this applies, and follow it.`)
     }
   }
   return lines.join('\n')

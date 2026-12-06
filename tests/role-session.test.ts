@@ -26,7 +26,7 @@ describe('a role installed for one session', () => {
     const r = root()
     const installed = installRoleSession(role, skills, { terminalId: 't-1', cwd: '/work/app' }, 'given', r)
     expect(installed.dir).toBe(path.join(r, 't-1', 'given'))
-    expect(installed.prompt).toBe(`Test in /work/app, notes in ${homedir()}/notes. MARKER-PROMPT-7731`)
+    expect(readFileSync(path.join(installed.dir, 'prompt.md'), 'utf8')).toBe(`Test in /work/app, notes in ${homedir()}/notes. MARKER-PROMPT-7731\n`)
     const skillFile = path.join(installed.dir, 'skills', 'qa-pass', 'SKILL.md')
     expect(readFileSync(skillFile, 'utf8')).toContain('1. cd /work/app && npm test')
     const roleFile = readFileSync(installed.roleFile, 'utf8')

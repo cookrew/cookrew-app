@@ -58,10 +58,8 @@ describe('index.ts wiring — the recruit, the one injection path, and role boot
 
   it('role boot is keyed on a SAVED role resolved from opts.roleName at creation, never on node text', () => {
     expect(main).toContain('const role = opts.roleName ? roles.get(opts.roleName) : undefined')
-    // The role's boot message leads; a first prompt from the global prompt box follows it, one injection.
-    // A legacy role boots with its saved prompt; a v2 role with a pointer to its session copy (or nothing,
-    // where its harness takes it on the launch line: role-service.ts), and never into a bare shell.
-    expect(main).toContain("!role || !terminal.command.trim() ? '' : role.legacy ? buildRoleBootMessage(role.name, role.rolePrompt) : (roleService.bootMessageFor(added as TerminalNodeData) ?? '')")
+    expect(main).toContain('if (role) roleService.assertDelivery(terminal.command)')
+    expect(main).toContain("const roleBoot = role ? (roleService.bootMessageFor(terminal) ?? '') : ''")
     expect(main).toContain("const boot = [roleBoot, first]")
     expect(main).toContain('injectWhenReady(session, boot, { gone: () => ptys.get(added.id) !== session })')
     // the respawn is a kill + spawnTracked, with no injection of its own

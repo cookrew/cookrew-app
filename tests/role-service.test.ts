@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { RoleService } from '../src/main/role-service'
 import { RoleStore } from '../src/main/roles'
 import type { HarnessId } from '../src/shared/harness-catalog'
+import type { TerminalActivity } from '../src/shared/turn'
 import type { SessionRole } from '../src/shared/role'
 import type { TerminalNodeData } from '../src/shared/model'
 
@@ -22,8 +23,8 @@ const card = (patch: Partial<TerminalNodeData> = {}): TerminalNodeData => ({
   ...patch
 })
 
-function rig(nodes: TerminalNodeData[] = [card()]) {
-  const base = mkdtempSync(path.join(tmpdir(), 'role-svc-'))
+function rig(nodes: TerminalNodeData[] = [card()], existingRoot?: string) {
+  const base = existingRoot ? path.dirname(existingRoot) : mkdtempSync(path.join(tmpdir(), 'role-svc-'))
   const roles = new RoleStore(path.join(base, 'roles'))
   roles.save({
     name: 'QA Lead',
@@ -35,21 +36,26 @@ function rig(nodes: TerminalNodeData[] = [card()]) {
   })
   const badges: [string, SessionRole | null][] = []
   const sessionsRoot = path.join(base, 'role-sessions')
+  const sent: string[] = []
+  const state = { phase: 'idle' as 'idle' | 'thinking', key: 's1' as string | null, failAll: false }
   const svc = new RoleService({
     roles,
     terminal: (id) => nodes.find((n) => n.id === id) ?? null,
     harnessOf: (command) => (command.split(' ')[0] as HarnessId) || null,
-    phaseOf: () => 'idle',
-    sessionKeyOf: () => 's1',
+    phaseOf: () => state.phase,
+    sessionKeyOf: () => state.key,
     turnsOf: async () => [],
-    send: async () => 'd1',
-    deliveryFailed: () => false,
+    send: async (_id, message) => {
+      sent.push(message)
+      return 'd1'
+    },
+    deliveryFailed: (): boolean => state.failAll,
     setSessionRole: (id, role) => badges.push([id, role]),
     scrub: (t) => t,
     completer: () => null,
     sessionsRoot
   })
-  return { svc, sessionsRoot, badges }
+  return { svc, sessionsRoot, badges, sent, state }
 }
 
 describe('a recruited role at launch', () => {
@@ -75,9 +81,14 @@ describe('a recruited role at launch', () => {
     expect(svc.bootMessageFor(card())).toBeNull()
   })
 
-  it('an unknown harness gets the role inline', () => {
-    const { svc } = rig()
-    expect(svc.bootMessageFor(card({ command: 'mystery-agent' }))).toContain('MARKER-SVC-PROMPT')
+  it('refuses an unsupported harness before installing or claiming a role', async () => {
+    const unsupported = card({ command: 'mystery-agent' })
+    const { svc, sessionsRoot, badges, sent } = rig([unsupported])
+    expect(() => svc.bootMessageFor(unsupported)).toThrow(/cannot load a role/)
+    await expect(svc.give('QA Lead', unsupported.id)).rejects.toThrow(/cannot load a role/)
+    expect(existsSync(sessionsRoot)).toBe(false)
+    expect(badges).toEqual([])
+    expect(sent).toEqual([])
   })
 
   it('no role, no launch', () => {
@@ -88,7 +99,7 @@ describe('a recruited role at launch', () => {
 })
 
 describe('start-up and removal', () => {
-  it('clears session badges and every given copy, keeps a recruited card\'s launch copy, drops gone cards', () => {
+  it('clears orphaned badges and copies, and retains a recruited card\'s launch copy', () => {
     const live = card()
     const plain = card({ id: 't-2', role: null, sessionRole: { roleId: 'x', name: 'X', kind: 'executor', givenAt: 1 } })
     const { svc, sessionsRoot, badges } = rig([live, plain])
@@ -102,6 +113,107 @@ describe('start-up and removal', () => {
     expect(existsSync(path.join(sessionsRoot, 't-1', 'given'))).toBe(false)
     expect(existsSync(path.join(sessionsRoot, 't-2'))).toBe(false)
     expect(existsSync(path.join(sessionsRoot, 'gone-card'))).toBe(false)
+  })
+
+  it('keeps a given role across daemon restart and reattach to the same session', async () => {
+    const live = card({ role: null })
+    const first = rig([live])
+    const given = await first.svc.give('QA Lead', live.id)
+    const restarted = rig([{ ...live, sessionRole: given }], first.sessionsRoot)
+    restarted.svc.startup([{ ...live, sessionRole: given }])
+    restarted.svc.spawned(live.id, false, 'claude')
+
+    const file = path.join(first.sessionsRoot, live.id, 'given', 'ROLE.md')
+    expect(readFileSync(file, 'utf8')).toContain('MARKER-SVC-PROMPT')
+    expect(restarted.svc.giver.roleOf(live.id)).toEqual(given)
+    expect(restarted.sent).toEqual([])
+    restarted.svc.compacted(live.id)
+    expect(restarted.sent).toEqual([expect.stringContaining(file)])
+    expect(restarted.sent[0]).not.toContain('MARKER-SVC-PROMPT')
+  })
+
+  it('waits for reattach before sending a role that was queued before restart', async () => {
+    const live = card({ role: null })
+    const first = rig([live])
+    first.state.phase = 'thinking'
+    const given = await first.svc.give('QA Lead', live.id)
+    const restarted = rig([live], first.sessionsRoot)
+    restarted.svc.startup([live])
+    restarted.svc.onActivity({ terminalId: live.id, phase: 'idle' } as TerminalActivity)
+    expect(restarted.sent).toEqual([])
+    restarted.svc.spawned(live.id, false, 'claude')
+    restarted.svc.onActivity({ terminalId: live.id, phase: 'idle' } as TerminalActivity)
+    expect(given.pending).toBe(true)
+    expect(restarted.sent).toEqual([expect.stringContaining('ROLE.md')])
+  })
+
+  it('drops a restored role when the daemon starts a new session', async () => {
+    const live = card({ role: null })
+    const first = rig([live])
+    await first.svc.give('QA Lead', live.id)
+    const restarted = rig([live], first.sessionsRoot)
+    restarted.svc.startup([live])
+    restarted.svc.spawned(live.id, true, 'claude --session-id s2')
+    expect(restarted.svc.giver.roleOf(live.id)).toBeNull()
+    expect(existsSync(path.join(first.sessionsRoot, live.id))).toBe(false)
+    expect(restarted.badges.at(-1)).toEqual([live.id, null])
+    expect(restarted.sent).toEqual([])
+  })
+
+  it('keeps a restored role when a new process resumes the same session', async () => {
+    const live = card({ role: null })
+    const first = rig([live])
+    const given = await first.svc.give('QA Lead', live.id)
+    const restarted = rig([live], first.sessionsRoot)
+    restarted.svc.startup([live])
+    restarted.svc.spawned(live.id, true, 'claude --resume s1')
+    expect(restarted.svc.giver.roleOf(live.id)).toEqual(given)
+    expect(existsSync(path.join(first.sessionsRoot, live.id, 'given', 'ROLE.md'))).toBe(true)
+    expect(restarted.sent).toEqual([])
+  })
+
+  it('drops a restored role when the reattached pane now has another session identity', async () => {
+    const live = card({ role: null })
+    const first = rig([live])
+    await first.svc.give('QA Lead', live.id)
+    const restarted = rig([live], first.sessionsRoot)
+    restarted.state.key = 's2'
+    restarted.svc.startup([live])
+    restarted.svc.spawned(live.id, false, 'claude')
+    expect(restarted.svc.giver.roleOf(live.id)).toBeNull()
+    expect(existsSync(path.join(first.sessionsRoot, live.id))).toBe(false)
+    expect(restarted.sent).toEqual([])
+  })
+
+  it('keeps a role given before the session was bound, adopting the session at reattach', async () => {
+    const live = card({ role: null })
+    const first = rig([live])
+    first.state.key = null as unknown as string
+    const given = await first.svc.give('QA Lead', live.id)
+    const restarted = rig([live], first.sessionsRoot)
+    restarted.state.key = 'bound-later'
+    restarted.svc.startup([live])
+    restarted.svc.spawned(live.id, false, 'codex')
+    expect(restarted.svc.giver.roleOf(live.id)).toEqual(given)
+    expect(existsSync(path.join(first.sessionsRoot, live.id, 'given', 'ROLE.md'))).toBe(true)
+    // Adopted and recorded: a later new session under another id ends it.
+    restarted.state.key = 'another'
+    restarted.svc.onActivity({ terminalId: live.id, phase: 'idle' } as TerminalActivity)
+    expect(restarted.svc.giver.roleOf(live.id)).toBeNull()
+  })
+
+  it('does not send the pointer again because the restart marked its dispatch interrupted', async () => {
+    const live = card({ role: null })
+    const first = rig([live])
+    await first.svc.give('QA Lead', live.id)
+    expect(first.sent).toHaveLength(1)
+    const restarted = rig([live], first.sessionsRoot)
+    restarted.state.failAll = true
+    restarted.svc.startup([live])
+    restarted.svc.spawned(live.id, false, 'claude')
+    restarted.svc.onActivity({ terminalId: live.id, phase: 'idle' } as TerminalActivity)
+    expect(restarted.sent).toEqual([])
+    expect(restarted.svc.giver.roleOf(live.id)?.pending).toBeUndefined()
   })
 
   it('a removed card takes every copy with it', async () => {

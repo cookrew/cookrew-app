@@ -543,7 +543,6 @@ import { provedSessions, strayPanes } from './orphan-reap'
 import type { StrayPane } from '../shared/stray-pane'
 import { UNCOPYABLE_PHASES, type TurnPhase } from '../shared/turn'
 import { GitInfoCache, addWorktree } from './git'
-import { buildRoleBootMessage } from '../shared/fork'
 import { pageTurns, uiCommandOpen } from '../shared/turn'
 import type { TurnPageRequest } from '../shared/turn'
 import { defaultAttachmentsDir, saveAttachment } from './attachments'
@@ -4705,8 +4704,8 @@ function spawnTracked(t: {
   }
   // A new process owes nothing to an old death still on file.
   if (fresh && !session.reattached) takePaneExit(ptys.runtimeDir, sessionNameFor(t.id))
-  // A new process is a new session: a role given to the last one ends (role-give.ts).
-  roleService.spawned(t.id, fresh && !session.reattached, launched)
+  // A role follows the conversation across a resume or reattach (role-give.ts).
+  roleService.spawned(t.id, fresh && !session.reattached, effective)
   // The route is RECORDED only when a process was created: a tmux reattach
   // rode a surviving session and ignored the boot command, so what this
   // spawn computed never reached it; the card then reads "applies on restart".
@@ -7290,17 +7289,29 @@ function realDir(dir: string): string {
   }
 }
 
+/**
+ * The preset a role starts on: the one asked for, else the one its source agent
+ * ran; an unknown one, or a shell, gives way to the first agent preset, so a
+ * role is never typed into a shell.
+ */
+function rolePresetFor(role: { preset: string }, asked?: string): (typeof PRESETS)[number] {
+  const picked = PRESETS.find((p) => p.name === (asked || role.preset))
+  if (picked && picked.command.trim() !== '') return picked
+  return PRESETS.find((p) => p.command.trim() !== '') ?? PRESETS[PRESETS.length - 1]
+}
+
+/** The line a role launches (team fork): a pre-v2 role's saved line, else its preset's. */
+function roleLaunchCommand(role: AgentRole & { legacy?: true }): string {
+  return role.legacy && role.command.trim() ? role.command : rolePresetFor(role).command
+}
+
 function createTerminal(opts: CreateTerminalOpts): CanvasNode {
   const role = opts.roleName ? roles.get(opts.roleName) : undefined
   if (opts.roleName && !role) throw new Error(`No saved role '${opts.roleName}'`)
 
-  // A v2 role carries no command: it starts on the preset asked for, else the
-  // one its source agent ran. A legacy role keeps the exact line it was saved with.
-  const rolePreset = role && !role.legacy && !opts.preset ? PRESETS.find((p) => p.name === role.preset) : undefined
-  const picked = rolePreset ?? PRESETS.find((p) => p.name === opts.preset) ?? PRESETS[PRESETS.length - 1]
-  // A role is for an agent: one whose source preset is unknown here, or a shell, starts on
-  // the first agent preset rather than typing the role into a shell.
-  const preset = role && !role.legacy && picked.command.trim() === '' ? (PRESETS.find((p) => p.command.trim() !== '') ?? picked) : picked
+  // A v2 role carries no command: it starts on rolePresetFor's preset. A legacy
+  // role keeps the exact line it was saved with.
+  const preset = role && !role.legacy ? rolePresetFor(role, opts.preset) : (PRESETS.find((p) => p.name === opts.preset) ?? PRESETS[PRESETS.length - 1])
   const legacyRole = role?.legacy && role.command.trim() ? role : undefined
   const terminal: TerminalNodeData = {
     kind: 'terminal',
@@ -7317,6 +7328,11 @@ function createTerminal(opts: CreateTerminalOpts): CanvasNode {
     position: opts.position ?? { ...DEFAULT_CANVAS_POSITION },
     size: DEFAULT_TERMINAL_SIZE
   }
+  // Checked, and a boot pointer's session copy written, BEFORE the card exists:
+  // a harness that cannot load a role by file, or a copy that cannot be written,
+  // leaves nothing behind (role-service.ts).
+  if (role) roleService.assertDelivery(terminal.command)
+  const roleBoot = role ? (roleService.bootMessageFor(terminal) ?? '') : ''
   // A pick from the one list carries its route (model-pick.ts); an older bare alias is routed as before.
   const pickedRoute = !legacyRole && opts.command === undefined && opts.tune !== undefined ? newAgentLaunch(preset.command, opts.tune).route : undefined
   const placed = pickedRoute !== undefined ? { ...terminal, route: pickedRoute } : opts.tune === undefined ? terminal : routedNewAgent(terminal)
@@ -7330,10 +7346,6 @@ function createTerminal(opts: CreateTerminalOpts): CanvasNode {
   if (terminal.command.trim() !== '') countUsage('agent_started')
   // A bare shell takes no first prompt: typed into zsh, the words would run as a command.
   const first = typeof opts.prompt === 'string' && terminal.command.trim() ? opts.prompt.trim() : ''
-  // A v2 role rides the launch line where the harness takes a system prompt
-  // (role-service.ts · launchFor); anywhere else it is the first message.
-  const roleBoot =
-    !role || !terminal.command.trim() ? '' : role.legacy ? buildRoleBootMessage(role.name, role.rolePrompt) : (roleService.bootMessageFor(added as TerminalNodeData) ?? '')
   const boot = [roleBoot, first].filter(Boolean).join('\n\n')
   if (opts.patient === true && first) firstTasks.hold(added.id, first, added.kind === 'terminal' ? added.preset : preset.name)
   else if (boot) {
@@ -7373,7 +7385,13 @@ function teamForkDeps(): Parameters<typeof forkTeam>[0] {
     isWorking: terminalIsWorking,
     carrySession: carrySessionToPastedCard,
     git: { gitInfo: (dir) => gitCache.info(dir), addWorktree },
-    worktreeRoot: path.join(cookrewHome(), 'worktrees')
+    worktreeRoot: path.join(cookrewHome(), 'worktrees'),
+    // A role-mode fork loads its role by file, never typed in (role-service.ts).
+    roleDelivery: {
+      command: (role) => roleLaunchCommand(role),
+      assert: (command) => roleService.assertDelivery(command),
+      boot: (node) => roleService.bootMessageFor(node)
+    }
   }
 }
 
@@ -8854,9 +8872,8 @@ refuseSelfHostedLaunch(process.env, HERDR_SESSION, (code) => app.exit(code))
 let cliSocket: SocketServerHandle | null = null
 
 app.whenReady().then(() => {
-  // Session roles lived in the last run's memory: their badges and copies go,
-  // and copies of cards that are gone. Only on a strict read of every
-  // workspace: a card hidden by a bad file must not lose its recruited role.
+  // Load role bindings before panes attach. Only sweep on a strict read of every
+  // workspace: a card hidden by a bad file must not lose its session copy.
   try {
     const known = new Set(store.allTerminalIdsStrict())
     roleService.startup(store.terminalsAcross().filter((t) => known.has(t.id)))
