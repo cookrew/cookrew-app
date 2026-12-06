@@ -204,7 +204,9 @@ func (s *Store) preflight(c *ui.Context, k Ink, w float32) {
 	// .fr-title: 500 30px/1.2 serif; the lede 13px/1.45 mono, 8 under it and 22 above the list.
 	// .fr-title is a 36px line box (30 over 1.2): the face's own line is taller,
 	// so the box is pinned to it and the glyphs hang where they may.
-	ui.Box(c).Width(w).Height(36).Children(func() {
+	// As many 36px lines as the title takes in the worn face (Glass's 30px mono is wider).
+	titleLines := max(1, textLines(c, k.face(), "Let’s check this computer", 30, 500, w))
+	ui.Box(c).Width(w).Height(36 * titleLines).Children(func() {
 		ui.Text(c, "Let’s check this computer").Font(k.face()).FontSize(30).FontWeight(500).LineHeight(1.2).LetterSpacing(-0.3).TextColor(k.Ink).Wrap().Width(w)
 	})
 	ui.Text(c, "Cookrew runs AI agents that do real work in your folders. Here is what it found.").Font(Mono).FontSize(13).LineHeight(1.45).
