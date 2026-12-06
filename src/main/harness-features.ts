@@ -21,7 +21,6 @@ export type OptionalFeature =
   /** A session another live process holds is forked rather than resumed (resume would exit at once). */
   | 'heldSessionFork'
   /** A saved role resumes a copy of the checkpoint conversation. */
-  | 'roleSessionCopy'
   /** Fork from turn N with the real context (a truncated copy under a fresh id), not a text replay. */
   | 'nativeFork'
   /** Cut the conversation back to turn N in place. */
@@ -57,7 +56,6 @@ export const OPTIONAL_FEATURES: Readonly<Record<OptionalFeature, PerHarness<true
   sessionCwdRepair: ONLY_CLAUDE('its session address does not depend on the card directory'),
   idleSleep: ONLY_CLAUDE('no process record proves it idle and resumable'),
   heldSessionFork: ONLY_CLAUDE('no live-holder record to ask'),
-  roleSessionCopy: ONLY_CLAUDE('no format-aware session copy exists for it'),
   nativeFork: ONLY_CLAUDE('no format-aware session truncation exists for it; a fork replays the turns as text'),
   // The sentence restore-plan.ts says on the card.
   restore: ONLY_CLAUDE('its rollout format has no truncation path'),

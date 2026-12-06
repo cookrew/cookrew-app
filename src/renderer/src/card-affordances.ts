@@ -22,8 +22,12 @@ export interface CardAffordances {
 export interface CardCapabilities {
   /** The bridge can list turns (every bridge today; kept explicit). */
   listTurns: boolean
-  /** A role can be saved from a checkpoint on this host. */
-  roleFromCheckpoint: boolean
+  /**
+   * A role can be made from this agent's work here (saved roles v2: the
+   * daemon's role:distill, offered by the native app's MAKE ROLE). Saving a
+   * role from one checkpoint is retired.
+   */
+  makeRole: boolean
 }
 
 export function cardAffordances(node: CanvasNode | null, caps: CardCapabilities): CardAffordances {
@@ -32,7 +36,7 @@ export function cardAffordances(node: CanvasNode | null, caps: CardCapabilities)
   // read from the door; nothing here can rewrite it, so nothing here offers to.
   const remote = terminal?.servedSession != null
   const fork = terminal !== null && !remote && caps.listTurns
-  const role = fork && caps.roleFromCheckpoint && terminal.command.trim() !== ''
+  const role = terminal !== null && !remote && caps.makeRole && terminal.command.trim() !== ''
   const workdir = terminal !== null && !remote
   const lane = terminal !== null && !terminal.servedSession
   return { rename: node !== null, role, fork, workdir, lane }

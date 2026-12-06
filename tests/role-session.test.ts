@@ -1,142 +1,85 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import {
-  claudeSessionFile,
-  resumeRoleSession,
-  saveRoleSessionCopy
-} from '../src/main/claude-fork'
-import { claudeProjectSlug } from '../src/shared/claude-fork'
+import { expandPlaceholders, installRoleSession, removeRoleSession, sweepRoleSessions } from '../src/main/role-session'
+import type { SavedRole } from '../src/shared/role'
 
-const CLAUDE = 'claude --permission-mode bypassPermissions'
-
-function user(content: string, uuid: string): string {
-  return JSON.stringify({ type: 'user', message: { role: 'user', content }, uuid, sessionId: 'src' })
+const role: SavedRole = {
+  schema: 'cookrew.role/2',
+  id: 'qa-lead',
+  name: 'QA Lead',
+  kind: 'coordinator',
+  lane: 'test',
+  summary: 'Leads QA',
+  prompt: 'Test in {{dir0}}, notes in {{home}}/notes. MARKER-PROMPT-7731',
+  skills: [{ name: 'qa-pass', description: 'Use when a SHA arrives' }],
+  savedAt: 1,
+  dir: '/library/qa-lead'
 }
-function assistant(text: string): string {
-  return JSON.stringify({
-    type: 'assistant',
-    message: { role: 'assistant', content: [{ type: 'text', text }] },
-    sessionId: 'src'
-  })
-}
+const skills = [{ name: 'qa-pass', description: 'Use when a SHA arrives', body: '1. cd {{dir0}} && npm test' }]
 
-/** Write a source session file for `cwd`/`sessionId` under a fake projects dir. */
-function seedSession(projectsDir: string, cwd: string, sessionId: string, lines: string[]): void {
-  const dir = path.join(projectsDir, claudeProjectSlug(cwd))
-  mkdirSync(dir, { recursive: true })
-  writeFileSync(path.join(dir, `${sessionId}.jsonl`), lines.join('\n') + '\n', 'utf8')
-}
+const root = (): string => mkdtempSync(path.join(tmpdir(), 'role-sessions-'))
 
-const SESSION = [
-  user('checkpoint one opener', 'u1'),
-  assistant('reply one'),
-  user('later turn two', 'u2'),
-  assistant('reply two'),
-  user('later turn three', 'u3'),
-  assistant('reply three')
-]
-
-describe('saveRoleSessionCopy', () => {
-  it('writes a truncated copy at the checkpoint uuid (context up to the checkpoint only)', () => {
-    const projectsDir = mkdtempSync(path.join(tmpdir(), 'proj-'))
-    const destDir = mkdtempSync(path.join(tmpdir(), 'rolesess-'))
-    seedSession(projectsDir, '/repo', 'src', SESSION)
-
-    const ref = saveRoleSessionCopy({
-      command: CLAUDE,
-      cwd: '/repo',
-      sessionId: 'src',
-      sourceTurnUuid: 'u1',
-      destDir,
-      projectsDir
-    })
-    expect(ref).toBeTruthy()
-    const copy = readFileSync(path.join(destDir, `${ref}.jsonl`), 'utf8')
-    expect(copy).toContain('checkpoint one opener')
-    expect(copy).not.toContain('later turn two')
-    // Kept records are restamped to the ref session id.
-    expect(copy).toContain(`"sessionId":"${ref}"`)
+describe('a role installed for one session', () => {
+  it('copies the role into the card\'s own folder with its paths, and ROLE.md names each skill by path', () => {
+    const r = root()
+    const installed = installRoleSession(role, skills, { terminalId: 't-1', cwd: '/work/app' }, 'given', r)
+    expect(installed.dir).toBe(path.join(r, 't-1', 'given'))
+    expect(installed.prompt).toBe(`Test in /work/app, notes in ${homedir()}/notes. MARKER-PROMPT-7731`)
+    const skillFile = path.join(installed.dir, 'skills', 'qa-pass', 'SKILL.md')
+    expect(readFileSync(skillFile, 'utf8')).toContain('1. cd /work/app && npm test')
+    const roleFile = readFileSync(installed.roleFile, 'utf8')
+    expect(roleFile).toContain('MARKER-PROMPT-7731')
+    expect(roleFile).toContain(skillFile)
+    expect(roleFile).toContain('Your lane: test.')
+    expect(JSON.parse(readFileSync(path.join(installed.dir, '.claude-plugin', 'plugin.json'), 'utf8')).name).toBe('qa-lead')
   })
 
-  it('returns null for a non-Claude (Codex) source — no native copy', () => {
-    const destDir = mkdtempSync(path.join(tmpdir(), 'rolesess-'))
-    expect(
-      saveRoleSessionCopy({
-        command: 'codex',
-        cwd: '/repo',
-        sessionId: 'src',
-        sourceTurnUuid: 'u1',
-        destDir
-      })
-    ).toBeNull()
+  it('writes nothing outside its root', () => {
+    const r = root()
+    installRoleSession(role, skills, { terminalId: 't-1', cwd: '/work/app' }, 'given', r)
+    expect(readdirSync(r)).toEqual(['t-1'])
   })
 
-  it('returns null when the source session file is absent', () => {
-    const projectsDir = mkdtempSync(path.join(tmpdir(), 'proj-'))
-    const destDir = mkdtempSync(path.join(tmpdir(), 'rolesess-'))
-    expect(
-      saveRoleSessionCopy({
-        command: CLAUDE,
-        cwd: '/repo',
-        sessionId: 'missing',
-        sourceTurnUuid: 'u1',
-        destDir,
-        projectsDir
-      })
-    ).toBeNull()
-  })
-})
-
-describe('resumeRoleSession', () => {
-  it('materializes the role copy under a fresh id in the boot cwd project dir', () => {
-    const projectsDir = mkdtempSync(path.join(tmpdir(), 'proj-'))
-    const copyDir = mkdtempSync(path.join(tmpdir(), 'rolesess-'))
-    // A stored role session copy (from a prior save).
-    writeFileSync(
-      path.join(copyDir, 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee.jsonl'),
-      [user('checkpoint one opener', 'u1'), assistant('reply one')].join('\n') + '\n',
-      'utf8'
-    )
-
-    const freshId = resumeRoleSession({
-      sessionCopyRef: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
-      copyDir,
-      cwd: '/newdir',
-      projectsDir
-    })
-    expect(freshId).toBeTruthy()
-    const bootFile = claudeSessionFile('/newdir', freshId as string, projectsDir)
-    expect(existsSync(bootFile)).toBe(true)
-    const content = readFileSync(bootFile, 'utf8')
-    // The booted session CONTAINS the checkpoint context, restamped to fresh id.
-    expect(content).toContain('checkpoint one opener')
-    expect(content).toContain(`"sessionId":"${freshId}"`)
-    expect(content).not.toContain('"sessionId":"aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"')
+  it('keeps the recruited (launch) and the given role apart, and removes one slot or the card', () => {
+    const r = root()
+    installRoleSession(role, skills, { terminalId: 't-1', cwd: '/w' }, 'launch', r)
+    installRoleSession({ ...role, id: 'other', name: 'Other' }, [], { terminalId: 't-1', cwd: '/w' }, 'given', r)
+    removeRoleSession('t-1', 'given', r)
+    expect(existsSync(path.join(r, 't-1', 'given'))).toBe(false)
+    expect(existsSync(path.join(r, 't-1', 'launch', 'ROLE.md'))).toBe(true)
+    removeRoleSession('t-1', undefined, r)
+    expect(existsSync(path.join(r, 't-1'))).toBe(false)
   })
 
-  it('gives a distinct id each boot so one role can seed many terminals', () => {
-    const projectsDir = mkdtempSync(path.join(tmpdir(), 'proj-'))
-    const copyDir = mkdtempSync(path.join(tmpdir(), 'rolesess-'))
-    writeFileSync(path.join(copyDir, 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee.jsonl'), user('opener', 'u1') + '\n', 'utf8')
-    const a = resumeRoleSession({ sessionCopyRef: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee', copyDir, cwd: '/d', projectsDir })
-    const b = resumeRoleSession({ sessionCopyRef: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee', copyDir, cwd: '/d', projectsDir })
-    expect(a).not.toBe(b)
+  it('replaces the old copy whole when another role is given', () => {
+    const r = root()
+    installRoleSession(role, skills, { terminalId: 't-1', cwd: '/w' }, 'given', r)
+    installRoleSession({ ...role, id: 'other', name: 'Other' }, [], { terminalId: 't-1', cwd: '/w' }, 'given', r)
+    expect(existsSync(path.join(r, 't-1', 'given', 'skills', 'qa-pass'))).toBe(false)
   })
 
-  it('returns null when the stored copy is missing (boot fresh)', () => {
-    const projectsDir = mkdtempSync(path.join(tmpdir(), 'proj-'))
-    const copyDir = mkdtempSync(path.join(tmpdir(), 'rolesess-'))
-    expect(resumeRoleSession({ sessionCopyRef: '99999999-8888-4777-8666-555555555555', copyDir, cwd: '/d', projectsDir })).toBeNull()
+  it('refuses a skill whose name is not a plain folder name', () => {
+    const r = root()
+    for (const name of ['../escape', 'a/b', '.hidden', 'UPPER']) {
+      expect(() => installRoleSession(role, [{ ...skills[0], name }], { terminalId: 't-1', cwd: '/w' }, 'given', r)).toThrow(/Not a skill name/)
+    }
+    expect(readdirSync(r)).toEqual([])
   })
 
-  it('rejects a non-UUID ref (traversal-shaped) without touching the fs', () => {
-    const projectsDir = mkdtempSync(path.join(tmpdir(), 'proj-'))
-    const copyDir = mkdtempSync(path.join(tmpdir(), 'rolesess-'))
-    expect(
-      resumeRoleSession({ sessionCopyRef: '../../etc/passwd', copyDir, cwd: '/d', projectsDir })
-    ).toBeNull()
+  it('refuses a card id that is not a plain token', () => {
+    expect(() => installRoleSession(role, skills, { terminalId: '../etc', cwd: '/w' }, 'given', root())).toThrow(/Not a card id/)
+  })
+
+  it('sweeps the copies of cards that are gone', () => {
+    const r = root()
+    for (const id of ['live', 'gone']) mkdirSync(path.join(r, id))
+    expect(sweepRoleSessions((id) => id === 'live', r)).toEqual(['gone'])
+    expect(readdirSync(r)).toEqual(['live'])
+  })
+
+  it('expands only the card\'s own placeholders', () => {
+    expect(expandPlaceholders('{{dir0}} {{dir1}} {{home}}', '/w', '/h')).toBe('/w {{dir1}} /h')
   })
 })

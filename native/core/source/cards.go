@@ -57,11 +57,9 @@ type SecretListing struct {
 
 // RoleSave is role:save's input (api.ts · saveRole).
 type RoleSave struct {
-	NodeID           string `json:"nodeId"`
-	Name             string `json:"name"`
-	RolePrompt       string `json:"rolePrompt"`
-	SourceTurnUUID   string `json:"sourceTurnUuid,omitempty"`
-	SourceTurnPrompt string `json:"sourceTurnPrompt,omitempty"`
+	NodeID     string `json:"nodeId"`
+	Name       string `json:"name"`
+	RolePrompt string `json:"rolePrompt"`
 }
 
 type Tuning interface {

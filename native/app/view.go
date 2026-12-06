@@ -118,6 +118,8 @@ func (s *Store) window(c *ui.Context, k Ink, ww, wh float32) {
 			if s.cards.menu != nil {
 				s.cardMenuView(c, k, ww, wh)
 			}
+			// The roles rail's drag, undo, word and sheets (role_rail.go, role_sheet.go).
+			s.roleOverlay(c, k, ww, wh)
 			if s.closing != "" {
 				s.confirmClose(c, k, ww, wh)
 			}
@@ -187,8 +189,22 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 			// The pinned card's rail takes the right of the stage once the zoom has
 			// settled there; the crew fits the rest (todo_rail.go).
 			rw := s.todoRailW(w)
+			// The roles rail takes the left of the Agents stop (role_rail.go). Not tied to the
+			// zoom's clock: a frame of it would lay the crew out wider and move every face
+			// under a press in flight.
+			lw := s.roleRailW(w - rw)
 			s.m15Under(c, k, w, h)
+			// The crew fits what is left between the rails, its camera moved right past
+			// the roles rail (stop_crew.go · crewLeft); no box wraps it, so its faces take presses as before.
+			s.crewLeft = lw
 			s.m15Page(c, StopAgents, w, h, func() { s.stopAgents(c, k, w-rw, h) })
+			s.crewLeft = 0
+			s.roles.crew = [4]float32{float32(lw), float32(s.headH()), float32(w - rw), float32(s.headH()) + float32(h)}
+			if lw > 0 {
+				s.roleRail(c, k, lw, h)
+			} else {
+				steadyGap(c)
+			}
 			if rw > 0 && !moving {
 				s.todoRail(c, k, w-rw, rw, h)
 				s.railShown = rw
