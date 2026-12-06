@@ -275,7 +275,7 @@ func (s *Store) waitCardLook(c *ui.Context, k Ink, a FleetAgent, v *waitView, ma
 		})
 		// .wc-card-ask: the question, the steps, the rows, 6 apart.
 		ui.Column(c).FillWidth().Gap(6).Shrink(1).MinHeight(0).Children(func() {
-			p4Lines(c, ch.Question, ui.Span{Font: Serif, Size: 13, Weight: 600, Color: k.Ink}, float32(cw-24-2), 13*1.3, 2)
+			p4Lines(c, ch.Question, ui.Span{Font: k.face(), Size: 13, Weight: 600, Color: k.Ink}, float32(cw-24-2), 13*1.3, 2)
 			if ch.Steps != nil {
 				step := func(glyph, label string, dir int) {
 					ui.Text(c, glyph).Font(Mono).FontSize(12).TextColor(k.Ink).Padding(0, 6).Key("bar-wait-" + label).Label(label).OnClick(func() {

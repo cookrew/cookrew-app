@@ -187,7 +187,7 @@ func (s *Store) stopAgents(c *ui.Context, k Ink, w, h float64) {
 			nameRow.ZIndex(41)
 		}
 		At(nameRow.Children(func() {
-			s.nameHostWith(c, k, nameAtCrew, a.ID, a.Name, nameLook{Serif, nameSize, 500, k.Ink, nameW}, func() { s.focusAgent(a.ID) }, func(shown string) ui.Element {
+			s.nameHostWith(c, k, nameAtCrew, a.ID, a.Name, nameLook{k.face(), nameSize, 500, k.Ink, nameW}, func() { s.focusAgent(a.ID) }, func(shown string) ui.Element {
 				return ui.Text(c, shown).Font(k.face()).FontSize(nameSize).FontWeight(500).LineHeight(1.2).TextColor(k.Ink).
 					Background(k.Paper).Radius(3).Shadow(0, 0, 0, 3, k.Paper).NoWrap()
 			})

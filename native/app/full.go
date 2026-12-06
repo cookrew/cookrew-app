@@ -103,7 +103,7 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 	skin := s.pageSkin()
 	_, _, _, glassMark := glassOf(k)
 	gl, poi := glassMark != nil, skin == "poi"
-	head, faceFont, titleInk, bodyRadius := k, Serif, k.Ink, float32(12)
+	head, faceFont, titleInk, bodyRadius := k, k.face(), k.Ink, float32(12)
 	if poi {
 		sheet = poiFrame(sheet, k)
 		head, faceFont, titleInk, bodyRadius = InkOf("poi", true), k.Face, k.Gold, 0

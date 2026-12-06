@@ -291,8 +291,8 @@ func (s *Store) whoPicker(c *ui.Context, k Ink, to string, rows []whoRow, harnes
 		recentTitle = "used it"
 	}
 	// prompt-face.css · .pf-who: 300 wide, 440 at most, 8 in, 14 round, the sumi lift.
-	ui.Column(c).Width(300).MaxHeight(440).Padding(8).Radius(k.R(14)).Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).
-		Shadow(0, 10, 28, 0, ui.RGB(40, 30, 15).Alpha(0.1)).Key("who-picker").Children(func() {
+	k.Panel(ui.Column(c).Width(300).MaxHeight(440).Padding(8).Radius(k.R(14)).Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).
+		Shadow(0, 10, 28, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(0.1))), "menu").Key("who-picker").Children(func() {
 		// .pf-who-find: 32 tall, 0 10 in, 8 round, the second paper, 12.5px mono.
 		find := imeTextInputBase(c.Key("who-find"), &p.whoQuery).Placeholder("Send to…").Font(Mono).FontSize(12.5).TextColor(k.Ink).
 			PlaceholderColor(k.Muted).CaretColor(k.Ink).Label("Send to").Height(32).Padding(0, 10).Radius(k.R(8)).Background(k.Paper2)

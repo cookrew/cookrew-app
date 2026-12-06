@@ -142,9 +142,10 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) {
 		s.promptDropped(to, name, files)
 	}
 	// POI's VI: one sunken frame, no outer shadow, and the corner marks while it has the focus.
-	frame := box.AlignItems(ui.Center).Radius(k.R(24)).Background(k.GlassCard())
+	frame := box.AlignItems(ui.Center).Radius(k.R(24)).Background(k.Card)
 	if k.VI != nil && k.VI.Shape.Shadow == "none" {
-		frame = k.focusMarks(k.sunken(frame), focused)
+		// On glass the frame is the prompt's glass layer (Panel), over the sunken edge.
+		frame = k.focusMarks(k.Panel(k.sunken(frame), "prompt"), focused)
 	} else {
 		frame = frame.InsetShadow(0, 0, 0, 1.5, ring).Shadow(0, 8, 28, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(0.2))).Shadow(0, 1, 3, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(0.1)))
 	}

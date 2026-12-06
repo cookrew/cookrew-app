@@ -225,7 +225,7 @@ func (s *Store) p6Bar(c *ui.Context, k Ink) {
 	stop := func(label string, stop Stop, w float32) {
 		bg, fg := ui.Transparent, k.InkSoft
 		if k.darkStrip() {
-			fg = k.Paper
+			_, fg = k.stripColors()
 		}
 		if s.stop == stop {
 			bg, fg = k.Ink, k.Paper
@@ -261,7 +261,7 @@ func (s *Store) p6Group(c *ui.Context, k Ink, label string, stop Stop, w float32
 	lit := s.stop == stop
 	bg, fg := ui.Transparent, k.InkSoft
 	if k.darkStrip() {
-		fg = k.Paper
+		_, fg = k.stripColors()
 	}
 	if lit {
 		bg, fg = k.Ink, k.Paper

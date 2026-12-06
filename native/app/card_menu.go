@@ -137,8 +137,8 @@ func (s *Store) cardMenuView(c *ui.Context, k Ink, ww, wh float32) {
 	close := func() { s.cards.menu = nil }
 	title := map[string]string{"root": n.Name, "rename": "RENAME", "role": "SAVE ROLE", "fork": "FORK FROM CHECKPOINT", "workdir": "WORKDIR", "lane": "LANE"}[m.mode]
 	// .cr-cardmenu (the ink leaves it alone): square, on a 2px rule, the rule's 3px offset shadow.
-	menu := ui.Column(c).Absolute().Left(left).Top(top).Width(menuW).ZIndex(130).Background(k.Card).Border(2, k.Rule).
-		Shadow(3, 3, 0, 0, k.Rule).Key("card-menu").Label("Edit " + n.Name)
+	menu := k.Panel(ui.Column(c).Absolute().Left(left).Top(top).Width(menuW).ZIndex(130).Background(k.Card).Border(2, k.Rule).
+		Shadow(3, 3, 0, 0, k.shadow(k.Rule)), "menu").Key("card-menu").Label("Edit " + n.Name)
 	menu.Children(func() {
 		ui.Row(c).FillWidth().Padding(6, 8).Gap(6).AlignItems(ui.Center).Children(func() {
 			if m.mode != "root" {

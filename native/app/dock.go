@@ -46,7 +46,8 @@ func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
 		ctlW := stageW - 16 - 5 - 6 - 34 - 6 - 6 - 43
 		barBG, barInk := k.Card, k.Hair2
 		if k.darkStrip() {
-			barBG, barInk = k.Ink, k.Gold
+			barBG, _ = k.stripColors()
+			barInk = k.Gold
 		}
 		bar := ui.Row(c.Key("stage-dock-narrow")).Absolute().Bottom(dockBottom).Left(8).Right(8).Height(44).Padding(0, 6, 0, 5).Gap(6).AlignItems(ui.Center).
 			Background(barBG).Radius(k.R(22)).InsetShadow(0, 0, 0, 1, barInk)
@@ -80,7 +81,8 @@ func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
 		Draw(func(_ *ui.Painter, r ui.Rect) { s.p6.rowX, s.p6.rowW = r.X, r.W }).Children(func() {
 		barBG, barInk := k.Card, k.Hair2
 		if k.darkStrip() {
-			barBG, barInk = k.Ink, k.Gold
+			barBG, _ = k.stripColors()
+			barInk = k.Gold
 		}
 		bar := ui.Row(c).Height(dockH).Padding(0, 6).Gap(10).AlignItems(ui.Center).Background(barBG).Radius(k.R(999)).
 			InsetShadow(0, 0, 0, 1, barInk).

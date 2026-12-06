@@ -76,10 +76,10 @@ func (s *Store) skinSheetView(c *ui.Context, k Ink, w, h float32) {
 	worn := s.skinWorn()
 	ui.Box(c).Absolute().Left(0).Top(0).Size(w, h).ZIndex(120).Padding(20).Background(k.Scrim).
 		AlignItems(ui.Center).Justify(ui.Center).OnClick(func() {}).Children(func() {
-		sheet := ui.Scroll(c).Width(sw).MaxHeight(h*0.9).Background(k.Card).Border(1, k.Hair2).Radius(k.R(12)).
+		sheet := k.Panel(ui.Scroll(c).Width(sw).MaxHeight(h*0.9).Background(k.Card).Border(1, k.Hair2).Radius(k.R(12)), "sheet").
 			Role(ui.RoleDialog).Label("Skin")
 		if !k.squareChrome() {
-			sheet = sheet.Shadow(0, 10, 28, 0, k.Shadow)
+			sheet = sheet.Shadow(0, 10, 28, 0, k.shadow(k.Shadow))
 		}
 		sheet.Children(func() {
 			ui.Column(c).Width(sw-2).Padding(22, 24).Children(func() {
