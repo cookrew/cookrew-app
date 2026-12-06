@@ -150,14 +150,17 @@ export function expectTail<S>(measured: Measured<S>, budget: TailBudget): void {
   }
 }
 
-/** Inside every tail limit the budget sets, scaled for the machine class. */
-function withinTail<S>(measured: Measured<S>, budget: TailBudget, scale: number): boolean {
+/**
+ * How far over its budget a measurement is: the worst of value / scaled limit
+ * across every limit the budget sets (p50, p95, p98). At most 1 is inside all
+ * of them.
+ */
+function overBudget<S>(measured: Measured<S>, budget: TailBudget, scale: number): number {
   const { p50, p95, p98 } = measured.stats
-  return (
-    (budget.p50 === undefined || p50 <= budget.p50 * scale) &&
-    p95 <= budget.p95 * scale &&
-    (budget.p98 === undefined || p98 <= budget.p98 * scale)
-  )
+  const ratios = [p95 / (budget.p95 * scale)]
+  if (budget.p50 !== undefined) ratios.push(p50 / (budget.p50 * scale))
+  if (budget.p98 !== undefined) ratios.push(p98 / (budget.p98 * scale))
+  return Math.max(...ratios)
 }
 
 /**
@@ -170,10 +173,14 @@ function withinTail<S>(measured: Measured<S>, budget: TailBudget, scale: number)
  * next. A p95 or p98 over a few dozen samples is the second-slowest or the
  * slowest, so one stall that catches it fails the gate. A slowdown in the code
  * is in every measurement; a stall of the runner is in one. So a measurement
- * over its budget is made again, from scratch, up to `batches` in all, and the
- * best is judged, by the same budget, with expectTail as before. The first
- * inside the budget ends it. Every measurement's structural facts are kept,
- * so one wrong fact in any of them still fails expectEvery.
+ * over its budget is made again, from scratch, up to `batches` in all. The
+ * first inside EVERY limit of the budget ends it and is the one judged; when
+ * none is, the one closest to its budget (its worst limit, not its p95 alone)
+ * is judged, and fails, by the same budget, with expectTail as before. (The
+ * first cut judged the lowest p95, which could pick an earlier batch over its
+ * p98 limit after a later batch passed: Test Line #11.) Every measurement's
+ * structural facts are kept, so one wrong fact in any of them still fails
+ * expectEvery.
  */
 export async function withinBudget<S>(
   produce: (attempt: number) => Promise<Measured<S>>,
@@ -184,13 +191,21 @@ export async function withinBudget<S>(
   const scale = options.scale ?? SCALE
   const structurals: S[] = []
   let best: Measured<S> | null = null
+  let bestOver = Infinity
   let taken = 0
   for (let i = 0; i < batches; i += 1) {
     const batch = await produce(i)
     taken += 1
     structurals.push(...batch.structurals)
-    if (best === null || batch.stats.p95 < best.stats.p95) best = batch
-    if (withinTail(batch, budget, scale)) break
+    const over = overBudget(batch, budget, scale)
+    if (over <= 1) {
+      best = batch
+      break
+    }
+    if (over < bestOver) {
+      best = batch
+      bestOver = over
+    }
   }
   const judged = best as Measured<S>
   return { ...judged, structurals, batches: taken }
