@@ -235,7 +235,7 @@ func (s *Store) artifactView(c *ui.Context, k Ink, w, h float32, a *artifactShee
 		case "frame":
 			switch {
 			case p.Kind == "note":
-				page(func(inner float32) { NoteMarkdown(c, k, p.Markdown, inner) })
+				page(func(inner float32) { SerifNoteMarkdown(c, k, p.Markdown, inner) })
 			case p.Mime == "text/markdown":
 				page(func(inner float32) { SerifMarkdown(c, k, string(p.Bytes), inner) })
 			default: // HTML is not run here; its source is shown.

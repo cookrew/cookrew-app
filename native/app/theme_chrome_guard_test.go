@@ -255,7 +255,7 @@ func contrastOf(a, b ui.Color) float64 {
 var (
 	bareSerif     = regexp.MustCompile(`(^|[^\w.])Serif\b`)
 	bareSans      = regexp.MustCompile(`(^|[^\w.])Sans\b`)
-	serifMarkdown = regexp.MustCompile(`\b(SerifMarkdown|NoteMarkdown)\(`)
+	serifMarkdown = regexp.MustCompile(`\b(SerifMarkdown|NoteMarkdown|SerifNoteMarkdown)\(`)
 )
 
 // chatSource is file, or only the part of it from `from` to the first `to` after it.
@@ -323,6 +323,40 @@ func TestChatBodyWearsTheThemeFace(t *testing.T) {
 	}
 }
 
+// THE NOTE BODY WEARS THE THEME FACE TOO (0.7.15, after e8f0e6106): a note's full
+// view is .zv-fullview .note-body, set in --fv-serif, which a skin's look turns
+// into its display face (skin-look.ts: --font-serif → --sumi-serif → --fv-serif).
+// NoteMarkdown passed a bare Serif to its spans, so a note on Glass or POI read in
+// Iowan while its name, its markers and the web's note read in the skin's face.
+// NoteMarkdown is the full view's entry now (k.face()); an artifact's white page,
+// an iframe outside the skin, keeps the serif through SerifNoteMarkdown.
+var serifNote = regexp.MustCompile(`\bSerifNoteMarkdown\(`)
+
+func TestNoteBodyWearsTheThemeFace(t *testing.T) {
+	for _, p := range []string{"func NoteMarkdown(", "func noteMarkdownIn(", "func noteSpans("} {
+		for _, line := range facedLines(chatSource(t, "note_md.go", p, "\n}\n"), bareSerif) {
+			t.Errorf("note_md.go: a note's body is set in a hard-coded serif (use k.face()): %s", line)
+		}
+	}
+	for _, line := range facedLines(chatSource(t, "item.go", "", ""), serifNote) {
+		t.Errorf("item.go: a note's full view draws through the page's serif entry: %s", line)
+	}
+	if len(facedLines(chatSource(t, "artifact_sheet.go", "", ""), serifNote)) == 0 {
+		t.Errorf("artifact_sheet.go: a note on an artifact's white page should keep the serif (SerifNoteMarkdown)")
+	}
+	// A note's words take the face; its inline code keeps Mono at the code size.
+	for id, want := range map[string]string{"glass": faceMono, "poi": poiFace, "ink": Serif} {
+		k := InkOf(id, true)
+		spans := noteSpans(k, []MdInline{{Type: "text", Value: "a"}, {Type: "code", Value: "b"}}, k.face(), noteSize, 400)
+		if spans[0].Font != want || spans[0].Size != noteSize {
+			t.Errorf("%s: a note's words are %q at %v, want %q at %v", id, spans[0].Font, spans[0].Size, want, noteSize)
+		}
+		if spans[1].Font != Mono || spans[1].Size == noteSize {
+			t.Errorf("%s: a note's inline code is %q at %v, want Mono at the code size", id, spans[1].Font, spans[1].Size)
+		}
+	}
+}
+
 // The scanners catch the lines that shipped in rc 372f6cbd4, and pass their fixes.
 func TestChatFaceScannersCatchTheShippedLines(t *testing.T) {
 	for _, c := range []struct {
@@ -338,6 +372,11 @@ func TestChatFaceScannersCatchTheShippedLines(t *testing.T) {
 		{bareSans, `t := ui.Text(c, words).Font(k.bodyFace()).FontSize(13.5)`, false},
 		{bareSerif, `Face: faceSerif, // set in Serif before`, false},
 		{serifMarkdown, `Markdown(c, k, fold.Answer, bubbleMax-24)`, false},
+		// and the note body's line that shipped in e8f0e6106
+		{bareSerif, `spans := mdSpans(k, nodes, Serif, weight, false, k.Ink)`, true},
+		{bareSerif, `spans := mdSpans(k, nodes, face, weight, false, k.Ink)`, false},
+		{serifNote, `page(func(inner float32) { SerifNoteMarkdown(c, k, p.Markdown, inner) })`, true},
+		{serifNote, `NoteMarkdown(c, k, content, w-28)`, false},
 	} {
 		if got := len(facedLines(c.line, c.re)) > 0; got != c.hit {
 			t.Errorf("%s on %q: caught %v, want %v", c.re, c.line, got, c.hit)

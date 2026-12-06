@@ -6,9 +6,9 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// NoteMarkdown draws a note as its full view reads it (note-markdown.ts,
-// marked's GFM: headings, paragraphs, lists with their task boxes, code):
-// the serif at 14.5 on 1.6, as .note-body sets it.
+// A note is drawn as its full view reads it (note-markdown.ts, marked's GFM:
+// headings, paragraphs, lists with their task boxes, code) at 14.5 on 1.6, as
+// .zv-fullview .note-body sets it.
 
 const (
 	noteSize = 14.5
@@ -33,20 +33,38 @@ func taskOf(item []MdInline) (task, done bool, rest []MdInline) {
 	return false, false, item
 }
 
-func noteSpans(k Ink, nodes []MdInline, size float32, weight int) []ui.Span {
-	spans := mdSpans(k, nodes, Serif, weight, false, k.Ink)
-	for i := range spans {
-		if spans[i].Font == Serif {
-			spans[i].Size = size
+// noteSpans are a note's inline words in face at size; its inline code keeps
+// mdSpans' Mono at the code size (the words are the spans mdSpans set at mdSize,
+// so a skin whose face is a mono does not grow its code).
+func noteSpans(k Ink, nodes []MdInline, face string, size float32, weight int) []ui.Span {
+	spans := mdSpans(k, nodes, face, weight, false, k.Ink)
+	out := make([]ui.Span, len(spans))
+	for i, s := range spans {
+		if s.Font == face && s.Size == mdSize {
+			s.Size = size
 		}
+		out[i] = s
 	}
-	return spans
+	return out
 }
 
+// NoteMarkdown draws a note's full view in the skin's face: .zv-fullview
+// .note-body is set in --fv-serif, which a skin's look makes its display face
+// (Glass's mono, POI's Plex Sans); k.face() keeps the serif for a skin without one.
 func NoteMarkdown(c *ui.Context, k Ink, src string, w float32) {
+	noteMarkdownIn(c, k, src, w, k.face())
+}
+
+// SerifNoteMarkdown draws a note on an artifact's white page: an iframe outside
+// the skin, so the serif whatever the skin (as SerifMarkdown for a .md file).
+func SerifNoteMarkdown(c *ui.Context, k Ink, src string, w float32) {
+	noteMarkdownIn(c, k, src, w, Serif)
+}
+
+func noteMarkdownIn(c *ui.Context, k Ink, src string, w float32, face string) {
 	blocks := ParseMarkdown(src)
 	if len(blocks) == 0 {
-		ui.Text(c, "Empty note.").Font(k.face()).FontSize(noteSize).Italic().TextColor(k.Muted)
+		ui.Text(c, "Empty note.").Font(face).FontSize(noteSize).Italic().TextColor(k.Muted)
 		return
 	}
 	// styles.css · .note-body: h1–h3 1.15em with .4em/.25em margins, p .3em,
@@ -77,9 +95,9 @@ func NoteMarkdown(c *ui.Context, k Ink, src string, w float32) {
 				if size == 0 {
 					size = 1
 				}
-				ui.RichText(c, noteSpans(k, b.Children, noteSize*size, 700)...).LineHeight(1.6).Wrap().Width(w).Margin(top, 0, 0, 0).Translate(0, -3) // the tall 1.6 line puts MyGo's serif 3 lower than Chrome's
+				ui.RichText(c, noteSpans(k, b.Children, face, noteSize*size, 700)...).LineHeight(1.6).Wrap().Width(w).Margin(top, 0, 0, 0).Translate(0, -3) // the tall 1.6 line puts MyGo's serif 3 lower than Chrome's
 			case "paragraph":
-				ui.RichText(c, noteSpans(k, b.Children, noteSize, 400)...).LineHeight(noteLine).Wrap().Width(w).Margin(top, 0, 0, 0)
+				ui.RichText(c, noteSpans(k, b.Children, face, noteSize, 400)...).LineHeight(noteLine).Wrap().Width(w).Margin(top, 0, 0, 0)
 			case "list":
 				ui.Column(c).Width(w).Margin(top, 0, 0, 0).Children(func() {
 					for n, item := range b.Items {
@@ -89,11 +107,11 @@ func NoteMarkdown(c *ui.Context, k Ink, src string, w float32) {
 							if b.Ordered {
 								marker = itoa(n+1) + "."
 							}
-							ui.Text(c, marker).Font(k.face()).FontSize(noteSize).LineHeight(noteLine).TextColor(k.Ink).Width(40).TextAlign(ui.End).Padding(0, 10, 0, 0) // the disc outside, where Chrome hangs it
+							ui.Text(c, marker).Font(face).FontSize(noteSize).LineHeight(noteLine).TextColor(k.Ink).Width(40).TextAlign(ui.End).Padding(0, 10, 0, 0) // the disc outside, where Chrome hangs it
 							if task {
 								p1NoteTaskBox(c, k, done)
 							}
-							ui.RichText(c, noteSpans(k, rest, noteSize, 400)...).LineHeight(noteLine).Wrap().Width(w - 65)
+							ui.RichText(c, noteSpans(k, rest, face, noteSize, 400)...).LineHeight(noteLine).Wrap().Width(w - 65)
 						})
 					}
 				})
