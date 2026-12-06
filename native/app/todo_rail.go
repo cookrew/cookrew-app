@@ -14,7 +14,13 @@ import (
 //
 // Two places to extend: pinnedCards says WHAT is pinned (browsers and notes),
 // railSections (pin.go) says WHERE each stands in the rail. Pinning and
-// unpinning are pin.go's; each section's head here has ⤢ and the unpin.
+// unpinning are pin.go's.
+//
+// NO FRAME (owner, 2026-12-06: "至少把外框什么都去掉"): a pinned artifact is
+// the page itself, edge to edge. There is no head bar, no paper band, no title
+// and no host line; only two small controls float in the top-right corner (⤢
+// and the unpin), and the rail keeps one hairline against the crew. A note or
+// a waiting browser fills the same way: the thumb, tappable for live.
 //
 // No pinned card: the Agents view is as it was. The crew keeps its desk
 // layout: the rail stands only where the crew left of it is still wider than
@@ -25,7 +31,6 @@ const (
 	todoRailMin   = 360.0
 	todoRailMax   = 560.0
 	todoRailShare = 0.4
-	todoRailHeadH = float32(40)
 )
 
 // pinnedCards is the open workspace's pinned browsers and notes in the canvas's
@@ -93,12 +98,11 @@ func (s *Store) todoRail(c *ui.Context, k Ink, x, rw, h float64) {
 // makes it the live one), or its note.
 func (s *Store) railSection(c *ui.Context, k Ink, sec railSection, t thing, w float32) {
 	card := sec.card
-	s.railHead(c, k, card, t, w)
-	body := sec.h - todoRailHeadH
+	body := sec.h
 	if body <= 0 {
 		return
 	}
-	at := func(e ui.Element) { At(e, 0, float64(todoRailHeadH)) }
+	at := func(e ui.Element) { At(e, 0, 0) }
 	switch {
 	case card.Kind == "note":
 		at(ui.Box(c).Size(w, body).Clip().Children(func() { s.noteBodyIn(c, k, t, card, w, body, false) }))
@@ -115,23 +119,19 @@ func (s *Store) railSection(c *ui.Context, k Ink, sec railSection, t thing, w fl
 			s.p2BigThumb(c, k, t)
 		}))
 	}
-	// The hairline under every section but the foot's.
+	s.railControls(c, k, card, t, w)
+	// The hairline between sections, and none under the foot's.
 	ui.Box(c).Absolute().Left(0).Bottom(0).Size(w, 1).Background(k.Hair2).PassThrough()
 }
 
-// railHead is a section's head: what it is (its glyph, its name and a browser's host), ⤢ to open it in full
-// and the filled pin that takes it out of the rail.
-func (s *Store) railHead(c *ui.Context, k Ink, card *Card, t thing, w float32) {
-	ui.Row(c).Absolute().Left(0).Top(0).Size(w, todoRailHeadH).Padding(0, 8, 0, 12).Gap(8).AlignItems(ui.Center).
-		Background(k.Paper2).BorderWidth(0, 0, 1, 0).BorderColor(k.Hair).Children(func() {
-		CrGlyph(c, card.Kind, k.InkSoft, 12)
-		ui.Text(c, t.Title).Font(Sans).FontSize(12).FontWeight(600).TextColor(k.Ink).SingleLine().Shrink(1).MinWidth(0).MaxWidth(w * 0.45)
-		if card.Kind == "browser" {
-			ui.Text(c, urlHost(activeBrowserTab(*card).URL)).Font(Mono).FontSize(10).TextColor(k.Muted).SingleLine().Shrink(1).MinWidth(0).MaxWidth(w * 0.3)
-		}
-		ui.Box(c).Grow(1)
+// railControls floats a section's two controls over its top-right corner: ⤢
+// to open it in full, and the filled pin that takes it out of the rail. No
+// bar behind them: the page is edge to edge.
+func (s *Store) railControls(c *ui.Context, k Ink, card *Card, t thing, w float32) {
+	ui.Row(c).Absolute().Left(w - 54).Top(6).Gap(4).Children(func() {
 		ui.Box(c.Key("rail-full-"+card.ID)).Size(22, 22).Radius(6).AlignItems(ui.Center).Justify(ui.Center).
-			Label("Open " + t.Title + " in full").Tooltip("Open it in full").OnClick(func() { s.openItem(card.ID) }).Children(func() {
+			Background(withAlpha(k.Card, 0.78)).Label("Open " + t.Title + " in full").Tooltip("Open it in full").
+			OnClick(func() { s.openItem(card.ID) }).Children(func() {
 			ui.Text(c, "⤢").Font(Mono).FontSize(13).LineHeight(1).TextColor(k.InkSoft).PassThrough()
 		})
 		s.pinButton(c, k, "rail-pin-"+card.ID, card.ID, t.Title)
