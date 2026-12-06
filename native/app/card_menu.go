@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"strings"
 
@@ -13,9 +12,9 @@ import (
 
 // The card edit menu (CardMenu.tsx, card-affordances.ts; styles.css ·
 // .cr-cardmenu): right-click or a long press on an agent, or ⋯ in its full
-// view. RENAME, SAVE ROLE ▸, FORK ▸ (from a checkpoint), WORKDIR ▸ (respawns
-// it there), LANE ▸ (a worktree of its own). Modeless: an outside press or
-// Escape dismisses it.
+// view. RENAME, MAKE ROLE (distills its work into a role to review, role_sheet.go),
+// FORK ▸ (from a checkpoint), WORKDIR ▸ (respawns it there), LANE ▸ (a worktree
+// of its own). Modeless: an outside press or Escape dismisses it.
 
 const (
 	menuW = 252.0
@@ -25,7 +24,7 @@ const (
 type cardMenu struct {
 	id    string
 	x, y  float32
-	mode  string // root rename role fork workdir lane
+	mode  string // root rename fork workdir lane
 	draft string
 	busy  bool
 	error string
@@ -34,7 +33,6 @@ type cardMenu struct {
 	loaded  bool
 	loadErr string
 	picked  *source.TurnRecord
-	role    string
 	// LanePane (p7_lane_pane.go): the lanes, asked once a visit, and the last answer.
 	p7Lanes      []source.LaneInfo
 	p7LanesAsked bool
@@ -44,7 +42,9 @@ type cardMenu struct {
 // cardCan is card-affordances.ts · CardAffordances.
 type cardCan struct{ rename, role, fork, workdir, lane bool }
 
-func cardAffordances(n *Card, listTurns, roleFromCheckpoint bool) cardCan {
+// makeRole: the source can distill a role (source.RoleBook). Saving a role from a
+// checkpoint is retired: a role is made from the agent's whole record.
+func cardAffordances(n *Card, listTurns, makeRole bool) cardCan {
 	if n == nil {
 		return cardCan{}
 	}
@@ -54,7 +54,7 @@ func cardAffordances(n *Card, listTurns, roleFromCheckpoint bool) cardCan {
 	return cardCan{
 		rename:  true,
 		fork:    fork,
-		role:    fork && roleFromCheckpoint && strings.TrimSpace(n.Command) != "",
+		role:    terminal && !remote && makeRole && strings.TrimSpace(n.Command) != "",
 		workdir: terminal && !remote,
 		lane:    terminal && !remote,
 	}
@@ -130,12 +130,12 @@ func (s *Store) cardMenuView(c *ui.Context, k Ink, ww, wh float32) {
 		return
 	}
 	_, turns := s.src.(source.Turns)
-	_, roles := s.src.(source.Roles)
+	_, roles := s.roleBook()
 	can := cardAffordances(n, turns, roles)
 	left := max(8, min(m.x, ww-menuW-8))
 	top := max(8, min(m.y, wh-menuH-8))
 	close := func() { s.cards.menu = nil }
-	title := map[string]string{"root": n.Name, "rename": "RENAME", "role": "SAVE ROLE", "fork": "FORK FROM CHECKPOINT", "workdir": "WORKDIR", "lane": "LANE"}[m.mode]
+	title := map[string]string{"root": n.Name, "rename": "RENAME", "fork": "FORK FROM CHECKPOINT", "workdir": "WORKDIR", "lane": "LANE"}[m.mode]
 	// .cr-cardmenu (the ink leaves it alone): square, on a 2px rule, the rule's 3px offset shadow.
 	menu := k.Panel(ui.Column(c).Absolute().Left(left).Top(top).Width(menuW).ZIndex(130).Background(k.Card).Border(2, k.Rule).
 		Shadow(3, 3, 0, 0, k.shadow(k.Rule)), "menu").Key("card-menu").Label("Edit " + n.Name)
@@ -152,6 +152,11 @@ func (s *Store) cardMenuView(c *ui.Context, k Ink, ww, wh float32) {
 		case "root":
 			item := func(key, word, sub, mode string) {
 				r := ui.Row(c).FillWidth().Padding(9, 10).Gap(8).AlignItems(ui.Baseline).Justify(ui.SpaceBetween).Key(key).Label(word + " " + sub).OnClick(func() {
+					if mode == "make-role" {
+						close()
+						s.roleMake(n.ID, n.Name)
+						return
+					}
 					m.goTo(mode, n)
 				})
 				if r.Hovered() {
@@ -165,7 +170,7 @@ func (s *Store) cardMenuView(c *ui.Context, k Ink, ww, wh float32) {
 			}
 			item("menu-rename", "RENAME", n.Name, "rename")
 			if can.role {
-				item("menu-role", "SAVE ROLE", "from a checkpoint", "role")
+				item("menu-role", "MAKE ROLE", "from its work", "make-role")
 			}
 			if can.fork {
 				item("menu-fork", "FORK", "from a checkpoint", "fork")
@@ -178,8 +183,6 @@ func (s *Store) cardMenuView(c *ui.Context, k Ink, ww, wh float32) {
 			}
 		case "rename":
 			s.renamePane(c, k, m, n)
-		case "role":
-			s.checkpointPick(c, k, m, n, "SAVE", "No checkpoints recorded yet — roles save from a finished turn.")
 		case "fork":
 			s.checkpointPick(c, k, m, n, "FORK", "No checkpoints recorded yet — forking starts from a finished turn.")
 		case "workdir":
@@ -286,21 +289,13 @@ func (s *Store) checkpointPick(c *ui.Context, k Ink, m *cardMenu, n *Card, actio
 		menuHint(c, k, empty)
 		return
 	}
-	needsName := action == "SAVE"
 	confirm := func() {
-		if m.picked == nil || m.busy || needsName && strings.TrimSpace(m.role) == "" {
+		if m.picked == nil || m.busy {
 			return
 		}
 		m.busy = true
-		rec, name, id := *m.picked, strings.TrimSpace(m.role), n.ID
+		rec, id := *m.picked, n.ID
 		cardCall(s, func(ctx context.Context) (struct{}, error) {
-			if needsName {
-				roles, ok := s.src.(source.Roles)
-				if !ok {
-					return struct{}{}, errNoRoles
-				}
-				return struct{}{}, roles.SaveRole(ctx, source.RoleSave{NodeID: id, Name: name, RolePrompt: rec.Prompt, SourceTurnUUID: rec.UUID, SourceTurnPrompt: rec.Prompt})
-			}
 			index := rec.Index
 			return struct{}{}, src.ForkTerminal(ctx, id, &index)
 		}, func(_ struct{}, err error) {
@@ -340,16 +335,11 @@ func (s *Store) checkpointPick(c *ui.Context, k Ink, m *cardMenu, n *Card, actio
 		})
 		if m.picked != nil {
 			ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
-				if needsName {
-					if menuInput(c, k, "menu-role-name", &m.role, "role name", "Role name").Submitted() {
-						confirm()
-					}
-				}
 				word := action
 				if m.busy {
 					word = "…"
 				}
-				menuButton(c, k, "menu-confirm", word, m.busy || needsName && strings.TrimSpace(m.role) == "", confirm)
+				menuButton(c, k, "menu-confirm", word, m.busy, confirm)
 			})
 		}
 	})
@@ -422,5 +412,3 @@ func (s *Store) workdirPane(c *ui.Context, k Ink, m *cardMenu, n *Card) {
 		}
 	})
 }
-
-var errNoRoles = errors.New("Role saving is unavailable in this mode")

@@ -901,8 +901,8 @@ export interface CookrewApi {
   /**
    * @deprecated One stream, T3 — the rail and the drawer no longer read this.
    * Kept for one release for the surfaces that still page a stored ledger
-   * (TurnPager, TeamTurnChooser, CardMenu's checkpoint picker, role-checkpoint
-   * and the fork affordance probe). T4 narrows the store; this goes with it.
+   * (TurnPager, TeamTurnChooser, CardMenu's checkpoint picker and the fork
+   * affordance probe). T4 narrows the store; this goes with it.
    */
   listTurns: (terminalId: string) => Promise<TurnRecord[]>;
   /**
@@ -1032,17 +1032,14 @@ export interface CookrewApi {
   teamList: () => Promise<TeamMeta[]>;
   roleList: () => Promise<AgentRole[]>;
   /**
-   * Save a reusable role, optionally with checkpoint provenance
-   * (checkpoint-program-spec). Optional — demo mode lacks it; the roles UI
-   * feature-detects via role-checkpoint.ts.
+   * Save a role written by hand (prompt only; refused on a secret). Saved
+   * roles v2 are distilled by the daemon (role:distill, role-service.ts).
+   * Optional — demo mode lacks it.
    */
   saveRole?: (input: {
     nodeId: string;
     name: string;
     rolePrompt: string;
-    sourceTurnUuid?: string;
-    sourceTurnPrompt?: string;
-    sessionCopyRef?: string;
   }) => Promise<AgentRole>;
   onBrowserCommand: (
     cb: (req: { id: string; args: string[]; terminalId: string }) => void,

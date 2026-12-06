@@ -115,8 +115,43 @@ func (c *cardsSource) ForkTerminal(_ context.Context, id string, index *int) err
 	return nil
 }
 
-func (c *cardsSource) SaveRole(_ context.Context, in source.RoleSave) error {
-	c.log("role %s %s %s %s", in.NodeID, in.Name, in.SourceTurnUUID, in.RolePrompt)
+// The saved roles v2 (source.RoleBook): one role on the shelf; a distill answers a draft whose prompt holds a flagged secret.
+func (c *cardsSource) Roles(context.Context) ([]source.SavedRole, error) {
+	return []source.SavedRole{{ID: "qa-lead", Name: "QA Lead", Kind: "coordinator", Lane: "test", Summary: "Leads QA on every SHA",
+		Prompt: "You lead QA.", Skills: []source.RoleSkill{{Name: "qa-pass", Description: "Use when a SHA arrives"}}}}, nil
+}
+
+func (c *cardsSource) RoleShow(_ context.Context, role string) (source.RoleDetail, error) {
+	roles, _ := c.Roles(context.Background())
+	return source.RoleDetail{Role: roles[0], Skills: []source.RoleSkill{{Name: "qa-pass", Description: "Use when a SHA arrives", Body: "1. run the suite"}}}, nil
+}
+
+func (c *cardsSource) RoleDistill(_ context.Context, id string) (source.RoleDistilled, error) {
+	c.log("distill %s", id)
+	return source.RoleDistilled{
+		Draft: source.RoleDraft{Name: "Release planner", Kind: "executor", Summary: "Plans releases", Prompt: "You plan releases. token ghp_x",
+			Skills: []source.RoleSkill{{Name: "split-tickets", Description: "Use when a plan is ready", Body: "1. split it"}}},
+		Findings: []source.RoleFinding{{Where: "prompt", Kind: "github-token"}},
+	}, nil
+}
+
+func (c *cardsSource) RoleSaveDraft(_ context.Context, d source.RoleDraft) (source.RoleSaved, error) {
+	c.log("role-save %s %s %d", d.Name, d.Prompt, len(d.Skills))
+	return source.RoleSaved{OK: true, Role: &source.SavedRole{ID: "release-planner", Name: d.Name}}, nil
+}
+
+func (c *cardsSource) RoleGive(_ context.Context, role, id string) (source.SessionRole, error) {
+	c.log("give %s %s", role, id)
+	return source.SessionRole{RoleID: role, Name: "QA Lead", Kind: "coordinator"}, nil
+}
+
+func (c *cardsSource) RoleTakeBack(_ context.Context, id string) error {
+	c.log("take-back %s", id)
+	return nil
+}
+
+func (c *cardsSource) RoleDelete(_ context.Context, role string) error {
+	c.log("role-delete %s", role)
 	return nil
 }
 
@@ -218,6 +253,18 @@ func (r *cardsRig) see(want ...string) {
 	}
 }
 
+// notCalled: no call starting with prefix was made.
+func (r *cardsRig) notCalled(prefix string) {
+	r.t.Helper()
+	r.src.cmu.Lock()
+	defer r.src.cmu.Unlock()
+	for _, c := range r.src.calls {
+		if strings.HasPrefix(c, prefix) {
+			r.t.Fatalf("unexpected call %q", c)
+		}
+	}
+}
+
 func (r *cardsRig) called(call string) {
 	r.t.Helper()
 	r.pump("call “"+call+"”", func() bool { return r.src.has(call) })
@@ -253,8 +300,9 @@ func TestCardTuneFlow(t *testing.T) {
 	r.see("codex changes this in its own picker — type /model in the pane")
 }
 
-// The card menu: right-click a face; FORK and SAVE ROLE from a checkpoint,
-// WORKDIR moves it, RENAME refuses in the main process's words.
+// The card menu: right-click a face; FORK from a checkpoint, MAKE ROLE from
+// its work (the review sheet: a flagged secret keeps SAVE off until its field
+// changes), WORKDIR moves it, RENAME refuses in the main process's words.
 func TestCardMenuFlow(t *testing.T) {
 	r := newCardsRig(t)
 	face := ""
@@ -269,7 +317,7 @@ func TestCardMenuFlow(t *testing.T) {
 			t.Fatal(err)
 		}
 		r.tt.Frame()
-		r.see("RENAME", "SAVE ROLE", "FORK", "WORKDIR", "LANE")
+		r.see("RENAME", "MAKE ROLE", "FORK", "WORKDIR", "LANE")
 	}
 	open()
 	r.click("FORK from a checkpoint")
@@ -280,13 +328,22 @@ func TestCardMenuFlow(t *testing.T) {
 	r.pump("the menu to close after FORK", func() bool { return r.s.cards.menu == nil })
 
 	open()
-	r.click("SAVE ROLE from a checkpoint")
-	r.click("T1 Draft the release plan")
-	r.click("Role name")
-	r.tt.Type("Release planner")
-	r.tt.Key(0, ui.KeyEnter)
-	r.called("role rr-planner Release planner u1 Draft the release plan")
-	r.pump("the menu to close after SAVE", func() bool { return r.s.cards.menu == nil })
+	r.click("MAKE ROLE from its work")
+	r.called("distill rr-planner")
+	r.pump("the draft", func() bool { rv := r.s.roles.review; return rv != nil && rv.draft != nil })
+	r.see("Make a role", "FROM PLANNER'S WORK", "PROMPT", "SKILLS (1)", "alert: secret in prompt")
+	if r.s.roles.review.blocked() == nil {
+		t.Fatal("a flagged prompt did not keep SAVE off")
+	}
+	r.click("SAVE")
+	r.tt.Frame()
+	r.notCalled("role-save")
+	// Changing the flagged field lets SAVE try again; the daemon scans it again.
+	r.s.roles.review.draft.Prompt = "You plan releases."
+	r.tt.Frame()
+	r.click("SAVE")
+	r.called("role-save Release planner You plan releases. 1")
+	r.pump("the review to close after SAVE", func() bool { return r.s.roles.review == nil })
 
 	open()
 	r.click("WORKDIR ~/release-room")

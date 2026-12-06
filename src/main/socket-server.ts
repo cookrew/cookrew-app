@@ -18,6 +18,9 @@ import {
   WorkspaceList,
   WorkspaceMeta
 } from '../shared/model'
+import type { RoleDistillResult, RoleFinding, SavedRole, SessionRole } from '../shared/role'
+import type { RoleDetail } from './role-service'
+import type { RoleSaveResult } from './roles'
 import { resolveCallerTerminalId } from '../shared/caller-identity'
 import { WorkspaceStore, WorkspaceNodeHit } from './store'
 import { claimSocket, type SocketClaim } from './socket-claim'
@@ -228,8 +231,16 @@ export interface SocketServerDeps {
   teamSave: (name?: string) => TeamMeta
   teamList: () => TeamMeta[]
   roleSave: (input: { nodeId: string; name: string; rolePrompt: string }) => AgentRole
-  roleList: () => AgentRole[]
+  roleList: () => (AgentRole & Partial<Pick<SavedRole, 'kind' | 'skills' | 'summary' | 'legacy'>>)[]
   roleDelete: (name: string) => boolean
+  /** Saved roles v2 (role-service.ts). Absent in a test server that has none. */
+  roles?: {
+    show: (nameOrId: string) => RoleDetail
+    distill: (terminalId: string) => Promise<RoleDistillResult>
+    saveDraft: (draft: unknown) => RoleSaveResult
+    give: (nameOrId: string, terminalId: string) => Promise<SessionRole>
+    takeBack: (terminalId: string) => boolean
+  }
 }
 
 export interface SocketServerHandle {
@@ -2260,40 +2271,107 @@ async function cmdTeam(request: CliRequest, deps: SocketServerDeps): Promise<str
   }
 }
 
-export function cmdRole(request: CliRequest, deps: SocketServerDeps): string {
-  const [sub, agentName, roleName] = request.args
+const ROLE_USAGE =
+  'Usage: cookrew role list | role show "Role" [--full] | role make "Agent" [--save] | role save --draft - | ' +
+  'role give "Role" "Agent" | role take-back "Agent" | role delete "Role" | role save "Agent" "Role" --prompt "..."'
+
+/** A role as `role show` prints it: the prompt, then each skill (its body with --full). */
+export function renderRole(detail: RoleDetail, full: boolean): string {
+  const { role, skills } = detail
+  const head = `${role.name} · ${role.kind}${role.lane ? ` (${role.lane})` : ''}${role.legacy ? ' · legacy, prompt only' : ''}`
+  const lines = [head, ...(role.summary ? [role.summary] : []), '', '## Prompt', role.prompt, '', `## Skills (${skills.length})`]
+  for (const s of skills) {
+    lines.push(`- ${s.name}: ${s.description}`)
+    if (full) lines.push('', s.body.split('\n').map((l) => `    ${l}`).join('\n'), '')
+  }
+  if (skills.length === 0) lines.push('  (none)')
+  return lines.join('\n')
+}
+
+const findingsText = (findings: readonly RoleFinding[]): string =>
+  findings.map((f) => `  - ${f.where}: looks like ${f.kind}`).join('\n')
+
+export async function cmdRole(request: CliRequest, deps: SocketServerDeps): Promise<string> {
+  const [sub, first, second] = request.args
   switch (sub) {
     case 'list': {
       const all = deps.roleList()
-      if (all.length === 0) return "No saved roles yet. Save one with 'cookrew role save \"Agent\" \"RoleName\" --prompt \"...\"'."
+      if (all.length === 0) return "No saved roles yet. Make one from an agent's work: cookrew role make \"Agent\""
       return all
-        .map((r) => `  - "${r.name}" (${r.preset}) — ${r.rolePrompt.slice(0, 80)}`)
+        .map((r) => `  - "${r.name}" · ${r.kind ?? 'executor'} · ${r.skills?.length ?? 0} skill(s)${r.legacy ? ' · legacy' : ''} — ${(r.summary || r.rolePrompt).slice(0, 80)}`)
         .join('\n')
     }
+    case 'show': {
+      if (!first) throw new Error('Usage: cookrew role show "Role" [--full]')
+      if (!deps.roles) throw new Error('Roles are not available here')
+      return renderRole(deps.roles.show(first), request.flags.full === true || request.flags.full === 'true')
+    }
+    case 'make': {
+      if (!first) throw new Error('Usage: cookrew role make "Agent" [--save]')
+      if (!deps.roles) throw new Error('Roles are not available here')
+      const node = callerCanvasNodeByName(request, deps, first, 'terminal')
+      if (!node) throw new Error(`No terminal named '${first}' on the canvas`)
+      const { draft, findings } = await deps.roles.distill(node.id)
+      const named = request.flags.name ? { ...draft, name: String(request.flags.name) } : draft
+      if (request.flags.save !== true && request.flags.save !== 'true') {
+        const warn = findings.length > 0 ? `\n# It cannot be saved until these are removed:\n${findingsText(findings).replace(/^/gm, '#')}` : ''
+        return `${JSON.stringify(named, null, 2)}${warn}\n# Review and edit it, then: cookrew role save --draft - < draft.json`
+      }
+      const saved = deps.roles.saveDraft(named)
+      if (!saved.ok) throw new Error(`${saved.error}${saved.findings.length ? `\n${findingsText(saved.findings)}` : ''}`)
+      return `Saved role "${saved.role.name}" (${saved.role.kind}, ${saved.role.skills.length} skill(s))${saved.replaced ? ', replacing the one of that name' : ''}`
+    }
+    case 'give': {
+      if (!first || !second) throw new Error('Usage: cookrew role give "Role" "Agent"')
+      if (!deps.roles) throw new Error('Roles are not available here')
+      const node = callerCanvasNodeByName(request, deps, second, 'terminal')
+      if (!node) throw new Error(`No terminal named '${second}' on the canvas`)
+      const given = await deps.roles.give(first, node.id)
+      return given.pending
+        ? `"${second}" is busy: the role "${given.name}" goes in when its turn ends (this session only).`
+        : `"${second}" has the role "${given.name}" for this session.`
+    }
+    case 'take-back': {
+      if (!first) throw new Error('Usage: cookrew role take-back "Agent"')
+      if (!deps.roles) throw new Error('Roles are not available here')
+      const node = callerCanvasNodeByName(request, deps, first, 'terminal')
+      if (!node) throw new Error(`No terminal named '${first}' on the canvas`)
+      return deps.roles.takeBack(node.id) ? `Took the session role back from "${first}".` : `"${first}" holds no session role.`
+    }
     case 'save': {
-      if (!agentName || !roleName) {
-        throw new Error('Usage: cookrew role save "Agent" "RoleName" --prompt "role instructions"')
+      if (request.flags.draft !== undefined) {
+        if (!deps.roles) throw new Error('Roles are not available here')
+        let draft: unknown
+        try {
+          draft = JSON.parse(String(request.flags.draft).replace(/^#.*$/gm, ''))
+        } catch (error) {
+          throw new Error(`--draft is not JSON: ${(error as Error).message}`)
+        }
+        const saved = deps.roles.saveDraft(draft)
+        if (!saved.ok) throw new Error(`${saved.error}${saved.findings.length ? `\n${findingsText(saved.findings)}` : ''}`)
+        return `Saved role "${saved.role.name}" (${saved.role.kind}, ${saved.role.skills.length} skill(s))${saved.replaced ? ', replacing the one of that name' : ''}`
       }
-      const node = callerCanvasNodeByName(request, deps, agentName, 'terminal')
-      if (!node) throw new Error(`No terminal named '${agentName}' on the canvas`)
-      const prompt = request.flags.prompt
-        ? String(request.flags.prompt)
-        : ((node as TerminalNodeData).role ?? '')
+      if (!first || !second) {
+        throw new Error('Usage: cookrew role save "Agent" "RoleName" --prompt "role instructions" (or make one from its work: cookrew role make "Agent")')
+      }
+      const node = callerCanvasNodeByName(request, deps, first, 'terminal')
+      if (!node) throw new Error(`No terminal named '${first}' on the canvas`)
+      const prompt = request.flags.prompt ? String(request.flags.prompt) : ''
       if (!prompt.trim()) {
-        throw new Error(`Pass --prompt "..." (agent '${agentName}' has no stored role text)`)
+        throw new Error(`Pass --prompt "...", or make the role from ${first}'s work: cookrew role make "${first}"`)
       }
-      const role = deps.roleSave({ nodeId: node.id, name: roleName, rolePrompt: prompt })
-      return `Saved role "${role.name}" (${role.preset})`
+      const role = deps.roleSave({ nodeId: node.id, name: second, rolePrompt: prompt })
+      return `Saved role "${role.name}" (prompt only). A role made from the agent's work also carries skills: cookrew role make "${first}"`
     }
     case 'delete': {
       requireOrch(request, deps)
-      if (!agentName) throw new Error('Usage: cookrew role delete "RoleName"')
-      return deps.roleDelete(agentName)
-        ? `Deleted role "${agentName}"`
-        : `No saved role '${agentName}'`
+      if (!first) throw new Error('Usage: cookrew role delete "RoleName"')
+      return deps.roleDelete(first)
+        ? `Deleted role "${first}"`
+        : `No saved role '${first}'`
     }
     default:
-      throw new Error('Usage: cookrew role save "Agent" "RoleName" --prompt "..." | role list | role delete "RoleName"')
+      throw new Error(ROLE_USAGE)
   }
 }
 
@@ -2383,7 +2461,13 @@ Usage (\`crew\` is the short name: \`crew list\` = \`cookrew list\`):
   cookrew workspace switch "Name"               (Orch) Switch workspace — stops the current one's terminals
   cookrew team save ["Name"]                    (Orch) Snapshot the team (nodes, layout, turn histories)
   cookrew team fork [--name N] [--from "Team"]  (Orch) Fork the whole canvas (or a saved team) into a new workspace
-  cookrew role save "Agent" "RoleName" --prompt "..."   Save an agent as a reusable role
+  cookrew role make "Agent"                     Distill a role (prompt + skills) from the agent's work; prints a draft
+  cookrew role make "Agent" --save              The same, saved at once (refused if it holds a secret)
+  cookrew role save --draft - < draft.json      Save a reviewed draft
+  cookrew role show "Role" [--full]             A role's prompt and its skills (--full: each SKILL.md body)
+  cookrew role give "Role" "Agent"              The agent takes the role on for this session (waits for its turn to end)
+  cookrew role take-back "Agent"                End the session role it was given
+  cookrew role save "Agent" "RoleName" --prompt "..."   A role written by hand (prompt only)
   cookrew role save "Agent" "RoleName" --prompt - <<'EOF'   The role text from stdin, like ask -
   cookrew role list                             List saved roles
   cookrew role delete "RoleName"                (Orch) Remove a saved role

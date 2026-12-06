@@ -120,6 +120,8 @@ func (s *Store) window(c *ui.Context, k Ink, ww, wh float32) {
 			if s.cards.menu != nil {
 				s.cardMenuView(c, k, ww, wh)
 			}
+			// The roles rail's drag, undo, word and sheets (role_rail.go, role_sheet.go).
+			s.roleOverlay(c, k, ww, wh)
 			if s.closing != "" {
 				s.confirmClose(c, k, ww, wh)
 			}
@@ -190,17 +192,24 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 		case s.stop == StopDevices:
 			s.m15Page(c, StopDevices, w, h, func() { s.stopDevices(c, k, w, h) })
 		case s.stop == StopAgents:
-			// The pinned card's rail takes the right of the stage; the crew fits the
-			// rest (todo_rail.go). It is a PANEL, not a page: it stands at its final
-			// place from the first frame of the walk, never fading in at the end.
-			// The crew always lays out beside it, so drawing it only once `moving`
-			// ended left an empty column — the page jumped, vanished, then came back
-			// (owner, 2026-12-06).
-			// Folded it is an edge strip, and on a narrow stage a tab over the crew
-			// that opens as a sheet (rail_fold.go).
+			// Two panels on the Agents stop: the roles rail at the left (role_rail.go)
+			// and the pinned artifacts at the right (todo_rail.go, rail_fold.go). The
+			// crew keeps the whole w-rail.reserve and only its fit narrows past the
+			// left rail (stop_crew.go · crewLeft) — no box wraps it, so its faces take
+			// presses as before. Neither rail waits for the walk: one frame of it would
+			// re-lay the crew under a press in flight.
 			rail := s.railLayoutAt(w)
+			lw := s.roleRailW(w - rail.reserve)
 			s.m15Under(c, k, w, h)
+			s.crewLeft = lw
 			s.m15Page(c, StopAgents, w, h, func() { s.stopAgents(c, k, w-rail.reserve, h) })
+			s.crewLeft = 0
+			s.roles.crew = [4]float32{float32(lw), float32(s.headH()), float32(w - rail.reserve), float32(s.headH()) + float32(h)}
+			if lw > 0 {
+				s.roleRail(c, k, lw, h)
+			} else {
+				steadyGap(c)
+			}
 			s.railView(c, k, rail, w, h)
 			s.railShown = rail.reserve
 		case s.stop == StopArtifacts:

@@ -149,7 +149,7 @@ export function settlesFromFile(finality: TurnFinality): boolean {
  * copy that keeps them can share identity with the golden source, resume the
  * ORIGINAL conversation, break parent links, or leave the golden file open
  * to mutation. Only Claude has format-aware restamping today (claude-fork's
- * saveRoleSessionCopy/resumeRoleSession, which refuse non-Claude).
+ * assembled fork, which refuses non-Claude).
  *
  * An implementation MUST guarantee, per clone:
  *  - FRESH IDENTITY: a newly minted session id/ref, never the golden one;

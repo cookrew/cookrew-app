@@ -44,8 +44,7 @@ import {
   buildAssembledForkNotice,
   buildAssembledPreamble,
   buildForkPreamble,
-  buildResumeForkNotice,
-  buildRoleBootMessage
+  buildResumeForkNotice
 } from '../shared/fork'
 import { copiedSessionBindings, withoutSessionFlags } from './harness'
 import { scopeToSelection } from '../shared/team-actions'
@@ -421,6 +420,12 @@ export interface TeamForkPlan {
 interface PlanDeps {
   newId: () => string
   roleOf: (name: string) => AgentRole | undefined
+  /**
+   * The line a role-mode fork launches: a saved roles v2 role carries no
+   * command (it is a prompt and skills), so it runs its preset's line. Absent:
+   * the role's own command, as a pre-v2 role saved it.
+   */
+  roleCommand?: (role: AgentRole) => string
   /** Node ids that keep their ORIGINAL id (cut-paste identity transfer). */
   keepIdentity?: ReadonlySet<string>
   /**
@@ -496,7 +501,7 @@ function planTerminal(
     // `resume` the SOURCE's live session file: duplicate-in-place would run
     // two processes appending to one rollout. Lineage and the restore stack
     // reference the source's sessions, so they stay behind too.
-    command: withoutSessionFlags(role ? role.command : node.command),
+    command: withoutSessionFlags(role ? (deps.roleCommand?.(role) ?? role.command) : node.command),
     ...copiedSessionBindings(node, carries),
     // Lineage travels with the session it describes: it names the earlier
     // segments of THIS conversation, which is now this card's.
@@ -608,12 +613,9 @@ export function resolveTerminalContext(
   projectsDir?: string
 ): { inject: string | null; claudeSessionId: string | null } {
   const forkName = plan.source.name
-  if (plan.mode === 'role' && plan.role) {
-    return {
-      inject: buildRoleBootMessage(plan.role.name, plan.role.rolePrompt),
-      claudeSessionId: null
-    }
-  }
+  // A role fork is told nothing here: its role reaches it by file, on its launch
+  // line or as a pointer once it boots (forkTeam · roleForkBoots, role-service.ts).
+  if (plan.mode === 'role') return { inject: null, claudeSessionId: null }
   // Snapshot sidecar lines (saved teams) let both native paths run without
   // the live ~/.claude files; live forks read the disk as before.
   const snapshotLines = source.sessionLinesOf?.(plan.source.id) ?? null
@@ -769,6 +771,34 @@ export function applyWorktreeRemap(plan: TeamForkPlan, remap: Map<string, string
 
 // ---- orchestrator ----
 
+/** The forks that take on a role: each must be able to load it from a session file. */
+function roleForks(plan: TeamForkPlan): TerminalNodeData[] {
+  const ids = new Set(plan.terminals.filter((t) => t.mode === 'role').map((t) => t.newId))
+  return plan.nodes.filter((n): n is TerminalNodeData => n.kind === 'terminal' && ids.has(n.id))
+}
+
+/**
+ * Refuse, before anything is created, a role fork whose harness cannot load a
+ * role from a session file (role-service.ts · assertDelivery). No delivery at
+ * all (a caller without roles) refuses every role fork.
+ */
+export function assertRoleForks(plan: TeamForkPlan, assert: ((command: string) => void) | undefined): void {
+  for (const node of roleForks(plan)) {
+    if (!assert) throw new Error(`"${node.name}" cannot load a role here: role delivery is unavailable.`)
+    assert(node.command)
+  }
+}
+
+/** What each role fork is told once it boots: a pointer to its role file, or nothing where its line carries it. */
+export function roleForkBoots(plan: TeamForkPlan, boot: (node: TerminalNodeData) => string | null): Map<string, string> {
+  const out = new Map<string, string>()
+  for (const node of roleForks(plan)) {
+    const words = boot(node)
+    if (words) out.set(node.id, words)
+  }
+  return out
+}
+
 export interface TeamForkDeps {
   store: WorkspaceStore
   turns: TurnTracker
@@ -777,6 +807,16 @@ export interface TeamForkDeps {
   ptys: PtyManager
   /** index.ts switch wrapper — the switch boots the forked terminals. */
   switchWorkspace: (id: string) => void
+  /**
+   * Saved roles v2 for a role-mode fork (role-service.ts): the line it runs,
+   * the check that its harness loads a role by file, and the pointer it is
+   * sent at boot. Absent: a role fork is refused.
+   */
+  roleDelivery?: {
+    command: (role: AgentRole) => string
+    assert: (command: string) => void
+    boot: (node: TerminalNodeData) => string | null
+  }
   /**
    * Bring a freshly forked workspace's terminals ALIVE, without focusing it.
    *
@@ -912,8 +952,10 @@ export async function forkTeam(deps: TeamForkDeps, spec: TeamForkSpec): Promise<
   const source = resolveSource(deps, spec)
   const planned = planTeamFork(source, spec, {
     newId: randomUUID,
-    roleOf: (name) => deps.roles.get(name)
+    roleOf: (name) => deps.roles.get(name),
+    ...(deps.roleDelivery ? { roleCommand: deps.roleDelivery.command } : {})
   })
+  assertRoleForks(planned, deps.roleDelivery?.assert)
 
   // GOAL 5: repo dirs get their own worktree (default on); failures fall
   // back to in-place and are logged, never aborting the fork.
@@ -952,8 +994,10 @@ export async function forkTeam(deps: TeamForkDeps, spec: TeamForkSpec): Promise<
   // --team` included — behaves exactly as before.
   ;(deps.bootTerminals ?? deps.switchWorkspace)(meta.id)
 
+  // A role fork gets a pointer to its session copy, never the role's text.
+  const roleBoots = deps.roleDelivery ? roleForkBoots(plan, deps.roleDelivery.boot) : new Map<string, string>()
   for (const t of plan.terminals) {
-    const inject = contexts.get(t.newId)?.inject
+    const inject = contexts.get(t.newId)?.inject ?? roleBoots.get(t.newId)
     if (!inject) continue
     const session = deps.ptys.get(t.newId)
     if (session) {

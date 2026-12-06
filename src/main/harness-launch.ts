@@ -9,7 +9,7 @@ import { agySessionLine } from './agy-bind'
 import { codexInlineLine } from './codex-inline'
 import { devinSessionLine } from './devin-bind'
 import { harnessFor } from './harness'
-import { withBoardPrompt } from './todo-board'
+import { withBoardPrompt, withClaudeRole } from './todo-board'
 
 export interface LaunchContext {
   cwd: string
@@ -18,6 +18,13 @@ export interface LaunchContext {
   settings?: Readonly<Record<string, unknown>>
   /** The TODO board's instructions (todo-board.ts), for a harness that takes a system prompt on its line. */
   boardPrompt?: string
+  /**
+   * The role a card was recruited with, in its session copy (role-service.ts ·
+   * launchFor): the system prompt file (role + board), the folder Claude loads
+   * as a plugin, and the one-line pointer to the role for a harness that only
+   * takes text. Paths only: the role's text never rides the line.
+   */
+  role?: { systemFile: string; pluginDir: string; pointer: string }
 }
 
 type LaunchLine = (line: string, card: LaunchContext) => string
@@ -25,13 +32,18 @@ type LaunchLine = (line: string, card: LaunchContext) => string
 const AS_IS: LaunchLine = (line) => line
 
 export const LAUNCH_LINE: Readonly<Record<HarnessId, LaunchLine>> = {
-  // The TODO board's instructions as an appended system prompt (todo-board.ts).
-  claude: (line, card) => (card.boardPrompt ? withBoardPrompt('claude', line, card.boardPrompt) : line),
+  // The TODO board's instructions as an appended system prompt (todo-board.ts);
+  // a recruited role's as a file in its session copy, its skills as a plugin.
+  claude: (line, card) =>
+    card.role ? withClaudeRole(line, card.role) : card.boardPrompt ? withBoardPrompt('claude', line, card.boardPrompt) : line,
   // Inline, never on its own alternate screen (codex-inline.ts); the board's
-  // instructions as developer_instructions.
+  // instructions as developer_instructions, after a one-line pointer to a
+  // recruited role's file. Codex's own skill folders are global and unused:
+  // the role file names its skills by their path in the session copy.
   codex: (line, card) => {
     const inline = codexInlineLine(line)
-    return card.boardPrompt ? withBoardPrompt('codex', inline, card.boardPrompt) : inline
+    const prompt = [card.role?.pointer, card.boardPrompt].filter(Boolean).join('\n\n')
+    return prompt ? withBoardPrompt('codex', inline, prompt) : inline
   },
   opencode: AS_IS,
   pi: AS_IS,

@@ -3,7 +3,6 @@ import type { CanvasNode, TerminalNodeData, WorkspaceState } from '../../shared/
 import type { TurnRecord } from '../../shared/turn'
 import { cookrew, isDemoMode, isRemoteMode } from './api'
 import { cardAffordances } from './card-affordances'
-import { hasRoleFromCheckpoint, saveRoleFromCheckpoint } from './role-checkpoint'
 import { CrIcon } from './icons'
 import { LanePane } from './LanePane'
 
@@ -14,8 +13,8 @@ import { LanePane } from './LanePane'
  *
  *   RENAME         the card's display name (notes: pins the name against
  *                  content-driven renames via customName).
- *   SAVE ROLE ▸    pick a checkpoint, name it — the role carries its
- *                  checkpoint provenance (role-checkpoint.ts).
+ *   (MAKE ROLE lives in the native app: a role is distilled from the
+ *   agent's whole record there, src/main/role-service.ts.)
  *   FORK ▸         clone this agent from a checkpoint onto a new card.
  *   WORKDIR ▸      move the card to another directory (respawns the agent
  *                  there — the workdir chip on the full view does the same).
@@ -33,7 +32,7 @@ export interface CardMenuAnchor {
   y: number
 }
 
-type Mode = 'root' | 'rename' | 'role' | 'fork' | 'workdir' | 'lane'
+type Mode = 'root' | 'rename' | 'fork' | 'workdir' | 'lane'
 
 const MENU_W = 252
 const MENU_H = 340
@@ -77,7 +76,8 @@ export function CardMenu({
   const api = cookrew()
   const can = cardAffordances(node, {
     listTurns: typeof api.listTurns === 'function',
-    roleFromCheckpoint: hasRoleFromCheckpoint()
+    // This renderer has no review sheet for a distilled role: MAKE ROLE is the native app's.
+    makeRole: false
   })
 
   const go = (next: Mode) => (): void => setMode(next)
@@ -98,7 +98,6 @@ export function CardMenu({
         <span className="cr-cardmenu-title">
           {mode === 'root' && node.name}
           {mode === 'rename' && 'RENAME'}
-          {mode === 'role' && 'SAVE ROLE'}
           {mode === 'fork' && 'FORK FROM CHECKPOINT'}
           {mode === 'workdir' && 'WORKDIR'}
           {mode === 'lane' && 'LANE'}
@@ -113,11 +112,6 @@ export function CardMenu({
           <button className="cr-cardmenu-item" onClick={go('rename')}>
             RENAME <span className="cr-cardmenu-sub">{node.name}</span>
           </button>
-          {can.role && (
-            <button className="cr-cardmenu-item" onClick={go('role')}>
-              SAVE ROLE <span className="cr-cardmenu-sub">from a checkpoint</span>
-            </button>
-          )}
           {can.fork && (
             <button className="cr-cardmenu-item" onClick={go('fork')}>
               FORK <span className="cr-cardmenu-sub">from a checkpoint</span>
@@ -138,17 +132,6 @@ export function CardMenu({
       )}
 
       {mode === 'rename' && <RenamePane node={node} onDone={onClose} />}
-      {mode === 'role' && terminal && (
-        <CheckpointPick
-          terminalId={terminal.id}
-          actionLabel="SAVE"
-          emptyHint="No checkpoints recorded yet — roles save from a finished turn."
-          onPick={async (record, name) => {
-            await saveRoleFromCheckpoint({ terminalId: terminal.id, checkpoint: record, name })
-            onClose()
-          }}
-        />
-      )}
       {mode === 'fork' && terminal && (
         <CheckpointPick
           terminalId={terminal.id}
@@ -235,9 +218,8 @@ function RenamePane({ node, onDone }: { node: CanvasNode; onDone: () => void }):
 }
 
 /**
- * Shared checkpoint picker behind SAVE ROLE and FORK: the turn list comes
- * up newest-first, tapping a row arms it, and the confirm row carries the
- * action (role picks ask for a name, forks fire straight away).
+ * The checkpoint picker behind FORK: the turn list comes up newest-first,
+ * tapping a row arms it, and the confirm row fires the action.
  */
 function CheckpointPick({
   terminalId,
@@ -248,14 +230,11 @@ function CheckpointPick({
   terminalId: string
   actionLabel: string
   emptyHint: string
-  /** Receives the chosen record; role saves also get the typed name. */
-  onPick: (record: TurnRecord, name: string) => Promise<void>
+  onPick: (record: TurnRecord) => Promise<void>
 }): React.JSX.Element {
-  const needsName = actionLabel === 'SAVE'
   const [turns, setTurns] = useState<TurnRecord[] | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [picked, setPicked] = useState<TurnRecord | null>(null)
-  const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -275,9 +254,9 @@ function CheckpointPick({
   }, [terminalId])
 
   const confirm = (): void => {
-    if (!picked || busy || (needsName && !name.trim())) return
+    if (!picked || busy) return
     setBusy(true)
-    void onPick(picked, name.trim()).catch((e: unknown) => {
+    void onPick(picked).catch((e: unknown) => {
       setBusy(false)
       setError(e instanceof Error ? e.message : String(e))
     })
@@ -303,25 +282,7 @@ function CheckpointPick({
       </div>
       {picked && (
         <div className="cr-cardmenu-pane">
-          {needsName && (
-            <input
-              className="tf-input"
-              placeholder="role name"
-              value={name}
-              autoFocus
-              aria-label="Role name"
-              onChange={(e) => setName(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') confirm()
-                e.stopPropagation()
-              }}
-            />
-          )}
-          <button
-            className="cr-btn sm"
-            disabled={busy || (needsName && !name.trim())}
-            onClick={confirm}
-          >
+          <button className="cr-btn sm" disabled={busy} onClick={confirm}>
             {busy ? '…' : actionLabel}
           </button>
         </div>

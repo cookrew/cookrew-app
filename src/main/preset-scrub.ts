@@ -132,6 +132,22 @@ function scanSecrets(where: string, text: string | undefined, into: SecretFindin
 }
 
 /**
+ * The same credential-shape scan for one piece of text, for a caller that is
+ * not a team snapshot (a saved role's prompt and skills, role-store.ts). It
+ * blocks, it never rewrites: what it finds is the reason a save is refused.
+ */
+export function scanText(where: string, text: string | undefined): SecretFinding[] {
+  const found: SecretFinding[] = []
+  scanSecrets(where, text, found)
+  return found
+}
+
+/** The owner's home directory as the placeholder an installer maps (see homeMask). */
+export function maskHome(text: string): string {
+  return homeMask(text)
+}
+
+/**
  * Longest-first so a nested workdir is rewritten before its parent could
  * swallow the prefix and leave the remainder dangling.
  */
