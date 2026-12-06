@@ -3456,10 +3456,10 @@ const withPaneBox = async (terminalId: string, choice: WaitChoice | null): Promi
 const menuReads = new Map<string, number>()
 
 /** The menu a pane shows, for a card with no mirror to read it from. */
-const readPaneMenu = async (terminalId: string): Promise<void> => {
+const readPaneMenu = async (terminalId: string, rows?: string): Promise<void> => {
   const mine = (menuReads.get(terminalId) ?? 0) + 1
   menuReads.set(terminalId, mine)
-  const screen = await paneRows(terminalId)
+  const screen = rows ?? await paneRows(terminalId)
   if (screen === null) return
   const choice = await withPaneBox(terminalId, uiCommandOpen(screen) ? null : waitChoiceOfScreen(screen))
   if (menuReads.get(terminalId) === mine) turns.observeBackendChoice(terminalId, choice)
@@ -3474,6 +3474,7 @@ const herdrPhases = createBackendPhaseGate({
     if (mux instanceof HerdrHostMultiplexer) return mux.captureAsync(name)
     return mux?.capture(name) ?? null
   },
+  readRows: paneRows,
   current: (terminalId) => {
     const status = agentStatus(sessionNameFor(terminalId))
     return status ? backendPhaseOf(status) : null
@@ -5446,8 +5447,8 @@ function putAgentToSleep(id: string, quietMs: number): void {
   // Nomination read focus up to a pass ago, and a pass can run long.
   if (multiplexer()?.focusedSessions?.().includes(sessionNameFor(id))) return
   lazyTerminals.forget(id)
-  herdrPhases.observe(id, null, true)
   sessionSync.unwatch(id)
+  herdrPhases.forget(id, true)
   turns.untrack(id)
   ptys.kill(id)
   agents.deactivate(id)
@@ -6772,8 +6773,8 @@ function retireTerminal(id: string, why: string): void {
   lazyTerminals.forget(id)
   // A retired terminal has no phase; leaving one behind is a board row and a
   // drain reference that outlive the card.
-  herdrPhases.observe(id, null, true)
   sessionSync.unwatch(id)
+  herdrPhases.forget(id, true)
   turns.untrack(id)
   // Unsettled dial turns belong to the pane that was asked; a reborn id
   // must not inherit a pending ask nothing will ever confirm.

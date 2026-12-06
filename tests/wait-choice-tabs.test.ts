@@ -45,6 +45,24 @@ describe('the owner\'s pane: four questions, 43 columns, Chinese', () => {
   })
 })
 
+describe('a single question in a 43-column Claude Code 2.1.336 pane', () => {
+  const pane = screen('claude-ask-single-wrapped-footer')
+
+  it('recovers the question and every answer when the footer wraps', () => {
+    expect(waitChoiceOfScreen(pane)).toMatchObject({
+      question: 'Which verification color should I use?',
+      cursor: 0,
+      options: [
+        { key: '1', label: 'Red', detail: 'Use red for verification.' },
+        { key: '2', label: 'Blue', detail: 'Use blue for verification.' },
+        { key: '3', label: 'Type something.', role: 'type' },
+        { key: '4', label: 'Chat about this', role: 'chat' }
+      ]
+    })
+    expect(menuAsksOnScreen(pane)).toBe(true)
+  })
+})
+
 describe('text left of a wider pane', () => {
   it('the rule nearest the menu sets the frame, not the most frequent one', () => {
     const old = '─'.repeat(43)
