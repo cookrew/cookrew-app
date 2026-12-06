@@ -174,6 +174,26 @@ Its log is `~/.config/cookrew-crash-bridge/sweep.log` (one line per thing done o
 kept under 1 MB). With the job running, the registry's webhook route is optional: a new
 crash is on GitHub within 10 minutes without it.
 
+### Copilot agent tasks (owner, 2026-12-06)
+
+With a `copilot` object in `config.json`, each sweep also hands work to GitHub's Copilot
+coding agent (`https://github.com/<repo>/agents`), as a task of the account active in the
+bridge's own gh config dir `~/.config/cookrew-crash-bridge/gh` (the global gh
+account is left alone):
+
+- each crash issue it files, and each regression it reopens;
+- a red `ci.yml` push run on `dev` or `main`: one `ci-failure` issue per branch (a later red
+  run comments on it, a green run closes it), and one task for it.
+
+`gh agent-task create -R <repo> --base dev` starts each one; the agent's pull request goes to
+the version manager like any other, with `Refs #N`. The agent sees only the public issue,
+never GlitchTip's report. Caps: `perDay` (5) and `perMonth` (300) tasks, UTC; past them,
+or when a task can't start, it waits in `copilot.json` and goes first next sweep.
+
+```json
+"copilot": { "perDay": 5, "perMonth": 300, "base": "dev", "branches": ["dev", "main"], "workflow": "ci.yml" }
+```
+
 ## Deploying GlitchTip: plan C (the existing EKS cluster, chosen and drafted), plan A (solis) and plan B (its own machine)
 
 ### What it is either way
