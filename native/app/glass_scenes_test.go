@@ -166,6 +166,15 @@ func TestGlassScenes(t *testing.T) {
 			// The prompt is the prompt layer's glass (surfaces.prompt), not a solid box.
 			g.s.openFull("rr-reviewer")
 			img = g.frame("full")
+			// The sheet's × is a 4px key, not a circle: its corner is filled as its edge is.
+			if x, ok := g.tt.Find("Remove Reviewer"); !ok {
+				t.Error("no × on the full view")
+			} else {
+				corner, side := img.RGBAAt(int(x.X)+3, int(x.Y)+3), img.RGBAAt(int(x.X+x.W/2), int(x.Y)+3)
+				if !(glassNear(corner.R, side.R, 6) && glassNear(corner.G, side.G, 6) && glassNear(corner.B, side.B, 6)) {
+					t.Errorf("the full view's × is round: corner %v, side %v", corner, side)
+				}
+			}
 			esc, ok := g.tt.Find("Esc")
 			if !ok {
 				t.Fatal("no prompt keys")
