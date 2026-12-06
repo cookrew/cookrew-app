@@ -99,10 +99,16 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 		g = p6ItemHead{face: [2]float64{10, 8}, who: [2]float64{57, 9}, title: 13, line: 10, owner: [2]float64{62, 14}, del: [2]float64{30, 6}, rule: 53}
 	}
 	sw, sh := w-2*insetX, h-insetY-foot
+	const pinSpace = pinSize + 4
+	pinX, ownerX := sw-g.del[0]-pinSpace, sw-g.owner[0]-pinSpace
+	textW := sw - g.who[0] - 120
+	if n := len(t.owners); n > 0 {
+		textW = min(textW, ownerX-float64(n-1)*30-g.who[0]-4)
+	}
 	f := func(v float64) float32 { return float32(v) }
 
 	At(ui.Box(c).Size(f(sw), f(sh)).Background(k.Card).Radius(16).Border(1, k.Hair2).Shadow(0, 14, 40, 0, k.Shadow).Clip().Children(func() {
-		// The head: its face, its name and what it is, the agent holding it, and the ×.
+		// The head: its face, its name and what it is, the agents holding it, the pin and the ×.
 		At(s.itemFace(c, k, t, 38), g.face[0], g.face[1])
 		line := "note"
 		if t.Kind == "browser" {
@@ -114,15 +120,16 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 			}
 		}
 		At(ui.Column(c).Children(func() {
-			ui.Text(c, t.Title).Font(Serif).FontSize(f(g.title)).FontWeight(600).LetterSpacing(f(g.title * 0.01)).LineHeight(1.15).TextColor(k.Ink).SingleLine().Width(f(sw - g.who[0] - 120))
-			ui.Text(c, Caps(line)).Font(Mono).FontSize(f(g.line)).LetterSpacing(f(g.line * 0.1)).LineHeight(1.2).TextColor(k.Muted).SingleLine().Width(f(sw - g.who[0] - 120))
+			ui.Text(c, t.Title).Font(Serif).FontSize(f(g.title)).FontWeight(600).LetterSpacing(f(g.title * 0.01)).LineHeight(1.15).TextColor(k.Ink).SingleLine().Width(f(max(0, textW)))
+			ui.Text(c, Caps(line)).Font(Mono).FontSize(f(g.line)).LetterSpacing(f(g.line * 0.1)).LineHeight(1.2).TextColor(k.Muted).SingleLine().Width(f(max(0, textW)))
 		}), g.who[0], g.who[1]) // .zv-fv-who sits at 10; MyGo sets the serif and mono 3 lower in their line boxes
 		for i, o := range t.owners {
 			a := byID[o]
 			At(ui.Box(c).Size(26, 26).Radius(13).Children(func() {
 				s.inkFace(c, FaceOf(a.ID, a.Harness, InkStatus(a.Phase), a.Orch, "mini"), 26, InkStatus(a.Phase))
-			}).Label("Used by "+a.Name).OnClick(func() { s.openFull(a.ID) }), sw-g.owner[0]-float64(i)*30, g.owner[1])
+			}).Label("Used by "+a.Name).OnClick(func() { s.openFull(a.ID) }), ownerX-float64(i)*30, g.owner[1])
 		}
+		At(s.pinButton(c, k, "item-pin-"+t.ID, t.ID, t.Title).Background(k.Card).Border(1, k.Hair2).Radius(pinSize/2), pinX, g.del[1])
 		// No "open in a real browser" here: BrowserLayer.tsx hands that to the mobile frame's
 		// actions and the canvas card's corner (BrowserNode), never this sheet's head.
 		At(ui.Box(c).Size(22, 22).Radius(11).Background(k.Card).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {

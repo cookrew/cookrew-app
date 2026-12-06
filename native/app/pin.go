@@ -8,14 +8,13 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// PINNING AN ARTIFACT INTO THE AGENTS VIEW (owner 2026-12-05): a browser or a
-// note is pinned from the float's head (arts_float.go) or its cell in the
-// full view's artifacts column (stage_arts.go), and unpinned from its head in
-// the Agents view's rail (todo_rail.go). The pin is the card's own `pinned`
-// (node:update {pinned}); the card takes it at once, so the rail answers in
-// the same frame, and a pin the Mac refuses is taken back with the reason said.
+// The pin is the card's own `pinned` (node:update {pinned}). The card takes it
+// at once, so the Agents rail answers in the same frame. A pin the Mac refuses
+// is taken back with the reason shown.
 
 const (
+	pinSize = 22
+
 	// railNoteH is a pinned note's height in a rail it shares with a live page.
 	railNoteH = 220
 	// railBrowserStackH is a browser waiting its turn: its head over its 108 thumb, 8 above and below.
@@ -72,16 +71,15 @@ func (s *Store) setPinned(id string, on bool) {
 
 // pinButton is the pin as a 22 button: outlined to pin, filled in the seal while pinned (a tap unpins).
 func (s *Store) pinButton(c *ui.Context, k Ink, key, id, title string) ui.Element {
-	pinned := false
-	if card := s.itemCard(id); card != nil {
-		pinned = card.Pinned
-	}
+	card := s.itemCard(id)
+	pinned := card != nil && card.Pinned
 	label, tip, col := "Pin "+title, "Pin it into the Agents view", k.InkSoft
 	if pinned {
 		label, tip, col = "Unpin "+title, "Take it out of the Agents view", k.Seal
 	}
-	return ui.Box(c.Key(key)).Size(22, 22).Radius(6).AlignItems(ui.Center).Justify(ui.Center).Label(label).Tooltip(tip).
-		OnClick(func() { s.setPinned(id, !pinned) }).Children(func() {
+	// Until the canvas holds the card there is nothing to pin: the pin shows, but does not take a press.
+	return ui.Box(c.Key(key)).Size(pinSize, pinSize).Radius(6).AlignItems(ui.Center).Justify(ui.Center).Focusable().Label(label).Tooltip(tip).
+		Disabled(card == nil).OnClick(func() { s.setPinned(id, !pinned) }).Children(func() {
 		pinGlyph(c, col, 14, pinned)
 	})
 }

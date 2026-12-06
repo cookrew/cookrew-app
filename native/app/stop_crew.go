@@ -337,13 +337,16 @@ func (s *Store) artifactsAt(c *ui.Context, k Ink, ws *FleetWorkspace, th zoom.Th
 				kind = *t.Host
 			}
 		}
-		At(ui.Column(c).Width(cw).Children(func() {
+		captionY := y + float64(ch) + K.S*6
+		At(ui.Column(c).Width(cw-K.L(pinSize+6)).Children(func() {
 			ui.Text(c, t.Title).Font(Serif).FontSize(ttlSize).FontWeight(600).LineHeight(1.19).TextColor(k.Ink).SingleLine().Margin(0, 0, K.L(2), 0)
 			ui.Text(c, kind).Font(Mono).FontSize(capSize).LineHeight(1.24).TextColor(k.InkSoft).SingleLine().Margin(0, 0, K.L(2), 0)
 			if owner != "" {
-				ui.Text(c, owner).Font(Mono).FontSize(capSize).LineHeight(1.24).TextColor(k.Ink).NoWrap()
+				ui.Text(c, owner).Font(Mono).FontSize(capSize).LineHeight(1.24).TextColor(k.Ink).SingleLine()
 			}
-		}), x, y+float64(ch)+K.S*6)
+		}), x, captionY)
+		At(s.pinButton(c, k, "stop-pin-"+id, id, t.Title).TransformOrigin(0, 0).Scale(float32(K.S), float32(K.S)),
+			x+float64(cw-K.L(pinSize)), captionY)
 	}
 }
 
