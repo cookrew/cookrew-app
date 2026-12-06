@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { chromeBinary, connectCdp, launchChrome, pageTarget, type CdpClient } from '../../scripts/perf-cdp.mjs'
-import { FIRST_CARD_SELECTOR, bootCharged, requestKind } from '../../scripts/perf-remote-open.mjs'
+import { FIRST_CARD_SELECTOR, bootBudget, bootCharged, requestKind } from '../../scripts/perf-remote-open.mjs'
 import { REMOTE_OPEN } from './budgets'
 import { builtRendererPresent, rendererDir, startFixtureCompanion, type FixtureCompanion, type FixtureRequest } from './remote-open-fixture'
 
@@ -193,13 +193,16 @@ describe.skipIf(!ready)('the remote canvas boot asks for each thing once', () =>
     expect(late.map((r) => `+${r.at - firstCardAt} ms ${r.method} ${r.path}`)).toEqual([])
   })
 
-  it(`performs at most ${REMOTE_OPEN.maxBootRequests} requests before and around first card`, () => {
+  it(`performs at most ${REMOTE_OPEN.maxBootRequests} requests before and around first card, the shipped serif apart`, () => {
     const requests = charged().map((r) => r.path)
     process.stdout.write(`perf: remote-open boot requests ${requests.length}: ${requests.join(' ')}\n`)
-    expect(requests.length).toBeLessThanOrEqual(REMOTE_OPEN.maxBootRequests)
-    const api = requests.filter((p) => p.startsWith('/api/'))
-    expect(api.length).toBeLessThanOrEqual(REMOTE_OPEN.maxBootApiRequests)
-    expect(requests.length - api.length).toBeLessThanOrEqual(REMOTE_OPEN.maxBootStaticRequests)
+    // Literata is the names' face off a Mac (perf-remote-open.mjs · bootBudget):
+    // fetched once there, never on a Mac; everything else keeps the budget.
+    const budget = bootBudget(requests, process.platform)
+    expect(budget.serif, `the shipped serif on ${process.platform}`).toBeLessThanOrEqual(budget.serifAllowed)
+    expect(budget.charged).toBeLessThanOrEqual(REMOTE_OPEN.maxBootRequests)
+    expect(budget.api).toBeLessThanOrEqual(REMOTE_OPEN.maxBootApiRequests)
+    expect(budget.static).toBeLessThanOrEqual(REMOTE_OPEN.maxBootStaticRequests)
   })
 
   // By PATH, query dropped: a cache-busting parameter must not make the same

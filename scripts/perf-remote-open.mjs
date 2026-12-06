@@ -169,6 +169,42 @@ export function bootCharged(rows, pathOf) {
 }
 
 /**
+ * THE SHIPPED SERIF (styles.css · Literata, f10159e44, 2026-12-04). Every
+ * serif stack names the Mac's faces first (Iowan Old Style, Palatino) and the
+ * shipped Literata before its generic, so a platform without the Mac's faces
+ * (a stock Linux, Android) fetches this one file to draw the names, and a Mac
+ * never does (its unicode-range keeps even an odd glyph from asking).
+ *
+ * It is a real boot request and is charged as one, but budgeted apart from the
+ * rest: once where the platform has none of the Mac's serifs, never on a Mac.
+ * Folding it into the shared count would let a Mac boot grow by one request
+ * unnoticed; leaving it in made every Linux boot (the CI runner, the nightly)
+ * fail on a request the boot is meant to make.
+ */
+export const SHIPPED_SERIF_OFF_MAC = 1
+
+export function isShippedSerif(pathOrUrl) {
+  return /^\/assets\/literata-[^/]+\.woff2$/.test(companionPath(pathOrUrl))
+}
+
+/**
+ * A boot's charged paths, as the budget reads them: the shipped serif apart
+ * (how many, and how many this platform may make), then everything else in
+ * all, of it /api/, and the page and its files.
+ */
+export function bootBudget(paths, platform) {
+  const rest = paths.filter((p) => !isShippedSerif(p))
+  const api = rest.filter((p) => companionPath(p).startsWith('/api/')).length
+  return {
+    serif: paths.length - rest.length,
+    serifAllowed: platform === 'darwin' ? 0 : SHIPPED_SERIF_OFF_MAC,
+    charged: rest.length,
+    api,
+    static: rest.length - api
+  }
+}
+
+/**
  * Critical-path depth: the longest chain of requests where each began only
  * after the previous had finished. Level 1 is the document.
  */
