@@ -709,10 +709,20 @@ export function legacyNoteName(content: string): string {
   return slug.length > 0 ? slug : 'untitled'
 }
 
-/** Ensure a name is unique among existing names by appending (2), (3)... */
+/**
+ * Ensure a name is unique among existing names by appending (2), (3)...
+ *
+ * CASE-INSENSITIVE (owner, 2026-12-06): a name is taken regardless of case, so
+ * "forge" next to "Forge" becomes "forge (2)". Every lookup of a card by name
+ * in the app is case-insensitive already (ask-reach, --as, the HTTP call
+ * route), and letting two cards differ only by case made `ask Forge` silently
+ * pick whichever came first. Rename has compared names this way since it was
+ * written (rename-plan.ts); this is the creation path catching up.
+ */
 export function uniqueName(base: string, existing: string[]): string {
-  if (!existing.includes(base)) return base
+  const taken = new Set(existing.map((name) => name.toLowerCase()))
+  if (!taken.has(base.toLowerCase())) return base
   let n = 2
-  while (existing.includes(`${base} (${n})`)) n += 1
+  while (taken.has(`${base} (${n})`.toLowerCase())) n += 1
   return `${base} (${n})`
 }

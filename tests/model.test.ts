@@ -45,6 +45,17 @@ describe('uniqueName', () => {
     expect(uniqueName('Scout', ['Scout'])).toBe('Scout (2)')
     expect(uniqueName('Scout', ['Scout', 'Scout (2)'])).toBe('Scout (3)')
   })
+
+  // Owner, 2026-12-06: a name is taken regardless of case — "Forge" and
+  // "forge" cannot coexist on one canvas.
+  it('treats a case variant as taken', () => {
+    expect(uniqueName('forge', ['Forge'])).toBe('forge (2)')
+    expect(uniqueName('FORGE', ['Forge', 'forge (2)'])).toBe('FORGE (3)')
+  })
+
+  it('does not skip a free suffix because of case', () => {
+    expect(uniqueName('Scout', ['Scout', 'SCOUT (2)'])).toBe('Scout (3)')
+  })
 })
 
 describe('browserTabs / activeBrowserTab', () => {
