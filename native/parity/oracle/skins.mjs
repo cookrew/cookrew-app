@@ -17,11 +17,11 @@ const { outputFiles: [bundle] } = await build({
   stdin: {
     resolveDir: repo,
     contents: `
-      import { SKINS, skinInfo } from './src/shared/skins';
+      import { SKINS, skinInfo, skinVI } from './src/shared/skins';
       import { skinSwatch, sumiTokens, paletteOf, isDrawnSkin } from './src/renderer/src/skins/skin-look';
       export default Object.fromEntries(SKINS.map(({ id, mode }) => {
         const at = (night) => ({ swatch: skinSwatch(id, night), tokens: isDrawnSkin(id) ? sumiTokens(paletteOf(id, night), skinInfo(id).accent) : null });
-        return [id, { mode, light: at(mode === 'dark'), dark: at(mode !== 'light') }];
+        return [id, { mode, vi: skinVI(id), light: at(mode === 'dark'), dark: at(mode !== 'light') }];
       }));`
   },
   bundle: true,

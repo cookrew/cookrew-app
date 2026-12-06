@@ -92,7 +92,7 @@ func turnBlock(c *ui.Context, k Ink, m TurnView, w float32) {
 			}
 			ui.Row(c).Width(w).Gap(5).AlignItems(ui.Center).Children(func() {
 				if m.Latest.Tone != "done" {
-					ui.Box(c).Size(6, 6).Radius(3).Background(col)
+					ui.Box(c).Size(6, 6).Radius(k.R(3)).Background(col)
 				}
 				ui.Text(c, m.Latest.Text).Font(Mono).FontSize(11).TextColor(col).SingleLine().Shrink(1)
 			})
@@ -213,7 +213,7 @@ func (s *Store) turnPagerBar(c *ui.Context, k Ink, id string, p *turnPaging, for
 	count := p.total()
 	atOldest := p.cursor != nil && *p.cursor+1 <= 1
 	btn := func(key, title string, disabled bool, do func(), body func()) {
-		b := ui.Row(c).Height(20).Padding(0, 5).Gap(3).AlignItems(ui.Center).Radius(3).InsetShadow(0, 0, 0, 1, k.Hair2).Key(key).Label(title).Children(body)
+		b := ui.Row(c).Height(20).Padding(0, 5).Gap(3).AlignItems(ui.Center).Radius(k.R(3)).InsetShadow(0, 0, 0, 1, k.Hair2).Key(key).Label(title).Children(body)
 		if disabled {
 			b.Opacity(0.4)
 		} else {

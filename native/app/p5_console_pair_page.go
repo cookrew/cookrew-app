@@ -425,7 +425,7 @@ func p5PairDraw(c *ui.Context, k Ink, p *p5PairPage, who console.SessionState, f
 	}
 	// .cd-mark: 600 34/1.1 Iowan, 37.4 high.
 	prow(true, 37.4, 0, func() {
-		ui.Text(c, p5PageHead).Font(Serif).FontSize(34).FontWeight(600).LetterSpacing(.34).LineHeight(37.4/34).TextColor(k.Ink).NoWrap().Height(37.4).Translate(0, -6)
+		ui.Text(c, p5PageHead).Font(k.face()).FontSize(34).FontWeight(600).LetterSpacing(.34).LineHeight(37.4/34).TextColor(k.Ink).NoWrap().Height(37.4).Translate(0, -6)
 	})
 	// .cd-pair-who: a line 40 high beside Sign out, 14 under the mark.
 	whoH := float32(20.3)
@@ -439,7 +439,7 @@ func p5PairDraw(c *ui.Context, k Ink, p *p5PairPage, who console.SessionState, f
 		ui.Row(c).Gap(spaceW - narrowW).Height(whoH).AlignItems(ui.Start).Children(func() {
 			// The sentence sits centred in the row, as it does beside the button in Chrome.
 			ui.Box(c).Height(whoH).Justify(ui.Center).Children(func() {
-				ui.Text(c, p5PageAs(who.Username)).Font(Serif).FontSize(14).FixedLineHeight(20.3).TextColor(k.InkSoft).NoWrap()
+				ui.Text(c, p5PageAs(who.Username)).Font(k.face()).FontSize(14).FixedLineHeight(20.3).TextColor(k.InkSoft).NoWrap()
 			})
 			if asking {
 				cdQuiet(c, k, p5PageNotYou, p.busy, signOut)
@@ -453,7 +453,7 @@ func p5PairDraw(c *ui.Context, k Ink, p *p5PairPage, who console.SessionState, f
 	leadBox := p5PairLines(c, p5PageLead, 16) * 23.2
 	prow(asking, 14+leadH, 14, func() {
 		ui.Box(c).Width(480).Height(leadBox).Children(func() {
-			ui.Text(c, p5PageLead).Font(Serif).FontSize(16).LineHeight(23.2/16).TextColor(k.InkSoft).Wrap().Width(480).Translate(0, -1)
+			ui.Text(c, p5PageLead).Font(k.face()).FontSize(16).LineHeight(23.2/16).TextColor(k.InkSoft).Wrap().Width(480).Translate(0, -1)
 		})
 	})
 	// The code's field: 24 mono in a 2px line, 10/12 in; 52.8 high.
@@ -469,7 +469,7 @@ func p5PairDraw(c *ui.Context, k Ink, p *p5PairPage, who console.SessionState, f
 	// .cd-line: 14/1.45 in ink-soft, 12 under the row above, 14 under it.
 	prow(p.stage != nil && p.stage.kind == "problem", 46.3, 26, func() {
 		ui.Box(c).Width(480).Height(20.3).Children(func() {
-			ui.Text(c, p.stage.message).Font(Serif).FontSize(14).LineHeight(20.3/14).TextColor(k.InkSoft).Wrap().Width(480).Translate(0, -1)
+			ui.Text(c, p.stage.message).Font(k.face()).FontSize(14).LineHeight(20.3/14).TextColor(k.InkSoft).Wrap().Width(480).Translate(0, -1)
 		})
 	})
 	// .cd-gate-ways: Pair, 26 over (the grid's 14 and its own 12), 40 high and
@@ -486,20 +486,20 @@ func p5PairDraw(c *ui.Context, k Ink, p *p5PairPage, who console.SessionState, f
 	// A step's line (checking, joining, finding, done).
 	prow(p5PairStepLine[p.stageKind()] != "", 46.3, 26, func() {
 		ui.Box(c).Width(480).Height(20.3).Children(func() {
-			ui.Text(c, p5PairStepLine[p.stageKind()]).Font(Serif).FontSize(14).LineHeight(20.3/14).TextColor(k.InkSoft).Wrap().Width(480).Translate(0, -1)
+			ui.Text(c, p5PairStepLine[p.stageKind()]).Font(k.face()).FontSize(14).LineHeight(20.3/14).TextColor(k.InkSoft).Wrap().Width(480).Translate(0, -1)
 		})
 	})
 	// The six words, and the wait under them.
 	wordsH := p5PairLines(c, p5PageWords, 16) * 23.2
 	prow(p.stage != nil && p.stage.kind == "words", 14+wordsH+6, 14, func() {
-		ui.Text(c, p5PageWords).Font(Serif).FontSize(16).LineHeight(23.2/16).TextColor(k.InkSoft).Wrap().Width(480).Translate(0, -1)
+		ui.Text(c, p5PageWords).Font(k.face()).FontSize(16).LineHeight(23.2/16).TextColor(k.InkSoft).Wrap().Width(480).Translate(0, -1)
 	})
 	prow(p.stage != nil && p.stage.kind == "words", 14+4+66+4, 18, func() { // .cd-pair-words: 22/1.5, 4 over and under
 		p5PairWordsLine(c, k, p.stage.words, 480)
 	})
 	prow(p.stage != nil && p.stage.kind == "words", 46.3, 26, func() {
 		ui.Box(c).Width(480).Height(20.3).Children(func() {
-			ui.Text(c, p5PageWaiting).Font(Serif).FontSize(14).LineHeight(20.3/14).TextColor(k.InkSoft).Wrap().Width(480).Translate(0, -1)
+			ui.Text(c, p5PageWaiting).Font(k.face()).FontSize(14).LineHeight(20.3/14).TextColor(k.InkSoft).Wrap().Width(480).Translate(0, -1)
 		})
 	})
 	// Now they are placed: the column's own top, each row rounded on its own.

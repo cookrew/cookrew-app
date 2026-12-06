@@ -130,8 +130,8 @@ func (s *Store) eventToastCard(c *ui.Context, k Ink, t *eventToast, showWs bool,
 	}
 	meta := eventMeta(metaOf)
 	// .spawn-toast in the ink: the card on its hairline (inset, so 11/13 in), radius 12, the lift.
-	card := ui.Row(c).Width(width).Padding(11, 13).Gap(10).AlignItems(ui.Start).Background(k.Card).Radius(12).InsetShadow(0, 0, 0, 1, k.Hair2).
-		Shadow(0, 1, 2, 0, ui.RGB(40, 30, 15).Alpha(.06)).Shadow(0, 10, 28, 0, ui.RGB(40, 30, 15).Alpha(.1)).
+	card := ui.Row(c).Width(width).Padding(11, 13).Gap(10).AlignItems(ui.Start).Background(k.Card).Radius(k.R(12)).InsetShadow(0, 0, 0, 1, k.Hair2).
+		Shadow(0, 1, 2, 0, ui.RGB(40, 30, 15).Alpha(.06)).Shadow(0, 10, 28, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(.1))).
 		Key(fmt.Sprint("toast-", t.key)).Label("Dismiss").OnClick(func() { s.dismissToast(t.key) })
 	if t.leaving {
 		card.Opacity(0.4)
@@ -156,7 +156,7 @@ func (s *Store) eventToastCard(c *ui.Context, k Ink, t *eventToast, showWs bool,
 			if kindFor(t.typ) != "" {
 				border = fg
 			}
-			ui.Box(c).Size(26, 26).Radius(13).InsetShadow(0, 0, 0, 1, border).Background(bg).Shrink(0).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			ui.Box(c).Size(26, 26).Radius(k.R(13)).InsetShadow(0, 0, 0, 1, border).Background(bg).Shrink(0).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 				CrGlyph(c, meta.Icon, fg, 13)
 			})
 		}
@@ -168,7 +168,7 @@ func (s *Store) eventToastCard(c *ui.Context, k Ink, t *eventToast, showWs bool,
 				ui.Text(c, toastLine(t)).Font(Mono).FontSize(13).FontWeight(600).TextColor(k.Ink).SingleLine().Shrink(1).MinWidth(0).Padding(0, 0, 2, 0) // the mono sits 1px low here
 				if t.count > 1 {
 					// .event-toast-count: the gold pill on the rule, 16 high.
-					ui.Box(c).Height(16).Padding(0, 8).Radius(8).Background(k.Gold).InsetShadow(0, 0, 0, 1, k.Rule).Justify(ui.Center).Shrink(0).Children(func() {
+					ui.Box(c).Height(16).Padding(0, 8).Radius(k.R(8)).Background(k.Gold).InsetShadow(0, 0, 0, 1, k.Rule).Justify(ui.Center).Shrink(0).Children(func() {
 						ui.Text(c, fmt.Sprint(t.count)).Font(Mono).FontSize(9).LetterSpacing(.36).TextColor(k.Ink).NoWrap()
 					})
 				}

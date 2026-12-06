@@ -73,7 +73,7 @@ func (s *Store) pinButton(c *ui.Context, k Ink, key, id, title string) ui.Elemen
 	if pinned {
 		label, tip, col = "Unpin "+title, "Take it out of the Agents view", k.Seal
 	}
-	return ui.Box(c.Key(key)).Size(22, 22).Radius(6).AlignItems(ui.Center).Justify(ui.Center).Label(label).Tooltip(tip).
+	return ui.Box(c.Key(key)).Size(22, 22).Radius(k.R(6)).AlignItems(ui.Center).Justify(ui.Center).Label(label).Tooltip(tip).
 		OnClick(func() { s.setPinned(id, !pinned) }).Children(func() {
 		pinGlyph(c, col, 14, pinned)
 	})

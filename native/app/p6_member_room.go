@@ -176,7 +176,7 @@ func (s *Store) p6MemberRoomView(c *ui.Context, k Ink, w, h float64) {
 		ui.Row(c).Absolute().Left(0).Top(0).Size(fw, 54).Padding(4, 10, 10, 10).Gap(12).AlignItems(ui.Center).Children(func() {
 			p6LookCorner(c, k, "‹", "Back to devices", 1, s.p6LeaveRoom).Height(28)
 			ui.Column(c).Gap(3).Children(func() {
-				ui.Text(c, agent).Font(Serif).FontSize(21).FontWeight(600).LetterSpacing(0.21).LineHeight(1.15).TextColor(k.Ink).NoWrap()
+				ui.Text(c, agent).Font(k.face()).FontSize(21).FontWeight(600).LetterSpacing(0.21).LineHeight(1.15).TextColor(k.Ink).NoWrap()
 				ui.Row(c).Gap(10).Children(func() {
 					for _, t := range []string{row.Workspace, "Room · @" + owner + "’s sandbox"} {
 						ui.Text(c, Caps(t)).Font(Mono).FontSize(10.5).LetterSpacing(1.05).LineHeight(1.2).TextColor(k.Muted).NoWrap().Translate(0, -3)
@@ -236,7 +236,7 @@ func (s *Store) p6MemberRoomView(c *ui.Context, k Ink, w, h float64) {
 		send := func() { s.p6MemberSend(key, row.DeviceID, closed) }
 		ui.Row(c).Absolute().Left(0).Top(fh-box).Size(half-1, box).Padding(9, 14, 12, 14).Gap(8).BorderWidth(1, 0, 0, 0).BorderColor(k.Hair2).Children(func() {
 			imeTextInputBase(c.Key("room-box-"+row.DeviceID), &m.draft).Label("Message the room").Placeholder(hint).PlaceholderColor(k.Muted).
-				Font(Mono).FontSize(12).TextColor(k.Ink).Background(k.Paper).Border(1, k.Hair2).Radius(3).Padding(6, 8).Height(30).Grow(1).
+				Font(Mono).FontSize(12).TextColor(k.Ink).Background(k.Paper).Border(1, k.Hair2).Radius(k.R(3)).Padding(6, 8).Height(30).Grow(1).
 				Disabled(closed).OnSubmit(send)
 			p6WsButton(c, k, "SEND", closed || m.busy || strings.TrimSpace(m.draft) == "", send)
 		})
@@ -255,7 +255,7 @@ func p6Text(m map[string]string, key string) *string {
 
 // p6WsButton is .cr-ws-cancel: 9 px mono tracked 0.08em in muted, a hair edge, 3 round, 6 10 in.
 func p6WsButton(c *ui.Context, k Ink, word string, disabled bool, click func()) ui.Element {
-	b := ui.Box(c).Height(30).Padding(0, 10).Radius(3).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Key("ws-btn-" + word).Label(word)
+	b := ui.Box(c).Height(30).Padding(0, 10).Radius(k.R(3)).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Key("ws-btn-" + word).Label(word)
 	if disabled {
 		b.Opacity(0.5)
 	} else {
@@ -271,7 +271,7 @@ func p6WsButton(c *ui.Context, k Ink, word string, disabled bool, click func()) 
 func (s *Store) p6RoomLine(c *ui.Context, k Ink, msg source.RoomMessage, inner float32) {
 	if msg.Author.Role == "agent" {
 		ui.Row(c).Gap(8).AlignItems(ui.Start).Children(func() {
-			ui.Box(c).Size(30, 30).Radius(15).Background(k.Paper).Border(1, k.Hair2)
+			ui.Box(c).Size(30, 30).Radius(k.R(15)).Background(k.Paper).Border(1, k.Hair2)
 			ui.Box(c).MaxWidth(inner-38-56).Padding(9, 12).Background(k.Paper).Border(1, k.Hair2).Radius(4, 16, 16, 16).Children(func() {
 				p1BodyLift(ui.Text(c, msg.Text).Font(Sans).FontSize(13.5).FixedLineHeight(20.25).TextColor(k.Ink).Wrap().MaxWidth(inner-38-56-26), 13.5, 20.25)
 			})
@@ -358,7 +358,7 @@ func (s *Store) p6MemberCards(c *ui.Context, k Ink, deviceID, owner string, w fl
 		}
 		for _, cd := range shown {
 			card := cd
-			ui.Column(c).Width(inner).Padding(10).Gap(6).Radius(8).Border(1, k.Hair2).Background(ui.RGBA(255, 255, 255, 0.6)).
+			ui.Column(c).Width(inner).Padding(10).Gap(6).Radius(k.R(8)).Border(1, k.Hair2).Background(ui.RGBA(255, 255, 255, 0.6)).
 				Label(card.Name + ", " + card.Kind).Children(func() {
 				about := "browser · " + shownOr(card.Title, card.URL)
 				if card.Kind == "note" {
@@ -432,7 +432,7 @@ func (s *Store) p6BrowserCard(c *ui.Context, k Ink, deviceID, owner string, card
 	if usable {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			imeTextInputBase(c.Key("room-url-"+card.ID), p6Text(m.addr, card.ID)).Label(card.Name+" address").Font(Mono).FontSize(12).
-				TextColor(k.Ink).Background(k.Paper).Border(1, k.Hair2).Radius(3).Padding(6, 8).Height(26).Grow(1).
+				TextColor(k.Ink).Background(k.Paper).Border(1, k.Hair2).Radius(k.R(3)).Padding(6, 8).Height(26).Grow(1).
 				OnSubmit(func() {
 					if u := strings.TrimSpace(m.addr[card.ID]); u != "" {
 						act(map[string]any{"kind": "navigate", "url": u})
@@ -443,7 +443,7 @@ func (s *Store) p6BrowserCard(c *ui.Context, k Ink, deviceID, owner string, card
 			}).Height(26)
 		})
 	}
-	ui.Box(c).Width(w).MinHeight(120).Radius(4).Border(1, k.Hair2).Background(ui.RGB(255, 255, 255)).Clip().ObserveInput(func(ev ui.InputEvent) {
+	ui.Box(c).Width(w).MinHeight(120).Radius(k.R(4)).Border(1, k.Hair2).Background(ui.RGB(255, 255, 255)).Clip().ObserveInput(func(ev ui.InputEvent) {
 		// A press on the picture is where on the page it landed, 0..1 of the picture (MemberCards · pressAt).
 		if !usable || ev.Kind != ui.InputPointerUp || ev.Button != 0 {
 			return
@@ -469,7 +469,7 @@ func (s *Store) p6BrowserCard(c *ui.Context, k Ink, deviceID, owner string, card
 	if usable {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			imeTextInputBase(c.Key("room-type-"+card.ID), p6Text(m.typed, card.ID)).Label("Type into "+card.Name).Placeholder("Type into the page…").
-				Font(Mono).FontSize(12).TextColor(k.Ink).Background(k.Paper).Border(1, k.Hair2).Radius(3).Padding(6, 8).Height(26).Grow(1)
+				Font(Mono).FontSize(12).TextColor(k.Ink).Background(k.Paper).Border(1, k.Hair2).Radius(k.R(3)).Padding(6, 8).Height(26).Grow(1)
 			p6WsButton(c, k, "TYPE", m.typed[card.ID] == "", func() {
 				act(map[string]any{"kind": "type", "text": m.typed[card.ID]})
 				m.typed[card.ID] = ""
@@ -533,7 +533,7 @@ func (s *Store) p6NoteCard(c *ui.Context, k Ink, deviceID, owner string, card so
 		return ui.Text(c, t).Font(Mono).FontSize(12).LineHeight(1.5).TextColor(k.Ink).Wrap().Width(w - 18)
 	}
 	if closed {
-		ui.Box(c).Width(w).MinHeight(60).Padding(8).Radius(4).Border(1, k.Hair2).Children(func() {
+		ui.Box(c).Width(w).MinHeight(60).Padding(8).Radius(k.R(4)).Border(1, k.Hair2).Children(func() {
 			if n.read {
 				text(n.content)
 			} else {
@@ -543,7 +543,7 @@ func (s *Store) p6NoteCard(c *ui.Context, k Ink, deviceID, owner string, card so
 	} else {
 		ui.Column(c).Width(w).Gap(6).AlignItems(ui.End).Children(func() {
 			imeTextAreaBase(c.Key("room-note-"+card.ID), &n.draft).Label(card.Name+", words").Placeholder("Write here…").PlaceholderColor(k.Muted).
-				Font(Mono).FontSize(12).LineHeight(1.5).TextColor(k.Ink).Padding(8).Border(1, k.Hair2).Radius(4).Size(w, 120).Disabled(!n.read)
+				Font(Mono).FontSize(12).LineHeight(1.5).TextColor(k.Ink).Padding(8).Border(1, k.Hair2).Radius(k.R(4)).Size(w, 120).Disabled(!n.read)
 			p6WsButton(c, k, "SAVE", n.busy || !n.read || n.draft == n.content, func() {
 				n.busy, n.said = true, ""
 				draft := n.draft

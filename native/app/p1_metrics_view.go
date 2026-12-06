@@ -126,7 +126,7 @@ func (s *Store) p1MetricsPanel(c *ui.Context, k Ink, m *p1Metrics, w, h float32)
 			// .tf-head: the search mark, the serif title, the count at the right, ✕.
 			ui.Row(c).Width(inner).Height(30).Gap(8).AlignItems(ui.Center).Children(func() {
 				CrGlyph(c, "search", k.Ink, 14)
-				ui.Text(c, "ACTIVITY").Font(Serif).FontSize(18).FontWeight(600).TextColor(k.Ink).NoWrap()
+				ui.Text(c, "ACTIVITY").Font(k.face()).FontSize(18).FontWeight(600).TextColor(k.Ink).NoWrap()
 				count := strconv.Itoa(len(events)) + " events"
 				if m.truncated {
 					count += " (capped)"

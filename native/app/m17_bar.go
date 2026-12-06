@@ -262,7 +262,7 @@ func (s *Store) waitCardLook(c *ui.Context, k Ink, a FleetAgent, v *waitView, ma
 				s.inkFace(c, FaceOf(a.ID, a.Harness, "waiting", a.Orch, "regular"), 36, "waiting")
 			}).Label("Open " + a.Name + " in full").OnClick(func() { s.m17BarClose(); s.openFull(a.ID) })
 			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(2).Children(func() {
-				ui.Text(c, a.Name).Font(Serif).FontSize(15).FontWeight(600).LineHeight(1.2).TextColor(k.Ink).SingleLine().Height(18).Translate(0, -2)
+				ui.Text(c, a.Name).Font(k.face()).FontSize(15).FontWeight(600).LineHeight(1.2).TextColor(k.Ink).SingleLine().Height(18).Translate(0, -2)
 				ui.Text(c, "NEEDS YOU").Font(Mono).FontSize(9.5).FontWeight(600).LetterSpacing(0.95).LineHeight(1.3).TextColor(k.Wait).NoWrap().Height(12.35).Translate(0, -1)
 			})
 			// ✓ and – just before the ×, as round as it (owner 12-05: read, later, close).

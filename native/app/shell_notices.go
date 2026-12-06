@@ -126,9 +126,9 @@ func (s *Store) takeBackDoor(slug string) {
 // noticeCard is .door-moved-card in the ink: the paper card on its hairline
 // (inset, so 11/13 in), radius 12, the lift; the glyph's disc 22 on the rule.
 func noticeCard(c *ui.Context, k Ink, glyph string, width float32, body func()) {
-	ui.Row(c).Width(width).Padding(11, 13).Gap(10).AlignItems(ui.Start).Background(k.Card).Radius(12).InsetShadow(0, 0, 0, 1, k.Hair2).
+	ui.Row(c).Width(width).Padding(11, 13).Gap(10).AlignItems(ui.Start).Background(k.Card).Radius(k.R(12)).InsetShadow(0, 0, 0, 1, k.Hair2).
 		Shadow(0, 1, 2, 0, ui.RGB(40, 30, 15).Alpha(.06)).Shadow(0, 10, 28, 0, ui.RGB(40, 30, 15).Alpha(.1)).Label("alert").Children(func() {
-		ui.Box(c).Size(22, 22).Radius(11).Background(k.GoldSoft).InsetShadow(0, 0, 0, 1, k.Rule).Shrink(0).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		ui.Box(c).Size(22, 22).Radius(k.R(11)).Background(k.GoldSoft).InsetShadow(0, 0, 0, 1, k.Rule).Shrink(0).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			ui.Text(c, glyph).FontSize(11).TextColor(k.Ink).NoWrap()
 		})
 		ui.Column(c).Width(width - 26 - 22 - 10).Gap(7).Children(body)
@@ -201,7 +201,7 @@ func (s *Store) crashPanel(c *ui.Context, k Ink, w, h float32) {
 // edge, 13.33px Arial in black, 1/6 in — the boundary styles none of its own.
 func crashButton(c *ui.Context, k Ink, label string, click func()) {
 	_ = k
-	ui.Box(c).Height(21).Padding(0, 7).Radius(3).Background(ui.RGB(239, 239, 239)).InsetShadow(0, 0, 0, 1, ui.RGB(169, 169, 169)).
+	ui.Box(c).Height(21).Padding(0, 7).Radius(k.R(3)).Background(ui.RGB(239, 239, 239)).InsetShadow(0, 0, 0, 1, ui.RGB(169, 169, 169)).
 		AlignItems(ui.Center).Justify(ui.Center).Label(label).OnClick(click).Children(func() {
 		ui.Text(c, label).Font("Arial, Helvetica, sans-serif").FontSize(13.333).TextColor(ui.RGB(0, 0, 0)).NoWrap()
 	})

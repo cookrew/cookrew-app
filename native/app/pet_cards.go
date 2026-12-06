@@ -222,7 +222,7 @@ func (s *Store) itemPetCard(c *ui.Context, k Ink, it itemFace, crew map[string]F
 	}
 	if len(users) > 0 {
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "used by").Font(Serif).FontSize(11.5).Italic().TextColor(k.Muted)
+			ui.Text(c, "used by").Font(k.face()).FontSize(11.5).Italic().TextColor(k.Muted)
 			for _, u := range users[:min(4, len(users))] {
 				ui.Row(c).Gap(4).AlignItems(ui.Center).Label("Open " + u.Name).Tooltip("Open " + u.Name).OnClick(func() { onAgent(u.ID) }).Children(func() {
 					s.inkFace(c, FaceOf(u.ID, HarnessOf(u.Harness), InkStatus(u.Phase), u.Orch, "small"), 20, InkStatus(u.Phase))

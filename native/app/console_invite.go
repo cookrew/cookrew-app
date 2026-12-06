@@ -244,11 +244,11 @@ func p5InviteView(c *ui.Context, k Ink, state p5InviteState, signedIn, signing b
 		leadH float32 = 23.2 // 16/1.45
 	)
 	text := func(line string, size, height float32, color ui.Color) ui.Element {
-		return ui.Text(c, line).Font(Serif).FontSize(size).FixedLineHeight(height).TextColor(color).Wrap()
+		return ui.Text(c, line).Font(k.face()).FontSize(size).FixedLineHeight(height).TextColor(color).Wrap()
 	}
 	mark := func() {
 		ui.Column(c).Width(480).Height(37.4).Children(func() {
-			ui.Text(c, "Cookrew").Font(Serif).FontSize(34).FontWeight(600).LetterSpacing(.34).FixedLineHeight(37.4).
+			ui.Text(c, "Cookrew").Font(k.face()).FontSize(34).FontWeight(600).LetterSpacing(.34).FixedLineHeight(37.4).
 				TextColor(k.Ink).NoWrap().Height(37.4).Translate(0, -6)
 		})
 	}
@@ -310,9 +310,9 @@ func p5InviteView(c *ui.Context, k Ink, state p5InviteState, signedIn, signing b
 					}
 				})
 				waysLine(func() {
-					ui.Text(c, "New here?").Font(Serif).FontSize(14).FixedLineHeight(lineH).TextColor(k.InkSoft)
+					ui.Text(c, "New here?").Font(k.face()).FontSize(14).FixedLineHeight(lineH).TextColor(k.InkSoft)
 					cdQuiet(c, k, "Create an account", signing, create)
-					ui.Text(c, "— you come back to this page.").Font(Serif).FontSize(14).FixedLineHeight(lineH).TextColor(k.InkSoft)
+					ui.Text(c, "— you come back to this page.").Font(k.face()).FontSize(14).FixedLineHeight(lineH).TextColor(k.InkSoft)
 				})
 			case "preview", "already":
 				action := "Join"
@@ -332,8 +332,8 @@ func p5InviteView(c *ui.Context, k Ink, state p5InviteState, signedIn, signing b
 				}
 				gate(roomH, "The room", func() {
 					ui.Row(c).Wrap().GapX(4).AlignItems(ui.Center).Height(lineH).Children(func() {
-						ui.Text(c, state.room.Workspace).Font(Serif).FontSize(14).FontWeight(700).FixedLineHeight(lineH).TextColor(k.Ink)
-						ui.Text(c, "· @"+state.room.Account+"’s sandbox").Font(Serif).FontSize(14).FixedLineHeight(lineH).TextColor(k.Ink)
+						ui.Text(c, state.room.Workspace).Font(k.face()).FontSize(14).FontWeight(700).FixedLineHeight(lineH).TextColor(k.Ink)
+						ui.Text(c, "· @"+state.room.Account+"’s sandbox").Font(k.face()).FontSize(14).FixedLineHeight(lineH).TextColor(k.Ink)
 						p5InviteRoomTag(c, k)
 					})
 					ui.Box(c).Height(lineH).Children(func() {
@@ -381,6 +381,6 @@ func p5InviteView(c *ui.Context, k Ink, state p5InviteState, signedIn, signing b
 func p5InviteRoomTag(c *ui.Context, k Ink) {
 	ui.Box(c).Margin(4, 0, 0, 8).Padding(1, 6).Height(17).Radius(999).InsetShadow(0, 0, 0, 1, k.Hair2).
 		AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-		ui.Text(c, "ROOM").Font(Serif).FontSize(10).FontWeight(500).FixedLineHeight(15).TextColor(k.InkSoft).LetterSpacing(.5)
+		ui.Text(c, "ROOM").Font(k.face()).FontSize(10).FontWeight(500).FixedLineHeight(15).TextColor(k.InkSoft).LetterSpacing(.5)
 	})
 }

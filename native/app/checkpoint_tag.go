@@ -105,7 +105,7 @@ func (s *Store) checkpointTag(c *ui.Context, k Ink, m *chatModel, w, top, h floa
 	// whole-pixel grid they land where Chrome draws them.
 	ui.Column(c).Absolute().Top(y).Left(w-tagRight-tw).Width(tw).Opacity(opacity).Translate(0, half).Key("ckpt-tag").Children(func() {
 		r := ui.Row(c).Width(tw).Height(tagRowH).Padding(7, 14, 7, 12).Gap(10).AlignItems(ui.Center).Justify(ui.End).
-			Background(k.GoldSoft).Radius(6).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 2, 8, 0, ui.RGBA(40, 30, 15, 26.0/255)).
+			Background(k.GoldSoft).Radius(k.R(6)).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 2, 8, 0, ui.RGBA(40, 30, 15, 26.0/255)).
 			Label("Checkpoint " + itoa(row.Index)).Children(func() {
 			if row.Compacted {
 				ui.Text(c, "COMPACTED").Font(Mono).FontSize(7.5).LetterSpacing(0.6).TextColor(k.Dim).NoWrap()
@@ -124,7 +124,7 @@ func (s *Store) checkpointTag(c *ui.Context, k Ink, m *chatModel, w, top, h floa
 			})
 			// The active row's amber edge, and its progress line (styles.css · ::after, .cr-ckpt-prog).
 			ui.Box(c).Absolute().Right(0).Top(0).Size(3, tagRowH).Background(k.Gold).Radius(0, 6, 6, 0)
-			ui.Box(c).Absolute().Left(12).Right(38).Bottom(3).Height(2).Background(k.Gold).Radius(2)
+			ui.Box(c).Absolute().Left(12).Right(38).Bottom(3).Height(2).Background(k.Gold).Radius(k.R(2))
 		})
 		if row.RolledBack {
 			r.Opacity(0.85)

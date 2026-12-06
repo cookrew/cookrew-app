@@ -64,7 +64,7 @@ func (s *Store) workspaceMoreMenu(c *ui.Context, k Ink, w, h float32) {
 	width := min(max(250, 48+sh.moreWidest), w-16)
 	sh.moreWidest = 0
 	ui.Box(c).Absolute().Left(0).Top(0).Size(w, h).ZIndex(100).OnClick(func() { s.moreOpen = false }).Children(func() {
-		ui.Column(c).Absolute().Top(44).Right(16).Width(width).Padding(4).Background(k.Card).Radius(12).
+		ui.Column(c).Absolute().Top(44).Right(16).Width(width).Padding(4).Background(k.Card).Radius(k.R(12)).
 			Border(1, k.Hair2).Shadow(0, 10, 28, 0, k.Shadow).OnClick(func() {}).Children(func() {
 			busy, total := s.moreCounts()
 			ui.Row(c).FillWidth().Padding(7, 8, 8, 8).Gap(8).AlignItems(ui.Center).Children(func() {
@@ -75,7 +75,7 @@ func (s *Store) workspaceMoreMenu(c *ui.Context, k Ink, w, h float32) {
 				s.inkFace(c, FaceOf("cookrew", "", InkStatus(phase), false, "mini"), 14, InkStatus(phase))
 				ui.Text(c, fmt.Sprintf("%d/%d WORKING", busy, total)).Font(Mono).FontSize(10).LetterSpacing(1).TextColor(k.InkSoft).NoWrap()
 				if s.shell.demo {
-					ui.Box(c).Size(21, 17).Padding(2, 4).Radius(4).Background(k.VioletSoft).Label("Demo data").Children(func() {
+					ui.Box(c).Size(21, 17).Padding(2, 4).Radius(k.R(4)).Background(k.VioletSoft).Label("Demo data").Children(func() {
 						CrGlyph(c, "demo", k.Ink, 11)
 					})
 				}
@@ -103,7 +103,7 @@ func (s *Store) workspaceMoreMenu(c *ui.Context, k Ink, w, h float32) {
 					case "offline":
 						lamp = k.Wait
 					}
-					ui.Box(c).Size(8, 8).Radius(4).Background(lamp).Border(1, k.Rule)
+					ui.Box(c).Size(8, 8).Radius(k.R(4)).Background(lamp).Border(1, k.Rule)
 				})
 			} else {
 				// Rows that come and go with a read keep their place (steady.go).
@@ -340,6 +340,6 @@ func (s *Store) moreButtonLabel() string {
 // moreUpdateDot is .cr-more-btn.update::after: a found release, on the button.
 func (s *Store) moreUpdateDot(c *ui.Context, k Ink) {
 	if u := s.shell.update; u != nil && u.Available != nil {
-		ui.Box(c).Absolute().Top(3).Right(3).Size(7, 7).Radius(3.5).Background(k.Wait)
+		ui.Box(c).Absolute().Top(3).Right(3).Size(7, 7).Radius(k.R(3.5)).Background(k.Wait)
 	}
 }

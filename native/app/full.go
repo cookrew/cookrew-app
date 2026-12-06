@@ -98,15 +98,26 @@ func (s *Store) stageFull(c *ui.Context, k Ink, w, h float64) {
 // agentSheet is the agent's own sheet: its head, its body and its artifacts.
 func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, sw, sh float64) {
 	f := func(v float64) float32 { return float32(v) }
-	// The sheet: paper, or glass on a skin whose sheet is glass (skin_glass.go).
+	// The sheet: paper, glass, or the flat POI monitor frame.
 	sheet := ui.Box(c).Size(f(sw), f(sh))
-	gl := skinGlassOf(s.pageSkin())
-	if gl != nil {
-		sheet = glassSheet(sheet, gl, k)
+	skin := s.pageSkin()
+	gl, poi := skinGlassOf(skin), skin == "poi"
+	head, faceFont, titleInk, bodyRadius := k, Serif, k.Ink, float32(12)
+	if poi {
+		sheet = poiFrame(sheet, k)
+		head, faceFont, titleInk, bodyRadius = InkOf("poi", true), k.Face, k.Gold, 0
 	} else {
-		sheet = sheet.Background(k.Card).Radius(16)
+		if gl != nil {
+			sheet = glassSheet(sheet, gl, k)
+		} else {
+			sheet = sheet.Background(k.Card).Radius(k.R(16))
+		}
+		sheet = sheet.InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 14, 40, 0, k.shadow(k.Shadow))
 	}
-	At(sheet.InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 14, 40, 0, k.Shadow).Children(func() {
+	At(sheet.Children(func() {
+		if poi {
+			poiHead(c, k, f(sw), 65)
+		}
 		// Under the head, the grip a drag pages the deck by (use-deck-swipe.ts · MOUSE_FROM .zv-fv-head).
 		s.p1DeckGrip(c, a.ID, f(sw), 65)
 		// Its head: face, name and state, the tools, and the ×.
@@ -121,18 +132,20 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 		}
 		At(who.Children(func() {
 			// The head's name renames in place (NameHost · menu: ⋯ → Rename lands here too).
-			s.nameHostWith(c, k, nameAtFull, a.ID, a.Name, nameLook{Serif, 21, 600, k.Ink, f(sw - 73 - 260)}, nil, func(shown string) ui.Element {
-				return ui.Text(c, shown).Font(Serif).FontSize(21).FontWeight(600).LetterSpacing(0.21).LineHeight(1.15).TextColor(k.Ink).SingleLine().Width(f(sw - 73 - 260))
+			s.nameHostWith(c, head, nameAtFull, a.ID, a.Name, nameLook{faceFont, 21, 600, titleInk, f(sw - 73 - 260)}, nil, func(shown string) ui.Element {
+				return ui.Text(c, shown).Font(faceFont).FontSize(21).FontWeight(600).LetterSpacing(0.21).LineHeight(1.15).TextColor(titleInk).SingleLine().Width(f(sw - 73 - 260))
 			})
-			s.stateWord(c, k, a, status)
+			s.stateWord(c, head, a, status)
 		}), 73, 10)
-		s.fullTools(c, k, a, sw)
-		At(ui.Box(c).Size(22, 22).Radius(11).Background(k.Card).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			ui.Text(c, "×").Font(Mono).FontSize(14).TextColor(k.Muted)
+		s.fullTools(c, head, a, sw)
+		At(ui.Box(c).Size(22, 22).Radius(min(11, bodyRadius)).Background(head.Card).Border(1, head.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			ui.Text(c, "×").Font(Mono).FontSize(14).TextColor(head.Muted)
 		}), sw-31, 9).Key("full-del").Label("Remove " + a.Name).OnClick(func() { s.closing, s.closeErr = a.ID, "" })
 
 		// full-views.css · .zv-fv-head's border-bottom: a hairline at the head's foot (y 65 of the sheet).
-		At(ui.Box(c).Size(f(sw), 1).Background(k.Hair).PassThrough(), 0, 65)
+		if !poi {
+			At(ui.Box(c).Size(f(sw), 1).Background(k.Hair).PassThrough(), 0, 65)
+		}
 
 		// Its body: the transcript (chat, log) or the agent's own terminal (live).
 		look := s.lookOf(a)
@@ -142,7 +155,7 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 		bodyY := 66.0
 		// The paste key's note, in the live look (p2_clip_note.go): over everything else in the body.
 		if note := s.p2ClipOf(a.ID); note != "" && look == LookLive {
-			At(s.p2ClipLine(c, k, note, bw).Radius(12, 12, 0, 0), 7, bodyY)
+			At(s.p2ClipLine(c, k, note, bw).Radius(k.R(12)), 7, bodyY)
 			bodyY += p2ClipH
 			bh -= p2ClipH
 		}
@@ -158,7 +171,7 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 		}
 		// Files dragged over the body show the drop hint over all of it, and a drop attaches them
 		// (p2_drop_hint.go). dropHeld stands in for a drag held over it (the Tester only drops).
-		body := ui.Box(c).Size(bw, bh).Radius(12).Clip()
+		body := ui.Box(c).Size(bw, bh).Radius(bodyRadius).Clip()
 		served := s.p2ServedOf(a.ID) != nil
 		over := body.FileDragOver() || s.deep.dropHeld
 		if files := body.DroppedFiles(); files != nil && !served {
@@ -214,8 +227,13 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 			// under the cells, painted by the box under the (transparent) terminal (p2_term_ground.go).
 			// On glass the pane paints no ground: the terminal's words sit on the sheet's glass.
 			pane := ui.Box(c).Size(bw, gh).Clip()
+			around := k.Card
+			if poi {
+				around = TermTheme(skin, k.Dark).Background
+				pane = pane.Background(around)
+			}
 			if g, ok := t.Scr.(p2Grounded); ok && gl == nil {
-				pane.Draw(func(p *ui.Painter, r ui.Rect) { g.Ground(p, r, k.Card) })
+				pane.Draw(func(p *ui.Painter, r ui.Rect) { g.Ground(p, r, around) })
 			}
 			pane.Children(func() { t.Scr.View(c.Key("term-"+a.ID), a.Name+"'s terminal") })
 		}), 7, bodyY)
@@ -234,12 +252,12 @@ func (s *Store) fullWhere(c *ui.Context, k Ink, crew []FleetAgent, w, h, sh floa
 	a, _ := s.fullAgent()
 
 	// Where it was opened from, at the top (zoom.css · .zv-controls at the full stop).
-	At(ui.Row(c).Height(36).Padding(4, 14, 4, 4).Gap(8).AlignItems(ui.Center).Radius(999).Background(k.Card).Opacity(0.9).
-		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 8, 24, 0, k.ShadowSm).Children(func() {
-		ui.Box(c).Size(28, 28).Radius(14).Background(k.Paper).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			ui.Text(c, "‹").Font(Serif).FontSize(20).FontWeight(600).TextColor(k.Ink).LineHeight(1)
+	At(ui.Row(c).Height(36).Padding(4, 14, 4, 4).Gap(8).AlignItems(ui.Center).Radius(k.R(999)).Background(k.Card).Opacity(0.9).
+		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 8, 24, 0, k.shadow(k.ShadowSm)).Children(func() {
+		ui.Box(c).Size(28, 28).Radius(k.R(14)).Background(k.Paper).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			ui.Text(c, "‹").Font(k.face()).FontSize(20).FontWeight(600).TextColor(k.Ink).LineHeight(1)
 		}).Key("full-back").Label("Back to agents").OnClick(func() { s.openFull("") })
-		ui.Text(c, "agents").Font(Serif).FontSize(12).Italic().TextColor(k.InkSoft)
+		ui.Text(c, "agents").Font(k.face()).FontSize(12).Italic().TextColor(k.InkSoft)
 	}), w/2-52.4, 10).Key("full-where")
 
 	// The pager: a pip for each agent, the one in front a pill.
@@ -276,7 +294,7 @@ func (s *Store) fullTools(c *ui.Context, k Ink, a *FleetAgent, sw float64) {
 			case LookLive:
 				fg, ring = k.Seal, k.Seal
 			}
-			ui.Box(c).Size(48, 28).Radius(6).Background(bg).InsetShadow(0, 0, 0, 1, ring).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			ui.Box(c).Size(48, 28).Radius(k.R(6)).Background(bg).InsetShadow(0, 0, 0, 1, ring).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 				ui.Text(c, lookLabel[look]).Font(Mono).FontSize(10).LetterSpacing(1.4).TextColor(fg)
 			}).Key("full-look").Label("Showing " + look + " — switch to " + nextLook(look)).OnClick(func() { s.look = nextLook(look) })
 		}
@@ -296,7 +314,7 @@ func (s *Store) fullPager(c *ui.Context, k Ink, crew []FleetAgent, w, y float64)
 	// ends (disabled at .35) rather than wrap.
 	arrow := func(glyph, label string, d int) {
 		off := at+d < 0 || at+d > len(deck)-1
-		b := ui.Box(c).Size(24, 22).Radius(7).Background(k.Card).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		b := ui.Box(c).Size(24, 22).Radius(k.R(7)).Background(k.Card).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			ui.Text(c, glyph).Font(Mono).FontSize(13).TextColor(k.Ink)
 		}).Key("pager-" + label).Label(label)
 		if off {
@@ -316,7 +334,7 @@ func (s *Store) fullPager(c *ui.Context, k Ink, crew []FleetAgent, w, y float64)
 	}
 	At(ui.Row(c).Height(30).Gap(6).AlignItems(ui.Center).Children(func() {
 		arrow("‹", "Previous", -1)
-		ui.Row(c).Height(24).Padding(0, 4).Radius(13).Background(k.Ink.Alpha(0.1)).Children(func() {
+		ui.Row(c).Height(24).Padding(0, 4).Radius(k.R(13)).Background(k.Ink.Alpha(0.1)).Children(func() {
 			for i, card := range deck {
 				if card.kind == "sub" {
 					s.subBead(c, k, deck, i, i == at)
@@ -348,19 +366,19 @@ func (s *Store) fullPager(c *ui.Context, k Ink, crew []FleetAgent, w, y float64)
 					dot.Draw(func(p *ui.Painter, d ui.Rect) {
 						switch {
 						case on:
-							p.Fill(d, k.Ink, 4)
+							p.Fill(d, k.Ink, k.RF(4))
 						case st == "waiting" || st == "failed":
-							p.Fill(d, k.Wait, 4)
+							p.Fill(d, k.Wait, k.RF(4))
 						case st == "done":
-							p.Fill(d, k.Seal, 4)
+							p.Fill(d, k.Seal, k.RF(4))
 						case st == "monitoring":
-							p.Stroke(d, k.Watch, 4, 1.5) // .cr-deck-pip.agent.monitoring: the watch's teal ring
+							p.Stroke(d, k.Watch, k.RF(4), 1.5) // .cr-deck-pip.agent.monitoring: the watch's teal ring
 						case st == "working":
 							p.FillConicGradient(d, ui.ConicGradient{Stops: []ui.GradientStop{{Color: k.Wait, At: 0}, {Color: k.Wait, At: 1.0 / 3}, {Color: ui.Transparent, At: 1.0 / 3}, {Color: ui.Transparent, At: 1}}}, 4)
-							p.Stroke(d, k.Card, 4, 4) // inset 0 0 0 4px card (MyGo strokes inside the rect, as box-shadow inset does)
-							p.Stroke(d, k.Muted, 4, 1.5)
+							p.Stroke(d, k.Card, k.RF(4), 4) // inset 0 0 0 4px card (MyGo strokes inside the rect, as box-shadow inset does)
+							p.Stroke(d, k.Muted, k.RF(4), 1.5)
 						default:
-							p.Stroke(d, k.Muted, 4, 1.5)
+							p.Stroke(d, k.Muted, k.RF(4), 1.5)
 						}
 					})
 				})

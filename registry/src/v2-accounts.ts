@@ -30,7 +30,7 @@ import type { MachineProfile } from '../../src/shared/fleet'
 import type { HostedMark } from '../../src/shared/cloud'
 import { BAD, readAppVersion, readProfile } from './v2-fleet'
 import type { ProviderId, VerifiedEmail } from '../../src/shared/oauth'
-import { isSkinId, type SkinId } from '../../src/shared/skins'
+import { isAccountSkinId, type SkinId } from '../../src/shared/skins'
 
 /**
  * IDENTITY v2 — THE ACCOUNT STORE.
@@ -1525,7 +1525,7 @@ export class V2Accounts {
     let skin = account.skin ?? null
     if (input.skin !== undefined) {
       if (input.skin === null) skin = null
-      else if (!isSkinId(input.skin)) return { ok: false, reason: 'bad_profile' }
+      else if (!isAccountSkinId(input.skin)) return { ok: false, reason: 'bad_profile' }
       else skin = input.skin
     }
     this.replace({ ...account, displayName, avatar, skin })

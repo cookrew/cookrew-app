@@ -31,7 +31,7 @@ func (s *Store) p6PhoneHeader(c *ui.Context, k Ink, w float32) {
 			btn = k.Ink
 		}
 		sep := func() {
-			ui.Text(c, "/").Font(Serif).FontSize(13).TextColor(k.Dim).Width(10.1).TextAlign(ui.Center)
+			ui.Text(c, "/").Font(k.face()).FontSize(13).TextColor(k.Dim).Width(10.1).TextAlign(ui.Center)
 		}
 		if !s.p6PhoneFullRoute(c, k) {
 			At(ui.Row(c).Height(25).AlignItems(ui.Center).Children(func() {
@@ -46,7 +46,7 @@ func (s *Store) p6PhoneHeader(c *ui.Context, k Ink, w float32) {
 				agent, _ := s.fullAgent()
 				step := ui.Row(c).Height(25).Padding(0, 4).Gap(4).AlignItems(ui.Center).Radius(6).Children(func() {
 					ui.Text(c, iconOf(ws)).FontSize(11).Width(14.1).NoWrap()
-					ui.Text(c, ws.Name).Font(Serif).FontSize(13).FontWeight(600).LetterSpacing(0.065).TextColor(k.Ink).NoWrap()
+					ui.Text(c, ws.Name).Font(k.face()).FontSize(13).FontWeight(600).LetterSpacing(0.065).TextColor(k.Ink).NoWrap()
 				}).Key("route-workspace").OnClick(func() { s.goStop(StopWorkspaces) })
 				if agent == nil {
 					step.Background(k.Paper2).Border(1, k.Hair2)
@@ -55,8 +55,8 @@ func (s *Store) p6PhoneHeader(c *ui.Context, k Ink, w float32) {
 				step.Border(1, ui.Color{})
 				sep()
 				ui.Row(c).Height(25).Padding(0, 4).Gap(4).AlignItems(ui.Center).Background(k.Card).Radius(6).Border(1, k.Hair2).Children(func() {
-					Glyph(c, "agent", k.Ink, 12)
-					ui.Text(c, agent.Name).Font(Serif).FontSize(13).FontWeight(600).LetterSpacing(0.065).TextColor(k.Ink).NoWrap()
+					k.Glyph(c, "agent", k.Ink, 12)
+					ui.Text(c, agent.Name).Font(k.face()).FontSize(13).FontWeight(600).LetterSpacing(0.065).TextColor(k.Ink).NoWrap()
 				}).Key("route-agent")
 			}), 40, 11.5+float64(dy))
 		}
@@ -124,7 +124,7 @@ func (s *Store) p6PhoneFullRoute(c *ui.Context, k Ink) bool {
 		})
 		// MyGo's line boxes for these two stand lower than Chrome's: the pair is lifted back.
 		ui.Column(c).Margin(-3, 0, 0, 0).Children(func() {
-			ui.Text(c, ws.Name).Font(Serif).FontSize(13).FontWeight(600).LineHeight(1.05).TextColor(k.Ink).SingleLine().MaxWidth(220).Height(13.65)
+			ui.Text(c, ws.Name).Font(k.face()).FontSize(13).FontWeight(600).LineHeight(1.05).TextColor(k.Ink).SingleLine().MaxWidth(220).Height(13.65)
 			ui.Text(c, Caps(fmt.Sprintf("%d %s", count, what))).Font(Mono).FontSize(10).LineHeight(1.1).LetterSpacing(1).TextColor(k.Muted).NoWrap().Height(11)
 		})
 	}), 40, 9) // measured against Chrome with the bar at 51

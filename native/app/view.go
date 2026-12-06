@@ -34,7 +34,11 @@ func (s *Store) viewSized(c *ui.Context, ww, wh float32) {
 	}
 	s.noteRecent()
 	// Every press in the window passes the root on its way (press_hold.go).
-	ui.Box(c).Size(ww, wh).Background(k.Paper).ObserveInput(func(ev ui.InputEvent) { s.noteUserInput(ev); s.pressWatch(ev) }).Children(func() {
+	root := ui.Box(c).Size(ww, wh).Background(k.Paper)
+	if k.VI != nil && k.VI.Chrome.Terminal == "glass" {
+		root = root.Background(ui.Transparent) // the window's material shows the desktop
+	}
+	root.ObserveInput(func(ev ui.InputEvent) { s.noteUserInput(ev); s.pressWatch(ev) }).Children(func() {
 		if s.shell.crash != nil {
 			s.crashPanel(c, k, ww, wh)
 			return
@@ -139,13 +143,16 @@ func (s *Store) window(c *ui.Context, k Ink, ww, wh float32) {
 		ui.Column(c.Key("window-content")).Fill().Children(func() {
 			s.header(c, k, ww)
 			ui.Box(c).FillWidth().Grow(1).Clip().Children(func() {
-				ui.Box(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) {
-					p.Image(Grain(int(r.W+0.5), int(r.H+0.5), p.Scale(), k.Paper, k.Grain), r, ui.FillBox)
-					// The skin's texture over the paper (skin_ground.go).
-					if tex := SkinGround(s.Skin, k.Dark, r.W, r.H, p.Scale(), float64(max(ww, wh)), s.groundReady); tex != nil {
-						p.Image(tex, r, ui.FillBox)
-					}
-				})
+				// Glass draws no paper: the window's material is the ground.
+				if k.VI == nil || k.VI.Chrome.Terminal != "glass" {
+					ui.Box(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) {
+						p.Image(Grain(int(r.W+0.5), int(r.H+0.5), p.Scale(), k.Paper, k.Grain), r, ui.FillBox)
+						// The skin's texture over the paper (skin_ground.go).
+						if tex := SkinGround(s.Skin, k.Dark, r.W, r.H, p.Scale(), float64(max(ww, wh)), s.groundReady); tex != nil {
+							p.Image(tex, r, ui.FillBox)
+						}
+					})
+				}
 				s.stage(c, k, float64(ww), float64(wh-s.headH()))
 			})
 		})
@@ -217,7 +224,7 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 			}
 			// first-run.css · .fr-back: centred under the bar.
 			tw, _ := c.MeasureText(0, ui.Span{Text: "Back to getting started", Font: Mono, Size: 12})
-			ui.Box(c).Absolute().Left(float32(w)/2-tw/2-16).Top(7).Height(32).Padding(0, 16).Radius(999).Background(k.Card).
+			ui.Box(c).Absolute().Left(float32(w)/2-tw/2-16).Top(7).Height(32).Padding(0, 16).Radius(k.R(999)).Background(k.Card).
 				Shadow(0, 4, 12, 0, k.ShadowSm).AlignItems(ui.Center).ZIndex(50).Label("Back to getting started").
 				OnClick(func() { s.first.away = false }).Children(func() {
 				ui.Text(c, "Back to getting started").Font(Mono).FontSize(12).TextColor(k.Ink).NoWrap()
@@ -281,7 +288,7 @@ func (s *Store) viewTools(c *ui.Context, k Ink) {
 		door := func() ui.Element {
 			// zoom.css · .zv-new-workspace: 32 high, 4 12 round, 6 between, the hairline
 			// inside and the 0 6 18 shadow; 12 px mono; the mark is a full-width ＋.
-			return ui.Row(c).Height(32).Padding(0, 12).Gap(6).AlignItems(ui.Center).Radius(999).
+			return ui.Row(c).Height(32).Padding(0, 12).Gap(6).AlignItems(ui.Center).Radius(k.R(999)).
 				Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 6, 18, 0, k.Shadow).Children(func() {
 				ui.Text(c, "＋").Font(Mono).FontSize(12).TextColor(k.Ink).Padding(0, 0, 1, 0)
 				ui.Text(c, "New workspace").Font(Mono).FontSize(12).TextColor(k.Ink).Padding(0, 0, 1, 0)

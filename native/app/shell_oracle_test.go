@@ -169,7 +169,7 @@ func TestShellMatchesRenderer(t *testing.T) {
 		lights = append(lights, []string{l, foldLightNames[l]})
 	}
 	add("foldLights", lights)
-	for _, id := range []string{"ink", "broadsheet", "phosphor", "neon", "blueprint", "sakura", "shanshui", "celadon", "dunhuang", "dusk", "aurora", "obsidian", "glass", "riso", "root", "nope", ""} {
+	for _, id := range []string{"ink", "broadsheet", "phosphor", "neon", "blueprint", "sakura", "shanshui", "celadon", "dunhuang", "dusk", "aurora", "obsidian", "glass", "poi", "riso", "root", "nope", ""} {
 		add("skinName", skinName(id), id)
 	}
 	// The old-login sentence, in this machine's zone.

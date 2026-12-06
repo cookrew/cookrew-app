@@ -224,10 +224,16 @@ func (s *Store) p6Bar(c *ui.Context, k Ink) {
 
 	stop := func(label string, stop Stop, w float32) {
 		bg, fg := ui.Transparent, k.InkSoft
+		if k.darkStrip() {
+			fg = k.Paper
+		}
 		if s.stop == stop {
 			bg, fg = k.Ink, k.Paper
+			if k.darkStrip() {
+				bg, fg = k.Gold, k.OnGold
+			}
 		}
-		ui.Box(c).Width(w).Height(28).AlignItems(ui.Center).Justify(ui.Center).Background(bg).Radius(999).Children(func() {
+		ui.Box(c).Width(w).Height(28).AlignItems(ui.Center).Justify(ui.Center).Background(bg).Radius(k.R(999)).Children(func() {
 			// MyGo sets JetBrains Mono a pixel below Chrome: 2 under it lifts it back.
 			ui.Text(c, Caps(label)).Font(Mono).FontSize(10).LetterSpacing(0.8).TextColor(fg).NoWrap().Padding(0, 0, 2, 0)
 		}).Key("stop-" + label).Label(label).OnClick(func() { s.goStop(stop) })
@@ -238,7 +244,7 @@ func (s *Store) p6Bar(c *ui.Context, k Ink) {
 		// The two groups, in one outline 1 px off them (outline-offset: 1px), under the faces: a coin
 		// at a face's foot (and its 1.5 of paper) covers it there (ZIndex -1; it was drawn over them).
 		ui.Row(c).Margin(0, 0, 0, 6).Height(28).Gap(2).AlignItems(ui.Center).Children(func() {
-			ui.Box(c).Absolute().Left(-2).Top(-2).Right(-2).Bottom(-2).Radius(999).Border(1, k.Hair2).HitTest(p6NoHit).ZIndex(-1)
+			ui.Box(c).Absolute().Left(-2).Top(-2).Right(-2).Bottom(-2).Radius(k.R(999)).Border(1, k.Hair2).HitTest(p6NoHit).ZIndex(-1)
 			s.p6Group(c, k, "artifacts", StopArtifacts, itemsW, iEnd-iStart, iMore, iMoreLabel, func() { s.p6.itemPage++ }, func() {
 				s.m17ArtifactFaces(c, k, items, ritems, iStart, iEnd)
 			})
@@ -254,10 +260,16 @@ func (s *Store) p6Bar(c *ui.Context, k Ink) {
 func (s *Store) p6Group(c *ui.Context, k Ink, label string, stop Stop, w float32, n int, more, moreLabel string, turn func(), faces func()) {
 	lit := s.stop == stop
 	bg, fg := ui.Transparent, k.InkSoft
+	if k.darkStrip() {
+		fg = k.Paper
+	}
 	if lit {
 		bg, fg = k.Ink, k.Paper
+		if k.darkStrip() {
+			bg, fg = k.Gold, k.OnGold
+		}
 	}
-	ui.Row(c).Width(w).Height(28).AlignItems(ui.Center).Radius(999).Background(bg).Children(func() {
+	ui.Row(c).Width(w).Height(28).AlignItems(ui.Center).Radius(k.R(999)).Background(bg).Children(func() {
 		// The word and the faces' box are the pill's: a finger on them is on it (touch_aim_test.go).
 		word := ui.Text(c, Caps(label)).Font(Mono).FontSize(10).LetterSpacing(0.8).TextColor(fg).NoWrap().IgnoreInput(true)
 		if n == 0 {

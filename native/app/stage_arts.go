@@ -94,7 +94,7 @@ func (s *Store) agentArtifacts(c *ui.Context, k Ink, a *FleetAgent, x, y, w, h f
 	}
 	ui.Column(c).Absolute().Left(x).Top(y).Size(w, h).Padding(18, 16, 12, 6).Gap(12).Key("arts").Label(a.Name + "'s artifacts").Children(func() {
 		// .zv-fv-arts-toggle: 3 6 3 2 round a 10px line, 16 tall.
-		ui.Row(c).Height(16).Gap(6).AlignItems(ui.Center).Padding(0, 6, 0, 2).Radius(6).Key("arts-toggle").
+		ui.Row(c).Height(16).Gap(6).AlignItems(ui.Center).Padding(0, 6, 0, 2).Radius(k.R(6)).Key("arts-toggle").
 			Label(map[bool]string{true: "Show the artifacts", false: "Hide the artifacts"}[st.hidden]).
 			OnClick(func() { st.hidden = !st.hidden }).Children(func() {
 			ui.Box(c).Size(8, 8).Draw(func(p *ui.Painter, r ui.Rect) {
@@ -176,11 +176,11 @@ func (s *Store) artCell(c *ui.Context, k Ink, a *FleetAgent, t thing) {
 			ui.Box(c).Size(168, 108).PassThrough().Children(func() {
 				s.p2BigThumb(c, k, t)
 				if on { // .zv-fv-art.on > .zv-th::before: the seal along its edge
-					ui.Box(c).Absolute().Left(0).Top(0).Size(168, 108).Radius(8).InsetShadow(0, 0, 0, 2, k.Seal).PassThrough()
+					ui.Box(c).Absolute().Left(0).Top(0).Size(168, 108).Radius(k.R(8)).InsetShadow(0, 0, 0, 2, k.Seal).PassThrough()
 				}
 			})
 		})
-		x := ui.Box(c).Absolute().Right(6).Top(16+4+6).Size(20, 20).Radius(10).Background(k.Card).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).
+		x := ui.Box(c).Absolute().Right(6).Top(16+4+6).Size(20, 20).Radius(k.R(10)).Background(k.Card).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).
 			Key("art-del-" + t.ID).Label("Remove " + title).OnClick(func() { s.closing, s.closeErr = t.ID, "" }).Children(func() {
 			ui.Text(c, "×").Font(Mono).FontSize(12).TextColor(k.Muted)
 		})
@@ -192,7 +192,7 @@ func (s *Store) artCell(c *ui.Context, k Ink, a *FleetAgent, t thing) {
 		if card := s.itemCard(t.ID); card != nil {
 			pinned = card.Pinned
 		}
-		pin := s.pinButton(c, k, "art-pin-"+t.ID, t.ID, title).Absolute().Right(30).Top(16+4+5).Background(k.Card).Border(1, k.Hair2).Radius(11)
+		pin := s.pinButton(c, k, "art-pin-"+t.ID, t.ID, title).Absolute().Right(30).Top(16+4+5).Background(k.Card).Border(1, k.Hair2).Radius(k.R(11))
 		if !hot && !pinned {
 			pin.Opacity(0)
 		}
@@ -206,8 +206,8 @@ func (s *Store) makeTool(c *ui.Context, k Ink, a *FleetAgent, kind, icon string)
 	if kind == "secret" {
 		title = "New secret for " + a.Name + " — the value is sealed, the note keeps only its name"
 	}
-	b := ui.Box(c).Size(30, 28).Radius(6).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-		Glyph(c, icon, k.Ink, 13)
+	b := ui.Box(c).Size(30, 28).Radius(k.R(6)).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		k.Glyph(c, icon, k.Ink, 13)
 		ui.Text(c, "+").Font(Mono).FontSize(9).FontWeight(700).TextColor(k.Seal).Absolute().Left(22.6).Top(-1)
 	}).Key("tool-" + icon).Label("New " + kind + " for " + a.Name).Tooltip(title)
 	if st.making != "" {
@@ -373,16 +373,16 @@ func (s *Store) secretMaker(c *ui.Context, k Ink, a *FleetAgent, right, top floa
 			s.makeSecretFor(a, st.secretRaw)
 		}
 	}
-	ui.Column(c).Absolute().Right(right).Top(top).Width(240).Padding(8).Gap(4).Radius(8).Background(k.Paper).
+	ui.Column(c).Absolute().Right(right).Top(top).Width(240).Padding(8).Gap(4).Radius(k.R(8)).Background(k.Paper).
 		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 6, 18, 0, ui.RGBA(0, 0, 0, 46.0/255)).ZIndex(30).Key("secret-box").OnClick(func() {}).Children(func() {
 		ui.Row(c).Width(224).Gap(6).AlignItems(ui.Center).Children(func() {
 			in := imeTextInputBase(c.Key("secret-name"), &st.secretRaw).Placeholder("secret name").Font(Mono).FontSize(12).TextColor(k.Ink).
-				PlaceholderColor(k.Muted).CaretColor(k.Ink).Grow(1).Shrink(1).MinWidth(0).Padding(4, 6).Radius(4).InsetShadow(0, 0, 0, 1, k.Hair2).
+				PlaceholderColor(k.Muted).CaretColor(k.Ink).Grow(1).Shrink(1).MinWidth(0).Padding(4, 6).Radius(k.R(4)).InsetShadow(0, 0, 0, 1, k.Hair2).
 				Label("The secret's name")
 			if in.Submitted() {
 				submit()
 			}
-			mk := ui.Box(c).Height(22).Padding(0, 8).Radius(4).Background(k.Card).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			mk := ui.Box(c).Height(22).Padding(0, 8).Radius(k.R(4)).Background(k.Card).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 				ui.Text(c, "MAKE").Font(Mono).FontSize(9).LetterSpacing(0.7).TextColor(k.Ink)
 			}).Key("secret-make").Label("MAKE")
 			if name == "" || st.making != "" {

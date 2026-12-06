@@ -36,7 +36,7 @@ func (s *Store) p3SourceSheet(c *ui.Context, k Ink, ww, wh float32, p *pickerSta
 		gsLift(ui.Column(c).Width(sw).Height(sh).Padding(22, 24).Background(k.Card).Border(1, k.Hair2).Radius(12).Clip()).
 			Attach(ui.AnchorCenter, ui.AnchorCenter).OnClick(func() {}).Role(ui.RoleDialog).Label(heading).Children(func() {
 			ui.Row(c).Width(inner).Height(27).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, heading).Font(Serif).FontSize(18).FontWeight(600).TextColor(k.Ink).Grow(1)
+				ui.Text(c, heading).Font(k.face()).FontSize(18).FontWeight(600).TextColor(k.Ink).Grow(1)
 				ui.Row(c).Gap(2).Children(func() {
 					for _, b := range [][2]string{{"↻", "Refresh"}, {"✕", "Close"}} {
 						act := s.readSources

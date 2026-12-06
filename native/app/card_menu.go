@@ -202,11 +202,11 @@ func menuHint(c *ui.Context, k Ink, text string) {
 
 func menuInput(c *ui.Context, k Ink, key string, value *string, placeholder, label string) ui.Element {
 	return imeTextInputBase(c.Key(key), value).Placeholder(placeholder).Font(Mono).FontSize(12).TextColor(k.Ink).PlaceholderColor(k.Muted).
-		CaretColor(k.Ink).Grow(1).Shrink(1).MinWidth(0).Padding(4, 6).Radius(4).InsetShadow(0, 0, 0, 1, k.Hair2).Label(label).AutoFocus()
+		CaretColor(k.Ink).Grow(1).Shrink(1).MinWidth(0).Padding(4, 6).Radius(k.R(4)).InsetShadow(0, 0, 0, 1, k.Hair2).Label(label).AutoFocus()
 }
 
 func menuButton(c *ui.Context, k Ink, key, word string, disabled bool, do func()) {
-	b := ui.Box(c).Padding(4, 8).Radius(4).Background(k.Ink).Key(key).Label(word).Children(func() {
+	b := ui.Box(c).Padding(4, 8).Radius(k.R(4)).Background(k.Ink).Key(key).Label(word).Children(func() {
 		ui.Text(c, word).Font(Mono).FontSize(9.5).LetterSpacing(0.76).TextColor(k.Paper).NoWrap()
 	})
 	if disabled {
@@ -316,7 +316,7 @@ func (s *Store) checkpointPick(c *ui.Context, k Ink, m *cardMenu, n *Card, actio
 			ui.Column(c).FillWidth().Children(func() {
 				for _, t := range m.turns {
 					armed := m.picked != nil && m.picked.Index == t.Index
-					row := ui.Row(c).FillWidth().Padding(5, 4).Gap(8).AlignItems(ui.Baseline).Radius(3).Key("ckpt-" + itoa(t.Index))
+					row := ui.Row(c).FillWidth().Padding(5, 4).Gap(8).AlignItems(ui.Baseline).Radius(k.R(3)).Key("ckpt-" + itoa(t.Index))
 					if armed {
 						row.Background(k.GoldSoft)
 					}

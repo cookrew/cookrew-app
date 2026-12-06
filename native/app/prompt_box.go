@@ -99,10 +99,10 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) {
 			// prompt-motion.css · .cr-prompt-sent: the card's paper in a hairline ring with the lift, 6 12 in,
 			// 10 round, 12px/1.35 mono; who in the serif 600, 4 before the words; 520 at most, centred, its
 			// foot 8 over the box (the column's gap is 8, its centring here a pixel low).
-			ui.Row(c).AlignSelf(ui.Center).Height(28.2).MaxWidth(min(float32(pw), 520)).Margin(0, 0, 1, 0).Padding(0, 12).Gap(4).AlignItems(ui.Center).Radius(10).
-				Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 10, 28, 0, ui.RGB(40, 30, 15).Alpha(0.1)).
+			ui.Row(c).AlignSelf(ui.Center).Height(28.2).MaxWidth(min(float32(pw), 520)).Margin(0, 0, 1, 0).Padding(0, 12).Gap(4).AlignItems(ui.Center).Radius(k.R(10)).
+				Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 10, 28, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(0.1))).
 				PassThrough().Key("prompt-sent").Label("Sent to " + p.toast.who + " " + p.toast.words).Children(func() {
-				ui.Text(c, p.toast.who).Font(Serif).FontSize(12).FontWeight(600).LineHeight(1.35).TextColor(k.Ink).NoWrap().PassThrough()
+				ui.Text(c, p.toast.who).Font(k.face()).FontSize(12).FontWeight(600).LineHeight(1.35).TextColor(k.Ink).NoWrap().PassThrough()
 				ui.Text(c, " "+p.toast.words).Font(Mono).FontSize(12).LineHeight(1.35).TextColor(k.Ink).SingleLine().MaxWidth(min(float32(pw), 520) - 100).PassThrough()
 			})
 		} else {
@@ -141,8 +141,14 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) {
 	if files := box.DroppedFiles(); files != nil {
 		s.promptDropped(to, name, files)
 	}
-	At(box.AlignItems(ui.Center).Radius(24).Background(k.Card).
-		InsetShadow(0, 0, 0, 1.5, ring).Shadow(0, 8, 28, 0, ui.RGB(40, 30, 15).Alpha(0.2)).Shadow(0, 1, 3, 0, ui.RGB(40, 30, 15).Alpha(0.1)).Children(func() {
+	// POI's VI: one sunken frame, no outer shadow, and the corner marks while it has the focus.
+	frame := box.AlignItems(ui.Center).Radius(k.R(24)).Background(k.Card)
+	if k.VI != nil && k.VI.Shape.Shadow == "none" {
+		frame = k.focusMarks(k.sunken(frame), focused)
+	} else {
+		frame = frame.InsetShadow(0, 0, 0, 1.5, ring).Shadow(0, 8, 28, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(0.2))).Shadow(0, 1, 3, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(0.1)))
+	}
+	At(frame.Children(func() {
 		s.promptChip(c, k, to, name, row, harness)
 		if !narrow {
 			s.promptTune(c, k, to, harness, w, h)
@@ -159,17 +165,29 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) {
 			bw, bh, br, ic = 36, 28, 8, 16 // global-prompt.css · max-width 700: 36×28, 8 round, icons 16
 		}
 		if p.ear.avail {
-			mic := ui.Box(c).Size(bw, bh).Shrink(0).Radius(br).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-				Glyph(c, "mic", k.Ink, ic)
+			mic := ui.Box(c).Size(bw, bh).Shrink(0).Radius(k.R(br)).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+				k.Glyph(c, "mic", k.Ink, ic)
 			}).Key("tray-mic").OnClick(func() { s.toggleEar(to) })
 			if s.listening() {
 				mic.Background(k.Wait).Label("Stop dictating").Tooltip("Stop: the words go into the prompt")
 			} else {
-				mic.Background(k.Card).Border(1, k.Rule).Label("Dictate").Tooltip("Dictate into the prompt")
+				mic = k.raised(mic.Background(k.Card)).Label("Dictate").Tooltip("Dictate into the prompt")
 			}
 		}
-		send := ui.Box(c).Size(bw, bh).Shrink(0).Radius(br).Background(k.Gold).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			Glyph(c, "send", k.Ink, ic)
+		labelled := !narrow && k.monoLabels() && k.VI != nil && k.VI.Shape.Square
+		if labelled {
+			bw, ic = 64, 12 // a word beside the mark, as POI's controls carry their name
+		}
+		send := ui.Box(c).Size(bw, bh).Shrink(0).Radius(k.R(br)).Background(k.Gold).AlignItems(ui.Center).Justify(ui.Center).Gap(5).Children(func() {
+			if labelled {
+				// The mark and its name side by side (a Box stacks its children).
+				ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
+					k.Glyph(c, "send", k.OnGold, ic)
+					ui.Text(c, "SEND").Font(Mono).FontSize(10).FontWeight(600).LetterSpacing(0.8).TextColor(k.OnGold).NoWrap()
+				})
+				return
+			}
+			k.Glyph(c, "send", k.OnGold, ic)
 		}).Key("prompt-send").Label("Send").OnClick(func() {
 			if canSend {
 				s.promptSubmit(to, rows)
@@ -230,7 +248,7 @@ func (s *Store) promptChip(c *ui.Context, k Ink, to, name string, row whoRow, ha
 			// display: block there: no flex gap, the face 6 before the words.
 			ht, face, fs, gap, pad = 30, 22, 11, 0, [4]float32{0, 10, 0, 4}
 		}
-		ui.Row(c).Height(ht).Shrink(0).Padding(pad[0], pad[1], pad[2], pad[3]).Gap(gap).AlignItems(ui.Center).Radius(999).Background(k.Paper2).Children(func() {
+		ui.Row(c).Height(ht).Shrink(0).Padding(pad[0], pad[1], pad[2], pad[3]).Gap(gap).AlignItems(ui.Center).Radius(k.R(999)).Background(k.Paper2).Children(func() {
 			// .pf-chip-face.pf-new: a 1.5px dashed ring in the muted ink, the mark at 76%.
 			ui.Box(c).Size(face, face).Radius(face/2).Margin(0, 6, 0, 0).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 				p2DashedRing(c, face, 1.5, k.Muted).Absolute().Left(0).Top(0) // Chrome's short dashes
@@ -242,13 +260,13 @@ func (s *Store) promptChip(c *ui.Context, k Ink, to, name string, row whoRow, ha
 		return
 	}
 	// prompt-face.css · .cr-prompt-to.pf-chip: 2px in on the left only; the who 2 short of the ×.
-	ui.Row(c).Height(28).Padding(0, 0, 0, 2).AlignItems(ui.Center).Radius(999).Background(k.Paper2).
+	ui.Row(c).Height(28).Padding(0, 0, 0, 2).AlignItems(ui.Center).Radius(k.R(999)).Background(k.Paper2).
 		Tooltip("Prompts go to " + name).Children(func() {
 		ui.Row(c).Gap(7).Padding(0, 2, 0, 0).AlignItems(ui.Center).Children(func() {
-			ui.Box(c).Size(24, 24).Radius(12).Background(k.Paper).InsetShadow(0, 0, 0, 1, k.Hair2).Padding(1.2).Children(func() {
+			ui.Box(c).Size(24, 24).Radius(k.R(12)).Background(k.Paper).InsetShadow(0, 0, 0, 1, k.Hair2).Padding(1.2).Children(func() {
 				s.agentFace(c, k, to, HarnessOf(row.Preset), row.Status, row.Orch, 21.6, "mini")
 			})
-			ui.Text(c, name).Font(Serif).FontSize(13).FontWeight(900).TextColor(k.Ink).NoWrap()
+			ui.Text(c, name).Font(k.face()).FontSize(13).FontWeight(900).TextColor(k.Ink).NoWrap()
 		}).Key("prompt-who").Label(name + " · choose who the words go to").OnClick(toggle)
 		ui.Text(c, "×").Font(Mono).FontSize(14).TextColor(k.Muted).Key("prompt-off").Label("Stop prompting " + name).
 			Tooltip("Prompt nobody: a new agent takes it").OnClick(func() { s.letGo(to) })
@@ -259,7 +277,7 @@ func (s *Store) promptChip(c *ui.Context, k Ink, to, name string, row whoRow, ha
 func (s *Store) promptNotes(c *ui.Context, k Ink) {
 	p := &s.pr
 	note := func(text string, col ui.Color, key string) {
-		ui.Text(c, text).Font(Mono).FontSize(11).TextColor(col).Padding(4, 12).Radius(8).Background(k.Card).
+		ui.Text(c, text).Font(Mono).FontSize(11).TextColor(col).Padding(4, 12).Radius(k.R(8)).Background(k.Card).
 			InsetShadow(0, 0, 0, 1, k.Hair2).AlignSelf(ui.Start).MaxWidth(720).PassThrough().Key(key).Label(text)
 	}
 	if p.attaching > 0 {
@@ -311,7 +329,7 @@ func (s *Store) promptTune(c *ui.Context, k Ink, to, harness string, w, h float6
 	}
 	tune := ui.Row(c).Height(ht).Margin(m).Shrink(0).Padding(0, 10, 0, 9).Gap(5).Radius(ht/2).Background(k.Card).InsetShadow(0, 0, 0, 1, ring).AlignItems(ui.Center).
 		Draw(func(_ *ui.Painter, r ui.Rect) { p.tuneX = r.X - p.boxX }).Children(func() {
-		ui.Box(c).Size(6, 6).Radius(3).Background(k.Seal)
+		ui.Box(c).Size(6, 6).Radius(k.R(3)).Background(k.Seal)
 		ui.Text(c, label+" ▾").Font(Mono).FontSize(11).FontWeight(600).LetterSpacing(0.22).TextColor(fg).NoWrap()
 	}).Key("prompt-tune").Label("The new agent's model and effort: " + label).
 		Tooltip("The model and effort the new agent starts on — default leaves them to the harness").

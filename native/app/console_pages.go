@@ -12,7 +12,7 @@ import (
 func cdPrimary(c *ui.Context, k Ink, label string, disabled bool, click func()) ui.Element {
 	b := ui.Box(c).Height(40).Padding(0, 18).Radius(999).Background(k.Gold).AlignItems(ui.Center).Justify(ui.Center).
 		Label(label).Disabled(disabled).Children(func() {
-		ui.Text(c, label).Font(Serif).FontSize(14).FontWeight(600).TextColor(k.OnGold).NoWrap()
+		ui.Text(c, label).Font(k.face()).FontSize(14).FontWeight(600).TextColor(k.OnGold).NoWrap()
 	})
 	if disabled {
 		b.Opacity(0.55)
@@ -30,7 +30,7 @@ func cdQuiet(c *ui.Context, k Ink, label string, disabled bool, click func()) ui
 func cdQuietAt(c *ui.Context, k Ink, label string, size float32, disabled bool, click func()) ui.Element {
 	// Centred in its 40; MyGo sets the serif a pixel lower than Chrome does, so it is lifted by one.
 	b := ui.Box(c).MinHeight(40).Padding(0, 0, 2, 0).Justify(ui.Center).Label(label).Disabled(disabled).Children(func() {
-		ui.Text(c, label).Font(Serif).FontSize(size).LineHeight(1.45).TextColor(k.SealText).Underline().UnderlineOffset(3).NoWrap()
+		ui.Text(c, label).Font(k.face()).FontSize(size).LineHeight(1.45).TextColor(k.SealText).Underline().UnderlineOffset(3).NoWrap()
 	})
 	if disabled {
 		b.Opacity(0.55)
@@ -41,13 +41,13 @@ func cdQuietAt(c *ui.Context, k Ink, label string, size float32, disabled bool, 
 }
 
 func cdLine(c *ui.Context, k Ink, s string) {
-	ui.Text(c, s).Font(Serif).FontSize(14).LineHeight(1.45).TextColor(k.InkSoft).Wrap().FillWidth()
+	ui.Text(c, s).Font(k.face()).FontSize(14).LineHeight(1.45).TextColor(k.InkSoft).Wrap().FillWidth()
 }
 
 // startingPage: finding out who is signed in, the page says nothing it does not know yet.
 func (a *ConsoleApp) startingPage(c *ui.Context, k Ink) {
 	ui.Column(c).Fill().Background(k.Paper).AlignItems(ui.Center).Justify(ui.Center).Label("Cookrew").Children(func() {
-		ui.Text(c, "Cookrew").Font(Serif).FontSize(34).FontWeight(600).TextColor(k.Ink)
+		ui.Text(c, "Cookrew").Font(k.face()).FontSize(34).FontWeight(600).TextColor(k.Ink)
 	})
 }
 
@@ -55,8 +55,8 @@ func (a *ConsoleApp) startingPage(c *ui.Context, k Ink) {
 func (a *ConsoleApp) signInPage(c *ui.Context, k Ink, notice string) {
 	ui.Column(c).Fill().Background(k.Paper).Padding(20).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 		ui.Column(c).FillWidth().MaxWidth(520).Gap(14).AlignItems(ui.Start).Children(func() {
-			ui.Text(c, "Cookrew").Font(Serif).FontSize(34).FontWeight(600).LineHeight(1.1).TextColor(k.Ink)
-			ui.Text(c, "Your machines and their agents, from any browser.").Font(Serif).FontSize(16).TextColor(k.InkSoft).Wrap()
+			ui.Text(c, "Cookrew").Font(k.face()).FontSize(34).FontWeight(600).LineHeight(1.1).TextColor(k.Ink)
+			ui.Text(c, "Your machines and their agents, from any browser.").Font(k.face()).FontSize(16).TextColor(k.InkSoft).Wrap()
 			cdPrimary(c, k, "Sign in", a.busy, a.signIn).Key("cd-sign-in")
 			line := a.line
 			if line == "" {
@@ -106,7 +106,7 @@ func (a *ConsoleApp) devicesPage(c *ui.Context, k Ink, view console.View, notice
 				pad(func() {
 					// console.css · .cd-notice: the words and a quiet ×, a finger's height.
 					ui.Row(c).FillWidth().Padding(10, 14).Gap(12).Radius(10).Border(1, k.Hair2).Background(k.Card).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, notice).Font(Serif).FontSize(14).LineHeight(1.45).TextColor(k.Ink).Wrap().Grow(1)
+						ui.Text(c, notice).Font(k.face()).FontSize(14).LineHeight(1.45).TextColor(k.Ink).Wrap().Grow(1)
 						cdQuiet(c, k, "×", false, a.C.Runtime.DismissNotice).Label("Dismiss").Key("cd-dismiss")
 					})
 				})
@@ -153,7 +153,7 @@ func (a *ConsoleApp) devicesPage(c *ui.Context, k Ink, view console.View, notice
 					ui.Row(c).Absolute().Left(0).Right(0).Bottom(28 + 72).Justify(ui.Center).ZIndex(45).PassThrough().Children(func() {
 						ui.Box(c).Padding(6, 14).Radius(999).Border(1, k.Hair2).Background(k.Card).Shadow(0, 1, 2, 0, k.ShadowSm).Shadow(0, 10, 28, 0, k.Shadow).
 							Label("Opening " + name + "…").Children(func() {
-							ui.Text(c, "Opening "+name+"…").Font(Serif).FontSize(14).LineHeight(1.45).TextColor(k.InkSoft).NoWrap()
+							ui.Text(c, "Opening "+name+"…").Font(k.face()).FontSize(14).LineHeight(1.45).TextColor(k.InkSoft).NoWrap()
 						})
 					})
 				}
@@ -178,7 +178,7 @@ func (a *ConsoleApp) gateCard(c *ui.Context, k Ink, g console.GateState, wants s
 			opens = ", and " + wants + " opens"
 		}
 		ui.Text(c, "Prove it’s you once to see inside your machines"+opens+". It lasts twelve hours on this browser.").
-			Font(Serif).FontSize(14).LineHeight(1.45).TextColor(k.Ink).Wrap().FillWidth()
+			Font(k.face()).FontSize(14).LineHeight(1.45).TextColor(k.Ink).Wrap().FillWidth()
 		ui.Row(c).Gap(16).MarginY(12).AlignItems(ui.Center).Children(func() {
 			if g.Ways != nil && g.Ways.Passkey {
 				cdPrimary(c, k, "Use a passkey", g.Busy, func() { go a.C.Gate.WithPasskey(a.ctx) }).Key("cd-passkey")
@@ -246,7 +246,7 @@ func (a *ConsoleApp) accountMenu(c *ui.Context, k Ink, username string) {
 		Label("@" + username).Children(func() {
 		// 4/6 in the renderer; MyGo sets this serif 2 px lower than Chrome does.
 		ui.Box(c).Padding(2, 0, 8, 0).Children(func() {
-			ui.Text(c, "@"+username).Font(Serif).FontSize(14).LineHeight(1.45).TextColor(k.InkSoft)
+			ui.Text(c, "@"+username).Font(k.face()).FontSize(14).LineHeight(1.45).TextColor(k.InkSoft)
 		})
 		cdQuiet(c, k, "Account & security", false, func() {
 			a.menuOpen = false

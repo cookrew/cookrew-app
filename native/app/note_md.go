@@ -46,7 +46,7 @@ func noteSpans(k Ink, nodes []MdInline, size float32, weight int) []ui.Span {
 func NoteMarkdown(c *ui.Context, k Ink, src string, w float32) {
 	blocks := ParseMarkdown(src)
 	if len(blocks) == 0 {
-		ui.Text(c, "Empty note.").Font(Serif).FontSize(noteSize).Italic().TextColor(k.Muted)
+		ui.Text(c, "Empty note.").Font(k.face()).FontSize(noteSize).Italic().TextColor(k.Muted)
 		return
 	}
 	// styles.css · .note-body: h1–h3 1.15em with .4em/.25em margins, p .3em,
@@ -89,7 +89,7 @@ func NoteMarkdown(c *ui.Context, k Ink, src string, w float32) {
 							if b.Ordered {
 								marker = itoa(n+1) + "."
 							}
-							ui.Text(c, marker).Font(Serif).FontSize(noteSize).LineHeight(noteLine).TextColor(k.Ink).Width(40).TextAlign(ui.End).Padding(0, 10, 0, 0) // the disc outside, where Chrome hangs it
+							ui.Text(c, marker).Font(k.face()).FontSize(noteSize).LineHeight(noteLine).TextColor(k.Ink).Width(40).TextAlign(ui.End).Padding(0, 10, 0, 0) // the disc outside, where Chrome hangs it
 							if task {
 								p1NoteTaskBox(c, done)
 							}
