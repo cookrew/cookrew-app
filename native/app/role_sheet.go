@@ -44,6 +44,7 @@ type roleReview struct {
 }
 
 func (s *Store) openRoleDetail(role source.SavedRole) {
+	s.rail.sheet = "" // one sheet at a time: the detail takes the screen from the pinned page
 	d := &roleDetailSheet{role: role, open: map[int]bool{}}
 	s.roles.detail = d
 	book, ok := s.roleBook()
@@ -61,6 +62,7 @@ func (s *Store) openRoleDetail(role source.SavedRole) {
 
 // roleMake opens the review for an agent and distills its record into a draft.
 func (s *Store) roleMake(agentID, agentName string) {
+	s.rail.sheet = "" // one sheet at a time: the review takes the screen from the pinned page
 	book, ok := s.roleBook()
 	if !ok {
 		return
@@ -80,6 +82,7 @@ func (s *Store) roleMake(agentID, agentName string) {
 
 // roleEdit opens the review on a saved role.
 func (s *Store) roleEdit(d *source.RoleDetail) {
+	s.rail.sheet = "" // one sheet at a time
 	draft := source.RoleDraft{
 		Name: d.Role.Name, Kind: d.Role.Kind, Lane: d.Role.Lane, Summary: d.Role.Summary, Prompt: d.Role.Prompt,
 		Skills: append([]source.RoleSkill(nil), d.Skills...), Source: d.Role.Source,
