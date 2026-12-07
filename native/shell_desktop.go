@@ -210,27 +210,44 @@ func attachDeskGlobal(store *app.Store) {
 	// between opaque and clear opens a new one (main.go).
 	current := func(fn func()) { deskShell.onWindow(func(w *mygo.Window) { w.Update(fn) }) }
 	// ⌘W is the app's, not a window's: the topmost card closes (App.tsx · cmdWRef).
-	mygo.App.SetMenu(cookrewMenu(func() { current(func() { store.CmdW() }) }))
+	setMenuHook(cookrewMenu(func() { current(func() { store.CmdW() }) }))
 	// And the daemon going while the app runs: said in the current window (B2).
 	if deskDaemon != nil {
 		watchDaemon(deskDaemon, current, store)
 	}
-	mygo.App.OnNotificationClick(deskShell.notificationClicked)
+	notifyHook(deskShell.notificationClicked)
+	linksHook(store)
 }
 
-// attachDeskGlobal (cont.)
+// The app's hooks, kept in variables so a test can count what startup registers (desk_globals_test.go).
+var (
+	setMenuHook        = mygo.App.SetMenu
+	notifyHook         = mygo.App.OnNotificationClick
+	openURLHook        = mygo.App.OnOpenURL
+	registerSchemeHook = mygo.App.RegisterURLScheme
+	suspendHook        = mygo.Power.OnSuspend
+	resumeHook         = mygo.Power.OnResume
+	lockScreenHook     = mygo.Power.OnLockScreen
+	unlockHook         = mygo.Power.OnUnlockScreen
+	bundleOf           = runBundle
+	schemeClaims       = claimsURLSchemes
+	sideOf             = sideBundle
+	linksHook          = attachDeskGlobalLinks
+)
+
+// attachDeskGlobalLinks registers cookrew:// links and the four power events: app-wide, once.
 func attachDeskGlobalLinks(store *app.Store) {
 	// cookrew:// links: this app for the scheme (app.setAsDefaultProtocolClient), and the links it opens with.
-	if bundle := runBundle(); bundle != "" {
-		if claimsURLSchemes(bundle, *baseFlag, sideBundle()) {
+	if bundle := bundleOf(); bundle != "" {
+		if schemeClaims(bundle, *baseFlag, sideOf()) {
 			for _, scheme := range urlSchemes {
-				if err := mygo.App.RegisterURLScheme(scheme); err != nil {
+				if err := registerSchemeHook(scheme); err != nil {
 					log.Printf("cookrew: could not take %s://: %v", scheme, err)
 				}
 			}
 		}
 		// A link handed to this copy by name (open -a) is still heard, claimed or not.
-		mygo.App.OnOpenURL(func(link string) {
+		openURLHook(func(link string) {
 			crashNote("open_url", map[string]any{"scheme": linkScheme(link)})
 			// cookrew-machine://<id> is the app's own (machine_url.go): it goes into
 			// that machine. cookrew:// is the account's, and the daemon knows its shapes.
@@ -256,10 +273,10 @@ func attachDeskGlobalLinks(store *app.Store) {
 			break
 		}
 	}
-	mygo.Power.OnSuspend(func() { power("suspend") })
-	mygo.Power.OnResume(func() { power("resume") })
-	mygo.Power.OnLockScreen(func() { power("lock-screen") })
-	mygo.Power.OnUnlockScreen(func() { power("unlock-screen") })
+	suspendHook(func() { power("suspend") })
+	resumeHook(func() { power("resume") })
+	lockScreenHook(func() { power("lock-screen") })
+	unlockHook(func() { power("unlock-screen") })
 }
 
 func power(event string) {
