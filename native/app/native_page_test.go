@@ -40,7 +40,9 @@ type cookieSource struct {
 	patched []map[string]any
 }
 
-func (cookieSource) CardCookies(context.Context, string) ([]source.CardCookie, error) { return nil, nil }
+func (cookieSource) CardCookies(context.Context, string) ([]source.CardCookie, error) {
+	return nil, nil
+}
 func (cookieSource) SaveCardCookies(context.Context, string, []source.CardCookie) error {
 	return nil
 }

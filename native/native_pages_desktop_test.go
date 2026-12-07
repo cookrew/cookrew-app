@@ -31,7 +31,7 @@ func TestACardCookieRoundTripsThroughTheWebViewsSession(t *testing.T) {
 // it never overwrites a newer one Chrome got since.
 func TestOnlyTheWebViewsOwnChangesGoBack(t *testing.T) {
 	synced := map[string]string{
-		cookieKey(source.CardCookie{Name: "sid", Domain: "example.com", Path: "/"}):    "from-chrome",
+		cookieKey(source.CardCookie{Name: "sid", Domain: "example.com", Path: "/"}):   "from-chrome",
 		cookieKey(source.CardCookie{Name: "pref", Domain: ".example.com", Path: "/"}): "1",
 	}
 	list := []mygo.Cookie{
