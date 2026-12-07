@@ -67,8 +67,10 @@ describe('a real launch', () => {
     expect(source).toMatch(/failure: \(id\) => agents\.lookup\(id\)\?\.failure \?\? null/)
   })
 
-  it('holds a first task instead of typing it, and only a first task', () => {
-    expect(body('createTerminal')).toMatch(/if \(opts\.patient === true && first\) firstTasks\.hold\(/)
+  it('holds the whole boot instead of typing it: a patient agent keeps its role message', () => {
+    // boot is what a patient agent is held on, not first: a role created with `patient`
+    // would otherwise be held without its role (Test Line #21).
+    expect(body('createTerminal')).toMatch(/if \(opts\.patient === true && boot\) firstTasks\.hold\(added\.id, boot,/)
     expect(body('createTerminal')).toMatch(/injectWhenReady\(session, boot, \{ gone: /)
   })
 
