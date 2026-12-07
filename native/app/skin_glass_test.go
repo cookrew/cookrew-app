@@ -33,11 +33,11 @@ func TestGlassClearSurfaces(t *testing.T) {
 	if a := clear.GlassPaper().A; a != 0 {
 		t.Errorf("root alpha %d, want 0 (the material shows through)", a)
 	}
-	if a, want := clear.GlassCard().A, uint8(153); a != want {
-		t.Errorf("card alpha %d, want %d (surfaces.card tint 0.6)", a, want)
+	if a, want := clear.GlassCard().A, uint8(77); a != want {
+		t.Errorf("card alpha %d, want %d (surfaces.card tint 0.3)", a, want)
 	}
-	if a, want := clear.GlassSheet().A, uint8(153); a != want {
-		t.Errorf("sheet alpha %d, want %d (surfaces.sheet tint 0.6)", a, want)
+	if a, want := clear.GlassSheet().A, uint8(77); a != want {
+		t.Errorf("sheet alpha %d, want %d (surfaces.sheet tint 0.3)", a, want)
 	}
 	if clear.Frame() != clear.Paper2 {
 		t.Error("the title strip is not the solid frame's")
