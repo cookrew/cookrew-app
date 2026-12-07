@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"runtime/pprof"
 	"strconv"
 	"strings"
 	"time"
@@ -27,7 +28,7 @@ import (
 // agent said the running version, its DOM whether the window was on the crash
 // panel. This app has no CDP. It takes the same flag, so the profile launches
 // both builds alike, and answers one read-only question on that port, on the
-// loopback only: GET /debug/state.
+// loopback only: GET /debug/state (and /debug/memory, /debug/pprof/heap).
 //
 //	{"app":"Cookrew","shell":"mygo","version":"0.6.110","pid":123,
 //	 "ui":"ok","window":{"visible":true,"minimized":false},
@@ -108,6 +109,14 @@ func debugHandler(port int, version string, sample debugSample) http.Handler {
 			w.Header().Set("Allow", "GET, HEAD")
 			http.Error(w, "read only", http.StatusMethodNotAllowed)
 			return
+		case r.URL.Path == "/debug/memory":
+			writeMemory(w)
+			return
+		case r.URL.Path == "/debug/pprof/heap":
+			w.Header().Set("Content-Type", "application/octet-stream")
+			w.Header().Set("Cache-Control", "no-store")
+			_ = pprof.Lookup("heap").WriteTo(w, 0)
+			return
 		case r.URL.Path != "/debug/state":
 			http.NotFound(w, r)
 			return
@@ -120,6 +129,29 @@ func debugHandler(port int, version string, sample debugSample) http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
 		_ = json.NewEncoder(w).Encode(a)
+	})
+}
+
+// writeMemory answers GET /debug/memory: where the Go runtime's memory is, in MB.
+// The app's footprint sat at 2.0-2.4 GB (12-07) with 1.7 GB untagged and no way to
+// tell Go heap from bitmaps; this and /debug/pprof/heap (function names and sizes
+// only, no data) say which. Read only, the same loopback guards as /debug/state.
+func writeMemory(w http.ResponseWriter) {
+	var m runtime.MemStats
+	runtime.ReadMemStats(&m)
+	mb := func(b uint64) float64 { return float64(b*10/(1<<20)) / 10 }
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(map[string]float64{
+		"sysMB":          mb(m.Sys),
+		"heapAllocMB":    mb(m.HeapAlloc),
+		"heapInuseMB":    mb(m.HeapInuse),
+		"heapIdleMB":     mb(m.HeapIdle),
+		"heapReleasedMB": mb(m.HeapReleased),
+		"stackInuseMB":   mb(m.StackInuse),
+		"nextGCMB":       mb(m.NextGC),
+		"numGC":          float64(m.NumGC),
+		"goroutines":     float64(runtime.NumGoroutine()),
 	})
 }
 
