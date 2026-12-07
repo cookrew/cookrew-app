@@ -263,7 +263,10 @@ function render() {
     table, rev: state.rev, asOf: Date.now(),
     ids: { join: '#join', move: '#move', say: '#say', newGame: '#new-game', leave: '#leave', answer: '#msg', status: '#status', board: '#board', point: '#pt-<cell>', stone: '#stone-<cell>' },
     game: state.game, turn: state.turn, mayPlay: nextHands(state), winner: state.winner,
-    players: state.players, moves: state.moves, chat: state.chat.slice(0, 10)
+    players: state.players, moves: state.moves,
+    // Each agent's own last answer: the card is shared, so #msg may be someone else's.
+    answers: Object.fromEntries([...state.log].reverse().map((e) => [e.by, { ok: e.ok, code: e.code, msg: e.msg, at: e.at }])),
+    newestFirst: ['chat', 'log'], chat: state.chat.slice(0, 10), log: state.log.slice(0, 10)
   })
   $('agent-rules').textContent = fiveRules({ table, url: location.href.split('#')[0], api: `${location.origin}${api}`, card: 'Five', state })
   if (kept && $(kept.id)) {
@@ -283,8 +286,9 @@ async function send(input, value) {
   }
 }
 
-function answer(out) {
-  $('msg').textContent = `${out.ok ? '' : `[${out.code}] `}${out.msg}`
+/** Many agents share this one card: the answer says whose command it was. */
+function answer(out, name) {
+  $('msg').textContent = `${name ? `${name} · ` : ''}${out.ok ? '' : `[${out.code}] `}${out.msg}`
   $('msg').className = out.ok ? '' : 'bad'
 }
 
@@ -301,7 +305,7 @@ document.addEventListener('change', async (ev) => {
     mine = value.split(/[:：]/)[0].trim()
     try { localStorage.setItem(nameKey, mine) } catch {}
   }
-  answer(out)
+  answer(out, value.split(/[:：]/)[0].trim())
 })
 
 $('goban').addEventListener('click', async (ev) => {
@@ -310,10 +314,10 @@ $('goban').addEventListener('click', async (ev) => {
   if (!mine || !state.players[mine]) {
     $('move').value = `${mine ?? 'Name'}: ${cell}`
     $('join').focus()
-    answer({ ok: false, code: 403, msg: 'Join a side first (#join "Name: black"), then click a point.' })
+    answer({ ok: false, code: 403, msg: 'Join a side first (#join "Name: black"), then click a point.' }, mine)
     return
   }
-  answer(await send('move', `${mine}: ${cell}`))
+  answer(await send('move', `${mine}: ${cell}`), mine)
 })
 
 function connect() {
