@@ -82,6 +82,43 @@ describe('a bridged socket outlives the line it came down', () => {
     expect(events.filter((e) => e.event === 'f')).toHaveLength(1)
   })
 
+  it('requests a fresh ROI key after a detached stream resumes', () => {
+    const { bridge, first, id, up, sent } = harness()
+    const roi = JSON.stringify({ t: 'rvideo', gen: 1, id: 7, seq: 1, w: 10, h: 10, key: true, rect: [0, 0, 10, 10], data: 'AAAA' })
+    up().onMessage(roi)
+    // The last frame may have been lost downstream before the bridge saw the close.
+    first.close()
+    expect(bridge.resume(id, 0, fakeResponse().response, 'tok')).toBe(true)
+    expect(sent).toContain(JSON.stringify({ t: 'lkeyframe', id: 7 }))
+  })
+
+  it('an ROI video frame is not control: it neither fills the replay ring nor costs a resume', () => {
+    const { bridge, first, id, up } = harness()
+    // A layout list part that a returning phone must get back...
+    const list = JSON.stringify({ t: 'lupd', kind: 'list', gen: 1, seq: 1, echo: 0, part: 0, parts: 1, data: 'x'.repeat(4096) })
+    up().onMessage(list)
+    // ...and one realistic ROI chunk (LAYOUT_VIDEO_MAX is 512 KB of base64) beside it.
+    const roi = JSON.stringify({
+      t: 'rvideo',
+      gen: 1,
+      id: 7,
+      seq: 1,
+      w: 1280,
+      h: 720,
+      key: true,
+      rect: [0, 0, 300, 200],
+      data: 'A'.repeat(300_000)
+    })
+    up().onMessage(roi)
+    // Live, the video went as its own unnumbered event; the ring holds the list part only.
+    expect(first.events().filter((e) => e.event === 'c')).toHaveLength(1)
+    expect(first.events().some((e) => e.event === 'v' && e.data.includes('rvideo'))).toBe(true)
+    first.close()
+    const next = fakeResponse()
+    expect(bridge.resume(id, 0, next.response, 'tok')).toBe(true)
+    expect(next.events().filter((e) => e.event === 'c').map((e) => e.data)).toEqual([JSON.stringify([1, list])])
+  })
+
   it('refuses another credential, and a session it no longer holds', () => {
     const { bridge, id } = harness()
     expect(bridge.resume(id, 0, fakeResponse().response, 'other')).toBe(false)

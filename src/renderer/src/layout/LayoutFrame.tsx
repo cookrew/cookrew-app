@@ -15,6 +15,7 @@ import { MobileBrowserFrame } from '../MobileBrowserFrame'
 import { LAYOUT_HINT_TEXT } from './layout-face'
 import { layoutBadgeText } from './layout-face'
 import { useLayoutStream } from './use-layout-stream'
+import { LiveCursors } from '../use/UseOverlay'
 
 type FrameProps = Parameters<typeof MobileBrowserFrame>[0]
 
@@ -69,6 +70,8 @@ export function LayoutFrame(props: FrameProps): React.JSX.Element {
     <div className="browser-body layout-face" data-layout={view.kind} data-layout-reason={view.kind === 'picture' ? view.reason : undefined} style={FACE}>
       {picture ? <MobileBrowserFrame {...props} /> : null}
       <div ref={stageRef} className="layout-stage nodrag nowheel" aria-hidden={picture} style={stageStyle(!picture)} />
+      {/* The picture draws the agents' cursors itself; the stage is the page's viewport, so they go over it. */}
+      {!picture && <LiveCursors card={props.browserId} />}
       {said !== null && (
         <span className="layout-badge" role="status" aria-live="polite" style={BADGE}>
           {said}

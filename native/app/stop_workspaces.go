@@ -128,7 +128,7 @@ func (s *Store) tile(c *ui.Context, k Ink, ws *FleetWorkspace, w, h float32) ui.
 	}
 	// The engine's clock (c.Now), which c.After wakes by: the lingers and the flick read it, not the wall's.
 	now := c.Now()
-	tile := ui.Column(c).Size(w, h).Background(k.Card).Radius(k.R(L(12))).Clip().
+	tile := ui.Column(c).Size(w, h).Background(k.GlassCard()).Radius(k.R(L(12))).Clip().
 		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, L(1), L(3), 0, k.shadow(k.ShadowSm)).
 		ObserveInput(s.p6TileWatch(t))
 	tile.Children(func() {

@@ -336,6 +336,8 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 				json.Unmarshal(c.Payload, &s.Link)
 			case source.ChatEventChanged:
 				s.p7RoomPushed(c.Payload)
+			case source.NativeRunAsked:
+				s.runNative(c.Payload)
 			case source.SkinChanged:
 				var skin string
 				if json.Unmarshal(c.Payload, &skin) == nil {

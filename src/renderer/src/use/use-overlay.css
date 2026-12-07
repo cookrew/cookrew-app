@@ -18,6 +18,20 @@
   --use-ink: hsl(var(--use-hue) 70% 52%);
 }
 
+/* Parked on the TODO line its agent holds while it runs (use-cursors.ts · withHolds): the chip stays. */
+.use-cursor.parked .use-verb {
+  animation: none;
+  opacity: 0.92;
+}
+
+.use-held {
+  position: absolute;
+  border: 1.5px solid hsl(var(--use-hue) 70% 52% / 0.4);
+  background: hsl(var(--use-hue) 70% 52% / 0.05);
+  border-radius: 4px;
+  pointer-events: none;
+}
+
 .use-cursor.returning {
   opacity: 0;
   transition: left 700ms ease-in, top 700ms ease-in, opacity 700ms ease-in;

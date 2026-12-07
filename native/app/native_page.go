@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"net/url"
 
 	"github.com/cookrew/cookrew-app/native/core/source"
@@ -37,6 +38,18 @@ type NativePages interface {
 	// A target is "line:<id>" (the board's row of that data-line) or a
 	// data-use-label. Asking keeps them measured as it scrolls.
 	Targets(card string, targets []string) (rects map[string]NativeRect, vw, vh float64)
+	// Run does an agent's step in the card's web view (native_drive.go), off
+	// the UI thread; an error when the card has no loaded web view here.
+	Run(ctx context.Context, card string, op NativeOp) (any, error)
+	// Held is the cards whose web view is loaded now, each with the address
+	// it is on: where agents act while that is still the card's.
+	Held() []NativeHold
+}
+
+// NativeHold is a card whose web view is loaded, at the card's address URL.
+type NativeHold struct {
+	Card string `json:"card"`
+	URL  string `json:"url"`
 }
 
 // NativeRect is a target as the web view lays it out: its box, and the point
@@ -54,11 +67,25 @@ type NativeCard struct {
 	Navigated func(url string)
 }
 
-// nativeURL is whether a page can show in the web view: a web page. A
-// screen, a window, a file or the app's own pages stay on the cast.
+// nativeURL is whether a page can show in the web view: a web page, a file of
+// this machine (the crew's reports and drafts, most of the browser cards:
+// owner 12-07 「为什么只有TODO是高保真」), or a blank page, which the web view
+// shows blank as well (owner 12-07: no cast for it, the same in both). A
+// screen, a window or the app's own pages stay on the cast.
 func nativeURL(raw string) bool {
 	u, err := url.Parse(raw)
-	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
+	if err != nil {
+		return false
+	}
+	switch u.Scheme {
+	case "http", "https":
+		return u.Host != ""
+	case "file":
+		return (u.Host == "" || u.Host == "localhost") && u.Path != "" && u.Path != "/"
+	case "about":
+		return u.Opaque == "blank"
+	}
+	return false
 }
 
 // nativeFor is the cast's web view, when the store has one for this card's

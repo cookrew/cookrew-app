@@ -17,6 +17,7 @@ import (
 	"sync"
 
 	"github.com/cookrew/cookrew-app/native/app"
+	"github.com/cookrew/cookrew-app/native/core/source"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
@@ -66,11 +67,14 @@ func main() {
 		openDesktop := func(id string) *mygo.Window {
 			l := app.WindowLookFor(id)
 			clear := l.Material
-			w := mygo.NewWindow(mygo.WindowOptions{
+			o := mygo.WindowOptions{
 				Title: "Cookrew", Width: 1180, Height: 760, MinWidth: 720, MinHeight: 460,
 				StateKey: "main", Content: content, Hidden: shellHidden(),
 				Transparent: clear, BackgroundColor: l.Background, Vibrancy: mygo.VibrancyNone,
-			})
+			}
+			// The bar is the window's title bar (win_window_*.go): no title line above it.
+			windowShape(&o)
+			w := mygo.NewWindow(o)
 			if clear {
 				w.SetVibrancy(mygo.VibrancyGlass) // Liquid Glass (owner 12-07): the system's own on macOS 26
 			}
@@ -139,6 +143,10 @@ func main() {
 		// A browser card of this machine shows in the system's web view (app/native_page.go),
 		// made in whichever window is the desktop's now: a skin switch can replace it.
 		native := nativePages(ctx, getWin)
+		// Which cards its web views hold, so the agents' page verbs come to them (app/native_drive.go).
+		if drv, ok := src.(source.NativeDriver); ok && native != nil {
+			go app.ReportNativeHolds(ctx, native, drv)
+		}
 		getWin().Update(func() {
 			store.Native, nativeNow = native, native
 			// The ⋯ menu's own switches (sounds, agent light, the old-login LATER) are this

@@ -28,6 +28,7 @@ func (q uiQueue) drainUntil(t *testing.T, what string, done func() bool) {
 		select {
 		case fn := <-q.ch:
 			fn()
+		case <-time.After(5 * time.Millisecond): // what runs off the UI thread lands meanwhile
 		case <-deadline:
 			t.Fatalf("never: %s", what)
 		}
@@ -83,6 +84,10 @@ type fakeView struct {
 	gone      bool
 	destroyed bool
 	shown     int
+	presses   [][2]float64
+	unplaced  bool
+	png       []byte
+	evals     []string
 }
 
 func (v *fakeView) Element(c *ui.Context) ui.Element {
@@ -97,7 +102,12 @@ func (v *fakeView) LoadURL(url string) error {
 	v.mu.Unlock()
 	return nil
 }
-func (v *fakeView) Eval(context.Context, string) (any, error) { return nil, nil }
+func (v *fakeView) Eval(_ context.Context, js string) (any, error) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.evals = append(v.evals, js)
+	return "evaluated", nil
+}
 func (v *fakeView) SetCookie(c source.CardCookie) error {
 	v.mu.Lock()
 	v.jar = append(v.jar, c)
@@ -111,9 +121,16 @@ func (v *fakeView) Cookies() ([]source.CardCookie, error) {
 }
 func (v *fakeView) Listen(h viewHooks) { v.mu.Lock(); v.hooks = h; v.mu.Unlock() }
 func (v *fakeView) Destroy()           { v.mu.Lock(); v.gone, v.destroyed = true, true; v.mu.Unlock() }
-func (v *fakeView) Gone() bool         { v.mu.Lock(); defer v.mu.Unlock(); return v.gone }
-func (v *fakeView) timesShown() int    { v.mu.Lock(); defer v.mu.Unlock(); return v.shown }
-func (v *fakeView) wasDestroyed() bool { v.mu.Lock(); defer v.mu.Unlock(); return v.destroyed }
+func (v *fakeView) Press(x, y float64) (bool, error) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.presses = append(v.presses, [2]float64{x, y})
+	return !v.unplaced, nil
+}
+func (v *fakeView) Capture() ([]byte, error) { return v.png, nil }
+func (v *fakeView) Gone() bool               { v.mu.Lock(); defer v.mu.Unlock(); return v.gone }
+func (v *fakeView) timesShown() int          { v.mu.Lock(); defer v.mu.Unlock(); return v.shown }
+func (v *fakeView) wasDestroyed() bool       { v.mu.Lock(); defer v.mu.Unlock(); return v.destroyed }
 
 // chrome is the card's Chrome as the daemon gives it: what it sends, what it got back.
 type chrome struct {

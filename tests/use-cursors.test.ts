@@ -45,3 +45,60 @@ describe('admitUse / ageCursors', () => {
     expect(back[0]).toMatchObject({ returningSince: null, at: { x: 0.5, y: 0.5 } })
   })
 })
+
+// Owner 12-07: 「我需要在console页面也看到agent cursors」. On a TODO board the
+// console parks a running agent's cursor on the line it holds, as the desktop
+// does (native/app/agent_cursors.go · cursorsWithHolds).
+describe('admitHold / withHolds', async () => {
+  const { admitHold, withHolds, HOLD_STALE_MS } = await import('../src/renderer/src/use-cursors')
+  const hold = (agent: string, rowY: number | null, at = 0) => ({
+    agent,
+    card: 'c',
+    use: 'browser' as const,
+    verb: 'hold',
+    point: rowY === null ? null : { x: 100, y: rowY + 10 },
+    viewport: rowY === null ? null : { width: 400, height: 800 },
+    box: rowY === null ? null : { x: 0, y: rowY, width: 400, height: 40 },
+    label: rowY === null ? null : 'L5 · Fix the login',
+    at
+  })
+  const running = (...ids: string[]) => new Set(ids)
+
+  it('a running holder is parked on its line, with the line as its chip', () => {
+    const holds = admitHold([], hold('q', 400), 0)
+    const [c] = withHolds([], holds, running('q'), 1000)
+    expect(c).toMatchObject({ agent: 'q', parked: true, verb: 'hold', label: 'L5 · Fix the login', at: { x: 0.25, y: 0.5125 } })
+    expect(c.box).toEqual({ x: 0, y: 0.5, w: 1, h: 0.05 })
+  })
+
+  it('at rest, not parked; running again, back on the same line', () => {
+    const holds = admitHold([], hold('q', 400), 0)
+    expect(withHolds([], holds, running(), 1000)).toEqual([])
+    expect(withHolds([], holds, running('q'), 2000)[0]).toMatchObject({ parked: true })
+  })
+
+  it('three holders, three lines; a release takes one away', () => {
+    let holds = admitHold(admitHold(admitHold([], hold('a', 100), 0), hold('b', 200), 0), hold('c', 300), 0)
+    expect(withHolds([], holds, running('a', 'b', 'c'), 10).map((c) => c.agent)).toEqual(['a', 'b', 'c'])
+    holds = admitHold(holds, hold('b', null), 20)
+    expect(withHolds([], holds, running('a', 'b', 'c'), 30).map((c) => c.agent)).toEqual(['a', 'c'])
+  })
+
+  it('an agent acting now is where it acts; once quiet it goes back to its line', () => {
+    const holds = admitHold([], hold('q', 400), 0)
+    const acting = admitUse([], sig('q', 'click', { x: 300, y: 100 }, 0))
+    const now = withHolds(acting, holds, running('q'), 100)[0]
+    expect(now.at).toEqual({ x: 0.75, y: 0.125 })
+    expect(now.parked).toBeFalsy()
+    const quiet = ageCursors(acting, CURSOR_IDLE_MS)
+    expect(withHolds(quiet, holds, running('q'), CURSOR_IDLE_MS)[0]).toMatchObject({ parked: true, at: { x: 0.25, y: 0.5125 } })
+  })
+
+  it('a hold not said again goes stale, and another agent never parks on a line it does not hold', () => {
+    const holds = admitHold([], hold('q', 400), 0)
+    expect(withHolds([], holds, running('q'), HOLD_STALE_MS)).toEqual([])
+    const other = admitUse([], sig('r', 'click', { x: 10, y: 10 }, 0))
+    const quiet = ageCursors(other, CURSOR_IDLE_MS)
+    expect(withHolds(quiet, holds, running('q', 'r'), CURSOR_IDLE_MS).find((c) => c.agent === 'r')).toMatchObject({ returningSince: CURSOR_IDLE_MS })
+  })
+})

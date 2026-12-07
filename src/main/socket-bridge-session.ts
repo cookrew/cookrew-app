@@ -61,6 +61,12 @@ const HELD_POSTS = 32
 export const isBrowserFrame = (text: string): boolean => text.startsWith('{"t":"frame"')
 /** "The picture stands": the line is alive, nothing to replay. */
 const isSameBeat = (text: string): boolean => text.startsWith('{"t":"same"')
+/**
+ * A layout card's ROI picture (layout-wire.ts · `rvideo`): H.264 chunks like the live view's `vframe`, and for
+ * the same reasons not numbered and not kept. A 512 KB chunk would empty a 256 KB control ring and evict the
+ * list and delta parts a returning phone needs.
+ */
+const isLayoutVideo = (text: string): boolean => text.startsWith('{"t":"rvideo"')
 
 /** What a phone posts up a resumable session. */
 export interface BridgeUp {
@@ -115,6 +121,8 @@ export class BridgeSession {
   private nextN = 1
   private ring: { n: number; text: string }[] = []
   private ringBytes = 0
+  /** Recently active ROI nodes, bounded independently of the page. */
+  private readonly activeRoi = new Set<number>()
   private held: Held | null = null
   private lastData: string | null = null
   private lastRevision: number | undefined
@@ -212,12 +220,25 @@ export class BridgeSession {
     this.credit = SOCKET_BRIDGE_CREDIT
     this.fastest = Number.POSITIVE_INFINITY
     this.pump()
+    for (const id of this.activeRoi) this.upstream?.send(JSON.stringify({ t: 'lkeyframe', id }))
     return true
   }
 
   fromSocket(text: string): void {
+    if (isLayoutVideo(text)) {
+      try {
+        const id: unknown = JSON.parse(text).id
+        if (typeof id === 'number' && Number.isSafeInteger(id) && id > 0) {
+          this.activeRoi.delete(id)
+          this.activeRoi.add(id)
+          if (this.activeRoi.size > 16) this.activeRoi.delete(this.activeRoi.values().next().value as number)
+        }
+      } catch {
+        // A malformed frame cannot name a node to refresh.
+      }
+    }
     if (isBrowserFrame(text)) this.frame(text)
-    else if (isVideoChunk(text)) this.videoChunk(text)
+    else if (isVideoChunk(text) || isLayoutVideo(text)) this.videoChunk(text)
     else if (isSameBeat(text)) this.beat(text)
     else this.control(text)
   }
@@ -236,11 +257,11 @@ export class BridgeSession {
   }
 
   /**
-   * An H.264 chunk (cast-video.ts): it depends on the one before, so it goes in
-   * order and is never replaced by a newer one; the Mac paces them by the
-   * phone's own acknowledgements. Not numbered and not kept: a phone that comes
-   * back has lost its chain anyway and asks for a key frame, and a kept chunk
-   * would push control messages out of the ring it is replayed from.
+   * An H.264 chunk — the live view's `vframe` (cast-video.ts) or a layout card's ROI `rvideo` (layout-wire.ts):
+   * it depends on the one before, so it goes in order and is never replaced by a newer one; the Mac paces the
+   * live view's by the phone's own acknowledgements. Not numbered and not kept: a phone that comes back has lost
+   * its chain anyway and asks for a key frame, and a kept chunk would push control messages out of the ring it
+   * is replayed from.
    */
   private videoChunk(text: string): void {
     const listener = this.listener
