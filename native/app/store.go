@@ -95,6 +95,9 @@ type Store struct {
 	// it reloads for the machine's newer build (machine-session.ts · watchBuild).
 	PhonePage bool
 	builds    buildWatch
+	// OnSkin is told every time the worn skin changes (main.go keeps the window's material in step:
+	// only Glass has one). main sets it before Run.
+	OnSkin func(string)
 	// KeptSkin is the skin a browser page kept (cookrew.theme), worn until the machine says its
 	// own; KeepSkin keeps the machine's (p8_page_skin.go).
 	KeptSkin string
@@ -325,7 +328,10 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 			case source.ChatEventChanged:
 				s.p7RoomPushed(c.Payload)
 			case source.SkinChanged:
-				json.Unmarshal(c.Payload, &s.Skin)
+				var skin string
+				if json.Unmarshal(c.Payload, &skin) == nil {
+					s.setSkin(skin)
+				}
 			case source.BuildChanged:
 				var b struct{ ID json.RawMessage }
 				if json.Unmarshal(c.Payload, &b) == nil {
@@ -410,7 +416,7 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 		if skin, err := src.Skin(load); err == nil && skin != "" {
 			update(func() {
 				if ctx.Err() == nil && s.Skin == "" {
-					s.Skin = skin
+					s.setSkin(skin)
 				}
 			})
 		}
@@ -759,4 +765,16 @@ func (s *Store) sendReply(id string) {
 type Sealer interface {
 	Seal(plain string) (string, error)
 	Unseal(sealed string) (string, error)
+}
+
+// setSkin wears id and tells whoever keeps the window (main.go · OnSkin): a skin drawn through
+// the window's material needs it on, and every other skin needs it off so no wall shows through.
+func (s *Store) setSkin(id string) {
+	if s.Skin == id {
+		return
+	}
+	s.Skin = id
+	if s.OnSkin != nil {
+		s.OnSkin(id)
+	}
 }

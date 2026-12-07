@@ -33,10 +33,18 @@ func (s *Store) inkFace(c *ui.Context, f *Face, size float32, status string) ui.
 // seal and watch over it (face_watch.go); size DIPs across, inked at weight.
 func (s *Store) agentFace(c *ui.Context, k Ink, id, harness, given string, orch bool, size float32, weight string) ui.Element {
 	status := s.faceStatus(id, given)
-	return ui.Box(c).Size(size, size).Children(func() {
-		s.inkFace(c, FaceOf(id, harness, status, orch, weight), size, status)
-		s.faceMarks(c, k, id, given, size, weight)
+	// The MACHINE bar's faces stand in a small display: a navy field inside a 1px bezel, the
+	// state as a square LED (skin_poi.go · screenBox). Small marks on buttons keep their size.
+	faceSize, pad := size, float32(0)
+	if k.machineBar() && size >= 20 {
+		pad = 2
+		faceSize = size - 2*pad
+	}
+	box := ui.Box(c).Size(size, size).Padding(pad).Children(func() {
+		s.inkFace(c, FaceOf(id, harness, status, orch, weight), faceSize, status)
+		s.faceMarks(c, k, id, given, faceSize, weight)
 	})
+	return k.screenBox(box, size, status)
 }
 
 // pipTone is StageView.tsx · statusOf: the pager dot's state, an agent at rest

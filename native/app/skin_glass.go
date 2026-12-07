@@ -45,6 +45,15 @@ func wearClear(c *ui.Context, k Ink) bool {
 
 // glassVI is whether the worn theme's surfaces are glass at all (with or without the
 // window's material behind them).
+// themeAudit, when a test sets it, is told every surface that would draw through the window.
+var themeAudit func(kind string)
+
+func auditTheme(kind string) {
+	if themeAudit != nil {
+		themeAudit(kind)
+	}
+}
+
 func (k Ink) glassVI() bool {
 	return k.VI != nil && k.VI.Chrome.Terminal == "glass" && len(k.VI.Surfaces) > 0
 }
@@ -70,6 +79,7 @@ func (k Ink) Panel(el ui.Element, role string, also ...func(p *ui.Painter, r ui.
 		}
 		return el
 	}
+	auditTheme("material:" + role)
 	s, ok := k.VI.Surfaces[role]
 	if !ok {
 		s = k.VI.Surfaces["card"]
@@ -142,6 +152,7 @@ func tinted(c ui.Color, a float64) ui.Color {
 // GlassCard is a card's fill: the material-tinted card on glass, else the card itself.
 func (k Ink) GlassCard() ui.Color {
 	if k.glassWear() {
+		auditTheme("translucent:card")
 		if s, ok := k.VI.Surfaces["card"]; ok {
 			return tinted(k.Card, s.Tint)
 		}
@@ -152,6 +163,7 @@ func (k Ink) GlassCard() ui.Color {
 // GlassSheet is a sheet's fill: the material-tinted card at its own layer's tint.
 func (k Ink) GlassSheet() ui.Color {
 	if k.glassWear() {
+		auditTheme("translucent:sheet")
 		if s, ok := k.VI.Surfaces["sheet"]; ok {
 			return tinted(k.Card, s.Tint)
 		}
@@ -172,6 +184,7 @@ func (k Ink) Spine() ui.Color {
 // glass, so the sheet's own glass is what shows; else the card it always was.
 func (k Ink) Inner() ui.Color {
 	if k.glassVI() {
+		auditTheme("translucent:inner")
 		return ui.Transparent
 	}
 	return k.Card
@@ -189,6 +202,7 @@ func (k Ink) Frame() ui.Color {
 // GlassPaper is the root's fill: nothing at all over the material, else the paper.
 func (k Ink) GlassPaper() ui.Color {
 	if k.glassWear() {
+		auditTheme("translucent:root")
 		return ui.Transparent
 	}
 	return k.Paper

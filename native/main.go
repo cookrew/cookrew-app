@@ -51,6 +51,12 @@ func main() {
 		if shell != nil {
 			content = ui.View(shell.View)
 		}
+		// Only Glass draws through the window's material; POI (and every other skin) gets a window with
+		// none, so no wall or blur can show through it. The skin kept on disk decides at launch.
+		material := mygo.VibrancyNone
+		if app.SkinIsGlass(app.StoredSkin()) {
+			material = mygo.VibrancyUnderWindow
+		}
 		win := mygo.NewWindow(mygo.WindowOptions{
 			Title:     "Cookrew",
 			Width:     1180,
@@ -63,8 +69,21 @@ func main() {
 			// The Glass theme draws no background of its own and lets the
 			// system's material show the desktop behind it (skin_vi.go).
 			Transparent: true,
-			Vibrancy:    mygo.VibrancyUnderWindow,
+			Vibrancy:    material,
 		})
+		// A skin picked while the app runs turns the material on (Glass) or off (every other), so POI
+		// stays opaque for its whole life.
+		setMaterial := func(id string) {
+			if app.SkinIsGlass(id) {
+				win.SetVibrancy(mygo.VibrancyUnderWindow)
+			} else {
+				win.SetVibrancy(mygo.VibrancyNone)
+			}
+		}
+		store.OnSkin = setMaterial
+		if store.Skin != "" {
+			setMaterial(store.Skin)
+		}
 		sandboxHooks(win, store.Drive)
 		// The release smoke's question, when launched with --remote-debugging-port (debug_state.go).
 		startDebug(win, store)
