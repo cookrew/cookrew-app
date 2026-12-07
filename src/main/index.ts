@@ -275,7 +275,8 @@ import {
 import { isCodexCommand, resolveCodexRolloutByPid, validCodexSessionRef } from './codex-bind'
 import { codexRolloutToFollow } from './codex-lineage'
 import { harnessLaunchLine } from './harness-launch'
-import { boardBase, boardLines, boardName, boardPrompt, boardUrl, ensureBoardCard, postBoardOp, refreshBoardCard } from './todo-board'
+import { boardApi, boardBase, boardLines, boardName, boardPrompt, boardUrl, ensureBoardCard, postBoardOp, refreshBoardCard } from './todo-board'
+import { BOARD_HOLDS_EVERY_MS, BoardHolds } from './board-holds'
 import { createLocalNoteServer } from '../../note-site/server.mjs'
 import { BoardTurns } from './board-turns'
 import { agyLastConversation } from './agy-bind'
@@ -414,6 +415,7 @@ import { FirstRunStore } from './first-run-store'
 import { machineProbe, probeTools, readLoginShellDirs } from './preflight'
 import { HeadlessBrowserManager } from './headless-browser-manager'
 import { createCardCookieVault } from './card-cookie-vault'
+import { cookiesForNative, cookiesFromNative, type NativeCookieDeps } from './native-card-cookies'
 import { HeadlessBrowserCommandEngine, withActiveUrl } from './headless-browser-command'
 import { browserForCaller, keptBrowsers } from './browser-reach'
 import { reapOrphanBrowserProfiles, removeBrowserProfile } from './browser-profile-store'
@@ -735,6 +737,20 @@ const voice = new VoiceEngine()
 const roles = new RoleStore(undefined, { scrubValues: (text) => scrub(text) })
 let localNoteServer: ReturnType<typeof createLocalNoteServer> | null = null
 let localNoteOrigin: string | null = null
+
+/** A workspace's agent cards by the name the TODO board gives them (boardName); a name two cards share is none's. */
+function boardAgentIds(workspaceId: string): Map<string, string> {
+  const ids = new Map<string, string>()
+  const ambiguous = new Set<string>()
+  for (const node of store.workspaceState(workspaceId).nodes) {
+    if (node.kind !== 'terminal' || node.servedSession) continue
+    const name = boardName(node.name)
+    if (ids.has(name)) ambiguous.add(name)
+    ids.set(name, node.id)
+  }
+  for (const name of ambiguous) ids.delete(name)
+  return ids
+}
 const teams = new TeamStore()
 // Bring templates saved before the entry-orchestrator field onto the new logic:
 // stamp each with its orch entry point. Non-destructive; logged once at boot.
@@ -8902,17 +8918,7 @@ app.whenReady().then(async () => {
         assets: path.join(app.getAppPath(), 'note-site'),
         agentIds: (doc) => {
           const workspace = store.list().workspaces.find((entry) => entry.slug === doc && !entry.served)
-          if (!workspace) return {}
-          const ids = new Map<string, string>()
-          const ambiguous = new Set<string>()
-          for (const node of store.workspaceState(workspace.id).nodes) {
-            if (node.kind !== 'terminal' || node.servedSession) continue
-            const name = boardName(node.name)
-            if (ids.has(name)) ambiguous.add(name)
-            ids.set(name, node.id)
-          }
-          for (const name of ambiguous) ids.delete(name)
-          return Object.fromEntries(ids)
+          return workspace ? Object.fromEntries(boardAgentIds(workspace.id)) : {}
         },
         saveCloud: async (snapshot) => {
           const account = accounts.account()
@@ -8943,6 +8949,19 @@ app.whenReady().then(async () => {
           resolve()
         })
       })
+      // Who holds which line, as each holder's cursor parked on it (board-holds.ts).
+      const holds = new BoardHolds({
+        boards: () => browserManager.liveIds().flatMap((card) => {
+          const hit = store.nodeAcrossWorkspaces(card)
+          if (!hit || hit.node.kind !== 'browser' || isServedWorkspace(hit.workspaceId)) return []
+          const url = activeBrowserTab(hit.node).url
+          return localNoteOrigin && url.startsWith(`${localNoteOrigin}/d/`) && boardApi(url) ? [{ card, workspaceId: hit.workspaceId }] : []
+        }),
+        measure: (card, script) => browserManager.peek(card)?.evaluate(script) ?? null,
+        agentOf: (workspaceId, name) => boardAgentIds(workspaceId).get(name) ?? null,
+        emit: (signal) => void useSignals.emit(signal)
+      })
+      setInterval(() => void holds.tick(), BOARD_HOLDS_EVERY_MS).unref()
       const base = localNoteOrigin
       if (base) for (const workspace of store.list().workspaces) {
         if (workspace.served) continue
@@ -11819,6 +11838,15 @@ function registerIpc(handlers: RestoreHandlers): void {
    * forever. The DESKTOP loop's entry point only: a phone reaches the same
    * cache through /api/browser/:id/thumb, which no longer waits on this.
    */
+  // A card's logins for the desktop's own web view of it, and back (native-card-cookies.ts). Owner only.
+  const nativeCookieDeps: NativeCookieDeps = {
+    live: (browserId) => browserManager.peek(browserId),
+    vault: cardCookieVault,
+    isCard: (browserId) => store.nodeAcrossWorkspaces(browserId)?.node.kind === 'browser' && streamsCard(browserId)
+  }
+  ipcMain.handle('browser:native-cookies', ownerOnly((browserId: unknown) => cookiesForNative(nativeCookieDeps, browserId)))
+  ipcMain.handle('browser:native-cookies-save', ownerOnly((browserId: unknown, cookies: unknown) => cookiesFromNative(nativeCookieDeps, browserId, cookies)))
+
   ipcMain.handle('browser:snapshot', async (event, browserId: unknown) => {
     if (typeof browserId !== 'string' || !streamsCard(browserId)) return null
     // The Mac looking at its own screen, in its own window: the one place that

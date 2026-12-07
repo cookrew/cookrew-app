@@ -129,7 +129,6 @@ export class RoleService {
     }
     return this.deps.roles.save({
       name: input.name,
-      kind: 'executor',
       summary: '',
       prompt: input.rolePrompt,
       skills: [],

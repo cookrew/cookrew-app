@@ -11,8 +11,6 @@ function makeStore(scrubValues?: (t: string) => string): { store: RoleStore; dir
 
 const draft = {
   name: 'Release Check',
-  kind: 'coordinator',
-  lane: 'release',
   summary: 'Checks every release',
   prompt: 'You check releases.',
   skills: [
@@ -126,7 +124,7 @@ describe('legacy roles (pre-v2 <slug>.json)', () => {
     const { store, dir } = makeStore()
     writeFileSync(path.join(dir, 'forge.json'), JSON.stringify(legacy))
     const [role] = store.list()
-    expect(role).toMatchObject({ name: 'Forge', kind: 'executor', prompt: 'You forge.', skills: [], legacy: true, command: 'claude --model opus', preset: 'Claude Code' })
+    expect(role).toMatchObject({ name: 'Forge', prompt: 'You forge.', skills: [], legacy: true, command: 'claude --model opus', preset: 'Claude Code' })
   })
 
   it('are rewritten as v2 when saved again, and the old file goes', () => {
