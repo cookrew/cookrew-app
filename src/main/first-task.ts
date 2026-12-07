@@ -51,6 +51,12 @@ export interface FirstTasksDeps<S extends HeldSession = HeldSession> {
   closing: (id: string) => boolean
   /** What the card has on file about why it is not running. */
   failure: (id: string) => Pick<LaunchFailure, 'why' | 'fix' | 'lastLines'> | null
+  /**
+   * What to type for a held task after a restart, when it is more than the stored
+   * words (a role message before them). Not persisted with the task: the role text
+   * must not outlive the session in first-run.json.
+   */
+  injectFor?: (id: string, words: string) => string
 }
 
 /** For the agent that left no failure on file. */
@@ -84,7 +90,7 @@ export class FirstTasks<S extends HeldSession = HeldSession> {
       gone = true
       if (!session.wasDisposed && !this.deps.closing(id)) this.endedAfterSent(ticket, id)
     })
-    this.show({ state: 'holding', id, words, ...(typed !== words ? { inject: typed } : {}), harness, wait: 'starting' })
+    this.show({ state: 'holding', id, words, harness, wait: 'starting' })
     const onWait = (now: string): void => {
       const task = this.deps.store.task()
       const wait = waitOfScreen(now)
@@ -92,7 +98,7 @@ export class FirstTasks<S extends HeldSession = HeldSession> {
     }
     this.deps.inject(session, typed, { gone: () => gone, onWait }).then(
       () => {
-        if (ticket === this.ticket) this.show({ state: 'sent', id, words, ...(typed !== words ? { inject: typed } : {}), harness })
+        if (ticket === this.ticket) this.show({ state: 'sent', id, words, harness })
       },
       () => {
         if (ticket !== this.ticket || this.deps.closing(id)) return
@@ -150,7 +156,7 @@ export class FirstTasks<S extends HeldSession = HeldSession> {
     if (this.resumed) return
     this.resumed = true
     const task = this.deps.store.task()
-    if (task?.state === 'holding') this.hold(task.id, task.words, task.harness, task.inject ?? task.words)
+    if (task?.state === 'holding') this.hold(task.id, task.words, task.harness, this.deps.injectFor?.(task.id, task.words) ?? task.words)
     if (task?.state !== 'sent') return
     const ticket = ++this.ticket
     const session = this.deps.session(task.id)
