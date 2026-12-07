@@ -32,7 +32,6 @@ describe('a role installed for one session', () => {
     const roleFile = readFileSync(installed.roleFile, 'utf8')
     expect(roleFile).toContain('MARKER-PROMPT-7731')
     expect(roleFile).toContain(skillFile)
-    expect(roleFile).toContain('Your lane: test.')
     expect(JSON.parse(readFileSync(path.join(installed.dir, '.claude-plugin', 'plugin.json'), 'utf8')).name).toBe('qa-lead')
   })
 

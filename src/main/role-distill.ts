@@ -15,7 +15,7 @@ import { spawn } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { maskHome } from './preset-scrub'
 import { draftFindings, maskDraft } from './roles'
-import { parseRoleDraft, ROLE_KINDS, ROLE_LIMITS, type RoleDistillResult } from '../shared/role'
+import { parseRoleDraft, ROLE_LIMITS, type RoleDistillResult } from '../shared/role'
 import type { TurnRecord } from '../shared/turn'
 
 /** The digest's size: enough for a long session's gist, small enough for one fast call. */
@@ -87,11 +87,10 @@ export function distillInstruction(agent: string, digest: Digest): string {
     '- Generalise: no secrets, tokens, passwords, host names, account names, email addresses, ticket numbers or personal names. Keep placeholders such as {{dir0}} and {{home}} as they are.',
     '- prompt: second person ("You are…"), at most 400 words: responsibilities, how to work, what to check before saying done, how to report.',
     '- skills: 1 to 4 repeatable procedures this session shows (a release check, a QA pass, a review routine…). Each name kebab-case; description one sentence starting with "Use when"; body numbered steps with the exact commands that recur (placeholders for anything specific). No skill for something done once.',
-    `- kind: one of ${ROLE_KINDS.join(', ')}. coordinator = follows others' finished work in a lane (lane: "test" or "release") and never takes the owner's tasks; orchestrator = splits work and hands it out, then summarises; executor = does the work.`,
     `- name: a short role title (at most ${ROLE_LIMITS.name} characters), in the language the user wrote in. summary: one line.`,
     '',
     'Answer with ONE JSON object and nothing else:',
-    '{"name": "...", "kind": "executor", "lane": null, "summary": "...", "prompt": "...", "skills": [{"name": "...", "description": "Use when ...", "body": "1. ..."}]}',
+    '{"name": "...", "summary": "...", "prompt": "...", "skills": [{"name": "...", "description": "Use when ...", "body": "1. ..."}]}',
     '',
     `The session of the agent "${agent}" (${digest.count} turns, T${digest.from}–T${digest.to}):`,
     '',

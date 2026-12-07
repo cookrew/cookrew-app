@@ -102,6 +102,7 @@ export function draftFindings(draft: RoleDraft, scrubValues: (text: string) => s
 /** A skill name that is safe as a folder: what skillName produces, nothing else (no dots, no slashes). */
 const SAFE_SKILL = /^[a-z0-9][a-z0-9-]{0,63}$/
 
+/** An old role file's kind, read only so the field survives a rewrite untouched; never used or shown. */
 function isKind(v: unknown): v is RoleKind {
   return v === 'coordinator' || v === 'orchestrator' || v === 'executor'
 }
@@ -169,8 +170,6 @@ export class RoleStore {
   draftOf(role: SavedRole): RoleDraft {
     return {
       name: role.name,
-      kind: role.kind,
-      ...(role.lane ? { lane: role.lane } : {}),
       summary: role.summary,
       prompt: role.prompt,
       skills: this.skillsOf(role),
@@ -199,8 +198,6 @@ export class RoleStore {
       schema: ROLE_SCHEMA,
       id,
       name: draft.name,
-      kind: draft.kind,
-      ...(draft.lane ? { lane: draft.lane } : {}),
       summary: draft.summary,
       prompt: draft.prompt,
       skills: draft.skills.map(({ name, description }) => ({ name, description })),
@@ -310,8 +307,9 @@ export class RoleStore {
         schema: ROLE_SCHEMA,
         id: path.basename(dir),
         name: raw.name,
-        kind: isKind(raw.kind) ? raw.kind : 'executor',
-        ...(raw.kind === 'coordinator' && (raw.lane === 'test' || raw.lane === 'release') ? { lane: raw.lane } : {}),
+        // The deprecated fields of a role saved before 2026-12-07; kept on read so a rewrite doesn't drop them, never written anew.
+        ...(isKind(raw.kind) ? { kind: raw.kind } : {}),
+        ...(isKind(raw.kind) && raw.kind === 'coordinator' && (raw.lane === 'test' || raw.lane === 'release') ? { lane: raw.lane } : {}),
         summary: typeof raw.summary === 'string' ? raw.summary : '',
         prompt: raw.prompt,
         skills: skills.map(({ name, description }) => ({ name, description })),
@@ -334,7 +332,6 @@ export class RoleStore {
         schema: ROLE_SCHEMA,
         id: path.basename(file, '.json'),
         name: r.name,
-        kind: 'executor',
         summary: '',
         prompt: r.rolePrompt,
         skills: [],

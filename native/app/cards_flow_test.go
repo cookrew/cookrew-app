@@ -117,7 +117,7 @@ func (c *cardsSource) ForkTerminal(_ context.Context, id string, index *int) err
 
 // The saved roles v2 (source.RoleBook): one role on the shelf; a distill answers a draft whose prompt holds a flagged secret.
 func (c *cardsSource) Roles(context.Context) ([]source.SavedRole, error) {
-	return []source.SavedRole{{ID: "qa-lead", Name: "QA Lead", Kind: "coordinator", Lane: "test", Summary: "Leads QA on every SHA",
+	return []source.SavedRole{{ID: "qa-lead", Name: "QA Lead", Summary: "Leads QA on every SHA",
 		Prompt: "You lead QA.", Skills: []source.RoleSkill{{Name: "qa-pass", Description: "Use when a SHA arrives"}}}}, nil
 }
 
@@ -129,7 +129,7 @@ func (c *cardsSource) RoleShow(_ context.Context, role string) (source.RoleDetai
 func (c *cardsSource) RoleDistill(_ context.Context, id string) (source.RoleDistilled, error) {
 	c.log("distill %s", id)
 	return source.RoleDistilled{
-		Draft: source.RoleDraft{Name: "Release planner", Kind: "executor", Summary: "Plans releases", Prompt: "You plan releases. token ghp_x",
+		Draft: source.RoleDraft{Name: "Release planner", Summary: "Plans releases", Prompt: "You plan releases. token ghp_x",
 			Skills: []source.RoleSkill{{Name: "split-tickets", Description: "Use when a plan is ready", Body: "1. split it"}}},
 		Findings: []source.RoleFinding{{Where: "prompt", Kind: "github-token"}},
 	}, nil
