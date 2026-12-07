@@ -65,8 +65,8 @@ export type FirstTaskWait = 'starting' | 'choice' | 'sign-in' | 'consent'
  * the card's own, why and fix and last lines (shared/launch-failure.ts), if it had one.
  */
 export type FirstTask =
-  | { readonly state: 'holding'; readonly id: string; readonly words: string; readonly harness: string; readonly wait: FirstTaskWait }
-  | { readonly state: 'sent'; readonly id: string; readonly words: string; readonly harness: string }
+  | { readonly state: 'holding'; readonly id: string; /** What the person sees, and gets back. */ readonly words: string; /** What is typed into the agent when it differs (a role message before the task). */ readonly inject?: string; readonly harness: string; readonly wait: FirstTaskWait }
+  | { readonly state: 'sent'; readonly id: string; readonly words: string; readonly inject?: string; readonly harness: string }
   | { readonly state: 'returned'; readonly words: string; readonly why: string | null; readonly fix?: string; readonly lines?: readonly string[]; readonly id?: string }
 
 export function isFirstTask(value: unknown): value is FirstTask {

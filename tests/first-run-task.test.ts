@@ -73,6 +73,29 @@ describe('holding the words', () => {
   })
 })
 
+describe('a role message before the task', () => {
+  // Test Line #23: a patient card created with a role types the role and the task,
+  // but the person sees — and a failure hands back — only their own words.
+  it('types the role and the words, shows the words, and gives the words back without the role', async () => {
+    const r = rig()
+    r.tasks.hold('a1', 'check the release', 'Claude Code', 'You are a release checker.\n\ncheck the release')
+    expect(r.inject).toHaveBeenCalledWith(expect.anything(), 'You are a release checker.\n\ncheck the release', expect.anything())
+    expect(r.store.task()).toMatchObject({ state: 'holding', words: 'check the release' })
+    expect(JSON.parse(readFileSync(r.file, 'utf8')).task).toMatchObject({ words: 'check the release', inject: 'You are a release checker.\n\ncheck the release' })
+    r.session.emit('exit', 127)
+    r.settle().fail(new Error('gone'))
+    await tick()
+    expect(r.store.task()).toMatchObject({ state: 'returned', words: 'check the release' })
+    expect((r.store.task() as { why: string }).why).toMatch(/stopped before it took your task/)
+  })
+
+  it('a task with no role types and shows the same words, and keeps no inject field', () => {
+    const r = rig()
+    r.tasks.hold('a1', 'write a readme', 'Claude Code')
+    expect(r.store.task()).toEqual({ state: 'holding', id: 'a1', words: 'write a readme', harness: 'Claude Code', wait: 'starting' })
+  })
+})
+
 describe('an agent that dies', () => {
   it('gives the words back with a reason, leaves the stage, and clears its card', async () => {
     const r = rig()
