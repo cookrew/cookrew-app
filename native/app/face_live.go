@@ -33,18 +33,18 @@ func (s *Store) inkFace(c *ui.Context, f *Face, size float32, status string) ui.
 // seal and watch over it (face_watch.go); size DIPs across, inked at weight.
 func (s *Store) agentFace(c *ui.Context, k Ink, id, harness, given string, orch bool, size float32, weight string) ui.Element {
 	status := s.faceStatus(id, given)
-	// The MACHINE bar's faces stand in a small display: a navy field inside a 1px bezel, the
-	// state as a square LED (skin_poi.go · screenBox). Small marks on buttons keep their size.
-	faceSize, pad := size, float32(0)
+	// The MACHINE bar's faces are square cards with the harness mark and no disc
+	// (skin_poi.go · machineFace). Small marks on buttons keep their size.
 	if k.machineBar() && size >= 20 {
-		pad = 2
-		faceSize = size - 2*pad
+		return ui.Box(c).Size(size, size).Children(func() {
+			s.machineFace(c, k, harness, size, status)
+			s.faceMarks(c, k, id, given, size, weight)
+		})
 	}
-	box := ui.Box(c).Size(size, size).Padding(pad).Children(func() {
-		s.inkFace(c, FaceOfToned(id, harness, status, orch, weight, k.machineBar()), faceSize, status)
-		s.faceMarks(c, k, id, given, faceSize, weight)
+	return ui.Box(c).Size(size, size).Children(func() {
+		s.inkFace(c, FaceOf(id, harness, status, orch, weight), size, status)
+		s.faceMarks(c, k, id, given, size, weight)
 	})
-	return k.screenBox(box, size, status)
 }
 
 // pipTone is StageView.tsx · statusOf: the pager dot's state, an agent at rest

@@ -376,3 +376,9 @@ func reink(svg, harness, status string, seed0, seed float64, weight string) stri
 	}
 	return svg
 }
+
+// poiInkSVG draws a glyph as one ink: every colour becomes ink, so a harness mark
+// reads on the theme's card instead of carrying its own palette (skin_poi.go · machineFace).
+func poiInkSVG(svg, ink string) string {
+	return poiColors.ReplaceAllString(svg, ink)
+}

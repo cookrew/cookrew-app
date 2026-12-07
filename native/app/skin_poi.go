@@ -1,6 +1,10 @@
 package app
 
-import "github.com/egoist/mygo/ui"
+import (
+	"sync"
+
+	"github.com/egoist/mygo/ui"
+)
 
 // POI Machine (poi-theme 0.1.0, MIT), by pseudoyu. Keep the native swatches
 // in step with renderer/src/skins/poi-machine.ts; the oracle checks both.
@@ -81,19 +85,74 @@ func (k Ink) screenBox(el ui.Element, size float32, status string) ui.Element {
 	if !k.machineBar() {
 		return el
 	}
-	led := k.Muted
-	switch status {
-	case "waiting", "failed":
-		led = k.Wait
-	case "working", "thinking":
-		led = k.Gold
-	case "done":
-		led = k.Moss
-	}
+	led := k.ledColor(status)
 	d := float32(max(3, int(size*0.14)))
 	return el.Background(k.Monitor().Paper).Border(1, k.Rule).
 		InsetShadow(0, 0, 0, 1, ui.RGBA(236, 228, 207, 0.10)).
 		DrawOver(func(p *ui.Painter, r ui.Rect) {
 			p.Fill(ui.Rect{X: r.X + r.W - d - 2, Y: r.Y + r.H - d - 2, W: d, H: d}, led, 0)
 		})
+}
+
+var (
+	poiGlyphMu    sync.Mutex
+	poiGlyphCache = map[string]*Face{}
+)
+
+// poiGlyphFace is a harness mark with its disc dropped, all in one ink (p2_who.go ·
+// p2GlyphFace; ink.go · poiInkSVG). Cached per harness and ink.
+func poiGlyphFace(harness, ink string) *Face {
+	avatarsOnce.Do(loadAvatars)
+	poiGlyphMu.Lock()
+	defer poiGlyphMu.Unlock()
+	key := harness + "|" + ink
+	if f, ok := poiGlyphCache[key]; ok {
+		return f
+	}
+	var f *Face
+	if src, ok := avatars.SVG[harness+"/idle/crew"]; ok {
+		if cut, ok := p2DropFirstGroup(src); ok {
+			f = &Face{SVG: ui.MustParseSVG([]byte(poiInkSVG(cut, ink)))}
+		}
+	}
+	poiGlyphCache[key] = f
+	return f
+}
+
+// machineFace is POI's agent face: a square card, the harness's mark without its
+// disc in one ink, and the state as a square LED. No circle inside a square.
+func (s *Store) machineFace(c *ui.Context, k Ink, harness string, size float32, status string) ui.Element {
+	ink := "#201d18"
+	if k.Dark {
+		ink = "#f1e8d2"
+	}
+	box := ui.Box(c).Size(size, size).Background(k.Card).Border(1, k.Rule)
+	mark := float32(size) * 0.64
+	box.Children(func() {
+		if f := poiGlyphFace(harness, ink); f != nil {
+			At(ui.Image(c, f.SVG).Size(mark, mark), (float64(size)-float64(mark))/2, (float64(size)-float64(mark))/2)
+			return
+		}
+		ui.Box(c).Size(size, size).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			k.Glyph(c, "agent", k.Ink, mark*0.8)
+		})
+	})
+	d := float32(max(3, int(size*0.14)))
+	led := k.ledColor(status)
+	return box.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		p.Fill(ui.Rect{X: r.X + r.W - d - 2, Y: r.Y + r.H - d - 2, W: d, H: d}, led, 0)
+	})
+}
+
+// ledColor is the square state light a monitor box and a machine face share.
+func (k Ink) ledColor(status string) ui.Color {
+	switch status {
+	case "waiting", "failed":
+		return k.Wait
+	case "working", "thinking":
+		return k.Gold
+	case "done":
+		return k.Moss
+	}
+	return k.Muted
 }

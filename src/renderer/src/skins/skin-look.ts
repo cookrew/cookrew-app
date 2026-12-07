@@ -694,7 +694,11 @@ const viRules = (scope: string, vi: SkinVI, p: Pal): string => {
     parts.push(`${scope} :is(.zv-stops button[aria-current], .zv-group.lit) {\n  background: transparent !important;\n  color: var(--sumi-ink) !important;\n  box-shadow: inset 0 -2px 0 var(--sumi-gold) !important;\n}`)
     parts.push(`${scope} :is(.cr-deck-pip.agent.on, .cr-deck-pip.item.on)::before {\n  width: 20px;\n  height: 2px;\n  border-radius: 0;\n  background: var(--sumi-gold);\n  box-shadow: none;\n}`)
     parts.push(`${scope} :is(.zv-view-cols .zv-fv-arts-btn[aria-pressed='true'], .cr-look-toggle.look-log, .cd-more-coin.on, .ls-seg input:checked + span, .fr-go) {\n  background: var(--sumi-gold) !important;\n  color: var(--sumi-on-gold) !important;\n}`)
-    parts.push(`${scope} :is(.ink-avatar, .ink-avatar svg, .vi-avatar svg, .zv-av svg, .cr-pet-card-face svg) {\n  filter: grayscale(1) sepia(0.55) saturate(0.75) contrast(1.08) brightness(1.02);\n}`)
+    // The face is the harness mark on the card, not a light disc inside a square:
+    // drop the disc and keep the mark in the theme's ink (skin_poi.go · machineFace).
+    parts.push(`${scope} .ink-avatar .ink-own > g:not(.ink-glyph) { display: none; }`)
+    parts.push(`${scope} .ink-avatar .ink-glyph { --zv-ink: var(--sumi-ink); }`)
+    parts.push(`${scope} .ink-avatar { --zv-logo-ink: var(--sumi-ink); }`)
     parts.push(`${scope} .zv-back:hover {\n  background: var(--sumi-paper-2) !important;\n  color: var(--sumi-ink) !important;\n  border-color: var(--sumi-gold) !important;\n}`)
   }
   if (!vi.shape.square && vi.shape.radius > 0) {

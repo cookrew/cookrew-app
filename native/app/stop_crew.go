@@ -140,23 +140,18 @@ func (s *Store) stopAgents(c *ui.Context, k Ink, w, h float64) {
 		// What the fold lifts casts its shadow on the page below it, the higher the further and softer (zoom.css · .zv-av, --zv-lift).
 		lift := float32(math.Round(fa.Lift*20)/20) * face / 64
 		avBox := ui.Box(c).Size(face, face).Radius(k.FaceR(face / 2)).Background(k.Paper)
-		if k.machineBar() {
-			avBox = ui.Box(c).Size(face, face).Padding(2)
-		} else if k.squareChrome() {
+		if k.squareChrome() && !k.machineBar() {
 			avBox = avBox.Border(1, k.Rule)
-		} else {
+		} else if !k.machineBar() {
 			avBox = avBox.Shadow(0, 2+lift*14, 8+lift*22, -lift*4, k.shadow(k.Shadow))
 		}
-		if k.machineBar() {
-			avBox = k.screenBox(avBox, face, inked)
-		}
-		inner := face
-		if k.machineBar() {
-			inner = face - 4
-		}
 		av := At(avBox.Opacity(back).Children(func() {
-			s.avatarLive(c, FaceOfToned(a.ID, a.Harness, inked, a.Orch, weightFor(inner), k.machineBar()), inner, inked, s.p6FaceNow())
-			s.faceMarks(c, k, a.ID, status, inner, weightFor(inner))
+			if k.machineBar() {
+				s.machineFace(c, k, a.Harness, face, inked)
+			} else {
+				s.avatarLive(c, FaceOf(a.ID, a.Harness, inked, a.Orch, weightFor(face)), face, inked, s.p6FaceNow())
+			}
+			s.faceMarks(c, k, a.ID, status, face, weightFor(face))
 		}), cx-float64(face)/2, cy-float64(face)/2).Key("av-" + a.ID).Label(a.Name + ", " + word).OnClick(func() {
 			// The release of a drag is not a press on the face (use-zoom-motion.ts · swallow).
 			// With GIVE TO… on, the face tapped takes the role instead (role_rail.go).
