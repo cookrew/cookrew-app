@@ -22,7 +22,7 @@ export interface AdbDeps {
   /** Run `adb <args>`; resolves stdout. Rejects with stderr in the message. */
   run(args: readonly string[], timeoutMs: number): Promise<Buffer>
   /** PNG in, JPEG out, at most this many pixels on the long side. */
-  toJpeg(png: Buffer, maxSide: number): Buffer
+  toJpeg(png: Buffer, maxSide: number): Buffer | Promise<Buffer>
 }
 
 export const ADB_FRAME_MAX_SIDE = 1600
@@ -124,7 +124,8 @@ export class AdbDevice implements PixelDevice {
     const png = await this.adb(['exec-out', 'screencap', '-p'], CAPTURE_TIMEOUT_MS)
     const size = pngSize(png)
     if (!size) throw new Error('the Android screenshot was not an image — is the screen locked by a secure app?')
-    return { jpeg: this.deps.toJpeg(png, ADB_FRAME_MAX_SIDE).toString('base64'), points: this.pointsOf(size) }
+    const jpeg = await this.deps.toJpeg(png, ADB_FRAME_MAX_SIDE)
+    return { jpeg: jpeg.toString('base64'), points: this.pointsOf(size) }
   }
 
   private px(n: number | string): string {

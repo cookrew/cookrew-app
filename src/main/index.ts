@@ -300,6 +300,7 @@ import { listMacScreens, macKeystrokes, readMacListedApp, readMacSession } from 
 import { linuxScreenRefusal } from './linux-screen'
 import { linuxHandFor } from './linux-input'
 import { windowsHandFor, type ShellApp } from './windows-input'
+import { shellFrameEncoderFor } from './shell-image'
 import { createRemoteDesk, remoteGate } from './remote-desk'
 import { createUpdateCheck } from './update-check'
 import { createUnlockDoor, loadUnlockKey, unlockMissesFile } from './remote-unlock'
@@ -8483,6 +8484,8 @@ const unlockGrants = createUnlockGrantDoor({
   changed: () => unlockGrantBus.emit('changed')
 })
 const USE_WINDOWS_FILE = path.join(cookrewHome(), 'use-windows.json')
+// Under the MyGo app this process has no image codec: frames are fitted by the app.
+const shellFrameEncoder = shellFrameEncoderFor(app as unknown as ShellApp)
 const useInstances = createUseInstances({
   captureDir: path.join(app.getPath('userData'), 'use-capture'),
   remote: (card) => remoteGate(remoteDesk, card),
@@ -8496,6 +8499,7 @@ const useInstances = createUseInstances({
   },
   ...(linuxHand ? { linuxHand } : {}),
   ...(windowsHand ? { windowsHand } : {}),
+  ...(shellFrameEncoder ? { encode: shellFrameEncoder } : {}),
   onBlocked: (card) => browserThumbs.forget(card),
   onRested: (card) => {
     void phoneScreen?.end({ card })

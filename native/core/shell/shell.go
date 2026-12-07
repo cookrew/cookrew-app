@@ -173,6 +173,8 @@ func (b *Bridge) Ask(channel string, args []any) (any, error) {
 		return map[string]any{"name": id.Name, "bundle": id.Bundle, "exe": id.Exe, "packaged": id.Packaged}, nil
 	case "$shell:capture":
 		return b.capture(first(args))
+	case "$shell:image":
+		return b.fitImage(first(args))
 	case "$shell:open":
 		// Windows' daemon has no `open` of its own (open.go).
 		return b.open(first(args))
