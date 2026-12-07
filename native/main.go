@@ -53,9 +53,12 @@ func main() {
 		}
 		// Only Glass draws through the window's material; POI (and every other skin) gets a window with
 		// none, so no wall or blur can show through it. The skin kept on disk decides at launch.
+		// Liquid Glass (owner 12-07): the window's material is the system's glass on macOS 26
+		// (NSGlassEffectView, which lenses the desktop and the windows behind), and the nearest
+		// vibrancy before it. Glass's panes are their own system glass on top of it (skin_glass.go).
 		material := mygo.VibrancyNone
 		if app.SkinIsGlass(app.StoredSkin()) {
-			material = mygo.VibrancyUnderWindow
+			material = mygo.VibrancyGlass
 		}
 		win := mygo.NewWindow(mygo.WindowOptions{
 			Title:     "Cookrew",
@@ -75,7 +78,7 @@ func main() {
 		// stays opaque for its whole life.
 		setMaterial := func(id string) {
 			if app.SkinIsGlass(id) {
-				win.SetVibrancy(mygo.VibrancyUnderWindow)
+				win.SetVibrancy(mygo.VibrancyGlass)
 			} else {
 				win.SetVibrancy(mygo.VibrancyNone)
 			}

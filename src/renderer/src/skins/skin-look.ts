@@ -501,14 +501,24 @@ export const LOOKS: Readonly<Record<DrawnSkin, Look>> = {
     texture: () => [facets(), glowAt('4%', '104%', '44vmax', '#ff7a1a', 0.15)]
   },
   glass: {
+    // Liquid Glass: the pane has almost no colour of its own (a low tint of the system's
+    // surface), the colour comes through it; the one accent is the system's.
+    light: pal(false, {
+      paper: '#f2f2f7', paper2: '#e8e8ed', card: '#ffffff', sheet: '#ffffff',
+      // Muted is as dark as the brightest wall under the glass allows (3:1 on a black wall
+      // through the material): metadata stays legible over anything.
+      ink: '#1d1d1f', ink2: '#424245', mute: '#4f4f54', faint: '#c7c7cc',
+      signal: '#d70015', good: '#1d8f3b', warn: '#a05a00',
+      blue: '#007aff', ai: '#8944ab', media: '#d6336c', dev: '#0b7a86'
+    }),
     dark: pal(true, {
-      paper: '#121418', paper2: '#171a1f', card: '#14244a', sheet: '#182b55',
-      ink: '#eef1f6', ink2: '#c5ccd9', mute: '#8f9ab0', faint: '#34405e',
-      signal: '#ff4f5e', good: '#4fd68a', warn: '#f2d338',
-      blue: '#7fa8ff', ai: '#b9a2ff', media: '#ff8fb0', dev: '#5fd3e6'
+      paper: '#1c1c1e', paper2: '#232325', card: '#2c2c2e', sheet: '#2c2c2e',
+      ink: '#f5f5f7', ink2: '#d1d1d6', mute: '#c9c9ce', faint: '#3a3a3c',
+      signal: '#ff453a', good: '#30d158', warn: '#ffd60a',
+      blue: '#0a84ff', ai: '#bf5af2', media: '#ff375f', dev: '#64d2ff'
     }),
     display: FACE.mono,
-    texture: (p) => [...bokeh([p.warn, p.blue, p.ink, p.dev], 14), vignette('#000000', 0.5)]
+    texture: (p) => [...bokeh([p.ink, p.mute, p.ink], 10), vignette(p.dark ? '#000000' : '#ffffff', p.dark ? 0.35 : 0.25)]
   },
   poi: {
     light: POI_CLASSIC,

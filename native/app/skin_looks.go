@@ -23,7 +23,7 @@ var skinCatalog = []skinInfo{
 	{ID: "dusk", Name: "Dusk", Zh: "暮色", Note: "An indigo sky sinking to a line of warm light", Mode: "dark", Accent: "#FF9E7A"},
 	{ID: "aurora", Name: "Aurora", Zh: "极光", Note: "Curtains of green and violet over a polar night", Mode: "dark", Accent: "#5FF0B0"},
 	{ID: "obsidian", Name: "Obsidian", Zh: "黑曜", Note: "True black, hairlines and one ember of orange", Mode: "dark", Accent: "#FF7A1A"},
-	{ID: "glass", Name: "Glass", Zh: "玻璃", Note: "A see-through navy terminal over a blurred desk, and one yellow", Mode: "dark", Accent: "#F2D338"},
+	{ID: "glass", Name: "Glass", Zh: "玻璃", Note: "Liquid Glass: a colourless pane over what is behind it, in the system’s own accent", Mode: "both", Accent: "#0A84FF"},
 	{ID: "poi", Name: "POI Machine", Zh: "POI 机器", Note: "Local preview: beige windows, black monitors, and a navy terminal", Mode: "both", Accent: poiAccent},
 	{ID: "riso", Name: "Riso", Zh: "孔版", Note: "Risograph: blue ink, fluorescent pink and halftone dots", Mode: "light", Accent: "#FF48A0"},
 	{ID: "root", Name: "Root", Zh: "根", Note: "Black, pale ink and one red, as a terminal draws", Mode: "dark", Accent: "#FF3B3B"},

@@ -16,10 +16,12 @@ import (
 
 func init() {
 	skinLooks["glass"] = skinLook{
-		Dark:    &skinPal{Dark: true, Paper: "#121418", Paper2: "#171a1f", Card: "#14244a", Sheet: "#182b55", Ink: "#eef1f6", Ink2: "#c5ccd9", Mute: "#8f9ab0", Faint: "#34405e", Signal: "#ff4f5e", Good: "#4fd68a", Warn: "#f2d338", Blue: "#7fa8ff", AI: "#b9a2ff", Media: "#ff8fb0", Dev: "#5fd3e6"},
+		Light:   &skinPal{Dark: false, Paper: "#f2f2f7", Paper2: "#e8e8ed", Card: "#ffffff", Sheet: "#ffffff", Ink: "#1d1d1f", Ink2: "#424245", Mute: "#4f4f54", Faint: "#c7c7cc", Signal: "#d70015", Good: "#1d8f3b", Warn: "#a05a00", Blue: "#007aff", AI: "#8944ab", Media: "#d6336c", Dev: "#0b7a86"},
+		Dark:    &skinPal{Dark: true, Paper: "#1c1c1e", Paper2: "#232325", Card: "#2c2c2e", Sheet: "#2c2c2e", Ink: "#f5f5f7", Ink2: "#d1d1d6", Mute: "#c9c9ce", Faint: "#3a3a3c", Signal: "#ff453a", Good: "#30d158", Warn: "#ffd60a", Blue: "#0a84ff", AI: "#bf5af2", Media: "#ff375f", Dev: "#64d2ff"},
 		Display: faceMono,
 		Texture: func(p skinPal) []skinLayer {
-			return append(skinBokeh([]string{p.Warn, p.Blue, p.Ink, p.Dev}, 14), skinVignette("#000000", 0.5))
+			dark := p.Dark
+			return append(skinBokeh([]string{p.Ink, p.Mute, p.Ink}, 10), skinVignette(skinPick(dark, "#000000", "#ffffff"), skinPickN(dark, 0.35, 0.25)))
 		},
 	}
 }
@@ -88,9 +90,13 @@ func (k Ink) Panel(el ui.Element, role string, also ...func(p *ui.Painter, r ui.
 	if k.VI.Shape.Square {
 		radius = 0
 	}
-	// The prompt's marks are its focus (skin_vi.go · focusMarks), not its edge.
+	// The marks are the signature of a floating pane (a card, a sheet, a menu). A rail or a
+	// dock is chrome along an edge, and the prompt's marks are its focus (focusMarks), not
+	// its edge.
 	mark := k.VI.Shape.Mark
-	if role == "prompt" {
+	switch role {
+	case "card", "sheet", "menu":
+	default:
 		mark = nil
 	}
 	marks := func(p *ui.Painter, r ui.Rect) {
