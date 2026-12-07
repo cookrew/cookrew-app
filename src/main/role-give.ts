@@ -95,7 +95,8 @@ export class RoleGiver {
     const before = this.held.get(terminalId)
     const replaces = before && before.owed !== 'first' ? before.role.name : before?.replaces
     const installed = this.deps.install(role, this.deps.skillsOf(role), { terminalId, cwd: card.cwd })
-    const session: SessionRole = { roleId: role.id, name: role.name, kind: role.kind, pending: true, givenAt: this.deps.now() }
+    // kind is a field of the pre-2026-12-07 assignment file only; a role no longer carries one.
+    const session: SessionRole = { roleId: role.id, name: role.name, kind: role.kind ?? 'executor', pending: true, givenAt: this.deps.now() }
     const held: Held = {
       role: session,
       roleFile: installed.roleFile,

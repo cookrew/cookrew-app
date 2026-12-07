@@ -10,8 +10,6 @@ import {
 
 const draft = (patch: Record<string, unknown> = {}): Record<string, unknown> => ({
   name: 'Release check',
-  kind: 'coordinator',
-  lane: 'release',
   summary: 'Checks a release',
   prompt: 'You are the release checker.',
   skills: [{ name: 'Ship Check', description: 'Use when a release is cut', body: '1. run the gate' }],
@@ -50,13 +48,14 @@ describe('parseRoleDraft', () => {
     expect(parsed.ok).toBe(true)
     if (!parsed.ok) return
     expect(parsed.value.skills[0].name).toBe('ship-check')
-    expect(parsed.value.lane).toBe('release')
   })
 
-  it('drops a lane on a kind that has none and defaults an unknown kind to executor', () => {
-    const parsed = parseRoleDraft(draft({ kind: 'boss', lane: 'test' }))
-    expect(parsed.ok && parsed.value.kind).toBe('executor')
-    expect(parsed.ok && parsed.value.lane).toBeUndefined()
+  it('ignores the kind and lane an older answer (or an older role) still carries', () => {
+    const parsed = parseRoleDraft(draft({ kind: 'coordinator', lane: 'test' }))
+    expect(parsed.ok).toBe(true)
+    if (!parsed.ok) return
+    expect('kind' in parsed.value).toBe(false)
+    expect('lane' in parsed.value).toBe(false)
   })
 
   it('refuses what a role cannot do without', () => {
