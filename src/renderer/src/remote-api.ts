@@ -1,3 +1,4 @@
+import { readHandoffs } from '../../shared/browser-handoff'
 import { inputRefused } from './prompt/input-refused'
 import type { StrayPane } from '../../shared/stray-pane'
 import type { LaunchFailure } from '../../shared/launch-failure'
@@ -919,6 +920,10 @@ export function createRemoteApi(): CookrewApi {
     hitlCutoff: () => req<{ cutoff: number }>(apiPath('/api/hitl/cutoff')).then((r) => r.cutoff),
     hitlBook: () => hitlBookOf(() => req<{ cutoff: number; rows: unknown[] }>(apiPath('/api/hitl/book'))),
     hitlMarks: (marks) => req<{ written: number }>(apiPath('/api/hitl/marks'), 'POST', { marks }).then((r) => r.written),
+    // Browser handoffs (shared/browser-handoff.ts): the list, live, and the hand-back.
+    browserHandoffs: () => req<unknown>(apiPath('/api/browser/handoffs')).then(readHandoffs),
+    onBrowserHandoffs: (cb) => subscribe<unknown>('handoffs', (frame) => cb(readHandoffs(frame))),
+    handBack: (cardId, outcome) => req<{ ok: boolean }>(apiPath(`/api/browser/${encodeURIComponent(cardId)}/handback`), 'POST', { outcome }),
     ptyResize: (terminalId, cols, rows) =>
       passivePost(apiPath(`/api/terminal/${terminalId}/resize`), { cols, rows }),
     ptySeed: async (terminalId, nonce, lines) => {

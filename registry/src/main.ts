@@ -408,6 +408,7 @@ createRegistry({
   store,
   log,
   ...(noteOrigin.origin === null ? {} : { noteHost: { origin: noteOrigin.origin, directory: path.join(DATA, 'note-snapshots') } }),
+  signinJars: { directory: path.join(DATA, 'signin-jars') },
   ...(crashIssues === undefined ? {} : { crashIssues }),
   identity,
   pricing,

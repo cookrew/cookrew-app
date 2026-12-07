@@ -88,7 +88,9 @@ export function boardPrompt({ url, card, name, role }: BoardPromptInput): string
     `When you take on a task (the owner's prompt, or an ask): before you start, distill it into one short line and add it: ${fill('#new', '<one line>')}. It is added and held by you. Read the board, and your line's id (L<n>), with: cookrew browser text "${card}" "#board".`,
     'If an ask names a line already assigned to you, work on that line instead of adding a new one. When you are slow to add your line, Cookrew adds one for you (marked AUTO); adding yours then rewrites that same line in your words.',
     `On a line you hold, fill "#act-L<n>": "done <one-line result>" only when the work is really done (a reply is not done), "release" if you stop, "edit <words>" to reword it, "sub <child>" to split your own task. Never fill a line another agent holds; take an open one with "claim".`,
-    'A refused command says why under its line and in "#log". Write your own short task summary; never paste the user’s prompt, a transcript, file contents, secrets, file paths, host names or account names. Do not use the owner’s cloud Save control.'
+    'A refused command says why under its line and in "#log". Write your own short task summary; never paste the user’s prompt, a transcript, file contents, secrets, file paths, host names or account names. Do not use the owner’s cloud Save control.',
+    '',
+    'When a site in a browser card wants a password, a code, a passkey or a CAPTCHA, never ask for it in the chat: leave the card on that page and run `cookrew browser handoff "<card>" "<what the owner should do, one line>"`. The owner is told on every screen and on their phone, signs in, and hands the card back; the command returns then (exit 0; 4 declined, 3 timed out: run it again to keep waiting). Take a snapshot afterwards. Their sign-in reaches their other browser cards by itself.'
   ].join('\n')
 }
 

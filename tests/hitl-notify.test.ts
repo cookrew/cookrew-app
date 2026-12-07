@@ -69,6 +69,18 @@ describe('what a moment shows', () => {
   })
 })
 
+describe('a browser handed to the person (cookrew browser handoff)', () => {
+  it('says who asks and what, urgent as a wait, opens the card, and is not swallowed by a standing change', () => {
+    const h = harness()
+    h.notifier.notify(artifact('card1', { itemKind: 'browser', made: false, title: 'GitHub' }))
+    h.notifier.notify(artifact('card1', { itemKind: 'browser', made: false, title: 'GitHub', asks: { agent: 'Atlas', reason: 'Sign in to GitHub' } }))
+    const asked = h.shown.at(-1)!
+    expect(asked).toMatchObject({ title: 'Atlas needs you: Sign in to GitHub', body: 'Open GitHub in GOAT Team, then hand it back', itemId: 'card1', urgent: true })
+    h.notifier.settleItem('card1')
+    expect(h.open.size).toBe(0)
+  })
+})
+
 describe('when it stays quiet', () => {
   it('while the window has focus: the bar and the chime are there', () => {
     const h = harness({ focused: () => true })

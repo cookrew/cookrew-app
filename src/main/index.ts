@@ -419,6 +419,10 @@ import { FirstRunStore } from './first-run-store'
 import { machineProbe, probeTools, readLoginShellDirs } from './preflight'
 import { HeadlessBrowserManager } from './headless-browser-manager'
 import { createCardCookieVault } from './card-cookie-vault'
+import { createJarStore } from './signin-jar'
+import { createSigninShare } from './signin-share'
+import { createJarKeyStore, syncJar, type JarApi, type JarRemote } from './signin-jar-sync'
+import { createHandoffBook } from './browser-handoff'
 import { cookiesForNative, cookiesFromNative, type NativeCookieDeps } from './native-card-cookies'
 import { NativePages } from './native-page-driver'
 import { HeadlessBrowserCommandEngine, withActiveUrl } from './headless-browser-command'
@@ -3793,6 +3797,36 @@ function settleItemNotes(itemId: string): void {
   phoneArtifacts.settleItem(itemId)
   phonePush.cleared(`item:${itemId}`)
 }
+/**
+ * BROWSERS HANDED TO THE PERSON (browser-handoff.ts): told on every screen as an
+ * urgent artifact moment (the push opens the card, on a phone at its size), on
+ * the HITL bar of every owner device, and down once handed back. A card handed
+ * back done gives its sign-ins to the owner's other cards and Macs.
+ */
+const handoffBus = new EventEmitter()
+const browserHandoffs = createHandoffBook({
+  newId: () => randomUUID(),
+  opened: (handoff) => {
+    handoffBus.emit('change')
+    tellOwner({
+      kind: 'artifact', itemId: handoff.cardId, itemKind: 'browser', made: false, title: handoff.cardName,
+      workspaceId: handoff.workspaceId,
+      workspaceName: store.list().workspaces.find((w) => w.id === handoff.workspaceId)?.name ?? handoff.workspaceId,
+      asks: { agent: handoff.agentName, reason: handoff.reason }
+    })
+  },
+  closed: ({ handoff, outcome }) => {
+    handoffBus.emit('change')
+    settleItemNotes(handoff.cardId)
+    if (outcome !== 'done') return
+    void signinShare.spreadFrom(handoff.cardId)
+      .then(({ given, reached }) => {
+        if (given > 0) console.error(`[cookrew] handoff: ${handoff.cardName} handed back; ${reached} other cards took its sign-ins`)
+        scheduleJarSync(2_000)
+      })
+      .catch((error) => console.error('[cookrew] handoff: sign-ins not shared:', error))
+  }
+})
 const OWN_CHANGES: ReadonlySet<string> = new Set(['note.created', 'note.updated', 'browser.created', 'browser.navigated'])
 function settleByOwner(e: { type: string; entityId: string; actor: string; timestamp: number; details?: string }): void {
   if (e.actor === 'user' && OWN_CHANGES.has(e.type)) return settleItemNotes(e.entityId)
@@ -8271,6 +8305,59 @@ const browserProfileRoot = (): string =>
  * `cardCookieVault.forgetAll()` is the action a future settings toggle calls.
  */
 const cardCookieVault = createCardCookieVault({ safeStorage, profileRoot: browserProfileRoot })
+/**
+ * THE OWNER'S SIGN-INS, SHARED BY THEIR CARDS AND THEIR MACS (signin-jar.ts,
+ * signin-share.ts, signin-jar-sync.ts; owner 12-08, after Kumomado). Sealed with
+ * the keychain key here; end to end between Macs. Never a served workspace's card.
+ */
+const signinShare = createSigninShare({
+  jar: createJarStore({ file: path.join(app.getPath('userData'), 'signin-jar.bin'), sealer: electronSealer(safeStorage) }),
+  ownsCard: (browserId) => {
+    const hit = store.nodeAcrossWorkspaces(browserId)
+    return !!hit && hit.node.kind === 'browser' && !isServedWorkspace(hit.workspaceId)
+  },
+  // Called only after boot: the manager is declared below.
+  liveCards: () => browserManager.liveIds(),
+  live: (browserId) => browserManager.peek(browserId) ?? null,
+  changed: () => scheduleJarSync(5_000)
+})
+const signinJarKeys = createJarKeyStore(path.join(app.getPath('userData'), 'signin-jar-keys.bin'), electronSealer(safeStorage))
+const signinJarApi: JarApi = {
+  get: async () => {
+    const got = await accounts.authed<JarRemote>('/v2/me/signin-jar')
+    return got.ok ? got.value : null
+  },
+  putMac: async (publicKey) => (await accounts.authed('/v2/me/signin-jar/mac', { method: 'PUT', body: JSON.stringify({ publicKey }) })).ok,
+  put: async (base, envelope) => {
+    const sent = await accounts.authedResponse('/v2/me/signin-jar', { method: 'PUT', body: JSON.stringify({ base, envelope }) })
+    if (!sent.ok) return null
+    const body = (await sent.response.json().catch(() => ({}))) as { version?: unknown }
+    if (sent.response.status === 409) return { conflict: Number(body.version ?? -1) }
+    return sent.response.ok && typeof body.version === 'number' ? { version: body.version } : null
+  }
+}
+let jarSyncTimer: ReturnType<typeof setTimeout> | null = null
+let jarSyncing = false
+/** The next sync between Macs: soon after a change here, else every five minutes. */
+function scheduleJarSync(ms = 5 * 60_000): void {
+  if (jarSyncTimer) clearTimeout(jarSyncTimer)
+  jarSyncTimer = setTimeout(() => void runJarSync(), ms)
+  jarSyncTimer.unref?.()
+}
+async function runJarSync(): Promise<void> {
+  if (jarSyncing) return scheduleJarSync(10_000)
+  jarSyncing = true
+  try {
+    const report = await syncJar({ api: signinJarApi, deviceId: () => accounts.account()?.deviceId ?? null, share: signinShare, keys: signinJarKeys })
+    if (report.state === 'pulled' || report.state === 'pushed') console.error(`[cookrew] sign-in jar: ${report.state} (${report.cookies} sign-in cookies, version ${report.version})`)
+  } catch (error) {
+    console.error('[cookrew] sign-in jar: sync failed:', error instanceof Error ? error.message : error)
+  } finally {
+    jarSyncing = false
+    scheduleJarSync()
+  }
+}
+scheduleJarSync(30_000)
 
 /**
  * Caches half of the same profile — `~/Library/Caches/<app>/interactive-browser`
@@ -8564,7 +8651,8 @@ const browserManager = new HeadlessBrowserManager({
   chromePath: findChrome,
   chromeLauncher,
   profileRoot: browserProfileRoot,
-  cookieVault: cardCookieVault,
+  // The card's own vault, with the owner's shared sign-ins folded in (signin-share.ts).
+  cookieVault: signinShare.keeper(cardCookieVault),
   // Chromium's own layout keeps downloaded components at INSTALLATION scope,
   // beside the profiles rather than inside each one. Cookrew gives every card a
   // whole user-data-dir, so without this every card downloads its own copy.
@@ -9566,6 +9654,10 @@ app.whenReady().then(async () => {
   cliSocket = startSocketServer({
     store,
     ptys,
+    browserHandoff: ({ me, card, reason, timeoutMs, signal }) => browserHandoffs.begin({
+      cardId: card.node.id, cardName: card.node.name, workspaceId: card.workspaceId,
+      agentId: me.id, agentName: me.name, reason, timeoutMs, signal
+    }),
     // Windows under the native app: the CLI is a named pipe, narrowed to this
     // user by the app (cli-transport.ts, electron-shim.ts · narrowPipe). The
     // Electron build serves none there, as before.
@@ -9832,6 +9924,7 @@ app.whenReady().then(async () => {
     },
     events,
     hitl: hitlApi,
+    handoffs: { list: () => browserHandoffs.open(), finish: (cardId, outcome, by) => browserHandoffs.finish(cardId, outcome, by), bus: handoffBus },
     agents,
     traces: {
       index: traceIndexFor,

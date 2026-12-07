@@ -207,6 +207,8 @@ export interface MobileServerDeps {
   events: EventLog
   /** The HITL book's machine half (hitl-marks.ts), handed on to mobile-api.ts whole. */
   hitl?: { cutoff: () => number; book: () => { cutoff: number; rows: BookRow[] }; mark: (marks: HitlMark[]) => number }
+  /** Browser handoffs (browser-handoff.ts), handed on to mobile-api.ts whole. */
+  handoffs?: MobileApiDeps['handoffs']
   agents: AgentRegistry
   traces: Pick<TraceReader, 'index' | 'boundaryMarkers' | 'page' | 'latestCheckpoint'>
   /** Capability-routed history for local terminals and placed crews. */
