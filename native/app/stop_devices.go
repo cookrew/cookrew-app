@@ -108,6 +108,11 @@ func (s *Store) machineFrame(c *ui.Context, k Ink, m *Machine, w, h float32, S, 
 	// inner is the screen's room for a workspace, inside its bezel and its list's padding (.da-ws: max-width 100%).
 	screen := func(inner float32) func() { return func() { s.machineScreen(c, k, m, u, inner) } }
 	box := ui.Box(c).Size(w, h)
+	// POI's computer is the machine itself: a beige CRT, its navy screen in a 1px bezel, one
+	// gold power light. Same box, same screen room, so every press lands where it did.
+	if k.machineBar() {
+		return s.machineCRT(c, k, m, w, h, L, u, dc, say, blank)
+	}
 	if dc {
 		// zoom.css at its own units: the lid (.zv-machine), its screen (::before, inset 10 with a hair
 		// ring), the deck 9% wider each side (.zv-machine-deck) and its lip, open at the top (::after).
@@ -388,3 +393,42 @@ func sizeFree(b float64) string {
 // unsnap is what MyGo's whole-pixel layout takes off a place (at ×1): given back as a
 // translation, the frame's edges fall on the same fractions of a pixel as Chrome's.
 func unsnap(v float64) float32 { return float32(v - math.Round(v)) }
+
+// machineCRT is a machine in the POI theme: a CRT case with a navy screen, its name and one
+// power light in the bezel's foot, and a two-step stand under it (a desk needs none).
+func (s *Store) machineCRT(c *ui.Context, k Ink, m *Machine, w, h float32, L func(float64) float32, u func(float64) float32, dc bool, say string, blank bool) ui.Element {
+	mon := k.Monitor()
+	inset := L(8)
+	screenH := h - 2*inset - L(20)
+	return ui.Box(c).Size(w, h).Children(func() {
+		if !dc {
+			// The stand: a stem and a foot, each one 1px line on the case's paper.
+			ui.Box(c).Absolute().Left(w*0.33).Top(h+L(2)).Size(w*0.34, L(9)).Background(k.Paper2).Border(1, k.Ink)
+			ui.Box(c).Absolute().Left(w*0.24).Top(h+L(11)).Size(w*0.52, L(4)).Background(k.Paper2).Border(1, k.Ink)
+		}
+		ui.Box(c).Absolute().Left(0).Top(0).Size(w, h).Background(k.Paper2).Border(1, k.Ink).Children(func() {
+			// Its bezel, a step in from the case.
+			ui.Box(c).Absolute().Left(L(4)).Top(L(4)).Size(w-L(8), h-L(8)).Background(k.Paper).Border(1, k.Hair2)
+			ui.Box(c).Absolute().Left(inset).Top(inset).Size(w-2*inset, screenH).Background(mon.Paper).
+				Border(1, mon.Rule).Clip().Children(func() {
+				if blank {
+					return
+				}
+				s.machineScroll(c, m, u(8), u(10), u(8), u(10.4), func() {
+					s.machineScreen(c, mon, m, u, w-2*inset-2*u(10))
+				})
+			})
+			// The bezel's foot: the machine's name in mono capitals, and the power light.
+			ui.Box(c).Absolute().Left(inset).Top(inset+screenH+L(2)).Size(w-2*inset, L(14)).Children(func() {
+				ui.Text(c, Caps(m.nameOf())).Font(Mono).FontSize(L(8)).LetterSpacing(L(0.8)).TextColor(k.InkSoft).NoWrap()
+				light := k.Gold
+				if !m.Online {
+					light = k.Muted
+				}
+				pill := ui.Box(c).Absolute().Left(w-2*inset-L(10)).Top(L(4)).Size(L(6), L(6)).Background(light)
+				_ = pill
+			})
+		})
+		s.machineSay(c, mon, m, say, w, L, blank, dc)
+	})
+}
