@@ -63,7 +63,10 @@ func TestW3PromptTakesChinese(t *testing.T) {
 	tt.Key(0, ui.KeyEnter)
 	pump("the words in the pane", func() bool { tt.Frame(); return strings.Contains(typed(), "rr-reviewer:\r") })
 	sent := strings.TrimPrefix(typed(), before)
-	if !strings.Contains(sent, "rr-reviewer:"+words+"|rr-reviewer:\r") {
+	// The words reach the pane intact before its Enter, however the send frames them (the
+	// live line clears the agent's line first, then pastes them bracketed: prompt_send.go).
+	at, enter := strings.Index(sent, words), strings.LastIndex(sent, "rr-reviewer:\r")
+	if at < 0 || enter < at || !strings.HasSuffix(sent, "rr-reviewer:\r") {
 		t.Fatalf("sent %q, want %q then Enter", sent, words)
 	}
 	if strings.Contains(sent, "ni hao") || strings.ContainsRune(sent, '\uFFFD') {

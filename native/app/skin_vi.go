@@ -56,7 +56,8 @@ type skinVI struct {
 // skinFaceOf is a skin's face for what is named; ink and root keep the serif.
 func skinFaceOf(id string) string {
 	if look, ok := skinLooks[id]; ok && look.Display != "" {
-		return look.Display
+		// As drawn here: with Windows' fallbacks on Windows (w3DrawnFace), the renderer's list elsewhere.
+		return w3DrawnFace(look.Display)
 	}
 	return Serif
 }
