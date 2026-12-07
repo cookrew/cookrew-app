@@ -1,7 +1,8 @@
 import { registerScopeState } from './machine-scope'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { HOLD_VERB, isUseSignal, useFraction, type UsePoint, type UseSignal } from '../../shared/use-signal'
 import { cookrew } from './api'
+import { useBusyAgents } from './activity-thumb-store'
 
 /**
  * THE AGENTS' CURSORS OVER A CARD (the owner's sketch: several agents at
@@ -28,7 +29,37 @@ export interface CardCursor {
   readonly actedAt: number
   /** Set once idle: heading home, gone after CURSOR_RETURN_MS. */
   readonly returningSince: number | null
+  /** Parked on the TODO line its agent holds (withHolds): stays while the agent runs. */
+  readonly parked?: boolean
+  /** The held line's words (its data-use-label), what the chip says when parked. */
+  readonly label?: string
+  /** The held line's box, as fractions of the card's screen. */
+  readonly box?: FracBox | null
 }
+
+export interface FracBox {
+  readonly x: number
+  readonly y: number
+  readonly w: number
+  readonly h: number
+}
+
+/**
+ * A LINE AN AGENT HOLDS ON A TODO BOARD (the daemon's board-holds.ts, owner
+ * 12-07 13:43: a cursor stays on its line while the agent runs). Said again
+ * every 10 s; a hold not said for HOLD_STALE_MS is not believed, and one with
+ * no point is a release. The desktop parks the same way (native/app/agent_cursors.go ·
+ * cursorsWithHolds); here the console and the phone do too.
+ */
+export interface HeldLine {
+  readonly agent: string
+  readonly at: UsePoint
+  readonly box: FracBox | null
+  readonly label: string
+  readonly saidAt: number
+}
+
+export const HOLD_STALE_MS = 30_000
 
 /** Where a cursor with no point yet appears: the pet corner, so its first move reads as leaving the agent. */
 export const HOME: UsePoint = { x: 1, y: 1 }
@@ -39,6 +70,40 @@ export function admitUse(list: readonly CardCursor[], signal: UseSignal): CardCu
   const at = point ?? (prev && prev.returningSince === null ? prev.at : { x: 0.5, y: 0.5 })
   const next: CardCursor = { agent: signal.agent, at, verb: signal.verb, actedAt: signal.at, returningSince: null }
   return [...list.filter((c) => c.agent !== signal.agent), next]
+}
+
+/** A hold said (or released, with no point) as the card's holds now. */
+export function admitHold(list: readonly HeldLine[], signal: UseSignal, now: number): HeldLine[] {
+  const rest = list.filter((h) => h.agent !== signal.agent)
+  const at = useFraction(signal)
+  const vp = signal.viewport
+  if (!at || !vp || vp.width <= 0 || vp.height <= 0) return rest
+  const b = signal.box
+  const box = b ? { x: b.x / vp.width, y: b.y / vp.height, w: b.width / vp.width, h: b.height / vp.height } : null
+  return [...rest, { agent: signal.agent, at, box, label: signal.label ?? '', saidAt: now }]
+}
+
+/**
+ * The cursors as drawn, a board's holds read in: an agent acting now is where
+ * it acts; otherwise, while it runs (thinking or waiting), it is parked on the
+ * line it holds, made for it when it has not acted here since this page opened.
+ * An agent at rest, or holding nothing, is not parked.
+ */
+export function withHolds(cursors: readonly CardCursor[], holds: readonly HeldLine[], running: ReadonlySet<string>, now: number): readonly CardCursor[] {
+  if (holds.length === 0) return cursors
+  const parkedOn = (agent: string): CardCursor | null => {
+    const h = holds.find((x) => x.agent === agent)
+    if (!h || now - h.saidAt >= HOLD_STALE_MS || !running.has(agent)) return null
+    return { agent, at: h.at, verb: HOLD_VERB, actedAt: 0, returningSince: null, parked: true, label: h.label, box: h.box }
+  }
+  const out: CardCursor[] = []
+  for (const c of cursors) out.push(c.returningSince === null ? c : (parkedOn(c.agent) ?? c))
+  for (const h of holds) {
+    if (out.some((c) => c.agent === h.agent)) continue
+    const parked = parkedOn(h.agent)
+    if (parked) out.push(parked)
+  }
+  return out
 }
 
 /** Idle cursors start home; cursors home long enough are gone. Returns the same array when nothing changed. */
@@ -84,13 +149,17 @@ function connect(): void {
 /** The cursors over one card, live. Cards that never see an action cost one listener and no timer. */
 export function useCardCursors(card: string): readonly CardCursor[] {
   const [cursors, setCursors] = useState<readonly CardCursor[]>([])
+  const [holds, setHolds] = useState<readonly HeldLine[]>([])
+  const [now, setNow] = useState(() => Date.now())
+  const busy = useBusyAgents()
   useEffect(() => {
     connect()
     const listener: Listener = (signal) => {
-      if (signal.card !== card || signal.verb === HOLD_VERB) return
+      if (signal.card !== card) return
       // Stamped on arrival, not by the sender's clock: the phone's and the
       // Mac's clocks need not agree, and ageing compares with this one.
-      setCursors((list) => admitUse(list, { ...signal, at: Date.now() }))
+      if (signal.verb === HOLD_VERB) setHolds((list) => admitHold(list, signal, Date.now()))
+      else setCursors((list) => admitUse(list, { ...signal, at: Date.now() }))
     }
     listeners.add(listener)
     return () => {
@@ -103,5 +172,13 @@ export function useCardCursors(card: string): readonly CardCursor[] {
     const timer = setInterval(() => setCursors((list) => ageCursors(list, Date.now())), 200)
     return () => clearInterval(timer)
   }, [active])
-  return cursors
+  // A hold not said again goes stale: looked at once a second while there are any.
+  const holding = holds.length > 0
+  useEffect(() => {
+    if (!holding) return
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [holding])
+  const running = useMemo(() => new Set(busy), [busy])
+  return useMemo(() => withHolds(cursors, holds, running, now), [cursors, holds, running, now])
 }

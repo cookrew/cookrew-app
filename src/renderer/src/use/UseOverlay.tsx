@@ -111,13 +111,7 @@ export function UseOverlay({
   return (
     <div className="use-overlay" aria-hidden={cursors.length > 0 && !line && !cover && !bar ? 'true' : undefined}>
       {frameIsStale({ computer, hasPicture, live }) && !cover && <div className="rp-stale" aria-hidden="true" />}
-      {box && box.width > 0 && cursors.length > 0 && (
-        <div className="use-cursors" style={{ left: box.left, top: box.top, width: box.width, height: box.height }}>
-          {cursors.map((c) => (
-            <Cursor key={c.agent} cursor={c} name={names.get(c.agent) ?? 'agent'} />
-          ))}
-        </div>
-      )}
+      {box && box.width > 0 && <CursorLayer cursors={cursors} names={names} box={box} />}
       {line && (
         <div className={`use-device use-device-${line.tone}`} role="status">
           {line.text}
@@ -281,16 +275,56 @@ function GoneOffer({ card }: { card: string }): JSX.Element {
   return <GoneOfferView error={error} busy={busy} onScreen={onScreen} onAnother={() => openSourcePicker({ card })} />
 }
 
+/** The agents' cursors over a frame at box, or over the whole of what holds it ('fill'). */
+function CursorLayer({ cursors, names, box }: { cursors: readonly CardCursor[]; names: ReadonlyMap<string, string>; box: FrameBox | 'fill' }): JSX.Element | null {
+  if (cursors.length === 0) return null
+  const style = box === 'fill' ? { inset: 0 } : { left: box.left, top: box.top, width: box.width, height: box.height }
+  return (
+    <div className="use-cursors" style={style}>
+      {cursors.map((c) =>
+        c.parked && c.box ? (
+          <div
+            key={`held-${c.agent}`}
+            className="use-held"
+            style={{ left: `${c.box.x * 100}%`, top: `${c.box.y * 100}%`, width: `${c.box.w * 100}%`, height: `${c.box.h * 100}%`, ['--use-hue' as string]: String(hueOf(c.agent)) }}
+          />
+        ) : null
+      )}
+      {cursors.map((c) => (
+        <Cursor key={c.agent} cursor={c} name={names.get(c.agent) ?? 'agent'} />
+      ))}
+    </div>
+  )
+}
+
+/**
+ * THE AGENTS' CURSORS OVER A VIEW WITH NO FRAME BOX OF ITS OWN: the layout
+ * stream's stage on the console and the phone (layout/LayoutFrame.tsx), which
+ * is the page's viewport, so a cursor's fraction of it is where it acts. The
+ * picture draws its own (UseOverlay above). Owner 12-07: 「我需要在console页面也看到agent cursors」.
+ */
+export function LiveCursors({ card }: { card: string }): JSX.Element | null {
+  const cursors = useCardCursors(card)
+  const roster = useRoster()
+  const names = useMemo(() => new Map(roster.map((r) => [r.id, r.name])), [roster])
+  if (cursors.length === 0) return null
+  return (
+    <div className="use-overlay" aria-hidden="true">
+      <CursorLayer cursors={cursors} names={names} box="fill" />
+    </div>
+  )
+}
+
 function Cursor({ cursor, name }: { cursor: CardCursor; name: string }): JSX.Element {
   const hue = hueOf(cursor.agent)
   const pointed = cursor.verb === 'tap' || cursor.verb === 'click' || cursor.verb === 'swipe' || cursor.verb === 'fill'
   return (
     <div
-      className={`use-cursor${cursor.returningSince !== null ? ' returning' : ''}`}
+      className={`use-cursor${cursor.returningSince !== null ? ' returning' : ''}${cursor.parked ? ' parked' : ''}`}
       data-agent={cursor.agent}
       data-verb={cursor.verb}
       style={{ left: `${cursor.at.x * 100}%`, top: `${cursor.at.y * 100}%`, ['--use-hue' as string]: String(hue) }}
-      title={`${name} · ${cursor.verb}`}
+      title={`${name} · ${cursor.parked ? cursor.label || 'holds a line' : cursor.verb}`}
     >
       {pointed && cursor.returningSince === null && <span key={cursor.actedAt} className="use-ripple" />}
       <svg className="use-arrow" viewBox="0 0 16 20" width="16" height="20" aria-hidden="true">
@@ -298,7 +332,7 @@ function Cursor({ cursor, name }: { cursor: CardCursor; name: string }): JSX.Ele
       </svg>
       <span className="use-badge">{name.slice(0, 1).toUpperCase()}</span>
       <span className="use-verb" key={`v${cursor.actedAt}`}>
-        {name} · {cursor.verb}
+        {name} · {cursor.parked ? cursor.label || 'holds a line' : cursor.verb}
       </span>
     </div>
   )
