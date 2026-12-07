@@ -14,6 +14,7 @@ import {
   boardPrompt,
   boardUrl,
   ensureBoardCard,
+  repointBoardCards,
   stripBoardPrompt,
   withBoardPrompt
 } from '../src/main/todo-board'
@@ -145,6 +146,31 @@ describe('the board card', () => {
     expect(ensureBoardCard([card({ url: old, tabs: [tab], pinned: false })], next, add, refresh)).toBe('Board')
     expect(refresh).toHaveBeenCalledWith('b1', { url: next, tabs: [{ ...tab, url: next }] })
     expect(add).not.toHaveBeenCalled()
+  })
+
+  // 0.8.1: the board moved to a new port and only one card followed; "TODO (2)"
+  // and "TODO (3)", opened by agents at /agents.txt, stayed on dead ports and
+  // showed nothing, in Chrome and in the desktop's web view.
+  it('moves every card on the document to the new port, keeping where on it each was', () => {
+    const next = 'http://127.0.0.1:49588/d/demo'
+    const patches: Record<string, Partial<BrowserNodeData>> = {}
+    const names = repointBoardCards(
+      [
+        card({ id: 'a', name: 'TODO', url: 'http://127.0.0.1:60197/d/demo' }),
+        card({ id: 'b', name: 'TODO (2)', url: 'http://127.0.0.1:51322/d/demo/agents.txt', tabs: [{ id: 't', url: 'http://127.0.0.1:51322/d/demo/agents.txt', title: '' }] }),
+        card({ id: 'c', name: 'TODO (3)', url: 'http://127.0.0.1:63622/d/demo#L3' }),
+        card({ id: 'd', name: 'on the new port', url: next }),
+        card({ id: 'e', name: 'another document', url: 'http://127.0.0.1:60197/d/demo-old' }),
+        card({ id: 'f', name: 'not the local board', url: 'https://note.cookrew.dev/d/demo' })
+      ],
+      next,
+      (id, patch) => void (patches[id] = patch)
+    )
+    expect(names).toEqual(['TODO', 'TODO (2)', 'TODO (3)'])
+    expect(patches.a).toEqual({ url: next })
+    expect(patches.b).toEqual({ url: `${next}/agents.txt`, tabs: [{ id: 't', url: `${next}/agents.txt`, title: '' }] })
+    expect(patches.c).toEqual({ url: `${next}#L3` })
+    expect(Object.keys(patches)).toEqual(['a', 'b', 'c'])
   })
 })
 

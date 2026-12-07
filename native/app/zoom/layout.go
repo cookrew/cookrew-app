@@ -104,6 +104,21 @@ type CrewRow struct {
 
 func rowOf(slots []*Agent) CrewRow { return CrewRow{Slots: slots, Width: len(slots)} }
 
+// closedRows is each row with its empty slots taken out, centred on its own length.
+func closedRows(rows []CrewRow) []CrewRow {
+	out := make([]CrewRow, 0, len(rows))
+	for _, r := range rows {
+		var slots []*Agent
+		for _, a := range r.Slots {
+			if a != nil {
+				slots = append(slots, a)
+			}
+		}
+		out = append(out, rowOf(slots))
+	}
+	return out
+}
+
 func reach(r CrewRow) float64 {
 	return math.Max(float64(r.Width-1)/2, float64(len(r.Slots)-1)-float64(r.Width-1)/2)
 }
@@ -249,24 +264,14 @@ func CrewRows(agents []Agent, ties []Tie, cols int) []CrewRow {
 			loose = append(loose, a)
 		}
 	}
+	// No empty slot (owner 2026-12-07): every row closes up and centres, so
+	// removing an agent re-flows the crew instead of leaving a gap.
+	tree = closedRows(tree)
 	if n := len(tree); n > 1 {
-		last := &tree[n-1]
-		filledAny := false
-		for _, a := range last.Slots {
-			if a != nil {
-				filledAny = true
-			}
-		}
-		if filledAny {
-			filled := len(last.Slots)
-			for filled > 0 && last.Slots[filled-1] == nil {
-				filled--
-			}
-			most := int(math.Floor(float64(cols-1)/2+float64(last.Width-1)/2)) + 1
-			take := min(len(loose), max(0, most-filled))
-			last.Slots = append(append([]*Agent(nil), last.Slots[:filled]...), loose[:take]...)
-			loose = loose[take:]
-		}
+		last := tree[n-1].Slots
+		take := min(len(loose), max(0, cols-len(last)))
+		tree[n-1] = rowOf(append(append([]*Agent(nil), last...), loose[:take]...))
+		loose = loose[take:]
 	}
 	tree = append(tree, chunk(loose)...)
 

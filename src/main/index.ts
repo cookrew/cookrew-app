@@ -276,7 +276,7 @@ import {
 import { isCodexCommand, resolveCodexRolloutByPid, validCodexSessionRef } from './codex-bind'
 import { codexRolloutToFollow } from './codex-lineage'
 import { harnessLaunchLine } from './harness-launch'
-import { boardApi, boardBase, boardLines, boardName, boardPrompt, boardUrl, ensureBoardCard, postBoardOp, refreshBoardCard } from './todo-board'
+import { boardApi, boardBase, boardLines, boardName, boardPrompt, boardUrl, ensureBoardCard, postBoardOp, repointBoardCards } from './todo-board'
 import { BOARD_HOLDS_EVERY_MS, BoardHolds } from './board-holds'
 import { createLocalNoteServer } from '../../note-site/server.mjs'
 import { BoardTurns } from './board-turns'
@@ -8988,7 +8988,7 @@ app.whenReady().then(async () => {
       const base = localNoteOrigin
       if (base) for (const workspace of store.list().workspaces) {
         if (workspace.served) continue
-        refreshBoardCard(store.workspaceState(workspace.id).nodes, boardUrl(base, workspace.slug, workspace.id),
+        repointBoardCards(store.workspaceState(workspace.id).nodes, boardUrl(base, workspace.slug, workspace.id),
           (id, patch) => store.updateNodeUnsafe(id, patch))
       }
     } catch { console.error('[cookrew] local TODO board unavailable') }

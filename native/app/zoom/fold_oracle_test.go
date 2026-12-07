@@ -72,6 +72,15 @@ func sameSvg(t *testing.T, where, want, got string) {
 	}
 }
 
+// onRoundingHalf: the renderer and the port stepped one lift to the two
+// 0.05 steps either side of a half (0.325 → 0.35 or 0.3). Their hypot and
+// atan2 differ in the last bit, so a lift sitting on the half may round
+// either way; anything further apart is a real difference.
+func onRoundingHalf(want, got, raw float64) bool {
+	half := math.Floor(raw*20) + 0.5
+	return math.Abs(math.Abs(want-got)-0.05) < 1e-9 && math.Abs(raw*20-half) < 1e-9
+}
+
 // TestFoldPaintOracle: the crew with ties, hovered and lit at rest in each
 // way, painted by zoom-frame.ts (parity/oracle/motion.mjs · paint) and by
 // M15PaintDesk — where each face goes, how big, how much of it shows, its
@@ -157,8 +166,8 @@ func TestFoldPaintOracle(t *testing.T) {
 			m15Near(t, where+" node "+id, f.Node.T, []float64{gf.X, gf.Y}, []float64{px, px})
 			m15Opacity(t, where+" node "+id, f.Node.O, gf.O)
 			m15Near(t, where+" av "+id, f.Av.T, []float64{gf.R, gf.S}, []float64{0.005, k4})
-			if math.Abs(f.Av.Lift-gf.Lift) > 1e-9 {
-				t.Fatalf("%s lift %s: %v, port %v", where, id, f.Av.Lift, gf.Lift)
+			if math.Abs(f.Av.Lift-gf.Lift) > 1e-9 && !onRoundingHalf(f.Av.Lift, gf.Lift, gf.rawLift) {
+				t.Fatalf("%s lift %s: %v, port %v (raw %.17g)", where, id, f.Av.Lift, gf.Lift, gf.rawLift)
 			}
 		}
 		// The port draws its glow as RestLight's faces; drawn as paint groups them, they are the renderer's drawing.

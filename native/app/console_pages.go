@@ -205,7 +205,7 @@ func (a *ConsoleApp) gateCard(c *ui.Context, k Ink, g console.GateState, wants s
 func (a *ConsoleApp) topBar(c *ui.Context, k Ink, w float32, username string) {
 	ui.Box(c).Size(w, HeaderH).Background(k.Paper).Children(func() {
 		ui.Box(c).Absolute().Left(0).Right(0).Bottom(0).Height(1).Background(k.Hair2)
-		At(ui.Icon(c, IconOf("mark")).Size(20, 25).TextColor(k.Ink).Label("Cookrew"), 16, 11.5)
+		At(ui.Icon(c, IconOf("mark")).Size(20, 25).TextColor(markInkOn(k.Paper, k.Dark)).Label("Cookrew"), 16, 11.5)
 		At(ui.Row(c).Height(23).Padding(0, 9).Gap(6).AlignItems(ui.Center).Background(k.Card).Radius(k.R(6)).Border(1, k.Hair2).Label("Route").Children(func() {
 			k.Glyph(c, "device", k.Ink, 13)
 			ui.Text(c, "Devices").Font("Arial, Helvetica, sans-serif").FontSize(13.333).TextColor(k.Ink).NoWrap()

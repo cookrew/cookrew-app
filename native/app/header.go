@@ -54,11 +54,7 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 	}
 	head.Children(func() {
 		ui.Box(c).Absolute().Left(0).Right(0).Bottom(0).Height(1).Background(k.Hair2)
-		markInk := k.Ink
-		if k.machineBar() {
-			markInk = k.Gold
-		}
-		s.p7BarMark(c, markInk, lead)
+		s.p7BarMark(c, markInkOn(barBG, k.Dark), lead)
 
 		// The route: a step for the device, a "/", a step for the workspace.
 		At(ui.Row(c).Height(28).AlignItems(ui.Center).Children(func() {
@@ -173,6 +169,21 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 			}
 		})
 	})
+}
+
+// markInkOn is the Co's colour on a bar of bg (owner 12-07): black or white,
+// never a theme's accent, whichever reads on the bar. A clear bar (Glass) is
+// the window's material: white at night, black by day.
+func markInkOn(bg ui.Color, dark bool) ui.Color {
+	light := !dark
+	if bg.A > 0 {
+		// Rec. 709 luma of the bar, over half: a light bar.
+		light = 0.2126*float32(bg.R)+0.7152*float32(bg.G)+0.0722*float32(bg.B) > 127.5
+	}
+	if light {
+		return ui.RGB(0, 0, 0)
+	}
+	return ui.RGB(0xFF, 0xFF, 0xFF)
 }
 
 // barLead is how far the Mac's traffic lights push what the bar draws at its

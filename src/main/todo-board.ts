@@ -169,17 +169,51 @@ export function refreshBoardCard(
   url: string,
   refresh: (id: string, patch: Partial<BrowserNodeData>) => void
 ): string | null {
-  if (!boardApi(url)) return null
+  return repointBoardCards(nodes, url, refresh)[0] ?? null
+}
+
+/**
+ * EVERY CARD ON THE WORKSPACE'S BOARD, MOVED TO WHERE THE BOARD IS NOW. The
+ * loopback board takes a new port each time the daemon starts, and a card
+ * still on the old one shows nothing, in its Chrome and in the desktop's web
+ * view alike (0.8.1: "TODO (2)" and "TODO (3)" on dead ports, looking like the
+ * web view was gone). Each card with a tab on this document at another local
+ * origin is moved, its path under the document kept (`/agents.txt` an agent
+ * opened, `#L3`, a query): not only the first card, and not only one on the
+ * document's bare address. Returns the names of the cards moved.
+ */
+export function repointBoardCards(
+  nodes: readonly CanvasNode[],
+  url: string,
+  refresh: (id: string, patch: Partial<BrowserNodeData>) => void
+): string[] {
+  if (!boardApi(url)) return []
   const target = new URL(url)
-  const previous = (value: string): boolean => Boolean(boardApi(value) && new URL(value).pathname === target.pathname && new URL(value).origin !== target.origin)
-  const stale = nodes.find((node): node is BrowserNodeData => node.kind === 'browser' &&
-    (previous(node.url) || (node.tabs?.some((tab) => tab.title === BOARD_CARD_NAME && previous(tab.url)) ?? false)))
-  if (!stale) return null
-  refresh(stale.id, {
-    url: previous(stale.url) ? url : stale.url,
-    ...(stale.tabs ? { tabs: stale.tabs.map((tab) => previous(tab.url) ? { ...tab, url } : tab) } : {})
-  })
-  return stale.name
+  const moved = (value: string): string | null => {
+    try {
+      const u = new URL(value)
+      if (!localBoardOrigin(u) || u.origin === target.origin) return null
+      const rest = u.pathname.slice(target.pathname.length)
+      if (!u.pathname.startsWith(target.pathname) || (rest !== '' && !rest.startsWith('/'))) return null
+      return `${target.origin}${u.pathname}${u.search}${u.hash}`
+    } catch {
+      return null
+    }
+  }
+  const names: string[] = []
+  for (const node of nodes) {
+    if (node.kind !== 'browser') continue
+    const url = moved(node.url)
+    const tabs = node.tabs?.map((tab) => {
+      const next = moved(tab.url)
+      return next === null ? tab : { ...tab, url: next }
+    })
+    const tabsMoved = (node.tabs ?? []).some((tab) => moved(tab.url) !== null)
+    if (url === null && !tabsMoved) continue
+    refresh(node.id, { ...(url === null ? {} : { url }), ...(tabsMoved && tabs ? { tabs } : {}) })
+    names.push(node.name)
+  }
+  return names
 }
 
 /** The board's HTTP API for a document address (note-site/server.mjs): /d/<doc> → /api/d/<doc>. */
