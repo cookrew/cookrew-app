@@ -20,7 +20,7 @@
 import type { TerminalActivity, TurnPhase } from '../shared/turn'
 import { boardName } from './todo-board'
 
-export const CLAIM_DELAY_MS = 20_000
+export const CLAIM_DELAY_MS = 3_000
 /**
  * How long a DETECTED end or wait (a card no terminal of Cookrew's is attached
  * to: herdr's or the pane's guess, `mirrorless`) must hold before it counts. A
@@ -28,6 +28,15 @@ export const CLAIM_DELAY_MS = 20_000
  */
 export const SETTLE_MS = 8_000
 const MAX_LINE = 120
+
+/**
+ * A turn the board must not turn into a task: a background command finishing,
+ * a task notification or a system notice wakes the agent, but nobody asked it
+ * to do a task (owner 12-07: the board mirrors the tasks that are running).
+ */
+const HOUSEKEEPING = /^(?:Background command\b|<task-notification>|\[Notification\]|\[Image\b|\[system\]|Caveat:)/i
+
+export const isHousekeeping = (text: string | null | undefined): boolean => !!text && HOUSEKEEPING.test(text.trim())
 
 export type TurnStep = 'start' | 'wait' | 'resume' | 'end'
 
@@ -125,9 +134,16 @@ export class BoardTurns {
     this.phases.set(a.terminalId, a.phase)
     const turn = this.turns.get(a.terminalId)
     if (turn) {
-      // Sous's title lands after the turn starts; the prompt echo can too.
+      // Sous's title lands after the turn starts; the prompt echo can too. When
+      // the task's own words change, the line changes with them (continuous
+      // mirror): the agent may run for a while under a later title.
+      const before = turn.title
       turn.title = a.title ?? turn.title
       turn.prompt = turn.prompt ?? a.prompt
+      if (turn.line && turn.own && a.title && a.title !== before && !isHousekeeping(a.title)) {
+        const text = boardLine(a.title)
+        if (text) void this.op(turn, `edit ${text}`)
+      }
     }
     const step = turnStep(prev, a.phase)
     const held = this.unsettled.get(a.terminalId)
@@ -202,7 +218,8 @@ export class BoardTurns {
       if (mine) {
         turn.line = mine.id
       } else {
-        const text = boardLine(turn.title) ?? boardLine(turn.prompt)
+        const source = isHousekeeping(turn.title) ? turn.prompt : turn.title ?? turn.prompt
+        const text = isHousekeeping(source) ? null : boardLine(source)
         if (!text || turn.ended) return
         const made = await this.deps.post(turn.url, { input: 'new', value: `${turn.name}: ${text}`, via: 'cookrew' })
         if (!made.ok || !made.line) return this.say(`could not add ${turn.name}'s line: ${made.msg}`)

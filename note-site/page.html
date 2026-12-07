@@ -294,8 +294,18 @@ function row(l, child) {
       ? `<span class="c-result note" title="${esc(l.note)}">${esc(l.note)}</span>`
       : '<span class="c-result empty">—</span>'
   const m = msgs.get(l.id)
-  const cursors = cursorsOf(state.log, l.id).map((name) =>
-    `<span class="cursor-label" data-until="${state.log.find((entry) => entry.ok && entry.via !== 'cookrew' && entry.by === name && entry.line === l.id).at + 12000}" style="--cursor:${colorOf(name)}" aria-label="${esc(name)} recently acted here">↖ ${esc(name)}</span>`).join('')
+  // Every running task carries its agent's cursor: the holder of a live line
+  // stays on it (even when the agent never touched this page), and an agent
+  // that acted here a moment ago is named too. Resting agents leave no mark.
+  const live = l.status !== 'done' && l.claim ? l.claim : null
+  const names = [...new Set([...(live ? [live] : []), ...cursorsOf(state.log, l.id)])]
+  const cursors = names.map((name) => {
+    if (name === live) {
+      return `<span class="cursor-label live" style="--cursor:${colorOf(name)}" aria-label="${esc(name)} is running this line">↖ ${esc(name)}</span>`
+    }
+    const at = state.log.find((entry) => entry.ok && entry.via !== 'cookrew' && entry.by === name && entry.line === l.id)?.at
+    return `<span class="cursor-label" data-until="${(at ?? 0) + 12000}" style="--cursor:${colorOf(name)}" aria-label="${esc(name)} recently acted here">↖ ${esc(name)}</span>`
+  }).join('')
   const label = esc(Array.from(`${l.id} · ${l.text}`).slice(0, 60).join(''))
   return `<div class="row s-${l.status}${child ? ' child' : ''}" id="${l.id}" role="row" data-use-target data-use-label="${label}" data-line="${l.id}" data-status="${l.status}" data-claim="${esc(l.claim ?? '')}" data-lane="${esc(l.lane)}"${l.parent ? ` data-parent="${esc(l.parent)}"` : ''} style="--c:${colorOf(l.claim || l.doneBy || '')}">
     <span class="c-id"><span class="glyph" aria-hidden="true"></span>${l.id}</span>

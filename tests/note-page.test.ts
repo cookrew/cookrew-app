@@ -43,6 +43,11 @@ describe('a page an agent can drive', () => {
     expect(page).toContain('rel = \'alternate\'')
   })
 
+  it('names the agent running each live line, and no other', () => {
+    expect(page).toContain('cursor-label live')
+    expect(page).toContain("l.status !== 'done' && l.claim")
+  })
+
   it('exposes the whole document as JSON, readable off-screen', () => {
     expect(page).toContain('id="ax-state"')
     expect(page).toContain('JSON.stringify({')

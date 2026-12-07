@@ -100,10 +100,27 @@ describe('Cookrew keeps a line per turn', () => {
 
   it('leaves a short turn off the board', async () => {
     turns.onActivity(act('thinking'))
-    await settle(5_000)
+    await settle(CLAIM_DELAY_MS - 100)
     turns.onActivity(act('replied', { reply: 'ok' }))
     await settle(CLAIM_DELAY_MS)
     expect(board.posts).toEqual([])
+  })
+
+  it('does not put a background command on the board', async () => {
+    turns.onActivity(act('thinking', { prompt: 'Background command completed successfully', title: 'Background command completed successfully' }))
+    await settle(CLAIM_DELAY_MS)
+    expect(board.posts).toEqual([])
+  })
+
+  it('follows the task as its title changes, on the same line', async () => {
+    turns.onActivity(act('thinking', { title: 'Draft the release notes' }))
+    await settle(CLAIM_DELAY_MS)
+    expect(board.doc.lines).toHaveLength(1)
+    expect(board.doc.lines[0].text).toBe('Draft the release notes')
+    turns.onActivity(act('thinking', { title: 'Publish the release notes' }))
+    await settle()
+    expect(board.doc.lines).toHaveLength(1)
+    expect(board.doc.lines[0].text).toBe('Publish the release notes')
   })
 
   it('adopts the line an agent reported itself, marks its wait, and never finishes it', async () => {
