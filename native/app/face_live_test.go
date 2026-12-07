@@ -177,6 +177,21 @@ func TestPagerDotMotion(t *testing.T) {
 	}
 }
 
+func TestPagerActiveAgentIsInkPill(t *testing.T) {
+	s := &Store{full: "a"}
+	crew := []FleetAgent{{ID: "a", Name: "Active", Phase: "working"}}
+	k := InkOf("ink", false)
+	tt := ui.NewTester(func(c *ui.Context) { s.fullPager(c, k, crew, 1180, 10) }, 1180, 60)
+	settle(tt)
+	r, ok := tt.Find("Active")
+	if !ok {
+		t.Fatal("no active pager button")
+	}
+	if n := countNear(tt, r, k.Ink); n < 100 {
+		t.Fatalf("active pager button must draw an ink pill: %d ink pixels", n)
+	}
+}
+
 // Every face that can say working or waiting is drawn through inkFace or
 // agentFace (face_live.go). A plain Avatar(c, FaceOf(…)) is allowed only for a
 // face that is idle by construction.
