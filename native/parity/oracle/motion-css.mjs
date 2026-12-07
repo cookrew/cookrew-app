@@ -86,8 +86,13 @@ const done = async () => {
   }
 }
 process.on('exit', () => chrome.kill())
+// A deadline, not a count of tries: on a Mac at load ~50 a fresh Chrome took
+// more than 15 s to start listening (gate, 2026-12-07), which a count of 60
+// quarter-seconds called a failure.
+const CHROME_START_MS = 60_000
+const startBy = Date.now() + CHROME_START_MS
 let t
-for (let i = 0; ; i++) {
+for (;;) {
   try {
     // Absent until Chrome is listening; its first line is the port.
     const port = Number(readFileSync(activePort, 'utf8').split('\n')[0])
@@ -95,7 +100,7 @@ for (let i = 0; ; i++) {
     t = await tab(port)
     break
   } catch (e) {
-    if (i > 60) throw e
+    if (Date.now() > startBy) throw e
     await sleep(250)
   }
 }
