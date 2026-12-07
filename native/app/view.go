@@ -185,7 +185,8 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 		reduced := c.Preferences().ReduceMotion
 		moving := s.m15Move(w, h, reduced)
 		// The rail this frame draws (todo_rail.go): the dock and the tools make room for it.
-		s.railShown = 0
+		s.railShown, s.roleRailShown = 0, 0
+		s.m17.barKeeps = s.m17.barKeeps[:0]
 		switch {
 		case len(s.Machines) == 0 || s.localMachine() == nil || s.localMachine().Snapshot == nil:
 			msg := "Reading this machine…"
@@ -228,7 +229,7 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 				steadyGap(c)
 			}
 			s.railView(c, k, rail, w, h)
-			s.railShown = rail.reserve
+			s.railShown, s.roleRailShown = rail.reserve, lw
 		case s.stop == StopArtifacts:
 			s.m15Under(c, k, w, h)
 			s.m15Page(c, StopArtifacts, w, h, func() { s.stopArtifacts(c, k, w, h) })
@@ -265,7 +266,8 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 			steadyGap(c)
 		}
 		s.m17TrustRowView(c, k, w)
-		s.dock(c, k, float32(w-s.railShown), float32(h))
+		// Between the rails: the roles rail at the left took the box's left end (12-07).
+		s.dock(c, k, float32(w-s.railShown-s.roleRailShown), float32(h))
 		s.m17BarCardView(c, k, w, h)
 		s.m17RemoteCardView(c, k, w, h)
 		s.dvCardView(c, k, w, h)

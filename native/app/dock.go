@@ -79,7 +79,7 @@ func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
 		bottom += dockH + 8
 	}
 	// Stage pages can add or remove siblings while the pointer is down.
-	ui.Row(c.Key("stage-dock")).Absolute().Bottom(bottom).Left(0).Right(float32(s.railShown)).Justify(ui.Center).
+	row := ui.Row(c.Key("stage-dock")).Absolute().Bottom(bottom).Left(float32(s.roleRailShown)).Right(float32(s.railShown)).Justify(ui.Center).
 		Draw(func(_ *ui.Painter, r ui.Rect) { s.p6.rowX, s.p6.rowW = r.X, r.W }).Children(func() {
 		barBG, barInk := k.Card, k.Hair2
 		if k.darkStrip() {
@@ -117,6 +117,8 @@ func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
 			})
 		})
 	})
+	// A press on the bar keeps the bar's card: its faces' own taps decide (BarCards.tsx · KEEPS).
+	s.m17.barKeeps = append(s.m17.barKeeps, row)
 }
 
 // attentionStack is the faces in the agents group: everyone who wants the

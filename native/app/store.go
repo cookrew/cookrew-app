@@ -288,6 +288,9 @@ type Store struct {
 	noCast bool
 	// railShown is the width of the Agents view's rail this frame drew, 0 for none (todo_rail.go).
 	railShown float64
+	// roleRailShown is the width of the roles rail this frame drew at the Agents view's left,
+	// 0 for none (role_rail.go): the dock and the box centre between the two rails.
+	roleRailShown float64
 	// m15 is the zoom's motion between its stops (m15_tween.go).
 	m15 m15Zoom
 

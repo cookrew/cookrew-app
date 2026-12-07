@@ -156,6 +156,9 @@ type m17Cards struct {
 	raw     map[string]bool // "What it said" unfolded
 	// bar is the bar group's open card (m17_bar.go).
 	bar *m17BarCard
+	// barKeeps are this frame's dock and prompt box: a press on them keeps the bar's
+	// card (BarCards.tsx · KEEPS), any other press closes it (m17_bar.go · m17BarPressedAway).
+	barKeeps []ui.Element
 	// face is where a bar face last stood, in stage coordinates (m17_bar.go).
 	face     map[string]rect
 	faceSeen map[string]bool
