@@ -123,12 +123,13 @@ export const CREW_COLS = { wide: [3, 4, 5], narrow: [2, 3, 4, 5] } as const
 export const defaultCrewCols = (narrow: boolean): number => (narrow ? 2 : 5)
 
 /** The crew: orchestrators in a row on top, everyone else in rows under them, `cols` to a row (the pick, else the default). */
-/** A crew row: its agents, and empty slots that keep a child under its parent's column. */
+/** A slot of a crew row while the tree is laid; crewRows hands back no empty one. */
 export type CrewSlot = CrewAgent | null
 /**
  * One row of the crew. Slot c stands at column c - (width - 1) / 2: `width` is
- * the row the slots are aligned to (its parent row's, for children), and slots
- * past it continue to the right (the ones tied to nobody, as the draft's Scout).
+ * the row the slots are aligned to. While the tree is laid a child row is
+ * aligned to its parents' (each child near its parent's column); crewRows then
+ * closes every row up and centres it, so `width` is its own length.
  */
 export interface CrewRow {
   slots: CrewSlot[]
@@ -142,8 +143,9 @@ const reach = (r: CrewRow): number => Math.max((r.width - 1) / 2, r.slots.length
 /**
  * THE CREW AS A TREE (owner 2026-11-02, the draft group-motion-pivot.html):
  * the leads on top, the agents tied to them in the row below, and each of
- * theirs under them, in their parent's column. The ties are the cables
- * between agents; the ones tied to nobody close the last row.
+ * theirs under them, in their parents' order. The ties are the cables
+ * between agents; the ones tied to nobody close the last row. No row keeps an
+ * empty slot (owner 2026-12-07): each closes up and centres.
  *
  * It never takes more rows, nor a wider row, than creation order does (the
  * leads, then everyone else, `cols` to a row): the camera frames the crew, so
@@ -207,21 +209,21 @@ export function crewRows(agents: readonly CrewAgent[], ties: readonly { a: strin
     tree.push(...next)
     level = next
   }
+  // NO EMPTY SLOT (owner 2026-12-07: removing an agent must re-flow the crew;
+  // two empty slots left standing looked ugly). A row closes up and centres,
+  // its agents in the order their parents gave them.
+  const closed = tree.map((row) => rowOf(row.slots.filter((a): a is CrewAgent => a !== null)))
   // Tied to nobody: at the end of the last row while it has room, then rows of their own.
   const loose = rest.filter((a) => !placed.has(a.id))
-  const last = tree[tree.length - 1]
-  if (last && last !== tree[0] && last.slots.some((a) => a !== null)) {
-    // Its filled slots, then as many more as stay within a full row's reach of the centre.
-    const filled = last.slots.length - [...last.slots].reverse().findIndex((a) => a !== null)
-    const most = Math.floor((cols - 1) / 2 + (last.width - 1) / 2) + 1
-    const into = loose.splice(0, Math.max(0, most - filled))
-    last.slots = [...last.slots.slice(0, filled), ...into]
+  if (closed.length > 1) {
+    const last = closed[closed.length - 1]
+    closed[closed.length - 1] = rowOf([...last.slots, ...loose.splice(0, Math.max(0, cols - last.slots.length))])
   }
-  tree.push(...chunk(loose))
+  closed.push(...chunk(loose))
 
   const plain = shaped(rest)
-  const fits = tree.length <= plain.length && Math.max(...tree.map(reach)) <= Math.max(...plain.map(reach))
-  return fits ? tree : shaped([...bfs, ...rest.filter((a) => !placed.has(a.id))])
+  const fits = closed.length <= plain.length && Math.max(...closed.map(reach)) <= Math.max(...plain.map(reach))
+  return fits ? closed : shaped([...bfs, ...rest.filter((a) => !placed.has(a.id))])
 }
 
 export function crewOf(

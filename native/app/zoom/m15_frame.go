@@ -195,6 +195,9 @@ type M15Face struct {
 	CardKX, CardKY, CardO float64
 	// Lift is how high the fold round a hovered agent raises the face (its shadow, zoom.css · --zv-lift).
 	Lift float64
+	// rawLift is Lift before it is stepped to 0.05: the oracle test reads it
+	// to tell a last-bit float difference at a rounding half from a real one.
+	rawLift float64
 }
 
 // M15FrameOut is what paint writes, for a desk with nothing dragged.
@@ -350,7 +353,7 @@ func M15PaintDesk(m M15Model, L M15Layout, st M15FrameState) M15FrameOut {
 		cBase := M15Ramp(zi, 1.3, 1.85) * gone
 		ce := M15Ease(cBase)
 		out.Faces[a.ID] = M15Face{
-			X: x, Y: y, O: onShelf * fa.Back, R: r * (1 - pm), S: s, Lift: jsRound(fa.Lift*20) / 20,
+			X: x, Y: y, O: onShelf * fa.Back, R: r * (1 - pm), S: s, Lift: jsRound(fa.Lift*20) / 20, rawLift: fa.Lift,
 			AvO:    M15Ramp(zIn, -1, -0.6) * (1 - M15Ramp(iz*pc, 0, 0.35)),
 			CardKX: M15Lerp(64.0/260, 1, ce) * M15Lerp(1, shelfS, pm),
 			CardKY: M15Lerp(64.0/244, 1, ce) * M15Lerp(1, shelfS, pm),
