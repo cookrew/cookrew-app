@@ -1446,6 +1446,14 @@ const firstTasks = new FirstTasks<PtySession>({
   },
   closing: (id) => closingTerminals.has(id),
   failure: (id) => agents.lookup(id)?.failure ?? null,
+  // A held task's role message is rebuilt from the card, never stored: first-run.json
+  // keeps the person's words only (Test Line #23).
+  injectFor: (id, words) => {
+    const node = store.nodeAcrossWorkspaces(id)?.node
+    if (!node || node.kind !== 'terminal' || !node.role) return words
+    const boot = roleService.bootMessageFor({ ...node, cwd: node.cwd }) ?? ''
+    return [boot, words].filter(Boolean).join('\n\n')
+  },
   emit: () => {
     if (mainWindow && !mainWindow.webContents.isDestroyed()) mainWindow.webContents.send('first-run:changed', { stage: firstRunStore.read(), task: firstRunStore.task() })
   }
