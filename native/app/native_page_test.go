@@ -32,6 +32,9 @@ func (f *fakeNative) Show(c *ui.Context, card NativeCard, w, h, radius float32, 
 	return true
 }
 
+func (f *fakeNative) Run(context.Context, string, NativeOp) (any, error) { return nil, nil }
+func (f *fakeNative) Held() []NativeHold                                 { return nil }
+
 func (f *fakeNative) Targets(card string, labels []string) (map[string]NativeRect, float64, float64) {
 	f.asked = append(f.asked, labels...)
 	return f.rects, f.vw, f.vh

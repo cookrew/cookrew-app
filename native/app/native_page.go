@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"net/url"
 
 	"github.com/cookrew/cookrew-app/native/core/source"
@@ -37,6 +38,18 @@ type NativePages interface {
 	// A target is "line:<id>" (the board's row of that data-line) or a
 	// data-use-label. Asking keeps them measured as it scrolls.
 	Targets(card string, targets []string) (rects map[string]NativeRect, vw, vh float64)
+	// Run does an agent's step in the card's web view (native_drive.go), off
+	// the UI thread; an error when the card has no loaded web view here.
+	Run(ctx context.Context, card string, op NativeOp) (any, error)
+	// Held is the cards whose web view is loaded now, each with the address
+	// it is on: where agents act while that is still the card's.
+	Held() []NativeHold
+}
+
+// NativeHold is a card whose web view is loaded, at the card's address URL.
+type NativeHold struct {
+	Card string `json:"card"`
+	URL  string `json:"url"`
 }
 
 // NativeRect is a target as the web view lays it out: its box, and the point

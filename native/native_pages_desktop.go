@@ -85,6 +85,11 @@ type nativeView interface {
 	Listen(h viewHooks)
 	Destroy()
 	Gone() bool
+	// Press clicks x,y of the page's viewport with a real input event (a
+	// trusted click); placed is false when the view is not laid out on screen.
+	Press(x, y float64) (placed bool, err error)
+	// Capture is what the view shows, as PNG.
+	Capture() ([]byte, error)
 }
 
 type viewHooks struct {
@@ -96,7 +101,7 @@ type viewHooks struct {
 }
 
 func newNativeSet(ctx context.Context, current func() nativeHost) *nativeSet {
-	n := &nativeSet{ctx: ctx, current: current, pages: map[string]*nativePage{}, asks: map[string]*nativeMeasure{}}
+	n := &nativeSet{ctx: ctx, current: current, pages: map[string]*nativePage{}, asks: map[string]*nativeMeasure{}, held: map[string]string{}}
 	go n.measureLoop()
 	return n
 }
@@ -109,6 +114,7 @@ type nativeSet struct {
 
 	mu   sync.Mutex
 	asks map[string]*nativeMeasure // where the rows are, by card (measureLoop)
+	held map[string]string         // card → the card's address its loaded view is on (native_drive.go)
 }
 
 type nativePage struct {
@@ -193,6 +199,7 @@ func (n *nativeSet) Show(c *ui.Context, card app.NativeCard, w, h, radius float3
 		// The card went elsewhere (the agent, the address bar, a tab): its
 		// Chrome's logins first, then the page.
 		p.want = card.URL
+		n.syncHeld(p)
 		go n.load(p, card.URL)
 	}
 	if !p.ready {
@@ -253,7 +260,7 @@ func (n *nativeSet) make(p *nativePage, host nativeHost, url string) {
 	}
 	n.pull(p, view)
 	view.Listen(viewHooks{
-		ready: func() { n.update(func() { p.ready = true }) },
+		ready: func() { n.update(func() { p.ready = true; n.syncHeld(p) }) },
 		willGo: func(user bool) {
 			if user {
 				n.update(func() { p.userNav = time.Now() })
@@ -274,6 +281,7 @@ func (n *nativeSet) make(p *nativePage, host nativeHost, url string) {
 			return
 		}
 		p.view, p.making = view, false
+		n.syncHeld(p)
 	})
 }
 
@@ -295,6 +303,7 @@ func (n *nativeSet) navigated(p *nativePage, url string) {
 	}
 	p.userNav = time.Time{}
 	p.want = url
+	n.syncHeld(p)
 	if p.follow != nil {
 		p.follow(url)
 	}
@@ -393,6 +402,7 @@ func (n *nativeSet) keepAtMost(max int) {
 // logins handed back and the view destroyed off the UI thread.
 func (n *nativeSet) drop(p *nativePage) {
 	p.dropped = true
+	n.syncHeld(p)
 	if n.pages[p.card] == p {
 		delete(n.pages, p.card)
 	}
@@ -554,7 +564,8 @@ type mygoHost struct{ w *mygo.Window }
 func (h mygoHost) Update(fn func()) { h.w.Update(fn) }
 
 func (h mygoHost) NewView(card string) (nativeView, error) {
-	session := mygo.NewSession("cookrew-card-" + card)
+	name := "cookrew-card-" + card
+	session := mygo.NewSession(name)
 	view, err := h.w.NewWebView(mygo.WebViewOptions{
 		BackgroundColor: "#ffffff",
 		// Anybody's site: it calls none of the app's methods.
@@ -563,12 +574,13 @@ func (h mygoHost) NewView(card string) (nativeView, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &mygoView{view: view, session: session}, nil
+	return &mygoView{view: view, session: session, storeID: mygoStoreID(name)}, nil
 }
 
 type mygoView struct {
 	view    *mygo.WebView
 	session *mygo.Session
+	storeID string // its session's data store (mygoStoreID): how the trusted press finds it
 }
 
 func (v *mygoView) Element(c *ui.Context) ui.Element { return ui.WebView(c, v.view) }

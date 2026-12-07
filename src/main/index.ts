@@ -418,6 +418,7 @@ import { machineProbe, probeTools, readLoginShellDirs } from './preflight'
 import { HeadlessBrowserManager } from './headless-browser-manager'
 import { createCardCookieVault } from './card-cookie-vault'
 import { cookiesForNative, cookiesFromNative, type NativeCookieDeps } from './native-card-cookies'
+import { NativePages } from './native-page-driver'
 import { HeadlessBrowserCommandEngine, withActiveUrl } from './headless-browser-command'
 import { browserForCaller, keptBrowsers } from './browser-reach'
 import { reapOrphanBrowserProfiles, removeBrowserProfile } from './browser-profile-store'
@@ -8631,8 +8632,13 @@ const layoutRoute = createLayoutRoute({
   encoder: castEncoder
 })
 
+// THE DESKTOP'S OWN WEB VIEW OF A CARD AS THE AGENTS' ENGINE while it holds the card
+// (native-page-driver.ts): runs go to the owner's app, its answers come back over ipc below.
+const nativePages = new NativePages({ send: (request) => mainWindow?.webContents.send('browser:native-run', request) })
+
 const headlessBrowserCommands = new HeadlessBrowserCommandEngine({
   store,
+  nativePage: (card, url) => nativePages.driverFor(card, url),
   manager: browserManager,
   // A card an agent asked for is its own in the activity log (socket-server.ts · agentActorOf).
   addNode: (node, workspaceId, actor) => (actor ? store.withOpContext({ actor }, () => addNode(node, workspaceId)) : addNode(node, workspaceId)),
@@ -11870,6 +11876,9 @@ function registerIpc(handlers: RestoreHandlers): void {
   }
   ipcMain.handle('browser:native-cookies', ownerOnly((browserId: unknown) => cookiesForNative(nativeCookieDeps, browserId)))
   ipcMain.handle('browser:native-cookies-save', ownerOnly((browserId: unknown, cookies: unknown) => cookiesFromNative(nativeCookieDeps, browserId, cookies)))
+  // Which cards the desktop's web views hold, and what they answered an agent (native-page-driver.ts). Owner only.
+  ipcMain.handle('browser:native-held', ownerOnly((cards: unknown) => nativePages.hold(cards)))
+  ipcMain.handle('browser:native-result', ownerOnly((answer: unknown) => nativePages.answer(answer)))
 
   ipcMain.handle('browser:snapshot', async (event, browserId: unknown) => {
     if (typeof browserId !== 'string' || !streamsCard(browserId)) return null

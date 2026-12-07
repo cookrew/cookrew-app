@@ -5,6 +5,8 @@
 // evaluate page JavaScript; WS clients remain limited to sanitizeInput.
 
 import { randomUUID } from 'node:crypto'
+import { mkdir, writeFile } from 'node:fs/promises'
+import path from 'node:path'
 import type { BrowserNodeData, BrowserTab, CanvasNode } from '../shared/model'
 import { activeBrowserTab, browserTabs } from '../shared/model'
 import type { WorkspaceStore } from './store'
@@ -12,7 +14,8 @@ import { backingOf, type HeadlessBrowserManager } from './headless-browser-manag
 import type { BrowserInstance } from './browser-instance'
 import { parseUseUrl } from '../shared/use-url'
 import { LABEL_MAX, type UseSignal } from '../shared/use-signal'
-import { handlesUseCommand, runUseCommand } from './use-commands'
+import { handlesUseCommand, runUseCommand, shotName } from './use-commands'
+import { NativeClickUnplaced, type NativePageDriver } from './native-page-driver'
 import { browserDownloadsDir, downloadsReport, listDownloads } from './browser-downloads'
 import type { EventActor } from './event-log'
 
@@ -38,7 +41,23 @@ export interface HeadlessBrowserCommandDeps {
   resolveBrowser?: (name: string, terminalId: string) => BrowserNodeData | undefined
   /** The workspace holding a terminal, where its new cards go. Absent: on screen. */
   homeOf?: (terminalId: string) => string | undefined
+  /**
+   * The card's page in the desktop's own web view, while the desktop holds it
+   * (native-page-driver.ts): the page verbs act there instead of in its Chrome.
+   */
+  nativePage?: (card: string, url: string) => NativePageDriver | null
 }
+
+/** What the page verbs need of a page: a card's Chrome, or the desktop's web view of it. */
+interface PageDriver {
+  evaluate(expression: string): Promise<unknown>
+  clickAt?(x: number, y: number): Promise<void>
+  pageInfo(): Promise<{ url: string; title: string; viewport: string }>
+  navigate?(url: string): Promise<void>
+}
+
+/** The verbs that act on the page itself, and so act in the desktop's web view while it holds the card. */
+const NATIVE_VERBS = new Set(['snapshot', 'info', 'click', 'fill', 'type', 'key', 'text', 'html', 'evaluate', 'scroll', 'screenshot', 'tap'])
 
 /** The centre of the element a selector names, in viewport points — where the cursor goes for a DOM action. */
 /**
@@ -153,7 +172,7 @@ function selectorFor(selector: string): string {
 }
 
 async function withElement(
-  instance: BrowserInstance,
+  instance: Pick<PageDriver, 'evaluate'>,
   selector: string,
   action: string
 ): Promise<string> {
@@ -196,6 +215,12 @@ export class HeadlessBrowserCommandEngine {
       }
     }
 
+    // THE DESKTOP'S WEB VIEW HOLDS THE CARD: the owner watches that page, so
+    // the agent's hand is there, and the card's Chrome is left alone (one
+    // engine at a time: a form is never submitted twice).
+    const native = NATIVE_VERBS.has(sub) ? (this.deps.nativePage?.(node.id, activeBrowserTab(node).url) ?? null) : null
+    if (native) return this.runNative(sub, rest.slice(1), node, terminalId, native, browserName)
+
     const instance = await this.requireInstance(node)
     const releaseViewport = await instance.beginAgentViewportActivity()
     try {
@@ -218,119 +243,161 @@ export class HeadlessBrowserCommandEngine {
       } else if (sub === 'navigate') {
         this.deps.onUse?.({ agent: terminalId, card: node.id, use: 'browser', verb: 'navigate', point: null, viewport: null, at: (this.deps.now ?? Date.now)() })
       }
-      switch (sub) {
-        case 'snapshot':
-          return String(await instance.evaluate(SNAPSHOT_SCRIPT))
-        case 'navigate': {
-          const url = params[0]
-          if (!url) throw new Error(`Usage: cookrew browser navigate "${browserName}" URL`)
-          // A web address on a phone still opens in the phone's browser.
-          await instance.navigate(url)
-          return `Navigated to ${url}`
-        }
-        case 'info': {
-          const info = await instance.pageInfo()
-          return `url: ${info.url}\ntitle: ${info.title}\nviewport: ${info.viewport}`
-        }
-        case 'click': {
-          // A ref, a point, a selector — or, when none matches, the words on it:
-          // a dropdown item is usually no ref of its own until it is listed,
-          // and its name is what a person clicks by (2026-11-28).
-          const arg = params[0] ?? ''
-          const where = await instance.evaluate(`(() => {
-            const el = (${selectorFor(arg)}) || (${byText(arg)})
-            if (!el) return null
-            const box = el.getBoundingClientRect()
-            const x = Math.round(box.x + box.width / 2)
-            const y = Math.round(box.y + box.height / 2)
-            return { x, y, inView: x >= 0 && y >= 0 && x < innerWidth && y < innerHeight }
-          })()`)
-          if (where === null || where === undefined) {
-            throw new Error(`Element '${arg}' not found - re-run snapshot`)
-          }
-          const point = where as { x: number; y: number; inView: boolean }
-          // A REAL press where the device can send one: swas-select (Aliyun's
-          // selects) and most popper menus open on a trusted mousedown only,
-          // and a script-dispatched one is ignored (2026-11-28). Only inside the
-          // viewport, though: a press lands on whatever is at that point, and
-          // outside it that is nothing (Aliyun's command drawer docks off the
-          // left edge, 2026-11-29), so such an element is clicked through the page.
-          if (instance.clickAt && point.inView) {
-            await instance.clickAt(point.x, point.y)
-            return 'Clicked'
-          }
-          const result = await instance.evaluate(`(() => {
-            const el = (${selectorFor(arg)}) || (${byText(arg)})
-            if (!el) return '__COOKREW_NOT_FOUND__'
-            const box = el.getBoundingClientRect()
-            const at = { bubbles: true, cancelable: true, clientX: box.x + box.width / 2, clientY: box.y + box.height / 2, view: window }
-            el.dispatchEvent(new MouseEvent('mousedown', at))
-            el.dispatchEvent(new MouseEvent('mouseup', at))
-            el.click()
-            return 'Clicked'
-          })()`)
-          if (result === '__COOKREW_NOT_FOUND__') {
-            throw new Error(`Element '${arg}' not found - re-run snapshot`)
-          }
-          return String(result)
-        }
-        case 'fill':
-          return withElement(
-            instance,
-            params[0],
-            `el.focus(); ${SET_VALUE}(el, ${JSON.stringify(params[1] ?? '')});
-             el.dispatchEvent(new Event('input', { bubbles: true }));
-             el.dispatchEvent(new Event('change', { bubbles: true }));
-             return 'Filled'`
-          )
-        case 'type':
-          return withElement(
-            instance,
-            params.length > 1 ? params[0] : ':focus',
-            `el.focus(); ${SET_VALUE}(el, (el.value || '') + ${JSON.stringify(params[params.length - 1] ?? '')});
-             el.dispatchEvent(new Event('input', { bubbles: true }));
-             return 'Typed'`
-          )
-        case 'key':
-          return String(
-            await instance.evaluate(`(() => {
-              const key = ${JSON.stringify(params[0] ?? 'Enter')}
-              const el = document.activeElement || document.body
-              for (const type of ['keydown', 'keypress', 'keyup']) {
-                el.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true }))
-              }
-              if (key === 'Enter' && el.form) el.form.requestSubmit()
-              return 'Pressed ' + key
-            })()`)
-          )
-        case 'text':
-          return withElement(instance, params[0] ?? 'body', 'return el.innerText.slice(0, 20000)')
-        case 'html':
-          return String(
-            await instance.evaluate('document.documentElement.outerHTML.slice(0, 100000)')
-          )
-        case 'evaluate':
-          return String(await instance.evaluate(params[0] ?? ''))
-        case 'scroll': {
-          const direction = params[0] ?? 'down'
-          const amount = Number.parseInt(params[1] ?? '300', 10)
-          const [dx, dy] =
-            direction === 'down'
-              ? [0, amount]
-              : direction === 'up'
-                ? [0, -amount]
-                : direction === 'right'
-                  ? [amount, 0]
-                  : [-amount, 0]
-          await instance.evaluate(`scrollBy(${dx}, ${dy})`)
-          return `Scrolled ${direction} ${amount}`
-        }
-        default:
-          throw new Error(`Unknown browser command '${sub}'`)
-      }
+      return await this.onPage(sub, params, instance, browserName)
     } finally {
       releaseViewport()
     }
+  }
+
+  /** A page verb, on whichever engine holds the card. */
+  private async onPage(sub: string, params: string[], instance: PageDriver, browserName: string): Promise<string> {
+    switch (sub) {
+      case 'snapshot':
+        return String(await instance.evaluate(SNAPSHOT_SCRIPT))
+      case 'navigate': {
+        const url = params[0]
+        if (!url) throw new Error(`Usage: cookrew browser navigate "${browserName}" URL`)
+        // A web address on a phone still opens in the phone's browser.
+        if (!instance.navigate) throw new Error(`navigate is the card's own; it is not done in a web view`)
+        await instance.navigate(url)
+        return `Navigated to ${url}`
+      }
+      case 'info': {
+        const info = await instance.pageInfo()
+        return `url: ${info.url}\ntitle: ${info.title}\nviewport: ${info.viewport}`
+      }
+      case 'click': {
+        // A ref, a point, a selector — or, when none matches, the words on it:
+        // a dropdown item is usually no ref of its own until it is listed,
+        // and its name is what a person clicks by (2026-11-28).
+        const arg = params[0] ?? ''
+        const where = await instance.evaluate(`(() => {
+          const el = (${selectorFor(arg)}) || (${byText(arg)})
+          if (!el) return null
+          const box = el.getBoundingClientRect()
+          const x = Math.round(box.x + box.width / 2)
+          const y = Math.round(box.y + box.height / 2)
+          return { x, y, inView: x >= 0 && y >= 0 && x < innerWidth && y < innerHeight }
+        })()`)
+        if (where === null || where === undefined) {
+          throw new Error(`Element '${arg}' not found - re-run snapshot`)
+        }
+        const point = where as { x: number; y: number; inView: boolean }
+        // A REAL press where the device can send one: swas-select (Aliyun's
+        // selects) and most popper menus open on a trusted mousedown only,
+        // and a script-dispatched one is ignored (2026-11-28). Only inside the
+        // viewport, though: a press lands on whatever is at that point, and
+        // outside it that is nothing (Aliyun's command drawer docks off the
+        // left edge, 2026-11-29), so such an element is clicked through the page.
+        if (instance.clickAt && point.inView) {
+          try {
+            await instance.clickAt(point.x, point.y)
+            return 'Clicked'
+          } catch (error) {
+            // A web view loaded but not on screen has no point to press: the page clicks it.
+            if (!(error instanceof NativeClickUnplaced)) throw error
+          }
+        }
+        const result = await instance.evaluate(`(() => {
+          const el = (${selectorFor(arg)}) || (${byText(arg)})
+          if (!el) return '__COOKREW_NOT_FOUND__'
+          const box = el.getBoundingClientRect()
+          const at = { bubbles: true, cancelable: true, clientX: box.x + box.width / 2, clientY: box.y + box.height / 2, view: window }
+          el.dispatchEvent(new MouseEvent('mousedown', at))
+          el.dispatchEvent(new MouseEvent('mouseup', at))
+          el.click()
+          return 'Clicked'
+        })()`)
+        if (result === '__COOKREW_NOT_FOUND__') {
+          throw new Error(`Element '${arg}' not found - re-run snapshot`)
+        }
+        return String(result)
+      }
+      case 'fill':
+        return withElement(
+          instance,
+          params[0],
+          `el.focus(); ${SET_VALUE}(el, ${JSON.stringify(params[1] ?? '')});
+           el.dispatchEvent(new Event('input', { bubbles: true }));
+           el.dispatchEvent(new Event('change', { bubbles: true }));
+           return 'Filled'`
+        )
+      case 'type':
+        return withElement(
+          instance,
+          params.length > 1 ? params[0] : ':focus',
+          `el.focus(); ${SET_VALUE}(el, (el.value || '') + ${JSON.stringify(params[params.length - 1] ?? '')});
+           el.dispatchEvent(new Event('input', { bubbles: true }));
+           return 'Typed'`
+        )
+      case 'key':
+        return String(
+          await instance.evaluate(`(() => {
+            const key = ${JSON.stringify(params[0] ?? 'Enter')}
+            const el = document.activeElement || document.body
+            for (const type of ['keydown', 'keypress', 'keyup']) {
+              el.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true }))
+            }
+            if (key === 'Enter' && el.form) el.form.requestSubmit()
+            return 'Pressed ' + key
+          })()`)
+        )
+      case 'text':
+        return withElement(instance, params[0] ?? 'body', 'return el.innerText.slice(0, 20000)')
+      case 'html':
+        return String(
+          await instance.evaluate('document.documentElement.outerHTML.slice(0, 100000)')
+        )
+      case 'evaluate':
+        return String(await instance.evaluate(params[0] ?? ''))
+      case 'scroll': {
+        const direction = params[0] ?? 'down'
+        const amount = Number.parseInt(params[1] ?? '300', 10)
+        const [dx, dy] =
+          direction === 'down'
+            ? [0, amount]
+            : direction === 'up'
+              ? [0, -amount]
+              : direction === 'right'
+                ? [amount, 0]
+                : [-amount, 0]
+        await instance.evaluate(`scrollBy(${dx}, ${dy})`)
+        return `Scrolled ${direction} ${amount}`
+      }
+      default:
+        throw new Error(`Unknown browser command '${sub}'`)
+    }
+  }
+
+  /** A page verb in the desktop's web view of the card (native-page-driver.ts). */
+  private async runNative(sub: string, params: string[], node: BrowserNodeData, agent: string, page: NativePageDriver, browserName: string): Promise<string> {
+    const now = this.deps.now ?? Date.now
+    if (sub === 'screenshot') {
+      const shot = await page.capture()
+      const file = path.join(this.deps.shotsDir ?? '/tmp/cookrew-shots', shotName(params[0], { cardName: node.name, now }))
+      await mkdir(path.dirname(file), { recursive: true })
+      await writeFile(file, Buffer.from(shot.jpeg, 'base64'))
+      const viewport = { width: shot.width, height: shot.height }
+      this.deps.onUse?.({ agent, card: node.id, use: 'browser', verb: 'look', point: null, viewport, at: now() })
+      return `${file}\nscreen: ${shot.width}x${shot.height} points — tap, swipe and scroll take points in this space (the image may be larger; scale its pixels down to ${shot.width} wide)`
+    }
+    if (sub === 'tap') {
+      const [x, y] = tapPoint(params)
+      const info = await page.pageInfo()
+      const [w, h] = info.viewport.split('x').map(Number)
+      this.deps.onUse?.({ agent, card: node.id, use: 'browser', verb: 'tap', point: { x, y }, viewport: { width: w, height: h }, at: now() })
+      try {
+        await page.clickAt(x, y)
+      } catch (error) {
+        if (!(error instanceof NativeClickUnplaced)) throw error
+        await page.evaluate(`document.elementFromPoint(${x}, ${y})?.click()`)
+      }
+      return `Tapped (${x}, ${y}) on ${info.viewport}`
+    }
+    if (sub === 'click' || sub === 'fill' || (sub === 'type' && params.length > 1)) {
+      await this.signalAt(page, node.id, agent, sub, params[0])
+    }
+    return this.onPage(sub, params, page, browserName)
   }
 
   private async create(params: string[], terminalId: string, actor?: EventActor): Promise<string> {
@@ -369,7 +436,7 @@ export class HeadlessBrowserCommandEngine {
   }
 
   /** The cursor for a DOM action: the element's centre. Best effort — a miss never blocks the action. */
-  private async signalAt(instance: BrowserInstance, card: string, agent: string, verb: string, selector: string | undefined): Promise<void> {
+  private async signalAt(instance: Pick<PageDriver, 'evaluate'>, card: string, agent: string, verb: string, selector: string | undefined): Promise<void> {
     if (!this.deps.onUse || !selector) return
     type Center = { x: number; y: number; w: number; h: number; box?: UseSignal['box']; label?: string; own?: boolean }
     const at = await instance.evaluate(CENTER_OF(selector)).then(
@@ -483,6 +550,17 @@ export class HeadlessBrowserCommandEngine {
 }
 
 const TAB_COMMANDS = new Set(['tabs', 'tab-new', 'tab-select', 'tab-close'])
+
+/** `tap "Card" 120 340` or `120,340`: whole viewport points. */
+function tapPoint(params: readonly string[]): [number, number] {
+  const [xs, ys] = (params[0] ?? '').includes(',') ? (params[0] ?? '').split(',') : [params[0], params[1]]
+  const x = Number(xs)
+  const y = Number(ys)
+  if (xs === undefined || ys === undefined || xs.trim() === '' || ys.trim() === '' || !Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0) {
+    throw new Error('tap takes a point: X Y in viewport points (run screenshot to see the page)')
+  }
+  return [Math.round(x), Math.round(y)]
+}
 
 /** The card with its active tab pointed at `url` — what it would be, re-addressed. */
 export function withActiveUrl(node: BrowserNodeData, url: string): BrowserNodeData {

@@ -182,6 +182,8 @@ func watchKind(name string) (Kind, bool) {
 		return MonitorsChanged, true
 	case "use:signal", "use":
 		return UseSignalChanged, true
+	case "browser:native-run":
+		return NativeRunAsked, true
 	case "use:remote-host":
 		return RemoteHostChanged, true
 	case "unlock-grants":
