@@ -135,6 +135,23 @@ mac:
     NSMicrophoneUsageDescription: Cookrew listens while you hold ⌘, so you can talk to your agents.
     NSSpeechRecognitionUsageDescription: Speech is recognized on this Mac, on device; nothing you say leaves it.
     NSCameraUsageDescription: Cookrew shows a camera as a card when you or an agent opens one.
+    # A browser card is drawn by the system's web view (native/native_pages_desktop.go),
+    # and WKWebView obeys App Transport Security. electron-builder's own default
+    # (configureLocalhostAts) adds NSTemporaryException… entries for localhost and
+    # 127.0.0.1, and with those WebKit refuses every plain-http load with -1022:
+    # the TODO board (http://127.0.0.1:…) never loaded in 0.7.24 and its card stayed
+    # on the cast. A real `localhost` exception keeps electron-builder from adding
+    # its own, and web content may load what the card's Chrome loads (any http).
+    # Checked against WebKit in a bundle: 127.0.0.1, localhost, http and https sites
+    # all load (tests/release-signing.test.ts · the web view).
+    NSAppTransportSecurity:
+      NSAllowsArbitraryLoads: true
+      NSAllowsArbitraryLoadsInWebContent: true
+      NSAllowsLocalNetworking: true
+      NSExceptionDomains:
+        localhost:
+          NSExceptionAllowsInsecureHTTPLoads: true
+          NSIncludesSubdomains: false
 
 win:
   icon: resources/icon.png

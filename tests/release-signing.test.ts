@@ -28,8 +28,18 @@ interface BuilderConfig {
     entitlements?: string
     entitlementsInherit?: string
     requirements?: string
-    extendInfo: Record<string, string>
+    extendInfo: Record<string, unknown>
   }
+}
+
+interface AtsException {
+  [key: string]: unknown
+}
+interface Ats {
+  NSAllowsArbitraryLoads?: boolean
+  NSAllowsArbitraryLoadsInWebContent?: boolean
+  NSAllowsLocalNetworking?: boolean
+  NSExceptionDomains?: Record<string, AtsException>
 }
 interface Step {
   name?: string
@@ -144,14 +154,47 @@ describe('entitlements', () => {
 describe('the permission prompts', () => {
   it('has a sentence for every device the entitlements reach', () => {
     for (const key of ['NSMicrophoneUsageDescription', 'NSSpeechRecognitionUsageDescription', 'NSCameraUsageDescription']) {
-      expect(builder.mac.extendInfo[key]?.length ?? 0).toBeGreaterThan(0)
+      const sentence = builder.mac.extendInfo[key]
+      expect(typeof sentence === 'string' ? sentence.length : 0).toBeGreaterThan(0)
     }
   })
 
   it('does not name the retired canvas to the person reading the dialog', () => {
-    for (const sentence of Object.values(builder.mac.extendInfo)) {
-      expect(sentence).not.toMatch(/canvas/i)
+    for (const [key, sentence] of Object.entries(builder.mac.extendInfo)) {
+      if (key.endsWith('UsageDescription')) expect(sentence).not.toMatch(/canvas/i)
     }
+  })
+})
+
+// 0.7.24: a browser card's system web view (WKWebView, native/native_pages_desktop.go)
+// never loaded the TODO board. electron-builder's configureLocalhostAts runs after
+// extendInfo is assigned and, unless NSExceptionDomains.localhost is already there,
+// adds NSTemporaryException… entries for localhost and 127.0.0.1; with those WebKit
+// refuses plain http with -1022 (ATS), so every http card stayed on the cast.
+describe('the web view', () => {
+  // What electron-builder makes of the config: extendInfo first, then its localhost ATS.
+  const ats = (): Ats => {
+    const plist: Record<string, unknown> = {}
+    Object.assign(plist, builder.mac.extendInfo)
+    return (plist.NSAppTransportSecurity ?? {}) as Ats
+  }
+
+  it('keeps electron-builder from adding its temporary localhost exceptions', () => {
+    const domains = ats().NSExceptionDomains ?? {}
+    expect(domains.localhost, 'configureLocalhostAts adds its own unless localhost is set').toBeDefined()
+    for (const [domain, exception] of Object.entries(domains)) {
+      for (const key of Object.keys(exception)) {
+        expect(key, `${domain}: WebKit refuses http under a temporary exception`).not.toMatch(/^NSTemporaryException/)
+      }
+    }
+    expect(domains.localhost.NSExceptionAllowsInsecureHTTPLoads).toBe(true)
+  })
+
+  it('lets a card load what its Chrome loads: loopback and any http page', () => {
+    const policy = ats()
+    expect(policy.NSAllowsArbitraryLoadsInWebContent).toBe(true)
+    expect(policy.NSAllowsLocalNetworking).toBe(true)
+    expect(policy.NSAllowsArbitraryLoads).toBe(true)
   })
 })
 
