@@ -176,8 +176,8 @@ func (s *Store) itemPetCard(c *ui.Context, k Ink, it itemFace, crew map[string]F
 	ui.Row(c).FillWidth().Gap(9).AlignItems(ui.Center).Children(func() {
 		seal := ui.Box(c).Size(26, 26).Radius(k.R(13)).AlignItems(ui.Center).Justify(ui.Center)
 		if it.Kind == "browser" {
-			seal.Background(tintOf(it.ID)).Children(func() {
-				ui.Text(c, it.Initial).Font(Mono).FontSize(12).FontWeight(700).TextColor(k.Card)
+			seal.Background(k.tintFill(it.ID)).Children(func() {
+				ui.Text(c, it.Initial).Font(Mono).FontSize(12).FontWeight(700).TextColor(k.onTint(it.ID))
 			})
 		} else {
 			seal.Background(k.Note).Children(func() { ui.Text(c, "¶").Font(Mono).FontSize(13).FontWeight(700).TextColor(k.NoteText) })

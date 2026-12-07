@@ -275,7 +275,7 @@ func (s *Store) m17ArtifactFaces(c *ui.Context, k Ink, shown []m17Artifact, remo
 func p6ItemPage(c *ui.Context, k Ink, id, kind string) {
 	if kind == "browser" {
 		ui.Column(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Background(k.GlassCard()).Radius(k.R(4)).Children(func() {
-			ui.Box(c).Height(5).Background(tintOf(id))
+			ui.Box(c).Height(5).Background(k.tintFill(id))
 		})
 		// .zv-th::before: the hairline over the picture, inset 1px at its radius.
 		ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Radius(k.R(4)).InsetShadow(0, 0, 0, 1, k.Hair2).IgnoreInput(true)

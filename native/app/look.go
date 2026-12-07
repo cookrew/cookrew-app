@@ -57,9 +57,13 @@ type Ink struct {
 	Seal, SealFill, SealText, OnSeal      ui.Color
 	Gold, GoldSoft, OnGold                ui.Color
 	Wait, Watch, Moss, Violet, VioletSoft ui.Color
-	Note, NoteText, Wash, Grain, Scrim    ui.Color
-	Shadow, ShadowSm                      ui.Color
-	Dark                                  bool
+	// WaitFill and OnWait are a waiting count's badge and its number (skin_poi.go · quietFills).
+	WaitFill, OnWait ui.Color
+	// BadgeFill and OnBadge are a small mark pinned on a face or a coin (a workspace's letter).
+	BadgeFill, OnBadge                 ui.Color
+	Note, NoteText, Wash, Grain, Scrim ui.Color
+	Shadow, ShadowSm                   ui.Color
+	Dark                               bool
 	// Clear: the window has a material behind it (c.Vibrancy()) and the theme is glass, so
 	// the root lets it through and its glass surfaces are tinted, not opaque (skin_glass.go).
 	Clear bool
@@ -101,7 +105,7 @@ func InkOf(id string, dark bool) Ink {
 		t = s.Dark.Tokens
 	}
 	c := func(k string) ui.Color { return ParseColor(t[k]) }
-	return Ink{
+	k := Ink{
 		Paper: c("paper"), Paper2: c("paper-2"), Paper3: c("paper-3"), Card: c("card"),
 		Ink: c("ink"), InkSoft: c("ink-soft"), Muted: c("muted"), Dim: c("dim"),
 		Hair: c("hair"), Hair2: c("hair-2"), Rule: c("rule"),
@@ -113,6 +117,9 @@ func InkOf(id string, dark bool) Ink {
 		Dark: dark && s.Mode != "light" || s.Mode == "dark",
 		Skin: id, Face: skinFaceOf(id), VI: s.VI,
 	}
+	k.WaitFill, k.OnWait = k.Wait, k.Card
+	k.BadgeFill, k.OnBadge = k.Ink, k.Paper
+	return k.quietFills()
 }
 
 // ParseColor reads the CSS colours the tokens use: #rgb, #rrggbb, rgb() and rgba().
@@ -220,8 +227,8 @@ func FaceOf(id, harness, status string, orch bool, weight string) *Face {
 }
 
 // FaceOfToned is FaceOf in the worn theme's hand: a square theme (POI) hides the round disc so the
-// face stands on its square card (skin_poi.go · faceCard). The mark keeps its colours, its
-// logo and its moving status brush.
+// face stands on its square card (skin_poi.go · faceCard). The mark is the vendor's own, in its
+// colours, at rest: no ring, no corner brush. The state is the card's LED, which moves.
 func FaceOfToned(id, harness, status string, orch bool, weight string, toned bool) *Face {
 	avatarsOnce.Do(loadAvatars)
 	role := "crew"
@@ -231,7 +238,8 @@ func FaceOfToned(id, harness, status string, orch bool, weight string, toned boo
 	if _, ok := avatars.SVG[harness+"/"+status+"/"+role]; !ok {
 		harness = "shell"
 	}
-	if _, ok := avatars.SVG[harness+"/"+status+"/"+role]; !ok {
+	if _, ok := avatars.SVG[harness+"/"+status+"/"+role]; !ok || toned {
+		// A POI face is the vendor's mark alone; its state is the card's LED (skin_poi.go · faceCard).
 		status = "idle"
 	}
 	seed := seedOf(id)
@@ -272,7 +280,7 @@ func weightFor(size float32) string {
 
 // Avatar draws a face size DIPs across.
 func Avatar(c *ui.Context, f *Face, size float32) ui.Element {
-	return faceCard(c, size, "", func() { avatarArt(c, f, size) })
+	return faceCard(c, size, "", 0, func() { avatarArt(c, f, size) })
 }
 
 // avatarArt is a face's drawing alone, with no cell round it (Avatar and avatarLive frame it).

@@ -179,15 +179,21 @@ func (s *Store) avatarLive(c *ui.Context, f *Face, size float32, status string, 
 	if reduced {
 		now = 0
 	}
+	if f.Toned {
+		if m15FaceLive(status) && !reduced {
+			s.m15.faceDrawn.Store(true)
+		}
+		return faceCard(c, size, status, now, func() { avatarArt(c, f, size) })
+	}
 	l := m15CutFace(f.Markup, status)
 	base := &Face{SVG: m15SVGOf(f, l.base), Logo: f.Logo, At: f.At, Markup: f.Markup, Toned: f.Toned}
 	if m15FaceLive(status) && !reduced {
 		s.m15.faceDrawn.Store(true)
 	}
 	if fx := s.p8BakeFraction(); fx != 0 && f.Logo == nil {
-		return faceCard(c, size, status, func() { s.avatarBaked(c, f, l, size, status, now, fx) })
+		return faceCard(c, size, status, now, func() { s.avatarBaked(c, f, l, size, status, now, fx) })
 	}
-	cell := faceCard(c, size, status, func() {
+	cell := faceCard(c, size, status, now, func() {
 		avatarArt(c, base, size)
 		// The glyph is cut out of the base for both phases that move: a waiting
 		// one blinks it, a working one keeps it still (only its ring laps).

@@ -4,6 +4,7 @@ import (
 	"strings"
 	"sync/atomic"
 
+	"github.com/cookrew/cookrew-app/native/app/zoom"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -96,27 +97,54 @@ func squareFaces() (Ink, bool) {
 	return *k, true
 }
 
-// faceCard is a face's cell: under POI a square card (the face's disc hidden, its colours and
-// motion kept), the state as a square LED when it has one; elsewhere the bare cell.
-func faceCard(c *ui.Context, size float32, status string, face func()) ui.Element {
+// faceCard is a face's cell: under POI a square card (the vendor's mark on it, nothing round),
+// the state as a square LED that blinks while it waits and breathes while it works; elsewhere
+// the bare cell. now is the face clock (m15_face.go), 0 for a face that does not move.
+func faceCard(c *ui.Context, size float32, status string, now float64, face func()) ui.Element {
 	k, square := squareFaces()
 	cell := ui.Box(c).Size(size, size).Children(face)
-	if !square || size < 20 {
+	if !square {
 		return cell
 	}
 	cell = cell.Background(k.Card).Border(1, k.Rule)
-	if status == "" {
+	if status == "" || size < 14 {
 		return cell
 	}
 	d := float32(max(3, int(size*0.14)))
 	led := k.ledColor(status)
+	switch status {
+	case "waiting":
+		led = led.Alpha(float32(zoom.M15InkBlink(now)))
+	case "working", "thinking":
+		led = led.Alpha(float32(0.55 + 0.45*zoom.M15InkBlink(now*0.6)))
+	}
 	return cell.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		p.Fill(ui.Rect{X: r.X + r.W - d - 2, Y: r.Y + r.H - d - 2, W: d, H: d}, led, 0)
 	})
 }
 
-// poiHideDisc keeps a face whole but sets its disc's group to opacity 0, so the live cut
-// (m15_face.go · m15CutFace) still finds the disc, the glyph and the ring where it expects them.
+// litBlock is a lit or counted block under POI: the accent as a pale wash on the card, a 1px
+// accent edge and ink words. Colour stays in marks and words, never in a full slab (owner 12-07).
+func (k Ink) litBlock() (bg, fg, edge ui.Color) {
+	wash := float32(0.3)
+	if k.Dark {
+		wash = 0.14
+	}
+	return k.Card.Mix(k.Gold, wash), k.Ink, k.Gold.Mix(k.Ink, 0.2)
+}
+
+// facePlate is the round paper plate a small face sits on (a reply, the dock's groups, another
+// machine's face). Under POI the face's own card is the plate (faceCard): the box stays bare,
+// so a face is never a square in a square.
+func (k Ink) facePlate(c *ui.Context, d, edge float32, line ui.Color) ui.Element {
+	if _, square := squareFaces(); square {
+		return ui.Box(c).Size(d, d)
+	}
+	return ui.Box(c).Size(d, d).Radius(k.R(d/2)).Background(k.Paper).Border(edge, line)
+}
+
+// poiHideDisc keeps a face whole but sets its disc's group to opacity 0, so the drawing keeps the
+// groups m15_face.go knows; only the round plate under the mark goes.
 func poiHideDisc(src string) string {
 	outer := strings.Index(src, "<g>")
 	if outer < 0 {
@@ -130,7 +158,7 @@ func poiHideDisc(src string) string {
 	return src[:at] + ` opacity="0"` + src[at:]
 }
 
-// ledColor is the square state light a monitor box and a machine face share.
+// ledColor is the square state light of a POI face.
 func (k Ink) ledColor(status string) ui.Color {
 	switch status {
 	case "waiting", "failed":
@@ -143,24 +171,32 @@ func (k Ink) ledColor(status string) ui.Color {
 	return k.Muted
 }
 
-// litBlock is a lit or counted block under POI: the accent as a pale wash on the card, a 1px
-// accent edge and ink words. Colour stays in marks and words, never in a full slab (owner 12-07).
-func (k Ink) litBlock() (bg, fg, edge ui.Color) {
-	return k.Card.Mix(k.Gold, 0.3), k.Ink, k.Gold.Mix(k.Ink, 0.2)
-}
-
-// softTint is a coloured thing's ground under POI: its tint washed into the card, the mark in
-// the tint itself, a hairline of it round the edge.
-func (k Ink) softTint(t ui.Color) (bg, fg, edge ui.Color) {
-	return k.Card.Mix(t, 0.2), t.Mix(k.Ink, 0.2), t.Mix(k.Card, 0.35)
-}
-
-// facePlate is the round paper plate a small face sits on (a reply, the dock's groups, another
-// machine's face). Under POI the face's own card is the plate (faceCard): the box stays bare,
-// so a face is never a square in a square.
-func (k Ink) facePlate(c *ui.Context, d, edge float32, line ui.Color) ui.Element {
-	if _, square := squareFaces(); square {
-		return ui.Box(c).Size(d, d)
+// quietFills is POI's colour discipline in one place (owner 12-07: icons and words keep their
+// colour, a block of colour stays quiet): every filled badge, seal and tint is its colour washed
+// into the card, its words in that colour or in ink. Other skins keep their fills.
+func (k Ink) quietFills() Ink {
+	if !k.machineBar() {
+		return k
 	}
-	return ui.Box(c).Size(d, d).Radius(k.R(d/2)).Background(k.Paper).Border(edge, line)
+	k.SealFill, k.OnSeal, _ = k.litBlock()
+	k.WaitFill, k.OnWait = k.Card.Mix(k.Wait, 0.2), k.Wait.Mix(k.Ink, 0.55)
+	k.BadgeFill, k.OnBadge = k.Card, k.Ink
+	return k
+}
+
+// tintFill is a thing's colour as a fill (shared/item-look.ts · tintOf), quiet under POI.
+func (k Ink) tintFill(id string) ui.Color {
+	t := tintOf(id)
+	if k.machineBar() {
+		return k.Card.Mix(t, 0.28)
+	}
+	return t
+}
+
+// onTint is the words on a tintFill: the card's paper on a full tint, the tint itself darkened on POI's wash.
+func (k Ink) onTint(id string) ui.Color {
+	if k.machineBar() {
+		return tintOf(id).Mix(k.Ink, 0.55)
+	}
+	return k.Card
 }

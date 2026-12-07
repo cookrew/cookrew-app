@@ -121,8 +121,8 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 			})
 			ui.Spacer(c)
 			if n := s.needsYouHere(); n > 0 {
-				ui.Text(c, fmt.Sprint(n)).Font(Mono).FontSize(10).FontWeight(700).TextColor(k.Card).
-					Size(16, 16).TextAlign(ui.Center).LineHeight(1.6).Background(k.Wait).Radius(k.R(8))
+				ui.Text(c, fmt.Sprint(n)).Font(Mono).FontSize(10).FontWeight(700).TextColor(k.OnWait).
+					Size(16, 16).TextAlign(ui.Center).LineHeight(1.6).Background(k.WaitFill).Radius(k.R(8))
 			}
 			ui.Text(c, "/").Font(Mono).FontSize(10).TextColor(k.Muted).Size(18, 17).TextAlign(ui.Center).
 				LineHeight(1.6).Background(k.Paper2).Radius(k.R(3)).Border(1, k.Hair2)

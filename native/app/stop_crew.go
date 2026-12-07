@@ -35,16 +35,8 @@ func (s *Store) seatHead(c *ui.Context, k Ink, ws *FleetWorkspace) ui.Element {
 // seatHeadWith is seatHead; without its name and counts (only the seal), the caller draws them where Chrome does (p6_counts.go).
 func (s *Store) seatHeadWith(c *ui.Context, k Ink, ws *FleetWorkspace, withCounts bool) ui.Element {
 	return ui.Row(c).Gap(9).AlignItems(ui.Center).Children(func() {
-		seal, sealInk := k.SealFill, k.OnSeal
-		var sealEdge ui.Color
-		if k.machineBar() {
-			seal, sealInk, sealEdge = k.litBlock()
-		}
-		n := ui.Text(c, fmt.Sprint(len(ws.Agents))).Font(k.face()).FontSize(14).FontWeight(600).TextColor(sealInk).
-			Size(26, 26).TextAlign(ui.Center).LineHeight(1.85).Radius(k.R(3)).Background(seal)
-		if sealEdge != (ui.Color{}) {
-			n.Border(1, sealEdge)
-		}
+		ui.Text(c, fmt.Sprint(len(ws.Agents))).Font(k.face()).FontSize(14).FontWeight(600).TextColor(k.OnSeal).
+			Size(26, 26).TextAlign(ui.Center).LineHeight(1.85).Radius(k.R(3)).Background(k.SealFill)
 		if !withCounts {
 			return
 		}
@@ -250,13 +242,8 @@ func (s *Store) coin(c *ui.Context, k Ink, t FleetAttachment, d float32) ui.Elem
 		})
 	}
 	initial := strings.ToUpper(string([]rune(t.Title + " ")[0]))
-	bg, fg, edge, w := tintOf(t.ID), k.Card, k.Paper, float32(1.5)
-	if k.machineBar() {
-		bg, fg, edge = k.softTint(bg)
-		w = 1
-	}
-	return ui.Box(c).Size(d, d).Radius(k.FaceR(d/2)).Background(bg).Border(w, edge).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-		ui.Text(c, initial).Font(Mono).FontSize(d * 0.42).FontWeight(700).TextColor(fg)
+	return ui.Box(c).Size(d, d).Radius(k.FaceR(d/2)).Background(k.tintFill(t.ID)).Border(1.5, k.Paper).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		ui.Text(c, initial).Font(Mono).FontSize(d * 0.42).FontWeight(700).TextColor(k.onTint(t.ID))
 	})
 }
 
@@ -485,7 +472,7 @@ func (s *Store) thumb(c *ui.Context, k Ink, t thing, K cam, byID map[string]Flee
 		if t.Kind == "note" {
 			s.p1NoteThumb(c, k, t, L, w, h)
 		} else {
-			tint := tintOf(t.ID)
+			tint := k.tintFill(t.ID)
 			frame := ui.Column(c).Size(w, h).Background(k.Paper).Radius(k.R(L(8)))
 			if k.squareChrome() {
 				frame = frame.Border(1, k.Rule)
@@ -494,7 +481,7 @@ func (s *Store) thumb(c *ui.Context, k Ink, t thing, K cam, byID map[string]Flee
 			}
 			frame.Clip().Children(func() {
 				ui.Row(c).Height(L(20)).Padding(0, L(8)).Gap(L(5)).AlignItems(ui.Center).Background(k.Paper2).Children(func() {
-					ui.Text(c, strings.ToUpper(string([]rune(t.Title + " ")[0]))).Font(Mono).FontSize(L(7.3)).FontWeight(600).TextColor(k.Card).
+					ui.Text(c, strings.ToUpper(string([]rune(t.Title + " ")[0]))).Font(Mono).FontSize(L(7.3)).FontWeight(600).TextColor(k.onTint(t.ID)).
 						Size(L(12), L(12)).TextAlign(ui.Center).LineHeight(1.65).Radius(k.R(L(6))).Background(tint)
 					host := t.Title
 					if t.Host != nil && *t.Host != "" {
