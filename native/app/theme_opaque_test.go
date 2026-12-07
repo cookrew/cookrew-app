@@ -188,3 +188,28 @@ func TestSetSkinTellsTheWindowOnce(t *testing.T) {
 		t.Fatalf("setSkin without OnSkin wore %q", s2.Skin)
 	}
 }
+
+// The window's own fallback colour is opaque for every skin but Glass: a frame, a rounded
+// corner or a resize can never show the wall, day or night.
+func TestWindowLookIsOpaqueEverywhereButGlass(t *testing.T) {
+	for _, id := range []string{"poi", "paper", "ink", "root", "riso", "dusk", "nope"} {
+		look := WindowLookFor(id)
+		if look.Material {
+			t.Errorf("%q: the window takes the system material", id)
+		}
+		if look.Day.A != 255 || look.Night.A != 255 {
+			t.Errorf("%q: fallback alpha day %d night %d", id, look.Day.A, look.Night.A)
+		}
+		if !strings.HasPrefix(look.Background, "light-dark(") || strings.Contains(look.Background, "transparent") {
+			t.Errorf("%q: fallback %q", id, look.Background)
+		}
+	}
+	poi := WindowLookFor("poi")
+	if poi.Background != "light-dark(#d4ccb8, #050505)" {
+		t.Errorf("POI's fallback is %q, not its paper by day and the monitor by night", poi.Background)
+	}
+	glass := WindowLookFor("glass")
+	if !glass.Material || glass.Background != "transparent" || glass.Day.A != 0 || glass.Night.A != 0 {
+		t.Errorf("Glass is not clear: %+v", glass)
+	}
+}

@@ -10,6 +10,10 @@ import (
 // attachDesk: a browser page has no tray, notifications or links; its machine tells it what changed.
 func attachDesk(*mygo.Window, *app.Store) {}
 
+// attachDeskWindow and attachDeskGlobal: a page has no desktop shell to bind.
+func attachDeskWindow(*mygo.Window, *app.Store) {}
+func attachDeskGlobal(*app.Store)               {}
+
 // cookrewMenu: a page has no menu bar.
 func cookrewMenu(func()) *mygo.Menu { return nil }
 

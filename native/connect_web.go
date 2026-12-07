@@ -44,4 +44,4 @@ func meta(name string) string {
 func prefsDir() (string, error) { return "", errors.New("no folder in a page") }
 
 // sandboxHooks is the desktop's (connect_desktop.go).
-func sandboxHooks(*mygo.Window, func(string) string) {}
+func sandboxHooks(func() *mygo.Window, func(string) string) {}
