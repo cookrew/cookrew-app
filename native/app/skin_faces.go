@@ -2,8 +2,8 @@ package app
 
 // The skins' display and body faces, exactly as skin-look.ts writes them, on every platform:
 // they are the skins' data, which the catalog carries and the renderer's oracle compares
-// (TestSkinLookOracle). Where one is drawn it goes through w3DrawnFace (skinFaceOf), which on
-// Windows adds Windows' fallbacks after the list's generic family (W3, fonts_stacks_windows.go).
+// (TestSkinLookOracle) and the themes' tests hold k.Face to. On Windows what a face lacks
+// (Chinese, emoji) takes the system's own fallback (native/FEATURE-GAPS.md W-P4).
 const (
 	faceSerif   = "Georgia, Literata, 'Songti SC', 'STSong', 'Noto Serif SC', serif"
 	faceSongti  = "'Songti SC', 'STSong', 'Noto Serif SC', 'Iowan Old Style', Georgia, Literata, serif"

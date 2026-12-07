@@ -10,7 +10,9 @@ import (
 // On Windows each stack ends in Windows' fallbacks, in order, before its
 // generic family (fonts_stacks_windows.go).
 func TestW3FontStacksOnWindows(t *testing.T) {
-	for _, stack := range []string{Serif, Sans, faceSerif, faceSongti, faceDin, faceFutura, faceRounded} {
+	// The app's own stacks; a skin's faces are the renderer's data (TestSkinLookOracle) and take
+	// Windows' own fallback for what they lack (native/FEATURE-GAPS.md W-P4).
+	for _, stack := range []string{Serif, Sans} {
 		if !w3InOrder(stack, "Microsoft YaHei UI", "Segoe UI Emoji") {
 			t.Errorf("%q lacks Windows' fallbacks in order", stack)
 		}
@@ -18,7 +20,7 @@ func TestW3FontStacksOnWindows(t *testing.T) {
 	if !w3InOrder(Sans, "Inter", "Segoe UI", "Microsoft YaHei UI", "Segoe UI Emoji", "sans-serif") {
 		t.Errorf("Sans %q", Sans)
 	}
-	for _, stack := range []string{Mono, faceMono, p7UIMono} {
+	for _, stack := range []string{Mono, p7UIMono} {
 		if !w3InOrder(stack, "Consolas", "Microsoft YaHei UI", "Segoe UI Emoji", "monospace") || strings.Contains(stack, "Segoe UI,") {
 			t.Errorf("monospaced %q", stack)
 		}
@@ -42,7 +44,6 @@ func TestW3FontsDrawnOnWindows(t *testing.T) {
 		{"你好，世界", Sans, "Microsoft YaHei UI", han},
 		{"你好，世界", Serif, "Microsoft YaHei UI", han},
 		{"你好，世界", Mono, "Microsoft YaHei UI", han},
-		{"你好，世界", faceSongti, "Microsoft YaHei UI", han},
 		{"😀👍", Sans, "Segoe UI Emoji", []string{"Segoe UI Symbol", "Segoe UI"}},
 	} {
 		var among []string

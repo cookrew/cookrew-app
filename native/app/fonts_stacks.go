@@ -14,9 +14,5 @@ const (
 	Sans  = "Inter, system-ui, sans-serif"
 )
 
-// w3DrawnFace is a family list the renderer wrote (a skin's faces, skin_faces.go) as it is
-// drawn: off Windows, exactly as written.
-func w3DrawnFace(css string) string { return css }
-
 // p7UIMono is the page's ui-monospace (.zv-gf-ws, .zv-gf-mc): SF Mono on a Mac.
 const p7UIMono = "SF Mono, Menlo, monospace"
