@@ -288,6 +288,7 @@ func cornerTransform(k float64) string {
 // reink rewrites a face rendered for seed0 at the large weight into the one
 // for seed at weight: its status's strokes, their drops, and the corner
 // mark's scale.
+
 func reink(svg, harness, status string, seed0, seed float64, weight string) string {
 	if seed == seed0 && weight == "large" {
 		return svg

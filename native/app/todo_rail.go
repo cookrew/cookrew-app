@@ -89,8 +89,14 @@ func (s *Store) todoRailAt(c *ui.Context, k Ink, geo railGeo, x, y, rw, h float6
 	// The thumbs' titles: a section is named as its cell in the artifacts is.
 	_, things, _ := s.itemDeck()
 	W := float32(rw)
-	ui.Box(c.Key("todo-rail")).Absolute().Left(float32(x)).Top(float32(y)).Size(W, float32(h)).Background(s.railFill(k)).
-		BorderWidth(0, 0, 0, 1).BorderColor(k.Hair2).ZIndex(5).Clip().Children(func() {
+	rail := ui.Box(c.Key("todo-rail")).Absolute().Left(float32(x)).Top(float32(y)).Size(W, float32(h)).Background(s.railFill(k)).
+		BorderWidth(0, 0, 0, 1).BorderColor(k.Hair2)
+	if s.rail.sheet == "" {
+		// On the stage the rail is one of the theme's glass layers (no marks: it runs along
+		// an edge); inside the phone's sheet the sheet is that layer already.
+		rail = k.Panel(rail, "rail")
+	}
+	rail.ZIndex(5).Clip().Children(func() {
 		for _, sec := range sections {
 			t, ok := things[sec.card.ID]
 			if !ok {

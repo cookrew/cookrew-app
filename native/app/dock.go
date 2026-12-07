@@ -50,6 +50,9 @@ func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
 		}
 		bar := ui.Row(c.Key("stage-dock-narrow")).Absolute().Bottom(dockBottom).Left(8).Right(8).Height(44).Padding(0, 6, 0, 5).Gap(6).AlignItems(ui.Center).
 			Background(barBG).Radius(k.R(22)).InsetShadow(0, 0, 0, 1, barInk)
+		if k.darkStrip() {
+			bar = k.Panel(bar, "dock")
+		}
 		if !k.darkStrip() {
 			bar = bar.Shadow(0, 8, 24, 0, k.shadow(k.Shadow))
 		}
@@ -83,8 +86,14 @@ func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
 			barBG, barInk = k.stripBG(), k.Gold
 		}
 		bar := ui.Row(c).Height(dockH).Padding(0, 6).Gap(10).AlignItems(ui.Center).Background(barBG).Radius(k.R(999)).
-			InsetShadow(0, 0, 0, 1, barInk).
-			Draw(func(_ *ui.Painter, r ui.Rect) { s.p6.navX = s.p6.rowX + (s.p6.rowW-r.W)/2 })
+			InsetShadow(0, 0, 0, 1, barInk)
+		navigate := func(_ *ui.Painter, r ui.Rect) { s.p6.navX = s.p6.rowX + (s.p6.rowW-r.W)/2 }
+		if k.darkStrip() {
+			// The frame's strip on POI; on Glass the dock is one of the theme's glass layers.
+			bar = k.Panel(bar, "dock", navigate)
+		} else {
+			bar = bar.Draw(navigate)
+		}
 		if !k.darkStrip() {
 			bar = bar.Shadow(0, 8, 24, 0, k.shadow(k.Shadow))
 		}
@@ -138,7 +147,7 @@ func (s *Store) attentionStack(c *ui.Context, k Ink, faces []p6Face) {
 			defer func() { s.p6.bake = 0 }()
 			for i, f := range faces {
 				// A paper coin with a 1.5 hairline, the next 10 over it (bar-groups.css · .zv-gf).
-				el := ui.Box(c).Absolute().Left(float32(i)*step).Top(0).Size(24, 24).Radius(k.R(12)).Background(k.Paper).Border(s.p6Border(1.5), k.Hair2)
+				el := k.facePlate(c, 24, s.p6Border(1.5), k.Hair2).Absolute().Left(float32(i) * step).Top(0)
 				if e := f.remote; e != nil {
 					key := m17RemoteFaceKey(e.MachineID, e.AgentID)
 					label := m17RemoteAgentLabel(*e)
@@ -275,7 +284,7 @@ func (s *Store) m17ArtifactFaces(c *ui.Context, k Ink, shown []m17Artifact, remo
 func p6ItemPage(c *ui.Context, k Ink, id, kind string) {
 	if kind == "browser" {
 		ui.Column(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Background(k.GlassCard()).Radius(k.R(4)).Children(func() {
-			ui.Box(c).Height(5).Background(tintOf(id))
+			ui.Box(c).Height(5).Background(k.tintFill(id))
 		})
 		// .zv-th::before: the hairline over the picture, inset 1px at its radius.
 		ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Radius(k.R(4)).InsetShadow(0, 0, 0, 1, k.Hair2).IgnoreInput(true)

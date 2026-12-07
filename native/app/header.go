@@ -28,8 +28,9 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 	barBG, barInk, fieldBG, fieldEdge, deviceEdge := k.Frame(), k.Ink, k.Card, k.Rule, k.Hair2
 	activeBG, activeInk, agentBG, agentInk := k.Paper2, k.Ink, k.Card, k.Ink
 	if k.machineBar() {
-		barBG, barInk, fieldBG, fieldEdge, deviceEdge = k.stripBG(), k.stripInk(), k.Monitor().Paper, k.Rule, k.Rule
-		activeBG, activeInk, agentBG, agentInk = k.Gold, k.OnGold, k.Gold, k.OnGold
+		barBG, barInk, fieldBG, fieldEdge, deviceEdge = k.Paper2, k.Ink, k.Card, k.Rule, k.Rule
+		lit, words, _ := k.litBlock()
+		activeBG, activeInk, agentBG, agentInk = lit, words, lit, words
 	}
 	// On Windows the bar is the window's title bar, its buttons over the right end (p7_win_caption.go).
 	room := s.p7Bar()
@@ -134,8 +135,8 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 			})
 			ui.Spacer(c)
 			if n := s.needsYouHere(); n > 0 {
-				ui.Text(c, fmt.Sprint(n)).Font(Mono).FontSize(10).FontWeight(700).TextColor(k.Card).
-					Size(16, 16).TextAlign(ui.Center).LineHeight(1.6).Background(k.Wait).Radius(k.R(8))
+				ui.Text(c, fmt.Sprint(n)).Font(Mono).FontSize(10).FontWeight(700).TextColor(k.OnWait).
+					Size(16, 16).TextAlign(ui.Center).LineHeight(1.6).Background(k.WaitFill).Radius(k.R(8))
 			}
 			ui.Text(c, "/").Font(Mono).FontSize(10).TextColor(k.Muted).Size(18, 17).TextAlign(ui.Center).
 				LineHeight(1.6).Background(k.Paper2).Radius(k.R(3)).Border(1, k.Hair2)
@@ -147,8 +148,11 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 		if s.moreOpen {
 			moreBg = k.GoldSoft
 			if k.machineBar() {
-				moreBg, moreInk = k.Gold, k.OnGold
+				moreBg, moreInk, _ = k.litBlock()
 			}
+		}
+		if k.machineBar() && !s.moreOpen {
+			moreBg = k.Paper2
 		}
 		ui.Box(c).Absolute().Right(16+room).Top(10).Size(30, 28).Background(moreBg).Radius(k.R(6)).Border(1, k.Rule).Children(func() {
 			At(k.Glyph(c, "more", moreInk, 14), 7, 6)

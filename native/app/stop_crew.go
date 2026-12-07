@@ -139,24 +139,19 @@ func (s *Store) stopAgents(c *ui.Context, k Ink, w, h float64) {
 		word, _ := s.shownWord(a.ID, status, StatusWord(status))
 		// What the fold lifts casts its shadow on the page below it, the higher the further and softer (zoom.css · .zv-av, --zv-lift).
 		lift := float32(math.Round(fa.Lift*20)/20) * face / 64
-		avBox := ui.Box(c).Size(face, face).Radius(k.FaceR(face / 2)).Background(k.Paper)
-		if k.machineBar() {
-			avBox = ui.Box(c).Size(face, face).Padding(2)
-		} else if k.squareChrome() {
+		// The face's own cell draws POI's card (skin_poi.go · faceCard); the plate is the other skins'.
+		avBox := ui.Box(c).Size(face, face)
+		if !k.machineBar() {
+			avBox = avBox.Radius(k.FaceR(face / 2)).Background(k.Paper)
+		}
+		if k.squareChrome() && !k.machineBar() {
 			avBox = avBox.Border(1, k.Rule)
-		} else {
+		} else if !k.machineBar() {
 			avBox = avBox.Shadow(0, 2+lift*14, 8+lift*22, -lift*4, k.shadow(k.Shadow))
 		}
-		if k.machineBar() {
-			avBox = k.screenBox(avBox, face, inked)
-		}
-		inner := face
-		if k.machineBar() {
-			inner = face - 4
-		}
 		av := At(avBox.Opacity(back).Children(func() {
-			s.avatarLive(c, FaceOf(a.ID, a.Harness, inked, a.Orch, weightFor(inner)), inner, inked, s.p6FaceNow())
-			s.faceMarks(c, k, a.ID, status, inner, weightFor(inner))
+			s.avatarLive(c, FaceOf(a.ID, a.Harness, inked, a.Orch, weightFor(face)), face, inked, s.p6FaceNow())
+			s.faceMarks(c, k, a.ID, status, face, weightFor(face))
 		}), cx-float64(face)/2, cy-float64(face)/2).Key("av-" + a.ID).Label(a.Name + ", " + word).OnClick(func() {
 			// The release of a drag is not a press on the face (use-zoom-motion.ts · swallow).
 			// With GIVE TO… on, the face tapped takes the role instead (role_rail.go).
@@ -247,8 +242,8 @@ func (s *Store) coin(c *ui.Context, k Ink, t FleetAttachment, d float32) ui.Elem
 		})
 	}
 	initial := strings.ToUpper(string([]rune(t.Title + " ")[0]))
-	return ui.Box(c).Size(d, d).Radius(k.FaceR(d/2)).Background(tintOf(t.ID)).Border(1.5, k.Paper).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-		ui.Text(c, initial).Font(Mono).FontSize(d * 0.42).FontWeight(700).TextColor(k.Card)
+	return ui.Box(c).Size(d, d).Radius(k.FaceR(d/2)).Background(k.tintFill(t.ID)).Border(1.5, k.Paper).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		ui.Text(c, initial).Font(Mono).FontSize(d * 0.42).FontWeight(700).TextColor(k.onTint(t.ID))
 	})
 }
 
@@ -477,7 +472,7 @@ func (s *Store) thumb(c *ui.Context, k Ink, t thing, K cam, byID map[string]Flee
 		if t.Kind == "note" {
 			s.p1NoteThumb(c, k, t, L, w, h)
 		} else {
-			tint := tintOf(t.ID)
+			tint := k.tintFill(t.ID)
 			frame := ui.Column(c).Size(w, h).Background(k.Paper).Radius(k.R(L(8)))
 			if k.squareChrome() {
 				frame = frame.Border(1, k.Rule)
@@ -486,7 +481,7 @@ func (s *Store) thumb(c *ui.Context, k Ink, t thing, K cam, byID map[string]Flee
 			}
 			frame.Clip().Children(func() {
 				ui.Row(c).Height(L(20)).Padding(0, L(8)).Gap(L(5)).AlignItems(ui.Center).Background(k.Paper2).Children(func() {
-					ui.Text(c, strings.ToUpper(string([]rune(t.Title + " ")[0]))).Font(Mono).FontSize(L(7.3)).FontWeight(600).TextColor(k.Card).
+					ui.Text(c, strings.ToUpper(string([]rune(t.Title + " ")[0]))).Font(Mono).FontSize(L(7.3)).FontWeight(600).TextColor(k.onTint(t.ID)).
 						Size(L(12), L(12)).TextAlign(ui.Center).LineHeight(1.65).Radius(k.R(L(6))).Background(tint)
 					host := t.Title
 					if t.Host != nil && *t.Host != "" {

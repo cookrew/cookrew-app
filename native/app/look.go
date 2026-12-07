@@ -50,9 +50,13 @@ type Ink struct {
 	Seal, SealFill, SealText, OnSeal      ui.Color
 	Gold, GoldSoft, OnGold                ui.Color
 	Wait, Watch, Moss, Violet, VioletSoft ui.Color
-	Note, NoteText, Wash, Grain, Scrim    ui.Color
-	Shadow, ShadowSm                      ui.Color
-	Dark                                  bool
+	// WaitFill and OnWait are a waiting count's badge and its number (skin_poi.go · quietFills).
+	WaitFill, OnWait ui.Color
+	// BadgeFill and OnBadge are a small mark pinned on a face or a coin (a workspace's letter).
+	BadgeFill, OnBadge                 ui.Color
+	Note, NoteText, Wash, Grain, Scrim ui.Color
+	Shadow, ShadowSm                   ui.Color
+	Dark                               bool
 	// Clear: the window has a material behind it (c.Vibrancy()) and the theme is glass, so
 	// the root lets it through and its glass surfaces are tinted, not opaque (skin_glass.go).
 	Clear bool
@@ -94,7 +98,7 @@ func InkOf(id string, dark bool) Ink {
 		t = s.Dark.Tokens
 	}
 	c := func(k string) ui.Color { return ParseColor(t[k]) }
-	return Ink{
+	k := Ink{
 		Paper: c("paper"), Paper2: c("paper-2"), Paper3: c("paper-3"), Card: c("card"),
 		Ink: c("ink"), InkSoft: c("ink-soft"), Muted: c("muted"), Dim: c("dim"),
 		Hair: c("hair"), Hair2: c("hair-2"), Rule: c("rule"),
@@ -106,6 +110,9 @@ func InkOf(id string, dark bool) Ink {
 		Dark: dark && s.Mode != "light" || s.Mode == "dark",
 		Skin: id, Face: skinFaceOf(id), VI: s.VI,
 	}
+	k.WaitFill, k.OnWait = k.Wait, k.Card
+	k.BadgeFill, k.OnBadge = k.Ink, k.Paper
+	return k.quietFills()
 }
 
 // ParseColor reads the CSS colours the tokens use: #rgb, #rrggbb, rgb() and rgba().
@@ -152,7 +159,9 @@ type Face struct {
 	// Markup is the drawing as flattened (avatars.json), for the parts that
 	// move to be cut out of it (m15_face.go); cuts are those parts, parsed.
 	Markup string
-	cuts   map[string]*ui.SVG
+	// Toned is a face drawn in the worn theme's duotone: its coloured harness logo is not laid over it.
+	Toned bool
+	cuts  map[string]*ui.SVG
 }
 
 var (
@@ -206,6 +215,14 @@ func splitKey(key string) (harness, status string) {
 // inked with the agent's own seed at the weight its size takes
 // (InkAvatar.tsx · WEIGHT: large on the crew and the card, small on a tile).
 func FaceOf(id, harness, status string, orch bool, weight string) *Face {
+	_, square := squareFaces()
+	return FaceOfToned(id, harness, status, orch, weight, square)
+}
+
+// FaceOfToned is FaceOf in the worn theme's hand: a square theme (POI) hides the round disc so the
+// face stands on its square card (skin_poi.go · faceCard). The mark is the vendor's own, in its
+// colours, at rest: no ring, no corner brush. The state is the card's LED, which moves.
+func FaceOfToned(id, harness, status string, orch bool, weight string, toned bool) *Face {
 	avatarsOnce.Do(loadAvatars)
 	role := "crew"
 	if orch {
@@ -214,18 +231,22 @@ func FaceOf(id, harness, status string, orch bool, weight string) *Face {
 	if _, ok := avatars.SVG[harness+"/"+status+"/"+role]; !ok {
 		harness = "shell"
 	}
-	if _, ok := avatars.SVG[harness+"/"+status+"/"+role]; !ok {
+	if _, ok := avatars.SVG[harness+"/"+status+"/"+role]; !ok || toned {
+		// A POI face is the vendor's mark alone; its state is the card's LED (skin_poi.go · faceCard).
 		status = "idle"
 	}
 	seed := seedOf(id)
-	key := fmt.Sprintf("%s/%s/%s/%v/%s", harness, status, role, seed, weight)
+	key := fmt.Sprintf("%s/%s/%s/%v/%s/%v", harness, status, role, seed, weight, toned)
 	faceMu.Lock()
 	defer faceMu.Unlock()
 	if f, ok := faceCache[key]; ok {
 		return f
 	}
 	src := reink(avatars.SVG[harness+"/"+status+"/"+role], harness, status, seedOf("parity-"+harness), seed, weight)
-	f := &Face{SVG: ui.MustParseSVG([]byte(src)), Markup: src}
+	if toned {
+		src = poiHideDisc(src)
+	}
+	f := &Face{SVG: ui.MustParseSVG([]byte(src)), Markup: src, Toned: toned}
 	if o, ok := avatars.Overlay[harness]; ok {
 		if logo, ok := logoCache[harness]; ok {
 			f.Logo = logo
@@ -252,10 +273,13 @@ func weightFor(size float32) string {
 
 // Avatar draws a face size DIPs across.
 func Avatar(c *ui.Context, f *Face, size float32) ui.Element {
-	return ui.Box(c).Size(size, size).Children(func() {
-		ui.Image(c, f.SVG).Size(size, size)
-		if f.Logo != nil {
-			ui.Image(c, f.Logo).Absolute().Left(f.At[0]*size).Top(f.At[1]*size).Size(f.At[2]*size, f.At[3]*size)
-		}
-	})
+	return faceCard(c, size, "", 0, func() { avatarArt(c, f, size) })
+}
+
+// avatarArt is a face's drawing alone, with no cell round it (Avatar and avatarLive frame it).
+func avatarArt(c *ui.Context, f *Face, size float32) {
+	ui.Image(c, f.SVG).Size(size, size)
+	if f.Logo != nil {
+		ui.Image(c, f.Logo).Absolute().Left(f.At[0]*size).Top(f.At[1]*size).Size(f.At[2]*size, f.At[3]*size)
+	}
 }

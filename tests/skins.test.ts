@@ -191,18 +191,18 @@ describe('the glass sheet', () => {
       chrome: { focus: 'marks', strip: 'dark', terminal: 'glass' }
     })
     expect(skinVI('glass')?.surfaces).toMatchObject({
-      card: { tint: 0.6, blur: 22 },
-      sheet: { tint: 0.72, blur: 16 },
-      prompt: { tint: 0.65, blur: 12 },
-      menu: { tint: 0.7, blur: 14 }
+      card: { tint: 0.22, blur: 24 },
+      sheet: { tint: 0.26, blur: 20 },
+      prompt: { tint: 0.3, blur: 14 },
+      menu: { tint: 0.3, blur: 16 }
     })
     for (const id of SKIN_IDS.filter((s) => s !== 'glass')) expect(skinVI(id)?.surfaces ?? null, id).toBeNull()
   })
 
   it('tints the sheet over a blur, brackets its corners and lets the terminal’s ground go', () => {
     const css = bare(skinCss('glass'))
-    expect(css).toMatch(/\.zv-fv-card \{[^}]*backdrop-filter: blur\(22px\) saturate\(1\.2\)/)
-    expect(css).toMatch(/\.zv-fv-card \{[^}]*background:[^;]*rgba\(20, 36, 74, 0\.6\)/)
+    expect(css).toMatch(/\.zv-fv-card \{[^}]*backdrop-filter: blur\(24px\) saturate\(1\.1\)/)
+    expect(css).toMatch(/\.zv-fv-card \{[^}]*background:[^;]*rgba\(255, 255, 255, 0\.22\)/)
     expect(css).toMatch(/\.zv-fv-card \{[^}]*linear-gradient\(var\(--sumi-gold\), var\(--sumi-gold\)\) left top \/ 18px 2px/)
     expect(css).toMatch(/\.zv-fv-card \{[^}]*border-radius: 4px/)
     expect(css).toMatch(/\.popout-terminal \{\s*background: transparent;/)
@@ -235,9 +235,9 @@ describe('POI Machine', () => {
   const poi = 'poi' as DrawnSkin
 
   it('wears the classic window by day and the black monitor at night', () => {
-    expect(SKINS.find((skin) => skin.id === poi)).toMatchObject({ mode: 'both', accent: '#f2e02a' })
-    expect(skinSwatch(poi, false)).toMatchObject({ paper: '#d4ccb8' })
-    expect(skinSwatch(poi, true)).toMatchObject({ paper: '#050505' })
+    expect(SKINS.find((skin) => skin.id === poi)).toMatchObject({ mode: 'both', accent: '#e6bb3b' })
+    expect(skinSwatch(poi, false)).toMatchObject({ paper: '#d8cfb9' })
+    expect(skinSwatch(poi, true)).toMatchObject({ paper: '#171611' })
     const css = bare(skinCss(poi))
     expect(css).toMatch(/\.zv-fv-card[^}]*border-radius:\s*0/)
     expect(css).toMatch(/@media \(prefers-color-scheme: dark\)/)
@@ -252,7 +252,7 @@ describe('POI Machine', () => {
       shape: { square: false, radius: 4, edge: 1, shadow: 'none' },
       chrome: { focus: 'marks', terminal: 'glass' }
     })
-    expect(SKIN_VI.glass?.surfaces?.card).toMatchObject({ tint: 0.6, blur: 22 })
+    expect(SKIN_VI.glass?.surfaces?.card).toMatchObject({ tint: 0.22, blur: 24 })
     for (const id of SKIN_IDS) if (id !== 'poi' && id !== 'glass') expect(SKIN_VI[id], id).toBeUndefined()
   })
 
@@ -270,7 +270,7 @@ describe('POI Machine', () => {
   })
 
   it('extends the navy terminal across the xterm viewport, including beside the cell grid', () => {
-    expect(bare(skinCss(poi))).toMatch(/\.popout-terminal[^}]*--cr-terminal-viewport:\s*#0c1a3d/)
+    expect(bare(skinCss(poi))).toMatch(/\.popout-terminal[^}]*--cr-terminal-viewport:\s*#16264a/)
     const transcript = readFileSync('src/renderer/src/transcript-paper.css', 'utf8')
     expect(transcript).toMatch(/\.xterm-viewport[^}]*background-color:\s*var\(--cr-terminal-viewport, var\(--cream-hi\)\)/)
   })
@@ -278,7 +278,7 @@ describe('POI Machine', () => {
   it.each([false, true])('keeps the opaque navy terminal by day and night (%s)', (night) => {
     const { theme, transparent } = liveTerminalTheme(poi, night)
     expect(transparent).toBe(false)
-    expect(theme).toMatchObject({ background: '#0c1a3d', foreground: '#ece4cf', cursor: '#f2e02a' })
+    expect(theme).toMatchObject({ background: '#16264a', foreground: '#e6ddc7', cursor: '#e6bb3b' })
     expect(contrast(theme.foreground!, theme.background!)).toBeGreaterThanOrEqual(7)
   })
 })

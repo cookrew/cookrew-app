@@ -28,6 +28,7 @@ func (s *Store) viewSized(c *ui.Context, ww, wh float32) {
 	s.m17LookPass() // replies and changes looked at, snoozes' ends (m17_hitl_bar.go)
 	RegisterFonts()
 	k := InkOf(s.pageSkin(), s.night(c))
+	setFaceLook(k) // every face this frame wears the skin's face look (skin_poi.go · faceLook)
 	k.Clear = wearClear(c, k)
 	k.Solid = c.Preferences().ReduceTransparency
 	s.keepPageSkin()
@@ -287,6 +288,9 @@ func (s *Store) viewTools(c *ui.Context, k Ink) {
 			bg, fg := ui.Transparent, k.Ink
 			if i == on {
 				bg, fg = k.Ink, k.Paper
+				if k.machineBar() {
+					bg, fg, _ = k.litBlock()
+				}
 			}
 			ui.Box(c).Size(30, 28).Radius(k.R(6)).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 				if l == "grid" {

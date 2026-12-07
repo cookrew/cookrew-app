@@ -501,14 +501,24 @@ export const LOOKS: Readonly<Record<DrawnSkin, Look>> = {
     texture: () => [facets(), glowAt('4%', '104%', '44vmax', '#ff7a1a', 0.15)]
   },
   glass: {
+    // Liquid Glass: the pane has almost no colour of its own (a low tint of the system's
+    // surface), the colour comes through it; the one accent is the system's.
+    light: pal(false, {
+      paper: '#f2f2f7', paper2: '#e8e8ed', card: '#ffffff', sheet: '#ffffff',
+      // Muted is as dark as the brightest wall under the glass allows (3:1 on a black wall
+      // through the material): metadata stays legible over anything.
+      ink: '#1d1d1f', ink2: '#424245', mute: '#4f4f54', faint: '#c7c7cc',
+      signal: '#d70015', good: '#1d8f3b', warn: '#a05a00',
+      blue: '#007aff', ai: '#8944ab', media: '#d6336c', dev: '#0b7a86'
+    }),
     dark: pal(true, {
-      paper: '#121418', paper2: '#171a1f', card: '#14244a', sheet: '#182b55',
-      ink: '#eef1f6', ink2: '#c5ccd9', mute: '#8f9ab0', faint: '#34405e',
-      signal: '#ff4f5e', good: '#4fd68a', warn: '#f2d338',
-      blue: '#7fa8ff', ai: '#b9a2ff', media: '#ff8fb0', dev: '#5fd3e6'
+      paper: '#1c1c1e', paper2: '#232325', card: '#2c2c2e', sheet: '#2c2c2e',
+      ink: '#f5f5f7', ink2: '#d1d1d6', mute: '#c9c9ce', faint: '#3a3a3c',
+      signal: '#ff453a', good: '#30d158', warn: '#ffd60a',
+      blue: '#0a84ff', ai: '#bf5af2', media: '#ff375f', dev: '#64d2ff'
     }),
     display: FACE.mono,
-    texture: (p) => [...bokeh([p.warn, p.blue, p.ink, p.dev], 14), vignette('#000000', 0.5)]
+    texture: (p) => [...bokeh([p.ink, p.mute, p.ink], 10), vignette(p.dark ? '#000000' : '#ffffff', p.dark ? 0.35 : 0.25)]
   },
   poi: {
     light: POI_CLASSIC,
@@ -689,6 +699,18 @@ const viRules = (scope: string, vi: SkinVI, p: Pal): string => {
     parts.push(`${scope} *, ${scope} *::before, ${scope} *::after {\n  border-radius: 0 !important;\n}`)
     // And its icons: one 1.5px line, square ends.
     parts.push(`${scope} :is(svg, svg *) {\n  stroke-linecap: butt !important;\n  stroke-linejoin: miter !important;\n}\n${scope} svg [stroke]:not([stroke='none']) {\n  stroke-width: 1.5 !important;\n}`)
+    // No black slab under a square theme (owner 12-27): the current stop is an accent rule, a small
+    // current state the accent itself. Ink belongs to words, hairlines and small marks.
+    parts.push(`${scope} :is(.zv-stops button[aria-current], .zv-group.lit) {\n  background: transparent !important;\n  color: var(--sumi-ink) !important;\n  box-shadow: inset 0 -2px 0 var(--sumi-gold) !important;\n}`)
+    parts.push(`${scope} :is(.cr-deck-pip.agent.on, .cr-deck-pip.item.on)::before {\n  width: 20px;\n  height: 2px;\n  border-radius: 0;\n  background: var(--sumi-gold);\n  box-shadow: none;\n}`)
+    parts.push(`${scope} :is(.zv-view-cols .zv-fv-arts-btn[aria-pressed='true'], .cr-look-toggle.look-log, .cd-more-coin.on, .ls-seg input:checked + span, .fr-go) {\n  background: color-mix(in srgb, var(--sumi-gold) 30%, var(--sumi-card)) !important;\n  color: var(--sumi-ink) !important;\n  box-shadow: inset 0 0 0 1px var(--sumi-gold) !important;\n}`)
+    // The face is the harness mark on the card, not a light disc inside a square:
+    // drop the disc and keep the mark in the theme's ink (skin_poi.go · machineFace).
+    parts.push(`${scope} .ink-avatar .ink-own > g:not(.ink-glyph) { display: none; }`)
+    // One rule for every face in the app (owner 12-07: "改一处全部生效"): the card is the
+    // avatar's own box, the mark keeps its colours and its moving status brush.
+    parts.push(`${scope} .ink-avatar {\n  background: var(--sumi-card);\n  box-shadow: inset 0 0 0 1px var(--sumi-rule);\n}`)
+    parts.push(`${scope} .zv-back:hover {\n  background: var(--sumi-paper-2) !important;\n  color: var(--sumi-ink) !important;\n  border-color: var(--sumi-gold) !important;\n}`)
   }
   if (!vi.shape.square && vi.shape.radius > 0) {
     // A rounded VI's one corner (Glass: 4px) for every piece of chrome — keys, chips,
