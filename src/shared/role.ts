@@ -284,14 +284,18 @@ export function rolePointerMessage(
 export function roleBootMessage(
   // Only what the message is built from: a saved role's kind/lane are gone (2026-12-07),
   // and passing the whole role would tie this signature to a field that no longer exists.
-  role: Pick<SavedRole, 'name' | 'prompt'>,
+  // Kind/lane are optional and only feed roleSystemPrompt's old kind line: a role saved after
+  // 2026-12-07 has neither, and the line is gone there (kind demoted to a label).
+  role: Pick<SavedRole, 'name' | 'prompt'> & { kind?: RoleKind; lane?: RoleLane },
   skills: readonly RoleMessageSkill[] = [],
   roleFile?: string
 ): string {
+  // Not a literal: built aside so the extra fields are ignored by a signature that stopped taking them.
+  const base = { name: role.name, prompt: role.prompt, kind: role.kind ?? 'executor', ...(role.lane ? { lane: role.lane } : {}) }
   const lines = [
     `[Cookrew role: ${role.name}] You are starting this session in this role. Take it on now.`,
     '',
-    roleSystemPrompt(role, skills)
+    roleSystemPrompt(base, skills)
   ]
   if (roleFile) lines.push('', `The same role, with every skill's full file, is in ${roleFile}.`)
   lines.push('', 'Reply with one line saying you have taken the role on, then wait for the next task.')
