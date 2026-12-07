@@ -60,6 +60,9 @@ type castView struct {
 	// overlay draws over the frame where it stands in the page box (the agents'
 	// cursors, agent_cursors.go); set by the store that opened the cast.
 	overlay func(c *ui.Context, fx, fy, fw, fh float32)
+	// native draws the page in the system's web view instead of the frames,
+	// false while it cannot (native_page.go); nil where there is none.
+	native func(c *ui.Context, k Ink, w, h float32) bool
 }
 
 // castOf is the full view's browser stream, opened on first sight.
@@ -94,6 +97,7 @@ func (s *Store) openCast(id, tab string, prev *castView) *castView {
 	ctx, cancel := context.WithCancel(s.ctx)
 	v := &castView{id: id, tab: tab, cancel: cancel, src: s.src}
 	v.overlay = func(c *ui.Context, fx, fy, fw, fh float32) { s.drawCursors(c, id, fx, fy, fw, fh) }
+	v.native = s.nativeFor(v)
 	if prev != nil {
 		v.attempt = prev.attempt + 1
 		v.still = prev.still
@@ -351,6 +355,11 @@ func (v *castView) viewWith(c *ui.Context, k Ink, label string, w, h float32, ac
 func (v *castView) pageView(c *ui.Context, k Ink, label string, w, h float32) {
 	v.fit(w, h)
 	v.flushCopy(c)
+	// The system's web view draws the page itself when it can; the line stays
+	// open under it (the viewport, the agents' hold, the fallback).
+	if v.native != nil && v.native(c, k, w, h) {
+		return
+	}
 	pic, pw, ph := v.frame, v.frameW, v.frameH
 	// What is drawn is letterboxed by its own size: the still's until a live frame's (onLoad · natural).
 	dw, dh := pw, ph

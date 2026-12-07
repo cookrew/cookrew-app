@@ -95,6 +95,9 @@ type agentCursor struct {
 	// Held: the last placed action landed on something the page names as held
 	// (a TODO's row): the chip says that row, not the verb.
 	Held bool
+	// Target is the page's own name for what it holds (its data-use-label, as
+	// the signal said it, uncut), by which the web view finds that row.
+	Target string
 	// The agent's run state, set at draw time (withRunState), never stored:
 	// Known, this app has heard its turn; Running, it is thinking, working or
 	// waiting; RestAt, when it last came to rest (zero while it runs).
@@ -240,6 +243,10 @@ func withSignal(list []agentCursor, sig useSignalIn, now time.Time) []agentCurso
 			next.Label = cutLabel(*sig.Label)
 		}
 		next.Held = sig.Own && next.Label != ""
+		next.Target = ""
+		if next.Held {
+			next.Target = *sig.Label
+		}
 	}
 	if at < 0 && !placed {
 		return list
@@ -689,7 +696,11 @@ func cursorArrow(c *ui.Context, col ui.Color) ui.Element {
 // drawCursors draws a card's cursors over its frame, which stands at fx,fy
 // (fw×fh) in the page box. Nothing here takes a press: the page keeps its input.
 func (s *Store) drawCursors(c *ui.Context, card string, fx, fy, fw, fh float32) {
-	list := s.use.cursors[card]
+	s.drawCursorList(c, s.use.cursors[card], fx, fy, fw, fh)
+}
+
+// drawCursorList draws these cursors over a frame at fx,fy (fw×fh).
+func (s *Store) drawCursorList(c *ui.Context, list []agentCursor, fx, fy, fw, fh float32) {
 	if len(list) == 0 || fw <= 0 || fh <= 0 {
 		return
 	}

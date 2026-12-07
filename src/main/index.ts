@@ -414,6 +414,7 @@ import { FirstRunStore } from './first-run-store'
 import { machineProbe, probeTools, readLoginShellDirs } from './preflight'
 import { HeadlessBrowserManager } from './headless-browser-manager'
 import { createCardCookieVault } from './card-cookie-vault'
+import { cookiesForNative, cookiesFromNative, type NativeCookieDeps } from './native-card-cookies'
 import { HeadlessBrowserCommandEngine, withActiveUrl } from './headless-browser-command'
 import { browserForCaller, keptBrowsers } from './browser-reach'
 import { reapOrphanBrowserProfiles, removeBrowserProfile } from './browser-profile-store'
@@ -11806,6 +11807,15 @@ function registerIpc(handlers: RestoreHandlers): void {
    * forever. The DESKTOP loop's entry point only: a phone reaches the same
    * cache through /api/browser/:id/thumb, which no longer waits on this.
    */
+  // A card's logins for the desktop's own web view of it, and back (native-card-cookies.ts). Owner only.
+  const nativeCookieDeps: NativeCookieDeps = {
+    live: (browserId) => browserManager.peek(browserId),
+    vault: cardCookieVault,
+    isCard: (browserId) => store.nodeAcrossWorkspaces(browserId)?.node.kind === 'browser' && streamsCard(browserId)
+  }
+  ipcMain.handle('browser:native-cookies', ownerOnly((browserId: unknown) => cookiesForNative(nativeCookieDeps, browserId)))
+  ipcMain.handle('browser:native-cookies-save', ownerOnly((browserId: unknown, cookies: unknown) => cookiesFromNative(nativeCookieDeps, browserId, cookies)))
+
   ipcMain.handle('browser:snapshot', async (event, browserId: unknown) => {
     if (typeof browserId !== 'string' || !streamsCard(browserId)) return null
     // The Mac looking at its own screen, in its own window: the one place that

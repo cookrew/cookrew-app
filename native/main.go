@@ -98,7 +98,10 @@ func main() {
 		}
 		// The desktop shell's own listeners (core/shell): focus, notification clicks, links, power.
 		attachDesk(win, store)
+		// A browser card of this machine shows in the system's web view (app/native_page.go).
+		native := nativePages(ctx, win)
 		win.Update(func() {
+			store.Native = native
 			// The ⋯ menu's own switches (sounds, agent light, the old-login LATER) are this
 			// device's, kept where the app keeps its own state.
 			if dir, err := prefsDir(); err == nil {
