@@ -75,6 +75,15 @@ async function nameLocal(task: string, budget: number, fetchFn: typeof fetch): P
   return body.response ?? null
 }
 
+/**
+ * Room for a hosted model's answer. A name is a few tokens, but a model that
+ * thinks first spends max_tokens on its thinking before the name: measured on
+ * DeepSeek-V4.1-Flash-HS, which ignores `thinking: disabled` here, ~60-100
+ * thinking tokens, so at 64 every answer was thinking with no text. The time
+ * budget, not this, is what bounds the wait.
+ */
+export const REMOTE_NAME_MAX_TOKENS = 1024
+
 async function nameRemote(task: string, budget: number, fetchFn: typeof fetch): Promise<string | null> {
   const remote = remoteSous()
   if (!remote) return null
@@ -88,7 +97,7 @@ async function nameRemote(task: string, budget: number, fetchFn: typeof fetch): 
     signal: AbortSignal.timeout(budget),
     body: JSON.stringify({
       model: remote.model,
-      max_tokens: 64,
+      max_tokens: REMOTE_NAME_MAX_TOKENS,
       system: buildNameSystem(),
       messages: [{ role: 'user', content: buildNamePrompt(task) }]
     })
