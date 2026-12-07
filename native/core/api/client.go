@@ -51,6 +51,51 @@ type Client struct {
 
 	mu    sync.RWMutex
 	scope Scope
+
+	// live is every stream Events holds open now, for Revive.
+	liveMu sync.Mutex
+	live   map[*liveStream]struct{}
+}
+
+// liveStream is one connection of an Events loop: its path, and how to end it.
+type liveStream struct {
+	path    string
+	close   func()
+	revived bool
+}
+
+// Revive ends every stream Events holds whose path starts with prefix ("" for
+// all): each one reconnects at once and starts again from a snapshot. For a
+// stream the client cannot trust to be complete any more: a page brought back
+// to the front (the renderer's revive), a delta missed (a rev gap).
+func (c *Client) Revive(prefix string) {
+	c.liveMu.Lock()
+	var ends []func()
+	for s := range c.live {
+		if strings.HasPrefix(s.path, prefix) {
+			s.revived = true
+			ends = append(ends, s.close)
+		}
+	}
+	c.liveMu.Unlock()
+	for _, end := range ends {
+		end()
+	}
+}
+
+func (c *Client) hold(s *liveStream) func() bool {
+	c.liveMu.Lock()
+	if c.live == nil {
+		c.live = map[*liveStream]struct{}{}
+	}
+	c.live[s] = struct{}{}
+	c.liveMu.Unlock()
+	return func() bool {
+		c.liveMu.Lock()
+		defer c.liveMu.Unlock()
+		delete(c.live, s)
+		return s.revived
+	}
 }
 
 // NewDesktop is the client of this Mac.
@@ -207,7 +252,16 @@ type StreamOptions struct {
 	MaxDelay time.Duration
 	// KeepInitialSnapshot asks for the initial snapshot on a newly scoped stream.
 	KeepInitialSnapshot bool
+	// Idle ends a connection that said nothing at all, not even a heartbeat,
+	// for this long, and reconnects (default StreamIdle). A link that died
+	// without closing (a phone put away, a relay that dropped it) otherwise
+	// reads forever and its page freezes on what it last heard.
+	Idle time.Duration
 }
+
+// StreamIdle is three of the longest heartbeat a stream sends (fleet/routes.ts ·
+// FLEET_HEARTBEAT_MS 15 s; mobile-http.ts · SSE_HEARTBEAT_MS 10 s).
+const StreamIdle = 45 * time.Second
 
 func bootNonce() string {
 	b := make([]byte, 16)
@@ -222,6 +276,9 @@ func bootNonce() string {
 func (c *Client) Events(ctx context.Context, o StreamOptions) {
 	if o.MaxDelay == 0 {
 		o.MaxDelay = 10 * time.Second
+	}
+	if o.Idle == 0 {
+		o.Idle = StreamIdle
 	}
 	state := func(s StreamState) {
 		if o.OnState != nil {
@@ -241,12 +298,18 @@ func (c *Client) Events(ctx context.Context, o StreamOptions) {
 		}
 		path = WithRouteSchema(path)
 		first = false
+		held := &liveStream{path: o.Path}
 		err := c.streamOnce(ctx, path, o.OnEvent, func() {
 			state(Live)
 			delay = 500 * time.Millisecond
-		}, func(ms int) { delay = time.Duration(ms) * time.Millisecond })
+		}, func(ms int) { delay = time.Duration(ms) * time.Millisecond }, o.Idle, c.hold, held)
 		if ctx.Err() != nil {
 			return
+		}
+		if held.revived {
+			// Asked to start again: at once, and from a snapshot.
+			state(Reconnecting)
+			continue
 		}
 		var he *HTTPError
 		if errors.As(err, &he) && (he.Status == 401 || he.Status == 403 || he.Status == 404) {
@@ -265,7 +328,7 @@ func (c *Client) Events(ctx context.Context, o StreamOptions) {
 	}
 }
 
-func (c *Client) streamOnce(ctx context.Context, path string, emit func(Event), opened func(), retry func(int)) error {
+func (c *Client) streamOnce(ctx context.Context, path string, emit func(Event), opened func(), retry func(int), idle time.Duration, hold func(*liveStream) func() bool, held *liveStream) error {
 	req, err := c.request(ctx, http.MethodGet, path, nil)
 	if err != nil {
 		return err
@@ -283,6 +346,17 @@ func (c *Client) streamOnce(ctx context.Context, path string, emit func(Event), 
 		stop()
 		closeBody()
 	}()
+	if hold != nil && held != nil {
+		held.close = closeBody
+		release := hold(held)
+		defer release()
+	}
+	var body io.Reader = res.Body
+	if idle > 0 {
+		watch := time.AfterFunc(idle, closeBody)
+		defer watch.Stop()
+		body = &idleReader{r: res.Body, reset: func() { watch.Reset(idle) }}
+	}
 	if res.StatusCode/100 != 2 {
 		return &HTTPError{Status: res.StatusCode}
 	}
@@ -290,5 +364,20 @@ func (c *Client) streamOnce(ctx context.Context, path string, emit func(Event), 
 	if emit == nil {
 		emit = func(Event) {}
 	}
-	return readEvents(res.Body, emit, retry)
+	return readEvents(body, emit, retry)
+}
+
+// idleReader restarts the idle watch at every byte that arrives (a heartbeat
+// included): only a stream that went fully silent is ended.
+type idleReader struct {
+	r     io.Reader
+	reset func()
+}
+
+func (i *idleReader) Read(p []byte) (int, error) {
+	n, err := i.r.Read(p)
+	if n > 0 {
+		i.reset()
+	}
+	return n, err
 }
