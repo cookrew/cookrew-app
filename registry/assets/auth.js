@@ -508,28 +508,47 @@
   }
   const sessionPath = (step) => `/v2/sessions/${encodeURIComponent(step.pending)}`
 
+  /**
+   * PROVE IT'S YOU (owner 2026-12-07). The ways are the account's passkey and
+   * authenticator; a recovery code is the rescue for a lost device and sits
+   * under them as a link, never as the one door. A passkey this browser cannot
+   * use is said plainly, with where it can be used, instead of being hidden.
+   */
   function ladder(step, note) {
     if (stepIntent()) return first(note)
     const { said, say } = sayer()
     const offered = (step.next || []).filter((k) => RUNGS[k])
-    const usable = offered.filter((k) => k !== 'passkey' || canPasskey())
-    const ways = usable.length > 0 ? usable : offered
+    const main = offered.filter((k) => k !== 'recovery' && (k !== 'passkey' || canPasskey()))
+    const passkeyHere = offered.includes('passkey') && !canPasskey()
+    const rescue = offered.includes('recovery')
     screen([
-      ...head('One more step', 'Prove it’s you.', 'Choose how to finish signing in.'),
-      h(
-        'div',
-        { class: 'rungs' },
-        ways.map((k) =>
-          h(
-            'button',
-            { type: 'button', class: 'rung', onclick: () => rung(step, k) },
-            h('span', { class: 'ico', 'aria-hidden': 'true' }, svg(RUNGS[k][0])),
-            h('span', null, h('b', null, RUNGS[k][1]), h('small', null, RUNGS[k][2])),
-            svg('arrow')
+      ...head('One more step', 'Prove it’s you.', main.length > 0 ? 'Use the second step you set up.' : null),
+      main.length > 0
+        ? h(
+            'div',
+            { class: 'rungs' },
+            main.map((k) =>
+              h(
+                'button',
+                { type: 'button', class: 'rung', onclick: () => rung(step, k) },
+                h('span', { class: 'ico', 'aria-hidden': 'true' }, svg(RUNGS[k][0])),
+                h('span', null, h('b', null, RUNGS[k][1]), h('small', null, RUNGS[k][2])),
+                svg('arrow')
+              )
+            )
           )
-        )
-      ),
+        : null,
+      passkeyHere
+        ? h(
+            'p',
+            { class: 'warn' },
+            'Your account’s passkey can’t be used in this browser. ',
+            h('b', null, 'Open this page in Chrome or Safari'),
+            ' (or on the device that holds the passkey), or add an authenticator app under Security on a device already signed in.'
+          )
+        : null,
       said,
+      rescue ? h('p', { class: 'note' }, 'Lost your passkey or phone? ', link('Use a recovery code', () => rung(step, 'recovery'))) : null,
       links(notNow())
     ])
     if (note) say(note)
@@ -657,28 +676,41 @@
   /* ── a second step, set up before the first session (auth UX 2026-11-09) ── */
   const setupPath = (step) => `/v2/sessions/${encodeURIComponent(step.pending)}/setup`
 
+  /**
+   * A NEW ACCOUNT, OR ONE WITH NO SECOND STEP YET (owner 2026-12-07): passkey
+   * first and recommended, an authenticator app (Google Authenticator and the
+   * like) second. "Remind me next time" goes on without one, and the next
+   * sign-in asks again. Recovery codes come after, for a lost device only.
+   */
   function setupChoose(step, note) {
     const { said, say } = sayer()
+    const passkeyOk = canPasskey()
     const ways = [
-      canPasskey() ? ['passkey', 'key', 'Use a passkey', 'Touch ID, Face ID or a security key — both steps in one'] : null,
-      ['totp', 'code', 'Use an authenticator app', 'Six digits from an app on your phone']
+      passkeyOk ? ['passkey', 'key', 'Use a passkey', 'Recommended · Touch ID, Face ID or a security key, nothing to type', true] : null,
+      ['totp', 'code', 'Use an authenticator app', 'Google Authenticator or any app that shows six-digit codes', !passkeyOk]
     ].filter(Boolean)
+    const later = link('Remind me next time', async () => {
+      const out = await call('POST', `${setupPath(step)}/later`, {})
+      return outcome(out, say, 'That did not go through. Try again.')
+    })
     screen([
-      ...head('One more step', 'Add a second step.', 'Cookrew asks for two steps when you sign in. Set one up now; a passkey counts as both.'),
+      ...head('Protect your account', 'Add a second step.', 'Each new sign-in will ask for it as well as your password or provider. A passkey is the quickest.'),
       h(
         'div',
         { class: 'rungs' },
-        ways.map(([kind, icon, title, hint]) =>
+        ways.map(([kind, icon, title, hint, best]) =>
           h(
             'button',
-            { type: 'button', class: 'rung', onclick: () => (kind === 'passkey' ? setupPasskey(step) : setupTotp(step)) },
+            { type: 'button', class: best ? 'rung best' : 'rung', onclick: () => (kind === 'passkey' ? setupPasskey(step) : setupTotp(step)) },
             h('span', { class: 'ico', 'aria-hidden': 'true' }, svg(icon)),
             h('span', null, h('b', null, title), h('small', null, hint)),
             svg('arrow')
           )
         )
       ),
+      passkeyOk ? null : h('p', { class: 'note' }, 'This browser can’t make passkeys. Use an authenticator app here, or add a passkey later from Chrome or Safari.'),
       said,
+      h('p', { class: 'note' }, 'Not now? ', later, ' — you will be asked again at your next sign-in.'),
       links(notNow())
     ])
     if (note) say(note)
@@ -687,9 +719,43 @@
   /** The factor is in: the codes, then the session. */
   function setupDone(step, out, say) {
     if (out.status === 201 && Array.isArray(out.body.codes)) {
-      return recoveryCodes(out.body.codes.map(String), () => setupFinish(step))
+      const codes = out.body.codes.map(String)
+      const keep = () => recoveryCodes(codes, () => setupFinish(step))
+      return out.body.prove ? setupProve(step, keep) : keep()
     }
     return outcome(out, say, 'That was not set up. Try again.')
+  }
+
+  /** The passkey just made, used once: "prove it's you" with it before anything else. */
+  async function setupProve(step, onward) {
+    const { said, say } = sayer()
+    const waiting = h('p', { class: 'wait' }, 'Waiting for your passkey…')
+    const again = button('Use your passkey', 'primary', () => setupProve(step, onward), 'key')
+    again.hidden = true
+    const live = screen([
+      badge('key'),
+      ...head('Passkey added', 'Now prove it’s you.', 'Use the passkey you just made, once, so you know it works for your next sign-in.'),
+      waiting,
+      again,
+      said
+    ])
+    const failed = (text) => {
+      if (!live()) return
+      waiting.hidden = true
+      again.hidden = false
+      say(text)
+    }
+    const options = await call('POST', `${setupPath(step)}/prove/options`, {})
+    if (!live()) return undefined
+    if (options.status !== 200) return outcome(options, failed, 'The passkey could not be asked for just now.')
+    const used = await window.cookrewAuthEnrol.usePasskey(options.body)
+    if (!live()) return undefined
+    if (used.error) return failed(used.error)
+    waiting.textContent = 'Checking…'
+    const out = await call('POST', `${setupPath(step)}/prove`, { credential: used.credential })
+    if (!live()) return undefined
+    if (out.status === 200 && out.body.proved) return onward()
+    return outcome(out, failed, 'That passkey did not answer. Try again.')
   }
 
   async function setupFinish(step) {
@@ -809,7 +875,7 @@
     next.disabled = true
     const box = h('input', { type: 'checkbox', onchange: () => (next.disabled = !box.checked) })
     screen([
-      ...head('Account protection', 'Save a way back in.', 'These recovery codes are shown once. Keep them somewhere safe, apart from this device.'),
+      ...head('In case you lose it', 'Save your recovery codes.', 'You won’t need them to sign in. Use one only if you lose your passkey or authenticator. They are shown once.'),
       h('ul', { class: 'codes', 'aria-label': 'Recovery codes' }, codes.map((c) => h('li', null, c))),
       h('div', { class: 'pair' }, copy, save),
       h('label', { class: 'check' }, box, 'I saved them somewhere safe.'),

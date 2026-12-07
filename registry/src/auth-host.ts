@@ -40,7 +40,7 @@ const SIGN_IN_ROUTES: readonly [string, RegExp][] = [
   ['POST', new RegExp(`^/v2/sessions/${UUID}/(totp|recovery|approve|passkey)$`)],
   ['GET', new RegExp(`^/v2/sessions/${UUID}/passkey/options$`)],
   // A second step set up before the first session (auth UX 2026-11-09, v2-second-step.ts).
-  ['POST', new RegExp(`^/v2/sessions/${UUID}/setup/(passkey/options|passkey|totp|totp/confirm|finish)$`)],
+  ['POST', new RegExp(`^/v2/sessions/${UUID}/setup/(passkey/options|passkey|totp|totp/confirm|prove/options|prove|later|finish)$`)],
   ['POST', /^\/v2\/oauth\/claim$/]
 ]
 /** A `step-up` request climbs its own ladder's rungs (auth-step-up.ts) and nothing of a sign-in. */

@@ -32,7 +32,10 @@ import type { ProviderId } from '../../src/shared/oauth'
  *   POST /v2/sessions/:id/setup/totp              → {secret, otpauth, qr}
  *   POST /v2/sessions/:id/setup/totp/confirm      {code}
  *   (each success answers {codes}: shown once, here)
+ *   POST /v2/sessions/:id/setup/prove/options     a passkey just made: used once (v2-factor-routes.ts)
+ *   POST /v2/sessions/:id/setup/prove             {credential}
  *   POST /v2/sessions/:id/setup/finish            {saved: true} → the session
+ *   POST /v2/sessions/:id/setup/later             nothing added: the session, and the next sign-in asks again
  */
 
 /** Does this account hold a second step? Recovery codes are a rescue, not one. */
@@ -115,8 +118,8 @@ function setupOn(ctx: V2Context, id: string): Pending | null {
 }
 
 /** A factor is in: hand the fresh recovery codes back, once. */
-function setUp(ctx: V2Context, id: string, by: 'passkey' | 'totp'): void {
-  const pending = ctx.v2.factors.pending.setUp(id, by)
+function setUp(ctx: V2Context, id: string, by: 'passkey' | 'totp', credentialId?: string): void {
+  const pending = ctx.v2.factors.pending.setUp(id, by, credentialId)
   if (pending === null) {
     refuseFactor(ctx.response, 410, 'expired')
     return
@@ -128,7 +131,8 @@ function setUp(ctx: V2Context, id: string, by: 'passkey' | 'totp'): void {
   // Shown here and nowhere else: they are stored hashed from this moment.
   const codes = ctx.v2.accounts.mintRecoveryCodes(pending.username)
   ctx.v2.factors.pending.codesShown(id)
-  json(ctx.response, 201, { setUp: by, codes })
+  // A passkey is asked for once more before the sign-in ends (setup/prove, v2-factor-routes.ts).
+  json(ctx.response, 201, { setUp: by, codes, ...(by === 'passkey' ? { prove: true } : {}) })
 }
 
 function passkeyOptions(ctx: V2Context, id: string): void {
@@ -176,7 +180,7 @@ async function addPasskey(ctx: V2Context, id: string): Promise<void> {
     return
   }
   ctx.v2.auth?.log('passkey enrolment: added at=setup')
-  setUp(ctx, id, 'passkey')
+  setUp(ctx, id, 'passkey', read.credentialId)
 }
 
 function beginTotp(ctx: V2Context, id: string): void {
@@ -226,8 +230,43 @@ async function finish(ctx: V2Context, id: string): Promise<void> {
     refuseFactor(ctx.response, 400, 'setup_unfinished')
     return
   }
+  if (pending.setup.proved !== true) {
+    refuseFactor(ctx.response, 400, 'setup_unproved')
+    return
+  }
   // Set up in this sign-in: it proves no more than the first factor, so it trusts no machine.
   if (completeSignIn(ctx, pending.username, pending.device, by, false, pending.via === undefined ? 'password' : 'provider')) ctx.v2.factors.pending.close(id)
+}
+
+/**
+ * REMIND ME NEXT TIME (owner 2026-12-07): the person goes on without a second
+ * step, and the next sign-in asks again — every sign-in does, until one is set
+ * up. Only where the set-up itself was allowed (maySetUpHere: a brand-new
+ * account, a device the account holds, or one with no device left), so a
+ * stranger with the password on a device the account has never seen still
+ * meets second_step_elsewhere and nothing else. The session proves the first
+ * factor and no more: it trusts no machine (a console still gets the pass the
+ * password typed now earns, as the grant page would give it: auth-finish.ts).
+ */
+function later(ctx: V2Context, id: string): void {
+  const held = ctx.v2.factors.pending.get(id)
+  if (held === null || held.setup === undefined) {
+    refuseFactor(ctx.response, 410, 'expired')
+    return
+  }
+  // Something was added in this sign-in: it finishes with that (its passkey used, its codes saved).
+  if (held.setup.by !== undefined || hasSecondStep(ctx.v2, held.username)) {
+    refuseFactor(ctx.response, 409, 'setup_started')
+    return
+  }
+  if (ctx.v2.factors.store.mustChangePassword(held.username)) {
+    ctx.v2.factors.pending.close(id)
+    refuseFactor(ctx.response, 403, 'password_change_required')
+    return
+  }
+  const first = held.via === undefined ? 'password' : 'provider'
+  ctx.v2.auth?.log('second step: later')
+  if (completeSignIn(ctx, held.username, held.device, first, false, first)) ctx.v2.factors.pending.close(id)
 }
 
 /** The set-up routes, under /v2/sessions/:id/setup. Answers false for anything else. */
@@ -240,6 +279,7 @@ export function handleSetupRoute(ctx: V2Context, id: string, rest: readonly stri
   else if (path === 'totp') beginTotp(ctx, id)
   else if (path === 'totp/confirm') void confirmTotp(ctx, id)
   else if (path === 'finish') void finish(ctx, id)
+  else if (path === 'later') later(ctx, id)
   else return false
   return true
 }

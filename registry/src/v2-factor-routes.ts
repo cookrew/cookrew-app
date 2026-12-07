@@ -229,6 +229,15 @@ export function handleFactorRoute(ctx: V2Context): boolean {
     refuseFactor(ctx.response, 410, 'expired')
     return true
   }
+  // A passkey set up in this sign-in, used once before it ends (owner 2026-12-07).
+  if (rest.length === 5 && method === 'POST' && rest[2] === 'setup' && rest[3] === 'prove' && rest[4] === 'options') {
+    setupProveOptions(ctx, id)
+    return true
+  }
+  if (rest.length === 4 && method === 'POST' && rest[2] === 'setup' && rest[3] === 'prove') {
+    void setupProve(ctx, id)
+    return true
+  }
   if (handleSetupRoute(ctx, id, rest.slice(2))) return true
   if (rest.length === 2 && method === 'GET') {
     pollPending(ctx, id)
@@ -450,6 +459,58 @@ function checkAssertion(
   }
   ctx.v2.factors.store.noteSignCount(found.username, found.passkey.id, out.signCount)
   return true
+}
+
+// ── the passkey just set up, used once ────────────────────────────────────
+
+/** The setup pending whose passkey waits to be used; null = answered. The assertion spends a try, as every rung does; asking for options does not. */
+function proveOn(ctx: V2Context, id: string, spend: boolean): Pending | null {
+  const held = ctx.v2.factors.pending.get(id)
+  if (held === null || held.setup === undefined) {
+    refuseFactor(ctx.response, 410, 'expired')
+    return null
+  }
+  if (held.setup.by !== 'passkey' || held.setup.credentialId === undefined) {
+    refuseFactor(ctx.response, 400, 'not_offered')
+    return null
+  }
+  if (!spend) return held
+  const tried = ctx.v2.factors.pending.attempt(id)
+  if (!tried.ok) {
+    refuseFactor(ctx.response, 410, tried.reason)
+    return null
+  }
+  return tried.pending
+}
+
+function setupProveOptions(ctx: V2Context, id: string): void {
+  if (!ctx.v2.factors.options.take(`ladder|${asking(ctx)}`)) {
+    refuse(ctx.response, 429, 'rate_limited', { 'retry-after': '60' })
+    return
+  }
+  const pending = proveOn(ctx, id, false)
+  if (pending === null) return
+  // Only the passkey made in this sign-in: proving it works is the point, not proving any key.
+  json(ctx.response, 200, assertionOptions(ctx, `setup-prove|${id}`, [{ id: pending.setup?.credentialId ?? '' }], 'required'))
+}
+
+async function setupProve(ctx: V2Context, id: string): Promise<void> {
+  const body = await readJsonBody(ctx.request, ASSERTION_BODY)
+  if (!body.ok) {
+    refuse(ctx.response, body.reason === 'too_large' ? 413 : 400, 'malformed')
+    return
+  }
+  const pending = proveOn(ctx, id, true)
+  if (pending === null) return
+  const credential = assertionOf(body.value.credential)
+  const found = credential === null ? null : ctx.v2.factors.store.byCredentialId(credential.id)
+  if (credential === null || found === null || found.username !== pending.username || found.passkey.credentialId !== pending.setup?.credentialId) {
+    refuseFactor(ctx.response, 401, 'passkey_refused')
+    return
+  }
+  if (!checkAssertion(ctx, `setup-prove|${id}`, credential, found, true)) return
+  ctx.v2.factors.pending.proveSetup(id)
+  json(ctx.response, 200, { proved: true })
 }
 
 // ── approve on a device the account already trusts ────────────────────────
