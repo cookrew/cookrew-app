@@ -138,3 +138,20 @@ func TestOnlyManagedGlassTouchesTheWindow(t *testing.T) {
 		}
 	}
 }
+
+// POI shares the SkinVI contract but none of Glass's material or hand: Plex Sans names, no
+// surfaces, the frame terminal, and the yellow it has always had (not Glass's #F2D338).
+func TestPOIWearsNoneOfGlass(t *testing.T) {
+	for _, night := range []bool{false, true} {
+		k := InkOf("poi", night)
+		if strings.Contains(strings.ToLower(k.Face), "mono") {
+			t.Errorf("POI night=%v names in Glass's mono face: %s", night, k.Face)
+		}
+		if k.VI == nil || k.VI.Chrome.Terminal != "frame" || k.VI.Surfaces != nil {
+			t.Errorf("POI night=%v carries Glass's surfaces: %+v", night, k.VI)
+		}
+		if accent := skinOf("poi").Accent; strings.EqualFold(accent, "#F2D338") {
+			t.Errorf("POI wears Glass's accent %s", accent)
+		}
+	}
+}
