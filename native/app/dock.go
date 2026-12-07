@@ -50,6 +50,9 @@ func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
 		}
 		bar := ui.Row(c.Key("stage-dock-narrow")).Absolute().Bottom(dockBottom).Left(8).Right(8).Height(44).Padding(0, 6, 0, 5).Gap(6).AlignItems(ui.Center).
 			Background(barBG).Radius(k.R(22)).InsetShadow(0, 0, 0, 1, barInk)
+		if k.darkStrip() {
+			bar = k.Panel(bar, "dock")
+		}
 		if !k.darkStrip() {
 			bar = bar.Shadow(0, 8, 24, 0, k.shadow(k.Shadow))
 		}
@@ -83,8 +86,14 @@ func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
 			barBG, barInk = k.stripBG(), k.Gold
 		}
 		bar := ui.Row(c).Height(dockH).Padding(0, 6).Gap(10).AlignItems(ui.Center).Background(barBG).Radius(k.R(999)).
-			InsetShadow(0, 0, 0, 1, barInk).
-			Draw(func(_ *ui.Painter, r ui.Rect) { s.p6.navX = s.p6.rowX + (s.p6.rowW-r.W)/2 })
+			InsetShadow(0, 0, 0, 1, barInk)
+		navigate := func(_ *ui.Painter, r ui.Rect) { s.p6.navX = s.p6.rowX + (s.p6.rowW-r.W)/2 }
+		if k.darkStrip() {
+			// The frame's strip on POI; on Glass the dock is one of the theme's glass layers.
+			bar = k.Panel(bar, "dock", navigate)
+		} else {
+			bar = bar.Draw(navigate)
+		}
 		if !k.darkStrip() {
 			bar = bar.Shadow(0, 8, 24, 0, k.shadow(k.Shadow))
 		}

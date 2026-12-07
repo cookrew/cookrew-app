@@ -72,7 +72,7 @@ func main() {
 				Transparent: clear, BackgroundColor: l.Background, Vibrancy: mygo.VibrancyNone,
 			})
 			if clear {
-				w.SetVibrancy(mygo.VibrancyUnderWindow)
+				w.SetVibrancy(mygo.VibrancyGlass) // Liquid Glass (owner 12-07): the system's own on macOS 26
 			}
 			desktopClear = clear
 			return w
@@ -110,7 +110,7 @@ func main() {
 				w := getWin()
 				w.SetVibrancy(mygo.VibrancyNone)
 				if l.Material {
-					w.SetVibrancy(mygo.VibrancyUnderWindow)
+					w.SetVibrancy(mygo.VibrancyGlass) // Liquid Glass
 				}
 				if err := w.SetBackgroundColor(l.Background); err != nil {
 					log.Printf("cookrew: the window's background: %v", err)
