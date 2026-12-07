@@ -158,6 +158,9 @@ func (b *Bridge) Ask(channel string, args []any) (any, error) {
 		return map[string]any{"name": id.Name, "bundle": id.Bundle, "exe": id.Exe, "packaged": id.Packaged}, nil
 	case "$shell:capture":
 		return b.capture(first(args))
+	case "$shell:open":
+		// Windows' daemon has no `open` of its own (open.go).
+		return b.open(first(args))
 	case "$shell:dialog":
 		m, _ := first(args).(map[string]any)
 		if str(m["op"]) != "message" {
@@ -377,6 +380,9 @@ func (b *Bridge) Event(channel string, args []any) bool {
 	case "relaunch":
 		// Main quits right after: the app opens again once the daemon is gone (Relaunching).
 		b.relaunch.Store(true)
+	case "keep-awake":
+		// Windows' daemon has no caffeinate (open.go).
+		b.keepAwake(first(args))
 	}
 	return true
 }

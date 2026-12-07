@@ -5,7 +5,6 @@ package main
 import (
 	"log"
 	"os"
-	"strings"
 	"sync"
 
 	"github.com/cookrew/cookrew-app/native/app"
@@ -229,7 +228,7 @@ var (
 	resumeHook         = mygo.Power.OnResume
 	lockScreenHook     = mygo.Power.OnLockScreen
 	unlockHook         = mygo.Power.OnUnlockScreen
-	bundleOf           = runBundle
+	bundleOf           = installedApp
 	schemeClaims       = claimsURLSchemes
 	sideOf             = sideBundle
 	linksHook          = attachDeskGlobalLinks
@@ -263,15 +262,12 @@ func attachDeskGlobalLinks(store *app.Store) {
 			}
 			deskShell.Focus()
 		})
-	}
-	// The link this very launch was started with (main pushes deepLinkInArgv(process.argv)).
-	for _, arg := range os.Args[1:] {
-		if strings.HasPrefix(arg, "cookrew://") {
-			if daemonBridge != nil {
-				daemonBridge.OpenURL(arg)
-			}
-			break
-		}
+		// The link this launch was started with (Windows passes it as an argument)
+		// reaches OnOpenURL too: MyGo hands it over once the app is ready.
+	} else if link := launchLink(os.Args[1:]); link != "" && daemonBridge != nil {
+		// A checkout's run hears no links from MyGo: the one it was started with goes to
+		// main, as Electron's did (main pushes deepLinkInArgv(process.argv)).
+		daemonBridge.OpenURL(link)
 	}
 	suspendHook(func() { power("suspend") })
 	resumeHook(func() { power("resume") })

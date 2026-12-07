@@ -79,6 +79,11 @@ func connect(ctx context.Context) (source.Source, func(), error) {
 	crashNote("daemon_started", nil)
 	// A daemon that ends on its own leaves a report, and the sheet asks then (app/crash_sheet.go).
 	watchDaemonDeath(d, bridge.Relaunching)
+	// What it asked to keep the computer awake ends with it (shell_open.go: Windows).
+	go func() {
+		<-d.Exited()
+		releaseAwake()
+	}()
 	// The app goes only after the daemon's own drain (quitsWithTheDaemon).
 	return owner, quitsWithTheDaemon, nil
 }
@@ -127,10 +132,12 @@ func oneInstance() bool {
 	if !mygo.App.RequestSingleInstanceLock() {
 		return false
 	}
+	// The one listener for a second launch (url_schemes.go · secondInstanceArgs: its
+	// link, if any, comes through OnOpenURL in an installed app).
 	mygo.App.OnSecondInstance(func(args []string, _ string) {
 		crashNote("second_instance", nil)
 		if daemonBridge != nil {
-			daemonBridge.SecondInstance(args)
+			daemonBridge.SecondInstance(secondInstanceArgs(args, installedApp() != ""))
 			daemonBridge.Focused(true)
 		}
 		deskShell.Focus()
