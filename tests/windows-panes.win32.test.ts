@@ -99,7 +99,9 @@ describe.skipIf(!onWindows)('panes on the Windows runner', () => {
       it('leaves AllSigned as it is: the unsigned shim stays refused', async () => {
         policy('AllSigned')
         const probe = probePolicy(shell)
-        expect(probe?.effective).toBe('AllSigned')
+        // Under AllSigned PowerShell 7 on the runner cannot load its own Security module, so the
+        // probe may not read the policy at all (null). Either way the pane must not relax it.
+        if (probe !== null) expect(probe.effective).toBe('AllSigned')
         expect(relaxesPolicy(probe)).toBe(false)
         const refused = await pane(shell, windowsPaneArgs('w3shim', ['ok'], { relax: relaxesPolicy(probe) }), dir)
         expect(refused.out).not.toContain('shim-ran:ok')
