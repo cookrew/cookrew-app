@@ -44,7 +44,12 @@ func isDelegating(status string, running int) bool {
 // subagents, the bare ink (no lap, no tick: the reply it ended on said it would wait).
 func (s *Store) faceStatus(id, status string) string {
 	if isDelegating(status, runningCount(s.subsOf(id))) {
-		return "idle"
+		status = "idle"
+	}
+	// POI: watching through a monitor is the corner light in the watch's colour, not an arc
+	// round the face (skin_poi.go · poiLight); the pager's square says the same (pipTone).
+	if _, square := squareFaces(); square && s.pipTone(id, status) == "monitoring" {
+		return "monitoring"
 	}
 	return status
 }
@@ -125,7 +130,26 @@ func (s *Store) faceMarks(c *ui.Context, k Ink, id, given string, size float32, 
 		// They move on their own: the face clock draws the next frame (m15_face.go).
 		s.m15.faceDrawn.Store(true)
 	}
+	_, square := squareFaces()
 	ui.Box(c).Absolute().Left(0).Top(0).Size(size, size).PassThrough().Key("face-marks").Draw(func(p *ui.Painter, r ui.Rect) {
+		if square {
+			// POI: no arcs. The subagents are small squares along the card's foot, left to right;
+			// the watch is the corner light (faceStatus).
+			if parked {
+				d := float32(max(2, int(size*0.09)))
+				for i, st := range states {
+					col := k.Wait
+					switch st {
+					case "done":
+						col = k.Ink.Alpha(0.38)
+					case "failed":
+						col = k.Ink.Alpha(0.8)
+					}
+					p.Fill(ui.Rect{X: r.X + 3 + float32(i)*(d+2), Y: r.Y + r.H - d - 3, W: d, H: d}, col, 0)
+				}
+			}
+			return
+		}
 		pin := func(x, y float64) (float32, float32) {
 			ax, ay := at(x, y)
 			return r.X + ax, r.Y + ay

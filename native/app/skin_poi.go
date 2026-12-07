@@ -4,7 +4,6 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"github.com/cookrew/cookrew-app/native/app/zoom"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -97,30 +96,39 @@ func squareFaces() (Ink, bool) {
 	return *k, true
 }
 
-// faceCard is a face's cell: under POI a square card (the vendor's mark on it, nothing round),
-// the state as a square LED that blinks while it waits and breathes while it works; elsewhere
-// the bare cell. now is the face clock (m15_face.go), 0 for a face that does not move.
+// poiLight is a POI state light at now (the face clock, ms): its colour, how far it has turned
+// and how lit it is. Working turns in the accent, waiting blinks (pipMotion). The avatar's LED and
+// the pager's squares both read it, so the two never drift apart (owner 12-07).
+func (k Ink) poiLight(status string, now float64) (col ui.Color, turn, op float64) {
+	turn, op = pipMotion(status, false, false, now)
+	if status == "thinking" {
+		turn, op = pipMotion("working", false, false, now)
+	}
+	return k.ledColor(status), turn, op
+}
+
+// faceCard is a face's cell: under POI a square card (the vendor's mark on it, nothing round)
+// with its state light in the corner (poiLight); elsewhere the bare cell. now is the face clock
+// (m15_face.go), 0 for a face that does not move.
 func faceCard(c *ui.Context, size float32, status string, now float64, face func()) ui.Element {
 	k, square := squareFaces()
-	cell := ui.Box(c).Size(size, size).Children(face)
-	if !square {
-		return cell
-	}
-	cell = cell.Background(k.Card).Border(1, k.Rule)
-	if status == "" || size < 14 {
-		return cell
-	}
-	d := float32(max(3, int(size*0.14)))
-	led := k.ledColor(status)
-	switch status {
-	case "waiting":
-		led = led.Alpha(float32(zoom.M15InkBlink(now)))
-	case "working", "thinking":
-		led = led.Alpha(float32(0.55 + 0.45*zoom.M15InkBlink(now*0.6)))
-	}
-	return cell.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		p.Fill(ui.Rect{X: r.X + r.W - d - 2, Y: r.Y + r.H - d - 2, W: d, H: d}, led, 0)
+	lit := square && status != "" && size >= 14
+	cell := ui.Box(c).Size(size, size).Children(func() {
+		face()
+		if !lit {
+			return
+		}
+		d := float32(max(3, int(size*0.14)))
+		col, turn, op := k.poiLight(status, now)
+		led := ui.Box(c).Absolute().Right(2).Bottom(2).Size(d, d).Background(col).Opacity(float32(op)).PassThrough()
+		if turn != 0 {
+			led.TransformOrigin(0.5, 0.5).Rotate(float32(turn))
+		}
 	})
+	if square {
+		cell = cell.Background(k.Card).Border(1, k.Rule)
+	}
+	return cell
 }
 
 // litBlock is a lit or counted block under POI: the accent as a pale wash on the card, a 1px
@@ -167,6 +175,8 @@ func (k Ink) ledColor(status string) ui.Color {
 		return k.Gold
 	case "done":
 		return k.Moss
+	case "monitoring":
+		return k.Watch
 	}
 	return k.Muted
 }

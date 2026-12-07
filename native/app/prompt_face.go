@@ -66,11 +66,12 @@ func newFace(c *ui.Context, harness string, size float32) {
 	}
 	// The mark alone: the disc is hidden under a new agent's dashed ring
 	// (prompt-face.css · .pf-new .ink-own > g:not(.ink-glyph)).
-	if f := p2GlyphFace(HarnessOf(harness)); f != nil {
-		Avatar(c, f, size)
-		return
+	// Bare, not Avatar: the dashed outline is its frame, so POI does not stand a card inside it.
+	f := p2GlyphFace(HarnessOf(harness))
+	if f == nil {
+		f = FaceOf("new:"+harness, HarnessOf(harness), "idle", false, weightFor(size))
 	}
-	Avatar(c, FaceOf("new:"+harness, HarnessOf(harness), "idle", false, weightFor(size)), size)
+	ui.Box(c).Size(size, size).Children(func() { avatarArt(c, f, size) })
 }
 
 // promptFaceView is the folded face: a tap opens the box. A hover shows its tip (FaceTip.tsx).
