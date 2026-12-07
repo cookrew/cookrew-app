@@ -267,3 +267,37 @@ func TestAViewMadeInAWindowThatWentIsNeverShown(t *testing.T) {
 		t.Fatal("the old window's view was drawn")
 	}
 }
+
+// A skin switch with no browser card on screen: main.go says so before the old
+// window closes, and every view of it goes then, its own logins handed back.
+func TestAWindowReplacedWithNoCardShownStillLetsGoOfItsViews(t *testing.T) {
+	r, a := newWindowRig(t)
+	r.show()
+	r.q.drainUntil(t, "the view made in A", func() bool { p := r.set.pages["c1"]; return p != nil && p.view != nil })
+	view := a.made()[0]
+	r.ready(t, view)
+	view.SetCookie(source.CardCookie{Name: "login", Value: "native", Domain: "example.com", Path: "/"})
+	// No frame shows the card from here on: the rail is folded, another view is open.
+	r.set.WindowReplaced()
+	b := &fakeHost{name: "B", q: r.q}
+	r.switchTo(b)
+	if len(r.set.pages) != 0 {
+		t.Fatal("pages of the old window kept")
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for (r.chrome.savedCount() == 0 || !view.Gone()) && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if r.chrome.savedCount() == 0 || r.chrome.saved[0][0].Name != "login" {
+		t.Fatalf("its login was not handed back: %+v", r.chrome.saved)
+	}
+	if !view.wasDestroyed() && !view.Gone() {
+		t.Fatal("the old view was kept")
+	}
+	// Shown again later: made in the new window.
+	r.show()
+	r.q.drainUntil(t, "a view in B", func() bool { return len(b.made()) == 1 })
+	if len(a.made()) != 1 {
+		t.Fatal("made again in the old window")
+	}
+}

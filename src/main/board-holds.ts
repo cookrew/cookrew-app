@@ -47,7 +47,7 @@ export const MEASURE_HOLDS = `(() => {
   return { viewport: { width: innerWidth, height: innerHeight }, holds: rows.map((r) => {
     const b = r.getBoundingClientRect()
     const w = (r.querySelector('.c-who') || r).getBoundingClientRect()
-    return { claim: r.dataset.claim, label: r.dataset.useLabel || '', child: !!r.dataset.parent,
+    return { claim: r.dataset.claim, line: r.dataset.line || '', label: r.dataset.useLabel || '', child: !!r.dataset.parent,
       box: { x: b.x, y: b.y, width: b.width, height: b.height }, point: { x: w.x + Math.min(w.width, 10), y: w.y + w.height / 2 } }
   }) }
 })()`
@@ -55,7 +55,7 @@ export const MEASURE_HOLDS = `(() => {
 interface Box { x: number; y: number; width: number; height: number }
 interface Measured {
   readonly viewport: { width: number; height: number }
-  readonly holds: readonly { claim: string; label: string; child: boolean; box: Box; point: { x: number; y: number } }[]
+  readonly holds: readonly { claim: string; line: string | null; label: string; child: boolean; box: Box; point: { x: number; y: number } }[]
 }
 
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
@@ -72,7 +72,8 @@ export function readMeasured(raw: unknown): Measured | null {
   for (const h of m.holds as Record<string, unknown>[]) {
     const p = h?.point as { x?: unknown; y?: unknown } | undefined
     if (typeof h?.claim !== 'string' || !h.claim || typeof h.label !== 'string' || !isBox(h.box) || !num(p?.x) || !num(p?.y)) continue
-    holds.push({ claim: h.claim, label: h.label.slice(0, LABEL_MAX), child: h.child === true, box: h.box, point: { x: p.x, y: p.y } })
+    const line = typeof h.line === 'string' && /^[A-Za-z0-9_-]{1,32}$/.test(h.line) ? h.line : null
+    holds.push({ claim: h.claim, line, label: h.label.slice(0, LABEL_MAX), child: h.child === true, box: h.box, point: { x: p.x, y: p.y } })
   }
   return { viewport: { width: m.viewport.width, height: m.viewport.height }, holds }
 }
@@ -87,7 +88,7 @@ function onePerHolder(holds: Measured['holds']): Measured['holds'] {
   return [...by.values()]
 }
 
-const keyOf = (s: UseSignal): string => JSON.stringify([s.point, s.viewport, s.box, s.label])
+const keyOf = (s: UseSignal): string => JSON.stringify([s.point, s.viewport, s.box, s.label, s.line])
 
 export class BoardHolds {
   /** card → agent → its hold as last said. */
@@ -118,7 +119,7 @@ export class BoardHolds {
         for (const h of onePerHolder(measured.holds)) {
           const agent = this.deps.agentOf(workspaceId, h.claim)
           if (!agent || next.has(agent)) continue
-          next.set(agent, { agent, card, use: 'browser', verb: HOLD_VERB, point: h.point, viewport: measured.viewport, box: h.box, label: h.label, own: true, at: now })
+          next.set(agent, { agent, card, use: 'browser', verb: HOLD_VERB, point: h.point, viewport: measured.viewport, box: h.box, label: h.label, line: h.line, own: true, at: now })
         }
         const before = this.said.get(card) ?? new Map<string, string>()
         for (const [agent, signal] of next) if (full || before.get(agent) !== keyOf(signal)) this.deps.emit(signal)
@@ -140,5 +141,5 @@ export class BoardHolds {
 
 /** A hold that ended: the agent holds nothing on this card. */
 export function released(agent: string, card: string, at: number): UseSignal {
-  return { agent, card, use: 'browser', verb: HOLD_VERB, point: null, viewport: null, box: null, label: null, own: false, at }
+  return { agent, card, use: 'browser', verb: HOLD_VERB, point: null, viewport: null, box: null, label: null, line: null, own: false, at }
 }

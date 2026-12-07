@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cookrew/cookrew-app/native/app"
 	"github.com/cookrew/cookrew-app/native/core/source"
 	"github.com/egoist/mygo"
 )
@@ -50,16 +51,16 @@ func TestOnlyTheWebViewsOwnChangesGoBack(t *testing.T) {
 
 func TestTheRowsAreReadFromTheMeasurement(t *testing.T) {
 	var raw any
-	json.Unmarshal([]byte(`{"w":800,"h":600,"rects":{"L5 · Fix":[10,20,300,30],"bad":[1,2]}}`), &raw)
+	json.Unmarshal([]byte(`{"w":800,"h":600,"rects":{"line:L5":[10,20,300,30,140,35],"bad":[1,2,3,4]}}`), &raw)
 	rects, vw, vh := measured(raw)
-	if vw != 800 || vh != 600 || len(rects) != 1 || rects["L5 · Fix"] != [4]float64{10, 20, 300, 30} {
+	if vw != 800 || vh != 600 || len(rects) != 1 || rects["line:L5"] != (app.NativeRect{X: 10, Y: 20, W: 300, H: 30, PX: 140, PY: 35}) {
 		t.Fatalf("%v %v %v", rects, vw, vh)
 	}
 	if r, w, h := measured(nil); len(r) != 0 || w != 0 || h != 0 {
 		t.Fatal("no answer, no rows")
 	}
 	// The labels go into the script as JSON: a quote in a task cannot end the string.
-	if s := measureScript([]string{`L2 · Say "hi"</script>`}); !strings.Contains(s, `["L2 · Say \"hi\"\u003c/script\u003e"]`) {
+	if s := measureScript([]string{`L2 · Say "hi"</script>`}); !strings.HasPrefix(s, `const want = ["L2 · Say \"hi\"\u003c/script\u003e"];`) || !strings.Contains(s, "data-line") {
 		t.Fatalf("script: %s", s)
 	}
 }

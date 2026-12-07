@@ -2,7 +2,9 @@ package app
 
 import (
 	"context"
+	"image"
 	"image/color"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,7 +17,7 @@ import (
 type fakeNative struct {
 	ready  bool
 	shown  []NativeCard
-	rects  map[string][4]float64
+	rects  map[string]NativeRect
 	vw, vh float64
 	asked  []string
 }
@@ -29,7 +31,7 @@ func (f *fakeNative) Show(c *ui.Context, card NativeCard, w, h, radius float32, 
 	return true
 }
 
-func (f *fakeNative) Targets(card string, labels []string) (map[string][4]float64, float64, float64) {
+func (f *fakeNative) Targets(card string, labels []string) (map[string]NativeRect, float64, float64) {
 	f.asked = append(f.asked, labels...)
 	return f.rects, f.vw, f.vh
 }
@@ -127,7 +129,7 @@ func TestACursorOnANamedRowFollowsTheRowTheWebViewLaysOut(t *testing.T) {
 		t.Fatalf("target: %q", list[0].Target)
 	}
 	// The web view has scrolled: the row is 300 px further down, in an 800×600 viewport.
-	out := onNativePage(list, map[string][4]float64{"L5 · Fix the login": {32, 480, 736, 32}}, 800, 600)
+	out := onNativePage(list, map[string]NativeRect{"L5 · Fix the login": {X: 32, Y: 480, W: 736, H: 32}}, 800, 600)
 	q := out[0]
 	if q.Box == nil || !nearF(q.Box.Y, 0.8) || !nearF(q.Box.X, 0.04) || !nearF(q.Box.W, 0.92) {
 		t.Fatalf("box: %+v", q.Box)
@@ -142,7 +144,7 @@ func TestACursorOnANamedRowFollowsTheRowTheWebViewLaysOut(t *testing.T) {
 		t.Fatal("the stored cursor was changed")
 	}
 	// A row the web view does not have (another page): no outline, the point stays.
-	gone := onNativePage(held, map[string][4]float64{}, 800, 600)
+	gone := onNativePage(held, map[string]NativeRect{}, 800, 600)
 	if gone[0].Box != nil || gone[0].Y != held[0].Y {
 		t.Fatalf("missing row: %+v", gone[0])
 	}
@@ -150,7 +152,7 @@ func TestACursorOnANamedRowFollowsTheRowTheWebViewLaysOut(t *testing.T) {
 
 func TestCursorsAreDrawnOverTheWebView(t *testing.T) {
 	native := &fakeNative{ready: true, vw: cursorPageW, vh: cursorPageH,
-		rects: map[string][4]float64{"L5 · Fix the login": {40, 500, 1100, 40}}}
+		rects: map[string]NativeRect{"L5 · Fix the login": {X: 40, Y: 500, W: 1100, H: 40}}}
 	s, v := nativeStore(t, "https://docs.example/board", native)
 	s.Activity = map[string]Activity{"quinn": {Phase: "working"}}
 	s.applyUseSignal([]byte(signalJSON("quinn", "fill", 960, 400,
@@ -167,5 +169,60 @@ func TestCursorsAreDrawnOverTheWebView(t *testing.T) {
 	}
 	if inkNear(img, ink, 39, 400, 1) {
 		t.Error("Chrome's row is outlined over the web view")
+	}
+}
+
+// A hold on the web view stands on its row as the web view measures it, found
+// by the row's id (a long label with emoji is cut differently by the page and
+// the daemon), and nowhere while that row is not measured.
+func TestAHoldStandsOnlyOnTheRowTheWebViewMeasured(t *testing.T) {
+	long := "L12 · " + strings.Repeat("🚀 ship the build ", 6)
+	hold := agentCursor{Agent: "quinn", Hue: hueOf("quinn")}.parkedOn(boardHold{X: 0.5, Y: 0.3, Box: fracBox{X: 0.03, Y: 0.28, W: 0.9, H: 0.05}, Label: long[:60], Line: "L12"})
+	if nativeKey(hold) != "line:L12" {
+		t.Fatalf("asked by %q", nativeKey(hold))
+	}
+	if got := onNativePage([]agentCursor{hold}, nil, 800, 600); len(got) != 0 {
+		t.Fatalf("drawn before its row was measured: %+v", got)
+	}
+	if got := onNativePage([]agentCursor{hold}, map[string]NativeRect{long[:60]: {X: 1, Y: 1, W: 1, H: 1}}, 800, 600); len(got) != 0 {
+		t.Fatal("a hold was placed by its label")
+	}
+	got := onNativePage([]agentCursor{hold}, map[string]NativeRect{"line:L12": {X: 24, Y: 420, W: 720, H: 36, PX: 310, PY: 438}}, 800, 600)
+	if len(got) != 1 || !nearF(got[0].X, 310.0/800) || !nearF(got[0].Y, 438.0/600) || !nearF(got[0].Box.Y, 0.7) || got[0].Box.H != 0.06 {
+		t.Fatalf("not on the measured row and Who cell: %+v %+v", got, got[0].Box)
+	}
+	// A hold with no row id (an older daemon) is not asked for by label either.
+	old := agentCursor{Agent: "quinn"}.parkedOn(boardHold{Label: "L1 · x"})
+	if nativeKey(old) != "" || len(onNativePage([]agentCursor{old}, map[string]NativeRect{"L1 · x": {W: 1, H: 1}}, 800, 600)) != 0 {
+		t.Fatal("an id-less hold was drawn")
+	}
+}
+
+// Through the store: the hold signal's line reaches the web view's ask, and
+// the cursor is drawn on the web view's row, not at Chrome's box.
+func TestAHoldIsDrawnOnTheWebViewsRowNotChromes(t *testing.T) {
+	native := &fakeNative{ready: true}
+	s, v := nativeStore(t, "http://127.0.0.1:5410/d/team", native)
+	s.Workspace.Nodes[len(s.Workspace.Nodes)-1].Name = "TODO"
+	s.Activity = map[string]Activity{"quinn": {Phase: "working"}}
+	s.applyUseSignal([]byte(`{"agent":"quinn","card":"c1","use":"browser","verb":"hold","at":1,"own":true,"line":"L5",`+
+		`"point":{"x":580,"y":400},"viewport":{"width":1180,"height":760},"box":{"x":40,"y":380,"width":1100,"height":40},"label":"L5 · Fix the login"}`), time.Now())
+	render := func() image.Image {
+		return ui.Render(func(c *ui.Context) { v.pageView(c, InkOf(s.Skin, false), "page", cursorPageW, cursorPageH) }, cursorPageW, cursorPageH, 1)
+	}
+	img := render()
+	ink := cursorInk(hueOf("quinn"))
+	if len(native.asked) == 0 || native.asked[0] != "line:L5" {
+		t.Fatalf("asked for %v", native.asked)
+	}
+	if inkNear(img, ink, 39, 400, 1) {
+		t.Fatal("drawn at Chrome's box before the web view measured the row")
+	}
+	native.vw, native.vh = cursorPageW, cursorPageH
+	native.rects = map[string]NativeRect{"line:L5": {X: 40, Y: 560, W: 1100, H: 40, PX: 580, PY: 580}}
+	img = render()
+	keepShot(t, "native-hold-on-measured-row", img)
+	if !inkNearLoose(img, ink, 41, 580, 2) || inkNear(img, ink, 39, 400, 1) {
+		t.Fatal("the hold is not on the web view's row")
 	}
 }

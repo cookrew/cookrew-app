@@ -32,11 +32,16 @@ type NativePages interface {
 	// over painted on top. False while it cannot (being made, first load, no
 	// web view here): nothing is drawn and the caller shows the cast.
 	Show(c *ui.Context, card NativeCard, w, h, radius float32, over func()) bool
-	// Targets is where the card's page lays out each target named (by its
-	// data-use-label) now, in its viewport's points, and that viewport's
-	// size; empty while not known. Asking keeps them measured as it scrolls.
-	Targets(card string, labels []string) (rects map[string][4]float64, vw, vh float64)
+	// Targets is where the card's page lays out each target now, in its
+	// viewport's points, and that viewport's size; empty while not known.
+	// A target is "line:<id>" (the board's row of that data-line) or a
+	// data-use-label. Asking keeps them measured as it scrolls.
+	Targets(card string, targets []string) (rects map[string]NativeRect, vw, vh float64)
 }
+
+// NativeRect is a target as the web view lays it out: its box, and the point
+// a cursor parked on it stands at (a board row's Who cell).
+type NativeRect struct{ X, Y, W, H, PX, PY float64 }
 
 // NativeCard is what the web view of a card needs from the store.
 type NativeCard struct {
@@ -82,6 +87,19 @@ func (s *Store) nativeFor(v *castView) func(c *ui.Context, k Ink, w, h float32) 
 	}
 }
 
+// nativeKey is how the web view is asked for the row a cursor is on: a hold's
+// by the board's row id, which no cut of its label can miss; one the page
+// named by its label; "" for none.
+func nativeKey(cur agentCursor) string {
+	switch {
+	case cur.Line != "":
+		return "line:" + cur.Line
+	case cur.Verb == holdVerb:
+		return ""
+	}
+	return cur.Target
+}
+
 // drawNativeCursors draws a card's cursors over its web view, w×h: each on a
 // named row where the web view lays that row out.
 func (s *Store) drawNativeCursors(c *ui.Context, card string, w, h float32) {
@@ -89,41 +107,51 @@ func (s *Store) drawNativeCursors(c *ui.Context, card string, w, h float32) {
 	if len(list) == 0 {
 		return
 	}
-	var labels []string
+	var keys []string
 	for _, cur := range list {
-		if cur.Target != "" {
-			labels = append(labels, cur.Target)
+		if k := nativeKey(cur); k != "" {
+			keys = append(keys, k)
 		}
 	}
-	var rects map[string][4]float64
+	var rects map[string]NativeRect
 	var vw, vh float64
-	if len(labels) > 0 {
-		rects, vw, vh = s.Native.Targets(card, labels)
+	if len(keys) > 0 {
+		rects, vw, vh = s.Native.Targets(card, keys)
 	}
 	s.drawCursorList(c, onNativePage(list, rects, vw, vh), 0, 0, w, h)
 }
 
-// onNativePage is a card's cursors as the web view shows its page: one on a
-// row the page names moves with that row (its outline, and its point by as
-// much), the row the web view lays out, which its scroll may put elsewhere
-// than Chrome's; a row the web view does not have keeps the point and no
-// outline. The rest keep their place in the viewport. A copy.
-func onNativePage(list []agentCursor, rects map[string][4]float64, vw, vh float64) []agentCursor {
-	out := append([]agentCursor(nil), list...)
-	for i, cur := range out {
-		if cur.Target == "" || cur.Box == nil {
-			continue
+// onNativePage is a card's cursors as the web view shows its page, which
+// scrolls on its own: a cursor parked on a board hold stands only on its row
+// as the web view measures it (its Who cell, the row outlined), and is not
+// drawn until that row is measured; one on a row the page named moves with
+// that row (its outline, and its point by as much), keeping the point and
+// losing the outline where the web view has no such row. The rest keep their
+// place in the viewport. A copy.
+func onNativePage(list []agentCursor, rects map[string]NativeRect, vw, vh float64) []agentCursor {
+	out := make([]agentCursor, 0, len(list))
+	for _, cur := range list {
+		key := nativeKey(cur)
+		r, ok := rects[key]
+		ok = ok && key != "" && vw > 0 && vh > 0
+		box := fracBox{X: r.X / vw, Y: r.Y / vh, W: r.W / vw, H: r.H / vh}
+		switch {
+		case cur.Verb == holdVerb:
+			if !ok {
+				continue // never at the row of Chrome's viewport
+			}
+			px, py := r.PX/vw, r.PY/vh
+			cur.X, cur.Y, cur.FromX, cur.FromY, cur.Box = px, py, px, py, &box
+		case key == "" || cur.Box == nil:
+		case !ok:
+			cur.Box = nil
+		default:
+			dx, dy := box.X-cur.Box.X, box.Y-cur.Box.Y
+			cur.X, cur.Y = cur.X+dx, cur.Y+dy
+			cur.FromX, cur.FromY = cur.FromX+dx, cur.FromY+dy
+			cur.Box = &box
 		}
-		r, ok := rects[cur.Target]
-		if !ok || vw <= 0 || vh <= 0 {
-			out[i].Box = nil
-			continue
-		}
-		box := fracBox{X: r[0] / vw, Y: r[1] / vh, W: r[2] / vw, H: r[3] / vh}
-		dx, dy := box.X-cur.Box.X, box.Y-cur.Box.Y
-		out[i].X, out[i].Y = cur.X+dx, cur.Y+dy
-		out[i].FromX, out[i].FromY = cur.FromX+dx, cur.FromY+dy
-		out[i].Box = &box
+		out = append(out, cur)
 	}
 	return out
 }

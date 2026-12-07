@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	_ "embed"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -132,7 +133,7 @@ type nativeMeasure struct {
 	labels  []string
 	askedAt time.Time
 	busy    bool
-	rects   map[string][4]float64
+	rects   map[string]app.NativeRect
 	vw, vh  float64
 }
 
@@ -184,6 +185,17 @@ func (n *nativeSet) Show(c *ui.Context, card app.NativeCard, w, h, radius float3
 	return true
 }
 
+// WindowReplaced is main.go telling, on the UI thread, that the desktop's
+// window is about to close for a new one (a skin switch): every web view of
+// it goes now, its logins read before the window takes it, whether or not a
+// card shows. The next sight of a card makes its view in the new window.
+func (n *nativeSet) WindowReplaced() {
+	for _, p := range n.pages {
+		n.drop(p)
+	}
+	n.on = nil
+}
+
 // rehost lets go of every web view made in a window that is no longer the desktop's (UI thread).
 func (n *nativeSet) rehost(host nativeHost) {
 	for _, p := range n.pages {
@@ -193,7 +205,7 @@ func (n *nativeSet) rehost(host nativeHost) {
 }
 
 // Targets is on the UI thread.
-func (n *nativeSet) Targets(card string, labels []string) (map[string][4]float64, float64, float64) {
+func (n *nativeSet) Targets(card string, labels []string) (map[string]app.NativeRect, float64, float64) {
 	p := n.pages[card]
 	if p == nil || p.view == nil {
 		return nil, 0, 0
@@ -316,6 +328,15 @@ func (n *nativeSet) push(p *nativePage, view nativeView) {
 	if err != nil {
 		return
 	}
+	n.pushList(p, list)
+}
+
+// pushList sends what of list changed since the last sync.
+func (n *nativeSet) pushList(p *nativePage, list []source.CardCookie) {
+	cookies := p.cookies
+	if cookies == nil {
+		return
+	}
 	p.mu.Lock()
 	changed := changedCookies(list, p.synced)
 	p.mu.Unlock()
@@ -365,7 +386,16 @@ func (n *nativeSet) drop(p *nativePage) {
 	n.mu.Unlock()
 	if view := p.view; view != nil {
 		p.view = nil
-		go n.release(p, view)
+		// Read now, while its window is still there; handed back off the UI thread.
+		list, err := view.Cookies()
+		go func() {
+			if err == nil {
+				n.pushList(p, list)
+			}
+			if !view.Gone() {
+				view.Destroy()
+			}
+		}()
 	}
 }
 
@@ -432,50 +462,43 @@ func (n *nativeSet) measure(card string) {
 	}
 }
 
-// measureScript finds each target by its data-use-label (the signal's may be
-// cut, ending in …) and says its box in the viewport.
-func measureScript(labels []string) string {
-	want, _ := json.Marshal(labels)
-	return fmt.Sprintf(`const want = %s; const out = {};
-for (const e of document.querySelectorAll('[data-use-target]')) {
-  const l = e.getAttribute('data-use-label') || '';
-  for (const w of want) {
-    if (out[w]) continue;
-    const p = w.endsWith('…') ? w.slice(0, -1) : w;
-    if (l === w || (p !== w && l.startsWith(p))) { const r = e.getBoundingClientRect(); out[w] = [r.x, r.y, r.width, r.height] }
-  }
-}
-return { w: innerWidth, h: innerHeight, rects: out }`, want)
+//go:embed native_measure.js
+var measureBody string
+
+// measureScript asks the page where each target is (native_measure.js); the
+// targets go in as JSON, so nothing in a task can end the string.
+func measureScript(targets []string) string {
+	want, _ := json.Marshal(targets)
+	return "const want = " + string(want) + ";\n" + measureBody
 }
 
-// measured reads measureScript's answer.
-func measured(raw any) (map[string][4]float64, float64, float64) {
+// measured reads native_measure.js's answer.
+func measured(raw any) (map[string]app.NativeRect, float64, float64) {
 	m, _ := raw.(map[string]any)
 	vw, _ := m["w"].(float64)
 	vh, _ := m["h"].(float64)
-	out := map[string][4]float64{}
+	out := map[string]app.NativeRect{}
 	rects, _ := m["rects"].(map[string]any)
-	for label, v := range rects {
+	for key, v := range rects {
 		r, _ := v.([]any)
-		if len(r) != 4 {
+		if len(r) != 6 {
 			continue
 		}
-		var box [4]float64
+		var n [6]float64
 		ok := true
-		for i := range box {
-			box[i], ok = r[i].(float64)
-			if !ok {
+		for i := range n {
+			if n[i], ok = r[i].(float64); !ok {
 				break
 			}
 		}
 		if ok {
-			out[label] = box
+			out[key] = app.NativeRect{X: n[0], Y: n[1], W: n[2], H: n[3], PX: n[4], PY: n[5]}
 		}
 	}
 	return out, vw, vh
 }
 
-func sameRects(a, b map[string][4]float64) bool {
+func sameRects(a, b map[string]app.NativeRect) bool {
 	if len(a) != len(b) {
 		return false
 	}

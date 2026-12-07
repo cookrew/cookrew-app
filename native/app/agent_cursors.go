@@ -67,6 +67,7 @@ type boardHold struct {
 	X, Y  float64
 	Box   fracBox
 	Label string
+	Line  string // the row's own id (data-line), by which a web view finds it
 	At    time.Time
 }
 
@@ -91,6 +92,8 @@ type useSignalIn struct {
 	// Own: the page named what the action holds ([data-use-target]); Box and
 	// Label are that thing (a TODO's row), not the input the agent filled.
 	Own bool `json:"own"`
+	// Line: on a hold, the board's id of the row (data-line).
+	Line *string `json:"line"`
 }
 
 // fracBox is a box as fractions of the page's viewport.
@@ -115,6 +118,9 @@ type agentCursor struct {
 	// Target is the page's own name for what it holds (its data-use-label, as
 	// the signal said it, uncut), by which the web view finds that row.
 	Target string
+	// Line is the board's id of the row a hold parks on (data-line); set only
+	// at draw time, on a cursor parked on a hold (parkedOn).
+	Line string
 	// The agent's run state, set at draw time (withRunState), never stored:
 	// Known, this app has heard its turn; Running, it is thinking, working or
 	// waiting; RestAt, when it last came to rest (zero while it runs).
@@ -572,6 +578,9 @@ func (s *Store) applyHold(sig useSignalIn, now time.Time) {
 	if sig.Label != nil {
 		h.Label = *sig.Label
 	}
+	if sig.Line != nil {
+		h.Line = *sig.Line
+	}
 	card[sig.Agent] = h
 }
 
@@ -629,7 +638,7 @@ func (cur agentCursor) parkedOn(h boardHold) agentCursor {
 	cur.X, cur.Y, cur.FromX, cur.FromY = h.X, h.Y, h.X, h.Y
 	box := h.Box
 	cur.Box, cur.Held, cur.Pressed, cur.Verb = &box, true, false, holdVerb
-	cur.Label, cur.Target = cutLabel(h.Label), h.Label
+	cur.Label, cur.Target, cur.Line = cutLabel(h.Label), h.Label, h.Line
 	return cur
 }
 

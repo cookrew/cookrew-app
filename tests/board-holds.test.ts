@@ -10,7 +10,7 @@ import { createLocalNoteServer } from '../note-site/server.mjs'
 import { tab } from '../scripts/site-demo/cdp.mjs'
 
 const row = (claim: string, y: number, label: string, child = false) => ({
-  claim, label, child, box: { x: 10, y, width: 900, height: 40 }, point: { x: 400, y: y + 20 }
+  claim, label, child, line: label.split(' ')[0], box: { x: 10, y, width: 900, height: 40 }, point: { x: 400, y: y + 20 }
 })
 
 function harness(pages: Record<string, unknown>, names: Record<string, string> = { Atlas: 'term-atlas', Quinn: 'term-quinn' }) {
@@ -36,6 +36,7 @@ describe('the board’s holds, as hold signals', () => {
       ['term-quinn', 'hold', 'L2 · Write docs', 200, 220]
     ])
     expect(h.emitted.every((s) => isUseSignal(s) && s.card === 'board' && s.own === true)).toBe(true)
+    expect(h.emitted.map((s) => s.line)).toEqual(['L1', 'L2'])
     // Nothing moved: nothing said, until the refresh says it all again.
     await h.holds.tick()
     expect(h.emitted).toHaveLength(2)
@@ -79,6 +80,8 @@ describe('the board’s holds, as hold signals', () => {
 
   it('keeps what it said when a read fails, and refuses what is not a measurement', async () => {
     expect(readMeasured(null)).toBeNull()
+    expect(readMeasured({ viewport: { width: 10, height: 10 }, holds: [{ ...row('A', 1, 'x'), line: 'L1"]' }] })?.holds[0].line).toBeNull()
+    expect(isUseSignal({ agent: 'a', card: 'c', use: 'browser', verb: 'hold', at: 1, point: null, viewport: null, line: 'L1"] *' })).toBe(false)
     expect(readMeasured({ viewport: { width: 0, height: 1 }, holds: [] })).toBeNull()
     expect(readMeasured({ viewport: { width: 10, height: 10 }, holds: [{ claim: 'A', label: 'x', box: { x: 0 } }] })?.holds).toEqual([])
     expect(readMeasured({ viewport: { width: 10, height: 10 }, holds: [row('A', 1, 'x'.repeat(90))] })?.holds[0].label).toHaveLength(60)
@@ -112,10 +115,10 @@ it.skipIf(!port)('measures the claimed rows of the real board page', async () =>
     await browser.until(`document.querySelector('#L4')`, 'board drawn')
     const measured = readMeasured(await browser.value(MEASURE_HOLDS))
     expect(measured?.viewport).toEqual({ width: 1180, height: 760 })
-    expect(measured?.holds.map((h) => [h.claim, h.label, h.child])).toEqual([
-      ['Atlas', 'L1 · Fix the login', false],
-      ['Atlas', 'L3 · Check the form', true],
-      ['Quinn', 'L2 · Write the docs', false]
+    expect(measured?.holds.map((h) => [h.claim, h.line, h.label, h.child])).toEqual([
+      ['Atlas', 'L1', 'L1 · Fix the login', false],
+      ['Atlas', 'L3', 'L3 · Check the form', true],
+      ['Quinn', 'L2', 'L2 · Write the docs', false]
     ])
     for (const h of measured?.holds ?? []) {
       expect(h.point.y).toBeGreaterThan(h.box.y)
