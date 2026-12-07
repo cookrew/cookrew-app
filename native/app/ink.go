@@ -1,9 +1,7 @@
 package app
 
 import (
-	"fmt"
 	"math"
-	"regexp"
 	"strconv"
 	"strings"
 	"unicode/utf16"
@@ -290,38 +288,6 @@ func cornerTransform(k float64) string {
 // reink rewrites a face rendered for seed0 at the large weight into the one
 // for seed at weight: its status's strokes, their drops, and the corner
 // mark's scale.
-// poiFaceSVG turns a face's colours into the POI duotone: every colour becomes a step between the
-// monitor's navy and the paper's cream by its luminance, so the artwork keeps its shape and the
-// screen keeps one family of colour. Status is the LED over it (skin_poi.go · screenBox).
-func poiFaceSVG(svg string) string {
-	return poiColors.ReplaceAllStringFunc(svg, func(c string) string {
-		r, g, b, ok := hexRgb(c)
-		if !ok {
-			_, err := fmt.Sscanf(c, "rgb(%d, %d, %d)", &r, &g, &b)
-			if err != nil {
-				return c
-			}
-		}
-		l := (0.2126*float64(r) + 0.7152*float64(g) + 0.0722*float64(b)) / 255
-		return hexRgbString(
-			uint8(0x16+(0xf1-0x16)*l),
-			uint8(0x26+(0xea-0x26)*l),
-			uint8(0x4a+(0xd8-0x4a)*l),
-		)
-	})
-}
-
-var poiColors = regexp.MustCompile(`#[0-9a-fA-F]{6}|rgb\(\s*[0-9]+\s*,\s*[0-9]+\s*,\s*[0-9]+\s*\)`)
-
-func hexRgb(s string) (uint8, uint8, uint8, bool) {
-	var r, g, b uint8
-	if _, err := fmt.Sscanf(s, "#%02x%02x%02x", &r, &g, &b); err != nil {
-		return 0, 0, 0, false
-	}
-	return r, g, b, true
-}
-
-func hexRgbString(r, g, b uint8) string { return fmt.Sprintf("#%02x%02x%02x", r, g, b) }
 
 func reink(svg, harness, status string, seed0, seed float64, weight string) string {
 	if seed == seed0 && weight == "large" {
@@ -375,10 +341,4 @@ func reink(svg, harness, status string, seed0, seed float64, weight string) stri
 		svg = out.String()
 	}
 	return svg
-}
-
-// poiInkSVG draws a glyph as one ink: every colour becomes ink, so a harness mark
-// reads on the theme's card instead of carrying its own palette (skin_poi.go · machineFace).
-func poiInkSVG(svg, ink string) string {
-	return poiColors.ReplaceAllString(svg, ink)
 }

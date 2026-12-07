@@ -185,10 +185,10 @@ func (s *Store) avatarLive(c *ui.Context, f *Face, size float32, status string, 
 		s.m15.faceDrawn.Store(true)
 	}
 	if fx := s.p8BakeFraction(); fx != 0 && f.Logo == nil {
-		return s.avatarBaked(c, f, l, size, status, now, fx)
+		return faceCard(c, size, status, func() { s.avatarBaked(c, f, l, size, status, now, fx) })
 	}
-	cell := ui.Box(c).Size(size, size).Children(func() {
-		Avatar(c, base, size)
+	cell := faceCard(c, size, status, func() {
+		avatarArt(c, base, size)
 		// The glyph is cut out of the base for both phases that move: a waiting
 		// one blinks it, a working one keeps it still (only its ring laps).
 		switch {

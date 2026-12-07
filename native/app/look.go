@@ -215,12 +215,13 @@ func splitKey(key string) (harness, status string) {
 // inked with the agent's own seed at the weight its size takes
 // (InkAvatar.tsx · WEIGHT: large on the crew and the card, small on a tile).
 func FaceOf(id, harness, status string, orch bool, weight string) *Face {
-	return FaceOfToned(id, harness, status, orch, weight, false)
+	_, square := squareFaces()
+	return FaceOfToned(id, harness, status, orch, weight, square)
 }
 
-// FaceOfToned is FaceOf in the worn theme's hand: a square theme (POI) draws the artwork in its
-// navy-and-cream duotone, so its colours stay in the palette. The mark's shape and the status
-// brush remain; the status itself is the LED over the face (skin_poi.go · screenBox).
+// FaceOfToned is FaceOf in the worn theme's hand: a square theme (POI) hides the round disc so the
+// face stands on its square card (skin_poi.go · faceCard). The mark keeps its colours, its
+// logo and its moving status brush.
 func FaceOfToned(id, harness, status string, orch bool, weight string, toned bool) *Face {
 	avatarsOnce.Do(loadAvatars)
 	role := "crew"
@@ -242,7 +243,7 @@ func FaceOfToned(id, harness, status string, orch bool, weight string, toned boo
 	}
 	src := reink(avatars.SVG[harness+"/"+status+"/"+role], harness, status, seedOf("parity-"+harness), seed, weight)
 	if toned {
-		src = poiFaceSVG(src)
+		src = poiHideDisc(src)
 	}
 	f := &Face{SVG: ui.MustParseSVG([]byte(src)), Markup: src, Toned: toned}
 	if o, ok := avatars.Overlay[harness]; ok {
@@ -271,10 +272,13 @@ func weightFor(size float32) string {
 
 // Avatar draws a face size DIPs across.
 func Avatar(c *ui.Context, f *Face, size float32) ui.Element {
-	return ui.Box(c).Size(size, size).Children(func() {
-		ui.Image(c, f.SVG).Size(size, size)
-		if f.Logo != nil && !f.Toned {
-			ui.Image(c, f.Logo).Absolute().Left(f.At[0]*size).Top(f.At[1]*size).Size(f.At[2]*size, f.At[3]*size)
-		}
-	})
+	return faceCard(c, size, "", func() { avatarArt(c, f, size) })
+}
+
+// avatarArt is a face's drawing alone, with no cell round it (Avatar and avatarLive frame it).
+func avatarArt(c *ui.Context, f *Face, size float32) {
+	ui.Image(c, f.SVG).Size(size, size)
+	if f.Logo != nil {
+		ui.Image(c, f.Logo).Absolute().Left(f.At[0]*size).Top(f.At[1]*size).Size(f.At[2]*size, f.At[3]*size)
+	}
 }

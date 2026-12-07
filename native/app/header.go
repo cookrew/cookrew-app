@@ -29,7 +29,8 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 	activeBG, activeInk, agentBG, agentInk := k.Paper2, k.Ink, k.Card, k.Ink
 	if k.machineBar() {
 		barBG, barInk, fieldBG, fieldEdge, deviceEdge = k.Paper2, k.Ink, k.Card, k.Rule, k.Rule
-		activeBG, activeInk, agentBG, agentInk = k.Gold, k.OnGold, k.Gold, k.OnGold
+		lit, words, _ := k.litBlock()
+		activeBG, activeInk, agentBG, agentInk = lit, words, lit, words
 	}
 	ui.Box(c).Size(w, HeaderH).Background(barBG).Children(func() {
 		ui.Box(c).Absolute().Left(0).Right(0).Bottom(0).Height(1).Background(k.Hair2)
@@ -133,7 +134,7 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 		if s.moreOpen {
 			moreBg = k.GoldSoft
 			if k.machineBar() {
-				moreBg, moreInk = k.Gold, k.OnGold
+				moreBg, moreInk, _ = k.litBlock()
 			}
 		}
 		if k.machineBar() && !s.moreOpen {

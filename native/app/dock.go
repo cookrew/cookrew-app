@@ -138,7 +138,7 @@ func (s *Store) attentionStack(c *ui.Context, k Ink, faces []p6Face) {
 			defer func() { s.p6.bake = 0 }()
 			for i, f := range faces {
 				// A paper coin with a 1.5 hairline, the next 10 over it (bar-groups.css · .zv-gf).
-				el := ui.Box(c).Absolute().Left(float32(i)*step).Top(0).Size(24, 24).Radius(k.R(12)).Background(k.Paper).Border(s.p6Border(1.5), k.Hair2)
+				el := k.facePlate(c, 24, s.p6Border(1.5), k.Hair2).Absolute().Left(float32(i) * step).Top(0)
 				if e := f.remote; e != nil {
 					key := m17RemoteFaceKey(e.MachineID, e.AgentID)
 					label := m17RemoteAgentLabel(*e)

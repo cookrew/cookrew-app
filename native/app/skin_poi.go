@@ -1,7 +1,8 @@
 package app
 
 import (
-	"sync"
+	"strings"
+	"sync/atomic"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -79,69 +80,54 @@ func (k Ink) Monitor() Ink {
 	return k
 }
 
-// screenBox is a small display: the theme's monitor field inside a 1px bezel,
-// the status as a square LED. It replaces the bare plate a face stood on.
-func (k Ink) screenBox(el ui.Element, size float32, status string) ui.Element {
-	if !k.machineBar() {
-		return el
+// THE FACE LOOK, IN ONE PLACE (owner 12-07: "改一处全部生效"). View sets it once a frame from the
+// worn ink; every face drawn that frame reads it: FaceOf hides the disc, Avatar and avatarLive
+// stand the face on its card. No call site decides how a face looks.
+var faceLook atomic.Pointer[Ink]
+
+func setFaceLook(k Ink) { faceLook.Store(&k) }
+
+// squareFaces is the frame's ink when its faces stand on POI's square cards.
+func squareFaces() (Ink, bool) {
+	k := faceLook.Load()
+	if k == nil || !k.machineBar() {
+		return Ink{}, false
 	}
-	led := k.ledColor(status)
-	d := float32(max(3, int(size*0.14)))
-	return el.Background(k.Monitor().Paper).Border(1, k.Rule).
-		InsetShadow(0, 0, 0, 1, ui.RGBA(236, 228, 207, 0.10)).
-		DrawOver(func(p *ui.Painter, r ui.Rect) {
-			p.Fill(ui.Rect{X: r.X + r.W - d - 2, Y: r.Y + r.H - d - 2, W: d, H: d}, led, 0)
-		})
+	return *k, true
 }
 
-var (
-	poiGlyphMu    sync.Mutex
-	poiGlyphCache = map[string]*Face{}
-)
-
-// poiGlyphFace is a harness mark with its disc dropped, all in one ink (p2_who.go ·
-// p2GlyphFace; ink.go · poiInkSVG). Cached per harness and ink.
-func poiGlyphFace(harness, ink string) *Face {
-	avatarsOnce.Do(loadAvatars)
-	poiGlyphMu.Lock()
-	defer poiGlyphMu.Unlock()
-	key := harness + "|" + ink
-	if f, ok := poiGlyphCache[key]; ok {
-		return f
+// faceCard is a face's cell: under POI a square card (the face's disc hidden, its colours and
+// motion kept), the state as a square LED when it has one; elsewhere the bare cell.
+func faceCard(c *ui.Context, size float32, status string, face func()) ui.Element {
+	k, square := squareFaces()
+	cell := ui.Box(c).Size(size, size).Children(face)
+	if !square || size < 20 {
+		return cell
 	}
-	var f *Face
-	if src, ok := avatars.SVG[harness+"/idle/crew"]; ok {
-		if cut, ok := p2DropFirstGroup(src); ok {
-			f = &Face{SVG: ui.MustParseSVG([]byte(poiInkSVG(cut, ink)))}
-		}
+	cell = cell.Background(k.Card).Border(1, k.Rule)
+	if status == "" {
+		return cell
 	}
-	poiGlyphCache[key] = f
-	return f
-}
-
-// machineFace is POI's agent face: a square card, the harness's mark without its
-// disc in one ink, and the state as a square LED. No circle inside a square.
-func (s *Store) machineFace(c *ui.Context, k Ink, harness string, size float32, status string) ui.Element {
-	ink := "#201d18"
-	if k.Dark {
-		ink = "#f1e8d2"
-	}
-	box := ui.Box(c).Size(size, size).Background(k.Card).Border(1, k.Rule)
-	mark := float32(size) * 0.64
-	box.Children(func() {
-		if f := poiGlyphFace(harness, ink); f != nil {
-			At(ui.Image(c, f.SVG).Size(mark, mark), (float64(size)-float64(mark))/2, (float64(size)-float64(mark))/2)
-			return
-		}
-		ui.Box(c).Size(size, size).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			k.Glyph(c, "agent", k.Ink, mark*0.8)
-		})
-	})
 	d := float32(max(3, int(size*0.14)))
 	led := k.ledColor(status)
-	return box.DrawOver(func(p *ui.Painter, r ui.Rect) {
+	return cell.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		p.Fill(ui.Rect{X: r.X + r.W - d - 2, Y: r.Y + r.H - d - 2, W: d, H: d}, led, 0)
 	})
+}
+
+// poiHideDisc keeps a face whole but sets its disc's group to opacity 0, so the live cut
+// (m15_face.go · m15CutFace) still finds the disc, the glyph and the ring where it expects them.
+func poiHideDisc(src string) string {
+	outer := strings.Index(src, "<g>")
+	if outer < 0 {
+		return src
+	}
+	start := strings.Index(src[outer+3:], "<g")
+	if start < 0 {
+		return src
+	}
+	at := outer + 3 + start + 2
+	return src[:at] + ` opacity="0"` + src[at:]
 }
 
 // ledColor is the square state light a monitor box and a machine face share.
@@ -155,4 +141,26 @@ func (k Ink) ledColor(status string) ui.Color {
 		return k.Moss
 	}
 	return k.Muted
+}
+
+// litBlock is a lit or counted block under POI: the accent as a pale wash on the card, a 1px
+// accent edge and ink words. Colour stays in marks and words, never in a full slab (owner 12-07).
+func (k Ink) litBlock() (bg, fg, edge ui.Color) {
+	return k.Card.Mix(k.Gold, 0.3), k.Ink, k.Gold.Mix(k.Ink, 0.2)
+}
+
+// softTint is a coloured thing's ground under POI: its tint washed into the card, the mark in
+// the tint itself, a hairline of it round the edge.
+func (k Ink) softTint(t ui.Color) (bg, fg, edge ui.Color) {
+	return k.Card.Mix(t, 0.2), t.Mix(k.Ink, 0.2), t.Mix(k.Card, 0.35)
+}
+
+// facePlate is the round paper plate a small face sits on (a reply, the dock's groups, another
+// machine's face). Under POI the face's own card is the plate (faceCard): the box stays bare,
+// so a face is never a square in a square.
+func (k Ink) facePlate(c *ui.Context, d, edge float32, line ui.Color) ui.Element {
+	if _, square := squareFaces(); square {
+		return ui.Box(c).Size(d, d)
+	}
+	return ui.Box(c).Size(d, d).Radius(k.R(d/2)).Background(k.Paper).Border(edge, line)
 }

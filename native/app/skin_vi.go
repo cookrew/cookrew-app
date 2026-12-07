@@ -125,7 +125,8 @@ func (k Ink) stripInk() ui.Color {
 func (k Ink) stopColors(lit bool) (bg, fg ui.Color) {
 	switch {
 	case k.machineBar() && lit:
-		return k.Gold, k.OnGold
+		bg, fg, _ := k.litBlock()
+		return bg, fg
 	case k.machineBar():
 		return ui.Transparent, k.InkSoft
 	case k.darkStrip() && lit:

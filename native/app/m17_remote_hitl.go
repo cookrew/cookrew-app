@@ -457,7 +457,7 @@ func m17RemoteItemLabel(e m17RemoteItem) string {
 // avatar (an agent's) or its page's tint (an item's), and its two marks — the
 // workspace's badge and the machine's first letter (BarRemote.tsx · Marks).
 func (s *Store) m17RemoteFace(c *ui.Context, k Ink, key, label string, body func()) ui.Element {
-	el := ui.Box(c).Size(24, 24).Radius(k.R(12)).Background(k.Paper).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).
+	el := k.facePlate(c, 24, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).
 		Key(key).Label(label)
 	return el.Children(func() {
 		body()

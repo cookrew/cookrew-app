@@ -35,8 +35,16 @@ func (s *Store) seatHead(c *ui.Context, k Ink, ws *FleetWorkspace) ui.Element {
 // seatHeadWith is seatHead; without its name and counts (only the seal), the caller draws them where Chrome does (p6_counts.go).
 func (s *Store) seatHeadWith(c *ui.Context, k Ink, ws *FleetWorkspace, withCounts bool) ui.Element {
 	return ui.Row(c).Gap(9).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, fmt.Sprint(len(ws.Agents))).Font(k.face()).FontSize(14).FontWeight(600).TextColor(k.OnSeal).
-			Size(26, 26).TextAlign(ui.Center).LineHeight(1.85).Radius(k.R(3)).Background(k.SealFill)
+		seal, sealInk := k.SealFill, k.OnSeal
+		var sealEdge ui.Color
+		if k.machineBar() {
+			seal, sealInk, sealEdge = k.litBlock()
+		}
+		n := ui.Text(c, fmt.Sprint(len(ws.Agents))).Font(k.face()).FontSize(14).FontWeight(600).TextColor(sealInk).
+			Size(26, 26).TextAlign(ui.Center).LineHeight(1.85).Radius(k.R(3)).Background(seal)
+		if sealEdge != (ui.Color{}) {
+			n.Border(1, sealEdge)
+		}
 		if !withCounts {
 			return
 		}
@@ -139,18 +147,18 @@ func (s *Store) stopAgents(c *ui.Context, k Ink, w, h float64) {
 		word, _ := s.shownWord(a.ID, status, StatusWord(status))
 		// What the fold lifts casts its shadow on the page below it, the higher the further and softer (zoom.css · .zv-av, --zv-lift).
 		lift := float32(math.Round(fa.Lift*20)/20) * face / 64
-		avBox := ui.Box(c).Size(face, face).Radius(k.FaceR(face / 2)).Background(k.Paper)
+		// The face's own cell draws POI's card (skin_poi.go · faceCard); the plate is the other skins'.
+		avBox := ui.Box(c).Size(face, face)
+		if !k.machineBar() {
+			avBox = avBox.Radius(k.FaceR(face / 2)).Background(k.Paper)
+		}
 		if k.squareChrome() && !k.machineBar() {
 			avBox = avBox.Border(1, k.Rule)
 		} else if !k.machineBar() {
 			avBox = avBox.Shadow(0, 2+lift*14, 8+lift*22, -lift*4, k.shadow(k.Shadow))
 		}
 		av := At(avBox.Opacity(back).Children(func() {
-			if k.machineBar() {
-				s.machineFace(c, k, a.Harness, face, inked)
-			} else {
-				s.avatarLive(c, FaceOf(a.ID, a.Harness, inked, a.Orch, weightFor(face)), face, inked, s.p6FaceNow())
-			}
+			s.avatarLive(c, FaceOf(a.ID, a.Harness, inked, a.Orch, weightFor(face)), face, inked, s.p6FaceNow())
 			s.faceMarks(c, k, a.ID, status, face, weightFor(face))
 		}), cx-float64(face)/2, cy-float64(face)/2).Key("av-" + a.ID).Label(a.Name + ", " + word).OnClick(func() {
 			// The release of a drag is not a press on the face (use-zoom-motion.ts · swallow).
@@ -242,8 +250,13 @@ func (s *Store) coin(c *ui.Context, k Ink, t FleetAttachment, d float32) ui.Elem
 		})
 	}
 	initial := strings.ToUpper(string([]rune(t.Title + " ")[0]))
-	return ui.Box(c).Size(d, d).Radius(k.FaceR(d/2)).Background(tintOf(t.ID)).Border(1.5, k.Paper).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-		ui.Text(c, initial).Font(Mono).FontSize(d * 0.42).FontWeight(700).TextColor(k.Card)
+	bg, fg, edge, w := tintOf(t.ID), k.Card, k.Paper, float32(1.5)
+	if k.machineBar() {
+		bg, fg, edge = k.softTint(bg)
+		w = 1
+	}
+	return ui.Box(c).Size(d, d).Radius(k.FaceR(d/2)).Background(bg).Border(w, edge).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		ui.Text(c, initial).Font(Mono).FontSize(d * 0.42).FontWeight(700).TextColor(fg)
 	})
 }
 
