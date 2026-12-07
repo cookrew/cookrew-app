@@ -25,7 +25,7 @@ export interface AuthPageOptions {
   productOrigin: string
   /** The bundle's content hash, so a new deploy is never a stale script. */
   assetVersion: string
-  path: '/' | '/device'
+  path: '/' | '/device' | '/continue'
 }
 
 /**
