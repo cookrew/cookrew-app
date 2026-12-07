@@ -51,31 +51,17 @@ func TestAPageNamedRowIsHeldAndItsChipSaysTheRow(t *testing.T) {
 }
 
 // The render: two minutes after they acted, Quinn (thinking) still sits on the
-// row it claimed, outlined and named; Atlas's plain click has left.
+// row it claimed, outlined and named; Atlas, at rest, is not drawn.
 func TestAHeldRowIsDrawnLongAfterTheAction(t *testing.T) {
 	s, _, _ := cursorPage(t)
-	s.Activity = map[string]Activity{"quinn": {Phase: "thinking"}, "atlas": {Phase: "thinking"}}
+	s.Activity = map[string]Activity{"quinn": {Phase: "thinking"}, "atlas": {Phase: "idle"}}
 	then := time.Now().Add(-2 * time.Minute)
 	s.applyUseSignal(json.RawMessage(signalJSON("atlas", "click", 300, 160, "")), then)
 	s.applyUseSignal(json.RawMessage(signalJSON("quinn", "fill", 960, 400,
 		`,"box":{"x":40,"y":380,"width":1100,"height":40},"label":"L5 · Fix the login","own":true`)), then.Add(time.Millisecond))
-	const W, H = 1180, 760
-	pic := image.NewRGBA(image.Rect(0, 0, W, H))
-	draw.Draw(pic, pic.Bounds(), image.NewUniform(color.RGBA{0xfb, 0xf8, 0xf1, 0xff}), image.Point{}, draw.Src)
-	for i := 0; i < 8; i++ {
-		draw.Draw(pic, image.Rect(40, 80+i*60, 1140, 120+i*60), image.NewUniform(color.RGBA{0xeb, 0xe3, 0xd3, 0xff}), image.Point{}, draw.Src)
-	}
-	var b bytes.Buffer
-	png.Encode(&b, pic)
-	frame, err := ui.DecodeImage(b.Bytes())
-	if err != nil {
-		t.Fatal(err)
-	}
-	v := &castView{open: true, line: p3QuietLine{}, frame: frame, frameW: W, frameH: H, w: W, h: H}
-	v.overlay = func(c *ui.Context, fx, fy, fw, fh float32) { s.drawCursors(c, "c1", fx, fy, fw, fh) }
-	img := ui.Render(func(c *ui.Context) { v.pageView(c, InkOf(s.Skin, false), "page", W, H) }, W, H, 1)
+	img := renderCursorPage(s)
 	defer keepShot(t, "held-row", img)
-	placed := layoutCursors(s.keepHeld(s.use.cursors["c1"]), s.cursorName, W, H, time.Now(), false)
+	placed := layoutCursors(s.withRunState(s.use.cursors["c1"]), s.cursorName, cursorPageW, cursorPageH, time.Now(), false)
 	if len(placed) != 1 || placed[0].Agent != "quinn" || placed[0].Phase != cursorParked {
 		t.Fatalf("placed: %+v", placed)
 	}
@@ -86,6 +72,27 @@ func TestAHeldRowIsDrawnLongAfterTheAction(t *testing.T) {
 	if !inkNearLoose(img, cursorInk(placed[0].Hue), int(placed[0].ChipX)+8, int(placed[0].ChipY)+8, 6) {
 		t.Error("the held row's chip is not drawn")
 	}
+}
+
+const cursorPageW, cursorPageH = 1180, 760
+
+// renderCursorPage draws card c1's live page (8 board lines) with s's cursors over it.
+func renderCursorPage(s *Store) image.Image {
+	const W, H = cursorPageW, cursorPageH
+	pic := image.NewRGBA(image.Rect(0, 0, W, H))
+	draw.Draw(pic, pic.Bounds(), image.NewUniform(color.RGBA{0xfb, 0xf8, 0xf1, 0xff}), image.Point{}, draw.Src)
+	for i := 0; i < 8; i++ {
+		draw.Draw(pic, image.Rect(40, 80+i*60, 1140, 120+i*60), image.NewUniform(color.RGBA{0xeb, 0xe3, 0xd3, 0xff}), image.Point{}, draw.Src)
+	}
+	var b bytes.Buffer
+	png.Encode(&b, pic)
+	frame, err := ui.DecodeImage(b.Bytes())
+	if err != nil {
+		panic(err)
+	}
+	v := &castView{open: true, line: p3QuietLine{}, frame: frame, frameW: W, frameH: H, w: W, h: H}
+	v.overlay = func(c *ui.Context, fx, fy, fw, fh float32) { s.drawCursors(c, "c1", fx, fy, fw, fh) }
+	return ui.Render(func(c *ui.Context) { v.pageView(c, InkOf(s.Skin, false), "page", W, H) }, W, H, 1)
 }
 
 // inkNearLoose: a pixel within r whose hue is close to col's, whatever its alpha over the page.
@@ -102,38 +109,6 @@ func inkNearLoose(img image.Image, col ui.Color, x, y, r int) bool {
 		}
 	}
 	return false
-}
-
-func TestAHeldCursorStaysWhileItsAgentWorksAndLeavesAfter(t *testing.T) {
-	s := &Store{}
-	list := withSignal(nil, heldSig("q"), t0)
-	late := t0.Add(10 * cursorLeaveAfter)
-	for _, c := range []struct {
-		turn string
-		live bool
-	}{{"thinking", true}, {"working", true}, {"waiting", true}, {"replied", false}, {"idle", false}, {"", false}} {
-		s.Activity = map[string]Activity{}
-		if c.turn != "" {
-			s.Activity["q"] = Activity{Phase: c.turn}
-		}
-		kept := s.keepHeld(list)
-		if got := len(liveCursors(kept, late)) == 1; got != c.live {
-			t.Errorf("%q: live %v, want %v", c.turn, got, c.live)
-		}
-		if c.live && kept[0].phaseAt(late) != cursorParked {
-			t.Errorf("%q: a kept cursor is parked (dimmed), not active", c.turn)
-		}
-	}
-	// keepHeld never writes into the stored list.
-	if list[0].Keep {
-		t.Fatal("Keep leaked into the stored cursor")
-	}
-	// An unheld cursor leaves after a minute whatever its agent is doing.
-	s.Activity = map[string]Activity{"a": {Phase: "thinking"}}
-	plain := withSignal(nil, sig("a", "click", 100, 100, nil), t0)
-	if len(liveCursors(s.keepHeld(plain), late)) != 0 {
-		t.Fatal("an unheld cursor stayed")
-	}
 }
 
 // QA + Cookrew_dev, 12-06: on the TODO board card, a cursor wears exactly its

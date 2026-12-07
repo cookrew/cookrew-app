@@ -82,6 +82,8 @@ export interface SocketServerDeps {
   ptys: PtyManager
   /** Spawn a terminal's PTY with turn tracking (same path as IPC creation). */
   spawnTerminal: (t: { id: string; command: string; cwd: string }) => unknown
+  /** Join the shared wake, including an in-flight resume, before sending input. */
+  wakeAgent?: (id: string) => Promise<PtySession | undefined>
   /** End a teammate and take its card, once the process is proved gone (index.ts · removeNode). */
   dismissTerminal: (id: string, by?: 'orch' | 'agent') => Promise<CloseOutcome>
   /**
@@ -1220,9 +1222,17 @@ function cmdListAll(deps: SocketServerDeps): string {
 export async function cmdAsk(request: CliRequest, deps: SocketServerDeps): Promise<string> {
   const [name, prompt] = request.args
   if (!name) throw new Error(`Usage: cookrew ask "Agent Name" "prompt" | cookrew ask "Agent" - <<'EOF' (brief on stdin) | cookrew ask "Agent" --raw "bytes"`)
+  if (!request.flags.raw && !prompt) throw new Error('Missing prompt')
   const target = reachCard(request, deps, name, 'terminal', 'ask') as TerminalNodeData
-  let session = deps.ptys.get(target.id)
+  // Always join the shared wake: a mirror may exist while its resume is still
+  // painting, and delivering into it then can swallow the submission.
+  let session = deps.wakeAgent ? await deps.wakeAgent(target.id) : deps.ptys.get(target.id)
   let cold = false
+  if (!session && deps.wakeAgent) {
+    const failure = startFailure(deps, target.id, false)
+    if (failure) throw new Error(`Agent '${target.name}' cannot start: ${failure.why} ${failure.fix}`)
+    throw new Error(`Agent '${target.name}' has no running terminal or is not ready; no input was sent`)
+  }
   if (!session) {
     // Cross-workspace / after reboot: the tmux session may be alive with its
     // PTY detached (workspace switch drops clients). Reattach through the
@@ -1275,10 +1285,16 @@ export async function cmdAsk(request: CliRequest, deps: SocketServerDeps): Promi
   // cannot match it. Correct by construction rather than by careful timing.
   if (request.flags['no-wait']) {
     if (!deps.dispatch) throw new Error('--no-wait needs the dispatch engine, which is not wired')
-    const result = await deps.dispatch.dispatch(target.id, { text: prompt, origin: me.id })
-    const body = result.body as { dispatchId?: string; error?: string }
+    // queue: a busy agent (answering another dispatch, or the owner typing in its
+    // box) gets the message as soon as it is free, instead of a `busy` the sender
+    // must loop on (owner 12-07: "消息要照发").
+    const result = await deps.dispatch.dispatch(target.id, { text: prompt, origin: me.id, queue: true })
+    const body = result.body as { dispatchId?: string; error?: string; queued?: boolean; position?: number }
     if (result.status !== 202 || !body.dispatchId) {
       throw new Error(body.error ?? `dispatch refused (${result.status})`)
+    }
+    if (body.queued === true) {
+      return `${body.dispatchId}\n(queued — ${target.name} is busy; it gets this as soon as it is free (#${body.position ?? 1} in line). Do not resend. Await: cookrew dispatch ${body.dispatchId})`
     }
     return `${body.dispatchId}\n(started — await it with: cookrew dispatch ${body.dispatchId})`
   }
@@ -1392,9 +1408,11 @@ function cmdDispatch(request: CliRequest, deps: SocketServerDeps): string {
     turnIndex?: number
     error?: string
     hasReply?: boolean
+    position?: number
   }
   if (record.state === 'failed' || record.state === 'interrupted') throw dispatchEndError(record, dispatchId)
   const lines = [`${record.agentName ?? dispatchId}: ${record.state}`]
+  if (record.state === 'queued') lines.push(`#${record.position ?? 1} in line, goes out when the agent is free`)
   if (record.turnIndex !== undefined) lines.push(`turn ${record.turnIndex}`)
   if (record.hasReply) lines.push('reply recorded')
   if (record.error) lines.push(record.error)
@@ -2278,7 +2296,7 @@ const ROLE_USAGE =
 /** A role as `role show` prints it: the prompt, then each skill (its body with --full). */
 export function renderRole(detail: RoleDetail, full: boolean): string {
   const { role, skills } = detail
-  const head = `${role.name} · ${role.kind}${role.lane ? ` (${role.lane})` : ''}${role.legacy ? ' · legacy, prompt only' : ''}`
+  const head = `${role.name}${role.legacy ? ' · legacy, prompt only' : ''}`
   const lines = [head, ...(role.summary ? [role.summary] : []), '', '## Prompt', role.prompt, '', `## Skills (${skills.length})`]
   for (const s of skills) {
     lines.push(`- ${s.name}: ${s.description}`)
@@ -2298,7 +2316,7 @@ export async function cmdRole(request: CliRequest, deps: SocketServerDeps): Prom
       const all = deps.roleList()
       if (all.length === 0) return "No saved roles yet. Make one from an agent's work: cookrew role make \"Agent\""
       return all
-        .map((r) => `  - "${r.name}" · ${r.kind ?? 'executor'} · ${r.skills?.length ?? 0} skill(s)${r.legacy ? ' · legacy' : ''} — ${(r.summary || r.rolePrompt).slice(0, 80)}`)
+        .map((r) => `  - "${r.name}" · ${r.skills?.length ?? 0} skill(s)${r.legacy ? ' · legacy' : ''} — ${(r.summary || r.rolePrompt).slice(0, 80)}`)
         .join('\n')
     }
     case 'show': {
@@ -2319,7 +2337,7 @@ export async function cmdRole(request: CliRequest, deps: SocketServerDeps): Prom
       }
       const saved = deps.roles.saveDraft(named)
       if (!saved.ok) throw new Error(`${saved.error}${saved.findings.length ? `\n${findingsText(saved.findings)}` : ''}`)
-      return `Saved role "${saved.role.name}" (${saved.role.kind}, ${saved.role.skills.length} skill(s))${saved.replaced ? ', replacing the one of that name' : ''}`
+      return `Saved role "${saved.role.name}" (${saved.role.skills.length} skill(s))${saved.replaced ? ', replacing the one of that name' : ''}`
     }
     case 'give': {
       if (!first || !second) throw new Error('Usage: cookrew role give "Role" "Agent"')
@@ -2349,7 +2367,7 @@ export async function cmdRole(request: CliRequest, deps: SocketServerDeps): Prom
         }
         const saved = deps.roles.saveDraft(draft)
         if (!saved.ok) throw new Error(`${saved.error}${saved.findings.length ? `\n${findingsText(saved.findings)}` : ''}`)
-        return `Saved role "${saved.role.name}" (${saved.role.kind}, ${saved.role.skills.length} skill(s))${saved.replaced ? ', replacing the one of that name' : ''}`
+        return `Saved role "${saved.role.name}" (${saved.role.skills.length} skill(s))${saved.replaced ? ', replacing the one of that name' : ''}`
       }
       if (!first || !second) {
         throw new Error('Usage: cookrew role save "Agent" "RoleName" --prompt "role instructions" (or make one from its work: cookrew role make "Agent")')

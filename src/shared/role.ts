@@ -1,8 +1,12 @@
 // SAVED ROLES v2 (owner 2026-12-06): a role is DISTILLED from an agent's own
 // record, not snapshotted from a checkpoint. It is a scrubbed prompt plus one
-// or more skills (SKILL.md, the make-skill shape) and a kind, so it can be
-// handed to any agent: dropped on one, that session takes it on; dropped on
-// empty canvas, a new agent is recruited with it.
+// or more skills (SKILL.md, the make-skill shape), so it can be handed to any
+// agent: dropped on one, that session takes it on; dropped on empty canvas, a
+// new agent is recruited with it.
+//
+// The old kind and lane (2026-12-07) are read from existing files but never
+// written, shown or used: they named a behaviour nothing enforced. The TODO
+// board keeps its own kinds, which each agent declares when it joins.
 //
 // Shared because main writes and checks it, and the native UI and the CLI
 // show and edit the same shape. Pure: no fs, no clock.
@@ -49,8 +53,6 @@ export interface RoleSource {
 /** What the distiller returns and the preview edits. Nothing on disk yet. */
 export interface RoleDraft {
   name: string
-  kind: RoleKind
-  lane?: RoleLane
   summary: string
   prompt: string
   skills: RoleSkill[]
@@ -68,7 +70,9 @@ export interface SavedRole {
   schema: typeof ROLE_SCHEMA
   id: string
   name: string
-  kind: RoleKind
+  /** @deprecated Read from a role saved before 2026-12-07; never written, shown or used. */
+  kind?: RoleKind
+  /** @deprecated As `kind`. */
   lane?: RoleLane
   summary: string
   prompt: string
@@ -98,9 +102,6 @@ export interface SessionRole {
 }
 
 export type ParseResult<T> = { ok: true; value: T } | { ok: false; error: string }
-
-const isKind = (v: unknown): v is RoleKind => typeof v === 'string' && (ROLE_KINDS as readonly string[]).includes(v)
-const isLane = (v: unknown): v is RoleLane => typeof v === 'string' && (ROLE_LANES as readonly string[]).includes(v)
 
 /**
  * kebab-case [a-z0-9-], as Agent Skills and Claude plugin names require
@@ -170,8 +171,6 @@ export function parseRoleDraft(value: unknown): ParseResult<RoleDraft> {
   if (prompt.length > ROLE_LIMITS.prompt) {
     return { ok: false, error: `The prompt is ${prompt.length} characters; a role keeps it under ${ROLE_LIMITS.prompt}` }
   }
-  const kind = isKind(v.kind) ? v.kind : 'executor'
-  const lane = kind === 'coordinator' && isLane(v.lane) ? v.lane : undefined
   const rawSkills = Array.isArray(v.skills) ? v.skills : []
   if (rawSkills.length > ROLE_LIMITS.skills) {
     return { ok: false, error: `A role carries at most ${ROLE_LIMITS.skills} skills` }
@@ -198,8 +197,6 @@ export function parseRoleDraft(value: unknown): ParseResult<RoleDraft> {
     ok: true,
     value: {
       name,
-      kind,
-      ...(lane ? { lane } : {}),
       summary: oneLine(str(v.summary), ROLE_LIMITS.summary),
       prompt,
       skills,
@@ -235,12 +232,6 @@ export function skillMdBody(text: string): string {
   return (m ? text.slice(m[0].length) : text).trim()
 }
 
-const KIND_LINE: Record<RoleKind, string> = {
-  coordinator: 'You are a coordinator: you follow the crew\'s finished work in your lane and never take the owner\'s tasks yourself.',
-  orchestrator: 'You are an orchestrator: split the work, hand pieces to teammates (or recruit one), and write the summary when every piece is done.',
-  executor: 'You are an executor: you do the work yourself.'
-}
-
 /** The file in a session copy that holds the whole role (role-session.ts). */
 export const ROLE_FILE_NAME = 'ROLE.md'
 
@@ -274,17 +265,40 @@ export function rolePointerMessage(
 }
 
 /**
+ * The first message a NEW session gets when its harness cannot carry the role
+ * on its launch line (Codex has a pointer there; Alma, OpenCode, Pi, agy and
+ * devin none): the role ITSELF — kind, lane, prompt and the skills by path —
+ * so the session starts knowing what it is instead of having to read a file
+ * before it can act. Typed into the pane, never on a launch line or in argv:
+ * the prompt text is the scrubbed one from the session copy.
+ */
+export function roleBootMessage(
+  // A saved role is its name, prompt and skills: kind and lane are gone (2026-12-07).
+  role: Pick<SavedRole, 'name' | 'prompt'>,
+  skills: readonly RoleMessageSkill[] = [],
+  roleFile?: string
+): string {
+  const lines = [
+    `[Cookrew role: ${role.name}] You are starting this session in this role. Take it on now.`,
+    '',
+    roleSystemPrompt(role, skills)
+  ]
+  if (roleFile) lines.push('', `The same role, with every skill's full file, is in ${roleFile}.`)
+  lines.push('', 'Reply with one line saying you have taken the role on, then wait for the next task.')
+  return lines.join('\n')
+}
+
+/**
  * The system prompt a NEW agent starts with when it is recruited with a role
  * (Claude --append-system-prompt-file, Codex reads the role file). Its skills
  * are loaded natively where the harness can (Claude --plugin-dir), so only
  * the index is named here when `skills` is given.
  */
 export function roleSystemPrompt(
-  role: { name: string; kind: RoleKind; lane?: RoleLane; prompt: string },
+  role: { name: string; prompt: string },
   skills: readonly RoleMessageSkill[] = []
 ): string {
-  const kindLine = `${KIND_LINE[role.kind]}${role.kind === 'coordinator' && role.lane ? ` Your lane: ${role.lane}.` : ''}`
-  const lines = [`## Your role: ${role.name}`, kindLine, '', role.prompt.trim()]
+  const lines = [`## Your role: ${role.name}`, role.prompt.trim()]
   if (skills.length > 0) {
     lines.push('', '## Skills that come with this role')
     for (const s of skills) {

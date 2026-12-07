@@ -84,7 +84,7 @@ func (s *Store) roleMake(agentID, agentName string) {
 func (s *Store) roleEdit(d *source.RoleDetail) {
 	s.rail.sheet = "" // one sheet at a time
 	draft := source.RoleDraft{
-		Name: d.Role.Name, Kind: d.Role.Kind, Lane: d.Role.Lane, Summary: d.Role.Summary, Prompt: d.Role.Prompt,
+		Name: d.Role.Name, Summary: d.Role.Summary, Prompt: d.Role.Prompt,
 		Skills: append([]source.RoleSkill(nil), d.Skills...), Source: d.Role.Source,
 	}
 	s.roles.detail = nil
@@ -220,11 +220,7 @@ func (s *Store) roleDetailView(c *ui.Context, k Ink, ww, wh float32) {
 	if d.detail != nil {
 		role = d.detail.Role
 	}
-	glyph, kind := kindMark(role.Kind)
-	sub := glyph + " " + kind
-	if role.Lane != "" {
-		sub += " · LANE " + Caps(role.Lane)
-	}
+	sub := skillCount(len(role.Skills))
 	if role.Source != nil && role.Source.Agent != "" {
 		sub += " · FROM " + Caps(role.Source.Agent)
 	}
@@ -354,35 +350,12 @@ func (s *Store) roleReviewView(c *ui.Context, k Ink, ww, wh float32) {
 	})
 }
 
-// roleDraftForm is the draft's fields: name, kind (and lane), summary, prompt, then each skill.
+// roleDraftForm is the draft's fields: name, summary, prompt, then each skill.
 func (s *Store) roleDraftForm(c *ui.Context, k Ink, rv *roleReview) {
 	d := rv.draft
 	roleLabel(c, k, "Name")
 	roleField(c, k, "role-review-name", &d.Name, "role name", "Role name")
 	findingLines(c, k, rv.findingsOn("name"))
-	roleLabel(c, k, "Kind")
-	ui.Row(c).Gap(6).Children(func() {
-		for _, kind := range []string{"coordinator", "orchestrator", "executor"} {
-			glyph, word := kindMark(kind)
-			on := d.Kind == kind
-			kk := kind
-			sheetButton(c, k, "role-kind-"+kind, glyph+" "+word, on, false, func() {
-				d.Kind = kk
-				if kk != "coordinator" {
-					d.Lane = ""
-				}
-			})
-		}
-	})
-	if d.Kind == "coordinator" {
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "LANE").Font(Mono).FontSize(9).TextColor(k.InkSoft)
-			for _, lane := range []string{"test", "release"} {
-				ll := lane
-				sheetButton(c, k, "role-lane-"+lane, Caps(lane), d.Lane == lane, false, func() { d.Lane = ll })
-			}
-		})
-	}
 	roleLabel(c, k, "Summary")
 	roleField(c, k, "role-review-summary", &d.Summary, "one line", "Summary")
 	findingLines(c, k, rv.findingsOn("summary"))

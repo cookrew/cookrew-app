@@ -31,9 +31,9 @@ func (r *cardsRig) faceRect(id string) ui.Rect {
 
 func TestRoleRailShowsPromptAndSkills(t *testing.T) {
 	r := newCardsRig(t)
-	r.see("ROLES", "QA Lead", "COORDINATOR · 1 SKILL", "Leads QA on every SHA")
-	r.click("Role QA Lead, coordinator · 1 skill")
-	r.see("◎ COORDINATOR · LANE TEST", "PROMPT", "You lead QA.", "SKILLS (1)", "qa-pass", "Use when a SHA arrives")
+	r.see("ROLES", "QA Lead", "1 SKILL", "Leads QA on every SHA")
+	r.click("Role QA Lead, 1 skill")
+	r.see("1 SKILL", "PROMPT", "You lead QA.", "SKILLS (1)", "qa-pass", "Use when a SHA arrives")
 	if r.tt.HasText("1. run the suite") {
 		t.Fatal("a skill's body showed before it was opened")
 	}
@@ -49,7 +49,7 @@ func TestRoleRailShowsPromptAndSkills(t *testing.T) {
 func TestRoleGiveToAFaceWaitsOutItsUndo(t *testing.T) {
 	shortUndo(t)
 	r := newCardsRig(t)
-	r.click("Role QA Lead, coordinator · 1 skill")
+	r.click("Role QA Lead, 1 skill")
 	r.click("GIVE TO…")
 	r.see("Tap an agent to give it “QA Lead” for this session.")
 	at := r.faceRect("rr-planner")
@@ -65,7 +65,7 @@ func TestRoleUndoGivesNothing(t *testing.T) {
 	roleUndoFor = time.Hour
 	t.Cleanup(func() { roleUndoFor = 4 * time.Second })
 	r := newCardsRig(t)
-	r.click("Role QA Lead, coordinator · 1 skill")
+	r.click("Role QA Lead, 1 skill")
 	r.click("GIVE TO…")
 	at := r.faceRect("rr-planner")
 	r.tt.ClickAt(at.X+at.W/2, at.Y+at.H/2)
@@ -81,8 +81,8 @@ func TestRoleDragOntoAFaceAndOntoEmptyCanvas(t *testing.T) {
 	roleUndoFor = time.Hour
 	t.Cleanup(func() { roleUndoFor = 4 * time.Second })
 	r := newCardsRig(t)
-	r.pump("the chip", func() bool { _, ok := r.tt.Find("Role QA Lead, coordinator · 1 skill"); return ok })
-	chip, _ := r.tt.Find("Role QA Lead, coordinator · 1 skill")
+	r.pump("the chip", func() bool { _, ok := r.tt.Find("Role QA Lead, 1 skill"); return ok })
+	chip, _ := r.tt.Find("Role QA Lead, 1 skill")
 	drag := func(x1, y1 float32) {
 		x0, y0 := chip.X+chip.W/2, chip.Y+chip.H/2
 		r.tt.Press(x0, y0)
@@ -141,7 +141,7 @@ func TestRoleSheetIsGlassInTheGlassSkin(t *testing.T) {
 	r := newCardsRig(t)
 	r.s.Skin = "glass"
 	r.tt.SetDark(true)
-	r.click("Role QA Lead, coordinator · 1 skill")
+	r.click("Role QA Lead, 1 skill")
 	r.tt.Frame()
 	const x0, y0, w = (1180 - 680) / 2, (760 - 712) / 2, 680
 	img := r.tt.Image()
@@ -171,7 +171,7 @@ func TestRoleSheetKeepsItsCardOnPaperAndPoi(t *testing.T) {
 		r := newCardsRig(t)
 		r.s.Skin = skin
 		r.tt.SetDark(skin == "poi")
-		r.click("Role QA Lead, coordinator · 1 skill")
+		r.click("Role QA Lead, 1 skill")
 		r.tt.Frame()
 		const x0, y0 = (1180 - 680) / 2, (760 - 712) / 2
 		img := r.tt.Image()
