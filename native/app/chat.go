@@ -190,7 +190,7 @@ func (s *Store) agentLeg(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, key 
 	unfolded := s.look == LookLog || m.open[key]
 	bubbleMax := w - 4 - 30 - 8 - 92
 	ui.Row(c).Width(w).Padding(0, 0, 0, 4).Gap(8).AlignItems(ui.Start).Children(func() {
-		ui.Box(c).Size(30, 30).Radius(k.R(15)).Background(k.Paper).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		k.facePlate(c, 30, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			Avatar(c, FaceOf(a.ID, a.Harness, "idle", a.Orch, "mini"), 22)
 		})
 		// .ctx-chat-bubble: 9px 12px; the fold's line and the answer 8 + 6 apart.

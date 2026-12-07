@@ -192,6 +192,16 @@ const quitEvent = (): QuitEvent => {
 
 class DaemonApp extends EventEmitter {
   /**
+   * Narrows a named pipe this daemon serves to this user alone (the CLI's pipe on
+   * Windows, socket-server.ts · claimPipe): libuv makes it with Windows' default
+   * security, and only the native app sets its DACL (core/daemon · NarrowPipe),
+   * over $shell:narrow-pipe. Asked at boot, it waits for the line (untilAsked).
+   */
+  narrowPipe(pipe: string): Promise<void> {
+    return untilAsked().then(() => askShell('$shell:narrow-pipe', [{ name: pipe }])).then(() => undefined)
+  }
+
+  /**
    * The app's own name, bundle and executable, as it answered (core/shell ·
    * Identity). The daemon's process is the runtime; System Settings lists the
    * bundle's file name, so the desk's "turn it on there" must not say Electron.
@@ -206,6 +216,19 @@ class DaemonApp extends EventEmitter {
   readonly isPackaged = packagedResources !== null
   /** update-install.ts · shellInstallsUpdates: the shell that launched this daemon installs releases. */
   readonly shellInstallsUpdates = launch.shellUpdates
+  /** windows-panes.ts · runsAsDaemon: this process is the daemon, which Electron's app never is. */
+  readonly runsAsDaemon = launch.isDaemon
+  /**
+   * windows-input.ts · windowsHandFor: this daemon's owner is the native app, which
+   * answers asks. main cannot read the launch's variables (they leave process.env as
+   * this module loads), and the ask itself is wired only after main has loaded.
+   */
+  readonly nativeShell = launch.nativeShell
+
+  /** One ask of the app's hands, as askShell: refused at once where no app answers. */
+  shellAsk(channel: string, args: readonly unknown[]): Promise<unknown> {
+    return askShell(channel, args)
+  }
   readonly commandLine = { appendSwitch: (): void => undefined, hasSwitch: (): boolean => false, getSwitchValue: (): string => '' }
   readonly dock = undefined
   private readied = false
@@ -378,6 +401,14 @@ const refreshIdentity = (): void => {
     .finally(() => {
       identAsking = false
     })
+}
+
+/** Once entry.ts has wired the app's asks (setShellAsk), 30 s at most: an ask made at boot waits for its line. */
+const untilAsked = async (): Promise<void> => {
+  for (const until = Date.now() + 30_000; (askSlot.__cookrewShellAsk ?? null) === null; ) {
+    if (!launch.nativeShell || Date.now() > until) return
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  }
 }
 
 const askShell = (channel: string, args: readonly unknown[], timeoutMs?: number): Promise<unknown> => {
@@ -857,11 +888,29 @@ export const caffeinateArgs = (type: string, pid: number): string[] =>
  */
 export const caffeinateFor = (platform: NodeJS.Platform): string | null => (platform === 'darwin' ? '/usr/bin/caffeinate' : null)
 
+/**
+ * WINDOWS HAS NO `open` AND NO caffeinate. There the app opens and keeps awake
+ * for the daemon, with the system's own calls (native/shell_open.go: ShellExecute
+ * and power requests through MyGo); the Mac's daemon runs its programs as before.
+ */
+const throughTheApp = (): boolean => process.platform === 'win32'
+
 const blockers = new Map<number, ChildProcess>()
+/** The ids the app holds a request for (Windows): started until stopped. */
+const appBlockers = new Set<number>()
 let nextBlocker = 1
 export const powerSaveBlocker = {
   start(type: string): number {
     const id = nextBlocker++
+    if (throughTheApp()) {
+      if (!launch.nativeShell) {
+        missing('powerSaveBlocker.start')
+        return id
+      }
+      appBlockers.add(id)
+      toShell('keep-awake', { id, display: type === 'prevent-display-sleep', on: true })
+      return id
+    }
     const caffeinate = caffeinateFor(process.platform)
     if (caffeinate === null) return id
     const child = spawn(caffeinate, caffeinateArgs(type, process.pid), { stdio: 'ignore' })
@@ -871,10 +920,15 @@ export const powerSaveBlocker = {
     return id
   },
   stop(id: number): void {
+    if (appBlockers.delete(id)) {
+      toShell('keep-awake', { id, on: false })
+      return
+    }
     blockers.get(id)?.kill()
     blockers.delete(id)
   },
   isStarted(id: number): boolean {
+    if (appBlockers.has(id)) return true
     const child = blockers.get(id)
     return child !== undefined && child.exitCode === null && child.signalCode === null
   }
@@ -977,18 +1031,55 @@ const openWith = (args: string[]): Promise<void> =>
     child.on('exit', (code) => (code === 0 ? resolve() : reject(new Error(`open exited ${code}`))))
   })
 
+/** Windows: the app opens it (`$shell:open`, answered once the system has), rejected as Electron's shell rejects. */
+const openByApp = (op: 'external' | 'path' | 'reveal', target: string): Promise<void> =>
+  askShell('$shell:open', [{ op, target }]).then(() => undefined)
+
 export const shell = loud('shell', {
-  openExternal: (url: string): Promise<void> => openWith([url]),
+  openExternal: (url: string): Promise<void> => (throughTheApp() ? openByApp('external', url) : openWith([url])),
   /** Electron answers an error string, empty on success. */
-  openPath: (target: string): Promise<string> => openWith([target]).then(() => '', (error: Error) => error.message),
+  openPath: (target: string): Promise<string> =>
+    (throughTheApp() ? openByApp('path', target) : openWith([target])).then(() => '', (error: Error) => error.message),
   showItemInFolder: (target: string): void => {
+    if (throughTheApp()) {
+      openByApp('reveal', target).catch((error) => console.error('[cookrewd] showing the item failed:', error))
+      return
+    }
     openWith(['-R', target]).catch((error) => console.error('[cookrewd] open -R failed:', error))
   }
 })
 
 const CLIPBOARD_TIMEOUT_MS = 2_000
+
+/**
+ * THE CLIPBOARD UNDER THE MYGO APP ON WINDOWS (W3, native/WINDOWS-W3.md):
+ * Windows has no pbcopy or pbpaste, so the app's hands do it ($shell:clipboard:
+ * MyGo's clipboard, CF_UNICODETEXT, native/deskclip). An ask is not
+ * synchronous, so what reads the machine's clipboard asks readTextAsync
+ * (use-source-electron.ts · readMachineClipboard), and readText says it cannot;
+ * a write is sent and not waited for, as Electron's writeText returns nothing.
+ * Elsewhere readTextAsync is absent and the daemon reads its own, as before.
+ */
+const appClipboard = launch.nativeShell && process.platform === 'win32'
+
+const readClipboardOfTheApp = async (): Promise<string> => {
+  try {
+    const answer = (await askShell('$shell:clipboard', [{ op: 'read' }])) as { text?: unknown } | null
+    return typeof answer?.text === 'string' ? answer.text : ''
+  } catch (error) {
+    console.error('[cookrewd] the app could not read the clipboard:', error)
+    return ''
+  }
+}
+
 export const clipboard = loud('clipboard', {
+  /** Not Electron's: the clipboard's text asked of the app, where only the app can read it (Windows). */
+  readTextAsync: appClipboard ? readClipboardOfTheApp : undefined,
   readText: (): string => {
+    if (appClipboard) {
+      missing('clipboard.readText on Windows (clipboard.readTextAsync asks the app)')
+      return ''
+    }
     try {
       return execFileSync('/usr/bin/pbpaste', { encoding: 'utf8', timeout: CLIPBOARD_TIMEOUT_MS })
     } catch (error) {
@@ -997,6 +1088,10 @@ export const clipboard = loud('clipboard', {
     }
   },
   writeText: (text: string): void => {
+    if (appClipboard) {
+      askShell('$shell:clipboard', [{ op: 'write', text: String(text) }]).catch((error) => console.error('[cookrewd] the app could not write the clipboard:', error))
+      return
+    }
     try {
       execFileSync('/usr/bin/pbcopy', { input: text, timeout: CLIPBOARD_TIMEOUT_MS })
     } catch (error) {

@@ -205,7 +205,7 @@ func TestWindowLookIsOpaqueEverywhereButGlass(t *testing.T) {
 		}
 	}
 	poi := WindowLookFor("poi")
-	if poi.Background != "light-dark(#d4ccb8, #050505)" {
+	if poi.Background != "light-dark(#d8cfb9, #171611)" {
 		t.Errorf("POI's fallback is %q, not its paper by day and the monitor by night", poi.Background)
 	}
 	glass := WindowLookFor("glass")

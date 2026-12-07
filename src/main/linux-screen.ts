@@ -48,7 +48,7 @@ export function linuxScreenRefusal(env: LinuxEnv): string | null {
 }
 
 /** The display an address names: the primary by id (else the first), or the nth; null when there is no such one. */
-function pickDisplay<T extends { displayId: string }>(displays: readonly T[], name: string, primaryId: string | null): T | null {
+export function pickDisplay<T extends { displayId: string }>(displays: readonly T[], name: string, primaryId: string | null): T | null {
   if (name === 'main') return displays.find((d) => d.displayId === primaryId) ?? displays[0] ?? null
   return displays[Number(name) - 1] ?? null
 }
@@ -75,7 +75,7 @@ export interface LinuxScreenDeps {
   /** Where that display sits on the X screen, in pixels; null when it has gone. */
   area(shown: ShownDisplay): DisplayArea | null
   hand: LinuxHand
-  readClipboard?: () => string
+  readClipboard?: () => string | Promise<string>
 }
 
 interface Shown extends ShownDisplay {
@@ -85,7 +85,7 @@ interface Shown extends ShownDisplay {
 
 export class LinuxScreenDevice implements PixelDevice {
   readonly remote: RemoteGate
-  readonly readClipboard?: () => string
+  readonly readClipboard?: () => string | Promise<string>
   /** The display the last frame was of, at that frame's size: what a point is a ratio of. */
   private shown: Shown | null = null
   private wheel: WheelCarry = NO_WHEEL
@@ -193,7 +193,7 @@ async function windowRows(deps: LinuxSourceDeps): Promise<{ readonly windows: Us
   return { windows: windows.map((w, i) => windowRow(w, thumbs[i] ?? null)) }
 }
 
-const screenRow = (grabbed: GrabbedSource, name: string): UseSource => ({
+export const screenRow = (grabbed: GrabbedSource, name: string): UseSource => ({
   id: `screen:${name}`,
   kind: 'screen',
   title: name === 'main' ? 'Main display' : `Display ${name}`,

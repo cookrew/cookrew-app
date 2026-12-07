@@ -43,6 +43,12 @@ export function bundledResources(entry: string, platform: NodeJS.Platform = proc
   const posix = entry.split(path.sep).join('/')
   const match = /^(.*\.app\/Contents\/Resources)\/app(?:\.asar)?\/out\/daemon\/index\.js$/.exec(posix)
   if (match) return match[1]
+  // Windows under MyGo (native/WINDOWS.md): Cookrew.exe and cookrewd.exe beside
+  // electron-builder's resources folder, the app unpacked in it (or app.asar).
+  if (platform === 'win32') {
+    const win = /^(.*\/resources)\/app(?:\.asar)?\/out\/daemon\/index\.js$/i.exec(posix)
+    return win ? win[1].split('/').join(path.sep) : null
+  }
   if (platform !== 'linux') return null
   const folder = /^(.*)\/resources\/app\/out\/daemon\/index\.js$/.exec(posix)
   // A file, as native/core/daemon · linuxBundleOf asks: a folder by that name is no runtime.
@@ -51,12 +57,13 @@ export function bundledResources(entry: string, platform: NodeJS.Platform = proc
 }
 
 /**
- * The live app's userData, which only the bundle's own daemon may use: Electron's
- * appData and package.json's name — ~/Library/Application Support/cookrew on the
- * Mac, $XDG_CONFIG_HOME/cookrew (~/.config/cookrew) on Linux, as Electron reads XDG.
+ * The live app's userData, which only the bundle's own daemon may use: where Electron
+ * kept it — ~/Library/Application Support/cookrew on the Mac, %APPDATA%\Cookrew on
+ * Windows (its productName; Windows does not tell case apart), $XDG_CONFIG_HOME/cookrew
+ * (~/.config/cookrew) on Linux, as Electron reads XDG.
  */
 export function liveUserDataOf(platform: NodeJS.Platform, home: string, env: Readonly<Record<string, string | undefined>>): string {
-  // Every system but Linux keeps the Mac's answer, as before Linux had a build of its own.
+  if (platform === 'win32') return path.win32.join(env.APPDATA ?? path.win32.join(home, 'AppData', 'Roaming'), 'Cookrew')
   if (platform !== 'linux') return path.join(home, 'Library', 'Application Support', 'cookrew')
   const config = env.XDG_CONFIG_HOME && path.isAbsolute(env.XDG_CONFIG_HOME) ? env.XDG_CONFIG_HOME : path.join(home, '.config')
   return path.join(config, 'cookrew')
@@ -82,7 +89,7 @@ export function isolationProblems(input: IsolationInput): readonly string[] {
   }
   if (env.COOKREWD_ALLOW_HERDR !== '1') {
     const reachable = (env.PATH ?? '')
-      .split(':')
+      .split(path.delimiter)
       .filter((dir) => dir.length > 0)
       .map((dir) => path.join(dir, 'herdr'))
       .filter((file) => exists(file))

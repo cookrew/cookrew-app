@@ -37,7 +37,7 @@ func (s *Store) p2BigThumb(c *ui.Context, k Ink, t thing) ui.Element {
 				p.FillPath(new(ui.Path).MoveTo(r.X, r.Y).LineTo(r.X+r.W, r.Y+r.H).LineTo(r.X, r.Y+r.H).Close(), k.Hair2)
 			})
 		} else {
-			tint := tintOf(t.ID)
+			tint := k.tintFill(t.ID)
 			host := t.Title
 			if t.Host != nil && *t.Host != "" {
 				host = *t.Host
@@ -46,7 +46,7 @@ func (s *Store) p2BigThumb(c *ui.Context, k Ink, t thing) ui.Element {
 				ui.Row(c).Height(20).Padding(0, 0, 0, 8).Gap(6).AlignItems(ui.Center).Background(k.Paper2).
 					BorderWidth(0, 0, 1, 0).BorderColor(k.Hair).Children(func() {
 					ui.Box(c).Size(12, 12).Radius(k.R(6)).Background(tint).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-						ui.Text(c, itemInitial(t.Title)).Font(Mono).FontSize(7).FontWeight(600).LineHeight(1).TextColor(k.Card)
+						ui.Text(c, itemInitial(t.Title)).Font(Mono).FontSize(7).FontWeight(600).LineHeight(1).TextColor(k.onTint(t.ID))
 					})
 					ui.Text(c, host).Font(Mono).FontSize(9.5).LineHeight(1).TextColor(k.InkSoft).NoWrap()
 				})

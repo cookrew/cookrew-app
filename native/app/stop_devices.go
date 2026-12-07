@@ -183,8 +183,8 @@ func (s *Store) machineScreen(c *ui.Context, k Ink, m *Machine, u func(float64) 
 					Label("Open " + ws.Name).Cursor(ui.CursorPointer).Children(func() {
 					ui.Text(c, ws.Name).Font(k.face()).FontSize(u(15)).FontWeight(600).TextColor(k.Ink).NoWrap()
 					if waiting > 0 {
-						ui.Text(c, fmt.Sprint(waiting)).Font(Mono).FontSize(u(11)).FontWeight(600).TextColor(k.Card).
-							Size(u(18), u(18)).TextAlign(ui.Center).LineHeight(1.6).Radius(k.R(u(9))).Background(k.Wait)
+						ui.Text(c, fmt.Sprint(waiting)).Font(Mono).FontSize(u(11)).FontWeight(600).TextColor(k.OnWait).
+							Size(u(18), u(18)).TextAlign(ui.Center).LineHeight(1.6).Radius(k.R(u(9))).Background(k.WaitFill)
 					}
 				})
 				wsID, mid, local := ws.ID, m.ID, m.Local

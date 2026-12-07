@@ -342,3 +342,61 @@ func TestAskIdentity(t *testing.T) {
 		t.Fatalf("identity %+v", m)
 	}
 }
+
+// clipNative is a Native with a clipboard (core/shell · Clipboard).
+type clipNative struct {
+	fakeNative
+	text   string
+	writes []string
+	fail   error
+}
+
+func (c *clipNative) ClipboardText() (string, error) { return c.text, c.fail }
+func (c *clipNative) SetClipboardText(text string) error {
+	if c.fail != nil {
+		return c.fail
+	}
+	c.writes = append(c.writes, text)
+	c.text = text
+	return nil
+}
+
+// The daemon's clipboard on Windows is the app's (W3): a read answers the
+// text, Chinese whole; a write puts exactly its text there; an app without a
+// clipboard, a write without text and an unknown op are refused, not guessed.
+func TestAskClipboard(t *testing.T) {
+	c := &clipNative{text: "剪贴板：你好 𠀀"}
+	b := &Bridge{Native: c}
+	got, err := b.Ask("$shell:clipboard", []any{map[string]any{"op": "read"}})
+	if err != nil || !reflect.DeepEqual(got, map[string]any{"text": "剪贴板：你好 𠀀"}) {
+		t.Fatalf("read: %v %v", got, err)
+	}
+	got, err = b.Ask("$shell:clipboard", []any{map[string]any{"op": "write", "text": "写入：世界\r\n"}})
+	if err != nil || !reflect.DeepEqual(got, map[string]any{}) || !reflect.DeepEqual(c.writes, []string{"写入：世界\r\n"}) {
+		t.Fatalf("write: %v %v %q", got, err, c.writes)
+	}
+	// An empty text is a text: Electron's writeText('') empties the clipboard.
+	if _, err := b.Ask("$shell:clipboard", []any{map[string]any{"op": "write", "text": ""}}); err != nil || c.text != "" {
+		t.Fatalf("write empty: %v %q", err, c.text)
+	}
+	for _, args := range [][]any{
+		{map[string]any{"op": "write"}},
+		{map[string]any{"op": "write", "text": 3.0}},
+		{map[string]any{"op": "clear"}},
+		{},
+	} {
+		if _, err := b.Ask("$shell:clipboard", args); err == nil {
+			t.Errorf("%v: answered", args)
+		}
+	}
+	if len(c.writes) != 2 {
+		t.Fatalf("a refused ask wrote: %q", c.writes)
+	}
+	c.fail = errors.New("the clipboard is busy")
+	if _, err := b.Ask("$shell:clipboard", []any{map[string]any{"op": "read"}}); err == nil {
+		t.Fatal("a failed read answered")
+	}
+	if _, err := (&Bridge{Native: &fakeNative{}}).Ask("$shell:clipboard", []any{map[string]any{"op": "read"}}); err == nil {
+		t.Fatal("an app without a clipboard answered")
+	}
+}

@@ -103,7 +103,9 @@ func (k Ink) marks() bool { return k.VI != nil && k.VI.Chrome.Focus == "marks" }
 func (k Ink) monoLabels() bool { return k.VI != nil && k.VI.Type.Label == "mono-upper" }
 
 // darkStrip is the machine's status line: a dark band, not a paper card.
-func (k Ink) darkStrip() bool { return k.VI != nil && k.VI.Chrome.Strip == "dark" }
+func (k Ink) darkStrip() bool {
+	return k.VI != nil && k.VI.Chrome.Strip == "dark" && !k.machineBar()
+}
 
 // stripBG is the status strip's band: the machine's dark panel in both schemes
 // (by day the ink, at night the monitor's raised black, never the light night ink).
@@ -122,6 +124,11 @@ func (k Ink) stripInk() ui.Color {
 // On a dark strip the lit stop is the theme's one accent (Gold under its on-gold ink).
 func (k Ink) stopColors(lit bool) (bg, fg ui.Color) {
 	switch {
+	case k.machineBar() && lit:
+		bg, fg, _ := k.litBlock()
+		return bg, fg
+	case k.machineBar():
+		return ui.Transparent, k.InkSoft
 	case k.darkStrip() && lit:
 		return k.Gold, k.OnGold
 	case k.darkStrip():

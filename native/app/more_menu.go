@@ -64,7 +64,7 @@ func (s *Store) workspaceMoreMenu(c *ui.Context, k Ink, w, h float32) {
 	width := min(max(250, 48+sh.moreWidest), w-16)
 	sh.moreWidest = 0
 	ui.Box(c).Absolute().Left(0).Top(0).Size(w, h).ZIndex(100).OnClick(func() { s.moreOpen = false }).Children(func() {
-		menu := ui.Column(c).Absolute().Top(44).Right(16).Width(width).Padding(4).Background(k.Card).Radius(k.R(12)).
+		menu := ui.Column(c).Absolute().Top(44).Right(16+s.p7Bar()).Width(width).Padding(4).Background(k.Card).Radius(k.R(12)).
 			Border(1, k.Hair2).Shadow(0, 10, 28, 0, k.shadow(k.Shadow))
 		k.Panel(menu, "menu").OnClick(func() {}).Children(func() {
 			busy, total := s.moreCounts()

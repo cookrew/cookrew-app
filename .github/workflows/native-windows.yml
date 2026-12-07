@@ -1,0 +1,416 @@
+name: Native (Windows)
+
+# THE MyGo APP ON WINDOWS (native/WINDOWS.md, the W track), on every push to a
+# wip/win/** branch — each W lane merges origin/wip/win/base (the track's shared
+# base, P9 keeps it) and pushes its own (git push origin HEAD:wip/win/p5) — or on
+# a dispatch:
+#
+#   desktop  what every lane tests by: does a window open on the runner's desktop,
+#            and does MyGo draw it with no GPU (WARP)? A MyGo example drawn by MyGo
+#            itself, pictured from the screen. Needs nothing of this repository.
+#   build    go vet; the app for windows/amd64 and windows/arm64 (go tool mygo build)
+#   vitest   every *.win32.test.ts, on a VM of its own
+#   test     native's go test, on windows-2022
+#   e2e      a real cookrewd on Node 24.19.0 win-x64 (the owner pipe, the job, a
+#            terminal round trip), then the app on the desktop with its daemon,
+#            driven through a terminal round trip and pictured
+#
+# Pictures, drive logs and the app's own logs are artifacts. No secrets: nothing
+# here signs, publishes or signs in.
+
+on:
+  push:
+    branches: ['wip/win/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: 24.19.0
+
+jobs:
+  desktop:
+    name: Desktop (a window, drawn without a GPU)
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: native/go.mod
+          cache-dependency-path: native/go.sum
+      - name: Build MyGo's counter-native (native UI, no WebView2)
+        working-directory: native
+        shell: bash
+        run: go build -ldflags=-H=windowsgui -o "$RUNNER_TEMP/desktop/counter.exe" github.com/egoist/mygo/examples/counter-native
+      - name: Open it, and picture the screen
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = Join-Path $env:RUNNER_TEMP 'desktop'
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          Add-Type -TypeDefinition @'
+          using System;
+          using System.Runtime.InteropServices;
+          public static class W1Win {
+            [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
+            [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+            [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+          }
+          '@
+          function Shoot([string]$file) {
+            $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $bmp.Save($file, [System.Drawing.Imaging.ImageFormat]::Png)
+            $g.Dispose(); $bmp.Dispose()
+          }
+          function Colours([string]$file, $r) {
+            $bmp = [System.Drawing.Bitmap]::FromFile($file)
+            $seen = @{}
+            for ($y = [Math]::Max(0, $r.Top); $y -lt [Math]::Min($bmp.Height, $r.Bottom); $y += 3) {
+              for ($x = [Math]::Max(0, $r.Left); $x -lt [Math]::Min($bmp.Width, $r.Right); $x += 3) { $seen[$bmp.GetPixel($x, $y).ToArgb()] = 1 }
+            }
+            $bmp.Dispose()
+            return $seen.Count
+          }
+          $p = Start-Process (Join-Path $out 'counter.exe') -PassThru -RedirectStandardOutput "$out\counter.stdout.txt" -RedirectStandardError "$out\counter.stderr.txt"
+          $h = [IntPtr]::Zero
+          for ($i = 0; $i -lt 60 -and $h -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 500; $p.Refresh(); $h = $p.MainWindowHandle }
+          Start-Sleep -Seconds 3
+          Shoot "$out\desktop.png"
+          $r = New-Object W1Win+RECT
+          $visible = ($h -ne [IntPtr]::Zero) -and [W1Win]::IsWindowVisible($h) -and [W1Win]::GetWindowRect($h, [ref]$r)
+          $colours = if ($visible) { Colours "$out\desktop.png" $r } else { 0 }
+          $screen = [System.Windows.Forms.SystemInformation]::VirtualScreen
+          $facts = @(
+            "screen: $($screen.Width)x$($screen.Height)",
+            "session: $((Get-Process -Id $PID).SessionId), interactive: $([Environment]::UserInteractive)",
+            "display adapters: $((Get-CimInstance Win32_VideoController | ForEach-Object Name) -join ', ')",
+            "window: handle $h, visible $visible, at ($($r.Left),$($r.Top))-($($r.Right),$($r.Bottom)), '$($p.MainWindowTitle)'",
+            "colours inside the window: $colours",
+            "MyGo said: $((Get-Content "$out\counter.stderr.txt" -ErrorAction SilentlyContinue) -join ' | ')"
+          )
+          $facts | Tee-Object "$out\facts.txt"
+          "### Desktop`n" + (($facts | ForEach-Object { "- $_" }) -join "`n") | Out-File -Append $env:GITHUB_STEP_SUMMARY
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          if (-not $visible) { throw 'no visible window on the runner desktop' }
+          if ($colours -lt 3) { throw "the window is blank on screen ($colours colours): MyGo did not draw it" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop
+          path: ${{ runner.temp }}/desktop/*.*
+          if-no-files-found: ignore
+          retention-days: 14
+
+  build:
+    name: Build (windows/amd64, windows/arm64)
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: native/go.mod
+          cache-dependency-path: native/go.sum
+      - name: go vet
+        working-directory: native
+        run: go vet ./...
+      - name: Build the app (the installer is W6's)
+        working-directory: native
+        shell: bash
+        run: |
+          for arch in amd64 arm64; do
+            go tool mygo build -platform "windows/$arch" -skip-installer -skip-build-command -o "$RUNNER_TEMP/app"
+          done
+          ls -la "$RUNNER_TEMP"/app/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cookrew-windows-app
+          path: ${{ runner.temp }}/app
+          retention-days: 7
+
+  # The tests only Windows can run (real ConPTY, PowerShell's execution
+  # policies…), found by name: vitest filters its files by a substring of the
+  # path, so a new *.win32.test.ts runs here with no edit to this file, and none
+  # found is a failure (exit 1), never a quiet skip. A job of its own: these tests
+  # change the machine (the user's execution policy, for one), and a VM of their
+  # own keeps that from every other answer.
+  vitest:
+    name: Vitest *.win32.test.ts (windows-2022)
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          architecture: x64
+          cache: npm
+      - name: npm ci
+        run: npm ci --ignore-scripts
+      - name: vitest (*.win32.test.ts)
+        run: npx vitest run .win32.test
+
+  test:
+    name: Go tests (windows-2022)
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: native/go.mod
+          cache-dependency-path: native/go.sum
+      # Some tests run node: a stand-in daemon (core/daemon), and the oracles, which
+      # run the renderer's own code (tsx and the rest of node_modules).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          architecture: x64
+          cache: npm
+      - name: npm ci
+        run: npm ci --ignore-scripts
+      - name: go test
+        working-directory: native
+        shell: bash
+        run: |
+          set -o pipefail
+          go test -count=1 -timeout 40m ./... 2>&1 | tee "$RUNNER_TEMP/go-test.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: go-test
+          path: ${{ runner.temp }}/go-test.txt
+          if-no-files-found: ignore
+          retention-days: 14
+
+  e2e:
+    name: A real cookrewd, and the app on the desktop
+    needs: build
+    runs-on: windows-2022
+    timeout-minutes: 40
+    env:
+      COOKREW_NATIVE_E2E: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: native/go.mod
+          cache-dependency-path: native/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          architecture: x64
+          cache: npm
+      # No install scripts: no Electron to download or rebuild for. The daemon runs on
+      # this Node, and node-pty's win32-x64 prebuild (N-API) is in its package.
+      - name: npm ci
+        run: npm ci --ignore-scripts
+      - name: Build cookrewd
+        run: npm run daemon:build
+      - name: The owner pipe, the job, and a terminal round trip on a real cookrewd
+        working-directory: native
+        shell: pwsh
+        run: |
+          $env:COOKREW_E2E_RUNTIME = (Get-Command node).Source
+          node --version
+          go test -count=1 -v -timeout 15m -run 'TestOwnerPipe|TestDaemonDiesWithTheApp|TestLeftoversEndWithTheDaemon|TestLaunchInvokeStop|TestWindowsCookrewd' ./core/daemon
+      - uses: actions/download-artifact@v4
+        with:
+          name: cookrew-windows-app
+          path: ${{ runner.temp }}/app
+      - name: The app with its daemon on the desktop, a terminal round trip, pictured
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = Join-Path $env:RUNNER_TEMP 'app-run'
+          $sandbox = Join-Path $env:RUNNER_TEMP 'cw'
+          New-Item -ItemType Directory -Force $out, $sandbox | Out-Null
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          function Shoot([string]$file) {
+            $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $bmp.Save($file, [System.Drawing.Imaging.ImageFormat]::Png)
+            $g.Dispose(); $bmp.Dispose()
+          }
+          # The hooks: named events for this process (native/hooks_windows.go).
+          function Hook([string]$name) { [System.Threading.EventWaitHandle]::OpenExisting("Local\cookrew-$name-$($p.Id)").Set() | Out-Null }
+          $env:COOKREW_E2E_RUNTIME = (Get-Command node).Source
+          $env:MYGO_SINGLE_INSTANCE = '1'
+          $exe = Join-Path $env:RUNNER_TEMP 'app\windows-amd64\Cookrew.exe'
+          $p = Start-Process $exe -PassThru -ArgumentList '-sandbox', $sandbox, '-repo', $env:GITHUB_WORKSPACE, '-port', '18651', '-remote-debugging-port', '9339' -RedirectStandardOutput "$out\app.stdout.txt" -RedirectStandardError "$out\app.stderr.txt"
+          $state = $null
+          for ($i = 0; $i -lt 120; $i++) {
+            Start-Sleep -Seconds 1
+            if ($p.HasExited) { throw "the app exited ($($p.ExitCode))" }
+            try { $state = Invoke-RestMethod -TimeoutSec 3 http://127.0.0.1:9339/debug/state } catch { continue }
+            if ($state.ui -eq 'ok' -and $state.screen -in @('first-run', 'app')) { break }
+          }
+          "debug/state: $($state | ConvertTo-Json -Compress)" | Tee-Object "$out\facts.txt"
+          Shoot "$out\01-desktop-up.png"
+          Hook shot
+          # A Shell card (PowerShell on ConPTY: windows-panes.ts), opened live; a line
+          # typed that only a shell turns into pty-42.
+          [System.IO.File]::WriteAllText("$sandbox\drive.txt", "away`nshell W1 round trip`nsleep 8`ntype Write-Output ('pty-' + (40+2))`nenter`nwait pty-42`n")
+          Hook drive
+          for ($i = 0; $i -lt 90 -and -not (Test-Path "$sandbox\drive.log"); $i++) { Start-Sleep -Seconds 1 }
+          Start-Sleep -Seconds 1
+          Hook shot
+          Start-Sleep -Seconds 2
+          Shoot "$out\02-desktop-terminal.png"
+          $log = if (Test-Path "$sandbox\drive.log") { Get-Content -Raw "$sandbox\drive.log" } else { '(no drive.log)' }
+          "drive.log:`n$log" | Tee-Object -Append "$out\facts.txt"
+          # The app crashes (TerminateProcess): its job ends the daemon and its shells.
+          $kids = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($p.Id)" | ForEach-Object ProcessId)
+          "the app's children: $($kids -join ', ')" | Tee-Object -Append "$out\facts.txt"
+          Stop-Process -Id $p.Id -Force
+          Start-Sleep -Seconds 5
+          $left = @($kids | Where-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue })
+          "left running after the app was killed: $($left -join ', ')" | Tee-Object -Append "$out\facts.txt"
+          Copy-Item -Recurse -Force "$sandbox\shots" "$out\shots" -ErrorAction SilentlyContinue
+          Copy-Item -Force "$sandbox\drive.txt", "$sandbox\drive.log" $out -ErrorAction SilentlyContinue
+          $fence = '```'
+          "### The app on the desktop`n$fence`n$(Get-Content -Raw "$out\facts.txt")`n$fence" | Out-File -Append $env:GITHUB_STEP_SUMMARY
+          if ($log -notmatch "wait pty-42`tseen") { throw 'no terminal round trip in the app' }
+          if ($kids.Count -eq 0) { throw 'the app started no daemon' }
+          if ($left.Count -gt 0) { throw "the app's daemon outlived it: $($left -join ', ')" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: app-run
+          path: ${{ runner.temp }}/app-run
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # THE INSTALLER PEOPLE GET (W6, 0.8.0): `npm run dist:win` — electron-builder's NSIS
+  # installer with the MyGo app grafted in (scripts/mygo-graft-windows.cjs) — checked as a
+  # folder, then installed over the last Electron release the way electron-updater installs
+  # an update (`--updated /S`), started as the app in use, driven through a terminal round
+  # trip, pictured, and uninstalled.
+  package:
+    name: The installer (Electron 0.7.x → MyGo, run, uninstall)
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: native/go.mod
+          cache-dependency-path: native/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: npm ci
+        run: npm ci
+      - name: Build the installer (npm run dist:win)
+        run: npm run dist:win -- --x64 --publish never
+      - name: The folder is the MyGo app (and cookrewd.exe runs, and loads node-pty)
+        shell: bash
+        run: node scripts/check-mygo-windows.mjs release/win-unpacked --arch x64 --version "$(node -p "require('./package.json').version")"
+      - name: Over the last Electron release, run, picture, uninstall
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = Join-Path $env:RUNNER_TEMP 'package-run'
+          $dl = Join-Path $env:RUNNER_TEMP 'electron'
+          New-Item -ItemType Directory -Force $out, $dl | Out-Null
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          function Shoot([string]$file) {
+            $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $bmp.Save($file, [System.Drawing.Imaging.ImageFormat]::Png)
+            $g.Dispose(); $bmp.Dispose()
+          }
+          function Say([string]$line) { $line | Tee-Object -Append "$out\facts.txt" }
+          $version = node -p "require('./package.json').version"
+          $root = Join-Path $env:LOCALAPPDATA 'Programs\cookrew'
+          # 1. The last Electron release, installed per user as people have it.
+          $last = gh release view -R $env:GITHUB_REPOSITORY --json tagName --jq .tagName
+          gh release download $last -R $env:GITHUB_REPOSITORY -p 'Cookrew-*-windows-preview-x64.exe' -D $dl
+          $old = Get-ChildItem $dl -Filter '*.exe' | Select-Object -First 1
+          Say "electron release: $last ($($old.Name))"
+          Start-Process $old.FullName -ArgumentList '/S', '/currentuser' -Wait
+          $exe = Get-ChildItem $root -Filter 'Cookrew.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $exe) { $root = Join-Path $env:ProgramFiles 'Cookrew'; $exe = Get-Item (Join-Path $root 'Cookrew.exe') }
+          Say "installed Electron at $($exe.FullName), $([Math]::Round($exe.Length / 1MB)) MB"
+          if (Test-Path (Join-Path $root 'cookrewd.exe')) { throw 'the Electron release already has cookrewd.exe?' }
+          # 2. The MyGo installer over it, as electron-updater runs an update.
+          $new = Get-ChildItem release -Filter "Cookrew-$version-windows-preview-x64.exe" | Select-Object -First 1
+          if (-not $new) { throw "no Cookrew-$version-windows-preview-x64.exe in release\" }
+          Start-Process $new.FullName -ArgumentList '--updated', '/S', '/currentuser' -Wait
+          foreach ($f in 'Cookrew.exe', 'cookrewd.exe', 'ghostty-vt.dll', 'resources\app\out\daemon\index.js') {
+            if (-not (Test-Path (Join-Path $root $f))) { throw "after the update $f is missing from $root" }
+          }
+          if (Test-Path (Join-Path $root 'resources.pak')) { throw "Electron's files are still in $root after the update" }
+          Say "updated in place: $root holds the MyGo app ($(((Get-ChildItem -Recurse $root | Measure-Object Length -Sum).Sum / 1MB).ToString('0')) MB)"
+          # 3. The installed app, as the app in use: its daemon answers, it says its version, it draws.
+          $hooks = Join-Path $env:RUNNER_TEMP 'hooks'
+          New-Item -ItemType Directory -Force $hooks | Out-Null
+          $env:COOKREW_TEST_HOOKS = $hooks
+          $p = Start-Process (Join-Path $root 'Cookrew.exe') -PassThru -ArgumentList '--remote-debugging-port=9339' -RedirectStandardOutput "$out\app.stdout.txt" -RedirectStandardError "$out\app.stderr.txt"
+          function Hook([string]$name) { [System.Threading.EventWaitHandle]::OpenExisting("Local\cookrew-$name-$($p.Id)").Set() | Out-Null }
+          $state = $null
+          for ($i = 0; $i -lt 120; $i++) {
+            Start-Sleep -Seconds 1
+            if ($p.HasExited) { throw "the app exited ($($p.ExitCode))" }
+            try { $state = Invoke-RestMethod -TimeoutSec 3 http://127.0.0.1:9339/debug/state } catch { continue }
+            if ($state.ui -eq 'ok' -and $state.screen -in @('first-run', 'app')) { break }
+          }
+          Say "debug/state: $($state | ConvertTo-Json -Compress)"
+          $daemon = try { (Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 http://127.0.0.1:8639/).StatusCode } catch { "no answer: $($_.Exception.Message)" }
+          Say "cookrewd on :8639: $daemon"
+          Shoot "$out\01-installed-app.png"
+          [System.IO.File]::WriteAllText("$hooks\drive.txt", "away`nshell Install round trip`nsleep 8`ntype Write-Output ('pty-' + (40+2))`nenter`nwait pty-42`n")
+          Hook drive
+          for ($i = 0; $i -lt 90 -and -not (Test-Path "$hooks\drive.log"); $i++) { Start-Sleep -Seconds 1 }
+          Start-Sleep -Seconds 2
+          Shoot "$out\02-installed-terminal.png"
+          $log = if (Test-Path "$hooks\drive.log") { Get-Content -Raw "$hooks\drive.log" } else { '(no drive.log)' }
+          Say "drive.log:`n$log"
+          $schemes = @('cookrew', 'cookrew-machine' | ForEach-Object { "$_ -> $((Get-ItemProperty "HKCU:\Software\Classes\$_\shell\open\command" -ErrorAction SilentlyContinue).'(default)')" })
+          Say "schemes claimed: $($schemes -join '; ')"
+          Stop-Process -Id $p.Id -Force
+          Start-Sleep -Seconds 5
+          # 4. Uninstalled: the folder goes, and the keys that named this install.
+          $un = Get-ChildItem $root -Filter 'Uninstall*.exe' | Select-Object -First 1
+          Start-Process $un.FullName -ArgumentList '/S', '/currentuser' -Wait
+          Start-Sleep -Seconds 3
+          $leftKeys = @('cookrew', 'cookrew-machine' | Where-Object { Test-Path "HKCU:\Software\Classes\$_" })
+          Say "after uninstall: folder $(if (Test-Path (Join-Path $root 'Cookrew.exe')) { 'STILL THERE' } else { 'gone' }), scheme keys left: $($leftKeys -join ', ')"
+          $fence = '```'
+          "### The installer`n$fence`n$(Get-Content -Raw "$out\facts.txt")`n$fence" | Out-File -Append $env:GITHUB_STEP_SUMMARY
+          if ($state.version -ne $version) { throw "the installed app says version '$($state.version)', not $version" }
+          if ($state.ui -ne 'ok') { throw 'the installed app did not answer as drawn' }
+          if ($daemon -ne 200) { throw 'the installed app started no daemon on :8639' }
+          if ($log -notmatch "wait pty-42`tseen") { throw 'no terminal round trip in the installed app' }
+          if ($leftKeys.Count -gt 0) { throw "the uninstaller left $($leftKeys -join ', ')" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: package-run
+          path: ${{ runner.temp }}/package-run
+          if-no-files-found: ignore
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cookrew-windows-installer
+          path: release/*.exe
+          compression-level: 0
+          if-no-files-found: ignore
+          retention-days: 14

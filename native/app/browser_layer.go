@@ -191,7 +191,7 @@ func (s *Store) browserPage(c *ui.Context, k Ink, t thing, card Card, w, h float
 		if b.editing {
 			dotGap = 4 // the field's (measured at 47): on the dot, since a growing field's margin overflows the row
 		}
-		ui.Box(c).Size(8, 8).Radius(k.R(4)).Background(tintOf(t.ID)).Border(1.5, k.Rule).Margin(0, dotGap, 0, 0)
+		ui.Box(c).Size(8, 8).Radius(k.R(4)).Background(k.tintFill(t.ID)).Border(1.5, k.Rule).Margin(0, dotGap, 0, 0)
 		if b.editing {
 			// styles.css · .browser-address(:focus): 10.5px mono in ink, 3 8 in, a 1.5px amber-deep line,
 			// 6 round in the sheet (full-views.css); 2 more after the dot, as the plate. The line is 1 here: MyGo

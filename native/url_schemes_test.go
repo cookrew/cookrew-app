@@ -45,3 +45,25 @@ func TestOnlyTheAppInUseClaimsTheSchemes(t *testing.T) {
 		}
 	}
 }
+
+// A second launch's link is heard once. Windows starts the app again with the
+// link as its argument, and MyGo hands it to OnOpenURL and the launch to
+// OnSecondInstance, both: where OnOpenURL listens, main hears the launch
+// without the link (else index.ts · 'second-instance' would act on it again).
+func TestASecondLaunchsLinkIsHeardOnce(t *testing.T) {
+	exe := `C:\Program Files\Cookrew\Cookrew.exe`
+	args := []string{exe, "--flag", "cookrew://pair?code=中文", "COOKREW-MACHINE://m1/api", "cookrewish://x", "C:\\file.txt"}
+	if got := secondInstanceArgs(args, true); !slices.Equal(got, []string{exe, "--flag", "cookrewish://x", "C:\\file.txt"}) {
+		t.Fatalf("installed: main hears %q", got)
+	}
+	// A checkout's run has no OnOpenURL: main reads the link out of the launch, as Electron's did.
+	if got := secondInstanceArgs(args, false); !slices.Equal(got, args) {
+		t.Fatalf("checkout: main hears %q", got)
+	}
+	if got := launchLink([]string{"-sandbox", "/tmp/x", "cookrew://a", "cookrew://b"}); got != "cookrew://a" {
+		t.Fatalf("launch link %q", got)
+	}
+	if got := launchLink([]string{"cookrew-machine://m1"}); got != "" {
+		t.Fatalf("a machine link is not main's: %q", got)
+	}
+}

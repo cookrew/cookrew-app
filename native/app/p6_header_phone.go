@@ -75,8 +75,8 @@ func (s *Store) p6PhoneHeader(c *ui.Context, k Ink, w float32) {
 			Label("Search the board").OnClick(s.openBoard).Children(func() {
 			At(k.Glyph(c, "search", k.Muted, 14), 7, 6)
 			if n := s.needsYouHere(); n > 0 {
-				ui.Text(c, fmt.Sprint(n)).Font(Mono).FontSize(10).FontWeight(700).LineHeight(1.4).TextColor(k.Card).TextAlign(ui.Center).
-					Size(14, 14).Radius(k.R(7)).Background(k.Wait).Absolute().Right(-7).Top(-7)
+				ui.Text(c, fmt.Sprint(n)).Font(Mono).FontSize(10).FontWeight(700).LineHeight(1.4).TextColor(k.OnWait).TextAlign(ui.Center).
+					Size(14, 14).Radius(k.R(7)).Background(k.WaitFill).Absolute().Right(-7).Top(-7)
 			}
 		})
 		moreBg := k.Card

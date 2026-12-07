@@ -37,6 +37,9 @@ exports.default = async function afterPack(context) {
     if (process.env.COOKREW_MYGO === '1') return require('./mygo-graft-linux.cjs').graftMyGoLinux(context)
     return wrapBinary(context.appOutDir, context.packager.executableName)
   }
+  // Windows: the MyGo app when asked for (COOKREW_MYGO_WINDOWS=1, scripts/dist-windows-mygo.mjs),
+  // else the Electron app as before.
+  if (context.electronPlatformName === 'win32') return require('./mygo-graft-windows.cjs').graftMyGoWindows(context)
   if (context.electronPlatformName !== 'darwin') return
   const { flipFuses, FuseV1Options, FuseVersion } = await import('@electron/fuses')
   const app = `${context.appOutDir}/${context.packager.appInfo.productFilename}.app`

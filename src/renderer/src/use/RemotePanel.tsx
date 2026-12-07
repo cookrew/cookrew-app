@@ -103,7 +103,8 @@ function switchOffHint(control: CardControl, where: RemoteWhere): string {
       ? 'Remote control is off: turn it on in the ⋯ menu, or run cookrew remote on in a shell here.'
       : 'Remote control is off, and only someone at the machine can turn it on: in its ⋯ menu, or with cookrew remote on in a shell on it.'
   }
-  return where === 'here' ? 'Remote control is off: turn it on in the ⋯ menu.' : 'Remote control is off, and only someone at the Mac can turn it on.'
+  if (where === 'here') return 'Remote control is off: turn it on in the ⋯ menu.'
+  return control.machine === 'win32' ? 'Remote control is off, and only someone at the PC can turn it on.' : 'Remote control is off, and only someone at the Mac can turn it on.'
 }
 
 function controlLine(control: CardControl, where: RemoteWhere, now: number): { text: string; hint: string | null } {

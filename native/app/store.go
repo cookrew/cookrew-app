@@ -167,6 +167,9 @@ type Store struct {
 	PickWorkspaceFolder func() (string, error)
 	// PickFiles is the paperclip's native dialog (attach:pick); nil where there is none.
 	PickFiles func() ([]string, error)
+	// WinChrome is the window's part where the bar is its title bar (Windows,
+	// p7_win_caption.go); nil where the window has a title bar of its own.
+	WinChrome *WinChrome
 	// pr is the global prompt (prompt_state.go).
 	pr        promptBox
 	creating  *workspaceCreate

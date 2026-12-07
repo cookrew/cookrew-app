@@ -134,6 +134,8 @@ func main() {
 		// startup shows its error and binds nothing).
 		attachDeskWindow(getWin(), store)
 		attachDeskGlobal(store)
+		// The session end's normal-exit mark (win_window_windows.go; nothing off Windows).
+		watchSessionEnd()
 		// A browser card of this machine shows in the system's web view (app/native_page.go),
 		// made in whichever window is the desktop's now: a skin switch can replace it.
 		native := nativePages(ctx, getWin)

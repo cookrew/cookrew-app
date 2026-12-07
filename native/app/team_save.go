@@ -85,7 +85,11 @@ func (s *Store) teamSaveSheet(c *ui.Context, k Ink, w, h float32) {
 }
 
 func (s *Store) teamToastView(c *ui.Context, k Ink, w, h float32) {
-	ui.Text(c, s.teams.toast).Font(Sans).FontSize(12).TextColor(k.Card).Padding(8, 12).Background(k.Ink).Radius(k.R(4)).
+	toastBG, toastInk, toastEdge := k.Ink, k.Card, ui.Color{}
+	if k.machineBar() {
+		toastBG, toastInk, toastEdge = k.Card, k.Ink, k.Rule
+	}
+	ui.Text(c, s.teams.toast).Font(Sans).FontSize(12).TextColor(toastInk).Padding(8, 12).Background(toastBG).Border(1, toastEdge).Radius(k.R(4)).
 		Absolute().Bottom(80).Left(max(12, w/2-220)).MaxWidth(440).Wrap().ZIndex(120)
 }
 

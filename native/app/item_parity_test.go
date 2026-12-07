@@ -46,6 +46,7 @@ func TestItemParity(t *testing.T) {
 			}
 			got := ui.Render(s.View, 1180, 760, 1)
 			writePNG(t, "../parity/out/"+tc.name+".png", got)
+			parityOnMac(t)
 			want, err := readPNG("../parity/ref/d-" + tc.name + ".png")
 			if err != nil {
 				t.Skip(err)

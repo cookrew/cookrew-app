@@ -6,31 +6,32 @@ import type { Pal } from './skin-look'
 // https://poi.pseudoyu.com/tokens/machine.json — window, screen, and terminal.
 export const POI_CLASSIC: Pal = {
   dark: false,
-  paper: '#d4ccb8', paper2: '#c9c1ac', card: '#f7f3e8', sheet: '#efe9da',
-  ink: '#1d1b17', ink2: '#3f3a31', mute: '#5a5447', faint: '#8c8471',
-  signal: '#a3261c', good: '#2a6436', warn: '#6e4f00',
-  blue: '#1f3a8a', ai: '#5a2f84', media: '#5a5447', dev: '#2a6436'
+  paper: '#d8cfb9', paper2: '#c6bca6', card: '#e8dfc9', sheet: '#e2d8c1',
+  ink: '#201d18', ink2: '#4b4538', mute: '#6f6757', faint: '#9a8f78',
+  signal: '#a7503f', good: '#5d7f57', warn: '#b07c2f',
+  blue: '#6d84a3', ai: '#8f7c9e', media: '#a7503f', dev: '#5d7f57'
 }
 
 export const POI_MONITOR: Pal = {
   dark: true,
-  paper: '#050505', paper2: '#101010', card: '#141414', sheet: '#1c1c1b',
-  ink: '#e2e2df', ink2: '#c9c9c6', mute: '#8b8b88', faint: '#3c3c3a',
-  signal: '#ff453a', good: '#5ec98b', warn: '#e3c04a',
-  blue: '#7daeff', ai: '#c3a9ec', media: '#8b8b88', dev: '#8fd3d9'
+  paper: '#171611', paper2: '#1f1d17', card: '#26231c', sheet: '#2c2820',
+  ink: '#ebe3d0', ink2: '#cfc6b2', mute: '#968c78', faint: '#4a443a',
+  signal: '#c4705e', good: '#84a27a', warn: '#c19a4a',
+  blue: '#8fa6c2', ai: '#b19ab8', media: '#c4705e', dev: '#84a27a'
 }
 
-const POI_NAVY = '#0c1a3d'
-const POI_ON_ACCENT = '#0a0a0a'
+export const POI_NAVY = '#16264a'
+export const POI_MONITOR_2 = '#1f3157'
+const POI_ON_ACCENT = '#201d18'
 
 export const POI_TERMINAL: Readonly<ITheme> = {
-  background: POI_NAVY, foreground: '#ece4cf', cursor: POI_ACCENT, cursorAccent: POI_NAVY,
-  selectionBackground: POI_ACCENT, selectionForeground: POI_ON_ACCENT,
-  black: POI_MONITOR.card, red: '#d63a30', green: '#4fb07a', yellow: '#c9ba22',
-  blue: '#4d8df7', magenta: '#a78bd4', cyan: '#6cb6bd', white: POI_MONITOR.ink2,
-  brightBlack: '#8d93a8', brightRed: POI_MONITOR.signal, brightGreen: POI_MONITOR.good,
-  brightYellow: POI_ACCENT, brightBlue: POI_MONITOR.blue, brightMagenta: POI_MONITOR.ai,
-  brightCyan: POI_MONITOR.dev, brightWhite: '#f4f4f2'
+  background: POI_NAVY, foreground: '#e6ddc7', cursor: POI_ACCENT, cursorAccent: POI_NAVY,
+  selectionBackground: POI_MONITOR_2, selectionForeground: '#f1e8d2',
+  black: '#7d8fb0', red: '#cf8371', green: '#8aa376', yellow: '#d9bf66',
+  blue: '#8fa8c6', magenta: '#b294b8', cyan: '#88aeab', white: '#ddd3bf',
+  brightBlack: '#93a5c3', brightRed: '#d48874', brightGreen: '#a0bb8a',
+  brightYellow: POI_ACCENT, brightBlue: '#a7bedb', brightMagenta: '#c7a9cd',
+  brightCyan: '#9ec7c3', brightWhite: '#f3ecda'
 }
 
 export const POI_SANS = "'IBM Plex Sans', Inter, 'PingFang SC', sans-serif"
@@ -48,12 +49,12 @@ ${scope} ${frame} { box-shadow: none; }
 ${scope} .zv-fullview { background-image: none; }
 ${scope} .zv-fullview :is(.cr-stage-term, .stg-item-pane) { border-radius: 0; }
 ${scope} ${frame} > .zv-fv-head {
-  --fv-ink: ${POI_MONITOR.ink};
-  --fv-muted: ${POI_MONITOR.mute};
-  --fv-soft: ${POI_MONITOR.ink2};
-  --fv-wait: ${POI_MONITOR.signal};
-  --sumi-watch: ${POI_MONITOR.dev};
-  background: ${POI_MONITOR.paper2};
+  --fv-ink: ${POI_CLASSIC.ink};
+  --fv-muted: ${POI_CLASSIC.mute};
+  --fv-soft: ${POI_CLASSIC.ink2};
+  --fv-wait: ${POI_CLASSIC.signal};
+  --sumi-watch: ${POI_CLASSIC.dev};
+  background: ${POI_CLASSIC.paper2};
   border-bottom: 1px solid var(--poi-edge);
 }
 ${scope} ${frame} > .zv-fv-head .zv-fv-arts-btn:hover:not(:disabled) { background: ${POI_MONITOR.sheet}; }
@@ -68,3 +69,16 @@ ${scope} :is(.cr-btn, .cr-prompt input):focus-visible {
   outline-offset: 2px;
 }`
 }
+
+
+/** Every colour POI Machine is allowed to use: its two palettes, the one monitor pair, the terminal and the accent. */
+export const POI_COLORS: ReadonlySet<string> = new Set(
+  [
+    ...Object.values(POI_CLASSIC).filter((v): v is string => typeof v === 'string' && v.startsWith('#')),
+    ...Object.values(POI_MONITOR).filter((v): v is string => typeof v === 'string' && v.startsWith('#')),
+    ...Object.values(POI_TERMINAL).filter((v): v is string => typeof v === 'string' && v.startsWith('#')),
+    POI_NAVY,
+    POI_MONITOR_2,
+    POI_ACCENT
+  ].map((c) => c.toLowerCase())
+)

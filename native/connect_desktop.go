@@ -11,13 +11,11 @@ import (
 	"log"
 	"os"
 	"os/exec"
-	"os/signal"
 	"path/filepath"
 	"regexp"
 	"runtime"
 	"strings"
 	"sync/atomic"
-	"syscall"
 	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/daemon"
@@ -74,12 +72,18 @@ func connect(ctx context.Context) (source.Source, func(), error) {
 	owner.Link = d.Link
 	bridge.Send, bridge.Window = d.Link.Send, d.Link.Window
 	// The daemon's own asks (a screen frame, the window's picture): the app's hands (core/shell · Ask).
-	d.Link.SetAsk(bridge.Ask)
+	// The CLI's pipe on Windows is narrowed to this user by the app (core/daemon · PipeAsk).
+	d.Link.SetAsk(d.PipeAsk(bridge.Ask))
 	bridge.Power("resume") // the app has just started: the screen's state is read again, as powerMonitor's resume did
 	daemonBridge, deskDaemon = bridge, d
 	crashNote("daemon_started", nil)
 	// A daemon that ends on its own leaves a report, and the sheet asks then (app/crash_sheet.go).
 	watchDaemonDeath(d, bridge.Relaunching)
+	// What it asked to keep the computer awake ends with it (shell_open.go: Windows).
+	go func() {
+		<-d.Exited()
+		releaseAwake()
+	}()
 	// The app goes only after the daemon's own drain (quitsWithTheDaemon).
 	return owner, quitsWithTheDaemon, nil
 }
@@ -128,10 +132,12 @@ func oneInstance() bool {
 	if !mygo.App.RequestSingleInstanceLock() {
 		return false
 	}
+	// The one listener for a second launch (url_schemes.go · secondInstanceArgs: its
+	// link, if any, comes through OnOpenURL in an installed app).
 	mygo.App.OnSecondInstance(func(args []string, _ string) {
 		crashNote("second_instance", nil)
 		if daemonBridge != nil {
-			daemonBridge.SecondInstance(args)
+			daemonBridge.SecondInstance(secondInstanceArgs(args, installedApp() != ""))
 			daemonBridge.Focused(true)
 		}
 		deskShell.Focus()
@@ -226,6 +232,20 @@ func quitsWithTheDaemon() {
 	}
 }
 
+// daemonDrained stops the daemon and waits at most d for its own drain: the
+// session end's bound (quit_session.go).
+func daemonDrained(d time.Duration) {
+	if deskDaemon == nil {
+		return
+	}
+	deskDaemon.Stop()
+	select {
+	case <-deskDaemon.Exited():
+	case <-time.After(d):
+		log.Printf("cookrew: the daemon did not finish within %s", d)
+	}
+}
+
 // sideBundle says this app is the side copy ("Cookrew MyGo", identifier
 // dev.cookrew.app.side), which runs beside the app in use: its own account,
 // its own userData, its own single-instance name. The identifier is where it
@@ -299,8 +319,8 @@ func daemonOptions0() (daemon.Options, error) {
 				// The side copy: a release-shaped app with its own account, keys, workspaces
 				// and ports, and its terminals on the direct backend — no herdr server
 				// (core/daemon · Bundle.Side) — beside the app in use.
-				home, _ := os.UserHomeDir()
-				return b.Side(filepath.Join(home, "Library", "Application Support", "cookrew-side"))
+				live, _ := daemon.LiveUserData()
+				return b.Side(filepath.Join(filepath.Dir(live), "cookrew-side"))
 			}
 			// Live, this app installs releases itself (core/update): the daemon looks for them.
 			opts, err := b.Live()
@@ -315,15 +335,20 @@ func daemonOptions0() (daemon.Options, error) {
 	base := *baseFlag
 	if base == "" {
 		base = "/tmp/cookrew-native"
+		if runtime.GOOS == "windows" {
+			base = filepath.Join(os.TempDir(), "cookrew-native")
+		}
 	}
 	opts, err := daemon.Isolated(base, repo, *portFlag)
 	if err != nil {
 		return opts, err
 	}
 	opts.Env = p2SandboxBrowserEnv(opts.Env)
-	opts.Runtime = electronBinary(repo)
+	// The checkout's Electron in node mode, or the runtime COOKREW_E2E_RUNTIME names
+	// (the Windows runners give it Node 24.19.0, as the shipped app will carry).
+	opts.Runtime = daemon.CheckoutRuntime(repo)
 	if _, err := os.Stat(opts.Runtime); err != nil {
-		return opts, fmt.Errorf("electron is not installed in %s: run `npm ci`", repo)
+		return opts, fmt.Errorf("the daemon's runtime %s is not there: run `npm ci` in %s, or set %s", opts.Runtime, repo, daemon.RuntimeEnv)
 	}
 	return opts, nil
 }
@@ -359,20 +384,6 @@ func daemonBuilt(root string) bool {
 	return err == nil
 }
 
-// electronBinary runs the daemon's JavaScript: node-pty in node_modules is
-// built for Electron's ABI (postinstall: electron-rebuild).
-func electronBinary(repo string) string {
-	dist := filepath.Join(repo, "node_modules", "electron", "dist")
-	switch runtime.GOOS {
-	case "darwin":
-		return filepath.Join(dist, "Electron.app", "Contents", "MacOS", "Electron")
-	case "windows":
-		return filepath.Join(dist, "electron.exe")
-	default:
-		return filepath.Join(dist, "electron")
-	}
-}
-
 // prefsDir is where this app keeps its own files (its switches, its windows' places:
 // mygo · PathUserData): under -sandbox, the sandbox's; shipped, a folder of its own
 // inside the Electron app's userData — not beside it, where Electron's window-state.json
@@ -384,11 +395,10 @@ func prefsDir() (string, error) {
 	}
 	if exe, err := os.Executable(); err == nil && *repoFlag == "" {
 		if _, ok := daemon.BundleOf(exe); ok {
-			if sideBundle() {
-				home, err := os.UserHomeDir()
-				return filepath.Join(home, "Library", "Application Support", "cookrew-side", "mygo"), err
-			}
 			live, err := daemon.LiveUserData()
+			if sideBundle() {
+				live = filepath.Join(filepath.Dir(live), "cookrew-side")
+			}
 			return filepath.Join(live, "mygo"), err
 		}
 	}
@@ -400,7 +410,8 @@ func prefsDir() (string, error) {
 // screen grant and without taking the owner's keyboard: each SIGUSR1 writes what the
 // window shows (Window.CapturePage) to <dir>/shots/<n>.png; each SIGUSR2 runs
 // <dir>/drive.txt a line at a time (app · Store.Drive; "sleep <seconds>" waits),
-// noting each in drive.log.
+// noting each in drive.log. Windows has neither signal: there the two are named
+// events, Local\cookrew-shot-<pid> and Local\cookrew-drive-<pid> (hooks_windows.go).
 //
 // <dir> is the sandbox's folder for -sandbox, or COOKREW_TEST_HOOKS when a QA run of
 // a bundle that must stay "live" (the side copy beside the app in use) needs them.
@@ -416,11 +427,10 @@ func sandboxHooks(getWin func() *mygo.Window, drive func(string) string) {
 	hookedAt = base
 	driveOnSignal(getWin, drive)
 	dir := filepath.Join(base, "shots")
-	sig := make(chan os.Signal, 1)
-	signal.Notify(sig, syscall.SIGUSR1)
+	shots := hookTrigger(hookShot)
 	go func() {
 		for n := 1; ; n++ {
-			<-sig
+			<-shots
 			png, err := getWin().CapturePage()
 			if err == nil && os.MkdirAll(dir, 0o700) == nil {
 				err = os.WriteFile(filepath.Join(dir, fmt.Sprintf("%02d.png", n)), png, 0o600)
@@ -462,10 +472,9 @@ func parseFlags() {
 }
 
 func driveOnSignal(getWin func() *mygo.Window, drive func(string) string) {
-	sig := make(chan os.Signal, 1)
-	signal.Notify(sig, syscall.SIGUSR2)
+	drives := hookTrigger(hookDrive)
 	go func() {
-		for range sig {
+		for range drives {
 			script, err := os.ReadFile(filepath.Join(hookedAt, "drive.txt"))
 			if err != nil {
 				continue
@@ -482,6 +491,11 @@ func driveOnSignal(getWin func() *mygo.Window, drive func(string) string) {
 					time.Sleep(time.Duration(secs * float64(time.Second)))
 					continue
 				}
+				if want, ok := strings.CutPrefix(line, "wait "); ok {
+					// wait <text>: until the open terminal shows text (the screen line), 30 s at most.
+					fmt.Fprintf(&log, "%s\t%s\n", line, waitForScreen(getWin(), drive, want, 30*time.Second))
+					continue
+				}
 				done := make(chan string, 1)
 				getWin().Update(func() { done <- drive(line) })
 				fmt.Fprintf(&log, "%s\t%s\n", line, <-done)
@@ -496,3 +510,19 @@ func driveOnSignal(getWin func() *mygo.Window, drive func(string) string) {
 const hooksEnv = "COOKREW_TEST_HOOKS"
 
 var hookedAt string
+
+// waitForScreen asks the open terminal what it shows (drive's "screen") until it
+// shows want, or for as long as limit: "seen", or "not seen" with the last screen.
+func waitForScreen(win *mygo.Window, drive func(string) string, want string, limit time.Duration) string {
+	last := ""
+	for until := time.Now().Add(limit); ; time.Sleep(250 * time.Millisecond) {
+		done := make(chan string, 1)
+		win.Update(func() { done <- drive("screen") })
+		if last = <-done; strings.Contains(last, want) {
+			return "seen"
+		}
+		if time.Now().After(until) {
+			return "not seen: " + last
+		}
+	}
+}

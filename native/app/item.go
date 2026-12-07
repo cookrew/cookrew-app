@@ -117,7 +117,7 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 	head, faceFont, titleInk, closeRadius := k, k.face(), k.Ink, float32(11)
 	if poi {
 		sheet = poiFrame(sheet, k)
-		head, faceFont, titleInk, closeRadius = InkOf("poi", true), k.Face, k.Gold, 0
+		head, faceFont, titleInk, closeRadius = k, k.Face, k.Ink, 0
 	} else {
 		sheet = k.Panel(sheet.Background(k.Card).Radius(k.R(16)).Border(1, k.Hair2).Shadow(0, 14, 40, 0, k.shadow(k.Shadow)), "card")
 	}

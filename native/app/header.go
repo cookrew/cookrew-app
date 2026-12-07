@@ -28,16 +28,31 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 	barBG, barInk, fieldBG, fieldEdge, deviceEdge := k.Frame(), k.Ink, k.Card, k.Rule, k.Hair2
 	activeBG, activeInk, agentBG, agentInk := k.Paper2, k.Ink, k.Card, k.Ink
 	if k.machineBar() {
-		barBG, barInk, fieldBG, fieldEdge, deviceEdge = k.stripBG(), k.stripInk(), k.Monitor().Paper, k.Rule, k.Rule
-		activeBG, activeInk, agentBG, agentInk = k.Gold, k.OnGold, k.Gold, k.OnGold
+		barBG, barInk, fieldBG, fieldEdge, deviceEdge = k.Paper2, k.Ink, k.Card, k.Rule, k.Rule
+		lit, words, _ := k.litBlock()
+		activeBG, activeInk, agentBG, agentInk = lit, words, lit, words
 	}
-	ui.Box(c).Size(w, HeaderH).Background(barBG).Children(func() {
+	// On Windows the bar is the window's title bar, its buttons over the right end (p7_win_caption.go).
+	room := s.p7Bar()
+	head := ui.Box(c).Size(w, HeaderH).Background(barBG)
+	if room > 0 {
+		// The drag region: presses on what is not a control move the window, and a
+		// secondary one opens the window's system menu, as on a title bar.
+		head.DragWindow().HandleInput(func(ev ui.InputEvent) bool {
+			if ev.Kind != ui.InputPointerDown || ev.Button != 1 || s.WinChrome == nil || s.WinChrome.SystemMenu == nil {
+				return false
+			}
+			s.WinChrome.SystemMenu(ev.X, ev.Y)
+			return true
+		})
+	}
+	head.Children(func() {
 		ui.Box(c).Absolute().Left(0).Right(0).Bottom(0).Height(1).Background(k.Hair2)
 		markInk := k.Ink
 		if k.machineBar() {
 			markInk = k.Gold
 		}
-		At(ui.Icon(c, IconOf("mark")).Size(20, 25).TextColor(markInk), 16, 11.5)
+		s.p7BarMark(c, markInk)
 
 		// The route: a step for the device, a "/", a step for the workspace.
 		At(ui.Row(c).Height(28).AlignItems(ui.Center).Children(func() {
@@ -99,13 +114,13 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 		}), 48, 10)
 
 		// Right: the board search, the account and More.
-		searchRight := float32(54)
+		searchRight := 54 + room
 		if _, ok := s.src.(source.AccountReader); ok {
-			searchRight = 90
+			searchRight = 90 + room
 			if s.isCompanion() {
-				s.p7CompanionAvatar(c, k, 54) // no owner surface here: the companion's
+				s.p7CompanionAvatar(c, k, 54+room) // no owner surface here: the companion's
 			} else {
-				s.accountAvatarButton(c, k)
+				s.accountAvatarButtonAt(c, k, 54+room)
 			}
 		}
 		ui.Row(c).Absolute().Right(searchRight).Top(10).Size(210, 28).Padding(0, 6, 0, 8).Gap(6).AlignItems(ui.Center).
@@ -120,8 +135,8 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 			})
 			ui.Spacer(c)
 			if n := s.needsYouHere(); n > 0 {
-				ui.Text(c, fmt.Sprint(n)).Font(Mono).FontSize(10).FontWeight(700).TextColor(k.Card).
-					Size(16, 16).TextAlign(ui.Center).LineHeight(1.6).Background(k.Wait).Radius(k.R(8))
+				ui.Text(c, fmt.Sprint(n)).Font(Mono).FontSize(10).FontWeight(700).TextColor(k.OnWait).
+					Size(16, 16).TextAlign(ui.Center).LineHeight(1.6).Background(k.WaitFill).Radius(k.R(8))
 			}
 			ui.Text(c, "/").Font(Mono).FontSize(10).TextColor(k.Muted).Size(18, 17).TextAlign(ui.Center).
 				LineHeight(1.6).Background(k.Paper2).Radius(k.R(3)).Border(1, k.Hair2)
@@ -133,10 +148,13 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 		if s.moreOpen {
 			moreBg = k.GoldSoft
 			if k.machineBar() {
-				moreBg, moreInk = k.Gold, k.OnGold
+				moreBg, moreInk, _ = k.litBlock()
 			}
 		}
-		ui.Box(c).Absolute().Right(16).Top(10).Size(30, 28).Background(moreBg).Radius(k.R(6)).Border(1, k.Rule).Children(func() {
+		if k.machineBar() && !s.moreOpen {
+			moreBg = k.Paper2
+		}
+		ui.Box(c).Absolute().Right(16+room).Top(10).Size(30, 28).Background(moreBg).Radius(k.R(6)).Border(1, k.Rule).Children(func() {
 			At(k.Glyph(c, "more", moreInk, 14), 7, 6)
 			s.moreUpdateDot(c, k)
 		}).Label(s.moreButtonLabel()).OnClick(func() {

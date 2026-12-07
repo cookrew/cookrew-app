@@ -36,6 +36,7 @@ const { createUseInstances } = await import('../src/main/use-instances')
 const { parseUseUrl } = await import('../src/shared/use-url')
 const { LINUX_WAYLAND } = await import('../src/main/linux-screen')
 const { ASK_DEADLINE_MS } = await import('../src/main/use-source-electron')
+const { WINDOWS_NO_WINDOWS } = await import('../src/main/windows-screen')
 const { createLinuxHand } = await import('../src/main/linux-input')
 
 const make = (platform: NodeJS.Platform, env: Record<string, string> = { DISPLAY: ':99', XDG_SESSION_TYPE: 'x11' }) =>
@@ -97,6 +98,42 @@ describe('on Linux', () => {
     const wayland = await make('linux', { XDG_SESSION_TYPE: 'wayland' }).sources()?.list()
     expect(wayland).toMatchObject({ state: 'unavailable', message: LINUX_WAYLAND })
     expect(electron.getSources).not.toHaveBeenCalled()
+  })
+})
+
+describe('on Windows', () => {
+  const hand = () => ({ refusal: () => null, send: vi.fn(async () => undefined), session: async () => ({ locked: false }) })
+  const underMyGo = () =>
+    createUseInstances({
+      captureDir: path.join(mkdtempSync(path.join(tmpdir(), 'use-inst-')), 'c'),
+      remote: () => ({ blocked: async () => null, inputRefusal: () => null, agentRefusal: () => null, mayDrive: () => true, cardControl: () => ({ switchOn: true, until: null, heldBy: null, awake: false, machine: 'win32' }), admit: () => null, enter: () => () => undefined }),
+      blocked: async () => null,
+      platform: 'win32',
+      windowsHand: hand()
+    })
+
+  it('the Electron build, with no hand, still shares nothing: no screen card, no picker', () => {
+    const electronBuild = make('win32')
+    expect(electronBuild.makeInstance(parseUseUrl('screen://main')!, { id: 'n' } as never)).toBeNull()
+    expect(electronBuild.sources()).toBeNull()
+  })
+
+  it("under the MyGo app, screen://main is a live card from the app's pictures, and the picker lists the displays", async () => {
+    const instances = underMyGo()
+    const instance = instances.makeInstance(parseUseUrl('screen://main')!, { id: 'n' } as never) as unknown as {
+      start(): Promise<void>
+      look(): Promise<unknown>
+      stop(): Promise<unknown>
+      status: { state: string }
+    }
+    await instance.start()
+    await instance.look()
+    expect(instance.status).toMatchObject({ state: 'live' })
+    expect(electron.getSources).toHaveBeenCalled()
+    await instance.stop()
+    const list = await instances.sources()?.list()
+    expect(list?.screens[0]).toMatchObject({ id: 'screen:main', address: 'screen://main' })
+    expect(list?.windowsNote).toBe(WINDOWS_NO_WINDOWS)
   })
 })
 

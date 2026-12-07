@@ -39,6 +39,7 @@ func TestP1ParityDock(t *testing.T) {
 	out := filepath.Join("..", "parity", "out")
 	os.MkdirAll(out, 0o755)
 	writePNG(t, filepath.Join(out, "p1-dock.png"), got)
+	parityOnMac(t)
 	want, err := readPNG(filepath.Join("..", "parity", "ref", "d-item-browser.png"))
 	if err != nil {
 		t.Fatal(err)

@@ -110,6 +110,26 @@ keeps its details in its own file (native/WINDOWS-W3.md, native/WINDOWS-W4.md, �
 | W6b updates | P6 | The MyGo app's own updater on Windows (native/core/update), for per-user NSIS installs only (portable, per-machine installs and checkouts keep the release page): latest.yml's installer for this build's own arch, checked by size and sha512 (and by Authenticode subject once Windows is signed); a helper copy of the app, outside the install folder, moves the folder aside, runs the installer `/S --updated /currentuser` with a time limit, keeps the old folder until the new build says it is healthy, and otherwise puts the folder and the uninstall entry back and starts the old build. | On the runner a MyGo build updates itself to the next one, a bad download changes nothing, and a failing or hung installer leaves the old build running. | plan agreed with review points (12-03); signing the feed (ed25519) is the owner's call before 0.8.0 |
 | W7 QA | P1, once W1–W6 run | The Electron Windows build against the MyGo Windows build, screen by screen and flow by flow, on the runner. Gaps go to FEATURE-GAPS.md. | | queued |
 
+## 0.8.0: the W track on dev (12-07)
+
+The lanes stopped on 12-03. feat/windows-mygo (pushed as wip/win/integ-080) merged
+origin/wip/win/base, p10 (W2), p7 (W4) and p3 (W5) onto dev (0.7.24), with p5's key guard and
+p9's CLI wording; P8's W6 was ported as scripts/mygo-graft-windows.cjs without its Mac-only prune.
+`npm run dist:win` is the MyGo app (`dist:win:electron` keeps the Electron one).
+
+Proven on windows-2022 (native-windows.yml):
+- W1: the app with its daemon on the desktop, a PowerShell round trip, the daemon gone with the
+  app (e2e).
+- W6: the real installer over the last Electron release as electron-updater runs it
+  (`--updated /S`), started as the app in use (its version, :8639, a round trip, pictures),
+  uninstalled with its scheme keys gone (package).
+
+Not in 0.8.0 (native/FEATURE-GAPS.md · W): W6b, the MyGo app updating itself on Windows (it
+tells of a release and opens the release page; P6's WIP is uncommitted in cookrew-wt/mygo-p6,
+and the feed's signing is the owner's call); Windows paths in the prompt box (W-P1, as the
+Electron build); W7's screen-by-screen QA against the Electron build. Windows is unsigned, as
+every Windows build has been.
+
 ## Beside the W track
 
 | Row | Lane | Scope | Release |

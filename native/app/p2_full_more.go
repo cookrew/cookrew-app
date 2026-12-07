@@ -78,7 +78,7 @@ func (s *Store) fullMoreRows(c *ui.Context, k Ink, w float32) {
 			s.openFull("")
 		})
 		// The renderer's requestClose: the confirm first (confirm.go), then the card and its session go.
-		kbdRow("close", "Close card & kill session", "⌘W", func() {
+		kbdRow("close", "Close card & kill session", ShortcutCloseTopmost.Label(keysGOOS), func() {
 			s.moreOpen = false
 			s.closing, s.closeErr = id, ""
 		})

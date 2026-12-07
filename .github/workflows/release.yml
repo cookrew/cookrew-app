@@ -28,6 +28,10 @@ on:
       - 'scripts/dist-linux-mygo.mjs'
       - 'scripts/check-mygo-linux.mjs'
       - 'scripts/node-runtime.cjs'
+      - 'scripts/mygo-graft-windows.cjs'
+      - 'scripts/dist-windows-mygo.mjs'
+      - 'scripts/check-mygo-windows.mjs'
+      - 'resources/nsis/**'
 
 # electron-builder publishes to a GitHub release on a tag build, and that path
 # needs a token with release-write access. Both build steps pass --publish onTag:
@@ -142,10 +146,11 @@ jobs:
           node-version: 22
 
       # The macOS app IS the MyGo app since 0.7.0: electron-builder packages the bundle and
-      # scripts/mygo-graft.cjs puts `go tool mygo build`'s binary in it (P8). Windows stays
-      # Electron, which needs no Go; Linux is its own job below.
+      # scripts/mygo-graft.cjs puts `go tool mygo build`'s binary in it (P8). Windows is too
+      # since 0.8.0 (dist:win = scripts/dist-windows-mygo.mjs, mygo-graft-windows.cjs);
+      # Linux is its own job below.
       - uses: actions/setup-go@v5
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' || runner.os == 'Windows'
         with:
           go-version-file: native/go.mod
           cache-dependency-path: native/go.sum
@@ -295,6 +300,14 @@ jobs:
       - name: Require the MyGo app in the bundle
         if: runner.os == 'macOS'
         run: node scripts/check-mygo-bundle.mjs release/mac*/Cookrew.app
+
+      # And the Windows download: Cookrew.exe the MyGo app, cookrewd.exe the pinned node.exe
+      # that runs here and loads the folder's node-pty, no Electron, this build's version
+      # (scripts/check-mygo-windows.mjs; installed and run in native-windows.yml · package).
+      - name: Require the MyGo app in the Windows folder
+        if: runner.os == 'Windows'
+        shell: bash
+        run: node scripts/check-mygo-windows.mjs release/win-unpacked --arch x64 --version "$(node -p "require('./package.json').version")"
 
       - name: Require the bundled window placement helper
         if: runner.os == 'macOS'

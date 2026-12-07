@@ -56,6 +56,7 @@ func TestP1ParityCheckpointTag(t *testing.T) {
 	os.MkdirAll(out, 0o755)
 	got := view.Image()
 	writePNG(t, filepath.Join(out, "p1-ckpttag.png"), got)
+	parityOnMac(t)
 	ref, err := readPNG(filepath.Join("..", "parity", "ref", "p1-ckpttag.png"))
 	if err != nil {
 		t.Fatalf("no reference (%v); run parity/ref-p1-full.mjs", err)
