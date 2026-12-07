@@ -1,0 +1,140 @@
+package app
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// POI is an opaque theme (owner 12-07): the window must never show a wall or a blur through any
+// of its chrome, at any screen. Glass is the only skin that draws through the window's material,
+// and these hold the shared helpers to that: a square theme's fills keep full alpha, no surface
+// asks for the material, and the only transparent backgrounds are the outline-only marks listed
+// below (a dot's ring, a cleared tab, dashed borders), each over opaque content of its own.
+
+var outlineOnly = map[string]string{
+	"firstrun_view.go": "a dot's ring: the ring is the outline, the dot inside is filled",
+	"p3_source.go":     "a tab's background is cleared so the row's own paper shows",
+	"prompt_menus.go":  "a menu row's dashed border: the fill is the saloon's card",
+	"p3_gate.go":       "a tick's dashed border: the tick sits on the sheet's card",
+}
+
+func TestPOIFillsAreFullyOpaque(t *testing.T) {
+	for _, night := range []bool{false, true} {
+		k := InkOf("poi", night)
+		if k.glassVI() || k.glassWear() {
+			t.Fatalf("POI night=%v asks for glass", night)
+		}
+		for name, c := range map[string]ui.Color{
+			"root": k.GlassPaper(), "frame": k.Frame(), "card": k.GlassCard(), "sheet": k.GlassSheet(), "inner": k.Inner(),
+		} {
+			if c.A != 255 {
+				t.Errorf("POI night=%v: %s is translucent (alpha %d)", night, name, c.A)
+			}
+		}
+	}
+}
+
+func TestNoScreenOfPOIAsksForTheWindowMaterial(t *testing.T) {
+	for _, skin := range []string{"poi", "glass"} {
+		for _, night := range []bool{false, true} {
+			records := renderScreensAudited(t, skin, night)
+			if skin == "poi" && len(records) > 0 {
+				t.Errorf("POI night=%v drew through the window: %v", night, records)
+			}
+			if skin == "glass" && len(records) == 0 {
+				t.Errorf("the audit saw no glass surface on Glass night=%v: it cannot judge POI", night)
+			}
+		}
+	}
+}
+
+func renderScreensAudited(t *testing.T, skin string, night bool) []string {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second*testSlow)
+	defer cancel()
+	updates := make(chan func(), 64)
+	s := &Store{stop: StopWorkspaces, SchemeAuto: night}
+	s.Run(ctx, &skinSource{accountSource: &accountSource{fx: loadFixture(t)}, answer: "hold"}, func(fn func()) {
+		select {
+		case updates <- fn:
+		case <-ctx.Done():
+		}
+	})
+	tt := ui.NewTester(s.View, 1180, 760)
+	tt.SetDark(night)
+	tt.SetVibrancy(true)
+	for s.localMachine() == nil || s.localMachine().Snapshot == nil || s.Workspace == nil {
+		select {
+		case fn := <-updates:
+			fn()
+		case <-ctx.Done():
+			t.Fatal("no fixture workspace")
+		}
+	}
+	var records []string
+	themeAudit = func(kind string) { records = append(records, kind) }
+	defer func() { themeAudit = nil }()
+	draw := func(open func()) {
+		drain(updates)
+		records = records[:0]
+		s.Skin = skin
+		open()
+		tt.Frame()
+		tt.Frame()
+	}
+	for _, open := range []func(){
+		func() { s.goStop(StopWorkspaces) },
+		func() { s.goStop(StopAgents) },
+		func() { s.goStop(StopArtifacts) },
+		func() { s.moreOpen = true },
+		func() { s.moreOpen = false; s.skinSheet = true },
+		func() { s.skinSheet = false; s.closing = "rr-reviewer"; s.closeErr = "The agent could not be closed." },
+		func() { s.closing, s.closeErr = "", ""; s.openFull("rr-reviewer") },
+	} {
+		draw(open)
+		if len(records) > 0 {
+			return append([]string(nil), records...)
+		}
+	}
+	return nil
+}
+
+// A surface that asks the Material API, and a transparent background anywhere else, are caught
+// at the source too: the scene audit can only see what a scene happens to draw.
+func TestOnlyManagedGlassTouchesTheWindow(t *testing.T) {
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	material := regexp.MustCompile(`\.Material\(glass\.`)
+	transparent := regexp.MustCompile(`Background\(ui\.Transparent\)`)
+	for _, f := range files {
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		src, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, line := range strings.Split(string(src), "\n") {
+			if strings.HasPrefix(strings.TrimSpace(line), "//") {
+				continue
+			}
+			if material.MatchString(line) && f != "skin_glass.go" {
+				t.Errorf("%s:%d draws a material outside Panel: %s", f, i+1, strings.TrimSpace(line))
+			}
+			if transparent.MatchString(line) {
+				if _, ok := outlineOnly[f]; !ok {
+					t.Errorf("%s:%d clears its background with no outline-only reason: %s", f, i+1, strings.TrimSpace(line))
+				}
+			}
+		}
+	}
+}

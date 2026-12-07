@@ -31,7 +31,7 @@ func (s *Store) showSkinSheet() {
 // Mac refuses (or that fails) goes back to the skin worn before.
 func (s *Store) chooseSkin(id string) {
 	before := s.Skin
-	s.Skin = id
+	s.setSkin(id)
 	pick, ok := s.src.(source.SkinPicker)
 	if !ok {
 		return
@@ -44,7 +44,7 @@ func (s *Store) chooseSkin(id string) {
 		}
 		s.update(func() {
 			if s.Skin != before {
-				s.Skin = before
+				s.setSkin(before)
 			}
 		})
 	}()

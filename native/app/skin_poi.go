@@ -37,3 +37,63 @@ func poiHead(c *ui.Context, k Ink, w, h float32) {
 func poiFrame(sheet ui.Element, k Ink) ui.Element {
 	return sheet.Background(k.Card).Border(1, k.Dim)
 }
+
+// machineBar is the MACHINE pantry of the POI theme: a black bar, one yellow
+// thing in focus, 1px outlines elsewhere. Only the square theme wears it.
+func (k Ink) machineBar() bool { return k.VI != nil && k.VI.Shape.Square }
+
+// Monitor is the ink a screen is read in: the navy field of every POI terminal,
+// whatever the room around it. Elsewhere it is the theme itself.
+func (k Ink) Monitor() Ink {
+	if !k.machineBar() {
+		return k
+	}
+	k.Paper = ui.Hex("#0c1a3d")
+	k.Paper2 = ui.Hex("#0a1733")
+	k.Paper3 = ui.Hex("#12234c")
+	k.Card = ui.Hex("#0c1a3d")
+	k.Ink = ui.Hex("#ece4cf")
+	k.InkSoft = ui.Hex("#d8d2c0")
+	k.Muted = ui.Hex("#8d93a8")
+	k.Dim = ui.Hex("#3a4560")
+	k.Hair = ui.RGBA(236, 228, 207, 0.14)
+	k.Hair2 = ui.RGBA(236, 228, 207, 0.24)
+	k.Rule = ui.RGBA(236, 228, 207, 0.42)
+	k.Seal = ui.Hex(poiAccent)
+	k.SealFill = k.Seal
+	k.SealText = k.Seal
+	k.OnSeal = ui.Hex("#0a0a0a")
+	k.Gold = k.Seal
+	k.OnGold = k.OnSeal
+	k.GoldSoft = ui.Hex("#34310c")
+	k.Note = ui.Hex("#1a2a4a")
+	k.NoteText = k.Ink
+	k.Wash = ui.RGBA(242, 224, 42, 0.1)
+	k.Scrim = ui.RGBA(0, 0, 0, 0.62)
+	k.Shadow, k.ShadowSm = ui.Transparent, ui.Transparent
+	k.Dark = true
+	return k
+}
+
+// screenBox is a small display: the theme's monitor field inside a 1px bezel,
+// the status as a square LED. It replaces the bare plate a face stood on.
+func (k Ink) screenBox(el ui.Element, size float32, status string) ui.Element {
+	if !k.machineBar() {
+		return el
+	}
+	led := k.Muted
+	switch status {
+	case "waiting", "failed":
+		led = k.Wait
+	case "working", "thinking":
+		led = k.Gold
+	case "done":
+		led = k.Moss
+	}
+	d := float32(max(3, int(size*0.14)))
+	return el.Background(k.Monitor().Paper).Border(1, k.Rule).
+		InsetShadow(0, 0, 0, 1, ui.RGBA(236, 228, 207, 0.10)).
+		DrawOver(func(p *ui.Painter, r ui.Rect) {
+			p.Fill(ui.Rect{X: r.X + r.W - d - 2, Y: r.Y + r.H - d - 2, W: d, H: d}, led, 0)
+		})
+}
