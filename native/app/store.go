@@ -98,6 +98,9 @@ type Store struct {
 	// OnSkin is told every time the worn skin changes (main.go keeps the window's material in step:
 	// only Glass has one). main sets it before Run.
 	OnSkin func(string)
+	// Native shows a browser card of this machine in the system's web view
+	// (native_page.go); the desktop app sets it before Run, nothing else does.
+	Native NativePages
 	// KeptSkin is the skin a browser page kept (cookrew.theme), worn until the machine says its
 	// own; KeepSkin keeps the machine's (p8_page_skin.go).
 	KeptSkin string

@@ -51,6 +51,12 @@ export interface UseSignal {
    * viewer keeps the cursor parked on it while the agent is still at work.
    */
   readonly own?: boolean
+  /**
+   * The TODO board's id of the row held (its data-line, "L5"), on a hold
+   * (HOLD_VERB): a viewer finds that row by it, never by its label, which the
+   * page and LABEL_MAX cut differently.
+   */
+  readonly line?: string | null
   readonly at: number
 }
 
@@ -62,6 +68,14 @@ export interface UseBox {
 }
 
 export const LABEL_MAX = 60
+
+/**
+ * Not an action: the TODO board's word that this agent holds this row (the
+ * daemon's board-holds.ts), or, with no point, that it holds nothing on the
+ * card any more. A viewer parks the agent's cursor there while the agent runs;
+ * one that draws only actions ignores it.
+ */
+export const HOLD_VERB = 'hold'
 
 /** A card's device, as the cast tells its viewers (`{t: 'status'}`). */
 export interface UseStatus {
@@ -82,6 +96,7 @@ export interface UseStatus {
 
 const USES: readonly Use[] = ['browser', 'computer', 'phone', 'hardware']
 const VERB = /^[a-z][a-z-]{0,23}$/
+const LINE_ID = /^[A-Za-z0-9_-]{1,32}$/
 
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
 
@@ -106,6 +121,7 @@ export function isUseSignal(value: unknown): value is UseSignal {
     if (typeof b !== 'object' || !finite(b.x) || !finite(b.y) || !finite(b.width) || !finite(b.height) || b.width < 0 || b.height < 0) return false
   }
   if (s.label !== undefined && s.label !== null && (typeof s.label !== 'string' || s.label.length > LABEL_MAX)) return false
+  if (s.line !== undefined && s.line !== null && (typeof s.line !== 'string' || !LINE_ID.test(s.line))) return false
   return true
 }
 

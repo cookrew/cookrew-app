@@ -53,6 +53,24 @@ const (
 	chipGap        = 2
 )
 
+// holdVerb is the TODO board's word that an agent holds a row (use-signal.ts ·
+// HOLD_VERB; the daemon's board-holds.ts), with no point that it holds none.
+const holdVerb = "hold"
+
+// holdStale: a hold the daemon has not said again for this long is not believed
+// (it says every hold again every 10 s).
+const holdStale = 30 * time.Second
+
+// boardHold is a row an agent holds on a board card: where its Who cell is,
+// the row's box, as fractions of the page's viewport, and the row's name.
+type boardHold struct {
+	X, Y  float64
+	Box   fracBox
+	Label string
+	Line  string // the row's own id (data-line), by which a web view finds it
+	At    time.Time
+}
+
 // useSignalIn is a use signal as the daemon sends it (shared/use-signal.ts).
 type useSignalIn struct {
 	Agent    string                  `json:"agent"`
@@ -74,6 +92,8 @@ type useSignalIn struct {
 	// Own: the page named what the action holds ([data-use-target]); Box and
 	// Label are that thing (a TODO's row), not the input the agent filled.
 	Own bool `json:"own"`
+	// Line: on a hold, the board's id of the row (data-line).
+	Line *string `json:"line"`
 }
 
 // fracBox is a box as fractions of the page's viewport.
@@ -95,6 +115,12 @@ type agentCursor struct {
 	// Held: the last placed action landed on something the page names as held
 	// (a TODO's row): the chip says that row, not the verb.
 	Held bool
+	// Target is the page's own name for what it holds (its data-use-label, as
+	// the signal said it, uncut), by which the web view finds that row.
+	Target string
+	// Line is the board's id of the row a hold parks on (data-line); set only
+	// at draw time, on a cursor parked on a hold (parkedOn).
+	Line string
 	// The agent's run state, set at draw time (withRunState), never stored:
 	// Known, this app has heard its turn; Running, it is thinking, working or
 	// waiting; RestAt, when it last came to rest (zero while it runs).
@@ -240,6 +266,10 @@ func withSignal(list []agentCursor, sig useSignalIn, now time.Time) []agentCurso
 			next.Label = cutLabel(*sig.Label)
 		}
 		next.Held = sig.Own && next.Label != ""
+		next.Target = ""
+		if next.Held {
+			next.Target = *sig.Label
+		}
 	}
 	if at < 0 && !placed {
 		return list
@@ -505,6 +535,10 @@ func (s *Store) applyUseSignal(raw json.RawMessage, now time.Time) {
 	if !ok {
 		return
 	}
+	if sig.Verb == holdVerb {
+		s.applyHold(sig, now)
+		return
+	}
 	if s.use.cursors == nil {
 		s.use.cursors = map[string][]agentCursor{}
 	}
@@ -522,6 +556,90 @@ func (s *Store) applyUseSignal(raw json.RawMessage, now time.Time) {
 	// The dim and the leave happen with no event: ask for a frame at each.
 	s.wakeAfter(cursorDimAfter + 20*time.Millisecond)
 	s.wakeAfter(cursorLeaveAfter + 20*time.Millisecond)
+}
+
+// applyHold keeps (or, with no point, forgets) the row an agent holds on a board card.
+func (s *Store) applyHold(sig useSignalIn, now time.Time) {
+	if s.use.holds == nil {
+		s.use.holds = map[string]map[string]boardHold{}
+	}
+	card := s.use.holds[sig.Card]
+	vp := sig.Viewport
+	if sig.Point == nil || vp == nil || vp.Width <= 0 || vp.Height <= 0 || sig.Box == nil {
+		delete(card, sig.Agent)
+		return
+	}
+	if card == nil {
+		card = map[string]boardHold{}
+		s.use.holds[sig.Card] = card
+	}
+	h := boardHold{X: sig.Point.X / vp.Width, Y: sig.Point.Y / vp.Height, At: now,
+		Box: fracBox{X: sig.Box.X / vp.Width, Y: sig.Box.Y / vp.Height, W: sig.Box.Width / vp.Width, H: sig.Box.Height / vp.Height}}
+	if sig.Label != nil {
+		h.Label = *sig.Label
+	}
+	if sig.Line != nil {
+		h.Line = *sig.Line
+	}
+	card[sig.Agent] = h
+}
+
+// cursorsOn is a card's cursors as they are drawn: on a board, each parked on
+// the line its agent holds (cursorsWithHolds).
+func (s *Store) cursorsOn(card string, now time.Time) []agentCursor {
+	list := s.use.cursors[card]
+	holds := s.use.holds[card]
+	if len(holds) == 0 && !s.plainHue(card) {
+		return list
+	}
+	return cursorsWithHolds(list, holds, s.plainHue(card) || len(holds) > 0, now)
+}
+
+// cursorsWithHolds is a board's cursors with what its agents hold (a copy).
+// An agent acting now (within cursorDimAfter) is where it acts; otherwise it
+// parks on the line it holds, made for it when it has not acted here since
+// this app started. On a board, a cursor whose agent holds no line does not
+// park at all: it never rests on a line it does not hold. Whether each shows
+// is still its agent's run state (withRunState).
+func cursorsWithHolds(list []agentCursor, holds map[string]boardHold, board bool, now time.Time) []agentCursor {
+	fresh := func(agent string) (boardHold, bool) {
+		h, ok := holds[agent]
+		return h, ok && now.Sub(h.At) < holdStale
+	}
+	out := make([]agentCursor, 0, len(list)+len(holds))
+	has := map[string]bool{}
+	for _, cur := range list {
+		has[cur.Agent] = true
+		h, held := fresh(cur.Agent)
+		switch {
+		case now.Sub(cur.ActedAt) < cursorDimAfter:
+			out = append(out, cur)
+		case held:
+			out = append(out, cur.parkedOn(h))
+		case !board:
+			out = append(out, cur)
+		}
+	}
+	agents := make([]string, 0, len(holds))
+	for agent := range holds {
+		agents = append(agents, agent)
+	}
+	sort.Strings(agents)
+	for _, agent := range agents {
+		if h, held := fresh(agent); held && !has[agent] {
+			out = append(out, agentCursor{Agent: agent, Hue: hueOf(agent)}.parkedOn(h))
+		}
+	}
+	return out
+}
+
+// parkedOn is the cursor resting on a held line: on its Who cell, the row outlined, the chip saying the row.
+func (cur agentCursor) parkedOn(h boardHold) agentCursor {
+	cur.X, cur.Y, cur.FromX, cur.FromY = h.X, h.Y, h.X, h.Y
+	box := h.Box
+	cur.Box, cur.Held, cur.Pressed, cur.Verb = &box, true, false, holdVerb
+	cur.Label, cur.Target, cur.Line = cutLabel(h.Label), h.Label, h.Line
+	return cur
 }
 
 // withRunState is the cursors with each agent's run state read in (Known,
@@ -689,7 +807,11 @@ func cursorArrow(c *ui.Context, col ui.Color) ui.Element {
 // drawCursors draws a card's cursors over its frame, which stands at fx,fy
 // (fw×fh) in the page box. Nothing here takes a press: the page keeps its input.
 func (s *Store) drawCursors(c *ui.Context, card string, fx, fy, fw, fh float32) {
-	list := s.use.cursors[card]
+	s.drawCursorList(c, s.cursorsOn(card, c.Now()), fx, fy, fw, fh)
+}
+
+// drawCursorList draws these cursors over a frame at fx,fy (fw×fh).
+func (s *Store) drawCursorList(c *ui.Context, list []agentCursor, fx, fy, fw, fh float32) {
 	if len(list) == 0 || fw <= 0 || fh <= 0 {
 		return
 	}
