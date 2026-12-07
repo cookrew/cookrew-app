@@ -405,7 +405,7 @@ func prefsDir() (string, error) {
 // <dir> is the sandbox's folder for -sandbox, or COOKREW_TEST_HOOKS when a QA run of
 // a bundle that must stay "live" (the side copy beside the app in use) needs them.
 // A release installs none of it: no flag, no variable, no handlers.
-func sandboxHooks(win *mygo.Window, drive func(string) string) {
+func sandboxHooks(getWin func() *mygo.Window, drive func(string) string) {
 	base := *baseFlag
 	if base == "" {
 		base = os.Getenv(hooksEnv)
@@ -414,14 +414,14 @@ func sandboxHooks(win *mygo.Window, drive func(string) string) {
 		return
 	}
 	hookedAt = base
-	driveOnSignal(win, drive)
+	driveOnSignal(getWin, drive)
 	dir := filepath.Join(base, "shots")
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, syscall.SIGUSR1)
 	go func() {
 		for n := 1; ; n++ {
 			<-sig
-			png, err := win.CapturePage()
+			png, err := getWin().CapturePage()
 			if err == nil && os.MkdirAll(dir, 0o700) == nil {
 				err = os.WriteFile(filepath.Join(dir, fmt.Sprintf("%02d.png", n)), png, 0o600)
 				// The grants and the name Settings lists, beside the picture: a
@@ -461,7 +461,7 @@ func parseFlags() {
 	}
 }
 
-func driveOnSignal(win *mygo.Window, drive func(string) string) {
+func driveOnSignal(getWin func() *mygo.Window, drive func(string) string) {
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, syscall.SIGUSR2)
 	go func() {
@@ -483,7 +483,7 @@ func driveOnSignal(win *mygo.Window, drive func(string) string) {
 					continue
 				}
 				done := make(chan string, 1)
-				win.Update(func() { done <- drive(line) })
+				getWin().Update(func() { done <- drive(line) })
 				fmt.Fprintf(&log, "%s\t%s\n", line, <-done)
 			}
 			os.WriteFile(filepath.Join(hookedAt, "drive.log"), []byte(log.String()), 0o600)

@@ -63,7 +63,6 @@ func main() {
 		getWin := func() *mygo.Window { winMu.Lock(); defer winMu.Unlock(); return win }
 		setWin := func(w *mygo.Window) { winMu.Lock(); win = w; winMu.Unlock() }
 		desktopClear := false
-		sandboxed := false
 		openDesktop := func(id string) *mygo.Window {
 			l := app.WindowLookFor(id)
 			clear := l.Material
@@ -75,23 +74,16 @@ func main() {
 			if clear {
 				w.SetVibrancy(mygo.VibrancyUnderWindow)
 			}
-			if !sandboxed {
-				sandboxHooks(w, store.Drive)
-				sandboxed = true
-			}
-			attachDeskWindow(w, store)
 			desktopClear = clear
 			return w
 		}
 		if shell == nil {
 			setWin(openDesktop(app.StoredSkin()))
-			attachDeskGlobal(store)
 		} else {
 			setWin(mygo.NewWindow(mygo.WindowOptions{
 				Title: "Cookrew", Width: 1180, Height: 760, MinWidth: 720, MinHeight: 460,
 				StateKey: "main", Content: content, Hidden: shellHidden(),
 			}))
-			sandboxHooks(getWin(), store.Drive)
 		}
 		// A skin picked while the app runs: the same kind of window keeps its material and colour
 		// in step; the other kind is a new window, so POI is never clear and Glass is never opaque.
@@ -104,6 +96,7 @@ func main() {
 				if l.Material != desktopClear {
 					old := getWin()
 					setWin(openDesktop(id))
+					attachDeskWindow(getWin(), store)
 					old.Close()
 					return
 				}
@@ -117,6 +110,8 @@ func main() {
 				}
 			})
 		}
+		// A trial build's signals ask the shell for the current window (a skin switch opens a new one).
+		sandboxHooks(getWin, store.Drive)
 		// The release smoke's question, when launched with --remote-debugging-port (debug_state.go).
 		startDebug(getWin, store)
 		if shell != nil {
@@ -128,6 +123,10 @@ func main() {
 			getWin().Update(func() { store.Err = err.Error() })
 			return
 		}
+		// The desk's own listeners wait for a daemon that came up, as they always did (a failed
+		// startup shows its error and binds nothing).
+		attachDeskWindow(getWin(), store)
+		attachDeskGlobal(store)
 		getWin().Update(func() {
 			// The ⋯ menu's own switches (sounds, agent light, the old-login LATER) are this
 			// device's, kept where the app keeps its own state.
