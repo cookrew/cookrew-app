@@ -34,10 +34,10 @@ func TestOnlyTheWebViewsOwnChangesGoBack(t *testing.T) {
 		cookieKey(source.CardCookie{Name: "sid", Domain: "example.com", Path: "/"}):   "from-chrome",
 		cookieKey(source.CardCookie{Name: "pref", Domain: ".example.com", Path: "/"}): "1",
 	}
-	list := []mygo.Cookie{
+	list := []source.CardCookie{
 		{Name: "sid", Value: "from-chrome", Domain: "example.com", Path: "/"},
 		{Name: "pref", Value: "2", Domain: ".example.com", Path: "/"},
-		{Name: "login", Value: "new", Domain: "example.com", Path: "/", Expires: time.Unix(1893456000, 0)},
+		{Name: "login", Value: "new", Domain: "example.com", Path: "/", Expires: float64(time.Unix(1893456000, 0).Unix())},
 	}
 	var names []string
 	for _, c := range changedCookies(list, synced) {

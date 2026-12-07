@@ -20,9 +20,16 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// THE SYSTEM'S WEB VIEW FOR A BROWSER CARD (app/native_page.go): one MyGo
-// WebView per card, in a session of its own, kept (hidden, its page alive)
-// while the card is off screen; at most nativeKeep of them.
+// THE SYSTEM'S WEB VIEW FOR A BROWSER CARD (app/native_page.go): one web view
+// per card, in a session of its own, kept (hidden, its page alive) while the
+// card is off screen; at most nativeKeep of them.
+//
+// A web view lives in a window and closes with it, and the desktop's window is
+// not for life: a switch between Glass and another skin opens a new one and
+// closes the old (main.go · openDesktop). So the window is asked for every
+// time (current), never kept: once it is another, every web view of the old
+// one is let go (its logins handed back first) and the card shows its cast
+// until a web view of the new window has loaded.
 
 const (
 	nativeKeep        = 6
@@ -43,19 +50,60 @@ func nativeEnabled() bool {
 	return runtime.GOOS == "darwin"
 }
 
-func nativePages(ctx context.Context, win *mygo.Window) app.NativePages {
+// nativePages is the desktop's web views, in whichever window getWin says is the desktop's now.
+func nativePages(ctx context.Context, getWin func() *mygo.Window) app.NativePages {
 	if !nativeEnabled() {
 		return nil
 	}
-	n := &nativeSet{ctx: ctx, win: win, pages: map[string]*nativePage{}, asks: map[string]*nativeMeasure{}}
+	return newNativeSet(ctx, func() nativeHost {
+		if w := getWin(); w != nil {
+			return mygoHost{w}
+		}
+		return nil
+	})
+}
+
+// nativeHost is a window web views are made in. Two are the same window when ==.
+type nativeHost interface {
+	// NewView makes a web view for card, in its own persistent session.
+	NewView(card string) (nativeView, error)
+	// Update runs fn on the UI thread, and draws a frame after.
+	Update(fn func())
+}
+
+// nativeView is one card's web view and its session.
+type nativeView interface {
+	Element(c *ui.Context) ui.Element
+	LoadURL(url string) error
+	Eval(ctx context.Context, js string) (any, error)
+	SetCookie(c source.CardCookie) error
+	Cookies() ([]source.CardCookie, error)
+	// Listen hears the page: its first DOM, a navigation the person started,
+	// one that committed, a load that finished, and its process gone.
+	Listen(h viewHooks)
+	Destroy()
+	Gone() bool
+}
+
+type viewHooks struct {
+	ready    func()
+	willGo   func(userInitiated bool)
+	went     func(url string)
+	loaded   func()
+	procGone func()
+}
+
+func newNativeSet(ctx context.Context, current func() nativeHost) *nativeSet {
+	n := &nativeSet{ctx: ctx, current: current, pages: map[string]*nativePage{}, asks: map[string]*nativeMeasure{}}
 	go n.measureLoop()
 	return n
 }
 
 type nativeSet struct {
-	ctx   context.Context
-	win   *mygo.Window
-	pages map[string]*nativePage // UI thread only
+	ctx     context.Context
+	current func() nativeHost
+	on      nativeHost             // the window the views in pages were made in (UI thread)
+	pages   map[string]*nativePage // UI thread only
 
 	mu   sync.Mutex
 	asks map[string]*nativeMeasure // where the rows are, by card (measureLoop)
@@ -63,8 +111,8 @@ type nativeSet struct {
 
 type nativePage struct {
 	card    string
-	view    *mygo.WebView
-	session *mygo.Session
+	host    nativeHost // the window its view is (being) made in
+	view    nativeView
 	making  bool
 	ready   bool      // its first page's DOM is in: it may show
 	want    string    // the card's URL it last loaded or followed
@@ -72,6 +120,7 @@ type nativePage struct {
 	cookies source.CardCookies
 	follow  func(string)
 	userNav time.Time // when the person last started a navigation in it
+	dropped bool
 
 	mu     sync.Mutex
 	synced map[string]string // cookie key → value both engines had at the last sync
@@ -79,7 +128,7 @@ type nativePage struct {
 }
 
 type nativeMeasure struct {
-	view    *mygo.WebView
+	view    nativeView
 	labels  []string
 	askedAt time.Time
 	busy    bool
@@ -87,9 +136,28 @@ type nativeMeasure struct {
 	vw, vh  float64
 }
 
+// update runs fn on the UI thread of the desktop's window now.
+func (n *nativeSet) update(fn func()) {
+	if h := n.current(); h != nil {
+		h.Update(fn)
+	}
+}
+
 // Show is on the UI thread.
 func (n *nativeSet) Show(c *ui.Context, card app.NativeCard, w, h, radius float32, over func()) bool {
+	host := n.current()
+	if host == nil {
+		return false
+	}
+	if host != n.on {
+		// Another window: the old one's web views closed with it, or are about to.
+		n.rehost(host)
+	}
 	p := n.pages[card.ID]
+	if p != nil && p.view != nil && p.view.Gone() {
+		n.drop(p)
+		p = nil
+	}
 	if p == nil {
 		p = &nativePage{card: card.ID, synced: map[string]string{}}
 		n.pages[card.ID] = p
@@ -97,9 +165,9 @@ func (n *nativeSet) Show(c *ui.Context, card app.NativeCard, w, h, radius float3
 	p.cookies, p.follow, p.shownAt = card.Cookies, card.Navigated, time.Now()
 	if p.view == nil {
 		if !p.making {
-			p.making, p.want = true, card.URL
+			p.making, p.want, p.host = true, card.URL, host
 			n.keepAtMost(nativeKeep)
-			go n.make(p, card.URL)
+			go n.make(p, host, card.URL)
 		}
 		return false
 	}
@@ -112,8 +180,16 @@ func (n *nativeSet) Show(c *ui.Context, card app.NativeCard, w, h, radius float3
 	if !p.ready {
 		return false
 	}
-	ui.WebView(c, p.view).Size(w, h).Radius(radius).Children(over)
+	p.view.Element(c).Size(w, h).Radius(radius).Children(over)
 	return true
+}
+
+// rehost lets go of every web view made in a window that is no longer the desktop's (UI thread).
+func (n *nativeSet) rehost(host nativeHost) {
+	for _, p := range n.pages {
+		n.drop(p)
+	}
+	n.on = host
 }
 
 // Targets is on the UI thread.
@@ -133,43 +209,50 @@ func (n *nativeSet) Targets(card string, labels []string) (map[string][4]float64
 	return m.rects, m.vw, m.vh
 }
 
-// make makes the card's web view, its session holding the card's Chrome's cookies, and loads url.
-func (n *nativeSet) make(p *nativePage, url string) {
-	session := mygo.NewSession("cookrew-card-" + p.card)
-	n.pull(p, session)
-	view, err := n.win.NewWebView(mygo.WebViewOptions{
-		BackgroundColor: "#ffffff",
-		// Anybody's site: it calls none of the app's methods.
-		Page: mygo.PageOptions{Session: session, Untrusted: true},
-	})
+// make makes the card's web view in host, its session holding the card's
+// Chrome's cookies, and loads url. Off the UI thread.
+func (n *nativeSet) make(p *nativePage, host nativeHost, url string) {
+	view, err := host.NewView(p.card)
 	if err != nil {
 		log.Printf("cookrew: no web view for card %s: %v", p.card, err)
-		n.win.Update(func() { p.making = false; delete(n.pages, p.card) })
+		n.update(func() {
+			if n.pages[p.card] == p {
+				delete(n.pages, p.card)
+			}
+		})
 		return
 	}
-	page := view.Page()
-	page.OnDOMReady(func() { n.win.Update(func() { p.ready = true }) })
-	page.OnWillNavigate(func(e *mygo.NavigateEvent) {
-		if e.UserInitiated {
-			n.win.Update(func() { p.userNav = time.Now() })
-		}
-	})
-	page.OnDidNavigate(func(to string) { n.win.Update(func() { n.navigated(p, to) }) })
-	page.OnDidFinishLoad(func() { n.saveSoon(p) })
-	page.OnRenderProcessGone(func(string) {
+	n.pull(p, view)
+	view.Listen(viewHooks{
+		ready: func() { n.update(func() { p.ready = true }) },
+		willGo: func(user bool) {
+			if user {
+				n.update(func() { p.userNav = time.Now() })
+			}
+		},
+		went:   func(to string) { n.update(func() { n.navigated(p, to) }) },
+		loaded: func() { n.saveSoon(p, view) },
 		// Its page is gone: the card shows the cast again, and the next sight makes a new one.
-		n.win.Update(func() { n.drop(p) })
+		procGone: func() { n.update(func() { n.drop(p) }) },
 	})
-	if err := page.LoadURL(url); err != nil {
+	if err := view.LoadURL(url); err != nil {
 		log.Printf("cookrew: card %s web view could not load: %v", p.card, err)
 	}
-	n.win.Update(func() { p.view, p.session, p.making = view, session, false })
+	n.update(func() {
+		// Made in a window that has gone since, or for a card let go meanwhile: never shown.
+		if p.dropped || p.host != n.on || n.pages[p.card] != p {
+			go n.release(p, view)
+			return
+		}
+		p.view, p.making = view, false
+	})
 }
 
 // load takes the card's Chrome's logins and loads url in its web view.
 func (n *nativeSet) load(p *nativePage, url string) {
-	n.pull(p, p.session)
-	if err := p.view.Page().LoadURL(url); err != nil {
+	view := p.view
+	n.pull(p, view)
+	if err := view.LoadURL(url); err != nil {
 		log.Printf("cookrew: card %s web view could not load: %v", p.card, err)
 	}
 }
@@ -178,7 +261,7 @@ func (n *nativeSet) load(p *nativePage, url string) {
 // it, the card follows, and its Chrome with it; a redirect or the page's own
 // script going elsewhere is the web view's alone.
 func (n *nativeSet) navigated(p *nativePage, url string) {
-	if url == p.want || time.Since(p.userNav) > nativeUserNavFor {
+	if p.dropped || url == p.want || time.Since(p.userNav) > nativeUserNavFor {
 		return
 	}
 	p.userNav = time.Time{}
@@ -188,10 +271,10 @@ func (n *nativeSet) navigated(p *nativePage, url string) {
 	}
 }
 
-// pull puts the card's Chrome's cookies in the session (off the UI thread).
-func (n *nativeSet) pull(p *nativePage, session *mygo.Session) {
+// pull puts the card's Chrome's cookies in the view's session (off the UI thread).
+func (n *nativeSet) pull(p *nativePage, view nativeView) {
 	cookies := p.cookies
-	if cookies == nil || session == nil {
+	if cookies == nil || view == nil {
 		return
 	}
 	ctx, cancel := context.WithTimeout(n.ctx, 5*time.Second)
@@ -204,7 +287,7 @@ func (n *nativeSet) pull(p *nativePage, session *mygo.Session) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	for _, c := range list {
-		if err := session.Cookies.Set(toMygoCookie(c)); err == nil {
+		if err := view.SetCookie(c); err == nil {
 			p.synced[cookieKey(c)] = c.Value
 		}
 	}
@@ -212,24 +295,24 @@ func (n *nativeSet) pull(p *nativePage, session *mygo.Session) {
 
 // saveSoon hands the web view's own new cookies to the card's Chrome, once
 // the page has settled (a sign-in sets several over its redirects).
-func (n *nativeSet) saveSoon(p *nativePage) {
+func (n *nativeSet) saveSoon(p *nativePage, view nativeView) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.save != nil {
 		p.save.Stop()
 	}
-	p.save = time.AfterFunc(nativeSaveAfter, func() { n.push(p) })
+	p.save = time.AfterFunc(nativeSaveAfter, func() { n.push(p, view) })
 }
 
 // push sends the cookies the web view changed since the last sync, and only
 // those: a cookie it holds as Chrome gave it is never sent back over a newer
 // one Chrome has since (an agent signing in there).
-func (n *nativeSet) push(p *nativePage) {
-	session, cookies := p.session, p.cookies
-	if session == nil || cookies == nil {
+func (n *nativeSet) push(p *nativePage, view nativeView) {
+	cookies := p.cookies
+	if view == nil || cookies == nil {
 		return
 	}
-	list, err := session.Cookies.List(mygo.CookieFilter{})
+	list, err := view.Cookies()
 	if err != nil {
 		return
 	}
@@ -268,17 +351,29 @@ func (n *nativeSet) keepAtMost(max int) {
 	}
 }
 
-// drop destroys a card's web view, its logins handed back first (UI thread).
+// drop lets a card's web view go (UI thread): out of the set at once, its
+// logins handed back and the view destroyed off the UI thread.
 func (n *nativeSet) drop(p *nativePage) {
-	delete(n.pages, p.card)
+	p.dropped = true
+	if n.pages[p.card] == p {
+		delete(n.pages, p.card)
+	}
 	n.mu.Lock()
-	delete(n.asks, p.card)
+	if m := n.asks[p.card]; m != nil && (p.view == nil || m.view == p.view) {
+		delete(n.asks, p.card)
+	}
 	n.mu.Unlock()
 	if view := p.view; view != nil {
-		go func() {
-			n.push(p)
-			view.Destroy()
-		}()
+		p.view = nil
+		go n.release(p, view)
+	}
+}
+
+// release hands back what the view's page set, then destroys it (a view its window took with it is already gone).
+func (n *nativeSet) release(p *nativePage, view nativeView) {
+	n.push(p, view)
+	if !view.Gone() {
+		view.Destroy()
 	}
 }
 
@@ -317,19 +412,23 @@ func (n *nativeSet) measure(card string) {
 	}
 	view, labels := m.view, m.labels
 	n.mu.Unlock()
-	ctx, cancel := context.WithTimeout(n.ctx, time.Second)
-	defer cancel()
-	raw, err := view.Page().EvalContext(ctx, measureScript(labels))
+	var raw any
+	err := fmt.Errorf("gone")
+	if !view.Gone() {
+		ctx, cancel := context.WithTimeout(n.ctx, time.Second)
+		raw, err = view.Eval(ctx, measureScript(labels))
+		cancel()
+	}
 	rects, vw, vh := measured(raw)
 	n.mu.Lock()
-	changed := err == nil && (vw != m.vw || vh != m.vh || !sameRects(rects, m.rects))
-	if err == nil {
+	changed := err == nil && m.view == view && (vw != m.vw || vh != m.vh || !sameRects(rects, m.rects))
+	if changed {
 		m.rects, m.vw, m.vh = rects, vw, vh
 	}
 	m.busy = false
 	n.mu.Unlock()
 	if changed {
-		n.win.Update(func() {}) // a frame, to draw the cursors where the rows are now
+		n.update(func() {}) // a frame, to draw the cursors where the rows are now
 	}
 }
 
@@ -396,6 +495,69 @@ func cookieKey(c source.CardCookie) string {
 	return c.Name + "\x00" + strings.ToLower(c.Domain) + "\x00" + path
 }
 
+// changedCookies is the session's cookies whose value is not what both had at the last sync.
+func changedCookies(list []source.CardCookie, synced map[string]string) []source.CardCookie {
+	var out []source.CardCookie
+	for _, c := range list {
+		if v, ok := synced[cookieKey(c)]; ok && v == c.Value {
+			continue
+		}
+		out = append(out, c)
+	}
+	return out
+}
+
+// ── MyGo's window and web view ───────────────────────────────────────────
+
+type mygoHost struct{ w *mygo.Window }
+
+func (h mygoHost) Update(fn func()) { h.w.Update(fn) }
+
+func (h mygoHost) NewView(card string) (nativeView, error) {
+	session := mygo.NewSession("cookrew-card-" + card)
+	view, err := h.w.NewWebView(mygo.WebViewOptions{
+		BackgroundColor: "#ffffff",
+		// Anybody's site: it calls none of the app's methods.
+		Page: mygo.PageOptions{Session: session, Untrusted: true},
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &mygoView{view: view, session: session}, nil
+}
+
+type mygoView struct {
+	view    *mygo.WebView
+	session *mygo.Session
+}
+
+func (v *mygoView) Element(c *ui.Context) ui.Element { return ui.WebView(c, v.view) }
+func (v *mygoView) LoadURL(url string) error         { return v.view.Page().LoadURL(url) }
+func (v *mygoView) Eval(ctx context.Context, js string) (any, error) {
+	return v.view.Page().EvalContext(ctx, js)
+}
+func (v *mygoView) SetCookie(c source.CardCookie) error {
+	return v.session.Cookies.Set(toMygoCookie(c))
+}
+func (v *mygoView) Cookies() ([]source.CardCookie, error) {
+	list, err := v.session.Cookies.List(mygo.CookieFilter{})
+	out := make([]source.CardCookie, 0, len(list))
+	for _, c := range list {
+		out = append(out, fromMygoCookie(c))
+	}
+	return out, err
+}
+func (v *mygoView) Destroy()   { v.view.Destroy() }
+func (v *mygoView) Gone() bool { return v.view.IsDestroyed() }
+func (v *mygoView) Listen(h viewHooks) {
+	page := v.view.Page()
+	page.OnDOMReady(h.ready)
+	page.OnWillNavigate(func(e *mygo.NavigateEvent) { h.willGo(e.UserInitiated) })
+	page.OnDidNavigate(h.went)
+	page.OnDidFinishLoad(h.loaded)
+	page.OnRenderProcessGone(func(string) { h.procGone() })
+}
+
 // toMygoCookie is a card cookie as the web view's session takes it.
 func toMygoCookie(c source.CardCookie) mygo.Cookie {
 	out := mygo.Cookie{Name: c.Name, Value: c.Value, Domain: c.Domain, Path: c.Path, Secure: c.Secure, HTTPOnly: c.HTTPOnly,
@@ -422,19 +584,6 @@ func fromMygoCookie(c mygo.Cookie) source.CardCookie {
 	}
 	if !c.Expires.IsZero() {
 		out.Expires = float64(c.Expires.Unix())
-	}
-	return out
-}
-
-// changedCookies is the session's cookies whose value is not what both had at the last sync.
-func changedCookies(list []mygo.Cookie, synced map[string]string) []source.CardCookie {
-	var out []source.CardCookie
-	for _, c := range list {
-		cc := fromMygoCookie(c)
-		if v, ok := synced[cookieKey(cc)]; ok && v == cc.Value {
-			continue
-		}
-		out = append(out, cc)
 	}
 	return out
 }
