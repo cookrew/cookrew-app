@@ -23,6 +23,11 @@ func p1LatencyHeight(rows int) float32 {
 }
 
 func p1TimelineHeight(events []source.MetricEvent) float32 {
+	if len(events) == 0 {
+		// The empty line (p1EmptyRow): 10 in at its top and its 16px line under it, inside the
+		// timeline's 1px line. It drew at 2 tall and fell outside the sheet (Test Line, 0.7.18).
+		return 2 + p1EmptyRow
+	}
 	h := float32(2)
 	day := ""
 	for _, e := range events {
@@ -222,9 +227,9 @@ func p1MetricsSelect(c *ui.Context, k Ink, key, label string, w float32, value *
 // p1Timeline is .metrics-timeline: a day head where the day changes, a row per event.
 func p1Timeline(c *ui.Context, k Ink, w, h float32, events []source.MetricEvent) {
 	iw := w - 2
-	ui.Box(c).Width(w).Height(h).Padding(1).Background(k.Paper).InsetShadow(0, 0, 0, 1, k.Hair2).Children(func() {
+	ui.Box(c).Width(w).Height(h).Padding(1).Clip().Background(k.Paper).InsetShadow(0, 0, 0, 1, k.Hair2).Children(func() {
 		if len(events) == 0 {
-			ui.Text(c, "No events in this range.").Font(Mono).FontSize(11).TextColor(k.Muted).Padding(10)
+			p1EmptyRowAt(c, k, w)
 			return
 		}
 		ui.Scroll(c).Width(iw).Height(h - 2).Children(func() {
@@ -268,4 +273,14 @@ func p1EventRow(c *ui.Context, k Ink, w float32, e source.MetricEvent) {
 // p1P98 tints a P98 cell: the column is amber head to foot, between two hairlines.
 func p1P98(cell ui.Element, k Ink) {
 	cell.Background(k.GoldSoft).InsetShadow(1, 0, 0, 0, k.Hair2).InsetShadow(-1, 0, 0, 0, k.Hair2)
+}
+
+// p1EmptyRow is the empty timeline's line: 10 in at its top, 16 tall, its words on one line.
+const p1EmptyRow float32 = 10 + 16
+
+// p1EmptyRowAt is "No events in this range." in an empty timeline, inside its height.
+func p1EmptyRowAt(c *ui.Context, k Ink, w float32) {
+	ui.Box(c).Width(w-2).Height(p1EmptyRow).Padding(10, 10, 0, 10).Children(func() {
+		ui.Text(c, "No events in this range.").Font(Mono).FontSize(11).LineHeight(16.0 / 11).TextColor(k.Muted).NoWrap()
+	})
 }
