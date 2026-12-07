@@ -20,7 +20,7 @@ import { deckView } from './machine-view'
 import { agentInbox, groupSize, sinceWord, withHeld, type AgentEntry } from './bar-inbox'
 import { barCard, useBarCard, type FaceBox } from './bar-pick'
 import { BarAgentCard, BarAwayCard, BarItemCard } from './BarCards'
-import { BarHandoffs } from './BarHandoffs'
+import { useBrowserHandoffs } from './browser-handoffs'
 import { pageInView } from '../page-in-view'
 import { oneOrder, useRemoteHitl, type RemoteAgentEntry, type RemoteItemEntry } from './remote-hitl'
 import { openRemoteFace, readRemoteReply } from './remote-open'
@@ -230,10 +230,29 @@ export function BarGroups({ workspaceId, nodes, rows, all, workspaces, agents, a
     () => oneOrder([...agentEntries.map((e) => ({ key: e.id, why: e.why, at: reachAt.get(e.id) ?? 0 })), ...remote.agents]).map((e) => e.key),
     [agentEntries, reachAt, remote.agents]
   )
+  // A BROWSER HANDED TO THE PERSON (cookrew browser handoff): its card leads the artifacts and pops open.
+  const handoffs = useBrowserHandoffs()
+  const handedHere = useMemo(() => handoffs.map((h) => h.cardId).filter((id) => nodeOf.has(id)), [handoffs, nodeOf])
   const itemOrder = useMemo(
-    () => oneOrder([...itemEntries.map((e) => ({ key: e.id, at: e.at })), ...remote.items].map((e) => ({ key: e.key, why: 'news' as const, at: e.at }))).map((e) => e.key),
-    [itemEntries, remote.items]
+    () => [...handedHere, ...oneOrder([...itemEntries.map((e) => ({ key: e.id, at: e.at })), ...remote.items].map((e) => ({ key: e.key, why: 'news' as const, at: e.at }))).map((e) => e.key).filter((id) => !handedHere.includes(id))],
+    [handedHere, itemEntries, remote.items]
   )
+  const popped = useRef(new Set<string>())
+  useEffect(() => {
+    for (const id of handedHere) {
+      if (popped.current.has(id)) continue
+      popped.current.add(id)
+      barCard.open({ kind: 'item', id })
+    }
+    for (const id of [...popped.current]) if (!handedHere.includes(id)) popped.current.delete(id)
+  }, [handedHere])
+  // Opened full and closed again: the person did what was asked, and the card goes back to its agent.
+  const fullBefore = useRef<string | null>(null)
+  useEffect(() => {
+    const was = fullBefore.current
+    fullBefore.current = fullItem
+    if (was && was !== fullItem && handoffs.some((h) => h.cardId === was)) void cookrew().handBack?.(was, 'done')
+  }, [fullItem, handoffs])
   const agentIds = useHeld(agentOrder, card?.kind === 'agent' ? card.id : null)
   const itemIds = useHeld(itemOrder, card?.kind === 'item' ? card.id : null)
   // What each held face was when its card opened: still drawn, though no longer in the inbox.
@@ -460,8 +479,6 @@ export function BarGroups({ workspaceId, nodes, rows, all, workspaces, agents, a
       <div className="zv-groups" role="group" aria-label="Artifacts or agents">
         {BAR_SIDES.map(group)}
       </div>
-      {/* Agents waiting for the person in a browser card (cookrew browser handoff). */}
-      <BarHandoffs workspaceId={workspaceId} onOpen={(h) => (h.workspaceId === workspaceId ? onItemFull(h.cardId) : onJump(h.workspaceId, h.cardId))} />
       {cardAgent && card?.away !== true && (
         <BarAgentCard
           key={`agent:${cardAgent.id}`}

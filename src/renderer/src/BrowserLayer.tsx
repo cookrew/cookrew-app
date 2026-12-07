@@ -35,7 +35,6 @@ import { browserRenderMode, nextCapability, type StreamClient } from './browser-
 import { browserHostsToRender } from './browser-host-policy'
 import { attachView, useAttachView } from './attach-view'
 import { hostPlatform, machineCopy } from '../../shared/machine-words'
-import { HandoffBar } from './zoom/BarHandoffs'
 
 const THUMB_INTERVAL_MS = 5000
 /** What draws a headless card, per face (layout/layout-face.ts). */
@@ -668,19 +667,15 @@ function BrowserTabView({
       // (layout/layout-face.ts).
       const Face = FACES[layoutFaceFor({ client, vphone, enabled: layoutEnabled() })]
       return visible ? (
-        <>
-          {/* An agent handed this card to the person (cookrew browser handoff): the reason and the hand-back, on the card. */}
-          {zoomed && <HandoffBar cardId={browserId} />}
-          <Face
-            browserId={browserId}
-            open={zoomed}
-            streamEnabled
-            phoneScreen={parseUseUrl(tab.url)?.phoneScreen === true}
-            desktopStreamToken={client === 'desktop' ? desktopStreamToken : null}
-            fallback="loading"
-            actions={zoomed && !vphone ? <OpenExternal url={tab.url} className="browser-frame-btn" /> : null}
-          />
-        </>
+        <Face
+          browserId={browserId}
+          open={zoomed}
+          streamEnabled
+          phoneScreen={parseUseUrl(tab.url)?.phoneScreen === true}
+          desktopStreamToken={client === 'desktop' ? desktopStreamToken : null}
+          fallback="loading"
+          actions={zoomed && !vphone ? <OpenExternal url={tab.url} className="browser-frame-btn" /> : null}
+        />
       ) : null
     }
     case 'vphone-off': {

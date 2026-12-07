@@ -2,15 +2,11 @@ import { EventEmitter } from 'node:events'
 import http from 'node:http'
 import type net from 'node:net'
 import { readFileSync } from 'node:fs'
-import { createElement } from 'react'
-import { renderToStaticMarkup } from 'react-dom/server'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { handleMobileApi, type MobileApiDeps } from '../src/main/mobile-api'
 import { createHandoffBook } from '../src/main/browser-handoff'
 import { readHandoffs, type BrowserHandoff } from '../src/shared/browser-handoff'
 
-vi.mock('../src/renderer/src/api', () => ({ cookrew: () => ({}) }))
-const { HandoffRows, HandoffBarView } = await import('../src/renderer/src/zoom/BarHandoffs')
 
 /**
  * THE CONSOLE'S HALF OF A BROWSER HANDOFF: the owner's devices list the agents
@@ -62,25 +58,12 @@ describe('the phone API', () => {
 })
 
 describe('the console', () => {
-  const state = { busy: null, failed: null, hand: () => {} }
-  it('holds one row per handoff on the HITL bar: who, where, what, and the three acts', () => {
-    const html = renderToStaticMarkup(createElement(HandoffRows, { ...state, handoffs: [handoff], workspaceId: 'w', onOpen: () => {} }))
-    expect(html).toContain('<b>Atlas</b> needs you in <b>GitHub</b>')
-    expect(html).toContain('Sign in to GitHub')
-    for (const act of ['Open browser', 'Done', 'Decline']) expect(html).toContain(`>${act}</button>`)
-    expect(renderToStaticMarkup(createElement(HandoffRows, { ...state, handoffs: [], workspaceId: 'w', onOpen: () => {} }))).toBe('')
-  })
-
-  it('puts the reason and the hand-back on the card itself', () => {
-    const html = renderToStaticMarkup(createElement(HandoffBarView, { ...state, handoff }))
-    expect(html).toContain('<b>Atlas</b> is waiting: Sign in to GitHub')
-    expect(html).toContain('Done · hand back')
-    expect(renderToStaticMarkup(createElement(HandoffBarView, { ...state, handoff: undefined }))).toBe('')
-  })
-
-  it('is mounted on the bar and on the phone’s browser card, and reads a stream frame defensively', () => {
-    expect(readFileSync('src/renderer/src/zoom/BarGroups.tsx', 'utf8')).toContain('<BarHandoffs workspaceId={workspaceId}')
-    expect(readFileSync('src/renderer/src/BrowserLayer.tsx', 'utf8')).toContain('{zoomed && <HandoffBar cardId={browserId} />}')
+  it('pops the browser’s own artifact card in the HITL box, and hands it back when its full view closes; no other UI', () => {
+    const bar = readFileSync('src/renderer/src/zoom/BarGroups.tsx', 'utf8')
+    expect(bar).toContain("barCard.open({ kind: 'item', id })")
+    expect(bar).toContain("cookrew().handBack?.(was, 'done')")
+    expect(bar).toContain('[...handedHere, ...oneOrder(')
+    expect(readFileSync('src/renderer/src/BrowserLayer.tsx', 'utf8')).not.toContain('HandoffBar')
     expect(readHandoffs([handoff, { cardId: 1 }, null])).toEqual([handoff])
     expect(readHandoffs('nope')).toEqual([])
   })
