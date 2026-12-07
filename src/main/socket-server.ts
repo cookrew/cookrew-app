@@ -1275,10 +1275,16 @@ export async function cmdAsk(request: CliRequest, deps: SocketServerDeps): Promi
   // cannot match it. Correct by construction rather than by careful timing.
   if (request.flags['no-wait']) {
     if (!deps.dispatch) throw new Error('--no-wait needs the dispatch engine, which is not wired')
-    const result = await deps.dispatch.dispatch(target.id, { text: prompt, origin: me.id })
-    const body = result.body as { dispatchId?: string; error?: string }
+    // queue: a busy agent (answering another dispatch, or the owner typing in its
+    // box) gets the message as soon as it is free, instead of a `busy` the sender
+    // must loop on (owner 12-07: "消息要照发").
+    const result = await deps.dispatch.dispatch(target.id, { text: prompt, origin: me.id, queue: true })
+    const body = result.body as { dispatchId?: string; error?: string; queued?: boolean; position?: number }
     if (result.status !== 202 || !body.dispatchId) {
       throw new Error(body.error ?? `dispatch refused (${result.status})`)
+    }
+    if (body.queued === true) {
+      return `${body.dispatchId}\n(queued — ${target.name} is busy; it gets this as soon as it is free (#${body.position ?? 1} in line). Do not resend. Await: cookrew dispatch ${body.dispatchId})`
     }
     return `${body.dispatchId}\n(started — await it with: cookrew dispatch ${body.dispatchId})`
   }
@@ -1392,9 +1398,11 @@ function cmdDispatch(request: CliRequest, deps: SocketServerDeps): string {
     turnIndex?: number
     error?: string
     hasReply?: boolean
+    position?: number
   }
   if (record.state === 'failed' || record.state === 'interrupted') throw dispatchEndError(record, dispatchId)
   const lines = [`${record.agentName ?? dispatchId}: ${record.state}`]
+  if (record.state === 'queued') lines.push(`#${record.position ?? 1} in line, goes out when the agent is free`)
   if (record.turnIndex !== undefined) lines.push(`turn ${record.turnIndex}`)
   if (record.hasReply) lines.push('reply recorded')
   if (record.error) lines.push(record.error)

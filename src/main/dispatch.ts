@@ -201,6 +201,28 @@ export interface DispatchInput {
    * never replay (or shadow) another's dispatch. Absent for owner calls.
    */
   consumer?: string
+  /**
+   * Wait instead of bouncing (owner 12-07: "busy就不发消息了，这完全不对。消息要照发").
+   * When the agent's slot is held or the owner is typing in its box, the message
+   * is accepted at once (202, `queued: true`), waits in order, and is delivered
+   * the moment the slot frees. An agent-to-agent `ask --no-wait` sets it.
+   */
+  queue?: boolean
+}
+
+/** Refusals a queued message waits out rather than reports. */
+const WAITABLE = new Set(['busy', 'owner is composing — the input box is theirs'])
+
+/** A queued message older than this fails with a reason instead of waiting on. */
+const QUEUE_MAX_WAIT_MS = 60 * 60 * 1000
+
+/** How often waiting messages retry when nothing frees a slot (an owner's typing ends silently). */
+const QUEUE_RETRY_MS = 2000
+
+interface QueuedMessage {
+  id: string
+  input: DispatchInput
+  at: number
 }
 
 /**
@@ -1137,6 +1159,12 @@ export class DispatchService {
   private readonly records = new Map<string, DispatchRecord>()
   /** agentId → the dispatch currently holding that agent's slot. */
   private readonly reserved = new Map<string, string>()
+  /** agentId → messages waiting for that agent's slot, oldest first. */
+  private readonly waiting = new Map<string, QueuedMessage[]>()
+  /** Queued ids that ended before admission (the agent went away, waited too long). */
+  private readonly queuedEnds = new Map<string, { agentId: string; consumer?: string; error: string }>()
+  private drainRun: Promise<void> | null = null
+  private drainTimer: ReturnType<typeof setInterval> | null = null
   /** consumer + idempotencyKey → dispatchId, so one tenant cannot shadow another. */
   private readonly byKey = new Map<string, string>()
   /** scope → tombstone: keys whose records are pruned but whose promise is not. */
@@ -1296,7 +1324,7 @@ export class DispatchService {
    */
   lookup(dispatchId: string, requester: string = 'owner'): DispatchResponse {
     const record = this.records.get(dispatchId)
-    if (!record) return { status: 404, body: { error: 'no such dispatch' } }
+    if (!record) return this.queuedView(dispatchId, requester) ?? { status: 404, body: { error: 'no such dispatch' } }
     if (requester !== 'owner' && record.consumer !== requester) {
       return { status: 404, body: { error: 'no such dispatch' } }
     }
@@ -1322,6 +1350,85 @@ export class DispatchService {
    * the handle: GET /api/dispatches/:id is where the answer shows up.
    */
   async dispatch(agentId: string, input: DispatchInput): Promise<DispatchResponse> {
+    // An idempotent retry has its own replay rules; it never queues.
+    const queues = input.queue === true && input.idempotencyKey === undefined
+    // Behind messages already waiting for this agent: order is kept.
+    if (queues && (this.waiting.get(agentId)?.length ?? 0) > 0) return this.enqueue(agentId, input)
+    const response = await this.admit(agentId, input)
+    if (queues && response.status === 409 && WAITABLE.has(String(response.body.error))) return this.enqueue(agentId, input)
+    return response
+  }
+
+  private enqueue(agentId: string, input: DispatchInput): DispatchResponse {
+    const id = (this.deps.newId ?? randomUUID)()
+    const line = this.waiting.get(agentId) ?? []
+    line.push({ id, input, at: this.now() })
+    this.waiting.set(agentId, line)
+    if (this.drainTimer === null) {
+      this.drainTimer = setInterval(() => void this.drainQueued(), QUEUE_RETRY_MS)
+      this.drainTimer.unref?.()
+    }
+    return { status: 202, body: { dispatchId: id, queued: true, position: line.length } }
+  }
+
+  /**
+   * Deliver what is waiting: each agent's oldest message, as soon as its slot is
+   * free. Runs on every release and on a short clock; one run at a time, and a
+   * second caller awaits the run in progress.
+   */
+  drainQueued(): Promise<void> {
+    if (this.drainRun !== null) return this.drainRun
+    this.drainRun = (async () => {
+      for (const [agentId, line] of [...this.waiting]) {
+        while (line.length > 0) {
+          const head = line[0]
+          if (this.now() - head.at > QUEUE_MAX_WAIT_MS) {
+            line.shift()
+            this.endQueued(head, agentId, 'waited more than an hour for the agent to be free')
+            continue
+          }
+          const response = await this.admit(agentId, head.input, head.id)
+          if (response.status === 409 && WAITABLE.has(String(response.body.error))) break
+          line.shift()
+          if (response.status !== 202) {
+            this.endQueued(head, agentId, String(response.body.error ?? `refused (${response.status})`))
+            continue
+          }
+          break // admitted: the slot is held again, the next one waits for its release
+        }
+        if (line.length === 0) this.waiting.delete(agentId)
+      }
+    })().finally(() => {
+      this.drainRun = null
+      if (this.waiting.size === 0 && this.drainTimer !== null) {
+        clearInterval(this.drainTimer)
+        this.drainTimer = null
+      }
+    })
+    return this.drainRun
+  }
+
+  private endQueued(message: QueuedMessage, agentId: string, error: string): void {
+    this.queuedEnds.set(message.id, { agentId, ...(message.input.consumer !== undefined ? { consumer: message.input.consumer } : {}), error })
+    if (this.queuedEnds.size > 500) this.queuedEnds.delete(this.queuedEnds.keys().next().value as string)
+  }
+
+  /** A queued (or never-admitted) id, as GET /api/dispatches/:id shows it; null when it is not one. */
+  private queuedView(dispatchId: string, requester: string): DispatchResponse | null {
+    for (const [agentId, line] of this.waiting) {
+      const at = line.findIndex((m) => m.id === dispatchId)
+      if (at === -1) continue
+      if (requester !== 'owner' && line[at].input.consumer !== requester) return null
+      const agentName = this.deps.resolveAgent(agentId)?.name
+      return { status: 200, body: { id: dispatchId, agentId, ...(agentName !== undefined ? { agentName } : {}), state: 'queued', position: at + 1, createdAt: line[at].at } }
+    }
+    const ended = this.queuedEnds.get(dispatchId)
+    if (ended === undefined || (requester !== 'owner' && ended.consumer !== requester)) return null
+    const agentName = this.deps.resolveAgent(ended.agentId)?.name
+    return { status: 200, body: { id: dispatchId, agentId: ended.agentId, ...(agentName !== undefined ? { agentName } : {}), state: 'failed', error: ended.error } }
+  }
+
+  private async admit(agentId: string, input: DispatchInput, presetId?: string): Promise<DispatchResponse> {
     // The caller's EXACT bytes, delivered as sent (Sol r4 P0-2): trimming
     // before delivery meant the ledger fingerprinted (and the agent received)
     // something other than the request — indentation and edges are semantic
@@ -1426,7 +1533,7 @@ export class DispatchService {
       return { status: 503, body: { error: 'backend cannot dispatch' } }
     }
 
-    const id = (this.deps.newId ?? randomUUID)()
+    const id = presetId ?? (this.deps.newId ?? randomUUID)()
     // Stamp the correlation BEFORE the record exists, let alone the prompt: a
     // fast agent can finish its turn inside the submission call, and a dispatch
     // id applied afterwards would miss its own turn. A refusal here means the
@@ -2322,6 +2429,8 @@ export class DispatchService {
     }
     this.cancelDelivery(record.id)
     if (this.reserved.get(record.agentId) === record.id) this.reserved.delete(record.agentId)
+    // The slot is free: the next waiting message goes out now, not on the clock.
+    if (this.waiting.has(record.agentId)) queueMicrotask(() => void this.drainQueued())
     this.openMeta.delete(record.id)
     this.deps.clearDispatch?.(record.agentId, record.id)
     this.deps.endWork(record.agentId)
