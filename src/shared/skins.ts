@@ -38,7 +38,7 @@ export type SkinId = (typeof SKIN_IDS)[number]
 export const DEFAULT_SKIN: SkinId = 'ink'
 
 /** The focus role shared by every POI Machine surface (poi-theme 0.1.0, MIT). */
-export const POI_ACCENT = '#f2e02a'
+export const POI_ACCENT = '#e6bb3b'
 
 /** Which schemes a skin draws: both follows the device, light or dark keeps one. */
 export type SkinMode = 'both' | 'light' | 'dark'

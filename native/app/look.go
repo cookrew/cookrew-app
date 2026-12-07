@@ -159,7 +159,9 @@ type Face struct {
 	// Markup is the drawing as flattened (avatars.json), for the parts that
 	// move to be cut out of it (m15_face.go); cuts are those parts, parsed.
 	Markup string
-	cuts   map[string]*ui.SVG
+	// Toned is a face drawn in the worn theme's duotone: its coloured harness logo is not laid over it.
+	Toned bool
+	cuts  map[string]*ui.SVG
 }
 
 var (
@@ -213,6 +215,13 @@ func splitKey(key string) (harness, status string) {
 // inked with the agent's own seed at the weight its size takes
 // (InkAvatar.tsx · WEIGHT: large on the crew and the card, small on a tile).
 func FaceOf(id, harness, status string, orch bool, weight string) *Face {
+	return FaceOfToned(id, harness, status, orch, weight, false)
+}
+
+// FaceOfToned is FaceOf in the worn theme's hand: a square theme (POI) draws the artwork in its
+// navy-and-cream duotone, so its colours stay in the palette. The mark's shape and the status
+// brush remain; the status itself is the LED over the face (skin_poi.go · screenBox).
+func FaceOfToned(id, harness, status string, orch bool, weight string, toned bool) *Face {
 	avatarsOnce.Do(loadAvatars)
 	role := "crew"
 	if orch {
@@ -225,14 +234,17 @@ func FaceOf(id, harness, status string, orch bool, weight string) *Face {
 		status = "idle"
 	}
 	seed := seedOf(id)
-	key := fmt.Sprintf("%s/%s/%s/%v/%s", harness, status, role, seed, weight)
+	key := fmt.Sprintf("%s/%s/%s/%v/%s/%v", harness, status, role, seed, weight, toned)
 	faceMu.Lock()
 	defer faceMu.Unlock()
 	if f, ok := faceCache[key]; ok {
 		return f
 	}
 	src := reink(avatars.SVG[harness+"/"+status+"/"+role], harness, status, seedOf("parity-"+harness), seed, weight)
-	f := &Face{SVG: ui.MustParseSVG([]byte(src)), Markup: src}
+	if toned {
+		src = poiFaceSVG(src)
+	}
+	f := &Face{SVG: ui.MustParseSVG([]byte(src)), Markup: src, Toned: toned}
 	if o, ok := avatars.Overlay[harness]; ok {
 		if logo, ok := logoCache[harness]; ok {
 			f.Logo = logo
@@ -261,7 +273,7 @@ func weightFor(size float32) string {
 func Avatar(c *ui.Context, f *Face, size float32) ui.Element {
 	return ui.Box(c).Size(size, size).Children(func() {
 		ui.Image(c, f.SVG).Size(size, size)
-		if f.Logo != nil {
+		if f.Logo != nil && !f.Toned {
 			ui.Image(c, f.Logo).Absolute().Left(f.At[0]*size).Top(f.At[1]*size).Size(f.At[2]*size, f.At[3]*size)
 		}
 	})

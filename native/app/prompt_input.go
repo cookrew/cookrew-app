@@ -226,6 +226,13 @@ func (s *Store) promptTrayMore(c *ui.Context, k Ink, shown, phone bool) {
 	}
 	// A phone's ^ is a chip of the tray: the card, a hairline, a small lift, 32 round.
 	d, m, bg, fg := float32(26), float32(0), k.Ink, k.Paper
+	edge := ui.Color{}
+	if k.machineBar() {
+		bg, fg, edge = k.Card, k.Ink, k.Rule
+		if shown {
+			edge = k.Gold
+		}
+	}
 	if phone && !shown {
 		d, m, bg, fg = 28, 2, k.Card, k.InkSoft
 	} else if phone {
@@ -233,7 +240,11 @@ func (s *Store) promptTrayMore(c *ui.Context, k Ink, shown, phone bool) {
 	}
 	more := ui.Box(c).Size(d, d).Margin(m).Shrink(0).Radius(k.R(d / 2)).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 		k.Glyph(c, "more-tools", fg, 13)
-	}).Key("tray-more").Label("More tools").Tooltip(tip).OnClick(func() {
+	})
+	if edge != (ui.Color{}) {
+		more = more.Border(1, edge)
+	}
+	more.Key("tray-more").Label("More tools").Tooltip(tip).OnClick(func() {
 		next := !shown
 		p.toolsPick, p.toolsSaved, p.toolsSet = &next, next, true
 	})

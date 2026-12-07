@@ -107,7 +107,7 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 	head, faceFont, titleInk, bodyRadius := k, k.face(), k.Ink, float32(12)
 	if poi {
 		sheet = poiFrame(sheet, k)
-		head, faceFont, titleInk, bodyRadius = InkOf("poi", true), k.Face, k.Gold, 0
+		head, faceFont, titleInk, bodyRadius = k, k.Face, k.Ink, 0
 	} else {
 		if gl {
 			sheet = glassSheet(sheet, k)
@@ -388,7 +388,7 @@ func (s *Store) fullPager(c *ui.Context, k Ink, crew []FleetAgent, w, y float64)
 					dot.Draw(func(p *ui.Painter, d ui.Rect) {
 						switch {
 						case on:
-							p.Fill(d, k.Ink, k.RF(4))
+							p.Fill(ui.Rect{X: d.X, Y: d.Y + 6, W: d.W, H: 2}, k.Gold, 0)
 						case st == "waiting" || st == "failed":
 							p.Fill(d, k.Wait, k.RF(4))
 						case st == "done":

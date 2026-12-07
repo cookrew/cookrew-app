@@ -155,7 +155,7 @@ func (s *Store) stopAgents(c *ui.Context, k Ink, w, h float64) {
 			inner = face - 4
 		}
 		av := At(avBox.Opacity(back).Children(func() {
-			s.avatarLive(c, FaceOf(a.ID, a.Harness, inked, a.Orch, weightFor(inner)), inner, inked, s.p6FaceNow())
+			s.avatarLive(c, FaceOfToned(a.ID, a.Harness, inked, a.Orch, weightFor(inner), k.machineBar()), inner, inked, s.p6FaceNow())
 			s.faceMarks(c, k, a.ID, status, inner, weightFor(inner))
 		}), cx-float64(face)/2, cy-float64(face)/2).Key("av-" + a.ID).Label(a.Name + ", " + word).OnClick(func() {
 			// The release of a drag is not a press on the face (use-zoom-motion.ts · swallow).

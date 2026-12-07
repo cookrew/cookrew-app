@@ -180,7 +180,7 @@ func (s *Store) avatarLive(c *ui.Context, f *Face, size float32, status string, 
 		now = 0
 	}
 	l := m15CutFace(f.Markup, status)
-	base := &Face{SVG: m15SVGOf(f, l.base), Logo: f.Logo, At: f.At, Markup: f.Markup}
+	base := &Face{SVG: m15SVGOf(f, l.base), Logo: f.Logo, At: f.At, Markup: f.Markup, Toned: f.Toned}
 	if m15FaceLive(status) && !reduced {
 		s.m15.faceDrawn.Store(true)
 	}

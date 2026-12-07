@@ -271,6 +271,9 @@ func (s *Store) viewTools(c *ui.Context, k Ink) {
 			bg, fg := ui.Transparent, k.Ink
 			if i == on {
 				bg, fg = k.Ink, k.Paper
+				if k.machineBar() {
+					bg, fg = k.Gold, k.OnGold
+				}
 			}
 			ui.Box(c).Size(30, 28).Radius(k.R(6)).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 				if l == "grid" {

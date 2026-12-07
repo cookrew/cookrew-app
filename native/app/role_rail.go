@@ -472,12 +472,16 @@ func (s *Store) roleOverlay(c *ui.Context, k Ink, ww, wh float32) {
 	}
 	bar := func(key, text, action string, do func()) {
 		w := min(ww-32, 520)
+		barBG, barInk, barEdge := k.Ink, k.Paper, k.Paper
+		if k.machineBar() {
+			barBG, barInk, barEdge = k.Card, k.Ink, k.Rule // a paper bar with its words, never a black slab
+		}
 		ui.Row(c.Key(key)).Absolute().Left((ww-w)/2).Bottom(92).Width(w).Padding(10, 14).Gap(10).AlignItems(ui.Center).
-			Background(k.Ink).Radius(k.R(8)).Shadow(0, 8, 24, 0, k.shadow(k.Shadow)).ZIndex(135).Label(text).Children(func() {
-			ui.Text(c, text).Font(Sans).FontSize(12.5).TextColor(k.Paper).Wrap().Grow(1).Shrink(1).MinWidth(0)
+			Background(barBG).Border(1, barEdge).Radius(k.R(8)).Shadow(0, 8, 24, 0, k.shadow(k.Shadow)).ZIndex(135).Label(text).Children(func() {
+			ui.Text(c, text).Font(Sans).FontSize(12.5).TextColor(barInk).Wrap().Grow(1).Shrink(1).MinWidth(0)
 			if action != "" {
-				ui.Box(c).Padding(4, 8).Radius(k.R(4)).Border(1, k.Paper).Key(key + "-act").Label(action).OnClick(do).Children(func() {
-					ui.Text(c, action).Font(Mono).FontSize(9.5).LetterSpacing(0.76).TextColor(k.Paper).NoWrap()
+				ui.Box(c).Padding(4, 8).Radius(k.R(4)).Border(1, barEdge).Key(key + "-act").Label(action).OnClick(do).Children(func() {
+					ui.Text(c, action).Font(Mono).FontSize(9.5).LetterSpacing(0.76).TextColor(barInk).NoWrap()
 				})
 			}
 		})

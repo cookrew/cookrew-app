@@ -28,7 +28,7 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 	barBG, barInk, fieldBG, fieldEdge, deviceEdge := k.Frame(), k.Ink, k.Card, k.Rule, k.Hair2
 	activeBG, activeInk, agentBG, agentInk := k.Paper2, k.Ink, k.Card, k.Ink
 	if k.machineBar() {
-		barBG, barInk, fieldBG, fieldEdge, deviceEdge = k.stripBG(), k.stripInk(), k.Monitor().Paper, k.Rule, k.Rule
+		barBG, barInk, fieldBG, fieldEdge, deviceEdge = k.Paper2, k.Ink, k.Card, k.Rule, k.Rule
 		activeBG, activeInk, agentBG, agentInk = k.Gold, k.OnGold, k.Gold, k.OnGold
 	}
 	ui.Box(c).Size(w, HeaderH).Background(barBG).Children(func() {
@@ -135,6 +135,9 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 			if k.machineBar() {
 				moreBg, moreInk = k.Gold, k.OnGold
 			}
+		}
+		if k.machineBar() && !s.moreOpen {
+			moreBg = k.Paper2
 		}
 		ui.Box(c).Absolute().Right(16).Top(10).Size(30, 28).Background(moreBg).Radius(k.R(6)).Border(1, k.Rule).Children(func() {
 			At(k.Glyph(c, "more", moreInk, 14), 7, 6)

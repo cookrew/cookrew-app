@@ -259,6 +259,9 @@ func (s *Store) vaultRowView(c *ui.Context, k Ink, v *vaultState, name string, c
 				box := ui.Box(c).Size(12, 12).Radius(k.R(2)).Border(1, k.Ink)
 				if served {
 					box.Background(k.Ink)
+					if k.machineBar() {
+						box.Background(k.Gold)
+					}
 				}
 				ui.Text(c, secretCopy.served).Font(Mono).FontSize(10.5).TextColor(k.InkSoft)
 			})

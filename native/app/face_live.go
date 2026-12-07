@@ -41,7 +41,7 @@ func (s *Store) agentFace(c *ui.Context, k Ink, id, harness, given string, orch 
 		faceSize = size - 2*pad
 	}
 	box := ui.Box(c).Size(size, size).Padding(pad).Children(func() {
-		s.inkFace(c, FaceOf(id, harness, status, orch, weight), faceSize, status)
+		s.inkFace(c, FaceOfToned(id, harness, status, orch, weight, k.machineBar()), faceSize, status)
 		s.faceMarks(c, k, id, given, faceSize, weight)
 	})
 	return k.screenBox(box, size, status)
