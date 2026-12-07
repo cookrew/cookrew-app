@@ -32,9 +32,15 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 		lit, words, _ := k.litBlock()
 		activeBG, activeInk, agentBG, agentInk = lit, words, lit, words
 	}
-	// On Windows the bar is the window's title bar, its buttons over the right end (p7_win_caption.go).
+	// On Windows the bar is the window's title bar, its buttons over the right end (p7_win_caption.go);
+	// on a Mac too, the traffic lights over its left end, and what the bar draws starts after them
+	// (styles.css · .cr-header: 88 in with the lights, 16 without).
 	room := s.p7Bar()
+	lead := s.barLead(c)
 	head := ui.Box(c).Size(w, HeaderH).Background(barBG)
+	if lead > 0 {
+		head.DragWindow()
+	}
 	if room > 0 {
 		// The drag region: presses on what is not a control move the window, and a
 		// secondary one opens the window's system menu, as on a title bar.
@@ -52,7 +58,7 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 		if k.machineBar() {
 			markInk = k.Gold
 		}
-		s.p7BarMark(c, markInk)
+		s.p7BarMark(c, markInk, lead)
 
 		// The route: a step for the device, a "/", a step for the workspace.
 		At(ui.Row(c).Height(28).AlignItems(ui.Center).Children(func() {
@@ -111,7 +117,7 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 					}).Key("route-agent")
 				}
 			}
-		}), 48, 10)
+		}), 48+float64(lead), 10)
 
 		// Right: the board search, the account and More.
 		searchRight := 54 + room
@@ -167,6 +173,16 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 			}
 		})
 	})
+}
+
+// barLead is how far the Mac's traffic lights push what the bar draws at its
+// left: their room (the window's TitleBar), 0 where there are none (Windows,
+// Linux, a page's window, full screen).
+func (s *Store) barLead(c *ui.Context) float32 {
+	if s.p6.guestIn {
+		return 0
+	}
+	return c.TitleBar().Left
 }
 
 func iconOf(ws *FleetWorkspace) string {

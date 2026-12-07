@@ -66,11 +66,14 @@ func main() {
 		openDesktop := func(id string) *mygo.Window {
 			l := app.WindowLookFor(id)
 			clear := l.Material
-			w := mygo.NewWindow(mygo.WindowOptions{
+			o := mygo.WindowOptions{
 				Title: "Cookrew", Width: 1180, Height: 760, MinWidth: 720, MinHeight: 460,
 				StateKey: "main", Content: content, Hidden: shellHidden(),
 				Transparent: clear, BackgroundColor: l.Background, Vibrancy: mygo.VibrancyNone,
-			})
+			}
+			// The bar is the window's title bar (win_window_*.go): no title line above it.
+			windowShape(&o)
+			w := mygo.NewWindow(o)
 			if clear {
 				w.SetVibrancy(mygo.VibrancyGlass) // Liquid Glass (owner 12-07): the system's own on macOS 26
 			}

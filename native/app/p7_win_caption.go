@@ -103,11 +103,12 @@ func (s *Store) p7ChromeFrame(c *ui.Context, k Ink) {
 
 // p7BarMark is the Co at the front of the bar (header.css · .cr-mark): on
 // Windows also the button of the app's menu, under it at its left.
-func (s *Store) p7BarMark(c *ui.Context, ink ui.Color) {
+// lead is the room the Mac's traffic lights take before it (header.go · barLead).
+func (s *Store) p7BarMark(c *ui.Context, ink ui.Color, lead float32) {
 	mark := ui.Icon(c, IconOf("mark")).Size(20, 25).TextColor(ink)
 	w := s.WinChrome
 	if w == nil || w.Menu == nil {
-		At(mark, 16, 11.5)
+		At(mark, 16+float64(lead), 11.5)
 		return
 	}
 	// The press takes the bar's height around the mark, so the drag region
