@@ -5,6 +5,7 @@ package main
 import (
 	"log"
 	"os"
+	"runtime"
 	"sync"
 
 	"github.com/cookrew/cookrew-app/native/app"
@@ -142,6 +143,21 @@ func (n *nShell) SetTray(t *shell.Tray) {
 			return
 		}
 		n.tray = tray
+		// Windows shows no title in the notification area and draws nothing
+		// without an icon (W4): the Co in the taskbar's own tone, at the
+		// display's DPI, and a left click that opens the same menu (MyGo's
+		// left click is the handler's; its right click opens the menu).
+		if icon := trayIcon(); icon != nil {
+			tray.OnClick(tray.PopUpMenu)
+			if err := tray.SetIcon(icon, true); err != nil {
+				log.Printf("cookrew: no tray icon: %v", err)
+			}
+			mygo.Screen.OnDisplaysChanged(func() {
+				if icon := trayIcon(); icon != nil {
+					_ = tray.SetIcon(icon, true)
+				}
+			})
+		}
 	}
 	n.tray.SetTitle(t.Title)
 	n.tray.SetToolTip(t.ToolTip)
@@ -187,6 +203,11 @@ func attachDesk(w *mygo.Window, store *app.Store) {
 // for the other kind of skin (POI opaque, Glass clear) takes this again; the globals below run once.
 func attachDeskWindow(w *mygo.Window, store *app.Store) {
 	deskShell.attach(w)
+	// The bar's caption buttons and menus, this window's (win_window_windows.go; nil off
+	// Windows): a window rebuilt for the other kind of skin gets its own.
+	if c := newWindowChrome(w, store); c != nil {
+		w.Update(func() { store.WinChrome = c })
+	}
 	// A second launch is heard once, where the lock is taken (connect_desktop.go · oneInstance).
 	w.OnFocus(func() {
 		if daemonBridge != nil {
@@ -209,7 +230,11 @@ func attachDeskGlobal(store *app.Store) {
 	// between opaque and clear opens a new one (main.go).
 	current := func(fn func()) { deskShell.onWindow(func(w *mygo.Window) { w.Update(fn) }) }
 	// ⌘W is the app's, not a window's: the topmost card closes (App.tsx · cmdWRef).
-	setMenuHook(cookrewMenu(func() { current(func() { store.CmdW() }) }))
+	// Windows has no menu bar (docs/menus.md), and a native menu there would take Ctrl+W and
+	// Ctrl+R from the terminals: its menu is the popup under the Co (win_window_windows.go).
+	if runtime.GOOS != "windows" {
+		setMenuHook(cookrewMenu(func() { current(func() { store.CmdW() }) }))
+	}
 	// And the daemon going while the app runs: said in the current window (B2).
 	if deskDaemon != nil {
 		watchDaemon(deskDaemon, current, store)

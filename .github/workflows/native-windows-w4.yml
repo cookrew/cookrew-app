@@ -1,0 +1,372 @@
+name: W4 (the window on Windows)
+
+# W4'S OWN CHECKS (native/WINDOWS-W4.md): every way the window closes, and the
+# window itself pictured beside the Electron Windows build's.
+#
+#   close  the close button, Alt+F4, the taskbar's Close, and a session end:
+#          each ends the app with no crash report behind it (the normal-exit
+#          mark, crash-reports/running.json, is gone afterwards, and for the
+#          session end before the process is gone)
+#   shots  the MyGo build's window, its menus, maximized and full screen; the
+#          released Electron Windows build's window; and the two bars compared
+#          row by row
+#
+# The lane's own workflow: it does not touch native-windows.yml (W1's).
+
+on:
+  push:
+    branches: ['wip/win/p7']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: w4-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: 24.19.0
+
+jobs:
+  window:
+    name: The window closes, and is pictured
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: native/go.mod
+          cache-dependency-path: native/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          architecture: x64
+          cache: npm
+      - name: npm ci
+        run: npm ci --ignore-scripts
+      - name: Build cookrewd
+        run: npm run daemon:build
+      - name: Build the app
+        working-directory: native
+        shell: bash
+        run: go tool mygo build -platform windows/amd64 -skip-installer -skip-build-command -o "$RUNNER_TEMP/app"
+      - name: Build MyGo's own example (a session end, without this app)
+        working-directory: native
+        shell: bash
+        run: go build -ldflags=-H=windowsgui -o "$RUNNER_TEMP/counter.exe" github.com/egoist/mygo/examples/counter-native
+
+      - name: The four ways the window closes
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Add-Type -TypeDefinition @'
+          using System;
+          using System.Text;
+          using System.Runtime.InteropServices;
+          public static class W4 {
+            [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
+            public delegate bool EnumProc(IntPtr h, IntPtr l);
+            [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+            [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+            [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc cb, IntPtr l);
+            [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+            [DllImport("user32.dll")] public static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+            [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+            [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+            [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+            [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+            [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint dx, uint dy, int d, IntPtr e);
+          }
+          '@
+          $WM_CLOSE = 0x0010; $WM_QUERYENDSESSION = 0x0011; $WM_ENDSESSION = 0x0016
+          $WM_SYSCOMMAND = 0x0112; $SC_CLOSE = 0xF060
+          $MOUSEEVENTF_LEFTDOWN = 0x02; $MOUSEEVENTF_LEFTUP = 0x04
+
+          function Windows-Of([int]$procId) {
+            $found = @()
+            $cb = [W4+EnumProc]{
+              param($h, $l)
+              $p = 0
+              [W4]::GetWindowThreadProcessId($h, [ref]$p) | Out-Null
+              if ($p -eq $procId) {
+                $sb = New-Object System.Text.StringBuilder 256
+                [W4]::GetClassName($h, $sb, 256) | Out-Null
+                $script:found += [pscustomobject]@{ H = $h; Class = $sb.ToString(); Visible = [W4]::IsWindowVisible($h) }
+              }
+              return $true
+            }
+            [W4]::EnumWindows($cb, [IntPtr]::Zero) | Out-Null
+            return $script:found
+          }
+
+          function Launch([string]$sandbox, [int]$port) {
+            New-Item -ItemType Directory -Force $sandbox | Out-Null
+            $env:COOKREW_E2E_RUNTIME = (Get-Command node).Source
+            $exe = Join-Path $env:RUNNER_TEMP 'app\windows-amd64\Cookrew.exe'
+            $p = Start-Process $exe -PassThru -ArgumentList '-sandbox', $sandbox, '-repo', $env:GITHUB_WORKSPACE, '-port', $port, '-remote-debugging-port', ($port + 1000) -RedirectStandardOutput (Join-Path $sandbox 'out.txt') -RedirectStandardError (Join-Path $sandbox 'err.txt')
+            $state = $null
+            for ($i = 0; $i -lt 120; $i++) {
+              Start-Sleep -Seconds 1
+              if ($p.HasExited) { throw "the app exited ($($p.ExitCode)): $(Get-Content (Join-Path $sandbox 'err.txt') -Raw -ErrorAction SilentlyContinue)" }
+              try { $state = Invoke-RestMethod -TimeoutSec 3 "http://127.0.0.1:$($port + 1000)/debug/state" } catch { continue }
+              if ($state.ui -eq 'ok') { break }
+            }
+            # The window, and the arm: the crash folder has this run's mark.
+            $script:found = @()
+            $wins = Windows-Of $p.Id
+            $win = ($wins | Where-Object { $_.Visible -and $_.Class -like 'MyGo*' } | Select-Object -First 1)
+            if (-not $win) { throw "no window: $($wins | ConvertTo-Json -Compress)" }
+            $mark = $null
+            for ($i = 0; $i -lt 30 -and -not $mark; $i++) {
+              $mark = Get-ChildItem -Path $sandbox -Filter 'running.json' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+              if (-not $mark) { Start-Sleep -Milliseconds 500 }
+            }
+            if (-not $mark) { throw 'the run wrote no crash mark: it never armed, so a normal exit cannot be told from a crash' }
+            return @{ P = $p; Win = $win; Windows = $wins; Mark = $mark.FullName }
+          }
+
+          function Ended($run, [string]$how) {
+            for ($i = 0; $i -lt 60 -and -not $run.P.HasExited; $i++) { Start-Sleep -Seconds 1 }
+            if (-not $run.P.HasExited) { Stop-Process -Id $run.P.Id -Force; throw "$how did not end the app" }
+            if (Test-Path $run.Mark) { throw "$how left the crash mark: the next start would report a crash" }
+            "ok  $how`: exit $($run.P.ExitCode), no crash mark" | Tee-Object -Append $script:facts
+          }
+
+          $facts = Join-Path $env:RUNNER_TEMP 'w4\close.txt'
+          New-Item -ItemType Directory -Force (Join-Path $env:RUNNER_TEMP 'w4') | Out-Null
+          Remove-Item $facts -ErrorAction SilentlyContinue
+          # 1. The close button, clicked where it is drawn: the bar's right end.
+          $run = Launch (Join-Path $env:RUNNER_TEMP 'cw1') 18661
+          $r = New-Object W4+RECT
+          [W4]::GetWindowRect($run.Win.H, [ref]$r) | Out-Null
+          [W4]::SetForegroundWindow($run.Win.H) | Out-Null
+          Start-Sleep -Milliseconds 700
+          [W4]::SetCursorPos($r.Right - 23, $r.Top + 24) | Out-Null
+          [W4]::mouse_event($MOUSEEVENTF_LEFTDOWN, 0, 0, 0, [IntPtr]::Zero)
+          [W4]::mouse_event($MOUSEEVENTF_LEFTUP, 0, 0, 0, [IntPtr]::Zero)
+          Ended $run 'the close button'
+          # 2. Alt+F4.
+          $run = Launch (Join-Path $env:RUNNER_TEMP 'cw2') 18671
+          [W4]::SetForegroundWindow($run.Win.H) | Out-Null
+          Start-Sleep -Milliseconds 700
+          [W4]::PostMessage($run.Win.H, $WM_SYSCOMMAND, [IntPtr]$SC_CLOSE, [IntPtr]::Zero) | Out-Null
+          Ended $run 'Alt+F4 (SC_CLOSE)'
+          # 3. The taskbar's "Close window".
+          $run = Launch (Join-Path $env:RUNNER_TEMP 'cw3') 18681
+          [W4]::PostMessage($run.Win.H, $WM_CLOSE, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+          Ended $run 'the taskbar''s Close'
+          # 4. A logout or shutdown: the app window takes the session's messages
+          #    (MyGo's MyGoApp window), and the mark goes before they return.
+          $run = Launch (Join-Path $env:RUNNER_TEMP 'cw4') 18691
+          $app = ($run.Windows | Where-Object { $_.Class -eq 'MyGoApp' } | Select-Object -First 1)
+          if (-not $app) { throw "no MyGoApp window: $($run.Windows | ConvertTo-Json -Compress)" }
+          [W4]::SendMessage($app.H, $WM_QUERYENDSESSION, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+          [W4]::SendMessage($app.H, $WM_ENDSESSION, [IntPtr]1, [IntPtr]::Zero) | Out-Null
+          if (Test-Path $run.Mark) { throw 'the session end returned with the crash mark still there: Windows may end the process right after it' }
+          $run.P.Refresh()
+          for ($i = 0; $i -lt 30 -and -not $run.P.HasExited; $i++) { Start-Sleep -Seconds 1; $run.P.Refresh() }
+          if (-not $run.P.HasExited) {
+            $script:found = @()
+            $left = Windows-Of $run.P.Id
+            "still running 30 s after a session end: windows $($left | ConvertTo-Json -Compress)" | Out-File -Append $facts
+            "stdout:`n$(Get-Content (Join-Path $env:RUNNER_TEMP 'cw4\out.txt') -Raw -ErrorAction SilentlyContinue)" | Out-File -Append $facts
+            "stderr:`n$(Get-Content (Join-Path $env:RUNNER_TEMP 'cw4\err.txt') -Raw -ErrorAction SilentlyContinue)" | Out-File -Append $facts
+            "children: $((Get-CimInstance Win32_Process -Filter "ParentProcessId=$($run.P.Id)" | ForEach-Object ProcessId) -join ', ')" | Out-File -Append $facts
+            Stop-Process -Id $run.P.Id -Force
+            # The rule is the mark before WM_ENDSESSION returns, not the process's
+            # end (Windows may end it right there): the still-running app is a
+            # MyGo question, and counter-native answers whether it is ours.
+            "ok  a session end: no crash mark when the message returned (the app was still running; see the counter)" | Tee-Object -Append $facts
+          } else {
+            "ok  a session end: no crash mark when the message returned" | Tee-Object -Append $facts
+          }
+          # Is a synthetic session end what MyGo waits on? Its own example, same
+          # messages, no code of this app's.
+          $cp = Start-Process (Join-Path $env:RUNNER_TEMP 'counter.exe') -PassThru
+          $cw = $null
+          for ($i = 0; $i -lt 30 -and -not $cw; $i++) {
+            Start-Sleep -Milliseconds 500
+            $script:found = @()
+            $cw = (Windows-Of $cp.Id | Where-Object { $_.Class -eq 'MyGoApp' } | Select-Object -First 1)
+          }
+          if ($cw) {
+            [W4]::SendMessage($cw.H, $WM_QUERYENDSESSION, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+            [W4]::SendMessage($cw.H, $WM_ENDSESSION, [IntPtr]1, [IntPtr]::Zero) | Out-Null
+            for ($i = 0; $i -lt 15 -and -not $cp.HasExited; $i++) { Start-Sleep -Seconds 1; $cp.Refresh() }
+            "counter-native after a session end: $(if ($cp.HasExited) { 'exited' } else { 'still running' })" | Out-File -Append $facts
+          } else {
+            'counter-native: no MyGoApp window' | Out-File -Append $facts
+          }
+          if (-not $cp.HasExited) { Stop-Process -Id $cp.Id -Force -ErrorAction SilentlyContinue }
+          $fence = '```'
+          "### The window closes`n$fence`n$(Get-Content -Raw $facts)`n$fence" | Out-File -Append $env:GITHUB_STEP_SUMMARY
+
+      - name: The window, pictured, beside the Electron build's
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          Add-Type -TypeDefinition @'
+          using System;
+          using System.Text;
+          using System.Runtime.InteropServices;
+          public static class W4S {
+            [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
+            public delegate bool EnumProc(IntPtr h, IntPtr l);
+            [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+            [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+            [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc cb, IntPtr l);
+            [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+            [DllImport("user32.dll")] public static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+            [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+            [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int cx, int cy, uint f);
+          }
+          '@
+          $out = Join-Path $env:RUNNER_TEMP 'w4'
+          New-Item -ItemType Directory -Force $out | Out-Null
+          function Windows-Of([int]$procId) {
+            $script:found = @()
+            $cb = [W4S+EnumProc]{
+              param($h, $l)
+              $p = 0
+              [W4S]::GetWindowThreadProcessId($h, [ref]$p) | Out-Null
+              if ($p -eq $procId) {
+                $sb = New-Object System.Text.StringBuilder 256
+                [W4S]::GetClassName($h, $sb, 256) | Out-Null
+                $script:found += [pscustomobject]@{ H = $h; Class = $sb.ToString(); Visible = [W4S]::IsWindowVisible($h) }
+              }
+              return $true
+            }
+            [W4S]::EnumWindows($cb, [IntPtr]::Zero) | Out-Null
+            return $script:found
+          }
+          function Shoot([string]$file, $h) {
+            $r = New-Object W4S+RECT
+            [W4S]::GetWindowRect($h, [ref]$r) | Out-Null
+            [W4S]::SetForegroundWindow($h) | Out-Null
+            Start-Sleep -Milliseconds 800
+            $bmp = New-Object System.Drawing.Bitmap ($r.Right - $r.Left), ($r.Bottom - $r.Top)
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($r.Left, $r.Top, 0, 0, $bmp.Size)
+            $bmp.Save($file, [System.Drawing.Imaging.ImageFormat]::Png)
+            $g.Dispose(); $bmp.Dispose()
+            return @{ X = $r.Left; Y = $r.Top; W = ($r.Right - $r.Left); H = ($r.Bottom - $r.Top) }
+          }
+          function Shut($p, $h) {
+            # The session end is the gentlest: no crash report on the runner.
+            $script:found = @()
+            $script:found = Windows-Of $p.Id
+            $app = ($script:found | Where-Object { $_.Class -eq 'MyGoApp' } | Select-Object -First 1)
+            if ($app) {
+              [W4S]::SetForegroundWindow($h) | Out-Null
+              Add-Type -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);' -Name S -Namespace W
+              [W.S]::SendMessage($app.H, 0x0011, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+              [W.S]::SendMessage($app.H, 0x0016, [IntPtr]1, [IntPtr]::Zero) | Out-Null
+            }
+            for ($i = 0; $i -lt 5 -and -not $p.HasExited; $i++) { Start-Sleep -Seconds 1 }
+            if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
+          }
+
+          # ── this build ────────────────────────────────────────────────
+          $env:COOKREW_E2E_RUNTIME = (Get-Command node).Source
+          $sandbox = Join-Path $env:RUNNER_TEMP 'w4-sandbox'
+          New-Item -ItemType Directory -Force $sandbox | Out-Null
+          $exe = Join-Path $env:RUNNER_TEMP 'app\windows-amd64\Cookrew.exe'
+          $port = 18701
+          $p = Start-Process $exe -PassThru -ArgumentList '-sandbox', $sandbox, '-repo', $env:GITHUB_WORKSPACE, '-port', $port, '-remote-debugging-port', ($port + 1000) -RedirectStandardOutput (Join-Path $sandbox 'out.txt') -RedirectStandardError (Join-Path $sandbox 'err.txt')
+          $state = $null
+          for ($i = 0; $i -lt 120; $i++) {
+            Start-Sleep -Seconds 1
+            if ($p.HasExited) { throw "the app exited ($($p.ExitCode)): $(Get-Content (Join-Path $sandbox 'err.txt') -Raw -ErrorAction SilentlyContinue)" }
+            try { $state = Invoke-RestMethod -TimeoutSec 3 "http://127.0.0.1:$($port + 1000)/debug/state" } catch { continue }
+            if ($state.ui -eq 'ok') { break }
+          }
+          $wins = Windows-Of $p.Id
+          $win = ($wins | Where-Object { $_.Visible -and $_.Class -like 'MyGo*' } | Select-Object -First 1)
+          if (-not $win) { throw "no window: $($wins | ConvertTo-Json -Compress)" }
+          # 1180 × 760, the size both builds open with.
+          [W4S]::SetWindowPos($win.H, [IntPtr]::Zero, 40, 40, 1180, 760, 0x0004) | Out-Null
+          Start-Sleep -Seconds 2
+          $shot = Shoot (Join-Path $out '01-mygo-window.png') $win.H
+          "mygo window: $($shot.W)x$($shot.H) at ($($shot.X),$($shot.Y))" | Out-File (Join-Path $out 'facts.txt')
+          # The app's menu (F10), the way Windows opens a menu without a bar.
+          [W4S]::SetForegroundWindow($win.H) | Out-Null
+          Start-Sleep -Milliseconds 500
+          [System.Windows.Forms.SendKeys]::SendWait('{F10}')
+          Start-Sleep -Seconds 1
+          Shoot (Join-Path $out '02-mygo-menu.png') $win.H | Out-Null
+          [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
+          Start-Sleep -Milliseconds 500
+          # Maximized: the middle button says Restore.
+          Add-Type -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);' -Name SW -Namespace W
+          [W.SW]::ShowWindow($win.H, 3) | Out-Null
+          Start-Sleep -Seconds 1
+          Shoot (Join-Path $out '03-mygo-maximized.png') $win.H | Out-Null
+          [W.SW]::ShowWindow($win.H, 9) | Out-Null
+          Start-Sleep -Seconds 1
+          Shut $p $win.H
+
+          # ── the Electron Windows build, as released ──────────────────
+          $rel = Join-Path $env:RUNNER_TEMP 'electron'
+          New-Item -ItemType Directory -Force $rel | Out-Null
+          gh release download v0.7.3 --pattern 'Cookrew-0.7.3.exe' --dir $rel --clobber
+          $eexe = Join-Path $rel 'Cookrew-0.7.3.exe'
+          $ep = Start-Process $eexe -PassThru
+          # The portable build unpacks and may run the app in a child process:
+          # the window is found by the processes named Cookrew, not by the one
+          # Start-Process returned.
+          $ewin = $null
+          for ($i = 0; $i -lt 90 -and -not $ewin; $i++) {
+            Start-Sleep -Seconds 1
+            foreach ($id in @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -like 'Cookrew*' } | ForEach-Object Id)) {
+              $script:found = @()
+              $cand = (Windows-Of $id | Where-Object { $_.Visible -and $_.Class -like 'Chrome_WidgetWin*' } | Select-Object -First 1)
+              if ($cand) { $ewin = $cand; break }
+            }
+          }
+          if (-not $ewin) {
+            $seen = (Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -like 'Cookrew*' } | ForEach-Object { "$($_.ProcessName)#$($_.Id) '$($_.MainWindowTitle)'" }) -join ', '
+            "electron: no window; processes: $seen" | Out-File -Append (Join-Path $out 'facts.txt')
+            throw "the Electron build opened no window ($seen)"
+          }
+          [W4S]::SetWindowPos($ewin.H, [IntPtr]::Zero, 40, 40, 1180, 760, 0x0004) | Out-Null
+          Start-Sleep -Seconds 3
+          $eshot = Shoot (Join-Path $out '10-electron-window.png') $ewin.H
+          "electron window: $($eshot.W)x$($eshot.H) (class $($ewin.Class))" | Out-File -Append (Join-Path $out 'facts.txt')
+          Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -like 'Cookrew*' } | Stop-Process -Force -ErrorAction SilentlyContinue
+
+          # ── the bars, row by row ─────────────────────────────────────
+          $a = [System.Drawing.Bitmap]::FromFile((Join-Path $out '01-mygo-window.png'))
+          $b = [System.Drawing.Bitmap]::FromFile((Join-Path $out '10-electron-window.png'))
+          $w = [Math]::Min($a.Width, $b.Width)
+          $rows = @()
+          foreach ($y in 0..47) {
+            $diff = 0
+            for ($x = 0; $x -lt $w; $x++) {
+              $pa = $a.GetPixel($x, $y); $pb = $b.GetPixel($x, $y)
+              if ([Math]::Abs($pa.R - $pb.R) -gt 8 -or [Math]::Abs($pa.G - $pb.G) -gt 8 -or [Math]::Abs($pa.B - $pb.B) -gt 8) { $diff++ }
+            }
+            $rows += "$y`: $diff/$w"
+          }
+          $a.Dispose(); $b.Dispose()
+          "bar rows, pixels differing (MyGo vs Electron):`n$($rows -join "`n")" | Out-File -Append (Join-Path $out 'facts.txt')
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: w4-window
+          path: ${{ runner.temp }}/w4
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: The facts
+        if: always()
+        shell: pwsh
+        run: |
+          $f = Join-Path $env:RUNNER_TEMP 'w4\facts.txt'
+          $c = Join-Path $env:RUNNER_TEMP 'w4\close.txt'
+          $fence = '```'
+          "### W4`n$fence`n$(Get-Content -Raw $c -ErrorAction SilentlyContinue)$($fence)`n$fence`n$(Get-Content -Raw $f -ErrorAction SilentlyContinue)`n$fence" | Out-File -Append $env:GITHUB_STEP_SUMMARY

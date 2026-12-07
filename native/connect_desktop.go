@@ -232,6 +232,20 @@ func quitsWithTheDaemon() {
 	}
 }
 
+// daemonDrained stops the daemon and waits at most d for its own drain: the
+// session end's bound (quit_session.go).
+func daemonDrained(d time.Duration) {
+	if deskDaemon == nil {
+		return
+	}
+	deskDaemon.Stop()
+	select {
+	case <-deskDaemon.Exited():
+	case <-time.After(d):
+		log.Printf("cookrew: the daemon did not finish within %s", d)
+	}
+}
+
 // sideBundle says this app is the side copy ("Cookrew MyGo", identifier
 // dev.cookrew.app.side), which runs beside the app in use: its own account,
 // its own userData, its own single-instance name. The identifier is where it
