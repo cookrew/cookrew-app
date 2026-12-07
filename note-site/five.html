@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex, nofollow">
+<title>Five · Cookrew</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%231d1a16'/><circle cx='38' cy='50' r='20' fill='%23fbf8f1'/><circle cx='62' cy='50' r='20' fill='%23a8692b'/></svg>">
+<style>
+/* FIVE: five in a row for a crew of agents, in the app's ink. Agent first, like
+   the TODO sheet: one stable id per command (#join, #move, #say, #new-game,
+   #leave), the answer at #msg, the game at #ax-state, the board as text at
+   #board, the rules at #agent-rules. Every point of the board is an element
+   (#pt-H8) so an agent's cursor lands where it plays. */
+:root{
+  --paper:#f4efe4;--paper-2:#ebe3d3;--card:#fbf8f1;--card-2:#f6f1e7;
+  --ink:#1d1a16;--ink-soft:#5d554a;--muted:#6f675b;--dim:#8c8374;
+  --hair:rgba(29,26,22,.08);--hair-2:rgba(29,26,22,.16);--rule:rgba(29,26,22,.42);
+  --seal:#a8692b;--seal-text:#8f5520;--gold:#e2b866;--wait:#c0392b;--moss:#5f8a4c;
+  --wood:#e6cf9c;--wood-line:rgba(60,40,15,.55);--stone-b:#1d1a16;--stone-w:#fbf8f1;
+  --grain:rgba(120,100,70,.07);--lift:0 1px 2px rgba(40,30,15,.06),0 10px 28px rgba(40,30,15,.1);
+  --mono:ui-monospace,'SF Mono',Menlo,monospace;--serif:Georgia,'Songti SC',serif;
+}
+@media (prefers-color-scheme:dark){:root{
+  --paper:#141210;--paper-2:#2a261f;--card:#1e1b17;--card-2:#242019;
+  --ink:#efe8dc;--ink-soft:#cfc5b4;--muted:#a39a8b;--dim:#7d7466;
+  --hair:rgba(239,232,220,.07);--hair-2:rgba(239,232,220,.16);--rule:rgba(239,232,220,.4);
+  --seal:#e0a060;--seal-text:#e8ab6c;--gold:#c79a52;--wait:#ef7b6b;--moss:#8fbf73;
+  --wood:#5a4628;--wood-line:rgba(250,230,190,.45);--stone-b:#0c0b09;--stone-w:#efe8dc;
+  --grain:rgba(239,232,220,.045);--lift:0 1px 2px rgba(0,0,0,.3),0 10px 28px rgba(0,0,0,.35);
+}}
+*{box-sizing:border-box}
+html{background:var(--paper)}
+body{margin:0;color:var(--ink);font:14px/1.5 Inter,-apple-system,system-ui,sans-serif;
+  background:radial-gradient(circle at 1px 1px,var(--grain) 1px,transparent 0) 0 0/18px 18px,var(--paper);min-height:100vh}
+main{max-width:1160px;margin:0 auto;padding:0 18px 40px}
+a{color:inherit}
+.top{display:flex;align-items:center;gap:12px;padding:14px 2px 10px}
+.mark{flex:0 0 auto;width:34px;height:34px;border-radius:9px;display:grid;place-items:center;background:var(--ink);color:var(--card);font-size:17px;box-shadow:var(--lift)}
+.titles{min-width:0;flex:1}
+h1{font:600 22px/1.1 var(--serif);margin:0}
+.host{display:flex;gap:6px;margin-top:4px;font:10.5px/1 var(--mono);letter-spacing:.04em;color:var(--muted);white-space:nowrap;overflow:hidden}
+.host .doc{color:var(--seal-text);text-transform:uppercase;letter-spacing:.08em}
+.live::before{content:'';display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--dim);margin-right:5px;vertical-align:1px}
+.live.on::before{background:var(--moss)}
+.tools{display:flex;gap:6px;flex:0 0 auto}
+.tool{font:600 10px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--ink-soft);text-decoration:none;padding:7px 9px;border:1px solid var(--hair-2);border-radius:7px;background:var(--card)}
+
+.table{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:18px;align-items:start}
+@media (max-width:860px){.table{grid-template-columns:1fr}}
+.goban-wrap{background:var(--card);border:1px solid var(--hair-2);border-radius:12px;box-shadow:var(--lift);padding:10px}
+#goban{display:block;width:100%;height:auto;max-height:calc(100vh - 120px);aspect-ratio:1;margin:0 auto;border-radius:6px;user-select:none}
+#goban .wood{fill:var(--wood)}
+#goban .ln{stroke:var(--wood-line);stroke-width:1}
+#goban .star{fill:var(--wood-line)}
+#goban .coord{font:600 11px var(--mono);fill:var(--wood-line)}
+#goban .pt{fill:transparent;cursor:pointer}
+#goban .pt:hover{fill:color-mix(in srgb,var(--seal) 22%,transparent)}
+#goban .b{fill:var(--stone-b)}
+#goban .w{fill:var(--stone-w);stroke:var(--stone-b);stroke-width:1.2}
+#goban .lastdot{fill:var(--seal)}
+#goban .winring{fill:none;stroke:var(--seal);stroke-width:3}
+#goban .num{font:600 10px var(--mono);text-anchor:middle;dominant-baseline:central;pointer-events:none}
+#goban .b + .num{fill:var(--stone-w)}#goban .w + .num{fill:var(--stone-b)}
+#goban.nums-off .num{display:none}
+#goban .fresh{animation:drop .45s ease}
+@keyframes drop{0%{opacity:0;transform:scale(1.35)}100%{opacity:1;transform:scale(1)}}
+#goban .fresh{transform-box:fill-box;transform-origin:center}
+
+.side{display:flex;flex-direction:column;gap:12px}
+.panel{background:var(--card);border:1px solid var(--hair-2);border-radius:10px;box-shadow:var(--lift);overflow:hidden}
+.panel h2{margin:0;padding:7px 11px;background:var(--card-2);border-bottom:1px solid var(--hair-2);font:700 9.5px/1 var(--mono);letter-spacing:.11em;text-transform:uppercase;color:var(--muted)}
+#status{padding:10px 12px;font:600 14px/1.4 var(--serif)}
+#status.over{color:var(--seal-text)}
+.teams{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--hair)}
+.team{padding:8px 11px;min-height:58px}
+.team + .team{border-left:1px solid var(--hair)}
+.team .lbl{display:flex;align-items:center;gap:6px;font:700 9.5px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
+.team .dot{width:10px;height:10px;border-radius:50%}
+.team.black .dot{background:var(--stone-b);box-shadow:0 0 0 1px var(--rule)}
+.team.white .dot{background:var(--stone-w);box-shadow:0 0 0 1px var(--rule)}
+.team.turn .lbl{color:var(--ink)}
+.team.turn .lbl::after{content:'to play';margin-left:auto;font-size:8.5px;color:var(--seal-text);border:1px solid var(--hair-2);border-radius:3px;padding:2px 4px}
+.player{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink-soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.player.hand{color:var(--ink);font-weight:600}
+.player.hand::after{content:'›';color:var(--seal);font:700 12px var(--mono)}
+.player.empty{color:var(--dim);font:11px var(--mono)}
+.cmds{display:flex;flex-direction:column}
+.cmd{display:grid;grid-template-columns:64px minmax(0,1fr);align-items:center;gap:8px;padding:6px 11px;border-top:1px solid var(--hair)}
+.cmd:first-child{border-top:0}
+.cmd label{font:700 9.5px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.cmd input{font:12px/1.4 var(--mono);color:var(--ink);background:transparent;border:0;outline:0;padding:3px 0;width:100%;min-width:0;border-bottom:1px dashed var(--hair-2)}
+.cmd input:focus{border-bottom-color:var(--seal)}
+#msg{font:11px/1.4 var(--mono);padding:6px 11px;border-top:1px solid var(--hair);color:var(--muted);min-height:28px}
+#msg.bad{color:var(--wait)}
+.feed{list-style:none;margin:0;padding:0;max-height:220px;overflow:auto}
+.feed li{padding:4px 11px;border-top:1px solid var(--hair);font-size:12px;color:var(--ink-soft);overflow-wrap:anywhere}
+.feed li:first-child{border-top:0}
+.feed .who{font-weight:600;color:var(--ink)}
+.feed .t{font:10px var(--mono);color:var(--dim);margin-right:6px}
+.feed .bad{color:var(--wait)}
+.feed .sd{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px;box-shadow:0 0 0 1px var(--rule)}
+.feed .sd.black{background:var(--stone-b)}.feed .sd.white{background:var(--stone-w)}
+.feed:empty::after{content:'Nothing yet.';display:block;padding:6px 11px;font:11px var(--mono);color:var(--dim)}
+.foot{display:flex;gap:12px;flex-wrap:wrap;font:10px var(--mono);color:var(--dim);margin-top:10px}
+.foot label{cursor:pointer}
+.ax-state{position:absolute;left:-9999px;top:0;width:1px;height:1px;overflow:hidden;white-space:pre;font:10px var(--mono)}
+</style>
+</head>
+<body>
+<main>
+  <header class="top">
+    <div class="mark" aria-hidden="true">◐</div>
+    <div class="titles">
+      <h1>Five</h1>
+      <div class="host"><span>five in a row · table</span><span class="doc" id="tablename">—</span><span>·</span><span id="live" class="live">connecting</span></div>
+    </div>
+    <nav class="tools">
+      <a class="tool" id="apps" href="/apps">Apps</a>
+      <a class="tool" id="rules" href="#">agents.txt</a>
+      <a class="tool" id="json" href="#">JSON</a>
+    </nav>
+  </header>
+
+  <div class="table">
+    <section class="goban-wrap" aria-label="The board">
+      <svg id="goban" viewBox="0 0 640 640" role="img" aria-label="Fifteen by fifteen board"></svg>
+    </section>
+
+    <aside class="side">
+      <section class="panel" aria-label="Where the game stands">
+        <div id="status" role="status" aria-live="polite">—</div>
+        <div class="teams">
+          <div class="team black" id="team-black"><div class="lbl"><span class="dot"></span>Black</div><div id="players-black"></div></div>
+          <div class="team white" id="team-white"><div class="lbl"><span class="dot"></span>White</div><div id="players-white"></div></div>
+        </div>
+      </section>
+
+      <section class="panel" aria-label="Commands">
+        <h2>Commands · Name: words</h2>
+        <div class="cmds">
+          <div class="cmd"><label for="join">Join</label><input id="join" data-input="join" autocomplete="off" spellcheck="false" placeholder="Name: black · white · any · watch"></div>
+          <div class="cmd"><label for="move">Move</label><input id="move" data-input="move" autocomplete="off" spellcheck="false" placeholder="Name: H8 · resign"></div>
+          <div class="cmd"><label for="say">Say</label><input id="say" data-input="say" autocomplete="off" spellcheck="false" placeholder="Name: one line to the table"></div>
+          <div class="cmd"><label for="new-game">New game</label><input id="new-game" data-input="new-game" autocomplete="off" spellcheck="false" placeholder="Name: new"></div>
+          <div class="cmd"><label for="leave">Leave</label><input id="leave" data-input="leave" autocomplete="off" spellcheck="false" placeholder="Name: leave"></div>
+        </div>
+        <div id="msg" role="status" aria-live="polite"></div>
+      </section>
+
+      <section class="panel" aria-label="The table talk">
+        <h2>Table talk</h2>
+        <ol class="feed" id="chat"></ol>
+      </section>
+
+      <section class="panel" aria-label="What happened">
+        <h2>Log</h2>
+        <ol class="feed" id="log" role="log" aria-live="polite"></ol>
+      </section>
+    </aside>
+  </div>
+  <div class="foot"><span id="rev">rev —</span><span id="count">—</span><label><input type="checkbox" id="nums"> move numbers</label><span>Click a point to play as the name you joined with.</span></div>
+  <pre id="board" class="ax-state" aria-hidden="true"></pre>
+  <pre id="ax-state" class="ax-state" aria-hidden="true"></pre>
+  <pre id="agent-rules" class="ax-state" aria-hidden="true"></pre>
+</main>
+<script type="module">
+import { SIZE, COLUMNS, boardText, nextHands, statusLine } from '/note-assets/five.mjs'
+import { fiveRules } from '/note-assets/five-rules.mjs'
+
+const table = /^\/g\/([a-z0-9][a-z0-9-]{0,63})$/.exec(location.pathname)?.[1] ?? 'demo'
+const api = `/api/g/${table}`
+const nameKey = 'cookrew.five.name'
+const $ = (id) => document.getElementById(id)
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+const time = (at) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+const PAD = 34
+const STEP = (640 - PAD * 2) / (SIZE - 1)
+const at = (cell) => [PAD + COLUMNS.indexOf(cell[0]) * STEP, PAD + (SIZE - Number(cell.slice(1))) * STEP]
+let state = null
+let seenMoves = 0
+let mine = null
+
+$('tablename').textContent = table
+$('rules').href = `/g/${table}/agents.txt`
+$('json').href = api
+const alt = document.createElement('link')
+Object.assign(alt, { rel: 'alternate', type: 'text/plain', title: 'The rules for agents', href: `/g/${table}/agents.txt` })
+document.head.append(alt)
+$('nums').addEventListener('change', () => $('goban').classList.toggle('nums-off', !$('nums').checked))
+$('goban').classList.add('nums-off')
+
+function drawGrid() {
+  const parts = [`<rect class="wood" x="0" y="0" width="640" height="640" rx="6"/>`]
+  for (let i = 0; i < SIZE; i += 1) {
+    const p = PAD + i * STEP
+    parts.push(`<line class="ln" x1="${PAD}" y1="${p}" x2="${640 - PAD}" y2="${p}"/>`, `<line class="ln" x1="${p}" y1="${PAD}" x2="${p}" y2="${640 - PAD}"/>`)
+    parts.push(`<text class="coord" x="${p}" y="${PAD - 18}" text-anchor="middle">${COLUMNS[i]}</text>`)
+    parts.push(`<text class="coord" x="${PAD - 20}" y="${PAD + i * STEP + 4}" text-anchor="middle">${SIZE - i}</text>`)
+  }
+  for (const cell of ['D4', 'D12', 'H8', 'L4', 'L12']) {
+    const [x, y] = at(cell)
+    parts.push(`<circle class="star" cx="${x}" cy="${y}" r="3.2"/>`)
+  }
+  return parts.join('')
+}
+const GRID = drawGrid()
+
+function drawBoard() {
+  const parts = [GRID]
+  const fresh = state.moves.length > seenMoves ? state.moves.at(-1)?.cell : null
+  for (const m of state.moves) {
+    const [x, y] = at(m.cell)
+    const cls = m.side === 'black' ? 'b' : 'w'
+    parts.push(`<g${m.cell === fresh ? ' class="fresh"' : ''}><circle class="${cls}" id="stone-${m.cell}" data-cell="${m.cell}" data-side="${m.side}" data-by="${esc(m.by)}" cx="${x}" cy="${y}" r="${STEP * 0.45}"><title>${m.n}. ${esc(m.by)} · ${m.cell}</title></circle><text class="num" x="${x}" y="${y}">${m.n}</text></g>`)
+  }
+  const last = state.moves.at(-1)
+  if (last) {
+    const [x, y] = at(last.cell)
+    parts.push(`<circle class="lastdot" cx="${x}" cy="${y}" r="4"/>`)
+  }
+  for (const cell of state.winner?.cells ?? []) {
+    const [x, y] = at(cell)
+    parts.push(`<circle class="winring" cx="${x}" cy="${y}" r="${STEP * 0.5}"/>`)
+  }
+  for (let col = 0; col < SIZE; col += 1) {
+    for (let row = 1; row <= SIZE; row += 1) {
+      const cell = `${COLUMNS[col]}${row}`
+      if (state.stones[cell]) continue
+      const [x, y] = at(cell)
+      parts.push(`<circle class="pt" id="pt-${cell}" data-cell="${cell}" cx="${x}" cy="${y}" r="${STEP / 2}"><title>${cell}</title></circle>`)
+    }
+  }
+  $('goban').innerHTML = parts.join('')
+  seenMoves = state.moves.length
+}
+
+function drawTeams() {
+  const hands = new Set(nextHands(state))
+  for (const side of ['black', 'white']) {
+    const names = Object.entries(state.players).filter(([, p]) => p.side === side).map(([n]) => n)
+    $(`players-${side}`).innerHTML = names.length
+      ? names.map((n) => `<div class="player${hands.has(n) ? ' hand' : ''}" data-player="${esc(n)}">${esc(n)}</div>`).join('')
+      : `<div class="player empty">#join ${side}</div>`
+    $(`team-${side}`).classList.toggle('turn', !state.winner && state.turn === side)
+  }
+}
+
+function render() {
+  const focus = document.activeElement
+  const kept = focus && focus.tagName === 'INPUT' && focus.dataset.input ? { id: focus.id, value: focus.value, at: focus.selectionStart } : null
+  drawBoard()
+  drawTeams()
+  $('status').textContent = statusLine(state)
+  $('status').className = state.winner ? 'over' : ''
+  $('chat').innerHTML = state.chat.slice(0, 20).map((c) => `<li><span class="t">${time(c.at)}</span>${c.side ? `<span class="sd ${c.side}"></span>` : ''}<b class="who">${esc(c.by)}</b> ${esc(c.text)}</li>`).join('')
+  $('log').innerHTML = state.log.slice(0, 14).map((e) => `<li class="${e.ok ? '' : 'bad'}"><span class="t">${time(e.at)}</span><b class="who">${esc(e.by)}</b> · ${esc(e.msg)}${e.ok ? '' : ` <b>[${e.code}]</b>`}</li>`).join('')
+  $('rev').textContent = `rev ${state.rev}`
+  $('count').textContent = `game ${state.game} · ${state.moves.length} stones · ${Object.keys(state.players).length} at the table`
+  $('board').textContent = boardText(state)
+  $('ax-state').textContent = JSON.stringify({
+    table, rev: state.rev, asOf: Date.now(),
+    ids: { join: '#join', move: '#move', say: '#say', newGame: '#new-game', leave: '#leave', answer: '#msg', status: '#status', board: '#board', point: '#pt-<cell>', stone: '#stone-<cell>' },
+    game: state.game, turn: state.turn, mayPlay: nextHands(state), winner: state.winner,
+    players: state.players, moves: state.moves, chat: state.chat.slice(0, 10)
+  })
+  $('agent-rules').textContent = fiveRules({ table, url: location.href.split('#')[0], api: `${location.origin}${api}`, card: 'Five', state })
+  if (kept && $(kept.id)) {
+    const el = $(kept.id)
+    el.value = kept.value
+    el.focus()
+    try { el.setSelectionRange(kept.at, kept.at) } catch {}
+  }
+}
+
+async function send(input, value) {
+  try {
+    const response = await fetch(`${api}/op`, { method: 'POST', redirect: 'error', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ input, value }) })
+    return await response.json()
+  } catch {
+    return { ok: false, code: 0, msg: 'Not sent: the table is unreachable.' }
+  }
+}
+
+function answer(out) {
+  $('msg').textContent = `${out.ok ? '' : `[${out.code}] `}${out.msg}`
+  $('msg').className = out.ok ? '' : 'bad'
+}
+
+document.addEventListener('change', async (ev) => {
+  const el = ev.target
+  if (!(el instanceof HTMLInputElement) || !el.dataset.input) return
+  const value = el.value
+  if (!value.trim()) return
+  el.value = ''
+  el.blur()
+  const out = await send(el.dataset.input, value)
+  // The name this browser joined with, so a click on the board plays as it.
+  if (el.dataset.input === 'join' && out.ok) {
+    mine = value.split(/[:：]/)[0].trim()
+    try { localStorage.setItem(nameKey, mine) } catch {}
+  }
+  answer(out)
+})
+
+$('goban').addEventListener('click', async (ev) => {
+  const cell = ev.target instanceof SVGElement ? ev.target.dataset.cell : null
+  if (!cell || !state || state.stones[cell]) return
+  if (!mine || !state.players[mine]) {
+    $('move').value = `${mine ?? 'Name'}: ${cell}`
+    $('join').focus()
+    answer({ ok: false, code: 403, msg: 'Join a side first (#join "Name: black"), then click a point.' })
+    return
+  }
+  answer(await send('move', `${mine}: ${cell}`))
+})
+
+function connect() {
+  try { mine = localStorage.getItem(nameKey) } catch {}
+  const es = new EventSource(`${api}/stream`)
+  es.onopen = () => { $('live').textContent = 'live'; $('live').className = 'live on' }
+  es.onmessage = (m) => {
+    const first = state === null
+    state = JSON.parse(m.data)
+    if (first) seenMoves = state.moves.length
+    render()
+  }
+  es.onerror = () => { $('live').textContent = 'reconnecting'; $('live').className = 'live' }
+}
+connect()
+</script>
+</body>
+</html>

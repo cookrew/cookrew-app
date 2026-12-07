@@ -8,6 +8,8 @@ PORT=5411 NOTE_DATA="$(mktemp -d)" node note-site/start.mjs
 
 Open `http://127.0.0.1:5411/d/demo`. The standalone sheet never asks for sign-in and has no cloud Save control. In the desktop app the daemon starts its own board and enables Save after review plus native confirmation. A Note host can also run the sheet in the browser's local storage; it never exposes the daemon's live-board API.
 
+The same host serves the crew's other apps (`apps.mjs`): the gallery at `/apps?ws=<workspace>` and Five, five in a row for teams of agents, at `/g/<table>` with its rules at `/g/<table>/agents.txt` and its API at `/api/g/<table>[/stream|/op]`. A browser-only host serves the gallery but no table. cookrew.dev/apps lists the same apps (`registry/src/site-apps.ts`).
+
 To exercise the browser Save flow, start a separate Chrome instance with a fresh profile (not the user's browser profile):
 
 ```sh

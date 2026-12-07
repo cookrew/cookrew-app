@@ -102,11 +102,13 @@ export function robotsTxt(): string {
 export function sitemapXml(): string {
   const entries: { path: string; priority: number }[] = [
     { path: '/', priority: 1 },
+    { path: '/apps', priority: 0.8 },
     // /start and /features are anchors on the homepage; a fragment is not a
     // sitemap URL, and the redirects cover old links.
     ...LISTED_FEATURES.map((f) => ({ path: `/features/${f.slug}`, priority: 0.7 })),
     // The same pages in Chinese (site-lang.ts).
     { path: '/zh/', priority: 0.9 },
+    { path: '/zh/apps', priority: 0.7 },
     ...LISTED_FEATURES.map((f) => ({ path: `/zh/features/${f.slug}`, priority: 0.6 })),
     ...(LEGAL_PUBLISHED
       ? [

@@ -166,7 +166,7 @@ export interface ShellOptions {
   /** Pages that must not be indexed — a 404, a page rendered for one reader. */
   noindex?: boolean
   /** Which header button is lit. */
-  active?: 'home' | 'features' | 'download'
+  active?: 'home' | 'features' | 'download' | 'apps'
   /** Scripts from /assets, app pages only. */
   scripts?: string[]
   /** Stylesheets from /assets, app pages only. */
@@ -267,7 +267,7 @@ const PRECONNECT = `<link rel="preconnect" href="https://raw.githubusercontent.c
 
 /** A page's English path: '/zh/features/canvas' is '/features/canvas', '/zh/' is '/'. */
 export const englishPath = (path: string | undefined): string => (path === undefined ? '/' : path.replace(/^\/zh(\/|$)/, '/'))
-const translated = (path: string): boolean => path === '/' || path.startsWith('/features/')
+const translated = (path: string): boolean => path === '/' || path === '/apps' || path.startsWith('/features/')
 /** The page in both languages, for the engines. */
 const alternates = (en: string): string => {
   const zh = en === '/' ? '/zh/' : `/zh${en}`
@@ -308,6 +308,7 @@ function shell(options: ShellOptions, main: string): string {
   if (staticSite !== null) {
     const top = [
       [local('/'), tr('Home', '首页'), 'home'],
+      [local('/apps'), tr('Apps', '应用'), 'apps'],
       [local('/#download'), tr('Get the app', '获取应用'), 'download']
     ]
       .map(([href, label, key]) => `<a class="btn sm${options.active === key ? ' primary' : ''}" href="${href}">${label}</a>`)
@@ -326,7 +327,7 @@ function shell(options: ShellOptions, main: string): string {
 ${main}
 <footer><div class="wrap">
 <nav class="row" aria-label="${tr('Features', '功能')}">${listedFeatures().map((f) => `<a href="${local(`/features/${f.slug}`)}">${esc(f.title)}</a>`).join('')}</nav>
-<nav class="row" aria-label="${tr('Site', '站点')}" style="margin-top:8px"><a href="${local('/#flow')}">${tr('Features', '功能')}</a><a href="${local('/#start')}">${tr('Get started', '开始使用')}</a><a href="${local('/#download')}">${tr('Download', '下载')}</a><a href="${esc(staticSite.console)}/">${tr('Console', '控制台')}</a><a href="${esc(staticSite.auth)}/account">${tr('Account', '账号')}</a><a href="${GITHUB_REPO}">${tr('Source', '源码')}</a><a href="${GITHUB_REPO}/releases">${tr('Releases', '版本')}</a>${LEGAL_PUBLISHED ? `<a href="/privacy">${tr('Privacy', '隐私（英文）')}</a><a href="/terms">${tr('Terms', '条款（英文）')}</a>` : ''}</nav>
+<nav class="row" aria-label="${tr('Site', '站点')}" style="margin-top:8px"><a href="${local('/#flow')}">${tr('Features', '功能')}</a><a href="${local('/#start')}">${tr('Get started', '开始使用')}</a><a href="${local('/#download')}">${tr('Download', '下载')}</a><a href="${local('/apps')}">${tr('Apps', '应用')}</a><a href="${esc(staticSite.console)}/">${tr('Console', '控制台')}</a><a href="${esc(staticSite.auth)}/account">${tr('Account', '账号')}</a><a href="${GITHUB_REPO}">${tr('Source', '源码')}</a><a href="${GITHUB_REPO}/releases">${tr('Releases', '版本')}</a>${LEGAL_PUBLISHED ? `<a href="/privacy">${tr('Privacy', '隐私（英文）')}</a><a href="/terms">${tr('Terms', '条款（英文）')}</a>` : ''}</nav>
 <p class="meta" style="margin-top:12px">${tr(`Cookrew is open source under the MIT license. This site is static: no script runs on it and nothing here signs you in. Your machines are in the console; your account is at ${esc(new URL(staticSite.auth).host)}.`, `Cookrew 以 MIT 许可开源。本站是静态网站：不运行任何脚本，也不会让你登录。你的机器在控制台里；你的账号在 ${esc(new URL(staticSite.auth).host)}。`)}</p>
 </div></footer>
 </body></html>`

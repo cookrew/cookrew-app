@@ -19,6 +19,9 @@ import { fileURLToPath } from 'node:url'
 import { applyOp, emptyDoc } from './board.mjs'
 import { agentRules } from './rules.mjs'
 import { snapshotOf, readSnapshot } from './local.mjs'
+import { applyMove, emptyGame } from './five.mjs'
+import { fiveRules } from './five-rules.mjs'
+import { galleryPage } from './apps.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const SLUG = /^[a-z0-9][a-z0-9-]{0,63}$/
@@ -27,25 +30,27 @@ const MAX_BODY = 16 * 1024
 export function createLocalNoteServer({ data, assets = here, browserOnly = false, agentIds, saveCloud }) {
 const DATA = data
 const PAGE = readFileSync(path.join(assets, 'page.html'), 'utf8').replace('<body>', `<body data-machine="${!browserOnly}" data-cloud="${Boolean(saveCloud)}">`)
-const scripts = new Map(['board.mjs', 'rules.mjs', 'local.mjs'].map((name) => [name, readFileSync(path.join(assets, name), 'utf8')]))
+const FIVE_PAGE = readFileSync(path.join(assets, 'five.html'), 'utf8')
+const scripts = new Map(['board.mjs', 'rules.mjs', 'local.mjs', 'five.mjs', 'five-rules.mjs'].map((name) => [name, readFileSync(path.join(assets, name), 'utf8')]))
 /** slug -> document; slug -> open event streams. */
 const docs = new Map()
 const streams = new Map()
 
-function load(slug) {
+/** A key is the note's slug, or "five/<table>" for a game: one file each under DATA. */
+function load(slug, empty = emptyDoc) {
   if (docs.has(slug)) return docs.get(slug)
   const file = path.join(DATA, `${slug}.json`)
-  let doc = emptyDoc()
+  let doc = empty()
   try {
-    if (existsSync(file)) doc = { ...emptyDoc(), ...JSON.parse(readFileSync(file, 'utf8')) }
+    if (existsSync(file)) doc = { ...empty(), ...JSON.parse(readFileSync(file, 'utf8')) }
   } catch { throw new Error('local note could not be read') }
   docs.set(slug, doc)
   return doc
 }
 
 function save(slug, doc) {
-  mkdirSync(DATA, { recursive: true, mode: 0o700 })
   const file = path.join(DATA, `${slug}.json`)
+  mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 })
   writeFileSync(`${file}.tmp`, JSON.stringify(doc), { mode: 0o600 })
   renameSync(`${file}.tmp`, file)
 }
@@ -54,9 +59,62 @@ function view(slug, doc) {
   return agentIds ? { ...doc, agentIds: agentIds(slug) } : doc
 }
 
+function publish(key, state) {
+  const frame = `data: ${JSON.stringify(state)}\n\n`
+  for (const res of streams.get(key) ?? []) res.write(frame)
+}
+
 function broadcast(slug, doc) {
-  const frame = `data: ${JSON.stringify(view(slug, doc))}\n\n`
-  for (const res of streams.get(slug) ?? []) res.write(frame)
+  publish(slug, view(slug, doc))
+}
+
+/** Subscribe a response to a key's frames, the first frame being `state`. */
+function stream(res, key, state) {
+  res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' })
+  res.write(`data: ${JSON.stringify(state)}\n\n`)
+  const set = streams.get(key) ?? new Set()
+  set.add(res)
+  streams.set(key, set)
+  const ping = setInterval(() => res.write(': ping\n\n'), 25_000)
+  res.on('close', () => {
+    clearInterval(ping)
+    set.delete(res)
+    if (set.size === 0) streams.delete(key)
+  })
+}
+
+/** FIVE: /g/<table>, its rules, and /api/g/<table>[/stream|/op]. The machine's tables only. */
+async function handleGame(req, res, url) {
+  const [, first, second, third, fourth] = url.pathname.split('/')
+  if (first === 'g') {
+    if (!SLUG.test(second ?? '') || url.pathname !== `/g/${second}${third ? `/${third}` : ''}`) return send(res, 404, { ok: false, msg: 'not found' })
+    if (req.method === 'GET' && !third) return send(res, 200, FIVE_PAGE, 'text/html; charset=utf-8')
+    if (req.method === 'GET' && third === 'agents.txt') {
+      const host = req.headers.host ?? 'localhost'
+      return send(res, 200, fiveRules({ table: second, url: `http://${host}/g/${second}`, api: `http://${host}/api/g/${second}`, card: 'Five', state: load(`five/${second}`, emptyGame) }), 'text/plain; charset=utf-8')
+    }
+    return send(res, 404, { ok: false, msg: 'not found' })
+  }
+  const table = third
+  if (!table || !SLUG.test(table)) return send(res, 400, { ok: false, msg: 'bad table name' })
+  if (url.pathname !== `/api/g/${table}${fourth ? `/${fourth}` : ''}`) return send(res, 404, { ok: false, msg: 'not found' })
+  const key = `five/${table}`
+  if (req.method === 'GET' && !fourth) return send(res, 200, load(key, emptyGame))
+  if (req.method === 'GET' && fourth === 'stream') return stream(res, key, load(key, emptyGame))
+  if (req.method === 'POST' && fourth === 'op') {
+    let input
+    try {
+      input = JSON.parse(await readBody(req))
+    } catch {
+      return send(res, 400, { ok: false, msg: 'body must be JSON {input, value}' })
+    }
+    const { game: next, result } = applyMove(load(key, emptyGame), input, Date.now())
+    save(key, next)
+    docs.set(key, next)
+    publish(key, next)
+    return send(res, result.ok ? 200 : result.code, result)
+  }
+  return send(res, 405, { ok: false, msg: 'method not allowed' })
 }
 
 function send(res, status, body, type = 'application/json; charset=utf-8') {
@@ -84,6 +142,11 @@ async function handle(req, res) {
   const url = new URL(req.url ?? '/', 'http://local')
   const [, first, slug, tail] = url.pathname.split('/')
   if (req.method === 'GET' && first === 'note-assets' && !tail && scripts.has(slug)) return send(res, 200, scripts.get(slug), 'text/javascript; charset=utf-8')
+  if (req.method === 'GET' && url.pathname === '/apps') {
+    const pick = url.searchParams.get('ws') ?? 'demo'
+    return send(res, 200, galleryPage({ origin: `http://${req.headers.host ?? 'localhost'}`, slug: SLUG.test(pick) ? pick : 'demo' }), 'text/html; charset=utf-8')
+  }
+  if (!browserOnly && (first === 'g' || (first === 'api' && slug === 'g'))) return handleGame(req, res, url)
   if (first === 'd' && slug && SLUG.test(slug)) {
     if (req.method === 'GET' && !tail) return send(res, 200, PAGE, 'text/html; charset=utf-8')
     if (req.method === 'GET' && tail === 'agents.txt' && url.pathname === `/d/${slug}/agents.txt`) {
@@ -106,21 +169,7 @@ async function handle(req, res) {
     return send(res, out.status, out.body)
   }
   if (req.method === 'GET' && !action) return send(res, 200, view(doc, load(doc)))
-  if (req.method === 'GET' && action === 'stream') {
-    const state = view(doc, load(doc))
-    res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' })
-    res.write(`data: ${JSON.stringify(state)}\n\n`)
-    const set = streams.get(doc) ?? new Set()
-    set.add(res)
-    streams.set(doc, set)
-    const ping = setInterval(() => res.write(': ping\n\n'), 25_000)
-    res.on('close', () => {
-      clearInterval(ping)
-      set.delete(res)
-      if (set.size === 0) streams.delete(doc)
-    })
-    return
-  }
+  if (req.method === 'GET' && action === 'stream') return stream(res, doc, view(doc, load(doc)))
   if (req.method === 'POST' && action === 'op') {
     let input
     try {
@@ -143,7 +192,7 @@ return createServer((req, res) => {
     return send(res, 403, { ok: false, msg: 'local board only' })
   }
   if (req.url === '/') {
-    res.writeHead(302, { location: '/d/demo' })
+    res.writeHead(302, { location: '/apps' })
     return res.end()
   }
   handle(req, res).catch(() => {

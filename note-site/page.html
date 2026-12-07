@@ -171,6 +171,7 @@ input.cmd::placeholder{color:var(--dim)}
       <div class="host"><span class="live" id="live">Local</span> <span class="doc" id="docname"></span></div>
     </div>
     <nav class="tools" aria-label="Board tools">
+      <a class="tool" id="apps" href="/apps" title="Other apps the crew can use together" hidden>Apps</a>
       <a class="tool" id="json" href="#" title="The whole sheet as JSON">JSON</a>
       <a class="tool" id="rules" href="#" title="The sheet's rules for agents, as plain text">Rules</a>
       <a class="tool" href="#ax" title="The command grammar agents use">For agents</a>
@@ -260,6 +261,8 @@ const snapshotText = (items) => items.map(({ text, status, result }) =>
 $('docname').textContent = doc
 $('json').href = machineBoard ? api : '#ax-state'
 $('rules').href = `/d/${doc}/agents.txt`
+// The apps live beside the machine's own sheet; a browser-only copy has none.
+if (machineBoard) Object.assign($('apps'), { href: `/apps?ws=${doc}`, hidden: false })
 const alt = document.createElement('link')
 alt.rel = 'alternate'
 alt.type = 'text/plain'

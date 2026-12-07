@@ -224,6 +224,26 @@ describe('what moved, and where an old link goes', () => {
   })
 })
 
+describe('the apps page', () => {
+  const files = buildStaticSite(input())
+
+  it('lists every app the Note host serves, in both languages, with the command an agent uses', async () => {
+    const { APPS } = await import('../note-site/apps.mjs')
+    for (const path of ['apps.html', 'zh/apps.html']) {
+      const html = text(files, path)
+      for (const app of APPS) {
+        expect(html, `${path} ${app.id}`).toContain(`id="app-${app.id}"`)
+        expect(html, `${path} ${app.id}`).toContain(`cookrew browser fill &quot;${app.card}&quot;`)
+      }
+    }
+    expect(text(files, 'apps.html')).toContain('<link rel="canonical" href="https://cookrew.dev/apps">')
+    expect(text(files, 'zh/apps.html')).toContain('<link rel="canonical" href="https://cookrew.dev/zh/apps">')
+    expect(text(files, 'index.html')).toContain('href="/apps"')
+    expect(text(files, 'zh/index.html')).toContain('href="/zh/apps"')
+    expect(text(files, 'sitemap.xml')).toContain('<loc>https://cookrew.dev/apps</loc>')
+  })
+})
+
 describe('what a crawler and the host are told', () => {
   const files = buildStaticSite(input())
 
