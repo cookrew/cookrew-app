@@ -64,8 +64,14 @@ const chromes = ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
 const bin = chromes.find((p) => existsSync(p))
 if (!bin) throw new Error('no Chrome')
 const profile = mkdtempSync(join(tmpdir(), 'm15-css-'))
-const port = 9419
-const chrome = spawn(bin, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, '--no-first-run', 'about:blank'], { stdio: 'ignore' })
+// THE PORT IS CHROME'S PICK, NEVER A FIXED ONE (2026-12-07). At a fixed 9419
+// two gates running this test at once (two lanes on one Mac) meant the second
+// Chrome could not bind, and its oracle read the FIRST run's page: wallFade
+// answered opacity 0 at 66 ms, red every time while the other run held the
+// port, green alone. Port 0 lets Chrome take a free one, and Chrome writes it to
+// DevToolsActivePort in this run's own profile.
+const chrome = spawn(bin, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', 'about:blank'], { stdio: 'ignore' })
+const activePort = join(profile, 'DevToolsActivePort')
 let closed = false
 const done = async () => {
   if (closed) return
@@ -83,6 +89,9 @@ process.on('exit', () => chrome.kill())
 let t
 for (let i = 0; ; i++) {
   try {
+    // Absent until Chrome is listening; its first line is the port.
+    const port = Number(readFileSync(activePort, 'utf8').split('\n')[0])
+    if (!Number.isInteger(port) || port <= 0) throw new Error('DevToolsActivePort not written yet')
     t = await tab(port)
     break
   } catch (e) {
