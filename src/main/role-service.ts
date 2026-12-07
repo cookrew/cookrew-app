@@ -10,13 +10,13 @@
 
 import type { HarnessId } from '../shared/harness-catalog'
 import type { TerminalNodeData } from '../shared/model'
-import { rolePointerMessage, type RoleDistillResult, type SavedRole, type SessionRole, type RoleSkill } from '../shared/role'
+import { roleBootMessage, rolePointerMessage, type RoleDistillResult, type SavedRole, type SessionRole, type RoleSkill } from '../shared/role'
 import type { TerminalActivity, TurnPhase, TurnRecord } from '../shared/turn'
 import { distillRole, type Complete } from './role-distill'
 import { ROLE_DELIVERY_UNSUPPORTED, RoleGiver } from './role-give'
 import { readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { installRoleSession, readGivenRoleState, removeRoleSession, sweepRoleSessions, writeGivenRoleState, type InstalledRole } from './role-session'
+import { expandPlaceholders, installRoleSession, readGivenRoleState, removeRoleSession, sweepRoleSessions, writeGivenRoleState, type InstalledRole } from './role-session'
 import type { ListedRole, RoleSaveResult, RoleStore } from './roles'
 
 /** Harnesses whose agents can read the role and skills from session files. */
@@ -183,16 +183,29 @@ export class RoleService {
     if (!this.supportsDelivery(command)) throw new Error(ROLE_DELIVERY_UNSUPPORTED)
   }
 
-  /** Alma and other file-reading harnesses without a launch flag get a pointer at boot. */
+  /**
+   * The first message a NEW role session is given: the role itself — kind,
+   * lane, prompt and each skill by path — for every harness whose launch line
+   * does not already carry it. Claude is the exception: its system prompt file
+   * holds the whole role from process start (launchFor), so a message would
+   * only repeat it; a legacy role has no such file and gets the message too.
+   * Typed into the pane, so the prompt never reaches argv or the stored
+   * launch command.
+   */
   bootMessageFor(t: Pick<TerminalNodeData, 'id' | 'command' | 'cwd' | 'role'>): string | null {
     if (!t.role) return null
     const role = this.deps.roles.get(t.role)
     if (!role) return null
     this.assertDelivery(t.command)
     const harness = this.deps.harnessOf(t.command)
-    if (!role.legacy && harness && PROMPT_ON_LINE.has(harness)) return null
+    if (!role.legacy && harness === 'claude') return null
     const installed = this.install(role, t, 'launch')
-    return rolePointerMessage(role, installed.roleFile)
+    const skills = this.deps.roles.skillsOf(role).map((s) => ({
+      name: s.name,
+      description: expandPlaceholders(s.description, t.cwd),
+      path: path.join(installed.dir, 'skills', s.name, 'SKILL.md')
+    }))
+    return roleBootMessage({ ...role, prompt: expandPlaceholders(role.prompt, t.cwd) }, skills, installed.roleFile)
   }
 
   /** A pane was started: a new session ends the session role; a resume or reattach of the same one keeps it. */

@@ -72,13 +72,29 @@ describe('a recruited role at launch', () => {
     expect(existsSync(path.join(launch.pluginDir, 'skills', 'qa-pass', 'SKILL.md'))).toBe(true)
   })
 
-  it('a harness with no prompt on its line gets a pointer as its first message instead', () => {
-    const { svc } = rig()
+  it('a new role session carries the prompt, not a pointer: Alma and Codex are told what the role is', () => {
+    const { svc, sessionsRoot } = rig()
     expect(svc.launchFor(card({ command: 'alma' }))).toBeNull()
-    const boot = svc.bootMessageFor(card({ command: 'alma' }))
-    expect(boot).toContain('ROLE.md')
-    expect(boot).not.toContain('MARKER-SVC-PROMPT')
+    const alma = svc.bootMessageFor(card({ command: 'alma' }))
+    expect(alma).toContain('MARKER-SVC-PROMPT')
+    expect(alma).toContain('You are starting this session in this role')
+    expect(alma).toContain(path.join(sessionsRoot, 't-1', 'launch', 'skills', 'qa-pass', 'SKILL.md'))
+    expect(alma).toContain('You lead QA') // the kind line and lane travel with it
+    expect(alma).toContain('Your lane: test')
+
+    // Codex keeps its one-line pointer on the launch line (no prompt text there), and is also told the role in its first message.
+    const codex = svc.bootMessageFor(card({ command: 'codex' }))
+    expect(codex).toContain('MARKER-SVC-PROMPT')
+    const launch = svc.launchFor(card({ command: 'codex' }))
+    expect(launch?.pointer).not.toContain('MARKER-SVC-PROMPT')
+    expect(launch?.pointer).toContain('ROLE.md')
+  })
+
+  it('Claude starts with the whole role in its system file, so it gets no message; a legacy role still gets one', () => {
+    const { svc } = rig()
     expect(svc.bootMessageFor(card())).toBeNull()
+    const system = readFileSync(svc.launchFor(card())?.systemFile ?? '', 'utf8')
+    expect(system).toContain('MARKER-SVC-PROMPT')
   })
 
   it('refuses an unsupported harness before installing or claiming a role', async () => {
