@@ -167,6 +167,9 @@ type Store struct {
 	PickWorkspaceFolder func() (string, error)
 	// PickFiles is the paperclip's native dialog (attach:pick); nil where there is none.
 	PickFiles func() ([]string, error)
+	// WinChrome is the window's part where the bar is its title bar (Windows,
+	// p7_win_caption.go); nil where the window has a title bar of its own.
+	WinChrome *WinChrome
 	// pr is the global prompt (prompt_state.go).
 	pr        promptBox
 	creating  *workspaceCreate
@@ -296,12 +299,15 @@ type Store struct {
 	listRev  uint64
 	// replica is the page copy drawn over the canvas (p2_replica.go); off unless the page asks.
 	replica p2Replica
+	// fleetGap: this machine's feed missed a delta and was asked to start over; deltas wait for its snapshot.
+	fleetGap bool
 }
 
 type Updater func(fn func())
 
 func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 	s.ctx, s.src, s.update = ctx, src, update
+	keepRevivable(src)
 	s.replica.on, s.replica.boot, s.replica.local, s.replica.fixture = p2ReplicaFlag()
 	s.refreshAccount()
 	go s.runAccount(ctx)
@@ -546,9 +552,22 @@ func (s *Store) applyFleet(raw json.RawMessage) {
 		}
 		m.Snapshot = &FleetSnapshot{}
 	}
-	if !m.Snapshot.Apply(e) {
-		m.Snapshot = nil // a gap: the feed sends a snapshot when it is read again
+	// Waiting on a fresh snapshot after a gap: the deltas meanwhile cannot fold.
+	if s.fleetGap && e.Type != "snapshot" {
 		return
+	}
+	if !m.Snapshot.Apply(e) {
+		// A missed delta (use-zoom-fleet.ts · onEvent): the feed starts over on a
+		// snapshot. What was drawn stays meanwhile; it was blanked and never asked
+		// for again, so a page sat on it until it was reloaded.
+		s.fleetGap = true
+		if r, ok := s.src.(source.FleetResync); ok {
+			r.ResyncFleet()
+		}
+		return
+	}
+	if e.Type == "snapshot" {
+		s.fleetGap = false
 	}
 	if e.Type == "snapshot" || e.Type == "workspace" {
 		s.applyWorkspaceNames()

@@ -202,7 +202,7 @@ func (s *Store) p6Page(c *ui.Context, k Ink, t FleetAttachment, front, open bool
 		})
 		return
 	}
-	tint := tintOf(t.ID)
+	tint := k.tintFill(t.ID)
 	page.Children(func() {
 		ui.Row(c).Height(barH).Padding(0, L(6)).Gap(L(5)).AlignItems(ui.Center).Background(k.Paper2).
 			BorderWidth(0, 0, 1, 0).BorderColor(k.Hair).Children(func() {

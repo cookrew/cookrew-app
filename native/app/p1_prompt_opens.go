@@ -17,7 +17,8 @@ func (s *Store) p1FoldedKeys(c *ui.Context) {
 		s.openPrompt()
 		return
 	}
-	if c.Shortcut(ui.Super, ui.KeyV) {
+	// ⌘V on a Mac, Ctrl+V on Windows (w3_keys.go): only here, where no field or terminal has the keys.
+	if mods, key, ok := ShortcutPastePicture.keys(keysGOOS); ok && c.Shortcut(mods, key) {
 		// The picture goes where the box's words go: the draft of whoever it is to.
 		to, _ := s.promptTo()
 		if s.takeClipboardPictures(c.Services(), to) {

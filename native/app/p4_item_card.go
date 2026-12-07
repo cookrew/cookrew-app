@@ -97,13 +97,13 @@ func (s *Store) p4ItemPage(c *ui.Context, k Ink, it itemFace, w float32, open fu
 			ui.Image(c, p4TurnedCorner(k, 18)).Absolute().Right(0).Top(0).Size(18, 18)
 		})
 	}
-	tint := tintOf(it.ID)
+	tint := k.tintFill(it.ID)
 	// A button centres what it holds: the bar and the blank page stand in the middle of the 168.
 	return ui.Column(c).Width(w).Height(168).Radius(k.R(8)).Background(k.GlassCard()).Shadow(0, 2, 8, 0, k.shadow(k.ShadowSm)).InsetShadow(0, 0, 0, 1, k.Hair2).Justify(ui.Center).
 		Label(label).OnClick(open).Children(func() {
 		ui.Row(c).FillWidth().Height(20).Padding(0, 0, 0, 8).Gap(6).AlignItems(ui.Center).Background(k.Paper2).Children(func() {
 			ui.Box(c).Size(12, 12).Radius(k.R(6)).Background(tint).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-				ui.Text(c, it.Initial).Font(Mono).FontSize(7).FontWeight(600).LineHeight(1).TextColor(k.Card)
+				ui.Text(c, it.Initial).Font(Mono).FontSize(7).FontWeight(600).LineHeight(1).TextColor(k.onTint(it.ID))
 			})
 			ui.Text(c, it.Host).Font(Mono).FontSize(9.5).TextColor(k.InkSoft).SingleLine().Translate(0, -1)
 		})
@@ -134,8 +134,8 @@ func (s *Store) p4ItemCard(c *ui.Context, k Ink, it itemFace, crew map[string]Fl
 			if initial == "" {
 				initial = "·"
 			}
-			seal.Background(tintOf(it.ID)).Children(func() {
-				ui.Text(c, initial).Font(Mono).FontSize(22).FontWeight(600).LineHeight(1).TextColor(k.Card)
+			seal.Background(k.tintFill(it.ID)).Children(func() {
+				ui.Text(c, initial).Font(Mono).FontSize(22).FontWeight(600).LineHeight(1).TextColor(k.onTint(it.ID))
 			})
 		} else {
 			seal.Background(k.Paper).Children(func() {
@@ -314,7 +314,7 @@ func p4CardThumbs(c *ui.Context, k Ink, L func(float64) float32, items []p4Thumb
 		x, y := float64(L(17+79*float64(i))), float64(L(148))
 		tint := ParseColor(it.Tint)
 		if it.Tint == "" {
-			tint = tintOf(it.ID)
+			tint = k.tintFill(it.ID)
 		}
 		initial := it.Initial
 		if initial == "" {
@@ -326,7 +326,7 @@ func p4CardThumbs(c *ui.Context, k Ink, L func(float64) float32, items []p4Thumb
 		coin := ui.Box(c).Size(d, d).Radius(k.R(d/2)).Shadow(0, 0, 0, L(2*0.45), k.shadow(k.Paper)).AlignItems(ui.Center).Justify(ui.Center)
 		if it.Kind == "browser" {
 			coin = coin.Background(tint).Children(func() {
-				ui.Text(c, initial).Font(Mono).FontSize(L(10 * 0.45)).FontWeight(600).LineHeight(1).TextColor(k.Card)
+				ui.Text(c, initial).Font(Mono).FontSize(L(10 * 0.45)).FontWeight(600).LineHeight(1).TextColor(k.onTint(it.ID))
 			})
 		} else {
 			coin = coin.Background(k.Card).InsetShadow(0, 0, 0, L(0.45), k.Hair2).Children(func() {

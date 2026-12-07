@@ -140,8 +140,8 @@ func (s *Store) tile(c *ui.Context, k Ink, ws *FleetWorkspace, w, h float32) ui.
 			}
 			ui.Text(c, ws.Name).Font(k.face()).FontSize(L(17)).FontWeight(600).LineHeight(1.3).TextColor(k.Ink).SingleLine().Width(room)
 			if waiting > 0 {
-				ui.Text(c, fmt.Sprint(waiting)).Font(Mono).FontSize(L(10)).FontWeight(700).TextColor(k.Card).
-					Size(L(18), L(18)).TextAlign(ui.Center).LineHeight(1.8).Radius(k.R(L(9))).Background(k.Wait)
+				ui.Text(c, fmt.Sprint(waiting)).Font(Mono).FontSize(L(10)).FontWeight(700).TextColor(k.OnWait).
+					Size(L(18), L(18)).TextAlign(ui.Center).LineHeight(1.8).Radius(k.R(L(9))).Background(k.WaitFill)
 			}
 		}).Key("tile-name").Label("Open " + ws.Name + " agents").OnClick(func() {
 			if t.tapped() {

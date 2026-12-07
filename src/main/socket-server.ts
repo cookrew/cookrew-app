@@ -76,6 +76,14 @@ export interface SocketServerDeps {
   pathReportStore?: PathReportStore
   /** The OS whose CLI transport is served (cli-transport.ts); this one by default. */
   platform?: NodeJS.Platform
+  /** This process is cookrewd under the native app: on Windows the CLI is a named pipe (cli-transport.ts). */
+  mygo?: boolean
+  /**
+   * Narrows a named pipe to this user alone (the native app does: libuv makes
+   * the pipe with Windows' default security, which lets Everyone open it to read).
+   * Rejects when it could not: the pipe is then closed, and no CLI is served.
+   */
+  narrowPipe?: (pipe: string) => Promise<void>
   /** A brief's pictures copied into the attach store, the brief naming the copies (picture-adopt.ts). */
   adoptPictures?: (text: string) => Promise<string>
   store: WorkspaceStore
@@ -282,7 +290,8 @@ export function startSocketServer(deps: SocketServerDeps): SocketServerHandle {
   })
 
   // No transport on this OS (Windows): nothing is bound, and the reason is said once.
-  const transport = cliTransport(deps.platform)
+  const transport = cliTransport(deps.platform, deps.mygo === true)
+  if (transport.kind === 'named-pipe') return { server, claim: claimPipe(server, ptys.socketPath, deps.narrowPipe) }
   if (transport.kind === 'none') {
     console.warn(`${transport.reason} This instance runs without a CLI.`)
     const none: SocketClaim = { owned: false, path: ptys.socketPath, reason: transport.reason, release: () => undefined }
@@ -305,6 +314,41 @@ export function startSocketServer(deps: SocketServerDeps): SocketServerHandle {
     }
   )
   return { server, claim }
+}
+
+/**
+ * The CLI's named pipe on Windows (cli-transport.ts): listened on, then
+ * narrowed to this user, and owned only once it is; if it cannot be narrowed
+ * it is closed: no CLI rather than one other users could open. Its name is
+ * published at boot (installCli), as the socket's path is; until it is
+ * narrowed only this user, SYSTEM and Administrators may write to it (Windows'
+ * default for a pipe: Everyone may only read, and the CLI says nothing unasked).
+ * A pipe another Cookrew holds is left to it, as the Unix socket is.
+ */
+async function claimPipe(server: net.Server, pipe: string, narrow: SocketServerDeps['narrowPipe']): Promise<SocketClaim> {
+  const none = (reason: string): SocketClaim => {
+    console.warn(`Cookrew CLI pipe left alone at ${pipe}: ${reason}. This instance runs without one.`)
+    return { owned: false, path: pipe, reason, release: () => undefined }
+  }
+  try {
+    await new Promise<void>((resolve, reject) => {
+      server.once('error', reject)
+      server.listen(pipe, () => {
+        server.off('error', reject)
+        resolve()
+      })
+    })
+  } catch (error) {
+    return none((error as NodeJS.ErrnoException).code === 'EADDRINUSE' ? 'another Cookrew serves it' : `binding failed: ${String(error)}`)
+  }
+  try {
+    if (!narrow) throw new Error('nothing here can narrow it to this user')
+    await narrow(pipe)
+  } catch (error) {
+    server.close()
+    return none(`it could not be made this user's alone (${error instanceof Error ? error.message : String(error)})`)
+  }
+  return { owned: true, path: pipe, release: () => server.close() }
 }
 
 /**

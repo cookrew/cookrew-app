@@ -62,6 +62,9 @@ func (s *Store) drawLines(c *ui.Context, k Ink, w float32, ls []uline, h lineHoo
 				box := ui.Box(c).Size(14, 14).Radius(k.R(3)).Border(1.5, k.Ink)
 				if h.disabled != nil && h.disabled("checked") {
 					box.Background(k.Ink)
+					if k.machineBar() {
+						box.Background(k.Gold)
+					}
 				}
 				ui.Text(c, l.Text).Font(Sans).FontSize(11.5).TextColor(k.InkSoft).Wrap().Width(w - 22)
 			})

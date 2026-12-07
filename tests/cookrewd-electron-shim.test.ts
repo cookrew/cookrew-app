@@ -4,6 +4,7 @@ import { homedir, hostname, tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { bundledResources, isolationProblems, liveUserDataOf } from '../src/main/daemon/isolation'
+import { windowsHandFor } from '../src/main/windows-input'
 
 /**
  * cookrewd's `electron` (src/main/daemon/electron-shim.ts) and its boot guard
@@ -50,7 +51,8 @@ describe('cookrewd boot guard', () => {
 
   it('refuses when herdr is reachable on PATH or by its socket', () => {
     const herdrIn = (dir: string) => (file: string) => file === path.join(dir, 'herdr')
-    const withHerdr = { ...isolated, PATH: '/usr/bin:/Users/me/.local/bin' }
+    // PATH as this host writes it: isolation.ts splits on path.delimiter (';' on Windows).
+    const withHerdr = { ...isolated, PATH: ['/usr/bin', '/Users/me/.local/bin'].join(path.delimiter) }
     expect(isolationProblems({ env: withHerdr, liveUserData: LIVE_USER_DATA, exists: herdrIn('/Users/me/.local/bin') })[0]).toMatch(/herdr is reachable/)
     expect(isolationProblems({ env: { ...isolated, HERDR_SOCKET_PATH: '/x' }, liveUserData: LIVE_USER_DATA, exists: noHerdr })).toHaveLength(1)
     expect(
@@ -261,6 +263,26 @@ describe('cookrewd electron shim', () => {
     expect(process.env.COOKREWD_UPDATES).toBeUndefined()
   })
 
+  it('tells main there is no native shell to ask when none launched it', async () => {
+    const { app } = await load()
+    expect(app.nativeShell).toBe(false)
+    await expect(app.shellAsk('$shell:input', [{ op: 'state' }])).rejects.toThrow('answers no asks')
+    expect(windowsHandFor('win32', app)).toBeNull()
+  })
+
+  it('says it is the daemon only when its launcher did (windows-panes.ts · runsAsDaemon)', async () => {
+    expect((await load()).app.runsAsDaemon).toBe(false)
+    process.env.COOKREWD = '1'
+    const signalsBefore = Object.fromEntries((['SIGTERM', 'SIGINT', 'SIGHUP'] as const).map((s) => [s, process.listenerCount(s)]))
+    const { app } = await load()
+    expect(app.runsAsDaemon).toBe(true)
+    expect(process.env.COOKREWD).toBeUndefined()
+    // COOKREWD=1 installs the quit-on-signal handlers; remove them again.
+    for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) {
+      for (const listener of process.listeners(signal).slice(signalsBefore[signal])) process.removeListener(signal, listener as () => void)
+    }
+  })
+
   // THE NATIVE SHELL'S SERVICES: notifications, the menu bar item, focus and relaunch go to
   // the owner as $shell:* events; its answers come back by the owner link only.
   describe('under the native shell', () => {
@@ -279,6 +301,20 @@ describe('cookrewd electron shim', () => {
       const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
       return { shim, sent, settle }
     }
+
+    it("lets main see the native shell and ask the app's hands (windows-input.ts · windowsHandFor)", async () => {
+      const { shim } = await native()
+      expect(shim.app.nativeShell).toBe(true)
+      const ask = vi.fn(async (_channel: string, _args: readonly unknown[]): Promise<unknown> => ({ locked: false, desktop: 'Default' }))
+      shim.setShellAsk(ask)
+      try {
+        const hand = windowsHandFor('win32', shim.app)
+        await expect(hand?.session()).resolves.toEqual({ locked: false })
+        expect(ask).toHaveBeenCalledWith('$shell:input', [{ op: 'state' }])
+      } finally {
+        shim.setShellAsk(null)
+      }
+    })
 
     it('shows a notification there, and hears its click and refusal back by id', async () => {
       const { shim, sent, settle } = await native()
@@ -630,6 +666,68 @@ describe('cookrewd electron shim', () => {
       const { shim, sent } = await native()
       expect(shim.app.setAsDefaultProtocolClient('cookrew')).toBe(true)
       expect(sent).toEqual([])
+    })
+
+    // THE CLIPBOARD ON WINDOWS (W3): no pbcopy or pbpaste there, so the app's hands do it
+    // ($shell:clipboard, an ask). An ask is not synchronous: a read is readTextAsync.
+    describe('the clipboard', () => {
+      const on = async (platform: NodeJS.Platform) => {
+        const real = Object.getOwnPropertyDescriptor(process, 'platform')!
+        Object.defineProperty(process, 'platform', { ...real, value: platform })
+        try {
+          return await native()
+        } finally {
+          Object.defineProperty(process, 'platform', real)
+        }
+      }
+
+      it('is the app\'s on Windows: read and written through it, Chinese whole', async () => {
+        const { shim, sent, settle } = await on('win32')
+        const asked: Array<[string, readonly unknown[]]> = []
+        let held = '剪贴板：你好 𠀀'
+        shim.setShellAsk(async (channel, args) => {
+          // The shim warms its own asks (identity, the secrets key) as the link comes: only the clipboard's are counted.
+          if (channel !== '$shell:clipboard') return null
+          asked.push([channel, args])
+          const a = args[0] as { op?: string; text?: string }
+          if (a.op === 'write') held = a.text ?? ''
+          return a.op === 'read' ? { text: held } : {}
+        })
+        expect(await shim.clipboard.readTextAsync?.()).toBe('剪贴板：你好 𠀀')
+        shim.clipboard.writeText('写入：世界\r\n')
+        await settle()
+        expect(held).toBe('写入：世界\r\n')
+        expect(await shim.clipboard.readTextAsync?.()).toBe('写入：世界\r\n')
+        expect(asked).toEqual([
+          ['$shell:clipboard', [{ op: 'read' }]],
+          ['$shell:clipboard', [{ op: 'write', text: '写入：世界\r\n' }]],
+          ['$shell:clipboard', [{ op: 'read' }]]
+        ])
+        // A synchronous read cannot ask: it answers nothing rather than a guess.
+        expect(shim.clipboard.readText()).toBe('')
+        expect(sent.filter(([channel]) => channel.startsWith('$shell:'))).toEqual([]) // asks, not events
+      })
+
+      it('reads nothing, and throws nothing, when the app cannot answer', async () => {
+        const { shim, settle } = await on('win32')
+        shim.setShellAsk(async () => {
+          throw new Error('the clipboard is busy')
+        })
+        expect(await shim.clipboard.readTextAsync?.()).toBe('')
+        shim.clipboard.writeText('x')
+        await settle()
+      })
+
+      it('is the daemon\'s own on a Mac: nothing to ask, no readTextAsync', async () => {
+        const { shim } = await on('darwin')
+        const asked: string[] = []
+        shim.setShellAsk(async (channel) => {
+          asked.push(channel)
+          return null
+        })
+        expect(shim.clipboard.readTextAsync).toBeUndefined()
+        expect(asked.filter((channel) => channel === '$shell:clipboard')).toEqual([])
+      })
     })
   })
 

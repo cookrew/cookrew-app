@@ -393,13 +393,14 @@ func TestChatFaceScannersCatchTheShippedLines(t *testing.T) {
 // scanned: a bare Serif, or a font stack naming serif, Iowan or Georgia, is red
 // unless its file:declaration is on this list, with the reason it keeps the serif.
 var serifAllowed = map[string]string{
-	"look.go:Serif":                 "the app's serif itself",
+	"fonts_stacks.go:Serif":         "the app's serif itself",
+	"fonts_stacks_windows.go:Serif": "the app's serif itself, with Windows' fallbacks",
 	"md_view.go:SerifMarkdown":      "an artifact's white page, an iframe outside the skin",
 	"note_md.go:SerifNoteMarkdown":  "a note on an artifact's white page",
 	"skin_vi.go:skinFaceOf":         "ink and root keep the serif",
 	"skin_vi.go:face":               "a skin without a VI falls back to the serif",
-	"skin_looks.go:faceSerif":       "a skin's own display face",
-	"skin_looks.go:faceSongti":      "a skin's own display face",
+	"skin_faces.go:faceSerif":       "a skin's own display face",
+	"skin_faces.go:faceSongti":      "a skin's own display face",
 	"skin_looks.go:skinLooks":       "broadsheet's own display face",
 	"skin_tokens.go:skinSwatchOf":   "the skin picker's swatch shows that skin's face",
 	"new_device.go:newSheetSay":     "picks the serif's lift; a VI face takes the other branch",

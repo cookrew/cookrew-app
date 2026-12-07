@@ -40,6 +40,7 @@ func TestP1ParityDeckDrag(t *testing.T) {
 	out := filepath.Join("..", "parity", "out")
 	os.MkdirAll(out, 0o755)
 	writePNG(t, filepath.Join(out, "p5-deckdrag.png"), got)
+	parityOnMac(t)
 	ref, err := readPNG(filepath.Join("..", "parity", "ref", "p5-deckdrag.png"))
 	if err != nil {
 		t.Fatal(err)

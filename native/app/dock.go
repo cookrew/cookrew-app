@@ -147,7 +147,7 @@ func (s *Store) attentionStack(c *ui.Context, k Ink, faces []p6Face) {
 			defer func() { s.p6.bake = 0 }()
 			for i, f := range faces {
 				// A paper coin with a 1.5 hairline, the next 10 over it (bar-groups.css · .zv-gf).
-				el := ui.Box(c).Absolute().Left(float32(i)*step).Top(0).Size(24, 24).Radius(k.R(12)).Background(k.Paper).Border(s.p6Border(1.5), k.Hair2)
+				el := k.facePlate(c, 24, s.p6Border(1.5), k.Hair2).Absolute().Left(float32(i) * step).Top(0)
 				if e := f.remote; e != nil {
 					key := m17RemoteFaceKey(e.MachineID, e.AgentID)
 					label := m17RemoteAgentLabel(*e)
@@ -284,7 +284,7 @@ func (s *Store) m17ArtifactFaces(c *ui.Context, k Ink, shown []m17Artifact, remo
 func p6ItemPage(c *ui.Context, k Ink, id, kind string) {
 	if kind == "browser" {
 		ui.Column(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Background(k.GlassCard()).Radius(k.R(4)).Children(func() {
-			ui.Box(c).Height(5).Background(tintOf(id))
+			ui.Box(c).Height(5).Background(k.tintFill(id))
 		})
 		// .zv-th::before: the hairline over the picture, inset 1px at its radius.
 		ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Radius(k.R(4)).InsetShadow(0, 0, 0, 1, k.Hair2).IgnoreInput(true)

@@ -66,11 +66,14 @@ func main() {
 		openDesktop := func(id string) *mygo.Window {
 			l := app.WindowLookFor(id)
 			clear := l.Material
-			w := mygo.NewWindow(mygo.WindowOptions{
+			o := mygo.WindowOptions{
 				Title: "Cookrew", Width: 1180, Height: 760, MinWidth: 720, MinHeight: 460,
 				StateKey: "main", Content: content, Hidden: shellHidden(),
 				Transparent: clear, BackgroundColor: l.Background, Vibrancy: mygo.VibrancyNone,
-			})
+			}
+			// The bar is the window's title bar (win_window_*.go): no title line above it.
+			windowShape(&o)
+			w := mygo.NewWindow(o)
 			if clear {
 				w.SetVibrancy(mygo.VibrancyGlass) // Liquid Glass (owner 12-07): the system's own on macOS 26
 			}
@@ -134,6 +137,8 @@ func main() {
 		// startup shows its error and binds nothing).
 		attachDeskWindow(getWin(), store)
 		attachDeskGlobal(store)
+		// The session end's normal-exit mark (win_window_windows.go; nothing off Windows).
+		watchSessionEnd()
 		// A browser card of this machine shows in the system's web view (app/native_page.go),
 		// made in whichever window is the desktop's now: a skin switch can replace it.
 		native := nativePages(ctx, getWin)

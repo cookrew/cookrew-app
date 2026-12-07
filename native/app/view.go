@@ -28,13 +28,28 @@ func (s *Store) viewSized(c *ui.Context, ww, wh float32) {
 	s.m17LookPass() // replies and changes looked at, snoozes' ends (m17_hitl_bar.go)
 	RegisterFonts()
 	k := InkOf(s.pageSkin(), s.night(c))
+	setFaceLook(k) // every face this frame wears the skin's face look (skin_poi.go · faceLook)
 	k.Clear = wearClear(c, k)
 	k.Solid = c.Preferences().ReduceTransparency
 	s.keepPageSkin()
+	s.p7ChromeFrame(c, k) // the window's border and system menus dark or light (Windows: p7_win_caption.go)
 	if s.board == nil && s.inspector == nil && s.full == "" && s.item == "" && s.card == "" && s.wall == nil && s.creating == nil && s.directories == nil && !s.teams.open() && !s.skinSheet && !s.m13.open() && !s.firstShowing() && (s.routing == nil || !s.routing.open) && s.crashAsk == nil {
 		c.OnShortcut(0, ui.KeySlash, s.openBoard)
 	}
 	s.noteRecent()
+	// The app's own keys the window hears itself (w3_keys.go): Ctrl+Shift+W on Windows.
+	s.w3Keys(c)
+	// Windows has no menu bar: F10 opens the app's menu, and F11 the full
+	// screen, as the menu's roles would (p7_win_caption.go). Keys around the
+	// focus come first: a terminal takes F10 and F11 itself.
+	if w := s.WinChrome; w != nil {
+		c.OnWindowShortcut(0, ui.KeyF10, func() { w.Menu(8, HeaderH-1) })
+		c.OnWindowShortcut(0, ui.KeyF11, func() {
+			if w.FullScreen != nil {
+				w.FullScreen()
+			}
+		})
+	}
 	// Every press in the window passes the root on its way (press_hold.go).
 	ui.Box(c).Size(ww, wh).Background(k.GlassPaper()).ObserveInput(func(ev ui.InputEvent) { s.noteUserInput(ev); s.pressWatch(ev) }).Children(func() {
 		if s.shell.crash != nil {
@@ -50,6 +65,8 @@ func (s *Store) viewSized(c *ui.Context, ww, wh float32) {
 		if s.crashAsk != nil {
 			s.crashSheetView(c, k, ww, wh)
 		}
+		// The window's own buttons, over everything the page shows (p7_win_caption.go).
+		s.p7CaptionButtons(c, k, ww)
 	})
 	// The devices stop's keys come last: a sheet, the wall or a menu built above takes its own first (devices_hands.go).
 	s.dvKeys(c)
@@ -271,6 +288,9 @@ func (s *Store) viewTools(c *ui.Context, k Ink) {
 			bg, fg := ui.Transparent, k.Ink
 			if i == on {
 				bg, fg = k.Ink, k.Paper
+				if k.machineBar() {
+					bg, fg, _ = k.litBlock()
+				}
 			}
 			ui.Box(c).Size(30, 28).Radius(k.R(6)).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 				if l == "grid" {

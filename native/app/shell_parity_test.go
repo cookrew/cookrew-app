@@ -68,6 +68,7 @@ func TestShellParity(t *testing.T) {
 		ui.Render(s.View, 1180, 760, 1) // the first frame notes the recency the wall orders by
 		got := ui.Render(s.View, 1180, 760, 1)
 		writePNG(t, filepath.Join(out, tc.name+".png"), got)
+		parityOnMac(t)
 		ref, err := readPNG(filepath.Join("..", "parity", "ref", "d-"+tc.name+".png"))
 		if err != nil {
 			t.Fatalf("%s: no reference (%v); run parity/ref-shell.mjs", tc.name, err)

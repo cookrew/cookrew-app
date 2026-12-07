@@ -235,9 +235,9 @@ describe('POI Machine', () => {
   const poi = 'poi' as DrawnSkin
 
   it('wears the classic window by day and the black monitor at night', () => {
-    expect(SKINS.find((skin) => skin.id === poi)).toMatchObject({ mode: 'both', accent: '#f2e02a' })
-    expect(skinSwatch(poi, false)).toMatchObject({ paper: '#d4ccb8' })
-    expect(skinSwatch(poi, true)).toMatchObject({ paper: '#050505' })
+    expect(SKINS.find((skin) => skin.id === poi)).toMatchObject({ mode: 'both', accent: '#e6bb3b' })
+    expect(skinSwatch(poi, false)).toMatchObject({ paper: '#d8cfb9' })
+    expect(skinSwatch(poi, true)).toMatchObject({ paper: '#171611' })
     const css = bare(skinCss(poi))
     expect(css).toMatch(/\.zv-fv-card[^}]*border-radius:\s*0/)
     expect(css).toMatch(/@media \(prefers-color-scheme: dark\)/)
@@ -270,7 +270,7 @@ describe('POI Machine', () => {
   })
 
   it('extends the navy terminal across the xterm viewport, including beside the cell grid', () => {
-    expect(bare(skinCss(poi))).toMatch(/\.popout-terminal[^}]*--cr-terminal-viewport:\s*#0c1a3d/)
+    expect(bare(skinCss(poi))).toMatch(/\.popout-terminal[^}]*--cr-terminal-viewport:\s*#16264a/)
     const transcript = readFileSync('src/renderer/src/transcript-paper.css', 'utf8')
     expect(transcript).toMatch(/\.xterm-viewport[^}]*background-color:\s*var\(--cr-terminal-viewport, var\(--cream-hi\)\)/)
   })
@@ -278,7 +278,7 @@ describe('POI Machine', () => {
   it.each([false, true])('keeps the opaque navy terminal by day and night (%s)', (night) => {
     const { theme, transparent } = liveTerminalTheme(poi, night)
     expect(transparent).toBe(false)
-    expect(theme).toMatchObject({ background: '#0c1a3d', foreground: '#ece4cf', cursor: '#f2e02a' })
+    expect(theme).toMatchObject({ background: '#16264a', foreground: '#e6ddc7', cursor: '#e6bb3b' })
     expect(contrast(theme.foreground!, theme.background!)).toBeGreaterThanOrEqual(7)
   })
 })

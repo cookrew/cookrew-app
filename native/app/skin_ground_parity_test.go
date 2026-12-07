@@ -27,6 +27,7 @@ func TestSkinGroundParity(t *testing.T) {
 				continue
 			}
 			name := id + "-" + scheme
+			parityOnMac(t)
 			ref, err := readPNG(filepath.Join("..", "parity", "ref", "skin-"+name+".png"))
 			if err != nil {
 				t.Fatalf("%s: %v (node native/parity/oracle/skin-ground.mjs)", name, err)

@@ -93,6 +93,7 @@ func p6Band(t *testing.T, name string, band image.Rectangle) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	parityOnMac(t)
 	ref, err := readPNG(filepath.Join("..", "parity", "ref", "p6-"+name+".png"))
 	if err != nil {
 		t.Fatal(err)
@@ -175,6 +176,7 @@ func TestP6WallMap(t *testing.T) {
 	got := view.Image()
 	out := filepath.Join("..", "parity", "out")
 	writePNG(t, filepath.Join(out, "p6-wall-map.png"), got)
+	parityOnMac(t)
 	ref, err := readPNG(filepath.Join("..", "parity", "ref", "p6-wall-map.png"))
 	if err != nil {
 		t.Fatal(err)
@@ -211,6 +213,7 @@ func TestP6Cables(t *testing.T) {
 	got := view.Image()
 	out := filepath.Join("..", "parity", "out")
 	writePNG(t, filepath.Join(out, "p6-cables.png"), got)
+	parityOnMac(t)
 	ref, err := readPNG(filepath.Join("..", "parity", "ref", "p6-cables.png"))
 	if err != nil {
 		t.Fatal(err)

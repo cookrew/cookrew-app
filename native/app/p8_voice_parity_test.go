@@ -40,6 +40,7 @@ func p8DrawP2(t *testing.T, s *Store, settle func(), name string, crop image.Rec
 	view.Frame()
 	got := view.Image()
 	writePNG(t, filepath.Join(out, "p8-"+name+".png"), got)
+	parityOnMac(t)
 	ref, err := readPNG(filepath.Join("..", "parity", "ref", "p8-"+name+".png"))
 	if err != nil {
 		t.Fatalf("%s: no reference (%v); run parity/ref-p8.mjs %s", name, err, name)

@@ -51,7 +51,7 @@ func TestP1FoldedPromptOpens(t *testing.T) {
 	tt.Frame()
 	tt.Frame()
 	tt.SetClipboardData(transfer.New(transfer.NewItem(transfer.Bytes(transfer.PNG, []byte("\x89PNG\r\n\x1a\nx")))))
-	tt.Key(ui.Super, ui.KeyV)
+	tt.Key(ui.Cmd, ui.KeyV)
 	tt.Frame()
 	if !s.pr.open {
 		t.Fatal("a pasted picture did not open the folded box")
@@ -65,7 +65,7 @@ func TestP1FoldedPromptOpens(t *testing.T) {
 	tt.Frame()
 	tt.Frame()
 	tt.SetClipboard("just words")
-	tt.Key(ui.Super, ui.KeyV)
+	tt.Key(ui.Cmd, ui.KeyV)
 	tt.Frame()
 	if s.pr.open {
 		t.Fatal("words on the clipboard opened the box")

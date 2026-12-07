@@ -63,6 +63,11 @@ export default defineConfig({
     // growing to node's 4 GB default: scripts/test-worker-guard.mjs.
     setupFiles: WORKER_GUARD.setupFiles,
     poolOptions: { forks: { execArgv: WORKER_GUARD.execArgv } },
+    // Sous's config is the developer's own ~/.cookrew/sous.json unless pinned:
+    // a hosted Sous configured on this Mac (2026-12-07) turned the "no Ollama"
+    // naming tests red here and nowhere else. A test that wants a hosted Sous
+    // stubs one itself (vi.stubEnv wins over this).
+    env: { COOKREW_SOUS_CONFIG: '/nonexistent/cookrew-test-sous.json' },
     // Only this tree's suite. Named explicitly rather than left to the default
     // root walk, so a new directory of fixtures cannot quietly join the run.
     // `.tsx` as well as `.ts`: the renderer's components are TSX, and a

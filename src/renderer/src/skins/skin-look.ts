@@ -699,6 +699,18 @@ const viRules = (scope: string, vi: SkinVI, p: Pal): string => {
     parts.push(`${scope} *, ${scope} *::before, ${scope} *::after {\n  border-radius: 0 !important;\n}`)
     // And its icons: one 1.5px line, square ends.
     parts.push(`${scope} :is(svg, svg *) {\n  stroke-linecap: butt !important;\n  stroke-linejoin: miter !important;\n}\n${scope} svg [stroke]:not([stroke='none']) {\n  stroke-width: 1.5 !important;\n}`)
+    // No black slab under a square theme (owner 12-27): the current stop is an accent rule, a small
+    // current state the accent itself. Ink belongs to words, hairlines and small marks.
+    parts.push(`${scope} :is(.zv-stops button[aria-current], .zv-group.lit) {\n  background: transparent !important;\n  color: var(--sumi-ink) !important;\n  box-shadow: inset 0 -2px 0 var(--sumi-gold) !important;\n}`)
+    parts.push(`${scope} :is(.cr-deck-pip.agent.on, .cr-deck-pip.item.on)::before {\n  width: 20px;\n  height: 2px;\n  border-radius: 0;\n  background: var(--sumi-gold);\n  box-shadow: none;\n}`)
+    parts.push(`${scope} :is(.zv-view-cols .zv-fv-arts-btn[aria-pressed='true'], .cr-look-toggle.look-log, .cd-more-coin.on, .ls-seg input:checked + span, .fr-go) {\n  background: color-mix(in srgb, var(--sumi-gold) 30%, var(--sumi-card)) !important;\n  color: var(--sumi-ink) !important;\n  box-shadow: inset 0 0 0 1px var(--sumi-gold) !important;\n}`)
+    // The face is the harness mark on the card, not a light disc inside a square:
+    // drop the disc and keep the mark in the theme's ink (skin_poi.go · machineFace).
+    parts.push(`${scope} .ink-avatar .ink-own > g:not(.ink-glyph) { display: none; }`)
+    // One rule for every face in the app (owner 12-07: "改一处全部生效"): the card is the
+    // avatar's own box, the mark keeps its colours and its moving status brush.
+    parts.push(`${scope} .ink-avatar {\n  background: var(--sumi-card);\n  box-shadow: inset 0 0 0 1px var(--sumi-rule);\n}`)
+    parts.push(`${scope} .zv-back:hover {\n  background: var(--sumi-paper-2) !important;\n  color: var(--sumi-ink) !important;\n  border-color: var(--sumi-gold) !important;\n}`)
   }
   if (!vi.shape.square && vi.shape.radius > 0) {
     // A rounded VI's one corner (Glass: 4px) for every piece of chrome — keys, chips,

@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/cookrew/cookrew-app/native/app"
+	"github.com/cookrew/cookrew-app/native/core/daemon"
 	"github.com/egoist/mygo"
 )
 
@@ -171,6 +172,18 @@ func packagedVersion() string {
 	}
 	if runtime.GOOS == "darwin" {
 		return plistVersion(filepath.Join(filepath.Dir(exe), "..", "Info.plist"))
+	}
+	// Windows and Linux: the shipped folder's app (resources/app/package.json, which the graft
+	// holds to the build's version), found as the daemon is (core/daemon · BundleOf). A walk up
+	// from the exe never reaches it: it is below the exe's folder, not above.
+	return folderVersion(exe)
+}
+
+// folderVersion is the version of the shipped folder exe runs from (Windows, Linux): its
+// app's package.json, "" when exe is in no such folder.
+func folderVersion(exe string) string {
+	if b, ok := daemon.BundleOf(exe); ok && !strings.HasSuffix(b.Root, ".asar") {
+		return packageVersion(filepath.Join(b.Root, "package.json"))
 	}
 	return ""
 }

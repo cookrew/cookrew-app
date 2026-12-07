@@ -98,7 +98,7 @@ func (g useGen) state() map[string]any {
 	ids := append([]string{}, remoteStateIDs...)
 	return map[string]any{
 		"id":       g.pick(anys(ids)...),
-		"platform": g.pick("darwin", "darwin", "linux"),
+		"platform": g.pick("darwin", "darwin", "linux", "win32"),
 		"build": map[string]any{"settingsName": g.word(), "startedFrom": g.maybe(g.word()), "sourceBuild": g.r.Intn(2) == 0,
 			"restart": g.pick("self", "by-hand"), "agents": g.pick("keep", "keep-not-served", "stop")},
 		"then":       g.maybe(g.pick(anys(ids)...)),
@@ -116,7 +116,8 @@ func (g useGen) wild() any {
 	case 0:
 		s["id"] = "asleep"
 	case 1:
-		s["platform"] = "win32"
+		// A platform nothing shares a screen from (a PC under the MyGo app does: win32).
+		s["platform"] = g.pick("freebsd", "android")
 	case 2:
 		s["build"].(map[string]any)["restart"] = "never"
 	case 3:
@@ -131,7 +132,7 @@ func (g useGen) wild() any {
 
 func (g useGen) control() map[string]any {
 	return map[string]any{"switchOn": g.r.Intn(3) > 0, "until": g.maybe(float64(1_000_000_000 + g.r.Intn(2_000_000))),
-		"heldBy": g.maybe(g.word()), "awake": g.r.Intn(2) == 0, "machine": g.pick("darwin", "linux", "win32")}
+		"heldBy": g.maybe(g.word()), "awake": g.r.Intn(2) == 0, "machine": g.pick("darwin", "linux", "win32", "freebsd")}
 }
 
 func (g useGen) status() map[string]any {
@@ -239,7 +240,7 @@ func TestUseLogicMatchesRenderer(t *testing.T) {
 			rows = append(rows, row)
 			hv["rows"] = append(hv["rows"].([]any), row)
 		}
-		awake, hp := hv["awake"].(bool), g.pick("darwin", "linux").(string)
+		awake, hp := hv["awake"].(bool), g.pick("darwin", "linux", "win32").(string)
 		add("hostWords", func() any { return hostWords(remoteHostView{Rows: rows, Awake: awake}, hp) }, hv, hp)
 		list := g.list()
 		parsed := parseSourceList(list)

@@ -185,13 +185,22 @@ func (s *Store) browserPage(c *ui.Context, k Ink, t thing, card Card, w, h float
 	}
 	// .popout-header: 52.4 tall on the second paper, a hairline under it; the dot (8, a 1.5 ring)
 	// 12 in, the plate 8 + its own 2 after it, the buttons 8 apart, 12 from the right.
-	ui.Row(c).Absolute().Left(0).Top(0).Size(w, headH).Padding(0, padX).Gap(gap).AlignItems(ui.Center).Background(k.Paper2).
+	// In full the head is the window's top: it starts after a Mac's traffic lights, and drags the window.
+	lead := float32(0)
+	if b.full {
+		lead = s.barLead(c)
+	}
+	head := ui.Row(c).Absolute().Left(0).Top(0).Size(w, headH).Padding(0, padX, 0, padX+lead)
+	if lead > 0 {
+		head.DragWindow()
+	}
+	head.Gap(gap).AlignItems(ui.Center).Background(k.Paper2).
 		BorderWidth(0, 0, 1, 0).BorderColor(k.Hair).Children(func() {
 		dotGap := float32(2) // the plate's margin-left
 		if b.editing {
 			dotGap = 4 // the field's (measured at 47): on the dot, since a growing field's margin overflows the row
 		}
-		ui.Box(c).Size(8, 8).Radius(k.R(4)).Background(tintOf(t.ID)).Border(1.5, k.Rule).Margin(0, dotGap, 0, 0)
+		ui.Box(c).Size(8, 8).Radius(k.R(4)).Background(k.tintFill(t.ID)).Border(1.5, k.Rule).Margin(0, dotGap, 0, 0)
 		if b.editing {
 			// styles.css · .browser-address(:focus): 10.5px mono in ink, 3 8 in, a 1.5px amber-deep line,
 			// 6 round in the sheet (full-views.css); 2 more after the dot, as the plate. The line is 1 here: MyGo

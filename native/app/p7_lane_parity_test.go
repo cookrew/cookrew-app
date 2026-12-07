@@ -78,6 +78,7 @@ func p7LaneShot(t *testing.T, name string, s *Store, updates chan func(), crop i
 	}
 	got := ui.Render(p7LaneView(s), 1180, 760, 1)
 	writePNG(t, "../parity/out/p7-"+name+".png", got)
+	parityOnMac(t)
 	want, err := readPNG("../parity/ref/p7-" + name + ".png")
 	if err != nil {
 		t.Fatal(err)

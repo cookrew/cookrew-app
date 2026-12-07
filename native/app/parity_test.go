@@ -53,6 +53,7 @@ func TestParityStops(t *testing.T) {
 		s.Workspace = &canvas
 		got := ui.Render(s.View, 1180, 760, 1)
 		writePNG(t, filepath.Join(out, st.name+".png"), got)
+		parityOnMac(t)
 		ref, err := readPNG(filepath.Join("..", "parity", "ref", "d-"+st.name+".png"))
 		if err != nil {
 			t.Logf("%s: no reference (%v)", st.name, err)

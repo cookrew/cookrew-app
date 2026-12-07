@@ -50,7 +50,7 @@ func TestItemFullView(t *testing.T) {
 	tt.ClickAt(r.X+50, r.Y+40)
 	tt.ClickAt(r.X+50, r.Y+40) // the tester counts a second press in place as a double click
 	poll("editing", func() bool { return tt.HasText("Esc to save") })
-	tt.Key(ui.Super, ui.KeyEnd)
+	tt.Key(ui.Cmd, ui.KeyEnd)
 	tt.Type("\nDone.")
 	tt.Key(0, ui.KeyEscape)
 	poll("the save", func() bool { src.mu.Lock(); defer src.mu.Unlock(); return len(src.updated) == 1 })

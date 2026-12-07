@@ -1,4 +1,4 @@
-//go:build !darwin && !js
+//go:build !darwin && !windows && !js
 
 package crash
 

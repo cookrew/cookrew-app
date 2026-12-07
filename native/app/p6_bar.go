@@ -288,9 +288,12 @@ func p6Badge(c *ui.Context, k Ink, icon *string, name string, back float32) {
 	if p6ColorGlyphs(mark) {
 		back = 0 // a colour emoji is drawn where it falls, as the coin is
 	}
-	ui.Box(c).Absolute().Left(-4).Bottom(-4).Height(12).MinWidth(12).Padding(0, 2).Radius(k.R(4)).Background(k.Ink).
-		Shadow(0, 0, 0, 1.5, k.shadow(k.Paper)).AlignItems(ui.Center).Justify(ui.Center).IgnoreInput(true).Children(func() {
-		ui.Text(c, mark).Font(p7UIMono).FontSize(8).FontWeight(700).TextColor(k.Paper).NoWrap().LineHeight(1).Margin(-3, 0, 0, 0).Translate(back, 0)
+	badge := ui.Box(c).Absolute().Left(-4).Bottom(-4).Height(12).MinWidth(12).Padding(0, 2).Radius(k.R(4)).Background(k.BadgeFill)
+	if k.machineBar() {
+		badge = badge.Border(1, k.Rule)
+	}
+	badge.Shadow(0, 0, 0, 1.5, k.shadow(k.Paper)).AlignItems(ui.Center).Justify(ui.Center).IgnoreInput(true).Children(func() {
+		ui.Text(c, mark).Font(p7UIMono).FontSize(8).FontWeight(700).TextColor(k.OnBadge).NoWrap().LineHeight(1).Margin(-3, 0, 0, 0).Translate(back, 0)
 	})
 }
 

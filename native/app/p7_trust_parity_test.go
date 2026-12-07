@@ -47,6 +47,7 @@ func TestP7ParityTrustRow(t *testing.T) {
 		tt.Frame()
 		got := tt.Image()
 		writePNG(t, "../parity/out/p7-"+name+".png", got)
+		parityOnMac(t)
 		want, err := readPNG("../parity/ref/p7-" + name + ".png")
 		if err != nil {
 			t.Fatal(err)

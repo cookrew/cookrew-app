@@ -26,6 +26,7 @@ import (
 //	enter                  the Return key there
 //	stop <name>            the bar's devices / workspaces / agents / artifacts pill
 //	item <id>              an artifact's thumbnail pressed (its full view)
+//	screen                 what the open terminal shows, its lines joined by ⏎
 
 // Drive runs one line on the UI thread; it reports what it could not do.
 func (s *Store) Drive(line string) string {
@@ -108,6 +109,11 @@ func (s *Store) Drive(line string) string {
 			return "item <id>"
 		}
 		s.openItem(strings.TrimSpace(arg))
+	case "screen":
+		if s.term == nil || s.term.Scr == nil {
+			return "no terminal open"
+		}
+		return strings.Join(strings.Fields(strings.ReplaceAll(s.term.Scr.Text(), "\n", " ⏎ ")), " ")
 	case "type", "enter":
 		if s.term == nil || s.term.input == nil {
 			return "no terminal open"

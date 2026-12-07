@@ -11,7 +11,11 @@
  *     and the count goes on from its seq; a list of an older gen is ignored;
  *   - a delta applies only on a list of its own gen, and only as seq + 1; a
  *     repeat is dropped; a gap asks the Mac for the whole list again
- *     (`lresync`) and nothing is applied until that list comes;
+ *     (`lresync`). An update is counted in the order when it is handed out to
+ *     be drawn, not when drawing it finishes: opening gzip is async, so the
+ *     next delta can arrive while the one before is still opening, and it is
+ *     still the next in order. A whole list is the new base as soon as it is
+ *     accepted, so the deltas after it queue behind it while it opens;
  *   - a second gap (or a delta that did not fit) with nothing applied between
  *     them gives up: the card is the picture ('unsteady').
  */
@@ -43,6 +47,10 @@ export interface LayoutSequence {
   applied(seq: number): void
   /** The gen on screen, or null before the first list. */
   gen(): number | null
+  /** The latest generation accepted for drawing, possibly still opening its first list. */
+  acceptedGen(): number | null
+  /** The update actually on screen (the last list mounted or delta applied), or null before the first list. */
+  drawn(): { readonly gen: number; readonly seq: number } | null
 }
 
 interface Assembly {
@@ -57,13 +65,25 @@ interface Assembly {
 
 const NONE: SequenceStep = { kind: 'none' }
 
+/** A delta applies only on the update before it that actually landed: a list that failed to open is not one. */
+export const deltaAppliesOn = (
+  base: { readonly gen: number; readonly seq: number } | null,
+  update: WholeUpdate
+): boolean => base !== null && update.gen === base.gen && update.seq === base.seq + 1
+
 /** Gaps within this window that give up: a line that keeps losing order is not drawn from. */
 export const LAYOUT_GAP_WINDOW_MS = 10_000
 
 export function createLayoutSequence(now: () => number = Date.now): LayoutSequence {
   let gen: number | null = null
-  let lastSeq = 0
-  /** Waiting for a whole list: before the first, and after a resync. */
+  /** The gen and seq of the last update accepted to be drawn, whether or not it has been drawn yet. */
+  let issuedGen: number | null = null
+  let issuedSeq = 0
+  let acceptedList: { gen: number; seq: number } | null = null
+  /** The gen and seq of the last update actually drawn (a list mounted or a delta applied). */
+  let drawnGen: number | null = null
+  let drawnSeq = 0
+  /** A gap since the last accepted list: its resync list has not been accepted yet. */
   let awaitingList = true
   /** A gap since the last delta applied: the next one gives up. */
   let failures = 0
@@ -84,11 +104,21 @@ export function createLayoutSequence(now: () => number = Date.now): LayoutSequen
     const update: WholeUpdate = { kind: a.kind, gen: a.gen, seq: a.seq, echo: a.echo, parts: a.parts as string[], ...(a.enc ? { enc: a.enc } : {}) }
     if (a.kind === 'list') {
       if (gen !== null && a.gen < gen) return NONE
+      if (issuedGen !== null && (a.gen < issuedGen || (a.gen === issuedGen && a.seq <= issuedSeq))) return NONE
+      // Accepted now, not when it is drawn: the deltas after it are relative to it, and the draw chain keeps
+      // their order, so they can follow while it still opens. Dropping them and then reading the next one as a
+      // gap would ask for a list on every slow list.
+      issuedGen = a.gen
+      issuedSeq = a.seq
+      acceptedList = { gen: a.gen, seq: a.seq }
+      awaitingList = false
       return { kind: 'draw', update }
     }
-    if (gen === null || a.gen !== gen || awaitingList) return NONE
-    if (a.seq <= lastSeq) return NONE
-    if (a.seq !== lastSeq + 1) return gap(a.gen)
+    // An update whose draw is still opening has already taken its place in the order.
+    if (issuedGen === null || a.gen !== issuedGen || awaitingList) return NONE
+    if (a.seq <= issuedSeq) return NONE
+    if (a.seq !== issuedSeq + 1) return gap(a.gen)
+    issuedSeq = a.seq
     return { kind: 'draw', update }
   }
 
@@ -115,20 +145,36 @@ export function createLayoutSequence(now: () => number = Date.now): LayoutSequen
       return whole(a)
     },
     failed(update) {
-      if (update.kind === 'list' && gen !== null && update.gen < gen) return NONE
+      // An update of a gen already replaced (a new list was accepted while this one was opening) is nobody's
+      // now: its failure must not ask the new gen to resync, nor count towards giving up.
+      const current = issuedGen ?? gen
+      if (current !== null && update.gen < current) return NONE
+      if (acceptedList?.gen === update.gen && update.seq < acceptedList.seq) return NONE
+      // A delta that followed a list that did not open cannot apply to the old one either; the resync that
+      // list's failure asked for already covers it. (A list failing here still counts: that is the second gap.)
+      if (awaitingList && update.kind === 'delta') return NONE
       return gap(update.gen)
     },
     mounted(at, seq) {
       gen = at
-      lastSeq = seq
-      awaitingList = false
-      // A list drawn mends the order; only gaps close together (the window) give up.
-      failures = 0
+      drawnGen = at
+      drawnSeq = seq
+      // The list can be mounted after deltas that follow it were already accepted (they are queued behind
+      // it): never move the order back to its seq.
+      if (issuedGen === null || at > issuedGen || (at === issuedGen && seq > issuedSeq)) {
+        issuedGen = at
+        issuedSeq = seq
+      }
+      // A gap after this list was accepted must remain pending until a replacement is accepted.
+      if (!awaitingList && acceptedList?.gen === at && seq >= acceptedList.seq) failures = 0
     },
     applied(seq) {
-      lastSeq = seq
-      failures = 0
+      // Acceptance owns the issued cursor; a completed draw may belong to an older generation.
+      if (drawnGen !== null) drawnSeq = seq
+      if (!awaitingList && acceptedList?.gen === drawnGen && seq >= acceptedList.seq) failures = 0
     },
-    gen: () => gen
+    gen: () => gen,
+    acceptedGen: () => issuedGen,
+    drawn: () => (drawnGen === null ? null : { gen: drawnGen, seq: drawnSeq })
   }
 }
