@@ -7350,9 +7350,10 @@ function createTerminal(opts: CreateTerminalOpts): CanvasNode {
   // A bare shell takes no first prompt: typed into zsh, the words would run as a command.
   const first = typeof opts.prompt === 'string' && terminal.command.trim() ? opts.prompt.trim() : ''
   const boot = [roleBoot, first].filter(Boolean).join('\n\n')
-  // The hold carries the whole boot, role message included: a patient agent created
-  // with a role must not lose its role (Test Line #21 — it only held `first`).
-  if (opts.patient === true && boot) firstTasks.hold(added.id, boot, added.kind === 'terminal' ? added.preset : preset.name)
+  // The hold types the whole boot (role message included) but shows and hands back
+  // only the person's own words: the role text never lands in first-run.json or the
+  // box (Test Line #21 and #23).
+  if (opts.patient === true && first) firstTasks.hold(added.id, first, added.kind === 'terminal' ? added.preset : preset.name, boot)
   else if (boot) {
     const session = ptys.get(added.id)
     if (session) {

@@ -67,9 +67,16 @@ export class FirstTasks<S extends HeldSession = HeldSession> {
 
   constructor(private readonly deps: FirstTasksDeps<S>) {}
 
-  hold(id: string, words: string, harness: string): void {
+  /**
+   * Hold a person's first task. `inject` is what the agent is typed when it differs
+   * from `words`: a patient card created with a role is told the role and the task,
+   * while the first-run screens show — and a failure hands back — only the person's
+   * own words, not the role message.
+   */
+  hold(id: string, words: string, harness: string, inject: string = words): void {
     const ticket = ++this.ticket
     const session = this.deps.session(id)
+    const typed = inject
     if (session === null) return this.died(id, words, whyStopped(harness))
     this.keepUp(id)
     let gone = false
@@ -77,15 +84,15 @@ export class FirstTasks<S extends HeldSession = HeldSession> {
       gone = true
       if (!session.wasDisposed && !this.deps.closing(id)) this.endedAfterSent(ticket, id)
     })
-    this.show({ state: 'holding', id, words, harness, wait: 'starting' })
+    this.show({ state: 'holding', id, words, ...(typed !== words ? { inject: typed } : {}), harness, wait: 'starting' })
     const onWait = (now: string): void => {
       const task = this.deps.store.task()
       const wait = waitOfScreen(now)
       if (ticket === this.ticket && task?.state === 'holding' && task.wait !== wait) this.show({ ...task, wait })
     }
-    this.deps.inject(session, words, { gone: () => gone, onWait }).then(
+    this.deps.inject(session, typed, { gone: () => gone, onWait }).then(
       () => {
-        if (ticket === this.ticket) this.show({ state: 'sent', id, words, harness })
+        if (ticket === this.ticket) this.show({ state: 'sent', id, words, ...(typed !== words ? { inject: typed } : {}), harness })
       },
       () => {
         if (ticket !== this.ticket || this.deps.closing(id)) return
@@ -143,7 +150,7 @@ export class FirstTasks<S extends HeldSession = HeldSession> {
     if (this.resumed) return
     this.resumed = true
     const task = this.deps.store.task()
-    if (task?.state === 'holding') this.hold(task.id, task.words, task.harness)
+    if (task?.state === 'holding') this.hold(task.id, task.words, task.harness, task.inject ?? task.words)
     if (task?.state !== 'sent') return
     const ticket = ++this.ticket
     const session = this.deps.session(task.id)
