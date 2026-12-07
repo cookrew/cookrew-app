@@ -1,0 +1,303 @@
+//go:build !js
+
+package main
+
+import (
+	"context"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/cookrew/cookrew-app/native/app"
+	"github.com/cookrew/cookrew-app/native/core/source"
+	"github.com/egoist/mygo/ui"
+)
+
+// Version Man, 12-07: a skin switch (Glass ↔ the rest) opens a new desktop
+// window and closes the old one (0.7.21, main.go · getWin). A web view lives in
+// its window: once the window is another, none of the old one's may be shown
+// or used, and the card's page comes back in the new one.
+
+// uiQueue is the UI thread of the fake windows: what Update asks runs when the test drains it.
+type uiQueue struct{ ch chan func() }
+
+func (q uiQueue) drainUntil(t *testing.T, what string, done func() bool) {
+	t.Helper()
+	deadline := time.After(3 * time.Second)
+	for !done() {
+		select {
+		case fn := <-q.ch:
+			fn()
+		case <-deadline:
+			t.Fatalf("never: %s", what)
+		}
+	}
+}
+
+type fakeHost struct {
+	name    string
+	q       uiQueue
+	mu      sync.Mutex
+	updates int
+	views   []*fakeView
+	hold    chan struct{} // NewView waits on it when set
+}
+
+func (h *fakeHost) Update(fn func()) {
+	h.mu.Lock()
+	h.updates++
+	h.mu.Unlock()
+	h.q.ch <- fn
+}
+
+func (h *fakeHost) NewView(card string) (nativeView, error) {
+	if h.hold != nil {
+		<-h.hold
+	}
+	v := &fakeView{host: h, card: card}
+	h.mu.Lock()
+	h.views = append(h.views, v)
+	h.mu.Unlock()
+	return v, nil
+}
+
+func (h *fakeHost) made() []*fakeView {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return append([]*fakeView(nil), h.views...)
+}
+
+func (h *fakeHost) updateCount() int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.updates
+}
+
+type fakeView struct {
+	host      *fakeHost
+	card      string
+	mu        sync.Mutex
+	hooks     viewHooks
+	loads     []string
+	jar       []source.CardCookie
+	gone      bool
+	destroyed bool
+	shown     int
+}
+
+func (v *fakeView) Element(c *ui.Context) ui.Element {
+	v.mu.Lock()
+	v.shown++
+	v.mu.Unlock()
+	return ui.Box(c)
+}
+func (v *fakeView) LoadURL(url string) error {
+	v.mu.Lock()
+	v.loads = append(v.loads, url)
+	v.mu.Unlock()
+	return nil
+}
+func (v *fakeView) Eval(context.Context, string) (any, error) { return nil, nil }
+func (v *fakeView) SetCookie(c source.CardCookie) error {
+	v.mu.Lock()
+	v.jar = append(v.jar, c)
+	v.mu.Unlock()
+	return nil
+}
+func (v *fakeView) Cookies() ([]source.CardCookie, error) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return append([]source.CardCookie(nil), v.jar...), nil
+}
+func (v *fakeView) Listen(h viewHooks) { v.mu.Lock(); v.hooks = h; v.mu.Unlock() }
+func (v *fakeView) Destroy()           { v.mu.Lock(); v.gone, v.destroyed = true, true; v.mu.Unlock() }
+func (v *fakeView) Gone() bool         { v.mu.Lock(); defer v.mu.Unlock(); return v.gone }
+func (v *fakeView) timesShown() int    { v.mu.Lock(); defer v.mu.Unlock(); return v.shown }
+func (v *fakeView) wasDestroyed() bool { v.mu.Lock(); defer v.mu.Unlock(); return v.destroyed }
+
+// chrome is the card's Chrome as the daemon gives it: what it sends, what it got back.
+type chrome struct {
+	mu    sync.Mutex
+	saved [][]source.CardCookie
+}
+
+func (c *chrome) CardCookies(context.Context, string) ([]source.CardCookie, error) {
+	return []source.CardCookie{{Name: "sid", Value: "chrome", Domain: "example.com", Path: "/"}}, nil
+}
+func (c *chrome) SaveCardCookies(_ context.Context, _ string, cookies []source.CardCookie) error {
+	c.mu.Lock()
+	c.saved = append(c.saved, cookies)
+	c.mu.Unlock()
+	return nil
+}
+func (c *chrome) savedCount() int { c.mu.Lock(); defer c.mu.Unlock(); return len(c.saved) }
+
+type windowRig struct {
+	set     *nativeSet
+	mu      sync.Mutex
+	current *fakeHost
+	q       uiQueue
+	chrome  *chrome
+}
+
+func newWindowRig(t *testing.T) (*windowRig, *fakeHost) {
+	q := uiQueue{ch: make(chan func(), 64)}
+	a := &fakeHost{name: "A", q: q}
+	r := &windowRig{current: a, q: q, chrome: &chrome{}}
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	r.set = newNativeSet(ctx, func() nativeHost {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		return r.current
+	})
+	return r, a
+}
+
+func (r *windowRig) switchTo(h *fakeHost) {
+	r.mu.Lock()
+	old := r.current
+	r.current = h
+	r.mu.Unlock()
+	// main.go closes the old window, which takes its web views with it.
+	for _, v := range old.made() {
+		v.mu.Lock()
+		v.gone = true
+		v.mu.Unlock()
+	}
+}
+
+func (r *windowRig) show() bool {
+	shown := false
+	ui.Render(func(c *ui.Context) {
+		shown = r.set.Show(c, app.NativeCard{ID: "c1", URL: "https://example.com/", Cookies: r.chrome}, 400, 300, 8, func() {})
+	}, 400, 300, 1)
+	return shown
+}
+
+// ready makes the view's page say its DOM is in, and lets the store hear it.
+func (r *windowRig) ready(t *testing.T, v *fakeView) {
+	v.mu.Lock()
+	h := v.hooks
+	v.mu.Unlock()
+	h.ready()
+	r.q.drainUntil(t, "the page's DOM ready lands", func() bool { p := r.set.pages["c1"]; return p != nil && p.ready })
+}
+
+func TestAWindowSwitchNeverUsesTheOldWindowsWebView(t *testing.T) {
+	r, a := newWindowRig(t)
+	if r.show() {
+		t.Fatal("shown before a web view was made")
+	}
+	r.q.drainUntil(t, "the view made in A", func() bool { p := r.set.pages["c1"]; return p != nil && p.view != nil })
+	oldView := a.made()[0]
+	r.ready(t, oldView)
+	if !r.show() || oldView.timesShown() == 0 {
+		t.Fatal("A's web view is not shown")
+	}
+	// Its page set a cookie of its own (a sign-in): it must reach Chrome when the view goes.
+	oldView.SetCookie(source.CardCookie{Name: "login", Value: "native", Domain: "example.com", Path: "/"})
+
+	b := &fakeHost{name: "B", q: r.q}
+	r.switchTo(b)
+	beforeA := a.updateCount()
+	shownBefore := oldView.timesShown()
+	if r.show() {
+		t.Fatal("shown in the new window before its own web view loaded (the cast shows meanwhile)")
+	}
+	if oldView.timesShown() != shownBefore {
+		t.Fatal("the closed window's web view was drawn after the switch")
+	}
+	r.q.drainUntil(t, "the view made in B", func() bool { p := r.set.pages["c1"]; return p != nil && p.view != nil })
+	if len(b.made()) != 1 || len(a.made()) != 1 {
+		t.Fatalf("views made: A %d, B %d", len(a.made()), len(b.made()))
+	}
+	newView := b.made()[0]
+	if p := r.set.pages["c1"]; p.view != nativeView(newView) || p.host != nativeHost(b) {
+		t.Fatal("the card's view is not the new window's")
+	}
+	r.ready(t, newView)
+	if !r.show() || newView.timesShown() == 0 {
+		t.Fatal("the new window's web view is not shown")
+	}
+	if a.updateCount() != beforeA {
+		t.Fatalf("%d updates went to the closed window after the switch", a.updateCount()-beforeA)
+	}
+	if len(newView.loads) != 1 || newView.loads[0] != "https://example.com/" {
+		t.Fatalf("the new view loaded %v", newView.loads)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for r.chrome.savedCount() == 0 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if r.chrome.savedCount() == 0 || r.chrome.saved[0][0].Name != "login" {
+		t.Fatalf("the old view's own login did not go back to Chrome: %+v", r.chrome.saved)
+	}
+}
+
+// A web view still being made in the old window when it is replaced is let go
+// as soon as it exists, and never shown.
+func TestAViewMadeInAWindowThatWentIsNeverShown(t *testing.T) {
+	r, a := newWindowRig(t)
+	a.hold = make(chan struct{})
+	r.show()
+	b := &fakeHost{name: "B", q: r.q}
+	r.switchTo(b)
+	r.show() // the new window's: the card is made again there
+	close(a.hold)
+	r.q.drainUntil(t, "both made", func() bool { return len(a.made()) == 1 && len(b.made()) == 1 })
+	r.q.drainUntil(t, "the card's view is B's", func() bool { p := r.set.pages["c1"]; return p != nil && p.view != nil })
+	if p := r.set.pages["c1"]; p.view != nativeView(b.made()[0]) {
+		t.Fatal("the card took the old window's view")
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for !a.made()[0].wasDestroyed() && !a.made()[0].Gone() && time.Now().Before(deadline) {
+		select {
+		case fn := <-r.q.ch:
+			fn()
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	if !a.made()[0].Gone() {
+		t.Fatal("the old window's late view was kept")
+	}
+	r.ready(t, b.made()[0])
+	r.show()
+	if a.made()[0].timesShown() != 0 {
+		t.Fatal("the old window's view was drawn")
+	}
+}
+
+// A skin switch with no browser card on screen: main.go says so before the old
+// window closes, and every view of it goes then, its own logins handed back.
+func TestAWindowReplacedWithNoCardShownStillLetsGoOfItsViews(t *testing.T) {
+	r, a := newWindowRig(t)
+	r.show()
+	r.q.drainUntil(t, "the view made in A", func() bool { p := r.set.pages["c1"]; return p != nil && p.view != nil })
+	view := a.made()[0]
+	r.ready(t, view)
+	view.SetCookie(source.CardCookie{Name: "login", Value: "native", Domain: "example.com", Path: "/"})
+	// No frame shows the card from here on: the rail is folded, another view is open.
+	r.set.WindowReplaced()
+	b := &fakeHost{name: "B", q: r.q}
+	r.switchTo(b)
+	if len(r.set.pages) != 0 {
+		t.Fatal("pages of the old window kept")
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for (r.chrome.savedCount() == 0 || !view.Gone()) && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if r.chrome.savedCount() == 0 || r.chrome.saved[0][0].Name != "login" {
+		t.Fatalf("its login was not handed back: %+v", r.chrome.saved)
+	}
+	if !view.wasDestroyed() && !view.Gone() {
+		t.Fatal("the old view was kept")
+	}
+	// Shown again later: made in the new window.
+	r.show()
+	r.q.drainUntil(t, "a view in B", func() bool { return len(b.made()) == 1 })
+	if len(a.made()) != 1 {
+		t.Fatal("made again in the old window")
+	}
+}

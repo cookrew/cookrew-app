@@ -86,6 +86,15 @@ present.
 
 ### B6 — Browser cards: one session per card, and the vault
 
+Started 2026-12-07 (owner's option A, step 1, `app/native_page.go`): a card of
+this machine shows in MyGo's `WebView` on the desktop, one persistent
+`Session` per card ("cookrew-card-<id>"). Its cookies come from the card's
+running Chrome (else the vault) over `browser:native-cookies`, and the ones the
+web view changes go back over `browser:native-cookies-save`
+(`src/main/native-card-cookies.ts`). Agents still act on Chrome. Still open from
+this section: the `webRequest` guard in the web view's session, and the write
+path (NSEvent, WebView2 CDP, GdkEvent).
+
 What is left after safeStorage (2026-12-02): the vault seals again, so
 `card-cookie-vault.ts` restores and saves. The session does not: main used
 `session.fromPartition('persist:card-<id>')` and `webRequest` guards, and that
