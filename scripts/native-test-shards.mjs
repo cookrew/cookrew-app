@@ -3,7 +3,7 @@
 //
 //   node scripts/native-test-shards.mjs [--pkg ./app] [--race] [--procs 4]
 //        [--shard 1/3] [--weights native/app/test-times.json] [--times out.json]
-//        [--retry-failed] [--timeout 30m]
+//        [--retry-failed] [--timeout 30m] [--head-start 115,0]
 //
 // WHY. native/app is ~500 tests that `go test` runs one after another in one
 // process: 260 s on an idle Mac, 21-44 min under -race, on one core of ten. Its
@@ -27,12 +27,16 @@ const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')
 const NATIVE = path.join(ROOT, 'native')
 const RUNNABLE = /^(Test|Fuzz|Example)[A-Za-z0-9_]*$/
 
-/** Split names into `count` lists, heaviest first onto the lightest list (LPT). */
-export function partition(names, count, weights = {}) {
+/**
+ * Split names into `count` lists, heaviest first onto the lightest list (LPT).
+ * `headStart[i]` is load list i carries before any name (CI's first race job
+ * also tests every other package first): the lists then finish together.
+ */
+export function partition(names, count, weights = {}, headStart = []) {
   const known = Object.values(weights).filter((w) => w > 0).sort((a, b) => a - b)
   const fallback = known.length ? known[Math.floor(known.length / 2)] : 1
   const weight = (name) => (weights[name] > 0 ? weights[name] : fallback)
-  const bins = Array.from({ length: Math.max(1, count) }, () => ({ load: 0, names: [] }))
+  const bins = Array.from({ length: Math.max(1, count) }, (_, i) => ({ load: headStart[i] > 0 ? headStart[i] : 0, names: [] }))
   const order = [...names].sort((a, b) => weight(b) - weight(a) || (a < b ? -1 : a > b ? 1 : 0))
   for (const name of order) {
     const bin = bins.reduce((min, b) => (b.load < min.load ? b : min), bins[0])
@@ -43,9 +47,24 @@ export function partition(names, count, weights = {}) {
 }
 
 /** The i-th of n slices (1-based), as CI's matrix names it. */
-export function pickShard(names, index, total, weights = {}) {
+export function pickShard(names, index, total, weights = {}, headStart = []) {
   if (!(index >= 1 && index <= total)) throw new Error(`shard ${index}/${total} is out of range`)
-  return partition(names, total, weights)[index - 1]
+  return partition(names, total, weights, headStart)[index - 1]
+}
+
+/**
+ * --head-start "115,0": wall seconds each CI job spends before this package
+ * (job 1 tests every other package first). A job runs `procs` processes, so
+ * its head start in test-seconds is that many times the wall time. Every job
+ * of a run must pass the same list, or their slices would not agree.
+ */
+export function parseHeadStart(text, procs) {
+  if (!text) return []
+  return text.split(',').map((part) => {
+    const seconds = Number(part)
+    if (!(seconds >= 0)) throw new Error(`--head-start takes wall seconds per shard, like 115,0 (got ${text})`)
+    return seconds * procs
+  })
 }
 
 /** A -test.run pattern for exactly these top-level names. */
@@ -65,7 +84,7 @@ export function parseResults(text) {
 }
 
 function parseArgs(argv) {
-  const opts = { pkg: './app', race: false, procs: Math.min(4, availableParallelism()), shard: [1, 1], weights: null, times: null, retry: false, timeout: '30m' }
+  const opts = { pkg: './app', race: false, procs: Math.min(4, availableParallelism()), shard: [1, 1], weights: null, times: null, retry: false, timeout: '30m', headStart: '' }
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i]
     const value = () => {
@@ -80,6 +99,7 @@ function parseArgs(argv) {
     else if (a === '--times') opts.times = value()
     else if (a === '--retry-failed') opts.retry = true
     else if (a === '--timeout') opts.timeout = value()
+    else if (a === '--head-start') opts.headStart = value()
     else throw new Error(`unknown argument ${a}`)
   }
   if (!(opts.procs >= 1)) throw new Error('--procs takes a positive number')
@@ -148,7 +168,7 @@ async function main() {
   const started = Date.now()
   const bin = compile(opts.pkg, opts.race, dir)
   const all = list(bin, cwd)
-  const mine = pickShard(all, opts.shard[0], opts.shard[1], weights)
+  const mine = pickShard(all, opts.shard[0], opts.shard[1], weights, parseHeadStart(opts.headStart, opts.procs))
   const groups = partition(mine, opts.procs, weights)
   process.stdout.write(`${opts.pkg}${opts.race ? ' -race' : ''}: ${mine.length} of ${all.length} tests (shard ${opts.shard.join('/')}) in ${groups.length} processes; logs in ${dir}\n`)
   const first = await runAll(bin, cwd, groups, opts.timeout, dir, 'run')
