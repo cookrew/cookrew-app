@@ -2,7 +2,6 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import yaml from 'js-yaml'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { checkWindowsFolder, isGoBinary, peArch } from '../scripts/check-mygo-windows.mjs'
 
@@ -14,6 +13,7 @@ import { checkWindowsFolder, isGoBinary, peArch } from '../scripts/check-mygo-wi
  */
 
 const require = createRequire(import.meta.url)
+const yaml = require('js-yaml') as { load(text: string): unknown }
 const { graftWindows, mygoFiles } = require('../scripts/mygo-graft-windows.cjs') as {
   graftWindows: (dir: string, mygo: { dir: string; files: string[] }, node: { exe: string; license: string }, arch: string, version: string) => void
   mygoFiles: (dir: string) => string[]
