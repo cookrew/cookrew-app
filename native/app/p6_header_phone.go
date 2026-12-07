@@ -24,7 +24,7 @@ func (s *Store) p6PhoneHeader(c *ui.Context, k Ink, w float32) {
 	ui.Box(c).Size(w, h).Background(k.Paper).
 		Draw(func(p *ui.Painter, _ ui.Rect) { p6SheetScale.Store(math.Float32bits(p.Scale())) }).Children(func() {
 		ui.Box(c).Absolute().Left(0).Right(0).Bottom(0).Height(1).Background(k.Hair2)
-		At(ui.Icon(c, IconOf("mark")).Size(16, 20).TextColor(k.Ink), 16, 14+float64(dy))
+		At(ui.Icon(c, IconOf("mark")).Size(16, 20).TextColor(markInkOn(k.Paper, k.Dark)), 16, 14+float64(dy))
 
 		btn := ui.RGB(0, 0, 0) // a <button>'s own text colour by day
 		if k.Dark {
