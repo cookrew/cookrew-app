@@ -359,8 +359,9 @@ func (s *Store) monitorsPanel(c *ui.Context, k Ink, a *FleetAgent, w float32, ac
 			ui.Text(c, "Watching: its events wake the agent. Nothing here acts on it.").Font(Mono).FontSize(10).LineHeight(1.3).TextColor(k.Muted)
 		}
 	})
-	// A press outside closes it (MonitorsPanel.tsx · onDown). The word that opened it toggles it
-	// itself; it is asked first, since PressedOutside takes the press.
+	// A press outside closes it (MonitorsPanel.tsx · onDown), and goes on to what is under the
+	// pointer, as on the desktop. The word that opened it toggles it itself: it is asked first so
+	// a press on it isn't read as outside (closed here, then reopened by its own click).
 	if onWord := wordOK && word.PressedInside(); !onWord && panel.PressedOutside() {
 		s.deep.watchOn = false
 	}
