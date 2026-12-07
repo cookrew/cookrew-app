@@ -1446,6 +1446,14 @@ const firstTasks = new FirstTasks<PtySession>({
   },
   closing: (id) => closingTerminals.has(id),
   failure: (id) => agents.lookup(id)?.failure ?? null,
+  // A held task's role message is rebuilt from the card, never stored: first-run.json
+  // keeps the person's words only (Test Line #23).
+  injectFor: (id, words) => {
+    const node = store.nodeAcrossWorkspaces(id)?.node
+    if (!node || node.kind !== 'terminal' || !node.role) return words
+    const boot = roleService.bootMessageFor({ ...node, cwd: node.cwd }) ?? ''
+    return [boot, words].filter(Boolean).join('\n\n')
+  },
   emit: () => {
     if (mainWindow && !mainWindow.webContents.isDestroyed()) mainWindow.webContents.send('first-run:changed', { stage: firstRunStore.read(), task: firstRunStore.task() })
   }
@@ -7350,7 +7358,10 @@ function createTerminal(opts: CreateTerminalOpts): CanvasNode {
   // A bare shell takes no first prompt: typed into zsh, the words would run as a command.
   const first = typeof opts.prompt === 'string' && terminal.command.trim() ? opts.prompt.trim() : ''
   const boot = [roleBoot, first].filter(Boolean).join('\n\n')
-  if (opts.patient === true && first) firstTasks.hold(added.id, first, added.kind === 'terminal' ? added.preset : preset.name)
+  // The hold types the whole boot (role message included) but shows and hands back
+  // only the person's own words: the role text never lands in first-run.json or the
+  // box (Test Line #21 and #23).
+  if (opts.patient === true && first) firstTasks.hold(added.id, first, added.kind === 'terminal' ? added.preset : preset.name, boot)
   else if (boot) {
     const session = ptys.get(added.id)
     if (session) {

@@ -16,7 +16,7 @@ import { waitOfScreen } from '../src/shared/first-run'
 const fileIn = (): string => path.join(mkdtempSync(path.join(tmpdir(), 'cookrew-first-task-')), 'first-run.json')
 const nothing = { hasContent: () => false, hasAccount: () => false }
 
-function rig(file = fileIn()) {
+function rig(file = fileIn(), injectFor?: (id: string, words: string) => string) {
   const store = new FirstRunStore(file, nothing)
   store.read()
   store.advance('task')
@@ -35,7 +35,7 @@ function rig(file = fileIn()) {
   const keep = vi.fn(() => release)
   const closing = vi.fn((_id: string) => false)
   const failure = vi.fn((_id: string): { why: string; fix: string; lastLines: readonly string[] } | null => null)
-  const tasks = new FirstTasks({ store, inject, session: () => session as never, removeCard, emit, keep, closing, failure })
+  const tasks = new FirstTasks({ store, inject, session: () => session as never, removeCard, emit, keep, closing, failure, ...(injectFor ? { injectFor } : {}) })
   return { store, session, inject, removeCard, emit, keep, release, closing, failure, tasks, file, hooks: () => hooks as unknown as HoldHooks, settle: () => settle as unknown as { done: () => void; fail: (e: Error) => void } }
 }
 const tick = (): Promise<void> => new Promise((r) => setTimeout(r, 0))
@@ -70,6 +70,40 @@ describe('holding the words', () => {
     expect(r.emit).toHaveBeenCalledTimes(1)
     r.hooks().onWait('Select login method:')
     expect(r.store.task()).toMatchObject({ wait: 'sign-in' })
+  })
+})
+
+describe('a role message before the task', () => {
+  // Test Line #23: a patient card created with a role types the role and the task,
+  // but the person sees — and a failure hands back — only their own words. The role
+  // text is NOT written to first-run.json; a restart rebuilds it from the card.
+  it('types the role and the words, and stores and returns only the words', async () => {
+    const r = rig()
+    r.tasks.hold('a1', 'check the release', 'Claude Code', 'You are a release checker.\n\ncheck the release')
+    expect(r.inject).toHaveBeenCalledWith(expect.anything(), 'You are a release checker.\n\ncheck the release', expect.anything())
+    expect(r.store.task()).toEqual({ state: 'holding', id: 'a1', words: 'check the release', harness: 'Claude Code', wait: 'starting' })
+    const persisted = readFileSync(r.file, 'utf8')
+    expect(persisted).toContain('check the release')
+    expect(persisted).not.toContain('release checker')
+    r.session.emit('exit', 127)
+    r.settle().fail(new Error('gone'))
+    await tick()
+    expect(r.store.task()).toMatchObject({ state: 'returned', words: 'check the release' })
+  })
+
+  it('a restart rebuilds the role message from the card, and still stores only the words', async () => {
+    const r = rig(undefined, (id, words) => `You are a release checker (${id}).\n\n${words}`)
+    r.tasks.hold('a1', 'check the release', 'Claude Code', 'You are a release checker.\n\ncheck the release')
+    r.inject.mockClear()
+    r.tasks.resume()
+    expect(r.inject).toHaveBeenCalledWith(expect.anything(), 'You are a release checker (a1).\n\ncheck the release', expect.anything())
+    expect(readFileSync(r.file, 'utf8')).not.toContain('release checker')
+  })
+
+  it('a task with no role types and shows the same words', () => {
+    const r = rig()
+    r.tasks.hold('a1', 'write a readme', 'Claude Code')
+    expect(r.store.task()).toEqual({ state: 'holding', id: 'a1', words: 'write a readme', harness: 'Claude Code', wait: 'starting' })
   })
 })
 

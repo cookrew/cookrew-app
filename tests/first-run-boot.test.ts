@@ -67,8 +67,11 @@ describe('a real launch', () => {
     expect(source).toMatch(/failure: \(id\) => agents\.lookup\(id\)\?\.failure \?\? null/)
   })
 
-  it('holds a first task instead of typing it, and only a first task', () => {
-    expect(body('createTerminal')).toMatch(/if \(opts\.patient === true && first\) firstTasks\.hold\(/)
+  it('types the whole boot, but shows and hands back only the person’s words', () => {
+    // Test Line #21: a patient agent held `first` alone and would lose its role message.
+    // Test Line #23: holding `boot` as the words put the role text in first-run.json and
+    // in the box on a failure. The hold takes both: shown words = first, typed = boot.
+    expect(body('createTerminal')).toMatch(/if \(opts\.patient === true && first\) firstTasks\.hold\(added\.id, first, [^,]+, boot\)/)
     expect(body('createTerminal')).toMatch(/injectWhenReady\(session, boot, \{ gone: /)
   })
 
