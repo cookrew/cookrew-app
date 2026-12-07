@@ -188,13 +188,6 @@ func attachDesk(w *mygo.Window, store *app.Store) {
 // for the other kind of skin (POI opaque, Glass clear) takes this again; the globals below run once.
 func attachDeskWindow(w *mygo.Window, store *app.Store) {
 	deskShell.attach(w)
-	// ⌘W is the app's, not the window's (attachDesk's menu): the topmost card
-	// closes, as the renderer did under the Electron shell (App.tsx · cmdWRef).
-	mygo.App.SetMenu(cookrewMenu(func() { w.Update(func() { store.CmdW() }) }))
-	// And the daemon going while the app runs: said in the window (B2).
-	if deskDaemon != nil {
-		watchDaemon(deskDaemon, w.Update, store)
-	}
 	// A second launch is heard once, where the lock is taken (connect_desktop.go · oneInstance).
 	w.OnFocus(func() {
 		if daemonBridge != nil {
@@ -213,6 +206,15 @@ func attachDeskWindow(w *mygo.Window, store *app.Store) {
 
 // attachDeskGlobal is the app's once-only listeners: notifications, links, power.
 func attachDeskGlobal(store *app.Store) {
+	// Anything that outlives a window asks the shell which window is current now: a skin switch
+	// between opaque and clear opens a new one (main.go).
+	current := func(fn func()) { deskShell.onWindow(func(w *mygo.Window) { w.Update(fn) }) }
+	// ⌘W is the app's, not a window's: the topmost card closes (App.tsx · cmdWRef).
+	mygo.App.SetMenu(cookrewMenu(func() { current(func() { store.CmdW() }) }))
+	// And the daemon going while the app runs: said in the current window (B2).
+	if deskDaemon != nil {
+		watchDaemon(deskDaemon, current, store)
+	}
 	mygo.App.OnNotificationClick(deskShell.notificationClicked)
 }
 
