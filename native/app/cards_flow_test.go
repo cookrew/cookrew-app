@@ -356,7 +356,7 @@ func TestCardMenuFlow(t *testing.T) {
 	r.src.refuse["Reviewer"] = `"Reviewer" is already a card in this workspace. Pick another name.`
 	r.click("RENAME Planner")
 	r.click("Card name")
-	r.tt.Key(ui.Super, ui.KeyA)
+	r.tt.Key(ui.Cmd, ui.KeyA)
 	r.tt.Type("Reviewer")
 	r.tt.Key(0, ui.KeyEnter)
 	r.called("rename rr-planner Reviewer")
@@ -378,12 +378,12 @@ func TestNameEditInPlace(t *testing.T) {
 	r.tt.ClickAt(at.X+at.W/2, at.Y+at.H/2)
 	r.tt.Frame()
 	r.pump("the field", func() bool { _, ok := r.tt.Find("Rename Planner"); return ok })
-	r.tt.Key(ui.Super, ui.KeyA)
+	r.tt.Key(ui.Cmd, ui.KeyA)
 	r.tt.Key(0, ui.KeyBackspace)
 	r.tt.Type("   ")
 	r.tt.Key(0, ui.KeyEnter)
 	r.see(emptyNameError)
-	r.tt.Key(ui.Super, ui.KeyA)
+	r.tt.Key(ui.Cmd, ui.KeyA)
 	r.tt.Type("Release Planner")
 	r.tt.Key(0, ui.KeyEnter)
 	r.called("rename rr-planner Release Planner")
@@ -406,9 +406,19 @@ func TestSecretVaultFlow(t *testing.T) {
 	r.click("SECRET npm-token")
 	r.tt.Type("tok-123")
 	r.see("served sessions may read", "SEAL")
+	pressed := time.Now()
 	r.tt.Key(0, ui.KeyEnter)
 	r.called("seal npm-token tok-123 false")
-	r.pump("the sealed row", func() bool { return r.tt.HasText("set ✓ · updated " + time.Now().Format("15:04")) })
+	// The row wears the seal's minute (sealedWhen): any from the press to now, as a
+	// minute may turn in between (it did under -race, and the wait ran to its deadline).
+	r.pump("the sealed row", func() bool {
+		for at := pressed.Truncate(time.Minute); !at.After(time.Now()); at = at.Add(time.Minute) {
+			if r.tt.HasText("set ✓ · updated " + at.Format("15:04")) {
+				return true
+			}
+		}
+		return false
+	})
 	if v := r.s.cards.vault.rows["npm-token"].value; v != "" {
 		t.Fatalf("the value stayed on the page: %q", v)
 	}
