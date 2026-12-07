@@ -55,10 +55,16 @@ function splitEnter(chunk: string): readonly string[] {
 export class AgentWaker<S extends { write: (data: string) => unknown }> {
   /** In-flight wakes, so two callers waking one agent share one boot. */
   private readonly waking = new Map<string, Promise<S | undefined>>()
-  /** Mirrors that did not pass readiness must never be mistaken for warm ones. */
-  private readonly unready = new Map<string, S>()
+  /**
+   * Agents whose last wake never proved them ready. Kept by id, not by mirror:
+   * a mirror replaced or reattached over the same pane is the same unready
+   * agent, and only a readiness check that passes clears it.
+   */
+  private readonly unready = new Set<string>()
   /** Keys for an agent that is waking, held until it is ready. */
   private readonly held = new Map<string, readonly string[]>()
+  /** The typing of held keys in progress, so an ask goes in after them, never between. */
+  private readonly flushing = new Map<string, Promise<void>>()
   private readonly pause: (ms: number) => Promise<void>
 
   constructor(private readonly deps: WakeDeps<S>) {
@@ -74,13 +80,15 @@ export class AgentWaker<S extends { write: (data: string) => unknown }> {
     const pending = this.waking.get(id)
     if (pending) return pending
     const live = this.deps.session(id)
-    const unready = this.unready.get(id)
-    if (unready && unready !== live) this.unready.delete(id)
-    if (live && live !== unready) {
+    if (live && !this.unready.has(id)) {
       this.deps.sleep.take(id)
       return Promise.resolve(live)
     }
-    if (!this.deps.isTerminal(id)) return Promise.resolve(undefined)
+    if (!this.deps.isTerminal(id)) {
+      // The card is gone: nothing is left to guard.
+      this.unready.delete(id)
+      return Promise.resolve(undefined)
+    }
     const run = live ? this.checkReady(id, live) : this.boot(id)
     this.waking.set(id, run)
     void run.finally(() => {
@@ -103,8 +111,23 @@ export class AgentWaker<S extends { write: (data: string) => unknown }> {
     if (this.deps.session(id) && !this.waking.has(id) && !this.unready.has(id)) return false
     if (!this.deps.isTerminal(id)) return false
     this.held.set(id, [data])
-    void this.wake(id).then((session) => this.flush(id, session))
+    const typing = this.wake(id).then((session) => this.flush(id, session))
+    this.flushing.set(id, typing)
+    void typing.finally(() => {
+      if (this.flushing.get(id) === typing) this.flushing.delete(id)
+    })
     return true
+  }
+
+  /**
+   * The session for a producer that will type a whole message (an ask, a
+   * dispatch): woken as wake() does, then only once every key held during the
+   * wake has gone in, so the message never lands between held words and their Enter.
+   */
+  async wakeSettled(id: string): Promise<S | undefined> {
+    const session = await this.wake(id)
+    for (let typing = this.flushing.get(id); typing; typing = this.flushing.get(id)) await typing
+    return session && this.deps.session(id) === session ? session : undefined
   }
 
   private async boot(id: string): Promise<S | undefined> {
@@ -126,13 +149,14 @@ export class AgentWaker<S extends { write: (data: string) => unknown }> {
     // A pane herdr kept can still be a husk the boot just brought back: its
     // agent is painting its resumed transcript and would swallow the Enter.
     const husk = !missing && (this.deps.booted?.(id, since) ?? false)
-    if (missing || husk) return this.checkReady(id, session)
+    // A warm reattach of an agent never proven ready is checked like a cold one.
+    if (missing || husk || this.unready.has(id)) return this.checkReady(id, session)
     return this.deps.session(id) === session ? session : undefined
   }
 
-  /** An unconfirmed mirror stays guarded, including on a later wake attempt. */
+  /** An unconfirmed agent stays guarded, including on a later wake attempt over any mirror. */
   private async checkReady(id: string, session: S): Promise<S | undefined> {
-    this.unready.set(id, session)
+    this.unready.add(id)
     let ready = false
     try {
       ready = await this.deps.ready(session)
@@ -143,7 +167,7 @@ export class AgentWaker<S extends { write: (data: string) => unknown }> {
       this.deps.warn?.(`Agent ${id} was not ready when it was woken`)
       return undefined
     }
-    if (this.unready.get(id) === session) this.unready.delete(id)
+    this.unready.delete(id)
     return session
   }
 

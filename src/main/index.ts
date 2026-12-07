@@ -5547,7 +5547,8 @@ const waker = new AgentWaker<PtySession>({
  * takes input. Undefined when the id is no terminal card or it would not start.
  */
 function wakeAgent(id: string): Promise<PtySession | undefined> {
-  return waker.wake(id)
+  // Every caller types a whole message: it goes in after the keys held during the wake.
+  return waker.wakeSettled(id)
 }
 
 const oracleSweep = setInterval(() => {

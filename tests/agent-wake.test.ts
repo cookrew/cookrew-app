@@ -143,6 +143,43 @@ describe('AgentWaker — keys for an offline agent', () => {
 })
 
 describe('AgentWaker — wake', () => {
+  it('keeps guarding an unready agent when its mirror is replaced or reattached', async () => {
+    let ready = false
+    let restarted = true
+    const w = world({ alive: ['forge'], booted: () => restarted, ready: async () => ready })
+    // A restored husk that never drew its input box.
+    expect(await w.waker.wake('forge')).toBeUndefined()
+    // Another path attached a fresh mirror over the same unready pane.
+    w.sessions.set('forge', session())
+    expect(await w.waker.wake('forge')).toBeUndefined()
+    // The mirror was dropped (a workspace switch) and the pane is reattached, no new boot.
+    w.sessions.delete('forge')
+    restarted = false
+    expect(await w.waker.wake('forge')).toBeUndefined()
+    ready = true
+    const woke = await w.waker.wake('forge')
+    expect(woke).toBeDefined()
+    // Proven ready once: the next wake is warm again.
+    ready = false
+    expect(await w.waker.wake('forge')).toBe(woke)
+  })
+
+  it('hands an ask the session only after the keys held during the wake are typed', async () => {
+    let enter!: () => void
+    const w = world({ pause: () => new Promise<void>((resolve) => (enter = resolve)) })
+    w.waker.hold('forge', 'typed by hand\r')
+    const asked = w.waker.wakeSettled('forge')
+    let handed = false
+    void asked.then(() => (handed = true))
+    w.release()
+    await settle()
+    expect(w.sessions.get('forge')?.writes).toEqual(['typed by hand'])
+    expect(handed).toBe(false)
+    enter()
+    expect(await asked).toBe(w.sessions.get('forge'))
+    expect(w.sessions.get('forge')?.writes).toEqual(['typed by hand', '\r'])
+  })
+
   it.each([{ alive: [] as string[] }, { alive: ['forge'] }])('never delivers through an unready cold or restored pane, even on a second wake', async ({ alive }) => {
     const w = world({ alive, booted: () => true, ready: async () => false })
     expect(await w.waker.wake('forge')).toBeUndefined()
