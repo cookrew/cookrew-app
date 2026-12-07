@@ -40,18 +40,24 @@ const (
 	railKeyStep = 16.0
 )
 
-// railPref is one workspace's rail as the owner left it.
+// railPref is one workspace's rail as the owner left it: folded, its dragged
+// width, and the order its cards were moved into (rail_grid.go).
 type railPref struct {
-	Folded bool    `json:"folded,omitempty"`
-	Width  float64 `json:"width,omitempty"`
+	Folded bool     `json:"folded,omitempty"`
+	Width  float64  `json:"width,omitempty"`
+	Order  []string `json:"order,omitempty"`
 }
 
+func (p railPref) empty() bool { return !p.Folded && p.Width == 0 && len(p.Order) == 0 }
+
 // railState is the rail's hands: the prefs by workspace id, the sheet open
-// over a narrow stage (the workspace it is open for, "" closed), the grip's drag.
+// over a narrow stage (the workspace it is open for, "" closed), the edge
+// grip's drag, and a cell's grip being dragged (rail_grid.go).
 type railState struct {
 	prefs map[string]railPref
 	sheet string
 	drag  *railDrag
+	move  *railMove
 }
 
 type railDrag struct {
@@ -84,8 +90,16 @@ type railGeo struct{ ctl float32 }
 
 var deskRail = railGeo{ctl: railControlSize}
 
+// railCellControls is a cell's controls: open in full, the pin, the move grip.
+const railCellControls = 3
+
 func (g railGeo) gutter() float32 { return g.ctl + 2*railControlInset }
-func (g railGeo) span() float32   { return 2*g.ctl + railControlGap + 2*railControlInset }
+func (g railGeo) span() float32 {
+	return railCellControls*g.ctl + (railCellControls-1)*railControlGap + 2*railControlInset
+}
+
+// footH is the foot row's height: a desk's, or a thumb's on a phone.
+func (g railGeo) footH() float32 { return max(railFootH, g.ctl) }
 
 // railWorkspace is the open workspace's id, when its pinned cards are the ones in memory.
 func (s *Store) railWorkspace() string {
@@ -113,7 +127,7 @@ func (s *Store) holdRailPref(ws string, p railPref) {
 	for id, v := range s.rail.prefs {
 		next[id] = v
 	}
-	if p == (railPref{}) {
+	if p.empty() {
 		delete(next, ws)
 	} else {
 		next[ws] = p
@@ -167,8 +181,7 @@ func (s *Store) railView(c *ui.Context, k Ink, lay railLayout, w, h float64) {
 	case railNone:
 		s.rail.sheet = "" // the last card unpinned: the next pin starts at the tab
 	case railSide:
-		s.todoRail(c, k, w-lay.open, lay.open, h)
-		s.railFoldButton(c, k, w-lay.open, h)
+		s.todoRail(c, k, w-lay.open, lay.open, h) // its foot holds the fold (todo_rail.go · railFoot)
 		s.railGrip(c, k, w, lay.open, h)
 	case railStrip:
 		s.railEdgeStrip(c, k, w, h)
@@ -179,15 +192,19 @@ func (s *Store) railView(c *ui.Context, k Ink, lay railLayout, w, h float64) {
 	}
 }
 
-// railName is what the strip and the tab say they open: the live card, and how many more.
+// railName is what the strip and the tab say they open: the rail's front card
+// (its live browser, else its first card), and how many more.
 func (s *Store) railName() string {
-	cards := s.pinnedCards()
+	cards := s.railCards()
 	if len(cards) == 0 {
 		return ""
 	}
 	front := cards[0]
-	if secs := railSections(cards, s.deep.arts.railFront, 1); len(secs) > 0 {
-		front = secs[len(secs)-1].card
+	frontID := railFrontID(cards, s.deep.arts.railFront)
+	for _, c := range cards {
+		if c.ID == frontID {
+			front = c
+		}
 	}
 	_, things, _ := s.itemDeck()
 	name := front.Name
@@ -200,13 +217,9 @@ func (s *Store) railName() string {
 	return name
 }
 
-// railFoldButton folds the open rail to its strip: the gutter's foot, under the cards' own controls.
-func (s *Store) railFoldButton(c *ui.Context, k Ink, x, h float64) {
-	if h < 2*float64(deskRail.span())+railControlSize {
-		return // a rail too short for it keeps its cards' controls clear
-	}
-	ui.Box(c.Key("rail-fold")).Absolute().Left(float32(x)+railControlInset).Top(float32(h)-railControlSize-railControlInset).
-		Size(railControlSize, railControlSize).Radius(k.R(6)).ZIndex(6).AlignItems(ui.Center).Justify(ui.Center).
+// railFoldButton folds the open rail to its strip: the foot row's first control.
+func (s *Store) railFoldButton(c *ui.Context, k Ink, side float32) {
+	ui.Box(c.Key("rail-fold")).Size(side, side).Radius(k.R(6)).AlignItems(ui.Center).Justify(ui.Center).
 		Focusable().Label("Fold the pinned rail").Tooltip("Fold it to the edge").OnClick(func() { s.foldRail(true) }).Children(func() {
 		ui.Text(c, "»").Font(Mono).FontSize(14).LineHeight(1).TextColor(k.InkSoft).PassThrough()
 	})
@@ -267,19 +280,17 @@ func (s *Store) railSheetView(c *ui.Context, k Ink, lay railLayout, w, h float64
 		ui.Row(c).Absolute().Left(0).Top(0).Size(W, railSheetHeadH).Padding(0, 4, 0, 12).Gap(6).AlignItems(ui.Center).Children(func() {
 			pinGlyph(c, k, k.Seal, 14, true)
 			ui.Text(c, s.railName()).Font(k.face()).FontSize(14).FontWeight(600).TextColor(k.Ink).SingleLine().Grow(1).Shrink(1)
-			// The live card's two controls sit here, not in a column over the page.
-			if cards := s.pinnedCards(); len(cards) > 0 {
-				secs := railSections(cards, s.deep.arts.railFront, 1)
-				if len(secs) > 0 {
-					front := secs[len(secs)-1].card
-					ctl := float32(railSheetHeadH)
-					ui.Box(c.Key("rail-full-"+front.ID)).Size(ctl, ctl).Radius(k.R(6)).AlignItems(ui.Center).Justify(ui.Center).
-						Focusable().Label("Open " + front.Name + " in full").Tooltip("Open it in full").
-						OnClick(func() { s.openItem(front.ID) }).Children(func() {
-						ui.Text(c, "⤢").Font(Mono).FontSize(15).LineHeight(1).TextColor(k.InkSoft).PassThrough()
-					})
-					s.pinButton(c, k, "rail-pin-"+front.ID, front.ID, front.Name).Size(ctl, ctl).Focusable()
-				}
+			// One card: its two controls sit here, not in a column over the page.
+			// More: each cell keeps its own (railSheetSolo).
+			if cards := s.railCards(); len(cards) == 1 {
+				front := cards[0]
+				ctl := float32(railSheetHeadH)
+				ui.Box(c.Key("rail-full-"+front.ID)).Size(ctl, ctl).Radius(k.R(6)).AlignItems(ui.Center).Justify(ui.Center).
+					Focusable().Label("Open " + front.Name + " in full").Tooltip("Open it in full").
+					OnClick(func() { s.openItem(front.ID) }).Children(func() {
+					ui.Text(c, "⤢").Font(Mono).FontSize(15).LineHeight(1).TextColor(k.InkSoft).PassThrough()
+				})
+				s.pinButton(c, k, "rail-pin-"+front.ID, front.ID, front.Name).Size(ctl, ctl).Focusable()
 			}
 			ui.Box(c.Key("rail-sheet-close")).Size(railSheetHeadH, railSheetHeadH).AlignItems(ui.Center).Justify(ui.Center).
 				Focusable().Label("Back to the crew").Tooltip("Back to the crew").OnClick(close).Children(func() {
@@ -287,7 +298,7 @@ func (s *Store) railSheetView(c *ui.Context, k Ink, lay railLayout, w, h float64
 			})
 		})
 		ui.Box(c).Absolute().Left(0).Top(railSheetHeadH).Size(W, 1).Background(k.Hair2)
-		s.todoRailAt(c, k, geo, 0, railSheetHeadH+1, float64(W), h-railSheetHeadH-1)
+		s.todoRailAt(c, k, railBox{geo: geo, x: 0, y: railSheetHeadH + 1, w: float64(W), h: h - railSheetHeadH - 1})
 	})
 }
 
@@ -308,7 +319,7 @@ func (s *Store) railGrip(c *ui.Context, k Ink, w, rw, h float64) {
 	}
 	// The event's X is in the grip's box as this frame laid it; the drag runs in the stage's.
 	left := w - rw - railGripW/2
-	ui.Box(c.Key("rail-grip")).Absolute().Left(float32(left)).Top(0).Size(railGripW, float32(h)).ZIndex(7).
+	grip := ui.Box(c.Key("rail-grip")).Absolute().Left(float32(left)).Top(0).Size(railGripW, float32(h)).ZIndex(7).
 		Cursor(ui.CursorResizeColumn).Role(ui.RoleSeparator).Focusable().Label("Resize the pinned rail").Tooltip("Drag to resize the rail").
 		HandleInput(func(ev ui.InputEvent) bool {
 			at := left + float64(ev.X)
@@ -338,7 +349,11 @@ func (s *Store) railGrip(c *ui.Context, k Ink, w, rw, h float64) {
 				}
 			}
 			return false
-		}).Draw(func(p *ui.Painter, r ui.Rect) {
+		})
+	if grip.Focused() {
+		s.ak.ownArrows = true // its arrows are its own (agent_keys.go · akKeys)
+	}
+	grip.Draw(func(p *ui.Painter, r ui.Rect) {
 		p.Fill(ui.Rect{X: r.X + r.W/2 - 1, Y: r.Y, W: 2, H: r.H}, col, 0)
 	})
 }

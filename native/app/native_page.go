@@ -111,15 +111,10 @@ func (s *Store) nativeFor(v *castView) func(c *ui.Context, k Ink, w, h float32) 
 		if v.tab != "" && v.tab != tab.ID || !nativeURL(tab.URL) {
 			return false
 		}
-		id, tabID := card.ID, tab.ID
-		nc := NativeCard{ID: id, URL: tab.URL, Cookies: cookies, Navigated: func(to string) {
-			if now := s.itemCard(id); now != nil && nativeURL(to) {
-				s.patchBrowser(id, navigatePatch(*now, tabID, to))
-			}
-		}}
+		nc := s.nativeCardOf(card.ID, tab, cookies)
 		frozen := s.nativeHeld // a sheet over the stage: never the cast, a picture of the view (native_held.go)
-		if s.Native.Show(c, nc, w, h, k.R(10), frozen, func() { s.drawNativeCursors(c, id, w, h) }) {
-			if why := s.Native.Failed(id); why != "" {
+		if s.Native.Show(c, nc, w, h, k.R(10), frozen, func() { s.drawNativeCursors(c, card.ID, w, h) }) {
+			if why := s.Native.Failed(card.ID); why != "" {
 				nativeFailedLine(c, k, why, w, h)
 			}
 			return true
@@ -127,6 +122,39 @@ func (s *Store) nativeFor(v *castView) func(c *ui.Context, k Ink, w, h float32) 
 		nativeLoading(c, k, w, h)
 		return true
 	}
+}
+
+// nativeCardOf is what a card's web view needs for its tab: the page, the
+// logins, and the card following a link the person clicked in it.
+func (s *Store) nativeCardOf(id string, tab CardTab, cookies source.CardCookies) NativeCard {
+	tabID := tab.ID
+	return NativeCard{ID: id, URL: tab.URL, Cookies: cookies, Navigated: func(to string) {
+		if now := s.itemCard(id); now != nil && nativeURL(to) {
+			s.patchBrowser(id, navigatePatch(*now, tabID, to))
+		}
+	}}
+}
+
+// showNative draws nc's page w×h in its web view, the agents' cursors over it.
+// frozen: a sheet over the stage gets a picture, not a live view.
+func (s *Store) showNative(c *ui.Context, k Ink, nc NativeCard, w, h float32, frozen bool) bool {
+	id := nc.ID
+	return s.Native.Show(c, nc, w, h, k.R(10), frozen, func() { s.drawNativeCursors(c, id, w, h) })
+}
+
+// railNative draws a pinned browser in a web view of its own: every pinned
+// page live at once on a Mac. False where it cannot (no web view here, a page
+// the web view does not show): the rail shows its thumb.
+func (s *Store) railNative(c *ui.Context, k Ink, card *Card, w, h float32) bool {
+	cookies, ok := s.src.(source.CardCookies)
+	if s.Native == nil || !ok || card.Kind != "browser" {
+		return false
+	}
+	tab := activeBrowserTab(*card)
+	if !nativeURL(tab.URL) {
+		return false
+	}
+	return s.showNative(c, k, s.nativeCardOf(card.ID, tab, cookies), w, h, s.nativeHeld)
 }
 
 // nativeLoading is a card's page before its web view draws one frame: the

@@ -1,6 +1,8 @@
 package app
 
 import (
+	"fmt"
+
 	"github.com/egoist/mygo/ui"
 )
 
@@ -11,13 +13,14 @@ import (
 // once. The page takes the owner's pointer and keys as it does in its own sheet.
 //
 // Two places to extend: pinnedCards says WHAT is pinned (browsers and notes),
-// railSections (pin.go) says WHERE each stands in the rail. Pinning and
-// unpinning are pin.go's.
+// railCards and railGrid (rail_grid.go) say in what order and WHERE each
+// stands: a two-column grid of equal cells. Pinning and unpinning are pin.go's.
 //
 // NO FRAME (owner, 2026-12-06: "至少把外框什么都去掉"): a pinned artifact is
-// the page itself. Two small controls sit beside it along the crew edge so
-// the full page, including its corners, takes input. The rail keeps one
-// hairline against the crew. A waiting browser shows its tappable thumb.
+// the page itself. Three small controls sit in its cell's gutter (open in
+// full, the pin, the move grip) so the full page, corners included, takes
+// input. Hairlines part the cells. Every pinned page is live where the app
+// can show it (railBody); a browser that cannot be shows its tappable thumb.
 //
 // No pinned card: the Agents view is as it was. The crew keeps its desk
 // layout: the rail stands beside it only where the crew left of it is still
@@ -59,15 +62,6 @@ func (s *Store) railFill(k Ink) ui.Color {
 	return k.GlassCard()
 }
 
-// railSection is one pinned card's place in the rail, in the rail's own
-// coordinates; live is the one browser whose page streams (pin.go · railSections).
-type railSection struct {
-	card *Card
-	top  float32
-	h    float32
-	live bool
-}
-
 // todoRailW is the width the rail takes from the crew on a stage w wide: the
 // open rail's, the folded strip's, or 0 (nothing pinned, or a narrow stage,
 // where it stands over the crew as a tab or a sheet).
@@ -75,76 +69,149 @@ func (s *Store) todoRailW(w float64) float64 {
 	return s.railLayoutAt(w).reserve
 }
 
-// todoRail draws the pinned sections in the stage's right rw, from x.
-func (s *Store) todoRail(c *ui.Context, k Ink, x, rw, h float64) {
-	s.todoRailAt(c, k, deskRail, x, 0, rw, h)
+// railBox is where the rail is drawn: its controls' size, its box (in the
+// stage, or in the sheet under its head), and whether its foot holds the fold
+// (the rail beside the crew).
+type railBox struct {
+	geo        railGeo
+	x, y, w, h float64
+	fold       bool
 }
 
-// todoRailAt draws the pinned sections in an rw×h box at (x, y), their controls geo's size.
-func (s *Store) todoRailAt(c *ui.Context, k Ink, geo railGeo, x, y, rw, h float64) {
-	sections := railSections(s.pinnedCards(), s.deep.arts.railFront, float32(h))
-	if len(sections) == 0 {
+// railCellDraw is one cell as the rail draws it: its card's name, whether it
+// holds the app's cast (front) or may take a web view of its own (native),
+// whether its controls stand in the sheet's head instead (solo), and the grid
+// it is in, for its grip.
+type railCellDraw struct {
+	cell    railCell
+	t       thing
+	geo     railGeo
+	slot    int
+	front   bool
+	native  bool
+	solo    bool
+	cols, n int
+	gw, gh  float32
+}
+
+// todoRail draws the pinned grid in the stage's right rw, from x.
+func (s *Store) todoRail(c *ui.Context, k Ink, x, rw, h float64) {
+	s.todoRailAt(c, k, railBox{geo: deskRail, x: x, w: rw, h: h, fold: true})
+}
+
+// todoRailAt draws the pinned cards as a grid in box, the foot row under it
+// when there is room for both.
+func (s *Store) todoRailAt(c *ui.Context, k Ink, box railBox) {
+	cards := s.railCards()
+	if len(cards) == 0 {
 		return
 	}
-	// The thumbs' titles: a section is named as its cell in the artifacts is.
-	_, things, _ := s.itemDeck()
-	W := float32(rw)
-	ui.Box(c.Key("todo-rail")).Absolute().Left(float32(x)).Top(float32(y)).Size(W, float32(h)).Background(s.railFill(k)).
+	W, H := float32(box.w), float32(box.h)
+	footH := box.geo.footH()
+	foot := H-footH >= railCellMinH
+	gridH := H
+	if foot {
+		gridH = H - footH
+	}
+	draws := s.railCellDraws(cards, box.geo, W, gridH)
+	ui.Box(c.Key("todo-rail")).Absolute().Left(float32(box.x)).Top(float32(box.y)).Size(W, H).Background(s.railFill(k)).
 		BorderWidth(0, 0, 0, 1).BorderColor(k.Hair2).ZIndex(5).Clip().Children(func() {
-		for _, sec := range sections {
-			t, ok := things[sec.card.ID]
-			if !ok {
-				t = thing{FleetAttachment: FleetAttachment{ID: sec.card.ID, Kind: sec.card.Kind, Title: sec.card.Name}}
-			}
-			At(ui.Box(c.Key("todo-rail-"+sec.card.ID)).Size(W, sec.h).Clip().Label("Pinned: "+t.Title).Children(func() {
-				s.railSection(c, k, geo, sec, t, W)
-			}), 0, float64(sec.top))
+		for _, d := range draws {
+			At(ui.Box(c.Key("todo-rail-"+d.cell.card.ID)).Size(d.cell.w, d.cell.h).Clip().Label("Pinned: "+d.t.Title).Children(func() {
+				s.railCellView(c, k, d)
+			}), float64(d.cell.x), float64(d.cell.y))
+		}
+		s.railDropMark(c, k, draws)
+		if foot {
+			s.railFoot(c, k, box, W, gridH, footH, len(cards))
 		}
 	})
 }
 
-// railSection shows a note, a live page or a thumb beside its controls.
-func (s *Store) railSection(c *ui.Context, k Ink, geo railGeo, sec railSection, t thing, w float32) {
-	card, h := sec.card, sec.h
+// railCellDraws is each pinned card's cell in a grid w×h, and how it shows:
+// the front browser holds the cast; up to railNativeMax-1 others may take web
+// views of their own.
+func (s *Store) railCellDraws(cards []*Card, geo railGeo, w, h float32) []railCellDraw {
+	// The thumbs' names: a cell is named as its card is in the artifacts.
+	_, things, _ := s.itemDeck()
+	solo := s.rail.sheet != "" && len(cards) == 1
+	cols := railCols(len(cards), w, geo.gutter())
+	front := railFrontID(cards, s.deep.arts.railFront)
+	natives := 0
+	out := make([]railCellDraw, 0, len(cards))
+	for i, cell := range railGrid(cards, cols, w, h) {
+		card := cell.card
+		t, ok := things[card.ID]
+		if !ok {
+			t = thing{FleetAttachment: FleetAttachment{ID: card.ID, Kind: card.Kind, Title: card.Name}}
+		}
+		d := railCellDraw{cell: cell, t: t, geo: geo, slot: i, front: card.ID == front, solo: solo, cols: cols, n: len(cards), gw: w, gh: h}
+		if card.Kind == "browser" && !d.front && natives < railNativeMax-1 {
+			d.native = true
+			natives++
+		}
+		out = append(out, d)
+	}
+	return out
+}
+
+// railCellView shows a note, a live page or a thumb beside its controls, with
+// the hairlines that part it from the cells right of and under it.
+func (s *Store) railCellView(c *ui.Context, k Ink, d railCellDraw) {
+	w, h := d.cell.w, d.cell.h
 	if h <= 0 {
 		return
 	}
 	gutter := float32(0)
-	if s.rail.sheet == "" {
-		// In the phone's sheet the two controls live in its head, beside ×, so
-		// the page is full width (QA m2, 12-06): no full-height control column.
-		gutter = s.railControls(c, k, geo, card, t.Title, h)
+	if !d.solo {
+		// In the phone's sheet one card's controls live in its head, beside ×,
+		// so the page is full width (QA m2, 12-06): no control column.
+		gutter = s.railControls(c, k, d)
 	}
 	bodyW := w - gutter
-	At(ui.Box(c).Size(bodyW, h).Clip().Children(func() {
-		switch {
-		case card.Kind == "note":
-			s.noteBodyIn(c, k, t, card, bodyW, h, false)
-		case sec.live:
-			active := activeBrowserTab(*card)
-			v := s.castFor(card.ID, active.ID)
-			if s.cast == v {
-				s.railCast = v
-			}
-			v.viewWith(c, k, t.Title+"'s page", bodyW, h, func() { s.m17ExternalButton(c, k, active.URL) })
-		default:
-			ui.Box(c.Key("rail-wake-"+card.ID)).Size(bodyW, h).AlignItems(ui.Center).Justify(ui.Center).
-				Label("Show " + t.Title + " live here").Tooltip("Show its page here").
-				OnClick(func() { s.deep.arts.railFront = card.ID }).Children(func() {
-				s.p2BigThumb(c, k, t)
-			})
-		}
-	}), float64(gutter), 0)
-	// The hairline between sections, and none under the foot's.
+	At(ui.Box(c).Size(bodyW, h).Clip().Children(func() { s.railBody(c, k, d, bodyW, h) }), float64(gutter), 0)
 	ui.Box(c).Absolute().Left(0).Bottom(0).Size(w, 1).Background(k.Hair2).PassThrough()
+	if d.cols > 1 && d.cell.col < d.cols-1 {
+		ui.Box(c).Absolute().Right(0).Top(0).Size(1, h).Background(k.Hair2).PassThrough()
+	}
+}
+
+// railBody is the cell's artifact: a note's page; the front browser on the
+// app's cast (its web view where it has one); another browser in a web view of
+// its own; else its thumb, which a tap makes the front.
+func (s *Store) railBody(c *ui.Context, k Ink, d railCellDraw, w, h float32) {
+	card, t := d.cell.card, d.t
+	switch {
+	case card.Kind == "note":
+		s.noteBodyIn(c, k, t, card, w, h, false)
+		return
+	case d.front:
+		active := activeBrowserTab(*card)
+		v := s.castFor(card.ID, active.ID)
+		if s.cast == v {
+			s.railCast = v
+		}
+		v.viewWith(c, k, t.Title+"'s page", w, h, func() { s.m17ExternalButton(c, k, active.URL) })
+		return
+	}
+	if d.native && s.railNative(c, k, card, w, h) {
+		return
+	}
+	ui.Box(c.Key("rail-wake-"+card.ID)).Size(w, h).AlignItems(ui.Center).Justify(ui.Center).
+		Label("Show " + t.Title + " live here").Tooltip("Show its page here").
+		OnClick(func() { s.deep.arts.railFront = card.ID }).Children(func() {
+		s.p2BigThumb(c, k, t)
+	})
 }
 
 // railControls returns the width it reserves beside the artifact. Short
-// sections put the buttons side by side so both stay within the section.
-func (s *Store) railControls(c *ui.Context, k Ink, geo railGeo, card *Card, title string, h float32) float32 {
+// cells put the buttons side by side so all three stay within the cell.
+func (s *Store) railControls(c *ui.Context, k Ink, d railCellDraw) float32 {
+	geo, card, title := d.geo, d.cell.card, d.t.Title
 	controls := ui.Column(c)
 	width := geo.gutter()
-	if h < geo.span() {
+	row := d.cell.h < geo.span()
+	if row {
 		controls.Row()
 		width = geo.span()
 	}
@@ -155,8 +222,59 @@ func (s *Store) railControls(c *ui.Context, k Ink, geo railGeo, card *Card, titl
 			ui.Text(c, "⤢").Font(Mono).FontSize(13).LineHeight(1).TextColor(k.InkSoft).PassThrough()
 		})
 		s.pinButton(c, k, "rail-pin-"+card.ID, card.ID, title).Size(geo.ctl, geo.ctl).Focusable()
+		s.railMoveGrip(c, k, d, row)
 	})
 	return width
+}
+
+// railFoot is the rail's foot row: the fold (beside the crew) and the way to
+// the workspace's other artifacts.
+func (s *Store) railFoot(c *ui.Context, k Ink, box railBox, w, top, h float32, pinned int) {
+	label := railMoreLabel(s.railMoreCount())
+	ui.Row(c.Key("rail-foot")).Absolute().Left(0).Top(top).Size(w, h).BorderWidth(1, 0, 0, 0).BorderColor(k.Hair2).
+		Padding(0, railControlInset).Gap(railControlGap).AlignItems(ui.Center).Children(func() {
+		if box.fold {
+			s.railFoldButton(c, k, min(box.geo.ctl, h-2))
+		}
+		more := ui.Row(c.Key("rail-more")).Grow(1).Height(h - 2).Radius(k.R(6)).AlignItems(ui.Center).Justify(ui.Center).
+			Focusable().Label(label).Tooltip("Open the workspace's artifacts").OnClick(s.openRailArtifacts)
+		k.focusMarks(more, more.Focused()).Children(func() {
+			ui.Text(c, label).Font(Mono).FontSize(11).LineHeight(1).TextColor(k.InkSoft).SingleLine().PassThrough()
+		})
+	})
+}
+
+// railMoreLabel is the foot's words for n artifacts the rail does not show.
+func railMoreLabel(n int) string {
+	switch {
+	case n <= 0:
+		return "More artifacts"
+	case n == 1:
+		return "+ 1 more artifact"
+	}
+	return fmt.Sprintf("+ %d more artifacts", n)
+}
+
+// railMoreCount is how many of the open workspace's artifacts are not pinned.
+func (s *Store) railMoreCount() int {
+	ids, _, _ := s.itemDeck()
+	pinned := make(map[string]bool)
+	for _, c := range s.pinnedCards() {
+		pinned[c.ID] = true
+	}
+	n := 0
+	for _, id := range ids {
+		if !pinned[id] {
+			n++
+		}
+	}
+	return n
+}
+
+// openRailArtifacts is the foot's press: the sheet gives the stage back, and the zoom walks to the artifacts.
+func (s *Store) openRailArtifacts() {
+	s.rail.sheet = ""
+	s.goStop(StopArtifacts)
 }
 
 // closeCastUnlessPinned keeps the rail's page WARM while its card stays pinned:
