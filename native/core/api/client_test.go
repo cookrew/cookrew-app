@@ -106,3 +106,97 @@ func TestEventsGiveUpOnUnauthorized(t *testing.T) {
 		t.Fatal("kept retrying a 401")
 	}
 }
+
+// A stream that goes silent without closing (a phone put away, a relay that
+// dropped it) is ended after Idle and reconnected; only a silent one is.
+func TestEventsReconnectASilentStream(t *testing.T) {
+	var mu sync.Mutex
+	opens := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		opens++
+		n := opens
+		mu.Unlock()
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprintf(w, "data: {\"n\":%d}\n\n", n)
+		w.(http.Flusher).Flush()
+		if n == 1 {
+			// Heartbeats for a while: alive, never ended.
+			for i := 0; i < 4; i++ {
+				time.Sleep(60 * time.Millisecond)
+				fmt.Fprint(w, ":\n\n")
+				w.(http.Flusher).Flush()
+			}
+		}
+		<-r.Context().Done() // then silent, and never closed
+	}))
+	defer srv.Close()
+	c := NewConsole(nil)
+	c.Enter(Scope{Base: srv.URL})
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	var got []string
+	started := time.Now()
+	c.Events(ctx, StreamOptions{Path: "/api/fleet/stream", KeepInitialSnapshot: true, Idle: 150 * time.Millisecond, OnEvent: func(e Event) {
+		got = append(got, string(e.Data))
+		if len(got) == 2 {
+			cancel()
+		}
+	}})
+	if len(got) != 2 || got[1] != `{"n":2}` {
+		t.Fatalf("a silent stream was never reopened: %v", got)
+	}
+	// The heartbeats kept the first one: ~240 ms of them, then 150 ms of silence.
+	if took := time.Since(started); took < 350*time.Millisecond {
+		t.Fatalf("a stream still beating was ended: reopened after %v", took)
+	}
+}
+
+// Revive ends the streams under a path at once; they reconnect without waiting
+// out a backoff, and the others are left alone.
+func TestReviveRestartsStreamsAtOnce(t *testing.T) {
+	var mu sync.Mutex
+	opened := map[string]int{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		opened[r.URL.Path]++
+		n := opened[r.URL.Path]
+		mu.Unlock()
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprintf(w, "retry: 5000\ndata: {\"n\":%d}\n\n", n)
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
+	}))
+	defer srv.Close()
+	c := NewConsole(nil)
+	c.Enter(Scope{Base: srv.URL})
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	fleet := make(chan string, 4)
+	events := make(chan string, 4)
+	go c.Events(ctx, StreamOptions{Path: "/api/fleet/stream", KeepInitialSnapshot: true, OnEvent: func(e Event) { fleet <- string(e.Data) }})
+	go c.Events(ctx, StreamOptions{Path: "/api/events", OnEvent: func(e Event) { events <- string(e.Data) }})
+	<-fleet
+	<-events
+	started := time.Now()
+	c.Revive("/api/fleet/stream")
+	select {
+	case got := <-fleet:
+		if got != `{"n":2}` || time.Since(started) > time.Second {
+			t.Fatalf("revived fleet: %s after %v", got, time.Since(started))
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("the fleet stream was not reopened")
+	}
+	select {
+	case got := <-events:
+		t.Fatalf("a stream outside the prefix was reopened: %s", got)
+	case <-time.After(200 * time.Millisecond):
+	}
+	c.Revive("")
+	select {
+	case <-events:
+	case <-time.After(2 * time.Second):
+		t.Fatal("Revive(\"\") left /api/events alone")
+	}
+}

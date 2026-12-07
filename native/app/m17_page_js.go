@@ -81,7 +81,17 @@ func init() {
 		}
 		return nil
 	})
+	// Back in front, the page's streams start over (remote-api.ts · revive): a
+	// phone put away kept a link that heard nothing and never said so.
+	back := js.FuncOf(func(js.Value, []js.Value) any {
+		if v := doc.Get("visibilityState"); v.Type() == js.TypeString && v.String() == "visible" {
+			pageRevive()
+		}
+		return nil
+	})
 	doc.Call("addEventListener", "visibilitychange", shown)
+	doc.Call("addEventListener", "visibilitychange", back)
+	win.Call("addEventListener", "pageshow", back)
 	win.Call("addEventListener", "focus", shown)
 	shown.Invoke()
 }
