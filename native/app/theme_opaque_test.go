@@ -155,3 +155,36 @@ func TestPOIWearsNoneOfGlass(t *testing.T) {
 		}
 	}
 }
+
+// The window's material follows the skin by name: only Glass draws through it.
+func TestSkinIsGlass(t *testing.T) {
+	for _, id := range []string{"poi", "paper", "ink", "root", "riso", "nope", ""} {
+		if SkinIsGlass(id) {
+			t.Errorf("%q turns the window material on", id)
+		}
+	}
+	if !SkinIsGlass("glass") {
+		t.Error("Glass does not turn the window material on")
+	}
+}
+
+// setSkin is the one way the worn skin changes, and it tells the window only when the skin
+// really changed: the same id twice is one notice, and every other pick is one notice each.
+func TestSetSkinTellsTheWindowOnce(t *testing.T) {
+	s := &Store{}
+	var told []string
+	s.OnSkin = func(id string) { told = append(told, id) }
+	for _, id := range []string{"poi", "poi", "glass", "glass", "poi", ""} {
+		s.setSkin(id)
+	}
+	want := []string{"poi", "glass", "poi", ""}
+	if strings.Join(told, ",") != strings.Join(want, ",") {
+		t.Fatalf("the window was told %v, want %v", told, want)
+	}
+	// A store with nobody listening still wears what is set.
+	s2 := &Store{}
+	s2.setSkin("glass")
+	if s2.Skin != "glass" {
+		t.Fatalf("setSkin without OnSkin wore %q", s2.Skin)
+	}
+}
