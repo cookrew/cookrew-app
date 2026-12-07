@@ -13,7 +13,8 @@
 // same jobs again (release-trust.mjs).
 //
 // Prints one JSON line {verdict, run, url, failed} and exits
-//   0 green   every gating job of the newest run on <sha> passed
+//   0 green   every gating job of the newest run on <sha> passed, or of a
+//             successful run of another commit with the same tree (treeTwins)
 //   1 red     a gating job failed: the same failure would fail the gate
 //   3 absent  no usable run (none, cancelled, an older workflow without the
 //             native jobs, or still running at the deadline): gate locally
@@ -64,7 +65,7 @@ export function pickRun(runs) {
 
 function gh(path) {
   try {
-    return JSON.parse(execFileSync('gh', ['api', path], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }))
+    return JSON.parse(execFileSync('gh', ['api', path], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20 }))
   } catch (error) {
     process.stderr.write(`ci-verdict: ${path}: ${String(error.message).split('\n')[0]}\n`)
     return null
@@ -87,6 +88,38 @@ async function anyGreen(repo, sha) {
   const self = Number(process.env.GITHUB_RUN_ID || 0)
   const runs = gh(`repos/${repo}/actions/workflows/ci.yml/runs?head_sha=${sha}&per_page=20`)?.workflow_runs ?? []
   for (const run of runs.filter((r) => r.id !== self && r.status === 'completed')) {
+    const jobs = gh(`repos/${repo}/actions/runs/${run.id}/jobs?per_page=100`)?.jobs
+    if (jobs && ciVerdict(jobs).verdict === 'green') return run
+  }
+  return greenTwin(repo, sha, self)
+}
+
+/**
+ * SAME TREE, SAME CODE (12-07). A commit whose tree a green run already
+ * tested under another sha needs no run of its own: main's merge of a dev
+ * commit a gate had passed (0.7.24's merge ran all six macOS jobs again in
+ * the middle of a queue of five gates), a rebase or re-merge that changed
+ * nothing. Only completed, successful runs count, and only green by the
+ * families above.
+ */
+export function treeTwins(runs, tree, self = 0) {
+  if (!tree) return []
+  return runs.filter((r) => r.id !== self && r.status === 'completed' && r.conclusion === 'success' && r.head_commit?.tree_id === tree)
+}
+
+function treeOf(repo, sha) {
+  try {
+    return execFileSync('git', ['rev-parse', `${sha}^{tree}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+  } catch {
+    return gh(`repos/${repo}/git/commits/${sha}`)?.tree?.sha ?? null
+  }
+}
+
+function greenTwin(repo, sha, self = 0) {
+  const tree = treeOf(repo, sha)
+  if (!tree) return null
+  const runs = gh(`repos/${repo}/actions/workflows/ci.yml/runs?status=success&per_page=100`)?.workflow_runs ?? []
+  for (const run of treeTwins(runs, tree, self)) {
     const jobs = gh(`repos/${repo}/actions/runs/${run.id}/jobs?per_page=100`)?.jobs
     if (jobs && ciVerdict(jobs).verdict === 'green') return run
   }
@@ -113,6 +146,12 @@ async function main() {
   const started = Date.now()
   const deadline = started + waitMs
   const say = (result) => process.stdout.write(JSON.stringify(result) + '\n')
+  // The release gate's own dispatch (--since) is judged alone; otherwise a
+  // green run of the same tree answers before any run of this sha is waited on.
+  if (!since) {
+    const twin = greenTwin(repo, sha)
+    if (twin) return say({ verdict: 'green', failed: [], run: twin.id, url: twin.html_url, tree: twin.head_sha === sha ? undefined : `same tree as ${twin.head_sha}` })
+  }
   for (;;) {
     const runs = gh(`repos/${repo}/actions/workflows/ci.yml/runs?head_sha=${sha}&per_page=20`)?.workflow_runs ?? []
     const run = pickRun(since ? runs.filter((r) => Date.parse(r.created_at) >= Date.parse(since)) : runs)

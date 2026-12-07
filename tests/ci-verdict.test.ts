@@ -1,6 +1,6 @@
 // THE GATE TRUSTS CI ONLY WHEN CI RAN ALL OF WHAT THE GATE WOULD.
 import { describe, expect, it } from 'vitest'
-import { ciVerdict, earlyFailure, pickRun } from '../scripts/ci-verdict.mjs'
+import { ciVerdict, earlyFailure, pickRun, treeTwins } from '../scripts/ci-verdict.mjs'
 
 const done = (name: string, conclusion = 'success') => ({ name, status: 'completed', conclusion })
 const running = (name: string) => ({ name, status: 'in_progress', conclusion: null })
@@ -82,5 +82,25 @@ describe('earlyFailure', () => {
       { name: 'check (macos-latest, 1/3)', status: 'completed', conclusion: 'success' },
       { name: 'native (race, 1/1)', status: 'in_progress', conclusion: null }
     ])).toBe(false)
+  })
+})
+
+// 12-07: main's merge of 0.7.24 had the very tree of 534d5a2af, which a gate
+// had passed minutes before, and still ran all six macOS jobs.
+describe('treeTwins', () => {
+  const run = (id: number, tree: string, conclusion: string | null = 'success', status = 'completed') => ({ id, status, conclusion, head_commit: { tree_id: tree } })
+
+  it('finds a successful run of another commit with the same tree', () => {
+    expect(treeTwins([run(1, 'aaa'), run(2, 'bbb')], 'aaa').map((r) => r.id)).toEqual([1])
+  })
+
+  it('never counts a failed, cancelled or unfinished run, nor the run asking', () => {
+    const runs = [run(1, 'aaa', 'failure'), run(2, 'aaa', 'cancelled'), run(3, 'aaa', null, 'in_progress'), run(4, 'aaa')]
+    expect(treeTwins(runs, 'aaa', 4)).toEqual([])
+  })
+
+  it('finds nothing without a tree to match', () => {
+    expect(treeTwins([run(1, 'aaa')], null)).toEqual([])
+    expect(treeTwins([{ id: 1, status: 'completed', conclusion: 'success', head_commit: null }], 'aaa')).toEqual([])
   })
 })
