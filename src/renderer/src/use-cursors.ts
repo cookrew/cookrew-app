@@ -1,6 +1,6 @@
 import { registerScopeState } from './machine-scope'
 import { useEffect, useState } from 'react'
-import { isUseSignal, useFraction, type UsePoint, type UseSignal } from '../../shared/use-signal'
+import { HOLD_VERB, isUseSignal, useFraction, type UsePoint, type UseSignal } from '../../shared/use-signal'
 import { cookrew } from './api'
 
 /**
@@ -87,7 +87,7 @@ export function useCardCursors(card: string): readonly CardCursor[] {
   useEffect(() => {
     connect()
     const listener: Listener = (signal) => {
-      if (signal.card !== card) return
+      if (signal.card !== card || signal.verb === HOLD_VERB) return
       // Stamped on arrival, not by the sender's clock: the phone's and the
       // Mac's clocks need not agree, and ageing compares with this one.
       setCursors((list) => admitUse(list, { ...signal, at: Date.now() }))

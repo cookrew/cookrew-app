@@ -10,8 +10,6 @@ const answer = (patch: Record<string, unknown> = {}): string =>
   'Here you go:\n```json\n' +
   JSON.stringify({
     name: 'Release check',
-    kind: 'coordinator',
-    lane: 'release',
     summary: 'Checks releases',
     prompt: 'You check releases in {{dir0}}.',
     skills: [{ name: 'Gate Run', description: 'Use when a build is ready', body: '1. npm run gate' }],
@@ -73,7 +71,8 @@ describe('distillRole', () => {
       now: () => 99
     })
     expect(asked).toContain('ship 0.7.14')
-    expect(result.draft).toMatchObject({ name: 'Release check', kind: 'coordinator', lane: 'release' })
+    expect(result.draft).toMatchObject({ name: 'Release check' })
+    expect('kind' in result.draft).toBe(false)
     expect(result.draft.skills[0].name).toBe('gate-run')
     expect(result.draft.source).toEqual({ agent: 'Version Man', preset: 'Claude Code', turns: { from: 3, to: 4 }, distilledAt: 99 })
     expect(result.findings).toEqual([])

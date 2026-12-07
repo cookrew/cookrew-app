@@ -87,6 +87,8 @@ func main() {
 		}
 		// A skin picked while the app runs: the same kind of window keeps its material and colour
 		// in step; the other kind is a new window, so POI is never clear and Glass is never opaque.
+		// The desktop's web views (set below, on the UI thread, once the daemon is up).
+		var nativeNow app.NativePages
 		store.OnSkin = func(id string) {
 			if shell != nil {
 				return // a page's window: the skin is the page's drawing
@@ -95,6 +97,11 @@ func main() {
 			getWin().Update(func() {
 				if l.Material != desktopClear {
 					old := getWin()
+					// The cards' web views live in the old window: let go of them (their logins
+					// handed back) before it closes (native_pages_desktop.go · WindowReplaced).
+					if r, ok := nativeNow.(interface{ WindowReplaced() }); ok {
+						r.WindowReplaced()
+					}
 					setWin(openDesktop(id))
 					attachDeskWindow(getWin(), store)
 					old.Close()
@@ -127,7 +134,11 @@ func main() {
 		// startup shows its error and binds nothing).
 		attachDeskWindow(getWin(), store)
 		attachDeskGlobal(store)
+		// A browser card of this machine shows in the system's web view (app/native_page.go),
+		// made in whichever window is the desktop's now: a skin switch can replace it.
+		native := nativePages(ctx, getWin)
 		getWin().Update(func() {
+			store.Native, nativeNow = native, native
 			// The ⋯ menu's own switches (sounds, agent light, the old-login LATER) are this
 			// device's, kept where the app keeps its own state.
 			if dir, err := prefsDir(); err == nil {

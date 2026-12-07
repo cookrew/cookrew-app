@@ -33,8 +33,6 @@ type RoleSource struct {
 // RoleDraft is what the review sheet edits: nothing is on disk until it is saved.
 type RoleDraft struct {
 	Name    string      `json:"name"`
-	Kind    string      `json:"kind"`
-	Lane    string      `json:"lane,omitempty"`
 	Summary string      `json:"summary"`
 	Prompt  string      `json:"prompt"`
 	Skills  []RoleSkill `json:"skills"`
@@ -49,10 +47,9 @@ type RoleFinding struct {
 
 // SavedRole is a role as listed: the skills' bodies stay on disk (RoleDetail has them).
 type SavedRole struct {
-	ID      string      `json:"id"`
-	Name    string      `json:"name"`
-	Kind    string      `json:"kind"`
-	Lane    string      `json:"lane,omitempty"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// Kind and Lane were read from roles saved before 2026-12-07; ignored.
 	Summary string      `json:"summary"`
 	Prompt  string      `json:"prompt"`
 	Skills  []RoleSkill `json:"skills"`
