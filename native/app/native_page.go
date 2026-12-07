@@ -54,10 +54,11 @@ type NativeCard struct {
 	Navigated func(url string)
 }
 
-// nativeURL is whether a page can show in the web view: a web page, or a
-// file of this machine (the crew's reports and drafts, most of the browser
-// cards: owner 12-07 「为什么只有TODO是高保真」). A screen, a window, a blank
-// page or the app's own pages stay on the cast.
+// nativeURL is whether a page can show in the web view: a web page, a file of
+// this machine (the crew's reports and drafts, most of the browser cards:
+// owner 12-07 「为什么只有TODO是高保真」), or a blank page, which the web view
+// shows blank as well (owner 12-07: no cast for it, the same in both). A
+// screen, a window or the app's own pages stay on the cast.
 func nativeURL(raw string) bool {
 	u, err := url.Parse(raw)
 	if err != nil {
@@ -68,6 +69,8 @@ func nativeURL(raw string) bool {
 		return u.Host != ""
 	case "file":
 		return (u.Host == "" || u.Host == "localhost") && u.Path != "" && u.Path != "/"
+	case "about":
+		return u.Opaque == "blank"
 	}
 	return false
 }
