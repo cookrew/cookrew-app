@@ -277,6 +277,7 @@ import { isCodexCommand, resolveCodexRolloutByPid, validCodexSessionRef } from '
 import { codexRolloutToFollow } from './codex-lineage'
 import { harnessLaunchLine } from './harness-launch'
 import { boardApi, boardBase, boardLines, boardName, boardPrompt, boardUrl, ensureBoardCard, postBoardOp, repointBoardCards } from './todo-board'
+import { AppCardSeeds, ensureAppCards } from './app-cards'
 import { BOARD_HOLDS_EVERY_MS, BoardHolds } from './board-holds'
 import { createLocalNoteServer } from '../../note-site/server.mjs'
 import { BoardTurns } from './board-turns'
@@ -743,6 +744,20 @@ const voice = new VoiceEngine()
 const roles = new RoleStore(undefined, { scrubValues: (text) => scrub(text) })
 let localNoteServer: ReturnType<typeof createLocalNoteServer> | null = null
 let localNoteOrigin: string | null = null
+let appCardSeeds: AppCardSeeds | null = null
+/** Swarm and Five beside the workspace's sheet, pinned once per workspace (app-cards.ts). Never in the way of anything. */
+function pinAppCards(workspaceId: string, sheetUrl: string): void {
+  try {
+    appCardSeeds ??= new AppCardSeeds(path.join(cookrewHome(), 'app-cards.json'))
+    ensureAppCards({
+      nodes: store.workspaceState(workspaceId).nodes, sheetUrl, seeded: appCardSeeds.has(workspaceId),
+      add: (made) => store.addNodeToWorkspace(workspaceId, made), refresh: (id, patch) => store.updateNodeUnsafe(id, patch)
+    })
+    appCardSeeds.add(workspaceId)
+  } catch (error) {
+    console.error('[cookrew] app cards: not pinned:', error)
+  }
+}
 
 /** A workspace's agent cards by the name the TODO board gives them (boardName); a name two cards share is none's. */
 function boardAgentIds(workspaceId: string): Map<string, string> {
@@ -4573,6 +4588,7 @@ function boardPromptFor(node: TerminalNodeData): string | undefined {
     const url = boardUrl(base, store.slugOf(workspaceId), workspaceId)
     const card = ensureBoardCard(store.workspaceState(workspaceId).nodes, url,
       (made) => store.addNodeToWorkspace(workspaceId, made), (id, patch) => store.updateNodeUnsafe(id, patch))
+    pinAppCards(workspaceId, url)
     return boardPrompt({ url, card, name: node.name, role: node.role })
   } catch (error) {
     console.error('[cookrew] todo board: no board for this spawn:', error)
@@ -8994,6 +9010,7 @@ app.whenReady().then(async () => {
         if (workspace.served) continue
         repointBoardCards(store.workspaceState(workspace.id).nodes, boardUrl(base, workspace.slug, workspace.id),
           (id, patch) => store.updateNodeUnsafe(id, patch))
+        pinAppCards(workspace.id, boardUrl(base, workspace.slug, workspace.id))
       }
     } catch { console.error('[cookrew] local TODO board unavailable') }
   }

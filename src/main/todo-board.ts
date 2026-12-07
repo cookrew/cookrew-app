@@ -187,8 +187,18 @@ export function repointBoardCards(
   url: string,
   refresh: (id: string, patch: Partial<BrowserNodeData>) => void
 ): string[] {
-  if (!boardApi(url)) return []
-  const target = new URL(url)
+  return boardApi(url) ? repointLocalCards(nodes, url, refresh) : []
+}
+
+/** Every card on `url`'s page (or below it) at another loopback port moves to `url`'s: the sheet's, a game's. */
+export function repointLocalCards(
+  nodes: readonly CanvasNode[],
+  url: string,
+  refresh: (id: string, patch: Partial<BrowserNodeData>) => void
+): string[] {
+  let target: URL
+  try { target = new URL(url) } catch { return [] }
+  if (!localBoardOrigin(target)) return []
   const moved = (value: string): string | null => {
     try {
       const u = new URL(value)

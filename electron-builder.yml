@@ -35,6 +35,7 @@ files:
   - note-site/*.mjs
   - note-site/page.html
   - note-site/five.html
+  - note-site/swarm.html
 
 asarUnpack:
   # node-pty is native and must be a real file on disk to be spawnable.

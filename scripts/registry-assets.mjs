@@ -53,6 +53,9 @@ const FILES = [
   ['five-page.html', '../../note-site/five.html', 'text/html; charset=utf-8'],
   ['note-five.mjs', '../../note-site/five.mjs', 'text/javascript; charset=utf-8'],
   ['note-five-rules.mjs', '../../note-site/five-rules.mjs', 'text/javascript; charset=utf-8'],
+  ['swarm-page.html', '../../note-site/swarm.html', 'text/html; charset=utf-8'],
+  ['note-swarm.mjs', '../../note-site/swarm.mjs', 'text/javascript; charset=utf-8'],
+  ['note-swarm-rules.mjs', '../../note-site/swarm-rules.mjs', 'text/javascript; charset=utf-8'],
 ]
 
 const entries = FILES.map(([name, file, type, encoding]) => {

@@ -10,7 +10,7 @@ import { json, readJsonBody } from './http'
 import { sessionTokenOf, signedIn, type V2Identity } from './v2-http'
 import { Limiter } from './v2-limiter'
 import { isHosted } from './hosted-scope'
-import { createAppsHost, type TableActor } from './apps-host'
+import { createAppsHost, type AppKind, type TableActor } from './apps-host'
 import { galleryPage } from '../../note-site/apps.mjs'
 
 const randomId = (): string => randomBytes(32).toString('base64url')
@@ -75,8 +75,8 @@ export function createNoteHost(v2: V2Identity, origin: string, directory: string
     const signed = fromToken(browserToken(request))
     return signed ? { username: signed.account.username, via: 'cookie' } : null
   }
-  const fivePage = (table: string | null): string =>
-    ASSETS['five-page.html'].body.replace('<body>', `<body data-hosted="true" data-console="${v2.consoleOrigin ?? ''}" data-table="${table ?? ''}">`)
+  const appPage = (app: AppKind, table: string | null): string =>
+    ASSETS[app === 'swarm' ? 'swarm-page.html' : 'five-page.html'].body.replace('<body>', `<body data-hosted="true" data-console="${v2.consoleOrigin ?? ''}" data-table="${table ?? ''}">`)
   const recordRequest = async (request: IncomingMessage, response: ServerResponse, pathname: string, browser: boolean): Promise<void> => {
     const method = request.method ?? 'GET'
     const allowedOrigin = browser ? origin : null
@@ -166,9 +166,9 @@ export function createNoteHost(v2: V2Identity, origin: string, directory: string
         return responseJson(response, 200, { ok: true })
       })())
       if (route === '/api/note-snapshots' || /^\/api\/note-snapshots\/[A-Za-z0-9_-]{43}$/.test(route)) return run(response, recordRequest(request, response, route, true))
-      if (apps.handle(request, response, url, identify, fivePage)) return true
+      if (apps.handle(request, response, url, identify, appPage)) return true
       if (method === 'GET' && route === '/five') {
-        respond(response, 'text/html; charset=utf-8', fivePage(null))
+        respond(response, 'text/html; charset=utf-8', appPage('five', null))
         return true
       }
       if (method === 'GET' && route === '/apps') {
@@ -179,7 +179,7 @@ export function createNoteHost(v2: V2Identity, origin: string, directory: string
         respond(response, 'text/html; charset=utf-8', ASSETS['note-page.html'].body.replace('<body>', `<body data-cloud="true" data-console="${v2.consoleOrigin ?? ''}">`))
       } else if (method === 'GET' && /^\/d\/[a-z0-9][a-z0-9-]{0,63}\/agents\.txt$/.test(route)) {
         respond(response, 'text/plain; charset=utf-8', agentRules({ doc: route.split('/')[2], url: `${origin}${route.slice(0, -11)}`, api: null, card: 'TODO', state: emptyDoc() as unknown as Record<string, unknown> }))
-      } else if (method === 'GET' && /^\/note-assets\/(board|rules|local|five|five-rules)\.mjs$/.test(route)) {
+      } else if (method === 'GET' && /^\/note-assets\/(board|rules|local|five|five-rules|swarm|swarm-rules)\.mjs$/.test(route)) {
         const asset = ASSETS[`note-${route.split('/').at(-1)}`]
         respond(response, asset.type, asset.body)
       } else responseJson(response, 404, { error: 'not_found' })
