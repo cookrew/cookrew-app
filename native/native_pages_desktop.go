@@ -128,6 +128,21 @@ type nativePage struct {
 	save   *time.Timer
 }
 
+// setCookies is Show (UI thread) giving the page the card's cookie link; it
+// is read off the UI thread (pull, push), so under mu.
+func (p *nativePage) setCookies(c source.CardCookies) {
+	p.mu.Lock()
+	p.cookies = c
+	p.mu.Unlock()
+}
+
+// cardCookies is the card's cookie link, from any goroutine.
+func (p *nativePage) cardCookies() source.CardCookies {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.cookies
+}
+
 type nativeMeasure struct {
 	view    nativeView
 	labels  []string
@@ -163,7 +178,8 @@ func (n *nativeSet) Show(c *ui.Context, card app.NativeCard, w, h, radius float3
 		p = &nativePage{card: card.ID, synced: map[string]string{}}
 		n.pages[card.ID] = p
 	}
-	p.cookies, p.follow, p.shownAt = card.Cookies, card.Navigated, time.Now()
+	p.setCookies(card.Cookies)
+	p.follow, p.shownAt = card.Navigated, time.Now()
 	if p.view == nil {
 		if !p.making {
 			p.making, p.want, p.host = true, card.URL, host
@@ -285,7 +301,7 @@ func (n *nativeSet) navigated(p *nativePage, url string) {
 
 // pull puts the card's Chrome's cookies in the view's session (off the UI thread).
 func (n *nativeSet) pull(p *nativePage, view nativeView) {
-	cookies := p.cookies
+	cookies := p.cardCookies()
 	if cookies == nil || view == nil {
 		return
 	}
@@ -320,7 +336,7 @@ func (n *nativeSet) saveSoon(p *nativePage, view nativeView) {
 // those: a cookie it holds as Chrome gave it is never sent back over a newer
 // one Chrome has since (an agent signing in there).
 func (n *nativeSet) push(p *nativePage, view nativeView) {
-	cookies := p.cookies
+	cookies := p.cardCookies()
 	if view == nil || cookies == nil {
 		return
 	}
@@ -333,7 +349,7 @@ func (n *nativeSet) push(p *nativePage, view nativeView) {
 
 // pushList sends what of list changed since the last sync.
 func (n *nativeSet) pushList(p *nativePage, list []source.CardCookie) {
-	cookies := p.cookies
+	cookies := p.cardCookies()
 	if cookies == nil {
 		return
 	}
