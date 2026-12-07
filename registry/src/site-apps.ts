@@ -19,7 +19,9 @@ function card(app: App): string {
 <div style="display:flex;align-items:center;gap:12px">
 <span aria-hidden="true" style="width:48px;height:48px;display:grid;place-items:center;background:var(--ink);color:var(--cream-hi);font-size:24px;flex:0 0 auto">${esc(app.glyph)}</span>
 <div><h2 style="margin:0;font:600 22px/1.1 var(--font-serif)">${esc(app.name)}</h2><span class="chip" style="margin-top:6px">${esc(app.category)}</span></div>
-<span class="chip" style="margin-left:auto">${tr('Built in', '内置')}</span>
+${app.id === 'note'
+    ? `<a class="btn primary" id="open-note" style="margin-left:auto" href="/app/note">${tr('Open', '打开')}</a>`
+    : `<span class="chip" style="margin-left:auto">${tr('Built in', '内置')}</span>`}
 </div>
 <p style="margin:0;font-weight:600">${esc(app.tagline)}</p>
 <p style="margin:0;color:var(--muted);font-size:14.5px">${esc(app.about)}</p>

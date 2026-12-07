@@ -240,7 +240,8 @@ import { applyOp, emptyDoc } from '/note-assets/board.mjs'
 import { agentRules } from '/note-assets/rules.mjs'
 import { snapshotOf, cursorsOf, hueOf } from '/note-assets/local.mjs'
 
-const doc = /^\/d\/([a-z0-9][a-z0-9-]{0,63})$/.exec(location.pathname)?.[1] ?? 'demo'
+// A static host (cookrew.dev/app/note) names the sheet and its rules on <body>; the sheet servers use the path.
+const doc = /^\/d\/([a-z0-9][a-z0-9-]{0,63})$/.exec(location.pathname)?.[1] ?? document.body.dataset.doc ?? 'demo'
 const api = `/api/d/${doc}`
 const localKey = `cookrew.note.v1:${doc}`
 const machineBoard = document.body.dataset.machine === 'true'
@@ -260,14 +261,14 @@ const snapshotText = (items) => items.map(({ text, status, result }) =>
 
 $('docname').textContent = doc
 $('json').href = machineBoard ? api : '#ax-state'
-$('rules').href = `/d/${doc}/agents.txt`
+$('rules').href = document.body.dataset.rules ?? `/d/${doc}/agents.txt`
 // The apps live beside the machine's own sheet; a browser-only copy has none.
 if (machineBoard) Object.assign($('apps'), { href: `/apps?ws=${doc}`, hidden: false })
 const alt = document.createElement('link')
 alt.rel = 'alternate'
 alt.type = 'text/plain'
 alt.title = 'The sheets rules for agents'
-alt.href = `/d/${doc}/agents.txt`
+alt.href = $('rules').href
 document.head.append(alt)
 function loadRules() {
   $('agent-rules').textContent = agentRules({ doc, url: location.href.split('#')[0], api: machineBoard ? `${location.origin}${api}` : null, card: 'TODO', state })
