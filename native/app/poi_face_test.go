@@ -78,3 +78,22 @@ func TestPOIFillsAreQuiet(t *testing.T) {
 		}
 	}
 }
+
+// One state light under POI (owner 12-07): the avatar's corner LED and the pager's square are
+// the same colour and turn the same way, working in the accent.
+func TestPOIStateLightIsOne(t *testing.T) {
+	k := InkOf("poi", false)
+	col, turn, op := k.poiLight("working", 900)
+	if col != k.Gold || op != 1 {
+		t.Fatalf("a working light is the accent, fully lit: %v %v", col, op)
+	}
+	if pt, _ := pipMotion("working", false, false, 900); turn != pt || turn == 0 {
+		t.Fatalf("the avatar's light must turn with the pager's square: %v vs %v", turn, pt)
+	}
+	if _, _, op := k.poiLight("waiting", 600); op >= 1 {
+		t.Fatal("a waiting light blinks")
+	}
+	if col, turn, _ := k.poiLight("monitoring", 900); col != k.Watch || turn != 0 {
+		t.Fatal("a monitoring light is the watch's colour, still")
+	}
+}

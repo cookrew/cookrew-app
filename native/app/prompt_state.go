@@ -202,10 +202,21 @@ func (s *Store) promptDraft(to string) *string {
 func (s *Store) letGo(id string) {
 	s.pr.released, s.pr.releasedViewed, s.pr.releasedAt = id, s.promptViewed(s.promptRows()), s.promptViewKey()
 	s.pr.who, s.pr.open, s.pr.pinned = false, true, false
+	s.closeBarCardBut("")
 }
 
 func (s *Store) pickAgent(id string) {
 	s.pr.released, s.pr.standIn, s.pr.standAt, s.pr.who = "", id, s.promptViewKey(), false
+	s.closeBarCardBut(id)
+}
+
+// closeBarCardBut closes the bar's agent card once the box speaks to someone
+// else (keep: the agent it now speaks to, "" for a new one): the card selected
+// its agent for the box, and left standing it would say the box still did.
+func (s *Store) closeBarCardBut(keep string) {
+	if b := s.m17.bar; b != nil && b.Kind == "agent" && !b.Away && b.Machine == "" && b.ID != keep {
+		s.m17BarClose()
+	}
 }
 
 // promptHarnesses is what a new agent can take: the presets, saved teams and the shell left out.

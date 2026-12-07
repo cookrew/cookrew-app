@@ -702,6 +702,9 @@ const viRules = (scope: string, vi: SkinVI, p: Pal): string => {
     // No black slab under a square theme (owner 12-27): the current stop is an accent rule, a small
     // current state the accent itself. Ink belongs to words, hairlines and small marks.
     parts.push(`${scope} :is(.zv-stops button[aria-current], .zv-group.lit) {\n  background: transparent !important;\n  color: var(--sumi-ink) !important;\n  box-shadow: inset 0 -2px 0 var(--sumi-gold) !important;\n}`)
+    // The pager's agent squares are the avatar's state light (native skin_poi.go · poiLight):
+    // working the accent, turning; waiting and failed the signal, blinking; done the good green.
+    parts.push(`${scope} .cr-deck-pip.agent:is(.working, .waiting, .failed, .done):not(.on)::before {\n  border-radius: 0;\n  box-shadow: none;\n}\n${scope} .cr-deck-pip.agent.working:not(.on)::before {\n  background: var(--sumi-gold);\n}\n${scope} .cr-deck-pip.agent:is(.waiting, .failed):not(.on)::before {\n  background: var(--sumi-wait);\n}\n${scope} .cr-deck-pip.agent.done:not(.on)::before {\n  background: var(--sumi-moss);\n}`)
     parts.push(`${scope} :is(.cr-deck-pip.agent.on, .cr-deck-pip.item.on)::before {\n  width: 20px;\n  height: 2px;\n  border-radius: 0;\n  background: var(--sumi-gold);\n  box-shadow: none;\n}`)
     parts.push(`${scope} :is(.zv-view-cols .zv-fv-arts-btn[aria-pressed='true'], .cr-look-toggle.look-log, .cd-more-coin.on, .ls-seg input:checked + span, .fr-go) {\n  background: color-mix(in srgb, var(--sumi-gold) 30%, var(--sumi-card)) !important;\n  color: var(--sumi-ink) !important;\n  box-shadow: inset 0 0 0 1px var(--sumi-gold) !important;\n}`)
     // The face is the harness mark on the card, not a light disc inside a square:

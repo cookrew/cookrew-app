@@ -12,6 +12,15 @@ import (
 // d is the box's size; the stroke runs w/2 inside its edge.
 func p2DashedRing(c *ui.Context, d, w float32, col ui.Color) ui.Element {
 	return ui.Box(c).Size(d, d).PassThrough().Draw(func(p *ui.Painter, r ui.Rect) {
+		if _, square := squareFaces(); square {
+			// POI: a new agent's outline is a dashed square, no arcs (owner 12-07).
+			in := w / 3
+			x0, y0, x1, y1 := r.X+in, r.Y+in, r.X+r.W-in, r.Y+r.H-in
+			dash := 2 * w
+			path := new(ui.Path).Cap(ui.ButtCap).MoveTo(x0, y0).LineTo(x1, y0).LineTo(x1, y1).LineTo(x0, y1).Close().Dash(0, dash, dash)
+			p.StrokePath(path, w*2/3, col)
+			return
+		}
 		// Measured on the reference: 20 dashes round the 30 disc, about half of each period ink,
 		// a third thinner than the border and centred where its outer edge keeps it (14.5 out).
 		cx, cy, rad := r.X+r.W/2, r.Y+r.H/2, r.W/2-w/3

@@ -135,6 +135,27 @@ func (s *Store) m17BarClose() {
 	s.m17.bar = nil
 }
 
+// m17BarPressedAway is BarCards.tsx · BarCardFrame's outside press: a press
+// anywhere but on the card closes it (the stage, the crew, either rail and the
+// page pinned there, the header). A press on the bar (its faces' own taps
+// decide) or in the prompt box (it speaks to the card's agent) keeps it, as
+// does a menu or a remove the card opened, and the words an agent's card
+// holds (agentID: its draft, the box's too).
+func (s *Store) m17BarPressedAway(card ui.Element, agentID string) bool {
+	if !card.PressedOutside() {
+		return false
+	}
+	for _, keep := range s.m17.barKeeps {
+		if keep.PressedInside() {
+			return false
+		}
+	}
+	if s.cards.menu != nil || s.closing != "" {
+		return false
+	}
+	return agentID == "" || jsTrim(*s.draftOf(agentID)) == ""
+}
+
 // m17BarSpot is BarCards.tsx · barCardSpot: centred over the tapped face, kept
 // on screen, its foot GAP above whichever is higher, the face or the bar and
 // the box (floor); never above the stage's top (ceiling), where it is pinned.
@@ -210,7 +231,9 @@ func (s *Store) m17BarAgent(c *ui.Context, k Ink, b *m17BarCard, face rect, w, h
 	// BarCardFrame: the remove mark hanging past the corner (markOverhang) is
 	// part of what must fit, on the right and under the stage's top.
 	x, y := m17BarSpot(face, cw+cardOverRight, ch, w, s.m17BarFloor(h, w), cardOverTop)
-	s.agentCardAt(c, k, nameAtBar, *a, x, y)
+	if s.m17BarPressedAway(s.agentCardAt(c, k, nameAtBar, *a, x, y), a.ID) {
+		s.m17BarClose()
+	}
 }
 
 // m17BarWait is the menu an agent waits on, as the box's own view of it.
@@ -241,6 +264,9 @@ func (s *Store) m17WaitCard(c *ui.Context, k Ink, b *m17BarCard, a FleetAgent, v
 	if r := card.Bounds(); r.H > 0 && math.Abs(float64(r.H)-b.p4H) > 0.5 {
 		b.p4H = float64(r.H)
 		c.Invalidate()
+	}
+	if s.m17BarPressedAway(card, a.ID) {
+		s.m17BarClose()
 	}
 }
 
@@ -419,6 +445,9 @@ func (s *Store) m17AwayCard(c *ui.Context, k Ink, b *m17BarCard, face rect, w, h
 		b.p4H = float64(r.H)
 		c.Invalidate()
 	}
+	if s.m17BarPressedAway(card, "") {
+		s.m17BarClose()
+	}
 }
 
 // m17AwayLine is zoom-model.ts · lineOf: why it failed, its latest words, its
@@ -492,6 +521,9 @@ func (s *Store) m17BarItem(c *ui.Context, k Ink, b *m17BarCard, face rect, w, h 
 	if r := card.Bounds(); r.H > 0 && math.Abs(float64(r.H)-b.p4H) > 0.5 {
 		b.p4H = float64(r.H)
 		c.Invalidate()
+	}
+	if s.m17BarPressedAway(card, "") {
+		s.m17BarClose()
 	}
 }
 

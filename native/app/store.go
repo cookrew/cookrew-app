@@ -101,6 +101,8 @@ type Store struct {
 	// Native shows a browser card of this machine in the system's web view
 	// (native_page.go); the desktop app sets it before Run, nothing else does.
 	Native NativePages
+	// nativeHeld: this pass builds the stage under a sheet, so its web views stay hidden (native_held.go).
+	nativeHeld bool
 	// KeptSkin is the skin a browser page kept (cookrew.theme), worn until the machine says its
 	// own; KeepSkin keeps the machine's (p8_page_skin.go).
 	KeptSkin string
@@ -288,6 +290,9 @@ type Store struct {
 	noCast bool
 	// railShown is the width of the Agents view's rail this frame drew, 0 for none (todo_rail.go).
 	railShown float64
+	// roleRailShown is the width of the roles rail this frame drew at the Agents view's left,
+	// 0 for none (role_rail.go): the dock and the box centre between the two rails.
+	roleRailShown float64
 	// m15 is the zoom's motion between its stops (m15_tween.go).
 	m15 m15Zoom
 

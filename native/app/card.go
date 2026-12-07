@@ -70,14 +70,14 @@ func (s *Store) agentCard(c *ui.Context, k Ink, a FleetAgent, face rect, stageW,
 }
 
 // agentCardAt draws a's card with its top left corner at (x, y); host is
-// where it stands, for its name's field (name_edit.go · nameAt…).
-func (s *Store) agentCardAt(c *ui.Context, k Ink, host string, a FleetAgent, x, y float64) {
-	s.agentCardScaled(c, k, host, a, x, y, cardS, nil)
+// where it stands, for its name's field (name_edit.go · nameAt…). It returns the card.
+func (s *Store) agentCardAt(c *ui.Context, k Ink, host string, a FleetAgent, x, y float64) ui.Element {
+	return s.agentCardScaled(c, k, host, a, x, y, cardS, nil)
 }
 
 // agentCardScaled is AgentCard at sc times its 260×244 (the crew's and bar's 1.4; a pet's 1);
-// open is its onOpen (nil: the agent's full view).
-func (s *Store) agentCardScaled(c *ui.Context, k Ink, host string, a FleetAgent, x, y, sc float64, open func()) {
+// open is its onOpen (nil: the agent's full view). It returns the card.
+func (s *Store) agentCardScaled(c *ui.Context, k Ink, host string, a FleetAgent, x, y, sc float64, open func()) ui.Element {
 	if open == nil {
 		open = func() { s.openFull(a.ID) }
 	}
@@ -215,6 +215,7 @@ func (s *Store) agentCardScaled(c *ui.Context, k Ink, host string, a FleetAgent,
 		}), w-4.2, -15.4).Key("card-del").Label("Remove " + a.Name).OnClick(func() { s.closing, s.closeErr = a.ID, "" })
 	}), x, y).Key("card-" + a.ID).Label(a.Name + "'s card")
 	s.cardMenuPress(cardEl, a.ID)
+	return cardEl
 }
 
 // replyBox is the card's quick reply (quick-reply.tsx · QuickReply), wide units of the

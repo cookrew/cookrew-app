@@ -385,10 +385,14 @@ func (s *Store) fullPager(c *ui.Context, k Ink, crew []FleetAgent, w, y float64)
 					if turn != 0 {
 						dot.TransformOrigin(0.5, 0.5).Rotate(float32(turn))
 					}
+					// POI: the pip is the avatar's state light, a square in its colour (skin_poi.go · poiLight).
+					poiLit := k.machineBar() && (st == "working" || st == "waiting" || st == "failed" || st == "done" || st == "monitoring")
 					dot.Draw(func(p *ui.Painter, d ui.Rect) {
 						switch {
 						case on:
 							p.Fill(ui.Rect{X: d.X, Y: d.Y + 6, W: d.W, H: 2}, k.Gold, 0)
+						case poiLit:
+							p.Fill(d, k.ledColor(st), 0)
 						case st == "waiting" || st == "failed":
 							p.Fill(d, k.Wait, k.RF(4))
 						case st == "done":

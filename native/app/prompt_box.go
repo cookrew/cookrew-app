@@ -70,7 +70,8 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) {
 	plan := planSend(*d, to, s.full, mentionTarget(*d, rows))
 	canSend := plan.Kind != "none" && !p.busy && !s.listening()
 	pw := min(promptW, w-32)
-	x := (w - pw) / 2
+	// Centred on the stage between its rails (w is that width): the roles rail stands at its left.
+	x := s.roleRailShown + (w-pw)/2
 	svc := c.Services()
 	// A phone (global-prompt.css · max-width 700): the pill keeps one row, chip · words · 🎤 ·
 	// Send; model · effort, the item and the tools float as a row of chips of their own, 8 over
@@ -92,7 +93,7 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) {
 	// Over the box, the nearest last.
 	// What stands over the box (the wait choices, the toast, the pickers) is measured against the
 	// renderer half a pixel lower than the box's own edge, which sits on the pixel as Chrome's does.
-	ui.Column(c.Key("prompt-over")).Absolute().Left(float32(x)).Width(float32(pw)).Bottom(float32(h - y + 8 - 0.5 + lift)).Gap(8).PassThrough().Children(func() {
+	over := ui.Column(c.Key("prompt-over")).Absolute().Left(float32(x)).Width(float32(pw)).Bottom(float32(h - y + 8 - 0.5 + lift)).Gap(8).PassThrough().Children(func() {
 		s.promptNotes(c, k)
 		s.promptPictures(c, k, d)
 		if p.toast != nil && time.Since(p.toast.at) < toastStay {
@@ -152,7 +153,7 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) {
 	} else {
 		frame = frame.Draw(record).InsetShadow(0, 0, 0, 1.5, ring).Shadow(0, 8, 28, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(0.2))).Shadow(0, 1, 3, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(0.1)))
 	}
-	At(frame.Children(func() {
+	placed := At(frame.Children(func() {
 		s.promptChip(c, k, to, name, row, harness)
 		if !narrow {
 			s.promptTune(c, k, to, harness, w, h)
@@ -211,6 +212,9 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) {
 			steadyGap(c)
 		}
 	}), x, y)
+	// A press in the box, or on what stands over it (the who-picker, the menus), keeps the bar's
+	// card: the box speaks to its agent (BarCards.tsx · KEEPS).
+	s.m17.barKeeps = append(s.m17.barKeeps, over, placed)
 	// The phone's tray: its chips 8 over the pill, packed from the left (model · effort, the item,
 	// ^, then what ^ opens), see-through between them; its place kept while it is not there.
 	if trayUp {
