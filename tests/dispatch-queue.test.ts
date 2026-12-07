@@ -1,0 +1,125 @@
+// A BUSY AGENT GETS ITS MESSAGES ANYWAY (owner 12-07: "busy就不发消息了，这完全不对。
+// 消息要照发"). An agent-to-agent `ask --no-wait` to an agent whose slot is held (it is
+// answering another dispatch) or whose input box the owner is typing in used to be
+// refused with `busy`; the sender looped every 30 s, and a resend that landed late
+// handed work back to someone who had already let it go. Now the message is
+// accepted at once, waits in order, and goes out the moment the slot frees.
+import { afterEach, describe, expect, it } from 'vitest'
+import { DispatchService, type DispatchDeps } from '../src/main/dispatch'
+
+const NOW = 1_700_000_000_000
+/** The delivery leg runs out of band after the 202: let it reach promptAgent. */
+const flush = async (): Promise<void> => {
+  for (let i = 0; i < 30; i++) await new Promise((r) => setImmediate(r))
+}
+
+// Every turn a test leaves running is finished after it: an open delivery holds a
+// per-terminal lock the next test's service would otherwise wait behind.
+const leftovers: Array<() => void> = []
+afterEach(async () => {
+  for (const finish of leftovers.splice(0)) finish()
+  await flush()
+})
+
+function harness(over: Partial<DispatchDeps> = {}) {
+  const prompted: string[] = []
+  const finishers: Array<() => void> = []
+  let n = 0
+  let composing = false
+  const service = new DispatchService({
+    resolveAgent: (id) => (id === 'agent-1' ? { name: 'Version Man', workspaceId: 'ws-1' } : null),
+    sessionNameFor: (id) => `cookrew_${id}`,
+    sessionExists: () => true,
+    capture: () => 'idle\n> ',
+    // Each turn runs until the test finishes it.
+    promptAgent: (_agentId, prompt) => {
+      prompted.push(prompt)
+      return new Promise<string>((resolve) => {
+        finishers.push(() => resolve('done'))
+        leftovers.push(() => resolve('done'))
+      })
+    },
+    noteDispatch: () => true,
+    beginWork: () => true,
+    endWork: () => undefined,
+    persist: () => true,
+    ownerComposing: () => composing,
+    newId: () => `dsp-${++n}`,
+    now: () => NOW,
+    ...over
+  } as DispatchDeps)
+  const finish = async (i: number, id: string): Promise<void> => {
+    await flush()
+    finishers[i]()
+    await service.settled(id)
+    // The turn's record closes the dispatch, as the transcript parser does.
+    service.completeTurn(id, { turnIndex: i + 1, reply: 'ok' })
+    await service.drainQueued()
+    await flush()
+  }
+  return { service, prompted, finish, setComposing: (v: boolean) => (composing = v) }
+}
+
+const state = (service: DispatchService, id: string) => service.lookup(id).body as { state?: string; position?: number; error?: string }
+
+describe('a message to a busy agent waits instead of bouncing', () => {
+  it('is accepted at once with an id, reads queued, and goes out when the turn before it ends', async () => {
+    const { service, prompted, finish } = harness()
+    const first = await service.dispatch('agent-1', { text: 'first', queue: true })
+    expect(first.status).toBe(202)
+    const second = await service.dispatch('agent-1', { text: 'second', queue: true })
+    expect(second.status).toBe(202)
+    const id2 = String(second.body.dispatchId)
+    expect(second.body.queued).toBe(true)
+    expect(state(service, id2)).toMatchObject({ state: 'queued', position: 1 })
+    await flush()
+    expect(prompted).toEqual(['first'])
+
+    await finish(0, String(first.body.dispatchId))
+    expect(prompted).toEqual(['first', 'second'])
+    expect(state(service, id2).state).not.toBe('queued')
+  })
+
+  it('keeps the order messages were sent in', async () => {
+    const { service, prompted, finish } = harness()
+    const first = await service.dispatch('agent-1', { text: 'a', queue: true })
+    const ids = [String(first.body.dispatchId)]
+    for (const text of ['b', 'c']) ids.push(String((await service.dispatch('agent-1', { text, queue: true })).body.dispatchId))
+    expect(state(service, ids[2]).position).toBe(2)
+    await finish(0, ids[0])
+    await finish(1, ids[1])
+    expect(prompted).toEqual(['a', 'b', 'c'])
+  })
+
+  it('waits while the owner is typing in the box, then delivers', async () => {
+    const { service, prompted, setComposing } = harness()
+    setComposing(true)
+    const sent = await service.dispatch('agent-1', { text: 'hello', queue: true })
+    expect(sent.status).toBe(202)
+    expect(state(service, String(sent.body.dispatchId)).state).toBe('queued')
+    await flush()
+    expect(prompted).toEqual([])
+    setComposing(false)
+    await service.drainQueued()
+    await flush()
+    expect(prompted).toEqual(['hello'])
+  })
+
+  it('a queued message that can no longer be delivered says why, instead of vanishing', async () => {
+    let exists = true
+    const { service, finish } = harness({ resolveAgent: (id) => (exists && id === 'agent-1' ? { name: 'Version Man', workspaceId: 'ws-1' } : null) })
+    const first = await service.dispatch('agent-1', { text: 'first', queue: true })
+    const second = await service.dispatch('agent-1', { text: 'second', queue: true })
+    exists = false
+    await finish(0, String(first.body.dispatchId))
+    expect(state(service, String(second.body.dispatchId))).toMatchObject({ state: 'failed', error: 'no such agent' })
+  })
+
+  it('a caller that did not ask to queue still hears busy (owner and phone paths unchanged)', async () => {
+    const { service } = harness()
+    await service.dispatch('agent-1', { text: 'first' })
+    const refused = await service.dispatch('agent-1', { text: 'second' })
+    expect(refused.status).toBe(409)
+    expect(refused.body.error).toBe('busy')
+  })
+})
