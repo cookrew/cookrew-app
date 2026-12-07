@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { fork } from 'node:child_process'
-import { isWholeSuiteRun, liveSlots, slotCount, takeHeavySlot, testWorkers, TEST_NICE, WORKER_GUARD, yieldToAgents } from '../scripts/heavy-slot.mjs'
+import { isWholeSuiteRun, liveSlots, sandboxCommand, sendSuiteToSandbox, slotCount, takeHeavySlot, testWorkers, TEST_NICE, WORKER_GUARD, yieldToAgents } from '../scripts/heavy-slot.mjs'
 
 const fresh = () => mkdtempSync(path.join(tmpdir(), 'heavy-slot-'))
 const NOW = 1_800_000_000_000
@@ -217,5 +217,31 @@ describe('WORKER_GUARD', () => {
     // POSIX reports the signal; Windows terminates with exit code 1 and no signal.
     if (process.platform === 'win32') expect(exit).toEqual({ code: 1, signal: null })
     else expect(exit.signal).toBe('SIGKILL')
+  })
+})
+
+// Owner 12-07: "本质上是机器资源不够，把沙箱资源用起来". A whole suite on an agent's machine goes to the
+// sandbox host (`publish remote`); focused runs, CI, the host's own jobs and publish's fallbacks stay put.
+describe('sendSuiteToSandbox', () => {
+  const has = () => true
+  it('sends a whole suite away when publish remote is installed', () => {
+    expect(sendSuiteToSandbox(['run'], {}, { hasPublish: has })).toBe(true)
+    expect(sendSuiteToSandbox(['run', 'tests'], {}, { hasPublish: has })).toBe(true)
+  })
+  it('keeps focused runs here', () => {
+    expect(sendSuiteToSandbox(['run', 'tests/heavy-slot.test.ts'], {}, { hasPublish: has })).toBe(false)
+    expect(sendSuiteToSandbox(['run', '-t', 'slot'], {}, { hasPublish: has })).toBe(false)
+  })
+  it('keeps CI, the sandbox host and an explicit local run', () => {
+    expect(sendSuiteToSandbox(['run'], { CI: 'true' }, { hasPublish: has })).toBe(false)
+    expect(sendSuiteToSandbox(['run'], { PUBLISH_REMOTE_JOB: '1' }, { hasPublish: has })).toBe(false)
+    expect(sendSuiteToSandbox(['run'], { COOKREW_LOCAL_SUITE: '1' }, { hasPublish: has })).toBe(false)
+  })
+  it('runs here when there is nowhere to send it', () => {
+    expect(sendSuiteToSandbox(['run'], {}, { hasPublish: () => false })).toBe(false)
+  })
+  it('names the command that runs it on the sandbox host', () => {
+    expect(sandboxCommand(['run', 'tests'])).toBe("~/.agents/skills/publish/bin/publish remote -- npx vitest run tests")
+    expect(sandboxCommand([])).toBe('~/.agents/skills/publish/bin/publish remote -- npx vitest run')
   })
 })
