@@ -54,7 +54,10 @@ describe('the crawl files', () => {
     expect(xml).not.toContain('lastmod')
     // No person and no team: those pages are gone, so no address but the site's own is named.
     const listed = [...xml.matchAll(/<loc>https:\/\/cookrew\.dev(\/[^<]*)<\/loc>/g)].map(([, at]) => at)
-    expect(listed.filter((at) => at !== '/' && !at.startsWith('/features/') && at !== '/zh/' && !at.startsWith('/zh/features/') && at !== '/privacy' && at !== '/terms')).toEqual([])
+    // The apps gallery (12-07) is a page of the site too, in both languages.
+    const pages = new Set(['/', '/zh/', '/privacy', '/terms', '/apps', '/zh/apps'])
+    expect(listed.filter((at) => !pages.has(at) && !at.startsWith('/features/') && !at.startsWith('/zh/features/'))).toEqual([])
+    expect(listed).toEqual(expect.arrayContaining(['/apps', '/zh/apps']))
     // The same pages in Chinese, and the marketplace in neither.
     expect(xml).toContain('<loc>https://cookrew.dev/zh/</loc>')
     for (const f of FEATURES.filter((f) => f.slug !== 'marketplace')) expect(xml).toContain(`<loc>https://cookrew.dev/zh/features/${f.slug}</loc>`)
