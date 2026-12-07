@@ -24,9 +24,20 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 		return
 	}
 	s.p6.headerH = HeaderH
-	ui.Box(c).Size(w, HeaderH).Background(k.Paper).Children(func() {
+	// The MACHINE bar: the square theme's top is the status line's black, its one focus yellow.
+	barBG, barInk, fieldBG, fieldEdge, deviceEdge := k.Paper, k.Ink, k.Card, k.Rule, k.Hair2
+	activeBG, activeInk, agentBG, agentInk := k.Paper2, k.Ink, k.Card, k.Ink
+	if k.machineBar() {
+		barBG, barInk, fieldBG, fieldEdge, deviceEdge = k.stripBG(), k.stripInk(), k.Monitor().Paper, k.Rule, k.Rule
+		activeBG, activeInk, agentBG, agentInk = k.Gold, k.OnGold, k.Gold, k.OnGold
+	}
+	ui.Box(c).Size(w, HeaderH).Background(barBG).Children(func() {
 		ui.Box(c).Absolute().Left(0).Right(0).Bottom(0).Height(1).Background(k.Hair2)
-		At(ui.Icon(c, IconOf("mark")).Size(20, 25).TextColor(k.Ink), 16, 11.5)
+		markInk := k.Ink
+		if k.machineBar() {
+			markInk = k.Gold
+		}
+		At(ui.Icon(c, IconOf("mark")).Size(20, 25).TextColor(markInk), 16, 11.5)
 
 		// The route: a step for the device, a "/", a step for the workspace.
 		At(ui.Row(c).Height(28).AlignItems(ui.Center).Children(func() {
@@ -35,12 +46,15 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 			if k.Dark {
 				btn = k.Ink
 			}
+			if k.machineBar() {
+				btn = barInk
+			}
 			if in := s.p7Inside; in != nil {
 				s.p7RemoteRouteSteps(c, k, in, btn)
 				return
 			}
 			ui.Row(c).Height(23).Padding(0, 8).Gap(6).AlignItems(ui.Center).
-				Background(k.Card).Radius(k.R(6)).Border(1, k.Hair2).Children(func() {
+				Background(fieldBG).Radius(k.R(6)).Border(1, deviceEdge).Children(func() {
 				// The phone's or the console's path, worn as a dot on the device step (HeaderRoute · PathDot).
 				if s.PathRelayed {
 					p7PathDot(c, k, s.pathView())
@@ -51,22 +65,34 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 				ui.Text(c, s.machineName()).Font("Arial, Helvetica, sans-serif").FontSize(13.333).TextColor(btn).NoWrap()
 			}).Key("route-device").OnClick(func() { s.goStop(StopDevices) })
 			if ws := s.routeWorkspace(); ws != nil {
-				ui.Text(c, "/").Font(k.face()).FontSize(14).TextColor(k.Dim).Width(16.5).TextAlign(ui.Center)
+				sep := k.Dim
+				if k.machineBar() {
+					sep = k.Rule
+				}
+				ui.Text(c, "/").Font(k.face()).FontSize(14).TextColor(sep).Width(16.5).TextAlign(ui.Center)
 				agent, _ := s.fullAgent()
+				current := agent == nil
+				wsInk := k.Ink
+				if k.machineBar() {
+					wsInk = barInk
+					if current {
+						wsInk = activeInk
+					}
+				}
 				wsStep := ui.Row(c).Height(28).Padding(0, 8).Gap(6).AlignItems(ui.Center).Radius(k.R(6)).Children(func() {
 					ui.Text(c, iconOf(ws)).FontSize(12).Width(15.1).NoWrap() // .cr-route-emoji: 12px, 15.1 wide
-					ui.Text(c, ws.Name).Font(k.face()).FontSize(14).FontWeight(600).LetterSpacing(0.07).TextColor(k.Ink).NoWrap()
+					ui.Text(c, ws.Name).Font(k.face()).FontSize(14).FontWeight(600).LetterSpacing(0.07).TextColor(wsInk).NoWrap()
 				}).Key("route-workspace").OnClick(func() { s.goStop(StopWorkspaces) })
 				// .cr-route-btn in the ink: always its 1px edge, drawn only while current.
-				if agent == nil {
-					wsStep.Background(k.Paper2).Border(1, k.Hair2)
+				if current {
+					wsStep.Background(activeBG).Border(1, fieldEdge)
 				} else {
 					wsStep.Border(1, ui.Color{})
 					// The agent in full is where the route ends (Header.tsx · cr-route-agent).
-					ui.Text(c, "/").Font(k.face()).FontSize(14).TextColor(k.Dim).Width(16.5).TextAlign(ui.Center)
-					ui.Row(c).Height(28).Padding(0, 8).Gap(6).AlignItems(ui.Center).Background(k.Card).Radius(k.R(6)).Border(1, k.Hair2).Children(func() {
-						k.Glyph(c, "agent", k.Ink, 13)
-						ui.Text(c, agent.Name).Font(k.face()).FontSize(14).FontWeight(600).LetterSpacing(0.07).TextColor(k.Ink).NoWrap()
+					ui.Text(c, "/").Font(k.face()).FontSize(14).TextColor(sep).Width(16.5).TextAlign(ui.Center)
+					ui.Row(c).Height(28).Padding(0, 8).Gap(6).AlignItems(ui.Center).Background(agentBG).Radius(k.R(6)).Border(1, k.Hair2).Children(func() {
+						k.Glyph(c, "agent", agentInk, 13)
+						ui.Text(c, agent.Name).Font(k.face()).FontSize(14).FontWeight(600).LetterSpacing(0.07).TextColor(agentInk).NoWrap()
 					}).Key("route-agent")
 				}
 			}
@@ -83,10 +109,14 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 			}
 		}
 		ui.Row(c).Absolute().Right(searchRight).Top(10).Size(210, 28).Padding(0, 6, 0, 8).Gap(6).AlignItems(ui.Center).
-			Background(k.Card).Radius(k.R(6)).Border(1, k.Rule).Label("Search the board").OnClick(s.openBoard).Children(func() {
-			k.Glyph(c, "search", k.Muted, 14)
+			Background(fieldBG).Radius(k.R(6)).Border(1, fieldEdge).Label("Search the board").OnClick(s.openBoard).Children(func() {
+			fieldInk := k.Muted
+			if k.machineBar() {
+				fieldInk = k.Monitor().Muted
+			}
+			k.Glyph(c, "search", fieldInk, 14)
 			ui.Box(c).Size(128, 26).Clip().Children(func() {
-				ui.Text(c, "Search agents, browsers, notes").Font(k.face()).FontSize(14).Italic().TextColor(k.Muted).NoWrap().MarginY(4)
+				ui.Text(c, "Search agents, browsers, notes").Font(k.face()).FontSize(14).Italic().TextColor(fieldInk).NoWrap().MarginY(4)
 			})
 			ui.Spacer(c)
 			if n := s.needsYouHere(); n > 0 {
@@ -96,12 +126,18 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 			ui.Text(c, "/").Font(Mono).FontSize(10).TextColor(k.Muted).Size(18, 17).TextAlign(ui.Center).
 				LineHeight(1.6).Background(k.Paper2).Radius(k.R(3)).Border(1, k.Hair2)
 		})
-		moreBg := k.Card
+		moreBg, moreInk := k.Card, k.Ink
+		if k.machineBar() {
+			moreBg, moreInk = k.stripBG(), barInk
+		}
 		if s.moreOpen {
 			moreBg = k.GoldSoft
+			if k.machineBar() {
+				moreBg, moreInk = k.Gold, k.OnGold
+			}
 		}
 		ui.Box(c).Absolute().Right(16).Top(10).Size(30, 28).Background(moreBg).Radius(k.R(6)).Border(1, k.Rule).Children(func() {
-			At(k.Glyph(c, "more", k.Ink, 14), 7, 6)
+			At(k.Glyph(c, "more", moreInk, 14), 7, 6)
 			s.moreUpdateDot(c, k)
 		}).Label(s.moreButtonLabel()).OnClick(func() {
 			if s.wall != nil {
