@@ -140,6 +140,35 @@ describe('nameAgent — Sous on the local road', () => {
   })
 })
 
+describe('nameAgent — Sous on a hosted road', () => {
+  beforeEach(() => {
+    vi.stubEnv('COOKREW_SOUS_CONFIG', '/nonexistent/cookrew-sous.json')
+    vi.stubEnv('COOKREW_SOUS_TRANSLATE_URL', 'http://127.0.0.1:3425')
+    vi.stubEnv('COOKREW_SOUS_TRANSLATE_KEY', 'test-key')
+    vi.stubEnv('COOKREW_SOUS_REMOTE_MODEL', 'group/sous')
+  })
+  afterEach(() => vi.unstubAllEnvs())
+
+  // DeepSeek-V4.1-Flash-HS (owner's Sous model, 2026-12-07) thinks before it
+  // answers and ignores `thinking: disabled` on /v1/messages; its thinking
+  // counts against max_tokens. At 64 every name came back as thinking only.
+  it('leaves a model that thinks first room to answer, and takes only the text', async () => {
+    const fetchFn = vi.fn(() =>
+      Promise.resolve(
+        new Response(JSON.stringify({ content: [{ type: 'thinking', thinking: 'We need a short name.' }, { type: 'text', text: '顶栏模型切换' }] }), {
+          status: 200
+        })
+      )
+    ) as unknown as typeof fetch
+    expect(await nameAgent('把模型切换放到顶栏右边', { fetchFn })).toBe('顶栏模型切换')
+    const [url, init] = (fetchFn as unknown as { mock: { calls: [string, RequestInit][] } }).mock.calls[0]
+    expect(url).toBe('http://127.0.0.1:3425/v1/messages')
+    const sent = JSON.parse(String(init.body)) as { model: string; max_tokens: number }
+    expect(sent.model).toBe('group/sous')
+    expect(sent.max_tokens).toBeGreaterThanOrEqual(1024)
+  })
+})
+
 describe('no Ollama on this Mac: the plain name stays, and nothing is said', () => {
   const quiet = (): ReturnType<typeof vi.spyOn> => vi.spyOn(console, 'error').mockImplementation(() => undefined)
 

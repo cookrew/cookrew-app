@@ -25,7 +25,7 @@
 // SCOPE — plain ESM with a .d.mts beside it, because vitest.config.ts imports
 // it before anything is compiled.
 
-import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { availableParallelism, getPriority, homedir, loadavg, setPriority } from 'node:os'
 import path from 'node:path'
 
@@ -181,9 +181,31 @@ export async function takeHeavySlot({
   }
 }
 
+// THE SANDBOX HOST (owner 12-07: "本质上是机器资源不够，把沙箱资源用起来"). Agents' machines ran
+// out of memory under stacked whole suites while the sandbox host sat idle. A whole suite started
+// here therefore stops at once and names the command that runs it there, on this working tree as
+// it is (`publish remote`). Focused runs stay, and so do CI, the host's own jobs
+// (PUBLISH_REMOTE_JOB) and runs that must be local (COOKREW_LOCAL_SUITE=1: publish's fallbacks).
+export const PUBLISH_BIN = path.join(homedir(), '.agents', 'skills', 'publish', 'bin', 'publish')
+
+export function sendSuiteToSandbox(args, env = process.env, { isTTY = false, hasPublish = () => existsSync(PUBLISH_BIN) } = {}) {
+  if (env.CI || env.PUBLISH_REMOTE_JOB || env.COOKREW_LOCAL_SUITE) return false
+  if (!isWholeSuiteRun(args, isTTY)) return false
+  return hasPublish()
+}
+
+export function sandboxCommand(args) {
+  return ['~/.agents/skills/publish/bin/publish remote -- npx vitest', ...(args.length ? args : ['run'])].join(' ')
+}
+
 /** The whole gate for a vitest config: one call, one line of output when it waits. */
 export async function awaitTestSlot(args = process.argv.slice(2), env = process.env) {
-  if (env.CI || !isWholeSuiteRun(args, process.stdout.isTTY === true)) return
+  const isTTY = process.stdout.isTTY === true
+  if (sendSuiteToSandbox(args, env, { isTTY })) {
+    console.error(`[heavy-slot] a whole suite does not run on this machine. Run it on the sandbox host:\n  ${sandboxCommand(args)}\n(COOKREW_LOCAL_SUITE=1 runs it here anyway)`)
+    process.exit(2)
+  }
+  if (env.CI || !isWholeSuiteRun(args, isTTY)) return
   await takeHeavySlot({
     slots: slotCount(env.COOKREW_HEAVY_SLOTS),
     onWait: (held) => console.error(`[heavy-slot] ${held - 1} whole-suite run(s) ahead on this machine; waiting for a slot (at most 4 min)`)

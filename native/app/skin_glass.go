@@ -16,10 +16,12 @@ import (
 
 func init() {
 	skinLooks["glass"] = skinLook{
-		Dark:    &skinPal{Dark: true, Paper: "#121418", Paper2: "#171a1f", Card: "#14244a", Sheet: "#182b55", Ink: "#eef1f6", Ink2: "#c5ccd9", Mute: "#8f9ab0", Faint: "#34405e", Signal: "#ff4f5e", Good: "#4fd68a", Warn: "#f2d338", Blue: "#7fa8ff", AI: "#b9a2ff", Media: "#ff8fb0", Dev: "#5fd3e6"},
+		Light:   &skinPal{Dark: false, Paper: "#f2f2f7", Paper2: "#e8e8ed", Card: "#ffffff", Sheet: "#ffffff", Ink: "#1d1d1f", Ink2: "#424245", Mute: "#4f4f54", Faint: "#c7c7cc", Signal: "#d70015", Good: "#1d8f3b", Warn: "#a05a00", Blue: "#007aff", AI: "#8944ab", Media: "#d6336c", Dev: "#0b7a86"},
+		Dark:    &skinPal{Dark: true, Paper: "#1c1c1e", Paper2: "#232325", Card: "#2c2c2e", Sheet: "#2c2c2e", Ink: "#f5f5f7", Ink2: "#d1d1d6", Mute: "#c9c9ce", Faint: "#3a3a3c", Signal: "#ff453a", Good: "#30d158", Warn: "#ffd60a", Blue: "#0a84ff", AI: "#bf5af2", Media: "#ff375f", Dev: "#64d2ff"},
 		Display: faceMono,
 		Texture: func(p skinPal) []skinLayer {
-			return append(skinBokeh([]string{p.Warn, p.Blue, p.Ink, p.Dev}, 14), skinVignette("#000000", 0.5))
+			dark := p.Dark
+			return append(skinBokeh([]string{p.Ink, p.Mute, p.Ink}, 10), skinVignette(skinPick(dark, "#000000", "#ffffff"), skinPickN(dark, 0.35, 0.25)))
 		},
 	}
 }
@@ -88,9 +90,13 @@ func (k Ink) Panel(el ui.Element, role string, also ...func(p *ui.Painter, r ui.
 	if k.VI.Shape.Square {
 		radius = 0
 	}
-	// The prompt's marks are its focus (skin_vi.go · focusMarks), not its edge.
+	// The marks are the signature of a floating pane (a card, a sheet, a menu). A rail or a
+	// dock is chrome along an edge, and the prompt's marks are its focus (focusMarks), not
+	// its edge.
 	mark := k.VI.Shape.Mark
-	if role == "prompt" {
+	switch role {
+	case "card", "sheet", "menu":
+	default:
 		mark = nil
 	}
 	marks := func(p *ui.Painter, r ui.Rect) {
@@ -98,17 +104,32 @@ func (k Ink) Panel(el ui.Element, role string, also ...func(p *ui.Painter, r ui.
 			cornerMarks(p, r, k.markInk(), float32(mark.Arm), float32(mark.Thickness))
 		}
 	}
-	el = el.Radius(radius).Border(1, glassEdge)
+	el = el.Radius(radius)
 	if k.Solid {
-		return el.Background(k.Card).Draw(after).DrawOver(marks)
+		return el.Border(1, glassEdge).Background(k.Card).Draw(after).DrawOver(marks)
 	}
-	tint := tinted(k.Card, s.Tint)
-	return el.Material(glass.Blur{Radius: float32(s.Blur)}).
-		Draw(func(p *ui.Painter, r ui.Rect) {
-			p.FillRadii(r, [4]float32{radius, radius, radius, radius}, tint)
-			after(p, r)
-		}).
-		DrawOver(marks)
+	// Apple's Liquid Glass (mygo plugins/glass): what is painted under the pane shows through
+	// it, blurred and bent through its bezel, lit along a hairline rim, in the theme's tint.
+	// On macOS 26 with the window's material behind it (Glass) Native asks the system for its
+	// own glass, NSGlassEffectView, which samples what is under the window: the desktop and the
+	// windows behind (the owner's Liquid Glass); elsewhere the shader draws the same look.
+	return el.Material(glass.Glass{
+		Style:   glass.Regular,
+		Tint:    tinted(k.Card, s.Tint),
+		Native:  k.Clear,
+		Clarity: glassClarity(role),
+	}).Draw(after).DrawOver(marks)
+}
+
+// glassClarity is how much a pane's material clears, by role: a sheet or a card is one of the
+// big panes, clearer so what is behind it reads through; a menu or a prompt keeps the measured
+// material, as AppKit's controls do (plugins/glass · paneMaterial).
+func glassClarity(role string) float32 {
+	switch role {
+	case "card", "sheet":
+		return 0.35
+	}
+	return 0
 }
 
 // glassEdge is the glass's 1px light rim (skin-look.ts · viRules: rgba(255,255,255,.18)).
