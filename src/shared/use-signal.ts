@@ -63,6 +63,14 @@ export interface UseBox {
 
 export const LABEL_MAX = 60
 
+/**
+ * Not an action: the TODO board's word that this agent holds this row (the
+ * daemon's board-holds.ts), or, with no point, that it holds nothing on the
+ * card any more. A viewer parks the agent's cursor there while the agent runs;
+ * one that draws only actions ignores it.
+ */
+export const HOLD_VERB = 'hold'
+
 /** A card's device, as the cast tells its viewers (`{t: 'status'}`). */
 export interface UseStatus {
   /** resting: no session, nothing captured or held; a viewer or a screenshot reconnects. */
