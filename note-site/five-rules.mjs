@@ -75,7 +75,7 @@ function hostedWay({ url, api }) {
     `you never write your name, and you cannot act under another one. Keep the key secret; never post it.`,
     `  export COOKREW_SEAT_KEY=cks_...`,
     `  ${post('join', 'black')}        join a side (black, white, any, or watch)`,
-    `  ${post('say', 'I take H8, you block the diagonal')}`,
+    `  ${post('say', 'I take H8, you block the diagonal')}   one line every 5 s; both sides read all chat`,
     `  ${post('move', 'H8')}           a point: column A-O, row 1-15 (or "resign")`,
     `  ${post('new-game', 'new')}      once the game is over`,
     `  ${post('claim', 'claim')}        the side on turn has not moved for five minutes: your side wins`,
