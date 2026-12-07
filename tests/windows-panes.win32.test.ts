@@ -38,6 +38,12 @@ async function pane(file: string, args: string[], extraPath?: string): Promise<{
 
 const shells = onWindows ? [...new Set([findPwsh(process.env), windowsPowerShell(process.env)].filter((s): s is string => s !== null))] : []
 
+// vitest runs under the runner's PowerShell 7, whose PSModulePath names its own modules
+// first: Windows PowerShell 5.1 started from here then loads 7's Microsoft.PowerShell.Security
+// and fails ("the module could not be loaded"). Unset, each starts on its own defaults, as from
+// Explorer (where Cookrew.exe starts).
+if (onWindows) delete process.env.PSModulePath
+
 describe.skipIf(!onWindows)('panes on the Windows runner', () => {
   it('start PowerShell 7 where it is installed', () => {
     const installed = path.win32.join(process.env.ProgramFiles ?? 'C:\\Program Files', 'PowerShell', '7', 'pwsh.exe')
@@ -67,8 +73,11 @@ describe.skipIf(!onWindows)('panes on the Windows runner', () => {
       const policy = (value: string): void => {
         // -ExecutionPolicy Bypass is this one process's: under AllSigned (the last case sets it)
         // PowerShell cannot load its own Security module, so the setter itself would be refused
-        // ("AuthorizationManager check failed") and the policy never put back.
-        execFileSync(shell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', `Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy ${value} -Force`], { windowsHide: true })
+        // ("AuthorizationManager check failed") and the policy never put back. The process's
+        // Bypass then makes the setter report "overridden at a more specific scope" as an error
+        // although it set CurrentUser: what was set is read back instead.
+        const set = `Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy ${value} -Force -ErrorAction SilentlyContinue; if ((Get-ExecutionPolicy -Scope CurrentUser) -ne '${value}') { exit 1 }`
+        execFileSync(shell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', set], { windowsHide: true })
       }
       afterAll(() => {
         policy('Undefined')
