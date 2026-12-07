@@ -98,17 +98,32 @@ func (k Ink) Panel(el ui.Element, role string, also ...func(p *ui.Painter, r ui.
 			cornerMarks(p, r, k.markInk(), float32(mark.Arm), float32(mark.Thickness))
 		}
 	}
-	el = el.Radius(radius).Border(1, glassEdge)
+	el = el.Radius(radius)
 	if k.Solid {
-		return el.Background(k.Card).Draw(after).DrawOver(marks)
+		return el.Border(1, glassEdge).Background(k.Card).Draw(after).DrawOver(marks)
 	}
-	tint := tinted(k.Card, s.Tint)
-	return el.Material(glass.Blur{Radius: float32(s.Blur)}).
-		Draw(func(p *ui.Painter, r ui.Rect) {
-			p.FillRadii(r, [4]float32{radius, radius, radius, radius}, tint)
-			after(p, r)
-		}).
-		DrawOver(marks)
+	// Apple's Liquid Glass (mygo plugins/glass): what is painted under the pane shows through
+	// it, blurred and bent through its bezel, lit along a hairline rim, in the theme's tint.
+	// On macOS 26 with the window's material behind it (Glass) Native asks the system for its
+	// own glass, NSGlassEffectView, which samples what is under the window: the desktop and the
+	// windows behind (the owner's Liquid Glass); elsewhere the shader draws the same look.
+	return el.Material(glass.Glass{
+		Style:   glass.Regular,
+		Tint:    tinted(k.Card, s.Tint),
+		Native:  k.Clear,
+		Clarity: glassClarity(role),
+	}).Draw(after).DrawOver(marks)
+}
+
+// glassClarity is how much a pane's material clears, by role: a sheet or a card is one of the
+// big panes, clearer so what is behind it reads through; a menu or a prompt keeps the measured
+// material, as AppKit's controls do (plugins/glass · paneMaterial).
+func glassClarity(role string) float32 {
+	switch role {
+	case "card", "sheet":
+		return 0.35
+	}
+	return 0
 }
 
 // glassEdge is the glass's 1px light rim (skin-look.ts · viRules: rgba(255,255,255,.18)).
