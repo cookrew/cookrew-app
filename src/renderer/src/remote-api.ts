@@ -956,7 +956,8 @@ export function createRemoteApi(): CookrewApi {
       document.addEventListener('visibilitychange', onVisible)
       const unregister = registerPlaneStream({ restart: () => stream.restart(), revive: () => stream.revive() })
       return () => {
-        document.removeEventListener('visibilitychange', onVisible)
+        // A feed closed from a late timer can outlive its page (a test's torn-down jsdom).
+        if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisible)
         unregister()
         stream.close()
       }
