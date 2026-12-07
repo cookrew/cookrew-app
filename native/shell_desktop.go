@@ -180,6 +180,13 @@ func relaunch(bundle string) {
 // window's focus, notification clicks, cookrew:// links, power, a second
 // launch, and a daemon that went (main's own listeners in the Electron app).
 func attachDesk(w *mygo.Window, store *app.Store) {
+	attachDeskGlobal(store)
+	attachDeskWindow(w, store)
+}
+
+// attachDeskWindow binds one window: its shell, menu, daemon watch and focus. A window rebuilt
+// for the other kind of skin (POI opaque, Glass clear) takes this again; the globals below run once.
+func attachDeskWindow(w *mygo.Window, store *app.Store) {
 	deskShell.attach(w)
 	// ⌘W is the app's, not the window's (attachDesk's menu): the topmost card
 	// closes, as the renderer did under the Electron shell (App.tsx · cmdWRef).
@@ -188,7 +195,6 @@ func attachDesk(w *mygo.Window, store *app.Store) {
 	if deskDaemon != nil {
 		watchDaemon(deskDaemon, w.Update, store)
 	}
-	mygo.App.OnNotificationClick(deskShell.notificationClicked)
 	// A second launch is heard once, where the lock is taken (connect_desktop.go · oneInstance).
 	w.OnFocus(func() {
 		if daemonBridge != nil {
@@ -203,6 +209,15 @@ func attachDesk(w *mygo.Window, store *app.Store) {
 		}
 		w.Update(func() { store.SetWindowFocused(false) })
 	})
+}
+
+// attachDeskGlobal is the app's once-only listeners: notifications, links, power.
+func attachDeskGlobal(store *app.Store) {
+	mygo.App.OnNotificationClick(deskShell.notificationClicked)
+}
+
+// attachDeskGlobal (cont.)
+func attachDeskGlobalLinks(store *app.Store) {
 	// cookrew:// links: this app for the scheme (app.setAsDefaultProtocolClient), and the links it opens with.
 	if bundle := runBundle(); bundle != "" {
 		if claimsURLSchemes(bundle, *baseFlag, sideBundle()) {
@@ -218,7 +233,7 @@ func attachDesk(w *mygo.Window, store *app.Store) {
 			// cookrew-machine://<id> is the app's own (machine_url.go): it goes into
 			// that machine. cookrew:// is the account's, and the daemon knows its shapes.
 			mine := false
-			w.Update(func() { mine = store.OpenURL(link) })
+			deskShell.onWindow(func(w *mygo.Window) { w.Update(func() { mine = store.OpenURL(link) }) })
 			if mine {
 				deskShell.Focus()
 				return
