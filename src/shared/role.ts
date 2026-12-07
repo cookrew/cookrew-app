@@ -282,7 +282,9 @@ export function rolePointerMessage(
  * the prompt text is the scrubbed one from the session copy.
  */
 export function roleBootMessage(
-  role: { name: string; kind: RoleKind; lane?: RoleLane; prompt: string },
+  // Only what the message is built from: a saved role's kind/lane are gone (2026-12-07),
+  // and passing the whole role would tie this signature to a field that no longer exists.
+  role: Pick<SavedRole, 'name' | 'prompt'>,
   skills: readonly RoleMessageSkill[] = [],
   roleFile?: string
 ): string {
