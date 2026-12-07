@@ -127,7 +127,11 @@ func main() {
 		// startup shows its error and binds nothing).
 		attachDeskWindow(getWin(), store)
 		attachDeskGlobal(store)
+		// A browser card of this machine shows in the system's web view (app/native_page.go),
+		// made in whichever window is the desktop's now: a skin switch can replace it.
+		native := nativePages(ctx, getWin)
 		getWin().Update(func() {
+			store.Native = native
 			// The ⋯ menu's own switches (sounds, agent light, the old-login LATER) are this
 			// device's, kept where the app keeps its own state.
 			if dir, err := prefsDir(); err == nil {
