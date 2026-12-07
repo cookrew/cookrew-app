@@ -143,6 +143,13 @@ describe('AgentWaker — keys for an offline agent', () => {
 })
 
 describe('AgentWaker — wake', () => {
+  it.each([{ alive: [] as string[] }, { alive: ['forge'] }])('never delivers through an unready cold or restored pane, even on a second wake', async ({ alive }) => {
+    const w = world({ alive, booted: () => true, ready: async () => false })
+    expect(await w.waker.wake('forge')).toBeUndefined()
+    expect(await w.waker.wake('forge')).toBeUndefined()
+    expect(w.sessions.get('forge')?.writes).toEqual([])
+  })
+
   it('shares one boot between two callers', async () => {
     const w = world()
     const a = w.waker.wake('forge')

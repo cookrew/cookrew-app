@@ -79,6 +79,8 @@ export interface SocketServerDeps {
   ptys: PtyManager
   /** Spawn a terminal's PTY with turn tracking (same path as IPC creation). */
   spawnTerminal: (t: { id: string; command: string; cwd: string }) => unknown
+  /** Join the shared wake, including an in-flight resume, before sending input. */
+  wakeAgent?: (id: string) => Promise<PtySession | undefined>
   /** End a teammate and take its card, once the process is proved gone (index.ts · removeNode). */
   dismissTerminal: (id: string, by?: 'orch' | 'agent') => Promise<CloseOutcome>
   /**
@@ -1209,9 +1211,17 @@ function cmdListAll(deps: SocketServerDeps): string {
 export async function cmdAsk(request: CliRequest, deps: SocketServerDeps): Promise<string> {
   const [name, prompt] = request.args
   if (!name) throw new Error(`Usage: cookrew ask "Agent Name" "prompt" | cookrew ask "Agent" - <<'EOF' (brief on stdin) | cookrew ask "Agent" --raw "bytes"`)
+  if (!request.flags.raw && !prompt) throw new Error('Missing prompt')
   const target = reachCard(request, deps, name, 'terminal', 'ask') as TerminalNodeData
-  let session = deps.ptys.get(target.id)
+  // Always join the shared wake: a mirror may exist while its resume is still
+  // painting, and delivering into it then can swallow the submission.
+  let session = deps.wakeAgent ? await deps.wakeAgent(target.id) : deps.ptys.get(target.id)
   let cold = false
+  if (!session && deps.wakeAgent) {
+    const failure = startFailure(deps, target.id, false)
+    if (failure) throw new Error(`Agent '${target.name}' cannot start: ${failure.why} ${failure.fix}`)
+    throw new Error(`Agent '${target.name}' has no running terminal or is not ready; no input was sent`)
+  }
   if (!session) {
     // Cross-workspace / after reboot: the tmux session may be alive with its
     // PTY detached (workspace switch drops clients). Reattach through the

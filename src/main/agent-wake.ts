@@ -55,6 +55,8 @@ function splitEnter(chunk: string): readonly string[] {
 export class AgentWaker<S extends { write: (data: string) => unknown }> {
   /** In-flight wakes, so two callers waking one agent share one boot. */
   private readonly waking = new Map<string, Promise<S | undefined>>()
+  /** Mirrors that did not pass readiness must never be mistaken for warm ones. */
+  private readonly unready = new Map<string, S>()
   /** Keys for an agent that is waking, held until it is ready. */
   private readonly held = new Map<string, readonly string[]>()
   private readonly pause: (ms: number) => Promise<void>
@@ -72,12 +74,14 @@ export class AgentWaker<S extends { write: (data: string) => unknown }> {
     const pending = this.waking.get(id)
     if (pending) return pending
     const live = this.deps.session(id)
-    if (live) {
+    const unready = this.unready.get(id)
+    if (unready && unready !== live) this.unready.delete(id)
+    if (live && live !== unready) {
       this.deps.sleep.take(id)
       return Promise.resolve(live)
     }
     if (!this.deps.isTerminal(id)) return Promise.resolve(undefined)
-    const run = this.boot(id)
+    const run = live ? this.checkReady(id, live) : this.boot(id)
     this.waking.set(id, run)
     void run.finally(() => {
       if (this.waking.get(id) === run) this.waking.delete(id)
@@ -96,7 +100,7 @@ export class AgentWaker<S extends { write: (data: string) => unknown }> {
       this.held.set(id, [...queued, data])
       return true
     }
-    if (this.deps.session(id) && !this.waking.has(id)) return false
+    if (this.deps.session(id) && !this.waking.has(id) && !this.unready.has(id)) return false
     if (!this.deps.isTerminal(id)) return false
     this.held.set(id, [data])
     void this.wake(id).then((session) => this.flush(id, session))
@@ -122,14 +126,24 @@ export class AgentWaker<S extends { write: (data: string) => unknown }> {
     // A pane herdr kept can still be a husk the boot just brought back: its
     // agent is painting its resumed transcript and would swallow the Enter.
     const husk = !missing && (this.deps.booted?.(id, since) ?? false)
-    const ready = missing || husk ? await this.deps.ready(session) : true
-    if (!ready) this.deps.warn?.(`Agent ${id} was still booting when it was woken`)
-    // A husk whose agent never drew its input box may still be the bare shell
-    // herdr restored: words typed there would run as a command in the card's
-    // folder. They go back as lost instead.
-    if (husk && !ready) return undefined
-    // A boot can start and die inside that wait: the keys belong to `lost`, not to a dead session.
-    if (this.deps.session(id) !== session) return undefined
+    if (missing || husk) return this.checkReady(id, session)
+    return this.deps.session(id) === session ? session : undefined
+  }
+
+  /** An unconfirmed mirror stays guarded, including on a later wake attempt. */
+  private async checkReady(id: string, session: S): Promise<S | undefined> {
+    this.unready.set(id, session)
+    let ready = false
+    try {
+      ready = await this.deps.ready(session)
+    } catch (error) {
+      this.deps.warn?.(`Agent ${id} readiness check failed: ${String(error)}`)
+    }
+    if (!ready || this.deps.session(id) !== session) {
+      this.deps.warn?.(`Agent ${id} was not ready when it was woken`)
+      return undefined
+    }
+    if (this.unready.get(id) === session) this.unready.delete(id)
     return session
   }
 

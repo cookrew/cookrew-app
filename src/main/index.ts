@@ -9366,6 +9366,7 @@ app.whenReady().then(() => {
     store,
     ptys,
     spawnTerminal: spawnTracked,
+    wakeAgent,
     dismissTerminal: (id, by = 'orch') => removeNode(id, { actor: by, via: 'dismiss' }),
     trustCardFolder,
     agents,
