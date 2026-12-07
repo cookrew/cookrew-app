@@ -146,11 +146,13 @@ func TestRoleSheetIsGlassInTheGlassSkin(t *testing.T) {
 	const x0, y0, w = (1180 - 680) / 2, (760 - 712) / 2, 680
 	img := r.tt.Image()
 	card := InkOf("glass", true).Card
-	// Its body, 24 below the head, on its left edge: no light ink spine, and not the solid card.
+	// Its body, 24 below the head, on its left edge: no ink spine (the ink is dark on the light
+	// palette), and the pane is not the solid card.
 	for _, at := range [][2]int{{x0 + 1, y0 + 40}, {x0 + 2, y0 + 200}, {x0 + w/2, y0 + 200}} {
 		c := img.RGBAAt(at[0], at[1])
-		if lum(c) > 0.5 {
-			t.Errorf("the role sheet's %v is light (%v): a spine in the glass", at, c)
+		inner := img.RGBAAt(at[0]+40, at[1])
+		if at[0] < x0+3 && lum(c) < lum(inner)-0.12 {
+			t.Errorf("the role sheet's %v is a dark spine (%v) beside the pane (%v)", at, c, inner)
 		}
 		if c.A == 255 && glassNear(c.R, card.R, 4) && glassNear(c.G, card.G, 4) && glassNear(c.B, card.B, 4) {
 			t.Errorf("the role sheet's %v is the solid card (%v), not glass", at, c)

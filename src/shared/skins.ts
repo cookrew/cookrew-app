@@ -66,7 +66,7 @@ export const SKINS: readonly SkinInfo[] = [
   { id: 'dusk', name: 'Dusk', zh: '暮色', note: 'An indigo sky sinking to a line of warm light', mode: 'dark', accent: '#FF9E7A' },
   { id: 'aurora', name: 'Aurora', zh: '极光', note: 'Curtains of green and violet over a polar night', mode: 'dark', accent: '#5FF0B0' },
   { id: 'obsidian', name: 'Obsidian', zh: '黑曜', note: 'True black, hairlines and one ember of orange', mode: 'dark', accent: '#FF7A1A' },
-  { id: 'glass', name: 'Glass', zh: '玻璃', note: 'A see-through navy terminal over a blurred desk, and one yellow', mode: 'dark', accent: '#F2D338' },
+  { id: 'glass', name: 'Glass', zh: '玻璃', note: 'Liquid Glass: a colourless pane over what is behind it, in the system’s own accent', mode: 'both', accent: '#0A84FF' },
   { id: 'poi', name: 'POI Machine', zh: 'POI 机器', note: 'Local preview: beige windows, black monitors, and a navy terminal', mode: 'both', accent: POI_ACCENT },
   { id: 'riso', name: 'Riso', zh: '孔版', note: 'Risograph: blue ink, fluorescent pink and halftone dots', mode: 'light', accent: '#FF48A0' },
   { id: 'root', name: 'Root', zh: '根', note: 'Black, pale ink and one red, as a terminal draws', mode: 'dark', accent: '#FF3B3B' }
@@ -119,11 +119,12 @@ export const SKIN_VI: Partial<Record<SkinId, SkinVI>> = {
     shape: { square: false, radius: 4, edge: 1, shadow: 'none', mark: { arm: 18, thickness: 2, ink: 'accent' } },
     type: { label: 'mono-upper', tracking: 0.08 },
     chrome: { focus: 'marks', strip: 'dark', status: true, terminal: 'glass' },
+    // A nearly colourless pane: the colour is what shows through it.
     surfaces: {
-      card: { tint: 0.6, blur: 22, saturate: 1.2 },
-      sheet: { tint: 0.72, blur: 16, saturate: 1.2 },
-      prompt: { tint: 0.65, blur: 12, saturate: 1.2 },
-      menu: { tint: 0.7, blur: 14, saturate: 1.2 }
+      card: { tint: 0.22, blur: 24, saturate: 1.1 },
+      sheet: { tint: 0.26, blur: 20, saturate: 1.1 },
+      prompt: { tint: 0.3, blur: 14, saturate: 1.1 },
+      menu: { tint: 0.3, blur: 16, saturate: 1.1 }
     },
     motion: { material: 180, focus: 120 }
   }

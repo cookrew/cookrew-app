@@ -1,6 +1,6 @@
 {
   "name": "cookrew",
-  "version": "0.7.26",
+  "version": "0.7.27",
   "description": "Cookrew — a desktop app for running a crew of AI coding agents. One zoom from your devices down to a single agent, with artifacts, a phone companion and a CLI agents use to reach each other.",
   "main": "out/main/index.js",
   "type": "module",
@@ -33,7 +33,7 @@
     "daily:status": "node scripts/copilot-daily.mjs --status",
     "daily:install": "node scripts/copilot-daily-install.mjs",
     "daily:release": "node scripts/copilot-patch-release.mjs",
-    "typecheck": "tsc --noEmit -p tsconfig.web.json && tsc --noEmit -p tsconfig.node.json",
+    "typecheck": "node scripts/typecheck.mjs",
     "gate:checkpoints": "node scripts/checkpoint-live-gate.mjs",
     "dist": "npm run daemon:build && electron-vite build && electron-builder",
     "dist:win": "npm run daemon:build && electron-vite build && electron-builder --win",

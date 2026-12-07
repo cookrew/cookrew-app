@@ -34,7 +34,8 @@ func openGlassScene(t *testing.T, vibrancy, reduce bool) *glassScene {
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	t.Cleanup(cancel)
 	up := make(chan func(), 64)
-	s := &Store{stop: StopWorkspaces}
+	// Glass follows the system now: the scheme is auto, and the tester's dark makes it night.
+	s := &Store{stop: StopWorkspaces, SchemeAuto: true}
 	s.Run(ctx, &skinSource{accountSource: &accountSource{fx: loadFixture(t)}, answer: "hold"}, func(fn func()) {
 		select {
 		case up <- fn:
@@ -71,9 +72,9 @@ func (g *glassScene) frame(name string) *image.RGBA {
 
 func glassNear(a, b uint8, d int) bool { return math.Abs(float64(a)-float64(b)) <= float64(d) }
 
-// goldNear: a corner mark's pixel (the accent, #F2D338) within d of (x, y).
+// goldNear: a corner mark's pixel (the skin's accent) within d of (x, y).
 func goldNear(img *image.RGBA, x, y, d int) bool {
-	gold := ParseColor("#F2D338")
+	gold := InkOf("glass", true).Gold
 	for yy := y - d; yy <= y+d; yy++ {
 		for xx := x - d; xx <= x+d; xx++ {
 			c := img.RGBAAt(xx, yy)
@@ -104,15 +105,22 @@ func TestGlassScenes(t *testing.T) {
 			g := openGlassScene(t, mode.vibrancy, mode.reduce)
 			solid := mode.reduce
 
-			// The dock is the frame's dark strip, never a light capsule on the glass.
+			// The dock is one of the theme's panes (the opaque card with Reduce Transparency),
+			// never the frame's solid strip it was.
 			g.s.goStop(StopAgents)
 			img := g.frame("agents")
 			back, ok := g.tt.Find("Zoom out")
 			if !ok {
 				t.Fatal("no dock")
 			}
-			if bar := img.RGBAAt(int(back.X)-3, int(back.Y+back.H/2)); lum(bar) > 0.25 {
-				t.Errorf("the dock is light (%v): a paper capsule on dark glass", bar)
+			k := InkOf("glass", true)
+			bar := img.RGBAAt(int(back.X)-3, int(back.Y+back.H/2))
+			strip := k.stripBG()
+			if solid && !isCard(bar) {
+				t.Errorf("reduced transparency: the dock is %v, want the opaque card", bar)
+			}
+			if !solid && glassNear(bar.R, strip.R, 4) && glassNear(bar.G, strip.G, 4) && glassNear(bar.B, strip.B, 4) {
+				t.Errorf("the dock is the solid strip (%v), not a pane", bar)
 			}
 
 			// The close confirmation: a sheet on the glass, with the accent's corner marks.

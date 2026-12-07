@@ -36,12 +36,22 @@ const { createUseInstances } = await import('../src/main/use-instances')
 const { parseUseUrl } = await import('../src/shared/use-url')
 const { LINUX_WAYLAND } = await import('../src/main/linux-screen')
 const { ASK_DEADLINE_MS } = await import('../src/main/use-source-electron')
+const { createLinuxHand } = await import('../src/main/linux-input')
 
 const make = (platform: NodeJS.Platform, env: Record<string, string> = { DISPLAY: ':99', XDG_SESSION_TYPE: 'x11' }) =>
   createUseInstances({
     captureDir: path.join(mkdtempSync(path.join(tmpdir(), 'use-inst-')), 'c'),
     remote: () => ({ blocked: async () => null, inputRefusal: () => null, agentRefusal: () => null, mayDrive: () => false, cardControl: () => ({ switchOn: false, until: null, heldBy: null, awake: false, machine: 'darwin' }), admit: () => null, enter: () => () => undefined }),
     blocked: async () => (env.XDG_SESSION_TYPE === 'wayland' ? ({ id: 'unsupported', platform: 'linux', detail: LINUX_WAYLAND, then: null, lastSeenAt: null, until: null, waiting: false, build: { settingsName: 'Cookrew', sourceBuild: false, restart: 'self', agents: 'keep' } } as const) : null),
+    // The hand comes from `env`, never from the machine running the test: a Linux host with
+    // xdotool installed (the sandbox host) would otherwise make a view-only card take input.
+    linuxHand: createLinuxHand({
+      screenRefusal: () => (env.XDG_SESSION_TYPE === 'wayland' ? LINUX_WAYLAND : env.DISPLAY ? null : 'no display'),
+      find: () => null,
+      run: async () => undefined,
+      dryRun: false,
+      log: () => undefined
+    }),
     platform
   })
 
