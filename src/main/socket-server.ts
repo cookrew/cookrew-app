@@ -64,6 +64,7 @@ import type { Surface as SousSurface } from '../shared/sous-intent'
 import type { TurnTracker } from './turn-tracker'
 import type { DispatchService } from './dispatch'
 import { staleBooleanFlagError } from './cli-flags'
+import { HANDOFF_EXIT, handoffTimeoutMs, type HandoffClose } from './browser-handoff'
 import type { TrustOutcome } from './claude-trust'
 import type { LaunchFailure } from '../shared/launch-failure'
 import { cmdRemote, type RemoteCliDeps } from './remote-cli'
@@ -72,6 +73,14 @@ import { pathReports, type PathReportStore } from './path-reports'
 import { summarizePathReports } from './path-report-summary'
 
 export interface SocketServerDeps {
+  /** A browser handed to the person until they hand it back (browser-handoff.ts); absent: no handoffs. */
+  browserHandoff?: (input: {
+    me: TerminalNodeData
+    card: { node: BrowserNodeData; workspaceId: string }
+    reason: string
+    timeoutMs: number
+    signal: AbortSignal
+  }) => Promise<HandoffClose>
   /** In-memory path reports, injected for tests; the process store otherwise. */
   pathReportStore?: PathReportStore
   /** The OS whose CLI transport is served (cli-transport.ts); this one by default. */
@@ -392,7 +401,9 @@ async function handleLine(
   }
   const { request, secret } = takeSecret(sent)
   try {
-    const output = await (answerAccountVerb(request, secret, socket, login) ??
+    // A handoff waits for a person: never retried, and the agent leaving (its CLI closing) ends it.
+    const handoff = request.cmd === 'browser' && request.args[0] === 'handoff' ? cmdBrowserHandoff(request, deps, socket) : null
+    const output = await (handoff ?? answerAccountVerb(request, secret, socket, login) ??
       retryTransient(() => dispatch(request, deps)))
     respond(socket, { id: request.id, ok: true, output })
   } catch (error) {
@@ -950,6 +961,38 @@ export async function cmdBrowser(request: CliRequest, deps: SocketServerDeps): P
   const result = await browserVerb(request, deps, me, actor)
   if (actor && card) logNavigated(deps, actor, card.node, card.workspaceId, sub ?? 'navigate')
   return result
+}
+
+/**
+ * `cookrew browser handoff "<card>" "<what to do>" [--timeout <s>]` (browser-handoff.ts):
+ * the agent leaves the card on a page only the person should act on, the person is
+ * told everywhere and opens it (on the phone at the phone's size), and the command
+ * returns when they hand it back. Exit codes: done 0, timeout 3, declined 4, cancelled 5.
+ */
+async function cmdBrowserHandoff(request: CliRequest, deps: SocketServerDeps, socket: net.Socket): Promise<string> {
+  if (!deps.browserHandoff) throw new Error('This Cookrew cannot hand a browser to the person yet.')
+  const me = self(request, deps)
+  if (deps.isServed(me.id)) throw new Error('A handoff asks the owner of this machine; an agent of a served workspace cannot.')
+  const [, name, ...words] = request.args
+  if (!name) throw new Error('Usage: cookrew browser handoff "<card>" "<what the person should do>" [--timeout <seconds>]')
+  const card = browserCardOf(deps, me, name)
+  if (!card) throw new Error(`No browser card named "${name}".`)
+  const controller = new AbortController()
+  const leave = (): void => controller.abort()
+  socket.once('close', leave)
+  try {
+    const timeout = request.flags.timeout
+    const close = await deps.browserHandoff({
+      me, card, reason: words.join(' '), timeoutMs: handoffTimeoutMs(typeof timeout === 'string' ? timeout : undefined), signal: controller.signal
+    })
+    if (close.outcome === 'done') return `Handed back (${close.by}): ${close.handoff.reason}. Take a snapshot and check it worked.`
+    const said = close.outcome === 'timeout' ? 'Nobody handed it back in time; run it again to keep waiting.'
+      : close.outcome === 'declined' ? 'The person declined.'
+        : 'The handoff ended (the card went, or the wait was cancelled).'
+    throw Object.assign(new Error(said), { exitCode: HANDOFF_EXIT[close.outcome] })
+  } finally {
+    socket.removeListener('close', leave)
+  }
 }
 
 /** The browser card a name means for this caller: its own canvas, then its wires, then the screen. */
@@ -2489,6 +2532,11 @@ Usage (\`crew\` is the short name: \`crew list\` = \`cookrew list\`):
   cookrew browser type|key|scroll|status "Card" ...   Drive a screen card; take a screenshot first, and again
                                                 after a pause: with nobody watching a card takes no frames
                                                 and rests after a minute; status says live, why offline, or resting
+  cookrew browser handoff "Card" "Sign in to GitHub" [--timeout 900]
+                                                A password, a code, a passkey or a CAPTCHA: leave the card on that page and
+                                                hand it to the person. They are told on every screen (the HITL bar, a push
+                                                that opens the card on their phone) and hand it back; exit 0 done, 3 timeout,
+                                                4 declined, 5 cancelled. Never ask for a password in the chat.
   cookrew browser tabs "Browser"                  List the browser's tabs (pages opened by the site land here)
   cookrew browser downloads "Browser"             Files the card saved, newest first: absolute paths to read
   cookrew browser tab-new "Browser" URL           Open a new tab in the browser

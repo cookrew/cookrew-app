@@ -96,6 +96,7 @@ export async function bootAuthSite(
     stars: new StarStore(dir),
     origin: P,
     ...(options.notes ? { noteHost: { origin: `http://note.${domain}:${port}`, directory: path.join(dir, 'notes') } } : {}),
+    signinJars: { directory: path.join(dir, 'signin-jars') },
     v2
   })
   await new Promise<void>((resolve) => server.listen(port, '127.0.0.1', resolve))

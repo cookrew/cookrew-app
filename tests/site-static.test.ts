@@ -96,8 +96,8 @@ describe('the files', () => {
     expect(() => buildStaticSite(input({ fonts: { 'inter.woff2': new Uint8Array([1]) } }))).toThrow(/jetbrains-mono\.woff2/)
   })
 
-  it('hold no page that runs a script, posts a form or frames anything', () => {
-    for (const [path, html] of pages(files)) {
+  it('hold no page that runs a script, posts a form or frames anything, but the apps under /app', () => {
+    for (const [path, html] of pages(files).filter(([p]) => !p.startsWith('app/'))) {
       expect(html, path).not.toMatch(/<script\b(?![^>]*type="application\/ld\+json")/i)
       expect(html, path).not.toMatch(/<form\b|<iframe\b|\son[a-z]+=/i)
     }
@@ -224,6 +224,33 @@ describe('what moved, and where an old link goes', () => {
   })
 })
 
+describe('Note at /app/note', () => {
+  const files = buildStaticSite(input())
+
+  it('is the sheet in its browser-only mode, its rules for agents and its three modules', () => {
+    const html = text(files, 'app/note.html')
+    expect(html).toContain('<body data-doc="note" data-rules="/app/note/agents.txt">')
+    expect(html).toContain("import { applyOp, emptyDoc } from '/note-assets/board.mjs'")
+    for (const name of ['board', 'rules', 'local']) expect(text(files, `note-assets/${name}.mjs`).length, name).toBeGreaterThan(100)
+    expect(text(files, 'app/note/agents.txt')).toContain('TODO SHEET · note')
+    expect(text(files, 'apps.html')).toContain('href="/app/note"')
+  })
+
+  it('runs under its own policy: this site’s scripts and its one inline module by hash, no connection anywhere', async () => {
+    const { createHash } = await import('node:crypto')
+    const headers = text(files, '_headers')
+    const block = headers.slice(headers.indexOf('/app/*'))
+    // The site-wide policy is detached first: two policies would both apply, and the site's forbids every script.
+    expect(block).toMatch(/^\/app\/\*\n\s+! Content-Security-Policy\n\s+Content-Security-Policy: /)
+    const inline = /<script type="module">([\s\S]*?)<\/script>/.exec(text(files, 'app/note.html'))![1]
+    expect(block).toContain(`script-src 'self' 'sha256-${createHash('sha256').update(inline).digest('base64')}'`)
+    expect(block).toContain("connect-src 'none'")
+    expect(block).toContain("frame-ancestors 'none'")
+    // The block for everything else still runs nothing.
+    expect(headers.slice(0, headers.indexOf('/app/*'))).toContain("script-src 'none'")
+  })
+})
+
 describe('the apps page', () => {
   const files = buildStaticSite(input())
 
@@ -272,7 +299,8 @@ describe('what a crawler and the host are told', () => {
   })
 
   it('the pages name no cookie and no storage: there is nobody to remember', () => {
-    for (const [path, html] of pages(files)) expect(html, path).not.toMatch(/document\.cookie|localStorage|sessionStorage/)
+    // Note at /app/note keeps its sheet in the reader's browser on purpose; nothing else remembers anything.
+    for (const [path, html] of pages(files).filter(([p]) => !p.startsWith('app/'))) expect(html, path).not.toMatch(/document\.cookie|localStorage|sessionStorage/)
   })
 })
 

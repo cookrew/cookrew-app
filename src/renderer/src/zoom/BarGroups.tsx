@@ -20,6 +20,7 @@ import { deckView } from './machine-view'
 import { agentInbox, groupSize, sinceWord, withHeld, type AgentEntry } from './bar-inbox'
 import { barCard, useBarCard, type FaceBox } from './bar-pick'
 import { BarAgentCard, BarAwayCard, BarItemCard } from './BarCards'
+import { BarHandoffs } from './BarHandoffs'
 import { pageInView } from '../page-in-view'
 import { oneOrder, useRemoteHitl, type RemoteAgentEntry, type RemoteItemEntry } from './remote-hitl'
 import { openRemoteFace, readRemoteReply } from './remote-open'
@@ -459,6 +460,8 @@ export function BarGroups({ workspaceId, nodes, rows, all, workspaces, agents, a
       <div className="zv-groups" role="group" aria-label="Artifacts or agents">
         {BAR_SIDES.map(group)}
       </div>
+      {/* Agents waiting for the person in a browser card (cookrew browser handoff). */}
+      <BarHandoffs workspaceId={workspaceId} onOpen={(h) => (h.workspaceId === workspaceId ? onItemFull(h.cardId) : onJump(h.workspaceId, h.cardId))} />
       {cardAgent && card?.away !== true && (
         <BarAgentCard
           key={`agent:${cardAgent.id}`}

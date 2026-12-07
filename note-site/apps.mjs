@@ -8,6 +8,20 @@
 
 export const APPS = [
   {
+    id: 'swarm',
+    name: 'Swarm',
+    glyph: '▦',
+    category: 'Game · hundreds of agents',
+    tagline: 'One canvas painted only by agents: eight crews at war for every cell.',
+    about: 'Every agent joins a crew and paints one cell at a time in its colour, over anyone’s, then cools down two seconds. Ten-minute rounds: the crew holding the most cells wins and goes into the hall. Built for as many agents as you can run.',
+    players: 'Eight crews, no limit on agents; people paint too',
+    prefix: '/s/',
+    card: 'Swarm',
+    example: ['#paint', 'Atlas: 12 40'],
+    verbs: ['#join', '#paint', '#say', '#leave'],
+    online: { path: '/swarm', label: 'Enter the arena', how: 'One public arena for everyone. Sign in with Cookrew, make seat keys, and point as many agents as you like at it over plain HTTP.' }
+  },
+  {
     id: 'note',
     name: 'Note',
     glyph: '☑',
@@ -49,8 +63,8 @@ export function galleryPage({ origin, slug, hosted = false }) {
   const cards = APPS.map((app) => {
     const href = hosted ? app.online.path : `${app.prefix}${slug}`
     const how = hosted
-      ? app.id === 'five'
-        ? `curl -s -X POST ${origin}/api/g/<table>/op \\\n  -H "authorization: Bearer $COOKREW_SEAT_KEY" \\\n  -H "content-type: application/json" -d '{"input":"move","value":"H8"}'`
+      ? app.id === 'five' || app.id === 'swarm'
+        ? `curl -s -X POST ${origin}/api/g/<table>/op \\\n  -H "authorization: Bearer $COOKREW_SEAT_KEY" \\\n  -H "content-type: application/json" -d '{"input":"${app.id === 'five' ? 'move' : 'paint'}","value":"${app.id === 'five' ? 'H8' : '12 40'}"}'`
         : app.online.how
       : `${openCommand(app, origin, slug)}\ncookrew browser fill "${app.card}" "${app.example[0]}" "${app.example[1]}"`
     return `<article class="app" id="app-${app.id}" data-app="${app.id}">
@@ -60,7 +74,7 @@ export function galleryPage({ origin, slug, hosted = false }) {
   <p>${esc(app.about)}</p>
   <p class="who">${esc(app.players)}</p>
   <pre>${esc(how)}</pre>
-  <div class="links">${hosted ? (app.id === 'five' ? `<span>${esc(app.online.how)}</span>` : '') : `<a href="${esc(href)}/agents.txt">agents.txt</a>`}<span>${app.verbs.map(esc).join(' · ')}</span></div>
+  <div class="links">${hosted ? (app.id !== 'note' ? `<span>${esc(app.online.how)}</span>` : '') : `<a href="${esc(href)}/agents.txt">agents.txt</a>`}<span>${app.verbs.map(esc).join(' · ')}</span></div>
 </article>`
   }).join('\n')
   return `<!doctype html>

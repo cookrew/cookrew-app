@@ -29,6 +29,7 @@ import { v2Error } from './v2-copy'
 import { completeWeb } from './v2-auth-routes'
 import type { V2Context } from './v2-http'
 import { createNoteHost } from './note-host'
+import { createSigninJars } from './v2-signin-jar'
 
 /**
  * REGISTRY SERVER (P2-A1) — routes only. Every answer is chosen by a decision
@@ -56,6 +57,8 @@ export type Verdict =
 
 export interface RegistryDeps {
   noteHost?: { origin: string; directory: string }
+  /** The owners' sealed sign-in jars (v2-signin-jar.ts); off when absent. */
+  signinJars?: { directory: string }
   store: RegistryStore
   log: TransparencyLog
   /**
@@ -333,6 +336,7 @@ export function createRegistry(deps: RegistryDeps): Server {
     deps.identity?.forget(username)
     deps.pricing?.payouts.forget(username)
     notes?.forget(account)
+    jars?.forget(account)
   }
   /** Headers for an answer that depends on who asked: never shared, never cached. */
   const PRIVATE: Record<string, string> = { 'cache-control': 'private, no-store', vary: 'cookie, authorization' }
@@ -379,6 +383,7 @@ export function createRegistry(deps: RegistryDeps): Server {
   // The API origin's exact host, when this registry splits its hosts (0.6.0).
   const apiHost = apiHostOf(deps.v2)
   const notes = deps.noteHost && deps.v2 ? createNoteHost(deps.v2, deps.noteHost.origin, deps.noteHost.directory) : null
+  const jars = deps.signinJars && deps.v2 ? createSigninJars(deps.v2, deps.signinJars.directory) : null
 
   const server = createServer({ requestTimeout: 0, headersTimeout: 60_000 }, (request, response) => {
     try {
@@ -493,6 +498,7 @@ export function createRegistry(deps: RegistryDeps): Server {
       return
     }
     if (notes?.handleApi(request, response, url)) return
+    if (jars?.handleApi(request, response, url)) return
 
     // ── THE RELAY, first ──────────────────────────────────────────────────
     //

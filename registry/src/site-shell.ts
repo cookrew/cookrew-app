@@ -328,7 +328,7 @@ ${main}
 <footer><div class="wrap">
 <nav class="row" aria-label="${tr('Features', '功能')}">${listedFeatures().map((f) => `<a href="${local(`/features/${f.slug}`)}">${esc(f.title)}</a>`).join('')}</nav>
 <nav class="row" aria-label="${tr('Site', '站点')}" style="margin-top:8px"><a href="${local('/#flow')}">${tr('Features', '功能')}</a><a href="${local('/#start')}">${tr('Get started', '开始使用')}</a><a href="${local('/#download')}">${tr('Download', '下载')}</a><a href="${local('/apps')}">${tr('Apps', '应用')}</a><a href="${esc(staticSite.console)}/">${tr('Console', '控制台')}</a><a href="${esc(staticSite.auth)}/account">${tr('Account', '账号')}</a><a href="${GITHUB_REPO}">${tr('Source', '源码')}</a><a href="${GITHUB_REPO}/releases">${tr('Releases', '版本')}</a>${LEGAL_PUBLISHED ? `<a href="/privacy">${tr('Privacy', '隐私（英文）')}</a><a href="/terms">${tr('Terms', '条款（英文）')}</a>` : ''}</nav>
-<p class="meta" style="margin-top:12px">${tr(`Cookrew is open source under the MIT license. This site is static: no script runs on it and nothing here signs you in. Your machines are in the console; your account is at ${esc(new URL(staticSite.auth).host)}.`, `Cookrew 以 MIT 许可开源。本站是静态网站：不运行任何脚本，也不会让你登录。你的机器在控制台里；你的账号在 ${esc(new URL(staticSite.auth).host)}。`)}</p>
+<p class="meta" style="margin-top:12px">${tr(`Cookrew is open source under the MIT license. This site is static and nothing here signs you in. No script runs on it except Note at /app/note, which keeps its sheet in your own browser. Your machines are in the console; your account is at ${esc(new URL(staticSite.auth).host)}.`, `Cookrew 以 MIT 许可开源。本站是静态网站，不会让你登录；除了 /app/note 的 Note（表格只存在你自己的浏览器里），不运行任何脚本。你的机器在控制台里；你的账号在 ${esc(new URL(staticSite.auth).host)}。`)}</p>
 </div></footer>
 </body></html>`
   }

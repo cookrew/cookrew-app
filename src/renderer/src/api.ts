@@ -1,5 +1,6 @@
 import type { HarnessId } from "../../shared/harness-catalog";
 import type { HitlMark } from '../../shared/hitl-book'
+import type { BrowserHandoff, HandBack } from '../../shared/browser-handoff'
 import type { AgentPageRow } from "../../shared/agents-page"
 import type { LaunchSaveResult, LaunchStatus, LaunchValues, LiveValues } from '../../shared/launch-settings'
 import type { MenuAct } from '../../shared/wait-choice'
@@ -577,6 +578,15 @@ export interface CookrewApi {
    * dismissed, a face put off), written to this machine's log. Returns how many.
    */
   hitlMarks?: (marks: HitlMark[]) => Promise<number>;
+  /**
+   * Browser cards agents handed to the person (cookrew browser handoff): the
+   * HITL bar's "needs you in the browser", and the card's hand-back bar.
+   * Optional: an older machine has none, and then there are none.
+   */
+  browserHandoffs?: () => Promise<BrowserHandoff[]>;
+  onBrowserHandoffs?: (cb: (list: BrowserHandoff[]) => void) => () => void;
+  /** The person hands the card back to the agent: done, or declined. */
+  handBack?: (cardId: string, outcome: HandBack) => Promise<{ ok: boolean }>;
   /**
    * Stream a terminal's output. `onHello` (optional) fires once PER ATTACH,
    * before that attach's first byte, with the mirror's geometry: the replay

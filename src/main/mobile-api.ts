@@ -1,3 +1,4 @@
+import type { BrowserHandoff, HandBack } from "../shared/browser-handoff";
 import { HITL_BOOK_TYPES, parseHitlMarks, type BookRow, type HitlMark } from "../shared/hitl-book";
 import { blockAsPaste, createEnterPacing } from "./enter-pacing";
 import { answerMenuRequest, parseMenuRequest } from "./menu-answer";
@@ -356,6 +357,11 @@ export interface MobileApiDeps {
    * and the owner's marks written to the log as rows.
    */
   hitl?: { cutoff: () => number; book: () => { cutoff: number; rows: BookRow[] }; mark: (marks: HitlMark[]) => number };
+  /**
+   * Browser handoffs (browser-handoff.ts): cards agents handed to the person.
+   * The owner's alone: they name cards and end an agent's wait.
+   */
+  handoffs?: { list: () => BrowserHandoff[]; finish: (cardId: string, outcome: HandBack, by: string) => boolean; bus: EventEmitter };
   /** Durable agent roster cache (~/.cookrew/agents.json). */
   agents: AgentRegistry;
   /**
@@ -2054,6 +2060,26 @@ export async function handleMobileApi(
     respondJson(response, 200, deps.hitl.book());
     return true;
   }
+  // Browser handoffs: the list, and the person handing a card back to its agent.
+  if (method === "GET" && p === "/api/browser/handoffs" && deps.handoffs) {
+    if (!ownerPairing) return respondJson(response, 403, { error: "owner-only" }), true;
+    respondJson(response, 200, deps.handoffs.list());
+    return true;
+  }
+  const handbackMatch = p.match(/^\/api\/browser\/([^/]+)\/handback$/);
+  if (handbackMatch && method === "POST" && deps.handoffs) {
+    if (!ownerPairing) return respondJson(response, 403, { error: "owner-only" }), true;
+    const body = await readJson<{ outcome?: unknown }>(request).catch(() => null);
+    const outcome = body?.outcome;
+    if (outcome !== "done" && outcome !== "declined") {
+      respondJson(response, 400, { error: "outcome is done or declined" });
+      return true;
+    }
+    let cardId: string;
+    try { cardId = decodeURIComponent(handbackMatch[1]); } catch { respondJson(response, 400, { error: "bad card" }); return true; }
+    respondJson(response, 200, { ok: deps.handoffs.finish(cardId, outcome, fromAnotherDevice(request) ? "phone" : "console") });
+    return true;
+  }
   if (method === "POST" && p === "/api/hitl/marks" && deps.hitl) {
     const marks = parseHitlMarks(await readJson<unknown>(request).catch(() => null));
     if (!marks) {
@@ -2463,6 +2489,14 @@ export async function handleMobileApi(
       } catch (error) {
         console.error("The HITL book could not be read for a stream:", error);
       }
+    }
+    // Browser handoffs ride the stream to the owner's own devices: the bar's "needs you in the browser".
+    if (deps.handoffs && ownerPairing) {
+      const handoffs = deps.handoffs;
+      send("handoffs", handoffs.list());
+      const onHandoffs = (): void => send("handoffs", handoffs.list());
+      handoffs.bus.on("change", onHandoffs);
+      onClose(() => handoffs.bus.removeListener("change", onHandoffs));
     }
     // WHICH BUILD THIS IS: the page reloads itself when it changes (build-watch.ts).
     if (deps.build) {

@@ -65,6 +65,11 @@ export interface ArtifactMoment {
   readonly title: string
   readonly workspaceId: string
   readonly workspaceName: string
+  /**
+   * An agent asks the person to act in this card (a browser handoff): the
+   * notification says so, urgent as a wait, and opens the card.
+   */
+  readonly asks?: { readonly agent: string; readonly reason: string }
 }
 
 export type MomentNote = AgentMoment | ArtifactMoment
@@ -125,6 +130,7 @@ const counted = (n: number, word: string): string => `${n} ${word}${n === 1 ? ''
 
 function titleOf(m: MomentNote): string {
   if (m.kind !== 'artifact') return m.kind === 'waiting' ? `${m.name} needs you` : `${m.name} replied`
+  if (m.asks) return `${m.asks.agent} needs you: ${m.asks.reason}`
   const name = m.title.trim()
   const words = m.made ? `New ${m.itemKind}` : `${m.itemKind === 'note' ? 'Note' : 'Browser'} changed`
   return name ? `${words}: ${name}` : words
@@ -192,19 +198,20 @@ export function createNotifier(deps: NotifierDeps): {
       const now = deps.now()
       const key = keyOf(m)
       // An artifact changed again under its standing notification: the same news, said once.
-      const standing = m.kind === 'artifact' && open.has(key)
-      told = new Map([...told, [key, { target: targetOf(m), rank: RANK[m.kind], at: now }]])
+      const asking = m.kind === 'artifact' && m.asks !== undefined
+      const standing = m.kind === 'artifact' && !asking && open.has(key)
+      told = new Map([...told, [key, { target: targetOf(m), rank: asking ? RANK.waiting : RANK[m.kind], at: now }]])
       if (standing) return
       recent = new Map([...[...recent].filter(([, at]) => now - at < BURST_WINDOW_MS), [key, now]])
       if (folded.size === 0 && recent.size <= BURST_SIZE) {
         return show({
           key,
           title: titleOf(m),
-          body: m.machine ? `in ${m.workspaceName} on ${m.machine.name}` : `in ${m.workspaceName}`,
+          body: asking ? `Open ${m.kind === 'artifact' ? m.title : ''} in ${m.workspaceName}, then hand it back` : m.machine ? `in ${m.workspaceName} on ${m.machine.name}` : `in ${m.workspaceName}`,
           agentId: m.kind === 'artifact' ? null : m.agentId,
           itemId: m.kind === 'artifact' ? m.itemId : null,
           workspaceId: m.workspaceId,
-          urgent: m.kind === 'waiting'
+          urgent: m.kind === 'waiting' || asking
         })
       }
       // A burst: the single ones come down, and one counts them until the window takes focus.
@@ -213,7 +220,7 @@ export function createNotifier(deps: NotifierDeps): {
       if (count.size === folded.size && open.has(BURST_KEY)) return
       folded = count
       // An artifact joining a burst that stands is counted, and said with the next agent's.
-      if (m.kind === 'artifact' && open.has(BURST_KEY)) return
+      if (m.kind === 'artifact' && !asking && open.has(BURST_KEY)) return
       // Urgent as its most urgent: a burst of replies and artifacts alone is no wait.
       const urgent = [...count].some((counted) => told.get(counted)?.rank === RANK.waiting)
       show({ key: BURST_KEY, title: burstTitle(count), body: 'Open Cookrew to see them in the bar', agentId: null, itemId: null, workspaceId: null, urgent })

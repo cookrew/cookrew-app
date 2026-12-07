@@ -32,7 +32,10 @@
  * Pure: everything it needs is handed in, and it answers a map of path to
  * content. scripts/site-build.mjs reads the release and writes the files.
  */
+import { createHash } from 'node:crypto'
 import { ASSETS } from './assets-bundle'
+import { emptyDoc } from '../../note-site/board.mjs'
+import { agentRules } from '../../note-site/rules.mjs'
 import { FEATURES, GITHUB_REPO, llmsText } from './site-content'
 import { withLang } from './site-lang'
 import { featurePage } from './site-features'
@@ -178,6 +181,27 @@ ${getTheApp()}</div>`
   )
 }
 
+/**
+ * NOTE ON THE SITE (owner 2026-12-07 「直接在cookrew.dev/app/note发布」). The one
+ * place on cookrew.dev where a script runs: the TODO sheet in its browser-only
+ * mode, kept in the reader's own browser (local storage), never sent anywhere.
+ * Its policy is its own, under /app/*: scripts from this site plus the page's
+ * one inline module, pinned by its hash; no connection to any address at all.
+ */
+export const NOTE_APP_PATH = '/app/note'
+export function noteApp(): { page: string; policy: string; rules: string; modules: Record<string, string> } {
+  const page = ASSETS['note-page.html'].body.replace('<body>', `<body data-doc="note" data-rules="${NOTE_APP_PATH}/agents.txt">`)
+  const inline = /<script type="module">([\s\S]*?)<\/script>/.exec(page)?.[1]
+  if (inline === undefined) throw new Error('the Note page has no inline module to pin')
+  const hash = createHash('sha256').update(inline, 'utf8').digest('base64')
+  return {
+    page,
+    policy: `default-src 'none'; script-src 'self' 'sha256-${hash}'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'`,
+    rules: agentRules({ doc: 'note', url: `https://cookrew.dev${NOTE_APP_PATH}`, api: null, card: 'TODO', state: emptyDoc() as unknown as Record<string, unknown> }),
+    modules: { board: ASSETS['note-board.mjs'].body, rules: ASSETS['note-rules.mjs'].body, local: ASSETS['note-local.mjs'].body }
+  }
+}
+
 /** A flat file per page: the host serves `features/canvas.html` at `/features/canvas`. */
 const htmlAt = (path: string): string => (path === '/' ? 'index.html' : `${path.replace(/^\//, '')}.html`)
 
@@ -236,6 +260,12 @@ export function buildStaticSite(input: StaticSiteInput): Map<string, string | Ui
     files.set(`assets/${name}`, bytes)
   }
 
+  // Note at /app/note: its page, its rules for agents, and the three modules it imports from /note-assets/.
+  const note = noteApp()
+  files.set('app/note.html', note.page)
+  files.set('app/note/agents.txt', note.rules)
+  for (const [name, body] of Object.entries(note.modules)) files.set(`note-assets/${name}.mjs`, body)
+
   files.set('robots.txt', robotsTxt())
   files.set('sitemap.xml', sitemapXml())
   files.set('llms.txt', llmsText())
@@ -271,6 +301,11 @@ export function buildStaticSite(input: StaticSiteInput): Map<string, string | Ui
       '',
       '/assets/*',
       '  Cache-Control: public, max-age=31536000, immutable',
+      '',
+      '# The apps under /app run their own page script, and only that: the site-wide policy is detached and replaced.',
+      '/app/*',
+      '  ! Content-Security-Policy',
+      `  Content-Security-Policy: ${note.policy}`,
       ''
     ].join('\n')
   )

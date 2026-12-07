@@ -21,6 +21,8 @@ import { agentRules } from './rules.mjs'
 import { snapshotOf, readSnapshot } from './local.mjs'
 import { applyMove, emptyGame } from './five.mjs'
 import { fiveRules } from './five-rules.mjs'
+import { applySwarm, emptySwarm, swarmView } from './swarm.mjs'
+import { swarmRules } from './swarm-rules.mjs'
 import { galleryPage } from './apps.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -31,7 +33,8 @@ export function createLocalNoteServer({ data, assets = here, browserOnly = false
 const DATA = data
 const PAGE = readFileSync(path.join(assets, 'page.html'), 'utf8').replace('<body>', `<body data-machine="${!browserOnly}" data-cloud="${Boolean(saveCloud)}">`)
 const FIVE_PAGE = readFileSync(path.join(assets, 'five.html'), 'utf8')
-const scripts = new Map(['board.mjs', 'rules.mjs', 'local.mjs', 'five.mjs', 'five-rules.mjs'].map((name) => [name, readFileSync(path.join(assets, name), 'utf8')]))
+const SWARM_PAGE = readFileSync(path.join(assets, 'swarm.html'), 'utf8')
+const scripts = new Map(['board.mjs', 'rules.mjs', 'local.mjs', 'five.mjs', 'five-rules.mjs', 'swarm.mjs', 'swarm-rules.mjs'].map((name) => [name, readFileSync(path.join(assets, name), 'utf8')]))
 /** slug -> document; slug -> open event streams. */
 const docs = new Map()
 const streams = new Map()
@@ -83,24 +86,50 @@ function stream(res, key, state) {
   })
 }
 
-/** FIVE: /g/<table>, its rules, and /api/g/<table>[/stream|/op]. The machine's tables only. */
+/**
+ * THE GAMES: Five at /g/<table>, Swarm at /s/<table>, each with its rules at
+ * <page>/agents.txt and its API at /api/<g|s>/<table>[/stream|/op]. The machine's
+ * tables only. A swarm can take hundreds of commands a second, so its frames go
+ * out at most five a second and its file is written at most once a second.
+ */
+const GAMES = {
+  g: {
+    file: 'five', page: () => FIVE_PAGE, empty: () => emptyGame(), view: (state) => state, batch: 0,
+    apply: (state, op, now) => { const { game, result } = applyMove(state, op, now); return { state: game, result } },
+    rules: (table, host, state) => fiveRules({ table, url: `http://${host}/g/${table}`, api: `http://${host}/api/g/${table}`, card: 'Five', state })
+  },
+  s: {
+    file: 'swarm', page: () => SWARM_PAGE, empty: () => emptySwarm(Date.now()), view: (state) => swarmView(state, Date.now()), batch: 200,
+    apply: applySwarm,
+    rules: (table, host, state) => swarmRules({ table, url: `http://${host}/s/${table}`, api: `http://${host}/api/s/${table}`, card: 'Swarm', state })
+  }
+}
+const pending = new Map()
+/** Run `work` for `key` once within `ms`, the last state winning: a burst of commands costs one frame. */
+function soon(key, ms, work) {
+  if (ms === 0) return work()
+  if (pending.has(key)) return
+  pending.set(key, setTimeout(() => { pending.delete(key); work() }, ms))
+}
+
 async function handleGame(req, res, url) {
   const [, first, second, third, fourth] = url.pathname.split('/')
-  if (first === 'g') {
-    if (!SLUG.test(second ?? '') || url.pathname !== `/g/${second}${third ? `/${third}` : ''}`) return send(res, 404, { ok: false, msg: 'not found' })
-    if (req.method === 'GET' && !third) return send(res, 200, FIVE_PAGE, 'text/html; charset=utf-8')
+  const kind = first === 'api' ? second : first
+  const game = GAMES[kind]
+  if (first !== 'api') {
+    if (!SLUG.test(second ?? '') || url.pathname !== `/${kind}/${second}${third ? `/${third}` : ''}`) return send(res, 404, { ok: false, msg: 'not found' })
+    if (req.method === 'GET' && !third) return send(res, 200, game.page(), 'text/html; charset=utf-8')
     if (req.method === 'GET' && third === 'agents.txt') {
-      const host = req.headers.host ?? 'localhost'
-      return send(res, 200, fiveRules({ table: second, url: `http://${host}/g/${second}`, api: `http://${host}/api/g/${second}`, card: 'Five', state: load(`five/${second}`, emptyGame) }), 'text/plain; charset=utf-8')
+      return send(res, 200, game.rules(second, req.headers.host ?? 'localhost', load(`${game.file}/${second}`, game.empty)), 'text/plain; charset=utf-8')
     }
     return send(res, 404, { ok: false, msg: 'not found' })
   }
   const table = third
   if (!table || !SLUG.test(table)) return send(res, 400, { ok: false, msg: 'bad table name' })
-  if (url.pathname !== `/api/g/${table}${fourth ? `/${fourth}` : ''}`) return send(res, 404, { ok: false, msg: 'not found' })
-  const key = `five/${table}`
-  if (req.method === 'GET' && !fourth) return send(res, 200, load(key, emptyGame))
-  if (req.method === 'GET' && fourth === 'stream') return stream(res, key, load(key, emptyGame))
+  if (url.pathname !== `/api/${kind}/${table}${fourth ? `/${fourth}` : ''}`) return send(res, 404, { ok: false, msg: 'not found' })
+  const key = `${game.file}/${table}`
+  if (req.method === 'GET' && !fourth) return send(res, 200, game.view(load(key, game.empty)))
+  if (req.method === 'GET' && fourth === 'stream') return stream(res, key, game.view(load(key, game.empty)))
   if (req.method === 'POST' && fourth === 'op') {
     let input
     try {
@@ -108,10 +137,10 @@ async function handleGame(req, res, url) {
     } catch {
       return send(res, 400, { ok: false, msg: 'body must be JSON {input, value}' })
     }
-    const { game: next, result } = applyMove(load(key, emptyGame), input, Date.now())
-    save(key, next)
+    const { state: next, result } = game.apply(load(key, game.empty), input, Date.now())
     docs.set(key, next)
-    publish(key, next)
+    soon(`save:${key}`, game.batch ? 1000 : 0, () => save(key, docs.get(key)))
+    soon(`frame:${key}`, game.batch, () => publish(key, game.view(docs.get(key))))
     return send(res, result.ok ? 200 : result.code, result)
   }
   return send(res, 405, { ok: false, msg: 'method not allowed' })
@@ -146,7 +175,7 @@ async function handle(req, res) {
     const pick = url.searchParams.get('ws') ?? 'demo'
     return send(res, 200, galleryPage({ origin: `http://${req.headers.host ?? 'localhost'}`, slug: SLUG.test(pick) ? pick : 'demo' }), 'text/html; charset=utf-8')
   }
-  if (!browserOnly && (first === 'g' || (first === 'api' && slug === 'g'))) return handleGame(req, res, url)
+  if (!browserOnly && (Object.hasOwn(GAMES, first) || (first === 'api' && Object.hasOwn(GAMES, slug ?? '')))) return handleGame(req, res, url)
   if (first === 'd' && slug && SLUG.test(slug)) {
     if (req.method === 'GET' && !tail) return send(res, 200, PAGE, 'text/html; charset=utf-8')
     if (req.method === 'GET' && tail === 'agents.txt' && url.pathname === `/d/${slug}/agents.txt`) {
