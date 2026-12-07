@@ -259,7 +259,9 @@ func TestUseHostBanner(t *testing.T) {
 	r, cancel := runDesk(t, src)
 	defer cancel()
 	r.poll("the banner", func() bool {
-		return r.tt.HasText("Sam’s iPad is controlling Safari, and 1 more") && r.tt.HasText("Keeping this Mac awake while it is watched")
+		// "this Mac" on macOS, the platform's own word elsewhere (the -race run on a Linux host).
+		return r.tt.HasText("Sam’s iPad is controlling Safari, and 1 more") &&
+			r.tt.HasText(machineCopy("Keeping this Mac awake while it is watched", hostPlatformOf(false)))
 	})
 	r.click("Stop")
 	r.poll("stopped", func() bool { return src.saw("stop") })

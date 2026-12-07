@@ -7,6 +7,7 @@ import (
 	"math/rand/v2"
 	"os/exec"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -39,6 +40,13 @@ type tabsCase struct {
 func TestBrowserAddressMatchesRenderer(t *testing.T) {
 	if _, err := exec.LookPath("node"); err != nil {
 		t.Skip("node not found")
+	}
+	// Node before 24 leaves '^' in a path unencoded where the renderer's URL
+	// encodes it: that node is no oracle (CI runs this on Node 24, as the app's).
+	if v, err := exec.Command("node", "-p", "process.versions.node.split('.')[0]").Output(); err != nil {
+		t.Fatalf("node's version: %v", err)
+	} else if major, _ := strconv.Atoi(strings.TrimSpace(string(v))); major < 24 {
+		t.Skipf("node %s is older than 24: its URL is not the renderer's", strings.TrimSpace(string(v)))
 	}
 	r := rand.New(rand.NewPCG(11, 3))
 	var cases []tabsCase

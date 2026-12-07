@@ -81,9 +81,23 @@ func TestParityStops(t *testing.T) {
 	}
 }
 
+// pixelGoldens: the frames are held against the renderer's pictures
+// (parity/ref, taken in Chrome on macOS, where MyGo lays text out with
+// CoreText). Not under the race detector: a -race run is about goroutines,
+// and it is to pass on a Linux host too, where Pango sets the same words a few
+// pixels apart. The parity tests still drive every path and draw every frame
+// there, and writePNG still reads each frame's every pixel, so the detector
+// sees all the memory they touch; only the arithmetic between two finished
+// pictures is left to the plain `go test` run on macOS, which keeps it all.
+const pixelGoldens = !raceOn
+
 // compare is the mean absolute difference per channel and the share of
 // pixels any channel of which is more than 32 apart, with a picture of where.
+// Without pixelGoldens it measures nothing: zero, and no picture.
 func compare(a, b image.Image) (float64, float64, *image.RGBA) {
+	if !pixelGoldens {
+		return 0, 0, nil
+	}
 	r := a.Bounds().Intersect(b.Bounds())
 	diff := image.NewRGBA(r)
 	var sum float64
@@ -116,6 +130,9 @@ func readPNG(path string) (image.Image, error) {
 }
 
 func writePNG(t *testing.T, path string, img image.Image) {
+	if diff, ok := img.(*image.RGBA); ok && diff == nil {
+		return // compare drew no picture (pixelGoldens is off): nothing to write
+	}
 	// parity/out is ignored by git: a fresh worktree has none until a test makes it.
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)

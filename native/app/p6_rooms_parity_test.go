@@ -184,6 +184,9 @@ func p6Placement(t *testing.T, name string, band image.Rectangle) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if !pixelGoldens {
+		return // held against the renderer's macOS picture: the plain run's (compare's rule)
+	}
 	grid, rref := p6InkBox(got, band), p6InkBox(ref, band)
 	off := func(a, b int) bool { return a-b > 1 || b-a > 1 }
 	if off(grid.Min.X, rref.Min.X) || off(grid.Min.Y, rref.Min.Y) || off(grid.Max.X, rref.Max.X) || off(grid.Max.Y, rref.Max.Y) {

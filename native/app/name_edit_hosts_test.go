@@ -73,7 +73,7 @@ func TestNameEditOpenCardIsItsOwnField(t *testing.T) {
 	if r.s.nameEditOf("rr-planner", nameAtCrew).st.Editing {
 		t.Fatal("the crew's name opened too")
 	}
-	r.tt.Key(ui.Super, ui.KeyA)
+	r.tt.Key(ui.Cmd, ui.KeyA)
 	r.tt.Type("Planner Two")
 	r.tt.Key(0, ui.KeyEnter)
 	r.called("rename rr-planner Planner Two")
@@ -131,7 +131,7 @@ func TestNameEditRefusalTakesNoRoom(t *testing.T) {
 	before := under()
 	r.s.startRename("rr-planner", nameAtFull, "Planner")
 	frames(r, 2)
-	r.tt.Key(ui.Super, ui.KeyA)
+	r.tt.Key(ui.Cmd, ui.KeyA)
 	r.tt.Key(0, ui.KeyBackspace)
 	r.s.commitRename("rr-planner", nameAtFull, "Planner", "blur")
 	frames(r, 2)

@@ -83,7 +83,7 @@ func TestBrowserChromeAndTouch(t *testing.T) {
 	// An address typed is resolved before the tab goes there.
 	must(tt.Click("Address: about:blank"))
 	poll("the field", func() bool { _, ok := tt.Find("Address"); return ok })
-	tt.Key(ui.Super, ui.KeyA)
+	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("Example.com/docs")
 	tt.Key(0, ui.KeyEnter)
 	poll("the navigation", patched(2))

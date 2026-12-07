@@ -84,6 +84,7 @@ func TestLiveTerminalSelectsAndCopies(t *testing.T) {
 	if got := tt.Clipboard(); !strings.Contains(got, "SELECT ME FROM THE TERMINA") {
 		t.Fatalf("the drag's end copied %q", got)
 	}
+	macTerminalKeys(t)
 	tt.SetClipboard("")
 	tt.Key(ui.Super, ui.KeyC)
 	tt.Frame()
