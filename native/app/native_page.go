@@ -30,9 +30,16 @@ import (
 // sets Store.Native; the console and the phone have none.
 type NativePages interface {
 	// Show draws card's page w×h in its web view, as rounded as radius, with
-	// over painted on top. False while it cannot (being made, first load, no
-	// web view here): nothing is drawn and the caller shows the cast.
-	Show(c *ui.Context, card NativeCard, w, h, radius float32, over func()) bool
+	// over painted on top, and says true whenever something was drawn. A card
+	// of this machine is never the cast (owner 12-07: 「desktop始终使用webview渲染，
+	// 不走回退」): while its view is being made a still of it or the loading
+	// sheet is drawn, while it loads the view itself, and under a sheet a
+	// picture of it (frozen). False only when there is no web view to reach for
+	// it (none here, the window closed).
+	Show(c *ui.Context, card NativeCard, w, h, radius float32, frozen bool, over func()) bool
+	// Failed is why the card's page could not load, "" while it loads or
+	// loaded: said over the view.
+	Failed(card string) string
 	// Targets is where the card's page lays out each target now, in its
 	// viewport's points, and that viewport's size; empty while not known.
 	// A target is "line:<id>" (the board's row of that data-line) or a
@@ -96,9 +103,6 @@ func (s *Store) nativeFor(v *castView) func(c *ui.Context, k Ink, w, h float32) 
 		return nil
 	}
 	return func(c *ui.Context, k Ink, w, h float32) bool {
-		if s.nativeHeld {
-			return false // a sheet stands over the stage: the cast, and no web view to take its wheel (native_held.go)
-		}
 		card := s.itemCard(v.id)
 		if card == nil || card.Kind != "browser" || v.device != nil {
 			return false
@@ -107,14 +111,76 @@ func (s *Store) nativeFor(v *castView) func(c *ui.Context, k Ink, w, h float32) 
 		if v.tab != "" && v.tab != tab.ID || !nativeURL(tab.URL) {
 			return false
 		}
-		id, tabID := card.ID, tab.ID
-		nc := NativeCard{ID: id, URL: tab.URL, Cookies: cookies, Navigated: func(to string) {
-			if now := s.itemCard(id); now != nil && nativeURL(to) {
-				s.patchBrowser(id, navigatePatch(*now, tabID, to))
+		nc := s.nativeCardOf(card.ID, tab, cookies)
+		frozen := s.nativeHeld // a sheet over the stage: never the cast, a picture of the view (native_held.go)
+		if s.Native.Show(c, nc, w, h, k.R(10), frozen, func() { s.drawNativeCursors(c, card.ID, w, h) }) {
+			if why := s.Native.Failed(card.ID); why != "" {
+				nativeFailedLine(c, k, why, w, h)
 			}
-		}}
-		return s.Native.Show(c, nc, w, h, k.R(10), func() { s.drawNativeCursors(c, id, w, h) })
+			return true
+		}
+		nativeLoading(c, k, w, h)
+		return true
 	}
+}
+
+// nativeCardOf is what a card's web view needs for its tab: the page, the
+// logins, and the card following a link the person clicked in it.
+func (s *Store) nativeCardOf(id string, tab CardTab, cookies source.CardCookies) NativeCard {
+	tabID := tab.ID
+	return NativeCard{ID: id, URL: tab.URL, Cookies: cookies, Navigated: func(to string) {
+		if now := s.itemCard(id); now != nil && nativeURL(to) {
+			s.patchBrowser(id, navigatePatch(*now, tabID, to))
+		}
+	}}
+}
+
+// showNative draws nc's page w×h in its web view, the agents' cursors over it.
+// frozen: a sheet over the stage gets a picture, not a live view.
+func (s *Store) showNative(c *ui.Context, k Ink, nc NativeCard, w, h float32, frozen bool) bool {
+	id := nc.ID
+	return s.Native.Show(c, nc, w, h, k.R(10), frozen, func() { s.drawNativeCursors(c, id, w, h) })
+}
+
+// railNative draws a pinned browser in a web view of its own: every pinned
+// page live at once on a Mac. False where it cannot (no web view here, a page
+// the web view does not show): the rail shows its thumb.
+func (s *Store) railNative(c *ui.Context, k Ink, card *Card, w, h float32) bool {
+	cookies, ok := s.src.(source.CardCookies)
+	if s.Native == nil || !ok || card.Kind != "browser" {
+		return false
+	}
+	tab := activeBrowserTab(*card)
+	if !nativeURL(tab.URL) {
+		return false
+	}
+	return s.showNative(c, k, s.nativeCardOf(card.ID, tab, cookies), w, h, s.nativeHeld)
+}
+
+// nativeLoading is a card's page before its web view draws one frame: the
+// browser's mark, as the cast's own waiting sheet (cast.go · no picture yet).
+func nativeLoading(c *ui.Context, k Ink, w, h float32) {
+	ui.Box(c).Size(w, h).Radius(k.R(10)).Background(p6PhosBg).Clip().Children(func() {
+		ui.Column(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).AlignItems(ui.Center).Justify(ui.Center).Gap(8).Children(func() {
+			ui.Box(c).Size(28, 28).Opacity(0.7).Children(func() {
+				At(k.CrGlyph(c, "browser", k.Muted, 14), 0, 5)
+			})
+			ui.Text(c, Caps(p6StatusText["connecting"])).Font(Mono).FontSize(10).LetterSpacing(1).TextColor(k.InkSoft).NoWrap()
+		})
+	})
+}
+
+// nativeFailedLine says over the page why it could not load (a dead board
+// port, a site that refused): the page stays the view's, the line is a note.
+func nativeFailedLine(c *ui.Context, k Ink, why string, w, h float32) {
+	_ = h
+	if len(why) > 90 {
+		why = why[:89] + "…"
+	}
+	ui.Box(c).Absolute().Left(10).Bottom(10).MaxWidth(w-20).Padding(6, 9).Radius(k.R(7)).
+		Background(withAlpha(ui.RGB(0x20, 0x14, 0x0a), 0.88)).Children(func() {
+		ui.Text(c, Caps("page did not load · "+why)).Font(Mono).FontSize(10).TextColor(ui.RGB(0xff, 0xd9, 0xb3)).NoWrap()
+	})
 }
 
 // nativeKey is how the web view is asked for the row a cursor is on: a hold's

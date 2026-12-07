@@ -226,55 +226,53 @@ func TestPinnedNoteShowsInTheRail(t *testing.T) {
 	}
 }
 
-// The rail's layout: one live page at a time. The first pinned browser (or the one tapped live) takes what is
-// left at the foot; the other cards stack over it, a note 220 tall, another browser as its thumb; notes alone
-// share the rail evenly.
-func TestRailSectionsLayOut(t *testing.T) {
+// The rail's layout: every pinned card in a two-column grid of equal cells, in
+// the canvas's order until the owner moves one; a narrow rail takes one column,
+// and one card the whole rail.
+func TestRailGridLaysOut(t *testing.T) {
 	s, _, _, cancel := deepStore(t)
 	defer cancel()
 	pinCard(t, s, "rr-screen")
 	pinCard(t, s, "rr-browser")
 	pinCard(t, s, "rr-note")
-	cards := s.pinnedCards()
+	cards := s.railCards()
 	if len(cards) != 3 {
 		t.Fatalf("pinned %d of 3 (notes are pinned too): %v", len(cards), cards)
 	}
-	secs := railSections(cards, "", 900)
-	live := secs[len(secs)-1]
-	if !live.live || live.card.ID != cards[firstBrowser(cards)].ID {
-		t.Fatalf("the live section is %+v", live)
+	cols := railCols(len(cards), 560, deskRail.gutter())
+	if cols != 2 {
+		t.Fatalf("a 560 rail takes %d columns", cols)
 	}
-	top := float32(0)
-	for _, sec := range secs[:len(secs)-1] {
-		if sec.live || sec.top != top {
-			t.Errorf("a stacked section %s at %v, want %v, live %v", sec.card.ID, sec.top, top, sec.live)
+	cells := railGrid(cards, cols, 560, 900)
+	want := []railCell{
+		{x: 0, y: 0, w: 280, h: 450, col: 0, row: 0},
+		{x: 280, y: 0, w: 280, h: 450, col: 1, row: 0},
+		{x: 0, y: 450, w: 280, h: 450, col: 0, row: 1},
+	}
+	for i, c := range cells {
+		w := want[i]
+		if c.card != cards[i] || c.x != w.x || c.y != w.y || c.w != w.w || c.h != w.h || c.col != w.col || c.row != w.row {
+			t.Errorf("cell %d is %+v, want %+v of %s", i, c, w, cards[i].ID)
 		}
-		want := float32(railBrowserStackH)
-		if sec.card.Kind == "note" {
-			want = railNoteH
-		}
-		if sec.h != want {
-			t.Errorf("%s is %v tall, want %v", sec.card.ID, sec.h, want)
-		}
-		top += sec.h
 	}
-	if live.top != top || live.top+live.h != 900 {
-		t.Errorf("the live page from %v for %v, want from %v to 900", live.top, live.h, top)
+	if got := railCols(3, 2*(deskRail.gutter()+railBodyMinW)-1, deskRail.gutter()); got != 1 {
+		t.Errorf("a narrow rail takes %d columns", got)
 	}
-	// A browser tapped in the rail goes live, the canvas's order untouched.
-	other := "rr-screen"
-	if live.card.ID == other {
-		other = "rr-browser"
+	if got := railCols(1, 900, deskRail.gutter()); got != 1 {
+		t.Errorf("one card takes %d columns", got)
 	}
-	secs = railSections(cards, other, 900)
-	if got := secs[len(secs)-1]; got.card.ID != other || !got.live {
-		t.Errorf("the tapped browser is not live: %+v", got)
+	if one := railGrid(cards[:1], 1, 560, 900); len(one) != 1 || one[0].w != 560 || one[0].h != 900 {
+		t.Errorf("one card: %+v", one)
 	}
-	// Notes alone share it evenly.
-	only := []*Card{s.itemCard("rr-note"), s.itemCard("rr-note")}
-	secs = railSections(only, "", 900)
-	if len(secs) != 2 || secs[0].h != 450 || secs[1].top != 450 || secs[0].live {
-		t.Errorf("notes alone: %+v", secs)
+	// The front browser is the one tapped live, else the first in the rail's order.
+	if got := railFrontID(cards, ""); got != "rr-browser" {
+		t.Errorf("the first browser in order is %q", got)
+	}
+	if got := railFrontID(cards, "rr-screen"); got != "rr-screen" {
+		t.Errorf("the tapped browser is not the front: %q", got)
+	}
+	if got := railFrontID(cards, "rr-note"); got != "rr-browser" {
+		t.Errorf("a note took the cast: %q", got)
 	}
 }
 

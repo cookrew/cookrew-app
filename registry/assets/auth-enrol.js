@@ -166,5 +166,23 @@
     }
   }
 
-  window.cookrewAuthEnrol = Object.freeze({ start, notConfirmed, makePasskey, nameGuess })
+  /** The passkey just made in a set-up, asked for once (auth.js · setupProve). {credential} or {error}. */
+  async function usePasskey(o) {
+    try {
+      const credential = await navigator.credentials.get({
+        publicKey: {
+          challenge: unb64u(o.challenge),
+          rpId: o.rpId,
+          timeout: o.timeout,
+          userVerification: o.userVerification,
+          allowCredentials: (o.allowCredentials || []).map((c) => ({ type: 'public-key', id: unb64u(c.id) }))
+        }
+      })
+      return credential ? { credential: window.cookrewAuthKit.wireAssertion(credential) } : { error: 'The passkey was not used. Try again.' }
+    } catch {
+      return { error: 'The passkey was not used. Try again.' }
+    }
+  }
+
+  window.cookrewAuthEnrol = Object.freeze({ start, notConfirmed, makePasskey, usePasskey, nameGuess })
 })()

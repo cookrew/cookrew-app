@@ -121,6 +121,7 @@ h2{font:600 30px/1.14 var(--font-serif);letter-spacing:-.01em;margin:0 0 8px}
 .qr{display:block;width:200px;height:200px;margin:4px auto 12px;border-radius:8px}
 .rung{display:grid;grid-template-columns:auto 1fr auto;gap:13px;align-items:center;width:100%;text-align:left;padding:12px 14px;border:1px solid var(--line-soft);border-radius:12px;background:var(--cream-hi);color:var(--ink);font:inherit;cursor:pointer}
 .rung:hover{border-color:var(--ink);background:var(--amber-soft)}
+.rung.best{border-color:var(--ink)}
 .rung b{display:block;font-weight:600;font-size:14.5px;line-height:1.3}.rung small{color:var(--muted);font-size:12.5px}
 .rung .ico{width:36px;height:36px;border-radius:9px}.rung>svg{width:16px;height:16px;color:var(--muted)}
 .match{font:700 68px/1 var(--font-mono);letter-spacing:.2em;padding-left:.2em;text-align:center;margin:6px 0 8px}

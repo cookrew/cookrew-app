@@ -155,8 +155,14 @@ export interface Pending {
    * authenticator, and no session is issued until it does. `by` is the factor
    * set up on this pending; `codes` is true once fresh recovery codes were
    * handed back for the person to save. Only then may the sign-in finish.
+   *
+   * A PASSKEY IS USED ONCE BEFORE THE SIGN-IN ENDS (owner 2026-12-07): made
+   * now, it is asked for at once ("prove it is you"), so a passkey saved to a
+   * place this browser cannot reach is found out here and not at the next
+   * sign-in. `credentialId` is the one made; `proved` that it answered. An
+   * authenticator proved itself already: its first code confirmed it.
    */
-  setup?: { by?: 'passkey' | 'totp'; codes?: boolean }
+  setup?: { by?: 'passkey' | 'totp'; codes?: boolean; credentialId?: string; proved?: boolean }
 }
 
 /** What answering an approval came to. */
@@ -284,11 +290,20 @@ export class PendingSignIns {
     return { ok: true, pending: next }
   }
 
-  /** A second step was set up on this setup pending. */
-  setUp(id: string, by: 'passkey' | 'totp'): Pending | null {
+  /** A second step was set up on this setup pending; a passkey names its credential, to be used once. */
+  setUp(id: string, by: 'passkey' | 'totp', credentialId?: string): Pending | null {
     const held = this.get(id)
     if (held === null || held.setup === undefined) return null
-    const next: Pending = { ...held, setup: { ...held.setup, by } }
+    const next: Pending = { ...held, setup: { ...held.setup, by, ...(credentialId === undefined ? {} : { credentialId }), proved: by === 'totp' } }
+    this.pendings.set(id, next)
+    return next
+  }
+
+  /** The passkey set up on this pending answered once. */
+  proveSetup(id: string): Pending | null {
+    const held = this.get(id)
+    if (held === null || held.setup?.by !== 'passkey') return null
+    const next: Pending = { ...held, setup: { ...held.setup, proved: true } }
     this.pendings.set(id, next)
     return next
   }

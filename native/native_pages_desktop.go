@@ -98,10 +98,11 @@ type viewHooks struct {
 	went     func(url string)
 	loaded   func()
 	procGone func()
+	failed   func(reason string)
 }
 
 func newNativeSet(ctx context.Context, current func() nativeHost) *nativeSet {
-	n := &nativeSet{ctx: ctx, current: current, pages: map[string]*nativePage{}, asks: map[string]*nativeMeasure{}, held: map[string]string{}}
+	n := &nativeSet{ctx: ctx, current: current, pages: map[string]*nativePage{}, asks: map[string]*nativeMeasure{}, held: map[string]string{}, stills: map[string]nativeStill{}}
 	go n.measureLoop()
 	return n
 }
@@ -111,6 +112,7 @@ type nativeSet struct {
 	current func() nativeHost
 	on      nativeHost             // the window the views in pages were made in (UI thread)
 	pages   map[string]*nativePage // UI thread only
+	stills  map[string]nativeStill // the last picture of each card's view, by card (UI thread; native_always.go)
 
 	mu   sync.Mutex
 	asks map[string]*nativeMeasure // where the rows are, by card (measureLoop)
@@ -129,6 +131,10 @@ type nativePage struct {
 	follow  func(string)
 	userNav time.Time // when the person last started a navigation in it
 	dropped bool
+	failed  string // why its page could not load; "" while it loads or loaded (native_always.go)
+	// A sheet over the stage (native_always.go · frozen): since when, and a picture being taken.
+	frozenSince time.Time
+	capturing   bool
 
 	mu     sync.Mutex
 	synced map[string]string // cookie key → value both engines had at the last sync
@@ -167,7 +173,7 @@ func (n *nativeSet) update(fn func()) {
 }
 
 // Show is on the UI thread.
-func (n *nativeSet) Show(c *ui.Context, card app.NativeCard, w, h, radius float32, over func()) bool {
+func (n *nativeSet) Show(c *ui.Context, card app.NativeCard, w, h, radius float32, frozen bool, over func()) bool {
 	host := n.current()
 	if host == nil {
 		return false
@@ -193,18 +199,20 @@ func (n *nativeSet) Show(c *ui.Context, card app.NativeCard, w, h, radius float3
 			n.keepAtMost(nativeKeep)
 			go n.make(p, host, card.URL)
 		}
-		return false
+		// Its view is being made: the card's last picture of it, else the app's loading sheet (never the cast).
+		return n.drawStill(c, card.ID, w, h, radius, over)
 	}
 	if card.URL != p.want {
 		// The card went elsewhere (the agent, the address bar, a tab): its
 		// Chrome's logins first, then the page.
-		p.want = card.URL
+		p.want, p.failed = card.URL, ""
 		n.syncHeld(p)
 		go n.load(p, card.URL)
 	}
-	if !p.ready {
-		return false
+	if n.frozenOut(p, frozen) {
+		return n.drawStill(c, card.ID, w, h, radius, over)
 	}
+	// Loaded or loading: the web view itself, which paints the page as it comes.
 	p.view.Element(c).Size(w, h).Radius(radius).Children(over)
 	return true
 }
@@ -266,13 +274,15 @@ func (n *nativeSet) make(p *nativePage, host nativeHost, url string) {
 				n.update(func() { p.userNav = time.Now() })
 			}
 		},
-		went:   func(to string) { n.update(func() { n.navigated(p, to) }) },
+		went:   func(to string) { n.update(func() { p.failed = ""; n.navigated(p, to) }) },
+		failed: func(reason string) { n.update(func() { p.failed = reason }) },
 		loaded: func() { n.saveSoon(p, view) },
 		// Its page is gone: the card shows the cast again, and the next sight makes a new one.
 		procGone: func() { n.update(func() { n.drop(p) }) },
 	})
 	if err := view.LoadURL(url); err != nil {
 		log.Printf("cookrew: card %s web view could not load: %v", p.card, err)
+		n.update(func() { p.failed = err.Error() })
 	}
 	n.update(func() {
 		// Made in a window that has gone since, or for a card let go meanwhile: never shown.
@@ -625,6 +635,12 @@ func (v *mygoView) Listen(h viewHooks) {
 	page.OnDidNavigate(h.went)
 	page.OnDidFinishLoad(h.loaded)
 	page.OnRenderProcessGone(func(string) { h.procGone() })
+	page.OnDidFailLoad(func(e *mygo.LoadError) {
+		// A navigation cut short by the next one (NSURLErrorCancelled) is no failure.
+		if h.failed != nil && e != nil && e.Code != -999 {
+			h.failed(e.Description)
+		}
+	})
 }
 
 // toMygoCookie is a card cookie as the web view's session takes it.

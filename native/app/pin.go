@@ -16,13 +16,6 @@ const (
 	pinSize = 22
 	// pinTapMin is a pin's press target where a finger presses it (a phone): 44 pt.
 	pinTapMin = 44
-
-	// railNoteH is a pinned note's height in a rail it shares with a live page.
-	railNoteH = 220
-	// railBrowserStackH is a browser waiting its turn: its head over its 108 thumb, 8 above and below.
-	railBrowserStackH = 40 + 108 + 16
-	// railLiveMin is the share of the rail the live page keeps however many cards stack over it.
-	railLiveMin = 0.4
 )
 
 // setPinned pins card id into the Agents view's rail, or takes it out.
@@ -114,63 +107,4 @@ func pinGlyph(c *ui.Context, k Ink, col ui.Color, size float32, filled bool) ui.
 		needle.MoveTo(at(8, 9.5)).LineTo(at(8, 15))
 		p.StrokePath(needle, needleWidth*u, col)
 	})
-}
-
-// firstBrowser is the index of the first browser among cards, -1 for none.
-func firstBrowser(cards []*Card) int {
-	for i, c := range cards {
-		if c.Kind == "browser" {
-			return i
-		}
-	}
-	return -1
-}
-
-// railSections lays the pinned cards down a rail h tall. The app holds one live page at a time (cast.go ·
-// s.cast), so one browser is live: front, when it is a pinned browser (tapped live in the rail), else the
-// first pinned one. It takes what is left at the foot; the other cards stack over it in the canvas's order,
-// a note railNoteH tall and a browser as its thumb, squeezed alike when they would leave the live page less
-// than railLiveMin of the rail. With no browser pinned, the notes share the rail evenly.
-func railSections(cards []*Card, front string, h float32) []railSection {
-	if len(cards) == 0 {
-		return nil
-	}
-	live := -1
-	for i, c := range cards {
-		if c.Kind == "browser" && c.ID == front {
-			live = i
-		}
-	}
-	if live < 0 {
-		live = firstBrowser(cards)
-	}
-	out := make([]railSection, 0, len(cards))
-	if live < 0 {
-		each := h / float32(len(cards))
-		for i, c := range cards {
-			out = append(out, railSection{card: c, top: each * float32(i), h: each})
-		}
-		return out
-	}
-	top := float32(0)
-	for i, c := range cards {
-		if i == live {
-			continue
-		}
-		sh := float32(railBrowserStackH)
-		if c.Kind == "note" {
-			sh = railNoteH
-		}
-		out = append(out, railSection{card: c, top: top, h: sh})
-		top += sh
-	}
-	if most := h * (1 - railLiveMin); top > most {
-		scale, at := most/top, float32(0)
-		for i := range out {
-			out[i].top, out[i].h = at, out[i].h*scale
-			at += out[i].h
-		}
-		top = most
-	}
-	return append(out, railSection{card: cards[live], top: top, h: h - top, live: true})
 }

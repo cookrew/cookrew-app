@@ -36,6 +36,7 @@ import { ASSETS } from './assets-bundle'
 import { FEATURES, GITHUB_REPO, llmsText } from './site-content'
 import { withLang } from './site-lang'
 import { featurePage } from './site-features'
+import { appsPage } from './site-apps'
 import { staticHomePage } from './site-home'
 import { privacyPage, termsPage } from './site-legal'
 import { LEGAL_PUBLISHED } from './site-legal-entity'
@@ -200,6 +201,7 @@ export function buildStaticSite(input: StaticSiteInput): Map<string, string | Ui
       const at = (path: string): string => (lang === 'en' ? htmlAt(path) : path === '/' ? 'zh/index.html' : `zh/${htmlAt(path)}`)
       withLang(lang, () => {
         put(at('/'), staticHomePage({ release, commits: believedCommits(input.commits), console }))
+        put(at('/apps'), appsPage())
         for (const feature of FEATURES) {
           const rendered = featurePage(feature.slug)
           if (rendered) put(at(`/features/${feature.slug}`), rendered)

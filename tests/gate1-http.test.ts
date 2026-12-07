@@ -136,11 +136,60 @@ describe('a new account', () => {
     const options = await call('POST', `/v2/sessions/${pending}/setup/passkey/options`, {})
     expect(options.status).toBe(200)
     expect((options.body.authenticatorSelection as { userVerification: string }).userVerification).toBe('required')
-    const credential = makeCredential({ pair: ed25519(), credentialId: randomBytes(16), challenge: String(options.body.challenge), origin: site.origin, rpId: site.rpId })
+    const pair = ed25519()
+    const credentialId = randomBytes(16)
+    const credential = makeCredential({ pair, credentialId, challenge: String(options.body.challenge), origin: site.origin, rpId: site.rpId })
     const added = await call('POST', `/v2/sessions/${pending}/setup/passkey`, { name: 'Touch ID', credential })
     expect(added.status).toBe(201)
     expect(added.body.setUp).toBe('passkey')
+    expect(added.body.prove).toBe(true)
+    // Used once before the sign-in ends (owner 2026-12-07): not finished before.
+    const early = await call('POST', `/v2/sessions/${pending}/setup/finish`, { saved: true })
+    expect(early.status).toBe(400)
+    expect(early.body.error).toBe('setup_unproved')
+    // Only the passkey just made: another key of the person's is not this proof.
+    const other = ed25519()
+    const otherId = randomBytes(16)
+    const prove = await call('POST', `/v2/sessions/${pending}/setup/prove/options`, {})
+    expect(prove.status).toBe(200)
+    expect((prove.body.allowCredentials as { id: string }[]).length).toBe(1)
+    const wrong = getAssertion({ pair: other, credentialId: otherId, challenge: String(prove.body.challenge), origin: site.origin, rpId: site.rpId, flags: GET_FLAGS_VERIFIED })
+    expect((await call('POST', `/v2/sessions/${pending}/setup/prove`, { credential: wrong })).status).toBe(401)
+    const again = await call('POST', `/v2/sessions/${pending}/setup/prove/options`, {})
+    const asserted = getAssertion({ pair, credentialId, challenge: String(again.body.challenge), origin: site.origin, rpId: site.rpId, flags: GET_FLAGS_VERIFIED })
+    const proved = await call('POST', `/v2/sessions/${pending}/setup/prove`, { credential: asserted })
+    expect(proved.status).toBe(200)
+    expect(proved.body.proved).toBe(true)
+    // "Later" is over once something was added: it finishes with that.
+    expect((await call('POST', `/v2/sessions/${pending}/setup/later`, {})).status).toBe(409)
     expect((await call('POST', `/v2/sessions/${pending}/setup/finish`, { saved: true })).status).toBe(201)
+  })
+
+  it('an authenticator needs no second proof: its first code was one', async () => {
+    const username = `tp${++minted}`
+    const claimed = await call('POST', '/v2/accounts', { username, password: PASSWORD, device: wire(device()) })
+    const pending = String(claimed.body.pending)
+    const started = await call('POST', `/v2/sessions/${pending}/setup/totp`, {})
+    const confirmed = await call('POST', `/v2/sessions/${pending}/setup/totp/confirm`, { code: codeNow(String(started.body.secret), clock) })
+    expect(confirmed.body.prove).toBeUndefined()
+    expect((await call('POST', `/v2/sessions/${pending}/setup/prove/options`, {})).status).toBe(400)
+    expect((await call('POST', `/v2/sessions/${pending}/setup/finish`, { saved: true })).status).toBe(201)
+  })
+
+  it('may be told "remind me next time": signed in, and asked again at the next sign-in', async () => {
+    const username = `later${++minted}`
+    const desk = device()
+    const claimed = await call('POST', '/v2/accounts', { username, password: PASSWORD, device: wire(desk) })
+    const later = await call('POST', `/v2/sessions/${String(claimed.body.pending)}/setup/later`, {})
+    expect(later.status).toBe(201)
+    expect((await call('GET', '/v2/me', undefined, String(later.body.token))).status).toBe(200)
+    // The pending is spent: a second "later" on it is nothing.
+    expect((await call('POST', `/v2/sessions/${String(claimed.body.pending)}/setup/later`, {})).status).toBe(410)
+    // The next sign-in asks again: no session until a second step, or another "later".
+    const next = await call('POST', '/v2/sessions', { username, password: PASSWORD, device: wire(desk) })
+    expect(next.status).toBe(403)
+    expect(next.body.error).toBe('second_step_setup')
+    expect(next.body.token).toBeUndefined()
   })
 })
 

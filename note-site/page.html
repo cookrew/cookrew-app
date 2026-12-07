@@ -171,6 +171,7 @@ input.cmd::placeholder{color:var(--dim)}
       <div class="host"><span class="live" id="live">Local</span> <span class="doc" id="docname"></span></div>
     </div>
     <nav class="tools" aria-label="Board tools">
+      <a class="tool" id="apps" href="/apps" title="Other apps the crew can use together" hidden>Apps</a>
       <a class="tool" id="json" href="#" title="The whole sheet as JSON">JSON</a>
       <a class="tool" id="rules" href="#" title="The sheet's rules for agents, as plain text">Rules</a>
       <a class="tool" href="#ax" title="The command grammar agents use">For agents</a>
@@ -260,6 +261,8 @@ const snapshotText = (items) => items.map(({ text, status, result }) =>
 $('docname').textContent = doc
 $('json').href = machineBoard ? api : '#ax-state'
 $('rules').href = `/d/${doc}/agents.txt`
+// The apps live beside the machine's own sheet; a browser-only copy has none.
+if (machineBoard) Object.assign($('apps'), { href: `/apps?ws=${doc}`, hidden: false })
 const alt = document.createElement('link')
 alt.rel = 'alternate'
 alt.type = 'text/plain'
@@ -458,7 +461,7 @@ if (cloudEnabled) {
       sessionStorage.removeItem(handoffKey)
       const response = await fetch('/api/note-session', { method: 'POST', redirect: 'error', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: newRecord, verifier }) })
       if (!response.ok) throw new Error()
-      if (/^(\/|\/d\/[a-z0-9][a-z0-9-]{0,63}|\/saved\/[A-Za-z0-9_-]{43})$/.test(back) && back !== location.pathname) location.replace(back)
+      if (/^(\/|\/d\/[a-z0-9][a-z0-9-]{0,63}|\/saved\/[A-Za-z0-9_-]{43}|\/five|\/g\/[a-z0-9]{12})$/.test(back) && back !== location.pathname) location.replace(back)
       $('local-note').textContent = 'Signed in. Your local draft has not been uploaded.'
     } catch { $('local-note').textContent = 'Sign-in could not finish. Your local draft is unchanged.' }
   }

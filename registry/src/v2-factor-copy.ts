@@ -40,6 +40,10 @@ export type FactorError =
   | 'second_step_elsewhere'
   /** A set-up pending asked to finish before its factor and its codes. */
   | 'setup_unfinished'
+  /** A passkey set up in this sign-in has not been used once yet. */
+  | 'setup_unproved'
+  /** "Remind me next time" after a second step was already added: finish instead. */
+  | 'setup_started'
   /** A sensitive act more than five minutes after the last verification. */
   | 'step_up_fresh'
 
@@ -50,6 +54,8 @@ const SENTENCES: Record<FactorError, string> = {
   second_step_elsewhere:
     'This account has no second step yet, and one can only be added from a device already signed in to it. Open auth.cookrew.dev/account there, add a passkey or an authenticator under Security, then sign in here.',
   setup_unfinished: 'Set up a passkey or an authenticator and save your recovery codes first.',
+  setup_unproved: 'Use the passkey you just made once, to show it works here.',
+  setup_started: 'A second step is already set up in this sign-in. Finish with it.',
   step_up_fresh: 'It has been more than five minutes since you last proved it is you. Prove it again to do this.',
   password_change_required:
     'Somebody said a sign-in was not them, so this password is locked out until you change it. Change it on a device you are still signed in on.',

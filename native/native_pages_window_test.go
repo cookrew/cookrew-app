@@ -184,10 +184,13 @@ func (r *windowRig) switchTo(h *fakeHost) {
 	}
 }
 
-func (r *windowRig) show() bool {
+func (r *windowRig) show() bool { return r.showFrozen(false) }
+
+// showFrozen draws the card under a sheet (frozen: a picture of its view, never the cast).
+func (r *windowRig) showFrozen(frozen bool) bool {
 	shown := false
 	ui.Render(func(c *ui.Context) {
-		shown = r.set.Show(c, app.NativeCard{ID: "c1", URL: "https://example.com/", Cookies: r.chrome}, 400, 300, 8, func() {})
+		shown = r.set.Show(c, app.NativeCard{ID: "c1", URL: "https://example.com/", Cookies: r.chrome}, 400, 300, 8, frozen, func() {})
 	}, 400, 300, 1)
 	return shown
 }
@@ -204,7 +207,7 @@ func (r *windowRig) ready(t *testing.T, v *fakeView) {
 func TestAWindowSwitchNeverUsesTheOldWindowsWebView(t *testing.T) {
 	r, a := newWindowRig(t)
 	if r.show() {
-		t.Fatal("shown before a web view was made")
+		t.Fatal("drawn before a web view was made: this app draws its loading sheet then")
 	}
 	r.q.drainUntil(t, "the view made in A", func() bool { p := r.set.pages["c1"]; return p != nil && p.view != nil })
 	oldView := a.made()[0]
@@ -220,7 +223,7 @@ func TestAWindowSwitchNeverUsesTheOldWindowsWebView(t *testing.T) {
 	beforeA := a.updateCount()
 	shownBefore := oldView.timesShown()
 	if r.show() {
-		t.Fatal("shown in the new window before its own web view loaded (the cast shows meanwhile)")
+		t.Fatal("drawn in the new window before its own web view was made (the loading sheet shows meanwhile)")
 	}
 	if oldView.timesShown() != shownBefore {
 		t.Fatal("the closed window's web view was drawn after the switch")
@@ -317,4 +320,84 @@ func TestAWindowReplacedWithNoCardShownStillLetsGoOfItsViews(t *testing.T) {
 	if len(a.made()) != 1 {
 		t.Fatal("made again in the old window")
 	}
+}
+
+// Owner 12-07: 「desktop始终使用webview渲染，不走回退」. A card whose page the web
+// view can show is drawn by the view from its first frame, loading included;
+// the cast is never drawn for it.
+func TestACardIsDrawnByItsViewWhileThePageLoads(t *testing.T) {
+	r, a := newWindowRig(t)
+	if r.show() {
+		t.Fatal("drawn before its view existed")
+	}
+	r.q.drainUntil(t, "the view made", func() bool { p := r.set.pages["c1"]; return p != nil && p.view != nil })
+	v := a.made()[0]
+	r.q.drainUntil(t, "its first frame drawn", func() bool {
+		if !r.show() {
+			return false
+		}
+		return v.timesShown() > 0
+	})
+	if p := r.set.pages["c1"]; p.ready {
+		t.Fatal("the page was ready already: this is meant to be the loading case")
+	}
+	if len(r.set.Held()) != 0 {
+		t.Fatal("held before its page was in: an agent would act on a blank view")
+	}
+}
+
+// A page that cannot load says so over its view: a dead board port is not a
+// blank card, and never the cast.
+func TestAPageThatCannotLoadSaysSoOverItsView(t *testing.T) {
+	r, a := newWindowRig(t)
+	r.show()
+	r.q.drainUntil(t, "the view made", func() bool { p := r.set.pages["c1"]; return p != nil && p.view != nil })
+	v := a.made()[0]
+	v.mu.Lock()
+	failed := v.hooks.failed
+	v.mu.Unlock()
+	failed("Could not connect to the server.")
+	r.q.drainUntil(t, "the failure lands", func() bool { return r.set.Failed("c1") != "" })
+	if got := r.set.Failed("c1"); got != "Could not connect to the server." {
+		t.Fatalf("failed: %q", got)
+	}
+	if !r.show() || v.timesShown() == 0 {
+		t.Fatal("a page that failed is not drawn by its view")
+	}
+}
+
+// A sheet over the stage takes no wheel (app/native_held.go): the view is not
+// built once a picture of it was taken, and that picture is drawn instead.
+func TestUnderASheetTheCardsPictureIsDrawnNotItsView(t *testing.T) {
+	r, v := shownCard(t)
+	png := pngOf(t, 2, 2)
+	v.mu.Lock()
+	v.png = png
+	v.mu.Unlock()
+	shown := 0
+	r.q.drainUntil(t, "a picture taken since the sheet opened", func() bool {
+		shown += boolInt(r.showFrozen(true))
+		st, ok := r.set.stills["c1"]
+		return ok && st.img != nil
+	})
+	if !r.showFrozen(true) {
+		t.Fatal("nothing drawn under the sheet")
+	}
+	before := v.timesShown()
+	r.showFrozen(true)
+	if v.timesShown() != before {
+		t.Fatal("the view was built while its picture stood in for it")
+	}
+	// The sheet closes: the view is built and drawn again.
+	if !r.show() || v.timesShown() == before {
+		t.Fatal("the view did not come back once the sheet closed")
+	}
+	_ = shown
+}
+
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }

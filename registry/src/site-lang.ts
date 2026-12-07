@@ -24,8 +24,8 @@ export const currentLang = (): Lang => lang
 /** The words for the language being drawn. */
 export const tr = (en: string, zh: string): string => (lang === 'zh' ? zh : en)
 
-/** The site's paths that have a Chinese page: the front page and the feature pages. */
-const TRANSLATED = (path: string): boolean => path === '/' || path.startsWith('/#') || path.startsWith('/features/')
+/** The site's paths that have a Chinese page: the front page, the apps and the feature pages. */
+const TRANSLATED = (path: string): boolean => path === '/' || path === '/apps' || path.startsWith('/#') || path.startsWith('/features/')
 
 /** A site path in the language being drawn ('/', '/#start', '/features/canvas'); other paths and URLs as they are. */
 export function local(path: string): string {

@@ -179,8 +179,9 @@ func TestPinnedBrowserUpperRightReceivesCoordinateClicks(t *testing.T) {
 	defer cancel()
 	pinCard(t, s, "rr-browser")
 	// Keep the stage close to the fixture frame's aspect ratio, so the clicks
-	// land on the picture itself even when the frame is letterboxed.
-	tt := ui.NewTester(s.View, 1440, 450)
+	// land on the picture itself even when the frame is letterboxed (the
+	// rail's foot row takes railFootH under the page).
+	tt := ui.NewTester(s.View, 1440, 480)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	tt.Frame()
 	pump("the live pinned browser", func() bool { return s.cast != nil && s.cast.canDrive() })
@@ -244,8 +245,8 @@ func TestLeavingTheAgentsViewKeepsTheRailStreamWarm(t *testing.T) {
 }
 
 // What is pinned is listed in one place, in the canvas's order, and laid out in
-// another: the first pinned browser takes the whole rail (one live stream at a time).
-func TestPinnedCardsAndTheirSections(t *testing.T) {
+// another: every pinned card has its cell, side by side in two columns.
+func TestPinnedCardsAndTheirCells(t *testing.T) {
 	s, _, _, cancel := deepStore(t)
 	defer cancel()
 	if got := s.pinnedCards(); len(got) != 0 {
@@ -257,12 +258,12 @@ func TestPinnedCardsAndTheirSections(t *testing.T) {
 	if len(got) != 2 || got[0].ID != "rr-browser" || got[1].ID != "rr-screen" {
 		t.Fatalf("pinned %v", got)
 	}
-	secs := railSections(got, "", 800)
-	if len(secs) != 2 || secs[1].card.ID != "rr-browser" || !secs[1].live || secs[1].top+secs[1].h != 800 {
-		t.Fatalf("sections %+v", secs)
+	cells := railGrid(got, 2, 500, 800)
+	if len(cells) != 2 || cells[1].card.ID != "rr-screen" || cells[1].x != 250 || cells[1].y != 0 || cells[1].h != 800 {
+		t.Fatalf("cells %+v", cells)
 	}
-	if railSections(nil, "", 800) != nil {
-		t.Fatal("sections with nothing pinned")
+	if railGrid(nil, 2, 500, 800) != nil {
+		t.Fatal("cells with nothing pinned")
 	}
 }
 

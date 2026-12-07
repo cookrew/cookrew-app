@@ -37,6 +37,11 @@ type akHands struct {
 	boxEmpty bool
 	// step is ← (−1) or → (1) caught by an empty reply box (akReplyBox), for the keys to take.
 	step int
+	// ownArrows: a focused control that moves with the arrows of its own (the
+	// pinned rail's grips, rail_move.go) holds the focus this frame. The keys
+	// then leave the arrows to it: asked for as shortcuts they would be
+	// claimed before its handler saw them.
+	ownArrows bool
 }
 
 // takeStep is a ← or → an empty reply box caught, once.
@@ -54,6 +59,7 @@ func (h *akHands) newPass() {
 	}
 	clear(h.at)
 	h.box, h.boxEmpty = "", false
+	h.ownArrows = false
 }
 
 // add puts one agent on the ring, where the frame drew it.
@@ -191,7 +197,7 @@ func (s *Store) akKeys(c *ui.Context) {
 		return
 	}
 	var next *dvSpot
-	arrows, sides := s.akMayRead(c, false), s.akSides(c)
+	arrows, sides := s.akMayRead(c, false) && !s.ak.ownArrows, s.akSides(c) && !s.ak.ownArrows
 	switch step := s.ak.takeStep(); {
 	case step != 0 && arrows:
 		next = dvStep(s.ak.ring, at, step)
