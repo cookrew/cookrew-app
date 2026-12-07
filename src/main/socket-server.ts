@@ -2278,7 +2278,7 @@ const ROLE_USAGE =
 /** A role as `role show` prints it: the prompt, then each skill (its body with --full). */
 export function renderRole(detail: RoleDetail, full: boolean): string {
   const { role, skills } = detail
-  const head = `${role.name} · ${role.kind}${role.lane ? ` (${role.lane})` : ''}${role.legacy ? ' · legacy, prompt only' : ''}`
+  const head = `${role.name}${role.legacy ? ' · legacy, prompt only' : ''}`
   const lines = [head, ...(role.summary ? [role.summary] : []), '', '## Prompt', role.prompt, '', `## Skills (${skills.length})`]
   for (const s of skills) {
     lines.push(`- ${s.name}: ${s.description}`)
@@ -2298,7 +2298,7 @@ export async function cmdRole(request: CliRequest, deps: SocketServerDeps): Prom
       const all = deps.roleList()
       if (all.length === 0) return "No saved roles yet. Make one from an agent's work: cookrew role make \"Agent\""
       return all
-        .map((r) => `  - "${r.name}" · ${r.kind ?? 'executor'} · ${r.skills?.length ?? 0} skill(s)${r.legacy ? ' · legacy' : ''} — ${(r.summary || r.rolePrompt).slice(0, 80)}`)
+        .map((r) => `  - "${r.name}" · ${r.skills?.length ?? 0} skill(s)${r.legacy ? ' · legacy' : ''} — ${(r.summary || r.rolePrompt).slice(0, 80)}`)
         .join('\n')
     }
     case 'show': {
@@ -2319,7 +2319,7 @@ export async function cmdRole(request: CliRequest, deps: SocketServerDeps): Prom
       }
       const saved = deps.roles.saveDraft(named)
       if (!saved.ok) throw new Error(`${saved.error}${saved.findings.length ? `\n${findingsText(saved.findings)}` : ''}`)
-      return `Saved role "${saved.role.name}" (${saved.role.kind}, ${saved.role.skills.length} skill(s))${saved.replaced ? ', replacing the one of that name' : ''}`
+      return `Saved role "${saved.role.name}" (${saved.role.skills.length} skill(s))${saved.replaced ? ', replacing the one of that name' : ''}`
     }
     case 'give': {
       if (!first || !second) throw new Error('Usage: cookrew role give "Role" "Agent"')
@@ -2349,7 +2349,7 @@ export async function cmdRole(request: CliRequest, deps: SocketServerDeps): Prom
         }
         const saved = deps.roles.saveDraft(draft)
         if (!saved.ok) throw new Error(`${saved.error}${saved.findings.length ? `\n${findingsText(saved.findings)}` : ''}`)
-        return `Saved role "${saved.role.name}" (${saved.role.kind}, ${saved.role.skills.length} skill(s))${saved.replaced ? ', replacing the one of that name' : ''}`
+        return `Saved role "${saved.role.name}" (${saved.role.skills.length} skill(s))${saved.replaced ? ', replacing the one of that name' : ''}`
       }
       if (!first || !second) {
         throw new Error('Usage: cookrew role save "Agent" "RoleName" --prompt "role instructions" (or make one from its work: cookrew role make "Agent")')

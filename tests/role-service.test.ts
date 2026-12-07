@@ -79,8 +79,10 @@ describe('a recruited role at launch', () => {
     expect(alma).toContain('MARKER-SVC-PROMPT')
     expect(alma).toContain('You are starting this session in this role')
     expect(alma).toContain(path.join(sessionsRoot, 't-1', 'launch', 'skills', 'qa-pass', 'SKILL.md'))
-    expect(alma).toContain('You lead QA') // the kind line and lane travel with it
-    expect(alma).toContain('Your lane: test')
+    // Kind and lane are gone (2026-12-07): no kind sentence, no lane line, the prompt itself only.
+    expect(alma).not.toContain('You are a coordinator')
+    expect(alma).not.toContain('Your lane:')
+    expect(alma).toContain('You lead QA')
 
     // Codex keeps its one-line pointer on the launch line (no prompt text there), and is also told the role in its first message.
     const codex = svc.bootMessageFor(card({ command: 'codex' }))
