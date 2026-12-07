@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import yaml from 'js-yaml'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { checkWindowsFolder, isGoBinary, peArch } from '../scripts/check-mygo-windows.mjs'
 
@@ -173,5 +174,20 @@ describe('package.json', () => {
     expect(dist).toContain("COOKREW_MYGO_WINDOWS: '1'")
     expect(dist).toContain('-c.win.asar=false')
     expect(dist).toContain('-c.nsis.include=resources/nsis/mygo-uninstall.nsh')
+  })
+})
+
+describe('release.yml: the Windows download is the MyGo app', () => {
+  type Step = { name?: string; if?: string; uses?: string; run?: string }
+  const jobs = (yaml.load(readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'release.yml'), 'utf8')) as { jobs: Record<string, { steps: Step[] }> }).jobs
+
+  it('sets Go up on the Windows leg, builds dist:win there, and checks the folder before it uploads', () => {
+    const steps = jobs.build.steps
+    const go = steps.find((s) => s.uses?.startsWith('actions/setup-go'))
+    expect(go?.if).toContain("runner.os == 'Windows'")
+    const check = steps.findIndex((s) => s.run?.includes('scripts/check-mygo-windows.mjs release/win-unpacked'))
+    expect(check).toBeGreaterThan(-1)
+    expect(steps[check].if).toBe("runner.os == 'Windows'")
+    expect(steps.findIndex((s) => s.uses?.startsWith('actions/upload-artifact'))).toBeGreaterThan(check)
   })
 })
