@@ -56,7 +56,7 @@ func TermTheme(skin string, night bool) *terminal.Theme {
 	th := &terminal.Theme{
 		Foreground: col("foreground"), Background: col("background"),
 		Cursor: col("cursor"), CursorText: col("cursorAccent"),
-		Selection: col("selectionBackground"),
+		Selection: col("selectionBackground"), SelectionText: col("selectionForeground"),
 	}
 	for i, n := range []string{"black", "red", "green", "yellow", "blue", "magenta", "cyan", "white",
 		"brightBlack", "brightRed", "brightGreen", "brightYellow", "brightBlue", "brightMagenta", "brightCyan", "brightWhite"} {
@@ -76,8 +76,8 @@ const (
 
 // paperCursor draws a black-on-white cell the other way round, ink under
 // paper text: Claude Code's own cursor, which is white on cream otherwise.
-func paperCursor(chunk string) string {
-	if !strings.Contains(chunk, whiteBG) {
+func paperCursor(chunk, skin string, night bool) string {
+	if night || skin == "poi" || !strings.Contains(chunk, whiteBG) {
 		return chunk
 	}
 	return sgr.ReplaceAllStringFunc(chunk, func(whole string) string {
@@ -176,9 +176,7 @@ func (t *liveTerm) data(chunk string) {
 	if !take {
 		return
 	}
-	if !t.night {
-		chunk = paperCursor(chunk)
-	}
+	chunk = paperCursor(chunk, t.skin, t.night)
 	if f, ok := t.Scr.(streamFilter); ok {
 		chunk = f.Filter(chunk) // the desktop's terminal keeps the pointer (live_mouse.go)
 	}

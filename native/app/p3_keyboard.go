@@ -155,7 +155,7 @@ func p3KeysOn(c *ui.Context, v *castView) bool {
 
 // p3FrameButton is .browser-frame-btn: 30 square, 6 round, translucent ink,
 // a light edge; .on in the green; disabled dimmed and dead.
-func p3FrameButton(c *ui.Context, key, label, glyph string, on, disabled bool, click func()) {
+func p3FrameButton(c *ui.Context, k Ink, key, label, glyph string, on, disabled bool, click func()) {
 	edge, ink := ui.RGBA(255, 255, 255, 0.4), ui.RGB(255, 255, 255)
 	switch {
 	case disabled:
@@ -163,7 +163,7 @@ func p3FrameButton(c *ui.Context, key, label, glyph string, on, disabled bool, c
 	case on:
 		edge, ink = p6LiveDot, p6LiveDot
 	}
-	b := ui.Box(c.Key(key)).Size(30, 30).Radius(6).Border(1, edge).Background(ui.RGBA(0, 0, 0, 0.55)).
+	b := ui.Box(c.Key(key)).Size(30, 30).Radius(k.R(6)).Border(1, edge).Background(ui.RGBA(0, 0, 0, 0.55)).
 		AlignItems(ui.Center).Justify(ui.Center).Label(label).Tooltip(label).Disabled(disabled).DimDisabled(false)
 	if !disabled {
 		b.OnClick(click)
@@ -173,19 +173,19 @@ func p3FrameButton(c *ui.Context, key, label, glyph string, on, disabled bool, c
 
 // p3FrameKeys is the frame's ⧉ and ⌨ (MobileBrowserFrame.tsx · frameButtons,
 // on a touch screen), ahead of its other buttons; steadyGap where they are not.
-func (v *castView) p3FrameKeys(c *ui.Context) {
+func (v *castView) p3FrameKeys(c *ui.Context, k Ink) {
 	if !p3KeysOn(c, v) {
 		steadyGap(c)
 		steadyGap(c)
 		return
 	}
 	off := !v.canDrive()
-	p3FrameButton(c, "browser-copy", "Copy what is selected on the page", "⧉", false, off, v.p3Copy)
+	p3FrameButton(c, k, "browser-copy", "Copy what is selected on the page", "⧉", false, off, v.p3Copy)
 	label := "Show keyboard"
 	if v.kbd.open {
 		label = "Hide keyboard"
 	}
-	p3FrameButton(c, "browser-keyboard", label, "⌨", v.kbd.open, off, func() {
+	p3FrameButton(c, k, "browser-keyboard", label, "⌨", v.kbd.open, off, func() {
 		v.kbd.open = !v.kbd.open
 		v.kbd.field = p3KbdPad
 	})

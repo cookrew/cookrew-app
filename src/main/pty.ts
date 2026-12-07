@@ -18,6 +18,7 @@ import { HERDR_CONF } from './herdr-conf'
 import { HerdrStatusFeed, setStatusFeed, statusFeed } from './herdr-agent-status'
 import { DirectMultiplexer } from './direct-multiplexer'
 import { panePath } from './pane-path'
+import { loginShell } from './login-shell'
 import { ownerOf, runtimeDirFor } from './runtime-dir'
 import { planHost } from './host-claim'
 import { confirmHerdrClaim, herdrSessionDir, processClaimDeps, releaseHerdrClaim, type ClaimDeps, type ClaimVerdict } from './herdr-session-claim'
@@ -544,7 +545,7 @@ export class PtySession extends EventEmitter {
     super()
     this.terminalId = options.terminalId
     this.command = options.command
-    const shell = process.env.SHELL ?? '/bin/zsh'
+    const shell = loginShell()
     const cols = options.cols ?? 100
     const rows = options.rows ?? 30
     // A served terminal is pinned to the direct backend — see servedMux.

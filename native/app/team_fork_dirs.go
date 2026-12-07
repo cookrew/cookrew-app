@@ -29,7 +29,7 @@ func (s *Store) forkDirsBlock(c *ui.Context, k Ink, f *teamFork, inner float32) 
 					ui.Text(c, dirLabel(dir)).Font(Mono).FontSize(11).TextColor(k.Ink).SingleLine()
 					if len(f.forkDirs) > 1 {
 						ui.Box(c).Size(14, 14).Label("Remove from fork").OnClick(func() { f.removeDir(dir) }).Children(func() {
-							CrGlyph(c, "close", k.Muted, 10)
+							k.CrGlyph(c, "close", k.Muted, 10)
 						})
 					}
 				})

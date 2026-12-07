@@ -60,7 +60,7 @@ type debugAnswer struct {
 type debugSample func(timeout time.Duration) (app.DebugState, *debugWindow, bool)
 
 // startDebug serves /debug/state while the app runs, when the flag asks for it.
-func startDebug(win *mygo.Window, store *app.Store) {
+func startDebug(getWin func() *mygo.Window, store *app.Store) {
 	port := *debugPortFlag
 	if port <= 0 {
 		return
@@ -71,6 +71,7 @@ func startDebug(win *mygo.Window, store *app.Store) {
 			w  debugWindow
 		}
 		ch := make(chan got, 1)
+		win := getWin()
 		win.Update(func() {
 			ch <- got{store.DebugState(), debugWindow{Visible: win.IsVisible(), Minimized: win.IsMinimized()}}
 		})

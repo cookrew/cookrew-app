@@ -65,7 +65,7 @@ function add(doc, who, rest, via) {
   // agent slower than Cookrew's 20 s): one line per task, never two.
   const auto = via ? null : doc.lines.find((l) => l.claim === who && l.via === 'cookrew' && l.lane === 'work' && l.status !== 'done')
   if (auto) {
-    return { patch: { lines: withLine(doc.lines, auto.id, { text, via: null, by: who }) }, result: ok(`${who} took over ${auto.id}`, auto.id) }
+    return { patch: { lines: withLine(doc.lines, auto.id, { text, via: null, localOnly: true, by: who }) }, result: ok(`${who} took over ${auto.id}`, auto.id) }
   }
   if (doc.lines.length >= MAX_LINES) return { result: no(409, 'this board is full') }
   const coordinator = kindOf(doc, who) === 'coordinator'
@@ -137,7 +137,7 @@ function lineOp(doc, who, id, rest) {
       if (!holds) return { result: notHeld }
       if (line.parent) return { result: no(400, 'split a top line; a child does not split again', id) }
       if (!arg) return { result: no(400, 'sub takes the child line', id) }
-      const made = newLine(doc, { text: arg, lane: line.lane, parent: id, by: who })
+      const made = newLine(doc, { text: arg, lane: line.lane, parent: id, by: who, localOnly: line.localOnly || line.via === 'cookrew' })
       return { patch: { lines: [...doc.lines, made.line], next: made.next }, result: ok(`${who} split ${made.line.id} from ${id}`, made.line.id) }
     }
     case 'assign': {
@@ -158,7 +158,7 @@ function lineOp(doc, who, id, rest) {
         if (refused) return { result: refused }
         return { patch: { lines: withLine(doc.lines, existing.id, { claim: who, status: 'doing' }) }, result: ok(`${who} holds ${existing.id} for ${id}`, existing.id) }
       }
-      const made = newLine(doc, { text: line.text, lane, for: id, claim: who, status: 'doing', by: who })
+      const made = newLine(doc, { text: line.text, lane, for: id, claim: who, status: 'doing', by: who, localOnly: line.localOnly || line.via === 'cookrew' })
       return { patch: { lines: [...doc.lines, made.line], next: made.next }, result: ok(`${who} put ${id} in the ${lane} lane as ${made.line.id}`, made.line.id) }
     }
     case 'reopen': {

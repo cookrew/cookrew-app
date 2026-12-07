@@ -49,8 +49,9 @@ func sheetShell(c *ui.Context, k Ink, w, h, width float32, label string, dismiss
 		scrim.OnClick(dismiss)
 	}
 	scrim.Children(func() {
-		ui.Column(c).Width(width).MaxHeight(h-32).Padding(14).Gap(10).Background(k.Card).Border(2, k.Rule).Radius(4).
-			Shadow(4, 4, 0, 0, k.Shadow).Attach(ui.AnchorCenter, ui.AnchorCenter).OnClick(func() {}).Label(label).Children(func() {
+		panel := ui.Column(c).Width(width).MaxHeight(h-32).Padding(14).Gap(10).Background(k.Card).Border(2, k.Rule).Radius(k.R(4)).
+			Shadow(4, 4, 0, 0, k.shadow(k.Shadow))
+		k.Panel(panel, "sheet").Attach(ui.AnchorCenter, ui.AnchorCenter).OnClick(func() {}).Label(label).Children(func() {
 			body(width - 32)
 		})
 	})
@@ -60,12 +61,12 @@ func sheetShell(c *ui.Context, k Ink, w, h, width float32, label string, dismiss
 func sheetHead(c *ui.Context, k Ink, icon, title string, onClose func()) {
 	ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 		if icon != "" {
-			CrGlyph(c, icon, k.Ink, 14)
+			k.CrGlyph(c, icon, k.Ink, 14)
 		}
 		ui.Text(c, title).Font(Mono).FontSize(11).FontWeight(700).LetterSpacing(1.2).TextColor(k.Ink).Grow(1).SingleLine()
 		if onClose != nil {
-			ui.Box(c).Size(24, 24).AlignItems(ui.Center).Justify(ui.Center).Radius(3).Border(1, k.Rule).Label("Close").OnClick(onClose).Children(func() {
-				CrGlyph(c, "close", k.Ink, 12)
+			ui.Box(c).Size(24, 24).AlignItems(ui.Center).Justify(ui.Center).Radius(k.R(3)).Border(1, k.Rule).Label("Close").OnClick(onClose).Children(func() {
+				k.CrGlyph(c, "close", k.Ink, 12)
 			})
 		}
 	})
@@ -77,7 +78,7 @@ func teamChip(c *ui.Context, k Ink, label string, on, disabled bool, click func(
 	if on {
 		bg, fg = k.Gold, k.OnGold
 	}
-	e := ui.Row(c).Height(24).Padding(0, 8).Gap(5).AlignItems(ui.Center).Radius(12).Border(1, k.Rule).Background(bg).Label(label).
+	e := ui.Row(c).Height(24).Padding(0, 8).Gap(5).AlignItems(ui.Center).Radius(k.R(12)).Border(1, k.Rule).Background(bg).Label(label).
 		Children(func() { ui.Text(c, label).Font(Mono).FontSize(10).LetterSpacing(.6).TextColor(fg).SingleLine() })
 	if click != nil {
 		e.Disabled(disabled).OnClick(click)
@@ -99,5 +100,5 @@ func sheetLine(c *ui.Context, k Ink, s string, w float32, col ui.Color) {
 // sheetInput is the sheets' one-line field.
 func sheetInput(c *ui.Context, k Ink, key, label, placeholder string, value *string) ui.Element {
 	return imeTextInputBase(c.Key(key), value).Label(label).Placeholder(placeholder).PlaceholderColor(k.Muted).
-		Height(32).Padding(0, 8).Font(Mono).FontSize(12).TextColor(k.Ink).Background(k.Paper).Border(1, k.Rule).Radius(3)
+		Height(32).Padding(0, 8).Font(Mono).FontSize(12).TextColor(k.Ink).Background(k.Paper).Border(1, k.Rule).Radius(k.R(3))
 }

@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { consoleHeaders, relayOriginsFrom, withIntegrity } from './console-host-files.mjs'
 import { consoleWorkerSource } from './console-sw.mjs'
+import { consoleNoteConnect } from './console-note-connect.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const input = resolve(process.argv[2] ?? join(root, 'native/build/web'))
@@ -109,6 +110,8 @@ const build = digest(pinned).slice(0, 16)
 const write = (file, value) => writeFileSync(join(output, file), value)
 write('index.html', pinned.replace('</head>', `  <meta name="cookrew-build" content="${build}" />\n  </head>`))
 write('version.json', JSON.stringify({ version, build }) + '\n')
+write('note-connect.html', consoleNoteConnect(api))
+cpSync(join(root, 'src/renderer/public/note-connect.js'), join(output, 'note-connect.js'))
 write('_headers', consoleHeaders({ api, local, relays })
   .replace("script-src 'self'", "script-src 'self' 'wasm-unsafe-eval'") +
   '\n/\n  Cache-Control: no-cache\n\n/index.html\n  Cache-Control: no-cache\n')

@@ -111,41 +111,109 @@ const median = (values: number[]): number => [...values].sort((a, b) => a - b)[M
 const report = (name: string, values: number[]): void =>
   console.log(`sealed-latency ${name} (one way ${ONE_WAY_MS} ms): median ${median(values)} ms, max ${Math.max(...values)} ms, n=${values.length}`)
 
+/**
+ * ROUNDS, SEALED AND PLAIN SIDE BY SIDE (2026-12-07). Each scenario ran sealed,
+ * then plain, once, and compared the two: two samples taken at different
+ * moments. A shared macos-latest runner stalls the whole VM now and then, and
+ * whichever phase the stall caught lost. Debug traces on CI put every failure
+ * of this file in a run whose event loop lagged 88-91 ms, and every pass at
+ * 15 ms or less: the sealed requests were sealed slowly, went out in eight
+ * POSTs instead of one, and the plain ones, measured a moment later on a calm
+ * loop, came in on time. So a round, sealed then plain, only COUNTS when the
+ * event loop stayed responsive through it (worst lag at most LAG_VALID_MS: a
+ * calm runner shows 2-22 ms, the stalls that failed 51-91 ms). The FIRST round
+ * that counts is judged, by the same bound as before; a stalled round is run
+ * again, up to ROUNDS in all, and only if every round stalled is the least
+ * stalled one judged. Never the best of several calm rounds: a carrier that is
+ * slow only sometimes (one POST at a time behind an ACK, 606 ms in a calm
+ * first round, 313 ms in the third) must fail when its first calm round shows
+ * it. Every round is reported with its lag.
+ */
+const ROUNDS = 3
+const LAG_VALID_MS = 40
+
+/** The event loop's worst lag while `run` runs: a stalled runner shows here, not in the code. */
+async function withLag<T>(run: () => Promise<T>): Promise<{ value: T; lagMs: number }> {
+  let worst = 0
+  let last = Date.now()
+  const probe = setInterval(() => {
+    const now = Date.now()
+    worst = Math.max(worst, now - last - 5)
+    last = now
+  }, 5)
+  try {
+    return { value: await run(), lagMs: worst }
+  } finally {
+    clearInterval(probe)
+  }
+}
+
+interface Round {
+  sealed: number[]
+  plain: number[]
+  lagMs: number
+}
+
+/** The round to judge: the first whose loop stayed responsive; if none did, the least stalled. */
+function judged<T extends { lagMs: number }>(rounds: T[]): T {
+  return rounds.find((r) => r.lagMs <= LAG_VALID_MS) ?? rounds.reduce((least, r) => (r.lagMs < least.lagMs ? r : least))
+}
+
+/** Rounds of `sealed` then `plain`, each reported, until one counts (see ROUNDS). */
+async function judgedRound(name: string, sealed: (round: number) => Promise<number[]>, plain: (round: number) => Promise<number[]>): Promise<Round> {
+  const rounds: Round[] = []
+  for (let r = 0; r < ROUNDS; r += 1) {
+    const { value, lagMs } = await withLag(async () => ({ sealed: await sealed(r), plain: await plain(r) }))
+    rounds.push({ ...value, lagMs })
+    report(`${name}, sealed, round ${r + 1} (loop lag ${lagMs} ms)`, value.sealed)
+    report(`${name}, plain, round ${r + 1}`, value.plain)
+    if (lagMs <= LAG_VALID_MS) break
+  }
+  return judged(rounds)
+}
+
 describe(`a sealed relay over a far line (${ONE_WAY_MS} ms one way)`, () => {
   it('one request at a time', async () => {
-    const sealed: number[] = []
-    const plain: number[] = []
-    for (let n = 0; n < 6; n += 1) sealed.push(await sealedSmall(n))
-    for (let n = 0; n < 6; n += 1) plain.push(await plainSmall(n))
-    report('one at a time, sealed', sealed)
-    report('one at a time, plain', plain)
+    const one = async (fetchOne: (n: number) => Promise<number>, r: number): Promise<number[]> => {
+      const times: number[] = []
+      for (let n = 0; n < 6; n += 1) times.push(await fetchOne(r * 1000 + n))
+      return times
+    }
+    const round = await judgedRound('one at a time', (r) => one(sealedSmall, r), (r) => one(plainSmall, r))
     // One relay round trip, as plain: two (the old one-POST-at-a-time carrier) is 2x.
-    expect(median(sealed)).toBeLessThan(median(plain) * SEALED_OVER_PLAIN_MAX)
-  }, 60_000)
+    expect(median(round.sealed)).toBeLessThan(median(round.plain) * SEALED_OVER_PLAIN_MAX)
+  }, 120_000)
 
   it('eight requests at once, as a page opening does', async () => {
-    const sealed = await Promise.all(Array.from({ length: 8 }, (_, n) => sealedSmall(100 + n)))
-    const plain = await Promise.all(Array.from({ length: 8 }, (_, n) => plainSmall(100 + n)))
-    report('eight at once, sealed', sealed)
-    report('eight at once, plain', plain)
-    expect(median(sealed)).toBeLessThan(median(plain) * SEALED_OVER_PLAIN_MAX)
-  }, 60_000)
+    const eight = (fetchOne: (n: number) => Promise<number>, r: number): Promise<number[]> =>
+      Promise.all(Array.from({ length: 8 }, (_, n) => fetchOne(r * 1000 + 100 + n)))
+    const round = await judgedRound('eight at once', (r) => eight(sealedSmall, r), (r) => eight(plainSmall, r))
+    expect(median(round.sealed)).toBeLessThan(median(round.plain) * SEALED_OVER_PLAIN_MAX)
+  }, 120_000)
 
   it('a request a moment after a 1 MB upload started', async () => {
-    const upload = sealedFetch(link.connection, { method: 'POST', path: '/api/upload', body: UPLOAD }).then((answer) => readBody(answer.body))
-    await sleep(20)
-    const behind = await Promise.all([sealedSmall(200), sleep(ONE_WAY_MS).then(() => sealedSmall(201))])
-    await upload
-    report('behind an upload, sealed', behind)
-    expect(Math.max(...behind)).toBeLessThan(2 * ONE_WAY_MS * SEALED_OVER_PLAIN_MAX + 100)
-  }, 60_000)
+    const rounds: { worst: number; lagMs: number }[] = []
+    for (let r = 0; r < ROUNDS; r += 1) {
+      const { value: behind, lagMs } = await withLag(async () => {
+        const upload = sealedFetch(link.connection, { method: 'POST', path: '/api/upload', body: UPLOAD }).then((answer) => readBody(answer.body))
+        await sleep(20)
+        const times = await Promise.all([sealedSmall(r * 1000 + 200), sleep(ONE_WAY_MS).then(() => sealedSmall(r * 1000 + 201))])
+        await upload
+        return times
+      })
+      report(`behind an upload, sealed, round ${r + 1} (loop lag ${lagMs} ms)`, behind)
+      rounds.push({ worst: Math.max(...behind), lagMs })
+      if (lagMs <= LAG_VALID_MS) break
+    }
+    // Not stuck behind the upload's POST: about one round trip, never the upload's whole transfer.
+    expect(judged(rounds).worst).toBeLessThan(2 * ONE_WAY_MS * SEALED_OVER_PLAIN_MAX + 100)
+  }, 120_000)
 
   it('requests trickling in, one every 50 ms (taps and scrolls)', async () => {
     // Each lands while the ones before it are on the line: one POST at a time, each waited a round trip for the last.
-    const sealed = await Promise.all(Array.from({ length: 10 }, (_, n) => sleep(n * 50).then(() => sealedSmall(300 + n))))
-    const plain = await Promise.all(Array.from({ length: 10 }, (_, n) => sleep(n * 50).then(() => plainSmall(300 + n))))
-    report('trickle, sealed', sealed)
-    report('trickle, plain', plain)
-    expect(median(sealed)).toBeLessThan(median(plain) * SEALED_OVER_PLAIN_MAX)
-  }, 60_000)
+    const trickle = (fetchOne: (n: number) => Promise<number>, r: number): Promise<number[]> =>
+      Promise.all(Array.from({ length: 10 }, (_, n) => sleep(n * 50).then(() => fetchOne(r * 1000 + 300 + n))))
+    const round = await judgedRound('trickle', (r) => trickle(sealedSmall, r), (r) => trickle(plainSmall, r))
+    expect(median(round.sealed)).toBeLessThan(median(round.plain) * SEALED_OVER_PLAIN_MAX)
+  }, 120_000)
 })

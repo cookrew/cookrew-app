@@ -256,16 +256,17 @@ export interface MobileOps {
   teamClipGet: () => TeamClipStatus | null;
   teamPaste: () => Promise<TeamCopyResult>;
   teamList: () => TeamMeta[];
-  roleSave: (input: {
-    nodeId: string;
-    name: string;
-    rolePrompt: string;
-    sourceTurnUuid?: string;
-    sourceTurnPrompt?: string;
-    sessionCopyRef?: string;
-  }) => AgentRole;
+  roleSave: (input: { nodeId: string; name: string; rolePrompt: string }) => AgentRole;
   roleList: () => AgentRole[];
   roleDelete: (name: string) => boolean;
+  /** Saved roles v2 (role-service.ts): the console's door to the same calls as the owner link. */
+  roles?: {
+    show: (nameOrId: string) => unknown;
+    distill: (terminalId: string) => Promise<unknown>;
+    saveDraft: (draft: unknown) => unknown;
+    give: (nameOrId: string, terminalId: string) => Promise<unknown>;
+    takeBack: (terminalId: string) => boolean;
+  };
 }
 
 /** The caller's side of importing a served team; index.ts builds it once. */
@@ -1736,8 +1737,6 @@ export async function handleMobileApi(
       nodeId?: string;
       name?: string;
       rolePrompt?: string;
-      sourceTurnUuid?: string;
-      sourceTurnPrompt?: string;
     }>(request);
     try {
       if (!body.nodeId || !body.name || !body.rolePrompt) {
@@ -1750,8 +1749,6 @@ export async function handleMobileApi(
           nodeId: body.nodeId,
           name: body.name,
           rolePrompt: body.rolePrompt,
-          sourceTurnUuid: body.sourceTurnUuid,
-          sourceTurnPrompt: body.sourceTurnPrompt,
         }),
       );
     } catch (error) {
@@ -1764,6 +1761,27 @@ export async function handleMobileApi(
   if (method === "POST" && p === "/api/role/delete") {
     const body = await readJson<{ name?: string }>(request);
     respondJson(response, 200, { deleted: ops.roleDelete(body.name ?? "") });
+    return true;
+  }
+  // Saved roles v2: the same verbs as the owner link's role:* (index.ts).
+  const roleVerb = method === "POST" ? /^\/api\/role\/(show|distill|save-draft|give|take-back)$/.exec(p) : null;
+  if (roleVerb && ops.roles) {
+    const roleOps = ops.roles;
+    const body = await readJson<{ role?: string; terminalId?: string; draft?: unknown }>(request);
+    try {
+      const verb = roleVerb[1];
+      const answer =
+        verb === "show" ? roleOps.show(body.role ?? "")
+        : verb === "distill" ? await roleOps.distill(body.terminalId ?? "")
+        : verb === "save-draft" ? roleOps.saveDraft(body.draft)
+        : verb === "give" ? await roleOps.give(body.role ?? "", body.terminalId ?? "")
+        : { taken: roleOps.takeBack(body.terminalId ?? "") };
+      respondJson(response, 200, answer);
+    } catch (error) {
+      respondJson(response, 400, {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
     return true;
   }
 

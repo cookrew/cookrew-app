@@ -55,6 +55,7 @@ export async function bootAuthSite(
     split?: boolean
     now?: () => number
     consoleOrigin?: string
+    notes?: boolean
     /**
      * The product's host, the auth and API hosts beneath it. 'localhost' by default. A browser suite
      * that touches a passkey names one with two labels ('cookrew.localhost'): Chrome takes a lone
@@ -94,6 +95,7 @@ export async function bootAuthSite(
     doors: new DoorStore(dir, { allowPrivate: true }),
     stars: new StarStore(dir),
     origin: P,
+    ...(options.notes ? { noteHost: { origin: `http://note.${domain}:${port}`, directory: path.join(dir, 'notes') } } : {}),
     v2
   })
   await new Promise<void>((resolve) => server.listen(port, '127.0.0.1', resolve))

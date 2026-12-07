@@ -28,6 +28,7 @@ export const SKIN_IDS = [
   'aurora',
   'obsidian',
   'glass',
+  'poi',
   'riso',
   'root'
 ] as const
@@ -35,6 +36,9 @@ export const SKIN_IDS = [
 export type SkinId = (typeof SKIN_IDS)[number]
 
 export const DEFAULT_SKIN: SkinId = 'ink'
+
+/** The focus role shared by every POI Machine surface (poi-theme 0.1.0, MIT). */
+export const POI_ACCENT = '#f2e02a'
 
 /** Which schemes a skin draws: both follows the device, light or dark keeps one. */
 export type SkinMode = 'both' | 'light' | 'dark'
@@ -63,6 +67,7 @@ export const SKINS: readonly SkinInfo[] = [
   { id: 'aurora', name: 'Aurora', zh: '极光', note: 'Curtains of green and violet over a polar night', mode: 'dark', accent: '#5FF0B0' },
   { id: 'obsidian', name: 'Obsidian', zh: '黑曜', note: 'True black, hairlines and one ember of orange', mode: 'dark', accent: '#FF7A1A' },
   { id: 'glass', name: 'Glass', zh: '玻璃', note: 'A see-through navy terminal over a blurred desk, and one yellow', mode: 'dark', accent: '#F2D338' },
+  { id: 'poi', name: 'POI Machine', zh: 'POI 机器', note: 'Local preview: beige windows, black monitors, and a navy terminal', mode: 'both', accent: POI_ACCENT },
   { id: 'riso', name: 'Riso', zh: '孔版', note: 'Risograph: blue ink, fluorescent pink and halftone dots', mode: 'light', accent: '#FF48A0' },
   { id: 'root', name: 'Root', zh: '根', note: 'Black, pale ink and one red, as a terminal draws', mode: 'dark', accent: '#FF3B3B' }
 ]
@@ -74,6 +79,64 @@ export const isSkinId = (value: unknown): value is SkinId =>
 export const skinFrom = (value: unknown): SkinId => (isSkinId(value) ? value : DEFAULT_SKIN)
 
 export const skinInfo = (id: SkinId): SkinInfo => SKINS.find((skin) => skin.id === id) ?? SKINS[0]
+
+/**
+ * A theme's whole-app visual identity, not only its palette: the shape language,
+ * the type treatment, what the chrome is made of, and how the terminal sits in it.
+ * A skin without one keeps the app's ordinary drawing.
+ */
+export interface SkinVI {
+  readonly shape: {
+    readonly square: boolean
+    readonly radius: number
+    readonly edge: number
+    readonly shadow: 'none' | 'soft'
+    readonly mark: { readonly arm: number; readonly thickness: number; readonly ink: 'accent' | 'edge' } | null
+  }
+  readonly type: { readonly label: 'mono-upper' | 'sans'; readonly tracking?: number }
+  readonly chrome: {
+    readonly focus: 'marks' | 'ring'
+    readonly strip: 'dark' | 'paper' | 'none'
+    readonly status: boolean
+    readonly terminal: 'frame' | 'glass'
+  }
+  /** Glass layers by surface role: tint, blur and saturation. Null for an opaque theme. */
+  readonly surfaces: Partial<Record<'card' | 'sheet' | 'prompt' | 'menu', { readonly tint: number; readonly blur: number; readonly saturate: number }>> | null
+  readonly motion: { readonly material: number; readonly focus: number }
+}
+
+export const SKIN_VI: Partial<Record<SkinId, SkinVI>> = {
+  // POI Machine (poi-theme): square 1px chrome, yellow focus marks, a navy terminal.
+  poi: {
+    shape: { square: true, radius: 0, edge: 1, shadow: 'none', mark: { arm: 10, thickness: 2, ink: 'accent' } },
+    type: { label: 'mono-upper', tracking: 0.08 },
+    chrome: { focus: 'marks', strip: 'dark', status: true, terminal: 'frame' },
+    surfaces: null,
+    motion: { material: 0, focus: 120 }
+  },
+  // Glass: a see-through foreground over a solid frame, with the terminal as the glass.
+  glass: {
+    shape: { square: false, radius: 4, edge: 1, shadow: 'none', mark: { arm: 18, thickness: 2, ink: 'accent' } },
+    type: { label: 'mono-upper', tracking: 0.08 },
+    chrome: { focus: 'marks', strip: 'dark', status: true, terminal: 'glass' },
+    surfaces: {
+      card: { tint: 0.6, blur: 22, saturate: 1.2 },
+      sheet: { tint: 0.72, blur: 16, saturate: 1.2 },
+      prompt: { tint: 0.65, blur: 12, saturate: 1.2 },
+      menu: { tint: 0.7, blur: 14, saturate: 1.2 }
+    },
+    motion: { material: 180, focus: 120 }
+  }
+}
+
+export const skinVI = (id: SkinId): SkinVI | null => SKIN_VI[id] ?? null
+
+/** POI stays on a machine and its paired views until older clients can coexist with it. */
+export const isAccountSkinId = (value: unknown): value is Exclude<SkinId, 'poi'> => isSkinId(value) && value !== 'poi'
+
+/** Only an explicit null is unset. Older clients must not seed over an unknown id. */
+export const accountSkinFrom = (value: unknown): SkinId | null | undefined =>
+  value === null || isAccountSkinId(value) ? value : undefined
 
 /** The phone's route to the Mac's copy: GET it, POST `{ skin }` to pick. */
 export const SKIN_PATH = '/api/skin'

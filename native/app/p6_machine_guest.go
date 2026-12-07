@@ -270,14 +270,14 @@ func (s *Store) p6GuestView(c *ui.Context, k Ink, w, h float64) {
 			return ui.Text(c, t).Font(Mono).FontSize(12).LineHeight(1.4).TextColor(col).NoWrap().Translate(0, -1.5)
 		}
 		note := ui.Row(c).Absolute().Left(x).Top(y).Translate(unsnap(float64(x)), unsnap(float64(y))).Gap(12).AlignItems(ui.Center).
-			Padding(10, 14).Background(k.Card).Radius(0, 8, 8, 0).BorderWidth(0, 0, 0, 3).BorderColor(k.Seal)
+			Padding(10, 14).Background(k.Card).Radius(0, k.R(8), k.R(8), 0).BorderWidth(0, 0, 0, 3).BorderColor(k.Seal)
 		if !failed {
 			note.Role(ui.RoleStatus).Children(func() { words(say, k.InkSoft) })
 			return
 		}
 		note.Role(ui.RoleAlert).Children(func() {
 			words(say, k.InkSoft)
-			ui.Box(c).Padding(3, 10).Radius(999).Border(1, k.Ink).Key("guest-back").Label(back).
+			ui.Box(c).Padding(3, 10).Radius(k.R(999)).Border(1, k.Ink).Key("guest-back").Label(back).
 				OnClick(s.leaveMachine).Children(func() { words(back, k.Ink) })
 		})
 	})
@@ -293,11 +293,11 @@ func (s *Store) p6GuestLeftView(c *ui.Context, k Ink, w float64) {
 	words := s.p6.left
 	maxW := min(560, float32(w)-24)
 	ui.Row(c).Absolute().Bottom(84).Left(0).Right(0).Justify(ui.Center).ZIndex(45).HitTest(p6NoHit).Children(func() {
-		ui.Row(c).MaxWidth(maxW).Gap(10).AlignItems(ui.Center).Padding(8, 6, 8, 14).Radius(10).Background(k.Card).
-			InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 8, 24, 0, k.Shadow).Role(ui.RoleStatus).Children(func() {
-			ui.Box(c).Absolute().Left(0).Top(0).Bottom(0).Width(3).Background(k.Seal).Radius(10, 0, 0, 10)
+		ui.Row(c).MaxWidth(maxW).Gap(10).AlignItems(ui.Center).Padding(8, 6, 8, 14).Radius(k.R(10)).Background(k.Card).
+			InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 8, 24, 0, k.shadow(k.Shadow)).Role(ui.RoleStatus).Children(func() {
+			ui.Box(c).Absolute().Left(0).Top(0).Bottom(0).Width(3).Background(k.Seal).Radius(k.R(10), 0, 0, k.R(10))
 			ui.Text(c, words).Font(Mono).FontSize(12).LineHeight(1.45).TextColor(k.Ink).Wrap().MaxWidth(maxW - 58)
-			ui.Box(c).Size(28, 28).Radius(14).AlignItems(ui.Center).Justify(ui.Center).Key("guest-left-x").Label("Dismiss").
+			ui.Box(c).Size(28, 28).Radius(k.R(14)).AlignItems(ui.Center).Justify(ui.Center).Key("guest-left-x").Label("Dismiss").
 				OnClick(func() { s.p6.left = "" }).Children(func() {
 				ui.Text(c, "×").Font(Mono).FontSize(18).LineHeight(1).TextColor(k.InkSoft)
 			})

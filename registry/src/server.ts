@@ -28,6 +28,7 @@ import { hostedOutOfScope } from './v2-http'
 import { v2Error } from './v2-copy'
 import { completeWeb } from './v2-auth-routes'
 import type { V2Context } from './v2-http'
+import { createNoteHost } from './note-host'
 
 /**
  * REGISTRY SERVER (P2-A1) — routes only. Every answer is chosen by a decision
@@ -54,6 +55,7 @@ export type Verdict =
   | { code: 503; reason: 'payment_unavailable' }
 
 export interface RegistryDeps {
+  noteHost?: { origin: string; directory: string }
   store: RegistryStore
   log: TransparencyLog
   /**
@@ -330,6 +332,7 @@ export function createRegistry(deps: RegistryDeps): Server {
     deps.pulse?.forgetAccount(username)
     deps.identity?.forget(username)
     deps.pricing?.payouts.forget(username)
+    notes?.forget(account)
   }
   /** Headers for an answer that depends on who asked: never shared, never cached. */
   const PRIVATE: Record<string, string> = { 'cache-control': 'private, no-store', vary: 'cookie, authorization' }
@@ -375,6 +378,7 @@ export function createRegistry(deps: RegistryDeps): Server {
   const authHost = authHostOf(deps.v2)
   // The API origin's exact host, when this registry splits its hosts (0.6.0).
   const apiHost = apiHostOf(deps.v2)
+  const notes = deps.noteHost && deps.v2 ? createNoteHost(deps.v2, deps.noteHost.origin, deps.noteHost.directory) : null
 
   const server = createServer({ requestTimeout: 0, headersTimeout: 60_000 }, (request, response) => {
     try {
@@ -392,6 +396,7 @@ export function createRegistry(deps: RegistryDeps): Server {
   // fallback run in this process, and stop when it stops serving.
   const stopCloud = deps.v2?.cloud.start()
   server.on('close', () => {
+    notes?.stop()
     stopCloud?.()
     // Rooms write on a short timer (v2-rooms-store.ts): flushed now, and nothing left to fire after.
     deps.v2?.rooms.close()
@@ -441,6 +446,7 @@ export function createRegistry(deps: RegistryDeps): Server {
     // The exact configured host answers the sign-in page and nothing else:
     // no relay, no door, no profile is reachable through it.
     const host = (request.headers.host ?? '').toLowerCase()
+    if (notes?.handlePage(request, response, url)) return
     if (authHost !== null && deps.v2 && host === authHost) {
       const v2 = deps.v2
       handleAuthHost(v2, request, response, url, (p) => v2Context(request, response, p) as V2Context)
@@ -486,6 +492,7 @@ export function createRegistry(deps: RegistryDeps): Server {
       json(response, 403, v2Error('sandbox_device'), { 'cache-control': 'private, no-store' })
       return
     }
+    if (notes?.handleApi(request, response, url)) return
 
     // ── THE RELAY, first ──────────────────────────────────────────────────
     //

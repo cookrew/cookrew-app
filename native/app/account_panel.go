@@ -18,7 +18,7 @@ func acctBtn(c *ui.Context, k Ink, label, tone string, disabled bool, do func())
 	case "revoke":
 		fg = routeRose
 	}
-	b := ui.Box(c).Padding(5, 10).Background(bg).Border(2, k.Rule).Shadow(2, 2, 0, 0, k.Rule).Label(label).Children(func() {
+	b := ui.Box(c).Padding(5, 10).Background(bg).Border(2, k.Rule).Shadow(2, 2, 0, 0, k.shadow(k.Rule)).Label(label).Children(func() {
 		ui.Text(c, Caps(label)).Font(Mono).FontSize(8.5).LetterSpacing(0.7).TextColor(fg).NoWrap()
 	})
 	if disabled {
@@ -55,7 +55,7 @@ func accountField(c *ui.Context, k Ink, key, label, placeholder string, value *s
 	// .cr-sheet .gs-input in the ink theme: paper, 1px rule, radius 8, 9/11 in at
 	// 13px (a sheet's field is 36 tall with that padding and its line).
 	field := imeTextInputBase(c.Key("account-field-"+key), value).Label(label).Placeholder(placeholder).PlaceholderColor(k.Muted).
-		Height(36).Padding(0, 11).Font(Mono).FontSize(12).TextColor(k.Ink).Background(k.Paper).Border(1, k.Rule).Radius(8).Disabled(disabled)
+		Height(36).Padding(0, 11).Font(Mono).FontSize(12).TextColor(k.Ink).Background(k.Paper).Border(1, k.Rule).Radius(k.R(8)).Disabled(disabled)
 	if secret {
 		field.Password()
 	}
@@ -93,7 +93,7 @@ func (a *accountAvatar) draw(c *ui.Context, k Ink, face source.AccountFace, size
 	if face.Username == "" {
 		bg, fg, initials = ui.Transparent, k.Muted, "?"
 	}
-	ui.Box(c).Size(size, size).Radius(size/2).Clip().Background(bg).Border(2, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+	ui.Box(c).Size(size, size).Radius(k.R(size/2)).Clip().Background(bg).Border(2, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 		if a.image != nil {
 			ui.Image(c, a.image).Size(size, size).Fit(ui.Cover)
 		} else {
@@ -125,7 +125,7 @@ func (s *Store) accountAvatarButtonAt(c *ui.Context, k Ink, right float32) {
 	b := ui.Box(c).Absolute().Right(right).Top(12).Size(24, 24).Label(avatarTitle(status.Username, requests)).Children(func() {
 		s.account.avatar.draw(c, k, face, 24)
 		if requests > 0 && !status.Locked {
-			ui.Box(c).Absolute().Right(-8).Top(-6).Padding(1, 4).Radius(8).Background(k.Wait).Children(func() {
+			ui.Box(c).Absolute().Right(-8).Top(-6).Padding(1, 4).Radius(k.R(8)).Background(k.Wait).Children(func() {
 				ui.Text(c, itoa(requests)).Font(Mono).FontSize(8).TextColor(k.Card)
 			})
 		}
@@ -141,7 +141,7 @@ func accountSheetFrame(c *ui.Context, k Ink, w, h, width float32, title string, 
 	inner := pw - 34
 	ui.Box(c).Absolute().Left(0).Top(0).Size(w, h).ZIndex(113).Background(ui.RGB(45, 42, 32).Alpha(.32)).
 		AlignItems(ui.Center).Justify(ui.Center).OnClick(closeIt).Children(func() {
-		ui.Column(c).Width(pw).Background(k.Card).Border(2, k.Rule).Shadow(6, 6, 0, 0, k.Gold).OnClick(func() {}).Label(title).Children(func() {
+		ui.Column(c).Width(pw).Background(k.Card).Border(2, k.Rule).Shadow(6, 6, 0, 0, k.shadow(k.Gold)).OnClick(func() {}).Label(title).Children(func() {
 			ui.Row(c).FillWidth().Padding(14, 15, 6, 15).AlignItems(ui.Center).Gap(10).Children(func() {
 				head()
 				ui.Spacer(c)

@@ -12,7 +12,7 @@ import { randomBytes } from 'node:crypto'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createRecordReader, SEAL_WINDOW } from '../src/shared/canvas-seal-wire'
 import { readBody, sealedFetch } from '../src/shared/seal2/http'
-import { runSeal2Link, type Seal2Link, UP_BYTES_IN_FLIGHT, UP_GATHER_MS, UP_IN_FLIGHT, UP_SEQ_SPAN } from '../src/shared/seal2/http-link'
+import { runSeal2Link, type Seal2Link, UP_BYTES_IN_FLIGHT, UP_GATHER_MAX_MS, UP_GATHER_MS, UP_IN_FLIGHT, UP_SEQ_SPAN } from '../src/shared/seal2/http-link'
 import { createSeal2Session } from '../src/shared/seal2/records'
 import { farLine, slowLine } from './support/seal2-slow-line'
 
@@ -163,6 +163,93 @@ describe('the sealed carrier, sending up over a slow line', () => {
     // A window, not a wait for something: past the longest pause before a retry, nothing went again.
     await settle(150)
     expect(line.ups.length).toBe(UP_IN_FLIGHT)
+  })
+})
+
+// A page opening on a slow CPU (macos-latest, 2026-12-07 traces): eight requests' records were
+// sealed 11-70 ms after the first (5-14 ms apart), the gather window waited UP_GATHER_MS from the
+// first and caught one, and they left in eight POSTs; the Mac's inbox, answering in order, held
+// all eight answers for the slowest. Here the cipher is made that slow: every seal first spends
+// SEAL_MS of CPU, as a slow device does. A spin, not a timer: a timer's length is the platform's
+// (Windows rounds setTimeout(6) up to ~15.6 ms, so 16 records took ~250 ms there, run 47710367323,
+// and at 16 ms a record no gather window can join two), and a spin also holds the event loop as a
+// busy CPU does. The bounds below are still computed from when each record was really sealed.
+const SEAL_MS = 6
+const spin = (ms: number): void => {
+  for (const end = performance.now() + ms; performance.now() < end; );
+}
+const slowSession = (): { session: ReturnType<typeof session>; sealedAt: number[] } => {
+  const real = session()
+  const sealedAt: number[] = []
+  const slow = new Proxy(real, {
+    get(target, key) {
+      if (key === 'seal') {
+        return async (plain: Uint8Array) => {
+          spin(SEAL_MS)
+          const record = await target.seal(plain)
+          sealedAt.push(Date.now())
+          return record
+        }
+      }
+      const value = Reflect.get(target, key)
+      return typeof value === 'function' ? value.bind(target) : value
+    }
+  })
+  return { session: slow, sealedAt }
+}
+
+/**
+ * The gather's own timer is a timer too: on Windows it and sealedAndGathered's settle both round to
+ * ~15.6 ms, so what is on the line may lag what was sealed by a flush (14 of 16, run 47712392866),
+ * and a control record sealed meanwhile waits for a POST to be answered, by design. So the POSTs are
+ * counted as they stand (a late flush only makes fewer), and the records are checked after answerAll.
+ */
+const firstPost = (line: ReturnType<typeof slowLine>): Promise<void> => until(() => line.ups.length > 0)
+
+describe('a burst sealed slowly still leaves together', () => {
+  it('a page opening (eight requests at once) waits for the rest still being sealed, up to UP_GATHER_MAX_MS', async () => {
+    const line = slowLine()
+    const slow = slowSession()
+    link = runSeal2Link({ url, fetchFn: line.fetchFn, retryMs: 20 }, slow.session)
+    for (let n = 0; n < 8; n += 1) get(link, `/api/page-${n}`)
+    await sealedAndGathered(link)
+    await firstPost(line)
+    const records = link.connection.stats().sent
+    // Each POST waits for what is still being sealed, up to UP_GATHER_MAX_MS from its first record:
+    // about one POST per UP_GATHER_MAX_MS of the sealing it really took, plus the last; never one per record.
+    const span = slow.sealedAt[slow.sealedAt.length - 1] - slow.sealedAt[0]
+    const bound = Math.ceil(span / UP_GATHER_MAX_MS) + 1
+    expect(line.ups.length, `POSTs: ${line.ups.length} for ${records} records sealed over ${span} ms`).toBeLessThanOrEqual(bound)
+    expect(line.ups.length).toBeLessThan(records)
+    await answerAll(line, link)
+    inOrderOnce(seqsOn(line))
+    expect(new Set(seqsOn(line)).size).toBe(link.connection.stats().sent)
+  })
+
+  it('never holds the first record past UP_GATHER_MAX_MS, however long the sealing goes on', async () => {
+    const line = slowLine()
+    const slow = slowSession()
+    link = runSeal2Link({ url, fetchFn: line.fetchFn, retryMs: 20 }, slow.session)
+    for (let n = 0; n < 40; n += 1) get(link, `/api/long-${n}`)
+    await sealedAndGathered(link)
+    await firstPost(line)
+    // Forty requests sealed one by one take hundreds of ms: the first POST leaves long before that,
+    // UP_GATHER_MAX_MS after the first record was sealed (plus a timer's worth of slack).
+    const firstSealed = slow.sealedAt[0]
+    expect(line.ups[0].at - firstSealed, 'the first POST left this long after the first record was sealed').toBeLessThan(UP_GATHER_MAX_MS + 40)
+    expect(line.ups.length).toBeGreaterThanOrEqual(2)
+    inOrderOnce(seqsOn(line))
+    for (const up of line.ups) up.answer(204)
+  })
+
+  it('a lone record still leaves on its own, after UP_GATHER_MS', async () => {
+    const line = slowLine()
+    link = runSeal2Link({ url, fetchFn: line.fetchFn, retryMs: 20 }, session())
+    get(link, '/api/alone')
+    await sealedAndGathered(link)
+    await firstPost(line)
+    expect(line.ups.length).toBe(1)
+    line.ups[0].answer(204)
   })
 })
 

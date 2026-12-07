@@ -28,8 +28,8 @@ func (s *Store) launchSettingsView(c *ui.Context, k Ink, w, h float32) {
 	inner := pw - 50
 	ui.Box(c).Absolute().Left(0).Top(0).Size(w, h).ZIndex(110).Background(k.Scrim).
 		AlignItems(ui.Center).Justify(ui.Center).OnClick(closeIt).Children(func() {
-		ui.Scroll(c).Width(pw).MaxHeight(h*0.9).Background(k.Card).Border(1, k.Hair2).Radius(12).
-			Shadow(0, 1, 2, 0, ui.RGB(40, 30, 15).Alpha(.06)).Shadow(0, 10, 28, 0, ui.RGB(40, 30, 15).Alpha(.1)).
+		k.Panel(ui.Scroll(c).Width(pw).MaxHeight(h*0.9).Background(k.Card).Border(1, k.Hair2).Radius(k.R(12)).
+			Shadow(0, 1, 2, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(.06))).Shadow(0, 10, 28, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(.1))), "sheet").
 			OnClick(func() {}).Label("Launch settings").Children(func() {
 			ui.Column(c).Width(pw-2).Padding(22, 24, 0, 24).Children(func() {
 				ui.Row(c).Width(inner).MinHeight(27).AlignItems(ui.Center).Children(func() {
@@ -167,7 +167,7 @@ func (l *launchSheet) advancedRow(c *ui.Context, k Ink, w float32) {
 		ui.Column(c).Width(rw).Padding(8, 12).Gap(2).Children(func() {
 			ui.Text(c, "Registry").Font(Sans).FontSize(13).FontWeight(600).LineHeight(1.3).TextColor(k.Ink)
 			imeTextInputBase(c.Key("launch-registry"), &l.draft.Registry).Label("Registry").Font(Mono).FontSize(12).TextColor(k.InkSoft).
-				Background(k.Paper).Border(1, k.Rule).Radius(8).Height(36).Padding(0, 11).Width(inner).Disabled(held).OnChange(l.edit)
+				Background(k.Paper).Border(1, k.Rule).Radius(k.R(8)).Height(36).Padding(0, 11).Width(inner).Disabled(held).OnChange(l.edit)
 			p1LsHint(c, k, "Your account, phones reaching you from anywhere, and served crews all go through it.", inner)
 			if l.status.SignedIn {
 				p1LsHint(c, k, "Sign out to change this: your session belongs to this registry.", inner)

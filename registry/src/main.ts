@@ -74,7 +74,7 @@ import { createV2 } from './v2-routes'
 import { RELAY_NODES_ENV, readRelayNodes } from './v2-relay-pass'
 import { readOAuthEnv } from './v2-oauth-providers'
 import { loadVapidKeys } from './v2-push-vapid'
-import { readHostOrigins } from './auth-origin'
+import { readHostOrigins, readNoteOrigin } from './auth-origin'
 import { OFFICIAL_PROVIDER_ACCOUNT, SANDBOX_CAPACITY } from '../../src/shared/cloud'
 import { readProviderDevices } from './v2-cloud'
 import { AcmeClient, LETSENCRYPT_STAGING } from './acme-client'
@@ -236,6 +236,11 @@ const identity = new IdentityService(DATA, resolved.config)
 const origins = readHostOrigins(process.env, resolved.config.origin, { dev: DEV })
 if (!origins.ok) {
   console.error(`refusing to start: ${origins.reason}`)
+  process.exit(1)
+}
+const noteOrigin = readNoteOrigin(process.env.NOTE_ORIGIN, resolved.config.origin)
+if (!noteOrigin.ok || (noteOrigin.origin !== null && [origins.auth, origins.api, origins.console].includes(noteOrigin.origin))) {
+  console.error('refusing to start: NOTE_ORIGIN must be a separate Cookrew host')
   process.exit(1)
 }
 // PHONE PUSH: the VAPID key is made on first start in the data directory and kept
@@ -402,6 +407,7 @@ if (crashIssues !== undefined) {
 createRegistry({
   store,
   log,
+  ...(noteOrigin.origin === null ? {} : { noteHost: { origin: noteOrigin.origin, directory: path.join(DATA, 'note-snapshots') } }),
   ...(crashIssues === undefined ? {} : { crashIssues }),
   identity,
   pricing,

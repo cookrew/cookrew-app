@@ -56,6 +56,9 @@ type skinToken struct{ Name, Value string }
 func skinSumiTokens(p skinPal, accent string) []skinToken {
 	seal := skinLegible(accent, p.Paper, 3)
 	sealText := skinLegible(accent, p.Paper, 4.5)
+	if accent == poiAccent && !p.Dark {
+		seal = sealText // small workspace counts need the higher contrast
+	}
 	shadow := "#000000"
 	if !p.Dark {
 		shadow = skinMix(p.Ink, "#000000", 0.4)

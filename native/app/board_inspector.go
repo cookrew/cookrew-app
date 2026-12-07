@@ -47,10 +47,10 @@ func (s *Store) detailView(c *ui.Context, k Ink, w, h float32) {
 		return
 	}
 	ui.Box(c).Absolute().Size(w, h).Background(k.Scrim).ZIndex(120).OnClick(s.closeDetails).Children(func() {
-		ui.Column(c).Width(min(640, w-20)).MaxHeight(h-16).Padding(12).Gap(8).Background(k.Card).Radius(8).Border(1, k.Rule).
+		k.Panel(ui.Column(c).Width(min(640, w-20)).MaxHeight(h-16).Padding(12).Gap(8).Background(k.Card).Radius(k.R(8)).Border(1, k.Rule), "sheet").
 			Attach(ui.AnchorCenter, ui.AnchorCenter).OnClick(func() {}).Children(func() {
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-				ui.Text(c, p.title).Font(Serif).FontSize(19).FontWeight(700).TextColor(k.Ink).Grow(1)
+				ui.Text(c, p.title).Font(k.face()).FontSize(19).FontWeight(700).TextColor(k.Ink).Grow(1)
 				workspaceSheetButton(c, k, "Close", false, p.busy, s.closeDetails)
 			})
 			if p.err != "" {
@@ -157,5 +157,5 @@ func (s *Store) openCheckpoint(match *source.BoardTurn) {
 
 func detailText(c *ui.Context, k Ink, title, text string) {
 	ui.Text(c, title).Font(Mono).FontSize(11).TextColor(k.Muted)
-	ui.Text(c, text).Font(Serif).FontSize(14).TextColor(k.Ink).FillWidth()
+	ui.Text(c, text).Font(k.face()).FontSize(14).TextColor(k.Ink).FillWidth()
 }

@@ -5,7 +5,7 @@ import { isBoardKey } from '../BoardSearch'
 import { InkAvatar } from '../zoom/InkAvatar'
 import { FOLD_LIGHTS, FOLD_LIGHT_NAMES, setFoldLight, useFoldLight } from '../zoom/fold-light'
 import { canFullscreen, installedFullscreen, pageMedia, toggleFullscreen, useFullscreen } from '../fullscreen'
-import { schemeIsDark, setTheme, useTheme } from '../color-scheme'
+import { setTheme, useTheme } from '../color-scheme'
 import { skinInfo } from '../../../shared/skins'
 import type { ConsoleMachine } from './console-devices'
 import {
@@ -433,7 +433,7 @@ export function ConsoleMore({ machines, accountHref, onRefresh }: ConsoleMorePro
       </div>
       {skins && (
         <Suspense fallback={null}>
-          <SkinSheetView current={theme} night={schemeIsDark()} onPick={setTheme} onClose={() => setSkins(false)} />
+          <SkinSheetView current={theme} onPick={setTheme} onClose={() => setSkins(false)} />
         </Suspense>
       )}
     </>

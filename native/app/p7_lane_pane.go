@@ -100,7 +100,7 @@ func p7LaneFact(c *ui.Context, k Ink, text, tone string) {
 	case "bad":
 		fg, edge = ui.RGB(0x8a, 0x2a, 0x1a), ui.RGB(0xb0, 0x4a, 0x36)
 	}
-	ui.Box(c).Height(17).Padding(0, 7).Radius(3).InsetShadow(0, 0, 0, 1, edge).Justify(ui.Center).Shrink(0).Children(func() {
+	ui.Box(c).Height(17).Padding(0, 7).Radius(k.R(3)).InsetShadow(0, 0, 0, 1, edge).Justify(ui.Center).Shrink(0).Children(func() {
 		ui.Text(c, text).Font(Mono).FontSize(10).TextColor(fg).NoWrap().Padding(0, 0, 2, 0) // the mono 1px low here
 	})
 }
@@ -256,10 +256,10 @@ func (s *Store) p7LanePane(c *ui.Context, k Ink, m *cardMenu, n *Card) {
 					run(func(ctx context.Context) error { return src.AutoLand(ctx, id, next) }, false)
 				}
 			}).Children(func() {
-				ui.Box(c).Size(13, 13).Margin(0, 3, 0, 4).Radius(3).Background(ui.RGB(255, 255, 255)).InsetShadow(0, 0, 0, 1, ui.RGB(118, 118, 118).Alpha(.6)).
+				ui.Box(c).Size(13, 13).Margin(0, 3, 0, 4).Radius(k.R(3)).Background(ui.RGB(255, 255, 255)).InsetShadow(0, 0, 0, 1, ui.RGB(118, 118, 118).Alpha(.6)).
 					Justify(ui.Center).AlignItems(ui.Center).Shrink(0).Children(func() {
 					if auto {
-						CrGlyph(c, "check", k.Ink, 10)
+						k.CrGlyph(c, "check", k.Ink, 10)
 					}
 				})
 				ui.Text(c, "AUTO-LAND after each turn").Font(Mono).FontSize(11).LetterSpacing(.66).TextColor(k.InkSoft).NoWrap()
@@ -277,7 +277,7 @@ func (s *Store) p7LanePane(c *ui.Context, k Ink, m *cardMenu, n *Card) {
 			}
 			words := p7LandWords(*answer)
 			lines := p7Lines(c, words, 11, p7LaneW-18)
-			ui.Box(c).Width(p7LaneW).Height(14*lines+14).Padding(6, 9).Radius(3).Background(k.Paper).InsetShadow(0, 0, 0, 1, edge).Label("status").Children(func() {
+			ui.Box(c).Width(p7LaneW).Height(14*lines+14).Padding(6, 9).Radius(k.R(3)).Background(k.Paper).InsetShadow(0, 0, 0, 1, edge).Label("status").Children(func() {
 				ui.Text(c, words).Font(Mono).FontSize(11).TextColor(k.Ink).Wrap().Width(p7LaneW - 18).Height(14 * lines)
 			})
 		} else {

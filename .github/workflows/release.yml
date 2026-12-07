@@ -347,10 +347,14 @@ jobs:
   # a plain node, and scripts/dist-linux-mygo.mjs checks the folder (check-mygo-linux.mjs:
   # Go app, node 24.19.0 that loads node-pty, no Electron) and the archive's size. Nothing
   # is signed, so no secret: the token is only in the upload step, into this tag's one draft.
+  #
+  # THE RUNNER IS THE TEMPLATE'S UBUNTU, never ubuntu-latest: node-pty is compiled here and
+  # asks for this machine's glibc. ubuntu-latest became 26.04 (glibc 2.42), and v0.7.14's
+  # archive would not start on the template's 24.04 (check-mygo-linux.mjs LINUX_GLIBC_FLOOR).
   linux:
     needs: [verify, draft]
     if: ${{ !cancelled() && ((needs.verify.result == 'success' && needs.draft.result == 'success') || (!startsWith(github.ref, 'refs/tags/') && needs.verify.result == 'skipped' && needs.draft.result == 'skipped')) }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 

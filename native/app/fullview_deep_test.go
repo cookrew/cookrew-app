@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"image"
 	"image/png"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -387,6 +388,58 @@ func TestAgentArtifactsAndSecret(t *testing.T) {
 	}
 	if s.deep.arts.secretOpen {
 		t.Error("the box stayed open after MAKE")
+	}
+}
+
+func TestShellRunningPanel(t *testing.T) {
+	s, _, pump, cancel := deepStore(t)
+	defer cancel()
+	tt := ui.NewTester(s.View, 430, 860)
+	s.openFull("rr-checker")
+	pump("the transcript", func() bool { tt.Frame(); return s.chat != nil && s.chat.loaded })
+	s.deep.watch.mons["rr-checker"] = []MonitorInfo{{ID: "b7shell", Kind: "shell", Description: "Build the console", StartedAt: float64(time.Now().UnixMilli() - 22_000)}}
+	tt.Frame()
+	if err := tt.Click("Background activity"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	for _, text := range []string{"SHELL RUNNING · 1", "Build the console", "22s"} {
+		if !tt.HasText(text) {
+			t.Errorf("missing %q in %q", text, tt.Texts())
+		}
+	}
+	// A phone's header holds the way back: the floating "‹ agents" pill would cover CHAT (Test Line, 0.7.16).
+	if slices.Contains(tt.Texts(), "agents") {
+		t.Errorf("the floating back pill is drawn at phone width: %q", tt.Texts())
+	}
+	tap := func(x, y float32) {
+		tt.FingerDown(x, y)
+		tt.FingerUp(x, y)
+		tt.Frame()
+	}
+	// A tap on the word that opened it closes it, and does not open it again.
+	word, ok := tt.Find("Background activity")
+	if !ok {
+		t.Fatal("no state word")
+	}
+	tap(word.X+word.W/2, word.Y+word.H/2)
+	if s.deep.watchOn {
+		t.Error("a tap on the state word left the panel open")
+	}
+	// A tap outside the panel closes it (Test Line, 0.7.16: only × and Esc did).
+	tap(word.X+word.W/2, word.Y+word.H/2)
+	if !s.deep.watchOn {
+		t.Fatal("the state word did not open the panel again")
+	}
+	tap(120, 700)
+	if s.deep.watchOn || tt.HasText("Build the console") {
+		t.Error("a tap outside left the panel open")
+	}
+	tap(word.X+word.W/2, word.Y+word.H/2)
+	delete(s.deep.watch.mons, "rr-checker")
+	tt.Frame()
+	if tt.HasText("Build the console") || s.deep.watchOn {
+		t.Error("the panel stayed open after the shell finished")
 	}
 }
 

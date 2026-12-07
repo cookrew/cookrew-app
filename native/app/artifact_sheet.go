@@ -143,7 +143,7 @@ func artifactPanel(c *ui.Context, k Ink, w, h float32, title string, onClose, on
 	}
 	bw, bh := pw-2*edge, ph-2*edge-headH-footH
 	button := func(glyph, label string, click func()) {
-		ui.Box(c).Size(32, 32).Radius(6).Border(line, k.Rule).Background(k.Paper).AlignItems(ui.Center).Justify(ui.Center).
+		ui.Box(c).Size(32, 32).Radius(k.R(6)).Border(line, k.Rule).Background(k.Paper).AlignItems(ui.Center).Justify(ui.Center).
 			Key("artifact-" + label).Label(label).OnClick(click).Children(func() {
 			ui.Text(c, glyph).Font(Mono).FontSize(18).LineHeight(1).TextColor(k.Ink).Padding(0, 0, 2, 0)
 		})
@@ -153,7 +153,7 @@ func artifactPanel(c *ui.Context, k Ink, w, h float32, title string, onClose, on
 	scrim.Children(func() {
 		panel := ui.Column(c).Absolute().Left((w-pw)/2).Top((h-ph)/2).Size(pw, ph).Background(k.Paper).Clip().OnClick(func() {}).Label(title)
 		if !phone {
-			panel.Border(line, k.Rule).Radius(10)
+			panel.Border(line, k.Rule).Radius(k.R(10))
 		}
 		panel.Children(func() {
 			ui.Row(c).Height(headH).Padding(8, 10, 8, 14).Gap(10).AlignItems(ui.Center).BorderWidth(0, 0, line, 0).BorderColor(k.Rule).Children(func() {
@@ -200,7 +200,7 @@ func artifactNote(c *ui.Context, k Ink, s string, bw, bh float32) {
 
 // artifactButton is .cr-artifact-save / .cr-artifact-link: 36 high, 14 in, a 1.5 rule, 6 round, on amber.
 func artifactButton(c *ui.Context, k Ink, label string, click func()) ui.Element {
-	return ui.Box(c).Height(36).Padding(0, 14).Radius(6).Border(p6CSSBorder(c, 1.5), k.Rule).Background(k.GoldSoft).
+	return ui.Box(c).Height(36).Padding(0, 14).Radius(k.R(6)).Border(p6CSSBorder(c, 1.5), k.Rule).Background(k.GoldSoft).
 		AlignItems(ui.Center).Justify(ui.Center).Key("artifact-btn-" + label).Label(label).OnClick(click).Children(func() {
 		ui.Text(c, label).Font(Mono).FontSize(13).FontWeight(600).LineHeight(1).TextColor(k.Ink).NoWrap().Padding(0, 0, 2, 0)
 	})
@@ -235,9 +235,9 @@ func (s *Store) artifactView(c *ui.Context, k Ink, w, h float32, a *artifactShee
 		case "frame":
 			switch {
 			case p.Kind == "note":
-				page(func(inner float32) { NoteMarkdown(c, k, p.Markdown, inner) })
+				page(func(inner float32) { SerifNoteMarkdown(c, k, p.Markdown, inner) })
 			case p.Mime == "text/markdown":
-				page(func(inner float32) { Markdown(c, k, string(p.Bytes), inner) })
+				page(func(inner float32) { SerifMarkdown(c, k, string(p.Bytes), inner) })
 			default: // HTML is not run here; its source is shown.
 				page(func(inner float32) {
 					ui.Text(c, string(p.Bytes)).Font(Mono).FontSize(11).TextColor(k.InkSoft).Wrap().Width(inner)

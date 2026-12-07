@@ -106,7 +106,7 @@ func (s *Store) unlockSheetView(c *ui.Context, k Ink, ww, wh float32) {
 			checked: func() bool { return u.remember },
 			field: func(role string, w float32) {
 				field := func(key, label string, value *string, password bool) {
-					in := rpInput(c, key, label, value, w)
+					in := rpInput(c, k, key, label, value, w)
 					if password {
 						in.Password().AutoFocus().OnSubmit(func() { s.unlockNow(u) })
 					}
@@ -176,7 +176,7 @@ func remoteKeyBar(c *ui.Context, k Ink, w float32, composition, typed, mode stri
 		for _, l := range ls[1:] {
 			fn := do[l.Act]
 			// .remote-keybar-btn: 44 at least, 34 tall, a white .35 ring, 8 round, Chromium's Arial 14.
-			ui.Box(c).Height(34).MinWidth(44).Padding(0, 10).Radius(8).Background(ui.RGBA(255, 255, 255, .08)).Border(1, ui.RGBA(255, 255, 255, .35)).
+			ui.Box(c).Height(34).MinWidth(44).Padding(0, 10).Radius(k.R(8)).Background(ui.RGBA(255, 255, 255, .08)).Border(1, ui.RGBA(255, 255, 255, .35)).
 				Shrink(0).AlignItems(ui.Center).Justify(ui.Center).Label(titles[l.Act]).OnClick(func() {
 				if fn != nil {
 					fn()

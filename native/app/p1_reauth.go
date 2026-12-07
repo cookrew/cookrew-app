@@ -40,8 +40,8 @@ func (s *Store) reauthOverlay(c *ui.Context, k Ink, w, h float32) {
 		cw := min(float32(420), w-48)
 		inner := cw - 42
 		// The line is inset, so the padding carries it: 1 + 20.
-		ui.Column(c).Width(cw).Padding(21).Background(p1GatePanel).InsetShadow(0, 0, 0, 1, p1GateLine).Radius(10).
-			Shadow(0, 12, 40, 0, ui.RGB(0, 0, 0).Alpha(.18)).Label(title).Children(func() {
+		ui.Column(c).Width(cw).Padding(21).Background(p1GatePanel).InsetShadow(0, 0, 0, 1, p1GateLine).Radius(k.R(10)).
+			Shadow(0, 12, 40, 0, k.shadow(ui.RGB(0, 0, 0).Alpha(.18))).Label(title).Children(func() {
 			// .cr-reauth-title: 700 15 at -.01em, 8 under.
 			ui.Text(c, title).Font(Sans).FontSize(15).FontWeight(700).LetterSpacing(-.15).LineHeight(19.0/15).TextColor(p1GateInk).Margin(0, 0, 8, 0).Translate(0, -1)
 			if !leads {
@@ -108,7 +108,7 @@ func (s *Store) reauthTokenForm(c *ui.Context, k Ink, w float32, readOnly bool) 
 	// .cr-reauth-input: 41 tall, 10/12 in, a #d9d2c4 line, radius 8, the monospace at 16.
 	in := imeTextInputBase(c.Key("account-field-reauth"), &g.pasted).Label(sc("REAUTH_COPY.label")).Placeholder(sc("REAUTH_COPY.placeholder")).
 		PlaceholderColor(ui.Hex("#757575")).Height(41).Padding(0, 12).Font(Mono).FontSize(16).TextColor(p1GateInk).
-		Background(p1GateBg).Border(1, p1GateLine).Radius(8).Width(w).Password()
+		Background(p1GateBg).Border(1, p1GateLine).Radius(k.R(8)).Width(w).Password()
 	if in.Submitted() {
 		submit()
 	}
@@ -136,7 +136,7 @@ func p1SmBtn(c *ui.Context, k Ink, label string, primary, disabled bool, do func
 	if primary {
 		bg, line = k.Gold, ui.Transparent
 	}
-	b := ui.Row(c).Height(20).Padding(0, 8).Radius(5).Background(bg).Border(1, line).AlignItems(ui.Center).Label(label).Children(func() {
+	b := ui.Row(c).Height(20).Padding(0, 8).Radius(k.R(5)).Background(bg).Border(1, line).AlignItems(ui.Center).Label(label).Children(func() {
 		ui.Text(c, Caps(label)).Font(Mono).FontSize(8.5).LetterSpacing(.68).TextColor(k.Ink).NoWrap()
 	})
 	if disabled {

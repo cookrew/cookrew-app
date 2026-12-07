@@ -8,6 +8,25 @@ export function requestKind(pathOrUrl: string): RequestKind
 
 export function bootCharged<T>(rows: readonly T[], pathOf: (row: T) => string): T[]
 
+export const SHIPPED_SERIF_OFF_MAC: number
+
+export function isShippedSerif(pathOrUrl: string): boolean
+
+export interface BootBudget {
+  /** The shipped serif's fetches, and how many this platform may make (0 on a Mac). */
+  serif: number
+  serifAllowed: number
+  /** Everything else charged, of it /api/, and the page and its files. */
+  charged: number
+  api: number
+  static: number
+}
+
+export function bootBudget(paths: readonly string[], platform: string): BootBudget
+
+/** Each send after the boot beacon in its clock period; repeated periods; sends before the clock could tick. */
+export function beaconClockPeriods(sentAt: readonly number[], periodMs: number): { periods: number[]; repeated: number[]; early: number[] }
+
 export interface RecordedRequest {
   url: string
   type?: string

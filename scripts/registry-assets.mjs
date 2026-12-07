@@ -46,6 +46,10 @@ const FILES = [
   ['auth.js', 'auth.js', 'text/javascript; charset=utf-8'],
   ['inter.woff2', 'fonts/inter.woff2', 'font/woff2', 'base64'],
   ['jetbrains-mono.woff2', 'fonts/jetbrains-mono.woff2', 'font/woff2', 'base64'],
+  ['note-page.html', '../../note-site/page.html', 'text/html; charset=utf-8'],
+  ['note-board.mjs', '../../note-site/board.mjs', 'text/javascript; charset=utf-8'],
+  ['note-rules.mjs', '../../note-site/rules.mjs', 'text/javascript; charset=utf-8'],
+  ['note-local.mjs', '../../note-site/local.mjs', 'text/javascript; charset=utf-8'],
 ]
 
 const entries = FILES.map(([name, file, type, encoding]) => {

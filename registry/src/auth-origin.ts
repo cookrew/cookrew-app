@@ -46,6 +46,10 @@ export function readAuthOrigin(raw: string | undefined, productOrigin: string): 
   return readSubOrigin('AUTH_ORIGIN', 'https://auth.cookrew.dev', raw, productOrigin)
 }
 
+export function readNoteOrigin(raw: string | undefined, productOrigin: string): { ok: true; origin: string | null } | { ok: false; reason: string } {
+  return readSubOrigin('NOTE_ORIGIN', 'https://note.cookrew.dev', raw, productOrigin)
+}
+
 export type HostOrigins =
   | { ok: true; auth: string | null; api: string | null; console: string | null }
   | { ok: false; reason: string }

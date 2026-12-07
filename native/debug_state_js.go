@@ -8,4 +8,4 @@ import (
 )
 
 // startDebug: a page in a browser serves nothing (debug_state.go is the desktop's).
-func startDebug(*mygo.Window, *app.Store) {}
+func startDebug(func() *mygo.Window, *app.Store) {}

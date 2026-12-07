@@ -1,3 +1,4 @@
+import { SHIPPED_SERIF_OFF_MAC } from '../../scripts/perf-remote-open.mjs'
 /**
  * The perf budgets, in one place, with their calibration.
  *
@@ -241,9 +242,17 @@ export const REMOTE_OPEN = {
   /**
    * Requests until first card plus the two seconds after: streams and
    * thumbnails excluded, the first beacon counted (perf-remote-open.mjs ·
-   * bootCharged). Was 24 (2026-09-08), unenforced from 2026-10-30.
+   * bootCharged), the shipped serif apart (below). Was 24 (2026-09-08),
+   * unenforced from 2026-10-30.
    */
   maxBootRequests: 29,
+  /**
+   * The shipped serif (styles.css · Literata): once where the platform lacks
+   * the Mac's serifs, never on a Mac (perf-remote-open.mjs · bootBudget). Not
+   * in the 29: since f10159e44 (2026-12-04) every Linux boot, the CI runner's
+   * and the nightly's, made this one request on purpose and failed at 30.
+   */
+  maxShippedSerifOffMac: SHIPPED_SERIF_OFF_MAC,
   /** Of them, /api/ requests (the first beacon included). */
   maxBootApiRequests: 18,
   /** Of them, the page and its files. */

@@ -64,8 +64,9 @@ func (s *Store) workspaceMoreMenu(c *ui.Context, k Ink, w, h float32) {
 	width := min(max(250, 48+sh.moreWidest), w-16)
 	sh.moreWidest = 0
 	ui.Box(c).Absolute().Left(0).Top(0).Size(w, h).ZIndex(100).OnClick(func() { s.moreOpen = false }).Children(func() {
-		ui.Column(c).Absolute().Top(44).Right(16).Width(width).Padding(4).Background(k.Card).Radius(12).
-			Border(1, k.Hair2).Shadow(0, 10, 28, 0, k.Shadow).OnClick(func() {}).Children(func() {
+		menu := ui.Column(c).Absolute().Top(44).Right(16).Width(width).Padding(4).Background(k.Card).Radius(k.R(12)).
+			Border(1, k.Hair2).Shadow(0, 10, 28, 0, k.shadow(k.Shadow))
+		k.Panel(menu, "menu").OnClick(func() {}).Children(func() {
 			busy, total := s.moreCounts()
 			ui.Row(c).FillWidth().Padding(7, 8, 8, 8).Gap(8).AlignItems(ui.Center).Children(func() {
 				phase := "idle"
@@ -75,8 +76,8 @@ func (s *Store) workspaceMoreMenu(c *ui.Context, k Ink, w, h float32) {
 				s.inkFace(c, FaceOf("cookrew", "", InkStatus(phase), false, "mini"), 14, InkStatus(phase))
 				ui.Text(c, fmt.Sprintf("%d/%d WORKING", busy, total)).Font(Mono).FontSize(10).LetterSpacing(1).TextColor(k.InkSoft).NoWrap()
 				if s.shell.demo {
-					ui.Box(c).Size(21, 17).Padding(2, 4).Radius(4).Background(k.VioletSoft).Label("Demo data").Children(func() {
-						CrGlyph(c, "demo", k.Ink, 11)
+					ui.Box(c).Size(21, 17).Padding(2, 4).Radius(k.R(4)).Background(k.VioletSoft).Label("Demo data").Children(func() {
+						k.CrGlyph(c, "demo", k.Ink, 11)
 					})
 				}
 			})
@@ -103,7 +104,7 @@ func (s *Store) workspaceMoreMenu(c *ui.Context, k Ink, w, h float32) {
 					case "offline":
 						lamp = k.Wait
 					}
-					ui.Box(c).Size(8, 8).Radius(4).Background(lamp).Border(1, k.Rule)
+					ui.Box(c).Size(8, 8).Radius(k.R(4)).Background(lamp).Border(1, k.Rule)
 				})
 			} else {
 				// Rows that come and go with a read keep their place (steady.go).
@@ -222,9 +223,9 @@ func (s *Store) moreLabel(c *ui.Context, k Ink, label string) ui.Element {
 
 // moreItem is one .cr-more-item: a 13px glyph (or lead), its words in capitals, lit when on.
 func (s *Store) moreItem(c *ui.Context, k Ink, icon, label string, on, enabled bool, press func(), lead func()) {
-	bg := ui.Transparent
+	bg, ink := ui.Transparent, k.Ink
 	if on {
-		bg = k.Gold
+		bg, ink = k.Gold, k.primaryInk() // a VI theme's on-gold; Paper's ink as it was
 	}
 	row := ui.Row(c).FillWidth().MinHeight(32).Padding(6, 8).Gap(9).AlignItems(ui.Center).Background(bg).Label(label).Key("more-" + label)
 	if enabled {
@@ -236,17 +237,17 @@ func (s *Store) moreItem(c *ui.Context, k Ink, icon, label string, on, enabled b
 		if lead != nil {
 			lead()
 		} else {
-			CrGlyph(c, icon, k.Ink, 13)
+			k.CrGlyph(c, icon, ink, 13)
 		}
-		s.moreLabel(c, k, label)
+		s.moreLabel(c, k, label).TextColor(ink)
 	})
 }
 
 // moreTall is a .cr-more-item.tall: the words, and a note under them in the body face.
 func (s *Store) moreTall(c *ui.Context, k Ink, icon string, r moreRow, press func()) {
-	bg, note := ui.Transparent, k.Muted
+	bg, note, ink := ui.Transparent, k.Muted, k.Ink
 	if r.on {
-		bg, note = k.Gold, k.Ink
+		bg, note, ink = k.Gold, k.primaryInk(), k.primaryInk()
 	}
 	row := ui.Row(c).FillWidth().MinHeight(32).Padding(6, 8).Gap(9).AlignItems(ui.Start).Background(bg).Label(r.label).Key("more-" + r.label)
 	if r.enabled {
@@ -255,12 +256,12 @@ func (s *Store) moreTall(c *ui.Context, k Ink, icon string, r moreRow, press fun
 		row.Disabled(true)
 	}
 	row.Children(func() {
-		CrGlyph(c, icon, k.Ink, 13)
+		k.CrGlyph(c, icon, ink, 13)
 		ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
 			// 13 high: Chrome rounds the mono line (9.5 × 1.32 = 12.54) up to the pixel,
 			// and a tall row is that much taller; the note's glyphs stay where the
 			// unrounded line puts them: a pixel up, in the same room (MyGo snaps the half).
-			s.moreLabel(c, k, r.label).Height(13)
+			s.moreLabel(c, k, r.label).TextColor(ink).Height(13)
 			ui.Text(c, r.note).Font(Mono).FontSize(10).LineHeight(1.4).TextColor(note).Wrap().FillWidth().MaxWidth(214).Margin(-1, 0, 1, 0)
 		})
 	})
@@ -340,6 +341,6 @@ func (s *Store) moreButtonLabel() string {
 // moreUpdateDot is .cr-more-btn.update::after: a found release, on the button.
 func (s *Store) moreUpdateDot(c *ui.Context, k Ink) {
 	if u := s.shell.update; u != nil && u.Available != nil {
-		ui.Box(c).Absolute().Top(3).Right(3).Size(7, 7).Radius(3.5).Background(k.Wait)
+		ui.Box(c).Absolute().Top(3).Right(3).Size(7, 7).Radius(k.R(3.5)).Background(k.Wait)
 	}
 }

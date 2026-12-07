@@ -8,14 +8,15 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// PINNING AN ARTIFACT INTO THE AGENTS VIEW (owner 2026-12-05): a browser or a
-// note is pinned from the float's head (arts_float.go) or its cell in the
-// full view's artifacts column (stage_arts.go), and unpinned from its head in
-// the Agents view's rail (todo_rail.go). The pin is the card's own `pinned`
-// (node:update {pinned}); the card takes it at once, so the rail answers in
-// the same frame, and a pin the Mac refuses is taken back with the reason said.
+// The pin is the card's own `pinned` (node:update {pinned}). The card takes it
+// at once, so the Agents rail answers in the same frame. A pin the Mac refuses
+// is taken back with the reason shown.
 
 const (
+	pinSize = 22
+	// pinTapMin is a pin's press target where a finger presses it (a phone): 44 pt.
+	pinTapMin = 44
+
 	// railNoteH is a pinned note's height in a rail it shares with a live page.
 	railNoteH = 220
 	// railBrowserStackH is a browser waiting its turn: its head over its 108 thumb, 8 above and below.
@@ -31,15 +32,26 @@ func (s *Store) setPinned(id string, on bool) {
 		return
 	}
 	st := &s.deep.arts
+	if st.pinErrFor == id {
+		st.pinErr, st.pinErrFor = "", "" // asked again: the old refusal is over
+	}
 	nodes, ok := s.src.(source.Nodes)
 	if !ok || s.ctx == nil {
 		st.err, st.errAgent = "This build cannot pin a card.", s.full
+		st.pinErr, st.pinErrFor = st.err, id
 		return
 	}
 	was := card.Pinned
 	card.Pinned = on
-	if !on && st.railFront == id {
-		st.railFront = ""
+	if !on {
+		// The page was warm for the rail: unpinning ends its stream at once,
+		// wherever the app stands (todo_rail.go · closeCastUnlessPinned).
+		if s.cast != nil && s.cast == s.railCast && s.cast.id == id {
+			s.closeCast()
+		}
+		if st.railFront == id {
+			st.railFront = ""
+		}
 	}
 	ctx := s.ctx
 	go func() {
@@ -58,43 +70,49 @@ func (s *Store) setPinned(id string, on bool) {
 				verb = "unpinned"
 			}
 			st.err, st.errAgent = "That card could not be "+verb+": "+err.Error(), s.full
-			s.Err = st.err // the Agents view has no artifacts column to say it in
+			// Its full view says it under its head (item.go); the Agents view has no artifacts column to say it in.
+			st.pinErr, st.pinErrFor = st.err, id
+			s.Err = st.err
 		})
 	}()
 }
 
 // pinButton is the pin as a 22 button: outlined to pin, filled in the seal while pinned (a tap unpins).
 func (s *Store) pinButton(c *ui.Context, k Ink, key, id, title string) ui.Element {
-	pinned := false
-	if card := s.itemCard(id); card != nil {
-		pinned = card.Pinned
-	}
+	card := s.itemCard(id)
+	pinned := card != nil && card.Pinned
 	label, tip, col := "Pin "+title, "Pin it into the Agents view", k.InkSoft
 	if pinned {
 		label, tip, col = "Unpin "+title, "Take it out of the Agents view", k.Seal
 	}
-	return ui.Box(c.Key(key)).Size(22, 22).Radius(6).AlignItems(ui.Center).Justify(ui.Center).Label(label).Tooltip(tip).
-		OnClick(func() { s.setPinned(id, !pinned) }).Children(func() {
-		pinGlyph(c, col, 14, pinned)
+	// Until the canvas holds the card there is nothing to pin: the pin shows, but does not take a press.
+	button := ui.Box(c.Key(key)).Size(pinSize, pinSize).Radius(k.R(6)).AlignItems(ui.Center).Justify(ui.Center).Focusable().Label(label).Tooltip(tip).
+		Disabled(card == nil).OnClick(func() { s.setPinned(id, !pinned) })
+	return k.focusMarks(button, card != nil && button.Focused()).Children(func() {
+		pinGlyph(c, k, col, 14, pinned)
 	})
 }
 
 // pinGlyph is a pushpin size square: a round-shouldered head over its bar and needle, filled when pinned.
-func pinGlyph(c *ui.Context, col ui.Color, size float32, filled bool) ui.Element {
+func pinGlyph(c *ui.Context, k Ink, col ui.Color, size float32, filled bool) ui.Element {
 	return ui.Box(c).Size(size, size).PassThrough().Draw(func(p *ui.Painter, r ui.Rect) {
 		u := r.W / 16
 		at := func(x, y float32) (float32, float32) { return r.X + x*u, r.Y + y*u }
 		head := new(ui.Path)
 		head.MoveTo(at(5.5, 1.5)).LineTo(at(10.5, 1.5)).LineTo(at(10.5, 7.5)).LineTo(at(12.5, 9.5)).
 			LineTo(at(3.5, 9.5)).LineTo(at(5.5, 7.5)).Close()
+		lineCap, headWidth, needleWidth := ui.RoundCap, float32(1.3), float32(1.4)
+		if k.squareChrome() {
+			lineCap, headWidth, needleWidth = ui.ButtCap, 1.5, 1.5
+		}
 		if filled {
 			p.FillPath(head, col)
 		} else {
-			p.StrokePath(head, 1.3*u, col)
+			p.StrokePath(head, headWidth*u, col)
 		}
-		needle := new(ui.Path).Cap(ui.RoundCap)
+		needle := new(ui.Path).Cap(lineCap)
 		needle.MoveTo(at(8, 9.5)).LineTo(at(8, 15))
-		p.StrokePath(needle, 1.4*u, col)
+		p.StrokePath(needle, needleWidth*u, col)
 	})
 }
 

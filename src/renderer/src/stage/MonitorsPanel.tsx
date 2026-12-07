@@ -1,29 +1,26 @@
 import { useEffect, useRef } from 'react'
 import type { MonitorInfo } from '../../../shared/monitors'
-import { monitoringWord } from '../zoom/ink-status'
+import { monitoringWord, shellRunningWord } from '../zoom/ink-status'
 import { ageWords } from './deck-words'
 
-/**
- * WHAT AN AGENT IS WATCHING (owner, 2026-11-30). A live monitor is not work:
- * the command it started watches something and wakes the agent when a line
- * matches, so the card waits for news. This is what the state word opens: each
- * live monitor's description, how long it has watched, how many events it has
- * reported and the newest one, and its timeout. Read-only; nothing here acts on
- * the watcher. Esc, its ×, or a press outside closes it.
- */
+/** The agent's live monitors and background shells, opened from its status word. */
 export function MonitorsPanel({
   monitors,
   subagents = [],
   now,
+  trigger,
   onClose
 }: {
   monitors: readonly MonitorInfo[]
   /** The subagents it is also parked on, when the word names both. */
   subagents?: readonly { readonly id: string; readonly type: string; readonly latest: string }[]
   now: number
+  trigger?: React.RefObject<HTMLButtonElement | null>
   onClose: () => void
 }): React.JSX.Element {
   const ref = useRef<HTMLDivElement>(null)
+  const watches = monitors.filter((task) => task.kind !== 'shell')
+  const shells = monitors.filter((task) => task.kind === 'shell')
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if (e.key !== 'Escape') return
@@ -32,7 +29,7 @@ export function MonitorsPanel({
       onClose()
     }
     const onDown = (e: PointerEvent): void => {
-      if (ref.current && e.target instanceof Node && !ref.current.contains(e.target)) onClose()
+      if (e.target instanceof Node && !ref.current?.contains(e.target) && !trigger?.current?.contains(e.target)) onClose()
     }
     window.addEventListener('keydown', onKey, true)
     window.addEventListener('pointerdown', onDown, true)
@@ -40,31 +37,46 @@ export function MonitorsPanel({
       window.removeEventListener('keydown', onKey, true)
       window.removeEventListener('pointerdown', onDown, true)
     }
-  }, [onClose])
+  }, [onClose, trigger])
   return (
-    <div ref={ref} className="cr-mon" role="dialog" aria-label="Monitors">
+    <div ref={ref} className="cr-mon" role="dialog" aria-label={shells.length ? 'Background activity' : 'Monitors'}>
       <header>
-        <span>{monitoringWord(monitors.length)}</span>
+        <span>{watches.length ? monitoringWord(watches.length) : shellRunningWord(shells.length)}</span>
         <button type="button" onClick={onClose} title="Close (Esc)" aria-label="Close">
           ×
         </button>
       </header>
-      <ul>
-        {monitors.map((m) => {
-          const until = m.timeoutMs !== null ? m.startedAt + m.timeoutMs - now : null
-          return (
-            <li key={m.id}>
-              <b title={m.description}>{m.description}</b>
-              <small>
-                {ageWords(now - m.startedAt)}
-                {m.events > 0 && ` · ${m.events} event${m.events === 1 ? '' : 's'}`}
-                {until !== null && until > 0 && ` · ends in ${ageWords(until)}`}
-              </small>
-              <p>{m.lastEvent ?? 'No event yet.'}</p>
-            </li>
-          )
-        })}
-      </ul>
+      {watches.length > 0 && (
+        <ul>
+          {watches.map((m) => {
+            const until = m.timeoutMs !== null ? m.startedAt + m.timeoutMs - now : null
+            return (
+              <li key={m.id}>
+                <b title={m.description}>{m.description}</b>
+                <small>
+                  {ageWords(now - m.startedAt)}
+                  {m.events > 0 && ` · ${m.events} event${m.events === 1 ? '' : 's'}`}
+                  {until !== null && until > 0 && ` · ends in ${ageWords(until)}`}
+                </small>
+                <p>{m.lastEvent ?? 'No event yet.'}</p>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      {shells.length > 0 && (
+        <>
+          {watches.length > 0 && <div className="cr-mon-sub-title">{shellRunningWord(shells.length)}</div>}
+          <ul>
+            {shells.map((task) => (
+              <li key={task.id}>
+                <b title={task.description}>{task.description}</b>
+                <small>{ageWords(now - task.startedAt)}</small>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       {subagents.length > 0 && (
         <>
           <div className="cr-mon-sub-title">Also parked on {subagents.length} subagent{subagents.length === 1 ? '' : 's'}</div>
@@ -78,7 +90,7 @@ export function MonitorsPanel({
           </ul>
         </>
       )}
-      <footer>Watching: its events wake the agent. Nothing here acts on it.</footer>
+      {watches.length > 0 && <footer>Watching: its events wake the agent. Nothing here acts on it.</footer>}
     </div>
   )
 }

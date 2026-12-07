@@ -145,7 +145,7 @@ func (a *ConsoleApp) devicesBar(c *ui.Context, k Ink, front *Machine, busy bool)
 		if on {
 			bg, fg = k.Ink, k.Paper
 		}
-		b := ui.Box(c).Height(28).Padding(5, 4).Grow(1).AlignItems(ui.Center).Justify(ui.Center).Background(bg).Radius(999).
+		b := ui.Box(c).Height(28).Padding(5, 4).Grow(1).AlignItems(ui.Center).Justify(ui.Center).Background(bg).Radius(k.R(999)).
 			Key("dc-stop-" + label).Label(label).Children(func() {
 			ui.Text(c, Caps(label)).Font(Mono).FontSize(10).LetterSpacing(0.8).TextColor(fg).NoWrap()
 		})
@@ -156,18 +156,18 @@ func (a *ConsoleApp) devicesBar(c *ui.Context, k Ink, front *Machine, busy bool)
 		}
 	}
 	ui.Row(c).Absolute().Bottom(dockBottom).Left(0).Right(0).Justify(ui.Center).ZIndex(44).PassThrough().Children(func() {
-		ui.Row(c).Height(dockH).Padding(6, 14, 6, 6).Gap(10).AlignItems(ui.Center).Background(k.Card).Radius(999).
-			InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 8, 24, 0, k.Shadow).Label("Semantic zoom").Children(func() {
-			ui.Box(c).Size(34, 34).Radius(17).Background(k.Paper).Border(1.5, k.Rule).Padding(0, 0, 3, 0).AlignItems(ui.Center).Justify(ui.Center).
+		ui.Row(c).Height(dockH).Padding(6, 14, 6, 6).Gap(10).AlignItems(ui.Center).Background(k.Card).Radius(k.R(999)).
+			InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 8, 24, 0, k.shadow(k.Shadow)).Label("Semantic zoom").Children(func() {
+			ui.Box(c).Size(34, 34).Radius(k.R(17)).Background(k.Paper).Border(1.5, k.Rule).Padding(0, 0, 3, 0).AlignItems(ui.Center).Justify(ui.Center).
 				Opacity(0.45).Label("Zoom out").Disabled(true).Children(func() {
-				ui.Text(c, "‹").Font(Serif).FontSize(20).FontWeight(600).LineHeight(1).TextColor(k.Ink)
+				ui.Text(c, "‹").Font(k.face()).FontSize(20).FontWeight(600).LineHeight(1).TextColor(k.Ink)
 			})
 			ui.Row(c).Width(380).Height(28).Gap(2).AlignItems(ui.Center).Children(func() {
 				word("devices", true, true, nil)
 				word("workspaces", false, front != nil && !busy, go_(""))
 				// bar-groups.css · .zv-groups: twice a stop's share, 6 in, a hair ring 1 outside.
 				ui.Row(c).Height(28).Grow(2).Gap(2).Margin(0, 0, 0, 6).AlignItems(ui.Center).Label("Artifacts or agents").Children(func() {
-					ui.Box(c).Absolute().Left(-2).Top(-2).Right(-2).Bottom(-2).Radius(999).Border(1, k.Hair2).PassThrough()
+					ui.Box(c).Absolute().Left(-2).Top(-2).Right(-2).Bottom(-2).Radius(k.R(999)).Border(1, k.Hair2).PassThrough()
 					word("artifacts", false, hasWorkspace && !busy, go_("items"))
 					word("agents", false, hasWorkspace && !busy, go_("agents"))
 				})
@@ -182,16 +182,16 @@ func (a *ConsoleApp) devicesBar(c *ui.Context, k Ink, front *Machine, busy bool)
 func (s *Store) pendingTile(c *ui.Context, k Ink, p *sandboxPanel, o sandboxOrder, K cam, fw, fh float64) ui.Element {
 	em := func(v float64) float32 { return K.L(22 * v) }
 	id := o.ID
-	return ui.Column(c).Size(K.L(fw), K.L(fh)).Radius(K.L(12)).Border(K.L(2), k.Rule).Background(k.Paper).
+	return ui.Column(c).Size(K.L(fw), K.L(fh)).Radius(k.R(K.L(12))).Border(K.L(2), k.Rule).Background(k.Paper).
 		Padding(K.L(12), K.L(14), K.L(14), K.L(14)).Gap(em(0.45)).AlignItems(ui.Center).Justify(ui.Center).Key("dc-order-" + id).Children(func() {
-		CrGlyph(c, "remote-desktop", k.Ink, em(1.1))
+		k.CrGlyph(c, "remote-desktop", k.Ink, em(1.1))
 		ui.Text(c, shownOr(o.Name, "Cloud sandbox")).Font(Mono).FontSize(em(1)).FontWeight(700).TextColor(k.Ink).TextAlign(ui.Center).Wrap()
 		ui.Text(c, orderStateWords(o.State)).Font(Mono).FontSize(em(1)).TextColor(k.Ink).Label(orderStateWords(o.State))
 		if e := shownSentence(o.Error); e != "" {
 			ui.Text(c, "“"+e+"”").Font(Mono).FontSize(em(0.72)).TextColor(k.Ink).TextAlign(ui.Center).Wrap()
 		}
 		button := func(label string, disabled bool, click func()) {
-			b := ui.Box(c).Padding(em(0.25), em(0.6)).Border(K.L(1), k.Ink).Radius(K.L(5)).Justify(ui.Center).
+			b := ui.Box(c).Padding(em(0.25), em(0.6)).Border(K.L(1), k.Ink).Radius(k.R(K.L(5))).Justify(ui.Center).
 				Key("dc-order-act-" + id).Label(label).Children(func() {
 				ui.Text(c, label).Font(Mono).FontSize(em(1)).TextColor(k.Ink).NoWrap()
 			})
@@ -226,7 +226,7 @@ func sandboxRemoveWords(p *sandboxPanel, o sandboxOrder) (string, bool) {
 func (s *Store) sandboxRemove(c *ui.Context, k Ink, p *sandboxPanel, o sandboxOrder, K cam) ui.Element {
 	label, removing := sandboxRemoveWords(p, o)
 	id := o.ID
-	b := ui.Box(c).Padding(K.L(2), K.L(8)).Background(k.Card).Border(K.L(1), k.Hair2).Radius(K.L(5)).Justify(ui.Center).
+	b := ui.Box(c).Padding(K.L(2), K.L(8)).Background(k.Card).Border(K.L(1), k.Hair2).Radius(k.R(K.L(5))).Justify(ui.Center).
 		Key("dc-remove-" + id).Label(label).Children(func() {
 		ui.Text(c, label).Font(Mono).FontSize(K.L(11)).TextColor(k.InkSoft).NoWrap()
 	})
@@ -253,8 +253,8 @@ func (s *Store) sandboxLine(c *ui.Context, k Ink, p *sandboxPanel) {
 		return
 	}
 	ui.Row(c).Absolute().Top(16).Left(0).Right(0).Justify(ui.Center).ZIndex(12).PassThrough().Children(func() {
-		ui.Box(c).MaxWidth(320).Padding(6, 10).Background(k.Card).Border(1, k.Rule).Radius(6).Label(line).Children(func() {
-			ui.Text(c, line).Font(Serif).FontSize(14).LineHeight(1.45).TextColor(k.Ink).Wrap()
+		ui.Box(c).MaxWidth(320).Padding(6, 10).Background(k.Card).Border(1, k.Rule).Radius(k.R(6)).Label(line).Children(func() {
+			ui.Text(c, line).Font(k.face()).FontSize(14).LineHeight(1.45).TextColor(k.Ink).Wrap()
 		})
 	})
 }
@@ -262,7 +262,7 @@ func (s *Store) sandboxLine(c *ui.Context, k Ink, p *sandboxPanel) {
 // newDeviceTile is DeviceTiles.tsx · NewDeviceTile (device-tiles.css · .cr-device-tile-add): a
 // frame-sized dashed tile, 22 px mono in the row's units.
 func (s *Store) newDeviceTile(c *ui.Context, k Ink, K cam, fw, fh float64, enabled bool) ui.Element {
-	tile := ui.Row(c).Size(K.L(fw), K.L(fh)).Radius(K.L(12)).Border(K.L(2), k.Rule).Background(k.Paper).
+	tile := ui.Row(c).Size(K.L(fw), K.L(fh)).Radius(k.R(K.L(12))).Border(K.L(2), k.Rule).Background(k.Paper).
 		BorderStyle(ui.BorderDashed).AlignItems(ui.Center).Justify(ui.Center).Gap(K.L(22 * 0.4)).Key("dc-new-device").Label("New device").Children(func() {
 		ui.Text(c, "＋").Font(Mono).FontSize(K.L(22)).TextColor(k.Ink).NoWrap()
 		ui.Text(c, "New device").Font(Mono).FontSize(K.L(22)).TextColor(k.Ink).NoWrap()
@@ -275,8 +275,8 @@ func (s *Store) newDeviceTile(c *ui.Context, k Ink, K cam, fw, fh float64, enabl
 
 // deviceDoor is the door to a new device, top left (zoom.css · .zv-new-workspace).
 func (s *Store) deviceDoor(c *ui.Context, k Ink, enabled bool) {
-	door := ui.Row(c).Absolute().Left(12).Top(12).Height(32).Padding(4, 12).Gap(6).AlignItems(ui.Center).Radius(999).
-		Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 6, 18, 0, k.Shadow).ZIndex(44).
+	door := ui.Row(c).Absolute().Left(12).Top(12).Height(32).Padding(4, 12).Gap(6).AlignItems(ui.Center).Radius(k.R(999)).
+		Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 6, 18, 0, k.shadow(k.Shadow)).ZIndex(44).
 		Key("dc-new-door").Label("New device").Children(func() {
 		// MyGo sets the mono line 1px lower than Chrome: the words give it back.
 		ui.Text(c, "＋").Font(Mono).FontSize(12).TextColor(k.Ink).NoWrap().Margin(-1, 0, 1, 0)

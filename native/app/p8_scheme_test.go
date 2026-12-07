@@ -19,6 +19,7 @@ func TestSchemeFollowsThePage(t *testing.T) {
 	}{
 		{"ink", false, true, false}, {"ink", true, true, true}, {"ink", true, false, false},
 		{"aurora", false, false, true}, {"riso", true, true, false}, {"nope", true, true, true},
+		{"poi", false, true, false}, {"poi", true, true, true}, {"poi", true, false, false},
 	} {
 		if got := skinNight(tc.skin, tc.auto, tc.dark); got != tc.night {
 			t.Errorf("skinNight(%q, auto %v, dark %v) = %v", tc.skin, tc.auto, tc.dark, got)

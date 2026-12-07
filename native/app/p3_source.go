@@ -33,10 +33,10 @@ func (s *Store) p3SourceSheet(c *ui.Context, k Ink, ww, wh float32, p *pickerSta
 			closeIt()
 		}
 	}).Children(func() {
-		gsLift(ui.Column(c).Width(sw).Height(sh).Padding(22, 24).Background(k.Card).Border(1, k.Hair2).Radius(12).Clip()).
+		gsLift(k, ui.Column(c).Width(sw).Height(sh).Padding(22, 24).Background(k.Card).Border(1, k.Hair2).Radius(k.R(12)).Clip()).
 			Attach(ui.AnchorCenter, ui.AnchorCenter).OnClick(func() {}).Role(ui.RoleDialog).Label(heading).Children(func() {
 			ui.Row(c).Width(inner).Height(27).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, heading).Font(Serif).FontSize(18).FontWeight(600).TextColor(k.Ink).Grow(1)
+				ui.Text(c, heading).Font(k.face()).FontSize(18).FontWeight(600).TextColor(k.Ink).Grow(1)
 				ui.Row(c).Gap(2).Children(func() {
 					for _, b := range [][2]string{{"↻", "Refresh"}, {"✕", "Close"}} {
 						act := s.readSources
@@ -77,6 +77,12 @@ func (s *Store) p3SourceSheet(c *ui.Context, k Ink, ww, wh float32, p *pickerSta
 // spTabs is .sp-tabs: 18 apart over a hair rule, the chosen one underlined in the seal.
 func (s *Store) spTabs(c *ui.Context, k Ink, p *pickerState, props sourceSheetProps, inner float32) {
 	ui.Column(c).Width(inner).Margin(14, 0, 0, 0).Children(func() {
+		// The tabs' words: the theme's own face where it has one (Glass's mono, POI's Plex
+		// Sans); the renderer's Arial on Paper and every skin without a VI.
+		face := spArial
+		if k.VI != nil {
+			face = k.face()
+		}
 		ui.Row(c).Width(inner).Gap(18).Role(ui.RoleTabList).Label("What to share").Children(func() {
 			for _, t := range sourceTabs {
 				if t[0] == "phone" && !props.PhoneScreen {
@@ -87,8 +93,10 @@ func (s *Store) spTabs(c *ui.Context, k Ink, p *pickerState, props sourceSheetPr
 				if on {
 					col, line = k.Ink, k.Seal
 				}
-				ui.Column(c).Padding(8, 2, 0, 2).Role(ui.RoleTab).Selected(on).Label(t[1]).OnClick(func() { p.tab, p.tabChosen = id, true }).Children(func() {
-					ui.Text(c, t[1]).Font(spArial).FontSize(13.333).LineHeight(1.15).TextColor(col).NoWrap().Margin(0, 0, 8, 0)
+				// Selected tells assistive technology which tab is chosen; it also paints the window's
+				// accent (the system blue) behind it, which the renderer never draws: cleared.
+				ui.Column(c).Padding(8, 2, 0, 2).Role(ui.RoleTab).Selected(on).Background(ui.Transparent).Label(t[1]).OnClick(func() { p.tab, p.tabChosen = id, true }).Children(func() {
+					ui.Text(c, t[1]).Font(face).FontSize(13.333).LineHeight(1.15).TextColor(col).NoWrap().Margin(0, 0, 8, 0)
 					ui.Box(c).FillWidth().Height(2).Background(line)
 				})
 			}
@@ -113,7 +121,7 @@ func (s *Store) spBody(c *ui.Context, k Ink, p *pickerState, props sourceSheetPr
 	case "failed":
 		ui.Column(c).Width(inner).Gap(10).AlignItems(ui.Center).Margin(44, 0, 44, 0).Role(ui.RoleStatus).Children(func() {
 			ui.Text(c, body.Text).Font(Sans).FontSize(13.5).LineHeight(1.5).TextColor(k.InkSoft).TextAlign(ui.Center).Wrap().MaxWidth(min(inner, 46*7.6))
-			ui.Box(c).MinHeight(36).Padding(0, 14).Margin(6, 0, 0, 0).AlignItems(ui.Center).Justify(ui.Center).Border(1, k.Seal).Radius(8).
+			ui.Box(c).MinHeight(36).Padding(0, 14).Margin(6, 0, 0, 0).AlignItems(ui.Center).Justify(ui.Center).Border(1, k.Seal).Radius(k.R(8)).
 				Label("Try again").OnClick(func() { s.readSources(p) }).Children(func() {
 				ui.Text(c, "Try again").Font(Sans).FontSize(13).FontWeight(600).TextColor(k.Ink)
 			})
@@ -168,7 +176,7 @@ func (s *Store) spTile(c *ui.Context, k Ink, p *pickerState, src useSource, w, t
 		tile.OnClick(func() { s.pickSource(p, src) })
 	}
 	tile.Children(func() {
-		ui.Box(c).Width(w).Height(thumbH).Radius(7).Border(1, k.Hair2).Background(k.Paper2).Clip().AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		ui.Box(c).Width(w).Height(thumbH).Radius(k.R(7)).Border(1, k.Hair2).Background(k.Paper2).Clip().AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			if src.Thumb == nil {
 				ui.Text(c, jsFirstUpper(src.Title)).Font(Sans).FontSize(28).FontWeight(600).TextColor(k.InkSoft)
 			} else if img := p.thumb(src.ID, *src.Thumb); img != nil {

@@ -108,19 +108,24 @@ func (s *Store) machineFrame(c *ui.Context, k Ink, m *Machine, w, h float32, S, 
 	// inner is the screen's room for a workspace, inside its bezel and its list's padding (.da-ws: max-width 100%).
 	screen := func(inner float32) func() { return func() { s.machineScreen(c, k, m, u, inner) } }
 	box := ui.Box(c).Size(w, h)
+	// POI's computer is the machine itself: a beige CRT, its navy screen in a 1px bezel, one
+	// gold power light. Same box, same screen room, so every press lands where it did.
+	if k.machineBar() {
+		return s.machineCRT(c, k, m, w, h, L, u, dc, say, blank)
+	}
 	if dc {
 		// zoom.css at its own units: the lid (.zv-machine), its screen (::before, inset 10 with a hair
 		// ring), the deck 9% wider each side (.zv-machine-deck) and its lip, open at the top (::after).
 		return box.Children(func() {
 			pw := w - L(4)
 			dw := pw * 1.18
-			ui.Box(c).Absolute().Left(L(2)-pw*0.09).Top(h+L(8)).Size(dw, L(16)).Radius(L(3), L(3), L(12), L(12)).
+			ui.Box(c).Absolute().Left(L(2)-pw*0.09).Top(h+L(8)).Size(dw, L(16)).Radius(k.R(L(3)), k.R(L(3)), k.R(L(12)), k.R(L(12))).
 				Border(L(2), k.Ink).Background(k.Paper)
 			nw := (dw - L(4)) * 0.16
-			ui.Box(c).Absolute().Left(w/2-nw/2).Top(h+L(8)).Size(nw, L(5)).Radius(0, 0, L(6), L(6)).Border(L(2), k.Ink).Background(k.Paper2)
+			ui.Box(c).Absolute().Left(w/2-nw/2).Top(h+L(8)).Size(nw, L(5)).Radius(0, 0, k.R(L(6)), k.R(L(6))).Border(L(2), k.Ink).Background(k.Paper2)
 			ui.Box(c).Absolute().Left(w/2-nw/2+L(2)).Top(h+L(8)).Size(nw-L(4), L(2)).Background(k.Paper2)
-			ui.Box(c).Absolute().Left(0).Top(0).Size(w, h).Radius(L(14)).Border(L(2), k.Ink).Background(k.Paper2).Shadow(0, L(10), L(30), 0, k.Shadow)
-			ui.Box(c).Absolute().Left(L(12)).Top(L(12)).Size(w-L(24), h-L(24)).Radius(L(6)).Background(k.Paper).
+			ui.Box(c).Absolute().Left(0).Top(0).Size(w, h).Radius(k.R(L(14))).Border(L(2), k.Ink).Background(k.Paper2).Shadow(0, L(10), L(30), 0, k.shadow(k.Shadow))
+			ui.Box(c).Absolute().Left(L(12)).Top(L(12)).Size(w-L(24), h-L(24)).Radius(k.R(L(6))).Background(k.Paper).
 				InsetShadow(0, 0, 0, L(1), k.Hair).Clip().Children(func() {
 				if !blank {
 					s.machineScroll(c, m, u(12), u(14), u(12), u(10.4), screen(w-L(24)-2*u(14)))
@@ -133,16 +138,16 @@ func (s *Store) machineFrame(c *ui.Context, k Ink, m *Machine, w, h float32, S, 
 		// The deck under the lid: 9% of the lid wider each side (zoom.css ·
 		// .zv-machine-deck: left/right −9% of its padding box), its thumb notch in the middle.
 		side := (w - L(4)) * 0.09
-		ui.Box(c).Absolute().Left(-side).Top(h+L(7.9)).Size(w+2*side, L(16)).Radius(L(3), L(3), L(12), L(12)).
+		ui.Box(c).Absolute().Left(-side).Top(h+L(7.9)).Size(w+2*side, L(16)).Radius(k.R(L(3)), k.R(L(3)), k.R(L(12)), k.R(L(12))).
 			Border(L(2), k.Ink).Background(k.Paper)
 		// The lip a lid lifts by (.zv-machine-deck::after): 16% of the deck, 5 high from 2 above its
 		// top edge, ruled at its sides and foot only, the second paper inside.
 		nw := (w + 2*side - L(4)) * 0.16
-		ui.Box(c).Absolute().Left(w/2-nw/2).Top(h+L(7.9)).Size(nw, L(5)).Radius(0, 0, L(6), L(6)).Border(L(2), k.Ink).Background(k.Paper2)
+		ui.Box(c).Absolute().Left(w/2-nw/2).Top(h+L(7.9)).Size(nw, L(5)).Radius(0, 0, k.R(L(6)), k.R(L(6))).Border(L(2), k.Ink).Background(k.Paper2)
 		ui.Box(c).Absolute().Left(w/2-nw/2+L(2)).Top(h+L(7.9)).Size(nw-L(4), L(2)).Background(k.Paper2)
-		ui.Box(c).Size(w, h).Radius(L(14)).Border(L(2), k.Ink).Background(k.Paper2).Shadow(0, L(10), L(30), 0, k.Shadow).Padding(L(12.1)).Children(func() { // the screen's inset, in scene units (DevicesAgents.tsx · SCREEN_INSET + the rule)
+		ui.Box(c).Size(w, h).Radius(k.R(L(14))).Border(L(2), k.Ink).Background(k.Paper2).Shadow(0, L(10), L(30), 0, k.shadow(k.Shadow)).Padding(L(12.1)).Children(func() { // the screen's inset, in scene units (DevicesAgents.tsx · SCREEN_INSET + the rule)
 			// .da-scroll's 12/14 in; MyGo sets the screen's serif 2px lower than Chrome: lifted.
-			ui.Box(c).Fill().Radius(L(6)).Background(k.Paper).Clip().
+			ui.Box(c).Fill().Radius(k.R(L(6))).Background(k.Paper).Clip().
 				InsetShadow(0, 0, 0, L(1), k.Hair).Children(func() { // .zv-machine::before: radius 6, a hair ring
 				if blank {
 					return
@@ -158,7 +163,7 @@ func (s *Store) machineFrame(c *ui.Context, k Ink, m *Machine, w, h float32, S, 
 func (s *Store) machineScreen(c *ui.Context, k Ink, m *Machine, u func(float64) float32, inner float32) {
 	// .da-title: its serif sits lower again in MyGo than the list's: lifted, the room kept.
 	ui.Row(c).Height(u(20.4)).Margin(-3, 0, 3, 0).Gap(u(10)).AlignItems(ui.Baseline).Children(func() {
-		ui.Text(c, m.Snapshot.Machine.Name).Font(Serif).FontSize(u(17)).FontWeight(600).TextColor(k.Ink).NoWrap()
+		ui.Text(c, m.Snapshot.Machine.Name).Font(k.face()).FontSize(u(17)).FontWeight(600).TextColor(k.Ink).NoWrap()
 		ui.Text(c, Caps(plural(len(m.Snapshot.Workspaces), "workspace"))).Font(Mono).FontSize(u(10)).LetterSpacing(u(1)).TextColor(k.InkSoft).NoWrap()
 	})
 	// devices-agents.css · .da-list: side by side as their faces allow, wrapping (gap 12 18);
@@ -176,10 +181,10 @@ func (s *Store) machineScreen(c *ui.Context, k Ink, m *Machine, u func(float64) 
 				// .da-ws-name: a press goes into the workspace (this machine's crew, or into the other machine).
 				name := ui.Row(c).Height(u(18.7)).Gap(u(6)).AlignItems(ui.Center).Key("dv-ws-" + m.ID + "-" + ws.ID).
 					Label("Open " + ws.Name).Cursor(ui.CursorPointer).Children(func() {
-					ui.Text(c, ws.Name).Font(Serif).FontSize(u(15)).FontWeight(600).TextColor(k.Ink).NoWrap()
+					ui.Text(c, ws.Name).Font(k.face()).FontSize(u(15)).FontWeight(600).TextColor(k.Ink).NoWrap()
 					if waiting > 0 {
 						ui.Text(c, fmt.Sprint(waiting)).Font(Mono).FontSize(u(11)).FontWeight(600).TextColor(k.Card).
-							Size(u(18), u(18)).TextAlign(ui.Center).LineHeight(1.6).Radius(u(9)).Background(k.Wait)
+							Size(u(18), u(18)).TextAlign(ui.Center).LineHeight(1.6).Radius(k.R(u(9))).Background(k.Wait)
 					}
 				})
 				wsID, mid, local := ws.ID, m.ID, m.Local
@@ -277,7 +282,7 @@ func (s *Store) machineCaption(c *ui.Context, k Ink, m *Machine, K cam) ui.Eleme
 		}
 		// Iowan sits three pixels low in MyGo's line box at 18 px (measured on the devices stop against the
 		// renderer's 536, and again in p8-desk-tiles): lifted, the box kept, as the serif text elsewhere is.
-		ui.Text(c, name).Font(Serif).FontSize(nameSz).FontWeight(600).LineHeight(1.1).TextColor(k.Ink).NoWrap().Translate(0, -3)
+		ui.Text(c, name).Font(k.face()).FontSize(nameSz).FontWeight(600).LineHeight(1.1).TextColor(k.Ink).NoWrap().Translate(0, -3)
 		words := plural(nws, "workspace")
 		if m.Snapshot != nil {
 			words += " · " + plural(nag, "agent")
@@ -355,7 +360,7 @@ func (s *Store) machineCaption(c *ui.Context, k Ink, m *Machine, K cam) ui.Eleme
 				}
 				if ce.Share >= 0 {
 					ui.Box(c).FillWidth().Height(trackH + extra).Children(func() {
-						ui.Box(c).FillWidth().Height(trackH).Radius(L(2)).Background(k.Hair2).Clip().Children(func() {
+						ui.Box(c).FillWidth().Height(trackH).Radius(k.R(L(2))).Background(k.Hair2).Clip().Children(func() {
 							ui.Box(c).Absolute().Left(0).Top(0).Bottom(0).WidthPercent(f32(100 * min(1, max(0, ce.Share)))).Background(fill)
 						})
 					})
@@ -388,3 +393,42 @@ func sizeFree(b float64) string {
 // unsnap is what MyGo's whole-pixel layout takes off a place (at ×1): given back as a
 // translation, the frame's edges fall on the same fractions of a pixel as Chrome's.
 func unsnap(v float64) float32 { return float32(v - math.Round(v)) }
+
+// machineCRT is a machine in the POI theme: a CRT case with a navy screen, its name and one
+// power light in the bezel's foot, and a two-step stand under it (a desk needs none).
+func (s *Store) machineCRT(c *ui.Context, k Ink, m *Machine, w, h float32, L func(float64) float32, u func(float64) float32, dc bool, say string, blank bool) ui.Element {
+	mon := k.Monitor()
+	inset := L(8)
+	screenH := h - 2*inset - L(20)
+	return ui.Box(c).Size(w, h).Children(func() {
+		if !dc {
+			// The stand: a stem and a foot, each one 1px line on the case's paper.
+			ui.Box(c).Absolute().Left(w*0.33).Top(h+L(2)).Size(w*0.34, L(9)).Background(k.Paper2).Border(1, k.Ink)
+			ui.Box(c).Absolute().Left(w*0.24).Top(h+L(11)).Size(w*0.52, L(4)).Background(k.Paper2).Border(1, k.Ink)
+		}
+		ui.Box(c).Absolute().Left(0).Top(0).Size(w, h).Background(k.Paper2).Border(1, k.Ink).Children(func() {
+			// Its bezel, a step in from the case.
+			ui.Box(c).Absolute().Left(L(4)).Top(L(4)).Size(w-L(8), h-L(8)).Background(k.Paper).Border(1, k.Hair2)
+			ui.Box(c).Absolute().Left(inset).Top(inset).Size(w-2*inset, screenH).Background(mon.Paper).
+				Border(1, mon.Rule).Clip().Children(func() {
+				if blank {
+					return
+				}
+				s.machineScroll(c, m, u(8), u(10), u(8), u(10.4), func() {
+					s.machineScreen(c, mon, m, u, w-2*inset-2*u(10))
+				})
+			})
+			// The bezel's foot: the machine's name in mono capitals, and the power light.
+			ui.Box(c).Absolute().Left(inset).Top(inset+screenH+L(2)).Size(w-2*inset, L(14)).Children(func() {
+				ui.Text(c, Caps(m.nameOf())).Font(Mono).FontSize(L(8)).LetterSpacing(L(0.8)).TextColor(k.InkSoft).NoWrap()
+				light := k.Gold
+				if !m.Online {
+					light = k.Muted
+				}
+				pill := ui.Box(c).Absolute().Left(w-2*inset-L(10)).Top(L(4)).Size(L(6), L(6)).Background(light)
+				_ = pill
+			})
+		})
+		s.machineSay(c, mon, m, say, w, L, blank, dc)
+	})
+}

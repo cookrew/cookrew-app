@@ -92,12 +92,12 @@ func (s *Store) boardView(c *ui.Context, k Ink, w, h float32) {
 }
 
 func boardLine(c *ui.Context, k Ink, title, detail string, open func()) {
-	row := ui.Column(c).FillWidth().Padding(6, 8).Gap(3).Background(k.Paper2).Radius(4)
+	row := ui.Column(c).FillWidth().Padding(6, 8).Gap(3).Background(k.Paper2).Radius(k.R(4))
 	if open != nil {
 		row.Label(title).OnClick(open)
 	}
 	row.Children(func() {
-		ui.Text(c, title).Font(Serif).FontWeight(600).FontSize(14).TextColor(k.Ink).SingleLine()
+		ui.Text(c, title).Font(k.face()).FontWeight(600).FontSize(14).TextColor(k.Ink).SingleLine()
 		if detail != "" {
 			ui.Text(c, detail).Font(Mono).FontSize(11).TextColor(k.Muted).MaxLines(2)
 		}
@@ -141,15 +141,15 @@ func p4RowChips(r boardRow, opening bool) []func(*ui.Context) {
 			k := InkOf("ink", false)
 			switch sp.tone {
 			case "amber":
-				ui.Box(c).Height(16).Padding(0, 5).Radius(2).Background(k.Gold).AlignItems(ui.Center).Children(func() {
+				ui.Box(c).Height(16).Padding(0, 5).Radius(k.R(2)).Background(k.Gold).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, sp.label).Font(Mono).FontSize(8.5).FontWeight(600).LetterSpacing(.4).TextColor(k.Ink).NoWrap()
 				})
 			case "violet":
-				ui.Box(c).Height(16).Padding(0, 5).Radius(2).Background(k.Violet).AlignItems(ui.Center).Children(func() {
+				ui.Box(c).Height(16).Padding(0, 5).Radius(k.R(2)).Background(k.Violet).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, sp.label).Font(Mono).FontSize(8.5).FontWeight(600).LetterSpacing(.4).TextColor(k.Card).NoWrap()
 				})
 			default:
-				ui.Box(c).Height(16).Padding(0, 5).Radius(2).Border(1.5, k.Rule).AlignItems(ui.Center).Children(func() {
+				ui.Box(c).Height(16).Padding(0, 5).Radius(k.R(2)).Border(1.5, k.Rule).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, sp.label).Font(Mono).FontSize(8.5).FontWeight(600).LetterSpacing(.4).TextColor(k.Ink).NoWrap()
 				})
 			}

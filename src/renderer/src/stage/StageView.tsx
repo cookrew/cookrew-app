@@ -157,10 +157,12 @@ export function StageView({
   const shownStatus = shown ? inkStatusOfRow(shown.phase, shown.unread) : 'idle'
   const shownWord = useAgentWord(shown?.id ?? '', shownStatus, statusWord(shownStatus))
   const watching = useMonitors(shown?.id ?? null)
-  const [watchOpen, setWatchOpen] = useState(false)
+  const watchButton = useRef<HTMLButtonElement>(null)
+  const [watchId, setWatchId] = useState<string | null>(null)
+  const watchOpen = watchId !== null && watchId === shown?.id
   useEffect(() => {
-    if (watching.length === 0) setWatchOpen(false)
-  }, [watching.length])
+    if (watching.length === 0 || watchId !== shown?.id) setWatchId(null)
+  }, [watching.length, watchId, shown?.id])
 
   // THE DECK (deck.ts · owner, 2026-11-29): every agent in the crew's own
   // order, each one's subagents this turn dealt after it, paged sideways. The
@@ -338,7 +340,7 @@ export function StageView({
                       {/* Its state only (owner, 2026-11-29): how many browsers and notes it has is the artifacts row's count, below.
                           While it watches, the state opens what it is watching (MonitorsPanel.tsx). */}
                       {watching.length > 0 ? (
-                        <button type="button" className={`zv-fv-state ${shownWord.tone} cr-fv-watch`} onClick={() => setWatchOpen((open) => !open)} aria-expanded={watchOpen} title="What is it watching?">
+                        <button ref={watchButton} type="button" className={`zv-fv-state ${shownWord.tone} cr-fv-watch`} onClick={() => setWatchId((id) => id === shown.id ? null : shown.id)} aria-expanded={watchOpen} title={watching.some((task) => task.kind === 'shell') ? 'Background activity' : 'What is it watching?'}>
                           {shownWord.word}
                         </button>
                       ) : (
@@ -370,7 +372,8 @@ export function StageView({
                 monitors={watching}
                 subagents={(shown ? crewSubs[shown.id] ?? NO_SUBS : NO_SUBS).filter((s) => s.state === 'running')}
                 now={now}
-                onClose={() => setWatchOpen(false)}
+                trigger={watchButton}
+                onClose={() => setWatchId(null)}
               />
             )}
             {/* The terminal, and beside it on the same paper the agent's browsers

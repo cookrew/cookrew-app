@@ -223,11 +223,8 @@ func (s *Store) p6Bar(c *ui.Context, k Ink) {
 	}
 
 	stop := func(label string, stop Stop, w float32) {
-		bg, fg := ui.Transparent, k.InkSoft
-		if s.stop == stop {
-			bg, fg = k.Ink, k.Paper
-		}
-		ui.Box(c).Width(w).Height(28).AlignItems(ui.Center).Justify(ui.Center).Background(bg).Radius(999).Children(func() {
+		bg, fg := k.stopColors(s.stop == stop)
+		ui.Box(c).Width(w).Height(28).AlignItems(ui.Center).Justify(ui.Center).Background(bg).Radius(k.R(999)).Children(func() {
 			// MyGo sets JetBrains Mono a pixel below Chrome: 2 under it lifts it back.
 			ui.Text(c, Caps(label)).Font(Mono).FontSize(10).LetterSpacing(0.8).TextColor(fg).NoWrap().Padding(0, 0, 2, 0)
 		}).Key("stop-" + label).Label(label).OnClick(func() { s.goStop(stop) })
@@ -238,7 +235,7 @@ func (s *Store) p6Bar(c *ui.Context, k Ink) {
 		// The two groups, in one outline 1 px off them (outline-offset: 1px), under the faces: a coin
 		// at a face's foot (and its 1.5 of paper) covers it there (ZIndex -1; it was drawn over them).
 		ui.Row(c).Margin(0, 0, 0, 6).Height(28).Gap(2).AlignItems(ui.Center).Children(func() {
-			ui.Box(c).Absolute().Left(-2).Top(-2).Right(-2).Bottom(-2).Radius(999).Border(1, k.Hair2).HitTest(p6NoHit).ZIndex(-1)
+			ui.Box(c).Absolute().Left(-2).Top(-2).Right(-2).Bottom(-2).Radius(k.R(999)).Border(1, k.Hair2).HitTest(p6NoHit).ZIndex(-1)
 			s.p6Group(c, k, "artifacts", StopArtifacts, itemsW, iEnd-iStart, iMore, iMoreLabel, func() { s.p6.itemPage++ }, func() {
 				s.m17ArtifactFaces(c, k, items, ritems, iStart, iEnd)
 			})
@@ -253,11 +250,8 @@ func (s *Store) p6Bar(c *ui.Context, k Ink) {
 // ink at its stop. With nothing in it, the word stands in the middle of it.
 func (s *Store) p6Group(c *ui.Context, k Ink, label string, stop Stop, w float32, n int, more, moreLabel string, turn func(), faces func()) {
 	lit := s.stop == stop
-	bg, fg := ui.Transparent, k.InkSoft
-	if lit {
-		bg, fg = k.Ink, k.Paper
-	}
-	ui.Row(c).Width(w).Height(28).AlignItems(ui.Center).Radius(999).Background(bg).Children(func() {
+	bg, fg := k.stopColors(lit)
+	ui.Row(c).Width(w).Height(28).AlignItems(ui.Center).Radius(k.R(999)).Background(bg).Children(func() {
 		// The word and the faces' box are the pill's: a finger on them is on it (touch_aim_test.go).
 		word := ui.Text(c, Caps(label)).Font(Mono).FontSize(10).LetterSpacing(0.8).TextColor(fg).NoWrap().IgnoreInput(true)
 		if n == 0 {
@@ -269,7 +263,7 @@ func (s *Store) p6Group(c *ui.Context, k Ink, label string, stop Stop, w float32
 		if more != "" {
 			ui.Text(c, more).Font(Mono).FontSize(10).FontWeight(600).TextColor(k.Ink).NoWrap().
 				Height(24).MinWidth(24).Padding(0, 5).Margin(0, 3, 0, 0).TextAlign(ui.Center).LineHeight(2.1).
-				Radius(999).Background(k.Paper2).Border(1.5, k.Hair2).ZIndex(45).
+				Radius(k.R(999)).Background(k.Paper2).Border(1.5, k.Hair2).ZIndex(45).
 				Key("group-more-" + label).Label(moreLabel).Tooltip(moreLabel).OnClick(turn)
 		}
 	}).Key("group-" + label).Label(label).OnClick(func() { s.goStop(stop) })
@@ -294,8 +288,8 @@ func p6Badge(c *ui.Context, k Ink, icon *string, name string, back float32) {
 	if p6ColorGlyphs(mark) {
 		back = 0 // a colour emoji is drawn where it falls, as the coin is
 	}
-	ui.Box(c).Absolute().Left(-4).Bottom(-4).Height(12).MinWidth(12).Padding(0, 2).Radius(4).Background(k.Ink).
-		Shadow(0, 0, 0, 1.5, k.Paper).AlignItems(ui.Center).Justify(ui.Center).IgnoreInput(true).Children(func() {
+	ui.Box(c).Absolute().Left(-4).Bottom(-4).Height(12).MinWidth(12).Padding(0, 2).Radius(k.R(4)).Background(k.Ink).
+		Shadow(0, 0, 0, 1.5, k.shadow(k.Paper)).AlignItems(ui.Center).Justify(ui.Center).IgnoreInput(true).Children(func() {
 		ui.Text(c, mark).Font(p7UIMono).FontSize(8).FontWeight(700).TextColor(k.Paper).NoWrap().LineHeight(1).Margin(-3, 0, 0, 0).Translate(back, 0)
 	})
 }

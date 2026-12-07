@@ -10,8 +10,7 @@
 //   executor). Claude takes it as --append-system-prompt, Codex as
 //   developer_instructions; the other harnesses have no such switch yet.
 //
-// Off until a board address is set: ~/.cookrew/todo-board.json {"url": "…"}
-// or COOKREW_TODO_BOARD. note.cookrew.dev becomes the default once it is up.
+// The daemon starts its own loopback board unless a local address is configured.
 
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -25,7 +24,12 @@ export const BOARD_CARD_NAME = 'TODO'
 const CONFIG_FILE = 'todo-board.json'
 const DOC = /^[a-z0-9][a-z0-9-]{0,63}$/
 
-/** The board's address, or null when the board is off. Only http(s), never a path or a query. */
+function localBoardOrigin(url: URL): boolean {
+  return (url.protocol === 'http:' || url.protocol === 'https:') &&
+    (url.hostname === '127.0.0.1' || url.hostname === '[::1]') && !url.username && !url.password
+}
+
+/** Automatic writes belong to the local board. Cloud Save is a separate user action. */
 export function boardBase(env: NodeJS.ProcessEnv = process.env, home: string = cookrewHome()): string | null {
   let raw: unknown = env.COOKREW_TODO_BOARD
   if (!raw) {
@@ -38,7 +42,7 @@ export function boardBase(env: NodeJS.ProcessEnv = process.env, home: string = c
   if (typeof raw !== 'string') return null
   try {
     const url = new URL(raw.trim())
-    if (url.protocol !== 'https:' && url.protocol !== 'http:') return null
+    if (!localBoardOrigin(url)) return null
     return url.origin
   } catch {
     return null
@@ -84,7 +88,7 @@ export function boardPrompt({ url, card, name, role }: BoardPromptInput): string
     `When you take on a task (the owner's prompt, or an ask): before you start, distill it into one short line and add it: ${fill('#new', '<one line>')}. It is added and held by you. Read the board, and your line's id (L<n>), with: cookrew browser text "${card}" "#board".`,
     'If an ask names a line already assigned to you, work on that line instead of adding a new one. When you are slow to add your line, Cookrew adds one for you (marked AUTO); adding yours then rewrites that same line in your words.',
     `On a line you hold, fill "#act-L<n>": "done <one-line result>" only when the work is really done (a reply is not done), "release" if you stop, "edit <words>" to reword it, "sub <child>" to split your own task. Never fill a line another agent holds; take an open one with "claim".`,
-    'A refused command says why under its line and in "#log". Keep lines short, and never put secrets, file paths, host names or account names on the board.'
+    'A refused command says why under its line and in "#log". Write your own short task summary; never paste the user’s prompt, a transcript, file contents, secrets, file paths, host names or account names. Do not use the owner’s cloud Save control.'
   ].join('\n')
 }
 
@@ -93,9 +97,18 @@ const QUOTED = `'[^']*'(?:\\\\''[^']*')*`
 const CLAUDE_FLAG = new RegExp(`\\s--append-system-prompt\\s+${QUOTED}`, 'g')
 const CODEX_FLAG = new RegExp(`\\s-c\\s+'developer_instructions=[^']*'(?:\\\\''[^']*')*`, 'g')
 
-/** The launch line without the board's prompt: what a copy of the card is made from. */
+// A role's session copy on a Claude line (role-session.ts): its system prompt
+// FILE and its plugin folder, always quoted so a strip finds them again. Only
+// paths ride the line: the role's text stays in the session copy, out of the
+// stored launch command, herdr's snapshots and the process list.
+const ROLE_FILE_FLAG = new RegExp(`\\s--(?:append-system-prompt-file|plugin-dir)\\s+'[^']*/role-sessions/[^']*'`, 'g')
+
+/** Single-quoted even when plain, so a strip can find it again. */
+const quoted = (value: string): string => `'${value.replace(/'/g, `'\\''`)}'`
+
+/** The launch line without the board's prompt (or a role's): what a copy of the card is made from. */
 export function stripBoardPrompt(line: string): string {
-  return line.replace(CLAUDE_FLAG, '').replace(CODEX_FLAG, '')
+  return line.replace(CLAUDE_FLAG, '').replace(CODEX_FLAG, '').replace(ROLE_FILE_FLAG, '')
 }
 
 /** The launch line carrying the prompt, right after the harness's own word (before any variadic flag). */
@@ -110,6 +123,17 @@ export function withBoardPrompt(harness: HarnessId, line: string, prompt: string
 }
 
 /**
+ * A Claude line started with a role: the system prompt read from the session
+ * copy's file (which also holds the board's prompt, so no
+ * --append-system-prompt rides along), and the copy loaded as a plugin for
+ * this process only, so the role's skills are native (/<role>:<skill>).
+ */
+export function withClaudeRole(line: string, role: { systemFile: string; pluginDir: string }): string {
+  const bare = stripBoardPrompt(line)
+  return bare.replace(/^(\s*\S+)/, `$1 --append-system-prompt-file ${quoted(role.systemFile)} --plugin-dir ${quoted(role.pluginDir)}`)
+}
+
+/**
  * The workspace's board card, made (pinned) when it has none. A card is the
  * board by its address, pinned or not: one the owner unpinned stays unpinned
  * and is never made again. Returns the card's name.
@@ -117,11 +141,14 @@ export function withBoardPrompt(harness: HarnessId, line: string, prompt: string
 export function ensureBoardCard(
   nodes: readonly CanvasNode[],
   url: string,
-  add: (node: BrowserNodeData) => CanvasNode
+  add: (node: BrowserNodeData) => CanvasNode,
+  refresh?: (id: string, patch: Partial<BrowserNodeData>) => void
 ): string {
   const isBoard = (u: string): boolean => u === url || u.startsWith(`${url}?`) || u.startsWith(`${url}#`)
   const board = nodes.find((n): n is BrowserNodeData => n.kind === 'browser' && (isBoard(n.url) || (n.tabs ?? []).some((t) => isBoard(t.url))))
   if (board) return board.name
+  const restored = refresh ? refreshBoardCard(nodes, url, refresh) : null
+  if (restored !== null) return restored
   const tab: BrowserTab = { id: randomUUID(), url, title: 'TODO' }
   const added = add({
     kind: 'browser',
@@ -137,10 +164,29 @@ export function ensureBoardCard(
   return added.name
 }
 
+export function refreshBoardCard(
+  nodes: readonly CanvasNode[],
+  url: string,
+  refresh: (id: string, patch: Partial<BrowserNodeData>) => void
+): string | null {
+  if (!boardApi(url)) return null
+  const target = new URL(url)
+  const previous = (value: string): boolean => Boolean(boardApi(value) && new URL(value).pathname === target.pathname && new URL(value).origin !== target.origin)
+  const stale = nodes.find((node): node is BrowserNodeData => node.kind === 'browser' &&
+    (previous(node.url) || (node.tabs?.some((tab) => tab.title === BOARD_CARD_NAME && previous(tab.url)) ?? false)))
+  if (!stale) return null
+  refresh(stale.id, {
+    url: previous(stale.url) ? url : stale.url,
+    ...(stale.tabs ? { tabs: stale.tabs.map((tab) => previous(tab.url) ? { ...tab, url } : tab) } : {})
+  })
+  return stale.name
+}
+
 /** The board's HTTP API for a document address (note-site/server.mjs): /d/<doc> → /api/d/<doc>. */
 export function boardApi(docUrl: string): string | null {
   try {
     const url = new URL(docUrl)
+    if (!localBoardOrigin(url)) return null
     const m = /^\/d\/([a-z0-9][a-z0-9-]{0,63})$/.exec(url.pathname)
     return m ? `${url.origin}/api/d/${m[1]}` : null
   } catch {
@@ -158,6 +204,7 @@ export async function postBoardOp(docUrl: string, op: { input: string; value: st
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(op),
+    redirect: 'error',
     signal: AbortSignal.timeout(BOARD_TIMEOUT_MS)
   })
   const body = (await res.json()) as { ok?: unknown; msg?: unknown; line?: unknown }
@@ -168,7 +215,7 @@ export async function postBoardOp(docUrl: string, op: { input: string; value: st
 export async function boardLines(docUrl: string): Promise<{ id: string; claim: string | null; status: string; lane: string }[]> {
   const api = boardApi(docUrl)
   if (!api) return []
-  const res = await fetch(api, { signal: AbortSignal.timeout(BOARD_TIMEOUT_MS) })
+  const res = await fetch(api, { redirect: 'error', signal: AbortSignal.timeout(BOARD_TIMEOUT_MS) })
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
   const body = (await res.json()) as { lines?: unknown }
   return Array.isArray(body.lines) ? (body.lines as { id: string; claim: string | null; status: string; lane: string }[]) : []
