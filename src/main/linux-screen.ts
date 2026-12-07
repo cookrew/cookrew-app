@@ -75,7 +75,7 @@ export interface LinuxScreenDeps {
   /** Where that display sits on the X screen, in pixels; null when it has gone. */
   area(shown: ShownDisplay): DisplayArea | null
   hand: LinuxHand
-  readClipboard?: () => string
+  readClipboard?: () => string | Promise<string>
 }
 
 interface Shown extends ShownDisplay {
@@ -85,7 +85,7 @@ interface Shown extends ShownDisplay {
 
 export class LinuxScreenDevice implements PixelDevice {
   readonly remote: RemoteGate
-  readonly readClipboard?: () => string
+  readonly readClipboard?: () => string | Promise<string>
   /** The display the last frame was of, at that frame's size: what a point is a ratio of. */
   private shown: Shown | null = null
   private wheel: WheelCarry = NO_WHEEL

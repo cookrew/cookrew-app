@@ -1,16 +1,15 @@
 //go:build !js
 
 // Package daemon launches cookrewd and holds it, as the Electron shell does
-// (src/main/shell/index.ts · launchDaemon): fd 3 is the owner link, stdin is
-// the leash (the daemon exits when the app goes), and its userData is its own
-// folder, never the live app's.
+// (src/main/shell/index.ts · launchDaemon): fd 3 is the owner link (a named
+// pipe on Windows: owner_windows.go), stdin is the leash (the daemon exits when
+// the app goes), and its userData is its own folder, never the live app's.
 package daemon
 
 import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -61,6 +60,17 @@ type Options struct {
 }
 
 // Daemon is a running cookrewd.
+// ownerEnd is the app's end of the owner link while the daemon starts: a
+// socketpair handed over as fd 3 (owner_unix.go), or on Windows a named pipe
+// the daemon connects to, and the job its process tree lives in (owner_windows.go).
+type ownerEnd interface {
+	env() []string                                     // where the daemon finds its end
+	prepare(cmd *exec.Cmd)                             // hands it over; how the process starts
+	started(cmd *exec.Cmd) (io.ReadWriteCloser, error) // after Start: the app's end
+	abort()                                            // the daemon did not start
+	exited()                                           // the daemon's process has ended
+}
+
 type Daemon struct {
 	Link   *ownerlink.Link
 	cmd    *exec.Cmd
@@ -77,13 +87,10 @@ func Launch(o Options) (*Daemon, error) {
 	if err := os.MkdirAll(o.UserData, 0o700); err != nil {
 		return nil, err
 	}
-	fds, err := syscall.Socketpair(syscall.AF_UNIX, syscall.SOCK_STREAM, 0)
+	end, err := newOwnerEnd()
 	if err != nil {
-		return nil, fmt.Errorf("daemon: socketpair: %w", err)
+		return nil, err
 	}
-	ours := os.NewFile(uintptr(fds[0]), "owner-link")
-	theirs := os.NewFile(uintptr(fds[1]), "owner-link-daemon")
-	defer theirs.Close()
 
 	cmd := exec.Command(o.Runtime, o.Entry)
 	cmd.Dir = o.Dir
@@ -97,10 +104,9 @@ func Launch(o Options) (*Daemon, error) {
 			base = scrubbed(base)
 		}
 	}
-	cmd.Env = append(base,
-		"ELECTRON_RUN_AS_NODE=1",
-		"COOKREWD=1",
-		"COOKREWD_OWNER_FD=3",
+	cmd.Env = append(base, "ELECTRON_RUN_AS_NODE=1", "COOKREWD=1")
+	cmd.Env = append(cmd.Env, end.env()...) // COOKREWD_OWNER_FD=3, or COOKREWD_OWNER_PIPE on Windows
+	cmd.Env = append(cmd.Env,
 		"COOKREWD_PARENT_PIPE=1",
 		"COOKREWD_USER_DATA="+o.UserData,
 		// Not left to the options: Bundle.Live and Side never carried it, and the
@@ -108,7 +114,7 @@ func Launch(o Options) (*Daemon, error) {
 		nativeShellEnv,
 	)
 	cmd.Env = append(cmd.Env, o.Env...)
-	cmd.ExtraFiles = []*os.File{theirs} // fd 3
+	end.prepare(cmd)
 	cmd.Stdout, cmd.Stderr = o.Stdout, o.Stderr
 	if cmd.Stdout == nil {
 		cmd.Stdout = os.Stdout
@@ -118,17 +124,17 @@ func Launch(o Options) (*Daemon, error) {
 	}
 	leash, err := cmd.StdinPipe()
 	if err != nil {
-		ours.Close()
+		end.abort()
 		return nil, err
 	}
 	if err := cmd.Start(); err != nil {
-		ours.Close()
+		end.abort()
 		return nil, fmt.Errorf("daemon: did not start: %w", err)
 	}
-	conn, err := net.FileConn(ours)
-	ours.Close() // FileConn dup'd it
+	conn, err := end.started(cmd)
 	if err != nil {
 		cmd.Process.Kill()
+		end.exited()
 		return nil, err
 	}
 	d := &Daemon{Link: ownerlink.New(conn, o.OnEvent), cmd: cmd, leash: leash, exited: make(chan struct{})}
@@ -139,6 +145,7 @@ func Launch(o Options) (*Daemon, error) {
 		}
 		d.err = err
 		d.Link.Close()
+		end.exited() // Windows: its job closes, and what it left running ends with it
 		close(d.exited)
 	}()
 	return d, nil

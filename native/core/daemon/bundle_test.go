@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -13,8 +14,11 @@ import (
 // A shipped bundle is known by cookrewd beside the executable and app.asar in its Resources;
 // its live daemon takes the Electron app's userData, its isolated one the sandbox's.
 func TestBundleOf(t *testing.T) {
-	if runtime.GOOS == "linux" {
+	switch runtime.GOOS {
+	case "linux":
 		t.Skip("the Mac's bundle; Linux's folder is TestLinuxBundleOf")
+	case "windows":
+		t.Skip("the Mac's .app; Windows' folder is TestBundleOfOnWindows")
 	}
 	// BundleOf resolves the executable's links, and a Mac's TMPDIR is one (/var → /private/var).
 	root, err := filepath.EvalSymlinks(t.TempDir())
@@ -67,12 +71,15 @@ func TestBundleOf(t *testing.T) {
 	if err != nil || live.UserData != filepath.Join(home, "Library", "Application Support", "cookrew") || live.Clean || !hasEnv(live.Env, "COOKREWD_RELEASE=1") {
 		t.Fatalf("live %+v %v", live, err)
 	}
-	iso, err := b.Isolated(filepath.Join("/tmp", "crn-bt"), 18799)
+	// Short (a socket's path must fit) and this process's own: every lane runs
+	// this test on the one machine, and a shared name was another's to remove.
+	bt := filepath.Join("/tmp", "crn-bt-"+strconv.Itoa(os.Getpid()))
+	iso, err := b.Isolated(bt, 18799)
 	if err != nil {
 		t.Skip(err) // herdr on the isolated PATH: Isolated refuses, as it should
 	}
-	defer os.RemoveAll("/tmp/crn-bt")
-	if iso.Runtime != b.Runtime || iso.Entry != b.Entry || iso.Dir != b.Resources || !iso.Clean || hasEnv(iso.Env, "COOKREWD_RELEASE=1") || !strings.HasPrefix(iso.UserData, "/tmp/crn-bt") {
+	defer os.RemoveAll(bt)
+	if iso.Runtime != b.Runtime || iso.Entry != b.Entry || iso.Dir != b.Resources || !iso.Clean || hasEnv(iso.Env, "COOKREWD_RELEASE=1") || !strings.HasPrefix(iso.UserData, bt) {
 		t.Fatalf("isolated %+v", iso)
 	}
 }
@@ -189,5 +196,32 @@ func TestScrubbed(t *testing.T) {
 	want := []string{"PATH=/bin", "NODE_OPTIONSX=1", "NODE_EXTRA_CA_CERTS=/ca.pem"}
 	if strings.Join(got, " ") != strings.Join(want, " ") {
 		t.Fatalf("scrubbed %q", got)
+	}
+}
+
+// The Windows layout (native/WINDOWS.md): Cookrew.exe, cookrewd.exe beside it, and
+// the daemon's JavaScript in resources\app (or resources\app.asar). Pure paths, so
+// it is checked here too, not only on the runner.
+func TestWindowsBundle(t *testing.T) {
+	dir := t.TempDir()
+	if _, ok := windowsBundle(dir); ok {
+		t.Fatal("an empty folder is no bundle")
+	}
+	os.WriteFile(filepath.Join(dir, "cookrewd.exe"), nil, 0o755)
+	if _, ok := windowsBundle(dir); ok {
+		t.Fatal("a runtime with no app beside it is no bundle")
+	}
+	os.MkdirAll(filepath.Join(dir, "resources"), 0o755)
+	os.WriteFile(filepath.Join(dir, "resources", "app.asar"), nil, 0o644)
+	if b, ok := windowsBundle(dir); !ok || b.Root != filepath.Join(dir, "resources", "app.asar") {
+		t.Fatalf("app.asar: %+v %v", b, ok)
+	}
+	entry := filepath.Join(dir, "resources", "app", "out", "daemon", "index.js")
+	os.MkdirAll(filepath.Dir(entry), 0o755)
+	os.WriteFile(entry, nil, 0o644)
+	b, ok := windowsBundle(dir)
+	if !ok || b.Runtime != filepath.Join(dir, "cookrewd.exe") || b.Resources != filepath.Join(dir, "resources") ||
+		b.Root != filepath.Join(dir, "resources", "app") || b.Entry != entry {
+		t.Fatalf("the folder (it wins over app.asar): %+v %v", b, ok)
 	}
 }

@@ -35,6 +35,14 @@ import (
 // RuntimeName is the daemon's runtime's name inside the bundle.
 const RuntimeName = "cookrewd"
 
+// On Windows (WINDOWS.md) the app is a folder, and electron-builder's
+// resources folder holds the daemon's JavaScript:
+//
+//	Cookrew.exe                this app
+//	cookrewd.exe               Node 24.19.0 win-x64
+//	resources\app\             out\daemon\index.js and node_modules (or resources\app.asar)
+const windowsRuntimeName = "cookrewd.exe"
+
 // Bundle is where a shipped app keeps its daemon.
 type Bundle struct {
 	// Resources is Contents/Resources; Runtime is Contents/MacOS/cookrewd;
@@ -50,8 +58,11 @@ func BundleOf(exe string) (Bundle, bool) {
 	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
 		exe = resolved
 	}
-	if runtime.GOOS == "linux" {
+	switch runtime.GOOS {
+	case "linux":
 		return linuxBundleOf(exe)
+	case "windows":
+		return windowsBundle(filepath.Dir(exe))
 	}
 	macos := filepath.Dir(exe)
 	contents := filepath.Dir(macos)
@@ -65,6 +76,23 @@ func BundleOf(exe string) (Bundle, bool) {
 	if _, err := os.Stat(b.Runtime); err != nil {
 		return Bundle{}, false
 	}
+	return b.withRoot()
+}
+
+// windowsBundle is BundleOf for the folder a Windows app runs from.
+func windowsBundle(dir string) (Bundle, bool) {
+	b := Bundle{
+		Resources: filepath.Join(dir, "resources"),
+		Runtime:   filepath.Join(dir, windowsRuntimeName),
+	}
+	if _, err := os.Stat(b.Runtime); err != nil {
+		return Bundle{}, false
+	}
+	return b.withRoot()
+}
+
+// withRoot finds the app in Resources: a folder with out/daemon/index.js, or app.asar.
+func (b Bundle) withRoot() (Bundle, bool) {
 	for _, root := range []string{"app", "app.asar"} {
 		entry := filepath.Join(b.Resources, root, "out", "daemon", "index.js")
 		if root == "app.asar" {
@@ -103,9 +131,14 @@ func linuxBundleOf(exe string) (Bundle, bool) {
 
 // LiveUserData is the folder the Electron app kept as its userData, which the
 // shipped MyGo app's daemon keeps on with: ~/Library/Application Support/cookrew on
-// the Mac, $XDG_CONFIG_HOME/cookrew (~/.config/cookrew) on Linux — Electron's
-// appData and package.json's name.
+// the Mac, %APPDATA%\Cookrew on Windows (electron-builder's productName; Windows
+// does not tell the two spellings apart), $XDG_CONFIG_HOME/cookrew (~/.config/cookrew)
+// on Linux — Electron's appData and package.json's name.
 func LiveUserData() (string, error) {
+	if runtime.GOOS == "windows" {
+		appData, err := os.UserConfigDir()
+		return filepath.Join(appData, "Cookrew"), err
+	}
 	if runtime.GOOS == "darwin" {
 		home, err := os.UserHomeDir()
 		if err != nil {

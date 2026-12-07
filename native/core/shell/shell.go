@@ -97,6 +97,16 @@ type Identity struct {
 	Packaged          bool
 }
 
+// Clipboard is the system clipboard's text, where the daemon has no way to it
+// of its own: on Windows there is no pbcopy or pbpaste (W3, native/WINDOWS-W3.md).
+// Optional: a Native without it answers no clipboard asks.
+type Clipboard interface {
+	// ClipboardText is the text the clipboard holds, "" when it holds none.
+	ClipboardText() (string, error)
+	// SetClipboardText puts text on the clipboard, in place of what it held.
+	SetClipboardText(text string) error
+}
+
 // Message is a question only a person can answer (dialog.showMessageBox).
 type Message struct {
 	Title, Text, Detail string
@@ -193,6 +203,8 @@ func (b *Bridge) Ask(channel string, args []any) (any, error) {
 			return map[string]any{"key": key}, nil
 		}
 		return nil, fmt.Errorf("shell: no secrets op %q", str(m2(args, "op")))
+	case "$shell:clipboard":
+		return b.clipboard(first(args))
 	case "$shell:grant":
 		switch name := str(m2(args, "name")); name {
 		case "screen":
@@ -296,6 +308,35 @@ func (b *Bridge) capture(arg any) (any, error) {
 		return map[string]any{"png": png, "width": w, "height": h}, nil
 	}
 	return nil, fmt.Errorf("shell: no capture op %q", op)
+}
+
+// clipboard answers {op: "read"} with {text}, and {op: "write", text} with {}
+// once the text is on the clipboard (the daemon's electron · clipboard on Windows).
+func (b *Bridge) clipboard(arg any) (any, error) {
+	c, ok := b.Native.(Clipboard)
+	if !ok {
+		return nil, fmt.Errorf("shell: this app answers no clipboard")
+	}
+	m, _ := arg.(map[string]any)
+	switch op := str(m["op"]); op {
+	case "read":
+		text, err := c.ClipboardText()
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"text": text}, nil
+	case "write":
+		text, ok := m["text"].(string)
+		if !ok {
+			return nil, fmt.Errorf("shell: a clipboard write needs its text")
+		}
+		if err := c.SetClipboardText(text); err != nil {
+			return nil, err
+		}
+		return map[string]any{}, nil
+	default:
+		return nil, fmt.Errorf("shell: no clipboard op %q", op)
+	}
 }
 
 // Event handles one of the daemon's events, reporting whether it was the shell's.

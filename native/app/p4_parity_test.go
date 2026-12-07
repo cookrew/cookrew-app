@@ -97,6 +97,7 @@ func p4Compare(t *testing.T, got image.Image, tag, refName string, refCrop, gotC
 	t.Helper()
 	out := filepath.Join("..", "parity", "out")
 	os.MkdirAll(out, 0o755)
+	parityOnMac(t)
 	ref, err := readPNG(filepath.Join("..", "parity", "ref", refName))
 	if err != nil {
 		t.Fatalf("%s: no reference (%v); run parity/ref-p4.mjs", refName, err)

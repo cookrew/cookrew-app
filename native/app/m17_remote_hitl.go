@@ -577,9 +577,6 @@ func (s *Store) p7HeldRemoteItems(items []m17RemoteItem) []m17RemoteItem {
 	return out
 }
 
-// p7UIMono is the page's ui-monospace (.zv-gf-ws, .zv-gf-mc): SF Mono on a Mac.
-const p7UIMono = "SF Mono, Menlo, monospace"
-
 // p7SealRing is .zv-gf.remote's outline: 1.5 dashed in col, 1 off the face r, painted
 // 1 at x1. Round (an agent's face) it is Blink's one dashed circle (p8DashedCircle); a
 // page's face, its one dashed rounded rect (below).

@@ -39,6 +39,7 @@ func p7Shot(t *testing.T, name string, s *Store, crop image.Rectangle, budget, o
 	ui.Render(s.View, 1180, 760, 1)
 	got := ui.Render(s.View, 1180, 760, 1)
 	writePNG(t, filepath.Join(out, "p7-"+name+".png"), got)
+	parityOnMac(t)
 	ref, err := readPNG(filepath.Join("..", "parity", "ref", "p7-"+name+".png"))
 	if err != nil {
 		t.Fatalf("%s: no reference (%v); run parity/ref-p7.mjs %s", name, err, name)

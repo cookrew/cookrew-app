@@ -13,7 +13,8 @@ vi.mock('electron', () => ({
   systemPreferences: { isTrustedAccessibilityClient: calls.trusted }
 }))
 
-import { openAccessibilitySettings, openScreenRecordingSettings } from '../src/main/use-source-electron'
+import { clipboard } from 'electron'
+import { openAccessibilitySettings, openScreenRecordingSettings, readMachineClipboard } from '../src/main/use-source-electron'
 
 beforeEach(() => {
   calls.order.length = 0
@@ -55,5 +56,24 @@ describe('openAccessibilitySettings', () => {
     await openAccessibilitySettings()
     expect(calls.trusted).toHaveBeenCalledWith(true)
     expect(calls.order).toEqual(['open'])
+  })
+})
+
+// W3: the machine's clipboard is read at once, Electron's way, except where only
+// the app can read it (the daemon's electron on Windows offers readTextAsync).
+describe('readMachineClipboard', () => {
+  it('reads at once, or asks where the clipboard is the app\'s', async () => {
+    const board = clipboard as unknown as { readText?: () => string; readTextAsync?: () => Promise<string> }
+    board.readText = () => '本机：同步'
+    try {
+      expect(readMachineClipboard()).toBe('本机：同步')
+      board.readTextAsync = async () => '应用：你好 𠀀'
+      const asked = readMachineClipboard()
+      expect(asked).toBeInstanceOf(Promise)
+      expect(await asked).toBe('应用：你好 𠀀')
+    } finally {
+      delete board.readText
+      delete board.readTextAsync
+    }
   })
 })

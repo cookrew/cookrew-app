@@ -110,6 +110,7 @@ func p4RemotePick(t *testing.T, tc p4RemoteCase) {
 		p4Compare(t, got, name+"-under", "p4-"+name+".png", tc.under, image.Rectangle{at, at.Add(tc.under.Size())}, 4.5, 0.06)
 		return
 	}
+	parityOnMac(t)
 	ref, err := readPNG(filepath.Join("..", "parity", "ref", "p4-"+name+".png"))
 	if err != nil {
 		t.Fatal(err)

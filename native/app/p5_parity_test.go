@@ -55,6 +55,7 @@ func p5Shot(t *testing.T, name string, s *Store, w, h int, crop image.Rectangle,
 	ui.Render(s.View, w, h, 1)
 	got := ui.Render(s.View, w, h, 1)
 	writePNG(t, filepath.Join(out, "p5-"+name+".png"), got)
+	parityOnMac(t)
 	ref, err := readPNG(filepath.Join("..", "parity", "ref", "p5-"+name+".png"))
 	if err != nil {
 		t.Fatalf("%s: no reference (%v); run parity/ref-p5.mjs %s", name, err, name)
@@ -94,6 +95,7 @@ func p5ShotAt(t *testing.T, name, anchor string, s *Store, w, h int, refPoint im
 	full := ui.Render(s.View, w, h, 1)
 	writePNG(t, filepath.Join(out, "p5-"+name+"-where.png"), full)
 	got := copyRect(full, image.Rect(x, y, x+size.X, y+size.Y))
+	parityOnMac(t)
 	ref, err := readPNG(filepath.Join("..", "parity", "ref", "p5-"+name+".png"))
 	if err != nil {
 		t.Fatalf("%s: no reference (%v); run parity/ref-p5.mjs %s", name, err, name)

@@ -192,6 +192,16 @@ const quitEvent = (): QuitEvent => {
 
 class DaemonApp extends EventEmitter {
   /**
+   * Narrows a named pipe this daemon serves to this user alone (the CLI's pipe on
+   * Windows, socket-server.ts · claimPipe): libuv makes it with Windows' default
+   * security, and only the native app sets its DACL (core/daemon · NarrowPipe),
+   * over $shell:narrow-pipe. Asked at boot, it waits for the line (untilAsked).
+   */
+  narrowPipe(pipe: string): Promise<void> {
+    return untilAsked().then(() => askShell('$shell:narrow-pipe', [{ name: pipe }])).then(() => undefined)
+  }
+
+  /**
    * The app's own name, bundle and executable, as it answered (core/shell ·
    * Identity). The daemon's process is the runtime; System Settings lists the
    * bundle's file name, so the desk's "turn it on there" must not say Electron.
@@ -206,6 +216,8 @@ class DaemonApp extends EventEmitter {
   readonly isPackaged = packagedResources !== null
   /** update-install.ts · shellInstallsUpdates: the shell that launched this daemon installs releases. */
   readonly shellInstallsUpdates = launch.shellUpdates
+  /** windows-panes.ts · runsAsDaemon: this process is the daemon, which Electron's app never is. */
+  readonly runsAsDaemon = launch.isDaemon
   readonly commandLine = { appendSwitch: (): void => undefined, hasSwitch: (): boolean => false, getSwitchValue: (): string => '' }
   readonly dock = undefined
   private readied = false
@@ -378,6 +390,14 @@ const refreshIdentity = (): void => {
     .finally(() => {
       identAsking = false
     })
+}
+
+/** Once entry.ts has wired the app's asks (setShellAsk), 30 s at most: an ask made at boot waits for its line. */
+const untilAsked = async (): Promise<void> => {
+  for (const until = Date.now() + 30_000; (askSlot.__cookrewShellAsk ?? null) === null; ) {
+    if (!launch.nativeShell || Date.now() > until) return
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  }
 }
 
 const askShell = (channel: string, args: readonly unknown[], timeoutMs?: number): Promise<unknown> => {
@@ -987,8 +1007,36 @@ export const shell = loud('shell', {
 })
 
 const CLIPBOARD_TIMEOUT_MS = 2_000
+
+/**
+ * THE CLIPBOARD UNDER THE MYGO APP ON WINDOWS (W3, native/WINDOWS-W3.md):
+ * Windows has no pbcopy or pbpaste, so the app's hands do it ($shell:clipboard:
+ * MyGo's clipboard, CF_UNICODETEXT, native/deskclip). An ask is not
+ * synchronous, so what reads the machine's clipboard asks readTextAsync
+ * (use-source-electron.ts · readMachineClipboard), and readText says it cannot;
+ * a write is sent and not waited for, as Electron's writeText returns nothing.
+ * Elsewhere readTextAsync is absent and the daemon reads its own, as before.
+ */
+const appClipboard = launch.nativeShell && process.platform === 'win32'
+
+const readClipboardOfTheApp = async (): Promise<string> => {
+  try {
+    const answer = (await askShell('$shell:clipboard', [{ op: 'read' }])) as { text?: unknown } | null
+    return typeof answer?.text === 'string' ? answer.text : ''
+  } catch (error) {
+    console.error('[cookrewd] the app could not read the clipboard:', error)
+    return ''
+  }
+}
+
 export const clipboard = loud('clipboard', {
+  /** Not Electron's: the clipboard's text asked of the app, where only the app can read it (Windows). */
+  readTextAsync: appClipboard ? readClipboardOfTheApp : undefined,
   readText: (): string => {
+    if (appClipboard) {
+      missing('clipboard.readText on Windows (clipboard.readTextAsync asks the app)')
+      return ''
+    }
     try {
       return execFileSync('/usr/bin/pbpaste', { encoding: 'utf8', timeout: CLIPBOARD_TIMEOUT_MS })
     } catch (error) {
@@ -997,6 +1045,10 @@ export const clipboard = loud('clipboard', {
     }
   },
   writeText: (text: string): void => {
+    if (appClipboard) {
+      askShell('$shell:clipboard', [{ op: 'write', text: String(text) }]).catch((error) => console.error('[cookrewd] the app could not write the clipboard:', error))
+      return
+    }
     try {
       execFileSync('/usr/bin/pbcopy', { input: text, timeout: CLIPBOARD_TIMEOUT_MS })
     } catch (error) {

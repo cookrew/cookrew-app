@@ -35,6 +35,8 @@ func (s *Store) viewSized(c *ui.Context, ww, wh float32) {
 		c.OnShortcut(0, ui.KeySlash, s.openBoard)
 	}
 	s.noteRecent()
+	// The app's own keys the window hears itself (w3_keys.go): Ctrl+Shift+W on Windows.
+	s.w3Keys(c)
 	// Every press in the window passes the root on its way (press_hold.go).
 	ui.Box(c).Size(ww, wh).Background(k.GlassPaper()).ObserveInput(func(ev ui.InputEvent) { s.noteUserInput(ev); s.pressWatch(ev) }).Children(func() {
 		if s.shell.crash != nil {

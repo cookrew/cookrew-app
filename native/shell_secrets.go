@@ -11,6 +11,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -42,6 +43,11 @@ func secretsService() string {
 	// Tests (and a side build with its own wish) may name the item; the app never sets it.
 	if named := os.Getenv("COOKREW_SECRETS_SERVICE"); named != "" {
 		return named
+	}
+	// Windows keeps the key in the Credential Manager (keychain_windows.go), whose
+	// mygo.Secrets names it by the app's identifier when given no service.
+	if runtime.GOOS == "windows" {
+		return ""
 	}
 	exe, err := os.Executable()
 	if err == nil {

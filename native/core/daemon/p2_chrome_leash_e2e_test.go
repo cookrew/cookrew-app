@@ -13,7 +13,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"testing"
 	"time"
 
@@ -74,7 +73,9 @@ func TestRealCookrewdClosesChromeWhenTheLeashDrops(t *testing.T) {
 		// Whatever this run left is killed here, by pid and only under its own
 		// directory, so a failing run leaves nothing behind either.
 		for _, p := range chromeUnder(base) {
-			syscall.Kill(p.pid, syscall.SIGKILL)
+			if proc, err := os.FindProcess(p.pid); err == nil {
+				proc.Kill() // SIGKILL on Unix, TerminateProcess on Windows (where syscall.Kill is not)
+			}
 		}
 		if t.Failed() {
 			logMu.Lock()

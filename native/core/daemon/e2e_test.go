@@ -14,7 +14,6 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -322,7 +321,7 @@ func TestRealCookrewd(t *testing.T) {
 		view.Frame()
 	}
 	for _, pid := range shells {
-		if syscall.Kill(pid, 0) != nil {
+		if !processAlive(pid) {
 			t.Fatalf("the scout's shell (pid %d) did not outlive Parity sample's drain", pid)
 		}
 	}
