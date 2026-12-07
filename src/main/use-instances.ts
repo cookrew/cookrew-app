@@ -20,6 +20,7 @@ import { SCREEN_FRAME_MAX_SIDE, ScreenDevice, screenCaptureRunner, screenFiles }
 import { captureRects, displayArea, screenExtent, grabScreenFrames, windowThumbs, grabSources, openAccessibilitySettings, openScreenRecordingSettings, primaryDisplayId, readMachineClipboard } from './use-source-electron'
 import { macSources } from './use-source-mac'
 import type { UseSourceProvider } from './use-source-service'
+import type { FrameEncoder } from './shell-image'
 import { fileWindowMemory } from './use-window-memory'
 import type { WindowsHand } from './windows-input'
 import { WindowsScreenDevice, windowsSources } from './windows-screen'
@@ -100,6 +101,8 @@ export interface UseInstancesOptions {
   readonly windowsHand?: WindowsHand
   /** A System Settings page with Cookrew beside it to drag in (settings-guide-window.ts). */
   readonly settingsGuide?: (pane: 'screen' | 'accessibility') => Promise<void>
+  /** Frames' image work, where nativeImage cannot do it (shell-image.ts · cookrewd). Absent: encodeJpeg. */
+  readonly encode?: FrameEncoder
 }
 
 /** A capture cut off by a kill leaves a picture of the screen here, under its own name. */
@@ -115,6 +118,7 @@ function sweepCaptures(dir: string): void {
 
 export function createUseInstances(options: UseInstancesOptions): UseInstances {
   const platform = options.platform ?? process.platform
+  const encode = options.encode ?? encodeJpeg
   const live = new Map<string, PixelInstance>()
   const screenAccess = (): string => systemPreferences.getMediaAccessStatus('screen')
   mkdirSync(options.captureDir, { recursive: true, mode: 0o700 })
@@ -148,7 +152,7 @@ export function createUseInstances(options: UseInstancesOptions): UseInstances {
         const adb = findAdb()
         // Not installed is a card that says how to install it, not a card that is missing.
         const run = adb ? adbRunner(adb) : () => Promise.reject(new Error('adb is not installed — brew install android-platform-tools'))
-        return new AdbDevice(target, { run, toJpeg: (png, maxSide) => encodeJpeg(png, null, maxSide) })
+        return new AdbDevice(target, { run, toJpeg: (png, maxSide) => encode(png, null, maxSide) })
       }
       case 'screen':
       case 'window':
@@ -191,7 +195,7 @@ export function createUseInstances(options: UseInstancesOptions): UseInstances {
           capture: screenCaptureRunner,
           read: screenFiles.read,
           remove: screenFiles.remove,
-          encode: encodeJpeg,
+          encode,
           remote: options.remote(card),
           hand: handOf,
           ...(target.phoneScreen ? {} : { readClipboard: readMachineClipboard }),

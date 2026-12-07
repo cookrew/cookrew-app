@@ -59,7 +59,7 @@ export interface ScreenDeps {
   read(file: string): Promise<Buffer>
   remove(file: string): Promise<void>
   /** JPEG in, JPEG out: crop (as FRACTIONS of the image, 0..1) then fit the long side. */
-  encode(jpeg: Buffer, crop: Roi | null, maxSide: number): Buffer
+  encode(jpeg: Buffer, crop: Roi | null, maxSide: number): Buffer | Promise<Buffer>
   remote: RemoteGate
   hand(): MacInput
   readClipboard?: () => string | Promise<string>
@@ -264,7 +264,7 @@ export class ScreenDevice implements PixelDevice {
         w && this.target.roi
           ? { x: (region.x - w.x) / w.width, y: (region.y - w.y) / w.height, width: region.width / w.width, height: region.height / w.height }
           : null
-      const jpeg = this.deps.encode(raw, crop, SCREEN_FRAME_MAX_SIDE)
+      const jpeg = await this.deps.encode(raw, crop, SCREEN_FRAME_MAX_SIDE)
       this.capturedId = region.window?.id ?? null
       return { jpeg: jpeg.toString('base64'), points: { width: region.width, height: region.height }, ...(region.window ? { subject: region.window.id } : {}) }
     } catch (error) {
