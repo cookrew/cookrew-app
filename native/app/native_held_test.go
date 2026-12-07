@@ -10,8 +10,9 @@ import (
 // Owner 12-07: on the Agents stop the Launch settings sheet could not be
 // scrolled; the TODO board's page behind it scrolled instead. A card's page is
 // the system's web view, which takes the pointer wherever it is placed, so the
-// stage under a sheet must not place one: the card shows its cast until the
-// sheet closes.
+// stage under a sheet must not place one. The card is still drawn, never as
+// the cast (「desktop始终使用webview渲染，不走回退」): the desktop shows a picture
+// of its view instead (native_always.go · frozen).
 func TestASheetOverTheStageHoldsItsWebViewsBack(t *testing.T) {
 	native := &fakeNative{ready: true}
 	s, v := nativeStore(t, "https://docs.example/todo", native)
@@ -47,9 +48,17 @@ func TestASheetOverTheStageHoldsItsWebViewsBack(t *testing.T) {
 	if !s.sheetOverStage() {
 		t.Fatal("Launch settings is not a sheet over the stage")
 	}
-	if n := shown(); n != 0 {
-		t.Fatalf("under Launch settings the stage still placed the card's web view %d times", n)
+	native.frozenAt = nil
+	native.ready = true
+	if shown() == 0 || len(native.frozenAt) == 0 {
+		t.Fatal("under Launch settings the card is not drawn at all")
 	}
+	for _, f := range native.frozenAt {
+		if !f {
+			t.Fatalf("under Launch settings the card was drawn unfrozen: %v", native.frozenAt)
+		}
+	}
+	native.frozenAt = nil
 	if s.nativeHeld {
 		t.Fatal("the hold outlived the stage: the sheets' own pages would be held too")
 	}

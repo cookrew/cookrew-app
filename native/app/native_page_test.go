@@ -16,15 +16,22 @@ import (
 // fakeNative stands for the desktop's web views: it paints a white sheet
 // where the web view would be, with what is over it, once ready.
 type fakeNative struct {
-	ready  bool
-	shown  []NativeCard
-	rects  map[string]NativeRect
-	vw, vh float64
-	asked  []string
+	ready    bool
+	shown    []NativeCard
+	rects    map[string]NativeRect
+	vw, vh   float64
+	asked    []string
+	frozen   bool
+	frozenAt []bool
+	failed   string
 }
 
-func (f *fakeNative) Show(c *ui.Context, card NativeCard, w, h, radius float32, over func()) bool {
+func (f *fakeNative) Failed(string) string { return f.failed }
+
+func (f *fakeNative) Show(c *ui.Context, card NativeCard, w, h, radius float32, frozen bool, over func()) bool {
 	f.shown = append(f.shown, card)
+	f.frozen = frozen
+	f.frozenAt = append(f.frozenAt, frozen)
 	if !f.ready {
 		return false
 	}

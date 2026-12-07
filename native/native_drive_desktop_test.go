@@ -116,14 +116,19 @@ func TestWhereAnAgentsStepTakesThePageTheCardFollows(t *testing.T) {
 	}
 }
 
-func TestACaptureIsAJPEGOfWhatTheViewShows(t *testing.T) {
-	r, v := shownCard(t)
-	img := image.NewRGBA(image.Rect(0, 0, 4, 3))
+func pngOf(t *testing.T, w, h int) []byte {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
 	img.Set(1, 1, color.RGBA{R: 255, A: 255})
 	var b bytes.Buffer
 	png.Encode(&b, img)
+	return b.Bytes()
+}
+
+func TestACaptureIsAJPEGOfWhatTheViewShows(t *testing.T) {
+	r, v := shownCard(t)
 	v.mu.Lock()
-	v.png = b.Bytes()
+	v.png = pngOf(t, 4, 3)
 	v.mu.Unlock()
 	got, err := r.run(t, "c1", app.NativeOp{Op: "capture"})
 	if err != nil {
