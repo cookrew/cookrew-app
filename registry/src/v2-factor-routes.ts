@@ -255,6 +255,10 @@ export function handleFactorRoute(ctx: V2Context): boolean {
     askForApproval(ctx, id)
     return true
   }
+  if (rest.length === 3 && method === 'POST' && rest[2] === 'elsewhere') {
+    openElsewhere(ctx, id)
+    return true
+  }
   if (rest.length === 4 && method === 'GET' && rest[2] === 'passkey' && rest[3] === 'options') {
     pendingPasskeyOptions(ctx, id)
     return true
@@ -461,6 +465,78 @@ function checkAssertion(
   return true
 }
 
+// ── the passkey rung, climbed in another browser ──────────────────────────
+
+/**
+ * POST /v2/sessions/:id/elsewhere — A LINK FOR THE PASSKEY RUNG (owner 2026-12-08).
+ * Asked by the browser that signed in, when it cannot use passkeys itself. The
+ * link opens one thing: an assertion with one of this account's own passkeys,
+ * once, for this pending; the session is still issued to this browser, on its
+ * poll. Without the passkey a link is worth nothing, so a stolen one is too.
+ */
+function openElsewhere(ctx: V2Context, id: string): void {
+  const auth = ctx.v2.auth
+  const pending = ctx.v2.factors.pending.get(id)
+  if (auth === null || pending === null) {
+    refuseFactor(ctx.response, 410, 'expired')
+    return
+  }
+  const token = ctx.v2.factors.pending.openElsewhere(id)
+  if (token === null) {
+    refuseFactor(ctx.response, 400, 'not_offered')
+    return
+  }
+  ctx.v2.auth?.log('passkey elsewhere: link opened')
+  json(ctx.response, 201, { url: `${auth.origin}/continue?t=${token}`, expiresAt: pending.expiresAt })
+}
+
+/** POST /auth/api/elsewhere/options {token}: the assertion options in the browser the link was opened in. */
+export async function elsewhereOptions(ctx: V2Context): Promise<void> {
+  const body = await readJsonBody(ctx.request, SMALL_BODY)
+  if (!ctx.v2.factors.options.take(`ladder|${asking(ctx)}`)) {
+    refuse(ctx.response, 429, 'rate_limited', { 'retry-after': '60' })
+    return
+  }
+  const pending = body.ok ? ctx.v2.factors.pending.byElsewhere(body.value.token) : null
+  if (pending === null) {
+    refuseFactor(ctx.response, 410, 'expired')
+    return
+  }
+  const keys = ctx.v2.factors.store.passkeys(pending.username)
+  json(ctx.response, 200, {
+    ...assertionOptions(ctx, `elsewhere|${pending.id}`, keys.map((k) => ({ id: k.credentialId }))),
+    username: pending.username,
+    device: pending.deviceName
+  })
+}
+
+/** POST /auth/api/elsewhere {token, credential}: the passkey answered; the browser that asked finishes on its poll. */
+export async function elsewhereProve(ctx: V2Context): Promise<void> {
+  const body = await readJsonBody(ctx.request, ASSERTION_BODY)
+  if (!body.ok) {
+    refuse(ctx.response, body.reason === 'too_large' ? 413 : 400, 'malformed')
+    return
+  }
+  const held = ctx.v2.factors.pending.byElsewhere(body.value.token)
+  if (held === null) {
+    refuseFactor(ctx.response, 410, 'expired')
+    return
+  }
+  // A try of the sign-in's own five, like the rung climbed where it began.
+  const pending = attemptOn(ctx, held.id, 'passkey')
+  if (pending === null) return
+  const credential = assertionOf(body.value.credential)
+  const found = credential === null ? null : ctx.v2.factors.store.byCredentialId(credential.id)
+  if (credential === null || found === null || found.username !== pending.username) {
+    refuseFactor(ctx.response, 401, 'passkey_refused')
+    return
+  }
+  if (!checkAssertion(ctx, `elsewhere|${pending.id}`, credential, found)) return
+  ctx.v2.factors.pending.provedElsewhere(pending.id)
+  ctx.v2.auth?.log('passkey elsewhere: proved')
+  json(ctx.response, 200, { proved: true })
+}
+
 // ── the passkey just set up, used once ────────────────────────────────────
 
 /** The setup pending whose passkey waits to be used; null = answered. The assertion spends a try, as every rung does; asking for options does not. */
@@ -553,6 +629,11 @@ function pollPending(ctx: V2Context, id: string): void {
   const pending = ctx.v2.factors.pending.get(id)
   if (pending === null) {
     refuseFactor(ctx.response, 410, 'expired')
+    return
+  }
+  // The passkey answered in the browser this sign-in was handed to: it finishes here, where it began.
+  if (pending.elsewhere?.proved === true) {
+    finishRung(ctx, pending, id, 'passkey')
     return
   }
   const approval = pending.approval

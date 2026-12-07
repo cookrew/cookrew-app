@@ -184,5 +184,248 @@
     }
   }
 
-  window.cookrewAuthEnrol = Object.freeze({ start, notConfirmed, makePasskey, usePasskey, nameGuess })
+  /* ── the passkey step in another browser (owner 2026-12-08) ─────────────── */
+
+  /** Where a link opens: Chrome on Android, Safari on an iPhone, else wherever the person pastes it. */
+  function opener(url) {
+    const ua = navigator.userAgent || ''
+    if (/Android/.test(ua)) return { name: 'Chrome', href: `intent://${url.replace(/^https:\/\//, '')}#Intent;scheme=https;package=com.android.chrome;end` }
+    if (/iPhone|iPad/.test(ua)) return { name: 'Safari', href: `x-safari-${url}` }
+    return null
+  }
+
+  /**
+   * THIS BROWSER CANNOT USE PASSKEYS: one tap opens the step in one that can,
+   * and this page waits. When the passkey answers there, this sign-in finishes
+   * HERE, on its own, and goes back to where it was asked from.
+   */
+  async function handOff(ui, step) {
+    const { said, say } = ui.sayer()
+    const path = `/v2/sessions/${encodeURIComponent(step.pending)}`
+    const out = await ui.call('POST', `${path}/elsewhere`, {})
+    if (out.status !== 201 || typeof out.body.url !== 'string') return ui.outcome(out, (text) => ui.ladder(step, text), 'That could not be handed over just now.')
+    const url = out.body.url
+    const app = opener(url)
+    const open = () => (app ? location.assign(app.href) : undefined)
+    const copy = ui.button('Copy link', app ? '' : 'primary', () =>
+      navigator.clipboard.writeText(url).then(() => say('Copied. Open it in a browser that has your passkey.', true), () => say(url, true))
+    , 'copy')
+    const wait = h('p', { class: 'wait' }, app ? `Waiting for your passkey in ${app.name}…` : 'Waiting for your passkey…')
+    const live = ui.screen([
+      ...ui.head('One more step', app ? `Use your passkey in ${app.name}.` : 'Use your passkey in another browser.', app ? `${app.name} opens. Touch your passkey there, then come back: this page finishes signing you in by itself.` : 'Open this link in a browser that has your passkey, touch it there, then come back: this page finishes by itself.'),
+      app ? ui.button(`Open ${app.name}`, 'primary', open, 'key') : null,
+      copy,
+      wait,
+      said,
+      ui.links(ui.link('Try another way', () => ui.ladder(step)), ui.notNow())
+    ])
+    // A reload here must not lose the hand-over: the link and the sign-in it belongs to are kept for this tab.
+    try {
+      sessionStorage.setItem(WAIT_KEY, JSON.stringify({ pending: step.pending, url }))
+    } catch {
+      /* storage that refuses keeps nothing */
+    }
+    open()
+    let asking = false
+    ui.every(async () => {
+      if (asking || !live()) return
+      asking = true
+      const now = await ui.call('GET', path)
+      asking = false
+      if (!live() || now.status === 202 || now.status === 0) return
+      clearWait()
+      ui.outcome(now, (text) => ui.ladder(step, text), 'That sign-in did not finish. Start again.')
+    }, 2000)
+    return undefined
+  }
+
+  const WAIT_KEY = 'cookrew-auth-elsewhere'
+  const clearWait = () => {
+    try {
+      sessionStorage.removeItem(WAIT_KEY)
+    } catch {
+      /* nothing kept */
+    }
+  }
+
+  /** The wait for a hand-over this tab started, after a reload: {pending, url}, or null. */
+  function waitingHere() {
+    try {
+      const held = JSON.parse(sessionStorage.getItem(WAIT_KEY) || 'null')
+      return held && typeof held.pending === 'string' && typeof held.url === 'string' ? held : null
+    } catch {
+      return null
+    }
+  }
+
+  /** A reload while the passkey step waits in another browser: the same waiting screen, the same finish. */
+  async function resumeWaiting(ui) {
+    const held = waitingHere()
+    if (held === null) return false
+    const path = `/v2/sessions/${encodeURIComponent(held.pending)}`
+    const first = await ui.call('GET', path)
+    if (first.status !== 202) {
+      clearWait()
+      return false
+    }
+    const app = opener(held.url)
+    const wait = ui.h('p', { class: 'wait' }, app ? `Waiting for your passkey in ${app.name}…` : 'Waiting for your passkey…')
+    ui.screen([
+      ...ui.head('One more step', 'Finish in the other browser.', 'Touch your passkey there, then come back: this page finishes by itself.'),
+      wait,
+      ui.links(ui.link('Open it again', () => (app ? location.assign(app.href) : location.assign(held.url))), ui.notNow())
+    ])
+    let asking = false
+    ui.every(async () => {
+      if (asking) return
+      asking = true
+      const now = await ui.call('GET', path)
+      asking = false
+      if (now.status === 202 || now.status === 0) return
+      clearWait()
+      ui.outcome(now, (text) => ui.first(text), 'That sign-in did not finish. Start again.')
+    }, 2000)
+    return true
+  }
+
+  /** /continue?t=…: the step handed over, in a browser that can use passkeys. Nothing is signed in here. */
+  async function continueHere(ui) {
+    const token = new URLSearchParams(location.search).get('t') || ''
+    // The token leaves the address at once: a reload or a shared screen does not carry it.
+    history.replaceState(null, '', '/continue')
+    const { said, say } = ui.sayer()
+    const done = (o) => {
+      ui.screen([ui.badge('check'), ...ui.head(null, 'Done. Go back.', `Return to the browser you were signing in on${o.device ? ` (${o.device})` : ''}: it finishes signing @${o.username} in by itself. You can close this tab.`)])
+      setTimeout(() => window.close(), 1500)
+    }
+    const gone = () =>
+      ui.screen([ui.badge('key', true), ...ui.head(null, 'This link has been used or ran out.', 'Go back to the browser you were signing in on and start the step again there.')])
+    if (!token) return gone()
+    // Whose sign-in, and from where, BEFORE a passkey is asked for: a link someone else forwarded must be seen for what it is.
+    const asked = await ui.call('POST', '/auth/api/elsewhere/options', { token }, true)
+    if (asked.status === 410) return gone()
+    if (asked.status !== 200) {
+      ui.screen([ui.badge('key', true), ...ui.head(null, 'That could not start just now.', 'Go back to the browser you were signing in on and try again there.')])
+      return
+    }
+    const o = asked.body
+    const where = o.device ? `“${o.device}”` : 'another browser'
+    const again = ui.button('Use my passkey again', 'primary', () => retry(), 'key')
+    again.hidden = true
+    ui.screen([
+      ui.badge('key'),
+      ...ui.head('Finish a sign-in', `Sign @${o.username} in on ${where}?`, 'Only if you started it. Your passkey is asked for next.'),
+      ui.button('This is me — use my passkey', 'primary', () => use(o), 'key'),
+      again,
+      said
+    ])
+    async function retry() {
+      // A challenge spent by a failed try is never used twice: a fresh one, for the same sign-in.
+      const next = await ui.call('POST', '/auth/api/elsewhere/options', { token }, true)
+      if (next.status === 410) return gone()
+      if (next.status !== 200) {
+        again.hidden = false
+        return say('That could not start again just now. Try once more.')
+      }
+      return use(next.body)
+    }
+    function use(credentialOptions) {
+      again.hidden = true
+      return (async () => {
+        const used = await usePasskey(credentialOptions)
+        if (used.error) {
+          again.hidden = false
+          return say(used.error)
+        }
+        const out = await ui.call('POST', '/auth/api/elsewhere', { token, credential: used.credential }, true)
+        if (out.status === 200 && out.body.proved) return done(o)
+        if (out.status === 410) return gone()
+        again.hidden = false
+        return say(out.body.message || 'That passkey did not answer for this account. Try again.')
+      })()
+    }
+    return undefined
+  }
+
+  /* ── an authenticator app (moved here for the page's size budget) ────────── */
+
+  /** The QR the authenticator scans: rows of 0/1 from the registry, drawn as SVG. */
+  function qrPicture(rows) {
+    const NS = 'http://www.w3.org/2000/svg'
+    const quiet = 4
+    const span = rows.length + quiet * 2
+    const picture = document.createElementNS(NS, 'svg')
+    picture.setAttribute('viewBox', `0 0 ${span} ${span}`)
+    picture.setAttribute('class', 'qr')
+    picture.setAttribute('role', 'img')
+    picture.setAttribute('aria-label', 'Scan this with your authenticator app')
+    picture.setAttribute('shape-rendering', 'crispEdges')
+    const paper = document.createElementNS(NS, 'rect')
+    paper.setAttribute('width', String(span))
+    paper.setAttribute('height', String(span))
+    paper.setAttribute('fill', '#fff')
+    let d = ''
+    rows.forEach((line, y) => {
+      for (let x = 0; x < line.length; x += 1) if (line[x] === '1') d += `M${x + quiet} ${y + quiet}h1v1h-1z`
+    })
+    const ink = document.createElementNS(NS, 'path')
+    ink.setAttribute('d', d)
+    ink.setAttribute('fill', '#14110a')
+    picture.append(paper, ink)
+    return picture
+  }
+
+  /** "ABCD EFGH …", so a key read aloud or retyped keeps its place. */
+  const grouped = (key) => (key.match(/.{1,4}/g) || []).join(' ')
+
+  /**
+   * AN AUTHENTICATOR APP, IN THE ORDER A PHONE NEEDS (QA 2026-12-08): the QR
+   * cannot be scanned on the screen that shows it, so first "Open in the
+   * authenticator app" (an otpauth:// link the phone hands over), then the key
+   * in groups of four with Copy, then the six digits. A secret already begun
+   * is kept: coming back here does not make the first scan useless.
+   */
+  async function setupTotp(ui, step, started) {
+    const { said, say, field, form, submitter, head, h, links, link, notNow, setupPath, setupDone } = ui
+    const live = ui.screen([...head('One more step', 'Setting up your authenticator…', null), said])
+    if (started === undefined) {
+      const answer = await ui.call('POST', `${setupPath(step)}/totp`, {})
+      if (!live()) return undefined
+      if (answer.status !== 201) return ui.outcome(answer, say, 'The authenticator could not be set up just now.')
+      started = { secret: String(answer.body.secret || ''), otpauth: String(answer.body.otpauth || ''), rows: Array.isArray(answer.body.qr) ? answer.body.qr : [] }
+    }
+    const { said: said2, say: say2 } = ui.sayer()
+    const code = field('Six-digit code', { class: 'code', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '6', placeholder: '000000', 'data-focus': true })
+    const { send, submit } = submitter('Verify', 'primary', async () => {
+      const value = code.input.value.trim()
+      if (!value) return say2('Type the six digits your app shows.')
+      const answer = await ui.call('POST', `${setupPath(step)}/totp/confirm`, { code: value })
+      // A code that did not work is cleared: the next one the app shows is a new code, not this one again.
+      if (answer.status !== 201) {
+        code.input.value = ''
+        code.input.focus()
+      }
+      return setupDone(step, answer, say2)
+    })
+    code.input.addEventListener('input', () => {
+      const digits = code.input.value.replace(/\D/g, '').slice(0, 6)
+      if (digits !== code.input.value) code.input.value = digits
+      if (digits.length === 6) submit()
+    })
+    const copy = ui.button('Copy key', '', () =>
+      navigator.clipboard.writeText(started.secret).then(() => say('Key copied.', true), () => say(started.secret, true))
+    , 'copy')
+    const back = () => ui.setupChoose(step, started)
+    ui.screen([
+      ...head('One more step', 'Add it to your authenticator app.', 'Then type the six digits it shows.'),
+      started.otpauth ? ui.button('Open the authenticator app', 'primary', () => location.assign(started.otpauth), 'code') : null,
+      h('p', { class: 'note' }, 'Or scan this with another device ', started.rows.length > 0 ? qrPicture(started.rows) : null),
+      form([code.row, send, said2], submit),
+      h('p', { class: 'note' }, 'No camera? Type this key: ', h('code', { class: 'mono' }, grouped(started.secret)), ' ', copy),
+      links(link('Use another way', back), notNow())
+    ])
+    return undefined
+  }
+
+  window.cookrewAuthEnrol = Object.freeze({ start, notConfirmed, makePasskey, usePasskey, nameGuess, handOff, continueHere, resumeWaiting, setupTotp })
 })()

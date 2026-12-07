@@ -191,7 +191,9 @@
   async function boot() {
     // A terminal's code is always typed here: a code carried in a link is a
     // code somebody else could have sent.
-    if (!request) return body.dataset.path === '/device' ? enterCode('') : nothing()
+    if (!request) return body.dataset.path === '/device' ? enterCode('') : body.dataset.path === '/continue' ? window.cookrewAuthEnrol.continueHere(enrolUi()) : nothing()
+    // A tab reloaded while the passkey step waited in another browser shows that wait again.
+    if (await window.cookrewAuthEnrol.resumeWaiting(enrolUi()).catch(() => false)) return undefined
     const out = await call('POST', '/auth/api/claim', { request }, true)
     const b = out.body
     if (out.status === 200 && b.request) return opened(b)
@@ -226,7 +228,9 @@
   const grantIntent = () => Boolean(summary && summary.intent === 'grant')
   const what = () => (passkeyIntent() ? 'request' : stepIntent() || grantIntent() ? 'confirmation' : 'sign-in')
   const setEnrol = (enrol) => (summary = { ...summary, enrol: enrol || null })
-  const enrolUi = () => ({ call, screen, head, button, sayer, field, form, submitter, busy, badge, links, notNow, outcome, toProvider, label, setEnrol, first, rung, summary: () => summary })
+  const enrolUi = () => ({ call, screen, head, button, sayer, field, form, submitter, busy, badge, links, link, notNow, outcome, toProvider, label, setEnrol, first, rung, ladder, every, summary: () => summary })
+  /** What the authenticator screen (auth-enrol.js) needs of this page, including how to come back here. */
+  const authEnrolUi = () => ({ ...enrolUi(), setupPath, setupDone, setupChoose: (step, started) => { totpStarted.set(step.pending, started); setupChoose(step) }, h, svg })
 
   /* Why the client is signing in again, when its sign-in ended and it could tell (QA 2026-12-04, F7). */
   const ENDED = {
@@ -521,6 +525,8 @@
     const main = offered.filter((k) => k !== 'recovery' && (k !== 'passkey' || canPasskey()))
     const passkeyHere = offered.includes('passkey') && !canPasskey()
     const rescue = offered.includes('recovery')
+    // One way, and no note to read: take it. A screen whose only choice is "continue" is a tap for nothing.
+    if (main.length === 1 && !passkeyHere && note === undefined) return rung(step, main[0])
     screen([
       ...head('One more step', 'Prove it’s you.', main.length > 0 ? 'Use the second step you set up.' : null),
       main.length > 0
@@ -538,17 +544,18 @@
             )
           )
         : null,
+      // This browser cannot use passkeys: one that can climbs the rung, and this one finishes (auth-enrol.js · handOff).
       passkeyHere
         ? h(
-            'p',
-            { class: 'warn' },
-            'Your account’s passkey can’t be used in this browser. ',
-            h('b', null, 'Open this page in Chrome or Safari'),
-            ' (or on the device that holds the passkey), or add an authenticator app under Security on a device already signed in.'
+            'button',
+            { type: 'button', class: 'rung best', onclick: () => window.cookrewAuthEnrol.handOff(enrolUi(), step) },
+            h('span', { class: 'ico', 'aria-hidden': 'true' }, svg('key')),
+            h('span', null, h('b', null, 'Use your passkey in another browser'), h('small', null, 'This browser can’t use them. You come back here.')),
+            svg('arrow')
           )
         : null,
       said,
-      rescue ? h('p', { class: 'note' }, 'Lost your passkey or phone? ', link('Use a recovery code', () => rung(step, 'recovery'))) : null,
+      rescue ? h('p', { class: 'note' }, 'Lost your passkey or authenticator? ', link('Use a recovery code', () => rung(step, 'recovery'))) : null,
       links(notNow())
     ])
     if (note) say(note)
@@ -646,7 +653,7 @@
     screen([
       ...head('Recovery', 'Get back in.', 'Use one of the recovery codes you saved when you set up your account. Each one works once.'),
       form([user.row, code.row, send, said], submit),
-      h('p', { class: 'note' }, 'No codes left? Sign in on a device you already use and approve this one from there.'),
+      h('p', { class: 'note' }, 'No codes left? Add a passkey or an authenticator under Security on a device you are still signed in on, then come back.'),
       links(link('Back to sign in', () => signIn()), notNow())
     ])
   }
@@ -682,6 +689,8 @@
    * like) second. "Remind me next time" goes on without one, and the next
    * sign-in asks again. Recovery codes come after, for a lost device only.
    */
+  // A secret already begun this visit, so "Use another way" and back does not make the first scan useless.
+  const totpStarted = new Map()
   function setupChoose(step, note) {
     const { said, say } = sayer()
     const passkeyOk = canPasskey()
@@ -701,7 +710,7 @@
         ways.map(([kind, icon, title, hint, best]) =>
           h(
             'button',
-            { type: 'button', class: best ? 'rung best' : 'rung', onclick: () => (kind === 'passkey' ? setupPasskey(step) : setupTotp(step)) },
+            { type: 'button', class: best ? 'rung best' : 'rung', onclick: () => (kind === 'passkey' ? setupPasskey(step) : window.cookrewAuthEnrol.setupTotp(authEnrolUi(), step, totpStarted.get(step.pending))) },
             h('span', { class: 'ico', 'aria-hidden': 'true' }, svg(icon)),
             h('span', null, h('b', null, title), h('small', null, hint)),
             svg('arrow')
@@ -710,8 +719,8 @@
       ),
       passkeyOk ? null : h('p', { class: 'note' }, 'This browser can’t make passkeys. Use an authenticator app here, or add a passkey later from Chrome or Safari.'),
       said,
-      h('p', { class: 'note' }, 'Not now? ', later, ' — you will be asked again at your next sign-in.'),
-      links(notNow())
+      h('p', { class: 'note' }, 'Not now? ', later, ' — you will be asked again at your next sign-in, on any device.'),
+      links(notNow('Cancel sign-in'))
     ])
     if (note) say(note)
   }
@@ -790,61 +799,6 @@
     return setupDone(step, await call('POST', `${setupPath(step)}/passkey`, { name, credential: made.credential }), say)
   }
 
-  /** The QR the authenticator scans: rows of 0/1 from the registry, drawn as SVG. */
-  function qrPicture(rows) {
-    const NS = 'http://www.w3.org/2000/svg'
-    const quiet = 4
-    const span = rows.length + quiet * 2
-    const picture = doc.createElementNS(NS, 'svg')
-    picture.setAttribute('viewBox', `0 0 ${span} ${span}`)
-    picture.setAttribute('class', 'qr')
-    picture.setAttribute('role', 'img')
-    picture.setAttribute('aria-label', 'Scan this with your authenticator app')
-    picture.setAttribute('shape-rendering', 'crispEdges')
-    const paper = doc.createElementNS(NS, 'rect')
-    paper.setAttribute('width', String(span))
-    paper.setAttribute('height', String(span))
-    paper.setAttribute('fill', '#fff')
-    let d = ''
-    rows.forEach((line, y) => {
-      for (let x = 0; x < line.length; x += 1) if (line[x] === '1') d += `M${x + quiet} ${y + quiet}h1v1h-1z`
-    })
-    const ink = doc.createElementNS(NS, 'path')
-    ink.setAttribute('d', d)
-    ink.setAttribute('fill', '#14110a')
-    picture.append(paper, ink)
-    return picture
-  }
-
-  async function setupTotp(step) {
-    const { said, say } = sayer()
-    const live = screen([...head('One more step', 'Setting up your authenticator…', null), said])
-    const started = await call('POST', `${setupPath(step)}/totp`, {})
-    if (!live()) return undefined
-    if (started.status !== 201) return outcome(started, say, 'The authenticator could not be set up just now.')
-    const code = field('Six-digit code', { class: 'code', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '6', placeholder: '000000', 'data-focus': true })
-    const { said: said2, say: say2 } = sayer()
-    const { send, submit } = submitter('Verify', 'primary', async () => {
-      const value = code.input.value.trim()
-      if (!value) return say2('Type the six digits your app shows.')
-      return setupDone(step, await call('POST', `${setupPath(step)}/totp/confirm`, { code: value }), say2)
-    })
-    code.input.addEventListener('input', () => {
-      const digits = code.input.value.replace(/\D/g, '').slice(0, 6)
-      if (digits !== code.input.value) code.input.value = digits
-      if (digits.length === 6) submit()
-    })
-    const rows = Array.isArray(started.body.qr) ? started.body.qr : []
-    screen([
-      ...head('One more step', 'Scan this with your authenticator app.', 'Then type the six digits it shows.'),
-      rows.length > 0 ? qrPicture(rows) : null,
-      h('p', { class: 'note' }, 'Or type this key: ', h('code', { class: 'mono' }, String(started.body.secret || ''))),
-      form([code.row, send, said2], submit),
-      links(link('Use another way', () => setupChoose(step)), notNow())
-    ])
-    return undefined
-  }
-
   /* ── through ────────────────────────────────────────────────────────────── */
   function success(answer) {
     over = true
@@ -919,8 +873,8 @@
   }
 
   /* ── not now, and the ends that are not success ─────────────────────────── */
-  function notNow() {
-    return link('Not now', async () => {
+  function notNow(label = 'Not now') {
+    return link(label, async () => {
       const out = await call('POST', '/auth/api/cancel', {})
       if (out.status === 200 && out.body.status === 'cancelled') return cancelled(out.body)
       if (out.status === 410) return expired()

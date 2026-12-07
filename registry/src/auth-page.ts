@@ -175,7 +175,7 @@ const FONT_FACES = (version: string): string =>
 export function authPageHtml(opts: AuthPageOptions): string {
   const product = esc(opts.productOrigin.replace(/\/+$/, ''))
   const version = encodeURIComponent(opts.assetVersion)
-  const path = opts.path === '/device' ? '/device' : '/'
+  const path = opts.path === '/device' || opts.path === '/continue' ? opts.path : '/'
   const legal = LEGAL_PUBLISHED
     ? `<a href="${product}/privacy">Privacy</a><a href="${product}/terms">Terms</a>`
     : ''

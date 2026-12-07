@@ -8,6 +8,7 @@ import { boundRequest, completeWeb, handleAuthApi } from './v2-auth-routes'
 import { mePage } from './site-account'
 import { respondPage } from './site-shell'
 import { handleV2Route } from './v2-routes'
+import { elsewhereOptions, elsewhereProve } from './v2-factor-routes'
 import { hostedOutOfScope, refuse, sessionTokenOf, signedIn, v2Json, type V2Context, type V2Identity } from './v2-http'
 import { saysConsole } from './console-scope'
 import { v2Error } from './v2-copy'
@@ -37,7 +38,7 @@ const SIGN_IN_ROUTES: readonly [string, RegExp][] = [
   ['GET', /^\/v2\/sessions\/passkey\/options$/],
   ['POST', /^\/v2\/sessions\/passkey$/],
   ['GET', new RegExp(`^/v2/sessions/${UUID}$`)],
-  ['POST', new RegExp(`^/v2/sessions/${UUID}/(totp|recovery|approve|passkey)$`)],
+  ['POST', new RegExp(`^/v2/sessions/${UUID}/(totp|recovery|approve|passkey|elsewhere)$`)],
   ['GET', new RegExp(`^/v2/sessions/${UUID}/passkey/options$`)],
   // A second step set up before the first session (auth UX 2026-11-09, v2-second-step.ts).
   ['POST', new RegExp(`^/v2/sessions/${UUID}/setup/(passkey/options|passkey|totp|totp/confirm|prove/options|prove|later|finish)$`)],
@@ -147,7 +148,8 @@ export function handleAuthHost(
     v2Json(response, 403, v2Error('sandbox_device'))
     return
   }
-  if ((method === 'GET' || method === 'HEAD') && (path === '/' || path === '/device')) {
+  // `/continue`: a sign-in's passkey step, handed over from a browser that cannot use passkeys (owner 2026-12-08).
+  if ((method === 'GET' || method === 'HEAD') && (path === '/' || path === '/device' || path === '/continue')) {
     page(response, method, authPageHtml({ authOrigin: auth.origin, productOrigin: productOrigin(v2), assetVersion: ASSET_VERSION, path }))
     return
   }
@@ -204,6 +206,16 @@ export function handleAuthHost(
   }
   if (!ownOrigin(request, v2)) {
     refuse(response, 403, 'bad_origin')
+    return
+  }
+  // THE HANDED-OVER PASSKEY STEP, in a browser that claimed no request: the link's token is its only key,
+  // and it opens one assertion against the account's own passkeys (v2-factor-routes.ts · elsewhereProve).
+  if (method === 'POST' && (path === '/auth/api/elsewhere/options' || path === '/auth/api/elsewhere')) {
+    const ctx = contextOf(parts)
+    const done = path.endsWith('/options') ? elsewhereOptions(ctx) : elsewhereProve(ctx)
+    void done.catch(() => {
+      if (!response.headersSent) refuse(response, 500, 'malformed')
+    })
     return
   }
   if (path.startsWith('/auth/api/')) {
