@@ -8358,6 +8358,8 @@ async function runJarSync(): Promise<void> {
   }
 }
 scheduleJarSync(30_000)
+// Kumomado's sync_once on this Mac: every minute, what changed in a running card reaches the others.
+setInterval(() => void signinShare.sweep().catch((error) => console.error('[cookrew] sign-in jar: sweep failed:', error)), 60_000).unref()
 
 /**
  * Caches half of the same profile — `~/Library/Caches/<app>/interactive-browser`
@@ -11988,8 +11990,21 @@ function registerIpc(handlers: RestoreHandlers): void {
     vault: cardCookieVault,
     isCard: (browserId) => store.nodeAcrossWorkspaces(browserId)?.node.kind === 'browser' && streamsCard(browserId)
   }
-  ipcMain.handle('browser:native-cookies', ownerOnly((browserId: unknown) => cookiesForNative(nativeCookieDeps, browserId)))
-  ipcMain.handle('browser:native-cookies-save', ownerOnly((browserId: unknown, cookies: unknown) => cookiesFromNative(nativeCookieDeps, browserId, cookies)))
+  // The desktop's web view and the card's Chrome (what the console and agents see) share the owner's
+  // sign-ins through the jar (signin-share.ts): a web view loads with what the jar adds, and what it
+  // sets goes into the jar and on to the owner's other running cards.
+  ipcMain.handle('browser:native-cookies', ownerOnly(async (browserId: unknown) => {
+    const answer = await cookiesForNative(nativeCookieDeps, browserId)
+    if (!('cookies' in answer) || typeof browserId !== 'string') return answer
+    return { cookies: [...answer.cookies, ...signinShare.lacking(browserId, answer.cookies)] }
+  }))
+  ipcMain.handle('browser:native-cookies-save', ownerOnly(async (browserId: unknown, cookies: unknown) => {
+    const saved = await cookiesFromNative(nativeCookieDeps, browserId, cookies)
+    if ('saved' in saved && saved.saved > 0 && typeof browserId === 'string' && Array.isArray(cookies)) {
+      if ((signinShare.give(browserId, cookies) ?? 0) > 0) void signinShare.reach(browserId).catch(() => 0)
+    }
+    return saved
+  }))
   // Which cards the desktop's web views hold, and what they answered an agent (native-page-driver.ts). Owner only.
   ipcMain.handle('browser:native-held', ownerOnly((cards: unknown) => nativePages.hold(cards)))
   ipcMain.handle('browser:native-result', ownerOnly((answer: unknown) => nativePages.answer(answer)))

@@ -59,7 +59,7 @@ const SENTENCES: Record<FactorError, string> = {
   step_up_fresh: 'It has been more than five minutes since you last proved it is you. Prove it again to do this.',
   password_change_required:
     'Somebody said a sign-in was not them, so this password is locked out until you change it. Change it on a device you are still signed in on.',
-  bad_code: 'That is not the code showing right now. Wait for the next one and type it as it appears.',
+  bad_code: 'Those six digits didn’t match. Check the code in your app and try again.',
   bad_recovery: 'That is not one of your recovery codes. Each one opens the account exactly once.',
   passkey_refused: 'That passkey did not answer for this account. Try another way in.',
   not_offered: 'This account cannot be opened that way. Choose one of the ways it offers.',

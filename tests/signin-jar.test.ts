@@ -104,6 +104,47 @@ describe('the owner’s cards share it', () => {
   })
 })
 
+describe('the desktop’s web view and the console see one sign-in (owner 12-08)', () => {
+  function cards() {
+    let saved = emptyJar()
+    const held: Record<string, unknown[]> = { a: [cookie('sid', 'old-in-vault')], b: [] }
+    const set: Record<string, unknown[]> = { a: [], b: [] }
+    const s = createSigninShare({
+      jar: { load: () => saved, save: (n) => { saved = n; return true }, forget: () => {} },
+      ownsCard: (id) => id !== 'guest',
+      liveCards: () => Object.keys(held),
+      live: (id) => held[id] ? { getCookies: async () => held[id], setCookies: async (c) => { set[id].push(...c); held[id] = [...held[id], ...c.map((x) => ({ ...x, domain: x.domain ?? '.github.com' }))] } } : null,
+      now: () => NOW
+    })
+    return { s, held, set, jar: () => saved }
+  }
+
+  it('a card seen first only adds what the jar lacks; after that, only what changed in it goes in', async () => {
+    const { s, held, jar } = cards()
+    s.give('desk', [cookie('sid', 'fresh-from-desktop')])
+    await s.sweep()
+    expect(jar().cookies.find((c) => c.name === 'sid')?.value).toBe('fresh-from-desktop')
+    // Card a now signs in again in Chrome (the console): its new value wins on the next sweep.
+    held.a = [cookie('sid', 'signed-in-on-console')]
+    await s.sweep()
+    expect(jar().cookies.find((c) => c.name === 'sid')?.value).toBe('signed-in-on-console')
+    // Nothing changed in a: a sweep gives nothing back over a newer value from elsewhere.
+    s.give('desk', [cookie('sid', 'newer-on-desktop')])
+    expect((await s.sweep()).offered).toBe(0)
+    expect(jar().cookies.find((c) => c.name === 'sid')?.value).toBe('newer-on-desktop')
+  })
+
+  it('what the desktop sets reaches the card the console watches; the desktop loads with what the jar adds', async () => {
+    const { s, set } = cards()
+    expect(s.give('a', [cookie('user_session', 'desk-sign-in')])).toBe(1)
+    expect(await s.reach('a')).toBe(1)
+    expect(set.b).toEqual([expect.objectContaining({ name: 'user_session', value: 'desk-sign-in' })])
+    expect(s.lacking('c', [cookie('user_session', 'mine')])).toEqual([])
+    expect(s.lacking('c', []).map((c) => c.name)).toEqual(['user_session'])
+    expect(s.lacking('guest', [])).toEqual([])
+  })
+})
+
 describe('between Macs, end to end', () => {
   it('opens only with the content key, and only a listed Mac unwraps it', () => {
     const mac1 = newMacKeyPair()

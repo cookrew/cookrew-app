@@ -207,7 +207,7 @@ export function createNotifier(deps: NotifierDeps): {
         return show({
           key,
           title: titleOf(m),
-          body: asking ? `Open ${m.kind === 'artifact' ? m.title : ''} in ${m.workspaceName}, then hand it back` : m.machine ? `in ${m.workspaceName} on ${m.machine.name}` : `in ${m.workspaceName}`,
+          body: asking ? `Open ${m.kind === 'artifact' ? m.title : ''} in ${m.workspaceName}, and close it when done` : m.machine ? `in ${m.workspaceName} on ${m.machine.name}` : `in ${m.workspaceName}`,
           agentId: m.kind === 'artifact' ? null : m.agentId,
           itemId: m.kind === 'artifact' ? m.itemId : null,
           workspaceId: m.workspaceId,

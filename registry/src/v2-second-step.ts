@@ -77,7 +77,12 @@ export function openSetup(
   })
 }
 
-/** How long an account made on the direct path may finish its set-up from another device. */
+/**
+ * How long an account may finish its set-up from another device: made on the direct path, or
+ * told "remind me next time" (owner 2026-12-08). Three days, and never once a second step
+ * exists. It is no wider than what it replaces: still only the first factor, still no second
+ * step to open, and the account is asked again at every sign-in until one is set up.
+ */
 export const UNFINISHED_MS = 72 * 60 * 60 * 1000
 
 /** The set-up runs only where a stranger holding the first step could not choose the second. */
@@ -265,6 +270,8 @@ function later(ctx: V2Context, id: string): void {
     return
   }
   const first = held.via === undefined ? 'password' : 'provider'
+  // The next sign-in, on this device or another, is offered the set-up again rather than a wall.
+  ctx.v2.accounts.amend(held.username, (a) => (hasSecondStep(ctx.v2, held.username) ? a : { ...a, setupPending: ctx.v2.now() + UNFINISHED_MS }))
   ctx.v2.auth?.log('second step: later')
   if (completeSignIn(ctx, held.username, held.device, first, false, first)) ctx.v2.factors.pending.close(id)
 }

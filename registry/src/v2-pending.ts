@@ -1,4 +1,4 @@
-import { randomInt, randomUUID } from 'node:crypto'
+import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto'
 import type { StepUpAct } from '../../src/shared/step-up'
 import type { ProviderId } from '../../src/shared/oauth'
 
@@ -163,6 +163,15 @@ export interface Pending {
    * authenticator proved itself already: its first code confirmed it.
    */
   setup?: { by?: 'passkey' | 'totp'; codes?: boolean; credentialId?: string; proved?: boolean }
+  /**
+   * THE PASSKEY RUNG, CLIMBED IN ANOTHER BROWSER (owner 2026-12-08): a browser
+   * that cannot use passkeys (Comet on Android) hands this one rung to one that
+   * can, by a link. `token` is the link's secret, hashed; it opens nothing but
+   * an assertion against this account's passkeys, once. `proved` is set when
+   * that assertion verified; the browser that asked then finishes on its next
+   * poll, so the session lands where the sign-in began.
+   */
+  elsewhere?: { token: string; proved?: boolean }
 }
 
 /** What answering an approval came to. */
@@ -315,6 +324,33 @@ export class PendingSignIns {
     const next: Pending = { ...held, setup: { ...held.setup, codes: true } }
     this.pendings.set(id, next)
     return next
+  }
+
+  /** A link for the passkey rung, to finish in another browser; the plain token is returned once. */
+  openElsewhere(id: string): string | null {
+    const held = this.get(id)
+    if (held === null || !held.next.includes('passkey')) return null
+    const token = randomBytes(32).toString('base64url')
+    this.pendings.set(id, { ...held, elsewhere: { token: hashToken(token) } })
+    return token
+  }
+
+  /** The pending a link's token names, while its passkey rung is still to be climbed. */
+  byElsewhere(token: unknown): Pending | null {
+    if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)) return null
+    const hashed = hashToken(token)
+    for (const id of this.pendings.keys()) {
+      const held = this.get(id)
+      if (held?.elsewhere?.token === hashed && held.elsewhere.proved !== true) return held
+    }
+    return null
+  }
+
+  /** The passkey answered in the other browser: the link is spent, and the browser that asked may finish. */
+  provedElsewhere(id: string): void {
+    const held = this.get(id)
+    if (held?.elsewhere === undefined) return
+    this.pendings.set(id, { ...held, elsewhere: { ...held.elsewhere, proved: true } })
   }
 
   close(id: string): void {
@@ -510,3 +546,5 @@ export class PendingSignIns {
     }
   }
 }
+
+const hashToken = (token: string): string => createHash('sha256').update(token).digest('hex')

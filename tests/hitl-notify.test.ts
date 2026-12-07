@@ -75,7 +75,7 @@ describe('a browser handed to the person (cookrew browser handoff)', () => {
     h.notifier.notify(artifact('card1', { itemKind: 'browser', made: false, title: 'GitHub' }))
     h.notifier.notify(artifact('card1', { itemKind: 'browser', made: false, title: 'GitHub', asks: { agent: 'Atlas', reason: 'Sign in to GitHub' } }))
     const asked = h.shown.at(-1)!
-    expect(asked).toMatchObject({ title: 'Atlas needs you: Sign in to GitHub', body: 'Open GitHub in GOAT Team, then hand it back', itemId: 'card1', urgent: true })
+    expect(asked).toMatchObject({ title: 'Atlas needs you: Sign in to GitHub', body: 'Open GitHub in GOAT Team, and close it when done', itemId: 'card1', urgent: true })
     h.notifier.settleItem('card1')
     expect(h.open.size).toBe(0)
   })
