@@ -246,12 +246,18 @@ func (s *Store) stateWord(c *ui.Context, k Ink, a *FleetAgent, status string) {
 			label = "Background activity"
 		}
 		t.Key("fv-watch").Label(label).OnClick(func() { s.deep.watchOn = !s.deep.watchOn })
+		// The deck's neighbours draw their own words; only the sheet in front owns the panel.
+		if a.ID == s.full {
+			s.deep.watchWord, s.deep.watchWordOK = t, true
+		}
 	}
 }
 
 // monitorsPanel is what the word opens: each live monitor, how long it has
 // watched, its events and the newest, and its timeout (MonitorsPanel.tsx).
 func (s *Store) monitorsPanel(c *ui.Context, k Ink, a *FleetAgent, w float32, activityBelowTools bool) {
+	word, wordOK := s.deep.watchWord, s.deep.watchWordOK
+	s.deep.watchWord, s.deep.watchWordOK = ui.Element{}, false
 	mons := s.monsOf(a.ID)
 	if !s.deep.watchOn || len(mons) == 0 {
 		s.deep.watchOn = false
@@ -293,7 +299,7 @@ func (s *Store) monitorsPanel(c *ui.Context, k Ink, a *FleetAgent, w float32, ac
 	if activityBelowTools {
 		top = 65
 	}
-	ui.Column(c).Absolute().Top(top).Left(14).Width(pw).Padding(10, 12, 8, 12).Gap(8).Radius(k.R(12)).Background(k.Card).
+	panel := ui.Column(c).Absolute().Top(top).Left(14).Width(pw).Padding(10, 12, 8, 12).Gap(8).Radius(k.R(12)).Background(k.Card).
 		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 14, 34, 0, k.shadow(k.Shadow)).ZIndex(6).Key("monitors").Label(label).OnClick(func() {}).Children(func() {
 		ui.Row(c).Width(pw - 24).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, Caps(heading)).Font(Mono).FontSize(10).LetterSpacing(1.2).TextColor(k.Watch).Grow(1)
@@ -353,4 +359,9 @@ func (s *Store) monitorsPanel(c *ui.Context, k Ink, a *FleetAgent, w float32, ac
 			ui.Text(c, "Watching: its events wake the agent. Nothing here acts on it.").Font(Mono).FontSize(10).LineHeight(1.3).TextColor(k.Muted)
 		}
 	})
+	// A press outside closes it (MonitorsPanel.tsx · onDown). The word that opened it toggles it
+	// itself; it is asked first, since PressedOutside takes the press.
+	if onWord := wordOK && word.PressedInside(); !onWord && panel.PressedOutside() {
+		s.deep.watchOn = false
+	}
 }
