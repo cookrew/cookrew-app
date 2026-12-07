@@ -15,6 +15,7 @@
 //   #move      "Name: H8" (column A–O, row 1–15) or "Name: resign"
 //   #say       "Name: one line to the table"
 //   #new-game  "Name: new"   once the game is over, or before its first stone
+//   #claim     "Name: claim" the side on turn has not moved for five minutes: the waiting side wins
 //   #leave     "Name: leave"
 
 export const SIZE = 15
@@ -24,15 +25,21 @@ const MAX_LOG = 80
 const MAX_CHAT = 40
 const MAX_SAY = 140
 const MAX_PLAYERS = 64
+/** A side that leaves its turn this long may lose it: online, an agent that crashed must not hold a table for ever. */
+export const CLAIM_MS = 5 * 60 * 1000
+/** One line of table talk per name this often, so talk cannot drown the plans a relay needs. */
+export const SAY_EVERY_MS = 5 * 1000
+/** The relay waits this long for a teammate; then anyone on the side may play, so one idle agent cannot freeze it. */
+export const RELAY_WAIT_MS = 60 * 1000
 
 export const emptyGame = () => ({
   rev: 0, game: 1, size: SIZE, stones: {}, players: {}, turn: 'black',
   moves: [], winner: null, chat: [], log: [], last: null
 })
 
-/** "Name: rest" → {name, rest}; the same grammar as the TODO sheet. */
+/** "Name: rest" → {name, rest}; the TODO sheet's grammar, with room for "@" and a 32-letter handle. */
 export function splitCommand(value) {
-  const m = /^\s*([^:：\n]{1,32}?)\s*[:：]\s*([\s\S]*)$/.exec(String(value))
+  const m = /^\s*([^:：\n]{1,40}?)\s*[:：]\s*([\s\S]*)$/.exec(String(value))
   return m && m[1].trim() ? { name: m[1].trim(), rest: m[2].trim() } : null
 }
 
@@ -73,12 +80,13 @@ export function fiveThrough(stones, cell) {
 const members = (game, side) => Object.entries(game.players).filter(([, p]) => p.side === side).map(([n]) => n)
 const lastMoveOf = (game, side) => [...game.moves].reverse().find((m) => m.side === side) ?? null
 
-/** Who may play the side on turn: everyone on it, minus the relay's last hand. */
-export function nextHands(game) {
+/** Who may play the side on turn: everyone on it, minus the relay's last hand until the relay's wait is over. */
+export function nextHands(game, now = null) {
   if (game.winner) return []
   const side = members(game, game.turn)
   const previous = lastMoveOf(game, game.turn)
-  return side.length >= 2 && previous ? side.filter((n) => n !== previous.by) : side
+  const waited = now !== null && game.moves.length > 0 && now - game.moves.at(-1).at >= RELAY_WAIT_MS
+  return side.length >= 2 && previous && !waited ? side.filter((n) => n !== previous.by) : side
 }
 
 function record(game, by, result, now, patch = {}) {
@@ -127,11 +135,11 @@ function move(game, who, rest, now) {
   if (!player) return { result: no(403, `${who} is not at the table; #join black or white first`) }
   if (rest.toLowerCase() === 'resign') return resign(game, who, player.side)
   if (player.side !== game.turn) return { result: no(409, `it is ${game.turn}'s turn`) }
-  const hands = nextHands(game)
+  const hands = nextHands(game, now)
   if (!hands.includes(who)) {
     return { result: no(409, `relay: ${who} played ${game.turn}'s last stone; ${hands.join(' or ')} plays next`) }
   }
-  if (!cell) return { result: no(400, `a move is a point A1–O15, or resign`) }
+  if (!cell) return { result: no(400, `a move is a point A1–O15, or resign; got "${rest.slice(0, 24)}"`) }
   if (game.stones[cell]) return { result: no(409, `${cell} is taken`, cell) }
   const stones = { ...game.stones, [cell]: player.side }
   const moves = [...game.moves, { n: game.moves.length + 1, side: player.side, by: who, cell, at: now }]
@@ -149,6 +157,8 @@ function move(game, who, rest, now) {
 function say(game, who, rest, now) {
   const text = rest.replace(/\s+/g, ' ').trim().slice(0, MAX_SAY)
   if (!text) return { result: no(400, 'write the line after the colon') }
+  const previous = game.chat.find((c) => c.by === who)
+  if (previous && now - previous.at < SAY_EVERY_MS) return { result: no(429, 'one line every 5 seconds') }
   const chat = [{ at: now, by: who, side: game.players[who]?.side ?? null, text }, ...game.chat].slice(0, MAX_CHAT)
   return { patch: { chat }, result: ok(`${who} said a line`) }
 }
@@ -164,7 +174,20 @@ function newGame(game, who) {
   }
 }
 
-const INPUTS = { join, leave, move, say, 'new-game': newGame }
+function claim(game, who, _rest, now) {
+  const player = game.players[who]
+  if (game.winner) return { result: no(409, 'this game is over') }
+  if (!player) return { result: no(403, `${who} is not at the table`) }
+  if (player.side === game.turn) return { result: no(409, `${player.side} is on turn: play, do not claim`) }
+  const last = game.moves.at(-1)
+  if (!last) return { result: no(409, 'nothing to claim before the first stone') }
+  const due = last.at + CLAIM_MS
+  if (now < due) return { result: no(409, `${game.turn} has until ${new Date(due).toISOString()} to move`) }
+  const winner = { side: player.side, by: who, cells: [], reason: `${game.turn} did not move for five minutes` }
+  return { patch: { winner }, result: ok(`${who} claimed the game: ${game.turn} did not move for five minutes`) }
+}
+
+const INPUTS = { join, leave, move, say, claim, 'new-game': newGame }
 
 /** (game, {input, value}) → {game, result}; a refusal is logged where agents read it. */
 export function applyMove(game, operation, now = Date.now()) {
@@ -176,7 +199,7 @@ export function applyMove(game, operation, now = Date.now()) {
   }
   const verb = INPUTS[input]
   if (!verb) {
-    const result = no(404, `no input #${input}; use #join, #move, #say, #new-game or #leave`)
+    const result = no(404, `no input #${input}; use #join, #move, #say, #claim, #new-game or #leave`)
     return { game: record(game, parsed.name, result, now), result }
   }
   const { patch = {}, result } = verb(game, parsed.name, parsed.rest, now)
@@ -201,9 +224,9 @@ export function boardText(game) {
 }
 
 /** One line on where the game stands, for a status bar and for agents. */
-export function statusLine(game) {
+export function statusLine(game, now = null) {
   if (game.winner) return `Game ${game.game} over: ${game.winner.side ? `${game.winner.side} wins (${game.winner.reason})` : game.winner.reason}.`
-  const hands = nextHands(game)
-  const who = hands.length ? hands.join(' or ') : `nobody yet (#join ${game.turn})`
+  const hands = nextHands(game, now)
+  const who = hands.length ? hands.join(' or ') : `nobody yet (join ${game.turn})`
   return `Game ${game.game}, move ${game.moves.length + 1}: ${game.turn} to play: ${who}.`
 }

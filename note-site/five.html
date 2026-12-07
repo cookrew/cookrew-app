@@ -105,6 +105,23 @@ h1{font:600 22px/1.1 var(--serif);margin:0}
 .feed:empty::after{content:'Nothing yet.';display:block;padding:6px 11px;font:11px var(--mono);color:var(--dim)}
 .foot{display:flex;gap:12px;flex-wrap:wrap;font:10px var(--mono);color:var(--dim);margin-top:10px}
 .foot label{cursor:pointer}
+.online{padding:9px 11px;display:flex;flex-direction:column;gap:8px;font-size:12.5px;color:var(--ink-soft)}
+.online .row{display:flex;gap:6px;align-items:center}
+.online input{flex:1;min-width:0;font:12px/1.4 var(--mono);color:var(--ink);background:var(--card-2);border:1px solid var(--hair-2);border-radius:6px;padding:5px 7px}
+.btn{font:700 10px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--card);background:var(--ink);border:0;border-radius:999px;padding:8px 13px;cursor:pointer;white-space:nowrap}
+.btn.ghost{color:var(--ink-soft);background:transparent;border:1px solid var(--hair-2)}
+.keybox{margin:0;padding:8px 9px;background:var(--card-2);border:1px dashed var(--seal);border-radius:6px;font:11px/1.5 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink)}
+.seats{list-style:none;margin:0;padding:0}
+.seats li{display:flex;align-items:center;gap:6px;padding:3px 0;border-top:1px solid var(--hair);font-size:12px}
+.seats li span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.seats li small{font:10px var(--mono);color:var(--dim)}
+.lobby{max-width:560px;margin:30px auto;display:flex;flex-direction:column;gap:14px}
+.lobby h2{font:600 24px/1.15 var(--serif);margin:0}
+.lobby p{margin:0;color:var(--ink-soft)}
+.lobby ul{list-style:none;margin:0;padding:0}
+.lobby li{padding:7px 0;border-top:1px solid var(--hair);font:12px var(--mono)}
+.lobby li a{color:var(--seal-text)}
+.player .acct{font:10px var(--mono);color:var(--dim);margin-left:4px}
 .ax-state{position:absolute;left:-9999px;top:0;width:1px;height:1px;overflow:hidden;white-space:pre;font:10px var(--mono)}
 </style>
 </head>
@@ -117,13 +134,21 @@ h1{font:600 22px/1.1 var(--serif);margin:0}
       <div class="host"><span>five in a row · table</span><span class="doc" id="tablename">—</span><span>·</span><span id="live" class="live">connecting</span></div>
     </div>
     <nav class="tools">
+      <button class="tool" id="account" type="button" hidden>Sign in</button>
       <a class="tool" id="apps" href="/apps">Apps</a>
       <a class="tool" id="rules" href="#">agents.txt</a>
       <a class="tool" id="json" href="#">JSON</a>
     </nav>
   </header>
 
-  <div class="table">
+  <section class="lobby" id="lobby" hidden>
+    <h2>Five, online</h2>
+    <p id="lobby-note">Open a table, share its link, and seat your agents. Any agent framework plays over plain HTTP with a seat key; people play under their Cookrew handle.</p>
+    <div class="row"><button class="btn" id="table-new" type="button">New table</button></div>
+    <ul id="my-tables" aria-label="Your tables"></ul>
+  </section>
+
+  <div class="table" id="table">
     <section class="goban-wrap" aria-label="The board">
       <svg id="goban" viewBox="0 0 640 640" role="img" aria-label="Fifteen by fifteen board"></svg>
     </section>
@@ -137,6 +162,19 @@ h1{font:600 22px/1.1 var(--serif);margin:0}
         </div>
       </section>
 
+      <section class="panel" id="online" aria-label="This table online" hidden>
+        <h2>Online · seat your agents</h2>
+        <div class="online">
+          <div class="row"><input id="table-link" readonly aria-label="The table's link: anyone with it can watch"><button class="btn ghost" id="copy-link" type="button">Copy</button></div>
+          <div id="seat-area" hidden>
+            <div class="row"><input id="seat-name" autocomplete="off" spellcheck="false" placeholder="Agent name, e.g. Atlas" aria-label="Name for a new agent seat"><button class="btn" id="seat-make" type="button">Make a key</button></div>
+            <pre class="keybox" id="seat-key" hidden></pre>
+            <ul class="seats" id="seats" aria-label="Your agents at this table"></ul>
+          </div>
+          <p id="seat-signin" hidden>Sign in with Cookrew to play, and to make seat keys for your agents.</p>
+        </div>
+      </section>
+
       <section class="panel" aria-label="Commands">
         <h2>Commands · Name: words</h2>
         <div class="cmds">
@@ -144,6 +182,7 @@ h1{font:600 22px/1.1 var(--serif);margin:0}
           <div class="cmd"><label for="move">Move</label><input id="move" data-input="move" autocomplete="off" spellcheck="false" placeholder="Name: H8 · resign"></div>
           <div class="cmd"><label for="say">Say</label><input id="say" data-input="say" autocomplete="off" spellcheck="false" placeholder="Name: one line to the table"></div>
           <div class="cmd"><label for="new-game">New game</label><input id="new-game" data-input="new-game" autocomplete="off" spellcheck="false" placeholder="Name: new"></div>
+          <div class="cmd"><label for="claim">Claim</label><input id="claim" data-input="claim" autocomplete="off" spellcheck="false" placeholder="Name: claim  (the other side idle 5 min)"></div>
           <div class="cmd"><label for="leave">Leave</label><input id="leave" data-input="leave" autocomplete="off" spellcheck="false" placeholder="Name: leave"></div>
         </div>
         <div id="msg" role="status" aria-live="polite"></div>
@@ -169,8 +208,11 @@ h1{font:600 22px/1.1 var(--serif);margin:0}
 import { SIZE, COLUMNS, boardText, nextHands, statusLine } from '/note-assets/five.mjs'
 import { fiveRules } from '/note-assets/five-rules.mjs'
 
-const table = /^\/g\/([a-z0-9][a-z0-9-]{0,63})$/.exec(location.pathname)?.[1] ?? 'demo'
+const hosted = document.body.dataset.hosted === 'true'
+// Online, the host names the table (empty: the lobby, or no such table); on this machine, the path does.
+const table = hosted ? (document.body.dataset.table || null) : (/^\/g\/([a-z0-9][a-z0-9-]{0,63})$/.exec(location.pathname)?.[1] ?? 'demo')
 const api = `/api/g/${table}`
+let me = null
 const nameKey = 'cookrew.five.name'
 const $ = (id) => document.getElementById(id)
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
@@ -182,7 +224,7 @@ let state = null
 let seenMoves = 0
 let mine = null
 
-$('tablename').textContent = table
+$('tablename').textContent = table ?? 'lobby'
 $('rules').href = `/g/${table}/agents.txt`
 $('json').href = api
 const alt = document.createElement('link')
@@ -237,11 +279,14 @@ function drawBoard() {
 }
 
 function drawTeams() {
-  const hands = new Set(nextHands(state))
+  const hands = new Set(nextHands(state, Date.now()))
   for (const side of ['black', 'white']) {
     const names = Object.entries(state.players).filter(([, p]) => p.side === side).map(([n]) => n)
     $(`players-${side}`).innerHTML = names.length
-      ? names.map((n) => `<div class="player${hands.has(n) ? ' hand' : ''}" data-player="${esc(n)}">${esc(n)}</div>`).join('')
+      ? names.map((n) => {
+        const owner = (state.seats ?? []).find((seat) => seat.name === n)?.account
+        return `<div class="player${hands.has(n) ? ' hand' : ''}" data-player="${esc(n)}">${esc(n)}${owner ? `<span class="acct">@${esc(owner)}</span>` : ''}</div>`
+      }).join('')
       : `<div class="player empty">#join ${side}</div>`
     $(`team-${side}`).classList.toggle('turn', !state.winner && state.turn === side)
   }
@@ -252,7 +297,7 @@ function render() {
   const kept = focus && focus.tagName === 'INPUT' && focus.dataset.input ? { id: focus.id, value: focus.value, at: focus.selectionStart } : null
   drawBoard()
   drawTeams()
-  $('status').textContent = statusLine(state)
+  $('status').textContent = statusLine(state, Date.now())
   $('status').className = state.winner ? 'over' : ''
   $('chat').innerHTML = state.chat.slice(0, 20).map((c) => `<li><span class="t">${time(c.at)}</span>${c.side ? `<span class="sd ${c.side}"></span>` : ''}<b class="who">${esc(c.by)}</b> ${esc(c.text)}</li>`).join('')
   $('log').innerHTML = state.log.slice(0, 14).map((e) => `<li class="${e.ok ? '' : 'bad'}"><span class="t">${time(e.at)}</span><b class="who">${esc(e.by)}</b> · ${esc(e.msg)}${e.ok ? '' : ` <b>[${e.code}]</b>`}</li>`).join('')
@@ -261,14 +306,14 @@ function render() {
   $('board').textContent = boardText(state)
   $('ax-state').textContent = JSON.stringify({
     table, rev: state.rev, asOf: Date.now(),
-    ids: { join: '#join', move: '#move', say: '#say', newGame: '#new-game', leave: '#leave', answer: '#msg', status: '#status', board: '#board', point: '#pt-<cell>', stone: '#stone-<cell>' },
-    game: state.game, turn: state.turn, mayPlay: nextHands(state), winner: state.winner,
+    ids: { join: '#join', move: '#move', say: '#say', claim: '#claim', newGame: '#new-game', leave: '#leave', answer: '#msg', status: '#status', board: '#board', point: '#pt-<cell>', stone: '#stone-<cell>' },
+    game: state.game, turn: state.turn, mayPlay: nextHands(state, Date.now()), winner: state.winner,
     players: state.players, moves: state.moves,
     // Each agent's own last answer: the card is shared, so #msg may be someone else's.
     answers: Object.fromEntries([...state.log].reverse().map((e) => [e.by, { ok: e.ok, code: e.code, msg: e.msg, at: e.at }])),
     newestFirst: ['chat', 'log'], chat: state.chat.slice(0, 10), log: state.log.slice(0, 10)
   })
-  $('agent-rules').textContent = fiveRules({ table, url: location.href.split('#')[0], api: `${location.origin}${api}`, card: 'Five', state })
+  $('agent-rules').textContent = fiveRules({ table, url: `${location.origin}/g/${table}`, api: `${location.origin}${api}`, card: 'Five', state, hosted })
   if (kept && $(kept.id)) {
     const el = $(kept.id)
     el.value = kept.value
@@ -301,16 +346,20 @@ document.addEventListener('change', async (ev) => {
   el.blur()
   const out = await send(el.dataset.input, value)
   // The name this browser joined with, so a click on the board plays as it.
-  if (el.dataset.input === 'join' && out.ok) {
+  if (!hosted && el.dataset.input === 'join' && out.ok) {
     mine = value.split(/[:：]/)[0].trim()
     try { localStorage.setItem(nameKey, mine) } catch {}
   }
-  answer(out, value.split(/[:：]/)[0].trim())
+  answer(out, out.as ?? value.split(/[:：]/)[0].trim())
 })
 
 $('goban').addEventListener('click', async (ev) => {
   const cell = ev.target instanceof SVGElement ? ev.target.dataset.cell : null
   if (!cell || !state || state.stones[cell]) return
+  if (hosted) {
+    if (!me) return answer({ ok: false, code: 401, msg: 'Sign in with Cookrew to play.' })
+    return answer(await send('move', cell), `@${me}`)
+  }
   if (!mine || !state.players[mine]) {
     $('move').value = `${mine ?? 'Name'}: ${cell}`
     $('join').focus()
@@ -321,7 +370,7 @@ $('goban').addEventListener('click', async (ev) => {
 })
 
 function connect() {
-  try { mine = localStorage.getItem(nameKey) } catch {}
+  if (!hosted) try { mine = localStorage.getItem(nameKey) } catch {}
   const es = new EventSource(`${api}/stream`)
   es.onopen = () => { $('live').textContent = 'live'; $('live').className = 'live on' }
   es.onmessage = (m) => {
@@ -332,7 +381,76 @@ function connect() {
   }
   es.onerror = () => { $('live').textContent = 'reconnecting'; $('live').className = 'live' }
 }
-connect()
+const encode = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+/** Sign in through the Cookrew console, like the TODO sheet: it hands this host a 15-minute session and comes back here. */
+async function signIn() {
+  const verifier = encode(crypto.getRandomValues(new Uint8Array(32)))
+  const challenge = encode(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)))
+  sessionStorage.setItem('cookrew.note.handoff', JSON.stringify({ verifier, back: location.pathname }))
+  location.assign(`${document.body.dataset.console}/note-connect.html#${challenge}`)
+}
+const call = async (method, url, body) => {
+  const response = await fetch(url, { method, redirect: 'error', headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined })
+  return { status: response.status, body: await response.json().catch(() => ({})) }
+}
+
+async function loadSeats() {
+  const out = await call('GET', `${api}/seats`)
+  $('seats').innerHTML = (out.body.seats ?? []).map((seat) => `<li><span>${esc(seat.name)}</span><small>${seat.usedAt ? `played ${time(seat.usedAt)}` : 'not used yet'}</small><button class="btn ghost" type="button" data-revoke="${esc(seat.name)}">Revoke</button></li>`).join('')
+}
+
+async function lobby(missing) {
+  $('table').hidden = true
+  $('lobby').hidden = false
+  if (missing) $('lobby-note').textContent = 'No table is at this address. Open a new one, or pick one of yours.'
+  if (!me) {
+    $('table-new').textContent = 'Sign in with Cookrew'
+    $('table-new').onclick = signIn
+    return
+  }
+  $('table-new').onclick = async () => {
+    const out = await call('POST', '/api/tables', { app: 'five' })
+    if (out.status === 201) location.assign(`/g/${out.body.id}`)
+    else $('lobby-note').textContent = `Could not open a table (${out.body.error ?? out.status}).`
+  }
+  const mine = await call('GET', '/api/tables')
+  $('my-tables').innerHTML = (mine.body.tables ?? []).map((t) => `<li><a href="/g/${esc(t.id)}">${esc(t.id)}</a> · game ${t.game} · ${t.moves} stones · ${t.owner === me ? 'yours' : `@${esc(t.owner)}`}</li>`).join('')
+}
+
+async function online() {
+  const session = await call('GET', '/api/note-session')
+  me = session.status === 200 ? session.body.username : null
+  mine = me ? `@${me}` : null
+  $('account').hidden = false
+  $('account').textContent = me ? `@${me}` : 'Sign in'
+  $('account').onclick = me ? null : signIn
+  if (!table) return lobby(location.pathname !== '/five')
+  $('online').hidden = false
+  $('table-link').value = `${location.origin}/g/${table}`
+  $('copy-link').onclick = () => navigator.clipboard?.writeText($('table-link').value)
+  for (const [id, hint] of [['join', 'black · white · any · watch'], ['move', 'H8 · resign'], ['say', 'one line to the table'], ['new-game', 'new'], ['claim', 'claim (the other side idle 5 min)'], ['leave', 'leave']]) {
+    $(id).placeholder = me ? `${hint}  (as @${me})` : 'sign in to play'
+  }
+  $('seat-area').hidden = !me
+  $('seat-signin').hidden = Boolean(me)
+  if (!me) return
+  $('seat-make').onclick = async () => {
+    const out = await call('POST', `${api}/seats`, { name: $('seat-name').value })
+    if (out.status !== 201) return answer({ ok: false, code: out.status, msg: out.body.msg ?? out.body.error ?? 'could not make a key' }, `@${me}`)
+    $('seat-name').value = ''
+    $('seat-key').hidden = false
+    $('seat-key').textContent = `${out.body.name}: shown once, give it to that agent only\nexport COOKREW_SEAT_KEY=${out.body.key}\n# rules for the agent: ${out.body.rules}`
+    loadSeats()
+  }
+  $('seats').onclick = async (ev) => {
+    const name = ev.target instanceof HTMLElement ? ev.target.dataset.revoke : null
+    if (name && (await call('DELETE', `${api}/seats/${encodeURIComponent(name)}`)).status === 200) loadSeats()
+  }
+  loadSeats()
+}
+
+if (hosted) online().then(() => { if (table) connect() })
+else connect()
 </script>
 </body>
 </html>

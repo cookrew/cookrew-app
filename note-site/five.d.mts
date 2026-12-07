@@ -20,11 +20,14 @@ export interface Result { ok: boolean; code: number; msg: string; cell: string |
 export const SIZE: number
 export const COLUMNS: string
 export const SIDES: readonly Side[]
+export const CLAIM_MS: number
+export const SAY_EVERY_MS: number
+export const RELAY_WAIT_MS: number
 export function emptyGame(): Game
 export function splitCommand(value: string): { name: string; rest: string } | null
 export function readCell(text: string): string | null
 export function fiveThrough(stones: Record<string, Side>, cell: string): string[] | null
-export function nextHands(game: Game): string[]
+export function nextHands(game: Game, now?: number | null): string[]
 export function applyMove(game: Game, operation: { input: string; value: string }, now?: number): { game: Game; result: Result }
 export function boardText(game: Game): string
-export function statusLine(game: Game): string
+export function statusLine(game: Game, now?: number | null): string

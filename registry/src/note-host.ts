@@ -10,6 +10,8 @@ import { json, readJsonBody } from './http'
 import { sessionTokenOf, signedIn, type V2Identity } from './v2-http'
 import { Limiter } from './v2-limiter'
 import { isHosted } from './hosted-scope'
+import { createAppsHost, type TableActor } from './apps-host'
+import { galleryPage } from '../../note-site/apps.mjs'
 
 const randomId = (): string => randomBytes(32).toString('base64url')
 const opaque = /^[A-Za-z0-9_-]{43}$/
@@ -17,8 +19,9 @@ const retention = 30 * 24 * 60 * 60 * 1000
 const headers = { 'cache-control': 'private, no-store', 'x-robots-tag': 'noindex, nofollow', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' }
 const api = '/v2/me/note-snapshots'
 
-export function createNoteHost(v2: V2Identity, origin: string, directory: string) {
+export function createNoteHost(v2: V2Identity, origin: string, directory: string, tablesDirectory = path.join(path.dirname(directory), 'app-tables')) {
   const host = new URL(origin).host.toLowerCase()
+  const apps = createAppsHost({ origin, directory: tablesDirectory })
   const limit = new Limiter(20)
   const grants = new Map<string, { challenge: string; token: string; expires: number }>()
   const sessions = new Map<string, { token: string; expires: number }>()
@@ -61,6 +64,19 @@ export function createNoteHost(v2: V2Identity, origin: string, directory: string
     const signed = token === null ? null : signedIn({ headers: { authorization: `Bearer ${token}` } } as IncomingMessage, v2, 'bearer', { console: true })
     return signed && !isHosted(signed.device) ? signed : null
   }
+  /** Who is asking, for the online tables: this host's cookie, or an account's own token (never a console's, never a seat key). */
+  const identify = (request: IncomingMessage): TableActor | null => {
+    const bearer = /^Bearer (\S+)$/.exec(request.headers.authorization ?? '')?.[1]
+    if (bearer !== undefined) {
+      if (bearer.startsWith('cks_')) return null
+      const signed = fromToken(sessionTokenOf(request, 'bearer'))
+      return signed && signed.claims.via !== 'console' ? { username: signed.account.username, via: 'bearer' } : null
+    }
+    const signed = fromToken(browserToken(request))
+    return signed ? { username: signed.account.username, via: 'cookie' } : null
+  }
+  const fivePage = (table: string | null): string =>
+    ASSETS['five-page.html'].body.replace('<body>', `<body data-hosted="true" data-console="${v2.consoleOrigin ?? ''}" data-table="${table ?? ''}">`)
   const recordRequest = async (request: IncomingMessage, response: ServerResponse, pathname: string, browser: boolean): Promise<void> => {
     const method = request.method ?? 'GET'
     const allowedOrigin = browser ? origin : null
@@ -102,8 +118,9 @@ export function createNoteHost(v2: V2Identity, origin: string, directory: string
     return true
   }
   return {
-    stop: () => clearInterval(expiration),
+    stop: () => { clearInterval(expiration); apps.stop() },
     forget(account: { username: string; claimedAt: number }): void {
+      apps.forget(account.username)
       const ownerDir = accountDirectory(account)
       if (!existsSync(ownerDir)) return
       for (const file of readdirSync(ownerDir)) if (/^[A-Za-z0-9_-]{43}\.json$/.test(file)) unlinkSync(path.join(ownerDir, file))
@@ -149,11 +166,20 @@ export function createNoteHost(v2: V2Identity, origin: string, directory: string
         return responseJson(response, 200, { ok: true })
       })())
       if (route === '/api/note-snapshots' || /^\/api\/note-snapshots\/[A-Za-z0-9_-]{43}$/.test(route)) return run(response, recordRequest(request, response, route, true))
+      if (apps.handle(request, response, url, identify, fivePage)) return true
+      if (method === 'GET' && route === '/five') {
+        respond(response, 'text/html; charset=utf-8', fivePage(null))
+        return true
+      }
+      if (method === 'GET' && route === '/apps') {
+        respond(response, 'text/html; charset=utf-8', galleryPage({ origin, slug: 'demo', hosted: true }))
+        return true
+      }
       if (method === 'GET' && (route === '/' || /^\/d\/[a-z0-9][a-z0-9-]{0,63}$/.test(route) || /^\/saved\/[A-Za-z0-9_-]{43}$/.test(route))) {
         respond(response, 'text/html; charset=utf-8', ASSETS['note-page.html'].body.replace('<body>', `<body data-cloud="true" data-console="${v2.consoleOrigin ?? ''}">`))
       } else if (method === 'GET' && /^\/d\/[a-z0-9][a-z0-9-]{0,63}\/agents\.txt$/.test(route)) {
         respond(response, 'text/plain; charset=utf-8', agentRules({ doc: route.split('/')[2], url: `${origin}${route.slice(0, -11)}`, api: null, card: 'TODO', state: emptyDoc() as unknown as Record<string, unknown> }))
-      } else if (method === 'GET' && /^\/note-assets\/(board|rules|local)\.mjs$/.test(route)) {
+      } else if (method === 'GET' && /^\/note-assets\/(board|rules|local|five|five-rules)\.mjs$/.test(route)) {
         const asset = ASSETS[`note-${route.split('/').at(-1)}`]
         respond(response, asset.type, asset.body)
       } else responseJson(response, 404, { error: 'not_found' })

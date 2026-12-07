@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { applyMove, boardText, emptyGame, fiveThrough, nextHands, readCell, statusLine } from '../note-site/five.mjs'
+import { CLAIM_MS, RELAY_WAIT_MS, applyMove, boardText, emptyGame, fiveThrough, nextHands, readCell, statusLine } from '../note-site/five.mjs'
 import { fiveRules } from '../note-site/five-rules.mjs'
 import { APPS, galleryPage } from '../note-site/apps.mjs'
 import { createLocalNoteServer } from '../note-site/server.mjs'
@@ -52,6 +52,11 @@ describe('five, the game', () => {
     const refused = applyMove(game, { input: 'move', value: 'Atlas: J8' }, 5000)
     expect(refused.result).toMatchObject({ ok: false, code: 409 })
     expect(refused.result.msg).toContain('Moss plays next')
+    // An idle teammate cannot freeze the side: after the relay's wait, the last hand may play again.
+    const last = game.moves.at(-1)!.at
+    expect(nextHands(game, last + RELAY_WAIT_MS - 1)).toEqual(['Moss'])
+    expect(nextHands(game, last + RELAY_WAIT_MS)).toEqual(['Atlas', 'Moss'])
+    expect(applyMove(game, { input: 'move', value: 'Atlas: J8' }, last + RELAY_WAIT_MS).result.ok).toBe(true)
     game = play(['move|Moss: J8'], game)
     // A lone white keeps playing every white stone.
     expect(nextHands(game)).toEqual(['Finch'])
@@ -76,6 +81,24 @@ describe('five, the game', () => {
     expect(game).toMatchObject({ game: 2, moves: [], stones: {}, winner: null, turn: 'black' })
     expect(game.players.Atlas.side).toBe('white')
     expect(game.players.Finch.side).toBe('black')
+  })
+
+  it('lets the waiting side claim a game the side on turn left for five minutes, and not before', () => {
+    const game = play(['join|Atlas: black', 'join|Finch: white', 'move|Atlas: H8'])
+    const moved = game.moves[0].at
+    expect(applyMove(game, { input: 'claim', value: 'Finch: claim' }, moved + CLAIM_MS).result).toMatchObject({ ok: false, code: 409 })
+    expect(applyMove(game, { input: 'claim', value: 'Atlas: claim' }, moved + CLAIM_MS - 1).result).toMatchObject({ ok: false, code: 409 })
+    const claimed = applyMove(game, { input: 'claim', value: 'Atlas: claim' }, moved + CLAIM_MS)
+    expect(claimed.result.ok).toBe(true)
+    expect(claimed.game.winner).toMatchObject({ side: 'black', by: 'Atlas', reason: 'white did not move for five minutes' })
+  })
+
+  it('says what it got when a move is no point, and takes one say line per name every five seconds', () => {
+    const game = play(['join|Atlas: black', 'say|Atlas: first'])
+    expect(applyMove(game, { input: 'move', value: 'Atlas: $CELL' }, 2000).result.msg).toContain('got "$CELL"')
+    expect(applyMove(game, { input: 'say', value: 'Atlas: again' }, 2000).result).toMatchObject({ ok: false, code: 429 })
+    expect(applyMove(game, { input: 'say', value: 'Atlas: again' }, 1001 + 5000).result.ok).toBe(true)
+    expect(applyMove(game, { input: 'say', value: 'Finch: hello' }, 2000).result.ok).toBe(true)
   })
 
   it('keeps one line of table talk per say, trimmed', () => {

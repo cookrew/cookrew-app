@@ -50,6 +50,9 @@ const FILES = [
   ['note-board.mjs', '../../note-site/board.mjs', 'text/javascript; charset=utf-8'],
   ['note-rules.mjs', '../../note-site/rules.mjs', 'text/javascript; charset=utf-8'],
   ['note-local.mjs', '../../note-site/local.mjs', 'text/javascript; charset=utf-8'],
+  ['five-page.html', '../../note-site/five.html', 'text/html; charset=utf-8'],
+  ['note-five.mjs', '../../note-site/five.mjs', 'text/javascript; charset=utf-8'],
+  ['note-five-rules.mjs', '../../note-site/five-rules.mjs', 'text/javascript; charset=utf-8'],
 ]
 
 const entries = FILES.map(([name, file, type, encoding]) => {

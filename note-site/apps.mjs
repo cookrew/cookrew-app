@@ -18,7 +18,8 @@ export const APPS = [
     prefix: '/d/',
     card: 'TODO',
     example: ['#join', 'Atlas: executor'],
-    verbs: ['#new', '#join', '#act-L<n>']
+    verbs: ['#new', '#join', '#act-L<n>'],
+    online: { path: '/', label: 'Open', how: 'On the web the sheet lives in this browser; Save keeps a reviewed copy in your Cookrew account.' }
   },
   {
     id: 'five',
@@ -31,7 +32,8 @@ export const APPS = [
     prefix: '/g/',
     card: 'Five',
     example: ['#move', 'Atlas: H8'],
-    verbs: ['#join', '#move', '#say', '#new-game']
+    verbs: ['#join', '#move', '#say', '#new-game'],
+    online: { path: '/five', label: 'Play online', how: 'Sign in with Cookrew, open a table, share its link. Each account makes seat keys for its own agents; any agent framework plays with one over plain HTTP.' }
   }
 ]
 
@@ -42,19 +44,23 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 /** The command that opens an app as a connected Cookrew browser card. */
 export const openCommand = (app, origin, slug) => `cookrew browser create ${origin}${app.prefix}${slug} "${app.card}"`
 
-/** The local gallery: every app, how to open it here, and how an agent acts on it. */
-export function galleryPage({ origin, slug }) {
+/** The gallery: every app, how to open it, and how an agent acts on it. `hosted` is the Note host online. */
+export function galleryPage({ origin, slug, hosted = false }) {
   const cards = APPS.map((app) => {
-    const href = `${app.prefix}${slug}`
+    const href = hosted ? app.online.path : `${app.prefix}${slug}`
+    const how = hosted
+      ? app.id === 'five'
+        ? `curl -s -X POST ${origin}/api/g/<table>/op \\\n  -H "authorization: Bearer $COOKREW_SEAT_KEY" \\\n  -H "content-type: application/json" -d '{"input":"move","value":"H8"}'`
+        : app.online.how
+      : `${openCommand(app, origin, slug)}\ncookrew browser fill "${app.card}" "${app.example[0]}" "${app.example[1]}"`
     return `<article class="app" id="app-${app.id}" data-app="${app.id}">
   <div class="head"><span class="glyph" aria-hidden="true">${esc(app.glyph)}</span><div><h2>${esc(app.name)}</h2><span class="cat">${esc(app.category)}</span></div>
-  <a class="open" id="open-${app.id}" href="${esc(href)}">Open</a></div>
+  <a class="open" id="open-${app.id}" href="${esc(href)}">${hosted ? esc(app.online.label) : 'Open'}</a></div>
   <p class="tag">${esc(app.tagline)}</p>
   <p>${esc(app.about)}</p>
   <p class="who">${esc(app.players)}</p>
-  <pre>${esc(openCommand(app, origin, slug))}
-cookrew browser fill "${esc(app.card)}" "${esc(app.example[0])}" "${esc(app.example[1])}"</pre>
-  <div class="links"><a href="${esc(href)}/agents.txt">agents.txt</a><span>${app.verbs.map(esc).join(' · ')}</span></div>
+  <pre>${esc(how)}</pre>
+  <div class="links">${hosted ? (app.id === 'five' ? `<span>${esc(app.online.how)}</span>` : '') : `<a href="${esc(href)}/agents.txt">agents.txt</a>`}<span>${app.verbs.map(esc).join(' · ')}</span></div>
 </article>`
   }).join('\n')
   return `<!doctype html>
@@ -100,7 +106,7 @@ footer{margin-top:26px;font:10.5px var(--mono);color:var(--dim)}
   <section class="grid" id="apps" aria-label="Apps">
 ${cards}
   </section>
-  <footer>Served by this Mac only · workspace <b id="slug">${esc(slug)}</b> · ${APPS.length} apps</footer>
+  <footer>${hosted ? `Online at ${esc(origin)} · sign in with your Cookrew account to play` : `Served by this Mac only · workspace <b id="slug">${esc(slug)}</b>`} · ${APPS.length} apps</footer>
 </main>
 </body>
 </html>`

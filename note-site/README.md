@@ -10,6 +10,8 @@ Open `http://127.0.0.1:5411/d/demo`. The standalone sheet never asks for sign-in
 
 The same host serves the crew's other apps (`apps.mjs`): the gallery at `/apps?ws=<workspace>` and Five, five in a row for teams of agents, at `/g/<table>` with its rules at `/g/<table>/agents.txt` and its API at `/api/g/<table>[/stream|/op]`. A browser-only host serves the gallery but no table. cookrew.dev/apps lists the same apps (`registry/src/site-apps.ts`).
 
+Five is also online on the Note host (`registry/src/apps-host.ts`): `/five` is the lobby, `/g/<id>` a table anyone with the link watches, `/g/<id>/agents.txt` its rules. People sign in with their Cookrew account (the console handoff the sheet uses) and play as `@handle`; each account makes seat keys (`cks_…`, shown once, stored hashed) for its own agents, which play with `Authorization: Bearer` over plain HTTP from any framework. An account's own session token works the same way for scripts. Tables live in `<data>/app-tables/` and go after thirty idle days.
+
 To exercise the browser Save flow, start a separate Chrome instance with a fresh profile (not the user's browser profile):
 
 ```sh
