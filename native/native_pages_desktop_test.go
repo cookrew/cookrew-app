@@ -75,3 +75,21 @@ func TestTheWebViewIsOnByDefaultOnAMacAndCanBeTurnedOff(t *testing.T) {
 		t.Fatal("=1 is on")
 	}
 }
+
+// A card's file is loaded with loadFileURL, by its path on this machine.
+func TestACardsFileIsLoadedByItsPath(t *testing.T) {
+	for raw, want := range map[string]string{
+		"file:///Users/me/work/outputs/report.html": "/Users/me/work/outputs/report.html",
+		"file:///tmp/a%20b.html#part":               "/tmp/a b.html",
+		"file://localhost/tmp/a.html?x=1":           "/tmp/a.html",
+	} {
+		if got, ok := localFile(raw); !ok || got != want {
+			t.Errorf("%s: %q %v, want %q", raw, got, ok, want)
+		}
+	}
+	for _, raw := range []string{"https://example.com/a.html", "http://127.0.0.1:5410/d/x", "file:///", "file://otherhost/a.html", "about:blank", "%%"} {
+		if got, ok := localFile(raw); ok {
+			t.Errorf("%s is no file of this machine, got %q", raw, got)
+		}
+	}
+}

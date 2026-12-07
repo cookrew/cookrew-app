@@ -97,8 +97,21 @@ func TestAWebPageShowsInTheWebViewOnceItIsReady(t *testing.T) {
 	}
 }
 
+// Owner 12-07 「为什么只有TODO是高保真，其他的browser呢？」: most browser cards are
+// the crew's own HTML files (file://), and those show in the web view too.
+func TestAFileOfThisMachineShowsInTheWebView(t *testing.T) {
+	for _, url := range []string{"file:///Users/me/work/outputs/report.html", "file:///tmp/a%20b.html#part", "file://localhost/tmp/a.html"} {
+		native := &fakeNative{ready: true}
+		s, v := nativeStore(t, url, native)
+		ui.Render(func(c *ui.Context) { v.pageView(c, InkOf(s.Skin, false), "page", 600, 400) }, 600, 400, 1)
+		if len(native.shown) == 0 || native.shown[0].URL != url {
+			t.Errorf("%s stayed on the cast: %+v", url, native.shown)
+		}
+	}
+}
+
 func TestOnlyWebPagesOfThisMachineGoToTheWebView(t *testing.T) {
-	for _, url := range []string{"screen://main", "window://Simulator?id=1", "file:///tmp/a.html", "about:blank"} {
+	for _, url := range []string{"screen://main", "window://Simulator?id=1", "about:blank", "file:///", "file://otherhost/a.html"} {
 		native := &fakeNative{ready: true}
 		s, v := nativeStore(t, url, native)
 		ui.Render(func(c *ui.Context) { v.pageView(c, InkOf(s.Skin, false), "page", 600, 400) }, 600, 400, 1)

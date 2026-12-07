@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"net/url"
 	"os"
 	"runtime"
 	"slices"
@@ -571,7 +572,24 @@ type mygoView struct {
 }
 
 func (v *mygoView) Element(c *ui.Context) ui.Element { return ui.WebView(c, v.view) }
-func (v *mygoView) LoadURL(url string) error         { return v.view.Page().LoadURL(url) }
+
+// LoadURL loads a web page, or a file of this machine with WebKit's
+// loadFileURL, which may read only the file's own folder (its images, its CSS).
+func (v *mygoView) LoadURL(raw string) error {
+	if path, ok := localFile(raw); ok {
+		return v.view.Page().LoadFile(path)
+	}
+	return v.view.Page().LoadURL(raw)
+}
+
+// localFile is the path a file:// URL of this machine names, unescaped.
+func localFile(raw string) (string, bool) {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "file" || u.Host != "" && u.Host != "localhost" || !strings.HasPrefix(u.Path, "/") || u.Path == "/" {
+		return "", false
+	}
+	return u.Path, true
+}
 func (v *mygoView) Eval(ctx context.Context, js string) (any, error) {
 	return v.view.Page().EvalContext(ctx, js)
 }
