@@ -118,7 +118,7 @@ func main() {
 			})
 		}
 		// The release smoke's question, when launched with --remote-debugging-port (debug_state.go).
-		startDebug(getWin(), store)
+		startDebug(getWin, store)
 		if shell != nil {
 			// The console: the account's machines, and each machine through the relay (console-main.tsx).
 			getWin().Update(func() { shell.Run(ctx, func(fn func()) { getWin().Update(fn) }) })
