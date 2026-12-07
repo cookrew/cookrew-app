@@ -5,6 +5,7 @@ import (
 	"image"
 	"image/color"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -36,19 +37,31 @@ func (f *fakeNative) Targets(card string, labels []string) (map[string]NativeRec
 	return f.rects, f.vw, f.vh
 }
 
-// cookieSource is the desktop's source: the owner's, which carries a card's cookies.
+// cookieSource is the desktop's source: the owner's, which carries a card's
+// cookies. The store patches a card off the UI thread (browser_layer.go ·
+// patchBrowser), so what it was told is kept under a lock.
 type cookieSource struct {
 	source.Source
+	mu      sync.Mutex
 	patched []map[string]any
 }
 
-func (cookieSource) CardCookies(context.Context, string) ([]source.CardCookie, error) {
+// patches is what the store has sent so far, a copy.
+func (s *cookieSource) patches() []map[string]any {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]map[string]any(nil), s.patched...)
+}
+
+func (*cookieSource) CardCookies(context.Context, string) ([]source.CardCookie, error) {
 	return nil, nil
 }
-func (cookieSource) SaveCardCookies(context.Context, string, []source.CardCookie) error {
+func (*cookieSource) SaveCardCookies(context.Context, string, []source.CardCookie) error {
 	return nil
 }
 func (s *cookieSource) UpdateNode(_ context.Context, _ string, patch map[string]any) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.patched = append(s.patched, patch)
 	return nil
 }
@@ -110,10 +123,10 @@ func TestALinkThePersonFollowsBecomesTheCardsPage(t *testing.T) {
 		t.Fatalf("the card is still on %s", card.URL)
 	}
 	deadline := time.Now().Add(2 * time.Second)
-	for len(s.src.(*cookieSource).patched) == 0 && time.Now().Before(deadline) {
+	for len(s.src.(*cookieSource).patches()) == 0 && time.Now().Before(deadline) {
 		time.Sleep(10 * time.Millisecond)
 	}
-	if p := s.src.(*cookieSource).patched; len(p) != 1 || p[0]["url"] != "https://docs.example/next" {
+	if p := s.src.(*cookieSource).patches(); len(p) != 1 || p[0]["url"] != "https://docs.example/next" {
 		t.Fatalf("Chrome was not told: %+v", p)
 	}
 }
