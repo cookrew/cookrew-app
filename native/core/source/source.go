@@ -332,6 +332,41 @@ func (r *Remote) Gauges(ctx context.Context) (json.RawMessage, error) {
 	return r.get(ctx, "/api/fleet/gauges")
 }
 
+// FleetResync is a source that can start its fleet feed over from a snapshot,
+// for a feed that missed a delta (a rev gap): the renderer reopens its feed
+// then (use-zoom-fleet.ts · onEvent), and a missed delta cannot be rebuilt
+// from the ones after it.
+type FleetResync interface {
+	ResyncFleet()
+}
+
+// Reviver is a source whose live streams can be started over at once: a page
+// brought back to the front cannot trust that they heard everything meanwhile.
+type Reviver interface {
+	Revive()
+}
+
+// ResyncFleet ends the fleet stream; it reconnects at once, on a snapshot.
+func (r *Remote) ResyncFleet() { r.API.Revive("/api/fleet/stream") }
+
+// Revive ends every stream this page holds; each reconnects at once, on a snapshot.
+func (r *Remote) Revive() { r.API.Revive("") }
+
+// ResyncFleet asks the window's hold again: every subscribe reopens the service
+// stream with a snapshot first (main/zoom-fleet.ts). The hold is released
+// first so its count stays one.
+func (o *Owner) ResyncFleet() {
+	if o.Link == nil {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		o.Link.Invoke(ctx, "zoom-fleet:unsubscribe")
+		o.Link.Invoke(ctx, "zoom-fleet:subscribe")
+	}()
+}
+
 // followFleet holds the machine's fleet feed: unnamed events, each a
 // FleetEvent, the first a snapshot (remote-api.ts · subscribeZoomFleet).
 func (r *Remote) followFleet(ctx context.Context, fn func(Change)) {
