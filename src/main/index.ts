@@ -299,6 +299,7 @@ import { parseUseUrl } from '../shared/use-url'
 import { listMacScreens, macKeystrokes, readMacListedApp, readMacSession } from './mac-bridge'
 import { linuxScreenRefusal } from './linux-screen'
 import { linuxHandFor } from './linux-input'
+import { windowsHandFor, type ShellApp } from './windows-input'
 import { createRemoteDesk, remoteGate } from './remote-desk'
 import { createUpdateCheck } from './update-check'
 import { createUnlockDoor, loadUnlockKey, unlockMissesFile } from './remote-unlock'
@@ -8276,8 +8277,19 @@ const browserCacheRoot = (): string =>
 // camera — each a browser card the cast streams and the agent drives.
 // Driving THIS Mac from a viewer or an agent is a decision, never a default:
 // the remote desk holds it, and everything below asks.
+/**
+ * This PC's hand under the MyGo app (windows-input.ts): the app's own SendInput,
+ * asked across the owner link. Null everywhere else, the Electron build of
+ * Windows included, which shares no screen.
+ */
+const windowsHand = windowsHandFor(process.platform, app as unknown as ShellApp)
 const sessionReader = createSessionReader({
-  read: () => (process.platform === 'darwin' ? readMacSession() : linuxSession(process.env, commandRun))
+  read: () =>
+    process.platform === 'darwin'
+      ? readMacSession()
+      : windowsHand
+        ? windowsHand.session().then(({ locked }) => ({ locked, displayAsleep: false, grant: null }))
+        : linuxSession(process.env, commandRun)
 })
 // Fixed for the life of this process, and read once: it is a helper process.
 let listedApp: string | null = null
@@ -8357,6 +8369,7 @@ const remoteDesk = createRemoteDesk({
   build: currentBuild,
   linuxRefusal: () => linuxScreenRefusal(process.env),
   linuxInput: () => linuxHand?.refusal() ?? null,
+  ...(windowsHand ? { windowsInput: () => windowsHand.refusal() } : {}),
   screenAccess: () => systemPreferences.getMediaAccessStatus('screen'),
   accessibility: () => process.platform === 'darwin' && systemPreferences.isTrustedAccessibilityClient(false),
   session: () => sessionReader.read(),
@@ -8481,6 +8494,7 @@ const useInstances = createUseInstances({
     return false
   },
   ...(linuxHand ? { linuxHand } : {}),
+  ...(windowsHand ? { windowsHand } : {}),
   onBlocked: (card) => browserThumbs.forget(card),
   onRested: (card) => {
     void phoneScreen?.end({ card })

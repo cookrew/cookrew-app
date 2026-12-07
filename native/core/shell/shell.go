@@ -16,6 +16,8 @@ import (
 	"image/png"
 	_ "image/png" // the window's picture, for its size
 	"sync/atomic"
+
+	"github.com/cookrew/cookrew-app/native/core/desk"
 )
 
 // Rect is a picture's area, in screen points.
@@ -87,6 +89,19 @@ type Native interface {
 	// SecretsKey is the key itself, base64: the daemon's safeStorage seals
 	// synchronously, and an ask is not — the same bytes, the same AES-GCM.
 	SecretsKey() (string, error)
+}
+
+// Hand is the app's own hand, where it has one (Windows: core/desk, SendInput).
+// A Mac's is the daemon's osascript helper (mac-bridge.ts), which needs no
+// ask; a Native without a Hand answers $shell:input with a refusal.
+type Hand interface {
+	// InputState says whether input can land now: not while the secure
+	// desktop (the lock screen, a UAC prompt) has the keyboard and mouse.
+	InputState() (desk.State, error)
+	// InputGesture does one of the daemon's gestures (vphone-input.ts) on a
+	// display, in the points of the frame the viewer was shown. Its error is
+	// a sentence for the viewer: a window run as administrator, a lock.
+	InputGesture(display string, frame desk.Points, g desk.Gesture) error
 }
 
 // Identity is who the app is, as the system lists it: the bundle's file name
@@ -161,6 +176,8 @@ func (b *Bridge) Ask(channel string, args []any) (any, error) {
 	case "$shell:open":
 		// Windows' daemon has no `open` of its own (open.go).
 		return b.open(first(args))
+	case "$shell:input":
+		return b.input(first(args))
 	case "$shell:dialog":
 		m, _ := first(args).(map[string]any)
 		if str(m["op"]) != "message" {
@@ -311,6 +328,35 @@ func (b *Bridge) capture(arg any) (any, error) {
 		return map[string]any{"png": png, "width": w, "height": h}, nil
 	}
 	return nil, fmt.Errorf("shell: no capture op %q", op)
+}
+
+// input is the daemon's hand on this machine (windows-input.ts): whether input
+// can land now, and one gesture onto a display.
+func (b *Bridge) input(arg any) (any, error) {
+	h, ok := b.Native.(Hand)
+	if !ok {
+		return nil, fmt.Errorf("shell: this app has no hand of its own here")
+	}
+	m, _ := arg.(map[string]any)
+	switch op := str(m["op"]); op {
+	case "state":
+		st, err := h.InputState()
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"locked": st.Locked, "desktop": st.Desktop}, nil
+	case "gesture":
+		f, _ := m["frame"].(map[string]any)
+		g, _ := m["gesture"].(map[string]any)
+		params, _ := g["params"].(map[string]any)
+		frame := desk.Points{W: dec(f["width"]), H: dec(f["height"])}
+		if err := h.InputGesture(str(m["display"]), frame, desk.Gesture{Method: str(g["method"]), Params: params}); err != nil {
+			return nil, err
+		}
+		return map[string]any{"ok": true}, nil
+	default:
+		return nil, fmt.Errorf("shell: no input op %q", op)
+	}
 }
 
 // clipboard answers {op: "read"} with {text}, and {op: "write", text} with {}

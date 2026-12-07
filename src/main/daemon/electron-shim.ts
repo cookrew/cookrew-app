@@ -218,6 +218,17 @@ class DaemonApp extends EventEmitter {
   readonly shellInstallsUpdates = launch.shellUpdates
   /** windows-panes.ts · runsAsDaemon: this process is the daemon, which Electron's app never is. */
   readonly runsAsDaemon = launch.isDaemon
+  /**
+   * windows-input.ts · windowsHandFor: this daemon's owner is the native app, which
+   * answers asks. main cannot read the launch's variables (they leave process.env as
+   * this module loads), and the ask itself is wired only after main has loaded.
+   */
+  readonly nativeShell = launch.nativeShell
+
+  /** One ask of the app's hands, as askShell: refused at once where no app answers. */
+  shellAsk(channel: string, args: readonly unknown[]): Promise<unknown> {
+    return askShell(channel, args)
+  }
   readonly commandLine = { appendSwitch: (): void => undefined, hasSwitch: (): boolean => false, getSwitchValue: (): string => '' }
   readonly dock = undefined
   private readied = false
