@@ -24,19 +24,33 @@ import (
 // cursor home (to its pet's corner) 2.6 s after its last action. With a crew
 // on one page that left nothing to show who holds what, so here a cursor
 // PARKS on its last element instead: dimmed after cursorDimAfter, its outline
-// kept faint (the line that agent holds stays marked), and it leaves only
-// after cursorLeaveAfter without an action. Everything else keeps parity: the
-// hue (hueOf), the arrow and badge, a ripple on a press.
+// kept faint (the line that agent holds stays marked). Everything else keeps
+// parity: the hue (hueOf), the arrow and badge, a ripple on a press.
+//
+// A cursor follows its agent's RUN STATE (owner, 12-07): shown while the
+// agent runs (thinking, working, waiting on a tool or the owner), whatever
+// time has passed since it acted; when the agent comes to rest (replied,
+// idle, offline, exited) its outline goes at once and the cursor fades out
+// over cursorFade, leaving nothing held on the page. It rests, undrawn, where
+// it was, and shows parked there again as soon as its agent runs again (one
+// status push). Cursors live only in memory: no restart brings one back. An
+// agent whose turn this app has never heard of keeps the old clock (it
+// leaves after cursorLeaveAfter).
 
 const (
 	cursorMove       = 200 * time.Millisecond
 	cursorRipple     = 650 * time.Millisecond
 	cursorDimAfter   = 4 * time.Second
 	cursorLeaveAfter = 60 * time.Second
-	cursorsPerCard   = 8
-	cursorLabelMax   = 28
-	chipH            = 16
-	chipGap          = 2
+	// cursorFade is how long a cursor takes to fade once its agent rests.
+	cursorFade = 400 * time.Millisecond
+	// cursorLagGrace: an action that arrives while its agent is still known
+	// at rest (the turn's push not here yet) shows this long before it fades.
+	cursorLagGrace = 1500 * time.Millisecond
+	cursorsPerCard = 8
+	cursorLabelMax = 28
+	chipH          = 16
+	chipGap        = 2
 )
 
 // useSignalIn is a use signal as the daemon sends it (shared/use-signal.ts).
@@ -79,12 +93,14 @@ type agentCursor struct {
 	ActedAt time.Time
 	Pressed bool // the last action pointed somewhere (a ripple)
 	// Held: the last placed action landed on something the page names as held
-	// (a TODO's row). A held cursor stays parked on it while its agent is
-	// still at work (Keep), instead of leaving after cursorLeaveAfter.
+	// (a TODO's row): the chip says that row, not the verb.
 	Held bool
-	// Keep is set at draw time from the agent's own turn (keepHeld): working
-	// or waiting on the owner. Never stored from a signal.
-	Keep bool
+	// The agent's run state, set at draw time (withRunState), never stored:
+	// Known, this app has heard its turn; Running, it is thinking, working or
+	// waiting; RestAt, when it last came to rest (zero while it runs).
+	Known   bool
+	Running bool
+	RestAt  time.Time
 	// Hue is this cursor's colour on this card, fixed when it arrives: hueOf's
 	// when no other cursor here is near it, else the next free slot of
 	// hueWheel (distinctHue), so two agents on one page never share a colour.
@@ -270,23 +286,61 @@ func (cur agentCursor) drawnAt(now time.Time) (float64, float64) {
 type cursorPhase int
 
 const (
-	cursorActive cursorPhase = iota // acted within cursorDimAfter
-	cursorParked                    // dimmed, its element faintly marked
-	cursorGone                      // left after cursorLeaveAfter
+	cursorActive  cursorPhase = iota // acted within cursorDimAfter
+	cursorParked                     // dimmed, its element faintly marked
+	cursorFading                     // its agent came to rest: fading, no outline
+	cursorResting                    // its agent rests: not drawn, kept for its next run
+	cursorGone                       // an unknown agent's, left after cursorLeaveAfter
 )
+
+// fadeFrom is when a resting agent's cursor starts to fade: when the agent
+// came to rest, or, for an action that arrived after that, once its grace is up.
+func (cur agentCursor) fadeFrom() time.Time {
+	if cur.RestAt.IsZero() || cur.ActedAt.After(cur.RestAt) {
+		return cur.ActedAt.Add(cursorLagGrace)
+	}
+	return cur.RestAt
+}
 
 func (cur agentCursor) phaseAt(now time.Time) cursorPhase {
 	idle := now.Sub(cur.ActedAt)
+	shown := !cur.Known || cur.Running || now.Before(cur.fadeFrom())
 	switch {
-	case idle >= cursorLeaveAfter && !(cur.Held && cur.Keep):
+	case !cur.Known && idle >= cursorLeaveAfter:
 		return cursorGone
+	case !shown && now.Sub(cur.fadeFrom()) < cursorFade:
+		return cursorFading
+	case !shown:
+		return cursorResting
 	case idle >= cursorDimAfter:
 		return cursorParked
 	}
 	return cursorActive
 }
 
-// liveCursors drops the cursors that have left.
+// alphaAt is how opaque the cursor is drawn: full while active, dimmed parked,
+// fading from where it stood to nothing once its agent rests.
+func (cur agentCursor) alphaAt(now time.Time) float64 {
+	switch cur.phaseAt(now) {
+	case cursorActive:
+		return 1
+	case cursorParked:
+		return 0.45
+	case cursorFading:
+		from := cur.fadeFrom()
+		base := 1.0
+		if from.Sub(cur.ActedAt) >= cursorDimAfter {
+			base = 0.45
+		}
+		return base * (1 - float64(now.Sub(from))/float64(cursorFade))
+	}
+	return 0
+}
+
+// drawn is whether the cursor is on the page at all.
+func (p cursorPhase) drawn() bool { return p <= cursorFading }
+
+// liveCursors drops the cursors that have left (resting ones are kept).
 func liveCursors(list []agentCursor, now time.Time) []agentCursor {
 	out := make([]agentCursor, 0, len(list))
 	for _, cur := range list {
@@ -315,6 +369,7 @@ type placedCursor struct {
 	// draw time: a dot on the chip says what it is doing, not only what it did.
 	Turn       string
 	Phase      cursorPhase
+	Alpha      float64
 	Box        *fracBox
 	BoxVisible bool
 }
@@ -359,7 +414,12 @@ func chipWords(name string, cur agentCursor) string {
 // oldest first, so a newer chip that would cover an older one is shifted down
 // under it, and the newest is drawn last (on top).
 func layoutCursors(list []agentCursor, nameOf func(string) string, fw, fh float64, now time.Time, reduced bool) []placedCursor {
-	live := liveCursors(list, now)
+	live := make([]agentCursor, 0, len(list))
+	for _, cur := range list {
+		if cur.phaseAt(now).drawn() {
+			live = append(live, cur)
+		}
+	}
 	sort.SliceStable(live, func(i, j int) bool { return live[i].ActedAt.Before(live[j].ActedAt) })
 	out := make([]placedCursor, 0, len(live))
 	// Every cursor's mark (arrow and badge) first: a chip keeps clear of the
@@ -394,7 +454,7 @@ func layoutCursors(list []agentCursor, nameOf func(string) string, fw, fh float6
 				toward = "left"
 			}
 		}
-		out = append(out, placedCursor{agentCursor: cur, PX: px, PY: py, Off: off, Toward: toward, Phase: cur.phaseAt(now)})
+		out = append(out, placedCursor{agentCursor: cur, PX: px, PY: py, Off: off, Toward: toward, Phase: cur.phaseAt(now), Alpha: cur.alphaAt(now)})
 		marks[i] = rect{px - 2, py - 2, 34, 36}
 	}
 	hits := func(x, y, w, h float64, r rect) bool { return x < r.x+r.w && r.x < x+w && y < r.y+r.h && r.y < y+h }
@@ -431,7 +491,8 @@ func layoutCursors(list []agentCursor, nameOf func(string) string, fw, fh float6
 		p.ChipX, p.ChipY, p.ChipW = cx, cy, w
 		box := p.agentCursor.Box
 		p.Box = box
-		p.BoxVisible = box != nil && box.X*fw < fw && box.Y*fh < fh && (box.X+box.W)*fw > 0 && (box.Y+box.H)*fh > 0
+		// The outline goes the moment its agent rests: no row stays marked.
+		p.BoxVisible = p.Phase != cursorFading && box != nil && box.X*fw < fw && box.Y*fh < fh && (box.X+box.W)*fw > 0 && (box.Y+box.H)*fh > 0
 	}
 	return out
 }
@@ -447,7 +508,7 @@ func (s *Store) applyUseSignal(raw json.RawMessage, now time.Time) {
 	if s.use.cursors == nil {
 		s.use.cursors = map[string][]agentCursor{}
 	}
-	list := withSignal(liveCursors(s.keepHeld(s.use.cursors[sig.Card]), now), sig, now)
+	list := bareCursors(withSignal(liveCursors(s.withRunState(s.use.cursors[sig.Card]), now), sig, now))
 	if s.plainHue(sig.Card) {
 		// The board's page colours each agent by hueOf: the cursor wears the
 		// same hue, not a distinct one, so Who and the cursor are one colour.
@@ -463,28 +524,59 @@ func (s *Store) applyUseSignal(raw json.RawMessage, now time.Time) {
 	s.wakeAfter(cursorLeaveAfter + 20*time.Millisecond)
 }
 
-// keepHeld is the cursors with Keep read from each agent's own turn: an agent
-// still working, or waiting on the owner, keeps its cursor parked on the row
-// it holds however long ago it acted there.
-func (s *Store) keepHeld(list []agentCursor) []agentCursor {
+// withRunState is the cursors with each agent's run state read in (Known,
+// Running, RestAt), as a copy: the stored list never carries it.
+func (s *Store) withRunState(list []agentCursor) []agentCursor {
 	out := make([]agentCursor, len(list))
 	for i, cur := range list {
-		cur.Keep = false
-		if cur.Held {
-			cur.Keep = keepsHold(s.phaseOf(cur.Agent))
-		}
+		_, cur.Known = s.Activity[cur.Agent]
+		cur.Running = cur.Known && runningTurn(s.phaseOf(cur.Agent))
+		cur.RestAt = s.use.restAt[cur.Agent]
 		out[i] = cur
 	}
 	return out
 }
 
-// keepsHold: the turns in which an agent is still on what it took.
-func keepsHold(turn string) bool {
+// bareCursors is a list as it is stored: no run state in it.
+func bareCursors(list []agentCursor) []agentCursor {
+	for i := range list {
+		list[i].Known, list[i].Running, list[i].RestAt = false, false, time.Time{}
+	}
+	return list
+}
+
+// runningTurn: the turns in which an agent is at work, and its cursor shows.
+func runningTurn(turn string) bool {
 	switch turn {
 	case "thinking", "working", "waiting":
 		return true
 	}
 	return false
+}
+
+// noteRunState keeps when each agent came to rest, from its turn pushes
+// (putActivity): a cursor fades from that moment. Running again clears it.
+func (s *Store) noteRunState(id, turn string, now time.Time) {
+	if runningTurn(turn) {
+		delete(s.use.restAt, id)
+		return
+	}
+	if _, resting := s.use.restAt[id]; resting {
+		return
+	}
+	if s.use.restAt == nil {
+		s.use.restAt = map[string]time.Time{}
+	}
+	s.use.restAt[id] = now
+	for _, list := range s.use.cursors {
+		for _, cur := range list {
+			if cur.Agent == id {
+				// The fade's last frame comes with no event.
+				s.wakeAfter(cursorFade + 20*time.Millisecond)
+				return
+			}
+		}
+	}
 }
 
 // cursorName is an agent's card name: on the open canvas, else in any machine's fleet.
@@ -603,7 +695,7 @@ func (s *Store) drawCursors(c *ui.Context, card string, fx, fy, fw, fh float32) 
 	}
 	now := c.Now()
 	reduced := c.Preferences().ReduceMotion
-	placed := layoutCursors(s.keepHeld(list), s.cursorName, float64(fw), float64(fh), now, reduced)
+	placed := layoutCursors(s.withRunState(list), s.cursorName, float64(fw), float64(fh), now, reduced)
 	for i := range placed {
 		// The agent's own turn state, not the cursor's: a waiter reads red even
 		// while its cursor sits still on the line it holds.
@@ -611,7 +703,7 @@ func (s *Store) drawCursors(c *ui.Context, card string, fx, fy, fw, fh float32) 
 	}
 	moving := false
 	for _, p := range placed {
-		if !reduced && (now.Sub(p.MovedAt) < cursorMove || (p.Pressed && now.Sub(p.ActedAt) < cursorRipple)) {
+		if p.Phase == cursorFading || !reduced && (now.Sub(p.MovedAt) < cursorMove || (p.Pressed && now.Sub(p.ActedAt) < cursorRipple)) {
 			moving = true
 		}
 	}
@@ -625,10 +717,7 @@ func (s *Store) drawCursors(c *ui.Context, card string, fx, fy, fw, fh float32) 
 
 func drawCursor(c *ui.Context, p placedCursor, fx, fy, fw, fh float32, now time.Time, reduced bool) {
 	ink := cursorInk(p.Hue)
-	a := 1.0
-	if p.Phase == cursorParked {
-		a = 0.45
-	}
+	a := p.Alpha
 	// The element it acted on: outlined in its hue over a light wash; parked, a faint mark.
 	if p.Box != nil && p.BoxVisible {
 		bx, by := float64(fx)+p.Box.X*float64(fw), float64(fy)+p.Box.Y*float64(fh)

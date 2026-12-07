@@ -274,6 +274,29 @@ export function rolePointerMessage(
 }
 
 /**
+ * The first message a NEW session gets when its harness cannot carry the role
+ * on its launch line (Codex has a pointer there; Alma, OpenCode, Pi, agy and
+ * devin none): the role ITSELF — kind, lane, prompt and the skills by path —
+ * so the session starts knowing what it is instead of having to read a file
+ * before it can act. Typed into the pane, never on a launch line or in argv:
+ * the prompt text is the scrubbed one from the session copy.
+ */
+export function roleBootMessage(
+  role: { name: string; kind: RoleKind; lane?: RoleLane; prompt: string },
+  skills: readonly RoleMessageSkill[] = [],
+  roleFile?: string
+): string {
+  const lines = [
+    `[Cookrew role: ${role.name}] You are starting this session in this role. Take it on now.`,
+    '',
+    roleSystemPrompt(role, skills)
+  ]
+  if (roleFile) lines.push('', `The same role, with every skill's full file, is in ${roleFile}.`)
+  lines.push('', 'Reply with one line saying you have taken the role on, then wait for the next task.')
+  return lines.join('\n')
+}
+
+/**
  * The system prompt a NEW agent starts with when it is recruited with a role
  * (Claude --append-system-prompt-file, Codex reads the role file). Its skills
  * are loaded natively where the harness can (Claude --plugin-dir), so only

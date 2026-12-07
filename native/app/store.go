@@ -716,6 +716,7 @@ func (s *Store) putActivity(a Activity) {
 	}
 	s.Activity[a.TerminalID] = MergeActivity(known, a)
 	s.noteTurn(s.Activity[a.TerminalID])
+	s.noteRunState(a.TerminalID, s.phaseOf(a.TerminalID), time.Now())
 }
 
 type sentReply struct {

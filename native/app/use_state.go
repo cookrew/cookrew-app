@@ -24,6 +24,8 @@ type useDesk struct {
 	confirm *remoteActs // whose question is up (RemoteConfirmView)
 	// The agents' cursors over each browser card, by card id (agent_cursors.go).
 	cursors map[string][]agentCursor
+	// When each agent came to rest, by terminal id (agent_cursors.go · noteRunState).
+	restAt map[string]time.Time
 	// What this device holds to reach a locked Mac (authStore().connectCode(), the vault).
 	connectCode string
 	vault       *unlockVault
