@@ -86,6 +86,44 @@ describe('cookrew recruit, when the card cannot start', () => {
 })
 
 describe('cookrew ask, when the card cannot start', () => {
+  it('waits for the shared wake even when a mirror is already present before dispatching', async () => {
+    const { store, deps, dispatch } = setup()
+    const me = store.addNode(terminal('t1', 'Roaster', true)) as TerminalNodeData
+    store.addNode(terminal('t2', 'X'))
+    store.connect(me.id, 't2')
+    const session = { write: vi.fn() }
+    let finish!: (value: typeof session | undefined) => void
+    const wake = vi.fn(() => new Promise<typeof session | undefined>((resolve) => { finish = resolve }))
+    const askDeps = { ...deps, ptys: { get: () => session }, wakeAgent: wake } as unknown as SocketServerDeps
+    const pending = cmdAsk(request('ask', ['X', 'hello'], me.id, { 'no-wait': true }), askDeps)
+    expect(wake).toHaveBeenCalledWith('t2')
+    expect(dispatch.dispatch).not.toHaveBeenCalled()
+    finish(session)
+    await expect(pending).resolves.toContain('d-1')
+    expect(dispatch.dispatch).toHaveBeenCalledOnce()
+  })
+
+  it('does not wake a target for an ask with no prompt', async () => {
+    const { store, deps } = setup()
+    const me = store.addNode(terminal('t1', 'Roaster', true)) as TerminalNodeData
+    store.addNode(terminal('t2', 'X'))
+    store.connect(me.id, 't2')
+    const wake = vi.fn(async () => undefined)
+    await expect(cmdAsk(request('ask', ['X'], me.id), { ...deps, wakeAgent: wake })).rejects.toThrow('Missing prompt')
+    expect(wake).not.toHaveBeenCalled()
+  })
+
+  it('does not send raw input when wake fails', async () => {
+    const { store, deps } = setup()
+    const me = store.addNode(terminal('t1', 'Roaster', true)) as TerminalNodeData
+    store.addNode(terminal('t2', 'X'))
+    store.connect(me.id, 't2')
+    const write = vi.fn()
+    const askDeps = { ...deps, ptys: { get: () => ({ write }) }, wakeAgent: vi.fn(async () => undefined) } as unknown as SocketServerDeps
+    await expect(cmdAsk(request('ask', ['X'], me.id, { raw: 'hello' }), askDeps)).rejects.toThrow(/no running terminal/)
+    expect(write).not.toHaveBeenCalled()
+  })
+
   it('names the reason and the way out instead of "no running terminal"', async () => {
     const { store, deps } = setup({ starts: false })
     const me = store.addNode(terminal('t1', 'Roaster', true)) as TerminalNodeData

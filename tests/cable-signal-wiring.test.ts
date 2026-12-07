@@ -151,7 +151,8 @@ describe('the CLI ask lights the cable from the caller pane', () => {
   })
 
   it('hands the engine the asker for --no-wait, so the same two moments fire there', () => {
-    expect(cmdAsk).toContain('{ text: prompt, origin: me.id }')
+    // queue: a busy agent gets the message when it is free (owner 12-07: 消息要照发).
+    expect(cmdAsk).toContain('{ text: prompt, origin: me.id, queue: true }')
   })
 })
 

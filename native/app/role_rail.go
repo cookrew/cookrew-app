@@ -152,17 +152,6 @@ func (s *Store) roleNote(text string) {
 	})
 }
 
-// kindMark is a role kind's glyph and word.
-func kindMark(kind string) (string, string) {
-	switch kind {
-	case "coordinator":
-		return "◎", "COORDINATOR"
-	case "orchestrator":
-		return "◇", "ORCHESTRATOR"
-	}
-	return "●", "EXECUTOR"
-}
-
 func skillCount(n int) string {
 	if n == 1 {
 		return "1 SKILL"
@@ -267,11 +256,11 @@ func roleHint(c *ui.Context, k Ink, text string) {
 	ui.Text(c, text).Font(Mono).FontSize(9.5).LineHeight(1.45).TextColor(k.InkSoft).Wrap().Padding(4, 4)
 }
 
-// roleChip is one role: its kind, name, summary and how many skills; pressed and moved, it drags.
+// roleChip is one role: its name, summary and how many skills; pressed and moved, it drags.
+// (A role's kind and lane are gone, 2026-12-07: they named a behaviour nothing enforced.)
 func (s *Store) roleChip(c *ui.Context, k Ink, role source.SavedRole, w float32) {
 	r := &s.roles
-	glyph, kind := kindMark(role.Kind)
-	sub := kind + " · " + skillCount(len(role.Skills))
+	sub := skillCount(len(role.Skills))
 	if role.Legacy {
 		sub = "PROMPT ONLY"
 	}
@@ -283,10 +272,7 @@ func (s *Store) roleChip(c *ui.Context, k Ink, role source.SavedRole, w float32)
 		chip.Border(1, k.Rule)
 	}
 	chip.Children(func() {
-		ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Baseline).Children(func() {
-			ui.Text(c, glyph).FontSize(11).TextColor(k.SealText)
-			ui.Text(c, role.Name).Font(k.face()).FontSize(14).FontWeight(500).TextColor(k.Ink).SingleLine().Shrink(1).MinWidth(0)
-		})
+		ui.Text(c, role.Name).Font(k.face()).FontSize(14).FontWeight(500).TextColor(k.Ink).SingleLine().Shrink(1).MinWidth(0)
 		ui.Text(c, sub).Font(Mono).FontSize(8).LetterSpacing(0.4).TextColor(k.InkSoft).SingleLine()
 		if role.Summary != "" {
 			ui.Text(c, role.Summary).Font(Sans).FontSize(11).LineHeight(1.35).TextColor(k.Ink).MaxLines(2).Wrap()
@@ -463,10 +449,9 @@ func (s *Store) roleOverlay(c *ui.Context, k Ink, ww, wh float32) {
 		case ok:
 			hint = "start a new agent with it"
 		}
-		glyph, _ := kindMark(d.role.Kind)
 		At(ui.Column(c.Key("role-ghost")).Padding(6, 10).Gap(2).Radius(k.R(6)).Background(k.Card).Border(1, k.Rule).
 			Shadow(0, 8, 20, 0, k.shadow(k.Shadow)).ZIndex(140).PassThrough().Children(func() {
-			ui.Text(c, glyph+" "+d.role.Name).Font(k.face()).FontSize(13).TextColor(k.Ink).NoWrap()
+			ui.Text(c, d.role.Name).Font(k.face()).FontSize(13).TextColor(k.Ink).NoWrap()
 			ui.Text(c, Caps(hint)).Font(Mono).FontSize(8).LetterSpacing(0.4).TextColor(k.SealText).NoWrap()
 		}), float64(x)+12, float64(y)+10)
 	}

@@ -72,8 +72,29 @@ export function isNoisePrompt(text: string): boolean {
   )
 }
 
+/**
+ * Claude Code records a pasted prompt inside a wrapper:
+ * `\n\n<pasted_content id="7914">\n<the text>\n</pasted_content id="7914">\n`.
+ * Only a wrapper around the WHOLE prompt comes off, closed with its own id, so a
+ * wrapper the sender typed (or forwarded) inside the text stays as written.
+ */
+const WHOLE_PASTE = /^\s*<pasted_content id="([^"\s]+)">\n([\s\S]*)\n<\/pasted_content id="\1">\s*$/
+
+/**
+ * The text that was pasted, for a prompt Claude Code wrapped; anything else as
+ * it is. Without this the dispatch closer (exact bytes, promptAnswersDispatch)
+ * never matched a long brief: on 12-07, 186 of 516 asks in 48 h timed out as
+ * "interrupted: no outcome within 10 minutes" though the agent had answered,
+ * and the agent read `busy` to every other caller for those ten minutes.
+ */
+export function unwrapPastedContent(text: string): string {
+  const whole = WHOLE_PASTE.exec(text)
+  return whole === null ? text : whole[2]
+}
+
 /** The prompt a prompt-bearing text stands for: a turn-starting command reads as typed. */
-function promptOf(text: string): string | null {
+function promptOf(raw: string): string | null {
+  const text = unwrapPastedContent(raw)
   const command = slashCommandOf(text)
   if (command?.prompts === true) return commandLine(command)
   return isNoisePrompt(text) ? null : text.trim()
