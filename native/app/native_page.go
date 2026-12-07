@@ -96,6 +96,9 @@ func (s *Store) nativeFor(v *castView) func(c *ui.Context, k Ink, w, h float32) 
 		return nil
 	}
 	return func(c *ui.Context, k Ink, w, h float32) bool {
+		if s.nativeHeld {
+			return false // a sheet stands over the stage: the cast, and no web view to take its wheel (native_held.go)
+		}
 		card := s.itemCard(v.id)
 		if card == nil || card.Kind != "browser" || v.device != nil {
 			return false

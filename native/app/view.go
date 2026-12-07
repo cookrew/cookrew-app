@@ -79,6 +79,8 @@ func (s *Store) window(c *ui.Context, k Ink, ww, wh float32) {
 	{
 		defer func() {
 			s.browserFullView(c, k, ww, wh)
+			// The sheets below draw their own pages (Magpie's) over the stage (native_held.go).
+			s.nativeHeld = false
 			s.accountToasts(c, k, ww)
 			s.eventToasts(c, k, ww)
 			s.shellNotices(c, k, ww)
@@ -156,6 +158,8 @@ func (s *Store) window(c *ui.Context, k Ink, ww, wh float32) {
 			s.useLayers(c, k, ww, wh)
 			s.securityOverlays(c, k, ww, wh)
 		}()
+		// Under a sheet the stage's web views stay hidden, or they take its wheel (native_held.go).
+		s.nativeHeld = s.sheetOverStage()
 		// Keep the main view's identity when a sibling overlay appears or closes.
 		ui.Column(c.Key("window-content")).Fill().Children(func() {
 			s.header(c, k, ww)
