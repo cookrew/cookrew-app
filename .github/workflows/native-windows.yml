@@ -291,3 +291,126 @@ jobs:
           path: ${{ runner.temp }}/app-run
           if-no-files-found: ignore
           retention-days: 14
+
+  # THE INSTALLER PEOPLE GET (W6, 0.8.0): `npm run dist:win` — electron-builder's NSIS
+  # installer with the MyGo app grafted in (scripts/mygo-graft-windows.cjs) — checked as a
+  # folder, then installed over the last Electron release the way electron-updater installs
+  # an update (`--updated /S`), started as the app in use, driven through a terminal round
+  # trip, pictured, and uninstalled.
+  package:
+    name: The installer (Electron 0.7.x → MyGo, run, uninstall)
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: native/go.mod
+          cache-dependency-path: native/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: npm ci
+        run: npm ci
+      - name: Build the installer (npm run dist:win)
+        run: npm run dist:win -- --x64 --publish never
+      - name: The folder is the MyGo app (and cookrewd.exe runs, and loads node-pty)
+        shell: bash
+        run: node scripts/check-mygo-windows.mjs release/win-unpacked --arch x64 --version "$(node -p "require('./package.json').version")"
+      - name: Over the last Electron release, run, picture, uninstall
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = Join-Path $env:RUNNER_TEMP 'package-run'
+          $dl = Join-Path $env:RUNNER_TEMP 'electron'
+          New-Item -ItemType Directory -Force $out, $dl | Out-Null
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          function Shoot([string]$file) {
+            $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $bmp.Save($file, [System.Drawing.Imaging.ImageFormat]::Png)
+            $g.Dispose(); $bmp.Dispose()
+          }
+          function Say([string]$line) { $line | Tee-Object -Append "$out\facts.txt" }
+          $version = node -p "require('./package.json').version"
+          $root = Join-Path $env:LOCALAPPDATA 'Programs\cookrew'
+          # 1. The last Electron release, installed per user as people have it.
+          $last = gh release view -R $env:GITHUB_REPOSITORY --json tagName --jq .tagName
+          gh release download $last -R $env:GITHUB_REPOSITORY -p 'Cookrew-*-windows-preview-x64.exe' -D $dl
+          $old = Get-ChildItem $dl -Filter '*.exe' | Select-Object -First 1
+          Say "electron release: $last ($($old.Name))"
+          Start-Process $old.FullName -ArgumentList '/S', '/currentuser' -Wait
+          $exe = Get-ChildItem $root -Filter 'Cookrew.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $exe) { $root = Join-Path $env:ProgramFiles 'Cookrew'; $exe = Get-Item (Join-Path $root 'Cookrew.exe') }
+          Say "installed Electron at $($exe.FullName), $([Math]::Round($exe.Length / 1MB)) MB"
+          if (Test-Path (Join-Path $root 'cookrewd.exe')) { throw 'the Electron release already has cookrewd.exe?' }
+          # 2. The MyGo installer over it, as electron-updater runs an update.
+          $new = Get-ChildItem release -Filter "Cookrew-$version-windows-preview-x64.exe" | Select-Object -First 1
+          if (-not $new) { throw "no Cookrew-$version-windows-preview-x64.exe in release\" }
+          Start-Process $new.FullName -ArgumentList '--updated', '/S', '/currentuser' -Wait
+          foreach ($f in 'Cookrew.exe', 'cookrewd.exe', 'ghostty-vt.dll', 'resources\app\out\daemon\index.js') {
+            if (-not (Test-Path (Join-Path $root $f))) { throw "after the update $f is missing from $root" }
+          }
+          if (Test-Path (Join-Path $root 'resources.pak')) { throw "Electron's files are still in $root after the update" }
+          Say "updated in place: $root holds the MyGo app ($(((Get-ChildItem -Recurse $root | Measure-Object Length -Sum).Sum / 1MB).ToString('0')) MB)"
+          # 3. The installed app, as the app in use: its daemon answers, it says its version, it draws.
+          $hooks = Join-Path $env:RUNNER_TEMP 'hooks'
+          New-Item -ItemType Directory -Force $hooks | Out-Null
+          $env:COOKREW_TEST_HOOKS = $hooks
+          $p = Start-Process (Join-Path $root 'Cookrew.exe') -PassThru -ArgumentList '--remote-debugging-port=9339' -RedirectStandardOutput "$out\app.stdout.txt" -RedirectStandardError "$out\app.stderr.txt"
+          function Hook([string]$name) { [System.Threading.EventWaitHandle]::OpenExisting("Local\cookrew-$name-$($p.Id)").Set() | Out-Null }
+          $state = $null
+          for ($i = 0; $i -lt 120; $i++) {
+            Start-Sleep -Seconds 1
+            if ($p.HasExited) { throw "the app exited ($($p.ExitCode))" }
+            try { $state = Invoke-RestMethod -TimeoutSec 3 http://127.0.0.1:9339/debug/state } catch { continue }
+            if ($state.ui -eq 'ok' -and $state.screen -in @('first-run', 'app')) { break }
+          }
+          Say "debug/state: $($state | ConvertTo-Json -Compress)"
+          $daemon = try { (Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 http://127.0.0.1:8639/).StatusCode } catch { "no answer: $($_.Exception.Message)" }
+          Say "cookrewd on :8639: $daemon"
+          Shoot "$out\01-installed-app.png"
+          [System.IO.File]::WriteAllText("$hooks\drive.txt", "away`nshell Install round trip`nsleep 8`ntype Write-Output ('pty-' + (40+2))`nenter`nwait pty-42`n")
+          Hook drive
+          for ($i = 0; $i -lt 90 -and -not (Test-Path "$hooks\drive.log"); $i++) { Start-Sleep -Seconds 1 }
+          Start-Sleep -Seconds 2
+          Shoot "$out\02-installed-terminal.png"
+          $log = if (Test-Path "$hooks\drive.log") { Get-Content -Raw "$hooks\drive.log" } else { '(no drive.log)' }
+          Say "drive.log:`n$log"
+          $schemes = @('cookrew', 'cookrew-machine' | ForEach-Object { "$_ -> $((Get-ItemProperty "HKCU:\Software\Classes\$_\shell\open\command" -ErrorAction SilentlyContinue).'(default)')" })
+          Say "schemes claimed: $($schemes -join '; ')"
+          Stop-Process -Id $p.Id -Force
+          Start-Sleep -Seconds 5
+          # 4. Uninstalled: the folder goes, and the keys that named this install.
+          $un = Get-ChildItem $root -Filter 'Uninstall*.exe' | Select-Object -First 1
+          Start-Process $un.FullName -ArgumentList '/S', '/currentuser' -Wait
+          Start-Sleep -Seconds 3
+          $leftKeys = @('cookrew', 'cookrew-machine' | Where-Object { Test-Path "HKCU:\Software\Classes\$_" })
+          Say "after uninstall: folder $(if (Test-Path (Join-Path $root 'Cookrew.exe')) { 'STILL THERE' } else { 'gone' }), scheme keys left: $($leftKeys -join ', ')"
+          $fence = '```'
+          "### The installer`n$fence`n$(Get-Content -Raw "$out\facts.txt")`n$fence" | Out-File -Append $env:GITHUB_STEP_SUMMARY
+          if ($state.version -ne $version) { throw "the installed app says version '$($state.version)', not $version" }
+          if ($state.ui -ne 'ok') { throw 'the installed app did not answer as drawn' }
+          if ($daemon -ne 200) { throw 'the installed app started no daemon on :8639' }
+          if ($log -notmatch "wait pty-42`tseen") { throw 'no terminal round trip in the installed app' }
+          if ($leftKeys.Count -gt 0) { throw "the uninstaller left $($leftKeys -join ', ')" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: package-run
+          path: ${{ runner.temp }}/package-run
+          if-no-files-found: ignore
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cookrew-windows-installer
+          path: release/*.exe
+          compression-level: 0
+          if-no-files-found: ignore
+          retention-days: 14
