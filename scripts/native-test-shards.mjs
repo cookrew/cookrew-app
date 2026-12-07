@@ -51,17 +51,22 @@ export function pickShard(names, index, total, weights = {}) {
 /** A -test.run pattern for exactly these top-level names. */
 export const runPattern = (names) => `^(${names.join('|')})$`
 
-/** Top-level results of a -test.v run: seconds per passed test, and the failed names. */
+/**
+ * Top-level results of a -test.v run: seconds per passed test, the failed names,
+ * and seconds per test whatever its result (a failing test takes its time too).
+ */
 export function parseResults(text) {
   const passed = {}
+  const seconds = {}
   const failed = new Set()
   for (const line of text.split('\n')) {
     const m = /^--- (PASS|FAIL|SKIP): ([A-Za-z0-9_]+) \(([\d.]+)s\)/.exec(line)
     if (!m) continue
+    seconds[m[2]] = Number(m[3])
     if (m[1] === 'FAIL') failed.add(m[2])
     else passed[m[2]] = Number(m[3])
   }
-  return { passed, failed: [...failed].sort() }
+  return { passed, failed: [...failed].sort(), seconds }
 }
 
 function parseArgs(argv) {
@@ -122,13 +127,13 @@ function failureExcerpt(text) {
 
 async function runAll(bin, cwd, groups, timeout, dir, label) {
   const runs = await Promise.all(groups.filter((g) => g.length).map((g, i) => runProcess(bin, cwd, g, timeout, path.join(dir, `${label}-${i + 1}.log`))))
-  const passed = {}
+  const seconds = {}
   const failed = []
   let broken = false
   for (const r of runs) {
     const text = readFileSync(r.logFile, 'utf8')
     const res = parseResults(text)
-    Object.assign(passed, res.passed)
+    Object.assign(seconds, res.seconds)
     failed.push(...res.failed)
     process.stdout.write(`  ${label} process: ${r.names.length} tests, ${r.seconds.toFixed(0)} s, exit ${r.code}\n`)
     if (r.code !== 0) {
@@ -137,14 +142,24 @@ async function runAll(bin, cwd, groups, timeout, dir, label) {
       if (res.failed.length === 0) broken = true
     }
   }
-  return { passed, failed: failed.sort(), broken }
+  return { seconds, failed: failed.sort(), broken }
+}
+
+/** The --weights file, or none: said out loud, since without it the processes split by count. */
+function readWeights(file) {
+  if (!file) return {}
+  if (!existsSync(file)) {
+    process.stdout.write(`no weights at ${file}: the processes are balanced by count, not time\n`)
+    return {}
+  }
+  return JSON.parse(readFileSync(file, 'utf8'))
 }
 
 async function main() {
   const opts = parseArgs(process.argv.slice(2))
   const cwd = path.join(NATIVE, opts.pkg)
   const dir = mkdtempSync(path.join(tmpdir(), 'native-shards-'))
-  const weights = opts.weights && existsSync(opts.weights) ? JSON.parse(readFileSync(opts.weights, 'utf8')) : {}
+  const weights = readWeights(opts.weights)
   const started = Date.now()
   const bin = compile(opts.pkg, opts.race, dir)
   const all = list(bin, cwd)
@@ -152,18 +167,19 @@ async function main() {
   const groups = partition(mine, opts.procs, weights)
   process.stdout.write(`${opts.pkg}${opts.race ? ' -race' : ''}: ${mine.length} of ${all.length} tests (shard ${opts.shard.join('/')}) in ${groups.length} processes; logs in ${dir}\n`)
   const first = await runAll(bin, cwd, groups, opts.timeout, dir, 'run')
-  let { passed, failed, broken } = first
+  let { failed, broken } = first
   if (failed.length && !broken && opts.retry) {
     process.stdout.write(`once more, alone: ${failed.join(' ')}\n`)
     const again = await runAll(bin, cwd, [failed], opts.timeout, dir, 'retry')
-    Object.assign(passed, again.passed)
     if (again.failed.length === 0 && !again.broken) process.stdout.write(`GREEN on the second run; flaky under load: ${failed.join(' ')}\n`)
     failed = again.failed
     broken = again.broken
   }
-  if (opts.times) writeFileSync(opts.times, JSON.stringify(passed, null, 1) + '\n')
-  const slowest = Object.entries(passed).sort((a, b) => b[1] - a[1]).slice(0, 12)
-  const sum = Object.values(passed).reduce((s, v) => s + v, 0)
+  // The first run's seconds, every result: that is the load the processes share.
+  const seconds = { ...first.seconds }
+  if (opts.times) writeFileSync(opts.times, JSON.stringify(seconds, null, 1) + '\n')
+  const slowest = Object.entries(seconds).sort((a, b) => b[1] - a[1]).slice(0, 12)
+  const sum = Object.values(seconds).reduce((s, v) => s + v, 0)
   process.stdout.write(`wall ${((Date.now() - started) / 1000).toFixed(0)} s (incl. compile), test time ${sum.toFixed(0)} s; slowest:\n`)
   for (const [name, s] of slowest) process.stdout.write(`  ${s.toFixed(1).padStart(7)} s  ${name}\n`)
   if (broken || failed.length) {
