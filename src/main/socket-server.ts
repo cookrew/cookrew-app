@@ -62,7 +62,9 @@ import type { VoiceEngine } from './voice'
 import type { SousCommandInput, SousCommandResult } from './sous-control'
 import type { Surface as SousSurface } from '../shared/sous-intent'
 import type { TurnTracker } from './turn-tracker'
-import type { DispatchService } from './dispatch'
+import { sendPastOwnerDraft } from './owner-draft'
+import { defaultProducerLease } from './producer-lease'
+import type { DispatchResponse, DispatchService } from './dispatch'
 import { staleBooleanFlagError } from './cli-flags'
 import type { TrustOutcome } from './claude-trust'
 import type { LaunchFailure } from '../shared/launch-failure'
@@ -1275,12 +1277,23 @@ export async function cmdAsk(request: CliRequest, deps: SocketServerDeps): Promi
   // cannot match it. Correct by construction rather than by careful timing.
   if (request.flags['no-wait']) {
     if (!deps.dispatch) throw new Error('--no-wait needs the dispatch engine, which is not wired')
-    const result = await deps.dispatch.dispatch(target.id, { text: prompt, origin: me.id })
-    const body = result.body as { dispatchId?: string; error?: string }
-    if (result.status !== 202 || !body.dispatchId) {
-      throw new Error(body.error ?? `dispatch refused (${result.status})`)
+    const engine = deps.dispatch
+    // A composing owner is not a reason to wait: take the draft out, dispatch, and put it
+    // back once the delivery has landed (owner 2026-12-07; owner-draft.ts).
+    const send = async (): Promise<DispatchResponse['body']> => {
+      const result = await engine.dispatch(target.id, { text: prompt, origin: me.id })
+      const body = result.body as { dispatchId?: string; error?: string }
+      if (result.status !== 202 || !body.dispatchId) {
+        throw new Error(body.error ?? `dispatch refused (${result.status})`)
+      }
+      await engine.settled(body.dispatchId)
+      return body as DispatchResponse['body']
     }
-    return `${body.dispatchId}\n(started — await it with: cookrew dispatch ${body.dispatchId})`
+    const { result, draft } = deps.turns.ownerComposing(target.id)
+      ? await sendPastOwnerDraft(session, () => defaultProducerLease().clearOwnerEditing(target.id), send)
+      : { result: await send(), draft: null }
+    const dispatchId = String((result as { dispatchId: string }).dispatchId)
+    return `${dispatchId}\n(started — await it with: cookrew dispatch ${dispatchId})${draft ? "\n(the owner's draft was saved and put back)" : ''}`
   }
 
   // Same verified path the phone uses — the order lives in deliverAndConfirm.
