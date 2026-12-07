@@ -191,10 +191,10 @@ describe('the glass sheet', () => {
       chrome: { focus: 'marks', strip: 'dark', terminal: 'glass' }
     })
     expect(skinVI('glass')?.surfaces).toMatchObject({
-      card: { tint: 0.22, blur: 24 },
-      sheet: { tint: 0.26, blur: 20 },
-      prompt: { tint: 0.3, blur: 14 },
-      menu: { tint: 0.3, blur: 16 }
+      card: { tint: 0.6, blur: 24 },
+      sheet: { tint: 0.6, blur: 20 },
+      prompt: { tint: 0.6, blur: 14 },
+      menu: { tint: 0.6, blur: 16 }
     })
     for (const id of SKIN_IDS.filter((s) => s !== 'glass')) expect(skinVI(id)?.surfaces ?? null, id).toBeNull()
   })
@@ -202,7 +202,7 @@ describe('the glass sheet', () => {
   it('tints the sheet over a blur, brackets its corners and lets the terminal’s ground go', () => {
     const css = bare(skinCss('glass'))
     expect(css).toMatch(/\.zv-fv-card \{[^}]*backdrop-filter: blur\(24px\) saturate\(1\.1\)/)
-    expect(css).toMatch(/\.zv-fv-card \{[^}]*background:[^;]*rgba\(255, 255, 255, 0\.22\)/)
+    expect(css).toMatch(/\.zv-fv-card \{[^}]*background:[^;]*rgba\(255, 255, 255, 0\.6\)/)
     expect(css).toMatch(/\.zv-fv-card \{[^}]*linear-gradient\(var\(--sumi-gold\), var\(--sumi-gold\)\) left top \/ 18px 2px/)
     expect(css).toMatch(/\.zv-fv-card \{[^}]*border-radius: 4px/)
     expect(css).toMatch(/\.popout-terminal \{\s*background: transparent;/)
@@ -252,7 +252,7 @@ describe('POI Machine', () => {
       shape: { square: false, radius: 4, edge: 1, shadow: 'none' },
       chrome: { focus: 'marks', terminal: 'glass' }
     })
-    expect(SKIN_VI.glass?.surfaces?.card).toMatchObject({ tint: 0.22, blur: 24 })
+    expect(SKIN_VI.glass?.surfaces?.card).toMatchObject({ tint: 0.6, blur: 24 })
     for (const id of SKIN_IDS) if (id !== 'poi' && id !== 'glass') expect(SKIN_VI[id], id).toBeUndefined()
   })
 

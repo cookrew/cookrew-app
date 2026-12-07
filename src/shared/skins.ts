@@ -120,11 +120,12 @@ export const SKIN_VI: Partial<Record<SkinId, SkinVI>> = {
     type: { label: 'mono-upper', tracking: 0.08 },
     chrome: { focus: 'marks', strip: 'dark', status: true, terminal: 'glass' },
     // A nearly colourless pane: the colour is what shows through it.
+    // 60%: a pane shows six tenths of its own colour over what is behind it (owner 12-07).
     surfaces: {
-      card: { tint: 0.22, blur: 24, saturate: 1.1 },
-      sheet: { tint: 0.26, blur: 20, saturate: 1.1 },
-      prompt: { tint: 0.3, blur: 14, saturate: 1.1 },
-      menu: { tint: 0.3, blur: 16, saturate: 1.1 }
+      card: { tint: 0.6, blur: 24, saturate: 1.1 },
+      sheet: { tint: 0.6, blur: 20, saturate: 1.1 },
+      prompt: { tint: 0.6, blur: 14, saturate: 1.1 },
+      menu: { tint: 0.6, blur: 16, saturate: 1.1 }
     },
     motion: { material: 180, focus: 120 }
   }

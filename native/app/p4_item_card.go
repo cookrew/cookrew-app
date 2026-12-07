@@ -81,7 +81,7 @@ func p4WordUp(e ui.Element, word string) ui.Element {
 func (s *Store) p4ItemPage(c *ui.Context, k Ink, it itemFace, w float32, open func()) ui.Element {
 	label := "Open " + it.Kind + ": " + it.Title
 	if it.Kind == "note" {
-		return ui.Box(c).Width(w).Height(120).Radius(k.R(8)).Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Justify(ui.Center).
+		return ui.Box(c).Width(w).Height(120).Radius(k.R(8)).Background(k.GlassCard()).InsetShadow(0, 0, 0, 1, k.Hair2).Justify(ui.Center).
 			Label(label).OnClick(open).Children(func() {
 			ui.Column(c).FillWidth().Padding(14, 12, 0, 12).Gap(6).Children(func() {
 				ui.Image(c, p4NoteGlyph(k.InkSoft)).Size(13, 13)
@@ -99,7 +99,7 @@ func (s *Store) p4ItemPage(c *ui.Context, k Ink, it itemFace, w float32, open fu
 	}
 	tint := tintOf(it.ID)
 	// A button centres what it holds: the bar and the blank page stand in the middle of the 168.
-	return ui.Column(c).Width(w).Height(168).Radius(k.R(8)).Background(k.Paper).Shadow(0, 2, 8, 0, k.shadow(k.ShadowSm)).InsetShadow(0, 0, 0, 1, k.Hair2).Justify(ui.Center).
+	return ui.Column(c).Width(w).Height(168).Radius(k.R(8)).Background(k.GlassCard()).Shadow(0, 2, 8, 0, k.shadow(k.ShadowSm)).InsetShadow(0, 0, 0, 1, k.Hair2).Justify(ui.Center).
 		Label(label).OnClick(open).Children(func() {
 		ui.Row(c).FillWidth().Height(20).Padding(0, 0, 0, 8).Gap(6).AlignItems(ui.Center).Background(k.Paper2).Children(func() {
 			ui.Box(c).Size(12, 12).Radius(k.R(6)).Background(tint).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
