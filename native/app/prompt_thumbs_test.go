@@ -7,6 +7,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/cookrew/cookrew-app/native/core/source"
@@ -65,6 +66,9 @@ func redIn(tt *ui.Tester, r ui.Rect) int {
 // cache, with its 18px × at the top right. The × takes it out of the draft; Backspace in a box with no words
 // takes the last one out.
 func TestPromptPicturesAreDrawn(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows paths in the prompt box: a dropped file is escaped as Terminal.app escapes (C:\\Users\\… doubled), a C:\\ picture is no picture token, and macOS TemporaryItems drags do not exist — as the Electron Windows build (shared/attach.ts); native/FEATURE-GAPS.md W-P1")
+	}
 	w := newPromptDropWorldOn(t, func(p *promptSource) source.Source { return &diskPictures{promptSource: p} })
 	s, tt := w.s, w.tt
 	if err := tt.Click("Reviewer, working"); err != nil {

@@ -230,3 +230,10 @@ Not automatable here: the final switch in System Settings is a person's click; t
   `HOME` (macOS's "Keychain Not Found" lands on the owner's desktop) — see D.
 - A row is named by the lane that writes it: D-P5-2, not D2.
 - Mark each row done here with the commit, or say why it cannot be done.
+
+## W. Windows (0.8.0)
+
+| Id | What | State |
+|---|---|---|
+| W-P1 | Windows paths in the prompt box: a dropped file goes in escaped as Terminal.app escapes (`C:\Users\…` with every `\` doubled, spaces as `\ `), a picture at a `C:\` path is not drawn as a picture (picture tokens start with `/`), and macOS's TemporaryItems drag thumbnails have no Windows counterpart. The same as the Electron Windows build (shared/attach.ts, which app/prompt_attach.go ports and is checked against). | open; the Mac-path tests skip on Windows (p8_attach_drop, prompt_drop, prompt_thumbs) |
+| W-P2 | Updates: the MyGo app on Windows tells of a new release and opens the release page (core/update · Supported is Mac-only); it does not install it itself. W6b (P6's helper-copy updater, uncommitted in cookrew-wt/mygo-p6) and the feed's signing are not in 0.8.0. The Electron 0.7.x build's electron-updater does install 0.8.0 (native-windows.yml · package proves the NSIS update in place). | open |

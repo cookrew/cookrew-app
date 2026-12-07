@@ -65,7 +65,10 @@ describe.skipIf(!onWindows)('panes on the Windows runner', () => {
       // npm's .ps1 shim, as `npm i -g` writes one: a local, unsigned script on PATH.
       writeFileSync(path.join(dir, 'w3shim.ps1'), "Write-Output \"shim-ran:$($args -join ',')\"\r\n")
       const policy = (value: string): void => {
-        execFileSync(shell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', `Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy ${value} -Force`], { windowsHide: true })
+        // -ExecutionPolicy Bypass is this one process's: under AllSigned (the last case sets it)
+        // PowerShell cannot load its own Security module, so the setter itself would be refused
+        // ("AuthorizationManager check failed") and the policy never put back.
+        execFileSync(shell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', `Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy ${value} -Force`], { windowsHide: true })
       }
       afterAll(() => {
         policy('Undefined')

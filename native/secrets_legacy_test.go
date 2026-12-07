@@ -12,6 +12,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -118,7 +119,8 @@ func TestLegacySecretsSealedAgain(t *testing.T) {
 	if record["served"] != true || record["createdAt"] != float64(11) || record["updatedAt"] != float64(22) {
 		t.Fatalf("the record's facts changed: %v", record)
 	}
-	if info, _ := os.Stat(filepath.Join(dir, "bot-token")); info.Mode().Perm() != 0o600 {
+	// Windows has no POSIX bits: os.Stat says 0o666 for any writable file there.
+	if info, _ := os.Stat(filepath.Join(dir, "bot-token")); runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
 		t.Fatalf("mode %v", info.Mode().Perm())
 	}
 	if after, _ := os.ReadFile(filepath.Join(dir, "moved")); !bytes.Equal(after, movedBefore) {

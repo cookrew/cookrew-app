@@ -93,9 +93,10 @@ func (s *Store) spTabs(c *ui.Context, k Ink, p *pickerState, props sourceSheetPr
 				if on {
 					col, line = k.Ink, k.Seal
 				}
-				// Selected tells assistive technology which tab is chosen; it also paints the window's
-				// accent (the system blue) behind it, which the renderer never draws: cleared.
-				ui.Column(c).Padding(8, 2, 0, 2).Role(ui.RoleTab).Selected(on).Background(ui.Transparent).Label(t[1]).OnClick(func() { p.tab, p.tabChosen = id, true }).Children(func() {
+				// AccessSelected tells assistive technology which tab is chosen without the window's
+				// accent (the system blue) that Selected paints, which the renderer never draws.
+				// Selected with a clear background hid it on the Mac only: on Windows it showed.
+				ui.Column(c).Padding(8, 2, 0, 2).Role(ui.RoleTab).AccessSelected(on).Background(ui.Transparent).Label(t[1]).OnClick(func() { p.tab, p.tabChosen = id, true }).Children(func() {
 					ui.Text(c, t[1]).Font(face).FontSize(13.333).LineHeight(1.15).TextColor(col).NoWrap().Margin(0, 0, 8, 0)
 					ui.Box(c).FillWidth().Height(2).Background(line)
 				})

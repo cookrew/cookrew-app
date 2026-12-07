@@ -51,7 +51,8 @@ describe('cookrewd boot guard', () => {
 
   it('refuses when herdr is reachable on PATH or by its socket', () => {
     const herdrIn = (dir: string) => (file: string) => file === path.join(dir, 'herdr')
-    const withHerdr = { ...isolated, PATH: '/usr/bin:/Users/me/.local/bin' }
+    // PATH as this host writes it: isolation.ts splits on path.delimiter (';' on Windows).
+    const withHerdr = { ...isolated, PATH: ['/usr/bin', '/Users/me/.local/bin'].join(path.delimiter) }
     expect(isolationProblems({ env: withHerdr, liveUserData: LIVE_USER_DATA, exists: herdrIn('/Users/me/.local/bin') })[0]).toMatch(/herdr is reachable/)
     expect(isolationProblems({ env: { ...isolated, HERDR_SOCKET_PATH: '/x' }, liveUserData: LIVE_USER_DATA, exists: noHerdr })).toHaveLength(1)
     expect(

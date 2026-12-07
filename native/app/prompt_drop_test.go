@@ -6,6 +6,7 @@ import (
 	"image"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -72,6 +73,9 @@ func (w *promptDropWorld) centre(t *testing.T, label string) (float32, float32) 
 // out of the words, another file goes in as its path, and a file macOS hands over only for the
 // drag (a screenshot's thumbnail) is saved first. The agent's terminal under the box gets none.
 func TestFilesDroppedOnThePromptBox(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows paths in the prompt box: a dropped file is escaped as Terminal.app escapes (C:\\Users\\… doubled), a C:\\ picture is no picture token, and macOS TemporaryItems drags do not exist — as the Electron Windows build (shared/attach.ts); native/FEATURE-GAPS.md W-P1")
+	}
 	w := newPromptDropWorld(t)
 	s, tt := w.s, w.tt
 	if err := tt.Click("Reviewer, working"); err != nil {

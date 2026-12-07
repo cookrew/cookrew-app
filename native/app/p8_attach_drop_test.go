@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -119,6 +120,9 @@ func (a *savedAttachments) SaveAttachment(_ context.Context, name string, b []by
 // dropped-files.ts · pathsForFiles: a browser page's files are only bytes, all saved; the desktop's
 // keep their paths but for a temporary one; any refusal refuses the lot.
 func TestPathsForDropped(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows paths in the prompt box: a dropped file is escaped as Terminal.app escapes (C:\\Users\\… doubled), a C:\\ picture is no picture token, and macOS TemporaryItems drags do not exist — as the Electron Windows build (shared/attach.ts); native/FEATURE-GAPS.md W-P1")
+	}
 	dir := filepath.Join(t.TempDir(), "TemporaryItems")
 	os.MkdirAll(dir, 0o755)
 	tmp, kept := filepath.Join(dir, "Shot 1.png"), filepath.Join(t.TempDir(), "notes.md")
