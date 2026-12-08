@@ -65,7 +65,8 @@
    * goes in it. `quiet` skips the question when the page already asked it.
    */
   async function prove(act, resume, sentence, quiet) {
-    if (!quiet && !confirm(`${sentence || 'Prove it is you first.'}\n\n${TRIP_LINE}`)) return false
+    // In the page, like the password: a native confirm() looked like a phishing box and app web views may not show one (QA 12-08).
+    if (!quiet && (await askTrip(`${sentence || 'Prove it is you first.'} ${TRIP_LINE}`)) !== true) return false
     if (!save({ act, resume, at: Date.now() })) {
       toast('This browser will not keep the page’s place, so it cannot come back to finish. Allow site data for cookrew.dev, then try again.', 8000)
       return false
@@ -155,6 +156,43 @@
       })
       box.showModal()
       field.focus()
+    })
+  }
+
+  /** The trip to auth.cookrew.dev, asked in the page: true to go, false to stay. */
+  function askTrip(text) {
+    return new Promise((resolve) => {
+      const box = document.createElement('dialog')
+      if (typeof box.showModal !== 'function') return resolve(confirm(text))
+      box.className = 'totp-panel pw-ask'
+      const say = document.createElement('p')
+      say.className = 'meta'
+      say.textContent = text
+      const row = document.createElement('p')
+      row.className = 'row'
+      let go = false
+      const make = (label, cls, value) => {
+        const b = document.createElement('button')
+        b.type = 'button'
+        b.className = `btn sm${cls ? ` ${cls}` : ''}`
+        b.textContent = label
+        b.addEventListener('click', () => {
+          go = value
+          box.close()
+        })
+        row.append(b)
+        return b
+      }
+      const yes = make('Continue', 'primary', true)
+      make('Cancel', '', false)
+      box.append(say, row)
+      document.body.append(box)
+      box.addEventListener('close', () => {
+        box.remove()
+        resolve(go)
+      })
+      box.showModal()
+      yes.focus()
     })
   }
 
