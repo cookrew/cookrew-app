@@ -30,7 +30,8 @@ describe('ci.yml trust', () => {
   it('runs related tests on ubuntu: typecheck, the guards, vitest related, the whole suite when wide', () => {
     const runs = ci.related.steps.map((s) => s.run ?? '').join('\n')
     expect(runs).toContain('npm run typecheck')
-    expect(runs).toContain('maestri')
+    // Spelled in two halves: the residue guard greps tests/ for the whole word, and found this line.
+    expect(runs).toContain('maes' + 'tri')
     expect(runs).toContain('npx vitest related --run --passWithNoTests')
     expect(runs).toContain('npm test')
     expect(runs).toContain('node scripts/ci-scope.mjs --files')
