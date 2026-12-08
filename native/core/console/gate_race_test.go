@@ -24,10 +24,10 @@ func TestAPassOutrunsTheAskForTheWaysIn(t *testing.T) {
 	ways := slowWays{release: make(chan struct{})}
 	grants := KVGrants{&MemKV{}}
 	g := NewGate(GateDeps{
-		Registry: ways,
-		DeviceID: func(context.Context) (string, error) { return "dev-1", nil },
-		Grants:   grants,
-		Now:      func() time.Time { return now },
+		Registry:  ways,
+		DeviceID:  func(context.Context) (string, error) { return "dev-1", nil },
+		Grants:    grants,
+		Now:       func() time.Time { return now },
 		AfterFunc: func(time.Duration, func()) func() bool { return func() bool { return true } },
 	})
 	asked := make(chan struct{})
