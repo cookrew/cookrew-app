@@ -14,7 +14,7 @@
 // The standalone board needs no sign-in. Only the desktop daemon can offer Cloud Save.
 import { createServer } from 'node:http'
 import { homedir } from 'node:os'
-import { mkdirSync, readFileSync, renameSync, writeFileSync, existsSync } from 'node:fs'
+import { mkdirSync, readFileSync, renameSync, writeFileSync, existsSync, watchFile } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { applyOp, emptyDoc } from './board.mjs'
@@ -72,9 +72,28 @@ const pageFor = (skin) =>
     // stylesheet it cannot read is a stylesheet it cannot be sure of.
     `<style>\n${styles.get('theme-skins.css')}\n</style>\n</head>`
   )
+/**
+ * A SKIN CHANGE SHOWS AT ONCE (owner 12-09: 「没有跟随宿主皮肤切换变化」). The app writes
+ * ~/.cookrew/skin.json when the skin is picked; watching it repaints every open sheet
+ * with no reload (the sheet's stream says `event: skin`).
+ */
+let skinNow = null
+function watchSkin() {
+  const root = process.env.COOKREW_HOME || path.join(homedir(), '.cookrew')
+  skinNow = currentSkin()
+  const tick = () => {
+    const next = currentSkin()
+    if (next === skinNow) return
+    skinNow = next
+    for (const set of streams.values()) for (const out of set) out.write(`event: skin\ndata: ${JSON.stringify(next)}\n\n`)
+  }
+  watchFile(path.join(root, 'skin.json'), { interval: 700 }, tick).unref?.()
+}
+
 /** slug -> document; slug -> open event streams. */
 const docs = new Map()
 const streams = new Map()
+watchSkin()
 
 /** A key is the note's slug, or "five/<table>" for a game: one file each under DATA. */
 function load(slug, empty = emptyDoc) {
@@ -137,6 +156,7 @@ function broadcast(slug, doc) {
 /** Subscribe a response to a key's frames, the first frame being `state`. */
 function stream(res, key, state) {
   res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' })
+  res.write(`event: skin\ndata: ${JSON.stringify(skinNow ?? currentSkin())}\n\n`)
   res.write(`data: ${JSON.stringify(state)}\n\n`)
   const set = streams.get(key) ?? new Set()
   set.add(res)

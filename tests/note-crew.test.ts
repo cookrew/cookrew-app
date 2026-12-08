@@ -65,8 +65,10 @@ describe('the crew the sheet shows', () => {
         for (;;) {
           const i = buf.indexOf('\n\n')
           if (i >= 0) {
-            const frame = JSON.parse(buf.slice(6, i))
+            const block = buf.slice(0, i)
             buf = buf.slice(i + 2)
+            if (!block.startsWith('data: ')) continue // the skin event, not a state frame
+            const frame = JSON.parse(block.slice(6))
             frames.push(frame)
             return frame
           }
@@ -138,4 +140,47 @@ describe('coboard wears Cookrew s skin', () => {
       else process.env.COOKREW_HOME = before
     }
   }, 10_000)
+})
+
+// Owner 12-09: 「没有跟随宿主皮肤切换变化」. The app writes skin.json; an open sheet hears it and repaints.
+describe('a skin picked in Cookrew reaches the sheet at once', () => {
+  it('sends the skin on the stream when it changes, and the page listens', async () => {
+    const home = mkdtempSync(path.join(tmpdir(), 'coboard-live-skin-'))
+    writeFileSync(path.join(home, 'skin.json'), JSON.stringify({ skin: 'ink' }))
+    const before = process.env.COOKREW_HOME
+    process.env.COOKREW_HOME = home
+    const server = createLocalNoteServer({ data: mkdtempSync(path.join(tmpdir(), 'coboard-live-data-')) })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const abort = new AbortController()
+    try {
+      const res = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/d/team/stream`, { signal: abort.signal })
+      const reader = res.body!.getReader()
+      let buf = ''
+      const nextEvent = async (name: string): Promise<string | null> => {
+        for (;;) {
+          const blocks = buf.split('\n\n')
+          for (let i = 0; i < blocks.length - 1; i++) {
+            const m = new RegExp(`^event: ${name}\\ndata: (.*)$`, 'm').exec(blocks[i])
+            if (m) {
+              buf = blocks.slice(i + 1).join('\n\n')
+              return JSON.parse(m[1])
+            }
+          }
+          buf = blocks[blocks.length - 1]
+          const { value } = await reader.read()
+          buf += new TextDecoder().decode(value)
+        }
+      }
+      expect(await nextEvent('skin')).toBe('ink')
+      writeFileSync(path.join(home, 'skin.json'), JSON.stringify({ skin: 'blueprint' }))
+      expect(await nextEvent('skin')).toBe('blueprint')
+      const page = readFileSync(path.join(__dirname, '../note-site/page.html'), 'utf8')
+      expect(page).toContain("addEventListener('skin'")
+    } finally {
+      abort.abort()
+      server.close()
+      if (before === undefined) delete process.env.COOKREW_HOME
+      else process.env.COOKREW_HOME = before
+    }
+  }, 20_000)
 })

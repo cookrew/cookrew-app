@@ -667,6 +667,10 @@ document.addEventListener('change', async (ev) => {
 function connect() {
   const es = new EventSource(`${api}/stream`)
   es.onopen = () => { $('live').textContent = 'Local · live'; $('live').className = 'live on' }
+  // The account's skin changed in Cookrew: this page wears it at once, no reload (server.mjs · watchSkin).
+  es.addEventListener('skin', (m) => {
+    try { const skin = JSON.parse(m.data); if (typeof skin === 'string') document.documentElement.dataset.skin = skin } catch {}
+  })
   es.onmessage = (m) => {
     state = JSON.parse(m.data)
     if (!lastSeen && state.last) lastSeen = state.last.at
