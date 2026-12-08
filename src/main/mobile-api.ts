@@ -1,5 +1,6 @@
 import type { BrowserHandoff, HandBack } from "../shared/browser-handoff";
 import { readCardSignin, writeCardSignin, type CardSigninDeps } from "./card-signin";
+import { forwardLoopback, loopbackPortAllowed, readLoopbackRequest, LOOPBACK_BODY_MAX } from "./loopback-forward";
 import { HITL_BOOK_TYPES, parseHitlMarks, type BookRow, type HitlMark } from "../shared/hitl-book";
 import { blockAsPaste, createEnterPacing } from "./enter-pacing";
 import { answerMenuRequest, parseMenuRequest } from "./menu-answer";
@@ -2081,6 +2082,20 @@ export async function handleMobileApi(
     let cardId: string;
     try { cardId = decodeURIComponent(handbackMatch[1]); } catch { respondJson(response, 400, { error: "bad card" }); return true; }
     respondJson(response, 200, { ok: deps.handoffs.finish(cardId, outcome, fromAnotherDevice(request) ? "phone" : "console") });
+    return true;
+  }
+  // This Mac's loopback pages, for the owner's phone app (loopback-forward.ts, mobile/loopback.go).
+  const loopMatch = p.match(/^\/api\/loopback\/(\d{2,5})$/);
+  if (loopMatch && method === "POST") {
+    if (!ownerPairing) return respondJson(response, 403, { error: "owner-only" }), true;
+    if (cameOverRelayLine(request)) return respondJson(response, 403, { error: "sealed-only" }), true;
+    const port = Number(loopMatch[1]);
+    // Never the phone API's own port: the phone's pairing would walk in a second time.
+    if (!loopbackPortAllowed(port, [request.socket.localPort ?? 0])) return respondJson(response, 403, { error: "bad_port" }), true;
+    const asked = readLoopbackRequest(await readJson<unknown>(request, Math.ceil(LOOPBACK_BODY_MAX * 1.4) + 64 * 1024).catch(() => null));
+    if (!asked) return respondJson(response, 400, { error: "bad_request" }), true;
+    const answer = await forwardLoopback(port, asked);
+    respondJson(response, "error" in answer ? answer.status : 200, answer);
     return true;
   }
   // A card's site cookies to the owner's phone app, and its sign-in back (card-signin.ts).

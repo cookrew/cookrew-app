@@ -591,6 +591,8 @@ export interface CookrewApi {
   cardSignin?: (cardId: string) => Promise<{ url: string; cookies: unknown[] }>;
   /** What the site held when the phone app's page closed: back to the card and the owner's sign-ins. */
   saveCardSignin?: (cardId: string, cookies: unknown[]) => Promise<{ saved?: number; reason?: string }>;
+  /** One request to the Mac's own 127.0.0.1:<port>, for the phone app (loopback-forward.ts); bodies in base64. */
+  loopbackFetch?: (port: number, request: { method: string; path: string; headers: [string, string][]; body?: string }) => Promise<{ status: number; headers: [string, string][]; body: string }>;
   /**
    * Stream a terminal's output. `onHello` (optional) fires once PER ATTACH,
    * before that attach's first byte, with the mirror's geometry: the replay

@@ -21,9 +21,11 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"net"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -50,7 +52,9 @@ var CardClosed = mygo.NewEvent[ClosedCard]("cookrew-card-closed")
 
 type openCard struct {
 	id, host, url string
-	view          *mygo.WebView
+	// The phone's own port of the page when it is its Mac's loopback (loopback.go); 0 otherwise.
+	phonePort int
+	view      *mygo.WebView
 }
 
 type app struct {
@@ -58,6 +62,8 @@ type app struct {
 	console *mygo.WebView
 	mu      sync.Mutex
 	card    *openCard
+	// loops serves this Mac's loopback pages on the phone (loopback.go).
+	loops *loopbacks
 }
 
 // Cards is the console's door to the native page (the only bound service;
@@ -84,6 +90,23 @@ func (c *Cards) Open(ctx context.Context, cardID, pageURL string, cookies []Site
 			mine = append(mine, sc)
 		}
 	}
+	// A page on the Mac's loopback (127.0.0.1:<port>) is served on the PHONE's loopback and
+	// every request goes to the Mac (loopback.go): the page keeps its origin, its paths and its cookies.
+	phonePort := 0
+	if host == "127.0.0.1" || host == "localhost" {
+		u, _ := url.Parse(pageURL)
+		if p, err := strconv.Atoi(u.Port()); err == nil && p >= 1024 && p <= 65535 && a.loops != nil {
+			if served, err := a.loops.serve(p); err == nil {
+				phonePort = served
+				u.Host = fmt.Sprintf("127.0.0.1:%d", served)
+				pageURL = u.String()
+				// The card's own secret, which only its page holds: the server answers it and no other.
+				mine = append(mine, SiteCookie{Name: loopCookie, Value: a.loops.currentSecret(), Domain: "127.0.0.1", Path: "/", HTTPOnly: true})
+			} else {
+				log.Printf("cookrew: card %s: loopback not served on the phone: %v", cardID, err)
+			}
+		}
+	}
 	if set, err := webcookies.Set(ctx, pageURL, mine); err != nil {
 		log.Printf("cookrew: card %s: %d of %d cookies set: %v", cardID, set, len(mine), err)
 	}
@@ -95,7 +118,7 @@ func (c *Cards) Open(ctx context.Context, cardID, pageURL string, cookies []Site
 		return err
 	}
 	a.mu.Lock()
-	a.card = &openCard{id: cardID, host: host, url: pageURL, view: view}
+	a.card = &openCard{id: cardID, host: host, url: pageURL, phonePort: phonePort, view: view}
 	a.mu.Unlock()
 	view.Page().OnDidNavigate(func(string) { a.win.Invalidate() })
 	a.win.Invalidate()
@@ -133,6 +156,9 @@ func (a *app) closeCard(tell bool) {
 		cookies = list
 	}
 	card.view.Destroy()
+	if card.phonePort != 0 && a.loops != nil {
+		a.loops.stop()
+	}
 	a.win.Invalidate()
 	if tell {
 		CardClosed.Broadcast(ClosedCard{CardID: card.id, Cookies: cookies})
@@ -172,6 +198,12 @@ func (a *app) view(c *ui.Context) {
 
 func main() {
 	a := &app{}
+	a.loops = newLoopbacks(askConsole(func() *mygo.Page {
+		if a.console == nil {
+			return nil
+		}
+		return a.console.Page()
+	}))
 	mygo.Bind(&Cards{a})
 	mygo.App.WhenReady(func() {
 		a.win = mygo.NewWindow(mygo.WindowOptions{Title: "Cookrew", Width: 420, Height: 860, Content: ui.View(a.view)})
