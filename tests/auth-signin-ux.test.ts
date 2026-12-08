@@ -203,6 +203,36 @@ describe('the native phone app collects its own sign-in (signin-ux 12-08)', () =
     expect(typeof collected.body.token).toBe('string')
   })
 
+  it('a provider sign-in runs in the phone browser that holds the request, never through cookrew-phone://, and the app collects it', async () => {
+    // The native app hands the whole page to the phone's browser (no web view of its own in the
+    // ceremony), so the provider answers that browser's page, and the end is the app's collect.
+    const { app, request, verifier } = await openFromApp(true)
+    const safari = new Client(split, 'phone-safari')
+    expect((await safari.page('POST', '/auth/api/claim', null, { request })).body.collect).toBe(true)
+    const started = await safari.page('POST', '/v2/oauth/github/start', request, {})
+    expect(started.status, started.text).toBe(201)
+    const consent = await fetch(String(started.body.authorizeUrl), { redirect: 'manual' })
+    const callback = new URL(consent.headers.get('location') ?? '')
+    const landed = await safari.call(callback.origin, 'GET', `${callback.pathname}${callback.search}`)
+    expect(landed.status).toBe(303)
+    expect(String(landed.headers.location)).toBe(`${split.A}/?request=${encodeURIComponent(request)}&continue=1`)
+    const asked = await safari.page('POST', '/auth/api/continue', request, {})
+    expect(asked.body.status).toBe('new')
+    // A new account here sets up its second step first (this registry requires one), in the same browser.
+    const made = await safari.page('POST', '/v2/oauth/claim', request, { ticket: asked.body.ticket, username: 'pocketocto' })
+    expect(made.body.error, made.text).toBe('second_step_setup')
+    const pending = String(made.body.pending)
+    const totp = await safari.page('POST', `/v2/sessions/${pending}/setup/totp`, request, {})
+    await safari.page('POST', `/v2/sessions/${pending}/setup/totp/confirm`, request, { code: codeNow(String(totp.body.secret)) })
+    const done = await safari.page('POST', `/v2/sessions/${pending}/setup/finish`, request, { saved: true })
+    expect(done.body.status, done.text).toBe('authorized')
+    // The browser is sent back to the app, carrying nothing.
+    expect(done.body.handoff).toEqual({ kind: 'collect' })
+    const collected = await app.call(split.API, 'POST', '/v2/auth/token', { request, verifier })
+    expect(collected.status, collected.text).toBe(201)
+    expect(collected.body.username).toBe('pocketocto')
+  })
+
   it('a console request that did not ask to collect cannot be collected', async () => {
     const { app, request, verifier } = await openFromApp(false)
     expect((await app.call(split.API, 'POST', '/v2/auth/token', { request, verifier })).status).toBe(401)
