@@ -72,6 +72,19 @@ function authenticatorRow(active: boolean): string {
     : `<li id="me-totp-row"><span class="chip">Factor</span><span><b>Authenticator app</b><br><span class="meta" id="me-totp-note">${TOTP_ADD_NOTE}</span></span><button class="btn sm" data-add-totp>Add</button></li>`
 }
 
+/**
+ * ONE PASSKEY LIST (QA 12-08): the keys the account holds, then one row to add a
+ * key. With a key already listed, the row says "another" rather than offering
+ * "Passkey (Touch ID / Face ID)" as if the account had none.
+ */
+function addPasskeyRow(has: boolean): string {
+  const title = has ? 'Add another passkey' : 'Passkey (Touch ID / Face ID)'
+  const note = has
+    ? 'Another device, another browser, or a security key: each one is a way in on its own.'
+    : 'Recommended. It lives on this device and cannot be typed by anyone else.'
+  return `<li><span class="chip">Passkey</span><span><b>${title}</b><br><span class="meta" data-passkey-note>${note}</span></span><button class="btn sm" data-add-passkey>Add</button></li>`
+}
+
 /** What phase 4 knows about an account, for the Security rows. */
 export interface FactorSummary {
   passkeys: readonly { id: string; name: string; addedAt: number }[]
@@ -144,6 +157,12 @@ export function mePage(
     .map((d) => deviceRow(d, d.id === currentDeviceId))
     .join('')
   const codes = account.recovery.length
+  /**
+   * "NO WAY BACK IN" ONLY WHEN IT IS TRUE (QA 12-08): one device left, and nothing else
+   * that signs the account in on a new one — no passkey, no authenticator, no codes.
+   * Said to an account holding a password, a passkey and eight codes, it was a false alarm.
+   */
+  const noWayBack = devices.length <= 1 && factors.passkeys.length === 0 && !factors.totp && codes === 0
   return page(
     {
       title: `@${account.username} — Cookrew`,
@@ -182,7 +201,7 @@ ${standalone.console === null ? '' : `<p class="row"><a class="btn sm" href="${e
 
 
 <h2 style="margin-top:30px" id="me-devices-heading">Devices</h2>
-<p class="meta">Every device attached to @${esc(account.username)}. ${esc(meCopy('d12.revoke', { device: 'device' }))} ${esc(meCopy('d12.last-device', { handle: account.username }))}</p>
+<p class="meta">Every device attached to @${esc(account.username)}. ${esc(meCopy('d12.revoke', { device: 'device' }))}${noWayBack ? ` ${esc(meCopy('d12.last-device', { handle: account.username }))}` : ''}</p>
 <ul class="doors me-list" id="me-devices">${devices}</ul>
 <!-- W5 · the two ADD buttons. Both mint the same join code; the words differ
      because what a person is holding differs, and "add a phone" is the
@@ -195,7 +214,7 @@ ${standalone.console === null ? '' : `<p class="row"><a class="btn sm" href="${e
 <ul class="doors me-list" id="me-security">
 ${account.passwordless === true ? FIRST_PASSWORD_ROW : PASSWORD_ROW}
 ${passkeyRows(factors.passkeys)}
-<li><span class="chip">Factor</span><span><b>Passkey (Touch ID / Face ID)</b><br><span class="meta" data-passkey-note>Recommended. It lives on this device and cannot be typed by anyone else.</span></span><button class="btn sm" data-add-passkey>Add</button></li>
+${addPasskeyRow(factors.passkeys.length > 0)}
 ${authenticatorRow(factors.totp)}
 <li><span class="chip">Rescue</span><span><b>Recovery codes</b><br><span class="meta" id="me-codes-note">${codes === 0 ? 'None saved. Each code opens the account once.' : `${codes} unused. Showing a new set replaces them.`}</span></span><button class="btn sm" data-recovery>Show</button></li>
 </ul>

@@ -754,7 +754,8 @@ h1{letter-spacing:-.01em;line-height:1.08}h2{font-weight:600}
 .btn:hover{background:var(--amber-soft);border-color:var(--ink)}
 .btn.primary{background:var(--amber);border-color:transparent;color:#1d1a16}.btn.primary:hover{border-color:var(--ink)}
 .btn.sm{font-size:10px;border-radius:6px;padding:4px 9px}.btn.lg{font-size:12px;padding:11px 16px;border-radius:9px}
-.btn.danger{background:var(--ink);border-color:var(--ink);color:var(--cream)}
+/* A destructive action reads as one in both schemes: rose ink on the button's own paper, never ink-on-ink (QA 12-08). */
+.btn.danger,.btn.sm.danger{background:var(--cream-hi);border-color:var(--rose);color:var(--rose)}.btn.danger:hover{background:var(--rose);border-color:var(--rose);color:var(--on-seal)}
 .btn:focus-visible,.star:focus-visible,a:focus-visible{outline:2px solid var(--seal);outline-offset:2px}
 .led{border:none;box-shadow:none;width:9px;height:9px}.led.busy{background:var(--amber);box-shadow:none}
 .kicker{font:600 10.5px var(--font-mono);letter-spacing:.16em;color:var(--ink-soft)}
