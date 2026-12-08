@@ -10,7 +10,8 @@
       "NSAppTransportSecurity": {
         "NSAllowsLocalNetworking": true
       }
-    }
+    },
+    "team": "NT8ZMJPJMR"
   },
   "android": {
     "minSdk": 26,
