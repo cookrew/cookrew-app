@@ -93,6 +93,9 @@ type SessionDeps struct {
 	Now           func() time.Time
 	Random        func([]byte)
 	AfterFunc     func(d time.Duration, f func()) (stop func() bool)
+	// AppBack asks the auth host to send the code back by the app's scheme
+	// (cookrew://console-auth): the native phone app, whose page is not in a browser.
+	AppBack bool
 }
 
 // Session is the console's session.

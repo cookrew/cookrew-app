@@ -25,6 +25,8 @@ type Platform struct {
 	Now    func() time.Time
 	// RetryEvery shortens the sealed carrier's waits (tests).
 	RetryEvery time.Duration
+	// AppBack: the code comes back by the app's scheme, not to a page (SessionDeps.AppBack).
+	AppBack bool
 }
 
 // Console is the page's parts.
@@ -69,7 +71,7 @@ func New(p Platform) *Console {
 			c.mu.Unlock()
 			return p.Devices.Clear()
 		},
-		Kept: p.Kept, Pending: p.Pending, Navigate: p.Navigate, Now: p.Now,
+		Kept: p.Kept, Pending: p.Pending, Navigate: p.Navigate, Now: p.Now, AppBack: p.AppBack,
 	})
 	signedIn := func() bool { return c.Session.Get().Status == StatusIn }
 	c.Relay = &Relay{APIOrigin: p.Config.APIOrigin, Session: c.Session.Token, Refused: c.Session.Refused, Kept: p.Kept, Client: p.Client, RetryEvery: p.RetryEvery}

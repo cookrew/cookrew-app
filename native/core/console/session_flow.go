@@ -94,6 +94,9 @@ func (s *Session) start(ctx context.Context, intent, returnTo string) StartResul
 	if intent == "grant" || intent == "create" {
 		body["intent"] = intent
 	}
+	if s.d.AppBack {
+		body["back"] = map[string]bool{"scheme": true}
+	}
 	var headers map[string]string
 	if session != "" {
 		headers = bearer(session)

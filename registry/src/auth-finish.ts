@@ -1,4 +1,4 @@
-import { OAUTH_LOOPBACK_PATH, OAUTH_SCHEME_HOST } from '../../src/shared/oauth'
+import { CONSOLE_APP_SCHEME_HOST, OAUTH_LOOPBACK_PATH, OAUTH_SCHEME_HOST } from '../../src/shared/oauth'
 import { AUTH_CODE_TTL_MS, AUTH_REQUEST_TTL_MS, type AuthHandoff } from '../../src/shared/auth-site'
 import type { AuthRequest, AuthResult } from './auth-requests'
 import type { ProviderProof } from './v2-oauth-providers'
@@ -63,6 +63,9 @@ export function handoffFor(v2: V2Identity, request: AuthRequest, outcome: { code
   // code with the verifier only it holds (POST /v2/auth/token).
   if (request.client === 'console') {
     const params = new URLSearchParams({ ...outcome, state: request.clientState ?? '' })
+    if (request.back?.scheme === true) {
+      return { kind: 'app', url: `cookrew://${CONSOLE_APP_SCHEME_HOST}#${params.toString()}`, fallback: null }
+    }
     return { kind: 'web', url: `${v2.consoleOrigin ?? productOrigin(v2)}/auth/complete?${params.toString()}` }
   }
   const params = new URLSearchParams({ ...outcome, state: request.clientState ?? '' }).toString()

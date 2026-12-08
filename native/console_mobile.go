@@ -4,6 +4,7 @@ package main
 
 import (
 	"encoding/json"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -34,13 +35,21 @@ func consoleShell() *app.ConsoleApp {
 		// The key is the app's own file, sealed by the system's protection; no passkey here:
 		// the ladder offers the device approval and the authenticator, and a passkey is used
 		// in the phone's browser (the app hands that address over and comes back).
-		Devices: fileDevices{file: dataFile("device-v2.json")},
+		Devices: &fileDevices{file: dataFile("device-v2.json")},
 		// The phone's own user agent, plus the mark the auth page knows (src/shared/oauth.ts ·
 		// PHONE_APP_MARK): the request is named 'Console on iPhone' and its answer points back at
 		// the app, not at a browser page.
 		UserAgent: phoneAgent(),
 		Navigate:  func(u string) { _ = mygo.Shell.OpenExternal(u) },
 		Router:    router,
+		// The code comes back to THIS app (cookrew://console-auth), which holds the verifier:
+		// the phone's browser answered the request, and a page there could not spend it.
+		AppBack: true,
+	})
+	mygo.App.OnOpenURL(func(raw string) {
+		if back, ok := consoleAuthBack(raw); ok {
+			go c.Runtime.Returned(c.Ctx(), back)
+		}
 	})
 	// Back from the phone's browser: the request was answered there, so the session asks
 	// again — the console's own routine after a tab comes back (console-session.ts), and
@@ -135,7 +144,7 @@ type fileDevices struct {
 	file string
 }
 
-func (d fileDevices) Load() (console.Device, error) {
+func (d *fileDevices) Load() (console.Device, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	raw, err := os.ReadFile(d.file)
@@ -145,7 +154,7 @@ func (d fileDevices) Load() (console.Device, error) {
 	return console.KeyDeviceFromJSON(raw)
 }
 
-func (d fileDevices) Mint(kind, name string) (console.Device, error) {
+func (d *fileDevices) Mint(kind, name string) (console.Device, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if raw, err := os.ReadFile(d.file); err == nil {
@@ -171,7 +180,7 @@ func (d fileDevices) Mint(kind, name string) (console.Device, error) {
 	return dev, nil
 }
 
-func (d fileDevices) Clear() error {
+func (d *fileDevices) Clear() error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	return os.Remove(d.file)
@@ -184,4 +193,18 @@ func phoneAgent() string {
 		return "Mozilla/5.0 (Linux; Android 15; SM-S928B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36 CookrewPhone/1"
 	}
 	return "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 CookrewPhone/1"
+}
+
+// consoleAuthBack reads cookrew://console-auth#code=…&state=… as the console's
+// /auth/complete route; anything else is not the way back.
+func consoleAuthBack(raw string) (console.Route, bool) {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "cookrew" || u.Host != "console-auth" {
+		return console.Route{}, false
+	}
+	fields := u.Fragment
+	if fields == "" {
+		fields = u.RawQuery
+	}
+	return console.ParseRoute("/auth/complete", "?"+fields), true
 }

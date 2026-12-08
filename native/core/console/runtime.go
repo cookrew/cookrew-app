@@ -427,6 +427,24 @@ func (r *Runtime) Boot(ctx context.Context) {
 	first := r.d.Router.Get()
 	r.d.Session.Boot(ctx)
 	if first.Kind == "auth-complete" {
+		r.complete(ctx, first)
+	}
+	r.boot()
+}
+
+// Returned is a round trip that came back to a page already running: the native
+// app opened by its link (cookrew://console-auth), where Boot has long passed.
+func (r *Runtime) Returned(ctx context.Context, back Route) {
+	if back.Kind != "auth-complete" {
+		return
+	}
+	r.complete(ctx, back)
+	r.evaluate()
+}
+
+// complete spends the code that came back and goes where the sign-in was going.
+func (r *Runtime) complete(ctx context.Context, first Route) {
+	{
 		done := r.d.Session.Complete(ctx, BackOf(first))
 		if done.OK && done.Grant != nil {
 			r.d.Gate.Took(ctx, *done.Grant)
@@ -447,6 +465,10 @@ func (r *Runtime) Boot(ctx context.Context) {
 		}
 		r.d.Router.Go(ParseRoute(path, search))
 	}
+}
+
+// boot is Boot's rest: listening, and the first decision.
+func (r *Runtime) boot() {
 	r.mu.Lock()
 	r.booted = true
 	fns := make([]func(), 0, len(r.listeners))
