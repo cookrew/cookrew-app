@@ -1022,6 +1022,22 @@ export class V2Accounts {
    * spent on it. The same rules `attachDevice` applies, asked early and
    * changing nothing.
    */
+  /**
+   * IS THIS DEVICE ALREADY ANOTHER ACCOUNT'S (signin-ux 12-08)? A browser keeps one
+   * key, so one that signed in (or began an account) as @a could never sign in as
+   * @b, and was told only that it "did not say what it is". Asked first, so the
+   * refusal can say what is really in the way.
+   */
+  deviceHeldElsewhere(username: string, input: unknown): boolean {
+    const device = this.readDevice(input)
+    if (device === null) return false
+    const owner = this.ownerOfDevice(device.id)
+    if (owner === null || owner === (this.get(username)?.username ?? username)) return false
+    // Only the device itself, by its own key: an id copied with another key stays a plain bad_device.
+    const held = this.get(owner)?.devices.find((d) => d.id === device.id)
+    return held !== undefined && sameKey(held.jwk, device.jwk)
+  }
+
   mayAttach(username: string, input: unknown): boolean {
     const account = this.get(username)
     if (!account) return false

@@ -156,6 +156,10 @@ export function afterFirstFactor(
    * now means a rung is never climbed — and a recovery code never burned —
    * for a device that could not have been attached at the end of it.
    */
+  if (device !== null && v2.accounts.deviceHeldElsewhere(account.username, rawDevice)) {
+    refuseFactor(response, 409, 'device_elsewhere')
+    return
+  }
   if (device === null || !v2.accounts.mayAttach(account.username, rawDevice)) {
     refuse(response, 400, 'bad_device')
     return

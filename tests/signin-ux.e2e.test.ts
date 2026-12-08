@@ -540,6 +540,53 @@ suite('the sign-in page, case by case', () => {
     await maker.close()
   }, 90_000)
 
+  it('C28 one browser, several accounts: sign out then sign in as another; a key left with an abandoned account gets a fresh one', async () => {
+    await site.close()
+    site = await bootAuthSite({ secondStep: 'required', domain: 'cookrew.localhost', split: true })
+    const a = await account({ totp: true, signedIn: false })
+    const b = await account({ totp: true, signedIn: false })
+    // A third account for the last sign-in: a code is good once per thirty seconds.
+    const c = await account({ totp: true, signedIn: false })
+    const tab = await device('desktop')
+    const signInAs = async (who: { username: string; secret: string }, label: string): Promise<void> => {
+      await tab.until(`location.pathname === '/' && document.querySelector('input[name=password]')`, `the sign-in page (${label})`, 20_000)
+      await password(tab, who.username)
+      await tab.until(`document.querySelector('input.code')`, `the code (${label})`)
+      await tab.type(code(who.secret))
+      await tab.until(`location.pathname === '/account' && document.body.innerText.includes('@${who.username}')`, `back on /account as @${who.username}`, 20_000)
+    }
+    // 1. @a, then Sign out, then @b: the same browser, straight through.
+    await tab.goto(`${site.A}/account`)
+    await tab.click('.btn.primary', /sign in/i)
+    await signInAs(a, 'first account')
+    await tab.click('[data-signout]')
+    await tab.until(`!document.body.innerText.includes('@${a.username}')`, 'signed out')
+    await tab.goto(`${site.A}/account`)
+    await tab.click('.btn.primary', /sign in/i)
+    await signInAs(b, 'second account after sign-out')
+    await shot(tab, 'c28-second-account')
+    // 2. An account begun and abandoned keeps this browser's key: the page offers a fresh one.
+    await tab.click('[data-signout]')
+    await tab.until(`!document.body.innerText.includes('@${b.username}')`, 'signed out again')
+    await tab.goto(`${site.A}/account`)
+    await tab.click('button, a', /create account/i)
+    await tab.until(`document.querySelectorAll('input[type=password]').length === 2`, 'the create form')
+    await tab.click('input[name=username]')
+    await tab.type(`walkab${++minted}`)
+    await tab.evaluate(`(() => { for (const f of document.querySelectorAll('input[type=password]')) f.value = ${JSON.stringify(PASSWORD)} })()`)
+    await tab.click('button[type=submit]', /Create account/i)
+    await seen(tab, 'Add a second step', 'the abandoned set-up')
+    await tab.goto(`${site.A}/account`)
+    await tab.click('.btn.primary', /sign in/i)
+    await tab.until(`document.querySelector('input[name=password]')`, 'the sign-in page')
+    await password(tab, c.username)
+    await seen(tab, 'This browser is linked to another account.', 'said as that, not "did not say what it is"')
+    await shot(tab, 'c28-linked-elsewhere')
+    await tab.click('button', /fresh key/i)
+    await signInAs(c, 'after a fresh key')
+    await tab.close()
+  }, 120_000)
+
   it('C1 authenticator on a new desktop: every way is named, a wrong code is cleared, the right one signs in', async () => {
     const owner = await account({ totp: true, codes: true })
     const tab = await device('desktop')

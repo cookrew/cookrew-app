@@ -141,3 +141,18 @@ describe('an account with no second step, on a device it has never seen', () => 
     expect(first.body.error).toBe('second_step_elsewhere')
   })
 })
+
+describe('one device, two accounts', () => {
+  it('a device already on another account is refused as that, not as a malformed device', async () => {
+    const first = await account({ totp: true })
+    const second = await account({ totp: true })
+    // The first account's Mac opens a sign-in for the second.
+    const app = new Client(site, 'mac-app')
+    const opened = await openDesktop(site, app, first.mac)
+    const browser = new Client(site, 'mac-browser')
+    await browser.page('POST', '/auth/api/claim', null, { request: opened.request })
+    const tried = await browser.page('POST', '/v2/sessions', opened.request, { username: second.username, password: PASSWORD })
+    expect(tried.status).toBe(409)
+    expect(tried.body.error).toBe('device_elsewhere')
+  })
+})

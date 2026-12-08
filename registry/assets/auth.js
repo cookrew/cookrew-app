@@ -180,6 +180,7 @@
     if (out.status < 300 && b.status === 'ready') return setEnrol(b.enrol), first()
     if (out.status === 401 && b.error === 'second_factor') return ladder(b)
     if (out.status === 403 && b.error === 'second_step_setup' && b.pending) return (climbing = true), setupChoose(b)
+    if (out.status === 409 && b.error === 'device_elsewhere') return deviceElsewhere()
     if (out.status === 403 && b.error === 'password_change_required') return locked()
     if (out.status === 403 && (b.error === 'second_step_elsewhere' || b.error === 'no_factor')) return noSecondStep()
     // A step that ended inside a sign-in that has not: the step, not the sign-in, starts again.
@@ -593,6 +594,28 @@
       canPasskey() ? button('Sign in with a passkey', 'primary', () => passkeyScreen(null), 'key') : null,
       h('p', { class: 'warn' }, 'To unlock it, change the password on the device where “Not me” was pressed: Cookrew → Account & security → Password.'),
       links(link('Back to sign in', () => signIn()), notNow())
+    ])
+  }
+
+  /**
+   * THIS BROWSER'S KEY IS ANOTHER ACCOUNT'S (QA 12-08): a browser that once signed in
+   * (or began an account) as someone else. One tap goes back to the page that
+   * asked, which makes a fresh key and opens the sign-in again (site.js · #cr-fresh-key).
+   */
+  function deviceElsewhere() {
+    climbing = false
+    const web = summary.client === 'web' || summary.client === 'console'
+    const fresh = button('Use a fresh key for this browser', 'primary', async () => {
+      const out = await call('POST', '/auth/api/cancel', {})
+      const way = (out.body && out.body.handoff) || {}
+      if (safe(way.url)) return location.replace(`${way.url.split('#')[0]}#cr-fresh-key`)
+      return signIn('That could not start again here. Reload the page you came from.')
+    })
+    screen([
+      badge('key', true),
+      ...head(null, web ? 'This browser is linked to another account.' : 'This device is linked to another account.', web ? 'A browser holds one Cookrew account at a time. Give it a fresh key and sign in again; the other account keeps its own devices.' : 'Sign out of Cookrew on this device first, then sign in as this account.'),
+      web ? fresh : null,
+      links(link('Use a different account', () => signIn('', true)), notNow())
     ])
   }
 
