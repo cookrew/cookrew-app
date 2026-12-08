@@ -126,6 +126,11 @@ describe('the page an agent drives', () => {
     expect(page).toContain('id="pt-${cell}"')
     expect(page).toContain('id="stone-${m.cell}"')
   })
+  it('never shows a hidden part: the online lobby stays off a local table (seen on the desktop 12-08)', () => {
+    for (const file of ['note-site/five.html', 'note-site/swarm.html']) expect(readFileSync(file, 'utf8'), file).toContain('[hidden]{display:none!important}')
+    expect(page).toContain('<section class="lobby" id="lobby" hidden>')
+  })
+
   it('keeps the text readings off-screen, never display:none', () => {
     expect(page).toMatch(/\.ax-state\{position:absolute;left:-9999px/)
     expect(page).toContain('<pre id="board" class="ax-state"')

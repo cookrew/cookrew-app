@@ -15,6 +15,8 @@
 :root{--bg:#05060d;--panel:rgba(16,19,36,.72);--line:rgba(140,160,255,.14);--ink:#eef1ff;--soft:#a9b1d6;--dim:#6b7398;
   --hot:#ff4d6d;--cyan:#22d3ee;--mono:ui-monospace,'SF Mono',Menlo,monospace;--sans:Inter,-apple-system,system-ui,sans-serif}
 *{box-sizing:border-box}
+/* A hidden element stays hidden whatever its class sets display to (the online lobby on a local table, 12-08). */
+[hidden]{display:none!important}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 var(--sans)}
 body{min-height:100vh;background:
   radial-gradient(1200px 600px at 10% -10%,rgba(139,92,246,.22),transparent 60%),
