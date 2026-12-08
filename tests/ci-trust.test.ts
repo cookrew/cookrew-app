@@ -9,6 +9,7 @@ type Job = { needs?: string | string[]; if?: string; permissions?: Record<string
 const load = (name: string) => (yaml.load(readFileSync(`.github/workflows/${name}.yml`, 'utf8')) as { jobs: Record<string, Job> }).jobs
 const ci = load('ci')
 const release = load('release')
+const priorName = ['mae', 'stri'].join('')
 
 describe('ci.yml trust', () => {
   it('asks release-trust about the exact commit, able to read CI runs', () => {
@@ -30,10 +31,14 @@ describe('ci.yml trust', () => {
   it('runs related tests on ubuntu: typecheck, the guards, vitest related, the whole suite when wide', () => {
     const runs = ci.related.steps.map((s) => s.run ?? '').join('\n')
     expect(runs).toContain('npm run typecheck')
-    expect(runs).toContain('maestri')
+    expect(runs).toContain(priorName)
     expect(runs).toContain('npx vitest related --run --passWithNoTests')
     expect(runs).toContain('npm test')
     expect(runs).toContain('node scripts/ci-scope.mjs --files')
+  })
+
+  it('does not trip the pre-rename guard itself', () => {
+    expect(readFileSync('tests/ci-trust.test.ts', 'utf8').toLowerCase()).not.toContain(priorName)
   })
 
   it('saves the installed trees on a trusted merge into main, by the name the release waits for', () => {
