@@ -215,7 +215,7 @@
     , 'copy')
     const wait = h('p', { class: 'wait' }, app ? `Waiting for your passkey in ${app.name}…` : 'Waiting for your passkey…')
     const live = ui.screen([
-      ...ui.head('One more step', app ? `Use your passkey in ${app.name}.` : 'Use your passkey in another browser.', app ? `${app.name} opens. Touch your passkey there, then come back: this page finishes signing you in by itself.` : 'Open this link in a browser that has your passkey, touch it there, then come back: this page finishes by itself.'),
+      ...ui.head('One more step', app ? `Use your passkey in ${app.name}.` : 'Use your passkey in another browser.', app ? `${cap(app.name)} opens. Touch your passkey there, then come back: this page finishes signing you in by itself.` : 'Open this link in a browser that has your passkey, touch it there, then come back: this page finishes by itself.'),
       app ? ui.button(`Open ${app.name}`, 'primary', open, 'key') : null,
       copy,
       wait,
@@ -242,6 +242,8 @@
     return undefined
   }
 
+  /** A name at the start of a sentence: "your browser" → "Your browser" (QA 12-08). */
+  const cap = (text) => text.charAt(0).toUpperCase() + text.slice(1)
   const WAIT_KEY = 'cookrew-auth-elsewhere'
   const clearWait = () => {
     try {
@@ -298,7 +300,16 @@
     history.replaceState(null, '', '/continue')
     const { said, say } = ui.sayer()
     const done = (o) => {
-      ui.screen([ui.badge('check'), ...ui.head(null, 'Done. Go back.', `Return to the browser you were signing in on${o.device ? ` (${o.device})` : ''}: it finishes signing @${o.username} in by itself. You can close this tab.`)])
+      // The sign-in waits in the Cookrew phone app: one tap back to it (QA 12-08); it finishes there by itself.
+      if (o.app) {
+        return ui.screen([
+          ui.badge('check'),
+          ...ui.head(null, 'You’re signed in on Cookrew.', `Your passkey confirmed it. Go back to the Cookrew app: it finishes signing @${o.username} in by itself.`),
+          h('a', { class: 'btn primary', href: 'cookrew-phone://oauth' }, 'Return to the Cookrew app'),
+          h('p', { class: 'note' }, 'You can close this tab.')
+        ])
+      }
+      ui.screen([ui.badge('check'), ...ui.head(null, 'Done. Go back.', `Go back to where you were signing in${o.device ? ` (“${o.device}”)` : ''}: it finishes signing @${o.username} in by itself. You can close this tab.`)])
       setTimeout(() => window.close(), 1500)
     }
     const gone = () =>

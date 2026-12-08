@@ -18,7 +18,7 @@ import { factorSentence } from './v2-factor-copy'
 import { FACTOR_ORDER, type Factor, type Pending } from './v2-pending'
 import { verifyAssertion } from './v2-passkeys'
 import type { V2Context, V2Identity } from './v2-routes'
-import type { ProviderId } from '../../src/shared/oauth'
+import { PHONE_APP_MARK, type ProviderId } from '../../src/shared/oauth'
 
 /**
  * IDENTITY v2, PHASE 4 — THE SIGN-IN LADDER.
@@ -548,7 +548,8 @@ function openElsewhere(ctx: V2Context, id: string): void {
     refuseFactor(ctx.response, 410, 'expired')
     return
   }
-  const token = ctx.v2.factors.pending.openElsewhere(id)
+  const agent = ctx.request.headers['user-agent']
+  const token = ctx.v2.factors.pending.openElsewhere(id, typeof agent === 'string' && agent.includes(PHONE_APP_MARK))
   if (token === null) {
     refuseFactor(ctx.response, 400, 'not_offered')
     return
@@ -573,7 +574,9 @@ export async function elsewhereOptions(ctx: V2Context): Promise<void> {
   json(ctx.response, 200, {
     ...assertionOptions(ctx, `elsewhere|${pending.id}`, keys.map((k) => ({ id: k.credentialId }))),
     username: pending.username,
-    device: pending.deviceName
+    device: pending.deviceName,
+    // The sign-in waits in the Cookrew phone app: the last screen here leads back to it.
+    ...(pending.elsewhere?.app === true ? { app: true } : {})
   })
 }
 

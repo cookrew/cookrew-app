@@ -508,6 +508,38 @@ suite('the sign-in page, case by case', () => {
     await tab.close()
   }, 60_000)
 
+  it('C27 the phone app hands the passkey to Chrome and is led back: "Your browser opens", "Return to the Cookrew app"', async () => {
+    const maker = await device('desktop', { passkeys: 'virtual' })
+    const username = await passkeyAccount(maker, 'walkha')
+    const app = await device('app')
+    // The app takes the hand-over link and opens it in the phone's browser (mobile/handover.go): its web view stays.
+    let handed = ''
+    await app.cdp.send('Fetch.enable', { patterns: [{ urlPattern: '*/continue?t=*', requestStage: 'Request' }] })
+    app.cdp.on('Fetch.requestPaused', ((event: { requestId: string; request: { url: string } }) => {
+      handed = event.request.url
+      void app.cdp.send('Fetch.fulfillRequest', { requestId: event.requestId, responseCode: 204, responseHeaders: [], body: '' })
+    }) as never)
+    await open(app)
+    await password(app, username)
+    await app.click('button.rung', 'Use your passkey in your browser')
+    await seen(app, 'Your browser opens.', 'capitalised at the start of the sentence')
+    await shot(app, 'c27-app-waiting')
+    await app.until(`true`, 'the page')
+    for (let i = 0; i < 50 && handed === ''; i += 1) await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(handed).toContain('/continue?t=')
+    // The phone's browser: the passkey answers there.
+    await maker.goto(handed)
+    await maker.until(`[...document.querySelectorAll('#screen button')].some((b) => /This is me/i.test(b.textContent))`, 'the confirm button')
+    await maker.evaluate(`[...document.querySelectorAll('#screen button')].find((b) => /This is me/i.test(b.textContent)).click()`)
+    await seen(maker, 'You’re signed in on Cookrew.', 'the way back named as the app')
+    expect(await maker.evaluate<string>(`[...document.querySelectorAll('#screen a.btn')].map((a) => a.textContent + ' ' + a.getAttribute('href')).join()`)).toBe('Return to the Cookrew app cookrew-phone://oauth')
+    await shot(maker, 'c27-browser-done')
+    // And the app's own page finishes by itself.
+    await seen(app, 'Opening Cookrew', 'the app signed in')
+    await app.close()
+    await maker.close()
+  }, 90_000)
+
   it('C1 authenticator on a new desktop: every way is named, a wrong code is cleared, the right one signs in', async () => {
     const owner = await account({ totp: true, codes: true })
     const tab = await device('desktop')
