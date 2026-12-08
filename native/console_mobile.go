@@ -33,10 +33,21 @@ func consoleShell() *app.ConsoleApp {
 		// The key is the app's own file, sealed by the system's protection; no passkey here:
 		// the ladder offers the device approval and the authenticator, and a passkey is used
 		// in the phone's browser (the app hands that address over and comes back).
-		Devices:   fileDevices{file: dataFile("device.json")},
-		UserAgent: "CookrewPhone/1",
+		Devices: fileDevices{file: dataFile("device-v2.json")},
+		// The phone's own user agent, plus the mark the auth page knows (src/shared/oauth.ts ·
+		// PHONE_APP_MARK): the request is named 'Console on iPhone' and its answer points back at
+		// the app, not at a browser page.
+		UserAgent: phoneAgent(),
 		Navigate:  func(u string) { _ = mygo.Shell.OpenExternal(u) },
 		Router:    router,
+	})
+	// Back from the phone's browser: the request was answered there, so the session asks
+	// again — the console's own routine after a tab comes back (console-session.ts), and
+	// the one the wasm page runs on visibilitychange.
+	mygo.App.OnActivate(func(hasVisibleWindows bool) {
+		if hasVisibleWindows {
+			go c.Session.Fresh(c.Ctx())
+		}
 	})
 	return app.NewConsoleApp(c)
 }
@@ -163,4 +174,9 @@ func (d fileDevices) Clear() error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	return os.Remove(d.file)
+}
+
+// phoneAgent is a phone's user agent with the app's mark at its end.
+func phoneAgent() string {
+	return "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 CookrewPhone/1"
 }
