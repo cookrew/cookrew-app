@@ -21,6 +21,10 @@ import (
 // the whole app (a Store) reaching that machine through the relay.
 type ConsoleApp struct {
 	C *console.Console
+	// Native shows a machine's browser cards in this device's own web view,
+	// signed in with the Mac's cookies (a phone: native_pages_phone.go); nil in
+	// a browser, whose cards stay on the cast.
+	Native NativePages
 
 	ctx    context.Context
 	update Updater
@@ -283,7 +287,7 @@ func (a *ConsoleApp) enter(id string) {
 	client := api.NewConsole(func() string { return a.C.MachineToken(id) })
 	client.HTTP = &http.Client{Transport: keyWatch{a.C.Relay, func() { a.C.Runtime.KeyRefused(id) }}}
 	client.Enter(api.Scope{Base: a.C.Relay.Base(id)})
-	st := &Store{SchemeAuto: true, OpenMachine: func(other string) { a.C.Runtime.Open(other, "", "", "") }}
+	st := &Store{SchemeAuto: true, Native: a.Native, OpenMachine: func(other string) { a.C.Runtime.Open(other, "", "", "") }}
 	// Its path badge: a machine here is reached through the relay (path-link.ts · relayed), and named.
 	st.PathRelayed, st.PathMachines = true, true
 	for _, m := range a.C.Devices.Get().Machines {

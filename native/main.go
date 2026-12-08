@@ -127,7 +127,12 @@ func main() {
 		startDebug(getWin, store)
 		if shell != nil {
 			// The console: the account's machines, and each machine through the relay (console-main.tsx).
-			getWin().Update(func() { shell.Run(ctx, func(fn func()) { getWin().Update(fn) }) })
+			// On a phone its cards' real pages open in the phone's web view (native_pages_phone.go).
+			native := nativePages(ctx, getWin)
+			getWin().Update(func() {
+				shell.Native = native
+				shell.Run(ctx, func(fn func()) { getWin().Update(fn) })
+			})
 			return
 		}
 		if err != nil {

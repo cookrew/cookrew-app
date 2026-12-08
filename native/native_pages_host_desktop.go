@@ -1,0 +1,14 @@
+//go:build !js && !android && !ios
+
+package main
+
+import "github.com/egoist/mygo"
+
+// cardKeep: a desktop keeps several cards' pages alive, each in its own session.
+const cardKeep = nativeKeep
+
+// cardHost is the window a card's web view is made in: a session of its own per card.
+func cardHost(w *mygo.Window) nativeHost { return mygoHost{w} }
+
+// cardShows: a desktop's web view shows every page nativeURL lets through.
+func cardShows(string) bool { return true }

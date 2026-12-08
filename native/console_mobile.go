@@ -28,7 +28,7 @@ import (
  */
 func consoleShell() *app.ConsoleApp {
 	kept, pending := mobileKV("kept"), mobileKV("pending")
-	router := console.NewMemRouter(console.ParseRoute("/", ""))
+	router := console.NewMemRouter(startRoute())
 	c := console.New(console.Platform{
 		Config: phoneConfig(),
 		Kept:   kept, Pending: pending,
@@ -238,6 +238,18 @@ func loopbackOrigin(raw string) string {
 		return origin
 	}
 	return ""
+}
+
+// startRoute is where the app opens: the devices, or for a test run against a loopback
+// registry (the headless simulator, which nothing can tap) the console address in
+// COOKREW_START_ROUTE, e.g. /d/<machine>/w/<workspace>?side=items&item=<card>.
+func startRoute() console.Route {
+	at := os.Getenv("COOKREW_START_ROUTE")
+	if at == "" || phoneConfig().APIOrigin == "https://api.cookrew.dev" {
+		return console.ParseRoute("/", "")
+	}
+	path, search, _ := strings.Cut(at, "?")
+	return console.ParseRoute(path, search)
 }
 
 // signInAtStart is a test run's hand on the Sign in button (the headless simulator has no
