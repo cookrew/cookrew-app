@@ -332,12 +332,20 @@ func (n *nativeSet) pull(p *nativePage, view nativeView) {
 		log.Printf("cookrew: card %s cookies for its web view: %v", p.card, err)
 		return
 	}
-	p.mu.Lock()
-	defer p.mu.Unlock()
+	// Set with no lock held: each one runs on the UI thread (MyGo's cookie
+	// store), and the UI thread takes p.mu every frame (Show · setCookies).
+	// Holding it here froze the app on the Agents stop (0.8.14, owner 12-08:
+	// 「agents页面已进入就卡死」).
+	set := make(map[string]string, len(list))
 	for _, c := range list {
 		if err := view.SetCookie(c); err == nil {
-			p.synced[cookieKey(c)] = c.Value
+			set[cookieKey(c)] = c.Value
 		}
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for k, v := range set {
+		p.synced[k] = v
 	}
 }
 

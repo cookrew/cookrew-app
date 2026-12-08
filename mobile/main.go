@@ -60,8 +60,10 @@ type openCard struct {
 type app struct {
 	win     *mygo.Window
 	console *mygo.WebView
-	mu      sync.Mutex
-	card    *openCard
+	// Where the console comes from: console.cookrew.dev, or its /pair page while a code pairs this phone.
+	consoleAt string
+	mu        sync.Mutex
+	card      *openCard
 	// loops serves this Mac's loopback pages on the phone (loopback.go).
 	loops *loopbacks
 }
@@ -167,6 +169,7 @@ func (a *app) closeCard(tell bool) {
 
 func (a *app) view(c *ui.Context) {
 	if a.console == nil {
+		a.setup(c)
 		return
 	}
 	top, _, bottom, _ := c.SafeArea()
@@ -206,7 +209,9 @@ func main() {
 	}))
 	mygo.Bind(&Cards{a})
 	mygo.App.WhenReady(func() {
-		a.win = mygo.NewWindow(mygo.WindowOptions{Title: "Cookrew", Width: 420, Height: 860, Content: ui.View(a.view)})
+		// The window's own colour is the console's paper, so the inset under a phone's status bar
+		// is the page's, not a white strip (seen on the S24, 12-08: 「空的白色带」).
+		a.win = mygo.NewWindow(mygo.WindowOptions{Title: "Cookrew", Width: 420, Height: 860, BackgroundColor: "#f4efe4", Content: ui.View(a.view)})
 		console, err := a.win.NewWebView(mygo.WebViewOptions{
 			URL:  consoleURL,
 			Page: mygo.PageOptions{TrustedOrigins: []string{consoleURL}},
@@ -250,4 +255,34 @@ func siteOf(host string) string {
 		return h
 	}
 	return strings.Join(labels[len(labels)-keep:], ".")
+}
+
+// setup is the first screen: sign in with the account, or pair with a code a Mac shows
+// (New device → A phone), which needs no password on the phone. The pair page lands on
+// the console itself once the code is spent.
+func (a *app) setup(c *ui.Context) {
+	t := c.Theme()
+	top, _, bottom, _ := c.SafeArea()
+	ui.Column(c).Fill().Padding(top+40, 24, bottom+24, 24).Gap(14).Children(func() {
+		ui.Text(c, "Cookrew").FontSize(30).Bold()
+		ui.Text(c, "Your machines and their agents, from any browser.").TextColor(t.TextMuted)
+		if ui.PrimaryButton(c, "Sign in").Clicked() {
+			a.connectConsole(consoleURL)
+		}
+		ui.Text(c, "No password on this phone? On your Mac, open New device → A phone and type the code it shows here.").TextColor(t.TextMuted).FontSize(13)
+		if ui.Button(c, "Pair with a code").Clicked() {
+			a.connectConsole(consoleURL + "/pair")
+		}
+	})
+}
+
+// connectConsole makes the console webview from url, trusting its origin.
+func (a *app) connectConsole(url string) {
+	console, err := a.win.NewWebView(mygo.WebViewOptions{URL: url, Page: mygo.PageOptions{TrustedOrigins: []string{consoleURL}}})
+	if err != nil {
+		log.Printf("cookrew: the console did not open: %v", err)
+		return
+	}
+	a.console, a.consoleAt = console, url
+	a.win.Invalidate()
 }
