@@ -266,20 +266,22 @@ func siteOf(host string) string {
 	return strings.Join(labels[len(labels)-keep:], ".")
 }
 
-// setup is the first screen: sign in with the account, or pair with a code a Mac shows
-// (New device → A phone), which needs no password on the phone. The pair page lands on
-// the console itself once the code is spent.
+// setup is the first screen, in Cookrew's own ink: paper, ink, the seal's gold — never the
+// system's blue button and black page (the owner, 12-08: 「视图不一致」). Sign in with the
+// account, or pair with a code a Mac shows (New device → A phone), which needs no password.
 func (a *app) setup(c *ui.Context) {
-	t := c.Theme()
+	paper, ink, soft, seal, onSeal, hair := ui.Hex("#f4efe4"), ui.Hex("#1d1a16"), ui.Hex("#5d554a"), ui.Hex("#a8692b"), ui.Hex("#fbf8f1"), ui.Hex("#d8cfbd")
 	top, _, bottom, _ := c.SafeArea()
-	ui.Column(c).Fill().Padding(top+40, 24, bottom+24, 24).Gap(14).Children(func() {
-		ui.Text(c, "Cookrew").FontSize(30).Bold()
-		ui.Text(c, "Your machines and their agents, from any browser.").TextColor(t.TextMuted)
-		if ui.PrimaryButton(c, "Sign in").Clicked() {
+	ui.Column(c).Fill().Background(paper).Padding(top+56, 28, bottom+28, 28).Gap(12).Children(func() {
+		ui.Text(c, "Cookrew").FontSize(34).Bold().TextColor(ink)
+		ui.Text(c, "Your machines and their agents, from any browser.").FontSize(16).TextColor(soft)
+		ui.Row(c).Height(10)
+		if ui.Button(c, "Sign in").Background(seal).TextColor(onSeal).Radius(10).Padding(13, 20).Clicked() {
 			a.connectConsole(consoleURL)
 		}
-		ui.Text(c, "No password on this phone? On your Mac, open New device → A phone and type the code it shows here.").TextColor(t.TextMuted).FontSize(13)
-		if ui.Button(c, "Pair with a code").Clicked() {
+		ui.Row(c).Height(6)
+		ui.Text(c, "No password on this phone? On your Mac, open New device → A phone and type the code it shows here.").FontSize(13).TextColor(soft)
+		if ui.Button(c, "Pair with a code").Background(paper).TextColor(ink).Border(1, hair).Radius(10).Padding(12, 20).Clicked() {
 			a.connectConsole(consoleURL + "/pair")
 		}
 	})
