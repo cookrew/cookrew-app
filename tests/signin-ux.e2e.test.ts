@@ -336,6 +336,44 @@ suite('the sign-in page, case by case', () => {
     }
   }, 60_000)
 
+  it('C22 set-up edges: the new passkey refused at "prove it", and Continue before the codes are saved', async () => {
+    const tab = await device('desktop', { passkeys: 'virtual' })
+    await open(tab, 'create')
+    await tab.click('input[name=username]')
+    await tab.type(`walkpv${++minted}`)
+    await tab.evaluate(`(() => { for (const f of document.querySelectorAll('input[type=password]')) f.value = ${JSON.stringify(PASSWORD)} })()`)
+    // The passkey just made does not answer (saved somewhere this browser can't reach): the registry refuses the proof.
+    await tab.cdp.send('Fetch.enable', { patterns: [{ urlPattern: '*/setup/prove', requestStage: 'Request' }] })
+    const off = tab.cdp.on('Fetch.requestPaused', ((event: { requestId: string }) => {
+      void tab.cdp.send('Fetch.fulfillRequest', {
+        requestId: event.requestId,
+        responseCode: 401,
+        responseHeaders: [{ name: 'content-type', value: 'application/json' }],
+        body: Buffer.from(JSON.stringify({ error: 'passkey_refused', message: 'That passkey did not answer for this account. Try another way in.' })).toString('base64')
+      })
+    }) as never)
+    await tab.click('button[type=submit]', /Create account/i)
+    await tab.click('button.rung', 'Use a passkey')
+    await seen(tab, 'did not answer', 'the proof refused')
+    await seen(tab, 'Use an authenticator app instead', 'a way on')
+    await shot(tab, 'c22-prove-refused')
+    off()
+    await tab.cdp.send('Fetch.disable')
+    await tab.click('button.link', 'Use an authenticator app instead')
+    await tab.until(`document.querySelector('input.code')`, 'the authenticator set-up')
+    const secret = await tab.evaluate<string>(`document.querySelector('#screen code.mono').textContent.replace(/\\s+/g, '')`)
+    await tab.click('input.code')
+    await tab.type(code(secret))
+    await seen(tab, 'Save your recovery codes', 'the codes')
+    await tab.click('button', /^continue\b/i)
+    await seen(tab, 'Tick “I saved them somewhere safe” first', 'why it waits')
+    await shot(tab, 'c22-codes-hint')
+    await tab.click('input[type=checkbox]')
+    await tab.click('button', /^continue\b/i)
+    await seen(tab, 'Opening Cookrew', 'signed in')
+    await tab.close()
+  }, 60_000)
+
   it('C1 authenticator on a new desktop: every way is named, a wrong code is cleared, the right one signs in', async () => {
     const owner = await account({ totp: true, codes: true })
     const tab = await device('desktop')
