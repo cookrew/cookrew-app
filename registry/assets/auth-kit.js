@@ -39,7 +39,12 @@
    * there was a button that always failed (signin-ux 12-08), so the page treats
    * the app as a browser without passkeys and offers the hand-over instead.
    */
-  const inApp = () => /CookrewPhone\//.test(navigator.userAgent || '')
+  // Also an app's own WKWebView (the Mac app's cards, an iOS app): WebKit with no "Safari/" in its user agent,
+  // the one mark every Safari and every browser built on WebKit carries.
+  const inApp = () => {
+    const ua = navigator.userAgent || ''
+    return /CookrewPhone\//.test(ua) || (/AppleWebKit\//.test(ua) && !/Safari\//.test(ua))
+  }
   const canPasskey = () => typeof window.PublicKeyCredential === 'function' && !inApp()
 
   /* ── small DOM ──────────────────────────────────────────────────────────── */

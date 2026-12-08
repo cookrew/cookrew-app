@@ -185,7 +185,7 @@
     // A step that ended inside a sign-in that has not: the step, not the sign-in, starts again.
     if (climbing && out.status === 410 && b.error === 'denied') return deniedHere()
     if (climbing && out.status === 410 && b.error === 'too_many_attempts') return lost(b.message)
-    if (climbing && out.status === 410 && b.error === 'expired' && summary && !(now() >= summary.expiresAt)) return lost('That step ran out. Sign in again to carry on.')
+    if (climbing && out.status === 410 && b.error === 'expired' && summary && !(now() >= summary.expiresAt)) return lost('That step ended: it ran out of time, or the number was typed wrong on the other device. Sign in again to carry on.')
     if (out.status === 410 && b.error === 'denied') return denied(false)
     if (out.status === 410 && b.error === 'expired') return expired()
     return say(
