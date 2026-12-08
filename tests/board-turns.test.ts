@@ -73,7 +73,7 @@ describe('Cookrew keeps a line per turn', () => {
     await vi.advanceTimersByTimeAsync(ms)
   }
 
-  it('adds and holds the turn, marks its wait, and finishes it with the reply', async () => {
+  it('adds and holds the turn, marks its wait, and puts it up for review with the reply', async () => {
     turns.onActivity(act('thinking', { title: 'Sorting the board by activity' }))
     await settle(CLAIM_DELAY_MS)
     expect(board.doc.lines[0]).toMatchObject({ text: 'Sorting the board by activity', claim: 'Remy', via: 'cookrew', status: 'doing' })
@@ -85,17 +85,21 @@ describe('Cookrew keeps a line per turn', () => {
     expect(board.doc.lines[0].status).toBe('doing')
     turns.onActivity(act('replied', { reply: 'Sorted by the activity clock; 12/12 tests pass.\nMore.' }))
     await settle()
-    expect(board.doc.lines[0]).toMatchObject({ status: 'done', result: 'Sorted by the activity clock; 12/12 tests pass.', doneBy: 'Remy' })
+    expect(board.doc.lines[0]).toMatchObject({ status: 'review', claim: 'Remy', result: 'Sorted by the activity clock; 12/12 tests pass.' })
+    // The person accepts it: done, in Remy's name.
+    board.seed('L1', 'You: accept')
+    expect(board.doc.lines[0]).toMatchObject({ status: 'done', doneBy: 'Remy', result: 'Sorted by the activity clock; 12/12 tests pass.' })
   })
 
-  it('leaves the line to an agent that took it over, and does not finish it', async () => {
+  // Owner 12-08: lines an agent added stayed in progress for days when it never marked them done.
+  it('puts a line the agent took over up for review too, never leaving it in progress', async () => {
     turns.onActivity(act('thinking'))
     await settle(CLAIM_DELAY_MS)
     board.seed('new', 'Remy: Sort the board by activity')
     turns.onActivity(act('replied', { reply: 'Sorted.' }))
     await settle()
     expect(board.doc.lines).toHaveLength(1)
-    expect(board.doc.lines[0]).toMatchObject({ text: 'Sort the board by activity', status: 'doing', via: null })
+    expect(board.doc.lines[0]).toMatchObject({ text: 'Sort the board by activity', status: 'review', result: 'Sorted.', via: null })
   })
 
   it('leaves a short turn off the board', async () => {
@@ -106,7 +110,7 @@ describe('Cookrew keeps a line per turn', () => {
     expect(board.posts).toEqual([])
   })
 
-  it('adopts the line an agent reported itself, marks its wait, and never finishes it', async () => {
+  it('adopts the line an agent reported itself, marks its wait, and puts it up for review at the end', async () => {
     board.seed('new', 'Remy: My own line')
     turns.onActivity(act('thinking'))
     turns.onActivity(act('waiting'))
@@ -115,10 +119,53 @@ describe('Cookrew keeps a line per turn', () => {
     expect(board.doc.lines[0].status).toBe('waiting')
     turns.onActivity(act('replied', { reply: 'done' }))
     await settle()
-    expect(board.doc.lines[0]).toMatchObject({ status: 'doing', via: null })
+    expect(board.doc.lines[0]).toMatchObject({ status: 'review', result: 'done', via: null })
   })
 
-  it('finishes a line whose add was still in flight when the turn ended, once', async () => {
+  it('a line the agent finished itself stays done; every line it still holds goes for review', async () => {
+    board.seed('new', 'Remy: First')
+    board.seed('new', 'Remy: Second')
+    board.seed('L1', 'Remy: done shipped')
+    turns.onActivity(act('thinking'))
+    await settle(CLAIM_DELAY_MS)
+    turns.onActivity(act('replied', { reply: 'Both handled' }))
+    await settle()
+    expect(board.doc.lines.map((l) => l.status)).toEqual(['done', 'review'])
+  })
+
+  it('a new turn with nothing in progress takes back only its newest line for review', async () => {
+    board.seed('new', 'Remy: Old task')
+    board.seed('new', 'Remy: Latest task')
+    board.seed('L1', 'Remy: review old')
+    board.seed('L2', 'Remy: review latest')
+    turns.onActivity(act('thinking'))
+    await settle()
+    expect(board.doc.lines.map((l) => l.status)).toEqual(['review', 'doing'])
+  })
+
+  it('its next turn takes its line back, and the cards it made go in the result', async () => {
+    const wired: { id: string; kind: 'browser' | 'note'; name: string; url: string | null }[] = [{ id: 'old', kind: 'note', name: 'Plan', url: null }]
+    const made = new BoardTurns({
+      cardOf: () => ({ url: 'http://b/d/w', name: 'Remy' }),
+      post: board.post,
+      lines: board.lines,
+      artifactsOf: () => wired,
+      setTimer: (fn, ms) => setTimeout(fn, ms),
+      clearTimer: (h) => clearTimeout(h as ReturnType<typeof setTimeout>)
+    })
+    board.seed('new', 'Remy: Ship the report')
+    made.onActivity(act('thinking'))
+    await settle(CLAIM_DELAY_MS)
+    wired.push({ id: 'rep', kind: 'browser', name: 'Report', url: 'file:///tmp/report.html' })
+    made.onActivity(act('replied', { reply: 'Report ready' }))
+    await settle()
+    expect(board.doc.lines[0]).toMatchObject({ status: 'review', artifacts: [{ id: 'rep', kind: 'browser', name: 'Report', url: 'file:///tmp/report.html' }] })
+    made.onActivity(act('thinking'))
+    await settle()
+    expect(board.doc.lines[0]).toMatchObject({ status: 'doing' })
+  })
+
+  it('puts a line whose add was still in flight when the turn ended up for review, once', async () => {
     let release!: () => void
     const gate = new Promise<void>((r) => (release = r))
     const real = board.post.getMockImplementation()!
@@ -131,8 +178,8 @@ describe('Cookrew keeps a line per turn', () => {
     turns.onActivity(act('replied', { reply: 'All done' }))
     release()
     await settle()
-    expect(board.doc.lines[0]).toMatchObject({ status: 'done', result: 'All done' })
-    expect(board.posts.filter((p) => p.includes('done'))).toHaveLength(1)
+    expect(board.doc.lines[0]).toMatchObject({ status: 'review', result: 'All done' })
+    expect(board.posts.filter((p) => p.includes('review'))).toHaveLength(1)
   })
 
   it('writes nothing for a card off the board, or a shell', async () => {
@@ -169,7 +216,7 @@ describe('Cookrew keeps a line per turn', () => {
     expect(board.doc.lines[0]).toMatchObject({ status: 'doing', via: 'cookrew' })
     turns.onActivity(act('replied', { ...m, reply: 'README written.' }))
     await settle(SETTLE_MS)
-    expect(board.doc.lines[0]).toMatchObject({ status: 'done', result: 'README written.' })
+    expect(board.doc.lines[0]).toMatchObject({ status: 'review', result: 'README written.' })
   })
 
   it('keeps going when the board is down', async () => {

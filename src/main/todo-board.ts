@@ -243,7 +243,7 @@ export function boardApi(docUrl: string): string | null {
 const BOARD_TIMEOUT_MS = 5_000
 
 /** One command to the board, as Cookrew for an agent. */
-export async function postBoardOp(docUrl: string, op: { input: string; value: string; via: 'cookrew' }): Promise<{ ok: boolean; msg: string; line: string | null }> {
+export async function postBoardOp(docUrl: string, op: { input: string; value: string; via: 'cookrew'; artifacts?: readonly { id: string; kind: 'browser' | 'note'; name: string; url: string | null }[] }): Promise<{ ok: boolean; msg: string; line: string | null }> {
   const api = boardApi(docUrl)
   if (!api) return { ok: false, msg: 'not a board address', line: null }
   const res = await fetch(`${api}/op`, {

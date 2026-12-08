@@ -11159,13 +11159,21 @@ function registerIpc(handlers: RestoreHandlers): void {
   // (board-turns.ts). Off while no board address is set: cardOf says null.
   const boardTurns = new BoardTurns({
     cardOf: (id) => {
-      const base = boardBase()
+      // The machine's own board first, as the board prompt does (boardPromptFor): with only
+      // boardBase() a local board was never reached, and no line was ever marked or closed.
+      const base = localNoteOrigin ?? boardBase()
       const hit = base ? store.nodeAcrossWorkspaces(id) : undefined
       if (!base || !hit || hit.node.kind !== 'terminal') return null
       return { url: boardUrl(base, store.slugOf(hit.workspaceId), hit.workspaceId), name: hit.node.name }
     },
     post: postBoardOp,
     lines: boardLines,
+    // The browser and note cards wired to the agent: those new at its turn's end go in its lines' results.
+    artifactsOf: (id) => store.connectedToAcross(id).flatMap(({ node }) => {
+      if (node.kind === 'browser') return [{ id: node.id, kind: 'browser' as const, name: node.name, url: activeBrowserTab(node).url || null }]
+      if (node.kind === 'note') return [{ id: node.id, kind: 'note' as const, name: node.name, url: null }]
+      return []
+    }),
     setTimer: (fn, ms) => setTimeout(fn, ms),
     clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
     log: (message) => console.error(message)
