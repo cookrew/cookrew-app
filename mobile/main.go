@@ -22,9 +22,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"net/url"
+	"os"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -168,6 +171,7 @@ func (a *app) closeCard(tell bool) {
 }
 
 func (a *app) view(c *ui.Context) {
+	log.Printf("cookrew: draw (console=%v)", a.console != nil)
 	if a.console == nil {
 		a.setup(c)
 		return
@@ -200,6 +204,15 @@ func (a *app) view(c *ui.Context) {
 }
 
 func main() {
+	// A copy of the log on the device: a phone's console is not always reachable from the Mac.
+	if dir, err := os.UserConfigDir(); err == nil {
+		if err := os.MkdirAll(dir+"/Cookrew", 0o700); err == nil {
+			if f, err := os.OpenFile(dir+"/Cookrew/start.log", os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600); err == nil {
+				log.SetOutput(io.MultiWriter(os.Stderr, f))
+			}
+		}
+	}
+	log.Printf("cookrew: boot %s/%s", runtime.GOOS, runtime.GOARCH)
 	a := &app{}
 	a.loops = newLoopbacks(askConsole(func() *mygo.Page {
 		if a.console == nil {
@@ -208,18 +221,14 @@ func main() {
 		return a.console.Page()
 	}))
 	mygo.Bind(&Cards{a})
+	log.Printf("cookrew: main start")
 	mygo.App.WhenReady(func() {
+		log.Printf("cookrew: ready")
 		// The window's own colour is the console's paper, so the inset under a phone's status bar
 		// is the page's, not a white strip (seen on the S24, 12-08: 「空的白色带」).
 		a.win = mygo.NewWindow(mygo.WindowOptions{Title: "Cookrew", Width: 420, Height: 860, BackgroundColor: "#f4efe4", Content: ui.View(a.view)})
-		console, err := a.win.NewWebView(mygo.WebViewOptions{
-			URL:  consoleURL,
-			Page: mygo.PageOptions{TrustedOrigins: []string{consoleURL}},
-		})
-		if err != nil {
-			log.Fatal(err)
-		}
-		a.console = console
+		// The first screen chooses: Sign in, or Pair with a code (setup). The console is made then,
+		// never here: a page nothing placed yet draws as a black window (iOS, 12-08).
 		a.win.Invalidate()
 	})
 	if err := mygo.App.Run(); err != nil {
@@ -284,5 +293,6 @@ func (a *app) connectConsole(url string) {
 		return
 	}
 	a.console, a.consoleAt = console, url
+	log.Printf("cookrew: console %s", url)
 	a.win.Invalidate()
 }
