@@ -24,9 +24,7 @@ import (
 	"fmt"
 	"log"
 	"net"
-	urlpkg "net/url"
-	"os"
-	"path/filepath"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -38,8 +36,6 @@ import (
 	"github.com/cookrew/cookrew-app/mobile/webcookies"
 )
 
-// consoleURL is where the console comes from when the person has not named a Mac:
-// console.cookrew.dev, signed in with the account.
 const consoleURL = "https://console.cookrew.dev"
 
 // SiteCookie is one cookie of a card's site, in the Mac's vault shape (webcookies.Cookie).
@@ -64,13 +60,8 @@ type openCard struct {
 type app struct {
 	win     *mygo.Window
 	console *mygo.WebView
-	// A Mac named on the first screen, before the console: its own address (LAN, with the
-	// pairing token in it), which needs no account at all. Empty: console.cookrew.dev.
-	address string
-	// Said under the address when it is not one the app can open.
-	addressProblem string
-	mu             sync.Mutex
-	card           *openCard
+	mu      sync.Mutex
+	card    *openCard
 	// loops serves this Mac's loopback pages on the phone (loopback.go).
 	loops *loopbacks
 }
@@ -81,7 +72,7 @@ type Cards struct{ a *app }
 
 // Open shows the card's real page at pageURL with the site's cookies, over the console.
 func (c *Cards) Open(ctx context.Context, cardID, pageURL string, cookies []SiteCookie) error {
-	u, err := urlpkg.Parse(pageURL)
+	u, err := url.Parse(pageURL)
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
 		return errors.New("a card opens an http or https page")
 	}
@@ -103,7 +94,7 @@ func (c *Cards) Open(ctx context.Context, cardID, pageURL string, cookies []Site
 	// every request goes to the Mac (loopback.go): the page keeps its origin, its paths and its cookies.
 	phonePort := 0
 	if host == "127.0.0.1" || host == "localhost" {
-		u, _ := urlpkg.Parse(pageURL)
+		u, _ := url.Parse(pageURL)
 		if p, err := strconv.Atoi(u.Port()); err == nil && p >= 1024 && p <= 65535 && a.loops != nil {
 			if served, err := a.loops.serve(p); err == nil {
 				phonePort = served
@@ -176,7 +167,6 @@ func (a *app) closeCard(tell bool) {
 
 func (a *app) view(c *ui.Context) {
 	if a.console == nil {
-		a.setup(c)
 		return
 	}
 	top, _, bottom, _ := c.SafeArea()
@@ -206,29 +196,6 @@ func (a *app) view(c *ui.Context) {
 	// The console stays alive under the card's page, kept, not shown.
 }
 
-// setup is the first screen: this Mac's address, or nothing for the account's console.
-func (a *app) setup(c *ui.Context) {
-	t := c.Theme()
-	top, _, bottom, _ := c.SafeArea()
-	ui.Column(c).Fill().Padding(top+24, 20, bottom+20, 20).Gap(12).Children(func() {
-		ui.Text(c, "Cookrew").FontSize(28).Bold()
-		ui.Text(c, "Open your Mac's console. Paste its address from Cookrew on the Mac (Devices → this phone, or `cookrew mobile`), including the ?token= part: it pairs this phone with that Mac, with no sign-in.").TextColor(t.TextMuted)
-		ui.Text(c, "MAC ADDRESS").FontSize(11).Bold().TextColor(t.TextMuted)
-		ui.TextInput(c, &a.address)
-		if a.addressProblem != "" {
-			ui.Text(c, a.addressProblem).TextColor(t.TextMuted)
-		}
-		if ui.PrimaryButton(c, "Connect").Clicked() {
-			SaveAddress(a.address)
-			a.connect(a.address, a.address)
-		}
-		if ui.Button(c, "Use console.cookrew.dev instead").Clicked() {
-			ForgetAddress()
-			a.connect("", consoleURL)
-		}
-	})
-}
-
 func main() {
 	a := &app{}
 	a.loops = newLoopbacks(askConsole(func() *mygo.Page {
@@ -240,11 +207,14 @@ func main() {
 	mygo.Bind(&Cards{a})
 	mygo.App.WhenReady(func() {
 		a.win = mygo.NewWindow(mygo.WindowOptions{Title: "Cookrew", Width: 420, Height: 860, Content: ui.View(a.view)})
-		a.address = LoadAddress()
-		if a.address != "" {
-			a.connect(a.address, a.address)
-			return
+		console, err := a.win.NewWebView(mygo.WebViewOptions{
+			URL:  consoleURL,
+			Page: mygo.PageOptions{TrustedOrigins: []string{consoleURL}},
+		})
+		if err != nil {
+			log.Fatal(err)
 		}
+		a.console = console
 		a.win.Invalidate()
 	})
 	if err := mygo.App.Run(); err != nil {
@@ -280,63 +250,4 @@ func siteOf(host string) string {
 		return h
 	}
 	return strings.Join(labels[len(labels)-keep:], ".")
-}
-
-// connect makes the console from url, trusting it (the Mac's own page, or console.cookrew.dev)
-// to call Go (Cards). Saved under name; a URL the app cannot open says so and keeps the setup screen.
-func (a *app) connect(name, url string) {
-	origin := url
-	if u, err := urlpkg.Parse(url); err == nil && u.Scheme != "" && u.Host != "" {
-		origin = u.Scheme + "://" + u.Host
-	} else {
-		a.addressProblem = "That is not an address: it starts with http:// or https://."
-		a.win.Invalidate()
-		return
-	}
-	console, err := a.win.NewWebView(mygo.WebViewOptions{URL: url, Page: mygo.PageOptions{TrustedOrigins: []string{origin}}})
-	if err != nil {
-		a.addressProblem = "This Mac's page did not open: " + err.Error()
-		ForgetAddress()
-		a.win.Invalidate()
-		return
-	}
-	a.console = console
-	a.win.Invalidate()
-}
-
-// addressFile keeps the address the person named, in the app's data folder.
-func addressFile() (string, error) {
-	dir, err := mygo.App.Path(mygo.PathUserData)
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(dir, "mac-address"), nil
-}
-
-// LoadAddress is the address saved last, or "".
-func LoadAddress() string {
-	file, err := addressFile()
-	if err != nil {
-		return ""
-	}
-	b, err := os.ReadFile(file)
-	if err != nil {
-		return ""
-	}
-	return strings.TrimSpace(string(b))
-}
-
-// SaveAddress keeps url for the next launch.
-func SaveAddress(url string) {
-	if file, err := addressFile(); err == nil {
-		_ = os.MkdirAll(filepath.Dir(file), 0o700)
-		_ = os.WriteFile(file, []byte(url), 0o600)
-	}
-}
-
-// ForgetAddress drops it, so the setup screen shows again.
-func ForgetAddress() {
-	if file, err := addressFile(); err == nil {
-		_ = os.Remove(file)
-	}
 }
