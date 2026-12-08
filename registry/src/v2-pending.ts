@@ -27,7 +27,7 @@ export type Factor = 'passkey' | 'totp' | 'approve' | 'recovery'
 export const FACTOR_ORDER: readonly Factor[] = ['passkey', 'totp', 'approve', 'recovery']
 
 /** Ten minutes — long enough to find a phone, short enough to be a moment. */
-export const PENDING_TTL_MS = 10 * 60 * 1000
+export const PENDING_TTL_MS = 20 * 60 * 1000
 /** Five tries on one pending, then it is gone and the password is typed again. */
 export const PENDING_ATTEMPTS = 5
 /**

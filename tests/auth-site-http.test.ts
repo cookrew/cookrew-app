@@ -453,9 +453,12 @@ describe('desktop sign-in through the page', () => {
     expect((await browser.page('POST', '/v2/sessions', opened.request, { username: 'drej', password: PASSWORD })).status).toBe(410)
   })
 
-  it('a request goes cold after ten minutes', async () => {
+  it('a request goes cold after twenty minutes (owner 12-08: a phone-first sign-in needs the walk to another device)', async () => {
     const app = new Client()
     const opened = await openDesktop(app, desktopDevice())
+    // Still warm at ten minutes; cold just after twenty.
+    clock += 10 * 60 * 1000
+    expect((await new Client('browser').page('POST', '/auth/api/claim', null, { request: opened.request })).status).toBe(200)
     clock += 10 * 60 * 1000 + 1
     const browser = new Client('browser')
     expect((await browser.page('POST', '/auth/api/claim', null, { request: opened.request })).status).toBe(410)

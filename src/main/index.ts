@@ -2286,6 +2286,8 @@ setInterval(() => {
  * is the same place the badge leads: one destination, so a person who saw the
  * toast and a person who saw the badge end up looking at the same card.
  */
+/** The guide raised for each sign-in waiting on the Mac (see onChange below). */
+const requestGuides = new Map<string, string>()
 const requests = new Requests({
   accounts,
   notify: ({ title, body, requestId }) => {
@@ -2298,9 +2300,30 @@ const requests = new Requests({
     })
     note.show()
   },
-  onChange: () => {
+  onChange: (pending) => {
     if (mainWindow && !mainWindow.webContents.isDestroyed()) {
       mainWindow.webContents.send('account:requests', null)
+    }
+    // A SIGN-IN WAITING FOR A NOD IS A GUIDE on the Mac (owner 12-08: the phone's
+    // 「This sign-in timed out」 came from nobody finding the request here in time).
+    // One guide per request, in the HITL box, saying where to approve it.
+    try {
+      const live = new Set(pending.map((row) => row.id))
+      for (const [id, guideId] of requestGuides) if (!live.has(id)) { guideBook.finish(guideId); requestGuides.delete(id) }
+      for (const row of pending) {
+        if (requestGuides.has(row.id)) continue
+        const guide = guideBook.begin({
+          agentId: 'cookrew-requests', agentName: 'Cookrew', workspaceId: store.focusedId,
+          title: `Approve a sign-in${row.device ? `: ${row.device}` : ''}`,
+          steps: [
+            'On the phone, the screen shows two digits. Approve here only if this request shows the same two.',
+            'Account & security → Requests → Approve (or Deny).'
+          ]
+        })
+        requestGuides.set(row.id, guide.id)
+      }
+    } catch (error) {
+      console.error('[cookrew] request guides:', error)
     }
   },
   // THE TOAST'S HALF. A system notification is for the person who is not

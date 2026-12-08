@@ -128,7 +128,13 @@ export const isAuthIntent = (value: unknown): value is AuthIntent =>
   typeof value === 'string' && (AUTH_INTENTS as readonly string[]).includes(value)
 
 /** A request lives as long as a pending sign-in does. */
-export const AUTH_REQUEST_TTL_MS = 10 * 60 * 1000
+/**
+ * Twenty minutes, not ten (owner 12-08): a phone-first sign-in waits on a person
+ * to pick up a second device, find the request there and approve it, and ten
+ * minutes of that ran out while they were still looking ("This sign-in timed
+ * out. 需要修复"). The registry's own pending keeps the same life.
+ */
+export const AUTH_REQUEST_TTL_MS = 20 * 60 * 1000
 /** A code is a moment: long enough to switch windows. */
 export const AUTH_CODE_TTL_MS = 2 * 60 * 1000
 /** How often `cookrew login` may ask whether the browser has finished. */
