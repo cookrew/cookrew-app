@@ -281,7 +281,7 @@ import { AppCardSeeds, ensureAppCards } from './app-cards'
 import { BOARD_HOLDS_EVERY_MS, BoardHolds } from './board-holds'
 import { createLocalNoteServer } from '../../note-site/server.mjs'
 import { noteCrew } from './note-crew'
-import { BoardTurns } from './board-turns'
+import { BoardTurns, type BoardArtifact } from './board-turns'
 import { agyLastConversation } from './agy-bind'
 import { devinNewerLock } from './devin-bind'
 import { hostedNewerTranscript } from './hosted-bind'
@@ -11169,7 +11169,7 @@ function registerIpc(handlers: RestoreHandlers): void {
     post: postBoardOp,
     lines: boardLines,
     // The browser and note cards wired to the agent: those new at its turn's end go in its lines' results.
-    artifactsOf: (id) => store.connectedToAcross(id).flatMap(({ node }) => {
+    artifactsOf: (id) => store.connectedToAcross(id).flatMap(({ node }): BoardArtifact[] => {
       if (node.kind === 'browser') return [{ id: node.id, kind: 'browser' as const, name: node.name, url: activeBrowserTab(node).url || null }]
       if (node.kind === 'note') return [{ id: node.id, kind: 'note' as const, name: node.name, url: null }]
       return []

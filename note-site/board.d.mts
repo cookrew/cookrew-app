@@ -7,7 +7,7 @@ export interface Line {
   parent: string | null
   for: string | null
   claim: string | null
-  status: 'open' | 'doing' | 'waiting' | 'done'
+  status: 'open' | 'doing' | 'waiting' | 'review' | 'done'
   by: string | null
   /** 'cookrew': added by the app from the agent's turn. */
   via: 'cookrew' | null
@@ -15,7 +15,10 @@ export interface Line {
   result: string | null
   doneBy: string | null
   note: string | null
+  /** The cards the agent's turn made, shown in the result (board-turns.ts). */
+  artifacts?: Artifact[]
 }
+export interface Artifact { id: string; kind: 'browser' | 'note'; name: string; url: string | null }
 export interface LogEntry { at: number; by: string; ok: boolean; code?: number; msg: string; line: string | null; via: 'cookrew' | null }
 export interface Doc {
   rev: number
@@ -29,6 +32,8 @@ export interface Result { ok: boolean; code?: number; msg: string; line: string 
 export const KINDS: readonly Kind[]
 export const LANES: readonly string[]
 export const VERBS: readonly string[]
+export const MAX_ARTIFACTS: number
+export function artifactsOf(value: unknown): Artifact[]
 export function emptyDoc(): Doc
 export function splitCommand(value: string): { name: string; rest: string } | null
-export function applyOp(doc: Doc, op: { input: string; value: string; via?: 'cookrew' }, now: number): { doc: Doc; result: Result }
+export function applyOp(doc: Doc, op: { input: string; value: string; via?: 'cookrew'; artifacts?: unknown }, now: number): { doc: Doc; result: Result }

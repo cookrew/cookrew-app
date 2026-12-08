@@ -201,7 +201,7 @@ describe('a child comes back', () => {
 // Owner 12-08: 「agent做完并没有让他闭环，或者交给人/agent去处理」, and 「artifacts可以放到results里面」.
 describe('for review', async () => {
   const { applyOp: apply, emptyDoc: empty, MAX_ARTIFACTS } = await import('../note-site/board.mjs')
-  const run = (steps: [string, string, Record<string, unknown>?][]) => {
+  const run = (steps: [string, string, { via?: 'cookrew'; artifacts?: unknown }?][]) => {
     let doc = empty()
     const results = steps.map(([input, value, extra]) => {
       const out = apply(doc, { input, value, ...(extra ?? {}) }, 1)
