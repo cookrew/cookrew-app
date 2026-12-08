@@ -97,6 +97,8 @@ export interface AuthRequest {
   readonly act: StepUpAct | null
   /** Who opened it, for the per-address cap. Never shown, never logged. */
   readonly address: string
+  /** Collected by the phone app that opened it, with its verifier: no code for a browser (OpenInput.collect). */
+  readonly collect: boolean
   readonly createdAt: number
   readonly expiresAt: number
   proven: boolean
@@ -153,6 +155,15 @@ export interface OpenInput {
   /** `step-up` only. */
   act?: StepUpAct | null
   address: string
+  /**
+   * THE PHONE APP COLLECTS ITS OWN SIGN-IN (signin-ux 12-08). The native phone app
+   * opens its request and hands the page to the phone's browser; the browser
+   * never started the console's round trip, so a code sent back to it was
+   * refused there and the app had no way in. A collected request mints no code
+   * for a browser at all: the app asks for the result with its verifier, as
+   * `cookrew login` does (POST /v2/auth/token {request, verifier}).
+   */
+  collect?: boolean
 }
 
 const token = (): string => randomBytes(32).toString('base64url')
@@ -234,6 +245,7 @@ export class AuthRequests {
       opener: input.opener,
       act: input.act ?? null,
       address: input.address,
+      collect: input.collect === true,
       createdAt: at,
       expiresAt,
       proven: false,
@@ -362,7 +374,7 @@ export class AuthRequests {
     // A code shown behind recovery codes may wait while they are saved, but
     // never past the request itself: a client waits for exactly that long.
     request.codeExpiresAt = at + Math.max(AUTH_CODE_TTL_MS, Math.min(ttlMs, request.expiresAt - at))
-    if (request.client === 'cli') return null
+    if (request.client === 'cli' || request.collect) return null
     const code = token()
     request.codeHash = digest(code)
     this.byCode.set(request.codeHash, request.id)
@@ -406,7 +418,7 @@ export class AuthRequests {
     | { state: 'over'; why: 'denied' | 'expired' }
     | { state: 'gone' } {
     const request = typeof id === 'string' ? this.held.get(id) : undefined
-    if (request === undefined || request.client !== 'cli' || !request.proven) return { state: 'gone' }
+    if (request === undefined || (request.client !== 'cli' && !request.collect) || !request.proven) return { state: 'gone' }
     if (!verifierMatches(request.challenge, verifier)) {
       this.fail(request)
       return { state: 'gone' }

@@ -5,7 +5,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { base32Decode, totpAt } from '../registry/src/v2-totp'
 import { codeNow } from './support/second-step'
-import { bearer, bootAuthSite, Client, codeOf, desktopDevice, openDesktop, PASSWORD, type AuthSite, type Device } from './support/auth-site-harness'
+import { bearer, bootAuthSite, browserDevice, Client, codeOf, desktopDevice, openDesktop, PASSWORD, pkce, signTranscript, type AuthSite, type Device } from './support/auth-site-harness'
 
 let site: AuthSite
 beforeAll(async () => {
@@ -154,5 +154,57 @@ describe('one device, two accounts', () => {
     const tried = await browser.page('POST', '/v2/sessions', opened.request, { username: second.username, password: PASSWORD })
     expect(tried.status).toBe(409)
     expect(tried.body.error).toBe('device_elsewhere')
+  })
+})
+
+describe('the native phone app collects its own sign-in (signin-ux 12-08)', () => {
+  let split: AuthSite
+  beforeAll(async () => {
+    split = await bootAuthSite({ secondStep: 'required', split: true })
+  })
+  afterAll(async () => {
+    await split.close()
+  })
+
+  /** The app: a phone key, a console request asking to collect, proved. */
+  async function openFromApp(collect: boolean): Promise<{ app: Client; request: string; verifier: string }> {
+    const app = new Client(split, 'native-app')
+    const key = browserDevice('Console on Android phone')
+    const phone = { ...key, payload: { ...key.payload, kind: 'phone' as const } }
+    const { verifier, challenge, state } = pkce()
+    const opened = await app.call(split.API, 'POST', '/v2/auth/requests', { client: 'console', device: phone.payload, challenge, state, ...(collect ? { collect: true } : {}) })
+    expect(opened.status, opened.text).toBe(201)
+    const proved = await app.call(split.API, 'POST', `/v2/auth/requests/${opened.body.request}/proof`, { signature: signTranscript(phone, String(opened.body.transcript)) })
+    expect(proved.status).toBe(204)
+    return { app, request: String(opened.body.request), verifier }
+  }
+
+  it('signs in in the phone browser, and the app collects the session with its verifier', async () => {
+    const username = 'phoneapp'
+    const mac = desktopDevice('Studio Mac')
+    expect((await split.v2.accounts.create({ username, password: PASSWORD, device: mac.payload })).ok).toBe(true)
+    const secret = split.v2.factors.store.beginTotp(username).secret
+    expect(split.v2.factors.store.confirmTotp(username, totpAt(base32Decode(secret) as Buffer, Date.now() - 30_000))).toBe(true)
+    const { app, request, verifier } = await openFromApp(true)
+    const chrome = new Client(split, 'phone-chrome')
+    const claimed = await chrome.page('POST', '/auth/api/claim', null, { request })
+    expect(claimed.body.collect).toBe(true)
+    // Not yet: the app is told to wait.
+    expect((await app.call(split.API, 'POST', '/v2/auth/token', { request, verifier })).status).toBe(202)
+    const first = await chrome.page('POST', '/v2/sessions', request, { username, password: PASSWORD })
+    expect(first.body.error).toBe('second_factor')
+    const done = await chrome.page('POST', `/v2/sessions/${String(first.body.pending)}/totp`, request, { code: codeNow(secret) })
+    expect(done.status).toBe(200)
+    // The browser is sent back to the app, carrying nothing.
+    expect(done.body.handoff).toEqual({ kind: 'collect' })
+    const collected = await app.call(split.API, 'POST', '/v2/auth/token', { request, verifier })
+    expect(collected.status, collected.text).toBe(201)
+    expect(collected.body.username).toBe(username)
+    expect(typeof collected.body.token).toBe('string')
+  })
+
+  it('a console request that did not ask to collect cannot be collected', async () => {
+    const { app, request, verifier } = await openFromApp(false)
+    expect((await app.call(split.API, 'POST', '/v2/auth/token', { request, verifier })).status).toBe(401)
   })
 })

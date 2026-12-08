@@ -153,7 +153,7 @@
     const s = summary
     const kind = kindOf(s.client)
     const device = s.device && s.device.name ? `Asked from “${s.device.name}”` : 'Asked from a new device'
-    const back = (s.client === 'web' || s.client === 'console') && s.returnHost ? ` · returns to ${s.returnHost}` : ''
+    const back = (s.client === 'web' || s.client === 'console') && s.returnHost && !s.collect ? ` · returns to ${s.returnHost}` : ''
     // The hero already draws web, desktop and terminal; the card borrows that drawing.
     const way = doc.querySelector(`.ways [data-way="${kind}"]`)
     $who.replaceChildren(
@@ -161,8 +161,10 @@
       h(
         'div',
         null,
-        h('b', null, s.clientLabel || 'Cookrew'),
+        h('b', null, s.collect ? 'Cookrew app' : s.clientLabel || 'Cookrew'),
         h('small', null, device + back),
+        // The phone app opened this and collects it: a link someone else sent must not be finished here.
+        s.collect ? h('small', null, 'Continue only if you started this in the Cookrew app on this phone.') : null,
         s.userCode ? h('span', { class: 'ucode' }, 'Code', h('span', null, s.userCode), 'matches your terminal?') : null
       )
     )
@@ -884,7 +886,7 @@
       ...head(
         null,
         'You’re signed in.',
-        kind === 'cli' ? 'Go back to your terminal. cookrew login finishes on its own, and you can close this tab.' : 'You can close this tab.'
+        kind === 'cli' ? 'Go back to your terminal. cookrew login finishes on its own, and you can close this tab.' : kind === 'collect' ? 'Go back to the Cookrew app: it finishes signing you in by itself. You can close this tab.' : 'You can close this tab.'
       )
     ])
   }
@@ -913,8 +915,8 @@
         ? `Taking you back to ${(summary && summary.returnHost) || 'cookrew.dev'}…`
         : way.kind === 'app'
           ? 'The Cookrew app has been told.'
-          : way.kind === 'cli'
-            ? 'Your terminal will say so.'
+          : way.kind === 'cli' || way.kind === 'collect'
+            ? `${way.kind === 'cli' ? 'Your terminal' : 'The Cookrew app'} will say so.`
             : ''
     const nothing = passkeyIntent() ? 'No passkey was added.' : stepIntent() ? 'Nothing was changed.' : 'Nothing was signed in.'
     screen([badge('x', true), ...head(null, 'Cancelled.', `${nothing} ${where}`), way.kind === 'app' ? go('Back to Cookrew', way.url, '') : null])

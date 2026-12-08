@@ -219,6 +219,8 @@ export type AuthHandoff =
   | { kind: 'web'; url: string }
   | { kind: 'app'; url: string; fallback: string | null }
   | { kind: 'cli' }
+  /** A phone app that collects its own sign-in (`collect`): go back to the app; it finishes by itself. */
+  | { kind: 'collect' }
 
 /** The page's own reading of a request: who is asking, before anyone authenticates. */
 export interface AuthRequestSummary {
@@ -228,6 +230,8 @@ export interface AuthRequestSummary {
   clientLabel: string
   /** What the asking device calls itself. Shown in quotes: it is the asker's word. */
   device: { name: string; kind: AuthDevice['kind'] }
+  /** Opened by the Cookrew phone app, which collects the sign-in itself (signin-ux 12-08). */
+  collect?: boolean
   intent: AuthIntent
   provider: ProviderId | null
   /** A prefill, or for a link the account being added to. */

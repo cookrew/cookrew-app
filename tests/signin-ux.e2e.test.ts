@@ -697,6 +697,37 @@ suite('the sign-in page, case by case', () => {
     await me.close()
   }, 90_000)
 
+  it('C32 a sign-in the native phone app started, finished in the phone browser (Android, iOS): the app collects it', async () => {
+    await site.close()
+    site = await bootAuthSite({ secondStep: 'required', domain: 'cookrew.localhost', split: true })
+    for (const kind of ['android', 'ios'] as const) {
+      const owner = await account({ totp: true, signedIn: false })
+      // The native app: a phone key, a console request that asks to collect, proved; then it hands the page to the browser.
+      const app = new Client(site, 'native-app')
+      const key = browserDevice(kind === 'ios' ? 'Console on iPhone' : 'Console on Android phone')
+      const phone = { ...key, payload: { ...key.payload, kind: 'phone' as const } }
+      const { verifier, challenge, state } = pkce()
+      const opened = await app.call(site.API, 'POST', '/v2/auth/requests', { client: 'console', device: phone.payload, challenge, state, collect: true })
+      expect(opened.status, opened.text).toBe(201)
+      expect((await app.call(site.API, 'POST', `/v2/auth/requests/${opened.body.request}/proof`, { signature: signTranscript(phone, String(opened.body.transcript)) })).status).toBe(204)
+      const tab = await device(kind)
+      await tab.goto(`${site.A}/?request=${opened.body.request}`)
+      await seen(tab, 'Cookrew app', 'named as the app')
+      await seen(tab, 'Continue only if you started this in the Cookrew app on this phone.', 'the warning')
+      await shot(tab, `c32-${kind}-asked-by-app`)
+      await password(tab, owner.username)
+      await tab.until(`document.querySelector('input.code')`, 'the code')
+      await tab.type(code(owner.secret))
+      await seen(tab, 'Go back to the Cookrew app', 'sent back to the app, not to a page that refuses it')
+      await shot(tab, `c32-${kind}-go-back`)
+      // The app, on its way back to the front: collects with its verifier.
+      const collected = await app.call(site.API, 'POST', '/v2/auth/token', { request: opened.body.request, verifier })
+      expect(collected.status, collected.text).toBe(201)
+      expect(collected.body.username).toBe(owner.username)
+      await tab.close()
+    }
+  }, 90_000)
+
   it('C1 authenticator on a new desktop: every way is named, a wrong code is cleared, the right one signs in', async () => {
     const owner = await account({ totp: true, codes: true })
     const tab = await device('desktop')
