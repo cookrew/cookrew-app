@@ -432,20 +432,26 @@ func (r *Runtime) Boot(ctx context.Context) {
 	r.boot()
 }
 
-// Returned is a round trip that came back to a page already running: the native
-// app opened by its link (cookrew://console-auth), where Boot has long passed.
-func (r *Runtime) Returned(ctx context.Context, back Route) {
-	if back.Kind != "auth-complete" {
-		return
+// Collect takes a sign-in the phone's browser answered for this app, and goes where
+// it was going. Waiting says to ask again; false once it is done, over, or none.
+func (r *Runtime) Collect(ctx context.Context) (waiting bool) {
+	got := r.d.Session.Collect(ctx)
+	if got.Waiting || got.None {
+		return got.Waiting
 	}
-	r.complete(ctx, back)
+	r.land(ctx, got.CompleteResult)
 	r.evaluate()
+	return false
 }
 
 // complete spends the code that came back and goes where the sign-in was going.
 func (r *Runtime) complete(ctx context.Context, first Route) {
+	r.land(ctx, r.d.Session.Complete(ctx, BackOf(first)))
+}
+
+// land is a finished round trip: its pass taken, its word said, and its page shown.
+func (r *Runtime) land(ctx context.Context, done CompleteResult) {
 	{
-		done := r.d.Session.Complete(ctx, BackOf(first))
 		if done.OK && done.Grant != nil {
 			r.d.Gate.Took(ctx, *done.Grant)
 		}

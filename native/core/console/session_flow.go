@@ -95,7 +95,7 @@ func (s *Session) start(ctx context.Context, intent, returnTo string) StartResul
 		body["intent"] = intent
 	}
 	if s.d.AppBack {
-		body["back"] = map[string]bool{"scheme": true}
+		body["collect"] = true
 	}
 	var headers map[string]string
 	if session != "" {
@@ -125,7 +125,11 @@ func (s *Session) start(ctx context.Context, intent, returnTo string) StartResul
 	if proved.Status != 204 {
 		return StartResult{Message: messageOf(proved.Body, fallback)}
 	}
-	waiting, _ := json.Marshal(pending{State: state, Verifier: verifier, Intent: intent, ReturnTo: SafeReturn(returnTo), At: s.nowMs()})
+	kept := pending{State: state, Verifier: verifier, Intent: intent, ReturnTo: SafeReturn(returnTo), At: s.nowMs()}
+	if s.d.AppBack {
+		kept.Request = request
+	}
+	waiting, _ := json.Marshal(kept)
 	if s.d.Pending.Set(PendingKey, string(waiting)) != nil {
 		return StartResult{Message: copyKeepsNothing}
 	}
@@ -224,4 +228,54 @@ func (s *Session) SignOut(ctx context.Context) (ended bool) {
 		_ = s.d.ForgetDevice()
 	}
 	return false
+}
+
+// Collected is how asking for a collected sign-in went.
+type Collected struct {
+	CompleteResult
+	// Waiting: the browser has not finished yet; ask again later.
+	Waiting bool
+	// None: there was nothing to collect.
+	None bool
+}
+
+// Collect takes the sign-in the phone's browser answered (POST /v2/auth/token
+// {request, verifier}: 202 waiting, 201 the session, anything else over).
+func (s *Session) Collect(ctx context.Context) Collected {
+	raw, ok := s.d.Pending.Get(PendingKey)
+	var waiting *pending
+	if ok {
+		waiting = readPending(raw)
+	}
+	if waiting == nil || waiting.Request == "" || waiting.Intent != "sign-in" {
+		return Collected{None: true}
+	}
+	over := func(message string) Collected {
+		s.d.Pending.Remove(PendingKey)
+		return Collected{CompleteResult: CompleteResult{Intent: waiting.Intent, ReturnTo: waiting.ReturnTo, Message: message}}
+	}
+	if s.nowMs()-waiting.At > float64(PendingTTL.Milliseconds()) {
+		return over(copyTooLong)
+	}
+	asked := s.d.Registry(ctx, "POST", "/v2/auth/token", map[string]string{"request": waiting.Request, "verifier": waiting.Verifier}, nil)
+	switch {
+	case asked.Status == 202:
+		return Collected{Waiting: true}
+	case asked.Status == 201:
+	case asked.Status == 0 || asked.Status == 429 || asked.Status >= 500:
+		// Out of reach for now: the request is still the app's to collect.
+		return Collected{Waiting: true}
+	default:
+		return over(messageOf(asked.Body, copySignInNotFinish))
+	}
+	signedIn := readHeld(asked.Body)
+	if signedIn == nil {
+		return over(copySignInNotFinish)
+	}
+	s.d.Pending.Remove(PendingKey)
+	s.mu.Lock()
+	fns := s.keep(signedIn)
+	s.mu.Unlock()
+	call(fns)
+	return Collected{CompleteResult: CompleteResult{OK: true, Intent: "sign-in", ReturnTo: waiting.ReturnTo}}
 }

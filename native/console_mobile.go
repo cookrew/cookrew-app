@@ -4,11 +4,12 @@ package main
 
 import (
 	"encoding/json"
-	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
 	"sync"
+	"sync/atomic"
+	"time"
 
 	"github.com/cookrew/cookrew-app/native/app"
 	"github.com/cookrew/cookrew-app/native/core/console"
@@ -42,23 +43,20 @@ func consoleShell() *app.ConsoleApp {
 		UserAgent: phoneAgent(),
 		Navigate:  func(u string) { _ = mygo.Shell.OpenExternal(u) },
 		Router:    router,
-		// The code comes back to THIS app (cookrew://console-auth), which holds the verifier:
-		// the phone's browser answered the request, and a page there could not spend it.
+		// The sign-in is COLLECTED by this app (signin-ux 12-08): the phone's browser answers
+		// the request and is told to go back; the app, which holds the verifier, takes the session.
 		AppBack: true,
 	})
-	mygo.App.OnOpenURL(func(raw string) {
-		if back, ok := consoleAuthBack(raw); ok {
-			go c.Runtime.Returned(c.Ctx(), back)
-		}
-	})
-	// Back from the phone's browser: the request was answered there, so the session asks
-	// again — the console's own routine after a tab comes back (console-session.ts), and
-	// the one the wasm page runs on visibilitychange.
+	collect := collector(c)
+	// Back from the phone's browser, and at start (a sign-in left waiting by the last run):
+	// collect it, and renew a session that slept, as a tab does when it comes back.
 	mygo.App.OnActivate(func(hasVisibleWindows bool) {
 		if hasVisibleWindows {
 			go c.Session.Fresh(c.Ctx())
+			go collect()
 		}
 	})
+	go collect()
 	return app.NewConsoleApp(c)
 }
 
@@ -195,16 +193,20 @@ func phoneAgent() string {
 	return "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 CookrewPhone/1"
 }
 
-// consoleAuthBack reads cookrew://console-auth#code=…&state=… as the console's
-// /auth/complete route; anything else is not the way back.
-func consoleAuthBack(raw string) (console.Route, bool) {
-	u, err := url.Parse(raw)
-	if err != nil || u.Scheme != "cookrew" || u.Host != "console-auth" {
-		return console.Route{}, false
+// collector asks for a collected sign-in every two seconds while the browser is not done,
+// for as long as a request lives; one at a time, however often the app comes back.
+func collector(c *console.Console) func() {
+	var busy atomic.Bool
+	return func() {
+		if !busy.CompareAndSwap(false, true) {
+			return
+		}
+		defer busy.Store(false)
+		for range int(console.PendingTTL / (2 * time.Second)) {
+			if !c.Runtime.Collect(c.Ctx()) {
+				return
+			}
+			time.Sleep(2 * time.Second)
+		}
 	}
-	fields := u.Fragment
-	if fields == "" {
-		fields = u.RawQuery
-	}
-	return console.ParseRoute("/auth/complete", "?"+fields), true
 }

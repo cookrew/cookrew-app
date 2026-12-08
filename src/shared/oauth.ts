@@ -66,12 +66,6 @@ export interface VerifiedEmail {
 
 /** The app's way back in, on the path the registry page links to. */
 export const OAUTH_SCHEME_HOST = 'oauth'
-/**
- * THE NATIVE PHONE APP'S CONSOLE SIGN-IN COMES BACK HERE (owner 12-08, 原生全平台):
- * cookrew://console-auth#code=…&state=…. The phone's browser answers the request,
- * the code goes to the app that holds the verifier, never to console.cookrew.dev.
- */
-export const CONSOLE_APP_SCHEME_HOST = 'console-auth'
 export const OAUTH_LOOPBACK_PATH = '/oauth/return'
 
 /**

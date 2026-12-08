@@ -265,16 +265,6 @@ async function openRequest(ctx: V2Context): Promise<void> {
         return
       }
       clientState = body.state
-      // THE NATIVE PHONE APP is the console too, but its page is not in a browser: its code
-      // comes back by the app's scheme (auth-finish.ts · handoffFor). Only a phone's key asks it,
-      // and only the scheme: a loopback port means nothing on a phone.
-      if (body.back !== undefined) {
-        back = readBack(body.back)
-        if (back === null || !back.scheme || back.port !== undefined || parsed.device.kind !== 'phone') {
-          refuseAuth(response, 400, 'bad_flow')
-          return
-        }
-      }
     }
   }
 
