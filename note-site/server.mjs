@@ -42,12 +42,27 @@ const AGENTS_EVERY_MS = 1500
  */
 export function createLocalNoteServer({ data, assets = here, browserOnly = false, agentIds, agents, saveCloud }) {
 const DATA = data
-const PAGE = readFileSync(path.join(assets, 'page.html'), 'utf8').replace('<body>', `<body data-machine="${!browserOnly}" data-cloud="${Boolean(saveCloud)}">`)
-const FIVE_PAGE = readFileSync(path.join(assets, 'five.html'), 'utf8')
-const SWARM_PAGE = readFileSync(path.join(assets, 'swarm.html'), 'utf8')
+/**
+ * A page's file, or a page saying it is missing. One file a build left out (0.8.21 shipped
+ * without theme-skins.css) must not stop the whole server: every board, game and API of the
+ * machine went with it, and every card that shows one stayed blank.
+ */
+function asset(name, missing) {
+  try {
+    return readFileSync(path.join(assets, name), 'utf8')
+  } catch (error) {
+    console.error(`[note] ${name} is missing from this build:`, error?.code ?? error)
+    return missing
+  }
+}
+const missingPage = (name) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Cookrew</title></head><body><p>This build of Cookrew is missing ${name}. Update Cookrew.</p></body></html>`
+const PAGE = asset('page.html', missingPage('page.html')).replace('<body>', `<body data-machine="${!browserOnly}" data-cloud="${Boolean(saveCloud)}">`)
+const FIVE_PAGE = asset('five.html', missingPage('five.html'))
+const SWARM_PAGE = asset('swarm.html', missingPage('swarm.html'))
 const scripts = new Map(['board.mjs', 'rules.mjs', 'local.mjs', 'five.mjs', 'five-rules.mjs', 'swarm.mjs', 'swarm-rules.mjs'].map((name) => [name, readFileSync(path.join(assets, name), 'utf8')]))
 /** The twelve skins' palettes (note-site/theme-skins.css), as the app draws them. */
-const styles = new Map(['theme-skins.css'].map((name) => [name, readFileSync(path.join(assets, name), 'utf8')]))
+// Without them the sheet still draws, in its own default palette.
+const styles = new Map(['theme-skins.css'].map((name) => [name, asset(name, '')]))
 
 /**
  * THE ACCOUNT'S SKIN, for the page: coboard wears the same palette Cookrew does
