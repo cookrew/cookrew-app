@@ -1,0 +1,473 @@
+import { mkdirSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { base32Decode, totpAt } from '../registry/src/v2-totp'
+import { bearer, bootAuthSite, Client, desktopDevice, openDesktop, PASSWORD, type AuthSite } from './support/auth-site-harness'
+import { ed25519 } from './support/webauthn'
+import { DESKTOP, launchBrowser, type Browser, type Tab, type Viewport } from './support/chrome-driver'
+
+/**
+ * THE SIGN-IN, WALKED IN A REAL BROWSER, ONE CASE AT A TIME (signin-ux 12-08).
+ *
+ * The owner, after three rounds: every piece works alone, and together the
+ * sign-in keeps people out. So this walks the page the way a person does —
+ * headless Chrome, a registry with the second step REQUIRED (as main.ts runs
+ * it), accounts made here, an authenticator's real codes, a virtual passkey,
+ * the phone app's user agent — and keeps a screenshot of every screen in
+ * $SIGNIN_UX_SHOTS (default: a temp dir) for the case matrix.
+ *
+ * GATED (COOKREW_SIGNIN_UX_E2E=1): it launches Chrome.
+ */
+
+const armed = process.env.COOKREW_SIGNIN_UX_E2E === '1'
+const suite = armed ? describe : describe.skip
+const SHOTS = process.env.SIGNIN_UX_SHOTS ?? path.join(tmpdir(), 'signin-ux-shots')
+
+const APP_UA = 'Mozilla/5.0 (Linux; Android 14; SM-S921B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36 CookrewPhone/1'
+const ANDROID_UA = 'Mozilla/5.0 (Linux; Android 14; SM-S921B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36'
+/** The owner's phone shape (12-08): 390×844 at three device pixels per point. */
+const PHONE: Viewport = { width: 390, height: 844, mobile: true }
+const IOS_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1'
+
+let site: AuthSite
+let browser: Browser
+let minted = 0
+
+suite('the sign-in page, case by case', () => {
+  beforeAll(async () => {
+    mkdirSync(SHOTS, { recursive: true })
+    browser = await launchBrowser()
+  }, 60_000)
+  afterAll(async () => {
+    await browser?.close()
+  })
+  // A registry per case: one address may hold ten open sign-ins, and a case opens several.
+  beforeEach(async () => {
+    site = await bootAuthSite({ secondStep: 'required', domain: 'cookrew.localhost' })
+  })
+  afterEach(async () => {
+    await site?.close()
+  })
+
+  /** An account made straight in the store: a Mac signed in, an authenticator, recovery codes. */
+  async function account(opts: { totp?: boolean; signedIn?: boolean; codes?: boolean } = {}): Promise<{ username: string; token: string; secret: string; codes: string[] }> {
+    const username = `walk${++minted}`
+    const mac = desktopDevice('Studio Mac')
+    expect((await site.v2.accounts.create({ username, password: PASSWORD, device: mac.payload })).ok).toBe(true)
+    let secret = ''
+    if (opts.totp === true) {
+      secret = site.v2.factors.store.beginTotp(username).secret
+      expect(site.v2.factors.store.confirmTotp(username, totpAt(base32Decode(secret) as Buffer, Date.now() - 30_000))).toBe(true)
+    }
+    const codes = opts.codes === true ? site.v2.accounts.mintRecoveryCodes(username) : []
+    let token = ''
+    if (opts.signedIn !== false) {
+      const session = site.v2.accounts.startSession(username, mac.payload.id, { verifiedBy: 'password' })
+      token = site.v2.tokens.mintSession(username, mac.payload.id, String(session?.jti)).token
+    }
+    return { username, token, secret, codes }
+  }
+  const code = (secret: string): string => totpAt(base32Decode(secret) as Buffer, Date.now())
+
+  /** A tab as one kind of device: the phone app's web view, a phone browser, a desktop Chrome. */
+  async function device(kind: 'desktop' | 'android' | 'app' | 'ios', opts: { passkeys?: 'none' | 'virtual' | 'removed' } = {}): Promise<Tab> {
+    const viewport: Viewport = kind === 'desktop' ? DESKTOP : PHONE
+    const tab = await browser.open(viewport)
+    // Each tab behaves as the window in front, as each device's own browser is (WebAuthn asks only there).
+    await tab.cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true })
+    if (kind !== 'desktop') {
+      await tab.cdp.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 3, mobile: true })
+      await tab.cdp.send('Emulation.setUserAgentOverride', { userAgent: kind === 'app' ? APP_UA : kind === 'ios' ? IOS_UA : ANDROID_UA })
+    }
+    // A browser with no WebAuthn at all (Comet, an old web view).
+    if (opts.passkeys === 'none') await tab.cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: 'delete window.PublicKeyCredential' })
+    if (opts.passkeys === 'virtual' || opts.passkeys === 'removed') {
+      await tab.cdp.send('WebAuthn.enable', { enableUI: false })
+      const { authenticatorId } = await tab.cdp.send<{ authenticatorId: string }>('WebAuthn.addVirtualAuthenticator', {
+        options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true }
+      })
+      // The phone's web view: WebAuthn is there, and no authenticator answers it.
+      if (opts.passkeys === 'removed') await tab.cdp.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId })
+    }
+    return tab
+  }
+
+  /** The app opens a sign-in; the tab lands on the page with it. */
+  async function open(tab: Tab, intent?: string): Promise<{ request: string }> {
+    const opened = await openDesktop(site, new Client(site, 'app'), desktopDevice('New phone'), intent ? { intent } : {})
+    await tab.goto(`${site.A}/?request=${opened.request}`)
+    await tab.until(`document.querySelector('#screen h2')`, 'the first screen')
+    return { request: opened.request }
+  }
+
+  async function password(tab: Tab, username: string): Promise<void> {
+    await tab.until(`document.querySelector('input[name=password]')`, 'the password field')
+    await tab.evaluate(`document.querySelector('input[name=username]').value = ''`)
+    await tab.click('input[name=username]')
+    await tab.type(username)
+    await tab.click('input[name=password]')
+    await tab.type(PASSWORD)
+    await tab.key('Enter')
+  }
+
+  const heading = (tab: Tab): Promise<string> => tab.evaluate<string>(`(document.querySelector('#screen h2') || {}).textContent || ''`)
+  const seen = async (tab: Tab, text: string | RegExp, why: string): Promise<void> => {
+    const test = typeof text === 'string' ? `document.body.innerText.toLowerCase().includes(${JSON.stringify(text.toLowerCase())})` : `${text.toString()}.test(document.body.innerText)`
+    await tab.until(test, why)
+  }
+  const shot = (tab: Tab, name: string): Promise<void> => tab.shot(path.join(SHOTS, `${name}.png`))
+
+  async function approveOnMac(token: string, match: string, decision: 'approve' | 'deny' = 'approve'): Promise<void> {
+    const mac = new Client(site, 'mac')
+    for (let i = 0; i < 50; i += 1) {
+      const listed = await mac.call(site.P, 'GET', '/v2/me/approvals', undefined, bearer(token))
+      const approval = (listed.body as unknown as { id: string }[])[0]
+      if (approval) {
+        const answered = await mac.call(site.P, 'POST', `/v2/me/approvals/${approval.id}`, { decision, match }, bearer(token))
+        expect(answered.status).toBe(204)
+        return
+      }
+      await new Promise((resolve) => setTimeout(resolve, 100))
+    }
+    throw new Error('no approval reached the Mac')
+  }
+
+  /** A passkey account made for real on the page, in a tab holding a virtual authenticator. */
+  async function passkeyAccount(maker: Tab, prefix: string): Promise<string> {
+    await open(maker, 'create')
+    const username = `${prefix}${++minted}`
+    await maker.click('input[name=username]')
+    await maker.type(username)
+    await maker.evaluate(`(() => { for (const f of document.querySelectorAll('input[type=password]')) f.value = ${JSON.stringify(PASSWORD)} })()`)
+    await maker.click('button[type=submit]', /Create account/i)
+    await maker.click('button.rung', 'Use a passkey')
+    await seen(maker, 'Save your recovery codes', 'the codes')
+    await maker.click('input[type=checkbox]')
+    await maker.click('button', /Continue/i)
+    await seen(maker, 'Opening Cookrew', 'made')
+    return username
+  }
+
+  it('C14 the phone web view with WebAuthn and no authenticator: the passkey never strands the person', async () => {
+    const maker = await device('desktop', { passkeys: 'virtual' })
+    const username = await passkeyAccount(maker, 'walkpr')
+    const phone = await device('android', { passkeys: 'removed' })
+    await open(phone)
+    await password(phone, username)
+    await phone.until(`document.querySelector('button.rung') || /Use your passkey/.test(document.body.innerText)`, 'the ladder or the passkey')
+    if (await phone.evaluate<boolean>(`!!document.querySelector('button.rung')`)) await phone.click('button.rung', 'Use your passkey')
+    await seen(phone, 'Use your passkey.', 'the passkey screen')
+    // Whatever the browser does with no authenticator, the ways out are on screen at once.
+    await phone.until(`[...document.querySelectorAll('button.link')].some((b) => /Try another way/.test(b.textContent))`, 'Try another way, while it waits')
+    await shot(phone, 'c14-no-authenticator-waiting')
+    await phone.click('button.link', 'Try another way')
+    await seen(phone, 'Confirm it’s you.', 'every way listed')
+    await seen(phone, 'Use a recovery code', 'the rescue reachable')
+    await shot(phone, 'c14-ways')
+    await phone.close()
+    await maker.close()
+  }, 90_000)
+
+  it('C15 the account page after a passkey set-up: one passkey list, a visible Remove, no false "no way back in"', async () => {
+    // The account page lives on the auth host of a registry that splits its hosts (as production does).
+    await site.close()
+    site = await bootAuthSite({ secondStep: 'required', domain: 'cookrew.localhost', split: true })
+    // The account the QA pass saw: a password, a passkey on this Mac, eight recovery codes, one device.
+    const username = `walkme${++minted}`
+    const mac = desktopDevice('Studio Mac')
+    expect((await site.v2.accounts.create({ username, password: PASSWORD, device: mac.payload })).ok).toBe(true)
+    const pair = ed25519()
+    expect(site.v2.factors.store.addPasskey(username, { credentialId: 'qa-passkey-credential', jwk: pair.publicJwk, name: 'Touch ID on this Mac', signCount: 0 }).ok).toBe(true)
+    site.v2.accounts.mintRecoveryCodes(username)
+    const account = site.v2.accounts.get(username)
+    const dev = String(account?.devices[0]?.id)
+    const session = site.v2.accounts.startSession(username, dev, { verifiedBy: 'passkey' })
+    const token = site.v2.tokens.mintSession(username, dev, String(session?.jti)).token
+    for (const scheme of ['light', 'dark'] as const) {
+      const tab = await device('desktop')
+      await tab.cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] })
+      for (const name of ['__Host-cr_session', 'cr_session']) await tab.cdp.send('Network.setCookie', { name, value: token, url: `${site.A}/`, path: '/', secure: name.startsWith('__Host-') })
+      await tab.goto(`${site.A}/account`)
+      await tab.until(`document.querySelector('#me-security')`, 'the Security list')
+      const look = await tab.evaluate<{ text: string; bg: string; fg: string; border: string }>(`(() => {
+        const b = document.querySelector('[data-drop-passkey]'); const c = getComputedStyle(b)
+        return { text: b.textContent, bg: c.backgroundColor, fg: c.color, border: c.borderColor }
+      })()`)
+      expect(look.text).toBe('Remove')
+      expect(look.fg).not.toBe(look.bg)
+      const security = await tab.evaluate<string>(`document.querySelector('#me-security').innerText`)
+      expect(security).toContain('Add another passkey')
+      expect(security).not.toContain('Passkey (Touch ID / Face ID)')
+      expect(await tab.text()).not.toContain('no way back in')
+      await tab.evaluate(`document.querySelector('#security').scrollIntoView()`)
+      await shot(tab, `c15-account-${scheme}`)
+      await tab.close()
+    }
+  }, 90_000)
+
+  it('C1 authenticator on a new desktop: every way is named, a wrong code is cleared, the right one signs in', async () => {
+    const owner = await account({ totp: true, codes: true })
+    const tab = await device('desktop')
+    await open(tab)
+    await shot(tab, 'c01-sign-in')
+    await password(tab, owner.username)
+    await seen(tab, 'Approve on another device', 'the ladder with approve')
+    await seen(tab, '“Studio Mac”', 'the device named')
+    await seen(tab, 'Enter a code from your authenticator app', 'the authenticator rung')
+    await seen(tab, 'Use a recovery code', 'the recovery link')
+    await shot(tab, 'c01-ladder')
+    await tab.click('button.rung', 'authenticator')
+    await tab.until(`document.querySelector('input.code')`, 'the code field')
+    await tab.type('000000')
+    await seen(tab, 'didn’t match', 'the wrong-code sentence')
+    expect(await tab.evaluate<string>(`document.querySelector('input.code').value`)).toBe('')
+    await shot(tab, 'c01-wrong-code')
+    await tab.type(code(owner.secret))
+    await seen(tab, 'Opening Cookrew', 'signed in, handed back to the app')
+    await shot(tab, 'c01-signed-in')
+    await tab.close()
+  }, 60_000)
+
+  it('C2 approve on the Mac: the number is shown, the approval signs the browser in (it used to say "timed out")', async () => {
+    const owner = await account({ totp: true })
+    const tab = await device('desktop')
+    await open(tab)
+    await password(tab, owner.username)
+    await tab.click('button.rung', 'Approve on another device')
+    const match = await tab.until<string>(`(document.querySelector('.match') || {}).textContent`, 'the number')
+    await seen(tab, 'Check “Studio Mac”', 'where to look')
+    await shot(tab, 'c02-approve-number')
+    await approveOnMac(owner.token, match)
+    await seen(tab, 'Opening Cookrew', 'signed in after the approval')
+    await shot(tab, 'c02-approved')
+    await tab.close()
+  }, 60_000)
+
+  it('C3 denied on the Mac: said as a denial, and "Try again" keeps the name', async () => {
+    const owner = await account({ totp: true })
+    const tab = await device('desktop')
+    await open(tab)
+    await password(tab, owner.username)
+    await tab.click('button.rung', 'Approve on another device')
+    const match = await tab.until<string>(`(document.querySelector('.match') || {}).textContent`, 'the number')
+    await approveOnMac(owner.token, match, 'deny')
+    await seen(tab, 'Denied on your other device', 'the denial')
+    await shot(tab, 'c03-denied')
+    await tab.click('button', /Try again/i)
+    await tab.until(`document.querySelector('input[name=username]') && document.querySelector('input[name=username]').value === ${JSON.stringify(owner.username)}`, 'the name kept')
+    await shot(tab, 'c03-again-name-kept')
+    await tab.close()
+  }, 60_000)
+
+  it('C4 one way only (authenticator): taken at once, and "Try another way" reaches the recovery code', async () => {
+    const owner = await account({ totp: true, signedIn: false, codes: true })
+    const tab = await device('desktop')
+    await open(tab)
+    await password(tab, owner.username)
+    await tab.until(`document.querySelector('input.code')`, 'straight to the code')
+    await tab.click('button.link', 'Try another way')
+    await seen(tab, 'Use a recovery code', 'the recovery link on the list')
+    await shot(tab, 'c04-another-way')
+    await tab.click('button.link', 'Use a recovery code')
+    await tab.until(`document.querySelector('input.mono')`, 'the recovery field')
+    await tab.type('ZZZZ-ZZZZ')
+    await tab.key('Enter')
+    await seen(tab, 'not one of your recovery codes', 'a wrong rescue code')
+    await shot(tab, 'c04-wrong-recovery')
+    await tab.type(owner.codes[0])
+    await tab.key('Enter')
+    await seen(tab, 'Opening Cookrew', 'in with a recovery code')
+    await tab.close()
+    // The same code again, on another device: spent.
+    const again = await device('desktop')
+    await open(again)
+    await password(again, owner.username)
+    // The first phone is signed in now, so it is offered as a place to approve: the list shows.
+    await seen(again, 'Approve on another device', 'the first phone offered to approve')
+    await again.click('button.link', 'Use a recovery code')
+    await again.until(`document.querySelector('input.mono')`, 'the recovery field')
+    await again.type(owner.codes[0])
+    await again.key('Enter')
+    await seen(again, 'not one of your recovery codes', 'a spent code refused')
+    await shot(again, 'c04-reused-recovery')
+    await again.close()
+  }, 90_000)
+
+  it('C5 five wrong codes: back to the password with the name, not "timed out"', async () => {
+    const owner = await account({ totp: true, signedIn: false })
+    const tab = await device('desktop')
+    await open(tab)
+    await password(tab, owner.username)
+    await tab.until(`document.querySelector('input.code')`, 'the code field')
+    for (let i = 0; i < 8; i += 1) {
+      await tab.until(`(document.querySelector('input.code') && document.querySelector('input.code').value === '' && !document.querySelector('[aria-busy=true]')) || document.querySelector('input[name=password]')`, 'an empty code field, or the password')
+      if (await tab.evaluate<boolean>(`!!document.querySelector('input[name=password]')`)) break
+      await tab.click('input.code')
+      await tab.type('111111')
+      await tab.until(`document.querySelector('input[name=password]') || (document.querySelector('input.code') && document.querySelector('input.code').value === '')`, 'the answer')
+    }
+    await seen(tab, 'Too many tries', 'too many tries, said')
+    expect(await heading(tab)).toBe('Welcome back.')
+    expect(await tab.evaluate<string>(`document.querySelector('input[name=username]').value`)).toBe(owner.username)
+    await shot(tab, 'c05-too-many')
+    await tab.close()
+  }, 60_000)
+
+  it('C6 the phone app (no passkeys in its web view): no passkey button, the passkey rung is handed to the browser', async () => {
+    // A passkey account, made for real in a desktop browser with a virtual authenticator.
+    const desk = await device('desktop', { passkeys: 'virtual' })
+    await open(desk, 'create')
+    const username = `walkpk${++minted}`
+    await desk.click('input[name=username]')
+    await desk.type(username)
+    const fields = await desk.evaluate<number>(`document.querySelectorAll('input[type=password]').length`)
+    expect(fields).toBe(2)
+    await desk.evaluate(`(() => { const [a, b] = document.querySelectorAll('input[type=password]'); for (const f of [a, b]) { f.value = ${JSON.stringify(PASSWORD)} } })()`)
+    await desk.click('button[type=submit]', /Create account/i)
+    await seen(desk, 'Add a second step', 'the set-up')
+    await shot(desk, 'c06-setup-choose')
+    await desk.click('button.rung', 'Use a passkey')
+    await seen(desk, 'Save your recovery codes', 'the codes')
+    await shot(desk, 'c06-codes')
+    await desk.click('input[type=checkbox]')
+    await desk.click('button', /Continue/i)
+    await seen(desk, 'Opening Cookrew', 'the new account signed in')
+    // The phone app: the same account, from its web view.
+    const app = await device('app')
+    await open(app)
+    expect(await app.evaluate<boolean>(`[...document.querySelectorAll('button')].some((b) => /Sign in with a passkey/.test(b.textContent))`)).toBe(false)
+    await shot(app, 'c06-app-sign-in')
+    await password(app, username)
+    await seen(app, 'Use your passkey in your browser', 'the hand-over rung')
+    await shot(app, 'c06-app-ladder')
+    await app.close()
+    await desk.close()
+  }, 90_000)
+
+  it('C7 a passkey that fails here: try again, use one from another browser, and the other browser finishes it', async () => {
+    const maker = await device('desktop', { passkeys: 'virtual' })
+    await open(maker, 'create')
+    const username = `walkpx${++minted}`
+    await maker.click('input[name=username]')
+    await maker.type(username)
+    await maker.evaluate(`(() => { for (const f of document.querySelectorAll('input[type=password]')) f.value = ${JSON.stringify(PASSWORD)} })()`)
+    await maker.click('button[type=submit]', /Create account/i)
+    await maker.click('button.rung', 'Use a passkey')
+    await seen(maker, 'Save your recovery codes', 'the codes')
+    await maker.click('input[type=checkbox]')
+    await maker.click('button', /Continue/i)
+    await seen(maker, 'Opening Cookrew', 'made')
+    // Another computer, whose authenticator does not hold this passkey.
+    const other = await device('desktop', { passkeys: 'virtual' })
+    await open(other)
+    await password(other, username)
+    await other.until(`document.querySelector('button.rung') || /No passkey was used/.test(document.body.innerText)`, 'the ladder or the passkey')
+    if (await other.evaluate<boolean>(`!!document.querySelector('button.rung')`)) await other.click('button.rung', 'Use your passkey')
+    await seen(other, 'No passkey was used', 'the passkey refused here')
+    await seen(other, 'Use a passkey from another browser', 'the hand-over offered')
+    await shot(other, 'c07-passkey-failed')
+    await other.front()
+    await other.click('button', /Use a passkey from another browser/i)
+    await seen(other, 'Use your passkey in another browser', 'the hand-over screen')
+    // The link, taken the way a person takes it: the Copy button.
+    await other.evaluate(`void (navigator.clipboard.writeText = (t) => ((window.__copied = t), Promise.resolve()))`)
+    await other.click('button', /Copy link/i)
+    const url = await other.until<string>('window.__copied', 'the copied link')
+    await shot(other, 'c07-handover')
+    // Opened in the browser that holds the passkey: it asks whose sign-in first, then the passkey.
+    await maker.goto(url)
+    await seen(maker, `Sign @${username} in on`, 'whose sign-in, before the passkey')
+    await shot(maker, 'c07-continue-confirm')
+    // The person is in that browser now: a passkey is only asked for in the page in front.
+    await maker.front()
+    // Pressed in the page (not by a CDP mouse event): with two headless tabs the synthesized mouse
+    // event never reached this button's handler, though nothing covered it (elementFromPoint).
+    await maker.until(`[...document.querySelectorAll('#screen button')].some((b) => /This is me/i.test(b.textContent))`, 'the confirm button')
+    await maker.evaluate(`[...document.querySelectorAll('#screen button')].find((b) => /This is me/i.test(b.textContent)).click()`)
+    await seen(maker, 'Done. Go back.', 'the passkey answered there')
+    // And the browser that began it finishes by itself.
+    await seen(other, 'Opening Cookrew', 'signed in where it began')
+    await shot(other, 'c07-finished-where-it-began')
+    await other.close()
+    await maker.close()
+  }, 90_000)
+
+  it('C8 no second step and a new phone: asked on the Mac, then sets up its own step or is reminded later', async () => {
+    const owner = await account()
+    const tab = await device('android', { passkeys: 'none' })
+    await open(tab)
+    await password(tab, owner.username)
+    const match = await tab.until<string>(`(document.querySelector('.match') || {}).textContent`, 'straight to approve (the one way)')
+    await shot(tab, 'c08-approve-first')
+    await approveOnMac(owner.token, match)
+    await seen(tab, 'Add a second step', 'the set-up after the approval')
+    await shot(tab, 'c08-setup-after-approve')
+    await tab.click('button.link', 'Remind me next time')
+    await seen(tab, 'Opening Cookrew', 'signed in, reminded later')
+    await tab.close()
+  }, 60_000)
+
+  it('C9 no second step and nobody to ask: a screen that says where to add one, not a sentence under the form', async () => {
+    const owner = await account({ signedIn: false })
+    // The account's only device is not this one, and it holds no session.
+    const tab = await device('desktop')
+    await open(tab)
+    await password(tab, owner.username)
+    await seen(tab, 'Add a second step first', 'the explained wall')
+    await shot(tab, 'c09-no-second-step')
+    await tab.close()
+  }, 60_000)
+
+  it('C10 password locked after "Not me": said, with what still works', async () => {
+    const owner = await account({ totp: true })
+    site.v2.factors.store.setMustChangePassword(owner.username, true)
+    const tab = await device('desktop')
+    await open(tab)
+    await password(tab, owner.username)
+    await seen(tab, 'This password is locked', 'the lock')
+    await shot(tab, 'c10-locked')
+    site.v2.factors.store.setMustChangePassword(owner.username, false)
+    await tab.close()
+  }, 60_000)
+
+  it('C11 the sign-in times out: the whole request ends, saying whose', async () => {
+    const owner = await account({ totp: true, signedIn: false })
+    const tab = await device('desktop')
+    await open(tab)
+    await password(tab, owner.username)
+    await tab.until(`document.querySelector('input.code')`, 'the code')
+    await tab.skew(25 * 60 * 1000)
+    await seen(tab, 'timed out', 'the time-out')
+    await seen(tab, `@${owner.username}`, 'the name in it')
+    await shot(tab, 'c11-expired')
+    await tab.close()
+  }, 60_000)
+
+  it('C12 offline: the page says so and keeps the screen', async () => {
+    const owner = await account({ totp: true, signedIn: false })
+    const tab = await device('desktop')
+    await open(tab)
+    await tab.cdp.send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 })
+    await password(tab, owner.username)
+    await seen(tab, 'could not be reached', 'offline, said')
+    await shot(tab, 'c12-offline')
+    await tab.cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 })
+    await tab.key('Enter')
+    await tab.until(`document.querySelector('input.code')`, 'back online, on to the code')
+    await tab.close()
+  }, 60_000)
+
+  it('C13 the same link in a second browser: "open in another browser", said plainly', async () => {
+    const tab = await device('desktop')
+    const { request } = await open(tab)
+    // Another browser altogether (its own cookies), as a forwarded link would be opened.
+    const elsewhere = await launchBrowser()
+    const second = await elsewhere.open(DESKTOP)
+    await second.goto(`${site.A}/?request=${request}`)
+    await seen(second, 'This sign-in is open in another browser', 'the one-browser rule')
+    await shot(second, 'c13-claimed')
+    await elsewhere.close()
+    await tab.close()
+  }, 60_000)
+})

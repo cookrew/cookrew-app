@@ -220,7 +220,7 @@
       copy,
       wait,
       said,
-      ui.links(ui.link('Try another way', () => ui.ladder(step)), ui.notNow())
+      ui.links(ui.link('Try another way', () => ui.ladder(step, undefined, true)), ui.notNow('Cancel sign-in'))
     ])
     // A reload here must not lose the hand-over: the link and the sign-in it belongs to are kept for this tab.
     try {
@@ -334,6 +334,8 @@
     }
     function use(credentialOptions) {
       again.hidden = true
+      // Said at once: the browser's passkey sheet can take a moment, and a tap that shows nothing gets tapped again.
+      say('Waiting for your passkey…', true)
       return (async () => {
         const used = await usePasskey(credentialOptions)
         if (used.error) {
