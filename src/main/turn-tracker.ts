@@ -3299,9 +3299,12 @@ export class TurnTracker extends EventEmitter {
 
   /**
    * Desync signals, in order:
-   * - input the tracker saw but never turned into a turn (buffered/pasted
-   *   text, or a recent Enter that started nothing) followed by any
-   *   agent-transcript output, or
+   * - a recent Enter that started nothing, followed by any agent-transcript
+   *   output. Words still in the box are not one (owner, 2026-12-09): the
+   *   prompt box types its draft onto the agent's line as it is written, the
+   *   TUI repaints old "⏺" lines around it, and an idle agent read WORKING
+   *   for seconds on every draft. No model turn answers a draft before its
+   *   Enter; a turn that really runs shows its spinner, read below, or
    * - a live spinner in the chunk itself — covers reattach cases where this
    *   tracker never saw the prompt at all, or
    * - a live spinner on the RENDERED screen. tmux repaints changed cells
@@ -3310,7 +3313,7 @@ export class TurnTracker extends EventEmitter {
    *   serializing the viewport on every chunk would be wasteful.
    */
   private shouldSelfHeal(t: TrackedTerminal, chunk: string): boolean {
-    if (this.hasPendingInput(t) && detectAgentActivity(chunk)) return true
+    if (this.submittedLately(t) && detectAgentActivity(chunk)) return true
     if (detectLiveWork(chunk)) return true
     const now = Date.now()
     if (now - t.lastHealScanAt < HEAL_SCAN_MS) return false
@@ -3388,6 +3391,11 @@ export class TurnTracker extends EventEmitter {
     // old "⏺ …" lines; no model turn answers it until the Enter, and a UI
     // command never opens one at all.
     if (buffered.length > 0) return !isUiCommand(buffered) && !/^\/\S*$/.test(buffered)
+    return this.submittedLately(t)
+  }
+
+  /** An Enter that started nothing, recent enough that output may be its answer. */
+  private submittedLately(t: TrackedTerminal): boolean {
     return t.lastSubmitAt !== 0 && Date.now() - t.lastSubmitAt < RESUME_WINDOW_MS
   }
 

@@ -72,10 +72,12 @@ describe('slash commands', () => {
     expect(turns.phaseOf('t1')).toBe('idle')
   })
 
-  it('pending prompt text followed by agent output still self-heals', () => {
+  it('a prompt still in the box does not self-heal on a repaint; its Enter opens the turn', () => {
     const { turns, s } = tracked()
     s.type('\x1b[200~fix the bug\x1b[201~')
     s.paint('⏺ Reading the file')
+    expect(turns.phaseOf('t1')).toBe('idle')
+    s.type('\r')
     expect(turns.phaseOf('t1')).toBe('thinking')
   })
 

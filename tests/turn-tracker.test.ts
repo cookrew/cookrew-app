@@ -93,13 +93,41 @@ describe('TurnTracker self-healing', () => {
     tracker.disposeAll()
   })
 
-  it('re-enters thinking on agent output while input is still buffered', async () => {
+  // Owner, 2026-12-09: the prompt box types its draft onto the agent's line as
+  // it is written; the TUI repaints old "⏺" lines around it, and an idle agent
+  // read WORKING for seconds while the box had words in it.
+  it('stays at rest while a draft sits in the box and the TUI repaints old entries', async () => {
     vi.useFakeTimers()
     const { tracker, session } = makeTracker()
     await completeTurn(tracker, session)
 
-    session.emit('input', '\x1b[200~queued follow-up\x1b[201~')
+    for (const key of 'next step') {
+      session.emit('input', key)
+      session.emit('data', '⏺ done, all tests pass')
+    }
+    session.emit('input', '\x1b[200~ and a pasted line\x1b[201~')
     session.emit('data', '⏺ Bash(npm test)')
+    expect(phaseOf(tracker)).toBe('replied')
+
+    const fresh = makeTracker()
+    fresh.session.emit('input', 'hello')
+    fresh.session.emit('data', '⏺ I finished the refactor earlier.')
+    expect(phaseOf(fresh.tracker)).toBe('idle')
+    fresh.tracker.disposeAll()
+
+    // Its Enter opens the turn with the whole draft.
+    session.emit('input', '\r')
+    expect(tracker.list()[0]).toMatchObject({ phase: 'thinking', prompt: 'next step and a pasted line' })
+    tracker.disposeAll()
+  })
+
+  it('re-enters thinking on a live spinner while a draft sits in the box', async () => {
+    vi.useFakeTimers()
+    const { tracker, session } = makeTracker()
+    await completeTurn(tracker, session)
+
+    session.emit('input', 'queued follow-up')
+    session.emit('data', '✶ Honking… (2s · ↓ 0.3k tokens)')
     expect(phaseOf(tracker)).toBe('thinking')
     tracker.disposeAll()
   })
@@ -144,9 +172,12 @@ describe('TurnTracker self-healing', () => {
     const { tracker, session } = makeTracker()
     // The ask pastes the prompt; the submitting Enter has not arrived yet.
     session.emit('input', '\x1b[200~Reply with exactly: CODEX-QA-ALPHA\x1b[201~')
-    // Codex boot output (agent activity) self-heals before the Enter lands.
+    // Codex boot output is no turn: none runs before the Enter.
     session.full = 'OpenAI Codex v0.144.6\n⏺ booting'
     session.emit('data', '⏺ booting')
+    expect(phaseOf(tracker)).toBe('idle')
+    // A spinner before the Enter lands opens the turn, the buffered prompt its own.
+    session.emit('data', '✻ Cerebrating… (esc to interrupt · 1s)')
     const activity = tracker.list()[0]
     expect(activity.phase).toBe('thinking')
     expect(activity.prompt).toBe('Reply with exactly: CODEX-QA-ALPHA')
