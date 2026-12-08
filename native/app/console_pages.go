@@ -194,9 +194,14 @@ func (a *ConsoleApp) gateCard(c *ui.Context, k Ink, g console.GateState, wants s
 			if g.Ways != nil && g.Ways.Passkey {
 				cdPrimary(c, k, "Use a passkey", g.Busy, func() { go a.C.Gate.WithPasskey(a.ctx) }).Key("cd-passkey")
 			}
+			// The passkey in the phone's browser: the same trip as the password, to the auth
+			// host, which takes either (registry auth-grant.ts), and the app collects the pass.
+			if g.Ways != nil && g.Ways.InBrowser {
+				cdPrimary(c, k, "Use your passkey in the browser", g.Busy, func() { go a.C.Gate.WithPassword(a.ctx, a.C.Router.Get().Path()) }).Key("cd-passkey-browser")
+			}
 			if g.Ways != nil && g.Ways.Password {
 				go_ := func() { go a.C.Gate.WithPassword(a.ctx, a.C.Router.Get().Path()) }
-				if g.Ways.Passkey {
+				if g.Ways.Passkey || g.Ways.InBrowser {
 					cdQuiet(c, k, "Use the account password", g.Busy, go_).Key("cd-password")
 				} else {
 					cdPrimary(c, k, "Use the account password", g.Busy, go_).Key("cd-password")

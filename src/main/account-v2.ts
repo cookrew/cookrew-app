@@ -1008,6 +1008,18 @@ export class Accounts {
    * somewhere else is a different building saying it does not know you.
    */
   private endSession(refusedToken?: string): void {
+    /**
+     * THE FILE FIRST, NOT THIS PROCESS'S COPY OF IT (owner's Mac, 2026-12-08 23:44): the
+     * device-key renewal filed a fresh session, and a copy of the app that still held the
+     * OLD token in memory had a call refused and wrote its stale account back, ended —
+     * the fresh token was gone, and the Mac sat signed out with a session the registry
+     * still honoured. A refusal of a token the file no longer holds is not news.
+     */
+    const onDisk = loadAccount(this.base)
+    if (onDisk?.session && refusedToken !== undefined && onDisk.session.token !== refusedToken && onDisk.username === this.cached?.username) {
+      this.cached = onDisk
+      return
+    }
     const account = this.cached
     if (!account?.session || account.session.endedAt !== undefined) return
     /**
@@ -1602,7 +1614,11 @@ export class Accounts {
     const account = this.cached
     if (!account) return false
     if (!renewDue(account.session, this.now())) return false
+    return this.renewWithKey(account)
+  }
 
+  /** The device key's renewal itself: a nonce, signed, traded for a session. */
+  private async renewWithKey(account: AccountFile): Promise<boolean> {
     let nonce: string
     try {
       const asked = await this.http(`${this.origin}/v2/sessions/renew-nonce`, { method: 'GET' })
@@ -2055,7 +2071,19 @@ export class Accounts {
     } catch {
       return false
     }
-    if (!response.ok) return false
+    if (!response.ok) {
+      /**
+       * A TOKEN THE REGISTRY REFUSES, ON A DEVICE IT STILL HOLDS SIGNED IN (12-08): the
+       * fresh token of a renewal was lost here, so the one in the file is the old one. The
+       * device key asks; the registry renews only a device whose sitting is still live
+       * (v2-renew.ts · liveSessionOf), so this never reopens what "Not me", a revoked
+       * device or a changed password closed — those leave no live sitting to continue.
+       */
+      if (response.status !== 401 || this.cached?.session?.token !== session.token) return false
+      const renewed = await this.renewWithKey(account)
+      if (renewed) console.error("[cookrew] this Mac's session was marked ended with a token a renewal had replaced; the device key renewed it")
+      return renewed
+    }
     // The file may have moved under the request (a sign-in landed). Only the
     // session that was checked is cleared.
     if (this.cached?.session?.token !== session.token) return false

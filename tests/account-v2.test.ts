@@ -531,6 +531,22 @@ describe('a 401 ends only the session it was about', () => {
     expect(loadAccount(base)?.session?.endedAt).toBeUndefined()
   })
 
+  it('does not end a session another copy of the app already renewed in the file (12-08)', async () => {
+    const base = scratch()
+    const wire = controllable()
+    const it = new Accounts({ base, origin: ORIGIN, fetch: wire.fetchLike })
+    await it.claim({ username: 'drej', password: PASSWORD })
+    const pending = it.profile()
+    // Another process on this Mac renewed: the file holds the fresh token, this copy the old one.
+    const other = loadAccount(base)
+    writeAccount({ ...other!, session: { token: 'fresh-elsewhere', exp: Date.now() + 3.6e6 } }, base)
+    wire.release(401, { error: 'unauthenticated' })
+    await pending
+    expect(loadAccount(base)?.session).toMatchObject({ token: 'fresh-elsewhere' })
+    expect(loadAccount(base)?.session?.endedAt).toBeUndefined()
+    expect(it.sessionLive()).toBe(true)
+  })
+
   it('still ends the session when the refused token is the current one', async () => {
     const base = scratch()
     const wire = controllable()
@@ -584,6 +600,19 @@ describe('an ended mark is checked against the registry, which is the authority'
     const offline = new Accounts({ base: scratch(), origin: ORIGIN, fetch: () => Promise.reject(new Error('offline')) })
     expect(await offline.reconcileEndedSession()).toBe(false)
     expect(await it.reconcileEndedSession()).toBe(false)
+  })
+
+  it('renews with the device key when the token was replaced and lost (12-08), and the registry renews', async () => {
+    const { it, base, urls } = await ended([
+      { status: 401, body: { error: 'unauthenticated' } },
+      { status: 200, body: { nonce: 'n-1' } },
+      { status: 201, body: { token: 'renewed', exp: Date.now() + 3.6e6 } }
+    ])
+    expect(await it.reconcileEndedSession()).toBe(true)
+    expect(it.sessionLive()).toBe(true)
+    expect(loadAccount(base)?.session).toMatchObject({ token: 'renewed' })
+    expect(loadAccount(base)?.session?.endedAt).toBeUndefined()
+    expect(urls.at(-1)).toBe(`${ORIGIN}/v2/sessions/renew`)
   })
 
   it('asks nothing when there is no mark to check', async () => {

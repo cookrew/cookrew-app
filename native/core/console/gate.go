@@ -20,7 +20,13 @@ var GateCopy = struct{ NeedsPassword, Unreachable, NoKey, NotThisBrowser string 
 }
 
 // GateWays is how the gate can be opened.
-type GateWays struct{ Passkey, Password bool }
+type GateWays struct {
+	Passkey, Password bool
+	// InBrowser: the account has a passkey this app cannot touch (a phone's app has no
+	// WebAuthn); it is touched in the phone's browser, on the auth host's own page, and
+	// the app collects the pass (owner 12-09: the card was empty, with nothing to press).
+	InBrowser bool
+}
 
 // GateState is the gate's state: unknown, closed or open.
 type GateState struct {
@@ -103,7 +109,8 @@ func (g *Gate) waysOf(o *GrantOptions) *GateWays {
 		return nil
 	}
 	hasPasskey := len(o.Passkey) > 0 && string(o.Passkey) != "null"
-	return &GateWays{Passkey: o.Methods.Passkey && hasPasskey && g.d.Passkey != nil, Password: o.Methods.Password}
+	here := g.d.Passkey != nil
+	return &GateWays{Passkey: o.Methods.Passkey && hasPasskey && here, Password: o.Methods.Password, InBrowser: o.Methods.Passkey && hasPasskey && !here}
 }
 
 func (g *Gate) closed(line string, busy bool) []func() {

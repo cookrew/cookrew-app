@@ -35,6 +35,10 @@ type Calls struct {
 	Enter func(ctx context.Context, machineID string) Entered
 	// SignedIn says whether a key that arrives may be kept: an answer after a sign-out is kept for nobody.
 	SignedIn func() bool
+	// Land files a connect code a pairing handed over for the machine (LandHandedCode), before
+	// any read: a device already holding a door key never enters again, so filing it only at
+	// the door left a freshly paired phone reading a sealed-only Mac unsealed, refused.
+	Land func(machineID string)
 
 	mu       sync.Mutex
 	blocks   map[string]Block
@@ -124,6 +128,9 @@ func (c *Calls) Send(ctx context.Context, id, method, route string, body []byte)
 	if !IsMachineID(id) {
 		return MachineAnswer{}
 	}
+	if c.Land != nil {
+		c.Land(id)
+	}
 	token, ok := c.Kept.Get(TokenKey(id))
 	if !ok {
 		if token = c.enter(ctx, id); token == "" {
@@ -201,6 +208,19 @@ func (c *Calls) Send(ctx context.Context, id, method, route string, body []byte)
 	}
 	if res.StatusCode == 503 && relaySaid(raw, RelayNoLink) {
 		return offline()
+	}
+	/**
+	 * A READ REFUSED SEALED-ONLY (owner 12-08: every Mac takes only sealed connections). A
+	 * machine let this device in by its door, then turned down the read itself, unsealed — a
+	 * pass from before the Mac went sealed-only, or a door that does not check. The tile
+	 * said "reading" for ever; it says what to do instead: pair, or try again with a code held.
+	 */
+	if res.StatusCode == 403 {
+		if e := refusalOf(Answer{Status: 403, Body: raw}, ""); e.Kind == "failed" {
+			b := blockOf(WithSealReason(e, HoldsCode(c.Kept, id)))
+			c.setBlock(id, &b)
+			return MachineAnswer{Status: 403, Body: raw}
+		}
 	}
 	c.setBlock(id, nil)
 	mine := heldKey(token)
