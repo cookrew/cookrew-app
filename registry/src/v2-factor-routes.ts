@@ -52,18 +52,30 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 /**
  * WHAT THIS ACCOUNT CAN FINISH WITH, in the ladder's order.
  *
- * AUTH UX 2026-11-09: the second step is a passkey or an authenticator, and a
- * recovery code is the rescue when neither is at hand. "Approve on a device
- * already signed in" is NOT a second step any more and is never offered — a
- * nod from a screen is not a factor the person holds. `recovery` only when
- * codes were minted, since an empty rescue is a dead end dressed as a way in.
+ * AUTH UX 2026-11-09 put the second step at a passkey or an authenticator, and
+ * a recovery code as the rescue; "approve on a device already signed in" was
+ * removed, on the ground that a nod from a screen is not a factor the person
+ * holds.
+ *
+ * OWNER RULING 2026-12-08, the other way: an account registered on one device
+ * must be usable on another, and a passkey made on a phone cannot be used on
+ * the next one — so the nod is offered again, beside them, for any account
+ * with a signed-in device. The safeguards that stay: the asking device is not
+ * among the devices it may ask (a person answers on a DIFFERENT one, and the
+ * app shows the two digits to check), the answer can be a refusal, and the
+ * request dies in five minutes. A passkey or authenticator, where the account
+ * has one, remains the stronger rung.
+ *
+ * `recovery` only when codes were minted, since an empty rescue is a dead end
+ * dressed as a way in.
  */
 export function factorsFor(v2: V2Identity, account: V2Account): Factor[] {
   const has: Record<Factor, boolean> = {
     passkey: v2.factors.store.hasPasskey(account.username),
     totp: v2.factors.store.totpActive(account.username),
-    // Only the pre-ruling ladder offers it (V2Options.secondStep).
-    approve: v2.secondStep === 'legacy' && account.devices.length > 0,
+    // The owner's 12-08 ruling: any account with a signed-in device may be
+    // approved on that device, whatever the ladder's mode.
+    approve: account.devices.length > 0,
     recovery: account.recovery.length > 0
   }
   return FACTOR_ORDER.filter((factor) => has[factor])

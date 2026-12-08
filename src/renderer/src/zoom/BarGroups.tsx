@@ -21,6 +21,7 @@ import { agentInbox, groupSize, sinceWord, withHeld, type AgentEntry } from './b
 import { barCard, useBarCard, type FaceBox } from './bar-pick'
 import { BarAgentCard, BarAwayCard, BarItemCard } from './BarCards'
 import { useBrowserHandoffs } from './browser-handoffs'
+import { GuideCards } from './GuideCards'
 import { pageInView } from '../page-in-view'
 import { oneOrder, useRemoteHitl, type RemoteAgentEntry, type RemoteItemEntry } from './remote-hitl'
 import { openRemoteFace, readRemoteReply } from './remote-open'
@@ -479,6 +480,8 @@ export function BarGroups({ workspaceId, nodes, rows, all, workspaces, agents, a
       <div className="zv-groups" role="group" aria-label="Artifacts or agents">
         {BAR_SIDES.map(group)}
       </div>
+      {/* An agent's walk-through, walked here (GuideCards.tsx). */}
+      <GuideCards agents={agents} />
       {cardAgent && card?.away !== true && (
         <BarAgentCard
           key={`agent:${cardAgent.id}`}

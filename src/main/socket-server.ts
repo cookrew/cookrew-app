@@ -81,6 +81,8 @@ export interface SocketServerDeps {
     timeoutMs: number
     signal: AbortSignal
   }) => Promise<HandoffClose>
+  /** A walk-through raised into the person's HITL box (guide-book.ts); absent: no guides. */
+  guide?: (input: { agentId: string; agentName: string; workspaceId: string; title: string; steps: readonly string[] }) => { id: string }
   /** In-memory path reports, injected for tests; the process store otherwise. */
   pathReportStore?: PathReportStore
   /** The OS whose CLI transport is served (cli-transport.ts); this one by default. */
@@ -514,6 +516,8 @@ async function dispatch(sent: CliRequest, deps: SocketServerDeps): Promise<strin
       return 'OK'
     case 'browser':
       return cmdBrowser(request, deps)
+    case 'guide':
+      return cmdGuide(request, deps)
     case 'routine':
       return cmdRoutine(request, deps)
     case 'voice':
@@ -2582,3 +2586,19 @@ Usage (\`crew\` is the short name: \`crew list\` = \`cookrew list\`):
   cookrew role list                             List saved roles
   cookrew role delete "RoleName"                (Orch) Remove a saved role
   cookrew notify "message"                      (Orch) Desktop notification`
+
+/**
+ * `cookrew guide "<title>" "<step>" "<step>" …` (guide-book.ts): a walk-through in the
+ * person's HITL box, one step at a time with the agent's cursor on it. Returns at once
+ * with the guide's id; the person's Next/Done is heard nowhere else (they tell the agent
+ * when they are back).
+ */
+function cmdGuide(request: CliRequest, deps: SocketServerDeps): string {
+  if (!deps.guide) throw new Error('This Cookrew cannot raise a guide to the person yet.')
+  const me = self(request, deps)
+  const [title, ...steps] = request.args
+  if (!title || steps.length === 0) throw new Error('Usage: cookrew guide "<title>" "<step>" ["<step>" …]')
+  const workspaceId = deps.store.ownerOf(me.id) ?? deps.store.focusedId
+  const guide = deps.guide({ agentId: me.id, agentName: me.name, workspaceId, title, steps })
+  return `Guide ${guide.id} is in the person's HITL box: ${steps.length} step${steps.length === 1 ? '' : 's'}. They walk it there; nothing else to do.`
+}
