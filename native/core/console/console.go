@@ -100,7 +100,8 @@ func New(p Platform) *Console {
 		entered := EnterWithGrant(ctx, c.Relay.MachineHTTP(id), d, keepOnRegrant{grants}, id, p.Now())
 		return WithSealReason(entered, HoldsCode(p.Kept, id))
 	}
-	c.Calls = &Calls{Relay: c.Relay, Kept: p.Kept, Enter: enter, SignedIn: signedIn}
+	c.Calls = &Calls{Relay: c.Relay, Kept: p.Kept, Enter: enter, SignedIn: signedIn,
+		Land: func(id string) { LandHandedCode(id, p.Pending, p.Kept) }}
 	c.Accounts = &AccountReader{Origin: p.Config.APIOrigin, Session: c.Session.Token, Client: p.Client, Now: p.Now}
 	c.Devices = NewDevices(DevicesDeps{
 		Account: func(ctx context.Context) AccountAnswer {
