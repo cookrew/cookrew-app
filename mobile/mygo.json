@@ -1,0 +1,17 @@
+{
+  "name": "cookrew-phone",
+  "displayName": "Cookrew",
+  "identifier": "dev.cookrew.phone",
+  "version": "0.0.0-dev",
+  "out": "build",
+  "ios": {
+    "minimumSystemVersion": "17.0",
+    "distribution": "development"
+  },
+  "android": {
+    "minSdk": 26
+  },
+  "urlSchemes": [
+    "cookrew-phone"
+  ]
+}

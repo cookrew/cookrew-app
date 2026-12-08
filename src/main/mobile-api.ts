@@ -1,4 +1,5 @@
 import type { BrowserHandoff, HandBack } from "../shared/browser-handoff";
+import { readCardSignin, writeCardSignin, type CardSigninDeps } from "./card-signin";
 import { HITL_BOOK_TYPES, parseHitlMarks, type BookRow, type HitlMark } from "../shared/hitl-book";
 import { blockAsPaste, createEnterPacing } from "./enter-pacing";
 import { answerMenuRequest, parseMenuRequest } from "./menu-answer";
@@ -362,6 +363,8 @@ export interface MobileApiDeps {
    * The owner's alone: they name cards and end an agent's wait.
    */
   handoffs?: { list: () => BrowserHandoff[]; finish: (cardId: string, outcome: HandBack, by: string) => boolean; bus: EventEmitter };
+  /** A card's real page on the owner's phone, signed in (card-signin.ts): owner only, never the plain relay line. */
+  cardSignin?: CardSigninDeps;
   /** Durable agent roster cache (~/.cookrew/agents.json). */
   agents: AgentRegistry;
   /**
@@ -2078,6 +2081,23 @@ export async function handleMobileApi(
     let cardId: string;
     try { cardId = decodeURIComponent(handbackMatch[1]); } catch { respondJson(response, 400, { error: "bad card" }); return true; }
     respondJson(response, 200, { ok: deps.handoffs.finish(cardId, outcome, fromAnotherDevice(request) ? "phone" : "console") });
+    return true;
+  }
+  // A card's site cookies to the owner's phone app, and its sign-in back (card-signin.ts).
+  const signinMatch = p.match(/^\/api\/browser\/([^/]+)\/signin$/);
+  if (signinMatch && deps.cardSignin && (method === "GET" || method === "POST")) {
+    if (!ownerPairing) return respondJson(response, 403, { error: "owner-only" }), true;
+    if (cameOverRelayLine(request)) return respondJson(response, 403, { error: "sealed-only" }), true;
+    let cardId: string;
+    try { cardId = decodeURIComponent(signinMatch[1]); } catch { respondJson(response, 400, { error: "bad card" }); return true; }
+    if (method === "GET") {
+      const read = await readCardSignin(deps.cardSignin, cardId);
+      respondJson(response, "reason" in read ? 404 : 200, read);
+      return true;
+    }
+    const body = await readJson<{ cookies?: unknown }>(request).catch(() => null);
+    const wrote = await writeCardSignin(deps.cardSignin, cardId, body?.cookies);
+    respondJson(response, "reason" in wrote ? 400 : 200, wrote);
     return true;
   }
   if (method === "POST" && p === "/api/hitl/marks" && deps.hitl) {

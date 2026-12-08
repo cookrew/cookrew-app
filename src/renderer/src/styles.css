@@ -6742,3 +6742,10 @@ body.cookrew-mobile.cr-overlay-owns-stage .react-flow__background {
    logo kept whole inside it. */
 .cr-chip .vi-sprite-logo { width: 16.5px; height: 12px; object-fit: contain; border-radius: 2px }
 .vi-sprite-logo { object-fit: contain; border-radius: 3px; }
+
+/* A web card on the phone is its real page (BrowserLayer.tsx · RealPageFace, owner 12-08). */
+.browser-real-page { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; text-align: center; }
+.browser-real-page-title { font-weight: 600; font-size: 15px; overflow-wrap: anywhere; }
+.browser-real-page-url { font: 12px ui-monospace, Menlo, monospace; opacity: 0.65; overflow-wrap: anywhere; }
+.browser-real-page-open { margin-top: 6px; min-height: 40px; padding: 0 20px; }
+.browser-real-page-note { font-size: 12px; opacity: 0.65; }

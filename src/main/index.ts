@@ -424,6 +424,7 @@ import { createSigninShare } from './signin-share'
 import { createJarKeyStore, syncJar, type JarApi, type JarRemote } from './signin-jar-sync'
 import { createHandoffBook } from './browser-handoff'
 import { cookiesForNative, cookiesFromNative, type NativeCookieDeps } from './native-card-cookies'
+import { type CardSigninDeps } from './card-signin'
 import { NativePages } from './native-page-driver'
 import { HeadlessBrowserCommandEngine, withActiveUrl } from './headless-browser-command'
 import { browserForCaller, keptBrowsers } from './browser-reach'
@@ -8359,6 +8360,27 @@ async function runJarSync(): Promise<void> {
 }
 scheduleJarSync(30_000)
 // Kumomado's sync_once on this Mac: every minute, what changed in a running card reaches the others.
+/**
+ * A card's real page on the owner's phone, signed in (card-signin.ts, mobile/main.go): one site's
+ * cookies out, and the phone's sign-in back into the card, the jar and the owner's other cards.
+ */
+const cardSigninDeps: CardSigninDeps = {
+  pageOf: (cardId) => {
+    const hit = store.nodeAcrossWorkspaces(cardId)
+    if (!hit || hit.node.kind !== 'browser' || isServedWorkspace(hit.workspaceId)) return null
+    return activeBrowserTab(hit.node as BrowserNodeData).url
+  },
+  cookiesOf: async (cardId) => {
+    const answer = await cookiesForNative({ live: (id) => browserManager.peek(id), vault: cardCookieVault, isCard: () => true }, cardId)
+    return 'cookies' in answer ? answer.cookies : null
+  },
+  lacking: (cardId, have) => signinShare.lacking(cardId, have),
+  save: async (cardId, cookies) => {
+    const saved = await cookiesFromNative({ live: (id) => browserManager.peek(id), vault: cardCookieVault, isCard: () => true }, cardId, cookies)
+    if ('saved' in saved && saved.saved > 0 && (signinShare.give(cardId, cookies) ?? 0) > 0) void signinShare.reach(cardId).catch(() => 0)
+    return saved
+  }
+}
 setInterval(() => void signinShare.sweep().catch((error) => console.error('[cookrew] sign-in jar: sweep failed:', error)), 60_000).unref()
 
 /**
@@ -9927,6 +9949,7 @@ app.whenReady().then(async () => {
     events,
     hitl: hitlApi,
     handoffs: { list: () => browserHandoffs.open(), finish: (cardId, outcome, by) => browserHandoffs.finish(cardId, outcome, by), bus: handoffBus },
+    cardSignin: cardSigninDeps,
     agents,
     traces: {
       index: traceIndexFor,

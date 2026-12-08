@@ -587,6 +587,10 @@ export interface CookrewApi {
   onBrowserHandoffs?: (cb: (list: BrowserHandoff[]) => void) => () => void;
   /** The person hands the card back to the agent: done, or declined. */
   handBack?: (cardId: string, outcome: HandBack) => Promise<{ ok: boolean }>;
+  /** A card's address and that one site's cookies, for the phone app's native page (card-signin.ts). */
+  cardSignin?: (cardId: string) => Promise<{ url: string; cookies: unknown[] }>;
+  /** What the site held when the phone app's page closed: back to the card and the owner's sign-ins. */
+  saveCardSignin?: (cardId: string, cookies: unknown[]) => Promise<{ saved?: number; reason?: string }>;
   /**
    * Stream a terminal's output. `onHello` (optional) fires once PER ATTACH,
    * before that attach's first byte, with the mirror's geometry: the replay
