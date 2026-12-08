@@ -30,6 +30,13 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      # ONE DEBUG KEY FOR EVERY BUILD: a new key each run cannot update the app already
+      # on a phone (INSTALL_FAILED_UPDATE_INCOMPATIBLE), and an uninstall wipes its data.
+      # The cache keeps the key Gradle makes; a debug build is not distributed.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: android-debug-keystore-v1
       - name: Build the APK
         working-directory: mobile
         run: |
