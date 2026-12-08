@@ -7,6 +7,7 @@ import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { createAccountPairDoor } from '../../src/main/account-pair'
 import { readCardSignin, writeCardSignin, type CardSigninDeps } from '../../src/main/card-signin'
+import { forwardLoopback, LOOPBACK_BODY_MAX, loopbackPortAllowed, readLoopbackRequest } from '../../src/main/loopback-forward'
 import { handleAccountPairRoutes } from '../../src/main/account-pair-routes'
 import type { AgentRegistryEntry } from '../../src/main/agent-registry'
 import { companionAccount } from '../../src/main/companion-account'
@@ -130,6 +131,8 @@ export interface FixtureMachineOptions {
   readonly menuUrl?: string
   /** Answers GET/POST /api/browser/<card>/signin as a desktop does (card-signin.ts); none when not given. */
   readonly cardSignin?: CardSigninDeps
+  /** Forwards POST /api/loopback/<port> to this computer's 127.0.0.1 as a desktop does (loopback-forward.ts). */
+  readonly loopback?: boolean
 }
 
 const ESC = '\u001b'
@@ -356,6 +359,15 @@ export async function startFixtureMachine(options: FixtureMachineOptions): Promi
     if (method === 'GET' && p === '/api/speak') return respondJson(response, 200, { available: false }), true
     if (method === 'GET' && p === '/api/browser/capabilities') return respondJson(response, 200, { interactive: false }), true
     if (method === 'GET' && p === '/api/browser/thumbs') return respondJson(response, 200, { frames: [] }), true
+    const loop = /^\/api\/loopback\/(\d{2,5})$/.exec(p)
+    if (loop && method === 'POST' && options.loopback === true) {
+      const port = Number(loop[1])
+      if (!loopbackPortAllowed(port, [])) return respondJson(response, 403, { error: 'bad_port' }), true
+      const asked = readLoopbackRequest(await readJson<unknown>(request, Math.ceil(LOOPBACK_BODY_MAX * 1.4) + 64 * 1024).catch(() => null))
+      if (!asked) return respondJson(response, 400, { error: 'bad_request' }), true
+      const answer = await forwardLoopback(port, asked)
+      return respondJson(response, 'error' in answer ? answer.status : 200, answer), true
+    }
     const signin = /^\/api\/browser\/([^/]+)\/signin$/.exec(p)
     if (signin && options.cardSignin && (method === 'GET' || method === 'POST')) {
       const cardId = decodeURIComponent(signin[1])

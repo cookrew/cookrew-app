@@ -102,6 +102,10 @@ type cookieBatch interface {
 	SetCookies(list []source.CardCookie) []source.CardCookie
 }
 
+// macReacher is a view that serves the Mac's loopback pages itself (a phone:
+// phone_loopback.go), over the card's line to its Mac.
+type macReacher interface{ ReachMac(src source.CardCookies) }
+
 // sharedStore is a view whose cookies live in the app's own store, which
 // outlives it and answers off the UI thread only (a phone: no named sessions).
 type sharedStore interface{ SharedStore() }
@@ -283,6 +287,9 @@ func (n *nativeSet) make(p *nativePage, host nativeHost, url string) {
 			}
 		})
 		return
+	}
+	if r, ok := view.(macReacher); ok {
+		r.ReachMac(p.cardCookies())
 	}
 	n.pull(p, view)
 	view.Listen(viewHooks{
