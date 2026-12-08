@@ -736,7 +736,8 @@ ul.one-liners li{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);
 ul.one-liners li:last-child{border-bottom:none}ul.one-liners a{text-decoration:none}ul.one-liners span{color:var(--muted)}
 @media (max-width:700px){ul.one-liners li{grid-template-columns:1fr}}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--cream-hi);border:1px solid var(--hair);box-shadow:var(--lift);padding:10px 14px;font-size:14px;display:none;z-index:99;max-width:90vw}
-.toast.on{display:block}
+/* site.js shows a toast by dropping [hidden]; .on alone left every account-page toast invisible (QA 12-08). */
+.toast.on,.toast:not([hidden]){display:block}
 /* ── THE INK LAYER (2026-10-31): the app's ink theme on the site — warm paper with grain,
    serif for what is named, small spaced mono for what is labelled, a subdued amber for what is
    picked, the seal for marks, red only for something waiting. Cards lift; nothing is bevelled. */

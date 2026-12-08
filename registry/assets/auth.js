@@ -184,8 +184,9 @@
     if (out.status === 403 && (b.error === 'second_step_elsewhere' || b.error === 'no_factor')) return noSecondStep()
     // A step that ended inside a sign-in that has not: the step, not the sign-in, starts again.
     if (climbing && out.status === 410 && b.error === 'denied') return deniedHere()
+    if (climbing && out.status === 410 && b.error === 'match_failed') return lost(b.message)
     if (climbing && out.status === 410 && b.error === 'too_many_attempts') return lost('Too many incorrect codes. For your security this sign-in was stopped. Sign in again to start over; a recovery code is under “Can’t sign in?”.')
-    if (climbing && out.status === 410 && b.error === 'expired' && summary && !(now() >= summary.expiresAt)) return lost('That step ended: it ran out of time, or the number was typed wrong on the other device. Sign in again to carry on.')
+    if (climbing && out.status === 410 && b.error === 'expired' && summary && !(now() >= summary.expiresAt)) return lost('That step ran out of time. Sign in again to carry on.')
     if (out.status === 410 && b.error === 'denied') return denied(false)
     if (out.status === 410 && b.error === 'expired') return expired()
     return say(

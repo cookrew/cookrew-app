@@ -221,7 +221,7 @@
       ...ui.head(
         kicker(ui),
         place ? `Check ${place}.` : 'Check your other device.',
-        `Open Cookrew there: Account & security → Requests. It shows this sign-in${match ? ' and asks for this number' : ''}.`
+        `On that device open Account & security → Requests: in the Cookrew app, or at auth.cookrew.dev/account in a browser. It shows this sign-in${match ? ' and asks for this number' : ''}.`
       ),
       // Read out as digits, not as a quantity: "four two", not "forty-two".
       match ? h('p', { class: 'match', role: 'status', 'aria-label': match.split('').join(' ') }, match) : null,
