@@ -540,6 +540,8 @@ interface TrackedTerminal {
    * fault is one line per turn, not one unhandled rejection every 15 s.
    */
   titleThrewGen: number | null
+  /** The turn and input of the last refresh Sous answered: the same again is not asked. */
+  titleAsked: string | null
   turnStartedAt: number
   pushTimer: NodeJS.Timeout | null
   pollTimer: NodeJS.Timeout | null
@@ -2130,6 +2132,7 @@ export class TurnTracker extends EventEmitter {
       title: null,
       titleGen: 0,
       titleThrewGen: null,
+      titleAsked: null,
       turnStartedAt: 0,
       pushTimer: null,
       pollTimer: null,
@@ -3032,13 +3035,21 @@ export class TurnTracker extends EventEmitter {
     }
     const gen = t.titleGen
     const delta = diffOutput(t.snapshot, t.session.fullText())
+    const input = { prompt: t.prompt ?? '', tools: parseAgentGlance(delta).tools, lines: cleanTurnLines(delta) }
+    // NOTHING NEW, NOTHING ASKED (owner 12-08: ~2,100 local calls in 17 h). A
+    // turn that sits still — waiting on a question, quiet between tools — would
+    // be titled again every 15 s from the very same text. The cadence stays;
+    // the request goes only once the turn has printed something new.
+    const asked = `${gen}\n${JSON.stringify(input)}`
+    if (t.titleAsked === asked) {
+      this.scheduleTitle(t, TITLE_REFRESH_MS)
+      return
+    }
     let title: string | null = null
     try {
-      title = await this.summarize({
-        prompt: t.prompt ?? '',
-        tools: parseAgentGlance(delta).tools,
-        lines: cleanTurnLines(delta)
-      })
+      title = await this.summarize(input)
+      // Only an answer counts: a failed ask is tried again on the same text.
+      if (title !== null) t.titleAsked = asked
     } catch (error) {
       this.logTitleThrow(t, gen, 'refresh', error)
     } finally {

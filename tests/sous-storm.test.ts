@@ -196,7 +196,9 @@ describe('Sous under a permanent timeout', () => {
     expect(summarize).toHaveBeenCalled()
     expect(tracker.history('term-0')[0].title).toBe('Titled')
     // The refresh cadence survived the open window: a title lands within one period.
+    // (The turn prints something new: the same text is not asked twice, sous-title-same-input.test.ts.)
     summarize.mockClear()
+    session.full = '⏺ more work'
     await vi.advanceTimersByTimeAsync(15_000)
     expect(summarize.mock.calls.length).toBeGreaterThan(0)
     expect(tracker.list()[0].title).toBe('Titled')
