@@ -13,7 +13,7 @@ import (
 // verifier — 202 while the browser is not done, 201 with the session, anything else over.
 func TestCollectWaitsThenTakesTheSession(t *testing.T) {
 	now := time.Date(2026, 12, 8, 22, 0, 0, 0, time.UTC)
-	answers := []Answer{{Status: 202, Body: json.RawMessage(`{"status":"pending"}`)}, {Status: 201, Body: json.RawMessage(fmt.Sprintf(`{"token":"sess-1","exp":%d,"username":"drej","deviceId":"dev-1"}`, now.Add(15*time.Minute).UnixMilli()))}}
+	answers := []Answer{{Status: 202, Body: json.RawMessage(`{"status":"pending"}`)}, {Status: 201, Body: json.RawMessage(fmt.Sprintf(`{"token":"sess-1","exp":%d,"username":"drej","deviceId":"dev-1","pass":{"grant":"g-1","exp":%d,"deviceId":"dev-1"}}`, now.Add(15*time.Minute).UnixMilli(), now.Add(12*time.Hour).UnixMilli()))}}
 	var asked []map[string]string
 	reg := func(_ context.Context, method, path string, body any, _ map[string]string) Answer {
 		if method != "POST" || path != "/v2/auth/token" {
@@ -41,6 +41,10 @@ func TestCollectWaitsThenTakesTheSession(t *testing.T) {
 		t.Fatal("a waiting request was dropped")
 	}
 	got := s.Collect(context.Background())
+	// Signing in is the proof: the pass for this key comes with it, so the gate does not ask again.
+	if got.Grant == nil || got.Grant.Grant != "g-1" || got.Grant.DeviceID != "dev-1" {
+		t.Fatalf("no pass with the sign-in: %+v", got.Grant)
+	}
 	if !got.OK || got.ReturnTo != "/" {
 		t.Fatalf("collected %+v", got)
 	}

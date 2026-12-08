@@ -131,6 +131,10 @@ func (g *Gate) askWays(ctx context.Context, mine int) {
 }
 
 func (g *Gate) open(grant *Grant) []func() {
+	// An open gate ends every look started before it: a slow ask for the ways in, begun
+	// while no pass was held, must not close it when it comes back (seen 12-08: the phone
+	// app collected its sign-in with the pass, and the session's own check shut the gate).
+	g.generation++
 	if g.closing != nil {
 		g.closing()
 	}

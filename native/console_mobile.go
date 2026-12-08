@@ -4,9 +4,11 @@ package main
 
 import (
 	"encoding/json"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -28,11 +30,8 @@ func consoleShell() *app.ConsoleApp {
 	kept, pending := mobileKV("kept"), mobileKV("pending")
 	router := console.NewMemRouter(console.ParseRoute("/", ""))
 	c := console.New(console.Platform{
-		Config: console.Config{
-			APIOrigin:  "https://api.cookrew.dev",
-			AuthOrigin: "https://auth.cookrew.dev",
-		},
-		Kept: kept, Pending: pending,
+		Config: phoneConfig(),
+		Kept:   kept, Pending: pending,
 		// The key is the app's own file, sealed by the system's protection; no passkey here:
 		// the ladder offers the device approval and the authenticator, and a passkey is used
 		// in the phone's browser (the app hands that address over and comes back).
@@ -57,6 +56,7 @@ func consoleShell() *app.ConsoleApp {
 		}
 	})
 	go collect()
+	signInAtStart(c)
 	return app.NewConsoleApp(c)
 }
 
@@ -209,4 +209,50 @@ func collector(c *console.Console) func() {
 			time.Sleep(2 * time.Second)
 		}
 	}
+}
+
+// phoneConfig is cookrew.dev's hosts. A test run (the simulator, against a registry on
+// this computer) may name others in COOKREW_API_ORIGIN and COOKREW_AUTH_ORIGIN — only
+// loopback ones, so nothing set on a phone can send its sign-in anywhere else.
+func phoneConfig() console.Config {
+	live := console.Config{APIOrigin: "https://api.cookrew.dev", AuthOrigin: "https://auth.cookrew.dev"}
+	api, auth := loopbackOrigin(os.Getenv("COOKREW_API_ORIGIN")), loopbackOrigin(os.Getenv("COOKREW_AUTH_ORIGIN"))
+	if api == "" || auth == "" {
+		return live
+	}
+	return console.Config{APIOrigin: api, AuthOrigin: auth}
+}
+
+// loopbackOrigin is raw when it is an origin on this computer (localhost, *.localhost, 127.0.0.1), else "".
+func loopbackOrigin(raw string) string {
+	origin := console.OriginOf(raw)
+	if origin == "" {
+		return ""
+	}
+	u, err := url.Parse(origin)
+	if err != nil {
+		return ""
+	}
+	host := u.Hostname()
+	if host == "localhost" || host == "127.0.0.1" || strings.HasSuffix(host, ".localhost") {
+		return origin
+	}
+	return ""
+}
+
+// signInAtStart is a test run's hand on the Sign in button (the headless simulator has no
+// screen to tap): only against a loopback registry, so it never runs on a real phone.
+func signInAtStart(c *console.Console) {
+	if os.Getenv("COOKREW_SIGN_IN_AT_START") != "1" || phoneConfig().APIOrigin == "https://api.cookrew.dev" {
+		return
+	}
+	go func() {
+		for range 60 {
+			if view, _ := c.Runtime.State(); view.Kind == "sign-in" {
+				c.Runtime.SignIn(c.Ctx())
+				return
+			}
+			time.Sleep(500 * time.Millisecond)
+		}
+	}()
 }

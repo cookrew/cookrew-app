@@ -191,7 +191,7 @@ func (s *Session) Complete(ctx context.Context, back Back) CompleteResult {
 	fns := s.keep(signedIn)
 	s.mu.Unlock()
 	call(fns)
-	return CompleteResult{OK: true, Intent: "sign-in", ReturnTo: returnTo}
+	return CompleteResult{OK: true, Intent: "sign-in", ReturnTo: returnTo, Grant: passOf(spent.Body, signedIn.DeviceID)}
 }
 
 // SignOut ends the sign-in at the registry; Ended says whether the registry ended it.
@@ -277,5 +277,23 @@ func (s *Session) Collect(ctx context.Context) Collected {
 	fns := s.keep(signedIn)
 	s.mu.Unlock()
 	call(fns)
-	return Collected{CompleteResult: CompleteResult{OK: true, Intent: "sign-in", ReturnTo: waiting.ReturnTo}}
+	return Collected{CompleteResult: CompleteResult{OK: true, Intent: "sign-in", ReturnTo: waiting.ReturnTo, Grant: passOf(asked.Body, signedIn.DeviceID)}}
+}
+
+// passOf is the device pass a sign-in came back with (console-session.ts · passOf;
+// registry auth-finish.ts · consolePass): SIGNING IN IS THE PROOF (owner 2026-12-04) —
+// a password with its second step, or a passkey, brings this key's pass with it.
+// Nil when it brought none, which leaves the gate to ask.
+func passOf(body json.RawMessage, deviceID string) *Grant {
+	pass := record(record(body)["pass"])
+	if pass == nil {
+		return nil
+	}
+	g, ok1 := str(pass, "grant")
+	exp, ok2 := num(pass, "exp")
+	dev, ok3 := str(pass, "deviceId")
+	if !ok1 || !ok2 || !ok3 || dev != deviceID {
+		return nil
+	}
+	return &Grant{g, exp, dev}
 }
