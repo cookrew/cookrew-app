@@ -2,8 +2,6 @@
 
 package app
 
-import "github.com/egoist/mygo/plugins/terminal"
-
 // In a browser MyGo's terminal does not run (libghostty-vt is a native
 // library): the screen is the cell grid of term_grid.go.
 func newScreen(conn *termConn, theme *termTheme, wake func()) (screen, error) {

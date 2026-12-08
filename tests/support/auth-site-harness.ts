@@ -196,7 +196,7 @@ export class Client {
 }
 
 export interface Device {
-  payload: { id: string; kind: 'desktop' | 'browser'; name: string; jwk: DeviceJwk }
+  payload: { id: string; kind: 'desktop' | 'browser' | 'phone'; name: string; jwk: DeviceJwk }
   key: KeyObject
   curve: 'ed25519' | 'p256'
 }
