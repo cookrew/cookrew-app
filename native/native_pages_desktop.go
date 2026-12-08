@@ -584,8 +584,11 @@ func (h mygoHost) Update(fn func()) { h.w.Update(fn) }
 func (h mygoHost) NewView(card string) (nativeView, error) {
 	name := "cookrew-card-" + card
 	session := mygo.NewSession(name)
+	// No BackgroundColor: one turns off WebKit's own background (drawsBackground)
+	// and paints that color behind the page instead. A page with no background
+	// of its own in a dark scheme (a text/plain file in dark mode: white text)
+	// then showed white on white. WebKit's own is the page's scheme's canvas.
 	view, err := h.w.NewWebView(mygo.WebViewOptions{
-		BackgroundColor: "#ffffff",
 		// Anybody's site: it calls none of the app's methods.
 		Page: mygo.PageOptions{Session: session, Untrusted: true},
 	})
