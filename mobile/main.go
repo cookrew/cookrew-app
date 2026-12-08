@@ -176,19 +176,22 @@ func (a *app) view(c *ui.Context) {
 		a.setup(c)
 		return
 	}
-	top, _, bottom, _ := c.SafeArea()
+	// No SafeArea padding here: on a phone MyGo's root already keeps the content inside the
+	// bars, the cutout AND the keyboard (ui padInsets). Padding by SafeArea again took the
+	// keyboard twice, so a card's page drew zero high while typing (S24, 12-08: 「被键盘挡住了」),
+	// and the status bar twice, the empty band over the console.
 	a.mu.Lock()
 	card := a.card
 	a.mu.Unlock()
 	t := c.Theme()
 	if card == nil {
-		ui.Column(c).Fill().Padding(top, 0, 0, 0).Children(func() {
+		ui.Column(c).Fill().Children(func() {
 			ui.WebView(c, a.console).Grow(1)
 		})
 		return
 	}
 	page := card.view.Page()
-	ui.Column(c).Fill().Padding(top, 0, bottom, 0).Children(func() {
+	ui.Column(c).Fill().Children(func() {
 		ui.Row(c).Padding(6, 10).Gap(8).AlignItems(ui.Center).Children(func() {
 			if ui.Button(c, "‹").Label("Back").Disabled(!page.CanGoBack()).Clicked() {
 				page.GoBack()
@@ -271,8 +274,8 @@ func siteOf(host string) string {
 // account, or pair with a code a Mac shows (New device → A phone), which needs no password.
 func (a *app) setup(c *ui.Context) {
 	paper, ink, soft, seal, onSeal, hair := ui.Hex("#f4efe4"), ui.Hex("#1d1a16"), ui.Hex("#5d554a"), ui.Hex("#a8692b"), ui.Hex("#fbf8f1"), ui.Hex("#d8cfbd")
-	top, _, bottom, _ := c.SafeArea()
-	ui.Column(c).Fill().Background(paper).Padding(top+56, 28, bottom+28, 28).Gap(12).Children(func() {
+	// The root already sits inside the phone's bars (see view): only the page's own margins here.
+	ui.Column(c).Fill().Background(paper).Padding(56, 28, 28, 28).Gap(12).Children(func() {
 		ui.Text(c, "Cookrew").FontSize(34).Bold().TextColor(ink)
 		ui.Text(c, "Your machines and their agents, from any browser.").FontSize(16).TextColor(soft)
 		ui.Row(c).Height(10)
