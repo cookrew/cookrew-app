@@ -162,8 +162,11 @@ func (s *Store) tile(c *ui.Context, k Ink, ws *FleetWorkspace, w, h float32) ui.
 					x += max(0, min(1, d)) * 176
 				}
 				op := float32(math.Max(0, math.Min(1, 1-math.Max(0, float64(-d))*1.4)))
-				At(s.agentFace(c, k, a.ID, a.Harness, InkStatus(a.Phase), a.Orch, L(36), weightFor(36)), float64(L(x)), float64(L(7.5))).
+				head := At(s.agentFace(c, k, a.ID, a.Harness, InkStatus(a.Phase), a.Orch, L(36), weightFor(36)), float64(L(x)), float64(L(7.5))).
 					Opacity(op).Key("head-" + a.ID).Label(a.Name).OnClick(func() { s.p6TileFace(ws, t, a.ID) })
+				if s.agentTakesDrops(head, a.ID, a.Name) {
+					head.Radius(k.FaceR(L(18))).Border(L(2), k.Gold)
+				}
 			}
 			if picked != nil {
 				a := *picked

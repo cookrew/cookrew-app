@@ -137,11 +137,15 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) {
 	}
 	// The whole box takes a dropped screenshot, chips and keys included, not only the words
 	// (drop-zone.ts): into the draft, with the transcripts view's cue over the box while it hovers.
+	// Words dragged in from another app are written into the draft, unsent (prompt_give.go).
 	served := to != "" && s.p2ServedOf(to) != nil
-	dropOver := box.FileDragOver() || p.dropHeld
+	dataOver, dataFiles := takesDrops(box, func(d dropped) { s.giveDropped(to, name, d) })
+	fileOver := box.FileDragOver() || p.dropHeld
+	dropOver := fileOver || dataOver
 	if files := box.DroppedFiles(); files != nil {
 		s.promptDropped(to, name, files)
 	}
+	dropWords := !fileOver && !dataFiles
 	// POI's VI: one sunken frame, no outer shadow, and the corner marks while it has the focus.
 	frame := box.AlignItems(ui.Center).Radius(k.R(24)).Background(k.Card)
 	// Where the box is drawn (the menus line up under it). Handed to Panel rather than chained:
@@ -207,7 +211,7 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) {
 			send.Opacity(0.45)
 		}
 		if dropOver {
-			s.promptDropCue(c, k, float32(pw), 48, 24, served)
+			s.promptDropCue(c, k, float32(pw), 48, 24, served, dropWords)
 		} else {
 			steadyGap(c)
 		}
