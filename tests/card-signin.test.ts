@@ -1,0 +1,110 @@
+import { EventEmitter } from 'node:events'
+import http from 'node:http'
+import type net from 'node:net'
+import { readFileSync } from 'node:fs'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { handleMobileApi, type MobileApiDeps } from '../src/main/mobile-api'
+import { cookieGoesTo, pageHost, readCardSignin, siteCookies, writeCardSignin, type CardSigninDeps } from '../src/main/card-signin'
+import { relayLineHeaders } from '../src/main/seal-proof'
+import type { VaultCookie } from '../src/main/card-cookie-shape'
+
+/**
+ * A WEB CARD'S REAL PAGE ON THE OWNER'S PHONE (owner 12-08): the phone app gets
+ * the card's address and that ONE site's cookies, and gives its sign-in back to
+ * the card; the owner's paired devices only, never on the plain relay line.
+ */
+const c = (name: string, domain: string, extra: Partial<VaultCookie> = {}): VaultCookie => ({ name, value: `${name}-v`, domain, path: '/', httpOnly: true, secure: true, ...extra })
+
+function deps(over: Partial<CardSigninDeps> = {}): CardSigninDeps & { saved: VaultCookie[][] } {
+  const saved: VaultCookie[][] = []
+  return {
+    saved,
+    pageOf: (id) => (id === 'gh' ? 'https://github.com/login' : id === 'screen' ? 'screen://main' : null),
+    cookiesOf: async () => [c('user_session', 'github.com'), c('_gh_sess', '.github.com'), c('sid', '.aliyun.com'), c('part', '.github.com', { partitionKey: 'https://x.com' })],
+    lacking: () => [c('logged_in', '.github.com')],
+    save: async (_id, cookies) => { saved.push([...cookies]); return { saved: cookies.length } },
+    ...over
+  }
+}
+
+describe('one site’s sign-in, out and back', () => {
+  it('matches a cookie to a host as a browser would', () => {
+    expect(cookieGoesTo('github.com', '.github.com')).toBe(true)
+    expect(cookieGoesTo('gist.github.com', 'github.com')).toBe(true)
+    expect(cookieGoesTo('github.com', 'hub.com')).toBe(false)
+    expect(cookieGoesTo('evilgithub.com', 'github.com')).toBe(false)
+    expect(pageHost('screen://main')).toBeNull()
+    expect(siteCookies('github.com', [c('a', '.github.com'), c('b', '.aliyun.com')]).map((x) => x.name)).toEqual(['a'])
+  })
+
+  it('gives the phone the card’s site only, with what the jar adds, never partitioned', async () => {
+    const read = await readCardSignin(deps(), 'gh')
+    expect(read).toMatchObject({ url: 'https://github.com/login' })
+    expect('cookies' in read && read.cookies.map((x) => x.name)).toEqual(['user_session', '_gh_sess', 'logged_in'])
+    expect(await readCardSignin(deps(), 'screen')).toEqual({ reason: 'not_a_page' })
+    expect(await readCardSignin(deps(), 'nope')).toEqual({ reason: 'not_a_card' })
+  })
+
+  it('takes back only the card’s site', async () => {
+    const d = deps()
+    expect(await writeCardSignin(d, 'gh', [c('user_session', 'github.com'), c('sid', '.aliyun.com'), { junk: 1 }])).toEqual({ saved: 1 })
+    expect(d.saved).toEqual([[expect.objectContaining({ name: 'user_session' })]])
+    expect(await writeCardSignin(d, 'gh', 'nope')).toEqual({ reason: 'bad_cookies' })
+    expect(await writeCardSignin(d, 'nope', [])).toEqual({ reason: 'not_a_card' })
+  })
+})
+
+const TOKEN = 'pairing-token-1234567890'
+const servers: http.Server[] = []
+afterEach(async () => {
+  await Promise.all(servers.splice(0).map((s) => new Promise<void>((resolve) => { s.closeAllConnections(); s.close(() => resolve()) })))
+})
+async function start(signin: CardSigninDeps) {
+  const api = {
+    pairingToken: TOKEN,
+    store: Object.assign(new EventEmitter(), { focusedState: { nodes: [] }, workspaceState: () => ({ nodes: [] }) }),
+    turns: Object.assign(new EventEmitter(), { list: () => [] }),
+    ops: { listWorkspaces: () => ({ workspaces: [], activeId: 'w' }) },
+    cardSignin: signin
+  } as unknown as MobileApiDeps
+  const server = http.createServer((request, response) => {
+    const url = new URL(request.url ?? '/', `http://${request.headers.host}`)
+    void handleMobileApi(request, response, url, api).then((served) => { if (!served) response.writeHead(404).end() })
+  })
+  servers.push(server)
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  return `http://127.0.0.1:${(server.address() as net.AddressInfo).port}`
+}
+
+describe('the routes', () => {
+  it('answer the owner, refuse anyone else and the plain relay line', async () => {
+    const d = deps()
+    const origin = await start(d)
+    const auth = { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' }
+    const got = await fetch(`${origin}/api/browser/gh/signin`, { headers: auth })
+    expect(got.status).toBe(200)
+    expect((await got.json()).cookies).toHaveLength(3)
+    expect((await fetch(`${origin}/api/browser/gh/signin`)).status).not.toBe(200)
+    expect((await fetch(`${origin}/api/browser/gh/signin`, { headers: { ...auth, ...relayLineHeaders() } })).status).toBe(403)
+    const back = await fetch(`${origin}/api/browser/gh/signin`, { method: 'POST', headers: auth, body: JSON.stringify({ cookies: [c('user_session', 'github.com')] }) })
+    expect(await back.json()).toEqual({ saved: 1 })
+    expect((await fetch(`${origin}/api/browser/screen/signin`, { headers: auth })).status).toBe(404)
+  })
+})
+
+describe('the phone’s face of a web card', () => {
+  it('is the real page, not a stream; screen and phone cards keep theirs', () => {
+    const layer = readFileSync('src/renderer/src/BrowserLayer.tsx', 'utf8')
+    expect(layer).toContain("if (client === 'remote' && !vphone && isWebPage(tab.url))")
+    expect(layer).toContain('<RealPageFace')
+    vi.resetModules()
+  })
+
+  it('the phone app is MyGo’s: the console, trusted; each card its own untrusted session', () => {
+    const app = readFileSync('mobile/main.go', 'utf8')
+    expect(app).toContain('TrustedOrigins: []string{consoleURL}')
+    expect(app).toContain('Page: mygo.PageOptions{Session: session, Untrusted: true}')
+    expect(app).toContain('if !cookieFor(host, sc.Domain)')
+    expect(JSON.parse(readFileSync('mobile/mygo.json', 'utf8'))).toMatchObject({ identifier: 'dev.cookrew.phone' })
+  })
+})

@@ -924,6 +924,8 @@ export function createRemoteApi(): CookrewApi {
     browserHandoffs: () => req<unknown>(apiPath('/api/browser/handoffs')).then(readHandoffs),
     onBrowserHandoffs: (cb) => subscribe<unknown>('handoffs', (frame) => cb(readHandoffs(frame))),
     handBack: (cardId, outcome) => req<{ ok: boolean }>(apiPath(`/api/browser/${encodeURIComponent(cardId)}/handback`), 'POST', { outcome }),
+    cardSignin: (cardId) => req<{ url: string; cookies: unknown[] }>(apiPath(`/api/browser/${encodeURIComponent(cardId)}/signin`)),
+    saveCardSignin: (cardId, cookies) => req<{ saved?: number; reason?: string }>(apiPath(`/api/browser/${encodeURIComponent(cardId)}/signin`), 'POST', { cookies }),
     ptyResize: (terminalId, cols, rows) =>
       passivePost(apiPath(`/api/terminal/${terminalId}/resize`), { cols, rows }),
     ptySeed: async (terminalId, nonce, lines) => {
