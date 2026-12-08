@@ -550,28 +550,46 @@
 
     panel.replaceChildren()
     panel.hidden = false
-    panel.append(el('p', 'meta', 'Scan this with your authenticator app, then type the six digits it shows.'))
+    /**
+     * THE SAME ORDER AS THE SIGN-IN'S SET-UP (auth-enrol.js · setupTotp), QA 12-08:
+     * a phone cannot scan its own screen, so there the app button leads and the QR
+     * is for another device; a computer shows the QR first. The key is grouped in
+     * fours with Copy, and the otpauth: address is a button, never printed.
+     */
+    const phone = /Android|iPhone|iPad|Mobile|CookrewPhone\//.test(navigator.userAgent || '')
     const picture = qrSvg(Array.isArray(qr) ? qr : [])
-    if (picture) panel.append(picture)
-
-    // The secret as selectable text, for a phone that cannot scan a screen it
-    // is standing in front of — and the URL for an app that takes one.
     const typed = el('p', 'meta')
-    typed.append(document.createTextNode('or type this secret: '))
-    typed.append(el('code', 'totp-secret', secret))
-    panel.append(typed)
-    const link = el('a', 'meta totp-link', otpauth)
-    link.setAttribute('href', otpauth)
-    link.setAttribute('rel', 'noreferrer')
-    panel.append(link)
+    typed.append(document.createTextNode('Can’t scan? Enter this key: '))
+    typed.append(el('code', 'totp-secret', (String(secret).match(/.{1,4}/g) || []).join(' ')))
+    const copy = button('Copy')
+    copy.addEventListener('click', () =>
+      void navigator.clipboard?.writeText(secret).then(() => toast('Key copied.'), () => toast(secret, 8000))
+    )
+    typed.append(document.createTextNode(' '), copy)
+    if (phone) {
+      panel.append(el('p', 'meta', 'Add Cookrew to your authenticator app, then type the six digits it shows.'))
+      const open = el('a', 'btn primary', 'Open the authenticator app')
+      open.setAttribute('href', otpauth)
+      panel.append(open, typed)
+      if (picture) {
+        panel.append(el('p', 'meta', 'Authenticator on another device? Scan this there:'), picture)
+      }
+    } else {
+      panel.append(el('p', 'meta', 'Scan this QR code with your authenticator app (Google Authenticator or the like), then type the six digits it shows.'))
+      if (picture) panel.append(picture)
+      panel.append(typed)
+    }
 
     const field = el('input')
     field.className = 'acct-code'
     field.setAttribute('inputmode', 'numeric')
     field.setAttribute('autocomplete', 'one-time-code')
     field.setAttribute('maxlength', '6')
-    field.placeholder = '123456'
+    // Empty: a sample code in the field read as one already typed (QA 12-08).
+    field.placeholder = '––––––'
+    field.setAttribute('aria-label', 'Six-digit code')
     const verify = button('Verify', 'primary')
+    verify.dataset.totpVerify = ''
     const cancel = button('Cancel')
     const row = el('div', 'row')
     row.append(field, verify, cancel)
@@ -593,6 +611,7 @@
       if (out.status !== 204) {
         // The registry's own sentence, under the field where it was typed.
         message.textContent = said(out, 'That code was not the one showing.')
+        field.value = ''
         field.focus()
         return
       }

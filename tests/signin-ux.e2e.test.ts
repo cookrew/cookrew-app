@@ -587,6 +587,49 @@ suite('the sign-in page, case by case', () => {
     await tab.close()
   }, 120_000)
 
+  it('C29 /account → add an authenticator: asked again in the page (masked), then a phone gets the app button, a computer the QR', async () => {
+    await site.close()
+    // Every sitting is "older than five minutes" here, so adding a factor always asks again.
+    site = await bootAuthSite({ secondStep: 'required', domain: 'cookrew.localhost', split: true, freshWindowMs: 1 })
+    for (const kind of ['android', 'desktop'] as const) {
+      const username = `walkad${++minted}`
+      const mac = desktopDevice('Studio Mac')
+      expect((await site.v2.accounts.create({ username, password: PASSWORD, device: mac.payload })).ok).toBe(true)
+      site.v2.factors.store.addPasskey(username, { credentialId: `c29-${kind}`, jwk: ed25519().publicJwk, name: 'Touch ID on this Mac', signCount: 0 })
+      const session = site.v2.accounts.startSession(username, mac.payload.id, { verifiedBy: 'password' })
+      const token = site.v2.tokens.mintSession(username, mac.payload.id, String(session?.jti)).token
+      const tab = await device(kind)
+      for (const name of ['__Host-cr_session', 'cr_session']) await tab.cdp.send('Network.setCookie', { name, value: token, url: `${site.A}/`, path: '/', secure: name.startsWith('__Host-') })
+      await tab.goto(`${site.A}/account`)
+      // The page wires its buttons once it has read the account: wait for that, as a hand would.
+      await tab.until(`performance.getEntriesByType('resource').some((e) => e.name.includes('/v2/me/requests'))`, 'the page ready')
+      await tab.click('[data-add-totp]')
+      await tab.until(`document.querySelector('dialog[open] input[type=password]')`, 'the password, asked in the page')
+      expect(await tab.evaluate<boolean>(`[...document.querySelectorAll('dialog[open] button')].some((b) => /passkey or code instead/.test(b.textContent))`)).toBe(true)
+      await shot(tab, `c29-reauth-${kind}`)
+      await tab.click('dialog[open] input[type=password]')
+      await tab.type(PASSWORD)
+      await tab.key('Enter')
+      await tab.until(`document.querySelector('#me-totp .totp-secret')`, 'the authenticator panel')
+      const look = await tab.evaluate<{ button: string; key: string; qrFirst: boolean; raw: boolean; placeholder: string }>(`(() => {
+        const p = document.getElementById('me-totp'); const q = p.querySelector('svg'); const k = p.querySelector('.totp-secret')
+        return { button: (p.querySelector('a.btn.primary') || {}).textContent || '', key: k.textContent, qrFirst: !!q && !!(q.compareDocumentPosition(k) & Node.DOCUMENT_POSITION_FOLLOWING), raw: /otpauth:/.test(p.innerText), placeholder: p.querySelector('input.acct-code').placeholder }
+      })()`)
+      expect(look.raw).toBe(false)
+      expect(look.key).toMatch(/^([A-Z2-7]{4} )+[A-Z2-7]{1,4}$/)
+      expect(look.placeholder).not.toBe('123456')
+      if (kind === 'android') {
+        expect(look.button).toBe('Open the authenticator app')
+        expect(look.qrFirst).toBe(false)
+      } else {
+        expect(look.button).toBe('')
+        expect(look.qrFirst).toBe(true)
+      }
+      await shot(tab, `c29-account-totp-${kind}`)
+      await tab.close()
+    }
+  }, 120_000)
+
   it('C1 authenticator on a new desktop: every way is named, a wrong code is cleared, the right one signs in', async () => {
     const owner = await account({ totp: true, codes: true })
     const tab = await device('desktop')
@@ -658,6 +701,9 @@ suite('the sign-in page, case by case', () => {
     await shot(tab, 'c04-wrong-recovery')
     await tab.type(owner.codes[0])
     await tab.key('Enter')
+    await seen(tab, 'That code is used up now.', 'the recovery code said spent, and what to do')
+    await shot(tab, 'c04-recovery-notice')
+    await tab.click('button', /^continue\b/i)
     await seen(tab, 'Opening Cookrew', 'in with a recovery code')
     await tab.close()
     // The same code again, on another device: spent.

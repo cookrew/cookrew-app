@@ -182,6 +182,7 @@
     const { send, submit } = ui.submitter('Verify', 'primary', async () => {
       const value = code.input.value.trim()
       if (!value) return say(totp ? 'Type the six digits.' : 'Type one of your recovery codes.')
+      ui.rescue(!totp)
       const out = await ui.call('POST', `${path(step)}/${kind}`, { code: value })
       // A code that did not work is cleared: the app shows a new one, and a spent rescue code stays spent.
       if (out.status === 401) {
