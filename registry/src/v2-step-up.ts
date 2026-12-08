@@ -1,7 +1,7 @@
 import { readJsonBody } from './http'
 import { overloaded, refuse, v2Json, type Signed, type V2Context } from './v2-http'
 import { factorError } from './v2-factor-copy'
-import { factorsFor } from './v2-factor-routes'
+import { approvers, factorsFor } from './v2-factor-routes'
 import { asking } from './v2-http'
 import { STEP_UP_SENTENCE, isStepUpAct, type StepUpAct } from '../../src/shared/step-up'
 import { freshlyVerified } from './v2-session-age'
@@ -218,10 +218,11 @@ export async function stepUpHeld(
    * passkey, an authenticator or a rescue code, so what is left is never
    * empty — the fail-closed branch below stays unreachable, and stays.
    */
-  const elsewhere = account.devices.some((d) => d.id !== signed.claims.dev)
+  // Only another device that holds a session can show the request (signin-ux 12-08).
+  const others = approvers(account, signed.claims.dev)
   // A delete asks for the owner's own proof. The other device would be shown an
   // ordinary join prompt, and nobody should erase an account by answering one.
-  const canAsk = elsewhere && act !== 'delete-account'
+  const canAsk = others.length > 0 && act !== 'delete-account'
   const next = factorsFor(ctx.v2, account).filter((factor) => factor !== 'approve' || canAsk)
   if (next.length === 0) {
     // Cannot happen — hasStepUpFactor said there is one — and it FAILS CLOSED
@@ -260,7 +261,7 @@ export async function stepUpHeld(
      * unconditionally they were a number handed to a caller that could answer
      * it, which is how the threshold came to be self-crossable.
      */
-    ...(next.includes('approve') ? { match: pending.match } : {})
+    ...(next.includes('approve') ? { match: pending.match, approveOn: others.slice(0, 3) } : {})
   })
   return false
 }
