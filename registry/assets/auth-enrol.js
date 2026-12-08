@@ -417,17 +417,24 @@
       if (digits !== code.input.value) code.input.value = digits
       if (digits.length === 6) submit()
     })
-    const copy = ui.button('Copy key', '', () =>
+    // A link beside the key, not a full-width button under it: the key is the thing, copying it is a convenience.
+    const copy = ui.link('Copy', () =>
       navigator.clipboard.writeText(started.secret).then(() => say('Key copied.', true), () => say(started.secret, true))
-    , 'copy')
+    )
     const back = () => ui.setupChoose(step, started)
+    const key = h('p', { class: 'note' }, 'Can’t scan? Enter this key: ', h('code', { class: 'mono' }, grouped(started.secret)), ' ', copy)
+    const qr = started.rows.length > 0 ? qrPicture(started.rows) : null
+    // On a phone the app is on this device: one tap hands it the secret. On a computer nothing opens an
+    // otpauth: link, so the QR leads, as Google, GitHub and Microsoft do it (QA 12-08).
+    const phone = window.cookrewAuthKit.inApp() || /Android|iPhone|iPad|Mobile/.test(navigator.userAgent || '')
     ui.screen([
-      ...head('One more step', 'Add it to your authenticator app.', 'Then type the six digits it shows.'),
-      started.otpauth ? ui.button('Open the authenticator app', 'primary', () => location.assign(started.otpauth), 'code') : null,
-      h('p', { class: 'note' }, 'Or scan this with another device ', started.rows.length > 0 ? qrPicture(started.rows) : null),
+      ...head('One more step', 'Add it to your authenticator app.', phone ? 'Then type the six digits it shows.' : 'Scan this QR code with your authenticator app (Google Authenticator or the like), then type the six digits it shows.'),
+      phone && started.otpauth ? ui.button('Open the authenticator app', 'primary', () => location.assign(started.otpauth), 'code') : null,
+      phone ? h('p', { class: 'note' }, 'Authenticator on another device? Scan this there ', qr) : qr,
+      phone ? null : key,
       form([code.row, send, said2], submit),
-      h('p', { class: 'note' }, 'No camera? Type this key: ', h('code', { class: 'mono' }, grouped(started.secret)), ' ', copy),
-      links(link('Use another way', back), notNow())
+      phone ? key : null,
+      links(link('Use another way', back), notNow('Cancel sign-in'))
     ])
     return undefined
   }
