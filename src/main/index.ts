@@ -9143,6 +9143,7 @@ app.whenReady().then(async () => {
           if (!workspace) return []
           const terminals = store.workspaceState(workspace.id).nodes.filter((node): node is TerminalNodeData => node.kind === 'terminal')
           return noteCrew(terminals, {
+            workspace: workspace.name ?? doc,
             activity: (id) => noteActivity.get(id),
             live: (id) => ptys.isLive(id),
             since: (id) => noteSince.get(id) ?? null

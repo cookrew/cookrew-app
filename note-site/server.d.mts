@@ -10,6 +10,8 @@ export interface NoteAgent {
   harness: string
   role: string | null
   orch: boolean
+  /** The workspace whose sheet lists it (the Board's row said where it lives). */
+  workspace: string | null
   turns: number
   /** When its state last changed (ms since the epoch), or null when not known. */
   since: number | null
