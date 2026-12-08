@@ -17,6 +17,8 @@ import { continueStepUp, mayStartProvider } from './auth-step-up'
 import {
   OAUTH_LOOPBACK_PATH,
   OAUTH_SCHEME_HOST,
+  PHONE_APP_MARK,
+  PHONE_APP_SCHEME,
   PROVIDER_LABEL,
   isOAuthIntent,
   isProviderId,
@@ -145,7 +147,10 @@ function startForRequest(ctx: V2Context, provider: OAuthProvider, request: AuthR
     challenge: request.challenge,
     back: { scheme: false },
     authRequest: request.id,
-    ...(request.opener === null ? {} : { opener: request.opener })
+    ...(request.opener === null ? {} : { opener: request.opener }),
+    // The phone app sends this trip to the phone's browser (Google refuses web views).
+    // Its user agent says so; a forged one only changes where the forger's own browser lands.
+    ...(String(ctx.request.headers['user-agent'] ?? '').includes(PHONE_APP_MARK) ? { app: 'phone' as const } : {})
   })
   const authorizeUrl = provider.authorizeUrl({
     state: flow.providerState,
@@ -266,6 +271,14 @@ async function callbackForRequest(
     return
   }
   const back = (extra: string): void => {
+    if (flow.app === 'phone') {
+      // The phone's browser is not the one that claimed the request: it goes back to the app,
+      // with nothing in the link. The app's web view reloads its request and continues it.
+      const done = extra === 'continue=1'
+      const words = done ? `Signed in with ${PROVIDER_LABEL[provider.id]}. Back to the Cookrew app…` : 'That did not finish. Go back to the Cookrew app.'
+      page(ctx.response, 200, words, { first: `${PHONE_APP_SCHEME}://${OAUTH_SCHEME_HOST}`, fallback: null })
+      return
+    }
     const location = `${auth.origin}/?request=${encodeURIComponent(request.id)}&${extra}`
     ctx.response.writeHead(303, { location, 'cache-control': 'private, no-store', 'referrer-policy': 'no-referrer', 'content-length': '0' })
     ctx.response.end()

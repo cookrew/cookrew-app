@@ -453,9 +453,12 @@ describe('desktop sign-in through the page', () => {
     expect((await browser.page('POST', '/v2/sessions', opened.request, { username: 'drej', password: PASSWORD })).status).toBe(410)
   })
 
-  it('a request goes cold after ten minutes', async () => {
+  it('a request goes cold after twenty minutes (owner 12-08: a phone-first sign-in needs the walk to another device)', async () => {
     const app = new Client()
     const opened = await openDesktop(app, desktopDevice())
+    // Still warm at ten minutes; cold just after twenty.
+    clock += 10 * 60 * 1000
+    expect((await new Client('browser').page('POST', '/auth/api/claim', null, { request: opened.request })).status).toBe(200)
     clock += 10 * 60 * 1000 + 1
     const browser = new Client('browser')
     expect((await browser.page('POST', '/auth/api/claim', null, { request: opened.request })).status).toBe(410)
@@ -526,6 +529,55 @@ describe('providers through the page', () => {
     await walk(String(started.body.authorizeUrl))
     const asked = await browser.page('POST', '/auth/api/continue', opened.request, {})
     expect(asked.body.status).toBe('new')
+  })
+
+  it('a trip from the phone app ends in the phone browser on a link to the app that carries nothing; only the app continues', async () => {
+    const app = new Client()
+    const device = desktopDevice()
+    const opened = await openDesktop(app, device, { intent: 'github' })
+    const webView = new Client('phone web view')
+    await webView.page('POST', '/auth/api/claim', null, { request: opened.request })
+    const started = await webView.call(A, 'POST', '/v2/oauth/github/start', {}, {
+      origin: A,
+      'x-cookrew-auth-request': opened.request,
+      'user-agent': 'Mozilla/5.0 (Linux; Android 17; wv) AppleWebKit/537.36 Chrome/140 Mobile Safari/537.36 CookrewPhone/1'
+    })
+    expect(started.status).toBe(201)
+    const consent = await fetch(String(started.body.authorizeUrl), { redirect: 'manual' })
+    const callback = new URL(consent.headers.get('location') ?? '')
+    // The phone's browser: a stranger to the request.
+    const phoneBrowser = new Client('phone browser')
+    const landed = await phoneBrowser.call(P, 'GET', `${callback.pathname}${callback.search}`)
+    expect(landed.status).toBe(200)
+    expect(landed.headers['content-security-policy']).toContain("script-src 'none'")
+    expect(landed.text).toContain('url=cookrew-phone://oauth"')
+    expect(landed.text).not.toContain(opened.request)
+    expect(landed.text).not.toContain('handoff')
+    // The phone's browser cannot spend the proof; the web view that claimed the request does.
+    expect((await phoneBrowser.page('POST', '/auth/api/continue', opened.request, {})).status).toBe(410)
+    expect((await webView.page('GET', '/auth/api/request', opened.request)).body.stage).toBe('provider')
+    const asked = await webView.page('POST', '/auth/api/continue', opened.request, {})
+    expect(asked.body.status).toBe('new')
+  })
+
+  it('a phone app trip the provider refused goes back to the app too, and the request stays open', async () => {
+    const app = new Client()
+    const opened = await openDesktop(app, desktopDevice())
+    const webView = new Client('phone web view')
+    await webView.page('POST', '/auth/api/claim', null, { request: opened.request })
+    fake.denyNext()
+    const started = await webView.call(A, 'POST', '/v2/oauth/github/start', {}, {
+      origin: A,
+      'x-cookrew-auth-request': opened.request,
+      'user-agent': 'Mozilla/5.0 CookrewPhone/1'
+    })
+    const consent = await fetch(String(started.body.authorizeUrl), { redirect: 'manual' })
+    const callback = new URL(consent.headers.get('location') ?? '')
+    const landed = await new Client().call(P, 'GET', `${callback.pathname}${callback.search}`)
+    expect(landed.status).toBe(200)
+    expect(landed.text).toContain('That did not finish')
+    expect(landed.text).toContain('url=cookrew-phone://oauth"')
+    expect((await webView.page('GET', '/auth/api/request', opened.request)).body.stage).toBe('open')
   })
 
   it('a provider saying no sends the page to its denied screen and the request stays open', async () => {

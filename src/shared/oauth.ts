@@ -68,6 +68,17 @@ export interface VerifiedEmail {
 export const OAUTH_SCHEME_HOST = 'oauth'
 export const OAUTH_LOOPBACK_PATH = '/oauth/return'
 
+/**
+ * THE PHONE APP'S WAY BACK (mobile/, MyGo): a fixed scheme, never a URL a
+ * request names. Google refuses a sign-in inside an app's web view, so the
+ * app opens the provider in the phone's browser; the trip ends on a page that
+ * links here and carries NOTHING: the proof waits on the auth request, which
+ * only the app's own web view (the browser that claimed it) can continue.
+ */
+export const PHONE_APP_SCHEME = 'cookrew-phone'
+/** What the phone app's web views add to their user agent. */
+export const PHONE_APP_MARK = 'CookrewPhone/'
+
 const HANDLE_MAX = 32
 
 /**

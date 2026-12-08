@@ -30,17 +30,30 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      # ONE DEBUG KEY FOR EVERY BUILD: a new key each run cannot update the app already
-      # on a phone (INSTALL_FAILED_UPDATE_INCOMPATIBLE), and an uninstall wipes its data.
-      # The cache keeps the key Gradle makes; a debug build is not distributed.
-      - uses: actions/cache@v4
-        with:
-          path: ~/.android/debug.keystore
-          key: android-debug-keystore-v1
+      # ONE KEY FOR EVERY BUILD: a new key each run cannot update the app already on a
+      # phone (INSTALL_FAILED_UPDATE_INCOMPATIBLE), and the uninstall that takes wipes its
+      # data — the sign-in and the pairing (owner 12-08: 「每次重装都要重新配对，这不合理」).
+      # The cache of ~/.android/debug.keystore never held one (Gradle writes it elsewhere:
+      # "Path Validation Error … no cache is being saved"), so each run signed with a new key.
+      # Now the key is the repo's secret ANDROID_KEYSTORE_B64 (PKCS12, alias cookrew-phone);
+      # its original is on the owner's Mac. It is written only for this build, never committed:
+      # an APK signed with it can update the installed app and read its cookies.
+      # Without the secret (a fork) the build falls back to the debug key.
       - name: Build the APK
         working-directory: mobile
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          MYGO_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           export ANDROID_NDK_HOME="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
+          if [ -n "$ANDROID_KEYSTORE_B64" ] && [ -n "$MYGO_ANDROID_KEYSTORE_PASSWORD" ]; then
+            ks="$RUNNER_TEMP/cookrew-phone.p12"
+            printf %s "$ANDROID_KEYSTORE_B64" | base64 -d > "$ks"
+            jq --arg ks "$ks" '.android.keystore = $ks | .android.keyAlias = "cookrew-phone"' mygo.json > "$RUNNER_TEMP/mygo.json"
+            mv "$RUNNER_TEMP/mygo.json" mygo.json
+          else
+            echo "::warning::ANDROID_KEYSTORE_B64 is not set: this APK is signed with a one-off debug key and cannot update an installed one."
+          fi
           go tool mygo doctor || true
           go tool mygo build -platform android
           ls -l build/android
