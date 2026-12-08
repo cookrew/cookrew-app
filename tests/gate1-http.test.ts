@@ -201,9 +201,13 @@ describe('signing in', () => {
     // The owner's 12-08 ruling: an account with a signed-in device may be approved on
     // that device, so a phone without this account's authenticator is not walled out.
     expect(fresh.body.next).toEqual(['totp', 'approve', 'recovery'])
-    // Not even on a device the account already knows: the ladder still follows.
+    // Not even on a device the account already knows: the ladder still follows — and a
+    // device that IS on the account is never offered "approve": it would be asking itself
+    // (owner 12-08: only a rung another device can answer is offered).
     const known = await call('POST', '/v2/sessions', { username: me.username, password: PASSWORD, device: wire(me.desk) })
     expect(known.status).toBe(401)
+    expect((known.body.next as string[])).not.toContain('approve')
+    expect((known.body.next as string[])).toContain('totp')
     // Asking is offered, and the ask goes to the owner's other devices.
     expect((await call('POST', `/v2/sessions/${String(fresh.body.pending)}/approve`, {})).status).toBe(202)
     // The next code: the one the set-up spent cannot be spent twice.

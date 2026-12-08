@@ -601,7 +601,7 @@
     const asking = screen([...head('Device approval', 'Asking your other device…', null), h('p', { class: 'wait' }, 'Sending the request.'), back()])
     const asked = await call('POST', `${sessionPath(step)}/approve`, {})
     if (!asking()) return undefined
-    if (asked.status !== 202) return outcome(asked, (text) => ladder(step, text), 'Your other devices could not be asked just now.')
+    if (asked.status !== 202) return outcome(asked, (text) => ladder(step, text), 'No other signed-in device of this account could be asked. Open Cookrew on another device, or use a code from your authenticator.')
     const { said, say } = sayer()
     const until = asked.body.expiresAt || step.expiresAt
     const line = h('p', { class: 'wait' })

@@ -166,7 +166,16 @@ export function afterFirstFactor(
     openSetup(ctx, account.username, rawDevice, via)
     return
   }
-  const next = factorsFor(v2, account)
+  /**
+   * ONLY WHAT THIS ACCOUNT CAN DO, AND ONLY WHAT ANOTHER DEVICE CAN ANSWER
+   * (owner 12-08: 「必须是账户添加了对应的验证方式才能验证」). `approve` is offered
+   * only when the account holds a device that is NOT the one asking: an asking
+   * device already on the account (a phone signing in again) would otherwise
+   * be asked to approve itself and the rung would sit there for twenty
+   * minutes with nobody to answer it — the iPhone lane's dead end.
+   */
+  const asker = device.id
+  const next = factorsFor(v2, account).filter((factor) => factor !== 'approve' || account.devices.some((d) => d.id !== asker))
   if (next.length === 0) {
     // Cannot happen — the account holds a passkey or an authenticator — and it
     // FAILS CLOSED if it ever does. A ladder's default branch must not be "in".
