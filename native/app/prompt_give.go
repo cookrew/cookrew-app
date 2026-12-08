@@ -2,10 +2,12 @@ package app
 
 import (
 	"context"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/cookrew/cookrew-app/native/core/source"
 	"github.com/egoist/mygo/transfer"
@@ -119,9 +121,36 @@ func (s *Store) giveDropped(to, name string, d dropped) {
 		}
 		s.attachPictures(to, d.pictures)
 	case d.words != "":
+		// The box showing this draft takes them in its input, the caret after them; else the draft does.
+		if cur, _ := s.promptTo(); s.pr.open && cur == to && s.pr.bufFor == to {
+			s.pr.dropWords, s.pr.dropFor = withDroppedWords(s.pr.dropWords, d.words), to
+			return
+		}
 		dr := s.promptDraft(to)
 		*dr = withDroppedWords(*dr, d.words)
 	}
+}
+
+// takeDroppedWords puts words dropped on the box into its input (in, showing to's draft) as an
+// edit of its own: at the end of the words, a space apart, the caret after them; Undo takes them out.
+// Words for a draft the box no longer shows go into that draft.
+func (s *Store) takeDroppedWords(in ui.Element, to string) {
+	p := &s.pr
+	words, at := p.dropWords, p.dropFor
+	if words == "" {
+		return
+	}
+	p.dropWords, p.dropFor = "", ""
+	if at != to {
+		dr := s.promptDraft(at)
+		*dr = withDroppedWords(*dr, words)
+		return
+	}
+	gap := ""
+	if rs := []rune(p.shown); len(rs) > 0 && !isJSSpace(rs[len(rs)-1]) {
+		gap = " "
+	}
+	in.ReplaceText(utf8.RuneCountInString(p.shown), math.MaxInt, gap+words)
 }
 
 // attachPictures saves pictures handed over as PNG bytes and puts them in the draft of to.

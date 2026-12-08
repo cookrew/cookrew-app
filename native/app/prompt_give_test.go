@@ -72,7 +72,9 @@ func TestWordsDroppedOnAnAgentsFaceWaitInItsDraft(t *testing.T) {
 	if s.pr.shown != "check the release notes" {
 		t.Errorf("the box shows %q", s.pr.shown)
 	}
+	// The box shows Checker's draft now: its input takes the next words as an edit, the caret after them.
 	s.giveToAgent("rr-checker", "Checker", dropped{words: "first"})
+	tt.Frame()
 	tt.Frame()
 	if d := *s.draftOf("rr-checker"); d != "check the release notes first" {
 		t.Errorf("a second drop: %q", d)
