@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 
 	"github.com/cookrew/cookrew-app/native/app"
@@ -176,7 +177,11 @@ func (d fileDevices) Clear() error {
 	return os.Remove(d.file)
 }
 
-// phoneAgent is a phone's user agent with the app's mark at its end.
+// phoneAgent is this phone's user agent with the app's mark at its end, so the
+// auth page names the request after the phone the person is holding.
 func phoneAgent() string {
+	if runtime.GOOS == "android" {
+		return "Mozilla/5.0 (Linux; Android 15; SM-S928B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36 CookrewPhone/1"
+	}
 	return "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 CookrewPhone/1"
 }
