@@ -717,11 +717,30 @@ describe('the review fixes', () => {
     const browser = new Client('browser')
     await browser.page('POST', '/auth/api/claim', null, { request: opened.request })
     const sessionsBefore = v2.accounts.get('drej')?.sessions.length ?? 0
-    const signing = browser.page('POST', '/v2/sessions', opened.request, { username: 'drej', password: PASSWORD })
-    await new Promise((resolve) => setTimeout(resolve, 5))
-    const cancelled = await browser.page('POST', '/auth/api/cancel', opened.request, {})
-    expect(cancelled.status).toBe(200)
-    const signed = await signing
+    // The password check is HELD until the cancel has landed: a 5 ms sleep raced the check, and on
+    // Windows (15 ms timers) the sign-in sometimes finished first (CI 48068407180).
+    const accounts = v2.accounts
+    const real = accounts.verifyPassword.bind(accounts)
+    let release: () => void = () => undefined
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    accounts.verifyPassword = async (...args: Parameters<typeof real>) => {
+      await gate
+      return real(...args)
+    }
+    let signed: Awaited<ReturnType<typeof browser.page>>
+    try {
+      const signing = browser.page('POST', '/v2/sessions', opened.request, { username: 'drej', password: PASSWORD })
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      const cancelled = await browser.page('POST', '/auth/api/cancel', opened.request, {})
+      expect(cancelled.status).toBe(200)
+      release()
+      signed = await signing
+    } finally {
+      release()
+      accounts.verifyPassword = real
+    }
     expect(signed.status).toBe(410)
     expect(signed.body.error).toBe('denied')
     expect(v2.accounts.get('drej')?.sessions.length ?? 0).toBe(sessionsBefore)
