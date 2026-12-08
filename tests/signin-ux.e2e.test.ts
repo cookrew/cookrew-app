@@ -505,7 +505,7 @@ suite('the sign-in page, case by case', () => {
       await tab.type('111111')
       await tab.until(`document.querySelector('input[name=password]') || (document.querySelector('input.code') && document.querySelector('input.code').value === '')`, 'the answer')
     }
-    await seen(tab, 'Too many tries', 'too many tries, said')
+    await seen(tab, 'Too many incorrect codes', 'too many tries, said as that')
     expect(await heading(tab)).toBe('Welcome back.')
     expect(await tab.evaluate<string>(`document.querySelector('input[name=username]').value`)).toBe(owner.username)
     await shot(tab, 'c05-too-many')
