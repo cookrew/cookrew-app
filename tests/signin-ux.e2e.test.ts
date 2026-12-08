@@ -549,11 +549,12 @@ suite('the sign-in page, case by case', () => {
     const c = await account({ totp: true, signedIn: false })
     const tab = await device('desktop')
     const signInAs = async (who: { username: string; secret: string }, label: string): Promise<void> => {
-      await tab.until(`location.pathname === '/' && document.querySelector('input[name=password]')`, `the sign-in page (${label})`, 20_000)
+      // Generous: two full page trips per sign-in, and QA saw this case time out once inside a loaded full walk.
+      await tab.until(`location.pathname === '/' && document.querySelector('input[name=password]')`, `the sign-in page (${label})`, 45_000)
       await password(tab, who.username)
       await tab.until(`document.querySelector('input.code')`, `the code (${label})`)
       await tab.type(code(who.secret))
-      await tab.until(`location.pathname === '/account' && document.body.innerText.includes('@${who.username}')`, `back on /account as @${who.username}`, 20_000)
+      await tab.until(`location.pathname === '/account' && document.body.innerText.includes('@${who.username}')`, `back on /account as @${who.username}`, 45_000)
     }
     // 1. @a, then Sign out, then @b: the same browser, straight through.
     await tab.goto(`${site.A}/account`)
@@ -585,7 +586,7 @@ suite('the sign-in page, case by case', () => {
     await tab.click('button', /fresh key/i)
     await signInAs(c, 'after a fresh key')
     await tab.close()
-  }, 120_000)
+  }, 240_000)
 
   it('C29 /account → add an authenticator: asked again in the page (masked), then a phone gets the app button, a computer the QR', async () => {
     await site.close()
@@ -719,6 +720,7 @@ suite('the sign-in page, case by case', () => {
       await tab.until(`document.querySelector('input.code')`, 'the code')
       await tab.type(code(owner.secret))
       await seen(tab, 'Go back to the Cookrew app', 'sent back to the app, not to a page that refuses it')
+      expect(await tab.evaluate<string>(`[...document.querySelectorAll('#screen a.btn')].map((x) => x.textContent + ' ' + x.getAttribute('href')).join()`)).toBe('Return to the Cookrew app cookrew://')
       await shot(tab, `c32-${kind}-go-back`)
       // The app, on its way back to the front: collects with its verifier.
       const collected = await app.call(site.API, 'POST', '/v2/auth/token', { request: opened.body.request, verifier })

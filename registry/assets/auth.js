@@ -887,7 +887,9 @@
         null,
         'You’re signed in.',
         kind === 'cli' ? 'Go back to your terminal. cookrew login finishes on its own, and you can close this tab.' : kind === 'collect' ? 'Go back to the Cookrew app: it finishes signing you in by itself. You can close this tab.' : 'You can close this tab.'
-      )
+      ),
+      // One tap back to the native app (its scheme, mygo.json): coming to the front is when it collects (QA 12-08).
+      kind === 'collect' ? go('Return to the Cookrew app', 'cookrew://', 'primary') : null
     ])
   }
 
