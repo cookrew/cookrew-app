@@ -136,7 +136,7 @@ export function pairingBanner(machines: readonly { readonly name: string; readon
   if (names.length === 0) return null
   const named = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
   const one = names.length === 1
-  return `${named} ${one ? 'takes' : 'take'} only sealed connections, and this browser is not paired with ${one ? 'it' : 'them'} yet. On ${one ? 'it' : 'each'}, New device → A phone shows a code; type it on the pair page.`
+  return `Pair this device with ${named}: on ${one ? 'it' : 'each'}, open New device → A phone, then type the code it shows on the pair page.`
 }
 
 /** Where one machine stands, and what it says about itself when it cannot be read. */

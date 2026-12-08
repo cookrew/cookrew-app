@@ -69,11 +69,6 @@ func (f *shellFake) SetTelemetry(_ context.Context, on bool) (*source.TelemetryS
 }
 func (f *shellFake) NotificationsOn(context.Context) (*bool, error) { on := true; return &on, nil }
 func (f *shellFake) SetNotifications(context.Context, bool) error   { f.note("notify:set"); return nil }
-func (f *shellFake) SealedOnly(context.Context) (bool, error)       { return false, nil }
-func (f *shellFake) SetSealedOnly(_ context.Context, on bool) (bool, error) {
-	f.note("sealed:set")
-	return on, nil
-}
 func (f *shellFake) DoorsMoved(context.Context) ([]source.MovedDoor, error) {
 	return []source.MovedDoor{{Slug: "alpha", Team: "alpha", By: "Mac Studio"}}, nil
 }
@@ -143,7 +138,7 @@ func shellTester(t *testing.T) (*Store, *shellFake, *ui.Tester, func(func() bool
 func TestShellMoreMenu(t *testing.T) {
 	s, src, tt, wait := shellTester(t)
 	wait(func() bool {
-		return s.shell.update != nil && s.shell.telemetry != nil && s.shell.sealed != nil && s.shell.notifyKnown && s.shell.session != nil && len(s.shell.doors) > 0
+		return s.shell.update != nil && s.shell.telemetry != nil && s.shell.notifyKnown && s.shell.session != nil && len(s.shell.doors) > 0
 	})
 	// The notices stand over the menu's corner, as door-moved.css stacks them: not this test's.
 	s.shell.doors, s.shell.session = nil, nil
@@ -154,7 +149,7 @@ func TestShellMoreMenu(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"DOWNLOAD COOKREW 1.2.3", "Opens the release page in your browser.", "CHECK FOR UPDATES ON", "USAGE DATA OFF",
-		"RELAY: SEALED ONLY OFF", "NOTIFICATIONS ON", "SOUNDS ON", "SKIN: PAPER…", "AGENT LIGHT: HOVER ONLY", "LAUNCH SETTINGS", "REFRESH", "0/0 WORKING"} {
+		"NOTIFICATIONS ON", "SOUNDS ON", "SKIN: PAPER…", "AGENT LIGHT: HOVER ONLY", "LAUNCH SETTINGS", "REFRESH", "0/0 WORKING"} {
 		if want == "0/0 WORKING" {
 			busy, total := s.moreCounts()
 			want = strings.ToUpper(strings.Join([]string{itoa(busy), "/", itoa(total), " working"}, ""))
@@ -162,6 +157,10 @@ func TestShellMoreMenu(t *testing.T) {
 		if !tt.HasText(want) {
 			t.Fatalf("menu lacks %q: %q", want, tt.Texts())
 		}
+	}
+	// The relay is sealed only, always (owner 2026-12-08): no switch to turn it off.
+	if tt.HasText("RELAY: SEALED ONLY OFF") || tt.HasText("RELAY: SEALED ONLY") {
+		t.Fatalf("the menu still has the sealed-only switch: %q", tt.Texts())
 	}
 	// The light steps through its looks and the menu stays open.
 	must(t, tt.Click("Agent light: Hover only"))

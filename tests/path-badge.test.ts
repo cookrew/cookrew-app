@@ -143,10 +143,10 @@ describe('the relay, when a direct link answered and was not taken (shared/rtc-b
     expect(pathBadgeView({ ...relay, held: 'browser' }).sentence).toMatch(/this browser cannot check/i)
     expect(pathBadgeView({ ...relay, held: 'unproved' }).sentence).toMatch(/could not prove/i)
     // The page's own stage: pairing, sealing in progress, or an answered link that never opened.
-    expect(pathBadgeView({ ...relay, held: 'unpaired' }).sentence).toMatch(/no sealed session with your Mac/i)
+    expect(pathBadgeView({ ...relay, held: 'unpaired' }).sentence).toMatch(/pair this device with your Mac to go direct/i)
     expect(pathBadgeView({ ...relay, held: 'sealing' }).sentence).toMatch(/has not been confirmed yet/i)
     expect(pathBadgeView({ ...relay, held: 'ice' }).sentence).toMatch(/never opened/i)
-    expect(pathBadgeView({ ...relay, held: 'sealedOnly' }).sentence).toMatch(/refuses plain connections/i)
+    expect(pathBadgeView({ ...relay, held: 'sealedOnly' }).sentence).toMatch(/pair this device with your Mac to continue/i)
   })
 
   it('says nothing of it once the plane is direct, or while the link is down', () => {

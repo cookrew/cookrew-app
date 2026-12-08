@@ -2076,6 +2076,17 @@ const sealPeers = createSealPeers({
 })
 // A blocked desktop is refused in the clear on the relay line too, whatever its marks (seal-blocked.ts).
 const sealMarks = blockedLanes.marks
+// SEALED IS THE ONLY WAY IN OVER THE RELAY (owner 2026-12-08): a Mac answers nothing sent in the clear
+// through the relay, only sealed sessions (and the pair door and a watch's claim, seal-marks.ts ·
+// passesSealedOnly). There is no switch: a Mac that once had it off is turned sealed at start.
+if (!sealMarks.sealedOnly()) {
+  try {
+    sealMarks.setSealedOnly(true)
+  } catch (error) {
+    // Held sealed in memory all the same (seal-marks.ts sets it before it writes); only the file is behind.
+    console.error('[cookrew] seal marks: sealed only not written', error)
+  }
+}
 /**
  * The owner's gateway keys for their devices (route/share-keys.ts): ONE instance, so the
  * Routing panel's Make a key and another desktop's sealed ask share one queue. Made once
@@ -11794,15 +11805,6 @@ function registerIpc(handlers: RestoreHandlers): void {
         (id) => magpieRemote.blocked(id)
       )
     )
-  )
-  // Owner ruling 2026-11-19: refusing every plain request over the relay is a switch the owner flips, off by default.
-  ipcMain.handle('seal:sealed-only', ownerOnly(() => sealMarks.sealedOnly()))
-  ipcMain.handle(
-    'seal:set-sealed-only',
-    ownerOnly((on: unknown) => {
-      if (typeof on === 'boolean') sealMarks.setSealedOnly(on)
-      return sealMarks.sealedOnly()
-    })
   )
   ipcMain.handle(
     'watch:invite',

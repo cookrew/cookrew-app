@@ -1,7 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { answerFailed, BLOCKED_PARTLY, SealPeerFailedView, SealPeerSheet, SealPeerWordsView } from '../src/renderer/src/SealPeerWords'
-import { SEALED_ONLY_NOTE, SealedOnlyRowView } from '../src/renderer/src/SealedOnlyRow'
 
 const noop = (): void => undefined
 
@@ -40,14 +39,5 @@ describe('a NOT THE SAME that could not be written whole (Relay round 4, F2)', (
     expect(sheet({ peer, failed: true })).not.toContain('SAME WORDS')
     expect(sheet({ peer, failed: false })).toContain('SAME WORDS')
     expect(sheet({ peer: undefined, failed: false })).toBe('')
-  })
-})
-
-describe('the sealed-only switch', () => {
-  it('says what it shuts out, on and off', () => {
-    expect(renderToStaticMarkup(<SealedOnlyRowView on={false} onToggle={noop} />)).toContain('sealed only off')
-    const on = renderToStaticMarkup(<SealedOnlyRowView on onToggle={noop} />)
-    expect(on).toContain('aria-pressed="true"')
-    expect(on).toContain(SEALED_ONLY_NOTE.slice(0, 40))
   })
 })

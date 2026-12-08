@@ -211,40 +211,41 @@ describe('entering machines from the phone', () => {
     ['with no code held, says to pair once', { error: 'sealed-only', seal: 'no-code' }, () => SEALED_ONLY_COPY.noCode, true],
     ['with a code held but no session opened, says only to try again', { error: 'sealed-only', seal: 'unopened' }, () => SEALED_ONLY_COPY.unopened, false],
     ['when the machine PROVED it replaced the held code, says to scan its new one', { error: 'sealed-only', seal: 'code-replaced' }, () => SEALED_ONLY_COPY.codeReplaced, true],
-    ['when the held code was refused with no proof, asserts nothing and changes nothing', { error: 'sealed-only', seal: 'code-unverified' }, () => SEALED_ONLY_COPY.codeUnverified, false],
-    ['when the page cannot tell why, says both', { error: 'sealed-only' }, () => SEALED_ONLY_COPY.unknown, true]
+    ['when the held code was refused with no proof, says to pair again from the machine itself', { error: 'sealed-only', seal: 'code-unverified' }, () => SEALED_ONLY_COPY.codeUnverified, true],
+    ['when the page cannot tell why, says to pair, or to try again when paired', { error: 'sealed-only' }, () => SEALED_ONLY_COPY.unknown, true]
   ])('a machine that takes only sealed connections, %s; the page\'s own sentence, never "did not start an entry", and the pass is kept', async (_name, body, sentenceOf, pairs) => {
     const sentence = sentenceOf()
     const grants = await proven()
     const held = grants.held
     const entered = await enterWithGrant(deps(sealedOnlyAt(machines[0], PAIR_PATHS.begin, body), grants), machines[0].desktopId)
     expect(entered).toEqual({ kind: 'failed', message: sentence })
-    expect(sentence).toMatch(/only sealed|sealed/)
+    // What to do, never what happened (owner 2026-12-08).
+    expect(sentence).toMatch(/^(Pair|Try) /)
     expect(/[Pp]air/.test(sentence)).toBe(pairs)
     expect(sentence).not.toMatch(/did not start an entry/)
     expect(grants.held).toEqual(held)
   })
 
-  it('the five sentences are five: what the page knows is what it says, and none asks to sign out or forget', () => {
+  it('the five sentences are five, each tells the person what to do, and none asks to sign out or forget', () => {
     expect(new Set(Object.values(SEALED_ONLY_COPY)).size).toBe(5)
-    for (const sentence of Object.values(SEALED_ONLY_COPY)) expect(sentence).not.toMatch(/[Ss]ign out|[Ff]orget|unpin/)
-    // Proven: the Mac's own word, checked against the held code (seal-client.ts · checkReplaced). Scanning its new code
-    // ends it: the next refusal vouches for exactly that code (seal-next-code.ts).
-    expect(SEALED_ONLY_COPY.codeReplaced).toMatch(/proved/)
-    // The new code comes the way that exists (QA 2026-12-04, F2): the machine's New device → A phone, typed on the pair page.
-    expect(SEALED_ONLY_COPY.codeReplaced).toMatch(/New device → A phone/)
-    // Not proven: anybody on the line could have said it. Nothing is asserted about the machine, nothing was changed.
-    expect(SEALED_ONLY_COPY.codeUnverified).toMatch(/no proof/)
-    expect(SEALED_ONLY_COPY.codeUnverified).toMatch(/changed nothing/)
-    expect(SEALED_ONLY_COPY.codeUnverified).not.toMatch(/no longer knows|has changed|new code/)
-    // Not "try again later": waiting does not end an unproven refusal, and saying so would be a promise.
-    expect(SEALED_ONLY_COPY.codeUnverified).not.toMatch(/[Tt]ry again|later|in a moment/)
-    expect(SEALED_ONLY_COPY.codeUnverified).toMatch(/cannot replace/)
-    expect(SEALED_ONLY_COPY.noCode).toMatch(/none with it yet/)
-    expect(SEALED_ONLY_COPY.noCode).toMatch(/New device → A phone/)
+    for (const sentence of Object.values(SEALED_ONLY_COPY)) {
+      expect(sentence).not.toMatch(/[Ss]ign out|[Ff]orget|unpin/)
+      // An instruction first, never a report of what happened (owner 2026-12-08).
+      expect(sentence).toMatch(/^(Pair|Try) /)
+      expect(sentence).not.toMatch(/takes only sealed|could not|turned down/)
+    }
+    // Every pairing goes the way that exists (QA 2026-12-04, F2): the machine's New device → A phone, typed on the pair page.
+    for (const sentence of [SEALED_ONLY_COPY.noCode, SEALED_ONLY_COPY.codeReplaced, SEALED_ONLY_COPY.codeUnverified, SEALED_ONLY_COPY.unknown]) {
+      expect(sentence).toMatch(/New device → A phone/)
+      expect(sentence).toMatch(/pair page/)
+    }
+    // Proven replaced: the machine's new code ends it (seal-next-code.ts).
+    expect(SEALED_ONLY_COPY.codeReplaced).toMatch(/new code/)
+    // Not proven: anybody on the line could have said it, so no promise that waiting ends it; the person pairs again at the machine.
+    expect(SEALED_ONLY_COPY.codeUnverified).toMatch(/from the machine itself/)
+    expect(SEALED_ONLY_COPY.codeUnverified).not.toMatch(/[Tt]ry again|later|in a moment|new code/)
     // A session that did not open just now is passing: this browser is paired, and re-pairing is not the remedy.
-    expect(SEALED_ONLY_COPY.unopened).toMatch(/could not be opened just now/)
-    expect(SEALED_ONLY_COPY.unopened).toMatch(/[Tt]ry again/)
+    expect(SEALED_ONLY_COPY.unopened).toMatch(/^Try again/)
     expect(SEALED_ONLY_COPY.unopened).not.toMatch(/[Pp]air/)
   })
 

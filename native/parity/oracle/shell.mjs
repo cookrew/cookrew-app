@@ -20,7 +20,6 @@ export { tierFor, mruOrder, openingPick, stepPick, shotAge, wallView, flipOnto, 
 export { FOLD_LIGHTS, FOLD_LIGHT_NAMES } from './src/renderer/src/zoom/fold-light.ts'
 export { SKINS, skinInfo } from './src/shared/skins.ts'
 export { switchWords } from './src/renderer/src/use/RemoteSwitch.tsx'
-export { SEALED_ONLY_NOTE, SealedOnlyRowView } from './src/renderer/src/SealedOnlyRow.tsx'
 export { UpdateRowsView } from './src/renderer/src/UpdateRow.tsx'
 export { TelemetryRowView } from './src/renderer/src/TelemetryRow.tsx'
 export { createElement } from 'react'
@@ -62,7 +61,6 @@ const fns = {
   parseUpdateStatus: (raw) => v.parseUpdateStatus(raw),
   updateRows: (status) => rows(v.renderToStaticMarkup(v.createElement(v.UpdateRowsView, { status, onToggle: noop, onOpen: noop, onRestart: noop }))),
   telemetryRow: (status) => rows(v.renderToStaticMarkup(v.createElement(v.TelemetryRowView, { status, onToggle: noop }))),
-  sealedRow: (on) => rows(v.renderToStaticMarkup(v.createElement(v.SealedOnlyRowView, { on, onToggle: noop }))),
   doorMoved: (team, by) => v.doorMovedSentence(team, by),
   oldLogin: (session) => v.oldLoginSentence(session),
   deviceLabel: (name) => v.deviceLabel(name),
@@ -79,7 +77,7 @@ const fns = {
   foldLights: () => v.FOLD_LIGHTS.map((l) => [l, v.FOLD_LIGHT_NAMES[l]]),
   skinName: (id) => v.skinInfo(id).name,
   switchWords: (platform) => v.switchWords(platform),
-  notes: () => ({ telemetry: v.TELEMETRY_ROW_NOTE, update: v.UPDATE_ROW_NOTE, auto: v.UPDATE_AUTO_NOTE, sealed: v.SEALED_ONLY_NOTE })
+  notes: () => ({ telemetry: v.TELEMETRY_ROW_NOTE, update: v.UPDATE_ROW_NOTE, auto: v.UPDATE_AUTO_NOTE })
 }
 for await (const line of createInterface({ input: process.stdin })) {
   if (!line.trim()) continue

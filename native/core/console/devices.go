@@ -90,6 +90,10 @@ func StandingOf(row AccountMachine, open, read bool, block *Block) (standing, sa
 		case "refused":
 			return "blocked", copySays(row.Name, block.Message)
 		case "page":
+			// A pairing sentence is the banner's to say in full, with its button: the tile says it in one line.
+			if NeedsPairing(block.Message) {
+				return "blocked", SealedOnlyTile
+			}
 			return "blocked", block.Message
 		case "offline":
 			return "blocked", copySilent(row.Name)

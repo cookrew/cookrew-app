@@ -18,7 +18,6 @@ export * from '${r}/watch-code.ts'
 export * from '${r}/sandbox-share/share-client.ts'
 export { SealPeerWordsView, SealPeerFailedView, SealPeerSheet, BLOCKED_PARTLY, answerFailed } from '${r}/SealPeerWords.tsx'
 export { WatchSealWordsView } from '${r}/WatchSealWords.tsx'
-export { SealedOnlyRowView, SEALED_ONLY_NOTE } from '${r}/SealedOnlyRow.tsx'
 export { ChangesBody } from '${r}/sandbox-share/SandboxChangesPanel.tsx'
 export { machineCopy } from './src/shared/machine-words.ts'
 `
@@ -120,7 +119,6 @@ const fns = {
   upper: (s) => s.toUpperCase(),
   peerSheet: (peer, failed) => words(v.SealPeerSheet({ peer: peer ?? undefined, failed, busy: false, onAnswer: noop, onDismiss: noop })),
   watchSealWords: (pending, note) => words(v.WatchSealWordsView({ pending, busy: false, note, onSame: noop, onNotSame: noop })),
-  sealedOnlyRow: (on) => words(v.SealedOnlyRowView({ on, onToggle: noop })),
   changesBody: (review) => words(v.ChangesBody({ review })),
 }
 for await (const line of createInterface({ input: process.stdin })) {

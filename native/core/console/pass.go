@@ -163,11 +163,35 @@ func machineSentence(body json.RawMessage, fallback string) string {
 
 // SealedOnlyCopy is account-pair-client.ts · SEALED_ONLY_COPY.
 var SealedOnlyCopy = map[string]string{
-	"no-code":         "This machine takes only sealed connections, and this browser has none with it yet. Pair this browser with it once: on the machine, New device → A phone shows a code; type it on the pair page, then try again.",
-	"unopened":        "This machine takes only sealed connections, and the sealed connection to it could not be opened just now. Try again in a moment.",
-	"code-replaced":   "This machine takes only sealed connections, and it proved it changed its connect code; this browser does not have the new one yet. Get its new code on the machine (New device → A phone) and type it on the pair page, then try again.",
-	"code-unverified": "This machine takes only sealed connections, and the sealed connection turned down the connect code this browser holds, with no proof that the answer came from the machine. This browser changed nothing, and cannot replace that code on an unproven answer.",
-	"unknown":         "This machine takes only sealed connections, and this browser could not reach it sealed. Try again in a moment; if this browser was never paired with it, pair it once: on the machine, New device → A phone shows a code for the pair page.",
+	"no-code":         "Pair this device with the machine: on the machine, open New device → A phone, then type the code it shows on the pair page.",
+	"unopened":        "Try again in a moment, with the machine awake and online.",
+	"code-replaced":   "Pair this device again with the machine's new code: on the machine, open New device → A phone, then type the code it shows on the pair page.",
+	"code-unverified": "Pair this device again, from the machine itself: on the machine, open New device → A phone, then type the code it shows on the pair page.",
+	"unknown":         "Pair this device with the machine: on the machine, open New device → A phone, then type the code it shows on the pair page. Already paired? Try again in a moment.",
+}
+
+// SealedOnlyTile is account-pair-client.ts · SEALED_ONLY_TILE: a tile's one line for any pairing sentence.
+const SealedOnlyTile = "Pair this device to see inside."
+
+// NeedsPairing is account-pair-client.ts · needsPairing: does the page's own sentence ask this device to pair?
+func NeedsPairing(message string) bool {
+	switch message {
+	case SealedOnlyCopy["no-code"], SealedOnlyCopy["code-replaced"], SealedOnlyCopy["code-unverified"], SealedOnlyCopy["unknown"]:
+		return true
+	}
+	return false
+}
+
+// PairingBanner is console-devices.ts · pairingBanner: the line over the machines that ask this device to pair, or "".
+func PairingBanner(names []string) string {
+	if len(names) == 0 {
+		return ""
+	}
+	named, on := names[0], "it"
+	if len(names) > 1 {
+		named, on = strings.Join(names[:len(names)-1], ", ")+" and "+names[len(names)-1], "each"
+	}
+	return "Pair this device with " + named + ": on " + on + ", open New device → A phone, then type the code it shows on the pair page."
 }
 
 // refusalOf is a machine's refusal as this page reports it: a sealed-only one in the page's own words.
@@ -181,6 +205,26 @@ func refusalOf(a Answer, fallback string) Entered {
 		return Entered{Kind: "failed", Message: SealedOnlyCopy["unknown"]}
 	}
 	return Entered{Kind: "refused", Message: machineSentence(a.Body, fallback)}
+}
+
+// HoldsCode says whether this browser keeps a well-formed connect code for the machine (Relay.sealed's own test).
+func HoldsCode(kept KV, machineID string) bool {
+	code, ok := kept.Get(CodeKey(machineID))
+	return ok && codeShape.MatchString(code)
+}
+
+// WithSealReason says a sealed-only refusal the machine gave no reason for in
+// the words of what this browser holds (account-pair-client.ts · sealedAgain):
+// no connect code is a pairing to make; a held one is a session that did not
+// open just now. Anything else is as it was.
+func WithSealReason(e Entered, holdsCode bool) Entered {
+	if e.Kind != "failed" || e.Message != SealedOnlyCopy["unknown"] {
+		return e
+	}
+	if holdsCode {
+		return Entered{Kind: "failed", Message: SealedOnlyCopy["unopened"]}
+	}
+	return Entered{Kind: "failed", Message: SealedOnlyCopy["no-code"]}
 }
 
 // EnterWithGrant enters one machine with the held pass: its challenge, signed with this browser's key.

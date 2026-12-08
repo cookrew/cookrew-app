@@ -160,9 +160,8 @@ func TestShellMatchesRenderer(t *testing.T) {
 		for _, locked := range []bool{false, true} {
 			add("telemetryRow", rowsAsMarkup([]moreRow{telemetryRow(on, locked)}), map[string]bool{"on": on, "locked": locked})
 		}
-		add("sealedRow", rowsAsMarkup([]moreRow{sealedRow(on)}), on)
 	}
-	add("notes", map[string]string{"telemetry": telemetryRowNote, "update": updateRowNote, "auto": updateAutoNote, "sealed": sealedOnlyNote})
+	add("notes", map[string]string{"telemetry": telemetryRowNote, "update": updateRowNote, "auto": updateAutoNote})
 	add("switchWords", map[string]string{"label": switchLabel, "means": switchMeans}, "darwin")
 	lights := [][]string{}
 	for _, l := range foldLights {

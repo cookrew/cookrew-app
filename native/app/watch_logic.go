@@ -21,7 +21,6 @@ import (
 //	watch-code.ts                    inviteRefusal, watchClaimed, spacedCode, typedAddress, timeLeft
 //	WatchSealWords.tsx               the confirm's note
 //	SealPeerWords.tsx                BLOCKED_PARTLY, answerFailed, the short device id
-//	SealedOnlyRow.tsx                SEALED_ONLY label
 //	sandbox-share/share-client.ts    sandboxDevicesOf, SHARE_COPY, refusalOf
 //	sandbox-share/SandboxChangesPanel.tsx  count, applyWords
 //	sandbox-share/SandboxShareSheet.tsx    the start's options

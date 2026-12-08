@@ -120,34 +120,30 @@ export type SealUnavailable = 'no-code' | 'code-replaced' | 'code-unverified' | 
 
 /**
  * Said when a machine takes only sealed connections and the request could not
- * go sealed: the code word means nothing to anyone, and "did not start an
- * entry" hides the one thing that ends it. Each says only what the page knows.
+ * go sealed (owner 2026-12-08: every machine does, and each sentence tells the
+ * person what to do, not what happened). Each asks only what the page knows
+ * will help: pairing where a code is missing or was replaced, waiting where a
+ * paired session did not open just now.
  */
 export const SEALED_ONLY_COPY = {
-  noCode:
-    'This machine takes only sealed connections, and this browser has none with it yet. Pair this browser with it once: on the machine, New device → A phone shows a code; type it on the pair page, then try again.',
-  unopened:
-    'This machine takes only sealed connections, and the sealed connection to it could not be opened just now. Try again in a moment.',
+  noCode: 'Pair this device with the machine: on the machine, open New device → A phone, then type the code it shows on the pair page.',
+  unopened: 'Try again in a moment, with the machine awake and online.',
   // The Mac's own word, proved with the held code. Its new code, paired again, waits beside the held one, and the
   // next refusal vouches for exactly that code (path/seal-next-code.ts): pairing again is what ends this.
-  codeReplaced:
-    'This machine takes only sealed connections, and it proved it changed its connect code; this browser does not have the new one yet. Get its new code on the machine (New device → A phone) and type it on the pair page, then try again.',
-  // Not proved: it may not be the machine's word at all. So nothing is said about the machine, nothing this
-  // browser holds was taken, dropped or replaced on the strength of it, and nothing is promised of waiting:
-  // a code the machine really lost needs this machine set up again on this browser, by a person, on purpose.
-  codeUnverified:
-    'This machine takes only sealed connections, and the sealed connection turned down the connect code this browser holds, with no proof that the answer came from the machine. This browser changed nothing, and cannot replace that code on an unproven answer.',
-  unknown:
-    'This machine takes only sealed connections, and this browser could not reach it sealed. Try again in a moment; if this browser was never paired with it, pair it once: on the machine, New device → A phone shows a code for the pair page.'
+  codeReplaced: 'Pair this device again with the machine\'s new code: on the machine, open New device → A phone, then type the code it shows on the pair page.',
+  // Not proved: it may not be the machine's word at all. So nothing this browser holds is taken, dropped or replaced
+  // on the strength of it, and nothing is promised of waiting: the person pairs again, at the machine, on purpose.
+  codeUnverified: 'Pair this device again, from the machine itself: on the machine, open New device → A phone, then type the code it shows on the pair page.',
+  unknown: 'Pair this device with the machine: on the machine, open New device → A phone, then type the code it shows on the pair page. Already paired? Try again in a moment.'
 } as const
 
 /**
  * What a machine's TILE says for any of the pairing sentences above (QA 2026-12-04, phone-5a): one
- * short line. The whole sentence, with its "Pair this browser" button, is the banner over the tiles.
+ * short line. The whole sentence, with its "Pair this device" button, is the banner over the tiles.
  */
-export const SEALED_ONLY_TILE = 'Pair this browser to see inside.'
+export const SEALED_ONLY_TILE = 'Pair this device to see inside.'
 
-const PAIRING = new Set<string>([SEALED_ONLY_COPY.noCode, SEALED_ONLY_COPY.codeReplaced, SEALED_ONLY_COPY.unknown])
+const PAIRING = new Set<string>([SEALED_ONLY_COPY.noCode, SEALED_ONLY_COPY.codeReplaced, SEALED_ONLY_COPY.codeUnverified, SEALED_ONLY_COPY.unknown])
 
 /** Does this sentence ask this browser to pair? Only the page's own sentences do: a machine's words never carry a link. */
 export const needsPairing = (message: string | null | undefined): boolean => message != null && PAIRING.has(message)

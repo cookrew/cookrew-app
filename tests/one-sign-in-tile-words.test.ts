@@ -6,7 +6,7 @@ import { pairingBanner, standingOf } from '../src/renderer/src/console/console-d
 /**
  * A MACHINE'S TILE SAYS ONE SHORT LINE (QA 2026-12-04, phone-5a): the sealed-only sentence filled
  * the laptop's screen and spilled over its name. The banner above already carries the whole
- * sentence and the "Pair this browser" button, so the tile says what it is in a few words, and
+ * sentence and the "Pair this device" button, so the tile says what it is in a few words, and
  * any other reason is clamped inside the frame (zoom.css · .zv-om-say-text; MyGo: machineSay).
  */
 
@@ -45,6 +45,14 @@ describe('the Devices page, with a machine that asks this browser to pair', () =
 
   it('says nothing when no machine asks for it', () => {
     expect(pairingBanner([tile('Road Laptop', null), tile('Attic Mac', 'Update Cookrew on Attic Mac.')])).toBeNull()
+  })
+
+  it('tells the person what to do, word for word in MyGo', () => {
+    const line = pairingBanner([tile('Studio Mac', SEALED_ONLY_TILE)])
+    expect(line).toBe('Pair this device with Studio Mac: on it, open New device → A phone, then type the code it shows on the pair page.')
+    const go = readFileSync(new URL('../native/core/console/pass_seal_test.go', import.meta.url), 'utf8')
+    expect(go).toContain(JSON.stringify(line))
+    expect(readFileSync(new URL('../native/core/console/pass.go', import.meta.url), 'utf8')).toContain(JSON.stringify(SEALED_ONLY_TILE))
   })
 
   it('names more than one in one line', () => {

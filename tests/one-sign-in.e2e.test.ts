@@ -14,7 +14,7 @@ import { bootConsoleStage, type ConsoleStage } from './support/console-stage'
  * one of which (Studio) takes ONLY sealed connections, as the owner's MacBook does.
  *
  *   1. a fresh passkey sign-in: Devices opens the machines with no proof banner; the sealed-only
- *      one says "Pair this browser to see inside." (owner 2026-12-05: a sealed-only Mac is opened
+ *      one says "Pair this device to see inside." (owner 2026-12-05: a sealed-only Mac is opened
  *      by pairing, never by signing in), and the page offers the pair page;
  *   2. pairing by that link: the code Studio's New device → A phone shows, the six words, SAME
  *      WORDS on Studio, and Studio opens, sealed;
@@ -71,8 +71,7 @@ suite.each([
   /** And, Studio paired, nothing asks for a pairing either. */
   const noPairing = async (where: string): Promise<void> => {
     await noProof(where)
-    expect(await text(), where).not.toContain('Pair this browser')
-    expect(await text(), where).not.toContain('takes only sealed connections')
+    expect(await text(), where).not.toContain('Pair this device')
   }
   const insideStudio = `document.querySelector('.zv-door[aria-label^="Open Kitchen agents"]')`
   const signInWithPasskey = async (): Promise<void> => {
@@ -114,7 +113,7 @@ suite.each([
     await tab.until(`location.origin === ${JSON.stringify(origin())} && location.pathname === '/'`, 'back on the console, signed in', 30_000)
     await tab.until(`document.querySelectorAll('.dc-machine[data-standing=live]').length === 1`, 'the machine that takes plain connections, read', 45_000)
     await tab.until(
-      `[...document.querySelectorAll('.dc-machine')].some((tile) => /Studio Mac/.test(tile.innerText) && /Pair this browser to see inside\\./.test(tile.innerText)) && document.querySelector('a.cd-pair-action')`,
+      `[...document.querySelectorAll('.dc-machine')].some((tile) => /Studio Mac/.test(tile.innerText) && /Pair this device to see inside\\./.test(tile.innerText)) && document.querySelector('a.cd-pair-action')`,
       'Studio, sealed only, saying to pair, and the link to the pair page',
       45_000
     )

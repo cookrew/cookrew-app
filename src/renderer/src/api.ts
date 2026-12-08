@@ -1083,9 +1083,6 @@ export interface CookrewApi {
   /** Desktops of the account met for the first time, with the six words both screens show (main/seal-pins.ts). */
   sealPeersWaiting?: () => Promise<Array<{ deviceId: string; mine: string[]; theirs: string[] }>>;
   sealPeerAnswer?: (deviceId: string, answer: 'same' | 'not-same' | 'later') => Promise<boolean>;
-  /** Refuse every plain request over the relay (main/seal-marks.ts): the owner's switch, off by default. */
-  sealedOnly?: () => Promise<boolean>;
-  setSealedOnly?: (on: boolean) => Promise<boolean>;
   /** Watches whose sealed key waits for the owner to compare six words (main/seal-watch-keys.ts). Owner's Mac only. */
   watchSealPending?: () => Promise<Array<{ deviceId: string; x: string; words: string[] }>>;
   /** The watch shows the same words: let this key in. False when it is not the key that waits. */

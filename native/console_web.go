@@ -54,8 +54,10 @@ func consoleShell() *app.ConsoleApp {
 	if loc.Get("pathname").String() == "/pair" {
 		handed = loc.Get("hash").String()
 	}
-	// What rode the fragment is taken off the address at once (handed-code.ts).
+	// What rode the fragment is taken off the address at once (handed-code.ts): a machine's
+	// connect code, kept for this tab until that machine is entered.
 	if loc.Get("hash").String() != "" {
+		console.TakeHandedCode(loc.Get("hash").String(), here(), pending)
 		history.Call("replaceState", history.Get("state"), "", loc.Get("pathname").String()+loc.Get("search").String())
 	}
 	kept := browserStorage("localStorage")
