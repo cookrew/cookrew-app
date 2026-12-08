@@ -66,7 +66,7 @@
     return { status: res.status, body: data }
   }
 
-  const { unb64u, b64u, wireAssertion, canPasskey, h, svg } = window.cookrewAuthKit
+  const { unb64u, b64u, wireAssertion, canPasskey, inApp, h, svg } = window.cookrewAuthKit
 
   const button = (label, cls, onclick, icon) =>
     h('button', { type: 'button', class: `btn${cls ? ` ${cls}` : ''}`, onclick }, icon ? svg(icon) : null, label)
@@ -179,7 +179,13 @@
     if (out.status < 300 && b.status === 'cancelled') return cancelled(b)
     if (out.status < 300 && b.status === 'ready') return setEnrol(b.enrol), first()
     if (out.status === 401 && b.error === 'second_factor') return ladder(b)
-    if (out.status === 403 && b.error === 'second_step_setup' && b.pending) return setupChoose(b)
+    if (out.status === 403 && b.error === 'second_step_setup' && b.pending) return (climbing = true), setupChoose(b)
+    if (out.status === 403 && b.error === 'password_change_required') return locked()
+    if (out.status === 403 && (b.error === 'second_step_elsewhere' || b.error === 'no_factor')) return noSecondStep()
+    // A step that ended inside a sign-in that has not: the step, not the sign-in, starts again.
+    if (climbing && out.status === 410 && b.error === 'denied') return deniedHere()
+    if (climbing && out.status === 410 && b.error === 'too_many_attempts') return lost(b.message)
+    if (climbing && out.status === 410 && b.error === 'expired' && summary && !(now() >= summary.expiresAt)) return lost('That step ran out. Sign in again to carry on.')
     if (out.status === 410 && b.error === 'denied') return denied(false)
     if (out.status === 410 && b.error === 'expired') return expired()
     return say(
@@ -326,9 +332,12 @@
     return outcome(out, say)
   }
 
-  function signIn(note) {
+  /** `fresh`: "Use a different account", so nothing is prefilled. */
+  function signIn(note, fresh) {
+    climbing = false
+    if (fresh) known = ''
     const { said, say } = sayer()
-    const prefill = summary.username || ''
+    const prefill = fresh ? '' : known || summary.username || ''
     const user = field('Username', { name: 'username', autocomplete: 'username', maxlength: '32', value: prefill, 'data-focus': !prefill })
     const pass = field('Password', { type: 'password', name: 'password', autocomplete: 'current-password', maxlength: '256', 'data-focus': Boolean(prefill) })
     const passkey = canPasskey() ? button('Sign in with a passkey', 'primary', () => passkeyScreen(null), 'key') : null
@@ -337,6 +346,7 @@
       const username = user.input.value.trim().toLowerCase()
       const password = pass.input.value
       if (!username || !password) return say('Type your username and your password.')
+      known = username
       return outcome(await call('POST', '/v2/sessions', { username, password }), say, 'That username and password do not match.')
     })
     screen([
@@ -458,21 +468,24 @@
     const { said, say } = sayer()
     const waiting = h('p', { class: 'wait' }, 'Waiting for your passkey…')
     const retry = button('Try again', 'primary', () => passkeyScreen(step), 'key')
-    retry.hidden = true
+    // A passkey that lives in another browser (or a web view that refuses every passkey): hand the step over.
+    const other = step ? button('Use a passkey from another browser', '', () => window.cookrewAuthEnrol.handOff(enrolUi(), step), 'key') : null
+    for (const b of [retry, other]) if (b) b.hidden = true
     const stop = new AbortController()
     const live = screen([
       badge('key'),
       ...head(step ? (stepIntent() ? 'Confirm it’s you' : 'Two-step verification') : null, 'Use your passkey.', 'Your browser will ask for Touch ID, Face ID, Windows Hello or a security key.'),
       waiting,
       retry,
+      other,
       said,
-      links(link('Use another way', () => (step ? ladder(step) : signIn())), notNow())
+      links(step ? link('Try another way', () => ladder(step, undefined, true)) : link('Use your password instead', () => signIn()), notNow())
     ])
     cleanups.push(() => stop.abort())
     const failed = (text) => {
       if (!live()) return
       waiting.hidden = true
-      retry.hidden = false
+      for (const b of [retry, other]) if (b) b.hidden = false
       say(text)
     }
     if (!canPasskey()) return failed('Passkeys are not available in this browser. Use another way in.')
@@ -494,7 +507,7 @@
         }
       })
     } catch {
-      return failed('No passkey was used. Try again, or use another way in.')
+      return failed(step ? 'No passkey was used. Try again, use one from another browser, or try another way.' : 'No passkey was used. Try again, or use your password.')
     }
     if (!live()) return undefined
     waiting.textContent = 'Checking…'
@@ -503,142 +516,60 @@
     return outcome(out, failed, 'That passkey did not open an account here.')
   }
 
-  /* ── the ladder ─────────────────────────────────────────────────────────── */
-  const RUNGS = {
-    passkey: ['key', 'Use your passkey', 'Touch ID, Face ID or a security key'],
-    totp: ['code', 'Enter a code from your authenticator', 'The six digits in your authenticator app'],
-    approve: ['phone', 'Approve on another device', 'Cookrew on your Mac or another signed-in device'],
-    recovery: ['life', 'Use a recovery code', 'One of the codes you saved']
-  }
-  const sessionPath = (step) => `/v2/sessions/${encodeURIComponent(step.pending)}`
-
-  /**
-   * PROVE IT'S YOU (owner 2026-12-07). The ways are the account's passkey and
-   * authenticator; a recovery code is the rescue for a lost device and sits
-   * under them as a link, never as the one door. A passkey this browser cannot
-   * use is said plainly, with where it can be used, instead of being hidden.
-   */
-  function ladder(step, note) {
-    if (stepIntent()) return first(note)
-    const { said, say } = sayer()
-    const offered = (step.next || []).filter((k) => RUNGS[k])
-    // APPROVE FIRST (owner 12-08: 「优化设备二次验证的可用性」): on a phone it is the one
-    // way that needs nothing typed and nothing installed, so it leads when the account
-    // has another signed-in device; the rest keep their order.
-    const main = offered.filter((k) => k !== 'recovery' && (k !== 'passkey' || canPasskey())).sort((a, b) => (b === 'approve' ? 1 : a === 'approve' ? -1 : 0))
-    const passkeyHere = offered.includes('passkey') && !canPasskey()
-    const rescue = offered.includes('recovery')
-    // One way, and no note to read: take it. A screen whose only choice is "continue" is a tap for nothing.
-    if (main.length === 1 && !passkeyHere && note === undefined) return rung(step, main[0])
-    screen([
-      ...head('One more step', 'Prove it’s you.', main.length > 0 ? 'Use the second step you set up.' : null),
-      main.length > 0
-        ? h(
-            'div',
-            { class: 'rungs' },
-            main.map((k) =>
-              h(
-                'button',
-                { type: 'button', class: `rung${k === 'approve' ? ' best' : ''}`, onclick: () => rung(step, k) },
-                h('span', { class: 'ico', 'aria-hidden': 'true' }, svg(RUNGS[k][0])),
-                h('span', null, h('b', null, RUNGS[k][1]), h('small', null, RUNGS[k][2])),
-                svg('arrow')
-              )
-            )
-          )
-        : null,
-      // This browser cannot use passkeys: one that can climbs the rung, and this one finishes (auth-enrol.js · handOff).
-      passkeyHere
-        ? h(
-            'button',
-            { type: 'button', class: 'rung best', onclick: () => window.cookrewAuthEnrol.handOff(enrolUi(), step) },
-            h('span', { class: 'ico', 'aria-hidden': 'true' }, svg('key')),
-            h('span', null, h('b', null, 'Use your passkey in your browser'), h('small', null, 'This app can’t use passkeys. Chrome or Safari on this phone can, and you come back here signed in.')),
-            svg('arrow')
-          )
-        : null,
-      said,
-      rescue ? h('p', { class: 'note' }, 'Lost your passkey or authenticator? ', link('Use a recovery code', () => rung(step, 'recovery'))) : null,
-      links(notNow())
-    ])
-    if (note) say(note)
+  /* ── the ladder: its screens live in auth-step.js (cookrewAuthLadder) ───── */
+  /** A second step is on screen: a pending it climbs may end without the request ending. */
+  let climbing = false
+  /** The name typed this visit, kept for every way back to the password. */
+  let known = ''
+  const stepUi = () => ({ ...enrolUi(), passkeyScreen, enrolUi, stepIntent, signIn, now, clock, lost, who: () => known || summary.username || '' })
+  function ladder(step, note, chosen) {
+    climbing = true
+    return window.cookrewAuthLadder.ladder(stepUi(), step, note, chosen)
   }
   function rung(step, kind) {
-    if (kind === 'passkey') return passkeyScreen(step)
-    if (kind === 'approve') return approve(step)
-    return typedRung(step, kind)
+    climbing = true
+    return window.cookrewAuthLadder.rung(stepUi(), step, kind)
   }
 
-  function typedRung(step, kind) {
-    const { said, say } = sayer()
-    const totp = kind === 'totp'
-    const code = totp
-      ? field('Six-digit code', { class: 'code', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '6', placeholder: '000000', 'data-focus': true })
-      : field('Recovery code', { class: 'mono', autocomplete: 'off', maxlength: '20', placeholder: 'ABCD-EFGH', 'data-focus': true })
-    const { send, submit } = submitter('Verify', 'primary', async () => {
-      const value = code.input.value.trim()
-      if (!value) return say(totp ? 'Type the six digits.' : 'Type one of your recovery codes.')
-      return outcome(await call('POST', `${sessionPath(step)}/${kind}`, { code: value }), say, 'That code did not work. Try again.')
-    })
-    if (totp) {
-      code.input.addEventListener('input', () => {
-        const digits = code.input.value.replace(/\D/g, '').slice(0, 6)
-        if (digits !== code.input.value) code.input.value = digits
-        if (digits.length === 6) submit()
-      })
-    }
+  /** The step ran out (or ran out of tries) but the sign-in did not: back to its first step, name kept. */
+  function lost(note) {
+    climbing = false
+    return stepIntent() || grantIntent() || passkeyIntent() ? first(note) : signIn(note)
+  }
+
+  /** Deny (or "Not me") on the other device: said as that, with the way to try again. */
+  function deniedHere() {
+    climbing = false
     screen([
-      ...(totp
-        ? head(stepIntent() ? 'Confirm it’s you' : 'Two-step verification', 'Enter your code.', 'The six digits your authenticator app shows right now.')
-        : head('Recovery code', 'Use a recovery code.', 'One of the recovery codes you saved. Each one works once.')),
-      form([code.row, send, said], submit),
-      links(link('Try another way', () => ladder(step)), notNow())
+      badge('x', true),
+      ...head(null, 'Denied on your other device.', 'This sign-in was turned down there, so nothing was signed in. If that was a mistake, try again.'),
+      button('Try again', 'primary', () => lost()),
+      links(notNow())
     ])
   }
 
-  async function approve(step) {
-    const back = () => links(link('Try another way', () => ladder(step)), notNow())
-    const asking = screen([...head('Device approval', 'Asking your other device…', null), h('p', { class: 'wait' }, 'Sending the request.'), back()])
-    const asked = await call('POST', `${sessionPath(step)}/approve`, {})
-    if (!asking()) return undefined
-    if (asked.status !== 202) return outcome(asked, (text) => ladder(step, text), 'No other signed-in device of this account could be asked. Open Cookrew on another device, or use a code from your authenticator.')
-    const { said, say } = sayer()
-    const until = asked.body.expiresAt || step.expiresAt
-    const line = h('p', { class: 'wait' })
-    const match = step.match === undefined || step.match === null ? null : String(step.match)
-    const live = screen([
-      ...head(
-        'Device approval',
-        'Check your other device.',
-        asked.body.sentence || 'In Cookrew on your Mac: Account & security → Requests. It shows this device and asks for the number below — that is how the two of you know it is the same sign-in.'
-      ),
-      // Read out as digits, not as a quantity: "four two", not "forty-two".
-      match ? h('p', { class: 'match', role: 'status', 'aria-label': match.split('').join(' ') }, match) : null,
-      match ? h('p', { class: 'cap mcap' }, 'Type this number in Account & security → Requests on your Mac') : null,
-      h('div', { class: 'warn' }, 'Check the app and device named there. ', h('b', null, 'Never approve a sign-in you didn’t start.')),
-      line,
-      said,
-      back()
+  /** "Not me" locked the password: what still works, and where it is unlocked. */
+  function locked() {
+    climbing = false
+    screen([
+      badge('x', true),
+      ...head(null, 'This password is locked.', 'Someone answered “Not me” to a sign-in on this account, so the password can’t be used until it is changed.'),
+      canPasskey() ? button('Sign in with a passkey', 'primary', () => passkeyScreen(null), 'key') : null,
+      h('p', { class: 'warn' }, 'To unlock it, change the password on the device where “Not me” was pressed: Cookrew → Account & security → Password.'),
+      links(link('Back to sign in', () => signIn()), notNow())
     ])
-    const tick = () => {
-      const left = until - now()
-      if (left <= 0) return ladder(step, 'That approval timed out. Ask again, or choose another way.')
-      line.textContent = `Waiting for an approval · expires in ${clock(left)}`
-      return undefined
-    }
-    tick()
-    every(tick, 1000)
-    let polling = false
-    every(async () => {
-      if (polling) return
-      polling = true
-      const out = await call('GET', sessionPath(step))
-      polling = false
-      if (!live() || out.status === 202) return
-      if (out.status === 0) return say(NET)
-      outcome(out, (text) => ladder(step, text), 'That sign-in was not approved.')
-    }, 2000)
-    return undefined
+  }
+
+  /** No second step, and no signed-in device to approve this one: where to add one. */
+  function noSecondStep() {
+    climbing = false
+    screen([
+      badge('key', true),
+      ...head(null, 'Add a second step first.', 'This account has no passkey or authenticator yet, and no other signed-in device that could approve this one.'),
+      h('p', { class: 'warn' }, 'On a device where you are signed in to Cookrew, open Account & security and add a passkey or an authenticator app. Then sign in here again.'),
+      button('Sign in again', 'primary', () => signIn()),
+      links(link('Use a recovery code', () => recover()), notNow())
+    ])
   }
 
   /* ── can't sign in ──────────────────────────────────────────────────────── */
@@ -656,7 +587,7 @@
     screen([
       ...head('Recovery', 'Get back in.', 'Use one of the recovery codes you saved when you set up your account. Each one works once.'),
       form([user.row, code.row, send, said], submit),
-      h('p', { class: 'note' }, 'No codes left? Add a passkey or an authenticator under Security on a device you are still signed in on, then come back.'),
+      h('p', { class: 'note' }, 'Forgot your password? A passkey or GitHub/Google sign-in still opens the account; change it after, under Account & security. No codes left? Add a passkey or an authenticator there from a device you are signed in on.'),
       links(link('Back to sign in', () => signIn()), notNow())
     ])
   }
@@ -720,7 +651,7 @@
           )
         )
       ),
-      passkeyOk ? null : h('p', { class: 'note' }, 'This browser can’t make passkeys. Use an authenticator app here, or add a passkey later from Chrome or Safari.'),
+      passkeyOk ? null : h('p', { class: 'note' }, `${inApp() ? 'This app' : 'This browser'} can’t make passkeys. Use an authenticator app here, or add a passkey later from Chrome or Safari.`),
       said,
       h('p', { class: 'note' }, 'Not now? ', later, ' — you will be asked again at your next sign-in, on any device.'),
       links(notNow('Cancel sign-in'))
@@ -749,7 +680,9 @@
       ...head('Passkey added', 'Now prove it’s you.', 'Use the passkey you just made, once, so you know it works for your next sign-in.'),
       waiting,
       again,
-      said
+      said,
+      // Saved somewhere this browser can't reach? Not a wall: an authenticator finishes the set-up instead.
+      links(link('Use an authenticator app instead', () => window.cookrewAuthEnrol.setupTotp(authEnrolUi(), step, totpStarted.get(step.pending))), notNow('Cancel sign-in'))
     ])
     const failed = (text) => {
       if (!live()) return
@@ -781,12 +714,15 @@
   async function setupPasskey(step) {
     const { said, say } = sayer()
     const waiting = h('p', { class: 'wait' }, 'Waiting for your passkey…')
+    const retry = button('Try again', 'primary', () => setupPasskey(step), 'key')
+    retry.hidden = true
     const live = screen([
       badge('key'),
       ...head('One more step', 'Make a passkey.', 'Your browser will ask for Touch ID, Face ID, Windows Hello or a security key.'),
       waiting,
+      retry,
       said,
-      links(link('Use another way', () => setupChoose(step)), notNow())
+      links(link('Use another way', () => setupChoose(step)), notNow('Cancel sign-in'))
     ])
     const options = await call('POST', `${setupPath(step)}/passkey/options`, {})
     if (!live()) return undefined
@@ -795,6 +731,7 @@
     if (!live()) return undefined
     if (made.error) {
       waiting.hidden = true
+      retry.hidden = false
       return say(made.error)
     }
     waiting.textContent = 'Saving the passkey…'
@@ -828,9 +765,9 @@
       setTimeout(() => URL.revokeObjectURL(url), 2000)
       say('Saved as cookrew-recovery-codes.txt.', true)
     }, 'download')
-    const next = button('Continue', 'primary', onward)
-    next.disabled = true
-    const box = h('input', { type: 'checkbox', onchange: () => (next.disabled = !box.checked) })
+    // Enabled, and it says why when it can't go on yet: a grey button with no reason reads as broken (QA 12-08).
+    const next = button('Continue', 'primary', () => (box.checked ? onward() : say('Tick “I saved them somewhere safe” first.')))
+    const box = h('input', { type: 'checkbox', onchange: () => box.checked && say('', true) })
     screen([
       ...head('In case you lose it', 'Save your recovery codes.', 'You won’t need them to sign in. Use one only if you lose your passkey or authenticator. They are shown once.'),
       h('ul', { class: 'codes', 'aria-label': 'Recovery codes' }, codes.map((c) => h('li', null, c))),
@@ -920,9 +857,9 @@
     over = true
     screen([icon ? badge(icon, icon !== 'check') : null, ...head(null, title, lede), onward === undefined ? restart() : onward])
   }
-  const expired = () => ending('clock', `This ${what()} timed out.`, `Start again from ${from()}.`)
+  const expired = () => ending('clock', `This ${what()} timed out.`, `Nothing was signed in${known ? ` to @${known}` : ''}. Start again from ${from()}.`)
   const claimed = () =>
-    ending('x', 'Open in another browser.', 'This sign-in is already being finished in another browser, and for your safety it works in one only. Finish it there, or start again.')
+    ending('x', 'This sign-in is open in another browser.', 'For your safety a sign-in works in one browser only. Finish it there, or start again here.')
   const unknown = () =>
     ending(null, 'This sign-in link doesn’t work.', 'It may be mistyped, or already used. Start again from cookrew.dev, the Cookrew app or cookrew login.')
   const finishedElsewhere = () =>
