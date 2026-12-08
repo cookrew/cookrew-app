@@ -507,7 +507,7 @@
   const RUNGS = {
     passkey: ['key', 'Use your passkey', 'Touch ID, Face ID or a security key'],
     totp: ['code', 'Enter a code from your authenticator', 'The six digits in your authenticator app'],
-    approve: ['phone', 'Approve on another device', 'A Cookrew you are already signed in to'],
+    approve: ['phone', 'Approve on another device', 'Cookrew on your Mac or another signed-in device'],
     recovery: ['life', 'Use a recovery code', 'One of the codes you saved']
   }
   const sessionPath = (step) => `/v2/sessions/${encodeURIComponent(step.pending)}`
@@ -522,7 +522,10 @@
     if (stepIntent()) return first(note)
     const { said, say } = sayer()
     const offered = (step.next || []).filter((k) => RUNGS[k])
-    const main = offered.filter((k) => k !== 'recovery' && (k !== 'passkey' || canPasskey()))
+    // APPROVE FIRST (owner 12-08: 「优化设备二次验证的可用性」): on a phone it is the one
+    // way that needs nothing typed and nothing installed, so it leads when the account
+    // has another signed-in device; the rest keep their order.
+    const main = offered.filter((k) => k !== 'recovery' && (k !== 'passkey' || canPasskey())).sort((a, b) => (b === 'approve' ? 1 : a === 'approve' ? -1 : 0))
     const passkeyHere = offered.includes('passkey') && !canPasskey()
     const rescue = offered.includes('recovery')
     // One way, and no note to read: take it. A screen whose only choice is "continue" is a tap for nothing.
@@ -536,7 +539,7 @@
             main.map((k) =>
               h(
                 'button',
-                { type: 'button', class: 'rung', onclick: () => rung(step, k) },
+                { type: 'button', class: `rung${k === 'approve' ? ' best' : ''}`, onclick: () => rung(step, k) },
                 h('span', { class: 'ico', 'aria-hidden': 'true' }, svg(RUNGS[k][0])),
                 h('span', null, h('b', null, RUNGS[k][1]), h('small', null, RUNGS[k][2])),
                 svg('arrow')
@@ -550,7 +553,7 @@
             'button',
             { type: 'button', class: 'rung best', onclick: () => window.cookrewAuthEnrol.handOff(enrolUi(), step) },
             h('span', { class: 'ico', 'aria-hidden': 'true' }, svg('key')),
-            h('span', null, h('b', null, 'Use your passkey in another browser'), h('small', null, 'This browser can’t use them. You come back here.')),
+            h('span', null, h('b', null, 'Use your passkey in your browser'), h('small', null, 'This app can’t use passkeys. Chrome or Safari on this phone can, and you come back here signed in.')),
             svg('arrow')
           )
         : null,
@@ -607,11 +610,11 @@
       ...head(
         'Device approval',
         'Check your other device.',
-        asked.body.sentence || 'Open Cookrew on a device you are already signed in to, find this sign-in, and type the number below there.'
+        asked.body.sentence || 'In Cookrew on your Mac: Account & security → Requests. It shows this device and asks for the number below — that is how the two of you know it is the same sign-in.'
       ),
       // Read out as digits, not as a quantity: "four two", not "forty-two".
       match ? h('p', { class: 'match', role: 'status', 'aria-label': match.split('').join(' ') }, match) : null,
-      match ? h('p', { class: 'cap mcap' }, 'Type this number on your other device') : null,
+      match ? h('p', { class: 'cap mcap' }, 'Type this number in Account & security → Requests on your Mac') : null,
       h('div', { class: 'warn' }, 'Check the app and device named there. ', h('b', null, 'Never approve a sign-in you didn’t start.')),
       line,
       said,
