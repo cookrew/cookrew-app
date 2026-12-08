@@ -224,7 +224,42 @@
     if (refused) return denied(true)
     if (s.stage === 'done') return finishedElsewhere()
     if (back || s.stage === 'provider') return resume()
-    return first()
+    // A reload in the middle of a set-up goes back to it, never to an empty create form (QA 12-08).
+    return resumeSetup().then((done) => (done ? undefined : first()))
+  }
+
+  /* The set-up this tab is in, by its pending id only: the codes are never kept. */
+  const SETUP_KEY = 'cookrew-auth-setup'
+  const keepSetup = (step) => {
+    try {
+      sessionStorage.setItem(SETUP_KEY, JSON.stringify({ request, pending: step.pending }))
+    } catch {
+      /* storage that refuses keeps nothing */
+    }
+  }
+  const dropSetup = () => {
+    try {
+      sessionStorage.removeItem(SETUP_KEY)
+    } catch {
+      /* nothing kept */
+    }
+  }
+  async function resumeSetup() {
+    let held = null
+    try {
+      held = JSON.parse(sessionStorage.getItem(SETUP_KEY) || 'null')
+    } catch {
+      held = null
+    }
+    if (!held || held.request !== request || typeof held.pending !== 'string') return false
+    const step = { pending: held.pending }
+    const out = await call('POST', `${setupPath(step)}/resume`, {})
+    climbing = true
+    if (out.status === 200 && out.body.stage === 'choose') return setupChoose(step), true
+    if (out.status === 201) return setupDone(step, out, (text) => problem(text)), true
+    climbing = false
+    dropSetup()
+    return false
   }
 
   /* A passkey request's screens live in auth-enrol.js, a step-up's in auth-step.js; these are the page's parts they borrow. */
@@ -626,6 +661,7 @@
   // A secret already begun this visit, so "Use another way" and back does not make the first scan useless.
   const totpStarted = new Map()
   function setupChoose(step, note) {
+    keepSetup(step)
     const { said, say } = sayer()
     const passkeyOk = canPasskey()
     const ways = [
@@ -663,7 +699,7 @@
   function setupDone(step, out, say) {
     if (out.status === 201 && Array.isArray(out.body.codes)) {
       const codes = out.body.codes.map(String)
-      const keep = () => recoveryCodes(codes, () => setupFinish(step))
+      const keep = () => recoveryCodes(codes, () => setupFinish(step), out.body.resumed ? 'The page was reloaded, so this is a new set: the codes shown before no longer work.' : '')
       return out.body.prove ? setupProve(step, keep) : keep()
     }
     return outcome(out, say, 'That was not set up. Try again.')
@@ -742,12 +778,13 @@
   /* ── through ────────────────────────────────────────────────────────────── */
   function success(answer) {
     over = true
+    dropSetup()
     const onward = () => handoff(answer.handoff)
     if (Array.isArray(answer.codes) && answer.codes.length > 0) return recoveryCodes(answer.codes.map(String), onward)
     return onward()
   }
 
-  function recoveryCodes(codes, onward) {
+  function recoveryCodes(codes, onward, note) {
     const { said, say } = sayer()
     const text = `Cookrew recovery codes\n\n${codes.join('\n')}\n\nEach code opens your account once. Keep them somewhere safe.\n`
     const copy = button('Copy', '', () =>
@@ -777,6 +814,7 @@
       said,
       h('p', { class: 'note' }, 'Each code opens your account once, even without your password or your devices.')
     ])
+    if (note) say(note, true)
   }
 
   function handoff(way) {
@@ -829,6 +867,7 @@
 
   function cancelled(answer) {
     over = true
+    dropSetup()
     const way = answer.handoff || {}
     const where =
       way.kind === 'web'
