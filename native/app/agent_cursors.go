@@ -10,6 +10,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"net/url"
+	"regexp"
 )
 
 // THE AGENTS' CURSORS OVER A BROWSER CARD (use-cursors.ts + use/UseOverlay.tsx,
@@ -167,6 +168,34 @@ func isBoardArtifact(name, raw string) bool {
 	}
 	u, err := url.Parse(raw)
 	return err == nil && u.Host == "note.cookrew.dev"
+}
+
+// pageDrawsCursors is whether a page draws its agents' cursors itself: the
+// machine's own TODO sheet (note-site/page.html, a loopback /d/<doc>, which
+// declares <meta name="cookrew-cursors" content="page">) shows every agent of
+// its workspace as a shared doc shows its people (owner 12-08). Cookrew draws
+// none of its own over it, so nothing is shown twice.
+func pageDrawsCursors(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "http" {
+		return false
+	}
+	switch u.Hostname() {
+	case "127.0.0.1", "localhost", "::1":
+	default:
+		return false
+	}
+	return noteSheetPath.MatchString(u.Path)
+}
+
+var noteSheetPath = regexp.MustCompile(`^/d/[a-z0-9][a-z0-9-]{0,63}/?$`)
+
+// cursorsOwnedByPage is pageDrawsCursors for a card, by the page it shows now.
+func (s *Store) cursorsOwnedByPage(card string) bool {
+	if c := s.itemCard(card); c != nil && c.Kind == "browser" {
+		return pageDrawsCursors(activeBrowserTab(*c).URL)
+	}
+	return false
 }
 
 // plainHue is whether this card's cursors wear exactly their agent's hueOf,
@@ -807,6 +836,9 @@ func cursorArrow(c *ui.Context, col ui.Color) ui.Element {
 // drawCursors draws a card's cursors over its frame, which stands at fx,fy
 // (fw×fh) in the page box. Nothing here takes a press: the page keeps its input.
 func (s *Store) drawCursors(c *ui.Context, card string, fx, fy, fw, fh float32) {
+	if s.cursorsOwnedByPage(card) {
+		return
+	}
 	s.drawCursorList(c, s.cursorsOn(card, c.Now()), fx, fy, fw, fh)
 }
 

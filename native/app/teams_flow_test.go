@@ -142,12 +142,16 @@ func TestTeamForkAndSave(t *testing.T) {
 		t.Fatal("SAVE TEAM opened with nothing picked")
 	}
 	// Another workspace's agent is not ticked: the row says where it lives.
-	// The board opens on the loaded workspace; CLEAR shows the whole crew.
-	click(t, tt, settle, "CLEAR", "Writer")
+	find := func(q string) { s.board.query = q; tt.Frame(); settle() }
+	find("Writer")
+	click(t, tt, settle, "Writer")
 	if !tt.HasText("“Writer” lives in Docs Site — switch there to clip it") || s.board.pick.has("ds-writer") {
 		t.Fatalf("foreign pick: %+v %q", s.board.pick, tt.Texts())
 	}
-	click(t, tt, settle, "Planner", "Reviewer")
+	find("Planner")
+	click(t, tt, settle, "Planner")
+	find("Reviewer")
+	click(t, tt, settle, "Reviewer")
 	if !tt.HasText("2 SELECTED") {
 		t.Fatalf("count: %q", tt.Texts())
 	}

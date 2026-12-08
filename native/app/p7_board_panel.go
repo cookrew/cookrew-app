@@ -61,12 +61,12 @@ func (s *Store) p7RosterPanel(c *ui.Context, k Ink, b *boardPanel, w, maxH float
 			scoped = append(scoped, r)
 		}
 	}
-	var filtered []p7Row
-	for _, r := range agents {
-		if st.filter.passes(r) {
-			filtered = append(filtered, r)
-		}
-	}
+	// THE BOARD IS ONLY ITS SEARCH (owner 12-08: 「BOARD仅保留搜索功能」). Every agent by state,
+	// the facets, the panes running without a card and the team save live on the
+	// workspace's TODO sheet now (note-site/page.html · Agents); here a query finds
+	// agents, notes and browsers, and an empty box says where the crew went.
+	filtered := agents
+	_ = st.filter
 	counts := map[string]int{"agent": len(filtered)}
 	for _, it := range items {
 		counts[it.kind]++
@@ -75,39 +75,11 @@ func (s *Store) p7RosterPanel(c *ui.Context, k Ink, b *boardPanel, w, maxH float
 	if kind == "" || (kind != "all" && counts[kind] == 0) {
 		kind = "all"
 	}
-	active := 0
-	for _, r := range agents {
-		if r.active {
-			active++
-		}
-	}
 	var entries []p7Entry
-	quietN := 0
 	if searching {
 		entries = p7SearchEntries(filtered, items, kind)
-	} else {
-		live, quiet := p7Split(filtered)
-		quietN = len(quiet)
-		for _, r := range live {
-			entries = append(entries, p7Entry{kind: "agent", agent: r})
-		}
-		if s.Workspace != nil {
-			for _, card := range s.Workspace.Nodes {
-				if card.Kind == "terminal" {
-					continue
-				}
-				if r, ok := boardArtifact(card, s.List.ActiveID, nil); ok {
-					entries = append(entries, p7Entry{kind: "element", item: r})
-				}
-			}
-		}
-		if st.showQuiet {
-			for _, r := range quiet {
-				entries = append(entries, p7Entry{kind: "agent", agent: r})
-			}
-		}
 	}
-	groups := p7Facets(scoped, &st.filter)
+	_ = scoped
 
 	// The room the list may take: the panel's height less its edges and the rows above and below.
 	chrome := float32(2 + 10 + 12 + 25)
@@ -117,20 +89,20 @@ func (s *Store) p7RosterPanel(c *ui.Context, k Ink, b *boardPanel, w, maxH float
 		ui.Row(c).Width(inner).Height(25).Gap(8).AlignItems(ui.Center).Children(func() {
 			k.CrGlyph(c, "agent", k.Ink, 14)
 			ui.Text(c, "BOARD").Font(k.face()).FontSize(18).FontWeight(600).TextColor(k.Ink).Grow(1).Basis(0).NoWrap()
-			count := fmt.Sprintf("%d active · %d total", active, len(agents))
+			count := ""
 			if searching {
 				count = p7FoundWords(counts)
 			}
 			ui.Text(c, count).Font(Mono).FontSize(11).TextColor(k.Muted).TextAlign(ui.End).Grow(1).Basis(0).SingleLine().Margin(0, 4, 0, 0)
-			s.boardSelectButton(c, k, b)
+			// A team is picked from what a search found.
+			if searching || b.pick.editing {
+				s.boardSelectButton(c, k, b)
+			}
 		})
-		// StrayPanes, searching or not.
+		// Panes running without a card: an alert with acts a web page must not have
+		// (End stops a process), so it stays here, and shows only while there are some.
 		if h := s.boardStrays(c, k, b, inner); h > 0 {
 			chrome += 10 + h
-		}
-		// FacetBar: the popover is the hot search; at rest only the chips that are on.
-		if s.p7FacetBar(c, k, st, groups, inner) {
-			chrome += 10 + 18
 		}
 		// The kinds a search found.
 		if searching && len(filtered)+len(items) > 0 {
@@ -164,8 +136,8 @@ func (s *Store) p7RosterPanel(c *ui.Context, k Ink, b *boardPanel, w, maxH float
 		}
 		listMax := max(80, maxH-chrome-edit-toast)
 		switch {
-		case len(agents) == 0 && len(items) == 0:
-			ui.Text(c, "No agents yet.").Font(Mono).FontSize(11).TextColor(k.Muted).Padding(8, 10)
+		case !searching:
+			ui.Text(c, boardSearchHint).Font(Mono).FontSize(11).TextColor(k.Muted).Padding(8, 10).Wrap().Width(inner)
 		default:
 			ui.Scroll(c).Width(inner).MaxHeight(listMax).TrackScroll(&b.scroll).Key("board-results").InsetShadow(0, 1, 0, 0, k.Hair2).Children(func() {
 				ui.Column(c).Width(inner).Padding(1, 0, 0, 0).Children(func() {
@@ -175,16 +147,6 @@ func (s *Store) p7RosterPanel(c *ui.Context, k Ink, b *boardPanel, w, maxH float
 					}
 					for _, e := range entries {
 						s.p7BoardEntry(c, k, b, e, inner)
-					}
-					if quietN > 0 {
-						label := fmt.Sprintf("+ %d QUIET · SHOW", quietN)
-						if st.showQuiet {
-							label = fmt.Sprintf("HIDE %d QUIET", quietN)
-						}
-						ui.Box(c).Width(inner).Padding(9).Background(k.Paper2).BorderWidth(0, 0, 1, 0).BorderColor(k.Hair2).AlignItems(ui.Center).
-							Label(label).OnClick(func() { st.showQuiet = !st.showQuiet }).Children(func() {
-							ui.Text(c, label).Font(Mono).FontSize(8.5).LetterSpacing(.51).TextColor(k.Muted).NoWrap()
-						})
 					}
 					if b.loading || b.searching {
 						ui.Text(c, "Searching the board…").Font(Mono).FontSize(11).TextColor(k.Muted).Padding(8, 10)
@@ -202,6 +164,9 @@ func (s *Store) p7RosterPanel(c *ui.Context, k Ink, b *boardPanel, w, maxH float
 		}
 	})
 }
+
+// boardSearchHint is the Board at rest: what it finds, and where the crew went.
+const boardSearchHint = "Search agents, notes and browsers by name, role or what they said. Every agent by state is on the TODO sheet."
 
 // p7BoardEntry draws one entry of the list.
 func (s *Store) p7BoardEntry(c *ui.Context, k Ink, b *boardPanel, e p7Entry, w float32) {

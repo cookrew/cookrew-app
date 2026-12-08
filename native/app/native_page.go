@@ -199,6 +199,9 @@ func nativeKey(cur agentCursor) string {
 // drawNativeCursors draws a card's cursors over its web view, w×h: each on a
 // named row where the web view lays that row out.
 func (s *Store) drawNativeCursors(c *ui.Context, card string, w, h float32) {
+	if s.cursorsOwnedByPage(card) {
+		return
+	}
 	list := s.cursorsOn(card, c.Now())
 	if len(list) == 0 {
 		return

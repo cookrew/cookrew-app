@@ -280,6 +280,7 @@ import { boardApi, boardBase, boardLines, boardName, boardPrompt, boardUrl, ensu
 import { AppCardSeeds, ensureAppCards } from './app-cards'
 import { BOARD_HOLDS_EVERY_MS, BoardHolds } from './board-holds'
 import { createLocalNoteServer } from '../../note-site/server.mjs'
+import { noteCrew } from './note-crew'
 import { BoardTurns } from './board-turns'
 import { agyLastConversation } from './agy-bind'
 import { devinNewerLock } from './devin-bind'
@@ -558,7 +559,7 @@ import type { StrayPane } from '../shared/stray-pane'
 import { UNCOPYABLE_PHASES, type TurnPhase } from '../shared/turn'
 import { GitInfoCache, addWorktree } from './git'
 import { pageTurns, uiCommandOpen } from '../shared/turn'
-import type { TurnPageRequest } from '../shared/turn'
+import type { TerminalActivity, TurnPageRequest } from '../shared/turn'
 import { defaultAttachmentsDir, saveAttachment } from './attachments'
 import { createPromptImageReader, imageRefOf } from './prompt-image'
 import { adoptPictures } from './picture-adopt'
@@ -763,6 +764,14 @@ function pinAppCards(workspaceId: string, sheetUrl: string): void {
   } catch (error) {
     console.error('[cookrew] app cards: not pinned:', error)
   }
+}
+
+/** Each agent's latest turn activity, and when its phase last changed, for the TODO sheet's crew (note-crew.ts). */
+const noteActivity = new Map<string, TerminalActivity>()
+const noteSince = new Map<string, number>()
+function noteActivitySeen(activity: TerminalActivity): void {
+  if (noteActivity.get(activity.terminalId)?.phase !== activity.phase) noteSince.set(activity.terminalId, Date.now())
+  noteActivity.set(activity.terminalId, activity)
 }
 
 /** A workspace's agent cards by the name the TODO board gives them (boardName); a name two cards share is none's. */
@@ -9117,6 +9126,17 @@ app.whenReady().then(async () => {
           const workspace = store.list().workspaces.find((entry) => entry.slug === doc && !entry.served)
           return workspace ? Object.fromEntries(boardAgentIds(workspace.id)) : {}
         },
+        // The workspace's crew by state, beside the lines (note-crew.ts).
+        agents: (doc) => {
+          const workspace = store.list().workspaces.find((entry) => entry.slug === doc && !entry.served)
+          if (!workspace) return []
+          const terminals = store.workspaceState(workspace.id).nodes.filter((node): node is TerminalNodeData => node.kind === 'terminal')
+          return noteCrew(terminals, {
+            activity: (id) => noteActivity.get(id),
+            live: (id) => ptys.isLive(id),
+            since: (id) => noteSince.get(id) ?? null
+          })
+        },
         saveCloud: async (snapshot) => {
           const account = accounts.account()
           if (!account || !accounts.sessionLive() || ownerLock.locked) return { status: 401, body: { msg: 'Sign in to Cookrew on this computer first.' } }
@@ -11153,6 +11173,7 @@ function registerIpc(handlers: RestoreHandlers): void {
 
   // Turn/summary activity for the canvas cards.
   turns.on('activity', (activity) => {
+    noteActivitySeen(activity)
     boardTurns.onActivity(activity)
     // A role given while the agent was busy goes in at its turn's end; after a /compact it goes in again.
     roleService.onActivity(activity)
