@@ -48,6 +48,8 @@ export type FactorError =
   | 'step_up_fresh'
   /** The approving device typed the wrong number three times: this sign-in was stopped. */
   | 'match_failed'
+  /** This device's key already belongs to another account. */
+  | 'device_elsewhere'
 
 const SENTENCES: Record<FactorError, string> = {
   second_factor: 'One more step. Prove it is you.',
@@ -70,6 +72,7 @@ const SENTENCES: Record<FactorError, string> = {
   provider_required: 'This account has no password. Sign in with your provider again to do this.',
   expired: 'That sign-in took too long, so it was dropped. Start again with your password.',
   denied: 'That sign-in was denied on your other device. Nothing was attached.',
+  device_elsewhere: 'This browser is already linked to another Cookrew account. Use a fresh key for it, or sign in as that account.',
   match_failed: 'The number was typed wrong three times on your other device, so this sign-in was stopped. Sign in again to send a new request.',
   too_many_attempts: 'Too many tries on this sign-in. Start again.',
   no_approval: 'There is no such request — it may already have been answered.',

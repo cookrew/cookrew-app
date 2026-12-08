@@ -601,7 +601,13 @@ describe('a device that could never attach', () => {
     const theirs = await claim()
     const held = { ...device('phone', 'iPhone'), id: theirs.deviceId }
     const res = await call('POST', '/v2/sessions', { username: mine.username, password: PASSWORD, device: held })
-    expect(res.status).toBe(400)
+    // Still refused. This file's devices all share one key, so this IS their device by its key, and
+    // the refusal says so (signin-ux 12-08); an id carried with a different key stays bad_device.
+    expect(res.status).toBe(409)
+    expect((await bodyOf<{ error: string }>(res)).error).toBe('device_elsewhere')
+    const spoofed = { ...held, jwk: { kty: 'OKP', crv: 'Ed25519', x: 'YmFyZm9vYmFyZm9vYmFyZm9vYmFyZm9vYmFyZm9vYWE' } }
+    const copied = await call('POST', '/v2/sessions', { username: mine.username, password: PASSWORD, device: spoofed })
+    expect(copied.status).toBe(400)
   })
 })
 
