@@ -1,0 +1,16 @@
+/* A guide in the HITL box (GuideCards.tsx): the step, the agent's cursor on it, Next / Done. */
+.zv-guides{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--zv-bar-h,64px) + 18px);z-index:41;display:flex;flex-direction:column;gap:8px;width:min(520px,calc(100vw - 20px));pointer-events:none}
+.zv-guide{pointer-events:auto;display:flex;flex-direction:column;gap:6px;padding:11px 13px;border-radius:12px;background:var(--cr-surface,#fbf8f1);color:var(--cr-ink,#1d1a16);border:1px solid color-mix(in srgb,var(--cr-ink,#1d1a16) 16%,transparent);border-left:4px solid var(--g);box-shadow:0 1px 2px rgba(40,30,15,.08),0 12px 30px rgba(40,30,15,.18);font:13px/1.4 -apple-system,system-ui,sans-serif}
+.zv-guide header{display:flex;align-items:baseline;gap:8px}
+.zv-guide-mark{color:var(--g);font-weight:700}
+.zv-guide-count{margin-left:auto;font:600 10px ui-monospace,Menlo,monospace;letter-spacing:.06em;text-transform:uppercase;color:var(--cr-muted,#6f675b)}
+.zv-guide-step{display:flex;gap:8px;align-items:flex-start;margin:0;font-size:15px;font-weight:600}
+.zv-guide-cursor{color:var(--g);flex:0 0 auto;margin-top:2px;animation:zv-guide-point 1.1s ease-in-out infinite}
+@keyframes zv-guide-point{50%{transform:translate(2px,-2px)}}
+.zv-guide footer{display:flex;align-items:center;gap:8px}
+.zv-guide-who{font:11px ui-monospace,Menlo,monospace;color:var(--cr-muted,#6f675b);flex:1;min-width:0}
+.zv-guide-bad{color:#c0392b;font:10.5px ui-monospace,Menlo,monospace}
+.zv-guide button{font:600 12px -apple-system,system-ui,sans-serif;padding:8px 14px;border-radius:999px;border:1px solid color-mix(in srgb,currentColor 25%,transparent);background:transparent;color:inherit;cursor:pointer;min-height:34px}
+.zv-guide button:disabled{opacity:.5}
+.zv-guide-next{background:var(--cr-ink,#1d1a16);color:var(--cr-surface,#fbf8f1);border-color:var(--cr-ink,#1d1a16)}
+@media (prefers-color-scheme:dark){.zv-guide{background:#1e1b17;color:#efe8dc;border-color:rgba(239,232,220,.16)}.zv-guide-next{background:#efe8dc;color:#141210}}

@@ -211,6 +211,8 @@ export interface MobileServerDeps {
   handoffs?: MobileApiDeps['handoffs']
   /** A card's real page on the owner's phone (card-signin.ts), handed on to mobile-api.ts whole. */
   cardSignin?: MobileApiDeps['cardSignin']
+  /** Guides (guide-book.ts), handed on to mobile-api.ts whole. */
+  guides?: MobileApiDeps['guides']
   agents: AgentRegistry
   traces: Pick<TraceReader, 'index' | 'boundaryMarkers' | 'page' | 'latestCheckpoint'>
   /** Capability-routed history for local terminals and placed crews. */

@@ -1,6 +1,7 @@
 import type { HarnessId } from "../../shared/harness-catalog";
 import type { HitlMark } from '../../shared/hitl-book'
 import type { BrowserHandoff, HandBack } from '../../shared/browser-handoff'
+import type { Guide } from '../../shared/guide'
 import type { AgentPageRow } from "../../shared/agents-page"
 import type { LaunchSaveResult, LaunchStatus, LaunchValues, LiveValues } from '../../shared/launch-settings'
 import type { MenuAct } from '../../shared/wait-choice'
@@ -591,6 +592,11 @@ export interface CookrewApi {
   cardSignin?: (cardId: string) => Promise<{ url: string; cookies: unknown[] }>;
   /** What the site held when the phone app's page closed: back to the card and the owner's sign-ins. */
   saveCardSignin?: (cardId: string, cookies: unknown[]) => Promise<{ saved?: number; reason?: string }>;
+  /** Guides an agent raised into the HITL box (guide-book.ts): walk-throughs, one step at a time. */
+  guides?: () => Promise<Guide[]>;
+  onGuides?: (cb: (list: Guide[]) => void) => () => void;
+  /** The person moved on or finished a guide; the answer is the list after it. */
+  guideAct?: (id: string, act: 'next' | 'done') => Promise<Guide[]>;
   /** One request to the Mac's own 127.0.0.1:<port>, for the phone app (loopback-forward.ts); bodies in base64. */
   loopbackFetch?: (port: number, request: { method: string; path: string; headers: [string, string][]; body?: string }) => Promise<{ status: number; headers: [string, string][]; body: string }>;
   /**

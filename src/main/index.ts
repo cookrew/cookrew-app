@@ -423,6 +423,7 @@ import { createJarStore } from './signin-jar'
 import { createSigninShare } from './signin-share'
 import { createJarKeyStore, syncJar, type JarApi, type JarRemote } from './signin-jar-sync'
 import { createHandoffBook } from './browser-handoff'
+import { createGuideBook } from './guide-book'
 import { cookiesForNative, cookiesFromNative, type NativeCookieDeps } from './native-card-cookies'
 import { type CardSigninDeps } from './card-signin'
 import { NativePages } from './native-page-driver'
@@ -3805,6 +3806,24 @@ function settleItemNotes(itemId: string): void {
  * back done gives its sign-ins to the owner's other cards and Macs.
  */
 const handoffBus = new EventEmitter()
+/**
+ * GUIDES (guide-book.ts): a walk-through an agent raises into the person's HITL box —
+ * one step at a time, the agent's cursor on the control (owner 12-08, the Kumomado
+ * landing's acceptance piece). The agent hears "X needs you" like any wait; the person
+ * walks it in the bar, on the Mac or the phone.
+ */
+const guideBus = new EventEmitter()
+const guideBook = createGuideBook({
+  newId: () => randomUUID(),
+  changed: () => {
+    guideBus.emit('change')
+    if (guideBook.list().length > 0) {
+      const g = guideBook.list()[0]
+      tellOwner({ kind: 'waiting', agentId: g.agentId, name: g.agentName, workspaceId: g.workspaceId,
+        workspaceName: store.list().workspaces.find((w) => w.id === g.workspaceId)?.name ?? g.workspaceId })
+    }
+  }
+})
 const browserHandoffs = createHandoffBook({
   newId: () => randomUUID(),
   opened: (handoff) => {
@@ -9678,6 +9697,7 @@ app.whenReady().then(async () => {
   cliSocket = startSocketServer({
     store,
     ptys,
+    guide: (input) => ({ id: guideBook.begin(input).id }),
     browserHandoff: ({ me, card, reason, timeoutMs, signal }) => browserHandoffs.begin({
       cardId: card.node.id, cardName: card.node.name, workspaceId: card.workspaceId,
       agentId: me.id, agentName: me.name, reason, timeoutMs, signal
@@ -9950,6 +9970,7 @@ app.whenReady().then(async () => {
     hitl: hitlApi,
     handoffs: { list: () => browserHandoffs.open(), finish: (cardId, outcome, by) => browserHandoffs.finish(cardId, outcome, by), bus: handoffBus },
     cardSignin: cardSigninDeps,
+    guides: { list: () => guideBook.list(), next: (id) => guideBook.next(id), done: (id) => guideBook.finish(id), bus: guideBus },
     agents,
     traces: {
       index: traceIndexFor,

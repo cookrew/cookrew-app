@@ -1,5 +1,6 @@
 import type { BrowserHandoff, HandBack } from "../shared/browser-handoff";
 import { readCardSignin, writeCardSignin, type CardSigninDeps } from "./card-signin";
+import type { Guide } from "../shared/guide";
 import { forwardLoopback, loopbackPortAllowed, readLoopbackRequest, LOOPBACK_BODY_MAX } from "./loopback-forward";
 import { HITL_BOOK_TYPES, parseHitlMarks, type BookRow, type HitlMark } from "../shared/hitl-book";
 import { blockAsPaste, createEnterPacing } from "./enter-pacing";
@@ -366,6 +367,8 @@ export interface MobileApiDeps {
   handoffs?: { list: () => BrowserHandoff[]; finish: (cardId: string, outcome: HandBack, by: string) => boolean; bus: EventEmitter };
   /** A card's real page on the owner's phone, signed in (card-signin.ts): owner only, never the plain relay line. */
   cardSignin?: CardSigninDeps;
+  /** Guides an agent raised into the HITL box (guide-book.ts): the owner's, like handoffs. */
+  guides?: { list: () => Guide[]; next: (id: string) => Guide | null; done: (id: string) => boolean; bus: EventEmitter };
   /** Durable agent roster cache (~/.cookrew/agents.json). */
   agents: AgentRegistry;
   /**
@@ -2084,6 +2087,21 @@ export async function handleMobileApi(
     respondJson(response, 200, { ok: deps.handoffs.finish(cardId, outcome, fromAnotherDevice(request) ? "phone" : "console") });
     return true;
   }
+  // GUIDES: an agent's walk-through, walked in the HITL box (guide-book.ts).
+  if (deps.guides && p === "/api/guides" && method === "GET") {
+    if (!ownerPairing) return respondJson(response, 403, { error: "owner-only" }), true;
+    respondJson(response, 200, { guides: deps.guides.list() });
+    return true;
+  }
+  const guideAct = p.match(/^\/api\/guides\/([^/]+)\/(next|done)$/);
+  if (guideAct && method === "POST" && deps.guides) {
+    if (!ownerPairing) return respondJson(response, 403, { error: "owner-only" }), true;
+    let id: string;
+    try { id = decodeURIComponent(guideAct[1]); } catch { respondJson(response, 400, { error: "bad guide" }); return true; }
+    const guide = guideAct[2] === "next" ? deps.guides.next(id) : (deps.guides.done(id) ? null : undefined);
+    respondJson(response, 200, { guides: deps.guides.list(), guide });
+    return true;
+  }
   // This Mac's loopback pages, for the owner's phone app (loopback-forward.ts, mobile/loopback.go).
   const loopMatch = p.match(/^\/api\/loopback\/(\d{2,5})$/);
   if (loopMatch && method === "POST") {
@@ -2524,6 +2542,14 @@ export async function handleMobileApi(
       } catch (error) {
         console.error("The HITL book could not be read for a stream:", error);
       }
+    }
+    // Guides ride the stream to the owner's own devices: the HITL box's walk-through.
+    if (deps.guides && ownerPairing) {
+      const guides = deps.guides;
+      send("guides", { guides: guides.list() });
+      const onGuides = (): void => send("guides", { guides: guides.list() });
+      guides.bus.on("change", onGuides);
+      onClose(() => guides.bus.removeListener("change", onGuides));
     }
     // Browser handoffs ride the stream to the owner's own devices: the bar's "needs you in the browser".
     if (deps.handoffs && ownerPairing) {

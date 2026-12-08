@@ -1,4 +1,5 @@
 import { readHandoffs } from '../../shared/browser-handoff'
+import { readGuides } from '../../shared/guide'
 import { inputRefused } from './prompt/input-refused'
 import type { StrayPane } from '../../shared/stray-pane'
 import type { LaunchFailure } from '../../shared/launch-failure'
@@ -925,6 +926,9 @@ export function createRemoteApi(): CookrewApi {
     onBrowserHandoffs: (cb) => subscribe<unknown>('handoffs', (frame) => cb(readHandoffs(frame))),
     handBack: (cardId, outcome) => req<{ ok: boolean }>(apiPath(`/api/browser/${encodeURIComponent(cardId)}/handback`), 'POST', { outcome }),
     cardSignin: (cardId) => req<{ url: string; cookies: unknown[] }>(apiPath(`/api/browser/${encodeURIComponent(cardId)}/signin`)),
+    guides: () => req<unknown>(apiPath('/api/guides')).then(readGuides),
+    onGuides: (cb) => subscribe<unknown>('guides', (frame) => cb(readGuides(frame))),
+    guideAct: (id, act) => req<unknown>(apiPath(`/api/guides/${encodeURIComponent(id)}/${act}`), 'POST', {}).then(readGuides),
     loopbackFetch: (port, request) => req<{ status: number; headers: [string, string][]; body: string }>(apiPath(`/api/loopback/${port}`), 'POST', request),
     saveCardSignin: (cardId, cookies) => req<{ saved?: number; reason?: string }>(apiPath(`/api/browser/${encodeURIComponent(cardId)}/signin`), 'POST', { cookies }),
     ptyResize: (terminalId, cols, rows) =>
