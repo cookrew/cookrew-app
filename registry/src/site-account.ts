@@ -89,6 +89,8 @@ function addPasskeyRow(has: boolean): string {
 export interface FactorSummary {
   passkeys: readonly { id: string; name: string; addedAt: number }[]
   totp: boolean
+  /** "Not me" locked the password until it changes (the store's own summary carries it). */
+  mustChangePassword?: boolean
 }
 
 /** The registry cannot know what a desktop runs, so the page says machine for all of them. */
@@ -96,6 +98,14 @@ const meCopy = (...args: Parameters<typeof webCopy>): string => machineCopy(webC
 
 const PASSWORD_ROW =
   '<li id="me-password-row"><span class="chip">Password</span><span><b>Your password</b><br><span class="meta" id="me-password-note">At least 12 characters. It goes only to this site.</span></span><button class="btn sm" data-password>Change</button></li>'
+/**
+ * AFTER "NOT ME" (QA 12-08): the password is locked until it changes, and the page
+ * says so until it is — a toast before a reload was gone before anyone read it.
+ */
+const LOCKED_PASSWORD_ROW =
+  '<li id="me-password-row"><span class="chip rose">Locked</span><span><b>Change your password now</b><br><span class="meta" id="me-password-note">Someone answered “Not me”, so this password signs nothing in until you change it. Your passkey still works.</span></span><button class="btn sm primary" data-password>Change</button></li>'
+const LOCKED_BANNER =
+  '<p class="row" role="alert"><span class="chip rose">Locked</span> <span>Your password is locked after “Not me”. <a href="#security">Change it now</a>.</span></p>'
 /** Owner's ruling 3: a provider-only account sets an account password to enter a machine without a passkey. */
 const FIRST_PASSWORD_ROW =
   '<li id="me-password-row"><span class="chip">Password</span><span><b>No password yet</b><br><span class="meta" id="me-password-note">You sign in with your provider. Set a password to enter your machines with it — or add a passkey below.</span></span><button class="btn sm" data-password data-first>Set</button></li>'
@@ -182,6 +192,7 @@ export function mePage(
 <button class="btn" data-edit-name>Edit</button>
 <button class="btn" data-signout>Sign out</button></div>
 
+${factors.mustChangePassword === true && account.passwordless !== true ? LOCKED_BANNER : ''}
 ${standalone.console === null ? '' : `<p class="row"><a class="btn sm" href="${esc(standalone.console)}/">‹ Your machines, in the console</a></p>`}
 
 <!-- W5 · REQUESTS SITS ABOVE DEVICES, and the whole section hides itself when
@@ -212,7 +223,7 @@ ${standalone.console === null ? '' : `<p class="row"><a class="btn sm" href="${e
 
 <h2 style="margin-top:30px" id="security">Security</h2>
 <ul class="doors me-list" id="me-security">
-${account.passwordless === true ? FIRST_PASSWORD_ROW : PASSWORD_ROW}
+${account.passwordless === true ? FIRST_PASSWORD_ROW : factors.mustChangePassword === true ? LOCKED_PASSWORD_ROW : PASSWORD_ROW}
 ${passkeyRows(factors.passkeys)}
 ${addPasskeyRow(factors.passkeys.length > 0)}
 ${authenticatorRow(factors.totp)}

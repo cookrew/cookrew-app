@@ -95,7 +95,8 @@
       // In the page, masked: a prompt() showed the password as plain text and froze the page (QA 12-08).
       // An account with a passkey or a code can use that instead, on auth.cookrew.dev.
       const ladder = out.status === 401
-      const answer = await askPassword(sentence, ladder)
+      // What the act does, said in the same dialog that asks for the proof: one step, not two.
+      const answer = await askPassword(act === 'not-me' ? `This signs every other device out and locks the password until you change it. ${sentence}` : sentence, ladder)
       if (answer === 'other') return (await prove(act, resume, sentence, true)) ? null : out
       if (answer === null || answer === '') return out
       return send({ current: answer })
