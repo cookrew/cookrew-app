@@ -273,7 +273,7 @@
   const setEnrol = (enrol) => (summary = { ...summary, enrol: enrol || null })
   const enrolUi = () => ({ call, screen, head, button, sayer, field, form, submitter, busy, badge, links, link, notNow, outcome, toProvider, label, setEnrol, first, rung, ladder, every, summary: () => summary })
   /** What the authenticator screen (auth-enrol.js) needs of this page, including how to come back here. */
-  const authEnrolUi = () => ({ ...enrolUi(), setupPath, setupDone, setupChoose: (step, started) => { totpStarted.set(step.pending, started); setupChoose(step) }, h, svg })
+  const authEnrolUi = () => ({ ...enrolUi(), setupPath, setupDone, remindLater, setupChoose: (step, started) => { totpStarted.set(step.pending, started); setupChoose(step) }, h, svg })
 
   /* Why the client is signing in again, when its sign-in ended and it could tell (QA 2026-12-04, F7). */
   const ENDED = {
@@ -689,6 +689,9 @@
    */
   // A secret already begun this visit, so "Use another way" and back does not make the first scan useless.
   const totpStarted = new Map()
+  /** "Remind me next time", the same on every set-up screen: in now, asked again at the next sign-in (QA 12-08). */
+  const remindLater = (step, say) =>
+    link('Remind me next time', async () => outcome(await call('POST', `${setupPath(step)}/later`, {}), say, 'That did not go through. Try again.'))
   function setupChoose(step, note) {
     keepSetup(step)
     const { said, say } = sayer()
@@ -697,10 +700,7 @@
       passkeyOk ? ['passkey', 'key', 'Use a passkey', 'Recommended · Touch ID, Face ID or a security key, nothing to type', true] : null,
       ['totp', 'code', 'Use an authenticator app', 'Google Authenticator or any app that shows six-digit codes', !passkeyOk]
     ].filter(Boolean)
-    const later = link('Remind me next time', async () => {
-      const out = await call('POST', `${setupPath(step)}/later`, {})
-      return outcome(out, say, 'That did not go through. Try again.')
-    })
+    const later = remindLater(step, say)
     screen([
       ...head('Protect your account', 'Add a second step.', 'Each new sign-in will ask for it as well as your password or provider. A passkey is the quickest.'),
       h(
@@ -787,7 +787,8 @@
       waiting,
       retry,
       said,
-      links(link('Use another way', () => setupChoose(step)), notNow('Cancel sign-in'))
+      // Back to the choice, or in without a second step: never a cancel that looks like "not now".
+      links(link('Back', () => setupChoose(step)), remindLater(step, say))
     ])
     const options = await call('POST', `${setupPath(step)}/passkey/options`, {})
     if (!live()) return undefined

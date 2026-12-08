@@ -106,6 +106,9 @@ const LOCKED_PASSWORD_ROW =
   '<li id="me-password-row"><span class="chip rose">Locked</span><span><b>Change your password now</b><br><span class="meta" id="me-password-note">Someone answered “Not me”, so this password signs nothing in until you change it. Your passkey still works.</span></span><button class="btn sm primary" data-password>Change</button></li>'
 const LOCKED_BANNER =
   '<p class="row" role="alert"><span class="chip rose">Locked</span> <span>Your password is locked after “Not me”. <a href="#security">Change it now</a>.</span></p>'
+/** After "Remind me next time": no second step yet, said where it can be added (QA 12-08). */
+const NO_SECOND_STEP_BANNER =
+  '<p class="row" role="status"><span class="chip amber">Second step</span> <span>Your account has no second step yet, so every new sign-in asks you to add one. <a href="#security">Add a passkey or an authenticator</a>.</span></p>'
 /** Owner's ruling 3: a provider-only account sets an account password to enter a machine without a passkey. */
 const FIRST_PASSWORD_ROW =
   '<li id="me-password-row"><span class="chip">Password</span><span><b>No password yet</b><br><span class="meta" id="me-password-note">You sign in with your provider. Set a password to enter your machines with it — or add a passkey below.</span></span><button class="btn sm" data-password data-first>Set</button></li>'
@@ -192,7 +195,7 @@ export function mePage(
 <button class="btn" data-edit-name>Edit</button>
 <button class="btn" data-signout>Sign out</button></div>
 
-${factors.mustChangePassword === true && account.passwordless !== true ? LOCKED_BANNER : ''}
+${factors.mustChangePassword === true && account.passwordless !== true ? LOCKED_BANNER : factors.passkeys.length === 0 && !factors.totp ? NO_SECOND_STEP_BANNER : ''}
 ${standalone.console === null ? '' : `<p class="row"><a class="btn sm" href="${esc(standalone.console)}/">‹ Your machines, in the console</a></p>`}
 
 <!-- W5 · REQUESTS SITS ABOVE DEVICES, and the whole section hides itself when

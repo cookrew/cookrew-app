@@ -445,7 +445,7 @@
       phone ? null : key,
       form([code.row, send, said2], submit),
       phone ? key : null,
-      links(link('Use another way', back), notNow('Cancel sign-in'))
+      links(link('Back', back), ui.remindLater(step, say2))
     ])
     return undefined
   }
