@@ -1795,10 +1795,17 @@ export class V2Accounts {
    * Eight codes, shown once, REPLACING any previous set — so an old sheet
    * found in a drawer opens nothing. Only their hashes are kept.
    */
-  mintRecoveryCodes(username: string, keepJti?: string): string[] {
+  mintRecoveryCodes(username: string, keepJti?: string, opts: { keepSessions?: boolean } = {}): string[] {
     const account = this.get(username)
     if (!account) return []
     const codes = Array.from({ length: RECOVERY_CODES }, () => mintRecoveryCode())
+    // A SET-UP'S FIRST SHEET is not "someone else is in": the account is adding its
+    // second step on a new device it just proved (signin-ux 12-08). Ending every
+    // sitting there signed the owner's Mac out for setting up a phone.
+    if (opts.keepSessions === true) {
+      this.replace({ ...account, recovery: codes.map((code) => hashRecoveryCode(code)) })
+      return codes
+    }
     // Same reasoning as a password change: a new sheet of codes is what a
     // person does when they think someone else is in, so the other sittings
     // end with it and their ids are published as revoked.

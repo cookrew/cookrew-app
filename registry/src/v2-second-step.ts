@@ -134,7 +134,7 @@ function setUp(ctx: V2Context, id: string, by: 'passkey' | 'totp', credentialId?
   ctx.v2.accounts.amend(pending.username, (a) => (a.setupPending === undefined ? a : { ...a, setupPending: undefined }))
   ctx.v2.factors.pending.closeAllFor(pending.username, id)
   // Shown here and nowhere else: they are stored hashed from this moment.
-  const codes = ctx.v2.accounts.mintRecoveryCodes(pending.username)
+  const codes = ctx.v2.accounts.mintRecoveryCodes(pending.username, undefined, { keepSessions: true })
   ctx.v2.factors.pending.codesShown(id)
   // A passkey is asked for once more before the sign-in ends (setup/prove, v2-factor-routes.ts).
   json(ctx.response, 201, { setUp: by, codes, ...(by === 'passkey' ? { prove: true } : {}) })
@@ -276,6 +276,30 @@ function later(ctx: V2Context, id: string): void {
   if (completeSignIn(ctx, held.username, held.device, first, false, first)) ctx.v2.factors.pending.close(id)
 }
 
+/**
+ * A RELOAD IN THE MIDDLE OF A SET-UP (QA 12-08): the page lost its screen and
+ * showed the create form for an account that already existed. The tab keeps
+ * the pending id (never the codes), and this says where it stood: nothing
+ * added yet → choose again; a second step added → a NEW set of recovery codes
+ * (the set shown before the reload is gone from the screen, so it is replaced,
+ * as "generate new recovery codes" does everywhere), then prove / finish.
+ */
+function resume(ctx: V2Context, id: string): void {
+  const held = ctx.v2.factors.pending.get(id)
+  if (held === null || held.setup === undefined) {
+    refuseFactor(ctx.response, 410, 'expired')
+    return
+  }
+  const by = held.setup.by
+  if (by === undefined) {
+    json(ctx.response, 200, { stage: 'choose', pending: id, expiresAt: held.expiresAt })
+    return
+  }
+  const codes = ctx.v2.accounts.mintRecoveryCodes(held.username, undefined, { keepSessions: true })
+  ctx.v2.factors.pending.codesShown(id)
+  json(ctx.response, 201, { setUp: by, codes, resumed: true, ...(by === 'passkey' && held.setup.proved !== true ? { prove: true } : {}) })
+}
+
 /** The set-up routes, under /v2/sessions/:id/setup. Answers false for anything else. */
 export function handleSetupRoute(ctx: V2Context, id: string, rest: readonly string[]): boolean {
   const { method } = ctx
@@ -287,6 +311,7 @@ export function handleSetupRoute(ctx: V2Context, id: string, rest: readonly stri
   else if (path === 'totp/confirm') void confirmTotp(ctx, id)
   else if (path === 'finish') void finish(ctx, id)
   else if (path === 'later') later(ctx, id)
+  else if (path === 'resume') resume(ctx, id)
   else return false
   return true
 }

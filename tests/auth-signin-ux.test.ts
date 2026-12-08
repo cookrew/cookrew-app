@@ -4,6 +4,7 @@
 // second step, and an approve rung offered for a device nobody is signed in on.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { base32Decode, totpAt } from '../registry/src/v2-totp'
+import { codeNow } from './support/second-step'
 import { bearer, bootAuthSite, Client, codeOf, desktopDevice, openDesktop, PASSWORD, type AuthSite, type Device } from './support/auth-site-harness'
 
 let site: AuthSite
@@ -110,6 +111,27 @@ describe('an account with no second step, on a device it has never seen', () => 
     expect(later.body.status).toBe('authorized')
     const spent = await app.call(site.P, 'POST', '/v2/auth/token', { code: codeOf(later.body.handoff).code, verifier })
     expect(spent.status).toBe(201)
+  })
+
+  it('setting up an authenticator on the new phone keeps the Mac signed in', async () => {
+    const owner = await account()
+    const { browser, request, first } = await newDevice(owner.username)
+    const pending = String(first.body.pending)
+    await browser.page('POST', `/v2/sessions/${pending}/approve`, request, {})
+    expect(await approveOnMac(owner.token, first.body.match)).toBe(204)
+    const setup = String((await browser.page('GET', `/v2/sessions/${pending}`, request)).body.pending)
+    const started = await browser.page('POST', `/v2/sessions/${setup}/setup/totp`, request, {})
+    const confirmed = await browser.page('POST', `/v2/sessions/${setup}/setup/totp/confirm`, request, { code: codeNow(String(started.body.secret)) })
+    expect(confirmed.status).toBe(201)
+    // A reload: a new set of codes, the old set gone.
+    const resumed = await browser.page('POST', `/v2/sessions/${setup}/setup/resume`, request, {})
+    expect(resumed.status).toBe(201)
+    expect(resumed.body.codes).not.toEqual(confirmed.body.codes)
+    const finished = await browser.page('POST', `/v2/sessions/${setup}/setup/finish`, request, { saved: true })
+    expect(finished.body.status).toBe('authorized')
+    // The Mac that approved is still signed in.
+    const me = await new Client(site, 'mac').call(site.P, 'GET', '/v2/me', undefined, bearer(owner.token))
+    expect(me.status).toBe(200)
   })
 
   it('still meets the sentence when there is nobody to ask', async () => {
