@@ -23,6 +23,7 @@ import (
 	"errors"
 	"log"
 	"net/url"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -86,14 +87,13 @@ func (c *Cards) Open(ctx context.Context, cardID, pageURL string, cookies []Site
 	host := strings.ToLower(u.Hostname())
 	a := c.a
 	a.closeCard(false)
-	// One session per card: its sign-ins stay apart from the console's and other cards'.
-	session := mygo.NewSession("card-" + cardID)
+	session := sessionFor(cardID)
 	for _, sc := range cookies {
 		// Only that site's: a cookie for another domain is not set.
 		if !cookieFor(host, sc.Domain) {
 			continue
 		}
-		if err := session.Cookies.Set(toCookie(sc)); err != nil {
+		if err := cookiesOf(session).Set(toCookie(sc)); err != nil {
 			log.Printf("cookrew: card %s cookie %s not set: %v", cardID, sc.Name, err)
 		}
 	}
@@ -129,7 +129,7 @@ func (a *app) closeCard(tell bool) {
 	}
 	var cookies []SiteCookie
 	if tell {
-		list, err := card.session.Cookies.List(mygo.CookieFilter{Domain: siteOf(card.host)})
+		list, err := cookiesOf(card.session).List(mygo.CookieFilter{Domain: siteOf(card.host)})
 		if err != nil {
 			log.Printf("cookrew: card %s cookies not read: %v", card.id, err)
 		}
@@ -193,6 +193,26 @@ func main() {
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)
 	}
+}
+
+// sessionFor is a card's own website data store: its sign-ins apart from the
+// console's and other cards'. MyGo 0.10 has no named sessions on Android
+// ("android/arm64 is not supported yet", seen on an S24 12-08), where every
+// web view shares the app's one cookie store anyway: nil, the default session,
+// there. The page is untrusted either way and gets only its own site's cookies.
+func sessionFor(cardID string) *mygo.Session {
+	if runtime.GOOS == "android" {
+		return nil
+	}
+	return mygo.NewSession("card-" + cardID)
+}
+
+// cookiesOf is a session's cookies; the default session's for nil.
+func cookiesOf(s *mygo.Session) mygo.CookiesModule {
+	if s == nil {
+		return mygo.Cookies
+	}
+	return s.Cookies
 }
 
 // cookieFor says whether a cookie of domain goes to host.
