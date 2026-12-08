@@ -2,7 +2,7 @@
 // agents信息不丢」. The TODO sheet lists its workspace's crew by state, with what the
 // Board's agent rows carried, from the daemon (note-crew.ts) through the Note host,
 // which pushes the crew to an open page when it changed (note-site/server.mjs).
-import { mkdtempSync, readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -34,18 +34,18 @@ describe('the crew the sheet shows', () => {
     ])
     const crew = noteCrew(
       [card({ id: 'a', name: 'Atlas: lead', orch: true, role: 'Feature owner' }), card({ id: 'b', name: 'Finch', preset: 'Codex' }), card({ id: 's', name: 'Shell', preset: 'Shell', command: '' })],
-      { activity: (id) => acts.get(id), live: () => true, since: (id) => (id === 'a' ? 1000 : null) }
+      { workspace: 'Release Room', activity: (id) => acts.get(id), live: () => true, since: (id) => (id === 'a' ? 1000 : null) }
     )
     expect(crew).toEqual<NoteAgent[]>([
-      { name: 'Atlas lead', state: 'working', harness: 'Claude Code', role: 'Feature owner', orch: true, turns: 7, since: 1000, tail: 'Reading src/main.ts', ask: null },
-      { name: 'Finch', state: 'waiting', harness: 'Codex', role: null, orch: false, turns: 2, since: null, tail: null, ask: 'Run the migration?' }
+      { name: 'Atlas lead', state: 'working', harness: 'Claude Code', role: 'Feature owner', orch: true, workspace: 'Release Room', turns: 7, since: 1000, tail: 'Reading src/main.ts', ask: null },
+      { name: 'Finch', state: 'waiting', harness: 'Codex', role: null, orch: false, workspace: 'Release Room', turns: 2, since: null, tail: null, ask: 'Run the migration?' }
     ])
   })
 
   it('says one short line, and nothing for an offline pane', () => {
     expect(oneLine('a'.repeat(400))?.length).toBe(NOTE_TEXT_MAX)
     expect(oneLine('  \n ')).toBeNull()
-    const [off] = noteCrew([card({})], { activity: () => activity({ phase: 'waiting', glance: { status: 'x', tools: [], message: 'y' } }), live: () => false, since: () => null })
+    const [off] = noteCrew([card({})], { workspace: 'W', activity: () => activity({ phase: 'waiting', glance: { status: 'x', tools: [], message: 'y' } }), live: () => false, since: () => null })
     expect(off).toMatchObject({ state: 'offline', tail: null, ask: null })
   })
 
@@ -90,4 +90,52 @@ describe('the sheet page', () => {
     expect(page).toContain('<meta name="cookrew-cursors" content="page">')
     expect(page).toMatch(/id="crew"[\s\S]*id="sheet"[\s\S]*id="cursors"/)
   })
+})
+
+// Owner 12-09: 「12版主题都适配，加载时根据cookrew当前风格选择coboard风格」. The Note host names the
+// account's skin on <html data-skin> and inlines the twelve palettes (not a linked sheet: the app's
+// web view must be sure of what it loads); coboard wears the same palette Cookrew does.
+describe('coboard wears Cookrew s skin', () => {
+  const skins = ['ink', 'broadsheet', 'phosphor', 'neon', 'blueprint', 'sakura', 'shanshui', 'celadon', 'dunhuang', 'dusk', 'aurora', 'obsidian']
+  it('has a palette for each of the twelve, and a token block per skin', () => {
+    const css = readFileSync(path.join(__dirname, '../note-site/theme-skins.css'), 'utf8')
+    for (const id of skins.filter((s) => s !== 'ink')) expect(css, id).toContain(`html[data-skin="${id}"]`)
+    expect(css).toContain('--paper:')
+    expect(css).not.toContain('[data-skin="ink"]') // Paper is the page's own base
+  })
+  it('names the account\'s skin on the page and inlines the palettes', async () => {
+    const home = mkdtempSync(path.join(tmpdir(), 'coboard-skin-'))
+    writeFileSync(path.join(home, 'skin.json'), JSON.stringify({ skin: 'shanshui' }))
+    const before = process.env.COOKREW_HOME
+    process.env.COOKREW_HOME = home
+    const server = createLocalNoteServer({ data: mkdtempSync(path.join(tmpdir(), 'coboard-skin-data-')) })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    try {
+      const html = await (await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/d/team`)).text()
+      expect(html).toContain('<html lang="en" data-skin="shanshui">')
+      expect(html).toContain('html[data-skin="shanshui"]')
+      expect(html).toContain('--paper:#121413')
+      expect(html).toContain('<h1>coboard</h1>')
+    } finally {
+      server.close()
+      if (before === undefined) delete process.env.COOKREW_HOME
+      else process.env.COOKREW_HOME = before
+    }
+  }, 10_000)
+  it('falls back to Paper for a skin it does not know', async () => {
+    const home = mkdtempSync(path.join(tmpdir(), 'coboard-skin-'))
+    writeFileSync(path.join(home, 'skin.json'), JSON.stringify({ skin: 'nope' }))
+    const before = process.env.COOKREW_HOME
+    process.env.COOKREW_HOME = home
+    const server = createLocalNoteServer({ data: mkdtempSync(path.join(tmpdir(), 'coboard-skin-data-')) })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    try {
+      const html = await (await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/d/team`)).text()
+      expect(html).toContain('data-skin="ink"')
+    } finally {
+      server.close()
+      if (before === undefined) delete process.env.COOKREW_HOME
+      else process.env.COOKREW_HOME = before
+    }
+  }, 10_000)
 })

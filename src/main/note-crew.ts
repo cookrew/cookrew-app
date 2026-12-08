@@ -17,6 +17,8 @@ import { boardName } from './todo-board'
 export const NOTE_TEXT_MAX = 140
 
 export interface NoteCrewDeps {
+  /** The workspace the sheet belongs to: shown on each row, as the Board's rows said it. */
+  readonly workspace: string
   /** The agent's latest turn activity, if this daemon has heard one. */
   readonly activity: (terminalId: string) => TerminalActivity | undefined
   /** Whether its pane runs now. */
@@ -73,6 +75,7 @@ export function noteCrew(terminals: readonly TerminalNodeData[], deps: NoteCrewD
         harness: node.preset,
         role: node.role,
         orch: node.orch,
+        workspace: deps.workspace,
         turns: activity?.turnCount ?? 0,
         since: deps.since(node.id),
         tail: live ? tailOf(activity) : null,

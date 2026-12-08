@@ -13,6 +13,7 @@
 //
 // The standalone board needs no sign-in. Only the desktop daemon can offer Cloud Save.
 import { createServer } from 'node:http'
+import { homedir } from 'node:os'
 import { mkdirSync, readFileSync, renameSync, writeFileSync, existsSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -45,6 +46,32 @@ const PAGE = readFileSync(path.join(assets, 'page.html'), 'utf8').replace('<body
 const FIVE_PAGE = readFileSync(path.join(assets, 'five.html'), 'utf8')
 const SWARM_PAGE = readFileSync(path.join(assets, 'swarm.html'), 'utf8')
 const scripts = new Map(['board.mjs', 'rules.mjs', 'local.mjs', 'five.mjs', 'five-rules.mjs', 'swarm.mjs', 'swarm-rules.mjs'].map((name) => [name, readFileSync(path.join(assets, name), 'utf8')]))
+/** The twelve skins' palettes (note-site/theme-skins.css), as the app draws them. */
+const styles = new Map(['theme-skins.css'].map((name) => [name, readFileSync(path.join(assets, name), 'utf8')]))
+
+/**
+ * THE ACCOUNT'S SKIN, for the page: coboard wears the same palette Cookrew does
+ * (owner 12-09: 「12版主题都适配，加载时根据cookrew当前风格选择coboard风格」). The desktop app
+ * writes it to ~/.cookrew/skin.json (native/app/skin_disk.go); the registry keeps the
+ * account's pick. Read per request, so a change of skin shows on the next load.
+ */
+const SKIN_IDS = new Set(['ink', 'broadsheet', 'phosphor', 'neon', 'blueprint', 'sakura', 'shanshui', 'celadon', 'dunhuang', 'dusk', 'aurora', 'obsidian'])
+function currentSkin() {
+  try {
+    const root = process.env.COOKREW_HOME || path.join(homedir(), '.cookrew')
+    const kept = JSON.parse(readFileSync(path.join(root, 'skin.json'), 'utf8'))
+    return SKIN_IDS.has(kept?.skin) ? kept.skin : 'ink'
+  } catch {
+    return 'ink'
+  }
+}
+const pageFor = (skin) =>
+  PAGE.replace('<html lang="en">', `<html lang="en" data-skin="${skin}">`).replace(
+    '</head>',
+    // The skins are inlined (not linked): the page is drawn in the app's web view, and a linked
+    // stylesheet it cannot read is a stylesheet it cannot be sure of.
+    `<style>\n${styles.get('theme-skins.css')}\n</style>\n</head>`
+  )
 /** slug -> document; slug -> open event streams. */
 const docs = new Map()
 const streams = new Map()
@@ -207,13 +234,17 @@ async function handle(req, res) {
   const url = new URL(req.url ?? '/', 'http://local')
   const [, first, slug, tail] = url.pathname.split('/')
   if (req.method === 'GET' && first === 'note-assets' && !tail && scripts.has(slug)) return send(res, 200, scripts.get(slug), 'text/javascript; charset=utf-8')
+  if (req.method === 'GET' && first === 'note-assets' && !tail && styles.has(slug)) {
+    res.setHeader('cache-control', 'no-store')
+    return send(res, 200, styles.get(slug), 'text/css; charset=utf-8')
+  }
   if (req.method === 'GET' && url.pathname === '/apps') {
     const pick = url.searchParams.get('ws') ?? 'demo'
     return send(res, 200, galleryPage({ origin: `http://${req.headers.host ?? 'localhost'}`, slug: SLUG.test(pick) ? pick : 'demo' }), 'text/html; charset=utf-8')
   }
   if (!browserOnly && (Object.hasOwn(GAMES, first) || (first === 'api' && Object.hasOwn(GAMES, slug ?? '')))) return handleGame(req, res, url)
   if (first === 'd' && slug && SLUG.test(slug)) {
-    if (req.method === 'GET' && !tail) return send(res, 200, PAGE, 'text/html; charset=utf-8')
+    if (req.method === 'GET' && !tail) return send(res, 200, pageFor(currentSkin()), 'text/html; charset=utf-8')
     if (req.method === 'GET' && tail === 'agents.txt' && url.pathname === `/d/${slug}/agents.txt`) {
       const state = browserOnly ? emptyDoc() : load(slug)
       const host = req.headers.host ?? 'localhost'
