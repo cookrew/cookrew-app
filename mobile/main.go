@@ -315,6 +315,15 @@ func (a *app) connectConsole(url string) {
 	}
 	// A provider's sign-in goes to the phone's browser: Google refuses a web view (signin.go).
 	console.Page().OnWillNavigate(func(e *mygo.NavigateEvent) {
+		// The passkey step handed to the phone's browser (handover.go): the page waits and
+		// finishes by itself, so the app reloads nothing when it comes back.
+		if handOverLink(e.URL) {
+			e.PreventDefault()
+			if err := mygo.Shell.OpenExternal(e.URL); err != nil {
+				log.Printf("cookrew: the phone's browser did not open the passkey step: %v", err)
+			}
+			return
+		}
 		if !providerSignIn(e.URL) {
 			return
 		}
