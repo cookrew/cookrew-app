@@ -40,6 +40,9 @@ type ConsoleApp struct {
 	p5Invite p5InvitePage
 	// p5Pair is console.cookrew.dev/pair's state (p5_console_pair_page.go).
 	p5Pair p5PairPage
+	// ConsoleOrigin is the console's origin where there is no page to read it from (the
+	// phone app): a Mac's pairing answer names it (https://console.cookrew.dev/d/<id>#code=…).
+	ConsoleOrigin string
 	// Fragment is the code the pair page was handed in its address (/pair#ABCD-EFGH),
 	// taken off it the first time the page draws (ConsolePairPage's effect).
 	Fragment string

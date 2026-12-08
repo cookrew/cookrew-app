@@ -94,7 +94,7 @@ func (a *ConsoleApp) p5PairDeps() p5PairDeps {
 			return answer.Machines, ""
 		},
 		machine:       func(id string) console.HTTP { return a.C.Relay.MachineHTTP(id) },
-		consoleOrigin: p7PageOrigin(),
+		consoleOrigin: a.pairOrigin(),
 		now:           func() float64 { return float64(time.Now().UnixMilli()) },
 		sleep:         func(ms int) { time.Sleep(time.Duration(ms) * time.Millisecond) },
 		tell:          func(st p5PairStage) { a.p5Pair.stage = &st },
@@ -402,6 +402,11 @@ func p5PairDraw(c *ui.Context, k Ink, p *p5PairPage, who console.SessionState, f
 	if up := strings.ToUpper(p.code); up != p.code {
 		p.code = up
 	}
+	// The page's column: 480 on a desk (.cd-signin, 520 with 20 in at the sides), and the
+	// window less those 20s on a phone, which is narrower than the page (12-09, S24: the
+	// column began left of the screen and every line was cut).
+	pageW, _ := c.Size()
+	inner := float32(min(480, max(200, pageW-40)))
 	asking := p.stage == nil || p.stage.kind == "problem"
 	_, shaped := p5CanonicalCode(p.code)
 	// The page is the one element wearing .cd-page and .cd-signin: 520 wide with 20
@@ -453,11 +458,11 @@ func p5PairDraw(c *ui.Context, k Ink, p *p5PairPage, who console.SessionState, f
 		})
 	})
 	// .cd-lead: 16/1.45, its 6 under the row, 14 under the row above.
-	leadH := p5PairLines(c, k.face(), p5PageLead, 16)*23.2 + 6
-	leadBox := p5PairLines(c, k.face(), p5PageLead, 16) * 23.2
+	leadH := p5PairLines(c, k.face(), p5PageLead, 16, inner)*23.2 + 6
+	leadBox := p5PairLines(c, k.face(), p5PageLead, 16, inner) * 23.2
 	prow(asking, 14+leadH, 14, func() {
-		ui.Box(c).Width(480).Height(leadBox).Children(func() {
-			ui.Text(c, p5PageLead).Font(k.face()).FontSize(16).LineHeight(23.2/16).TextColor(k.InkSoft).Wrap().Width(480).Translate(0, -1)
+		ui.Box(c).Width(inner).Height(leadBox).Children(func() {
+			ui.Text(c, p5PageLead).Font(k.face()).FontSize(16).LineHeight(23.2/16).TextColor(k.InkSoft).Wrap().Width(inner).Translate(0, -1)
 		})
 	})
 	// The code's field: 24 mono in a 2px line, 10/12 in; 52.8 high.
@@ -474,7 +479,7 @@ func p5PairDraw(c *ui.Context, k Ink, p *p5PairPage, who console.SessionState, f
 	// The page's one-line rows (the problem, a step, the wait) are 26 over and as many 20.3
 	// lines as the sentence takes in the worn face.
 	lineRow := func(text string) (row, box float32) {
-		n := p5PairLines(c, k.face(), text, 14)
+		n := p5PairLines(c, k.face(), text, 14, inner)
 		return 26 + n*20.3, n * 20.3
 	}
 	problem := ""
@@ -483,8 +488,8 @@ func p5PairDraw(c *ui.Context, k Ink, p *p5PairPage, who console.SessionState, f
 	}
 	problemRow, problemBox := lineRow(problem)
 	prow(p.stage != nil && p.stage.kind == "problem", problemRow, 26, func() {
-		ui.Box(c).Width(480).Height(problemBox).Children(func() {
-			ui.Text(c, p.stage.message).Font(k.face()).FontSize(14).LineHeight(20.3/14).TextColor(k.InkSoft).Wrap().Width(480).Translate(0, -1)
+		ui.Box(c).Width(inner).Height(problemBox).Children(func() {
+			ui.Text(c, p.stage.message).Font(k.face()).FontSize(14).LineHeight(20.3/14).TextColor(k.InkSoft).Wrap().Width(inner).Translate(0, -1)
 		})
 	})
 	// .cd-gate-ways: Pair, 26 over (the grid's 14 and its own 12), 40 high and
@@ -501,22 +506,22 @@ func p5PairDraw(c *ui.Context, k Ink, p *p5PairPage, who console.SessionState, f
 	// A step's line (checking, joining, finding, done).
 	stepRow, stepBox := lineRow(p5PairStepLine[p.stageKind()])
 	prow(p5PairStepLine[p.stageKind()] != "", stepRow, 26, func() {
-		ui.Box(c).Width(480).Height(stepBox).Children(func() {
-			ui.Text(c, p5PairStepLine[p.stageKind()]).Font(k.face()).FontSize(14).LineHeight(20.3/14).TextColor(k.InkSoft).Wrap().Width(480).Translate(0, -1)
+		ui.Box(c).Width(inner).Height(stepBox).Children(func() {
+			ui.Text(c, p5PairStepLine[p.stageKind()]).Font(k.face()).FontSize(14).LineHeight(20.3/14).TextColor(k.InkSoft).Wrap().Width(inner).Translate(0, -1)
 		})
 	})
 	// The six words, and the wait under them.
-	wordsH := p5PairLines(c, k.face(), p5PageWords, 16) * 23.2
+	wordsH := p5PairLines(c, k.face(), p5PageWords, 16, inner) * 23.2
 	prow(p.stage != nil && p.stage.kind == "words", 14+wordsH+6, 14, func() {
-		ui.Text(c, p5PageWords).Font(k.face()).FontSize(16).LineHeight(23.2/16).TextColor(k.InkSoft).Wrap().Width(480).Translate(0, -1)
+		ui.Text(c, p5PageWords).Font(k.face()).FontSize(16).LineHeight(23.2/16).TextColor(k.InkSoft).Wrap().Width(inner).Translate(0, -1)
 	})
 	prow(p.stage != nil && p.stage.kind == "words", 14+4+66+4, 18, func() { // .cd-pair-words: 22/1.5, 4 over and under
-		p5PairWordsLine(c, k, p.stage.words, 480)
+		p5PairWordsLine(c, k, p.stage.words, inner)
 	})
 	waitRow, waitBox := lineRow(p5PageWaiting)
 	prow(p.stage != nil && p.stage.kind == "words", waitRow, 26, func() {
-		ui.Box(c).Width(480).Height(waitBox).Children(func() {
-			ui.Text(c, p5PageWaiting).Font(k.face()).FontSize(14).LineHeight(20.3/14).TextColor(k.InkSoft).Wrap().Width(480).Translate(0, -1)
+		ui.Box(c).Width(inner).Height(waitBox).Children(func() {
+			ui.Text(c, p5PageWaiting).Font(k.face()).FontSize(14).LineHeight(20.3/14).TextColor(k.InkSoft).Wrap().Width(inner).Translate(0, -1)
 		})
 	})
 	// Now they are placed: the column's own top, each row rounded on its own.
@@ -525,7 +530,7 @@ func p5PairDraw(c *ui.Context, k Ink, p *p5PairPage, who console.SessionState, f
 	for _, r := range rows {
 		total += r.h
 	}
-	left := float32(math.Round(float64((w-520)/2))) + 20
+	left := max(20, float32(math.Round(float64((w-520)/2)))+20)
 	y := float32(20) + (wh-28-20-total)/2
 	ui.Column(c).Fill().Background(k.Paper).Children(func() {
 		for _, r := range rows {
@@ -533,7 +538,7 @@ func p5PairDraw(c *ui.Context, k Ink, p *p5PairPage, who console.SessionState, f
 				ui.Box(c).Absolute().Left(left).Top(float32(math.Round(float64(y)))).HitTest(p6NoHit)
 				continue
 			}
-			ui.Column(c).Absolute().Left(left).Top(float32(math.Round(float64(y)))).Width(480).Height(r.h).
+			ui.Column(c).Absolute().Left(left).Top(float32(math.Round(float64(y)))).Width(inner).Height(r.h).
 				Padding(r.top, 0, 0, 0).Children(r.draw)
 			y += r.h
 		}
@@ -597,8 +602,8 @@ var p5PairNow = func() float64 { return float64(time.Now().UnixMilli()) }
 // p5PairLines is how many lines a sentence takes across the page's 480 at size, in
 // face: the face the sentence is drawn in (k.face()), so Glass's wider mono is not
 // counted in the serif's fewer lines and cut short in its box.
-func p5PairLines(c *ui.Context, face, text string, size float32) float32 {
-	return max(1, textLines(c, face, text, size, 0, 480))
+func p5PairLines(c *ui.Context, face, text string, size, width float32) float32 {
+	return max(1, textLines(c, face, text, size, 0, width))
 }
 
 // stageKind is the stage's kind, "" when the page is asking.
@@ -607,4 +612,14 @@ func (p *p5PairPage) stageKind() string {
 		return ""
 	}
 	return p.stage.kind
+}
+
+// pairOrigin is the console's origin a pairing's answer must name: the page's own in a
+// browser; in the phone app, which has no page, the one the app was given (ConsoleOrigin).
+// Seen 12-09 on the S24: empty, so every answer read "could not be opened here".
+func (a *ConsoleApp) pairOrigin() string {
+	if a.ConsoleOrigin != "" {
+		return a.ConsoleOrigin
+	}
+	return p7PageOrigin()
 }

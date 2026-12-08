@@ -63,7 +63,10 @@ func consoleShell() *app.ConsoleApp {
 	})
 	go collect()
 	signInAtStart(c)
-	return app.NewConsoleApp(c)
+	shell := app.NewConsoleApp(c)
+	// A Mac's pairing answer names the console it hands the code to; this app is that console.
+	shell.ConsoleOrigin = "https://console.cookrew.dev"
+	return shell
 }
 
 // dataFile is a file in the app's data folder (created on first use).
