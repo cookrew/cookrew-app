@@ -431,8 +431,9 @@
     const options = await proven('add-factor', 'POST', '/v2/me/passkeys/options', {}, { kind: 'passkey' })
     if (options === null) return
     if (options.status !== 200) return toast(said(options, 'A passkey could not be started just now. Try again in a moment.'), 6000)
-    const name = prompt('Name this passkey (for example "This laptop")', 'This browser')
-    if (name === null) return
+    // Named from the device, not asked with prompt() (QA 12-08: app web views may not show one).
+    const ua = navigator.userAgent || ''
+    const name = /iPhone/.test(ua) ? 'Face ID on this iPhone' : /iPad/.test(ua) ? 'Passkey on this iPad' : /Android/.test(ua) ? 'Passkey on this Android phone' : /Mac OS X|Macintosh/.test(ua) ? 'Touch ID on this Mac' : /Windows/.test(ua) ? 'Windows Hello on this PC' : 'Passkey in this browser'
     let credential
     try {
       credential = await navigator.credentials.create({
