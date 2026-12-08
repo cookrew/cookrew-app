@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/source"
-	"github.com/egoist/mygo/plugins/terminal"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -187,7 +186,7 @@ func TestP5Parity(t *testing.T) {
 		s.setupRun = &setupRun{card: "setup-1", line: "brew install codex"}
 		s.keys = make(chan termKeys, 8)
 		s.term = openTermWith(s.ctx, s.src, "setup-1", InkOf("ink", false), m17SetupScreen, time.Time{}, s.keys, func() {},
-			func(conn *termConn, theme *terminal.Theme, wake func()) (screen, error) {
+			func(conn *termConn, theme *termTheme, wake func()) (screen, error) {
 				return newGrid(conn, theme, wake), nil
 			})
 		t.Cleanup(s.term.Close)

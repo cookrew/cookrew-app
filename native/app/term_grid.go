@@ -9,7 +9,6 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/vt"
-	"github.com/egoist/mygo/plugins/terminal"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -30,7 +29,7 @@ const (
 type grid struct {
 	emu   *vt.SafeEmulator
 	conn  *termConn
-	theme *terminal.Theme
+	theme *termTheme
 	wake  func()
 	// font is the type's size: base unless a pane fits a smaller one
 	// (SetupScreen.tsx · shrunkFontSize).
@@ -49,7 +48,7 @@ type grid struct {
 	done   chan struct{}
 }
 
-func newGrid(conn *termConn, theme *terminal.Theme, wake func()) *grid {
+func newGrid(conn *termConn, theme *termTheme, wake func()) *grid {
 	g := &grid{emu: vt.NewSafeEmulator(80, 24), conn: conn, theme: theme, wake: wake, font: gridFont, base: gridFont,
 		padL: gridPadX, padR: gridPadX, padY: gridPadY, done: make(chan struct{})}
 	// The Setup line's screen is SetupScreen.tsx's: 12px type in its own padding.

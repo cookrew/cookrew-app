@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/source"
-	"github.com/egoist/mygo/plugins/terminal"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -38,7 +37,7 @@ var termThemes = func() map[string]xtermTheme {
 }()
 
 // TermTheme is the terminal's colours for a skin, by day or at night.
-func TermTheme(skin string, night bool) *terminal.Theme {
+func TermTheme(skin string, night bool) *termTheme {
 	key := skin + "/day"
 	if night {
 		key = skin + "/night"
@@ -53,7 +52,7 @@ func TermTheme(skin string, night bool) *terminal.Theme {
 		}
 		return ui.Color{}
 	}
-	th := &terminal.Theme{
+	th := &termTheme{
 		Foreground: col("foreground"), Background: col("background"),
 		Cursor: col("cursor"), CursorText: col("cursorAccent"),
 		Selection: col("selectionBackground"), SelectionText: col("selectionForeground"),
@@ -131,15 +130,12 @@ type liveTerm struct {
 
 // openTerm starts showing agent id's terminal. lastInput is when this window
 // last typed into it: a view opened just after typing claims the size.
-// TermThemeT is a terminal's colours.
-type TermThemeT = terminal.Theme
-
 func openTerm(ctx context.Context, src source.Source, id string, k Ink, skin string, lastInput time.Time, typed chan<- termKeys, wake func()) *liveTerm {
 	return openTermWith(ctx, src, id, k, skin, lastInput, typed, wake, newScreen)
 }
 
 func openTermWith(ctx context.Context, src source.Source, id string, k Ink, skin string, lastInput time.Time, typed chan<- termKeys, wake func(),
-	mk func(*termConn, *terminal.Theme, func()) (screen, error)) *liveTerm {
+	mk func(*termConn, *termTheme, func()) (screen, error)) *liveTerm {
 	ctx, cancel := context.WithCancel(ctx)
 	pr, pw := io.Pipe()
 	t := &liveTerm{id: id, night: k.Dark, skin: skin, src: src, cancel: cancel, pr: pr, pw: pw, ctx: ctx}
