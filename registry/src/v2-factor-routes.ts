@@ -367,7 +367,7 @@ function attemptOn(ctx: V2Context, id: string, factor: Factor): Pending | null {
   const pending = tried.pending
   if (ctx.v2.factors.pending.refused(pending)) {
     ctx.v2.factors.pending.close(id)
-    refuseFactor(ctx.response, 410, 'denied')
+    refuseFactor(ctx.response, 410, pending.stopped === 'match' ? 'match_failed' : 'denied')
     return null
   }
   if (ctx.v2.factors.store.mustChangePassword(pending.username)) {
@@ -701,6 +701,11 @@ function pollPending(ctx: V2Context, id: string): void {
   // The passkey answered in the browser this sign-in was handed to: it finishes here, where it began.
   if (pending.elsewhere?.proved === true) {
     finishRung(ctx, pending, id, 'passkey')
+    return
+  }
+  if (pending.stopped === 'match') {
+    ctx.v2.factors.pending.close(id)
+    refuseFactor(ctx.response, 410, 'match_failed')
     return
   }
   const approval = pending.approval

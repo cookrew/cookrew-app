@@ -1044,10 +1044,13 @@ describe('the approving device must type the number the asking device shows', ()
     expect(third.status).toBe(400)
     expect((await bodyOf<{ error: string; triesLeft: number }>(third)).triesLeft).toBe(0)
 
-    // Gone, not merely refused: the waiting browser is told to start again.
+    // Gone, not merely refused: the waiting browser is told to start again, and WHY
+    // (signin-ux 12-08: it used to read as a time-out). Said once, then gone.
     const after = await call('GET', `/v2/sessions/${step.pending}`)
     expect(after.status).toBe(410)
-    expect((await bodyOf<{ error: string }>(after)).error).toBe('expired')
+    expect((await bodyOf<{ error: string }>(after)).error).toBe('match_failed')
+    const again = await call('GET', `/v2/sessions/${step.pending}`)
+    expect((await bodyOf<{ error: string }>(again)).error).toBe('expired')
     // And the right number cannot revive it.
     expect((await approve(owner, approval, step.match)).status).toBe(404)
   })

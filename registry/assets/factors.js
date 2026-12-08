@@ -864,6 +864,11 @@
       // "Not me" locks the account down, so it is proved like any other act.
       if (decision === 'not-me') return void disown(request.id, null)
       const out = await api('POST', path, body)
+      // The third wrong number stops that sign-in: said as that, and the row goes (QA 12-08).
+      if (out.status === 400 && out.body && out.body.triesLeft === 0) {
+        toast('Three wrong numbers: that sign-in was stopped. If it was you, sign in again on that device.', 8000)
+        return refresh()
+      }
       if (out.status !== 204) return toast(said(out, 'That request could not be answered.'), 6000)
       refresh()
     }
