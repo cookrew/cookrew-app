@@ -9,7 +9,7 @@ name: mobile
 on:
   push:
     branches: [dev]
-    paths: ['mobile/**', '.github/workflows/mobile.yml']
+    paths: ['mobile/**', 'native/**', '.github/workflows/mobile.yml']
     tags: ['v*']
   workflow_dispatch:
 
