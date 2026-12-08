@@ -244,49 +244,54 @@ func p5InviteView(c *ui.Context, k Ink, state p5InviteState, signedIn, signing b
 		lineH float32 = 20.3 // 14/1.45
 		leadH float32 = 23.2 // 16/1.45
 	)
+	// The column: 480 on a desk, the window less its 20s on a phone (12-09: the pair page,
+	// laid out the same way, began left of a 412-wide screen and cut every line).
+	winW, _ := c.Size()
+	col := float32(min(480, max(200, winW-40)))
+	cardInner := col - 2*19
 	text := func(line string, size, height float32, color ui.Color) ui.Element {
 		return ui.Text(c, line).Font(k.face()).FontSize(size).FixedLineHeight(height).TextColor(color).Wrap()
 	}
 	mark := func() {
-		ui.Column(c).Width(480).Height(37.4).Children(func() {
+		ui.Column(c).Width(col).Height(37.4).Children(func() {
 			ui.Text(c, "Cookrew").Font(k.face()).FontSize(34).FontWeight(600).LetterSpacing(.34).FixedLineHeight(37.4).
 				TextColor(k.Ink).NoWrap().Height(37.4).Translate(0, -6)
 		})
 	}
 	// .cd-lead: 16/1.45, 14 under the row above, its own 6 under it.
 	lead := func(line string) float32 {
-		lines := p5PairLines(c, k.face(), line, 16, 480)
-		ui.Column(c).Width(480).Height(14+lines*leadH+6).Padding(14, 0, 0, 0).Children(func() {
-			ui.Box(c).Width(480).Height(lines * leadH).Children(func() {
-				text(line, 16, leadH, k.InkSoft).Width(480)
+		lines := p5PairLines(c, k.face(), line, 16, col)
+		ui.Column(c).Width(col).Height(14+lines*leadH+6).Padding(14, 0, 0, 0).Children(func() {
+			ui.Box(c).Width(col).Height(lines * leadH).Children(func() {
+				text(line, 16, leadH, k.InkSoft).Width(col)
 			})
 		})
 		return 14 + lines*leadH + 6
 	}
 	// .cd-gate: 18/16 in, a hair-2 line, radius 12, the lift; 24 under it, in the row's height.
 	gate := func(h float32, label string, draw func()) {
-		ui.Column(c).Width(480).Height(14+h+24).Padding(14, 0, 0, 0).Children(func() {
-			ui.Column(c).AlignSelf(ui.Start).MaxWidth(480).Height(h).Padding(17, 19).Radius(k.R(12)).Background(k.Card).
+		ui.Column(c).Width(col).Height(14+h+24).Padding(14, 0, 0, 0).Children(func() {
+			ui.Column(c).AlignSelf(ui.Start).MaxWidth(col).Height(h).Padding(17, 19).Radius(k.R(12)).Background(k.Card).
 				InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 1, 2, 0, k.shadow(k.ShadowSm)).Shadow(0, 10, 28, 0, k.shadow(k.Shadow)).
 				Label(label).Children(draw)
 		})
 	}
 	// .cd-gate-ways: 12 over, 40 high, 14 under.
 	ways := func(top float32, draw func()) {
-		ui.Column(c).Width(480).Height(14+top+40+14).Padding(14+top, 0, 0, 0).Children(func() {
+		ui.Column(c).Width(col).Height(14+top+40+14).Padding(14+top, 0, 0, 0).Children(func() {
 			ui.Row(c).Height(40).AlignItems(ui.Center).Children(draw)
 		})
 	}
 	// .cd-line under a card: a line 40 high (a quiet button in it), 12 over and nothing under.
 	waysLine := func(draw func()) {
-		ui.Column(c).Width(480).Height(14+12+40).Padding(14+12, 0, 0, 0).Children(func() {
+		ui.Column(c).Width(col).Height(14+12+40).Padding(14+12, 0, 0, 0).Children(func() {
 			ui.Row(c).Height(40).AlignItems(ui.Center).Children(draw)
 		})
 	}
 	// The page is one element (.cd-page.cd-signin): its 20 in at the sides and 28
 	// below are the inner column's, and it centres as a box in the window.
 	ui.Column(c).Fill().Background(k.Paper).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-		ui.Column(c).Width(520).Padding(20, 20, 28, 20).AlignItems(ui.Start).Children(func() {
+		ui.Column(c).Width(col+40).Padding(20, 20, 28, 20).AlignItems(ui.Start).Children(func() {
 			mark()
 			switch state.kind {
 			case "loading":
@@ -297,9 +302,9 @@ func p5InviteView(c *ui.Context, k Ink, state p5InviteState, signedIn, signing b
 				// 94.3: 16 in at the top and bottom and a 1px line round 60.3 (the why, then the verb).
 				// Each line is measured in the worn face (Glass's mono runs half again as wide as
 				// the serif), and the card grows by the lines it takes, as the pair page's do.
-				whyW, whyLines := p5InviteMeasure(c, k.face(), p5SignInWhy, 14)
+				whyW, whyLines := p5InviteMeasure(c, k.face(), p5SignInWhy, 14, cardInner)
 				signH := float32(94.3) + (whyLines-1)*lineH
-				underW, underLines := p5InviteMeasure(c, k.face(), signLine, 14)
+				underW, underLines := p5InviteMeasure(c, k.face(), signLine, 14, cardInner)
 				if signLine != "" {
 					signH += underLines * lineH
 				}
@@ -337,12 +342,12 @@ func p5InviteView(c *ui.Context, k Ink, state p5InviteState, signedIn, signing b
 				if left, ok := p7TimeUntil(state.expires, now); ok {
 					by += " · ends in " + left
 				}
-				nameLines := p5InviteRoomLines(c, k.face(), state.room.Workspace, sandbox)
-				byW, byLines := p5InviteMeasure(c, k.face(), by, 14)
-				lineW, lineLines := p5InviteMeasure(c, k.face(), state.line, 14)
+				nameLines := p5InviteRoomLines(c, k.face(), state.room.Workspace, sandbox, cardInner)
+				byW, byLines := p5InviteMeasure(c, k.face(), by, 14, cardInner)
+				lineW, lineLines := p5InviteMeasure(c, k.face(), state.line, 14, cardInner)
 				roomH := float32(114.6) + (nameLines-1)*lineH + (byLines-1)*lineH + lineLines*lineH
 				gate(roomH, "The room", func() {
-					ui.Row(c).Wrap().GapX(4).AlignItems(ui.Center).MaxWidth(p5InviteCardInner).Height(nameLines * lineH).Children(func() {
+					ui.Row(c).Wrap().GapX(4).AlignItems(ui.Center).MaxWidth(cardInner).Height(nameLines * lineH).Children(func() {
 						ui.Text(c, state.room.Workspace).Font(k.face()).FontSize(14).FontWeight(700).FixedLineHeight(lineH).TextColor(k.Ink)
 						ui.Text(c, sandbox).Font(k.face()).FontSize(14).FixedLineHeight(lineH).TextColor(k.Ink)
 						p5InviteRoomTag(c, k)
@@ -390,23 +395,20 @@ func p5InviteRoomTag(c *ui.Context, k Ink) {
 	})
 }
 
-// p5InviteCardInner is a .cd-gate card's text width at most: 480 less its 19 in at each side.
-const p5InviteCardInner float32 = 480 - 2*19
-
 // p5InviteMeasure is a line in a card, in face at size: the width to give it (a pixel of
 // room, the card's inner width at most) and the lines it takes there.
-func p5InviteMeasure(c *ui.Context, face, line string, size float32) (w, lines float32) {
+func p5InviteMeasure(c *ui.Context, face, line string, size, inner float32) (w, lines float32) {
 	if line == "" {
 		return 0, 0
 	}
 	m, _ := c.MeasureText(0, ui.Span{Text: line, Font: face, Size: size})
-	return min(m+1, p5InviteCardInner), max(1, textLines(c, face, line, size, 0, p5InviteCardInner))
+	return min(m+1, inner), max(1, textLines(c, face, line, size, 0, inner))
 }
 
 // p5InviteRoomLines is the room card's first row in face: the name (700), "· @account's
 // sandbox" and the ROOM tag, 4 apart, packed into the card's inner width as the row
 // wraps them; a part wider than the width takes the lines it fills.
-func p5InviteRoomLines(c *ui.Context, face, name, sandbox string) float32 {
+func p5InviteRoomLines(c *ui.Context, face, name, sandbox string, inner float32) float32 {
 	measure := func(s string, size float32, weight int) float32 {
 		w, _ := c.MeasureText(0, ui.Span{Text: s, Font: face, Size: size, Weight: weight})
 		return w
@@ -414,16 +416,16 @@ func p5InviteRoomLines(c *ui.Context, face, name, sandbox string) float32 {
 	tag := 8 + 12 + measure("ROOM", 10, 500) + 4*.5 // its margin, its padding, the word and its tracking
 	lines, used := float32(1), float32(0)
 	for _, w := range []float32{measure(name, 14, 700), measure(sandbox, 14, 0), tag} {
-		if used > 0 && used+4+w > p5InviteCardInner {
+		if used > 0 && used+4+w > inner {
 			lines, used = lines+1, 0
 		}
 		if used > 0 {
 			used += 4
 		}
-		if w > p5InviteCardInner {
-			extra := float32(math.Ceil(float64(w/p5InviteCardInner))) - 1
+		if w > inner {
+			extra := float32(math.Ceil(float64(w/inner))) - 1
 			lines += extra
-			w -= extra * p5InviteCardInner
+			w -= extra * inner
 		}
 		used += w
 	}
