@@ -1,4 +1,5 @@
-# The phone app (mobile/, MyGo; owner 2026-12-08 「直接用mygo打包成ios和apk」).
+# The phone app: the one native MyGo app (native/; owner 2026-12-08 「用mygo做全平台部署原生」),
+# which replaced the web view shell (mobile/, removed 12-08).
 #
 # The APK builds here: the Linux runner has the Android SDK, the NDK and a JDK,
 # which the Mac does not. It is a debug-key build to install by hand (Google
@@ -9,7 +10,7 @@ name: mobile
 on:
   push:
     branches: [dev]
-    paths: ['mobile/**', 'native/**', '.github/workflows/mobile.yml']
+    paths: ['native/**', '.github/workflows/mobile.yml']
     tags: ['v*']
   workflow_dispatch:
 
@@ -17,9 +18,14 @@ permissions:
   contents: write
 
 jobs:
-  # THE SAME APP, NATIVE, FOR ANDROID (owner 12-08: 原生全平台). It boots the console's
+  # THE APP, NATIVE, FOR ANDROID (owner 12-08: 原生全平台). It boots the console's
   # native pages (native/console_mobile.go) and draws its terminal as the pure-Go grid,
-  # so no libghostty-vt is wanted. The debug key: an artifact to install by hand.
+  # so no libghostty-vt is wanted.
+  # ONE KEY FOR EVERY BUILD: a new key each run cannot update the app already on a phone
+  # (INSTALL_FAILED_UPDATE_INCOMPATIBLE), and the uninstall that takes wipes its data (owner
+  # 12-08: 「每次重装都要重新配对，这不合理」). The key is the repo's secret ANDROID_KEYSTORE_B64
+  # (PKCS12, alias cookrew-phone), written only for this build, never committed; without it (a
+  # fork) the build falls back to a one-off debug key.
   native-android:
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -45,49 +51,6 @@ jobs:
             printf %s "$ANDROID_KEYSTORE_B64" | base64 -d > "$ks"
             jq --arg ks "$ks" '.android.keystore = $ks | .android.keyAlias = "cookrew-phone"' mygo.json > "$RUNNER_TEMP/mygo.json"
             mv "$RUNNER_TEMP/mygo.json" mygo.json
-          fi
-          go tool mygo doctor || true
-          go tool mygo build -platform android
-          ls -l build/android
-      - uses: actions/upload-artifact@v4
-        with:
-          name: cookrew-native-android
-          path: native/build/android/*.apk
-
-  android:
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: mobile/go.mod
-          cache-dependency-path: mobile/go.sum
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      # ONE KEY FOR EVERY BUILD: a new key each run cannot update the app already on a
-      # phone (INSTALL_FAILED_UPDATE_INCOMPATIBLE), and the uninstall that takes wipes its
-      # data — the sign-in and the pairing (owner 12-08: 「每次重装都要重新配对，这不合理」).
-      # The cache of ~/.android/debug.keystore never held one (Gradle writes it elsewhere:
-      # "Path Validation Error … no cache is being saved"), so each run signed with a new key.
-      # Now the key is the repo's secret ANDROID_KEYSTORE_B64 (PKCS12, alias cookrew-phone);
-      # its original is on the owner's Mac. It is written only for this build, never committed:
-      # an APK signed with it can update the installed app and read its cookies.
-      # Without the secret (a fork) the build falls back to the debug key.
-      - name: Build the APK
-        working-directory: mobile
-        env:
-          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
-          MYGO_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-        run: |
-          export ANDROID_NDK_HOME="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
-          if [ -n "$ANDROID_KEYSTORE_B64" ] && [ -n "$MYGO_ANDROID_KEYSTORE_PASSWORD" ]; then
-            ks="$RUNNER_TEMP/cookrew-phone.p12"
-            printf %s "$ANDROID_KEYSTORE_B64" | base64 -d > "$ks"
-            jq --arg ks "$ks" '.android.keystore = $ks | .android.keyAlias = "cookrew-phone"' mygo.json > "$RUNNER_TEMP/mygo.json"
-            mv "$RUNNER_TEMP/mygo.json" mygo.json
           else
             echo "::warning::ANDROID_KEYSTORE_B64 is not set: this APK is signed with a one-off debug key and cannot update an installed one."
           fi
@@ -96,14 +59,14 @@ jobs:
           ls -l build/android
       - uses: actions/upload-artifact@v4
         with:
-          name: cookrew-phone-android
-          path: mobile/build/android/*.apk
+          name: cookrew-native-android
+          path: native/build/android/*.apk
       - name: Attach to the release
         if: startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          for apk in mobile/build/android/*.apk; do
+          for apk in native/build/android/*.apk; do
             cp "$apk" "Cookrew-${GITHUB_REF_NAME#v}-android.apk"
           done
           gh release upload "$GITHUB_REF_NAME" Cookrew-*-android.apk --clobber

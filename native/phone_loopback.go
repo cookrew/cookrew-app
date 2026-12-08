@@ -2,8 +2,8 @@
 
 package main
 
-// THE MAC'S LOOPBACK, SERVED ON THE PHONE (owner 12-08; the port of
-// mobile/loopback.go). A card at http://127.0.0.1:<port> is a page on the
+// THE MAC'S LOOPBACK, SERVED ON THE PHONE (owner 12-08; ported from the
+// retired web view shell). A card at http://127.0.0.1:<port> is a page on the
 // card's Mac; the phone has nothing there. So the app listens on the PHONE's
 // 127.0.0.1:<port> and hands every request over the line it already has to
 // that Mac (source.MacLoopback: POST /api/loopback/<port>,

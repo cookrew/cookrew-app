@@ -3,7 +3,7 @@ import { readHandoffs } from '../../shared/browser-handoff'
 
 /**
  * A WEB CARD ON THE PHONE IS ITS REAL PAGE (owner 12-08: no layout stream, no
- * H.264 for web pages). In Cookrew's phone app (mobile/main.go, MyGo) the page
+ * H.264 for web pages). In the retired phone shell (MyGo's web view app; the native app does this itself, native/native_pages_phone.go) the page
  * opens natively, signed in with that site's cookies from the card's Mac
  * (card-signin.ts), on the phone's own engine, size and network; closed, the
  * site's cookies go back, and a handoff on the card is handed back done. In a
@@ -33,7 +33,7 @@ export function isWebPage(url: string): boolean {
   return /^https?:\/\//i.test(url)
 }
 
-/** A page the phone app serves on the phone's 127.0.0.1:<port> (mobile/loopback.go) asks its Mac through here. */
+/** A page the phone app serves on the phone's 127.0.0.1:<port> (the retired shell; native/phone_loopback.go now) asks its Mac through here. */
 async function loopback(port: unknown, request: unknown): Promise<{ status: number; headers: [string, string][]; body: string }> {
   try {
     const fetch = cookrew().loopbackFetch

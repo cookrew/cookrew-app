@@ -18,7 +18,7 @@ import (
 )
 
 // A CARD'S REAL PAGE ON A PHONE (owner 12-08: no layout stream, no H.264 for
-// web pages; the port of mobile/main.go · Cards.Open). A card of the Mac in
+// web pages; the port of the retired shell's Cards.Open). A card of the Mac in
 // scope shows in the phone's own web view: its engine, user agent, size and
 // network, with that site's cookies from the Mac (source.Remote · CardCookies)
 // set first, and what the site holds handed back to the Mac's card and its

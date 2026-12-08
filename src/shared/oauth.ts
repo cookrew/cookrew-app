@@ -69,7 +69,7 @@ export const OAUTH_SCHEME_HOST = 'oauth'
 export const OAUTH_LOOPBACK_PATH = '/oauth/return'
 
 /**
- * THE PHONE APP'S WAY BACK (mobile/, MyGo): a fixed scheme, never a URL a
+ * THE PHONE SHELL'S WAY BACK (the retired MyGo web view app; the native app collects instead): a fixed scheme, never a URL a
  * request names. Google refuses a sign-in inside an app's web view, so the
  * app opens the provider in the phone's browser; the trip ends on a page that
  * links here and carries NOTHING: the proof waits on the auth request, which

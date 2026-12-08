@@ -512,7 +512,7 @@ suite('the sign-in page, case by case', () => {
     const maker = await device('desktop', { passkeys: 'virtual' })
     const username = await passkeyAccount(maker, 'walkha')
     const app = await device('app')
-    // The app takes the hand-over link and opens it in the phone's browser (mobile/handover.go): its web view stays.
+    // The app takes the hand-over link and opens it in the phone's browser (the retired shell's hand-over): its web view stays.
     let handed = ''
     await app.cdp.send('Fetch.enable', { patterns: [{ urlPattern: '*/continue?t=*', requestStage: 'Request' }] })
     app.cdp.on('Fetch.requestPaused', ((event: { requestId: string; request: { url: string } }) => {

@@ -28,8 +28,8 @@ import (
  *
  * The whole sign-in page runs in the phone's browser, so a provider (Google refuses web
  * views) and a passkey work there as in any browser, and their answers come back to that
- * page; the app only collects the session. The old shell's hand-overs (mobile/handover.go,
- * the cookrew-phone://oauth return) were for its web view, and have nothing to do here
+ * page; the app only collects the session. The retired web view shell's hand-overs (the
+ * passkey link, the cookrew-phone://oauth return) were for its web view, and have nothing to do here
  * (tests/auth-signin-ux.test.ts · a provider sign-in runs in the phone browser).
  */
 func consoleShell() *app.ConsoleApp {

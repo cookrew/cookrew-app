@@ -2,7 +2,7 @@
  * THE MAC'S LOOPBACK, ON THE OWNER'S PHONE (owner 12-08: a page an agent opened at
  * http://127.0.0.1:<port> must open on the phone too, at home and away; 「按这个方向继续吧」).
  *
- * The phone app (mobile/loopback.go) serves 127.0.0.1:<port> ON THE PHONE and hands
+ * The phone app (native/phone_loopback.go) serves 127.0.0.1:<port> ON THE PHONE and hands
  * each request to the console, which sends it here over the line it already has to
  * this Mac (direct at home, the sealed relay away). This answers it from this Mac's
  * own 127.0.0.1:<port>, so the page keeps its origin, its paths and its cookies.

@@ -189,8 +189,9 @@
   /** Where a link opens: Chrome on Android, Safari on an iPhone, else wherever the person pastes it. */
   function opener(url) {
     const ua = navigator.userAgent || ''
-    // The Cookrew phone app's web view (mobile/, CookrewPhone/ in its user agent) loads no intent: or
-    // x-safari- link: it opens this https link itself, in the phone's browser (mobile/handover.go).
+    // A web view marked CookrewPhone/ in its user agent (the retired phone shell's) loads no intent: or
+    // x-safari- link: it was to open this https link itself, in the phone's browser. The native app
+    // runs this whole page in the phone's browser and never meets this.
     if (/CookrewPhone\//.test(ua)) return { name: 'your browser', href: url }
     if (/Android/.test(ua)) return { name: 'Chrome', href: `intent://${url.replace(/^https:\/\//, '')}#Intent;scheme=https;package=com.android.chrome;end` }
     if (/iPhone|iPad/.test(ua)) return { name: 'Safari', href: `x-safari-${url}` }

@@ -8412,7 +8412,7 @@ async function runJarSync(): Promise<void> {
 scheduleJarSync(30_000)
 // Kumomado's sync_once on this Mac: every minute, what changed in a running card reaches the others.
 /**
- * A card's real page on the owner's phone, signed in (card-signin.ts, mobile/main.go): one site's
+ * A card's real page on the owner's phone, signed in (card-signin.ts, native/native_pages_phone.go): one site's
  * cookies out, and the phone's sign-in back into the card, the jar and the owner's other cards.
  */
 const cardSigninDeps: CardSigninDeps = {

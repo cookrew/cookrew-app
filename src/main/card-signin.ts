@@ -1,7 +1,7 @@
 /**
  * A BROWSER CARD'S REAL PAGE, SIGNED IN, ON THE OWNER'S PHONE (owner 12-08:
  * no layout stream, no H.264 for web pages; 「网页走刚开发的cookies复制和ua排版，
- * 以及使用手机网络」; the phone app is MyGo's, mobile/main.go).
+ * 以及使用手机网络」; the phone app is the native MyGo app, native/native_pages_phone.go).
  *
  *   GET  /api/browser/<card>/signin   {url, cookies}: the card's address and that one
  *                                      site's cookies (the card's, plus what the owner's

@@ -33,7 +33,7 @@
     }
   })
   /**
-   * THE COOKREW PHONE APP'S WEB VIEW (mobile/, "CookrewPhone/" in its user agent)
+   * A COOKREW PHONE WEB VIEW ("CookrewPhone/" in its user agent: the retired shell's)
    * HAS PublicKeyCredential AND NO PASSKEYS: iOS refuses every ceremony without the
    * app's associated domain, and Android's web view has none. A passkey button
    * there was a button that always failed (signin-ux 12-08), so the page treats
