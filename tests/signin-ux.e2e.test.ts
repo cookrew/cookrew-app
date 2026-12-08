@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { base32Decode, totpAt } from '../registry/src/v2-totp'
-import { bearer, bootAuthSite, browserDevice, Client, desktopDevice, openDesktop, openWeb, PASSWORD, type AuthSite } from './support/auth-site-harness'
+import { bearer, bootAuthSite, browserDevice, Client, desktopDevice, openDesktop, openWeb, PASSWORD, pkce, signTranscript, type AuthSite } from './support/auth-site-harness'
 import { ed25519 } from './support/webauthn'
 import { DESKTOP, launchBrowser, type Browser, type Tab, type Viewport } from './support/chrome-driver'
 
@@ -403,6 +403,51 @@ suite('the sign-in page, case by case', () => {
     await seen(tab, 'Opening Cookrew', 'signed in')
     await tab.close()
   }, 60_000)
+
+  it('C24 approving on /account: a number half typed survives the refresh; the field is empty; the row says Sign-in', async () => {
+    await site.close()
+    site = await bootAuthSite({ secondStep: 'required', domain: 'cookrew.localhost', split: true })
+    const owner = await account({ totp: true })
+    // The approver: this account's page in a browser signed in on the Mac.
+    const macId = String(site.v2.accounts.get(owner.username)?.devices[0]?.id)
+    const page = await device('desktop')
+    for (const name of ['__Host-cr_session', 'cr_session']) await page.cdp.send('Network.setCookie', { name, value: owner.token, url: `${site.A}/`, path: '/', secure: name.startsWith('__Host-') })
+    expect(macId).not.toBe('')
+    // The asker: a new phone, its sign-in opened on the API host as the app opens it.
+    const app = new Client(site, 'app')
+    const phone = desktopDevice('New phone')
+    const { challenge, state } = pkce()
+    const opened = await app.call(site.API, 'POST', '/v2/auth/requests', { client: 'desktop', device: phone.payload, challenge, state, back: { scheme: true, port: 53111 } })
+    expect(opened.status, opened.text).toBe(201)
+    expect((await app.call(site.API, 'POST', `/v2/auth/requests/${opened.body.request}/proof`, { signature: signTranscript(phone, String(opened.body.transcript)) })).status).toBe(204)
+    const asker = await device('android')
+    await asker.goto(`${site.A}/?request=${opened.body.request}`)
+    await password(asker, owner.username)
+    await asker.click('button.rung', 'Approve on another device')
+    const match = await asker.until<string>(`(document.querySelector('.match') || {}).textContent`, 'the number')
+    await page.goto(`${site.A}/account`)
+    await page.until(`document.querySelector('.req-join .acct-match-field')`, 'the request row', 20_000)
+    const look = await page.evaluate<{ chip: string; placeholder: string; fg: string; bg: string }>(`(() => {
+      const row = document.querySelector('.req-join'); const never = [...row.querySelectorAll('button')].find((b) => /not me/i.test(b.textContent)); const c = getComputedStyle(never)
+      return { chip: row.querySelector('.chip').textContent, placeholder: row.querySelector('.acct-match-field').placeholder, fg: c.color, bg: c.backgroundColor }
+    })()`)
+    expect(look.chip).toBe('Sign-in')
+    expect(look.placeholder).toBe('––')
+    expect(look.fg).not.toBe(look.bg)
+    await page.click('.req-join .acct-match-field')
+    await page.type(match[0])
+    await page.evaluate(`void (window.__field = document.querySelector('.req-join .acct-match-field'))`)
+    await new Promise((resolve) => setTimeout(resolve, 6_500))
+    const kept = await page.evaluate<{ same: boolean; value: string; focused: boolean }>(`(() => { const f = document.querySelector('.req-join .acct-match-field'); return { same: f === window.__field, value: f.value, focused: document.activeElement === f } })()`)
+    expect(kept).toEqual({ same: true, value: match[0], focused: true })
+    await page.type(match.slice(1))
+    await shot(page, 'c24-approver-typing')
+    await page.click('.req-join button', /approve/i)
+    await seen(asker, 'Opening Cookrew', 'the phone signed in')
+    await page.until(`!document.querySelector('.req-join')`, 'the answered row gone')
+    await page.close()
+    await asker.close()
+  }, 90_000)
 
   it('C1 authenticator on a new desktop: every way is named, a wrong code is cleared, the right one signs in', async () => {
     const owner = await account({ totp: true, codes: true })
