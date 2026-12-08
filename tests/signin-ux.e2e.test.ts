@@ -28,6 +28,8 @@ const APP_UA = 'Mozilla/5.0 (Linux; Android 14; SM-S921B) AppleWebKit/537.36 (KH
 const ANDROID_UA = 'Mozilla/5.0 (Linux; Android 14; SM-S921B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36'
 /** The owner's phone shape (12-08): 390×844 at three device pixels per point. */
 const PHONE: Viewport = { width: 390, height: 844, mobile: true }
+const MAC_VIEW_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)'
+const REFUSE_WEBAUTHN = `(() => { const no = () => Promise.reject(new DOMException('The operation is not allowed.', 'NotAllowedError')); navigator.credentials.get = no; navigator.credentials.create = no })()`
 const IOS_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1'
 
 let site: AuthSite
@@ -71,12 +73,16 @@ suite('the sign-in page, case by case', () => {
   const code = (secret: string): string => totpAt(base32Decode(secret) as Buffer, Date.now())
 
   /** A tab as one kind of device: the phone app's web view, a phone browser, a desktop Chrome. */
-  async function device(kind: 'desktop' | 'android' | 'app' | 'ios', opts: { passkeys?: 'none' | 'virtual' | 'removed' } = {}): Promise<Tab> {
-    const viewport: Viewport = kind === 'desktop' ? DESKTOP : PHONE
+  async function device(kind: 'desktop' | 'android' | 'app' | 'ios' | 'macview', opts: { passkeys?: 'none' | 'virtual' | 'removed' } = {}): Promise<Tab> {
+    const viewport: Viewport = kind === 'desktop' || kind === 'macview' ? DESKTOP : PHONE
     const tab = await browser.open(viewport)
     // Each tab behaves as the window in front, as each device's own browser is (WebAuthn asks only there).
     await tab.cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true })
-    if (kind !== 'desktop') {
+    if (kind === 'macview') {
+      // The Mac app's card web view (WKWebView): WebAuthn is there and refuses every ceremony.
+      await tab.cdp.send('Emulation.setUserAgentOverride', { userAgent: MAC_VIEW_UA })
+      await tab.cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: REFUSE_WEBAUTHN })
+    } else if (kind !== 'desktop') {
       await tab.cdp.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 3, mobile: true })
       await tab.cdp.send('Emulation.setUserAgentOverride', { userAgent: kind === 'app' ? APP_UA : kind === 'ios' ? IOS_UA : ANDROID_UA })
     }
@@ -205,6 +211,66 @@ suite('the sign-in page, case by case', () => {
       await tab.close()
     }
   }, 90_000)
+
+  it('C16 rate limited: the sentence says to wait, the form stays filled', async () => {
+    const owner = await account({ totp: true })
+    const tab = await device('desktop')
+    await open(tab)
+    // The registry's own 429, as a busy address meets it.
+    await tab.cdp.send('Fetch.enable', { patterns: [{ urlPattern: '*/v2/sessions', requestStage: 'Request' }] })
+    tab.cdp.on('Fetch.requestPaused', ((event: { requestId: string }) => {
+      void tab.cdp.send('Fetch.fulfillRequest', {
+        requestId: event.requestId,
+        responseCode: 429,
+        responseHeaders: [{ name: 'content-type', value: 'application/json' }, { name: 'retry-after', value: '60' }],
+        body: Buffer.from(JSON.stringify({ error: 'rate_limited', message: 'Too many tries from here. Wait a minute, then try again.' })).toString('base64')
+      })
+    }) as never)
+    await password(tab, owner.username)
+    await seen(tab, 'Wait a minute', 'the wait, said')
+    expect(await tab.evaluate<string>(`document.querySelector('input[name=username]').value`)).toBe(owner.username)
+    await shot(tab, 'c16-rate-limited')
+    await tab.close()
+  }, 60_000)
+
+  it('C17 the number typed wrong three times on the Mac: back to the password, saying why', async () => {
+    const owner = await account({ totp: true })
+    const tab = await device('desktop')
+    await open(tab)
+    await password(tab, owner.username)
+    await tab.click('button.rung', 'Approve on another device')
+    const match = await tab.until<string>(`(document.querySelector('.match') || {}).textContent`, 'the number')
+    const wrong = match === '42' ? '43' : '42'
+    const mac = new Client(site, 'mac')
+    const listed = await mac.call(site.P, 'GET', '/v2/me/approvals', undefined, bearer(owner.token))
+    const approval = (listed.body as unknown as { id: string }[])[0]
+    for (let i = 0; i < 3; i += 1) {
+      const answered = await mac.call(site.P, 'POST', `/v2/me/approvals/${approval.id}`, { decision: 'approve', match: wrong }, bearer(owner.token))
+      expect(answered.status).toBe(400)
+    }
+    await seen(tab, 'typed wrong on the other device', 'why it ended')
+    expect(await heading(tab)).toBe('Welcome back.')
+    await shot(tab, 'c17-wrong-number')
+    await tab.close()
+  }, 60_000)
+
+  it('C18 the Mac app\'s web view refuses passkeys: set-up and sign-in both have a way on', async () => {
+    const view = await device('macview')
+    await open(view, 'create')
+    const username = `walkmv${++minted}`
+    await view.click('input[name=username]')
+    await view.type(username)
+    await view.evaluate(`(() => { for (const f of document.querySelectorAll('input[type=password]')) f.value = ${JSON.stringify(PASSWORD)} })()`)
+    await view.click('button[type=submit]', /Create account/i)
+    // Known for what it is: no passkey offered that would always fail, the authenticator instead.
+    await seen(view, 'This app can’t make passkeys', 'said plainly')
+    expect(await view.evaluate<boolean>(`[...document.querySelectorAll('button.rung')].some((b) => /Use a passkey/.test(b.textContent))`)).toBe(false)
+    await shot(view, 'c18-macview-setup')
+    await view.click('button.rung', 'authenticator')
+    await view.until(`document.querySelector('input.code')`, 'the authenticator set-up')
+    await shot(view, 'c18-macview-totp')
+    await view.close()
+  }, 60_000)
 
   it('C1 authenticator on a new desktop: every way is named, a wrong code is cleared, the right one signs in', async () => {
     const owner = await account({ totp: true, codes: true })
