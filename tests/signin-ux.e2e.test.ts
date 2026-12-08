@@ -485,6 +485,29 @@ suite('the sign-in page, case by case', () => {
     await asker.close()
   }, 90_000)
 
+  it('C26 too many sign-ins from one network: /account says so under the button, not in a passing toast', async () => {
+    await site.close()
+    site = await bootAuthSite({ secondStep: 'required', domain: 'cookrew.localhost', split: true })
+    const tab = await device('desktop')
+    await tab.goto(`${site.A}/account`)
+    await tab.cdp.send('Fetch.enable', { patterns: [{ urlPattern: '*/v2/auth/requests', requestStage: 'Request' }] })
+    tab.cdp.on('Fetch.requestPaused', ((event: { requestId: string }) => {
+      void tab.cdp.send('Fetch.fulfillRequest', {
+        requestId: event.requestId,
+        responseCode: 429,
+        responseHeaders: [{ name: 'content-type', value: 'application/json' }, { name: 'retry-after', value: '60' }],
+        body: Buffer.from(JSON.stringify({ error: 'rate_limited', message: 'Too many tries from here. Wait a minute, then try again.' })).toString('base64')
+      })
+    }) as never)
+    await tab.click('button, a', /sign in/i)
+    await tab.until(`(document.getElementById('signin-refused') || {}).textContent`, 'the sentence under the button')
+    await seen(tab, 'Too many sign-ins from your network', 'said as that')
+    await new Promise((resolve) => setTimeout(resolve, 7_000))
+    expect(await tab.evaluate<string>(`document.getElementById('signin-refused').textContent`)).toContain('Too many sign-ins')
+    await shot(tab, 'c26-too-many-signins')
+    await tab.close()
+  }, 60_000)
+
   it('C1 authenticator on a new desktop: every way is named, a wrong code is cleared, the right one signs in', async () => {
     const owner = await account({ totp: true, codes: true })
     const tab = await device('desktop')
