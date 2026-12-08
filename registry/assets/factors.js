@@ -835,20 +835,22 @@
    */
   function joinRow(request, refresh, copy) {
     const row = el('li', 'req req-join')
-    row.append(el('span', 'chip', 'Join'))
+    // A device signing in, said as that: "Join" read as a team invitation (QA 12-08).
+    row.append(el('span', 'chip', 'Sign-in'))
     const middle = el('span')
     // The sentence quotes the name the asking device gave itself (see
     // v2-pending.ts). textContent all the way down: that name is a stranger's
     // string, and this is the prompt where the owner decides.
     middle.append(el('b', null, request.sentence ?? `“${request.device}” wants to sign in as you.`))
     middle.append(document.createElement('br'))
-    middle.append(el('span', 'meta', timing(request)))
+    middle.append(el('span', 'meta req-time', timing(request)))
     const number = el('input')
     number.className = 'acct-code acct-match-field'
     number.setAttribute('inputmode', 'numeric')
     number.setAttribute('maxlength', '2')
     number.setAttribute('aria-label', copy.join)
-    number.placeholder = '47'
+    // Empty, not a sample number: "47" in big digits read as a number already filled in (QA 12-08).
+    number.placeholder = '––'
     middle.append(document.createElement('br'))
     middle.append(el('span', 'meta', copy.join), number)
     row.append(middle)
@@ -912,7 +914,7 @@
     const middle = el('span')
     middle.append(el('b', null, copy.seat.replace('{handle}', request.account).replace('{team}', request.team)))
     middle.append(document.createElement('br'))
-    middle.append(el('span', 'meta', timing(request)))
+    middle.append(el('span', 'meta req-time', timing(request)))
     row.append(middle)
     const answer = async (decision) => {
       const out = await api('POST', `/v2/me/requests/${encodeURIComponent(request.id)}`, { decision })
@@ -947,7 +949,7 @@
     const middle = el('span')
     middle.append(el('b', null, copy.wifi.replace('{device}', request.device)))
     middle.append(document.createElement('br'))
-    middle.append(el('span', 'meta', timing(request)))
+    middle.append(el('span', 'meta req-time', timing(request)))
     row.append(middle)
     return row
   }
@@ -971,10 +973,24 @@
       seat: list.dataset.seatRow ?? '@{handle} asks for a seat at {team}.',
       wifi: list.dataset.wifiRow ?? '{device} asked to reach that Mac on Wi-Fi. Answer it on the Mac itself.'
     }
+    /**
+     * ROWS KEPT BY REQUEST, NEVER REBUILT (QA 12-08). The list used to be redrawn
+     * from scratch every five seconds, so a number half typed on a phone was
+     * wiped and the keyboard closed. A row is made once, moved only if the order
+     * changed, and only its "Started … ago" line is rewritten.
+     */
+    const rows = new Map()
+    const build = (request) =>
+      request.kind === 'seat' ? seatRow(request, draw, copy) : request.kind === 'reach' ? reachRow(request, copy) : joinRow(request, draw, copy)
     const draw = async () => {
       const out = await api('GET', '/v2/me/requests')
       if (out.status !== 200 || !Array.isArray(out.body)) return
-      list.replaceChildren()
+      const live = new Set(out.body.map((request) => `${request.kind}|${request.id}`))
+      for (const [key, row] of rows) {
+        if (live.has(key)) continue
+        row.remove()
+        rows.delete(key)
+      }
       /**
        * W5 · AN EMPTY QUEUE IS NO SECTION AT ALL.
        *
@@ -985,10 +1001,20 @@
        * when the last row is answered.
        */
       if (section) section.hidden = out.body.length === 0
+      let before = null
       for (const request of out.body) {
-        if (request.kind === 'seat') list.append(seatRow(request, draw, copy))
-        else if (request.kind === 'reach') list.append(reachRow(request, copy))
-        else list.append(joinRow(request, draw, copy))
+        const key = `${request.kind}|${request.id}`
+        let row = rows.get(key)
+        if (row === undefined) {
+          row = build(request)
+          rows.set(key, row)
+        } else {
+          const time = row.querySelector('.req-time')
+          if (time) time.textContent = timing(request)
+        }
+        const slot = before ? before.nextSibling : list.firstChild
+        if (row !== slot) list.insertBefore(row, slot)
+        before = row
       }
     }
     void draw()
