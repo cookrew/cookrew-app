@@ -34,6 +34,7 @@ files:
   - package.json
   - note-site/*.mjs
   - note-site/page.html
+  - note-site/theme-skins.css
   - note-site/five.html
   - note-site/swarm.html
 

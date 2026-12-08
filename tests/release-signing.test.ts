@@ -202,6 +202,21 @@ describe('the bundle', () => {
   // v0.4.0 shipped without four of these. copyFileSync threw on the missing
   // CLI, the catch logged it, and no pane of a downloaded app ever had
   // `cookrew` on its PATH.
+  it('ships every note-site asset the daemon opens at run time', () => {
+    // 0.8.21 shipped coboard without its palettes: the sheet read a file the bundle left out.
+    const files = builder.files as string[]
+    const matched = (file: string): boolean =>
+      files.some((pattern) => {
+        const rx = new RegExp(`^${pattern.split('*').map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`)
+        return rx.test(file)
+      })
+    const read = [...readFileSync(path.join(ROOT, 'note-site/server.mjs'), 'utf8').matchAll(/'([a-z-]+\.(?:mjs|html|css))'/g)]
+      .map((m) => m[1])
+    const assets = [...new Set(read)].filter((name) => existsSync(path.join(ROOT, 'note-site', name)))
+    expect(assets.length).toBeGreaterThan(5)
+    expect(assets.filter((name) => !matched(`note-site/${name}`))).toEqual([])
+  })
+
   it('ships everything main reads from process.resourcesPath', () => {
     const shipped = new Set(builder.extraResources.map((resource) => resource.to.split('/')[0]))
     const sources = walk(path.join(ROOT, 'src/main')).filter((file) => file.endsWith('.ts'))
