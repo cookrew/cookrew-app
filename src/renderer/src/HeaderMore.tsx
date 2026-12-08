@@ -7,7 +7,6 @@
 // the row's: closing from a native listener instead unmounts the menu before
 // React sees a trusted click, and the row would never act.
 import { SealPeerWords } from './SealPeerWords'
-import { SealedOnlyRow } from './SealedOnlyRow'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CrIcon } from './icons'
 import { registerZoomMenuClose, setZoomMenuSlot } from './zoom-bar'
@@ -254,7 +253,6 @@ export function HeaderMore({
           )}
           {update && <UpdateRows status={update} />}
           <TelemetryRow />
-          <SealedOnlyRow />
           <LaunchSettingsRow
             onOpen={() => {
               close()

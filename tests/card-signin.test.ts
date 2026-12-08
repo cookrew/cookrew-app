@@ -104,16 +104,16 @@ describe('the phone’s face of a web card', () => {
     vi.resetModules()
   })
 
-  it('the phone app is MyGo’s: the console, trusted; card pages untrusted, set only their own site’s cookies', () => {
-    const app = readFileSync('mobile/main.go', 'utf8')
-    expect(app).toContain('TrustedOrigins: []string{consoleURL}')
-    expect(app).toContain('Page: mygo.PageOptions{Untrusted: true}')
+  it('the phone app is the native MyGo app: card pages untrusted, the Mac\'s cookies set by its own plugin before the page loads', () => {
+    const pages = readFileSync('native/native_pages_phone.go', 'utf8')
+    expect(pages).toContain('Page: mygo.PageOptions{Untrusted: true}')
     // MyGo 0.10 has no cookies on phones (seen on an S24 12-08): our own plugin sets them, before the page loads.
-    expect(app).toContain('webcookies.Set(ctx, pageURL, mine)')
-    const plugin = JSON.parse(readFileSync('mobile/webcookies/mygo-plugin.json', 'utf8'))
+    expect(pages).toContain('webcookies.Set(ctx, at, mine)')
+    const plugin = JSON.parse(readFileSync('native/webcookies/mygo-plugin.json', 'utf8'))
     expect(plugin.mobile).toMatchObject({ id: 'webcookies', android: { class: 'WebCookiesPlugin' }, ios: { class: 'WebCookiesPlugin' } })
-    expect(readFileSync('mobile/webcookies/android/WebCookiesPlugin.kt', 'utf8')).toContain('CookieManagerCompat.getCookieInfo')
-    expect(app).toContain('if cookieFor(host, sc.Domain)')
-    expect(JSON.parse(readFileSync('mobile/mygo.json', 'utf8'))).toMatchObject({ identifier: 'dev.cookrew.phone' })
+    expect(readFileSync('native/webcookies/android/WebCookiesPlugin.kt', 'utf8')).toContain('CookieManagerCompat.getCookieInfo')
+    // The cookies come from the Mac's owner-only route, which hands only the card's site (card-signin.ts · siteCookies).
+    expect(readFileSync('native/core/source/card_cookies.go', 'utf8')).toContain('"/api/browser/" + url.PathEscape(id) + "/signin"')
+    expect(JSON.parse(readFileSync('native/mygo.json', 'utf8'))).toMatchObject({ identifier: 'dev.cookrew.native' })
   })
 })

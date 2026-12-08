@@ -736,7 +736,8 @@ ul.one-liners li{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);
 ul.one-liners li:last-child{border-bottom:none}ul.one-liners a{text-decoration:none}ul.one-liners span{color:var(--muted)}
 @media (max-width:700px){ul.one-liners li{grid-template-columns:1fr}}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--cream-hi);border:1px solid var(--hair);box-shadow:var(--lift);padding:10px 14px;font-size:14px;display:none;z-index:99;max-width:90vw}
-.toast.on{display:block}
+/* site.js shows a toast by dropping [hidden]; .on alone left every account-page toast invisible (QA 12-08). */
+.toast.on,.toast:not([hidden]){display:block}
 /* ── THE INK LAYER (2026-10-31): the app's ink theme on the site — warm paper with grain,
    serif for what is named, small spaced mono for what is labelled, a subdued amber for what is
    picked, the seal for marks, red only for something waiting. Cards lift; nothing is bevelled. */
@@ -754,7 +755,8 @@ h1{letter-spacing:-.01em;line-height:1.08}h2{font-weight:600}
 .btn:hover{background:var(--amber-soft);border-color:var(--ink)}
 .btn.primary{background:var(--amber);border-color:transparent;color:#1d1a16}.btn.primary:hover{border-color:var(--ink)}
 .btn.sm{font-size:10px;border-radius:6px;padding:4px 9px}.btn.lg{font-size:12px;padding:11px 16px;border-radius:9px}
-.btn.danger{background:var(--ink);border-color:var(--ink);color:var(--cream)}
+/* A destructive action reads as one in both schemes: rose ink on the button's own paper, never ink-on-ink (QA 12-08). */
+.btn.danger,.btn.sm.danger{background:var(--cream-hi);border-color:var(--rose);color:var(--rose)}.btn.danger:hover{background:var(--rose);border-color:var(--rose);color:var(--on-seal)}
 .btn:focus-visible,.star:focus-visible,a:focus-visible{outline:2px solid var(--seal);outline-offset:2px}
 .led{border:none;box-shadow:none;width:9px;height:9px}.led.busy{background:var(--amber);box-shadow:none}
 .kicker{font:600 10.5px var(--font-mono);letter-spacing:.16em;color:var(--ink-soft)}

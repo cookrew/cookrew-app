@@ -91,8 +91,11 @@ type promptBox struct {
 	// dropHeld shows the drop cue as a file drag held over the box or the folded face would
 	// (prompt_drop.go; the Tester only drops).
 	dropHeld bool
-	voice    promptVoice
-	ear      promptEar
+	// dropWords are words dropped on the box showing dropFor's draft, for its input to take
+	// as an edit of its own, the caret after them (prompt_give.go · takeDroppedWords).
+	dropWords, dropFor string
+	voice              promptVoice
+	ear                promptEar
 }
 
 type sentToast struct {

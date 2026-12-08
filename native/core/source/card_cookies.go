@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
+	"net/url"
 )
 
 // CardCookie is one cookie of a browser card, as the daemon's vault keeps it
@@ -22,8 +24,9 @@ type CardCookie struct {
 }
 
 // CardCookies carries a card's logins between its Chrome (the daemon's) and
-// the desktop's own web view of it (native-card-cookies.ts). Only the owner's
-// app has it: the cookies never go to a phone or a console.
+// a web view of it: the desktop's own (native-card-cookies.ts), or the owner's
+// phone's (card-signin.ts, over the Mac's owner-only routes). A console in a
+// browser has no web view to give them to.
 type CardCookies interface {
 	// CardCookies is what the card's Chrome holds now (its vault while it is not running).
 	CardCookies(ctx context.Context, browserID string) ([]CardCookie, error)
@@ -65,6 +68,46 @@ func (o *Owner) SaveCardCookies(ctx context.Context, id string, cookies []CardCo
 		if reason, ok := m["reason"].(string); ok && reason != "" {
 			return errors.New(reason)
 		}
+	}
+	return nil
+}
+
+// A CARD'S REAL PAGE ON THE OWNER'S PHONE (card-signin.ts): the phone's web
+// view of a card of the Mac in scope takes that one site's cookies from the
+// Mac, and hands back what the site holds after. The Mac answers its owner's
+// own devices only, and never on the plain relay line (mobile-api.ts): a
+// console or a stranger is refused there, not here.
+
+func cardSigninPath(id string) string {
+	return "/api/browser/" + url.PathEscape(id) + "/signin"
+}
+
+func (r *Remote) CardCookies(ctx context.Context, id string) ([]CardCookie, error) {
+	var answer struct {
+		Cookies []CardCookie `json:"cookies"`
+		Reason  string       `json:"reason"`
+	}
+	if err := r.API.Get(ctx, cardSigninPath(id), &answer); err != nil {
+		return nil, err
+	}
+	if answer.Reason != "" {
+		return nil, errors.New(answer.Reason)
+	}
+	return answer.Cookies, nil
+}
+
+func (r *Remote) SaveCardCookies(ctx context.Context, id string, cookies []CardCookie) error {
+	if cookies == nil {
+		cookies = []CardCookie{}
+	}
+	var answer struct {
+		Reason string `json:"reason"`
+	}
+	if err := r.API.Do(ctx, http.MethodPost, cardSigninPath(id), map[string]any{"cookies": cookies}, &answer); err != nil {
+		return err
+	}
+	if answer.Reason != "" {
+		return errors.New(answer.Reason)
 	}
 	return nil
 }

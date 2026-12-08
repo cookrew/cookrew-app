@@ -601,7 +601,13 @@ describe('a device that could never attach', () => {
     const theirs = await claim()
     const held = { ...device('phone', 'iPhone'), id: theirs.deviceId }
     const res = await call('POST', '/v2/sessions', { username: mine.username, password: PASSWORD, device: held })
-    expect(res.status).toBe(400)
+    // Still refused. This file's devices all share one key, so this IS their device by its key, and
+    // the refusal says so (signin-ux 12-08); an id carried with a different key stays bad_device.
+    expect(res.status).toBe(409)
+    expect((await bodyOf<{ error: string }>(res)).error).toBe('device_elsewhere')
+    const spoofed = { ...held, jwk: { kty: 'OKP', crv: 'Ed25519', x: 'YmFyZm9vYmFyZm9vYmFyZm9vYmFyZm9vYmFyZm9vYWE' } }
+    const copied = await call('POST', '/v2/sessions', { username: mine.username, password: PASSWORD, device: spoofed })
+    expect(copied.status).toBe(400)
   })
 })
 
@@ -1044,10 +1050,13 @@ describe('the approving device must type the number the asking device shows', ()
     expect(third.status).toBe(400)
     expect((await bodyOf<{ error: string; triesLeft: number }>(third)).triesLeft).toBe(0)
 
-    // Gone, not merely refused: the waiting browser is told to start again.
+    // Gone, not merely refused: the waiting browser is told to start again, and WHY
+    // (signin-ux 12-08: it used to read as a time-out). Said once, then gone.
     const after = await call('GET', `/v2/sessions/${step.pending}`)
     expect(after.status).toBe(410)
-    expect((await bodyOf<{ error: string }>(after)).error).toBe('expired')
+    expect((await bodyOf<{ error: string }>(after)).error).toBe('match_failed')
+    const again = await call('GET', `/v2/sessions/${step.pending}`)
+    expect((await bodyOf<{ error: string }>(again)).error).toBe('expired')
     // And the right number cannot revive it.
     expect((await approve(owner, approval, step.match)).status).toBe(404)
   })

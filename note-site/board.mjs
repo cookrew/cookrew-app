@@ -10,7 +10,9 @@
 
 export const KINDS = ['coordinator', 'orchestrator', 'executor']
 export const LANES = ['test', 'release']
-export const VERBS = ['claim', 'release', 'edit', 'done', 'sub', 'assign', 'follow', 'reopen', 'wait', 'resume']
+export const VERBS = ['claim', 'release', 'edit', 'done', 'sub', 'assign', 'follow', 'reopen', 'wait', 'resume', 'review', 'accept']
+/** How many artifacts a line keeps (the newest). */
+export const MAX_ARTIFACTS = 6
 const MAX_TEXT = 160
 const MAX_LINES = 500
 const MAX_LOG = 80
@@ -120,7 +122,7 @@ function lineOp(doc, who, id, rest) {
     case 'resume':
       if (!holds) return { result: notHeld }
       if (line.status === 'doing') return { result: ok(`${who} is already back on ${id}`, id) }
-      if (line.status !== 'waiting') return { result: no(409, `${id} is not waiting`, id) }
+      if (line.status !== 'waiting' && line.status !== 'review') return { result: no(409, `${id} is not waiting`, id) }
       return { patch: { lines: withLine(doc.lines, id, { status: 'doing', note: null }) }, result: ok(`${who} is back on ${id}`, id) }
     case 'done': {
       // A retried done is the same done; a result it did not carry can still land.
@@ -132,6 +134,27 @@ function lineOp(doc, who, id, rest) {
       const open = children.filter((c) => c.status !== 'done')
       if (open.length) return { result: no(409, `${id} has ${open.length} open: ${open.map((c) => c.id).join(', ')}`, id) }
       return { patch: { lines: withLine(doc.lines, id, { status: 'done', claim: null, doneBy: who, result: arg || null, note: null }) }, result: ok(`${who} finished ${id}`, id) }
+    }
+    // FOR REVIEW (owner 12-08: 「agent做完并没有让他闭环，或者交给人/agent去处理」): the holder's
+    // turn ended and what it did waits for someone to look. The person, or a
+    // coordinator, accepts it (done, in the holder's name) or reopens it (back to
+    // the holder, with why); the holder's next turn takes it back (resume).
+    case 'review': {
+      if (!holds) return { result: notHeld }
+      if (line.status === 'done') return { result: no(409, `${id} is done`, id) }
+      const result = arg || line.result
+      if (line.status === 'review' && result === line.result) return { result: ok(`${id} is already for review`, id) }
+      return { patch: { lines: withLine(doc.lines, id, { status: 'review', result: result || null, note: null }) }, result: ok(`${who} put ${id} up for review`, id) }
+    }
+    case 'accept': {
+      if (line.status === 'done') return { result: ok(`${id} is already done`, id) }
+      if (line.status !== 'review') return { result: no(409, `${id} is not for review`, id) }
+      const open = children.filter((c) => c.status !== 'done')
+      if (open.length) return { result: no(409, `${id} has ${open.length} open: ${open.map((c) => c.id).join(', ')}`, id) }
+      return {
+        patch: { lines: withLine(doc.lines, id, { status: 'done', claim: null, doneBy: line.claim ?? who, result: arg || line.result || null, note: `accepted by ${who}` }) },
+        result: ok(`${who} accepted ${id}`, id)
+      }
     }
     case 'sub': {
       if (!holds) return { result: notHeld }
@@ -162,6 +185,10 @@ function lineOp(doc, who, id, rest) {
       return { patch: { lines: [...doc.lines, made.line], next: made.next }, result: ok(`${who} put ${id} in the ${lane} lane as ${made.line.id}`, made.line.id) }
     }
     case 'reopen': {
+      if (line.status === 'review') {
+        if (!arg) return { result: no(400, 'reopen takes the reason', id) }
+        return { patch: { lines: withLine(doc.lines, id, { status: 'doing', result: null, note: `reopened by ${who}: ${arg}` }) }, result: ok(`${who} sent ${id} back to ${line.claim ?? 'anyone'}`, id) }
+      }
       const mayReopen = (kind === 'coordinator' && line.lane === 'work') || (parent && parent.claim === who)
       if (!mayReopen) return { result: no(403, 'a coordinator, or the holder of its parent, reopens a line', id) }
       if (line.status !== 'done') return { result: no(409, `${id} is not done`, id) }
@@ -195,5 +222,29 @@ export function applyOp(doc, op, now) {
     : input === 'new' ? add(doc, name, rest, via)
     : /^L\d{1,5}$/.test(input) ? lineOp(doc, name, input, rest)
     : { result: no(400, 'input must be join, new or a line id') }
-  return { doc: record(doc, name, step.result, now, step.patch ?? {}, via), result: step.result }
+  // What the agent made in its turn (src/main/board-turns.ts), shown in the line's result.
+  const made = via === 'cookrew' && step.result.ok && step.result.line ? artifactsOf(op?.artifacts) : []
+  let patch = step.patch ?? {}
+  if (made.length) {
+    const lines = patch.lines ?? doc.lines
+    patch = { ...patch, lines: lines.map((l) => (l.id === step.result.line ? { ...l, artifacts: mergeArtifacts(l.artifacts, made) } : l)) }
+  }
+  return { doc: record(doc, name, step.result, now, patch, via), result: step.result }
+}
+
+/** A line's artifacts as the app sends them: cards, by id, with a name and, for a page or a file, its address. */
+export function artifactsOf(value) {
+  if (!Array.isArray(value)) return []
+  const out = []
+  for (const a of value.slice(0, MAX_ARTIFACTS)) {
+    if (!a || typeof a.id !== 'string' || !/^[\w-]{1,64}$/.test(a.id) || (a.kind !== 'browser' && a.kind !== 'note') || typeof a.name !== 'string') continue
+    const url = typeof a.url === 'string' && /^(https?|file):\/\//.test(a.url) && a.url.length <= 2000 ? a.url : null
+    out.push({ id: a.id, kind: a.kind, name: oneLine(a.name).slice(0, 60) || a.kind, url })
+  }
+  return out
+}
+
+function mergeArtifacts(had, made) {
+  const ids = new Set(made.map((a) => a.id))
+  return [...made, ...(Array.isArray(had) ? had : []).filter((a) => !ids.has(a.id))].slice(0, MAX_ARTIFACTS)
 }

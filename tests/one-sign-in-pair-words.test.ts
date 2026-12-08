@@ -43,7 +43,7 @@ describe('the pairing messages', () => {
   })
 
   it('the console’s sealed-only sentences that ask for a pairing say New device → A phone', () => {
-    for (const sentence of [SEALED_ONLY_COPY.noCode, SEALED_ONLY_COPY.codeReplaced, SEALED_ONLY_COPY.unknown, PATH_BADGE_COPY.sealedOnly]) {
+    for (const sentence of [SEALED_ONLY_COPY.noCode, SEALED_ONLY_COPY.codeReplaced, SEALED_ONLY_COPY.codeUnverified, SEALED_ONLY_COPY.unknown, PATH_BADGE_COPY.sealedOnly]) {
       expect(sentence).toContain('New device → A phone')
     }
   })
@@ -51,11 +51,13 @@ describe('the pairing messages', () => {
   it('a message that asks for a pairing comes with the page to do it on; any other does not', () => {
     expect(needsPairing(SEALED_ONLY_COPY.noCode)).toBe(true)
     expect(needsPairing(SEALED_ONLY_COPY.codeReplaced)).toBe(true)
+    expect(needsPairing(SEALED_ONLY_COPY.codeUnverified)).toBe(true)
     expect(needsPairing(SEALED_ONLY_COPY.unknown)).toBe(true)
+    expect(needsPairing(SEALED_ONLY_COPY.unopened)).toBe(false)
     expect(needsPairing('Studio Mac is not answering.')).toBe(false)
     const html = renderToStaticMarkup(createElement(PairAction, { message: SEALED_ONLY_COPY.noCode }))
     expect(html).toContain('href="/pair"')
-    expect(html).toContain('Pair this browser')
+    expect(html).toContain('Pair this device')
     expect(renderToStaticMarkup(createElement(PairAction, { message: 'Studio Mac is not answering.' }))).toBe('')
   })
 

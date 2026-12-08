@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"encoding/json"
-	"strconv"
 	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/source"
@@ -300,22 +299,7 @@ func (s *Store) takeClipboardPictures(svc ui.Services, to string) bool {
 	if len(images) == 0 {
 		return false
 	}
-	stamp := strconv.FormatInt(time.Now().UnixMilli(), 10)
-	s.attachInto(to, func(ctx context.Context, pr source.Prompting) ([]string, error) {
-		var paths []string
-		for i, b := range images {
-			st := stamp
-			if len(images) > 1 {
-				st += "-" + strconv.Itoa(i+1)
-			}
-			p, err := pr.SaveAttachment(ctx, imageAttachmentName("image/png", st), b)
-			if err != nil {
-				return paths, err
-			}
-			paths = append(paths, p)
-		}
-		return paths, nil
-	})
+	s.attachPictures(to, images)
 	return true
 }
 

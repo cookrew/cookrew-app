@@ -1,4 +1,4 @@
-//go:build darwin && cgo
+//go:build darwin && !ios && cgo
 
 // Package webclick presses a point of one of this app's own WKWebViews with a
 // real AppKit mouse event, which the page sees as trusted (isTrusted), unlike

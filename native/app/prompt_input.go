@@ -45,6 +45,7 @@ func (s *Store) promptInput(c *ui.Context, k Ink, to, name string, row whoRow, m
 		in.MinWidth(60).Padding(0, 4, 0, 6) // global-prompt.css · max-width 700: 0 4 0 6, 60 at least
 	}
 	s.takeSuggestion(in, rows)
+	s.takeDroppedWords(in, to)
 	in.OnPaste(func(string) bool { return s.takeClipboardPictures(svc, to) })
 	draft := *d
 	in.OnTextKey(func(tk ui.TextKey) bool {

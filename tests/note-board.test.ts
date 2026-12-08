@@ -197,3 +197,50 @@ describe('a child comes back', () => {
     expect(line(doc, 'L2')).toMatchObject({ status: 'doing', claim: 'Remy', note: 'reopened by Quinn: boundary bug' })
   })
 })
+
+// Owner 12-08: 「agent做完并没有让他闭环，或者交给人/agent去处理」, and 「artifacts可以放到results里面」.
+describe('for review', async () => {
+  const { applyOp: apply, emptyDoc: empty, MAX_ARTIFACTS } = await import('../note-site/board.mjs')
+  const run = (steps: [string, string, { via?: 'cookrew'; artifacts?: unknown }?][]) => {
+    let doc = empty()
+    const results = steps.map(([input, value, extra]) => {
+      const out = apply(doc, { input, value, ...(extra ?? {}) }, 1)
+      doc = out.doc
+      return out.result
+    })
+    return { doc, results }
+  }
+
+  it('the holder puts its line up for review; the person accepts it, done in the holder\'s name', () => {
+    const { doc, results } = run([['new', 'Atlas: fix login'], ['L1', 'Atlas: review fixed and tested'], ['L1', 'You: accept']])
+    expect(results.every((r) => r.ok)).toBe(true)
+    expect(doc.lines[0]).toMatchObject({ status: 'done', doneBy: 'Atlas', result: 'fixed and tested', claim: null })
+  })
+
+  it('only its holder puts it up; a line not for review is not accepted', () => {
+    const { results } = run([['new', 'Atlas: fix login'], ['L1', 'Finch: review mine'], ['L1', 'You: accept']])
+    expect(results.map((r) => r.code)).toEqual([200, 403, 409])
+  })
+
+  it('reopen takes a reason and gives it back to its holder; resume takes it back too', () => {
+    const { doc, results } = run([['new', 'Atlas: fix login'], ['L1', 'Atlas: review done'], ['L1', 'You: reopen'], ['L1', 'You: reopen needs a test'], ['L1', 'Atlas: review with test'], ['L1', 'Atlas: resume']])
+    expect(results.map((r) => r.code)).toEqual([200, 200, 400, 200, 200, 200])
+    expect(doc.lines[0]).toMatchObject({ status: 'doing', claim: 'Atlas' })
+  })
+
+  it('keeps the cards the app says the turn made, valid ones only, the newest first', () => {
+    const card = (id: string) => ({ id, kind: 'browser', name: `Card ${id}`, url: `https://x.test/${id}` })
+    const { doc } = run([
+      ['new', 'Atlas: ship'],
+      ['L1', 'Atlas: review one', { via: 'cookrew', artifacts: [card('a'), { id: 'b', kind: 'note', name: 'Plan', url: 'javascript:alert(1)' }, { id: 'bad id', kind: 'browser', name: 'x' }] }],
+      ['L1', 'Atlas: review two', { artifacts: [card('ignored')] }],
+      ['L1', 'Atlas: review three', { via: 'cookrew', artifacts: Array.from({ length: 9 }, (_, i) => card(`n${i}`)) }]
+    ])
+    const arts = doc.lines[0].artifacts as { id: string; url: string | null }[]
+    expect(arts).toHaveLength(MAX_ARTIFACTS)
+    expect(arts[0].id).toBe('n0')
+    expect(arts.some((a) => a.id === 'ignored')).toBe(false)
+    const { doc: first } = run([['new', 'Atlas: ship'], ['L1', 'Atlas: review one', { via: 'cookrew', artifacts: [card('a'), { id: 'b', kind: 'note', name: 'Plan', url: 'javascript:alert(1)' }, { id: 'bad id', kind: 'browser', name: 'x' }] }]])
+    expect(first.lines[0].artifacts).toEqual([{ id: 'a', kind: 'browser', name: 'Card a', url: 'https://x.test/a' }, { id: 'b', kind: 'note', name: 'Plan', url: null }])
+  })
+})

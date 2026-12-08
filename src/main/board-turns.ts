@@ -9,8 +9,11 @@
 //   and scrubbed, is added and held in the agent's name;
 // - the agent waits on the owner: its line is marked waiting, and back to
 //   doing when the turn goes on;
-// - the turn ends: a line Cookrew added is done, with the reply's first line as
-//   its result; a line the agent added is left to the agent.
+// - the turn ends: every line the agent still holds goes FOR REVIEW, with the
+//   reply's first line as its result and the cards it made in the turn (owner
+//   12-08: 「agent做完并没有让他闭环，或者交给人/agent去处理」: a line the agent added
+//   used to be left to it, and stayed in progress for days). The person or a
+//   coordinator accepts it or reopens it; the agent's next turn takes it back.
 //
 // A turn shorter than CLAIM_DELAY_MS leaves nothing. A card known only by
 // detection (no terminal attached) counts too, its ends and waits once they
@@ -72,6 +75,14 @@ export interface BoardLineView {
   readonly via?: string | null
 }
 
+/** A card the agent made in its turn, as the line's result shows it (note-site/board.mjs · artifactsOf). */
+export interface BoardArtifact {
+  readonly id: string
+  readonly kind: 'browser' | 'note'
+  readonly name: string
+  readonly url: string | null
+}
+
 export interface BoardOpResult {
   readonly ok: boolean
   readonly msg: string
@@ -82,7 +93,9 @@ export interface BoardTurnsDeps {
   /** The card's board document and its name there; null when the board is off or the card is no agent. */
   cardOf(terminalId: string): { readonly url: string; readonly name: string } | null
   /** One command, as the page's inputs take it (note-site/board.mjs · applyOp). */
-  post(url: string, op: { input: string; value: string; via: 'cookrew' }): Promise<BoardOpResult>
+  post(url: string, op: { input: string; value: string; via: 'cookrew'; artifacts?: readonly BoardArtifact[] }): Promise<BoardOpResult>
+  /** The browser and note cards wired to the agent now. */
+  artifactsOf?(terminalId: string): readonly BoardArtifact[]
   lines(url: string): Promise<readonly BoardLineView[]>
   setTimer(fn: () => void, ms: number): unknown
   clearTimer(handle: unknown): void
@@ -105,6 +118,11 @@ interface Turn {
   /** What the turn ended on, kept for a line still being added when it ended. */
   reply: string | null
   finished: boolean
+  terminalId: string
+  /** Its line is being looked up or added: the end waits for that, then finishes. */
+  claiming: boolean
+  /** The cards wired to the agent when the turn began: the others are what it made. */
+  hadCards: ReadonlySet<string>
 }
 
 /** One line per turn, per card, on the workspace's board. */
@@ -187,15 +205,33 @@ export class BoardTurns {
       timer: null,
       ended: false,
       reply: null,
-      finished: false
+      finished: false,
+      terminalId: a.terminalId,
+      claiming: false,
+      hadCards: new Set((this.deps.artifactsOf?.(a.terminalId) ?? []).map((c) => c.id))
     }
     turn.timer = this.deps.setTimer(() => void this.claim(turn), CLAIM_DELAY_MS)
     this.turns.set(a.terminalId, turn)
+    // Working again with nothing in progress: its newest line up for review comes back to it.
+    void this.takeBack(turn)
+  }
+
+  /** Its newest line for review back in progress, unless it already works on one (older ones wait for the person). */
+  private async takeBack(turn: Turn): Promise<void> {
+    try {
+      const mine = (await this.deps.lines(turn.url)).filter((l) => l.claim === turn.name)
+      if (mine.some((l) => l.status === 'doing' || l.status === 'waiting')) return
+      const newest = mine.filter((l) => l.status === 'review').sort((a, b) => Number(b.id.slice(1)) - Number(a.id.slice(1)))[0]
+      if (newest) await this.opOn(turn, newest.id, 'resume')
+    } catch (error) {
+      this.say(`board unreachable for ${turn.name}: ${error instanceof Error ? error.message : String(error)}`)
+    }
   }
 
   private async claim(turn: Turn): Promise<void> {
     turn.timer = null
     if (turn.ended) return
+    turn.claiming = true
     try {
       const lines = await this.deps.lines(turn.url)
       const mine = lines.find((l) => l.claim === turn.name && l.status !== 'done' && l.lane === 'work')
@@ -209,10 +245,12 @@ export class BoardTurns {
         turn.line = made.line
         turn.own = true
       }
-      if (turn.ended) return this.finish(turn)
-      if (turn.waiting) await this.mark(turn, true)
+      if (!turn.ended && turn.waiting) await this.mark(turn, true)
     } catch (error) {
       this.say(`board unreachable for ${turn.name}: ${error instanceof Error ? error.message : String(error)}`)
+    } finally {
+      turn.claiming = false
+      if (turn.ended) await this.finish(turn)
     }
   }
 
@@ -237,40 +275,38 @@ export class BoardTurns {
     turn.ended = true
     turn.reply = reply
     if (turn.timer !== null) {
+      // Ended before its line was claimed: nothing is added, but what it holds still goes for review.
       this.deps.clearTimer(turn.timer)
       turn.timer = null
-      return
     }
-    void this.finish(turn)
+    if (!turn.claiming) void this.finish(turn)
   }
 
-  /** Once per turn, when it has ended and its line is known. */
+  /**
+   * Once per turn, when it has ended: every line the agent still holds goes for
+   * review, with the reply and the cards it made. A line it finished is left done.
+   */
   private async finish(turn: Turn): Promise<void> {
-    if (!turn.line || turn.finished) return
+    if (turn.finished) return
     turn.finished = true
-    if (turn.own && (await this.stillOurs(turn))) {
-      const result = boardLine(turn.reply, 100)
-      await this.op(turn, result ? `done ${result}` : 'done')
-    } else if (turn.marked) {
-      await this.op(turn, 'resume')
-    }
-  }
-
-  /** Whether the line is still Cookrew's: the agent may have taken it over with its own words. */
-  private async stillOurs(turn: Turn): Promise<boolean> {
+    const result = boardLine(turn.reply, 100)
+    const made = (this.deps.artifactsOf?.(turn.terminalId) ?? []).filter((c) => !turn.hadCards.has(c.id))
     try {
-      const line = (await this.deps.lines(turn.url)).find((l) => l.id === turn.line)
-      return line !== undefined && line.via === 'cookrew'
-    } catch {
-      return true
+      const held = (await this.deps.lines(turn.url)).filter((l) => l.claim === turn.name && (l.status === 'doing' || l.status === 'waiting'))
+      for (const line of held) await this.opOn(turn, line.id, result ? `review ${result}` : 'review', made)
+    } catch (error) {
+      this.say(`board unreachable for ${turn.name}: ${error instanceof Error ? error.message : String(error)}`)
     }
   }
 
   private async op(turn: Turn, command: string): Promise<boolean> {
-    if (!turn.line) return false
+    return turn.line ? this.opOn(turn, turn.line, command) : false
+  }
+
+  private async opOn(turn: Turn, line: string, command: string, artifacts: readonly BoardArtifact[] = []): Promise<boolean> {
     try {
-      const r = await this.deps.post(turn.url, { input: turn.line, value: `${turn.name}: ${command}`, via: 'cookrew' })
-      if (!r.ok) this.say(`${turn.name} ${turn.line} ${command.split(' ')[0]}: ${r.msg}`)
+      const r = await this.deps.post(turn.url, { input: line, value: `${turn.name}: ${command}`, via: 'cookrew', ...(artifacts.length ? { artifacts } : {}) })
+      if (!r.ok) this.say(`${turn.name} ${line} ${command.split(' ')[0]}: ${r.msg}`)
       return r.ok
     } catch (error) {
       this.say(`board unreachable for ${turn.name}: ${error instanceof Error ? error.message : String(error)}`)

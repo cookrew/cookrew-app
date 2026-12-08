@@ -22,7 +22,6 @@ type shellState struct {
 	// notify is on, off or not decided (nil); notifyKnown says whether the source has the switch at all.
 	notify      *bool
 	notifyKnown bool
-	sealed      *bool
 	// sounds and light are this device's own (chime-sound.ts, fold-light.ts: localStorage there).
 	soundsOff bool
 	// titleMode is the transcript's titles: "" or "conclusion", or "precise" (p2_full_more.go).
@@ -139,13 +138,6 @@ func (s *Store) runShell(ctx context.Context) {
 		ask(func(c context.Context) {
 			if on, err := n.NotificationsOn(c); err == nil {
 				s.update(func() { s.shell.notify, s.shell.notifyKnown = on, true })
-			}
-		})
-	}
-	if so, ok := src.(source.SealedOnly); ok {
-		ask(func(c context.Context) {
-			if on, err := so.SealedOnly(c); err == nil {
-				s.update(func() { s.shell.sealed = &on })
 			}
 		})
 	}

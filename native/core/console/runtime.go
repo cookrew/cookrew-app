@@ -427,7 +427,31 @@ func (r *Runtime) Boot(ctx context.Context) {
 	first := r.d.Router.Get()
 	r.d.Session.Boot(ctx)
 	if first.Kind == "auth-complete" {
-		done := r.d.Session.Complete(ctx, BackOf(first))
+		r.complete(ctx, first)
+	}
+	r.boot()
+}
+
+// Collect takes a sign-in the phone's browser answered for this app, and goes where
+// it was going. Waiting says to ask again; false once it is done, over, or none.
+func (r *Runtime) Collect(ctx context.Context) (waiting bool) {
+	got := r.d.Session.Collect(ctx)
+	if got.Waiting || got.None {
+		return got.Waiting
+	}
+	r.land(ctx, got.CompleteResult)
+	r.evaluate()
+	return false
+}
+
+// complete spends the code that came back and goes where the sign-in was going.
+func (r *Runtime) complete(ctx context.Context, first Route) {
+	r.land(ctx, r.d.Session.Complete(ctx, BackOf(first)))
+}
+
+// land is a finished round trip: its pass taken, its word said, and its page shown.
+func (r *Runtime) land(ctx context.Context, done CompleteResult) {
+	{
 		if done.OK && done.Grant != nil {
 			r.d.Gate.Took(ctx, *done.Grant)
 		}
@@ -447,6 +471,10 @@ func (r *Runtime) Boot(ctx context.Context) {
 		}
 		r.d.Router.Go(ParseRoute(path, search))
 	}
+}
+
+// boot is Boot's rest: listening, and the first decision.
+func (r *Runtime) boot() {
 	r.mu.Lock()
 	r.booted = true
 	fns := make([]func(), 0, len(r.listeners))

@@ -189,8 +189,9 @@
   /** Where a link opens: Chrome on Android, Safari on an iPhone, else wherever the person pastes it. */
   function opener(url) {
     const ua = navigator.userAgent || ''
-    // The Cookrew phone app's web view (mobile/, CookrewPhone/ in its user agent) loads no intent: or
-    // x-safari- link: it opens this https link itself, in the phone's browser (mobile/handover.go).
+    // A web view marked CookrewPhone/ in its user agent (the retired phone shell's) loads no intent: or
+    // x-safari- link: it was to open this https link itself, in the phone's browser. The native app
+    // runs this whole page in the phone's browser and never meets this.
     if (/CookrewPhone\//.test(ua)) return { name: 'your browser', href: url }
     if (/Android/.test(ua)) return { name: 'Chrome', href: `intent://${url.replace(/^https:\/\//, '')}#Intent;scheme=https;package=com.android.chrome;end` }
     if (/iPhone|iPad/.test(ua)) return { name: 'Safari', href: `x-safari-${url}` }
@@ -215,12 +216,12 @@
     , 'copy')
     const wait = h('p', { class: 'wait' }, app ? `Waiting for your passkey in ${app.name}…` : 'Waiting for your passkey…')
     const live = ui.screen([
-      ...ui.head('One more step', app ? `Use your passkey in ${app.name}.` : 'Use your passkey in another browser.', app ? `${app.name} opens. Touch your passkey there, then come back: this page finishes signing you in by itself.` : 'Open this link in a browser that has your passkey, touch it there, then come back: this page finishes by itself.'),
+      ...ui.head('One more step', app ? `Use your passkey in ${app.name}.` : 'Use your passkey in another browser.', app ? `${cap(app.name)} opens. Touch your passkey there, then come back: this page finishes signing you in by itself.` : 'Open this link in a browser that has your passkey, touch it there, then come back: this page finishes by itself.'),
       app ? ui.button(`Open ${app.name}`, 'primary', open, 'key') : null,
       copy,
       wait,
       said,
-      ui.links(ui.link('Try another way', () => ui.ladder(step)), ui.notNow())
+      ui.links(ui.link('Try another way', () => ui.ladder(step, undefined, true)), ui.notNow('Cancel sign-in'))
     ])
     // A reload here must not lose the hand-over: the link and the sign-in it belongs to are kept for this tab.
     try {
@@ -242,6 +243,8 @@
     return undefined
   }
 
+  /** A name at the start of a sentence: "your browser" → "Your browser" (QA 12-08). */
+  const cap = (text) => text.charAt(0).toUpperCase() + text.slice(1)
   const WAIT_KEY = 'cookrew-auth-elsewhere'
   const clearWait = () => {
     try {
@@ -298,7 +301,16 @@
     history.replaceState(null, '', '/continue')
     const { said, say } = ui.sayer()
     const done = (o) => {
-      ui.screen([ui.badge('check'), ...ui.head(null, 'Done. Go back.', `Return to the browser you were signing in on${o.device ? ` (${o.device})` : ''}: it finishes signing @${o.username} in by itself. You can close this tab.`)])
+      // The sign-in waits in the Cookrew phone app: one tap back to it (QA 12-08); it finishes there by itself.
+      if (o.app) {
+        return ui.screen([
+          ui.badge('check'),
+          ...ui.head(null, 'You’re signed in on Cookrew.', `Your passkey confirmed it. Go back to the Cookrew app: it finishes signing @${o.username} in by itself.`),
+          h('a', { class: 'btn primary', href: 'cookrew-phone://oauth' }, 'Return to the Cookrew app'),
+          h('p', { class: 'note' }, 'You can close this tab.')
+        ])
+      }
+      ui.screen([ui.badge('check'), ...ui.head(null, 'Done. Go back.', `Go back to where you were signing in${o.device ? ` (“${o.device}”)` : ''}: it finishes signing @${o.username} in by itself. You can close this tab.`)])
       setTimeout(() => window.close(), 1500)
     }
     const gone = () =>
@@ -334,6 +346,8 @@
     }
     function use(credentialOptions) {
       again.hidden = true
+      // Said at once: the browser's passkey sheet can take a moment, and a tap that shows nothing gets tapped again.
+      say('Waiting for your passkey…', true)
       return (async () => {
         const used = await usePasskey(credentialOptions)
         if (used.error) {
@@ -415,17 +429,24 @@
       if (digits !== code.input.value) code.input.value = digits
       if (digits.length === 6) submit()
     })
-    const copy = ui.button('Copy key', '', () =>
+    // A link beside the key, not a full-width button under it: the key is the thing, copying it is a convenience.
+    const copy = ui.link('Copy', () =>
       navigator.clipboard.writeText(started.secret).then(() => say('Key copied.', true), () => say(started.secret, true))
-    , 'copy')
+    )
     const back = () => ui.setupChoose(step, started)
+    const key = h('p', { class: 'note' }, 'Can’t scan? Enter this key: ', h('code', { class: 'mono' }, grouped(started.secret)), ' ', copy)
+    const qr = started.rows.length > 0 ? qrPicture(started.rows) : null
+    // On a phone the app is on this device: one tap hands it the secret. On a computer nothing opens an
+    // otpauth: link, so the QR leads, as Google, GitHub and Microsoft do it (QA 12-08).
+    const phone = window.cookrewAuthKit.inApp() || /Android|iPhone|iPad|Mobile/.test(navigator.userAgent || '')
     ui.screen([
-      ...head('One more step', 'Add it to your authenticator app.', 'Then type the six digits it shows.'),
-      started.otpauth ? ui.button('Open the authenticator app', 'primary', () => location.assign(started.otpauth), 'code') : null,
-      h('p', { class: 'note' }, 'Or scan this with another device ', started.rows.length > 0 ? qrPicture(started.rows) : null),
+      ...head('One more step', 'Add it to your authenticator app.', phone ? 'Then type the six digits it shows.' : 'Scan this QR code with your authenticator app (Google Authenticator or the like), then type the six digits it shows.'),
+      phone && started.otpauth ? ui.button('Open the authenticator app', 'primary', () => location.assign(started.otpauth), 'code') : null,
+      phone ? h('p', { class: 'note' }, 'Authenticator on another device? Scan this there ', qr) : qr,
+      phone ? null : key,
       form([code.row, send, said2], submit),
-      h('p', { class: 'note' }, 'No camera? Type this key: ', h('code', { class: 'mono' }, grouped(started.secret)), ' ', copy),
-      links(link('Use another way', back), notNow())
+      phone ? key : null,
+      links(link('Back', back), ui.remindLater(step, say2))
     ])
     return undefined
   }

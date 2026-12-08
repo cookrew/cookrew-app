@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"image"
 	"slices"
 	"sync"
 	"testing"
@@ -18,11 +17,16 @@ var p7Strays = []source.StrayPane{
 	{Session: "tmux-old-2"},
 }
 
-func TestP7ParityBoardStrays(t *testing.T) {
+// The Board keeps its strays alert (End stops a process, which no web page may do):
+// shown at rest, though the Board is otherwise only its search (owner 12-08).
+func TestTheBoardKeepsItsStraysAlert(t *testing.T) {
 	s := p7Board(t)
 	s.board.strays = slices.Clone(p7Strays)
-	p7Shot(t, "board-strays", s, p7Pop, 4.5, .06)
-	p7Shot(t, "board-strays", s, image.Rect(621, 101, 1155, 212), 4.5, .06) // the section alone
+	tt := ui.NewTester(s.View, 1180, 760)
+	tt.Frame()
+	if !tt.HasText("Scout") || !tt.HasText(boardSearchHint) {
+		t.Fatalf("strays: %q", tt.Texts())
+	}
 }
 
 // p7StraySource answers the stray list and ends a pane at once.

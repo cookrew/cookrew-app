@@ -27,7 +27,8 @@ import (
 //     where the web view lays it out (onNativePage).
 
 // NativePages shows browser cards in the system's web view. The desktop app
-// sets Store.Native; the console and the phone have none.
+// sets Store.Native, and so does the phone for the machine it reaches
+// (native_pages_phone.go); the console in a browser has none.
 type NativePages interface {
 	// Show draws card's page w×h in its web view, as rounded as radius, with
 	// over painted on top, and says true whenever something was drawn. A card
@@ -51,6 +52,19 @@ type NativePages interface {
 	// Held is the cards whose web view is loaded now, each with the address
 	// it is on: where agents act while that is still the card's.
 	Held() []NativeHold
+}
+
+// NativeShows is NativePages that show only some pages: a phone's web view
+// cannot open a file of the Mac, nor (yet) the Mac's own loopback.
+type NativeShows interface{ Shows(url string) bool }
+
+// nativeShows is whether the store's web view shows url; else the cast does.
+func (s *Store) nativeShows(url string) bool {
+	if !nativeURL(url) {
+		return false
+	}
+	f, ok := s.Native.(NativeShows)
+	return !ok || f.Shows(url)
 }
 
 // NativeHold is a card whose web view is loaded, at the card's address URL.
@@ -108,7 +122,7 @@ func (s *Store) nativeFor(v *castView) func(c *ui.Context, k Ink, w, h float32) 
 			return false
 		}
 		tab := activeBrowserTab(*card)
-		if v.tab != "" && v.tab != tab.ID || !nativeURL(tab.URL) {
+		if v.tab != "" && v.tab != tab.ID || !s.nativeShows(tab.URL) {
 			return false
 		}
 		nc := s.nativeCardOf(card.ID, tab, cookies)
@@ -151,7 +165,7 @@ func (s *Store) railNative(c *ui.Context, k Ink, card *Card, w, h float32) bool 
 		return false
 	}
 	tab := activeBrowserTab(*card)
-	if !nativeURL(tab.URL) {
+	if !s.nativeShows(tab.URL) {
 		return false
 	}
 	return s.showNative(c, k, s.nativeCardOf(card.ID, tab, cookies), w, h, s.nativeHeld)
@@ -199,6 +213,9 @@ func nativeKey(cur agentCursor) string {
 // drawNativeCursors draws a card's cursors over its web view, w×h: each on a
 // named row where the web view lays that row out.
 func (s *Store) drawNativeCursors(c *ui.Context, card string, w, h float32) {
+	if s.cursorsOwnedByPage(card) {
+		return
+	}
 	list := s.cursorsOn(card, c.Now())
 	if len(list) == 0 {
 		return

@@ -366,7 +366,9 @@ async function openRequest(ctx: V2Context): Promise<void> {
     ended: isEndedWhy(body.ended) ? body.ended : null,
     opener,
     act: parsed.act,
-    address: asking(ctx)
+    address: asking(ctx),
+    // Only the console on a phone may collect its own sign-in (the native phone app); everyone else keeps its way back.
+    collect: body.collect === true && client === 'console' && deviceShape(parsed.device)?.kind === 'phone'
   })
   if (opened === 'invalid') {
     refuse(response, 400, 'bad_device')
@@ -671,6 +673,7 @@ export function summaryOf(v2: V2Identity, request: AuthRequest): AuthRequestSumm
     expiresAt: request.expiresAt,
     providers: [...v2.oauth.providers.values()].map((p) => ({ id: p.id, label: PROVIDER_LABEL[p.id] })),
     stage: request.stage,
+    ...(request.collect ? { collect: true } : {}),
     enrol: enrolmentOf(v2, request),
     step: stepOf(v2, request),
     grant: grantWaysOf({ v2 }, request),

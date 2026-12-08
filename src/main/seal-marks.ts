@@ -15,8 +15,9 @@ import { isPhonePairPath } from '../shared/phone-pair'
  * from, so a relay that lies can name another device or none. The per-device
  * mark therefore stops a correct client's own mistakes and an honest relay
  * carrying a stolen token in that device's name; it does NOT stop a relay
- * that lies. Only `sealedOnly` does, and it is off by default because it also
- * shuts out every phone, console and desktop not on v2 yet.
+ * that lies. Only `sealedOnly` does, and the Mac turns it on at start and keeps
+ * it on (owner 2026-12-08: sealed is the product, plain over the relay is not
+ * supported). Off stays possible here only for tests of the per-device marks.
  *
  * A new connect code clears the marks: a device holding the old code can no
  * longer open a session, and must be able to reach the page that pairs it. A mark

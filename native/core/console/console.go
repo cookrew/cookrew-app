@@ -25,6 +25,8 @@ type Platform struct {
 	Now    func() time.Time
 	// RetryEvery shortens the sealed carrier's waits (tests).
 	RetryEvery time.Duration
+	// AppBack: the code comes back by the app's scheme, not to a page (SessionDeps.AppBack).
+	AppBack bool
 }
 
 // Console is the page's parts.
@@ -69,7 +71,7 @@ func New(p Platform) *Console {
 			c.mu.Unlock()
 			return p.Devices.Clear()
 		},
-		Kept: p.Kept, Pending: p.Pending, Navigate: p.Navigate, Now: p.Now,
+		Kept: p.Kept, Pending: p.Pending, Navigate: p.Navigate, Now: p.Now, AppBack: p.AppBack,
 	})
 	signedIn := func() bool { return c.Session.Get().Status == StatusIn }
 	c.Relay = &Relay{APIOrigin: p.Config.APIOrigin, Session: c.Session.Token, Refused: c.Session.Refused, Kept: p.Kept, Client: p.Client, RetryEvery: p.RetryEvery}
@@ -88,12 +90,15 @@ func New(p Platform) *Console {
 		PasswordElsewhere: func(ctx context.Context, returnTo string) StartResult { return c.Session.PassByPassword(ctx, returnTo) },
 	})
 	enter := func(ctx context.Context, id string) Entered {
+		// The code a pairing handed over for this machine is filed before its door is asked (handed-code.ts).
+		LandHandedCode(id, p.Pending, p.Kept)
 		d, err := c.device(ctx)
 		if err != nil {
 			d = nil
 		}
 		// One machine turning the pass away does not take it from the others.
-		return EnterWithGrant(ctx, c.Relay.MachineHTTP(id), d, keepOnRegrant{grants}, id, p.Now())
+		entered := EnterWithGrant(ctx, c.Relay.MachineHTTP(id), d, keepOnRegrant{grants}, id, p.Now())
+		return WithSealReason(entered, HoldsCode(p.Kept, id))
 	}
 	c.Calls = &Calls{Relay: c.Relay, Kept: p.Kept, Enter: enter, SignedIn: signedIn}
 	c.Accounts = &AccountReader{Origin: p.Config.APIOrigin, Session: c.Session.Token, Client: p.Client, Now: p.Now}
@@ -124,6 +129,10 @@ func New(p Platform) *Console {
 			// The seat is taken by the machine's own app once it is entered (device-seat.ts).
 		},
 		ForgetMachines: func() {
+			// Signed out: a code still waiting in this tab is nobody's (handed-code.ts · forgetHandedCode).
+			if p.Pending != nil {
+				p.Pending.Remove(HandedCodeKey)
+			}
 			c.Relay.Forget()
 			c.Calls.Forget()
 			for _, k := range p.Kept.Keys() {
@@ -172,6 +181,7 @@ func (c *Console) openDoor(ctx context.Context, id string, explicit bool) DoorAn
 	if !IsMachineID(id) {
 		return DoorAnswer{Kind: "refused", From: "page", Message: "That is not a machine."}
 	}
+	LandHandedCode(id, c.platform.Pending, c.Kept)
 	if _, ok := c.Kept.Get(TokenKey(id)); ok {
 		return DoorAnswer{Kind: "open"}
 	}
@@ -179,7 +189,7 @@ func (c *Console) openDoor(ctx context.Context, id string, explicit bool) DoorAn
 	if err != nil {
 		d = nil
 	}
-	entered := EnterWithGrant(ctx, c.Relay.MachineHTTP(id), d, keepOnRegrant{KVGrants{c.Kept}}, id, c.platform.Now())
+	entered := WithSealReason(EnterWithGrant(ctx, c.Relay.MachineHTTP(id), d, keepOnRegrant{KVGrants{c.Kept}}, id, c.platform.Now()), HoldsCode(c.Kept, id))
 	switch entered.Kind {
 	case "entered":
 		if c.Session.Get().Status != StatusIn {
@@ -219,6 +229,9 @@ func (c *Console) enterScope(id string) {
 		fn(id)
 	}
 }
+
+// Pending is this tab's storage (a pairing's handed code waits there, handed.go).
+func (c *Console) Pending() KV { return c.platform.Pending }
 
 // MachineToken is the key this browser holds for a machine.
 func (c *Console) MachineToken(id string) string {

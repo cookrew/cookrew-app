@@ -14,7 +14,7 @@ export { needsPairing }
 export function PairLink({ base = '' }: { base?: string }): React.JSX.Element {
   return (
     <a className="cd-primary cd-pair-action" href={`${base}/pair`}>
-      Pair this browser
+      Pair this device
     </a>
   )
 }

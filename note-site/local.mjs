@@ -42,7 +42,7 @@ export function snapshotOf(doc) {
   }) }
 }
 
-const statuses = new Set(['open', 'doing', 'waiting', 'done'])
+const statuses = new Set(['open', 'doing', 'waiting', 'review', 'done'])
 
 export function readSnapshot(value) {
   if (!value || Object.keys(value).length !== 1 || !Array.isArray(value.items) || !value.items.length || value.items.length > 500) return null

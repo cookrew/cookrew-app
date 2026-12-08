@@ -41,7 +41,9 @@ const (
 )
 
 // nativeEnabled: on a Mac by default (WKWebView, the engine this step was
-// checked on); elsewhere only when COOKREW_NATIVE_BROWSER=1. =0 turns it off.
+// checked on) and on a phone (its only way to show a card's real page:
+// native_pages_phone.go); elsewhere only when COOKREW_NATIVE_BROWSER=1. =0
+// turns it off.
 func nativeEnabled() bool {
 	switch os.Getenv("COOKREW_NATIVE_BROWSER") {
 	case "0":
@@ -49,7 +51,7 @@ func nativeEnabled() bool {
 	case "1":
 		return true
 	}
-	return runtime.GOOS == "darwin"
+	return runtime.GOOS == "darwin" || runtime.GOOS == "ios" || runtime.GOOS == "android"
 }
 
 // nativePages is the desktop's web views, in whichever window getWin says is the desktop's now.
@@ -57,12 +59,14 @@ func nativePages(ctx context.Context, getWin func() *mygo.Window) app.NativePage
 	if !nativeEnabled() {
 		return nil
 	}
-	return newNativeSet(ctx, func() nativeHost {
+	n := newNativeSet(ctx, func() nativeHost {
 		if w := getWin(); w != nil {
-			return mygoHost{w}
+			return cardHost(w)
 		}
 		return nil
 	})
+	n.keep = cardKeep
+	return n
 }
 
 // nativeHost is a window web views are made in. Two are the same window when ==.
@@ -92,6 +96,20 @@ type nativeView interface {
 	Capture() ([]byte, error)
 }
 
+// cookieBatch is a view whose cookies are set many at once (a phone's store,
+// one call to its system per site); it answers those it set.
+type cookieBatch interface {
+	SetCookies(list []source.CardCookie) []source.CardCookie
+}
+
+// macReacher is a view that serves the Mac's loopback pages itself (a phone:
+// phone_loopback.go), over the card's line to its Mac.
+type macReacher interface{ ReachMac(src source.CardCookies) }
+
+// sharedStore is a view whose cookies live in the app's own store, which
+// outlives it and answers off the UI thread only (a phone: no named sessions).
+type sharedStore interface{ SharedStore() }
+
 type viewHooks struct {
 	ready    func()
 	willGo   func(userInitiated bool)
@@ -102,7 +120,7 @@ type viewHooks struct {
 }
 
 func newNativeSet(ctx context.Context, current func() nativeHost) *nativeSet {
-	n := &nativeSet{ctx: ctx, current: current, pages: map[string]*nativePage{}, asks: map[string]*nativeMeasure{}, held: map[string]string{}, stills: map[string]nativeStill{}}
+	n := &nativeSet{ctx: ctx, current: current, keep: nativeKeep, pages: map[string]*nativePage{}, asks: map[string]*nativeMeasure{}, held: map[string]string{}, stills: map[string]nativeStill{}}
 	go n.measureLoop()
 	return n
 }
@@ -110,6 +128,7 @@ func newNativeSet(ctx context.Context, current func() nativeHost) *nativeSet {
 type nativeSet struct {
 	ctx     context.Context
 	current func() nativeHost
+	keep    int                    // web views kept at most (one on a phone: its one cookie store)
 	on      nativeHost             // the window the views in pages were made in (UI thread)
 	pages   map[string]*nativePage // UI thread only
 	stills  map[string]nativeStill // the last picture of each card's view, by card (UI thread; native_always.go)
@@ -196,7 +215,7 @@ func (n *nativeSet) Show(c *ui.Context, card app.NativeCard, w, h, radius float3
 	if p.view == nil {
 		if !p.making {
 			p.making, p.want, p.host = true, card.URL, host
-			n.keepAtMost(nativeKeep)
+			n.keepAtMost(n.keep)
 			go n.make(p, host, card.URL)
 		}
 		// Its view is being made: the card's last picture of it, else the app's loading sheet (never the cast).
@@ -216,6 +235,9 @@ func (n *nativeSet) Show(c *ui.Context, card app.NativeCard, w, h, radius float3
 	p.view.Element(c).Size(w, h).Radius(radius).Children(over)
 	return true
 }
+
+// Shows is whether this device's web view shows url (app.NativeShows).
+func (n *nativeSet) Shows(url string) bool { return cardShows(url) }
 
 // WindowReplaced is main.go telling, on the UI thread, that the desktop's
 // window is about to close for a new one (a skin switch): every web view of
@@ -265,6 +287,9 @@ func (n *nativeSet) make(p *nativePage, host nativeHost, url string) {
 			}
 		})
 		return
+	}
+	if r, ok := view.(macReacher); ok {
+		r.ReachMac(p.cardCookies())
 	}
 	n.pull(p, view)
 	view.Listen(viewHooks{
@@ -337,10 +362,13 @@ func (n *nativeSet) pull(p *nativePage, view nativeView) {
 	// Holding it here froze the app on the Agents stop (0.8.14, owner 12-08:
 	// 「agents页面已进入就卡死」).
 	set := make(map[string]string, len(list))
+	if batch, ok := view.(cookieBatch); ok {
+		list = batch.SetCookies(list)
+	} else {
+		list = slices.DeleteFunc(slices.Clone(list), func(c source.CardCookie) bool { return view.SetCookie(c) != nil })
+	}
 	for _, c := range list {
-		if err := view.SetCookie(c); err == nil {
-			set[cookieKey(c)] = c.Value
-		}
+		set[cookieKey(c)] = c.Value
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -431,6 +459,12 @@ func (n *nativeSet) drop(p *nativePage) {
 	n.mu.Unlock()
 	if view := p.view; view != nil {
 		p.view = nil
+		if _, ok := view.(sharedStore); ok {
+			// Its cookies are the app's store's, not the view's: read off the UI thread
+			// (a phone's store answers there), then the view goes.
+			go n.release(p, view)
+			return
+		}
 		// Read now, while its window is still there; handed back off the UI thread.
 		list, err := view.Cookies()
 		go func() {
@@ -584,8 +618,11 @@ func (h mygoHost) Update(fn func()) { h.w.Update(fn) }
 func (h mygoHost) NewView(card string) (nativeView, error) {
 	name := "cookrew-card-" + card
 	session := mygo.NewSession(name)
+	// No BackgroundColor: one turns off WebKit's own background (drawsBackground)
+	// and paints that color behind the page instead. A page with no background
+	// of its own in a dark scheme (a text/plain file in dark mode: white text)
+	// then showed white on white. WebKit's own is the page's scheme's canvas.
 	view, err := h.w.NewWebView(mygo.WebViewOptions{
-		BackgroundColor: "#ffffff",
 		// Anybody's site: it calls none of the app's methods.
 		Page: mygo.PageOptions{Session: session, Untrusted: true},
 	})

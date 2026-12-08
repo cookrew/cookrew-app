@@ -13,7 +13,11 @@ import (
 // the popover), and each name is ticked.
 func boardSelect(t *testing.T, tt *ui.Tester, settle func(), names ...string) {
 	t.Helper()
-	click(t, tt, settle, "Search the board", "SELECT")
+	// A team is picked from what a search found (the Board is only its search, owner 12-08).
+	click(t, tt, settle, "Search the board")
+	tt.Type("e")
+	settle()
+	click(t, tt, settle, "SELECT")
 	if !tt.HasText("0 SELECTED") || !tt.HasText("DONE") {
 		t.Fatalf("selection mode: %q", tt.Texts())
 	}
@@ -33,46 +37,6 @@ func openImport(t *testing.T, s *Store, tt *ui.Tester, settle func()) {
 	}
 }
 
-// SELECT and DONE: the ticks come and go, a pick survives DONE only until the board closes.
-func TestBoardSelectionMode(t *testing.T) {
-	s, _, tt, settle := runTeams(t)
-	boardSelect(t, tt, settle, "Planner")
-	if !slices.Equal(s.board.pick.picked, []string{"rr-planner"}) || !tt.HasText("1 SELECTED") {
-		t.Fatalf("pick %+v", s.board.pick)
-	}
-	click(t, tt, settle, "Planner") // again: unticked
-	if len(s.board.pick.picked) != 0 {
-		t.Fatalf("untick %+v", s.board.pick)
-	}
-	// A browser of this canvas ticks with no workspace check (openElement).
-	// The first in the canvas's order, which is the board's (RosterPanel.tsx · elements).
-	var browser *boardRow
-	for _, r := range s.boardRows(s.board) {
-		if r.kind == "browser" && r.name == "Release notes" {
-			browser = &r
-			break
-		}
-	}
-	if browser == nil {
-		t.Fatal("no browser row in the fixture")
-	}
-	click(t, tt, settle, browser.name)
-	if !slices.Equal(s.board.pick.picked, []string{browser.id}) || !tt.HasText("1 SELECTED") || s.item != "" {
-		t.Fatalf("element pick %+v item %q: %q", s.board.pick, s.item, tt.Texts())
-	}
-	click(t, tt, settle, "DONE")
-	if tt.HasText("SELECTED") || !tt.HasText("SELECT") {
-		t.Fatalf("done: %q", tt.Texts())
-	}
-	tt.Key(0, ui.KeyEscape)
-	settle()
-	if s.board != nil {
-		t.Fatal("board still open")
-	}
-}
-
-// The Seats tab's OPEN on a held seat: the account sheet steps aside and the
-// import sheet opens on the team's address, already looking it up.
 func TestSeatsOpenTeam(t *testing.T) {
 	team := "@bob/İstanbul-crew"
 	f := &accountFixture{handle: func(channel string, args []json.RawMessage) any {

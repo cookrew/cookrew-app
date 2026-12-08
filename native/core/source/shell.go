@@ -3,7 +3,6 @@ package source
 import (
 	"context"
 	"encoding/json"
-	"errors"
 )
 
 // The shell's channels (M16): the ⋯ menu's switches (update-check, usage data,
@@ -60,12 +59,6 @@ type Telemetry interface {
 type Notifications interface {
 	NotificationsOn(context.Context) (*bool, error)
 	SetNotifications(context.Context, bool) error
-}
-
-// SealedOnly is seal:sealed-only and seal:set-sealed-only (SealedOnlyRow.tsx).
-type SealedOnly interface {
-	SealedOnly(context.Context) (bool, error)
-	SetSealedOnly(context.Context, bool) (bool, error)
 }
 
 // MovedDoor is one door of this Mac that another of the account's now serves.
@@ -148,25 +141,6 @@ func (o *Owner) NotificationsOn(ctx context.Context) (*bool, error) {
 func (o *Owner) SetNotifications(ctx context.Context, on bool) error {
 	_, err := o.Link.Invoke(ctx, "notify:set", on)
 	return err
-}
-
-func (o *Owner) SealedOnly(ctx context.Context) (bool, error) {
-	return o.sealed(o.invoke(ctx, "seal:sealed-only"))
-}
-
-func (o *Owner) SetSealedOnly(ctx context.Context, on bool) (bool, error) {
-	return o.sealed(o.invoke(ctx, "seal:set-sealed-only", on))
-}
-
-func (o *Owner) sealed(raw json.RawMessage, err error) (bool, error) {
-	if err != nil {
-		return false, err
-	}
-	var on bool
-	if err := json.Unmarshal(raw, &on); err != nil {
-		return false, errors.New("seal: not a boolean")
-	}
-	return on, nil
 }
 
 func (o *Owner) DoorsMoved(ctx context.Context) ([]MovedDoor, error) {

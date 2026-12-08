@@ -60,13 +60,11 @@ const peerEarly = `window.__refPatch = (api) => {
   api.sealPeersWaiting = async () => [{ deviceId: 'd7f3a9c2e41b', mine: ['copper', 'willow', 'saddle', 'orbit', 'thistle', 'gravel'], theirs: ['falcon', 'ember', 'nectar', 'lagoon', 'pewter', 'meadow'] }]
   api.sealPeerAnswer = async () => false
 }`
-// The ⋯ rows the bridge has to back (UpdateRow, WatchPairRow, TelemetryRow, SealedOnlyRow): an update
-// found, the check on, a watch paired, sealed only off; over the devices stop as ref-shell.mjs shoots d-more.
+// The ⋯ rows the bridge has to back (UpdateRow, WatchPairRow, TelemetryRow): an update
+// found, the check on, a watch paired; over the devices stop as ref-shell.mjs shoots d-more.
 const moreEarly = `window.__refPatch = (api) => {
   api.updateStatus = async () => ({ on: true, auto: false, install: 'page', available: { version: '0.7.0', url: 'https://github.com/cookrew/cookrew-app/releases/tag/v0.7.0' } })
   api.onUpdateStatus = () => () => undefined
-  api.sealedOnly = async () => false
-  api.setSealedOnly = async (on) => on
   api.watchState = async () => ({ paired: true, pending: null, account: 'password', sealed: true, claims: 1, platform: 'darwin' })
   api.watchCode = async () => ({ code: '482915', expiresAt: Date.now() + 300000, claims: 1, bases: [] })
   api.watchForget = async () => true

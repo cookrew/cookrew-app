@@ -1,4 +1,4 @@
-//go:build !js
+//go:build !js && !android && !ios
 
 package app
 
@@ -24,7 +24,7 @@ type ghostty struct {
 	mouse               liveMouse // the stream's mouse modes, kept from the terminal (live_mouse.go)
 }
 
-func newScreen(conn *termConn, theme *terminal.Theme, _ func()) (screen, error) {
+func newScreen(conn *termConn, theme *termTheme, _ func()) (screen, error) {
 	font, pad := float32(13), terminal.Padding{X: 10, Y: 8}
 	// The Setup line's screen is SetupScreen.tsx's: 12px type, .cr-routing-screen's padding.
 	if conn.skin == m17SetupScreen {
@@ -41,7 +41,7 @@ func newScreen(conn *termConn, theme *terminal.Theme, _ func()) (screen, error) 
 		Conn:            conn,
 		ResizeByConn:    true,
 		Font:            terminal.Font{Family: Mono, Size: font, CellWidth: cellK, LineHeight: lineK},
-		Theme:           theme,
+		Theme:           pluginTheme(theme),
 		MinimumContrast: 4.5,
 		Padding:         pad,
 		Transparent:     !setup,
@@ -119,4 +119,18 @@ func (g *ghostty) Close()                { g.t.Close() }
 // the cursor, so this is the scrollback plus the screen's rows over the cursor.
 func (g *ghostty) HistoryRows() int {
 	return bytes.Count(g.t.History(), []byte("\n"))
+}
+
+// pluginTheme is the app's colours as the terminal plugin's (ghostty is the desktop's screen).
+func pluginTheme(t *termTheme) *terminal.Theme {
+	if t == nil {
+		return terminal.DarkTheme()
+	}
+	return &terminal.Theme{
+		Foreground: t.Foreground, Background: t.Background,
+		Cursor: t.Cursor, CursorText: t.CursorText,
+		Selection: t.Selection, SelectionText: t.SelectionText,
+		Search: t.Search, SearchText: t.SearchText, SearchSelected: t.SearchSelected, SearchSelectedText: t.SearchSelectedText,
+		Palette: t.Palette,
+	}
 }

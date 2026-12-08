@@ -184,6 +184,9 @@ func (s *Store) attentionStack(c *ui.Context, k Ink, faces []p6Face) {
 				face := f
 				el.Key("face-" + id).Label(label).Tooltip(strings.ReplaceAll(label, ", ", " · "))
 				el.OnClick(func() { s.m17TapAgent(face) })
+				if s.agentTakesDrops(el, id, f.a.Name) {
+					el.Border(2, k.Gold)
+				}
 				el.Draw(func(_ *ui.Painter, r ui.Rect) {
 					// Faces are drawn in window coordinates: the card stands in the stage's.
 					s.m17.face[id] = rect{float64(r.X), float64(r.Y - s.headH()), float64(r.W), float64(r.H)}

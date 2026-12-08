@@ -199,9 +199,13 @@ describe('the authenticator panel on /me', () => {
     expect(Number(svg[0].getAttribute('width'))).toBeGreaterThanOrEqual(200)
     expect(svg[0].querySelector('path')?.getAttribute('d')?.length ?? 0).toBeGreaterThan(100)
 
-    expect(page.find('.totp-secret')[0].textContent).toBe(SECRET)
-    expect(page.words()).toContain('or type this secret')
-    expect(page.find('.totp-link')[0].getAttribute('href')).toBe(OTPAUTH)
+    // Grouped in fours (QA 12-08), the same secret once the spaces are gone.
+    expect(page.find('.totp-secret')[0].textContent?.replace(/ /g, '')).toBe(SECRET)
+    expect(page.words()).toContain('Enter this key')
+    // On a computer the QR leads; the otpauth: address is never printed, and the app button is a phone's.
+    expect(page.words()).not.toContain('otpauth:')
+    expect(page.find('#me-totp a.btn')).toHaveLength(0)
+    void OTPAUTH
     expect(page.find('.acct-code')).toHaveLength(1)
     expect(page.errors).toEqual([])
   })
@@ -216,7 +220,7 @@ describe('the authenticator panel on /me', () => {
     expect(page.find('[data-drop-totp]')).toHaveLength(0)
 
     page.find('.acct-code')[0].value = codeNow()
-    page.press('.totp-panel button')
+    page.press('[data-totp-verify]')
     await page.settle()
 
     expect(page.calls).toContain('POST /v2/me/totp/confirm')
@@ -237,7 +241,7 @@ describe('the authenticator panel on /me', () => {
     await page.settle()
 
     page.find('.acct-code')[0].value = '000000'
-    page.press('.totp-panel button')
+    page.press('[data-totp-verify]')
     await page.settle()
 
     expect(page.find('.totp-said')[0].textContent).toBe(BAD_CODE)

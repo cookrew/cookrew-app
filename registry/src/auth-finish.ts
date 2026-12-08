@@ -52,6 +52,8 @@ export function webOrigin(v2: V2Identity): string {
 /** The way back for this request, carrying the code or the error and nothing else. */
 export function handoffFor(v2: V2Identity, request: AuthRequest, outcome: { code: string } | { error: 'denied' | 'expired' }): AuthHandoff {
   if (request.client === 'cli') return { kind: 'cli' }
+  // The phone app collects it with its verifier (OpenInput.collect): the browser is only told to go back.
+  if (request.collect) return { kind: 'collect' }
   if (request.client === 'web') {
     const params = new URLSearchParams({ ...outcome, state: request.clientState ?? '' })
     return { kind: 'web', url: `${webOrigin(v2)}/auth/complete?${params.toString()}` }

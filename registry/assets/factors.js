@@ -431,8 +431,9 @@
     const options = await proven('add-factor', 'POST', '/v2/me/passkeys/options', {}, { kind: 'passkey' })
     if (options === null) return
     if (options.status !== 200) return toast(said(options, 'A passkey could not be started just now. Try again in a moment.'), 6000)
-    const name = prompt('Name this passkey (for example "This laptop")', 'This browser')
-    if (name === null) return
+    // Named from the device, not asked with prompt() (QA 12-08: app web views may not show one).
+    const ua = navigator.userAgent || ''
+    const name = /iPhone/.test(ua) ? 'Face ID on this iPhone' : /iPad/.test(ua) ? 'Passkey on this iPad' : /Android/.test(ua) ? 'Passkey on this Android phone' : /Mac OS X|Macintosh/.test(ua) ? 'Touch ID on this Mac' : /Windows/.test(ua) ? 'Windows Hello on this PC' : 'Passkey in this browser'
     let credential
     try {
       credential = await navigator.credentials.create({
@@ -550,28 +551,46 @@
 
     panel.replaceChildren()
     panel.hidden = false
-    panel.append(el('p', 'meta', 'Scan this with your authenticator app, then type the six digits it shows.'))
+    /**
+     * THE SAME ORDER AS THE SIGN-IN'S SET-UP (auth-enrol.js · setupTotp), QA 12-08:
+     * a phone cannot scan its own screen, so there the app button leads and the QR
+     * is for another device; a computer shows the QR first. The key is grouped in
+     * fours with Copy, and the otpauth: address is a button, never printed.
+     */
+    const phone = /Android|iPhone|iPad|Mobile|CookrewPhone\//.test(navigator.userAgent || '')
     const picture = qrSvg(Array.isArray(qr) ? qr : [])
-    if (picture) panel.append(picture)
-
-    // The secret as selectable text, for a phone that cannot scan a screen it
-    // is standing in front of — and the URL for an app that takes one.
     const typed = el('p', 'meta')
-    typed.append(document.createTextNode('or type this secret: '))
-    typed.append(el('code', 'totp-secret', secret))
-    panel.append(typed)
-    const link = el('a', 'meta totp-link', otpauth)
-    link.setAttribute('href', otpauth)
-    link.setAttribute('rel', 'noreferrer')
-    panel.append(link)
+    typed.append(document.createTextNode('Can’t scan? Enter this key: '))
+    typed.append(el('code', 'totp-secret', (String(secret).match(/.{1,4}/g) || []).join(' ')))
+    const copy = button('Copy')
+    copy.addEventListener('click', () =>
+      void navigator.clipboard?.writeText(secret).then(() => toast('Key copied.'), () => toast(secret, 8000))
+    )
+    typed.append(document.createTextNode(' '), copy)
+    if (phone) {
+      panel.append(el('p', 'meta', 'Add Cookrew to your authenticator app, then type the six digits it shows.'))
+      const open = el('a', 'btn primary', 'Open the authenticator app')
+      open.setAttribute('href', otpauth)
+      panel.append(open, typed)
+      if (picture) {
+        panel.append(el('p', 'meta', 'Authenticator on another device? Scan this there:'), picture)
+      }
+    } else {
+      panel.append(el('p', 'meta', 'Scan this QR code with your authenticator app (Google Authenticator or the like), then type the six digits it shows.'))
+      if (picture) panel.append(picture)
+      panel.append(typed)
+    }
 
     const field = el('input')
     field.className = 'acct-code'
     field.setAttribute('inputmode', 'numeric')
     field.setAttribute('autocomplete', 'one-time-code')
     field.setAttribute('maxlength', '6')
-    field.placeholder = '123456'
+    // Empty: a sample code in the field read as one already typed (QA 12-08).
+    field.placeholder = '––––––'
+    field.setAttribute('aria-label', 'Six-digit code')
     const verify = button('Verify', 'primary')
+    verify.dataset.totpVerify = ''
     const cancel = button('Cancel')
     const row = el('div', 'row')
     row.append(field, verify, cancel)
@@ -593,6 +612,7 @@
       if (out.status !== 204) {
         // The registry's own sentence, under the field where it was typed.
         message.textContent = said(out, 'That code was not the one showing.')
+        field.value = ''
         field.focus()
         return
       }
@@ -835,26 +855,29 @@
    */
   function joinRow(request, refresh, copy) {
     const row = el('li', 'req req-join')
-    row.append(el('span', 'chip', 'Join'))
+    // A device signing in, said as that: "Join" read as a team invitation (QA 12-08).
+    row.append(el('span', 'chip', 'Sign-in'))
     const middle = el('span')
     // The sentence quotes the name the asking device gave itself (see
     // v2-pending.ts). textContent all the way down: that name is a stranger's
     // string, and this is the prompt where the owner decides.
     middle.append(el('b', null, request.sentence ?? `“${request.device}” wants to sign in as you.`))
     middle.append(document.createElement('br'))
-    middle.append(el('span', 'meta', timing(request)))
+    middle.append(el('span', 'meta req-time', timing(request)))
     const number = el('input')
     number.className = 'acct-code acct-match-field'
     number.setAttribute('inputmode', 'numeric')
     number.setAttribute('maxlength', '2')
     number.setAttribute('aria-label', copy.join)
-    number.placeholder = '47'
+    // Empty, not a sample number: "47" in big digits read as a number already filled in (QA 12-08).
+    number.placeholder = '––'
     middle.append(document.createElement('br'))
     middle.append(el('span', 'meta', copy.join), number)
     row.append(middle)
 
     const answer = async (decision, question) => {
-      if (question && !confirm(question)) return
+      // "Not me" asks once, in the page, with what it does: no native confirm() before the proof (QA 12-08).
+      if (question && decision !== 'not-me' && !confirm(question)) return
       // The number goes ONLY with approve: sending it with a denial would
       // spend a try on an answer that never needed one.
       const body = decision === 'approve' ? { decision, match: number.value.trim() } : { decision }
@@ -862,6 +885,11 @@
       // "Not me" locks the account down, so it is proved like any other act.
       if (decision === 'not-me') return void disown(request.id, null)
       const out = await api('POST', path, body)
+      // The third wrong number stops that sign-in: said as that, and the row goes (QA 12-08).
+      if (out.status === 400 && out.body && out.body.triesLeft === 0) {
+        toast('Three wrong numbers: that sign-in was stopped. If it was you, sign in again on that device.', 8000)
+        return refresh()
+      }
       if (out.status !== 204) return toast(said(out, 'That request could not be answered.'), 6000)
       refresh()
     }
@@ -912,7 +940,7 @@
     const middle = el('span')
     middle.append(el('b', null, copy.seat.replace('{handle}', request.account).replace('{team}', request.team)))
     middle.append(document.createElement('br'))
-    middle.append(el('span', 'meta', timing(request)))
+    middle.append(el('span', 'meta req-time', timing(request)))
     row.append(middle)
     const answer = async (decision) => {
       const out = await api('POST', `/v2/me/requests/${encodeURIComponent(request.id)}`, { decision })
@@ -947,7 +975,7 @@
     const middle = el('span')
     middle.append(el('b', null, copy.wifi.replace('{device}', request.device)))
     middle.append(document.createElement('br'))
-    middle.append(el('span', 'meta', timing(request)))
+    middle.append(el('span', 'meta req-time', timing(request)))
     row.append(middle)
     return row
   }
@@ -971,10 +999,24 @@
       seat: list.dataset.seatRow ?? '@{handle} asks for a seat at {team}.',
       wifi: list.dataset.wifiRow ?? '{device} asked to reach that Mac on Wi-Fi. Answer it on the Mac itself.'
     }
+    /**
+     * ROWS KEPT BY REQUEST, NEVER REBUILT (QA 12-08). The list used to be redrawn
+     * from scratch every five seconds, so a number half typed on a phone was
+     * wiped and the keyboard closed. A row is made once, moved only if the order
+     * changed, and only its "Started … ago" line is rewritten.
+     */
+    const rows = new Map()
+    const build = (request) =>
+      request.kind === 'seat' ? seatRow(request, draw, copy) : request.kind === 'reach' ? reachRow(request, copy) : joinRow(request, draw, copy)
     const draw = async () => {
       const out = await api('GET', '/v2/me/requests')
       if (out.status !== 200 || !Array.isArray(out.body)) return
-      list.replaceChildren()
+      const live = new Set(out.body.map((request) => `${request.kind}|${request.id}`))
+      for (const [key, row] of rows) {
+        if (live.has(key)) continue
+        row.remove()
+        rows.delete(key)
+      }
       /**
        * W5 · AN EMPTY QUEUE IS NO SECTION AT ALL.
        *
@@ -985,10 +1027,20 @@
        * when the last row is answered.
        */
       if (section) section.hidden = out.body.length === 0
+      let before = null
       for (const request of out.body) {
-        if (request.kind === 'seat') list.append(seatRow(request, draw, copy))
-        else if (request.kind === 'reach') list.append(reachRow(request, copy))
-        else list.append(joinRow(request, draw, copy))
+        const key = `${request.kind}|${request.id}`
+        let row = rows.get(key)
+        if (row === undefined) {
+          row = build(request)
+          rows.set(key, row)
+        } else {
+          const time = row.querySelector('.req-time')
+          if (time) time.textContent = timing(request)
+        }
+        const slot = before ? before.nextSibling : list.firstChild
+        if (row !== slot) list.insertBefore(row, slot)
+        before = row
       }
     }
     void draw()

@@ -18,7 +18,7 @@ import { factorSentence } from './v2-factor-copy'
 import { FACTOR_ORDER, type Factor, type Pending } from './v2-pending'
 import { verifyAssertion } from './v2-passkeys'
 import type { V2Context, V2Identity } from './v2-routes'
-import type { ProviderId } from '../../src/shared/oauth'
+import { PHONE_APP_MARK, type ProviderId } from '../../src/shared/oauth'
 
 /**
  * IDENTITY v2, PHASE 4 — THE SIGN-IN LADDER.
@@ -81,6 +81,25 @@ export function factorsFor(v2: V2Identity, account: V2Account): Factor[] {
   return FACTOR_ORDER.filter((factor) => has[factor])
 }
 
+/** How many device names a sign-in is told it can approve on. */
+const APPROVERS_SHOWN = 3
+
+/**
+ * THE DEVICES THAT CAN ANSWER "APPROVE ON ANOTHER DEVICE" for a sign-in or a
+ * step-up asked from `asker`: the account's other devices that still hold a
+ * session, by name (signin-ux 12-08). A device the account once had but signed
+ * out of cannot show a request, so offering it would be a twenty-minute wait
+ * for nobody. Named, like Google's "check your Pixel": the person is told WHERE
+ * to look, after their password was right and only then.
+ */
+export function approvers(account: V2Account, asker: string | null): string[] {
+  const live = new Set(account.sessions.map((s) => s.dev))
+  return account.devices
+    .filter((d) => d.id !== asker && live.has(d.id))
+    .sort((a, b) => b.lastSeenAt - a.lastSeenAt)
+    .map((d) => d.name)
+}
+
 /**
  * POST /v2/sessions — the password step, and the fork.
  *
@@ -137,6 +156,10 @@ export function afterFirstFactor(
    * now means a rung is never climbed — and a recovery code never burned —
    * for a device that could not have been attached at the end of it.
    */
+  if (device !== null && v2.accounts.deviceHeldElsewhere(account.username, rawDevice)) {
+    refuseFactor(response, 409, 'device_elsewhere')
+    return
+  }
   if (device === null || !v2.accounts.mayAttach(account.username, rawDevice)) {
     refuse(response, 400, 'bad_device')
     return
@@ -146,8 +169,21 @@ export function afterFirstFactor(
    * NO SECOND STEP YET: set one up, here, before any session — on a device
    * the account already holds (v2-second-step.ts says why only there).
    */
+  const others = approvers(account, device.id)
   if (v2.secondStep !== 'legacy' && !hasSecondStep(v2, account.username)) {
     if (!maySetUpHere(v2, account.username, device.id)) {
+      /**
+       * NOT A WALL WHEN ANOTHER DEVICE CAN SAY YES (signin-ux 12-08). This was
+       * a sentence under the password field and nothing to press. An account
+       * with a signed-in device is asked there instead — the number on this
+       * screen, typed on that one — and once it approves, this device sets up
+       * its own second step (pollPending). Only on the auth origin, where the
+       * page has the screens; an old app keeps the sentence.
+       */
+      if (ctx.auth !== undefined && others.length > 0) {
+        openLadder(ctx, account, rawDevice, device, ['approve', ...(account.recovery.length > 0 ? (['recovery'] as const) : [])], others, via)
+        return
+      }
       refuseFactor(response, 403, 'second_step_elsewhere')
       return
     }
@@ -166,14 +202,35 @@ export function afterFirstFactor(
     openSetup(ctx, account.username, rawDevice, via)
     return
   }
-  const next = factorsFor(v2, account)
+  /**
+   * ONLY WHAT THIS ACCOUNT CAN DO, AND ONLY WHAT ANOTHER DEVICE CAN ANSWER
+   * (owner 12-08: 「必须是账户添加了对应的验证方式才能验证」). `approve` is offered
+   * only when the account holds a device that is NOT the one asking: an asking
+   * device already on the account (a phone signing in again) would otherwise
+   * be asked to approve itself and the rung would sit there for twenty
+   * minutes with nobody to answer it — the iPhone lane's dead end.
+   */
+  const next = factorsFor(v2, account).filter((factor) => factor !== 'approve' || others.length > 0)
   if (next.length === 0) {
     // Cannot happen — the account holds a passkey or an authenticator — and it
     // FAILS CLOSED if it ever does. A ladder's default branch must not be "in".
     refuseFactor(response, 403, 'no_factor')
     return
   }
-  const pending = v2.factors.pending.open({
+  openLadder(ctx, account, rawDevice, device, next, others, via)
+}
+
+/** Open the pending a ladder is climbed on, and answer with its rungs. */
+function openLadder(
+  ctx: V2Context,
+  account: V2Account,
+  rawDevice: unknown,
+  device: { name: string; kind: string },
+  next: readonly Factor[],
+  others: readonly string[],
+  via?: { provider: ProviderId; subject: string }
+): void {
+  const pending = ctx.v2.factors.pending.open({
     username: account.username,
     device: rawDevice,
     deviceName: device.name,
@@ -183,14 +240,16 @@ export function afterFirstFactor(
     ...(via === undefined ? {} : { via }),
     ...(ctx.auth === undefined ? {} : { authRequest: ctx.auth.request.id })
   })
-  json(response, 401, {
+  json(ctx.response, 401, {
     error: 'second_factor',
     message: factorSentence('second_factor'),
     next,
     pending: pending.id,
     expiresAt: pending.expiresAt,
-    // Kept for clients that print it; no rung reads it now that approve is gone.
-    match: pending.match
+    // The two digits the approving device must type; read off this screen.
+    match: pending.match,
+    // Where to look for the request, by name, when approve is a rung.
+    ...(next.includes('approve') ? { approveOn: others.slice(0, APPROVERS_SHOWN) } : {})
   })
 }
 
@@ -312,7 +371,7 @@ function attemptOn(ctx: V2Context, id: string, factor: Factor): Pending | null {
   const pending = tried.pending
   if (ctx.v2.factors.pending.refused(pending)) {
     ctx.v2.factors.pending.close(id)
-    refuseFactor(ctx.response, 410, 'denied')
+    refuseFactor(ctx.response, 410, pending.stopped === 'match' ? 'match_failed' : 'denied')
     return null
   }
   if (ctx.v2.factors.store.mustChangePassword(pending.username)) {
@@ -493,7 +552,8 @@ function openElsewhere(ctx: V2Context, id: string): void {
     refuseFactor(ctx.response, 410, 'expired')
     return
   }
-  const token = ctx.v2.factors.pending.openElsewhere(id)
+  const agent = ctx.request.headers['user-agent']
+  const token = ctx.v2.factors.pending.openElsewhere(id, typeof agent === 'string' && agent.includes(PHONE_APP_MARK))
   if (token === null) {
     refuseFactor(ctx.response, 400, 'not_offered')
     return
@@ -518,7 +578,9 @@ export async function elsewhereOptions(ctx: V2Context): Promise<void> {
   json(ctx.response, 200, {
     ...assertionOptions(ctx, `elsewhere|${pending.id}`, keys.map((k) => ({ id: k.credentialId }))),
     username: pending.username,
-    device: pending.deviceName
+    device: pending.deviceName,
+    // The sign-in waits in the Cookrew phone app: the last screen here leads back to it.
+    ...(pending.elsewhere?.app === true ? { app: true } : {})
   })
 }
 
@@ -648,20 +710,37 @@ function pollPending(ctx: V2Context, id: string): void {
     finishRung(ctx, pending, id, 'passkey')
     return
   }
+  if (pending.stopped === 'match') {
+    ctx.v2.factors.pending.close(id)
+    refuseFactor(ctx.response, 410, 'match_failed')
+    return
+  }
   const approval = pending.approval
   if (approval === null || approval.decision === null) {
     json(ctx.response, 202, { status: 'waiting', expiresAt: pending.expiresAt })
     return
   }
-  // An approval no longer finishes anything (auth UX 2026-11-09): approve is
-  // not a second step. Only a pending opened before the deploy — or the
-  // pre-ruling ladder kept for old suites — can reach here.
-  if (approval.decision === 'approve' && ctx.v2.secondStep === 'legacy') {
+  /**
+   * APPROVED FINISHES (owner ruling 12-08: approve is a rung again). Until
+   * signin-ux 12-08 only the legacy ladder finished here, so in production a
+   * person who typed the number on their Mac and pressed Approve was told
+   * "This sign-in timed out" — the approval was read as expiry.
+   *
+   * An account with no second step yet was offered approve INSTEAD of the
+   * set-up (afterFirstFactor): the nod proves this device belongs to the owner,
+   * so it now sets up its own second step, exactly as a known device would.
+   */
+  if (approval.decision === 'approve') {
+    if (ctx.v2.secondStep !== 'legacy' && pending.act === undefined && !hasSecondStep(ctx.v2, pending.username)) {
+      ctx.v2.factors.pending.close(id)
+      openSetup(ctx, pending.username, pending.device, pending.via)
+      return
+    }
     finishRung(ctx, pending, id, null)
     return
   }
   ctx.v2.factors.pending.close(id)
-  refuseFactor(ctx.response, 410, approval.decision === 'approve' ? 'expired' : 'denied')
+  refuseFactor(ctx.response, 410, 'denied')
 }
 
 // ── passwordless: the W1 sheet's first button ─────────────────────────────

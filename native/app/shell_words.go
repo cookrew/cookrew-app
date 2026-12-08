@@ -17,7 +17,6 @@ import (
 //	event-log.ts            eventMeta, eventDetail, groupedLine, kindFor, coalesceIndex
 //	update-check.ts         parseUpdateStatus, the two notes; UpdateRow.tsx's rows
 //	funnel-events.ts        the usage-data note; TelemetryRow.tsx's row
-//	SealedOnlyRow.tsx       the relay row
 //	door-ownership.ts       doorMovedSentence (account-copy V3 d14.moved)
 //	TerminalSessionNotice   oldLoginSentence
 //	HeaderRoute.tsx         deviceLabel
@@ -215,16 +214,6 @@ func telemetryRow(on, locked bool) moreRow {
 	}
 	if locked {
 		row.note = "Held off for this launch. " + telemetryRowNote
-	}
-	return row
-}
-
-const sealedOnlyNote = "Refuse everything sent unencrypted through the relay. Older phones and consoles cannot reach this computer through the relay while it is on. A watch still pairs, and reaches it once you confirm its six words here."
-
-func sealedRow(on bool) moreRow {
-	row := moreRow{label: "Relay: sealed only off", note: sealedOnlyNote, on: on, enabled: true, tall: true}
-	if on {
-		row.label = "Relay: sealed only"
 	}
 	return row
 }

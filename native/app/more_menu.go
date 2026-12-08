@@ -12,7 +12,7 @@ import (
 // The ⋯ menu (HeaderMore.tsx), every row in its order: how many agents are
 // working, the open agent's own rows, Connection (the phone's), Routing,
 // Activity…, Workspaces…, Sounds, Notifications, Skin, Agent light, the
-// remote switch, the update rows, usage data, sealed only, Launch settings,
+// remote switch, the update rows, usage data, Launch settings,
 // Refresh. A row the source cannot back is not drawn, as in the renderer.
 // header.css · .cr-more-menu: 250 wide at least, 6 under the button, its
 // right edge on the button's.
@@ -176,18 +176,8 @@ func (s *Store) workspaceMoreMenu(c *ui.Context, k Ink, w, h float32) {
 			} else {
 				steadyGap(c)
 			}
-			if on := sh.sealed; on != nil {
-				s.moreTall(c, k, "dot", sealedRow(*on), func() {
-					// Turning it on shuts out every phone, console and watch not on the sealed session yet: asked first.
-					if !*on {
-						s.askSealedOnly()
-						return
-					}
-					s.setSealedOnly(false)
-				})
-			} else {
-				steadyGap(c)
-			}
+			// No sealed-only row: the relay is sealed only, always (owner 2026-12-08).
+			steadyGap(c)
 			if _, ok := s.src.(source.LaunchSettings); ok {
 				s.moreItem(c, k, "terminal", "Launch settings", false, true, s.openLaunchSettings, nil)
 			}
@@ -313,17 +303,6 @@ func (s *Store) setTelemetry(on bool) {
 		s.act(func(ctx context.Context) {
 			if st, err := t.SetTelemetry(ctx, on); err == nil {
 				s.update(func() { s.shell.telemetry = st })
-			}
-		})
-	}
-	s.moreOpen = false
-}
-
-func (s *Store) setSealedOnly(on bool) {
-	if so, ok := s.src.(source.SealedOnly); ok {
-		s.act(func(ctx context.Context) {
-			if now, err := so.SetSealedOnly(ctx, on); err == nil {
-				s.update(func() { s.shell.sealed = &now })
 			}
 		})
 	}

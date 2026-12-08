@@ -123,9 +123,13 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 		// Under the head, the grip a drag pages the deck by (use-deck-swipe.ts · MOUSE_FROM .zv-fv-head).
 		s.p1DeckGrip(c, a.ID, f(sw), 65)
 		// Its head: face, name and state, the tools, and the ×.
-		face := At(ui.Box(c).Size(46, 46).Children(func() {
+		// Keyed as it is made: its drop state is read before the children are (prompt_give.go).
+		face := At(ui.Box(c.Key("full-face-"+a.ID)).Size(46, 46).Radius(k.R(23)).Children(func() {
 			s.agentFace(c, k, a.ID, a.Harness, status, a.Orch, 46, weightFor(46))
 		}), 15, 11)
+		if s.agentTakesDrops(face, a.ID, a.Name) {
+			face.Border(2, k.Gold)
+		}
 		s.cardMenuPress(face, a.ID)
 		// On narrow sheets the activity word needs the space below the tools.
 		activityBelowTools := sw < 520 && len(s.monsOf(a.ID)) > 0

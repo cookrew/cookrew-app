@@ -42,10 +42,14 @@ func (s *Store) promptDropped(to, name string, files []string) {
 
 // promptDropCue is the box's cue, w×h over it (styles.css · .attach-drop-hint, global-prompt.css ·
 // .cr-prompt-drop): the gold at 24% inside a 3px dashed seal-text edge that follows the box's
-// round ends, and the label card in the middle, 6 12 in, centred.
-func (s *Store) promptDropCue(c *ui.Context, k Ink, w, h, radius float32, served bool) {
+// round ends, and the label card in the middle, 6 12 in, centred. A drag of words alone
+// (onlyWords) says it goes into the prompt; served elsewhere stops only files.
+func (s *Store) promptDropCue(c *ui.Context, k Ink, w, h, radius float32, served, onlyWords bool) {
 	words := "DROP TO ATTACH"
-	if served {
+	switch {
+	case onlyWords:
+		words = "DROP INTO THE PROMPT"
+	case served:
 		words = "ATTACHMENTS STAY HERE — THIS TEAM RUNS ELSEWHERE"
 	}
 	ui.Box(c).Absolute().Left(0).Top(0).Size(w, h).ZIndex(20).PassThrough().HitTest(p6NoHit).Key("prompt-drop").

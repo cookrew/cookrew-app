@@ -280,7 +280,8 @@ import { boardApi, boardBase, boardLines, boardName, boardPrompt, boardUrl, ensu
 import { AppCardSeeds, ensureAppCards } from './app-cards'
 import { BOARD_HOLDS_EVERY_MS, BoardHolds } from './board-holds'
 import { createLocalNoteServer } from '../../note-site/server.mjs'
-import { BoardTurns } from './board-turns'
+import { noteCrew } from './note-crew'
+import { BoardTurns, type BoardArtifact } from './board-turns'
 import { agyLastConversation } from './agy-bind'
 import { devinNewerLock } from './devin-bind'
 import { hostedNewerTranscript } from './hosted-bind'
@@ -558,7 +559,7 @@ import type { StrayPane } from '../shared/stray-pane'
 import { UNCOPYABLE_PHASES, type TurnPhase } from '../shared/turn'
 import { GitInfoCache, addWorktree } from './git'
 import { pageTurns, uiCommandOpen } from '../shared/turn'
-import type { TurnPageRequest } from '../shared/turn'
+import type { TerminalActivity, TurnPageRequest } from '../shared/turn'
 import { defaultAttachmentsDir, saveAttachment } from './attachments'
 import { createPromptImageReader, imageRefOf } from './prompt-image'
 import { adoptPictures } from './picture-adopt'
@@ -763,6 +764,14 @@ function pinAppCards(workspaceId: string, sheetUrl: string): void {
   } catch (error) {
     console.error('[cookrew] app cards: not pinned:', error)
   }
+}
+
+/** Each agent's latest turn activity, and when its phase last changed, for the TODO sheet's crew (note-crew.ts). */
+const noteActivity = new Map<string, TerminalActivity>()
+const noteSince = new Map<string, number>()
+function noteActivitySeen(activity: TerminalActivity): void {
+  if (noteActivity.get(activity.terminalId)?.phase !== activity.phase) noteSince.set(activity.terminalId, Date.now())
+  noteActivity.set(activity.terminalId, activity)
 }
 
 /** A workspace's agent cards by the name the TODO board gives them (boardName); a name two cards share is none's. */
@@ -2067,6 +2076,17 @@ const sealPeers = createSealPeers({
 })
 // A blocked desktop is refused in the clear on the relay line too, whatever its marks (seal-blocked.ts).
 const sealMarks = blockedLanes.marks
+// SEALED IS THE ONLY WAY IN OVER THE RELAY (owner 2026-12-08): a Mac answers nothing sent in the clear
+// through the relay, only sealed sessions (and the pair door and a watch's claim, seal-marks.ts ·
+// passesSealedOnly). There is no switch: a Mac that once had it off is turned sealed at start.
+if (!sealMarks.sealedOnly()) {
+  try {
+    sealMarks.setSealedOnly(true)
+  } catch (error) {
+    // Held sealed in memory all the same (seal-marks.ts sets it before it writes); only the file is behind.
+    console.error('[cookrew] seal marks: sealed only not written', error)
+  }
+}
 /**
  * The owner's gateway keys for their devices (route/share-keys.ts): ONE instance, so the
  * Routing panel's Make a key and another desktop's sealed ask share one queue. Made once
@@ -8403,7 +8423,7 @@ async function runJarSync(): Promise<void> {
 scheduleJarSync(30_000)
 // Kumomado's sync_once on this Mac: every minute, what changed in a running card reaches the others.
 /**
- * A card's real page on the owner's phone, signed in (card-signin.ts, mobile/main.go): one site's
+ * A card's real page on the owner's phone, signed in (card-signin.ts, native/native_pages_phone.go): one site's
  * cookies out, and the phone's sign-in back into the card, the jar and the owner's other cards.
  */
 const cardSigninDeps: CardSigninDeps = {
@@ -9116,6 +9136,17 @@ app.whenReady().then(async () => {
         agentIds: (doc) => {
           const workspace = store.list().workspaces.find((entry) => entry.slug === doc && !entry.served)
           return workspace ? Object.fromEntries(boardAgentIds(workspace.id)) : {}
+        },
+        // The workspace's crew by state, beside the lines (note-crew.ts).
+        agents: (doc) => {
+          const workspace = store.list().workspaces.find((entry) => entry.slug === doc && !entry.served)
+          if (!workspace) return []
+          const terminals = store.workspaceState(workspace.id).nodes.filter((node): node is TerminalNodeData => node.kind === 'terminal')
+          return noteCrew(terminals, {
+            activity: (id) => noteActivity.get(id),
+            live: (id) => ptys.isLive(id),
+            since: (id) => noteSince.get(id) ?? null
+          })
         },
         saveCloud: async (snapshot) => {
           const account = accounts.account()
@@ -11139,13 +11170,21 @@ function registerIpc(handlers: RestoreHandlers): void {
   // (board-turns.ts). Off while no board address is set: cardOf says null.
   const boardTurns = new BoardTurns({
     cardOf: (id) => {
-      const base = boardBase()
+      // The machine's own board first, as the board prompt does (boardPromptFor): with only
+      // boardBase() a local board was never reached, and no line was ever marked or closed.
+      const base = localNoteOrigin ?? boardBase()
       const hit = base ? store.nodeAcrossWorkspaces(id) : undefined
       if (!base || !hit || hit.node.kind !== 'terminal') return null
       return { url: boardUrl(base, store.slugOf(hit.workspaceId), hit.workspaceId), name: hit.node.name }
     },
     post: postBoardOp,
     lines: boardLines,
+    // The browser and note cards wired to the agent: those new at its turn's end go in its lines' results.
+    artifactsOf: (id) => store.connectedToAcross(id).flatMap(({ node }): BoardArtifact[] => {
+      if (node.kind === 'browser') return [{ id: node.id, kind: 'browser' as const, name: node.name, url: activeBrowserTab(node).url || null }]
+      if (node.kind === 'note') return [{ id: node.id, kind: 'note' as const, name: node.name, url: null }]
+      return []
+    }),
     setTimer: (fn, ms) => setTimeout(fn, ms),
     clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
     log: (message) => console.error(message)
@@ -11153,6 +11192,7 @@ function registerIpc(handlers: RestoreHandlers): void {
 
   // Turn/summary activity for the canvas cards.
   turns.on('activity', (activity) => {
+    noteActivitySeen(activity)
     boardTurns.onActivity(activity)
     // A role given while the agent was busy goes in at its turn's end; after a /compact it goes in again.
     roleService.onActivity(activity)
@@ -11765,15 +11805,6 @@ function registerIpc(handlers: RestoreHandlers): void {
         (id) => magpieRemote.blocked(id)
       )
     )
-  )
-  // Owner ruling 2026-11-19: refusing every plain request over the relay is a switch the owner flips, off by default.
-  ipcMain.handle('seal:sealed-only', ownerOnly(() => sealMarks.sealedOnly()))
-  ipcMain.handle(
-    'seal:set-sealed-only',
-    ownerOnly((on: unknown) => {
-      if (typeof on === 'boolean') sealMarks.setSealedOnly(on)
-      return sealMarks.sealedOnly()
-    })
   )
   ipcMain.handle(
     'watch:invite',

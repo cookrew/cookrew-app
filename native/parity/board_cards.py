@@ -93,7 +93,7 @@ CARDS = [
                 "ImportServedSheet", "GateSheet", "artifact/", "new-thing/"],
          deps=[], done="从模板建工作区 + 导入 served team 在真 cookrewd 上走通"),
     dict(id="M13", title="配对手表 / 封印词 / Sandbox 共享", owner="Sandbox Device",
-         parts=["WatchPairSheet", "WatchPairRow", "WatchSealWords", "SealPeerWords", "SealedOnlyRow",
+         parts=["WatchPairSheet", "WatchPairRow", "WatchSealWords", "SealPeerWords",
                 "sandbox-share/"],
          deps=[], done="工作区墙的 SANDBOX… 和 HISTORY 按钮可用"),
     dict(id="M14", title="Pets 与皮肤选择", owner="Alma Status",

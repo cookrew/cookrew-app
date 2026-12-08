@@ -114,6 +114,17 @@ func (a *ConsoleApp) devicesPage(c *ui.Context, k Ink, view console.View, notice
 			if gate.Status == "closed" {
 				pad(func() { a.gateCard(c, k, gate, nameOf(view.Wants)) })
 			}
+			// THE LINE OVER THE MACHINES THAT ASK THIS DEVICE TO PAIR, with the way to do it
+			// (ConsoleDevicesView.tsx · pairingBanner + PairLink): every machine takes only sealed
+			// connections, and only its code, typed on the pair page, opens it.
+			if line := console.PairingBanner(pairingNames(list.Machines)); line != "" {
+				pad(func() {
+					ui.Column(c).FillWidth().Padding(12, 14).Gap(10).Radius(k.R(10)).Border(1, k.Hair2).Background(k.Card).Children(func() {
+						ui.Text(c, line).Font(k.face()).FontSize(14).LineHeight(1.45).TextColor(k.Ink).Wrap()
+						cdPrimary(c, k, "Pair this device", false, a.openPair).Key("cd-pair-this")
+					})
+				})
+			}
 			// ConsoleDevicesView.tsx (dev 0.6.109): the shared sandbox the address selects.
 			if view.SelectedSandbox != "" {
 				pad(func() { a.p4SelectedSandbox(c, k, view.SelectedSandbox, session.Username) })
@@ -259,4 +270,15 @@ func (a *ConsoleApp) accountMenu(c *ui.Context, k Ink, username string) {
 			go a.C.Runtime.SignOut(a.ctx)
 		}).Key("cd-sign-out")
 	})
+}
+
+// pairingNames are the machines whose tile asks this device to pair (console-devices.ts · pairingBanner).
+func pairingNames(machines []console.ConsoleMachine) []string {
+	var names []string
+	for _, m := range machines {
+		if m.Say == console.SealedOnlyTile {
+			names = append(names, m.Row.Name)
+		}
+	}
+	return names
 }

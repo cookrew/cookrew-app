@@ -351,6 +351,10 @@ func (a *ConsoleApp) p5PairGo() {
 			if last.kind == "done" {
 				if u, err := url.Parse(last.url); err == nil {
 					next := console.ParseRoute(u.Path, u.RawQuery)
+					// The connect code rides the address's fragment: kept for that machine, filed
+					// when it is entered (handed-code.ts), so its sessions go sealed from here on.
+					console.TakeHandedCode(u.Fragment, next, a.C.Pending())
+					a.closePair()
 					a.update(func() { a.C.Router.Go(next) })
 				}
 				return

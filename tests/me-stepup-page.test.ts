@@ -173,6 +173,11 @@ function openMe(options: {
 
 const sent = (page: Page, method: string, url: string) => page.calls.filter((c) => c.method === method && c.url === url)
 const saved = (page: Page): { act: string; resume: Record<string, unknown> } => JSON.parse(page.storage.get('cr_stepup') ?? 'null')
+/** The trip to auth.cookrew.dev is asked in the page now (QA 12-08): press Continue, as a person does. */
+const goOnTrip = async (page: Page): Promise<void> => {
+  page.find('.pw-ask button').find((b) => b.textContent === 'Continue')?.dispatch('click')
+  await page.settle()
+}
 const type = (field: El, value: string): void => {
   field.value = value
   field.dispatch('input')
@@ -292,6 +297,7 @@ describe('deleting an account with no password', () => {
     page.find('#me-delete-name')[0].value = 'anvztor'
     page.press('[data-delete-account]')
     await page.settle()
+    await goOnTrip(page)
     expect(page.trips).toEqual([{ intent: 'step-up', extra: { act: 'delete-account' } }])
     expect(saved(page)).toMatchObject({ act: 'delete-account', resume: { kind: 'delete', name: 'anvztor' } })
     expect(JSON.stringify(saved(page))).not.toMatch(/current|password/)
@@ -335,6 +341,7 @@ describe('the other acts, for an account with no password', () => {
     const page = openMe({ route: (m, u) => (u === '/v2/me/totp/enrol' ? { status: 403, body: { error: 'provider_required', message: 'Confirm with your provider first.' } } : undefined) })
     page.press('[data-add-totp]')
     await page.settle()
+    await goOnTrip(page)
     expect(page.trips).toEqual([{ intent: 'step-up', extra: { act: 'add-factor' } }])
     expect(page.prompts).toEqual([])
     const back = openMe({
@@ -345,7 +352,7 @@ describe('the other acts, for an account with no password', () => {
     })
     await back.land()
     expect(sent(back, 'POST', '/v2/me/totp/enrol').map((c) => c.body)).toEqual([{ stepUp: PROOF }])
-    expect(back.find('.totp-secret')[0]?.textContent).toBe('JBSWY3DPEHPK3PXP')
+    expect(back.find('.totp-secret')[0]?.textContent?.replace(/ /g, '')).toBe('JBSWY3DPEHPK3PXP')
   })
 
   it('revoking another device: confirmed once, then finished on the way back', async () => {
@@ -372,6 +379,7 @@ describe('the other acts, for an account with no password', () => {
     expect(page.find('[data-add-device]').map((b) => b.dataset.addDevice)).toEqual(['desktop'])
     page.find('[data-add-device]')[0].dispatch('click')
     await page.settle()
+    await goOnTrip(page)
     expect(page.prompts).toEqual([])
     expect(saved(page)).toMatchObject({ act: 'mint-join-code', resume: { kind: 'join', device: 'desktop' } })
     const back = openMe({
@@ -387,6 +395,18 @@ describe('the other acts, for an account with no password', () => {
 })
 
 describe('an account with a password keeps typing it here', () => {
+  /**
+   * The password is asked in the page now — a modal with a masked field (QA 12-08),
+   * not prompt(), which showed it as plain text. Answer it as a person does.
+   */
+  const answerPassword = async (page: ReturnType<typeof openMe>, password: string): Promise<void> => {
+    const field = page.find('.pw-ask input')[0]
+    expect(field?.getAttribute('type')).toBe('password')
+    field.value = password
+    page.find('.pw-ask button').find((b) => b.textContent === 'Continue')?.dispatch('click')
+    await page.settle()
+    expect(page.find('.pw-ask')).toHaveLength(0)
+  }
   it('recovery codes ask for the password once, and nobody leaves the page', async () => {
     const page = openMe({
       passwordless: false,
@@ -400,7 +420,8 @@ describe('an account with a password keeps typing it here', () => {
     })
     page.press('[data-recovery]')
     await page.settle()
-    expect(page.prompts).toHaveLength(1)
+    await answerPassword(page, 'correct horse battery staple')
+    expect(page.prompts).toHaveLength(0)
     expect(page.trips).toEqual([])
     expect(page.doc.getElementById('me-codes')?.textContent).toContain('AAAA-BBBB')
   })
@@ -431,8 +452,9 @@ describe('an account with a password keeps typing it here', () => {
     })
     page.find('[data-add-device]')[0].dispatch('click')
     await page.settle()
+    await answerPassword(page, 'pw pw pw pw pw')
     expect(page.find('.acct-join-code')[0]?.textContent).toBe('ABCD-EFGH')
-    expect(page.prompts).toHaveLength(1)
+    expect(page.prompts).toHaveLength(0)
     expect(page.trips).toEqual([])
   })
 })

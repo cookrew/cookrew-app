@@ -29,7 +29,17 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const SLUG = /^[a-z0-9][a-z0-9-]{0,63}$/
 const MAX_BODY = 16 * 1024
 
-export function createLocalNoteServer({ data, assets = here, browserOnly = false, agentIds, saveCloud }) {
+// How often the agents a document's page shows are read again (agents · presence).
+const AGENTS_EVERY_MS = 1500
+
+/**
+ * `agents(slug)`, when the machine gives it, is the workspace's crew as the
+ * sheet shows it beside the lines: each agent's state, harness, role, turns,
+ * latest output and what it waits on (the desktop daemon reads them from its
+ * cards; the board's own roster is only who joined). Read again every
+ * AGENTS_EVERY_MS while a page is open, and pushed when it changed.
+ */
+export function createLocalNoteServer({ data, assets = here, browserOnly = false, agentIds, agents, saveCloud }) {
 const DATA = data
 const PAGE = readFileSync(path.join(assets, 'page.html'), 'utf8').replace('<body>', `<body data-machine="${!browserOnly}" data-cloud="${Boolean(saveCloud)}">`)
 const FIVE_PAGE = readFileSync(path.join(assets, 'five.html'), 'utf8')
@@ -59,7 +69,33 @@ function save(slug, doc) {
 }
 
 function view(slug, doc) {
-  return agentIds ? { ...doc, agentIds: agentIds(slug) } : doc
+  const out = agentIds ? { ...doc, agentIds: agentIds(slug) } : { ...doc }
+  if (agents) out.agents = crewOf(slug)
+  return out
+}
+
+function crewOf(slug) {
+  try {
+    const list = agents(slug)
+    return Array.isArray(list) ? list : []
+  } catch {
+    return []
+  }
+}
+
+// A document's page is told when its crew changed, with no op on the sheet.
+const crewSaid = new Map()
+if (agents) {
+  setInterval(() => {
+    for (const key of streams.keys()) {
+      if (key.includes('/')) continue // a game's table, not a sheet
+      const said = JSON.stringify(crewOf(key))
+      if (crewSaid.get(key) === said) continue
+      crewSaid.set(key, said)
+      publish(key, view(key, load(key)))
+    }
+    for (const key of crewSaid.keys()) if (!streams.has(key)) crewSaid.delete(key)
+  }, AGENTS_EVERY_MS).unref()
 }
 
 function publish(key, state) {

@@ -85,7 +85,7 @@ func (s *Store) forgetWatch() {
 
 // open reports whether an M13 sheet is up (the canvas's keys wait).
 func (m *m13Sheets) open() bool {
-	return m.watch != nil || m.share != nil || m.sealAsk || m.peers.failed || len(m.peers.waiting) > 0
+	return m.watch != nil || m.share != nil || m.peers.failed || len(m.peers.waiting) > 0
 }
 
 // m13View draws M13's sheets: the sandbox share over the wall, the watch's
@@ -96,9 +96,6 @@ func (s *Store) m13View(c *ui.Context, k Ink, w, h float32) {
 	}
 	if s.m13.watch != nil {
 		s.watchPairView(c, k, w, h)
-	}
-	if s.m13.sealAsk {
-		s.sealedOnlyConfirm(c, k, w, h)
 	}
 	s.sealPeerSheet(c, k, w, h)
 }

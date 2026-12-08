@@ -6,6 +6,8 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { createAccountPairDoor } from '../../src/main/account-pair'
+import { readCardSignin, writeCardSignin, type CardSigninDeps } from '../../src/main/card-signin'
+import { forwardLoopback, LOOPBACK_BODY_MAX, loopbackPortAllowed, readLoopbackRequest } from '../../src/main/loopback-forward'
 import { handleAccountPairRoutes } from '../../src/main/account-pair-routes'
 import type { AgentRegistryEntry } from '../../src/main/agent-registry'
 import { companionAccount } from '../../src/main/companion-account'
@@ -125,6 +127,12 @@ export interface FixtureMachineOptions {
    * console.cookrew.dev/pair with the code its New device → A phone shows, then the code in the handout.
    */
   readonly sealedOnly?: { readonly consoleOrigin: string }
+  /** The Menu card's page (example.invalid when not named). */
+  readonly menuUrl?: string
+  /** Answers GET/POST /api/browser/<card>/signin as a desktop does (card-signin.ts); none when not given. */
+  readonly cardSignin?: CardSigninDeps
+  /** Forwards POST /api/loopback/<port> to this computer's 127.0.0.1 as a desktop does (loopback-forward.ts). */
+  readonly loopback?: boolean
 }
 
 const ESC = '\u001b'
@@ -148,7 +156,7 @@ interface Session {
   screen: string
 }
 
-function canvas(): { metas: WorkspaceMeta[]; states: Record<string, WorkspaceState> } {
+function canvas(menuUrl = 'https://example.invalid/menu'): { metas: WorkspaceMeta[]; states: Record<string, WorkspaceState> } {
   const kitchen = {
     name: 'Kitchen',
     dir: '/work/kitchen',
@@ -157,7 +165,7 @@ function canvas(): { metas: WorkspaceMeta[]; states: Record<string, WorkspaceSta
       terminal(ADA, 'Ada', 'claude', { orch: true, brief: 'Keep the invented kitchen running', cwd: '/work/kitchen', git: GIT }),
       terminal(BASIL, 'Basil', '', { cwd: '/work/kitchen', git: GIT, position: { x: 480, y: 0 } }),
       note('n-plan', '# Kitchen plan\n\nmise en place, then service'),
-      browser('b-menu', 'Menu', ['https://example.invalid/menu'])
+      browser('b-menu', 'Menu', [menuUrl])
     ],
     connections: [
       { id: 'c1', a: 'n-plan', b: ADA },
@@ -187,7 +195,7 @@ export async function startFixtureMachine(options: FixtureMachineOptions): Promi
   const requests: MachineRequest[] = []
   const unanswered: string[] = []
   const typed: TypedInput[] = []
-  const { metas, states } = canvas()
+  const { metas, states } = canvas(options.menuUrl)
   const focused = KITCHEN
 
   // ── the canvas and its agents, as the fleet feed reads them ────────────────
@@ -351,6 +359,26 @@ export async function startFixtureMachine(options: FixtureMachineOptions): Promi
     if (method === 'GET' && p === '/api/speak') return respondJson(response, 200, { available: false }), true
     if (method === 'GET' && p === '/api/browser/capabilities') return respondJson(response, 200, { interactive: false }), true
     if (method === 'GET' && p === '/api/browser/thumbs') return respondJson(response, 200, { frames: [] }), true
+    const loop = /^\/api\/loopback\/(\d{2,5})$/.exec(p)
+    if (loop && method === 'POST' && options.loopback === true) {
+      const port = Number(loop[1])
+      if (!loopbackPortAllowed(port, [])) return respondJson(response, 403, { error: 'bad_port' }), true
+      const asked = readLoopbackRequest(await readJson<unknown>(request, Math.ceil(LOOPBACK_BODY_MAX * 1.4) + 64 * 1024).catch(() => null))
+      if (!asked) return respondJson(response, 400, { error: 'bad_request' }), true
+      const answer = await forwardLoopback(port, asked)
+      return respondJson(response, 'error' in answer ? answer.status : 200, answer), true
+    }
+    const signin = /^\/api\/browser\/([^/]+)\/signin$/.exec(p)
+    if (signin && options.cardSignin && (method === 'GET' || method === 'POST')) {
+      const cardId = decodeURIComponent(signin[1])
+      if (method === 'GET') {
+        const read = await readCardSignin(options.cardSignin, cardId)
+        return respondJson(response, 'reason' in read ? 404 : 200, read), true
+      }
+      const body = await readJson<{ cookies?: unknown }>(request).catch(() => null)
+      const wrote = await writeCardSignin(options.cardSignin, cardId, body?.cookies)
+      return respondJson(response, 'reason' in wrote ? 400 : 200, wrote), true
+    }
     if (method === 'GET' && /^\/api\/browser\/[^/]+\/thumb$/.test(p)) return respondJson(response, 404, { error: 'No thumbnail yet' }), true
     // An agent's record (the rail, a window of it, its open tail): the desktop's own routes over
     // the desktop's own reader. These agents have written no transcript yet, and that is what it says.

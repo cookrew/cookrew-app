@@ -65,7 +65,8 @@
    * goes in it. `quiet` skips the question when the page already asked it.
    */
   async function prove(act, resume, sentence, quiet) {
-    if (!quiet && !confirm(`${sentence || 'Prove it is you first.'}\n\n${TRIP_LINE}`)) return false
+    // In the page, like the password: a native confirm() looked like a phishing box and app web views may not show one (QA 12-08).
+    if (!quiet && (await askTrip(`${sentence || 'Prove it is you first.'} ${TRIP_LINE}`)) !== true) return false
     if (!save({ act, resume, at: Date.now() })) {
       toast('This browser will not keep the page’s place, so it cannot come back to finish. Allow site data for cookrew.dev, then try again.', 8000)
       return false
@@ -92,11 +93,107 @@
     // The older refusals speak of a password or a provider, which the trip replaces.
     const sentence = out.status === 401 && out.body && out.body.message ? out.body.message : 'Prove it is you first.'
     if (hasPassword()) {
-      const current = prompt(`${sentence} Type your password to go on.`)
-      if (current === null || current === '') return out
-      return send({ current })
+      // In the page, masked: a prompt() showed the password as plain text and froze the page (QA 12-08).
+      // An account with a passkey or a code can use that instead, on auth.cookrew.dev.
+      const ladder = out.status === 401
+      // What the act does, said in the same dialog that asks for the proof: one step, not two.
+      const answer = await askPassword(act === 'not-me' ? `This signs every other device out and locks the password until you change it. ${sentence}` : sentence, ladder)
+      if (answer === 'other') return (await prove(act, resume, sentence, true)) ? null : out
+      if (answer === null || answer === '') return out
+      return send({ current: answer })
     }
     return (await prove(act, resume, sentence, quiet === true)) ? null : out
+  }
+
+  /**
+   * THE PASSWORD, ASKED IN THE PAGE: a modal with a masked field (GitHub's sudo
+   * mode). Answers the password, 'other' for "Use a passkey or code instead"
+   * (only when the account has one), or null when cancelled.
+   */
+  function askPassword(sentence, other) {
+    return new Promise((resolve) => {
+      const box = document.createElement('dialog')
+      // A browser without <dialog> (none current) keeps the old question.
+      if (typeof box.showModal !== 'function') return resolve(prompt(`${sentence} Type your password to go on.`))
+      box.className = 'totp-panel pw-ask'
+      const say = document.createElement('p')
+      say.className = 'meta'
+      say.textContent = `${sentence} Type your password to go on.`
+      const field = document.createElement('input')
+      field.setAttribute('type', 'password')
+      field.setAttribute('autocomplete', 'current-password')
+      field.className = 'acct-code'
+      field.setAttribute('aria-label', 'Your password')
+      let answer = null
+      const end = (value) => {
+        answer = value
+        box.close()
+      }
+      const row = document.createElement('p')
+      row.className = 'row'
+      const make = (label, cls, value) => {
+        const b = document.createElement('button')
+        b.type = 'button'
+        b.className = `btn sm${cls ? ` ${cls}` : ''}`
+        b.textContent = label
+        b.addEventListener('click', () => end(value === 'go' ? field.value : value))
+        row.append(b)
+      }
+      make('Continue', 'primary', 'go')
+      if (other) make('Use a passkey or code instead', '', 'other')
+      make('Cancel', '', null)
+      field.addEventListener('keydown', (event) => {
+        if (event.key !== 'Enter') return
+        event.preventDefault()
+        end(field.value)
+      })
+      box.append(say, field, row)
+      document.body.append(box)
+      // Escape closes it as a cancel.
+      box.addEventListener('close', () => {
+        box.remove()
+        resolve(answer)
+      })
+      box.showModal()
+      field.focus()
+    })
+  }
+
+  /** The trip to auth.cookrew.dev, asked in the page: true to go, false to stay. */
+  function askTrip(text) {
+    return new Promise((resolve) => {
+      const box = document.createElement('dialog')
+      if (typeof box.showModal !== 'function') return resolve(confirm(text))
+      box.className = 'totp-panel pw-ask'
+      const say = document.createElement('p')
+      say.className = 'meta'
+      say.textContent = text
+      const row = document.createElement('p')
+      row.className = 'row'
+      let go = false
+      const make = (label, cls, value) => {
+        const b = document.createElement('button')
+        b.type = 'button'
+        b.className = `btn sm${cls ? ` ${cls}` : ''}`
+        b.textContent = label
+        b.addEventListener('click', () => {
+          go = value
+          box.close()
+        })
+        row.append(b)
+        return b
+      }
+      const yes = make('Continue', 'primary', true)
+      make('Cancel', '', false)
+      box.append(say, row)
+      document.body.append(box)
+      box.addEventListener('close', () => {
+        box.remove()
+        resolve(go)
+      })
+      box.showModal()
+      yes.focus()
+    })
   }
 
   /** Would this act pass on the last five minutes alone? null when the registry cannot say. */

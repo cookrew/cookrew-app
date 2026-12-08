@@ -6,7 +6,7 @@ import androidx.webkit.WebViewFeature
 import org.json.JSONArray
 import org.json.JSONObject
 
-// The web views' cookies on Android (mobile/webcookies): MyGo 0.10 has none on phones.
+// The web views' cookies on Android (native/webcookies): MyGo 0.10 has none on phones.
 // set takes Set-Cookie lines for one page address; list answers the page's cookies as
 // Set-Cookie lines with their attributes (androidx.webkit getCookieInfo), or, on a
 // WebView without it, as name=value pairs.

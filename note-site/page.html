@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <meta name="robots" content="noindex, nofollow">
+<!-- This page draws its agents' cursors itself; Cookrew draws none over it (native/app/native_page.go, use/UseOverlay.tsx). -->
+<meta name="cookrew-cursors" content="page">
 <title>TODO · note.cookrew.dev</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%231d1a16'/><text x='50' y='72' font-size='58' text-anchor='middle' fill='%23fbf8f1'>☑</text></svg>">
 <style>
@@ -160,6 +162,70 @@ input.cmd::placeholder{color:var(--dim)}
   .log li{grid-template-columns:52px minmax(0,1fr)}
 }
 @media (prefers-reduced-motion:reduce){.c-who .caret,.row.flash{animation:none}}
+/* ---- the crew beside the lines (owner 12-08: agents by state live here, the Board keeps only search) ---- */
+.presence{display:flex;align-items:center;flex:0 0 auto;margin-right:4px}
+.presence:empty{display:none}
+.pz{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font:700 11px var(--mono);color:#fff;background:var(--c);border:2px solid var(--paper);margin-left:-6px;position:relative}
+.pz.waiting{box-shadow:0 0 0 2px var(--wait)}
+.pz.rest{opacity:.5}
+.pz.review{box-shadow:0 0 0 2px var(--watch)}
+.pz:hover::after{content:attr(data-tip);position:absolute;top:30px;right:0;white-space:nowrap;background:var(--ink);color:var(--card);font:500 10.5px var(--mono);padding:4px 7px;border-radius:5px;z-index:9}
+.pmore{font:600 10px var(--mono);color:var(--muted);margin-left:6px}
+.bench{display:block}
+.bench.with-crew{display:grid;grid-template-columns:330px minmax(0,1fr);gap:14px;align-items:start}
+.crew{background:var(--card);border:1px solid var(--hair-2);border-radius:10px;box-shadow:var(--lift);overflow:hidden;position:sticky;top:64px;max-height:calc(100vh - 80px);overflow-y:auto}
+.crew[hidden]{display:none}
+.crew-head{display:flex;align-items:center;gap:8px;padding:9px 11px;border-bottom:1px solid var(--hair-2);background:var(--card-2)}
+.crew-head h2{margin:0;font:600 15px var(--serif);flex:1}
+.crew-head .n{font:600 10px var(--mono);color:var(--muted)}
+.facets{display:flex;flex-wrap:wrap;gap:4px;padding:8px 11px;border-bottom:1px solid var(--hair)}
+.facet{font:700 8.5px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;padding:4px 7px;border-radius:999px;border:1px solid var(--hair-2);background:var(--card);color:var(--ink-soft);cursor:pointer}
+.facet.on{background:var(--ink);color:var(--card);border-color:var(--ink)}
+.cgrp{display:flex;align-items:center;gap:7px;padding:5px 11px;font:700 9.5px/1 var(--mono);letter-spacing:.11em;text-transform:uppercase;color:var(--k);background:color-mix(in srgb,var(--k) 8%,var(--card));border-top:1px solid var(--hair)}
+.cgrp .dot{width:7px;height:7px;border-radius:2px;background:var(--k)}
+.cgrp .n{color:var(--muted);font-weight:500}
+.ag{display:grid;grid-template-columns:28px minmax(0,1fr);gap:8px;align-items:start;padding:8px 11px 8px 8px;border-top:1px solid var(--hair);border-left:3px solid var(--k)}
+.ag:hover,.ag.hot{background:color-mix(in srgb,var(--c) 8%,var(--card))}
+.face{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font:700 11.5px var(--mono);color:#fff;background:var(--c);position:relative}
+.ag.s-offline .face{opacity:.45}
+.ag.s-working .face::after{content:'';position:absolute;inset:-3px;border-radius:50%;border:2px solid transparent;border-top-color:var(--c);animation:spin 1.1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.ag .nm{display:flex;flex-wrap:wrap;align-items:center;gap:4px;font-weight:600;font-size:12.5px;line-height:1.3}
+.tg{font:700 7.5px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;padding:3px 4px;border-radius:3px;border:1px solid var(--hair-2);color:var(--muted)}
+.tg.orch{color:var(--violet);border-color:color-mix(in srgb,var(--violet) 40%,transparent)}
+.ag .meta{font:9.5px/1.5 var(--mono);color:var(--muted);margin-top:2px}
+.ag .meta b{color:var(--k);text-transform:uppercase;letter-spacing:.05em}
+.ag .holds{display:flex;gap:5px;align-items:baseline;margin-top:3px;font-size:11.5px;color:var(--ink-soft);cursor:pointer;background:none;border:0;padding:0;text-align:left;width:100%}
+.ag .holds b{font:700 9.5px var(--mono);color:var(--c);flex:0 0 auto}
+.ag .holds span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ag .tail{font:10px/1.45 var(--mono);color:var(--ink-soft);margin-top:4px;padding:3px 6px;border-radius:5px;background:var(--card-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ag .ask{margin-top:4px;font-size:11.5px;color:var(--wait)}
+.sheet{position:relative}
+.cursors{position:absolute;inset:0;pointer-events:none;z-index:4}
+.ln{position:absolute;border:1.5px solid var(--c);background:color-mix(in srgb,var(--c) 6%,transparent);border-radius:5px;transition:all .35s cubic-bezier(.2,.8,.2,1),opacity .3s}
+.cr{position:absolute;width:2px;background:var(--c);transition:left .35s cubic-bezier(.2,.8,.2,1),top .35s cubic-bezier(.2,.8,.2,1),opacity .3s}
+.cr .flag{position:absolute;left:0;bottom:100%;margin-bottom:1px;white-space:nowrap;font:700 9.5px/1 var(--mono);color:#fff;background:var(--c);padding:3px 5px;border-radius:3px 3px 3px 0;max-width:320px;overflow:hidden;text-overflow:ellipsis}
+.cr.waiting .flag{box-shadow:0 0 0 1.5px var(--wait)}
+.cr.idle{animation:blink 1.1s steps(1) infinite}
+.cursors.dim .ln:not(.hot),.cursors.dim .cr:not(.hot){opacity:.15}
+
+/* ---- for review (owner 12-08): a turn ended, what it did waits for someone to look ---- */
+.s-review .glyph{border-color:var(--watch);box-shadow:inset 0 0 0 2px var(--card),inset 0 0 0 5.5px var(--watch)}
+.c-result{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;white-space:normal}
+.c-result .r-text{min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.c-result .r-text.note{color:var(--seal-text)}
+.arts{display:inline-flex;flex-wrap:wrap;gap:4px}
+.art{display:inline-flex;align-items:center;gap:3px;max-width:180px;font:600 10px/1 var(--mono);padding:3px 6px;border-radius:4px;border:1px solid var(--hair-2);background:var(--card-2);color:var(--ink-soft);text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+a.art:hover{border-color:var(--watch);color:var(--ink)}
+.art-k{color:var(--watch)}
+.rv{display:inline-flex;gap:4px}
+.rv button{font:700 9px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;padding:4px 7px;border-radius:5px;cursor:pointer;border:1px solid var(--hair-2);background:var(--card);color:var(--ink-soft)}
+.rv .rv-ok{background:var(--watch);border-color:var(--watch);color:#fff}
+.cr.review .flag{box-shadow:0 0 0 1.5px var(--watch)}
+.cr.live{animation:none}
+@media (max-width:980px){.bench.with-crew{grid-template-columns:1fr}.crew{position:static;max-height:none}}
+@media (prefers-reduced-motion:reduce){.ag.s-working .face::after,.cr.idle{animation:none}.ln,.cr{transition:none}}
+
 </style>
 </head>
 <body>
@@ -170,6 +236,7 @@ input.cmd::placeholder{color:var(--dim)}
       <h1>TODO</h1>
       <div class="host"><span class="live" id="live">Local</span> <span class="doc" id="docname"></span></div>
     </div>
+    <div class="presence" id="presence" aria-label="Agents here now"></div>
     <nav class="tools" aria-label="Board tools">
       <a class="tool" id="apps" href="/apps" title="Other apps the crew can use together" hidden>Apps</a>
       <a class="tool" id="json" href="#" title="The whole sheet as JSON">JSON</a>
@@ -191,7 +258,13 @@ input.cmd::placeholder{color:var(--dim)}
 
   <section id="roster" class="roster" aria-label="Agents on this sheet"></section>
 
-  <div class="sheet">
+  <div class="bench" id="bench">
+  <aside class="crew" id="crew" aria-label="Agents by state" hidden>
+    <div class="crew-head"><h2>Agents</h2><span class="n" id="crew-count"></span></div>
+    <div class="facets" id="facets"></div>
+    <div id="crew-list"></div>
+  </aside>
+  <div class="sheet" id="sheet">
     <div class="add">
       <span class="plus" aria-hidden="true">＋</span>
       <input id="new" data-input="new" data-use-label="Add a task" autocomplete="off" spellcheck="false" placeholder="Name: what you are about to do" aria-label="Add a row: write your name, a colon, and the task">
@@ -207,6 +280,8 @@ input.cmd::placeholder{color:var(--dim)}
       <span class="c-id">#</span><span class="c-task">Task</span><span class="c-who">Who</span><span class="c-when">Updated</span><span class="c-result">Result</span><span class="c-cmd">Command</span>
     </div>
     <div id="board" role="table" aria-label="The TODO sheet"></div>
+    <div class="cursors" id="cursors" aria-hidden="true"></div>
+  </div>
   </div>
 
   <section class="logwrap" aria-label="What happened">
@@ -247,8 +322,8 @@ const localKey = `cookrew.note.v1:${doc}`
 const machineBoard = document.body.dataset.machine === 'true'
 const cloudEnabled = document.body.dataset.cloud === 'true'
 const handoffKey = 'cookrew.note.handoff'
-const LANE = { doing: 'var(--seal)', open: 'var(--dim)', done: 'var(--moss)', test: 'var(--watch)', release: 'var(--violet)' }
-const NEXT = { doing: 'Name: done <result> · wait · sub <child>', waiting: 'Name: resume · done <result>', open: 'Name: claim', done: 'Name: reopen <why>' }
+const LANE = { doing: 'var(--seal)', review: 'var(--watch)', open: 'var(--dim)', done: 'var(--moss)', test: 'var(--watch)', release: 'var(--violet)' }
+const NEXT = { doing: 'Name: done <result> · wait · sub <child>', waiting: 'Name: resume · done <result>', review: 'Name: accept · reopen <why>', open: 'Name: claim', done: 'Name: reopen <why>' }
 const colorOf = (name) => `hsl(${hueOf(Object.hasOwn(state?.agentIds ?? {}, name) ? state.agentIds[name] : name)} 72% 42%)`
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 const $ = (id) => document.getElementById(id)
@@ -257,7 +332,7 @@ let lastSeen = 0
 let pendingSnapshot = null
 const msgs = new Map()
 const snapshotText = (items) => items.map(({ text, status, result }) =>
-  `[${{ open: 'To do', doing: 'In progress', waiting: 'Waiting', done: 'Done' }[status]}] ${text}${result ? `\n  ${result}` : ''}`).join('\n')
+  `[${{ open: 'To do', doing: 'In progress', waiting: 'Waiting', review: 'For review', done: 'Done' }[status]}] ${text}${result ? `\n  ${result}` : ''}`).join('\n')
 
 $('docname').textContent = doc
 $('json').href = machineBoard ? api : '#ax-state'
@@ -292,13 +367,22 @@ function row(l, child) {
     : l.doneBy
       ? `<span class="c-who free">done · ${esc(l.doneBy)}</span>`
       : '<span class="c-who free">open</span>'
-  const result = l.result
-    ? `<span class="c-result" title="${esc(l.result)}">${esc(l.result)}</span>`
-    : l.note
-      ? `<span class="c-result note" title="${esc(l.note)}">${esc(l.note)}</span>`
-      : '<span class="c-result empty">—</span>'
+  // What the agent made in its turn rides in the result (owner 12-08: 「artifacts可以放到results里面」).
+  const made = (Array.isArray(l.artifacts) ? l.artifacts : []).map((a) => {
+    const name = `<span class="art-k">${a.kind === 'note' ? '✎' : '▣'}</span>${esc(a.name)}`
+    return a.url && /^(https?|file):/.test(a.url)
+      ? `<a class="art" href="${esc(a.url)}" target="_blank" rel="noopener noreferrer" title="${esc(a.url)}">${name}</a>`
+      : `<span class="art" title="${a.kind === 'note' ? 'A note on the canvas' : 'A card on the canvas'}">${name}</span>`
+  }).join('')
+  const words = l.result
+    ? `<span class="r-text" title="${esc(l.result)}">${esc(l.result)}</span>`
+    : l.note ? `<span class="r-text note" title="${esc(l.note)}">${esc(l.note)}</span>` : made ? '' : '—'
+  const review = l.status === 'review'
+    ? `<span class="rv"><button type="button" class="rv-ok" data-accept="${l.id}">Accept</button><button type="button" class="rv-back" data-reopen="${l.id}">Reopen</button></span>`
+    : ''
+  const result = `<span class="c-result${!l.result && l.note ? ' note' : ''}${!l.result && !l.note && !made ? ' empty' : ''}">${words}${made ? `<span class="arts">${made}</span>` : ''}${review}</span>`
   const m = msgs.get(l.id)
-  const cursors = cursorsOf(state.log, l.id).map((name) =>
+  const cursors = (state.agents ? [] : cursorsOf(state.log, l.id)).map((name) =>
     `<span class="cursor-label" data-until="${state.log.find((entry) => entry.ok && entry.via !== 'cookrew' && entry.by === name && entry.line === l.id).at + 12000}" style="--cursor:${colorOf(name)}" aria-label="${esc(name)} recently acted here">↖ ${esc(name)}</span>`).join('')
   const label = esc(Array.from(`${l.id} · ${l.text}`).slice(0, 60).join(''))
   return `<div class="row s-${l.status}${child ? ' child' : ''}" id="${l.id}" role="row" data-use-target data-use-label="${label}" data-line="${l.id}" data-status="${l.status}" data-claim="${esc(l.claim ?? '')}" data-lane="${esc(l.lane)}"${l.parent ? ` data-parent="${esc(l.parent)}"` : ''} style="--c:${colorOf(l.claim || l.doneBy || '')}">
@@ -327,8 +411,9 @@ function render() {
   const lines = state.lines
   const tops = lines.filter((l) => l.lane === 'work' && !l.parent)
   const busy = (t) => t.claim || lines.some((c) => c.parent === t.id && c.claim)
-  const doing = tops.filter((t) => t.status !== 'done' && busy(t))
-  const open = tops.filter((t) => t.status !== 'done' && !busy(t))
+  const review = tops.filter((t) => t.status === 'review')
+  const doing = tops.filter((t) => t.status !== 'done' && t.status !== 'review' && busy(t))
+  const open = tops.filter((t) => t.status !== 'done' && t.status !== 'review' && !busy(t))
   const done = tops.filter((t) => t.status === 'done')
   const test = lines.filter((l) => l.lane === 'test')
   const release = lines.filter((l) => l.lane === 'release')
@@ -339,12 +424,13 @@ function render() {
 
   $('board').innerHTML =
     group('doing', 'In progress', tree(doing, lines), rows(doing)) +
+    group('review', 'For review', tree(review, lines), rows(review), 'accept or reopen') +
     group('open', 'To do', tree(open, lines), rows(open)) +
     group('test', 'Test plan', test.map((l) => row(l, false)).join(''), test.length, '◆ test manager') +
     group('release', 'Release plan', release.map((l) => row(l, false)).join(''), release.length, '◆ release manager') +
     group('done', 'Done', tree(done, lines), rows(done))
 
-  $('roster').innerHTML = Object.entries(state.roster).map(([n, r]) =>
+  $('roster').innerHTML = Object.entries(state.roster).filter(([n]) => !(state.agents ?? []).some((a) => a.name === n)).map(([n, r]) =>
     `<span class="agent" style="--c:${colorOf(n)};--k:${r.kind === 'coordinator' ? 'var(--watch)' : r.kind === 'orchestrator' ? 'var(--seal-text)' : 'var(--muted)'}">${esc(n)}<span class="kind"><i>${r.kind === 'coordinator' ? '◆' : r.kind === 'orchestrator' ? '▲' : '●'}</i> ${esc(r.kind)}${r.lane ? ` · ${esc(r.lane)}` : ''}</span></span>`).join('')
 
   $('log').innerHTML = state.log.slice(0, 12).map((e) => `<li class="${e.ok ? '' : 'bad'}"><span class="t">${new Date(e.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span><span><b class="who">${esc(e.by)}</b>${e.via === 'cookrew' ? ' <span class="via">via Cookrew</span>' : ''} · ${esc(e.msg)}${e.ok ? '' : ` <b>[${e.code ?? '4xx'}]</b>`}</span></li>`).join('')
@@ -369,8 +455,181 @@ function render() {
     el.focus()
     try { el.setSelectionRange(kept.at, kept.at) } catch {}
   }
+  renderCrew()
+  placeCursors()
   flashLast()
 }
+
+
+// ---- THE CREW (owner 12-08: 「把agents分不同状态显示到note.cookrew.dev中…类似于google文档中多人操作」) ----
+// The machine's sheet carries its workspace's agents (state.agents, the daemon's note-crew.ts): every
+// one by state beside the lines, and each running agent's cursor on the line it holds, drawn by
+// this page as a shared doc draws its people. A command an agent just sent moves its cursor to
+// that line, saying what it did. Cookrew draws no cursor of its own here (meta cookrew-cursors).
+const STATES = [
+  { id: 'waiting', label: 'Needs you', k: 'var(--wait)' },
+  { id: 'working', label: 'Working', k: 'var(--seal)' },
+  { id: 'replied', label: 'For review', k: 'var(--watch)' },
+  { id: 'idle', label: 'Idle', k: 'var(--muted)' },
+  { id: 'offline', label: 'Offline', k: 'var(--dim)' }
+]
+const ACTED_MS = 12000
+const crewFilter = { state: null, harness: null }
+let hotAgent = null
+const initialOf = (n) => (Array.from(String(n).trim())[0] ?? '?').toUpperCase()
+const stateOf = (id) => STATES.find((x) => x.id === id) ?? STATES[3]
+function agoOf(at) {
+  if (!at) return ''
+  const s = Math.max(0, Math.round((Date.now() - at) / 1000))
+  return s < 60 ? 'now' : s < 3600 ? `${Math.round(s / 60)}m` : s < 86400 ? `${Math.round(s / 3600)}h` : `${Math.round(s / 86400)}d`
+}
+// Which of its lines an agent's cursor sits on, by its state (owner 12-08: working shows its cursor all
+// along, needs-you and replied wait for the person to look, idle hides it): the line it works on, the line it
+// waits on, the line up for review.
+const LINE_STATUS = { working: ['doing', 'waiting'], waiting: ['waiting', 'doing'], replied: ['review'] }
+/** The line an agent holds now (for a state, the lines that state sits on): the one it last acted on, else the newest. */
+function heldBy(name, agentState = null) {
+  const statuses = LINE_STATUS[agentState] ?? ['doing', 'waiting', 'review']
+  const mine = state.lines.filter((l) => l.claim === name && statuses.includes(l.status))
+  if (mine.length < 2) return mine[0] ?? null
+  const last = (state.log ?? []).find((e) => e.by === name && e.ok && mine.some((l) => l.id === e.line))
+  return mine.find((l) => l.id === last?.line) ?? mine.reduce((a, b) => (Number(b.id.slice(1)) > Number(a.id.slice(1)) ? b : a))
+}
+function crewNow() {
+  return Array.isArray(state?.agents) ? state.agents : []
+}
+function renderCrew() {
+  const crew = crewNow()
+  $('crew').hidden = !crew.length
+  $('bench').classList.toggle('with-crew', crew.length > 0)
+  const order = (a) => STATES.findIndex((x) => x.id === a.state)
+  const here = crew.filter((a) => a.state !== 'offline').sort((a, b) => order(a) - order(b))
+  $('presence').innerHTML = here.slice(0, 7).map((a) => `<span class="pz${a.state === 'waiting' ? ' waiting' : ''}${a.state === 'replied' ? ' review' : ''}${a.state === 'idle' ? ' rest' : ''}" style="--c:${colorOf(a.name)}" data-tip="${esc(`${a.name} · ${stateOf(a.state).label}${heldBy(a.name) ? ` · ${heldBy(a.name).id}` : ''}`)}">${esc(initialOf(a.name))}</span>`).join('') +
+    (here.length > 7 ? `<span class="pmore">+${here.length - 7}</span>` : '')
+  if (!crew.length) return
+  const harnesses = [...new Set(crew.map((a) => a.harness))].sort()
+  const facet = (f, v, label, n) => `<button type="button" class="facet${crewFilter[f] === v ? ' on' : ''}" data-f="${f}" data-v="${esc(v)}">${esc(label)} ${n}</button>`
+  $('facets').innerHTML = STATES.filter((x) => crew.some((a) => a.state === x.id)).map((x) => facet('state', x.id, x.label, crew.filter((a) => a.state === x.id).length)).join('') +
+    harnesses.map((h) => facet('harness', h, h, crew.filter((a) => a.harness === h).length)).join('')
+  const shown = crew.filter((a) => (!crewFilter.state || a.state === crewFilter.state) && (!crewFilter.harness || a.harness === crewFilter.harness))
+  $('crew-count').textContent = shown.length === crew.length ? `${crew.length}` : `${shown.length} of ${crew.length}`
+  $('crew-list').innerHTML = STATES.map((x) => {
+    const group = shown.filter((a) => a.state === x.id)
+    if (!group.length) return ''
+    return `<div class="cgrp" style="--k:${x.k}"><span class="dot"></span>${x.label}<span class="n">${group.length}</span></div>` + group.map((a) => {
+      const held = heldBy(a.name)
+      return `<div class="ag s-${a.state}${hotAgent === a.name ? ' hot' : ''}" data-agent="${esc(a.name)}" style="--k:${x.k};--c:${colorOf(a.name)}">
+        <span class="face" aria-hidden="true">${esc(initialOf(a.name))}</span>
+        <div>
+          <div class="nm">${esc(a.name)}<span class="tg">${esc(a.harness)}</span>${a.orch ? '<span class="tg orch">Orch</span>' : ''}${a.role ? `<span class="tg">${esc(a.role)}</span>` : ''}</div>
+          <div class="meta"><b>${a.state === 'working' ? 'thinking' : a.state}</b> · ${a.turns} ${a.turns === 1 ? 'turn' : 'turns'}${a.since ? ` · ${agoOf(a.since)}` : ''}</div>
+          ${held ? `<button type="button" class="holds" data-line="${held.id}"><b>${held.id}</b><span>${esc(held.text)}</span></button>` : ''}
+          ${a.ask ? `<div class="ask">⚑ ${esc(a.ask)}</div>` : a.tail ? `<div class="tail" title="${esc(a.tail)}">${esc(a.tail)}</div>` : ''}
+        </div>
+      </div>`
+    }).join('')
+  }).join('')
+}
+/** Where each agent's cursor is now: on the line it holds while it runs, or on the line it just acted on. */
+function cursorsNow() {
+  const crew = crewNow()
+  const out = new Map()
+  for (const a of crew) {
+    const held = LINE_STATUS[a.state] ? heldBy(a.name, a.state) : null
+    const flag = a.state === 'waiting' ? `${a.name} · needs you` : a.state === 'replied' ? `${a.name} · for review` : a.name
+    if (held) out.set(a.name, { line: held.id, flag, state: a.state, acted: false })
+  }
+  const known = new Set(crew.map((a) => a.name))
+  const now = Date.now()
+  const seen = new Set()
+  for (const e of state.log) {
+    if (now - e.at > ACTED_MS) break
+    const who = crew.find((a) => a.name === e.by)
+    if (!e.ok || !e.line || e.via === 'cookrew' || seen.has(e.by) || !who || !LINE_STATUS[who.state]) continue
+    seen.add(e.by)
+    out.set(e.by, { line: e.line, flag: e.msg || e.by, state: crew.find((a) => a.name === e.by)?.state ?? 'working', acted: true })
+  }
+  return out
+}
+function placeCursors() {
+  const layer = $('cursors')
+  if (!state || !crewNow().length) { layer.innerHTML = ''; return }
+  const base = $('sheet').getBoundingClientRect()
+  const want = cursorsNow()
+  for (const el of [...layer.children]) if (!want.has(el.dataset.n)) el.remove()
+  const onLine = new Map()
+  for (const [name, c] of want) {
+    const row = $(c.line)
+    const input = $(`act-${c.line}`)
+    let ln = [...layer.querySelectorAll('.ln')].find((el) => el.dataset.n === name)
+    let cr = [...layer.querySelectorAll('.cr')].find((el) => el.dataset.n === name)
+    if (!row || !input || !row.getClientRects().length) { ln?.remove(); cr?.remove(); continue }
+    if (!ln) { ln = Object.assign(document.createElement('div'), { className: 'ln' }); ln.dataset.n = name; layer.append(ln) }
+    if (!cr) { cr = Object.assign(document.createElement('div'), { className: 'cr', innerHTML: '<span class="flag"></span>' }); cr.dataset.n = name; layer.append(cr) }
+    const k = onLine.get(c.line) ?? 0
+    onLine.set(c.line, k + 1)
+    const r = row.getBoundingClientRect()
+    const i = input.getBoundingClientRect()
+    const color = colorOf(name)
+    ln.style.cssText = `--c:${color};left:${r.left - base.left + 2}px;top:${r.top - base.top + 1}px;width:${r.width - 4}px;height:${r.height - 2}px`
+    cr.style.cssText = `--c:${color};left:${i.left - base.left + k * 12}px;top:${i.top - base.top}px;height:${i.height}px`
+    cr.querySelector('.flag').textContent = c.flag
+    // Working: a steady caret. Needs you and for review: it blinks, waiting for the person.
+    cr.className = `cr${c.state === 'waiting' ? ' waiting idle' : c.state === 'replied' ? ' review idle' : ' live'}${hotAgent === name ? ' hot' : ''}`
+    ln.className = `ln${hotAgent === name ? ' hot' : ''}`
+    if (k) ln.style.opacity = '0'
+  }
+  layer.classList.toggle('dim', Boolean(hotAgent && want.has(hotAgent)))
+}
+// FOR REVIEW: the person looks, then accepts (done in the holder's name) or sends it back with why.
+$('board').addEventListener('click', async (ev) => {
+  const ok = ev.target.closest('[data-accept]')
+  const back = ev.target.closest('[data-reopen]')
+  if (back) {
+    const input = $(`act-${back.dataset.reopen}`)
+    input.value = 'You: reopen '
+    input.focus()
+    input.setSelectionRange(input.value.length, input.value.length)
+    return
+  }
+  if (!ok) return
+  const operation = { input: ok.dataset.accept, value: 'You: accept' }
+  try {
+    const out = machineBoard
+      ? await (await fetch(`${api}/op`, { method: 'POST', redirect: 'error', headers: { 'content-type': 'application/json' }, body: JSON.stringify(operation) })).json()
+      : await updateLocal(operation)
+    msgs.set(operation.input, out)
+    setTimeout(() => { if (msgs.get(operation.input) === out) { msgs.delete(operation.input); if (state) render() } }, 9000)
+  } catch {
+    msgs.set(operation.input, { ok: false, code: 0, msg: 'Not saved: the sheet is unreachable.' })
+  }
+  if (state) render()
+})
+$('facets').addEventListener('click', (ev) => {
+  const b = ev.target.closest('.facet')
+  if (!b) return
+  crewFilter[b.dataset.f] = crewFilter[b.dataset.f] === b.dataset.v ? null : b.dataset.v
+  renderCrew()
+})
+$('crew-list').addEventListener('mouseover', (ev) => {
+  const name = ev.target.closest('.ag')?.dataset.agent ?? null
+  if (name === hotAgent) return
+  hotAgent = name
+  for (const el of document.querySelectorAll('.ag')) el.classList.toggle('hot', el.dataset.agent === name)
+  placeCursors()
+})
+$('crew-list').addEventListener('mouseleave', () => { hotAgent = null; for (const el of document.querySelectorAll('.ag.hot')) el.classList.remove('hot'); placeCursors() })
+$('crew-list').addEventListener('click', (ev) => {
+  const id = ev.target.closest('.holds')?.dataset.line
+  const row = id && $(id)
+  if (!row) return
+  row.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  row.classList.remove('flash'); void row.offsetWidth; row.classList.add('flash')
+})
+new ResizeObserver(() => placeCursors()).observe($('sheet'))
+addEventListener('resize', placeCursors)
+// A cursor that acted comes back to its line; "3m" ages.
+setInterval(() => { if (state && crewNow().length) { placeCursors(); renderCrew() } }, 2000)
 
 function flashLast() {
   const e = state.last

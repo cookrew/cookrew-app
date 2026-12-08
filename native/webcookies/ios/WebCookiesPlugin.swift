@@ -1,6 +1,6 @@
 import WebKit
 
-// The web views' cookies on iOS (mobile/webcookies): MyGo 0.10 has none on phones.
+// The web views' cookies on iOS (native/webcookies): MyGo 0.10 has none on phones.
 // The app's web views use the default website data store; set takes cookies as JSON
 // for one page address, list answers that address's cookies with their attributes.
 final class WebCookiesPlugin: MyGoPlugin {

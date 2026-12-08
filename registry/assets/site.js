@@ -319,6 +319,8 @@
   }
   const loadDevice = () => deviceIdb('readonly', (s) => s.get('device'))
   const saveDevice = (value) => deviceIdb('readwrite', (s) => s.put(value, 'device'))
+  /** Forget this browser's key: the next sign-in, as anyone, makes a new one (signin-ux 12-08). */
+  const dropDevice = () => deviceIdb('readwrite', (s) => s.delete('device')).catch(() => undefined)
 
   /**
    * A PHONE IS A DEVICE, and so is a browser (P2). Which one this is comes
@@ -814,7 +816,28 @@
         : intent === 'step-up'
           ? 'Confirming it is you could not start. Try again in a moment.'
           : 'Sign-in could not start. Try again in a moment.'
-    const failed = (out) => toast(out.body?.message ?? fallback, 6000)
+    /**
+     * SAID WHERE THE PERSON PRESSED, AND LONG ENOUGH TO READ (QA 12-08): a refusal
+     * used to be a six-second toast. A 429 says what it is — too many sign-ins
+     * from this network — and the sentence stays under the button pressed.
+     */
+    const failed = (out) => {
+      const text = out?.status === 429 ? 'Too many sign-ins from your network right now. Wait a minute, then try again.' : (out?.body?.message ?? fallback)
+      toast(text, 12000)
+      const pressed = document.activeElement?.closest?.('button, a')
+      // Pressed in the top bar: the sentence goes under the page's own button, not into the bar.
+      const near = pressed?.closest('header, nav, .hdr') ? document.querySelector('main .btn.primary, .btn.primary') : pressed
+      if (!near || near.closest('header, nav, .hdr')) return
+      let note = document.getElementById('signin-refused')
+      if (!note) {
+        note = document.createElement('p')
+        note.id = 'signin-refused'
+        note.className = 'meta'
+        note.setAttribute('role', 'alert')
+      }
+      note.textContent = text
+      near.insertAdjacentElement('afterend', note)
+    }
     if (opened.status !== 201 || typeof opened.body?.request !== 'string') {
       failed(opened)
       return 'refused'
@@ -891,6 +914,12 @@
    */
   const SHEET_HASH = /^#(account|signin|create)$/
   const openFromHash = async () => {
+    // Back from the sign-in page asking for a fresh key: this browser's key was another account's.
+    if (location.hash === '#cr-fresh-key') {
+      history.replaceState(null, '', `${location.pathname}${location.search}`)
+      await dropDevice()
+      return openSignIn('sign-in')
+    }
     if (!SHEET_HASH.test(location.hash)) return
     // Somebody already signed in does not want to be asked again: the same
     // link means "my account", and for them that page is /me.
@@ -996,7 +1025,8 @@
         if (!confirm(question)) return
         void revoke(el.dataset.revoke, own, null)
       } else if (el.dataset.signout !== undefined) {
-        void v2('POST', '/v2/sessions/current').then(() => location.assign(HOME))
+        // Signing out forgets this browser's key, so it can sign in next as any account (QA 12-08).
+        void v2('POST', '/v2/sessions/current').then(() => dropDevice()).then(() => location.assign(HOME))
       } else if (el.dataset.recovery !== undefined) {
         if (!confirm('A new set of eight codes replaces any you already have. Show them?')) return
         void showCodes(null)

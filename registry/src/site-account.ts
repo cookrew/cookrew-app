@@ -72,10 +72,25 @@ function authenticatorRow(active: boolean): string {
     : `<li id="me-totp-row"><span class="chip">Factor</span><span><b>Authenticator app</b><br><span class="meta" id="me-totp-note">${TOTP_ADD_NOTE}</span></span><button class="btn sm" data-add-totp>Add</button></li>`
 }
 
+/**
+ * ONE PASSKEY LIST (QA 12-08): the keys the account holds, then one row to add a
+ * key. With a key already listed, the row says "another" rather than offering
+ * "Passkey (Touch ID / Face ID)" as if the account had none.
+ */
+function addPasskeyRow(has: boolean): string {
+  const title = has ? 'Add another passkey' : 'Passkey (Touch ID / Face ID)'
+  const note = has
+    ? 'Another device, another browser, or a security key: each one is a way in on its own.'
+    : 'Recommended. It lives on this device and cannot be typed by anyone else.'
+  return `<li><span class="chip">Passkey</span><span><b>${title}</b><br><span class="meta" data-passkey-note>${note}</span></span><button class="btn sm" data-add-passkey>Add</button></li>`
+}
+
 /** What phase 4 knows about an account, for the Security rows. */
 export interface FactorSummary {
   passkeys: readonly { id: string; name: string; addedAt: number }[]
   totp: boolean
+  /** "Not me" locked the password until it changes (the store's own summary carries it). */
+  mustChangePassword?: boolean
 }
 
 /** The registry cannot know what a desktop runs, so the page says machine for all of them. */
@@ -83,6 +98,17 @@ const meCopy = (...args: Parameters<typeof webCopy>): string => machineCopy(webC
 
 const PASSWORD_ROW =
   '<li id="me-password-row"><span class="chip">Password</span><span><b>Your password</b><br><span class="meta" id="me-password-note">At least 12 characters. It goes only to this site.</span></span><button class="btn sm" data-password>Change</button></li>'
+/**
+ * AFTER "NOT ME" (QA 12-08): the password is locked until it changes, and the page
+ * says so until it is — a toast before a reload was gone before anyone read it.
+ */
+const LOCKED_PASSWORD_ROW =
+  '<li id="me-password-row"><span class="chip rose">Locked</span><span><b>Change your password now</b><br><span class="meta" id="me-password-note">Someone answered “Not me”, so this password signs nothing in until you change it. Your passkey still works.</span></span><button class="btn sm primary" data-password>Change</button></li>'
+const LOCKED_BANNER =
+  '<p class="row" role="alert"><span class="chip rose">Locked</span> <span>Your password is locked after “Not me”. <a href="#security">Change it now</a>.</span></p>'
+/** After "Remind me next time": no second step yet, said where it can be added (QA 12-08). */
+const NO_SECOND_STEP_BANNER =
+  '<p class="row" role="status"><span class="chip amber">Second step</span> <span>Your account has no second step yet, so every new sign-in asks you to add one. <a href="#security">Add a passkey or an authenticator</a>.</span></p>'
 /** Owner's ruling 3: a provider-only account sets an account password to enter a machine without a passkey. */
 const FIRST_PASSWORD_ROW =
   '<li id="me-password-row"><span class="chip">Password</span><span><b>No password yet</b><br><span class="meta" id="me-password-note">You sign in with your provider. Set a password to enter your machines with it — or add a passkey below.</span></span><button class="btn sm" data-password data-first>Set</button></li>'
@@ -144,6 +170,12 @@ export function mePage(
     .map((d) => deviceRow(d, d.id === currentDeviceId))
     .join('')
   const codes = account.recovery.length
+  /**
+   * "NO WAY BACK IN" ONLY WHEN IT IS TRUE (QA 12-08): one device left, and nothing else
+   * that signs the account in on a new one — no passkey, no authenticator, no codes.
+   * Said to an account holding a password, a passkey and eight codes, it was a false alarm.
+   */
+  const noWayBack = devices.length <= 1 && factors.passkeys.length === 0 && !factors.totp && codes === 0
   return page(
     {
       title: `@${account.username} — Cookrew`,
@@ -163,6 +195,7 @@ export function mePage(
 <button class="btn" data-edit-name>Edit</button>
 <button class="btn" data-signout>Sign out</button></div>
 
+${factors.mustChangePassword === true && account.passwordless !== true ? LOCKED_BANNER : factors.passkeys.length === 0 && !factors.totp ? NO_SECOND_STEP_BANNER : ''}
 ${standalone.console === null ? '' : `<p class="row"><a class="btn sm" href="${esc(standalone.console)}/">‹ Your machines, in the console</a></p>`}
 
 <!-- W5 · REQUESTS SITS ABOVE DEVICES, and the whole section hides itself when
@@ -182,7 +215,7 @@ ${standalone.console === null ? '' : `<p class="row"><a class="btn sm" href="${e
 
 
 <h2 style="margin-top:30px" id="me-devices-heading">Devices</h2>
-<p class="meta">Every device attached to @${esc(account.username)}. ${esc(meCopy('d12.revoke', { device: 'device' }))} ${esc(meCopy('d12.last-device', { handle: account.username }))}</p>
+<p class="meta">Every device attached to @${esc(account.username)}. ${esc(meCopy('d12.revoke', { device: 'device' }))}${noWayBack ? ` ${esc(meCopy('d12.last-device', { handle: account.username }))}` : ''}</p>
 <ul class="doors me-list" id="me-devices">${devices}</ul>
 <!-- W5 · the two ADD buttons. Both mint the same join code; the words differ
      because what a person is holding differs, and "add a phone" is the
@@ -193,9 +226,9 @@ ${standalone.console === null ? '' : `<p class="row"><a class="btn sm" href="${e
 
 <h2 style="margin-top:30px" id="security">Security</h2>
 <ul class="doors me-list" id="me-security">
-${account.passwordless === true ? FIRST_PASSWORD_ROW : PASSWORD_ROW}
+${account.passwordless === true ? FIRST_PASSWORD_ROW : factors.mustChangePassword === true ? LOCKED_PASSWORD_ROW : PASSWORD_ROW}
 ${passkeyRows(factors.passkeys)}
-<li><span class="chip">Factor</span><span><b>Passkey (Touch ID / Face ID)</b><br><span class="meta" data-passkey-note>Recommended. It lives on this device and cannot be typed by anyone else.</span></span><button class="btn sm" data-add-passkey>Add</button></li>
+${addPasskeyRow(factors.passkeys.length > 0)}
 ${authenticatorRow(factors.totp)}
 <li><span class="chip">Rescue</span><span><b>Recovery codes</b><br><span class="meta" id="me-codes-note">${codes === 0 ? 'None saved. Each code opens the account once.' : `${codes} unused. Showing a new set replaces them.`}</span></span><button class="btn sm" data-recovery>Show</button></li>
 </ul>

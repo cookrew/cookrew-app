@@ -168,7 +168,8 @@ func (s *Store) stopAgents(c *ui.Context, k Ink, w, h float64) {
 		}
 		// Where it stands, for a role's drop; the gold ring round the face a role would go to.
 		s.roleFaceAt(a.ID, a.Name, cx, cy, face)
-		if s.roleDropOn() == a.ID {
+		// Words, pictures or files dragged in from another app: the same gold ring, the box opens on it (prompt_give.go).
+		if s.roleDropOn() == a.ID || s.agentTakesDrops(av, a.ID, a.Name) {
 			av.Border(L2(K, 3), k.Gold)
 		}
 		s.cardMenuPress(av, a.ID)

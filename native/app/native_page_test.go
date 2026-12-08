@@ -248,7 +248,9 @@ func TestAHoldStandsOnlyOnTheRowTheWebViewMeasured(t *testing.T) {
 // the cursor is drawn on the web view's row, not at Chrome's box.
 func TestAHoldIsDrawnOnTheWebViewsRowNotChromes(t *testing.T) {
 	native := &fakeNative{ready: true}
-	s, v := nativeStore(t, "http://127.0.0.1:5410/d/team", native)
+	// The cloud copy of the sheet: it has no crew, so Cookrew still parks the holds on it
+	// (the machine's own sheet draws its cursors itself: pageDrawsCursors).
+	s, v := nativeStore(t, "https://note.cookrew.dev/d/team", native)
 	s.Workspace.Nodes[len(s.Workspace.Nodes)-1].Name = "TODO"
 	s.Activity = map[string]Activity{"quinn": {Phase: "working"}}
 	s.applyUseSignal([]byte(`{"agent":"quinn","card":"c1","use":"browser","verb":"hold","at":1,"own":true,"line":"L5",`+

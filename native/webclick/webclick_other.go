@@ -1,4 +1,4 @@
-//go:build !(darwin && cgo)
+//go:build !(darwin && !ios && cgo)
 
 // Package webclick presses a point of one of this app's own web views with a
 // real input event (webclick_darwin.go). Elsewhere it is not done yet

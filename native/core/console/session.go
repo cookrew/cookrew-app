@@ -47,6 +47,8 @@ type pending struct {
 	Intent   string  `json:"intent"`
 	ReturnTo string  `json:"returnTo"`
 	At       float64 `json:"at"`
+	// Request is kept when the app collects its own sign-in (SessionDeps.AppBack).
+	Request string `json:"request,omitempty"`
 }
 
 func readHeld(raw json.RawMessage) *held {
@@ -77,7 +79,8 @@ func readPending(raw string) *pending {
 	if !ok1 || !ok2 || !ok3 || !ok4 || !ok5 || (i != "sign-in" && i != "grant") {
 		return nil
 	}
-	return &pending{s, v, i, r, a}
+	q, _ := str(m, "request")
+	return &pending{s, v, i, r, a, q}
 }
 
 // SessionDeps is everything outside the rule.
@@ -93,6 +96,10 @@ type SessionDeps struct {
 	Now           func() time.Time
 	Random        func([]byte)
 	AfterFunc     func(d time.Duration, f func()) (stop func() bool)
+	// AppBack: the native phone app, whose page is not in a browser. Its request asks
+	// to be COLLECTED (signin-ux 12-08): the phone's browser answers it and is told to go
+	// back, and the app takes the session with its own verifier (Session.Collect).
+	AppBack bool
 }
 
 // Session is the console's session.

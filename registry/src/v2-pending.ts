@@ -171,7 +171,13 @@ export interface Pending {
    * that assertion verified; the browser that asked then finishes on its next
    * poll, so the session lands where the sign-in began.
    */
-  elsewhere?: { token: string; proved?: boolean }
+  elsewhere?: { token: string; proved?: boolean; app?: boolean }
+  /**
+   * STOPPED BY THREE WRONG NUMBERS (signin-ux 12-08). Kept, closed to every rung,
+   * only so the asking page's poll can say WHY it ended — it used to read as a
+   * time-out, which sent people looking for a clock problem.
+   */
+  stopped?: 'match'
 }
 
 /** What answering an approval came to. */
@@ -327,11 +333,12 @@ export class PendingSignIns {
   }
 
   /** A link for the passkey rung, to finish in another browser; the plain token is returned once. */
-  openElsewhere(id: string): string | null {
+  openElsewhere(id: string, app = false): string | null {
     const held = this.get(id)
     if (held === null || !held.next.includes('passkey')) return null
     const token = randomBytes(32).toString('base64url')
-    this.pendings.set(id, { ...held, elsewhere: { token: hashToken(token) } })
+    // `app`: asked from the Cookrew phone app, so the other browser's last screen leads back to the app.
+    this.pendings.set(id, { ...held, elsewhere: { token: hashToken(token), ...(app ? { app: true } : {}) } })
     return token
   }
 
@@ -422,7 +429,7 @@ export class PendingSignIns {
 
   /** Has this request been answered with anything but an approval? */
   refused(pending: Pending): boolean {
-    return pending.approval !== null && pending.approval.decision !== null && pending.approval.decision !== 'approve'
+    return pending.stopped !== undefined || (pending.approval !== null && pending.approval.decision !== null && pending.approval.decision !== 'approve')
   }
 
   // ── approvals ──────────────────────────────────────────────────────────
@@ -457,7 +464,7 @@ export class PendingSignIns {
     const at = this.now()
     this.sweep(at)
     return [...this.pendings.values()]
-      .filter((p) => p.username === username && p.approval !== null && p.approval.decision === null)
+      .filter((p) => p.username === username && p.approval !== null && p.approval.decision === null && p.stopped === undefined)
       .map((p) => p.approval as Approval)
       .sort((a, b) => b.at - a.at)
       .slice(0, APPROVALS_SHOWN)
@@ -495,7 +502,7 @@ export class PendingSignIns {
       if (approval === null || approval.id !== approvalId) continue
       if (approval.username !== username) return { ok: false, reason: 'no_approval' }
       if (this.now() >= pending.expiresAt) return { ok: false, reason: 'no_approval' }
-      if (approval.decision !== null) return { ok: false, reason: 'no_approval' }
+      if (approval.decision !== null || pending.stopped !== undefined) return { ok: false, reason: 'no_approval' }
       /**
        * THE ONE THAT ASKED MAY NOT BE THE ONE THAT SAYS YES.
        *
@@ -529,7 +536,7 @@ export class PendingSignIns {
         // The last miss ENDS the sign-in rather than merely refusing it. The
         // person at the keyboard can always type their password again; the
         // stranger who was nagging cannot start the count over.
-        if (triesLeft === 0) this.pendings.delete(pending.id)
+        if (triesLeft === 0) this.pendings.set(pending.id, { ...pending, matchMisses: misses, stopped: 'match' })
         else this.pendings.set(pending.id, { ...pending, matchMisses: misses })
         return { ok: false, reason: 'bad_match', triesLeft }
       }

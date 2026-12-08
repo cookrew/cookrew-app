@@ -32,7 +32,20 @@
       ...(credential.response.userHandle ? { userHandle: b64u(credential.response.userHandle) } : {})
     }
   })
-  const canPasskey = () => typeof window.PublicKeyCredential === 'function'
+  /**
+   * A COOKREW PHONE WEB VIEW ("CookrewPhone/" in its user agent: the retired shell's)
+   * HAS PublicKeyCredential AND NO PASSKEYS: iOS refuses every ceremony without the
+   * app's associated domain, and Android's web view has none. A passkey button
+   * there was a button that always failed (signin-ux 12-08), so the page treats
+   * the app as a browser without passkeys and offers the hand-over instead.
+   */
+  // Also an app's own WKWebView (the Mac app's cards, an iOS app): WebKit with no "Safari/" in its user agent,
+  // the one mark every Safari and every browser built on WebKit carries.
+  const inApp = () => {
+    const ua = navigator.userAgent || ''
+    return /CookrewPhone\//.test(ua) || (/AppleWebKit\//.test(ua) && !/Safari\//.test(ua))
+  }
+  const canPasskey = () => typeof window.PublicKeyCredential === 'function' && !inApp()
 
   /* ── small DOM ──────────────────────────────────────────────────────────── */
   function h(tag, attrs, ...kids) {
@@ -78,5 +91,5 @@
     return t.content.firstChild
   }
 
-  window.cookrewAuthKit = Object.freeze({ unb64u, b64u, wireAssertion, canPasskey, h, svg })
+  window.cookrewAuthKit = Object.freeze({ unb64u, b64u, wireAssertion, canPasskey, inApp, h, svg })
 })()

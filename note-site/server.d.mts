@@ -1,10 +1,29 @@
 import type { Server } from 'node:http'
 import type { Snapshot } from './local.mjs'
 
+/** One agent of the workspace as the sheet shows it (page.html · Agents). */
+export interface NoteAgent {
+  /** Its name on the sheet (todo-board.ts · boardName). */
+  name: string
+  /** waiting: it needs the owner; working: its turn runs; replied; idle; offline: no live pane. */
+  state: 'waiting' | 'working' | 'replied' | 'idle' | 'offline'
+  harness: string
+  role: string | null
+  orch: boolean
+  turns: number
+  /** When its state last changed (ms since the epoch), or null when not known. */
+  since: number | null
+  /** Its latest output in a line: the status, a tool, a message. */
+  tail: string | null
+  /** What it waits on the owner for, while waiting. */
+  ask: string | null
+}
+
 export function createLocalNoteServer(options: {
   data: string
   assets?: string
   browserOnly?: boolean
   agentIds?: (doc: string) => Record<string, string>
+  agents?: (doc: string) => NoteAgent[]
   saveCloud?: (snapshot: Snapshot) => Promise<{ status: number; body: { id?: string; url?: string; msg?: string } }>
 }): Server

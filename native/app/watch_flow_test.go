@@ -38,7 +38,6 @@ type watchFake struct {
 	peerSaid string
 	start    []string // share:start answers, in turn
 	options  []map[string]any
-	sealedOn bool
 }
 
 func (f *watchFake) note(s string) {

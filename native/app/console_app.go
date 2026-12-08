@@ -21,6 +21,10 @@ import (
 // the whole app (a Store) reaching that machine through the relay.
 type ConsoleApp struct {
 	C *console.Console
+	// Native shows a machine's browser cards in this device's own web view,
+	// signed in with the Mac's cookies (a phone: native_pages_phone.go); nil in
+	// a browser, whose cards stay on the cast.
+	Native NativePages
 
 	ctx    context.Context
 	update Updater
@@ -39,6 +43,9 @@ type ConsoleApp struct {
 	// Fragment is the code the pair page was handed in its address (/pair#ABCD-EFGH),
 	// taken off it the first time the page draws (ConsolePairPage's effect).
 	Fragment string
+	// pairInApp: the pair page was opened from Devices (Pair this device), over a console
+	// that is running: it has a way back, and a pairing that ends goes to its machine here.
+	pairInApp bool
 
 	// p4Sel is the address's shared sandbox as last read (p4_selected_sandbox.go).
 	p4Sel struct {
@@ -283,7 +290,7 @@ func (a *ConsoleApp) enter(id string) {
 	client := api.NewConsole(func() string { return a.C.MachineToken(id) })
 	client.HTTP = &http.Client{Transport: keyWatch{a.C.Relay, func() { a.C.Runtime.KeyRefused(id) }}}
 	client.Enter(api.Scope{Base: a.C.Relay.Base(id)})
-	st := &Store{SchemeAuto: true, OpenMachine: func(other string) { a.C.Runtime.Open(other, "", "", "") }}
+	st := &Store{SchemeAuto: true, Native: a.Native, OpenMachine: func(other string) { a.C.Runtime.Open(other, "", "", "") }}
 	// Its path badge: a machine here is reached through the relay (path-link.ts · relayed), and named.
 	st.PathRelayed, st.PathMachines = true, true
 	for _, m := range a.C.Devices.Get().Machines {
@@ -349,7 +356,31 @@ func consoleInitials(username string) string {
 // PairView is the pair page (console/console-pair.ts → ConsolePairPage.tsx).
 func (a *ConsoleApp) PairView(c *ui.Context) {
 	RegisterFonts()
-	a.consolePairPage(c, a.consoleInk(c.Theme().Dark))
+	k := a.consoleInk(c.Theme().Dark)
+	if !a.pairInApp {
+		a.consolePairPage(c, k)
+		return
+	}
+	// Opened from Devices: the page, and the way back to them (a phone has no address bar).
+	ui.Box(c).Fill().Children(func() {
+		a.consolePairPage(c, k)
+		ui.Box(c).Absolute().Left(12).Top(12).Children(func() {
+			cdQuiet(c, k, "‹ Devices", a.p5Pair.busy, a.closePair).Key("cd-pair-back")
+		})
+	})
+}
+
+// openPair is Pair this device (PairAction.tsx · PairLink): the pair page, in the app.
+func (a *ConsoleApp) openPair() {
+	a.p5Pair = p5PairPage{}
+	a.Pairing, a.pairInApp = true, true
+}
+
+// closePair leaves the pair page opened from Devices.
+func (a *ConsoleApp) closePair() {
+	if a.pairInApp {
+		a.Pairing, a.pairInApp = false, false
+	}
 }
 
 // View is the page.

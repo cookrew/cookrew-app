@@ -151,12 +151,12 @@ export const PATH_BADGE_COPY: Readonly<Record<DirectHeld, string>> = {
   browser: 'Via cookrew.dev relay. This browser cannot check your Mac\'s signature, so it does not go direct.',
   unproved: 'Via cookrew.dev relay. A direct link answered but could not prove it was your Mac, so it was not used.',
   // The page's own state, not the Mac's: no offer may leave without a sealed session.
-  unpaired: 'Via cookrew.dev relay. This browser has no sealed session with your Mac; pair it from the Mac once to go direct.',
+  unpaired: 'Via cookrew.dev relay. Pair this device with your Mac to go direct: on the Mac, open New device → A phone.',
   sealing: 'Via cookrew.dev relay. The sealed session to your Mac has not been confirmed yet.',
   ice: 'Via cookrew.dev relay. Your Mac answered, but the direct link never opened (its addresses did not connect from here).',
   // Sealed-only on the Mac: every plain relayed request is refused until this
   // device holds a sealed code (Seal 2), so the badge says what to do.
-  sealedOnly: 'Via cookrew.dev relay. Your Mac now refuses plain connections. Pair this device with it once (on the Mac: New device → A phone, then type its code at console.cookrew.dev/pair) to continue.'
+  sealedOnly: 'Via cookrew.dev relay. Pair this device with your Mac to continue: on the Mac, open New device → A phone, then type its code at console.cookrew.dev/pair.'
 }
 
 /** Strip brackets so an IPv6 literal from a URL can be matched as an address. */

@@ -1,25 +1,25 @@
+//go:build !js
+
 package main
 
-// THE MAC'S LOOPBACK, SERVED ON THE PHONE (owner 12-08). A card at
-// http://127.0.0.1:<port> is a page on the card's Mac; the phone has nothing
-// there. So the app listens on the PHONE's 127.0.0.1:<port> and hands every
-// request to the console, which sends it over the line it already has to that
-// Mac (direct at home, the sealed relay away) to POST /api/loopback/<port>
-// (src/main/loopback-forward.ts). The page keeps its origin, its paths and its
-// cookies. Android may reach the phone's loopback over plain http only because
-// mygo.json lists it (android.cleartextHosts, a MyGo fork until upstream).
+// THE MAC'S LOOPBACK, SERVED ON THE PHONE (owner 12-08; ported from the
+// retired web view shell). A card at http://127.0.0.1:<port> is a page on the
+// card's Mac; the phone has nothing there. So the app listens on the PHONE's
+// 127.0.0.1:<port> and hands every request over the line it already has to
+// that Mac (source.MacLoopback: POST /api/loopback/<port>,
+// src/main/loopback-forward.ts). The page keeps its origin, its paths and its
+// cookies. iOS reaches the phone's loopback over plain http by
+// NSAllowsLocalNetworking, Android by mygo.json's android.cleartextHosts.
 //
 // Any app on the phone can reach its loopback, so a request is answered only
 // when it carries the card's secret cookie, which only the card's web view
 // holds (set before the page loads, HttpOnly) and which never goes to the Mac.
-// The servers stop when the card's page closes. HTTP only: no websockets yet.
+// The servers stop when the card's view goes. HTTP only: no websockets yet.
 
 import (
 	"context"
 	"crypto/rand"
 	"encoding/base64"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -28,7 +28,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/egoist/mygo"
+	"github.com/cookrew/cookrew-app/native/core/source"
 )
 
 const (
@@ -36,26 +36,12 @@ const (
 	loopBodyMax = 20 << 20
 )
 
-type loopRequest struct {
-	Method  string      `json:"method"`
-	Path    string      `json:"path"`
-	Headers [][2]string `json:"headers"`
-	Body    string      `json:"body,omitempty"`
-}
-
-type loopAnswer struct {
-	Status  int         `json:"status"`
-	Headers [][2]string `json:"headers"`
-	Body    string      `json:"body"`
-}
-
-// loopbacks are the phone's servers of its Mac's loopback ports.
+// loopbacks are one card's servers of its Mac's loopback ports.
 type loopbacks struct {
 	mu      sync.Mutex
 	secret  string
 	servers map[int]*loopServer // the Mac's port → its server on the phone
-	// ask sends one request to the Mac's port (through the console).
-	ask func(ctx context.Context, port int, req loopRequest) (loopAnswer, error)
+	ask     func(ctx context.Context, port int, req source.LoopRequest) (source.LoopAnswer, error)
 }
 
 type loopServer struct {
@@ -63,7 +49,7 @@ type loopServer struct {
 	srv       *http.Server
 }
 
-func newLoopbacks(ask func(context.Context, int, loopRequest) (loopAnswer, error)) *loopbacks {
+func newLoopbacks(ask func(context.Context, int, source.LoopRequest) (source.LoopAnswer, error)) *loopbacks {
 	return &loopbacks{servers: map[int]*loopServer{}, ask: ask, secret: randomSecret()}
 }
 
@@ -73,11 +59,6 @@ func randomSecret() string {
 		panic(err)
 	}
 	return base64.RawURLEncoding.EncodeToString(b)
-}
-
-// isLoopback says whether a page address is a Mac's loopback page.
-func isLoopback(host string) bool {
-	return host == "127.0.0.1" || host == "localhost" || host == "[::1]" || host == "::1"
 }
 
 // serve makes the phone serve the Mac's port, on the same port when it is free
@@ -101,7 +82,19 @@ func (l *loopbacks) serve(port int) (int, error) {
 	return s.phonePort, nil
 }
 
-// stop ends every server, and makes a new secret: a page left open after Done reaches nothing.
+// macPort is the Mac's port the phone's port serves; 0 when none.
+func (l *loopbacks) macPort(phonePort int) int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for mac, s := range l.servers {
+		if s.phonePort == phonePort {
+			return mac
+		}
+	}
+	return 0
+}
+
+// stop ends every server, and makes a new secret: a page left open reaches nothing.
 func (l *loopbacks) stop() {
 	l.mu.Lock()
 	servers := l.servers
@@ -142,8 +135,8 @@ func (l *loopbacks) handler(port int) http.Handler {
 }
 
 // toLoopRequest is r for the Mac: its path and query, its headers less the card's secret.
-func toLoopRequest(r *http.Request, body []byte) loopRequest {
-	req := loopRequest{Method: r.Method, Path: r.URL.RequestURI()}
+func toLoopRequest(r *http.Request, body []byte) source.LoopRequest {
+	req := source.LoopRequest{Method: r.Method, Path: r.URL.RequestURI(), Headers: [][2]string{}}
 	for name, values := range r.Header {
 		if strings.EqualFold(name, "Cookie") {
 			if kept := withoutCookie(values, loopCookie); kept != "" {
@@ -176,7 +169,7 @@ func withoutCookie(values []string, drop string) string {
 	return strings.Join(kept, "; ")
 }
 
-func writeLoopAnswer(w http.ResponseWriter, a loopAnswer) {
+func writeLoopAnswer(w http.ResponseWriter, a source.LoopAnswer) {
 	body, err := base64.StdEncoding.DecodeString(a.Body)
 	if err != nil {
 		http.Error(w, "Cookrew: the Mac's answer could not be read.", http.StatusBadGateway)
@@ -195,34 +188,4 @@ func writeLoopAnswer(w http.ResponseWriter, a loopAnswer) {
 	}
 	w.WriteHeader(status)
 	_, _ = w.Write(body)
-}
-
-// askConsole is ask through the console page: its sealed line to the Mac (native-page.ts · loopback).
-func askConsole(page func() *mygo.Page) func(context.Context, int, loopRequest) (loopAnswer, error) {
-	return func(ctx context.Context, port int, req loopRequest) (loopAnswer, error) {
-		arg, err := json.Marshal(req)
-		if err != nil {
-			return loopAnswer{}, err
-		}
-		type result struct {
-			a   loopAnswer
-			err error
-		}
-		done := make(chan result, 1)
-		go func() {
-			p := page()
-			if p == nil {
-				done <- result{err: errors.New("the console is not open")}
-				return
-			}
-			a, err := mygo.EvalAs[loopAnswer](p, fmt.Sprintf("return await globalThis.__cookrewLoopback(%d, %s)", port, arg))
-			done <- result{a, err}
-		}()
-		select {
-		case r := <-done:
-			return r.a, r.err
-		case <-ctx.Done():
-			return loopAnswer{}, ctx.Err()
-		}
-	}
 }

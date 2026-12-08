@@ -4,10 +4,21 @@
   "version": "0.0.0-dev",
   "out": "build",
   "ios": {
-    "minimumSystemVersion": "17.0"
+    "minimumSystemVersion": "17.0",
+    "team": "NT8ZMJPJMR",
+    "distribution": "development",
+    "infoPlist": {
+      "NSAppTransportSecurity": {
+        "NSAllowsLocalNetworking": true
+      }
+    }
   },
   "android": {
-    "minSdk": 26
+    "minSdk": 26,
+    "cleartextHosts": [
+      "127.0.0.1",
+      "localhost"
+    ]
   },
   "urlSchemes": [
     "cookrew",

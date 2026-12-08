@@ -1,26 +1,13 @@
 package app
 
 import (
-	"context"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 )
 
-// M13's entries in M16's shell: ⋯ → Apple Watch… (after Agent light), the
-// sealed-only row asked first when it turns on, and the wall's SANDBOX….
-
-func (f *watchFake) SealedOnly(context.Context) (bool, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.sealedOn, nil
-}
-
-func (f *watchFake) SetSealedOnly(_ context.Context, on bool) (bool, error) {
-	f.note("sealed " + map[bool]string{true: "on", false: "off"}[on])
-	f.set(func() { f.sealedOn = on })
-	return on, nil
-}
+// M13's entries in M16's shell: ⋯ → Apple Watch… (after Agent light), and the
+// wall's SANDBOX….
 
 func TestMoreOpensTheWatchSheet(t *testing.T) {
 	f := &watchFake{account: "none", paired: true, pending: `[]`, waiting: `[]`}
@@ -47,33 +34,6 @@ func TestMoreOpensTheWatchSheet(t *testing.T) {
 	wait("the sheet", func() bool { return tt.HasText("Pair an Apple Watch") && tt.HasText("USE SIX DIGITS") })
 	if s.moreOpen {
 		t.Fatal("the menu stayed open under the sheet")
-	}
-}
-
-func TestSealedOnlyIsAskedFirst(t *testing.T) {
-	f := &watchFake{pending: `[]`, waiting: `[]`}
-	s, tt, settle, wait := runWatch(t, f)
-	click(t, tt, settle, "More")
-	wait("the row", func() bool { return tt.HasText("RELAY: SEALED ONLY OFF") })
-	click(t, tt, settle, "Relay: sealed only off")
-	if !s.m13.sealAsk || !tt.HasText(sealedOnlyNote) {
-		t.Fatalf("not asked: %q", tt.Texts())
-	}
-	click(t, tt, settle, "Cancel")
-	for _, c := range f.called() {
-		if c == "sealed on" {
-			t.Fatal("Cancel turned it on")
-		}
-	}
-	click(t, tt, settle, "More", "Relay: sealed only off", "OK")
-	wait("on", func() bool { got := f.called(); return len(got) > 0 && got[len(got)-1] == "sealed on" })
-	click(t, tt, settle, "More")
-	wait("the row lit", func() bool { return tt.HasText("RELAY: SEALED ONLY") && !tt.HasText("RELAY: SEALED ONLY OFF") })
-	// Off is not asked.
-	click(t, tt, settle, "Relay: sealed only")
-	wait("off", func() bool { got := f.called(); return got[len(got)-1] == "sealed off" })
-	if s.m13.sealAsk {
-		t.Fatal("turning it off was asked")
 	}
 }
 
