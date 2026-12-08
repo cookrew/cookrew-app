@@ -4,7 +4,7 @@ import type net from 'node:net'
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { handleMobileApi, type MobileApiDeps } from '../src/main/mobile-api'
-import { cookieGoesTo, pageHost, readCardSignin, siteCookies, writeCardSignin, type CardSigninDeps } from '../src/main/card-signin'
+import { cookieGoesTo, pageHost, readCardSignin, siteCookies, siteOf, writeCardSignin, type CardSigninDeps } from '../src/main/card-signin'
 import { relayLineHeaders } from '../src/main/seal-proof'
 import type { VaultCookie } from '../src/main/card-cookie-shape'
 
@@ -35,6 +35,10 @@ describe('one site’s sign-in, out and back', () => {
     expect(cookieGoesTo('evilgithub.com', 'github.com')).toBe(false)
     expect(pageHost('screen://main')).toBeNull()
     expect(siteCookies('github.com', [c('a', '.github.com'), c('b', '.aliyun.com')]).map((x) => x.name)).toEqual(['a'])
+    // A sign-in hops across the site's subdomains: their host-only cookies go too, another site's never.
+    expect(siteCookies('signin.aliyun.com', [c('login', 'account.aliyun.com'), c('con', 'console.aliyun.com'), c('all', '.aliyun.com'), c('evil', 'aliyun.com.evil.io'), c('tb', '.taobao.com')]).map((x) => x.name)).toEqual(['login', 'con', 'all'])
+    expect(siteOf('www.taobao.com.cn')).toBe('taobao.com.cn')
+    expect(siteOf('127.0.0.1')).toBe('127.0.0.1')
   })
 
   it('gives the phone the card’s site only, with what the jar adds, never partitioned', async () => {

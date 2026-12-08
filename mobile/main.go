@@ -22,6 +22,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"net"
 	"net/url"
 	"strings"
 	"sync"
@@ -189,8 +190,32 @@ func main() {
 	}
 }
 
-// cookieFor says whether a cookie of domain goes to host.
+// cookieFor says whether a cookie of domain belongs to host's site: a sign-in hops
+// across the site's subdomains (signin.aliyun.com → console.aliyun.com), each with
+// host-only cookies the next needs. The Mac filters the same way (card-signin.ts · siteOf).
 func cookieFor(host, domain string) bool {
 	d := strings.TrimPrefix(strings.ToLower(domain), ".")
-	return d != "" && (host == d || strings.HasSuffix(host, "."+d))
+	return d != "" && siteOf(d) == siteOf(host)
+}
+
+// twoLevel are second-level suffixes a site's name sits under (taobao.com.cn, not com.cn).
+var twoLevel = map[string]bool{"com.cn": true, "net.cn": true, "org.cn": true, "gov.cn": true, "edu.cn": true, "com.hk": true, "com.tw": true,
+	"co.uk": true, "org.uk": true, "co.jp": true, "ne.jp": true, "or.jp": true, "com.au": true, "net.au": true, "co.kr": true, "com.sg": true,
+	"com.br": true, "co.in": true, "co.nz": true, "com.mx": true}
+
+// siteOf is the site a host belongs to: signin.aliyun.com → aliyun.com; an IP is its own.
+func siteOf(host string) string {
+	h := strings.TrimSuffix(strings.ToLower(host), ".")
+	if net.ParseIP(h) != nil || !strings.Contains(h, ".") {
+		return h
+	}
+	labels := strings.Split(h, ".")
+	keep := 2
+	if len(labels) >= 3 && twoLevel[strings.Join(labels[len(labels)-2:], ".")] {
+		keep = 3
+	}
+	if len(labels) < keep {
+		return h
+	}
+	return strings.Join(labels[len(labels)-keep:], ".")
 }
