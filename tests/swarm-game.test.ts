@@ -71,6 +71,13 @@ describe('swarm, the game', () => {
     expect(hosted).toContain('Bearer $COOKREW_SEAT_KEY')
   })
 
+  it('costs nothing while idle: no endless animation, no live filter, frames only while a ripple lives (12-08)', () => {
+    const page = readFileSync('note-site/swarm.html', 'utf8')
+    expect(page).not.toMatch(/infinite|filter:blur|backdrop-filter|drop-shadow/)
+    expect(page).toContain('if (sparks.length > 0 && !document.hidden) requestAnimationFrame(frame)')
+    expect(page).toContain('if (!view || view.cells === lastCells) return')
+  })
+
   it('has a page an agent can drive', () => {
     const page = readFileSync('note-site/swarm.html', 'utf8')
     for (const id of ['join', 'paint', 'say', 'leave', 'msg', 'board', 'ax-state', 'agent-rules', 'online', 'crews']) expect(page).toContain(`id="${id}"`)

@@ -104,6 +104,8 @@ describe('the phone’s face of a web card', () => {
     const app = readFileSync('mobile/main.go', 'utf8')
     expect(app).toContain('TrustedOrigins: []string{consoleURL}')
     expect(app).toContain('Page: mygo.PageOptions{Session: session, Untrusted: true}')
+    // MyGo 0.10 has no named sessions on Android: the default one there (seen on an S24 12-08).
+    expect(app).toMatch(/if runtime.GOOS == "android" \{\s+return nil/)
     expect(app).toContain('if !cookieFor(host, sc.Domain)')
     expect(JSON.parse(readFileSync('mobile/mygo.json', 'utf8'))).toMatchObject({ identifier: 'dev.cookrew.phone' })
   })

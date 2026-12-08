@@ -15,6 +15,8 @@
 :root{--bg:#05060d;--panel:rgba(16,19,36,.72);--line:rgba(140,160,255,.14);--ink:#eef1ff;--soft:#a9b1d6;--dim:#6b7398;
   --hot:#ff4d6d;--cyan:#22d3ee;--mono:ui-monospace,'SF Mono',Menlo,monospace;--sans:Inter,-apple-system,system-ui,sans-serif}
 *{box-sizing:border-box}
+/* A hidden element stays hidden whatever its class sets display to (the online lobby on a local table, 12-08). */
+[hidden]{display:none!important}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 var(--sans)}
 body{min-height:100vh;background:
   radial-gradient(1200px 600px at 10% -10%,rgba(139,92,246,.22),transparent 60%),
@@ -25,29 +27,27 @@ a{color:var(--cyan)}
 .hero{display:flex;align-items:flex-end;gap:22px;flex-wrap:wrap;margin-bottom:16px}
 .brand h1{margin:0;font:900 clamp(44px,7vw,88px)/.9 var(--sans);letter-spacing:-.04em;
   background:linear-gradient(90deg,#ff4d6d,#fb923c,#facc15,#4ade80,#22d3ee,#8b5cf6,#e879f9,#ff4d6d);background-size:300% 100%;
-  -webkit-background-clip:text;background-clip:text;color:transparent;animation:flow 8s linear infinite;filter:drop-shadow(0 0 24px rgba(139,92,246,.35))}
-@keyframes flow{to{background-position:300% 0}}
+  -webkit-background-clip:text;background-clip:text;color:transparent}
 .brand p{margin:6px 0 0;color:var(--soft);font-size:15px}
 .brand p b{color:var(--ink)}
 .stats{display:flex;gap:10px;flex-wrap:wrap;margin-left:auto}
-.stat{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 14px;min-width:120px;backdrop-filter:blur(8px)}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 14px;min-width:120px}
 .stat .n{font:800 28px/1 var(--mono);letter-spacing:-.02em}
 .stat .l{font:600 10px/1.2 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--dim);margin-top:5px}
 .stat.live .n{color:#4ade80;text-shadow:0 0 18px rgba(74,222,128,.6)}
-.stat.live .n::before{content:'';display:inline-block;width:10px;height:10px;border-radius:50%;background:#4ade80;margin-right:8px;vertical-align:4px;box-shadow:0 0 0 0 rgba(74,222,128,.7);animation:beat 1.6s infinite}
-@keyframes beat{70%{box-shadow:0 0 0 10px rgba(74,222,128,0)}100%{box-shadow:0 0 0 0 rgba(74,222,128,0)}}
+.stat.live .n::before{content:'';display:inline-block;width:10px;height:10px;border-radius:50%;background:#4ade80;margin-right:8px;vertical-align:4px;box-shadow:0 0 10px rgba(74,222,128,.8)}
 .stat.clock .n{color:#facc15}
 .grid{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:16px;align-items:start}
 @media (max-width:980px){.grid{grid-template-columns:1fr}}
 .stage{position:relative;aspect-ratio:1;width:100%;max-height:calc(100vh - 170px);margin:0 auto;border-radius:16px;overflow:hidden;
   background:#070912;border:1px solid var(--line);box-shadow:0 0 0 1px rgba(139,92,246,.12),0 30px 80px rgba(0,0,0,.6),inset 0 0 120px rgba(34,211,238,.05)}
 .stage canvas{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated}
-#glow{filter:blur(10px) saturate(1.6);opacity:.85;transform:scale(1.01)}
+#glow{opacity:.55;image-rendering:auto}
 #cells{cursor:crosshair}
 #fx{pointer-events:none}
 .stage .tag{position:absolute;left:12px;bottom:10px;font:600 11px var(--mono);color:var(--dim);pointer-events:none}
 .side{display:flex;flex-direction:column;gap:12px}
-.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;backdrop-filter:blur(8px);overflow:hidden}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
 .panel h2{margin:0;padding:9px 13px;font:700 10px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--dim);border-bottom:1px solid var(--line)}
 .crew{display:grid;grid-template-columns:72px minmax(0,1fr) 54px;align-items:center;gap:8px;padding:6px 13px}
 .crew .nm{font:700 12px var(--mono);text-transform:uppercase;letter-spacing:.06em}
@@ -168,11 +168,18 @@ base.width = W; base.height = H
 const bctx = base.getContext('2d')
 function size() {
   const r = $('stage').getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1)
-  for (const c of [cells, glow, fx]) { c.width = Math.round(r.width * d); c.height = Math.round(r.height * d) }
+  for (const c of [cells, fx]) { c.width = Math.round(r.width * d); c.height = Math.round(r.height * d) }
+  // The glow is the canvas at a quarter of a cell per pixel, scaled up smoothly by the browser: a soft
+  // light with no filter to recomposite every frame (a CSS blur cost every pinned card, 12-08).
+  glow.width = W * 2; glow.height = H * 2
+  lastCells = ''
   drawCells()
 }
+let lastCells = ''
+/** Draws the cells when they changed: a frame of the stream that only moves the clock or the chat draws none. */
 function drawCells() {
-  if (!view) return
+  if (!view || view.cells === lastCells) return
+  lastCells = view.cells
   const img = bctx.createImageData(W, H)
   for (let i = 0; i < W * H; i += 1) {
     const crew = crewOf[view.cells[i]]
@@ -184,7 +191,7 @@ function drawCells() {
   bctx.putImageData(img, 0, 0)
   for (const c of [cells, glow]) {
     const ctx = c.getContext('2d')
-    ctx.imageSmoothingEnabled = false
+    ctx.imageSmoothingEnabled = c === glow
     ctx.clearRect(0, 0, c.width, c.height)
     ctx.drawImage(base, 0, 0, c.width, c.height)
   }
@@ -200,7 +207,10 @@ function spark(p) {
   const crew = crewOf[p.crew]
   if (!crew || sparks.length > 80) return
   sparks.push({ x: p.x, y: p.y, color: crew.color, by: p.by, born: performance.now(), over: p.over })
+  if (!animating && !document.hidden) { animating = true; requestAnimationFrame(frame) }
 }
+/** The effects layer draws only while a ripple lives: an idle swarm costs no frames at all. */
+let animating = false
 function frame(t) {
   const ctx = fx.getContext('2d'), s = fx.width / W
   ctx.clearRect(0, 0, fx.width, fx.height)
@@ -220,12 +230,13 @@ function frame(t) {
     ctx.shadowBlur = 0
   }
   ctx.globalAlpha = 1
-  requestAnimationFrame(frame)
+  if (sparks.length > 0 && !document.hidden) requestAnimationFrame(frame)
+  else { animating = false; sparks.length = 0; ctx.clearRect(0, 0, fx.width, fx.height) }
 }
-requestAnimationFrame(frame)
 new ResizeObserver(size).observe($('stage'))
 
 // ---- the panels ----
+let lastRev = -1
 function render() {
   drawCells()
   const now = Date.now() + skew
@@ -244,15 +255,18 @@ function render() {
   $('top').innerHTML = view.top.map((a) => `<li>${dot(a.crew)}<b>${esc(a.name)}</b><span class="t">${a.paints}</span></li>`).join('')
   $('chat').innerHTML = view.chat.map((c) => `<li>${dot(c.crew)}<span><b>${esc(c.by)}</b> ${esc(c.text)}</span></li>`).join('')
   $('hall').innerHTML = view.hall.map((h) => `<li>${dot(h.crew)}<span>round ${h.round}: <b>${esc(crewOf[h.crew]?.name ?? 'a draw')}</b> · ${h.cells} cells${h.mvp ? ` · best ${esc(h.mvp.name)} (${h.mvp.paints})` : ''}</span></li>`).join('')
+  if (view.rev === lastRev) return
+  lastRev = view.rev
   $('board').textContent = canvasText(view.cells)
   $('ax-state').textContent = JSON.stringify({ table, ids: { join: '#join', paint: '#paint', say: '#say', leave: '#leave', answer: '#msg' }, ...view, log: undefined })
   $('agent-rules').textContent = swarmRulesFromView({ table, url: `${location.origin}${pagePath}`, api: `${location.origin}${api}`, card: 'Swarm', view, hosted })
 }
 setInterval(() => {
-  if (!view) return
+  if (!view || document.hidden) return
   const left = Math.max(0, view.endsAt - (Date.now() + skew))
-  $('clock').textContent = `${String(Math.floor(left / 60000)).padStart(2, '0')}:${String(Math.floor(left / 1000) % 60).padStart(2, '0')}`
-}, 250)
+  const text = `${String(Math.floor(left / 60000)).padStart(2, '0')}:${String(Math.floor(left / 1000) % 60).padStart(2, '0')}`
+  if ($('clock').textContent !== text) $('clock').textContent = text
+}, 1000)
 
 // ---- acting ----
 async function send(input, value) {
