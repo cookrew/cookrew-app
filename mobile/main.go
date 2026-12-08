@@ -31,6 +31,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -69,6 +70,8 @@ type app struct {
 	card      *openCard
 	// loops serves this Mac's loopback pages on the phone (loopback.go).
 	loops *loopbacks
+	// tripOut: a provider's sign-in is open in the phone's browser (signin.go).
+	tripOut atomic.Bool
 }
 
 // Cards is the console's door to the native page (the only bound service;
@@ -224,6 +227,19 @@ func main() {
 		return a.console.Page()
 	}))
 	mygo.Bind(&Cards{a})
+	// Back from a provider's sign-in in the phone's browser: by its link, or by the person
+	// switching back. Either way the request's page loads again and finishes (signin.go).
+	mygo.App.OnOpenURL(func(u string) {
+		if isReturn(u) {
+			a.tripOut.Store(false)
+			a.backFromProvider()
+		}
+	})
+	mygo.App.OnDidBecomeActive(func() {
+		if a.tripOut.Swap(false) {
+			a.backFromProvider()
+		}
+	})
 	log.Printf("cookrew: main start")
 	mygo.App.WhenReady(func() {
 		log.Printf("cookrew: ready")
@@ -292,12 +308,40 @@ func (a *app) setup(c *ui.Context) {
 
 // connectConsole makes the console webview from url, trusting its origin.
 func (a *app) connectConsole(url string) {
-	console, err := a.win.NewWebView(mygo.WebViewOptions{URL: url, Page: mygo.PageOptions{TrustedOrigins: []string{consoleURL}}})
+	console, err := a.win.NewWebView(mygo.WebViewOptions{URL: url, Page: mygo.PageOptions{TrustedOrigins: []string{consoleURL}, UserAgentSuffix: phoneMark}})
 	if err != nil {
 		log.Printf("cookrew: the console did not open: %v", err)
 		return
 	}
+	// A provider's sign-in goes to the phone's browser: Google refuses a web view (signin.go).
+	console.Page().OnWillNavigate(func(e *mygo.NavigateEvent) {
+		if !providerSignIn(e.URL) {
+			return
+		}
+		e.PreventDefault()
+		a.tripOut.Store(true)
+		if err := mygo.Shell.OpenExternal(e.URL); err != nil {
+			a.tripOut.Store(false)
+			log.Printf("cookrew: the phone's browser did not open the sign-in: %v", err)
+		}
+	})
 	a.console, a.consoleAt = console, url
 	log.Printf("cookrew: console %s", url)
 	a.win.Invalidate()
+}
+
+// backFromProvider loads the sign-in request's page again, which continues it if the
+// provider answered (its stage is "provider") and shows the sign-in again if not.
+func (a *app) backFromProvider() {
+	if a.console == nil {
+		return
+	}
+	page := a.console.Page()
+	next, ok := requestPage(page.URL())
+	if !ok {
+		return
+	}
+	if err := page.LoadURL(next); err != nil {
+		log.Printf("cookrew: the sign-in did not load again: %v", err)
+	}
 }

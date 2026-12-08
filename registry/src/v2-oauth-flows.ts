@@ -57,6 +57,8 @@ export interface Flow {
   opener?: FlowOpener
   /** Opened on the auth origin: the callback finishes that request, never an app's handoff. */
   authRequest?: string
+  /** Started in the phone app's web view: the provider ran in the phone's browser, which goes back to the app. */
+  app?: 'phone'
   at: number
   expiresAt: number
 }
@@ -119,7 +121,7 @@ export class OAuthFlows {
     this.now = now
   }
 
-  open(input: Pick<Flow, 'provider' | 'intent' | 'act' | 'clientState' | 'challenge' | 'back' | 'opener' | 'authRequest'>): Flow {
+  open(input: Pick<Flow, 'provider' | 'intent' | 'act' | 'clientState' | 'challenge' | 'back' | 'opener' | 'authRequest' | 'app'>): Flow {
     const at = this.now()
     this.sweep(at)
     dropOldest(this.flows, FLOWS_MAX)
