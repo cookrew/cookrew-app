@@ -22,9 +22,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"net/url"
+	"os"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -168,23 +171,27 @@ func (a *app) closeCard(tell bool) {
 }
 
 func (a *app) view(c *ui.Context) {
+	log.Printf("cookrew: draw (console=%v)", a.console != nil)
 	if a.console == nil {
 		a.setup(c)
 		return
 	}
-	top, _, bottom, _ := c.SafeArea()
+	// No SafeArea padding here: on a phone MyGo's root already keeps the content inside the
+	// bars, the cutout AND the keyboard (ui padInsets). Padding by SafeArea again took the
+	// keyboard twice, so a card's page drew zero high while typing (S24, 12-08: 「被键盘挡住了」),
+	// and the status bar twice, the empty band over the console.
 	a.mu.Lock()
 	card := a.card
 	a.mu.Unlock()
 	t := c.Theme()
 	if card == nil {
-		ui.Column(c).Fill().Padding(top, 0, 0, 0).Children(func() {
+		ui.Column(c).Fill().Children(func() {
 			ui.WebView(c, a.console).Grow(1)
 		})
 		return
 	}
 	page := card.view.Page()
-	ui.Column(c).Fill().Padding(top, 0, bottom, 0).Children(func() {
+	ui.Column(c).Fill().Children(func() {
 		ui.Row(c).Padding(6, 10).Gap(8).AlignItems(ui.Center).Children(func() {
 			if ui.Button(c, "‹").Label("Back").Disabled(!page.CanGoBack()).Clicked() {
 				page.GoBack()
@@ -200,6 +207,15 @@ func (a *app) view(c *ui.Context) {
 }
 
 func main() {
+	// A copy of the log on the device: a phone's console is not always reachable from the Mac.
+	if dir, err := os.UserConfigDir(); err == nil {
+		if err := os.MkdirAll(dir+"/Cookrew", 0o700); err == nil {
+			if f, err := os.OpenFile(dir+"/Cookrew/start.log", os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600); err == nil {
+				log.SetOutput(io.MultiWriter(os.Stderr, f))
+			}
+		}
+	}
+	log.Printf("cookrew: boot %s/%s", runtime.GOOS, runtime.GOARCH)
 	a := &app{}
 	a.loops = newLoopbacks(askConsole(func() *mygo.Page {
 		if a.console == nil {
@@ -208,18 +224,14 @@ func main() {
 		return a.console.Page()
 	}))
 	mygo.Bind(&Cards{a})
+	log.Printf("cookrew: main start")
 	mygo.App.WhenReady(func() {
+		log.Printf("cookrew: ready")
 		// The window's own colour is the console's paper, so the inset under a phone's status bar
 		// is the page's, not a white strip (seen on the S24, 12-08: 「空的白色带」).
 		a.win = mygo.NewWindow(mygo.WindowOptions{Title: "Cookrew", Width: 420, Height: 860, BackgroundColor: "#f4efe4", Content: ui.View(a.view)})
-		console, err := a.win.NewWebView(mygo.WebViewOptions{
-			URL:  consoleURL,
-			Page: mygo.PageOptions{TrustedOrigins: []string{consoleURL}},
-		})
-		if err != nil {
-			log.Fatal(err)
-		}
-		a.console = console
+		// The first screen chooses: Sign in, or Pair with a code (setup). The console is made then,
+		// never here: a page nothing placed yet draws as a black window (iOS, 12-08).
 		a.win.Invalidate()
 	})
 	if err := mygo.App.Run(); err != nil {
@@ -257,20 +269,22 @@ func siteOf(host string) string {
 	return strings.Join(labels[len(labels)-keep:], ".")
 }
 
-// setup is the first screen: sign in with the account, or pair with a code a Mac shows
-// (New device → A phone), which needs no password on the phone. The pair page lands on
-// the console itself once the code is spent.
+// setup is the first screen, in Cookrew's own ink: paper, ink, the seal's gold — never the
+// system's blue button and black page (the owner, 12-08: 「视图不一致」). Sign in with the
+// account, or pair with a code a Mac shows (New device → A phone), which needs no password.
 func (a *app) setup(c *ui.Context) {
-	t := c.Theme()
-	top, _, bottom, _ := c.SafeArea()
-	ui.Column(c).Fill().Padding(top+40, 24, bottom+24, 24).Gap(14).Children(func() {
-		ui.Text(c, "Cookrew").FontSize(30).Bold()
-		ui.Text(c, "Your machines and their agents, from any browser.").TextColor(t.TextMuted)
-		if ui.PrimaryButton(c, "Sign in").Clicked() {
+	paper, ink, soft, seal, onSeal, hair := ui.Hex("#f4efe4"), ui.Hex("#1d1a16"), ui.Hex("#5d554a"), ui.Hex("#a8692b"), ui.Hex("#fbf8f1"), ui.Hex("#d8cfbd")
+	// The root already sits inside the phone's bars (see view): only the page's own margins here.
+	ui.Column(c).Fill().Background(paper).Padding(56, 28, 28, 28).Gap(12).Children(func() {
+		ui.Text(c, "Cookrew").FontSize(34).Bold().TextColor(ink)
+		ui.Text(c, "Your machines and their agents, from any browser.").FontSize(16).TextColor(soft)
+		ui.Row(c).Height(10)
+		if ui.Button(c, "Sign in").Background(seal).TextColor(onSeal).Radius(10).Padding(13, 20).Clicked() {
 			a.connectConsole(consoleURL)
 		}
-		ui.Text(c, "No password on this phone? On your Mac, open New device → A phone and type the code it shows here.").TextColor(t.TextMuted).FontSize(13)
-		if ui.Button(c, "Pair with a code").Clicked() {
+		ui.Row(c).Height(6)
+		ui.Text(c, "No password on this phone? On your Mac, open New device → A phone and type the code it shows here.").FontSize(13).TextColor(soft)
+		if ui.Button(c, "Pair with a code").Background(paper).TextColor(ink).Border(1, hair).Radius(10).Padding(12, 20).Clicked() {
 			a.connectConsole(consoleURL + "/pair")
 		}
 	})
@@ -284,5 +298,6 @@ func (a *app) connectConsole(url string) {
 		return
 	}
 	a.console, a.consoleAt = console, url
+	log.Printf("cookrew: console %s", url)
 	a.win.Invalidate()
 }
