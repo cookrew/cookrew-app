@@ -247,7 +247,7 @@ func (s *Session) Collect(ctx context.Context) Collected {
 	if ok {
 		waiting = readPending(raw)
 	}
-	if waiting == nil || waiting.Request == "" || waiting.Intent != "sign-in" {
+	if waiting == nil || waiting.Request == "" || (waiting.Intent != "sign-in" && waiting.Intent != "grant") {
 		return Collected{None: true}
 	}
 	over := func(message string) Collected {
@@ -257,7 +257,17 @@ func (s *Session) Collect(ctx context.Context) Collected {
 	if s.nowMs()-waiting.At > float64(PendingTTL.Milliseconds()) {
 		return over(copyTooLong)
 	}
-	asked := s.d.Registry(ctx, "POST", "/v2/auth/token", map[string]string{"request": waiting.Request, "verifier": waiting.Verifier}, nil)
+	// The device pass is minted for the session that opened its request (registry
+	// auth-grant.ts · spendGrant), so a grant is collected holding that session.
+	var headers map[string]string
+	if waiting.Intent == "grant" {
+		session := s.Fresh(ctx)
+		if session == "" {
+			return over(copySignInFirst)
+		}
+		headers = bearer(session)
+	}
+	asked := s.d.Registry(ctx, "POST", "/v2/auth/token", map[string]string{"request": waiting.Request, "verifier": waiting.Verifier}, headers)
 	switch {
 	case asked.Status == 202:
 		return Collected{Waiting: true}
@@ -267,6 +277,17 @@ func (s *Session) Collect(ctx context.Context) Collected {
 		return Collected{Waiting: true}
 	default:
 		return over(messageOf(asked.Body, copySignInNotFinish))
+	}
+	if waiting.Intent == "grant" {
+		s.d.Pending.Remove(PendingKey)
+		m := record(asked.Body)
+		g, ok1 := str(m, "grant")
+		exp, ok2 := num(m, "exp")
+		dev, ok3 := str(m, "deviceId")
+		if !ok1 || !ok2 || !ok3 {
+			return Collected{CompleteResult: CompleteResult{Intent: "grant", ReturnTo: waiting.ReturnTo, Message: copyDidNotFinish}}
+		}
+		return Collected{CompleteResult: CompleteResult{OK: true, Intent: "grant", ReturnTo: waiting.ReturnTo, Grant: &Grant{g, exp, dev}}}
 	}
 	signedIn := readHeld(asked.Body)
 	if signedIn == nil {

@@ -492,6 +492,14 @@ async function spend(ctx: V2Context): Promise<void> {
     return
   }
   if (polled.state === 'done') {
+    // THE DEVICE PASS, COLLECTED (owner 12-09, the phone app): a phone app cannot touch a
+    // passkey itself, so it opens a grant request to collect, the passkey is touched in the
+    // phone's browser, and the pass is minted HERE — for the session that opened the request,
+    // exactly as a code spent with that session would (auth-grant.ts · spendGrant).
+    if (polled.request.intent === 'grant') {
+      spendGrant(ctx, polled.request)
+      return
+    }
     v2Json(response, polled.result.status, polled.result.body)
     return
   }

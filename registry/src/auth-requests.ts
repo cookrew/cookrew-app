@@ -414,7 +414,7 @@ export class AuthRequests {
   poll(id: unknown, verifier: unknown):
     | { state: 'pending'; intervalMs: number }
     | { state: 'slow'; intervalMs: number }
-    | { state: 'done'; result: AuthResult }
+    | { state: 'done'; result: AuthResult; request: AuthRequest }
     | { state: 'over'; why: 'denied' | 'expired' }
     | { state: 'gone' } {
     const request = typeof id === 'string' ? this.held.get(id) : undefined
@@ -430,7 +430,7 @@ export class AuthRequests {
     }
     if (request.stage === 'done' && request.result !== null) {
       this.drop(request)
-      return at < request.codeExpiresAt ? { state: 'done', result: request.result } : { state: 'over', why: 'expired' }
+      return at < request.codeExpiresAt ? { state: 'done', result: request.result, request } : { state: 'over', why: 'expired' }
     }
     if (at >= request.expiresAt) {
       this.drop(request)

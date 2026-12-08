@@ -76,3 +76,34 @@ func TestCollectEndsOnARefusal(t *testing.T) {
 		t.Fatal("an ended request was kept")
 	}
 }
+
+// THE DEVICE PASS IS COLLECTED HOLDING THE SESSION (owner 12-09): a phone app touches the
+// passkey in the browser, and the registry mints the pass only for the session that asked.
+func TestCollectTakesThePassWithTheSession(t *testing.T) {
+	now := time.Date(2026, 12, 9, 1, 0, 0, 0, time.UTC)
+	var auth string
+	reg := func(_ context.Context, method, path string, body any, headers map[string]string) Answer {
+		if path != "/v2/auth/token" {
+			t.Fatalf("asked %s %s", method, path)
+		}
+		auth = headers["authorization"]
+		return Answer{Status: 201, Body: json.RawMessage(fmt.Sprintf(`{"grant":"g-9","exp":%d,"deviceId":"dev-9"}`, now.Add(12*time.Hour).UnixMilli()))}
+	}
+	kept, waits := &MemKV{}, &MemKV{}
+	_ = kept.Set(SessionKey, fmt.Sprintf(`{"token":"sess-9","exp":%d,"username":"drej","deviceId":"dev-9"}`, now.Add(10*time.Minute).UnixMilli()))
+	s := NewSession(SessionDeps{Registry: reg, Kept: kept, Pending: waits, AppBack: true, Now: func() time.Time { return now },
+		AfterFunc: func(time.Duration, func()) func() bool { return func() bool { return true } }})
+	s.Boot(context.Background())
+	raw, _ := json.Marshal(pending{State: "st", Verifier: "ver", Intent: "grant", ReturnTo: "/", At: float64(now.UnixMilli()), Request: "req-9"})
+	_ = waits.Set(PendingKey, string(raw))
+	got := s.Collect(context.Background())
+	if !got.OK || got.Intent != "grant" || got.Grant == nil || got.Grant.Grant != "g-9" || got.Grant.DeviceID != "dev-9" {
+		t.Fatalf("collected %+v (%+v)", got, got.Grant)
+	}
+	if auth != "Bearer sess-9" {
+		t.Fatalf("collected the pass without the session: %q", auth)
+	}
+	if _, ok := waits.Get(PendingKey); ok {
+		t.Fatal("a spent request was kept")
+	}
+}
