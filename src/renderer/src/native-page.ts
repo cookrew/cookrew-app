@@ -33,11 +33,24 @@ export function isWebPage(url: string): boolean {
   return /^https?:\/\//i.test(url)
 }
 
+/** A page the phone app serves on the phone's 127.0.0.1:<port> (mobile/loopback.go) asks its Mac through here. */
+async function loopback(port: unknown, request: unknown): Promise<{ status: number; headers: [string, string][]; body: string }> {
+  try {
+    const fetch = cookrew().loopbackFetch
+    if (!fetch || typeof port !== 'number') throw new Error('This Mac cannot serve its loopback pages to the phone yet.')
+    return await fetch(port, request as Parameters<typeof fetch>[1])
+  } catch (error) {
+    const said = error instanceof Error ? error.message : String(error)
+    return { status: 502, headers: [['content-type', 'text/plain; charset=utf-8']], body: btoa(unescape(encodeURIComponent(`Cookrew could not reach this page on its Mac: ${said}`))) }
+  }
+}
+
 let listening = false
 /** Once: a page the phone app closed hands its site's cookies back, and its handoff back done. */
 function listen(mygo: MyGoRuntime): void {
   if (listening) return
   listening = true
+  ;(globalThis as { __cookrewLoopback?: typeof loopback }).__cookrewLoopback = loopback
   mygo.on('cookrew-card-closed', (value) => {
     const closed = value as { cardId?: unknown; cookies?: unknown }
     if (typeof closed?.cardId !== 'string') return

@@ -4,7 +4,7 @@ import type net from 'node:net'
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { handleMobileApi, type MobileApiDeps } from '../src/main/mobile-api'
-import { cookieGoesTo, pageHost, readCardSignin, siteCookies, writeCardSignin, type CardSigninDeps } from '../src/main/card-signin'
+import { cookieGoesTo, pageHost, readCardSignin, siteCookies, siteOf, writeCardSignin, type CardSigninDeps } from '../src/main/card-signin'
 import { relayLineHeaders } from '../src/main/seal-proof'
 import type { VaultCookie } from '../src/main/card-cookie-shape'
 
@@ -35,6 +35,10 @@ describe('one site’s sign-in, out and back', () => {
     expect(cookieGoesTo('evilgithub.com', 'github.com')).toBe(false)
     expect(pageHost('screen://main')).toBeNull()
     expect(siteCookies('github.com', [c('a', '.github.com'), c('b', '.aliyun.com')]).map((x) => x.name)).toEqual(['a'])
+    // A sign-in hops across the site's subdomains: their host-only cookies go too, another site's never.
+    expect(siteCookies('signin.aliyun.com', [c('login', 'account.aliyun.com'), c('con', 'console.aliyun.com'), c('all', '.aliyun.com'), c('evil', 'aliyun.com.evil.io'), c('tb', '.taobao.com')]).map((x) => x.name)).toEqual(['login', 'con', 'all'])
+    expect(siteOf('www.taobao.com.cn')).toBe('taobao.com.cn')
+    expect(siteOf('127.0.0.1')).toBe('127.0.0.1')
   })
 
   it('gives the phone the card’s site only, with what the jar adds, never partitioned', async () => {
@@ -100,13 +104,16 @@ describe('the phone’s face of a web card', () => {
     vi.resetModules()
   })
 
-  it('the phone app is MyGo’s: the console, trusted; each card its own untrusted session', () => {
+  it('the phone app is MyGo’s: the console, trusted; card pages untrusted, set only their own site’s cookies', () => {
     const app = readFileSync('mobile/main.go', 'utf8')
     expect(app).toContain('TrustedOrigins: []string{consoleURL}')
-    expect(app).toContain('Page: mygo.PageOptions{Session: session, Untrusted: true}')
-    // MyGo 0.10 has no named sessions on Android: the default one there (seen on an S24 12-08).
-    expect(app).toMatch(/if runtime.GOOS == "android" \{\s+return nil/)
-    expect(app).toContain('if !cookieFor(host, sc.Domain)')
+    expect(app).toContain('Page: mygo.PageOptions{Untrusted: true}')
+    // MyGo 0.10 has no cookies on phones (seen on an S24 12-08): our own plugin sets them, before the page loads.
+    expect(app).toContain('webcookies.Set(ctx, pageURL, mine)')
+    const plugin = JSON.parse(readFileSync('mobile/webcookies/mygo-plugin.json', 'utf8'))
+    expect(plugin.mobile).toMatchObject({ id: 'webcookies', android: { class: 'WebCookiesPlugin' }, ios: { class: 'WebCookiesPlugin' } })
+    expect(readFileSync('mobile/webcookies/android/WebCookiesPlugin.kt', 'utf8')).toContain('CookieManagerCompat.getCookieInfo')
+    expect(app).toContain('if cookieFor(host, sc.Domain)')
     expect(JSON.parse(readFileSync('mobile/mygo.json', 'utf8'))).toMatchObject({ identifier: 'dev.cookrew.phone' })
   })
 })

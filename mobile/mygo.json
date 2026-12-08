@@ -6,10 +6,19 @@
   "out": "build",
   "ios": {
     "minimumSystemVersion": "17.0",
-    "distribution": "development"
+    "distribution": "development",
+    "infoPlist": {
+      "NSAppTransportSecurity": {
+        "NSAllowsLocalNetworking": true
+      }
+    }
   },
   "android": {
-    "minSdk": 26
+    "minSdk": 26,
+    "cleartextHosts": [
+      "127.0.0.1",
+      "localhost"
+    ]
   },
   "urlSchemes": [
     "cookrew-phone"

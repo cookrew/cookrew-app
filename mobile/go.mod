@@ -20,3 +20,7 @@ require (
 	golang.org/x/sys v0.48.0 // indirect
 	golang.org/x/text v0.43.0 // indirect
 )
+
+// MyGo 0.10 with android.cleartextHosts (anvztor/mygo android-cleartext-hosts/v0.10.0, 1564d4a):
+// the phone serves its Mac's loopback pages on 127.0.0.1 over plain http. Drop once upstream has it.
+replace github.com/egoist/mygo => github.com/anvztor/mygo v0.10.1-0.20261208065917-1564d4a96c04

@@ -35,9 +35,29 @@ export function pageHost(url: string): string | null {
   }
 }
 
-/** Only the cookies the page's host would be sent, none partitioned. */
+/**
+ * Second-level suffixes a site's name sits under (a short list, not the whole Public Suffix
+ * List): aliyun.com is a site, but so is taobao.com.cn, not com.cn.
+ */
+const TWO_LEVEL = new Set(['com.cn', 'net.cn', 'org.cn', 'gov.cn', 'edu.cn', 'com.hk', 'com.tw', 'co.uk', 'org.uk', 'co.jp', 'ne.jp', 'or.jp', 'com.au', 'net.au', 'co.kr', 'com.sg', 'com.br', 'co.in', 'co.nz', 'com.mx'])
+
+/** The site a host belongs to: signin.aliyun.com → aliyun.com; an IP or a one-label name is its own. */
+export function siteOf(host: string): string {
+  const h = host.toLowerCase().replace(/\.$/, '')
+  if (/^[\d.]+$/.test(h) || h.includes(':') || !h.includes('.')) return h
+  const labels = h.split('.')
+  const keep = TWO_LEVEL.has(labels.slice(-2).join('.')) ? 3 : 2
+  return labels.slice(-keep).join('.')
+}
+
+/**
+ * The cookies of the page's SITE, none partitioned: a sign-in hops across its subdomains
+ * (signin.aliyun.com → account.aliyun.com → console.aliyun.com, owner's phone 12-08), and each
+ * keeps host-only cookies of its own that the next needs. Never another site's.
+ */
 export function siteCookies(host: string, cookies: readonly VaultCookie[]): VaultCookie[] {
-  return cookies.filter((c) => c.partitionKey === undefined && cookieGoesTo(host, c.domain))
+  const site = siteOf(host)
+  return cookies.filter((c) => c.partitionKey === undefined && siteOf(c.domain.replace(/^\./, '')) === site)
 }
 
 export interface CardSigninDeps {
