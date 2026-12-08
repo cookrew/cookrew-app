@@ -250,6 +250,30 @@ func main() {
 		// never here: a page nothing placed yet draws as a black window (iOS, 12-08).
 		a.win.Invalidate()
 	})
+	/**
+	 * A SIGN-IN THAT ASKS ANOTHER APP SOMETHING (owner 12-08: GitHub's 「Enter the digits
+	 * 42 in GitHub Mobile」 — the person approved there and the card never moved). While the
+	 * app is in the background the page's own polling stops; on return, a card still on a
+	 * verification screen is reloaded ONCE, so an approval made in the other app lands.
+	 */
+	mygo.App.OnActivate(func(hasVisibleWindows bool) {
+		if !hasVisibleWindows {
+			return
+		}
+		a.mu.Lock()
+		card := a.card
+		a.mu.Unlock()
+		if card == nil || card.view == nil {
+			return
+		}
+		go func() {
+			// A page that is still asking to be verified: the approval happened elsewhere.
+			asking, err := mygo.EvalAs[bool](card.view.Page(), `return /two-factor|two factor|verification|verify your identity/i.test(document.body.innerText)`)
+			if err == nil && asking {
+				card.view.Page().Reload()
+			}
+		}()
+	})
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)
 	}
