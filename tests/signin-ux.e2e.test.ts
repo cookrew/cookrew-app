@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { base32Decode, totpAt } from '../registry/src/v2-totp'
-import { bearer, bootAuthSite, Client, desktopDevice, openDesktop, PASSWORD, type AuthSite } from './support/auth-site-harness'
+import { bearer, bootAuthSite, browserDevice, Client, desktopDevice, openDesktop, openWeb, PASSWORD, type AuthSite } from './support/auth-site-harness'
 import { ed25519 } from './support/webauthn'
 import { DESKTOP, launchBrowser, type Browser, type Tab, type Viewport } from './support/chrome-driver'
 
@@ -270,6 +270,70 @@ suite('the sign-in page, case by case', () => {
     await view.until(`document.querySelector('input.code')`, 'the authenticator set-up')
     await shot(view, 'c18-macview-totp')
     await view.close()
+  }, 60_000)
+
+  it('C19 provider-only, nothing set up yet: GitHub, a name, then the second step to set up', async () => {
+    const tab = await device('android')
+    await open(tab)
+    await tab.click('button', /GitHub/i)
+    await seen(tab, 'What should we call you?', 'back from GitHub, choosing a name')
+    await shot(tab, 'c19-provider-name')
+    await tab.evaluate(`document.querySelector('input[autocomplete=username]').value = ''`)
+    await tab.click('input[autocomplete=username]')
+    await tab.type(`walkgh${++minted}`)
+    await tab.click('button[type=submit]', /Create account/i)
+    await seen(tab, 'Add a second step', 'the set-up for a provider account')
+    await shot(tab, 'c19-provider-setup')
+    await tab.close()
+  }, 60_000)
+
+  it('C20 step-up from cookrew.dev/me: the act named, the authenticator climbed, back confirmed', async () => {
+    const username = `walkst${++minted}`
+    const web = browserDevice('Chrome on macOS')
+    expect((await site.v2.accounts.create({ username, password: PASSWORD, device: web.payload })).ok).toBe(true)
+    const secret = site.v2.factors.store.beginTotp(username).secret
+    expect(site.v2.factors.store.confirmTotp(username, totpAt(base32Decode(secret) as Buffer, Date.now() - 30_000))).toBe(true)
+    // An old sitting: its five fresh minutes are long gone, so the act asks.
+    const session = site.v2.accounts.startSession(username, web.payload.id, { verifiedBy: 'password', signedInAt: Date.now() - 60 * 60 * 1000 })
+    const token = site.v2.tokens.mintSession(username, web.payload.id, String(session?.jti)).token
+    const me = new Client(site, 'me')
+    me.jar.set(`${new URL(site.P).host}|__Host-cr_session`, token)
+    const opened = await openWeb(site, me, web, { intent: 'step-up', act: 'change-password' })
+    const tab = await device('desktop')
+    await tab.goto(`${site.A}/?request=${opened.request}`)
+    await seen(tab, 'Confirm it’s you', 'the step-up screen')
+    await shot(tab, 'c20-stepup')
+    await tab.click('button.rung', 'authenticator')
+    await tab.until(`document.querySelector('input.code')`, 'the code field')
+    await tab.type(code(secret))
+    // Confirmed, and handed back to cookrew.dev with a one-use code (the session that spends it is /me's, not this tab's).
+    await tab.until(`location.pathname === '/auth/complete' && new URLSearchParams(location.search).has('code')`, 'confirmed, handed back to /me')
+    await tab.close()
+  }, 60_000)
+
+  it('C21 the authenticator set-up: on a computer the QR leads; on a phone, the app button', async () => {
+    for (const kind of ['desktop', 'android'] as const) {
+      const tab = await device(kind, { passkeys: 'none' })
+      await open(tab, 'create')
+      await tab.click('input[name=username]')
+      await tab.type(`walktp${++minted}`)
+      await tab.evaluate(`(() => { for (const f of document.querySelectorAll('input[type=password]')) f.value = ${JSON.stringify(PASSWORD)} })()`)
+      await tab.click('button[type=submit]', /Create account/i)
+      await tab.click('button.rung', 'authenticator')
+      await tab.until(`document.querySelector('input.code')`, 'the set-up screen')
+      const primary = await tab.evaluate<string>(`(document.querySelector('#screen .btn.primary:not([type=submit])') || {}).textContent || ''`)
+      const qrFirst = await tab.evaluate<boolean>(`(() => { const q = document.querySelector('#screen svg.qr'); const f = document.querySelector('#screen input.code'); return !!q && !!(q.compareDocumentPosition(f) & Node.DOCUMENT_POSITION_FOLLOWING) })()`)
+      if (kind === 'desktop') {
+        expect(primary).toBe('')
+        expect(qrFirst).toBe(true)
+        await seen(tab, 'Scan this QR code', 'the QR leads')
+        await seen(tab, 'Can’t scan? Enter this key', 'the key under it')
+      } else {
+        expect(primary).toContain('Open the authenticator app')
+      }
+      await shot(tab, `c21-totp-setup-${kind}`)
+      await tab.close()
+    }
   }, 60_000)
 
   it('C1 authenticator on a new desktop: every way is named, a wrong code is cleared, the right one signs in', async () => {
