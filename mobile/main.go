@@ -206,7 +206,9 @@ func main() {
 	}))
 	mygo.Bind(&Cards{a})
 	mygo.App.WhenReady(func() {
-		a.win = mygo.NewWindow(mygo.WindowOptions{Title: "Cookrew", Width: 420, Height: 860, Content: ui.View(a.view)})
+		// The window's own colour is the console's paper, so the inset under a phone's status bar
+		// is the page's, not a white strip (seen on the S24, 12-08: 「空的白色带」).
+		a.win = mygo.NewWindow(mygo.WindowOptions{Title: "Cookrew", Width: 420, Height: 860, BackgroundColor: "#f4efe4", Content: ui.View(a.view)})
 		console, err := a.win.NewWebView(mygo.WebViewOptions{
 			URL:  consoleURL,
 			Page: mygo.PageOptions{TrustedOrigins: []string{consoleURL}},

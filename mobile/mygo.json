@@ -1,6 +1,5 @@
 {
-  "name": "cookrew-phone",
-  "displayName": "Cookrew",
+  "name": "Cookrew",
   "identifier": "dev.cookrew.phone",
   "version": "0.0.0-dev",
   "out": "build",
@@ -22,5 +21,6 @@
   },
   "urlSchemes": [
     "cookrew-phone"
-  ]
+  ],
+  "slug": "cookrew-phone"
 }
