@@ -23,31 +23,20 @@ import (
 	"errors"
 	"log"
 	"net/url"
-	"runtime"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+
+	"github.com/cookrew/cookrew-app/mobile/webcookies"
 )
 
 const consoleURL = "https://console.cookrew.dev"
 
-// SiteCookie is one cookie of a card's site, in the Mac's vault shape
-// (src/main/card-cookie-shape.ts · VaultCookie): a leading dot on the domain
-// is a domain cookie, none a host-only one; expires in seconds since 1970,
-// absent for a session cookie.
-type SiteCookie struct {
-	Name     string  `json:"name"`
-	Value    string  `json:"value"`
-	Domain   string  `json:"domain"`
-	Path     string  `json:"path"`
-	Expires  float64 `json:"expires,omitempty"`
-	HTTPOnly bool    `json:"httpOnly"`
-	Secure   bool    `json:"secure"`
-	SameSite string  `json:"sameSite,omitempty"`
-}
+// SiteCookie is one cookie of a card's site, in the Mac's vault shape (webcookies.Cookie).
+type SiteCookie = webcookies.Cookie
 
 // ClosedCard is what the console hears when the person closes a card's page.
 type ClosedCard struct {
@@ -59,9 +48,8 @@ type ClosedCard struct {
 var CardClosed = mygo.NewEvent[ClosedCard]("cookrew-card-closed")
 
 type openCard struct {
-	id, host string
-	view     *mygo.WebView
-	session  *mygo.Session
+	id, host, url string
+	view          *mygo.WebView
 }
 
 type app struct {
@@ -87,25 +75,26 @@ func (c *Cards) Open(ctx context.Context, cardID, pageURL string, cookies []Site
 	host := strings.ToLower(u.Hostname())
 	a := c.a
 	a.closeCard(false)
-	session := sessionFor(cardID)
+	// Only that site's: a cookie for another domain is not set. Set before the page loads, in
+	// the web views' own store (webcookies: MyGo 0.10 has no cookies on phones).
+	mine := make([]SiteCookie, 0, len(cookies))
 	for _, sc := range cookies {
-		// Only that site's: a cookie for another domain is not set.
-		if !cookieFor(host, sc.Domain) {
-			continue
+		if cookieFor(host, sc.Domain) {
+			mine = append(mine, sc)
 		}
-		if err := cookiesOf(session).Set(toCookie(sc)); err != nil {
-			log.Printf("cookrew: card %s cookie %s not set: %v", cardID, sc.Name, err)
-		}
+	}
+	if set, err := webcookies.Set(ctx, pageURL, mine); err != nil {
+		log.Printf("cookrew: card %s: %d of %d cookies set: %v", cardID, set, len(mine), err)
 	}
 	view, err := a.win.NewWebView(mygo.WebViewOptions{
 		URL:  pageURL,
-		Page: mygo.PageOptions{Session: session, Untrusted: true},
+		Page: mygo.PageOptions{Untrusted: true},
 	})
 	if err != nil {
 		return err
 	}
 	a.mu.Lock()
-	a.card = &openCard{id: cardID, host: host, view: view, session: session}
+	a.card = &openCard{id: cardID, host: host, url: pageURL, view: view}
 	a.mu.Unlock()
 	view.Page().OnDidNavigate(func(string) { a.win.Invalidate() })
 	a.win.Invalidate()
@@ -129,13 +118,18 @@ func (a *app) closeCard(tell bool) {
 	}
 	var cookies []SiteCookie
 	if tell {
-		list, err := cookiesOf(card.session).List(mygo.CookieFilter{Domain: siteOf(card.host)})
+		// What the page holds now, read where it went last (a sign-in may end on another path).
+		where := card.url
+		if now := card.view.Page().URL(); strings.HasPrefix(now, "https://") || strings.HasPrefix(now, "http://") {
+			where = now
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		list, err := webcookies.List(ctx, where)
+		cancel()
 		if err != nil {
 			log.Printf("cookrew: card %s cookies not read: %v", card.id, err)
 		}
-		for _, c := range list {
-			cookies = append(cookies, fromCookie(c))
-		}
+		cookies = list
 	}
 	card.view.Destroy()
 	a.win.Invalidate()
@@ -195,66 +189,8 @@ func main() {
 	}
 }
 
-// sessionFor is a card's own website data store: its sign-ins apart from the
-// console's and other cards'. MyGo 0.10 has no named sessions on Android
-// ("android/arm64 is not supported yet", seen on an S24 12-08), where every
-// web view shares the app's one cookie store anyway: nil, the default session,
-// there. The page is untrusted either way and gets only its own site's cookies.
-func sessionFor(cardID string) *mygo.Session {
-	if runtime.GOOS == "android" {
-		return nil
-	}
-	return mygo.NewSession("card-" + cardID)
-}
-
-// cookiesOf is a session's cookies; the default session's for nil.
-func cookiesOf(s *mygo.Session) mygo.CookiesModule {
-	if s == nil {
-		return mygo.Cookies
-	}
-	return s.Cookies
-}
-
 // cookieFor says whether a cookie of domain goes to host.
 func cookieFor(host, domain string) bool {
 	d := strings.TrimPrefix(strings.ToLower(domain), ".")
 	return d != "" && (host == d || strings.HasSuffix(host, "."+d))
-}
-
-// siteOf is the host without a leading "www.", so the filter keeps the site's subdomains' cookies too.
-func siteOf(host string) string { return strings.TrimPrefix(host, "www.") }
-
-func toCookie(sc SiteCookie) mygo.Cookie {
-	c := mygo.Cookie{Name: sc.Name, Value: sc.Value, Domain: sc.Domain, Path: sc.Path, Secure: sc.Secure, HTTPOnly: sc.HTTPOnly}
-	if sc.Expires > 0 {
-		c.Expires = time.Unix(int64(sc.Expires), 0)
-	}
-	switch strings.ToLower(sc.SameSite) {
-	case "strict":
-		c.SameSite = mygo.CookieSameSiteStrict
-	case "none":
-		c.SameSite = mygo.CookieSameSiteNone
-	case "lax":
-		c.SameSite = mygo.CookieSameSiteLax
-	}
-	return c
-}
-
-func fromCookie(c mygo.Cookie) SiteCookie {
-	sc := SiteCookie{Name: c.Name, Value: c.Value, Domain: c.Domain, Path: c.Path, Secure: c.Secure, HTTPOnly: c.HTTPOnly}
-	if sc.Path == "" {
-		sc.Path = "/"
-	}
-	if !c.Expires.IsZero() {
-		sc.Expires = float64(c.Expires.Unix())
-	}
-	switch c.SameSite {
-	case mygo.CookieSameSiteStrict:
-		sc.SameSite = "Strict"
-	case mygo.CookieSameSiteNone:
-		sc.SameSite = "None"
-	case mygo.CookieSameSiteLax:
-		sc.SameSite = "Lax"
-	}
-	return sc
 }

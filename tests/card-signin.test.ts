@@ -100,13 +100,16 @@ describe('the phone’s face of a web card', () => {
     vi.resetModules()
   })
 
-  it('the phone app is MyGo’s: the console, trusted; each card its own untrusted session', () => {
+  it('the phone app is MyGo’s: the console, trusted; card pages untrusted, set only their own site’s cookies', () => {
     const app = readFileSync('mobile/main.go', 'utf8')
     expect(app).toContain('TrustedOrigins: []string{consoleURL}')
-    expect(app).toContain('Page: mygo.PageOptions{Session: session, Untrusted: true}')
-    // MyGo 0.10 has no named sessions on Android: the default one there (seen on an S24 12-08).
-    expect(app).toMatch(/if runtime.GOOS == "android" \{\s+return nil/)
-    expect(app).toContain('if !cookieFor(host, sc.Domain)')
+    expect(app).toContain('Page: mygo.PageOptions{Untrusted: true}')
+    // MyGo 0.10 has no cookies on phones (seen on an S24 12-08): our own plugin sets them, before the page loads.
+    expect(app).toContain('webcookies.Set(ctx, pageURL, mine)')
+    const plugin = JSON.parse(readFileSync('mobile/webcookies/mygo-plugin.json', 'utf8'))
+    expect(plugin.mobile).toMatchObject({ id: 'webcookies', android: { class: 'WebCookiesPlugin' }, ios: { class: 'WebCookiesPlugin' } })
+    expect(readFileSync('mobile/webcookies/android/WebCookiesPlugin.kt', 'utf8')).toContain('CookieManagerCompat.getCookieInfo')
+    expect(app).toContain('if cookieFor(host, sc.Domain)')
     expect(JSON.parse(readFileSync('mobile/mygo.json', 'utf8'))).toMatchObject({ identifier: 'dev.cookrew.phone' })
   })
 })
