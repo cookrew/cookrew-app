@@ -357,6 +357,7 @@ func consoleInitials(username string) string {
 func (a *ConsoleApp) PairView(c *ui.Context) {
 	RegisterFonts()
 	k := a.consoleInk(c.Theme().Dark)
+	wearInk(c, k)
 	if !a.pairInApp {
 		a.consolePairPage(c, k)
 		return
@@ -411,6 +412,7 @@ func (a *ConsoleApp) View(c *ui.Context) {
 	}
 	RegisterFonts()
 	k := a.consoleInk(c.Theme().Dark)
+	wearInk(c, k)
 	switch view.Kind {
 	case "starting":
 		a.startingPage(c, k)
