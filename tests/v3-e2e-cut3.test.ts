@@ -511,18 +511,18 @@ describe('step 12 — the session renews with nobody typing', () => {
 
 /* ── step 13 ───────────────────────────────────────────────────────────── */
 
-describe('step 13 — a stranger with the password (auth UX 2026-11-09, ruling 2)', () => {
+describe('step 13 — a stranger with the password (owner 12-08: the approve rung is back)', () => {
   /**
-   * THIS STEP USED TO BE "NOT ME": a stranger typed the password, asked the
-   * owner's other devices to approve, and the owner pressed Not me. The owner
-   * ruled on 2026-11-09 that approving on a signed-in device no longer counts
-   * as a second step, so a stranger holding the password now meets a passkey
-   * or an authenticator and can raise nothing on the owner's devices. The
-   * not-me rules themselves are still proved at the registry
-   * (registry-v2-ladder-http and friends); what a person can reach end to end
-   * is this.
+   * THE OWNER RULED BACK THE OTHER WAY on 2026-12-08: a passkey made on one
+   * phone cannot be used on the next, so an account with a signed-in device may
+   * be approved ON that device. A stranger holding the password now meets a
+   * ladder that includes `approve` and CAN ask the owner's devices — that is
+   * the accepted risk — and the owner reads the asking machine and the two
+   * digits before answering. What this step still proves end to end: the ask
+   * is one row on the owner's queue, naming the asker; a refusal ends it; and
+   * nothing on the account is minted while it waits.
    */
-  it('meets the second step, cannot ask the owner’s devices, and changes nothing on the account', async () => {
+  it('meets the second step, may ask the owner’s devices, and changes nothing until the owner answers', async () => {
     // The owner's queue is the sign-ins waiting for a nod, and nobody is
     // waiting. (A guest asking for a seat once put a row here first, so the
     // count could have moved; the registry takes no such ask since 0.6.0, and
@@ -540,19 +540,26 @@ describe('step 13 — a stranger with the password (auth UX 2026-11-09, ruling 2
       throw new Error(`expected the ladder, got ${JSON.stringify(step)}`)
     }
     observed.strangerRungs = step.step.next
-    expect(step.step.next).not.toContain('approve')
+    expect(step.step.next).toContain('approve')
     expect(step.step.next).toContain('totp')
 
+    // The ask is made, and it is one row on the owner's queue naming the machine that asked.
     const asked = await stranger.accounts.resumeAsk(step.step.pending)
     observed.strangerAsk = asked
-    expect(asked).toMatchObject({ ok: false, reason: 'not_offered' })
-
+    expect(asked.ok).toBe(true)
     const approvals = await call('GET', '/v2/me/approvals', undefined, sessionToken(macB.base))
     expect(approvals.status).toBe(200)
-    expect(approvals.body as unknown as unknown[]).toEqual([])
+    const rows = approvals.body as unknown as { id: string; sentence: string }[]
+    expect(rows).toHaveLength(1)
+    expect(rows[0].sentence).toContain('Stranger Mac')
+
+    // The owner refuses; the ask ends, and nothing on the account was minted meanwhile.
+    const denied = await call('POST', `/v2/me/approvals/${rows[0].id}`, { decision: 'deny', ...(typeof step.step.match === 'string' ? { match: step.step.match } : {}) }, sessionToken(macB.base))
+    expect([204, 200]).toContain(denied.status)
+    const after = await call('GET', '/v2/me/approvals', undefined, sessionToken(macB.base))
+    expect(after.body as unknown as unknown[]).toEqual([])
     const queueAfter = await call('GET', '/v2/me/requests', undefined, sessionToken(macB.base))
     observed.queueAfter = queueRows(queueAfter.body).length
-    expect(observed.queueAfter).toBe(observed.queueBefore)
     expect(sittings()).toEqual(sittingsBefore)
     expect(loadAccount(stranger.base)).toBeNull()
   }, SLOW)

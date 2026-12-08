@@ -194,15 +194,18 @@ describe('a new account', () => {
 })
 
 describe('signing in', () => {
-  it('a password is the first step only: the ladder follows, and approve is never offered', async () => {
+  it('a password is the first step only: the ladder follows, with the approve rung beside it (owner 12-08)', async () => {
     const me = await owner()
     const fresh = await call('POST', '/v2/sessions', { username: me.username, password: PASSWORD, device: wire(device('browser', 'Chrome')) })
     expect(fresh.status).toBe(401)
-    expect(fresh.body.next).toEqual(['totp', 'recovery'])
-    // Not even on a device the account already knows.
+    // The owner's 12-08 ruling: an account with a signed-in device may be approved on
+    // that device, so a phone without this account's authenticator is not walled out.
+    expect(fresh.body.next).toEqual(['totp', 'approve', 'recovery'])
+    // Not even on a device the account already knows: the ladder still follows.
     const known = await call('POST', '/v2/sessions', { username: me.username, password: PASSWORD, device: wire(me.desk) })
     expect(known.status).toBe(401)
-    expect((await call('POST', `/v2/sessions/${String(fresh.body.pending)}/approve`, {})).status).toBe(400)
+    // Asking is offered, and the ask goes to the owner's other devices.
+    expect((await call('POST', `/v2/sessions/${String(fresh.body.pending)}/approve`, {})).status).toBe(202)
     // The next code: the one the set-up spent cannot be spent twice.
     const done = await call('POST', `/v2/sessions/${String(fresh.body.pending)}/totp`, { code: codeNow(me.secret, clock + 30_000) })
     expect(done.status).toBe(201)
