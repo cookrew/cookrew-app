@@ -875,7 +875,8 @@
     row.append(middle)
 
     const answer = async (decision, question) => {
-      if (question && !confirm(question)) return
+      // "Not me" asks once, in the page, with what it does: no native confirm() before the proof (QA 12-08).
+      if (question && decision !== 'not-me' && !confirm(question)) return
       // The number goes ONLY with approve: sending it with a denial would
       // spend a try on an answer that never needed one.
       const body = decision === 'approve' ? { decision, match: number.value.trim() } : { decision }
