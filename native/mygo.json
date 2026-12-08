@@ -4,7 +4,9 @@
   "version": "0.0.0-dev",
   "out": "build",
   "ios": {
-    "minimumSystemVersion": "17.0"
+    "minimumSystemVersion": "17.0",
+    "team": "NT8ZMJPJMR",
+    "distribution": "development"
   },
   "android": {
     "minSdk": 26

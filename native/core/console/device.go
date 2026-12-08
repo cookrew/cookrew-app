@@ -5,6 +5,7 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -217,4 +218,44 @@ func (m *MemDevices) Clear() error {
 	m.held = nil
 	m.mu.Unlock()
 	return nil
+}
+
+/**
+ * A HOST THAT KEEPS ITS OWN KEY STORE (the phone app, 2026-12-08): the key as
+ * JSON, its private half included, and back. A browser keeps the key where the
+ * page cannot read it (see above); a native host seals the file itself.
+ */
+func (d *KeyDevice) PrivateJSON() ([]byte, error) {
+	return json.Marshal(struct {
+		Kind string `json:"kind"`
+		Name string `json:"name"`
+		D    string `json:"d"`
+	}{Kind: d.payload.Kind, Name: d.payload.Name, D: b64u(pad32(d.key.D))})
+}
+
+// KeyDeviceFromJSON is PrivateJSON's other half: the same key and the same id.
+func KeyDeviceFromJSON(raw []byte) (*KeyDevice, error) {
+	var held struct {
+		Kind string `json:"kind"`
+		Name string `json:"name"`
+		D    string `json:"d"`
+	}
+	if err := json.Unmarshal(raw, &held); err != nil {
+		return nil, err
+	}
+	if held.Kind == "" || held.D == "" {
+		return nil, errors.New("console: not a device key")
+	}
+	derived, err := base64.RawURLEncoding.DecodeString(held.D)
+	if err != nil || len(derived) == 0 || len(derived) > 32 {
+		return nil, errors.New("console: a device key is 32 bytes")
+	}
+	key := &ecdsa.PrivateKey{D: new(big.Int).SetBytes(derived), PublicKey: ecdsa.PublicKey{Curve: elliptic.P256()}}
+	key.PublicKey.X, key.PublicKey.Y = elliptic.P256().ScalarBaseMult(derived)
+	jwk := map[string]string{"kty": "EC", "crv": "P-256", "x": b64u(pad32(key.X)), "y": b64u(pad32(key.Y))}
+	id, err := DeviceIDFrom(jwk)
+	if err != nil {
+		return nil, err
+	}
+	return &KeyDevice{key: key, payload: DevicePayload{ID: id, Kind: held.Kind, Name: held.Name, JWK: jwk}}, nil
 }
