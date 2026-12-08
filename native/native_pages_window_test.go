@@ -42,6 +42,9 @@ type fakeHost struct {
 	updates int
 	views   []*fakeView
 	hold    chan struct{} // NewView waits on it when set
+	// cookiesOnUI: a cookie is set on the UI thread, as MyGo's session does
+	// it (cookies.go · nativeCall posts to the main thread and waits).
+	cookiesOnUI bool
 }
 
 func (h *fakeHost) Update(fn func()) {
@@ -109,6 +112,11 @@ func (v *fakeView) Eval(_ context.Context, js string) (any, error) {
 	return "evaluated", nil
 }
 func (v *fakeView) SetCookie(c source.CardCookie) error {
+	if v.host.cookiesOnUI {
+		done := make(chan struct{})
+		v.host.q.ch <- func() { close(done) }
+		<-done
+	}
 	v.mu.Lock()
 	v.jar = append(v.jar, c)
 	v.mu.Unlock()
@@ -400,4 +408,32 @@ func boolInt(b bool) int {
 		return 1
 	}
 	return 0
+}
+
+// Owner 12-08: 「agents页面已进入就卡死」. Setting a card's cookies runs on the UI
+// thread, and the UI thread takes the page's lock every frame it draws the
+// card: the cookies must never be set with that lock held, or the app freezes.
+func TestSettingACardsCookiesNeverFreezesTheUIThread(t *testing.T) {
+	r, a := newWindowRig(t)
+	a.cookiesOnUI = true
+	made := make(chan struct{})
+	go func() {
+		for {
+			if p := r.set.pages["c1"]; p != nil && p.view != nil {
+				close(made)
+				return
+			}
+			r.show() // the UI thread draws the card each frame
+			select {
+			case fn := <-r.q.ch:
+				fn()
+			case <-time.After(2 * time.Millisecond):
+			}
+		}
+	}()
+	select {
+	case <-made:
+	case <-time.After(3 * time.Second):
+		t.Fatal("the UI thread froze while the card's cookies were set")
+	}
 }
