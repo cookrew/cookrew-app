@@ -171,7 +171,7 @@ export interface Pending {
    * that assertion verified; the browser that asked then finishes on its next
    * poll, so the session lands where the sign-in began.
    */
-  elsewhere?: { token: string; proved?: boolean }
+  elsewhere?: { token: string; proved?: boolean; app?: boolean }
   /**
    * STOPPED BY THREE WRONG NUMBERS (signin-ux 12-08). Kept, closed to every rung,
    * only so the asking page's poll can say WHY it ended — it used to read as a
@@ -333,11 +333,12 @@ export class PendingSignIns {
   }
 
   /** A link for the passkey rung, to finish in another browser; the plain token is returned once. */
-  openElsewhere(id: string): string | null {
+  openElsewhere(id: string, app = false): string | null {
     const held = this.get(id)
     if (held === null || !held.next.includes('passkey')) return null
     const token = randomBytes(32).toString('base64url')
-    this.pendings.set(id, { ...held, elsewhere: { token: hashToken(token) } })
+    // `app`: asked from the Cookrew phone app, so the other browser's last screen leads back to the app.
+    this.pendings.set(id, { ...held, elsewhere: { token: hashToken(token), ...(app ? { app: true } : {}) } })
     return token
   }
 
