@@ -50,7 +50,7 @@ describe('the crew the sheet shows', () => {
   })
 
   it("the Note host carries the crew in the sheet's state, and pushes it to an open page when it changed", async () => {
-    let crew: NoteAgent[] = [{ name: 'Atlas', state: 'working', harness: 'Claude Code', role: null, orch: false, turns: 1, since: 1, tail: null, ask: null }]
+    let crew: NoteAgent[] = [{ name: 'Atlas', state: 'working', harness: 'Claude Code', role: null, orch: false, workspace: 'Team', turns: 1, since: 1, tail: null, ask: null }]
     const server = createLocalNoteServer({ data: mkdtempSync(path.join(tmpdir(), 'note-crew-')), agents: (doc) => (doc === 'team' ? crew : []) })
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
     const at = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
