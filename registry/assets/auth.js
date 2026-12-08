@@ -372,6 +372,7 @@
   /** `fresh`: "Use a different account", so nothing is prefilled. */
   function signIn(note, fresh) {
     climbing = false
+    rescued = false
     if (fresh) known = ''
     const { said, say } = sayer()
     const prefill = fresh ? '' : known || summary.username || ''
@@ -558,13 +559,16 @@
   let climbing = false
   /** The name typed this visit, kept for every way back to the password. */
   let known = ''
-  const stepUi = () => ({ ...enrolUi(), passkeyScreen, enrolUi, stepIntent, signIn, now, clock, lost, who: () => known || summary.username || '' })
+  /** A recovery code was spent in this sign-in: the end says so (QA 12-08). */
+  let rescued = false
+  const stepUi = () => ({ ...enrolUi(), passkeyScreen, enrolUi, stepIntent, signIn, now, clock, lost, rescue: (on) => (rescued = on), who: () => known || summary.username || '' })
   function ladder(step, note, chosen) {
     climbing = true
     return window.cookrewAuthLadder.ladder(stepUi(), step, note, chosen)
   }
   function rung(step, kind) {
     climbing = true
+    rescued = false
     return window.cookrewAuthLadder.rung(stepUi(), step, kind)
   }
 
@@ -641,6 +645,7 @@
       const username = user.input.value.trim().toLowerCase()
       const value = code.input.value.trim()
       if (!username || !value) return say('Type your username and one recovery code.')
+      rescued = true
       return outcome(await call('POST', '/v2/recovery', { username, code: value }), say, 'That username and code do not match.')
     })
     screen([
@@ -804,6 +809,15 @@
     over = true
     dropSetup()
     const onward = () => handoff(answer.handoff)
+    // In with a recovery code: say it is spent and what to do about the lost device, then go on.
+    if (rescued && !stepIntent()) {
+      rescued = false
+      return screen([
+        badge('life'),
+        ...head('Signed in with a recovery code', 'That code is used up now.', 'Each code works once. Lost your phone or passkey? In Account & security, remove it, add a new passkey or authenticator, and make a fresh set of codes.'),
+        button('Continue', 'primary', onward)
+      ])
+    }
     if (Array.isArray(answer.codes) && answer.codes.length > 0) return recoveryCodes(answer.codes.map(String), onward)
     return onward()
   }

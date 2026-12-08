@@ -345,7 +345,7 @@ describe('the other acts, for an account with no password', () => {
     })
     await back.land()
     expect(sent(back, 'POST', '/v2/me/totp/enrol').map((c) => c.body)).toEqual([{ stepUp: PROOF }])
-    expect(back.find('.totp-secret')[0]?.textContent).toBe('JBSWY3DPEHPK3PXP')
+    expect(back.find('.totp-secret')[0]?.textContent?.replace(/ /g, '')).toBe('JBSWY3DPEHPK3PXP')
   })
 
   it('revoking another device: confirmed once, then finished on the way back', async () => {
@@ -387,6 +387,18 @@ describe('the other acts, for an account with no password', () => {
 })
 
 describe('an account with a password keeps typing it here', () => {
+  /**
+   * The password is asked in the page now — a modal with a masked field (QA 12-08),
+   * not prompt(), which showed it as plain text. Answer it as a person does.
+   */
+  const answerPassword = async (page: ReturnType<typeof openMe>, password: string): Promise<void> => {
+    const field = page.find('.pw-ask input')[0]
+    expect(field?.getAttribute('type')).toBe('password')
+    field.value = password
+    page.find('.pw-ask button').find((b) => b.textContent === 'Continue')?.dispatch('click')
+    await page.settle()
+    expect(page.find('.pw-ask')).toHaveLength(0)
+  }
   it('recovery codes ask for the password once, and nobody leaves the page', async () => {
     const page = openMe({
       passwordless: false,
@@ -400,7 +412,8 @@ describe('an account with a password keeps typing it here', () => {
     })
     page.press('[data-recovery]')
     await page.settle()
-    expect(page.prompts).toHaveLength(1)
+    await answerPassword(page, 'correct horse battery staple')
+    expect(page.prompts).toHaveLength(0)
     expect(page.trips).toEqual([])
     expect(page.doc.getElementById('me-codes')?.textContent).toContain('AAAA-BBBB')
   })
@@ -431,8 +444,9 @@ describe('an account with a password keeps typing it here', () => {
     })
     page.find('[data-add-device]')[0].dispatch('click')
     await page.settle()
+    await answerPassword(page, 'pw pw pw pw pw')
     expect(page.find('.acct-join-code')[0]?.textContent).toBe('ABCD-EFGH')
-    expect(page.prompts).toHaveLength(1)
+    expect(page.prompts).toHaveLength(0)
     expect(page.trips).toEqual([])
   })
 })
