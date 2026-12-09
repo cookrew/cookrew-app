@@ -1,0 +1,204 @@
+package app
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/cookrew/cookrew-app/native/core/source"
+	"github.com/egoist/mygo/ui"
+)
+
+// dockSource is the demo fleet with a shelf of roles, as a Mac with saved roles has.
+type dockSource struct{ *m17Fake }
+
+func (dockSource) Roles(context.Context) ([]source.SavedRole, error) {
+	sk := []source.RoleSkill{{Name: "qa-pass"}}
+	return []source.SavedRole{
+		{ID: "qa-lead", Name: "QA Lead", Skills: sk},
+		{ID: "release", Name: "Release Manager", Skills: append(sk, source.RoleSkill{Name: "ship"})},
+		{ID: "reviewer", Name: "Reviewer", Skills: sk},
+		{ID: "designer", Name: "Designer", Legacy: true},
+	}, nil
+}
+func (dockSource) RoleShow(context.Context, string) (source.RoleDetail, error) {
+	return source.RoleDetail{}, nil
+}
+func (dockSource) RoleDistill(context.Context, string) (source.RoleDistilled, error) {
+	return source.RoleDistilled{}, nil
+}
+func (dockSource) RoleSaveDraft(context.Context, source.RoleDraft) (source.RoleSaved, error) {
+	return source.RoleSaved{}, nil
+}
+func (dockSource) RoleGive(context.Context, string, string) (source.SessionRole, error) {
+	return source.SessionRole{}, nil
+}
+func (dockSource) RoleTakeBack(context.Context, string) error { return nil }
+func (dockSource) RoleDelete(context.Context, string) error   { return nil }
+
+type dockRig struct {
+	t       *testing.T
+	s       *Store
+	tt      *ui.Tester
+	updates chan func()
+}
+
+func newDockRig(t *testing.T, src *m17Fake, w, h int) (*dockRig, func()) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second*testSlow)
+	updates := make(chan func(), 256)
+	s := &Store{stop: StopWorkspaces}
+	var _ source.RoleBook = dockSource{}
+	s.Run(ctx, dockSource{src}, func(fn func()) { updates <- fn })
+	r := &dockRig{t: t, s: s, tt: ui.NewTester(s.View, w, h), updates: updates}
+	r.settle()
+	return r, cancel
+}
+
+func (r *dockRig) settle() {
+	deadline := time.Now().Add(5 * time.Second * testSlow)
+	for time.Now().Before(deadline) {
+		select {
+		case fn := <-r.updates:
+			fn()
+		case <-time.After(20 * time.Millisecond):
+			if len(r.s.Machines) > 1 && r.s.Machines[0].Snapshot != nil && len(r.updates) == 0 {
+				for i := 0; i < 3; i++ {
+					r.tt.Frame()
+					for len(r.updates) > 0 {
+						(<-r.updates)()
+					}
+				}
+				return
+			}
+		}
+	}
+}
+
+// The devices and workspaces stops are gone: the app opens on the crew with
+// the dock at its left, every machine's workspaces in it, and the roles on a
+// line over the crew. A press on a row opens that workspace's crew; another
+// machine's row goes into it; the dock hides to an edge and comes back.
+func TestAgentsDockReplacesDevicesAndWorkspaces(t *testing.T) {
+	r, cancel := newDockRig(t, newM17Fake(t), 1400, 900)
+	defer cancel()
+	s, tt := r.s, r.tt
+	if s.stop != StopAgents {
+		t.Fatalf("the app opened on %v, not the crew", s.stop)
+	}
+	if tt.HasText("WORKSPACES") || tt.HasText("DEVICES") {
+		t.Fatalf("the bar still has a devices or workspaces stop: %q", tt.Texts())
+	}
+	for _, want := range []string{"Workspace Release Room on Studio Mac", "Workspace Docs Site on Studio Mac", "Workspace Nightly Builds on Build Server"} {
+		if _, ok := tt.Access(want); !ok {
+			t.Fatalf("the dock has no row %q", want)
+		}
+	}
+	if !tt.HasText("Release Manager") || !tt.HasText("ROLES") {
+		t.Fatalf("the roles are not on their line over the crew: %q", tt.Texts())
+	}
+	// A press on a row of this machine opens its crew.
+	if err := tt.Click("Workspace Docs Site on Studio Mac"); err != nil {
+		t.Fatal(err)
+	}
+	r.settle()
+	if s.open != "ws-docs" && (s.openWorkspace() == nil || s.openWorkspace().Name != "Docs Site") {
+		t.Fatalf("the row did not open Docs Site: open %q", s.open)
+	}
+	// Resting the pointer on a row opens the dock and, held a moment, that workspace's crew.
+	row, ok := tt.Access("Workspace Release Room on Studio Mac")
+	if !ok {
+		t.Fatal("no Release Room row")
+	}
+	tt.Move(row.Bounds.X+row.Bounds.W/2, row.Bounds.Y+row.Bounds.H/2)
+	r.settle()
+	if !s.adock.hot || !tt.HasText("THIS DEVICE") {
+		t.Fatalf("the pointer on the dock did not open it into the table")
+	}
+	tt.Advance(dockDwell + 50*time.Millisecond)
+	r.settle()
+	if w := s.openWorkspace(); w == nil || w.Name != "Release Room" {
+		t.Fatalf("resting on Release Room did not open its crew")
+	}
+	tt.Move(900, 500)
+	r.settle()
+	// The workspaces stop's way (the header's machine, the old stops) opens the dock instead.
+	s.goStop(StopDevices)
+	r.settle()
+	if s.stop != StopAgents || !s.adock.open {
+		t.Fatalf("the devices stop's way: stop %v, dock open %v", s.stop, s.adock.open)
+	}
+	if !tt.HasText("THIS DEVICE") {
+		t.Fatalf("the opened dock shows no table: %q", tt.Texts())
+	}
+	// Hidden, the dock leaves the crew its room and an edge that brings it back.
+	if err := tt.Click("Hide the dock"); err != nil {
+		t.Fatal(err)
+	}
+	r.settle()
+	if _, ok := tt.Access("Show the dock"); !ok || s.dockReserve(1400) != 0 {
+		t.Fatalf("hidden: no edge, or the crew still makes room")
+	}
+	if err := tt.Click("Show the dock"); err != nil {
+		t.Fatal(err)
+	}
+	r.settle()
+	if !s.adock.open {
+		t.Fatalf("the edge did not bring the dock out")
+	}
+}
+
+// TestAgentsDockShots writes the dock as drawn to COOKREW_SHOT_DIR when it is set.
+func TestAgentsDockShots(t *testing.T) {
+	dir := os.Getenv("COOKREW_SHOT_DIR")
+	if dir == "" {
+		t.Skip("COOKREW_SHOT_DIR not set")
+	}
+	shots := []struct {
+		name  string
+		crowd bool
+		w, h  int
+		set   func(s *Store)
+	}{
+		{"dock-rest", true, 1400, 900, func(s *Store) {}},
+		{"dock-open", true, 1400, 900, func(s *Store) { s.adock.open = true }},
+		{"dock-hidden", true, 1400, 900, func(s *Store) { s.adock.hidden = true }},
+		{"dock-open-demo", false, 1400, 900, func(s *Store) { s.adock.open = true }},
+		{"dock-phone", true, 390, 844, func(s *Store) {}},
+		{"dock-phone-open", true, 390, 844, func(s *Store) { s.adock.open = true }},
+	}
+	for _, c := range shots {
+		src := newM17Fake(t)
+		if c.crowd {
+			crowdDockWorkspaces(src)
+		}
+		r, cancel := newDockRig(t, src, c.w, c.h)
+		c.set(r.s)
+		for i := 0; i < 4; i++ {
+			ui.Render(r.s.View, c.w, c.h, 1)
+			for len(r.updates) > 0 {
+				(<-r.updates)()
+			}
+		}
+		writePNG(t, filepath.Join(dir, c.name+".png"), ui.Render(r.s.View, c.w, c.h, 2))
+		cancel()
+	}
+}
+
+// crowdDockWorkspaces gives this machine eight workspaces, as the owner's Mac has.
+func crowdDockWorkspaces(src *m17Fake) {
+	snap := src.fx.Machines[0].Snapshot
+	base := snap.Workspaces[0]
+	for i, n := range []string{"Cookrew Dev", "GOAT Team", "Playground", "Baymax Home", "Portfolio", "Dots Crafts"} {
+		ws := base
+		ws.ID, ws.Name = fmt.Sprintf("crowd-ws-%d", i), n
+		ws.Agents = append([]FleetAgent(nil), base.Agents[:1+i%len(base.Agents)]...)
+		for j := range ws.Agents {
+			ws.Agents[j].ID = fmt.Sprintf("%s-%d", ws.ID, j)
+		}
+		snap.Workspaces = append(snap.Workspaces, ws)
+	}
+}

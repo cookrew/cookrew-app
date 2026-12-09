@@ -272,7 +272,11 @@ type Store struct {
 	roles roleDesk
 	// crewLeft is where the crew's stage starts this frame: the roles rail's width, else 0 (view.go).
 	crewLeft float64
-	p6       p6State
+	// crewTop is the room over the crew this frame: the roles' line when the dock has their rail's place.
+	crewTop float64
+	// adock is the machines-and-workspaces dock at the Agents view's left (agents_dock.go).
+	adock agentsDock
+	p6    p6State
 	// railPip is the artifacts agents are operating, drawn in the pinned rail (rail_pip.go).
 	railPip railPipState
 	// p7Room is the rooms this window holds (p7_room_store.go).
@@ -676,6 +680,11 @@ func (s *Store) tiesOf(ws *FleetWorkspace) []zoom.Tie {
 }
 
 func (s *Store) goStop(stop Stop) {
+	if agentsDockOn && (stop == StopDevices || stop == StopWorkspaces) {
+		// No devices or workspaces stop any more: their way opens the dock (agents_dock.go).
+		stop = StopAgents
+		s.adock.open = true
+	}
 	s.openFull("")
 	s.openItem("")
 	// The pinned page stays warm through the walk (todo_rail.go): only a card
@@ -694,6 +703,14 @@ func (s *Store) goStop(stop Stop) {
 
 // zoomOut is the dock's ‹: one stop out (agents/artifacts → workspaces → devices).
 func (s *Store) zoomOut() {
+	if agentsDockOn {
+		if s.stop == StopAgents {
+			s.dockToggle()
+			return
+		}
+		s.goStop(StopAgents)
+		return
+	}
 	switch s.stop {
 	case StopAgents, StopArtifacts:
 		s.goStop(StopWorkspaces)

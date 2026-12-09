@@ -76,6 +76,9 @@ func (s *Store) p6BarNarrow(c *ui.Context, k Ink, ctlW, stageW float32) {
 		grows bool
 	}
 	stops := []*stopAt{{label: "devices", stop: StopDevices, icon: "device"}, {label: "workspaces", stop: StopWorkspaces, icon: "canvas"}}
+	if agentsDockOn {
+		stops = nil
+	}
 	for _, st := range stops {
 		if s.stop != st.stop && icons {
 			st.w = 32

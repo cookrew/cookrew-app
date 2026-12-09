@@ -67,8 +67,9 @@ func (s *Store) stopAgents(c *ui.Context, k Ink, w, h float64) {
 	s.roleFacesFrame()
 	// Beside the roles rail (view.go, role_rail.go) the crew fits what is right of it;
 	// everything else on the stop (the outside press, the light, an open card) keeps the whole w.
-	rest := fitCam(crew.Box, w-s.crewLeft, h)
+	rest := fitCam(crew.Box, w-s.crewLeft, h-s.crewTop)
 	rest.Ox += s.crewLeft
+	rest.Oy += s.crewTop
 	if narrow {
 		pc := zoom.P6PhoneCrew(crew, w, h, 0)
 		rest = cam{pc.S, pc.Ox, pc.Oy}

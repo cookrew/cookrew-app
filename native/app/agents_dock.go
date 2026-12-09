@@ -1,0 +1,355 @@
+package app
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// agentsDockOn: the machines and their workspaces are a dock at the left of
+// the Agents view, and the devices and workspaces stops are gone (owner 12-09:
+// 「把表格视图直接做进agents view的左侧边类似于mac dock，鼠标悬浮选择，可选隐藏，
+// roles换个位置」, then 「把devices和workspaces两个view都去掉」). At rest the dock is
+// one square a workspace; the pointer on it opens it into the table, and resting
+// on a row of this machine opens that workspace's crew.
+var agentsDockOn = true
+
+const (
+	dockSlim  = 64.0  // at rest: one square a workspace
+	dockWide  = 400.0 // opened: the table
+	dockInset = 10.0  // from the stage's edge
+	dockHead  = 30.0  // a machine's line
+	dockRow   = 50.0  // a workspace's line
+	dockFoot  = 44.0  // new workspace, hide
+	dockIcon  = 40.0  // a workspace's square
+	dockDwell = 280 * time.Millisecond
+)
+
+// agentsDock is the dock's state between frames.
+type agentsDock struct {
+	hidden  bool      // put away: an edge at the left brings it back while the pointer is on it
+	open    bool      // opened by a press (a phone, the edge, the header's machine): a press outside closes it
+	hot     bool      // the pointer was on it last frame
+	hoverID string    // the row under the pointer
+	hoverAt time.Time // since when
+}
+
+// dockReserve is the stage the dock keeps at the left of the crew: its slim
+// width when it stands there, none when it is put away or on a phone.
+func (s *Store) dockReserve(w float64) float64 {
+	if !agentsDockOn || s.adock.hidden || p6Narrow(w) {
+		return 0
+	}
+	return dockSlim + dockInset
+}
+
+// dockToggle is the bar's ‹ on the Agents view: the dock opened, or closed.
+func (s *Store) dockToggle() {
+	s.adock.open = !s.adock.open
+	s.adock.hot = false
+}
+
+// dockRows is how tall the dock's content is, for its place at the middle.
+func (s *Store) dockRows() float64 {
+	h := 2*6 + dockFoot
+	for i := range s.Machines {
+		m := &s.Machines[i]
+		h += dockHead
+		if m.Snapshot != nil && m.Says() == "" {
+			h += float64(len(m.Snapshot.Workspaces)) * dockRow
+		}
+	}
+	return h
+}
+
+// agentsDockView draws the dock over the Agents view's left edge.
+func (s *Store) agentsDockView(c *ui.Context, k Ink, w, h float64) {
+	d := &s.adock
+	narrow := p6Narrow(w)
+	if (d.hidden || narrow) && !d.open && !d.hot {
+		s.dockEdge(c, k, h)
+		return
+	}
+	wide := d.open || d.hot
+	W := dockSlim
+	if wide {
+		W = min(dockWide, w-2*dockInset)
+	}
+	if d.open {
+		// A press beside the opened dock closes it, and only that.
+		ui.Box(c.Key("dock-scrim")).Absolute().Left(0).Top(0).Size(float32(w), float32(h)).ZIndex(29).
+			Label("Close the dock").OnClick(func() { d.open, d.hot = false, false })
+	} else {
+		steadyGap(c)
+	}
+	H := min(s.dockRows(), h-2*dockInset)
+	top := max(dockInset, (h-H)/2)
+	panel := ui.Box(c.Key("agents-dock")).Absolute().Left(dockInset).Top(float32(top)).Size(float32(W), float32(H)).
+		Background(k.GlassCard()).Radius(k.R(16)).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 8, 28, 0, k.shadow(k.Shadow)).
+		ZIndex(30).Clip().Label("Machines and workspaces")
+	panel.Children(func() {
+		ui.Column(c).Fill().Children(func() {
+			ui.Scroll(c).FillWidth().Grow(1).Key("dock-scroll").Children(func() {
+				ui.Column(c).FillWidth().Padding(6, 0).Children(func() { s.dockTable(c, k, wide) })
+			})
+			s.dockFootRow(c, k, wide)
+		})
+	})
+	d.hot = panel.Hovered()
+}
+
+// dockEdge is the put-away dock: a handle at the left edge; the pointer on it
+// (or a press, on a phone) brings the dock out.
+func (s *Store) dockEdge(c *ui.Context, k Ink, h float64) {
+	d := &s.adock
+	steadyGap(c)
+	edge := ui.Box(c.Key("dock-edge")).Absolute().Left(0).Top(0).Size(14, float32(h)).ZIndex(30).
+		Label("Show the dock").Cursor(ui.CursorPointer).OnClick(func() { d.open = true })
+	edge.Children(func() {
+		ui.Box(c).Absolute().Left(4).Top(float32(h/2-24)).Size(4, 48).Radius(k.R(2)).Background(k.Rule)
+	})
+	if edge.Hovered() {
+		d.hot = true
+	}
+}
+
+// dockTable is every machine: its line, then its workspaces' rows; what cannot be read folds to its line.
+func (s *Store) dockTable(c *ui.Context, k Ink, wide bool) {
+	any := false
+	for i := range s.Machines {
+		m := &s.Machines[i]
+		read := m.Snapshot != nil && m.Says() == ""
+		s.dockMachine(c, k, m, wide, read)
+		if !read {
+			continue
+		}
+		for j := range m.Snapshot.Workspaces {
+			if s.dockWorkspace(c, k, m, &m.Snapshot.Workspaces[j], wide) {
+				any = true
+			}
+		}
+	}
+	if !any {
+		s.adock.hoverID = ""
+	}
+}
+
+// dockMachine is a machine's line: its light, and opened, its name and what it reads.
+func (s *Store) dockMachine(c *ui.Context, k Ink, m *Machine, wide, read bool) {
+	row := ui.Row(c).FillWidth().Height(dockHead).Padding(0, 14).Gap(8).AlignItems(ui.Center).Key("dock-m-" + m.ID)
+	if !wide {
+		row.Justify(ui.Center)
+	}
+	if !m.Local && !m.Online {
+		row.Opacity(0.6)
+	}
+	if !m.Local && m.Online {
+		row.Label("Open " + m.nameOf()).Cursor(ui.CursorPointer).OnClick(func() { s.adock.open = false; s.enterMachine(m.ID) })
+	}
+	row.Children(func() {
+		fleetDot(c, k, m, !read)
+		if !wide {
+			ui.Box(c).Size(18, 1).Background(k.Hair2)
+			return
+		}
+		name := ui.Text(c, m.nameOf()).Font(k.face()).FontSize(13).FontWeight(600).TextColor(k.Ink).SingleLine()
+		if read {
+			name.Shrink(1).MinWidth(0)
+		} else {
+			name.Shrink(0) // a folded machine keeps its name; what it says is cut instead
+		}
+		if m.Local {
+			fleetTag(c, k, "this device")
+		}
+		ui.Box(c).Grow(1).Height(1)
+		words := dockGaugeWords(m)
+		if !read {
+			words = m.Says()
+		}
+		ui.Text(c, words).Font(Mono).FontSize(9.5).TextColor(k.Muted).SingleLine().Shrink(1).MinWidth(0)
+	})
+}
+
+// dockWorkspace is one workspace's row; it says whether the pointer is on it.
+func (s *Store) dockWorkspace(c *ui.Context, k Ink, m *Machine, ws *FleetWorkspace, wide bool) bool {
+	d := &s.adock
+	key := m.ID + "/" + ws.ID
+	open := m.Local && s.openWorkspace() != nil && s.openWorkspace().ID == ws.ID
+	waiting, working := dockCounts(ws)
+	row := ui.Row(c.Key("dock-ws-"+key)).FillWidth().Height(dockRow).Padding(0, 12).Gap(10).AlignItems(ui.Center).
+		Label("Workspace " + ws.Name + " on " + m.nameOf()).Cursor(ui.CursorPointer)
+	hovered := row.Hovered()
+	if hovered && wide {
+		row.Background(k.Paper2)
+	}
+	choose := func() {
+		d.open, d.hot = false, false
+		if m.Local {
+			s.openCrew(ws.ID)
+			return
+		}
+		s.enterMachine(m.ID)
+	}
+	row.OnClick(choose)
+	row.Children(func() {
+		dockSquare(c, k, ws.Name, open, waiting, working)
+		if wide {
+			s.dockDetail(c, k, m, ws, waiting)
+		}
+	})
+	if !hovered {
+		return false
+	}
+	// Resting on a row of this machine opens its crew (a Mac dock's hover, held a moment).
+	now := c.Now()
+	if d.hoverID != key {
+		d.hoverID, d.hoverAt = key, now
+		c.After(dockDwell)
+	} else if m.Local && !open && !s.pending && now.Sub(d.hoverAt) >= dockDwell {
+		s.openCrew(ws.ID)
+	}
+	return true
+}
+
+// dockSquare is a workspace's mark: its initials on a square, inked when it is
+// the open one, its waiting count pinned at the corner, a dot under it while
+// an agent works.
+func dockSquare(c *ui.Context, k Ink, name string, open bool, waiting, working int) {
+	bg, fg := k.Paper2, k.Ink
+	if open {
+		bg, fg = k.Ink, k.Paper
+	}
+	ui.Box(c).Size(dockIcon, dockIcon).Shrink(0).Children(func() {
+		ui.Box(c).Fill().Radius(k.R(10)).Background(bg).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			ui.Text(c, initials(name)).Font(k.face()).FontSize(15).FontWeight(600).TextColor(fg).NoWrap()
+		})
+		if waiting > 0 {
+			ui.Text(c, fmt.Sprint(waiting)).Font(Mono).FontSize(9).FontWeight(700).TextColor(k.OnWait).Absolute().Right(-5).Top(-5).
+				Size(16, 16).TextAlign(ui.Center).LineHeight(1.75).Radius(k.R(8)).Background(k.WaitFill)
+		}
+		if working > 0 {
+			ui.Box(c).Absolute().Left(dockIcon/2-2).Bottom(-5).Size(4, 4).Radius(2).Background(k.Moss)
+		}
+	})
+}
+
+// dockDetail is the opened row's table cells: name and counts, the crew's faces, what waits.
+func (s *Store) dockDetail(c *ui.Context, k Ink, m *Machine, ws *FleetWorkspace, waiting int) {
+	ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(1).Children(func() {
+		ui.Text(c, ws.Name).Font(k.face()).FontSize(14).FontWeight(600).TextColor(k.Ink).SingleLine()
+		words := plural(len(ws.Agents), "agent")
+		if n := ws.Counts.Browsers; n > 0 {
+			words += fmt.Sprintf("  ▭%d", n)
+		}
+		if n := ws.Counts.Notes; n > 0 {
+			words += fmt.Sprintf("  ▤%d", n)
+		}
+		ui.Text(c, words).Font(Mono).FontSize(9.5).TextColor(k.InkSoft).NoWrap()
+	})
+	agents := ByStatus(ws.Agents)
+	shown := min(len(agents), 5)
+	ui.Row(c).Gap(-3).AlignItems(ui.Center).Shrink(0).Children(func() {
+		for _, a := range agents[:shown] {
+			status := InkStatus(a.Phase)
+			if m.Local {
+				status = s.statusOf(a)
+			}
+			ui.Box(c).Size(22, 22).Radius(11).Background(k.Card).Padding(1).Children(func() {
+				s.inkFace(c, FaceOf(a.ID, a.Harness, status, a.Orch, weightFor(20)), 20, status)
+			})
+		}
+		if more := len(agents) - shown; more > 0 {
+			ui.Text(c, fmt.Sprintf("+%d", more)).Font(Mono).FontSize(9).TextColor(k.InkSoft).Margin(0, 0, 0, 8).NoWrap()
+		}
+	})
+	_ = waiting
+}
+
+// dockFootRow is the dock's foot: a new workspace here, and put the dock away (or bring it back).
+func (s *Store) dockFootRow(c *ui.Context, k Ink, wide bool) {
+	d := &s.adock
+	ui.Row(c).FillWidth().Height(dockFoot).Padding(0, 12).Gap(8).AlignItems(ui.Center).BorderWidth(1, 0, 0, 0).BorderColor(k.Hair2).Children(func() {
+		btn := func(word, label string, click func()) {
+			ui.Box(c).Height(28).Padding(0, 9).Radius(k.R(8)).Background(k.Paper2).AlignItems(ui.Center).Justify(ui.Center).
+				Key("dock-" + label).Label(label).Cursor(ui.CursorPointer).OnClick(click).Children(func() {
+				ui.Text(c, word).Font(Mono).FontSize(11).TextColor(k.Ink).NoWrap()
+			})
+		}
+		if !wide {
+			btn("＋", "New workspace", s.startWorkspaceCreate)
+			return
+		}
+		btn("＋ Workspace", "New workspace", s.startWorkspaceCreate)
+		ui.Box(c).Grow(1).Height(1)
+		if s.p6.narrow {
+			btn("Close", "Close the dock", func() { d.open, d.hot = false, false })
+			return
+		}
+		if d.hidden {
+			btn("Keep it out", "Keep the dock out", func() { d.hidden = false })
+			return
+		}
+		btn("Hide ⇤", "Hide the dock", func() { d.hidden, d.open, d.hot = true, false, false })
+	})
+}
+
+// dockCounts is a workspace's waiting and working agents.
+func dockCounts(ws *FleetWorkspace) (waiting, working int) {
+	for _, a := range ws.Agents {
+		switch a.Phase {
+		case "waiting":
+			waiting++
+		case "working":
+			working++
+		}
+	}
+	return waiting, working
+}
+
+// dockGaugeWords is a machine's CPU and memory in a few words, or "" before they answer.
+func dockGaugeWords(m *Machine) string {
+	if m.Gauges == nil {
+		return ""
+	}
+	var out []string
+	for _, ce := range p2GaugeCells(m.Gauges) {
+		if ce.Key == "cpu" || ce.Key == "memory" {
+			out = append(out, ce.Label+" "+ce.Value)
+		}
+	}
+	return strings.Join(out, " · ")
+}
+
+// initials is a name's first letters, two at most (Release Room → RR, Docs → Do).
+func initials(name string) string {
+	words := strings.Fields(name)
+	switch {
+	case len(words) == 0:
+		return "·"
+	case len(words) == 1:
+		r := []rune(words[0])
+		return string(r[:min(2, len(r))])
+	}
+	a, b := []rune(words[0]), []rune(words[1])
+	return strings.ToUpper(string(a[:1]) + string(b[:1]))
+}
+
+// fleetDot is a machine's state as one light: on its line, not answering, or off.
+func fleetDot(c *ui.Context, k Ink, m *Machine, blank bool) {
+	col := k.Moss
+	switch {
+	case !m.Local && !m.Online:
+		col = k.Dim
+	case m.Reading || blank:
+		col = k.Gold
+	}
+	ui.Box(c).Size(8, 8).Radius(4).Background(col).Shrink(0)
+}
+
+// fleetTag is a small word in a hairline pill (THIS DEVICE).
+func fleetTag(c *ui.Context, k Ink, word string) {
+	ui.Text(c, Caps(word)).Font(Mono).FontSize(8.5).LetterSpacing(1).TextColor(k.InkSoft).NoWrap().Shrink(0).
+		Padding(2, 6, 3, 6).Radius(k.R(999)).InsetShadow(0, 0, 0, 1, k.Hair2)
+}
