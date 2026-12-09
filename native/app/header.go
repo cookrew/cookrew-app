@@ -125,25 +125,16 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 				s.accountAvatarButtonAt(c, k, 54+room)
 			}
 		}
-		fieldW, rest := float32(210), s.slipRestHere()
-		if len(rest) > 0 {
-			fieldW = 330 // the resting and the offline wait in the search (crew_slips.go)
-		}
-		ui.Row(c).Absolute().Right(searchRight).Top(10).Size(fieldW, 28).Padding(0, 6, 0, 8).Gap(6).AlignItems(ui.Center).
+		ui.Row(c).Absolute().Right(searchRight).Top(10).Size(210, 28).Padding(0, 6, 0, 8).Gap(6).AlignItems(ui.Center).
 			Background(fieldBG).Radius(k.R(6)).Border(1, fieldEdge).Label("Search the board").OnClick(s.openBoard).Children(func() {
 			fieldInk := k.Muted
 			if k.machineBar() {
 				fieldInk = k.Monitor().Muted
 			}
 			k.Glyph(c, "search", fieldInk, 14)
-			if len(rest) > 0 {
-				s.slipRestFaces(c, k, rest, 18, 6)
-				ui.Text(c, slipRestWord(rest)).Font(Mono).FontSize(11).TextColor(fieldInk).NoWrap()
-			} else {
-				ui.Box(c).Size(128, 26).Clip().Children(func() {
-					ui.Text(c, "Search agents, browsers, notes").Font(k.face()).FontSize(14).Italic().TextColor(fieldInk).NoWrap().MarginY(4)
-				})
-			}
+			ui.Box(c).Size(128, 26).Clip().Children(func() {
+				ui.Text(c, "Search agents, browsers, notes").Font(k.face()).FontSize(14).Italic().TextColor(fieldInk).NoWrap().MarginY(4)
+			})
 			ui.Spacer(c)
 			if n := s.needsYouHere(); n > 0 {
 				ui.Text(c, fmt.Sprint(n)).Font(Mono).FontSize(10).FontWeight(700).TextColor(k.OnWait).

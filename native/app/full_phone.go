@@ -8,7 +8,9 @@ import "github.com/egoist/mygo/ui"
 // at 10, the tools 32×30 at its right short of the ×; the transcript the sheet's
 // width, 8 in, the agent's bubble out to the edge and yours up to 88% of it.
 // Owner 12-10 (S24): the desk's numbers left the name "•••" and the chat a
-// column under half the sheet. The desktop keeps its own.
+// column under half the sheet; then (01:26) the bubbles run to the sheet's own
+// edges, yours at the right, the agent's at the left with no face of its own.
+// The desktop keeps its own.
 
 // fullGeo is how the sheet of an agent in full stands in the stage and lays out its head.
 type fullGeo struct {
@@ -31,6 +33,9 @@ type fullGeo struct {
 	plus         float32 // a maker's + mark (.zv-fv-arts-btn b): its size and top
 	plusTop      float32
 	whoGap       float32 // between the name and the state
+	turnInset    float32 // a turn's bubbles in from the transcript's sides (.look-chat .ctx-block: 4)
+	replyFace    bool    // the agent's face beside its words (a phone's head already shows it)
+	foldLift     float32 // the fold's line lifted to Chrome's (MyGo's mono sits low)
 	secretRight  float32 // the secret's field under the tools
 	secretTop    float32
 	phone        bool
@@ -38,9 +43,9 @@ type fullGeo struct {
 
 var (
 	deskFullGeo = fullGeo{inset: deckInset, foot: deckFoot, face: 32, faceX: 15, faceY: 18, whoX: 59, whoY: 10, title: 21, state: 10.5,
-		toolY: 20, toolW: 30, toolH: 28, delRight: 31, delY: 9, rule: 65, bodyFoot: 3, chatPad: 16, promptSize: 13.5, plus: 9, plusTop: -1, secretRight: 74, secretTop: 54}
+		toolY: 20, toolW: 30, toolH: 28, delRight: 31, delY: 9, rule: 65, bodyFoot: 3, chatPad: 16, turnInset: 4, replyFace: true, promptSize: 13.5, plus: 9, plusTop: -1, secretRight: 74, secretTop: 54}
 	phoneFullGeo = fullGeo{inset: 8, foot: 100, face: 26, faceX: 11, faceY: 13, whoX: 46, whoY: 9, whoGap: 1, plus: 10, plusTop: -3, title: 13, state: 10,
-		toolY: 11, toolW: 32, toolH: 30, toolsRight: 35, delRight: 29, delY: 7, rule: 50, bodyFoot: 3, chatPad: 8,
+		toolY: 11, toolW: 32, toolH: 30, toolsRight: 35, delRight: 29, delY: 7, rule: 50, bodyFoot: 3, chatPad: 0, foldLift: -1.5,
 		agentPct: 1, promptPct: 0.88, promptSize: 13, secretRight: 27, secretTop: 44, phone: true}
 )
 
@@ -80,7 +85,11 @@ func (s *Store) headToolsWidth(a *FleetAgent, g fullGeo, room float32) float32 {
 // (TranscriptRow.tsx · .ctx-chat-agent: its face, 8, the bubble).
 func (g fullGeo) chatBubbleMax(w float32) float32 {
 	if g.agentPct > 0 {
-		return (w-8)*g.agentPct - 30 - 8
+		face := float32(0)
+		if g.replyFace {
+			face = 30 + 8
+		}
+		return (w-2*g.turnInset)*g.agentPct - face
 	}
 	return w - 4 - 30 - 8 - 92
 }
@@ -88,7 +97,7 @@ func (g fullGeo) chatBubbleMax(w float32) float32 {
 // chatPromptMax is the widest your bubble may be in a turn w wide.
 func (g fullGeo) chatPromptMax(w float32) float32 {
 	if g.promptPct > 0 {
-		return (w - 8) * g.promptPct
+		return (w - 2*g.turnInset) * g.promptPct
 	}
 	return w * 0.62
 }
@@ -116,8 +125,9 @@ func lookText(c *ui.Context, g fullGeo, word string) ui.Element {
 
 // chatMarkdown is an agent's words in the chat, at a phone's sizes on a phone.
 func (s *Store) chatMarkdown(c *ui.Context, k Ink, src string, w float32) {
-	if s.geo().phone {
-		PhoneMarkdown(c, k, src, w)
+	if g := s.geo(); g.phone {
+		// Lifted as the fold's line is: MyGo sets these faces a pixel lower than Chrome.
+		ui.Column(c).MaxWidth(w).Translate(0, g.foldLift).Children(func() { PhoneMarkdown(c, k, src, w) })
 		return
 	}
 	Markdown(c, k, src, w)

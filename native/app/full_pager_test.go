@@ -39,3 +39,17 @@ func TestPagerGroups(t *testing.T) {
 		t.Fatalf("groups %+v current %d", groups, current)
 	}
 }
+
+// A phone's artifacts row: 104 cards while three fit, narrower on a 360 phone so three still do.
+func TestArtPhoneCardW(t *testing.T) {
+	if got := artPhoneCardW(352); got != 104 {
+		t.Errorf("a 390 phone's row: %v, want 104", got)
+	}
+	// A 360 phone: sheet 344, row 342, list 322 → (322-24)/3.
+	if got, want := artPhoneCardW(322), float32(322-24)/3; got != want {
+		t.Errorf("a 360 phone's row: %v, want %v", got, want)
+	}
+	if w := 3*artPhoneCardW(322) + 2*10 + 4; w > 322 {
+		t.Errorf("three cards and their gaps take %v of 322", w)
+	}
+}

@@ -53,7 +53,7 @@ func hasLabel(tt *ui.Tester, label string) bool {
 	return ok
 }
 
-// A live agent stands as a slip; the resting and the offline wait in the bar's search, counted.
+// A live agent stands as a slip; the resting and the offline wait at the canvas's top right; a press shows them.
 func TestSlipsStandOverTheCrew(t *testing.T) {
 	s, tt, cancel := slipsStore(t)
 	defer cancel()
@@ -63,8 +63,13 @@ func TestSlipsStandOverTheCrew(t *testing.T) {
 		t.Fatalf("%s rests, yet stands as a slip", idle.Name)
 	}
 	rest := s.slipRestHere()
-	if len(rest) == 0 || !tt.HasText(slipRestWord(rest)) {
-		t.Fatalf("the search does not hold the resting: %q", tt.Texts())
+	if _, ok := tt.Find(slipRestWord(rest) + ", show them"); len(rest) == 0 || !ok {
+		t.Fatalf("no resting row at the canvas's top right: %q", tt.Texts())
+	}
+	must(t, tt.Click(slipRestWord(rest)+", show them"))
+	settle(tt)
+	if !s.slips.restOpen {
+		t.Fatal("the row did not show them")
 	}
 }
 

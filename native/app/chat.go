@@ -81,7 +81,7 @@ func (s *Store) chatBody(c *ui.Context, k Ink, a *FleetAgent, w, h float32) {
 				// The record's words select and copy as the page's do (one selection over every
 				// turn: a drag, a double or triple click, Cmd+C, the context menu's Copy); the
 				// folds and buttons in it keep their clicks.
-				ui.Column(c).Width(w).Padding(0, 0, 40, 0).Selectable().Children(func() {
+				ui.Column(c).Width(w).Padding(6, 0, 40, 0).Selectable().Children(func() {
 					if len(before) > 0 {
 						ui.Column(c.Key("room-before")).Width(w).Padding(14, pad, 10, pad).Gap(8).Children(func() {
 							s.p4TranscriptRoomLines(c, k, a, w-2*pad, before)
@@ -136,7 +136,7 @@ func (s *Store) chatTurnRoom(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, 
 		tPrompt, tReply, translated := s.translatedFor(a.ID, b.Ordinal)
 		g := s.geo()
 		prompt := func(words string, marked bool) {
-			ui.Row(c).Width(w).Padding(0, 4, 0, 0).Justify(ui.End).Children(func() {
+			ui.Row(c).Width(w).Padding(0, g.turnInset, 0, 0).Justify(ui.End).Children(func() {
 				t := ui.Text(c, words).Font(k.bodyFace()).FontSize(g.promptSize).LineHeight(1.45).TextColor(k.Ink).Wrap().MaxWidth(g.chatPromptMax(w)).
 					Padding(8, 12).Background(k.GoldSoft).Radius(k.R(16), k.R(16), k.R(4), k.R(16))
 				if marked {
@@ -190,17 +190,22 @@ func (s *Store) agentLeg(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, key 
 		return
 	}
 	unfolded := s.look == LookLog || m.open[key]
-	bubbleMax := s.geo().chatBubbleMax(w)
-	ui.Row(c).Width(w).Padding(0, 0, 0, 4).Gap(8).AlignItems(ui.Start).Children(func() {
-		k.facePlate(c, 30, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			Avatar(c, FaceOf(a.ID, a.Harness, "idle", a.Orch, "mini"), 22)
-		})
+	g := s.geo()
+	bubbleMax := g.chatBubbleMax(w)
+	ui.Row(c).Width(w).Padding(0, 0, 0, g.turnInset).Gap(8).AlignItems(ui.Start).Children(func() {
+		// A phone's head shows the face; its words stand without one (full_phone.go).
+		if g.replyFace {
+			k.facePlate(c, 30, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+				Avatar(c, FaceOf(a.ID, a.Harness, "idle", a.Orch, "mini"), 22)
+			})
+		}
 		// .ctx-chat-bubble: 9px 12px; the fold's line and the answer 8 + 6 apart.
 		ui.Column(c).MaxWidth(bubbleMax).Padding(9, 12).Gap(14).Background(k.Paper).Border(1, k.Hair2).Radius(k.R(4), k.R(16), k.R(16), k.R(16)).Children(func() {
 			if len(fold.Steps) > 0 {
 				// .ctx-process-toggle: 2px 8px 2px 4px, 11px/1.4, the ▸ 1.2em wide, what it does now 8 on.
 				ui.Row(c).Padding(2, 8, 2, 4).Radius(k.R(6)).Gap(8).AlignItems(ui.Start).Children(func() {
-					ui.Row(c).Children(func() {
+					// MyGo's mono sits low: a phone lifts the fold's words to Chrome's line (measured on p6-phone-full).
+					ui.Row(c).Translate(0, g.foldLift).Children(func() {
 						arrow := "▸"
 						if unfolded {
 							arrow = "▾"

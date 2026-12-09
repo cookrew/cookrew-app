@@ -142,9 +142,10 @@ func (s *Store) agentArtifacts(c *ui.Context, k Ink, a *FleetAgent, x, y, w, h f
 		}
 		if across {
 			ui.ScrollHorizontal(c).Width(w - 20).Height(2 + artPhoneH + 8).Key("arts-list").Children(func() {
+				cw := artPhoneCardW(w - 20)
 				ui.Row(c).Padding(2, 2, 8, 2).Gap(10).Children(func() {
 					for _, t := range arts {
-						s.artCellPhone(c, k, a, t)
+						s.artCellPhone(c, k, a, t, cw)
 					}
 				})
 			})
