@@ -18,6 +18,9 @@ import (
 
 const (
 	railDesignMargin = 8.0
+	// railDesignTop is the panel's (and its folded tab's) top in the stage: under the view's
+	// tools at the top right (3 · 4 · 5), never over them.
+	railDesignTop = 46.0
 	// The design's top bar (agents-pip-demo · .rh): its own strip, mono caps, a hairline under it.
 	railDesignHeadH = 30.0
 	// The hover controls' column at an artifact's left (the design's ⤢ / pin / grip).
@@ -46,7 +49,7 @@ func (s *Store) railDesignOverlay(c *ui.Context, k Ink, w, h float64) {
 		pw = w - 2*railDesignMargin
 	}
 	x := w - pw - railDesignMargin
-	y := railDesignMargin + 14
+	y := railDesignTop
 	ph := h - y - railDesignMargin
 	s.railDesignPanel(c, k, x, y, pw, ph)
 	s.railDesignResize(c, k, x, y, ph, pw)
@@ -78,7 +81,7 @@ func (s *Store) railDesignPanel(c *ui.Context, k Ink, x, y, pw, ph float64) {
 // pin and how many are pinned; a press opens the panel again.
 func (s *Store) railDesignTab(c *ui.Context, k Ink, w float64, n int) {
 	const tw, th = 64.0, 28.0
-	ui.Row(c.Key("pinned-tab")).Absolute().Left(float32(w-tw-railDesignMargin)).Top(float32(railDesignMargin+14)).Size(tw, th).
+	ui.Row(c.Key("pinned-tab")).Absolute().Left(float32(w-tw-railDesignMargin)).Top(float32(railDesignTop)).Size(tw, th).
 		Padding(0, 9, 0, 9).Gap(6).AlignItems(ui.Center).Justify(ui.Center).
 		Background(withAlpha(k.Card, 0.92)).Border(1, k.Hair2).Radius(k.R(8)).Shadow(0, 6, 18, 0, k.shadow(k.Shadow)).
 		ZIndex(50).Focusable().Label("Open the pinned artifacts").Tooltip("Pinned artifacts").
