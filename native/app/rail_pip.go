@@ -76,6 +76,13 @@ type railPipItem struct {
 }
 
 type railPipState struct {
+	// The panel's hand: a card being dragged to another slot, and the edge resize.
+	dragCard string
+	dragFrom int
+	dragDy   float32
+	resizing bool
+	resizeW  float64
+
 	items []*railPipItem // oldest first; the last is the newest
 	// frames are the artifacts' own pictures as last seen: the keyframe an operating
 	// picture shows (the card's cast frame at the moment of a command).

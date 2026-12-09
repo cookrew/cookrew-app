@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -39,6 +40,7 @@ func (s *Store) railDesignOverlay(c *ui.Context, k Ink, w, h float64) {
 	x := w - pw - railDesignMargin
 	ph := h - 2*railDesignMargin
 	s.railDesignPanel(c, k, x, railDesignMargin, pw, ph)
+	s.railDesignResize(c, k, x, railDesignMargin, ph, pw)
 }
 
 // railDesignPanel draws the floating panel at x,y, pw×ph.
@@ -71,8 +73,11 @@ func (s *Store) railDesignHead(c *ui.Context, k Ink, w float32, n int) {
 // railDesignCells stacks the artifacts one under another, each a clean preview.
 func (s *Store) railDesignCells(c *ui.Context, k Ink, cards []*Card, front string, w, h float32) {
 	cw := w - 20
+	// One pinned artifact fills the panel (owner 12-09); more share its height.
 	ch := cw * 220 / 300
-	if n := len(cards); n > 0 {
+	if len(cards) == 1 {
+		ch = h - 10
+	} else if n := len(cards); n > 0 {
 		if fit := (h - float32(n-1)*railDesignGap - 8) / float32(n); ch > fit {
 			ch = fit
 		}
@@ -81,16 +86,16 @@ func (s *Store) railDesignCells(c *ui.Context, k Ink, cards []*Card, front strin
 		ch = 60
 	}
 	y := float32(4)
-	for _, card := range cards {
+	for i, card := range cards {
 		At(ui.Box(c).Size(cw, ch).Children(func() {
-			s.railDesignCell(c, k, card, card.ID == front, cw, ch)
+			s.railDesignCell(c, k, card, card.ID == front, i, len(cards), cw, ch, ch)
 		}), 10, float64(y))
 		y += ch + railDesignGap
 	}
 }
 
 // railDesignCell is one artifact: its name and, under it, its page or note in miniature.
-func (s *Store) railDesignCell(c *ui.Context, k Ink, card *Card, front bool, w, h float32) {
+func (s *Store) railDesignCell(c *ui.Context, k Ink, card *Card, front bool, index, n int, w, h, cellH float32) {
 	title, host := card.Name, ""
 	browser := card.Kind == "browser"
 	if browser {
@@ -100,7 +105,8 @@ func (s *Store) railDesignCell(c *ui.Context, k Ink, card *Card, front bool, w, 
 		}
 		host = tab.URL
 	}
-	body := ui.Box(c).Size(w, h).Radius(k.R(10)).Background(k.Card).Border(1, k.Hair2).Clip().Focusable().
+	// No rounded corners inside the artifact (owner 12-09): the panel's own corners are the only ones.
+	body := ui.Box(c).Size(w, h).Background(k.Card).Border(1, k.Hair2).Clip().Focusable().
 		Label("Open " + title).OnClick(func() { s.openItem(card.ID) })
 	body.Shadow(0, 1, 2, 0, k.shadow(k.ShadowSm))
 	body.Children(func() {
@@ -116,6 +122,25 @@ func (s *Store) railDesignCell(c *ui.Context, k Ink, card *Card, front bool, w, 
 				ui.Text(c, shortHost(host)).Font(Mono).FontSize(7.5).TextColor(k.Dim).NoWrap()
 			}
 			s.pinButton(c, k, "rail-pin-"+card.ID, card.ID, title).Size(16, 16)
+			// Its grip: a press and a drag moves it among the artifacts (the order is kept).
+			grip := ui.Box(c).Size(14, 16).Focusable().Label("Move " + title)
+			grip.Draw(func(pt *ui.Painter, r ui.Rect) {
+				for row := 0; row < 3; row++ {
+					for col := 0; col < 2; col++ {
+						pt.Fill(ui.Rect{X: r.X + 4 + float32(col)*4, Y: r.Y + 4 + float32(row)*4, W: 2, H: 2}, k.Dim, 0)
+					}
+				}
+			})
+			_, dy, held := grip.Dragged()
+			st := &s.railPip
+			switch {
+			case held && st.dragCard == "":
+				st.dragCard, st.dragFrom, st.dragDy = card.ID, index, 0
+			case held && st.dragCard == card.ID:
+				st.dragDy = dy
+			case !held && st.dragCard == card.ID:
+				s.railDesignDrop(st, n, cellH)
+			}
 		})
 		// Its face: the page in miniature, or the note's first words.
 		pw, ph := w-2, h-22
@@ -145,6 +170,68 @@ func (s *Store) railDesignCell(c *ui.Context, k Ink, card *Card, front bool, w, 
 }
 
 // railDesignFoot is the slim foot: the fold, and the way to the rest of the artifacts.
+// railDesignDrop puts the dragged card where the pointer let go: cells are one
+// column, so the slot is its own plus the rows it moved, and the order it leaves
+// is kept for this workspace.
+func (s *Store) railDesignDrop(st *railPipState, n int, cellH float32) {
+	from, card := st.dragFrom, st.dragCard
+	st.dragCard, st.dragDy = "", 0
+	cards := s.railCards()
+	if card == "" || len(cards) != n || n < 2 {
+		return
+	}
+	step := cellH + railDesignGap
+	to := from + int(math.Round(float64(st.dragDy/step)))
+	if to < 0 {
+		to = 0
+	}
+	if to > n-1 {
+		to = n - 1
+	}
+	if to == from {
+		return
+	}
+	ids := make([]string, 0, n)
+	for _, c := range cards {
+		ids = append(ids, c.ID)
+	}
+	moved := ids[from]
+	ids = append(ids[:from], ids[from+1:]...)
+	ids = append(ids[:to], append([]string{moved}, ids[to:]...)...)
+	p := s.railPrefOf(s.railWorkspace())
+	p.Order = ids
+	s.setRailPref(s.railWorkspace(), p)
+}
+
+// railDesignResize is the panel's edge: a drag changes its width, kept for this workspace.
+func (s *Store) railDesignResize(c *ui.Context, k Ink, x, y, h, w float64) {
+	grip := ui.Box(c).Absolute().Left(float32(x-3)).Top(float32(y)).Size(6, float32(h)).Focusable().
+		Label("Resize the pinned rail").Tooltip("Drag to resize")
+	grip.Draw(func(pt *ui.Painter, r ui.Rect) {
+		pt.Fill(ui.Rect{X: r.X + 2, Y: r.Y + r.H/2 - 8, W: 2, H: 16}, k.Dim, 0)
+	})
+	dx, _, held := grip.Dragged()
+	st := &s.railPip
+	switch {
+	case held:
+		if !st.resizing {
+			st.resizing, st.resizeW = true, w
+		}
+		nw := st.resizeW - float64(dx)
+		if nw < 220 {
+			nw = 220
+		}
+		if nw > 520 {
+			nw = 520
+		}
+		p := s.railPrefOf(s.railWorkspace())
+		p.Width = nw
+		s.setRailPref(s.railWorkspace(), p)
+	case st.resizing:
+		st.resizing = false
+	}
+}
+
 func (s *Store) railDesignFoot(c *ui.Context, k Ink, w float32, n int) {
 	ui.Box(c).Height(1).Background(k.Hair2)
 	ui.Row(c).Height(railDesignFootH).Padding(0, 10, 0, 10).Gap(8).AlignItems(ui.Center).Children(func() {
