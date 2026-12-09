@@ -1,0 +1,19 @@
+{
+  "mobile": {
+    "id": "speech",
+    "ios": {
+      "sources": ["ios/*.swift"],
+      "class": "SpeechPlugin",
+      "frameworks": ["Speech", "AVFoundation"],
+      "infoPlist": {
+        "NSSpeechRecognitionUsageDescription": "Cookrew turns what you say into words for your agents.",
+        "NSMicrophoneUsageDescription": "Cookrew listens while you dictate to your agents."
+      }
+    },
+    "android": {
+      "sources": ["android/*.kt"],
+      "class": "SpeechPlugin",
+      "permissions": ["RECORD_AUDIO"]
+    }
+  }
+}

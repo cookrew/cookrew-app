@@ -174,6 +174,9 @@ type Store struct {
 	// PickToSend is a phone's paperclip: the system's photo picker, the picks read here and
 	// saved on the agents' machine (its paths mean nothing there). Nil on a desk.
 	PickToSend func(ctx context.Context) ([]PickedFile, error)
+	// PhoneEar is a phone's own recognizer (native/speech): the mic hears on the phone and its
+	// words land in the draft as the Mac's ear's do. Nil on a desk, where the source's ear hears.
+	PhoneEar PhoneEar
 	// WinChrome is the window's part where the bar is its title bar (Windows,
 	// p7_win_caption.go); nil where the window has a title bar of its own.
 	WinChrome *WinChrome
