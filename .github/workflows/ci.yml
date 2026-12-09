@@ -132,14 +132,24 @@ jobs:
         # on the current windows-latest image. Pinned to windows-2022, whose
         # VS 2022 layout that finder does understand. Still non-blocking until
         # it passes consistently.
-        os: [ubuntu-latest, macos-latest, windows-2022]
+        os: [ubuntu-latest, windows-2022]
         # The whole suite on every OS, split three ways (vitest --shard): one
         # runner per OS spent 8-19 minutes in npm test once the suite passed
         # 1,600 files. The one-per-OS steps (typecheck, build, guards) each
         # take a different shard, so no shard carries all of them.
         shard: [1, 2, 3]
-    # copilot-daily-lib's releaseBar reads this name.
-    name: check (${{ matrix.os }}, ${{ matrix.shard }}/3)
+        of: [3]
+        # macOS runs the whole suite as ONE job (about 16 min): the plan runs five
+        # macOS jobs at once, and three shards here plus native's test and -race
+        # left the release's Mac build queued behind full CI (12-09). Tests never
+        # hold a release, so a longer job is fine; a taken slot is not. Typecheck,
+        # build and the guards are the same on every OS: ubuntu's shards run them.
+        include:
+          - os: macos-latest
+            shard: 1
+            of: 1
+    # copilot-daily-lib's releaseBar and ci-verdict read this name's prefix.
+    name: check (${{ matrix.os }}, ${{ matrix.shard }}/${{ matrix.of }})
     runs-on: ${{ matrix.os }}
     # Windows was exploratory while the node-pty rebuild was unproven. It
     # builds on windows-2022 and the suite passes there now, so it gates like
@@ -192,7 +202,7 @@ jobs:
         env:
           NODE_OPTIONS: --max-old-space-size=6144
 
-      - run: npm test -- --shard=${{ matrix.shard }}/3
+      - run: npm test -- --shard=${{ matrix.shard }}/${{ matrix.of }}
 
       - if: matrix.shard == 3
         run: npm run build
@@ -232,14 +242,15 @@ jobs:
     if: ${{ !cancelled() && needs.trust.outputs.tested != 'true' && needs.trust.outputs.native-matrix != '[]' }}
     name: native (${{ matrix.mode }}, ${{ matrix.shard }}/${{ matrix.of }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    # -race is one job now (ci-scope.mjs · FULL_NATIVE): ~26 min where each half took 13.
+    timeout-minutes: ${{ matrix.mode == 'race' && 70 || 45 }}
     strategy:
       fail-fast: false
       matrix:
-        # scripts/ci-scope.mjs: test + two -race shards for full CI, the plain
+        # scripts/ci-scope.mjs: test + one -race job for full CI, the plain
         # suite alone for a related run that touched native/ or src/. With no
         # answer from trust (it failed): the full set.
-        include: ${{ fromJSON(needs.trust.outputs.native-matrix || '[{"os":"macos-latest","mode":"test","shard":1,"of":1},{"os":"macos-latest","mode":"race","shard":1,"of":2},{"os":"macos-latest","mode":"race","shard":2,"of":2}]') }}
+        include: ${{ fromJSON(needs.trust.outputs.native-matrix || '[{"os":"macos-latest","mode":"test","shard":1,"of":1},{"os":"macos-latest","mode":"race","shard":1,"of":1}]') }}
     steps:
       - uses: actions/checkout@v4
 

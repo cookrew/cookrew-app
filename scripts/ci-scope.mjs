@@ -28,11 +28,15 @@ const WIDE = [
   /^\.github\//
 ]
 
-/** The native jobs: the shipped set when full, the plain suite when related code changed. */
+/**
+ * The native jobs: the shipped set when full, the plain suite when related code changed.
+ * -race is one job, not two: the plan runs five macOS jobs at once, and full CI's
+ * six (three web shards, test, two -race) left the release's Mac build queued behind
+ * them (12-09). A longer run is fine, as tests never hold a release; a free slot is not.
+ */
 export const FULL_NATIVE = [
   { os: 'macos-latest', mode: 'test', shard: 1, of: 1 },
-  { os: 'macos-latest', mode: 'race', shard: 1, of: 2 },
-  { os: 'macos-latest', mode: 'race', shard: 2, of: 2 }
+  { os: 'macos-latest', mode: 'race', shard: 1, of: 1 }
 ]
 
 export function ciScope({ event, ref, baseRef, changed }) {
