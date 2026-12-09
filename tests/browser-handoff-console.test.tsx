@@ -14,7 +14,7 @@ import { readHandoffs, type BrowserHandoff } from '../src/shared/browser-handoff
  * does. The bar's rows and the card's own bar say who asks, where and what.
  */
 const TOKEN = 'pairing-token-1234567890'
-const handoff: BrowserHandoff = { id: 'h1', cardId: 'card1', cardName: 'GitHub', workspaceId: 'w', agentId: 'a1', agentName: 'Atlas', reason: 'Sign in to GitHub', startedAt: Date.now(), expiresAt: Date.now() + 60_000 }
+const handoff: BrowserHandoff = { id: 'h1', cardId: 'card1', cardName: 'GitHub', workspaceId: 'w', agentId: 'a1', agentName: 'Atlas', reason: 'Sign in to GitHub', startedAt: Date.now(), expiresAt: Date.now() + 60_000, kind: 'agent' }
 
 const servers: http.Server[] = []
 afterEach(async () => {

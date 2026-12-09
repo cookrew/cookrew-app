@@ -55,9 +55,10 @@ describe('the crawl files', () => {
     // No person and no team: those pages are gone, so no address but the site's own is named.
     const listed = [...xml.matchAll(/<loc>https:\/\/cookrew\.dev(\/[^<]*)<\/loc>/g)].map(([, at]) => at)
     // The apps gallery (12-07) is a page of the site too, in both languages.
-    const pages = new Set(['/', '/zh/', '/privacy', '/terms', '/apps', '/zh/apps'])
+    // So is the install page (12-10: one line, Homebrew, the dmg).
+    const pages = new Set(['/', '/zh/', '/privacy', '/terms', '/apps', '/zh/apps', '/install', '/zh/install'])
     expect(listed.filter((at) => !pages.has(at) && !at.startsWith('/features/') && !at.startsWith('/zh/features/'))).toEqual([])
-    expect(listed).toEqual(expect.arrayContaining(['/apps', '/zh/apps']))
+    expect(listed).toEqual(expect.arrayContaining(['/apps', '/zh/apps', '/install', '/zh/install']))
     // The same pages in Chinese, and the marketplace in neither.
     expect(xml).toContain('<loc>https://cookrew.dev/zh/</loc>')
     for (const f of FEATURES.filter((f) => f.slug !== 'marketplace')) expect(xml).toContain(`<loc>https://cookrew.dev/zh/features/${f.slug}</loc>`)

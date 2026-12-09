@@ -188,7 +188,7 @@ function parseArgv(argv) {
   // tests/cli-bool-flags.test.ts runs this client against every name there.
   // Declared inside the function: it runs before module-level consts below it
   // are initialised, and a test lifts this function out by its source.
-  const BOOLEAN_FLAGS = new Set(['all', 'canvas', 'disabled', 'github', 'help', 'new', 'no-wait', 'rotate'])
+  const BOOLEAN_FLAGS = new Set(['all', 'canvas', 'disabled', 'github', 'help', 'new', 'no-wait', 'rotate', 'signin'])
   const args = []
   const flags = {}
   let cmd = null

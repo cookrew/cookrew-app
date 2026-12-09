@@ -426,6 +426,7 @@ import { createJarStore } from './signin-jar'
 import { createSigninShare } from './signin-share'
 import { createJarKeyStore, syncJar, type JarApi, type JarRemote } from './signin-jar-sync'
 import { createHandoffBook } from './browser-handoff'
+import { handoffSharesSignins } from '../shared/browser-handoff'
 import { createGuideBook } from './guide-book'
 import { cookiesForNative, cookiesFromNative, type NativeCookieDeps } from './native-card-cookies'
 import { type CardSigninDeps } from './card-signin'
@@ -3908,6 +3909,9 @@ const browserHandoffs = createHandoffBook({
     handoffBus.emit('change')
     settleItemNotes(handoff.cardId)
     if (outcome !== 'done') return
+    // A sign-in handoff keeps its session in the one browser it was done in: it
+    // never exports that card's sign-ins to the account's other cards.
+    if (!handoffSharesSignins(handoff.kind)) return
     void signinShare.spreadFrom(handoff.cardId)
       .then(({ given, reached }) => {
         if (given > 0) console.error(`[cookrew] handoff: ${handoff.cardName} handed back; ${reached} other cards took its sign-ins`)
@@ -9811,9 +9815,9 @@ app.whenReady().then(async () => {
     store,
     ptys,
     guide: (input) => ({ id: guideBook.begin(input).id }),
-    browserHandoff: ({ me, card, reason, timeoutMs, signal }) => browserHandoffs.begin({
+    browserHandoff: ({ me, card, reason, timeoutMs, signal, kind }) => browserHandoffs.begin({
       cardId: card.node.id, cardName: card.node.name, workspaceId: card.workspaceId,
-      agentId: me.id, agentName: me.name, reason, timeoutMs, signal
+      agentId: me.id, agentName: me.name, reason, timeoutMs, signal, kind
     }),
     // Windows under the native app: the CLI is a named pipe, narrowed to this
     // user by the app (cli-transport.ts, electron-shim.ts · narrowPipe). The

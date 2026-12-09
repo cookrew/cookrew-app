@@ -72,6 +72,12 @@ export function platformOf(value: string): Platform {
   return 'other'
 }
 
+/** The two Mac dmgs: Apple silicon's (named arm64) and Intel's (electron-builder leaves x64 unmarked). */
+export function macAssets(release: Release): { arm: ReleaseAsset | null; intel: ReleaseAsset | null } {
+  const dmgs = release.assets.filter((a) => /\.dmg$/i.test(a.name))
+  return { arm: dmgs.find((a) => /arm64/i.test(a.name)) ?? null, intel: dmgs.find((a) => !/arm64|universal/i.test(a.name)) ?? null }
+}
+
 /**
  * The installable for a platform: the dmg on a Mac, the exe on Windows. A Mac gets the
  * Apple silicon dmg when there is one: every Mac browser says "Intel Mac OS X", so the

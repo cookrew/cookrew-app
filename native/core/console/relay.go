@@ -93,9 +93,6 @@ type Relay struct {
 	Client  *http.Client
 	// RetryEvery shortens the sealed carrier's waits in tests.
 	RetryEvery time.Duration
-	// NetProxy, when set, serves "net" streams the Mac opens so its Chrome goes
-	// out over this phone's network (cloud-window). Nil refuses every stream the Mac opens.
-	NetProxy *NetProxy
 
 	mu    sync.Mutex
 	links map[string]*sealLink
@@ -222,11 +219,7 @@ func (r *Relay) sealed(ctx context.Context, machine string) (*seal2.Link, error)
 	}
 	if err == nil {
 		_ = r.Kept.Set(pinKey(machine), "2")
-		var onStream func(*seal2.Stream)
-		if r.NetProxy != nil {
-			onStream = r.NetProxy.onStream
-		}
-		entry.link = seal2.RunLink(carrier, started, nil, onStream)
+		entry.link = seal2.RunLink(carrier, started, nil)
 		delete(r.fails, machine)
 	} else {
 		r.fails[machine]++

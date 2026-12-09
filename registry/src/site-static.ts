@@ -40,6 +40,8 @@ import { FEATURES, GITHUB_REPO, llmsText } from './site-content'
 import { withLang } from './site-lang'
 import { featurePage } from './site-features'
 import { appsPage } from './site-apps'
+import { installPage } from './site-install'
+import { installScript } from './site-install-script'
 import { staticHomePage } from './site-home'
 import { privacyPage, termsPage } from './site-legal'
 import { LEGAL_PUBLISHED } from './site-legal-entity'
@@ -226,6 +228,7 @@ export function buildStaticSite(input: StaticSiteInput): Map<string, string | Ui
       withLang(lang, () => {
         put(at('/'), staticHomePage({ release, commits: believedCommits(input.commits), console }))
         put(at('/apps'), appsPage())
+        put(at('/install'), installPage(release))
         for (const feature of FEATURES) {
           const rendered = featurePage(feature.slug)
           if (rendered) put(at(`/features/${feature.slug}`), rendered)
@@ -266,6 +269,8 @@ export function buildStaticSite(input: StaticSiteInput): Map<string, string | Ui
   files.set('app/note/agents.txt', note.rules)
   for (const [name, body] of Object.entries(note.modules)) files.set(`note-assets/${name}.mjs`, body)
 
+  // curl -fsSL https://cookrew.dev/install.sh | sh (site-install.ts)
+  files.set('install.sh', installScript(GITHUB_REPO.replace(/^https:\/\/github\.com\//, '')))
   files.set('robots.txt', robotsTxt())
   files.set('sitemap.xml', sitemapXml())
   files.set('llms.txt', llmsText())
@@ -301,6 +306,10 @@ export function buildStaticSite(input: StaticSiteInput): Map<string, string | Ui
       '',
       '/assets/*',
       '  Cache-Control: public, max-age=31536000, immutable',
+      '',
+      '# Read in a browser as text, and fetched fresh: it names no version, but its rules change with the site.',
+      '/install.sh',
+      '  Content-Type: text/plain; charset=utf-8',
       '',
       '# The apps under /app run their own page script, and only that: the site-wide policy is detached and replaced.',
       '/app/*',
