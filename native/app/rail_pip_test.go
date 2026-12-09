@@ -189,3 +189,70 @@ func TestAPinnedBrowserInThePanelIsItsWebView(t *testing.T) {
 		t.Fatal("the panel drew no pinned browser in its web view")
 	}
 }
+
+// The phone recording, 12-09: a picture that left was raised again by the same command, every second.
+func TestALeftPictureIsNotRaisedAgainByTheSameCommand(t *testing.T) {
+	s := railPipStore(t)
+	now := time.Now()
+	railPipAct(s, "quinn", "b1", now)
+	s.railPipUpdate(now)
+	s.railPipUpdate(now.Add(time.Second)) // live
+	s.Activity["quinn"] = Activity{Phase: "waiting"}
+	s.railPipUpdate(now.Add(railPipMinDwell + time.Second))
+	gone := now.Add(railPipMinDwell + time.Second + railPipLeave + time.Millisecond)
+	s.railPipUpdate(gone)
+	if len(s.railPip.items) != 0 {
+		t.Fatalf("it did not land: %+v", s.railPip.items)
+	}
+	s.railPipUpdate(gone.Add(time.Second))
+	if len(s.railPip.items) != 0 {
+		t.Fatal("the same command raised the picture again")
+	}
+	s.Activity["quinn"] = Activity{Phase: "thinking"}
+	railPipAct(s, "quinn", "b1", gone.Add(2*time.Second))
+	s.railPipUpdate(gone.Add(2 * time.Second))
+	if len(s.railPip.items) != 1 {
+		t.Fatal("a new command raised no picture")
+	}
+}
+
+// Owner 12-09: the picture flies into the HITL box. Its card's face waits for it, then shows.
+func TestTheFaceWaitsForItsPicture(t *testing.T) {
+	s := railPipStore(t)
+	now := time.Now()
+	railPipAct(s, "quinn", "b1", now)
+	s.railPipUpdate(now)
+	if !s.railPipHolds("b1") || s.railPipHolds("b2") {
+		t.Fatal("holds the wrong faces")
+	}
+	s.railPipUpdate(now.Add(time.Second)) // live
+	s.Activity["quinn"] = Activity{Phase: "waiting"}
+	s.railPipUpdate(now.Add(railPipMinDwell + time.Second))
+	if !s.railPipHolds("b1") {
+		t.Fatal("the face showed before the picture landed")
+	}
+	s.railPipUpdate(now.Add(railPipMinDwell + time.Second + railPipLeave + time.Millisecond))
+	if s.railPipHolds("b1") {
+		t.Fatal("the face stayed hidden after the landing")
+	}
+}
+
+// A flight is drawn over the stage, outside the panel: it renders, and only while leaving.
+func TestAFlightIsDrawnOverTheStage(t *testing.T) {
+	s := railPipStore(t)
+	now := time.Now()
+	railPipAct(s, "quinn", "b1", now)
+	s.railPipUpdate(now)
+	it := s.railPip.items[0]
+	it.sx, it.sy, it.sw, it.sh, it.seen = 860, 500, 240, 176, true
+	it.phase, it.land = railPipLeaving, time.Now()
+	k := InkOf(s.Skin, false)
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Box(c).Size(1180, 760).Background(k.Paper)
+		s.railPipFlights(c, k)
+	}, 1180, 760)
+	tt.Frame()
+	if !tt.HasText("CLICK") {
+		t.Fatalf("no flight drawn: %q", tt.Texts())
+	}
+}

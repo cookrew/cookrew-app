@@ -303,6 +303,8 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 		// Between the rails: the roles rail at the left took the box's left end (12-07).
 		s.dock(c, k, float32(w-s.railShown-s.roleRailShown), float32(h))
 		s.m17BarCardView(c, k, w, h)
+		// The operating pictures that finished, flying to the bar's artifacts (rail_pip.go).
+		s.railPipFlights(c, k)
 		s.m17RemoteCardView(c, k, w, h)
 		s.dvCardView(c, k, w, h)
 		s.accountNudgeView(c, k, float32(w))

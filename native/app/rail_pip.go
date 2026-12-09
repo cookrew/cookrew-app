@@ -94,6 +94,9 @@ type railPipItem struct {
 	phase railPipPhase
 	land  time.Time
 	needs bool
+	// Where it stood last frame while live, in the stage's coordinates: where its flight starts.
+	sx, sy, sw, sh float64
+	seen           bool
 }
 
 type railPipState struct {
@@ -108,9 +111,24 @@ type railPipState struct {
 	// frames are the artifacts' own pictures as last seen: the keyframe an operating
 	// picture shows (the card's cast frame at the moment of a command).
 	frames map[string]ui.ImageSource
-	// The bar's box as the last frame laid it out: where a picture flies to.
+	// The bar's box as the last frame laid it out, in the stage's coordinates: where a
+	// picture flies to when the artifacts group has no face for its card.
 	barX, barY, barW, barH float64
 	haveBar                bool
+	// retired is, per card, the command its last picture ended on: a picture starts again
+	// only for a newer one (the rise-leave-rise loop of the phone recording, 12-09).
+	retired map[string]time.Time
+}
+
+// railPipHolds is whether a picture of card is up or in flight: its face in the bar's
+// artifacts group waits for it to land (dock.go).
+func (s *Store) railPipHolds(card string) bool {
+	for _, it := range s.railPip.items {
+		if it.card == card {
+			return true
+		}
+	}
+	return false
 }
 
 func (p *railPipState) find(card string) *railPipItem {
@@ -159,6 +177,9 @@ func (s *Store) railPipUpdate(now time.Time) {
 		if now.Sub(c.ActedAt) > railPipQuiet {
 			continue
 		}
+		if r, ok := s.railPip.retired[card]; ok && !c.ActedAt.After(r) {
+			continue // the command its last picture already ended on
+		}
 		s.railPipSnap(card)
 		s.railPip.items = append(s.railPip.items, &railPipItem{
 			card: card, agent: c.Agent, verb: c.Verb, x: c.X, y: c.Y, acted: c.ActedAt, first: now, phase: railPipRising,
@@ -203,12 +224,19 @@ func (s *Store) railPipUpdate(now time.Time) {
 	for _, it := range s.railPip.items {
 		if it.phase != railPipLeaving || now.Sub(it.land) < railPipLeave {
 			out = append(out, it)
+			continue
 		}
+		if s.railPip.retired == nil {
+			s.railPip.retired = map[string]time.Time{}
+		}
+		s.railPip.retired[it.card] = it.acted
 	}
 	s.railPip.items = out
 }
 
-// railPipView draws the pictures inside the rail's box, its bottom right corner, newest in front.
+// railPipView draws the live pictures inside the panel's box, its bottom right corner,
+// newest in front. A leaving picture is not drawn here: it flies over the whole
+// stage, out of the panel, to the bar (railPipFlights).
 func (s *Store) railPipView(c *ui.Context, k Ink, box railBox, w, h float32) {
 	now := c.Now()
 	s.railPipUpdate(now)
@@ -220,7 +248,6 @@ func (s *Store) railPipView(c *ui.Context, k Ink, box railBox, w, h float32) {
 		pw = float32(math.Max(float64(w)-12, 60))
 	}
 	ph := pw / railPipRatio
-	// Inside the rail's own box (the caller draws this among its children): local coordinates.
 	baseX := float64(w) - float64(pw) - 10
 	baseY := float64(h) - float64(ph) - 10
 	live := 0
@@ -231,11 +258,11 @@ func (s *Store) railPipView(c *ui.Context, k Ink, box railBox, w, h float32) {
 	}
 	idx := 0
 	for _, it := range s.railPip.items {
-		depth := 0
-		if it.phase != railPipLeaving {
-			depth = live - 1 - idx
-			idx++
+		if it.phase == railPipLeaving {
+			continue
 		}
+		depth := live - 1 - idx
+		idx++
 		x, y := baseX+float64(depth*railPipStack), baseY-float64(depth*railPipStack)
 		scale, alpha := 1-float64(depth)*0.05, 1-float64(depth)*0.12
 		if it.phase == railPipRising {
@@ -246,28 +273,46 @@ func (s *Store) railPipView(c *ui.Context, k Ink, box railBox, w, h float32) {
 				y += (1 - p) * 8
 			}
 		}
-		if it.phase == railPipLeaving {
-			p := math.Min(1, float64(now.Sub(it.land))/float64(railPipLeave))
-			ease := 1 - math.Pow(1-p, 3)
-			tx, ty := baseX, baseY
-			if s.railPip.haveBar {
-				tx, ty = s.railPip.barX+16-float64(box.x), s.railPip.barY+2-float64(box.y)
-			}
-			x += (tx - x) * ease
-			y += (ty - y) * ease
-			scale *= 1 - 0.78*ease
-			alpha *= 1 - 0.1*ease
-		}
-		s.railPipCard(c, k, it, x, y, float64(pw)*scale, float64(ph)*scale, alpha)
+		cw, ch := float64(pw)*scale, float64(ph)*scale
+		it.sx, it.sy, it.sw, it.sh, it.seen = box.x+x, box.y+y, cw, ch, true
+		s.railPipCard(c, k, it, x, y, cw, ch, alpha)
 	}
 	c.Invalidate()
+}
+
+// railPipFlights draws the leaving pictures over the stage (after the bar, above it):
+// each flies from where it stood to its card's face in the bar's artifacts group —
+// or the group itself while the face is not there yet — shrinking to a face's 36×24.
+func (s *Store) railPipFlights(c *ui.Context, k Ink) {
+	now := c.Now()
+	for _, it := range s.railPip.items {
+		if it.phase != railPipLeaving || !it.seen {
+			continue
+		}
+		tx, ty, tw, th := it.sx, it.sy+it.sh, 36.0, 24.0
+		if f, ok := s.m17.face[it.card]; ok && s.m17.faceSeen[it.card] {
+			tx, ty = f.X, f.Y
+		} else if s.railPip.haveBar {
+			tx, ty = s.railPip.barX+s.railPip.barW/2-18, s.railPip.barY+s.railPip.barH/2-12
+		}
+		p := math.Min(1, float64(now.Sub(it.land))/float64(railPipLeave))
+		e := 1 - math.Pow(1-p, 3)
+		x, y := it.sx+(tx-it.sx)*e, it.sy+(ty-it.sy)*e
+		w, h := it.sw+(tw-it.sw)*e, it.sh+(th-it.sh)*e
+		ui.Box(c).Absolute().Left(0).Top(0).Size(1, 1).ZIndex(90).PassThrough().Children(func() {
+			s.railPipCard(c, k, it, x, y, w, h, 1-0.15*e)
+		})
+	}
+	if len(s.railPip.items) > 0 {
+		c.Invalidate()
+	}
 }
 
 // railPipCard is one picture: the rail's own cell for the card (its host line
 // and its thumbnail), the agent's ring, the command it runs, and its cursor.
 func (s *Store) railPipCard(c *ui.Context, k Ink, it *railPipItem, x, y, w, h, a float64) {
 	card := s.itemCard(it.card)
-	if card == nil || w < 40 || h < 32 {
+	if card == nil || w < 30 || h < 20 {
 		return
 	}
 	_, things, _ := s.itemDeck()

@@ -90,7 +90,7 @@ func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
 		navigate := func(_ *ui.Painter, r ui.Rect) {
 			s.p6.navX = s.p6.rowX + (s.p6.rowW-r.W)/2
 			// Where a finished picture flies to (rail_pip.go): the bar's artifacts group.
-			s.railPip.barX, s.railPip.barY, s.railPip.barW, s.railPip.barH, s.railPip.haveBar = float64(r.X), float64(r.Y), float64(r.W), float64(r.H), true
+			s.railPip.barX, s.railPip.barY, s.railPip.barW, s.railPip.barH, s.railPip.haveBar = float64(r.X), float64(r.Y-s.headH()), float64(r.W), float64(r.H), true
 		}
 		if k.darkStrip() {
 			// The frame's strip on POI; on Glass the dock is one of the theme's glass layers.
@@ -258,6 +258,10 @@ func (s *Store) m17ArtifactFaces(c *ui.Context, k Ink, shown []m17Artifact, remo
 						el.Shadow(0, 1, 4, 0, k.shadow(ui.RGBA(0, 0, 0, 0.18))) // a note's clip takes its shadow (p6ItemPage)
 					}
 					el.OnClick(func() { s.m17TapItem(a) })
+					if s.railPipHolds(a.ID) {
+						// Its picture is still up or flying here: the face shows as it lands (rail_pip.go).
+						el.Opacity(0)
+					}
 					el.Draw(func(_ *ui.Painter, r ui.Rect) {
 						s.m17.face[a.ID] = rect{float64(r.X), float64(r.Y - s.headH()), float64(r.W), float64(r.H)}
 						s.m17.faceSeen[a.ID] = true
