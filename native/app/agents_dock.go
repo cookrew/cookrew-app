@@ -374,7 +374,7 @@ func dockSquare(c *ui.Context, k Ink, name string, open bool, waiting, working i
 				Size(16, 16).TextAlign(ui.Center).LineHeight(1.75).Radius(k.R(8)).Background(k.WaitFill)
 		}
 		if working > 0 {
-			ui.Box(c).Absolute().Left(dockIcon/2-2).Bottom(-5).Size(4, 4).Radius(2).Background(k.Moss)
+			ui.Box(c).Absolute().Left(dockIcon/2-2).Bottom(-5).Size(4, 4).Radius(k.R(2)).Background(k.Moss)
 		}
 	})
 }
@@ -400,7 +400,7 @@ func (s *Store) dockDetail(c *ui.Context, k Ink, m *Machine, ws *FleetWorkspace,
 			if m.Local {
 				status = s.statusOf(a)
 			}
-			ui.Box(c).Size(22, 22).Radius(11).Background(k.Card).Padding(1).Children(func() {
+			ui.Box(c).Size(22, 22).Radius(k.FaceR(11)).Background(k.Card).Padding(1).Children(func() {
 				s.inkFace(c, FaceOf(a.ID, a.Harness, status, a.Orch, weightFor(20)), 20, status)
 			})
 		}
@@ -490,7 +490,7 @@ func fleetDot(c *ui.Context, k Ink, m *Machine, blank bool) {
 	case m.Reading || blank:
 		col = k.Gold
 	}
-	ui.Box(c).Size(8, 8).Radius(4).Background(col).Shrink(0)
+	ui.Box(c).Size(8, 8).Radius(k.R(4)).Background(col).Shrink(0)
 }
 
 // fleetTag is a small word in a hairline pill (THIS DEVICE).
