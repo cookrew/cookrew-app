@@ -8849,7 +8849,10 @@ const browserCast = createBrowserCast({
   // carries pointer and key INPUT, so admitting a read-only credential here
   // would hand it a write it does not have anywhere else.
   paired: (credential) => companionTokenAccepted(credential, (one) => admittedDevices.deviceFor(one)),
-  who: viewerWho
+  who: viewerWho,
+  // A card the person is signing in to on the desktop is view-only to remote
+  // viewers: their cast input is dropped until control is granted (fail closed).
+  desktopSessionOnly
 })
 
 /**
@@ -11839,6 +11842,8 @@ function registerIpc(handlers: RestoreHandlers): void {
     })
   setWatchHost({
     ...watchHost,
+    // A card being signed in to on the desktop is view-only from a wrist too.
+    desktopSessionOnly,
     // The confirmed watch, its token refused in the clear, and who a claim's key is offered to (seal-watch-gate.ts).
     seal: watchSealHost({ self: () => sealDevice.self(), listed: sealDevice.listed, keys: sealWatchKeys })
   })

@@ -100,6 +100,15 @@ export interface CastViewerOptions {
   readonly report?: (entry: CastStatsEntry) => void
   /** Where H.264 is encoded (cast-encoder.ts). Absent: every viewer gets JPEG. */
   readonly encoder?: CastEncoderHost
+  /**
+   * True for a card whose session lives only in the desktop browser (the person
+   * is signing in to it there; desktop-session-cards.ts). A REMOTE viewer of such
+   * a card is VIEW-ONLY: its input is dropped on the Mac until control is
+   * positively granted (none yet — fail closed). Wired only on the remote cast
+   * path (browser-cast.ts), never the Mac's own in-process viewer, so local Mac
+   * input is untouched; absent for ordinary cards, which are unchanged.
+   */
+  readonly desktopSessionOnly?: (cardId: string) => boolean
 }
 
 /** A rounded percentile of what was measured; 0 for nothing. */
@@ -188,6 +197,18 @@ export class CastViewer {
     private readonly who: ViewerWho = UNNAMED_VIEWER,
     private readonly options: CastViewerOptions = {}
   ) {}
+
+  /**
+   * A remote viewer's input to a desktop-session-only card is denied (view-only)
+   * until control is positively granted. Phase 1 has no grant, so a protected
+   * card is denied to every remote viewer. The Mac's own viewer (who.here) is
+   * never denied, and the predicate is absent for ordinary cards and the local
+   * in-process path, so they are untouched.
+   */
+  private remoteInputDenied(): boolean {
+    if (this.who.here) return false
+    return this.options.desktopSessionOnly?.(this.browserId) === true
+  }
 
   /**
    * The most device scale this viewer may have now: what the instance can
@@ -470,6 +491,12 @@ export class CastViewer {
       ? this.frameContexts.get(frameSeq as number)
       : undefined
     const releasesActivePointer = input.t === 'up' || input.t === 'touchend' || input.t === 'touchcancel'
+    // DEFENSIVE: a remote viewer of a desktop-session-only card is view-only —
+    // its input never reaches the Mac's real browser until control is positively
+    // granted (no grant exists yet, so every remote input is dropped). A release
+    // still lands so a pointer can never stick down. The Mac's own in-process
+    // viewer and ordinary cards do not carry this and are untouched.
+    if (!releasesActivePointer && this.remoteInputDenied()) return
     const viewport = instance.viewportState
     // A release is cleanup: it lands whatever has happened to the page since, or a
     // finger stays down in Chrome.
