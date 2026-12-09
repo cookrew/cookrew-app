@@ -45,11 +45,13 @@ describe('a desktop-session-only card is view-only to remote viewers', () => {
     expect(commands).toEqual([])
   })
 
-  it('still lets a release through, so a pointer never sticks down', () => {
+  it('refuses a stray release when control is not held — NO input reaches the page after Stop', () => {
+    // Fails without the fix: the old gate let every release through, so a mouseup
+    // landed on the Mac page after control ended (cast-9's "6 · mouseup").
     const { cast, commands, frame } = viewer({ protectedCard: true })
     frame()
     cast.handleMessage({ t: 'up', x: 10, y: 10, revision: 1, frameSeq: 1 })
-    expect(kinds(commands)).toContain('mouseReleased')
+    expect(commands).toEqual([])
   })
 
   it('never blocks the Mac’s own in-process viewer of the same card', () => {
@@ -113,6 +115,22 @@ describe('a granted device may drive a protected card; others, expiry and Stop f
     t = 61_001
     frame()
     cast.handleMessage({ t: 'down', x: 10, y: 10, revision: 1, frameSeq: 3 })
+    expect(commands).toEqual([])
+  })
+
+  it('a release lifts a genuine press after control ends, but a later stray release is refused', () => {
+    const control = createCardControl({ ttlMs: 60_000 })
+    control.take('b1', phone)
+    const { cast, commands, frame } = viewer({ who: phone, protectedCard: true, control })
+    frame()
+    cast.handleMessage({ t: 'down', x: 10, y: 10, revision: 1, frameSeq: 1 }) // accepted; press outstanding
+    expect(commands.length).toBeGreaterThan(0)
+    control.stop('b1') // control ends
+    commands.length = 0
+    cast.handleMessage({ t: 'up', x: 10, y: 10, revision: 1, frameSeq: 1 }) // lifts the press -> allowed
+    expect(kinds(commands)).toContain('mouseReleased')
+    commands.length = 0
+    cast.handleMessage({ t: 'up', x: 10, y: 10, revision: 1, frameSeq: 1 }) // nothing outstanding -> refused
     expect(commands).toEqual([])
   })
 })

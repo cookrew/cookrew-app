@@ -527,10 +527,12 @@ export class CastViewer {
     const releasesActivePointer = input.t === 'up' || input.t === 'touchend' || input.t === 'touchcancel'
     // DEFENSIVE: a remote viewer of a desktop-session-only card is view-only —
     // its input never reaches the Mac's real browser until control is positively
-    // granted (no grant exists yet, so every remote input is dropped). A release
-    // still lands so a pointer can never stick down. The Mac's own in-process
-    // viewer and ordinary cards do not carry this and are untouched.
-    if (!releasesActivePointer && this.remoteInputDenied()) return
+    // granted. Only a release that LIFTS an actual press this viewer already put
+    // down passes (so a pointer can never stick); a stray release with nothing
+    // outstanding is refused too, so NO input reaches the page once control is
+    // gone. The Mac's own in-process viewer and ordinary cards are untouched.
+    const releaseLiftsPress = releasesActivePointer && (this.pressed !== null || this.touching)
+    if (!releaseLiftsPress && this.remoteInputDenied()) return
     const viewport = instance.viewportState
     // A release is cleanup: it lands whatever has happened to the page since, or a
     // finger stays down in Chrome.
