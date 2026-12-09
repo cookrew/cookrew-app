@@ -63,10 +63,23 @@ func stateColor(k Ink, status string) (ui.Color, int) {
 // agentCard draws a's card with its top left corner at (x, y) of the stage.
 // The stage's own coordinates are passed so the card stays on it.
 func (s *Store) agentCard(c *ui.Context, k Ink, a FleetAgent, face rect, stageW, stageH float64) {
-	w, h := cardW*cardS, cardH*cardS
+	sc := cardScaleFor(stageW)
+	w, h := cardW*sc, cardH*sc
+	over, overTop := cardOverRight*sc/cardS, cardOverTop*sc/cardS
 	// The stage band: under the header (the stage's own 0) and above its foot.
-	x, y := cardSpot(face, w+cardOverRight, h, stageW, cardOverTop, stageH)
-	s.agentCardAt(c, k, nameAtCard, a, x, y)
+	x, y := cardSpot(face, w+over, h, stageW, overTop, stageH)
+	s.agentCardScaled(c, k, nameAtCard, a, x, y, sc, nil)
+}
+
+// cardPhoneMargin is zoom-camera.ts · PHONE_MARGIN: what a phone keeps clear at each side.
+const cardPhoneMargin = 12.0
+
+// cardScaleFor is the card's scale on a stage vw wide: the desk's 1.4, or on a phone what
+// keeps the card and the × over its corner on screen (zoom-camera.ts · cardScaleIn). Owner
+// 12-09, S24 (384 wide): at 1.4 the card and its × were 391 and the × ran off the edge.
+func cardScaleFor(vw float64) float64 {
+	fit := (vw - 2*cardPhoneMargin) / (cardW + cardOverRight/cardS)
+	return math.Min(cardS, fit)
 }
 
 // agentCardAt draws a's card with its top left corner at (x, y); host is

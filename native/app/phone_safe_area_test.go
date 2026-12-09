@@ -28,3 +28,17 @@ func TestThePageStaysInsideAPhonesBars(t *testing.T) {
 		t.Fatalf("the dock ends at %.1f, far above the gesture bar at %d", r.Y+r.H, h-bottom)
 	}
 }
+
+// THE CARD AND ITS × STAY ON A PHONE (owner 12-09, S24 is 384 wide): at the desk's 1.4 the
+// card and the × over its corner were 391 wide.
+func TestTheCardFitsAPhone(t *testing.T) {
+	for _, vw := range []float64{320, 384, 411} {
+		sc := cardScaleFor(vw)
+		if seen := cardW*sc + cardOverRight*sc/cardS; seen > vw-2*cardPhoneMargin+0.01 {
+			t.Errorf("at %v wide the card and its × take %.1f", vw, seen)
+		}
+	}
+	if cardScaleFor(1180) != cardS {
+		t.Errorf("a desk's card is not at %v", cardS)
+	}
+}
