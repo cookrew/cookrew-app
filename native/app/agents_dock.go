@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -23,13 +24,19 @@ const (
 	dockRow   = 50.0  // a workspace's line
 	dockFoot  = 44.0  // new workspace, hide
 	dockIcon  = 40.0  // a workspace's square
+	// dockLinger is how long the opened table stays after the pointer leaves it (a Mac dock's
+	// hide delay): a hover the window loses for a frame or two no longer folds it and opens it
+	// again, which drew as a flicker (owner 12-09).
+	dockLinger = 300 * time.Millisecond
 )
 
 // agentsDock is the dock's state between frames.
 type agentsDock struct {
 	hidden bool // put away: an edge at the left brings it back while the pointer is on it
 	open   bool // opened by a press (a phone, the edge, the header's machine): a press outside closes it
-	hot    bool // the pointer was on it last frame
+	hot    bool // the pointer was on it last frame (or left it under dockLinger ago)
+	// hotAt is when the pointer was last seen on it: the table folds only dockLinger after.
+	hotAt time.Time
 	// room is the ＋ ROOM page the dock has turned to (dock_room.go), nil for the machines.
 	room *dockRoom
 }
@@ -165,7 +172,22 @@ func (s *Store) agentsDockView(c *ui.Context, k Ink, w, h float64) {
 			s.dockFootRow(c, k, wide)
 		})
 	})
-	if hot := panel.Hovered() || edgeHot; hot != d.hot {
+	s.dockHover(c, panel.Hovered() || edgeHot)
+}
+
+// dockHover keeps the dock's hot: at once when the pointer is on it, and for
+// dockLinger after it leaves; a change asks for the frame that draws it.
+func (s *Store) dockHover(c *ui.Context, on bool) {
+	d := &s.adock
+	now := c.Now()
+	hot := on
+	if on {
+		d.hotAt = now
+	} else if d.hot && now.Sub(d.hotAt) < dockLinger {
+		hot = true
+		c.After(dockLinger - now.Sub(d.hotAt))
+	}
+	if hot != d.hot {
 		d.hot = hot
 		c.Invalidate() // what the pointer changed is drawn now, not at the next event
 	}

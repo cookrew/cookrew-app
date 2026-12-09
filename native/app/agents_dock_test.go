@@ -97,6 +97,7 @@ func (r *dockRig) settle() {
 // line over the crew. A press on a row opens that workspace's crew; another
 // machine's row goes into it; the dock hides to an edge and comes back.
 func TestAgentsDockReplacesDevicesAndWorkspaces(t *testing.T) {
+	withDock(t)
 	r, cancel := newDockRig(t, newM17Fake(t), 1400, 900)
 	defer cancel()
 	s, tt := r.s, r.tt
@@ -182,6 +183,7 @@ func TestAgentsDockReplacesDevicesAndWorkspaces(t *testing.T) {
 // A phone has the roles on their line under the view tools, and its dock,
 // tucked at the edge, opens on a tap and chooses on a tap (no pointer to rest).
 func TestAgentsDockOnAPhone(t *testing.T) {
+	withDock(t)
 	r, cancel := newDockRig(t, newM17Fake(t), 390, 844)
 	defer cancel()
 	s, tt := r.s, r.tt
@@ -205,6 +207,7 @@ func TestAgentsDockOnAPhone(t *testing.T) {
 // pointer is on it (owner 12-09, video: hidden, it never came back: the dock
 // that came out had no hover of its own yet and went at once).
 func TestAgentsDockComesBackFromItsEdge(t *testing.T) {
+	withDock(t)
 	r, cancel := newDockRig(t, newM17Fake(t), 1400, 900)
 	defer cancel()
 	s, tt := r.s, r.tt
@@ -230,8 +233,13 @@ func TestAgentsDockComesBackFromItsEdge(t *testing.T) {
 	if !tt.HasText("THIS DEVICE") {
 		t.Fatalf("the dock went while the pointer was on it")
 	}
-	// Away from both: it goes back to its edge.
+	// Away from both: it goes back to its edge, once the linger is over (not at once).
 	tt.Move(900, 500)
+	r.settle()
+	if !tt.HasText("THIS DEVICE") {
+		t.Fatalf("the dock folded the instant the pointer left: a lost hover would flicker it")
+	}
+	tt.Advance(dockLinger + 50*time.Millisecond)
 	for i := 0; i < 4; i++ {
 		r.settle()
 	}
@@ -250,6 +258,7 @@ func TestAgentsDockComesBackFromItsEdge(t *testing.T) {
 // one entered marked, and this one's line the way back (owner 12-09: in a
 // sandbox there was no way out).
 func TestAgentsDockLeadsOutOfAnEnteredMachine(t *testing.T) {
+	withDock(t)
 	r, cancel := newDockRig(t, newM17Fake(t), 1400, 900)
 	defer cancel()
 	s, tt := r.s, r.tt
@@ -282,6 +291,7 @@ func TestAgentsDockLeadsOutOfAnEnteredMachine(t *testing.T) {
 // ROOM; no templates; the device sources under it; the header's New device
 // opens the same page.
 func TestAgentsDockMakesARoom(t *testing.T) {
+	withDock(t)
 	src := newM17Fake(t)
 	r, cancel := newDockRig(t, src, 1400, 900)
 	defer cancel()
@@ -344,6 +354,7 @@ func TestAgentsDockMakesARoom(t *testing.T) {
 
 // TestAgentsDockShots writes the dock as drawn to COOKREW_SHOT_DIR when it is set.
 func TestAgentsDockShots(t *testing.T) {
+	withDock(t)
 	dir := os.Getenv("COOKREW_SHOT_DIR")
 	if dir == "" {
 		t.Skip("COOKREW_SHOT_DIR not set")
@@ -394,4 +405,17 @@ func crowdDockWorkspaces(src *m17Fake) {
 		}
 		snap.Workspaces = append(snap.Workspaces, ws)
 	}
+}
+
+// The package's tests draw the window as it was before the dock (the devices
+// and workspaces stops, the roles rail, the sheets): their pictures and flows
+// keep that covered, as the console still draws it. The dock's own tests turn
+// it on (withDock).
+func init() { agentsDockOn = false }
+
+// withDock draws the window with the dock, as the app ships.
+func withDock(t *testing.T) {
+	t.Helper()
+	agentsDockOn = true
+	t.Cleanup(func() { agentsDockOn = false })
 }
