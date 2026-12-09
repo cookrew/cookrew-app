@@ -445,6 +445,10 @@ func (s *Store) phoneBack(c *ui.Context) {
 	}
 	var back func()
 	switch {
+	case s.rail.sheet != "":
+		back = func() { s.rail.sheet = "" }
+	case s.adock.open:
+		back = func() { s.adock.open, s.adock.hot = false, false }
 	case s.item != "":
 		back = func() { s.openItem("") }
 	case s.full != "":

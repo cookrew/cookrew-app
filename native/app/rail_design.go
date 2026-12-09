@@ -35,7 +35,15 @@ func (s *Store) railDesignOverlay(c *ui.Context, k Ink, w, h float64) {
 	if len(cards) == 0 {
 		return
 	}
-	if s.railPrefOf(s.railWorkspace()).Folded {
+	// ON A PHONE IT IS A SHEET, CLOSED UNTIL ASKED FOR (owner 12-10, S24: 「手机版pinned artifact
+	// 处理不掉」: open by default it covered the crew, and its fold was an 18 px dim »). The tab
+	// opens it; its × , a press beside it and the system's Back close it. Not remembered.
+	phone := p6Narrow(w)
+	if phone && s.rail.sheet != s.railWorkspace() {
+		s.railDesignTab(c, k, w, len(cards))
+		return
+	}
+	if !phone && s.railPrefOf(s.railWorkspace()).Folded {
 		// Folded, it leaves its tab at the right edge: the way back (owner 12-09:
 		// 「>>缩回去之后就没地方再打开PINNED Artifacts了」).
 		s.railDesignTab(c, k, w, len(cards))
@@ -51,7 +59,17 @@ func (s *Store) railDesignOverlay(c *ui.Context, k Ink, w, h float64) {
 	x := w - pw - railDesignMargin
 	y := railDesignTop
 	ph := h - y - railDesignMargin
+	if phone {
+		ui.Box(c.Key("pinned-scrim")).Absolute().Left(0).Top(0).Size(float32(w), float32(h)).ZIndex(49).
+			Background(withAlpha(k.Ink, 0.12)).Label("Close the pinned artifacts").OnClick(func() { s.rail.sheet = "" })
+	} else {
+		steadyGap(c)
+	}
 	s.railDesignPanel(c, k, x, y, pw, ph)
+	if phone {
+		steadyGap(c)
+		return
+	}
 	s.railDesignResize(c, k, x, y, ph, pw)
 }
 
@@ -85,7 +103,13 @@ func (s *Store) railDesignTab(c *ui.Context, k Ink, w float64, n int) {
 		Padding(0, 9, 0, 9).Gap(6).AlignItems(ui.Center).Justify(ui.Center).
 		Background(withAlpha(k.Card, 0.92)).Border(1, k.Hair2).Radius(k.R(8)).Shadow(0, 6, 18, 0, k.shadow(k.Shadow)).
 		ZIndex(50).Focusable().Label("Open the pinned artifacts").Tooltip("Pinned artifacts").
-		OnClick(func() { s.foldRail(false) }).Children(func() {
+		OnClick(func() {
+			if p6Narrow(w) {
+				s.rail.sheet = s.railWorkspace()
+				return
+			}
+			s.foldRail(false)
+		}).Children(func() {
 		ui.Text(c, "«").Font(Mono).FontSize(11).TextColor(k.InkSoft).PassThrough()
 		pinGlyph(c, k, k.Seal, 12, true).PassThrough()
 		ui.Text(c, itoa(n)).Font(Mono).FontSize(10).FontWeight(700).TextColor(k.InkSoft).PassThrough()
@@ -98,6 +122,14 @@ func (s *Store) railDesignHead(c *ui.Context, k Ink, w float32) ui.Element {
 	return ui.Row(c).Size(w, railDesignHeadH).Padding(0, 6, 0, 10).Gap(6).AlignItems(ui.Center).
 		Background(withAlpha(k.Card, 0.94)).BorderWidth(0, 0, 1, 0).BorderColor(k.Hair2).Children(func() {
 		ui.Text(c, "PINNED ARTIFACTS").Font(Mono).FontSize(8).FontWeight(700).LetterSpacing(.8).TextColor(k.Muted).NoWrap().Grow(1).Basis(0)
+		if s.rail.sheet != "" && s.rail.sheet == s.railWorkspace() {
+			// A phone's sheet: a finger-sized ×, plainly there.
+			ui.Box(c).Size(28, 28).Radius(k.R(14)).Border(1, k.Hair2).Background(k.Card).Focusable().AlignItems(ui.Center).Justify(ui.Center).
+				Label("Close the pinned artifacts").OnClick(func() { s.rail.sheet = "" }).Children(func() {
+				ui.Text(c, "×").Font(Mono).FontSize(15).TextColor(k.Ink).PassThrough()
+			})
+			return
+		}
 		ui.Box(c).Size(18, 18).Radius(k.R(4)).Focusable().AlignItems(ui.Center).Justify(ui.Center).Label("Fold the pinned rail").
 			Tooltip("Fold it away").OnClick(func() { s.foldRail(true) }).Children(func() {
 			ui.Text(c, "»").Font(Mono).FontSize(11).TextColor(k.Dim).PassThrough()

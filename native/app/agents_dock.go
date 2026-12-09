@@ -117,7 +117,7 @@ func (s *Store) agentsDockView(c *ui.Context, k Ink, w, h float64) {
 	// out keeps it out until it leaves both (the dock is new that frame: it has no hover yet).
 	edgeHot := false
 	if tucked {
-		edgeHot = s.dockEdge(c, k, h, z)
+		edgeHot = s.dockEdge(c, k, h, z, p6Narrow(w))
 	} else {
 		steadyGap(c)
 	}
@@ -195,8 +195,19 @@ func (s *Store) dockHover(c *ui.Context, on bool) {
 
 // dockEdge is the put-away dock: a handle at the left edge; the pointer on it
 // brings the dock out, a press (a phone's tap) opens it. It says whether the pointer is on it.
-func (s *Store) dockEdge(c *ui.Context, k Ink, h float64, z int) bool {
+func (s *Store) dockEdge(c *ui.Context, k Ink, h float64, z int, phone bool) bool {
 	d := &s.adock
+	if phone {
+		// A PHONE'S HANDLE IS A TAB, TAPPED (owner 12-10, S24: 「左侧的room列表又容易误触」): the whole
+		// left edge, opening on any touch, caught scrolls and the system's back swipe.
+		tab := ui.Box(c.Key("dock-edge")).Absolute().Left(0).Top(float32(h/2-32)).Size(18, 64).ZIndex(z+1).
+			Radius(k.R(6)).Background(withAlpha(k.Card, 0.9)).Border(1, k.Hair2).
+			Label("Show the dock").OnClick(func() { d.open = true })
+		tab.Children(func() {
+			ui.Box(c).Absolute().Left(7).Top(16).Size(4, 32).Radius(k.R(2)).Background(k.Rule)
+		})
+		return false
+	}
 	edge := ui.Box(c.Key("dock-edge")).Absolute().Left(0).Top(0).Size(14, float32(h)).ZIndex(z + 1).
 		Label("Show the dock").Cursor(ui.CursorPointer).OnClick(func() { d.open = true })
 	// On the press itself: by the release the dock it brought out may stand where the edge was.
