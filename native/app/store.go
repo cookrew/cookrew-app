@@ -273,6 +273,8 @@ type Store struct {
 	// crewLeft is where the crew's stage starts this frame: the roles rail's width, else 0 (view.go).
 	crewLeft float64
 	p6       p6State
+	// railPip is the artifacts agents are operating, drawn in the pinned rail (rail_pip.go).
+	railPip railPipState
 	// p7Room is the rooms this window holds (p7_room_store.go).
 	p7Room p7Rooms
 	// p7Devices is the devices stop's rooms (p7_rooms_devices.go), and p7MemberRoom the one open (p7_member_room_place.go).

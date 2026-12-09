@@ -125,6 +125,8 @@ func (s *Store) todoRailAt(c *ui.Context, k Ink, box railBox) {
 		if foot {
 			s.railFoot(c, k, box, W, gridH, footH, len(cards))
 		}
+		// The artifacts agents are operating, in this rail's bottom right (rail_pip.go).
+		s.railPipView(c, k, box, W, gridH)
 	})
 }
 
