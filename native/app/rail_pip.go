@@ -228,8 +228,9 @@ func (s *Store) railPipCard(c *ui.Context, k Ink, it *railPipItem, x, y, w, h, a
 	// The rail's cell as it draws it (railCellView): host line, thumbnail, hairlines.
 	d := railCellDraw{cell: railCell{card: card, w: float32(w), h: float32(h)}, t: t, geo: railGeo{ctl: 0}, solo: true, cols: 1, n: 1}
 	col := cursorInk(hueOf(it.agent))
-	At(ui.Box(c).Size(float32(w), float32(h)).Radius(k.R(8)).Background(k.Card).Border(1, k.Hair2).
-		Shadow(0, 10, 26, 0, k.shadow(k.Shadow)).Opacity(float32(a)).Clip().Children(func() {
+	// The design's picture floats too: rounded, slightly see-through, a soft shadow (owner 12-09).
+	At(ui.Box(c).Size(float32(w), float32(h)).Radius(k.R(10)).Background(withAlpha(k.Card, 0.92)).Border(1, k.Hair2).
+		Shadow(0, 12, 30, 0, k.shadow(k.Shadow)).Opacity(float32(a)).Clip().Children(func() {
 		s.railCellView(c, k, d)
 		// The agent's ring, top right.
 		At(ui.Box(c).Size(16, 16).Radius(8).Background(col).Border(1.5, k.Card).AlignItems(ui.Center).Justify(ui.Center).Children(func() {

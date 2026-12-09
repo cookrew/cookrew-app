@@ -1,6 +1,8 @@
 package app
 
 import (
+	"math"
+
 	"fmt"
 
 	"github.com/egoist/mygo/ui"
@@ -106,6 +108,12 @@ func (s *Store) todoRailAt(c *ui.Context, k Ink, box railBox) {
 	if len(cards) == 0 {
 		return
 	}
+	// The design's rail floats clear of the window's edges on a desk; a phone's
+	// sheet is the page and keeps every pixel of its width.
+	if box.geo.ctl == deskRail.ctl {
+		const m = 8.0
+		box.x, box.y, box.w, box.h = box.x+m, box.y+m, math.Max(120, box.w-2*m), math.Max(120, box.h-2*m)
+	}
 	W, H := float32(box.w), float32(box.h)
 	footH := box.geo.footH()
 	foot := H-footH >= railCellMinH
@@ -127,8 +135,10 @@ func (s *Store) todoRailAt(c *ui.Context, k Ink, box railBox) {
 		headOffset = railHeadH
 	}
 	draws := s.railStackDraws(cards, box.geo, W, cellsH)
-	ui.Box(c.Key("todo-rail")).Absolute().Left(float32(box.x)).Top(float32(box.y)).Size(W, H).Background(s.railFill(k)).
-		BorderWidth(0, 0, 0, 1).BorderColor(k.Hair2).ZIndex(5).Clip().Children(func() {
+	// The design's rail floats: rounded, a little see-through, a soft shadow (owner 12-09).
+	ui.Box(c.Key("todo-rail")).Absolute().Left(float32(box.x)).Top(float32(box.y)).Size(W, H).
+		Background(withAlpha(k.Paper, 0.88)).Border(1, k.Hair2).Radius(k.R(10)).
+		Shadow(0, 10, 30, 0, k.shadow(k.Shadow)).ZIndex(5).Clip().Children(func() {
 		if head {
 			ui.Row(c).Height(railHeadH).Padding(0, 9, 0, 9).Gap(6).AlignItems(ui.Center).Children(func() {
 				pinGlyph(c, k, k.Seal, 12, true)
