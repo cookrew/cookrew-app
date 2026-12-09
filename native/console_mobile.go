@@ -72,6 +72,7 @@ func consoleShell() *app.ConsoleApp {
 	})
 	go collect()
 	signInAtStart(c)
+	collectOnATimer(c)
 	shell := app.NewConsoleApp(c)
 	// A Mac's pairing answer names the console it hands the code to; this app is that console.
 	shell.ConsoleOrigin = "https://console.cookrew.dev"
@@ -374,4 +375,24 @@ func traceConsole(c *console.Console) {
 		note(&last.view, fmt.Sprintf("view %s notice %q", view.Kind, notice))
 	})
 	signinTrace("app started")
+}
+
+// collectOnATimer asks for the collected sign-in every two seconds for ten minutes under the
+// same guarded test switch as signInAtStart (loopback origins only): a headless simulator's
+// Safari trip back does not always raise OnActivate, so a sign-in the browser finished sat
+// uncollected and the fixture never reached a card (12-10). Never runs against cookrew.dev.
+func collectOnATimer(c *console.Console) {
+	if os.Getenv("COOKREW_SIGN_IN_AT_START") != "1" || phoneConfig().APIOrigin == "https://api.cookrew.dev" {
+		return
+	}
+	go func() {
+		for range 300 {
+			if c.Runtime.Collect(c.Ctx()) {
+				signinTrace("collect (timer)")
+				time.Sleep(2 * time.Second)
+				continue
+			}
+			time.Sleep(2 * time.Second)
+		}
+	}()
 }
