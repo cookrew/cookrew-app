@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -14,11 +15,12 @@ import (
 func railPipStore(t *testing.T) *Store {
 	t.Helper()
 	s := p3Store(t, StopAgents)
+	s.ctx = context.Background()
 	cards := []Card{
-		{ID: "b1", Kind: "browser", Name: "Board", URL: "https://example.test/board", Pinned: true},
-		{ID: "b2", Kind: "browser", Name: "Swarm", URL: "https://example.test/swarm", Pinned: true},
-		{ID: "b3", Kind: "browser", Name: "Notes", URL: "https://example.test/notes", Pinned: true},
-		{ID: "b4", Kind: "browser", Name: "Console", URL: "https://example.test/console", Pinned: true},
+		{ID: "b1", Kind: "note", Name: "Board", Content: "# Board\n- one", Pinned: true},
+		{ID: "b2", Kind: "note", Name: "Swarm", Content: "# Swarm\n- two", Pinned: true},
+		{ID: "b3", Kind: "note", Name: "Notes", Content: "# Notes\n- three", Pinned: true},
+		{ID: "b4", Kind: "note", Name: "Console", Content: "# Console\n- four", Pinned: true},
 	}
 	s.Workspace.Nodes = append(s.Workspace.Nodes, cards...)
 	s.Activity = map[string]Activity{"quinn": {Phase: "thinking"}, "pike": {Phase: "thinking"}}

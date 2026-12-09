@@ -46,6 +46,23 @@ const (
 	railPipLeaving
 )
 
+// railPipKeep keeps the newest picture of a card for its operating picture (called as frames arrive).
+func (s *Store) railPipKeep(card string, img ui.ImageSource) {
+	if img == nil {
+		return
+	}
+	if s.railPip.frames == nil {
+		s.railPip.frames = map[string]ui.ImageSource{}
+	}
+	s.railPip.frames[card] = img
+	for len(s.railPip.frames) > 12 {
+		for k := range s.railPip.frames {
+			delete(s.railPip.frames, k)
+			break
+		}
+	}
+}
+
 type railPipItem struct {
 	card  string
 	agent string
@@ -60,6 +77,9 @@ type railPipItem struct {
 
 type railPipState struct {
 	items []*railPipItem // oldest first; the last is the newest
+	// frames are the artifacts' own pictures as last seen: the keyframe an operating
+	// picture shows (the card's cast frame at the moment of a command).
+	frames map[string]ui.ImageSource
 	// The bar's box as the last frame laid it out: where a picture flies to.
 	barX, barY, barW, barH float64
 	haveBar                bool
@@ -226,14 +246,22 @@ func (s *Store) railPipCard(c *ui.Context, k Ink, it *railPipItem, x, y, w, h, a
 		t = thing{FleetAttachment: FleetAttachment{ID: card.ID, Kind: card.Kind, Title: card.Name}}
 	}
 	// The rail's cell as it draws it (railCellView): host line, thumbnail, hairlines.
-	d := railCellDraw{cell: railCell{card: card, w: float32(w), h: float32(h)}, t: t, geo: railGeo{ctl: 0}, solo: true, cols: 1, n: 1}
+	// The front browser keeps its live cast inside the picture, as it always had.
+	front := card.ID == railFrontID(s.railCards(), s.deep.arts.railFront)
+	d := railCellDraw{cell: railCell{card: card, w: float32(w), h: float32(h)}, t: t, geo: railGeo{ctl: 0}, solo: true, front: front, cols: 1, n: 1}
 	col := cursorInk(hueOf(it.agent))
 	// The design's picture floats too: rounded, slightly see-through, a soft shadow (owner 12-09).
 	At(ui.Box(c).Size(float32(w), float32(h)).Radius(k.R(10)).Background(withAlpha(k.Card, 0.92)).Border(1, k.Hair2).
 		Shadow(0, 12, 30, 0, k.shadow(k.Shadow)).Opacity(float32(a)).Clip().Children(func() {
-		s.railCellView(c, k, d)
+		// Its own picture, the keyframe captured while it is operated (owner 12-09); the rail's
+		// cell only when no frame has come yet.
+		if img := s.railPip.frames[it.card]; img != nil {
+			ui.Image(c, img).Size(float32(w), float32(h)).Fit(ui.Cover)
+		} else {
+			s.railCellView(c, k, d)
+		}
 		// The agent's ring, top right.
-		At(ui.Box(c).Size(16, 16).Radius(8).Background(col).Border(1.5, k.Card).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		At(ui.Box(c).Size(16, 16).Radius(k.R(8)).Background(col).Border(1.5, k.Card).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			ui.Text(c, pipInitial(it.agent)).Font(Mono).FontSize(7).FontWeight(700).TextColor(k.Card)
 		}), w-20, 3)
 		// The command it is running (or the wait), bottom left.

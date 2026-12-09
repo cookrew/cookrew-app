@@ -33,6 +33,9 @@ type castView struct {
 	open    bool
 	ended   bool
 	src     source.Source // the source this cast was opened on: a new one is a new cast
+	// keep hears each new frame's picture: the keyframe the pinned rail's operating
+	// picture shows (rail_pip.go · railPipKeep). Nil for a cast of no store.
+	keep func(card string, img ui.ImageSource)
 	// The page's viewport as the cast says it: its size, and the revision input must carry.
 	w, h      int
 	revision  int
@@ -98,6 +101,7 @@ func (s *Store) openCast(id, tab string, prev *castView) *castView {
 	v := &castView{id: id, tab: tab, cancel: cancel, src: s.src}
 	v.overlay = func(c *ui.Context, fx, fy, fw, fh float32) { s.drawCursors(c, id, fx, fy, fw, fh) }
 	v.native = s.nativeFor(v)
+	v.keep = s.railPipKeep
 	if prev != nil {
 		v.attempt = prev.attempt + 1
 		v.still = prev.still
@@ -241,6 +245,10 @@ func (v *castView) take(m map[string]any, img ui.ImageSource, iw, ih float32) {
 		seq, _ := num(m, "seq")
 		if img != nil {
 			v.frame, v.seq = img, int(seq)
+			// A keyframe for the pinned rail's operating picture (rail_pip.go).
+			if v.keep != nil {
+				v.keep(v.id, img)
+			}
 			v.frameW, v.frameH = iw, ih
 			rev, ok := num(m, "revision")
 			if meta, isMap := m["meta"].(map[string]any); !ok && isMap {

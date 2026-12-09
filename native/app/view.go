@@ -228,8 +228,7 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 			// left rail (stop_crew.go · crewLeft) — no box wraps it, so its faces take
 			// presses as before. Neither rail waits for the walk: one frame of it would
 			// re-lay the crew under a press in flight.
-			rail := s.railLayoutAt(w)
-			lw := s.roleRailW(w - rail.reserve)
+			lw := s.roleRailW(w)
 			strip := 0.0
 			if agentsDockOn {
 				// The dock has the left (agents_dock.go); the roles go to a line over the crew (role_strip.go).
@@ -239,19 +238,21 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 				}
 			}
 			s.m15Under(c, k, w, h)
+			// THE CREW TAKES THE WHOLE VIEW; THE PINNED ARTIFACTS FLOAT ABOVE IT (owner 12-09:
+			// 「重构直接做到agents view图层之上，不再占据右侧边栏」).
 			s.crewLeft, s.crewTop = lw, strip
-			s.m15Page(c, StopAgents, w, h, func() { s.stopAgents(c, k, w-rail.reserve, h) })
+			s.m15Page(c, StopAgents, w, h, func() { s.stopAgents(c, k, w, h) })
 			s.crewLeft, s.crewTop = 0, 0
-			s.roles.crew = [4]float32{float32(lw), float32(s.headH()), float32(w - rail.reserve), float32(s.headH()) + float32(h)}
+			s.roles.crew = [4]float32{float32(lw), float32(s.headH()), float32(w), float32(s.headH()) + float32(h)}
 			switch {
 			case agentsDockOn:
 				if strip > 0 {
-					s.roleStrip(c, k, lw, w-rail.reserve, p6Narrow(w))
+					s.roleStrip(c, k, lw, w, p6Narrow(w))
 				} else {
 					steadyGap(c)
 				}
 				if s.p6.guest == nil {
-					s.agentsDockView(c, k, w-rail.reserve, h)
+					s.agentsDockView(c, k, w, h)
 				} else {
 					steadyGap(c) // over the entered machine instead, after it (below)
 				}
@@ -260,8 +261,9 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 			default:
 				steadyGap(c)
 			}
-			s.railView(c, k, rail, w, h)
-			s.railShown, s.roleRailShown = rail.reserve, lw
+			s.railDesignOverlay(c, k, w, h)
+			s.railShown = 0
+			s.roleRailShown = lw
 		case s.stop == StopArtifacts:
 			s.m15Under(c, k, w, h)
 			s.m15Page(c, StopArtifacts, w, h, func() { s.stopArtifacts(c, k, w, h) })
