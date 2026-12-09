@@ -212,7 +212,7 @@ func (s *Store) subagentSheet(c *ui.Context, k Ink, parent *FleetAgent, card dec
 			}
 			s.subTranscript(c, k, parent, p, parent.ID+"/sub/"+info.ID, info.State == "running", f(sw-14), f(sh-82))
 		}), 7, 78)
-	}), deckInset, deckInset).Key("sub-sheet")
+	}), s.geo().inset, s.geo().inset).Key("sub-sheet")
 }
 
 // subTranscript is its one exchange, drawn by the chat's own row; nothing to page.

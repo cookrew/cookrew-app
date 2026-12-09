@@ -231,6 +231,11 @@ func countWord(n int, noun string) string {
 // stateWord draws the head's word (stage/StageView.tsx · .zv-fv-state): while it
 // watches, a button that opens what it is watching.
 func (s *Store) stateWord(c *ui.Context, k Ink, a *FleetAgent, status string) {
+	s.stateWordSized(c, k, a, status, 10.5)
+}
+
+// stateWordSized is stateWord at size (a phone's head sets it at the caption's 10).
+func (s *Store) stateWordSized(c *ui.Context, k Ink, a *FleetAgent, status string, size float32) {
 	word, tone := s.shownWord(a.ID, status, StatusWord(status))
 	col := k.InkSoft
 	switch tone {
@@ -239,7 +244,7 @@ func (s *Store) stateWord(c *ui.Context, k Ink, a *FleetAgent, status string) {
 	case "monitoring":
 		col = k.Watch
 	}
-	t := ui.Text(c, Caps(word)).Font(Mono).FontSize(10.5).LetterSpacing(1.05).LineHeight(1.2).TextColor(col).NoWrap()
+	t := ui.Text(c, Caps(word)).Font(Mono).FontSize(size).LetterSpacing(size / 10).LineHeight(1.2).TextColor(col).NoWrap()
 	if tasks := s.monsOf(a.ID); len(tasks) > 0 {
 		label := "What is it watching?"
 		if shellCount(tasks) > 0 {

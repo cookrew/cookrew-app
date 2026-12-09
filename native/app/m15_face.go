@@ -20,6 +20,46 @@ import (
 // else), the glyph and the ring.
 type m15FaceLayers struct {
 	base, glyph, ring string
+	// parsed is the face of the base and the glyph's and ring's drawings, which
+	// m15LayersOf parses once.
+	parsed            *Face
+	glyphSVG, ringSVG *ui.SVG
+}
+
+// m15LayersOf is m15CutFace of f for a phase, cut and parsed once and kept with
+// the face. Every frame draws every face on the screen, and a finger panning
+// asks one each refresh: cutting a live face's markup again in each (and hashing
+// it to find its drawings) took a frame on a phone longer than a refresh, so the
+// page lagged the finger (owner 12-10, Android).
+func m15LayersOf(f *Face, status string) *m15FaceLayers {
+	key := ""
+	if m15FaceLive(status) {
+		key = status
+	}
+	m15FaceCutMu.Lock()
+	l := f.layers[key]
+	m15FaceCutMu.Unlock()
+	if l != nil {
+		return l
+	}
+	l = m15CutFace(f.Markup, status)
+	l.parsed = &Face{SVG: m15SVGOf(f, l.base), Logo: f.Logo, At: f.At, Markup: f.Markup, Toned: f.Toned}
+	if l.glyph != "" {
+		l.glyphSVG = m15SVGOf(f, l.glyph)
+	}
+	if l.ring != "" {
+		l.ringSVG = m15SVGOf(f, l.ring)
+	}
+	m15FaceCutMu.Lock()
+	defer m15FaceCutMu.Unlock()
+	if was := f.layers[key]; was != nil {
+		return was
+	}
+	if f.layers == nil {
+		f.layers = map[string]*m15FaceLayers{}
+	}
+	f.layers[key] = l
+	return l
 }
 
 var m15FaceCutMu sync.Mutex
@@ -185,8 +225,8 @@ func (s *Store) avatarLive(c *ui.Context, f *Face, size float32, status string, 
 		}
 		return faceCard(c, size, status, now, func() { avatarArt(c, f, size) })
 	}
-	l := m15CutFace(f.Markup, status)
-	base := &Face{SVG: m15SVGOf(f, l.base), Logo: f.Logo, At: f.At, Markup: f.Markup, Toned: f.Toned}
+	l := m15LayersOf(f, status)
+	base := l.parsed
 	if m15FaceLive(status) && !reduced {
 		s.m15.faceDrawn.Store(true)
 	}
@@ -200,16 +240,16 @@ func (s *Store) avatarLive(c *ui.Context, f *Face, size float32, status string, 
 		switch {
 		case l.glyph == "":
 		case status == "waiting":
-			At(ui.Image(c, m15SVGOf(f, l.glyph)).Size(size, size).Opacity(float32(zoom.M15InkBlink(now))), 0, 0)
+			At(ui.Image(c, l.glyphSVG).Size(size, size).Opacity(float32(zoom.M15InkBlink(now))), 0, 0)
 		default:
-			At(ui.Image(c, m15SVGOf(f, l.glyph)).Size(size, size), 0, 0)
+			At(ui.Image(c, l.glyphSVG).Size(size, size), 0, 0)
 		}
 		switch {
 		case l.ring == "":
 		case status == "working":
-			At(ui.Image(c, m15SVGOf(f, l.ring)).Size(size, size).TransformOrigin(54.0/108, 54.5/108).Rotate(float32(zoom.M15InkLap(now))), 0, 0)
+			At(ui.Image(c, l.ringSVG).Size(size, size).TransformOrigin(54.0/108, 54.5/108).Rotate(float32(zoom.M15InkLap(now))), 0, 0)
 		case status == "waiting":
-			At(ui.Image(c, m15SVGOf(f, l.ring)).Size(size, size).Opacity(float32(zoom.M15InkBlink(now))), 0, 0)
+			At(ui.Image(c, l.ringSVG).Size(size, size).Opacity(float32(zoom.M15InkBlink(now))), 0, 0)
 		}
 	})
 	return cell

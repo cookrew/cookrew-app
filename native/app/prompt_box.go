@@ -181,6 +181,9 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) {
 				mic.Background(k.Wait).Label("Stop dictating").Tooltip("Stop: the words go into the prompt")
 			} else {
 				mic = k.raised(mic.Background(k.Card)).Label("Dictate").Tooltip("Dictate into the prompt")
+				if narrow {
+					mic.Border(1, k.Rule) // .cr-btn.sm.voice-mic: the button's rule round it
+				}
 			}
 		}
 		labelled := !narrow && k.monoLabels() && k.VI != nil && k.VI.Shape.Square
@@ -272,7 +275,12 @@ func (s *Store) promptChip(c *ui.Context, k Ink, to, name string, row whoRow, ha
 		return
 	}
 	// prompt-face.css · .cr-prompt-to.pf-chip: 2px in on the left only; the who 2 short of the ×.
-	ui.Row(c).Height(28).Padding(0, 0, 0, 2).AlignItems(ui.Center).Radius(k.R(999)).Background(k.Paper2).
+	// A phone draws it 30 tall, 3 in, its × a thumb's 32 square at its end (global-prompt.css · max-width 700).
+	ht, left := float32(28), float32(2)
+	if p.narrow {
+		ht, left = 30, 3
+	}
+	ui.Row(c).Height(ht).Padding(0, 0, 0, left).AlignItems(ui.Center).Radius(k.R(999)).Background(k.Paper2).
 		Tooltip("Prompts go to " + name).Children(func() {
 		ui.Row(c).Gap(7).Padding(0, 2, 0, 0).AlignItems(ui.Center).Children(func() {
 			ui.Box(c).Size(24, 24).Radius(k.R(12)).Background(k.Paper).InsetShadow(0, 0, 0, 1, k.Hair2).Padding(1.2).Children(func() {
@@ -280,7 +288,15 @@ func (s *Store) promptChip(c *ui.Context, k Ink, to, name string, row whoRow, ha
 			})
 			ui.Text(c, name).Font(k.face()).FontSize(13).FontWeight(900).TextColor(k.Ink).NoWrap()
 		}).Key("prompt-who").Label(name + " · choose who the words go to").OnClick(toggle)
-		ui.Text(c, "×").Font(Mono).FontSize(14).TextColor(k.Muted).Key("prompt-off").Label("Stop prompting " + name).
+		var x ui.Element
+		if p.narrow {
+			x = ui.Box(c).Size(32, 32).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+				ui.Text(c, "×").Font(Mono).FontSize(14).TextColor(k.Muted)
+			})
+		} else {
+			x = ui.Text(c, "×").Font(Mono).FontSize(14).TextColor(k.Muted)
+		}
+		x.Key("prompt-off").Label("Stop prompting " + name).
 			Tooltip("Prompt nobody: a new agent takes it").OnClick(func() { s.letGo(to) })
 	})
 }

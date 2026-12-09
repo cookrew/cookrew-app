@@ -79,6 +79,26 @@ const scenes = {
     await sleep(2000)
     dump['phone-items'] = await rects('.zv-root *')
   }],
+  // An agent in full on a phone (FullView.tsx, full-views.css @media 700): Reviewer's chat across the
+  // sheet, and Checker's sheet with its artifacts as a row under the body.
+  'phone-full': [true, async () => {
+    await click('.zv-group.agents .zv-group-stop')
+    await sleep(2000)
+    await click('.zv-av', 'Reviewer')
+    await sleep(1500)
+    await click('button[aria-label="Open Reviewer in full"]')
+    await sleep(2500)
+    dump['phone-full'] = await rects('.zv-fullview, .zv-fullview *, .cr-prompt, .cr-prompt *, .cr-deck-pips, .cr-deck-pips *')
+  }],
+  'phone-full-arts': [true, async () => {
+    await click('.zv-group.agents .zv-group-stop')
+    await sleep(2000)
+    await click('.zv-av', 'Checker')
+    await sleep(1500)
+    await click('button[aria-label="Open Checker in full"]')
+    await sleep(2500)
+    dump['phone-full-arts'] = await rects('.zv-fullview, .zv-fullview *, .cr-prompt, .cr-prompt *, .cr-deck-pips, .cr-deck-pips *')
+  }],
   // A browser in full on a phone: the frame over its page (MobileBrowserFrame, the thumb fallback).
   'phone-browser': [true, async () => {
     await click('.zv-group.items .zv-group-stop')

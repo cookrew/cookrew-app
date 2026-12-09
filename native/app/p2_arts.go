@@ -14,7 +14,11 @@ import (
 // rules. A note: card paper with its corner turned (18), the glyph, its name
 // in the serif, its first line, two rules. ×N when others share it.
 func (s *Store) p2BigThumb(c *ui.Context, k Ink, t thing) ui.Element {
-	const w, h = 168, 108
+	return s.p2BigThumbSized(c, k, t, 168, 108, nil)
+}
+
+// p2BigThumbSized is p2BigThumb w×h; a browser's still (when there is one) shows its page under the bar.
+func (s *Store) p2BigThumbSized(c *ui.Context, k Ink, t thing, w, h float32, still ui.ImageSource) ui.Element {
 	return ui.Box(c).Size(w, h).Radius(k.R(8)).Shadow(0, 6, 18, 0, k.shadow(k.Shadow)).Children(func() {
 		if t.Kind == "note" {
 			line := ""
@@ -50,6 +54,11 @@ func (s *Store) p2BigThumb(c *ui.Context, k Ink, t thing) ui.Element {
 					})
 					ui.Text(c, host).Font(Mono).FontSize(9.5).LineHeight(1).TextColor(k.InkSoft).NoWrap()
 				})
+				if still != nil {
+					// Page.tsx big: the card's picture under the bar, from its top.
+					ui.Image(c, still).FillWidth().Grow(1).Fit(ui.Cover).ObjectPosition(0.5, 0)
+					return
+				}
 				ui.Column(c).Padding(9, 10).Gap(7).Children(func() {
 					ui.Box(c).Height(24).FillWidth().Radius(k.R(2)).Background(tint).Opacity(0.85)
 					ui.Box(c).Height(5).FillWidth().Radius(k.R(2)).Background(k.Hair2)

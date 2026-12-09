@@ -82,7 +82,9 @@ func (s *Store) stageFull(c *ui.Context, k Ink, w, h float64) {
 		return
 	}
 	status := InkStatus(a.Phase)
-	sw, sh := w-2*deckInset, h-deckInset-deckFoot
+	g := fullGeoFor(w)
+	s.deep.phone = g.phone
+	sw, sh := w-2*g.inset, h-g.inset-g.foot
 
 	// The card in front moves with the deck's offset; its neighbours come in beside it (p1_deck_preview.go).
 	s.p1DeckCards(c, k, crew, w, h, sw, sh, func() {
@@ -93,11 +95,12 @@ func (s *Store) stageFull(c *ui.Context, k Ink, w, h float64) {
 			s.agentSheet(c, k, a, status, sw, sh)
 		}
 	})
-	s.fullWhere(c, k, crew, w, h, sh)
+	s.fullWhere(c, k, crew, w, h, g.inset+sh)
 }
 
 // agentSheet is the agent's own sheet: its head, its body and its artifacts.
 func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, sw, sh float64) {
+	g := s.geo()
 	f := func(v float64) float32 { return float32(v) }
 	// The sheet: paper, glass, or the flat POI monitor frame.
 	sheet := ui.Box(c).Size(f(sw), f(sh))
@@ -121,33 +124,38 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 			poiHead(c, k, f(sw), 65)
 		}
 		// Under the head, the grip a drag pages the deck by (use-deck-swipe.ts · MOUSE_FROM .zv-fv-head).
-		s.p1DeckGrip(c, a.ID, f(sw), 65)
+		s.p1DeckGrip(c, a.ID, f(sw), g.rule)
 		// Its head: face, name and state, the tools, and the ×.
 		// Keyed as it is made: its drop state is read before the children are (prompt_give.go).
-		face := At(ui.Box(c.Key("full-face-"+a.ID)).Size(46, 46).Radius(k.R(23)).Children(func() {
-			s.agentFace(c, k, a.ID, a.Harness, status, a.Orch, 46, weightFor(46))
-		}), 15, 11)
+		face := At(g.faceBox(c, k, "full-face-"+a.ID).Children(func() {
+			s.agentFace(c, k, a.ID, a.Harness, status, a.Orch, g.face, weightFor(g.face))
+		}), float64(g.faceX), float64(g.faceY))
 		if s.agentTakesDrops(face, a.ID, a.Name) {
 			face.Border(2, k.Gold)
 		}
 		s.cardMenuPress(face, a.ID)
-		// On narrow sheets the activity word needs the space below the tools.
-		activityBelowTools := sw < 520 && len(s.monsOf(a.ID)) > 0
+		// On narrow desk sheets the activity word needs the space below the tools; a phone's
+		// head keeps it under the name, cut at the tools (full-views.css @media 700 · .zv-fv-who small).
+		activityBelowTools := !g.phone && sw < 520 && len(s.monsOf(a.ID)) > 0
+		toolsX := s.fullTools(c, head, a, sw)
+		whoW := g.headWhoWidth(f(sw), toolsX)
 		// Its field or refusal over the head's foot and the body under it.
-		who := ui.Column(c)
+		who := ui.Column(c).Gap(g.whoGap)
+		if g.phone {
+			who.Width(whoW).Clip()
+		}
 		if s.nameOpen(a.ID, nameAtFull) {
 			who.ZIndex(5)
 		}
 		At(who.Children(func() {
 			// The head's name renames in place (NameHost · menu: ⋯ → Rename lands here too).
-			s.nameHostWith(c, head, nameAtFull, a.ID, a.Name, nameLook{faceFont, 21, 600, titleInk, f(sw - 73 - 260)}, nil, func(shown string) ui.Element {
-				return ui.Text(c, shown).Font(faceFont).FontSize(21).FontWeight(600).LetterSpacing(0.21).LineHeight(1.15).TextColor(titleInk).SingleLine().Width(f(sw - 73 - 260))
+			s.nameHostWith(c, head, nameAtFull, a.ID, a.Name, nameLook{faceFont, g.title, 600, titleInk, whoW}, nil, func(shown string) ui.Element {
+				return ui.Text(c, shown).Font(faceFont).FontSize(g.title).FontWeight(600).LetterSpacing(g.title / 100).LineHeight(1.15).TextColor(titleInk).SingleLine().Width(whoW)
 			})
 			if !activityBelowTools {
-				s.stateWord(c, head, a, status)
+				s.stateWordSized(c, head, a, status, g.state)
 			}
-		}), 73, 10)
-		s.fullTools(c, head, a, sw)
+		}), float64(g.whoX), float64(g.whoY))
 		if activityBelowTools {
 			At(ui.Column(c).Width(f(sw-88)).Clip().Children(func() {
 				s.stateWord(c, head, a, status)
@@ -155,11 +163,11 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 		}
 		At(ui.Box(c).Size(22, 22).Radius(k.R(min(11, bodyRadius))).Background(head.Card).Border(1, head.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			ui.Text(c, "×").Font(Mono).FontSize(14).TextColor(head.Muted)
-		}), sw-31, 9).Key("full-del").Label("Remove " + a.Name).OnClick(func() { s.closing, s.closeErr = a.ID, "" })
+		}), sw-float64(g.delRight), float64(g.delY)).Key("full-del").Label("Remove " + a.Name).OnClick(func() { s.closing, s.closeErr = a.ID, "" })
 
-		// full-views.css · .zv-fv-head's border-bottom: a hairline at the head's foot (y 65 of the sheet).
+		// full-views.css · .zv-fv-head's border-bottom: a hairline at the head's foot (y 65 of the sheet, 50 on a phone).
 		if !poi {
-			At(ui.Box(c).Size(f(sw), 1).Background(k.Hair).PassThrough(), 0, 65)
+			At(ui.Box(c).Size(f(sw), 1).Background(k.Hair).PassThrough(), 0, float64(g.rule))
 		}
 
 		// Its body: the transcript (chat, log) or the agent's own terminal (live).
@@ -171,9 +179,9 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 		if phone {
 			aw, rowH = 0, float64(s.artsRowH(a))
 		}
-		bw, bh := f(sw-14)-aw, f(sh-69)-f(rowH)
+		bw, bh := f(sw-14)-aw, f(sh)-g.rule-1-g.bodyFoot-f(rowH)
 		// A served session's line over the body (p2_served.go): the body starts under it.
-		bodyY := 66.0
+		bodyY := float64(g.rule) + 1
 		// The paste key's note, in the live look (p2_clip_note.go): over everything else in the body.
 		if note := s.p2ClipOf(a.ID); note != "" && look == LookLive {
 			At(s.p2ClipLine(c, k, note, bw).Radius(k.R(12)), 7, bodyY)
@@ -261,19 +269,20 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 		// The column follows the transcript's 6 right margin, to the sheet's inner edge.
 		s.deep.arts.fl.geo = artGeo{bx: 7, by: f(bodyY), bw: bw, bh: bh, colX: f(sw-1) - aw}
 		if phone {
-			s.agentArtifacts(c, k, a, 0, f(sh-3)-f(rowH), f(sw), f(rowH), true)
+			s.agentArtifacts(c, k, a, 1, f(sh-1)-f(rowH), f(sw-2), f(rowH), true) // .zv-fv-arts inside the sheet's 1px edge
 		} else {
 			s.agentArtifacts(c, k, a, f(sw-1)-aw, 66, aw, f(sh-69))
 		}
 		// The cards pulled out of it, over the transcript (arts_float.go).
 		s.artFloats(c, k, a)
 		s.monitorsPanel(c, k, a, f(sw), activityBelowTools)
-		s.secretMaker(c, k, a, 74, 54)
-	}), deckInset, deckInset).Key("full-sheet")
+		s.secretMaker(c, k, a, g.secretRight, g.secretTop)
+	}), g.inset, g.inset).Key("full-sheet")
 }
 
-// fullWhere is the place it was opened from, the pager, and the prompt.
-func (s *Store) fullWhere(c *ui.Context, k Ink, crew []FleetAgent, w, h, sh float64) {
+// fullWhere is the place it was opened from, the pager, and the prompt; sheetFoot
+// is the sheet's foot in the stage.
+func (s *Store) fullWhere(c *ui.Context, k Ink, crew []FleetAgent, w, h, sheetFoot float64) {
 	a, _ := s.fullAgent()
 
 	// Where it was opened from, at the top (zoom.css · .zv-controls at the full stop). At a
@@ -286,7 +295,7 @@ func (s *Store) fullWhere(c *ui.Context, k Ink, crew []FleetAgent, w, h, sh floa
 	}
 
 	// The pager: a pip for each agent, the one in front a pill.
-	s.fullPager(c, k, crew, w, deckInset+sh+6)
+	s.fullPager(c, k, crew, w, sheetFoot+6)
 
 	// The prompt.
 	s.prompt(c, k, a, w, h)
@@ -305,7 +314,8 @@ func (s *Store) fullWherePill(c *ui.Context, k Ink, w float64) {
 
 // fullTools is the head's tools: the look, a new note, browser or secret of
 // this agent's, and its remote desktop.
-func (s *Store) fullTools(c *ui.Context, k Ink, a *FleetAgent, sw float64) {
+// It returns where the row starts in the sheet.
+func (s *Store) fullTools(c *ui.Context, k Ink, a *FleetAgent, sw float64) float32 {
 	room := s.p7CardRoom(a.ID, a.Name)
 	var share func()
 	var roomWidth float32
@@ -315,7 +325,12 @@ func (s *Store) fullTools(c *ui.Context, k Ink, a *FleetAgent, sw float64) {
 		}
 		roomWidth = p7CardRoomToolsWidth(c, room.Room, share != nil)
 	}
-	At(ui.Row(c).Height(28).Gap(6).AlignItems(ui.Center).Children(func() {
+	g := s.geo()
+	x := float32(sw) - 233 - roomWidth
+	if g.toolsRight > 0 {
+		x = float32(sw) - g.toolsRight - s.headToolsWidth(a, g, roomWidth)
+	}
+	At(ui.Row(c).Height(g.toolH).Gap(6).AlignItems(ui.Center).Children(func() {
 		if room != nil {
 			p7CardRoomTools(c, k, room.Room, share)
 		}
@@ -330,15 +345,16 @@ func (s *Store) fullTools(c *ui.Context, k Ink, a *FleetAgent, sw float64) {
 			case LookLive:
 				fg, ring = k.Seal, k.Seal
 			}
-			ui.Box(c).Size(48, 28).Radius(k.R(6)).Background(bg).InsetShadow(0, 0, 0, 1, ring).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-				ui.Text(c, lookLabel[look]).Font(Mono).FontSize(10).LetterSpacing(1.4).TextColor(fg)
+			ui.Box(c).Size(48, g.toolH).Radius(k.R(6)).Background(bg).InsetShadow(0, 0, 0, 1, ring).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+				lookText(c, g, lookLabel[look]).TextColor(fg)
 			}).Key("full-look").Label("Showing " + look + " — switch to " + nextLook(look)).OnClick(func() { s.look = nextLook(look) })
 		}
 		s.makeTool(c, k, a, "note", "fv-note")
 		s.makeTool(c, k, a, "browser", "fv-browser")
 		s.makeTool(c, k, a, "secret", "fv-secret")
 		s.stageDeskTool(c, k)
-	}), sw-233-float64(roomWidth), 20)
+	}), float64(x), float64(g.toolY))
+	return x
 }
 
 // fullPager is the deck's pager (deck.css · .cr-deck-pager).
@@ -359,73 +375,165 @@ func (s *Store) fullPager(c *ui.Context, k Ink, crew []FleetAgent, w, y float64)
 			b.OnClick(func() { s.p1DeckStep(d) })
 		}
 	}
+	// DeckPager: a window of the crew's dots (7 on a phone, 11 else), the two at a cut
+	// edge shrunk; a phone pages with its thumb, so its arrows and count go (deck.css @media 700).
+	phone := s.deep.phone
+	groups, current := pagerGroups(deck, at)
+	win := pagerWindow(len(groups), current, map[bool]int{true: 7, false: 11}[phone])
 	dotsW := 8.0
-	for _, a := range crew {
-		if a.ID == s.full {
-			dotsW += 30
-		} else {
-			dotsW += 20
+	for _, gr := range groups[win.from:win.to] {
+		dotsW += 20
+		if gr.owner == at {
+			dotsW += 10
 		}
-		dotsW += 12 * float64(len(s.subsOf(a.ID)))
+		if pagerEdge(gr.index, win, len(groups)) == 0 {
+			dotsW += 12 * float64(len(gr.subs))
+		}
 	}
+	rowW := dotsW
+	if !phone {
+		rowW += 2*24 + 12
+	}
+	count := !phone && len(groups) > win.to-win.from
 	At(ui.Row(c).Height(30).Gap(6).AlignItems(ui.Center).Children(func() {
-		arrow("‹", "Previous", -1)
-		ui.Row(c).Height(24).Padding(0, 4).Radius(k.R(13)).Background(k.Ink.Alpha(0.1)).Children(func() {
-			for i, card := range deck {
-				if card.kind == "sub" {
-					s.subBead(c, k, deck, i, i == at)
-					continue
+		if !phone {
+			arrow("‹", "Previous", -1)
+		}
+		ui.Row(c).Height(24).Padding(0, 4).Radius(k.R(13)).Background(k.Ink.Alpha(0.1)).AlignItems(ui.Center).Children(func() {
+			for _, gr := range groups[win.from:win.to] {
+				edge := pagerEdge(gr.index, win, len(groups))
+				box := ui.Row(c).AlignItems(ui.Center)
+				switch edge {
+				case 1:
+					box.TransformOrigin(0.5, 0.5).Scale(0.72, 0.72).Opacity(0.7)
+				case 2:
+					box.TransformOrigin(0.5, 0.5).Scale(0.45, 0.45).Opacity(0.45)
 				}
-				i, a := i, s.crewAgent(crew, card.id)
-				on, st := i == at, s.pipTone(a.ID, InkStatus(a.Phase))
-				pw := float32(20)
-				if on {
-					pw = 30
-				}
-				// deck.css · cr-deck-lap / cr-deck-blink: the working arc turns, the waiting dot blinks.
-				turn, op := pipMotion(st, on, reduced, now)
-				if turn != 0 || op != 1 {
-					s.m15.faceDrawn.Store(true) // the face clock draws the next frame (m15_face.go)
-				}
-				if st == "offline" && !on {
-					op = 0.4 // .cr-deck-pip.agent.offline::before
-				}
-				ui.Box(c).Size(pw, 24).Key("pip-" + a.ID).Label(a.Name).OnClick(func() { s.goDeck(deck, i) }).Children(func() {
-					dx, dw := (pw-8)/2, float32(8)
-					if on {
-						dx, dw = 5, 20
-					}
-					dot := ui.Box(c).Absolute().Left(dx).Top(8).Size(dw, 8).Opacity(float32(op)).PassThrough()
-					if turn != 0 {
-						dot.TransformOrigin(0.5, 0.5).Rotate(float32(turn))
-					}
-					// POI: the pip is the avatar's state light, a square in its colour (skin_poi.go · poiLight).
-					poiLit := k.machineBar() && (st == "working" || st == "waiting" || st == "failed" || st == "done" || st == "monitoring")
-					dot.Draw(func(p *ui.Painter, d ui.Rect) {
-						switch {
-						case on:
-							p.Fill(ui.Rect{X: d.X, Y: d.Y + 6, W: d.W, H: 2}, k.Gold, 0)
-						case poiLit:
-							p.Fill(d, k.ledColor(st), 0)
-						case st == "waiting" || st == "failed":
-							p.Fill(d, k.Wait, k.RF(4))
-						case st == "done":
-							p.Fill(d, k.Seal, k.RF(4))
-						case st == "monitoring":
-							p.Stroke(d, k.Watch, k.RF(4), 1.5) // .cr-deck-pip.agent.monitoring: the watch's teal ring
-						case st == "working":
-							p.FillConicGradient(d, ui.ConicGradient{Stops: []ui.GradientStop{{Color: k.Wait, At: 0}, {Color: k.Wait, At: 1.0 / 3}, {Color: ui.Transparent, At: 1.0 / 3}, {Color: ui.Transparent, At: 1}}}, 4)
-							p.Stroke(d, k.Card, k.RF(4), 4) // inset 0 0 0 4px card (MyGo strokes inside the rect, as box-shadow inset does)
-							p.Stroke(d, k.Muted, k.RF(4), 1.5)
-						default:
-							p.Stroke(d, k.Muted, k.RF(4), 1.5)
+				box.Children(func() {
+					s.pagerPip(c, k, crew, deck, gr.owner, at, reduced, now)
+					if edge == 0 {
+						for _, i := range gr.subs {
+							s.subBead(c, k, deck, i, i == at)
 						}
-					})
+					}
 				})
 			}
 		})
-		arrow("›", "Next", 1)
-	}), w/2-(dotsW+2*24+12)/2, y)
+		if !phone {
+			arrow("›", "Next", 1)
+		}
+		if count {
+			ui.Text(c, itoa(current+1)+"/"+itoa(len(groups))).Font(Mono).FontSize(10).LineHeight(1).LetterSpacing(0.6).TextColor(k.Muted).MinWidth(34)
+		}
+	}), w/2-rowW/2, y)
+}
+
+// pagerGroup is an agent's place in the deck and its subagents' after it.
+type pagerGroup struct {
+	index, owner int
+	subs         []int
+}
+
+// pagerGroups is DeckPager's groups, and the one holding the card at.
+func pagerGroups(deck []deckCard, at int) ([]pagerGroup, int) {
+	var groups []pagerGroup
+	current := 0
+	for i, card := range deck {
+		if card.kind == "sub" {
+			if n := len(groups); n > 0 {
+				groups[n-1].subs = append(groups[n-1].subs, i)
+				if i == at {
+					current = n - 1
+				}
+			}
+			continue
+		}
+		if i == at {
+			current = len(groups)
+		}
+		groups = append(groups, pagerGroup{index: len(groups), owner: i})
+	}
+	return groups, current
+}
+
+// pagerSpan is the window of groups shown, [from, to).
+type pagerSpan struct{ from, to int }
+
+// pagerWindow is deck.ts · pagerWindow: max groups round the current one.
+func pagerWindow(count, current, most int) pagerSpan {
+	if count <= most {
+		return pagerSpan{0, count}
+	}
+	from := max(0, min(count-most, current-most/2))
+	return pagerSpan{from, from + most}
+}
+
+// pagerEdge is deck.ts · pagerEdge: 2 at a cut edge of the window, 1 next to it, 0 elsewhere.
+func pagerEdge(i int, win pagerSpan, count int) int {
+	d := 1 << 30
+	if win.from > 0 {
+		d = i - win.from
+	}
+	if win.to < count {
+		d = min(d, win.to-1-i)
+	}
+	switch d {
+	case 0:
+		return 2
+	case 1:
+		return 1
+	}
+	return 0
+}
+
+// pagerPip is one agent's pip: its state, or the ink pill when it is in front.
+func (s *Store) pagerPip(c *ui.Context, k Ink, crew []FleetAgent, deck []deckCard, i, at int, reduced bool, now float64) {
+	a := s.crewAgent(crew, deck[i].id)
+	on, st := i == at, s.pipTone(a.ID, InkStatus(a.Phase))
+	pw := float32(20)
+	if on {
+		pw = 30
+	}
+	// deck.css · cr-deck-lap / cr-deck-blink: the working arc turns, the waiting dot blinks.
+	turn, op := pipMotion(st, on, reduced, now)
+	if turn != 0 || op != 1 {
+		s.m15.faceDrawn.Store(true) // the face clock draws the next frame (m15_face.go)
+	}
+	if st == "offline" && !on {
+		op = 0.4 // .cr-deck-pip.agent.offline::before
+	}
+	ui.Box(c).Size(pw, 24).Key("pip-" + a.ID).Label(a.Name).OnClick(func() { s.goDeck(deck, i) }).Children(func() {
+		dx, dw := (pw-8)/2, float32(8)
+		if on {
+			dx, dw = 5, 20
+		}
+		dot := ui.Box(c).Absolute().Left(dx).Top(8).Size(dw, 8).Opacity(float32(op)).PassThrough()
+		if turn != 0 {
+			dot.TransformOrigin(0.5, 0.5).Rotate(float32(turn))
+		}
+		// POI: the pip is the avatar's state light, a square in its colour (skin_poi.go · poiLight).
+		poiLit := k.machineBar() && (st == "working" || st == "waiting" || st == "failed" || st == "done" || st == "monitoring")
+		dot.Draw(func(p *ui.Painter, d ui.Rect) {
+			switch {
+			case on:
+				p.Fill(d, k.Ink, k.RF(4)) // .cr-deck-pip.agent.on::before: a pill in ink, whatever its state
+			case poiLit:
+				p.Fill(d, k.ledColor(st), 0)
+			case st == "waiting" || st == "failed":
+				p.Fill(d, k.Wait, k.RF(4))
+			case st == "done":
+				p.Fill(d, k.Seal, k.RF(4))
+			case st == "monitoring":
+				p.Stroke(d, k.Watch, k.RF(4), 1.5) // .cr-deck-pip.agent.monitoring: the watch's teal ring
+			case st == "working":
+				p.FillConicGradient(d, ui.ConicGradient{Stops: []ui.GradientStop{{Color: k.Wait, At: 0}, {Color: k.Wait, At: 1.0 / 3}, {Color: ui.Transparent, At: 1.0 / 3}, {Color: ui.Transparent, At: 1}}}, 4)
+				p.Stroke(d, k.Card, k.RF(4), 4) // inset 0 0 0 4px card (MyGo strokes inside the rect, as box-shadow inset does)
+				p.Stroke(d, k.Muted, k.RF(4), 1.5)
+			default:
+				p.Stroke(d, k.Muted, k.RF(4), 1.5)
+			}
+		})
+	})
 }
 
 // prompt is the global prompt at the foot (prompt/GlobalPrompt.tsx, prompt_box.go):

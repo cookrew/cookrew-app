@@ -71,6 +71,7 @@ func (s *Store) chatBody(c *ui.Context, k Ink, a *FleetAgent, w, h float32) {
 				view = cut - strip // an artifact holds the rest (AttachPanel, under it)
 			}
 			s.settleChat(c, m, view)
+			pad := s.geo().chatPad // .ctx-transcript: 16 in, 8 on a phone (full_phone.go)
 			ui.Scroll(c).Absolute().Left(0).Top(strip).Size(w, view).TrackScroll(&m.scroll).Key("chat-scroll").
 				Draw(func(p *ui.Painter, r ui.Rect) {
 					m.mu.Lock()
@@ -82,11 +83,11 @@ func (s *Store) chatBody(c *ui.Context, k Ink, a *FleetAgent, w, h float32) {
 				// folds and buttons in it keep their clicks.
 				ui.Column(c).Width(w).Padding(0, 0, 40, 0).Selectable().Children(func() {
 					if len(before) > 0 {
-						ui.Column(c.Key("room-before")).Width(w).Padding(14, 16, 10, 16).Gap(8).Children(func() {
-							s.p4TranscriptRoomLines(c, k, a, w-32, before)
+						ui.Column(c.Key("room-before")).Width(w).Padding(14, pad, 10, pad).Gap(8).Children(func() {
+							s.p4TranscriptRoomLines(c, k, a, w-2*pad, before)
 						})
 					}
-					s.chatRows(c, k, a, m, w-32, rooms)
+					s.chatRows(c, k, a, m, w-2*pad, rooms)
 				})
 			})
 			// The rail is the transcript's own box (.cr-ckpt-rail beside .ctx-transcript):
@@ -133,9 +134,10 @@ func (s *Store) chatTurnRoom(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, 
 	}
 	ui.Column(c).Width(w).Padding(14, 0, 10, 0).Gap(8).Children(func() {
 		tPrompt, tReply, translated := s.translatedFor(a.ID, b.Ordinal)
+		g := s.geo()
 		prompt := func(words string, marked bool) {
 			ui.Row(c).Width(w).Padding(0, 4, 0, 0).Justify(ui.End).Children(func() {
-				t := ui.Text(c, words).Font(k.bodyFace()).FontSize(13.5).LineHeight(1.45).TextColor(k.Ink).Wrap().MaxWidth(w*0.62).
+				t := ui.Text(c, words).Font(k.bodyFace()).FontSize(g.promptSize).LineHeight(1.45).TextColor(k.Ink).Wrap().MaxWidth(g.chatPromptMax(w)).
 					Padding(8, 12).Background(k.GoldSoft).Radius(k.R(16), k.R(16), k.R(4), k.R(16))
 				if marked {
 					// A translated body is marked in the margin (styles.css · [data-translated]).
@@ -188,7 +190,7 @@ func (s *Store) agentLeg(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, key 
 		return
 	}
 	unfolded := s.look == LookLog || m.open[key]
-	bubbleMax := w - 4 - 30 - 8 - 92
+	bubbleMax := s.geo().chatBubbleMax(w)
 	ui.Row(c).Width(w).Padding(0, 0, 0, 4).Gap(8).AlignItems(ui.Start).Children(func() {
 		k.facePlate(c, 30, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			Avatar(c, FaceOf(a.ID, a.Harness, "idle", a.Orch, "mini"), 22)
@@ -218,10 +220,10 @@ func (s *Store) agentLeg(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, key 
 			}
 			if fold.Answer != "" && translated {
 				ui.Box(c).Padding(0, 0, 0, 8).BorderWidth(0, 0, 0, 2).BorderColor(k.SealText).Children(func() {
-					Markdown(c, k, fold.Answer, bubbleMax-34)
+					s.chatMarkdown(c, k, fold.Answer, bubbleMax-34)
 				})
 			} else if fold.Answer != "" {
-				Markdown(c, k, fold.Answer, bubbleMax-24)
+				s.chatMarkdown(c, k, fold.Answer, bubbleMax-24)
 			}
 			if len(fold.After) > 0 {
 				ui.Text(c, "▸ "+ChatFoldLabel(countKind(fold.After, "thought"), countKind(fold.After, "tool"))).Font(Mono).FontSize(11).LetterSpacing(0.22).TextColor(k.Muted)
@@ -284,9 +286,14 @@ func (s *Store) chatStatus(c *ui.Context, k Ink, a *FleetAgent, act *Activity, p
 	}
 	ui.Row(c).Absolute().Left(left).Top(y).Size(sw, 31.5).Padding(0, 12).Gap(8).AlignItems(ui.Center).Background(k.Card).Children(func() {
 		ui.Box(c).Size(8, 8).Radius(k.R(4)).Background(dot).Opacity(0.55)
-		ui.Text(c, text).Font(Sans).FontSize(12.5).TextColor(k.Ink).NoWrap()
+		// A phone sets the line in the transcript's mono, the tool taking what is left (full_phone.go).
+		face, toolMax := Sans, sw*0.5
+		if s.geo().phone {
+			face, toolMax = Mono, sw-24-16
+		}
+		ui.Text(c, text).Font(face).FontSize(12.5).TextColor(k.Ink).NoWrap()
 		if tool != "" {
-			ui.Text(c, tool).Font(Mono).FontSize(11).TextColor(k.Muted).SingleLine().MaxWidth(sw * 0.5)
+			ui.Text(c, tool).Font(Mono).FontSize(11).TextColor(k.Muted).SingleLine().MaxWidth(toolMax).Shrink(1).MinWidth(0)
 		}
 		if phase == "waiting" {
 			ui.Box(c).Grow(1) // transcript-paper.css · .chat-status button: margin-left auto
