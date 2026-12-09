@@ -20,6 +20,9 @@ func (s *Store) View(c *ui.Context) {
 // viewSized is View in a box of its own size: the window's, or a guest
 // machine's place under this window's title line (p6_machine_guest.go).
 func (s *Store) viewSized(c *ui.Context, ww, wh float32) {
+	if agentsDockOn && (s.stop == StopDevices || s.stop == StopWorkspaces) {
+		s.stop = StopAgents // the app opens on the crew; the dock is the way to the rest (agents_dock.go)
+	}
 	s.dv.newPass()    // the devices stop's faces, listed again as this pass draws them (devices_hands.go)
 	s.ak.newPass()    // and the workspaces' and the crew's (agent_keys.go)
 	s.p7RoomPass()    // a room no part drew last frame is let go
@@ -224,14 +227,30 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 			// re-lay the crew under a press in flight.
 			rail := s.railLayoutAt(w)
 			lw := s.roleRailW(w - rail.reserve)
+			strip := 0.0
+			if agentsDockOn {
+				// The dock has the left (agents_dock.go); the roles go to a line over the crew (role_strip.go).
+				lw = s.dockReserve(w)
+				if _, ok := s.roleBook(); ok && !p6Narrow(w) {
+					strip = roleStripH
+				}
+			}
 			s.m15Under(c, k, w, h)
-			s.crewLeft = lw
+			s.crewLeft, s.crewTop = lw, strip
 			s.m15Page(c, StopAgents, w, h, func() { s.stopAgents(c, k, w-rail.reserve, h) })
-			s.crewLeft = 0
+			s.crewLeft, s.crewTop = 0, 0
 			s.roles.crew = [4]float32{float32(lw), float32(s.headH()), float32(w - rail.reserve), float32(s.headH()) + float32(h)}
-			if lw > 0 {
+			switch {
+			case agentsDockOn:
+				if strip > 0 {
+					s.roleStrip(c, k, lw, w-rail.reserve)
+				} else {
+					steadyGap(c)
+				}
+				s.agentsDockView(c, k, w-rail.reserve, h)
+			case lw > 0:
 				s.roleRail(c, k, lw, h)
-			} else {
+			default:
 				steadyGap(c)
 			}
 			s.railView(c, k, rail, w, h)
