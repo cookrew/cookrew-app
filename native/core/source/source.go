@@ -38,6 +38,8 @@ const (
 	FleetChanged Kind = "fleet"
 	// ActivityChanged carries one terminal's TerminalActivity (shared/turn.ts).
 	ActivityChanged Kind = "activity"
+	// CableSignalChanged carries one CableSignal: an agent asked another, or answered (shared/cable-signal.ts).
+	CableSignalChanged Kind = "cable-signal"
 	// FirstRunChanged carries the first run's {stage, task} (first-run:changed).
 	FirstRunChanged Kind = "first-run"
 	// RouteChanged carries the whole RouteState (route).
@@ -121,6 +123,8 @@ func (o *Owner) Dispatch(channel string, args []any) {
 		kind = FleetChanged
 	case "terminal:activity":
 		kind = ActivityChanged
+	case "cable:signal":
+		kind = CableSignalChanged
 	case "first-run:changed":
 		kind = FirstRunChanged
 	case "route":
@@ -473,6 +477,8 @@ func (r *Remote) Follow(ctx context.Context, fn func(Change)) {
 					fn(Change{Kind: WorkspacesChanged, Payload: r.streamList(e.Data, seat)})
 				case "activity":
 					fn(Change{Kind: ActivityChanged, Payload: e.Data})
+				case "signal":
+					fn(Change{Kind: CableSignalChanged, Payload: e.Data})
 				case "route":
 					fn(Change{Kind: RouteChanged, Payload: e.Data})
 				case "card-route":

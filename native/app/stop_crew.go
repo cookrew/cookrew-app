@@ -58,28 +58,44 @@ func (s *Store) stopAgents(c *ui.Context, k Ink, w, h float64) {
 	// A phone (ZoomView.tsx · narrow): the crew's width fills the screen, its
 	// words are drawn at their size on screen (p6_crew_phone.go).
 	narrow := p6Narrow(w)
+	// The live agents stand as slips over the crew; the crew keeps the resting and the
+	// offline, the most recently rested first, and no ties are drawn (crew_slips.go).
+	slipH := 0.0
 	ties := s.tiesOf(ws)
+	if s.slipsOn() {
+		live, rest := s.slipSplit(ws)
+		slipH = s.crewSlipsDraw(c, k, ws, live, w, h)
+		ws, ties = rest, nil
+		if len(ws.Agents) == 0 {
+			return
+		}
+	}
 	crew := zoom.CrewOf(agentsOf(ws), narrow, s.crewCols, ties)
-	// The crew as the hand arranged it, on the machine (crew_slots.go, zoom/slots.go).
-	crew.At = zoom.WithSlots(zoom.AgentIDs(agentsOf(ws)), crew.At, s.crewSlotsOf(ws))
+	if !s.slipsOn() {
+		// The crew as the hand arranged it, on the machine (crew_slots.go, zoom/slots.go).
+		crew.At = zoom.WithSlots(zoom.AgentIDs(agentsOf(ws)), crew.At, s.crewSlotsOf(ws))
+	}
 	s.crewDragFrame()
 	defer s.crewDragDone(ws)
 	s.roleFacesFrame()
 	// Beside the roles rail (view.go, role_rail.go) the crew fits what is right of it;
 	// everything else on the stop (the outside press, the light, an open card) keeps the whole w.
-	rest := fitCam(crew.Box, w-s.crewLeft, h-s.crewTop)
+	top := s.crewTop + slipH
+	rest := fitCam(crew.Box, w-s.crewLeft, h-top)
 	rest.Ox += s.crewLeft
-	rest.Oy += s.crewTop
+	rest.Oy += top
 	if narrow {
-		pc := zoom.P6PhoneCrew(crew, w, h-s.crewTop, 0)
-		rest = cam{pc.S, pc.Ox, pc.Oy + s.crewTop}
+		pc := zoom.P6PhoneCrew(crew, w, h-top, 0)
+		rest = cam{pc.S, pc.Ox, pc.Oy + top}
 	}
 	K := s.m15Cam(StopAgents, rest)
 	ground(c, k, K, crew.Box, 0.55)
 	// The crew's ties as light, under the faces (⋯ → Agent light; crew_light.go).
 	fold, tieIn := s.crewFold(crew.At, ties)
-	s.crewLight(c, k, K, w, h, crew.At, ties, fold, tieIn)
-	top := 0.0
+	if !s.slipsOn() {
+		s.crewLight(c, k, K, w, h, crew.At, ties, fold, tieIn)
+	}
+	top = 0.0
 	for _, p := range crew.At {
 		top = math.Min(top, p.Y)
 	}
@@ -157,7 +173,11 @@ func (s *Store) stopAgents(c *ui.Context, k Ink, w, h float64) {
 			// The release of a drag is not a press on the face (use-zoom-motion.ts · swallow).
 			// With GIVE TO… on, the face tapped takes the role instead (role_rail.go).
 			if !s.crewClickIsDrag(a.ID) && !s.roleFaceClick(a.ID, a.Name) {
-				s.focusAgent(a.ID)
+				if s.slipsOn() {
+					s.slipFacePress(a.ID) // it comes up as an open slip; a second press, its full view
+				} else {
+					s.focusAgent(a.ID)
+				}
 			}
 		})
 		if inRow {
