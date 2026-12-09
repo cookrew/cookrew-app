@@ -178,8 +178,12 @@ function pruneApp(to, arch) {
   if (arch && fs.existsSync(built) && !machArchs(built).includes(MACH_ARCH[arch])) fs.rmSync(path.join(pty, 'build'), { recursive: true, force: true })
   const prebuilds = path.join(pty, 'prebuilds')
   if (!fs.existsSync(prebuilds)) return
+  // Only this bundle's own arch: macOS 27 tells people an app holding an Intel-only
+  // executable "will not work with a future release of macOS" (Rosetta's end), and
+  // from 0.8.27 the Apple silicon bundle carried node-pty's darwin-x64 spawn-helper.
+  const own = arch ? `darwin-${arch}` : null
   for (const dir of fs.readdirSync(prebuilds)) {
-    if (!dir.startsWith('darwin-')) fs.rmSync(path.join(prebuilds, dir), { recursive: true, force: true })
+    if (!dir.startsWith('darwin-') || (own && dir !== own)) fs.rmSync(path.join(prebuilds, dir), { recursive: true, force: true })
     // node-pty's npm package ships spawn-helper without its execute bit: every pty
     // would fail with "posix_spawnp failed" on the Intel bundle, which runs the prebuild.
     else if (fs.existsSync(path.join(prebuilds, dir, 'spawn-helper'))) fs.chmodSync(path.join(prebuilds, dir, 'spawn-helper'), 0o755)

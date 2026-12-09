@@ -139,12 +139,15 @@ type Link struct {
 }
 
 // RunLink carries a finished handshake's session until it ends or Close.
-func RunLink(k Carrier, started *Started, onClose func(why string)) *Link {
+// onStream, when set, is handed every stream the far end opens (nil refuses
+// them all, as before).
+func RunLink(k Carrier, started *Started, onClose func(why string), onStream func(*Stream)) *Link {
 	ctx, cancel := context.WithCancel(context.Background())
 	l := &Link{k: k, ctx: ctx, cancel: cancel, wake: make(chan struct{}, 1)}
 	l.Conn = NewConn(ConnOptions{
 		Session:   started.Session,
 		Initiator: true,
+		OnStream:  onStream,
 		Send: func(wire []byte, seq uint64, urgent bool) {
 			l.mu.Lock()
 			if len(l.outgoing) == 0 {
