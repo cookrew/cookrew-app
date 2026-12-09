@@ -64,10 +64,11 @@ type castView struct {
 	// Mac enforces this too (card-control.ts) — this only keeps the phone honest.
 	controlSeen   bool
 	controlHeld   bool
+	controlUntil  float64 // epoch ms the grant lapses (card-control.ts · until); 0 = none
 	controlHolder string
-	frameAt       float64 // when the last frame was painted, ms
-	kbd        p3Keyboard   // the phone's keyboard on the page (p3_keyboard.go)
-	copied     string       // what the page copied, for this Mac's clipboard (cast_edit.go)
+	frameAt       float64    // when the last frame was painted, ms
+	kbd           p3Keyboard // the phone's keyboard on the page (p3_keyboard.go)
+	copied        string     // what the page copied, for this Mac's clipboard (cast_edit.go)
 	// overlay draws over the frame where it stands in the page box (the agents'
 	// cursors, agent_cursors.go); set by the store that opened the cast.
 	overlay func(c *ui.Context, fx, fy, fw, fh float32)
@@ -295,6 +296,7 @@ func (v *castView) take(m map[string]any, img ui.ImageSource, iw, ih float32) {
 		v.controlSeen = true
 		v.controlHeld, _ = m["youHold"].(bool)
 		v.controlHolder, _ = m["holder"].(string)
+		v.controlUntil, _ = m["until"].(float64)
 	}
 	if m["t"] == "frame" && img != nil {
 		v.frameAt = nowMs()
@@ -323,15 +325,50 @@ func (v *castView) canDrive() bool {
 	// A protected card (the Mac sent a t:"control") is view-only until this
 	// device holds control. The Mac enforces this regardless; this keeps the
 	// phone from sending input it would only have dropped.
-	if v.controlSeen && !v.controlHeld {
+	if v.controlSeen && !v.holdsControl() {
 		return false
 	}
 	return v.open && v.frame != nil && v.hasRev && !v.agentHeld && !v.moving && v.frameRev == v.revision
 }
 
+// holdsControl is whether this device holds a LIVE grant: held and not past its
+// lease. The client-side lapse keeps the view-only state prompt on expiry even
+// before the Mac says so (the Mac drops any late input regardless).
+func (v *castView) holdsControl() bool {
+	return v.controlHeld && (v.controlUntil == 0 || nowMs() < v.controlUntil)
+}
+
 // viewOnly is whether a protected card is showing without this device's control
 // (the UI offers Take control; browser_layer.go). False for ordinary cards.
-func (v *castView) viewOnly() bool { return v.controlSeen && !v.controlHeld }
+func (v *castView) viewOnly() bool { return v.controlSeen && !v.holdsControl() }
+
+// controlBar shows who controls a desktop-session-only card and offers Take
+// control (or Stop while this device holds it). It is a SIBLING of the page, not
+// under the page's input handler, so the button receives the click. Nothing is
+// drawn for an ordinary card.
+func (v *castView) controlBar(c *ui.Context, k Ink, w, h float32) {
+	if !v.controlSeen {
+		return
+	}
+	holds := v.holdsControl()
+	msg := "View only — being signed in to on the desktop"
+	if holds {
+		msg = "You’re controlling this card"
+	} else if v.controlHolder != "" {
+		msg = v.controlHolder + " is controlling"
+	}
+	btnLabel, act := "Take control", v.takeControl
+	if holds {
+		btnLabel, act = "Stop", v.stopControl
+	}
+	ui.Row(c).Absolute().Left(0).Right(0).Bottom(0).Height(34).Padding(0, 10).Gap(8).AlignItems(ui.Center).Background(k.Paper2).ZIndex(6).Children(func() {
+		ui.Text(c, msg).Font(Mono).FontSize(10).TextColor(k.InkSoft).SingleLine()
+		ui.Box(c).Height(22).MinWidth(70).Padding(0, 10).Radius(k.R(6)).Background(k.GoldSoft).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).
+			Key("cast-control").Label(btnLabel).OnClick(act).Children(func() {
+			ui.Text(c, btnLabel).Font(Mono).FontSize(9).TextColor(k.Ink).NoWrap()
+		})
+	})
+}
 
 // takeControl / stopControl ask the Mac to grant or end this device's control of
 // a desktop-session-only card (card-control.ts). The grant is keyed on this
@@ -346,6 +383,15 @@ func (v *castView) stopControl() {
 	if v.open {
 		v.line.Send(map[string]any{"t": "stop-control"})
 	}
+	// Drop control and any in-progress gesture AT ONCE, so nothing already begun
+	// keeps applying after release: no trailing move or press leaves the phone,
+	// and the card is view-only immediately (the Mac also stops honouring it).
+	v.controlHeld = false
+	v.controlUntil = 0
+	v.buttons = 0
+	v.touch = touchGesture{}
+	v.fingerDown = false
+	v.fingered = false
 }
 
 // send binds input to the viewport's revision, and a pointer's to the frame it
@@ -454,110 +500,113 @@ func (v *castView) pageView(c *ui.Context, k Ink, label string, w, h float32) {
 	// surface has no touchscreen contacts. The paired touch path is used
 	// by touchscreen surfaces, including tests with touch preferences.
 	macPointer := runtime.GOOS == "darwin" && c.Preferences().AnyPointer != ui.PointerCoarse
-	page := ui.Box(c).Size(w, h).Background(p6PhosBg).Clip().Focusable().Label(label).Children(func() {
-		if pic != nil {
-			// The page as a rounded sheet in its letterbox (.browser-frame-img).
-			fx, fy, fw, fh := float32(0), float32(0), w, h
-			if dw > 0 && dh > 0 {
-				sc := min(w/dw, h/dh)
-				fw, fh = dw*sc, dh*sc
-				fx, fy = (w-fw)/2, (h-fh)/2
-			}
-			At(ui.Image(c, pic).Size(fw, fh).Fit(ui.Contain).Radius(k.R(10)).Clip(), float64(fx), float64(fy))
-			// Who is acting on the page, over it (every host of a cast draws this one).
-			if v.overlay != nil {
-				v.overlay(c, fx, fy, fw, fh)
-			}
-		} else {
-			// No picture yet: the browser's mark and what the line is doing (.browser-frame-loading).
-			ui.Column(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).AlignItems(ui.Center).Justify(ui.Center).Gap(8).Children(func() {
-				ui.Box(c).Size(28, 28).Opacity(0.7).Children(func() {
-					At(k.CrGlyph(c, "browser", k.Muted, 14), 0, 5)
-				})
-				ui.Text(c, Caps(p6StatusText[state])).Font(Mono).FontSize(10).LetterSpacing(1).TextColor(k.InkSoft).NoWrap()
-			})
-		}
-		// The live dot keeps the corner to itself (.browser-frame-live).
-		if state == "live" && v.device == nil {
-			ui.Box(c).Absolute().Top(8).Right(8).Size(9, 9).Radius(k.R(4.5)).Background(p6LiveDot).ZIndex(2)
-		}
-	}).HandleInput(func(ev ui.InputEvent) bool {
-		if !macPointer && v.fingerInput(ev) {
-			return true // a finger is a touch on the page (touches below), not a mouse or a wheel
-		}
-		switch ev.Kind {
-		case ui.InputPointerDown, ui.InputPointerUp:
-			x, y := toPage(ev.X, ev.Y)
-			t := "down"
-			if ev.Kind == ui.InputPointerUp {
-				t = "up"
-				v.buttons = 0
+	ui.Box(c).Size(w, h).Children(func() {
+		page := ui.Box(c).Size(w, h).Background(p6PhosBg).Clip().Focusable().Label(label).Children(func() {
+			if pic != nil {
+				// The page as a rounded sheet in its letterbox (.browser-frame-img).
+				fx, fy, fw, fh := float32(0), float32(0), w, h
+				if dw > 0 && dh > 0 {
+					sc := min(w/dw, h/dh)
+					fw, fh = dw*sc, dh*sc
+					fx, fy = (w-fw)/2, (h-fh)/2
+				}
+				At(ui.Image(c, pic).Size(fw, fh).Fit(ui.Contain).Radius(k.R(10)).Clip(), float64(fx), float64(fy))
+				// Who is acting on the page, over it (every host of a cast draws this one).
+				if v.overlay != nil {
+					v.overlay(c, fx, fy, fw, fh)
+				}
 			} else {
-				v.buttons = 1 << ev.Button
+				// No picture yet: the browser's mark and what the line is doing (.browser-frame-loading).
+				ui.Column(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).AlignItems(ui.Center).Justify(ui.Center).Gap(8).Children(func() {
+					ui.Box(c).Size(28, 28).Opacity(0.7).Children(func() {
+						At(k.CrGlyph(c, "browser", k.Muted, 14), 0, 5)
+					})
+					ui.Text(c, Caps(p6StatusText[state])).Font(Mono).FontSize(10).LetterSpacing(1).TextColor(k.InkSoft).NoWrap()
+				})
 			}
-			msg := map[string]any{"t": t, "x": x, "y": y}
-			if ev.Clicks > 1 {
-				msg["count"] = ev.Clicks
+			// The live dot keeps the corner to itself (.browser-frame-live).
+			if state == "live" && v.device == nil {
+				ui.Box(c).Absolute().Top(8).Right(8).Size(9, 9).Radius(k.R(4.5)).Background(p6LiveDot).ZIndex(2)
 			}
-			if ev.Button == 1 {
-				msg["button"] = "right"
-			} else if ev.Button == 2 {
-				msg["button"] = "middle"
+		}).HandleInput(func(ev ui.InputEvent) bool {
+			if !macPointer && v.fingerInput(ev) {
+				return true // a finger is a touch on the page (touches below), not a mouse or a wheel
 			}
-			if m := mods(ev.Mods); m != 0 {
-				msg["mods"] = m
-			}
-			v.send(msg, true)
-			return true
-		case ui.InputPointerMove:
-			x, y := toPage(ev.X, ev.Y)
-			msg := map[string]any{"t": "move", "x": x, "y": y}
-			if held := v.buttons & 7; held > 0 {
-				msg["buttons"] = held
-			}
-			v.send(msg, true)
-			return true
-		case ui.InputScroll:
-			x, y := toPage(ev.X, ev.Y)
-			msg := map[string]any{"t": "wheel", "x": x, "y": y, "dy": ev.DY}
-			if ev.DX != 0 {
-				msg["dx"] = ev.DX
-			}
-			v.send(msg, true)
-			return true
-		case ui.InputCommand:
-			return v.editCommand(c, ev.Text) // the Edit menu's ⌘C, ⌘A, ⌘V… (cast_edit.go)
-		case ui.InputText:
-			if ev.Text != "" {
-				t := ev.Text
-				if len(t) > 4096 {
-					t = t[:4096]
+			switch ev.Kind {
+			case ui.InputPointerDown, ui.InputPointerUp:
+				x, y := toPage(ev.X, ev.Y)
+				t := "down"
+				if ev.Kind == ui.InputPointerUp {
+					t = "up"
+					v.buttons = 0
+				} else {
+					v.buttons = 1 << ev.Button
 				}
-				v.send(map[string]any{"t": "text", "text": t}, false)
-			}
-			return true
-		case ui.InputKeyDown:
-			name, ok := castKeys[ev.Key]
-			m := mods(ev.Mods)
-			if !ok {
-				if ev.Key >= ui.KeyA && ev.Key <= ui.KeyZ && m&(2|4) != 0 {
-					l := string(rune('a' + (ev.Key - ui.KeyA)))
-					name, ok = [2]string{l, "Key" + string(rune('A'+(ev.Key-ui.KeyA)))}, true
+				msg := map[string]any{"t": t, "x": x, "y": y}
+				if ev.Clicks > 1 {
+					msg["count"] = ev.Clicks
 				}
+				if ev.Button == 1 {
+					msg["button"] = "right"
+				} else if ev.Button == 2 {
+					msg["button"] = "middle"
+				}
+				if m := mods(ev.Mods); m != 0 {
+					msg["mods"] = m
+				}
+				v.send(msg, true)
+				return true
+			case ui.InputPointerMove:
+				x, y := toPage(ev.X, ev.Y)
+				msg := map[string]any{"t": "move", "x": x, "y": y}
+				if held := v.buttons & 7; held > 0 {
+					msg["buttons"] = held
+				}
+				v.send(msg, true)
+				return true
+			case ui.InputScroll:
+				x, y := toPage(ev.X, ev.Y)
+				msg := map[string]any{"t": "wheel", "x": x, "y": y, "dy": ev.DY}
+				if ev.DX != 0 {
+					msg["dx"] = ev.DX
+				}
+				v.send(msg, true)
+				return true
+			case ui.InputCommand:
+				return v.editCommand(c, ev.Text) // the Edit menu's ⌘C, ⌘A, ⌘V… (cast_edit.go)
+			case ui.InputText:
+				if ev.Text != "" {
+					t := ev.Text
+					if len(t) > 4096 {
+						t = t[:4096]
+					}
+					v.send(map[string]any{"t": "text", "text": t}, false)
+				}
+				return true
+			case ui.InputKeyDown:
+				name, ok := castKeys[ev.Key]
+				m := mods(ev.Mods)
+				if !ok {
+					if ev.Key >= ui.KeyA && ev.Key <= ui.KeyZ && m&(2|4) != 0 {
+						l := string(rune('a' + (ev.Key - ui.KeyA)))
+						name, ok = [2]string{l, "Key" + string(rune('A'+(ev.Key-ui.KeyA)))}, true
+					}
+				}
+				if !ok {
+					return false
+				}
+				msg := map[string]any{"t": "key", "key": name[0], "code": name[1]}
+				if m != 0 {
+					msg["mods"] = m
+				}
+				v.send(msg, false)
+				return true
 			}
-			if !ok {
-				return false
-			}
-			msg := map[string]any{"t": "key", "key": name[0], "code": name[1]}
-			if m != 0 {
-				msg["mods"] = m
-			}
-			v.send(msg, false)
-			return true
-		}
-		return false
+			return false
+		})
+		v.touches(page.Touches(), toPage)
+		v.controlBar(c, k, w, h)
 	})
-	v.touches(page.Touches(), toPage)
 }
 
 // The frame's own surface (styles.css · .browser-frame: var(--phos-bg)) and
