@@ -72,6 +72,7 @@ func (s *Store) viewSized(c *ui.Context, ww, wh float32) {
 	// The devices stop's keys come last: a sheet, the wall or a menu built above takes its own first (devices_hands.go).
 	s.dvKeys(c)
 	s.akKeys(c)
+	s.phoneBack(c)
 	s.pressPassDone()
 }
 
@@ -395,4 +396,29 @@ func innerSize(c *ui.Context) (w, h float32) {
 	w, h = c.Size()
 	top, right, bottom, left := c.SafeArea()
 	return max(0, w-left-right), max(0, h-top-bottom)
+}
+
+// phoneBack is a phone's system Back (owner 12-09, S24: Back left the app from an agent's full
+// view): it steps out a level, as the header's ‹ and the dock's way back do: an artifact or an
+// agent in full first, then the card that is up, then the stop above. At the Devices stop with
+// nothing open it is not taken, and the system has it. Registered last, so a sheet, a menu or a
+// field that takes Escape or Back has it first.
+func (s *Store) phoneBack(c *ui.Context) {
+	if !phoneOS {
+		return
+	}
+	var back func()
+	switch {
+	case s.item != "":
+		back = func() { s.openItem("") }
+	case s.full != "":
+		back = func() { s.openFull("") }
+	case s.card != "":
+		back = func() { s.card = "" }
+	case s.stop != StopDevices:
+		back = s.zoomOut
+	}
+	if back != nil && c.Shortcut(0, ui.KeyBack) {
+		back()
+	}
 }
