@@ -387,6 +387,10 @@ func (s *Store) slipHead(c *ui.Context, k Ink, a FleetAgent, word string, col ui
 		if ago := slipAgo(s.slipSince(a)); ago != "" {
 			ui.Text(c, ago).Font(Mono).FontSize(11).TextColor(k.Muted).NoWrap()
 		}
+		if s.slips.open == a.ID {
+			// The card's ✓ and – (owner 12-05: read, later), as the bar's card has them.
+			ui.Row(c).Gap(m17ButtonGap).Children(func() { s.m17HitlButtons(c, k, m17LocalReason(a), m17WaitX) })
+		}
 	})
 }
 
@@ -505,7 +509,10 @@ func (s *Store) slipLines(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent
 			ui.Text(c, turn.Latest.Text).Font(Mono).FontSize(12).TextColor(k.InkSoft).SingleLine()
 		}
 	case "waiting":
-		if turn.Latest != nil {
+		if v := s.m17BarWait(a); v != nil && v.choice != nil {
+			ui.Text(c, strings.Join(strings.Fields(v.choice.Question), " ")+fmt.Sprintf("  · %d choices", len(v.choice.Options))).
+				FontSize(13.5).FontWeight(600).TextColor(k.Wait).MaxLines(2)
+		} else if turn.Latest != nil {
 			ui.Text(c, turn.Latest.Text).FontSize(13.5).TextColor(k.Wait).MaxLines(2)
 		}
 	default:
@@ -565,7 +572,9 @@ func (s *Store) slipOpenBody(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAg
 				body = func() { ui.Text(c, line).Font(Mono).FontSize(12).TextColor(k.InkSoft).SingleLine() }
 			}
 		case "waiting":
-			if turn.Latest != nil {
+			if v := s.m17BarWait(a); v != nil && v.choice != nil {
+				body = func() { s.slipWaitMenu(c, k, a, v, bubbleW-22) }
+			} else if turn.Latest != nil {
 				q := turn.Latest.Text
 				body = func() { ui.Text(c, q).FontSize(13.5).FontWeight(600).TextColor(k.Wait).Wrap() }
 			}
@@ -600,6 +609,44 @@ func (s *Store) slipOpenBody(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAg
 	wide := float64(min(room-12, 620))
 	ui.Box(c).Size(f32(wide), 30).Margin(8, 0, 4, 0).Children(func() {
 		s.replyBox(c, k, a, func(v float64) float32 { return float32(v) }, wide, 0, 0)
+	})
+	ui.Box(c).Padding(2, 0).Label("full view").OnClick(func() { s.openFull(a.ID) }).Children(func() {
+		ui.Text(c, Caps("full view ↗")).Font(Mono).FontSize(9).LetterSpacing(0.54).TextColor(k.Muted).NoWrap()
+	})
+}
+
+// slipWaitMenu is what a waiting agent asks, as its card shows it (m17_bar.go · waitCardLook): the
+// question, the steps of a several-question menu, and its rows, a press on one answering.
+func (s *Store) slipWaitMenu(c *ui.Context, k Ink, a FleetAgent, v *waitView, w float32) {
+	ch := v.choice
+	ui.Column(c).Width(w).Gap(6).Children(func() {
+		p4Lines(c, ch.Question, ui.Span{Font: k.face(), Size: 13.5, Weight: 600, Color: k.Ink}, w, 13.5*1.3, 0)
+		if ch.Steps != nil {
+			step := func(glyph, label string, dir int) {
+				ui.Text(c, glyph).Font(Mono).FontSize(12).TextColor(k.Ink).Padding(0, 6).Label(label).OnClick(func() {
+					s.answerMenu(a.ID, ch, map[string]any{"kind": "step", "dir": dir}, nil)
+					delete(s.pr.answers, a.ID)
+				})
+			}
+			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+				step("‹", "Previous question", -1)
+				ui.Text(c, itoa(ch.Steps.Done)+" of "+itoa(ch.Steps.Total)+" answered").Font(Mono).FontSize(10).TextColor(k.InkSoft)
+				step("›", "Next question", 1)
+			})
+		}
+		ui.Column(c).Width(w).Gap(5).Children(func() {
+			for i := range ch.Options {
+				r := waitRowLook(c, k, func(v float64) float32 { return float32(v) }, v, i, true)
+				if v.sent != noneSent {
+					continue
+				}
+				index := i
+				r.OnClick(func() { s.tapRow(a.ID, index) })
+			}
+		})
+		if s.pr.failed != "" {
+			ui.Text(c, s.pr.failed).Font(Mono).FontSize(10).TextColor(k.Wait).Wrap()
+		}
 	})
 }
 

@@ -161,8 +161,7 @@ func TestSlipsShot(t *testing.T) {
 	s, tt, cancel := slipsStore(t)
 	defer cancel()
 	save(tt, "1-closed.png")
-	live, _ := liveAndResting(t, s)
-	tt.ClickAt(centre(findFace(t, tt, live.Name)))
+	s.slipFacePress(plannerID(t, s))
 	settle(tt)
 	save(tt, "2-open.png")
 	s.slipClose()
@@ -204,5 +203,38 @@ func TestSlipCarriesTheWholeRound(t *testing.T) {
 	s.slipHeardActivity(Activity{TerminalID: "x", Phase: "thinking", Prompt: ptr("next thing")})
 	if h := s.slips.heard["x"]; len(h.prompts) != 1 || h.prompts[0].text != "next thing" {
 		t.Fatalf("after a read the round starts again: %+v", h.prompts)
+	}
+}
+
+// plannerID is the fixture's Planner, who waits on a menu.
+func plannerID(t *testing.T, s *Store) string {
+	t.Helper()
+	for _, a := range s.openWorkspace().Agents {
+		if a.Name == "Planner" {
+			return a.ID
+		}
+	}
+	t.Fatal("no Planner")
+	return ""
+}
+
+// An agent waiting on a menu: its slip says the question, and opened it carries the card's rows,
+// a press on one answering (owner 12-09: the slip said only "Needs your input").
+func TestSlipCarriesTheWaitMenu(t *testing.T) {
+	s, tt, cancel := slipsStore(t)
+	defer cancel()
+	if !tt.HasText("Allow this edit to CHANGELOG.md?  · 3 choices") {
+		t.Fatalf("the closed slip does not say the question: %q", tt.Texts())
+	}
+	s.slipFacePress(plannerID(t, s))
+	settle(tt)
+	rows := 0
+	for _, x := range tt.Texts() {
+		if len(x) > 3 && x[0] >= '1' && x[0] <= '9' && x[1] == ':' {
+			rows++
+		}
+	}
+	if rows < 2 {
+		t.Fatalf("the open slip has no rows: %q", tt.Texts())
 	}
 }
