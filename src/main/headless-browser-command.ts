@@ -240,8 +240,11 @@ export class HeadlessBrowserCommandEngine {
       }
       if (sub === 'click' || sub === 'fill' || (sub === 'type' && params.length > 1)) {
         await this.signalAt(instance, node.id, terminalId, sub, params[0])
-      } else if (sub === 'navigate') {
-        this.deps.onUse?.({ agent: terminalId, card: node.id, use: 'browser', verb: 'navigate', point: null, viewport: null, at: (this.deps.now ?? Date.now)() })
+      } else {
+        // EVERY command on a card is the agent operating it, reads included (owner 12-09): the
+        // desktop shows the artifact being worked as a picture while its commands come
+        // (rail_pip.go), and what it is doing is the command's own name.
+        this.deps.onUse?.({ agent: terminalId, card: node.id, use: 'browser', verb: sub, point: null, viewport: null, at: (this.deps.now ?? Date.now)() })
       }
       return await this.onPage(sub, params, instance, browserName)
     } finally {

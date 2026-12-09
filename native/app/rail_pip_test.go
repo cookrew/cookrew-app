@@ -62,10 +62,11 @@ func TestAPictureLeavesWhenItsAgentRestsOrWaits(t *testing.T) {
 	if len(s.railPip.items) != 0 {
 		t.Fatalf("the flown picture stayed: %+v", s.railPip.items)
 	}
-	railPipAct(s, "pike", "b2", now)
-	s.railPipUpdate(now.Add(time.Second))
+	later := now.Add(railPipLiveFor + 2*time.Second)
+	railPipAct(s, "pike", "b2", later)
+	s.railPipUpdate(later.Add(time.Second))
 	s.Activity["pike"] = Activity{Phase: "waiting"}
-	s.railPipUpdate(now.Add(2 * time.Second))
+	s.railPipUpdate(later.Add(2 * time.Second))
 	if len(s.railPip.items) != 1 || !s.railPip.items[0].needs || s.railPip.items[0].landAt.IsZero() {
 		t.Fatalf("a waiting agent's picture: %+v", s.railPip.items)
 	}

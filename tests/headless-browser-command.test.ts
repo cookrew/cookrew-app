@@ -252,3 +252,33 @@ describe('the element a cursor names', () => {
     expect(src).toContain("getAttribute('data-use-label')")
   })
 })
+
+// Owner 12-09: the artifact being operated is decided by the commands the agent runs on it,
+// reads included (the desktop shows it as a picture while its commands come).
+describe('every command on a card is the agent operating it', () => {
+  it('a read, a scroll and an evaluate each go on the use bus, with the command as its verb', async () => {
+    const bus: { verb: string; card: string; point: unknown }[] = []
+    const s = new WorkspaceStore(path.join(mkdtempSync(path.join(tmpdir(), 'cookrew-browser-verbs-')), 'data'))
+    s.addNode(terminal())
+    s.addNode(browser())
+    const inst = {
+      evaluate: vi.fn(() => Promise.resolve('text')),
+      navigate: vi.fn(() => Promise.resolve()),
+      beginAgentViewportActivity: vi.fn(() => Promise.resolve(vi.fn())),
+      pageInfo: vi.fn(() => Promise.resolve({ url: 'https://example.test', title: '', viewport: '720x560' }))
+    } as unknown as HeadlessInstance
+    const e = new HeadlessBrowserCommandEngine({
+      store: s,
+      manager: { syncNode: vi.fn(() => Promise.resolve(inst)) } as unknown as HeadlessBrowserManager,
+      addNode: (node) => s.addNode(node),
+      updateNode: (id, patch) => s.updateNode(id, patch),
+      connectNodes: (a, b) => void s.connectAcross(a, b),
+      onUse: (signal) => void bus.push({ verb: signal.verb, card: signal.card, point: signal.point })
+    })
+    await e.run(['snapshot', 'Shared'], terminal().id)
+    await e.run(['scroll', 'Shared', 'down', '200'], terminal().id)
+    await e.run(['evaluate', 'Shared', 'document.title'], terminal().id)
+    expect(bus.map((b) => b.verb)).toEqual(['snapshot', 'scroll', 'evaluate'])
+    expect(bus.every((b) => b.card === 'browser-1' && b.point === null)).toBe(true)
+  })
+})

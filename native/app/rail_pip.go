@@ -2,6 +2,7 @@ package app
 
 import (
 	"math"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -33,6 +34,7 @@ const (
 type railPipItem struct {
 	card  string
 	agent string
+	verb  string  // the last command on it (click, scroll, snapshot…), as the picture says
 	x, y  float64 // the agent's point in the card's viewport, as fractions
 	acted time.Time
 	first time.Time
@@ -57,12 +59,6 @@ func (p *railPipState) find(card string) *railPipItem {
 	return nil
 }
 
-// railPipRunning is an agent whose turn is going, or waiting on the owner.
-func (s *Store) railPipRunning(agent string) bool {
-	a, ok := s.Activity[agent]
-	return ok && (a.Phase == "thinking" || a.Phase == "waiting")
-}
-
 // railPipUpdate folds the use signals into the rail's pictures (UI thread, once a frame).
 func (s *Store) railPipUpdate(now time.Time) {
 	latest := map[string]*agentCursor{}
@@ -75,16 +71,19 @@ func (s *Store) railPipUpdate(now time.Time) {
 		}
 	}
 	for card, c := range latest {
-		if now.Sub(c.ActedAt) > railPipLiveFor || !s.railPipRunning(c.Agent) {
+		if c.Verb == "hold" { // the board's holds are not a command on an artifact
+			continue
+		}
+		if now.Sub(c.ActedAt) > railPipLiveFor {
 			continue
 		}
 		if it := s.railPip.find(card); it != nil {
 			if it.landAt.IsZero() {
-				it.agent, it.x, it.y, it.acted = c.Agent, c.X, c.Y, c.ActedAt
+				it.agent, it.x, it.y, it.acted, it.verb = c.Agent, c.X, c.Y, c.ActedAt, c.Verb
 			}
 			continue
 		}
-		s.railPip.items = append(s.railPip.items, &railPipItem{card: card, agent: c.Agent, x: c.X, y: c.Y, acted: c.ActedAt, first: now})
+		s.railPip.items = append(s.railPip.items, &railPipItem{card: card, agent: c.Agent, x: c.X, y: c.Y, acted: c.ActedAt, verb: c.Verb, first: now})
 	}
 	for _, it := range s.railPip.items {
 		if !it.landAt.IsZero() {
@@ -204,6 +203,9 @@ func (s *Store) railPipCard(c *ui.Context, k Ink, it *railPipItem, x, y, w, h, a
 		}), w-19, 3)
 		// Its state, bottom left.
 		label := "WORKING"
+		if it.verb != "" && it.verb != "navigate" {
+			label = strings.ToUpper(it.verb)
+		}
 		bg := withAlpha(k.Seal, 0.9)
 		if it.needs {
 			label, bg = "NEEDS YOU", withAlpha(k.Wait, 0.92)
