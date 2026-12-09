@@ -6,6 +6,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -17,8 +18,10 @@ import (
 
 func slipsStore(t *testing.T) (*Store, *ui.Tester, func()) {
 	t.Helper()
-	s, _, _, cancel := deepStore(t)
+	s, _, pump, cancel := deepStore(t)
 	s.slips.force = true
+	// The terminals' reports (a waiting agent's menu among them) come after the crew.
+	pump("the activities", func() bool { return len(s.Activity) > 0 })
 	s.p6.faceAt = func() float64 { return 0 }
 	tt := ui.NewTester(s.View, 1180, 760)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
@@ -236,5 +239,25 @@ func TestSlipCarriesTheWaitMenu(t *testing.T) {
 	}
 	if rows < 2 {
 		t.Fatalf("the open slip has no rows: %q", tt.Texts())
+	}
+}
+
+// An agent gone offline before its reply was read still stands as a slip, done; read, it rests in the crew.
+func TestUnreadOfflineKeepsItsSlip(t *testing.T) {
+	s := &Store{}
+	a := FleetAgent{ID: "w", Phase: "offline"}
+	s.slips.hist = map[string]*slipHist{"w": {at: "offline", records: []source.TurnRecord{
+		{Prompt: "keep artifacts sharp", Reply: "Pushed to dev b2033eadf; the change:\n- sharp edges\n- move and zoom", StartedAt: 1},
+	}}}
+	if !s.slipLive(a) {
+		t.Fatal("an unread reply went to sleep in the crew")
+	}
+	if _, reply := s.slipRound(a, "done", TurnView{}); reply == "" || !strings.Contains(reply, "move and zoom") {
+		t.Fatalf("the whole reply is not shown: %q", reply)
+	}
+	read := 2.0
+	s.slips.hist["w"].records[0].SeenAt = &read
+	if s.slipLive(a) {
+		t.Fatal("read, it still stands as a slip")
 	}
 }

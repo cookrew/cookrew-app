@@ -114,13 +114,33 @@ func (s *Store) slipHeardActivity(a Activity) {
 	h.prompts = append(h.prompts, roundPrompt{text: text, at: float64(time.Now().UnixMilli())})
 }
 
-// slipLive is whether a stands as a slip: working, waiting, done or failed, or opened from the crew.
+// slipLive is whether a stands as a slip: working, waiting, done or failed, gone offline with a
+// reply no one has read, or opened from the crew.
 func (s *Store) slipLive(a FleetAgent) bool {
 	switch s.statusOf(a) {
 	case "working", "waiting", "done", "failed":
 		return true
 	}
-	return a.ID == s.slips.open
+	return a.ID == s.slips.open || s.slipUnreadOffline(a)
+}
+
+// slipUnreadOffline is an agent gone offline before its last reply was read (owner 12-09: "the
+// person has not read it, and it went off to sleep"): the feed's offline beats its unread, so the
+// terminal's last report or its ledger says so. Resting is read (the board's done); only offline asks.
+func (s *Store) slipUnreadOffline(a FleetAgent) bool {
+	if a.Phase != "offline" {
+		return false
+	}
+	if act, ok := s.Activity[a.ID]; ok && act.Phase == "replied" {
+		return true
+	}
+	recs := s.slipTurns(a)
+	for i := len(recs) - 1; i >= 0; i-- {
+		if strings.TrimSpace(recs[i].Reply) != "" {
+			return recs[i].SeenAt == nil
+		}
+	}
+	return false
 }
 
 // slipSince is when a's turn began (epoch ms on its machine), for the slips' order.
@@ -183,8 +203,11 @@ func (s *Store) slipClose() {
 		return
 	}
 	s.slips.open = ""
-	if a := s.slipAgent(id); a != nil && s.statusOf(*a) == "done" {
+	if a := s.slipAgent(id); a != nil && (s.statusOf(*a) == "done" || s.slipUnreadOffline(*a)) {
 		s.m17TurnSeen(id)
+		if h := s.slips.hist[id]; h != nil {
+			h.at = "-" // read again: its seenAt moved
+		}
 	}
 }
 
@@ -326,6 +349,10 @@ func (s *Store) crewSlipsColumn(c *ui.Context, k Ink, ws *FleetWorkspace, live [
 // slip is one live agent's slip: its face in the round left end, its words, a round right end.
 func (s *Store) slip(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent, width float32, narrow bool) {
 	status := s.statusOf(a)
+	unreadOff := s.slipUnreadOffline(a)
+	if unreadOff {
+		status = "done" // its reply waits to be read; that it sleeps is said beside
+	}
 	open := s.slips.open == a.ID
 	end := float32(76)
 	if narrow {
@@ -334,6 +361,9 @@ func (s *Store) slip(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent, wid
 	face := end - 10
 	inked := s.faceStatus(a.ID, status)
 	word, tone := s.shownWord(a.ID, status, StatusWord(status))
+	if unreadOff {
+		word = "done · offline"
+	}
 	col, weight := stateColor(k, status)
 	col = toneColor(k, tone, col)
 	turn := TurnViewOf(s.activityOf(a))
