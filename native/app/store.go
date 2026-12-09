@@ -35,13 +35,15 @@ type Card struct {
 	Command string  `json:"command,omitempty"`
 	Role    *string `json:"role,omitempty"`
 	// SessionRole is a role given to this session only (the dashed badge; role_rail.go).
-	SessionRole  *source.SessionRole `json:"sessionRole,omitempty"`
-	Orch         bool                `json:"orch,omitempty"`
-	Cwd          string              `json:"cwd,omitempty"`
-	Brief        string              `json:"brief,omitempty"`
-	Git          *source.GitInfo     `json:"git,omitempty"`
-	LaneAutoLand bool                `json:"laneAutoLand,omitempty"`
-	LaneLast     *source.LandResult  `json:"laneLast,omitempty"`
+	SessionRole *source.SessionRole `json:"sessionRole,omitempty"`
+	Orch        bool                `json:"orch,omitempty"`
+	Cwd         string              `json:"cwd,omitempty"`
+	Brief       string              `json:"brief,omitempty"`
+	// RecruitedBy is the card that recruited it (cookrew recruit; shared/model.ts): the sender of its brief.
+	RecruitedBy  *string            `json:"recruitedBy,omitempty"`
+	Git          *source.GitInfo    `json:"git,omitempty"`
+	LaneAutoLand bool               `json:"laneAutoLand,omitempty"`
+	LaneLast     *source.LandResult `json:"laneLast,omitempty"`
 	// A browser's page and tabs, a note's words.
 	URL         string    `json:"url,omitempty"`
 	Tabs        []CardTab `json:"tabs,omitempty"`
