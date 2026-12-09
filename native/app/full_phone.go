@@ -37,9 +37,9 @@ type fullGeo struct {
 }
 
 var (
-	deskFullGeo = fullGeo{inset: deckInset, foot: deckFoot, face: 46, faceX: 15, faceY: 11, whoX: 73, whoY: 10, title: 21, state: 10.5,
+	deskFullGeo = fullGeo{inset: deckInset, foot: deckFoot, face: 32, faceX: 15, faceY: 18, whoX: 59, whoY: 10, title: 21, state: 10.5,
 		toolY: 20, toolW: 30, toolH: 28, delRight: 31, delY: 9, rule: 65, bodyFoot: 3, chatPad: 16, promptSize: 13.5, plus: 9, plusTop: -1, secretRight: 74, secretTop: 54}
-	phoneFullGeo = fullGeo{inset: 8, foot: 100, face: 34, faceX: 11, faceY: 9, whoX: 54, whoY: 9, whoGap: 1, plus: 10, plusTop: -3, title: 13, state: 10,
+	phoneFullGeo = fullGeo{inset: 8, foot: 100, face: 26, faceX: 11, faceY: 13, whoX: 46, whoY: 9, whoGap: 1, plus: 10, plusTop: -3, title: 13, state: 10,
 		toolY: 11, toolW: 32, toolH: 30, toolsRight: 35, delRight: 29, delY: 7, rule: 50, bodyFoot: 3, chatPad: 8,
 		agentPct: 1, promptPct: 0.88, promptSize: 13, secretRight: 27, secretTop: 44, phone: true}
 )

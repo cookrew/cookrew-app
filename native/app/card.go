@@ -88,6 +88,10 @@ func (s *Store) agentCardAt(c *ui.Context, k Ink, host string, a FleetAgent, x, 
 	return s.agentCardScaled(c, k, host, a, x, y, cardS, nil)
 }
 
+// cardFaceK is the card's face against the crew's 64: 0.45 (owner 12-10: smaller), where the
+// renderer's card has 0.62 (zoom.css · .cr-pet-card-face) — its parity tests set that back.
+var cardFaceK = 0.45
+
 // agentCardScaled is AgentCard at sc times its 260×244 (the crew's and bar's 1.4; a pet's 1);
 // open is its onOpen (nil: the agent's full view). It returns the card.
 func (s *Store) agentCardScaled(c *ui.Context, k Ink, host string, a FleetAgent, x, y, sc float64, open func()) ui.Element {
@@ -108,10 +112,11 @@ func (s *Store) agentCardScaled(c *ui.Context, k Ink, host string, a FleetAgent,
 	}
 	cardEl := At(ui.Box(c).Size(float32(w), float32(h)).ZIndex(50).Children(func() {
 		ui.Box(c).Fill().Background(k.GlassCard()).Radius(k.R(L(14))).Border(1, k.Hair2).Shadow(0, 14, 36, 0, k.shadow(k.Shadow))
-		// The face, in its corner (zoom.css · .cr-pet-card-face: the crew's face at 0.62).
-		cardFace := At(ui.Box(c).Size(L(64*0.62), L(64*0.62)).Radius(k.R(L(32*0.62))).Background(k.Paper).Children(func() {
-			s.agentFace(c, k, a.ID, a.Harness, status, a.Orch, L(64*0.62), weightFor(L(64*0.62)))
-		}), 15.15*sc, 15.15*sc).Key("card-face").Label("Open " + a.Name + " in full").OnClick(open)
+		// The face, in its corner: the crew's at cardFaceK, centred where the renderer's 0.62 stood.
+		fk := cardFaceK
+		cardFace := At(ui.Box(c).Size(L(64*fk), L(64*fk)).Radius(k.R(L(32*fk))).Background(k.Paper).Children(func() {
+			s.agentFace(c, k, a.ID, a.Harness, status, a.Orch, L(64*fk), weightFor(L(64*fk)))
+		}), 15.15*sc, (15.15+(64*0.62-64*fk)/2)*sc).Key("card-face").Label("Open " + a.Name + " in full").OnClick(open)
 		if s.agentTakesDrops(cardFace, a.ID, a.Name) {
 			cardFace.Border(L(2), k.Gold)
 		}
@@ -135,7 +140,7 @@ func (s *Store) agentCardScaled(c *ui.Context, k Ink, host string, a FleetAgent,
 			}
 			ui.Text(c, Caps(word)).Font(Mono).FontSize(L(10)).FontWeight(weight).LetterSpacing(L(1.2)).
 				LineHeight(1.2).TextColor(col).SingleLine().MaxWidth(L(180)).Margin(L(2.2), 0, 0, 0)
-		}), 65*sc, 9.2*sc)
+		}), (15.15+64*fk+10.17)*sc, 9.2*sc)
 		if card := s.itemCard(a.ID); card != nil && card.Cwd != "" {
 			At(ui.Row(c).Width(L(230)).Height(L(20)).AlignItems(ui.Center).Gap(5).Children(func() {
 				gitChip(c, k, card.Git)
