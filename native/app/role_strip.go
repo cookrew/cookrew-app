@@ -15,16 +15,21 @@ const roleStripH = 52.0
 // roleStrip is the saved roles as one line of chips at the top of the crew,
 // from left to right; each is pressed to open, or dragged onto a face as in the
 // rail (role_rail.go · roleChipHands).
-func (s *Store) roleStrip(c *ui.Context, k Ink, left, right float64) {
+//
+// A phone has it too, under the view tools, a line that scrolls sideways; a
+// chip there is tapped to open its role and GIVE TO… a face (a finger does not drag).
+func (s *Store) roleStrip(c *ui.Context, k Ink, left, right float64, narrow bool) {
 	s.roleLoad()
 	r := &s.roles
 	if d := r.drag; d != nil {
 		d.seen = false
 	}
-	x, y := float32(left+16), float32(10)
+	x, y, W := float32(left+16), float32(10), float32(max(0, right-left-16-230))
+	if narrow {
+		x, y, W = 12, 56, float32(max(0, right-left-24)) // under the view tools (view.go · viewToolsBar)
+	}
 	top := float32(s.headH())
-	strip := ui.Row(c.Key("role-strip")).Absolute().Left(x).Top(y).Width(float32(max(0, right-left-16-230))).Height(36).
-		Gap(8).AlignItems(ui.Center).ZIndex(5).Clip().Label("Roles")
+	strip := ui.ScrollHorizontal(c.Key("role-strip")).Absolute().Left(x).Top(y).Width(W).Height(36).ZIndex(5).Label("Roles")
 	// Where a press is in the window: the strip's own place added (the rail stood at 0, 0).
 	strip.ObserveInput(func(ev ui.InputEvent) {
 		if ev.Kind == ui.InputPointerDown {
@@ -32,25 +37,31 @@ func (s *Store) roleStrip(c *ui.Context, k Ink, left, right float64) {
 		}
 	})
 	strip.Children(func() {
-		ui.Row(c).Gap(5).AlignItems(ui.Baseline).Shrink(0).Children(func() {
-			ui.Text(c, "ROLES").Font(Mono).FontSize(9.5).LetterSpacing(0.76).TextColor(k.Ink)
-			if len(r.list) > 0 {
-				ui.Text(c, strconv.Itoa(len(r.list))).Font(Mono).FontSize(9.5).TextColor(k.InkSoft)
-			}
-		})
-		switch {
-		case r.err != "" && len(r.list) == 0:
-			roleStripHint(c, k, r.err)
-		case r.list == nil:
-			roleStripHint(c, k, "Reading roles…")
-		case len(r.list) == 0:
-			roleStripHint(c, k, "No roles yet. Right-click an agent → MAKE ROLE.")
-		}
-		for _, role := range r.list {
-			s.roleStripChip(c, k, role)
-		}
+		ui.Row(c).Height(36).Gap(8).AlignItems(ui.Center).Children(func() { s.roleStripRow(c, k) })
 	})
 	s.roleDragDone()
+}
+
+// roleStripRow is the line's content: its word and count, then a chip a role.
+func (s *Store) roleStripRow(c *ui.Context, k Ink) {
+	r := &s.roles
+	ui.Row(c).Gap(5).AlignItems(ui.Baseline).Shrink(0).Children(func() {
+		ui.Text(c, "ROLES").Font(Mono).FontSize(9.5).LetterSpacing(0.76).TextColor(k.Ink)
+		if len(r.list) > 0 {
+			ui.Text(c, strconv.Itoa(len(r.list))).Font(Mono).FontSize(9.5).TextColor(k.InkSoft)
+		}
+	})
+	switch {
+	case r.err != "" && len(r.list) == 0:
+		roleStripHint(c, k, r.err)
+	case r.list == nil:
+		roleStripHint(c, k, "Reading roles…")
+	case len(r.list) == 0:
+		roleStripHint(c, k, "No roles yet. Right-click an agent → MAKE ROLE.")
+	}
+	for _, role := range r.list {
+		s.roleStripChip(c, k, role)
+	}
 }
 
 func roleStripHint(c *ui.Context, k Ink, text string) {
