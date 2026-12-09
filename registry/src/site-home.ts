@@ -1,6 +1,6 @@
 import type { Commit } from './github-commits'
 import { esc, page, type Page } from './site-shell'
-import { RELEASES_PAGE, pickAsset, type Release } from './releases'
+import { RELEASES_PAGE, macAssets, pickAsset, type Release } from './releases'
 import { definition, FACTS, GITHUB_REPO } from './site-content'
 import { currentLang, local, tr } from './site-lang'
 import { organization, softwareApplication, webPage } from './site-seo'
@@ -34,13 +34,14 @@ const description = (): string => {
 function links(release: Release | null, console: string): FlowLinks {
   const mac = release ? pickAsset(release, 'mac') : null
   const win = release ? pickAsset(release, 'windows') : null
+  const intel = release ? macAssets(release).intel : null
   const date = release?.publishedAt ? release.publishedAt.slice(0, 10) : ''
   const version = release ? `v${esc(release.version)}${date ? ` · ${esc(date)}` : ''}` : `<a href="${RELEASES_PAGE}">${tr('latest release', '最新版本')}</a>`
   return {
     mac: mac?.url ?? release?.url ?? RELEASES_PAGE,
     console,
     source: GITHUB_REPO,
-    meta: `${version} · ${FACTS.license} · Apple Silicon · ${win ? `<a href="${esc(win.url)}">Windows</a>` : 'Windows'}`
+    meta: `${version} · ${FACTS.license} · Apple Silicon · ${intel ? `<a href="${esc(intel.url)}">Intel</a>` : 'Intel'} · ${win ? `<a href="${esc(win.url)}">Windows</a>` : 'Windows'} · <a href="${local('/install')}">${tr('One-line install · Homebrew', '一行命令安装 · Homebrew')}</a>`
   }
 }
 

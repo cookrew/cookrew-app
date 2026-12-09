@@ -8,33 +8,48 @@ same crew, and every agent gets a `cookrew` CLI to talk to the others.
 
 [cookrew.dev](https://cookrew.dev)
 
-## Download
+## Install
 
-**[Get the latest release](https://github.com/cookrew/cookrew-app/releases/latest)**
+On a Mac (Apple Silicon or Intel, macOS 13.5 or later), one line in Terminal:
+
+```bash
+curl -fsSL https://cookrew.dev/install.sh | sh
+```
+
+or with Homebrew:
+
+```bash
+brew install --cask cookrew/tap/cookrew
+```
+
+Both check the download against the release's checksum and open without the
+"Apple could not verify" stop. Cookrew keeps itself up to date after that.
+
+Or download from the **[latest release](https://github.com/cookrew/cookrew-app/releases/latest)**:
 
 | Platform | File |
 | --- | --- |
 | macOS, Apple Silicon | `Cookrew-<version>-arm64.dmg` |
+| macOS, Intel | `Cookrew-<version>.dmg` |
 | Windows (preview) | `Cookrew-<version>-windows-preview-x64.exe` |
 
-There is no Intel Mac or Linux release. Windows is a preview: agents end when the app
-closes, and the `cookrew` CLI is not supported there.
+Windows is a preview: agents end when the app closes, and the `cookrew` CLI is not
+supported there.
 
-> **Not notarized yet.** Releases up to and including 0.5.1 are unsigned, so macOS
-> stops them on first launch. Until a release says it is notarized, drag Cookrew to
-> Applications and clear the quarantine flag before opening it:
+> **Not notarized yet.** A dmg from the browser is stopped the first time you open it.
+> Drag Cookrew to Applications, then on macOS 15 and later open it once and press
+> System Settings → Privacy & Security → **Open Anyway**; on macOS 13–14, Control-click
+> it → **Open**. Or clear the flag yourself:
 >
 > ```bash
 > xattr -dr com.apple.quarantine /Applications/Cookrew.app
 > ```
 >
-> An unsigned Mac build cannot install its own updates: it tells you when a new
-> release is out, in the ⋯ menu, and opens the download page. The 0.4.0 download
-> also leaves `cookrew` out of its terminals; 0.5.0 fixes that.
+> Only once: updates install without asking again. All three ways: [cookrew.dev/install](https://cookrew.dev/install).
 
 ## Requirements
 
-- macOS 11 or later on Apple Silicon.
+- macOS 13.5 or later, on Apple Silicon or Intel.
 - [Node.js](https://nodejs.org) on your PATH. The `cookrew` command runs on it.
 - At least one agent CLI: Claude Code, Codex, OpenCode or Pi. A plain shell works too.
 
