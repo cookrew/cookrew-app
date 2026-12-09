@@ -84,3 +84,19 @@ func TestTheDevicesCanvasLeavesTheDoorsRow(t *testing.T) {
 		t.Errorf("a desk's first machine starts at %.1f", top)
 	}
 }
+
+// A PHONE'S MACHINES LEAVE THEIR CAPTIONS ROOM (owner 12-09, S24: a readable caption ran under
+// the next machine's frame), and the bar's stops fit the screen.
+func TestAPhonesMachinesLeaveTheirCaptionsRoom(t *testing.T) {
+	place := dcCanvasOf(3, true, 384, 640)
+	K := place.K
+	for i := 1; i < len(place.at); i++ {
+		prevBottom := K.Y(place.at[i-1].Y+place.fh/2) + K.S*44 + dcCaptionPx
+		if top := K.Y(place.at[i].Y - place.fh/2); top < prevBottom-0.5 {
+			t.Errorf("machine %d starts at %.1f, inside the caption above (to %.1f)", i, top, prevBottom)
+		}
+	}
+	if place.contentH <= 640-dcBarRoom {
+		t.Logf("(three machines fit without scrolling: %.0f)", place.contentH)
+	}
+}

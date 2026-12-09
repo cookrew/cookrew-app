@@ -39,6 +39,8 @@ type p6State struct {
 	consoleCaption bool
 	// phoneCaption: the console's Devices canvas on a phone keeps captions readable (machineCaption).
 	phoneCaption bool
+	// captionW is the room a phone's caption has to the screen's right edge (12 in); 0 for none.
+	captionW float32
 	// faceAt, when set, is the instant the moving faces are drawn at (a test's
 	// fixed frame); else the clock's.
 	faceAt func() float64
