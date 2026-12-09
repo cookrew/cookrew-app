@@ -137,8 +137,11 @@ describe('entitlements', () => {
     expect(x64()).toMatch(/-->\s*<key>com\.apple\.security\.cs\.allow-unsigned-executable-memory<\/key>/)
   })
 
-  it('signs only the Intel bundle with it; arm64 keeps the configured file', async () => {
-    const { chooseInheritFor, X64_INHERIT } = await import('../scripts/mygo-graft.cjs')
+  it('signs only the Intel bundle with it; arm64 keeps the configured file', () => {
+    const { chooseInheritFor, X64_INHERIT } = createRequire(import.meta.url)('../scripts/mygo-graft.cjs') as {
+      chooseInheritFor(packager: { platformSpecificBuildOptions: { entitlementsInherit?: string } }, arch: string): void
+      X64_INHERIT: string
+    }
     const packager = { platformSpecificBuildOptions: { entitlementsInherit: builder.mac.entitlementsInherit } }
     for (const arch of ['arm64', 'x64', 'arm64']) {
       chooseInheritFor(packager, arch)
