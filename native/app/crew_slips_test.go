@@ -289,3 +289,18 @@ func TestUnreadOfflineKeepsItsSlip(t *testing.T) {
 		t.Fatal("read, it still stands as a slip")
 	}
 }
+
+// Read here, an offline agent's slip goes, though its dead terminal still reports the reply
+// unread (owner 12-09: Alma x Poteto's read would not close).
+func TestOfflineReadCloses(t *testing.T) {
+	s := &Store{Activity: map[string]Activity{"p": {TerminalID: "p", Phase: "replied"}}}
+	a := FleetAgent{ID: "p", Phase: "offline"}
+	s.slips.hist = map[string]*slipHist{"p": {at: "offline"}}
+	if !s.slipLive(a) {
+		t.Fatal("its unread reply should keep the slip")
+	}
+	s.slips.read = map[string]bool{"p": true}
+	if s.slipLive(a) {
+		t.Fatal("read here, the slip should go")
+	}
+}

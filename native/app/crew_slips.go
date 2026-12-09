@@ -35,6 +35,8 @@ type crewSlips struct {
 	scroll ui.ScrollState
 	// restOpen: the resting and the offline are shown in full under the room's head.
 	restOpen bool
+	// read is the offline agents whose reply was read here: their dead terminal never reports it.
+	read map[string]bool
 	// asks is who asked each agent lately (cable:signal ask; to → marks, newest last).
 	asks map[string][]askMark
 	// heard is the prompts each agent was sent since its reply was last read, as they came.
@@ -139,19 +141,19 @@ func (s *Store) slipLive(a FleetAgent) bool {
 // person has not read it, and it went off to sleep"): the feed's offline beats its unread, so the
 // terminal's last report or its ledger says so. Resting is read (the board's done); only offline asks.
 func (s *Store) slipUnreadOffline(a FleetAgent) bool {
-	if a.Phase != "offline" {
+	if a.Phase != "offline" || s.slips.read[a.ID] {
 		return false
 	}
-	if act, ok := s.Activity[a.ID]; ok && act.Phase == "replied" {
-		return true
-	}
+	// The ledger says whether its last reply was read; the dead terminal's last report cannot
+	// learn it (owner 12-09: Alma x Poteto's read would not close).
 	recs := s.slipTurns(a)
 	for i := len(recs) - 1; i >= 0; i-- {
 		if strings.TrimSpace(recs[i].Reply) != "" {
 			return recs[i].SeenAt == nil
 		}
 	}
-	return false
+	act, ok := s.Activity[a.ID]
+	return ok && act.Phase == "replied"
 }
 
 // slipSince is when a's turn began (epoch ms on its machine), for the slips' order.
@@ -215,6 +217,12 @@ func (s *Store) slipClose() {
 	}
 	s.slips.open = ""
 	if a := s.slipAgent(id); a != nil && (s.statusOf(*a) == "done" || s.slipUnreadOffline(*a)) {
+		if a.Phase == "offline" {
+			if s.slips.read == nil {
+				s.slips.read = map[string]bool{}
+			}
+			s.slips.read[id] = true
+		}
 		s.m17TurnSeen(id)
 		if h := s.slips.hist[id]; h != nil {
 			h.at = "-" // read again: its seenAt moved
