@@ -8,7 +8,7 @@ same crew, and every agent gets a `cookrew` CLI to talk to the others.
 
 [cookrew.dev](https://cookrew.dev)
 
-## Install
+## Download
 
 On a Mac (Apple Silicon or Intel, macOS 13.5 or later), one line in Terminal:
 
