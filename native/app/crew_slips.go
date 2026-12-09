@@ -360,7 +360,7 @@ func (s *Store) slipSenderMark(c *ui.Context, k Ink, from *FleetAgent, d float32
 			return
 		}
 		ui.Box(c).Size(d, d).Radius(k.FaceR(d / 2)).Background(k.Paper).Children(func() {
-			Avatar(c, FaceOf(from.ID, from.Harness, s.statusOf(*from), from.Orch, weightFor(d)), d)
+			s.inkFace(c, FaceOf(from.ID, from.Harness, s.statusOf(*from), from.Orch, weightFor(d)), d, s.statusOf(*from))
 		})
 		ui.Text(c, from.Name+":").Font(Mono).FontSize(12.5).FontWeight(600).TextColor(k.Ink).NoWrap()
 	})
@@ -454,7 +454,7 @@ func (s *Store) slipAsked(c *ui.Context, k Ink, from *FleetAgent, text string, m
 				ui.Text(c, "Y").Font(Mono).FontSize(11).FontWeight(700).TextColor(k.OnSeal)
 				return
 			}
-			Avatar(c, FaceOf(from.ID, from.Harness, s.statusOf(*from), from.Orch, weightFor(d)), d)
+			s.inkFace(c, FaceOf(from.ID, from.Harness, s.statusOf(*from), from.Orch, weightFor(d)), d, s.statusOf(*from))
 		})
 	})
 }
