@@ -121,7 +121,13 @@ func (a *ConsoleApp) devicesCanvas(c *ui.Context, k Ink, w, h float64, opening s
 			if panel != nil {
 				for _, o := range panel.orders {
 					if o.DeviceID != nil && *o.DeviceID == m.ID && o.State != "ended" && o.State != "failed" {
-						At(st.sandboxRemove(c, k, panel, o, K), x+K.S*2, y+float64(K.L(place.fh))+K.S*44+K.S*60).Opacity(dim)
+						// Under the caption: on a phone, at its foot (owner 12-09, S24: at the camera's 60 it
+						// sat on the words line, over "Cloud sandbox").
+						under := y + float64(K.L(place.fh)) + K.S*44 + K.S*60
+						if narrow {
+							under = y + float64(K.L(place.fh)) + K.S*44 + dcCaptionPx - 20
+						}
+						At(st.sandboxRemove(c, k, panel, o, K), x+K.S*2, under).Opacity(dim)
 						break
 					}
 				}
@@ -270,9 +276,14 @@ func sandboxRemoveWords(p *sandboxPanel, o sandboxOrder) (string, bool) {
 func (s *Store) sandboxRemove(c *ui.Context, k Ink, p *sandboxPanel, o sandboxOrder, K cam) ui.Element {
 	label, removing := sandboxRemoveWords(p, o)
 	id := o.ID
-	b := ui.Box(c).Padding(K.L(2), K.L(8)).Background(k.Card).Border(K.L(1), k.Hair2).Radius(k.R(K.L(5))).Justify(ui.Center).
+	L := K.L
+	if s.p6.phoneCaption && K.S < 14.0/18 {
+		// Readable on a phone, as the caption over it is (machineCaption · phoneCaption).
+		L = func(v float64) float32 { return float32(v * 14.0 / 18) }
+	}
+	b := ui.Box(c).Padding(L(2), L(8)).Background(k.Card).Border(L(1), k.Hair2).Radius(k.R(L(5))).Justify(ui.Center).
 		Key("dc-remove-" + id).Label(label).Children(func() {
-		ui.Text(c, label).Font(Mono).FontSize(K.L(11)).TextColor(k.InkSoft).NoWrap()
+		ui.Text(c, label).Font(Mono).FontSize(L(11)).TextColor(k.InkSoft).NoWrap()
 	})
 	if p.busy != "" || removing || o.State == "ending" {
 		b.Opacity(0.55).Disabled(true)
