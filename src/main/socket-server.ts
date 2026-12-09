@@ -68,6 +68,7 @@ import { HANDOFF_EXIT, handoffTimeoutMs, type HandoffClose } from './browser-han
 import type { TrustOutcome } from './claude-trust'
 import type { LaunchFailure } from '../shared/launch-failure'
 import { cmdRemote, type RemoteCliDeps } from './remote-cli'
+import { cmdFtp, type FtpCliDeps } from './ftp/ftp-cli'
 import { stdinPlaceholderError } from './cli-stdin'
 import { pathReports, type PathReportStore } from './path-reports'
 import { summarizePathReports } from './path-report-summary'
@@ -212,6 +213,8 @@ export interface SocketServerDeps {
   injectInput: (args: string[]) => Promise<string>
   /** `cookrew remote`: the machine switch from a shell on the machine (remote-cli.ts). Absent: the verb refuses. */
   remote?: RemoteCliDeps
+  /** `cookrew ftp …` (ftp/ftp-cli.ts); absent: this build has no FTP door. */
+  ftp?: FtpCliDeps
   voice: VoiceEngine
   /** Sous driving the canvas from a sentence — `cookrew sous "…"` is its CLI door. */
   sous: SousDoor
@@ -550,6 +553,9 @@ async function dispatch(sent: CliRequest, deps: SocketServerDeps): Promise<strin
     case 'remote':
       if (!deps.remote) throw new Error('Remote control is not available in this build.')
       return cmdRemote(request, deps.remote)
+    case 'ftp':
+      if (!deps.ftp) throw new Error('FTP is not available in this build.')
+      return cmdFtp(request, deps.ftp)
     case 'help':
       return HELP_TEXT
     default:
@@ -2600,6 +2606,10 @@ Usage (\`crew\` is the short name: \`crew list\` = \`cookrew list\`):
   cookrew remote status|on|off|stop             This machine's remote control switch, from a shell on it: on asks at
                                                 the terminal first and is refused in a Cookrew terminal; stop ends
                                                 every remote session
+  cookrew ftp                                   This machine's FTP door (FTPS, loopback): address, user, password, a curl line
+  cookrew ftp connect <machine>                 A loopback FTP address for another machine of the account, sealed
+  cookrew ftp send <file> <machine> [<folder>]  Send a file (a path, or a file artifact's name) there: it is a file artifact there
+  cookrew ftp get <machine> <path>              Fetch a file from there into this workspace's artifacts
   cookrew workspace list                        List workspaces (* = active)
   cookrew workspace create "Name" --dir PATH [--team "Template"]   (Orch) New workspace (optionally from a saved team template) + switch
   cookrew team list                             List saved team templates (name, agents, saved date)

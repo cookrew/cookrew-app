@@ -45,6 +45,8 @@ type ConsoleApp struct {
 	ConsoleOrigin string
 	// PickToSend is the phone's paperclip, handed to each machine's store (Store.PickToSend).
 	PickToSend func(ctx context.Context) ([]PickedFile, error)
+	// PhoneEar is the phone's own recognizer, handed to each machine's store (Store.PhoneEar).
+	PhoneEar PhoneEar
 	// Fragment is the code the pair page was handed in its address (/pair#ABCD-EFGH),
 	// taken off it the first time the page draws (ConsolePairPage's effect).
 	Fragment string
@@ -295,7 +297,7 @@ func (a *ConsoleApp) enter(id string) {
 	client := api.NewConsole(func() string { return a.C.MachineToken(id) })
 	client.HTTP = &http.Client{Transport: keyWatch{a.C.Relay, func() { a.C.Runtime.KeyRefused(id) }}}
 	client.Enter(api.Scope{Base: a.C.Relay.Base(id)})
-	st := &Store{SchemeAuto: true, Native: a.Native, PickToSend: a.PickToSend, OpenMachine: func(other string) { a.C.Runtime.Open(other, "", "", "") }}
+	st := &Store{SchemeAuto: true, Native: a.Native, PickToSend: a.PickToSend, PhoneEar: a.PhoneEar, OpenMachine: func(other string) { a.C.Runtime.Open(other, "", "", "") }}
 	// Its path badge: a machine here is reached through the relay (path-link.ts · relayed), and named.
 	st.PathRelayed, st.PathMachines = true, true
 	for _, m := range a.C.Devices.Get().Machines {

@@ -289,6 +289,15 @@ export interface ServeOps {
   ): Promise<unknown>;
 }
 
+/** What keeping a file artifact answers: its card, and whether that card was already there. */
+export interface FileArtifactMade {
+  readonly id: string;
+  readonly name: string;
+  readonly size: number;
+  readonly hash: string;
+  readonly existed: boolean;
+}
+
 export interface MobileApiDeps {
   store: WorkspaceStore;
   /**
@@ -549,6 +558,16 @@ export interface MobileApiDeps {
   presets: readonly { name: string; command: string }[];
   /** Persist a phone-uploaded attachment; returns its absolute path. */
   saveAttachment: (name: string, data: Buffer) => string;
+  /**
+   * Keep bytes as a FILE ARTIFACT in a workspace (file-artifacts.ts): stored
+   * by hash, a pinned card made (or the one holding them already answered).
+   * Null workspace: the one this Mac has in front.
+   */
+  addFileArtifact?: (workspaceId: string | null, name: string, data: Buffer) => Promise<FileArtifactMade>;
+  /** The account's other machines a file artifact can be sent to (ftp/ftp-door.ts). */
+  ftpMachines?: () => Promise<readonly { readonly id: string; readonly name: string }[]>;
+  /** Send a file artifact to one of them through the sealed FTP tunnel; answers what it kept. */
+  ftpSend?: (cardId: string, machineId: string) => Promise<string>;
   /** A prompt's pictures (prompt-image.ts), read for a view once they come into view. */
   promptImage?: PromptImageReader;
   /**
@@ -1838,6 +1857,65 @@ export async function handleMobileApi(
       respondJson(response, 400, {
         error: error instanceof Error ? error.message : String(error),
       });
+    }
+    return true;
+  }
+
+  // A FILE ARTIFACT, FROM THIS DEVICE (file-artifacts.ts): raw bytes, the name
+  // in the query, as an attachment goes up — the same cap, the same C1 gate
+  // above (a write: pairing scope only). Kept in the workspace this request
+  // answers for (a slug, a seat), never in another.
+  if (method === "POST" && p === "/api/artifacts/file") {
+    if (!deps.addFileArtifact) {
+      respondJson(response, 404, { error: "This Mac keeps no file artifacts." });
+      return true;
+    }
+    try {
+      const name = (url.searchParams.get("name") ?? "").trim();
+      if (name === "") {
+        respondJson(response, 400, { error: "Missing name" });
+        return true;
+      }
+      const bytes = await readBytes(request, ATTACH_RAW_LIMIT);
+      if (bytes.length === 0) {
+        respondJson(response, 400, { error: "Missing data" });
+        return true;
+      }
+      respondJson(response, 200, await deps.addFileArtifact(scope, name, bytes));
+    } catch (error) {
+      respondJson(response, 400, {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+    return true;
+  }
+
+  // A FILE ARTIFACT TO ANOTHER MACHINE OF THE ACCOUNT (ftp/ftp-door.ts): the
+  // machines it could go to, and the send itself — a write, so pairing scope
+  // only (the C1 gate above). The bytes go from this Mac, sealed; never
+  // through the device that asked.
+  if (p === "/api/ftp/machines" && method === "GET" && deps.ftpMachines) {
+    if (!canRead) {
+      respondJson(response, 401, { error: "Unauthorized — pairing required." });
+      return true;
+    }
+    try {
+      respondJson(response, 200, { machines: await deps.ftpMachines() });
+    } catch (error) {
+      respondJson(response, 503, { error: error instanceof Error ? error.message : String(error) });
+    }
+    return true;
+  }
+  if (p === "/api/ftp/send" && method === "POST" && deps.ftpSend) {
+    const body = (await readJson<{ card?: unknown; machine?: unknown }>(request).catch(() => null)) ?? {};
+    if (typeof body.card !== "string" || typeof body.machine !== "string") {
+      respondJson(response, 400, { error: "A card and a machine, please." });
+      return true;
+    }
+    try {
+      respondJson(response, 200, { said: await deps.ftpSend(body.card, body.machine) });
+    } catch (error) {
+      respondJson(response, 502, { error: error instanceof Error ? error.message : String(error) });
     }
     return true;
   }

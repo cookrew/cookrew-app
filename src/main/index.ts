@@ -410,6 +410,8 @@ import { afterPeerAnswer, sweepBlocked } from './magpie-remote/blocked'
 import { callerIsMagpie } from './magpie-remote/caller'
 import { createTailnetView } from './route/tailnet'
 import { MAGPIE_REMOTE_KIND } from '../shared/remote-magpie'
+import { createFtpDoor } from './ftp/ftp-door'
+import { FTP_SEAL_KIND } from './ftp/ftp-tunnel'
 import { AccessStore, probeEndpoint } from './agent-access'
 import { macKeychain } from './pane-keychain'
 import { createSetupLines, registerSetupLineIpc, shellHoldsTerminal } from './setup-line'
@@ -561,6 +563,7 @@ import { GitInfoCache, addWorktree } from './git'
 import { pageTurns, uiCommandOpen } from '../shared/turn'
 import type { TerminalActivity, TurnPageRequest } from '../shared/turn'
 import { defaultAttachmentsDir, saveAttachment } from './attachments'
+import { fileStoreDir, isFileCard, keepAsCard, storeBytes, storeFile, type KeptFileArtifact, type StoredFile } from './file-artifacts'
 import { createPromptImageReader, imageRefOf } from './prompt-image'
 import { adoptPictures } from './picture-adopt'
 import { servedSessionKey } from './storage-gc-served'
@@ -2232,6 +2235,29 @@ const shareSink = (() => {
     onShared: (shared) => writeRoomTarget(path.join(sessionsBase, ROOM_DIR_NAME, ROOM_TARGET_FILE), shared)
   })
 })()
+/**
+ * THIS MACHINE'S FTP DOOR (ftp/ftp-door.ts; owner 12-10): FTPS on loopback, the tree
+ * is the file artifacts. Another machine of the account comes in only as a sealed
+ * "ftp" stream (the terminus below), handed to the server in process.
+ */
+const ftpDoor = createFtpDoor({
+  home: cookrewHome(),
+  storeDir: fileStoreDir(),
+  workspaces: () =>
+    store
+      .list()
+      .workspaces.flatMap((w) => (typeof w.slug === 'string' && w.slug !== '' ? [{ id: w.id, slug: w.slug }] : [])),
+  focusedId: () => store.focusedId,
+  nodes: (id) => store.workspaceState(id).nodes,
+  keep: (workspaceId, stored) => keepFileArtifact(workspaceId, stored),
+  openStream: (peer, kind, fields) => sealPeers.openStream(peer, kind, fields),
+  machines: async () => {
+    const devices = await accounts.devices()
+    return devices.ok ? devices.value.filter((d) => d.kind === 'desktop' && !d.current).map((d) => ({ id: d.id, name: d.name })) : null
+  },
+  log: (line) => console.error(`[cookrew] ${line}`)
+})
+
 const sealTerminus = createSealTerminus({
   codeFor: (id) => connectCodes.codeFor(id),
   replacedKeyFor: (id) => connectCodes.replacedKeyFor(id),
@@ -2250,7 +2276,7 @@ const sealTerminus = createSealTerminus({
   },
   // Owner ruling 2026-11-19: no route for a desktop peer by default. A confirmed watch reaches its own routes.
   deviceHttp: watchDeviceHttp(sealWatchKeys, watchSealedRouteAllowed),
-  kinds: { [MAGPIE_REMOTE_KIND]: magpieRemote.serve },
+  kinds: { [MAGPIE_REMOTE_KIND]: magpieRemote.serve, [FTP_SEAL_KIND]: ftpDoor.tunnel },
   dial: loopbackDialer(MOBILE_PORT, undefined, sealProofHeaders()),
   // What the paced uplink still holds counts too: since relay-uplink.ts, an
   // answer waits there rather than in Node's socket buffer.
@@ -8936,6 +8962,36 @@ function createBrowserInWorkspace(card: { url: string; name: string; terminalId:
   return { name: added.name, adopted: false }
 }
 
+/**
+ * A stored file as a card in a workspace (file-artifacts.ts): a phone's or the
+ * console's upload, a drop on the desktop, a file FTP brought in. Null: the
+ * workspace in front.
+ */
+function keepFileArtifact(workspaceId: string | null, stored: StoredFile): KeptFileArtifact {
+  const id = workspaceId ?? store.focusedId
+  return keepAsCard(
+    {
+      nodes: () => store.workspaceState(id).nodes,
+      add: (node) => store.addNodeToWorkspace(id, withCreator(node))
+    },
+    stored
+  )
+}
+
+/** A file artifact's bytes on this disk, by its card id in any workspace (file-artifacts.ts). */
+function fileCardPath(cardId: string): string {
+  const ws = store.ownerOf(cardId)
+  const card = ws === undefined ? undefined : store.workspaceState(ws).nodes.find((n) => n.id === cardId)
+  if (!isFileCard(card)) throw new Error('That card is not a file artifact.')
+  return fileURLToPath(activeBrowserTab(card).url)
+}
+
+/** Sends a file artifact to a machine of the account through the sealed FTP tunnel (ftp/ftp-door.ts). */
+function sendFileCard(cardId: unknown, machineId: unknown): Promise<string> {
+  if (typeof cardId !== 'string' || typeof machineId !== 'string') return Promise.reject(new Error('A card and a machine, please.'))
+  return ftpDoor.send(fileCardPath(cardId), machineId)
+}
+
 /** This command's card lives in main, wherever the caller stands (browser-owner.ts). */
 function browserCommandInMain(args: string[], terminalId: string): boolean {
   const served = ptys.isServed(terminalId) || isServedWorkspace(store.ownerOf(terminalId))
@@ -9120,6 +9176,8 @@ refuseSelfHostedLaunch(process.env, HERDR_SESSION, (code) => app.exit(code))
 let cliSocket: SocketServerHandle | null = null
 
 app.whenReady().then(async () => {
+  // The FTP door: loopback, FTPS only (ftp/ftp-door.ts). A machine with no certificate keeps working without it.
+  void ftpDoor.start().catch((error) => console.error(`[cookrew] ftp door did not start: ${error instanceof Error ? error.message : String(error)}`))
   // Load role bindings before panes attach. Only sweep on a strict read of every
   // workspace: a card hidden by a bad file must not lose its session copy.
   try {
@@ -9824,6 +9882,8 @@ app.whenReady().then(async () => {
       confirmOn: () => (process.platform === 'darwin' ? confirmSwitch() : Promise.resolve(true)),
       stopAll: () => remoteDesk.stopAll()
     },
+    // `cookrew ftp`: this machine's FTP door and the sealed way to the account's other machines (ftp/ftp-cli.ts).
+    ftp: { door: ftpDoor, workspaceOf: (terminalId) => (terminalId ? (store.ownerOf(terminalId) ?? null) : null) },
     voice,
     mobileUrls,
     mobileEndpoints: mobileEndpointList,
@@ -10188,6 +10248,9 @@ app.whenReady().then(async () => {
       }
     },
     saveAttachment: (name, data) => saveAttachment(defaultAttachmentsDir(), name, data),
+    addFileArtifact: async (workspaceId, name, data) => keepFileArtifact(workspaceId, await storeBytes(fileStoreDir(), name, data)),
+    ftpMachines: () => ftpDoor.machines(),
+    ftpSend: (cardId, machineId) => sendFileCard(cardId, machineId),
     promptImage: promptImages,
     browserThumb: (id) => browserThumbs.frame(id),
     interactiveBrowserEnabled,
@@ -11679,6 +11742,16 @@ function registerIpc(handlers: RestoreHandlers): void {
   ipcMain.handle('attach:save', (_e, name: string, bytes: Uint8Array) =>
     saveAttachment(defaultAttachmentsDir(), name, Buffer.from(bytes))
   )
+  // A file dropped on the desktop's artifacts becomes a file artifact (file-artifacts.ts): the
+  // owner's own app names a file on this disk, and the store keeps a copy of it by hash.
+  // Send a file artifact to another machine of the account, and the machines it could go to (ftp/ftp-door.ts).
+  ipcMain.handle('ftp:machines', () => ftpDoor.machines())
+  ipcMain.handle('ftp:send', (_e, cardId: unknown, machineId: unknown) => sendFileCard(cardId, machineId))
+  ipcMain.handle('artifact:file', async (_e, source: unknown, workspaceId: unknown) => {
+    if (typeof source !== 'string' || !path.isAbsolute(source)) throw new Error('A file artifact needs a file on this disk.')
+    const ws = typeof workspaceId === 'string' && workspaceId !== '' ? workspaceId : null
+    return keepFileArtifact(ws, await storeFile(fileStoreDir(), source))
+  })
   // A prompt's picture, as a view scrolls to it: the owner's own renderer reads any picture a prompt names.
   ipcMain.handle('image:read', async (_e, raw: unknown) => {
     const ref = imageRefOf(raw)

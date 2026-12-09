@@ -190,6 +190,8 @@ export class HeadlessBrowserManager {
 
   /** Whether this card has anything to run here: always for a device, for a page only under headless Chrome. */
   private backs(node: BrowserNodeData): boolean {
+    // A file artifact is bytes, not a page: Chrome would only download it again.
+    if (node.file) return false
     return mainDrawsCard(node, this.deps.enabled())
   }
 

@@ -5,7 +5,7 @@
 // connect, recruit, dismiss, preset, notify, login, logout, whoami, remote, help.
 import net from 'node:net'
 import path from 'node:path'
-import { lstatSync, readFileSync, realpathSync } from 'node:fs'
+import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs'
 import { createHash, randomUUID } from 'node:crypto'
 import { execFileSync, spawn } from 'node:child_process'
 import { homedir, tmpdir } from 'node:os'
@@ -263,7 +263,12 @@ async function readStdin() {
 
 const brief = stdinSlot === null ? null : (await readStdin()).replace(/\r?\n$/, '')
 if (brief !== null && brief.trim() === '') fail(STDIN_USAGE[stdinSlot], 1)
-const requestArgs = stdinSlot === 'ask' ? [args[0], brief, ...args.slice(2)] : args
+const askedArgs = stdinSlot === 'ask' ? [args[0], brief, ...args.slice(2)] : args
+// `cookrew ftp send ./app.apk <machine>`: the file as this shell names it, made absolute here (the app has no cwd of ours).
+const requestArgs =
+  cmd === 'ftp' && askedArgs[0] === 'send' && typeof askedArgs[1] === 'string' && !path.isAbsolute(askedArgs[1]) && existsSync(askedArgs[1])
+    ? [askedArgs[0], path.resolve(askedArgs[1]), ...askedArgs.slice(2)]
+    : askedArgs
 const promptFromStdin = stdinSlot === 'recruit' || stdinSlot === 'role'
 const requestFlags = promptFromStdin ? { ...flags, prompt: brief } : stdinSlot === 'draft' ? { ...flags, draft: brief } : flags
 

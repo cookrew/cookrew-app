@@ -17,6 +17,7 @@ import (
 
 	"github.com/cookrew/cookrew-app/native/app"
 	"github.com/cookrew/cookrew-app/native/core/console"
+	"github.com/cookrew/cookrew-app/native/speech"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/imagepicker"
 )
@@ -75,6 +76,8 @@ func consoleShell() *app.ConsoleApp {
 	// A Mac's pairing answer names the console it hands the code to; this app is that console.
 	shell.ConsoleOrigin = "https://console.cookrew.dev"
 	shell.PickToSend = pickPhotos
+	// The mic hears on the phone itself (the system's recognizer); its words go as typed ones do.
+	shell.PhoneEar = speech.New()
 	return shell
 }
 

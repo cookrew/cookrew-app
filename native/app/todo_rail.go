@@ -136,9 +136,14 @@ func (s *Store) todoRailAt(c *ui.Context, k Ink, box railBox) {
 	}
 	draws := s.railStackDraws(cards, box.geo, W, cellsH)
 	// The design's rail floats: rounded, a little see-through, a soft shadow (owner 12-09).
-	ui.Box(c.Key("todo-rail")).Absolute().Left(float32(box.x)).Top(float32(box.y)).Size(W, H).
+	rail := ui.Box(c.Key("todo-rail")).Absolute().Left(float32(box.x)).Top(float32(box.y)).Size(W, H).
 		Background(withAlpha(k.Paper, 0.88)).Border(1, k.Hair2).Radius(k.R(10)).
-		Shadow(0, 10, 30, 0, k.shadow(k.Shadow)).ZIndex(5).Clip().Children(func() {
+		Shadow(0, 10, 30, 0, k.shadow(k.Shadow)).ZIndex(5).Clip()
+	// A file dropped on the rail is kept as a file artifact, pinned here (file_face.go).
+	if files := rail.DroppedFiles(); files != nil {
+		s.keepDropped(files)
+	}
+	rail.Children(func() {
 		if head {
 			ui.Row(c).Height(railHeadH).Padding(0, 9, 0, 9).Gap(6).AlignItems(ui.Center).Children(func() {
 				pinGlyph(c, k, k.Seal, 12, true)
@@ -263,6 +268,9 @@ func (s *Store) railBody(c *ui.Context, k Ink, d railCellDraw, w, h float32) {
 	switch {
 	case card.Kind == "note":
 		s.noteBodyIn(c, k, t, card, w, h, false)
+		return
+	case isFileCard(card):
+		s.fileFace(c, k, card, w, h)
 		return
 	case d.front:
 		active := activeBrowserTab(*card)

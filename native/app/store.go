@@ -53,9 +53,19 @@ type Card struct {
 	Locked      bool      `json:"locked,omitempty"`
 	// Pinned: a browser shown in the Agents view's right rail (todo_rail.go).
 	Pinned bool `json:"pinned,omitempty"`
+	// File: this browser card IS one file, kept in the machine's store (file_face.go).
+	File *CardFile `json:"file,omitempty"`
 	// A line into a session at someone else's app, and the checkpoint a fork came from (M10, cards.go).
 	ServedSession json.RawMessage `json:"servedSession,omitempty"`
 	ForkOf        *CardForkOf     `json:"forkOf,omitempty"`
+}
+
+// CardFile is a file artifact's facts (src/shared/model.ts · FileFacts).
+type CardFile struct {
+	Name string  `json:"name"`
+	Size float64 `json:"size"`
+	Hash string  `json:"hash"`
+	Mime string  `json:"mime"`
 }
 
 type CardForkOf struct {
@@ -90,6 +100,8 @@ type WorkspaceList struct {
 
 // Store is read and written on the UI thread. Network results go through update.
 type Store struct {
+	// fileSend is the one file artifact being sent to another machine, its picker and its fate (file_send.go).
+	fileSend *fileSend
 	// SchemeAuto: this page follows the system's dark appearance (a browser's page); the
 	// desktop's window is always light (main.tsx · applyColorScheme; p8_scheme.go).
 	SchemeAuto bool
@@ -174,6 +186,9 @@ type Store struct {
 	// PickToSend is a phone's paperclip: the system's photo picker, the picks read here and
 	// saved on the agents' machine (its paths mean nothing there). Nil on a desk.
 	PickToSend func(ctx context.Context) ([]PickedFile, error)
+	// PhoneEar is a phone's own recognizer (native/speech): the mic hears on the phone and its
+	// words land in the draft as the Mac's ear's do. Nil on a desk, where the source's ear hears.
+	PhoneEar PhoneEar
 	// WinChrome is the window's part where the bar is its title bar (Windows,
 	// p7_win_caption.go); nil where the window has a title bar of its own.
 	WinChrome *WinChrome

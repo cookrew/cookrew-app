@@ -144,10 +144,41 @@ func (s *Store) readAloud(text string) {
 	}()
 }
 
-// askEar asks once whether the Mac's ear is there: no ear, no mic.
+// PhoneEar is a phone's own recognizer (native/speech). heard gets its events in the Mac's
+// ear's shape (listen:event: partial, final, error), from any goroutine, until a final or an
+// error: the phone's words take the desk's road into the draft, and leave as typed words do.
+type PhoneEar interface {
+	Available(ctx context.Context) (bool, error)
+	Start(ctx context.Context, heard func(json.RawMessage)) error
+	Stop(ctx context.Context) error
+}
+
+// phoneEar is a PhoneEar as the box's ear, its events brought to the store.
+type phoneEar struct {
+	PhoneEar
+	heard func(json.RawMessage)
+}
+
+func (p phoneEar) ListenAvailable(ctx context.Context) (bool, error) { return p.Available(ctx) }
+func (p phoneEar) ListenStop(ctx context.Context) error              { return p.Stop(ctx) }
+func (p phoneEar) ListenStart(ctx context.Context) (bool, error) {
+	err := p.Start(ctx, p.heard)
+	return err == nil, err
+}
+
+// ear is the box's ear: the phone's own where it has one, else the source's (the Mac's).
+func (s *Store) ear() (source.Ear, bool) {
+	if s.PhoneEar != nil {
+		return phoneEar{s.PhoneEar, func(raw json.RawMessage) { s.update(func() { s.onListen(raw) }) }}, true
+	}
+	ear, ok := s.src.(source.Ear)
+	return ear, ok
+}
+
+// askEar asks once whether the ear is there: no ear, no mic.
 func (s *Store) askEar() {
 	e := &s.pr.ear
-	ear, ok := s.src.(source.Ear)
+	ear, ok := s.ear()
 	if e.asked || !ok || s.ctx == nil {
 		return
 	}
@@ -164,7 +195,7 @@ func (s *Store) listening() bool { return s.pr.ear.phase != "" && s.pr.ear.phase
 
 // toggleEar opens the ear for the agent in the box, or closes it: the words land once it closes.
 func (s *Store) toggleEar(to string) {
-	ear, ok := s.src.(source.Ear)
+	ear, ok := s.ear()
 	if !ok {
 		return
 	}

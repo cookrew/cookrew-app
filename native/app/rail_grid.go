@@ -136,11 +136,12 @@ func (s *Store) railCards() []*Card {
 
 // railFrontID is the browser that holds the app's one cast in the rail: the
 // one tapped live (railFront) while it is a pinned browser, else the first
-// browser in the rail's order; "" with none pinned.
+// browser in the rail's order; "" with none pinned. A file artifact is no page
+// and never holds it (file_face.go).
 func railFrontID(cards []*Card, tapped string) string {
 	first := ""
 	for _, c := range cards {
-		if c.Kind != "browser" {
+		if c.Kind != "browser" || isFileCard(c) {
 			continue
 		}
 		if c.ID == tapped {
