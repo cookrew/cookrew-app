@@ -183,6 +183,7 @@ func TestSlipCarriesTheWholeRound(t *testing.T) {
 	s.slips.hist = map[string]*slipHist{"x": {at: "replied", records: []source.TurnRecord{
 		{Prompt: "an older ask", Reply: "an older answer", StartedAt: 10, SeenAt: &read},
 		{Prompt: "show the real prompt", StartedAt: 20},
+		{Prompt: "This session is being continued from a previous conversation that ran out of context. The summary below…", StartedAt: 25},
 		{Prompt: "<task-notification><summary>Monitor build</summary></task-notification>", Reply: "The build passed.", StartedAt: 30},
 		{Prompt: "no zoom on the crew", StartedAt: 40},
 		{Prompt: "<task-notification><summary>Tests</summary></task-notification>", Reply: "Done: both shipped.", StartedAt: 50},

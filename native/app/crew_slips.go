@@ -451,8 +451,12 @@ func (s *Store) slipTurns(a FleetAgent) []source.TurnRecord {
 	return h.records
 }
 
-// realPrompt is a prompt a person or an agent sent, not a background task's notice.
-func realPrompt(p string) bool { return strings.TrimSpace(p) != "" && !isHarnessNotice(&p) }
+// realPrompt is a prompt a person or an agent sent: not a background task's notice, nor the
+// summary a harness writes in when it carries a session on past its context.
+func realPrompt(p string) bool {
+	t := strings.TrimSpace(p)
+	return t != "" && !isHarnessNotice(&p) && !strings.HasPrefix(t, "This session is being continued from a previous conversation")
+}
 
 // slipRound is the slip's round: every prompt the agent was sent since its reply was last read —
 // whoever sent it, appended or not; a background task's notice starts a turn but is no one's prompt
