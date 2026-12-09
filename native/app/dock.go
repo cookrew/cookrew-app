@@ -87,7 +87,11 @@ func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
 		}
 		bar := ui.Row(c).Height(dockH).Padding(0, 6).Gap(10).AlignItems(ui.Center).Background(barBG).Radius(k.R(999)).
 			InsetShadow(0, 0, 0, 1, barInk)
-		navigate := func(_ *ui.Painter, r ui.Rect) { s.p6.navX = s.p6.rowX + (s.p6.rowW-r.W)/2 }
+		navigate := func(_ *ui.Painter, r ui.Rect) {
+			s.p6.navX = s.p6.rowX + (s.p6.rowW-r.W)/2
+			// Where a finished PiP flies to (pip_arts.go): the bar's artifacts group.
+			s.pip.barX, s.pip.barY, s.pip.barW, s.pip.barH, s.pip.haveBar = float64(r.X), float64(r.Y), float64(r.W), float64(r.H), true
+		}
 		if k.darkStrip() {
 			// The frame's strip on POI; on Glass the dock is one of the theme's glass layers.
 			bar = k.Panel(bar, "dock", navigate)

@@ -234,6 +234,7 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 				steadyGap(c)
 			}
 			s.railView(c, k, rail, w, h)
+			s.pipView(c, k, rail.reserve, w, h)
 			s.railShown, s.roleRailShown = rail.reserve, lw
 		case s.stop == StopArtifacts:
 			s.m15Under(c, k, w, h)
