@@ -22,7 +22,7 @@
  * itself, to ask what it is and to load node-pty (no pty is opened).
  */
 import { execFileSync } from 'node:child_process'
-import { existsSync, readdirSync, statSync } from 'node:fs'
+import { closeSync, existsSync, openSync, readdirSync, readSync, statSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 
@@ -107,6 +107,32 @@ if (process.env.COOKREW_DAEMON_RUNTIME === 'electron') {
   const stuck = helpers.filter((f) => (statSync(f).mode & 0o111) === 0)
   if (stuck.length) fail('node-pty\'s spawn-helper is executable', stuck.map((f) => path.relative(pty, f)).join(', '))
   else pass(`node-pty's spawn-helper is executable (${helpers.length})`)
+}
+
+// No Mach-O anywhere in the bundle lacks the bundle's own arch: macOS 27 warns that an
+// Apple silicon app holding an Intel-only part will stop working (Rosetta's end), and
+// 0.8.27-0.8.33 shipped node-pty's darwin-x64 prebuild in the arm64 bundle.
+{
+  const want = existsSync(exe) ? execFileSync('/usr/bin/lipo', ['-archs', exe], { encoding: 'utf8' }).trim().split(/\s+/) : []
+  const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : e.isFile() ? [path.join(dir, e.name)] : []))
+  const foreign = walk(contents).filter((f) => {
+    const head = Buffer.alloc(4)
+    const fd = openSync(f, 'r')
+    try {
+      if (readSync(fd, head, 0, 4, 0) < 4) return false
+    } finally {
+      closeSync(fd)
+    }
+    if (![0xfeedfacf, 0xcffaedfe, 0xcafebabe, 0xbebafeca].includes(head.readUInt32BE(0))) return false
+    try {
+      const archs = execFileSync('/usr/bin/lipo', ['-archs', f], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim().split(/\s+/)
+      return !want.every((a) => archs.includes(a))
+    } catch {
+      return false // a Java class file shares the fat magic; lipo refuses it
+    }
+  })
+  if (foreign.length) fail(`every Mach-O in the bundle runs on ${want.join(', ')}`, foreign.map((f) => path.relative(contents, f)).join('\n'))
+  else pass(`every Mach-O in the bundle runs on ${want.join(', ')}`)
 }
 
 // Every binary loads on the oldest macOS the bundle claims, in the bundle's own arch:
