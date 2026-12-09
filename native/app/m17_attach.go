@@ -112,6 +112,13 @@ func (t *termConn) pasteImages(images [][]byte) {
 // alone (a screenshot's thumbnail), gone before an agent could read it.
 func isTemporaryDrop(path string) bool { return strings.Contains(path, "/TemporaryItems/") }
 
+// dropsAreBytes says a dropped file's path means nothing to the agents' machine, so its bytes
+// are sent: the console in a browser, and a phone, whose app reaches its Mac over the relay and
+// holds its drops (from the gallery, a browser, Files) as copies of its own. A var for tests.
+var dropsAreBytes = goosDropsAreBytes(runtime.GOOS)
+
+func goosDropsAreBytes(goos string) bool { return goos == "js" || goos == "android" || goos == "ios" }
+
 // pathsForDropped is dropped-files.ts · pathsForFiles: a dropped file the agents' machine can
 // read where it lies keeps its path; a temporary one — and every one on a browser's page,
 // whose files are only bytes (remote) — is saved through the attach store under its own name.
@@ -147,7 +154,7 @@ var errNoAttach = errors.New("this machine takes no attachments")
 // as pathsForDropped has them, pasted as one bracketed paste.
 func (t *termConn) dropFiles(paths []string) {
 	pr, _ := t.src.(source.Prompting)
-	remote := runtime.GOOS == "js"
+	remote := dropsAreBytes
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 		defer cancel()
