@@ -69,6 +69,9 @@ const required = (version, { linux = false } = {}) => [
   'latest.yml',
   `Cookrew-${version}-arm64-mac.zip`,
   `Cookrew-${version}-arm64.dmg`,
+  // Intel: electron-builder leaves x64 unmarked.
+  `Cookrew-${version}-mac.zip`,
+  `Cookrew-${version}.dmg`,
   `Cookrew-${version}-windows-preview-x64.exe`,
   ...(linux ? [`Cookrew-${version}-linux-x64.tar.gz`] : [])
 ]

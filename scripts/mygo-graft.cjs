@@ -34,6 +34,8 @@ const path = require('node:path')
 const ROOT = path.resolve(__dirname, '..')
 const NATIVE = path.join(ROOT, 'native')
 const RUNTIME = 'cookrewd'
+/** The macOS the MyGo app is linked for: MyGo's own floor, under the bundle's (electron-builder.yml · mac.minimumSystemVersion). */
+const MACOS_FLOOR = '12.0'
 
 /** electron-builder's Arch to MyGo's -platform. */
 const PLATFORMS = { arm64: 'darwin/arm64', x64: 'darwin/amd64', universal: 'darwin/universal' }
@@ -87,7 +89,9 @@ function buildMyGo(platform, version, identifier, outDir) {
     // The secrets sealer is the Keychain API (native/keychain_darwin_cgo.go): a
     // build without cgo compiles, runs, and answers "this build has no keychain
     // access" — so darwin is built with cgo, and the binary is checked for it.
-    const env = platform.startsWith('darwin') ? { ...process.env, CGO_ENABLED: '1' } : process.env
+    // The deployment target too: left unset, cgo links for the build Mac's own macOS
+    // (0.8.23: minos 26.0), and every older Mac refuses the app.
+    const env = platform.startsWith('darwin') ? { ...process.env, CGO_ENABLED: '1', MACOSX_DEPLOYMENT_TARGET: MACOS_FLOOR } : process.env
     run('go', ['tool', 'mygo', 'build', '-platform', platform, '-skip-dmg', '-skip-build-command', '-skip-notarize', '-sign', '-', '-o', outDir], { cwd: NATIVE, env })
   } finally {
     fs.writeFileSync(config, original)
@@ -105,7 +109,7 @@ function buildMyGo(platform, version, identifier, outDir) {
 }
 
 /** Grafts the MyGo app into the packed bundle at app. */
-function graft(app, mygoApp, version, identifier, node) {
+function graft(app, mygoApp, version, identifier, node, arch) {
   const contents = path.join(app, 'Contents')
   const macos = path.join(contents, 'MacOS')
   // The bundle's own executable, by what its Info.plist calls it: "Cookrew" for the
@@ -120,7 +124,7 @@ function graft(app, mygoApp, version, identifier, node) {
     fs.rmSync(exe)
     fs.copyFileSync(node, runtime)
     fs.chmodSync(runtime, 0o755)
-    pruneApp(path.join(contents, 'Resources', 'app'))
+    pruneApp(path.join(contents, 'Resources', 'app'), arch)
     // Electron Framework, the helper apps, Mantle/ReactiveObjC/Squirrel: nothing here runs them now.
     fs.rmSync(path.join(contents, 'Frameworks'), { recursive: true, force: true })
   } else {
@@ -154,13 +158,24 @@ function graft(app, mygoApp, version, identifier, node) {
   if (shown !== version || built !== version) throw new Error(`versions disagree: bundle ${shown}, MyGo ${built}, package ${version}`)
 }
 
+/** electron-builder's arch to lipo's. */
+const MACH_ARCH = { arm64: 'arm64', x64: 'x86_64' }
+
+/** The archs of a Mach-O file, as lipo names them. */
+const machArchs = (file) => execFileSync('/usr/bin/lipo', ['-archs', file], { encoding: 'utf8' }).trim().split(/\s+/)
+
 /**
  * What no Mac daemon loads, out of Resources/app: node-pty's other platforms and the
  * copy electron-rebuild left under bin/ (its loader reads build/Release, then prebuilds).
  */
-function pruneApp(to) {
+function pruneApp(to, arch) {
   const pty = path.join(to, 'node_modules', 'node-pty')
   fs.rmSync(path.join(pty, 'bin'), { recursive: true, force: true })
+  // The release builds node-pty once, for the runner's arch, and packs the Intel
+  // bundle on an arm64 runner: a build/Release of the other arch goes, so node-pty's
+  // loader (build/Release, then prebuilds/darwin-<arch>) takes its own prebuild.
+  const built = path.join(pty, 'build', 'Release', 'pty.node')
+  if (arch && fs.existsSync(built) && !machArchs(built).includes(MACH_ARCH[arch])) fs.rmSync(path.join(pty, 'build'), { recursive: true, force: true })
   const prebuilds = path.join(pty, 'prebuilds')
   if (fs.existsSync(prebuilds)) for (const dir of fs.readdirSync(prebuilds)) if (!dir.startsWith('darwin-')) fs.rmSync(path.join(prebuilds, dir), { recursive: true, force: true })
 }
@@ -194,7 +209,7 @@ exports.graftMyGo = async function graftMyGo(context) {
   // The daemon's runtime: a plain node unless the fallback asks for Electron's.
   const node = process.env.COOKREW_DAEMON_RUNTIME === 'electron' ? null : require('./node-runtime.cjs').daemonNode(arch)
   try {
-    graft(app, buildMyGo(platform, version, identifier, out), version, identifier, node)
+    graft(app, buildMyGo(platform, version, identifier, out), version, identifier, node, arch)
   } finally {
     fs.rmSync(out, { recursive: true, force: true })
   }

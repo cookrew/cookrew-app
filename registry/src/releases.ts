@@ -72,10 +72,15 @@ export function platformOf(value: string): Platform {
   return 'other'
 }
 
-/** The installable for a platform: the dmg on a Mac, the exe on Windows. */
+/**
+ * The installable for a platform: the dmg on a Mac, the exe on Windows. A Mac gets the
+ * Apple silicon dmg when there is one: every Mac browser says "Intel Mac OS X", so the
+ * Intel dmg (unmarked) is a download from the release page.
+ */
 export function pickAsset(release: Release, platformOrUserAgent: string): ReleaseAsset | null {
   const platform = platformOf(platformOrUserAgent)
   const want = platform === 'mac' ? /\.dmg$/i : platform === 'windows' ? /\.exe$/i : null
   if (!want) return null
-  return release.assets.find((a) => want.test(a.name)) ?? null
+  const all = release.assets.filter((a) => want.test(a.name))
+  return (platform === 'mac' ? all.find((a) => /arm64/i.test(a.name)) : undefined) ?? all[0] ?? null
 }
