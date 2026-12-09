@@ -13,7 +13,7 @@ import (
 // drawn yet: a stop is a cut (the owner, 2026-11-30: rest pages first).
 func (s *Store) View(c *ui.Context) {
 	s.openMadeCard() // a browser card made for a file, opened once the workspace has it (media_open.go)
-	ww, wh := c.Size()
+	ww, wh := innerSize(c)
 	s.viewSized(c, ww, wh)
 }
 
@@ -385,4 +385,14 @@ func (s *Store) viewToolsBar(c *ui.Context, k Ink, seg func(labels []string, on 
 		}
 		s.remoteDeskButton(c, k)
 	})
+}
+
+// innerSize is the window less what covers it (a phone's status bar, gesture bar, cutout and
+// keyboard). The root keeps its content inside those as padding, but Size is the whole
+// window: a page laid out at Size ran under the gesture bar by both bars' height (owner
+// 12-09, S24: the dock half hidden on every page). On a desk there is nothing to take off.
+func innerSize(c *ui.Context) (w, h float32) {
+	w, h = c.Size()
+	top, right, bottom, left := c.SafeArea()
+	return max(0, w-left-right), max(0, h-top-bottom)
 }

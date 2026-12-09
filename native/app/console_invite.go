@@ -246,7 +246,7 @@ func p5InviteView(c *ui.Context, k Ink, state p5InviteState, signedIn, signing b
 	)
 	// The column: 480 on a desk, the window less its 20s on a phone (12-09: the pair page,
 	// laid out the same way, began left of a 412-wide screen and cut every line).
-	winW, _ := c.Size()
+	winW, _ := innerSize(c)
 	col := float32(min(480, max(200, winW-40)))
 	cardInner := col - 2*19
 	text := func(line string, size, height float32, color ui.Color) ui.Element {

@@ -405,7 +405,7 @@ func p5PairDraw(c *ui.Context, k Ink, p *p5PairPage, who console.SessionState, f
 	// The page's column: 480 on a desk (.cd-signin, 520 with 20 in at the sides), and the
 	// window less those 20s on a phone, which is narrower than the page (12-09, S24: the
 	// column began left of the screen and every line was cut).
-	pageW, _ := c.Size()
+	pageW, _ := innerSize(c)
 	inner := float32(min(480, max(200, pageW-40)))
 	asking := p.stage == nil || p.stage.kind == "problem"
 	_, shaped := p5CanonicalCode(p.code)
@@ -525,7 +525,7 @@ func p5PairDraw(c *ui.Context, k Ink, p *p5PairPage, who console.SessionState, f
 		})
 	})
 	// Now they are placed: the column's own top, each row rounded on its own.
-	w, wh := c.Size()
+	w, wh := innerSize(c)
 	total := float32(0)
 	for _, r := range rows {
 		total += r.h

@@ -84,7 +84,7 @@ func (a *ConsoleApp) signIn() {
 
 // devicesPage is ConsoleDevicesView.tsx: the top bar, a notice, the gate, and the account's machines.
 func (a *ConsoleApp) devicesPage(c *ui.Context, k Ink, view console.View, notice string) {
-	ww, wh := c.Size()
+	ww, wh := innerSize(c)
 	session := a.C.Session.Get()
 	list := a.C.Devices.Get()
 	gate := a.C.Gate.Get()
