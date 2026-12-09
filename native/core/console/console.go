@@ -40,9 +40,6 @@ type Console struct {
 	Registry Registry
 	Runtime  *Runtime
 	Relay    *Relay
-	// NetProxy lends this phone's network to the Mac at sign-in (cloud-window); off until
-	// the owner turns the per-card toggle on. See net_tunnel.go.
-	NetProxy *NetProxy
 	Calls    *Calls
 	Accounts *AccountReader
 	Router   Router
@@ -77,8 +74,7 @@ func New(p Platform) *Console {
 		Kept: p.Kept, Pending: p.Pending, Navigate: p.Navigate, Now: p.Now, AppBack: p.AppBack,
 	})
 	signedIn := func() bool { return c.Session.Get().Status == StatusIn }
-	c.NetProxy = NewNetProxy(NetProxyLimits{}, nil)
-	c.Relay = &Relay{APIOrigin: p.Config.APIOrigin, Session: c.Session.Token, Refused: c.Session.Refused, Kept: p.Kept, Client: p.Client, RetryEvery: p.RetryEvery, NetProxy: c.NetProxy}
+	c.Relay = &Relay{APIOrigin: p.Config.APIOrigin, Session: c.Session.Token, Refused: c.Session.Refused, Kept: p.Kept, Client: p.Client, RetryEvery: p.RetryEvery}
 	grants := keptForSomebody{KVGrants{p.Kept}, signedIn}
 	regHTTP := RegistryHTTP(registry, c.Session.Token)
 	c.Gate = NewGate(GateDeps{
