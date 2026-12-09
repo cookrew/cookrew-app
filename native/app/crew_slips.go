@@ -271,6 +271,20 @@ func (s *Store) askerAt(id string, at float64) string {
 	return best
 }
 
+// recruiterOf is the card that recruited id, when text is the brief it was recruited with: the
+// workspace keeps both, so the sender outlives a restart that forgets the cable's signals (owner
+// 12-10: an agent's prompt to another was taken for the owner's).
+func (s *Store) recruiterOf(id, text string) string {
+	n := s.cardNode(id)
+	if n == nil || n.RecruitedBy == nil || *n.RecruitedBy == "" || n.Brief == "" {
+		return ""
+	}
+	if strings.Join(strings.Fields(n.Brief), " ") != strings.Join(strings.Fields(text), " ") {
+		return ""
+	}
+	return *n.RecruitedBy
+}
+
 func agentIn(ws *FleetWorkspace, id string) *FleetAgent {
 	for i := range ws.Agents {
 		if ws.Agents[i].ID == id {
@@ -650,6 +664,9 @@ func (s *Store) slipRound(a FleetAgent, status string, turn TurnView) ([]roundPr
 		}
 		seen[p.text] = true
 		p.from = s.askerAt(a.ID, p.at)
+		if p.from == "" {
+			p.from = s.recruiterOf(a.ID, p.text)
+		}
 		round = append(round, p)
 	}
 	sort.SliceStable(round, func(i, j int) bool { return round[i].at < round[j].at })

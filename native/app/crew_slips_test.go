@@ -314,3 +314,21 @@ func TestBarAgentJumpsToItsSlip(t *testing.T) {
 		t.Fatal("more did not show the slip in full")
 	}
 }
+
+// A recruit's brief names the agent that recruited it, from the workspace, so a restart that
+// forgets the cable's signals does not take it for the owner's (owner 12-10).
+func TestRecruitBriefNamesItsRecruiter(t *testing.T) {
+	by := "apps"
+	s := &Store{Workspace: &Workspace{Nodes: []Card{{ID: "mic", Kind: "terminal", Brief: "Build the phone's  microphone", RecruitedBy: &by}}}}
+	a := FleetAgent{ID: "mic", Phase: "thinking"}
+	s.slips.hist = map[string]*slipHist{"mic": {at: "thinking", records: []source.TurnRecord{{Prompt: "Build the phone's microphone", StartedAt: 1}}}}
+	got, _ := s.slipRound(a, "working", TurnView{})
+	if len(got) != 1 || got[0].from != "apps" {
+		t.Fatalf("the brief's sender: %+v", got)
+	}
+	s.slips.hist["mic"].records = append(s.slips.hist["mic"].records, source.TurnRecord{Prompt: "and the speaker too", StartedAt: 2})
+	got, _ = s.slipRound(a, "working", TurnView{})
+	if len(got) != 2 || got[1].from != "" {
+		t.Fatalf("a later prompt is not the recruiter's by default: %+v", got)
+	}
+}
