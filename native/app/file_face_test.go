@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/cookrew/cookrew-app/native/core/source"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -92,6 +93,17 @@ func TestFileFaceShot(t *testing.T) {
 	defer f.Close()
 	if err := png.Encode(f, tt.Image()); err != nil {
 		t.Fatal(err)
+	}
+	s.fileSend = &fileSend{card: "f1", phase: "pick", machines: []source.FtpMachine{{ID: "m1", Name: "Studio Mac"}, {ID: "s1", Name: "sandbox-gpu-1"}}}
+	picked := ui.NewTester(func(c *ui.Context) { s.fileFace(c, k, card, 320, 240) }, 320, 240)
+	g, err := os.Create(filepath.Join(dir, "file-face-send.png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer g.Close()
+	png.Encode(g, picked.Image())
+	if _, ok := picked.Find("sandbox-gpu-1"); !ok {
+		t.Fatal("the picker names the account's machines")
 	}
 	if _, ok := tt.Find("Open"); !ok {
 		t.Fatal("the desk's face offers Open")

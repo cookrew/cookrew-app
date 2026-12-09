@@ -98,12 +98,17 @@ func (s *Store) fileFace(c *ui.Context, k Ink, card *Card, w, h float32) {
 			ui.Row(c).Gap(6).Margin(6, 0, 0, 0).Children(func() {
 				if local == "" {
 					fileButton(c, k, "file-get-"+id, "Get it", func() { s.openArtifact(id, name) })
-					return
+				} else {
+					fileButton(c, k, "file-open-"+id, "Open", func() { go mygo.Shell.OpenPath(local) })
+					fileButton(c, k, "file-show-"+id, "Show", func() { go mygo.Shell.ShowItemInFolder(local) })
+					fileButton(c, k, "file-save-"+id, "Save", func() { go saveToDownloads(local, name) })
 				}
-				fileButton(c, k, "file-open-"+id, "Open", func() { go mygo.Shell.OpenPath(local) })
-				fileButton(c, k, "file-show-"+id, "Show", func() { go mygo.Shell.ShowItemInFolder(local) })
-				fileButton(c, k, "file-save-"+id, "Save", func() { go saveToDownloads(local, name) })
+				// To another machine of the account, sealed (file_send.go).
+				if _, ok := s.src.(source.FileSending); ok {
+					fileButton(c, k, "file-send-"+id, "Send…", func() { s.openFileSend(id) })
+				}
 			})
+			s.fileSendRow(c, k, id, w)
 		})
 	})
 }

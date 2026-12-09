@@ -66,3 +66,41 @@ func (r *Remote) KeepFile(ctx context.Context, _ string, path string) (FileArtif
 	err = json.Unmarshal(b, &out)
 	return out, err
 }
+
+// FtpMachine is another machine of the account a file artifact can be sent to (a Mac, a sandbox).
+type FtpMachine struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// FileSending sends a file artifact to another machine of the account, through
+// the sealed FTP tunnel from the machine that holds it (src/main/ftp/ftp-door.ts).
+type FileSending interface {
+	FileMachines(ctx context.Context) ([]FtpMachine, error)
+	// SendFile answers what the far machine kept.
+	SendFile(ctx context.Context, cardID, machineID string) (string, error)
+}
+
+func (o *Owner) FileMachines(ctx context.Context) ([]FtpMachine, error) {
+	return ownerResult[[]FtpMachine](ctx, o, "ftp:machines")
+}
+
+func (o *Owner) SendFile(ctx context.Context, cardID, machineID string) (string, error) {
+	return ownerResult[string](ctx, o, "ftp:send", cardID, machineID)
+}
+
+func (r *Remote) FileMachines(ctx context.Context) ([]FtpMachine, error) {
+	var out struct {
+		Machines []FtpMachine `json:"machines"`
+	}
+	err := r.API.Do(ctx, http.MethodGet, r.seatedPath("/api/ftp/machines"), nil, &out)
+	return out.Machines, err
+}
+
+func (r *Remote) SendFile(ctx context.Context, cardID, machineID string) (string, error) {
+	var out struct {
+		Said string `json:"said"`
+	}
+	err := r.API.Do(ctx, http.MethodPost, r.seatedPath("/api/ftp/send"), map[string]string{"card": cardID, "machine": machineID}, &out)
+	return out.Said, err
+}

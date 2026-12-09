@@ -563,7 +563,7 @@ import { GitInfoCache, addWorktree } from './git'
 import { pageTurns, uiCommandOpen } from '../shared/turn'
 import type { TerminalActivity, TurnPageRequest } from '../shared/turn'
 import { defaultAttachmentsDir, saveAttachment } from './attachments'
-import { fileStoreDir, keepAsCard, storeBytes, storeFile, type KeptFileArtifact, type StoredFile } from './file-artifacts'
+import { fileStoreDir, isFileCard, keepAsCard, storeBytes, storeFile, type KeptFileArtifact, type StoredFile } from './file-artifacts'
 import { createPromptImageReader, imageRefOf } from './prompt-image'
 import { adoptPictures } from './picture-adopt'
 import { servedSessionKey } from './storage-gc-served'
@@ -8978,6 +8978,20 @@ function keepFileArtifact(workspaceId: string | null, stored: StoredFile): KeptF
   )
 }
 
+/** A file artifact's bytes on this disk, by its card id in any workspace (file-artifacts.ts). */
+function fileCardPath(cardId: string): string {
+  const ws = store.ownerOf(cardId)
+  const card = ws === undefined ? undefined : store.workspaceState(ws).nodes.find((n) => n.id === cardId)
+  if (!isFileCard(card)) throw new Error('That card is not a file artifact.')
+  return fileURLToPath(activeBrowserTab(card).url)
+}
+
+/** Sends a file artifact to a machine of the account through the sealed FTP tunnel (ftp/ftp-door.ts). */
+function sendFileCard(cardId: unknown, machineId: unknown): Promise<string> {
+  if (typeof cardId !== 'string' || typeof machineId !== 'string') return Promise.reject(new Error('A card and a machine, please.'))
+  return ftpDoor.send(fileCardPath(cardId), machineId)
+}
+
 /** This command's card lives in main, wherever the caller stands (browser-owner.ts). */
 function browserCommandInMain(args: string[], terminalId: string): boolean {
   const served = ptys.isServed(terminalId) || isServedWorkspace(store.ownerOf(terminalId))
@@ -10235,6 +10249,8 @@ app.whenReady().then(async () => {
     },
     saveAttachment: (name, data) => saveAttachment(defaultAttachmentsDir(), name, data),
     addFileArtifact: async (workspaceId, name, data) => keepFileArtifact(workspaceId, await storeBytes(fileStoreDir(), name, data)),
+    ftpMachines: () => ftpDoor.machines(),
+    ftpSend: (cardId, machineId) => sendFileCard(cardId, machineId),
     promptImage: promptImages,
     browserThumb: (id) => browserThumbs.frame(id),
     interactiveBrowserEnabled,
@@ -11728,6 +11744,9 @@ function registerIpc(handlers: RestoreHandlers): void {
   )
   // A file dropped on the desktop's artifacts becomes a file artifact (file-artifacts.ts): the
   // owner's own app names a file on this disk, and the store keeps a copy of it by hash.
+  // Send a file artifact to another machine of the account, and the machines it could go to (ftp/ftp-door.ts).
+  ipcMain.handle('ftp:machines', () => ftpDoor.machines())
+  ipcMain.handle('ftp:send', (_e, cardId: unknown, machineId: unknown) => sendFileCard(cardId, machineId))
   ipcMain.handle('artifact:file', async (_e, source: unknown, workspaceId: unknown) => {
     if (typeof source !== 'string' || !path.isAbsolute(source)) throw new Error('A file artifact needs a file on this disk.')
     const ws = typeof workspaceId === 'string' && workspaceId !== '' ? workspaceId : null

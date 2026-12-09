@@ -67,6 +67,8 @@ export interface FtpDoor {
   info(): FtpDoorInfo | null
   renew(): FtpCredential
   machine(named: string): Promise<FtpMachine>
+  /** The account's other machines a file can go to. */
+  machines(): Promise<readonly FtpMachine[]>
   forward(named: string): Promise<{ readonly machine: FtpMachine; readonly forward: FtpForward }>
   /** Sends a file of this disk (or a file artifact here, by name) to a machine; answers what it kept. */
   send(file: string, named: string, folder?: string): Promise<string>
@@ -157,6 +159,11 @@ export function createFtpDoor(deps: FtpDoorDeps): FtpDoor {
     },
     renew: () => renewFtpCredential(deps.home),
     machine,
+    machines: async () => {
+      const machines = await deps.machines()
+      if (machines === null) throw new Error('The account could not be asked for its machines; try again in a moment.')
+      return machines
+    },
     forward,
     async send(file, named, folder) {
       const local = await localFile(file)

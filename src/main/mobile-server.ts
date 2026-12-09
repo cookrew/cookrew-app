@@ -316,6 +316,9 @@ export interface MobileServerDeps {
   saveAttachment: (name: string, data: Buffer) => string
   /** Keep bytes as a file artifact — see MobileApiDeps; passed through as-is. */
   addFileArtifact?: MobileApiDeps['addFileArtifact']
+  /** A file artifact to another machine of the account — see MobileApiDeps; passed through as-is. */
+  ftpMachines?: MobileApiDeps['ftpMachines']
+  ftpSend?: MobileApiDeps['ftpSend']
   /** A prompt's pictures, read as a view scrolls to them — see MobileApiDeps; passed through as-is. */
   promptImage?: MobileApiDeps['promptImage']
   /** Latest card frame for a browser, whichever owner produced it. */

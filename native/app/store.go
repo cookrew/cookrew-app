@@ -100,6 +100,8 @@ type WorkspaceList struct {
 
 // Store is read and written on the UI thread. Network results go through update.
 type Store struct {
+	// fileSend is the one file artifact being sent to another machine, its picker and its fate (file_send.go).
+	fileSend *fileSend
 	// SchemeAuto: this page follows the system's dark appearance (a browser's page); the
 	// desktop's window is always light (main.tsx · applyColorScheme; p8_scheme.go).
 	SchemeAuto bool
