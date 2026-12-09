@@ -107,3 +107,25 @@ func TestCollectTakesThePassWithTheSession(t *testing.T) {
 		t.Fatal("a spent request was kept")
 	}
 }
+
+// A PAGE THAT FOUND THE PHONE'S KEY IS ANOTHER ACCOUNT'S (owner 12-09, iPhone): the app drops
+// its key and says to sign in again, so the next sign-in mints a device of its own.
+func TestCollectDropsAKeyAnotherAccountHolds(t *testing.T) {
+	now := time.Date(2026, 12, 9, 8, 0, 0, 0, time.UTC)
+	reg := func(context.Context, string, string, any, map[string]string) Answer {
+		return Answer{Status: 410, Body: json.RawMessage(`{"error":"flow_over","why":"fresh-key"}`)}
+	}
+	forgot := false
+	waits := &MemKV{}
+	s := NewSession(SessionDeps{Registry: reg, Kept: &MemKV{}, Pending: waits, AppBack: true, Now: func() time.Time { return now },
+		ForgetDevice: func() error { forgot = true; return nil }})
+	raw, _ := json.Marshal(pending{State: "st", Verifier: "ver", Intent: "sign-in", ReturnTo: "/", At: float64(now.UnixMilli()), Request: "req-1"})
+	_ = waits.Set(PendingKey, string(raw))
+	got := s.Collect(context.Background())
+	if !forgot {
+		t.Fatal("the other account's key was kept")
+	}
+	if got.OK || got.Waiting || got.Message != copyFreshKey {
+		t.Fatalf("collected %+v", got)
+	}
+}

@@ -233,6 +233,27 @@ describe('the native phone app collects its own sign-in (signin-ux 12-08)', () =
     expect(collected.body.username).toBe('pocketocto')
   })
 
+  it('a page that finds the phone key belongs to another account tells the app to drop it (owner 12-09)', async () => {
+    const { app, request, verifier } = await openFromApp(true)
+    const chrome = new Client(split, 'phone-chrome-fresh')
+    expect((await chrome.page('POST', '/auth/api/claim', null, { request })).status).toBe(200)
+    const cancelled = await chrome.page('POST', '/auth/api/cancel', request, { why: 'fresh-key' })
+    expect(cancelled.status, cancelled.text).toBe(200)
+    const asked = await app.call(split.API, 'POST', '/v2/auth/token', { request, verifier })
+    expect(asked.status).toBe(410)
+    expect(asked.body.why).toBe('fresh-key')
+  })
+
+  it('a plain cancel is still only a cancel', async () => {
+    const { app, request, verifier } = await openFromApp(true)
+    const chrome = new Client(split, 'phone-chrome-plain')
+    expect((await chrome.page('POST', '/auth/api/claim', null, { request })).status).toBe(200)
+    expect((await chrome.page('POST', '/auth/api/cancel', request, {})).status).toBe(200)
+    const asked = await app.call(split.API, 'POST', '/v2/auth/token', { request, verifier })
+    expect(asked.status).toBe(410)
+    expect(asked.body.why).toBe('denied')
+  })
+
   it('a console request that did not ask to collect cannot be collected', async () => {
     const { app, request, verifier } = await openFromApp(false)
     expect((await app.call(split.API, 'POST', '/v2/auth/token', { request, verifier })).status).toBe(401)

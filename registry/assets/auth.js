@@ -611,8 +611,17 @@
   function deviceElsewhere() {
     climbing = false
     const web = summary.client === 'web' || summary.client === 'console'
-    const fresh = button('Use a fresh key for this browser', 'primary', async () => {
-      const out = await call('POST', '/auth/api/cancel', {})
+    const app = summary.collect === true
+    const fresh = button(app ? 'Use a fresh key for this phone' : 'Use a fresh key for this browser', 'primary', async () => {
+      // The phone app's own key (owner 12-09, iPhone): the app is told to drop it, and its next sign-in makes a new one.
+      const out = await call('POST', '/auth/api/cancel', app ? { why: 'fresh-key' } : {})
+      if (app && out.status === 200) {
+        return screen([
+          badge('key'),
+          ...head(null, 'Go back to the Cookrew app.', 'It drops the key of the other account. Choose Sign in there again and this phone gets a key of its own.'),
+          go('Return to the Cookrew app', 'cookrew://', 'primary')
+        ])
+      }
       const way = (out.body && out.body.handoff) || {}
       if (safe(way.url)) return location.replace(`${way.url.split('#')[0]}#cr-fresh-key`)
       return signIn('That could not start again here. Reload the page you came from.')
