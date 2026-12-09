@@ -3906,10 +3906,6 @@ const guideBook = createGuideBook({
 const browserHandoffs = createHandoffBook({
   newId: () => randomUUID(),
   opened: (handoff) => {
-    // The card is desktop-session-only from the moment the sign-in starts, and
-    // stays so: the guards and the phone's remote-only view key on this, not on
-    // the handoff being live, so hand-back cannot reopen the card's session.
-    if (handoff.kind === 'signin') desktopSessionCards.add(handoff.cardId)
     handoffBus.emit('change')
     tellOwner({
       kind: 'artifact', itemId: handoff.cardId, itemKind: 'browser', made: false, title: handoff.cardName,
@@ -9831,10 +9827,18 @@ app.whenReady().then(async () => {
     store,
     ptys,
     guide: (input) => ({ id: guideBook.begin(input).id }),
-    browserHandoff: ({ me, card, reason, timeoutMs, signal, kind }) => browserHandoffs.begin({
-      cardId: card.node.id, cardName: card.node.name, workspaceId: card.workspaceId,
-      agentId: me.id, agentName: me.name, reason, timeoutMs, signal, kind
-    }),
+    browserHandoff: ({ me, card, reason, timeoutMs, signal, kind }) => {
+      // A sign-in handoff must not start unless the card's desktop-only protection
+      // is durably saved first: if it only lived in memory, a restart would drop
+      // it and the session could later be fetched onto the phone. Fail closed.
+      if (kind === 'signin' && !desktopSessionCards.add(card.node.id)) {
+        return Promise.reject(new Error('Could not start the sign-in: this Mac could not save the card’s desktop-only protection (check disk space and permissions). Nothing was handed over.'))
+      }
+      return browserHandoffs.begin({
+        cardId: card.node.id, cardName: card.node.name, workspaceId: card.workspaceId,
+        agentId: me.id, agentName: me.name, reason, timeoutMs, signal, kind
+      })
+    },
     // Windows under the native app: the CLI is a named pipe, narrowed to this
     // user by the app (cli-transport.ts, electron-shim.ts · narrowPipe). The
     // Electron build serves none there, as before.

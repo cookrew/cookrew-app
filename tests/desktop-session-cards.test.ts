@@ -26,8 +26,8 @@ describe('desktop-session-only cards persist', () => {
     const f = file()
     const first = createDesktopSessionCards({ file: f })
     expect(first.has('gh')).toBe(false)
-    first.add('gh')
-    first.add('gh') // idempotent
+    expect(first.add('gh')).toBe(true)
+    expect(first.add('gh')).toBe(true) // idempotent, still durable
     expect(first.has('gh')).toBe(true)
     expect(first.list()).toEqual(['gh'])
 
@@ -43,6 +43,17 @@ describe('desktop-session-only cards persist', () => {
 
   it('a missing or junk file is an empty set, never a throw', () => {
     expect(createDesktopSessionCards({ file: file() }).list()).toEqual([])
+  })
+
+  it('a persist write error does not silently mark: add returns false and nothing is kept', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'cookrew-dsc-'))
+    dirs.push(dir)
+    // The parent directory does not exist, so the write throws.
+    const unwritable = path.join(dir, 'no-such-subdir', 'cards.json')
+    const cards = createDesktopSessionCards({ file: unwritable, log: () => {} })
+    expect(cards.add('gh')).toBe(false) // the caller refuses to start --signin on this
+    expect(cards.has('gh')).toBe(false) // rolled back, not a memory-only half-protection
+    expect(cards.list()).toEqual([])
   })
 })
 

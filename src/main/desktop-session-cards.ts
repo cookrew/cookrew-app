@@ -22,8 +22,13 @@ import { readFileSync, writeFileSync } from 'node:fs'
 export interface DesktopSessionCards {
   /** Whether this card's session is desktop-only (persistently marked). */
   has(cardId: string): boolean
-  /** Mark a card desktop-session-only (idempotent, persisted at once). */
-  add(cardId: string): void
+  /**
+   * Mark a card desktop-session-only, DURABLY. True when the mark is saved (or
+   * was already there); false when the write failed — and then nothing is marked
+   * (the in-memory add is rolled back), so a caller can refuse to start the
+   * sign-in rather than protect a card only until the next restart.
+   */
+  add(cardId: string): boolean
   /** Forget a card (e.g. it was deleted); persisted at once. */
   remove(cardId: string): void
   list(): string[]
@@ -46,19 +51,25 @@ export function createDesktopSessionCards(deps: DesktopSessionCardsDeps): Deskto
     }
   }
   const cards = load()
-  const save = (): void => {
+  const save = (): boolean => {
     try {
       writeFileSync(deps.file, JSON.stringify([...cards]), { mode: 0o600 })
+      return true
     } catch (error) {
       log(`[cookrew] desktop-session-cards: not saved: ${error instanceof Error ? error.message : String(error)}`)
+      return false
     }
   }
   return {
     has: (cardId) => cards.has(cardId),
     add: (cardId) => {
-      if (cards.has(cardId)) return
+      if (cards.has(cardId)) return true
       cards.add(cardId)
-      save()
+      if (save()) return true
+      // The write failed: an unpersisted mark would be lost on restart, so roll
+      // it back and let the caller refuse to start rather than half-protect.
+      cards.delete(cardId)
+      return false
     },
     remove: (cardId) => {
       if (!cards.delete(cardId)) return
