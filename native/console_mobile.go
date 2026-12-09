@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"net/url"
 	"os"
@@ -16,6 +17,7 @@ import (
 	"github.com/cookrew/cookrew-app/native/app"
 	"github.com/cookrew/cookrew-app/native/core/console"
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/plugins/imagepicker"
 )
 
 /**
@@ -66,6 +68,7 @@ func consoleShell() *app.ConsoleApp {
 	shell := app.NewConsoleApp(c)
 	// A Mac's pairing answer names the console it hands the code to; this app is that console.
 	shell.ConsoleOrigin = "https://console.cookrew.dev"
+	shell.PickToSend = pickPhotos
 	return shell
 }
 
@@ -276,4 +279,23 @@ func signInAtStart(c *console.Console) {
 			time.Sleep(500 * time.Millisecond)
 		}
 	}()
+}
+
+// pickPhotos is the phone's paperclip: the system's photo picker (no permission asked), up to
+// ten images, each read from the app's temporary copy and then let go.
+func pickPhotos(ctx context.Context) ([]app.PickedFile, error) {
+	paths, err := imagepicker.Pick(ctx, imagepicker.Options{Kind: imagepicker.Images, Limit: 10})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]app.PickedFile, 0, len(paths))
+	for _, p := range paths {
+		b, err := os.ReadFile(p)
+		_ = os.Remove(p)
+		if err != nil {
+			return out, err
+		}
+		out = append(out, app.PickedFile{Name: filepath.Base(p), Data: b})
+	}
+	return out, nil
 }

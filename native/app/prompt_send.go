@@ -308,6 +308,34 @@ func (s *Store) pickFiles(to string) {
 	if s.pr.attaching > 0 {
 		return
 	}
+	if s.PickFiles == nil && s.PickToSend != nil {
+		// A phone (owner 12-09, S24: the paperclip said the window had no dialog): the
+		// picks are saved on the agents' machine and their paths go into the draft.
+		go func() {
+			picked, err := s.PickToSend(s.ctx)
+			s.update(func() {
+				if err != nil {
+					s.promptError("Could not open the photo picker: " + err.Error())
+					return
+				}
+				if len(picked) == 0 {
+					return
+				}
+				s.attachInto(to, func(ctx context.Context, pr source.Prompting) ([]string, error) {
+					var paths []string
+					for _, f := range picked {
+						p, err := pr.SaveAttachment(ctx, f.Name, f.Data)
+						if err != nil {
+							return paths, err
+						}
+						paths = append(paths, p)
+					}
+					return paths, nil
+				})
+			})
+		}()
+		return
+	}
 	if s.PickFiles == nil {
 		s.promptError("Could not open the file dialog: this window has none yet.")
 		return

@@ -169,6 +169,9 @@ type Store struct {
 	PickWorkspaceFolder func() (string, error)
 	// PickFiles is the paperclip's native dialog (attach:pick); nil where there is none.
 	PickFiles func() ([]string, error)
+	// PickToSend is a phone's paperclip: the system's photo picker, the picks read here and
+	// saved on the agents' machine (its paths mean nothing there). Nil on a desk.
+	PickToSend func(ctx context.Context) ([]PickedFile, error)
 	// WinChrome is the window's part where the bar is its title bar (Windows,
 	// p7_win_caption.go); nil where the window has a title bar of its own.
 	WinChrome *WinChrome
@@ -809,4 +812,10 @@ func (s *Store) setSkin(id string) {
 	if s.OnSkin != nil {
 		s.OnSkin(id)
 	}
+}
+
+// PickedFile is one file chosen on a phone, to be saved on the agents' machine.
+type PickedFile struct {
+	Name string
+	Data []byte
 }
