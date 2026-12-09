@@ -97,7 +97,8 @@ export function createHandoffBook(deps: HandoffBookDeps): HandoffBook {
       const timeoutMs = Math.min(HANDOFF_MAX_MS, input.timeoutMs ?? HANDOFF_DEFAULT_MS)
       const handoff: Handoff = {
         id: deps.newId(), cardId: input.cardId, cardName: input.cardName, workspaceId: input.workspaceId,
-        agentId: input.agentId, agentName: input.agentName, reason, startedAt, expiresAt: startedAt + timeoutMs
+        agentId: input.agentId, agentName: input.agentName, reason, startedAt, expiresAt: startedAt + timeoutMs,
+        kind: input.kind
       }
       return new Promise<HandoffClose>((resolve) => {
         const timer = setTimer(() => close(handoff.cardId, 'timeout', 'clock'), timeoutMs)
