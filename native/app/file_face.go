@@ -87,7 +87,7 @@ func (s *Store) fileFace(c *ui.Context, k Ink, card *Card, w, h float32) {
 	if s.fileHere() {
 		local = localFileOf(card)
 	}
-	ui.Box(c.Key("file-face-"+id)).Size(w, h).Radius(k.R(10)).Background(k.Paper2).Clip().Label("File "+name).Children(func() {
+	ui.Box(c.Key("file-face-"+id)).Size(w, h).Radius(k.R(10)).Background(k.Paper2).Clip().Label("File " + name).Children(func() {
 		ui.Column(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Padding(12).Gap(6).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			ui.Box(c).Size(36, 36).Children(func() { At(k.CrGlyph(c, "attach", k.Ink, 22), 7, 7) })
 			ui.Text(c, name).Font(Mono).FontSize(13).FontWeight(600).TextColor(k.Ink).SingleLine().MaxWidth(w - 24).TextAlign(ui.Center)
