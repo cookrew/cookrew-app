@@ -147,10 +147,20 @@ func p3InputsOf(before, after string) []p3Input {
 	return out
 }
 
+// castKeysForTest lets the cast keyboard appear even with a FINE pointer, so a
+// headless simulator (a mouse, no touch) can be driven to type into the page. Set
+// only by a loopback test run (COOKREW_CAST_KEYS=1, never against cookrew.dev);
+// see native/console_mobile.go · castKeysTestEnabled. Off on a real phone.
+var castKeysForTest bool
+
+// SetCastKeysForTest turns the cast keyboard on for a fine pointer (a test run only).
+func SetCastKeysForTest(on bool) { castKeysForTest = on }
+
 // p3KeysOn says whether this cast's frame takes the phone's keyboard: a touch
-// screen, a frame up, a plain page (a screen card's bar carries its own).
+// screen (or a guarded test run's fine pointer), a frame up, a plain page (a
+// screen card's bar carries its own).
 func p3KeysOn(c *ui.Context, v *castView) bool {
-	return c.Preferences().Pointer == ui.PointerCoarse && v.device == nil && v.open && v.frame != nil
+	return (c.Preferences().Pointer == ui.PointerCoarse || castKeysForTest) && v.device == nil && v.open && v.frame != nil
 }
 
 // p3FrameButton is .browser-frame-btn: 30 square, 6 round, translucent ink,
