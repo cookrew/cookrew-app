@@ -64,3 +64,54 @@ func TestAPhonesBackClosesTheSendToListFirst(t *testing.T) {
 		t.Fatal("Back closed the full view along with the list")
 	}
 }
+
+// AT FOUR COLUMNS ON A PHONE NO NAME RUNS INTO THE NEXT (owner 12-09, S24: "Sandbox Device" and
+// "Sous Model本地模型" overlapped).
+func TestCrewNamesStayInTheirColumns(t *testing.T) {
+	s, settle := p6Store(t, StopAgents)
+	ws := s.openWorkspace()
+	if ws == nil || len(ws.Agents) < 2 {
+		t.Fatal("no crew in the fixture")
+	}
+	s.crewCols = 4
+	tt := ui.NewTester(s.View, 384, 820)
+	tt.Frame()
+	settle()
+	tt.Frame()
+	// Two faces side by side in a row: the first whose next stands at the same height.
+	var left, right int = -1, -1
+	for i := range ws.Agents {
+		ri, _ := tt.Find(ws.Agents[i].Name)
+		for j := range ws.Agents {
+			rj, _ := tt.Find(ws.Agents[j].Name)
+			if i != j && ri.Y == rj.Y && rj.X > ri.X && (right < 0 || rj.X < mustFind(tt, ws.Agents[right].Name).X) && left < 0 {
+				left, right = i, j
+			}
+		}
+		if left >= 0 {
+			break
+		}
+	}
+	if left < 0 {
+		t.Skip("no two faces side by side in the fixture's crew")
+	}
+	ws.Agents[left].Name = "Sous Model本地模型 and a long tail"
+	ws.Agents[right].Name = "Sandbox Device with a long name"
+	tt.Frame()
+	settle()
+	tt.Frame()
+	var boxes []ui.Rect
+	for _, a := range []FleetAgent{ws.Agents[left], ws.Agents[right]} {
+		r, ok := tt.Find(a.Name)
+		if !ok {
+			t.Fatalf("%q not drawn: %q", a.Name, tt.Texts())
+		}
+		boxes = append(boxes, r)
+	}
+	a, b := boxes[0], boxes[1]
+	if a.Y < b.Y+b.H && b.Y < a.Y+a.H && a.X < b.X+b.W && b.X < a.X+a.W {
+		t.Fatalf("the names overlap: %v and %v", a, b)
+	}
+}
+
+func mustFind(tt *ui.Tester, s string) ui.Rect { r, _ := tt.Find(s); return r }
