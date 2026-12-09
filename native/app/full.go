@@ -269,7 +269,7 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 		// The column follows the transcript's 6 right margin, to the sheet's inner edge.
 		s.deep.arts.fl.geo = artGeo{bx: 7, by: f(bodyY), bw: bw, bh: bh, colX: f(sw-1) - aw}
 		if phone {
-			s.agentArtifacts(c, k, a, 0, f(sh-1)-f(rowH), f(sw), f(rowH), true)
+			s.agentArtifacts(c, k, a, 1, f(sh-1)-f(rowH), f(sw-2), f(rowH), true) // .zv-fv-arts inside the sheet's 1px edge
 		} else {
 			s.agentArtifacts(c, k, a, f(sw-1)-aw, 66, aw, f(sh-69))
 		}

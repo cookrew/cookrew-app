@@ -40,6 +40,13 @@ func TestP6PhoneParity(t *testing.T) {
 		p6Draw(t, s, settle, "phone-full", 390, 844, phone, 4.5, 0.06)
 		p6Band(t, "phone-full", image.Rect(8, 58, 382, 110)) // the sheet's head: face, name, state, tools
 	})
+	t.Run("phone-full-arts", func(t *testing.T) {
+		s, settle := p6Store(t, StopAgents)
+		s.openFull("rr-checker")
+		s.pr.ear.asked, s.pr.ear.avail = true, true
+		p6Draw(t, s, settle, "phone-full-arts", 390, 844, phone, 4.5, 0.06)
+		p6Band(t, "phone-full-arts", image.Rect(8, 630, 382, 745)) // the artifacts row: three compact cards
+	})
 	// MobileBrowserFrame on a phone: the page in full, the frame on its unavailable surface.
 	t.Run("phone-frame", func(t *testing.T) {
 		s, settle := p6Store(t, StopArtifacts)

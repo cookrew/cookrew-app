@@ -88,7 +88,7 @@ func (s *Store) artsRowH(a *FleetAgent) float32 {
 	case s.deep.arts.hidden:
 		return 8 + 16 + 4
 	}
-	return 8 + 16 + 8 + 2 + artCellH + 8 + 4
+	return 8 + 16 + 8 + 2 + artPhoneH + 8 + 4
 }
 
 // agentArtifacts draws the column at x, y, w×h; row is a phone's row (artsRowH).
@@ -141,10 +141,10 @@ func (s *Store) agentArtifacts(c *ui.Context, k Ink, a *FleetAgent, x, y, w, h f
 			return
 		}
 		if across {
-			ui.ScrollHorizontal(c).Width(w - 20).Height(2 + artCellH + 8).Key("arts-list").Children(func() {
+			ui.ScrollHorizontal(c).Width(w - 20).Height(2 + artPhoneH + 8).Key("arts-list").Children(func() {
 				ui.Row(c).Padding(2, 2, 8, 2).Gap(10).Children(func() {
 					for _, t := range arts {
-						s.artCell(c, k, a, t)
+						s.artCellPhone(c, k, a, t)
 					}
 				})
 			})
@@ -168,6 +168,9 @@ func (s *Store) agentArtifacts(c *ui.Context, k Ink, a *FleetAgent, x, y, w, h f
 
 // artCellH is a column card's height: its head line, 4, the thumb.
 const artCellH = 16 + 4 + 108
+
+// artPhoneW, artPhoneH are a phone's row card (full-views.css @media 700 · .zv-fv-art: 104×68).
+const artPhoneW, artPhoneH = 104, 68
 
 // artCell is one artifact in the column, a compact card: its glyph and name on one line over the
 // thumb, its × on hover. A press pulls it out as a float (arts_float.go); a click opens it under the
