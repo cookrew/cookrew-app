@@ -89,7 +89,7 @@ func TestInteropWithTheTSTerminus(t *testing.T) {
 		t.Fatal(err)
 	}
 	closed := make(chan string, 1)
-	link := RunLink(k, started, func(why string) { closed <- why })
+	link := RunLink(k, started, func(why string) { closed <- why }, nil)
 
 	// Many at once, each its own stream, a body up and an answer down.
 	var wg sync.WaitGroup
