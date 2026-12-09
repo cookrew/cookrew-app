@@ -90,7 +90,7 @@ func (s *Store) enterMachine(id string) {
 // openGuest stands the machine's app up: an api.Client on the guest's door with
 // the machine's key, a Remote source on it, and a Store with no title line.
 func (s *Store) openGuest(g *p6Guest, door guestDoor, key string) {
-	st := &Store{}
+	st := &Store{dockHost: s}
 	st.p6.guestIn = true
 	st.PathRelayed, st.PathMachines, st.PathDesktop = true, true, g.name
 	client := api.NewConsole(func() string { return key })

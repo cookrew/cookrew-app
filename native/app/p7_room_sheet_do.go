@@ -2,6 +2,7 @@ package app
 
 import (
 	"github.com/cookrew/cookrew-app/native/core/source"
+	"github.com/egoist/mygo/ui"
 )
 
 // The room sheet's changes (room-chat/RoomShareSheet.tsx): every one asks, keeps
@@ -198,23 +199,22 @@ func (s *Store) p7RoomGrant(cardID, username string, on bool) {
 const p7RoomCopiedMS = 1500
 
 // p7RoomCopyLink is onCopy: the link whole, and the row says COPIED for a moment.
-func (s *Store) p7RoomCopyLink() {
+// The window's own clipboard (native and web alike) takes it, on the press.
+func (s *Store) p7RoomCopyLink(c *ui.Context) {
 	rs := &s.p7RoomUI
 	if rs.Link == nil {
 		return
 	}
-	url := rs.Link.URL
-	go func() {
-		ok := p7RoomCopyText(url)
-		s.update(func() {
-			if ok {
-				rs.Said = nil
-				s.p7RoomCopied, s.p7RoomCopiedAt = true, s.p7RoomNow()
-				return
-			}
+	c.WriteClipboardThen(rs.Link.URL, func(err error) {
+		if err != nil {
 			rs.Said = &p7Said{Text: p7RoomCopyLinkFailed, Bad: true}
-		})
-	}()
+			return
+		}
+		if rs.Said != nil && rs.Said.Text == p7RoomCopyLinkFailed {
+			rs.Said = nil
+		}
+		s.p7RoomCopied, s.p7RoomCopiedAt = true, s.p7RoomNow()
+	})
 }
 
 // p7RoomCopied is COPIED standing in for COPY LINK, on the sheet's own clock.

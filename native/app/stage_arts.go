@@ -74,8 +74,26 @@ func (s *Store) artsWidth(a *FleetAgent) float32 {
 	return artsW
 }
 
-// agentArtifacts draws the column at x, y, w×h.
-func (s *Store) agentArtifacts(c *ui.Context, k Ink, a *FleetAgent, x, y, w, h float32) {
+// ON A PHONE THE ARTIFACTS ARE A ROW UNDER THE TRANSCRIPT (full-views.css @media 700:
+// .zv-fv-body column, .zv-fv-arts-list a row that scrolls across). Owner 12-09, S24: the
+// desk's 200-wide column left the transcript one letter wide.
+const artsPhoneW = 700
+
+// artsRowH is the row's height on a phone: none without artifacts, its head alone when
+// hidden (8 over, the 16 head, 4 under), else the head, 8, and the cards that scroll across.
+func (s *Store) artsRowH(a *FleetAgent) float32 {
+	switch {
+	case len(s.artsOf(a)) == 0:
+		return 0
+	case s.deep.arts.hidden:
+		return 8 + 16 + 4
+	}
+	return 8 + 16 + 8 + 2 + artCellH + 8 + 4
+}
+
+// agentArtifacts draws the column at x, y, w×h; row is a phone's row (artsRowH).
+func (s *Store) agentArtifacts(c *ui.Context, k Ink, a *FleetAgent, x, y, w, h float32, row ...bool) {
+	across := len(row) > 0 && row[0]
 	st := &s.deep.arts
 	arts := s.artsOf(a)
 	if st.errAgent != a.ID {
@@ -94,7 +112,12 @@ func (s *Store) agentArtifacts(c *ui.Context, k Ink, a *FleetAgent, x, y, w, h f
 			byID[ag.ID] = ag
 		}
 	}
-	ui.Column(c).Absolute().Left(x).Top(y).Size(w, h).Padding(18, 16, 12, 6).Gap(12).Key("arts").Label(a.Name + "'s artifacts").Children(func() {
+	pad := [4]float32{18, 16, 12, 6}
+	gap := float32(12)
+	if across {
+		pad, gap = [4]float32{8, 10, 4, 10}, 8
+	}
+	ui.Column(c).Absolute().Left(x).Top(y).Size(w, h).Padding(pad[0], pad[1], pad[2], pad[3]).Gap(gap).Key("arts").Label(a.Name + "'s artifacts").Children(func() {
 		// .zv-fv-arts-toggle: 3 6 3 2 round a 10px line, 16 tall.
 		ui.Row(c).Height(16).Gap(6).AlignItems(ui.Center).Padding(0, 6, 0, 2).Radius(k.R(6)).Key("arts-toggle").
 			Label(map[bool]string{true: "Show the artifacts", false: "Hide the artifacts"}[st.hidden]).
@@ -115,6 +138,16 @@ func (s *Store) agentArtifacts(c *ui.Context, k Ink, a *FleetAgent, x, y, w, h f
 			ui.Text(c, st.err).Font(Mono).FontSize(11).LineHeight(1.3).TextColor(k.Wait).Wrap().Width(w - 22)
 		}
 		if st.hidden {
+			return
+		}
+		if across {
+			ui.ScrollHorizontal(c).Width(w - 20).Height(2 + artCellH + 8).Key("arts-list").Children(func() {
+				ui.Row(c).Padding(2, 2, 8, 2).Gap(10).Children(func() {
+					for _, t := range arts {
+						s.artCell(c, k, a, t)
+					}
+				})
+			})
 			return
 		}
 		ui.Scroll(c).Width(w - 20).Grow(1).Key("arts-list").Children(func() {

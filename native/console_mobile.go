@@ -3,7 +3,9 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -16,6 +18,7 @@ import (
 	"github.com/cookrew/cookrew-app/native/app"
 	"github.com/cookrew/cookrew-app/native/core/console"
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/plugins/imagepicker"
 )
 
 /**
@@ -46,16 +49,21 @@ func consoleShell() *app.ConsoleApp {
 		// PHONE_APP_MARK): the request is named 'Console on iPhone' and its answer points back at
 		// the app, not at a browser page.
 		UserAgent: phoneAgent(),
-		Navigate:  func(u string) { _ = mygo.Shell.OpenExternal(u) },
-		Router:    router,
+		Navigate: func(u string) {
+			err := mygo.Shell.OpenExternal(u)
+			signinTrace("open the browser at %s (err %v)", hostPath(u), err)
+		},
+		Router: router,
 		// The sign-in is COLLECTED by this app (signin-ux 12-08): the phone's browser answers
 		// the request and is told to go back; the app, which holds the verifier, takes the session.
 		AppBack: true,
 	})
+	traceConsole(c)
 	collect := collector(c)
 	// Back from the phone's browser, and at start (a sign-in left waiting by the last run):
 	// collect it, and renew a session that slept, as a tab does when it comes back.
 	mygo.App.OnActivate(func(hasVisibleWindows bool) {
+		signinTrace("activate (visible windows %v)", hasVisibleWindows)
 		if hasVisibleWindows {
 			go c.Session.Fresh(c.Ctx())
 			go collect()
@@ -63,7 +71,11 @@ func consoleShell() *app.ConsoleApp {
 	})
 	go collect()
 	signInAtStart(c)
-	return app.NewConsoleApp(c)
+	shell := app.NewConsoleApp(c)
+	// A Mac's pairing answer names the console it hands the code to; this app is that console.
+	shell.ConsoleOrigin = "https://console.cookrew.dev"
+	shell.PickToSend = pickPhotos
+	return shell
 }
 
 // dataFile is a file in the app's data folder (created on first use).
@@ -208,8 +220,13 @@ func collector(c *console.Console) func() {
 			return
 		}
 		defer busy.Store(false)
-		for range int(console.PendingTTL / (2 * time.Second)) {
-			if !c.Runtime.Collect(c.Ctx()) {
+		for i := range int(console.PendingTTL / (2 * time.Second)) {
+			waiting := c.Runtime.Collect(c.Ctx())
+			if i == 0 || !waiting {
+				view, notice := c.Runtime.State()
+				signinTrace("collect #%d: waiting %v, view %s, notice %q", i, waiting, view.Kind, notice)
+			}
+			if !waiting {
 				return
 			}
 			time.Sleep(2 * time.Second)
@@ -273,4 +290,85 @@ func signInAtStart(c *console.Console) {
 			time.Sleep(500 * time.Millisecond)
 		}
 	}()
+}
+
+// pickPhotos is the phone's paperclip: the system's photo picker (no permission asked), up to
+// ten images, each read from the app's temporary copy and then let go.
+func pickPhotos(ctx context.Context) ([]app.PickedFile, error) {
+	paths, err := imagepicker.Pick(ctx, imagepicker.Options{Kind: imagepicker.Images, Limit: 10})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]app.PickedFile, 0, len(paths))
+	for _, p := range paths {
+		b, err := os.ReadFile(p)
+		_ = os.Remove(p)
+		if err != nil {
+			return out, err
+		}
+		out = append(out, app.PickedFile{Name: filepath.Base(p), Data: b})
+	}
+	return out, nil
+}
+
+// THE SIGN-IN'S OWN RECORD (owner 12-09, iPhone: 「目前是登录不上的」, a sign-in the registry
+// finished that the app never took). Each step of a sign-in, a line in trace.log in the app's
+// data folder, read off a development build with devicectl: the browser opened (its host and
+// path, never its query), the app coming back, each collect, and the session's, the gate's and
+// the page's changes. No token, code, password or request id is written.
+var traceMu sync.Mutex
+
+func signinTrace(format string, args ...any) {
+	traceMu.Lock()
+	defer traceMu.Unlock()
+	f := dataFile("trace.log")
+	if st, err := os.Stat(f); err == nil && st.Size() > 256<<10 {
+		_ = os.Rename(f, f+".1")
+	}
+	out, err := os.OpenFile(f, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		return
+	}
+	defer out.Close()
+	fmt.Fprintf(out, "%s %s\n", time.Now().Format("15:04:05.000"), fmt.Sprintf(format, args...))
+}
+
+// hostPath is an address's host and path: what was opened, without what rode in its query.
+func hostPath(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return "(unreadable)"
+	}
+	return u.Host + u.Path
+}
+
+// traceConsole writes the session's, the gate's and the page's changes, each once as it changes.
+func traceConsole(c *console.Console) {
+	var last struct{ session, gate, view string }
+	note := func(slot *string, now string) {
+		traceMu.Lock()
+		same := *slot == now
+		*slot = now
+		traceMu.Unlock()
+		if !same {
+			signinTrace("%s", now)
+		}
+	}
+	c.Session.Subscribe(func() {
+		st := c.Session.Get()
+		note(&last.session, fmt.Sprintf("session %s (signed in: %v)", st.Status, st.Username != ""))
+	})
+	c.Gate.Subscribe(func() {
+		g := c.Gate.Get()
+		ways := "none"
+		if g.Ways != nil {
+			ways = fmt.Sprintf("passkey %v, password %v, in browser %v", g.Ways.Passkey, g.Ways.Password, g.Ways.InBrowser)
+		}
+		note(&last.gate, fmt.Sprintf("gate %s busy %v line %q ways [%s]", g.Status, g.Busy, g.Line, ways))
+	})
+	c.Runtime.Subscribe(func() {
+		view, notice := c.Runtime.State()
+		note(&last.view, fmt.Sprintf("view %s notice %q", view.Kind, notice))
+	})
+	signinTrace("app started")
 }

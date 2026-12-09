@@ -5,6 +5,7 @@ import (
 	"image"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -55,6 +56,39 @@ func TestSkinThemeEverySkinEitherAppearance(t *testing.T) {
 			}
 			if got < 0.45 {
 				t.Errorf("%s system dark %v: the name barely differs from the paper (%.2f)", id, dark, got)
+			}
+		}
+	}
+}
+
+// A toast (and a tooltip) is the skin turned over, legible under either
+// appearance: not the skin's ink lettered in the system's dark background.
+func TestSkinThemeToastReadsEitherAppearance(t *testing.T) {
+	for _, id := range []string{"ink", "obsidian"} {
+		for _, dark := range []bool{false, true} {
+			k := InkOf(id, false)
+			shown := false
+			tt := ui.NewTester(func(c *ui.Context) {
+				wearInk(c, k)
+				ui.Box(c).Fill().Background(k.Paper)
+				if !shown {
+					shown = true
+					c.Toast("Copied to the clipboard")
+				}
+			}, 600, 300)
+			tt.SetDark(dark)
+			tt.Frame()
+			tt.Advance(600 * time.Millisecond) // the toast fades in
+			tt.Frame()
+			if dir := os.Getenv("COOKREW_CONTRAST_DIR"); dir != "" {
+				writePNG(t, fmt.Sprintf("%s/toast-%s-%v.png", dir, id, dark), tt.Image())
+			}
+			r, ok := tt.Find("Copied to the clipboard")
+			if !ok {
+				t.Fatalf("%s/%v: no toast: %q", id, dark, tt.Texts())
+			}
+			if got := spread(tt.Image(), r); got < 0.5 {
+				t.Errorf("%s system dark %v: the toast's words barely differ from its fill (%.2f)", id, dark, got)
 			}
 		}
 	}

@@ -67,11 +67,12 @@ func (s *Store) stopAgents(c *ui.Context, k Ink, w, h float64) {
 	s.roleFacesFrame()
 	// Beside the roles rail (view.go, role_rail.go) the crew fits what is right of it;
 	// everything else on the stop (the outside press, the light, an open card) keeps the whole w.
-	rest := fitCam(crew.Box, w-s.crewLeft, h)
+	rest := fitCam(crew.Box, w-s.crewLeft, h-s.crewTop)
 	rest.Ox += s.crewLeft
+	rest.Oy += s.crewTop
 	if narrow {
-		pc := zoom.P6PhoneCrew(crew, w, h, 0)
-		rest = cam{pc.S, pc.Ox, pc.Oy}
+		pc := zoom.P6PhoneCrew(crew, w, h-s.crewTop, 0)
+		rest = cam{pc.S, pc.Ox, pc.Oy + s.crewTop}
 	}
 	K := s.m15Cam(StopAgents, rest)
 	ground(c, k, K, crew.Box, 0.55)
@@ -203,8 +204,10 @@ func (s *Store) stopAgents(c *ui.Context, k Ink, w, h float64) {
 		}
 		At(nameRow.Children(func() {
 			s.nameHostWith(c, k, nameAtCrew, a.ID, a.Name, nameLook{k.face(), nameSize, 500, k.Ink, nameW}, func() { s.focusAgent(a.ID) }, func(shown string) ui.Element {
+				// Cut before its neighbour (scene-words.ts · nameMax): nameW was measured for it and
+				// never applied, so at four columns long names ran into each other (owner 12-09, S24).
 				return ui.Text(c, shown).Font(k.face()).FontSize(nameSize).FontWeight(500).LineHeight(1.2).TextColor(k.Ink).
-					Background(k.Paper).Radius(k.R(3)).Shadow(0, 0, 0, 3, k.shadow(k.Paper)).NoWrap()
+					Background(k.Paper).Radius(k.R(3)).Shadow(0, 0, 0, 3, k.shadow(k.Paper)).SingleLine().MaxWidth(nameW)
 			})
 		}), cx-100*K.S, cy+42*K.S)
 		// The role it holds, under its name: solid since it started, dashed for this session (role_rail.go).

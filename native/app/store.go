@@ -169,6 +169,9 @@ type Store struct {
 	PickWorkspaceFolder func() (string, error)
 	// PickFiles is the paperclip's native dialog (attach:pick); nil where there is none.
 	PickFiles func() ([]string, error)
+	// PickToSend is a phone's paperclip: the system's photo picker, the picks read here and
+	// saved on the agents' machine (its paths mean nothing there). Nil on a desk.
+	PickToSend func(ctx context.Context) ([]PickedFile, error)
 	// WinChrome is the window's part where the bar is its title bar (Windows,
 	// p7_win_caption.go); nil where the window has a title bar of its own.
 	WinChrome *WinChrome
@@ -269,7 +272,15 @@ type Store struct {
 	roles roleDesk
 	// crewLeft is where the crew's stage starts this frame: the roles rail's width, else 0 (view.go).
 	crewLeft float64
+	// crewTop is the room over the crew this frame: the roles' line when the dock has their rail's place.
+	crewTop float64
+	// adock is the machines-and-workspaces dock at the Agents view's left (agents_dock.go).
+	adock agentsDock
+	// dockHost is the window's store when this one is a machine entered in it: its dock is the window's.
+	dockHost *Store
 	p6       p6State
+	// railPip is the artifacts agents are operating, drawn in the pinned rail (rail_pip.go).
+	railPip railPipState
 	// p7Room is the rooms this window holds (p7_room_store.go).
 	p7Room p7Rooms
 	// p7Devices is the devices stop's rooms (p7_rooms_devices.go), and p7MemberRoom the one open (p7_member_room_place.go).
@@ -671,6 +682,11 @@ func (s *Store) tiesOf(ws *FleetWorkspace) []zoom.Tie {
 }
 
 func (s *Store) goStop(stop Stop) {
+	if agentsDockOn && (stop == StopDevices || stop == StopWorkspaces) {
+		// No devices or workspaces stop any more: their way opens the dock (agents_dock.go).
+		stop = StopAgents
+		s.dockOpen()
+	}
 	s.openFull("")
 	s.openItem("")
 	// The pinned page stays warm through the walk (todo_rail.go): only a card
@@ -689,6 +705,14 @@ func (s *Store) goStop(stop Stop) {
 
 // zoomOut is the dock's ‹: one stop out (agents/artifacts → workspaces → devices).
 func (s *Store) zoomOut() {
+	if agentsDockOn {
+		if s.stop == StopAgents {
+			s.dockToggle()
+			return
+		}
+		s.goStop(StopAgents)
+		return
+	}
 	switch s.stop {
 	case StopAgents, StopArtifacts:
 		s.goStop(StopWorkspaces)
@@ -807,4 +831,10 @@ func (s *Store) setSkin(id string) {
 	if s.OnSkin != nil {
 		s.OnSkin(id)
 	}
+}
+
+// PickedFile is one file chosen on a phone, to be saved on the agents' machine.
+type PickedFile struct {
+	Name string
+	Data []byte
 }

@@ -17,8 +17,7 @@ type workspaceCreate struct {
 	ctx                            context.Context
 	cancel                         context.CancelFunc
 	cancelCheck                    context.CancelFunc
-	name, dir, team                string
-	templates                      []source.WorkspaceTemplate
+	name, dir                      string
 	verdict                        source.WorkspaceCheck
 	checked, chosen, busy, picking bool
 	revision                       int
@@ -43,18 +42,6 @@ func (s *Store) startWorkspaceCreate() {
 				s.checkNewWorkspace(f)
 			}
 		})
-	}()
-	go func() {
-		request, stop := context.WithTimeout(ctx, 10*time.Second)
-		defer stop()
-		teams, err := backend.WorkspaceTemplates(request)
-		if err == nil {
-			s.update(func() {
-				if s.creating == f {
-					f.templates = teams
-				}
-			})
-		}
 	}()
 }
 
@@ -99,7 +86,8 @@ func workspaceError(err error) string {
 }
 
 func (s *Store) submitWorkspace(f *workspaceCreate) {
-	name, dir, team := strings.TrimSpace(f.name), strings.TrimSpace(f.dir), f.team
+	// No templates any more (owner 12-09): a workspace starts empty.
+	name, dir, team := strings.TrimSpace(f.name), strings.TrimSpace(f.dir), ""
 	if f.busy || f.picking || name == "" || f.checked && !f.verdict.OK {
 		return
 	}
@@ -210,9 +198,6 @@ func (s *Store) workspaceCreateSheet(c *ui.Context, k Ink, w, h float32) {
 					})
 				}
 			})
-			if len(f.templates) > 0 {
-				s.p7TemplateGrid(c, k, f, width-26)
-			}
 			if strings.TrimSpace(f.name) == "" {
 				// .cr-ws-say.quiet: the soft ink at .7.
 				ui.Text(c, "Give it a name to create it.").Font(Sans).FontSize(12).LineHeight(1.4).TextColor(k.InkSoft).Opacity(.7)
@@ -232,9 +217,6 @@ func (s *Store) workspaceCreateSheet(c *ui.Context, k Ink, w, h float32) {
 			ui.Row(c).FillWidth().Gap(8).Children(func() {
 				p7SheetFootButton(c, k, "Cancel", false, f.busy || f.picking, closeSheet)
 				label := "Create"
-				if f.team != "" {
-					label = "Create from " + f.team
-				}
 				if f.busy {
 					label = "Creating…"
 				}

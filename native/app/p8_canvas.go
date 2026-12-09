@@ -3,6 +3,7 @@ package app
 import (
 	"github.com/cookrew/cookrew-app/native/app/zoom"
 	"github.com/egoist/mygo/ui"
+	"math"
 )
 
 // The console's Devices level as the zoom's canvas (zoom/DevicesCanvas.tsx,
@@ -20,17 +21,43 @@ type dcPlace struct {
 	fw, fh float64
 	at     []zoom.Pos
 	K      cam
+	// contentH is a phone's column's whole height, which scrolls when it is more than the canvas.
+	contentH float64
 }
+
+// dcCaptionPx is what a machine's caption takes under its frame on a phone, where it is held
+// readable (machineCaption · phoneCaption): its name, its words, the gauges and a Remove line.
+const dcCaptionPx = 112
 
 // dcCanvasOf is DevicesCanvas.tsx · canvasOf.
 func dcCanvasOf(count int, narrow bool, w, h float64) dcPlace {
 	fw, fh := zoom.MachineFrameOf(zoom.Box{W: zoom.DefaultScreenAspect, H: 1}, narrow)
 	row := zoom.MachinesAt(max(0, count-1), fw, fh, narrow)
-	rh := max(1, h-dcBarRoom)
+	// On a phone the machines start under the door's row (its 12, 32 high, 8 under): fitted to
+	// the whole canvas, the first sat under "+ New device" (owner 12-09, S24).
+	top := 0.0
+	if narrow {
+		top = dcDoorRoom
+		// A PHONE'S MACHINES ARE A COLUMN SPACED IN PIXELS (owner 12-09, S24): the scene's
+		// spacing at the camera's scale left about 70 px under each frame, and a readable
+		// caption is more, so it ran under the next machine. Each frame, the 44 to its caption,
+		// the caption and 16 apart; the column scrolls when it is taller than the canvas.
+		s := math.Min(1, (w-32)/(fw+160))
+		pitch := fh*s + 44*s + dcCaptionPx + 16
+		at := make([]zoom.Pos, max(1, count))
+		for i := range at {
+			at[i] = zoom.Pos{Y: float64(i) * pitch / s}
+		}
+		return dcPlace{fw, fh, at, cam{s, w / 2, top + 8 + fh*s/2}, top + 8 + float64(len(at))*pitch}
+	}
+	rh := max(1, h-dcBarRoom-top)
 	s := zoom.FitScale(row.Box, w, rh)
 	at := append([]zoom.Pos{{}}, row.At...)
-	return dcPlace{fw, fh, at[:max(1, min(len(at), count))], cam{s, w/2 - s*row.CX, rh/2 - s*row.Box.CY}}
+	return dcPlace{fw, fh, at[:max(1, min(len(at), count))], cam{s, w/2 - s*row.CX, top + rh/2 - s*row.Box.CY}, h}
 }
+
+// dcDoorRoom is the door's row on a phone: 12 above, 32 high, 8 under.
+const dcDoorRoom = 12 + 32 + 8
 
 // devicesCanvas draws the level in a w×h box; opening is the machine being
 // gone into ("" for none): it stays, the others step back and take no press.
@@ -40,6 +67,7 @@ func (a *ConsoleApp) devicesCanvas(c *ui.Context, k Ink, w, h float64, opening s
 	st.dv.newPass() // the faces it draws, listed once a pass (devices_hands.go)
 	ms := st.Machines
 	narrow := w < 760
+	st.p6.phoneCaption = narrow
 	// The orders on their way that are no machine yet, before the new device's tile (ConsoleDeviceCanvas.tsx · tiles).
 	st.watchSandboxes()
 	panel, _ := st.sandboxes()
@@ -61,52 +89,72 @@ func (a *ConsoleApp) devicesCanvas(c *ui.Context, k Ink, w, h float64, opening s
 		}
 	}
 	busy := opening != ""
-	for i := range ms {
-		m := &ms[i]
-		p := place.at[min(i, len(place.at)-1)]
-		x, y := K.X(p.X-place.fw/2), K.Y(p.Y-place.fh/2)
-		dim := float32(1)
-		if !m.Online {
-			dim = 0.55 // zoom.css · .zv-other.off
-		}
-		if busy && m.ID != opening {
-			dim *= 0.4 // devices-canvas.css · [data-opening] .dc-machine:not([data-opening])
-		}
-		id := m.ID
-		// openable: a locked one can (it asks for proof), one offline, outdated or blocked cannot.
-		standing := a.standingOf(id)
-		openable := !busy && (standing == "locked" || standing == "reading" || standing == "live")
-		frame := At(st.machineFrame(c, k, m, K.L(place.fw), K.L(place.fh), K.S, 1, true).Opacity(dim), x, y).Key("machine-" + id)
-		if openable {
-			frame.Label("Open " + m.nameOf()).OnClick(func() { a.C.Runtime.Open(id, "", "", "") })
-		} else if say := m.Says(); say != "" {
-			frame.Label(m.nameOf() + ": " + say)
-		}
-		// zoom.css · .zv-machine-label: under the padding box, 46 down.
-		At(st.machineCaption(c, k, m, K), x+K.S*2, y+float64(K.L(place.fh))+K.S*44).Opacity(dim)
-		// A sandbox's Remove under its name (ConsoleDeviceCanvas.tsx · actionOf → SandboxOrderAction).
-		if panel != nil {
-			for _, o := range panel.orders {
-				if o.DeviceID != nil && *o.DeviceID == m.ID && o.State != "ended" && o.State != "failed" {
-					At(st.sandboxRemove(c, k, panel, o, K), x+K.S*2, y+float64(K.L(place.fh))+K.S*44+K.S*60).Opacity(dim)
-					break
+	draw := func() {
+		for i := range ms {
+			m := &ms[i]
+			p := place.at[min(i, len(place.at)-1)]
+			x, y := K.X(p.X-place.fw/2), K.Y(p.Y-place.fh/2)
+			dim := float32(1)
+			if !m.Online {
+				dim = 0.55 // zoom.css · .zv-other.off
+			}
+			if busy && m.ID != opening {
+				dim *= 0.4 // devices-canvas.css · [data-opening] .dc-machine:not([data-opening])
+			}
+			id := m.ID
+			// openable: a locked one can (it asks for proof), one offline, outdated or blocked cannot.
+			standing := a.standingOf(id)
+			openable := !busy && (standing == "locked" || standing == "reading" || standing == "live")
+			frame := At(st.machineFrame(c, k, m, K.L(place.fw), K.L(place.fh), K.S, 1, true).Opacity(dim), x, y).Key("machine-" + id)
+			if openable {
+				frame.Label("Open " + m.nameOf()).OnClick(func() { a.C.Runtime.Open(id, "", "", "") })
+			} else if say := m.Says(); say != "" {
+				frame.Label(m.nameOf() + ": " + say)
+			}
+			// zoom.css · .zv-machine-label: under the padding box, 46 down.
+			st.p6.captionW = 0
+			if narrow {
+				st.p6.captionW = float32(max(0, w-(x+K.S*2)-12))
+			}
+			At(st.machineCaption(c, k, m, K), x+K.S*2, y+float64(K.L(place.fh))+K.S*44).Opacity(dim)
+			// A sandbox's Remove under its name (ConsoleDeviceCanvas.tsx · actionOf → SandboxOrderAction).
+			if panel != nil {
+				for _, o := range panel.orders {
+					if o.DeviceID != nil && *o.DeviceID == m.ID && o.State != "ended" && o.State != "failed" {
+						// Under the caption: on a phone, at its foot (owner 12-09, S24: at the camera's 60 it
+						// sat on the words line, over "Cloud sandbox").
+						under := y + float64(K.L(place.fh)) + K.S*44 + K.S*60
+						if narrow {
+							under = y + float64(K.L(place.fh)) + K.S*44 + dcCaptionPx - 20
+						}
+						At(st.sandboxRemove(c, k, panel, o, K), x+K.S*2, under).Opacity(dim)
+						break
+					}
 				}
 			}
 		}
+		for i, o := range pending {
+			p := place.at[min(len(ms)+i, len(place.at)-1)]
+			At(st.pendingTile(c, k, panel, o, K, place.fw, place.fh), K.X(p.X-place.fw/2), K.Y(p.Y-place.fh/2))
+		}
+		// The new device's tile, last in the row, and its door top left.
+		p := place.at[min(len(ms)+len(pending), len(place.at)-1)]
+		At(st.newDeviceTile(c, k, K, place.fw, place.fh, !busy), K.X(p.X-place.fw/2), K.Y(p.Y-place.fh/2))
 	}
-	for i, o := range pending {
-		p := place.at[min(len(ms)+i, len(place.at)-1)]
-		At(st.pendingTile(c, k, panel, o, K, place.fw, place.fh), K.X(p.X-place.fw/2), K.Y(p.Y-place.fh/2))
+	if narrow && place.contentH > h-dcBarRoom {
+		// A phone's column taller than the canvas scrolls, the door and the bar staying over it.
+		ui.Scroll(c).Key("dc-column").Absolute().Left(0).Top(0).Right(0).Bottom(0).Children(func() {
+			ui.Box(c).Size(float32(w), float32(place.contentH+dcBarRoom)).Children(draw)
+		})
+	} else {
+		draw()
 	}
 	// The one line where the list is, when no sheet is up (DeviceTiles.tsx · SandboxPanelLine).
 	if panel != nil && st.teams.device == nil {
 		st.sandboxLine(c, k, panel)
 	}
-	// The new device's tile, last in the row, and its door top left.
-	p := place.at[min(len(ms)+len(pending), len(place.at)-1)]
-	At(st.newDeviceTile(c, k, K, place.fw, place.fh, !busy), K.X(p.X-place.fw/2), K.Y(p.Y-place.fh/2))
 	st.deviceDoor(c, k, !busy)
-	a.devicesBar(c, k, front, busy)
+	a.devicesBar(c, k, front, busy, w)
 }
 
 // standingOf is where the machine stands for this page (console-devices.ts).
@@ -121,7 +169,7 @@ func (a *ConsoleApp) standingOf(id string) string {
 
 // devicesBar is DevicesCanvas.tsx's nav: the zoom's bar at its DEVICES stop
 // (zoom.css · .zv-controls, bar-groups.css), the way back never live.
-func (a *ConsoleApp) devicesBar(c *ui.Context, k Ink, front *Machine, busy bool) {
+func (a *ConsoleApp) devicesBar(c *ui.Context, k Ink, front *Machine, busy bool, w float64) {
 	go_ := func(side string) func() {
 		return func() {
 			if front == nil || busy {
@@ -162,7 +210,9 @@ func (a *ConsoleApp) devicesBar(c *ui.Context, k Ink, front *Machine, busy bool)
 				Opacity(0.45).Label("Zoom out").Disabled(true).Children(func() {
 				ui.Text(c, "‹").Font(k.face()).FontSize(20).FontWeight(600).LineHeight(1).TextColor(k.Ink)
 			})
-			ui.Row(c).Width(380).Height(28).Gap(2).AlignItems(ui.Center).Children(func() {
+			// 380 on a desk; on a phone what the screen leaves (its 8s, the pill's 6 and 14, the 34 way back, 10).
+			stops := float32(min(380, max(200, w-16-20-34-10)))
+			ui.Row(c).Width(stops).Height(28).Gap(2).AlignItems(ui.Center).Children(func() {
 				word("devices", true, true, nil)
 				word("workspaces", false, front != nil && !busy, go_(""))
 				// bar-groups.css · .zv-groups: twice a stop's share, 6 in, a hair ring 1 outside.
@@ -226,9 +276,14 @@ func sandboxRemoveWords(p *sandboxPanel, o sandboxOrder) (string, bool) {
 func (s *Store) sandboxRemove(c *ui.Context, k Ink, p *sandboxPanel, o sandboxOrder, K cam) ui.Element {
 	label, removing := sandboxRemoveWords(p, o)
 	id := o.ID
-	b := ui.Box(c).Padding(K.L(2), K.L(8)).Background(k.Card).Border(K.L(1), k.Hair2).Radius(k.R(K.L(5))).Justify(ui.Center).
+	L := K.L
+	if s.p6.phoneCaption && K.S < 14.0/18 {
+		// Readable on a phone, as the caption over it is (machineCaption · phoneCaption).
+		L = func(v float64) float32 { return float32(v * 14.0 / 18) }
+	}
+	b := ui.Box(c).Padding(L(2), L(8)).Background(k.Card).Border(L(1), k.Hair2).Radius(k.R(L(5))).Justify(ui.Center).
 		Key("dc-remove-" + id).Label(label).Children(func() {
-		ui.Text(c, label).Font(Mono).FontSize(K.L(11)).TextColor(k.InkSoft).NoWrap()
+		ui.Text(c, label).Font(Mono).FontSize(L(11)).TextColor(k.InkSoft).NoWrap()
 	})
 	if p.busy != "" || removing || o.State == "ending" {
 		b.Opacity(0.55).Disabled(true)

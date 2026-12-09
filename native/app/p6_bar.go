@@ -37,6 +37,10 @@ type p6State struct {
 	// consoleCaption: the console's canvas draws the captions (p8_canvas.go): MyGo sets its
 	// serif name and mono words lower than Chrome there, by 2 and 2 again (TestP2RelayGaugeLine).
 	consoleCaption bool
+	// phoneCaption: the console's Devices canvas on a phone keeps captions readable (machineCaption).
+	phoneCaption bool
+	// captionW is the room a phone's caption has to the screen's right edge (12 in); 0 for none.
+	captionW float32
 	// faceAt, when set, is the instant the moving faces are drawn at (a test's
 	// fixed frame); else the clock's.
 	faceAt func() float64
@@ -212,10 +216,16 @@ func (s *Store) p6Bar(c *ui.Context, k Ink) {
 		return p6Word(c, label) + 16 + stack(n, w, step) + coinW(more)
 	}
 	devW, wsW := p6Word(c, "devices")+8, p6Word(c, "workspaces")+8
+	if agentsDockOn {
+		devW, wsW = -2, -2 // no stops: the dock at the left is the way to them (agents_dock.go)
+	}
 	itemsW := group("artifacts", iEnd-iStart, 36, 12, iMore)
 	agentsW := group("agents", len(shownFaces), 24, 14, aMore)
 	content := devW + 2 + wsW + 2 + 6 + itemsW + 2 + agentsW
-	if extra := 380 - content; extra > 0 {
+	if extra := 380 - content; extra > 0 && agentsDockOn {
+		itemsW += extra / 2
+		agentsW += extra / 2
+	} else if extra > 0 {
 		devW += extra / 4
 		wsW += extra / 4
 		itemsW += extra / 4
@@ -230,8 +240,10 @@ func (s *Store) p6Bar(c *ui.Context, k Ink) {
 		}).Key("stop-" + label).Label(label).OnClick(func() { s.goStop(stop) })
 	}
 	ui.Row(c).Gap(2).AlignItems(ui.Center).Children(func() {
-		stop("devices", StopDevices, devW)
-		stop("workspaces", StopWorkspaces, wsW)
+		if !agentsDockOn {
+			stop("devices", StopDevices, devW)
+			stop("workspaces", StopWorkspaces, wsW)
+		}
 		// The two groups, in one outline 1 px off them (outline-offset: 1px), under the faces: a coin
 		// at a face's foot (and its 1.5 of paper) covers it there (ZIndex -1; it was drawn over them).
 		ui.Row(c).Margin(0, 0, 0, 6).Height(28).Gap(2).AlignItems(ui.Center).Children(func() {

@@ -817,8 +817,11 @@ export async function handleAuthApi(ctx: V2Context, path: string): Promise<boole
     refuseAuth(response, 410, 'expired')
     return true
   }
-  auth.requests.deny(request, 'denied')
-  auth.log(`auth request cancelled: client=${request.client} intent=${request.intent}`)
+  // THE PHONE APP'S KEY IS ANOTHER ACCOUNT'S (owner 12-09, iPhone): the page asks it to start
+  // again with a fresh key. A collected request carries that to the app, which drops its key.
+  const why = request.collect && read.value.why === 'fresh-key' ? 'fresh-key' : 'denied'
+  auth.requests.deny(request, why)
+  auth.log(`auth request cancelled: client=${request.client} intent=${request.intent}${why === 'fresh-key' ? ' (fresh key)' : ''}`)
   v2Json(response, 200, { status: 'cancelled', handoff: handoffFor(v2, request, { error: 'denied' }) })
   return true
 }

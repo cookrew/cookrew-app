@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"math"
-	"runtime"
 	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/source"
@@ -33,8 +32,8 @@ func (s *Store) promptDropped(to, name string, files []string) {
 		s.promptError("Screenshots stay on this machine: " + name + " runs elsewhere.")
 		return
 	}
-	// The console's files are only bytes: each is saved (m17_attach.go · dropFiles).
-	remote := runtime.GOOS == "js"
+	// The console's and a phone's files are only bytes: each is saved (m17_attach.go · dropFiles).
+	remote := dropsAreBytes
 	s.attachInto(to, func(ctx context.Context, pr source.Prompting) ([]string, error) {
 		return pathsForDropped(ctx, pr, files, remote)
 	})

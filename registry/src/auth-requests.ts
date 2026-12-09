@@ -104,7 +104,7 @@ export interface AuthRequest {
   proven: boolean
   binding: string | null
   stage: 'open' | 'provider' | 'done' | 'denied'
-  deniedWhy: 'denied' | 'expired' | null
+  deniedWhy: 'denied' | 'expired' | 'fresh-key' | null
   proof: ProviderProof | null
   /**
    * A LINK WAITING FOR ITS OPENER. The provider proved an identity for a link
@@ -382,7 +382,7 @@ export class AuthRequests {
   }
 
   /** The person said no, or the provider did. The client is told once and the request is over. */
-  deny(request: AuthRequest, why: 'denied' | 'expired' = 'denied'): void {
+  deny(request: AuthRequest, why: 'denied' | 'expired' | 'fresh-key' = 'denied'): void {
     request.stage = 'denied'
     request.deniedWhy = why
     request.proof = null
@@ -415,7 +415,7 @@ export class AuthRequests {
     | { state: 'pending'; intervalMs: number }
     | { state: 'slow'; intervalMs: number }
     | { state: 'done'; result: AuthResult; request: AuthRequest }
-    | { state: 'over'; why: 'denied' | 'expired' }
+    | { state: 'over'; why: 'denied' | 'expired' | 'fresh-key' }
     | { state: 'gone' } {
     const request = typeof id === 'string' ? this.held.get(id) : undefined
     if (request === undefined || (request.client !== 'cli' && !request.collect) || !request.proven) return { state: 'gone' }

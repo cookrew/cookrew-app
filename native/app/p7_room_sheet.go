@@ -2,6 +2,7 @@ package app
 
 import (
 	"strings"
+	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/source"
 	"github.com/egoist/mygo/ui"
@@ -156,7 +157,7 @@ func (s *Store) p7RoomSheetView(c *ui.Context, w, h float32, k Ink) {
 						if owner.State == "ended" {
 							p7RoomSay(c, k, p7RoomCopy.Ended, "refused", inner)
 						}
-						if rs.Said != nil {
+						if rs.Said != nil && !(p7RoomCopyFailed(rs.Said) && rs.Link != nil) {
 							tone := ""
 							if rs.Said.Bad {
 								tone = "refused"
@@ -301,23 +302,31 @@ func (s *Store) p7InviteLink(c *ui.Context, k Ink, inner float32, room source.Ch
 			return
 		}
 		line, live := p7TimeUntil(rs.Link.ExpiresAt, s.p7RoomNow())
-		var said string
-		if rs.Said != nil && rs.Said.Text == p7RoomCopyLinkFailed {
-			said = rs.Said.Text
-		} else if !live {
-			said = "This link has expired."
-		} else {
+		said := "This link has expired."
+		if live {
 			said = "expires in " + line
 		}
 		if live {
+			copyLabel := "COPY LINK"
+			if s.p7RoomCopiedNow() {
+				copyLabel = "COPIED"
+				// COPY LINK comes back once COPIED has stood its moment.
+				c.After(time.Duration(p7RoomCopiedMS-(s.p7RoomNow()-s.p7RoomCopiedAt)+16) * time.Millisecond)
+			}
 			ui.Row(c).Width(inner).Gap(6).AlignItems(ui.Center).Children(func() {
 				imeTextInputBase(c.Key("room-link"), &rs.Link.URL).ReadOnly(true).Height(30).Padding(0, 8).Font(Mono).FontSize(12).
-					TextColor(k.Ink).Background(k.Paper).Border(1, k.Hair2).Radius(k.R(3)).Grow(1).Label("Invite link")
-				p7RoomPick(c, k, "COPY LINK", rs.LinkBusy, func() { s.p7RoomCopyLink() })
+					TextColor(k.Ink).Background(k.Paper).Border(1, k.Hair2).Radius(k.R(3)).Grow(1).MinWidth(0).Label("Invite link")
+				p7RoomPick(c, k, copyLabel, rs.LinkBusy, func() { s.p7RoomCopyLink(c) })
 			})
+			// A failed copy says so under the link, once, wrapped to the sheet (not in the bottom line too).
+			if p7RoomCopyFailed(rs.Said) {
+				p7RoomSay(c, k, rs.Said.Text, "refused", inner)
+			}
 		}
 		ui.Row(c).Width(inner).Gap(6).AlignItems(ui.Center).Children(func() {
-			p1BodyLift(ui.Text(c, said).Font(Sans).FontSize(12).FixedLineHeight(p7BodyLine).TextColor(k.InkSoft).Opacity(.7).NoWrap().Grow(1), 12, p7BodyLine)
+			ui.Box(c).Grow(1).MinWidth(0).Clip().Children(func() {
+				p1BodyLift(ui.Text(c, said).Font(Sans).FontSize(12).FixedLineHeight(p7BodyLine).TextColor(k.InkSoft).Opacity(.7).NoWrap(), 12, p7BodyLine)
+			})
 			p3WsButton(c, k, "NEW LINK", rs.LinkBusy, func() { s.p7RoomNewLink(room) })
 			if live {
 				p3WsButton(c, k, "REVOKE", rs.LinkBusy, func() { s.p7RoomRevokeLink(room) })
@@ -470,6 +479,11 @@ func p7RoomWho(c *ui.Context, k Ink, label string, on, disabled bool, click func
 
 // p7RoomCopyLinkFailed is InviteLinkRow's line when no clipboard took the link.
 const p7RoomCopyLinkFailed = "The link could not be copied. Select it and copy it by hand."
+
+// p7RoomCopyFailed is whether the sheet's line is a failed COPY LINK, which the link's row says itself.
+func p7RoomCopyFailed(said *p7Said) bool {
+	return said != nil && said.Text == p7RoomCopyLinkFailed
+}
 
 // p7RoomPick is .cr-ws-dir-pick: the sheet's own pick button — mono 11 in ink on
 // cream, a 1.5 soft line, rounded 3, 6/8 in — not the pixel caps of .cr-ws-cancel.

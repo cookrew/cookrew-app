@@ -9801,6 +9801,8 @@ app.whenReady().then(async () => {
     adoptPictures: (text) => adoptPictures(text, defaultAttachmentsDir()),
     // The cable between the asking pane and the agent it asks lights twice.
     signal: (moment) => void cableSignals.emit(moment),
+    // A command on an artifact (a note read, written or edited) as the desktop's rail picture sees it.
+    onArtifactUse: (signal) => void useSignals.emit(signal),
     forkTerminal,
     routines,
     browserCommand,

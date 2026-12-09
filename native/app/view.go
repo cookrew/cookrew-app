@@ -13,13 +13,16 @@ import (
 // drawn yet: a stop is a cut (the owner, 2026-11-30: rest pages first).
 func (s *Store) View(c *ui.Context) {
 	s.openMadeCard() // a browser card made for a file, opened once the workspace has it (media_open.go)
-	ww, wh := c.Size()
+	ww, wh := innerSize(c)
 	s.viewSized(c, ww, wh)
 }
 
 // viewSized is View in a box of its own size: the window's, or a guest
 // machine's place under this window's title line (p6_machine_guest.go).
 func (s *Store) viewSized(c *ui.Context, ww, wh float32) {
+	if agentsDockOn && (s.stop == StopDevices || s.stop == StopWorkspaces) {
+		s.stop = StopAgents // the app opens on the crew; the dock is the way to the rest (agents_dock.go)
+	}
 	s.dv.newPass()    // the devices stop's faces, listed again as this pass draws them (devices_hands.go)
 	s.ak.newPass()    // and the workspaces' and the crew's (agent_keys.go)
 	s.p7RoomPass()    // a room no part drew last frame is let go
@@ -72,6 +75,7 @@ func (s *Store) viewSized(c *ui.Context, ww, wh float32) {
 	// The devices stop's keys come last: a sheet, the wall or a menu built above takes its own first (devices_hands.go).
 	s.dvKeys(c)
 	s.akKeys(c)
+	s.phoneBack(c)
 	s.pressPassDone()
 }
 
@@ -128,8 +132,11 @@ func (s *Store) window(c *ui.Context, k Ink, ww, wh float32) {
 			if s.directories != nil {
 				s.workspaceDirectoriesView(c, k, ww, wh)
 			}
-			if s.creating != nil {
+			if s.creating != nil && !agentsDockOn {
 				s.workspaceCreateSheet(c, k, ww, wh)
+			} else if s.creating != nil && s.dockOwner().adock.room == nil {
+				// Made outside the dock's ＋ ROOM (a command, a shortcut): the room's page opens for it.
+				s.dockOwner().openRoom()
 			}
 			if s.launch != nil {
 				s.launchSettingsView(c, k, ww, wh)
@@ -223,14 +230,34 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 			// re-lay the crew under a press in flight.
 			rail := s.railLayoutAt(w)
 			lw := s.roleRailW(w - rail.reserve)
+			strip := 0.0
+			if agentsDockOn {
+				// The dock has the left (agents_dock.go); the roles go to a line over the crew (role_strip.go).
+				lw = s.dockReserve(w)
+				if _, ok := s.roleBook(); ok {
+					strip = roleStripH
+				}
+			}
 			s.m15Under(c, k, w, h)
-			s.crewLeft = lw
+			s.crewLeft, s.crewTop = lw, strip
 			s.m15Page(c, StopAgents, w, h, func() { s.stopAgents(c, k, w-rail.reserve, h) })
-			s.crewLeft = 0
+			s.crewLeft, s.crewTop = 0, 0
 			s.roles.crew = [4]float32{float32(lw), float32(s.headH()), float32(w - rail.reserve), float32(s.headH()) + float32(h)}
-			if lw > 0 {
+			switch {
+			case agentsDockOn:
+				if strip > 0 {
+					s.roleStrip(c, k, lw, w-rail.reserve, p6Narrow(w))
+				} else {
+					steadyGap(c)
+				}
+				if s.p6.guest == nil {
+					s.agentsDockView(c, k, w-rail.reserve, h)
+				} else {
+					steadyGap(c) // over the entered machine instead, after it (below)
+				}
+			case lw > 0:
 				s.roleRail(c, k, lw, h)
-			} else {
+			default:
 				steadyGap(c)
 			}
 			s.railView(c, k, rail, w, h)
@@ -278,6 +305,12 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 		s.dvCardView(c, k, w, h)
 		s.accountNudgeView(c, k, float32(w))
 		s.p6GuestView(c, k, w, h)
+		if agentsDockOn && s.p6.guest != nil {
+			// Inside another machine the window's dock stands over it: every machine, and the way back.
+			s.agentsDockView(c, k, w, h)
+		} else {
+			steadyGap(c)
+		}
 		s.p7RoomsShow(s.stop == StopDevices && !s.p6.guestIn)
 		s.p6RoomShelf(c, k, w)
 		s.p6MemberRoomView(c, k, w, h)
@@ -385,4 +418,39 @@ func (s *Store) viewToolsBar(c *ui.Context, k Ink, seg func(labels []string, on 
 		}
 		s.remoteDeskButton(c, k)
 	})
+}
+
+// innerSize is the window less what covers it (a phone's status bar, gesture bar, cutout and
+// keyboard). The root keeps its content inside those as padding, but Size is the whole
+// window: a page laid out at Size ran under the gesture bar by both bars' height (owner
+// 12-09, S24: the dock half hidden on every page). On a desk there is nothing to take off.
+func innerSize(c *ui.Context) (w, h float32) {
+	w, h = c.Size()
+	top, right, bottom, left := c.SafeArea()
+	return max(0, w-left-right), max(0, h-top-bottom)
+}
+
+// phoneBack is a phone's system Back (owner 12-09, S24: Back left the app from an agent's full
+// view): it steps out a level, as the header's ‹ and the dock's way back do: an artifact or an
+// agent in full first, then the card that is up, then the stop above. At the Devices stop with
+// nothing open it is not taken, and the system has it. Registered last, so a sheet, a menu or a
+// field that takes Escape or Back has it first.
+func (s *Store) phoneBack(c *ui.Context) {
+	if !phoneOS {
+		return
+	}
+	var back func()
+	switch {
+	case s.item != "":
+		back = func() { s.openItem("") }
+	case s.full != "":
+		back = func() { s.openFull("") }
+	case s.card != "":
+		back = func() { s.card = "" }
+	case s.stop != StopDevices:
+		back = s.zoomOut
+	}
+	if back != nil && c.Shortcut(0, ui.KeyBack) {
+		back()
+	}
 }

@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { copyFileSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -30,6 +30,36 @@ describe('local note boundaries', () => {
     expect(reviewed).toEqual({ items: [{ text: 'Review <path> for <email> on <host>', status: 'done', result: 'Checked <host>' }] })
     expect(readSnapshot(reviewed)).toEqual(reviewed)
     expect(readSnapshot({ ...reviewed, transcript: 'private' })).toBeNull()
+  })
+
+  // 0.8.21 shipped without theme-skins.css: reading it threw, the daemon started no board at
+  // all, and every TODO, Swarm and Five card stayed blank. A missing page file costs that page.
+  it('serves its boards when a build left out one of its page files', async () => {
+    const data = mkdtempSync(path.join(tmpdir(), 'note-local-'))
+    const assets = mkdtempSync(path.join(tmpdir(), 'note-assets-'))
+    const site = path.join(__dirname, '../note-site')
+    for (const name of readdirSync(site)) {
+      if (name !== 'theme-skins.css' && name !== 'swarm.html' && /\.(mjs|html|css)$/.test(name)) copyFileSync(path.join(site, name), path.join(assets, name))
+    }
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const server = createLocalNoteServer({ data, assets })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+    try {
+      const sheet = await fetch(`${origin}/d/demo`)
+      expect(sheet.status).toBe(200)
+      expect(await sheet.text()).toContain('data-skin=')
+      expect((await fetch(`${origin}/api/d/demo`)).status).toBe(200)
+      expect((await fetch(`${origin}/g/demo`)).status).toBe(200)
+      expect(await (await fetch(`${origin}/s/demo`)).text()).toContain('missing swarm.html')
+      expect(errors).toHaveBeenCalled()
+    } finally {
+      errors.mockRestore()
+      server.closeAllConnections()
+      server.close()
+      rmSync(data, { recursive: true, force: true })
+      rmSync(assets, { recursive: true, force: true })
+    }
   })
 
   it('keeps agent writes local and forwards only the confirmed, current snapshot', async () => {

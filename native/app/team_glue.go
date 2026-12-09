@@ -18,8 +18,10 @@ func (s *Store) teamSheetsView(c *ui.Context, k Ink, w, h float32) {
 		s.teamSaveSheet(c, k, w, h)
 	case t.imp != nil:
 		s.importSheetView(c, k, w, h)
-	case t.device != nil:
+	case t.device != nil && !agentsDockOn:
 		s.newDeviceView(c, k, w, h)
+	case t.device != nil:
+		s.openRoomDevice() // the dock's ＋ ROOM page holds it (dock_room.go)
 	case t.files != nil:
 		s.filesView(c, k, w, h)
 	case t.artifact != nil:

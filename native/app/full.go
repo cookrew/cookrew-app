@@ -165,7 +165,13 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 		// Its body: the transcript (chat, log) or the agent's own terminal (live).
 		look := s.lookOf(a)
 		aw := s.artsWidth(a)
-		bw, bh := f(sw-14)-aw, f(sh-69)
+		// A phone keeps the transcript the sheet's width and the artifacts a row under it.
+		phone := sw <= artsPhoneW
+		rowH := 0.0
+		if phone {
+			aw, rowH = 0, float64(s.artsRowH(a))
+		}
+		bw, bh := f(sw-14)-aw, f(sh-69)-f(rowH)
 		// A served session's line over the body (p2_served.go): the body starts under it.
 		bodyY := 66.0
 		// The paste key's note, in the live look (p2_clip_note.go): over everything else in the body.
@@ -254,7 +260,11 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 		}), 7, bodyY)
 		// The column follows the transcript's 6 right margin, to the sheet's inner edge.
 		s.deep.arts.fl.geo = artGeo{bx: 7, by: f(bodyY), bw: bw, bh: bh, colX: f(sw-1) - aw}
-		s.agentArtifacts(c, k, a, f(sw-1)-aw, 66, aw, f(sh-69))
+		if phone {
+			s.agentArtifacts(c, k, a, 0, f(sh-3)-f(rowH), f(sw), f(rowH), true)
+		} else {
+			s.agentArtifacts(c, k, a, f(sw-1)-aw, 66, aw, f(sh-69))
+		}
 		// The cards pulled out of it, over the transcript (arts_float.go).
 		s.artFloats(c, k, a)
 		s.monitorsPanel(c, k, a, f(sw), activityBelowTools)

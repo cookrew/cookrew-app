@@ -84,7 +84,7 @@ func (a *ConsoleApp) signIn() {
 
 // devicesPage is ConsoleDevicesView.tsx: the top bar, a notice, the gate, and the account's machines.
 func (a *ConsoleApp) devicesPage(c *ui.Context, k Ink, view console.View, notice string) {
-	ww, wh := c.Size()
+	ww, wh := innerSize(c)
 	session := a.C.Session.Get()
 	list := a.C.Devices.Get()
 	gate := a.C.Gate.Get()
@@ -141,7 +141,10 @@ func (a *ConsoleApp) devicesPage(c *ui.Context, k Ink, view console.View, notice
 			}
 			// The canvas fills what the head and the gate leave (console.css · .cd-canvas).
 			ui.Box(c).FillWidth().Grow(1).Clip().Children(func() {
-				cw, ch := float64(ww), float64(wh)-a.canvasTop
+				// canvasTop is read in the window, which the root pads by the top inset; wh is what the
+				// insets leave, so the inset comes off canvasTop too.
+				inTop, _, _, _ := c.SafeArea()
+				cw, ch := float64(ww), float64(wh)-(a.canvasTop-float64(inTop))
 				opening := ""
 				if view.Kind == "entering" {
 					opening = view.Machine

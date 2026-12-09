@@ -31,6 +31,12 @@ func newPromptDropWorld(t *testing.T) *promptDropWorld {
 // newPromptDropWorldOn is the same world on the source wrap makes of the fixture (one that reads pictures, say).
 func newPromptDropWorldOn(t *testing.T, wrap func(*promptSource) source.Source) *promptDropWorld {
 	t.Helper()
+	return newPromptDropWorldSized(t, wrap, 1180, 760)
+}
+
+// newPromptDropWorldSized is the same world in a window w×h (390×844: a phone).
+func newPromptDropWorldSized(t *testing.T, wrap func(*promptSource) source.Source, width, height int) *promptDropWorld {
+	t.Helper()
 	src := &promptSource{accountSource: &accountSource{fx: loadFixture(t)}}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second*testSlow)
 	t.Cleanup(cancel)
@@ -52,7 +58,7 @@ func newPromptDropWorldOn(t *testing.T, wrap func(*promptSource) source.Source) 
 	pump("the crew", func() bool {
 		return s.localMachine() != nil && s.localMachine().Snapshot != nil && s.Workspace != nil && len(s.Activity) > 0
 	})
-	tt := ui.NewTester(s.View, 1180, 760)
+	tt := ui.NewTester(s.View, width, height)
 	tt.Frame()
 	tt.Frame()
 	return &promptDropWorld{src: src, s: s, tt: tt, pump: pump}

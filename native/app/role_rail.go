@@ -278,6 +278,13 @@ func (s *Store) roleChip(c *ui.Context, k Ink, role source.SavedRole, w float32)
 			ui.Text(c, role.Summary).Font(Sans).FontSize(11).LineHeight(1.35).TextColor(k.Ink).MaxLines(2).Wrap()
 		}
 	})
+	s.roleChipHands(chip, role)
+}
+
+// roleChipHands is a chip's press and drag: a press opens the role, a press
+// moved drags it onto a face (the rail's chip and the strip's alike).
+func (s *Store) roleChipHands(chip ui.Element, role source.SavedRole) {
+	r := &s.roles
 	id := role.ID
 	// Which chip a press is on; where it is in the window, the rail saw first (roleRail).
 	chip.ObserveInput(func(ev ui.InputEvent) {

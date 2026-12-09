@@ -162,9 +162,10 @@ func (s *Store) machineFrame(c *ui.Context, k Ink, m *Machine, w, h float32, S, 
 // machineScreen is a lit machine's screen (DevicesAgents.tsx), its px times U.
 func (s *Store) machineScreen(c *ui.Context, k Ink, m *Machine, u func(float64) float32, inner float32) {
 	// .da-title: its serif sits lower again in MyGo than the list's: lifted, the room kept.
-	ui.Row(c).Height(u(20.4)).Margin(-3, 0, 3, 0).Gap(u(10)).AlignItems(ui.Baseline).Children(func() {
-		ui.Text(c, m.Snapshot.Machine.Name).Font(k.face()).FontSize(u(17)).FontWeight(600).TextColor(k.Ink).NoWrap()
-		ui.Text(c, Caps(plural(len(m.Snapshot.Workspaces), "workspace"))).Font(Mono).FontSize(u(10)).LetterSpacing(u(1)).TextColor(k.InkSoft).NoWrap()
+	// A long name is cut with an ellipsis and the count kept (owner 12-09, S24: "MacBook Pro · TenonW").
+	ui.Row(c).MaxWidth(inner).Height(u(20.4)).Margin(-3, 0, 3, 0).Gap(u(10)).AlignItems(ui.Baseline).Children(func() {
+		ui.Text(c, m.Snapshot.Machine.Name).Font(k.face()).FontSize(u(17)).FontWeight(600).TextColor(k.Ink).SingleLine().Shrink(1).MinWidth(0)
+		ui.Text(c, Caps(plural(len(m.Snapshot.Workspaces), "workspace"))).Font(Mono).FontSize(u(10)).LetterSpacing(u(1)).TextColor(k.InkSoft).NoWrap().Shrink(0)
 	})
 	// devices-agents.css · .da-list: side by side as their faces allow, wrapping (gap 12 18);
 	// a workspace no wider than the screen (.da-ws: max-width 100%), its faces wrapping in it.
@@ -247,6 +248,12 @@ func (s *Store) machineSay(c *ui.Context, k Ink, m *Machine, say string, w float
 // (zoom.css · .zv-machine-label, .zv-gauge), in scene units through the camera.
 func (s *Store) machineCaption(c *ui.Context, k Ink, m *Machine, K cam) ui.Element {
 	L := func(v float64) float32 { return K.L(v) }
+	if s.p6.phoneCaption && K.S < 14.0/18 {
+		// On a phone the camera's scale drew the name at 6 px and the gauges below reading:
+		// the whole caption is kept at no less than the name at 14 (owner 12-09, S24).
+		sc := 14.0 / 18
+		L = func(v float64) float32 { return float32(v * sc) }
+	}
 	// A phone holds the name at title and the rest at caption on screen, whatever
 	// the camera (phone-type.css · .zv-machine-label b, small, .zv-gauge-line); the
 	// gauges' own labels, bars and gaps are the line's px, and scale with it.
@@ -282,7 +289,13 @@ func (s *Store) machineCaption(c *ui.Context, k Ink, m *Machine, K cam) ui.Eleme
 		}
 		// Iowan sits three pixels low in MyGo's line box at 18 px (measured on the devices stop against the
 		// renderer's 536, and again in p8-desk-tiles): lifted, the box kept, as the serif text elsewhere is.
-		ui.Text(c, name).Font(k.face()).FontSize(nameSz).FontWeight(600).LineHeight(1.1).TextColor(k.Ink).NoWrap().Translate(0, -3)
+		nameT := ui.Text(c, name).Font(k.face()).FontSize(nameSz).FontWeight(600).LineHeight(1.1).TextColor(k.Ink).Translate(0, -3)
+		if room := s.p6.captionW; s.p6.phoneCaption && room > 0 {
+			// Inside the screen on a phone (owner 12-09, S24: the name ran to the edge, "1 agent" past it).
+			nameT.SingleLine().MaxWidth(room)
+		} else {
+			nameT.NoWrap()
+		}
 		words := plural(nws, "workspace")
 		if m.Snapshot != nil {
 			words += " · " + plural(nag, "agent")
@@ -290,8 +303,13 @@ func (s *Store) machineCaption(c *ui.Context, k Ink, m *Machine, K cam) ui.Eleme
 		if m.Caption != "" {
 			words = m.Caption
 		}
-		ui.Text(c, words).Font(Mono).FontSize(wordsSz).LetterSpacing(wordsSz*0.04).
-			LineHeight(1.2).TextColor(k.InkSoft).NoWrap().Margin(L(5)-wordsLift, 0, L(5), 0)
+		wordsT := ui.Text(c, words).Font(Mono).FontSize(wordsSz).LetterSpacing(wordsSz*0.04).
+			LineHeight(1.2).TextColor(k.InkSoft).Margin(L(5)-wordsLift, 0, L(5), 0)
+		if room := s.p6.captionW; s.p6.phoneCaption && room > 0 {
+			wordsT.SingleLine().MaxWidth(room)
+		} else {
+			wordsT.NoWrap()
+		}
 		g := m.Gauges
 		if g == nil && m.NoReading {
 			// gauge-row.tsx · null: one muted line (gauges.css · .zv-gauge-line .zv-gauges-none).

@@ -1,0 +1,127 @@
+package app
+
+import (
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// Owner 12-09 (the design): the artifacts agents are operating rise in the pinned rail's bottom right,
+// the newest in front, and leave for a wait or after quiet. No flicker: a picture lives at least its
+// dwell, and a turn's phase never moves it.
+
+func railPipStore(t *testing.T) *Store {
+	t.Helper()
+	s := p3Store(t, StopAgents)
+	cards := []Card{
+		{ID: "b1", Kind: "browser", Name: "Board", URL: "https://example.test/board", Pinned: true},
+		{ID: "b2", Kind: "browser", Name: "Swarm", URL: "https://example.test/swarm", Pinned: true},
+		{ID: "b3", Kind: "browser", Name: "Notes", URL: "https://example.test/notes", Pinned: true},
+		{ID: "b4", Kind: "browser", Name: "Console", URL: "https://example.test/console", Pinned: true},
+	}
+	s.Workspace.Nodes = append(s.Workspace.Nodes, cards...)
+	s.Activity = map[string]Activity{"quinn": {Phase: "thinking"}, "pike": {Phase: "thinking"}}
+	return s
+}
+
+func railPipAct(s *Store, agent, card string, at time.Time) {
+	s.applyUseSignal([]byte(signalJSON(agent, "click", 300, 200, `,"card":"`+card+`"`)), at)
+}
+
+func TestAPictureRisesOnACommand(t *testing.T) {
+	s := railPipStore(t)
+	now := time.Now()
+	railPipAct(s, "quinn", "b1", now)
+	s.railPipUpdate(now.Add(time.Second))
+	if len(s.railPip.items) != 1 || s.railPip.items[0].card != "b1" || s.railPip.items[0].verb != "click" {
+		t.Fatalf("pictures: %+v", s.railPip.items)
+	}
+	railPipAct(s, "pike", "b2", now.Add(2*time.Second))
+	s.railPipUpdate(now.Add(3 * time.Second))
+	if len(s.railPip.items) != 2 || s.railPip.items[1].card != "b2" {
+		t.Fatalf("pictures: %+v", s.railPip.items)
+	}
+}
+
+// The flicker the owner recorded: a phase blip (thinking → idle → thinking) sent the picture away.
+func TestAPhaseBlipNeverMovesAPicture(t *testing.T) {
+	s := railPipStore(t)
+	now := time.Now()
+	railPipAct(s, "quinn", "b1", now)
+	s.railPipUpdate(now.Add(time.Second))
+	for _, ph := range []string{"idle", "thinking", "replied", "thinking"} {
+		s.Activity["quinn"] = Activity{Phase: ph}
+		s.railPipUpdate(now.Add(2 * time.Second))
+		if s.railPip.items[0].phase == railPipLeaving {
+			t.Fatalf("%s sent the picture away", ph)
+		}
+	}
+}
+
+func TestAPictureLeavesOnAWaitOrAfterQuiet(t *testing.T) {
+	s := railPipStore(t)
+	now := time.Now()
+	railPipAct(s, "quinn", "b1", now)
+	s.railPipUpdate(now.Add(time.Second))
+	// A wait: flagged once its dwell is done.
+	s.Activity["quinn"] = Activity{Phase: "waiting"}
+	s.railPipUpdate(now.Add(2 * time.Second))
+	if s.railPip.items[0].phase != railPipRising && s.railPip.items[0].phase != railPipLive {
+		t.Fatal("the picture left inside its dwell")
+	}
+	s.railPipUpdate(now.Add(railPipMinDwell + time.Second))
+	if s.railPip.items[0].phase != railPipLeaving || !s.railPip.items[0].needs {
+		t.Fatalf("a wait did not send it: %+v", s.railPip.items[0])
+	}
+	s.railPipUpdate(now.Add(railPipMinDwell + time.Second + railPipLeave + time.Millisecond))
+	if len(s.railPip.items) != 0 {
+		t.Fatalf("the flown picture stayed: %+v", s.railPip.items)
+	}
+	// Quiet, with the agent still thinking: it goes after the whole window.
+	later := now.Add(railPipQuiet + 2*time.Second)
+	railPipAct(s, "pike", "b2", later)
+	s.railPipUpdate(later.Add(time.Second))
+	// One tick settles it live past its dwell, the next retires it for quiet.
+	s.railPipUpdate(later.Add(railPipQuiet + time.Second))
+	s.railPipUpdate(later.Add(railPipQuiet + 2*time.Second))
+	if len(s.railPip.items) != 1 || s.railPip.items[0].phase != railPipLeaving {
+		t.Fatalf("quiet did not send it: %+v", s.railPip.items)
+	}
+}
+
+func TestAtMostThreePicturesAndTheOldestLeaves(t *testing.T) {
+	s := railPipStore(t)
+	now := time.Now()
+	for i, card := range []string{"b1", "b2", "b3", "b4"} {
+		railPipAct(s, "quinn", card, now.Add(time.Duration(i)*time.Second))
+		s.railPipUpdate(now.Add(time.Duration(i)*time.Second + time.Millisecond))
+	}
+	// Past the newest's dwell: the oldest is the one that goes.
+	s.railPipUpdate(now.Add(4*time.Second + railPipMinDwell))
+	live := 0
+	for _, it := range s.railPip.items {
+		if it.phase != railPipLeaving {
+			live++
+		}
+	}
+	if live > railPipMax {
+		t.Fatalf("live pictures: %d", live)
+	}
+}
+
+func TestTheRailDrawsItsPictures(t *testing.T) {
+	s := railPipStore(t)
+	now := time.Now()
+	railPipAct(s, "quinn", "b1", now)
+	s.railPipUpdate(now)
+	k := InkOf(s.Skin, false)
+	box := railBox{geo: deskRail, x: 880, y: 60, w: 300, h: 640}
+	img := ui.Render(func(c *ui.Context) {
+		ui.Box(c).Size(1180, 760).Background(k.Paper)
+		s.railPipView(c, k, box, 300, 640)
+	}, 1180, 760, 1)
+	if img == nil || len(s.railPip.items) != 1 {
+		t.Fatalf("rail pictures after a frame: %+v", s.railPip.items)
+	}
+}

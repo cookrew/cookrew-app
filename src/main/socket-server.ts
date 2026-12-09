@@ -136,6 +136,11 @@ export interface SocketServerDeps {
    * not in the ask itself — the ask does not know who is asking.
    */
   signal?: (moment: { from: string; to: string; kind: 'ask' | 'answer' | 'write' | 'read' }) => void
+  /**
+   * A command on an artifact, as the desktop's use bus takes it (rail_pip.go): an agent reading,
+   * writing or editing a note is operating it, as a browser command is. Absent: only logged.
+   */
+  onArtifactUse?: (signal: { agent: string; card: string; use: 'browser'; verb: string; point: null; viewport: null; at: number }) => void
   /** Durable global agent directory (~/.cookrew/agents.json). */
   agents: AgentRegistry
   /**
@@ -1664,12 +1669,14 @@ export function cmdNote(request: CliRequest, deps: SocketServerDeps): string {
         deps.store.connectAcross(me.id, made.id)
         return made
       })
+      deps.onArtifactUse?.({ agent: me.id, card: note.id, use: 'browser', verb: 'note-create', point: null, viewport: null, at: Date.now() })
       return `Created note "${note.name}"`
     }
     case 'read': {
       const note = reachCard(request, deps, rest[0], 'note', 'note read') as NoteNodeData
       // Reading takes the note's words out: the pulse runs note → agent.
       deps.signal?.({ from: note.id, to: me.id, kind: noteVerbKind('read') ?? 'read' })
+      deps.onArtifactUse?.({ agent: me.id, card: note.id, use: 'browser', verb: 'note-read', point: null, viewport: null, at: Date.now() })
       const lines = note.content.split('\n')
       const offset = rest[1] ? Math.max(1, parseInt(rest[1], 10)) : 1
       const limit = rest[2] ? parseInt(rest[2], 10) : lines.length
@@ -1687,6 +1694,7 @@ export function cmdNote(request: CliRequest, deps: SocketServerDeps): string {
       if (!written) throw new Error(`Note '${note.name}' was not written`)
       // Writing puts words in: agent → note.
       deps.signal?.({ from: me.id, to: note.id, kind: noteVerbKind('write') ?? 'write' })
+      deps.onArtifactUse?.({ agent: me.id, card: note.id, use: 'browser', verb: 'note-write', point: null, viewport: null, at: Date.now() })
       // The name follows the first line, so a write can rename the note —
       // the silent part of the old clobber. Say so.
       return noteWriteReply(note.name, written.name)
@@ -1704,6 +1712,7 @@ export function cmdNote(request: CliRequest, deps: SocketServerDeps): string {
       if (!asActor(deps, actor, () => deps.store.writeNote(note.id, note.content.replace(oldText, newText)))) {
         throw new Error(`Note '${note.name}' was not written`)
       }
+      deps.onArtifactUse?.({ agent: me.id, card: note.id, use: 'browser', verb: 'note-edit', point: null, viewport: null, at: Date.now() })
       deps.signal?.({ from: me.id, to: note.id, kind: noteVerbKind('edit') ?? 'write' })
       return 'OK'
     }

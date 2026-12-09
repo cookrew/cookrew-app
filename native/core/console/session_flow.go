@@ -17,6 +17,7 @@ const (
 	copyTooLong         = "That took too long. Start again."
 	copyCancelled       = "Cancelled."
 	copyDidNotFinish    = "That did not finish. Try again."
+	copyFreshKey        = "This phone was linked to another account. Choose Sign in again: it now has a key of its own."
 	copySignInNotFinish = "Sign-in did not finish. Try again."
 )
 
@@ -275,6 +276,13 @@ func (s *Session) Collect(ctx context.Context) Collected {
 	case asked.Status == 0 || asked.Status == 429 || asked.Status >= 500:
 		// Out of reach for now: the request is still the app's to collect.
 		return Collected{Waiting: true}
+	case asked.Status == 410 && whyOf(asked.Body) == "fresh-key":
+		// THE PHONE'S KEY WAS ANOTHER ACCOUNT'S (owner 12-09, iPhone): the page asked for a fresh
+		// one. The key goes, and the next sign-in mints a new device for whoever signs in.
+		if s.d.ForgetDevice != nil {
+			_ = s.d.ForgetDevice()
+		}
+		return over(copyFreshKey)
 	default:
 		return over(messageOf(asked.Body, copySignInNotFinish))
 	}
@@ -317,4 +325,10 @@ func passOf(body json.RawMessage, deviceID string) *Grant {
 		return nil
 	}
 	return &Grant{g, exp, dev}
+}
+
+// whyOf is a refusal's why ("fresh-key", "denied", "expired"), "" for none.
+func whyOf(body json.RawMessage) string {
+	w, _ := str(record(body), "why")
+	return w
 }

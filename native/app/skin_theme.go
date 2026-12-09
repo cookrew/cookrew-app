@@ -11,9 +11,9 @@ import "github.com/egoist/mygo/ui"
 // scheme. The window's background (the material under Glass) is kept.
 
 type skinThemeKey struct {
-	base       *ui.Theme
-	dark       bool
-	ink, muted ui.Color
+	base              *ui.Theme
+	dark              bool
+	ink, muted, paper ui.Color
 }
 
 var skinThemeMemo struct {
@@ -30,7 +30,7 @@ func wearInk(c *ui.Context, k Ink) {
 // skinTheme is base worn by the skin k. The same base and skin give the same
 // theme, so a frame does not allocate one.
 func skinTheme(base *ui.Theme, k Ink) *ui.Theme {
-	key := skinThemeKey{base: base, dark: k.Dark, ink: k.Ink, muted: k.Muted}
+	key := skinThemeKey{base: base, dark: k.Dark, ink: k.Ink, muted: k.Muted, paper: k.Paper}
 	if skinThemeMemo.theme != nil && skinThemeMemo.key == key {
 		return skinThemeMemo.theme
 	}
@@ -40,6 +40,11 @@ func skinTheme(base *ui.Theme, k Ink) *ui.Theme {
 	}
 	t.Text = k.Ink
 	t.TextMuted = k.Muted
+	// Tooltips and toasts are the skin turned over: its ink, lettered in its
+	// paper. Left zero, MyGo fills them with Text and letters them in the
+	// window's Background, which is the system's: dark on dark on a light skin
+	// in Dark mode (a black pill with no words).
+	t.Inverse, t.InverseText = k.Ink, k.Paper
 	skinThemeMemo.key, skinThemeMemo.theme = key, &t
 	return &t
 }
