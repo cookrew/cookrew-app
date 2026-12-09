@@ -299,7 +299,9 @@ jobs:
       # (scripts/check-mygo-bundle.mjs).
       - name: Require the MyGo app in the bundle
         if: runner.os == 'macOS'
-        run: node scripts/check-mygo-bundle.mjs release/mac*/Cookrew.app
+        # Each bundle (Apple silicon and Intel): the script reads one path, and given
+        # the glob it checked only the first, release/mac-arm64.
+        run: for app in release/mac*/Cookrew.app; do echo "$app"; node scripts/check-mygo-bundle.mjs "$app"; done
 
       # And the Windows download: Cookrew.exe the MyGo app, cookrewd.exe the pinned node.exe
       # that runs here and loads the folder's node-pty, no Electron, this build's version
