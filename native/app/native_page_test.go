@@ -147,6 +147,25 @@ func TestOnlyWebPagesOfThisMachineGoToTheWebView(t *testing.T) {
 	}
 }
 
+// A card the person is signing in to themselves (browser handoff --signin) stays
+// on the cast — the Mac's real browser, paired and read-only until Take control —
+// and is never rendered locally on the phone, so its session cannot be pulled here.
+func TestASignInHandoffCardStaysOnTheCast(t *testing.T) {
+	native := &fakeNative{ready: true}
+	s, v := nativeStore(t, "https://github.com/login", native)
+	ui.Render(func(c *ui.Context) { v.pageView(c, InkOf(s.Skin, false), "page", 600, 400) }, 600, 400, 1)
+	if len(native.shown) == 0 {
+		t.Fatal("an ordinary web card did not show in the web view")
+	}
+	// The same card, now under a sign-in handoff, must not render locally.
+	native.shown = nil
+	s.Workspace.Nodes[len(s.Workspace.Nodes)-1].SigninHandoff = true
+	ui.Render(func(c *ui.Context) { v.pageView(c, InkOf(s.Skin, false), "page", 600, 400) }, 600, 400, 1)
+	if len(native.shown) != 0 {
+		t.Fatalf("a sign-in handoff card was rendered locally instead of on the cast: %+v", native.shown)
+	}
+}
+
 func TestALinkThePersonFollowsBecomesTheCardsPage(t *testing.T) {
 	native := &fakeNative{ready: true}
 	s, v := nativeStore(t, "https://docs.example/start", native)

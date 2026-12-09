@@ -376,6 +376,13 @@ export interface MobileApiDeps {
   handoffs?: { list: () => BrowserHandoff[]; finish: (cardId: string, outcome: HandBack, by: string) => boolean; bus: EventEmitter };
   /** A card's real page on the owner's phone, signed in (card-signin.ts): owner only, never the plain relay line. */
   cardSignin?: CardSigninDeps;
+  /**
+   * Whether the person is signing in to this card's own Mac browser themselves
+   * (browser handoff --signin). Browser nodes under one carry signinHandoff: true
+   * in /api/workspace, so the phone shows the Mac's real browser on the cast
+   * (native_page.go) and never renders it locally. Absent: an older build, no flag.
+   */
+  underSigninHandoff?: (cardId: string) => boolean;
   /** Guides an agent raised into the HITL box (guide-book.ts): the owner's, like handoffs. */
   guides?: { list: () => Guide[]; next: (id: string) => Guide | null; done: (id: string) => boolean; bus: EventEmitter };
   /** Durable agent roster cache (~/.cookrew/agents.json). */
@@ -654,6 +661,20 @@ export async function enrichStateWithGit(
     state.dirs.map((d) => [d, byDir.get(d) as GitInfo] as const),
   );
   return { ...state, nodes, dirsGit };
+}
+
+/**
+ * Mark the browser nodes the person is signing in to themselves, so the phone
+ * shows the Mac's real browser on the cast and never renders them locally
+ * (native_page.go · nativeFor). Terminals and other cards are untouched.
+ */
+export function markSigninHandoffs<T extends { id: string; kind: string }>(
+  nodes: readonly T[],
+  underSigninHandoff: (cardId: string) => boolean,
+): T[] {
+  return nodes.map((n) =>
+    n.kind === "browser" && underSigninHandoff(n.id) ? { ...n, signinHandoff: true } : n,
+  );
 }
 
 /**
@@ -1081,10 +1102,12 @@ export async function handleMobileApi(
   if (method === "GET" && p === "/api/workspace") {
     // Embed git per terminal (node.git) and per workspace dir (dirsGit) so
     // phone cards show branch/dirty without a round-trip (Fresco GitChip).
+    const enriched = await enrichStateWithGit(scopedState(), ops.gitInfo);
+    const under = deps.underSigninHandoff;
     respondJson(
       response,
       200,
-      await enrichStateWithGit(scopedState(), ops.gitInfo),
+      under ? { ...enriched, nodes: markSigninHandoffs(enriched.nodes, under) } : enriched,
     );
     return true;
   }

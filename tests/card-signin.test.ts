@@ -3,7 +3,7 @@ import http from 'node:http'
 import type net from 'node:net'
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { handleMobileApi, type MobileApiDeps } from '../src/main/mobile-api'
+import { handleMobileApi, markSigninHandoffs, type MobileApiDeps } from '../src/main/mobile-api'
 import { cookieGoesTo, pageHost, readCardSignin, siteCookies, siteOf, writeCardSignin, type CardSigninDeps } from '../src/main/card-signin'
 import { relayLineHeaders } from '../src/main/seal-proof'
 import type { VaultCookie } from '../src/main/card-cookie-shape'
@@ -70,6 +70,35 @@ describe('one site’s sign-in, out and back', () => {
     expect(save).not.toHaveBeenCalled()
     // Another card, not under a handoff, is unchanged.
     expect(await readCardSignin(d, 'gh2')).toEqual({ reason: 'not_a_card' })
+  })
+
+  it('the session stays in the browser across the handoff: refused while open, served again after hand-back', async () => {
+    // A dummy session living in the card's browser (no real credentials).
+    const cookiesOf = vi.fn(async () => [c('dummy_session', 'github.com')])
+    let handoffOpen = true
+    const d = { ...deps(), underSigninHandoff: () => handoffOpen, cookiesOf }
+    // While the person is signing in, the phone door hands out nothing.
+    expect(await readCardSignin(d, 'gh')).toEqual({ reason: 'signin_handoff' })
+    expect(cookiesOf).not.toHaveBeenCalled()
+    // Hand-back: the card still holds the same dummy session (it never left the browser).
+    handoffOpen = false
+    const after = await readCardSignin(d, 'gh')
+    expect('cookies' in after && after.cookies.map((x) => x.name)).toContain('dummy_session')
+  })
+})
+
+describe('the phone is told which cards are being signed in to (markSigninHandoffs)', () => {
+  it('marks only browser cards under a sign-in handoff, terminals and others untouched', () => {
+    const nodes = [
+      { id: 'gh', kind: 'browser', name: 'GitHub' },
+      { id: 'term', kind: 'terminal', name: 'shell' },
+      { id: 'other', kind: 'browser', name: 'Docs' }
+    ]
+    expect(markSigninHandoffs(nodes, (id) => id === 'gh')).toEqual([
+      { id: 'gh', kind: 'browser', name: 'GitHub', signinHandoff: true },
+      { id: 'term', kind: 'terminal', name: 'shell' },
+      { id: 'other', kind: 'browser', name: 'Docs' }
+    ])
   })
 })
 

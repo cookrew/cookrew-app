@@ -129,6 +129,11 @@ func (s *Store) nativeFor(v *castView) func(c *ui.Context, k Ink, w, h float32) 
 		if card == nil || card.Kind != "browser" || v.device != nil {
 			return false
 		}
+		// A card the person is signing in to themselves stays on the cast: the
+		// phone shows the Mac's real browser, never a local render of it.
+		if card.SigninHandoff {
+			return false
+		}
 		tab := activeBrowserTab(*card)
 		if v.tab != "" && v.tab != tab.ID || !s.nativeShows(tab.URL) {
 			return false
