@@ -76,7 +76,9 @@ if (process.env.COOKREW_DAEMON_RUNTIME === 'electron') {
   else pass('no Electron Framework in the bundle')
   // The runtime, asked: a plain node says no Electron version. Its environment is
   // emptied of what would make it something else.
-  const asked = { env: { PATH: '/usr/bin:/bin' }, encoding: 'utf8', timeout: 30000 }
+  // Three minutes: the Intel bundle's node runs under Rosetta on an arm64 runner, and its
+  // first start waits for Rosetta to translate 97 MB (0.8.26: ETIMEDOUT at 30 s, then fine).
+  const asked = { env: { PATH: '/usr/bin:/bin' }, encoding: 'utf8', timeout: 180000 }
   try {
     const said = JSON.parse(execFileSync(runtime, ['-p', 'JSON.stringify({ node: process.version, electron: process.versions.electron ?? null, modules: process.versions.modules })'], asked))
     if (said.electron !== null) fail('Contents/MacOS/cookrewd is node, not Electron', `it says Electron ${said.electron}`)
