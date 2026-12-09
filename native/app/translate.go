@@ -28,6 +28,8 @@ type fullDeep struct {
 	watch    watches
 	subPick  *subPick
 	watchOn  bool
+	// phone is this frame's stage a phone's (full_phone.go · fullGeoFor), set before the sheet is drawn.
+	phone bool
 	// watchWord is this frame's state word that toggles the panel: a press on it is not "outside".
 	watchWord   ui.Element
 	watchWordOK bool

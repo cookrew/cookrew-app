@@ -66,10 +66,11 @@ func p1PassEmpty(_, _ float32, _ ui.Rect) bool { return false }
 func (s *Store) p1DeckPreview(c *ui.Context, k Ink, crew []FleetAgent, card deckCard, sw, sh float64) {
 	f := func(v float64) float32 { return float32(v) }
 	a := s.crewAgent(crew, card.id)
+	g := s.geo() // a phone's neighbours wear a phone's head, as the card in front does (full_phone.go)
 	At(ui.Box(c).Size(f(sw), f(sh)).Background(k.Card).Radius(k.R(16)).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 14, 40, 0, k.shadow(k.Shadow)).Clip().Children(func() {
 		s.p1DeckGrip(c, card.key, f(sw), f(sh))
 		// .zv-fv-head's rule under the head.
-		At(ui.Box(c).Size(f(sw-2), 1).Background(k.Hair2), 1, 65)
+		At(ui.Box(c).Size(f(sw-2), 1).Background(k.Hair2), 1, float64(g.rule))
 		body := func(lines ...[2]string) {
 			// .cr-deck-preview-body: 16/20 in, 10 apart, the serif at 15/1.55 in the soft ink.
 			At(ui.Column(c).Width(f(sw-42)).Gap(10).Children(func() {
@@ -83,7 +84,7 @@ func (s *Store) p1DeckPreview(c *ui.Context, k Ink, crew []FleetAgent, card deck
 						t.TextColor(k.InkSoft)
 					}
 				}
-			}), 21, 82)
+			}), 21, float64(g.rule)+17)
 		}
 		if card.kind == "sub" {
 			info := card.info
@@ -101,13 +102,13 @@ func (s *Store) p1DeckPreview(c *ui.Context, k Ink, crew []FleetAgent, card deck
 			return
 		}
 		status := InkStatus(a.Phase)
-		At(ui.Box(c).Size(46, 46).Children(func() {
-			s.agentFace(c, k, a.ID, a.Harness, status, a.Orch, 46, weightFor(46))
-		}), 15, 11)
-		At(ui.Column(c).Children(func() {
-			ui.Text(c, a.Name).Font(k.face()).FontSize(21).FontWeight(600).LetterSpacing(0.21).LineHeight(1.15).TextColor(k.Ink).SingleLine().Width(f(sw - 73 - 40))
-			s.stateWord(c, k, &a, status)
-		}), 73, 10)
+		At(ui.Box(c).Size(g.face, g.face).Children(func() {
+			s.agentFace(c, k, a.ID, a.Harness, status, a.Orch, g.face, weightFor(g.face))
+		}), float64(g.faceX), float64(g.faceY))
+		At(ui.Column(c).Gap(g.whoGap).Children(func() {
+			ui.Text(c, a.Name).Font(k.face()).FontSize(g.title).FontWeight(600).LetterSpacing(g.title / 100).LineHeight(1.15).TextColor(k.Ink).SingleLine().Width(f(sw) - g.whoX - 40)
+			s.stateWordSized(c, k, &a, status, g.state)
+		}), float64(g.whoX), float64(g.whoY))
 		turn := TurnViewOf(s.activityOf(a))
 		var lines [][2]string
 		if turn.Ask != nil && *turn.Ask != "" {
@@ -121,5 +122,5 @@ func (s *Store) p1DeckPreview(c *ui.Context, k Ink, crew []FleetAgent, card deck
 			}
 		}
 		body(append(lines, [2]string{"line", latest})...)
-	}), deckInset, deckInset).Label(a.Name + " (next card)")
+	}), s.geo().inset, s.geo().inset).Label(a.Name + " (next card)")
 }

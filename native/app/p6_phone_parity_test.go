@@ -31,6 +31,15 @@ func TestP6PhoneParity(t *testing.T) {
 		p6Draw(t, s, settle, "phone-items", 390, 844, phone, 4.5, 0.06)
 		p6Band(t, "phone-items", image.Rect(0, 0, 390, 49))
 	})
+	// An agent in full on a phone (FullView.tsx, full-views.css @media 700): the chat across the
+	// sheet, the head naming it, the pager's pill without arrows, the prompt's chip and mic.
+	t.Run("phone-full", func(t *testing.T) {
+		s, settle := p6Store(t, StopAgents)
+		s.openFull("rr-reviewer")
+		s.pr.ear.asked, s.pr.ear.avail = true, true // the reference's phone has an ear: the prompt draws the mic
+		p6Draw(t, s, settle, "phone-full", 390, 844, phone, 4.5, 0.06)
+		p6Band(t, "phone-full", image.Rect(8, 58, 382, 110)) // the sheet's head: face, name, state, tools
+	})
 	// MobileBrowserFrame on a phone: the page in full, the frame on its unavailable surface.
 	t.Run("phone-frame", func(t *testing.T) {
 		s, settle := p6Store(t, StopArtifacts)

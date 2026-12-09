@@ -25,28 +25,45 @@ func glowOf(k Ink) ui.Color {
 
 // mdSpans flattens inlines into spans in a base font.
 func mdSpans(k Ink, nodes []MdInline, font string, weight int, italic bool, color ui.Color) []ui.Span {
+	return mdSpansAt(k, deskType, nodes, font, weight, italic, color)
+}
+
+// mdType is a reply's type sizes: its words and its code in running text.
+type mdType struct{ size, code float32 }
+
+var (
+	deskType = mdType{mdSize, 12}
+	// phoneType is phone-type.css's transcript: what was said at body 13, code a step down at control 11.
+	phoneType = mdType{13, 11}
+)
+
+// mdSpansAt is mdSpans at the sizes t.
+func mdSpansAt(k Ink, t mdType, nodes []MdInline, font string, weight int, italic bool, color ui.Color) []ui.Span {
 	var out []ui.Span
 	for _, n := range nodes {
 		switch n.Type {
 		case "text":
-			out = append(out, ui.Span{Text: n.Value, Font: font, Size: mdSize, Weight: weight, Italic: italic, Color: color})
+			out = append(out, ui.Span{Text: n.Value, Font: font, Size: t.size, Weight: weight, Italic: italic, Color: color})
 		case "code":
-			out = append(out, ui.Span{Text: n.Value, Font: Mono, Size: 12, Color: glowOf(k), Background: k.Paper2, Radius: 2, PaddingX: 3})
+			out = append(out, ui.Span{Text: n.Value, Font: Mono, Size: t.code, Color: glowOf(k), Background: k.Paper2, Radius: 2, PaddingX: 3})
 		case "strong":
-			out = append(out, mdSpans(k, n.Children, font, 600, italic, color)...)
+			out = append(out, mdSpansAt(k, t, n.Children, font, 600, italic, color)...)
 		case "em":
-			out = append(out, mdSpans(k, n.Children, font, weight, true, color)...)
+			out = append(out, mdSpansAt(k, t, n.Children, font, weight, true, color)...)
 		}
 	}
 	if len(out) == 0 {
-		out = append(out, ui.Span{Text: " ", Font: font, Size: mdSize})
+		out = append(out, ui.Span{Text: " ", Font: font, Size: t.size})
 	}
 	return out
 }
 
 // mdMargins are a block's CSS margins, top and bottom, in DIPs: adjacent
 // ones collapse to the larger, as in the page.
-func mdMargins(b MdBlock) (top, bottom float32) {
+func mdMargins(b MdBlock) (top, bottom float32) { return mdMarginsAt(b, mdSize) }
+
+// mdMarginsAt is mdMargins for words at mdSize.
+func mdMarginsAt(b MdBlock, mdSize float32) (top, bottom float32) {
 	switch b.Type {
 	case "paragraph":
 		return 0, mdSize * 0.4
@@ -71,6 +88,11 @@ func Markdown(c *ui.Context, k Ink, src string, w float32) {
 // SerifMarkdown is Markdown for a page that keeps the app's serif whatever the
 // skin (an artifact's markdown, on its white page): paragraphs and headings in
 // the serif, list items in the sans. A chat's words go through Markdown.
+// PhoneMarkdown is Markdown at a phone's transcript sizes (phone-type.css).
+func PhoneMarkdown(c *ui.Context, k Ink, src string, w float32) {
+	markdownAt(c, k, phoneType, src, w, k.face(), k.bodyFace(), mdLine, false)
+}
+
 func SerifMarkdown(c *ui.Context, k Ink, src string, w float32) {
 	markdownIn(c, k, src, w, Serif, Sans, mdLine, false)
 }
@@ -82,11 +104,17 @@ func SerifMarkdown(c *ui.Context, k Ink, src string, w float32) {
 // there (transcript-paper.css · .look-log .md > p:first-child), so its bottom
 // margin is not kept.
 func markdownIn(c *ui.Context, k Ink, src string, w float32, body, itemFont string, line float32, inlineFirst bool) {
+	markdownAt(c, k, deskType, src, w, body, itemFont, line, inlineFirst)
+}
+
+// markdownAt is markdownIn at the type sizes t.
+func markdownAt(c *ui.Context, k Ink, t mdType, src string, w float32, body, itemFont string, line float32, inlineFirst bool) {
+	mdSize := t.size
 	blocks := ParseMarkdown(src)
 	ui.Column(c).MaxWidth(w).Children(func() {
 		prevBottom := float32(0)
 		for i, b := range blocks {
-			top, bottom := mdMargins(b)
+			top, bottom := mdMarginsAt(b, mdSize)
 			gap := max(prevBottom, top)
 			if i == 0 {
 				gap = 0 // the reply's first child has no margin (.md > :first-child)
@@ -97,14 +125,14 @@ func markdownIn(c *ui.Context, k Ink, src string, w float32, body, itemFont stri
 			}
 			switch b.Type {
 			case "paragraph":
-				ui.RichText(c, mdSpans(k, b.Children, body, 400, false, k.Ink)...).LineHeight(line).Wrap().MaxWidth(w).Margin(gap, 0, 0, 0)
+				ui.RichText(c, mdSpansAt(k, t, b.Children, body, 400, false, k.Ink)...).LineHeight(line).Wrap().MaxWidth(w).Margin(gap, 0, 0, 0)
 			case "heading":
 				size := map[int]float32{1: 1.15, 2: 1.07}[b.Level]
 				if size == 0 {
 					size = 1
 				}
 				spans := append([]ui.Span{{Text: strings.Repeat("#", min(b.Level, 3)) + " ", Font: body, Weight: 600, Color: k.Muted}},
-					mdSpans(k, b.Children, body, 600, false, k.Ink)...)
+					mdSpansAt(k, t, b.Children, body, 600, false, k.Ink)...)
 				for j := range spans {
 					spans[j].Size = mdSize * size
 				}
@@ -132,13 +160,13 @@ func markdownIn(c *ui.Context, k Ink, src string, w float32, body, itemFont stri
 									ui.Text(c, marker).Font(Mono).FontSize(9).LineHeight(mdSize * line / 9).TextColor(k.Muted)
 								}
 							})
-							ui.RichText(c, mdSpans(k, item, itemFont, 400, false, k.Ink)...).LineHeight(line).Wrap().MaxWidth(w - indent)
+							ui.RichText(c, mdSpansAt(k, t, item, itemFont, 400, false, k.Ink)...).LineHeight(line).Wrap().MaxWidth(w - indent)
 						})
 					}
 				})
 			case "code":
 				ui.Box(c).MaxWidth(w).Padding(8, 10).Background(k.Paper2).Radius(k.R(4)).Clip().Margin(gap, 0, 0, 0).Children(func() {
-					ui.Text(c, b.Value).Font(Mono).FontSize(12).LineHeight(1.45).TextColor(k.Ink).NoWrap()
+					ui.Text(c, b.Value).Font(Mono).FontSize(t.code).LineHeight(1.45).TextColor(k.Ink).NoWrap()
 				})
 			case "table":
 				mdTable(c, k, b, w, gap)

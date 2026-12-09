@@ -234,9 +234,10 @@ func (s *Store) makeTool(c *ui.Context, k Ink, a *FleetAgent, kind, icon string)
 	if kind == "secret" {
 		title = "New secret for " + a.Name + " — the value is sealed, the note keeps only its name"
 	}
-	b := ui.Box(c).Size(30, 28).Radius(k.R(6)).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+	g := s.geo()
+	b := ui.Box(c).Size(g.toolW, g.toolH).Radius(k.R(6)).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 		k.Glyph(c, icon, k.Ink, 13)
-		ui.Text(c, "+").Font(Mono).FontSize(9).FontWeight(700).TextColor(k.Seal).Absolute().Left(22.6).Top(-1)
+		ui.Text(c, "+").Font(Mono).FontSize(g.plus).FontWeight(700).TextColor(k.Seal).Absolute().Left(g.toolW - 7.4).Top(g.plusTop)
 	}).Key("tool-" + icon).Label("New " + kind + " for " + a.Name).Tooltip(title)
 	if st.making != "" {
 		b.Opacity(0.45)

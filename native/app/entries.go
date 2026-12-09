@@ -38,7 +38,7 @@ func (s *Store) stageDeskTool(c *ui.Context, k Ink) {
 		return
 	}
 	label := tsw("zoom/ViewTools.tsx", "Remote desktop")
-	ui.Box(c).Size(30, 28).Radius(k.R(6)).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+	ui.Box(c).Size(s.geo().toolW, s.geo().toolH).Radius(k.R(6)).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 		k.Glyph(c, "fv-desk", k.Ink, 13)
 	}).Key("tool-fv-desk").Label(label).OnClick(func() { s.openSourcePicker("", true) })
 }
