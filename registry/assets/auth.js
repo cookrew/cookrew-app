@@ -931,6 +931,11 @@
     if (summary && summary.client === 'cli') return h('p', { class: 'note' }, 'Run cookrew login again in your terminal.')
     if (passkeyIntent() && summary.client === 'desktop') return h('p', { class: 'note' }, 'Open Security in the Cookrew app and add the passkey again.')
     if (summary && summary.client === 'desktop') return h('p', { class: 'note' }, 'Open the Cookrew app and choose Sign in again.')
+    // The phone app's own sign-in (it collects it): back to the app, never to cookrew.dev's home
+    // page, which is where an ended sign-in from the iPhone app left the person (owner 12-09).
+    if (summary && summary.collect) {
+      return h('div', null, go('Return to the Cookrew app', 'cookrew://', 'primary'), h('p', { class: 'note' }, 'Then choose Sign in there again.'))
+    }
     return go('Back to cookrew.dev', `${PRODUCT}/${passkeyIntent() ? 'me#security' : stepIntent() ? 'me' : ''}`, 'primary')
   }
 
