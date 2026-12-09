@@ -71,14 +71,28 @@ func (s *Store) p6PhoneHeader(c *ui.Context, k Ink, w float32) {
 			}
 			searchRight = 76
 		}
-		ui.Box(c).Absolute().Right(searchRight).Top(10+dy).Size(30, 28).Background(k.Card).Radius(k.R(6)).Border(1, k.Rule).
-			Label("Search the board").OnClick(s.openBoard).Children(func() {
-			At(k.Glyph(c, "search", k.Muted, 14), 7, 6)
-			if n := s.needsYouHere(); n > 0 {
-				ui.Text(c, fmt.Sprint(n)).Font(Mono).FontSize(10).FontWeight(700).LineHeight(1.4).TextColor(k.OnWait).TextAlign(ui.Center).
-					Size(14, 14).Radius(k.R(7)).Background(k.WaitFill).Absolute().Right(-7).Top(-7)
-			}
-		})
+		if rest := s.slipRestHere(); len(rest) > 0 {
+			// The resting and the offline wait in the search (crew_slips.go): a few faces and how many.
+			ui.Row(c).Absolute().Right(searchRight).Top(10+dy).Height(28).Padding(0, 8, 0, 6).Gap(5).AlignItems(ui.Center).
+				Background(k.Card).Radius(k.R(6)).Border(1, k.Rule).Label("Search the board, " + slipRestWord(rest)).OnClick(s.openBoard).Children(func() {
+				k.Glyph(c, "search", k.Muted, 14)
+				s.slipRestFaces(c, k, rest, 16, 3)
+				ui.Text(c, fmt.Sprint(len(rest))).Font(Mono).FontSize(11).TextColor(k.Muted).NoWrap()
+				if n := s.needsYouHere(); n > 0 {
+					ui.Text(c, fmt.Sprint(n)).Font(Mono).FontSize(10).FontWeight(700).LineHeight(1.4).TextColor(k.OnWait).TextAlign(ui.Center).
+						Size(14, 14).Radius(k.R(7)).Background(k.WaitFill).Absolute().Right(-7).Top(-7)
+				}
+			})
+		} else {
+			ui.Box(c).Absolute().Right(searchRight).Top(10+dy).Size(30, 28).Background(k.Card).Radius(k.R(6)).Border(1, k.Rule).
+				Label("Search the board").OnClick(s.openBoard).Children(func() {
+				At(k.Glyph(c, "search", k.Muted, 14), 7, 6)
+				if n := s.needsYouHere(); n > 0 {
+					ui.Text(c, fmt.Sprint(n)).Font(Mono).FontSize(10).FontWeight(700).LineHeight(1.4).TextColor(k.OnWait).TextAlign(ui.Center).
+						Size(14, 14).Radius(k.R(7)).Background(k.WaitFill).Absolute().Right(-7).Top(-7)
+				}
+			})
+		}
 		moreBg := k.Card
 		if s.moreOpen {
 			moreBg = k.GoldSoft

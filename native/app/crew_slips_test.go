@@ -53,7 +53,7 @@ func hasLabel(tt *ui.Tester, label string) bool {
 	return ok
 }
 
-// A live agent stands as a slip; the resting are a row beside the room's head, not a slip.
+// A live agent stands as a slip; the resting and the offline wait in the bar's search, counted.
 func TestSlipsStandOverTheCrew(t *testing.T) {
 	s, tt, cancel := slipsStore(t)
 	defer cancel()
@@ -62,10 +62,9 @@ func TestSlipsStandOverTheCrew(t *testing.T) {
 	if s.slipLive(idle) {
 		t.Fatalf("%s rests, yet stands as a slip", idle.Name)
 	}
-	if _, ok := tt.Find("1 resting, show them"); !ok {
-		if !strings.Contains(strings.Join(tt.Texts(), "|"), "resting, show them") {
-			t.Fatalf("no resting row by the head: %q", tt.Texts())
-		}
+	rest := s.slipRestHere()
+	if len(rest) == 0 || !tt.HasText(slipRestWord(rest)) {
+		t.Fatalf("the search does not hold the resting: %q", tt.Texts())
 	}
 }
 
@@ -89,31 +88,17 @@ func TestSlipFaceOpensThenGoesFull(t *testing.T) {
 	}
 }
 
-// The resting row opens the full list; a resting agent pressed there comes up as an open slip;
-// closing it puts it back.
+// A resting agent opened (from the search's roster) comes up as an open slip; closing it puts it back.
 func TestRestingFaceComesUpOpen(t *testing.T) {
 	s, tt, cancel := slipsStore(t)
 	defer cancel()
 	_, idle := liveAndResting(t, s)
-	var row string
-	for _, x := range tt.Texts() {
-		if strings.HasSuffix(x, "resting, show them") || strings.Contains(x, "resting · ") && strings.HasSuffix(x, "show them") {
-			row = x
-		}
-	}
-	if row == "" {
-		t.Fatalf("no resting row: %q", tt.Texts())
-	}
-	must(t, tt.Click(row))
+	s.slipFacePress(idle.ID)
 	settle(tt)
-	if !s.slips.restOpen {
-		t.Fatal("the row did not open the list")
+	if s.slips.open != idle.ID || !s.slipLive(idle) {
+		t.Fatalf("the resting agent did not come up: %q", s.slips.open)
 	}
-	tt.ClickAt(centre(findFace(t, tt, idle.Name)))
-	settle(tt)
-	if s.slips.open != idle.ID {
-		t.Fatalf("the resting face did not open: %q", s.slips.open)
-	}
+	findFace(t, tt, idle.Name)
 	s.slipClose()
 	settle(tt)
 	if s.slips.open != "" || s.slipLive(idle) {
@@ -184,7 +169,6 @@ func TestSlipsShot(t *testing.T) {
 	settle(tt)
 	save(tt, "2-open.png")
 	s.slipClose()
-	s.slips.restOpen = true
 	tt.SetSize(390, 800)
 	atRest(t, s, tt)
 	save(tt, "3-phone.png")

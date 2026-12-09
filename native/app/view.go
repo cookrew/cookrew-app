@@ -233,7 +233,8 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 			if agentsDockOn {
 				// The dock has the left (agents_dock.go); the roles go to a line over the crew (role_strip.go).
 				lw = s.dockReserve(w)
-				if _, ok := s.roleBook(); ok {
+				// Not over the slips (owner 12-10: the roles' line comes off the Agents page).
+				if _, ok := s.roleBook(); ok && !s.slipsOn() {
 					strip = roleStripH
 				}
 			}
@@ -352,7 +353,8 @@ func (s *Store) viewTools(c *ui.Context, k Ink) {
 			ui.Box(c).Size(1, 18).Background(k.Hair2).MarginX(4)
 		}
 	}
-	if desk || s.stop == StopAgents || s.stop == StopWorkspaces {
+	// The slips' Agents page has no crew to lay out in rows (owner 12-10: these tools come off).
+	if (desk || s.stop == StopAgents || s.stop == StopWorkspaces) && !(s.stop == StopAgents && s.slipsOn()) {
 		s.viewToolsBar(c, k, seg)
 	} else {
 		steadyGap(c)

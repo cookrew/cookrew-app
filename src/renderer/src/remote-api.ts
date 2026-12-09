@@ -1099,13 +1099,16 @@ export function createRemoteApi(): CookrewApi {
           console.error('Fleet stream sent a frame that is not JSON:', error)
         }
       })
+      // The document it listened on, held: the zoom closes its feed from a timer, which
+      // can fire after a test's window is torn down ("document is not defined", 0.8.25's verify).
+      const doc = document
       const onVisible = (): void => {
-        if (document.visibilityState === 'visible') stream.revive()
+        if (doc.visibilityState === 'visible') stream.revive()
       }
-      document.addEventListener('visibilitychange', onVisible)
+      doc.addEventListener('visibilitychange', onVisible)
       const unregister = registerPlaneStream({ restart: () => stream.restart(), revive: () => stream.revive() })
       return () => {
-        document.removeEventListener('visibilitychange', onVisible)
+        doc.removeEventListener('visibilitychange', onVisible)
         unregister()
         stream.close()
       }
