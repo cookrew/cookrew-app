@@ -3,7 +3,6 @@ package app
 import (
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -12,8 +11,8 @@ import (
 // the Agents view, and the devices and workspaces stops are gone (owner 12-09:
 // 「把表格视图直接做进agents view的左侧边类似于mac dock，鼠标悬浮选择，可选隐藏，
 // roles换个位置」, then 「把devices和workspaces两个view都去掉」). At rest the dock is
-// one square a workspace; the pointer on it opens it into the table, and resting
-// on a row of this machine opens that workspace's crew.
+// one square a workspace; the pointer on it opens it into the table, and a
+// press on a row chooses that workspace.
 var agentsDockOn = true
 
 const (
@@ -24,23 +23,29 @@ const (
 	dockRow   = 50.0  // a workspace's line
 	dockFoot  = 44.0  // new workspace, hide
 	dockIcon  = 40.0  // a workspace's square
-	dockDwell = 280 * time.Millisecond
 )
 
 // agentsDock is the dock's state between frames.
 type agentsDock struct {
-	hidden  bool      // put away: an edge at the left brings it back while the pointer is on it
-	open    bool      // opened by a press (a phone, the edge, the header's machine): a press outside closes it
-	hot     bool      // the pointer was on it last frame
-	hoverID string    // the row under the pointer
-	hoverAt time.Time // since when
-	fired   string    // the row whose dwell has acted, until the pointer leaves it
+	hidden bool // put away: an edge at the left brings it back while the pointer is on it
+	open   bool // opened by a press (a phone, the edge, the header's machine): a press outside closes it
+	hot    bool // the pointer was on it last frame
+}
+
+// dockOwner is the store whose dock this window shows: a machine entered in
+// this window (p6_machine_guest.go) has none of its own; the window's dock
+// stands over it, every machine in it, so the way back is always there.
+func (s *Store) dockOwner() *Store {
+	if s.dockHost != nil {
+		return s.dockHost
+	}
+	return s
 }
 
 // dockReserve is the stage the dock keeps at the left of the crew: its slim
 // width when it stands there, none when it is put away or on a phone.
 func (s *Store) dockReserve(w float64) float64 {
-	if !agentsDockOn || s.adock.hidden || p6Narrow(w) {
+	if !agentsDockOn || s.dockOwner().adock.hidden || p6Narrow(w) {
 		return 0
 	}
 	return dockSlim + dockInset
@@ -48,8 +53,19 @@ func (s *Store) dockReserve(w float64) float64 {
 
 // dockToggle is the bar's ‹ on the Agents view: the dock opened, or closed.
 func (s *Store) dockToggle() {
-	s.adock.open = !s.adock.open
-	s.adock.hot = false
+	d := &s.dockOwner().adock
+	d.open, d.hot = !d.open, false
+}
+
+// dockOpen opens the window's dock (the ways the devices and workspaces stops had).
+func (s *Store) dockOpen() { s.dockOwner().adock.open = true }
+
+// dockZ is how high the dock stands: over an entered machine (.mg-stage, z 46) when there is one.
+func (s *Store) dockZ() int {
+	if s.p6.guest != nil {
+		return 50
+	}
+	return 30
 }
 
 // dockRows is how tall the dock's content is, for its place at the middle.
@@ -65,22 +81,39 @@ func (s *Store) dockRows() float64 {
 	return h
 }
 
-// agentsDockView draws the dock over the Agents view's left edge.
+// agentsDockView draws the dock over the Agents view's left edge. An entered
+// machine's store draws none: the window's dock stands over it (view.go).
 func (s *Store) agentsDockView(c *ui.Context, k Ink, w, h float64) {
-	d := &s.adock
-	narrow := p6Narrow(w)
-	if (d.hidden || narrow) && !d.open && !d.hot {
-		s.dockEdge(c, k, h)
+	if s.dockHost != nil {
+		steadyGap(c)
+		steadyGap(c)
+		steadyGap(c)
 		return
 	}
-	wide := d.open || d.hot
+	d := &s.adock
+	z := s.dockZ()
+	tucked := d.hidden || p6Narrow(w)
+	// Put away, its edge stays under it while it is out, so the pointer that brought it
+	// out keeps it out until it leaves both (the dock is new that frame: it has no hover yet).
+	edgeHot := false
+	if tucked {
+		edgeHot = s.dockEdge(c, k, h, z)
+	} else {
+		steadyGap(c)
+	}
+	if tucked && !d.open && !d.hot && !edgeHot {
+		steadyGap(c)
+		steadyGap(c)
+		return
+	}
+	wide := d.open || d.hot || edgeHot
 	W := dockSlim
 	if wide {
 		W = min(dockWide, w-2*dockInset)
 	}
 	if d.open {
 		// A press beside the opened dock closes it, and only that.
-		ui.Box(c.Key("dock-scrim")).Absolute().Left(0).Top(0).Size(float32(w), float32(h)).ZIndex(29).
+		ui.Box(c.Key("dock-scrim")).Absolute().Left(0).Top(0).Size(float32(w), float32(h)).ZIndex(z - 1).
 			Label("Close the dock").OnClick(func() { d.open, d.hot = false, false })
 	} else {
 		steadyGap(c)
@@ -89,7 +122,7 @@ func (s *Store) agentsDockView(c *ui.Context, k Ink, w, h float64) {
 	top := max(dockInset, (h-H)/2)
 	panel := ui.Box(c.Key("agents-dock")).Absolute().Left(dockInset).Top(float32(top)).Size(float32(W), float32(H)).
 		Background(k.GlassCard()).Radius(k.R(16)).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 8, 28, 0, k.shadow(k.Shadow)).
-		ZIndex(30).Clip().Label("Machines and workspaces")
+		ZIndex(z).Clip().Label("Machines and workspaces")
 	panel.Children(func() {
 		ui.Column(c).Fill().Children(func() {
 			ui.Scroll(c).FillWidth().Grow(1).Key("dock-scroll").Children(func() {
@@ -98,50 +131,53 @@ func (s *Store) agentsDockView(c *ui.Context, k Ink, w, h float64) {
 			s.dockFootRow(c, k, wide)
 		})
 	})
-	d.hot = panel.Hovered()
+	if hot := panel.Hovered() || edgeHot; hot != d.hot {
+		d.hot = hot
+		c.Invalidate() // what the pointer changed is drawn now, not at the next event
+	}
 }
 
 // dockEdge is the put-away dock: a handle at the left edge; the pointer on it
-// (or a press, on a phone) brings the dock out.
-func (s *Store) dockEdge(c *ui.Context, k Ink, h float64) {
+// brings the dock out, a press (a phone's tap) opens it. It says whether the pointer is on it.
+func (s *Store) dockEdge(c *ui.Context, k Ink, h float64, z int) bool {
 	d := &s.adock
-	steadyGap(c)
-	edge := ui.Box(c.Key("dock-edge")).Absolute().Left(0).Top(0).Size(14, float32(h)).ZIndex(30).
+	edge := ui.Box(c.Key("dock-edge")).Absolute().Left(0).Top(0).Size(14, float32(h)).ZIndex(z + 1).
 		Label("Show the dock").Cursor(ui.CursorPointer).OnClick(func() { d.open = true })
+	// On the press itself: by the release the dock it brought out may stand where the edge was.
+	edge.ObserveInput(func(ev ui.InputEvent) {
+		if ev.Kind == ui.InputPointerDown {
+			d.open = true
+			c.Invalidate()
+		}
+	})
 	edge.Children(func() {
 		ui.Box(c).Absolute().Left(4).Top(float32(h/2-24)).Size(4, 48).Radius(k.R(2)).Background(k.Rule)
 	})
-	if edge.Hovered() {
-		d.hot = true
+	hot := edge.Hovered()
+	if hot && !d.hot {
+		c.Invalidate()
 	}
+	return hot
 }
 
 // dockTable is every machine: its line, then its workspaces' rows; what cannot be read folds to its line.
 func (s *Store) dockTable(c *ui.Context, k Ink, wide bool) {
-	any := false
 	for i := range s.Machines {
 		m := &s.Machines[i]
 		read := m.Snapshot != nil && m.Says() == ""
-		if s.dockMachine(c, k, m, wide, read) {
-			any = true
-		}
+		s.dockMachine(c, k, m, wide, read)
 		if !read {
 			continue
 		}
 		for j := range m.Snapshot.Workspaces {
-			if s.dockWorkspace(c, k, m, &m.Snapshot.Workspaces[j], wide) {
-				any = true
-			}
+			s.dockWorkspace(c, k, m, &m.Snapshot.Workspaces[j], wide)
 		}
-	}
-	if !any {
-		s.adock.hoverID, s.adock.fired = "", ""
 	}
 }
 
 // dockMachine is a machine's line: its light, and opened, its name and what it
-// reads. Resting on another machine's line goes into it; it says whether the pointer is on it.
-func (s *Store) dockMachine(c *ui.Context, k Ink, m *Machine, wide, read bool) bool {
+// reads. A press on another machine's line goes into it.
+func (s *Store) dockMachine(c *ui.Context, k Ink, m *Machine, wide, read bool) {
 	row := ui.Row(c.Key("dock-m-"+m.ID)).FillWidth().Height(dockHead).Padding(0, 14).Gap(8).AlignItems(ui.Center)
 	if !wide {
 		row.Justify(ui.Center)
@@ -149,10 +185,13 @@ func (s *Store) dockMachine(c *ui.Context, k Ink, m *Machine, wide, read bool) b
 	if !m.Local && !m.Online {
 		row.Opacity(0.6)
 	}
-	into := !m.Local && m.Online
-	if into {
-		row.Label("Open " + m.nameOf())
-		s.dockTap(row, func() { s.dockInto(m.ID) })
+	here := s.dockHere(m)
+	switch {
+	case m.Local && s.p6.guest != nil:
+		// Inside another machine: this one's line is the way back.
+		row.Label("Back to " + m.nameOf()).Cursor(ui.CursorPointer).OnClick(func() { s.dockHome() })
+	case !m.Local && m.Online && !here:
+		row.Label("Open " + m.nameOf()).Cursor(ui.CursorPointer).OnClick(func() { s.dockInto(m.ID) })
 	}
 	row.Children(func() {
 		fleetDot(c, k, m, !read)
@@ -166,7 +205,10 @@ func (s *Store) dockMachine(c *ui.Context, k Ink, m *Machine, wide, read bool) b
 		} else {
 			name.Shrink(0) // a folded machine keeps its name; what it says is cut instead
 		}
-		if m.Local {
+		switch {
+		case here:
+			fleetTag(c, k, "you are here")
+		case m.Local:
 			fleetTag(c, k, "this device")
 		}
 		ui.Box(c).Grow(1).Height(1)
@@ -176,13 +218,6 @@ func (s *Store) dockMachine(c *ui.Context, k Ink, m *Machine, wide, read bool) b
 		}
 		ui.Text(c, words).Font(Mono).FontSize(9.5).TextColor(k.Muted).SingleLine().Shrink(1).MinWidth(0)
 	})
-	if !row.Hovered() {
-		return false
-	}
-	if into {
-		s.dockDwell(c, "m/"+m.ID, func() { s.dockInto(m.ID) })
-	}
-	return true
 }
 
 // dockInto goes into another machine, the dock closed behind.
@@ -191,55 +226,69 @@ func (s *Store) dockInto(id string) {
 	s.enterMachine(id)
 }
 
-// dockTap is a row's press where there is no pointer to rest (a phone): the dock
-// is chosen from by hovering on a desk (owner 12-09: "hover only").
-func (s *Store) dockTap(row ui.Element, act func()) {
-	if s.p6.narrow {
-		row.OnClick(act)
-	}
+// dockHome leaves the machine entered, back to this one's crew.
+func (s *Store) dockHome() {
+	s.adock.open, s.adock.hot = false, false
+	s.leaveGuest()
 }
 
-// dockDwell acts once the pointer has rested on key a moment (a Mac dock's
-// hover, held), and not again until it leaves and comes back.
-func (s *Store) dockDwell(c *ui.Context, key string, act func()) {
-	d := &s.adock
-	now := c.Now()
-	if d.hoverID != key {
-		d.hoverID, d.hoverAt, d.fired = key, now, ""
-		c.After(dockDwell)
-		return
-	}
-	if d.fired == key || now.Sub(d.hoverAt) < dockDwell {
-		return
-	}
-	d.fired = key
-	act()
+// dockHere: m is the machine this window has entered (its rows choose inside it).
+func (s *Store) dockHere(m *Machine) bool {
+	g := s.p6.guest
+	return g != nil && g.id == m.ID
 }
 
-// dockWorkspace is one workspace's row; it says whether the pointer is on it.
-// Resting on it chooses it: this machine's opens its crew, another's goes into
-// that machine. A phone, with no pointer to rest, taps.
-func (s *Store) dockWorkspace(c *ui.Context, k Ink, m *Machine, ws *FleetWorkspace, wide bool) bool {
+// dockOpenID is the workspace the crew shows on m: this machine's, or the entered one's.
+func (s *Store) dockOpenID(m *Machine) string {
+	var st *Store
+	switch {
+	case s.dockHere(m):
+		st = s.p6.guest.st
+	case m.Local && s.p6.guest == nil:
+		st = s
+	}
+	if st == nil {
+		return ""
+	}
+	if ws := st.openWorkspace(); ws != nil {
+		return ws.ID
+	}
+	return ""
+}
+
+// dockWorkspace is one workspace's row.
+// The pointer on the dock opens it into the table; a press on a row chooses
+// (owner 12-09: 切换还是要点击切换): this machine's opens its crew, another's
+// goes into that machine.
+func (s *Store) dockWorkspace(c *ui.Context, k Ink, m *Machine, ws *FleetWorkspace, wide bool) {
 	key := m.ID + "/" + ws.ID
-	open := m.Local && s.openWorkspace() != nil && s.openWorkspace().ID == ws.ID
+	open := s.dockOpenID(m) == ws.ID
 	waiting, working := dockCounts(ws)
 	row := ui.Row(c.Key("dock-ws-"+key)).FillWidth().Height(dockRow).Padding(0, 12).Gap(10).AlignItems(ui.Center).
-		Label("Workspace " + ws.Name + " on " + m.nameOf())
-	hovered := row.Hovered()
-	if hovered && wide {
+		Label("Workspace " + ws.Name + " on " + m.nameOf()).Cursor(ui.CursorPointer)
+	if row.Hovered() && wide {
 		row.Background(k.Paper2)
 	}
 	choose := func() {
-		if !m.Local {
+		switch {
+		case s.dockHere(m):
+			// Inside that machine already: its own crew switches.
+			if st := s.p6.guest.st; st != nil && !open && !st.pending {
+				st.openCrew(ws.ID)
+			}
+		case !m.Local:
 			s.dockInto(m.ID)
-			return
-		}
-		if !open && !s.pending {
-			s.openCrew(ws.ID)
+		default:
+			if s.p6.guest != nil {
+				s.leaveGuest()
+			}
+			if !open && !s.pending {
+				s.openCrew(ws.ID)
+			}
 		}
 	}
-	s.dockTap(row, func() {
-		s.adock.open = false
+	row.OnClick(func() {
+		s.adock.open, s.adock.hot = false, false
 		choose()
 	})
 	row.Children(func() {
@@ -248,10 +297,6 @@ func (s *Store) dockWorkspace(c *ui.Context, k Ink, m *Machine, ws *FleetWorkspa
 			s.dockDetail(c, k, m, ws, waiting)
 		}
 	})
-	if hovered {
-		s.dockDwell(c, key, choose)
-	}
-	return hovered
 }
 
 // dockSquare is a workspace's mark: its initials on a square, inked when it is
@@ -318,11 +363,15 @@ func (s *Store) dockFootRow(c *ui.Context, k Ink, wide bool) {
 				ui.Text(c, word).Font(Mono).FontSize(11).TextColor(k.Ink).NoWrap()
 			})
 		}
+		create := s.startWorkspaceCreate
+		if g := s.p6.guest; g != nil && g.st != nil {
+			create = g.st.startWorkspaceCreate // on the machine the crew shows
+		}
 		if !wide {
-			btn("＋", "New workspace", s.startWorkspaceCreate)
+			btn("＋", "New workspace", create)
 			return
 		}
-		btn("＋ Workspace", "New workspace", s.startWorkspaceCreate)
+		btn("＋ Workspace", "New workspace", create)
 		ui.Box(c).Grow(1).Height(1)
 		if s.p6.narrow {
 			btn("Close", "Close the dock", func() { d.open, d.hot = false, false })
