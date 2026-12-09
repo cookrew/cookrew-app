@@ -177,10 +177,33 @@ function pruneApp(to, arch) {
   const built = path.join(pty, 'build', 'Release', 'pty.node')
   if (arch && fs.existsSync(built) && !machArchs(built).includes(MACH_ARCH[arch])) fs.rmSync(path.join(pty, 'build'), { recursive: true, force: true })
   const prebuilds = path.join(pty, 'prebuilds')
-  if (fs.existsSync(prebuilds)) for (const dir of fs.readdirSync(prebuilds)) if (!dir.startsWith('darwin-')) fs.rmSync(path.join(prebuilds, dir), { recursive: true, force: true })
+  if (!fs.existsSync(prebuilds)) return
+  for (const dir of fs.readdirSync(prebuilds)) {
+    if (!dir.startsWith('darwin-')) fs.rmSync(path.join(prebuilds, dir), { recursive: true, force: true })
+    // node-pty's npm package ships spawn-helper without its execute bit: every pty
+    // would fail with "posix_spawnp failed" on the Intel bundle, which runs the prebuild.
+    else if (fs.existsSync(path.join(prebuilds, dir, 'spawn-helper'))) fs.chmodSync(path.join(prebuilds, dir, 'spawn-helper'), 0o755)
+  }
+}
+
+/** The x64 bundle's nested entitlements (its Node's V8 needs one more key; see the file). */
+const X64_INHERIT = path.join(ROOT, 'resources', 'entitlements.mac.inherit.x64.plist')
+let configuredInherit
+
+/**
+ * electron-builder has no per-arch entitlements, but signs each arch right after its
+ * afterPack, reading entitlementsInherit then: so this picks it per arch, the x64 file
+ * for Intel and the configured one, untouched, for arm64.
+ */
+function chooseInheritFor(packager, arch) {
+  const options = packager.platformSpecificBuildOptions
+  if (configuredInherit === undefined) configuredInherit = options.entitlementsInherit ?? null
+  options.entitlementsInherit = arch === 'x64' ? X64_INHERIT : configuredInherit ?? undefined
 }
 
 exports.graft = graft
+exports.chooseInheritFor = chooseInheritFor
+exports.X64_INHERIT = X64_INHERIT
 
 /** afterPack's MyGo step (after-pack-fuses.cjs runs it after the fuses). */
 exports.graftMyGo = async function graftMyGo(context) {
@@ -216,5 +239,6 @@ exports.graftMyGo = async function graftMyGo(context) {
   // Apple silicon runs no unsigned code, and a bundle left unsigned (no identity)
   // must still open: sealed ad hoc, which a real identity signs over after this hook.
   run('/usr/bin/codesign', ['--force', '--deep', '--sign', '-', app])
+  chooseInheritFor(context.packager, arch)
   console.log(`  • grafted MyGo  ${platform} ${version} into ${app} (daemon on ${node ? `node ${require('./node-runtime.cjs').NODE_VERSION}` : 'Electron'})`)
 }

@@ -126,6 +126,26 @@ describe('entitlements', () => {
     ])
   })
 
+  // The Intel bundle's Node 24 makes code pages executable without MAP_JIT: its
+  // nested binaries get one key more, and only they (scripts/mygo-graft.cjs).
+  const x64 = (): string => read('resources/entitlements.mac.inherit.x64.plist')
+  it('grants the Intel bundle\'s nested binaries the same, plus executable memory for its Node', () => {
+    expect([...grantedBy(x64())].sort()).toEqual([...grantedBy(inherit()), 'com.apple.security.cs.allow-unsigned-executable-memory'].sort())
+    for (const refused of ['com.apple.security.cs.disable-library-validation', 'com.apple.security.cs.allow-dyld-environment-variables', 'com.apple.security.get-task-allow']) {
+      expect(grantedBy(x64())).not.toContain(refused)
+    }
+    expect(x64()).toMatch(/-->\s*<key>com\.apple\.security\.cs\.allow-unsigned-executable-memory<\/key>/)
+  })
+
+  it('signs only the Intel bundle with it; arm64 keeps the configured file', async () => {
+    const { chooseInheritFor, X64_INHERIT } = await import('../scripts/mygo-graft.cjs')
+    const packager = { platformSpecificBuildOptions: { entitlementsInherit: builder.mac.entitlementsInherit } }
+    for (const arch of ['arm64', 'x64', 'arm64']) {
+      chooseInheritFor(packager, arch)
+      expect(packager.platformSpecificBuildOptions.entitlementsInherit).toBe(arch === 'x64' ? X64_INHERIT : builder.mac.entitlementsInherit)
+    }
+  })
+
   // electron-builder's template hands out all three of the first group, and a
   // notarized build with get-task-allow is rejected outright.
   it('carries none of the broad defaults', () => {

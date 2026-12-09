@@ -96,6 +96,15 @@ if (process.env.COOKREW_DAEMON_RUNTIME === 'electron') {
   } catch (error) {
     fail('cookrewd loads the bundle\'s node-pty', error)
   }
+  // npm ships node-pty's prebuilt spawn-helper without its execute bit; the Intel
+  // bundle runs the prebuild, and every pty would fail (mygo-graft.cjs · pruneApp).
+  const pty = path.join(root, 'node_modules', 'node-pty')
+  const helpers = ['build/Release', ...(existsSync(path.join(pty, 'prebuilds')) ? readdirSync(path.join(pty, 'prebuilds')).map((d) => `prebuilds/${d}`) : [])]
+    .map((d) => path.join(pty, d, 'spawn-helper'))
+    .filter((f) => existsSync(f))
+  const stuck = helpers.filter((f) => (statSync(f).mode & 0o111) === 0)
+  if (stuck.length) fail('node-pty\'s spawn-helper is executable', stuck.map((f) => path.relative(pty, f)).join(', '))
+  else pass(`node-pty's spawn-helper is executable (${helpers.length})`)
 }
 
 // Every binary loads on the oldest macOS the bundle claims, in the bundle's own arch:
