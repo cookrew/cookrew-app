@@ -173,20 +173,20 @@ func TestSlipsShot(t *testing.T) {
 	save(tt, "3-phone.png")
 }
 
-// A slip's round is every prompt since the agent's reply was last read — the owner's, an agent's,
-// appended ones — not a background task's notice; the reply shown is the newest (owner 12-09: the
-// newest prompt pushed out the ones still being worked on, and a notice stood for the prompt).
+// A slip's round is every prompt since the agent last answered one — the owner's, an agent's,
+// appended ones — not a background notice, whose turn's reply does not end it; the reply shown is
+// the newest (owner 12-09: earlier rounds came along; the newest prompt pushed out the ones still
+// being worked on; a notice stood for the prompt).
 func TestSlipCarriesTheWholeRound(t *testing.T) {
 	s := &Store{}
-	read := 1.0
 	a := FleetAgent{ID: "x", Phase: "replied"}
 	s.slips.hist = map[string]*slipHist{"x": {at: "replied", records: []source.TurnRecord{
-		{Prompt: "an older ask", Reply: "an older answer", StartedAt: 10, SeenAt: &read},
+		{Prompt: "an older ask", Reply: "an older answer", StartedAt: 10, EndedAt: 11},
+		{Prompt: "ship a preview", Reply: "**Shipped** 0.8.23", StartedAt: 12, EndedAt: 13},
 		{Prompt: "show the real prompt", StartedAt: 20},
-		{Prompt: "This session is being continued from a previous conversation that ran out of context. The summary below…", StartedAt: 25},
+		{Prompt: "This session is being continued from a previous conversation that ran out of context.", StartedAt: 25},
 		{Prompt: "<task-notification><summary>Monitor build</summary></task-notification>", Reply: "The build passed.", StartedAt: 30},
 		{Prompt: "no zoom on the crew", StartedAt: 40},
-		{Prompt: "<task-notification><summary>Tests</summary></task-notification>", Reply: "Done: both shipped.", StartedAt: 50},
 	}}}
 	// One more, appended while it worked, heard live and not yet in the ledger.
 	s.slipHeardActivity(Activity{TerminalID: "x", Phase: "thinking", Prompt: ptr("recruit a QA too")})
@@ -196,17 +196,27 @@ func TestSlipCarriesTheWholeRound(t *testing.T) {
 		texts = append(texts, p.text)
 	}
 	want := []string{"show the real prompt", "no zoom on the crew", "recruit a QA too"}
-	if fmt.Sprint(texts) != fmt.Sprint(want) || reply != "Done: both shipped." {
+	if fmt.Sprint(texts) != fmt.Sprint(want) || reply != "The build passed." {
 		t.Fatalf("round %q, reply %q", texts, reply)
 	}
 	if _, r := s.slipRound(a, "working", TurnView{}); r != "" {
 		t.Fatalf("working, it has no answer yet: %q", r)
 	}
-	// Read, and sent a new prompt: a new round.
-	s.slipHeardActivity(Activity{TerminalID: "x", Phase: "idle"})
+	// Answered, with nothing asked since: the round just answered, its reply without markdown.
+	b := FleetAgent{ID: "y", Phase: "replied"}
+	s.slips.hist["y"] = &slipHist{at: "replied", records: []source.TurnRecord{
+		{Prompt: "an older ask", Reply: "an older answer", StartedAt: 10, EndedAt: 11},
+		{Prompt: "ship a preview", Reply: "**Shipped** 0.8.23", StartedAt: 12, EndedAt: 13},
+	}}
+	got, reply = s.slipRound(b, "done", TurnView{})
+	if len(got) != 1 || got[0].text != "ship a preview" || reply != "Shipped 0.8.23" {
+		t.Fatalf("the round just answered: %+v / %q", got, reply)
+	}
+	// Live: answered, then a new prompt: a new round.
+	s.slipHeardActivity(Activity{TerminalID: "x", Phase: "replied", Prompt: ptr("recruit a QA too")})
 	s.slipHeardActivity(Activity{TerminalID: "x", Phase: "thinking", Prompt: ptr("next thing")})
 	if h := s.slips.heard["x"]; len(h.prompts) != 1 || h.prompts[0].text != "next thing" {
-		t.Fatalf("after a read the round starts again: %+v", h.prompts)
+		t.Fatalf("after an answer the round starts again: %+v", h.prompts)
 	}
 }
 

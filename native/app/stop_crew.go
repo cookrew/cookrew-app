@@ -80,14 +80,16 @@ func (s *Store) stopAgents(c *ui.Context, k Ink, w, h float64) {
 		rest = cam{pc.S, pc.Ox, pc.Oy + s.crewTop}
 	}
 	K := s.m15Cam(StopAgents, rest)
-	s.crewBody(c, k, ws, crew, ties, K, w, h, narrow)
+	s.crewBody(c, k, ws, crew, ties, K, w, h, narrow, true, crew.Box)
 }
 
 // crewBody draws the crew through camera K: its ground, its light, its head, each face with its
 // name, role and things, and an open card. The old stop fits it to the stage; the slips' stop
 // draws it at its own size under the slips (crew_slips.go).
-func (s *Store) crewBody(c *ui.Context, k Ink, ws *FleetWorkspace, crew zoom.Crew, ties []zoom.Tie, K cam, w, h float64, narrow bool) {
-	ground(c, k, K, crew.Box, 0.55)
+// head: it draws its own head over its top row (the slips' page draws it over the slips); land is
+// how far its ground reaches (the slips' page lays it under the slips too).
+func (s *Store) crewBody(c *ui.Context, k Ink, ws *FleetWorkspace, crew zoom.Crew, ties []zoom.Tie, K cam, w, h float64, narrow, head bool, land zoom.Box) {
+	ground(c, k, K, land, 0.55)
 	// The crew's ties as light, under the faces (⋯ → Agent light; crew_light.go).
 	fold, tieIn := s.crewFold(crew.At, ties)
 	if !s.slipsOn() {
@@ -97,7 +99,8 @@ func (s *Store) crewBody(c *ui.Context, k Ink, ws *FleetWorkspace, crew zoom.Cre
 	for _, p := range crew.At {
 		top = math.Min(top, p.Y)
 	}
-	if narrow {
+	if !head {
+	} else if narrow {
 		l := zoom.P6CrewLabelAt(crew, true, 1/K.S)
 		At(s.p6PhoneLabel(c, k, ws), K.X(l.X), K.Y(l.Y))
 	} else {
