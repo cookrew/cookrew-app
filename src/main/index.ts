@@ -3920,6 +3920,14 @@ const browserHandoffs = createHandoffBook({
       .catch((error) => console.error('[cookrew] handoff: sign-ins not shared:', error))
   }
 })
+/**
+ * A card the person is signing in to themselves (browser handoff --signin): its
+ * session stays in that one browser. The Mac fails closed for it — no cookie read,
+ * write or jar sharing — so an old phone build or any local-render path cannot
+ * pull or push its sign-ins while the person is in it. Ordinary (agent) handoffs
+ * are not this, and are untouched.
+ */
+const underSigninHandoff = (cardId: string): boolean => browserHandoffs.forCard(cardId)?.kind === 'signin'
 const OWN_CHANGES: ReadonlySet<string> = new Set(['note.created', 'note.updated', 'browser.created', 'browser.navigated'])
 function settleByOwner(e: { type: string; entityId: string; actor: string; timestamp: number; details?: string }): void {
   if (e.actor === 'user' && OWN_CHANGES.has(e.type)) return settleItemNotes(e.entityId)
@@ -8407,7 +8415,9 @@ const signinShare = createSigninShare({
   jar: createJarStore({ file: path.join(app.getPath('userData'), 'signin-jar.bin'), sealer: electronSealer(safeStorage) }),
   ownsCard: (browserId) => {
     const hit = store.nodeAcrossWorkspaces(browserId)
-    return !!hit && hit.node.kind === 'browser' && !isServedWorkspace(hit.workspaceId)
+    // A card under a sign-in handoff is excluded from every jar flow (give,
+    // offer, reach, sweep, keeper, lacking, spreadFrom): its session stays put.
+    return !!hit && hit.node.kind === 'browser' && !isServedWorkspace(hit.workspaceId) && !underSigninHandoff(browserId)
   },
   // Called only after boot: the manager is declared below.
   liveCards: () => browserManager.liveIds(),
@@ -8457,6 +8467,7 @@ scheduleJarSync(30_000)
  * cookies out, and the phone's sign-in back into the card, the jar and the owner's other cards.
  */
 const cardSigninDeps: CardSigninDeps = {
+  underSigninHandoff,
   pageOf: (cardId) => {
     const hit = store.nodeAcrossWorkspaces(cardId)
     if (!hit || hit.node.kind !== 'browser' || isServedWorkspace(hit.workspaceId)) return null
