@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cookrew/cookrew-app/native/app/zoom"
 	"github.com/cookrew/cookrew-app/native/core/source"
 	"github.com/egoist/mygo/ui"
 )
@@ -34,8 +33,8 @@ type crewSlips struct {
 	open string
 	// scroll is how far the Agents page (slips over the crew) is scrolled.
 	scroll ui.ScrollState
-	// h is the slips' height last frame: the crew stands under it.
-	h float64
+	// restOpen: the resting and the offline are shown in full under the room's head.
+	restOpen bool
 	// asks is who asked each agent lately (cable:signal ask; to → marks, newest last).
 	asks map[string][]askMark
 	// heard is the prompts each agent was sent since its reply was last read, as they came.
@@ -287,95 +286,122 @@ func slipAgo(ms float64) string {
 var slipIn = ui.ElementTransition{Duration: 260 * time.Millisecond, Ease: ui.CubicBezier(0.2, 0.8, 0.2, 1), Colors: true,
 	Enter: &ui.Motion{Y: -8, Opacity: 0}}
 
-// stopAgentsSlips is the Agents stop with slips: one canvas that scrolls — the workspace's head,
-// the live agents' slips under it, the crew of the resting and the offline under them at its own
-// size — all on the crew's one ground (owner 12-09: the slips belong to the canvas, not apart; no
-// zooming the crew to fit).
+// stopAgentsSlips is the Agents stop with slips (owner 12-09: the old crew canvas retires, it
+// does not need that much room): the room's head with the resting and the offline as a row of
+// small faces beside it — a press shows them all — and under it the live agents' slips, a page
+// that scrolls.
 func (s *Store) stopAgentsSlips(c *ui.Context, k Ink, full *FleetWorkspace, w, h float64, narrow bool) {
 	live, ws := s.slipSplit(full)
 	s.roleFacesFrame()
-	var crew zoom.Crew
-	if len(ws.Agents) > 0 {
-		crew = zoom.CrewOf(agentsOf(ws), narrow, s.crewCols, nil)
-	} else {
-		crew = zoom.CrewOf([]zoom.Agent{{ID: "-"}}, narrow, s.crewCols, nil) // the canvas's width when no one rests
-	}
-	sc := 1.0
+	side, top := 28.0, 56.0 // under a desk's view tools
 	if narrow {
-		// A phone's crew faces come down to the width, at most to the slips' faces' size.
-		sc = min(zoom.P6PhoneCrew(crew, w, h, 0).S, 0.75)
-	} else if crew.Box.W > 0 {
-		sc = min(1, (w-s.crewLeft-48)/crew.Box.W)
+		side, top = 10, 50
 	}
-	lo, hi := 0.0, 0.0
-	for i, a := range ws.Agents {
-		p := crew.At[a.ID]
-		if i == 0 || p.Y < lo {
-			lo = p.Y
-		}
-		if i == 0 || p.Y > hi {
-			hi = p.Y
-		}
-	}
-	// The canvas's left edge and width on screen: the crew's, less its margin; the head starts there.
-	ox := s.crewLeft + (w-s.crewLeft)/2
-	left := ox + (-crew.Box.W/2+70)*sc
-	width := (crew.Box.W - 140) * sc
-	headY := 56.0 // under a desk's view tools
-	if narrow {
-		left, width, headY = 10, w-20, 50
-	}
-	width = max(240, min(width, w-left-12))
-	slipsY := headY + 44
-	slipsH := 0.0
-	if len(live) > 0 {
-		slipsH = s.slips.h + 18
-	}
-	// The crew's top row stands under the slips, its names and roles under each face.
-	rowsY := slipsY + slipsH + 70*sc
-	K := s.m15Cam(StopAgents, cam{sc, ox, rowsY - lo*sc})
-	bottom := rowsY + (hi-lo+130)*sc
-	if len(ws.Agents) == 0 {
-		bottom = slipsY + slipsH + 20
-	}
-	pageH := bottom + 90 // and the dock's room at the foot
-	// The crew's ground lies under the head and the slips too.
-	topW, botW := (headY-20-K.Oy)/K.S, (bottom-K.Oy)/K.S
-	land := zoom.Box{W: crew.Box.W, H: botW - topW, CY: (topW + botW) / 2}
+	room := w - s.crewLeft - 2*side
+	width := min(room, 1040)
+	left := s.crewLeft + side + (room-width)/2
 	ui.Scroll(c.Key("agents-page")).Absolute().Left(0).Top(f32(s.crewTop)).Size(f32(w), f32(h-s.crewTop)).TrackScroll(&s.slips.scroll).Children(func() {
-		// A press on the canvas's ground closes an open slip.
-		ui.Box(c.Key("agents-canvas")).Size(f32(w), f32(pageH)).OnClick(func() {
-			if s.slips.open != "" {
-				s.slipClose()
+		ui.Column(c).Width(f32(w)).Padding(f32(top), 0, 96, f32(left)).Gap(12).Children(func() {
+			s.seatHead(c, k, full)
+			if len(live) == 0 {
+				ui.Text(c, "No one is working, waiting on you, or holding a reply.").FontSize(13).TextColor(k.Muted)
 			}
-		}).Children(func() {
-			if len(ws.Agents) > 0 {
-				s.crewBody(c, k, ws, crew, nil, K, w, pageH, narrow, false, land)
-			} else {
-				ground(c, k, K, land, 0.55)
-			}
-			// The head: the whole crew's seal and counts, over the slips.
-			if narrow {
-				At(s.p6PhoneLabel(c, k, full), left, headY)
-			} else {
-				At(s.seatHeadWith(c, k, full, false), left-1.2, headY-1.1)
-				s.p6HeadTail(c, k, full, left, headY, K)
-			}
-			if len(live) > 0 {
-				col := At(ui.Column(c).Width(f32(width)).Gap(8).ZIndex(41).Children(func() {
-					for _, a := range live {
-						s.slip(c, k, full, a, f32(width), narrow)
-					}
-				}), left, slipsY)
-				if b := col.Bounds(); b.H > 0 && b.H != float32(s.slips.h) {
-					s.slips.h = float64(b.H)
-					c.Invalidate()
+			ui.Column(c).Width(f32(width)).Gap(8).Children(func() {
+				for _, a := range live {
+					s.slip(c, k, full, a, f32(width), narrow)
+				}
+			})
+		})
+	})
+	// The resting and the offline wait in a corner, out of the way (owner 12-09: not by the title):
+	// a small row of faces at the bottom right, over the dock; a press shows them all over it.
+	if len(ws.Agents) > 0 {
+		foot := 76.0
+		if narrow {
+			foot = 70
+		}
+		ui.Box(c).Absolute().Right(16).Bottom(f32(foot)).ZIndex(42).Children(func() { s.slipRestRow(c, k, ws.Agents) })
+		if s.slips.restOpen {
+			pw := f32(min(520, w-32))
+			ui.Box(c).Absolute().Right(16).Bottom(f32(foot + 40)).ZIndex(42).Width(pw).MaxHeight(f32(h * 0.55)).Children(func() {
+				ui.Scroll(c).Width(pw).Children(func() { s.slipRestPanel(c, k, ws.Agents, pw) })
+			})
+		}
+	}
+	// The ages on the slips move on.
+	c.After(30 * time.Second)
+}
+
+// slipRestRow is the resting and the offline beside the room's head: their first faces, small,
+// and how many; a press shows them all (slipRestPanel).
+func (s *Store) slipRestRow(c *ui.Context, k Ink, rest []FleetAgent) {
+	if len(rest) == 0 {
+		return
+	}
+	idle, off := 0, 0
+	for _, a := range rest {
+		if a.Phase == "offline" {
+			off++
+		} else {
+			idle++
+		}
+	}
+	word := fmt.Sprintf("%d resting", idle)
+	if off > 0 {
+		word += fmt.Sprintf(" · %d offline", off)
+	}
+	caret := "▾"
+	if s.slips.restOpen {
+		caret = "▴"
+	}
+	ui.Row(c.Key("slip-rest")).Gap(8).AlignItems(ui.Center).Padding(3, 10, 3, 4).Radius(k.R(999)).Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).
+		Shadow(0, 4, 14, 0, k.shadow(k.Shadow)).
+		Label(word + ", show them").OnClick(func() { s.slips.restOpen = !s.slips.restOpen }).Children(func() {
+		ui.Row(c).Gap(2).Children(func() {
+			for i, a := range rest {
+				if i >= 8 {
+					break
+				}
+				d := float32(22)
+				st := s.statusOf(a)
+				f := ui.Box(c).Size(d, d).Radius(k.FaceR(d / 2)).Background(k.Paper).Children(func() {
+					s.inkFace(c, FaceOf(a.ID, a.Harness, st, a.Orch, weightFor(d)), d, st)
+				})
+				if a.Phase == "offline" {
+					f.Opacity(0.5)
 				}
 			}
 		})
+		ui.Text(c, word+" "+caret).Font(Mono).FontSize(11).TextColor(k.InkSoft).NoWrap()
 	})
-	// The ages on the slips move on.
-	c.After(30 * time.Second)
+}
+
+// slipRestPanel is every resting and offline agent, small, a press on one opening its slip (a
+// second, its full view), as a face in the crew did.
+func (s *Store) slipRestPanel(c *ui.Context, k Ink, rest []FleetAgent, width float32) {
+	ui.Row(c).Width(width).Wrap().Gap(4).Padding(8).Radius(k.R(14)).Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).
+		Shadow(0, 10, 28, 0, k.shadow(k.Shadow)).Children(func() {
+		for _, a := range rest {
+			st := s.statusOf(a)
+			word, _ := s.shownWord(a.ID, st, StatusWord(st))
+			cell := ui.Column(c).Width(88).Padding(6, 2).Gap(4).AlignItems(ui.Center).Radius(k.R(10))
+			if a.Phase == "offline" {
+				cell = cell.Opacity(0.55)
+			}
+			id := a.ID
+			el := cell.Children(func() {
+				d := float32(36)
+				ui.Box(c).Size(d, d).Radius(k.FaceR(d / 2)).Background(k.Paper).Children(func() {
+					s.inkFace(c, FaceOf(a.ID, a.Harness, st, a.Orch, weightFor(d)), d, st)
+				})
+				ui.Text(c, a.Name).Font(k.face()).FontSize(11.5).FontWeight(500).TextColor(k.Ink).SingleLine().MaxWidth(84)
+			}).Key("slip-rest-" + a.ID).Label(a.Name + ", " + word).OnClick(func() { s.slipFacePress(id) })
+			if s.agentTakesDrops(el, a.ID, a.Name) {
+				el.Border(2, k.Gold)
+			}
+			s.cardMenuPress(el, a.ID)
+		}
+	})
 }
 
 // slip is one live agent's slip: its face in the round left end, its words, a round right end.
@@ -612,7 +638,7 @@ func (s *Store) slipLines(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent
 		}
 	case "waiting":
 		if v := s.m17BarWait(a); v != nil && v.choice != nil {
-			ui.Text(c, strings.Join(strings.Fields(v.choice.Question), " ")+fmt.Sprintf("  · %d choices", len(v.choice.Options))).
+			ui.Text(c, strings.Join(strings.Fields(v.choice.Question), " ")+fmt.Sprintf("  · %d choices", realChoices(v.choice))).
 				FontSize(13.5).FontWeight(600).TextColor(k.Wait).MaxLines(2)
 		} else if turn.Latest != nil {
 			ui.Text(c, turn.Latest.Text).FontSize(13.5).TextColor(k.Wait).MaxLines(2)
@@ -814,4 +840,18 @@ func (s *Store) slipKnob(c *ui.Context, k Ink, a FleetAgent, status string, open
 	case status == "done" || status == "failed" || status == "waiting":
 		knob.OnClick(func() { s.slipFacePress(a.ID) })
 	}
+}
+
+// realChoices is how many answers a menu offers, not counting the harness's own rows for typing
+// or talking instead (QA 12-09: "5 choices" for 3).
+func realChoices(ch *WaitChoice) int {
+	n := 0
+	for _, o := range ch.Options {
+		switch strings.TrimSpace(strings.TrimSuffix(o.Label, ".")) {
+		case "Type something", "Chat about this":
+		default:
+			n++
+		}
+	}
+	return n
 }
