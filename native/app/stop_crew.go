@@ -58,44 +58,42 @@ func (s *Store) stopAgents(c *ui.Context, k Ink, w, h float64) {
 	// A phone (ZoomView.tsx · narrow): the crew's width fills the screen, its
 	// words are drawn at their size on screen (p6_crew_phone.go).
 	narrow := p6Narrow(w)
-	// The live agents stand as slips over the crew; the crew keeps the resting and the
-	// offline, the most recently rested first, and no ties are drawn (crew_slips.go).
-	slipH := 0.0
-	ties := s.tiesOf(ws)
+	// The live agents stand as slips over a crew drawn at its own size (crew_slips.go).
 	if s.slipsOn() {
-		live, rest := s.slipSplit(ws)
-		slipH = s.crewSlipsDraw(c, k, ws, live, w, h)
-		ws, ties = rest, nil
-		if len(ws.Agents) == 0 {
-			return
-		}
+		s.stopAgentsSlips(c, k, ws, w, h, narrow)
+		return
 	}
+	ties := s.tiesOf(ws)
 	crew := zoom.CrewOf(agentsOf(ws), narrow, s.crewCols, ties)
-	if !s.slipsOn() {
-		// The crew as the hand arranged it, on the machine (crew_slots.go, zoom/slots.go).
-		crew.At = zoom.WithSlots(zoom.AgentIDs(agentsOf(ws)), crew.At, s.crewSlotsOf(ws))
-	}
+	// The crew as the hand arranged it, on the machine (crew_slots.go, zoom/slots.go).
+	crew.At = zoom.WithSlots(zoom.AgentIDs(agentsOf(ws)), crew.At, s.crewSlotsOf(ws))
 	s.crewDragFrame()
 	defer s.crewDragDone(ws)
 	s.roleFacesFrame()
 	// Beside the roles rail (view.go, role_rail.go) the crew fits what is right of it;
 	// everything else on the stop (the outside press, the light, an open card) keeps the whole w.
-	top := s.crewTop + slipH
-	rest := fitCam(crew.Box, w-s.crewLeft, h-top)
+	rest := fitCam(crew.Box, w-s.crewLeft, h-s.crewTop)
 	rest.Ox += s.crewLeft
-	rest.Oy += top
+	rest.Oy += s.crewTop
 	if narrow {
-		pc := zoom.P6PhoneCrew(crew, w, h-top, 0)
-		rest = cam{pc.S, pc.Ox, pc.Oy + top}
+		pc := zoom.P6PhoneCrew(crew, w, h-s.crewTop, 0)
+		rest = cam{pc.S, pc.Ox, pc.Oy + s.crewTop}
 	}
 	K := s.m15Cam(StopAgents, rest)
+	s.crewBody(c, k, ws, crew, ties, K, w, h, narrow)
+}
+
+// crewBody draws the crew through camera K: its ground, its light, its head, each face with its
+// name, role and things, and an open card. The old stop fits it to the stage; the slips' stop
+// draws it at its own size under the slips (crew_slips.go).
+func (s *Store) crewBody(c *ui.Context, k Ink, ws *FleetWorkspace, crew zoom.Crew, ties []zoom.Tie, K cam, w, h float64, narrow bool) {
 	ground(c, k, K, crew.Box, 0.55)
 	// The crew's ties as light, under the faces (⋯ → Agent light; crew_light.go).
 	fold, tieIn := s.crewFold(crew.At, ties)
 	if !s.slipsOn() {
 		s.crewLight(c, k, K, w, h, crew.At, ties, fold, tieIn)
 	}
-	top = 0.0
+	top := 0.0
 	for _, p := range crew.At {
 		top = math.Min(top, p.Y)
 	}

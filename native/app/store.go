@@ -404,6 +404,7 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 			case source.ActivityChanged:
 				var a Activity
 				if json.Unmarshal(c.Payload, &a) == nil && a.TerminalID != "" {
+					s.slipHeardActivity(a)
 					s.putActivity(a)
 					s.heardActivity(a)
 				}

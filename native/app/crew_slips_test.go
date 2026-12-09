@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cookrew/cookrew-app/native/core/source"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -101,30 +102,21 @@ func TestRestingFaceComesUpOpen(t *testing.T) {
 	}
 }
 
-// An agent asked with cookrew ask names its asker on its prompt line; an ask of an
-// earlier turn does not.
+// A prompt sent with cookrew ask names its asker; one far from any ask is the owner's; an
+// answer is not an ask.
 func TestSlipNamesItsAsker(t *testing.T) {
-	s, _, cancel := slipsStore(t)
-	defer cancel()
-	ws := s.openWorkspace()
-	if len(ws.Agents) < 2 {
-		t.Fatal("the fixture needs two agents")
-	}
-	a, b := ws.Agents[0], ws.Agents[1]
-	if got := s.slipSender(ws, b); got != nil {
-		t.Fatalf("no ask yet, sender %q", got.Name)
-	}
+	s := &Store{}
 	now := float64(time.Now().UnixMilli())
-	s.heardCableSignal(json.RawMessage(fmt.Sprintf(`{"from":%q,"to":%q,"kind":"ask","at":%v}`, a.ID, b.ID, now)))
-	if act := s.activityOf(b); act != nil && act.TurnStartedAt != nil && *act.TurnStartedAt > now+slipAskWindow {
-		t.Skip("the fixture's turn starts after now")
+	s.heardCableSignal(json.RawMessage(fmt.Sprintf(`{"from":"a","to":"b","kind":"ask","at":%v}`, now)))
+	s.heardCableSignal(json.RawMessage(fmt.Sprintf(`{"from":"b","to":"a","kind":"answer","at":%v}`, now)))
+	if got := s.askerAt("b", now+2000); got != "a" {
+		t.Fatalf("the asker is not named: %q", got)
 	}
-	if got := s.slipSender(ws, b); got == nil || got.ID != a.ID {
-		t.Fatalf("the asker is not named: %v", got)
+	if got := s.askerAt("b", now+10*60*1000); got != "" {
+		t.Fatalf("a prompt long after the ask is not its: %q", got)
 	}
-	s.heardCableSignal(json.RawMessage(fmt.Sprintf(`{"from":%q,"to":%q,"kind":"answer","at":%v}`, b.ID, a.ID, now)))
-	if got := s.slipSender(ws, a); got != nil {
-		t.Fatalf("an answer is not an ask: %q", got.Name)
+	if got := s.askerAt("a", now); got != "" {
+		t.Fatalf("an answer is not an ask: %q", got)
 	}
 }
 
@@ -177,4 +169,40 @@ func TestSlipsShot(t *testing.T) {
 	tt.SetSize(390, 800)
 	atRest(t, s, tt)
 	save(tt, "3-phone.png")
+}
+
+// A slip's round is every prompt since the agent's reply was last read — the owner's, an agent's,
+// appended ones — not a background task's notice; the reply shown is the newest (owner 12-09: the
+// newest prompt pushed out the ones still being worked on, and a notice stood for the prompt).
+func TestSlipCarriesTheWholeRound(t *testing.T) {
+	s := &Store{}
+	read := 1.0
+	a := FleetAgent{ID: "x", Phase: "replied"}
+	s.slips.hist = map[string]*slipHist{"x": {at: "replied", records: []source.TurnRecord{
+		{Prompt: "an older ask", Reply: "an older answer", StartedAt: 10, SeenAt: &read},
+		{Prompt: "show the real prompt", StartedAt: 20},
+		{Prompt: "<task-notification><summary>Monitor build</summary></task-notification>", Reply: "The build passed.", StartedAt: 30},
+		{Prompt: "no zoom on the crew", StartedAt: 40},
+		{Prompt: "<task-notification><summary>Tests</summary></task-notification>", Reply: "Done: both shipped.", StartedAt: 50},
+	}}}
+	// One more, appended while it worked, heard live and not yet in the ledger.
+	s.slipHeardActivity(Activity{TerminalID: "x", Phase: "thinking", Prompt: ptr("recruit a QA too")})
+	got, reply := s.slipRound(a, "done", TurnView{})
+	var texts []string
+	for _, p := range got {
+		texts = append(texts, p.text)
+	}
+	want := []string{"show the real prompt", "no zoom on the crew", "recruit a QA too"}
+	if fmt.Sprint(texts) != fmt.Sprint(want) || reply != "Done: both shipped." {
+		t.Fatalf("round %q, reply %q", texts, reply)
+	}
+	if _, r := s.slipRound(a, "working", TurnView{}); r != "" {
+		t.Fatalf("working, it has no answer yet: %q", r)
+	}
+	// Read, and sent a new prompt: a new round.
+	s.slipHeardActivity(Activity{TerminalID: "x", Phase: "idle"})
+	s.slipHeardActivity(Activity{TerminalID: "x", Phase: "thinking", Prompt: ptr("next thing")})
+	if h := s.slips.heard["x"]; len(h.prompts) != 1 || h.prompts[0].text != "next thing" {
+		t.Fatalf("after a read the round starts again: %+v", h.prompts)
+	}
 }

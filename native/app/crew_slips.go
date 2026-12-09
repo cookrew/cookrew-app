@@ -1,12 +1,15 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/cookrew/cookrew-app/native/app/zoom"
+	"github.com/cookrew/cookrew-app/native/core/source"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -28,12 +31,35 @@ func (s *Store) slipsOn() bool { return crewSlipsOn || s.slips.force }
 type crewSlips struct {
 	// open is the agent whose slip a press on its face opened ("" none).
 	open string
-	// h is the slips' height last frame, the crew fits under it.
-	h float64
-	// asks is who last asked each agent (cable:signal ask; to → mark).
-	asks map[string]askMark
+	// scroll is how far the Agents page (slips over the crew) is scrolled.
+	scroll ui.ScrollState
+	// asks is who asked each agent lately (cable:signal ask; to → marks, newest last).
+	asks map[string][]askMark
+	// heard is the prompts each agent was sent since its reply was last read, as they came.
+	heard map[string]*slipHeard
 	// force: a test's store draws slips while the old crew's tests run without them.
 	force bool
+	// hist is each slip's turns from the ledger, read again when its turn moves on.
+	hist map[string]*slipHist
+}
+
+// slipHist is an agent's ledger of turns as a slip reads it (turn:list), and the turn it was read at.
+type slipHist struct {
+	records []source.TurnRecord
+	at      string
+}
+
+// slipHeard is one agent's prompts heard live this round, the last one, and its phase.
+type slipHeard struct {
+	prompts     []roundPrompt
+	last, phase string
+}
+
+// roundPrompt is one prompt of a round: what was sent, when (epoch ms), and the asking agent ("" the owner).
+type roundPrompt struct {
+	text string
+	at   float64
+	from string
 }
 
 // askMark is one cable:signal ask as the slips keep it: who asked, and when (epoch ms).
@@ -58,9 +84,34 @@ func (s *Store) heardCableSignal(payload json.RawMessage) {
 		return
 	}
 	if s.slips.asks == nil {
-		s.slips.asks = map[string]askMark{}
+		s.slips.asks = map[string][]askMark{}
 	}
-	s.slips.asks[sig.To] = askMark{from: sig.From, at: sig.At}
+	marks := append(s.slips.asks[sig.To], askMark{from: sig.From, at: sig.At})
+	s.slips.asks[sig.To] = marks[max(0, len(marks)-20):]
+}
+
+// slipHeardActivity keeps the prompts an agent is sent as they come, the appended ones too: a
+// round runs from the prompt after its reply was read (its phase "idle") to the next read.
+func (s *Store) slipHeardActivity(a Activity) {
+	if s.slips.heard == nil {
+		s.slips.heard = map[string]*slipHeard{}
+	}
+	h := s.slips.heard[a.TerminalID]
+	if h == nil {
+		h = &slipHeard{}
+		s.slips.heard[a.TerminalID] = h
+	}
+	was := h.phase
+	h.phase = a.Phase
+	if a.Prompt == nil || !realPrompt(*a.Prompt) || strings.TrimSpace(*a.Prompt) == h.last {
+		return
+	}
+	text := strings.TrimSpace(*a.Prompt)
+	h.last = text
+	if was == "idle" {
+		h.prompts = nil // the last reply was read: a new round
+	}
+	h.prompts = append(h.prompts, roundPrompt{text: text, at: float64(time.Now().UnixMilli())})
 }
 
 // slipLive is whether a stands as a slip: working, waiting, done or failed, or opened from the crew.
@@ -148,17 +199,20 @@ func (s *Store) slipAgent(id string) *FleetAgent {
 	return nil
 }
 
-// slipSender is who sent a's prompt in hand: the agent that asked it, or "" for the owner.
-func (s *Store) slipSender(ws *FleetWorkspace, a FleetAgent) *FleetAgent {
-	m, ok := s.slips.asks[a.ID]
-	if !ok {
-		return nil
+// askerAt is the agent that asked id with cookrew ask at about the moment at (epoch ms), or "".
+func (s *Store) askerAt(id string, at float64) string {
+	best, gap := "", float64(slipAskWindow)
+	for _, m := range s.slips.asks[id] {
+		if d := at - m.at; d >= -slipAskWindow && d <= slipAskWindow && max(d, -d) <= gap {
+			best, gap = m.from, max(d, -d)
+		}
 	}
-	if act := s.activityOf(a); act != nil && act.TurnStartedAt != nil && m.at < *act.TurnStartedAt-slipAskWindow {
-		return nil // an ask of an earlier turn
-	}
+	return best
+}
+
+func agentIn(ws *FleetWorkspace, id string) *FleetAgent {
 	for i := range ws.Agents {
-		if ws.Agents[i].ID == m.from {
+		if ws.Agents[i].ID == id {
 			return &ws.Agents[i]
 		}
 	}
@@ -198,40 +252,75 @@ func slipAgo(ms float64) string {
 var slipIn = ui.ElementTransition{Duration: 260 * time.Millisecond, Ease: ui.CubicBezier(0.2, 0.8, 0.2, 1), Colors: true,
 	Enter: &ui.Motion{Y: -8, Opacity: 0}}
 
-// crewSlipsDraw draws the live agents' slips at the top of the stop and returns the height
-// they take (last frame's), which the crew under them keeps clear.
-func (s *Store) crewSlipsDraw(c *ui.Context, k Ink, ws *FleetWorkspace, live []FleetAgent, w, h float64) float64 {
-	if len(live) == 0 {
-		s.slips.h = 0
-		return 0
+// stopAgentsSlips is the Agents stop with slips: one page that scrolls, the live agents' slips
+// on top and the crew of the resting and the offline under them, its faces at their own size
+// (owner 12-09: no zooming the crew to fit; the same size as the slips' faces).
+func (s *Store) stopAgentsSlips(c *ui.Context, k Ink, full *FleetWorkspace, w, h float64, narrow bool) {
+	live, ws := s.slipSplit(full)
+	s.roleFacesFrame()
+	var crew zoom.Crew
+	crewH, K := 0.0, cam{}
+	if len(ws.Agents) > 0 {
+		crew = zoom.CrewOf(agentsOf(ws), narrow, s.crewCols, nil)
+		sc := 1.0
+		if narrow {
+			// A phone's slip face is 50: the crew's 64 faces come down to it, or to the width.
+			sc = min(zoom.P6PhoneCrew(crew, w, h, 0).S, 50.0/64)
+		} else if crew.Box.W > 0 {
+			sc = min(1, (w-s.crewLeft-48)/crew.Box.W)
+		}
+		lo, hi := 0.0, 0.0
+		for i, a := range ws.Agents {
+			p := crew.At[a.ID]
+			if i == 0 || p.Y < lo {
+				lo = p.Y
+			}
+			if i == 0 || p.Y > hi {
+				hi = p.Y
+			}
+		}
+		// The head stands 90 over the top row; a face, its name and its role take 110 under a row's centre.
+		headRoom, foot := 130.0, 120.0
+		crewH = (hi-lo+headRoom+foot)*sc + 90 // and the dock's room at the foot
+		K = s.m15Cam(StopAgents, cam{sc, s.crewLeft + (w-s.crewLeft)/2, (headRoom - lo) * sc})
 	}
-	narrow := p6Narrow(w)
+	ui.Scroll(c.Key("agents-page")).Absolute().Left(0).Top(f32(s.crewTop)).Size(f32(w), f32(h-s.crewTop)).TrackScroll(&s.slips.scroll).Children(func() {
+		ui.Column(c).Width(f32(w)).Children(func() {
+			s.crewSlipsColumn(c, k, full, live, w, narrow)
+			if crewH > 0 {
+				// A press on the crew's ground closes an open slip.
+				ui.Box(c.Key("agents-crew")).Size(f32(w), f32(crewH)).OnClick(func() {
+					if s.slips.open != "" {
+						s.slipClose()
+					}
+				}).Children(func() {
+					s.crewBody(c, k, ws, crew, nil, K, w, crewH, narrow)
+				})
+			}
+		})
+	})
+	// The ages on the slips move on.
+	c.After(30 * time.Second)
+}
+
+// crewSlipsColumn is the live agents' slips in the page's flow, over the crew.
+func (s *Store) crewSlipsColumn(c *ui.Context, k Ink, ws *FleetWorkspace, live []FleetAgent, w float64, narrow bool) {
 	// On a desk the crew's view tools (3 · 4 · 5, the screen) stand at the stage's top right: the slips start under them.
 	side, top := 28.0, 56.0
 	if narrow {
-		side, top = 10, 6
+		side, top = 10, 50 // under the phone's view tools
+	}
+	if len(live) == 0 {
+		return
 	}
 	room := w - s.crewLeft - 2*side
 	width := min(room, 1040)
 	x := s.crewLeft + side + (room-width)/2
-	maxH := (h - s.crewTop) * 0.7
-	if s.slips.open != "" {
-		// A press anywhere else only closes the open slip (ShelfCard.tsx · useOutsidePress).
-		ui.Box(c).Absolute().Left(0).Top(0).Size(f32(w), f32(h)).ZIndex(40).Key("slip-outside").OnClick(s.slipClose)
-	}
-	col := At(ui.Scroll(c.Key("crew-slips")).Width(f32(width)).MaxHeight(f32(maxH)).ZIndex(41).Children(func() {
-		ui.Column(c).Width(f32(width)).Gap(10).Padding(4, 0, 14, 0).Children(func() {
-			for _, a := range live {
-				s.slip(c, k, ws, a, f32(width), narrow)
-			}
-		})
-	}), x, s.crewTop+top)
-	if b := col.Bounds(); b.H > 0 {
-		s.slips.h = float64(b.H) + top
-	}
-	// The ages under the faces move on.
-	c.After(30 * time.Second)
-	return s.slips.h
+	ui.Column(c).Width(f32(width)).Gap(10).Margin(f32(top), 0, 4, f32(x)).Children(func() {
+		for _, a := range live {
+			s.slip(c, k, ws, a, f32(width), narrow)
+		}
+	})
 }
 
 // slip is one live agent's slip: its face in the round left end, its words, a round right end.
@@ -301,25 +390,112 @@ func (s *Store) slipHead(c *ui.Context, k Ink, a FleetAgent, word string, col ui
 	})
 }
 
-// slipPrompt is the prompt in hand and who sent it.
-func (s *Store) slipPrompt(ws *FleetWorkspace, a FleetAgent, turn TurnView) (string, *FleetAgent) {
-	text := ""
-	switch {
-	case turn.Ask != nil:
-		text = *turn.Ask
-	case a.Task != nil:
-		text = *a.Task
+// slipTurns is a's turns from its ledger, read when the slip first shows and again each time its
+// turn moves on (another turn, or this one ending).
+func (s *Store) slipTurns(a FleetAgent) []source.TurnRecord {
+	if s.slips.hist == nil {
+		s.slips.hist = map[string]*slipHist{}
 	}
-	return strings.Join(strings.Fields(text), " "), s.slipSender(ws, a)
+	h := s.slips.hist[a.ID]
+	if h == nil {
+		h = &slipHist{at: "-"}
+		s.slips.hist[a.ID] = h
+	}
+	at := a.Phase
+	if act := s.activityOf(a); act != nil {
+		at = fmt.Sprint(act.TurnCount, act.Phase)
+	}
+	if src, ok := s.src.(source.Turns); ok && h.at != at {
+		h.at = at
+		id := a.ID
+		cardCall(s, func(ctx context.Context) ([]source.TurnRecord, error) { return src.ListTurns(ctx, id) }, func(list []source.TurnRecord, err error) {
+			if err == nil {
+				h.records = list
+			}
+		})
+	}
+	return h.records
+}
+
+// realPrompt is a prompt a person or an agent sent, not a background task's notice.
+func realPrompt(p string) bool { return strings.TrimSpace(p) != "" && !isHarnessNotice(&p) }
+
+// slipRound is the slip's round: every prompt the agent was sent since its reply was last read —
+// whoever sent it, appended or not; a background task's notice starts a turn but is no one's prompt
+// — and, once it is done, the newest reply. The ledger gives the round's start (its last read
+// reply, seenAt) and the prompts it recorded; the ones heard live add those it has not.
+func (s *Store) slipRound(a FleetAgent, status string, turn TurnView) ([]roundPrompt, string) {
+	recs := s.slipTurns(a)
+	start := 0
+	for i := len(recs) - 1; i >= 0; i-- {
+		if recs[i].SeenAt != nil {
+			start = i + 1
+			break
+		}
+	}
+	var out []roundPrompt
+	seen := map[string]bool{}
+	add := func(p roundPrompt) {
+		if seen[p.text] {
+			return
+		}
+		seen[p.text] = true
+		p.from = s.askerAt(a.ID, p.at)
+		out = append(out, p)
+	}
+	for _, r := range recs[start:] {
+		if realPrompt(r.Prompt) {
+			add(roundPrompt{text: strings.TrimSpace(r.Prompt), at: r.StartedAt})
+		}
+	}
+	if h := s.slips.heard[a.ID]; h != nil {
+		for _, p := range h.prompts {
+			add(p)
+		}
+	}
+	if len(out) == 0 {
+		switch {
+		case turn.Ask != nil && realPrompt(*turn.Ask):
+			add(roundPrompt{text: strings.TrimSpace(*turn.Ask)})
+		case a.Task != nil && realPrompt(*a.Task):
+			add(roundPrompt{text: strings.TrimSpace(*a.Task)})
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].at < out[j].at })
+	if len(out) > slipRoundMax {
+		out = out[len(out)-slipRoundMax:]
+	}
+	if status == "working" || status == "waiting" {
+		return out, ""
+	}
+	for i := len(recs) - 1; i >= start && i >= 0; i-- {
+		if r := strings.TrimSpace(recs[i].Reply); r != "" {
+			return out, r
+		}
+	}
+	return out, slipSaid(a, turn)
+}
+
+// slipRoundMax is how many of a round's prompts a slip keeps (the newest).
+const slipRoundMax = 12
+
+// slipPromptLine is one prompt of a closed slip: who sent it, and its words on one line.
+func (s *Store) slipPromptLine(c *ui.Context, k Ink, ws *FleetWorkspace, p roundPrompt) {
+	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+		s.slipSenderMark(c, k, agentIn(ws, p.from), 18)
+		ui.Text(c, strings.Join(strings.Fields(p.text), " ")).FontSize(13.5).TextColor(k.Ink).SingleLine().Shrink(1)
+	})
 }
 
 // slipLines is a closed slip's words: "[sender]: prompt", then what it does, asks or said.
 func (s *Store) slipLines(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent, status string, turn TurnView) {
-	if text, from := s.slipPrompt(ws, a, turn); text != "" {
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			s.slipSenderMark(c, k, from, 18)
-			ui.Text(c, text).FontSize(13.5).TextColor(k.Ink).SingleLine().Shrink(1)
-		})
+	prompts, said := s.slipRound(a, status, turn)
+	if n := len(prompts); n > 3 {
+		ui.Text(c, fmt.Sprintf("+%d earlier", n-3)).Font(Mono).FontSize(10.5).TextColor(k.Muted).NoWrap()
+		prompts = prompts[n-3:]
+	}
+	for _, p := range prompts {
+		s.slipPromptLine(c, k, ws, p)
 	}
 	switch status {
 	case "working":
@@ -333,8 +509,8 @@ func (s *Store) slipLines(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent
 			ui.Text(c, turn.Latest.Text).FontSize(13.5).TextColor(k.Wait).MaxLines(2)
 		}
 	default:
-		if said := slipSaid(a, turn); said != "" {
-			ui.Text(c, said).FontSize(13.5).TextColor(k.Ink).MaxLines(2)
+		if said != "" {
+			ui.Text(c, strings.Join(strings.Fields(said), " ")).FontSize(13.5).TextColor(k.Ink).MaxLines(2)
 		}
 	}
 }
@@ -371,10 +547,10 @@ func (s *Store) slipSenderMark(c *ui.Context, k Ink, from *FleetAgent, d float32
 // then its pages and its reply box.
 func (s *Store) slipOpenBody(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent, status string, turn TurnView, room float32, narrow bool) {
 	bubbleW := room * 0.82
-	text, from := s.slipPrompt(ws, a, turn)
+	prompts, said := s.slipRound(a, status, turn)
 	ui.Column(c).Gap(8).Padding(6, 0, 4, 0).Children(func() {
-		if text != "" {
-			s.slipAsked(c, k, from, text, bubbleW, false)
+		for _, p := range prompts {
+			s.slipAsked(c, k, agentIn(ws, p.from), p.text, bubbleW, false)
 		}
 		var body func()
 		switch status {
@@ -394,8 +570,8 @@ func (s *Store) slipOpenBody(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAg
 				body = func() { ui.Text(c, q).FontSize(13.5).FontWeight(600).TextColor(k.Wait).Wrap() }
 			}
 		default:
-			if said := slipSaid(a, turn); said != "" {
-				body = func() { ui.Text(c, said).FontSize(13.5).TextColor(k.Ink).Wrap().MaxLines(14) }
+			if said != "" {
+				body = func() { ui.Text(c, said).FontSize(13.5).TextColor(k.Ink).Wrap().MaxLines(24) }
 			}
 		}
 		if body != nil {
@@ -445,7 +621,7 @@ func (s *Store) slipAsked(c *ui.Context, k Ink, from *FleetAgent, text string, m
 				if queued {
 					ui.Text(c, "QUEUED").Font(Mono).FontSize(9.5).LetterSpacing(0.8).TextColor(k.Muted).NoWrap()
 				}
-				ui.Text(c, text).FontSize(13.5).TextColor(k.Ink).Wrap().Shrink(1)
+				ui.Text(c, text).FontSize(13.5).TextColor(k.Ink).Wrap().MaxLines(12).Shrink(1)
 			})
 		})
 		d := float32(24)
