@@ -8,39 +8,54 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// THE ARTIFACTS AGENTS ARE OPERATING, IN THE PINNED RAIL (owner 12-09: the demo's
-// version, in the product). A card an agent is working rises as a picture in the
-// pinned rail's bottom right, the newest in front; the newest is drawn with the
-// rail's own cell (railCellView: its host line and thumbnail), and the agent's
-// ring and cursor sit on it. When the agent finishes or begins waiting on the
-// owner, the picture flies to the bar's artifacts group and goes: the HITL box's
-// artifact faces are the products' own record of what changed, so nothing is
-// said twice.
+// THE ARTIFACTS AGENTS ARE OPERATING (owner 12-09, the approved demo, in the
+// product): while an agent runs commands on an artifact, that artifact shows as
+// a picture inside the pinned rail's bottom right corner — the artifact's own
+// thumbnail (the rail's cell), the agent's ring, its cursor on the point it
+// acted at, and the command it is running. The newest is in front; three at
+// most. When the agent finishes or begins waiting on the owner, the picture
+// flies to the bar's artifacts group and goes — the HITL box's own faces are
+// what records that an artifact changed.
 //
-// The source is what the app already has (the use signals and each card's
-// picture); nothing new is recorded.
+// REWRITE, 12-09 (the first one flickered). Rules that keep it still:
+//   - a picture appears on a command and lives at least railPipMinDwell, so a
+//     turn's phase flapping or a signal's ageing can never make it blink;
+//   - it leaves only for a wait (after its dwell), or after railPipQuiet with no
+//     command at all — never because a turn ended;
+//   - the state is a small machine (rising → live → leaving → gone), and only a
+//     real command restarts it, after a short cooldown.
 
 const (
-	railPipMax     = 3
-	railPipW       = 236
-	railPipH       = 150
-	railPipStep    = 10
-	railPipAppear  = 420 * time.Millisecond
-	railPipLiveFor = 60 * time.Second
-	railPipQuiet   = 25 * time.Second
-	railPipLandFor = 650 * time.Millisecond
+	railPipMax      = 3
+	railPipRatio    = 300.0 / 220.0 // the rail cell's own proportion (300×220)
+	railPipMaxW     = 240
+	railPipMinW     = 96
+	railPipStack    = 10
+	railPipRise     = 420 * time.Millisecond
+	railPipMinDwell = 5 * time.Second
+	railPipQuiet    = 30 * time.Second
+	railPipLeave    = 650 * time.Millisecond
+	railPipCooldown = 2 * time.Second
+)
+
+type railPipPhase int
+
+const (
+	railPipRising railPipPhase = iota
+	railPipLive
+	railPipLeaving
 )
 
 type railPipItem struct {
 	card  string
 	agent string
-	verb  string  // the last command on it (click, scroll, snapshot…), as the picture says
-	x, y  float64 // the agent's point in the card's viewport, as fractions
+	verb  string
+	x, y  float64
 	acted time.Time
 	first time.Time
-	// landAt: zero while operated; set when it leaves (done, or waiting on the owner).
-	landAt time.Time
-	needs  bool
+	phase railPipPhase
+	land  time.Time
+	needs bool
 }
 
 type railPipState struct {
@@ -59,51 +74,69 @@ func (p *railPipState) find(card string) *railPipItem {
 	return nil
 }
 
-// railPipUpdate folds the use signals into the rail's pictures (UI thread, once a frame).
+// railPipCommand is a card's newest command, from the use signals: the agent's
+// point, its verb and when. Holds (the board's rows) are not commands.
+func railPipCommand(s *Store, card string, cur *agentCursor) bool {
+	return cur.Verb != "hold" && cur.ActedAt != (time.Time{})
+}
+
+// railPipUpdate advances the pictures with the commands heard so far (UI thread, once a frame).
 func (s *Store) railPipUpdate(now time.Time) {
+	// The newest command per card.
 	latest := map[string]*agentCursor{}
 	for card, list := range s.use.cursors {
 		for i := range list {
 			c := &list[i]
+			if !railPipCommand(s, card, c) {
+				continue
+			}
 			if cur, ok := latest[card]; !ok || c.ActedAt.After(cur.ActedAt) {
 				latest[card] = c
 			}
 		}
 	}
 	for card, c := range latest {
-		if c.Verb == "hold" { // the board's holds are not a command on an artifact
-			continue
-		}
-		if now.Sub(c.ActedAt) > railPipLiveFor {
-			continue
-		}
-		if it := s.railPip.find(card); it != nil {
-			if it.landAt.IsZero() {
-				it.agent, it.x, it.y, it.acted, it.verb = c.Agent, c.X, c.Y, c.ActedAt, c.Verb
+		it := s.railPip.find(card)
+		if it != nil {
+			// A command on a card already shown: move it, say the verb, keep its life.
+			if it.phase != railPipLeaving && c.ActedAt.After(it.acted) {
+				it.agent, it.verb, it.x, it.y, it.acted = c.Agent, c.Verb, c.X, c.Y, c.ActedAt
+				it.needs = false
 			}
 			continue
 		}
-		s.railPip.items = append(s.railPip.items, &railPipItem{card: card, agent: c.Agent, x: c.X, y: c.Y, acted: c.ActedAt, verb: c.Verb, first: now})
-	}
-	for _, it := range s.railPip.items {
-		if !it.landAt.IsZero() {
+		// A new picture: the card has a command younger than the quiet window, and it did
+		// not just leave (a card that just flew out is not brought back by an old signal).
+		if now.Sub(c.ActedAt) > railPipQuiet {
 			continue
 		}
-		// A turn's phase flaps between turns (thinking → idle → thinking), and leaving on that
-		// blip made the picture flicker in and out (owner 12-09, the screen recording). It goes
-		// when the owner is waited on, or when its card has been quiet long enough — never on a
-		// momentary rest.
-		needs := false
-		if a, ok := s.Activity[it.agent]; ok && a.Phase == "waiting" {
-			needs = true
-		}
-		if needs || now.Sub(it.acted) > railPipQuiet {
-			it.needs, it.landAt = needs, now
+		s.railPip.items = append(s.railPip.items, &railPipItem{
+			card: card, agent: c.Agent, verb: c.Verb, x: c.X, y: c.Y, acted: c.ActedAt, first: now, phase: railPipRising,
+		})
+	}
+	for _, it := range s.railPip.items {
+		switch it.phase {
+		case railPipRising:
+			if now.Sub(it.first) >= railPipRise {
+				it.phase = railPipLive
+			}
+		case railPipLive:
+			// A wait on the owner, once it has had its dwell; or a card with no command for the
+			// whole quiet window. Never a turn's end, never an idle blip.
+			needs := false
+			if a, ok := s.Activity[it.agent]; ok && a.Phase == "waiting" {
+				needs = true
+			}
+			settled := now.Sub(it.first) >= railPipMinDwell
+			if settled && (needs || now.Sub(it.acted) > railPipQuiet) {
+				it.needs, it.phase, it.land = needs, railPipLeaving, now
+			}
 		}
 	}
+	// At most three live: the oldest goes, after its dwell.
 	live := 0
 	for _, it := range s.railPip.items {
-		if it.landAt.IsZero() {
+		if it.phase != railPipLeaving {
 			live++
 		}
 	}
@@ -111,110 +144,110 @@ func (s *Store) railPipUpdate(now time.Time) {
 		if live <= railPipMax {
 			break
 		}
-		if it.landAt.IsZero() {
-			it.landAt, live = now, live-1
+		if it.phase != railPipLeaving && now.Sub(it.first) >= railPipMinDwell {
+			it.phase, it.land = railPipLeaving, now
+			live--
 		}
 	}
 	out := s.railPip.items[:0]
 	for _, it := range s.railPip.items {
-		if it.landAt.IsZero() || now.Sub(it.landAt) < railPipLandFor {
+		if it.phase != railPipLeaving || now.Sub(it.land) < railPipLeave {
 			out = append(out, it)
 		}
 	}
 	s.railPip.items = out
 }
 
-// railPipView draws the rail's pictures inside its box, bottom right, newest in
-// front. Called after the rail's cells so they sit on it.
+// railPipView draws the pictures inside the rail's box, its bottom right corner, newest in front.
 func (s *Store) railPipView(c *ui.Context, k Ink, box railBox, w, h float32) {
 	now := c.Now()
 	s.railPipUpdate(now)
 	if len(s.railPip.items) == 0 {
 		return
 	}
-	// Where the dock stands: the rail's inner bottom-right corner.
-	dw := float32(math.Min(float64(w)-16, railPipW))
-	dh := float32(math.Min(float64(h)*0.42, railPipH))
-	baseX := box.x + float64(w-dw-8)
-	baseY := box.y + float64(h-dh-8)
+	pw := float32(math.Min(float64(w)-20, railPipMaxW))
+	if pw < railPipMinW {
+		pw = float32(math.Max(float64(w)-12, 60))
+	}
+	ph := pw / railPipRatio
+	// Inside the rail's own box (the caller draws this among its children): local coordinates.
+	baseX := float64(w) - float64(pw) - 10
+	baseY := float64(h) - float64(ph) - 10
 	live := 0
 	for _, it := range s.railPip.items {
-		if it.landAt.IsZero() {
+		if it.phase != railPipLeaving {
 			live++
 		}
 	}
 	idx := 0
 	for _, it := range s.railPip.items {
 		depth := 0
-		if it.landAt.IsZero() {
+		if it.phase != railPipLeaving {
 			depth = live - 1 - idx
 			idx++
 		}
-		x, y := baseX+float64(depth)*railPipStep, baseY-float64(depth)*railPipStep
-		sc, a := 1-float64(depth)*0.05, 1-float64(depth)*0.12
-		if it.landAt.IsZero() {
-			if p := float64(now.Sub(it.first)) / float64(railPipAppear); p < 1 {
-				sc *= 0.88 + 0.12*p
-				a *= p
-				x += (1 - p) * 10
-				y += (1 - p) * 10
+		x, y := baseX+float64(depth*railPipStack), baseY-float64(depth*railPipStack)
+		scale, alpha := 1-float64(depth)*0.05, 1-float64(depth)*0.12
+		if it.phase == railPipRising {
+			if p := float64(now.Sub(it.first)) / float64(railPipRise); p < 1 {
+				scale *= 0.9 + 0.1*p
+				alpha *= p
+				x += (1 - p) * 8
+				y += (1 - p) * 8
 			}
-		} else {
-			// The flight to the bar's artifacts group.
-			p := math.Min(1, float64(now.Sub(it.landAt))/float64(railPipLandFor))
+		}
+		if it.phase == railPipLeaving {
+			p := math.Min(1, float64(now.Sub(it.land))/float64(railPipLeave))
 			ease := 1 - math.Pow(1-p, 3)
 			tx, ty := baseX, baseY
 			if s.railPip.haveBar {
-				tx, ty = s.railPip.barX+18, s.railPip.barY+2
+				tx, ty = s.railPip.barX+16-float64(box.x), s.railPip.barY+2-float64(box.y)
 			}
 			x += (tx - x) * ease
 			y += (ty - y) * ease
-			sc *= 1 - 0.72*ease
-			a *= 1 - 0.15*ease
+			scale *= 1 - 0.78*ease
+			alpha *= 1 - 0.1*ease
 		}
-		s.railPipCard(c, k, it, x, y, float64(dw)*sc, float64(dh)*sc, a)
+		s.railPipCard(c, k, it, x, y, float64(pw)*scale, float64(ph)*scale, alpha)
 	}
-	if len(s.railPip.items) > 0 {
-		c.Invalidate()
-	}
+	c.Invalidate()
 }
 
-// railPipCard is one picture: the rail's own cell for the card, the agent's ring
-// and state, and its cursor where it acted.
+// railPipCard is one picture: the rail's own cell for the card (its host line
+// and its thumbnail), the agent's ring, the command it runs, and its cursor.
 func (s *Store) railPipCard(c *ui.Context, k Ink, it *railPipItem, x, y, w, h, a float64) {
 	card := s.itemCard(it.card)
-	if card == nil || w < 30 || h < 20 {
+	if card == nil || w < 40 || h < 32 {
 		return
 	}
-	// The cell the rail draws for a pinned card, solo: its host line and its thumbnail.
 	_, things, _ := s.itemDeck()
 	t, ok := things[card.ID]
 	if !ok {
 		t = thing{FleetAttachment: FleetAttachment{ID: card.ID, Kind: card.Kind, Title: card.Name}}
 	}
+	// The rail's cell as it draws it (railCellView): host line, thumbnail, hairlines.
 	d := railCellDraw{cell: railCell{card: card, w: float32(w), h: float32(h)}, t: t, geo: railGeo{ctl: 0}, solo: true, cols: 1, n: 1}
 	col := cursorInk(hueOf(it.agent))
 	At(ui.Box(c).Size(float32(w), float32(h)).Radius(k.R(8)).Background(k.Card).Border(1, k.Hair2).
-		Shadow(0, 8, 22, 0, k.shadow(k.Shadow)).Opacity(float32(a)).Clip().Children(func() {
+		Shadow(0, 10, 26, 0, k.shadow(k.Shadow)).Opacity(float32(a)).Clip().Children(func() {
 		s.railCellView(c, k, d)
-		// Its ring, top right: the agent's hue and initial.
-		At(ui.Box(c).Size(15, 15).Radius(8).Background(col).Border(1.5, k.Card).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		// The agent's ring, top right.
+		At(ui.Box(c).Size(16, 16).Radius(8).Background(col).Border(1.5, k.Card).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			ui.Text(c, pipInitial(it.agent)).Font(Mono).FontSize(7).FontWeight(700).TextColor(k.Card)
-		}), w-19, 3)
-		// Its state, bottom left.
-		label := "WORKING"
-		if it.verb != "" && it.verb != "navigate" {
+		}), w-20, 3)
+		// The command it is running (or the wait), bottom left.
+		label, bg := "WORKING", withAlpha(k.Seal, 0.9)
+		if it.verb != "" {
 			label = strings.ToUpper(it.verb)
 		}
-		bg := withAlpha(k.Seal, 0.9)
 		if it.needs {
 			label, bg = "NEEDS YOU", withAlpha(k.Wait, 0.92)
 		}
 		ui.Row(c).Absolute().Left(5).Bottom(4).Padding(2, 4).Radius(k.R(3)).Background(bg).Children(func() {
-			ui.Text(c, label).Font(Mono).FontSize(7).LetterSpacing(.5).TextColor(k.Card).NoWrap()
+			ui.Text(c, label).Font(Mono).FontSize(7).LetterSpacing(.4).TextColor(k.Card).NoWrap()
 		})
-		// Its cursor, where it last acted in the page.
-		At(cursorArrow(c, col).Opacity(float32(math.Max(a, .25))), 4+it.x*(w-16), 18+it.y*(h-26))
+		// The agent's cursor on the point it acted at: over the artifact's own thumbnail.
+		At(cursorArrow(c, col).Opacity(float32(math.Max(a, .25))), 4+it.x*(w-18), 20+it.y*(h-28))
 	}), x, y)
 }
 

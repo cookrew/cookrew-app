@@ -113,13 +113,34 @@ func (s *Store) todoRailAt(c *ui.Context, k Ink, box railBox) {
 	if foot {
 		gridH = H - footH
 	}
-	draws := s.railCellDraws(cards, box.geo, W, gridH)
+	// THE RAIL AS THE DESIGN DRAWS IT (owner 12-09: 「完全重构，还原设计稿UI」): a head naming it,
+	// then its pinned cards one under another, each at the artifact thumbnail's own proportion
+	// (300×220), the artifacts agents are operating rising in its bottom right corner.
+	const railHeadH = 24.0
+	head := H-railHeadH >= railCellMinH
+	cellsH := gridH
+	if head {
+		cellsH = gridH - railHeadH
+	}
+	headOffset := float32(0)
+	if head {
+		headOffset = railHeadH
+	}
+	draws := s.railStackDraws(cards, box.geo, W, cellsH)
 	ui.Box(c.Key("todo-rail")).Absolute().Left(float32(box.x)).Top(float32(box.y)).Size(W, H).Background(s.railFill(k)).
 		BorderWidth(0, 0, 0, 1).BorderColor(k.Hair2).ZIndex(5).Clip().Children(func() {
+		if head {
+			ui.Row(c).Height(railHeadH).Padding(0, 9, 0, 9).Gap(6).AlignItems(ui.Center).Children(func() {
+				pinGlyph(c, k, k.Seal, 12, true)
+				ui.Text(c, "PINNED ARTIFACTS").Font(Mono).FontSize(8.5).LetterSpacing(.9).TextColor(k.InkSoft).NoWrap()
+				ui.Text(c, fmt.Sprint(len(cards))).Font(Mono).FontSize(8.5).TextColor(k.Dim).Grow(1).TextAlign(ui.End).NoWrap()
+			})
+			ui.Box(c).Height(1).Background(k.Hair2)
+		}
 		for _, d := range draws {
 			At(ui.Box(c.Key("todo-rail-"+d.cell.card.ID)).Size(d.cell.w, d.cell.h).Clip().Label("Pinned: "+d.t.Title).Children(func() {
 				s.railCellView(c, k, d)
-			}), float64(d.cell.x), float64(d.cell.y))
+			}), float64(d.cell.x), float64(d.cell.y+headOffset))
 		}
 		s.railDropMark(c, k, draws)
 		if foot {
@@ -153,6 +174,52 @@ func (s *Store) railCellDraws(cards []*Card, geo railGeo, w, h float32) []railCe
 			natives++
 		}
 		out = append(out, d)
+	}
+	return out
+}
+
+// railStackDraws is the design's rail: its cards one under another in one
+// column, each at the artifact thumbnail's own proportion (300×220), with 8
+// between them; too many for the height shrink to fit rather than overflow.
+func (s *Store) railStackDraws(cards []*Card, geo railGeo, w, h float32) []railCellDraw {
+	_, things, _ := s.itemDeck()
+	n := len(cards)
+	if n == 0 {
+		return nil
+	}
+	const gap = 8
+	cw := w - 16
+	ch := cw * 220 / 300
+	if fit := (h - float32(n-1)*gap) / float32(n); ch > fit {
+		ch = fit
+	}
+	if ch < 48 {
+		ch = 48
+	}
+	front := railFrontID(cards, s.deep.arts.railFront)
+	solo := s.rail.sheet != "" && n == 1
+	if solo {
+		// A phone's sheet is the page itself: full width, no margins.
+		cw, ch = w, w*220/300
+	}
+	natives := 0
+	out := make([]railCellDraw, 0, n)
+	y := float32(0)
+	for i, card := range cards {
+		t, ok := things[card.ID]
+		if !ok {
+			t = thing{FleetAttachment: FleetAttachment{ID: card.ID, Kind: card.Kind, Title: card.Name}}
+		}
+		d := railCellDraw{
+			cell: railCell{card: card, x: map[bool]float32{true: 0, false: 8}[solo], y: y, w: cw, h: ch, col: 0, row: i},
+			t:    t, geo: geo, slot: i, front: card.ID == front, solo: solo, cols: 1, n: n, gw: w, gh: h,
+		}
+		if card.Kind == "browser" && !d.front && natives < railNativeMax-1 {
+			d.native = true
+			natives++
+		}
+		out = append(out, d)
+		y += ch + gap
 	}
 	return out
 }
