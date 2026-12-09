@@ -2,9 +2,11 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -38,6 +40,18 @@ func (dockSource) RoleGive(context.Context, string, string) (source.SessionRole,
 }
 func (dockSource) RoleTakeBack(context.Context, string) error { return nil }
 func (dockSource) RoleDelete(context.Context, string) error   { return nil }
+
+// The room's folder form: a check that suggests a folder and passes, a create that answers the new workspace.
+func (dockSource) CheckWorkspace(_ context.Context, name, dir string) (source.WorkspaceCheck, error) {
+	return source.WorkspaceCheck{OK: true, SuggestedDir: "~/rooms"}, nil
+}
+func (d dockSource) CreateWorkspace(_ context.Context, name, dir, team string) (json.RawMessage, error) {
+	d.note("create " + name + " " + dir + " team=" + team)
+	return json.RawMessage(`{"id":"ws-made","name":"` + name + `"}`), nil
+}
+func (dockSource) WorkspaceTemplates(context.Context) ([]source.WorkspaceTemplate, error) {
+	return []source.WorkspaceTemplate{{Name: "Old Template"}}, nil
+}
 
 type dockRig struct {
 	t       *testing.T
@@ -263,6 +277,71 @@ func TestAgentsDockLeadsOutOfAnEnteredMachine(t *testing.T) {
 	}
 }
 
+// ＋ ROOM is New workspace and New device as one (owner 12-09), made in the
+// dock: a folder on this machine by default, its name and folder and CREATE
+// ROOM; no templates; the device sources under it; the header's New device
+// opens the same page.
+func TestAgentsDockMakesARoom(t *testing.T) {
+	src := newM17Fake(t)
+	r, cancel := newDockRig(t, src, 1400, 900)
+	defer cancel()
+	s, tt := r.s, r.tt
+	if err := tt.Click("New room"); err != nil {
+		t.Fatal(err)
+	}
+	r.settle()
+	for _, want := range []string{"NEW ROOM", "WHERE", "On Studio Mac", "Create room"} {
+		if !tt.HasText(want) && !tt.HasText(strings.ToUpper(want)) {
+			t.Fatalf("the room page has no %q: %q", want, tt.Texts())
+		}
+	}
+	if tt.HasText("Old Template") || tt.HasText("Empty workspace") {
+		t.Fatalf("templates are still offered")
+	}
+	if s.creating == nil {
+		t.Fatal("no folder form on this machine")
+	}
+	if err := tt.Click("Room name"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("Launch")
+	r.settle()
+	if err := tt.Click("Create room"); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 5; i++ {
+		r.settle()
+	}
+	made := ""
+	for _, call := range src.seen() {
+		if strings.HasPrefix(call, "create ") {
+			made = call
+		}
+	}
+	if made != "create Launch ~/rooms team=" {
+		t.Fatalf("the room was not made as a plain workspace: %q", made)
+	}
+	if s.adock.room != nil || s.creating != nil {
+		t.Fatalf("the room page stayed after the room was made")
+	}
+	// The header's New device (or a tile's) opens the room page on its source.
+	s.openNewDevice()
+	r.settle()
+	if s.adock.room == nil || s.adock.room.where == roomHere {
+		t.Fatalf("New device from elsewhere did not open the room page on a device: %+v", s.adock.room)
+	}
+	if !tt.HasText("A computer") || !tt.HasText("A phone") {
+		t.Fatalf("the device sources are not on the room page: %q", tt.Texts())
+	}
+	if err := tt.Click("Back to the machines"); err != nil {
+		t.Fatal(err)
+	}
+	r.settle()
+	if s.adock.room != nil || s.teams.device != nil {
+		t.Fatalf("back did not leave the room page")
+	}
+}
+
 // TestAgentsDockShots writes the dock as drawn to COOKREW_SHOT_DIR when it is set.
 func TestAgentsDockShots(t *testing.T) {
 	dir := os.Getenv("COOKREW_SHOT_DIR")
@@ -281,6 +360,8 @@ func TestAgentsDockShots(t *testing.T) {
 		{"dock-open-demo", false, 1400, 900, func(s *Store) { s.adock.open = true }},
 		{"dock-phone", true, 390, 844, func(s *Store) {}},
 		{"dock-phone-open", true, 390, 844, func(s *Store) { s.adock.open = true }},
+		{"dock-room", true, 1400, 900, func(s *Store) { s.openRoom() }},
+		{"dock-room-device", true, 1400, 900, func(s *Store) { s.openRoom(); s.adock.room.where = "computer"; s.deviceFormOf().pick("computer") }},
 	}
 	for _, c := range shots {
 		src := newM17Fake(t)

@@ -30,6 +30,8 @@ type agentsDock struct {
 	hidden bool // put away: an edge at the left brings it back while the pointer is on it
 	open   bool // opened by a press (a phone, the edge, the header's machine): a press outside closes it
 	hot    bool // the pointer was on it last frame
+	// room is the ＋ ROOM page the dock has turned to (dock_room.go), nil for the machines.
+	room *dockRoom
 }
 
 // dockOwner is the store whose dock this window shows: a machine entered in
@@ -71,6 +73,13 @@ func (s *Store) dockZ() int {
 // dockRows is how tall the dock's content is, for its place at the middle.
 func (s *Store) dockRows() float64 {
 	h := 2*6 + dockFoot
+	if p, _ := s.sandboxes(); p != nil {
+		_, pending, _ := s.deviceExtras()
+		h += float64(len(pending)) * dockRow
+		if dockSandboxLine(p) != "" {
+			h += dockHead + 12
+		}
+	}
 	for i := range s.Machines {
 		m := &s.Machines[i]
 		h += dockHead
@@ -92,6 +101,10 @@ func (s *Store) agentsDockView(c *ui.Context, k Ink, w, h float64) {
 	}
 	d := &s.adock
 	z := s.dockZ()
+	s.roomSettled()
+	if p, _ := s.sandboxes(); p != nil {
+		s.watchSandboxes() // the orders on their way, read while the dock stands (the devices stop did)
+	}
 	tucked := d.hidden || p6Narrow(w)
 	// Put away, its edge stays under it while it is out, so the pointer that brought it
 	// out keeps it out until it leaves both (the dock is new that frame: it has no hover yet).
@@ -101,12 +114,12 @@ func (s *Store) agentsDockView(c *ui.Context, k Ink, w, h float64) {
 	} else {
 		steadyGap(c)
 	}
-	if tucked && !d.open && !d.hot && !edgeHot {
+	if tucked && !d.open && !d.hot && !edgeHot && d.room == nil {
 		steadyGap(c)
 		steadyGap(c)
 		return
 	}
-	wide := d.open || d.hot || edgeHot
+	wide := d.open || d.hot || edgeHot || d.room != nil
 	W := dockSlim
 	if wide {
 		W = min(dockWide, w-2*dockInset)
@@ -114,17 +127,38 @@ func (s *Store) agentsDockView(c *ui.Context, k Ink, w, h float64) {
 	if d.open {
 		// A press beside the opened dock closes it, and only that.
 		ui.Box(c.Key("dock-scrim")).Absolute().Left(0).Top(0).Size(float32(w), float32(h)).ZIndex(z - 1).
-			Label("Close the dock").OnClick(func() { d.open, d.hot = false, false })
+			Label("Close the dock").OnClick(func() {
+			if d.room != nil {
+				s.closeRoom()
+				if d.room != nil {
+					return // what it sent is on its way
+				}
+			}
+			d.open, d.hot = false, false
+		})
 	} else {
 		steadyGap(c)
 	}
 	H := min(s.dockRows(), h-2*dockInset)
+	if d.room != nil {
+		// Its head, a row a place (one of them open with its fields), and a little room after.
+		places := 1
+		if s.teams.device != nil {
+			places += len(s.deviceFormOf().sources)
+		}
+		H = min(70+86*float64(places)+200, h-2*dockInset)
+	}
 	top := max(dockInset, (h-H)/2)
 	panel := ui.Box(c.Key("agents-dock")).Absolute().Left(dockInset).Top(float32(top)).Size(float32(W), float32(H)).
 		Background(k.GlassCard()).Radius(k.R(16)).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 8, 28, 0, k.shadow(k.Shadow)).
 		ZIndex(z).Clip().Label("Machines and workspaces")
 	panel.Children(func() {
 		ui.Column(c).Fill().Children(func() {
+			if d.room != nil {
+				ui.Scroll(c).FillWidth().Grow(1).Key("dock-room").Children(func() { s.dockRoomBody(c, k, float32(W)-24) })
+				steadyGap(c)
+				return
+			}
 			ui.Scroll(c).FillWidth().Grow(1).Key("dock-scroll").Children(func() {
 				ui.Column(c).FillWidth().Padding(6, 0).Children(func() { s.dockTable(c, k, wide) })
 			})
@@ -173,6 +207,7 @@ func (s *Store) dockTable(c *ui.Context, k Ink, wide bool) {
 			s.dockWorkspace(c, k, m, &m.Snapshot.Workspaces[j], wide)
 		}
 	}
+	s.dockOrders(c, k, wide)
 }
 
 // dockMachine is a machine's line: its light, and opened, its name and what it
@@ -217,6 +252,7 @@ func (s *Store) dockMachine(c *ui.Context, k Ink, m *Machine, wide, read bool) {
 			words = m.Says()
 		}
 		ui.Text(c, words).Font(Mono).FontSize(9.5).TextColor(k.Muted).SingleLine().Shrink(1).MinWidth(0)
+		s.dockMachineActs(c, k, m)
 	})
 }
 
@@ -363,15 +399,12 @@ func (s *Store) dockFootRow(c *ui.Context, k Ink, wide bool) {
 				ui.Text(c, word).Font(Mono).FontSize(11).TextColor(k.Ink).NoWrap()
 			})
 		}
-		create := s.startWorkspaceCreate
-		if g := s.p6.guest; g != nil && g.st != nil {
-			create = g.st.startWorkspaceCreate // on the machine the crew shows
-		}
+		// One way to make a room (dock_room.go): a folder here, a sandbox, or a device paired in.
 		if !wide {
-			btn("＋", "New workspace", create)
+			btn("＋", "New room", s.openRoom)
 			return
 		}
-		btn("＋ Workspace", "New workspace", create)
+		btn("＋ Room", "New room", s.openRoom)
 		ui.Box(c).Grow(1).Height(1)
 		if s.p6.narrow {
 			btn("Close", "Close the dock", func() { d.open, d.hot = false, false })
@@ -442,4 +475,92 @@ func fleetDot(c *ui.Context, k Ink, m *Machine, blank bool) {
 func fleetTag(c *ui.Context, k Ink, word string) {
 	ui.Text(c, Caps(word)).Font(Mono).FontSize(8.5).LetterSpacing(1).TextColor(k.InkSoft).NoWrap().Shrink(0).
 		Padding(2, 6, 3, 6).Radius(k.R(999)).InsetShadow(0, 0, 0, 1, k.Hair2)
+}
+
+// dockSandboxLine is the sandboxes' one line (SandboxPanelLine): a refusal, a slow end, what a Remove did.
+func dockSandboxLine(p *sandboxPanel) string {
+	switch {
+	case p.problem != "":
+		return p.problem
+	case p.slow != "":
+		return p.slow
+	}
+	return p.notice
+}
+
+// dockOrders is the devices on their way (sandbox orders not yet a machine),
+// each a row with its state and Remove or Dismiss, then the sandboxes' line.
+func (s *Store) dockOrders(c *ui.Context, k Ink, wide bool) {
+	p, _ := s.sandboxes()
+	if p == nil {
+		return
+	}
+	_, pending, _ := s.deviceExtras()
+	for _, o := range pending {
+		o := o
+		ui.Row(c.Key("dock-order-"+o.ID)).FillWidth().Height(dockRow).Padding(0, 12).Gap(10).AlignItems(ui.Center).
+			Label(shownOr(o.Name, "Cloud sandbox") + ", " + orderStateWords(o.State)).Children(func() {
+			ui.Box(c).Size(dockIcon, dockIcon).Radius(k.R(10)).Border(1.5, k.Rule).BorderStyle(ui.BorderDashed).
+				AlignItems(ui.Center).Justify(ui.Center).Shrink(0).Children(func() { k.CrGlyph(c, "remote-desktop", k.InkSoft, 16) })
+			if !wide {
+				return
+			}
+			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(1).Children(func() {
+				ui.Text(c, shownOr(o.Name, "Cloud sandbox")).Font(k.face()).FontSize(14).FontWeight(600).TextColor(k.InkSoft).SingleLine()
+				words := orderStateWords(o.State)
+				if e := shownSentence(o.Error); e != "" {
+					words += " · " + e
+				}
+				ui.Text(c, words).Font(Mono).FontSize(9.5).TextColor(k.Muted).SingleLine()
+			})
+			s.dockOrderAct(c, k, p, o)
+		})
+	}
+	if line := dockSandboxLine(p); line != "" && wide {
+		ui.Text(c, line).Font(Mono).FontSize(10).LineHeight(1.4).TextColor(k.InkSoft).Wrap().MaxLines(3).Padding(6, 14)
+	}
+}
+
+// dockOrderAct is an order's one button: Dismiss a failed one, else Remove (Removing…, Ending).
+func (s *Store) dockOrderAct(c *ui.Context, k Ink, p *sandboxPanel, o sandboxOrder) {
+	id := o.ID
+	if o.State == "failed" {
+		dockSmallButton(c, k, "Dismiss", "dock-dismiss-"+id, false, func() { p.dismissed = append(p.dismissed, id) })
+		return
+	}
+	label, removing := sandboxRemoveWords(p, o)
+	dockSmallButton(c, k, label, "dock-remove-"+id, p.busy != "" || removing || o.State == "ending", func() { s.endSandbox(p, id) })
+}
+
+// dockMachineActs is what a machine's line offers in the table: SHARE for a
+// sandbox or an open room of it, Remove for a sandbox this account ordered.
+func (s *Store) dockMachineActs(c *ui.Context, k Ink, m *Machine) {
+	own := p7RoomsOwn(s.p7Devices.rows, m.ID)
+	if (own != nil && own.State == "open") || (own == nil && m.sandboxDevice) {
+		id := m.ID
+		dockSmallButton(c, k, "Share", "dock-share-"+id, false, func() { s.p7RoomSheetOpen(id) })
+	}
+	p, _ := s.sandboxes()
+	if p == nil {
+		return
+	}
+	for _, o := range p.orders {
+		if o.DeviceID != nil && *o.DeviceID == m.ID {
+			s.dockOrderAct(c, k, p, o)
+			return
+		}
+	}
+}
+
+// dockSmallButton is a line's small mono button.
+func dockSmallButton(c *ui.Context, k Ink, label, key string, disabled bool, click func()) {
+	b := ui.Box(c).Height(22).Padding(0, 8).Radius(k.R(6)).Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).
+		AlignItems(ui.Center).Justify(ui.Center).Shrink(0).Key(key).Label(label).Children(func() {
+		ui.Text(c, label).Font(Mono).FontSize(10).TextColor(k.InkSoft).NoWrap()
+	})
+	if disabled {
+		b.Opacity(0.55).Disabled(true)
+		return
+	}
+	b.Cursor(ui.CursorPointer).OnClick(click)
 }

@@ -166,7 +166,36 @@ func (s *Store) p5PairsHere() bool {
 	return !remote && !s.OnConsole && s.account.status.Username != ""
 }
 
-func (s *Store) newDeviceView(c *ui.Context, k Ink, w, h float32) {
+// deviceForm is the New device choice as it stands this frame: the sources,
+// the one chosen, and what its fields, its primary and its close do. The
+// modal (newDeviceView, the console's) and the dock's room page draw it.
+type deviceForm struct {
+	d                       *newDeviceSheet
+	p                       *sandboxPanel
+	sources                 []newSource
+	selected                string
+	chosen                  *newSource
+	busy, isPair, pairsHere bool
+	surface                 string
+	closeIt, submit         func()
+}
+
+// problem is the line the sheet says in the waiting red: the panel's, else the pairing's.
+func (f deviceForm) problem() string {
+	if f.p.problem != "" {
+		return f.p.problem
+	}
+	return f.d.pairProblem
+}
+
+// pick chooses a source.
+func (f deviceForm) pick(id string) {
+	f.d.choice = id
+	f.d.pairProblem = ""
+	f.p.problem = ""
+}
+
+func (s *Store) deviceFormOf() deviceForm {
 	d := s.teams.device
 	p, _ := s.sandboxes()
 	if p == nil {
@@ -188,17 +217,17 @@ func (s *Store) newDeviceView(c *ui.Context, k Ink, w, h float32) {
 	}
 	_, watch := s.watchSource()
 	sources := deviceSources(deviceSourceOptions{Surface: surface, Username: username, Watch: watch && surface == "desktop"}, offer, p.offersProblem, loading)
-	var chosen *newSource
+	f := deviceForm{d: d, p: p, sources: sources, selected: selected, surface: surface}
 	for i := range sources {
 		if sources[i].ID == selected {
-			chosen = &sources[i]
+			f.chosen = &sources[i]
 		}
 	}
-	busy := p.busy != "" || d.minting
-	pairsHere := surface == "desktop" && username != ""
-	isPair := selected == "computer" || selected == "phone" || selected == "watch"
-	closeIt := func() {
-		if !busy {
+	f.busy = p.busy != "" || d.minting
+	f.pairsHere = surface == "desktop" && username != ""
+	f.isPair = selected == "computer" || selected == "phone" || selected == "watch"
+	f.closeIt = func() {
+		if !f.busy {
 			s.teams.device = nil
 			// A device paired here joins the account a moment later: the lists read again
 			// (pairRevision); a phone's claim nobody answered is dropped (the pane's unmount).
@@ -223,8 +252,8 @@ func (s *Store) newDeviceView(c *ui.Context, k Ink, w, h float32) {
 			d.pairing = &p5Pairing{kind: kind, code: code, expiresAt: expiresAt, seen: seen, after: "waiting"}
 		})
 	}
-	submit := func() {
-		if busy || (chosen != nil && chosen.Refusal != "") {
+	f.submit = func() {
+		if f.busy || (f.chosen != nil && f.chosen.Refusal != "") {
 			return
 		}
 		switch {
@@ -234,9 +263,9 @@ func (s *Store) newDeviceView(c *ui.Context, k Ink, w, h float32) {
 					s.teams.device = nil
 				}
 			})
-		case isPair && pairsHere:
+		case f.isPair && f.pairsHere:
 			mint(selected)
-		case isPair:
+		case f.isPair:
 			// Reached only signed out (or on the console): every pair code is the account's, so signing in comes first.
 			s.teams.device = nil
 			if surface == "desktop" {
@@ -244,43 +273,47 @@ func (s *Store) newDeviceView(c *ui.Context, k Ink, w, h float32) {
 			}
 		}
 	}
-	newDeviceDialog(c, k, w, h, closeIt, func(inner float32) {
-		if d.pairing != nil {
-			s.p5PairPaneView(c, k, d, d.pairing, inner, closeIt)
+	return f
+}
+
+// deviceFields is the chosen source's fields: a sandbox's first task, or the
+// account's password before a pair code; nil when it has none.
+func (s *Store) deviceFields(c *ui.Context, k Ink, f deviceForm) func() {
+	d := f.d
+	switch {
+	case f.selected == "cloud":
+		return func() {
+			task := mkt("SANDBOX_ORDER_WORDS.task")
+			// new-sheet.css · .cr-ws-input: 30 high, on the soft line.
+			if sheetInput(c, k, "sandbox-task", task, task, &d.task).Height(30).Border(1, k.Hair2).FillWidth().Submitted() {
+				f.submit()
+			}
+			if u := []rune(d.task); len(u) > firstTaskMax {
+				d.task = string(u[:firstTaskMax])
+			}
+		}
+	case f.isPair && f.pairsHere && d.needsPassword:
+		return func() {
+			if sheetInput(c, k, "pair-password", p5PairPassword, p5PairPassword, &d.password).Password().Height(30).Border(1, k.Hair2).FillWidth().Submitted() {
+				f.submit()
+			}
+		}
+	}
+	return nil
+}
+
+func (s *Store) newDeviceView(c *ui.Context, k Ink, w, h float32) {
+	f := s.deviceFormOf()
+	newDeviceDialog(c, k, w, h, f.closeIt, func(inner float32) {
+		if f.d.pairing != nil {
+			s.p5PairPaneView(c, k, f.d, f.d.pairing, inner, f.closeIt)
 			return
 		}
-		var fields func()
-		if selected == "cloud" {
-			fields = func() {
-				task := mkt("SANDBOX_ORDER_WORDS.task")
-				// new-sheet.css · .cr-ws-input: 30 high, on the soft line.
-				if sheetInput(c, k, "sandbox-task", task, task, &d.task).Height(30).Border(1, k.Hair2).FillWidth().Submitted() {
-					submit()
-				}
-				if u := []rune(d.task); len(u) > firstTaskMax {
-					d.task = string(u[:firstTaskMax])
-				}
-			}
-		} else if isPair && pairsHere && d.needsPassword {
-			fields = func() {
-				if sheetInput(c, k, "pair-password", p5PairPassword, p5PairPassword, &d.password).Password().Height(30).Border(1, k.Hair2).FillWidth().Submitted() {
-					submit()
-				}
-			}
-		}
-		problem := p.problem
-		if problem == "" {
-			problem = d.pairProblem
-		}
 		face := Sans
-		if surface == "console" {
+		if f.surface == "console" {
 			face = k.face()
 		}
-		newSheetView(c, k, inner, face, "New device", fields, sources, selected, problem, busy, func(id string) {
-			d.choice = id
-			d.pairProblem = ""
-			p.problem = ""
-		}, closeIt, submit)
+		newSheetView(c, k, inner, face, "New device", s.deviceFields(c, k, f), f.sources, f.selected, f.problem(), f.busy, f.pick, f.closeIt, f.submit)
 	})
 }
 
