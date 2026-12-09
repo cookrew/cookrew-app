@@ -57,7 +57,15 @@ type castView struct {
 	fingered   bool         // the last press was a finger's: its scrolls are its own
 	fingerDown bool         // a finger presses the page now
 	device     *useStatus   // a screen card's t:"status" (use_overlay.go)
-	frameAt    float64      // when the last frame was painted, ms
+	// A desktop-session-only card (the person signs in to it on the desktop) is
+	// view-only here until THIS device takes control. controlSeen is set once the
+	// Mac sends a t:"control" (so the card is protected); controlHeld is whether
+	// this device holds it now; controlHolder names who does, for showing it. The
+	// Mac enforces this too (card-control.ts) — this only keeps the phone honest.
+	controlSeen   bool
+	controlHeld   bool
+	controlHolder string
+	frameAt       float64 // when the last frame was painted, ms
 	kbd        p3Keyboard   // the phone's keyboard on the page (p3_keyboard.go)
 	copied     string       // what the page copied, for this Mac's clipboard (cast_edit.go)
 	// overlay draws over the frame where it stands in the page box (the agents'
@@ -282,6 +290,11 @@ func (v *castView) take(m map[string]any, img ui.ImageSource, iw, ih float32) {
 		v.device = parseUseStatus(m) // a screen card's state (use_overlay.go)
 	case "copy":
 		v.tookCopy(m) // the page's copy, for the clipboard (cast_edit.go)
+	case "control":
+		// A desktop-session-only card: who holds control, and whether it is us.
+		v.controlSeen = true
+		v.controlHeld, _ = m["youHold"].(bool)
+		v.controlHolder, _ = m["holder"].(string)
 	}
 	if m["t"] == "frame" && img != nil {
 		v.frameAt = nowMs()
@@ -307,7 +320,32 @@ func (v *castView) offer(first bool) {
 
 // canDrive is browser-stream.ts · streamCanDrive: a live frame of the viewport now.
 func (v *castView) canDrive() bool {
+	// A protected card (the Mac sent a t:"control") is view-only until this
+	// device holds control. The Mac enforces this regardless; this keeps the
+	// phone from sending input it would only have dropped.
+	if v.controlSeen && !v.controlHeld {
+		return false
+	}
 	return v.open && v.frame != nil && v.hasRev && !v.agentHeld && !v.moving && v.frameRev == v.revision
+}
+
+// viewOnly is whether a protected card is showing without this device's control
+// (the UI offers Take control; browser_layer.go). False for ordinary cards.
+func (v *castView) viewOnly() bool { return v.controlSeen && !v.controlHeld }
+
+// takeControl / stopControl ask the Mac to grant or end this device's control of
+// a desktop-session-only card (card-control.ts). The grant is keyed on this
+// device's proven paired identity there, not on anything sent here.
+func (v *castView) takeControl() {
+	if v.open {
+		v.line.Send(map[string]any{"t": "take-control"})
+	}
+}
+
+func (v *castView) stopControl() {
+	if v.open {
+		v.line.Send(map[string]any{"t": "stop-control"})
+	}
 }
 
 // send binds input to the viewport's revision, and a pointer's to the frame it
