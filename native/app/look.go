@@ -162,6 +162,8 @@ type Face struct {
 	// Toned is a face drawn in the worn theme's duotone: its coloured harness logo is not laid over it.
 	Toned bool
 	cuts  map[string]*ui.SVG
+	// layers are its cuts for each phase (m15LayersOf).
+	layers map[string]*m15FaceLayers
 }
 
 var (

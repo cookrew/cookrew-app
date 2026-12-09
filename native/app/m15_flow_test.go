@@ -308,3 +308,33 @@ func TestM15FaceCuts(t *testing.T) {
 		t.Fatal("the phases that move are working and waiting")
 	}
 }
+
+// A frame cuts no face (owner 12-10, Android: the page lagged the finger). A phone's bar
+// draws the live faces on every screen, and a finger panning asks a frame each refresh:
+// each phase of a face is cut and parsed once, and every frame after takes the same layers.
+func TestM15FaceLayersKept(t *testing.T) {
+	f := FaceOf("Kept", "claude", "working", false, "large")
+	for _, status := range []string{"working", "waiting", "idle"} {
+		l := m15LayersOf(f, status)
+		if l != m15LayersOf(f, status) {
+			t.Fatalf("%s: the face was cut again", status)
+		}
+		want := m15CutFace(f.Markup, status)
+		if l.base != want.base || l.glyph != want.glyph || l.ring != want.ring {
+			t.Fatalf("%s: the kept layers are not the face's cut", status)
+		}
+		if l.parsed == nil || l.parsed.SVG != m15SVGOf(f, l.base) || l.parsed.Markup != f.Markup {
+			t.Fatalf("%s: the base is not the face's parsed cut", status)
+		}
+		if (l.ring != "") != (l.ringSVG != nil) || (l.glyph != "") != (l.glyphSVG != nil) {
+			t.Fatalf("%s: a moving part is not parsed with the layers", status)
+		}
+	}
+	if m15LayersOf(f, "idle") != m15LayersOf(f, "done") {
+		t.Fatal("phases that do not move keep one whole drawing")
+	}
+	allocs := testing.AllocsPerRun(50, func() { m15LayersOf(f, "working") })
+	if allocs != 0 {
+		t.Fatalf("taking a kept face allocates %.0f times", allocs)
+	}
+}
