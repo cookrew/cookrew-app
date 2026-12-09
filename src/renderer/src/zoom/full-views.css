@@ -603,7 +603,8 @@
   .zv-fullview { padding-bottom: var(--cr-float-h, 6px); }
   .zv-fullview::after { inset: 66px 8px 8px; }
   .zv-fv-head { gap: 9px; padding: 2px 4px 8px; }
-  .zv-fv-ink { width: 34px; height: 34px; }
+  /* The face at 26 on a phone, as the native app's (owner 12-10); the head keeps its 50. */
+  .zv-fv-ink { width: 26px; height: 26px; margin: 4px 0; }
   .zv-fv-who b { font-size: 17px; }
   .zv-fv-who small { gap: 7px; font-size: 9.5px; }
   .zv-fv-used { width: 100%; margin-left: 0; }
