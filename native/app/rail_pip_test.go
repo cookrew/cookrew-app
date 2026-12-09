@@ -127,3 +127,27 @@ func TestTheRailDrawsItsPictures(t *testing.T) {
 		t.Fatalf("rail pictures after a frame: %+v", s.railPip.items)
 	}
 }
+
+// Owner 12-09: the design's top bar names the panel, and an artifact's ⤢ / pin / grip show only
+// while the pointer is on it.
+func TestThePanelsControlsShowOnHover(t *testing.T) {
+	s := railPipStore(t)
+	tt := ui.NewTester(s.View, 1180, 760)
+	tt.Frame()
+	if !tt.HasText("PINNED ARTIFACTS") {
+		t.Fatalf("no top bar: %q", tt.Texts())
+	}
+	if _, ok := tt.Find("Move Board"); ok {
+		t.Fatal("the grip shows without the pointer on the artifact")
+	}
+	r, ok := tt.Find("Open Board")
+	if !ok {
+		t.Fatalf("no Board cell: %q", tt.Texts())
+	}
+	tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	tt.Frame()
+	tt.Frame()
+	if _, ok := tt.Find("Move Board"); !ok {
+		t.Fatal("hovering the artifact did not show its grip")
+	}
+}

@@ -1,14 +1,13 @@
 package app
 
 import (
-	"fmt"
 	"math"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 )
 
-// THE PINNED ARTIFACTS PANEL, AS THE DESIGN DRAWS IT (owner 12-09: 「看起来没有那么
+// THE PINNED ARTIFACTS PANEL, AS THE DESIGN DRAWS IT (outputs/agents-pip-demo-real) (owner 12-09: 「看起来没有那么
 // 协调，别在原版基础上改了。重构吧」). A separate rendering for the Agents view's rail:
 // it does not reuse the old grid's control chrome (its expand/pin/grip cells and
 // edit hints, which crowded the design). A floating, rounded, a little
@@ -18,9 +17,10 @@ import (
 
 const (
 	railDesignMargin = 8.0
-	railDesignHeadH  = 26.0
-	railDesignFootH  = 26.0
-	railDesignGap    = 10.0
+	// The design's top bar (agents-pip-demo · .rh): its own strip, mono caps, a hairline under it.
+	railDesignHeadH = 30.0
+	// The hover controls' column at an artifact's left (the design's ⤢ / pin / grip).
+	railDesignCtlW = 26.0
 )
 
 // railDesignOverlay draws the design's panel OVER the Agents view (owner 12-09:
@@ -30,7 +30,7 @@ func (s *Store) railDesignOverlay(c *ui.Context, k Ink, w, h float64) {
 	if len(s.railCards()) == 0 || s.railPrefOf(s.railWorkspace()).Folded {
 		return
 	}
-	pw := 320.0
+	pw := 302.0 // the design's 25.6% of a 1180 view
 	if pref := s.railPrefOf(s.railWorkspace()).Width; pref > 0 {
 		pw = pref
 	}
@@ -38,155 +38,170 @@ func (s *Store) railDesignOverlay(c *ui.Context, k Ink, w, h float64) {
 		pw = w - 2*railDesignMargin
 	}
 	x := w - pw - railDesignMargin
-	ph := h - 2*railDesignMargin
-	s.railDesignPanel(c, k, x, railDesignMargin, pw, ph)
-	s.railDesignResize(c, k, x, railDesignMargin, ph, pw)
+	y := railDesignMargin + 14
+	ph := h - y - railDesignMargin
+	s.railDesignPanel(c, k, x, y, pw, ph)
+	s.railDesignResize(c, k, x, y, ph, pw)
 }
 
-// railDesignPanel draws the floating panel at x,y, pw×ph.
+// railDesignPanel draws the floating panel at x,y, pw×ph: every part placed, nothing
+// left to flow, so the top bar is never under the artifacts.
 func (s *Store) railDesignPanel(c *ui.Context, k Ink, x, y, pw, ph float64) {
 	cards := s.railCards()
 	if len(cards) == 0 {
 		return
 	}
-	ui.Box(c.Key("pinned-panel")).Absolute().Left(float32(x)).Top(float32(y)).Size(float32(pw), float32(ph)).
-		Background(withAlpha(k.Paper, 0.9)).Border(1, k.Hair2).Radius(k.R(12)).
-		Shadow(0, 12, 32, 0, k.shadow(k.Shadow)).ZIndex(50).Clip().Children(func() {
-		s.railDesignHead(c, k, float32(pw), len(cards))
+	W, H := float32(pw), float32(ph)
+	bodyH := H - railDesignHeadH
+	ui.Box(c.Key("pinned-panel")).Absolute().Left(float32(x)).Top(float32(y)).Size(W, H).
+		Background(withAlpha(k.Card, 0.86)).Border(1, k.Hair2).Radius(k.R(10)).
+		Shadow(0, 14, 40, 0, k.shadow(k.Shadow)).ZIndex(50).Clip().Children(func() {
 		front := railFrontID(cards, s.deep.arts.railFront)
-		s.railDesignCells(c, k, cards, front, float32(pw), float32(ph)-railDesignHeadH-railDesignFootH)
-		s.railDesignFoot(c, k, float32(pw), len(cards))
-		// The artifacts agents are operating, in this panel's bottom right.
-		s.railPipView(c, k, railBox{geo: deskRail, x: x, y: y + railDesignHeadH, w: pw, h: ph - railDesignHeadH - railDesignFootH}, float32(pw), float32(ph-railDesignHeadH-railDesignFootH))
+		s.railDesignCells(c, k, cards, front, W, bodyH)
+		At(s.railDesignHead(c, k, W), 0, 0)
+		// The artifacts agents are operating, in this panel's bottom right (rail_pip.go).
+		At(ui.Box(c).Size(W, bodyH).PassThrough().Children(func() {
+			s.railPipView(c, k, railBox{geo: deskRail, x: x, y: y + railDesignHeadH, w: pw, h: float64(bodyH)}, W, bodyH)
+		}), 0, railDesignHeadH)
 	})
 }
 
-func (s *Store) railDesignHead(c *ui.Context, k Ink, w float32, n int) {
-	ui.Row(c).Height(railDesignHeadH).Padding(0, 12, 0, 12).Gap(7).AlignItems(ui.Center).Children(func() {
-		pinGlyph(c, k, k.Seal, 12, true)
-		ui.Text(c, "PINNED ARTIFACTS").Font(Mono).FontSize(8.5).LetterSpacing(.9).TextColor(k.InkSoft).NoWrap()
-		ui.Text(c, fmt.Sprint(n)).Font(Mono).FontSize(8.5).TextColor(k.Dim).Grow(1).TextAlign(ui.End).NoWrap()
+// railDesignHead is the design's TOP BAR: PINNED ARTIFACTS in mono caps on its own
+// strip, a hairline under it; the fold sits quietly at its right.
+func (s *Store) railDesignHead(c *ui.Context, k Ink, w float32) ui.Element {
+	return ui.Row(c).Size(w, railDesignHeadH).Padding(0, 6, 0, 10).Gap(6).AlignItems(ui.Center).
+		Background(withAlpha(k.Card, 0.94)).BorderWidth(0, 0, 1, 0).BorderColor(k.Hair2).Children(func() {
+		ui.Text(c, "PINNED ARTIFACTS").Font(Mono).FontSize(8).FontWeight(700).LetterSpacing(.8).TextColor(k.Muted).NoWrap().Grow(1).Basis(0)
+		ui.Box(c).Size(18, 18).Radius(k.R(4)).Focusable().AlignItems(ui.Center).Justify(ui.Center).Label("Fold the pinned rail").
+			Tooltip("Fold it away").OnClick(func() { s.foldRail(true) }).Children(func() {
+			ui.Text(c, "»").Font(Mono).FontSize(11).TextColor(k.Dim).PassThrough()
+		})
 	})
-	ui.Box(c).Height(1).Background(k.Hair2)
 }
 
-// railDesignCells stacks the artifacts one under another, each a clean preview.
+// railDesignCells lays the artifacts one under another across the panel's whole
+// width, a hairline under each: one fills the panel (owner 12-09), more keep the
+// thumbnail's 300:220 or share the height.
 func (s *Store) railDesignCells(c *ui.Context, k Ink, cards []*Card, front string, w, h float32) {
-	cw := w - 20
-	// One pinned artifact fills the panel (owner 12-09); more share its height.
-	ch := cw * 220 / 300
-	if len(cards) == 1 {
-		ch = h - 10
-	} else if n := len(cards); n > 0 {
-		if fit := (h - float32(n-1)*railDesignGap - 8) / float32(n); ch > fit {
-			ch = fit
-		}
+	n := len(cards)
+	ch := w * 220 / 300
+	if n == 1 {
+		ch = h
+	} else if fit := h / float32(n); ch > fit {
+		ch = fit
 	}
 	if ch < 60 {
 		ch = 60
 	}
-	y := float32(4)
+	_, things, _ := s.itemDeck()
 	for i, card := range cards {
-		At(ui.Box(c).Size(cw, ch).Children(func() {
-			s.railDesignCell(c, k, card, card.ID == front, i, len(cards), cw, ch, ch)
-		}), 10, float64(y))
-		y += ch + railDesignGap
+		t, ok := things[card.ID]
+		if !ok {
+			t = thing{FleetAttachment: FleetAttachment{ID: card.ID, Kind: card.Kind, Title: card.Name}}
+		}
+		At(ui.Box(c.Key("pinned-cell-"+card.ID)).Size(w, ch).Children(func() {
+			s.railDesignCell(c, k, card, t, card.ID == front, i, n, w, ch)
+		}), 0, float64(railDesignHeadH+float32(i)*ch))
 	}
 }
 
-// railDesignCell is one artifact: its name and, under it, its page or note in miniature.
-func (s *Store) railDesignCell(c *ui.Context, k Ink, card *Card, front bool, index, n int, w, h, cellH float32) {
-	title, host := card.Name, ""
-	browser := card.Kind == "browser"
-	if browser {
-		tab := activeBrowserTab(*card)
-		if tab.Title != "" {
-			title = tab.Title
-		}
-		host = tab.URL
-	}
-	// No rounded corners inside the artifact (owner 12-09): the panel's own corners are the only ones.
-	body := ui.Box(c).Size(w, h).Background(k.Card).Border(1, k.Hair2).Clip().Focusable().
-		Label("Open " + title).OnClick(func() { s.openItem(card.ID) })
-	body.Shadow(0, 1, 2, 0, k.shadow(k.ShadowSm))
+// railDesignCell is one artifact: its LIVE picture filling the cell (the keyframe
+// taken while an agent operates it, the front page's cast, or its page's look),
+// square inside, and the three controls only while the pointer is on it.
+func (s *Store) railDesignCell(c *ui.Context, k Ink, card *Card, t thing, front bool, index, n int, w, h float32) {
+	title := t.Title
+	body := ui.Box(c).Size(w, h).Background(k.Paper).Clip().Focusable().Label("Open " + title).
+		OnClick(func() { s.openItem(card.ID) })
 	body.Children(func() {
-		// The head line: its kind, its name (one line), its host.
-		ui.Row(c).Height(20).Padding(0, 7, 0, 7).Gap(5).AlignItems(ui.Center).Children(func() {
-			kind := "note"
-			if browser {
-				kind = "browsers"
-			}
-			k.Glyph(c, kind, k.InkSoft, 9)
-			ui.Text(c, title).Font(Mono).FontSize(8.5).TextColor(k.InkSoft).SingleLine().Grow(1).Basis(0)
-			if host != "" {
-				ui.Text(c, shortHost(host)).Font(Mono).FontSize(7.5).TextColor(k.Dim).NoWrap()
-			}
-		})
-		// The design's three buttons, over the artifact while the pointer is on it.
-		if body.Hovered() {
-			ui.Row(c).Absolute().Left(4).Top(1).Gap(2).Children(func() {
-				open := ui.Box(c).Size(14, 14).Focusable().Label("Expand " + title).OnClick(func() { s.openItem(card.ID) })
-				open.Draw(func(pt *ui.Painter, r ui.Rect) {
-					pt.StrokePath(new(ui.Path).MoveTo(r.X+3, r.Y+r.H-3).LineTo(r.X+r.W-3, r.Y+3), 1.2, k.InkSoft)
-				})
-				s.pinButton(c, k, "rail-pin-"+card.ID, card.ID, title).Size(14, 14)
-				grip := ui.Box(c).Size(14, 14).Focusable().Label("Move " + title)
-				grip.Draw(func(pt *ui.Painter, r ui.Rect) {
-					for row := 0; row < 3; row++ {
-						for col := 0; col < 2; col++ {
-							pt.Fill(ui.Rect{X: r.X + 4 + float32(col)*3, Y: r.Y + 3 + float32(row)*3, W: 2, H: 2}, k.Dim, 0)
-						}
-					}
-				})
-				_, dy, held := grip.Dragged()
-				st := &s.railPip
-				switch {
-				case held && st.dragCard == "":
-					st.dragCard, st.dragFrom, st.dragDy = card.ID, index, 0
-				case held && st.dragCard == card.ID:
-					st.dragDy = dy
-				case !held && st.dragCard == card.ID:
-					s.railDesignDrop(st, n, cellH)
-				}
-			})
+		s.railDesignFill(c, k, card, t, front, w, h)
+		ui.Box(c).Absolute().Left(0).Bottom(0).Size(w, 1).Background(k.Hair2).PassThrough()
+		if body.Hovered() || s.railPip.dragCard == card.ID {
+			s.railDesignControls(c, k, card, title, index, n, h)
 		}
-		// Its face: the page in miniature, or the note's first words.
-		pw, ph := w-2, h-22
-		At(ui.Box(c).Size(pw, ph).Background(k.Paper).Clip().Children(func() {
-			if img := s.railPip.frames[card.ID]; img != nil {
-				ui.Image(c, img).Size(pw, ph).Fit(ui.Cover)
-				return
-			}
-			if browser && front {
-				v := s.castFor(card.ID, activeBrowserTab(*card).ID)
-				v.viewWith(c, k, title+"'s page", pw, ph, func() {})
-				return
-			}
-			if browser {
-				ui.Row(c).Height(12).Padding(0, 6, 0, 6).Background(k.Paper2).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, shortHost(host)).Font(Mono).FontSize(6.5).TextColor(k.Dim).SingleLine()
-				})
-				ui.Column(c).Padding(7, 7, 0, 7).Gap(4).Children(func() {
-					for i := 0; i < 4; i++ {
-						ui.Box(c).Size(float32(pw-14)*[]float32{.8, .58, .7, .44}[i], 3).Radius(k.R(1.5)).Background(k.Hair2)
-					}
-				})
-				return
-			}
-			lines := strings.Split(strings.TrimSpace(card.Content), "\n")
-			ui.Column(c).Padding(8, 8, 0, 8).Gap(3).Children(func() {
-				for i, line := range lines {
-					if i > 4 || strings.TrimSpace(line) == "" {
-						continue
-					}
-					ui.Text(c, line).Font(k.face()).FontSize(8).LineHeight(1.2).TextColor(k.InkSoft).SingleLine()
-				}
-			})
-		}), 1, 21)
 	})
 }
 
-// railDesignFoot is the slim foot: the fold, and the way to the rest of the artifacts.
+// railDesignFill is an artifact's picture at w×h: its keyframe, else the live front
+// page, else its page's look (a note's too) — never the raw text of a note.
+func (s *Store) railDesignFill(c *ui.Context, k Ink, card *Card, t thing, front bool, w, h float32) {
+	if img := s.railPip.frames[card.ID]; img != nil {
+		ui.Image(c, img).Size(w, h).Fit(ui.Cover)
+		return
+	}
+	if front && card.Kind == "browser" {
+		v := s.castFor(card.ID, activeBrowserTab(*card).ID)
+		v.viewWith(c, k, t.Title+"'s page", w, h, func() {})
+		return
+	}
+	railDesignFace(c, k, t, card, w, h)
+}
+
+// railDesignFace is the design's page look, filling the box: the host strip with
+// its tinted initial, the tinted band, two grey lines (p2BigThumb's, square).
+func railDesignFace(c *ui.Context, k Ink, t thing, card *Card, w, h float32) {
+	tint := k.tintFill(t.ID)
+	head, line := t.Title, ""
+	if card.Kind == "note" {
+		line = p2FirstNoteLine(card.Content)
+	} else if t.Host != nil && *t.Host != "" {
+		head = *t.Host
+	} else if u := activeBrowserTab(*card).URL; u != "" {
+		head = shortHost(u)
+	}
+	stripH := float32(math.Max(18, math.Min(26, float64(h)*0.12)))
+	ui.Column(c).Size(w, h).Background(k.Paper).Clip().Children(func() {
+		ui.Row(c).Height(stripH).Padding(0, 8, 0, 8).Gap(6).AlignItems(ui.Center).Background(k.Paper2).
+			BorderWidth(0, 0, 1, 0).BorderColor(k.Hair).Children(func() {
+			ui.Box(c).Size(13, 13).Radius(k.R(6.5)).Background(tint).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+				ui.Text(c, itemInitial(t.Title)).Font(Mono).FontSize(7).FontWeight(600).LineHeight(1).TextColor(k.onTint(t.ID))
+			})
+			ui.Text(c, head).Font(Mono).FontSize(9.5).LineHeight(1).TextColor(k.InkSoft).SingleLine().Grow(1).Basis(0)
+		})
+		ui.Column(c).Padding(h*0.08, w*0.06).Gap(h * 0.05).Children(func() {
+			ui.Box(c).Height(h * 0.16).FillWidth().Background(tint).Opacity(0.85)
+			if line != "" {
+				ui.Text(c, line).Font(Mono).FontSize(8.5).TextColor(k.InkSoft).SingleLine()
+			}
+			ui.Box(c).Height(4).FillWidth().Background(k.Hair2)
+			ui.Box(c).Height(4).WidthPercent(62).Background(k.Hair2)
+		})
+	})
+}
+
+// railDesignControls is the design's left column — ⤢, the pin, the grip — over the
+// artifact while the pointer is on it; the grip drags it to another slot.
+func (s *Store) railDesignControls(c *ui.Context, k Ink, card *Card, title string, index, n int, cellH float32) {
+	ui.Column(c).Absolute().Left(4).Top(6).Width(railDesignCtlW-6).Padding(4, 0).Gap(8).AlignItems(ui.Center).
+		Radius(k.R(6)).Background(withAlpha(k.Card, 0.92)).Border(1, k.Hair2).Children(func() {
+		open := ui.Box(c).Size(16, 16).Focusable().Label("Expand " + title).Tooltip("Open it full").OnClick(func() { s.openItem(card.ID) })
+		open.Draw(func(pt *ui.Painter, r ui.Rect) {
+			x0, y0, x1, y1 := r.X+4, r.Y+r.H-4, r.X+r.W-4, r.Y+4
+			pt.StrokePath(new(ui.Path).MoveTo(x0, y0).LineTo(x1, y1), 1.2, k.InkSoft)
+			pt.StrokePath(new(ui.Path).MoveTo(x1-4, y1).LineTo(x1, y1).LineTo(x1, y1+4), 1.2, k.InkSoft)
+			pt.StrokePath(new(ui.Path).MoveTo(x0, y0-4).LineTo(x0, y0).LineTo(x0+4, y0), 1.2, k.InkSoft)
+		})
+		s.pinButton(c, k, "rail-pin-"+card.ID, card.ID, title).Size(16, 16)
+		grip := ui.Box(c).Size(16, 16).Focusable().Label("Move " + title).Tooltip("Drag to reorder")
+		grip.Draw(func(pt *ui.Painter, r ui.Rect) {
+			for row := 0; row < 3; row++ {
+				for col := 0; col < 2; col++ {
+					pt.Fill(ui.Rect{X: r.X + 5 + float32(col)*4, Y: r.Y + 3 + float32(row)*4, W: 2, H: 2}, k.Muted, 0)
+				}
+			}
+		})
+		_, dy, held := grip.Dragged()
+		st := &s.railPip
+		switch {
+		case held && st.dragCard == "":
+			st.dragCard, st.dragFrom, st.dragDy = card.ID, index, 0
+		case held && st.dragCard == card.ID:
+			st.dragDy = dy
+		case !held && st.dragCard == card.ID:
+			s.railDesignDrop(st, n, cellH)
+		}
+	})
+}
+
 // railDesignDrop puts the dragged card where the pointer let go: cells are one
 // column, so the slot is its own plus the rows it moved, and the order it leaves
 // is kept for this workspace.
@@ -197,7 +212,7 @@ func (s *Store) railDesignDrop(st *railPipState, n int, cellH float32) {
 	if card == "" || len(cards) != n || n < 2 {
 		return
 	}
-	step := cellH + railDesignGap
+	step := cellH
 	to := from + int(math.Round(float64(st.dragDy/step)))
 	if to < 0 {
 		to = 0
@@ -224,10 +239,12 @@ func (s *Store) railDesignDrop(st *railPipState, n int, cellH float32) {
 func (s *Store) railDesignResize(c *ui.Context, k Ink, x, y, h, w float64) {
 	grip := ui.Box(c).Absolute().Left(float32(x-3)).Top(float32(y)).Size(6, float32(h)).Focusable().
 		Label("Resize the pinned rail").Tooltip("Drag to resize")
-	grip.Draw(func(pt *ui.Painter, r ui.Rect) {
-		pt.Fill(ui.Rect{X: r.X + 2, Y: r.Y + r.H/2 - 8, W: 2, H: 16}, k.Dim, 0)
-	})
 	dx, _, held := grip.Dragged()
+	if held || grip.Hovered() {
+		grip.Draw(func(pt *ui.Painter, r ui.Rect) {
+			pt.Fill(ui.Rect{X: r.X + 2, Y: r.Y + r.H/2 - 12, W: 2, H: 24}, k.Muted, 0)
+		})
+	}
 	st := &s.railPip
 	switch {
 	case held:
@@ -247,21 +264,6 @@ func (s *Store) railDesignResize(c *ui.Context, k Ink, x, y, h, w float64) {
 	case st.resizing:
 		st.resizing = false
 	}
-}
-
-func (s *Store) railDesignFoot(c *ui.Context, k Ink, w float32, n int) {
-	ui.Box(c).Height(1).Background(k.Hair2)
-	ui.Row(c).Height(railDesignFootH).Padding(0, 10, 0, 10).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Box(c).Size(18, 18).Radius(k.R(5)).Focusable().AlignItems(ui.Center).Justify(ui.Center).Label("Fold the pinned rail").
-			Tooltip("Fold it to the edge").OnClick(func() { s.foldRail(true) }).Children(func() {
-			ui.Text(c, "»").Font(Mono).FontSize(12).TextColor(k.InkSoft).PassThrough()
-		})
-		ui.Box(c).Grow(1).Basis(0)
-		label := fmt.Sprintf("+ %d more artifacts", max(0, n-1))
-		ui.Box(c).Focusable().Label(label).OnClick(func() { s.goStop(StopArtifacts) }).Children(func() {
-			ui.Text(c, label).Font(Mono).FontSize(8).TextColor(k.Dim).NoWrap()
-		})
-	})
 }
 
 // shortHost is a page's host, for the tiny head lines.

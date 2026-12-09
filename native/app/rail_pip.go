@@ -252,24 +252,16 @@ func (s *Store) railPipCard(c *ui.Context, k Ink, it *railPipItem, x, y, w, h, a
 	if !ok {
 		t = thing{FleetAttachment: FleetAttachment{ID: card.ID, Kind: card.Kind, Title: card.Name}}
 	}
-	// The rail's cell as it draws it (railCellView): host line, thumbnail, hairlines.
-	// The front browser keeps its live cast inside the picture, as it always had.
 	front := card.ID == railFrontID(s.railCards(), s.deep.arts.railFront)
-	d := railCellDraw{cell: railCell{card: card, w: float32(w), h: float32(h)}, t: t, geo: railGeo{ctl: 0}, solo: true, front: front, cols: 1, n: 1}
 	col := cursorInk(hueOf(it.agent))
-	// The design's picture floats too: rounded, slightly see-through, a soft shadow (owner 12-09).
-	At(ui.Box(c).Size(float32(w), float32(h)).Radius(k.R(10)).Background(withAlpha(k.Card, 0.92)).Border(1, k.Hair2).
-		Shadow(0, 12, 30, 0, k.shadow(k.Shadow)).Opacity(float32(a)).Clip().Children(func() {
-		// Its own picture, the keyframe captured while it is operated (owner 12-09); the rail's
-		// cell only when no frame has come yet.
-		if img := s.railPip.frames[it.card]; img != nil {
-			ui.Image(c, img).Size(float32(w), float32(h)).Fit(ui.Cover)
-		} else {
-			s.railCellView(c, k, d)
-		}
+	// The design's picture (agents-pip-demo · .pip): rounded 8, the artifact's own picture
+	// filling it — its keyframe, the front page live, or its page's look — never a note's text.
+	At(ui.Box(c).Size(float32(w), float32(h)).Radius(k.R(8)).Background(k.Card).Border(1, k.Hair2).
+		Shadow(0, 14, 40, 0, k.shadow(k.Shadow)).Opacity(float32(a)).Clip().Children(func() {
+		s.railDesignFill(c, k, card, t, front, float32(w), float32(h))
 		// The agent's ring, top right.
 		At(ui.Box(c).Size(16, 16).Radius(k.R(8)).Background(col).Border(1.5, k.Card).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			ui.Text(c, pipInitial(it.agent)).Font(Mono).FontSize(7).FontWeight(700).TextColor(k.Card)
+			ui.Text(c, pipInitial(s.cursorName(it.agent))).Font(Mono).FontSize(7).FontWeight(700).TextColor(k.Card)
 		}), w-20, 3)
 		// The command it is running (or the wait), bottom left.
 		label, bg := "WORKING", withAlpha(k.Seal, 0.9)
@@ -282,8 +274,12 @@ func (s *Store) railPipCard(c *ui.Context, k Ink, it *railPipItem, x, y, w, h, a
 		ui.Row(c).Absolute().Left(5).Bottom(4).Padding(2, 4).Radius(k.R(3)).Background(bg).Children(func() {
 			ui.Text(c, label).Font(Mono).FontSize(7).LetterSpacing(.4).TextColor(k.Card).NoWrap()
 		})
-		// The agent's cursor on the point it acted at: over the artifact's own thumbnail.
-		At(cursorArrow(c, col).Opacity(float32(math.Max(a, .25))), 4+it.x*(w-18), 20+it.y*(h-28))
+		// The agent's cursor on the point it acted at, its name beside it (the design's tag).
+		cx, cy := 6+it.x*(w-60), 22+it.y*(h-44)
+		At(cursorArrow(c, col).Opacity(float32(math.Max(a, .25))), cx, cy)
+		At(ui.Row(c).Padding(2, 4).Radius(k.R(3)).Background(col).Children(func() {
+			ui.Text(c, s.cursorName(it.agent)).Font(Mono).FontSize(7).FontWeight(700).TextColor(k.Card).NoWrap()
+		}), cx+11, cy+14)
 	}), x, y)
 }
 
