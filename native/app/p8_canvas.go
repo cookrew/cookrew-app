@@ -26,11 +26,20 @@ type dcPlace struct {
 func dcCanvasOf(count int, narrow bool, w, h float64) dcPlace {
 	fw, fh := zoom.MachineFrameOf(zoom.Box{W: zoom.DefaultScreenAspect, H: 1}, narrow)
 	row := zoom.MachinesAt(max(0, count-1), fw, fh, narrow)
-	rh := max(1, h-dcBarRoom)
+	// On a phone the machines start under the door's row (its 12, 32 high, 8 under): fitted to
+	// the whole canvas, the first sat under "+ New device" (owner 12-09, S24).
+	top := 0.0
+	if narrow {
+		top = dcDoorRoom
+	}
+	rh := max(1, h-dcBarRoom-top)
 	s := zoom.FitScale(row.Box, w, rh)
 	at := append([]zoom.Pos{{}}, row.At...)
-	return dcPlace{fw, fh, at[:max(1, min(len(at), count))], cam{s, w/2 - s*row.CX, rh/2 - s*row.Box.CY}}
+	return dcPlace{fw, fh, at[:max(1, min(len(at), count))], cam{s, w/2 - s*row.CX, top + rh/2 - s*row.Box.CY}}
 }
+
+// dcDoorRoom is the door's row on a phone: 12 above, 32 high, 8 under.
+const dcDoorRoom = 12 + 32 + 8
 
 // devicesCanvas draws the level in a w×h box; opening is the machine being
 // gone into ("" for none): it stays, the others step back and take no press.
@@ -40,6 +49,7 @@ func (a *ConsoleApp) devicesCanvas(c *ui.Context, k Ink, w, h float64, opening s
 	st.dv.newPass() // the faces it draws, listed once a pass (devices_hands.go)
 	ms := st.Machines
 	narrow := w < 760
+	st.p6.phoneCaption = narrow
 	// The orders on their way that are no machine yet, before the new device's tile (ConsoleDeviceCanvas.tsx · tiles).
 	st.watchSandboxes()
 	panel, _ := st.sandboxes()

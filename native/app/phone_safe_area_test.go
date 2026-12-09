@@ -68,3 +68,19 @@ func TestTheWorkspacesHeadingClearsTheTools(t *testing.T) {
 	}
 	t.Fatalf("no workspace count: %q", tt.Texts())
 }
+
+// THE DEVICES CANVAS STARTS UNDER ITS DOOR ON A PHONE (owner 12-09, S24: "+ New device" sat on
+// the first machine): fitted to the whole canvas, a phone's column of machines began at its top.
+func TestTheDevicesCanvasLeavesTheDoorsRow(t *testing.T) {
+	for _, count := range []int{1, 2, 3} {
+		place := dcCanvasOf(count, true, 384, 640)
+		p := place.at[0]
+		if top := place.K.Y(p.Y - place.fh/2); top < dcDoorRoom-0.5 {
+			t.Errorf("with %d tiles the first machine's top is %.1f, under the door's row (%d)", count, top, dcDoorRoom)
+		}
+	}
+	desk := dcCanvasOf(2, false, 1180, 700)
+	if top := desk.K.Y(desk.at[0].Y - desk.fh/2); top < 0 {
+		t.Errorf("a desk's first machine starts at %.1f", top)
+	}
+}
