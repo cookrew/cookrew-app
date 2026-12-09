@@ -240,13 +240,11 @@ export async function startFixtureMachine(options: FixtureMachineOptions): Promi
         s.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'set-cookie': 'demo_session=yes; Path=/' })
         s.end(`<!doctype html><title>Echo</title><meta name=viewport content="width=device-width,initial-scale=1">
 <body style="margin:0;background:#0a5;color:#fff;font:600 22px system-ui">
-<div style="padding:28px">
-<h1>Echo sign-in</h1>
-<input id=f placeholder="type here" autocomplete=off style="font-size:20px;padding:10px;width:250px">
-<button id=b type=button style="font-size:20px;padding:10px 18px;margin-top:14px">Log in</button>
-<div id=echo style="margin-top:22px;font:600 18px ui-monospace">(nothing yet)</div>
-<div id=val style="margin-top:8px;font:600 18px ui-monospace">value: </div>
-</div>
+<h1 style="margin:16px 20px 6px">Echo sign-in</h1>
+<input id=f autofocus placeholder="type here" autocomplete=off style="position:absolute;left:20px;top:110px;width:calc(100% - 40px);height:110px;font-size:24px;padding:12px;box-sizing:border-box">
+<button id=b type=button style="position:absolute;left:20px;top:238px;font-size:18px;padding:10px 18px">Log in</button>
+<div id=echo style="position:absolute;left:20px;top:300px;font:600 18px ui-monospace">(nothing yet)</div>
+<div id=val style="position:absolute;left:20px;top:340px;font:600 18px ui-monospace">value: </div>
 <script>
 let n=0; const E=document.getElementById('echo'), V=document.getElementById('val'), F=document.getElementById('f')
 function say(s){ n++; E.textContent = n+' · '+s; V.textContent='value: '+F.value }

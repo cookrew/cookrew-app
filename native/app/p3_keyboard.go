@@ -156,6 +156,15 @@ var castKeysForTest bool
 // SetCastKeysForTest turns the cast keyboard on for a fine pointer (a test run only).
 func SetCastKeysForTest(on bool) { castKeysForTest = on }
 
+// castTypeForTest is a value a test run types into the cast once this device holds
+// control — through the very path the keyboard uses ({t:"text"}), after a mapped
+// press focuses the page field. Empty on a real phone; see console_mobile.go ·
+// castTypeTestValue (COOKREW_CAST_TYPE, loopback only, never against cookrew.dev).
+var castTypeForTest string
+
+// SetCastTypeForTest sets what a test run types once it holds control ("" = nothing).
+func SetCastTypeForTest(s string) { castTypeForTest = s }
+
 // p3KeysOn says whether this cast's frame takes the phone's keyboard: a touch
 // screen (or a guarded test run's fine pointer), a frame up, a plain page (a
 // screen card's bar carries its own).

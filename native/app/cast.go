@@ -66,6 +66,9 @@ type castView struct {
 	controlHeld   bool
 	controlUntil  float64 // epoch ms the grant lapses (card-control.ts · until); 0 = none
 	controlHolder string
+	// testTyped is a test run's one-shot injection of castTypeForTest (a mapped press
+	// then {t:"text"}) after control is held; never set on a real phone.
+	testTyped bool
 	frameAt       float64    // when the last frame was painted, ms
 	kbd           p3Keyboard // the phone's keyboard on the page (p3_keyboard.go)
 	copied        string     // what the page copied, for this Mac's clipboard (cast_edit.go)
@@ -500,6 +503,16 @@ func (v *castView) pageView(c *ui.Context, k Ink, label string, w, h float32) {
 	// surface has no touchscreen contacts. The paired touch path is used
 	// by touchscreen surfaces, including tests with touch preferences.
 	macPointer := runtime.GOOS == "darwin" && c.Preferences().AnyPointer != ui.PointerCoarse
+	// A test run types into the page once it holds control: a mapped press on the
+	// field, then the keyboard's own text message — the very path p3Forward uses.
+	// Set only by a loopback test run (COOKREW_CAST_TYPE), never on a real phone.
+	if castTypeForTest != "" && !v.testTyped && v.canDrive() && pw > 0 && ph > 0 {
+		cx, cy := float64(pw)*0.5, float64(ph)*0.25
+		v.send(map[string]any{"t": "down", "x": cx, "y": cy}, true)
+		v.send(map[string]any{"t": "up", "x": cx, "y": cy}, true)
+		v.send(map[string]any{"t": "text", "text": castTypeForTest}, false)
+		v.testTyped = true
+	}
 	ui.Box(c).Size(w, h).Children(func() {
 		page := ui.Box(c).Size(w, h).Background(p6PhosBg).Clip().Focusable().Label(label).Children(func() {
 			if pic != nil {
