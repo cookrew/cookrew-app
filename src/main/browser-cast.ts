@@ -16,6 +16,7 @@ import { CastViewer, type OutboundFrame, type ViewerSink } from './cast-viewer'
 import { RELAY_MARKER } from './canvas-bridge'
 import { CAST_ACK_POST_MARKER } from './cast-viewer'
 import type { CastEncoderHost } from './cast-encoder'
+import type { CardControl } from './card-control'
 import {
   acceptKey,
   decodeFrame,
@@ -64,6 +65,8 @@ export interface BrowserCastDeps {
    * (browser-cast-ipc.ts) never does, so local Mac input is untouched.
    */
   desktopSessionOnly?: (cardId: string) => boolean
+  /** Who may drive a desktop-session-only card from a remote device (card-control.ts). */
+  control?: CardControl
 }
 
 const STREAM_RE = /^\/api\/browser\/([^/]+)\/stream$/
@@ -177,7 +180,7 @@ export function createBrowserCast(deps: BrowserCastDeps): BrowserCast {
     const relayed = req.headers[RELAY_MARKER] === '1'
     // The RTC bridge is marked as a relay too, but acknowledges over the channel.
     const ackPosts = relayed && req.headers[CAST_ACK_POST_MARKER] === '1'
-    const client = new ClientConn(socket, () => clients.delete(client), browserId, who, { relayed, ackPosts, ...(deps.desktopSessionOnly ? { desktopSessionOnly: deps.desktopSessionOnly } : {}) }, deps.encoder)
+    const client = new ClientConn(socket, () => clients.delete(client), browserId, who, { relayed, ackPosts, ...(deps.desktopSessionOnly ? { desktopSessionOnly: deps.desktopSessionOnly } : {}), ...(deps.control ? { control: deps.control } : {}) }, deps.encoder)
     clients.add(client)
     if (socket.destroyed) {
       client.close()
@@ -219,7 +222,7 @@ class ClientConn {
     onClosed: () => void,
     readonly browserId: string,
     who: ViewerWho | undefined,
-    transport: { relayed: boolean; ackPosts: boolean; desktopSessionOnly?: (cardId: string) => boolean },
+    transport: { relayed: boolean; ackPosts: boolean; desktopSessionOnly?: (cardId: string) => boolean; control?: CardControl },
     encoder?: CastEncoderHost
   ) {
     const sink: ViewerSink = {

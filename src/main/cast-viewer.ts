@@ -18,6 +18,7 @@ import { CAST_CODEC, VIDEO_ON_TYPE, isVideoKeyAsk, sanitizeCodecs, sanitizeVideo
 import type { CastEncoderHost } from './cast-encoder'
 import { VideoOut } from './cast-video-out'
 import type { ViewerWho } from '../shared/remote-access'
+import type { CardControl } from './card-control'
 import type { UseStatus } from '../shared/use-signal'
 import { jpegSize } from './jpeg-size'
 import { copyArmed } from './page-copy'
@@ -109,6 +110,13 @@ export interface CastViewerOptions {
    * input is untouched; absent for ordinary cards, which are unchanged.
    */
   readonly desktopSessionOnly?: (cardId: string) => boolean
+  /**
+   * Who may drive a desktop-session-only card (card-control.ts). A remote viewer
+   * of such a card is view-only until THIS device takes control; input flows only
+   * while it holds control, and stops on Stop, hand-back or expiry. Absent: no
+   * card is drivable remotely while protected (fail closed).
+   */
+  readonly control?: CardControl
 }
 
 /** A rounded percentile of what was measured; 0 for nothing. */
@@ -207,7 +215,20 @@ export class CastViewer {
    */
   private remoteInputDenied(): boolean {
     if (this.who.here) return false
-    return this.options.desktopSessionOnly?.(this.browserId) === true
+    if (this.options.desktopSessionOnly?.(this.browserId) !== true) return false
+    // Fail closed: denied unless this very device positively holds control now.
+    return !(this.options.control?.holds(this.browserId, this.who) ?? false)
+  }
+
+  /** Tell this viewer who holds control of the card and whether it is them. */
+  private sendControlState(): void {
+    const holder = this.options.control?.holder(this.browserId) ?? null
+    this.sink.sendControl({
+      t: 'control',
+      holder: holder?.name ?? null,
+      until: holder?.until ?? null,
+      youHold: this.options.control?.holds(this.browserId, this.who) ?? false
+    })
   }
 
   /**
@@ -318,6 +339,8 @@ export class CastViewer {
     this.pushViewportState(viewport)
     if (instance.status) this.statusListener(instance.status)
     if (this.wantsVideo) void this.startVideo()
+    // A protected card opens view-only; tell the viewer who (if anyone) controls it.
+    if (this.options.desktopSessionOnly?.(this.browserId) === true) this.sendControlState()
   }
 
   fail(message: string): void {
@@ -482,6 +505,17 @@ export class CastViewer {
     if (input.t === 'unwatch-fields') {
       this.unwatchFields?.()
       this.unwatchFields = null
+      return
+    }
+    // Take control / Stop of a desktop-session-only card. Keyed on THIS viewer's
+    // proven identity (never a device id in the message), and only for a card
+    // that is actually protected — for anything else it is a no-op.
+    if (input.t === 'take-control' || input.t === 'stop-control') {
+      if (this.options.desktopSessionOnly?.(this.browserId) === true) {
+        if (input.t === 'take-control') this.options.control?.take(this.browserId, this.who)
+        else this.options.control?.stop(this.browserId)
+        this.sendControlState()
+      }
       return
     }
     const revision = input.revision

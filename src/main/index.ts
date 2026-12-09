@@ -428,6 +428,7 @@ import { createJarKeyStore, syncJar, type JarApi, type JarRemote } from './signi
 import { createHandoffBook } from './browser-handoff'
 import { handoffSharesSignins } from '../shared/browser-handoff'
 import { createDesktopSessionCards } from './desktop-session-cards'
+import { createCardControl } from './card-control'
 import { createGuideBook } from './guide-book'
 import { cookiesForNative, cookiesFromNative, type NativeCookieDeps } from './native-card-cookies'
 import { type CardSigninDeps } from './card-signin'
@@ -3885,6 +3886,12 @@ const handoffBus = new EventEmitter()
  */
 const desktopSessionCards = createDesktopSessionCards({ file: path.join(app.getPath('userData'), 'desktop-session-cards.json') })
 const desktopSessionOnly = (cardId: string): boolean => desktopSessionCards.has(cardId)
+/**
+ * Who may drive a desktop-session-only card from a remote device (card-control.ts):
+ * a paired device Takes control for CONTROL_MS; Stop, hand-back or expiry end it,
+ * and then the card is view-only again. Keyed on the proven paired identity.
+ */
+const cardControl = createCardControl({})
 /**
  * GUIDES (guide-book.ts): a walk-through an agent raises into the person's HITL box —
  * one step at a time, the agent's cursor on the control (owner 12-08, the Kumomado
@@ -8852,7 +8859,9 @@ const browserCast = createBrowserCast({
   who: viewerWho,
   // A card the person is signing in to on the desktop is view-only to remote
   // viewers: their cast input is dropped until control is granted (fail closed).
-  desktopSessionOnly
+  desktopSessionOnly,
+  // The grant that lifts that block for one paired device, per card (card-control.ts).
+  control: cardControl
 })
 
 /**

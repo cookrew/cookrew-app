@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { CastViewer, type ViewerSink } from '../src/main/cast-viewer'
+import { CastViewer, UNNAMED_VIEWER, type ViewerSink } from '../src/main/cast-viewer'
 import type { BrowserInstance } from '../src/main/browser-instance'
-import { MAC_VIEWER, UNNAMED_VIEWER, type ViewerWho } from '../src/shared/remote-access'
+import { MAC_VIEWER, type ViewerWho } from '../src/shared/remote-access'
+import { createCardControl, type CardControl } from '../src/main/card-control'
 
 /**
  * DEFENSIVE BLOCK: a card the person is signing in to on the desktop
@@ -11,7 +12,7 @@ import { MAC_VIEWER, UNNAMED_VIEWER, type ViewerWho } from '../src/shared/remote
  * in-process viewer and ordinary cards are untouched. A release still lands so a
  * pointer can never stick.
  */
-function viewer(opts: { who?: ViewerWho; protectedCard?: boolean } = {}) {
+function viewer(opts: { who?: ViewerWho; protectedCard?: boolean; control?: CardControl } = {}) {
   const commands: { method: string; params: Record<string, unknown> }[] = []
   const frameListeners = new Set<(data: string, meta: Record<string, unknown>) => void>()
   const viewportState = { width: 390, height: 700, mobile: true, revision: 1, transitioning: false, agentHeld: false, owner: 'none' }
@@ -24,7 +25,7 @@ function viewer(opts: { who?: ViewerWho; protectedCard?: boolean } = {}) {
     dispatchInput: async (method: string, params: Record<string, unknown>) => void commands.push({ method, params })
   } as unknown as BrowserInstance
   const sink: ViewerSink = { sendControl: () => undefined, frameReady: () => true, sendFrame: () => undefined, onceReady: () => undefined, close: () => undefined }
-  const cast = new CastViewer(sink, () => undefined, 'b1', opts.who ?? UNNAMED_VIEWER, opts.protectedCard ? { desktopSessionOnly: (id) => id === 'b1' } : {})
+  const cast = new CastViewer(sink, () => undefined, 'b1', opts.who ?? UNNAMED_VIEWER, opts.protectedCard ? { desktopSessionOnly: (id) => id === 'b1', ...(opts.control ? { control: opts.control } : {}) } : {})
   cast.attach(instance)
   const frame = (): void => {
     for (const l of frameListeners) l('QUJD', { deviceWidth: 390, deviceHeight: 700, revision: viewportState.revision, pageScaleFactor: 1 })
@@ -63,5 +64,55 @@ describe('a desktop-session-only card is view-only to remote viewers', () => {
     frame()
     cast.handleMessage({ t: 'down', x: 10, y: 10, revision: 1, frameSeq: 1 })
     expect(commands.length).toBeGreaterThan(0)
+  })
+})
+
+describe('a granted device may drive a protected card; others, expiry and Stop fall back to view-only', () => {
+  const phone: ViewerWho = { key: 'device:phone', name: 'Owner iPhone', here: false }
+  const tablet: ViewerWho = { key: 'device:tablet', name: 'Owner iPad', here: false }
+
+  it('drives only after this device takes control, and the Mac records who holds it', () => {
+    const control = createCardControl({ ttlMs: 60_000 })
+    const { cast, commands, frame } = viewer({ who: phone, protectedCard: true, control })
+    frame()
+    // View-only until this device takes control.
+    cast.handleMessage({ t: 'down', x: 10, y: 10, revision: 1, frameSeq: 1 })
+    expect(commands).toEqual([])
+    cast.handleMessage({ t: 'take-control' })
+    expect(control.holder('b1')).toMatchObject({ device: 'device:phone', name: 'Owner iPhone' })
+    frame()
+    cast.handleMessage({ t: 'down', x: 10, y: 10, revision: 1, frameSeq: 2 })
+    expect(commands.length).toBeGreaterThan(0)
+  })
+
+  it('a different paired device still cannot drive while another holds control', () => {
+    const control = createCardControl({ ttlMs: 60_000 })
+    control.take('b1', tablet) // the iPad holds control
+    const { cast, commands, frame } = viewer({ who: phone, protectedCard: true, control })
+    frame()
+    cast.handleMessage({ t: 'down', x: 10, y: 10, revision: 1, frameSeq: 1 })
+    expect(commands).toEqual([]) // the phone is not the holder → view-only
+  })
+
+  it('Stop and expiry put the card back to view-only', () => {
+    let t = 1000
+    const control = createCardControl({ now: () => t, ttlMs: 60_000 })
+    const { cast, commands, frame } = viewer({ who: phone, protectedCard: true, control })
+    cast.handleMessage({ t: 'take-control' })
+    frame()
+    cast.handleMessage({ t: 'down', x: 10, y: 10, revision: 1, frameSeq: 1 })
+    expect(commands.length).toBeGreaterThan(0)
+    commands.length = 0
+    // Stop (or hand-back) ends control at once.
+    cast.handleMessage({ t: 'stop-control' })
+    frame()
+    cast.handleMessage({ t: 'down', x: 10, y: 10, revision: 1, frameSeq: 2 })
+    expect(commands).toEqual([])
+    // Take again, then let the lease expire: view-only once more.
+    cast.handleMessage({ t: 'take-control' })
+    t = 61_001
+    frame()
+    cast.handleMessage({ t: 'down', x: 10, y: 10, revision: 1, frameSeq: 3 })
+    expect(commands).toEqual([])
   })
 })
