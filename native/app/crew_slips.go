@@ -35,6 +35,8 @@ type crewSlips struct {
 	scroll ui.ScrollState
 	// restOpen: the resting and the offline are shown in full under the room's head.
 	restOpen bool
+	// pull is the page's pull past its top, which shows them.
+	pull ui.RefreshState
 	// read is the offline agents whose reply was read here: their dead terminal never reports it.
 	read map[string]bool
 	// more is the open slips shown in full (more); an open slip is card-sized until then (less).
@@ -316,7 +318,7 @@ var slipIn = ui.ElementTransition{Duration: 260 * time.Millisecond, Ease: ui.Cub
 // small faces beside it — a press shows them all — and under it the live agents' slips, a page
 // that scrolls.
 func (s *Store) stopAgentsSlips(c *ui.Context, k Ink, full *FleetWorkspace, w, h float64, narrow bool) {
-	live, _ := s.slipSplit(full)
+	live, ws := s.slipSplit(full)
 	s.roleFacesFrame()
 	side, top := 28.0, 22.0
 	if narrow {
@@ -325,13 +327,28 @@ func (s *Store) stopAgentsSlips(c *ui.Context, k Ink, full *FleetWorkspace, w, h
 	room := w - s.crewLeft - 2*side
 	width := min(room, 1040)
 	left := s.crewLeft + side + (room-width)/2
-	ui.Scroll(c.Key("agents-page")).Absolute().Left(0).Top(f32(s.crewTop)).Size(f32(w), f32(h-s.crewTop)).TrackScroll(&s.slips.scroll).Children(func() {
+	page := ui.Scroll(c.Key("agents-page")).Absolute().Left(0).Top(f32(s.crewTop)).Size(f32(w), f32(h-s.crewTop)).TrackScroll(&s.slips.scroll)
+	// Pulled past its top, the page shows the resting and the offline (owner 12-10).
+	if page.PullToRefresh(&s.slips.pull) {
+		s.slips.restOpen = true
+		s.slips.pull.Refreshing = false
+	}
+	page.Children(func() {
 		ui.Column(c).Width(f32(w)).Padding(f32(top), 0, 96, f32(left)).Gap(12).Children(func() {
 			// How many agents, how many at work, how many artifacts — the head's seal and the
 			// note/browser split come off (owner 12-10).
+			// The resting and the offline at the canvas's top right (owner 12-10: out of the search):
+			// a press, or a pull past the page's top, shows them all under it, pushing the slips down.
 			arts := full.Counts.Browsers + full.Counts.Notes
-			ui.Text(c, Caps(fmt.Sprintf("%d agents · %d active · %d artifacts", len(full.Agents), len(live), arts))).
-				Font(Mono).FontSize(10.5).LetterSpacing(1.2).TextColor(k.Muted).NoWrap()
+			ui.Row(c).Width(f32(width)).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, Caps(fmt.Sprintf("%d agents · %d active · %d artifacts", len(full.Agents), len(live), arts))).
+					Font(Mono).FontSize(10.5).LetterSpacing(1.2).TextColor(k.Muted).SingleLine().Shrink(1)
+				ui.Spacer(c)
+				s.slipRestRow(c, k, ws.Agents, narrow)
+			})
+			if s.slips.restOpen && len(ws.Agents) > 0 {
+				s.slipRestPanel(c, k, ws.Agents, f32(width))
+			}
 			if len(live) == 0 {
 				ui.Text(c, "No one is working, waiting on you, or holding a reply.").FontSize(13).TextColor(k.Muted)
 			}
@@ -346,8 +363,7 @@ func (s *Store) stopAgentsSlips(c *ui.Context, k Ink, full *FleetWorkspace, w, h
 	c.After(30 * time.Second)
 }
 
-// slipRestHere is the open workspace's resting and offline agents while its Agents page shows
-// slips: they wait in the bar's search (owner 12-10: what one searches for is mostly them).
+// slipRestHere is the open workspace's resting and offline agents while its Agents page shows slips.
 func (s *Store) slipRestHere() []FleetAgent {
 	if s.stop != StopAgents || !s.slipsOn() || s.full != "" {
 		return nil
@@ -391,32 +407,23 @@ func (s *Store) slipRestFaces(c *ui.Context, k Ink, rest []FleetAgent, d float32
 
 // slipRestRow is the resting and the offline beside the room's head: their first faces, small,
 // and how many; a press shows them all (slipRestPanel).
-func (s *Store) slipRestRow(c *ui.Context, k Ink, rest []FleetAgent) {
+func (s *Store) slipRestRow(c *ui.Context, k Ink, rest []FleetAgent, narrow bool) {
 	if len(rest) == 0 {
 		return
 	}
-	idle, off := 0, 0
-	for _, a := range rest {
-		if a.Phase == "offline" {
-			off++
-		} else {
-			idle++
-		}
-	}
-	word := fmt.Sprintf("%d resting", idle)
-	if off > 0 {
-		word += fmt.Sprintf(" · %d offline", off)
+	word, shown, most := slipRestWord(rest), slipRestWord(rest), 8
+	if narrow {
+		shown, most = fmt.Sprint(len(rest)), 3 // a phone's line has room for a few faces and how many
 	}
 	caret := "▾"
 	if s.slips.restOpen {
 		caret = "▴"
 	}
 	ui.Row(c.Key("slip-rest")).Gap(8).AlignItems(ui.Center).Padding(3, 10, 3, 4).Radius(k.R(999)).Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).
-		Shadow(0, 4, 14, 0, k.shadow(k.Shadow)).
 		Label(word + ", show them").OnClick(func() { s.slips.restOpen = !s.slips.restOpen }).Children(func() {
 		ui.Row(c).Gap(2).Children(func() {
 			for i, a := range rest {
-				if i >= 8 {
+				if i >= most {
 					break
 				}
 				d := float32(22)
@@ -429,15 +436,14 @@ func (s *Store) slipRestRow(c *ui.Context, k Ink, rest []FleetAgent) {
 				}
 			}
 		})
-		ui.Text(c, word+" "+caret).Font(Mono).FontSize(11).TextColor(k.InkSoft).NoWrap()
+		ui.Text(c, shown+" "+caret).Font(Mono).FontSize(11).TextColor(k.InkSoft).NoWrap()
 	})
 }
 
 // slipRestPanel is every resting and offline agent, small, a press on one opening its slip (a
 // second, its full view), as a face in the crew did.
 func (s *Store) slipRestPanel(c *ui.Context, k Ink, rest []FleetAgent, width float32) {
-	ui.Row(c).Width(width).Wrap().Gap(4).Padding(8).Radius(k.R(14)).Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).
-		Shadow(0, 10, 28, 0, k.shadow(k.Shadow)).Children(func() {
+	ui.Row(c).Width(width).Wrap().Gap(4).Padding(8).Radius(k.R(14)).Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Children(func() {
 		for _, a := range rest {
 			st := s.statusOf(a)
 			word, _ := s.shownWord(a.ID, st, StatusWord(st))
