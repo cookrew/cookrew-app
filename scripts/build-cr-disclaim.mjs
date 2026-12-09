@@ -28,7 +28,8 @@ if (fresh) {
 try {
   // The app's floor (Electron's LSMinimumSystemVersion), not the build Mac's:
   // a launcher an older dyld cannot load would kill every card with no fallback.
-  execFileSync('clang', ['-O2', '-Wall', '-mmacosx-version-min=11.0', '-o', binary, source], { stdio: 'inherit' })
+  // Both archs: the Intel bundle ships the same launcher.
+  execFileSync('clang', ['-O2', '-Wall', '-arch', 'arm64', '-arch', 'x86_64', '-mmacosx-version-min=11.0', '-o', binary, source], { stdio: 'inherit' })
   console.log(`cr-disclaim: built ${binary}`)
 } catch (error) {
   console.log(`cr-disclaim: NOT built (${error instanceof Error ? error.message : String(error)}) — install the Command Line Tools (xcode-select --install)`)

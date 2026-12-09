@@ -49,6 +49,13 @@ describe('picking an asset for a platform', () => {
     url: 'https://github.com/cookrew/cookrew-app/releases/tag/v0.1.2',
     assets: RELEASE_JSON.assets.slice(0, 3).map((a) => ({ name: a.name, url: a.browser_download_url, bytes: a.size }))
   }
+  it('a Mac gets the Apple silicon dmg even when the Intel one comes first', () => {
+    const both: Release = { ...release, assets: [{ name: 'Cookrew-0.1.2.dmg', url: 'https://x/intel', bytes: 1 }, ...release.assets] }
+    expect(pickAsset(both, 'mac')?.name).toBe('Cookrew-0.1.2-arm64.dmg')
+    const intelOnly: Release = { ...release, assets: [{ name: 'Cookrew-0.1.2.dmg', url: 'https://x/intel', bytes: 1 }] }
+    expect(pickAsset(intelOnly, 'mac')?.name).toBe('Cookrew-0.1.2.dmg')
+  })
+
   it('mac gets the dmg, windows the exe, anything else the release page', () => {
     expect(pickAsset(release, 'mac')?.name).toBe('Cookrew-0.1.2-arm64.dmg')
     expect(pickAsset(release, 'windows')?.name).toBe('Cookrew-0.1.2-windows-preview-x64.exe')

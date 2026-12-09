@@ -23,7 +23,7 @@ describe('tagProblem', () => {
 })
 
 describe('missingAssets', () => {
-  const all = ['latest-mac.yml', 'latest.yml', 'Cookrew-0.5.0-arm64-mac.zip', 'Cookrew-0.5.0-arm64.dmg', 'Cookrew-0.5.0-windows-preview-x64.exe']
+  const all = ['latest-mac.yml', 'latest.yml', 'Cookrew-0.5.0-arm64-mac.zip', 'Cookrew-0.5.0-arm64.dmg', 'Cookrew-0.5.0-mac.zip', 'Cookrew-0.5.0.dmg', 'Cookrew-0.5.0-windows-preview-x64.exe']
 
   it('passes a release holding what the updater reads and what people download', () => {
     expect(missingAssets(all, '0.5.0')).toEqual([])
@@ -35,6 +35,7 @@ describe('missingAssets', () => {
 
   it('assets of another version do not count', () => {
     expect(missingAssets(all, '0.6.0')).toContain('Cookrew-0.6.0-arm64-mac.zip')
+    expect(missingAssets(all, '0.6.0')).toContain('Cookrew-0.6.0.dmg')
   })
 
   // The Linux MyGo build (dist-linux-mygo.mjs): required when the workflow that builds it asks.

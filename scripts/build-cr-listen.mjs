@@ -29,7 +29,8 @@ if (fresh) {
 try {
   execFileSync(
     'clang',
-    ['-fobjc-arc', '-O2', '-o', binary, source, '-framework', 'Foundation', '-framework', 'Speech', '-framework', 'AVFoundation'],
+    // Both archs (the Intel bundle ships it too) and the app's floor, not the build Mac's.
+    ['-fobjc-arc', '-O2', '-arch', 'arm64', '-arch', 'x86_64', '-mmacosx-version-min=12.0', '-o', binary, source, '-framework', 'Foundation', '-framework', 'Speech', '-framework', 'AVFoundation'],
     { stdio: 'inherit' }
   )
   console.log(`cr-listen: built ${binary}`)

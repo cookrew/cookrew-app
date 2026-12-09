@@ -111,9 +111,20 @@ mac:
     # Exact-ID Accessibility window placement for a phone-shaped display.
     - from: resources/cr-phone-window/cr-phone-window
       to: cr-phone-window
+  # Apple silicon and Intel, one bundle each: Cookrew-<v>-arm64.dmg / -arm64-mac.zip
+  # and Cookrew-<v>.dmg / -mac.zip (electron-builder leaves x64 unmarked; the
+  # updater's feed reads that as x64, native/core/update/feed.go · Archive).
   target:
-    - dmg
-    - zip
+    - target: dmg
+      arch: [arm64, x64]
+    - target: zip
+      arch: [arm64, x64]
+  # The oldest macOS every binary in the bundle loads on: the daemon's Node 24
+  # (scripts/node-runtime.cjs) is built for 13.5. The MyGo app and the helpers are
+  # built for this floor or older (mygo-graft.cjs · MACOS_FLOOR, build-cr-*.mjs), and
+  # check-mygo-bundle.mjs fails a bundle whose binary asks for a newer one: 0.8.23's
+  # app was linked for the runner's macOS 26, and older Macs refused to open it.
+  minimumSystemVersion: '13.5'
   # Gatekeeper opens a download only if it is signed with a Developer ID under
   # the hardened runtime and notarized. Each entitlement is justified in its
   # plist; the helpers and cr-listen get the inherit file.

@@ -96,10 +96,51 @@ if (process.env.COOKREW_DAEMON_RUNTIME === 'electron') {
   } catch (error) {
     fail('cookrewd loads the bundle\'s node-pty', error)
   }
+  // npm ships node-pty's prebuilt spawn-helper without its execute bit; the Intel
+  // bundle runs the prebuild, and every pty would fail (mygo-graft.cjs · pruneApp).
+  const pty = path.join(root, 'node_modules', 'node-pty')
+  const helpers = ['build/Release', ...(existsSync(path.join(pty, 'prebuilds')) ? readdirSync(path.join(pty, 'prebuilds')).map((d) => `prebuilds/${d}`) : [])]
+    .map((d) => path.join(pty, d, 'spawn-helper'))
+    .filter((f) => existsSync(f))
+  const stuck = helpers.filter((f) => (statSync(f).mode & 0o111) === 0)
+  if (stuck.length) fail('node-pty\'s spawn-helper is executable', stuck.map((f) => path.relative(pty, f)).join(', '))
+  else pass(`node-pty's spawn-helper is executable (${helpers.length})`)
+}
+
+// Every binary loads on the oldest macOS the bundle claims, in the bundle's own arch:
+// 0.8.23's app was linked for the runner's macOS 26 and older Macs refused to open it,
+// and an Intel bundle with an arm64-only helper would lose that helper there.
+const version = (v) => v.split('.').map(Number).reduce((n, part, i) => n + (part || 0) * 100 ** (2 - i), 0)
+const floor = execFileSync('/usr/bin/plutil', ['-extract', 'LSMinimumSystemVersion', 'raw', plistFile], { encoding: 'utf8' }).trim()
+const appArchs = existsSync(exe) ? execFileSync('/usr/bin/lipo', ['-archs', exe], { encoding: 'utf8' }).trim().split(/\s+/) : []
+const resources = path.join(contents, 'Resources')
+const binaries = [
+  ...readdirSync(path.join(contents, 'MacOS')).map((f) => path.join(contents, 'MacOS', f)),
+  ...readdirSync(resources).filter((f) => /^cr-|\.dylib$/.test(f)).map((f) => path.join(resources, f))
+].filter((f) => statSync(f).isFile())
+for (const file of binaries) {
+  const name = path.relative(contents, file)
+  let load
+  try {
+    load = execFileSync('/usr/bin/otool', ['-arch', 'all', '-l', file], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+  } catch {
+    continue // not Mach-O
+  }
+  // LC_BUILD_VERSION's minos, or an old LC_VERSION_MIN_MACOSX's version (not a tool's).
+  const minos = load.split(/^Load command/m).flatMap((cmd) => {
+    const m = /cmd LC_BUILD_VERSION[\s\S]*?^\s*minos (\S+)/m.exec(cmd) ?? /cmd LC_VERSION_MIN_MACOSX[\s\S]*?^\s*version (\S+)/m.exec(cmd)
+    return m ? [m[1]] : []
+  })
+  const newest = minos.sort((a, b) => version(b) - version(a))[0]
+  if (newest && version(newest) > version(floor)) fail(`${name} loads on macOS ${floor}`, `it is built for macOS ${newest}`)
+  else pass(`${name} loads on macOS ${floor} (built for ${newest ?? 'any'})`)
+  const archs = execFileSync('/usr/bin/lipo', ['-archs', file], { encoding: 'utf8' }).trim().split(/\s+/)
+  const missing = appArchs.filter((a) => !archs.includes(a))
+  if (missing.length) fail(`${name} runs on ${appArchs.join(', ')}`, `it holds ${archs.join(', ')}`)
 }
 
 try {
-  const principal = execFileSync('/usr/bin/plutil', ['-extract', 'NSPrincipalClass', 'raw', plistFile], { encoding: 'utf8' }).trim()
+  const principal =execFileSync('/usr/bin/plutil', ['-extract', 'NSPrincipalClass', 'raw', plistFile], { encoding: 'utf8' }).trim()
   if (principal !== 'NSApplication') fail(`NSPrincipalClass is NSApplication (is ${principal})`)
   else pass('NSPrincipalClass is NSApplication')
 } catch (error) {
