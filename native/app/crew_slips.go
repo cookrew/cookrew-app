@@ -37,6 +37,10 @@ type crewSlips struct {
 	restOpen bool
 	// read is the offline agents whose reply was read here: their dead terminal never reports it.
 	read map[string]bool
+	// more is the open slips shown in full (more); an open slip is card-sized until then (less).
+	more map[string]bool
+	// jump is the slip to bring into sight on the next frame (a press in the HITL box).
+	jump string
 	// asks is who asked each agent lately (cable:signal ask; to → marks, newest last).
 	asks map[string][]askMark
 	// heard is the prompts each agent was sent since its reply was last read, as they came.
@@ -207,6 +211,19 @@ func (s *Store) slipFacePress(id string) {
 	}
 	s.slipClose()
 	s.slips.open = id
+}
+
+// slipJump goes to an agent's slip on the Agents page, opens it and brings it into sight.
+func (s *Store) slipJump(id string) {
+	if s.stop != StopAgents || s.full != "" {
+		s.openFull("")
+		s.goStop(StopAgents)
+	}
+	if s.slips.open != id {
+		s.slipClose()
+		s.slips.open = id
+	}
+	s.slips.jump = id
 }
 
 // slipClose closes the open slip; a done agent's is then read, and goes back to the crew.
@@ -473,6 +490,10 @@ func (s *Store) slip(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent, wid
 	} else {
 		row = row.AlignItems(ui.Center)
 	}
+	if s.slips.jump == a.ID {
+		row.ScrollIntoView()
+		s.slips.jump = ""
+	}
 	row.Children(func() {
 		// The face, round in the slip's round end; its press opens, its second the full view.
 		ui.Box(c).Size(end, end).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
@@ -723,7 +744,13 @@ func (s *Store) slipSenderMark(c *ui.Context, k Ink, from *FleetAgent, d float32
 func (s *Store) slipOpenBody(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent, status string, turn TurnView, room float32, narrow bool) {
 	bubbleW := room * 0.82
 	prompts, said := s.slipRound(a, status, turn)
+	more := s.slips.more[a.ID]
 	ui.Column(c).Gap(8).Padding(6, 0, 4, 0).Children(func() {
+		// Card-sized until "more" (owner 12-10): the latest prompt, the earlier ones counted.
+		if n := len(prompts); !more && n > 1 {
+			ui.Text(c, fmt.Sprintf("+%d earlier", n-1)).Font(Mono).FontSize(10.5).TextColor(k.Muted).AlignSelf(ui.End)
+			prompts = prompts[n-1:]
+		}
 		for _, p := range prompts {
 			s.slipAsked(c, k, agentIn(ws, p.from), p.text, bubbleW, false)
 		}
@@ -748,7 +775,11 @@ func (s *Store) slipOpenBody(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAg
 			}
 		default:
 			if said != "" {
-				body = func() { ui.Text(c, said).FontSize(13.5).TextColor(k.Ink).Wrap().MaxLines(24) }
+				lines := 4
+				if more {
+					lines = 40
+				}
+				body = func() { ui.Text(c, said).FontSize(13.5).TextColor(k.Ink).Wrap().MaxLines(lines) }
 			}
 		}
 		if body != nil {
@@ -778,8 +809,22 @@ func (s *Store) slipOpenBody(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAg
 	ui.Box(c).Size(f32(wide), 30).Margin(8, 0, 4, 0).Children(func() {
 		s.replyBox(c, k, a, func(v float64) float32 { return float32(v) }, wide, 0, 0)
 	})
-	ui.Box(c).Padding(2, 0).Label("full view").OnClick(func() { s.openFull(a.ID) }).Children(func() {
-		ui.Text(c, Caps("full view ↗")).Font(Mono).FontSize(9).LetterSpacing(0.54).TextColor(k.Muted).NoWrap()
+	ui.Row(c).Gap(16).Children(func() {
+		word := "more"
+		if s.slips.more[a.ID] {
+			word = "less"
+		}
+		ui.Box(c).Padding(2, 0).Label(word).OnClick(func() {
+			if s.slips.more == nil {
+				s.slips.more = map[string]bool{}
+			}
+			s.slips.more[a.ID] = !s.slips.more[a.ID]
+		}).Children(func() {
+			ui.Text(c, Caps(word)).Font(Mono).FontSize(9).LetterSpacing(0.54).TextColor(k.SealText).NoWrap()
+		})
+		ui.Box(c).Padding(2, 0).Label("full view").OnClick(func() { s.openFull(a.ID) }).Children(func() {
+			ui.Text(c, Caps("full view ↗")).Font(Mono).FontSize(9).LetterSpacing(0.54).TextColor(k.Muted).NoWrap()
+		})
 	})
 }
 

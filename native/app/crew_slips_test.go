@@ -288,3 +288,24 @@ func TestOfflineReadCloses(t *testing.T) {
 		t.Fatal("read here, the slip should go")
 	}
 }
+
+// The HITL box's agent jumps to its slip, opened, in place of the floating card; an opened slip is
+// card-sized until "more" (owner 12-10).
+func TestBarAgentJumpsToItsSlip(t *testing.T) {
+	s, tt, cancel := slipsStore(t)
+	defer cancel()
+	live, _ := liveAndResting(t, s)
+	s.m17BarOpen("agent", live.ID, false, rect{}, false)
+	settle(tt)
+	if s.slips.open != live.ID || s.m17.bar != nil {
+		t.Fatalf("open %q, bar card %v", s.slips.open, s.m17.bar)
+	}
+	if !tt.HasText("MORE") {
+		t.Fatalf("the open slip has no more: %q", tt.Texts())
+	}
+	must(t, tt.Click("more"))
+	settle(tt)
+	if !s.slips.more[live.ID] || !tt.HasText("LESS") {
+		t.Fatal("more did not show the slip in full")
+	}
+}
