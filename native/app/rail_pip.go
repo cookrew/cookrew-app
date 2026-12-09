@@ -90,11 +90,15 @@ func (s *Store) railPipUpdate(now time.Time) {
 		if !it.landAt.IsZero() {
 			continue
 		}
+		// A turn's phase flaps between turns (thinking → idle → thinking), and leaving on that
+		// blip made the picture flicker in and out (owner 12-09, the screen recording). It goes
+		// when the owner is waited on, or when its card has been quiet long enough — never on a
+		// momentary rest.
 		needs := false
 		if a, ok := s.Activity[it.agent]; ok && a.Phase == "waiting" {
 			needs = true
 		}
-		if needs || !s.railPipRunning(it.agent) || now.Sub(it.acted) > railPipQuiet {
+		if needs || now.Sub(it.acted) > railPipQuiet {
 			it.needs, it.landAt = needs, now
 		}
 	}

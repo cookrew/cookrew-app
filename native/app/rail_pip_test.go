@@ -47,12 +47,18 @@ func TestAPictureLeavesWhenItsAgentRestsOrWaits(t *testing.T) {
 	now := time.Now()
 	railPipAct(s, "quinn", "b1", now)
 	s.railPipUpdate(now.Add(time.Second))
+	// An idle blip between turns is not a reason to leave (it made the picture flicker).
 	s.Activity["quinn"] = Activity{Phase: "idle"}
 	s.railPipUpdate(now.Add(2 * time.Second))
-	if s.railPip.items[0].landAt.IsZero() {
-		t.Fatal("an idle agent's picture stayed")
+	if !s.railPip.items[0].landAt.IsZero() {
+		t.Fatal("an idle blip sent the picture away")
 	}
-	s.railPipUpdate(now.Add(2*time.Second + railPipLandFor + time.Millisecond))
+	// Quiet for the whole window: it goes.
+	s.railPipUpdate(now.Add(railPipQuiet + time.Second))
+	if s.railPip.items[0].landAt.IsZero() {
+		t.Fatal("a quiet picture stayed")
+	}
+	s.railPipUpdate(now.Add(railPipQuiet + time.Second + railPipLandFor + time.Millisecond))
 	if len(s.railPip.items) != 0 {
 		t.Fatalf("the flown picture stayed: %+v", s.railPip.items)
 	}
