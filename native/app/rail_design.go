@@ -121,30 +121,47 @@ func (s *Store) railDesignCell(c *ui.Context, k Ink, card *Card, front bool, ind
 			if host != "" {
 				ui.Text(c, shortHost(host)).Font(Mono).FontSize(7.5).TextColor(k.Dim).NoWrap()
 			}
-			s.pinButton(c, k, "rail-pin-"+card.ID, card.ID, title).Size(16, 16)
-			// Its grip: a press and a drag moves it among the artifacts (the order is kept).
-			grip := ui.Box(c).Size(14, 16).Focusable().Label("Move " + title)
-			grip.Draw(func(pt *ui.Painter, r ui.Rect) {
-				for row := 0; row < 3; row++ {
-					for col := 0; col < 2; col++ {
-						pt.Fill(ui.Rect{X: r.X + 4 + float32(col)*4, Y: r.Y + 4 + float32(row)*4, W: 2, H: 2}, k.Dim, 0)
+		})
+		// The design's three buttons, over the artifact while the pointer is on it.
+		if body.Hovered() {
+			ui.Row(c).Absolute().Left(4).Top(1).Gap(2).Children(func() {
+				open := ui.Box(c).Size(14, 14).Focusable().Label("Expand " + title).OnClick(func() { s.openItem(card.ID) })
+				open.Draw(func(pt *ui.Painter, r ui.Rect) {
+					pt.StrokePath(new(ui.Path).MoveTo(r.X+3, r.Y+r.H-3).LineTo(r.X+r.W-3, r.Y+3), 1.2, k.InkSoft)
+				})
+				s.pinButton(c, k, "rail-pin-"+card.ID, card.ID, title).Size(14, 14)
+				grip := ui.Box(c).Size(14, 14).Focusable().Label("Move " + title)
+				grip.Draw(func(pt *ui.Painter, r ui.Rect) {
+					for row := 0; row < 3; row++ {
+						for col := 0; col < 2; col++ {
+							pt.Fill(ui.Rect{X: r.X + 4 + float32(col)*3, Y: r.Y + 3 + float32(row)*3, W: 2, H: 2}, k.Dim, 0)
+						}
 					}
+				})
+				_, dy, held := grip.Dragged()
+				st := &s.railPip
+				switch {
+				case held && st.dragCard == "":
+					st.dragCard, st.dragFrom, st.dragDy = card.ID, index, 0
+				case held && st.dragCard == card.ID:
+					st.dragDy = dy
+				case !held && st.dragCard == card.ID:
+					s.railDesignDrop(st, n, cellH)
 				}
 			})
-			_, dy, held := grip.Dragged()
-			st := &s.railPip
-			switch {
-			case held && st.dragCard == "":
-				st.dragCard, st.dragFrom, st.dragDy = card.ID, index, 0
-			case held && st.dragCard == card.ID:
-				st.dragDy = dy
-			case !held && st.dragCard == card.ID:
-				s.railDesignDrop(st, n, cellH)
-			}
-		})
+		}
 		// Its face: the page in miniature, or the note's first words.
 		pw, ph := w-2, h-22
 		At(ui.Box(c).Size(pw, ph).Background(k.Paper).Clip().Children(func() {
+			if img := s.railPip.frames[card.ID]; img != nil {
+				ui.Image(c, img).Size(pw, ph).Fit(ui.Cover)
+				return
+			}
+			if browser && front {
+				v := s.castFor(card.ID, activeBrowserTab(*card).ID)
+				v.viewWith(c, k, title+"'s page", pw, ph, func() {})
+				return
+			}
 			if browser {
 				ui.Row(c).Height(12).Padding(0, 6, 0, 6).Background(k.Paper2).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, shortHost(host)).Font(Mono).FontSize(6.5).TextColor(k.Dim).SingleLine()
