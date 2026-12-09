@@ -106,6 +106,12 @@ func (s *Store) applySigninHandoffs(payload json.RawMessage) {
 	for i := range s.Workspace.Nodes {
 		if under[s.Workspace.Nodes[i].ID] {
 			s.Workspace.Nodes[i].SigninHandoff = true
+			// The app knows the card is being signed in to, so show the view-only
+			// control bar at once — do not wait for the Mac's t:"control" (which it
+			// only sends on a fresh cast attach, missed when the cast was already up).
+			if s.cast != nil && s.cast.id == s.Workspace.Nodes[i].ID {
+				s.cast.controlSeen = true
+			}
 		}
 	}
 }
