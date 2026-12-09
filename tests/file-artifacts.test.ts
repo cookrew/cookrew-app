@@ -73,7 +73,7 @@ describe('a device reads it', () => {
   it('through the artifact route, from the store, with its hash', async () => {
     const store = tmp()
     const kept = await storeBytes(store, 'a.apk', Buffer.from('apk bytes'))
-    const state: WorkspaceState = { name: 'W', dir: tmp(), nodes: [fileCardOf(kept, { x: 0, y: 0 }, 'f1')], connections: [] }
+    const state: WorkspaceState = { name: 'W', dir: tmp(), dirs: [], nodes: [fileCardOf(kept, { x: 0, y: 0 }, 'f1')], connections: [] }
     expect(artifactView(state, 'f1', { fileStore: store })).toMatchObject({
       kind: 'file', name: 'a.apk', mime: 'application/vnd.android.package-archive', hash: kept.facts.hash
     })
@@ -84,7 +84,7 @@ describe('a device reads it', () => {
     const kept = await storeBytes(store, 'a.apk', Buffer.from('apk bytes'))
     const card = fileCardOf(kept, { x: 0, y: 0 }, 'p1')
     delete (card as { file?: unknown }).file
-    const state: WorkspaceState = { name: 'W', dir: tmp(), nodes: [card], connections: [] }
+    const state: WorkspaceState = { name: 'W', dir: tmp(), dirs: [], nodes: [card], connections: [] }
     expect(artifactView(state, 'p1', { fileStore: store })).toMatchObject({ kind: 'unavailable' })
   })
 })

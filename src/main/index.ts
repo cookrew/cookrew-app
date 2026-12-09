@@ -410,6 +410,8 @@ import { afterPeerAnswer, sweepBlocked } from './magpie-remote/blocked'
 import { callerIsMagpie } from './magpie-remote/caller'
 import { createTailnetView } from './route/tailnet'
 import { MAGPIE_REMOTE_KIND } from '../shared/remote-magpie'
+import { createFtpDoor } from './ftp/ftp-door'
+import { FTP_SEAL_KIND } from './ftp/ftp-tunnel'
 import { AccessStore, probeEndpoint } from './agent-access'
 import { macKeychain } from './pane-keychain'
 import { createSetupLines, registerSetupLineIpc, shellHoldsTerminal } from './setup-line'
@@ -2233,6 +2235,29 @@ const shareSink = (() => {
     onShared: (shared) => writeRoomTarget(path.join(sessionsBase, ROOM_DIR_NAME, ROOM_TARGET_FILE), shared)
   })
 })()
+/**
+ * THIS MACHINE'S FTP DOOR (ftp/ftp-door.ts; owner 12-10): FTPS on loopback, the tree
+ * is the file artifacts. Another machine of the account comes in only as a sealed
+ * "ftp" stream (the terminus below), handed to the server in process.
+ */
+const ftpDoor = createFtpDoor({
+  home: cookrewHome(),
+  storeDir: fileStoreDir(),
+  workspaces: () =>
+    store
+      .list()
+      .workspaces.flatMap((w) => (typeof w.slug === 'string' && w.slug !== '' ? [{ id: w.id, slug: w.slug }] : [])),
+  focusedId: () => store.focusedId,
+  nodes: (id) => store.workspaceState(id).nodes,
+  keep: (workspaceId, stored) => keepFileArtifact(workspaceId, stored),
+  openStream: (peer, kind, fields) => sealPeers.openStream(peer, kind, fields),
+  machines: async () => {
+    const devices = await accounts.devices()
+    return devices.ok ? devices.value.filter((d) => d.kind === 'desktop' && !d.current).map((d) => ({ id: d.id, name: d.name })) : null
+  },
+  log: (line) => console.error(`[cookrew] ${line}`)
+})
+
 const sealTerminus = createSealTerminus({
   codeFor: (id) => connectCodes.codeFor(id),
   replacedKeyFor: (id) => connectCodes.replacedKeyFor(id),
@@ -2251,7 +2276,7 @@ const sealTerminus = createSealTerminus({
   },
   // Owner ruling 2026-11-19: no route for a desktop peer by default. A confirmed watch reaches its own routes.
   deviceHttp: watchDeviceHttp(sealWatchKeys, watchSealedRouteAllowed),
-  kinds: { [MAGPIE_REMOTE_KIND]: magpieRemote.serve },
+  kinds: { [MAGPIE_REMOTE_KIND]: magpieRemote.serve, [FTP_SEAL_KIND]: ftpDoor.tunnel },
   dial: loopbackDialer(MOBILE_PORT, undefined, sealProofHeaders()),
   // What the paced uplink still holds counts too: since relay-uplink.ts, an
   // answer waits there rather than in Node's socket buffer.
@@ -9137,6 +9162,8 @@ refuseSelfHostedLaunch(process.env, HERDR_SESSION, (code) => app.exit(code))
 let cliSocket: SocketServerHandle | null = null
 
 app.whenReady().then(async () => {
+  // The FTP door: loopback, FTPS only (ftp/ftp-door.ts). A machine with no certificate keeps working without it.
+  void ftpDoor.start().catch((error) => console.error(`[cookrew] ftp door did not start: ${error instanceof Error ? error.message : String(error)}`))
   // Load role bindings before panes attach. Only sweep on a strict read of every
   // workspace: a card hidden by a bad file must not lose its session copy.
   try {
@@ -9841,6 +9868,8 @@ app.whenReady().then(async () => {
       confirmOn: () => (process.platform === 'darwin' ? confirmSwitch() : Promise.resolve(true)),
       stopAll: () => remoteDesk.stopAll()
     },
+    // `cookrew ftp`: this machine's FTP door and the sealed way to the account's other machines (ftp/ftp-cli.ts).
+    ftp: { door: ftpDoor, workspaceOf: (terminalId) => (terminalId ? (store.ownerOf(terminalId) ?? null) : null) },
     voice,
     mobileUrls,
     mobileEndpoints: mobileEndpointList,
