@@ -561,6 +561,7 @@ import { GitInfoCache, addWorktree } from './git'
 import { pageTurns, uiCommandOpen } from '../shared/turn'
 import type { TerminalActivity, TurnPageRequest } from '../shared/turn'
 import { defaultAttachmentsDir, saveAttachment } from './attachments'
+import { fileStoreDir, keepAsCard, storeBytes, storeFile, type KeptFileArtifact, type StoredFile } from './file-artifacts'
 import { createPromptImageReader, imageRefOf } from './prompt-image'
 import { adoptPictures } from './picture-adopt'
 import { servedSessionKey } from './storage-gc-served'
@@ -8936,6 +8937,22 @@ function createBrowserInWorkspace(card: { url: string; name: string; terminalId:
   return { name: added.name, adopted: false }
 }
 
+/**
+ * A stored file as a card in a workspace (file-artifacts.ts): a phone's or the
+ * console's upload, a drop on the desktop, a file FTP brought in. Null: the
+ * workspace in front.
+ */
+function keepFileArtifact(workspaceId: string | null, stored: StoredFile): KeptFileArtifact {
+  const id = workspaceId ?? store.focusedId
+  return keepAsCard(
+    {
+      nodes: () => store.workspaceState(id).nodes,
+      add: (node) => store.addNodeToWorkspace(id, withCreator(node))
+    },
+    stored
+  )
+}
+
 /** This command's card lives in main, wherever the caller stands (browser-owner.ts). */
 function browserCommandInMain(args: string[], terminalId: string): boolean {
   const served = ptys.isServed(terminalId) || isServedWorkspace(store.ownerOf(terminalId))
@@ -10188,6 +10205,7 @@ app.whenReady().then(async () => {
       }
     },
     saveAttachment: (name, data) => saveAttachment(defaultAttachmentsDir(), name, data),
+    addFileArtifact: async (workspaceId, name, data) => keepFileArtifact(workspaceId, await storeBytes(fileStoreDir(), name, data)),
     promptImage: promptImages,
     browserThumb: (id) => browserThumbs.frame(id),
     interactiveBrowserEnabled,
@@ -11679,6 +11697,13 @@ function registerIpc(handlers: RestoreHandlers): void {
   ipcMain.handle('attach:save', (_e, name: string, bytes: Uint8Array) =>
     saveAttachment(defaultAttachmentsDir(), name, Buffer.from(bytes))
   )
+  // A file dropped on the desktop's artifacts becomes a file artifact (file-artifacts.ts): the
+  // owner's own app names a file on this disk, and the store keeps a copy of it by hash.
+  ipcMain.handle('artifact:file', async (_e, source: unknown, workspaceId: unknown) => {
+    if (typeof source !== 'string' || !path.isAbsolute(source)) throw new Error('A file artifact needs a file on this disk.')
+    const ws = typeof workspaceId === 'string' && workspaceId !== '' ? workspaceId : null
+    return keepFileArtifact(ws, await storeFile(fileStoreDir(), source))
+  })
   // A prompt's picture, as a view scrolls to it: the owner's own renderer reads any picture a prompt names.
   ipcMain.handle('image:read', async (_e, raw: unknown) => {
     const ref = imageRefOf(raw)

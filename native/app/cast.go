@@ -91,6 +91,19 @@ func (s *Store) castFor(id, tab string) *castView {
 // dropped: its picture stays up until the new line paints (useBrowserStream.ts ·
 // keepFrameRef), and its attempts count on.
 func (s *Store) openCast(id, tab string, prev *castView) *castView {
+	// A file artifact has no page to stream: its face stands where the page would (file_face.go).
+	if card := s.itemCard(id); isFileCard(card) {
+		v := &castView{id: id, tab: tab, ended: true, src: s.src}
+		v.native = func(c *ui.Context, k Ink, w, h float32) bool {
+			if now := s.itemCard(id); isFileCard(now) {
+				s.fileFace(c, k, now, w, h)
+				return true
+			}
+			return false
+		}
+		s.cast = v
+		return v
+	}
 	casts, ok := s.src.(source.Casts)
 	if !ok || s.noCast {
 		// A bridge with no stream to give (the demo's, browser-stream.ts · the

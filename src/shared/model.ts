@@ -255,8 +255,23 @@ export interface BrowserNodeData {
   createdBy?: string
   /** Shown in the Agents view's right rail (the workspace's TODO board, note.cookrew.dev). */
   pinned?: boolean
+  /**
+   * A FILE ARTIFACT (main/file-artifacts.ts): this card IS one file — an APK,
+   * a model, a dataset — kept in this machine's file store and named by its
+   * hash. Its tab is that file's file:// address; no engine loads it as a page.
+   */
+  file?: FileFacts
   position: CanvasPosition
   size: CanvasSize
+}
+
+/** One stored file, as a card and the wire carry it. */
+export interface FileFacts {
+  readonly name: string
+  readonly size: number
+  /** sha256 of the bytes, lower-case hex. */
+  readonly hash: string
+  readonly mime: string
 }
 
 export type CanvasNode = TerminalNodeData | NoteNodeData | BrowserNodeData

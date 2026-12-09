@@ -289,6 +289,15 @@ export interface ServeOps {
   ): Promise<unknown>;
 }
 
+/** What keeping a file artifact answers: its card, and whether that card was already there. */
+export interface FileArtifactMade {
+  readonly id: string;
+  readonly name: string;
+  readonly size: number;
+  readonly hash: string;
+  readonly existed: boolean;
+}
+
 export interface MobileApiDeps {
   store: WorkspaceStore;
   /**
@@ -549,6 +558,12 @@ export interface MobileApiDeps {
   presets: readonly { name: string; command: string }[];
   /** Persist a phone-uploaded attachment; returns its absolute path. */
   saveAttachment: (name: string, data: Buffer) => string;
+  /**
+   * Keep bytes as a FILE ARTIFACT in a workspace (file-artifacts.ts): stored
+   * by hash, a pinned card made (or the one holding them already answered).
+   * Null workspace: the one this Mac has in front.
+   */
+  addFileArtifact?: (workspaceId: string | null, name: string, data: Buffer) => Promise<FileArtifactMade>;
   /** A prompt's pictures (prompt-image.ts), read for a view once they come into view. */
   promptImage?: PromptImageReader;
   /**
@@ -1834,6 +1849,35 @@ export async function handleMobileApi(
       respondJson(response, 200, {
         path: deps.saveAttachment(name || body?.name || "file", bytes),
       });
+    } catch (error) {
+      respondJson(response, 400, {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+    return true;
+  }
+
+  // A FILE ARTIFACT, FROM THIS DEVICE (file-artifacts.ts): raw bytes, the name
+  // in the query, as an attachment goes up — the same cap, the same C1 gate
+  // above (a write: pairing scope only). Kept in the workspace this request
+  // answers for (a slug, a seat), never in another.
+  if (method === "POST" && p === "/api/artifacts/file") {
+    if (!deps.addFileArtifact) {
+      respondJson(response, 404, { error: "This Mac keeps no file artifacts." });
+      return true;
+    }
+    try {
+      const name = (url.searchParams.get("name") ?? "").trim();
+      if (name === "") {
+        respondJson(response, 400, { error: "Missing name" });
+        return true;
+      }
+      const bytes = await readBytes(request, ATTACH_RAW_LIMIT);
+      if (bytes.length === 0) {
+        respondJson(response, 400, { error: "Missing data" });
+        return true;
+      }
+      respondJson(response, 200, await deps.addFileArtifact(scope, name, bytes));
     } catch (error) {
       respondJson(response, 400, {
         error: error instanceof Error ? error.message : String(error),

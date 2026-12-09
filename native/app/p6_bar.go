@@ -263,7 +263,8 @@ func (s *Store) p6Bar(c *ui.Context, k Ink) {
 func (s *Store) p6Group(c *ui.Context, k Ink, label string, stop Stop, w float32, n int, more, moreLabel string, turn func(), faces func()) {
 	lit := s.stop == stop
 	bg, fg := k.stopColors(lit)
-	ui.Row(c).Width(w).Height(28).AlignItems(ui.Center).Radius(k.R(999)).Background(bg).Children(func() {
+	pill := ui.Row(c).Width(w).Height(28).AlignItems(ui.Center).Radius(k.R(999)).Background(bg)
+	pill.Children(func() {
 		// The word and the faces' box are the pill's: a finger on them is on it (touch_aim_test.go).
 		word := ui.Text(c, Caps(label)).Font(Mono).FontSize(10).LetterSpacing(0.8).TextColor(fg).NoWrap().IgnoreInput(true)
 		if n == 0 {
@@ -279,6 +280,12 @@ func (s *Store) p6Group(c *ui.Context, k Ink, label string, stop Stop, w float32
 				Key("group-more-" + label).Label(moreLabel).Tooltip(moreLabel).OnClick(turn)
 		}
 	}).Key("group-" + label).Label(label).OnClick(func() { s.goStop(stop) })
+	// A file dropped on the artifacts is kept as one (file_face.go).
+	if stop == StopArtifacts {
+		if files := pill.DroppedFiles(); files != nil {
+			s.keepDropped(files)
+		}
+	}
 }
 
 // p6Badge is another workspace's mark on a face (bar-reach.ts · badgeOf;

@@ -4,6 +4,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { BrowserNodeData, CanvasNode, NoteNodeData, WorkspaceState } from '../shared/model'
 import { activeBrowserTab } from '../shared/model'
+import { cookrewHome } from './cookrew-home'
 
 /**
  * AN ARTIFACT, READ FOR A DEVICE TO SHOW ITSELF (owner, 2026-11-23).
@@ -54,7 +55,14 @@ const MIME: Readonly<Record<string, string>> = {
   '.mp4': 'video/mp4',
   '.webm': 'video/webm',
   '.mp3': 'audio/mpeg',
-  '.wav': 'audio/wav'
+  '.wav': 'audio/wav',
+  '.apk': 'application/vnd.android.package-archive',
+  '.zip': 'application/zip'
+}
+
+/** This machine's file store (file-artifacts.ts): a file artifact's bytes, one folder per sha256. */
+export function fileStoreDir(home: string = cookrewHome()): string {
+  return path.join(home, 'files')
 }
 
 export const mimeOf = (file: string): string => MIME[path.extname(file).toLowerCase()] ?? 'application/octet-stream'
@@ -85,9 +93,13 @@ function localFileOf(node: BrowserNodeData): string | null {
   }
 }
 
-/** Real paths of the roots a card may read from: this workspace's own directories. */
-function rootsOf(state: WorkspaceState, realpath: (file: string) => string): string[] {
-  const dirs = [...(state.dirs ?? []), state.dir].filter((dir): dir is string => typeof dir === 'string' && dir !== '')
+/**
+ * Real paths of the roots a card may read from: this workspace's own
+ * directories, and the file store — but the store only for a file card, whose
+ * bytes it keeps (a page card cannot name its way into another workspace's files).
+ */
+function rootsOf(state: WorkspaceState, realpath: (file: string) => string, store: string | null): string[] {
+  const dirs = [...(state.dirs ?? []), state.dir, store].filter((dir): dir is string => typeof dir === 'string' && dir !== '')
   const roots: string[] = []
   for (const dir of dirs) {
     try {
@@ -106,6 +118,8 @@ export interface ArtifactDeps {
   readonly realpath?: (file: string) => string
   readonly stat?: (file: string) => { readonly size: number; readonly isFile: () => boolean }
   readonly maxBytes?: number
+  /** The file store's directory (fileStoreDir); a test points it elsewhere. */
+  readonly fileStore?: string
 }
 
 /**
@@ -148,7 +162,8 @@ export function artifactView(state: WorkspaceState, id: string, deps: ArtifactDe
   } catch {
     return { kind: 'unavailable', name: nameOf(node), why: 'That file is no longer on the computer that made it.' }
   }
-  if (!rootsOf(state, realpath).some((root) => inside(root, real))) {
+  const store = node.file ? (deps.fileStore ?? fileStoreDir()) : null
+  if (!rootsOf(state, realpath, store).some((root) => inside(root, real))) {
     return { kind: 'unavailable', name: nameOf(node), why: 'That file is outside this workspace, so it is not sent to this device.' }
   }
   let facts

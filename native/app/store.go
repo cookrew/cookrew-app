@@ -53,9 +53,19 @@ type Card struct {
 	Locked      bool      `json:"locked,omitempty"`
 	// Pinned: a browser shown in the Agents view's right rail (todo_rail.go).
 	Pinned bool `json:"pinned,omitempty"`
+	// File: this browser card IS one file, kept in the machine's store (file_face.go).
+	File *CardFile `json:"file,omitempty"`
 	// A line into a session at someone else's app, and the checkpoint a fork came from (M10, cards.go).
 	ServedSession json.RawMessage `json:"servedSession,omitempty"`
 	ForkOf        *CardForkOf     `json:"forkOf,omitempty"`
+}
+
+// CardFile is a file artifact's facts (src/shared/model.ts · FileFacts).
+type CardFile struct {
+	Name string  `json:"name"`
+	Size float64 `json:"size"`
+	Hash string  `json:"hash"`
+	Mime string  `json:"mime"`
 }
 
 type CardForkOf struct {

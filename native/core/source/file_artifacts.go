@@ -1,0 +1,68 @@
+package source
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+)
+
+// FILE ARTIFACTS (src/main/file-artifacts.ts): a card that IS one file — an
+// APK, a model, a dataset — kept in the machine's file store by its sha256.
+// The desktop names a file on its own disk (artifact:file, no bytes over the
+// link); a phone or the console sends the bytes (POST /api/artifacts/file),
+// as an attachment goes up.
+
+// FileArtifact is the card a kept file is.
+type FileArtifact struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Size int64  `json:"size"`
+	Hash string `json:"hash"`
+	// Existed: the workspace had a card for these bytes under this name already.
+	Existed bool `json:"existed"`
+}
+
+// FileArtifacts keeps a file of this device as a file artifact.
+type FileArtifacts interface {
+	// KeepFile makes a card of the file at path in a workspace ("" is the one in front).
+	KeepFile(ctx context.Context, workspaceID, path string) (FileArtifact, error)
+}
+
+// MaxSentFile is the most a device sends as a file artifact over its line
+// (src/shared/attachment-limit.ts · MAX_ATTACHMENT_BYTES); bigger files go by FTP.
+const MaxSentFile = 100 << 20
+
+// ErrFileTooBig is a file over MaxSentFile.
+var ErrFileTooBig = errors.New("this file is too big to send from here; move it with FTP")
+
+func (o *Owner) KeepFile(ctx context.Context, workspaceID, path string) (FileArtifact, error) {
+	return ownerResult[FileArtifact](ctx, o, "artifact:file", path, workspaceID)
+}
+
+// KeepFile sends the file's bytes to the workspace the device is seated in.
+func (r *Remote) KeepFile(ctx context.Context, _ string, path string) (FileArtifact, error) {
+	var out FileArtifact
+	info, err := os.Stat(path)
+	if err != nil {
+		return out, err
+	}
+	if info.Size() > MaxSentFile {
+		return out, ErrFileTooBig
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return out, err
+	}
+	defer f.Close()
+	name := filepath.Base(path)
+	b, _, err := r.API.Raw(ctx, http.MethodPost, r.seatedPath("/api/artifacts/file?name="+url.QueryEscape(name)), "application/octet-stream", f)
+	if err != nil {
+		return out, err
+	}
+	err = json.Unmarshal(b, &out)
+	return out, err
+}

@@ -91,9 +91,24 @@ func (a *artifactSheet) settle(r *api.Answer, err error, decode func(*api.Answer
 	}
 }
 
-// canSave: a file or a note, where this build has a file system to keep it in.
+// canSave: a file or a note, where this build has a folder to keep it in (a phone shares instead).
 func (a *artifactSheet) canSave() bool {
-	return a.phase == "ready" && (a.payload.Kind == "file" || a.payload.Kind == "note") && runtime.GOOS != "js"
+	return a.phase == "ready" && (a.payload.Kind == "file" || a.payload.Kind == "note") && runtime.GOOS != "js" && !onPhone
+}
+
+// canShare: a file, on a phone.
+func (a *artifactSheet) canShare() bool {
+	return a.phase == "ready" && a.payload.Kind == "file" && onPhone
+}
+
+// share keeps the bytes in the cache under the file's name and hands them to the share sheet.
+func (a *artifactSheet) share() {
+	p := a.payload
+	go func() {
+		if at, err := keepFetched(p.Hash, saveNameOf(p), p.Bytes); err == nil {
+			shareFile(at)
+		}
+	}()
 }
 
 // save keeps a copy in ~/Downloads (the console's Cache Storage has no native twin).
@@ -208,9 +223,16 @@ func artifactButton(c *ui.Context, k Ink, label string, click func()) ui.Element
 
 func (s *Store) artifactView(c *ui.Context, k Ink, w, h float32, a *artifactSheet, onClose func()) {
 	var foot func()
-	if a.canSave() {
+	if a.canSave() || a.canShare() {
 		foot = func() {
-			artifactButton(c, k, tsw(artifactTSX, "Save to this device"), a.save)
+			if a.canSave() {
+				artifactButton(c, k, tsw(artifactTSX, "Save to this device"), a.save)
+			}
+			if a.canShare() {
+				// A file on a phone is handed on, not saved to a folder: the share sheet reaches
+				// Files, Drive, a messenger, and an APK's installer through Files (file_face.go).
+				artifactButton(c, k, "Share", a.share)
+			}
 			if a.saved {
 				ui.Text(c, tsw(artifactTSX, "Saved on this device")).Font(Mono).FontSize(12).LineHeight(1.2).TextColor(k.Muted)
 			}
@@ -250,6 +272,12 @@ func (s *Store) artifactView(c *ui.Context, k Ink, w, h float32, a *artifactShee
 				ui.Image(c, a.picture).Size(bw, bh).Fit(ui.Contain).Label(a.title)
 			}
 		case "pdf", "save-only":
+			if p.Kind == "file" {
+				// A file artifact says what it is: its name, size and hash, to check against its maker's.
+				note(p.Name + "\n" + fileSizeWords(float64(len(p.Bytes))) + " · sha256 " + shortHash(p.Hash) + "\n\n" +
+					tsw(artifactTSX, "This kind of file is not shown here. Save it to open it on this device."))
+				return
+			}
 			note(tsw(artifactTSX, "This kind of file is not shown here. Save it to open it on this device."))
 		case "link":
 			host := p.URL

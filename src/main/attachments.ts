@@ -20,6 +20,9 @@ export const ATTACH_UPLOAD_MAX = Math.max(32 * 1024 * 1024, MAX_ATTACHMENT_BYTES
 /** How long an attachment may take to arrive: a sealed relay carries it in small POSTs, each a round trip. */
 export const ATTACH_UPLOAD_MS = 10 * 60_000
 
+/** The routes that take a file's bytes: an attachment, and a file artifact (file-artifacts.ts). */
+const UPLOAD_ROUTES: ReadonlySet<string> = new Set(['/api/attachments', '/api/artifacts/file'])
+
 /**
  * Is this request an attachment going up — the one route a phone sends
  * megabytes to? Read as the server's router reads it (mobile-slug-route.ts):
@@ -29,7 +32,8 @@ export const ATTACH_UPLOAD_MS = 10 * 60_000
 export const isAttachUpload = (method: string, path: string): boolean => {
   if (method.toUpperCase() !== 'POST') return false
   const pathname = path.split(/[?#]/)[0]
-  return pathname === '/api/attachments' || splitSlugRoute(pathname).pathname === '/api/attachments'
+  const route = UPLOAD_ROUTES.has(pathname) ? pathname : splitSlugRoute(pathname).pathname
+  return UPLOAD_ROUTES.has(route)
 }
 
 /**
