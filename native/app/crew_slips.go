@@ -67,11 +67,25 @@ type slipHeard struct {
 	real, closed bool
 }
 
-// roundPrompt is one prompt of a round: what was sent, when (epoch ms), and the asking agent ("" the owner).
+// roundPrompt is one prompt of a round: what was sent, when (epoch ms), and the asking agent ("" the
+// owner); name is a signed sender not in this room.
 type roundPrompt struct {
 	text string
 	at   float64
 	from string
+	name string
+}
+
+// senderLine is a prompt's signature, as cookrew ask and recruit sign it (shared/ask-sender.ts).
+var senderLine = regexp.MustCompile(`^\[from: ([^\]\r\n]{1,120})\](?:[ \t]+|[ \t]*\r?\n)`)
+
+// splitSender is who signed text and text without the signature ("" when unsigned).
+func splitSender(text string) (string, string) {
+	m := senderLine.FindStringSubmatchIndex(text)
+	if m == nil {
+		return "", text
+	}
+	return strings.TrimSpace(text[m[2]:m[3]]), text[m[1]:]
 }
 
 // askMark is one cable:signal ask as the slips keep it: who asked, and when (epoch ms).
@@ -283,6 +297,17 @@ func (s *Store) recruiterOf(id, text string) string {
 		return ""
 	}
 	return *n.RecruitedBy
+}
+
+// senderAgent is who sent p as the slip draws it: the agent in this room, or one signed from elsewhere.
+func senderAgent(ws *FleetWorkspace, p roundPrompt) *FleetAgent {
+	if a := agentIn(ws, p.from); a != nil {
+		return a
+	}
+	if p.name != "" {
+		return &FleetAgent{ID: "signed:" + p.name, Name: p.name, Harness: "shell", Phase: "idle"}
+	}
+	return nil
 }
 
 func agentIn(ws *FleetWorkspace, id string) *FleetAgent {
@@ -658,14 +683,32 @@ func (s *Store) slipRound(a FleetAgent, status string, turn TurnView) ([]roundPr
 	}
 	seen := map[string]bool{}
 	var round []roundPrompt
+	ws := s.openWorkspace()
 	for _, p := range out {
+		// Signed by its sender (cookrew ask, recruit): that is who sent it, restart or not.
+		signer, text := splitSender(p.text)
+		p.text = strings.TrimSpace(text)
 		if seen[p.text] {
 			continue
 		}
 		seen[p.text] = true
-		p.from = s.askerAt(a.ID, p.at)
-		if p.from == "" {
-			p.from = s.recruiterOf(a.ID, p.text)
+		switch {
+		case signer != "":
+			if ws != nil {
+				for _, x := range ws.Agents {
+					if x.Name == signer {
+						p.from = x.ID
+					}
+				}
+			}
+			if p.from == "" {
+				p.name = signer
+			}
+		default:
+			p.from = s.askerAt(a.ID, p.at)
+			if p.from == "" {
+				p.from = s.recruiterOf(a.ID, p.text)
+			}
 		}
 		round = append(round, p)
 	}
@@ -698,7 +741,7 @@ const slipRoundMax = 12
 // slipPromptLine is one prompt of a closed slip: who sent it, and its words on one line.
 func (s *Store) slipPromptLine(c *ui.Context, k Ink, ws *FleetWorkspace, p roundPrompt) {
 	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-		s.slipSenderMark(c, k, agentIn(ws, p.from), 18)
+		s.slipSenderMark(c, k, senderAgent(ws, p), 18)
 		ui.Text(c, strings.Join(strings.Fields(p.text), " ")).FontSize(13.5).TextColor(k.Ink).SingleLine().Shrink(1)
 	})
 }
@@ -775,7 +818,7 @@ func (s *Store) slipOpenBody(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAg
 			prompts = prompts[n-1:]
 		}
 		for _, p := range prompts {
-			s.slipAsked(c, k, agentIn(ws, p.from), p.text, bubbleW, false)
+			s.slipAsked(c, k, senderAgent(ws, p), p.text, bubbleW, false)
 		}
 		var body func()
 		switch status {

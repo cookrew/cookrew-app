@@ -1,5 +1,6 @@
 import type { CloseOutcome } from './terminal-close'
 import net from 'node:net'
+import { signPrompt } from '../shared/ask-sender'
 import { removeLines, type WorkspaceCheck, type WorkspaceRemovePlan } from '../shared/workspace-door'
 import { randomUUID } from 'node:crypto'
 import {
@@ -1412,7 +1413,7 @@ export async function cmdAsk(request: CliRequest, deps: SocketServerDeps): Promi
     // queue: a busy agent (answering another dispatch, or the owner typing in its
     // box) gets the message as soon as it is free, instead of a `busy` the sender
     // must loop on (owner 12-07: "消息要照发").
-    const result = await deps.dispatch.dispatch(target.id, { text: prompt, origin: me.id, queue: true })
+    const result = await deps.dispatch.dispatch(target.id, { text: signPrompt(me.name, prompt), origin: me.id, queue: true })
     const body = result.body as { dispatchId?: string; error?: string; queued?: boolean; position?: number }
     if (result.status !== 202 || !body.dispatchId) {
       throw new Error(body.error ?? `dispatch refused (${result.status})`)
@@ -1428,8 +1429,8 @@ export async function cmdAsk(request: CliRequest, deps: SocketServerDeps): Promi
   const { reply, submitRetries } = await deliverAndConfirm({
     terminalId: target.id,
     agentName: target.name,
-    prompt,
-    deliver: () => askTerminal(session, prompt),
+    prompt: signPrompt(me.name, prompt),
+    deliver: () => askTerminal(session, signPrompt(me.name, prompt)),
     observe: terminalDeliveryDeps(deps.turns, (data) => session.write(data))
   })
   deps.signal?.({ from: target.id, to: me.id, kind: 'answer' })
@@ -1938,7 +1939,7 @@ export async function cmdRecruit(request: CliRequest, deps: SocketServerDeps): P
     prompt && deps.dispatch
       ? deliverToRecruit(
           deps.dispatch,
-          { nodeId: added.id, sentence: prompt, originId: me.id },
+          { nodeId: added.id, sentence: signPrompt(me.name, prompt), originId: me.id },
           { ...deps.recruitTiming, ...(deps.recruitWitness ? { witness: deps.recruitWitness } : {}) }
         ).then(
           ({ dispatchId, evidence }) => ({ ok: true as const, dispatchId, evidence }),

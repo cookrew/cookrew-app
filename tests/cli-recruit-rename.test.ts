@@ -85,7 +85,8 @@ describe('cookrew recruit --prompt', () => {
     expect(made.orch).toBe(false)
     expect(spawnTerminal).toHaveBeenCalledTimes(1)
     expect(store.connectedTo(me.id).map((n) => n.id)).toContain(made.id)
-    expect(dispatched).toEqual([{ agentId: made.id, text: prompt, origin: me.id }])
+    // Signed by its sender, so the recruit (and its ledger) know the brief is Finch's, not the owner's.
+    expect(dispatched).toEqual([{ agentId: made.id, text: `[from: Finch] ${prompt}`, origin: me.id }])
     expect(told).toMatch(/Recruited "顶栏模型切换"/)
     expect(told).toMatch(/stand-in was "把模型切换放"/)
     expect(told).toMatch(/Prompt delivered \(dispatch d-1\)/)
@@ -166,7 +167,7 @@ describe('cookrew recruit --prompt', () => {
   it('says which evidence confirmed the brief', async () => {
     const { store, deps } = setup()
     const sentence = 'look around the repo and list the open TODOs'
-    const witness = { readyForInput: () => true, turnRunning: () => false, turnCount: () => 0, screen: () => `❯ ${sentence}` }
+    const witness = { readyForInput: () => true, turnRunning: () => false, turnCount: () => 0, screen: () => `❯ [from: Finch] ${sentence}` }
     const watched = { ...deps, dispatch: { ...deps.dispatch!, get: () => ({ state: 'running' }) }, recruitWitness: witness, recruitTiming: { retryMs: 1 } } as unknown as SocketServerDeps
     const me = store.addNode(terminal('t1', 'Finch')) as TerminalNodeData
     const told = await cmdRecruit(request('recruit', ['Scout'], me.id, { prompt: sentence }), watched)

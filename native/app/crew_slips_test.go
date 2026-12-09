@@ -332,3 +332,21 @@ func TestRecruitBriefNamesItsRecruiter(t *testing.T) {
 		t.Fatalf("a later prompt is not the recruiter's by default: %+v", got)
 	}
 }
+
+// A prompt signed by its sender (cookrew ask / recruit: "[from: Name] …") is that agent's, by name,
+// and reads without its signature (owner 12-10: an agent's prompt to another was taken for the owner's).
+func TestSignedPromptNamesItsSender(t *testing.T) {
+	s := &Store{}
+	a := FleetAgent{ID: "mic", Phase: "thinking"}
+	s.slips.hist = map[string]*slipHist{"mic": {at: "thinking", records: []source.TurnRecord{
+		{Prompt: "[from: Apps Games] Build the phone's microphone", StartedAt: 1},
+		{Prompt: "[from: Someone Elsewhere]\nand the speaker", StartedAt: 2},
+	}}}
+	got, _ := s.slipRound(a, "working", TurnView{})
+	if len(got) != 2 || got[0].text != "Build the phone's microphone" || got[0].name != "Apps Games" || got[1].name != "Someone Elsewhere" || got[1].text != "and the speaker" {
+		t.Fatalf("signed prompts: %+v", got)
+	}
+	if who, text := splitSender("plain words"); who != "" || text != "plain words" {
+		t.Fatalf("unsigned: %q %q", who, text)
+	}
+}
