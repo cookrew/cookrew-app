@@ -389,6 +389,8 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 				if json.Unmarshal(c.Payload, &b) == nil {
 					s.builds.saw(b.ID)
 				}
+			case source.HandoffsChanged:
+				s.applySigninHandoffs(c.Payload)
 			case source.FleetChanged:
 				s.applyFleet(c.Payload)
 			case source.RouteChanged:

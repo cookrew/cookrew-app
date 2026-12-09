@@ -166,6 +166,40 @@ func TestASignInHandoffCardStaysOnTheCast(t *testing.T) {
 	}
 }
 
+// The live transition: a card rendered locally detaches to the cast the moment
+// the owner's handoff stream says it is being signed in to, and renders locally
+// again on hand-back. An agent handoff (not a sign-in) never detaches it.
+func TestASignInHandoffDetachesTheLocalWebViewLiveAndRestoresIt(t *testing.T) {
+	native := &fakeNative{ready: true}
+	s, v := nativeStore(t, "https://github.com/login", native)
+	render := func() {
+		native.shown = nil
+		ui.Render(func(c *ui.Context) { v.pageView(c, InkOf(s.Skin, false), "page", 600, 400) }, 600, 400, 1)
+	}
+	render()
+	if len(native.shown) == 0 {
+		t.Fatal("the card did not render locally to start")
+	}
+	// An agent handoff is not a sign-in: the card stays local.
+	s.applySigninHandoffs([]byte(`[{"cardId":"c1","kind":"agent"}]`))
+	render()
+	if len(native.shown) == 0 {
+		t.Fatal("an agent handoff wrongly detached the local web view")
+	}
+	// The sign-in handoff opens: the local web view detaches, the card is on the cast.
+	s.applySigninHandoffs([]byte(`[{"cardId":"c1","kind":"signin"}]`))
+	render()
+	if len(native.shown) != 0 {
+		t.Fatalf("the local web view was not detached when the sign-in handoff opened: %+v", native.shown)
+	}
+	// Hand back (the stream's list is empty again): the card renders locally once more.
+	s.applySigninHandoffs([]byte(`[]`))
+	render()
+	if len(native.shown) == 0 {
+		t.Fatal("the card did not render locally again after hand-back")
+	}
+}
+
 func TestALinkThePersonFollowsBecomesTheCardsPage(t *testing.T) {
 	native := &fakeNative{ready: true}
 	s, v := nativeStore(t, "https://docs.example/start", native)

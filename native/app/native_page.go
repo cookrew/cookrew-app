@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"net/url"
 
 	"github.com/cookrew/cookrew-app/native/core/source"
@@ -73,6 +74,34 @@ func (s *Store) nativeShows(url string) bool {
 	}
 	f, ok := s.Native.(NativeShows)
 	return !ok || f.Shows(url)
+}
+
+// applySigninHandoffs marks the cards the person is signing in to themselves,
+// live from the owner's handoff stream (mobile-api.ts · send("handoffs")). The
+// moment a 'signin' handoff opens, its card detaches from the local web view and
+// shows on the cast — the Mac's real browser (nativeFor) — and the moment it is
+// handed back the card is unmarked and renders locally again. The stream carries
+// the whole open list on every change, so a card not in it is cleared.
+func (s *Store) applySigninHandoffs(payload json.RawMessage) {
+	if s.Workspace == nil {
+		return
+	}
+	var list []struct {
+		CardID string `json:"cardId"`
+		Kind   string `json:"kind"`
+	}
+	if json.Unmarshal(payload, &list) != nil {
+		return
+	}
+	under := make(map[string]bool, len(list))
+	for _, h := range list {
+		if h.Kind == "signin" {
+			under[h.CardID] = true
+		}
+	}
+	for i := range s.Workspace.Nodes {
+		s.Workspace.Nodes[i].SigninHandoff = under[s.Workspace.Nodes[i].ID]
+	}
 }
 
 // NativeHold is a card whose web view is loaded, at the card's address URL.
