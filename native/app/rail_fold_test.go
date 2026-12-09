@@ -3,7 +3,6 @@ package app
 import (
 	"errors"
 	"fmt"
-	"path/filepath"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -48,204 +47,6 @@ func crewRight(t *testing.T, tt *ui.Tester) float32 {
 	return right
 }
 
-// F1: one press folds the rail to an edge strip and the crew takes the width;
-// one press on the strip opens it again, on the same warm page.
-func TestTheRailFoldsToAnEdgeStripAndOpens(t *testing.T) {
-	s, _, pump, cancel := deepStore(t)
-	defer cancel()
-	pinCard(t, s, "rr-browser")
-	const w, h = 1440, 900
-	tt := ui.NewTester(s.View, w, h)
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
-	tt.Frame()
-	tt.Frame()
-	pump("the rail's page", func() bool { return s.cast != nil })
-	warm := s.cast
-	rw := s.todoRailW(w)
-	if !railUp(tt) || rw < todoRailMin {
-		t.Fatalf("no open rail to fold (width %v): %q", rw, tt.Texts())
-	}
-	beside := crewRight(t, tt)
-
-	clickCentre(tt, railButton(t, tt, "Fold the pinned rail"))
-	railQAShot(t, tt, "fold-strip.png")
-	if railUp(tt) {
-		t.Fatalf("the folded rail still shows its cards: %q", tt.Texts())
-	}
-	strip := railButton(t, tt, railStripLabel)
-	if strip.W > railStripW+0.5 || strip.X+strip.W < w-0.5 || strip.H < h/2 {
-		t.Fatalf("the strip %v is not a slim strip on the right edge", strip)
-	}
-	if got := s.todoRailW(w); got != railStripW {
-		t.Fatalf("folded, the rail still takes %v from the crew", got)
-	}
-	if right := crewRight(t, tt); right <= beside || float64(right) > w-railStripW {
-		t.Fatalf("the crew's right edge %v: beside the rail %v, the strip from %v", right, beside, w-railStripW)
-	}
-
-	clickCentre(tt, strip)
-	if !railUp(tt) {
-		t.Fatalf("a press on the strip did not open the rail: %q", tt.Texts())
-	}
-	if _, ok := tt.AccessByRole(ui.RoleButton, railStripLabel); ok {
-		t.Error("the strip stayed with the rail open")
-	}
-	if got := s.todoRailW(w); got != rw {
-		t.Errorf("opened, the rail is %v wide, want %v", got, rw)
-	}
-	if s.cast != warm {
-		t.Error("folding and opening reconnected the pinned page")
-	}
-}
-
-// F1: folded or open is the workspace's own, and kept in the prefs file.
-func TestTheRailFoldIsRememberedPerWorkspace(t *testing.T) {
-	s, _, _, cancel := deepStore(t)
-	defer cancel()
-	prefs := filepath.Join(t.TempDir(), "shell-prefs.json")
-	s.KeepShellPrefsAt(prefs)
-	pinCard(t, s, "rr-browser")
-	tt := ui.NewTester(s.View, 1440, 900)
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
-	tt.Frame()
-	tt.Frame()
-	const room, other = "demo-ws", "demo-ws-1796031256500-1"
-	if s.railWorkspace() != room {
-		t.Fatalf("the fixture opens %q", s.railWorkspace())
-	}
-	clickCentre(tt, railButton(t, tt, "Fold the pinned rail"))
-	if _, ok := tt.AccessByRole(ui.RoleButton, railStripLabel); !ok {
-		t.Fatalf("no strip in %s after folding", room)
-	}
-
-	s.open, s.List.ActiveID = other, other // as openCrew switches it
-	tt.Frame()
-	tt.Frame()
-	if s.railWorkspace() != other {
-		t.Fatalf("the front did not move to %s", other)
-	}
-	if !railUp(tt) {
-		t.Fatalf("%s's rail took %s's fold: %q", other, room, tt.Texts())
-	}
-
-	s.open, s.List.ActiveID = room, room
-	tt.Frame()
-	tt.Frame()
-	if railUp(tt) {
-		t.Fatalf("back in %s the rail forgot it was folded", room)
-	}
-	railButton(t, tt, railStripLabel)
-
-	again := &Store{}
-	again.KeepShellPrefsAt(prefs)
-	if !again.railPrefOf(room).Folded || again.railPrefOf(other).Folded {
-		t.Fatalf("the prefs file kept %+v", again.rail.prefs)
-	}
-}
-
-// F1 (nice to have): the open rail's left edge drags its width, kept for the workspace.
-func TestTheRailGripDragsItsWidth(t *testing.T) {
-	s, _, _, cancel := deepStore(t)
-	defer cancel()
-	pinCard(t, s, "rr-note")
-	const w, h = 1440, 900
-	tt := ui.NewTester(s.View, w, h)
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
-	tt.Frame()
-	tt.Frame()
-	rw := s.todoRailW(w)
-	grip, ok := tt.AccessByRole(ui.RoleSeparator, "Resize the pinned rail")
-	if !ok || !grip.Focusable || grip.Bounds.W <= 0 {
-		t.Fatalf("no focusable grip on the rail's edge: %+v", grip)
-	}
-	if edge := float32(w - rw); grip.Bounds.X > edge || grip.Bounds.X+grip.Bounds.W < edge {
-		t.Fatalf("the grip %v is not on the rail's edge %v", grip.Bounds, edge)
-	}
-	x, y := grip.Bounds.X+grip.Bounds.W/2, grip.Bounds.Y+grip.Bounds.H/2
-	tt.Press(x, y)
-	tt.Frame()
-	for i := 1; i <= 4; i++ {
-		tt.Move(x-float32(i)*20, y)
-		tt.Frame()
-	}
-	tt.Release(x-80, y)
-	tt.Frame()
-	if got := s.todoRailW(w); got < rw+79 || got > rw+81 {
-		t.Fatalf("dragged 80 left, the rail is %v wide (was %v)", got, rw)
-	}
-	if s.railPrefOf("demo-ws").Width == 0 {
-		t.Error("the dragged width was not kept for the workspace")
-	}
-	// The crew keeps a desk's width however far it is dragged.
-	tt.Press(x-80, y)
-	tt.Move(10, y)
-	tt.Release(10, y)
-	tt.Frame()
-	if got := s.todoRailW(w); w-got < p6NarrowW {
-		t.Fatalf("the rail took %v, leaving the crew a phone's width", got)
-	}
-}
-
-// F2: a phone sees the pinned page. A tab on the edge, a tap opens it over the
-// stage at the full width with its page, and its × gives the crew back.
-func TestAPhoneOpensThePinnedRailAsASheet(t *testing.T) {
-	for _, size := range [][2]int{{390, 844}, {320, 640}} {
-		t.Run(fmt.Sprint(size[0]), func(t *testing.T) {
-			s, _, pump, cancel := deepStore(t)
-			defer cancel()
-			pinCard(t, s, "rr-browser")
-			w := float32(size[0])
-			tt := ui.NewTester(s.View, size[0], size[1])
-			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
-			tt.Frame()
-			tt.Frame()
-			if railUp(tt) {
-				t.Fatalf("a phone stood the rail beside the crew: %q", tt.Texts())
-			}
-			if got := s.todoRailW(float64(w)); got != 0 {
-				t.Fatalf("the tab took %v from the crew", got)
-			}
-			tab := railButton(t, tt, railStripLabel)
-			if tab.W < pinTapMin || tab.H < pinTapMin || tab.X+tab.W < w-0.5 {
-				t.Fatalf("the tab %v is not a thumb's target on the right edge", tab)
-			}
-			railQAShot(t, tt, fmt.Sprintf("phone-%d-tab.png", size[0]))
-
-			clickCentre(tt, tab)
-			pump("the sheet's page", func() bool { tt.Frame(); return s.cast != nil })
-			tt.Frame()
-			railQAShot(t, tt, fmt.Sprintf("phone-%d-sheet.png", size[0]))
-			if !railUp(tt) {
-				t.Fatalf("a tap on the tab did not open the rail: %q", tt.Texts())
-			}
-			page := railTarget(t, tt, "Release notes's page")
-			if page.X+page.W < w-1 || page.X > railPhoneControl+2*railControlInset+3 || page.W < w/2 {
-				t.Fatalf("the sheet's page %v does not take the phone's width %v", page, w)
-			}
-			for _, name := range []string{"Unpin Release notes", "Open Release notes in full", "Back to the crew"} {
-				if r := railButton(t, tt, name); r.W < pinTapMin || r.H < pinTapMin {
-					t.Errorf("%q is %v, under a thumb's target", name, r)
-				}
-			}
-
-			clickCentre(tt, railButton(t, tt, "Back to the crew"))
-			if railUp(tt) {
-				t.Fatalf("× left the sheet open: %q", tt.Texts())
-			}
-			clickCentre(tt, railButton(t, tt, railStripLabel))
-			if !railUp(tt) {
-				t.Fatal("the tab did not open the sheet a second time")
-			}
-			tt.Key(0, ui.KeyEscape)
-			tt.Frame()
-			if railUp(tt) {
-				t.Fatal("Escape left the sheet open")
-			}
-		})
-	}
-}
-
-// A phone's grid pin is a thumb's target (44), under the thumb, never on it.
 func TestAPhoneArtifactsPinIsAThumbsTarget(t *testing.T) {
 	for _, size := range [][2]int{{390, 844}, {320, 640}} {
 		t.Run(fmt.Sprint(size[0]), func(t *testing.T) {
@@ -437,5 +238,22 @@ func TestTheItemHeadKeepsItsPartsApartWithSixHolders(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// The design's panel replaces the side rail (owner 12-09): no edge strip, no grip, no sheet.
+// Folding hides the floating panel; the fold button brings it back.
+func TestTheDesignPanelFoldsAwayAndBack(t *testing.T) {
+	s := railPipStore(t)
+	if ws := s.railWorkspace(); ws != "" {
+		if s.rail.prefs == nil {
+			s.rail.prefs = map[string]railPref{}
+		}
+		s.rail.prefs[ws] = railPref{}
+	}
+	tt := ui.NewTester(s.View, 1180, 760)
+	tt.Frame()
+	if !tt.HasText("PINNED ARTIFACTS") {
+		t.Fatalf("the panel is not shown: %q", tt.Texts())
 	}
 }

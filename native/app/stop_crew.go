@@ -58,6 +58,11 @@ func (s *Store) stopAgents(c *ui.Context, k Ink, w, h float64) {
 	// A phone (ZoomView.tsx · narrow): the crew's width fills the screen, its
 	// words are drawn at their size on screen (p6_crew_phone.go).
 	narrow := p6Narrow(w)
+	// The live agents stand as slips over a crew drawn at its own size (crew_slips.go).
+	if s.slipsOn() {
+		s.stopAgentsSlips(c, k, ws, w, h, narrow)
+		return
+	}
 	ties := s.tiesOf(ws)
 	crew := zoom.CrewOf(agentsOf(ws), narrow, s.crewCols, ties)
 	// The crew as the hand arranged it, on the machine (crew_slots.go, zoom/slots.go).
@@ -75,15 +80,27 @@ func (s *Store) stopAgents(c *ui.Context, k Ink, w, h float64) {
 		rest = cam{pc.S, pc.Ox, pc.Oy + s.crewTop}
 	}
 	K := s.m15Cam(StopAgents, rest)
-	ground(c, k, K, crew.Box, 0.55)
+	s.crewBody(c, k, ws, crew, ties, K, w, h, narrow, true, crew.Box)
+}
+
+// crewBody draws the crew through camera K: its ground, its light, its head, each face with its
+// name, role and things, and an open card. The old stop fits it to the stage; the slips' stop
+// draws it at its own size under the slips (crew_slips.go).
+// head: it draws its own head over its top row (the slips' page draws it over the slips); land is
+// how far its ground reaches (the slips' page lays it under the slips too).
+func (s *Store) crewBody(c *ui.Context, k Ink, ws *FleetWorkspace, crew zoom.Crew, ties []zoom.Tie, K cam, w, h float64, narrow, head bool, land zoom.Box) {
+	ground(c, k, K, land, 0.55)
 	// The crew's ties as light, under the faces (⋯ → Agent light; crew_light.go).
 	fold, tieIn := s.crewFold(crew.At, ties)
-	s.crewLight(c, k, K, w, h, crew.At, ties, fold, tieIn)
+	if !s.slipsOn() {
+		s.crewLight(c, k, K, w, h, crew.At, ties, fold, tieIn)
+	}
 	top := 0.0
 	for _, p := range crew.At {
 		top = math.Min(top, p.Y)
 	}
-	if narrow {
+	if !head {
+	} else if narrow {
 		l := zoom.P6CrewLabelAt(crew, true, 1/K.S)
 		At(s.p6PhoneLabel(c, k, ws), K.X(l.X), K.Y(l.Y))
 	} else {
@@ -157,7 +174,11 @@ func (s *Store) stopAgents(c *ui.Context, k Ink, w, h float64) {
 			// The release of a drag is not a press on the face (use-zoom-motion.ts · swallow).
 			// With GIVE TO… on, the face tapped takes the role instead (role_rail.go).
 			if !s.crewClickIsDrag(a.ID) && !s.roleFaceClick(a.ID, a.Name) {
-				s.focusAgent(a.ID)
+				if s.slipsOn() {
+					s.slipFacePress(a.ID) // it comes up as an open slip; a second press, its full view
+				} else {
+					s.focusAgent(a.ID)
+				}
 			}
 		})
 		if inRow {

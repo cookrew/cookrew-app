@@ -21,7 +21,7 @@ import { HeadlessBrowserCommandEngine } from '../src/main/headless-browser-comma
 import type { HeadlessBrowserManager } from '../src/main/headless-browser-manager'
 import type { HeadlessInstance } from '../src/main/headless-chrome'
 import { parseEventQuery } from '../src/main/mobile-api'
-import { agentActorOf, cmdBrowser, cmdNote, type SocketServerDeps } from '../src/main/socket-server'
+import { agentActorOf, CHANGE_LOG_GAP_MS, changeLogDue, cmdBrowser, cmdNote, type SocketServerDeps } from '../src/main/socket-server'
 import { WorkspaceStore } from '../src/main/store'
 import { createWaitingLatch } from '../src/main/waiting-latch'
 import type { BrowserNodeData, CliRequest, NoteNodeData, TerminalNodeData } from '../src/shared/model'
@@ -157,6 +157,27 @@ describe('browsers in the log', () => {
     for (const verb of ['tab-new', 'tab-select', 'tab-close']) await cmdBrowser(req('browser', [verb, 'Docs', '1'], 'a'), deps)
     await cmdBrowser(req('browser', ['text', 'Docs'], 'a'), deps)
     expect(of('browser.navigated').map((e) => e.details)).toEqual(['tab-new', 'tab-select', 'tab-close'])
+  })
+
+  // Owner 12-09: an agent operating a card lands it in the HITL box. A click or a fill changes the
+  // page in place: one browser.navigated for a run of them on a card, none for reads.
+  it('an in-place change is one browser.navigated per card per gap; reads are none', async () => {
+    const run = vi.fn(() => Promise.resolve('ok'))
+    const { store, deps, of } = setup(scoped(run))
+    store.addNode(terminal('a', 'Atlas'))
+    store.addNode(browser('bc', 'Board'))
+    await cmdBrowser(req('browser', ['click', 'Board', '@e3'], 'a'), deps)
+    await cmdBrowser(req('browser', ['fill', 'Board', '#new', 'x'], 'a'), deps)
+    await cmdBrowser(req('browser', ['snapshot', 'Board'], 'a'), deps)
+    expect(of('browser.navigated').map((e) => [e.actor, e.entityId, e.details])).toEqual([['agent', 'bc', 'click']])
+  })
+
+  it('the gap lets the next run of changes log again', () => {
+    const last = new Map<string, number>()
+    expect(changeLogDue('c', 0, last)).toBe(true)
+    expect(changeLogDue('c', CHANGE_LOG_GAP_MS - 1, last)).toBe(false)
+    expect(changeLogDue('c', CHANGE_LOG_GAP_MS + 1, last)).toBe(true)
+    expect(changeLogDue('d', 5, last)).toBe(true)
   })
 
   it('a verb that failed is no event', async () => {

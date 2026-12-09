@@ -46,6 +46,8 @@ type TurnRecord struct {
 	UUID      string  `json:"uuid,omitempty"`
 	StartedAt float64 `json:"startedAt"`
 	EndedAt   float64 `json:"endedAt"`
+	// SeenAt is when its reply was read (shared/turn.ts · seenAt); unset while unread.
+	SeenAt *float64 `json:"seenAt,omitempty"`
 }
 
 // SecretListing is what anyone but the reader may know about a sealed secret.

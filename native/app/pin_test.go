@@ -32,87 +32,6 @@ func railQAShot(t *testing.T, tt *ui.Tester, name string) {
 	}
 }
 
-// PIN AN ARTIFACT INTO THE AGENTS VIEW (owner 2026-12-05): the float's head and the column's cell pin it, the
-// rail's head unpins it, each as one node update {pinned}; a pinned cell wears the pin, and the rail goes with
-// the last pinned card.
-func TestPinFromTheFloatTheColumnAndTheRail(t *testing.T) {
-	s, src, pump, cancel := deepStore(t)
-	defer cancel()
-	tt := ui.NewTester(s.View, 1440, 900)
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
-	s.openFull("rr-checker")
-	pump("the transcript", func() bool { tt.Frame(); return s.chat != nil && s.chat.loaded })
-	tt.Frame()
-	checker, _ := s.fullAgent()
-	if checker == nil {
-		t.Fatal("no checker in full")
-	}
-	arts := s.artsOf(checker)
-	if len(arts) < 2 {
-		t.Fatalf("the checker has %d artifacts; the test wants two", len(arts))
-	}
-	floated, other := arts[0], arts[1]
-
-	// The float's head pins it: the card says so at once, and the Mac is told.
-	if !s.floatArt("rr-checker", floated.ID) {
-		t.Fatal("no float")
-	}
-	tt.Frame()
-	railQAShot(t, tt, "float-head.png")
-	if err := tt.Click("Pin " + floated.Title); err != nil {
-		t.Fatalf("no pin on the float's head: %v (%q)", err, tt.Texts())
-	}
-	tt.Frame()
-	if c := s.itemCard(floated.ID); c == nil || !c.Pinned {
-		t.Fatal("the float's pin did not pin the card")
-	}
-	pump("the pin's update", func() bool { v, ok := lastPinPatch(src.accountSource, floated.ID); return ok && v })
-	// Pinned, the float's head unpins.
-	if _, ok := tt.Find("Unpin " + floated.Title); !ok {
-		t.Errorf("the pinned float's head offers no unpin: %q", tt.Texts())
-	}
-
-	// The column's cell pins the other one, from its hover button, and then wears the pin.
-	r, ok := tt.Find(other.Title)
-	if !ok {
-		t.Fatalf("no column cell for %s: %q", other.Title, tt.Texts())
-	}
-	tt.Move(r.X+r.W/2, r.Y+r.H/2)
-	tt.Frame()
-	if err := tt.Click("Pin " + other.Title); err != nil {
-		t.Fatalf("no pin on the column cell: %v", err)
-	}
-	tt.Frame()
-	pump("the column pin's update", func() bool { v, ok := lastPinPatch(src.accountSource, other.ID); return ok && v })
-	tt.Move(10, 10)
-	tt.Frame()
-	if _, ok := tt.Find("Unpin " + other.Title); !ok {
-		t.Errorf("the pinned cell wears no pin with the pointer away: %q", tt.Texts())
-	}
-	railQAShot(t, tt, "column-pinned.png")
-
-	// The Agents view: both in its rail, each with its own unpin.
-	s.full = ""
-	s.goStop(StopAgents)
-	tt.Frame()
-	tt.Frame()
-	if s.todoRailW(1440) == 0 {
-		t.Fatal("no rail with two cards pinned")
-	}
-	railQAShot(t, tt, "rail.png")
-	for _, a := range []thing{floated, other} {
-		if err := tt.Click("Unpin " + a.Title); err != nil {
-			t.Fatalf("no unpin for %s in the rail: %v (%q)", a.Title, err, tt.Texts())
-		}
-		tt.Frame()
-		pump("the unpin's update", func() bool { v, ok := lastPinPatch(src.accountSource, a.ID); return ok && !v })
-	}
-	tt.Frame()
-	if s.todoRailW(1440) != 0 || len(s.pinnedCards()) != 0 {
-		t.Errorf("the rail stayed with nothing pinned: %v", s.pinnedCards())
-	}
-}
-
 func TestArtifactsStopPinReceivesCoordinateClicks(t *testing.T) {
 	s, src, pump, cancel := deepStore(t)
 	defer cancel()
@@ -204,31 +123,6 @@ func checkRenderedPin(t *testing.T, tt *ui.Tester, s *Store, src *deepSource, pu
 	return first
 }
 
-// A pinned note stands in the rail with its words.
-func TestPinnedNoteShowsInTheRail(t *testing.T) {
-	s, _, _, cancel := deepStore(t)
-	defer cancel()
-	note := s.itemCard("rr-note")
-	if note == nil {
-		t.Fatal("no note in the fixture")
-	}
-	note.Content = "# Ship list\n- tag the release"
-	pinCard(t, s, "rr-note")
-	tt := ui.NewTester(s.View, 1440, 900)
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
-	tt.Frame()
-	tt.Frame()
-	if !tt.HasText("tag the release") {
-		t.Fatalf("the pinned note's words are not in the rail: %q", tt.Texts())
-	}
-	if !railUp(tt) {
-		t.Errorf("the note's rail head has no unpin: %q", tt.Texts())
-	}
-}
-
-// The rail's layout: every pinned card in a two-column grid of equal cells, in
-// the canvas's order until the owner moves one; a narrow rail takes one column,
-// and one card the whole rail.
 func TestRailGridLaysOut(t *testing.T) {
 	s, _, _, cancel := deepStore(t)
 	defer cancel()

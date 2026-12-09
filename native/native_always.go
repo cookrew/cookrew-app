@@ -54,6 +54,21 @@ func (n *nativeSet) frozenOut(p *nativePage, frozen bool) bool {
 	return false
 }
 
+// Snap takes a picture of the card's page now, if its web view is up (app.NativeStills).
+func (n *nativeSet) Snap(card string) {
+	if p := n.pages[card]; p != nil && p.view != nil {
+		n.capture(p)
+	}
+}
+
+// Still is the card's newest picture, nil before any (app.NativeStills).
+func (n *nativeSet) Still(card string) ui.ImageSource {
+	if st, ok := n.stills[card]; ok {
+		return st.img
+	}
+	return nil
+}
+
 // capture takes a picture of p's view, kept as the card's still (UI thread; taken off it).
 func (n *nativeSet) capture(p *nativePage) {
 	if p.capturing || p.view == nil {

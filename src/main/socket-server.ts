@@ -580,6 +580,24 @@ function asActor<T>(deps: SocketServerDeps, actor: EventActor | null, fn: () => 
 /** The browser verbs that change what a card shows: one `browser.navigated` each. */
 const NAVIGATING_VERBS = new Set(['navigate', 'tab-new', 'tab-select', 'tab-close'])
 
+/**
+ * The verbs that change a page in place (owner 12-09: an agent operating a card lands it
+ * in the HITL box). One `browser.navigated` per card per CHANGE_LOG_GAP_MS at most, so a
+ * run of clicks is one change, and reads (snapshot, text, screenshot…) are none.
+ */
+export const CHANGING_VERBS = new Set(['click', 'fill', 'type', 'key', 'select', 'check', 'uncheck', 'upload', 'drag', 'press', 'submit'])
+export const CHANGE_LOG_GAP_MS = 20_000
+const lastChangeLogged = new Map<string, number>()
+
+/** Whether an in-place change on this card is due a log row now (and notes that it was). */
+export function changeLogDue(cardId: string, now: number, last: Map<string, number> = lastChangeLogged): boolean {
+  const before = last.get(cardId)
+  if (before !== undefined && now - before < CHANGE_LOG_GAP_MS) return false
+  last.set(cardId, now)
+  if (last.size > 500) last.delete(last.keys().next().value as string)
+  return true
+}
+
 /** One `browser.navigated`, by the agent that drove the card, in the card's own workspace. */
 function logNavigated(deps: SocketServerDeps, actor: EventActor, card: { id: string; name: string }, workspaceId: string, verb: string): void {
   try {
@@ -966,9 +984,13 @@ export async function cmdBrowser(request: CliRequest, deps: SocketServerDeps): P
   // and logged only once the verb succeeded.
   const actor = agentActorOf(request, me)
   const [sub, name] = request.args
-  const card = actor && name && NAVIGATING_VERBS.has(sub ?? '') ? browserCardOf(deps, me, name) : null
+  const verb = sub ?? ''
+  const changes = NAVIGATING_VERBS.has(verb) || CHANGING_VERBS.has(verb)
+  const card = actor && name && changes ? browserCardOf(deps, me, name) : null
   const result = await browserVerb(request, deps, me, actor)
-  if (actor && card) logNavigated(deps, actor, card.node, card.workspaceId, sub ?? 'navigate')
+  if (actor && card && (NAVIGATING_VERBS.has(verb) || changeLogDue(card.node.id, Date.now()))) {
+    logNavigated(deps, actor, card.node, card.workspaceId, verb || 'navigate')
+  }
   return result
 }
 

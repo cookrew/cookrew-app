@@ -274,6 +274,8 @@ type Store struct {
 	crewLeft float64
 	// crewTop is the room over the crew this frame: the roles' line when the dock has their rail's place.
 	crewTop float64
+	// slips are the live agents over the crew: the open one, their height, who asked whom (crew_slips.go).
+	slips crewSlips
 	// adock is the machines-and-workspaces dock at the Agents view's left (agents_dock.go).
 	adock agentsDock
 	// dockHost is the window's store when this one is a machine entered in it: its dock is the window's.
@@ -397,9 +399,12 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 				s.applyTuningPush(c.Payload)
 			case source.CardRouteChanged:
 				s.applyCardRoutePush(c.Payload)
+			case source.CableSignalChanged:
+				s.heardCableSignal(c.Payload)
 			case source.ActivityChanged:
 				var a Activity
 				if json.Unmarshal(c.Payload, &a) == nil && a.TerminalID != "" {
+					s.slipHeardActivity(a)
 					s.putActivity(a)
 					s.heardActivity(a)
 				}
