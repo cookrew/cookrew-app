@@ -61,9 +61,12 @@ func (s *Store) stopWorkspaces(c *ui.Context, k Ink, w, h float64) {
 		// titleK = 1 / cam; phone-type.css · .zv-device-label b 14, span 10), its foot on
 		// the line 12 px over the grid (zoom-frame.ts · paint: titleY, TITLE_LIFT_PX),
 		// 12 between the name and the count.
-		At(ui.Row(c).Gap(12).AlignItems(ui.Baseline).Children(func() {
-			ui.Text(c, m.Snapshot.Machine.Name).Font(k.face()).FontSize(14).FontWeight(600).LineHeight(1.1).TextColor(k.Ink).NoWrap()
-			ui.Text(c, Caps(plural(len(wss), "workspace"))).Font(Mono).FontSize(10).LetterSpacing(1).TextColor(k.InkSoft).NoWrap()
+		// The row stops short of the view tools at the top right (their 12 in, 44 wide, 8 apart):
+		// owner 12-09, S24, the screen button sat on "8 WORKSPACES". A long name is cut, the count kept.
+		room := float32(max(0, w-left-12-44-8))
+		At(ui.Row(c).MaxWidth(room).Gap(12).AlignItems(ui.Baseline).Children(func() {
+			ui.Text(c, m.Snapshot.Machine.Name).Font(k.face()).FontSize(14).FontWeight(600).LineHeight(1.1).TextColor(k.Ink).SingleLine().Shrink(1).MinWidth(0)
+			ui.Text(c, Caps(plural(len(wss), "workspace"))).Font(Mono).FontSize(10).LetterSpacing(1).TextColor(k.InkSoft).NoWrap().Shrink(0)
 		}), left, k2.Y(d.GridTop)-12-15.4-3) // MyGo's line box for Iowan sits 3 below Chrome's
 	} else {
 		At(ui.Row(c).Gap(10).AlignItems(ui.Baseline).Children(func() {
