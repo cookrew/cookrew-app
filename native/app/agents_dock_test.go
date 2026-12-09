@@ -100,44 +100,41 @@ func TestAgentsDockReplacesDevicesAndWorkspaces(t *testing.T) {
 	if !tt.HasText("Release Manager") || !tt.HasText("ROLES") {
 		t.Fatalf("the roles are not on their line over the crew: %q", tt.Texts())
 	}
-	// On a desk a press on a row chooses nothing: the dock is hover only (owner 12-09).
-	if err := tt.Click("Workspace Docs Site on Studio Mac"); err != nil {
-		t.Fatal(err)
-	}
-	r.settle()
-	if w := s.openWorkspace(); w != nil && w.Name == "Docs Site" && s.adock.fired == "" {
-		t.Fatalf("a press chose Docs Site without a rest on it")
-	}
-	tt.Move(900, 500)
-	r.settle()
-	// Resting the pointer on a row opens the dock and, held a moment, that workspace's crew.
-	row, ok := tt.Access("Workspace Release Room on Studio Mac")
+	// The pointer on the dock opens it into the table, and chooses nothing by itself.
+	row, ok := tt.Access("Workspace Docs Site on Studio Mac")
 	if !ok {
-		t.Fatal("no Release Room row")
+		t.Fatal("no Docs Site row")
 	}
 	tt.Move(row.Bounds.X+row.Bounds.W/2, row.Bounds.Y+row.Bounds.H/2)
+	r.settle()
+	tt.Advance(time.Second)
 	r.settle()
 	if !s.adock.hot || !tt.HasText("THIS DEVICE") {
 		t.Fatalf("the pointer on the dock did not open it into the table")
 	}
-	tt.Advance(dockDwell + 50*time.Millisecond)
-	r.settle()
-	if w := s.openWorkspace(); w == nil || w.Name != "Release Room" {
-		t.Fatalf("resting on Release Room did not open its crew")
+	if w := s.openWorkspace(); w != nil && w.Name == "Docs Site" {
+		t.Fatalf("resting on Docs Site chose it: switching is a press (owner 12-09)")
 	}
-	// Resting on another machine's row goes into that machine.
+	// A press on a row of this machine opens its crew.
+	if err := tt.Click("Workspace Docs Site on Studio Mac"); err != nil {
+		t.Fatal(err)
+	}
+	r.settle()
+	if w := s.openWorkspace(); w == nil || w.Name != "Docs Site" {
+		t.Fatalf("a press on Docs Site did not open its crew")
+	}
+	// A press on another machine's row goes into that machine.
+	entered := ""
+	s.OpenMachine = func(id string) { entered = id }
 	nb, ok := tt.Access("Workspace Nightly Builds on Build Server")
 	if !ok {
 		t.Fatal("no Nightly Builds row")
 	}
-	entered := ""
-	s.OpenMachine = func(id string) { entered = id }
-	tt.Move(nb.Bounds.X+nb.Bounds.W/2, nb.Bounds.Y+nb.Bounds.H/2)
-	r.settle()
-	tt.Advance(dockDwell + 50*time.Millisecond)
+	// On its square: a press folds the dock back to its column, so the table's middle is paper after it.
+	tt.ClickAt(nb.Bounds.X+12+dockIcon/2, nb.Bounds.Y+nb.Bounds.H/2)
 	r.settle()
 	if entered == "" && s.p6.guest == nil {
-		t.Fatalf("resting on Build Server's row did not go into it")
+		t.Fatalf("a press on Build Server's row did not go into it")
 	}
 	s.p6.guest = nil
 	tt.Move(900, 500)
@@ -187,6 +184,82 @@ func TestAgentsDockOnAPhone(t *testing.T) {
 	r.settle()
 	if w := s.openWorkspace(); w == nil || w.Name != "Docs Site" || s.adock.open {
 		t.Fatalf("a tap on Docs Site did not choose it and close the dock")
+	}
+}
+
+// Put away, the dock comes back under the pointer and stays out while the
+// pointer is on it (owner 12-09, video: hidden, it never came back: the dock
+// that came out had no hover of its own yet and went at once).
+func TestAgentsDockComesBackFromItsEdge(t *testing.T) {
+	r, cancel := newDockRig(t, newM17Fake(t), 1400, 900)
+	defer cancel()
+	s, tt := r.s, r.tt
+	s.adock.hidden = true
+	r.settle()
+	edge, ok := tt.Access("Show the dock")
+	if !ok || tt.HasText("THIS DEVICE") {
+		t.Fatalf("hidden: no edge, or the table still shows")
+	}
+	tt.Move(edge.Bounds.X+6, edge.Bounds.Y+edge.Bounds.H/2)
+	for i := 0; i < 4; i++ {
+		r.settle()
+	}
+	if !tt.HasText("THIS DEVICE") {
+		t.Fatalf("the pointer on the edge did not bring the dock out (or it went again)")
+	}
+	// Into the dock from the edge: it stays out.
+	row, _ := tt.Access("Workspace Docs Site on Studio Mac")
+	tt.Move(row.Bounds.X+row.Bounds.W/2, row.Bounds.Y+row.Bounds.H/2)
+	for i := 0; i < 4; i++ {
+		r.settle()
+	}
+	if !tt.HasText("THIS DEVICE") {
+		t.Fatalf("the dock went while the pointer was on it")
+	}
+	// Away from both: it goes back to its edge.
+	tt.Move(900, 500)
+	for i := 0; i < 4; i++ {
+		r.settle()
+	}
+	if tt.HasText("THIS DEVICE") {
+		t.Fatalf("the dock stayed out after the pointer left it")
+	}
+	// A press on the edge opens it.
+	tt.ClickAt(edge.Bounds.X+6, edge.Bounds.Y+edge.Bounds.H/2)
+	r.settle()
+	if !s.adock.open || !tt.HasText("THIS DEVICE") {
+		t.Fatalf("a press on the edge did not open the dock")
+	}
+}
+
+// Inside another machine the window's dock stands over it: every machine, the
+// one entered marked, and this one's line the way back (owner 12-09: in a
+// sandbox there was no way out).
+func TestAgentsDockLeadsOutOfAnEnteredMachine(t *testing.T) {
+	r, cancel := newDockRig(t, newM17Fake(t), 1400, 900)
+	defer cancel()
+	s, tt := r.s, r.tt
+	var other string
+	for _, m := range s.Machines {
+		if !m.Local && m.Online {
+			other = m.ID
+		}
+	}
+	s.enterMachine(other)
+	s.adock.open = true
+	r.settle()
+	if s.p6.guest == nil {
+		t.Fatal("no machine entered")
+	}
+	if !tt.HasText("YOU ARE HERE") || !tt.HasText("THIS DEVICE") && !tt.HasText("Studio Mac") {
+		t.Fatalf("the dock over the machine does not show every machine: %q", tt.Texts())
+	}
+	if err := tt.Click("Back to Studio Mac"); err != nil {
+		t.Fatal(err)
+	}
+	r.settle()
+	if s.p6.guest != nil {
+		t.Fatalf("this machine's line did not lead back")
 	}
 }
 

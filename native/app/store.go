@@ -276,7 +276,9 @@ type Store struct {
 	crewTop float64
 	// adock is the machines-and-workspaces dock at the Agents view's left (agents_dock.go).
 	adock agentsDock
-	p6    p6State
+	// dockHost is the window's store when this one is a machine entered in it: its dock is the window's.
+	dockHost *Store
+	p6       p6State
 	// railPip is the artifacts agents are operating, drawn in the pinned rail (rail_pip.go).
 	railPip railPipState
 	// p7Room is the rooms this window holds (p7_room_store.go).
@@ -683,7 +685,7 @@ func (s *Store) goStop(stop Stop) {
 	if agentsDockOn && (stop == StopDevices || stop == StopWorkspaces) {
 		// No devices or workspaces stop any more: their way opens the dock (agents_dock.go).
 		stop = StopAgents
-		s.adock.open = true
+		s.dockOpen()
 	}
 	s.openFull("")
 	s.openItem("")
