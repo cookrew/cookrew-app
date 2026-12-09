@@ -1,8 +1,10 @@
 // A PR RUNS ITS OWN TESTS; A RELEASE'S RUN, AND MAIN, RUN EVERYTHING (owner 12-05).
 import { readFileSync } from 'node:fs'
-import { load } from 'js-yaml'
+import { createRequire } from 'node:module'
 import { describe, expect, it } from 'vitest'
 import { FULL_NATIVE, ciScope } from '../scripts/ci-scope.mjs'
+
+const yaml = createRequire(import.meta.url)('js-yaml') as { load(text: string): unknown }
 
 const pr = (changed: string[] | null, baseRef = 'dev') => ciScope({ event: 'pull_request', ref: 'refs/pull/1/merge', baseRef, changed })
 const devPush = (changed: string[] | null) => ciScope({ event: 'push', ref: 'refs/heads/dev', changed })
@@ -43,7 +45,7 @@ describe('ciScope', () => {
 // (12-09): full CI keeps two of the five free.
 describe('full CI on macOS', () => {
   it('takes at most three macOS runners', () => {
-    const ci = load(readFileSync('.github/workflows/ci.yml', 'utf8')) as {
+    const ci = yaml.load(readFileSync('.github/workflows/ci.yml', 'utf8')) as {
       jobs: { check: { strategy: { matrix: { os: string[]; shard: number[]; include?: { os: string }[] } } } }
     }
     const m = ci.jobs.check.strategy.matrix
