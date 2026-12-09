@@ -151,3 +151,41 @@ func TestThePanelsControlsShowOnHover(t *testing.T) {
 		t.Fatal("hovering the artifact did not show its grip")
 	}
 }
+
+// Owner 12-09: 「>>缩回去之后就没地方再打开PINNED Artifacts了」. Folding leaves a tab; the tab opens it again.
+func TestAFoldedPanelLeavesATabThatOpensIt(t *testing.T) {
+	s := railPipStore(t)
+	tt := ui.NewTester(s.View, 1180, 760)
+	tt.Frame()
+	if err := tt.Click("Fold the pinned rail"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if tt.HasText("PINNED ARTIFACTS") {
+		t.Fatal("the panel stayed after folding")
+	}
+	if err := tt.Click("Open the pinned artifacts"); err != nil {
+		t.Fatalf("no way back after folding: %v", err)
+	}
+	tt.Frame()
+	if !tt.HasText("PINNED ARTIFACTS") {
+		t.Fatal("the tab did not open the panel")
+	}
+}
+
+// Owner 12-09: 「为何视图不是高保真」. A pinned browser in the panel is its own web view, square.
+func TestAPinnedBrowserInThePanelIsItsWebView(t *testing.T) {
+	native := &fakeNative{ready: true}
+	s, _ := nativeStore(t, "https://docs.example/start", native)
+	s.stop = StopAgents
+	for i := range s.Workspace.Nodes {
+		if s.Workspace.Nodes[i].Kind == "browser" {
+			s.Workspace.Nodes[i].Pinned = true
+		}
+	}
+	native.shown = nil
+	ui.Render(s.View, 1180, 760, 1)
+	if len(native.shown) == 0 {
+		t.Fatal("the panel drew no pinned browser in its web view")
+	}
+}

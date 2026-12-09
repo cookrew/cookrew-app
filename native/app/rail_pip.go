@@ -46,6 +46,27 @@ const (
 	railPipLeaving
 )
 
+// railPipSnap asks the card's web view for a keyframe: the moment of a command.
+func (s *Store) railPipSnap(card string) {
+	if st, ok := s.Native.(NativeStills); ok && st != nil {
+		st.Snap(card)
+	}
+}
+
+// railPipFace is the picture before a keyframe exists: a note as the app draws it,
+// else the page's look (the web view itself is the cell's, not the picture's).
+func (s *Store) railPipFace(c *ui.Context, k Ink, card *Card, t thing, front bool, w, h float32) {
+	if card.Kind == "note" {
+		s.noteBodyIn(c, k, t, card, w, h, false)
+		return
+	}
+	if img := s.railPip.frames[card.ID]; img != nil {
+		ui.Image(c, img).Size(w, h).Fit(ui.Cover)
+		return
+	}
+	railDesignFace(c, k, t, card, w, h)
+}
+
 // railPipKeep keeps the newest picture of a card for its operating picture (called as frames arrive).
 func (s *Store) railPipKeep(card string, img ui.ImageSource) {
 	if img == nil {
@@ -129,6 +150,7 @@ func (s *Store) railPipUpdate(now time.Time) {
 			if it.phase != railPipLeaving && c.ActedAt.After(it.acted) {
 				it.agent, it.verb, it.x, it.y, it.acted = c.Agent, c.Verb, c.X, c.Y, c.ActedAt
 				it.needs = false
+				s.railPipSnap(card)
 			}
 			continue
 		}
@@ -137,6 +159,7 @@ func (s *Store) railPipUpdate(now time.Time) {
 		if now.Sub(c.ActedAt) > railPipQuiet {
 			continue
 		}
+		s.railPipSnap(card)
 		s.railPip.items = append(s.railPip.items, &railPipItem{
 			card: card, agent: c.Agent, verb: c.Verb, x: c.X, y: c.Y, acted: c.ActedAt, first: now, phase: railPipRising,
 		})
@@ -258,7 +281,13 @@ func (s *Store) railPipCard(c *ui.Context, k Ink, it *railPipItem, x, y, w, h, a
 	// filling it — its keyframe, the front page live, or its page's look — never a note's text.
 	At(ui.Box(c).Size(float32(w), float32(h)).Radius(k.R(8)).Background(k.Card).Border(1, k.Hair2).
 		Shadow(0, 14, 40, 0, k.shadow(k.Shadow)).Opacity(float32(a)).Clip().Children(func() {
-		s.railDesignFill(c, k, card, t, front, float32(w), float32(h))
+		// The keyframe the agent's command left (a still of its web view); the
+		// artifact's own view only before one exists.
+		if img := s.railDesignStill(card.ID); img != nil {
+			ui.Image(c, img).Size(float32(w), float32(h)).Fit(ui.Cover)
+		} else {
+			s.railPipFace(c, k, card, t, front, float32(w), float32(h))
+		}
 		// The agent's ring, top right.
 		At(ui.Box(c).Size(16, 16).Radius(k.R(8)).Background(col).Border(1.5, k.Card).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			ui.Text(c, pipInitial(s.cursorName(it.agent))).Font(Mono).FontSize(7).FontWeight(700).TextColor(k.Card)

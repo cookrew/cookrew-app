@@ -4,6 +4,7 @@ import (
 	"math"
 	"strings"
 
+	"github.com/cookrew/cookrew-app/native/core/source"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -27,7 +28,14 @@ const (
 // 「重构直接做到agents view图层之上，不再占据右侧边栏」): the crew keeps the whole
 // width, and the pinned artifacts float on the right, above it.
 func (s *Store) railDesignOverlay(c *ui.Context, k Ink, w, h float64) {
-	if len(s.railCards()) == 0 || s.railPrefOf(s.railWorkspace()).Folded {
+	cards := s.railCards()
+	if len(cards) == 0 {
+		return
+	}
+	if s.railPrefOf(s.railWorkspace()).Folded {
+		// Folded, it leaves its tab at the right edge: the way back (owner 12-09:
+		// 「>>缩回去之后就没地方再打开PINNED Artifacts了」).
+		s.railDesignTab(c, k, w, len(cards))
 		return
 	}
 	pw := 302.0 // the design's 25.6% of a 1180 view
@@ -63,6 +71,21 @@ func (s *Store) railDesignPanel(c *ui.Context, k Ink, x, y, pw, ph float64) {
 		At(ui.Box(c).Size(W, bodyH).PassThrough().Children(func() {
 			s.railPipView(c, k, railBox{geo: deskRail, x: x, y: y + railDesignHeadH, w: pw, h: float64(bodyH)}, W, bodyH)
 		}), 0, railDesignHeadH)
+	})
+}
+
+// railDesignTab is the folded panel: a small tab at the stage's right edge, the
+// pin and how many are pinned; a press opens the panel again.
+func (s *Store) railDesignTab(c *ui.Context, k Ink, w float64, n int) {
+	const tw, th = 64.0, 28.0
+	ui.Row(c.Key("pinned-tab")).Absolute().Left(float32(w-tw-railDesignMargin)).Top(float32(railDesignMargin+14)).Size(tw, th).
+		Padding(0, 9, 0, 9).Gap(6).AlignItems(ui.Center).Justify(ui.Center).
+		Background(withAlpha(k.Card, 0.92)).Border(1, k.Hair2).Radius(k.R(8)).Shadow(0, 6, 18, 0, k.shadow(k.Shadow)).
+		ZIndex(50).Focusable().Label("Open the pinned artifacts").Tooltip("Pinned artifacts").
+		OnClick(func() { s.foldRail(false) }).Children(func() {
+		ui.Text(c, "«").Font(Mono).FontSize(11).TextColor(k.InkSoft).PassThrough()
+		pinGlyph(c, k, k.Seal, 12, true).PassThrough()
+		ui.Text(c, itoa(n)).Font(Mono).FontSize(10).FontWeight(700).TextColor(k.InkSoft).PassThrough()
 	})
 }
 
@@ -124,8 +147,14 @@ func (s *Store) railDesignCell(c *ui.Context, k Ink, card *Card, t thing, front 
 // railDesignFill is an artifact's picture at w×h: its keyframe, else the live front
 // page, else its page's look (a note's too) — never the raw text of a note.
 func (s *Store) railDesignFill(c *ui.Context, k Ink, card *Card, t thing, front bool, w, h float32) {
-	if img := s.railPip.frames[card.ID]; img != nil {
-		ui.Image(c, img).Size(w, h).Fit(ui.Cover)
+	// HIGH FIDELITY FIRST (owner 12-07 「desktop始终使用webview渲染，不走回退」, 12-09 「为何视图
+	// 不是高保真」): a pinned browser is its own web view, square, the agents' cursors over it.
+	if card.Kind == "browser" && s.railDesignLive(c, k, card, w, h) {
+		return
+	}
+	if card.Kind == "note" {
+		// The note as the app draws it, markdown and all.
+		s.noteBodyIn(c, k, t, card, w, h, false)
 		return
 	}
 	if front && card.Kind == "browser" {
@@ -133,7 +162,37 @@ func (s *Store) railDesignFill(c *ui.Context, k Ink, card *Card, t thing, front 
 		v.viewWith(c, k, t.Title+"'s page", w, h, func() {})
 		return
 	}
+	if img := s.railPip.frames[card.ID]; img != nil {
+		ui.Image(c, img).Size(w, h).Fit(ui.Cover)
+		return
+	}
 	railDesignFace(c, k, t, card, w, h)
+}
+
+// railDesignLive draws a pinned browser in its own web view, square (railNative's,
+// without the rounding): false where this device has none for its page.
+func (s *Store) railDesignLive(c *ui.Context, k Ink, card *Card, w, h float32) bool {
+	cookies, ok := s.src.(source.CardCookies)
+	if s.Native == nil || !ok {
+		return false
+	}
+	tab := activeBrowserTab(*card)
+	if !s.nativeShows(tab.URL) {
+		return false
+	}
+	id := card.ID
+	return s.Native.Show(c, s.nativeCardOf(id, tab, cookies), w, h, 0, s.nativeHeld, func() { s.drawNativeCursors(c, id, w, h) })
+}
+
+// railDesignStill is the picture an operating picture shows: the web view's
+// still taken at the agent's command, else the cast's frame, nil for none.
+func (s *Store) railDesignStill(card string) ui.ImageSource {
+	if st, ok := s.Native.(NativeStills); ok && st != nil {
+		if img := st.Still(card); img != nil {
+			return img
+		}
+	}
+	return s.railPip.frames[card]
 }
 
 // railDesignFace is the design's page look, filling the box: the host strip with
