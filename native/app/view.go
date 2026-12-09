@@ -231,7 +231,7 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 			if agentsDockOn {
 				// The dock has the left (agents_dock.go); the roles go to a line over the crew (role_strip.go).
 				lw = s.dockReserve(w)
-				if _, ok := s.roleBook(); ok && !p6Narrow(w) {
+				if _, ok := s.roleBook(); ok {
 					strip = roleStripH
 				}
 			}
@@ -243,7 +243,7 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 			switch {
 			case agentsDockOn:
 				if strip > 0 {
-					s.roleStrip(c, k, lw, w-rail.reserve)
+					s.roleStrip(c, k, lw, w-rail.reserve, p6Narrow(w))
 				} else {
 					steadyGap(c)
 				}

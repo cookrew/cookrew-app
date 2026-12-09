@@ -71,8 +71,8 @@ func (s *Store) stopAgents(c *ui.Context, k Ink, w, h float64) {
 	rest.Ox += s.crewLeft
 	rest.Oy += s.crewTop
 	if narrow {
-		pc := zoom.P6PhoneCrew(crew, w, h, 0)
-		rest = cam{pc.S, pc.Ox, pc.Oy}
+		pc := zoom.P6PhoneCrew(crew, w, h-s.crewTop, 0)
+		rest = cam{pc.S, pc.Ox, pc.Oy + s.crewTop}
 	}
 	K := s.m15Cam(StopAgents, rest)
 	ground(c, k, K, crew.Box, 0.55)

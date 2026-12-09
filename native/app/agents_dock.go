@@ -34,6 +34,7 @@ type agentsDock struct {
 	hot     bool      // the pointer was on it last frame
 	hoverID string    // the row under the pointer
 	hoverAt time.Time // since when
+	fired   string    // the row whose dwell has acted, until the pointer leaves it
 }
 
 // dockReserve is the stage the dock keeps at the left of the crew: its slim
@@ -121,7 +122,9 @@ func (s *Store) dockTable(c *ui.Context, k Ink, wide bool) {
 	for i := range s.Machines {
 		m := &s.Machines[i]
 		read := m.Snapshot != nil && m.Says() == ""
-		s.dockMachine(c, k, m, wide, read)
+		if s.dockMachine(c, k, m, wide, read) {
+			any = true
+		}
 		if !read {
 			continue
 		}
@@ -132,21 +135,24 @@ func (s *Store) dockTable(c *ui.Context, k Ink, wide bool) {
 		}
 	}
 	if !any {
-		s.adock.hoverID = ""
+		s.adock.hoverID, s.adock.fired = "", ""
 	}
 }
 
-// dockMachine is a machine's line: its light, and opened, its name and what it reads.
-func (s *Store) dockMachine(c *ui.Context, k Ink, m *Machine, wide, read bool) {
-	row := ui.Row(c).FillWidth().Height(dockHead).Padding(0, 14).Gap(8).AlignItems(ui.Center).Key("dock-m-" + m.ID)
+// dockMachine is a machine's line: its light, and opened, its name and what it
+// reads. Resting on another machine's line goes into it; it says whether the pointer is on it.
+func (s *Store) dockMachine(c *ui.Context, k Ink, m *Machine, wide, read bool) bool {
+	row := ui.Row(c.Key("dock-m-"+m.ID)).FillWidth().Height(dockHead).Padding(0, 14).Gap(8).AlignItems(ui.Center)
 	if !wide {
 		row.Justify(ui.Center)
 	}
 	if !m.Local && !m.Online {
 		row.Opacity(0.6)
 	}
-	if !m.Local && m.Online {
-		row.Label("Open " + m.nameOf()).Cursor(ui.CursorPointer).OnClick(func() { s.adock.open = false; s.enterMachine(m.ID) })
+	into := !m.Local && m.Online
+	if into {
+		row.Label("Open " + m.nameOf())
+		s.dockTap(row, func() { s.dockInto(m.ID) })
 	}
 	row.Children(func() {
 		fleetDot(c, k, m, !read)
@@ -170,47 +176,82 @@ func (s *Store) dockMachine(c *ui.Context, k Ink, m *Machine, wide, read bool) {
 		}
 		ui.Text(c, words).Font(Mono).FontSize(9.5).TextColor(k.Muted).SingleLine().Shrink(1).MinWidth(0)
 	})
+	if !row.Hovered() {
+		return false
+	}
+	if into {
+		s.dockDwell(c, "m/"+m.ID, func() { s.dockInto(m.ID) })
+	}
+	return true
+}
+
+// dockInto goes into another machine, the dock closed behind.
+func (s *Store) dockInto(id string) {
+	s.adock.open, s.adock.hot = false, false
+	s.enterMachine(id)
+}
+
+// dockTap is a row's press where there is no pointer to rest (a phone): the dock
+// is chosen from by hovering on a desk (owner 12-09: "hover only").
+func (s *Store) dockTap(row ui.Element, act func()) {
+	if s.p6.narrow {
+		row.OnClick(act)
+	}
+}
+
+// dockDwell acts once the pointer has rested on key a moment (a Mac dock's
+// hover, held), and not again until it leaves and comes back.
+func (s *Store) dockDwell(c *ui.Context, key string, act func()) {
+	d := &s.adock
+	now := c.Now()
+	if d.hoverID != key {
+		d.hoverID, d.hoverAt, d.fired = key, now, ""
+		c.After(dockDwell)
+		return
+	}
+	if d.fired == key || now.Sub(d.hoverAt) < dockDwell {
+		return
+	}
+	d.fired = key
+	act()
 }
 
 // dockWorkspace is one workspace's row; it says whether the pointer is on it.
+// Resting on it chooses it: this machine's opens its crew, another's goes into
+// that machine. A phone, with no pointer to rest, taps.
 func (s *Store) dockWorkspace(c *ui.Context, k Ink, m *Machine, ws *FleetWorkspace, wide bool) bool {
-	d := &s.adock
 	key := m.ID + "/" + ws.ID
 	open := m.Local && s.openWorkspace() != nil && s.openWorkspace().ID == ws.ID
 	waiting, working := dockCounts(ws)
 	row := ui.Row(c.Key("dock-ws-"+key)).FillWidth().Height(dockRow).Padding(0, 12).Gap(10).AlignItems(ui.Center).
-		Label("Workspace " + ws.Name + " on " + m.nameOf()).Cursor(ui.CursorPointer)
+		Label("Workspace " + ws.Name + " on " + m.nameOf())
 	hovered := row.Hovered()
 	if hovered && wide {
 		row.Background(k.Paper2)
 	}
 	choose := func() {
-		d.open, d.hot = false, false
-		if m.Local {
-			s.openCrew(ws.ID)
+		if !m.Local {
+			s.dockInto(m.ID)
 			return
 		}
-		s.enterMachine(m.ID)
+		if !open && !s.pending {
+			s.openCrew(ws.ID)
+		}
 	}
-	row.OnClick(choose)
+	s.dockTap(row, func() {
+		s.adock.open = false
+		choose()
+	})
 	row.Children(func() {
 		dockSquare(c, k, ws.Name, open, waiting, working)
 		if wide {
 			s.dockDetail(c, k, m, ws, waiting)
 		}
 	})
-	if !hovered {
-		return false
+	if hovered {
+		s.dockDwell(c, key, choose)
 	}
-	// Resting on a row of this machine opens its crew (a Mac dock's hover, held a moment).
-	now := c.Now()
-	if d.hoverID != key {
-		d.hoverID, d.hoverAt = key, now
-		c.After(dockDwell)
-	} else if m.Local && !open && !s.pending && now.Sub(d.hoverAt) >= dockDwell {
-		s.openCrew(ws.ID)
-	}
-	return true
+	return hovered
 }
 
 // dockSquare is a workspace's mark: its initials on a square, inked when it is

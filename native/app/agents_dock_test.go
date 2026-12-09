@@ -100,14 +100,16 @@ func TestAgentsDockReplacesDevicesAndWorkspaces(t *testing.T) {
 	if !tt.HasText("Release Manager") || !tt.HasText("ROLES") {
 		t.Fatalf("the roles are not on their line over the crew: %q", tt.Texts())
 	}
-	// A press on a row of this machine opens its crew.
+	// On a desk a press on a row chooses nothing: the dock is hover only (owner 12-09).
 	if err := tt.Click("Workspace Docs Site on Studio Mac"); err != nil {
 		t.Fatal(err)
 	}
 	r.settle()
-	if s.open != "ws-docs" && (s.openWorkspace() == nil || s.openWorkspace().Name != "Docs Site") {
-		t.Fatalf("the row did not open Docs Site: open %q", s.open)
+	if w := s.openWorkspace(); w != nil && w.Name == "Docs Site" && s.adock.fired == "" {
+		t.Fatalf("a press chose Docs Site without a rest on it")
 	}
+	tt.Move(900, 500)
+	r.settle()
 	// Resting the pointer on a row opens the dock and, held a moment, that workspace's crew.
 	row, ok := tt.Access("Workspace Release Room on Studio Mac")
 	if !ok {
@@ -123,6 +125,21 @@ func TestAgentsDockReplacesDevicesAndWorkspaces(t *testing.T) {
 	if w := s.openWorkspace(); w == nil || w.Name != "Release Room" {
 		t.Fatalf("resting on Release Room did not open its crew")
 	}
+	// Resting on another machine's row goes into that machine.
+	nb, ok := tt.Access("Workspace Nightly Builds on Build Server")
+	if !ok {
+		t.Fatal("no Nightly Builds row")
+	}
+	entered := ""
+	s.OpenMachine = func(id string) { entered = id }
+	tt.Move(nb.Bounds.X+nb.Bounds.W/2, nb.Bounds.Y+nb.Bounds.H/2)
+	r.settle()
+	tt.Advance(dockDwell + 50*time.Millisecond)
+	r.settle()
+	if entered == "" && s.p6.guest == nil {
+		t.Fatalf("resting on Build Server's row did not go into it")
+	}
+	s.p6.guest = nil
 	tt.Move(900, 500)
 	r.settle()
 	// The workspaces stop's way (the header's machine, the old stops) opens the dock instead.
@@ -148,6 +165,28 @@ func TestAgentsDockReplacesDevicesAndWorkspaces(t *testing.T) {
 	r.settle()
 	if !s.adock.open {
 		t.Fatalf("the edge did not bring the dock out")
+	}
+}
+
+// A phone has the roles on their line under the view tools, and its dock,
+// tucked at the edge, opens on a tap and chooses on a tap (no pointer to rest).
+func TestAgentsDockOnAPhone(t *testing.T) {
+	r, cancel := newDockRig(t, newM17Fake(t), 390, 844)
+	defer cancel()
+	s, tt := r.s, r.tt
+	if !tt.HasText("ROLES") || !tt.HasText("QA Lead") {
+		t.Fatalf("the phone shows no roles: %q", tt.Texts())
+	}
+	if err := tt.Click("Show the dock"); err != nil {
+		t.Fatal(err)
+	}
+	r.settle()
+	if err := tt.Click("Workspace Docs Site on Studio Mac"); err != nil {
+		t.Fatal(err)
+	}
+	r.settle()
+	if w := s.openWorkspace(); w == nil || w.Name != "Docs Site" || s.adock.open {
+		t.Fatalf("a tap on Docs Site did not choose it and close the dock")
 	}
 }
 
