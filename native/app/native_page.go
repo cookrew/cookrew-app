@@ -79,9 +79,13 @@ func (s *Store) nativeShows(url string) bool {
 // applySigninHandoffs marks the cards the person is signing in to themselves,
 // live from the owner's handoff stream (mobile-api.ts · send("handoffs")). The
 // moment a 'signin' handoff opens, its card detaches from the local web view and
-// shows on the cast — the Mac's real browser (nativeFor) — and the moment it is
-// handed back the card is unmarked and renders locally again. The stream carries
-// the whole open list on every change, so a card not in it is cleared.
+// shows on the cast — the Mac's real browser (nativeFor).
+//
+// It only SETS the mark; it never clears it. A card stays desktop-session-only
+// after hand-back — the mark is persistent on the Mac (desktop-session-cards.ts),
+// and the /api/workspace snapshot carries it (signinHandoff), which is the
+// authoritative value applyWorkspace lays down on reconnect and restart. So the
+// card is never switched back to a local render once signed in to on the desktop.
 func (s *Store) applySigninHandoffs(payload json.RawMessage) {
 	if s.Workspace == nil {
 		return
@@ -100,7 +104,9 @@ func (s *Store) applySigninHandoffs(payload json.RawMessage) {
 		}
 	}
 	for i := range s.Workspace.Nodes {
-		s.Workspace.Nodes[i].SigninHandoff = under[s.Workspace.Nodes[i].ID]
+		if under[s.Workspace.Nodes[i].ID] {
+			s.Workspace.Nodes[i].SigninHandoff = true
+		}
 	}
 }
 

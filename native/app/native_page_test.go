@@ -166,10 +166,11 @@ func TestASignInHandoffCardStaysOnTheCast(t *testing.T) {
 	}
 }
 
-// The live transition: a card rendered locally detaches to the cast the moment
-// the owner's handoff stream says it is being signed in to, and renders locally
-// again on hand-back. An agent handoff (not a sign-in) never detaches it.
-func TestASignInHandoffDetachesTheLocalWebViewLiveAndRestoresIt(t *testing.T) {
+// The live transition: a locally rendered card detaches to the cast the moment
+// the owner's handoff stream says it is being signed in to, and STAYS on the cast
+// after hand-back — a desktop-session-only card is never switched back to a local
+// render. An agent handoff (not a sign-in) never detaches it.
+func TestASignInHandoffDetachesTheLocalWebViewAndStaysOnTheCast(t *testing.T) {
 	native := &fakeNative{ready: true}
 	s, v := nativeStore(t, "https://github.com/login", native)
 	render := func() {
@@ -192,11 +193,25 @@ func TestASignInHandoffDetachesTheLocalWebViewLiveAndRestoresIt(t *testing.T) {
 	if len(native.shown) != 0 {
 		t.Fatalf("the local web view was not detached when the sign-in handoff opened: %+v", native.shown)
 	}
-	// Hand back (the stream's list is empty again): the card renders locally once more.
+	// Hand back (the stream's list is empty again): the card STAYS on the cast,
+	// never switched back to a local render that could fetch the new session.
 	s.applySigninHandoffs([]byte(`[]`))
 	render()
-	if len(native.shown) == 0 {
-		t.Fatal("the card did not render locally again after hand-back")
+	if len(native.shown) != 0 {
+		t.Fatalf("a desktop-session-only card was switched back to a local render after hand-back: %+v", native.shown)
+	}
+}
+
+// Reconnect / restart: the /api/workspace snapshot carries signinHandoff on a
+// desktop-session-only card (the mark is persistent on the Mac), so the card
+// comes back on the cast with no live handoff event at all.
+func TestADesktopSessionCardFromTheSnapshotStaysOnTheCast(t *testing.T) {
+	native := &fakeNative{ready: true}
+	s, v := nativeStore(t, "https://github.com/login", native)
+	s.Workspace.Nodes[len(s.Workspace.Nodes)-1].SigninHandoff = true // as the snapshot delivers it
+	ui.Render(func(c *ui.Context) { v.pageView(c, InkOf(s.Skin, false), "page", 600, 400) }, 600, 400, 1)
+	if len(native.shown) != 0 {
+		t.Fatalf("a desktop-session-only card from the snapshot rendered locally: %+v", native.shown)
 	}
 }
 

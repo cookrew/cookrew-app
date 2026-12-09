@@ -427,6 +427,7 @@ import { createSigninShare } from './signin-share'
 import { createJarKeyStore, syncJar, type JarApi, type JarRemote } from './signin-jar-sync'
 import { createHandoffBook } from './browser-handoff'
 import { handoffSharesSignins } from '../shared/browser-handoff'
+import { createDesktopSessionCards } from './desktop-session-cards'
 import { createGuideBook } from './guide-book'
 import { cookiesForNative, cookiesFromNative, type NativeCookieDeps } from './native-card-cookies'
 import { type CardSigninDeps } from './card-signin'
@@ -3877,6 +3878,14 @@ function settleItemNotes(itemId: string): void {
  */
 const handoffBus = new EventEmitter()
 /**
+ * Cards whose session lives only in the desktop browser (desktop-session-cards.ts):
+ * marked the moment a sign-in handoff starts, and the mark is PERSISTENT — it
+ * outlives the handoff, so the Mac keeps failing closed and the phone keeps the
+ * card on the remote read-only view after hand-back, expiry, reconnect and restart.
+ */
+const desktopSessionCards = createDesktopSessionCards({ file: path.join(app.getPath('userData'), 'desktop-session-cards.json') })
+const desktopSessionOnly = (cardId: string): boolean => desktopSessionCards.has(cardId)
+/**
  * GUIDES (guide-book.ts): a walk-through an agent raises into the person's HITL box —
  * one step at a time, the agent's cursor on the control (owner 12-08, the Kumomado
  * landing's acceptance piece). The agent hears "X needs you" like any wait; the person
@@ -3897,6 +3906,10 @@ const guideBook = createGuideBook({
 const browserHandoffs = createHandoffBook({
   newId: () => randomUUID(),
   opened: (handoff) => {
+    // The card is desktop-session-only from the moment the sign-in starts, and
+    // stays so: the guards and the phone's remote-only view key on this, not on
+    // the handoff being live, so hand-back cannot reopen the card's session.
+    if (handoff.kind === 'signin') desktopSessionCards.add(handoff.cardId)
     handoffBus.emit('change')
     tellOwner({
       kind: 'artifact', itemId: handoff.cardId, itemKind: 'browser', made: false, title: handoff.cardName,
@@ -3920,14 +3933,6 @@ const browserHandoffs = createHandoffBook({
       .catch((error) => console.error('[cookrew] handoff: sign-ins not shared:', error))
   }
 })
-/**
- * A card the person is signing in to themselves (browser handoff --signin): its
- * session stays in that one browser. The Mac fails closed for it — no cookie read,
- * write or jar sharing — so an old phone build or any local-render path cannot
- * pull or push its sign-ins while the person is in it. Ordinary (agent) handoffs
- * are not this, and are untouched.
- */
-const underSigninHandoff = (cardId: string): boolean => browserHandoffs.forCard(cardId)?.kind === 'signin'
 const OWN_CHANGES: ReadonlySet<string> = new Set(['note.created', 'note.updated', 'browser.created', 'browser.navigated'])
 function settleByOwner(e: { type: string; entityId: string; actor: string; timestamp: number; details?: string }): void {
   if (e.actor === 'user' && OWN_CHANGES.has(e.type)) return settleItemNotes(e.entityId)
@@ -8417,7 +8422,7 @@ const signinShare = createSigninShare({
     const hit = store.nodeAcrossWorkspaces(browserId)
     // A card under a sign-in handoff is excluded from every jar flow (give,
     // offer, reach, sweep, keeper, lacking, spreadFrom): its session stays put.
-    return !!hit && hit.node.kind === 'browser' && !isServedWorkspace(hit.workspaceId) && !underSigninHandoff(browserId)
+    return !!hit && hit.node.kind === 'browser' && !isServedWorkspace(hit.workspaceId) && !desktopSessionOnly(browserId)
   },
   // Called only after boot: the manager is declared below.
   liveCards: () => browserManager.liveIds(),
@@ -8467,7 +8472,7 @@ scheduleJarSync(30_000)
  * cookies out, and the phone's sign-in back into the card, the jar and the owner's other cards.
  */
 const cardSigninDeps: CardSigninDeps = {
-  underSigninHandoff,
+  underSigninHandoff: desktopSessionOnly,
   pageOf: (cardId) => {
     const hit = store.nodeAcrossWorkspaces(cardId)
     if (!hit || hit.node.kind !== 'browser' || isServedWorkspace(hit.workspaceId)) return null
@@ -10102,7 +10107,7 @@ app.whenReady().then(async () => {
     hitl: hitlApi,
     handoffs: { list: () => browserHandoffs.open(), finish: (cardId, outcome, by) => browserHandoffs.finish(cardId, outcome, by), bus: handoffBus },
     cardSignin: cardSigninDeps,
-    underSigninHandoff,
+    underSigninHandoff: desktopSessionOnly,
     guides: { list: () => guideBook.list(), next: (id) => guideBook.next(id), done: (id) => guideBook.finish(id), bus: guideBus },
     agents,
     traces: {
