@@ -132,8 +132,11 @@ func (s *Store) window(c *ui.Context, k Ink, ww, wh float32) {
 			if s.directories != nil {
 				s.workspaceDirectoriesView(c, k, ww, wh)
 			}
-			if s.creating != nil {
+			if s.creating != nil && !agentsDockOn {
 				s.workspaceCreateSheet(c, k, ww, wh)
+			} else if s.creating != nil && s.dockOwner().adock.room == nil {
+				// Made outside the dock's ＋ ROOM (a command, a shortcut): the room's page opens for it.
+				s.dockOwner().openRoom()
 			}
 			if s.launch != nil {
 				s.launchSettingsView(c, k, ww, wh)
