@@ -385,3 +385,21 @@ func (r *chatReadSource) TurnSeen(_ context.Context, id string) error {
 func (*chatReadSource) HitlCutoff(context.Context) (float64, error)           { return 0, nil }
 func (*chatReadSource) HitlMarks(context.Context, []map[string]any) error     { return nil }
 func (*chatReadSource) ReadHitlBook(context.Context) (json.RawMessage, error) { return nil, nil }
+
+// An interrupted turn's prompt is not carried into the next one (owner 12-10: 打断以后，再继续说话，
+// 显示之前的提示词): the round starts at the live turn, not at the last answered one.
+func TestInterruptedPromptLeavesTheRound(t *testing.T) {
+	s := &Store{}
+	start := 5000.0
+	s.Activity = map[string]Activity{"x": {TerminalID: "x", Phase: "thinking", TurnStartedAt: &start}}
+	a := FleetAgent{ID: "x", Phase: "thinking"}
+	s.slips.hist = map[string]*slipHist{"x": {at: "-", records: []source.TurnRecord{
+		{Prompt: "an answered ask", Reply: "done", StartedAt: 1000, EndedAt: 1500},
+		{Prompt: "interrupted ask", StartedAt: 3000, EndedAt: 4000},
+		{Prompt: "the new ask", StartedAt: 5200},
+	}}}
+	got, _ := s.slipRound(a, "working", TurnView{})
+	if len(got) != 1 || got[0].text != "the new ask" {
+		t.Fatalf("the interrupted prompt came along: %+v", got)
+	}
+}
