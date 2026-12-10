@@ -4,6 +4,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -46,6 +47,7 @@ func TestChatPreviewAcrossWidths(t *testing.T) {
 	s, tt, cancel := slipsStore(t)
 	defer cancel()
 	s.chatForce = true
+	s.shell.chatTour = "done" // the tour has its own test
 	for i := range s.Workspace.Nodes {
 		if s.Workspace.Nodes[i].Kind == "browser" || s.Workspace.Nodes[i].Kind == "note" {
 			s.Workspace.Nodes[i].Pinned = true
@@ -123,5 +125,71 @@ func TestChatSideResizes(t *testing.T) {
 	s.chatSideW = 10
 	if got := s.chatSideWidth(1000); got != chatSideMinW {
 		t.Fatalf("width under its floor: %v", got)
+	}
+}
+
+// The new page's tour: it starts by itself the first time, rings each station in turn, and once
+// done (or skipped) it is kept seen in the shell's prefs and does not come back by itself.
+func TestChatTourRunsOnceAndIsKept(t *testing.T) {
+	s, tt, cancel := slipsStore(t)
+	defer cancel()
+	s.chatForce = true
+	prefs := filepath.Join(t.TempDir(), "prefs.json")
+	s.shell.prefs = prefs
+	settle(tt)
+	settle(tt)
+	if !s.chatTour.on || !tt.HasText("Bench & Shelf") || !tt.HasText("NEW AGENTS PAGE · 1 OF 5") {
+		t.Fatalf("the tour did not start: %q", tt.Texts())
+	}
+	if dir := os.Getenv("CHAT_SHOT"); dir != "" {
+		f, err := os.Create(filepath.Join(dir, "tour.png"))
+		if err == nil {
+			png.Encode(f, tt.Image())
+			f.Close()
+		}
+	}
+	for _, want := range []string{"The conversation", "Needs you", "Pinned artifacts", "The box"} {
+		must(t, tt.Click("Next"))
+		settle(tt)
+		if !tt.HasText(want) {
+			t.Fatalf("step %q not shown: %q", want, tt.Texts())
+		}
+	}
+	must(t, tt.Click("Done"))
+	settle(tt)
+	if s.chatTour.on || s.shell.chatTour != "done" {
+		t.Fatal("the tour did not end")
+	}
+	raw, err := os.ReadFile(prefs)
+	if err != nil || !strings.Contains(string(raw), `"cookrew.agents-chat-tour":"done"`) {
+		t.Fatalf("the tour's end was not kept: %s %v", raw, err)
+	}
+	settle(tt)
+	if s.chatTour.on {
+		t.Fatal("the tour came back by itself")
+	}
+	must(t, tt.Click("Tour"))
+	settle(tt)
+	if !s.chatTour.on {
+		t.Fatal("Tour did not run it again")
+	}
+}
+
+// A block shows every prompt of its round, the appended ones too (owner 12-10).
+func TestChatBlockShowsAppendedPrompts(t *testing.T) {
+	s, tt, cancel := slipsStore(t)
+	defer cancel()
+	s.chatForce, s.shell.chatTour = true, "done"
+	var id string
+	for _, a := range s.openWorkspace().Agents {
+		if a.Name == "Reviewer" {
+			id = a.ID
+		}
+	}
+	s.slipHeardActivity(Activity{TerminalID: id, Phase: "thinking", Prompt: ptr("first ask of the round")})
+	s.slipHeardActivity(Activity{TerminalID: id, Phase: "thinking", Prompt: ptr("and one appended while it works")})
+	settle(tt)
+	if !tt.HasText("first ask of the round") || !tt.HasText("and one appended while it works") {
+		t.Fatalf("appended prompts not shown: %q", tt.Texts())
 	}
 }

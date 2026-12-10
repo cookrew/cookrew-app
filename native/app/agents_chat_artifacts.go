@@ -75,7 +75,9 @@ func (s *Store) chatMobileBench(c *ui.Context, k Ink, bench []FleetAgent, arts s
 	if len(bench) == 0 {
 		return
 	}
-	ui.Column(c).FillWidth().Padding(6, 8).Gap(4).Background(k.Paper).Children(func() {
+	strip := ui.Column(c).FillWidth().Padding(6, 8).Gap(4).Background(k.Paper)
+	s.chatTourMark("side", strip)
+	strip.Children(func() {
 		chatCaption(c, k, fmt.Sprintf("BENCH · %d", len(bench)), k.Muted)
 		ui.ScrollHorizontal(c).FillWidth().Height(68).Children(func() {
 			ui.Row(c).Gap(6).Children(func() {

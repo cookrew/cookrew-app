@@ -132,6 +132,7 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) {
 	}
 	// Keyed as it is made: its drop state (DroppedFiles) is read before the children are.
 	box := ui.Row(c.Key("prompt")).Ref(&p.boxRef).Size(float32(pw), 48).Padding(0, 6, 0, 8).Gap(8)
+	s.chatTourMark("composer", box)
 	if narrow {
 		box.Padding(5, 5, 5, 8).Gap(4) // the design's inset: 🎤 and Send clear of the round end
 	}

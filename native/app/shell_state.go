@@ -16,6 +16,8 @@ import (
 // once when the store runs and kept by its pushes; a part the source cannot
 // read stays nil and its row or card is not drawn, as in the renderer.
 type shellState struct {
+	// chatTour is "done" once the new Agents page's tour was seen (agents_chat_tour.go).
+	chatTour  string
 	update    *UpdateStatus
 	upd       shellUpdate // the shell's installer's side of it (update_install.go)
 	telemetry *source.TelemetryStatus
@@ -58,6 +60,10 @@ type shellPrefs struct {
 	Title string `json:"cookrew-checkpoint-title-mode,omitempty"`
 	// Rail is the Agents view's pinned rail by workspace id: folded, and its dragged width (rail_fold.go).
 	Rail map[string]railPref `json:"cookrew.agents-rail,omitempty"`
+	// ChatTour is "done" once the new Agents page's tour was seen or skipped (agents_chat_tour.go).
+	ChatTour string `json:"cookrew.agents-chat-tour,omitempty"`
+	// ChatSide is Bench & Shelf's dragged width and its agents' share of its height (agents_chat_side.go).
+	ChatSide [2]float32 `json:"cookrew.agents-chat-side,omitempty"`
 }
 
 // KeepShellPrefsAt keeps the ⋯ menu's own switches in a file (the renderer's localStorage keys).
@@ -76,6 +82,8 @@ func (s *Store) KeepShellPrefsAt(path string) {
 		s.shell.later = p.Later
 		s.shell.titleMode = p.Title
 		s.rail.prefs = p.Rail
+		s.shell.chatTour = p.ChatTour
+		s.chatSideW, s.chatSplit = p.ChatSide[0], p.ChatSide[1]
 	}
 }
 
@@ -84,7 +92,8 @@ func (s *Store) saveShellPrefs() {
 	if sh.prefs == "" {
 		return
 	}
-	p := shellPrefs{Sounds: "on", Light: sh.lightNow(), Later: sh.later, Title: sh.titleMode, Rail: s.rail.prefs}
+	p := shellPrefs{Sounds: "on", Light: sh.lightNow(), Later: sh.later, Title: sh.titleMode, Rail: s.rail.prefs,
+		ChatTour: sh.chatTour, ChatSide: [2]float32{s.chatSideW, s.chatSplit}}
 	if sh.soundsOff {
 		p.Sounds = "off"
 	}

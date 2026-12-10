@@ -305,6 +305,8 @@ type Store struct {
 	chatTail   string
 	// chatSideW and chatSplit: the width of Bench and Shelf, and the agents part of its height, as dragged.
 	chatSideW, chatSplit float32
+	// chatTour is the new Agents page's tour as it runs (agents_chat_tour.go).
+	chatTour chatTourState
 	// adock is the machines-and-workspaces dock at the Agents view's left (agents_dock.go).
 	adock agentsDock
 	// dockHost is the window's store when this one is a machine entered in it: its dock is the window's.
