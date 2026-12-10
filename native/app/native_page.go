@@ -121,6 +121,9 @@ func (s *Store) nativeFor(v *castView) func(c *ui.Context, k Ink, w, h float32) 
 		if card == nil || card.Kind != "browser" || v.device != nil {
 			return false
 		}
+		if card.CastOnly {
+			return false // the Mac's own Chrome, on the cast: never a phone web view
+		}
 		tab := activeBrowserTab(*card)
 		if v.tab != "" && v.tab != tab.ID || !s.nativeShows(tab.URL) {
 			return false

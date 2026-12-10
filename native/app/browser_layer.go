@@ -80,6 +80,9 @@ func (s *Store) patchBrowser(id string, patch map[string]any) {
 		if u, ok := patch["url"].(string); ok {
 			card.URL = u
 		}
+		if c, ok := patch["castOnly"].(bool); ok {
+			card.CastOnly = c
+		}
 	}
 	nodes, ok := s.src.(source.Nodes)
 	if !ok || s.ctx == nil {

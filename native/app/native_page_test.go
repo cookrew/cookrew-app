@@ -147,6 +147,24 @@ func TestOnlyWebPagesOfThisMachineGoToTheWebView(t *testing.T) {
 	}
 }
 
+// A castOnly card (cookrew browser cast on, owner 12-11 云窗) shows the Mac's own
+// Chrome (the cast) on the phone; its local web view is never created. Ordinary
+// cards are unchanged.
+func TestACastOnlyCardShowsTheCastNeverThePhoneWebView(t *testing.T) {
+	native := &fakeNative{ready: true}
+	s, v := nativeStore(t, "https://www.google.com/", native)
+	ui.Render(func(c *ui.Context) { v.pageView(c, InkOf(s.Skin, false), "page", 600, 400) }, 600, 400, 1)
+	if len(native.shown) == 0 {
+		t.Fatal("an ordinary card did not show in the phone web view")
+	}
+	native.shown = nil
+	s.Workspace.Nodes[len(s.Workspace.Nodes)-1].CastOnly = true
+	ui.Render(func(c *ui.Context) { v.pageView(c, InkOf(s.Skin, false), "page", 600, 400) }, 600, 400, 1)
+	if len(native.shown) != 0 {
+		t.Fatalf("a castOnly card created a phone web view: %+v", native.shown)
+	}
+}
+
 func TestALinkThePersonFollowsBecomesTheCardsPage(t *testing.T) {
 	native := &fakeNative{ready: true}
 	s, v := nativeStore(t, "https://docs.example/start", native)

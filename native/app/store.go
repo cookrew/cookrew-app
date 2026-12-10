@@ -53,6 +53,11 @@ type Card struct {
 	Locked      bool      `json:"locked,omitempty"`
 	// Pinned: a browser shown in the Agents view's right rail (todo_rail.go).
 	Pinned bool `json:"pinned,omitempty"`
+	// CastOnly: show this browser card as the Mac's own Chrome (the live cast) on
+	// the phone, never in the phone's web view (owner 12-11, 云窗 · `cookrew browser
+	// cast`). The Mac's card Chrome IS a real desktop Chrome, so a site sees a real
+	// desktop browser either way.
+	CastOnly bool `json:"castOnly,omitempty"`
 	// File: this browser card IS one file, kept in the machine's store (file_face.go).
 	File *CardFile `json:"file,omitempty"`
 	// A line into a session at someone else's app, and the checkpoint a fork came from (M10, cards.go).
