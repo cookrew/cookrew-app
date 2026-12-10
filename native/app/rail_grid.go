@@ -2,7 +2,9 @@ package app
 
 import (
 	"math"
+	"net/url"
 	"slices"
+	"strings"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -131,7 +133,56 @@ func cardIDs(cards []*Card) []string {
 
 // railCards is the open workspace's pinned cards in the rail's order.
 func (s *Store) railCards() []*Card {
-	return railOrdered(s.pinnedCards(), s.railPrefOf(s.railWorkspace()).Order)
+	pinned := railOrdered(s.pinnedCards(), s.railPrefOf(s.railWorkspace()).Order)
+	// On the new Agents page the panel holds the room's coboard by default, pinned or not (owner
+	// 12-10: 「默认pinned artifacts只保留coboard」); the head's +N shows the other pins.
+	if s.agentsChatOn() && !s.rail.allPins {
+		if b := s.roomCoboard(); b != nil {
+			return []*Card{b}
+		}
+	}
+	return pinned
+}
+
+// roomCoboard is the open room's coboard, the Note host's shared sheet (/d/<room>), as a browser card.
+func (s *Store) roomCoboard() *Card {
+	if s.Workspace == nil {
+		return nil
+	}
+	var found *Card
+	for i := range s.Workspace.Nodes {
+		n := &s.Workspace.Nodes[i]
+		if n.Kind == "browser" && isCoboardURL(n.URL) && (found == nil || n.Pinned && !found.Pinned) {
+			found = n
+		}
+	}
+	return found
+}
+
+// isCoboardURL is a coboard's page: /d/<room> on this Mac's Note host or on note.cookrew.dev.
+func isCoboardURL(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return false
+	}
+	host := u.Hostname()
+	if host != "127.0.0.1" && host != "localhost" && host != "note.cookrew.dev" {
+		return false
+	}
+	parts := strings.Split(strings.Trim(u.Path, "/"), "/")
+	return len(parts) == 2 && parts[0] == "d" && parts[1] != ""
+}
+
+// otherPins is how many pinned cards the coboard default leaves out.
+func (s *Store) otherPins() int {
+	b := s.roomCoboard()
+	n := 0
+	for _, c := range s.pinnedCards() {
+		if b == nil || c.ID != b.ID {
+			n++
+		}
+	}
+	return n
 }
 
 // railFrontID is the browser that holds the app's one cast in the rail: the

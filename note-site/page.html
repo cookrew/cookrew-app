@@ -146,6 +146,17 @@ input.cmd::placeholder{color:var(--dim)}
 .ax-state{position:absolute;left:-9999px;top:0;width:1px;height:1px;overflow:hidden;white-space:pre;font:10px var(--mono)}
 .foot{margin-top:12px;font:10px var(--mono);color:var(--dim);display:flex;gap:10px;flex-wrap:wrap}
 
+/* Pinned beside a chat, the panel can be narrower than the sheet's own rows want: the page
+   scrolls sideways rather than pushing the crew card out of sight. */
+html{overflow-x:auto}
+/* The pinned panel beside a chat is narrow: the head wraps, its tools under the name, and the
+   crew card lists running agents (page script: RUNNING, crewAll). */
+@media (max-width:560px){
+  .top{flex-wrap:wrap;row-gap:6px}
+  .presence{display:none}
+  .tools{margin-left:0}
+  .crew-head{flex-wrap:wrap;row-gap:4px}
+}
 @media (max-width:820px){
   main{padding:0 12px 34px}
   .sheet-head{display:none}
@@ -262,7 +273,7 @@ a.art:hover{border-color:var(--watch);color:var(--ink)}
 
   <div class="bench" id="bench">
   <aside class="crew" id="crew" aria-label="Agents by state" hidden>
-    <div class="crew-head"><h2>Agents</h2><span class="n" id="crew-count"></span></div>
+    <div class="crew-head"><h2>Agents</h2><span class="n" id="crew-count"></span><button type="button" class="facet" id="crew-all" hidden></button></div>
     <div class="facets" id="facets"></div>
     <div id="crew-list"></div>
   </aside>
@@ -477,6 +488,11 @@ const STATES = [
 ]
 const ACTED_MS = 12000
 const crewFilter = { state: null, harness: null }
+// Pinned beside a Cookrew chat (a narrow page), the crew shows the agents that are running — needs you,
+// working, up for review — and the rest behind "All N" (owner 12-10: the pinned coboard shows them).
+const RUNNING = new Set(['waiting', 'working', 'replied'])
+const narrowCrew = matchMedia('(max-width: 560px)')
+let crewAll = false
 let hotAgent = null
 const initialOf = (n) => (Array.from(String(n).trim())[0] ?? '?').toUpperCase()
 const stateOf = (id) => STATES.find((x) => x.id === id) ?? STATES[3]
@@ -513,7 +529,11 @@ function renderCrew() {
   const facet = (f, v, label, n) => `<button type="button" class="facet${crewFilter[f] === v ? ' on' : ''}" data-f="${f}" data-v="${esc(v)}">${esc(label)} ${n}</button>`
   $('facets').innerHTML = STATES.filter((x) => crew.some((a) => a.state === x.id)).map((x) => facet('state', x.id, x.label, crew.filter((a) => a.state === x.id).length)).join('') +
     harnesses.map((h) => facet('harness', h, h, crew.filter((a) => a.harness === h).length)).join('')
-  const shown = crew.filter((a) => (!crewFilter.state || a.state === crewFilter.state) && (!crewFilter.harness || a.harness === crewFilter.harness))
+  const runningOnly = narrowCrew.matches && !crewAll && !crewFilter.state
+  const shown = crew.filter((a) => (!crewFilter.state || a.state === crewFilter.state) && (!crewFilter.harness || a.harness === crewFilter.harness) && (!runningOnly || RUNNING.has(a.state)))
+  const all = $('crew-all')
+  all.hidden = !narrowCrew.matches || !!crewFilter.state
+  all.textContent = crewAll ? 'Running' : `All ${crew.length}`
   $('crew-count').textContent = shown.length === crew.length ? `${crew.length}` : `${shown.length} of ${crew.length}`
   $('crew-list').innerHTML = STATES.map((x) => {
     const group = shown.filter((a) => a.state === x.id)
@@ -613,6 +633,8 @@ $('facets').addEventListener('click', (ev) => {
   crewFilter[b.dataset.f] = crewFilter[b.dataset.f] === b.dataset.v ? null : b.dataset.v
   renderCrew()
 })
+$('crew-all').addEventListener('click', () => { crewAll = !crewAll; renderCrew() })
+narrowCrew.addEventListener('change', () => { if (state) renderCrew() })
 $('crew-list').addEventListener('mouseover', (ev) => {
   const name = ev.target.closest('.ag')?.dataset.agent ?? null
   if (name === hotAgent) return

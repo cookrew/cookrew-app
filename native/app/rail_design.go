@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"math"
 	"strings"
 
@@ -125,6 +126,19 @@ func (s *Store) railDesignHead(c *ui.Context, k Ink, w float32) ui.Element {
 	return ui.Row(c).Size(w, railDesignHeadH).Padding(0, 6, 0, 10).Gap(6).AlignItems(ui.Center).
 		Background(withAlpha(k.Card, 0.94)).BorderWidth(0, 0, 1, 0).BorderColor(k.Hair2).Children(func() {
 		ui.Text(c, "PINNED ARTIFACTS").Font(Mono).FontSize(8).FontWeight(700).LetterSpacing(.8).TextColor(k.Muted).NoWrap().Grow(1).Basis(0)
+		// With the coboard as the default, the other pins wait behind +N (and come back on − ).
+		if s.agentsChatOn() && s.roomCoboard() != nil {
+			if n := s.otherPins(); n > 0 {
+				word, label := fmt.Sprintf("+%d", n), fmt.Sprintf("Show %d other pinned", n)
+				if s.rail.allPins {
+					word, label = "−", "Only the coboard"
+				}
+				ui.Box(c).Height(18).Padding(0, 6).Radius(k.R(4)).Background(k.Paper2).Focusable().AlignItems(ui.Center).
+					Label(label).Tooltip(label).OnClick(func() { s.rail.allPins = !s.rail.allPins }).Children(func() {
+					ui.Text(c, word).Font(Mono).FontSize(9.5).TextColor(k.InkSoft).PassThrough()
+				})
+			}
+		}
 		if s.rail.sheet != "" && s.rail.sheet == s.railWorkspace() {
 			// A phone's sheet: a finger-sized ×, plainly there.
 			ui.Box(c).Size(28, 28).Radius(k.R(14)).Border(1, k.Hair2).Background(k.Card).Focusable().AlignItems(ui.Center).Justify(ui.Center).
