@@ -5988,7 +5988,17 @@ function watchSessionTurns(
   opts: { deferInitial?: boolean } = {}
 ): SessionWatchSpec | null {
   const spec = traces.watchSpec(terminalId)
-  if (!spec) return null
+  if (!spec) {
+    // A hosted agent's transcript is opened by the HOST, so at spawn there is no
+    // id to watch. The boot window is scraped live and saved nowhere, as for a
+    // file not proven yet — its own 'queued:' line once landed in the ledger as
+    // the turn's reply (owner, 2026-12-11). The host's bind takes it from here.
+    const hit = store.nodeAcrossWorkspaces(terminalId)
+    const command = hit && hit.node.kind === 'terminal' ? hit.node.command : ''
+    const harness = harnessFor(command)
+    if (harness && HARNESS_CARDS[harness.id].hosted) sessionSync.awaitHosted(terminalId)
+    return null
+  }
   sessionSync.watch(terminalId, spec.file, spec.parse, opts)
   // The multiplexer gets the transcript path too, when it models agents —
   // this is the same fact, and herdr's own detection can use it rather than

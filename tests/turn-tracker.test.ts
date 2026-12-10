@@ -11,6 +11,7 @@ import type { PtySession } from '../src/main/pty'
 /** Minimal PtySession stand-in: emits input/data, serves controllable text. */
 class FakeSession extends EventEmitter {
   terminalId = 'term-1'
+  command = ''
   full = ''
   idle = 0
 
@@ -1077,6 +1078,57 @@ describe('TurnTracker history source (step 4: narrow the scrape)', () => {
 
     await completeTurn(tracker, session)
     expect(new TurnStore(dir).load('term-1')).toHaveLength(1)
+    tracker.disposeAll()
+  })
+})
+
+// Owner 12-11, a fresh dsh card's screenshot: the words were typed before the
+// host opened its session, the host queued them and printed its own
+// "  queued: …" line, and the quiet screen rested the card on DONE with that
+// line as the reply — three seconds in, for a prompt that had not run. The
+// host runs it when it is ready; the turn stays open until then.
+describe('TurnTracker hosted queue echo', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  function hosted(): { tracker: TurnTracker; session: FakeSession } {
+    const tracker = new TurnTracker(async () => null, null)
+    const session = new FakeSession()
+    session.command = 'cookrew-acp dsh'
+    tracker.track(session as unknown as PtySession, true)
+    return { tracker, session }
+  }
+
+  it('keeps the turn open on the host’s own queued line', async () => {
+    vi.useFakeTimers()
+    const { tracker, session } = hosted()
+    session.emit('input', 'what is this?\r')
+    expect(phaseOf(tracker)).toBe('thinking')
+
+    session.full = '  queued: what is this?'
+    session.idle = 99_999
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(phaseOf(tracker)).toBe('thinking')
+    expect(tracker.list()[0].reply).toBeNull()
+
+    // The host started it: an ordinary reply still ends the turn.
+    session.full = '  queued: what is this?\n❯ what is this?\nThis is the agent card.'
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(phaseOf(tracker)).toBe('replied')
+    expect(tracker.list()[0].reply).toContain('This is the agent card.')
+    tracker.disposeAll()
+  })
+
+  it('does not hold a plain shell that happens to print the line', async () => {
+    vi.useFakeTimers()
+    const { tracker, session } = hosted()
+    session.command = './run-tests.sh'
+    session.emit('input', 'what is this?\r')
+    session.full = '  queued: what is this?'
+    session.idle = 99_999
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(phaseOf(tracker)).toBe('replied')
     tracker.disposeAll()
   })
 })

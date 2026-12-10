@@ -3437,6 +3437,36 @@ export class TurnTracker extends EventEmitter {
   }
 
   /**
+   * The host's own line for words it has taken but not begun
+   * (cli/cookrew-acp.mjs · `  queued: <the prompt's first 60 characters>`).
+   * It prints that when words arrive before its session is open or while a
+   * turn runs, and then the screen goes quiet — but nothing has answered: the
+   * words are still in the host's queue and it starts them itself. Reading
+   * that quiet as the end rested a fresh dsh card on DONE three seconds after
+   * the words were typed, with 'queued: …' as its reply, and the ledger kept
+   * it (owner, 2026-12-11, screenshot of a card that never ran the prompt).
+   * The turn stays open; the host runs it when it is ready.
+   */
+  private hostQueuedPrompt(t: TrackedTerminal): boolean {
+    const harness = harnessOfCommand(t.session.command ?? '')
+    if (harness === null || !HARNESS_CARDS[harness].hosted) return false
+    // The last line the host drew — the delta can miss a line already polled.
+    const last = t.session
+      .viewportText()
+      .split('\n')
+      .reverse()
+      .find((line) => line.trim() !== '')
+    // Two spaces, as cli/host/ui.mjs prints it: the assistant's own words never carry them.
+    const echo = /^ {2}queued: (.*)$/.exec(last ?? '')
+    if (echo === null) return false
+    const said = echo[1].replace(/\s+/g, ' ').trim()
+    const prompt = (t.prompt ?? '').split('\n')[0].replace(/\s+/g, ' ').trim()
+    // Its own echo, not some other prompt or an assistant line that happens to say it.
+    if (prompt !== '' && said.slice(0, 60) !== prompt.slice(0, 60)) return false
+    return true
+  }
+
+  /**
    * Cookrew's own host runs this agent and both of its words say the turn is
    * running: its transcript has not closed the turn, and it told herdr it is
    * working. Neither is a screen guess (harness-catalog · hosted), and its
@@ -3639,6 +3669,8 @@ export class TurnTracker extends EventEmitter {
     const glanceStatus = parseAgentGlance(delta).status
     if (glanceStatus !== null && isLiveStatus(glanceStatus)) return
     const lines = cleanTurnLines(delta).filter((l) => !this.isPromptEcho(l, t.prompt))
+    // The host took the words and has not begun them: quiet is the queue, not the reply.
+    if (this.hostQueuedPrompt(t)) return
     if (reported === 'blocked' || detectAttention(lines) || menuHeldOnScreen(t.session.viewportText())) {
       // Blocked on the human — keep the poll alive; handleData resumes
       // 'thinking' when output flows again.

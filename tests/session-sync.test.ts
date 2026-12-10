@@ -1054,6 +1054,23 @@ describe('SessionTurnSync history-source handover', () => {
     sync.dispose()
   })
 
+  it('a hosted agent with no spec yet awaits its host file, live-only', () => {
+    const { file, tracker, sync } = fixture()
+    const sources: Array<[string, string]> = []
+    tracker.setHistorySource = (id, source) => void sources.push([id, source])
+
+    sync.awaitHosted('term-1')
+    expect(sources).toEqual([['term-1', 'awaiting']])
+
+    // Once a watch exists, the watch owns the decision (and its window).
+    writeFileSync(file, TURN_1.join('\n') + '\n', 'utf8')
+    sync.watch('term-1', file, parseSessionTurns)
+    sources.length = 0
+    sync.awaitHosted('term-1')
+    expect(sources).toEqual([])
+    sync.dispose()
+  })
+
   it('puts the terminal BACK on the scrape until a rebound file proves itself', () => {
     const { file, tracker, sync } = fixture()
     writeFileSync(file, TURN_1.join('\n') + '\n', 'utf8')
