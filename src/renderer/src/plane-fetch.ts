@@ -6,7 +6,7 @@ import { reviveStreams } from './plane-streams'
 import { heldScope, machineLeft, relayHeadersForUrl, relayRequestFor } from './machine-scope'
 import { machineBaseFor, probeSettled, refusedInTheClear, sealedFetchFor } from './path/seal-plane'
 import { directHeld, setDirectHeld } from './path-link'
-import { roomFetch } from './room-scope'
+import { roomFetch } from './room-scope-state'
 
 /**
  * ONE FETCH, ON WHICHEVER PLANE IS CARRYING THE SESSION.

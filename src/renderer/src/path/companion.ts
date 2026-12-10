@@ -24,7 +24,6 @@ import { followDataPlane } from '../plane-streams'
 import { onStreamDeath } from '../stream-watch'
 import { forgetLatency, setDirectHeld, subscribePathLink } from '../path-link'
 import { startRaceLoop } from './race-loop'
-import { memberRoom } from '../room-scope'
 import { browserConnection, leaveDirectPlane, onCellular, watchNetworkMoves } from './radio'
 
 /**
@@ -482,7 +481,6 @@ const startPlaneSwitch = (): (() => void) => {
  * it stays where it is — nothing here ever navigates.
  */
 export const startCompanionPathSwitch = (): (() => void) => {
-  // A room's member holds no key for the sandbox: the relay, on the guest line, is the one way there (room-scope.ts).
-  if (!isRemoteMode() || clientBase() === '' || memberRoom() !== null) return (): void => undefined
+  if (!isRemoteMode() || clientBase() === '') return (): void => undefined
   return startPlaneSwitch()
 }

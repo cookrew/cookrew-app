@@ -21,7 +21,7 @@ import { MAC_LIMIT, RELAY_LIMIT, SEALED_RELAY_LIMIT, type AttachLimit } from '..
 import { RtcEventSource, type RtcLink } from './path/rtc-link'
 import { socketUrl } from './browser-stream'
 import { watchStream } from './stream-watch'
-import { roomEventStream } from './room-scope'
+import { roomEventStream } from './room-scope-state'
 
 let current: RtcLink | null = null
 
