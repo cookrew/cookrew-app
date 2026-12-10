@@ -173,15 +173,19 @@ func m17BarSpot(face rect, w, h, vw, floor, ceiling float64) (left, top float64)
 	return math.Round(left), math.Round(top)
 }
 
-// m17BarFloor is the top of the highest of the bar and the open prompt over it.
+// m17BarFloor is the top of the bottom row currently holding the dock slot.
 func (s *Store) m17BarFloor(stageH, stageW float64) float64 {
-	floor := stageH - dockH - dockBottom
-	if s.pr.open || s.pr.pinned {
-		// The box takes the bar's place and the controls rise over it, 8 clear
-		// (the renderer: box at 700, .zv-controls at 646 in a 760 window).
-		floor = math.Min(floor, stageH-dockH-dockBottom-8-dockH)
+	if stageW-s.railShown-s.roleRailShown > p6NarrowW {
+		return stageH - dockH - dockBottom
 	}
-	return floor
+	if s.promptShown() {
+		floor := stageH - promptBoxH - promptNarrowBottom
+		if s.pr.trayUp {
+			floor -= promptTrayRise // the tray's chips float over the pill
+		}
+		return floor
+	}
+	return stageH - dockNarrowH - dockBottom
 }
 
 // m17BarCardView draws the open card over the bar, if any.

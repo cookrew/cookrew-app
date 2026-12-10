@@ -71,6 +71,7 @@ func (s *Store) promptInput(c *ui.Context, k Ink, to, name string, row whoRow, m
 			}
 			if s.full == "" {
 				s.foldPrompt()
+				s.pr.faceFocus = true // the field goes with the box: the face keeps the keyboard's place
 				return true
 			}
 		case ui.KeyBackspace:

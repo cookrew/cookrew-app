@@ -427,6 +427,8 @@ import { createSigninShare } from './signin-share'
 import { createJarKeyStore, syncJar, type JarApi, type JarRemote } from './signin-jar-sync'
 import { createHandoffBook } from './browser-handoff'
 import { handoffSharesSignins } from '../shared/browser-handoff'
+import { createDesktopSessionCards } from './desktop-session-cards'
+import { createCardControl } from './card-control'
 import { createGuideBook } from './guide-book'
 import { cookiesForNative, cookiesFromNative, type NativeCookieDeps } from './native-card-cookies'
 import { type CardSigninDeps } from './card-signin'
@@ -3876,6 +3878,20 @@ function settleItemNotes(itemId: string): void {
  * back done gives its sign-ins to the owner's other cards and Macs.
  */
 const handoffBus = new EventEmitter()
+/**
+ * Cards whose session lives only in the desktop browser (desktop-session-cards.ts):
+ * marked the moment a sign-in handoff starts, and the mark is PERSISTENT — it
+ * outlives the handoff, so the Mac keeps failing closed and the phone keeps the
+ * card on the remote read-only view after hand-back, expiry, reconnect and restart.
+ */
+const desktopSessionCards = createDesktopSessionCards({ file: path.join(app.getPath('userData'), 'desktop-session-cards.json') })
+const desktopSessionOnly = (cardId: string): boolean => desktopSessionCards.has(cardId)
+/**
+ * Who may drive a desktop-session-only card from a remote device (card-control.ts):
+ * a paired device Takes control for CONTROL_MS; Stop, hand-back or expiry end it,
+ * and then the card is view-only again. Keyed on the proven paired identity.
+ */
+const cardControl = createCardControl({})
 /**
  * GUIDES (guide-book.ts): a walk-through an agent raises into the person's HITL box —
  * one step at a time, the agent's cursor on the control (owner 12-08, the Kumomado
@@ -8407,7 +8423,9 @@ const signinShare = createSigninShare({
   jar: createJarStore({ file: path.join(app.getPath('userData'), 'signin-jar.bin'), sealer: electronSealer(safeStorage) }),
   ownsCard: (browserId) => {
     const hit = store.nodeAcrossWorkspaces(browserId)
-    return !!hit && hit.node.kind === 'browser' && !isServedWorkspace(hit.workspaceId)
+    // A card under a sign-in handoff is excluded from every jar flow (give,
+    // offer, reach, sweep, keeper, lacking, spreadFrom): its session stays put.
+    return !!hit && hit.node.kind === 'browser' && !isServedWorkspace(hit.workspaceId) && !desktopSessionOnly(browserId)
   },
   // Called only after boot: the manager is declared below.
   liveCards: () => browserManager.liveIds(),
@@ -8457,6 +8475,7 @@ scheduleJarSync(30_000)
  * cookies out, and the phone's sign-in back into the card, the jar and the owner's other cards.
  */
 const cardSigninDeps: CardSigninDeps = {
+  underSigninHandoff: desktopSessionOnly,
   pageOf: (cardId) => {
     const hit = store.nodeAcrossWorkspaces(cardId)
     if (!hit || hit.node.kind !== 'browser' || isServedWorkspace(hit.workspaceId)) return null
@@ -8837,7 +8856,12 @@ const browserCast = createBrowserCast({
   // carries pointer and key INPUT, so admitting a read-only credential here
   // would hand it a write it does not have anywhere else.
   paired: (credential) => companionTokenAccepted(credential, (one) => admittedDevices.deviceFor(one)),
-  who: viewerWho
+  who: viewerWho,
+  // A card the person is signing in to on the desktop is view-only to remote
+  // viewers: their cast input is dropped until control is granted (fail closed).
+  desktopSessionOnly,
+  // The grant that lifts that block for one paired device, per card (card-control.ts).
+  control: cardControl
 })
 
 /**
@@ -9815,10 +9839,18 @@ app.whenReady().then(async () => {
     store,
     ptys,
     guide: (input) => ({ id: guideBook.begin(input).id }),
-    browserHandoff: ({ me, card, reason, timeoutMs, signal, kind }) => browserHandoffs.begin({
-      cardId: card.node.id, cardName: card.node.name, workspaceId: card.workspaceId,
-      agentId: me.id, agentName: me.name, reason, timeoutMs, signal, kind
-    }),
+    browserHandoff: ({ me, card, reason, timeoutMs, signal, kind }) => {
+      // A sign-in handoff must not start unless the card's desktop-only protection
+      // is durably saved first: if it only lived in memory, a restart would drop
+      // it and the session could later be fetched onto the phone. Fail closed.
+      if (kind === 'signin' && !desktopSessionCards.add(card.node.id)) {
+        return Promise.reject(new Error('Could not start the sign-in: this Mac could not save the card’s desktop-only protection (check disk space and permissions). Nothing was handed over.'))
+      }
+      return browserHandoffs.begin({
+        cardId: card.node.id, cardName: card.node.name, workspaceId: card.workspaceId,
+        agentId: me.id, agentName: me.name, reason, timeoutMs, signal, kind
+      })
+    },
     // Windows under the native app: the CLI is a named pipe, narrowed to this
     // user by the app (cli-transport.ts, electron-shim.ts · narrowPipe). The
     // Electron build serves none there, as before.
@@ -10091,6 +10123,7 @@ app.whenReady().then(async () => {
     hitl: hitlApi,
     handoffs: { list: () => browserHandoffs.open(), finish: (cardId, outcome, by) => browserHandoffs.finish(cardId, outcome, by), bus: handoffBus },
     cardSignin: cardSigninDeps,
+    underSigninHandoff: desktopSessionOnly,
     guides: { list: () => guideBook.list(), next: (id) => guideBook.next(id), done: (id) => guideBook.finish(id), bus: guideBus },
     agents,
     traces: {
@@ -11818,6 +11851,8 @@ function registerIpc(handlers: RestoreHandlers): void {
     })
   setWatchHost({
     ...watchHost,
+    // A card being signed in to on the desktop is view-only from a wrist too.
+    desktopSessionOnly,
     // The confirmed watch, its token refused in the clear, and who a claim's key is offered to (seal-watch-gate.ts).
     seal: watchSealHost({ self: () => sealDevice.self(), listed: sealDevice.listed, keys: sealWatchKeys })
   })

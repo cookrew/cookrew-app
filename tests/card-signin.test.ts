@@ -3,7 +3,7 @@ import http from 'node:http'
 import type net from 'node:net'
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { handleMobileApi, type MobileApiDeps } from '../src/main/mobile-api'
+import { handleMobileApi, markSigninHandoffs, type MobileApiDeps } from '../src/main/mobile-api'
 import { cookieGoesTo, pageHost, readCardSignin, siteCookies, siteOf, writeCardSignin, type CardSigninDeps } from '../src/main/card-signin'
 import { relayLineHeaders } from '../src/main/seal-proof'
 import type { VaultCookie } from '../src/main/card-cookie-shape'
@@ -19,6 +19,7 @@ function deps(over: Partial<CardSigninDeps> = {}): CardSigninDeps & { saved: Vau
   const saved: VaultCookie[][] = []
   return {
     saved,
+    underSigninHandoff: () => false,
     pageOf: (id) => (id === 'gh' ? 'https://github.com/login' : id === 'screen' ? 'screen://main' : null),
     cookiesOf: async () => [c('user_session', 'github.com'), c('_gh_sess', '.github.com'), c('sid', '.aliyun.com'), c('part', '.github.com', { partitionKey: 'https://x.com' })],
     lacking: () => [c('logged_in', '.github.com')],
@@ -55,6 +56,49 @@ describe('one site’s sign-in, out and back', () => {
     expect(d.saved).toEqual([[expect.objectContaining({ name: 'user_session' })]])
     expect(await writeCardSignin(d, 'gh', 'nope')).toEqual({ reason: 'bad_cookies' })
     expect(await writeCardSignin(d, 'nope', [])).toEqual({ reason: 'not_a_card' })
+  })
+
+  it('fails closed for a card under a sign-in handoff: no cookie is read or written', async () => {
+    // A dummy session the fail-closed guard must never touch (no real credentials).
+    const cookiesOf = vi.fn(async () => [c('dummy_session', 'github.com')])
+    const save = vi.fn(async () => ({ saved: 1 }))
+    const d = { ...deps(), underSigninHandoff: (id: string) => id === 'gh', cookiesOf, save }
+    expect(await readCardSignin(d, 'gh')).toEqual({ reason: 'signin_handoff' })
+    expect(await writeCardSignin(d, 'gh', [c('user_session', 'github.com')])).toEqual({ reason: 'signin_handoff' })
+    // The card's own cookies were never read, and nothing was written back.
+    expect(cookiesOf).not.toHaveBeenCalled()
+    expect(save).not.toHaveBeenCalled()
+    // Another card, not under a handoff, is unchanged.
+    expect(await readCardSignin(d, 'gh2')).toEqual({ reason: 'not_a_card' })
+  })
+
+  it('the session stays in the browser across the handoff: refused while open, served again after hand-back', async () => {
+    // A dummy session living in the card's browser (no real credentials).
+    const cookiesOf = vi.fn(async () => [c('dummy_session', 'github.com')])
+    let handoffOpen = true
+    const d = { ...deps(), underSigninHandoff: () => handoffOpen, cookiesOf }
+    // While the person is signing in, the phone door hands out nothing.
+    expect(await readCardSignin(d, 'gh')).toEqual({ reason: 'signin_handoff' })
+    expect(cookiesOf).not.toHaveBeenCalled()
+    // Hand-back: the card still holds the same dummy session (it never left the browser).
+    handoffOpen = false
+    const after = await readCardSignin(d, 'gh')
+    expect('cookies' in after && after.cookies.map((x) => x.name)).toContain('dummy_session')
+  })
+})
+
+describe('the phone is told which cards are being signed in to (markSigninHandoffs)', () => {
+  it('marks only browser cards under a sign-in handoff, terminals and others untouched', () => {
+    const nodes = [
+      { id: 'gh', kind: 'browser', name: 'GitHub' },
+      { id: 'term', kind: 'terminal', name: 'shell' },
+      { id: 'other', kind: 'browser', name: 'Docs' }
+    ]
+    expect(markSigninHandoffs(nodes, (id) => id === 'gh')).toEqual([
+      { id: 'gh', kind: 'browser', name: 'GitHub', signinHandoff: true },
+      { id: 'term', kind: 'terminal', name: 'shell' },
+      { id: 'other', kind: 'browser', name: 'Docs' }
+    ])
   })
 })
 
@@ -93,6 +137,17 @@ describe('the routes', () => {
     const back = await fetch(`${origin}/api/browser/gh/signin`, { method: 'POST', headers: auth, body: JSON.stringify({ cookies: [c('user_session', 'github.com')] }) })
     expect(await back.json()).toEqual({ saved: 1 })
     expect((await fetch(`${origin}/api/browser/screen/signin`, { headers: auth })).status).toBe(404)
+  })
+
+  it('fail closed over the phone door while a sign-in handoff is open', async () => {
+    const origin = await start(deps({ underSigninHandoff: (id) => id === 'gh' }))
+    const auth = { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' }
+    const got = await fetch(`${origin}/api/browser/gh/signin`, { headers: auth })
+    expect(got.status).toBe(404)
+    expect(await got.json()).toEqual({ reason: 'signin_handoff' })
+    const back = await fetch(`${origin}/api/browser/gh/signin`, { method: 'POST', headers: auth, body: JSON.stringify({ cookies: [c('user_session', 'github.com')] }) })
+    expect(back.status).toBe(400)
+    expect(await back.json()).toEqual({ reason: 'signin_handoff' })
   })
 })
 

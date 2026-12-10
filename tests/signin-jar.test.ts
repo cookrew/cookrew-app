@@ -91,6 +91,17 @@ describe('the owner’s cards share it', () => {
     expect(await s.spreadFrom('guest')).toEqual({ given: 0, reached: 0 })
   })
 
+  it('excludes a card under a sign-in handoff from every jar flow (ownsCard false)', async () => {
+    // index.ts turns ownsCard false for a card under a sign-in handoff; 'a' stands for one here.
+    const { s, live } = share((id) => id !== 'guest' && id !== 'a')
+    expect(await s.spreadFrom('a')).toEqual({ given: 0, reached: 0 }) // its session is never spread out
+    expect(live.b.setCookies).not.toHaveBeenCalled()
+    expect(s.give('a', [cookie('sid', 'x')])).toBeNull() // nothing of it enters the jar
+    expect(s.offer('a', [cookie('sid', 'x')])).toBeNull()
+    expect(s.lacking('a', [])).toEqual([]) // nothing of the jar is pushed into it
+    expect(s.keeper({ load: () => null, save: () => ({ saved: 0 }) }).load('a')).toBeNull()
+  })
+
   it('starts a new card with the jar’s sign-ins, and keeps a closing card’s', async () => {
     const { s } = share()
     await s.spreadFrom('a')

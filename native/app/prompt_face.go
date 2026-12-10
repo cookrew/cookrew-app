@@ -89,10 +89,14 @@ func (s *Store) promptFaceView(c *ui.Context, k Ink, key string) ui.Element {
 	}
 	// Keyed as it is made: its drop state (DroppedFiles) is read before the children are.
 	face := ui.Box(c.Key(key)).Size(34, 34)
+	if s.pr.faceFocus && !s.promptShown() {
+		s.pr.faceFocus = false
+		face.Focus()
+	}
 	// A file dropped on the folded face opens the box with it attached (prompt_drop.go); the
 	// open box takes its own, so the face only while folded (GlobalPrompt.tsx · useDropOn).
 	dropping := false
-	if !s.pr.open && !s.pr.pinned {
+	if !s.promptShown() {
 		// Words dragged in from another app open the box with them written in, unsent (prompt_give.go).
 		over, _ := takesDrops(face, func(d dropped) {
 			s.openPrompt()

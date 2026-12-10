@@ -85,6 +85,8 @@ export interface WatchHost {
   /** A browser's picture. A peek is a thumbnail's: the picture the Mac already has, and no browser started for it. */
   frame(browserId: string, width: number, peek: boolean): Promise<{ type: string; data: Buffer } | null>
   browser(browserId: string): Promise<BrowserInstance | null>
+  /** A card whose session lives only in the desktop browser (desktop-session-cards.ts): view-only from a wrist, input refused until control is granted. */
+  desktopSessionOnly?(browserId: string): boolean
   note(noteId: string): { name: string; content: string } | null
   /** Make a new agent from the words, as the prompt box does; its id. */
   makeAgent(words: string): Promise<string>
@@ -539,6 +541,9 @@ export function browserInputOf(body: Record<string, unknown>, viewport: { width:
 async function itemInput(ctx: WatchRequest, current: WatchHost, id: string): Promise<void> {
   const instance = await current.browser(id)
   if (!instance) return respondJson(ctx.response, 404, { error: 'That browser is not open.' })
+  // A card the person is signing in to on the desktop is view-only from a wrist
+  // too: its input is refused until control is positively granted (fail closed).
+  if (current.desktopSessionOnly?.(id)) return respondJson(ctx.response, 409, { error: 'That card is view only: it is being signed in to on the desktop.' })
   // A computer's screen is never driven from a wrist. Another machine of the account
   // (owner 2026-11-10, design B) drives it as itself, once it holds control there,
   // exactly as a phone does (use-source-routes.ts · control); the screen asks again per gesture.

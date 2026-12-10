@@ -18,6 +18,7 @@ import { CAST_CODEC, VIDEO_ON_TYPE, isVideoKeyAsk, sanitizeCodecs, sanitizeVideo
 import type { CastEncoderHost } from './cast-encoder'
 import { VideoOut } from './cast-video-out'
 import type { ViewerWho } from '../shared/remote-access'
+import type { CardControl } from './card-control'
 import type { UseStatus } from '../shared/use-signal'
 import { jpegSize } from './jpeg-size'
 import { copyArmed } from './page-copy'
@@ -100,6 +101,22 @@ export interface CastViewerOptions {
   readonly report?: (entry: CastStatsEntry) => void
   /** Where H.264 is encoded (cast-encoder.ts). Absent: every viewer gets JPEG. */
   readonly encoder?: CastEncoderHost
+  /**
+   * True for a card whose session lives only in the desktop browser (the person
+   * is signing in to it there; desktop-session-cards.ts). A REMOTE viewer of such
+   * a card is VIEW-ONLY: its input is dropped on the Mac until control is
+   * positively granted (none yet — fail closed). Wired only on the remote cast
+   * path (browser-cast.ts), never the Mac's own in-process viewer, so local Mac
+   * input is untouched; absent for ordinary cards, which are unchanged.
+   */
+  readonly desktopSessionOnly?: (cardId: string) => boolean
+  /**
+   * Who may drive a desktop-session-only card (card-control.ts). A remote viewer
+   * of such a card is view-only until THIS device takes control; input flows only
+   * while it holds control, and stops on Stop, hand-back or expiry. Absent: no
+   * card is drivable remotely while protected (fail closed).
+   */
+  readonly control?: CardControl
 }
 
 /** A rounded percentile of what was measured; 0 for nothing. */
@@ -188,6 +205,31 @@ export class CastViewer {
     private readonly who: ViewerWho = UNNAMED_VIEWER,
     private readonly options: CastViewerOptions = {}
   ) {}
+
+  /**
+   * A remote viewer's input to a desktop-session-only card is denied (view-only)
+   * until control is positively granted. Phase 1 has no grant, so a protected
+   * card is denied to every remote viewer. The Mac's own viewer (who.here) is
+   * never denied, and the predicate is absent for ordinary cards and the local
+   * in-process path, so they are untouched.
+   */
+  private remoteInputDenied(): boolean {
+    if (this.who.here) return false
+    if (this.options.desktopSessionOnly?.(this.browserId) !== true) return false
+    // Fail closed: denied unless this very device positively holds control now.
+    return !(this.options.control?.holds(this.browserId, this.who) ?? false)
+  }
+
+  /** Tell this viewer who holds control of the card and whether it is them. */
+  private sendControlState(): void {
+    const holder = this.options.control?.holder(this.browserId) ?? null
+    this.sink.sendControl({
+      t: 'control',
+      holder: holder?.name ?? null,
+      until: holder?.until ?? null,
+      youHold: this.options.control?.holds(this.browserId, this.who) ?? false
+    })
+  }
 
   /**
    * The most device scale this viewer may have now: what the instance can
@@ -297,6 +339,8 @@ export class CastViewer {
     this.pushViewportState(viewport)
     if (instance.status) this.statusListener(instance.status)
     if (this.wantsVideo) void this.startVideo()
+    // A protected card opens view-only; tell the viewer who (if anyone) controls it.
+    if (this.options.desktopSessionOnly?.(this.browserId) === true) this.sendControlState()
   }
 
   fail(message: string): void {
@@ -463,6 +507,17 @@ export class CastViewer {
       this.unwatchFields = null
       return
     }
+    // Take control / Stop of a desktop-session-only card. Keyed on THIS viewer's
+    // proven identity (never a device id in the message), and only for a card
+    // that is actually protected — for anything else it is a no-op.
+    if (input.t === 'take-control' || input.t === 'stop-control') {
+      if (this.options.desktopSessionOnly?.(this.browserId) === true) {
+        if (input.t === 'take-control') this.options.control?.take(this.browserId, this.who)
+        else this.options.control?.stop(this.browserId)
+        this.sendControlState()
+      }
+      return
+    }
     const revision = input.revision
     const frameSeq = input.frameSeq
     const needsFrameContext = !POINTLESS.has(input.t as string)
@@ -470,6 +525,14 @@ export class CastViewer {
       ? this.frameContexts.get(frameSeq as number)
       : undefined
     const releasesActivePointer = input.t === 'up' || input.t === 'touchend' || input.t === 'touchcancel'
+    // DEFENSIVE: a remote viewer of a desktop-session-only card is view-only —
+    // its input never reaches the Mac's real browser until control is positively
+    // granted. Only a release that LIFTS an actual press this viewer already put
+    // down passes (so a pointer can never stick); a stray release with nothing
+    // outstanding is refused too, so NO input reaches the page once control is
+    // gone. The Mac's own in-process viewer and ordinary cards are untouched.
+    const releaseLiftsPress = releasesActivePointer && (this.pressed !== null || this.touching)
+    if (!releaseLiftsPress && this.remoteInputDenied()) return
     const viewport = instance.viewportState
     // A release is cleanup: it lands whatever has happened to the page since, or a
     // finger stays down in Chrome.

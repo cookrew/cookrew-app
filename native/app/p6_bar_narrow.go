@@ -42,7 +42,6 @@ func p6PhoneWord(c *ui.Context, label string) float32 {
 // split evenly between them.
 func (s *Store) p6BarNarrow(c *ui.Context, k Ink, ctlW, stageW float32) {
 	s.m17.ensure()
-	s.m17ArtifactsStart()
 	size := 3 // a phone shows three (bar-inbox.ts · groupSize)
 	if stageW >= 760 {
 		size = m17GroupSize

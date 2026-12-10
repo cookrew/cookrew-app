@@ -35,6 +35,10 @@ type promptBox struct {
 	tuneX, boxX float32
 	// pinned: an agent in the box (or its full view) held it open; once it can fold again it starts folded.
 	pinned bool
+	// trayUp: a phone's tray floats over the pill, as the last frame drew it (the bar card's floor).
+	trayUp bool
+	// faceFocus: Esc folded the box; the face that comes back takes the focus.
+	faceFocus bool
 
 	// released lets go of an agent (prompt-target.ts · Release) while the view stays where it was;
 	// standIn is a pick (or a made agent) until the zoom's next deliberate move.

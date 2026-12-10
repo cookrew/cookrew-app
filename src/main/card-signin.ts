@@ -61,6 +61,14 @@ export function siteCookies(host: string, cookies: readonly VaultCookie[]): Vaul
 }
 
 export interface CardSigninDeps {
+  /**
+   * The person is signing in to this card's own browser themselves (a sign-in
+   * handoff, browser-handoff.ts · kind 'signin'): its session stays in that one
+   * browser, so the Mac FAILS CLOSED — it hands out no cookies and takes none in
+   * for it, before any read or write. An old phone build or a local-render path
+   * that still calls this door is refused, so the session cannot leak to a phone.
+   */
+  readonly underSigninHandoff: (cardId: string) => boolean
   /** The card's current address; null when it is no web card of the owner's. */
   readonly pageOf: (cardId: string) => string | null
   /** The card's cookies now (browser:native-cookies' answer): its Chrome's, else its vault's. */
@@ -71,9 +79,12 @@ export interface CardSigninDeps {
   readonly save: (cardId: string, cookies: readonly VaultCookie[]) => Promise<{ readonly saved: number } | { readonly reason: string }>
 }
 
-export type SigninRead = { readonly url: string; readonly cookies: VaultCookie[] } | { readonly reason: 'not_a_card' | 'not_a_page' }
+export type SigninRead = { readonly url: string; readonly cookies: VaultCookie[] } | { readonly reason: 'not_a_card' | 'not_a_page' | 'signin_handoff' }
 
 export async function readCardSignin(deps: CardSigninDeps, cardId: string): Promise<SigninRead> {
+  // Fail closed first, before reading a single cookie of a card the person is
+  // signing in to themselves: its session never leaves its own browser.
+  if (deps.underSigninHandoff(cardId)) return { reason: 'signin_handoff' }
   const url = deps.pageOf(cardId)
   if (url === null) return { reason: 'not_a_card' }
   const host = pageHost(url)
@@ -83,6 +94,9 @@ export async function readCardSignin(deps: CardSigninDeps, cardId: string): Prom
 }
 
 export async function writeCardSignin(deps: CardSigninDeps, cardId: string, given: unknown): Promise<{ readonly saved: number } | { readonly reason: string }> {
+  // Fail closed first: a card the person is signing in to takes no cookies back
+  // through this door (an old phone build or a local-render path cannot push).
+  if (deps.underSigninHandoff(cardId)) return { reason: 'signin_handoff' }
   const url = deps.pageOf(cardId)
   const host = url === null ? null : pageHost(url)
   if (host === null) return { reason: 'not_a_card' }

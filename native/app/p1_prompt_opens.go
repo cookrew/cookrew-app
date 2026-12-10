@@ -10,7 +10,7 @@ import "github.com/egoist/mygo/ui"
 // never behind a dialog (MyGo's shortcuts are not heard there, as TS checks
 // aria-modal). The face's own tip says "click, or press ⏎".
 func (s *Store) p1FoldedKeys(c *ui.Context) {
-	if s.pr.open || s.pr.pinned || c.FocusTakesText() || !s.p1NothingOver() {
+	if s.promptShown() || c.FocusTakesText() || !s.p1NothingOver() {
 		return
 	}
 	if c.Shortcut(0, ui.KeyEnter) && !c.ShortcutRepeated() {
