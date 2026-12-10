@@ -264,7 +264,8 @@ func (s *Store) chatFeed(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatSta
 		}
 		s.chatTail = tail
 		turns := ui.Scroll(c.Key("chat-turns")).FillWidth().Grow(1).Shrink(1).MinHeight(0).TrackScroll(&s.chatScroll).
-			HandleInput(s.chatBounceTake)
+			HandleInput(s.chatBounceTake).
+			Draw(func(_ *ui.Painter, r ui.Rect) { s.chatViewH = float64(r.H) })
 		s.chatTourMark("feed", turns)
 		turns.Children(func() {
 			pad := float32(18)
@@ -276,8 +277,29 @@ func (s *Store) chatFeed(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatSta
 				if len(lanes.feed) == 0 {
 					ui.Text(c, "No one is talking yet. Choose an agent on the bench to start.").Font(k.face()).FontSize(13).TextColor(k.Muted).Wrap()
 				}
+				// Only the rows in sight are built: a phone pans a busy conversation without
+				// reshaping 60 messages a frame (owner 12-10: 滑动有点不跟手). A row knows its
+				// height from the frame it was last built in; before that it is built once.
+				top := float64(s.chatScroll.Y) - 200
+				bottom := float64(s.chatScroll.Y) + s.chatViewH + 200
+				y := 0.0
 				for _, a := range lanes.feed {
-					s.chatMessage(c, k, ws, a, arts.byAgent[a.ID], max(1, width-2*pad))
+					h := float64(s.chatRowH[a.ID])
+					if h > 0 && (y+h < top || y > bottom) {
+						ui.Box(c).Height(float32(h)) // in sight: a placeholder keeps the flow
+						y += h + 10
+						continue
+					}
+					row := s.chatMessage(c, k, ws, a, arts.byAgent[a.ID], max(1, width-2*pad))
+					if b := row.Bounds(); b.H > 0 {
+						if s.chatRowH == nil {
+							s.chatRowH = map[string]float32{}
+						}
+						s.chatRowH[a.ID] = b.H
+						y += float64(b.H) + 10
+					} else {
+						y += 200
+					}
 				}
 			})
 		})
@@ -298,7 +320,7 @@ func (s *Store) chatFeedHeader(c *ui.Context, k Ink, ws *FleetWorkspace, lanes c
 	})
 }
 
-func (s *Store) chatMessage(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent, artifacts []FleetAttachment, width float32) {
+func (s *Store) chatMessage(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent, artifacts []FleetAttachment, width float32) ui.Element {
 	status := s.statusOf(a)
 	if s.slipUnreadOffline(a) {
 		status = "done"
@@ -344,6 +366,7 @@ func (s *Store) chatMessage(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAge
 			}
 		})
 	})
+	return row
 }
 
 // chatActions is which buttons a timeline block offers. A running agent (working, or watching a
