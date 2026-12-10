@@ -920,7 +920,11 @@ func (s *Store) slipWaitMenu(c *ui.Context, k Ink, a FleetAgent, v *waitView, w 
 					continue
 				}
 				index := i
-				r.OnClick(func() { s.tapRow(a.ID, index) })
+				r.OnClick(func() {
+					if _, ok := choiceKeys(v.choice, index); ok {
+						s.answerRow(a.ID, v, index, "")
+					}
+				})
 			}
 		})
 		if s.pr.failed != "" {

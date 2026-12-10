@@ -129,7 +129,7 @@ func (s *Store) p6AgentFaces() []p6Face {
 	for pass := 0; pass < 2; pass++ {
 		for _, ws := range s.localWorkspaces() {
 			here := front != nil && ws.ID == front.ID
-			if (pass == 0) != here || ws.Served {
+			if (pass == 0) != here || ws.Served || (s.agentsChatOn() && ws.ID == s.openWorkspace().ID) {
 				continue
 			}
 			for _, a := range ws.Agents {

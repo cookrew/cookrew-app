@@ -262,7 +262,9 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 			default:
 				steadyGap(c)
 			}
-			s.railDesignOverlay(c, k, w, h)
+			if !s.agentsChatOn() {
+				s.railDesignOverlay(c, k, w, h)
+			}
 			s.railShown = 0
 			s.roleRailShown = lw
 		case s.stop == StopArtifacts:

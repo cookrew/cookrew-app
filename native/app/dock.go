@@ -55,14 +55,21 @@ func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
 	s.p1FoldedKeys(c)
 	s.p6.narrow = stageW <= p6NarrowW
 	s.m17ArtifactsStart()
-	// As in the Console, the prompt replaces the navigation at the foot of the stage.
-	if s.promptShown() {
+	// As in the Console, the prompt replaces the navigation at the foot of the stage. On the
+	// Agents chat page the bar keeps its place above the box: its HITL box is where the agents
+	// that need you wait (owner 12-10: 我们本来就有 artifacts / agents 的 HITL Box).
+	shown := s.promptShown() || s.agentsChatOn()
+	barBottom := float32(dockBottom)
+	if shown {
 		// No bar on show: a finished picture flies to its own foot (rail_pip.go). The bar's
 		// paint sets this again once it is back, so it is only cleared here.
 		s.railPip.haveBar = false
 		s.globalPrompt(c, k, float64(stageW), float64(stageH), float64(stageH)-dockH-dockBottom).
 			Transition(dockMotion(c, 6))
-		return
+		if !s.agentsChatOn() {
+			return
+		}
+		barBottom += dockH + 8
 	}
 
 	navMotion := dockMotion(c, -6)
@@ -73,7 +80,7 @@ func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
 		if k.darkStrip() {
 			barBG, barInk = k.stripBG(), k.Gold
 		}
-		bar := ui.Row(c.Key("stage-dock-narrow")).Absolute().Bottom(dockBottom).Left(8).Right(8).Height(dockNarrowH).Padding(0, 6, 0, 5).Gap(6).AlignItems(ui.Center).
+		bar := ui.Row(c.Key("stage-dock-narrow")).Absolute().Bottom(barBottom).Left(8).Right(8).Height(dockNarrowH).Padding(0, 6, 0, 5).Gap(6).AlignItems(ui.Center).
 			Background(barBG).Radius(k.R(22)).InsetShadow(0, 0, 0, 1, barInk).Transition(navMotion)
 		if k.darkStrip() {
 			bar = k.Panel(bar, "dock")
@@ -98,7 +105,7 @@ func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
 		return
 	}
 	// Stage pages can add or remove siblings while the pointer is down.
-	row := ui.Row(c.Key("stage-dock")).Absolute().Bottom(dockBottom).Left(float32(s.roleRailShown)).Right(float32(s.railShown)).Justify(ui.Center).Transition(navMotion).
+	row := ui.Row(c.Key("stage-dock")).Absolute().Bottom(barBottom).Left(float32(s.roleRailShown)).Right(float32(s.railShown)).Justify(ui.Center).Transition(navMotion).
 		Draw(func(_ *ui.Painter, r ui.Rect) { s.p6.rowX, s.p6.rowW = r.X, r.W }).Children(func() {
 		barBG, barInk := k.Card, k.Hair2
 		if k.darkStrip() {
