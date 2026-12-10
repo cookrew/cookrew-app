@@ -69,9 +69,9 @@ type castView struct {
 	// testTyped is a test run's one-shot injection of castTypeForTest (a mapped press
 	// then {t:"text"}) after control is held; never set on a real phone.
 	testTyped bool
-	frameAt       float64    // when the last frame was painted, ms
-	kbd           p3Keyboard // the phone's keyboard on the page (p3_keyboard.go)
-	copied        string     // what the page copied, for this Mac's clipboard (cast_edit.go)
+	frameAt   float64    // when the last frame was painted, ms
+	kbd       p3Keyboard // the phone's keyboard on the page (p3_keyboard.go)
+	copied    string     // what the page copied, for this Mac's clipboard (cast_edit.go)
 	// overlay draws over the frame where it stands in the page box (the agents'
 	// cursors, agent_cursors.go); set by the store that opened the cast.
 	overlay func(c *ui.Context, fx, fy, fw, fh float32)
