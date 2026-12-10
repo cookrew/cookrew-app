@@ -664,6 +664,20 @@ func (s *Store) slipRound(a FleetAgent, status string, turn TurnView) ([]roundPr
 			}
 		}
 	}
+	// A turn that ran and was stopped answers nothing, so the last answered turn before it is an
+	// older one, and its prompt would sit in the new round (owner 12-10: 打断以后，再继续说话，显示之前的
+	// 提示词). The live turn's own start bounds the round: what was asked before it belongs to a
+	// turn that is over.
+	if act := s.activityOf(a); act != nil && act.TurnStartedAt != nil {
+		since := *act.TurnStartedAt - 3000
+		kept := out[:0]
+		for _, p := range out {
+			if p.at == 0 || p.at >= since {
+				kept = append(kept, p)
+			}
+		}
+		out = kept
+	}
 	busy := status == "working" || status == "waiting"
 	replyFrom := end + 1
 	if len(out) == 0 && end >= 0 {
