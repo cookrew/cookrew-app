@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"sort"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -35,19 +36,21 @@ func (s *Store) chatSideSplit() float32 {
 
 // chatShelfItem is an artifact of the room with the agent it is wired to ("" none).
 type chatShelfItem struct {
-	t     FleetAttachment
-	owner string
+	t      FleetAttachment
+	owner  string
+	pinned bool
 }
 
-// chatShelf is every artifact of the room once: the agents' (newest agent first) and the loose ones.
+// chatShelf is every artifact of the room once: the agents' (newest agent first, newest
+// wire first within each) and the loose ones.
 func chatShelf(ws *FleetWorkspace, lanes chatStations) []chatShelfItem {
 	var out []chatShelfItem
 	seen := map[string]bool{}
 	add := func(at []FleetAttachment, owner string) {
-		for _, t := range at {
-			if t.ID != "" && !seen[t.ID] {
+		for i := len(at) - 1; i >= 0; i-- {
+			if t := at[i]; t.ID != "" && !seen[t.ID] {
 				seen[t.ID] = true
-				out = append(out, chatShelfItem{t, owner})
+				out = append(out, chatShelfItem{t: t, owner: owner})
 			}
 		}
 	}
@@ -63,9 +66,44 @@ func chatShelf(ws *FleetWorkspace, lanes chatStations) []chatShelfItem {
 	return out
 }
 
+// shelfOrdered is the Shelf's order (owner 12-10): the pinned artifacts on top, in the
+// pinned panel's order, then the rest by their last change (at, 0 unknown), newest first.
+// One with no known change keeps its place after those that have one.
+func shelfOrdered(items []chatShelfItem, pinned []string, at func(id string) float64) []chatShelfItem {
+	rank := make(map[string]int, len(pinned))
+	for i, id := range pinned {
+		rank[id] = i
+	}
+	out := make([]chatShelfItem, len(items))
+	when := make(map[string]float64, len(items))
+	for i, it := range items {
+		_, it.pinned = rank[it.t.ID]
+		out[i] = it
+		when[it.t.ID] = at(it.t.ID)
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		if a.pinned != b.pinned {
+			return a.pinned
+		}
+		if a.pinned {
+			return rank[a.t.ID] < rank[b.t.ID]
+		}
+		return when[a.t.ID] > when[b.t.ID]
+	})
+	return out
+}
+
+// shelfOf is the room's Shelf as drawn: pinned first, then newest change first (shelfOrdered).
+func (s *Store) shelfOf(ws *FleetWorkspace, lanes chatStations) []chatShelfItem {
+	pinned := cardIDs(railOrdered(s.pinnedCards(), s.railPrefOf(s.railWorkspace()).Order))
+	changed := s.m17art().entries
+	return shelfOrdered(chatShelf(ws, lanes), pinned, func(id string) float64 { return changed[id].At })
+}
+
 // chatSide draws Bench & Shelf, width w and height h, with its two drag lines.
 func (s *Store) chatSide(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatStations, w, h float32) {
-	shelf := chatShelf(ws, lanes)
+	shelf := s.shelfOf(ws, lanes)
 	// Every agent once: one waiting also stands in the timeline, and must not be listed twice.
 	var all []FleetAgent
 	seen := map[string]bool{}
@@ -165,6 +203,9 @@ func (s *Store) chatSideArtifact(c *ui.Context, k Ink, ws *FleetWorkspace, it ch
 		OnClick(func() { s.openItem(id) }).Children(func() {
 		s.coin(c, k, it.t, 18)
 		ui.Text(c, it.t.Title).Font(k.face()).FontSize(12.5).TextColor(k.Ink).SingleLine().Shrink(1).MinWidth(0)
+		if it.pinned {
+			pinGlyph(c, k, k.Seal, 12, true).Shrink(0)
+		}
 		if a := agentIn(ws, it.owner); a != nil {
 			ui.Spacer(c)
 			ui.Text(c, a.Name).Font(Mono).FontSize(9.5).TextColor(k.Muted).SingleLine().MaxWidth(w * 0.4).Shrink(0)
