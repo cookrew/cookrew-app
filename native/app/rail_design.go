@@ -39,6 +39,9 @@ func (s *Store) railDesignOverlay(c *ui.Context, k Ink, w, h float64) {
 	// 处理不掉」: open by default it covered the crew, and its fold was an 18 px dim »). The tab
 	// opens it; its × , a press beside it and the system's Back close it. Not remembered.
 	phone := p6Narrow(w)
+	if s.agentsChatOn() && !s.chatPinnedOpen(phone) {
+		return // the feed head's « Pinned Artifacts opens it (agents_chat.go)
+	}
 	if phone && s.rail.sheet != s.railWorkspace() {
 		s.railDesignTab(c, k, w, len(cards))
 		return
@@ -372,4 +375,17 @@ func shortHost(raw string) string {
 		raw = raw[:i]
 	}
 	return raw
+}
+
+// railDesignReserve is the width the open pinned panel takes at the stage's right on a desk
+// (0 folded, empty or on a phone, where it is a sheet): the chat page leaves it free.
+func (s *Store) railDesignReserve(w float64) float64 {
+	if p6Narrow(w) || len(s.railCards()) == 0 || s.railPrefOf(s.railWorkspace()).Folded {
+		return 0
+	}
+	pw := 302.0
+	if pref := s.railPrefOf(s.railWorkspace()).Width; pref > 0 {
+		pw = pref
+	}
+	return min(pw, w-2*railDesignMargin) + 2*railDesignMargin
 }
