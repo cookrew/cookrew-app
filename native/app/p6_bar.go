@@ -186,7 +186,6 @@ func p6Coin(total, size, page int) (start, end int, more, label string) {
 // DEVICES, WORKSPACES and the groups, the groups' half split between the two.
 func (s *Store) p6Bar(c *ui.Context, k Ink) {
 	s.m17.ensure()
-	s.m17ArtifactsStart()
 	faces := s.m17HeldFaces(s.p6AgentFaces()) // the open card's face held
 	items := s.m17HeldItems(s.m17ArtifactInbox())
 	ritems := s.p7HeldRemoteItems(s.m17RemoteItems()) // the open card's face held

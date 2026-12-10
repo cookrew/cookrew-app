@@ -2,6 +2,7 @@ package app
 
 import (
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -12,9 +13,34 @@ import (
 // agent's slot. A pill 46 high, 14 above the stage's foot, centred.
 
 const (
-	dockH      = 46
-	dockBottom = 14
+	dockH       = 46
+	dockNarrowH = 44
+	dockBottom  = 14
 )
+
+// Both rows trade the same slot. MyGo paints the departing row as an inert copy.
+func dockMotion(c *ui.Context, offset float32) ui.ElementTransition {
+	duration := 180 * time.Millisecond
+	if c.Preferences().ReduceMotion {
+		duration = -1
+	}
+	return ui.ElementTransition{
+		Duration: duration, Ease: ui.CubicBezier(0.2, 0.8, 0.2, 1),
+		Colors: true, // Animate the handoff, not geometry changes within a row.
+		Enter:  &ui.Motion{Y: offset}, Exit: &ui.Motion{Y: offset},
+	}
+}
+
+// barCardPins: the bar's card of this workspace's agent is what aims the box (promptViewed).
+// The card carries its own reply, and its face stays in the bar for the second tap
+// (its full view), so that pin alone keeps the bar.
+func (s *Store) barCardPins() bool {
+	b := s.m17.bar
+	return s.pr.pinned && b != nil && b.Kind == "agent" && !b.Away && b.Machine == ""
+}
+
+// promptShown is whether the box holds the dock's slot in place of the bar.
+func (s *Store) promptShown() bool { return s.pr.open || (s.pr.pinned && !s.barCardPins()) }
 
 func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
 	// The other machines' logs are read while a bar is on show (remote-hitl.ts).
@@ -27,29 +53,28 @@ func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
 	}
 	// Folded, Enter or a pasted picture opens it (p1_prompt_opens.go).
 	s.p1FoldedKeys(c)
-	// The box open takes the bar's place (the renderer's .cr-dock holds the
-	// prompt and the bar's own controls give way to it).
-	boxOpen := s.pr.open || s.pr.pinned
-	if boxOpen {
-		// Drawn last: what it opens upwards (its pickers, its menus) is over the
-		// controls risen above it.
-		defer s.globalPrompt(c, k, float64(stageW), float64(stageH), float64(stageH)-dockH-dockBottom)
-	}
-	// A phone (zoom.css · @media (max-width: 700px)): the pill takes the width, 8 in
-	// from each side, 44 high with 5 round the way back, 22 round; the stops give
-	// the groups their room (p6_bar.go · p6BarNarrow).
 	s.p6.narrow = stageW <= p6NarrowW
-	if s.p6.narrow && boxOpen {
+	s.m17ArtifactsStart()
+	// As in the Console, the prompt replaces the navigation at the foot of the stage.
+	if s.promptShown() {
+		// No bar on show: a finished picture flies to its own foot (rail_pip.go). The bar's
+		// paint sets this again once it is back, so it is only cleared here.
+		s.railPip.haveBar = false
+		s.globalPrompt(c, k, float64(stageW), float64(stageH), float64(stageH)-dockH-dockBottom).
+			Transition(dockMotion(c, 6))
 		return
 	}
+
+	navMotion := dockMotion(c, -6)
 	if s.p6.narrow {
+		// The phone gives the groups the full width, with an 8 px inset on each side.
 		ctlW := stageW - 16 - 5 - 6 - 34 - 6 - 6 - 43
 		barBG, barInk := k.Card, k.Hair2
 		if k.darkStrip() {
 			barBG, barInk = k.stripBG(), k.Gold
 		}
-		bar := ui.Row(c.Key("stage-dock-narrow")).Absolute().Bottom(dockBottom).Left(8).Right(8).Height(44).Padding(0, 6, 0, 5).Gap(6).AlignItems(ui.Center).
-			Background(barBG).Radius(k.R(22)).InsetShadow(0, 0, 0, 1, barInk)
+		bar := ui.Row(c.Key("stage-dock-narrow")).Absolute().Bottom(dockBottom).Left(8).Right(8).Height(dockNarrowH).Padding(0, 6, 0, 5).Gap(6).AlignItems(ui.Center).
+			Background(barBG).Radius(k.R(22)).InsetShadow(0, 0, 0, 1, barInk).Transition(navMotion)
 		if k.darkStrip() {
 			bar = k.Panel(bar, "dock")
 		}
@@ -72,14 +97,8 @@ func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
 		})
 		return
 	}
-	// The box open, the controls stay, risen over it, 8 clear (the renderer's
-	// .zv-controls: 700 → 646 in a 760 window as the box takes 700–748).
-	bottom := float32(dockBottom)
-	if boxOpen {
-		bottom += dockH + 8
-	}
 	// Stage pages can add or remove siblings while the pointer is down.
-	row := ui.Row(c.Key("stage-dock")).Absolute().Bottom(bottom).Left(float32(s.roleRailShown)).Right(float32(s.railShown)).Justify(ui.Center).
+	row := ui.Row(c.Key("stage-dock")).Absolute().Bottom(dockBottom).Left(float32(s.roleRailShown)).Right(float32(s.railShown)).Justify(ui.Center).Transition(navMotion).
 		Draw(func(_ *ui.Painter, r ui.Rect) { s.p6.rowX, s.p6.rowW = r.X, r.W }).Children(func() {
 		barBG, barInk := k.Card, k.Hair2
 		if k.darkStrip() {

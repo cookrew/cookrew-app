@@ -41,7 +41,14 @@ func (p *promptBox) syncShown(to string, d *string) {
 	p.lastShown = p.shown
 }
 
-func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) {
+const (
+	promptBoxH         = 48
+	promptNarrowBottom = 8
+	// promptTrayRise is how far the phone's tray stands over the pill: its 8 gap, 32 chips and 6 inset.
+	promptTrayRise = 8 + 32 + 6
+)
+
+func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) ui.Element {
 	p := &s.pr
 	s.askEar()
 	s.askPresets()
@@ -80,11 +87,12 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) {
 	p.narrow = narrow
 	if narrow {
 		// The phone's dock holds the pill 8 over the screen's foot (.cr-dock: padding-bottom 8).
-		pw, x, y = w-16, 8, h-8-48
+		pw, x, y = w-16, 8, h-promptNarrowBottom-promptBoxH
 	}
 	focused := c.FocusWithin(p.inRef)
 	sug := s.promptSuggestions(focused, *d, rows)
 	trayUp := narrow && (focused || s.listening() || s.promptToolsShown(to, waiting, w))
+	p.trayUp = trayUp
 	lift := 0.0 // --cr-tray-lift: what stands over the box stands over the tray too
 	if trayUp {
 		lift = 32 + 8
@@ -131,7 +139,7 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) {
 		ring = k.Seal
 	}
 	// Keyed as it is made: its drop state (DroppedFiles) is read before the children are.
-	box := ui.Row(c.Key("prompt")).Ref(&p.boxRef).Size(float32(pw), 48).Padding(0, 6, 0, 8).Gap(8)
+	box := ui.Row(c.Key("prompt")).Ref(&p.boxRef).Size(float32(pw), promptBoxH).Padding(0, 6, 0, 8).Gap(8)
 	if narrow {
 		box.Padding(5, 5, 5, 8).Gap(4) // the design's inset: 🎤 and Send clear of the round end
 	}
@@ -214,7 +222,7 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) {
 			send.Opacity(0.45)
 		}
 		if dropOver {
-			s.promptDropCue(c, k, float32(pw), 48, 24, served, dropWords)
+			s.promptDropCue(c, k, float32(pw), promptBoxH, 24, served, dropWords)
 		} else {
 			steadyGap(c)
 		}
@@ -248,6 +256,7 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) {
 	}
 	// The names an "@…" or "#…" could become, over everything (.cr-prompt-menu · z-index 200).
 	s.promptSuggestList(c, k, sug, x, y, w, h)
+	return placed
 }
 
 // promptChip is who the words go to: the agent's face and name (a tap chooses who, × lets go), or ＋ harness.

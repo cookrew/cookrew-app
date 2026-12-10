@@ -290,7 +290,8 @@ func (s *Store) railPipFlights(c *ui.Context, k Ink) {
 			continue
 		}
 		tx, ty, tw, th := it.sx, it.sy+it.sh, 36.0, 24.0
-		if f, ok := s.m17.face[it.card]; ok && s.m17.faceSeen[it.card] {
+		// Only while the bar is on show: the box in its place leaves the faces' last places stale.
+		if f, ok := s.m17.face[it.card]; ok && s.m17.faceSeen[it.card] && s.railPip.haveBar {
 			tx, ty = f.X, f.Y
 		} else if s.railPip.haveBar {
 			tx, ty = s.railPip.barX+s.railPip.barW/2-18, s.railPip.barY+s.railPip.barH/2-12
