@@ -60,13 +60,23 @@ func (s *Store) m17BarOpen(kind, id string, away bool, face rect, hasFace bool) 
 	s.m17.ensure()
 	if kind == "agent" && s.agentsChatEnabled() {
 		if ws, a := s.m17AwayAgent(id); a != nil {
-			s.m17BarClose()
-			if current := s.openWorkspace(); current == nil || current.ID != ws.ID {
-				s.openCrew(ws.ID)
-			} else if !s.agentsChatOn() {
-				s.goStop(StopAgents)
+			current := s.openWorkspace()
+			if current != nil && current.ID == ws.ID {
+				s.m17BarClose()
+				if !s.agentsChatOn() {
+					s.goStop(StopAgents)
+				}
+				s.chatFind(*a)
+				return
 			}
-			s.chatFind(*a)
+			// A different workspace needs confirmation, even if the dock was built
+			// from the front workspace while another room was still taking focus.
+			if b := s.m17.bar; b != nil && b.Kind == kind && b.ID == id && b.Away {
+				s.m17BarClose()
+				return
+			}
+			s.m17.bar = &m17BarCard{Kind: kind, ID: id, Away: true, face: face, hasFace: hasFace, at: time.Now()}
+			s.wakeAfter(700 * time.Millisecond)
 			return
 		}
 	}
@@ -124,7 +134,9 @@ func (s *Store) m17BarOpenRemote(kind, id, machine, entry string, face rect, has
 	s.m17.ensure()
 	if b := s.m17.bar; b != nil && b.Machine == machine && b.ID == id {
 		s.m17.bar = nil
-		s.enterMachine(machine)
+		if b.Kind != "agent" || !s.agentsChatEnabled() {
+			s.enterMachine(machine)
+		}
 		return
 	}
 	b := &m17BarCard{Kind: kind, ID: id, Machine: machine, At: at, face: face, hasFace: hasFace, at: time.Now()}
@@ -379,6 +391,14 @@ func (s *Store) m17BarAway(c *ui.Context, k Ink, b *m17BarCard, face rect, w, h 
 	// BarGroups.tsx: `${word} · ${line}` — its state's word and zoom-model.ts · lineOf.
 	line := StatusWord(status) + " · " + s.m17AwayLine(*ag)
 	agent := *ag
+	if s.agentsChatEnabled() {
+		s.m17AwayCard(c, k, b, face, w, h, m17Away{
+			face:  func() { s.agentFace(c, k, agent.ID, agent.Harness, status, agent.Orch, 32, "small") },
+			title: agent.Name, where: ws.Name, key: "bar-away-" + agent.ID, openLabel: "Open workspace",
+			open: func() { s.chatOpenWorkspace(ws.ID, agent.ID) },
+		})
+		return
+	}
 	s.m17AwayCard(c, k, b, face, w, h, m17Away{
 		face:  func() { s.agentFace(c, k, agent.ID, agent.Harness, status, agent.Orch, 32, "small") },
 		title: ag.Name, where: ws.Name, line: line, key: "bar-away-" + ag.ID, hitl: m17LocalReason(agent),
@@ -394,6 +414,7 @@ type m17Away struct {
 	face                                    func()
 	title, where, machine, line, since, key string
 	open                                    func()
+	openLabel                               string
 	// hitl is an agent's reason: ✓ and – and a × stand in the card's corner (nil: none).
 	hitl *m17HitlReason
 }
@@ -411,6 +432,9 @@ func (s *Store) m17AwayCard(c *ui.Context, k Ink, b *m17BarCard, face rect, w, h
 		where += " · on " + a.machine
 		openWord = "Open on " + a.machine
 		whereCol, openCol = k.Seal, k.Seal
+	}
+	if a.openLabel != "" {
+		openWord = a.openLabel
 	}
 	// An agent's reason puts ✓, – and × in the card's top right corner, the words beside them narrower.
 	head := float32(208)

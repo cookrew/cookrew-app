@@ -344,6 +344,25 @@ func chatButton(c *ui.Context, k Ink, text string, press func()) ui.Element {
 	})
 }
 
+// chatOpenWorkspace follows the confirmation card. Keep the current room
+// and scroll target intact if the switch is still pending or fails.
+func (s *Store) chatOpenWorkspace(wsID, agentID string) {
+	if s.pending || s.ctx == nil {
+		return
+	}
+	s.switchFrontThen(wsID, func(ok bool) {
+		if !ok {
+			return
+		}
+		s.m17BarClose()
+		s.open = wsID
+		s.goStop(StopAgents)
+		if a := s.slipAgent(agentID); a != nil {
+			s.chatFind(*a)
+		}
+	})
+}
+
 // chatFind is a press on a face of the HITL box (owner 12-10): its message is brought into sight and
 // flashes in the feed; waiting, it is also picked, its question and rows opening in the box.
 func (s *Store) chatFind(a FleetAgent) {
