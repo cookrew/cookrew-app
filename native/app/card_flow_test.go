@@ -54,7 +54,7 @@ func TestCardReplyAndClose(t *testing.T) {
 	if err := tt.Click("Remove Reviewer"); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"Close this agent?", "Reviewer · Codex", "It is working right now — that turn is lost. You can recover the agent from Agents."} {
+	for _, want := range []string{"Retire this agent?", "Reviewer · Codex", "It is working right now — that turn is lost. You can recover the agent from Agents."} {
 		if !tt.HasText(want) {
 			t.Errorf("sheet: missing %q in %q", want, tt.Texts())
 		}
@@ -64,7 +64,7 @@ func TestCardReplyAndClose(t *testing.T) {
 		t.Fatal("Escape did not cancel")
 	}
 	tt.Click("Remove Reviewer")
-	if err := tt.Click("Close agent"); err != nil {
+	if err := tt.Click("Retire agent"); err != nil {
 		t.Fatal(err)
 	}
 	pump("the close", func() bool { return s.closing == "" })

@@ -9,7 +9,7 @@ import (
 // The open agent's own block of ⋯ (TerminalOverlay.tsx · the zoomSlots.menu
 // portal; header.css · .cr-more-zoom): the agent's name as a group head, then
 // Rename, Role, fork, lane…, Translate, the transcript's title mode, Back (Esc)
-// and Close card & kill session (⌘W), in the ⋯ menu's own rows, a rule under
+// and Retire agent (⌘W), in the ⋯ menu's own rows, a rule under
 // them.
 
 // p2TitleMode is checkpoint-sync.ts · useTitleMode: "conclusion" (the default) or "precise".
@@ -78,7 +78,7 @@ func (s *Store) fullMoreRows(c *ui.Context, k Ink, w float32) {
 			s.openFull("")
 		})
 		// The renderer's requestClose: the confirm first (confirm.go), then the card and its session go.
-		kbdRow("close", "Close card & kill session", ShortcutCloseTopmost.Label(keysGOOS), func() {
+		kbdRow("close", "Retire agent", ShortcutCloseTopmost.Label(keysGOOS), func() {
 			s.moreOpen = false
 			s.closing, s.closeErr = id, ""
 		})
