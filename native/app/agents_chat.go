@@ -130,13 +130,10 @@ func (s *Store) chatWatching(a FleetAgent) bool {
 
 // chatWatchWords is what a watching agent is waiting on, and its tone.
 func (s *Store) chatWatchWords(a FleetAgent) (string, string) {
-	if n := runningCount(s.subsOf(a.ID)); n > 0 {
-		return delegatingWord(n), "delegating"
-	}
-	if n := len(s.monsOf(a.ID)); n > 0 {
-		return monitoringWord(n), "monitoring"
-	}
-	return "", ""
+	// The full view's word: subagents, monitors and shells each told (owner 12-10: monitoring和shell).
+	mons := s.monsOf(a.ID)
+	shells := shellCount(mons)
+	return waitingWordOf("idle", runningCount(s.subsOf(a.ID)), len(mons)-shells, shells, "")
 }
 
 func (s *Store) chatReadCurrent(a FleetAgent) bool {
@@ -364,8 +361,9 @@ func (s *Store) chatMessage(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAge
 				word, tone = s.chatWatchWords(a)
 			}
 			col, weight := stateColor(k, status)
-			s.slipHead(c, k, a, word, toneColor(k, tone, col), weight, turn)
-			s.chatWords(c, k, ws, a, status, turn, max(1, width-41))
+			head := s.slipHead(c, k, a, word, toneColor(k, tone, col), weight, turn)
+			caption, captionOK := s.chatWords(c, k, ws, a, status, turn, max(1, width-41))
+			s.chatWatchPanel(c, k, a, max(1, width-41), head, caption, captionOK)
 			s.chatAttachments(c, k, artifacts, true)
 			read, reply := chatActions(status, unread)
 			if read {
@@ -404,8 +402,8 @@ func (s *Store) chatFace(c *ui.Context, k Ink, a FleetAgent, status string, d fl
 	s.cardMenuPress(el, a.ID)
 }
 
-func chatCaption(c *ui.Context, k Ink, text string, color ui.Color) {
-	ui.Text(c, text).Font(Mono).FontSize(10).LetterSpacing(0.8).TextColor(color).SingleLine()
+func chatCaption(c *ui.Context, k Ink, text string, color ui.Color) ui.Element {
+	return ui.Text(c, text).Font(Mono).FontSize(10).LetterSpacing(0.8).TextColor(color).SingleLine()
 }
 
 func chatButton(c *ui.Context, k Ink, text string, press func()) ui.Element {
@@ -450,7 +448,8 @@ func (s *Store) chatFind(a FleetAgent) {
 // chatWords is an agent's message: every prompt of its round, then — only a reply in a bubble
 // (owner 12-10: 没产生回复前的thinking和tool_call可以不要气泡，回复才要气泡). While it works, what it
 // thinks, the tool it is on and what it is watching are plain lines, so the block says what it does.
-func (s *Store) chatWords(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent, status string, turn TurnView, width float32) {
+// It gives back the line saying what it watches, if it drew one, so the block can make it pressable.
+func (s *Store) chatWords(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent, status string, turn TurnView, width float32) (watch ui.Element, ok bool) {
 	roundAt := 0.0
 	if prompts, _ := s.slipRound(a, status, turn); len(prompts) > 0 {
 		roundAt = prompts[0].at
@@ -469,13 +468,14 @@ func (s *Store) chatWords(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent
 		}
 		if w, _ := s.chatWatchWords(a); w != "" {
 			// What it is watching, not only that it watches (owner 12-10: 不知道agent在做什么).
+			line := "… " + w
 			if what := s.chatWatchingWhat(a); what != "" {
-				chatCaption(c, k, "… "+w+" · "+what, k.Watch)
-			} else {
-				chatCaption(c, k, "… "+w, k.Watch)
+				line += " · " + what
 			}
+			return chatCaption(c, k, line, k.Watch), true
 		}
 	}
+	return ui.Element{}, false
 }
 
 func (s *Store) chatPromptLines(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent, status string, turn TurnView, width float32) {

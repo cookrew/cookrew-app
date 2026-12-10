@@ -306,6 +306,8 @@ type Store struct {
 	chatReplyOpen  string             // agent whose completed replies are expanded in the feed
 	chatReplyH     map[string]float32 // each reply bubble's text height, last frame
 	chatFlashUntil time.Time
+	// chatWatchOpen is the agent whose monitors and shells are open under its block (agents_chat_watch.go).
+	chatWatchOpen string
 	// chatSheet is the phone's open station over the feed: "" the chat, "bench", "shelf".
 	chatSheet string
 	dbgPlan   string
