@@ -7,12 +7,6 @@ import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { createAccountPairDoor } from '../../src/main/account-pair'
 import { readCardSignin, writeCardSignin, type CardSigninDeps } from '../../src/main/card-signin'
-import { createBrowserCast } from '../../src/main/browser-cast'
-import { createSocketBridge } from '../../src/main/socket-bridge'
-import { createCardControl } from '../../src/main/card-control'
-import { markSigninHandoffs } from '../../src/main/mobile-api'
-import { findChrome, HeadlessInstance } from '../../src/main/headless-chrome'
-import type { ViewerWho } from '../../src/shared/remote-access'
 import { forwardLoopback, LOOPBACK_BODY_MAX, loopbackPortAllowed, readLoopbackRequest } from '../../src/main/loopback-forward'
 import { handleAccountPairRoutes } from '../../src/main/account-pair-routes'
 import type { AgentRegistryEntry } from '../../src/main/agent-registry'
@@ -30,7 +24,7 @@ import { handleFleetRoutes } from '../../src/main/fleet/routes'
 import { createFleetService } from '../../src/main/fleet/service'
 import { levelsSourcesFrom } from '../../src/main/fleet/sources'
 import type { BoardSources } from '../../src/main/board-index'
-import { bearerToken, presentedToken, readJson, respondJson, startSse, type SseSend } from '../../src/main/mobile-http'
+import { bearerToken, readJson, respondJson, startSse, type SseSend } from '../../src/main/mobile-http'
 import { takeRelayDevice } from '../../src/main/relay-device'
 import { handleUseSourceRoutes, isUseSourceRoute } from '../../src/main/use-source-routes'
 import type { WorkspaceStore } from '../../src/main/store'
@@ -115,15 +109,6 @@ export interface FixtureMachine {
   online(): Promise<void>
   offline(): Promise<void>
   close(): Promise<void>
-  /** With options.interactive: mark a card desktop-session-only (it detaches to the cast at once). */
-  markSigninHandoff(cardId: string): void
-  endSigninHandoff(cardId: string): void
-  /** Who holds control of a cast card now, or null. */
-  controlHolder(cardId: string): { device: string; name: string; until: number } | null
-  /** The localhost demo page Chrome shows on the cast, or null. */
-  demoOrigin(): string | null
-  /** The Mac browser's own cookies (to prove its session stayed put), or []. */
-  macCookies(): Promise<readonly unknown[]>
 }
 
 export interface FixtureMachineOptions {
@@ -148,14 +133,6 @@ export interface FixtureMachineOptions {
   readonly cardSignin?: CardSigninDeps
   /** Forwards POST /api/loopback/<port> to this computer's 127.0.0.1 as a desktop does (loopback-forward.ts). */
   readonly loopback?: boolean
-  /**
-   * Serve a browser card's LIVE CAST (createBrowserCast on a real Chrome) over the
-   * relay the way a phone reaches it — /api/socket-bridge, not a WebSocket — with
-   * card-control and a desktop-session-only mark the driver can set. cardId is the
-   * browser node that becomes interactive; demoUrl is the localhost page Chrome
-   * loads (one is served if absent). Off by default; other fixtures are unchanged.
-   */
-  readonly interactive?: { readonly cardId: string; readonly demoUrl?: string }
 }
 
 const ESC = '\u001b'
@@ -220,44 +197,6 @@ export async function startFixtureMachine(options: FixtureMachineOptions): Promi
   const typed: TypedInput[] = []
   const { metas, states } = canvas(options.menuUrl)
   const focused = KITCHEN
-
-  // ── the live cast (createBrowserCast on a real Chrome), when asked ──────────
-  const handoffCards = new Set<string>()
-  const handoffBus = new EventEmitter()
-  let cast: { socketBridge: ReturnType<typeof createSocketBridge>; control: ReturnType<typeof createCardControl>; instance: HeadlessInstance; demoOrigin: string; servers: http.Server[] } | null = null
-  const chromePath = options.interactive ? findChrome() : null
-  if (options.interactive && chromePath) {
-    const card = options.interactive.cardId
-    const servers: http.Server[] = []
-    let demoOrigin = options.interactive.demoUrl ?? ''
-    if (!demoOrigin) {
-      const demo = http.createServer((_q, s) => {
-        s.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'set-cookie': 'demo_session=yes; Path=/' })
-        s.end('<!doctype html><title>Demo sign-in</title><body style="margin:0;background:#0a5;color:#fff;font:600 20px system-ui"><div style="padding:40px"><h1>Demo sign-in</h1><input id=u placeholder=user style="font-size:18px;padding:8px"><br><br><button id=go style="font-size:18px;padding:10px 18px;margin-top:12px">Log in</button></div></body>')
-      })
-      await new Promise<void>((r) => demo.listen(0, '127.0.0.1', () => r()))
-      demoOrigin = `http://127.0.0.1:${(demo.address() as AddressInfo).port}/`
-      servers.push(demo)
-    }
-    const instance = new HeadlessInstance({ executablePath: chromePath, profileDir: path.join(base, 'chrome'), width: 390, height: 700, tabs: [{ id: 'tab-a', url: demoOrigin, title: '' }], activeTabId: 'tab-a' })
-    await instance.start()
-    const control = createCardControl({})
-    const phoneWho: ViewerWho = { key: 'device:sim', name: 'Owner iPhone', here: false }
-    const castApi = createBrowserCast({
-      getInstance: async (id) => (id === card ? instance : null),
-      enabled: (id) => id === card,
-      desktopToken: () => 'desk',
-      paired: () => true, // the relay already gated this line; the cast server is loopback-only
-      who: () => phoneWho,
-      desktopSessionOnly: (id) => handoffCards.has(id),
-      control
-    })
-    const castServer = http.createServer((_q, s) => { s.writeHead(426); s.end() })
-    castServer.on('upgrade', (req, sock) => castApi.upgrade(req, sock))
-    await new Promise<void>((r) => castServer.listen(0, '127.0.0.1', () => r()))
-    servers.push(castServer)
-    cast = { socketBridge: createSocketBridge({ port: (castServer.address() as AddressInfo).port }), control, instance, demoOrigin, servers }
-  }
 
   // ── the canvas and its agents, as the fleet feed reads them ────────────────
   const store = Object.defineProperty(
@@ -331,9 +270,7 @@ export async function startFixtureMachine(options: FixtureMachineOptions): Promi
   }
   const stateOf = (url: URL): WorkspaceState & { dirsGit: Record<string, unknown> } => {
     const state = states[seatOf(url)]
-    // A card under a sign-in handoff carries signinHandoff, as a desktop does.
-    const nodes = cast ? markSigninHandoffs(state.nodes as { id: string; kind: string }[], (id) => handoffCards.has(id)) : state.nodes
-    return { ...state, nodes: nodes as typeof state.nodes, dirsGit: Object.fromEntries(state.dirs.map((dir) => [dir, GIT])) }
+    return { ...state, dirsGit: Object.fromEntries(state.dirs.map((dir) => [dir, GIT])) }
   }
   // A seated request reads its seat as the workspace in front (mobile-api.ts · store.enterSeat).
   const listOf = (url: URL): { workspaces: WorkspaceMeta[]; activeId: string } => ({ workspaces: metas, activeId: seatOf(url) })
@@ -401,14 +338,6 @@ export async function startFixtureMachine(options: FixtureMachineOptions): Promi
       if (!url.searchParams.get('boot')) send('workspace', stateOf(url))
       send('workspaces', listOf(url))
       for (const one of live) send('activity', one)
-      if (cast) {
-        // Browser sign-in handoffs, live: a card detaches to the cast the moment it is marked.
-        const handoffs = (): { cardId: string; kind: string }[] => [...handoffCards].map((cardId) => ({ cardId, kind: 'signin' }))
-        send('handoffs', handoffs())
-        const onChange = (): void => send('handoffs', handoffs())
-        handoffBus.on('change', onChange)
-        request.on('close', () => handoffBus.removeListener('change', onChange))
-      }
       return true
     }
     if (method === 'POST' && p === '/api/workspaces/switch') {
@@ -428,27 +357,8 @@ export async function startFixtureMachine(options: FixtureMachineOptions): Promi
     // No ear, no voice, no interactive browser: a desktop says so, it does not go silent.
     if (method === 'GET' && p === '/api/listen') return respondJson(response, 200, { available: false, locale: null }), true
     if (method === 'GET' && p === '/api/speak') return respondJson(response, 200, { available: false }), true
-    if (method === 'GET' && p === '/api/browser/capabilities') return respondJson(response, 200, { interactive: cast !== null }), true
+    if (method === 'GET' && p === '/api/browser/capabilities') return respondJson(response, 200, { interactive: false }), true
     if (method === 'GET' && p === '/api/browser/thumbs') return respondJson(response, 200, { frames: [] }), true
-    // The browser card's live cast, reached as a phone reaches it (socket-bridge.ts).
-    if (cast && method === 'GET' && p === '/api/socket-bridge') {
-      const resuming = url.searchParams.get('resume')
-      if (resuming !== null) {
-        if (!cast.socketBridge.resume(resuming, Number(url.searchParams.get('after') ?? 0), response, presentedToken(request, url), false)) respondJson(response, 404, { error: 'no such bridged socket' })
-        return true
-      }
-      const v = Number(url.searchParams.get('v') ?? 1)
-      if (!cast.socketBridge.open(url.searchParams.get('path') ?? '', response, presentedToken(request, url), { v, plainLine: false })) respondJson(response, 503, { error: 'that socket cannot be bridged now' })
-      return true
-    }
-    const bridgePost = cast ? p.match(/^\/api\/socket-bridge\/([0-9a-f-]{36})$/) : null
-    if (cast && bridgePost && method === 'POST') {
-      const body = await readJson<{ m?: unknown; s?: unknown; a?: unknown; v?: unknown; end?: unknown }>(request).catch(() => ({}) as Record<string, unknown>)
-      const messages = Array.isArray(body.m) ? body.m.filter((m): m is string => typeof m === 'string') : []
-      cast.socketBridge.post(bridgePost[1], { m: messages, s: Number(body.s) || undefined, a: Number.isInteger(body.a) ? (body.a as number) : undefined, v: Number(body.v) || undefined, end: body.end === true }, presentedToken(request, url), false)
-      response.writeHead(204).end()
-      return true
-    }
     const loop = /^\/api\/loopback\/(\d{2,5})$/.exec(p)
     if (loop && method === 'POST' && options.loopback === true) {
       const port = Number(loop[1])
@@ -630,14 +540,6 @@ export async function startFixtureMachine(options: FixtureMachineOptions): Promi
     typed,
     held: () => link?.held() ?? false,
     sealed: () => ({ sessions: terminus?.stats().sessions ?? 0, refusedPlain }),
-    // The live cast (when options.interactive): mark a card desktop-session-only (it
-    // detaches to the cast at once), read who controls it, and read the Mac browser's
-    // own cookies to prove its session stayed put.
-    markSigninHandoff: (cardId: string): void => { handoffCards.add(cardId); handoffBus.emit('change') },
-    endSigninHandoff: (cardId: string): void => { handoffCards.delete(cardId); handoffBus.emit('change') },
-    controlHolder: (cardId: string) => cast?.control.holder(cardId) ?? null,
-    demoOrigin: () => cast?.demoOrigin ?? null,
-    macCookies: async () => (cast ? await cast.instance.getCookies() : []),
     armPhonePair: async (password) => {
       if (pairing === null) throw new Error(`${options.name} pairs no phone: it is not sealed only`)
       const minted = await registryCall('POST', '/v2/me/join-codes', { current: password })
@@ -661,10 +563,6 @@ export async function startFixtureMachine(options: FixtureMachineOptions): Promi
       terminus?.close()
       await offline()
       for (const stream of streams) stream.destroy()
-      if (cast) {
-        await cast.instance.stop().catch(() => undefined)
-        for (const s of cast.servers) await new Promise<void>((r) => s.close(() => r()))
-      }
       await new Promise<void>((resolve) => {
         server.closeAllConnections()
         server.close(() => resolve())
