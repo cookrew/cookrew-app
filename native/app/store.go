@@ -303,6 +303,8 @@ type Store struct {
 	chatForce  bool // exercise the preview under the legacy test harness
 	chatScroll ui.ScrollState
 	chatTail   string
+	// chatSideW and chatSplit: the width of Bench and Shelf, and the agents part of its height, as dragged.
+	chatSideW, chatSplit float32
 	// adock is the machines-and-workspaces dock at the Agents view's left (agents_dock.go).
 	adock agentsDock
 	// dockHost is the window's store when this one is a machine entered in it: its dock is the window's.

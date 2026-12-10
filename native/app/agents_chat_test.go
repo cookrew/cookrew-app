@@ -46,8 +46,14 @@ func TestChatPreviewAcrossWidths(t *testing.T) {
 	s, tt, cancel := slipsStore(t)
 	defer cancel()
 	s.chatForce = true
+	for i := range s.Workspace.Nodes {
+		if s.Workspace.Nodes[i].Kind == "browser" || s.Workspace.Nodes[i].Kind == "note" {
+			s.Workspace.Nodes[i].Pinned = true
+			break
+		}
+	}
 	settle(tt)
-	if !tt.HasText("UNREAD REPLIES") || !tt.HasText("NEEDS YOU · 1") || !tt.HasText("BENCH · 1") {
+	if !tt.HasText("UNREAD REPLIES") || !tt.HasText("NEEDS YOU · 1") || !tt.HasText("BENCH · 4 AGENTS") || !tt.HasText("SHELF · 4 ARTIFACTS") {
 		t.Fatalf("desktop stations missing: %q", tt.Texts())
 	}
 	if got := s.p6AgentFaces(); len(got) > 0 {
@@ -77,6 +83,24 @@ func TestChatPreviewAcrossWidths(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// The pinned artifacts stay on the chat page (owner 12-10: the preview had lost them), and the
+	// feed head's button folds and opens them.
+	if len(s.railCards()) == 0 {
+		t.Fatal("the fixture pins nothing")
+	}
+	if !tt.HasText("PINNED ARTIFACTS") || !tt.HasText("Pinned Artifacts »") {
+		t.Fatalf("no pinned panel on the chat page: %q", tt.Texts())
+	}
+	must(t, tt.Click("Pinned Artifacts »"))
+	settle(tt)
+	if tt.HasText("PINNED ARTIFACTS") || !tt.HasText("« Pinned Artifacts") {
+		t.Fatalf("the head's button did not fold the panel: %q", tt.Texts())
+	}
+	must(t, tt.Click("« Pinned Artifacts"))
+	settle(tt)
+	if !tt.HasText("PINNED ARTIFACTS") {
+		t.Fatalf("the head's button did not open the panel again: %q", tt.Texts())
+	}
 	save("desktop.png")
 	tt.SetSize(390, 800)
 	atRest(t, s, tt)
@@ -84,4 +108,20 @@ func TestChatPreviewAcrossWidths(t *testing.T) {
 		t.Fatalf("phone stations missing: %q", tt.Texts())
 	}
 	save("phone.png")
+}
+
+// Bench & Shelf: its line and its edge drag the agents' share and the width, kept in bounds.
+func TestChatSideResizes(t *testing.T) {
+	s := &Store{}
+	if s.chatSideWidth(1000) != chatSideDefaultW || s.chatSideSplit() != 0.5 {
+		t.Fatal("defaults")
+	}
+	s.chatSideW = 900
+	if got := s.chatSideWidth(1000); got != 500 {
+		t.Fatalf("width not kept to half the page: %v", got)
+	}
+	s.chatSideW = 10
+	if got := s.chatSideWidth(1000); got != chatSideMinW {
+		t.Fatalf("width under its floor: %v", got)
+	}
 }

@@ -140,11 +140,7 @@ func (s *Store) stopAgentsChat(c *ui.Context, k Ink, ws *FleetWorkspace, w, h fl
 	lanes := s.chatStations(ws)
 	arts := chatArtifacts(ws, lanes)
 	width := f32(max(1, w-s.crewLeft))
-	// Leave the existing prompt's tools and navigation room below the chat.
-	foot := float32(118)
-	if w <= p6NarrowW {
-		foot = 154
-	}
+	foot := chatFoot(w)
 	page := ui.Column(c.Key("agents-chat-" + ws.ID)).Absolute().Left(f32(s.crewLeft)).Top(0).Width(width).
 		Height(max(1, f32(h)-foot)).Clip()
 	page.Children(func() {
@@ -154,9 +150,10 @@ func (s *Store) stopAgentsChat(c *ui.Context, k Ink, ws *FleetWorkspace, w, h fl
 			return
 		}
 		ui.Row(c).FillWidth().FillHeight().MinHeight(0).AlignItems(ui.Stretch).Children(func() {
-			benchW := min(float32(222), width*0.29)
-			s.chatDesktopBench(c, k, lanes.bench, arts, benchW)
-			s.chatFeed(c, k, ws, lanes, arts, width-benchW, false)
+			benchW := s.chatSideWidth(width)
+			s.chatSide(c, k, ws, lanes, benchW, max(1, f32(h)-foot))
+			pinned := f32(s.railDesignReserve(w))
+			s.chatFeed(c, k, ws, lanes, arts, max(240, width-benchW-pinned), false)
 		})
 	})
 	c.After(30 * time.Second)
@@ -201,7 +198,7 @@ func (s *Store) chatFeedHeader(c *ui.Context, k Ink, ws *FleetWorkspace, lanes c
 	ui.Row(c).FillWidth().Padding(8, 12).Gap(8).AlignItems(ui.Center).Children(func() {
 		chatCaption(c, k, fmt.Sprintf("%d ACTIVE", len(lanes.feed)+len(lanes.waiting)), k.Muted)
 		ui.Spacer(c)
-		chatButton(c, k, fmt.Sprintf("Artifacts · %d", arts.total()), func() { s.openArtifacts(ws.ID) })
+		s.chatPinnedButton(c, k, ws)
 	})
 }
 
@@ -325,4 +322,48 @@ func (s *Store) chatWords(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent
 			ui.Text(c, reply).FontSize(13.5).TextColor(k.Ink).Wrap().MaxLines(10)
 		})
 	}
+}
+
+// chatFoot is the room the chat page leaves under it for the composer and the bar.
+func chatFoot(w float64) float32 {
+	if w <= p6NarrowW {
+		return 154
+	}
+	return 118
+}
+
+// chatPinnedOpen is whether the pinned artifacts show: the desk's panel unfolded, the phone's sheet up.
+func (s *Store) chatPinnedOpen(phone bool) bool {
+	if len(s.railCards()) == 0 {
+		return false
+	}
+	if phone {
+		return s.rail.sheet == s.railWorkspace()
+	}
+	return !s.railPrefOf(s.railWorkspace()).Folded
+}
+
+// chatPinnedButton is the feed head's « Pinned Artifacts (owner 12-10, in place of the artifacts'
+// count): it opens the pinned panel, or the phone's sheet, and folds it again. With nothing
+// pinned it goes to the room's artifacts.
+func (s *Store) chatPinnedButton(c *ui.Context, k Ink, ws *FleetWorkspace) {
+	ww, _ := c.Size()
+	phone := p6Narrow(float64(ww))
+	open := s.chatPinnedOpen(phone)
+	word := "« Pinned Artifacts"
+	if open {
+		word = "Pinned Artifacts »"
+	}
+	chatButton(c, k, word, func() {
+		switch {
+		case len(s.railCards()) == 0:
+			s.openArtifacts(ws.ID)
+		case phone && open:
+			s.rail.sheet = ""
+		case phone:
+			s.rail.sheet = s.railWorkspace()
+		default:
+			s.foldRail(open)
+		}
+	})
 }
