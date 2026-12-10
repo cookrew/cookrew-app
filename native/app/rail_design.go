@@ -40,9 +40,6 @@ func (s *Store) railDesignOverlay(c *ui.Context, k Ink, w, h float64) {
 	// 处理不掉」: open by default it covered the crew, and its fold was an 18 px dim »). The tab
 	// opens it; its × , a press beside it and the system's Back close it. Not remembered.
 	phone := p6Narrow(w)
-	if s.agentsChatOn() && !s.chatPinnedOpen(phone) {
-		return // the feed head's « Pinned Artifacts opens it (agents_chat.go)
-	}
 	if phone && s.rail.sheet != s.railWorkspace() {
 		s.railDesignTab(c, k, w, len(cards))
 		return
