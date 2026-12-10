@@ -147,6 +147,8 @@ func (o *Owner) Dispatch(channel string, args []any) {
 		kind = TuningChanged
 	case "chat:event":
 		kind = ChatEventChanged // room.go
+	case "browser:step-frame":
+		kind = BrowserStepFrame
 	default:
 		k, ok := watchKind(channel)
 		if !ok {

@@ -37,7 +37,7 @@ export interface BrowserInstance {
   stop(gracefulTimeoutMs?: number): Promise<HeadlessStopResult>
   syncTabs(tabs: BrowserTab[], activeTabId: string): Promise<void>
   resize(width: number, height: number): Promise<void>
-  snapshot(): Promise<string | null>
+  snapshot(maxSide?: number): Promise<string | null>
   /** A frame taken for this look, where snapshot only reads what is held. Absent: snapshot is as fresh as it gets. */
   look?(): Promise<string | null>
   /** Asks the device what it knows, for `status`. Absent: the status is kept current. */

@@ -78,6 +78,7 @@ type useSignalIn struct {
 	Card     string                  `json:"card"`
 	Use      string                  `json:"use"`
 	Verb     string                  `json:"verb"`
+	At       int64                   `json:"at"`
 	Point    *struct{ X, Y float64 } `json:"point"`
 	Viewport *struct {
 		Width  float64 `json:"width"`
@@ -582,6 +583,7 @@ func (s *Store) applyUseSignal(raw json.RawMessage, now time.Time) {
 		}
 	}
 	s.use.cursors[sig.Card] = list
+	s.railPipActed(sig, list, now)
 	// The dim and the leave happen with no event: ask for a frame at each.
 	s.wakeAfter(cursorDimAfter + 20*time.Millisecond)
 	s.wakeAfter(cursorLeaveAfter + 20*time.Millisecond)

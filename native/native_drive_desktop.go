@@ -16,6 +16,7 @@ import (
 
 	"github.com/cookrew/cookrew-app/native/app"
 	"github.com/cookrew/cookrew-app/native/webclick"
+	"golang.org/x/image/draw"
 )
 
 // AN AGENT'S STEP IN A CARD'S WEB VIEW (app/native_drive.go; the daemon's
@@ -53,7 +54,8 @@ func (n *nativeSet) Held() []app.NativeHold {
 
 // Run is off the UI thread.
 func (n *nativeSet) Run(ctx context.Context, card string, op app.NativeOp) (any, error) {
-	view, err := n.agentView(ctx, card)
+	// A preview only looks: it must not make the page's next navigation count as the agent's.
+	view, err := n.agentView(ctx, card, op.Op != "preview")
 	if err != nil {
 		return nil, err
 	}
@@ -67,6 +69,8 @@ func (n *nativeSet) Run(ctx context.Context, card string, op app.NativeOp) (any,
 		return "trusted", nil
 	case "capture":
 		return capture(ctx, view)
+	case "preview":
+		return captureJPEG(view, 480, 70)
 	}
 	return nil, fmt.Errorf("no such step %q", op.Op)
 }
@@ -74,7 +78,7 @@ func (n *nativeSet) Run(ctx context.Context, card string, op app.NativeOp) (any,
 // agentView is the card's loaded web view. The agent's step counts as the
 // person's for where the page goes next: a form it submits takes the card,
 // and its Chrome, along (navigated).
-func (n *nativeSet) agentView(ctx context.Context, card string) (nativeView, error) {
+func (n *nativeSet) agentView(ctx context.Context, card string, acts bool) (nativeView, error) {
 	if n.current() == nil {
 		return nil, errNoView
 	}
@@ -85,7 +89,9 @@ func (n *nativeSet) agentView(ctx context.Context, card string) (nativeView, err
 			found <- nil
 			return
 		}
-		p.userNav = time.Now()
+		if acts {
+			p.userNav = time.Now()
+		}
 		found <- p.view
 	})
 	select {
@@ -102,21 +108,36 @@ func (n *nativeSet) agentView(ctx context.Context, card string) (nativeView, err
 // capture is what the view shows as the daemon saves a screenshot: base64
 // JPEG, and the viewport it is of, in points.
 func capture(ctx context.Context, view nativeView) (map[string]any, error) {
-	png, err := view.Capture()
+	shot, err := captureJPEG(view, 0, 85)
 	if err != nil {
-		return nil, err
-	}
-	img, _, err := image.Decode(bytes.NewReader(png))
-	if err != nil {
-		return nil, fmt.Errorf("the web view's picture: %w", err)
-	}
-	var out bytes.Buffer
-	if err := jpeg.Encode(&out, img, &jpeg.Options{Quality: 85}); err != nil {
 		return nil, err
 	}
 	size, _ := view.Eval(ctx, "({ w: innerWidth, h: innerHeight })")
 	m, _ := size.(map[string]any)
-	return map[string]any{"jpeg": base64.StdEncoding.EncodeToString(out.Bytes()), "w": m["w"], "h": m["h"]}, nil
+	return map[string]any{"jpeg": shot, "w": m["w"], "h": m["h"]}, nil
+}
+
+func captureJPEG(view nativeView, maxSide, quality int) (string, error) {
+	png, err := view.Capture()
+	if err != nil {
+		return "", err
+	}
+	img, _, err := image.Decode(bytes.NewReader(png))
+	if err != nil {
+		return "", fmt.Errorf("the web view's picture: %w", err)
+	}
+	bounds := img.Bounds()
+	w, h := bounds.Dx(), bounds.Dy()
+	if side := max(w, h); maxSide > 0 && side > maxSide {
+		dst := image.NewRGBA(image.Rect(0, 0, max(1, w*maxSide/side), max(1, h*maxSide/side)))
+		draw.ApproxBiLinear.Scale(dst, dst.Bounds(), img, bounds, draw.Src, nil)
+		img = dst
+	}
+	var out bytes.Buffer
+	if err := jpeg.Encode(&out, img, &jpeg.Options{Quality: quality}); err != nil {
+		return "", err
+	}
+	return base64.StdEncoding.EncodeToString(out.Bytes()), nil
 }
 
 // mygoStoreID is the identifier of the website data store MyGo keeps a named

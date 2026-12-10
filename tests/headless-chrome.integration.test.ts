@@ -85,6 +85,28 @@ describe.skipIf(!enabled)('HeadlessInstance real Chromium', () => {
     }
   }, 30000)
 
+  it('captures fresh compact browser step previews without a viewer', async () => {
+    const instance = new HeadlessInstance({
+      executablePath: chrome as string,
+      profileDir: path.join(profileDir, 'step-preview'),
+      width: 720,
+      height: 480,
+      tabs: [{ id: 'tab-a', url: `${origin}/preview`, title: '' }],
+      activeTabId: 'tab-a'
+    })
+    try {
+      await instance.start()
+      await waitFor(async () => (await instance.evaluate('document.title')) === 'PREVIEW')
+      const first = await instance.snapshot(480)
+      await instance.evaluate(`document.body.style.background = '#0044ff'`)
+      const next = await instance.snapshot(480)
+      expect(next).not.toBe(first)
+      expect(jpegSize(Buffer.from(next ?? '', 'base64'))).toEqual({ width: 480, height: 320 })
+    } finally {
+      await instance.stop()
+    }
+  }, 30000)
+
   it('saves a page\'s files into the card directory under their own names, never over each other', async () => {
     const root = mkdtempSync(path.join(tmpdir(), 'cookrew-headless-downloads-'))
     const downloadDir = path.join(root, 'card')

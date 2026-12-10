@@ -461,6 +461,8 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 				s.applyUsePush(c)
 			case source.UseSignalChanged:
 				s.applyUseSignal(c.Payload, time.Now())
+			case source.BrowserStepFrame:
+				s.railPipStepFrame(c.Payload)
 			default:
 				s.shellChange(c)
 			}

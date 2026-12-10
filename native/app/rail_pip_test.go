@@ -1,7 +1,11 @@
 package app
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"image"
+	"image/jpeg"
 	"testing"
 	"time"
 
@@ -84,9 +88,7 @@ func TestAPictureLeavesOnAWaitOrAfterQuiet(t *testing.T) {
 	later := now.Add(railPipQuiet + 2*time.Second)
 	railPipAct(s, "pike", "b2", later)
 	s.railPipUpdate(later.Add(time.Second))
-	// One tick settles it live past its dwell, the next retires it for quiet.
-	s.railPipUpdate(later.Add(railPipQuiet + time.Second))
-	s.railPipUpdate(later.Add(railPipQuiet + 2*time.Second))
+	s.railPipUpdate(later.Add(railPipQuiet + time.Millisecond))
 	if len(s.railPip.items) != 1 || s.railPip.items[0].phase != railPipLeaving {
 		t.Fatalf("quiet did not send it: %+v", s.railPip.items)
 	}
@@ -110,6 +112,58 @@ func TestAtMostThreePicturesAndTheOldestLeaves(t *testing.T) {
 	if live > railPipMax {
 		t.Fatalf("live pictures: %d", live)
 	}
+}
+
+func TestBrowserPreviewKeepsTheNewestStepsScreenshot(t *testing.T) {
+	s := railPipStore(t)
+	s.Workspace.Nodes = append(s.Workspace.Nodes, Card{ID: "web", Kind: "browser", Name: "Web"})
+	var shot bytes.Buffer
+	if err := jpeg.Encode(&shot, image.NewRGBA(image.Rect(0, 0, 12, 8)), nil); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	s.applyUseSignal(json.RawMessage(`{"agent":"quinn","card":"web","use":"browser","verb":"snapshot","at":42}`), now)
+	it := s.railPip.find("web")
+	if it == nil || it.pointed {
+		t.Fatal("a read without a cursor should open a preview")
+	}
+	s.railPipStepFrame(browserStepFrameForTest(t, 42, shot.Bytes()))
+	first := it.still
+	if first == nil {
+		t.Fatal("the preview did not receive the first frame")
+	}
+	s.applyUseSignal(json.RawMessage(`{"agent":"quinn","card":"web","use":"browser","verb":"scroll","at":43}`), now.Add(time.Millisecond))
+	s.railPipStepFrame(browserStepFrameForTest(t, 42, shot.Bytes()))
+	if it.still != first || it.verb != "scroll" || it.shotAt == it.stepAt {
+		t.Fatal("a late screenshot replaced the preview, or the old one passed for the new step")
+	}
+	s.railPipStepFrame(browserStepFrameForTest(t, 43, shot.Bytes()))
+	if it.still == nil || it.still == first || it.shotAt != 43 || s.railPip.find("web") != it {
+		t.Fatal("the next screenshot did not refresh the same preview")
+	}
+}
+
+// A command on a card whose picture is flying out calls it back, in front of the others.
+func TestACalledBackPictureComesToTheFront(t *testing.T) {
+	s := railPipStore(t)
+	now := time.Now()
+	railPipAct(s, "quinn", "b1", now)
+	railPipAct(s, "pike", "b2", now.Add(time.Second))
+	b1 := s.railPip.find("b1")
+	b1.phase, b1.land = railPipLeaving, now.Add(2*time.Second)
+	railPipAct(s, "quinn", "b1", now.Add(2*time.Second))
+	if b1.phase == railPipLeaving || s.railPip.items[len(s.railPip.items)-1] != b1 {
+		t.Fatalf("not called back to the front: %+v", s.railPip.items)
+	}
+}
+
+func browserStepFrameForTest(t *testing.T, at int, jpeg []byte) json.RawMessage {
+	t.Helper()
+	frame, err := json.Marshal(map[string]any{"card": "web", "at": at, "jpeg": jpeg})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return frame
 }
 
 func TestTheRailDrawsItsPictures(t *testing.T) {

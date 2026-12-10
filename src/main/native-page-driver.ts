@@ -37,6 +37,7 @@ export type NativeOp =
   | { readonly op: 'eval'; readonly expr: string }
   | { readonly op: 'click'; readonly x: number; readonly y: number }
   | { readonly op: 'capture' }
+  | { readonly op: 'preview' }
 
 export type NativeRunRequest = NativeOp & { readonly id: string; readonly card: string }
 
@@ -48,6 +49,7 @@ export interface NativePageDriver {
   pageInfo(): Promise<{ url: string; title: string; viewport: string }>
   /** What the web view shows, as base64 JPEG, and its viewport in points. */
   capture(): Promise<{ jpeg: string; width: number; height: number }>
+  preview(): Promise<string | null>
 }
 
 /** The view is loaded but not laid out on screen: no point to press, so the page script clicks instead. */
@@ -124,6 +126,10 @@ export class NativePages {
         const shot = (await run({ op: 'capture' })) as { jpeg?: unknown; w?: unknown; h?: unknown } | null
         if (!isString(shot?.jpeg) || shot.jpeg === '') throw new Error('the web view gave no picture yet; try again in a moment')
         return { jpeg: shot.jpeg, width: Number(shot.w) || 0, height: Number(shot.h) || 0 }
+      },
+      preview: async () => {
+        const jpeg = await run({ op: 'preview' })
+        return isString(jpeg) ? jpeg : null
       }
     }
   }

@@ -257,12 +257,15 @@ describe('the element a cursor names', () => {
 // reads included (the desktop shows it as a picture while its commands come).
 describe('every command on a card is the agent operating it', () => {
   it('a read, a scroll and an evaluate each go on the use bus, with the command as its verb', async () => {
-    const bus: { verb: string; card: string; point: unknown }[] = []
+    const bus: { verb: string; card: string; point: unknown; at: number }[] = []
+    const frames = vi.fn()
+    const snapshot = vi.fn(async () => 'headless-jpeg')
     const s = new WorkspaceStore(path.join(mkdtempSync(path.join(tmpdir(), 'cookrew-browser-verbs-')), 'data'))
     s.addNode(terminal())
     s.addNode(browser())
     const inst = {
       evaluate: vi.fn(() => Promise.resolve('text')),
+      snapshot,
       navigate: vi.fn(() => Promise.resolve()),
       beginAgentViewportActivity: vi.fn(() => Promise.resolve(vi.fn())),
       pageInfo: vi.fn(() => Promise.resolve({ url: 'https://example.test', title: '', viewport: '720x560' }))
@@ -273,12 +276,49 @@ describe('every command on a card is the agent operating it', () => {
       addNode: (node) => s.addNode(node),
       updateNode: (id, patch) => s.updateNode(id, patch),
       connectNodes: (a, b) => void s.connectAcross(a, b),
-      onUse: (signal) => void bus.push({ verb: signal.verb, card: signal.card, point: signal.point })
+      now: () => 42,
+      onUse: (signal) => void bus.push(signal),
+      preview: { visible: () => true, send: frames }
     })
     await e.run(['snapshot', 'Shared'], terminal().id)
     await e.run(['scroll', 'Shared', 'down', '200'], terminal().id)
     await e.run(['evaluate', 'Shared', 'document.title'], terminal().id)
     expect(bus.map((b) => b.verb)).toEqual(['snapshot', 'scroll', 'evaluate'])
     expect(bus.every((b) => b.card === 'browser-1' && b.point === null)).toBe(true)
+    // The pictures follow the commands: the newest step is always pictured, older ones may be skipped.
+    await vi.waitFor(() => expect(frames.mock.calls.at(-1)?.[0]).toEqual({ card: 'browser-1', at: 44, jpeg: 'headless-jpeg' }))
+    expect(frames.mock.calls.every(([frame]) => [42, 43, 44].includes(frame.at))).toBe(true)
+    expect(snapshot.mock.calls.every((call) => call[0] === 480)).toBe(true)
+  })
+
+  it('never holds a command for its picture, and takes none while the preview is not on screen', async () => {
+    const s = new WorkspaceStore(path.join(mkdtempSync(path.join(tmpdir(), 'cookrew-browser-preview-')), 'data'))
+    s.addNode(terminal())
+    s.addNode(browser())
+    const snapshot = vi.fn(() => new Promise<string | null>(() => undefined))
+    const inst = {
+      evaluate: vi.fn(() => Promise.resolve('text')),
+      snapshot,
+      beginAgentViewportActivity: vi.fn(() => Promise.resolve(vi.fn())),
+      pageInfo: vi.fn(() => Promise.resolve({ url: 'https://example.test', title: '', viewport: '720x560' }))
+    } as unknown as HeadlessInstance
+    let visible = false
+    const send = vi.fn()
+    const e = new HeadlessBrowserCommandEngine({
+      store: s,
+      manager: { syncNode: vi.fn(() => Promise.resolve(inst)) } as unknown as HeadlessBrowserManager,
+      addNode: (node) => s.addNode(node),
+      updateNode: (id, patch) => s.updateNode(id, patch),
+      connectNodes: (a, b) => void s.connectAcross(a, b),
+      onUse: vi.fn(),
+      preview: { visible: () => visible, send }
+    })
+    await expect(e.run(['text', 'Shared'], terminal().id)).resolves.toBe('text')
+    expect(snapshot).not.toHaveBeenCalled()
+    // A picture that never comes does not hold the command either.
+    visible = true
+    await expect(e.run(['text', 'Shared'], terminal().id)).resolves.toBe('text')
+    await vi.waitFor(() => expect(snapshot).toHaveBeenCalledTimes(1))
+    expect(send).not.toHaveBeenCalled()
   })
 })

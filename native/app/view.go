@@ -29,6 +29,7 @@ func (s *Store) viewSized(c *ui.Context, ww, wh float32) {
 	s.p2ReplicaPass() // a card's copy no frame drew goes, and a link's card opens (p2_replica.go)
 	s.p2ReplicaBoot()
 	s.m17LookPass() // replies and changes looked at, snoozes' ends (m17_hitl_bar.go)
+	s.railPipUpdate(c.Now())
 	RegisterFonts()
 	k := InkOf(s.pageSkin(), s.night(c))
 	setFaceLook(k) // every face this frame wears the skin's face look (skin_poi.go · faceLook)

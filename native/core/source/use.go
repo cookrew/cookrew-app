@@ -24,6 +24,8 @@ const (
 	// UseSignalChanged carries one UseSignal (shared/use-signal.ts): an agent acted on a
 	// card. The desktop's owner link names it use:signal, the console's stream "use".
 	UseSignalChanged Kind = "use-signal"
+	// BrowserStepFrame carries the local owner's screenshot for a browser command.
+	BrowserStepFrame Kind = "browser-step-frame"
 )
 
 const useSourcesPath = "/api/use/sources"
