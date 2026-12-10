@@ -65,7 +65,8 @@ func TestChatPreviewAcrossWidths(t *testing.T) {
 			}
 		}
 	}
-	must(t, tt.Click("Planner"))
+	// A press on the bench opens an agent in full (TestBenchOpensOnPressAndNeverSaysOffline): pick it as the box does.
+	s.chatPick(chatAgentNamed(t, s, "Planner"), true)
 	settle(tt)
 	if !tt.HasText("Allow this edit to CHANGELOG.md?") {
 		t.Fatalf("HITL question not selected: %q", tt.Texts())
@@ -255,5 +256,47 @@ func TestMonitoringStaysInTheChat(t *testing.T) {
 func TestChatFaceInkStatus(t *testing.T) {
 	if inkStatusOf("thinking") != "working" || inkStatusOf("replied") != "done" || inkStatusOf("waiting") != "waiting" || inkStatusOf("idle") != "idle" {
 		t.Fatal("a phase is not inked")
+	}
+}
+
+// chatAgentNamed is the open workspace's agent of that name.
+func chatAgentNamed(t *testing.T, s *Store, name string) FleetAgent {
+	t.Helper()
+	for _, a := range s.openWorkspace().Agents {
+		if a.Name == name {
+			return a
+		}
+	}
+	t.Fatalf("no agent %s", name)
+	return FleetAgent{}
+}
+
+// The bench never marks an agent offline, and a press anywhere on an agent opens it in full:
+// there is no separate open button (owner 12-10).
+func TestBenchOpensOnPressAndNeverSaysOffline(t *testing.T) {
+	s, tt, cancel := slipsStore(t)
+	defer cancel()
+	s.chatForce, s.shell.chatTour = true, "done"
+	notes := chatAgentNamed(t, s, "Notes")
+	setPhase(t, s, notes.ID, "offline")
+	settle(tt)
+	for _, text := range tt.Texts() {
+		if strings.Contains(strings.ToLower(text), "offline") {
+			t.Fatalf("the bench says offline: %q", tt.Texts())
+		}
+	}
+	if dir := os.Getenv("CHAT_SHOT"); dir != "" {
+		if f, err := os.Create(filepath.Join(dir, "bench.png")); err == nil {
+			png.Encode(f, tt.Image())
+			f.Close()
+		}
+	}
+	if hasLabel(tt, "Open Notes in full") {
+		t.Fatal("the bench still has an open button")
+	}
+	must(t, tt.Click("Open Notes, resting"))
+	settle(tt)
+	if s.full != notes.ID {
+		t.Fatalf("a press on the agent did not open it: full %q", s.full)
 	}
 }

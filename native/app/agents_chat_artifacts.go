@@ -82,48 +82,13 @@ func (s *Store) chatMobileBench(c *ui.Context, k Ink, bench []FleetAgent, arts s
 		ui.ScrollHorizontal(c).FillWidth().Height(68).Children(func() {
 			ui.Row(c).Gap(6).Children(func() {
 				for _, a := range bench {
-					ui.Column(c.Key(a.ID)).Width(59).AlignItems(ui.Center).Gap(4).OnClick(func() { s.chatPick(a, true) }).Children(func() {
-						s.chatFace(c, k, a, a.Phase, 29, func() { s.chatPick(a, true) })
+					open := func() { s.chatFull(a) }
+					ui.Column(c.Key(a.ID)).Width(59).AlignItems(ui.Center).Gap(4).Label("Open " + a.Name).OnClick(open).Children(func() {
+						s.chatFace(c, k, a, benchPhase(a.Phase), 29, open)
 						ui.Text(c, a.Name).Font(k.face()).FontSize(11).TextColor(k.InkSoft).SingleLine().MaxWidth(58)
-						ui.Text(c, "↗").Font(Mono).FontSize(10).TextColor(k.Muted).Label("Open " + a.Name).OnClick(func() { s.chatFull(a) })
 					})
 				}
 			})
 		})
-	})
-}
-
-func (s *Store) chatDesktopBench(c *ui.Context, k Ink, bench []FleetAgent, arts stationArtifacts, width float32) {
-	ui.Scroll(c.Key("chat-bench")).Width(width).FillHeight().Background(k.Paper).Children(func() {
-		ui.Column(c).Width(width).Padding(11).Gap(7).Children(func() {
-			chatCaption(c, k, fmt.Sprintf("BENCH · %d", len(bench)), k.Muted)
-			off := false
-			for _, a := range bench {
-				if a.Phase == "offline" && !off {
-					off = true
-					chatCaption(c, k, "OFFLINE", k.Muted)
-				}
-				s.chatBenchMember(c, k, a, arts.count[a.ID])
-			}
-			if n := len(arts.shelf); n > 0 {
-				chatCaption(c, k, fmt.Sprintf("ROOM SHELF · %d", n), k.Muted)
-				for _, item := range arts.shelf[:min(8, n)] {
-					s.chatAttachments(c, k, []FleetAttachment{item}, false)
-				}
-			}
-		})
-	})
-}
-
-func (s *Store) chatBenchMember(c *ui.Context, k Ink, a FleetAgent, held int) {
-	ui.Row(c.Key(a.ID)).FillWidth().AlignItems(ui.Center).Gap(7).OnClick(func() { s.chatPick(a, true) }).Children(func() {
-		s.chatFace(c, k, a, a.Phase, 29, func() { s.chatPick(a, true) })
-		ui.Text(c, a.Name).Font(k.face()).FontSize(13).TextColor(k.Ink).SingleLine().Shrink(1).MinWidth(0)
-		ui.Spacer(c)
-		if held > 0 {
-			ui.Text(c, fmt.Sprintf("📎%d", held)).Font(Mono).FontSize(10).TextColor(k.Muted).NoWrap().Shrink(0)
-		}
-		ui.Text(c, "↗").Font(Mono).FontSize(12).TextColor(k.Muted).NoWrap().Shrink(0).Padding(2, 4).
-			Label("Open " + a.Name + " in full").OnClick(func() { s.chatFull(a) })
 	})
 }
