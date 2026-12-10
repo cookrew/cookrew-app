@@ -35,7 +35,6 @@ import { browserRenderMode, nextCapability, type StreamClient } from './browser-
 import { browserHostsToRender } from './browser-host-policy'
 import { attachView, useAttachView } from './attach-view'
 import { hostPlatform, machineCopy } from '../../shared/machine-words'
-import { inPhoneApp, isWebPage, openRealPage } from './native-page'
 
 const THUMB_INTERVAL_MS = 5000
 /** What draws a headless card, per face (layout/layout-face.ts). */
@@ -664,13 +663,8 @@ function BrowserTabView({
     case 'pending':
       return visible ? <BrowserCapabilityLoading browserId={browserId} /> : null
     case 'headless-stream': {
-      // A web page on the phone/console: the layout stream by default; otherwise the picture, exactly as it was
-      // (layout/layout-face.ts).
-      // A WEB PAGE on the phone/console is the page itself (owner 12-08: no layout stream, no H.264
-      // for web pages): opened natively and signed in by the phone app, else in a tab (native-page.ts).
-      if (client === 'remote' && !vphone && isWebPage(tab.url)) {
-        return visible ? <RealPageFace browserId={browserId} url={tab.url} title={tab.title} open={zoomed} /> : null
-      }
+      // A web page on the phone/console is the layout stream (owner 12-11); otherwise the picture, exactly as it
+      // was (layout/layout-face.ts). The desktop keeps its own webview.
       const Face = FACES[layoutFaceFor({ client, vphone, enabled: layoutEnabled() })]
       return visible ? (
         <Face
@@ -758,36 +752,6 @@ function BrowserCapabilityLoading({ browserId }: { browserId: string }): React.J
         </span>
         <span className="cr-kicker">loading browser…</span>
       </div>
-    </div>
-  )
-}
-
-/** A web card on the phone: its page, opened for real (native-page.ts). Opened full in the phone app, it opens itself once. */
-export function RealPageFace({ browserId, url, title, open }: { browserId: string; url: string; title: string; open: boolean }): React.JSX.Element {
-  const [said, setSaid] = useState<string | null>(null)
-  const [app, setApp] = useState(false)
-  useEffect(() => {
-    let alive = true
-    void inPhoneApp().then((yes) => {
-      if (!alive) return
-      setApp(yes)
-      // Opened full in the app (a tap, or a handoff's push): the page itself, at once.
-      if (yes && open) void openRealPage(browserId, url)
-    })
-    return () => { alive = false }
-  }, [browserId, open, url])
-  const go = (): void => {
-    void openRealPage(browserId, url).then((how) => setSaid(how === 'failed' ? 'Could not open the page.' : null))
-  }
-  return (
-    <div className="browser-body browser-real-page" data-real-page={browserId}>
-      <div className="browser-real-page-title">{title || shortUrl(url)}</div>
-      <div className="browser-real-page-url">{shortUrl(url)}</div>
-      <button type="button" className="browser-frame-btn browser-real-page-open" onClick={go}>
-        {app ? 'Open' : 'Open page'}
-      </button>
-      {!app && <div className="browser-real-page-note">Signed in only in the Cookrew phone app.</div>}
-      {said && <div className="browser-real-page-note">{said}</div>}
     </div>
   )
 }

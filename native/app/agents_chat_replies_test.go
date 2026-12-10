@@ -282,3 +282,59 @@ func TestALongPromptFoldsOnItsOwn(t *testing.T) {
 		t.Fatalf("the long prompt did not open: %q", tt.Texts())
 	}
 }
+
+// On a phone-sized feed, opening a long reply scrolls its own Less into sight, and a finger tap
+// there folds it again (owner 12-11: less 在原生移动端 app 没有触发缩回).
+func TestPhoneBubbleRevealsAndFoldsItsLess(t *testing.T) {
+	s, tt, cancel := slipsStore(t)
+	defer cancel()
+	s.chatForce, s.shell.chatTour = true, "done"
+	s.p6.faceAt = func() float64 { return 0 }
+	tt.SetSize(390, 844)
+	tt.SetPreferences(ui.Preferences{Pointer: ui.PointerCoarse, AnyPointer: ui.PointerCoarse, ReduceMotion: true})
+	atRest(t, s, tt)
+	var target *FleetAgent
+	for i := range s.openWorkspace().Agents {
+		if s.openWorkspace().Agents[i].Name == "Checker" {
+			target = &s.openWorkspace().Agents[i]
+		}
+	}
+	if target == nil {
+		t.Skip("no Checker in the fixture")
+	}
+	target.Phase = "replied"
+	long := strings.Repeat("A long line of the reply.\n", 12) + "END OF REPLY"
+	if s.slips.hist == nil {
+		s.slips.hist = map[string]*slipHist{}
+	}
+	h := s.slips.hist[target.ID]
+	if h == nil {
+		h = &slipHist{}
+		s.slips.hist[target.ID] = h
+	}
+	h.records = []source.TurnRecord{{Prompt: "do it", Reply: long, StartedAt: 1, EndedAt: 2, UUID: "u", Final: true}}
+	s.update(func() {})
+	settle(tt)
+	settle(tt)
+	label := ""
+	for _, m := range tt.Texts() {
+		if strings.HasPrefix(m, "Reply ") && strings.HasSuffix(m, "from Checker") {
+			label = m
+		}
+	}
+	if label == "" {
+		t.Fatalf("no reply bubble on the phone feed: %q", tt.Texts())
+	}
+	must(t, tt.Click(label))
+	settle(tt)
+	lr, ok := tt.Find("Less")
+	if !ok || lr.W <= 0 || lr.H <= 0 {
+		t.Fatalf("Less is out of the feed's sight after opening: %+v %v", lr, ok)
+	}
+	tt.FingerDown(lr.X+lr.W/2, lr.Y+lr.H/2)
+	tt.FingerUp(lr.X+lr.W/2, lr.Y+lr.H/2)
+	settle(tt)
+	if tt.HasText("Less") {
+		t.Fatalf("a finger on Less did not fold the reply: %q", tt.Texts())
+	}
+}

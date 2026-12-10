@@ -433,6 +433,25 @@ jobs:
             gh release edit "$GITHUB_REF_NAME" --draft=false --latest=false
           fi
 
+      # THE HOMEBREW CASK MOVES WITH THE RELEASE. The tap bumped itself from a
+      # 15-minute schedule, and scheduled workflows fire hours late here (one run
+      # in a day in the tap; the nightly perf run lands in the afternoon), so the
+      # cask sat at 0.8.37 while the app shipped 0.8.52 and `brew install --cask
+      # cookrew/tap/cookrew` kept installing a two-day-old build. Dispatches are
+      # not scheduled: the tap's workflow starts at once, reads the latest
+      # release, and is a no-op when the cask already names it. TAP_TOKEN is the
+      # owner's token, which can start a workflow in homebrew-tap; a fine-grained
+      # token for that one repository is the tighter form when it is rotated.
+      - name: Ask the Homebrew tap to follow this release
+        env:
+          GH_TOKEN: ${{ secrets.TAP_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "No TAP_TOKEN on this repository: the tap keeps its own schedule."
+            exit 0
+          fi
+          gh workflow run bump.yml --repo cookrew/homebrew-tap --ref main
+
   # THE TWO STATIC SITES, from the same tag as the apps: the console
   # (console.cookrew.dev) and the site (cookrew.dev). After `publish`, because
   # the site names this release's builds and stops if its Mac build is not

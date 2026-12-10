@@ -205,6 +205,27 @@ func chatPhaseSince(a FleetAgent) float64 {
 
 type chatRead struct{ phase, since, when float64 }
 
+// chatHeld is a Mark read whose reply the Mac had not finished when the tap
+// landed. The tap shows at once; the exact checkpoint is acknowledged as soon
+// as the ledger carries it, so the owner is never asked to try again (owner
+// 12-11: no "still syncing"). A reply the Mac never finishes comes back
+// unread, without a message.
+type chatHeld struct {
+	mark     chatRead
+	reply    source.TurnRecord
+	named    bool
+	previous chatRead
+	had      bool
+	opened   map[chatBubbleKey]bool
+	until    time.Time
+	tries    int
+}
+
+const (
+	chatReadHoldFor = 20 * time.Second
+	chatReadTryCap  = 4 * time.Second
+)
+
 func (s *Store) chatMarkRead(a FleetAgent) {
 	if !s.chatUnread(a) {
 		return
@@ -216,10 +237,6 @@ func (s *Store) chatMarkRead(a FleetAgent) {
 	mark := chatRead{s.slipSince(a), chatPhaseSince(a), nowMs()}
 	reader, exact := s.src.(source.ReplyReader)
 	reply := s.latestChatReply(a)
-	if exact && (reply == nil || !reply.Final && reply.UUID != "") {
-		s.promptError("This reply is still syncing. Try marking it read again in a moment.")
-		return
-	}
 	// The reply leaves the feed NOW: a tap on a phone must not wait for the
 	// relay's round trip (owner 12-11: 点一下要等一秒才有反应). A write that
 	// fails puts it back, so nothing is shown as read that the Mac did not keep.
@@ -231,33 +248,213 @@ func (s *Store) chatMarkRead(a FleetAgent) {
 	opened := s.chatBubbleOpen[a.ID]
 	delete(s.chatBubbleOpen, a.ID)
 	s.update(func() {})
+	// An exact read names the finished checkpoint Chat showed. The phone's
+	// ledger can lag the reply it displays by a round trip, so a tap that
+	// lands early is held and acknowledged when the Mac finishes it.
+	if exact && (reply == nil || turnRecordOpen(*reply)) {
+		s.chatHoldRead(a.ID, chatHeld{mark: mark, previous: previous, had: had, opened: opened,
+			until: time.Now().Add(chatReadHoldFor)})
+		if reply != nil {
+			held := s.chatHeldReads[a.ID]
+			held.reply, held.named = *reply, true
+		}
+		s.chatReadAgain(a.ID)
+		return
+	}
+	s.chatReadSend(a.ID, book, reader, exact, reply, had, previous, opened)
+}
+
+func (s *Store) chatHoldRead(id string, held chatHeld) {
+	if s.chatHeldReads == nil {
+		s.chatHeldReads = map[string]*chatHeld{}
+	}
+	s.chatHeldReads[id] = &held
+}
+
+// chatReadSend is the write a tap owes the Mac: the exact checkpoint, else
+// the older acknowledgement on a Mac that has no exact route.
+func (s *Store) chatReadSend(id string, book source.HitlBook, reader source.ReplyReader, exact bool, reply *source.TurnRecord, had bool, previous chatRead, opened map[chatBubbleKey]bool) {
 	cardCall(s, func(ctx context.Context) (struct{}, error) {
-		if exact {
-			err := reader.ReplySeen(ctx, a.ID, *reply)
+		if exact && reply != nil {
+			err := reader.ReplySeen(ctx, id, *reply)
 			if !errors.Is(err, source.ErrReplySeenUnsupported) {
 				return struct{}{}, err
 			}
 		}
-		return struct{}{}, book.TurnSeen(ctx, a.ID)
+		return struct{}{}, book.TurnSeen(ctx, id)
 	}, func(_ struct{}, err error) {
 		if err != nil {
 			if had {
-				s.chatReadAt[a.ID] = previous
+				s.chatReadAt[id] = previous
 			} else {
-				delete(s.chatReadAt, a.ID)
+				delete(s.chatReadAt, id)
 			}
 			if opened != nil {
-				s.chatBubbleOpen[a.ID] = opened
+				s.chatBubbleOpen[id] = opened
 			}
 			s.promptError("Could not mark the reply read")
 			return
 		}
-		// The ledger now has the read: read it again, and the next replies open folded.
-		if h := s.slips.hist[a.ID]; h != nil {
-			h.at = "-"
+		s.chatReadLanded(id)
+	})
+}
+
+// chatReadLanded: the ledger now has the read. Read it again, and the next
+// replies open folded; the bubbles this agent kept open fold with its message.
+func (s *Store) chatReadLanded(id string) {
+	if h := s.slips.hist[id]; h != nil {
+		h.at = "-"
+	}
+	delete(s.chatBubbleOpen, id)
+}
+
+var errChatReplySyncing = errors.New("the machine has not finished the reply")
+
+// chatReadAgain acknowledges a held read once the ledger carries the finished
+// checkpoint the tap described, retrying while the Mac finishes the turn.
+func (s *Store) chatReadAgain(id string) {
+	held := s.chatHeldReads[id]
+	if held == nil {
+		return
+	}
+	book, isBook := s.src.(source.HitlBook)
+	reader, exact := s.src.(source.ReplyReader)
+	if !isBook || !exact || s.ctx == nil {
+		s.chatReadGiveUp(id)
+		return
+	}
+	reply, named := held.reply, held.named
+	if !named {
+		agent, found := s.agentInFleet(id)
+		if !found || !s.chatReadPinHolds(agent, held) {
+			// A newer turn: the reply the tap described is no longer the one to
+			// acknowledge, and its successor must never be marked read in its place.
+			s.chatReadGiveUp(id)
+			return
 		}
-		// The bubbles this agent kept open fold with its message as it goes.
-		delete(s.chatBubbleOpen, a.ID)
+		if r := s.latestChatReply(agent); r != nil {
+			reply, named = *r, true
+		}
+	}
+	turns, canList := s.src.(source.Turns)
+	cardCall(s, func(ctx context.Context) (source.TurnRecord, error) {
+		fresh := false
+		if !named {
+			if !canList {
+				return source.TurnRecord{}, errChatReplySyncing
+			}
+			list, err := turns.ListTurns(ctx, id)
+			if err != nil {
+				return source.TurnRecord{}, err
+			}
+			last, ok := chatLastReply(list)
+			if !ok {
+				return source.TurnRecord{}, errChatReplySyncing
+			}
+			reply, named, fresh = last, true, true
+		}
+		// A record the tap named may have finished since the phone saw it; the
+		// Mac's refusal is the only truth about its finality, so ask it. A record
+		// just read from the ledger can still be open, and waiting is cheaper.
+		if fresh && turnRecordOpen(reply) {
+			return reply, errChatReplySyncing
+		}
+		if err := reader.ReplySeen(ctx, id, reply); err != nil {
+			if errors.Is(err, source.ErrReplySeenUnsupported) {
+				return reply, book.TurnSeen(ctx, id)
+			}
+			return reply, err
+		}
+		return reply, nil
+	}, func(r source.TurnRecord, err error) {
+		if s.chatHeldReads[id] != held {
+			return // a newer tap replaced it; this one is no longer the read to keep
+		}
+		if err == nil {
+			delete(s.chatHeldReads, id)
+			s.chatReadLanded(id)
+			return
+		}
+		// Keep the checkpoint it found: a retry must not pick a newer reply.
+		if !held.named && strings.TrimSpace(r.Reply) != "" {
+			held.reply, held.named = r, true
+		}
+		held.tries++
+		if time.Now().After(held.until) {
+			s.chatReadGiveUp(id)
+			return
+		}
+		s.chatLater(chatReadBackoff(held.tries), func() { s.chatReadAgain(id) })
+	})
+}
+
+// chatReadPinHolds: the agent is still on the turn the tap described. Its
+// phase may move within the turn (thinking → replied); a new turn may not.
+func (s *Store) chatReadPinHolds(a FleetAgent, held *chatHeld) bool {
+	return s.slipSince(a) == held.mark.phase || chatPhaseSince(a) == held.mark.since
+}
+
+// chatReadGiveUp stops holding a read that never landed and shows the reply
+// unread again, without a message: the tap was honest, the Mac just never
+// carried the finished checkpoint.
+func (s *Store) chatReadGiveUp(id string) {
+	held := s.chatHeldReads[id]
+	if held == nil {
+		return
+	}
+	delete(s.chatHeldReads, id)
+	if at, ok := s.chatReadAt[id]; ok && at == held.mark {
+		if held.had {
+			s.chatReadAt[id] = held.previous
+		} else {
+			delete(s.chatReadAt, id)
+		}
+	}
+	if held.opened != nil {
+		s.chatBubbleOpen[id] = held.opened
+	}
+	s.update(func() {})
+}
+
+func chatReadBackoff(tries int) time.Duration {
+	d := 400 * time.Millisecond
+	for i := 1; i < tries && d < chatReadTryCap; i++ {
+		d *= 2
+	}
+	return min(d, chatReadTryCap)
+}
+
+func chatLastReply(records []source.TurnRecord) (source.TurnRecord, bool) {
+	for i := len(records) - 1; i >= 0; i-- {
+		if strings.TrimSpace(records[i].Reply) != "" {
+			return records[i], true
+		}
+	}
+	return source.TurnRecord{}, false
+}
+
+// agentInFleet finds an agent on this machine's workspaces, whichever one is open.
+func (s *Store) agentInFleet(id string) (FleetAgent, bool) {
+	for _, ws := range s.localWorkspaces() {
+		for _, a := range ws.Agents {
+			if a.ID == id {
+				return a, true
+			}
+		}
+	}
+	return FleetAgent{}, false
+}
+
+// chatLater runs fn on the update loop after d, unless the app is gone.
+func (s *Store) chatLater(d time.Duration, fn func()) {
+	if s.update == nil || s.ctx == nil {
+		return
+	}
+	up, ctx := s.update, s.ctx
+	time.AfterFunc(d, func() {
+		if ctx.Err() == nil {
+			up(fn)
+		}
 	})
 }
 
@@ -483,8 +680,8 @@ func chatButtonAt(c *ui.Context, key any, k Ink, text string, press func()) ui.E
 
 // chatBubbleButton is a bubble's More or Less: the feed reads "More" of many bubbles, and only
 // the bubble the press was under may open.
-func (s *Store) chatBubbleButton(c *ui.Context, k Ink, id chatBubbleKey, label string, press func()) {
-	chatButtonAt(c, chatBubbleKeyed("chat-bubble-button", id), k, label, press)
+func (s *Store) chatBubbleButton(c *ui.Context, k Ink, id chatBubbleKey, label string, press func()) ui.Element {
+	return chatButtonAt(c, chatBubbleKeyed("chat-bubble-button", id), k, label, press)
 }
 
 // chatOpenWorkspace follows the confirmation card. Keep the current room

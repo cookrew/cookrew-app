@@ -97,10 +97,10 @@ describe('the routes', () => {
 })
 
 describe('the phone’s face of a web card', () => {
-  it('is the real page, not a stream; screen and phone cards keep theirs', () => {
+  it('is the layout stream, not the real page; screen and phone cards keep theirs', () => {
     const layer = readFileSync('src/renderer/src/BrowserLayer.tsx', 'utf8')
-    expect(layer).toContain("if (client === 'remote' && !vphone && isWebPage(tab.url))")
-    expect(layer).toContain('<RealPageFace')
+    expect(layer).not.toContain('<RealPageFace')
+    expect(layer).toContain('FACES[layoutFaceFor(')
     vi.resetModules()
   })
 

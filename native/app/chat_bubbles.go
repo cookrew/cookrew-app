@@ -48,8 +48,10 @@ type chatBubbleState struct {
 	toggle   func()
 }
 
-// chatBubble reports a bubble's state and its More/Less.
-func (s *Store) chatBubble(agentID string, id chatBubbleKey) chatBubbleState {
+// chatBubble reports a bubble's state and its More/Less. An opened bubble asks the next frame to
+// bring its Less into sight: on a phone the long text runs past the feed's foot, and a control
+// under it cannot be pressed (owner 12-11: less 在原生移动端 app 没有触发缩回).
+func (s *Store) chatBubble(c *ui.Context, agentID string, id chatBubbleKey) chatBubbleState {
 	if s.chatBubbleOpen == nil {
 		s.chatBubbleOpen = map[string]map[chatBubbleKey]bool{}
 	}
@@ -57,13 +59,26 @@ func (s *Store) chatBubble(agentID string, id chatBubbleKey) chatBubbleState {
 	return chatBubbleState{open: open, toggle: func() {
 		if open {
 			delete(s.chatBubbleOpen[agentID], id)
+			c.Invalidate()
 			return
 		}
 		if s.chatBubbleOpen[agentID] == nil {
 			s.chatBubbleOpen[agentID] = map[chatBubbleKey]bool{}
 		}
 		s.chatBubbleOpen[agentID][id] = true
+		s.chatReveal = id
+		c.Invalidate()
 	}}
+}
+
+// chatTakeReveal reports whether this bubble was the one just opened, once: the frame that draws
+// it brings its Less into sight, and the next taps are the person's own.
+func (s *Store) chatTakeReveal(id chatBubbleKey) bool {
+	if s.chatReveal != id {
+		return false
+	}
+	s.chatReveal = chatBubbleKey{}
+	return true
 }
 
 // chatBubbleOverflow is whether text takes more than the lines its kind folds at, shaped at the
