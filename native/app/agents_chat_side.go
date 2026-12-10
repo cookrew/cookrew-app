@@ -66,7 +66,17 @@ func chatShelf(ws *FleetWorkspace, lanes chatStations) []chatShelfItem {
 // chatSide draws Bench & Shelf, width w and height h, with its two drag lines.
 func (s *Store) chatSide(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatStations, w, h float32) {
 	shelf := chatShelf(ws, lanes)
-	all := append(append(append([]FleetAgent{}, lanes.waiting...), lanes.feed...), lanes.bench...)
+	// Every agent once: one waiting also stands in the timeline, and must not be listed twice.
+	var all []FleetAgent
+	seen := map[string]bool{}
+	for _, group := range [][]FleetAgent{lanes.waiting, lanes.feed, lanes.bench} {
+		for _, a := range group {
+			if !seen[a.ID] {
+				seen[a.ID] = true
+				all = append(all, a)
+			}
+		}
+	}
 	const line = 7
 	top := max(60, min(h-line-60, (h-line)*s.chatSideSplit()))
 	side := ui.Box(c.Key("chat-side")).Size(w, h).Background(k.Paper)

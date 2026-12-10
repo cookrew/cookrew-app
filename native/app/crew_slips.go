@@ -41,8 +41,8 @@ type crewSlips struct {
 	read map[string]bool
 	// more is the open slips shown in full (more); an open slip is card-sized until then (less).
 	more map[string]bool
-	// jump is the slip to bring into sight on the next frame (a press in the HITL box).
-	jump string
+	// jump is the message to bring into sight on the next frame, flash the one to light (a press in the HITL box).
+	jump, flash string
 	// asks is who asked each agent lately (cable:signal ask; to → marks, newest last).
 	asks map[string][]askMark
 	// heard is the prompts each agent was sent since its reply was last read, as they came.
@@ -348,6 +348,10 @@ func slipAgo(ms float64) string {
 	}
 	return fmt.Sprintf("%dd", m/(24*60))
 }
+
+// chatFlashIn shows where a message found from the HITL box stands: it lights, then settles.
+var chatFlashIn = ui.ElementTransition{Duration: 420 * time.Millisecond, Ease: ui.CubicBezier(0.2, 0.8, 0.2, 1), Colors: true,
+	Enter: &ui.Motion{Scale: 0.98, Opacity: 0.6}}
 
 var slipIn = ui.ElementTransition{Duration: 260 * time.Millisecond, Ease: ui.CubicBezier(0.2, 0.8, 0.2, 1), Colors: true,
 	Enter: &ui.Motion{Y: -8, Opacity: 0}}
