@@ -93,7 +93,7 @@ const HEADLESS_SHELL_BINARY = /^\S*\/chrome-headless-shell(?:\s|$)/
  * e2e launchers and agents' QA, 2 days 15 hours old at ppid 1, with their
  * helpers — the shell pattern above never matched them. The path is the
  * binary itself (a space inside it is never followed by '-' or '/', so a
- * command that merely names it does not match); `--headless` is required, so
+ * command that merely names it does not match); the headless flag is required, so
  * the owner's own Chrome, which also runs at ppid 1, is never a candidate.
  */
 const HEADLESS_CHROME_BINARY =
@@ -145,7 +145,7 @@ export function lsofVerdict(failure: { code?: unknown; stderr?: unknown }): bool
   throw new Error(`lsof failed: ${String(failure.stderr ?? failure.code)}`)
 }
 
-/** The port a `--remote-debugging-port=0` Chrome chose, from its profile; null when unknown. */
+/** The port a Chrome started on debugging port 0 chose, from its profile; null when unknown. */
 export async function chosenDebugPort(profile: string): Promise<number | null> {
   try {
     const port = Number((await readFile(path.join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0])
