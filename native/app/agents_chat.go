@@ -16,8 +16,12 @@ import (
 // accounts on the stable release and for the renderer parity fixtures.
 const agentsChatPreview = true
 
+func (s *Store) agentsChatEnabled() bool {
+	return agentsChatPreview && (crewSlipsOn || s.chatForce)
+}
+
 func (s *Store) agentsChatOn() bool {
-	return agentsChatPreview && (crewSlipsOn || s.chatForce) && s.stop == StopAgents && s.full == "" && s.item == "" && s.openWorkspace() != nil
+	return s.agentsChatEnabled() && s.stop == StopAgents && s.full == "" && s.item == "" && s.openWorkspace() != nil
 }
 
 type chatStations struct {
@@ -196,7 +200,6 @@ func (s *Store) chatPick(a FleetAgent, focus bool) {
 }
 
 func (s *Store) chatFull(a FleetAgent) {
-	s.chatMarkRead(a)
 	s.openFull(a.ID)
 }
 
@@ -290,6 +293,9 @@ func (s *Store) chatMessage(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAge
 		row.ScrollIntoView()
 		s.slips.jump = ""
 	}
+	if s.slips.flash == a.ID && time.Now().Before(s.chatFlashUntil) {
+		row = row.Radius(k.R(10)).InsetShadow(0, 0, 0, 1, k.Seal)
+	}
 	row.Children(func() {
 		s.chatFace(c, k, a, status, 32, func() { s.chatFull(a) })
 		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(4).Children(func() {
@@ -343,6 +349,9 @@ func chatButton(c *ui.Context, k Ink, text string, press func()) ui.Element {
 func (s *Store) chatFind(a FleetAgent) {
 	s.slips.jump = a.ID
 	s.slips.flash = a.ID
+	const highlight = 1200 * time.Millisecond
+	s.chatFlashUntil = time.Now().Add(highlight)
+	s.wakeAfter(highlight)
 	if a.Phase == "waiting" || s.chatUnread(a) {
 		// Waiting or replied: the box over the composer takes it (its question, rows, or reply).
 		s.chatPick(a, a.Phase == "waiting")

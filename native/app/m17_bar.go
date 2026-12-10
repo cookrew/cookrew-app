@@ -58,11 +58,14 @@ type m17BarCard struct {
 // workspace (or machine) it is in.
 func (s *Store) m17BarOpen(kind, id string, away bool, face rect, hasFace bool) {
 	s.m17.ensure()
-	if kind == "agent" && !away && s.agentsChatOn() {
-		if a := s.slipAgent(id); a != nil {
-			// The dock's HITL box is the page's needs-you (owner 12-10: 不用额外加): a press finds
-			// the agent's message in the conversation; waiting, it opens its question in the box.
-			s.m17.bar = nil
+	if kind == "agent" && s.agentsChatEnabled() {
+		if ws, a := s.m17AwayAgent(id); a != nil {
+			s.m17BarClose()
+			if current := s.openWorkspace(); current == nil || current.ID != ws.ID {
+				s.openCrew(ws.ID)
+			} else if !s.agentsChatOn() {
+				s.goStop(StopAgents)
+			}
 			s.chatFind(*a)
 			return
 		}

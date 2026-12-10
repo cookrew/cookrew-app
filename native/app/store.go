@@ -298,11 +298,12 @@ type Store struct {
 	// crewTop is the room over the crew this frame: the roles' line when the dock has their rail's place.
 	crewTop float64
 	// slips are the live agents over the crew: the open one, their height, who asked whom (crew_slips.go).
-	slips      crewSlips
-	chatReadAt map[string]chatRead
-	chatForce  bool // exercise the preview under the legacy test harness
-	chatScroll ui.ScrollState
-	chatTail   string
+	slips          crewSlips
+	chatReadAt     map[string]chatRead
+	chatForce      bool // exercise the preview under the legacy test harness
+	chatScroll     ui.ScrollState
+	chatTail       string
+	chatFlashUntil time.Time
 	// chatShown: the agents whose block stood in the timeline this run; one stays until read.
 	chatShown  map[string]bool
 	chatBounce chatBounce // the feed's elastic edge (agents_chat_bounce.go)

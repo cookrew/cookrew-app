@@ -23,7 +23,7 @@ func chatTourSteps(phone bool) []chatTourStep {
 	}
 	return []chatTourStep{
 		bench,
-		{"feed", "The conversation", "Agents at work, and replies you have not read, newest at the bottom. Mark read, or reply, and the agent goes back to the bench."},
+		{"feed", "The conversation", "Agents at work, and replies you have not read, newest at the bottom. Only Mark read removes a reply from the conversation."},
 		{"hitl", "Needs you", "An agent waiting on you, or holding a reply you have not read, waits in the bar's box over the composer: press its face and the conversation jumps to its message, its question opening in the box."},
 		{"pinned", "Pinned artifacts", "« Pinned Artifacts opens the pages and notes you pinned; » folds them away."},
 		{"composer", "The box", "Your words go to the agent picked here, or start a new agent when no one is picked."},
