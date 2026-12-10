@@ -171,7 +171,9 @@ func (s *Store) chatFeed(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatSta
 			s.chatScroll.Y = math.MaxFloat32
 		}
 		s.chatTail = tail
-		ui.Scroll(c.Key("chat-turns")).FillWidth().Grow(1).Shrink(1).MinHeight(0).TrackScroll(&s.chatScroll).Children(func() {
+		turns := ui.Scroll(c.Key("chat-turns")).FillWidth().Grow(1).Shrink(1).MinHeight(0).TrackScroll(&s.chatScroll)
+		s.chatTourMark("feed", turns)
+		turns.Children(func() {
 			pad := float32(18)
 			if narrow {
 				pad = 10
@@ -198,6 +200,7 @@ func (s *Store) chatFeedHeader(c *ui.Context, k Ink, ws *FleetWorkspace, lanes c
 	ui.Row(c).FillWidth().Padding(8, 12).Gap(8).AlignItems(ui.Center).Children(func() {
 		chatCaption(c, k, fmt.Sprintf("%d ACTIVE", len(lanes.feed)+len(lanes.waiting)), k.Muted)
 		ui.Spacer(c)
+		chatButton(c, k, "Tour", s.chatTourStart)
 		s.chatPinnedButton(c, k, ws)
 	})
 }
@@ -250,8 +253,8 @@ func chatCaption(c *ui.Context, k Ink, text string, color ui.Color) {
 	ui.Text(c, text).Font(Mono).FontSize(10).LetterSpacing(0.8).TextColor(color).SingleLine()
 }
 
-func chatButton(c *ui.Context, k Ink, text string, press func()) {
-	ui.Box(c).AlignSelf(ui.Start).Padding(4, 8).Radius(k.R(8)).Background(k.Paper2).Label(text).OnClick(press).Children(func() {
+func chatButton(c *ui.Context, k Ink, text string, press func()) ui.Element {
+	return ui.Box(c).AlignSelf(ui.Start).Padding(4, 8).Radius(k.R(8)).Background(k.Paper2).Label(text).OnClick(press).Children(func() {
 		ui.Text(c, text).Font(k.face()).FontSize(12).TextColor(k.Ink).SingleLine()
 	})
 }
@@ -261,8 +264,10 @@ func (s *Store) chatWaiting(c *ui.Context, k Ink, wait []FleetAgent, arts statio
 		return
 	}
 	to, _ := s.promptTo()
-	ui.Column(c.Key("chat-hitl")).Width(width).Padding(8, 10).Gap(6).Background(k.Paper).
-		InsetShadow(0, 0, 0, 1, k.Hair2).Children(func() {
+	box := ui.Column(c.Key("chat-hitl")).Width(width).Padding(8, 10).Gap(6).Background(k.Paper).
+		InsetShadow(0, 0, 0, 1, k.Hair2)
+	s.chatTourMark("hitl", box)
+	box.Children(func() {
 		chatCaption(c, k, fmt.Sprintf("NEEDS YOU · %d", len(wait)), k.Wait)
 		ui.ScrollHorizontal(c).Width(max(1, width-20)).Height(35).Children(func() {
 			ui.Row(c).Gap(8).Children(func() {
@@ -299,13 +304,14 @@ func (s *Store) chatQuestion(c *ui.Context, k Ink, a FleetAgent, arts []FleetAtt
 }
 
 func (s *Store) chatWords(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent, status string, turn TurnView, width float32) {
+	// Every prompt of the round shows, the appended ones too (owner 12-10), and one typed while it
+	// works waits under them, queued.
 	prompts, reply := s.slipRound(a, status, turn)
-	if n := len(prompts); n > 1 {
-		chatCaption(c, k, fmt.Sprintf("+%d earlier", n-1), k.Muted)
-		prompts = prompts[n-1:]
-	}
 	for _, p := range prompts {
 		s.slipAsked(c, k, senderAgent(ws, p), p.text, width*0.8, false)
+	}
+	if q := turn.PendingInput; q != nil && strings.TrimSpace(*q) != "" {
+		s.slipAsked(c, k, nil, strings.TrimSpace(*q), width*0.8, true)
 	}
 	if status == "working" {
 		if n := len(turn.Tools); n > 0 {
@@ -354,7 +360,7 @@ func (s *Store) chatPinnedButton(c *ui.Context, k Ink, ws *FleetWorkspace) {
 	if open {
 		word = "Pinned Artifacts »"
 	}
-	chatButton(c, k, word, func() {
+	s.chatTourMark("pinned", chatButton(c, k, word, func() {
 		switch {
 		case len(s.railCards()) == 0:
 			s.openArtifacts(ws.ID)
@@ -365,5 +371,5 @@ func (s *Store) chatPinnedButton(c *ui.Context, k Ink, ws *FleetWorkspace) {
 		default:
 			s.foldRail(open)
 		}
-	})
+	}))
 }

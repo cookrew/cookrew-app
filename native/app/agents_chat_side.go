@@ -69,7 +69,9 @@ func (s *Store) chatSide(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatSta
 	all := append(append(append([]FleetAgent{}, lanes.waiting...), lanes.feed...), lanes.bench...)
 	const line = 7
 	top := max(60, min(h-line-60, (h-line)*s.chatSideSplit()))
-	ui.Box(c.Key("chat-side")).Size(w, h).Background(k.Paper).Children(func() {
+	side := ui.Box(c.Key("chat-side")).Size(w, h).Background(k.Paper)
+	s.chatTourMark("side", side)
+	side.Children(func() {
 		ui.Column(c).Size(w, h).Children(func() {
 			ui.Scroll(c.Key("chat-side-agents")).Width(w).Height(top).Children(func() {
 				ui.Column(c).Width(w).Padding(10, 10, 8, 11).Gap(6).Children(func() {
@@ -87,6 +89,9 @@ func (s *Store) chatSide(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatSta
 			if _, dy, ok := split.Dragged(); ok && dy != 0 {
 				s.chatSplit = max(chatSplitMin, min(1-chatSplitMin, (top+dy)/(h-line)))
 			}
+			if _, _, ended := split.DragEnded(); ended {
+				s.saveShellPrefs() // kept for the next start, once the drag ends
+			}
 			ui.Scroll(c.Key("chat-side-shelf")).Width(w).Grow(1).MinHeight(0).Children(func() {
 				ui.Column(c).Width(w).Padding(6, 10, 10, 11).Gap(5).Children(func() {
 					chatCaption(c, k, fmt.Sprintf("SHELF · %d ARTIFACTS", len(shelf)), k.Muted)
@@ -103,6 +108,9 @@ func (s *Store) chatSide(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatSta
 		})
 		if dx, _, ok := edge.Dragged(); ok && dx != 0 {
 			s.chatSideW = max(chatSideMinW, w+dx)
+		}
+		if _, _, ended := edge.DragEnded(); ended {
+			s.saveShellPrefs()
 		}
 	})
 }
