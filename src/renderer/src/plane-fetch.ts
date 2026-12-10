@@ -6,6 +6,7 @@ import { reviveStreams } from './plane-streams'
 import { heldScope, machineLeft, relayHeadersForUrl, relayRequestFor } from './machine-scope'
 import { machineBaseFor, probeSettled, refusedInTheClear, sealedFetchFor } from './path/seal-plane'
 import { directHeld, setDirectHeld } from './path-link'
+import { roomFetch } from './room-scope'
 
 /**
  * ONE FETCH, ON WHICHEVER PLANE IS CARRYING THE SESSION.
@@ -98,6 +99,10 @@ export interface PlaneFetchOptions {
 }
 
 export async function planeFetch(url: string, init: RequestInit = {}, options: PlaneFetchOptions = {}): Promise<Response> {
+  // A ROOM'S MEMBER (room-scope.ts): the sandbox's requests go on the guest line, with its pass and a
+  // proof each, and never by this page's machine-key ways (no seal, no direct plane, no link).
+  const asMember = roomFetch(url, init)
+  if (asMember !== null) return asMember
   const sent = dataPlane()
   const sameMachine = heldScope()
   try {

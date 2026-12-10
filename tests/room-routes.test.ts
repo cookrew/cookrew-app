@@ -359,7 +359,6 @@ describe('who reaches the room', () => {
       ['GET', '/api/roomy'],
       // Terminals and LIVE, files, the owner's own browser and note routes, settings and secrets.
       ['GET', '/api/terminal/t1/output'],
-      ['GET', '/api/terminal/t1/trace'],
       ['GET', '/api/state'],
       ['GET', '/api/files/raw?path=/etc/passwd'],
       ['GET', '/api/files/list'],
@@ -372,7 +371,6 @@ describe('who reaches the room', () => {
       ['POST', '/api/terminal/t1/resize'],
       ['PUT', '/api/workspace'],
       ['POST', '/api/workspaces'],
-      ['GET', '/api/terminal/t1/latest'],
       ['GET', '/api/artifact/a1'],
       ['GET', '/api/room/cards/b-1/evaluate'],
       ['PUT', '/api/room/cards/n-1/note'],
@@ -1013,7 +1011,7 @@ describe('a member reads the room as the owner sees it (owner 2026-12-10)', () =
 
   it('a card of another workspace is not there, and nothing is typed or changed', async () => {
     const r = room({ canvas: true })
-    for (const path of ['/api/terminal/t-other/turns', '/api/terminal/t-other/stream?limit=20', '/api/terminal/t-other/stream/open', '/api/browser/b-twin/thumb']) {
+    for (const path of ['/api/terminal/t-other/turns', '/api/terminal/t-other/latest', '/api/terminal/t-other/trace?afterIndex=1', '/api/terminal/t-other/stream?limit=20', '/api/terminal/t-other/stream/open', '/api/browser/b-twin/thumb']) {
       expect((await r.send('GET', path, r.asGuest('GET', path))).status, path).toBe(404)
     }
     for (const [method, path] of [['POST', '/api/terminal/t-agent/raw'], ['POST', '/api/terminal/t-agent/input'], ['POST', '/api/terminal/t-agent/resize'], ['DELETE', '/api/nodes/t-agent'], ['POST', '/api/workspaces/switch']]) {

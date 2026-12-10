@@ -26,6 +26,8 @@ import { inputRefused, noteSent, takeRefused, WAKE_WINDOW_MS } from './input-ref
 import { launchRefusal } from './launch-gate'
 import { boxPin, boxTargetId, heldAfter, mentionTarget, pickAfterMove, pickNow, promptTargetOf, releaseAfter, zoomMoveKey, type Pick, type Release } from './prompt-target'
 import { sendToAgent } from './send'
+import { askAsMember } from './member-ask'
+import { memberRoom } from '../room-scope'
 import { useDictation } from './use-dictation'
 import { usePromptAttach } from './use-prompt-attach'
 import { useDropOn, useDropZone } from './drop-zone'
@@ -516,6 +518,8 @@ export function GlobalPrompt({ fullAgentId, agents, harnesses, nodes, orch = fal
   /** An offline agent is asked first (launch-gate.ts): what cannot start must not take the words. */
   const submit = (): void => {
     setError(null)
+    // A room's member starts no agent: their words are the room's ask (deliver, below).
+    if (memberRoom() !== null) return deliver()
     const target = plan.kind === 'agent' || plan.kind === 'mention' ? plan.id : null
     const offline = target !== null && crewRows.find((row) => row.id === target)?.phase === 'offline'
     if (!offline) return deliver()
@@ -530,6 +534,22 @@ export function GlobalPrompt({ fullAgentId, agents, harnesses, nodes, orch = fal
   }
   const deliverRef = useRef<() => void>(() => undefined)
   const deliver = (): void => {
+    // A ROOM'S MEMBER (member-ask.ts): the words ask the room's agent through the room, never a terminal.
+    const member = memberRoom()
+    if (member !== null) {
+      const raw = text
+      const box = draftKey(to?.id ?? null)
+      const words = shownWords(raw)
+      const back = (sentence: string): void => {
+        if (getDraft(box) === '') setDraft(box, raw)
+        setError(sentence)
+      }
+      if (!askAsMember(member, words, back)) return
+      pressKey(sendRef.current)
+      toast.leave(to?.name ?? 'the agent', words.trim())
+      setText('')
+      return
+    }
     // The key dips only when its press sends something.
     if (plan.kind !== 'none' && !(plan.kind === 'new' && busy)) pressKey(sendRef.current)
     if (plan.kind === 'mention') {

@@ -3,7 +3,7 @@ import { machineRelayPath, relayAtOneAddress, RELAY_SESSION_HEADER } from '../..
 import type { ChatEvent } from '../../../shared/room-chat'
 import { createRoomCardsClient, type RoomCardsClient } from '../../../shared/room-cards-client'
 import { createRoomChat, type RoomChat } from '../../../shared/room-chat-client'
-import { createGuestClient } from '../../../shared/room-guest-client'
+import { createGuestClient, type GuestClient } from '../../../shared/room-guest-client'
 import { parseRoomViews, type RoomView } from '../../../shared/rooms'
 import { leftOf, roomsWireOf, type RoomsWire } from '../../../shared/rooms-answer'
 import type { CookrewApi } from '../api'
@@ -32,7 +32,16 @@ import type { RegistryCall } from './console-session'
  * owner reaches their own sandbox as a machine of the account, never here.
  */
 
-export type ConsoleRoomApi = Pick<
+export type ConsoleRoomApi = ConsoleRoomChatApi & {
+  /**
+   * One of a member's routes on that sandbox as it answers, its body unread
+   * (shared/room-guest-client.ts · fetch): how the member's app reads the
+   * room's canvas, on this page's line and pass (room-scope.ts).
+   */
+  readonly guestFetch: GuestClient['fetch']
+}
+
+type ConsoleRoomChatApi = Pick<
   CookrewApi,
   | 'chatRooms'
   | 'chatRoom'
@@ -76,6 +85,21 @@ const ANSWER_MS = 20_000
 
 const encoder = new TextEncoder()
 
+/** The caller's signal, and a deadline beside it: whichever ends first ends the call. */
+function withDeadline(caller: AbortSignal | null | undefined, ms: number): AbortSignal {
+  const deadline = AbortSignal.timeout(ms)
+  if (!caller) return deadline
+  const both = new AbortController()
+  const end = (signal: AbortSignal): void => {
+    if (!both.signal.aborted) both.abort(signal.reason)
+  }
+  for (const one of [caller, deadline]) {
+    if (one.aborted) end(one)
+    else one.addEventListener('abort', () => end(one), { once: true })
+  }
+  return both.signal
+}
+
 function base64url(buffer: ArrayBuffer): string {
   let binary = ''
   for (const byte of new Uint8Array(buffer)) binary += String.fromCharCode(byte)
@@ -115,12 +139,14 @@ export function createConsoleRoomApi(deps: ConsoleRoomDeps): ConsoleRoomApi {
     if (folded === null) return { ok: false, reason: 'unknown' }
     const token = await deps.session.fresh()
     if (token === null) return { ok: false, reason: 'session-expired' }
-    const streaming = route.startsWith('api/room/stream')
+    // A stream stays open for as long as its reader wants it: only its reader's own signal ends it.
+    const streaming = route.startsWith('api/room/stream') || (new Headers(init.headers).get('accept') ?? '').includes('text/event-stream')
+    const signal = streaming ? init.signal : withDeadline(init.signal, ANSWER_MS)
     try {
       const response = await send(folded.url, {
         ...init,
         ...CROSS_ORIGIN_NO_COOKIE,
-        ...(streaming ? {} : { signal: AbortSignal.timeout(ANSWER_MS) }),
+        ...(signal ? { signal } : {}),
         headers: {
           ...(init.body !== undefined ? { 'content-type': 'application/json' } : {}),
           ...(init.headers as Record<string, string> | undefined),
@@ -135,13 +161,13 @@ export function createConsoleRoomApi(deps: ConsoleRoomDeps): ConsoleRoomApi {
     }
   }
 
-  let held: { readonly username: string | null; readonly chat: RoomChat; readonly cards: RoomCardsClient } | null = null
+  let held: { readonly username: string | null; readonly guest: GuestClient; readonly chat: RoomChat; readonly cards: RoomCardsClient } | null = null
   /**
    * ONE ACCOUNT'S LINE AT A TIME: the passes held, the rooms read and the watches open are the
    * account's that is signed in now. Another account signing in on this page starts from nothing,
    * so no pass or room of the last one is ever spent for the next.
    */
-  const lineFor = (): { readonly chat: RoomChat; readonly cards: RoomCardsClient } => {
+  const lineFor = (): { readonly guest: GuestClient; readonly chat: RoomChat; readonly cards: RoomCardsClient } => {
     const username = deps.session.username()
     if (held !== null && held.username === username) return held
     held?.chat.stopAll()
@@ -172,7 +198,7 @@ export function createConsoleRoomApi(deps: ConsoleRoomDeps): ConsoleRoomApi {
       },
       ...(deps.now ? { now: deps.now } : {})
     })
-    held = { username, chat, cards: createRoomCardsClient(chat) }
+    held = { username, guest, chat, cards: createRoomCardsClient(chat) }
     return held
   }
   const chat = (): RoomChat => lineFor().chat
@@ -194,6 +220,7 @@ export function createConsoleRoomApi(deps: ConsoleRoomDeps): ConsoleRoomApi {
     chatCardNote: (deviceId, cardId) => cards().note(deviceId, cardId),
     chatCardWriteNote: (deviceId, cardId, content) => cards().writeNote(deviceId, cardId, content),
     chatCardNewNote: (deviceId, content) => cards().newNote(deviceId, content),
-    chatCardBrowse: (deviceId, cardId, action) => cards().browse(deviceId, cardId, action)
+    chatCardBrowse: (deviceId, cardId, action) => cards().browse(deviceId, cardId, action),
+    guestFetch: (room, method, route, init) => lineFor().guest.fetch(room, method, route, init)
   }
 }

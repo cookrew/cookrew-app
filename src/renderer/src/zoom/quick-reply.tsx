@@ -9,6 +9,8 @@ import { noteSent } from '../prompt/input-refused'
 import { submitLine, typeLine, useLiveLine } from '../prompt/live-line'
 import { usePromptAttach } from '../prompt/use-prompt-attach'
 import { headBeforeSend } from '../room-chat/card-room'
+import { askRoom } from '../prompt/member-ask'
+import { memberRoom } from '../room-scope'
 import type { AgentView } from './zoom-model'
 
 /**
@@ -68,6 +70,17 @@ export function useQuickReply(agentId: string, onDraft?: (text: string) => void,
     if (sending.current || !draft.trim()) return null
     sending.current = true
     try {
+      // A room's member (prompt/member-ask.ts): the reply is the room's ask, never typed into the terminal.
+      const member = memberRoom()
+      if (member !== null) {
+        const text = getDraft(draftKey(agentId)).trim()
+        const refusal = await askRoom(member, text)
+        if (refusal !== null) return refusal
+        setDraftState('')
+        onDraft?.('')
+        setSent(text)
+        return null
+      }
       const refusal = offline ? await launchRefusal(agentId) : null
       if (refusal) return refusal
       // Read now: the check can take a relay's round trip, and words go on being typed.

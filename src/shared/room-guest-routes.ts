@@ -104,7 +104,8 @@ export const MEMBER_VIEW_ROUTES: readonly GuestRoute[] = [
   { name: 'view', method: 'GET', pattern: /^api\/fleet\/stream$/ },
   // A card's terminal as a picture and its turns: read, never typed into (no /raw, /input, /resize).
   { name: 'view', method: 'GET', pattern: new RegExp(`^api/terminal/${CARD}/stream(?:/open|/live)?${VIEW_QUERY}$`) },
-  { name: 'view', method: 'GET', pattern: new RegExp(`^api/terminal/${CARD}/(?:turns|trace/index|trace/markers)$`) },
+  { name: 'view', method: 'GET', pattern: new RegExp(`^api/terminal/${CARD}/(?:turns|trace|trace/index|latest)${VIEW_QUERY}$`) },
+  { name: 'view', method: 'GET', pattern: new RegExp(`^api/terminal/${CARD}/trace/markers$`) },
   { name: 'view', method: 'GET', pattern: new RegExp(`^api/browser/${CARD}/thumb$`) },
   { name: 'view', method: 'GET', pattern: new RegExp(`^api/browser/thumbs${VIEW_QUERY}$`) }
 ]

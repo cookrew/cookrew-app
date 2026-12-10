@@ -183,7 +183,8 @@ export async function startRoomMachine(options: RoomMachineOptions): Promise<Roo
     const bridged = takeRelayDevice(request)
     void handleGuestRequest(request, response, url, { door, bridgedDeviceId: bridged?.deviceId ?? null })
       .then((handled) => {
-        if (!handled) respondJson(response, 404, { error: 'this room machine answers its room and nothing else' })
+        // A member's canvas read admitted (handled is the workspace to scope it to): this machine keeps no canvas to answer it.
+        if (handled !== true) respondJson(response, 404, { error: 'this room machine answers its room and nothing else' })
       })
       .catch((error: unknown) => {
         if (!response.headersSent) respondJson(response, 500, { error: error instanceof Error ? error.message : 'room machine failed' })

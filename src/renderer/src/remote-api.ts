@@ -38,6 +38,7 @@ import { RELAY_FULL_WORDS, isRelayFull, waitOutRelayFull } from './relay-full'
 import { planeHealth } from './plane-health'
 import { registerPlaneStream } from './plane-streams'
 import { openEventSource } from './rtc-plane'
+import { memberRoom } from './room-scope'
 import { createRawInputQueue } from './raw-input-queue'
 import { relayAccountMachines, ZOOM_ACCOUNT_MAX_AGE_MS } from './relay-machines'
 import { deviceSeat, seated, settleSeat, takeSeat } from './device-seat'
@@ -908,7 +909,10 @@ export function createRemoteApi(): CookrewApi {
     // per terminal, later bytes ride the next request as a single batch.
     // Parallel per-keystroke fetches could land REORDERED, and each paid its
     // own headers and round trip on the link where round trips are scarce.
-    ptyInput: rawInput,
+    // A room's member never types into a terminal (room-scope.ts): their words are the room's ask.
+    ptyInput: (terminalId, data) => {
+      if (memberRoom() === null) rawInput(terminalId, data)
+    },
     answerMenu: (terminalId: string, answer: unknown) => req(apiPath(`/api/terminal/${terminalId}/menu`), 'POST', answer),
     ptyJump: (terminalId, text) => post(apiPath(`/api/terminal/${terminalId}/jump`), { text }),
     // Same contract as the desktop's IPC call: never rejects, the failure

@@ -280,6 +280,10 @@ describe('M3 · a guest speaks only the member’s routes (shared/room-guest-rou
       'api/terminal/t1/stream/open',
       'api/terminal/t1/stream/live',
       'api/terminal/t1/turns',
+      'api/terminal/t1/turns?limit=50',
+      'api/terminal/t1/trace?afterIndex=3',
+      'api/terminal/t1/trace/index?afterIndex=3',
+      'api/terminal/t1/latest',
       'api/browser/b-1/thumb',
       'api/browser/thumbs?ids=b-1'
     ]) {
@@ -296,8 +300,6 @@ describe('M3 · a guest speaks only the member’s routes (shared/room-guest-rou
     const refused = [
       // terminals and LIVE
       'api/terminal/t1/output',
-      'api/terminal/t1/trace',
-      'api/terminal/t1/latest',
       'api/terminal/t1/stream/index',
       'api/events?board=1',
       'api/events?route=2',
