@@ -219,14 +219,16 @@ func (s *Store) chatFeed(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatSta
 			s.chatScroll.Y = math.MaxFloat32
 		}
 		s.chatTail = tail
-		turns := ui.Scroll(c.Key("chat-turns")).FillWidth().Grow(1).Shrink(1).MinHeight(0).TrackScroll(&s.chatScroll)
+		turns := ui.Scroll(c.Key("chat-turns")).FillWidth().Grow(1).Shrink(1).MinHeight(0).TrackScroll(&s.chatScroll).
+			HandleInput(s.chatBounceTake)
 		s.chatTourMark("feed", turns)
 		turns.Children(func() {
 			pad := float32(18)
 			if narrow {
 				pad = 10
 			}
-			ui.Column(c).Width(width).Padding(10, pad, 12, pad).Gap(10).Children(func() {
+			body := ui.Column(c.Key("chat-turns-body")).Width(width).Padding(10, pad, 12, pad).Gap(10)
+			body.Translate(0, s.chatBounceShift(c, body)).Children(func() {
 				if len(lanes.feed) == 0 {
 					ui.Text(c, "No one is talking yet. Choose an agent on the bench to start.").Font(k.face()).FontSize(13).TextColor(k.Muted).Wrap()
 				}
