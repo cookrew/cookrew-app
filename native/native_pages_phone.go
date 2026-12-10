@@ -32,6 +32,12 @@ import (
 // cardKeep: one card's web view at a time on a phone.
 const cardKeep = 1
 
+// cardFollows: on a phone the web view IS the card's browser (云窗): the Mac's
+// Chrome gets its logins (push), never its steps. Following it loaded the same
+// pending sign-in in the Mac's Chrome too, and GitHub dropped the phone's 2FA
+// request ("Sign-in request failed" at once; the code form refused).
+const cardFollows = false
+
 // cardHost is the phone's window: web views in the default store.
 func cardHost(w *mygo.Window) nativeHost { return phoneHost{w} }
 

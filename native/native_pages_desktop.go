@@ -65,7 +65,7 @@ func nativePages(ctx context.Context, getWin func() *mygo.Window) app.NativePage
 		}
 		return nil
 	})
-	n.keep = cardKeep
+	n.keep, n.follows = cardKeep, cardFollows
 	return n
 }
 
@@ -120,7 +120,7 @@ type viewHooks struct {
 }
 
 func newNativeSet(ctx context.Context, current func() nativeHost) *nativeSet {
-	n := &nativeSet{ctx: ctx, current: current, keep: nativeKeep, pages: map[string]*nativePage{}, asks: map[string]*nativeMeasure{}, held: map[string]string{}, stills: map[string]nativeStill{}}
+	n := &nativeSet{ctx: ctx, current: current, keep: nativeKeep, follows: true, pages: map[string]*nativePage{}, asks: map[string]*nativeMeasure{}, held: map[string]string{}, stills: map[string]nativeStill{}}
 	go n.measureLoop()
 	return n
 }
@@ -129,6 +129,7 @@ type nativeSet struct {
 	ctx     context.Context
 	current func() nativeHost
 	keep    int                    // web views kept at most (one on a phone: its one cookie store)
+	follows bool                   // the card's Chrome follows the person's steps in the view (cardFollows)
 	on      nativeHost             // the window the views in pages were made in (UI thread)
 	pages   map[string]*nativePage // UI thread only
 	stills  map[string]nativeStill // the last picture of each card's view, by card (UI thread; native_always.go)
@@ -333,7 +334,7 @@ func (n *nativeSet) load(p *nativePage, url string) {
 // it, the card follows, and its Chrome with it; a redirect or the page's own
 // script going elsewhere is the web view's alone.
 func (n *nativeSet) navigated(p *nativePage, url string) {
-	if p.dropped || url == p.want || time.Since(p.userNav) > nativeUserNavFor {
+	if !n.follows || p.dropped || url == p.want || time.Since(p.userNav) > nativeUserNavFor {
 		return
 	}
 	p.userNav = time.Time{}

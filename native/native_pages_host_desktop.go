@@ -7,6 +7,10 @@ import "github.com/egoist/mygo"
 // cardKeep: a desktop keeps several cards' pages alive, each in its own session.
 const cardKeep = nativeKeep
 
+// cardFollows: on a desktop the card's Chrome follows where the person takes
+// its web view (a link clicked), so both show the same page.
+const cardFollows = true
+
 // cardHost is the window a card's web view is made in: a session of its own per card.
 func cardHost(w *mygo.Window) nativeHost { return mygoHost{w} }
 
