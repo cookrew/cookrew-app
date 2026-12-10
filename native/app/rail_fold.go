@@ -56,8 +56,10 @@ func (p railPref) empty() bool { return !p.Folded && p.Width == 0 && len(p.Order
 type railState struct {
 	prefs map[string]railPref
 	sheet string
-	drag  *railDrag
-	move  *railMove
+	// allPins: the new Agents page shows every pinned card, not only the coboard (rail_grid.go).
+	allPins bool
+	drag    *railDrag
+	move    *railMove
 }
 
 type railDrag struct {

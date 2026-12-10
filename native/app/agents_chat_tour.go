@@ -91,9 +91,11 @@ func (s *Store) chatTourView(c *ui.Context, k Ink, w, h float64) {
 		}
 		x, y := float64(target.X-origin.X), float64(target.Y-origin.Y)
 		tw, th := float64(target.W), float64(target.H)
-		// The ring, and everything else dimmed round it.
+		// The ring round the station, and a scrim over the rest the theme's own way (no dimming shadow:
+		// a corner the theme draws).
+		ui.Box(c).Absolute().Left(0).Top(0).Size(f32(w), f32(h)).Background(withAlpha(k.Ink, 0.10)).PassThrough()
 		ui.Box(c).Absolute().Left(f32(x-4)).Top(f32(y-4)).Size(f32(tw+8), f32(th+8)).Radius(k.R(12)).
-			Border(2, k.Seal).Shadow(0, 0, 0, 2400, withAlpha(k.Ink, 0.28)).PassThrough()
+			Border(2, k.Seal).PassThrough()
 		cw := min(320.0, w-24)
 		cx, cy := chatTourCard(x, y, tw, th, cw, 190, w, h)
 		s.chatTourCard(c, k, st, len(steps), cx, cy, cw)
