@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"image/png"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -511,5 +512,39 @@ func TestChatRunningHasNoMarkRead(t *testing.T) {
 		if read != tc.read || reply != tc.reply {
 			t.Errorf("%s unread=%v: read=%v reply=%v, want read=%v reply=%v", tc.status, tc.unread, read, reply, tc.read, tc.reply)
 		}
+	}
+}
+
+// A busy conversation builds only the rows in sight (owner 12-10: 滑动有点不跟手): 60 agents on a
+// portrait phone render a handful of their rows, and panning still finds the rest.
+func TestChatCullsRowsOffScreen(t *testing.T) {
+	s := chatFeedStore()
+	s.chatForce, s.shell.chatTour = true, "done"
+	tt := ui.NewTester(s.View, 390, 844)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+	for i := 0; i < 4; i++ {
+		tt.Frame()
+	}
+	built := 0
+	for _, x := range tt.Texts() {
+		if strings.HasPrefix(x, "Agent ") {
+			built++
+		}
+	}
+	if built == 0 || built >= 40 {
+		t.Fatalf("%d of 60 rows built at once", built)
+	}
+	s.chatScroll.Y = math.MaxFloat32
+	for i := 0; i < 4; i++ {
+		tt.Frame()
+	}
+	found := false
+	for _, x := range tt.Texts() {
+		if x == "Agent 59" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("the last row is never built when scrolled to the end")
 	}
 }
