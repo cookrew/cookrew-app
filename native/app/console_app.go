@@ -61,8 +61,8 @@ type ConsoleApp struct {
 	}
 
 	// Read on the UI thread only.
-	devices  Store // the Devices level's canvas: every machine of the account, none local
-	machine  *Store
+	devices Store // the Devices level's canvas: every machine of the account, none local
+	machine *Store
 	// room is an invited member's open room, drawn as the owner's app draws it (console_room.go).
 	room     *consoleRoom
 	inScope  string
