@@ -548,3 +548,42 @@ func TestChatCullsRowsOffScreen(t *testing.T) {
 		t.Fatal("the last row is never built when scrolled to the end")
 	}
 }
+
+// With the keyboard up, one press on Send sends and clears the draft (owner 12-10: 手机上点发送
+// 会先释放键盘，才能真的点到): the composer sends on the press, not after the keyboard goes.
+func TestChatPhoneSendOnePress(t *testing.T) {
+	s, tt, cancel := slipsStore(t)
+	defer cancel()
+	s.chatForce, s.shell.chatTour = true, "done"
+	tt.SetSize(390, 844)
+	atRest(t, s, tt)
+	reviewer := chatAgentNamed(t, s, "Reviewer")
+	s.chatPick(reviewer, true)
+	*s.draftOf(reviewer.ID) = "one press"
+	tt.SetInsets(0, 0, 300, 0) // the keyboard, 300 high
+	for i := 0; i < 3; i++ {
+		tt.Frame()
+	}
+	// The bar and the box trade places with a 180 ms hand-off, inert while it plays.
+	tt.Advance(300 * time.Millisecond)
+	tt.Frame()
+	r, ok := tt.Find("Send")
+	if !ok {
+		t.Fatalf("no Send with the keyboard up: %q", tt.Texts())
+	}
+	// One press: ClickAt presses and releases; the send acts on the press itself.
+	// One press sends, though the keyboard goes as it lands and the box moves: the send acts on
+	// the press itself, and the release finds it elsewhere (owner 12-10: 要先释放键盘才能真的点到).
+	tt.Press(r.X+r.W/2, r.Y+r.H/2)
+	tt.Frame()
+	tt.SetInsets(0, 0, 0, 0) // the keyboard hides as the press lands
+	tt.Frame()
+	tt.Release(r.X+r.W/2, r.Y+r.H/2)
+	tt.Frame()
+	if got := *s.draftOf(reviewer.ID); got != "" {
+		t.Fatalf("the first press did not send; the draft still says %q", got)
+	}
+	if _, sent := s.sent[reviewer.ID]; !sent {
+		t.Fatal("nothing was sent")
+	}
+}

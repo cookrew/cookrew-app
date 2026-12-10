@@ -306,6 +306,7 @@ type Store struct {
 	chatFlashUntil time.Time
 	// chatSheet is the phone's open station over the feed: "" the chat, "bench", "shelf".
 	chatSheet string
+	dbgPlan   string
 	// chatRowH is each message row's measured height; only the rows in sight are built (agents_chat.go).
 	chatRowH  map[string]float32
 	chatViewH float64
