@@ -96,7 +96,20 @@ func (r *Remote) ReplySeen(ctx context.Context, id string, reply TurnRecord) err
 		}
 		return err
 	}
-	if out.Checkpoint != ref || out.SeenAt <= 0 {
+	// The machine confirms the checkpoint by the SAME identity this read named:
+	// the uuid when there is one, else its index and start. Its copy may number
+	// the turn differently — the stream Chat read and the tracker's mirror count
+	// checkpoints apart, and the stream is the one the owner tapped (owner 12-11:
+	// every reply on an agent whose numbering drifted came back "Could not mark
+	// the reply read" although the Mac had saved it). The echo may also carry a
+	// uuid this read did not name: it is still the same exchange.
+	confirmed := out.SeenAt > 0
+	if ref.UUID != "" {
+		confirmed = confirmed && out.Checkpoint.UUID == ref.UUID
+	} else {
+		confirmed = confirmed && out.Checkpoint.Index == ref.Index && out.Checkpoint.StartedAt == ref.StartedAt
+	}
+	if !confirmed {
 		return errors.New("the machine did not confirm the read mark")
 	}
 	return nil

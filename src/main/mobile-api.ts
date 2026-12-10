@@ -2171,12 +2171,16 @@ export async function handleMobileApi(
     }
     const named = (record: TurnRecord): boolean =>
       uuid !== undefined ? record.uuid === uuid : record.index === index && record.startedAt === startedAt;
-    // The mirror first: it costs nothing, and it has what Chat displayed. The
-    // transcript is read only for a record the mirror does not hold yet (a
-    // fresh install's first read), so the tap's round trip stays short.
+    // A mirror copy answers only when it can PROVE the reply finished. The
+    // mirror can hold the named uuid as an open turn (it finalises later) or
+    // as a copy with no reply; the transcript is then read before refusing —
+    // otherwise a tap on a reply Chat displayed as finished is answered 409
+    // although the Mac's other reader has it closed (owner 12-11).
+    const finished = (candidate: TurnRecord | undefined): candidate is TurnRecord =>
+      candidate !== undefined && candidate.reply.trim() !== "" && candidate.final === true;
     let record = turns.history(id).find(named);
-    if (record === undefined && deps.turnHistory) record = (await deps.turnHistory(id)).find(named);
-    if (record === undefined || record.reply.trim() === "" || record.final !== true) {
+    if (!finished(record) && deps.turnHistory) record = (await deps.turnHistory(id)).find(named);
+    if (!finished(record)) {
       respondJson(response, 409, { error: "not a finished reply" });
       return true;
     }

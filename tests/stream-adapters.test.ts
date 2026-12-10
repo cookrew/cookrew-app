@@ -202,6 +202,7 @@ describe('the five old routes, answered off the one reader', () => {
       port,
       marksDir,
       node,
+      tracker,
       historyReads: () => historyReads,
       track: (sink: (id: string, identity: string, seenAt: number) => boolean) => {
         tracker.markCheckpointSeen = (_id, identity, seenAt) => sink('t-adapt', identity, seenAt)
@@ -288,14 +289,49 @@ describe('the five old routes, answered off the one reader', () => {
     expect(ok.body).toMatchObject({ ok: true, checkpoint: { uuid: closed.uuid, index: closed.index, startedAt: closed.startedAt } })
     expect(marked).toHaveLength(1)
     expect(marked[0].identity).toBe(closed.uuid)
-    // A running turn is not a reply to read, and nothing was written for it.
-    expect((await seen({ uuid: open.uuid, index: open.index, startedAt: open.startedAt })).status).toBe(409)
-    expect(marked).toHaveLength(1)
-    // The mirror answered: the tap did not wait on a transcript read.
+    // The mirror answered: the finished tap did not wait on a transcript read.
     expect(fixture.historyReads()).toBe(0)
+    // A running turn is not a reply to read, and nothing was written for it.
+    // The mirror cannot prove it finished, so the transcript is asked before the
+    // refusal — the same order a reply the mirror still holds open now takes.
+    expect((await seen({ uuid: open.uuid, index: open.index, startedAt: open.startedAt })).status).toBe(409)
+    expect(fixture.historyReads()).toBe(1)
+    expect(marked).toHaveLength(1)
     const fresh = (await get(await fixture.port('stream'), '/turns')) as TurnRecord[]
     expect(fresh[2].seenAt).toBe(ok.body.seenAt)
     expect(fresh[1].seenAt).toBeUndefined()
+  })
+
+  it('asks the transcript when the mirror holds the named reply only as an open copy', async () => {
+    const fixture = bed(chainLines())
+    const port = await fixture.port('stream')
+    const before = (await get(port, '/turns')) as TurnRecord[]
+    const closed = before[2]
+    expect(closed.final).toBe(true)
+    // The mirror finalises on its own clock: its copy of the SAME exchange is
+    // still open. Chat read a finished reply from /turns (the transcript), so
+    // the tap must land on that copy instead of a 409 (owner 12-11: «could not
+    // mark the reply read»).
+    const mirror = fixture.tracker.history('t-adapt')
+    fixture.tracker.history = () =>
+      mirror.map((record) => (record.uuid === closed.uuid ? { ...record, final: undefined } : record))
+    const marked: Array<{ identity: string; seenAt: number }> = []
+    fixture.track((_id, identity, seenAt) => {
+      writeMark('t-adapt', { identity, seenAt }, { dir: fixture.marksDir })
+      marked.push({ identity, seenAt })
+      return true
+    })
+    const response = await fetch(`http://127.0.0.1:${port}/api/terminal/t-adapt/reply-seen`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ uuid: closed.uuid, index: closed.index, startedAt: closed.startedAt })
+    })
+    expect(response.status).toBe(200)
+    const body = (await response.json()) as { ok: boolean; seenAt: number }
+    expect(body.ok).toBe(true)
+    expect(marked).toHaveLength(1)
+    expect(marked[0].identity).toBe(closed.uuid)
+    expect(fixture.historyReads()).toBe(1)
   })
 
   it('keeps the ◆ boundary’s token counts — an adapter that dropped them would be poorer', async () => {
