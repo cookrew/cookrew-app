@@ -47,7 +47,7 @@ func (s *Store) chatStations(ws *FleetWorkspace) chatStations {
 			if !slices.ContainsFunc(out.waiting, func(x FleetAgent) bool { return x.ID == a.ID }) {
 				out.waiting = append(out.waiting, a)
 			}
-		case s.chatUnread(a) || a.Phase == "thinking" || s.statusOf(a) == "failed":
+		case s.chatUnread(a) || a.Phase == "thinking" || s.statusOf(a) == "failed" || s.chatWatching(a):
 			put(a, &out.feed)
 		default:
 			put(a, &out.bench) // read: its message burnt, it rests
@@ -70,6 +70,10 @@ func (s *Store) chatStations(ws *FleetWorkspace) chatStations {
 	})
 	out.hitl = hitl
 	for _, a := range rest.Agents {
+		if s.chatWatching(a) {
+			put(a, &out.feed) // idle by phase, still on the job: monitoring or parked on subagents
+			continue
+		}
 		put(a, &out.bench)
 	}
 	// Status changes are chat updates. Tool/streaming ticks do not reorder cards.
@@ -106,6 +110,27 @@ func (s *Store) chatAt(a FleetAgent) float64 {
 		return *a.PhaseSince
 	}
 	return s.slipSince(a)
+}
+
+// chatWatching is an agent still on the job while its phase reads idle or done: parked on its
+// subagents, or watching through a monitor (owner 12-10: 「monitoring状态的agents也要放到群聊里，
+// 因为还在工作，只是等待其他任务或其他人把任务完成」).
+func (s *Store) chatWatching(a FleetAgent) bool {
+	if a.Phase == "thinking" || a.Phase == "waiting" || a.Phase == "replied" {
+		return false
+	}
+	return runningCount(s.subsOf(a.ID)) > 0 || len(s.monsOf(a.ID)) > 0
+}
+
+// chatWatchWords is what a watching agent is waiting on, and its tone.
+func (s *Store) chatWatchWords(a FleetAgent) (string, string) {
+	if n := runningCount(s.subsOf(a.ID)); n > 0 {
+		return delegatingWord(n), "delegating"
+	}
+	if n := len(s.monsOf(a.ID)); n > 0 {
+		return monitoringWord(n), "monitoring"
+	}
+	return "", ""
 }
 
 func (s *Store) chatUnread(a FleetAgent) bool {
@@ -232,6 +257,10 @@ func (s *Store) chatMessage(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAge
 	if s.slipUnreadOffline(a) {
 		status = "done"
 	}
+	watching := s.chatWatching(a)
+	if watching {
+		status = "working" // still on the job, waiting on another task or another person
+	}
 	turn := TurnViewOf(s.activityOf(a))
 	unread := s.chatUnread(a)
 	row := ui.Row(c.Key("chat-agent-" + a.ID)).Width(width).AlignItems(ui.Start).Gap(9).
@@ -244,6 +273,9 @@ func (s *Store) chatMessage(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAge
 		s.chatFace(c, k, a, status, 32, func() { s.chatFull(a) })
 		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(4).Children(func() {
 			word, tone := s.shownWord(a.ID, status, StatusWord(status))
+			if watching {
+				word, tone = s.chatWatchWords(a)
+			}
 			col, weight := stateColor(k, status)
 			s.slipHead(c, k, a, word, toneColor(k, tone, col), weight, turn)
 			s.chatWords(c, k, ws, a, status, turn, max(1, width-41))
@@ -352,15 +384,7 @@ func (s *Store) chatFind(a FleetAgent) {
 }
 
 func (s *Store) chatWords(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent, status string, turn TurnView, width float32) {
-	// Every prompt of the round shows, the appended ones too (owner 12-10), and one typed while it
-	// works waits under them, queued.
-	prompts, reply := s.slipRound(a, status, turn)
-	for _, p := range prompts {
-		s.slipAsked(c, k, senderAgent(ws, p), p.text, width*0.8, false)
-	}
-	if q := turn.PendingInput; q != nil && strings.TrimSpace(*q) != "" {
-		s.slipAsked(c, k, nil, strings.TrimSpace(*q), width*0.8, true)
-	}
+	s.chatPromptLines(c, k, ws, a, status, turn, width)
 	if status == "working" {
 		if n := len(turn.Tools); n > 0 {
 			chatCaption(c, k, "›_ "+turn.Tools[n-1], k.InkSoft)
@@ -371,10 +395,22 @@ func (s *Store) chatWords(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent
 		}
 		return
 	}
-	if reply != "" {
+	if _, reply := s.slipRound(a, status, turn); reply != "" {
 		ui.Box(c).AlignSelf(ui.Start).MaxWidth(width).Padding(7, 10).Radius(k.R(10)).Background(k.Card).Children(func() {
 			ui.Text(c, reply).FontSize(13.5).TextColor(k.Ink).Wrap().MaxLines(10)
 		})
+	}
+}
+
+func (s *Store) chatPromptLines(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent, status string, turn TurnView, width float32) {
+	// Every prompt of the round shows, the appended ones too (owner 12-10), and one typed while it
+	// works waits under them, queued.
+	prompts, _ := s.slipRound(a, status, turn)
+	for _, p := range prompts {
+		s.slipAsked(c, k, senderAgent(ws, p), p.text, width*0.8, false)
+	}
+	if q := turn.PendingInput; q != nil && strings.TrimSpace(*q) != "" {
+		s.slipAsked(c, k, nil, strings.TrimSpace(*q), width*0.8, true)
 	}
 }
 
