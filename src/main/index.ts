@@ -571,6 +571,7 @@ import { createPromptImageReader, imageRefOf } from './prompt-image'
 import { adoptPictures } from './picture-adopt'
 import { servedSessionKey } from './storage-gc-served'
 import { sweepStorageInWorker } from './storage-gc-worker'
+import { markSweepStarted, sweepDue } from './storage-gc-cadence'
 
 // ── COMPOSITOR BUDGET — the golden-frame flicker ─────────────────────────────
 // Chromium sizes its raster-tile budget from a conservative GPU-memory guess.
@@ -9379,6 +9380,11 @@ app.whenReady().then(async () => {
   // deliberately quiet on the happy path — a sweep that frees nothing is the
   // normal case and does not deserve a line in the log.
   setTimeout(() => {
+    // Once a day, not once a launch: preview updates relaunch the app many
+    // times an hour, and every sweep reads every store (storage-gc-cadence.ts).
+    const sweepStamp = path.join(cookrewHome(), 'storage-sweep-started')
+    if (!sweepDue(sweepStamp, Date.now())) return
+    markSweepStarted(sweepStamp, Date.now())
     // Which served sessions are OPEN is a fact only the instantiator holds;
     // a sweep not told it plans nothing for that class. At boot the answer
     // is the empty list — served sessions die with the app — and saying so
