@@ -8,8 +8,8 @@ import (
 
 // The new Agents page's first-time tour (owner 12-10: 「再加一个新手引导」): five steps, each a
 // ring round one station and a card beside it, Back / Next / Skip and Esc. It runs once, by
-// itself, the first time the page shows; "Tour" in the feed's head runs it again. Seen is kept
-// in the shell's prefs (shell_state.go · cookrew.agents-chat-tour).
+// itself, the first time the page shows (the feed head's pills are gone, owner 12-10); seen is
+// kept in the shell's prefs (shell_state.go · cookrew.agents-chat-tour).
 
 type chatTourStep struct {
 	key         string // the station's mark (chatTourMark)
@@ -25,7 +25,7 @@ func chatTourSteps(phone bool) []chatTourStep {
 		bench,
 		{"feed", "The conversation", "Agents at work, and replies you have not read, newest at the bottom. Only Mark read removes a reply from the conversation."},
 		{"hitl", "Needs you", "An agent waiting on you, or holding a reply you have not read, waits in the bar's box over the composer: press its face and the conversation jumps to its message, its question opening in the box."},
-		{"pinned", "Pinned artifacts", "« Pinned Artifacts opens the pages and notes you pinned; » folds them away."},
+		{"pinned", "Pinned artifacts", "The panel at the right holds the coboard; its head folds it away, and the « PINNED tab at the edge opens it again."},
 		{"composer", "The box", "Your words go to the agent picked here, or start a new agent when no one is picked."},
 	}
 }
@@ -85,8 +85,11 @@ func (s *Store) chatTourView(c *ui.Context, k Ink, w, h float64) {
 		target, ok = s.chatTour.at["composer"] // no one waits now: where they would stand
 	}
 	layer.Children(func() {
+		cw := min(320.0, w-24)
 		if !ok || origin.W == 0 {
-			c.Invalidate() // the marks come with the next frame
+			// Its station is not on screen (a folded panel, an empty box): the card stands at the
+			// foot, without a ring, rather than holding the tour.
+			s.chatTourCard(c, k, st, len(steps), max(12, w-cw-12), max(12, h-190-12), cw)
 			return
 		}
 		x, y := float64(target.X-origin.X), float64(target.Y-origin.Y)
@@ -96,7 +99,6 @@ func (s *Store) chatTourView(c *ui.Context, k Ink, w, h float64) {
 		ui.Box(c).Absolute().Left(0).Top(0).Size(f32(w), f32(h)).Background(withAlpha(k.Ink, 0.10)).PassThrough()
 		ui.Box(c).Absolute().Left(f32(x-4)).Top(f32(y-4)).Size(f32(tw+8), f32(th+8)).Radius(k.R(12)).
 			Border(2, k.Seal).PassThrough()
-		cw := min(320.0, w-24)
 		cx, cy := chatTourCard(x, y, tw, th, cw, 190, w, h)
 		s.chatTourCard(c, k, st, len(steps), cx, cy, cw)
 	})

@@ -101,18 +101,21 @@ func TestChatPreviewAcrossWidths(t *testing.T) {
 	if len(s.railCards()) == 0 {
 		t.Fatal("the fixture pins nothing")
 	}
-	if !tt.HasText("PINNED ARTIFACTS") || !tt.HasText("Pinned Artifacts »") {
+	if !tt.HasText("PINNED ARTIFACTS") {
 		t.Fatalf("no pinned panel on the chat page: %q", tt.Texts())
 	}
-	must(t, tt.Click("Pinned Artifacts »"))
-	settle(tt)
-	if tt.HasText("PINNED ARTIFACTS") || !tt.HasText("« Pinned Artifacts") {
-		t.Fatalf("the head's button did not fold the panel: %q", tt.Texts())
+	if tt.HasText("Pinned Artifacts »") || tt.HasText("Tour") {
+		t.Fatal("the feed head still carries the panel's and the tour's pills")
 	}
-	must(t, tt.Click("« Pinned Artifacts"))
+	must(t, tt.Click("Fold the pinned rail"))
+	settle(tt)
+	if tt.HasText("PINNED ARTIFACTS") {
+		t.Fatalf("the head did not fold the panel: %q", tt.Texts())
+	}
+	must(t, tt.Click("Open the pinned artifacts"))
 	settle(tt)
 	if !tt.HasText("PINNED ARTIFACTS") {
-		t.Fatalf("the head's button did not open the panel again: %q", tt.Texts())
+		t.Fatalf("the « PINNED tab did not open the panel again: %q", tt.Texts())
 	}
 	save("desktop.png")
 	tt.SetSize(390, 800)
@@ -179,10 +182,10 @@ func TestChatTourRunsOnceAndIsKept(t *testing.T) {
 	if s.chatTour.on {
 		t.Fatal("the tour came back by itself")
 	}
-	must(t, tt.Click("Tour"))
+	s.chatTourStart()
 	settle(tt)
 	if !s.chatTour.on {
-		t.Fatal("Tour did not run it again")
+		t.Fatal("the tour does not run again")
 	}
 }
 

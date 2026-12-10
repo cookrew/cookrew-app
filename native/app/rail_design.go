@@ -123,7 +123,7 @@ func (s *Store) railDesignTab(c *ui.Context, k Ink, w float64, n int) {
 // railDesignHead is the design's TOP BAR: PINNED ARTIFACTS in mono caps on its own
 // strip, a hairline under it; the fold sits quietly at its right.
 func (s *Store) railDesignHead(c *ui.Context, k Ink, w float32) ui.Element {
-	return ui.Row(c).Size(w, railDesignHeadH).Padding(0, 6, 0, 10).Gap(6).AlignItems(ui.Center).
+	head := ui.Row(c).Size(w, railDesignHeadH).Padding(0, 6, 0, 10).Gap(6).AlignItems(ui.Center).
 		Background(withAlpha(k.Card, 0.94)).BorderWidth(0, 0, 1, 0).BorderColor(k.Hair2).Children(func() {
 		ui.Text(c, "PINNED ARTIFACTS").Font(Mono).FontSize(8).FontWeight(700).LetterSpacing(.8).TextColor(k.Muted).NoWrap().Grow(1).Basis(0)
 		// With the coboard as the default, the other pins wait behind +N (and come back on − ).
@@ -152,6 +152,9 @@ func (s *Store) railDesignHead(c *ui.Context, k Ink, w float32) ui.Element {
 			ui.Text(c, "»").Font(Mono).FontSize(11).TextColor(k.Dim).PassThrough()
 		})
 	})
+	// The tour's pinned step rings the panel's head: the one place its name appears (owner 12-10).
+	s.chatTourMark("pinned", head)
+	return head
 }
 
 // railDesignCells lays the artifacts one under another across the panel's whole
