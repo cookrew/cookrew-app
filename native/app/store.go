@@ -53,12 +53,6 @@ type Card struct {
 	Locked      bool      `json:"locked,omitempty"`
 	// Pinned: a browser shown in the Agents view's right rail (todo_rail.go).
 	Pinned bool `json:"pinned,omitempty"`
-	// SigninHandoff: the person is signing in to this card's own Mac browser
-	// themselves (cookrew browser handoff --signin). The phone shows the Mac's
-	// REAL browser on the cast (paired, read-only until Take control), never a
-	// local render of it — the session stays in that one browser, and the Mac
-	// hands out no cookies for it (card-signin.ts fails closed). See nativeFor.
-	SigninHandoff bool `json:"signinHandoff,omitempty"`
 	// File: this browser card IS one file, kept in the machine's store (file_face.go).
 	File *CardFile `json:"file,omitempty"`
 	// A line into a session at someone else's app, and the checkpoint a fork came from (M10, cards.go).
@@ -411,8 +405,6 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 				if json.Unmarshal(c.Payload, &b) == nil {
 					s.builds.saw(b.ID)
 				}
-			case source.HandoffsChanged:
-				s.applySigninHandoffs(c.Payload)
 			case source.FleetChanged:
 				s.applyFleet(c.Payload)
 			case source.RouteChanged:

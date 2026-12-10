@@ -74,7 +74,7 @@ async function parsed(argv: string[], stdin: string | null = null): Promise<Seen
 describe('boolean flags never consume a value, in any position', () => {
   it('declares every flag whose handler only checks truthiness', () => {
     expect([...BOOLEAN_CLI_FLAGS].sort()).toEqual(
-      ['all', 'canvas', 'disabled', 'help', 'new', 'no-wait', 'rotate', 'signin'].sort()
+      ['all', 'canvas', 'disabled', 'help', 'new', 'no-wait', 'rotate'].sort()
     )
   })
 

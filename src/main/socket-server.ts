@@ -66,7 +66,6 @@ import type { TurnTracker } from './turn-tracker'
 import type { DispatchService } from './dispatch'
 import { staleBooleanFlagError } from './cli-flags'
 import { HANDOFF_EXIT, handoffTimeoutMs, type HandoffClose } from './browser-handoff'
-import type { HandoffKind } from '../shared/browser-handoff'
 import type { TrustOutcome } from './claude-trust'
 import type { LaunchFailure } from '../shared/launch-failure'
 import { cmdRemote, type RemoteCliDeps } from './remote-cli'
@@ -83,7 +82,6 @@ export interface SocketServerDeps {
     reason: string
     timeoutMs: number
     signal: AbortSignal
-    kind: HandoffKind
   }) => Promise<HandoffClose>
   /** A walk-through raised into the person's HITL box (guide-book.ts); absent: no guides. */
   guide?: (input: { agentId: string; agentName: string; workspaceId: string; title: string; steps: readonly string[] }) => { id: string }
@@ -1014,7 +1012,7 @@ async function cmdBrowserHandoff(request: CliRequest, deps: SocketServerDeps, so
   const me = self(request, deps)
   if (deps.isServed(me.id)) throw new Error('A handoff asks the owner of this machine; an agent of a served workspace cannot.')
   const [, name, ...words] = request.args
-  if (!name) throw new Error('Usage: cookrew browser handoff "<card>" "<what the person should do>" [--timeout <seconds>] [--signin]')
+  if (!name) throw new Error('Usage: cookrew browser handoff "<card>" "<what the person should do>" [--timeout <seconds>]')
   const card = browserCardOf(deps, me, name)
   if (!card) throw new Error(`No browser card named "${name}".`)
   const controller = new AbortController()
@@ -1022,9 +1020,8 @@ async function cmdBrowserHandoff(request: CliRequest, deps: SocketServerDeps, so
   socket.once('close', leave)
   try {
     const timeout = request.flags.timeout
-    const kind: HandoffKind = request.flags.signin === true || request.flags.signin === 'true' ? 'signin' : 'agent'
     const close = await deps.browserHandoff({
-      me, card, reason: words.join(' '), timeoutMs: handoffTimeoutMs(typeof timeout === 'string' ? timeout : undefined), signal: controller.signal, kind
+      me, card, reason: words.join(' '), timeoutMs: handoffTimeoutMs(typeof timeout === 'string' ? timeout : undefined), signal: controller.signal
     })
     if (close.outcome === 'done') return `Handed back (${close.by}): ${close.handoff.reason}. Take a snapshot and check it worked.`
     const said = close.outcome === 'timeout' ? 'Nobody handed it back in time; run it again to keep waiting.'
@@ -2577,13 +2574,11 @@ Usage (\`crew\` is the short name: \`crew list\` = \`cookrew list\`):
   cookrew browser type|key|scroll|status "Card" ...   Drive a screen card; take a screenshot first, and again
                                                 after a pause: with nobody watching a card takes no frames
                                                 and rests after a minute; status says live, why offline, or resting
-  cookrew browser handoff "Card" "Sign in to GitHub" [--timeout 900] [--signin]
+  cookrew browser handoff "Card" "Sign in to GitHub" [--timeout 900]
                                                 A password, a code, a passkey or a CAPTCHA: leave the card on that page and
                                                 hand it to the person. They are told on every screen (the HITL bar, a push
                                                 that opens the card on their phone) and hand it back; exit 0 done, 3 timeout,
                                                 4 declined, 5 cancelled. Never ask for a password in the chat.
-                                                --signin: the person signs in to this browser themselves; its session stays
-                                                in this one card and is never copied to the account's other cards.
   cookrew browser tabs "Browser"                  List the browser's tabs (pages opened by the site land here)
   cookrew browser downloads "Browser"             Files the card saved, newest first: absolute paths to read
   cookrew browser tab-new "Browser" URL           Open a new tab in the browser

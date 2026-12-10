@@ -58,31 +58,9 @@ type castView struct {
 	fingered   bool         // the last press was a finger's: its scrolls are its own
 	fingerDown bool         // a finger presses the page now
 	device     *useStatus   // a screen card's t:"status" (use_overlay.go)
-	// A desktop-session-only card (the person signs in to it on the desktop) is
-	// view-only here until THIS device takes control. controlSeen is set once the
-	// Mac sends a t:"control" (so the card is protected); controlHeld is whether
-	// this device holds it now; controlHolder names who does, for showing it. The
-	// Mac enforces this too (card-control.ts) — this only keeps the phone honest.
-	controlSeen   bool
-	controlHeld   bool
-	controlUntil  float64 // epoch ms the grant lapses (card-control.ts · until); 0 = none
-	controlHolder string
-	// The control panel is shown from attach and asks the Mac for its state, so
-	// Take control always exists even if the Mac never pushes t:"control" (a card
-	// whose cast attached before it was marked). controlAsked: the {t:"control-state"}
-	// was sent. controlAnswered: t:"control" arrived. controlProtected: that answer
-	// says the card needs control (false = an ordinary card: hide the panel).
-	// controlRequestAt: when we asked, for the 2 s "keep it tappable anyway" timeout.
-	controlAsked     bool
-	controlAnswered  bool
-	controlProtected bool
-	controlRequestAt float64
-	// testTyped is a test run's one-shot injection of castTypeForTest (a mapped press
-	// then {t:"text"}) after control is held; never set on a real phone.
-	testTyped bool
-	frameAt   float64    // when the last frame was painted, ms
-	kbd       p3Keyboard // the phone's keyboard on the page (p3_keyboard.go)
-	copied    string     // what the page copied, for this Mac's clipboard (cast_edit.go)
+	frameAt    float64      // when the last frame was painted, ms
+	kbd        p3Keyboard   // the phone's keyboard on the page (p3_keyboard.go)
+	copied     string       // what the page copied, for this Mac's clipboard (cast_edit.go)
 	// overlay draws over the frame where it stands in the page box (the agents'
 	// cursors, agent_cursors.go); set by the store that opened the cast.
 	overlay func(c *ui.Context, fx, fy, fw, fh float32)
@@ -309,16 +287,6 @@ func (v *castView) showsFrames(native bool) {
 func (v *castView) take(m map[string]any, img ui.ImageSource, iw, ih float32) {
 	switch m["t"] {
 	case "ready":
-		// The viewer attached: ask the Mac for its control state, so Take control
-		// always appears — even if the Mac never pushes t:"control" (it only pushes
-		// on attach for a card already marked, and only again on take/stop). Show
-		// "Checking control…" (disabled) until the answer, then the real state.
-		if !v.controlAsked {
-			v.controlAsked = true
-			v.controlSeen = true
-			v.controlRequestAt = nowMs()
-			v.line.Send(map[string]any{"t": "control-state"})
-		}
 		if w, ok := num(m, "w"); ok && w > 0 {
 			v.w = int(w)
 		}
@@ -376,20 +344,6 @@ func (v *castView) take(m map[string]any, img ui.ImageSource, iw, ih float32) {
 		v.device = parseUseStatus(m) // a screen card's state (use_overlay.go)
 	case "copy":
 		v.tookCopy(m) // the page's copy, for the clipboard (cast_edit.go)
-	case "control":
-		// The Mac's answer to control-state (or a take/stop): who holds control and
-		// whether it is us. protected=false means an ordinary card — hide the panel;
-		// an older Mac sent t:"control" only for protected cards, so absence = true.
-		v.controlAnswered = true
-		if prot, ok := m["protected"].(bool); ok {
-			v.controlProtected = prot
-		} else {
-			v.controlProtected = true
-		}
-		v.controlSeen = v.controlProtected
-		v.controlHeld, _ = m["youHold"].(bool)
-		v.controlHolder, _ = m["holder"].(string)
-		v.controlUntil, _ = m["until"].(float64)
 	}
 	if m["t"] == "frame" && img != nil {
 		v.frameAt = nowMs()
@@ -415,97 +369,7 @@ func (v *castView) offer(first bool) {
 
 // canDrive is browser-stream.ts · streamCanDrive: a live frame of the viewport now.
 func (v *castView) canDrive() bool {
-	// A protected card (the Mac sent a t:"control") is view-only until this
-	// device holds control. The Mac enforces this regardless; this keeps the
-	// phone from sending input it would only have dropped.
-	if v.controlSeen && !v.holdsControl() {
-		return false
-	}
 	return v.open && v.frame != nil && v.hasRev && !v.agentHeld && !v.moving && v.frameRev == v.revision
-}
-
-// holdsControl is whether this device holds a LIVE grant: held and not past its
-// lease. The client-side lapse keeps the view-only state prompt on expiry even
-// before the Mac says so (the Mac drops any late input regardless).
-func (v *castView) holdsControl() bool {
-	return v.controlHeld && (v.controlUntil == 0 || nowMs() < v.controlUntil)
-}
-
-// viewOnly is whether a protected card is showing without this device's control
-// (the UI offers Take control; browser_layer.go). False for ordinary cards.
-func (v *castView) viewOnly() bool { return v.controlSeen && !v.holdsControl() }
-
-// controlBar shows who controls a desktop-session-only card and offers Take
-// control (or Stop while this device holds it). It is a SIBLING of the page, not
-// under the page's input handler, so the button receives the click. Nothing is
-// drawn for an ordinary card.
-func (v *castView) controlBar(c *ui.Context, k Ink, w, h float32) {
-	if !v.controlSeen {
-		return
-	}
-	now := nowMs()
-	// Until the Mac answers control-state, "Checking control…" with the button
-	// disabled — but only 2 s: a Mac that never answers must not leave Take control
-	// dead, so it turns on anyway (a real phone can always try; the Mac still
-	// authorises the take). An answered ordinary card (protected=false) has no panel.
-	checking := !v.controlAnswered && v.controlRequestAt > 0 && now-v.controlRequestAt < 2000
-	if !checking && v.controlAnswered && !v.controlProtected {
-		return
-	}
-	holds := v.holdsControl()
-	msg := "View only — take control to type"
-	btnLabel := "Take control"
-	switch {
-	case checking:
-		msg = "Checking control…"
-	case holds:
-		msg = "You’re controlling this card"
-		btnLabel = "Stop"
-	case v.controlHolder != "":
-		msg = v.controlHolder + " is controlling"
-	}
-	var act func()
-	if !checking {
-		if holds {
-			act = v.stopControl
-		} else {
-			act = v.takeControl
-		}
-	}
-	ui.Row(c).Absolute().Left(0).Right(0).Bottom(0).Height(34).Padding(0, 10).Gap(8).AlignItems(ui.Center).Background(k.Paper2).ZIndex(6).Children(func() {
-		ui.Text(c, msg).Font(Mono).FontSize(10).TextColor(k.InkSoft).SingleLine()
-		btn := ui.Box(c).Height(22).MinWidth(70).Padding(0, 10).Radius(k.R(6)).Background(k.GoldSoft).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center)
-		if act != nil {
-			btn.OnClick(act)
-		}
-		btn.DimDisabled(false).Key("cast-control").Label(btnLabel).Children(func() {
-			ui.Text(c, btnLabel).Font(Mono).FontSize(9).TextColor(k.Ink).NoWrap()
-		})
-	})
-}
-
-// takeControl / stopControl ask the Mac to grant or end this device's control of
-// a desktop-session-only card (card-control.ts). The grant is keyed on this
-// device's proven paired identity there, not on anything sent here.
-func (v *castView) takeControl() {
-	if v.open {
-		v.line.Send(map[string]any{"t": "take-control"})
-	}
-}
-
-func (v *castView) stopControl() {
-	if v.open {
-		v.line.Send(map[string]any{"t": "stop-control"})
-	}
-	// Drop control and any in-progress gesture AT ONCE, so nothing already begun
-	// keeps applying after release: no trailing move or press leaves the phone,
-	// and the card is view-only immediately (the Mac also stops honouring it).
-	v.controlHeld = false
-	v.controlUntil = 0
-	v.buttons = 0
-	v.touch = touchGesture{}
-	v.fingerDown = false
-	v.fingered = false
 }
 
 // send binds input to the viewport's revision, and a pointer's to the frame it
@@ -616,123 +480,110 @@ func (v *castView) pageView(c *ui.Context, k Ink, label string, w, h float32) {
 	// surface has no touchscreen contacts. The paired touch path is used
 	// by touchscreen surfaces, including tests with touch preferences.
 	macPointer := runtime.GOOS == "darwin" && c.Preferences().AnyPointer != ui.PointerCoarse
-	// A test run types into the page once it holds control: a mapped press on the
-	// field, then the keyboard's own text message — the very path p3Forward uses.
-	// Set only by a loopback test run (COOKREW_CAST_TYPE), never on a real phone.
-	if castTypeForTest != "" && !v.testTyped && v.canDrive() && pw > 0 && ph > 0 {
-		cx, cy := float64(pw)*0.5, float64(ph)*0.25
-		v.send(map[string]any{"t": "down", "x": cx, "y": cy}, true)
-		v.send(map[string]any{"t": "up", "x": cx, "y": cy}, true)
-		v.send(map[string]any{"t": "text", "text": castTypeForTest}, false)
-		v.testTyped = true
-	}
-	ui.Box(c).Size(w, h).Children(func() {
-		page := ui.Box(c).Size(w, h).Background(p6PhosBg).Clip().Focusable().Label(label).Children(func() {
-			if pic != nil {
-				// The page as a rounded sheet in its letterbox (.browser-frame-img).
-				fx, fy, fw, fh := float32(0), float32(0), w, h
-				if dw > 0 && dh > 0 {
-					sc := min(w/dw, h/dh)
-					fw, fh = dw*sc, dh*sc
-					fx, fy = (w-fw)/2, (h-fh)/2
-				}
-				At(ui.Image(c, pic).Size(fw, fh).Fit(ui.Contain).Radius(k.R(10)).Clip(), float64(fx), float64(fy))
-				// Who is acting on the page, over it (every host of a cast draws this one).
-				if v.overlay != nil {
-					v.overlay(c, fx, fy, fw, fh)
-				}
-			} else {
-				// No picture yet: the browser's mark and what the line is doing (.browser-frame-loading).
-				ui.Column(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).AlignItems(ui.Center).Justify(ui.Center).Gap(8).Children(func() {
-					ui.Box(c).Size(28, 28).Opacity(0.7).Children(func() {
-						At(k.CrGlyph(c, "browser", k.Muted, 14), 0, 5)
-					})
-					ui.Text(c, Caps(p6StatusText[state])).Font(Mono).FontSize(10).LetterSpacing(1).TextColor(k.InkSoft).NoWrap()
+	page := ui.Box(c).Size(w, h).Background(p6PhosBg).Clip().Focusable().Label(label).Children(func() {
+		if pic != nil {
+			// The page as a rounded sheet in its letterbox (.browser-frame-img).
+			fx, fy, fw, fh := float32(0), float32(0), w, h
+			if dw > 0 && dh > 0 {
+				sc := min(w/dw, h/dh)
+				fw, fh = dw*sc, dh*sc
+				fx, fy = (w-fw)/2, (h-fh)/2
+			}
+			At(ui.Image(c, pic).Size(fw, fh).Fit(ui.Contain).Radius(k.R(10)).Clip(), float64(fx), float64(fy))
+			// Who is acting on the page, over it (every host of a cast draws this one).
+			if v.overlay != nil {
+				v.overlay(c, fx, fy, fw, fh)
+			}
+		} else {
+			// No picture yet: the browser's mark and what the line is doing (.browser-frame-loading).
+			ui.Column(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).AlignItems(ui.Center).Justify(ui.Center).Gap(8).Children(func() {
+				ui.Box(c).Size(28, 28).Opacity(0.7).Children(func() {
+					At(k.CrGlyph(c, "browser", k.Muted, 14), 0, 5)
 				})
+				ui.Text(c, Caps(p6StatusText[state])).Font(Mono).FontSize(10).LetterSpacing(1).TextColor(k.InkSoft).NoWrap()
+			})
+		}
+		// The live dot keeps the corner to itself (.browser-frame-live).
+		if state == "live" && v.device == nil {
+			ui.Box(c).Absolute().Top(8).Right(8).Size(9, 9).Radius(k.R(4.5)).Background(p6LiveDot).ZIndex(2)
+		}
+	}).HandleInput(func(ev ui.InputEvent) bool {
+		if !macPointer && v.fingerInput(ev) {
+			return true // a finger is a touch on the page (touches below), not a mouse or a wheel
+		}
+		switch ev.Kind {
+		case ui.InputPointerDown, ui.InputPointerUp:
+			x, y := toPage(ev.X, ev.Y)
+			t := "down"
+			if ev.Kind == ui.InputPointerUp {
+				t = "up"
+				v.buttons = 0
+			} else {
+				v.buttons = 1 << ev.Button
 			}
-			// The live dot keeps the corner to itself (.browser-frame-live).
-			if state == "live" && v.device == nil {
-				ui.Box(c).Absolute().Top(8).Right(8).Size(9, 9).Radius(k.R(4.5)).Background(p6LiveDot).ZIndex(2)
+			msg := map[string]any{"t": t, "x": x, "y": y}
+			if ev.Clicks > 1 {
+				msg["count"] = ev.Clicks
 			}
-		}).HandleInput(func(ev ui.InputEvent) bool {
-			if !macPointer && v.fingerInput(ev) {
-				return true // a finger is a touch on the page (touches below), not a mouse or a wheel
+			if ev.Button == 1 {
+				msg["button"] = "right"
+			} else if ev.Button == 2 {
+				msg["button"] = "middle"
 			}
-			switch ev.Kind {
-			case ui.InputPointerDown, ui.InputPointerUp:
-				x, y := toPage(ev.X, ev.Y)
-				t := "down"
-				if ev.Kind == ui.InputPointerUp {
-					t = "up"
-					v.buttons = 0
-				} else {
-					v.buttons = 1 << ev.Button
-				}
-				msg := map[string]any{"t": t, "x": x, "y": y}
-				if ev.Clicks > 1 {
-					msg["count"] = ev.Clicks
-				}
-				if ev.Button == 1 {
-					msg["button"] = "right"
-				} else if ev.Button == 2 {
-					msg["button"] = "middle"
-				}
-				if m := mods(ev.Mods); m != 0 {
-					msg["mods"] = m
-				}
-				v.send(msg, true)
-				return true
-			case ui.InputPointerMove:
-				x, y := toPage(ev.X, ev.Y)
-				msg := map[string]any{"t": "move", "x": x, "y": y}
-				if held := v.buttons & 7; held > 0 {
-					msg["buttons"] = held
-				}
-				v.send(msg, true)
-				return true
-			case ui.InputScroll:
-				x, y := toPage(ev.X, ev.Y)
-				msg := map[string]any{"t": "wheel", "x": x, "y": y, "dy": ev.DY}
-				if ev.DX != 0 {
-					msg["dx"] = ev.DX
-				}
-				v.send(msg, true)
-				return true
-			case ui.InputCommand:
-				return v.editCommand(c, ev.Text) // the Edit menu's ⌘C, ⌘A, ⌘V… (cast_edit.go)
-			case ui.InputText:
-				if ev.Text != "" {
-					t := ev.Text
-					if len(t) > 4096 {
-						t = t[:4096]
-					}
-					v.send(map[string]any{"t": "text", "text": t}, false)
-				}
-				return true
-			case ui.InputKeyDown:
-				name, ok := castKeys[ev.Key]
-				m := mods(ev.Mods)
-				if !ok {
-					if ev.Key >= ui.KeyA && ev.Key <= ui.KeyZ && m&(2|4) != 0 {
-						l := string(rune('a' + (ev.Key - ui.KeyA)))
-						name, ok = [2]string{l, "Key" + string(rune('A'+(ev.Key-ui.KeyA)))}, true
-					}
-				}
-				if !ok {
-					return false
-				}
-				msg := map[string]any{"t": "key", "key": name[0], "code": name[1]}
-				if m != 0 {
-					msg["mods"] = m
-				}
-				v.send(msg, false)
-				return true
+			if m := mods(ev.Mods); m != 0 {
+				msg["mods"] = m
 			}
-			return false
-		})
-		v.touches(page.Touches(), toPage)
-		v.controlBar(c, k, w, h)
+			v.send(msg, true)
+			return true
+		case ui.InputPointerMove:
+			x, y := toPage(ev.X, ev.Y)
+			msg := map[string]any{"t": "move", "x": x, "y": y}
+			if held := v.buttons & 7; held > 0 {
+				msg["buttons"] = held
+			}
+			v.send(msg, true)
+			return true
+		case ui.InputScroll:
+			x, y := toPage(ev.X, ev.Y)
+			msg := map[string]any{"t": "wheel", "x": x, "y": y, "dy": ev.DY}
+			if ev.DX != 0 {
+				msg["dx"] = ev.DX
+			}
+			v.send(msg, true)
+			return true
+		case ui.InputCommand:
+			return v.editCommand(c, ev.Text) // the Edit menu's ⌘C, ⌘A, ⌘V… (cast_edit.go)
+		case ui.InputText:
+			if ev.Text != "" {
+				t := ev.Text
+				if len(t) > 4096 {
+					t = t[:4096]
+				}
+				v.send(map[string]any{"t": "text", "text": t}, false)
+			}
+			return true
+		case ui.InputKeyDown:
+			name, ok := castKeys[ev.Key]
+			m := mods(ev.Mods)
+			if !ok {
+				if ev.Key >= ui.KeyA && ev.Key <= ui.KeyZ && m&(2|4) != 0 {
+					l := string(rune('a' + (ev.Key - ui.KeyA)))
+					name, ok = [2]string{l, "Key" + string(rune('A'+(ev.Key-ui.KeyA)))}, true
+				}
+			}
+			if !ok {
+				return false
+			}
+			msg := map[string]any{"t": "key", "key": name[0], "code": name[1]}
+			if m != 0 {
+				msg["mods"] = m
+			}
+			v.send(msg, false)
+			return true
+		}
+		return false
 	})
+	v.touches(page.Touches(), toPage)
 }
 
 // The frame's own surface (styles.css · .browser-frame: var(--phos-bg)) and

@@ -8,7 +8,6 @@ import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { findChrome, HeadlessInstance, type HeadlessOptions } from '../src/main/headless-chrome'
 import { createCardCookieVault } from '../src/main/card-cookie-vault'
-import { readCardSignin, type CardSigninDeps } from '../src/main/card-signin'
 import type { SafeStorageLike } from '../src/main/secrets-seal'
 
 const chrome = findChrome()
@@ -89,30 +88,5 @@ describe.skipIf(!enabled)('card cookie vault, real Chromium', () => {
     const cookie = await cookieAfterRestart('vaulted', { restoredCookies: kept })
     expect(cookie).toContain('session-login=yes')
     expect(cookie).toContain('lasting=yes')
-  }, 30_000)
-
-  // The allowed cloud-window workflow, against a real Chrome: a card the person
-  // signs in to on the desktop is desktop-session-only. The phone cookie door
-  // fails closed — the session is never read or exported — and it stays in the
-  // same real browser (localhost demo, dummy credentials only; no third-party).
-  it('a desktop-session-only card is never exported to the phone; its session stays in the same Chrome', async () => {
-    const first = await signIn('desktop-only')
-    try {
-      let read = false
-      const deps: CardSigninDeps = {
-        underSigninHandoff: () => true, // persistently marked (desktop-session-cards.ts)
-        pageOf: () => `${origin}/login`,
-        cookiesOf: async () => { read = true; return [] },
-        lacking: () => [],
-        save: async () => ({ saved: 0 })
-      }
-      // Fails closed before any cookie is read, so nothing is handed to the phone.
-      expect(await readCardSignin(deps, 'desktop-only')).toEqual({ reason: 'signin_handoff' })
-      expect(read).toBe(false)
-      // The dummy session is still in the same real Chrome: it never left the browser.
-      expect(String(await first.evaluate('document.cookie'))).toContain('session-login=yes')
-    } finally {
-      await first.stop()
-    }
   }, 30_000)
 })
