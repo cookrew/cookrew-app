@@ -1,17 +1,25 @@
 package app
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
-// openBarCard opens Planner's card from the bar, as a tap on its face does, and
-// waits for the box to open over the bar for it.
+// openBarCard opens Planner's card from the bar, then opens its reply box.
 func openBarCard(r *cardsRig) {
 	r.t.Helper()
 	r.s.m17BarOpen("agent", "rr-planner", false, rect{}, false)
 	r.pump("the bar's card", func() bool {
 		// Planner waits on a menu here: its card is the one that carries it (BarWaitCard).
 		_, card := r.tt.Find("Planner needs you")
+		reply, ok := r.tt.Find("reply · the box")
+		return card && ok && reply.Y >= 0 && reply.Y+reply.H <= 760
+	})
+	r.click("reply · the box")
+	r.tt.Advance(time.Second)
+	r.pump("Planner's reply box", func() bool {
 		_, box := r.tt.Find("Stop prompting Planner")
-		return card && box
+		return box
 	})
 }
 
