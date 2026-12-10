@@ -329,47 +329,35 @@ func (s *Store) chatFind(a FleetAgent) {
 	}
 }
 
-// chatWords is an agent's message: every prompt of its round, then what it says — what it is
-// thinking while it works, or its reply — in one bubble either way (owner 12-10: 有的回复有气泡，
-// 有的没有), the tool it is on under the bubble, and what it waits on if it only watches.
+// chatWords is an agent's message: every prompt of its round, then — only a reply in a bubble
+// (owner 12-10: 没产生回复前的thinking和tool_call可以不要气泡，回复才要气泡). While it works, what it
+// thinks, the tool it is on and what it is watching are plain lines, so the block says what it does.
 func (s *Store) chatWords(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent, status string, turn TurnView, width float32) {
 	s.chatPromptLines(c, k, ws, a, status, turn, width)
-	body, muted := "", false
-	switch status {
-	case "working":
-		if turn.Latest != nil {
-			body = strings.TrimSpace(turn.Latest.Text)
-		}
-		if body == "" {
-			// Nothing live (a monitoring round has no words of its own): its last reply stands,
-			// rather than a bare "Working…" (owner 12-10: 这又只显示working). Asked as done: a
-			// busy round reports no reply, by design.
-			_, body = s.slipRound(a, "done", turn)
-		}
-		if body == "" {
-			body = "Working…"
-		}
-		muted = true
-	default:
-		_, body = s.slipRound(a, status, turn)
-	}
-	if body != "" {
-		col := k.Ink
-		if muted {
-			col = k.InkSoft
-		}
-		ui.Box(c).AlignSelf(ui.Start).MaxWidth(width).Padding(7, 10).Radius(k.R(10)).Background(k.Card).
-			Shadow(0, 1, 3, 0, k.shadow(k.Shadow)).Children(func() {
-			ui.Text(c, body).FontSize(13.5).TextColor(col).Wrap().MaxLines(10)
-		})
-	}
 	if status == "working" {
+		if turn.Latest != nil {
+			if said := strings.TrimSpace(turn.Latest.Text); said != "" && said != "Working…" {
+				ui.Text(c, said).FontSize(13.5).TextColor(k.InkSoft).Wrap().MaxLines(3)
+			}
+		}
 		if n := len(turn.Tools); n > 0 {
 			chatCaption(c, k, "›_ "+turn.Tools[n-1], k.Muted)
 		}
+		if w, _ := s.chatWatchWords(a); w != "" {
+			// What it is watching, not only that it watches (owner 12-10: 不知道agent在做什么).
+			if what := s.chatWatchingWhat(a); what != "" {
+				chatCaption(c, k, "… "+w+" · "+what, k.Watch)
+			} else {
+				chatCaption(c, k, "… "+w, k.Watch)
+			}
+		}
+		return
 	}
-	if w, _ := s.chatWatchWords(a); w != "" {
-		chatCaption(c, k, "… "+w, k.Watch)
+	if _, reply := s.slipRound(a, status, turn); reply != "" {
+		ui.Box(c).AlignSelf(ui.Start).MaxWidth(width).Padding(7, 10).Radius(k.R(10)).Background(k.Card).
+			Shadow(0, 1, 3, 0, k.shadow(k.Shadow)).Children(func() {
+			ui.Text(c, reply).FontSize(13.5).TextColor(k.Ink).Wrap().MaxLines(10)
+		})
 	}
 }
 
@@ -437,4 +425,34 @@ func inkStatusOf(status string) string {
 		return InkStatus(status)
 	}
 	return status
+}
+
+// chatWatchingWhat is, in a line, what a watching agent is on: its running subagent's latest, or the
+// monitor's description and last event (owner 12-10: a bare "Working…" said nothing of the work).
+func (s *Store) chatWatchingWhat(a FleetAgent) string {
+	for _, sub := range s.subsOf(a.ID) {
+		if sub.State != "running" {
+			continue
+		}
+		if t := strings.TrimSpace(sub.Latest); t != "" {
+			return oneLine(t)
+		}
+		if t := strings.TrimSpace(sub.Description); t != "" {
+			return oneLine(t)
+		}
+	}
+	for _, m := range s.monsOf(a.ID) {
+		if m.Description != "" {
+			line := oneLine(m.Description)
+			if m.LastEvent != nil && strings.TrimSpace(*m.LastEvent) != "" {
+				line += " · " + oneLine(*m.LastEvent)
+			}
+			return line
+		}
+	}
+	return ""
+}
+
+func oneLine(text string) string {
+	return strings.Join(strings.Fields(text), " ")
 }
