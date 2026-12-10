@@ -144,7 +144,8 @@ describe('the five old routes, answered off the one reader', () => {
 
     /** The tracker stand-in: the exact-read route asks it for the durable mark. */
     const tracker = {
-      history: () => [],
+      // What the tracker's mirror holds: the records it read from this file.
+      history: () => parseSessionTurns(lines),
       markCheckpointSeen: (
         _terminalId: string,
         identity: string,
@@ -154,11 +155,15 @@ describe('the five old routes, answered off the one reader', () => {
         return true
       }
     }
+    let historyReads = 0
     const common = {
       pairingToken: TOKEN,
       store,
       turns: tracker,
-      turnHistory: oldHistory,
+      turnHistory: async (id: string) => {
+        historyReads++
+        return oldHistory()
+      },
       latestCheckpoint: (id: string) => traces.latestCheckpoint(id),
       traces: {
         index: (id: string, request?: unknown) => traces.index(id, request as never),
@@ -195,6 +200,7 @@ describe('the five old routes, answered off the one reader', () => {
       port,
       marksDir,
       node,
+      historyReads: () => historyReads,
       track: (sink: (id: string, identity: string, seenAt: number) => boolean) => {
         tracker.markCheckpointSeen = (_id, identity, seenAt) => sink('t-adapt', identity, seenAt)
       }
@@ -283,7 +289,8 @@ describe('the five old routes, answered off the one reader', () => {
     // A running turn is not a reply to read, and nothing was written for it.
     expect((await seen({ uuid: open.uuid, index: open.index, startedAt: open.startedAt })).status).toBe(409)
     expect(marked).toHaveLength(1)
-    // The digest identity is what the fresh read answers, on the exact turn.
+    // The mirror answered: the tap did not wait on a transcript read.
+    expect(fixture.historyReads()).toBe(0)
     const fresh = (await get(await fixture.port('stream'), '/turns')) as TurnRecord[]
     expect(fresh[2].seenAt).toBe(ok.body.seenAt)
     expect(fresh[1].seenAt).toBeUndefined()

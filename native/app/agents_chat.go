@@ -220,6 +220,19 @@ func (s *Store) chatMarkRead(a FleetAgent) {
 		s.promptError("This reply is still syncing. Try marking it read again in a moment.")
 		return
 	}
+	// The reply leaves the feed NOW: a tap on a phone must not wait for the
+	// relay's round trip (owner 12-11: 点一下要等一秒才有反应). A write that
+	// fails puts it back, so nothing is shown as read that the Mac did not keep.
+	previous, had := s.chatReadAt[a.ID]
+	if s.chatReadAt == nil {
+		s.chatReadAt = map[string]chatRead{}
+	}
+	s.chatReadAt[a.ID] = mark
+	opened := s.chatReplyOpen
+	if s.chatReplyOpen == a.ID {
+		s.chatReplyOpen = ""
+	}
+	s.update(func() {})
 	cardCall(s, func(ctx context.Context) (struct{}, error) {
 		if exact {
 			err := reader.ReplySeen(ctx, a.ID, *reply)
@@ -230,19 +243,18 @@ func (s *Store) chatMarkRead(a FleetAgent) {
 		return struct{}{}, book.TurnSeen(ctx, a.ID)
 	}, func(_ struct{}, err error) {
 		if err != nil {
+			if had {
+				s.chatReadAt[a.ID] = previous
+			} else {
+				delete(s.chatReadAt, a.ID)
+			}
+			s.chatReplyOpen = opened
 			s.promptError("Could not mark the reply read")
 			return
 		}
-		if s.chatReadAt == nil {
-			s.chatReadAt = map[string]chatRead{}
-		}
-		s.chatReadAt[a.ID] = mark
 		// The ledger now has the read: read it again, and the next replies open folded.
 		if h := s.slips.hist[a.ID]; h != nil {
 			h.at = "-"
-		}
-		if s.chatReplyOpen == a.ID {
-			s.chatReplyOpen = ""
 		}
 	})
 }

@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image/png"
 	"math"
@@ -463,6 +464,51 @@ func TestChatFreshStoreUsesDurableReadDespiteStaleFleet(t *testing.T) {
 		t.Fatalf("a newer fleet reply was hidden before activity arrived: %+v", lanes)
 	}
 }
+
+// Owner 12-11: a tap on Mark read shows its result at once; the relay's
+// round trip is not the button's, and a write the Mac refuses puts the reply
+// back, never leaving a read it did not keep.
+func TestChatMarkReadIsInstantAndUndoneOnFailure(t *testing.T) {
+	s, deep, pump, cancel := deepStore(t)
+	defer cancel()
+	pump("the activities", func() bool { return len(s.Activity) > 0 })
+	s.chatForce, s.shell.chatTour = true, "done"
+	release := make(chan error, 1)
+	s.src = &stallingReplySource{deepSource: deep, done: release}
+	tt := ui.NewTester(s.View, 1180, 760)
+	atRest(t, s, tt)
+	a := chatAgentNamed(t, s, "Checker")
+	must(t, tt.Click("Checker, replied"))
+	settle(tt)
+	must(t, tt.Click("Mark read"))
+	// No pump, no reply from the Mac: the block is already gone.
+	if s.chatUnread(a) || tt.HasText("Mark read") {
+		t.Fatal("Mark read waited for the Mac before it showed")
+	}
+	release <- errors.New("the Mac did not keep it")
+	pump("the failure lands", func() bool { return s.chatUnread(a) })
+	settle(tt)
+	if !tt.HasText("Mark read") {
+		t.Fatal("a refused read did not come back")
+	}
+	must(t, tt.Click("Mark read"))
+	release <- nil
+	pump("the read lands", func() bool { return !s.chatUnread(a) })
+	settle(tt)
+	if tt.HasText("Mark read") {
+		t.Fatal("a kept read stayed in the feed")
+	}
+}
+
+type stallingReplySource struct {
+	*deepSource
+	done chan error
+}
+
+func (r *stallingReplySource) TurnSeen(_ context.Context, _ string) error          { return <-r.done }
+func (*stallingReplySource) HitlCutoff(context.Context) (float64, error)           { return 0, nil }
+func (*stallingReplySource) HitlMarks(context.Context, []map[string]any) error     { return nil }
+func (*stallingReplySource) ReadHitlBook(context.Context) (json.RawMessage, error) { return nil, nil }
 
 // Use the actual dock hit target rather than the timeline's separate click handler:
 // the dock used to send TurnSeen after the navigation hook returned.

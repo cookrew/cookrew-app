@@ -2169,9 +2169,13 @@ export async function handleMobileApi(
       respondJson(response, 400, { error: "a reply is named by its uuid, or its index and start" });
       return true;
     }
-    const records = deps.turnHistory ? await deps.turnHistory(id) : turns.history(id);
-    const at = uuid !== undefined ? records.findIndex((record) => record.uuid === uuid) : records.findIndex((record) => record.index === index && record.startedAt === startedAt);
-    const record = at < 0 ? undefined : records[at];
+    const named = (record: TurnRecord): boolean =>
+      uuid !== undefined ? record.uuid === uuid : record.index === index && record.startedAt === startedAt;
+    // The mirror first: it costs nothing, and it has what Chat displayed. The
+    // transcript is read only for a record the mirror does not hold yet (a
+    // fresh install's first read), so the tap's round trip stays short.
+    let record = turns.history(id).find(named);
+    if (record === undefined && deps.turnHistory) record = (await deps.turnHistory(id)).find(named);
     if (record === undefined || record.reply.trim() === "" || record.final !== true) {
       respondJson(response, 409, { error: "not a finished reply" });
       return true;
