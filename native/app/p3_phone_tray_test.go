@@ -4,6 +4,7 @@ import (
 	"image"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -21,6 +22,7 @@ func p3PhonePrompt(t *testing.T, stop Stop) (*Store, *ui.Tester) {
 	}
 	tt.Frame()
 	tt.Frame()
+	tt.Advance(time.Second)
 	return s, tt
 }
 
