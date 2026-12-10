@@ -70,8 +70,10 @@ func (s *Store) chatStations(ws *FleetWorkspace) chatStations {
 	})
 	out.hitl = hitl
 	for _, a := range rest.Agents {
-		if s.chatWatching(a) {
-			put(a, &out.feed) // idle by phase, still on the job: monitoring or parked on subagents
+		if s.chatWatching(a) || s.chatUnread(a) {
+			// Idle by phase, yet still on the job (monitoring, parked on subagents), or holding a
+			// block no one has read: it stays in the timeline.
+			put(a, &out.feed)
 			continue
 		}
 		put(a, &out.bench)
@@ -137,7 +139,21 @@ func (s *Store) chatUnread(a FleetAgent) bool {
 	if at, ok := s.chatReadAt[a.ID]; ok && at.phase == s.slipSince(a) && at.since == chatPhaseSince(a) {
 		return false
 	}
-	return a.Phase == "replied" || s.slipUnreadOffline(a)
+	if a.Phase == "replied" || s.slipUnreadOffline(a) {
+		return true
+	}
+	// A block that stood in the timeline stays until it is read (owner 12-10: 不要把timeline里面的
+	// 记录消掉，记录只能用户读过之后才能消): an agent back at rest, or a watching round that ended,
+	// keeps its block while its last reply is unread in the ledger.
+	if s.chatShown[a.ID] {
+		recs := s.slipTurns(a)
+		for i := len(recs) - 1; i >= 0; i-- {
+			if strings.TrimSpace(recs[i].Reply) != "" {
+				return recs[i].SeenAt == nil
+			}
+		}
+	}
+	return false
 }
 
 func chatPhaseSince(a FleetAgent) float64 {
@@ -264,6 +280,10 @@ func (s *Store) chatMessage(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAge
 	}
 	turn := TurnViewOf(s.activityOf(a))
 	unread := s.chatUnread(a)
+	if s.chatShown == nil {
+		s.chatShown = map[string]bool{}
+	}
+	s.chatShown[a.ID] = true
 	row := ui.Row(c.Key("chat-agent-" + a.ID)).Width(width).AlignItems(ui.Start).Gap(9).
 		Transition(slipIn)
 	if s.slips.jump == a.ID {
