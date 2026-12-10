@@ -125,27 +125,29 @@ func (s *Store) chatSide(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatSta
 	})
 }
 
-// chatSideAgent is one agent of the room: face, name, what it is doing; a press picks it
-// (one at work is brought into sight in the feed), ↗ its full view.
+// benchPhase is a phase or status as the bench shows it: the bench never marks an agent
+// offline (owner 12-10), one that is reads as resting.
+func benchPhase(p string) string {
+	if p == "offline" {
+		return "idle"
+	}
+	return p
+}
+
+// chatSideAgent is one agent of the room: face, name, what it is doing; a press anywhere on
+// it opens it in full (owner 12-10: no separate open button).
 func (s *Store) chatSideAgent(c *ui.Context, k Ink, a FleetAgent) {
-	status := s.statusOf(a)
+	status := benchPhase(s.statusOf(a))
 	if s.chatUnread(a) {
 		status = "done"
 	}
 	word, tone := s.shownWord(a.ID, status, StatusWord(status))
 	col, _ := stateColor(k, status)
 	col = toneColor(k, tone, col)
-	row := ui.Row(c.Key("chat-side-" + a.ID)).FillWidth().AlignItems(ui.Center).Gap(7).Label(a.Name + ", " + word)
-	if a.Phase == "offline" && status != "done" {
-		row = row.Opacity(0.55)
-	}
-	row.OnClick(func() {
-		if status == "working" || status == "done" || status == "failed" {
-			s.slips.jump = a.ID
-		}
-		s.chatPick(a, status != "waiting")
-	}).Children(func() {
-		s.chatFace(c, k, a, status, 26, func() { s.chatPick(a, true) })
+	open := func() { s.chatFull(a) }
+	ui.Row(c.Key("chat-side-" + a.ID)).FillWidth().AlignItems(ui.Center).Gap(7).
+		Label("Open " + a.Name + ", " + word).OnClick(open).Children(func() {
+		s.chatFace(c, k, a, status, 26, open)
 		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Children(func() {
 			ui.Text(c, a.Name).Font(k.face()).FontSize(13).TextColor(k.Ink).SingleLine()
 			ui.Text(c, word).Font(Mono).FontSize(9.5).TextColor(col).SingleLine()
@@ -153,8 +155,6 @@ func (s *Store) chatSideAgent(c *ui.Context, k Ink, a FleetAgent) {
 		if n := len(a.Attachments); n > 0 {
 			ui.Text(c, fmt.Sprintf("📎%d", n)).Font(Mono).FontSize(10).TextColor(k.Muted).NoWrap().Shrink(0)
 		}
-		ui.Text(c, "↗").Font(Mono).FontSize(12).TextColor(k.Muted).NoWrap().Shrink(0).Padding(2, 4).
-			Label("Open " + a.Name + " in full").OnClick(func() { s.chatFull(a) })
 	})
 }
 
