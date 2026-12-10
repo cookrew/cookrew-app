@@ -3,6 +3,7 @@ import { homedir } from 'node:os'
 import path from 'node:path'
 import { cookrewHome } from './cookrew-home'
 import { roleSlug } from './roles'
+import { citedNames, citeIndex } from './storage-gc-cite'
 import { planStorageGc, type GcCandidate, type GcPlan } from './storage-gc'
 import { isResidueName, scanResidue, type ResidueEntry } from './storage-gc-residue'
 import { dirTouchedWithinGrace, servedSessionCandidates, writtenSincePlan } from './storage-gc-served'
@@ -113,17 +114,17 @@ export function collectReferencedAttachments(
 ): Set<string> {
   const referenced = new Set<string>()
   const pending = new Set(names)
+  // One pass per file whatever the number of names (storage-gc-cite.ts).
+  const index = citeIndex(names)
   const searched = [roots.workspaces, roots.teams, roots.turns, roots.annotations]
   for (const dir of searched) {
     for (const file of walk(dir)) {
       if (pending.size === 0) return referenced
       const text = safeRead(file)
       if (text.length === 0) continue
-      for (const name of [...pending]) {
-        if (text.includes(name)) {
-          referenced.add(name)
-          pending.delete(name)
-        }
+      for (const name of citedNames(text, index, pending)) {
+        referenced.add(name)
+        pending.delete(name)
       }
     }
   }
