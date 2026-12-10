@@ -259,7 +259,7 @@ describe('every command on a card is the agent operating it', () => {
   it('a read, a scroll and an evaluate each go on the use bus, with the command as its verb', async () => {
     const bus: { verb: string; card: string; point: unknown; at: number }[] = []
     const frames = vi.fn()
-    const snapshot = vi.fn(async () => 'headless-jpeg')
+    const snapshot = vi.fn(async (_width?: number) => 'headless-jpeg')
     const s = new WorkspaceStore(path.join(mkdtempSync(path.join(tmpdir(), 'cookrew-browser-verbs-')), 'data'))
     s.addNode(terminal())
     s.addNode(browser())
