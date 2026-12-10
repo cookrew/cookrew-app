@@ -96,6 +96,11 @@ interface Bed {
   port: (mode: 'stream' | 'old') => Promise<number>
   marksDir: string
   node: TerminalNodeData
+  /** The tracker stand-in, mutable so a test can hand the mirror a stale copy. */
+  tracker: {
+    history: (terminalId: string) => TurnRecord[]
+    markCheckpointSeen: (terminalId: string, identity: string, seenAt: number) => boolean
+  }
   historyReads: () => number
   track: (sink: (id: string, identity: string, seenAt: number) => boolean) => void
 }
