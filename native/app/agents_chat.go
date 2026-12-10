@@ -451,18 +451,16 @@ func (s *Store) chatFind(a FleetAgent) {
 // It gives back the line saying what it watches, if it drew one, so the block can make it pressable.
 func (s *Store) chatWords(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent, status string, turn TurnView, width float32) (watch ui.Element, ok bool) {
 	replies := s.chatReplies(a, turn)
-	// The prompts already above their replies are not drawn again at the round's end.
-	shown := map[string]bool{}
-	for _, r := range replies {
-		for _, p := range r.prompts {
-			shown[p.text] = true
-		}
-	}
 	s.chatReplyBubbles(c, k, ws, a, replies, width, func() {
-		s.chatPromptLines(c, k, ws, a, status, turn, width, shown)
+		for _, p := range s.chatCurrentPrompts(a, status, turn, replies) {
+			s.slipAsked(c, k, senderAgent(ws, p), p.text, width*0.8, false)
+		}
+		if q := turn.PendingInput; q != nil && strings.TrimSpace(*q) != "" {
+			s.slipAsked(c, k, nil, strings.TrimSpace(*q), width*0.8, true)
+		}
 	})
 	if status == "working" {
-		if turn.Latest != nil {
+		if turn.Latest != nil && turn.Latest.Tone == "working" {
 			if said := strings.TrimSpace(turn.Latest.Text); said != "" && said != "Working…" {
 				ui.Text(c, said).FontSize(13.5).TextColor(k.InkSoft).Wrap().MaxLines(3)
 			}
@@ -482,19 +480,41 @@ func (s *Store) chatWords(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent
 	return ui.Element{}, false
 }
 
-func (s *Store) chatPromptLines(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent, status string, turn TurnView, width float32, shown map[string]bool) {
-	// Every prompt of the round shows, the appended ones too (owner 12-10), and one typed while it
-	// works waits under them, queued. Those already above a reply are not drawn again.
-	prompts, _ := s.slipRound(a, status, turn)
-	for _, p := range prompts {
-		if shown[p.text] {
-			continue
+// Keep the open round after the recorded replies. Prompt text can recur in
+// different turns, so the last completed turn is the boundary for live prompts.
+func (s *Store) chatCurrentPrompts(a FleetAgent, status string, turn TurnView, replies []chatReply) []roundPrompt {
+	if len(replies) > 0 && replies[len(replies)-1].at == 0 {
+		return nil // the report filled the latest reply and already supplied its prompt
+	}
+	records := s.slipTurns(a)
+	if len(records) == 0 {
+		prompts, _ := s.slipRound(a, status, turn)
+		return prompts
+	}
+	act := s.activityOf(a)
+	live := a.Phase == "thinking" || a.Phase == "waiting" ||
+		act != nil && (act.Phase == "thinking" || act.Phase == "waiting")
+	tail := records[len(records)-1]
+	if !live {
+		if turnRecordOpen(tail) {
+			return s.chatReplyPrompt(a, tail.Prompt, tail.StartedAt)
 		}
-		s.slipAsked(c, k, senderAgent(ws, p), p.text, width*0.8, false)
+		return nil
 	}
-	if q := turn.PendingInput; q != nil && strings.TrimSpace(*q) != "" {
-		s.slipAsked(c, k, nil, strings.TrimSpace(*q), width*0.8, true)
+	prompts, _ := s.slipRound(a, status, turn)
+	if turnRecordOpen(tail) {
+		if len(records) == 1 {
+			return prompts
+		}
+		tail = records[len(records)-2]
 	}
+	var current []roundPrompt
+	for _, p := range prompts {
+		if p.at == 0 || p.at > tail.EndedAt {
+			current = append(current, p)
+		}
+	}
+	return current
 }
 
 // chatFoot is the room the chat page leaves under it for the composer and the bar.

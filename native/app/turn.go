@@ -34,6 +34,8 @@ type Activity struct {
 	UpdatedAt  float64         `json:"updatedAt,omitempty"`
 	// TurnStartedAt is when the turn in hand began: a working or waiting agent sorts by it (agent-rows.ts · sortKeyOf).
 	TurnStartedAt *float64 `json:"turnStartedAt,omitempty"`
+	// ReplyStartedAt identifies the turn that supplied a completed reply.
+	ReplyStartedAt float64 `json:"replyStartedAt,omitempty"`
 	// The rest of the wire (waitChoice, updatedAt…) is kept as it came, for mergeActivity.
 	Rest map[string]json.RawMessage `json:"-"`
 }

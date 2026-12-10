@@ -31,7 +31,7 @@ func TestChatRepliesSurviveMonitorTurns(t *testing.T) {
 		{Reply: "last acknowledged update", SeenAt: &seen, StartedAt: 15, EndedAt: 20},
 		{Prompt: "[from: Teammate] Any updates?", Reply: "The ask was answered", StartedAt: 30, EndedAt: 35},
 		{Prompt: "<task-notification>", Reply: "The first check finished", StartedAt: 30, EndedAt: 45},
-		{Prompt: "<task-notification>", Reply: "Text before a tool call", UUID: "u", StartedAt: 28},
+		{Prompt: "<task-notification>", Reply: "Text before a tool call", UUID: "u", StartedAt: 50},
 	}}}
 	working := TurnView{Latest: said("Working…", "working")}
 	if got := s.chatReplies(a, working); !sameTexts(got, "The ask was answered", "The first check finished") {
@@ -43,7 +43,7 @@ func TestChatRepliesSurviveMonitorTurns(t *testing.T) {
 		t.Fatalf("a status line became a reply: %q", replyTexts(got))
 	}
 	// Done before the ledger caught up: the live reply stands for the open tail, once.
-	s.Activity[a.ID] = Activity{Phase: "replied"}
+	s.Activity[a.ID] = Activity{Phase: "replied", ReplyStartedAt: 50, Prompt: ptr("<task-notification>")}
 	done := TurnView{Latest: said("The second check is ready", "done")}
 	if got := s.chatReplies(a, done); !sameTexts(got, "The ask was answered", "The first check finished", "The second check is ready") {
 		t.Fatalf("finished turn duplicated or lost: %q", replyTexts(got))
@@ -86,6 +86,91 @@ func TestChatRepliesCarryTheirPrompts(t *testing.T) {
 	}
 	if len(got[2].prompts) != 0 {
 		t.Fatalf("a background notice became a prompt: %+v", got[2].prompts)
+	}
+}
+
+func TestChatRepliesIgnoreAnOlderActivityReport(t *testing.T) {
+	a := FleetAgent{ID: "apps", Phase: "replied"}
+	old := "The phone is connected."
+	s := &Store{Activity: map[string]Activity{a.ID: {Phase: "replied", Prompt: ptr("Ready"), Reply: &old}}}
+	s.slips.hist = map[string]*slipHist{a.ID: {records: []source.TurnRecord{
+		{Prompt: "Ready", Reply: old, StartedAt: 10, EndedAt: 20, UUID: "first", Final: true},
+		{Prompt: "Try the other site", Reply: "I found the issue", StartedAt: 30, EndedAt: 40, UUID: "second", Final: true},
+		{Prompt: "<task-notification>", Reply: "The update is ready", StartedAt: 50, EndedAt: 60, UUID: "notice", Final: true},
+	}}}
+	turn := TurnViewOf(s.activityOf(a))
+	got := s.chatReplies(a, turn)
+	if !sameTexts(got, old, "I found the issue", "The update is ready") {
+		t.Fatalf("stale report changed recorded order: %q", replyTexts(got))
+	}
+	if prompts := s.chatCurrentPrompts(a, "done", turn, got); len(prompts) != 0 {
+		t.Fatalf("old prompt repeated after the latest reply: %+v", prompts)
+	}
+	s.Activity[a.ID] = Activity{Phase: "replied", Prompt: ptr("A differently formatted old prompt"), Reply: ptr("A scraped copy of the old answer"), ReplyStartedAt: 10}
+	if got := s.chatReplies(a, TurnViewOf(s.activityOf(a))); !sameTexts(got, old, "I found the issue", "The update is ready") {
+		t.Fatalf("older screen text resurfaced: %q", replyTexts(got))
+	}
+}
+
+func TestChatRepliesKeepUnansweredPromptsOffLaterReplies(t *testing.T) {
+	a := FleetAgent{ID: "apps", Phase: "replied"}
+	s := &Store{}
+	s.slips.hist = map[string]*slipHist{a.ID: {records: []source.TurnRecord{
+		{Prompt: "Stop this", StartedAt: 10, EndedAt: 20, UUID: "first", Final: true},
+		{Prompt: "<task-notification>", Reply: "Background check finished", StartedAt: 30, EndedAt: 40, UUID: "notice", Final: true},
+	}}}
+	got := s.chatReplies(a, TurnView{})
+	if !sameTexts(got, "Background check finished") || len(got[0].prompts) != 0 {
+		t.Fatalf("an unanswered prompt was paired with a background reply: %+v", got)
+	}
+}
+
+func TestChatCurrentPromptsKeepRepeatedQuestionInNewTurn(t *testing.T) {
+	a := FleetAgent{ID: "apps", Phase: "thinking"}
+	start := 30.0
+	s := &Store{Activity: map[string]Activity{a.ID: {Phase: "thinking", TurnStartedAt: &start}}}
+	s.slips.hist = map[string]*slipHist{a.ID: {records: []source.TurnRecord{
+		{Prompt: "Ready?", Reply: "Almost", StartedAt: 10, EndedAt: 20, UUID: "first", Final: true},
+		{Prompt: "Ready?", StartedAt: 30, EndedAt: 30, UUID: "next"},
+	}}}
+	turn := TurnViewOf(s.activityOf(a))
+	got := s.chatCurrentPrompts(a, "working", turn, s.chatReplies(a, turn))
+	if len(got) != 1 || got[0].text != "Ready?" || got[0].at != start {
+		t.Fatalf("the new round lost its repeated prompt: %+v", got)
+	}
+	a.Phase = "replied"
+	s.Activity[a.ID] = Activity{Phase: "replied", ReplyStartedAt: start, Prompt: ptr("Ready?"), Reply: ptr("Yes")}
+	replies := s.chatReplies(a, TurnViewOf(s.activityOf(a)))
+	if !sameTexts(replies, "Almost", "Yes") || len(replies[1].prompts) != 1 || replies[1].prompts[0].at != start {
+		t.Fatalf("the latest answer lost its repeated prompt: %+v", replies)
+	}
+}
+
+func TestChatCurrentPromptsSurvivePartialOutput(t *testing.T) {
+	a := FleetAgent{ID: "apps", Phase: "thinking"}
+	start := 30.0
+	s := &Store{Activity: map[string]Activity{a.ID: {Phase: "thinking", TurnStartedAt: &start}}}
+	s.slips.hist = map[string]*slipHist{a.ID: {records: []source.TurnRecord{
+		{Prompt: "Review this", StartedAt: start, EndedAt: 50, Reply: "Checking…", UUID: "open"},
+	}}}
+	s.slips.heard = map[string]*slipHeard{a.ID: {prompts: []roundPrompt{{text: "Check the edge cases too", at: 40}}}}
+	turn := TurnViewOf(s.activityOf(a))
+	replies := s.chatReplies(a, turn)
+	got := s.chatCurrentPrompts(a, "working", turn, replies)
+	if len(replies) != 0 || len(got) != 2 || got[0].text != "Review this" || got[1].text != "Check the edge cases too" {
+		t.Fatalf("partial output interrupted the prompt sequence: %+v / %+v", replies, got)
+	}
+}
+
+func TestChatMonitorWakeDoesNotReplayPrompt(t *testing.T) {
+	s := &Store{}
+	start := 10.0
+	s.slipHeardActivity(Activity{TerminalID: "a", Phase: "thinking", Prompt: ptr("Ready?"), TurnStartedAt: &start})
+	s.slipHeardActivity(Activity{TerminalID: "a", Phase: "replied", Prompt: ptr("Ready?")})
+	s.slipHeardActivity(Activity{TerminalID: "a", Phase: "thinking", Prompt: ptr("Ready?"), TurnStartedAt: &start})
+	got := s.slips.heard["a"].prompts
+	if len(got) != 1 || got[0].at != start {
+		t.Fatalf("the monitor wake replayed the old input: %+v", got)
 	}
 }
 

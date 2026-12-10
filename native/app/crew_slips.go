@@ -63,6 +63,7 @@ type slipHist struct {
 type slipHeard struct {
 	prompts     []roundPrompt
 	last, phase string
+	started     float64
 	// real: the turn in hand was sent by someone (not a notice); closed: it was answered, so the next prompt starts a round.
 	real, closed bool
 }
@@ -131,8 +132,12 @@ func (s *Store) slipHeardActivity(a Activity) {
 	if a.Phase != h.phase && (a.Phase == "replied" || a.Phase == "idle") && h.real {
 		h.closed = true
 	}
+	newStart := a.TurnStartedAt != nil && *a.TurnStartedAt > h.started
+	if a.TurnStartedAt != nil {
+		h.started = *a.TurnStartedAt
+	}
 	h.phase = a.Phase
-	if a.Prompt == nil || strings.TrimSpace(*a.Prompt) == h.last {
+	if a.Prompt == nil || strings.TrimSpace(*a.Prompt) == h.last && !(h.closed && newStart) {
 		return
 	}
 	text := strings.TrimSpace(*a.Prompt)
@@ -144,7 +149,11 @@ func (s *Store) slipHeardActivity(a Activity) {
 	if h.closed {
 		h.prompts, h.closed = nil, false // answered: a new round
 	}
-	h.prompts = append(h.prompts, roundPrompt{text: text, at: float64(time.Now().UnixMilli())})
+	at := float64(time.Now().UnixMilli())
+	if newStart {
+		at = h.started
+	}
+	h.prompts = append(h.prompts, roundPrompt{text: text, at: at})
 }
 
 // slipLive is whether a stands as a slip: working, waiting, done or failed, gone offline with a
@@ -623,6 +632,11 @@ func (s *Store) slipTurns(a FleetAgent) []source.TurnRecord {
 	return h.records
 }
 
+// A file-backed tail can still be open. A scrape enters the ledger after it ends.
+func turnRecordOpen(r source.TurnRecord) bool {
+	return r.UUID != "" && !r.Final
+}
+
 // realPrompt is a prompt a person or an agent sent: not a background task's notice, nor the
 // summary a harness writes in when it carries a session on past its context.
 func realPrompt(p string) bool {
@@ -641,7 +655,7 @@ func (s *Store) slipRound(a FleetAgent, status string, turn TurnView) ([]roundPr
 	// end: the last answered turn; start: where its round began (after the one answered before it).
 	end := -1
 	for i := len(recs) - 1; i >= 0; i-- {
-		if answered(recs[i]) {
+		if answered(recs[i]) && (i < len(recs)-1 || !turnRecordOpen(recs[i])) {
 			end = i
 			break
 		}
@@ -655,7 +669,15 @@ func (s *Store) slipRound(a FleetAgent, status string, turn TurnView) ([]roundPr
 		}
 		return out
 	}
-	out := collect(end+1, len(recs))
+	first := end + 1
+	if act := s.activityOf(a); act != nil && act.TurnStartedAt != nil {
+		// A recorded turn that ended before the current turn started cannot
+		// supply the current prompt, even when it ended without a reply.
+		for first < len(recs) && recs[first].EndedAt > 0 && recs[first].EndedAt < *act.TurnStartedAt {
+			first++
+		}
+	}
+	out := collect(first, len(recs))
 	cut := 0.0
 	if end >= 0 {
 		cut = recs[end].EndedAt

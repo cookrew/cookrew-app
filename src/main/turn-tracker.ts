@@ -531,6 +531,7 @@ interface TrackedTerminal {
   /** Scrollback line where the current turn began (checkpoint mapping). */
   turnStartLine: number | null
   reply: string | null
+  replyStartedAt: number
   /** Latest Sous (local model) summary of the current turn. */
   title: string | null
   /** Bumped on every turn start so stale summaries are dropped. */
@@ -2170,6 +2171,7 @@ export class TurnTracker extends EventEmitter {
       activityCache: null,
       turnStartLine: null,
       reply: null,
+      replyStartedAt: 0,
       title: null,
       titleGen: 0,
       titleThrewGen: null,
@@ -2452,13 +2454,23 @@ export class TurnTracker extends EventEmitter {
    * (ctrl+o to expand)", the rule, the prompt row — on the card's face while
    * CHAT read the file. When the file closes THIS turn (ended at or after it
    * began, as fileClosedTurn reads it), its prompt and reply are the card's.
-   * A running turn keeps its own; an older record changes nothing.
+   * At boot the mirror has observed no turn yet. The first reconcile can
+   * replace the restored checkpoint with a newer one from the transcript.
    */
   private takeFiledWords(t: TrackedTerminal, tail: TurnRecord): void {
     if (!t.agent || tail.final !== true || (t.phase !== 'replied' && t.phase !== 'idle')) return
-    if (t.turnStartedAt <= 0 || tail.endedAt < t.turnStartedAt) return
-    if (tail.reply.trim().length > 0) t.reply = tail.reply
-    if (tail.prompt.trim().length > 0) t.prompt = tail.prompt
+    if (t.turnStartedAt <= 0) {
+      t.prompt = tail.prompt
+      t.reply = tail.reply
+      t.replyStartedAt = tail.startedAt
+      t.title = tail.title ?? null
+      t.phase = this.restOf(t.session.terminalId, tail)
+      return
+    }
+    if (tail.endedAt < t.turnStartedAt || tail.reply.trim().length === 0) return
+    t.reply = tail.reply
+    t.prompt = tail.prompt
+    t.replyStartedAt = tail.startedAt
   }
 
   /** A turn rested as open has closed: the card takes the rest it was owed. */
@@ -2469,6 +2481,7 @@ export class TurnTracker extends EventEmitter {
       if (t.phase !== 'idle') return
       t.prompt = last.prompt
       t.reply = last.reply
+      t.replyStartedAt = last.startedAt
       t.title = last.title ?? null
       t.phase = this.restOf(terminalId, last)
       return
@@ -3495,6 +3508,7 @@ export class TurnTracker extends EventEmitter {
     const last = this.liveHistory(t.session.terminalId).at(-1)
     t.prompt = last?.prompt ?? null
     t.reply = last?.reply ?? null
+    t.replyStartedAt = last?.startedAt ?? 0
     t.title = last?.title ?? null
     t.phase = this.restOf(t.session.terminalId, last)
     this.push(t)
@@ -3600,6 +3614,7 @@ export class TurnTracker extends EventEmitter {
     // includes tool-call noise (Bash(...) / ⎿ result lines).
     const finalMessage = parseAgentGlance(delta).message
     t.reply = closed !== null && closed.reply.length > 0 ? closed.reply : (finalMessage ?? tailLines(lines, REPLY_TAIL).join('\n').trim())
+    t.replyStartedAt = closed?.startedAt ?? t.turnStartedAt
     t.phase = 'replied'
     const id = t.session.terminalId
     this.stopTurnTimers(t)
@@ -3901,6 +3916,7 @@ export class TurnTracker extends EventEmitter {
       title: t.title,
       turnCount: this.historyCount(terminalId),
       turnStartedAt: inTurn ? t.turnStartedAt : null,
+      ...(t.phase === 'replied' && t.replyStartedAt > 0 ? { replyStartedAt: t.replyStartedAt } : {}),
       turnStartLine: inTurn ? t.turnStartLine : null,
       // ONE combined tmux round-trip for both fields (optional-called; fakes
       // may not implement it). Deliberately NOT gated off during a turn: the

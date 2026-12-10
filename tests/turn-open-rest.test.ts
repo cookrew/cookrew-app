@@ -143,6 +143,19 @@ describe('a mirror attaching to an open turn', () => {
     expect(tracker.phaseOf('a')).toBe('replied')
   })
 
+  it('replaces the restored reply when the transcript catches up after attachment', () => {
+    const older = record({ final: true })
+    const { tracker } = fileBacked([older])
+    attach(tracker)
+    const newer = record({ index: 2, uuid: 'u2', prompt: 'next question', reply: 'new answer', startedAt: 3, endedAt: 4, final: true })
+
+    tracker.replaceHistory('a', [older, newer])
+
+    expect(tracker.list()[0]).toMatchObject({
+      phase: 'replied', prompt: newer.prompt, reply: newer.reply, replyStartedAt: newer.startedAt
+    })
+  })
+
   it('turns replied when the file closes the turn, with the words it closed on', () => {
     const { tracker } = fileBacked([record()])
     attach(tracker)
