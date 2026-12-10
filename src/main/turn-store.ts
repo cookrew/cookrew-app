@@ -43,6 +43,8 @@ import path from 'node:path'
 import { cookrewHome } from './cookrew-home'
 import { mergeAnnotation, type TurnRecord } from '../shared/turn'
 import { AnnotationStore } from './turn-annotations'
+import { readMarks } from './marks'
+import { checkpointIdentity } from '../shared/session-turns'
 
 /**
  * How many terminals' ledgers load() keeps parsed in its LRU (see `hot`).
@@ -126,6 +128,12 @@ export class TurnStore {
   readonly annotationsDir: string
 
   /**
+   * The marks ledger (marks.ts), keyed by a checkpoint's identity, not its index: the durable
+   * home of a read since T4. hydrate takes a read from it when the annotation lost one.
+   */
+  readonly marksDir: string
+
+  /**
    * `annotationsDir` defaults to a SIBLING of the turns directory, never a
    * child of it. The ledger is derived and documented as safe to delete, so
    * anything a transcript cannot regenerate has to live where `rm -rf <turns>`
@@ -135,9 +143,11 @@ export class TurnStore {
     /** Public so the one remaining writer (scrape-history.ts) can be built
      *  over the SAME two directories rather than re-deriving them. */
     readonly dir = path.join(cookrewHome(), 'turns'),
-    annotationsDir = path.resolve(dir, '..', 'checkpoint-annotations')
+    annotationsDir = path.resolve(dir, '..', 'checkpoint-annotations'),
+    marksDir = path.resolve(dir, '..', 'marks')
   ) {
     this.annotationsDir = annotationsDir
+    this.marksDir = marksDir
     this.annotations = new AnnotationStore(annotationsDir)
   }
 
@@ -176,8 +186,32 @@ export class TurnStore {
    */
   private hydrate(terminalId: string, records: TurnRecord[]): TurnRecord[] {
     const byIndex = this.annotations.load(this.safeId(terminalId))
-    if (byIndex.size === 0) return records
-    return records.map((record) => mergeAnnotation(record, byIndex.get(record.index)))
+    const merged = byIndex.size === 0 ? records : records.map((record) => mergeAnnotation(record, byIndex.get(record.index)))
+    return this.withMarkedReads(terminalId, merged)
+  }
+
+  /**
+   * A READ IS NEVER LOST BY A REWRITE (owner 12-10: "我每次mark read你下次重启还出现").
+   * The index-keyed annotations are rebuilt from records on a full save, and a read the
+   * records did not carry at that moment is dropped: on 12-10, 1,737 of the 3,606 reads in
+   * the marks ledger were missing there, and an agent whose LAST reply lost its read came
+   * back unread on every restart. The marks ledger, keyed by the checkpoint's identity, is
+   * appended to on every read and never rebuilt; a record without seenAt takes it from there.
+   */
+  private withMarkedReads(terminalId: string, records: TurnRecord[]): TurnRecord[] {
+    if (!records.some((record) => record.seenAt === undefined)) return records
+    let marks: ReturnType<typeof readMarks>
+    try {
+      marks = readMarks(this.safeId(terminalId), { dir: this.marksDir })
+    } catch {
+      return records
+    }
+    if (marks.size === 0) return records
+    return records.map((record) => {
+      if (record.seenAt !== undefined) return record
+      const seenAt = marks.get(checkpointIdentity({ index: record.index, prompt: record.prompt, uuid: record.uuid }))?.seenAt
+      return seenAt === undefined ? record : { ...record, seenAt }
+    })
   }
 
   /**

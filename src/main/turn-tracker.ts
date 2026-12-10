@@ -1496,7 +1496,14 @@ export class TurnTracker extends EventEmitter {
       this.announce({ ...this.paneActivity(terminalId), agent: true })
       return
     }
-    if (t.phase !== 'replied') return
+    if (t.phase !== 'replied') {
+      // A live turn is never read by a glance. But a FINISHED reply can be unread on the
+      // ledger while the mirror rests on something else (a card asleep: the app reads its
+      // unread from the ledger). Returning here wrote nothing, so the app hid it in memory
+      // and every restart brought it back (owner 12-10). Keep that read.
+      if (t.phase === 'idle' && this.liveHistory(terminalId).at(-1)?.final === true) this.markLastRecordSeen(terminalId)
+      return
+    }
     t.phase = 'idle'
     this.markLastRecordSeen(terminalId)
     this.push(t)
