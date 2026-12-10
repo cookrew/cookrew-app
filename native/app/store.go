@@ -303,6 +303,8 @@ type Store struct {
 	chatForce  bool // exercise the preview under the legacy test harness
 	chatScroll ui.ScrollState
 	chatTail   string
+	// chatShown: the agents whose block stood in the timeline this run; one stays until read.
+	chatShown  map[string]bool
 	chatBounce chatBounce // the feed's elastic edge (agents_chat_bounce.go)
 	// chatSideW and chatSplit: the width of Bench and Shelf, and the agents part of its height, as dragged.
 	chatSideW, chatSplit float32

@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/cookrew/cookrew-app/native/core/source"
 )
 
 func TestChatStationsKeepOneSeatAndOneArtifact(t *testing.T) {
@@ -302,5 +304,24 @@ func TestBenchOpensOnPressAndNeverSaysOffline(t *testing.T) {
 	settle(tt)
 	if s.full != notes.ID {
 		t.Fatalf("a press on the agent did not open it: full %q", s.full)
+	}
+}
+
+// A block that stood in the timeline stays until read, though its agent went back to rest
+// (owner 12-10: 不要把timeline里面的记录消掉，记录只能用户读过之后才能消).
+func TestShownBlockStaysUntilRead(t *testing.T) {
+	past := 3.0
+	a := FleetAgent{ID: "x", Phase: "idle", PhaseSince: &past}
+	s := &Store{chatShown: map[string]bool{"x": true}}
+	s.slips.hist = map[string]*slipHist{"x": {at: "-", records: []source.TurnRecord{{Prompt: "go", Reply: "did it", StartedAt: 2, EndedAt: 3}}}}
+	ws := &FleetWorkspace{Agents: []FleetAgent{a}}
+	got := s.chatStations(ws)
+	if len(got.feed) != 1 || len(got.bench) != 0 {
+		t.Fatalf("an unread block left the timeline: %+v", got)
+	}
+	s.chatReadAt = map[string]chatRead{"x": {3, 3, 4}}
+	got = s.chatStations(ws)
+	if len(got.feed) != 0 || len(got.bench) != 1 {
+		t.Fatalf("a read block stayed: %+v", got)
 	}
 }
