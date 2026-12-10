@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { TurnTracker } from '../src/main/turn-tracker'
+import { AWAIT_FILE_GRACE_MS, TurnTracker } from '../src/main/turn-tracker'
 import { TurnStore } from '../src/main/turn-store'
 import { RECOVERED_PROMPT_LABEL } from '../src/shared/turn'
 import type { PtySession } from '../src/main/pty'
@@ -1008,6 +1008,40 @@ describe('TurnTracker history source (step 4: narrow the scrape)', () => {
     tracker.track(session as unknown as PtySession, true)
     // No setHistorySource call: 'scrape' is the default, and the default is
     // what a harness with no session file stays on.
+
+    await completeTurn(tracker, session)
+    expect(new TurnStore(dir).load('term-1')).toHaveLength(1)
+    tracker.disposeAll()
+  })
+
+  // Owner 12-10 "重启后，agent运行状态，回复都不对了": a fresh Claude agent's hooks ran
+  // before its transcript existed, the scrape saved "✻ Moseying…" as its reply, and every
+  // restart rested the card on that line as DONE. The window is scraped, never saved.
+  it('AWAITING a session file: scraped live, nothing written to the ledger', async () => {
+    vi.useFakeTimers()
+    const dir = path.join(mkdtempSync(path.join(tmpdir(), 'cookrew-awaiting-')), 'turns')
+    const store = new TurnStore(dir)
+    const tracker = new TurnTracker(async () => null, store)
+    const session = new FakeSession()
+    tracker.track(session as unknown as PtySession, true)
+    tracker.setHistorySource('term-1', 'awaiting')
+
+    await completeTurn(tracker, session)
+    expect(tracker.history('term-1')).toHaveLength(1) // the live card still has it
+    expect(existsSync(path.join(dir, 'term-1.jsonl'))).toBe(false)
+    expect(new TurnStore(dir).load('term-1')).toHaveLength(0) // a restart reads nothing stale
+    tracker.disposeAll()
+  })
+
+  it('a file that never comes: past the grace the scrape is saved again', async () => {
+    vi.useFakeTimers()
+    const dir = path.join(mkdtempSync(path.join(tmpdir(), 'cookrew-awaiting-late-')), 'turns')
+    const store = new TurnStore(dir)
+    const tracker = new TurnTracker(async () => null, store)
+    const session = new FakeSession()
+    tracker.track(session as unknown as PtySession, true)
+    tracker.setHistorySource('term-1', 'awaiting')
+    vi.advanceTimersByTime(AWAIT_FILE_GRACE_MS)
 
     await completeTurn(tracker, session)
     expect(new TurnStore(dir).load('term-1')).toHaveLength(1)

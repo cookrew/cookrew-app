@@ -379,10 +379,10 @@
 "terminal.killed": {
 "hatch": false,
 "icon": "close",
-"label": "Killed",
+"label": "Retired",
 "metric": "removed",
 "noun": "agent",
-"verb": "killed"
+"verb": "retired"
 },
 "terminal.launch-failed": {
 "hatch": false,

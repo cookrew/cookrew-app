@@ -871,7 +871,7 @@ Changed on dev and re-opened [~]: device-sources, NewDeviceSheet, DesktopDeviceC
   take a line of their own), DONE in .gs-sheet-foot. The rest of AccountSurface is the sheets it mounts, all [x].
   TerminalOverlay (ref-p2.mjs, an agent in full, each state its own scene): the agent's block of ⋯ (fullmore
   2.34 — Rename, Role/fork/lane…, Translate, Titles: conclusions/precise (useTitleMode, kept with the ⋯
-  switches), Back Esc, Close card & kill session ⌘W); the live look (live 0.09 — xterm's WebGL grid: cells
+  switches), Back Esc, Retire agent ⌘W); the live look (live 0.09 — xterm's WebGL grid: cells
   floor(advance·dpr), rows the page's whole-pixel line, the theme's ground on the cell grid only, the demo
   pty's bytes replayed); a served session's THIS SESSION line (served 1.43) and the head's hairline (full
   1.58 → 1.35); no conversation yet (empty 1.50); the translation strip on the paper (trfail 0.96); the paste

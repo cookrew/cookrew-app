@@ -1,0 +1,495 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"image/png"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/cookrew/cookrew-app/native/core/source"
+	"github.com/egoist/mygo/ui"
+)
+
+func TestChatStationsKeepOneSeatAndOneArtifact(t *testing.T) {
+	shared := FleetAttachment{ID: "walk", Title: "Sign-in walkthrough"}
+	old, recent := 10.0, 20.0
+	ws := &FleetWorkspace{Agents: []FleetAgent{
+		{ID: "idle", Phase: "idle", PhaseSince: &old, Attachments: []FleetAttachment{shared}},
+		{ID: "done", Phase: "replied", PhaseSince: &recent},
+		{ID: "work", Phase: "thinking", PhaseSince: &old, Attachments: []FleetAttachment{shared}},
+		{ID: "wait", Phase: "waiting", Attachments: []FleetAttachment{shared}},
+	}}
+	s := &Store{}
+	got := s.chatStations(ws)
+	if len(got.bench) != 1 || len(got.feed) != 3 || len(got.waiting) != 1 || len(got.hitl) != 2 {
+		t.Fatalf("stations: bench %d feed %d waiting %d hitl %d", len(got.bench), len(got.feed), len(got.waiting), len(got.hitl))
+	}
+	arts := chatArtifacts(ws, got)
+	if arts.total() != 1 || len(arts.byAgent["wait"]) != 1 {
+		t.Fatalf("shared artifact has no unique home: %+v", arts)
+	}
+	s.chatReadAt = map[string]chatRead{"done": {recent, recent, 25}}
+	got = s.chatStations(ws)
+	if len(got.feed) != 2 || got.bench[0].ID != "done" {
+		t.Fatalf("read agent should head the bench: %+v", got)
+	}
+	next := 30.0
+	ws.Agents[1].PhaseSince = &next
+	if !s.chatUnread(ws.Agents[1]) {
+		t.Fatal("a read receipt hid a subsequent reply")
+	}
+	ws.Agents[2].Phase, ws.Agents[3].Phase = "idle", "idle"
+	arts = chatArtifacts(ws, s.chatStations(ws))
+	if len(arts.shelf) != 1 || arts.total() != 1 {
+		t.Fatalf("artifact did not fall back to the shelf: %+v", arts)
+	}
+}
+
+func TestChatPreviewAcrossWidths(t *testing.T) {
+	s, tt, cancel := slipsStore(t)
+	defer cancel()
+	s.chatForce = true
+	s.shell.chatTour = "done" // the tour has its own test
+	for i := range s.Workspace.Nodes {
+		if s.Workspace.Nodes[i].Kind == "browser" || s.Workspace.Nodes[i].Kind == "note" {
+			s.Workspace.Nodes[i].Pinned = true
+			break
+		}
+	}
+	settle(tt)
+	if !tt.HasText("BENCH · 4 AGENTS") || !tt.HasText("SHELF · 4 ARTIFACTS") || !tt.HasText("3 ACTIVE") {
+		t.Fatalf("desktop stations missing: %q", tt.Texts())
+	}
+	// The dock's HITL box is the page's needs-you (owner 12-10: 不用额外加): its faces are the
+	// agents of this room that wait on the owner or hold an unread reply.
+	var docked []string
+	for _, f := range s.p6AgentFaces() {
+		if f.remote == nil && !f.isAway {
+			docked = append(docked, f.a.Name)
+		}
+	}
+	if len(docked) == 0 {
+		t.Fatalf("the dock's HITL box is empty: %q", tt.Texts())
+	}
+	// A press on the bench opens an agent in full (TestBenchOpensOnPressAndNeverSaysOffline): pick it as the box does.
+	s.chatPick(chatAgentNamed(t, s, "Planner"), true)
+	settle(tt)
+	if !tt.HasText("Allow this edit to CHANGELOG.md?") {
+		t.Fatalf("HITL question not selected: %q", tt.Texts())
+	}
+	save := func(name string) {
+		t.Helper()
+		dir := os.Getenv("CHAT_SHOT")
+		if dir == "" {
+			return
+		}
+		f, err := os.Create(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		if err := png.Encode(f, tt.Image()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The pinned artifacts stay on the chat page (owner 12-10: the preview had lost them), and the
+	// feed head's button folds and opens them.
+	if len(s.railCards()) == 0 {
+		t.Fatal("the fixture pins nothing")
+	}
+	if !tt.HasText("PINNED ARTIFACTS") {
+		t.Fatalf("no pinned panel on the chat page: %q", tt.Texts())
+	}
+	if tt.HasText("Pinned Artifacts »") || tt.HasText("Tour") {
+		t.Fatal("the feed head still carries the panel's and the tour's pills")
+	}
+	must(t, tt.Click("Fold the pinned rail"))
+	settle(tt)
+	if tt.HasText("PINNED ARTIFACTS") {
+		t.Fatalf("the head did not fold the panel: %q", tt.Texts())
+	}
+	must(t, tt.Click("Open the pinned artifacts"))
+	settle(tt)
+	if !tt.HasText("PINNED ARTIFACTS") {
+		t.Fatalf("the « PINNED tab did not open the panel again: %q", tt.Texts())
+	}
+	save("desktop.png")
+	tt.SetSize(390, 800)
+	atRest(t, s, tt)
+	if !tt.HasText("BENCH · 1") {
+		t.Fatalf("phone stations missing: %q", tt.Texts())
+	}
+	save("phone.png")
+}
+
+// Bench & Shelf: its line and its edge drag the agents' share and the width, kept in bounds.
+func TestChatSideResizes(t *testing.T) {
+	s := &Store{}
+	if s.chatSideWidth(1000) != chatSideDefaultW || s.chatSideSplit() != 0.5 {
+		t.Fatal("defaults")
+	}
+	s.chatSideW = 900
+	if got := s.chatSideWidth(1000); got != 500 {
+		t.Fatalf("width not kept to half the page: %v", got)
+	}
+	s.chatSideW = 10
+	if got := s.chatSideWidth(1000); got != chatSideMinW {
+		t.Fatalf("width under its floor: %v", got)
+	}
+}
+
+// The new page's tour: it starts by itself the first time, rings each station in turn, and once
+// done (or skipped) it is kept seen in the shell's prefs and does not come back by itself.
+func TestChatTourRunsOnceAndIsKept(t *testing.T) {
+	s, tt, cancel := slipsStore(t)
+	defer cancel()
+	s.chatForce = true
+	prefs := filepath.Join(t.TempDir(), "prefs.json")
+	s.shell.prefs = prefs
+	settle(tt)
+	settle(tt)
+	if !s.chatTour.on || !tt.HasText("Bench & Shelf") || !tt.HasText("NEW AGENTS PAGE · 1 OF 5") {
+		t.Fatalf("the tour did not start: %q", tt.Texts())
+	}
+	if dir := os.Getenv("CHAT_SHOT"); dir != "" {
+		f, err := os.Create(filepath.Join(dir, "tour.png"))
+		if err == nil {
+			png.Encode(f, tt.Image())
+			f.Close()
+		}
+	}
+	for _, want := range []string{"The conversation", "Needs you", "Pinned artifacts", "The box"} {
+		must(t, tt.Click("Next"))
+		settle(tt)
+		if !tt.HasText(want) {
+			t.Fatalf("step %q not shown: %q", want, tt.Texts())
+		}
+	}
+	must(t, tt.Click("Done"))
+	settle(tt)
+	if s.chatTour.on || s.shell.chatTour != "done" {
+		t.Fatal("the tour did not end")
+	}
+	raw, err := os.ReadFile(prefs)
+	if err != nil || !strings.Contains(string(raw), `"cookrew.agents-chat-tour":"done"`) {
+		t.Fatalf("the tour's end was not kept: %s %v", raw, err)
+	}
+	settle(tt)
+	if s.chatTour.on {
+		t.Fatal("the tour came back by itself")
+	}
+	s.chatTourStart()
+	settle(tt)
+	if !s.chatTour.on {
+		t.Fatal("the tour does not run again")
+	}
+}
+
+// A block shows every prompt of its round, the appended ones too (owner 12-10).
+func TestChatBlockShowsAppendedPrompts(t *testing.T) {
+	s, tt, cancel := slipsStore(t)
+	defer cancel()
+	s.chatForce, s.shell.chatTour = true, "done"
+	var id string
+	for _, a := range s.openWorkspace().Agents {
+		if a.Name == "Reviewer" {
+			id = a.ID
+		}
+	}
+	s.slipHeardActivity(Activity{TerminalID: id, Phase: "thinking", Prompt: ptr("first ask of the round")})
+	s.slipHeardActivity(Activity{TerminalID: id, Phase: "thinking", Prompt: ptr("and one appended while it works")})
+	settle(tt)
+	if !tt.HasText("first ask of the round") || !tt.HasText("and one appended while it works") {
+		t.Fatalf("appended prompts not shown: %q", tt.Texts())
+	}
+}
+
+// A message never leaves the feed on its own (owner 12-10): a working or waiting agent keeps its
+// message, an unread reply keeps its, and only Mark read burns it.
+func TestChatMessagesStayUntilRead(t *testing.T) {
+	waiting, working, replied := 1.0, 2.0, 3.0
+	ws := &FleetWorkspace{Agents: []FleetAgent{
+		{ID: "w", Phase: "waiting", PhaseSince: &waiting},
+		{ID: "t", Phase: "thinking", PhaseSince: &working},
+		{ID: "r", Phase: "replied", PhaseSince: &replied},
+	}}
+	s := &Store{}
+	got := s.chatStations(ws)
+	ids := map[string]bool{}
+	for _, a := range got.feed {
+		ids[a.ID] = true
+	}
+	for _, id := range []string{"w", "t", "r"} {
+		if !ids[id] {
+			t.Fatalf("a message left the feed on its own: %s of %v", id, got.feed)
+		}
+	}
+	if len(got.hitl) != 2 {
+		t.Fatalf("the box should hold the waiting and the unread: %v", got.hitl)
+	}
+	s.chatReadAt = map[string]chatRead{"r": {replied, replied, 5}}
+	got = s.chatStations(ws)
+	for _, a := range got.feed {
+		if a.ID == "r" {
+			t.Fatal("a read reply is still in the feed")
+		}
+	}
+}
+
+// A monitoring agent (or one parked on its subagents) is still working: it stays in the timeline,
+// waiting on another task or another person (owner 12-10).
+func TestMonitoringStaysInTheChat(t *testing.T) {
+	s := &Store{}
+	s.deep.watch.mons = map[string][]MonitorInfo{"m": {{Kind: "shell"}}}
+	a := FleetAgent{ID: "m", Phase: "idle"}
+	if !s.chatWatching(a) || s.chatWatching(FleetAgent{ID: "x", Phase: "idle"}) {
+		t.Fatal("a monitoring agent is not told from a resting one")
+	}
+	s.deep.watch.subs = map[string][]SubagentInfo{"m": {{State: "running"}}}
+	if w, tone := s.chatWatchWords(a); w != "waiting for 1 subagent" || tone != "delegating" {
+		t.Fatalf("the delegating word: %q %q", w, tone)
+	}
+	s.deep.watch.subs = nil
+	if w, _ := s.chatWatchWords(a); w != "monitoring · 1" {
+		t.Fatalf("the monitoring word: %q", w)
+	}
+	ws := &FleetWorkspace{Agents: []FleetAgent{a, {ID: "x", Phase: "idle"}}}
+	got := s.chatStations(ws)
+	if len(got.feed) != 1 || got.feed[0].ID != "m" {
+		t.Fatalf("the monitoring agent left the timeline: %+v", got)
+	}
+}
+
+// A face given a phase is inked first: thinking and replied have no avatar art, and would draw the
+// shell's terminal mark (owner 12-10: 图标不对).
+func TestChatFaceInkStatus(t *testing.T) {
+	if inkStatusOf("thinking") != "working" || inkStatusOf("replied") != "done" || inkStatusOf("waiting") != "waiting" || inkStatusOf("idle") != "idle" {
+		t.Fatal("a phase is not inked")
+	}
+}
+
+// chatAgentNamed is the open workspace's agent of that name.
+func chatAgentNamed(t *testing.T, s *Store, name string) FleetAgent {
+	t.Helper()
+	for _, a := range s.openWorkspace().Agents {
+		if a.Name == name {
+			return a
+		}
+	}
+	t.Fatalf("no agent %s", name)
+	return FleetAgent{}
+}
+
+// The bench never marks an agent offline, and a press anywhere on an agent opens it in full:
+// there is no separate open button (owner 12-10).
+func TestBenchOpensOnPressAndNeverSaysOffline(t *testing.T) {
+	s, tt, cancel := slipsStore(t)
+	defer cancel()
+	s.chatForce, s.shell.chatTour = true, "done"
+	notes := chatAgentNamed(t, s, "Notes")
+	setPhase(t, s, notes.ID, "offline")
+	settle(tt)
+	for _, text := range tt.Texts() {
+		if strings.Contains(strings.ToLower(text), "offline") {
+			t.Fatalf("the bench says offline: %q", tt.Texts())
+		}
+	}
+	if dir := os.Getenv("CHAT_SHOT"); dir != "" {
+		if f, err := os.Create(filepath.Join(dir, "bench.png")); err == nil {
+			png.Encode(f, tt.Image())
+			f.Close()
+		}
+	}
+	if hasLabel(tt, "Open Notes in full") {
+		t.Fatal("the bench still has an open button")
+	}
+	must(t, tt.Click("Open Notes, resting"))
+	settle(tt)
+	if s.full != notes.ID {
+		t.Fatalf("a press on the agent did not open it: full %q", s.full)
+	}
+}
+
+// The bench says what the timeline says: an unread reply in the ledger never covers a turn that is
+// running, waiting or failed, and a read reply is burnt, so its agent rests though its phase says replied.
+func TestBenchStatusMatchesTheTurn(t *testing.T) {
+	at := 3.0
+	s := &Store{chatShown: map[string]bool{}}
+	s.slips.hist = map[string]*slipHist{}
+	unreadReply := []source.TurnRecord{{Prompt: "go", Reply: "did it", StartedAt: 2, EndedAt: 3}}
+	for _, tc := range []struct {
+		name, phase string
+		unread      bool
+		want        string
+	}{
+		{"working with an unread last reply", "thinking", true, "working"},
+		{"waiting with an unread last reply", "waiting", true, "waiting"},
+		{"resting with an unread last reply", "idle", true, "done"},
+		{"resting, all read", "idle", false, "idle"},
+		{"replied, unread", "replied", false, "done"},
+		{"offline", "offline", false, "idle"},
+	} {
+		a := FleetAgent{ID: tc.name, Phase: tc.phase, PhaseSince: &at}
+		if tc.unread {
+			s.chatShown[a.ID] = true
+			s.slips.hist[a.ID] = &slipHist{at: "-", records: unreadReply}
+		}
+		if got := s.benchStatus(a); got != tc.want {
+			t.Errorf("%s: bench says %q, want %q", tc.name, got, tc.want)
+		}
+	}
+	read := FleetAgent{ID: "read", Phase: "replied", PhaseSince: &at}
+	s.chatReadAt = map[string]chatRead{"read": {s.slipSince(read), at, 4}}
+	if got := s.benchStatus(read); got != "idle" {
+		t.Errorf("a read reply still says %q on the bench, want idle", got)
+	}
+}
+
+// A block that stood in the timeline stays until read, though its agent went back to rest
+// (owner 12-10: 不要把timeline里面的记录消掉，记录只能用户读过之后才能消).
+func TestShownBlockStaysUntilRead(t *testing.T) {
+	past := 3.0
+	a := FleetAgent{ID: "x", Phase: "idle", PhaseSince: &past}
+	s := &Store{chatShown: map[string]bool{"x": true}}
+	s.slips.hist = map[string]*slipHist{"x": {at: "-", records: []source.TurnRecord{{Prompt: "go", Reply: "did it", StartedAt: 2, EndedAt: 3}}}}
+	ws := &FleetWorkspace{Agents: []FleetAgent{a}}
+	got := s.chatStations(ws)
+	if len(got.feed) != 1 || len(got.bench) != 0 {
+		t.Fatalf("an unread block left the timeline: %+v", got)
+	}
+	s.chatReadAt = map[string]chatRead{"x": {3, 3, 4}}
+	got = s.chatStations(ws)
+	if len(got.feed) != 0 || len(got.bench) != 1 {
+		t.Fatalf("a read block stayed: %+v", got)
+	}
+}
+
+// Use the actual dock hit target rather than the timeline's separate click handler:
+// the dock used to send TurnSeen after the navigation hook returned.
+func TestChatHITLAvatarOnlyNavigates(t *testing.T) {
+	s, deep, pump, cancel := deepStore(t)
+	defer cancel()
+	pump("the activities", func() bool { return len(s.Activity) > 0 })
+	s.chatForce, s.shell.chatTour = true, "done"
+	reads := make(chan string, 4)
+	s.src = &chatReadSource{deepSource: deep, reads: reads}
+	tt := ui.NewTester(s.View, 1180, 760)
+	atRest(t, s, tt)
+	a := chatAgentNamed(t, s, "Checker")
+	must(t, tt.Click("Checker, replied"))
+	settle(tt)
+	if s.m17.bar != nil || s.slips.flash != a.ID || !s.chatUnread(a) || !tt.HasText("Mark read") {
+		t.Fatalf("the avatar did not leave the message available: %q", tt.Texts())
+	}
+	s.chatFull(a)
+	s.m17FullSeen()
+	s.openFull("")
+	settle(tt)
+	must(t, tt.Click("Mark read"))
+	pump("Mark read", func() bool { return !s.chatUnread(a) })
+	settle(tt)
+	if tt.HasText("Mark read") {
+		t.Fatal("the acknowledged reply is still in the timeline")
+	}
+	select {
+	case got := <-reads:
+		if got != a.ID {
+			t.Fatalf("read %s instead of %s", got, a.ID)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("Mark read did not reach the source")
+	}
+	select {
+	case got := <-reads:
+		t.Fatalf("unexpected second read for %s", got)
+	case <-time.After(30 * time.Millisecond):
+	}
+}
+
+type chatReadSource struct {
+	*deepSource
+	reads chan string
+}
+
+func (r *chatReadSource) TurnSeen(_ context.Context, id string) error {
+	r.reads <- id
+	return nil
+}
+
+func (*chatReadSource) HitlCutoff(context.Context) (float64, error)           { return 0, nil }
+func (*chatReadSource) HitlMarks(context.Context, []map[string]any) error     { return nil }
+func (*chatReadSource) ReadHitlBook(context.Context) (json.RawMessage, error) { return nil, nil }
+
+// An interrupted turn's prompt is not carried into the next one (owner 12-10: 打断以后，再继续说话，
+// 显示之前的提示词): the round starts at the live turn, not at the last answered one.
+func TestInterruptedPromptLeavesTheRound(t *testing.T) {
+	s := &Store{}
+	start := 5000.0
+	s.Activity = map[string]Activity{"x": {TerminalID: "x", Phase: "thinking", TurnStartedAt: &start}}
+	a := FleetAgent{ID: "x", Phase: "thinking"}
+	s.slips.hist = map[string]*slipHist{"x": {at: "-", records: []source.TurnRecord{
+		{Prompt: "an answered ask", Reply: "done", StartedAt: 1000, EndedAt: 1500},
+		{Prompt: "interrupted ask", StartedAt: 3000, EndedAt: 4000},
+		{Prompt: "the new ask", StartedAt: 5200},
+	}}}
+	got, _ := s.slipRound(a, "working", TurnView{})
+	if len(got) != 1 || got[0].text != "the new ask" {
+		t.Fatalf("the interrupted prompt came along: %+v", got)
+	}
+}
+
+// A portrait phone keeps one column: the feed full width, the bench and the shelf as stations
+// behind 44-high tabs (owner 12-10: 当前desktop视图适配一下手机竖屏版本).
+func TestChatPhoneStations(t *testing.T) {
+	s, tt, cancel := slipsStore(t)
+	defer cancel()
+	s.chatForce, s.shell.chatTour = true, "done"
+	s.p6.faceAt = func() float64 { return 0 }
+	tt.SetSize(390, 844)
+	atRest(t, s, tt)
+	bench := len(s.chatStations(s.openWorkspace()).bench)
+	benchLabel := fmt.Sprintf("Bench · %d", bench)
+	shelfLabel := fmt.Sprintf("Shelf · %d", chatArtifacts(s.openWorkspace(), s.chatStations(s.openWorkspace())).total())
+	if !tt.HasText(benchLabel) || !tt.HasText(shelfLabel) {
+		t.Fatalf("no station tabs: %q", tt.Texts())
+	}
+	saveShot := func(name string) {
+		dir := os.Getenv("PHONE_SHOT")
+		if dir == "" {
+			return
+		}
+		f, err := os.Create(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		if err := png.Encode(f, tt.Image()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	saveShot("bench-phone-chat.png")
+	must(t, tt.Click(benchLabel))
+	settle(tt)
+	if !tt.HasText("BENCH · 4 AGENTS") && !tt.HasText("Planner") {
+		t.Fatalf("the bench station is empty: %q", tt.Texts())
+	}
+	saveShot("bench-phone-bench.png")
+	must(t, tt.Click(shelfLabel))
+	settle(tt)
+	if !tt.HasText("release-checklist") {
+		t.Fatalf("the shelf station is empty: %q", tt.Texts())
+	}
+	saveShot("bench-phone-shelf.png")
+	if err := tt.Click("Chat · " + fmt.Sprint(len(s.chatStations(s.openWorkspace()).feed))); err != nil {
+		t.Fatalf("no way back to the chat: %v", err)
+	}
+	settle(tt)
+	if !tt.HasText("3 ACTIVE") {
+		t.Fatalf("the chat did not come back: %q", tt.Texts())
+	}
+}

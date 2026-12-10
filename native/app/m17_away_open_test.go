@@ -159,3 +159,29 @@ func TestM17AwayArtifactOpenGoesToItsWorkspace(t *testing.T) {
 		t.Fatalf("no switch to %s: %q", awayWS, calls)
 	}
 }
+
+func TestChatAwayAvatarNeedsOpenWorkspaceConfirmation(t *testing.T) {
+	s, tt, fake, pump, cancel := runAway(t)
+	defer cancel()
+	s.chatForce, s.shell.chatTour = true, "done"
+	settle(tt)
+	pressFace(tt, s.m17.face["ds-editor"])
+	settle(tt)
+	if s.openWorkspace().ID == awayWS || s.full != "" || !tt.HasText("Open workspace") {
+		t.Fatalf("outside agent must show the workspace confirmation without navigating: %q", tt.Texts())
+	}
+	if tt.HasText("Open in Docs Site") || tt.HasText("Later") {
+		t.Fatal("the workspace confirmation exposes the old card actions")
+	}
+	must(t, tt.Click("Open workspace"))
+	pump()
+	settle(tt)
+	if s.openWorkspace().ID != awayWS || s.full != "" || s.m17.bar != nil || s.slips.flash != "ds-editor" {
+		t.Fatalf("did not navigate to the reply in the destination: %q", tt.Texts())
+	}
+	for _, call := range fake.seen() {
+		if call == "seen ds-editor" {
+			t.Fatal("navigation marked the other workspace's reply read")
+		}
+	}
+}

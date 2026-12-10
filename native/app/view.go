@@ -262,7 +262,14 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 			default:
 				steadyGap(c)
 			}
-			s.railDesignOverlay(c, k, w, h)
+			if s.agentsChatOn() {
+				// Over the chat page it ends where the page does, above the composer (owner 12-10:
+				// the pinned artifacts were gone from the preview); the feed leaves it its width.
+				s.railDesignOverlay(c, k, w, h-float64(chatFoot(w)))
+				s.chatTourView(c, k, w, h)
+			} else {
+				s.railDesignOverlay(c, k, w, h)
+			}
 			s.railShown = 0
 			s.roleRailShown = lw
 		case s.stop == StopArtifacts:

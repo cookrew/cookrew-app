@@ -40,9 +40,9 @@ const browser = (over: Partial<BrowserNodeData> = {}): BrowserNodeData => ({
 describe('closePrompt — a confirm that says what is lost, not just "are you sure"', () => {
   it('names the agent and that its session ends', () => {
     const p = closePrompt(terminal())
-    expect(p.title).toBe('Close this agent?')
+    expect(p.title).toBe('Retire this agent?')
     expect(p.subject).toBe('Fresco · Claude Code')
-    expect(p.confirmLabel).toBe('Close agent')
+    expect(p.confirmLabel).toBe('Retire agent')
   })
 
   it('tells the truth about recovery — an agent can come back', () => {
@@ -159,7 +159,7 @@ describe('closing a placed orch card is a spending decision', () => {
 
   it('an ordinary agent card is untouched by any of this', () => {
     const prompt = closePrompt(terminal())
-    expect(prompt.title).toBe('Close this agent?')
+    expect(prompt.title).toBe('Retire this agent?')
     expect(prompt.consequence).toContain('recover')
   })
 })

@@ -1,0 +1,226 @@
+package app
+
+import (
+	"fmt"
+	"sort"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// The desk's left panel, Bench & Shelf (owner 12-10): every agent of the room in
+// its top part and every artifact in its bottom part, half and half until the
+// owner drags the line between them; the panel's right edge drags its width.
+
+const (
+	chatSideDefaultW = 260
+	chatSideMinW     = 180
+	chatSplitMin     = 0.15
+)
+
+// chatSideWidth is the panel's width on a page this wide: the owner's, kept to half the page.
+func (s *Store) chatSideWidth(page float32) float32 {
+	w := s.chatSideW
+	if w == 0 {
+		w = chatSideDefaultW
+	}
+	return max(chatSideMinW, min(w, page*0.5))
+}
+
+// chatSideSplit is the agents' share of the panel's height, 0.5 until dragged.
+func (s *Store) chatSideSplit() float32 {
+	if s.chatSplit == 0 {
+		return 0.5
+	}
+	return s.chatSplit
+}
+
+// chatShelfItem is an artifact of the room with the agent it is wired to ("" none).
+type chatShelfItem struct {
+	t      FleetAttachment
+	owner  string
+	pinned bool
+}
+
+// chatShelf is every artifact of the room once: the agents' (newest agent first, newest
+// wire first within each) and the loose ones.
+func chatShelf(ws *FleetWorkspace, lanes chatStations) []chatShelfItem {
+	var out []chatShelfItem
+	seen := map[string]bool{}
+	add := func(at []FleetAttachment, owner string) {
+		for i := len(at) - 1; i >= 0; i-- {
+			if t := at[i]; t.ID != "" && !seen[t.ID] {
+				seen[t.ID] = true
+				out = append(out, chatShelfItem{t: t, owner: owner})
+			}
+		}
+	}
+	for _, group := range [][]FleetAgent{lanes.waiting, lanes.feed} {
+		for i := len(group) - 1; i >= 0; i-- {
+			add(group[i].Attachments, group[i].ID)
+		}
+	}
+	for _, a := range lanes.bench {
+		add(a.Attachments, a.ID)
+	}
+	add(ws.Loose, "")
+	return out
+}
+
+// shelfOrdered is the Shelf's order (owner 12-10): the pinned artifacts on top, in the
+// pinned panel's order, then the rest by their last change (at, 0 unknown), newest first.
+// One with no known change keeps its place after those that have one.
+func shelfOrdered(items []chatShelfItem, pinned []string, at func(id string) float64) []chatShelfItem {
+	rank := make(map[string]int, len(pinned))
+	for i, id := range pinned {
+		rank[id] = i
+	}
+	out := make([]chatShelfItem, len(items))
+	when := make(map[string]float64, len(items))
+	for i, it := range items {
+		_, it.pinned = rank[it.t.ID]
+		out[i] = it
+		when[it.t.ID] = at(it.t.ID)
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		if a.pinned != b.pinned {
+			return a.pinned
+		}
+		if a.pinned {
+			return rank[a.t.ID] < rank[b.t.ID]
+		}
+		return when[a.t.ID] > when[b.t.ID]
+	})
+	return out
+}
+
+// shelfOf is the room's Shelf as drawn: pinned first, then newest change first (shelfOrdered).
+func (s *Store) shelfOf(ws *FleetWorkspace, lanes chatStations) []chatShelfItem {
+	pinned := cardIDs(railOrdered(s.pinnedCards(), s.railPrefOf(s.railWorkspace()).Order))
+	changed := s.m17art().entries
+	return shelfOrdered(chatShelf(ws, lanes), pinned, func(id string) float64 { return changed[id].At })
+}
+
+// chatSide draws Bench & Shelf, width w and height h, with its two drag lines.
+func (s *Store) chatSide(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatStations, w, h float32) {
+	shelf := s.shelfOf(ws, lanes)
+	// Every agent once: one waiting also stands in the timeline, and must not be listed twice.
+	var all []FleetAgent
+	seen := map[string]bool{}
+	for _, group := range [][]FleetAgent{lanes.waiting, lanes.feed, lanes.bench} {
+		for _, a := range group {
+			if !seen[a.ID] {
+				seen[a.ID] = true
+				all = append(all, a)
+			}
+		}
+	}
+	const line = 7
+	top := max(60, min(h-line-60, (h-line)*s.chatSideSplit()))
+	side := ui.Box(c.Key("chat-side")).Size(w, h).Background(k.Paper)
+	s.chatTourMark("side", side)
+	side.Children(func() {
+		ui.Column(c).Size(w, h).Children(func() {
+			ui.Scroll(c.Key("chat-side-agents")).Width(w).Height(top).Children(func() {
+				ui.Column(c).Width(w).Padding(10, 10, 8, 11).Gap(6).Children(func() {
+					chatCaption(c, k, fmt.Sprintf("BENCH · %d AGENTS", len(all)), k.Muted)
+					for _, a := range all {
+						s.chatSideAgent(c, k, a)
+					}
+				})
+			})
+			// The line between the two: dragged, it moves their share of the height.
+			split := ui.Box(c.Key("chat-side-split")).Width(w).Height(line).Cursor(ui.CursorResizeNS).
+				Label("Resize bench and shelf").Children(func() {
+				ui.Box(c).Absolute().Left(10).Right(10).Top(3).Height(1).Background(k.Hair2)
+			})
+			if _, dy, ok := split.Dragged(); ok && dy != 0 {
+				s.chatSplit = max(chatSplitMin, min(1-chatSplitMin, (top+dy)/(h-line)))
+			}
+			if _, _, ended := split.DragEnded(); ended {
+				s.saveShellPrefs() // kept for the next start, once the drag ends
+			}
+			ui.Scroll(c.Key("chat-side-shelf")).Width(w).Grow(1).MinHeight(0).Children(func() {
+				ui.Column(c).Width(w).Padding(6, 10, 10, 11).Gap(5).Children(func() {
+					chatCaption(c, k, fmt.Sprintf("SHELF · %d ARTIFACTS", len(shelf)), k.Muted)
+					for _, it := range shelf {
+						s.chatSideArtifact(c, k, ws, it, w-21)
+					}
+				})
+			})
+		})
+		// The right edge: dragged, it moves the panel's width.
+		edge := ui.Box(c.Key("chat-side-edge")).Absolute().Right(-3).Top(0).Width(6).Height(h).Cursor(ui.CursorResizeEW).
+			Label("Resize bench and shelf width").Children(func() {
+			ui.Box(c).Absolute().Left(3).Top(0).Width(1).Height(h).Background(k.Hair2)
+		})
+		if dx, _, ok := edge.Dragged(); ok && dx != 0 {
+			s.chatSideW = max(chatSideMinW, w+dx)
+		}
+		if _, _, ended := edge.DragEnded(); ended {
+			s.saveShellPrefs()
+		}
+	})
+}
+
+// benchPhase is a phase or status as the bench shows it: the bench never marks an agent
+// offline (owner 12-10), one that is reads as resting.
+func benchPhase(p string) string {
+	if p == "offline" {
+		return "idle"
+	}
+	return p
+}
+
+// benchStatus is an agent's state on the bench, desk and phone alike. A turn's own state
+// (working, needs you, failed) stands as the timeline says it; an unread reply was never meant to
+// cover it. At rest, done means a reply the owner has not read: once read it is burnt and the agent
+// rests, even while its phase still says replied. A watcher at rest keeps its watch words.
+func (s *Store) benchStatus(a FleetAgent) string {
+	status := benchPhase(s.statusOf(a))
+	if status != "done" && status != "idle" {
+		return status
+	}
+	if s.chatUnread(a) && !s.chatWatching(a) {
+		return "done"
+	}
+	return "idle"
+}
+
+// chatSideAgent is one agent of the room: face, name, what it is doing; a press anywhere on
+// it opens it in full (owner 12-10: no separate open button).
+func (s *Store) chatSideAgent(c *ui.Context, k Ink, a FleetAgent) {
+	status := s.benchStatus(a)
+	word, tone := s.shownWord(a.ID, status, StatusWord(status))
+	col, _ := stateColor(k, status)
+	col = toneColor(k, tone, col)
+	open := func() { s.chatFull(a) }
+	ui.Row(c.Key("chat-side-" + a.ID)).FillWidth().MinHeight(40).AlignItems(ui.Center).Gap(7).
+		Label("Open " + a.Name + ", " + word).OnClick(open).Children(func() {
+		s.chatFace(c, k, a, status, 26, open)
+		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Children(func() {
+			ui.Text(c, a.Name).Font(k.face()).FontSize(13).TextColor(k.Ink).SingleLine()
+			ui.Text(c, word).Font(Mono).FontSize(9.5).TextColor(col).SingleLine()
+		})
+		if n := len(a.Attachments); n > 0 {
+			ui.Text(c, fmt.Sprintf("📎%d", n)).Font(Mono).FontSize(10).TextColor(k.Muted).NoWrap().Shrink(0)
+		}
+	})
+}
+
+// chatSideArtifact is one artifact: its coin, its title, who it is wired to; a press opens it.
+func (s *Store) chatSideArtifact(c *ui.Context, k Ink, ws *FleetWorkspace, it chatShelfItem, w float32) {
+	id := it.t.ID
+	ui.Row(c.Key("chat-shelf-" + id)).Width(w).MinHeight(40).AlignItems(ui.Center).Gap(7).Label("Open artifact: " + it.t.Title).
+		OnClick(func() { s.openItem(id) }).Children(func() {
+		s.coin(c, k, it.t, 18)
+		ui.Text(c, it.t.Title).Font(k.face()).FontSize(12.5).TextColor(k.Ink).SingleLine().Shrink(1).MinWidth(0)
+		if it.pinned {
+			pinGlyph(c, k, k.Seal, 12, true).Shrink(0)
+		}
+		if a := agentIn(ws, it.owner); a != nil {
+			ui.Spacer(c)
+			ui.Text(c, a.Name).Font(Mono).FontSize(9.5).TextColor(k.Muted).SingleLine().MaxWidth(w * 0.4).Shrink(0)
+		}
+	})
+}

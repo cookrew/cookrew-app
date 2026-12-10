@@ -758,6 +758,28 @@ const ENTRY_RE = /^\s*[⏺●○]\s+(.*)$/
  */
 const CODEX_REPLY_RE = /^•\s+(.*)$/
 const TOOL_RE = /^([A-Z][\w-]*)\((.*)$/
+/**
+ * A RUNNING tool's header with its dot blinked off. Claude Code blinks the ⏺
+ * of the call in flight, so half the reads see "  Bash(…)" where the dot sat
+ * (owner 12-10: the tool line came and went, the row jumping). Column 2 only,
+ * and only with its ⎿ result under it (see blinkedToolAt), so a reply's
+ * indented line that happens to start "Foo(" is never taken for a call.
+ */
+const BLINKED_TOOL_RE = /^ {2}([A-Z][\w-]*\(.*)$/
+/** A tool header's wrapped continuation: deeper than the header's column. */
+const TOOL_WRAP_RE = /^ {3,}\S/
+const RESULT_RE = /^\s*⎿/
+
+/** The call a dotless header at i opens: its ⎿ follows, past wrapped lines only. */
+function blinkedToolAt(lines: readonly string[], i: number): string | null {
+  const m = BLINKED_TOOL_RE.exec(lines[i])
+  if (!m) return null
+  for (let j = i + 1; j < lines.length && j <= i + 8; j += 1) {
+    if (RESULT_RE.test(lines[j])) return m[1]
+    if (!TOOL_WRAP_RE.test(lines[j])) return null
+  }
+  return null
+}
 const MARKER_RE = /^\s*([⏺●○⎿✻✽✳✢✶✦✺✹✸✷>›│┃╭╰]|[·∗*+]\s)/
 
 /** The first row of Claude's agents list: the session itself, marked or not. */
@@ -816,8 +838,8 @@ export function parseAgentGlance(text: string): AgentGlance {
   let message: string | null = null
   for (let i = lines.length - 1; i >= 0; i -= 1) {
     const entry = ENTRY_RE.exec(lines[i]) ?? CODEX_REPLY_RE.exec(lines[i])
-    if (!entry) continue
-    const body = entry[1].trim()
+    const body = entry ? entry[1].trim() : blinkedToolAt(lines, i)
+    if (body === null) continue
     if (TOOL_RE.test(body)) {
       if (tools.length < 3) tools.unshift(body.length > 120 ? `${body.slice(0, 119)}…` : body)
       continue

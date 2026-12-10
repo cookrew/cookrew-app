@@ -1,0 +1,534 @@
+package app
+
+import (
+	"context"
+	"fmt"
+	"math"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/cookrew/cookrew-app/native/core/source"
+	"github.com/egoist/mygo/ui"
+)
+
+// Enabled on the native preview branch only. The legacy layout stays intact for
+// accounts on the stable release and for the renderer parity fixtures.
+const agentsChatPreview = true
+
+func (s *Store) agentsChatEnabled() bool {
+	return agentsChatPreview && (crewSlipsOn || s.chatForce)
+}
+
+func (s *Store) agentsChatOn() bool {
+	return s.agentsChatEnabled() && s.stop == StopAgents && s.full == "" && s.item == "" && s.openWorkspace() != nil
+}
+
+type chatStations struct {
+	bench, feed, waiting []FleetAgent
+	// hitl is the box's faces: the waiting and the unread replies, oldest first.
+	hitl []FleetAgent
+}
+
+// One roster, one station per ID. A question takes precedence over output;
+// even an offline agent with an unread answer is still in the feed.
+func (s *Store) chatStations(ws *FleetWorkspace) chatStations {
+	live, rest := s.slipSplit(ws)
+	var out chatStations
+	seen := map[string]bool{}
+	put := func(a FleetAgent, lane *[]FleetAgent) {
+		if a.ID != "" && !seen[a.ID] {
+			seen[a.ID] = true
+			*lane = append(*lane, a)
+		}
+	}
+	for _, a := range live {
+		switch {
+		case a.Phase == "waiting":
+			// Its message stays in the timeline while it waits, and it also waits in the HITL box
+			// (owner 12-10: the finished and the waiting drop into the box).
+			put(a, &out.feed)
+			if !slices.ContainsFunc(out.waiting, func(x FleetAgent) bool { return x.ID == a.ID }) {
+				out.waiting = append(out.waiting, a)
+			}
+		case s.chatUnread(a) || a.Phase == "thinking" || s.statusOf(a) == "failed" || s.chatWatching(a):
+			put(a, &out.feed)
+		default:
+			put(a, &out.bench) // read: its message burnt, it rests
+		}
+	}
+	// The finished and the waiting also wait in the HITL box (owner 12-10): the box is the inbox of
+	// what came back, a press there finds the message in the feed.
+	var hitl []FleetAgent
+	seenHitl := map[string]bool{}
+	for _, a := range live {
+		if a.Phase == "waiting" || s.chatUnread(a) {
+			if !seenHitl[a.ID] {
+				seenHitl[a.ID] = true
+				hitl = append(hitl, a)
+			}
+		}
+	}
+	slices.SortStableFunc(hitl, func(a, b FleetAgent) int {
+		return compareChatTime(s.chatAt(a), s.chatAt(b))
+	})
+	out.hitl = hitl
+	for _, a := range rest.Agents {
+		if s.chatWatching(a) || s.chatUnread(a) {
+			// Idle by phase, yet still on the job (monitoring, parked on subagents), or holding a
+			// block no one has read: it stays in the timeline.
+			put(a, &out.feed)
+			continue
+		}
+		put(a, &out.bench)
+	}
+	// Status changes are chat updates. Tool/streaming ticks do not reorder cards.
+	slices.SortStableFunc(out.feed, func(a, b FleetAgent) int {
+		return compareChatTime(s.chatAt(a), s.chatAt(b))
+	})
+	slices.SortStableFunc(out.bench, func(a, b FleetAgent) int {
+		if (a.Phase == "offline") != (b.Phase == "offline") {
+			if a.Phase == "offline" {
+				return 1
+			}
+			return -1
+		}
+		return compareChatTime(s.chatAt(b), s.chatAt(a))
+	})
+	return out
+}
+
+func compareChatTime(a, b float64) int {
+	switch {
+	case a < b:
+		return -1
+	case a > b:
+		return 1
+	}
+	return 0
+}
+
+func (s *Store) chatAt(a FleetAgent) float64 {
+	if at := s.chatReadAt[a.ID]; a.Phase == "replied" && at.phase == s.slipSince(a) {
+		return max(at.when, s.slipSince(a))
+	}
+	if a.PhaseSince != nil && *a.PhaseSince > 0 {
+		return *a.PhaseSince
+	}
+	return s.slipSince(a)
+}
+
+// chatWatching is an agent still on the job while its phase reads idle or done: parked on its
+// subagents, or watching through a monitor (owner 12-10: 「monitoring状态的agents也要放到群聊里，
+// 因为还在工作，只是等待其他任务或其他人把任务完成」).
+func (s *Store) chatWatching(a FleetAgent) bool {
+	if a.Phase == "thinking" || a.Phase == "waiting" || a.Phase == "replied" {
+		return false
+	}
+	return runningCount(s.subsOf(a.ID)) > 0 || len(s.monsOf(a.ID)) > 0
+}
+
+// chatWatchWords is what a watching agent is waiting on, and its tone.
+func (s *Store) chatWatchWords(a FleetAgent) (string, string) {
+	if n := runningCount(s.subsOf(a.ID)); n > 0 {
+		return delegatingWord(n), "delegating"
+	}
+	if n := len(s.monsOf(a.ID)); n > 0 {
+		return monitoringWord(n), "monitoring"
+	}
+	return "", ""
+}
+
+func (s *Store) chatUnread(a FleetAgent) bool {
+	if at, ok := s.chatReadAt[a.ID]; ok && at.phase == s.slipSince(a) && at.since == chatPhaseSince(a) {
+		return false
+	}
+	if a.Phase == "replied" || s.slipUnreadOffline(a) {
+		return true
+	}
+	// A block that stood in the timeline stays until it is read (owner 12-10: 不要把timeline里面的
+	// 记录消掉，记录只能用户读过之后才能消): an agent back at rest, or a watching round that ended,
+	// keeps its block while its last reply is unread in the ledger.
+	if s.chatShown[a.ID] {
+		recs := s.slipTurns(a)
+		for i := len(recs) - 1; i >= 0; i-- {
+			if strings.TrimSpace(recs[i].Reply) != "" {
+				return recs[i].SeenAt == nil
+			}
+		}
+	}
+	return false
+}
+
+func chatPhaseSince(a FleetAgent) float64 {
+	if a.PhaseSince != nil {
+		return *a.PhaseSince
+	}
+	return 0
+}
+
+type chatRead struct{ phase, since, when float64 }
+
+func (s *Store) chatMarkRead(a FleetAgent) {
+	if !s.chatUnread(a) {
+		return
+	}
+	book, ok := s.src.(source.HitlBook)
+	if !ok || s.ctx == nil {
+		return
+	}
+	mark := chatRead{s.slipSince(a), chatPhaseSince(a), nowMs()}
+	cardCall(s, func(ctx context.Context) (struct{}, error) {
+		return struct{}{}, book.TurnSeen(ctx, a.ID)
+	}, func(_ struct{}, err error) {
+		if err != nil {
+			s.promptError("Could not mark the reply read")
+			return
+		}
+		if s.chatReadAt == nil {
+			s.chatReadAt = map[string]chatRead{}
+		}
+		s.chatReadAt[a.ID] = mark
+	})
+}
+
+func (s *Store) chatPick(a FleetAgent, focus bool) {
+	s.pickAgent(a.ID)
+	if focus {
+		s.openPrompt()
+	}
+}
+
+func (s *Store) chatFull(a FleetAgent) {
+	s.openFull(a.ID)
+}
+
+func (s *Store) stopAgentsChat(c *ui.Context, k Ink, ws *FleetWorkspace, w, h float64, narrow bool) {
+	lanes := s.chatStations(ws)
+	arts := chatArtifacts(ws, lanes)
+	width := f32(max(1, w-s.crewLeft))
+	foot := chatFoot(w)
+	page := ui.Column(c.Key("agents-chat-" + ws.ID)).Absolute().Left(f32(s.crewLeft)).Top(0).Width(width).
+		Height(max(1, f32(h)-foot)).Clip()
+	page.Children(func() {
+		if narrow {
+			// A portrait phone has one column: the feed takes the whole width, and the bench and
+			// the shelf are stations behind the tabs over it (owner 12-10: 适配手机竖屏). Back closes
+			// a station before it leaves the page.
+			s.chatPhoneTabs(c, k, lanes, arts, width)
+			tabH := float32(44)
+			if s.chatSheet != "" {
+				if c.Shortcut(0, ui.KeyEscape) {
+					s.chatSheet = ""
+				}
+				ui.Box(c).FillWidth().Height(max(1, f32(h)-foot-tabH)).Background(k.Paper).Children(func() {
+					ui.Scroll(c.Key("chat-sheet-" + s.chatSheet)).FillWidth().FillHeight().Children(func() {
+						ui.Column(c).FillWidth().Padding(8, 10).Gap(6).Children(func() {
+							if s.chatSheet == "bench" {
+								for _, a := range lanes.bench {
+									s.chatSideAgent(c, k, a)
+								}
+								return
+							}
+							for _, it := range chatShelf(ws, lanes) {
+								s.chatSideArtifact(c, k, ws, it, width-21)
+							}
+						})
+					})
+				})
+				return
+			}
+			s.chatFeed(c, k, ws, lanes, arts, width, true)
+			return
+		}
+		ui.Row(c).FillWidth().FillHeight().MinHeight(0).AlignItems(ui.Stretch).Children(func() {
+			benchW := s.chatSideWidth(width)
+			s.chatSide(c, k, ws, lanes, benchW, max(1, f32(h)-foot))
+			pinned := f32(s.railDesignReserve(w))
+			s.chatFeed(c, k, ws, lanes, arts, max(240, width-benchW-pinned), false)
+		})
+	})
+	c.After(30 * time.Second)
+}
+
+func (s *Store) chatFeed(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatStations, arts stationArtifacts, width float32, narrow bool) {
+	ui.Column(c).Width(width).Grow(1).FillHeight().MinHeight(0).Clip().Children(func() {
+		s.chatFeedHeader(c, k, ws, lanes, arts)
+		tail := ws.ID
+		if n := len(lanes.feed); n > 0 {
+			a := lanes.feed[n-1]
+			tail += fmt.Sprintf("/%s/%v", a.ID, s.chatAt(a))
+		}
+		if tail != s.chatTail && s.chatScroll.Y >= s.chatScroll.MaxY-32 {
+			s.chatScroll.Y = math.MaxFloat32
+		}
+		s.chatTail = tail
+		turns := ui.Scroll(c.Key("chat-turns")).FillWidth().Grow(1).Shrink(1).MinHeight(0).TrackScroll(&s.chatScroll).
+			HandleInput(s.chatBounceTake)
+		s.chatTourMark("feed", turns)
+		turns.Children(func() {
+			pad := float32(18)
+			if narrow {
+				pad = 10
+			}
+			body := ui.Column(c.Key("chat-turns-body")).Width(width).Padding(10, pad, 12, pad).Gap(10)
+			body.Translate(0, s.chatBounceShift(c, body)).Children(func() {
+				if len(lanes.feed) == 0 {
+					ui.Text(c, "No one is talking yet. Choose an agent on the bench to start.").Font(k.face()).FontSize(13).TextColor(k.Muted).Wrap()
+				}
+				for _, a := range lanes.feed {
+					s.chatMessage(c, k, ws, a, arts.byAgent[a.ID], max(1, width-2*pad))
+				}
+			})
+		})
+	})
+}
+
+func (s *Store) chatFeedHeader(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatStations, arts stationArtifacts) {
+	ui.Row(c).FillWidth().Padding(8, 12).Gap(8).AlignItems(ui.Center).Children(func() {
+		active := map[string]bool{}
+		for _, a := range lanes.feed {
+			active[a.ID] = true
+		}
+		chatCaption(c, k, fmt.Sprintf("%d ACTIVE", len(active)), k.Muted)
+		if len(lanes.hitl) > 0 {
+			ui.Spacer(c)
+			chatCaption(c, k, fmt.Sprintf("%d NEED YOU", len(lanes.hitl)), k.Wait)
+		}
+	})
+}
+
+func (s *Store) chatMessage(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent, artifacts []FleetAttachment, width float32) {
+	status := s.statusOf(a)
+	if s.slipUnreadOffline(a) {
+		status = "done"
+	}
+	watching := s.chatWatching(a)
+	if watching {
+		status = "working" // still on the job, waiting on another task or another person
+	}
+	turn := TurnViewOf(s.activityOf(a))
+	unread := s.chatUnread(a)
+	if s.chatShown == nil {
+		s.chatShown = map[string]bool{}
+	}
+	s.chatShown[a.ID] = true
+	row := ui.Row(c.Key("chat-agent-" + a.ID)).Width(width).AlignItems(ui.Start).Gap(9).
+		Transition(slipIn)
+	if s.slips.jump == a.ID {
+		row.ScrollIntoView()
+		s.slips.jump = ""
+	}
+	if s.slips.flash == a.ID && time.Now().Before(s.chatFlashUntil) {
+		row = row.Radius(k.R(10)).InsetShadow(0, 0, 0, 1, k.Seal)
+	}
+	row.Children(func() {
+		s.chatFace(c, k, a, status, 32, func() { s.chatFull(a) })
+		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(4).Children(func() {
+			word, tone := s.shownWord(a.ID, status, StatusWord(status))
+			if watching {
+				word, tone = s.chatWatchWords(a)
+			}
+			col, weight := stateColor(k, status)
+			s.slipHead(c, k, a, word, toneColor(k, tone, col), weight, turn)
+			s.chatWords(c, k, ws, a, status, turn, max(1, width-41))
+			s.chatAttachments(c, k, artifacts, true)
+			if unread {
+				ui.Row(c).Gap(8).Children(func() {
+					chatButton(c, k, "Mark read", func() { s.chatMarkRead(a) })
+					chatButton(c, k, "Reply", func() { s.chatPick(a, true) })
+				})
+			} else if status == "working" {
+				chatButton(c, k, "Reply", func() { s.chatPick(a, true) })
+			}
+		})
+	})
+}
+
+// chatFace is an agent's face at size d. status may come as a phase (thinking, replied): it is
+// inked first, for a phase has no avatar art, and FaceOf would fall back to the shell's terminal
+// mark (owner 12-10: 图标不对 — a read agent still on phase replied drew a terminal).
+func (s *Store) chatFace(c *ui.Context, k Ink, a FleetAgent, status string, d float32, press func()) {
+	status = inkStatusOf(status)
+	el := ui.Box(c.Key("chat-face-"+a.ID)).Size(d, d).Radius(k.FaceR(d / 2)).Background(k.Paper).
+		Label(a.Name).OnClick(press).Children(func() {
+		s.agentFace(c, k, a.ID, a.Harness, status, a.Orch, d, weightFor(d))
+	})
+	if s.agentTakesDrops(el, a.ID, a.Name) {
+		el.Border(1, k.Gold)
+	}
+	s.cardMenuPress(el, a.ID)
+}
+
+func chatCaption(c *ui.Context, k Ink, text string, color ui.Color) {
+	ui.Text(c, text).Font(Mono).FontSize(10).LetterSpacing(0.8).TextColor(color).SingleLine()
+}
+
+func chatButton(c *ui.Context, k Ink, text string, press func()) ui.Element {
+	return ui.Box(c).AlignSelf(ui.Start).Padding(4, 8).Radius(k.R(8)).Background(k.Paper2).Label(text).OnClick(press).Children(func() {
+		ui.Text(c, text).Font(k.face()).FontSize(12).TextColor(k.Ink).SingleLine()
+	})
+}
+
+// chatOpenWorkspace follows the confirmation card. Keep the current room
+// and scroll target intact if the switch is still pending or fails.
+func (s *Store) chatOpenWorkspace(wsID, agentID string) {
+	if s.pending || s.ctx == nil {
+		return
+	}
+	s.switchFrontThen(wsID, func(ok bool) {
+		if !ok {
+			return
+		}
+		s.m17BarClose()
+		s.open = wsID
+		s.goStop(StopAgents)
+		if a := s.slipAgent(agentID); a != nil {
+			s.chatFind(*a)
+		}
+	})
+}
+
+// chatFind is a press on a face of the HITL box (owner 12-10): its message is brought into sight and
+// flashes in the feed; waiting, it is also picked, its question and rows opening in the box.
+func (s *Store) chatFind(a FleetAgent) {
+	s.slips.jump = a.ID
+	s.slips.flash = a.ID
+	const highlight = 1200 * time.Millisecond
+	s.chatFlashUntil = time.Now().Add(highlight)
+	s.wakeAfter(highlight)
+	if a.Phase == "waiting" || s.chatUnread(a) {
+		// Waiting or replied: the box over the composer takes it (its question, rows, or reply).
+		s.chatPick(a, a.Phase == "waiting")
+	}
+}
+
+// chatWords is an agent's message: every prompt of its round, then — only a reply in a bubble
+// (owner 12-10: 没产生回复前的thinking和tool_call可以不要气泡，回复才要气泡). While it works, what it
+// thinks, the tool it is on and what it is watching are plain lines, so the block says what it does.
+func (s *Store) chatWords(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent, status string, turn TurnView, width float32) {
+	s.chatPromptLines(c, k, ws, a, status, turn, width)
+	if status == "working" {
+		if turn.Latest != nil {
+			if said := strings.TrimSpace(turn.Latest.Text); said != "" && said != "Working…" {
+				ui.Text(c, said).FontSize(13.5).TextColor(k.InkSoft).Wrap().MaxLines(3)
+			}
+		}
+		if n := len(turn.Tools); n > 0 {
+			chatCaption(c, k, "›_ "+turn.Tools[n-1], k.Muted)
+		}
+		if w, _ := s.chatWatchWords(a); w != "" {
+			// What it is watching, not only that it watches (owner 12-10: 不知道agent在做什么).
+			if what := s.chatWatchingWhat(a); what != "" {
+				chatCaption(c, k, "… "+w+" · "+what, k.Watch)
+			} else {
+				chatCaption(c, k, "… "+w, k.Watch)
+			}
+		}
+		return
+	}
+	if _, reply := s.slipRound(a, status, turn); reply != "" {
+		ui.Box(c).AlignSelf(ui.Start).MaxWidth(width).Padding(7, 10).Radius(k.R(10)).Background(k.Card).
+			Shadow(0, 1, 3, 0, k.shadow(k.Shadow)).Children(func() {
+			ui.Text(c, reply).FontSize(13.5).TextColor(k.Ink).Wrap().MaxLines(10)
+		})
+	}
+}
+
+func (s *Store) chatPromptLines(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent, status string, turn TurnView, width float32) {
+	// Every prompt of the round shows, the appended ones too (owner 12-10), and one typed while it
+	// works waits under them, queued.
+	prompts, _ := s.slipRound(a, status, turn)
+	for _, p := range prompts {
+		s.slipAsked(c, k, senderAgent(ws, p), p.text, width*0.8, false)
+	}
+	if q := turn.PendingInput; q != nil && strings.TrimSpace(*q) != "" {
+		s.slipAsked(c, k, nil, strings.TrimSpace(*q), width*0.8, true)
+	}
+}
+
+// chatFoot is the room the chat page leaves under it for the composer and the bar.
+func chatFoot(w float64) float32 {
+	if w <= p6NarrowW {
+		return 154
+	}
+	return 118
+}
+
+// chatPinnedOpen is whether the pinned artifacts show: the desk's panel unfolded, the phone's sheet up.
+func (s *Store) chatPinnedOpen(phone bool) bool {
+	if len(s.railCards()) == 0 {
+		return false
+	}
+	if phone {
+		return s.rail.sheet == s.railWorkspace()
+	}
+	return !s.railPrefOf(s.railWorkspace()).Folded
+}
+
+// inkStatusOf is a face status from either wording: a phase (thinking, replied) is inked; an ink
+// status is returned as it is.
+func inkStatusOf(status string) string {
+	switch status {
+	case "thinking", "replied":
+		return InkStatus(status)
+	}
+	return status
+}
+
+// chatWatchingWhat is, in a line, what a watching agent is on: its running subagent's latest, or the
+// monitor's description and last event (owner 12-10: a bare "Working…" said nothing of the work).
+func (s *Store) chatWatchingWhat(a FleetAgent) string {
+	for _, sub := range s.subsOf(a.ID) {
+		if sub.State != "running" {
+			continue
+		}
+		if t := strings.TrimSpace(sub.Latest); t != "" {
+			return oneLine(t)
+		}
+		if t := strings.TrimSpace(sub.Description); t != "" {
+			return oneLine(t)
+		}
+	}
+	for _, m := range s.monsOf(a.ID) {
+		if m.Description != "" {
+			line := oneLine(m.Description)
+			if m.LastEvent != nil && strings.TrimSpace(*m.LastEvent) != "" {
+				line += " · " + oneLine(*m.LastEvent)
+			}
+			return line
+		}
+	}
+	return ""
+}
+
+func oneLine(text string) string {
+	return strings.Join(strings.Fields(text), " ")
+}
+
+// chatPhoneTabs is a portrait phone's station switcher, above the feed: CHAT, BENCH, SHELF, each
+// 44 high with its count, so a thumb reaches them (owner 12-10).
+func (s *Store) chatPhoneTabs(c *ui.Context, k Ink, lanes chatStations, arts stationArtifacts, width float32) {
+	tab := func(id, label string) {
+		on := s.chatSheet == id
+		bg, fg := k.Paper, k.InkSoft
+		if on {
+			bg, fg = k.Ink, k.Paper
+		}
+		ui.Box(c).Grow(1).Basis(0).Height(44).Radius(k.R(10)).Background(bg).AlignItems(ui.Center).Justify(ui.Center).
+			Label(label).OnClick(func() {
+			if s.chatSheet == id {
+				s.chatSheet = ""
+				return
+			}
+			s.chatSheet = id
+		}).Children(func() {
+			ui.Text(c, Caps(label)).Font(Mono).FontSize(10).FontWeight(600).LetterSpacing(.8).TextColor(fg).NoWrap()
+		})
+	}
+	ui.Row(c).Width(width).Padding(4, 8).Gap(4).Children(func() {
+		tab("", fmt.Sprintf("Chat · %d", len(lanes.feed)))
+		tab("bench", fmt.Sprintf("Bench · %d", len(lanes.bench)))
+		tab("shelf", fmt.Sprintf("Shelf · %d", arts.total()))
+	})
+}

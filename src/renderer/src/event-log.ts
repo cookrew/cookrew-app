@@ -106,7 +106,7 @@ const META: Record<string, EventMeta> = {
   'turn.completed': { label: 'Turn', verb: 'finished a turn', noun: 'turn', icon: 'agent', hatch: false, metric: null, toast: false },
   'terminal.booted': { label: 'Booted', verb: 'booted', noun: 'terminal', icon: 'terminal', hatch: false, metric: null, toast: false },
   'terminal.dismissed': { label: 'Dismissed', verb: 'dismissed', noun: 'agent', icon: 'close', hatch: false, metric: 'removed' },
-  'terminal.killed': { label: 'Killed', verb: 'killed', noun: 'agent', icon: 'close', hatch: false, metric: 'removed' },
+  'terminal.killed': { label: 'Retired', verb: 'retired', noun: 'agent', icon: 'close', hatch: false, metric: 'removed' },
   'terminal.swept': { label: 'Swept', verb: 'was ended at launch', noun: 'agent', icon: 'close', hatch: false, metric: 'removed' },
   'terminal.strays': { label: 'No card', verb: 'running with no card', noun: 'agent', icon: 'close', hatch: false, metric: null },
   'terminal.launch-failed': { label: 'Could not start', verb: 'could not start', noun: 'agent', icon: 'close', hatch: false, metric: null },
@@ -191,7 +191,7 @@ export function eventDetail(event: { type: string; details?: string }): string |
 
 const plural = (noun: string): string => (/(s|x|z|ch|sh)$/.test(noun) ? `${noun}es` : `${noun}s`)
 
-/** A coalesced toast's line: "2 dispatches interrupted", "3 agents killed". */
+/** A coalesced toast's line: "2 dispatches interrupted", "3 agents retired". */
 export function groupedLine(type: string, count: number): string {
   const meta = eventMeta(type)
   return `${count} ${plural(meta.noun)} ${meta.many ?? meta.verb}`
@@ -209,7 +209,7 @@ export function kindFor(type: string): EventKind | undefined {
   if (type === 'workspace.switched') return 'switch'
   const verb = type.split('.').pop() ?? ''
   if (['created', 'saved', 'made', 'recruited', 'copied', 'moved'].includes(verb)) return 'create'
-  if (['dismissed', 'killed', 'deleted', 'closed', 'removed'].includes(verb)) return 'remove'
+  if (['dismissed', 'killed', 'retired', 'deleted', 'closed', 'removed'].includes(verb)) return 'remove'
   return undefined
 }
 

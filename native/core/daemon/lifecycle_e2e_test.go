@@ -204,8 +204,8 @@ func TestRealCookrewdAgentLifecycle(t *testing.T) {
 
 	// Its ×: the confirmation first, then the card goes and its shell ends.
 	click("Remove " + name)
-	settle("the confirmation", func() bool { return view.HasText("Close this agent?") })
-	click("Close agent")
+	settle("the confirmation", func() bool { return view.HasText("Retire this agent?") })
+	click("Retire agent")
 	settle("the card gone", func() bool { all, _ := nodes(); _, still := all[agent.ID]; return !still })
 	for deadline := time.Now().Add(15 * time.Second); ; time.Sleep(200 * time.Millisecond) {
 		alive := 0

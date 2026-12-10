@@ -140,6 +140,7 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) ui.Element {
 	}
 	// Keyed as it is made: its drop state (DroppedFiles) is read before the children are.
 	box := ui.Row(c.Key("prompt")).Ref(&p.boxRef).Size(float32(pw), promptBoxH).Padding(0, 6, 0, 8).Gap(8)
+	s.chatTourMark("composer", box)
 	if narrow {
 		box.Padding(5, 5, 5, 8).Gap(4) // the design's inset: 🎤 and Send clear of the round end
 	}
@@ -292,9 +293,11 @@ func (s *Store) promptChip(c *ui.Context, k Ink, to, name string, row whoRow, ha
 	ui.Row(c).Height(ht).Padding(0, 0, 0, left).AlignItems(ui.Center).Radius(k.R(999)).Background(k.Paper2).
 		Tooltip("Prompts go to " + name).Children(func() {
 		ui.Row(c).Gap(7).Padding(0, 2, 0, 0).AlignItems(ui.Center).Children(func() {
-			ui.Box(c).Size(24, 24).Radius(k.R(12)).Background(k.Paper).InsetShadow(0, 0, 0, 1, k.Hair2).Padding(1.2).Children(func() {
-				s.agentFace(c, k, to, HarnessOf(row.Preset), row.Status, row.Orch, 21.6, "mini")
-			})
+			if !s.agentsChatOn() || s.slipAgent(to) == nil {
+				ui.Box(c).Size(24, 24).Radius(k.R(12)).Background(k.Paper).InsetShadow(0, 0, 0, 1, k.Hair2).Padding(1.2).Children(func() {
+					s.agentFace(c, k, to, HarnessOf(row.Preset), row.Status, row.Orch, 21.6, "mini")
+				})
+			}
 			ui.Text(c, name).Font(k.face()).FontSize(13).FontWeight(900).TextColor(k.Ink).NoWrap()
 		}).Key("prompt-who").Label(name + " · choose who the words go to").OnClick(toggle)
 		var x ui.Element

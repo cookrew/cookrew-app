@@ -1295,7 +1295,7 @@ function TerminalOverlay({
             <button className="cr-btn sm icon popout-close" title="Back (Esc)" aria-label="Back" onClick={zoomBack}>
               <CrIcon name="collapse" />
             </button>
-            <button className="cr-btn sm icon popout-kill" title="Close card & kill session (⌘W)" aria-label="Close card & kill session" onClick={() => requestClose(node.id)}>
+            <button className="cr-btn sm icon popout-kill" title="Retire agent (⌘W)" aria-label="Retire agent" onClick={() => requestClose(node.id)}>
               <CrIcon name="close" />
             </button>
           </div>
@@ -1381,7 +1381,7 @@ function TerminalOverlay({
               }}
             >
               <CrIcon name="close" />
-              <span className="cr-more-label">Close card &amp; kill session</span>
+              <span className="cr-more-label">Retire agent</span>
               <kbd>⌘W</kbd>
             </button>
           </>,

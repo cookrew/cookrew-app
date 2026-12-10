@@ -68,7 +68,7 @@ func (s *Store) closePromptOf(a FleetAgent) closePrompt {
 	case "waiting":
 		consequence = "It is waiting on you — that question goes unanswered. You can recover the agent from Agents."
 	}
-	return closePrompt{"Close this agent?", subject, consequence, "Close agent"}
+	return closePrompt{"Retire this agent?", subject, consequence, "Retire agent"}
 }
 
 // confirmClose draws the sheet for s.closing, over everything.

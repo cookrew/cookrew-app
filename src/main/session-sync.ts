@@ -308,9 +308,10 @@ export class SessionTurnSync {
     })
     // This file has not proven anything yet — a fresh --session-id boot writes
     // nothing for seconds, and a restore rebinds to a file that may not exist.
-    // The scrape covers the window; reconcile() hands over if the file is
+    // The scrape covers the window LIVE ('awaiting': nothing saved, since the
+    // window's turn lands in the file); reconcile() hands over if the file is
     // already there and readable.
-    this.turns.setHistorySource(terminalId, 'scrape')
+    this.turns.setHistorySource(terminalId, 'awaiting')
     if (opts.deferInitial !== true) this.reconcile(terminalId)
     this.ensureTimer()
   }
@@ -463,8 +464,8 @@ export class SessionTurnSync {
     // evidence behind it, and note it is only ever this one call site.
     this.turns.declareRotation(terminalId, file)
     // The successor has not proven itself yet — exactly like watch(), the
-    // scrape covers the window until the first reconcile lands.
-    this.turns.setHistorySource(terminalId, 'scrape')
+    // scrape covers the window, live only, until the first reconcile lands.
+    this.turns.setHistorySource(terminalId, 'awaiting')
     if (opts.deferInitial !== true) this.reconcile(terminalId)
     this.ensureTimer()
   }

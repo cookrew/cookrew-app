@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"math"
 	"strings"
 
@@ -119,9 +120,22 @@ func (s *Store) railDesignTab(c *ui.Context, k Ink, w float64, n int) {
 // railDesignHead is the design's TOP BAR: PINNED ARTIFACTS in mono caps on its own
 // strip, a hairline under it; the fold sits quietly at its right.
 func (s *Store) railDesignHead(c *ui.Context, k Ink, w float32) ui.Element {
-	return ui.Row(c).Size(w, railDesignHeadH).Padding(0, 6, 0, 10).Gap(6).AlignItems(ui.Center).
+	head := ui.Row(c).Size(w, railDesignHeadH).Padding(0, 6, 0, 10).Gap(6).AlignItems(ui.Center).
 		Background(withAlpha(k.Card, 0.94)).BorderWidth(0, 0, 1, 0).BorderColor(k.Hair2).Children(func() {
 		ui.Text(c, "PINNED ARTIFACTS").Font(Mono).FontSize(8).FontWeight(700).LetterSpacing(.8).TextColor(k.Muted).NoWrap().Grow(1).Basis(0)
+		// With the coboard as the default, the other pins wait behind +N (and come back on − ).
+		if s.agentsChatOn() && s.roomCoboard() != nil {
+			if n := s.otherPins(); n > 0 {
+				word, label := fmt.Sprintf("+%d", n), fmt.Sprintf("Show %d other pinned", n)
+				if s.rail.allPins {
+					word, label = "−", "Only the coboard"
+				}
+				ui.Box(c).Height(18).Padding(0, 6).Radius(k.R(4)).Background(k.Paper2).Focusable().AlignItems(ui.Center).
+					Label(label).Tooltip(label).OnClick(func() { s.rail.allPins = !s.rail.allPins }).Children(func() {
+					ui.Text(c, word).Font(Mono).FontSize(9.5).TextColor(k.InkSoft).PassThrough()
+				})
+			}
+		}
 		if s.rail.sheet != "" && s.rail.sheet == s.railWorkspace() {
 			// A phone's sheet: a finger-sized ×, plainly there.
 			ui.Box(c).Size(28, 28).Radius(k.R(14)).Border(1, k.Hair2).Background(k.Card).Focusable().AlignItems(ui.Center).Justify(ui.Center).
@@ -135,6 +149,9 @@ func (s *Store) railDesignHead(c *ui.Context, k Ink, w float32) ui.Element {
 			ui.Text(c, "»").Font(Mono).FontSize(11).TextColor(k.Dim).PassThrough()
 		})
 	})
+	// The tour's pinned step rings the panel's head: the one place its name appears (owner 12-10).
+	s.chatTourMark("pinned", head)
+	return head
 }
 
 // railDesignCells lays the artifacts one under another across the panel's whole
@@ -372,4 +389,17 @@ func shortHost(raw string) string {
 		raw = raw[:i]
 	}
 	return raw
+}
+
+// railDesignReserve is the width the open pinned panel takes at the stage's right on a desk
+// (0 folded, empty or on a phone, where it is a sheet): the chat page leaves it free.
+func (s *Store) railDesignReserve(w float64) float64 {
+	if p6Narrow(w) || len(s.railCards()) == 0 || s.railPrefOf(s.railWorkspace()).Folded {
+		return 0
+	}
+	pw := 302.0
+	if pref := s.railPrefOf(s.railWorkspace()).Width; pref > 0 {
+		pw = pref
+	}
+	return min(pw, w-2*railDesignMargin) + 2*railDesignMargin
 }

@@ -147,3 +147,37 @@ describe('a refresh', () => {
     expect(agentInbox([row(after.a, false)])).toEqual([])
   })
 })
+
+// owner 12-10: "我每次mark read你下次重启还出现". A card asleep (offline) shows its last
+// reply as unread from the LEDGER, while its mirror's phase is no longer 'replied'. Mark read
+// went to seen(), which returned on that phase and wrote nothing, so the app hid the slip in
+// memory only and every restart brought it back. A read of a finished, unread reply is kept
+// whatever the screen's phase says; only a live turn is left alone.
+describe('a read the mirror is not showing as replied', () => {
+  it('still marks the finished reply read, so a restart does not bring it back', () => {
+    const { tracker } = tracked([record()])
+    ;(tracker as unknown as { tracked: Map<string, { phase: string }> }).tracked.get('a')!.phase = 'idle'
+    tracker.seen('a')
+    expect(tracker.history('a')[0].seenAt).toBeTypeOf('number')
+    tracker.disposeAll()
+  })
+
+  it('leaves a running or waiting turn unread', () => {
+    for (const live of ['thinking', 'waiting']) {
+      const { tracker } = tracked([record()])
+      ;(tracker as unknown as { tracked: Map<string, { phase: string }> }).tracked.get('a')!.phase = live
+      tracker.seen('a')
+      expect(tracker.history('a')[0].seenAt).toBeUndefined()
+      expect(phase(tracker)).toBe(live)
+      tracker.disposeAll()
+    }
+  })
+
+  it('never marks an open turn read', () => {
+    const { tracker } = tracked([record({ final: false })])
+    ;(tracker as unknown as { tracked: Map<string, { phase: string }> }).tracked.get('a')!.phase = 'idle'
+    tracker.seen('a')
+    expect(tracker.history('a')[0].seenAt).toBeUndefined()
+    tracker.disposeAll()
+  })
+})

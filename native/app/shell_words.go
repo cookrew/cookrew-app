@@ -94,7 +94,7 @@ func kindFor(t string) string {
 	switch verb {
 	case "created", "saved", "made", "recruited", "copied", "moved":
 		return "create"
-	case "dismissed", "killed", "deleted", "closed", "removed":
+	case "dismissed", "killed", "retired", "deleted", "closed", "removed":
 		return "remove"
 	}
 	return ""

@@ -41,8 +41,8 @@ type crewSlips struct {
 	read map[string]bool
 	// more is the open slips shown in full (more); an open slip is card-sized until then (less).
 	more map[string]bool
-	// jump is the slip to bring into sight on the next frame (a press in the HITL box).
-	jump string
+	// jump is the message to bring into sight on the next frame, flash the one to light (a press in the HITL box).
+	jump, flash string
 	// asks is who asked each agent lately (cable:signal ask; to → marks, newest last).
 	asks map[string][]askMark
 	// heard is the prompts each agent was sent since its reply was last read, as they came.
@@ -348,6 +348,10 @@ func slipAgo(ms float64) string {
 	}
 	return fmt.Sprintf("%dd", m/(24*60))
 }
+
+// chatFlashIn shows where a message found from the HITL box stands: it lights, then settles.
+var chatFlashIn = ui.ElementTransition{Duration: 420 * time.Millisecond, Ease: ui.CubicBezier(0.2, 0.8, 0.2, 1), Colors: true,
+	Enter: &ui.Motion{Scale: 0.98, Opacity: 0.6}}
 
 var slipIn = ui.ElementTransition{Duration: 260 * time.Millisecond, Ease: ui.CubicBezier(0.2, 0.8, 0.2, 1), Colors: true,
 	Enter: &ui.Motion{Y: -8, Opacity: 0}}
@@ -660,6 +664,20 @@ func (s *Store) slipRound(a FleetAgent, status string, turn TurnView) ([]roundPr
 			}
 		}
 	}
+	// A turn that ran and was stopped answers nothing, so the last answered turn before it is an
+	// older one, and its prompt would sit in the new round (owner 12-10: 打断以后，再继续说话，显示之前的
+	// 提示词). The live turn's own start bounds the round: what was asked before it belongs to a
+	// turn that is over.
+	if act := s.activityOf(a); act != nil && act.TurnStartedAt != nil {
+		since := *act.TurnStartedAt - 3000
+		kept := out[:0]
+		for _, p := range out {
+			if p.at == 0 || p.at >= since {
+				kept = append(kept, p)
+			}
+		}
+		out = kept
+	}
 	busy := status == "working" || status == "waiting"
 	replyFrom := end + 1
 	if len(out) == 0 && end >= 0 {
@@ -920,7 +938,11 @@ func (s *Store) slipWaitMenu(c *ui.Context, k Ink, a FleetAgent, v *waitView, w 
 					continue
 				}
 				index := i
-				r.OnClick(func() { s.tapRow(a.ID, index) })
+				r.OnClick(func() {
+					if _, ok := choiceKeys(v.choice, index); ok {
+						s.answerRow(a.ID, v, index, "")
+					}
+				})
 			}
 		})
 		if s.pr.failed != "" {

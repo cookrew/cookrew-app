@@ -109,14 +109,14 @@ export function closePrompt(
   const waiting = activity?.phase === 'waiting'
   const role = node.role ? ` · ${node.role}` : ''
   return {
-    title: 'Close this agent?',
+    title: 'Retire this agent?',
     subject: `${node.name} · ${node.preset}${role}${node.orch ? ' · ORCH' : ''}`,
     consequence: working
       ? 'It is working right now — that turn is lost. You can recover the agent from Agents.'
       : waiting
         ? 'It is waiting on you — that question goes unanswered. You can recover the agent from Agents.'
         : 'Ends its session. You can recover the agent from Agents.',
-    confirmLabel: 'Close agent',
+    confirmLabel: 'Retire agent',
     danger: working || waiting,
   }
 }
