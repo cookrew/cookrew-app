@@ -252,17 +252,83 @@ func TestMonitoringStaysInTheChat(t *testing.T) {
 		t.Fatal("a monitoring agent is not told from a resting one")
 	}
 	s.deep.watch.subs = map[string][]SubagentInfo{"m": {{State: "running"}}}
-	if w, tone := s.chatWatchWords(a); w != "waiting for 1 subagent" || tone != "delegating" {
+	if w, tone := s.chatWatchWords(a); w != "waiting for 1 subagent · 1 shell" || tone != "delegating" {
 		t.Fatalf("the delegating word: %q %q", w, tone)
 	}
 	s.deep.watch.subs = nil
-	if w, _ := s.chatWatchWords(a); w != "monitoring · 1" {
-		t.Fatalf("the monitoring word: %q", w)
+	if w, _ := s.chatWatchWords(a); w != "shell running · 1" {
+		t.Fatalf("the shell word: %q", w)
+	}
+	s.deep.watch.mons["m"] = []MonitorInfo{{Kind: "monitor"}}
+	if w, tone := s.chatWatchWords(a); w != "monitoring · 1" || tone != "monitoring" {
+		t.Fatalf("the monitoring word: %q %q", w, tone)
 	}
 	ws := &FleetWorkspace{Agents: []FleetAgent{a, {ID: "x", Phase: "idle"}}}
 	got := s.chatStations(ws)
 	if len(got.feed) != 1 || got.feed[0].ID != "m" {
 		t.Fatalf("the monitoring agent left the timeline: %+v", got)
+	}
+}
+
+// An ACTIVE block's monitoring and shell words open what it watches, as the full view's word next to
+// the face does (owner 12-10): the head word and the "… monitoring" line both toggle the panel, and
+// ×, a press outside, or the watch ending close it.
+func TestChatWatchWordsOpenThePanel(t *testing.T) {
+	s, tt, cancel := slipsStore(t)
+	defer cancel()
+	s.chatForce, s.shell.chatTour = true, "done"
+	a := chatAgentNamed(t, s, "Reviewer")
+	now := float64(time.Now().UnixMilli())
+	s.deep.watch.mons = map[string][]MonitorInfo{a.ID: {
+		{ID: "ci", Kind: "monitor", Description: "Watch CI for the release", StartedAt: now - 60_000, LastEvent: ptr("build 412 green")},
+		{ID: "sh", Kind: "shell", Description: "Build the console", StartedAt: now - 22_000},
+	}}
+	settle(tt)
+	if tt.HasText("Build the console") {
+		t.Fatal("the panel is open before a press")
+	}
+	must(t, tt.Click("Background activity"))
+	settle(tt)
+	if s.chatWatchOpen != a.ID {
+		t.Fatalf("the head word did not open the panel: %q", tt.Texts())
+	}
+	for _, want := range []string{"MONITORING · 1", "Watch CI for the release", "build 412 green", "SHELL RUNNING · 1", "Build the console"} {
+		if !tt.HasText(want) {
+			t.Errorf("panel: missing %q in %q", want, tt.Texts())
+		}
+	}
+	if dir := os.Getenv("CHAT_SHOT"); dir != "" {
+		if f, err := os.Create(filepath.Join(dir, "watch.png")); err == nil {
+			png.Encode(f, tt.Image())
+			f.Close()
+		}
+	}
+	must(t, tt.Click("Close"))
+	settle(tt)
+	if s.chatWatchOpen != "" || tt.HasText("Build the console") {
+		t.Fatal("× left the panel open")
+	}
+	must(t, tt.Click("Background activity (line)"))
+	settle(tt)
+	if s.chatWatchOpen != a.ID {
+		t.Fatal("the watching line did not open the panel")
+	}
+	word, ok := tt.Find("Background activity (line)")
+	if !ok {
+		t.Fatal("no watching line")
+	}
+	tt.FingerDown(word.X+word.W/2, word.Y+word.H/2)
+	tt.FingerUp(word.X+word.W/2, word.Y+word.H/2)
+	settle(tt)
+	if s.chatWatchOpen != "" {
+		t.Fatal("a second press on the line left the panel open")
+	}
+	must(t, tt.Click("Background activity"))
+	settle(tt)
+	delete(s.deep.watch.mons, a.ID)
+	settle(tt)
+	if s.chatWatchOpen != "" || tt.HasText("Build the console") {
+		t.Fatal("the panel stayed open after the watch ended")
 	}
 }
 

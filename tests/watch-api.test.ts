@@ -595,18 +595,6 @@ describe('through the real gate', () => {
     expect(dispatchInput).not.toHaveBeenCalled()
   })
 
-  it('a card being signed in to on the desktop is view only from a wrist: input refused, nothing reaches it', async () => {
-    const dispatchInput = vi.fn(async () => undefined)
-    // A normal browser card (needsViewer false — a wrist could otherwise drive it) that is desktop-session-only.
-    const instance = { viewportState: { width: 800, height: 600, transitioning: false, agentHeld: false }, dispatchInput, needsViewer: false }
-    setWatchHost(host(pairing, { browser: async () => instance as never, desktopSessionOnly: (id: string) => id === 'b1' }))
-    const token = await paired()
-    for (const body of [{ t: 'tap', x: 0.5, y: 0.5 }, { t: 'text', text: 'hunter2' }, { t: 'enter' }]) {
-      expect((await post('/api/watch/item/b1/input', token, body)).status).toBe(409)
-    }
-    expect(dispatchInput).not.toHaveBeenCalled()
-  })
-
   it('another machine of the account drives a screen only once it holds control there, and as itself', async () => {
     const dispatchInput = vi.fn(async () => undefined)
     const who = { key: 'device:solis', name: 'Solis-Core', here: false }

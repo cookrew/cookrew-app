@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"encoding/json"
 	"net/url"
 
 	"github.com/cookrew/cookrew-app/native/core/source"
@@ -68,46 +67,6 @@ func (s *Store) nativeShows(url string) bool {
 	return !ok || f.Shows(url)
 }
 
-// applySigninHandoffs marks the cards the person is signing in to themselves,
-// live from the owner's handoff stream (mobile-api.ts · send("handoffs")). The
-// moment a 'signin' handoff opens, its card detaches from the local web view and
-// shows on the cast — the Mac's real browser (nativeFor).
-//
-// It only SETS the mark; it never clears it. A card stays desktop-session-only
-// after hand-back — the mark is persistent on the Mac (desktop-session-cards.ts),
-// and the /api/workspace snapshot carries it (signinHandoff), which is the
-// authoritative value applyWorkspace lays down on reconnect and restart. So the
-// card is never switched back to a local render once signed in to on the desktop.
-func (s *Store) applySigninHandoffs(payload json.RawMessage) {
-	if s.Workspace == nil {
-		return
-	}
-	var list []struct {
-		CardID string `json:"cardId"`
-		Kind   string `json:"kind"`
-	}
-	if json.Unmarshal(payload, &list) != nil {
-		return
-	}
-	under := make(map[string]bool, len(list))
-	for _, h := range list {
-		if h.Kind == "signin" {
-			under[h.CardID] = true
-		}
-	}
-	for i := range s.Workspace.Nodes {
-		if under[s.Workspace.Nodes[i].ID] {
-			s.Workspace.Nodes[i].SigninHandoff = true
-			// The app knows the card is being signed in to, so show the view-only
-			// control bar at once — do not wait for the Mac's t:"control" (which it
-			// only sends on a fresh cast attach, missed when the cast was already up).
-			if s.cast != nil && s.cast.id == s.Workspace.Nodes[i].ID {
-				s.cast.controlSeen = true
-			}
-		}
-	}
-}
-
 // NativeHold is a card whose web view is loaded, at the card's address URL.
 type NativeHold struct {
 	Card string `json:"card"`
@@ -160,11 +119,6 @@ func (s *Store) nativeFor(v *castView) func(c *ui.Context, k Ink, w, h float32) 
 	return func(c *ui.Context, k Ink, w, h float32) bool {
 		card := s.itemCard(v.id)
 		if card == nil || card.Kind != "browser" || v.device != nil {
-			return false
-		}
-		// A card the person is signing in to themselves stays on the cast: the
-		// phone shows the Mac's real browser, never a local render of it.
-		if card.SigninHandoff {
 			return false
 		}
 		tab := activeBrowserTab(*card)

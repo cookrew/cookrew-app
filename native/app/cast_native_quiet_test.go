@@ -98,11 +98,11 @@ func TestCastFramesUnderTheWebViewBuildNothing(t *testing.T) {
 	if v.frame != nil {
 		t.Fatal("a frame under the web view was decoded")
 	}
-	// The person signs in to the card on the Mac: the page leaves the web view for
-	// the cast (nativeFor), and the last frame passed over shows.
+	// The card goes to a page the web view does not show (chrome://): the page
+	// leaves the web view for the cast (nativeFor), and the last frame passed over shows.
 	for i := range s.Workspace.Nodes {
 		if s.Workspace.Nodes[i].ID == "c1" {
-			s.Workspace.Nodes[i].SigninHandoff = true
+			s.Workspace.Nodes[i].URL = "chrome://settings"
 		}
 	}
 	draw()

@@ -50,10 +50,6 @@ const (
 	MagpieLiveChanged      Kind = "launch-live"
 	// BuildChanged carries the build the machine serves, {id} (mobile-api.ts · send("build")).
 	BuildChanged Kind = "build"
-	// HandoffsChanged carries the owner's open browser handoffs (mobile-api.ts ·
-	// send("handoffs")): a list of {cardId, kind, ...}. A card under a 'signin'
-	// handoff shows on the cast (the Mac's real browser), never a local render.
-	HandoffsChanged Kind = "handoffs"
 )
 
 // Change is one update from the source. Payload is raw JSON (Link: a JSON string).
@@ -493,8 +489,6 @@ func (r *Remote) Follow(ctx context.Context, fn func(Change)) {
 					fn(Change{Kind: TuningChanged, Payload: e.Data})
 				case "build":
 					fn(Change{Kind: BuildChanged, Payload: e.Data})
-				case "handoffs":
-					fn(Change{Kind: HandoffsChanged, Payload: e.Data})
 				case "skin":
 					var payload struct{ Skin json.RawMessage }
 					if json.Unmarshal(e.Data, &payload) == nil && len(payload.Skin) > 0 {

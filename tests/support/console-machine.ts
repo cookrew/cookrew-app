@@ -124,8 +124,6 @@ export interface FixtureMachine {
   demoOrigin(): string | null
   /** The Mac browser's own cookies (to prove its session stayed put), or []. */
   macCookies(): Promise<readonly unknown[]>
-  /** What the demo echo page in the Mac browser shows it received: "<count> · <last event>" + its input value. */
-  macEcho(): Promise<string>
 }
 
 export interface FixtureMachineOptions {
@@ -233,26 +231,9 @@ export async function startFixtureMachine(options: FixtureMachineOptions): Promi
     const servers: http.Server[] = []
     let demoOrigin = options.interactive.demoUrl ?? ''
     if (!demoOrigin) {
-      // An ECHO page: it records every press/key/touch it receives and shows the
-      // typed value, so a driver can read (evaluate) exactly what the Mac browser
-      // got from the phone — proof the cast input landed, not just pixels.
       const demo = http.createServer((_q, s) => {
         s.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'set-cookie': 'demo_session=yes; Path=/' })
-        s.end(`<!doctype html><title>Echo</title><meta name=viewport content="width=device-width,initial-scale=1">
-<body style="margin:0;background:#0a5;color:#fff;font:600 22px system-ui">
-<h1 style="margin:16px 20px 6px">Echo sign-in</h1>
-<input id=f autofocus placeholder="type here" autocomplete=off style="position:absolute;left:20px;top:110px;width:calc(100% - 40px);height:110px;font-size:24px;padding:12px;box-sizing:border-box">
-<button id=b type=button style="position:absolute;left:20px;top:238px;font-size:18px;padding:10px 18px">Log in</button>
-<div id=echo style="position:absolute;left:20px;top:300px;font:600 18px ui-monospace">(nothing yet)</div>
-<div id=val style="position:absolute;left:20px;top:340px;font:600 18px ui-monospace">value: </div>
-<script>
-let n=0; const E=document.getElementById('echo'), V=document.getElementById('val'), F=document.getElementById('f')
-function say(s){ n++; E.textContent = n+' · '+s; V.textContent='value: '+F.value }
-for (const ev of ['mousedown','mouseup','touchstart','touchend','pointerdown','click'])
-  document.addEventListener(ev,(e)=>{ if(ev==='click'&&(e.target===document.getElementById('b'))) return; say(ev+' '+Math.round(e.clientX||0)+','+Math.round(e.clientY||0)) },true)
-F.addEventListener('input',()=>say('input')); F.addEventListener('keydown',(e)=>say('key '+e.key))
-document.getElementById('b').addEventListener('click',()=>say('LOGIN clicked'))
-</script></body>`)
+        s.end('<!doctype html><title>Demo sign-in</title><body style="margin:0;background:#0a5;color:#fff;font:600 20px system-ui"><div style="padding:40px"><h1>Demo sign-in</h1><input id=u placeholder=user style="font-size:18px;padding:8px"><br><br><button id=go style="font-size:18px;padding:10px 18px;margin-top:12px">Log in</button></div></body>')
       })
       await new Promise<void>((r) => demo.listen(0, '127.0.0.1', () => r()))
       demoOrigin = `http://127.0.0.1:${(demo.address() as AddressInfo).port}/`
@@ -657,7 +638,6 @@ document.getElementById('b').addEventListener('click',()=>say('LOGIN clicked'))
     controlHolder: (cardId: string) => cast?.control.holder(cardId) ?? null,
     demoOrigin: () => cast?.demoOrigin ?? null,
     macCookies: async () => (cast ? await cast.instance.getCookies() : []),
-    macEcho: async () => (cast ? String(await cast.instance.evaluate("(document.getElementById('echo')?.textContent||'')+' | '+(document.getElementById('f')?.value||'')")) : ''),
     armPhonePair: async (password) => {
       if (pairing === null) throw new Error(`${options.name} pairs no phone: it is not sealed only`)
       const minted = await registryCall('POST', '/v2/me/join-codes', { current: password })

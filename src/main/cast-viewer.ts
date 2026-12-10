@@ -18,7 +18,6 @@ import { CAST_CODEC, VIDEO_ON_TYPE, isVideoKeyAsk, sanitizeCodecs, sanitizeVideo
 import type { CastEncoderHost } from './cast-encoder'
 import { VideoOut } from './cast-video-out'
 import type { ViewerWho } from '../shared/remote-access'
-import type { CardControl } from './card-control'
 import type { UseStatus } from '../shared/use-signal'
 import { jpegSize } from './jpeg-size'
 import { copyArmed } from './page-copy'
@@ -101,28 +100,6 @@ export interface CastViewerOptions {
   readonly report?: (entry: CastStatsEntry) => void
   /** Where H.264 is encoded (cast-encoder.ts). Absent: every viewer gets JPEG. */
   readonly encoder?: CastEncoderHost
-  /**
-   * True for a card whose session lives only in the desktop browser (the person
-   * is signing in to it there; desktop-session-cards.ts). A REMOTE viewer of such
-   * a card is VIEW-ONLY: its input is dropped on the Mac until control is
-   * positively granted (none yet — fail closed). Wired only on the remote cast
-   * path (browser-cast.ts), never the Mac's own in-process viewer, so local Mac
-   * input is untouched; absent for ordinary cards, which are unchanged.
-   */
-  readonly desktopSessionOnly?: (cardId: string) => boolean
-  /**
-   * Who may drive a desktop-session-only card (card-control.ts). A remote viewer
-   * of such a card is view-only until THIS device takes control; input flows only
-   * while it holds control, and stops on Stop, hand-back or expiry. Absent: no
-   * card is drivable remotely while protected (fail closed).
-   */
-  readonly control?: CardControl
-  /**
-   * Where cast input requests and their fate go, for diagnosing "taps do nothing"
-   * (cast-input-log.ts). Card id, viewer identity and a short reason only — never a
-   * cookie value or a token. Absent in tests.
-   */
-  readonly log?: (line: string) => void
 }
 
 /** A rounded percentile of what was measured; 0 for nothing. */
@@ -211,61 +188,6 @@ export class CastViewer {
     private readonly who: ViewerWho = UNNAMED_VIEWER,
     private readonly options: CastViewerOptions = {}
   ) {}
-
-  /**
-   * A remote viewer's input to a desktop-session-only card is denied (view-only)
-   * until control is positively granted. Phase 1 has no grant, so a protected
-   * card is denied to every remote viewer. The Mac's own viewer (who.here) is
-   * never denied, and the predicate is absent for ordinary cards and the local
-   * in-process path, so they are untouched.
-   */
-  private remoteInputDeniedReason(): string | null {
-    if (this.who.here) return null
-    if (this.options.desktopSessionOnly?.(this.browserId) !== true) return null
-    const control = this.options.control
-    if (!control) return 'no control grant store on the Mac'
-    // Fail closed: denied unless this very device positively holds control now.
-    const why = control.diagnose(this.browserId, this.who)
-    return why === '' ? null : why
-  }
-
-  /** One line to the cast input log: card, viewer, what, and the fate/reason. */
-  private logInput(verb: string, detail: string): void {
-    this.options.log?.(`card=${this.browserId} viewer=${this.who.key}(${this.who.name}) ${verb} ${detail}`)
-  }
-
-  /** Why this input cannot be mapped to the page now, or null when it can. */
-  private mapMismatch(
-    viewport: { transitioning: boolean; agentHeld: boolean; revision: number },
-    revision: unknown,
-    delivered: number | null,
-    needsFrameContext: boolean,
-    frameContext: { revision: number } | undefined
-  ): string | null {
-    if (viewport.transitioning) return 'viewport transitioning'
-    if (viewport.agentHeld) return 'an agent holds the viewport'
-    if (!Number.isInteger(revision)) return `revision not an integer (${String(revision)})`
-    if (revision !== viewport.revision) return `revision ${String(revision)} != viewport ${viewport.revision}`
-    if (revision !== delivered) return `revision ${String(revision)} != delivered frame ${String(delivered)} (no frame at this revision yet)`
-    if (needsFrameContext && (!frameContext || frameContext.revision !== revision)) {
-      return frameContext ? `frame context rev ${frameContext.revision} != revision ${String(revision)}` : `no frame context for frameSeq (the phone's frame is unknown here)`
-    }
-    return null
-  }
-
-  /** Tell this viewer who holds control of the card and whether it is them. */
-  private sendControlState(): void {
-    const holder = this.options.control?.holder(this.browserId) ?? null
-    this.sink.sendControl({
-      t: 'control',
-      // Whether the card needs control at all: an ordinary card answers false so the
-      // phone hides its panel; a desktop-session-only card answers true.
-      protected: this.options.desktopSessionOnly?.(this.browserId) === true,
-      holder: holder?.name ?? null,
-      until: holder?.until ?? null,
-      youHold: this.options.control?.holds(this.browserId, this.who) ?? false
-    })
-  }
 
   /**
    * The most device scale this viewer may have now: what the instance can
@@ -375,8 +297,6 @@ export class CastViewer {
     this.pushViewportState(viewport)
     if (instance.status) this.statusListener(instance.status)
     if (this.wantsVideo) void this.startVideo()
-    // A protected card opens view-only; tell the viewer who (if anyone) controls it.
-    if (this.options.desktopSessionOnly?.(this.browserId) === true) this.sendControlState()
   }
 
   fail(message: string): void {
@@ -543,32 +463,6 @@ export class CastViewer {
       this.unwatchFields = null
       return
     }
-    // The phone asks for the control state on attach; answer with sendControlState
-    // (it says protected too), so the Take control panel appears without a push.
-    if (input.t === 'control-state') {
-      const protectedCard = this.options.desktopSessionOnly?.(this.browserId) === true
-      this.sendControlState()
-      this.logInput('control-state', `protected=${protectedCard}`)
-      return
-    }
-    // Take control / Stop of a desktop-session-only card. Keyed on THIS viewer's
-    // proven identity (never a device id in the message), and only for a card
-    // that is actually protected — for anything else it is a no-op. The answer is
-    // logged, so "the phone asked but was refused" shows up rather than vanishing.
-    if (input.t === 'take-control' || input.t === 'stop-control') {
-      const protectedCard = this.options.desktopSessionOnly?.(this.browserId) === true
-      if (input.t === 'take-control') {
-        const answer = protectedCard ? this.options.control?.take(this.browserId, this.who) : undefined
-        const said = answer === undefined ? 'no control store / card not protected' : answer.ok ? `ok until=${new Date(answer.until).toISOString()}` : `refused: ${answer.error}`
-        this.logInput('take-control', `protected=${protectedCard} ${said}`)
-        if (protectedCard) this.sendControlState()
-      } else {
-        const ended = protectedCard ? this.options.control?.stop(this.browserId) : false
-        this.logInput('stop-control', `protected=${protectedCard} ended=${ended === true}`)
-        if (protectedCard) this.sendControlState()
-      }
-      return
-    }
     const revision = input.revision
     const frameSeq = input.frameSeq
     const needsFrameContext = !POINTLESS.has(input.t as string)
@@ -576,43 +470,26 @@ export class CastViewer {
       ? this.frameContexts.get(frameSeq as number)
       : undefined
     const releasesActivePointer = input.t === 'up' || input.t === 'touchend' || input.t === 'touchcancel'
-    // DEFENSIVE: a remote viewer of a desktop-session-only card is view-only —
-    // its input never reaches the Mac's real browser until control is positively
-    // granted. Only a release that LIFTS an actual press this viewer already put
-    // down passes (so a pointer can never stick); a stray release with nothing
-    // outstanding is refused too, so NO input reaches the page once control is
-    // gone. The Mac's own in-process viewer and ordinary cards are untouched.
-    const releaseLiftsPress = releasesActivePointer && (this.pressed !== null || this.touching)
-    if (!releaseLiftsPress) {
-      const denied = this.remoteInputDeniedReason()
-      if (denied !== null) {
-        this.logInput(`input:${String(input.t)}`, `DROP no-control: ${denied} (press=${this.pressed !== null} touch=${this.touching})`)
-        return
-      }
-    }
     const viewport = instance.viewportState
     // A release is cleanup: it lands whatever has happened to the page since, or a
-    // finger stays down in Chrome. Anything else must map to the delivered frame.
-    if (!releasesActivePointer) {
-      const whyMap = this.mapMismatch(viewport, revision, this.deliveredRevision, needsFrameContext, frameContext)
-      if (whyMap !== null) {
-        this.logInput(`input:${String(input.t)}`, `DROP map-failure: ${whyMap}`)
-        return
-      }
-    }
+    // finger stays down in Chrome.
+    if (
+      !releasesActivePointer &&
+      (viewport.transitioning ||
+        viewport.agentHeld ||
+        !Number.isInteger(revision) ||
+        revision !== viewport.revision ||
+        revision !== this.deliveredRevision ||
+        (needsFrameContext && (!frameContext || frameContext.revision !== revision)))
+    ) return
     const pasted = sanitizePaste(raw)
     if (pasted !== null) {
       this.paste(instance, pasted)
-      this.logInput(`input:${String(input.t)}`, `OK paste revision=${String(revision)}`)
       this.lastInputAt = Date.now()
       return
     }
     const commands = sanitizeInput(raw, frameContext?.ctx ?? this.ctx)
-    if (!commands) {
-      this.logInput(`input:${String(input.t)}`, 'DROP sanitizeInput: unknown or ill-formed message')
-      return
-    }
-    this.logInput(`input:${String(input.t)}`, `OK revision=${String(revision)} frameSeq=${String(frameSeq)}`)
+    if (!commands) return
     for (const command of commands) this.dispatch(instance, command)
     this.lastInputAt = Date.now()
     this.remember(raw as Record<string, unknown>, frameContext?.ctx ?? this.ctx)

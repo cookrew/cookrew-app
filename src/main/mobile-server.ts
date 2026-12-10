@@ -211,8 +211,6 @@ export interface MobileServerDeps {
   handoffs?: MobileApiDeps['handoffs']
   /** A card's real page on the owner's phone (card-signin.ts), handed on to mobile-api.ts whole. */
   cardSignin?: MobileApiDeps['cardSignin']
-  /** Whether a card is under a sign-in handoff (desktop-session-cards.ts), handed on to mobile-api.ts whole. */
-  underSigninHandoff?: MobileApiDeps['underSigninHandoff']
   /** Guides (guide-book.ts), handed on to mobile-api.ts whole. */
   guides?: MobileApiDeps['guides']
   agents: AgentRegistry

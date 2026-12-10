@@ -248,7 +248,7 @@ func (s *Store) stateWordSized(c *ui.Context, k Ink, a *FleetAgent, status strin
 	if tasks := s.monsOf(a.ID); len(tasks) > 0 {
 		label := "What is it watching?"
 		if shellCount(tasks) > 0 {
-			label = "Background activity"
+			label = watchLabel(tasks)
 		}
 		t.Key("fv-watch").Label(label).OnClick(func() { s.deep.watchOn = !s.deep.watchOn })
 		// The deck's neighbours draw their own words; only the sheet in front owns the panel.
@@ -256,6 +256,15 @@ func (s *Store) stateWordSized(c *ui.Context, k Ink, a *FleetAgent, status strin
 			s.deep.watchWord, s.deep.watchWordOK = t, true
 		}
 	}
+}
+
+// watchLabel is the panel's (and its word's) name: monitors only, or background activity once a
+// shell runs among them.
+func watchLabel(mons []MonitorInfo) string {
+	if shellCount(mons) > 0 {
+		return "Background activity"
+	}
+	return "Monitors"
 }
 
 // monitorsPanel is what the word opens: each live monitor, how long it has
@@ -272,25 +281,43 @@ func (s *Store) monitorsPanel(c *ui.Context, k Ink, a *FleetAgent, w float32, ac
 		s.deep.watchOn = false
 		return
 	}
+	pw := min(420, w-28)
+	top := float32(58)
+	if activityBelowTools {
+		top = 65
+	}
+	panel := ui.Column(c).Absolute().Top(top).Left(14).Width(pw).Padding(10, 12, 8, 12).Gap(8).Radius(k.R(12)).Background(k.Card).
+		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 14, 34, 0, k.shadow(k.Shadow)).ZIndex(6).Key("monitors").Label(watchLabel(mons)).OnClick(func() {}).Children(func() {
+		s.watchPanelBody(c, k, a.ID, pw-24, func() { s.deep.watchOn = false })
+	})
+	// A press outside closes it (MonitorsPanel.tsx · onDown), and goes on to what is under the
+	// pointer, as on the desktop. The word that opened it toggles it itself: it is asked first so
+	// a press on it isn't read as outside (closed here, then reopened by its own click).
+	if onWord := wordOK && word.PressedInside(); !onWord && panel.PressedOutside() {
+		s.deep.watchOn = false
+	}
+}
+
+// watchPanelBody is the panel's inside, iw wide: its heading and ×, each monitor and shell, the
+// subagents it is also parked on, and what watching means. The full view's sheet and an ACTIVE
+// block draw the same one.
+func (s *Store) watchPanelBody(c *ui.Context, k Ink, id string, iw float32, close func()) {
+	mons := s.monsOf(id)
 	var parked []SubagentInfo
-	for _, x := range s.subsOf(a.ID) {
+	for _, x := range s.subsOf(id) {
 		if x.State == "running" {
 			parked = append(parked, x)
 		}
 	}
 	shells := shellCount(mons)
 	monitorCount := len(mons) - shells
-	heading, label := monitoringWord(monitorCount), "Monitors"
-	if shells > 0 {
-		label = "Background activity"
-	}
+	heading := monitoringWord(monitorCount)
 	if monitorCount == 0 {
 		heading = shellRunningWord(shells)
 	}
 	now := float64(time.Now().UnixMilli())
-	pw := min(420, w-28)
 	item := func(key, title, small, body string) {
-		ui.Column(c).Width(pw-24).Padding(7, 9).Gap(2).Radius(k.R(8)).Background(k.Wash).Key(key).Children(func() {
+		ui.Column(c).Width(iw).Padding(7, 9).Gap(2).Radius(k.R(8)).Background(k.Wash).Key(key).Children(func() {
 			ui.Text(c, title).Font(k.face()).FontSize(12.5).FontWeight(600).LineHeight(1.3).TextColor(k.Ink).SingleLine()
 			if small != "" {
 				ui.Text(c, small).Font(Mono).FontSize(10).LetterSpacing(0.6).TextColor(k.Muted)
@@ -300,74 +327,61 @@ func (s *Store) monitorsPanel(c *ui.Context, k Ink, a *FleetAgent, w float32, ac
 			}
 		})
 	}
-	top := float32(58)
-	if activityBelowTools {
-		top = 65
-	}
-	panel := ui.Column(c).Absolute().Top(top).Left(14).Width(pw).Padding(10, 12, 8, 12).Gap(8).Radius(k.R(12)).Background(k.Card).
-		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 14, 34, 0, k.shadow(k.Shadow)).ZIndex(6).Key("monitors").Label(label).OnClick(func() {}).Children(func() {
-		ui.Row(c).Width(pw - 24).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, Caps(heading)).Font(Mono).FontSize(10).LetterSpacing(1.2).TextColor(k.Watch).Grow(1)
-			ui.Box(c).Size(20, 20).Radius(k.R(10)).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-				ui.Text(c, "×").Font(Mono).FontSize(13).TextColor(k.Muted)
-			}).Key("monitors-close").Label("Close").OnClick(func() { s.deep.watchOn = false })
-		})
-		ui.Scroll(c).Width(pw - 24).MaxHeight(300).Children(func() {
-			ui.Column(c).Width(pw - 24).Gap(8).Children(func() {
-				for _, m := range mons {
-					if m.Kind == "shell" {
-						continue
-					}
-					small := ageWords(now - m.StartedAt)
-					if m.Events > 0 {
-						small += " · " + itoa(m.Events) + " event"
-						if m.Events != 1 {
-							small += "s"
-						}
-					}
-					if m.TimeoutMs != nil {
-						if until := m.StartedAt + *m.TimeoutMs - now; until > 0 {
-							small += " · ends in " + ageWords(until)
-						}
-					}
-					body := "No event yet."
-					if m.LastEvent != nil {
-						body = *m.LastEvent
-					}
-					item("mon-"+m.ID, m.Description, small, body)
-				}
-				if monitorCount > 0 && shells > 0 {
-					ui.Text(c, Caps(shellRunningWord(shells))).Font(Mono).FontSize(10).LetterSpacing(1.2).TextColor(k.Watch)
-				}
-				for _, task := range mons {
-					if task.Kind == "shell" {
-						item("shell-"+task.ID, task.Description, ageWords(now-task.StartedAt), "")
-					}
-				}
-			})
-		})
-		if len(parked) > 0 {
-			n := "Also parked on " + itoa(len(parked)) + " subagent"
-			if len(parked) != 1 {
-				n += "s"
-			}
-			ui.Text(c, n).Font(Mono).FontSize(10).LetterSpacing(0.6).TextColor(k.Muted)
-			for _, x := range parked {
-				body := x.Latest
-				if body == "" {
-					body = "Working."
-				}
-				item("parked-"+x.ID, x.Type, "", body)
-			}
-		}
-		if monitorCount > 0 {
-			ui.Text(c, "Watching: its events wake the agent. Nothing here acts on it.").Font(Mono).FontSize(10).LineHeight(1.3).TextColor(k.Muted)
-		}
+	ui.Row(c).Width(iw).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, Caps(heading)).Font(Mono).FontSize(10).LetterSpacing(1.2).TextColor(k.Watch).Grow(1)
+		ui.Box(c).Size(20, 20).Radius(k.R(10)).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			ui.Text(c, "×").Font(Mono).FontSize(13).TextColor(k.Muted)
+		}).Key("monitors-close").Label("Close").OnClick(close)
 	})
-	// A press outside closes it (MonitorsPanel.tsx · onDown), and goes on to what is under the
-	// pointer, as on the desktop. The word that opened it toggles it itself: it is asked first so
-	// a press on it isn't read as outside (closed here, then reopened by its own click).
-	if onWord := wordOK && word.PressedInside(); !onWord && panel.PressedOutside() {
-		s.deep.watchOn = false
+	ui.Scroll(c).Width(iw).MaxHeight(300).Children(func() {
+		ui.Column(c).Width(iw).Gap(8).Children(func() {
+			for _, m := range mons {
+				if m.Kind == "shell" {
+					continue
+				}
+				small := ageWords(now - m.StartedAt)
+				if m.Events > 0 {
+					small += " · " + itoa(m.Events) + " event"
+					if m.Events != 1 {
+						small += "s"
+					}
+				}
+				if m.TimeoutMs != nil {
+					if until := m.StartedAt + *m.TimeoutMs - now; until > 0 {
+						small += " · ends in " + ageWords(until)
+					}
+				}
+				body := "No event yet."
+				if m.LastEvent != nil {
+					body = *m.LastEvent
+				}
+				item("mon-"+m.ID, m.Description, small, body)
+			}
+			if monitorCount > 0 && shells > 0 {
+				ui.Text(c, Caps(shellRunningWord(shells))).Font(Mono).FontSize(10).LetterSpacing(1.2).TextColor(k.Watch)
+			}
+			for _, task := range mons {
+				if task.Kind == "shell" {
+					item("shell-"+task.ID, task.Description, ageWords(now-task.StartedAt), "")
+				}
+			}
+		})
+	})
+	if len(parked) > 0 {
+		n := "Also parked on " + itoa(len(parked)) + " subagent"
+		if len(parked) != 1 {
+			n += "s"
+		}
+		ui.Text(c, n).Font(Mono).FontSize(10).LetterSpacing(0.6).TextColor(k.Muted)
+		for _, x := range parked {
+			body := x.Latest
+			if body == "" {
+				body = "Working."
+			}
+			item("parked-"+x.ID, x.Type, "", body)
+		}
+	}
+	if monitorCount > 0 {
+		ui.Text(c, "Watching: its events wake the agent. Nothing here acts on it.").Font(Mono).FontSize(10).LineHeight(1.3).TextColor(k.Muted)
 	}
 }

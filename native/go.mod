@@ -42,5 +42,6 @@ require (
 
 // Upstream v0.10.0 plus, on the fork's branch phone-drops/v0.10.0: android.cleartextHosts (a phone
 // serves its Mac's loopback pages on its own 127.0.0.1: phone_loopback.go), drops of other apps on
-// phones (internal/mobile drop.go, the hosts' SurfaceDrop) and ui.Tester.DropData. Drop once upstream has them.
-replace github.com/egoist/mygo => github.com/anvztor/mygo v0.10.1-0.20261209053627-4fa2497d5a5e
+// phones (internal/mobile drop.go, the hosts' SurfaceDrop), ui.Tester.DropData and SIGTERM ending a
+// phone app at once (signal_unix.go; was killed at the grace and reported as a crash). Drop once upstream has them.
+replace github.com/egoist/mygo => github.com/anvztor/mygo v0.10.1-0.20261210121925-aad6397eb1de

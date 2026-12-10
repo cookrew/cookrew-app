@@ -570,7 +570,9 @@ func (s *Store) slip(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent, wid
 }
 
 // slipHead is the slip's first line: its name, its role, its state and how long it has been in it.
-func (s *Store) slipHead(c *ui.Context, k Ink, a FleetAgent, word string, col ui.Color, weight int, turn TurnView) {
+// It gives back the state word, so a caller can make it pressable.
+func (s *Store) slipHead(c *ui.Context, k Ink, a FleetAgent, word string, col ui.Color, weight int, turn TurnView) ui.Element {
+	var said ui.Element
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, a.Name).Font(k.face()).FontSize(14).FontWeight(600).TextColor(k.Ink).SingleLine().Shrink(1)
 		if role, dashed := s.slipRole(a.ID); role != "" {
@@ -582,7 +584,7 @@ func (s *Store) slipHead(c *ui.Context, k Ink, a FleetAgent, word string, col ui
 				ui.Text(c, Caps(role)).Font(Mono).FontSize(9.5).LetterSpacing(0.8).TextColor(k.SealText).NoWrap()
 			})
 		}
-		ui.Text(c, word).Font(Mono).FontSize(11).FontWeight(weight).TextColor(col).NoWrap()
+		said = ui.Text(c, word).Font(Mono).FontSize(11).FontWeight(weight).TextColor(col).NoWrap()
 		if ago := slipAgo(s.slipSince(a)); ago != "" {
 			ui.Text(c, ago).Font(Mono).FontSize(11).TextColor(k.Muted).NoWrap()
 		}
@@ -591,6 +593,7 @@ func (s *Store) slipHead(c *ui.Context, k Ink, a FleetAgent, word string, col ui
 			ui.Row(c).Gap(m17ButtonGap).Children(func() { s.m17HitlButtons(c, k, m17LocalReason(a), m17WaitX) })
 		}
 	})
+	return said
 }
 
 // slipTurns is a's turns from its ledger, read when the slip first shows and again each time its

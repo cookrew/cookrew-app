@@ -73,8 +73,6 @@ func consoleShell() *app.ConsoleApp {
 	go collect()
 	signInAtStart(c)
 	collectOnATimer(c)
-	app.SetCastKeysForTest(castKeysTestEnabled())
-	app.SetCastTypeForTest(castTypeTestValue())
 	shell := app.NewConsoleApp(c)
 	// A Mac's pairing answer names the console it hands the code to; this app is that console.
 	shell.ConsoleOrigin = "https://console.cookrew.dev"
@@ -279,24 +277,6 @@ func startRoute() console.Route {
 	}
 	path, search, _ := strings.Cut(at, "?")
 	return console.ParseRoute(path, search)
-}
-
-// castKeysTestEnabled lets the cast keyboard appear on a FINE pointer, so a headless
-// simulator (a mouse, no touch) can be driven to type into the page. Loopback-only and
-// never against cookrew.dev — the same guard as COOKREW_SIGN_IN_AT_START, so nothing set
-// on a real phone can turn it on.
-func castKeysTestEnabled() bool {
-	return os.Getenv("COOKREW_CAST_KEYS") == "1" && phoneConfig().APIOrigin != "https://api.cookrew.dev"
-}
-
-// castTypeTestValue is what a test run types into the cast once it holds control,
-// under the same loopback-only guard as COOKREW_CAST_KEYS: only when COOKREW_CAST_KEYS=1
-// and never against cookrew.dev, so nothing set on a real phone can turn it on.
-func castTypeTestValue() string {
-	if os.Getenv("COOKREW_CAST_KEYS") != "1" || phoneConfig().APIOrigin == "https://api.cookrew.dev" {
-		return ""
-	}
-	return os.Getenv("COOKREW_CAST_TYPE")
 }
 
 // signInAtStart is a test run's hand on the Sign in button (the headless simulator has no
