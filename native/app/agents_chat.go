@@ -139,8 +139,13 @@ func (s *Store) chatWatchWords(a FleetAgent) (string, string) {
 	return "", ""
 }
 
+func (s *Store) chatReadCurrent(a FleetAgent) bool {
+	at, ok := s.chatReadAt[a.ID]
+	return ok && at.phase == s.slipSince(a) && at.since == chatPhaseSince(a)
+}
+
 func (s *Store) chatUnread(a FleetAgent) bool {
-	if at, ok := s.chatReadAt[a.ID]; ok && at.phase == s.slipSince(a) && at.since == chatPhaseSince(a) {
+	if s.chatReadCurrent(a) {
 		return false
 	}
 	if a.Phase == "replied" || s.slipUnreadOffline(a) {
@@ -189,6 +194,13 @@ func (s *Store) chatMarkRead(a FleetAgent) {
 			s.chatReadAt = map[string]chatRead{}
 		}
 		s.chatReadAt[a.ID] = mark
+		// The ledger now has the read: read it again, and the next replies open folded.
+		if h := s.slips.hist[a.ID]; h != nil {
+			h.at = "-"
+		}
+		if s.chatReplyOpen == a.ID {
+			s.chatReplyOpen = ""
+		}
 	})
 }
 
@@ -439,7 +451,13 @@ func (s *Store) chatFind(a FleetAgent) {
 // (owner 12-10: 没产生回复前的thinking和tool_call可以不要气泡，回复才要气泡). While it works, what it
 // thinks, the tool it is on and what it is watching are plain lines, so the block says what it does.
 func (s *Store) chatWords(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent, status string, turn TurnView, width float32) {
-	s.chatPromptLines(c, k, ws, a, status, turn, width)
+	roundAt := 0.0
+	if prompts, _ := s.slipRound(a, status, turn); len(prompts) > 0 {
+		roundAt = prompts[0].at
+	}
+	s.chatReplyBubbles(c, k, a, s.chatReplies(a, turn), roundAt, width, func() {
+		s.chatPromptLines(c, k, ws, a, status, turn, width)
+	})
 	if status == "working" {
 		if turn.Latest != nil {
 			if said := strings.TrimSpace(turn.Latest.Text); said != "" && said != "Working…" {
@@ -457,13 +475,6 @@ func (s *Store) chatWords(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent
 				chatCaption(c, k, "… "+w, k.Watch)
 			}
 		}
-		return
-	}
-	if _, reply := s.slipRound(a, status, turn); reply != "" {
-		ui.Box(c).AlignSelf(ui.Start).MaxWidth(width).Padding(7, 10).Radius(k.R(10)).Background(k.Card).
-			Shadow(0, 1, 3, 0, k.shadow(k.Shadow)).Children(func() {
-			ui.Text(c, reply).FontSize(13.5).TextColor(k.Ink).Wrap().MaxLines(10)
-		})
 	}
 }
 

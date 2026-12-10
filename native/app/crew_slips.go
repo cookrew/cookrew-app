@@ -606,13 +606,13 @@ func (s *Store) slipTurns(a FleetAgent) []source.TurnRecord {
 	}
 	at := a.Phase
 	if act := s.activityOf(a); act != nil {
-		at = fmt.Sprint(act.TurnCount, act.Phase)
+		at = fmt.Sprint(act.TurnCount, act.Phase, s.slipSince(a))
 	}
 	if src, ok := s.src.(source.Turns); ok && h.at != at {
 		h.at = at
 		id := a.ID
 		cardCall(s, func(ctx context.Context) ([]source.TurnRecord, error) { return src.ListTurns(ctx, id) }, func(list []source.TurnRecord, err error) {
-			if err == nil {
+			if err == nil && h.at == at {
 				h.records = list
 			}
 		})

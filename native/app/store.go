@@ -303,6 +303,8 @@ type Store struct {
 	chatForce      bool // exercise the preview under the legacy test harness
 	chatScroll     ui.ScrollState
 	chatTail       string
+	chatReplyOpen  string             // agent whose completed replies are expanded in the feed
+	chatReplyH     map[string]float32 // each reply bubble's text height, last frame
 	chatFlashUntil time.Time
 	// chatSheet is the phone's open station over the feed: "" the chat, "bench", "shelf".
 	chatSheet string
