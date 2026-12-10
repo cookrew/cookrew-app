@@ -982,7 +982,7 @@ describe('room collaboration, end to end (owner 2026-12-01)', () => {
 describe('a member reads the room as the owner sees it (owner 2026-12-10)', () => {
   it('with no workspace to show, a canvas read is 404, never the focused workspace', async () => {
     const r = room()
-    for (const path of ['/api/workspace', '/api/workspaces', '/api/events', '/api/browser/b-1/thumb']) {
+    for (const path of ['/api/workspace', '/api/workspaces', '/api/events']) {
       const answer = await r.send('GET', path, r.asGuest('GET', path))
       expect(answer.status, path).toBe(404)
       expect(json(answer).error, path).toBe('no_room_workspace')
@@ -1011,7 +1011,7 @@ describe('a member reads the room as the owner sees it (owner 2026-12-10)', () =
 
   it('a card of another workspace is not there, and nothing is typed or changed', async () => {
     const r = room({ canvas: true })
-    for (const path of ['/api/terminal/t-other/turns', '/api/terminal/t-other/latest', '/api/terminal/t-other/trace?afterIndex=1', '/api/terminal/t-other/stream?limit=20', '/api/terminal/t-other/stream/open', '/api/browser/b-twin/thumb']) {
+    for (const path of ['/api/terminal/t-other/turns', '/api/terminal/t-other/latest', '/api/terminal/t-other/trace?afterIndex=1', '/api/terminal/t-other/stream?limit=20', '/api/terminal/t-other/stream/open']) {
       expect((await r.send('GET', path, r.asGuest('GET', path))).status, path).toBe(404)
     }
     for (const [method, path] of [['POST', '/api/terminal/t-agent/raw'], ['POST', '/api/terminal/t-agent/input'], ['POST', '/api/terminal/t-agent/resize'], ['DELETE', '/api/nodes/t-agent'], ['POST', '/api/workspaces/switch']]) {

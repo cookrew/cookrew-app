@@ -106,8 +106,6 @@ export const MEMBER_VIEW_ROUTES: readonly GuestRoute[] = [
   { name: 'view', method: 'GET', pattern: new RegExp(`^api/terminal/${CARD}/stream(?:/open|/live)?${VIEW_QUERY}$`) },
   { name: 'view', method: 'GET', pattern: new RegExp(`^api/terminal/${CARD}/(?:turns|trace|trace/index|latest)${VIEW_QUERY}$`) },
   { name: 'view', method: 'GET', pattern: new RegExp(`^api/terminal/${CARD}/trace/markers$`) },
-  { name: 'view', method: 'GET', pattern: new RegExp(`^api/browser/${CARD}/thumb$`) },
-  { name: 'view', method: 'GET', pattern: new RegExp(`^api/browser/thumbs${VIEW_QUERY}$`) }
 ]
 
 /** Is this one of the member's reads of the room's workspace (MEMBER_VIEW_ROUTES)? `route` has no leading slash. */

@@ -34,7 +34,25 @@ const ALLOWED: [string, string][] = [
   ['POST', 'api/room/cards/n_1/note'],
   ['POST', 'api/room/cards'],
   // a browser operated: an address, a press, typing, a key, a scroll (one route, the action in the body)
-  ['POST', 'api/room/cards/b-1/browse']
+  ['POST', 'api/room/cards/b-1/browse'],
+  // THE ROOM'S CANVAS, READ (owner 2026-12-10: a member sees the room as the owner's app draws it):
+  // its workspace, its live feed, each card's picture and transcript. Never a key, a resize or a write.
+  ['GET', 'api/workspace'],
+  ['GET', 'api/workspaces'],
+  ['GET', 'api/activity'],
+  ['GET', 'api/events'],
+  ['GET', 'api/events?boot=abc123'],
+  ['GET', 'api/fleet/stream'],
+  ['GET', 'api/terminal/t1/stream'],
+  ['GET', 'api/terminal/t1/stream?after=12&limit=20'],
+  ['GET', 'api/terminal/t1/stream/open'],
+  ['GET', 'api/terminal/t1/stream/live'],
+  ['GET', 'api/terminal/t1/turns'],
+  ['GET', 'api/terminal/t1/turns?limit=50'],
+  ['GET', 'api/terminal/t1/trace'],
+  ['GET', 'api/terminal/t1/trace/index?afterIndex=3'],
+  ['GET', 'api/terminal/t1/trace/markers'],
+  ['GET', 'api/terminal/t1/latest']
 ]
 
 const REFUSED: [string, string][] = [
@@ -53,14 +71,9 @@ const REFUSED: [string, string][] = [
   ['GET', 'api/terminal/t1/output'],
   ['POST', 'api/terminal/t1/input'],
   ['POST', 'api/terminal/t1/ask'],
-  ['GET', 'api/terminal/t1/trace'],
-  ['GET', 'api/terminal/t1/turns'],
-  ['GET', 'api/terminal/t1/latest'],
   ['GET', 'api/terminal-session'],
   ['POST', 'api/terminals'],
-  ['GET', 'api/events'],
   ['GET', 'api/state'],
-  ['GET', 'api/workspace'],
   ['GET', 'api/watch/cards'],
   // files and diffs other than the room's
   ['GET', 'api/files/raw?path=/etc/passwd'],
@@ -102,7 +115,7 @@ describe('the member’s route table (shared/room-guest-routes.ts)', () => {
     for (const [method, route] of ALLOWED) expect(isGuestRoute(method, route), `${method} ${route}`).toBe(true)
   })
 
-  it('refuses every terminal, LIVE, file, setting and secret route, and every shape off the table', () => {
+  it('refuses every terminal key, LIVE control, file, setting and secret route, and every shape off the table', () => {
     for (const [method, route] of REFUSED) expect(isGuestRoute(method, route), `${method} ${route}`).toBe(false)
   })
 
@@ -156,7 +169,8 @@ describe('the guest gate holds a pass to the table', () => {
     for (const [method, path] of [
       ['GET', '/api/terminal/t1/output'],
       ['POST', '/api/terminal/t1/input'],
-      ['GET', '/api/events'],
+      ['POST', '/api/terminal/t1/raw'],
+      ['POST', '/api/terminal/t1/resize'],
       ['GET', '/api/files/raw?path=/etc/passwd'],
       ['GET', '/api/state'],
       ['GET', '/api/secrets'],

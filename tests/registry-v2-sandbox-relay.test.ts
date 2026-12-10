@@ -283,9 +283,7 @@ describe('M3 · a guest speaks only the member’s routes (shared/room-guest-rou
       'api/terminal/t1/turns?limit=50',
       'api/terminal/t1/trace?afterIndex=3',
       'api/terminal/t1/trace/index?afterIndex=3',
-      'api/terminal/t1/latest',
-      'api/browser/b-1/thumb',
-      'api/browser/thumbs?ids=b-1'
+      'api/terminal/t1/latest'
     ]) {
       expect((await relayed(ana, vm.deviceId, route)).status, route).toBe(200)
     }
@@ -321,6 +319,9 @@ describe('M3 · a guest speaks only the member’s routes (shared/room-guest-rou
       'api/fleet',
       'api/sandboxes',
       'api/browser/b-1/stream',
+      // a browser's picture is not a member's yet (deferred: the sandbox answers it below the member's branch)
+      'api/browser/b-1/thumb',
+      'api/browser/thumbs?ids=b-1',
       '~seal/hello',
       // off the table's shapes
       'api/roomy',
