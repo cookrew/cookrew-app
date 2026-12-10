@@ -106,7 +106,7 @@ describe('the phone’s face of a web card', () => {
 
   it('the phone app is the native MyGo app: card pages untrusted, the Mac\'s cookies set by its own plugin before the page loads', () => {
     const pages = readFileSync('native/native_pages_phone.go', 'utf8')
-    expect(pages).toContain('Page: mygo.PageOptions{Untrusted: true}')
+    expect(pages).toMatch(/Page: mygo\.PageOptions\{Untrusted: true/)
     // MyGo 0.10 has no cookies on phones (seen on an S24 12-08): our own plugin sets them, before the page loads.
     expect(pages).toContain('webcookies.Set(ctx, at, mine)')
     const plugin = JSON.parse(readFileSync('native/webcookies/mygo-plugin.json', 'utf8'))

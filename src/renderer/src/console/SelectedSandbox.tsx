@@ -5,6 +5,7 @@ import { memberRoomPlace } from '../room-chat/member-room-place'
 import { sameAccount } from '../zoom/shared-sandbox'
 import { consoleRoomOf } from './console-room-wiring'
 import type { ConsoleParts } from './console-wiring'
+import { ROOM_CANVAS_RETRY_MS, probeRoomCanvas, roomCanvasPlace } from './room-canvas'
 
 /**
  * A SHARED SANDBOX, SELECTED ON THE CONSOLE, IS ITS ROOM (owner 2026-12-05: "the
@@ -17,9 +18,16 @@ import type { ConsoleParts } from './console-wiring'
  *
  * The room is read through this page's own line (console-room-wiring.ts). Its
  * back, Escape and Leave close it, and the page goes back to Devices.
+ *
+ * AND THE ROOM AS THE OWNER'S APP DRAWS IT (owner 2026-12-10, room-canvas.ts):
+ * once its sandbox answers one read of its canvas, the room opens as the app
+ * (ConsoleRoomApp.tsx, drawn by ConsoleShell in this page's place). A sandbox or
+ * relay too old to answer it keeps this member's page, asked again each minute.
  */
 
 type Selection = { readonly kind: 'loading' | 'missing' | 'offline' } | { readonly kind: 'found'; readonly row: MemberRoomRow }
+/** A found room: its canvas being asked for, or the member's page drawn (refused, or not asked again yet). */
+type Shown = 'probing' | 'member'
 
 /** The member's Room view, for whichever Room this page has open (memberRoomPlace). */
 export function ConsoleRoom({ api, store }: Required<MemberRoomSource>): React.JSX.Element | null {
@@ -45,6 +53,7 @@ const SAID: Record<Exclude<Selection['kind'], 'found'>, string> = {
 /** Read the selection again on reload or return from auth, under the current account. */
 export default function SelectedSandbox({ parts, deviceId, username = null }: { parts: ConsoleParts; deviceId: string; username?: string | null }): React.JSX.Element | null {
   const [selection, setSelection] = useState<Selection>({ kind: 'loading' })
+  const [shown, setShown] = useState<Shown>('probing')
   const room = consoleRoomOf(parts)
   useEffect(() => {
     let active = true
@@ -58,11 +67,39 @@ export default function SelectedSandbox({ parts, deviceId, username = null }: { 
     }
   }, [parts, deviceId, username])
 
-  // Open while it shows; its back, Escape or Leave closes it, and that is the way back to Devices.
   const found = selection.kind === 'found' ? selection.row : null
+  // The canvas asked for; answered, the room opens as the app (ConsoleShell draws it, and this page goes).
+  // Refused, or refused a moment ago (the room turned the member away), the member's page, and again in a minute.
   useEffect(() => {
     if (found === null) return undefined
-    memberRoomPlace.open(found)
+    const row = found
+    let live = true
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const ask = (): void => {
+      if (roomCanvasPlace.held(row.deviceId)) {
+        setShown('member')
+        timer = setTimeout(ask, ROOM_CANVAS_RETRY_MS)
+        return
+      }
+      void probeRoomCanvas(room.api, row).then((answered) => {
+        if (!live) return
+        if (answered) return roomCanvasPlace.open(row)
+        setShown('member')
+        timer = setTimeout(ask, ROOM_CANVAS_RETRY_MS)
+      })
+    }
+    ask()
+    return () => {
+      live = false
+      if (timer !== null) clearTimeout(timer)
+    }
+  }, [found, room])
+
+  // Open while it shows; its back, Escape or Leave closes it, and that is the way back to Devices.
+  const member = shown === 'member' ? found : null
+  useEffect(() => {
+    if (member === null) return undefined
+    memberRoomPlace.open(member)
     let mine = true
     const off = memberRoomPlace.subscribe(() => {
       if (mine && memberRoomPlace.get() === null) parts.runtime.leave()
@@ -72,18 +109,18 @@ export default function SelectedSandbox({ parts, deviceId, username = null }: { 
       off()
       memberRoomPlace.close()
     }
-  }, [found, parts])
+  }, [member, parts])
 
-  if (found !== null) {
+  if (member !== null) {
     return (
-      <div className="cd-room" data-room-device={found.deviceId}>
+      <div className="cd-room" data-room-device={member.deviceId}>
         <ConsoleRoom api={room.api} store={room.store} />
       </div>
     )
   }
   return (
     <section className="cd-notice cd-room-notice" aria-label="Selected sandbox" aria-current="true">
-      <span role="status">{selection.kind === 'found' ? null : SAID[selection.kind]}</span>
+      <span role="status">{SAID[selection.kind === 'found' ? 'loading' : selection.kind]}</span>
       <button type="button" className="cd-quiet" onClick={() => parts.runtime.leave()} aria-label="Clear sandbox selection">
         ×
       </button>

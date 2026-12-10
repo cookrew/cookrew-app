@@ -64,16 +64,46 @@ func TestChatRepliesAreBounded(t *testing.T) {
 	}
 }
 
+// The feed shows the prompt that produced each reply, not only the open round's (owner 12-10:
+// 怎么只有agent的回复，没有我的prompt交流的来回).
+func TestChatRepliesCarryTheirPrompts(t *testing.T) {
+	a := FleetAgent{ID: "apps", Phase: "replied"}
+	s := &Store{}
+	s.slips.hist = map[string]*slipHist{a.ID: {records: []source.TurnRecord{
+		{Prompt: "first ask", Reply: "first answer", StartedAt: 10, EndedAt: 20},
+		{Prompt: "second ask", Reply: "second answer", StartedAt: 30, EndedAt: 40},
+		{Prompt: "<task-notification>", Reply: "a check finished", StartedAt: 50, EndedAt: 60},
+	}}}
+	got := s.chatReplies(a, TurnView{})
+	if len(got) != 3 {
+		t.Fatalf("%d replies: %+v", len(got), got)
+	}
+	if len(got[0].prompts) != 1 || got[0].prompts[0].text != "first ask" {
+		t.Fatalf("the first reply lost its prompt: %+v", got[0].prompts)
+	}
+	if len(got[1].prompts) != 1 || got[1].prompts[0].text != "second ask" {
+		t.Fatalf("the second reply lost its prompt: %+v", got[1].prompts)
+	}
+	if len(got[2].prompts) != 0 {
+		t.Fatalf("a background notice became a prompt: %+v", got[2].prompts)
+	}
+}
+
 func TestChatReplyOverflowOpensFromMoreAndMessage(t *testing.T) {
 	s := &Store{}
 	a := FleetAgent{ID: "apps", Name: "Apps Games"}
 	long := strings.Repeat("Build ready.\n", 9) + "Final line"
-	replies := []chatReply{{"The ask was answered", 10}, {"First update", 20}, {"Second update", 30}, {long, 40}}
+	replies := []chatReply{
+		{text: "The ask was answered", at: 10},
+		{text: "First update", at: 20},
+		{text: "Second update", at: 30, prompts: []roundPrompt{{text: "the prompt it answers", at: 25}}},
+		{text: long, at: 40},
+	}
 	order := []string{}
 	tt := ui.NewTester(func(c *ui.Context) {
 		order = order[:0]
 		ui.Column(c).Width(320).Gap(4).Children(func() {
-			s.chatReplyBubbles(c, InkOf("ink", false), a, replies, 25, 320, func() {
+			s.chatReplyBubbles(c, InkOf("ink", false), &FleetWorkspace{}, a, replies, 320, func() {
 				ui.Text(c, "the new prompt")
 			})
 		})
@@ -82,11 +112,12 @@ func TestChatReplyOverflowOpensFromMoreAndMessage(t *testing.T) {
 	if tt.HasText(replies[0].text) || !tt.HasText(replies[1].text) || !tt.HasText(replies[2].text) {
 		t.Fatalf("collapsed replies: %q", tt.Texts())
 	}
-	// A reply from before the round's prompt stays above it.
+	// Every reply stands under its own prompt, and the open round's prompt comes last.
 	texts := strings.Join(tt.Texts(), "|")
-	if strings.Index(texts, "First update") > strings.Index(texts, "the new prompt") ||
-		strings.Index(texts, "the new prompt") > strings.Index(texts, "Second update") {
-		t.Fatalf("the prompt is not between the earlier and later replies: %q", tt.Texts())
+	if !(strings.Index(texts, "First update") < strings.Index(texts, "the prompt it answers") &&
+		strings.Index(texts, "the prompt it answers") < strings.Index(texts, "Second update") &&
+		strings.Index(texts, "Second update") < strings.Index(texts, "the new prompt")) {
+		t.Fatalf("the prompts are not above their replies: %q", tt.Texts())
 	}
 	must(t, tt.Click("More"))
 	settle(tt)
@@ -96,7 +127,7 @@ func TestChatReplyOverflowOpensFromMoreAndMessage(t *testing.T) {
 	must(t, tt.Click("Less"))
 	settle(tt)
 	// A single long reply opens from its own body.
-	replies = []chatReply{{long, 40}}
+	replies = []chatReply{{text: long, at: 40}}
 	settle(tt)
 	settle(tt)
 	must(t, tt.Click("Reply 1 of 1 from Apps Games"))

@@ -264,6 +264,31 @@ describe('M3 · a guest speaks only the member’s routes (shared/room-guest-rou
     expect(oneRoom.status).toBe(200)
   })
 
+  it('passes the room’s canvas READ (owner 2026-12-10): its workspace, stream, each card’s picture and turns, by GET only', async () => {
+    const owner = await host()
+    const vm = await sandboxOf(owner)
+    await link(vm)
+    const ana = await host('rana')
+    await invite(owner, vm, [ana.username])
+    for (const route of [
+      'api/workspace',
+      'api/workspaces',
+      'api/activity',
+      'api/events',
+      'api/fleet/stream',
+      'api/terminal/t1/stream?limit=20',
+      'api/terminal/t1/stream/open',
+      'api/terminal/t1/stream/live',
+      'api/terminal/t1/turns',
+      'api/terminal/t1/turns?limit=50',
+      'api/terminal/t1/trace?afterIndex=3',
+      'api/terminal/t1/trace/index?afterIndex=3',
+      'api/terminal/t1/latest'
+    ]) {
+      expect((await relayed(ana, vm.deviceId, route)).status, route).toBe(200)
+    }
+  })
+
   it('refuses every terminal, LIVE, file, setting and secret route, and anything off the table, as not there', async () => {
     const owner = await host()
     const vm = await sandboxOf(owner)
@@ -273,13 +298,12 @@ describe('M3 · a guest speaks only the member’s routes (shared/room-guest-rou
     const refused = [
       // terminals and LIVE
       'api/terminal/t1/output',
-      'api/terminal/t1/trace',
-      'api/terminal/t1/turns',
-      'api/terminal/t1/latest',
+      'api/terminal/t1/stream/index',
+      'api/events?board=1',
+      'api/events?route=2',
+      'api/terminal/t1.x/turns',
       'api/terminal-session',
-      'api/events',
       'api/state',
-      'api/workspace',
       'api/watch/cards',
       // files and other diffs
       'api/files/raw?path=/etc/passwd',
@@ -294,6 +318,8 @@ describe('M3 · a guest speaks only the member’s routes (shared/room-guest-rou
       'api/route',
       'api/fleet',
       'api/sandboxes',
+      'api/browser/b-1/stream',
+      // a browser's picture is not a member's yet (deferred: the sandbox answers it below the member's branch)
       'api/browser/b-1/thumb',
       'api/browser/thumbs?ids=b-1',
       '~seal/hello',
@@ -312,6 +338,10 @@ describe('M3 · a guest speaks only the member’s routes (shared/room-guest-rou
     for (const route of [
       'api/terminal/t1/input',
       'api/terminal/t1/ask',
+      'api/terminal/t1/raw',
+      'api/terminal/t1/resize',
+      'api/workspace',
+      'api/workspaces',
       'api/terminals',
       'api/nodes',
       'api/nodes/n_1',

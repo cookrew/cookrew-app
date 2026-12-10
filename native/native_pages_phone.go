@@ -32,6 +32,12 @@ import (
 // cardKeep: one card's web view at a time on a phone.
 const cardKeep = 1
 
+// cardFollows: on a phone the web view IS the card's browser (云窗): the Mac's
+// Chrome gets its logins (push), never its steps. Following it loaded the same
+// pending sign-in in the Mac's Chrome too, and GitHub dropped the phone's 2FA
+// request ("Sign-in request failed" at once; the code form refused).
+const cardFollows = false
+
 // cardHost is the phone's window: web views in the default store.
 func cardHost(w *mygo.Window) nativeHost { return phoneHost{w} }
 
@@ -74,8 +80,10 @@ func (h phoneHost) Update(fn func()) { h.w.Update(fn) }
 
 func (h phoneHost) NewView(string) (nativeView, error) {
 	view, err := h.w.NewWebView(mygo.WebViewOptions{
-		// Anybody's site: it calls none of the app's methods.
-		Page: mygo.PageOptions{Untrusted: true},
+		// Anybody's site: it calls none of the app's methods. A dev build's pages
+		// can be inspected over USB (chrome://inspect), to see why a site's page
+		// stalls on a real phone; a release build's never can.
+		Page: mygo.PageOptions{Untrusted: true, DevTools: pageDevTools(mygo.App.Version())},
 	})
 	if err != nil {
 		return nil, err
@@ -261,4 +269,13 @@ func cookiesByAddress(list []source.CardCookie) map[string][]source.CardCookie {
 		out[at] = append(out[at], c)
 	}
 	return out
+}
+
+// pageDevTools is the inspector on for a dev build's version (mobile.yml:
+// <package>-dev+<commit>), off for a release's, whatever MyGo's default.
+func pageDevTools(version string) mygo.DevTools {
+	if strings.Contains(version, "-dev+") {
+		return mygo.DevToolsEnabled
+	}
+	return mygo.DevToolsDisabled
 }

@@ -550,6 +550,12 @@ export interface MobileApiDeps {
    * carry write authority. Field name matches MobileServerDeps.
    */
   wallToken?: string;
+  /**
+   * A room member's read of the room's canvas (mobile-server.ts ·
+   * answerMemberView): the read-only scope, as the wall token's, for a caller
+   * the room's door admitted; never the pairing, and always with `scope` set.
+   */
+  memberReader?: boolean;
   /** The device the relay's bridge named for this request (relay-device.ts); never one a body claims. */
   bridgedDeviceId?: string | null;
   /** The relay's name for that device, shown beside a phone's words (phone-pairing.ts). */
@@ -848,7 +854,8 @@ export async function handleMobileApi(
   }
   const hasPairing = ownerPairing || watchCleared;
   const hasReadOnly =
-    !!deps.wallToken && pairingAuthorized(request, url, deps.wallToken);
+    (deps.memberReader === true && deps.scope != null) ||
+    (!!deps.wallToken && pairingAuthorized(request, url, deps.wallToken));
   /** Cleared for a read: either scope. */
   const canRead = hasPairing || hasReadOnly;
   // The one place every pairing shows, whichever way it happened: the root
@@ -2822,9 +2829,12 @@ export async function handleMobileApi(
     const onWorkspaces = (list: WorkspaceList): void =>
       send(
         "workspaces",
-        seat !== null && list.workspaces.some((w) => w.id === seat)
-          ? { ...list, activeId: seat }
-          : list,
+        // A room member's roster is the room's workspace alone, every frame (mobile-server.ts · answerMemberView).
+        deps.memberReader === true
+          ? ops.listWorkspaces()
+          : seat !== null && list.workspaces.some((w) => w.id === seat)
+            ? { ...list, activeId: seat }
+            : list,
       );
     const onActivity = (activity: unknown): void => {
       if (inScopedCanvas((activity as { terminalId: string }).terminalId)) {

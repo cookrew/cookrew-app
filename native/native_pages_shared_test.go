@@ -112,3 +112,25 @@ func TestAPhoneKeepsOneCardsPageAndHandsItsSignInBackOffTheUIThread(t *testing.T
 		t.Fatal("a phone's store was read on the UI thread")
 	}
 }
+
+// 云窗 (12-10, S24): a phone's web view is the card's browser. Where the person
+// goes in it, the Mac's Chrome must not go too: following loaded GitHub's 2FA
+// page there, which dropped the phone's sign-in request. A desktop still follows.
+func TestAPhonesCardDoesNotFollowThePersonsSteps(t *testing.T) {
+	for _, tc := range []struct {
+		follows bool
+		want    int
+	}{{true, 1}, {false, 0}} {
+		set := newNativeSet(t.Context(), func() nativeHost { return nil })
+		set.follows = tc.follows
+		followed := 0
+		p := &nativePage{card: "c1", want: "https://github.com/login", userNav: time.Now(), follow: func(string) { followed++ }}
+		set.navigated(p, "https://github.com/sessions/two-factor/mobile?auto=true")
+		if followed != tc.want {
+			t.Fatalf("follows=%v: the card's Chrome followed %d times, want %d", tc.follows, followed, tc.want)
+		}
+	}
+	if cardFollows != true { // this test file runs on a desktop: its own constant
+		t.Fatal("a desktop card stopped following its view")
+	}
+}

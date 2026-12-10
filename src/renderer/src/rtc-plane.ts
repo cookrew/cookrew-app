@@ -21,6 +21,7 @@ import { MAC_LIMIT, RELAY_LIMIT, SEALED_RELAY_LIMIT, type AttachLimit } from '..
 import { RtcEventSource, type RtcLink } from './path/rtc-link'
 import { socketUrl } from './browser-stream'
 import { watchStream } from './stream-watch'
+import { roomEventStream } from './room-scope'
 
 let current: RtcLink | null = null
 
@@ -213,6 +214,9 @@ const linkStream = (link: RtcLink): Pick<RtcLink, 'request'> => ({
 })
 
 export const openEventSource = (url: string): EventSource => {
+  // A room's member (room-scope.ts): by fetch on the guest line, a fresh proof at every connect.
+  const asMember = roomEventStream(url)
+  if (asMember) return watchStream(new RtcEventSource(asMember, url), { native: false }) as unknown as EventSource
   const routed = viaLink(url)
   // Watched every way: a stream on a path that died without a reset looks open
   // for ever (stream-watch.ts).

@@ -49,8 +49,21 @@ export interface GuestClient {
   call(room: RoomKey, method: 'GET' | 'POST', route: string, body?: unknown): Promise<GuestAnswer>
   /** New messages as said; `onEnd` once the stream is over, with its status (0 when nothing answered). */
   stream(room: RoomKey, after: number, onMessage: (message: RoomMessage) => void, onEnd: (status: number) => void): () => void
+  /**
+   * One of the member's routes as it answers, its body unread (a stream stays a
+   * stream): how the member's app reads the room's canvas (MEMBER_VIEW_ROUTES).
+   * Null when nothing answered or the route is not a member's.
+   */
+  fetch(room: RoomKey, method: 'GET' | 'POST', route: string, init?: GuestFetchInit): Promise<Response | null>
   /** Forget the passes held (sign-out, a lock). */
   forget(): void
+}
+
+export interface GuestFetchInit {
+  /** A request body already said as JSON text. */
+  readonly body?: string
+  readonly accept?: string
+  readonly signal?: AbortSignal
 }
 
 /** A pass is used for this long, then a new one is asked for (it lives ten minutes). */
@@ -115,28 +128,31 @@ export function createGuestClient(deps: GuestClientDeps): GuestClient {
     return `${at}.${base64urlOfText(JSON.stringify(publicPart(jwk)))}.${sig}`
   }
 
-  const send = async (room: RoomKey, method: 'GET' | 'POST', route: string, body: string | undefined, fresh: boolean): Promise<Response | null> => {
+  const send = async (room: RoomKey, method: 'GET' | 'POST', route: string, body: string | undefined, fresh: boolean, init?: GuestFetchInit): Promise<Response | null> => {
     const held = await pass(room, fresh)
     const signed = await proof(method, route)
     if (held === null || signed === null) return null
+    const accept = init?.accept ?? (route.startsWith('api/room/stream') ? 'text/event-stream' : 'application/json')
     const sent = await deps.relayed(room.deviceId, route, {
       method,
-      headers: { authorization: `Bearer ${held}`, [GUEST_PROOF_HEADER]: signed, accept: route.startsWith('api/room/stream') ? 'text/event-stream' : 'application/json' },
-      ...(body !== undefined ? { body } : {})
+      headers: { authorization: `Bearer ${held}`, [GUEST_PROOF_HEADER]: signed, accept },
+      ...(body !== undefined ? { body } : {}),
+      ...(init?.signal ? { signal: init.signal } : {})
     })
     return sent.ok ? sent.response : null
   }
 
   /** Sent, and once more with a new pass when the room said 401. */
-  const exchange = async (room: RoomKey, method: 'GET' | 'POST', route: string, body?: unknown): Promise<Response | null> => {
+  const exchangeText = async (room: RoomKey, method: 'GET' | 'POST', route: string, text: string | undefined, init?: GuestFetchInit): Promise<Response | null> => {
     // Only what a member may reach (shared/room-guest-routes.ts): the relay would refuse the rest anyway.
     if (!isGuestRoute(method, route)) return null
-    const text = body === undefined ? undefined : JSON.stringify(body)
-    const first = await send(room, method, route, text, false)
+    const first = await send(room, method, route, text, false, init)
     if (first === null || first.status !== 401) return first
     await first.body?.cancel().catch(() => undefined)
-    return send(room, method, route, text, true)
+    return send(room, method, route, text, true, init)
   }
+  const exchange = (room: RoomKey, method: 'GET' | 'POST', route: string, body?: unknown): Promise<Response | null> =>
+    exchangeText(room, method, route, body === undefined ? undefined : JSON.stringify(body))
 
   return {
     call: async (room, method, route, body) => {
@@ -177,6 +193,7 @@ export function createGuestClient(deps: GuestClientDeps): GuestClient {
         void reader?.cancel().catch(() => undefined)
       }
     },
+    fetch: (room, method, route, init) => exchangeText(room, method, route, init?.body, init).catch(() => null),
     forget: () => {
       passes = new Map()
     }

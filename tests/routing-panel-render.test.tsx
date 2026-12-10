@@ -263,10 +263,10 @@ describe('the setup card and the entry', () => {
     const naming = (word: RegExp): string[] => files.filter((file) => word.test(read(file)))
     expect(naming(/shouldAutoOpen|cr-routing-seen/)).toEqual([])
     expect(naming(/<RoutingPanel\b/)).toEqual(['renderer/src/App.tsx'])
-    // The app is mounted in three places and no fourth: the app's own entry, the console's machine
-    // level (0.6.0), and a guest machine in the desktop's window (2026-11-25), which both mount the
-    // same App for the machine in scope.
-    expect(naming(/<App\b/).sort()).toEqual(['renderer/src/console/ConsoleMachine.tsx', 'renderer/src/guest/GuestMachine.tsx', 'renderer/src/main.tsx'])
+    // The app is mounted in four places and no fifth: the app's own entry, the console's machine
+    // level (0.6.0), a guest machine in the desktop's window (2026-11-25), and a room's member on
+    // the console (2026-12-10) — each mounting the same App for the machine (or room) in scope.
+    expect(naming(/<App\b/).sort()).toEqual(['renderer/src/console/ConsoleMachine.tsx', 'renderer/src/console/ConsoleRoomApp.tsx', 'renderer/src/guest/GuestMachine.tsx', 'renderer/src/main.tsx'])
     expect(read('renderer/src/main.tsx').match(/createRoot\(/g)).toHaveLength(1)
     expect(read('renderer/src/console-main.tsx').match(/createRoot\(/g)).toHaveLength(1)
     expect(read('main/mobile-server.ts')).toContain("const index = path.join(deps.rendererDir, 'index.html')")

@@ -450,12 +450,16 @@ func (s *Store) chatFind(a FleetAgent) {
 // thinks, the tool it is on and what it is watching are plain lines, so the block says what it does.
 // It gives back the line saying what it watches, if it drew one, so the block can make it pressable.
 func (s *Store) chatWords(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent, status string, turn TurnView, width float32) (watch ui.Element, ok bool) {
-	roundAt := 0.0
-	if prompts, _ := s.slipRound(a, status, turn); len(prompts) > 0 {
-		roundAt = prompts[0].at
+	replies := s.chatReplies(a, turn)
+	// The prompts already above their replies are not drawn again at the round's end.
+	shown := map[string]bool{}
+	for _, r := range replies {
+		for _, p := range r.prompts {
+			shown[p.text] = true
+		}
 	}
-	s.chatReplyBubbles(c, k, a, s.chatReplies(a, turn), roundAt, width, func() {
-		s.chatPromptLines(c, k, ws, a, status, turn, width)
+	s.chatReplyBubbles(c, k, ws, a, replies, width, func() {
+		s.chatPromptLines(c, k, ws, a, status, turn, width, shown)
 	})
 	if status == "working" {
 		if turn.Latest != nil {
@@ -478,11 +482,14 @@ func (s *Store) chatWords(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent
 	return ui.Element{}, false
 }
 
-func (s *Store) chatPromptLines(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent, status string, turn TurnView, width float32) {
+func (s *Store) chatPromptLines(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent, status string, turn TurnView, width float32, shown map[string]bool) {
 	// Every prompt of the round shows, the appended ones too (owner 12-10), and one typed while it
-	// works waits under them, queued.
+	// works waits under them, queued. Those already above a reply are not drawn again.
 	prompts, _ := s.slipRound(a, status, turn)
 	for _, p := range prompts {
+		if shown[p.text] {
+			continue
+		}
 		s.slipAsked(c, k, senderAgent(ws, p), p.text, width*0.8, false)
 	}
 	if q := turn.PendingInput; q != nil && strings.TrimSpace(*q) != "" {

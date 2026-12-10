@@ -62,8 +62,14 @@ const guestBodyMax = 8 << 20
 var ErrGuestCall = errors.New("source: the guest's call failed")
 
 func (g GuestTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	if req.URL.Scheme != GuestScheme {
-		return nil, fmt.Errorf("source: %s is not on the guest's door", req.URL.Scheme)
+	return g.Owner.doorTrip(req, GuestScheme, "machine-guest:fetch")
+}
+
+// doorTrip is one call through one of main's doors (the guest's, a room's): the
+// ask sent on channel with a nonce, its answer on the port main opens for it.
+func (o *Owner) doorTrip(req *http.Request, scheme, channel string) (*http.Response, error) {
+	if req.URL.Scheme != scheme {
+		return nil, fmt.Errorf("source: %s is not on the %s door", req.URL.Scheme, scheme)
 	}
 	var body []byte
 	if req.Body != nil {
@@ -102,7 +108,7 @@ func (g GuestTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 			}
 		})
 	}
-	line := g.Owner.openPort(CastHandlers{
+	line := o.openPort(CastHandlers{
 		OnMessage: func(m map[string]any) {
 			switch m["t"] {
 			case "head":
@@ -138,7 +144,7 @@ func (g GuestTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 			settle(nil, ErrGuestCall)
 			answer.finish(io.ErrUnexpectedEOF)
 		},
-	}, func(n string) error { return g.Owner.Link.Send("machine-guest:fetch", ask, n) })
+	}, func(n string) error { return o.Link.Send(channel, ask, n) })
 	answer.line = line
 
 	// The caller letting go (its context) is the call's abort: the port is closed, main cuts it.
@@ -226,3 +232,30 @@ func (b *guestBody) Close() error {
 
 // GuestDoor is the guest's door as a transport (the desktop's: main over the owner link).
 func (o *Owner) GuestDoor() http.RoundTripper { return GuestTransport{o} }
+
+// ANOTHER ACCOUNT'S ROOM, DRAWN IN THIS WINDOW (main/room/room-guest-door.ts;
+// owner 2026-12-10: a member sees the room as the owner's app draws it). The
+// window stands a whole app up for the room's workspace on a Remote source whose
+// calls go through main's room door: main adds this member's guest pass and
+// device proof and carries only the member's routes (shared/room-guest-routes.ts).
+//
+//	owner -> daemon   send   room-guest:fetch [ask, nonce]  ask: {url, method, headers, body}
+//	daemon -> owner   $port:open [id, "room-guest:port", {nonce}], then as the guest's door
+
+// RoomScheme is the room door's scheme (room-guest-door.ts · ROOM_GUEST_SCHEME).
+const RoomScheme = "cookrew-room"
+
+// RoomBase is a room's address for an api.Client on the room's door: its routes follow it.
+func RoomBase(owner, deviceID string) string {
+	return RoomScheme + "://" + strings.ToLower(deviceID) + "/@" + owner
+}
+
+// RoomTransport is the room's calls through main's room door, as an http.RoundTripper.
+type RoomTransport struct{ Owner *Owner }
+
+func (t RoomTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	return t.Owner.doorTrip(req, RoomScheme, "room-guest:fetch")
+}
+
+// RoomDoor is the room's door as a transport (the desktop's: main over the owner link).
+func (o *Owner) RoomDoor() http.RoundTripper { return RoomTransport{o} }

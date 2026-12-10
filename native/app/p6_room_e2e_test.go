@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -20,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cookrew/cookrew-app/native/core/api"
 	"github.com/cookrew/cookrew-app/native/core/console/consoletest"
 	"github.com/cookrew/cookrew-app/native/core/source"
 )
@@ -55,6 +57,7 @@ type p6Sandbox struct {
 	note     string
 	asked    []string
 	bearer   []string
+	proofs   []string
 }
 
 const p6SandboxOwner, p6SandboxID = "mira", "5c0ffee0-1234-4abc-9def-0123456789ab"
@@ -69,10 +72,18 @@ func newP6Sandbox(t *testing.T) (*p6Sandbox, string) {
 		sb.mu.Lock()
 		sb.asked = append(sb.asked, r.Method+" "+r.URL.Path)
 		sb.bearer = append(sb.bearer, r.Header.Get("authorization"))
+		sb.proofs = append(sb.proofs, r.Header.Get("x-cookrew-guest-proof"))
 		sb.mu.Unlock()
 		w.Header().Set("content-type", "application/json")
 		say := func(v any) { json.NewEncoder(w).Encode(v) }
 		switch {
+		// The room's canvas, as the sandbox's door answers a member's read of it (room/routes.ts · memberViewOf).
+		case r.URL.Path == "/api/workspace":
+			say(map[string]any{"id": "w-launch", "name": "Launch Plan", "dirs": []string{}, "edges": []any{}, "nodes": []map[string]any{
+				{"kind": "terminal", "id": "lp-agent", "name": "Planner", "position": map[string]any{"x": 0, "y": 0}, "size": map[string]any{"width": 600, "height": 400}},
+			}})
+		case r.URL.Path == "/api/workspaces":
+			say(map[string]any{"activeId": "w-launch", "workspaces": []map[string]any{{"id": "w-launch", "name": "Launch Plan"}}})
 		case r.URL.Path == "/api/room":
 			say(map[string]any{"owner": "mira", "workspace": "Launch Plan", "state": "open", "present": []string{"mira"}, "cardId": "lp-agent",
 				"agent":   map[string]any{"name": "Planner", "status": "idle"},
@@ -230,4 +241,60 @@ func TestRealCookrewdMemberRoom(t *testing.T) {
 		}
 	}
 	t.Logf("the sandbox was asked:\n%s", seen)
+}
+
+// TestRealCookrewdMemberRoomApp: the member's room drawn as the owner's app,
+// end to end at the owner link — the native window's calls on main's room door
+// (room-guest:fetch) go down the relay with this member's guest pass and device
+// proof, the room's canvas comes back, and a key for its terminal never leaves.
+//
+//	npm run daemon:build && COOKREW_NATIVE_E2E=1 go test ./app -run RealCookrewdMemberRoomApp -v
+func TestRealCookrewdMemberRoomApp(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 90*testSlow*time.Second)
+	defer cancel()
+	reg, sb, _, desk := p6RoomDesk(t, ctx)
+	t.Cleanup(func() {
+		if t.Failed() {
+			reg.Mu.Lock()
+			t.Logf("registry relayed %q; the sandbox saw:\n%s", reg.Relayed, sb.seen())
+			reg.Mu.Unlock()
+		}
+	})
+	client := api.NewConsole(func() string { return "" })
+	client.HTTP = &http.Client{Transport: desk.RoomDoor()}
+	client.Enter(api.Scope{Base: source.RoomBase(p6SandboxOwner, p6SandboxID)})
+	var ws struct {
+		Name  string `json:"name"`
+		Nodes []struct{ ID, Name string }
+	}
+	if err := client.Get(ctx, "/api/workspace", &ws); err != nil {
+		t.Fatalf("the room's canvas through the door: %v", err)
+	}
+	if ws.Name != "Launch Plan" || len(ws.Nodes) != 1 || ws.Nodes[0].Name != "Planner" {
+		t.Fatalf("the room's canvas: %+v", ws)
+	}
+	// Each read carried this member's pass and a fresh proof of the device key.
+	sb.mu.Lock()
+	var bearer, proof string
+	for i, asked := range sb.asked {
+		if asked == "GET /api/workspace" {
+			bearer, proof = sb.bearer[i], sb.proofs[i]
+		}
+	}
+	sb.mu.Unlock()
+	if !strings.HasPrefix(bearer, "Bearer ") || len(bearer) < 20 || strings.Count(proof, ".") != 2 {
+		t.Fatalf("the read went without the member's pass or proof: %q %q", bearer, proof)
+	}
+	// A key, a resize, a file: refused at the door, the sandbox never asked.
+	for _, call := range [][2]string{{"POST", "/api/terminal/lp-agent/raw"}, {"POST", "/api/terminal/lp-agent/resize"}, {"GET", "/api/files/raw?path=/etc/passwd"}} {
+		err := client.Do(ctx, call[0], call[1], map[string]any{"data": "x"}, nil)
+		var he *api.HTTPError
+		if !errors.As(err, &he) || he.Status != http.StatusNotFound {
+			t.Fatalf("%s %s through the door: %v", call[0], call[1], err)
+		}
+	}
+	if seen := sb.seen(); strings.Contains(seen, "/raw") || strings.Contains(seen, "/resize") || strings.Contains(seen, "/files") {
+		t.Fatalf("the sandbox was asked what the door refuses:\n%s", seen)
+	}
+	t.Logf("the sandbox was asked:\n%s", sb.seen())
 }

@@ -59,6 +59,8 @@ export interface RoomHostDeps {
   readonly cardStatus: (cardId: string) => string
   /** Is this a card of this machine still? A share's card that was closed gives the room back to the boot's. */
   readonly cardExists: (cardId: string) => boolean
+  /** The workspace that card is in; null when it is in none. A member's reads of the canvas are scoped to it. */
+  readonly workspaceOf?: (cardId: string) => string | null
   /**
    * The canvas a member may use (room-cards.ts), around the room's card; absent: a member sees the agent alone.
    * Who made a card that names no creator (the owner) and the grants file are this host's.
@@ -204,5 +206,10 @@ export function createRoomHost(deps: RoomHostDeps): RoomDoor | null {
   // beside the room's chat and collaboration switch, and read again at every ask (room-grants.ts).
   const grants = createRoomGrants({ file: path.join(deps.cookrewDir, ROOM_DIR_NAME, ROOM_GRANTS_FILE) })
   const cards = deps.cards ? createRoomCards({ ...deps.cards, roomCard: cardId, cardStatus: deps.cardStatus, owner, grants }) : null
-  return { service, gate, cards }
+  // The room's workspace is its card's, read at each ask: a share moves the room to another (room-target.ts).
+  const workspaceId = (): string | null => {
+    const card = cardId()
+    return card === null ? null : deps.workspaceOf?.(card) ?? null
+  }
+  return { service, gate, cards, workspaceId }
 }

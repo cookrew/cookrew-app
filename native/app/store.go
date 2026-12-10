@@ -143,6 +143,9 @@ type Store struct {
 	p7Inside *p7RemoteRoute
 	// p7GuestCommand is remotePlace.command: the route's steps ask the guest to go there.
 	p7GuestCommand func(kind string)
+	// member is set on a room member's app (p6_room_app.go): its words are said
+	// through the room, and no key is typed into a terminal from it.
+	member *roomMember
 	// p4Guest is MachineGuestView's share report (p4_guest_share.go): on a guest's
 	// Store, report tells its window SHARE was pressed; on the window, sharing is
 	// the visit whose room's sheet is up.
@@ -366,11 +369,15 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 	s.ctx, s.src, s.update = ctx, src, update
 	keepRevivable(src)
 	s.replica.on, s.replica.boot, s.replica.local, s.replica.fixture = p2ReplicaFlag()
-	s.refreshAccount()
-	go s.runAccount(ctx)
-	go s.runFirstRun(ctx)
-	go s.loadWatches(ctx)
-	s.startUse()
+	if s.member == nil {
+		// A room member's app reads the room's canvas and nothing of the sandbox's account,
+		// first run, watches or window picker (shared/room-guest-routes.ts · MEMBER_VIEW_ROUTES).
+		s.refreshAccount()
+		go s.runAccount(ctx)
+		go s.runFirstRun(ctx)
+		go s.loadWatches(ctx)
+		s.startUse()
+	}
 	go s.runFaceClock(ctx)
 	go s.runShell(ctx)
 	go src.Follow(ctx, func(c source.Change) {

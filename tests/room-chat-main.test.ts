@@ -33,6 +33,7 @@ function guestOf(answer: (method: string, route: string, body?: unknown) => Room
       return answer(method, route, body)
     },
     stream: () => () => undefined,
+    fetch: async () => null,
     forget: () => undefined
   }
 }
@@ -158,6 +159,7 @@ describe('the watch', () => {
     const held: { heard: (message: never) => void; end: (status: number) => void } = { heard: () => undefined, end: () => undefined }
     const guest: GuestClient = {
       call: async () => ({ status: 200, body: null }),
+      fetch: async () => null,
       stream: (_room, _after, onMessage, onEnd) => {
         held.heard = onMessage as never
         held.end = onEnd

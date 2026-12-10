@@ -84,8 +84,17 @@ function answerSnapshot(request: http.IncomingMessage, response: http.ServerResp
   sendBody(response, 200, headers, body, request.headers['accept-encoding'], { cacheKey: `fleet:${etag}` })
 }
 
-/** Unnamed `data:` frames (the default 'message' event), gzip when asked, a ':' line on a timer. */
-function openStream(request: http.IncomingMessage, response: http.ServerResponse, service: FleetService, heartbeatMs: number): void {
+/**
+ * Unnamed `data:` frames (the default 'message' event), gzip when asked, a ':' line on a timer.
+ * `shape` (a room member's feed, member-fleet.ts) rewrites each event, or drops it (null).
+ */
+export function openStream(
+  request: http.IncomingMessage,
+  response: http.ServerResponse,
+  service: FleetService,
+  heartbeatMs: number = FLEET_HEARTBEAT_MS,
+  shape?: (event: FleetEvent) => FleetEvent | null
+): void {
   const compressed = acceptsGzip(request.headers['accept-encoding'])
   response.writeHead(200, {
     'content-type': 'text/event-stream',
@@ -109,7 +118,10 @@ function openStream(request: http.IncomingMessage, response: http.ServerResponse
     gzip.write(frame)
     gzip.flush(zlibConstants.Z_SYNC_FLUSH)
   }
-  const send = (event: FleetEvent): void => write(`data: ${JSON.stringify(event)}\n\n`)
+  const send = (event: FleetEvent): void => {
+    const shown = shape ? shape(event) : event
+    if (shown !== null) write(`data: ${JSON.stringify(shown)}\n\n`)
+  }
   let unsubscribe: () => void
   try {
     unsubscribe = service.subscribe(send)

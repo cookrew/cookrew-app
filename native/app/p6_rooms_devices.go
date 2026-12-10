@@ -116,4 +116,9 @@ func (s *Store) p6RoomShelf(c *ui.Context, k Ink, w float64) {
 func (s *Store) p6LeaveRoom() {
 	s.p7MemberPlaceClose()
 	s.p6.member = p6Member{}
+	if s.p6.roomApp != nil && s.p6.guest == nil {
+		// The title line named the room: this window's own route again.
+		s.p7Inside, s.p7GuestCommand = nil, nil
+	}
+	s.p6RoomAppClose()
 }

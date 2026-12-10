@@ -183,6 +183,7 @@ func (a *ConsoleApp) p4SelectedSandbox(c *ui.Context, k Ink, deviceID, username 
 	ui.Row(c).FillWidth().Padding(10, 14).Gap(12).Radius(k.R(10)).Border(1, k.Hair2).Background(k.Card).AlignItems(ui.Center).
 		Label("Selected sandbox").Children(func() {
 		ui.RichText(c, spans...).LineHeight(1.45).Wrap().Grow(1).Label(spans[0].Text)
+		a.p4RoomOpenButton(c, k, a.p4Sel.sel, username)
 		cdQuiet(c, k, "×", false, a.C.Runtime.Leave).Label("Clear sandbox selection").Key("cd-clear-sandbox")
 	})
 }

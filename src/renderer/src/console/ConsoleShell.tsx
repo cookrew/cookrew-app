@@ -1,6 +1,7 @@
 import { Component, Suspense, lazy, useEffect, useState, useSyncExternalStore } from 'react'
 import type { ConsoleParts } from './console-wiring'
 import { ConsoleDevicesView } from './ConsoleDevicesView'
+import { roomCanvasPlace, roomCanvasShown, useRoomCanvas } from './room-canvas'
 import './console.css'
 
 /**
@@ -16,6 +17,8 @@ const loadMachine = (): Promise<typeof import('./ConsoleMachine')> => import('./
 const ConsoleMachine = lazy(loadMachine)
 // A room's invite link (ConsoleInvite.tsx): its own chunk, asked for only on /invite.
 const ConsoleInvite = lazy(() => import('./ConsoleInvite'))
+// Another account's sandbox this account is a member of, drawn by the same app (room-canvas.ts): a chunk of its own.
+const ConsoleRoomApp = lazy(() => import('./ConsoleRoomApp'))
 
 /**
  * The machine level is a chunk fetched when it is wanted. One that will not come (the network,
@@ -51,6 +54,12 @@ export function ConsoleShell({ parts }: { parts: ConsoleParts }): React.JSX.Elem
   const { runtime, session } = parts
   const state = useSyncExternalStore(runtime.subscribe, runtime.get, runtime.get)
   const who = useSyncExternalStore(session.subscribe, session.get, session.get)
+  const roomCanvas = useRoomCanvas()
+  // The room is drawn for as long as the address selects its sandbox: anywhere else, it is closed.
+  const selected = state.view.kind === 'devices' ? state.view.selectedSandbox : undefined
+  useEffect(() => {
+    if (roomCanvas !== null && !roomCanvasShown(roomCanvas, selected)) roomCanvasPlace.close(roomCanvas.deviceId)
+  }, [roomCanvas, selected])
 
   useEffect(() => {
     if (who.status === 'signed-in' && state.view.kind !== 'invite') void loadMachine().catch(() => undefined)
@@ -86,6 +95,16 @@ export function ConsoleShell({ parts }: { parts: ConsoleParts }): React.JSX.Elem
       <ChunkBoundary key={view.machine} onBack={() => runtime.leave()}>
         <Suspense fallback={<p className="cd-opening" role="status">Opening…</p>}>
           <ConsoleMachine machine={view.machine} parts={parts} />
+        </Suspense>
+      </ChunkBoundary>
+    )
+  }
+  // A selected shared sandbox whose canvas answers its member: the room, as the owner's app draws it.
+  if (view.kind === 'devices' && roomCanvas !== null && roomCanvasShown(roomCanvas, view.selectedSandbox)) {
+    return (
+      <ChunkBoundary key={`room:${roomCanvas.deviceId}`} onBack={() => runtime.leave()} say="This Room’s view could not be loaded.">
+        <Suspense fallback={<p className="cd-opening" role="status">Opening the Room…</p>}>
+          <ConsoleRoomApp parts={parts} row={roomCanvas} />
         </Suspense>
       </ChunkBoundary>
     )

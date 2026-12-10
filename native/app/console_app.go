@@ -61,8 +61,10 @@ type ConsoleApp struct {
 	}
 
 	// Read on the UI thread only.
-	devices  Store // the Devices level's canvas: every machine of the account, none local
-	machine  *Store
+	devices Store // the Devices level's canvas: every machine of the account, none local
+	machine *Store
+	// room is an invited member's open room, drawn as the owner's app draws it (console_room.go).
+	room     *consoleRoom
 	inScope  string
 	stopIn   context.CancelFunc
 	menuOpen bool
@@ -400,6 +402,14 @@ func (a *ConsoleApp) View(c *ui.Context) {
 		return
 	}
 	view, notice := a.C.Runtime.State()
+	// An invited member's room stands over the Devices level it was opened from.
+	if view.Kind != "devices" {
+		a.leaveRoom()
+	} else if a.roomView(c) {
+		a.m17NewerCheck()
+		a.m17NewerView(c)
+		return
+	}
 	if view.Kind != "invite" && a.p5Invite.active {
 		a.p5Invite.active = false
 		a.p5Invite.turn++

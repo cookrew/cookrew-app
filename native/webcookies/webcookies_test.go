@@ -52,3 +52,23 @@ func TestHostOf(t *testing.T) {
 		t.Fatalf("host %q", h)
 	}
 }
+
+// Android's getCookieInfo writes every cookie's domain: a host-only one with no
+// dot, a domain cookie with it. Reading that back must keep host-only cookies
+// host-only (S24, 12-10: GitHub's _gh_sess and __Host-ghlw came back as
+// .github.com, a second copy stood beside the site's own, and its 2FA failed).
+func TestAndroidLinesKeepHostOnlyCookiesHostOnly(t *testing.T) {
+	back := ParseLines([]string{
+		"_gh_sess=a; domain=github.com; path=/; secure; httponly; samesite=lax",
+		"__Host-ghlw=b; domain=github.com; path=/; secure; httponly",
+		"__Host-odd=c; domain=.github.com; path=/; secure",
+		"logged_in=no; domain=.github.com; path=/; expires=Sun, 17 Mar 2030 17:46:40 GMT; secure; httponly",
+		"bare=d; path=/",
+	}, "github.com", true)
+	want := []string{"github.com", "github.com", "github.com", ".github.com", "github.com"}
+	for i, c := range back {
+		if c.Domain != want[i] {
+			t.Errorf("%s came back with domain %q, want %q", c.Name, c.Domain, want[i])
+		}
+	}
+}

@@ -298,11 +298,12 @@ describe('M11: route-level restore/undo dispatch (authorized)', () => {
 describe('C1 wiring: the server cannot delegate without credentials', () => {
   it('mobile-server injects the resolved tokens into the deps it delegates', () => {
     const src = readFileSync('src/main/mobile-server.ts', 'utf8')
-    const call = src.slice(src.indexOf('const authed = {'), src.indexOf('handleMobileApi(request'))
+    const from = src.indexOf('const authed = {')
+    const call = src.slice(from, src.indexOf('handleMobileApi(request', from))
     expect(call).toContain('pairingToken: activePairingToken')
     expect(call).toContain('wallToken: activeWallToken')
     // the delegation must use the injected object, never the raw deps
-    const delegate = src.slice(src.indexOf('handleMobileApi(request'))
+    const delegate = src.slice(src.indexOf('handleMobileApi(request', from))
     expect(delegate.slice(0, 120)).toContain('authed')
     expect(delegate.slice(0, 120)).not.toMatch(/,\s*deps as MobileApiDeps/)
   })

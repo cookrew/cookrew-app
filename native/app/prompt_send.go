@@ -21,6 +21,12 @@ import (
 func (s *Store) promptSubmit(to string, rows []whoRow) {
 	p := &s.pr
 	p.err = ""
+	// A room member's box speaks to the room's agent through the room (p6_room_app.go).
+	if s.member != nil {
+		s.memberSubmit(to, rows)
+		p.bufSet = false
+		return
+	}
 	d := s.promptDraft(to)
 	text := *d
 	arts, item := s.promptArtifacts(), s.attachedItem(to)
