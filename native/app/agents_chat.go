@@ -341,6 +341,11 @@ func (s *Store) chatWords(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent
 			body = strings.TrimSpace(turn.Latest.Text)
 		}
 		if body == "" {
+			// Nothing live (a monitoring round has no words of its own): its last reply stands,
+			// rather than a bare "Working…" (owner 12-10: 这又只显示working).
+			_, body = s.slipRound(a, status, turn)
+		}
+		if body == "" {
 			body = "Working…"
 		}
 		muted = true
