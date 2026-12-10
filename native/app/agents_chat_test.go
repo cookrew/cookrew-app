@@ -752,3 +752,26 @@ func TestPaneReadGlanceReachesTheChatLine(t *testing.T) {
 		t.Fatalf("the pane read's stamp was dropped: %v", merged.UpdatedAt)
 	}
 }
+
+// The same seam, in the real chat page: a restart's pane read is what puts the
+// thinking line and the tool line in the block.
+func TestChatShowsThePaneReadsThinkingLine(t *testing.T) {
+	s, tt, cancel := slipsStore(t)
+	defer cancel()
+	s.chatForce = true
+	s.shell.chatTour = "done"
+	act := s.Activity["rr-reviewer"]
+	act.Mirrorless = true
+	act.PaneRead = true
+	act.Phase = "thinking"
+	act.Glance = &Glance{Status: ptr("Forging… (44m 28s · ↓ 55.1k tokens)"), Tools: []string{"Bash(ls)"}}
+	act.Lines = []string{"⏺ Bash(ls)"}
+	s.putActivity(act)
+	settle(tt)
+	if !tt.HasText("Forging… (44m 28s · ↓ 55.1k tokens)") {
+		t.Fatalf("the pane read's thinking line is not on the chat page: %q", tt.Texts())
+	}
+	if !tt.HasText("›_ Bash(ls)") {
+		t.Fatalf("the pane read's tool line is not on the chat page: %q", tt.Texts())
+	}
+}
