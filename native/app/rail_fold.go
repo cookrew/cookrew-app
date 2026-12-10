@@ -46,9 +46,13 @@ type railPref struct {
 	Folded bool     `json:"folded,omitempty"`
 	Width  float64  `json:"width,omitempty"`
 	Order  []string `json:"order,omitempty"`
+	// Layout is its groups, tabs and windows (pinned_groups.go); nil until the owner moves one.
+	Layout *pdLayout `json:"layout,omitempty"`
 }
 
-func (p railPref) empty() bool { return !p.Folded && p.Width == 0 && len(p.Order) == 0 }
+func (p railPref) empty() bool {
+	return !p.Folded && p.Width == 0 && len(p.Order) == 0 && p.Layout == nil
+}
 
 // railState is the rail's hands: the prefs by workspace id, the sheet open
 // over a narrow stage (the workspace it is open for, "" closed), the edge
@@ -60,6 +64,13 @@ type railState struct {
 	allPins bool
 	drag    *railDrag
 	move    *railMove
+	// The pinned groups' hands (pinned_groups_view.go): the tab dragged, the tab whose
+	// drag just ended (its click is no click), the sash or window handle held, and where
+	// the groups stood (pd, built this frame; pdLast, the frame before: where a drop lands).
+	tab        *pdTabDrag
+	tabDropped string
+	handle     string
+	pd, pdLast pdGeo
 }
 
 type railDrag struct {

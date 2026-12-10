@@ -100,10 +100,7 @@ type railPipItem struct {
 }
 
 type railPipState struct {
-	// The panel's hand: a card being dragged to another slot, and the edge resize.
-	dragCard string
-	dragFrom int
-	dragDy   float32
+	// The panel's edge resize.
 	resizing bool
 	resizeW  float64
 

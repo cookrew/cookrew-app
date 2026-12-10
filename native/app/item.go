@@ -104,9 +104,17 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 	}
 	sw, sh := w-2*insetX, h-insetY-foot
 	const pinSpace = pinSize + 4
-	pinX, ownerX := sw-g.del[0]-pinSpace, sw-g.owner[0]-pinSpace
-	textW := sw - g.who[0] - 120
-	faces, more := itemHeadFaces(len(t.owners), ownerX-g.who[0]-4)
+	// A page's head is its browser's too (item_browser_head.go): Full screen takes a round
+	// place beside the pin, and the address's + (and the tabs' pill) come out of the name's room.
+	browser := t.Kind == "browser"
+	page := itemBrowserCard(t, card)
+	fullSpace, addrExtra := 0.0, 0.0
+	if browser {
+		fullSpace, addrExtra = pinSpace, itemAddrExtra(page)
+	}
+	pinX, ownerX := sw-g.del[0]-pinSpace, sw-g.owner[0]-pinSpace-fullSpace
+	textW := sw - g.who[0] - 120 - fullSpace
+	faces, more := itemHeadFaces(len(t.owners), ownerX-g.who[0]-4-addrExtra)
 	if slots := faces + min(more, 1); slots > 0 {
 		textW = min(textW, ownerX-float64(slots-1)*itemFaceStep-g.who[0]-4)
 	}
@@ -127,19 +135,16 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 		}
 		// The head: its face, its name and what it is, the agents holding it, the pin and the ×.
 		At(s.itemFace(c, k, t, 38), g.face[0], g.face[1])
-		line := "note"
-		if t.Kind == "browser" {
-			line = t.Title
-			if card != nil && card.URL != "" {
-				line = bareURL(card.URL)
-			} else if t.Host != nil {
-				line = *t.Host
-			}
+		if browser {
+			s.itemBrowserWho(c, head, t, page, g, faceFont, titleInk, max(0, textW))
+			full := itemRound(c, head, "expand", "browser-Full screen", "Full screen", func() { s.chromeFor(page).full = true })
+			At(full, pinX-pinSpace, g.del[1])
+		} else {
+			At(ui.Column(c).Children(func() {
+				ui.Text(c, t.Title).Font(faceFont).FontSize(f(g.title)).FontWeight(600).LetterSpacing(f(g.title * 0.01)).LineHeight(1.15).TextColor(titleInk).SingleLine().Width(f(max(0, textW)))
+				ui.Text(c, Caps("note")).Font(Mono).FontSize(f(g.line)).LetterSpacing(f(g.line * 0.1)).LineHeight(1.2).TextColor(head.Muted).SingleLine().Width(f(max(0, textW)))
+			}), g.who[0], g.who[1]) // .zv-fv-who sits at 10; MyGo sets the serif and mono 3 lower in their line boxes
 		}
-		At(ui.Column(c).Children(func() {
-			ui.Text(c, t.Title).Font(faceFont).FontSize(f(g.title)).FontWeight(600).LetterSpacing(f(g.title * 0.01)).LineHeight(1.15).TextColor(titleInk).SingleLine().Width(f(max(0, textW)))
-			ui.Text(c, Caps(line)).Font(Mono).FontSize(f(g.line)).LetterSpacing(f(g.line * 0.1)).LineHeight(1.2).TextColor(head.Muted).SingleLine().Width(f(max(0, textW)))
-		}), g.who[0], g.who[1]) // .zv-fv-who sits at 10; MyGo sets the serif and mono 3 lower in their line boxes
 		for i, o := range t.owners[:faces] {
 			a := byID[o]
 			At(ui.Box(c).Size(26, 26).Radius(k.R(13)).Children(func() {
@@ -181,15 +186,12 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 			if t.Kind == "note" {
 				s.noteBody(c, k, t, card, f(sw), body)
 			} else {
-				s.browserBody(c, k, t, card, f(sw), body)
+				s.browserBodyIn(c, k, t, card, f(sw), body, true)
 				// The page's copy, drawn over the canvas (p2_replica.go): the face is under the
-				// card's own head and the browser's, in window coordinates. Off unless asked.
+				// card's head (which is the browser's) and its tab strip, in window coordinates. Off unless asked.
 				if s.replica.on {
 					s.replica.seen = true
-					head := float32(browserHeadH)
-					if ww, _ := c.Size(); ww <= p6NarrowW {
-						head = 44.4
-					}
+					head := s.browserStripH(page)
 					s.p2ReplicaRect(t.ID, ui.Rect{X: float32(insetX), Y: float32(insetY + g.rule + 1 + band + float64(head)), W: f(sw), H: body - head})
 				}
 			}
