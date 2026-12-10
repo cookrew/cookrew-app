@@ -138,6 +138,12 @@ const PUSH_THROTTLE_MS = 250
 const SUMMARY_TAIL = 14
 const REPLY_TAIL = 60
 /**
+ * Rows behind a mirrorless pane's clean tail kept for the glance: the parser
+ * scans the last 15 lines itself, and the spinner sits above the composer,
+ * so a little more than that keeps the status line inside the window.
+ */
+const GLANCE_TAIL = 40
+/**
  * First Sous title request fires almost immediately — the prompt alone is
  * enough for a first title, and many real turns finish within seconds.
  */
@@ -668,6 +674,21 @@ export interface CompletedTurn {
 }
 
 /**
+ * A mirrorless pane's live glance: the same parse a mirrored terminal gets
+ * from its output delta, run over the captured pane instead. A repaint that
+ * lands between parsings leaves the status or the tools empty for a moment;
+ * the previous reading is kept until the pane says otherwise, so the chat's
+ * thinking line does not blink away and back.
+ */
+function paneGlance(raw: string, previous: TerminalActivity['glance']): TerminalActivity['glance'] {
+  const next = parseAgentGlance(raw)
+  const status = next.status ?? previous?.status ?? null
+  const tools = next.tools.length > 0 ? next.tools : (previous?.tools ?? [])
+  if (status === null && tools.length === 0 && !previous) return null
+  return { status, tools, message: next.message ?? previous?.message ?? null }
+}
+
+/**
  * Watches every PTY and derives per-terminal turn state for the summary
  * cards: Enter starts a turn ('thinking', streaming the new-output tail as a
  * live thinking chain), output quiescence ends it ('replied', exposing the
@@ -687,8 +708,17 @@ export class TurnTracker extends EventEmitter {
    * the moment a mirror attaches, the real screen outranks it.
    */
   private backendPhase = new Map<string, { phase: TurnPhase; agent: boolean; at: number; choice?: WaitChoice | null }>()
-  /** What a pane with no mirror last showed (observePane). */
-  private paneLines = new Map<string, { lines: string[]; agent: boolean; at: number }>()
+  /**
+   * What a pane with no mirror last showed (observePane).
+   *
+   * `raw` is the pane's own tail, chrome and spinner line included; `glance`
+   * is what that tail says the agent is doing. A mirrored terminal gets both
+   * from its output delta, but a terminal nobody mirrors (a restart, a
+   * workspace switch, an agent whose card is not on the canvas) has only this
+   * read — without the glance the chat feed could say "working" and nothing
+   * more, and the thinking line never appeared or moved.
+   */
+  private paneLines = new Map<string, { lines: string[]; raw: string; glance: TerminalActivity['glance']; agent: boolean; at: number }>()
 
   /**
    * The local-producer serializer (Sol r3 P0-2c, synchronous-durable per
@@ -2431,10 +2461,33 @@ export class TurnTracker extends EventEmitter {
   observePane(terminalId: string, text: string, agent: boolean): void {
     if (this.tracked.has(terminalId)) return
     const lines = tailLines(cleanTurnLines(text), SUMMARY_TAIL)
+    const raw = text
+      .split('\n')
+      .map((line) => line.replace(/\s+$/g, ''))
+      .slice(-(SUMMARY_TAIL + GLANCE_TAIL))
+      .join('\n')
     const known = this.paneLines.get(terminalId)
-    if (known && known.lines.join('\n') === lines.join('\n')) return
-    this.paneLines.set(terminalId, { lines, agent, at: Date.now() })
+    // The elapsed counter on the spinner line moves every second, and the
+    // clean lines above strip that chrome — so it is the raw tail that says
+    // whether there is anything new to announce.
+    if (known && known.raw === raw) return
+    this.paneLines.set(terminalId, { lines, raw, glance: agent ? paneGlance(raw, known?.glance ?? null) : null, agent, at: Date.now() })
     this.announce(this.paneActivity(terminalId))
+  }
+
+  /**
+   * Live agents in the open workspace that nothing is mirroring right now —
+   * a restart or a workspace switch drops every mirror, and the backend still
+   * knows these are working. The pane follower reads their panes so the chat
+   * keeps a thinking line and a tool line to show (pane-follow.ts).
+   */
+  runningWithoutMirror(): string[] {
+    const out: string[] = []
+    for (const [terminalId, report] of this.backendPhase) {
+      if (!report.agent || this.tracked.has(terminalId)) continue
+      if (report.phase === 'thinking' || report.phase === 'waiting') out.push(terminalId)
+    }
+    return out
   }
 
   /** The pane ended, or a mirror took over. */
@@ -2446,7 +2499,7 @@ export class TurnTracker extends EventEmitter {
     const read = this.paneLines.get(terminalId)
     const backend = this.backendPhase.get(terminalId)
     const base = this.backendActivity(terminalId, backend?.phase ?? this.restingPhase(terminalId), backend?.agent ?? read?.agent ?? false)
-    return read ? { ...base, paneRead: true, lines: read.lines, updatedAt: read.at } : base
+    return read ? { ...base, paneRead: true, lines: read.lines, glance: read.glance, updatedAt: read.at } : base
   }
 
   /** What a mirrorless terminal rests at: unread reply, else idle. */
@@ -3437,6 +3490,36 @@ export class TurnTracker extends EventEmitter {
   }
 
   /**
+   * The host's own line for words it has taken but not begun
+   * (cli/cookrew-acp.mjs · `  queued: <the prompt's first 60 characters>`).
+   * It prints that when words arrive before its session is open or while a
+   * turn runs, and then the screen goes quiet — but nothing has answered: the
+   * words are still in the host's queue and it starts them itself. Reading
+   * that quiet as the end rested a fresh dsh card on DONE three seconds after
+   * the words were typed, with 'queued: …' as its reply, and the ledger kept
+   * it (owner, 2026-12-11, screenshot of a card that never ran the prompt).
+   * The turn stays open; the host runs it when it is ready.
+   */
+  private hostQueuedPrompt(t: TrackedTerminal): boolean {
+    const harness = harnessOfCommand(t.session.command ?? '')
+    if (harness === null || !HARNESS_CARDS[harness].hosted) return false
+    // The last line the host drew — the delta can miss a line already polled.
+    const last = t.session
+      .viewportText()
+      .split('\n')
+      .reverse()
+      .find((line) => line.trim() !== '')
+    // Two spaces, as cli/host/ui.mjs prints it: the assistant's own words never carry them.
+    const echo = /^ {2}queued: (.*)$/.exec(last ?? '')
+    if (echo === null) return false
+    const said = echo[1].replace(/\s+/g, ' ').trim()
+    const prompt = (t.prompt ?? '').split('\n')[0].replace(/\s+/g, ' ').trim()
+    // Its own echo, not some other prompt or an assistant line that happens to say it.
+    if (prompt !== '' && said.slice(0, 60) !== prompt.slice(0, 60)) return false
+    return true
+  }
+
+  /**
    * Cookrew's own host runs this agent and both of its words say the turn is
    * running: its transcript has not closed the turn, and it told herdr it is
    * working. Neither is a screen guess (harness-catalog · hosted), and its
@@ -3639,6 +3722,8 @@ export class TurnTracker extends EventEmitter {
     const glanceStatus = parseAgentGlance(delta).status
     if (glanceStatus !== null && isLiveStatus(glanceStatus)) return
     const lines = cleanTurnLines(delta).filter((l) => !this.isPromptEcho(l, t.prompt))
+    // The host took the words and has not begun them: quiet is the queue, not the reply.
+    if (this.hostQueuedPrompt(t)) return
     if (reported === 'blocked' || detectAttention(lines) || menuHeldOnScreen(t.session.viewportText())) {
       // Blocked on the human — keep the poll alive; handleData resumes
       // 'thinking' when output flows again.

@@ -471,6 +471,20 @@ export class SessionTurnSync {
   }
 
   /**
+   * A hosted agent (harness-catalog · hosted) whose transcript the HOST opens:
+   * its session id is the host's own, so no watch spec exists at spawn. The
+   * boot window is covered by the scrape, live only, exactly as an unproven
+   * file is — nothing of it may be saved, since the host's file will carry the
+   * turn (and the host's own `queued:` line once rested a card on DONE with
+   * itself as the reply — owner, 2026-12-11). Bounded by the same grace: a
+   * host that never writes a transcript falls back to the scrape.
+   */
+  awaitHosted(terminalId: string): void {
+    if (this.watched.has(terminalId)) return
+    this.turns.setHistorySource(terminalId, 'awaiting')
+  }
+
+  /**
    * Has this terminal's observer actually MATERIALIZED — a reconcile that
    * landed, not merely a path someone computed? Observer probation
    * (dispatch acceptance, Sol r3): a watch whose file never appeared has a

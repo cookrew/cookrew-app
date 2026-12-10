@@ -55,6 +55,41 @@ describe('TurnTracker.observePane', () => {
     tracker.forgetPane('a')
     expect(tracker.list()).toEqual([])
   })
+
+  // Owner 12-11 (thinking 不更新): a restart drops every mirror, and an agent
+  // whose card nobody opens has only herdr's bare "working". The pane read is
+  // the thinking line's source, so it must carry the glance — and it must
+  // follow the elapsed counter, which the cleaned lines strip.
+  it('a pane read of a running agent carries its live glance', () => {
+    const tracker = quiet()
+    tracker.observeBackendPhase('a', 'thinking', true)
+    const out = heard(tracker)
+    tracker.observePane('a', '⏺ Bash(ls)\n  ⎿ ok\n\n✻ Forging… (44m 28s · ↓ 55.1k tokens)\n', true)
+    expect(out).toHaveLength(1)
+    expect(out[0].glance?.status).toBe('Forging… (44m 28s · ↓ 55.1k tokens)')
+    expect(out[0].glance?.tools).toEqual(['Bash(ls)'])
+    tracker.observePane('a', '⏺ Bash(ls)\n  ⎿ ok\n\n✻ Forging… (44m 31s · ↓ 55.1k tokens)\n', true)
+    expect(out).toHaveLength(2)
+    expect(out[1].glance?.status).toBe('Forging… (44m 31s · ↓ 55.1k tokens)')
+  })
+
+  it('a repaint that loses the status keeps the last one: the line must not blink away', () => {
+    const tracker = quiet()
+    tracker.observeBackendPhase('a', 'thinking', true)
+    const out = heard(tracker)
+    tracker.observePane('a', '⏺ Bash(ls)\n✻ Forging… (1m · ↓ 55.1k tokens)\n', true)
+    tracker.observePane('a', '⏺ Bash(ls)\n  ⎿ some output\n', true)
+    expect(out.at(-1)?.glance?.status).toBe('Forging… (1m · ↓ 55.1k tokens)')
+  })
+
+  it('lists the running agents nothing is mirroring', () => {
+    const tracker = quiet()
+    tracker.observeBackendPhase('work', 'thinking', true)
+    tracker.observeBackendPhase('wait', 'waiting', true)
+    tracker.observeBackendPhase('rest', 'idle', true)
+    tracker.observeBackendPhase('shell', 'thinking', false)
+    expect(tracker.runningWithoutMirror().sort()).toEqual(['wait', 'work'])
+  })
 })
 
 describe('mergeActivity and a pane read', () => {
@@ -86,6 +121,12 @@ describe('mergeActivity and a pane read', () => {
   it('an agent card keeps its words and takes the screen', () => {
     const merged = mergeActivity({ ...stale, agent: true }, { ...read, agent: true })
     expect(merged).toMatchObject({ prompt: 'echo hi', reply: 'hi', lines: ['513'], mirrorless: true })
+  })
+
+  it('an agent pane read brings the live glance with the screen', () => {
+    const glance = { status: 'Forging… (1m)', tools: ['Bash(ls)'], message: null }
+    const merged = mergeActivity({ ...stale, agent: true }, { ...read, agent: true, glance })
+    expect(merged.glance).toEqual(glance)
   })
 
   it('a bare phase still keeps the words and the lines', () => {

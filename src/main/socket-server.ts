@@ -991,6 +991,9 @@ export async function cmdBrowser(request: CliRequest, deps: SocketServerDeps): P
   // and logged only once the verb succeeded.
   const actor = agentActorOf(request, me)
   const [sub, name] = request.args
+  // `cookrew browser cast "<card>" on|off`: show the card as the Mac's own Chrome
+  // (the live cast) on the phone, never the phone's web view (owner 12-11, 云窗).
+  if (sub === 'cast') return cmdBrowserCast(deps, me, name ?? '', request.args[2])
   const verb = sub ?? ''
   const changes = NAVIGATING_VERBS.has(verb) || CHANGING_VERBS.has(verb)
   const card = actor && name && changes ? browserCardOf(deps, me, name) : null
@@ -999,6 +1002,25 @@ export async function cmdBrowser(request: CliRequest, deps: SocketServerDeps): P
     logNavigated(deps, actor, card.node, card.workspaceId, verb || 'navigate')
   }
   return result
+}
+
+/**
+ * `cookrew browser cast "<card>" on|off` (owner 12-11, 云窗): the card shows as the
+ * Mac's own Chrome — the live cast — on the phone, never in the phone's web view. It
+ * is a real desktop Chrome either way (the Mac's card Chrome), so a site, Google
+ * included, sees a real desktop browser; no UA, client hints or fingerprint change.
+ * Bare `cast "<card>"` turns it on.
+ */
+function cmdBrowserCast(deps: SocketServerDeps, me: TerminalNodeData, name: string, arg: string | undefined): string {
+  if (!name) throw new Error('Usage: cookrew browser cast "<card>" on|off')
+  if (arg !== undefined && arg !== 'on' && arg !== 'off') throw new Error('Usage: cookrew browser cast "<card>" on|off')
+  const found = browserCardOf(deps, me, name)
+  if (!found) throw new Error(`No browser card named "${name}".`)
+  const on = arg !== 'off'
+  deps.store.updateNodeUnsafe(found.node.id, { castOnly: on } as Partial<typeof found.node>)
+  return on
+    ? `${found.node.name} now opens on the Mac's browser (this Mac's real Chrome) on the phone.`
+    : `${found.node.name} opens in the phone's browser again.`
 }
 
 /**

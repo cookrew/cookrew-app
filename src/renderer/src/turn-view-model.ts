@@ -205,6 +205,8 @@ export function mergeActivity(
     phase: incoming.phase,
     waitChoice: incoming.waitChoice,
     updatedAt: incoming.updatedAt,
-    ...(incoming.paneRead === true ? { paneRead: true, lines: incoming.lines } : {})
+    ...(incoming.paneRead === true
+      ? { paneRead: true, lines: incoming.lines, ...(incoming.glance ? { glance: incoming.glance } : {}) }
+      : {})
   }
 }

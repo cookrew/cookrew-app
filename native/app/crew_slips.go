@@ -137,7 +137,9 @@ func (s *Store) slipHeardActivity(a Activity) {
 		h.started = *a.TurnStartedAt
 	}
 	h.phase = a.Phase
-	if a.Prompt == nil || strings.TrimSpace(*a.Prompt) == h.last && !(h.closed && newStart) {
+	// The same words are a new prompt when they start a turn (owner 12-11: a follow-up sent
+	// while it works is appended to the round); a monitor waking with the turn's own start is not.
+	if a.Prompt == nil || strings.TrimSpace(*a.Prompt) == h.last && !newStart {
 		return
 	}
 	text := strings.TrimSpace(*a.Prompt)
@@ -682,27 +684,29 @@ func (s *Store) slipRound(a FleetAgent, status string, turn TurnView) ([]roundPr
 	if end >= 0 {
 		cut = recs[end].EndedAt
 	}
+	// The prompts heard live carry the round as it was sent: the one that woke the agent from
+	// idle and every one appended while it works (owner 12-11: 一轮工作没结束时从 idle 的原始
+	// prompt 开始计，working 中追加的 prompt 追加到会话记录). They reset when a reply ends the
+	// round, so nothing of an answered or interrupted round survives in them. A ledger prompt
+	// heard live is that same prompt, taken once from the live words.
+	var heard []roundPrompt
+	heardText := map[string]bool{}
 	if h := s.slips.heard[a.ID]; h != nil {
 		for _, p := range h.prompts {
 			if p.at >= cut {
-				out = append(out, p)
+				heard = append(heard, p)
+				heardText[strings.TrimSpace(p.text)] = true
 			}
 		}
 	}
-	// A turn that ran and was stopped answers nothing, so the last answered turn before it is an
-	// older one, and its prompt would sit in the new round (owner 12-10: 打断以后，再继续说话，显示之前的
-	// 提示词). The live turn's own start bounds the round: what was asked before it belongs to a
-	// turn that is over.
-	if act := s.activityOf(a); act != nil && act.TurnStartedAt != nil {
-		since := *act.TurnStartedAt - 3000
-		kept := out[:0]
-		for _, p := range out {
-			if p.at == 0 || p.at >= since {
-				kept = append(kept, p)
-			}
+	kept := out[:0]
+	for _, p := range out {
+		if heardText[strings.TrimSpace(p.text)] {
+			continue
 		}
-		out = kept
+		kept = append(kept, p)
 	}
+	out = append(kept, heard...)
 	busy := status == "working" || status == "waiting"
 	replyFrom := end + 1
 	if len(out) == 0 && end >= 0 {
@@ -724,14 +728,13 @@ func (s *Store) slipRound(a FleetAgent, status string, turn TurnView) ([]roundPr
 			out = append(out, roundPrompt{text: strings.TrimSpace(*a.Task)})
 		}
 	}
-	seen := map[string]bool{}
 	var round []roundPrompt
 	for _, p := range out {
 		p = s.slipPrompt(a, p)
-		if p.text == "" || seen[p.text] {
+		if p.text == "" {
 			continue
 		}
-		seen[p.text] = true
+		// The same words sent again while the round works are a prompt of their own.
 		round = append(round, p)
 	}
 	sort.SliceStable(round, func(i, j int) bool { return round[i].at < round[j].at })
@@ -1002,14 +1005,18 @@ func (s *Store) slipAsked(c *ui.Context, k Ink, from *FleetAgent, text string, m
 				ui.Text(c, text).FontSize(13.5).TextColor(k.Ink).Wrap().MaxLines(12).Shrink(1)
 			})
 		})
-		d := float32(24)
-		ui.Box(c).Size(d, d).Radius(k.FaceR(d / 2)).Background(k.SealFill).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			if from == nil {
-				ui.Text(c, "Y").Font(Mono).FontSize(11).FontWeight(700).TextColor(k.OnSeal)
-				return
-			}
-			s.inkFace(c, FaceOf(from.ID, from.Harness, s.statusOf(*from), from.Orch, weightFor(d)), d, s.statusOf(*from))
-		})
+		s.slipFace(c, k, from, 24)
+	})
+}
+
+// slipFace is the face beside a prompt: the owner's Y, or the asking agent's.
+func (s *Store) slipFace(c *ui.Context, k Ink, from *FleetAgent, d float32) {
+	ui.Box(c).Size(d, d).Radius(k.FaceR(d / 2)).Background(k.SealFill).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		if from == nil {
+			ui.Text(c, "Y").Font(Mono).FontSize(11).FontWeight(700).TextColor(k.OnSeal)
+			return
+		}
+		s.inkFace(c, FaceOf(from.ID, from.Harness, s.statusOf(*from), from.Orch, weightFor(d)), d, s.statusOf(*from))
 	})
 }
 

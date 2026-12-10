@@ -58,7 +58,9 @@ describe('finalizeTitle writes the title as a mark', () => {
     vi.useFakeTimers()
     const marks: { terminalId: string; patch: MarkPatch }[] = []
     const tracker = new TurnTracker(async () => 'A Crisp Title', readerStub())
-    tracker.onMark = (terminalId, patch) => marks.push({ terminalId, patch })
+    tracker.onMark = (terminalId, patch) => {
+      marks.push({ terminalId, patch })
+    }
     const session = new FakeSession()
     tracker.track(session as unknown as PtySession, true)
 
@@ -89,7 +91,9 @@ describe('finalizeTitle writes the title as a mark', () => {
       resolveTitle = resolve
     })
     const tracker = new TurnTracker(() => gate, readerStub())
-    tracker.onMark = (_id, patch) => marks.push(patch)
+    tracker.onMark = (_id, patch) => {
+      marks.push(patch)
+    }
     const session = new FakeSession()
     tracker.track(session as unknown as PtySession, true)
 

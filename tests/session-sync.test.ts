@@ -536,7 +536,9 @@ describe('TurnTracker.replaceHistory', () => {
     const dir = path.join(mkdtempSync(path.join(tmpdir(), 'cookrew-marks-')), 'turns')
     const tracker = new TurnTracker(async () => null, new TurnStore(dir))
     const marks: { terminalId: string; patch: MarkPatch }[] = []
-    tracker.onMark = (terminalId, patch) => marks.push({ terminalId, patch })
+    tracker.onMark = (terminalId, patch) => {
+      marks.push({ terminalId, patch })
+    }
 
     tracker.replaceHistory('term-1', [
       { index: 1, prompt: 'a', reply: 'r', uuid: 'u-1', startedAt: 1, endedAt: 2 }
@@ -560,7 +562,9 @@ describe('TurnTracker.replaceHistory', () => {
     const dir = path.join(mkdtempSync(path.join(tmpdir(), 'cookrew-marks-')), 'turns')
     const tracker = new TurnTracker(async () => null, new TurnStore(dir))
     const marks: MarkPatch[] = []
-    tracker.onMark = (_id, patch) => marks.push(patch)
+    tracker.onMark = (_id, patch) => {
+      marks.push(patch)
+    }
 
     tracker.replaceHistory('term-1', [
       { index: 1, prompt: 'legacy', reply: 'r', startedAt: 1, endedAt: 2 }
@@ -1051,6 +1055,23 @@ describe('SessionTurnSync history-source handover', () => {
     writeFileSync(file, TURN_1.join('\n') + '\n', 'utf8')
     await vi.advanceTimersByTimeAsync(200)
     expect(sources.at(-1)).toEqual(['term-1', 'file'])
+    sync.dispose()
+  })
+
+  it('a hosted agent with no spec yet awaits its host file, live-only', () => {
+    const { file, tracker, sync } = fixture()
+    const sources: Array<[string, string]> = []
+    tracker.setHistorySource = (id, source) => void sources.push([id, source])
+
+    sync.awaitHosted('term-1')
+    expect(sources).toEqual([['term-1', 'awaiting']])
+
+    // Once a watch exists, the watch owns the decision (and its window).
+    writeFileSync(file, TURN_1.join('\n') + '\n', 'utf8')
+    sync.watch('term-1', file, parseSessionTurns)
+    sources.length = 0
+    sync.awaitHosted('term-1')
+    expect(sources).toEqual([])
     sync.dispose()
   })
 

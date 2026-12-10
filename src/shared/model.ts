@@ -256,6 +256,12 @@ export interface BrowserNodeData {
   /** Shown in the Agents view's right rail (the workspace's TODO board, note.cookrew.dev). */
   pinned?: boolean
   /**
+   * Show this card as the Mac's own Chrome (the live cast) on the phone, never in
+   * the phone's web view (owner 12-11, 云窗). Set with `cookrew browser cast <card>
+   * on|off` or the phone card sheet. No cookie difference from an ordinary card.
+   */
+  castOnly?: boolean
+  /**
    * A FILE ARTIFACT (main/file-artifacts.ts): this card IS one file — an APK,
    * a model, a dataset — kept in this machine's file store and named by its
    * hash. Its tab is that file's file:// address; no engine loads it as a page.

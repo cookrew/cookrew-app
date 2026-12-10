@@ -206,6 +206,13 @@ func MergeActivity(known *Activity, in Activity) Activity {
 	if in.PaneRead {
 		out.PaneRead = true
 		out.Lines = in.Lines
+		// A pane read now carries the live glance too: with no mirror, the
+		// pane is the only place the thinking line and the tool line come
+		// from, and keeping a stale one left the block saying "working".
+		if in.Glance != nil {
+			out.Glance = in.Glance
+		}
+		out.UpdatedAt = in.UpdatedAt
 	}
 	return out
 }
