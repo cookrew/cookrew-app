@@ -113,7 +113,7 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) {
 		// The menu the agent waits on stands down while the bar's card holds its rows
 		// (BarCards.tsx · BarWaitCard: the card carries them, the box's own stand down).
 		held := s.m17.bar != nil && s.m17.bar.Kind == "agent" && s.m17.bar.ID == to
-		if to != "" && !held {
+		if to != "" && !held && !(s.agentsChatOn() && s.slipAgent(to) != nil) {
 			s.waitOver(c, k, to, name, row, pw)
 		} else {
 			p.waitShown = nil
@@ -283,9 +283,11 @@ func (s *Store) promptChip(c *ui.Context, k Ink, to, name string, row whoRow, ha
 	ui.Row(c).Height(ht).Padding(0, 0, 0, left).AlignItems(ui.Center).Radius(k.R(999)).Background(k.Paper2).
 		Tooltip("Prompts go to " + name).Children(func() {
 		ui.Row(c).Gap(7).Padding(0, 2, 0, 0).AlignItems(ui.Center).Children(func() {
-			ui.Box(c).Size(24, 24).Radius(k.R(12)).Background(k.Paper).InsetShadow(0, 0, 0, 1, k.Hair2).Padding(1.2).Children(func() {
-				s.agentFace(c, k, to, HarnessOf(row.Preset), row.Status, row.Orch, 21.6, "mini")
-			})
+			if !s.agentsChatOn() || s.slipAgent(to) == nil {
+				ui.Box(c).Size(24, 24).Radius(k.R(12)).Background(k.Paper).InsetShadow(0, 0, 0, 1, k.Hair2).Padding(1.2).Children(func() {
+					s.agentFace(c, k, to, HarnessOf(row.Preset), row.Status, row.Orch, 21.6, "mini")
+				})
+			}
 			ui.Text(c, name).Font(k.face()).FontSize(13).FontWeight(900).TextColor(k.Ink).NoWrap()
 		}).Key("prompt-who").Label(name + " · choose who the words go to").OnClick(toggle)
 		var x ui.Element

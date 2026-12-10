@@ -298,7 +298,11 @@ type Store struct {
 	// crewTop is the room over the crew this frame: the roles' line when the dock has their rail's place.
 	crewTop float64
 	// slips are the live agents over the crew: the open one, their height, who asked whom (crew_slips.go).
-	slips crewSlips
+	slips      crewSlips
+	chatReadAt map[string]chatRead
+	chatForce  bool // exercise the preview under the legacy test harness
+	chatScroll ui.ScrollState
+	chatTail   string
 	// adock is the machines-and-workspaces dock at the Agents view's left (agents_dock.go).
 	adock agentsDock
 	// dockHost is the window's store when this one is a machine entered in it: its dock is the window's.

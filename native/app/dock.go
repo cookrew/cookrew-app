@@ -29,7 +29,7 @@ func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
 	s.p1FoldedKeys(c)
 	// The box open takes the bar's place (the renderer's .cr-dock holds the
 	// prompt and the bar's own controls give way to it).
-	boxOpen := s.pr.open || s.pr.pinned
+	boxOpen := s.pr.open || s.pr.pinned || s.agentsChatOn()
 	if boxOpen {
 		// Drawn last: what it opens upwards (its pickers, its menus) is over the
 		// controls risen above it.
@@ -39,7 +39,7 @@ func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
 	// from each side, 44 high with 5 round the way back, 22 round; the stops give
 	// the groups their room (p6_bar.go · p6BarNarrow).
 	s.p6.narrow = stageW <= p6NarrowW
-	if s.p6.narrow && boxOpen {
+	if s.p6.narrow && boxOpen && !s.agentsChatOn() {
 		return
 	}
 	if s.p6.narrow {
@@ -48,7 +48,11 @@ func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
 		if k.darkStrip() {
 			barBG, barInk = k.stripBG(), k.Gold
 		}
-		bar := ui.Row(c.Key("stage-dock-narrow")).Absolute().Bottom(dockBottom).Left(8).Right(8).Height(44).Padding(0, 6, 0, 5).Gap(6).AlignItems(ui.Center).
+		narrowBottom := float32(dockBottom)
+		if s.agentsChatOn() {
+			narrowBottom = 106
+		}
+		bar := ui.Row(c.Key("stage-dock-narrow")).Absolute().Bottom(narrowBottom).Left(8).Right(8).Height(44).Padding(0, 6, 0, 5).Gap(6).AlignItems(ui.Center).
 			Background(barBG).Radius(k.R(22)).InsetShadow(0, 0, 0, 1, barInk)
 		if k.darkStrip() {
 			bar = k.Panel(bar, "dock")

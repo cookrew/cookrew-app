@@ -1,0 +1,328 @@
+package app
+
+import (
+	"context"
+	"fmt"
+	"math"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/cookrew/cookrew-app/native/core/source"
+	"github.com/egoist/mygo/ui"
+)
+
+// Enabled on the native preview branch only. The legacy layout stays intact for
+// accounts on the stable release and for the renderer parity fixtures.
+const agentsChatPreview = true
+
+func (s *Store) agentsChatOn() bool {
+	return agentsChatPreview && (crewSlipsOn || s.chatForce) && s.stop == StopAgents && s.full == "" && s.item == "" && s.openWorkspace() != nil
+}
+
+type chatStations struct {
+	bench, feed, waiting []FleetAgent
+}
+
+// One roster, one station per ID. A question takes precedence over output;
+// even an offline agent with an unread answer is still in the feed.
+func (s *Store) chatStations(ws *FleetWorkspace) chatStations {
+	live, rest := s.slipSplit(ws)
+	var out chatStations
+	seen := map[string]bool{}
+	put := func(a FleetAgent, lane *[]FleetAgent) {
+		if a.ID != "" && !seen[a.ID] {
+			seen[a.ID] = true
+			*lane = append(*lane, a)
+		}
+	}
+	for _, a := range live {
+		switch {
+		case a.Phase == "waiting":
+			put(a, &out.waiting)
+		case s.chatUnread(a) || a.Phase == "thinking" || s.statusOf(a) == "failed":
+			put(a, &out.feed)
+		default:
+			put(a, &out.bench)
+		}
+	}
+	for _, a := range rest.Agents {
+		put(a, &out.bench)
+	}
+	// Status changes are chat updates. Tool/streaming ticks do not reorder cards.
+	slices.SortStableFunc(out.feed, func(a, b FleetAgent) int {
+		return compareChatTime(s.chatAt(a), s.chatAt(b))
+	})
+	slices.SortStableFunc(out.bench, func(a, b FleetAgent) int {
+		if (a.Phase == "offline") != (b.Phase == "offline") {
+			if a.Phase == "offline" {
+				return 1
+			}
+			return -1
+		}
+		return compareChatTime(s.chatAt(b), s.chatAt(a))
+	})
+	return out
+}
+
+func compareChatTime(a, b float64) int {
+	switch {
+	case a < b:
+		return -1
+	case a > b:
+		return 1
+	}
+	return 0
+}
+
+func (s *Store) chatAt(a FleetAgent) float64 {
+	if at := s.chatReadAt[a.ID]; a.Phase == "replied" && at.phase == s.slipSince(a) {
+		return max(at.when, s.slipSince(a))
+	}
+	if a.PhaseSince != nil && *a.PhaseSince > 0 {
+		return *a.PhaseSince
+	}
+	return s.slipSince(a)
+}
+
+func (s *Store) chatUnread(a FleetAgent) bool {
+	if at, ok := s.chatReadAt[a.ID]; ok && at.phase == s.slipSince(a) && at.since == chatPhaseSince(a) {
+		return false
+	}
+	return a.Phase == "replied" || s.slipUnreadOffline(a)
+}
+
+func chatPhaseSince(a FleetAgent) float64 {
+	if a.PhaseSince != nil {
+		return *a.PhaseSince
+	}
+	return 0
+}
+
+type chatRead struct{ phase, since, when float64 }
+
+func (s *Store) chatMarkRead(a FleetAgent) {
+	if !s.chatUnread(a) {
+		return
+	}
+	book, ok := s.src.(source.HitlBook)
+	if !ok || s.ctx == nil {
+		return
+	}
+	mark := chatRead{s.slipSince(a), chatPhaseSince(a), nowMs()}
+	cardCall(s, func(ctx context.Context) (struct{}, error) {
+		return struct{}{}, book.TurnSeen(ctx, a.ID)
+	}, func(_ struct{}, err error) {
+		if err != nil {
+			s.promptError("Could not mark the reply read")
+			return
+		}
+		if s.chatReadAt == nil {
+			s.chatReadAt = map[string]chatRead{}
+		}
+		s.chatReadAt[a.ID] = mark
+	})
+}
+
+func (s *Store) chatPick(a FleetAgent, focus bool) {
+	s.pickAgent(a.ID)
+	if focus {
+		s.openPrompt()
+	}
+}
+
+func (s *Store) chatFull(a FleetAgent) {
+	s.chatMarkRead(a)
+	s.openFull(a.ID)
+}
+
+func (s *Store) stopAgentsChat(c *ui.Context, k Ink, ws *FleetWorkspace, w, h float64, narrow bool) {
+	lanes := s.chatStations(ws)
+	arts := chatArtifacts(ws, lanes)
+	width := f32(max(1, w-s.crewLeft))
+	// Leave the existing prompt's tools and navigation room below the chat.
+	foot := float32(118)
+	if w <= p6NarrowW {
+		foot = 154
+	}
+	page := ui.Column(c.Key("agents-chat-" + ws.ID)).Absolute().Left(f32(s.crewLeft)).Top(0).Width(width).
+		Height(max(1, f32(h)-foot)).Clip()
+	page.Children(func() {
+		if narrow {
+			s.chatMobileBench(c, k, lanes.bench, arts)
+			s.chatFeed(c, k, ws, lanes, arts, width, true)
+			return
+		}
+		ui.Row(c).FillWidth().FillHeight().MinHeight(0).Children(func() {
+			benchW := min(float32(222), width*0.29)
+			s.chatDesktopBench(c, k, lanes.bench, arts, benchW)
+			s.chatFeed(c, k, ws, lanes, arts, width-benchW, false)
+		})
+	})
+	c.After(30 * time.Second)
+}
+
+func (s *Store) chatFeed(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatStations, arts stationArtifacts, width float32, narrow bool) {
+	ui.Column(c).Width(width).Grow(1).MinHeight(0).Clip().Children(func() {
+		s.chatFeedHeader(c, k, ws, lanes, arts)
+		tail := ws.ID
+		if n := len(lanes.feed); n > 0 {
+			a := lanes.feed[n-1]
+			tail += fmt.Sprintf("/%s/%v", a.ID, s.chatAt(a))
+		}
+		if tail != s.chatTail && s.chatScroll.Y >= s.chatScroll.MaxY-32 {
+			s.chatScroll.Y = math.MaxFloat32
+		}
+		s.chatTail = tail
+		ui.Scroll(c.Key("chat-turns")).FillWidth().Grow(1).Shrink(1).MinHeight(0).TrackScroll(&s.chatScroll).Children(func() {
+			pad := float32(18)
+			if narrow {
+				pad = 10
+			}
+			ui.Column(c).Width(width).Padding(10, pad, 12, pad).Gap(10).Children(func() {
+				if len(lanes.feed) == 0 {
+					ui.Text(c, "No active conversations. Choose an agent to start.").Font(k.face()).FontSize(13).TextColor(k.Muted).Wrap()
+				}
+				unread := false
+				for _, a := range lanes.feed {
+					if !unread && s.chatUnread(a) {
+						unread = true
+						chatCaption(c, k, "UNREAD REPLIES", k.SealText)
+					}
+					s.chatMessage(c, k, ws, a, arts.byAgent[a.ID], max(1, width-2*pad))
+				}
+			})
+		})
+		s.chatWaiting(c, k, lanes.waiting, arts, width)
+	})
+}
+
+func (s *Store) chatFeedHeader(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatStations, arts stationArtifacts) {
+	ui.Row(c).FillWidth().Padding(8, 12).Gap(8).AlignItems(ui.Center).Children(func() {
+		chatCaption(c, k, fmt.Sprintf("%d ACTIVE", len(lanes.feed)+len(lanes.waiting)), k.Muted)
+		ui.Spacer(c)
+		chatButton(c, k, fmt.Sprintf("Artifacts · %d", arts.total()), func() { s.openArtifacts(ws.ID) })
+	})
+}
+
+func (s *Store) chatMessage(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent, artifacts []FleetAttachment, width float32) {
+	status := s.statusOf(a)
+	if s.slipUnreadOffline(a) {
+		status = "done"
+	}
+	turn := TurnViewOf(s.activityOf(a))
+	unread := s.chatUnread(a)
+	row := ui.Row(c.Key("chat-agent-" + a.ID)).Width(width).AlignItems(ui.Start).Gap(9).
+		Transition(slipIn)
+	if s.slips.jump == a.ID {
+		row.ScrollIntoView()
+		s.slips.jump = ""
+	}
+	row.Children(func() {
+		s.chatFace(c, k, a, status, 32, func() { s.chatFull(a) })
+		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(4).Children(func() {
+			word, tone := s.shownWord(a.ID, status, StatusWord(status))
+			col, weight := stateColor(k, status)
+			s.slipHead(c, k, a, word, toneColor(k, tone, col), weight, turn)
+			s.chatWords(c, k, ws, a, status, turn, max(1, width-41))
+			s.chatAttachments(c, k, artifacts, true)
+			if unread {
+				ui.Row(c).Gap(8).Children(func() {
+					chatButton(c, k, "Mark read", func() { s.chatMarkRead(a) })
+					chatButton(c, k, "Reply", func() { s.chatPick(a, true) })
+				})
+			} else if status == "working" {
+				chatButton(c, k, "Reply", func() { s.chatPick(a, true) })
+			}
+		})
+	})
+}
+
+func (s *Store) chatFace(c *ui.Context, k Ink, a FleetAgent, status string, d float32, press func()) {
+	el := ui.Box(c.Key("chat-face-"+a.ID)).Size(d, d).Radius(k.FaceR(d / 2)).Background(k.Paper).
+		Label(a.Name).OnClick(press).Children(func() {
+		s.agentFace(c, k, a.ID, a.Harness, status, a.Orch, d, weightFor(d))
+	})
+	if s.agentTakesDrops(el, a.ID, a.Name) {
+		el.Border(1, k.Gold)
+	}
+	s.cardMenuPress(el, a.ID)
+}
+
+func chatCaption(c *ui.Context, k Ink, text string, color ui.Color) {
+	ui.Text(c, text).Font(Mono).FontSize(10).LetterSpacing(0.8).TextColor(color).SingleLine()
+}
+
+func chatButton(c *ui.Context, k Ink, text string, press func()) {
+	ui.Box(c).AlignSelf(ui.Start).Padding(4, 8).Radius(k.R(8)).Background(k.Paper2).Label(text).OnClick(press).Children(func() {
+		ui.Text(c, text).Font(k.face()).FontSize(12).TextColor(k.Ink).SingleLine()
+	})
+}
+
+func (s *Store) chatWaiting(c *ui.Context, k Ink, wait []FleetAgent, arts stationArtifacts, width float32) {
+	if len(wait) == 0 {
+		return
+	}
+	to, _ := s.promptTo()
+	ui.Column(c.Key("chat-hitl")).Width(width).Padding(8, 10).Gap(6).Background(k.Paper).
+		InsetShadow(0, 0, 0, 1, k.Hair2).Children(func() {
+		chatCaption(c, k, fmt.Sprintf("NEEDS YOU · %d", len(wait)), k.Wait)
+		ui.ScrollHorizontal(c).Width(max(1, width-20)).Height(35).Children(func() {
+			ui.Row(c).Gap(8).Children(func() {
+				for _, a := range wait {
+					ui.Row(c.Key(a.ID)).Gap(4).AlignItems(ui.Center).Padding(3, 8, 3, 3).
+						Radius(k.R(15)).Background(k.Card).OnClick(func() { s.chatPick(a, false) }).Children(func() {
+						s.chatFace(c, k, a, "waiting", 24, func() { s.chatPick(a, false) })
+						ui.Text(c, a.Name).Font(k.face()).FontSize(12).TextColor(k.Ink).SingleLine().MaxWidth(130)
+					})
+				}
+			})
+		})
+		for _, a := range wait {
+			if a.ID == to {
+				chatButton(c, k, "Open terminal", func() { s.chatFull(a) })
+				s.chatQuestion(c, k, a, arts.byAgent[a.ID], width-20)
+				break
+			}
+		}
+	})
+}
+
+func (s *Store) chatQuestion(c *ui.Context, k Ink, a FleetAgent, arts []FleetAttachment, width float32) {
+	ui.Scroll(c.Key("chat-question-" + a.ID)).Width(width).MaxHeight(180).Children(func() {
+		ui.Column(c).Width(width).Padding(6).Gap(5).Children(func() {
+			if v := s.m17BarWait(a); v != nil && v.choice != nil {
+				s.slipWaitMenu(c, k, a, v, max(1, width-12))
+			} else if m := TurnViewOf(s.activityOf(a)).Latest; m != nil {
+				ui.Text(c, strings.TrimSpace(m.Text)).FontSize(13).TextColor(k.Ink).Wrap()
+			}
+			s.chatAttachments(c, k, arts, true)
+		})
+	})
+}
+
+func (s *Store) chatWords(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent, status string, turn TurnView, width float32) {
+	prompts, reply := s.slipRound(a, status, turn)
+	if n := len(prompts); n > 1 {
+		chatCaption(c, k, fmt.Sprintf("+%d earlier", n-1), k.Muted)
+		prompts = prompts[n-1:]
+	}
+	for _, p := range prompts {
+		s.slipAsked(c, k, senderAgent(ws, p), p.text, width*0.8, false)
+	}
+	if status == "working" {
+		if n := len(turn.Tools); n > 0 {
+			chatCaption(c, k, "›_ "+turn.Tools[n-1], k.InkSoft)
+		} else if turn.Latest != nil && turn.Latest.Text != "" {
+			chatCaption(c, k, turn.Latest.Text, k.InkSoft)
+		} else {
+			chatCaption(c, k, "Working…", k.InkSoft)
+		}
+		return
+	}
+	if reply != "" {
+		ui.Box(c).AlignSelf(ui.Start).MaxWidth(width).Padding(7, 10).Radius(k.R(10)).Background(k.Card).Children(func() {
+			ui.Text(c, reply).FontSize(13.5).TextColor(k.Ink).Wrap().MaxLines(10)
+		})
+	}
+}

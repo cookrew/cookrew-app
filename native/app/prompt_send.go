@@ -62,6 +62,13 @@ func (s *Store) promptSubmit(to string, rows []whoRow) {
 			return
 		}
 		*d = ""
+		// Replying to an unread reply is reading it (preview: the three stations, agents_chat.go):
+		// marked before the words go, while the reply is still the one on screen.
+		if s.agentsChatOn() {
+			if a := s.slipAgent(to); a != nil && s.chatUnread(*a) {
+				s.chatMarkRead(*a)
+			}
+		}
 		// The words are on the agent's line already, typed as they were written (live_line.go):
 		// only what is left goes, then Enter on its own.
 		s.markSent(to, out)
@@ -87,7 +94,21 @@ func (s *Store) sendWords(id, text string, back func()) {
 	if text != "" {
 		s.typeKeys(id, text)
 	}
+	var read *FleetAgent
+	if s.agentsChatOn() {
+		if a := s.slipAgent(id); a != nil && s.chatUnread(*a) {
+			copy := *a
+			read = &copy
+		}
+	}
 	s.typeKeysThen(id, "\r", func(err error) {
+		if err == nil && read != nil {
+			s.update(func() {
+				if a := s.slipAgent(id); a != nil && a.Phase == read.Phase && chatPhaseSince(*a) == chatPhaseSince(*read) {
+					s.chatMarkRead(*a)
+				}
+			})
+		}
 		if err != nil {
 			s.update(func() {
 				delete(s.sent, id)

@@ -58,6 +58,16 @@ type m17BarCard struct {
 // workspace (or machine) it is in.
 func (s *Store) m17BarOpen(kind, id string, away bool, face rect, hasFace bool) {
 	s.m17.ensure()
+	if kind == "agent" && !away && s.agentsChatOn() {
+		if a := s.slipAgent(id); a != nil {
+			s.m17.bar = nil
+			s.chatPick(*a, false)
+			if a.Phase != "waiting" {
+				s.slips.jump = id
+			}
+			return
+		}
+	}
 	// With slips, an agent of this workspace opens its slip on the Agents page in place of a card
 	// (owner 12-10: the HITL box's agent jumps to its slip; crew_slips.go).
 	if kind == "agent" && !away && s.slipsOn() && s.slipAgent(id) != nil {
