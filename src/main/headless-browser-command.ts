@@ -29,6 +29,8 @@ export interface HeadlessBrowserCommandDeps {
   connectNodes: (aId: string, bId: string) => void
   /** Every acting command, as the cursor the owner watches (shared/use-signal.ts). */
   onUse?: (signal: UseSignal) => void
+  /** A command's page screenshot, for the local owner's floating preview. */
+  preview?: { visible: (card: string) => boolean; send: (frame: BrowserStepFrame) => void }
   /** Where `screenshot` without a file name saves. */
   shotsDir?: string
   /** Where the cards' download directories are. Absent: ~/.cookrew/downloads. */
@@ -58,6 +60,32 @@ interface PageDriver {
 
 /** The verbs that act on the page itself, and so act in the desktop's web view while it holds the card. */
 const NATIVE_VERBS = new Set(['snapshot', 'info', 'click', 'fill', 'type', 'key', 'text', 'html', 'evaluate', 'scroll', 'screenshot', 'tap'])
+
+export interface BrowserStepFrame {
+  readonly card: string
+  readonly at: number
+  readonly jpeg: string
+}
+
+const PREVIEW_EDGE = 480
+/** A picture that takes longer than this is given up, so the next step's can be taken. */
+const PREVIEW_TIMEOUT_MS = 2_000
+/** A click or a load changes the page after the command answers: its picture waits this long. */
+const PREVIEW_SETTLE_MS = 350
+const PAGE_CHANGING = new Set(['click', 'tap', 'key', 'navigate', 'create', 'tab-new', 'tab-select', 'tab-close', 'swipe', 'scroll', 'fill', 'type'])
+type EmitUse = (signal: UseSignal) => void
+interface PreviewStep {
+  readonly at: number
+  readonly settleMs: number
+  readonly capture: () => Promise<string | null>
+}
+
+const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+
+function withTimeout<T>(work: Promise<T>, ms: number): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  return Promise.race([work, new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), ms) })]).finally(() => clearTimeout(timer))
+}
 
 /** The centre of the element a selector names, in viewport points — where the cursor goes for a DOM action. */
 /**
@@ -188,6 +216,10 @@ async function withElement(
 }
 
 export class HeadlessBrowserCommandEngine {
+  private lastStepAt = 0
+  private readonly capturing = new Set<string>()
+  private readonly wanted = new Map<string, PreviewStep>()
+
   constructor(private readonly deps: HeadlessBrowserCommandDeps) {}
 
   async run(args: string[], terminalId: string, actor?: EventActor): Promise<string> {
@@ -219,36 +251,77 @@ export class HeadlessBrowserCommandEngine {
     // the agent's hand is there, and the card's Chrome is left alone (one
     // engine at a time: a form is never submitted twice).
     const native = NATIVE_VERBS.has(sub) ? (this.deps.nativePage?.(node.id, activeBrowserTab(node).url) ?? null) : null
-    if (native) return this.runNative(sub, rest.slice(1), node, terminalId, native, browserName)
+    const params = rest.slice(1)
+    if (native) {
+      return this.withPreview(node, () => native.preview(), (emit) => this.runNative(sub, params, node, terminalId, native, browserName, emit))
+    }
 
     const instance = await this.requireInstance(node)
     const releaseViewport = await instance.beginAgentViewportActivity()
     try {
-      if (TAB_COMMANDS.has(sub)) return this.runTabCommand(sub, node, rest.slice(1))
-      const params = rest.slice(1)
-      const target = parseUseUrl(activeBrowserTab(node).url)
-      if (handlesUseCommand(sub, instance)) {
-        return await runUseCommand(sub, params, instance, {
-          agent: terminalId,
-          card: node.id,
-          cardName: node.name,
-          target,
-          shotsDir: this.deps.shotsDir ?? '/tmp/cookrew-shots',
-          now: this.deps.now ?? Date.now,
-          emit: (signal) => this.deps.onUse?.(signal)
-        })
-      }
-      if (sub === 'click' || sub === 'fill' || (sub === 'type' && params.length > 1)) {
-        await this.signalAt(instance, node.id, terminalId, sub, params[0])
-      } else {
-        // EVERY command on a card is the agent operating it, reads included (owner 12-09): the
-        // desktop shows the artifact being worked as a picture while its commands come
-        // (rail_pip.go), and what it is doing is the command's own name.
-        this.deps.onUse?.({ agent: terminalId, card: node.id, use: 'browser', verb: sub, point: null, viewport: null, at: (this.deps.now ?? Date.now)() })
-      }
-      return await this.onPage(sub, params, instance, browserName)
+      if (TAB_COMMANDS.has(sub)) return await this.runTabCommand(sub, node, params, terminalId)
+      return await this.withPreview(node, () => instance.snapshot(PREVIEW_EDGE), (emit) =>
+        this.runHeadless(sub, params, node, terminalId, instance, browserName, emit))
     } finally {
       releaseViewport()
+    }
+  }
+
+  private async runHeadless(sub: string, params: string[], node: BrowserNodeData, agent: string, instance: BrowserInstance, browserName: string, emit: EmitUse): Promise<string> {
+    if (handlesUseCommand(sub, instance)) {
+      return runUseCommand(sub, params, instance, {
+        agent,
+        card: node.id,
+        cardName: node.name,
+        target: parseUseUrl(activeBrowserTab(node).url),
+        shotsDir: this.deps.shotsDir ?? '/tmp/cookrew-shots',
+        now: this.deps.now ?? Date.now,
+        emit
+      })
+    }
+    await this.signalOnPage(instance, node.id, agent, sub, params, emit)
+    return this.onPage(sub, params, instance, browserName)
+  }
+
+  private async withPreview<T>(node: BrowserNodeData, capture: () => Promise<string | null>, run: (emit: EmitUse) => Promise<T>): Promise<T> {
+    const preview = this.deps.preview
+    const emit: EmitUse = (signal) => this.deps.onUse?.(signal)
+    if (!preview || parseUseUrl(activeBrowserTab(node).url) || !preview.visible(node.id)) return run(emit)
+    const steps: PreviewStep[] = []
+    try {
+      return await run((signal) => {
+        // A millisecond can contain multiple commands. Each picture must match its own signal.
+        const at = (this.lastStepAt = Math.max(signal.at, this.lastStepAt + 1))
+        steps.push({ at, settleMs: PAGE_CHANGING.has(signal.verb) ? PREVIEW_SETTLE_MS : 0, capture })
+        emit({ ...signal, at })
+      })
+    } finally {
+      // Never held for the picture: the command answers at once, and the picture follows.
+      const step = steps.at(-1)
+      if (step) this.wantPreview(node.id, step, preview)
+    }
+  }
+
+  /** The newest step per card is the one pictured; a step that waits behind a capture is replaced, never lost. */
+  private wantPreview(card: string, step: PreviewStep, preview: NonNullable<HeadlessBrowserCommandDeps['preview']>): void {
+    this.wanted.set(card, step)
+    if (this.capturing.has(card)) return
+    this.capturing.add(card)
+    void this.drainPreviews(card, preview).finally(() => this.capturing.delete(card))
+  }
+
+  private async drainPreviews(card: string, preview: NonNullable<HeadlessBrowserCommandDeps['preview']>): Promise<void> {
+    for (let step = this.wanted.get(card); step; step = this.wanted.get(card)) {
+      if (step.settleMs > 0) await sleep(step.settleMs)
+      const newest = this.wanted.get(card) ?? step
+      this.wanted.delete(card)
+      if (!preview.visible(card)) continue
+      const jpeg = await withTimeout(Promise.resolve().then(newest.capture), PREVIEW_TIMEOUT_MS).catch(() => null)
+      try {
+        if (jpeg) preview.send({ card, at: newest.at, jpeg })
+      } catch {
+        // The owner window may have gone while the picture was taken.
+      }
     }
   }
 
@@ -373,7 +446,7 @@ export class HeadlessBrowserCommandEngine {
   }
 
   /** A page verb in the desktop's web view of the card (native-page-driver.ts). */
-  private async runNative(sub: string, params: string[], node: BrowserNodeData, agent: string, page: NativePageDriver, browserName: string): Promise<string> {
+  private async runNative(sub: string, params: string[], node: BrowserNodeData, agent: string, page: NativePageDriver, browserName: string, emit: EmitUse): Promise<string> {
     const now = this.deps.now ?? Date.now
     if (sub === 'screenshot') {
       const shot = await page.capture()
@@ -381,14 +454,14 @@ export class HeadlessBrowserCommandEngine {
       await mkdir(path.dirname(file), { recursive: true })
       await writeFile(file, Buffer.from(shot.jpeg, 'base64'))
       const viewport = { width: shot.width, height: shot.height }
-      this.deps.onUse?.({ agent, card: node.id, use: 'browser', verb: 'look', point: null, viewport, at: now() })
+      emit({ agent, card: node.id, use: 'browser', verb: 'look', point: null, viewport, at: now() })
       return `${file}\nscreen: ${shot.width}x${shot.height} points — tap, swipe and scroll take points in this space (the image may be larger; scale its pixels down to ${shot.width} wide)`
     }
     if (sub === 'tap') {
       const [x, y] = tapPoint(params)
       const info = await page.pageInfo()
       const [w, h] = info.viewport.split('x').map(Number)
-      this.deps.onUse?.({ agent, card: node.id, use: 'browser', verb: 'tap', point: { x, y }, viewport: { width: w, height: h }, at: now() })
+      emit({ agent, card: node.id, use: 'browser', verb: 'tap', point: { x, y }, viewport: { width: w, height: h }, at: now() })
       try {
         await page.clickAt(x, y)
       } catch (error) {
@@ -397,9 +470,7 @@ export class HeadlessBrowserCommandEngine {
       }
       return `Tapped (${x}, ${y}) on ${info.viewport}`
     }
-    if (sub === 'click' || sub === 'fill' || (sub === 'type' && params.length > 1)) {
-      await this.signalAt(page, node.id, agent, sub, params[0])
-    }
+    await this.signalOnPage(page, node.id, agent, sub, params, emit)
     return this.onPage(sub, params, page, browserName)
   }
 
@@ -432,21 +503,19 @@ export class HeadlessBrowserCommandEngine {
     }
     const added = this.deps.addNode(node, home, actor) as BrowserNodeData
     if (terminal) this.deps.connectNodes(terminalId, added.id)
-    await this.deps.manager.syncNode(added)
+    await this.syncAndPreview(added, terminalId, 'create')
     return terminal
       ? `Created browser "${added.name}"`
       : `Created browser "${added.name}" (not connected: your terminal is not a node in this workspace)`
   }
 
-  /** The cursor for a DOM action: the element's centre. Best effort — a miss never blocks the action. */
-  private async signalAt(instance: Pick<PageDriver, 'evaluate'>, card: string, agent: string, verb: string, selector: string | undefined): Promise<void> {
-    if (!this.deps.onUse || !selector) return
+  /** A DOM action points at its element. Reads and commands without targets still show their verb. */
+  private async signalOnPage(page: PageDriver, card: string, agent: string, verb: string, params: string[], emit: EmitUse): Promise<void> {
+    if (!this.deps.onUse) return
+    const selector = verb === 'click' || verb === 'fill' || (verb === 'type' && params.length > 1) ? params[0] : undefined
     type Center = { x: number; y: number; w: number; h: number; box?: UseSignal['box']; label?: string; own?: boolean }
-    const at = await instance.evaluate(CENTER_OF(selector)).then(
-      (value) => (value ?? null) as Center | null,
-      () => null
-    )
-    this.deps.onUse({
+    const at = selector ? await page.evaluate(CENTER_OF(selector)).then((value) => (value ?? null) as Center | null, () => null) : null
+    emit({
       agent,
       card,
       use: 'browser',
@@ -486,7 +555,8 @@ export class HeadlessBrowserCommandEngine {
   private async runTabCommand(
     sub: string,
     node: BrowserNodeData,
-    params: string[]
+    params: string[],
+    agent?: string
   ): Promise<string> {
     const tabs = browserTabs(node)
     const active = activeBrowserTab(node)
@@ -508,7 +578,7 @@ export class HeadlessBrowserCommandEngine {
         activeTabId: tab.id,
         url
       })
-      await this.deps.manager.syncNode(updated)
+      await this.syncAndPreview(updated, agent, sub)
       return `Opened tab ${tabs.length + 1} (${url})`
     }
 
@@ -522,7 +592,7 @@ export class HeadlessBrowserCommandEngine {
 
     if (sub === 'tab-select') {
       const updated = this.patch(node.id, { activeTabId: target.id, url: target.url })
-      await this.deps.manager.syncNode(updated)
+      await this.syncAndPreview(updated, agent, sub)
       return `Switched to tab ${index} (${target.url})`
     }
 
@@ -538,11 +608,19 @@ export class HeadlessBrowserCommandEngine {
         activeTabId: nextActive.id,
         url: nextActive.url
       })
-      await this.deps.manager.syncNode(updated)
+      await this.syncAndPreview(updated, agent, sub)
       return `Closed tab ${index}`
     }
 
     throw new Error(`Unknown browser command '${sub}'`)
+  }
+
+  private async syncAndPreview(node: BrowserNodeData, agent: string | undefined, verb: string): Promise<void> {
+    const instance = await this.deps.manager.syncNode(node)
+    if (!instance || !agent || !this.deps.preview || parseUseUrl(activeBrowserTab(node).url)) return
+    await this.withPreview(node, () => instance.snapshot(PREVIEW_EDGE), async (emit) => {
+      emit({ agent, card: node.id, use: 'browser', verb, point: null, viewport: null, at: (this.deps.now ?? Date.now)() })
+    })
   }
 
   private patch(id: string, patch: Partial<BrowserNodeData>): BrowserNodeData {

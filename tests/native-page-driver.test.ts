@@ -92,6 +92,8 @@ describe('the command engine with a card the desktop holds', () => {
   let pages: NativePages
   let sent: NativeRunRequest[]
   let signals: UseSignal[]
+  let previewVisible: boolean
+  let showPreview: ReturnType<typeof vi.fn>
   let shots: string
   let engine: HeadlessBrowserCommandEngine
   // The app's side: every run answered at once, as the desktop would.
@@ -111,10 +113,13 @@ describe('the command engine with a card the desktop holds', () => {
     manager = { syncNode: vi.fn(() => Promise.resolve(chrome)) } as unknown as HeadlessBrowserManager
     sent = []
     signals = []
+    previewVisible = false
+    showPreview = vi.fn()
     shots = mkdtempSync(path.join(tmpdir(), 'cookrew-native-shots-'))
     app = (r) => {
       if (r.op === 'click') return { ok: true, value: 'trusted' }
       if (r.op === 'capture') return { ok: true, value: { jpeg: Buffer.from('jpeg-bytes').toString('base64'), w: 700, h: 500 } }
+      if (r.op === 'preview') return { ok: true, value: 'native-jpeg' }
       if (r.expr.includes('el.click()')) return { ok: true, value: 'Clicked' }
       if (r.expr.includes('getBoundingClientRect')) return { ok: true, value: { x: 50, y: 60, w: 700, h: 500, inView: true } }
       return { ok: true, value: 'from-web-view' }
@@ -133,6 +138,7 @@ describe('the command engine with a card the desktop holds', () => {
       updateNode: (id, patch) => store.updateNode(id, patch),
       connectNodes: (a, b) => void store.connectAcross(a, b),
       onUse: (s) => void signals.push(s),
+      preview: { visible: () => previewVisible, send: showPreview },
       shotsDir: shots,
       nativePage: (id, url) => pages.driverFor(id, url)
     })
@@ -149,6 +155,18 @@ describe('the command engine with a card the desktop holds', () => {
     expect(chrome.evaluate).not.toHaveBeenCalled()
     // The cursor is where the web view has the element.
     expect(signals.find((s) => s.verb === 'click')).toMatchObject({ card: card.id, agent: terminal.id })
+  })
+
+  it('previews the web view after a click and after a read without a cursor point', async () => {
+    previewVisible = true
+    pages.hold([{ card: card.id, url: card.url }])
+    await engine.run(['click', 'Shared', '@e3'], terminal.id)
+    // A click's picture waits for the page to answer it.
+    await vi.waitFor(() => expect(showPreview).toHaveBeenCalledWith({ card: card.id, at: signals.at(-1)?.at, jpeg: 'native-jpeg' }))
+    await engine.run(['text', 'Shared'], terminal.id)
+    await vi.waitFor(() => expect(showPreview).toHaveBeenLastCalledWith({ card: card.id, at: signals.at(-1)?.at, jpeg: 'native-jpeg' }))
+    expect(sent.filter((r) => r.op === 'preview')).toHaveLength(2)
+    expect(manager.syncNode).not.toHaveBeenCalled()
   })
 
   it('reads, fills and evaluates in the web view', async () => {

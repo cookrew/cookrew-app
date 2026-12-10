@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"math"
 	"strings"
 	"time"
@@ -22,8 +23,7 @@ import (
 //     turn's phase flapping or a signal's ageing can never make it blink;
 //   - it leaves only for a wait (after its dwell), or after railPipQuiet with no
 //     command at all — never because a turn ended;
-//   - the state is a small machine (rising → live → leaving → gone), and only a
-//     real command restarts it, after a short cooldown.
+//   - a new command updates the same picture, including during its flight.
 
 const (
 	railPipMax      = 3
@@ -35,7 +35,6 @@ const (
 	railPipMinDwell = 5 * time.Second
 	railPipQuiet    = 30 * time.Second
 	railPipLeave    = 650 * time.Millisecond
-	railPipCooldown = 2 * time.Second
 )
 
 type railPipPhase int
@@ -46,22 +45,10 @@ const (
 	railPipLeaving
 )
 
-// railPipSnap asks the card's web view for a keyframe: the moment of a command.
-func (s *Store) railPipSnap(card string) {
-	if st, ok := s.Native.(NativeStills); ok && st != nil {
-		st.Snap(card)
-	}
-}
-
-// railPipFace is the picture before a keyframe exists: a note as the app draws it,
-// else the page's look (the web view itself is the cell's, not the picture's).
-func (s *Store) railPipFace(c *ui.Context, k Ink, card *Card, t thing, front bool, w, h float32) {
+// railPipFace is what the preview shows while its first screenshot is pending.
+func (s *Store) railPipFace(c *ui.Context, k Ink, card *Card, t thing, w, h float32) {
 	if card.Kind == "note" {
 		s.noteBodyIn(c, k, t, card, w, h, false)
-		return
-	}
-	if img := s.railPip.frames[card.ID]; img != nil {
-		ui.Image(c, img).Size(w, h).Fit(ui.Cover)
 		return
 	}
 	railDesignFace(c, k, t, card, w, h)
@@ -85,15 +72,19 @@ func (s *Store) railPipKeep(card string, img ui.ImageSource) {
 }
 
 type railPipItem struct {
-	card  string
-	agent string
-	verb  string
-	x, y  float64
-	acted time.Time
-	first time.Time
-	phase railPipPhase
-	land  time.Time
-	needs bool
+	card    string
+	agent   string
+	verb    string
+	x, y    float64
+	pointed bool
+	acted   time.Time
+	stepAt  int64
+	still   ui.ImageSource // the newest step screenshot that arrived
+	shotAt  int64          // the step still is of: until it is stepAt, the page may have moved
+	first   time.Time
+	phase   railPipPhase
+	land    time.Time
+	needs   bool
 	// Where it stood last frame while live, in the stage's coordinates: where its flight starts.
 	sx, sy, sw, sh float64
 	seen           bool
@@ -104,17 +95,12 @@ type railPipState struct {
 	resizing bool
 	resizeW  float64
 
-	items []*railPipItem // oldest first; the last is the newest
-	// frames are the artifacts' own pictures as last seen: the keyframe an operating
-	// picture shows (the card's cast frame at the moment of a command).
-	frames map[string]ui.ImageSource
+	items  []*railPipItem            // oldest first; the last is the newest
+	frames map[string]ui.ImageSource // cached cast frames used until a step's own screenshot arrives
 	// The bar's box as the last frame laid it out, in the stage's coordinates: where a
 	// picture flies to when the artifacts group has no face for its card.
 	barX, barY, barW, barH float64
 	haveBar                bool
-	// retired is, per card, the command its last picture ended on: a picture starts again
-	// only for a newer one (the rise-leave-rise loop of the phone recording, 12-09).
-	retired map[string]time.Time
 }
 
 // railPipHolds is whether a picture of card is up or in flight: its face in the bar's
@@ -137,51 +123,67 @@ func (p *railPipState) find(card string) *railPipItem {
 	return nil
 }
 
-// railPipCommand is a card's newest command, from the use signals: the agent's
-// point, its verb and when. Holds (the board's rows) are not commands.
-func railPipCommand(s *Store, card string, cur *agentCursor) bool {
-	return cur.Verb != "hold" && cur.ActedAt != (time.Time{})
+// railPipActed starts or updates the card's preview, even when there is no cursor to draw.
+func (s *Store) railPipActed(sig useSignalIn, cursors []agentCursor, now time.Time) {
+	if s.itemCard(sig.Card) == nil {
+		return
+	}
+	it := s.railPip.find(sig.Card)
+	if it == nil {
+		it = &railPipItem{card: sig.Card, first: now, phase: railPipRising}
+		s.railPip.items = append(s.railPip.items, it)
+	} else if it.phase == railPipLeaving {
+		// Called back mid-flight: it comes back in front, rising from where it was.
+		it.phase, it.first, it.seen = railPipRising, now, false
+	}
+	s.railPipToFront(it)
+	it.agent, it.verb, it.acted, it.stepAt = sig.Agent, sig.Verb, now, sig.At
+	it.needs, it.pointed = false, false
+	// Only a step that pointed somewhere draws a cursor: a read or a scroll would put
+	// the last point on a page that has moved under it.
+	if sig.Point == nil {
+		return
+	}
+	for _, cur := range cursors {
+		if cur.Agent == sig.Agent {
+			it.x, it.y, it.pointed = cur.X, cur.Y, true
+			break
+		}
+	}
 }
 
-// railPipUpdate advances the pictures with the commands heard so far (UI thread, once a frame).
+// railPipToFront makes it the newest picture: drawn in front, the last to leave.
+func (s *Store) railPipToFront(it *railPipItem) {
+	items := make([]*railPipItem, 0, len(s.railPip.items))
+	for _, other := range s.railPip.items {
+		if other != it {
+			items = append(items, other)
+		}
+	}
+	s.railPip.items = append(items, it)
+}
+
+// railPipStepFrame accepts the screenshot only for the command this preview is showing.
+func (s *Store) railPipStepFrame(raw json.RawMessage) {
+	var frame struct {
+		Card string `json:"card"`
+		At   int64  `json:"at"`
+		JPEG []byte `json:"jpeg"`
+	}
+	if len(raw) > 512<<10 || json.Unmarshal(raw, &frame) != nil || frame.At <= 0 {
+		return
+	}
+	it := s.railPip.find(frame.Card)
+	if it == nil || it.stepAt != frame.At {
+		return
+	}
+	if img, err := ui.DecodeBitmap(frame.JPEG); err == nil {
+		it.still, it.shotAt = img, frame.At
+	}
+}
+
+// railPipUpdate advances the pictures through their dwell and flight.
 func (s *Store) railPipUpdate(now time.Time) {
-	// The newest command per card.
-	latest := map[string]*agentCursor{}
-	for card, list := range s.use.cursors {
-		for i := range list {
-			c := &list[i]
-			if !railPipCommand(s, card, c) {
-				continue
-			}
-			if cur, ok := latest[card]; !ok || c.ActedAt.After(cur.ActedAt) {
-				latest[card] = c
-			}
-		}
-	}
-	for card, c := range latest {
-		it := s.railPip.find(card)
-		if it != nil {
-			// A command on a card already shown: move it, say the verb, keep its life.
-			if it.phase != railPipLeaving && c.ActedAt.After(it.acted) {
-				it.agent, it.verb, it.x, it.y, it.acted = c.Agent, c.Verb, c.X, c.Y, c.ActedAt
-				it.needs = false
-				s.railPipSnap(card)
-			}
-			continue
-		}
-		// A new picture: the card has a command younger than the quiet window, and it did
-		// not just leave (a card that just flew out is not brought back by an old signal).
-		if now.Sub(c.ActedAt) > railPipQuiet {
-			continue
-		}
-		if r, ok := s.railPip.retired[card]; ok && !c.ActedAt.After(r) {
-			continue // the command its last picture already ended on
-		}
-		s.railPipSnap(card)
-		s.railPip.items = append(s.railPip.items, &railPipItem{
-			card: card, agent: c.Agent, verb: c.Verb, x: c.X, y: c.Y, acted: c.ActedAt, first: now, phase: railPipRising,
-		})
-	}
 	for _, it := range s.railPip.items {
 		switch it.phase {
 		case railPipRising:
@@ -219,15 +221,11 @@ func (s *Store) railPipUpdate(now time.Time) {
 	}
 	out := s.railPip.items[:0]
 	for _, it := range s.railPip.items {
-		if it.phase != railPipLeaving || now.Sub(it.land) < railPipLeave {
+		if s.itemCard(it.card) != nil && (it.phase != railPipLeaving || now.Sub(it.land) < railPipLeave) {
 			out = append(out, it)
-			continue
 		}
-		if s.railPip.retired == nil {
-			s.railPip.retired = map[string]time.Time{}
-		}
-		s.railPip.retired[it.card] = it.acted
 	}
+	clear(s.railPip.items[len(out):])
 	s.railPip.items = out
 }
 
@@ -236,7 +234,6 @@ func (s *Store) railPipUpdate(now time.Time) {
 // stage, out of the panel, to the bar (railPipFlights).
 func (s *Store) railPipView(c *ui.Context, k Ink, box railBox, w, h float32) {
 	now := c.Now()
-	s.railPipUpdate(now)
 	if len(s.railPip.items) == 0 {
 		return
 	}
@@ -318,18 +315,19 @@ func (s *Store) railPipCard(c *ui.Context, k Ink, it *railPipItem, x, y, w, h, a
 	if !ok {
 		t = thing{FleetAttachment: FleetAttachment{ID: card.ID, Kind: card.Kind, Title: card.Name}}
 	}
-	front := card.ID == railFrontID(s.railCards(), s.deep.arts.railFront)
 	col := cursorInk(hueOf(it.agent))
-	// The design's picture (agents-pip-demo · .pip): rounded 8, the artifact's own picture
-	// filling it — its keyframe, the front page live, or its page's look — never a note's text.
+	img := it.still
+	// The design's picture (agents-pip-demo · .pip): rounded 8, the screenshot of the
+	// agent's newest step whole, else the card's live cast frame, else its page's look.
 	At(ui.Box(c).Size(float32(w), float32(h)).Radius(k.R(8)).Background(k.Card).Border(1, k.Hair2).
 		Shadow(0, 14, 40, 0, k.shadow(k.Shadow)).Opacity(float32(a)).Clip().Children(func() {
-		// The keyframe the agent's command left (a still of its web view); the
-		// artifact's own view only before one exists.
-		if img := s.railDesignStill(card.ID); img != nil {
-			ui.Image(c, img).Size(float32(w), float32(h)).Fit(ui.Cover)
-		} else {
-			s.railPipFace(c, k, card, t, front, float32(w), float32(h))
+		switch cast := s.railPip.frames[card.ID]; {
+		case img != nil:
+			ui.Image(c, img).Size(float32(w), float32(h)).Fit(ui.Contain)
+		case cast != nil:
+			ui.Image(c, cast).Size(float32(w), float32(h)).Fit(ui.Cover)
+		default:
+			s.railPipFace(c, k, card, t, float32(w), float32(h))
 		}
 		// The agent's ring, top right.
 		At(ui.Box(c).Size(16, 16).Radius(k.R(8)).Background(col).Border(1.5, k.Card).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
@@ -346,13 +344,26 @@ func (s *Store) railPipCard(c *ui.Context, k Ink, it *railPipItem, x, y, w, h, a
 		ui.Row(c).Absolute().Left(5).Bottom(4).Padding(2, 4).Radius(k.R(3)).Background(bg).Children(func() {
 			ui.Text(c, label).Font(Mono).FontSize(7).LetterSpacing(.4).TextColor(k.Card).NoWrap()
 		})
-		// The agent's cursor on the point it acted at, its name beside it (the design's tag).
-		cx, cy := 6+it.x*(w-60), 22+it.y*(h-44)
-		At(cursorArrow(c, col).Opacity(float32(math.Max(a, .25))), cx, cy)
-		At(ui.Row(c).Padding(2, 4).Radius(k.R(3)).Background(col).Children(func() {
-			ui.Text(c, s.cursorName(it.agent)).Font(Mono).FontSize(7).FontWeight(700).TextColor(k.Card).NoWrap()
-		}), cx+11, cy+14)
+		// The cursor is drawn on the screenshot of its own step, never on the one before it.
+		if it.pointed && (img == nil || it.shotAt == it.stepAt) {
+			cx, cy := pipCursorPoint(img, it.x, it.y, w, h)
+			At(cursorArrow(c, col).Opacity(float32(math.Max(a, .25))), cx, cy)
+			name := s.cursorName(it.agent)
+			At(ui.Row(c).Padding(2, 4).Radius(k.R(3)).Background(col).Children(func() {
+				ui.Text(c, name).Font(Mono).FontSize(7).FontWeight(700).TextColor(k.Card).NoWrap()
+			}), min(cx+11, max(0, w-chipWidth(name))), min(cy+14, h-16))
+		}
 	}), x, y)
+}
+
+func pipCursorPoint(img ui.ImageSource, x, y, w, h float64) (float64, float64) {
+	iw, ih := ui.ImageSize(img)
+	if iw <= 0 || ih <= 0 {
+		return 6 + x*(w-60), 22 + y*(h-44)
+	}
+	fit := min(w/float64(iw), h/float64(ih))
+	fw, fh := float64(iw)*fit, float64(ih)*fit
+	return (w-fw)/2 + max(0, min(x, 1))*fw, (h-fh)/2 + max(0, min(y, 1))*fh
 }
 
 // pipInitial is the first letter a ring wears (a CJK name keeps its first character).

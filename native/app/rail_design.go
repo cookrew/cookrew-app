@@ -193,17 +193,6 @@ func (s *Store) railDesignLive(c *ui.Context, k Ink, card *Card, w, h float32) b
 	return s.Native.Show(c, s.nativeCardOf(id, tab, cookies), w, h, 0, s.nativeHeld || s.pdHolding(), func() { s.drawNativeCursors(c, id, w, h) })
 }
 
-// railDesignStill is the picture an operating picture shows: the web view's
-// still taken at the agent's command, else the cast's frame, nil for none.
-func (s *Store) railDesignStill(card string) ui.ImageSource {
-	if st, ok := s.Native.(NativeStills); ok && st != nil {
-		if img := st.Still(card); img != nil {
-			return img
-		}
-	}
-	return s.railPip.frames[card]
-}
-
 // railDesignFace is the design's page look, filling the box: the host strip with
 // its tinted initial, the tinted band, two grey lines (p2BigThumb's, square).
 func railDesignFace(c *ui.Context, k Ink, t thing, card *Card, w, h float32) {

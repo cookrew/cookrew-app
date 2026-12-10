@@ -8929,6 +8929,13 @@ const headlessBrowserCommands = new HeadlessBrowserCommandEngine({
     browserForCaller(store, terminalId, name, ptys.isServed(terminalId) || isServedWorkspace(store.ownerOf(terminalId)))?.node,
   homeOf: (terminalId) => store.ownerOf(terminalId),
   onUse: (signal) => void useSignals.emit(signal),
+  preview: {
+    visible: (card) => mainWindow !== null && store.ownerOf(card) === store.focusedId,
+    send: (frame) => {
+      const node = activeBrowserNode(frame.card)
+      if (node && !parseUseUrl(activeBrowserTab(node).url)) mainWindow?.webContents.send('browser:step-frame', frame)
+    }
+  },
   shotsDir: path.join(app.getPath('userData'), 'use-shots')
 })
 

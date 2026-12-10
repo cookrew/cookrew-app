@@ -1,6 +1,10 @@
 package app
 
 import (
+	"bytes"
+	"image"
+	"image/color"
+	"image/png"
 	"testing"
 
 	"github.com/cookrew/cookrew-app/native/core/source"
@@ -155,6 +159,55 @@ func TestNativeStopLeavesNoQueuedInput(t *testing.T) {
 	v.send(map[string]any{"t": "move", "x": 0.6, "y": 0.6, "buttons": 1}, true)
 	if len(line.sent) != 0 {
 		t.Fatalf("a queued gesture kept sending after Stop: %v", lastKinds(line))
+	}
+}
+
+// The Take control entry must exist even when the Mac never pushes t:"control"
+// (a cast that attached before the card was marked). It asks on attach, shows
+// "Checking control…" disabled, then turns on ~2 s later; once youHold arrives a
+// press sends input. Without this, a real phone had no way to take control, so the
+// card stayed view-only and nothing was ever sent (owner 12-10: cast-input.log empty).
+func TestACastThatNeverGetsControlStillShowsTakeControl(t *testing.T) {
+	var buf bytes.Buffer
+	one := image.NewRGBA(image.Rect(0, 0, 1, 1))
+	one.Set(0, 0, color.RGBA{R: 1, G: 1, B: 1, A: 255})
+	_ = png.Encode(&buf, one)
+	img, err := ui.DecodeImage(buf.Bytes())
+	if err != nil {
+		t.Fatalf("decode 1x1: %v", err)
+	}
+	line := &fakeCastLine{}
+	v := &castView{id: "b1", open: true, line: line, hasRev: true, revision: 1, frameRev: 1, frame: img, frameW: 1, frameH: 1}
+	v.controlSeen, v.controlAsked = true, true // attached and asked; no t:"control" ever came
+	tt := ui.NewTester(func(c *ui.Context) { v.viewWith(c, InkOf("ink", false), "page", 390, 700, nil) }, 390, 700)
+
+	// Just asked (within 2 s): the entry is there but nothing is sent (disabled).
+	v.controlRequestAt = nowMs()
+	tt.Frame()
+	line.sent = nil
+	_ = tt.Click("Take control")
+	if sentKind(line, "take-control") {
+		t.Fatal("Take control sent while still checking control")
+	}
+
+	// Past 2 s with no answer: Take control turns on anyway, and asks the Mac.
+	v.controlRequestAt = nowMs() - 3000
+	tt.Frame()
+	line.sent = nil
+	if err := tt.Click("Take control"); err != nil {
+		t.Fatalf("Take control is not tappable without a t:control push: %v", err)
+	}
+	if !sentKind(line, "take-control") {
+		t.Fatalf("clicking Take control did not ask the Mac: %v", lastKinds(line))
+	}
+
+	// The Mac answers youHold=true; a press now goes to the page.
+	v.take(map[string]any{"t": "control", "protected": true, "youHold": true, "until": nowMs() + 60_000}, nil, 0, 0)
+	tt.Frame()
+	line.sent = nil
+	v.send(map[string]any{"t": "down", "x": 0.5, "y": 0.5}, true)
+	if !sentKind(line, "down") {
+		t.Fatalf("a press after youHold did not send input: %v", lastKinds(line))
 	}
 }
 

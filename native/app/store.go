@@ -303,6 +303,8 @@ type Store struct {
 	chatForce      bool // exercise the preview under the legacy test harness
 	chatScroll     ui.ScrollState
 	chatTail       string
+	chatReplyOpen  string             // agent whose completed replies are expanded in the feed
+	chatReplyH     map[string]float32 // each reply bubble's text height, last frame
 	chatFlashUntil time.Time
 	// chatSheet is the phone's open station over the feed: "" the chat, "bench", "shelf".
 	chatSheet string
@@ -459,6 +461,8 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 				s.applyUsePush(c)
 			case source.UseSignalChanged:
 				s.applyUseSignal(c.Payload, time.Now())
+			case source.BrowserStepFrame:
+				s.railPipStepFrame(c.Payload)
 			default:
 				s.shellChange(c)
 			}

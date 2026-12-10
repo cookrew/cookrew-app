@@ -1056,11 +1056,12 @@ export class HeadlessInstance {
    * Skipped mid-transition for the same reason pollTick skips: a capture taken
    * while the viewport is being resized shows the wrong geometry.
    */
-  async snapshot(): Promise<string | null> {
+  async snapshot(maxSide?: number): Promise<string | null> {
     if (this.closed || this.viewportCoordinator.state.transitioning) return null
     const page = this.pages.get(this.activeTabId)
     if (!page) return null
-    const clip = this.scale > 1 ? await this.oneXClip(page) : null
+    const clip = this.scale > 1 || maxSide ? await this.snapshotClip(page, maxSide) : null
+    if (maxSide && !clip) return null
     const shot = (await page.cdp
       .send('Page.captureScreenshot', { format: 'jpeg', quality: 55, ...(clip ? { clip } : {}) })
       .catch(() => null)) as { data?: string } | null
@@ -1073,8 +1074,9 @@ export class HeadlessInstance {
    * four times the bytes. Null — a plain capture — when the page will not say
    * where its viewport is.
    */
-  private async oneXClip(
-    page: PageBinding
+  private async snapshotClip(
+    page: PageBinding,
+    maxSide?: number
   ): Promise<{ x: number; y: number; width: number; height: number; scale: number } | null> {
     const metrics = (await page.cdp.send('Page.getLayoutMetrics').catch(() => null)) as {
       cssVisualViewport?: { pageX?: unknown; pageY?: unknown; clientWidth?: unknown; clientHeight?: unknown }
@@ -1084,7 +1086,8 @@ export class HeadlessInstance {
     if (!values.every((value) => typeof value === 'number' && Number.isFinite(value))) return null
     const [x, y, width, height] = values as number[]
     if (width <= 0 || height <= 0) return null
-    return { x, y, width, height, scale: 1 / this.scale }
+    const scale = maxSide ? Math.min(1, maxSide / Math.max(width, height)) : 1
+    return { x, y, width, height, scale: scale / this.scale }
   }
 
   private async pollTick(): Promise<void> {

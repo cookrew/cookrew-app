@@ -55,14 +55,6 @@ type NativePages interface {
 	Held() []NativeHold
 }
 
-// NativeStills is NativePages that keep a picture of a card's page: Snap takes
-// one now (an agent's command on it: the operating picture's keyframe), Still is
-// the newest, nil before any (UI thread).
-type NativeStills interface {
-	Snap(card string)
-	Still(card string) ui.ImageSource
-}
-
 // NativeShows is NativePages that show only some pages: a phone's web view
 // cannot open a file of the Mac, nor (yet) the Mac's own loopback.
 type NativeShows interface{ Shows(url string) bool }

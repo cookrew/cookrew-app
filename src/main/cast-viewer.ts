@@ -258,6 +258,9 @@ export class CastViewer {
     const holder = this.options.control?.holder(this.browserId) ?? null
     this.sink.sendControl({
       t: 'control',
+      // Whether the card needs control at all: an ordinary card answers false so the
+      // phone hides its panel; a desktop-session-only card answers true.
+      protected: this.options.desktopSessionOnly?.(this.browserId) === true,
       holder: holder?.name ?? null,
       until: holder?.until ?? null,
       youHold: this.options.control?.holds(this.browserId, this.who) ?? false
@@ -538,6 +541,14 @@ export class CastViewer {
     if (input.t === 'unwatch-fields') {
       this.unwatchFields?.()
       this.unwatchFields = null
+      return
+    }
+    // The phone asks for the control state on attach; answer with sendControlState
+    // (it says protected too), so the Take control panel appears without a push.
+    if (input.t === 'control-state') {
+      const protectedCard = this.options.desktopSessionOnly?.(this.browserId) === true
+      this.sendControlState()
+      this.logInput('control-state', `protected=${protectedCard}`)
       return
     }
     // Take control / Stop of a desktop-session-only card. Keyed on THIS viewer's
