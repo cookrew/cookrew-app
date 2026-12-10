@@ -9,6 +9,11 @@ import type { ConsoleParts } from './console-wiring'
 import { consoleLanding } from './console-push'
 import { applyRouteToZoom, followZoom, type ZoomSyncDeps } from './zoom-sync'
 import { workspaceWatch } from './workspace-watch'
+import { enterMachine, machineScope } from '../machine-scope'
+import { enterRoomScope, leaveRoomScope } from '../room-scope'
+import type { MemberRoomRow } from '../../../shared/room-chat'
+import { consoleRoomOf } from './console-room-wiring'
+import { roomCanvasPlace, roomRouter } from './room-canvas'
 
 /**
  * ONE MACHINE, ON THE CONSOLE: the whole app, exactly as a phone has always
@@ -29,14 +34,42 @@ import { workspaceWatch } from './workspace-watch'
  */
 startMachineSession()
 
-export default function ConsoleMachine({ machine, parts }: { machine: string; parts: ConsoleParts }): React.JSX.Element {
-  // Before the app's first render: the view starts on the level the address names.
+/**
+ * ONE MACHINE, ON THE CONSOLE — or, with `room`, another account's sandbox this
+ * account is a member of (owner 2026-12-10: the room as the owner's app draws
+ * it). A room is the same app over the same machine scope; what differs is how
+ * its requests leave (room-scope.ts: the guest line, never a machine key) and
+ * that its address stays on the selected sandbox (room-canvas.ts).
+ */
+export default function ConsoleMachine({ machine, parts, room }: { machine: string; parts: ConsoleParts; room?: MemberRoomRow }): React.JSX.Element {
+  // Before the app's first render: the room's line, then the scope, so the very first request goes the member's
+  // way; and the view starts on the level the address names.
   const [sync] = useState(() => {
+    const key = room?.deviceId.toLowerCase() ?? ''
+    if (room) {
+      enterRoomScope({
+        deviceId: key,
+        owner: room.owner,
+        fetch: (method, route, init) => consoleRoomOf(parts).api.guestFetch({ owner: room.owner, deviceId: room.deviceId }, method, route, init),
+        say: (words) => consoleRoomOf(parts).api.chatSend?.(room.deviceId, words) ?? Promise.resolve({ ok: false as const, error: 'offline' as const }),
+        refused: () => roomCanvasPlace.close(key, { hold: true })
+      })
+      enterMachine(key)
+    }
     const workspace = workspaceWatch()
-    const deps: ZoomSyncDeps = { machine, router: parts.router, zoom: zoomStore, workspace }
+    const deps: ZoomSyncDeps = { machine, router: room ? roomRouter(room, () => parts.runtime.leave()) : parts.router, zoom: zoomStore, workspace }
     applyRouteToZoom(deps)
-    return { deps, workspace }
+    return { deps, workspace, key }
   })
+
+  useEffect(() => {
+    if (sync.key === '') return
+    return () => {
+      // Let go only of the sandbox this view entered: another machine may be in scope already.
+      if (roomScopeOf(sync.key)) enterMachine(null)
+      leaveRoomScope(sync.key)
+    }
+  }, [sync.key])
 
   useEffect(() => {
     const offWorkspace = sync.workspace.start()
@@ -60,6 +93,8 @@ export default function ConsoleMachine({ machine, parts }: { machine: string; pa
   )
 
   useEffect(() => {
+    // A room holds no machine key: its refusals are the room's own (room-scope.ts turns a spent pass into a 403).
+    if (sync.key !== '') return
     const store = authStore()
     const refused = (blocked: { scope: string } | null): void => {
       if (blocked !== null && blocked.scope !== 'read-only') parts.runtime.keyRefused(machine)
@@ -85,4 +120,9 @@ export default function ConsoleMachine({ machine, parts }: { machine: string; pa
   }, [parts.router])
 
   return <App />
+}
+
+/** Is this sandbox still the machine in scope (a room lets go only of its own)? */
+function roomScopeOf(key: string): boolean {
+  return machineScope().machineId === key
 }

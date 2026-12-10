@@ -1,5 +1,5 @@
 import { chatErrorSentence } from '../../../shared/room-chat'
-import { roomAsk, type RoomGuest } from '../room-scope'
+import { roomAsk, type RoomGuest } from '../room-scope-state'
 
 /**
  * THE BOXES OF A ROOM'S MEMBER (room-scope.ts): the prompt box and a card's

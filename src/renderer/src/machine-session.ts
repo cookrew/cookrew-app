@@ -21,11 +21,14 @@ import { cookrew, isRemoteMode } from './api'
 import { watchBuild } from './build-watch'
 import { machineScope, registerScopeState, scopeNeedsMachine, subscribeMachineScope } from './machine-scope'
 import { startCompanionPathSwitch } from './path/companion'
+import { memberRoom } from './room-scope-state'
 
 let stop: (() => void) | null = null
 
 function begin(): () => void {
-  const offs: Array<() => void> = [startCompanionPathSwitch()]
+  // A room's member holds no key for the sandbox: the relay, on the guest line, is the one way there
+  // (room-scope.ts), so nothing looks for a nearer path to it.
+  const offs: Array<() => void> = [memberRoom() === null ? startCompanionPathSwitch() : (): void => undefined]
   const onBuild = !scopeNeedsMachine() && isRemoteMode() ? cookrew().onBuild : undefined
   if (onBuild) {
     offs.push(

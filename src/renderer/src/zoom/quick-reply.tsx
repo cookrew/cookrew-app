@@ -10,7 +10,7 @@ import { submitLine, typeLine, useLiveLine } from '../prompt/live-line'
 import { usePromptAttach } from '../prompt/use-prompt-attach'
 import { headBeforeSend } from '../room-chat/card-room'
 import { askRoom } from '../prompt/member-ask'
-import { memberRoom } from '../room-scope'
+import { memberRoom } from '../room-scope-state'
 import type { AgentView } from './zoom-model'
 
 /**
