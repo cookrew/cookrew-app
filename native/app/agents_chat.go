@@ -483,8 +483,8 @@ func chatButtonAt(c *ui.Context, key any, k Ink, text string, press func()) ui.E
 
 // chatBubbleButton is a bubble's More or Less: the feed reads "More" of many bubbles, and only
 // the bubble the press was under may open.
-func (s *Store) chatBubbleButton(c *ui.Context, k Ink, id chatBubbleKey, label string, press func()) {
-	chatButtonAt(c, chatBubbleKeyed("chat-bubble-button", id), k, label, press)
+func (s *Store) chatBubbleButton(c *ui.Context, k Ink, id chatBubbleKey, label string, press func()) ui.Element {
+	return chatButtonAt(c, chatBubbleKeyed("chat-bubble-button", id), k, label, press)
 }
 
 // chatOpenWorkspace follows the confirmation card. Keep the current room

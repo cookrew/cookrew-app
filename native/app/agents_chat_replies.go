@@ -117,7 +117,7 @@ func (s *Store) chatReplyBubbles(c *ui.Context, k Ink, ws *FleetWorkspace, a Fle
 // it opens them.
 func (s *Store) chatAnswerBubble(c *ui.Context, k Ink, a FleetAgent, r chatReply, i, n int, width, padX float32) {
 	id := chatBubbleKey{kind: chatAnswerBubble, turn: r.turn, at: r.at, text: r.text}
-	state := s.chatBubble(a.ID, id)
+	state := s.chatBubble(c, a.ID, id)
 	state.overflow = s.chatBubbleOverflow(c, chatAnswerBubble, r.text, width-2*padX)
 	ui.Column(c.Key(id)).AlignSelf(ui.Start).MaxWidth(width).Gap(4).Children(func() {
 		bubble := ui.Box(c).AlignSelf(ui.Start).MaxWidth(width).Padding(7, padX).
@@ -137,7 +137,10 @@ func (s *Store) chatAnswerBubble(c *ui.Context, k Ink, a FleetAgent, r chatReply
 			if state.open {
 				label = "Less"
 			}
-			s.chatBubbleButton(c, k, id, label, state.toggle)
+			b := s.chatBubbleButton(c, k, id, label, state.toggle)
+			if state.open && s.chatTakeReveal(id) {
+				b.ScrollIntoView()
+			}
 		}
 	})
 }
@@ -152,7 +155,7 @@ func (s *Store) chatPromptBubble(c *ui.Context, k Ink, ws *FleetWorkspace, a Fle
 		name = from.Name
 	}
 	id := chatBubbleKey{kind: chatPromptBubble, at: p.at, text: p.text}
-	state := s.chatBubble(a.ID, id)
+	state := s.chatBubble(c, a.ID, id)
 	state.overflow = s.chatBubbleOverflow(c, chatPromptBubble, p.text, maxW-2*padX)
 	row := ui.Row(c.Key(id)).Justify(ui.End).Gap(7).AlignItems(ui.End)
 	if queued {
@@ -181,7 +184,10 @@ func (s *Store) chatPromptBubble(c *ui.Context, k Ink, ws *FleetWorkspace, a Fle
 				if state.open {
 					label = "Less"
 				}
-				s.chatBubbleButton(c, k, id, label, state.toggle)
+				b := s.chatBubbleButton(c, k, id, label, state.toggle)
+				if state.open && s.chatTakeReveal(id) {
+					b.ScrollIntoView()
+				}
 			}
 		})
 		s.slipFace(c, k, from, 24)

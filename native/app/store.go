@@ -307,6 +307,7 @@ type Store struct {
 	chatTail       string
 	chatBubbleOpen map[string]map[chatBubbleKey]bool
 	chatBubbleFit  map[chatBubbleShape]int
+	chatReveal     chatBubbleKey // the bubble just opened: its Less is brought into sight
 	chatFlashUntil time.Time
 	// chatWatchOpen is the agent whose monitors and shells are open under its block (agents_chat_watch.go).
 	chatWatchOpen string
