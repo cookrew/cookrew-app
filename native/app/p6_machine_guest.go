@@ -35,6 +35,7 @@ type p6Guest struct {
 	visit    int
 	st       *Store // the machine's app, once open
 	stop     context.CancelFunc
+	chatJump *m17RemoteAgent // pending destination from the HITL workspace confirmation
 }
 
 // guestDoor is a source that reaches main's guest door (the desktop's, over the owner link).
@@ -233,6 +234,12 @@ func (s *Store) p6GuestView(c *ui.Context, k Ink, w, h float64) {
 	fw, fh := float32(w), float32(h)
 	if g.state == "open" {
 		st := g.st
+		if target := g.chatJump; target != nil && st.Workspace != nil && !st.pending {
+			if ws, a := st.m17AwayAgent(target.AgentID); a != nil && ws.ID == target.WorkspaceID {
+				g.chatJump = nil
+				st.chatOpenWorkspace(ws.ID, a.ID)
+			}
+		}
 		ui.Box(c).Absolute().Left(0).Top(0).Size(fw, fh).ZIndex(46).Clip().OnClick(func() {}).
 			Label(g.name + ", another machine of your account").Children(func() { st.viewSized(c, fw, fh) })
 		// Its outermost stop is not a level of the machine: arriving there is leaving it (guest-steps.ts · guestRouter).

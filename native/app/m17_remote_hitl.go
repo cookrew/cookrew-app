@@ -510,6 +510,20 @@ func (s *Store) m17BarRemoteCard(c *ui.Context, k Ink, b *m17BarCard, face rect,
 			if r, ok := m17RemoteReasonOf(agent); ok {
 				hitl = &r
 			}
+			if s.agentsChatEnabled() {
+				s.m17AwayCard(c, k, b, face, w, h, m17Away{
+					face:  func() { s.inkFace(c, FaceOf(agent.AgentID, agent.Harness, status, agent.Orch, "small"), 32, status) },
+					title: agent.Name, where: agent.WorkspaceName, machine: agent.MachineName, key: "bar-remote-" + b.ID,
+					openLabel: "Open workspace", open: func() {
+						s.m17BarClose()
+						s.enterMachine(agent.MachineID)
+						if g := s.p6.guest; g != nil && g.id == agent.MachineID {
+							g.chatJump = &agent
+						}
+					},
+				})
+				return
+			}
 			s.m17AwayCard(c, k, b, face, w, h, m17Away{
 				face:  func() { s.inkFace(c, FaceOf(agent.AgentID, agent.Harness, status, agent.Orch, "small"), 32, status) },
 				title: e.Name, where: e.WorkspaceName, machine: e.MachineName, line: line, key: "bar-remote-" + b.ID, open: open, hitl: hitl,
