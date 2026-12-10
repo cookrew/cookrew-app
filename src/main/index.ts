@@ -429,6 +429,7 @@ import { createHandoffBook } from './browser-handoff'
 import { handoffSharesSignins } from '../shared/browser-handoff'
 import { createDesktopSessionCards } from './desktop-session-cards'
 import { createCardControl } from './card-control'
+import { logCastInput } from './cast-input-log'
 import { createGuideBook } from './guide-book'
 import { cookiesForNative, cookiesFromNative, type NativeCookieDeps } from './native-card-cookies'
 import { type CardSigninDeps } from './card-signin'
@@ -8889,7 +8890,10 @@ const browserCast = createBrowserCast({
   // viewers: their cast input is dropped until control is granted (fail closed).
   desktopSessionOnly,
   // The grant that lifts that block for one paired device, per card (card-control.ts).
-  control: cardControl
+  control: cardControl,
+  // Every cast input request and its fate, for diagnosing "taps do nothing"
+  // (cast-input-log.ts · <cookrewHome>/logs/cast-input.log). No cookies, no tokens.
+  log: (line) => { console.error('[cookrew] cast-input', line); logCastInput(line) }
 })
 
 /**
