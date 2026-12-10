@@ -150,9 +150,18 @@ func ParseLines(lines []string, host string, full bool) []Cookie {
 			continue
 		}
 		c := Cookie{Name: hc.Name, Value: hc.Value, Domain: host, Path: hc.Path, Secure: hc.Secure, HTTPOnly: hc.HttpOnly}
-		// A Domain attribute names a domain cookie: kept with its dot, as the vault keeps it.
-		if hc.Domain != "" {
-			c.Domain = "." + strings.TrimPrefix(strings.ToLower(hc.Domain), ".")
+		// Android writes every cookie's domain, a host-only one's without a dot
+		// (domain=github.com) and a domain cookie's with it (domain=.github.com);
+		// http.ParseSetCookie drops that dot, which made every host-only cookie a
+		// domain one. Back on the Mac and then on the phone again, the copy stood
+		// beside the site's own (two _gh_sess): GitHub read the stale one and its
+		// 2FA said "Sign-in request failed" (STATUS_NOT_FOUND).
+		if d := rawDomain(line); d != "" && !strings.HasPrefix(hc.Name, "__Host-") {
+			if strings.HasPrefix(d, ".") {
+				c.Domain = "." + strings.TrimPrefix(strings.ToLower(d), ".")
+			} else {
+				c.Domain = strings.ToLower(d)
+			}
 		}
 		if c.Path == "" {
 			c.Path = "/"
@@ -224,4 +233,16 @@ func fromMyGo(m mygo.Cookie) Cookie {
 		c.SameSite = "Lax"
 	}
 	return c
+}
+
+// rawDomain is the Domain attribute of a Set-Cookie line as written, its
+// leading dot kept; "" when it has none.
+func rawDomain(line string) string {
+	for _, part := range strings.Split(line, ";")[1:] {
+		k, v, _ := strings.Cut(strings.TrimSpace(part), "=")
+		if strings.EqualFold(strings.TrimSpace(k), "domain") {
+			return strings.TrimSpace(v)
+		}
+	}
+	return ""
 }
