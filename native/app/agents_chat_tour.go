@@ -19,7 +19,7 @@ type chatTourStep struct {
 func chatTourSteps(phone bool) []chatTourStep {
 	bench := chatTourStep{"side", "Bench & Shelf", "Every agent of the room on top, every artifact under it. Drag the line between them, or the panel's right edge, to resize. Press an agent to talk to it."}
 	if phone {
-		bench = chatTourStep{"side", "The bench", "Agents at rest wait here. Tap one to talk to it; ↗ opens it in full."}
+		bench = chatTourStep{"side", "The bench", "Agents at rest wait here. Tap one to open it in full."}
 	}
 	return []chatTourStep{
 		bench,
