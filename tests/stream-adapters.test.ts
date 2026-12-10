@@ -96,6 +96,8 @@ interface Bed {
   port: (mode: 'stream' | 'old') => Promise<number>
   marksDir: string
   node: TerminalNodeData
+  historyReads: () => number
+  track: (sink: (id: string, identity: string, seenAt: number) => boolean) => void
 }
 
 describe('the five old routes, answered off the one reader', () => {

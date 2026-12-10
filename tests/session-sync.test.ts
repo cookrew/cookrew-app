@@ -536,7 +536,9 @@ describe('TurnTracker.replaceHistory', () => {
     const dir = path.join(mkdtempSync(path.join(tmpdir(), 'cookrew-marks-')), 'turns')
     const tracker = new TurnTracker(async () => null, new TurnStore(dir))
     const marks: { terminalId: string; patch: MarkPatch }[] = []
-    tracker.onMark = (terminalId, patch) => marks.push({ terminalId, patch })
+    tracker.onMark = (terminalId, patch) => {
+      marks.push({ terminalId, patch })
+    }
 
     tracker.replaceHistory('term-1', [
       { index: 1, prompt: 'a', reply: 'r', uuid: 'u-1', startedAt: 1, endedAt: 2 }
@@ -560,7 +562,9 @@ describe('TurnTracker.replaceHistory', () => {
     const dir = path.join(mkdtempSync(path.join(tmpdir(), 'cookrew-marks-')), 'turns')
     const tracker = new TurnTracker(async () => null, new TurnStore(dir))
     const marks: MarkPatch[] = []
-    tracker.onMark = (_id, patch) => marks.push(patch)
+    tracker.onMark = (_id, patch) => {
+      marks.push(patch)
+    }
 
     tracker.replaceHistory('term-1', [
       { index: 1, prompt: 'legacy', reply: 'r', startedAt: 1, endedAt: 2 }

@@ -975,7 +975,9 @@ describe('TurnTracker history source (step 4: narrow the scrape)', () => {
     const store = new TurnStore(dir)
     const tracker = new TurnTracker(async () => null, store)
     const marks: { terminalId: string; patch: Record<string, unknown> }[] = []
-    tracker.onMark = (terminalId, patch) => marks.push({ terminalId, patch: { ...patch } })
+    tracker.onMark = (terminalId, patch) => {
+      marks.push({ terminalId, patch: { ...patch } })
+    }
     const session = new FakeSession()
     tracker.track(session as unknown as PtySession, true)
     tracker.replaceHistory('term-1', [
