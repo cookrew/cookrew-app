@@ -225,3 +225,27 @@ func TestChatMessagesStayUntilRead(t *testing.T) {
 		}
 	}
 }
+
+// A monitoring agent (or one parked on its subagents) is still working: it stays in the timeline,
+// waiting on another task or another person (owner 12-10).
+func TestMonitoringStaysInTheChat(t *testing.T) {
+	s := &Store{}
+	s.deep.watch.mons = map[string][]MonitorInfo{"m": {{Kind: "shell"}}}
+	a := FleetAgent{ID: "m", Phase: "idle"}
+	if !s.chatWatching(a) || s.chatWatching(FleetAgent{ID: "x", Phase: "idle"}) {
+		t.Fatal("a monitoring agent is not told from a resting one")
+	}
+	s.deep.watch.subs = map[string][]SubagentInfo{"m": {{State: "running"}}}
+	if w, tone := s.chatWatchWords(a); w != "waiting for 1 subagent" || tone != "delegating" {
+		t.Fatalf("the delegating word: %q %q", w, tone)
+	}
+	s.deep.watch.subs = nil
+	if w, _ := s.chatWatchWords(a); w != "monitoring · 1" {
+		t.Fatalf("the monitoring word: %q", w)
+	}
+	ws := &FleetWorkspace{Agents: []FleetAgent{a, {ID: "x", Phase: "idle"}}}
+	got := s.chatStations(ws)
+	if len(got.feed) != 1 || got.feed[0].ID != "m" {
+		t.Fatalf("the monitoring agent left the timeline: %+v", got)
+	}
+}
