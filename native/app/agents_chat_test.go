@@ -1,13 +1,17 @@
 package app
 
 import (
+	"context"
+	"encoding/json"
 	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/source"
+	"github.com/egoist/mygo/ui"
 )
 
 func TestChatStationsKeepOneSeatAndOneArtifact(t *testing.T) {
@@ -202,7 +206,7 @@ func TestChatBlockShowsAppendedPrompts(t *testing.T) {
 }
 
 // A message never leaves the feed on its own (owner 12-10): a working or waiting agent keeps its
-// message, an unread reply keeps its, and only a read (Mark read, or a reply) burns it.
+// message, an unread reply keeps its, and only Mark read burns it.
 func TestChatMessagesStayUntilRead(t *testing.T) {
 	waiting, working, replied := 1.0, 2.0, 3.0
 	ws := &FleetWorkspace{Agents: []FleetAgent{
@@ -325,3 +329,59 @@ func TestShownBlockStaysUntilRead(t *testing.T) {
 		t.Fatalf("a read block stayed: %+v", got)
 	}
 }
+
+// Use the actual dock hit target rather than the timeline's separate click handler:
+// the dock used to send TurnSeen after the navigation hook returned.
+func TestChatHITLAvatarOnlyNavigates(t *testing.T) {
+	s, deep, pump, cancel := deepStore(t)
+	defer cancel()
+	pump("the activities", func() bool { return len(s.Activity) > 0 })
+	s.chatForce, s.shell.chatTour = true, "done"
+	reads := make(chan string, 4)
+	s.src = &chatReadSource{deepSource: deep, reads: reads}
+	tt := ui.NewTester(s.View, 1180, 760)
+	atRest(t, s, tt)
+	a := chatAgentNamed(t, s, "Checker")
+	must(t, tt.Click("Checker, replied"))
+	settle(tt)
+	if s.m17.bar != nil || s.slips.flash != a.ID || !s.chatUnread(a) || !tt.HasText("Mark read") {
+		t.Fatalf("the avatar did not leave the message available: %q", tt.Texts())
+	}
+	s.chatFull(a)
+	s.m17FullSeen()
+	s.openFull("")
+	settle(tt)
+	must(t, tt.Click("Mark read"))
+	pump("Mark read", func() bool { return !s.chatUnread(a) })
+	settle(tt)
+	if tt.HasText("Mark read") {
+		t.Fatal("the acknowledged reply is still in the timeline")
+	}
+	select {
+	case got := <-reads:
+		if got != a.ID {
+			t.Fatalf("read %s instead of %s", got, a.ID)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("Mark read did not reach the source")
+	}
+	select {
+	case got := <-reads:
+		t.Fatalf("unexpected second read for %s", got)
+	case <-time.After(30 * time.Millisecond):
+	}
+}
+
+type chatReadSource struct {
+	*deepSource
+	reads chan string
+}
+
+func (r *chatReadSource) TurnSeen(_ context.Context, id string) error {
+	r.reads <- id
+	return nil
+}
+
+func (*chatReadSource) HitlCutoff(context.Context) (float64, error)           { return 0, nil }
+func (*chatReadSource) HitlMarks(context.Context, []map[string]any) error     { return nil }
+func (*chatReadSource) ReadHitlBook(context.Context) (json.RawMessage, error) { return nil, nil }

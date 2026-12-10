@@ -176,7 +176,8 @@ func (s *Store) m17TapAgent(f p6Face) {
 		held := f
 		b.heldFace, b.heldFaceAt = &held, at
 	}
-	if f.a.Phase == "replied" {
+	// In chat an avatar is only navigation. Mark read is a separate action in the feed.
+	if !s.agentsChatEnabled() && f.a.Phase == "replied" {
 		s.m17TurnSeen(id)
 	}
 }
@@ -194,7 +195,7 @@ func (s *Store) m17TapRemoteAgent(f p6Face) {
 	}
 	held := f
 	b.heldFace, b.heldFaceAt = &held, at
-	if e.Why == "reply" {
+	if !s.agentsChatEnabled() && e.Why == "reply" {
 		s.m17RemoteTurnSeen(e.MachineID, e.AgentID)
 	}
 }
@@ -275,7 +276,7 @@ func (s *Store) m17LookPass() {
 
 // m17FullSeen reads the reply of the agent in full view, once per reply.
 func (s *Store) m17FullSeen() {
-	if s.full == "" {
+	if s.full == "" || s.agentsChatEnabled() {
 		s.m17.fullSeen = ""
 		return
 	}
