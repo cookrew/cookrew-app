@@ -55,15 +55,19 @@ func TestChatPreviewAcrossWidths(t *testing.T) {
 		}
 	}
 	settle(tt)
-	if !tt.HasText("NEEDS YOU · 1 · 1 REPLIED") || !tt.HasText("BENCH · 4 AGENTS") || !tt.HasText("SHELF · 4 ARTIFACTS") || !tt.HasText("3 ACTIVE") {
+	if !tt.HasText("BENCH · 4 AGENTS") || !tt.HasText("SHELF · 4 ARTIFACTS") || !tt.HasText("3 ACTIVE") {
 		t.Fatalf("desktop stations missing: %q", tt.Texts())
 	}
-	if got := s.p6AgentFaces(); len(got) > 0 {
-		for _, f := range got {
-			if s.slipAgent(f.a.ID) != nil {
-				t.Fatalf("agent %s has a second seat in the dock", f.a.ID)
-			}
+	// The dock's HITL box is the page's needs-you (owner 12-10: 不用额外加): its faces are the
+	// agents of this room that wait on the owner or hold an unread reply.
+	var docked []string
+	for _, f := range s.p6AgentFaces() {
+		if f.remote == nil && !f.isAway {
+			docked = append(docked, f.a.Name)
 		}
+	}
+	if len(docked) == 0 {
+		t.Fatalf("the dock's HITL box is empty: %q", tt.Texts())
 	}
 	// A press on the bench opens an agent in full (TestBenchOpensOnPressAndNeverSaysOffline): pick it as the box does.
 	s.chatPick(chatAgentNamed(t, s, "Planner"), true)
@@ -107,7 +111,7 @@ func TestChatPreviewAcrossWidths(t *testing.T) {
 	save("desktop.png")
 	tt.SetSize(390, 800)
 	atRest(t, s, tt)
-	if !tt.HasText("NEEDS YOU · 1 · 1 REPLIED") || !tt.HasText("BENCH · 1") {
+	if !tt.HasText("BENCH · 1") {
 		t.Fatalf("phone stations missing: %q", tt.Texts())
 	}
 	save("phone.png")
