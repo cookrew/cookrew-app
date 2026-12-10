@@ -138,3 +138,22 @@ describe('GET /api/browser/thumbs', () => {
     expect(woken).toEqual([])
   })
 })
+
+describe('GET /api/workspace', () => {
+  it('forwards sign-in handoff state from the mobile server to browser nodes', async () => {
+    const handoff = { underSigninHandoff: (id: string) => id === 'here' } satisfies Pick<MobileServerDeps, 'underSigninHandoff'>
+    const serverDeps = { ...deps(), ...handoff }
+    Object.assign(serverDeps.store.focusedState, {
+      dirs: [],
+      nodes: [{ id: 'here', kind: 'browser' }, { id: 'other', kind: 'browser' }]
+    })
+    const { request, response, done } = exchange('/api/workspace')
+    await handle(request, response, serverDeps)
+    const answer = await done
+    expect(answer.status).toBe(200)
+    expect(JSON.parse(answer.body).nodes).toEqual([
+      { id: 'here', kind: 'browser', signinHandoff: true },
+      { id: 'other', kind: 'browser' }
+    ])
+  })
+})
