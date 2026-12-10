@@ -6,6 +6,8 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+
+	"github.com/cookrew/cookrew-app/native/core/api"
 )
 
 // The HITL book's machine half (shared/hitl-book.ts, main/hitl-marks.ts): a
@@ -25,6 +27,17 @@ type HitlBook interface {
 	// (hitl:book; GET /api/hitl/book): rows every surface folds (compactBook).
 	ReadHitlBook(ctx context.Context) (json.RawMessage, error)
 }
+
+// ReplyReader acknowledges the completed checkpoint shown in Chat, not
+// whatever turn happens to be current when the Mac receives the request.
+type ReplyReader interface {
+	// ReplySeen answers ErrReplySeenUnsupported on a Mac that predates the
+	// route (it wrote nothing), so the caller may use the older acknowledgement.
+	ReplySeen(ctx context.Context, id string, reply TurnRecord) error
+}
+
+// ErrReplySeenUnsupported is a Mac whose /reply-seen route does not exist.
+var ErrReplySeenUnsupported = errors.New("this Mac cannot save an exact read mark")
 
 func (o *Owner) ReadHitlBook(ctx context.Context) (json.RawMessage, error) {
 	return o.invoke(ctx, "hitl:book")
@@ -63,6 +76,30 @@ func (o *Owner) HitlMarks(ctx context.Context, marks []map[string]any) error {
 func (r *Remote) TurnSeen(ctx context.Context, id string) error {
 	var out json.RawMessage
 	return r.API.Do(ctx, http.MethodPost, "/api/terminal/"+url.PathEscape(id)+"/seen", map[string]any{}, &out)
+}
+
+func (r *Remote) ReplySeen(ctx context.Context, id string, reply TurnRecord) error {
+	type checkpointRef struct {
+		UUID      string  `json:"uuid,omitempty"`
+		Index     int     `json:"index"`
+		StartedAt float64 `json:"startedAt"`
+	}
+	ref := checkpointRef{UUID: reply.UUID, Index: reply.Index, StartedAt: reply.StartedAt}
+	var out struct {
+		Checkpoint checkpointRef `json:"checkpoint"`
+		SeenAt     float64       `json:"seenAt"`
+	}
+	if err := r.API.Do(ctx, http.MethodPost, terminalPath(id, "/reply-seen"), ref, &out); err != nil {
+		var httpErr *api.HTTPError
+		if errors.As(err, &httpErr) && (httpErr.Status == http.StatusNotFound || httpErr.Status == http.StatusMethodNotAllowed) {
+			return ErrReplySeenUnsupported
+		}
+		return err
+	}
+	if out.Checkpoint != ref || out.SeenAt <= 0 {
+		return errors.New("the machine did not confirm the read mark")
+	}
+	return nil
 }
 
 func (r *Remote) HitlCutoff(ctx context.Context) (float64, error) {

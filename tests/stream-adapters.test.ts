@@ -142,10 +142,22 @@ describe('the five old routes, answered off the one reader', () => {
       )
     }
 
+    /** The tracker stand-in: the exact-read route asks it for the durable mark. */
+    const tracker = {
+      history: () => [],
+      markCheckpointSeen: (
+        _terminalId: string,
+        identity: string,
+        seenAt: number
+      ): boolean => {
+        writeMark('t-adapt', { identity, seenAt }, { dir: marksDir })
+        return true
+      }
+    }
     const common = {
       pairingToken: TOKEN,
       store,
-      turns: { history: () => [] },
+      turns: tracker,
       turnHistory: oldHistory,
       latestCheckpoint: (id: string) => traces.latestCheckpoint(id),
       traces: {
@@ -179,7 +191,14 @@ describe('the five old routes, answered off the one reader', () => {
       await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
       return (server.address() as net.AddressInfo).port
     }
-    return { port, marksDir, node }
+    return {
+      port,
+      marksDir,
+      node,
+      track: (sink: (id: string, identity: string, seenAt: number) => boolean) => {
+        tracker.markCheckpointSeen = (_id, identity, seenAt) => sink('t-adapt', identity, seenAt)
+      }
+    }
   }
 
   const get = async (port: number, route: string): Promise<unknown> => {
@@ -232,6 +251,42 @@ describe('the five old routes, answered off the one reader', () => {
     expect(await get(stream, '/turns')).toEqual(await get(old, '/turns'))
     const turns = (await get(stream, '/turns')) as TurnRecord[]
     expect(turns[1]).toMatchObject({ title: 'ran the suite', seenAt: 1_757_000_000_000 })
+  })
+
+  it('marks read the exact finished reply a fresh client displayed, and refuses an open one', async () => {
+    const fixture = bed(chainLines())
+    const port = await fixture.port('stream')
+    const before = (await get(port, '/turns')) as TurnRecord[]
+    const closed = before[2]
+    const open = before[3]
+    expect(closed.final).toBe(true)
+    expect(open.final).toBeUndefined()
+    const marked: Array<{ identity: string; seenAt: number }> = []
+    fixture.track((_id, identity, seenAt) => {
+      writeMark('t-adapt', { identity, seenAt }, { dir: fixture.marksDir })
+      marked.push({ identity, seenAt })
+      return true
+    })
+    const seen = async (body: unknown) => {
+      const response = await fetch(`http://127.0.0.1:${port}/api/terminal/t-adapt/reply-seen`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' },
+        body: JSON.stringify(body)
+      })
+      return { status: response.status, body: await response.json() }
+    }
+    const ok = await seen({ uuid: closed.uuid, index: closed.index, startedAt: closed.startedAt })
+    expect(ok.status).toBe(200)
+    expect(ok.body).toMatchObject({ ok: true, checkpoint: { uuid: closed.uuid, index: closed.index, startedAt: closed.startedAt } })
+    expect(marked).toHaveLength(1)
+    expect(marked[0].identity).toBe(closed.uuid)
+    // A running turn is not a reply to read, and nothing was written for it.
+    expect((await seen({ uuid: open.uuid, index: open.index, startedAt: open.startedAt })).status).toBe(409)
+    expect(marked).toHaveLength(1)
+    // The digest identity is what the fresh read answers, on the exact turn.
+    const fresh = (await get(await fixture.port('stream'), '/turns')) as TurnRecord[]
+    expect(fresh[2].seenAt).toBe(ok.body.seenAt)
+    expect(fresh[1].seenAt).toBeUndefined()
   })
 
   it('keeps the ◆ boundary’s token counts — an adapter that dropped them would be poorer', async () => {

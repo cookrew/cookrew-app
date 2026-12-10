@@ -999,6 +999,38 @@ describe('TurnTracker history source (step 4: narrow the scrape)', () => {
     tracker.disposeAll()
   })
 
+  /**
+   * Owner 12-11: after a reinstall every Chat reply came back unread. The
+   * phone acknowledges the exact checkpoint it displayed; the mark must be
+   * written before memory moves, and an older reply's read must never demote
+   * the newer reply the tracker is resting on.
+   */
+  it('acknowledges one exact finished checkpoint, only once its mark is written', async () => {
+    vi.useFakeTimers()
+    const tracker = new TurnTracker(async () => null, null)
+    const marks: { identity: string; seenAt: number }[] = []
+    let durable = false
+    tracker.onMark = (_terminalId, patch) => {
+      if (!durable) return false
+      marks.push({ identity: String(patch.identity), seenAt: Number(patch.seenAt) })
+      return true
+    }
+    tracker.replaceHistory('term-1', [
+      { index: 1, prompt: 'first', reply: 'r1', uuid: 'u1', startedAt: 1, endedAt: 2, final: true },
+      { index: 2, prompt: 'second', reply: 'r2', uuid: 'u2', startedAt: 3, endedAt: 4, final: true }
+    ])
+    // A failing sink leaves both the ledger and memory as they were.
+    expect(tracker.markCheckpointSeen('term-1', 'u1', 50)).toBe(false)
+    expect(tracker.history('term-1')[0].seenAt).toBeUndefined()
+    expect(marks).toHaveLength(0)
+    durable = true
+    expect(tracker.markCheckpointSeen('term-1', 'u1', 60)).toBe(true)
+    expect(marks).toEqual([{ identity: 'u1', seenAt: 60 }])
+    expect(tracker.history('term-1')[0].seenAt).toBe(60)
+    expect(tracker.history('term-1')[1].seenAt).toBeUndefined()
+    tracker.disposeAll()
+  })
+
   it('a SCRAPE-source terminal still persists its history — its only record', async () => {
     vi.useFakeTimers()
     const dir = path.join(mkdtempSync(path.join(tmpdir(), 'cookrew-scrape-')), 'turns')

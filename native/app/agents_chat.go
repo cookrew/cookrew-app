@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"slices"
@@ -145,21 +146,54 @@ func (s *Store) chatUnread(a FleetAgent) bool {
 	if s.chatReadCurrent(a) {
 		return false
 	}
-	if a.Phase == "replied" || s.slipUnreadOffline(a) {
+	if a.Phase == "replied" {
+		// A fresh install has no in-memory acknowledgements. Use the Mac's
+		// persisted mark once the reply it describes is in the ledger.
+		reply := s.latestChatReply(a)
+		return reply == nil || reply.SeenAt == nil
+	}
+	if s.slipUnreadOffline(a) {
 		return true
 	}
-	// A block that stood in the timeline stays until it is read (owner 12-10: 不要把timeline里面的
-	// 记录消掉，记录只能用户读过之后才能消): an agent back at rest, or a watching round that ended,
-	// keeps its block while its last reply is unread in the ledger.
+	// A block that stood in the timeline stays until its last reply is read.
 	if s.chatShown[a.ID] {
-		recs := s.slipTurns(a)
-		for i := len(recs) - 1; i >= 0; i-- {
-			if strings.TrimSpace(recs[i].Reply) != "" {
-				return recs[i].SeenAt == nil
-			}
-		}
+		reply := s.latestChatReply(a)
+		return reply != nil && reply.SeenAt == nil
 	}
 	return false
+}
+
+func (s *Store) latestChatReply(a FleetAgent) *source.TurnRecord {
+	records := s.slipTurns(a)
+	for i := len(records) - 1; i >= 0; i-- {
+		reply := records[i]
+		if strings.TrimSpace(reply.Reply) == "" {
+			continue
+		}
+		if a.Phase == "replied" && s.chatReplySuperseded(a, reply) {
+			return nil
+		}
+		return &reply
+	}
+	return nil
+}
+
+// The previous read must not hide a new reply that has not reached /turns yet.
+func (s *Store) chatReplySuperseded(a FleetAgent, reply source.TurnRecord) bool {
+	if act := s.activityOf(a); act != nil && act.ReplyStartedAt > 0 {
+		return reply.EndedAt > 0 && reply.EndedAt < act.ReplyStartedAt
+	}
+	// Fleet can arrive before activity. A restarted host can also stamp an old
+	// reply with the current phase time, so check the words when it does.
+	if a.Reply == nil || chatPhaseSince(a) <= reply.EndedAt {
+		return false
+	}
+	if reply.SeenAt != nil && chatPhaseSince(a) <= *reply.SeenAt {
+		return false
+	}
+	live := strings.TrimSuffix(strings.TrimSpace(plainText(*a.Reply)), "…")
+	saved := strings.TrimSpace(plainText(reply.Reply))
+	return live != "" && saved != "" && !strings.HasPrefix(saved, live) && !strings.HasPrefix(live, saved)
 }
 
 func chatPhaseSince(a FleetAgent) float64 {
@@ -180,7 +214,19 @@ func (s *Store) chatMarkRead(a FleetAgent) {
 		return
 	}
 	mark := chatRead{s.slipSince(a), chatPhaseSince(a), nowMs()}
+	reader, exact := s.src.(source.ReplyReader)
+	reply := s.latestChatReply(a)
+	if exact && (reply == nil || !reply.Final && reply.UUID != "") {
+		s.promptError("This reply is still syncing. Try marking it read again in a moment.")
+		return
+	}
 	cardCall(s, func(ctx context.Context) (struct{}, error) {
+		if exact {
+			err := reader.ReplySeen(ctx, a.ID, *reply)
+			if !errors.Is(err, source.ErrReplySeenUnsupported) {
+				return struct{}{}, err
+			}
+		}
 		return struct{}{}, book.TurnSeen(ctx, a.ID)
 	}, func(_ struct{}, err error) {
 		if err != nil {

@@ -774,7 +774,8 @@ export class TurnTracker extends EventEmitter {
    * is composed after this tracker — and because a mark is a nicety: a tracker
    * that cannot write one must still take turns.
    */
-  onMark: ((terminalId: string, patch: MarkPatch) => void) | null = null
+  /** The durable sink; returning false means the mark was not written. */
+  onMark: ((terminalId: string, patch: MarkPatch) => boolean | void) | null = null
 
   /**
    * Completed turns per terminal. Kept OUTSIDE `tracked` so history survives
@@ -1533,6 +1534,40 @@ export class TurnTracker extends EventEmitter {
     t.phase = 'idle'
     this.markLastRecordSeen(terminalId)
     this.push(t)
+  }
+
+  /**
+   * Acknowledge exactly one finished checkpoint, by the identity the stream
+   * gives it (a phone's Chat can display a transcript record this tracker
+   * never mirrored). The mark is written FIRST; memory moves only after it
+   * landed, and a newer live reply is never demoted by an older turn's read.
+   */
+  markCheckpointSeen(terminalId: string, identity: string, seenAt: number): boolean {
+    if (this.onMark === null) return false
+    let wrote: boolean | void
+    try {
+      wrote = this.onMark(terminalId, { identity, seenAt })
+    } catch (error) {
+      console.error(`[turns] mark write for ${terminalId} failed:`, error)
+      return false
+    }
+    if (wrote === false) return false
+    const history = this.liveHistory(terminalId)
+    const at = history.findIndex((record) => migrationIdentityOf(record) === identity)
+    if (at >= 0 && history[at].seenAt === undefined) {
+      const updated = history.map((record, index) => (index === at ? { ...record, seenAt } : record))
+      this.setHistory(terminalId, updated)
+      this.persistScrape(terminalId, updated)
+      const last = at === history.length - 1
+      const t = this.tracked.get(terminalId)
+      if (last && t?.phase === 'replied') {
+        t.phase = 'idle'
+        this.push(t)
+      } else if (last) {
+        this.announce({ ...this.paneActivity(terminalId), agent: true })
+      }
+    }
+    return true
   }
 
   /** Persist the read marker so unread state survives restarts/switches. */

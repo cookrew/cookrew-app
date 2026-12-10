@@ -3293,6 +3293,7 @@ function subagentFileFor(streamId: string): string | ChildStream | null {
 turns.onMark = (terminalId, patch) => {
   const result = streamService.writeMark(terminalId, patch)
   if (!result.ok) console.error(`mark write for ${terminalId}: ${result.error ?? 'failed'}`)
+  return result.ok
 }
 
 /** A prompt's pictures, for the prompt box and the CHAT/LOG views (prompt-image.ts). */
