@@ -1,18 +1,29 @@
 package app
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
-// openBarCard opens Planner's card from the bar, as a tap on its face does, and
-// waits for the box to open over the bar for it.
+// openBarCard opens Planner's card from the bar, as a tap on its face does, then
+// opens the box aimed at Planner. The card alone keeps the bar (dock.go ·
+// barCardPins); the box takes the bar's slot once it is opened (the folded face's tap, ⏎).
 func openBarCard(r *cardsRig) {
 	r.t.Helper()
 	r.s.m17BarOpen("agent", "rr-planner", false, rect{}, false)
 	r.pump("the bar's card", func() bool {
 		// Planner waits on a menu here: its card is the one that carries it (BarWaitCard).
 		_, card := r.tt.Find("Planner needs you")
+		return card
+	})
+	r.s.openPrompt()
+	r.pump("the box for the card's agent", func() bool {
+		_, card := r.tt.Find("Planner needs you")
 		_, box := r.tt.Find("Stop prompting Planner")
 		return card && box
 	})
+	// The box rises into the bar's slot over 180 ms (dock.go · dockMotion): measure it at rest.
+	r.tt.Advance(200 * time.Millisecond)
 }
 
 // Owner 12-07: with the roles rail at the Agents view's left, the box was
