@@ -13,6 +13,7 @@ import (
 type chatReply struct {
 	text    string
 	at      float64
+	turn    int
 	prompts []roundPrompt
 }
 
@@ -44,7 +45,7 @@ func (s *Store) chatReplies(a FleetAgent, turn TurnView) []chatReply {
 			continue
 		}
 		if reply := strings.TrimSpace(plainText(r.Reply)); reply != "" {
-			replies = append(replies, chatReply{text: reply, at: r.EndedAt, prompts: s.chatReplyPrompt(a, r.Prompt, r.StartedAt)})
+			replies = append(replies, chatReply{text: reply, at: r.EndedAt, turn: r.Index, prompts: s.chatReplyPrompt(a, r.Prompt, r.StartedAt)})
 		}
 	}
 	if !live && (a.Phase == "replied" || len(records) == 0) {
@@ -99,65 +100,90 @@ func (s *Store) chatReportedReply(a FleetAgent, act *Activity, turn TurnView, re
 	return chatReply{text: text, prompts: s.chatReplyPrompt(a, prompt, started)}, true
 }
 
-const (
-	chatReplyPreviewCount  = 3
-	chatReplyFontSize      = 13.5
-	chatReplyLineHeight    = 1.35
-	chatReplyPreviewHeight = 4 * chatReplyFontSize * chatReplyLineHeight
-	chatReplyPadY          = 7
-)
-
-// chatReplyBubbles draws the replies, the newest three until More (or a press on a cut reply)
-// opens them all, as the agent card's words unfold. Every reply stands under the prompts that
-// produced it, so the block reads as a back-and-forth; prompts draws the open round's, after them.
+// Every unread reply stands under the prompts that produced it, each bubble folding and
+// unfolding on its own More or a press on it (owner 12-11).
 func (s *Store) chatReplyBubbles(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent, replies []chatReply, width float32, prompts func()) {
-	open := s.chatReplyOpen == a.ID
-	hidden := 0
-	if !open {
-		hidden = max(0, len(replies)-chatReplyPreviewCount)
-	}
-	toggle := func() {
-		s.chatReplyOpen = a.ID
-		if open {
-			s.chatReplyOpen = ""
-		}
-	}
-	if s.chatReplyH == nil {
-		s.chatReplyH = map[string]float32{}
-	}
-	overflow := hidden > 0
-	for i := hidden; i < len(replies); i++ {
-		r := replies[i]
+	const padX = 10
+	for i, r := range replies {
 		for _, p := range r.prompts {
-			s.slipAsked(c, k, senderAgent(ws, p), p.text, width*0.8, false)
+			s.chatPromptBubble(c, k, ws, a, p, width*0.8, false)
 		}
-		key := fmt.Sprintf("chat-reply-%s-%d", a.ID, i)
-		bubble := ui.Box(c.Key(key)).AlignSelf(ui.Start).MaxWidth(width).Padding(chatReplyPadY, 10).
-			Radius(k.R(10)).Background(k.Card).Shadow(0, 1, 3, 0, k.shadow(k.Shadow))
-		if !open {
-			bubble = bubble.MaxHeight(chatReplyPreviewHeight + 2*chatReplyPadY).Clip()
-		}
-		var text ui.Element
-		bubble.Children(func() {
-			text = ui.Text(c.Key(key+"-text"), r.text).FontSize(chatReplyFontSize).LineHeight(chatReplyLineHeight).
-				TextColor(k.Ink).Wrap().Shrink(0)
-		})
-		// A height from the frame before: a new one is checked again on the next frame.
-		h := text.LayoutBounds().H
-		if was, ok := s.chatReplyH[key]; !ok || was != h {
-			s.chatReplyH[key] = h
-			c.Invalidate()
-		}
-		cut := h > chatReplyPreviewHeight+1
-		overflow = overflow || cut
-		if !open && cut {
-			bubble.Label(fmt.Sprintf("Reply %d of %d from %s", i+1, len(replies), a.Name)).OnClick(toggle)
-		}
+		s.chatAnswerBubble(c, k, a, r, i, len(replies), width, padX)
 	}
 	prompts()
-	if open && len(replies) > 0 {
-		chatButton(c, k, "Less", toggle)
-	} else if overflow {
-		chatButton(c, k, "More", toggle)
+}
+
+// chatAnswerBubble is one reply: its words, folded at four lines until its More or a press on
+// it opens them.
+func (s *Store) chatAnswerBubble(c *ui.Context, k Ink, a FleetAgent, r chatReply, i, n int, width, padX float32) {
+	id := chatBubbleKey{kind: chatAnswerBubble, turn: r.turn, at: r.at, text: r.text}
+	state := s.chatBubble(a.ID, id)
+	state.overflow = s.chatBubbleOverflow(c, chatAnswerBubble, r.text, width-2*padX)
+	ui.Column(c.Key(id)).AlignSelf(ui.Start).MaxWidth(width).Gap(4).Children(func() {
+		bubble := ui.Box(c).AlignSelf(ui.Start).MaxWidth(width).Padding(7, padX).
+			Radius(k.R(10)).Background(k.Card).Shadow(0, 1, 3, 0, k.shadow(k.Shadow))
+		if state.overflow {
+			bubble.Label(fmt.Sprintf("Reply %d of %d from %s", i+1, n, a.Name)).OnClick(state.toggle)
+		}
+		bubble.Children(func() {
+			text := ui.Text(c.Key(chatBubbleKeyed("text", id)), r.text).FontSize(chatBubbleFontSize).
+				LineHeight(chatAnswerLineH).TextColor(k.Ink).Wrap().Shrink(0)
+			if state.overflow && !state.open {
+				text.MaxLines(chatAnswerLines)
+			}
+		})
+		if state.overflow {
+			label := "More"
+			if state.open {
+				label = "Less"
+			}
+			s.chatBubbleButton(c, k, id, label, state.toggle)
+		}
+	})
+}
+
+// chatPromptBubble is one prompt on the right of the feed, folded at six lines until its More
+// or a press on it opens it.
+func (s *Store) chatPromptBubble(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent, p roundPrompt, maxW float32, queued bool) {
+	const padX, padY = 11, 6
+	name := "You"
+	from := senderAgent(ws, p)
+	if from != nil {
+		name = from.Name
 	}
+	id := chatBubbleKey{kind: chatPromptBubble, at: p.at, text: p.text}
+	state := s.chatBubble(a.ID, id)
+	state.overflow = s.chatBubbleOverflow(c, chatPromptBubble, p.text, maxW-2*padX)
+	row := ui.Row(c.Key(id)).Justify(ui.End).Gap(7).AlignItems(ui.End)
+	if queued {
+		row = row.Opacity(0.6)
+	}
+	row.Children(func() {
+		ui.Column(c).AlignItems(ui.End).Gap(2).Children(func() {
+			ui.Text(c, name).Font(Mono).FontSize(10.5).TextColor(k.Muted).NoWrap()
+			bubble := ui.Row(c).MaxWidth(maxW).Gap(6).Padding(padY, padX).Radius(k.R(14)).
+				Background(k.Paper2).AlignItems(ui.Center)
+			if state.overflow {
+				bubble.Label("Prompt from " + name).OnClick(state.toggle)
+			}
+			bubble.Children(func() {
+				if queued {
+					ui.Text(c, "QUEUED").Font(Mono).FontSize(9.5).LetterSpacing(0.8).TextColor(k.Muted).NoWrap()
+				}
+				text := ui.Text(c.Key(chatBubbleKeyed("text", id)), p.text).FontSize(chatBubbleFontSize).
+					TextColor(k.Ink).Wrap().MaxLines(12).Shrink(1)
+				if state.overflow && !state.open {
+					text.MaxLines(chatPromptLines)
+				}
+			})
+			if state.overflow {
+				label := "More"
+				if state.open {
+					label = "Less"
+				}
+				s.chatBubbleButton(c, k, id, label, state.toggle)
+			}
+		})
+		s.slipFace(c, k, from, 24)
+	})
 }

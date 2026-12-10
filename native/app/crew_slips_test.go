@@ -350,3 +350,26 @@ func TestSignedPromptNamesItsSender(t *testing.T) {
 		t.Fatalf("unsigned: %q %q", who, text)
 	}
 }
+
+// A working round counts from the prompt that woke the agent from idle, and every prompt
+// appended while it works follows, even one worded exactly like the last (owner 12-11).
+func TestSlipRoundKeepsTheOriginalAndAppendedPrompts(t *testing.T) {
+	a := FleetAgent{ID: "x", Phase: "thinking"}
+	start := 100.0
+	s := &Store{Activity: map[string]Activity{a.ID: {Phase: "thinking", TurnStartedAt: &start}}}
+	s.slipHeardActivity(Activity{TerminalID: a.ID, Phase: "thinking", Prompt: ptr("start on this"), TurnStartedAt: &start})
+	next := 200.0
+	s.slipHeardActivity(Activity{TerminalID: a.ID, Phase: "thinking", Prompt: ptr("and this too"), TurnStartedAt: &next})
+	again := 300.0
+	s.slipHeardActivity(Activity{TerminalID: a.ID, Phase: "thinking", Prompt: ptr("and this too"), TurnStartedAt: &again})
+	round, _ := s.slipRound(a, "working", TurnViewOf(s.activityOf(a)))
+	want := []string{"start on this", "and this too", "and this too"}
+	if len(round) != len(want) {
+		t.Fatalf("the round is %+v, want %v", round, want)
+	}
+	for i, w := range want {
+		if round[i].text != w {
+			t.Fatalf("the round is %+v, want %v", round, want)
+		}
+	}
+}

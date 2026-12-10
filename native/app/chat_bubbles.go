@@ -1,0 +1,94 @@
+package app
+
+import (
+	"fmt"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// A bubble folds on its own (owner 12-11: 每个会话气泡一个 more/less, 点击会话气泡就触发): an
+// answer over four lines and a prompt over six keep those lines with their own More under
+// them, and a press on the bubble opens or folds it. Only text that really runs past its fold
+// offers the control: the text is shaped at the bubble's own width, up to a frame, and the
+// count of its whole lines says. A folded bubble is clipped by MaxLines, so no line stands
+// half in it.
+const (
+	chatAnswerLines    = 4
+	chatPromptLines    = 6
+	chatBubbleFontSize = 13.5
+	chatAnswerLineH    = 1.35 // an answer's leading
+	chatPromptLineH    = 0    // a prompt's own
+	chatBubbleMost     = 4096 // shaped texts kept across frames
+)
+
+type chatBubbleKind uint8
+
+const (
+	chatAnswerBubble chatBubbleKind = iota + 1
+	chatPromptBubble
+)
+
+// chatBubbleKey names one bubble: its kind and the turn that wrote it. A prompt and an answer
+// of the same turn differ by kind, two answers of one turn by when they ended and their words.
+type chatBubbleKey struct {
+	kind chatBubbleKind
+	turn int
+	at   float64
+	text string
+}
+
+// chatBubbleKeyed adds a bubble's identity to a key, as a chat button's c.Key.
+func chatBubbleKeyed(key any, id chatBubbleKey) any { return fmt.Sprintf("%v#%v", key, id) }
+
+// chatBubbleState is one bubble: whether it is open, whether its text runs past the lines it
+// keeps folded, and the press that opens or folds it.
+type chatBubbleState struct {
+	open     bool
+	overflow bool
+	toggle   func()
+}
+
+// chatBubble reports a bubble's state and its More/Less.
+func (s *Store) chatBubble(agentID string, id chatBubbleKey) chatBubbleState {
+	if s.chatBubbleOpen == nil {
+		s.chatBubbleOpen = map[string]map[chatBubbleKey]bool{}
+	}
+	open := s.chatBubbleOpen[agentID][id]
+	return chatBubbleState{open: open, toggle: func() {
+		if open {
+			delete(s.chatBubbleOpen[agentID], id)
+			return
+		}
+		if s.chatBubbleOpen[agentID] == nil {
+			s.chatBubbleOpen[agentID] = map[chatBubbleKey]bool{}
+		}
+		s.chatBubbleOpen[agentID][id] = true
+	}}
+}
+
+// chatBubbleOverflow is whether text takes more than the lines its kind folds at, shaped at the
+// bubble's content width. The answer is kept: a feed re-shapes only a text it has not seen.
+func (s *Store) chatBubbleOverflow(c *ui.Context, kind chatBubbleKind, text string, width float32) bool {
+	lines, lineH := chatAnswerLines, float32(chatAnswerLineH)
+	if kind == chatPromptBubble {
+		lines, lineH = chatPromptLines, chatPromptLineH
+	}
+	font := ui.Font{Family: c.Theme().Font, Size: chatBubbleFontSize, LineHeight: lineH}
+	key := chatBubbleShape{text: text, width: width, font: font}
+	if n, ok := s.chatBubbleFit[key]; ok {
+		return n > lines
+	}
+	if s.chatBubbleFit == nil || len(s.chatBubbleFit) >= chatBubbleMost {
+		s.chatBubbleFit = map[chatBubbleShape]int{}
+	}
+	n := len(ui.ShapeText(text, font, width).Lines())
+	s.chatBubbleFit[key] = n
+	return n > lines
+}
+
+// chatBubbleShape is one shaping: a text, the width it wraps at and the font it is set in.
+type chatBubbleShape struct {
+	text  string
+	width float32
+	font  ui.Font
+}

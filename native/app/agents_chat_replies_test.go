@@ -174,19 +174,20 @@ func TestChatMonitorWakeDoesNotReplayPrompt(t *testing.T) {
 	}
 }
 
-func TestChatReplyOverflowOpensFromMoreAndMessage(t *testing.T) {
+// Each bubble folds on its own: a long reply's More opens that reply alone, a press on the
+// bubble folds it again, and a reply that fits its four lines offers nothing (owner 12-11).
+func TestEachChatBubbleFoldsOnItsOwn(t *testing.T) {
 	s := &Store{}
 	a := FleetAgent{ID: "apps", Name: "Apps Games"}
 	long := strings.Repeat("Build ready.\n", 9) + "Final line"
+	other := strings.Repeat("Second long reply.\n", 8) + "Its last line"
 	replies := []chatReply{
 		{text: "The ask was answered", at: 10},
 		{text: "First update", at: 20},
 		{text: "Second update", at: 30, prompts: []roundPrompt{{text: "the prompt it answers", at: 25}}},
 		{text: long, at: 40},
 	}
-	order := []string{}
 	tt := ui.NewTester(func(c *ui.Context) {
-		order = order[:0]
 		ui.Column(c).Width(320).Gap(4).Children(func() {
 			s.chatReplyBubbles(c, InkOf("ink", false), &FleetWorkspace{}, a, replies, 320, func() {
 				ui.Text(c, "the new prompt")
@@ -194,30 +195,90 @@ func TestChatReplyOverflowOpensFromMoreAndMessage(t *testing.T) {
 		})
 	}, 390, 844)
 	settle(tt)
-	if tt.HasText(replies[0].text) || !tt.HasText(replies[1].text) || !tt.HasText(replies[2].text) {
-		t.Fatalf("collapsed replies: %q", tt.Texts())
+	// Every unread reply is in the feed: folding is each bubble's own now.
+	for _, r := range replies {
+		if !tt.HasText(r.text) {
+			t.Fatalf("a reply left the feed: %q", tt.Texts())
+		}
 	}
-	// Every reply stands under its own prompt, and the open round's prompt comes last.
 	texts := strings.Join(tt.Texts(), "|")
 	if !(strings.Index(texts, "First update") < strings.Index(texts, "the prompt it answers") &&
 		strings.Index(texts, "the prompt it answers") < strings.Index(texts, "Second update") &&
 		strings.Index(texts, "Second update") < strings.Index(texts, "the new prompt")) {
 		t.Fatalf("the prompts are not above their replies: %q", tt.Texts())
 	}
-	must(t, tt.Click("More"))
-	settle(tt)
-	if !tt.HasText(replies[0].text) || !tt.HasText("Less") {
-		t.Fatalf("expanded replies: %q", tt.Texts())
+	// Only the long reply runs past four lines, so only it folds (its own label says so).
+	for _, short := range []string{"Reply 1 of 4", "Reply 2 of 4", "Reply 3 of 4"} {
+		if _, ok := tt.Find(short + " from Apps Games"); ok {
+			t.Fatalf("a reply that fits four lines folded: %s: %q", short, tt.Texts())
+		}
 	}
-	must(t, tt.Click("Less"))
+	if _, ok := tt.Find("Reply 4 of 4 from Apps Games"); !ok {
+		t.Fatalf("the long reply offered no fold: %q", tt.Texts())
+	}
+	must(t, tt.Click("Reply 4 of 4 from Apps Games"))
 	settle(tt)
-	// A single long reply opens from its own body.
-	replies = []chatReply{{text: long, at: 40}}
+	if !tt.HasText("Less") || !s.chatBubbleOpen[a.ID][chatBubbleKey{kind: chatAnswerBubble, at: 40, text: long}] {
+		t.Fatalf("the long reply did not open on its own: %q", tt.Texts())
+	}
+	// A second press on the bubble folds it again, alone.
+	must(t, tt.Click("Reply 4 of 4 from Apps Games"))
+	settle(tt)
+	if tt.HasText("Less") {
+		t.Fatalf("the long reply did not fold again: %q", tt.Texts())
+	}
+	// A single long reply opens from its own body too.
+	replies = []chatReply{{text: other, at: 50}}
 	settle(tt)
 	settle(tt)
 	must(t, tt.Click("Reply 1 of 1 from Apps Games"))
 	settle(tt)
-	if s.chatReplyOpen != a.ID || !tt.HasText("Less") {
-		t.Fatalf("message did not expand its reply: %q", tt.Texts())
+	if !tt.HasText("Less") {
+		t.Fatalf("a single long reply did not open: %q", tt.Texts())
+	}
+}
+
+// Two long replies fold apart: opening the first leaves the second folded.
+func TestTwoLongRepliesFoldApart(t *testing.T) {
+	s := &Store{}
+	a := FleetAgent{ID: "apps", Name: "Apps Games"}
+	first := strings.Repeat("First long reply.\n", 8) + "First end"
+	second := strings.Repeat("Second long reply.\n", 8) + "Second end"
+	replies := []chatReply{{text: first, at: 10}, {text: second, at: 20}}
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(320).Gap(4).Children(func() {
+			s.chatReplyBubbles(c, InkOf("ink", false), &FleetWorkspace{}, a, replies, 320, func() {})
+		})
+	}, 390, 844)
+	settle(tt)
+	must(t, tt.Click("Reply 1 of 2 from Apps Games"))
+	settle(tt)
+	if !s.chatBubbleOpen[a.ID][chatBubbleKey{kind: chatAnswerBubble, at: 10, text: first}] {
+		t.Fatalf("the first reply did not open")
+	}
+	if s.chatBubbleOpen[a.ID][chatBubbleKey{kind: chatAnswerBubble, at: 20, text: second}] {
+		t.Fatalf("the second reply opened with the first")
+	}
+}
+
+// A long prompt folds at six lines on its own, and a press on it opens it.
+func TestALongPromptFoldsOnItsOwn(t *testing.T) {
+	s := &Store{}
+	a := FleetAgent{ID: "apps", Name: "Apps Games"}
+	long := strings.Repeat("A long prompt line.\n", 8) + "Its end"
+	replies := []chatReply{{text: "Okay", at: 10, prompts: []roundPrompt{{text: long, at: 5}}}}
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(320).Gap(4).Children(func() {
+			s.chatReplyBubbles(c, InkOf("ink", false), &FleetWorkspace{}, a, replies, 320, func() {})
+		})
+	}, 390, 844)
+	settle(tt)
+	if _, ok := tt.Find("Prompt from You"); !ok {
+		t.Fatalf("a long prompt offered no fold: %q", tt.Texts())
+	}
+	must(t, tt.Click("Prompt from You"))
+	settle(tt)
+	if !tt.HasText("Less") {
+		t.Fatalf("the long prompt did not open: %q", tt.Texts())
 	}
 }

@@ -228,10 +228,8 @@ func (s *Store) chatMarkRead(a FleetAgent) {
 		s.chatReadAt = map[string]chatRead{}
 	}
 	s.chatReadAt[a.ID] = mark
-	opened := s.chatReplyOpen
-	if s.chatReplyOpen == a.ID {
-		s.chatReplyOpen = ""
-	}
+	opened := s.chatBubbleOpen[a.ID]
+	delete(s.chatBubbleOpen, a.ID)
 	s.update(func() {})
 	cardCall(s, func(ctx context.Context) (struct{}, error) {
 		if exact {
@@ -248,7 +246,9 @@ func (s *Store) chatMarkRead(a FleetAgent) {
 			} else {
 				delete(s.chatReadAt, a.ID)
 			}
-			s.chatReplyOpen = opened
+			if opened != nil {
+				s.chatBubbleOpen[a.ID] = opened
+			}
 			s.promptError("Could not mark the reply read")
 			return
 		}
@@ -256,6 +256,8 @@ func (s *Store) chatMarkRead(a FleetAgent) {
 		if h := s.slips.hist[a.ID]; h != nil {
 			h.at = "-"
 		}
+		// The bubbles this agent kept open fold with its message as it goes.
+		delete(s.chatBubbleOpen, a.ID)
 	})
 }
 
@@ -465,9 +467,24 @@ func chatCaption(c *ui.Context, k Ink, text string, color ui.Color) ui.Element {
 }
 
 func chatButton(c *ui.Context, k Ink, text string, press func()) ui.Element {
+	return chatButtonAt(c, nil, k, text, press)
+}
+
+// chatButtonAt is chatButton with the control's key left to its caller: a button on a bubble
+// is that bubble's own.
+func chatButtonAt(c *ui.Context, key any, k Ink, text string, press func()) ui.Element {
+	if key != nil {
+		c = c.Key(key)
+	}
 	return ui.Box(c).AlignSelf(ui.Start).Padding(4, 8).Radius(k.R(8)).Background(k.Paper2).Label(text).OnClick(press).Children(func() {
 		ui.Text(c, text).Font(k.face()).FontSize(12).TextColor(k.Ink).SingleLine()
 	})
+}
+
+// chatBubbleButton is a bubble's More or Less: the feed reads "More" of many bubbles, and only
+// the bubble the press was under may open.
+func (s *Store) chatBubbleButton(c *ui.Context, k Ink, id chatBubbleKey, label string, press func()) {
+	chatButtonAt(c, chatBubbleKeyed("chat-bubble-button", id), k, label, press)
 }
 
 // chatOpenWorkspace follows the confirmation card. Keep the current room
@@ -511,10 +528,10 @@ func (s *Store) chatWords(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent
 	replies := s.chatReplies(a, turn)
 	s.chatReplyBubbles(c, k, ws, a, replies, width, func() {
 		for _, p := range s.chatCurrentPrompts(a, status, turn, replies) {
-			s.slipAsked(c, k, senderAgent(ws, p), p.text, width*0.8, false)
+			s.chatPromptBubble(c, k, ws, a, p, width*0.8, false)
 		}
 		if q := turn.PendingInput; q != nil && strings.TrimSpace(*q) != "" {
-			s.slipAsked(c, k, nil, strings.TrimSpace(*q), width*0.8, true)
+			s.chatPromptBubble(c, k, ws, a, roundPrompt{text: strings.TrimSpace(*q)}, width*0.8, true)
 		}
 	})
 	if status == "working" {
@@ -538,41 +555,40 @@ func (s *Store) chatWords(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent
 	return ui.Element{}, false
 }
 
-// Keep the open round after the recorded replies. Prompt text can recur in
-// different turns, so the last completed turn is the boundary for live prompts.
+// chatCurrentPrompts is the round the agent is in, drawn after the replies it has given: while it
+// works, from the prompt that started the round (from idle) through every prompt appended since
+// (owner 12-11). Once it is done, only a recorded turn still open has prompts of its own.
 func (s *Store) chatCurrentPrompts(a FleetAgent, status string, turn TurnView, replies []chatReply) []roundPrompt {
 	if len(replies) > 0 && replies[len(replies)-1].at == 0 {
 		return nil // the report filled the latest reply and already supplied its prompt
 	}
-	records := s.slipTurns(a)
-	if len(records) == 0 {
-		prompts, _ := s.slipRound(a, status, turn)
-		return prompts
-	}
 	act := s.activityOf(a)
 	live := a.Phase == "thinking" || a.Phase == "waiting" ||
 		act != nil && (act.Phase == "thinking" || act.Phase == "waiting")
-	tail := records[len(records)-1]
-	if !live {
-		if turnRecordOpen(tail) {
-			return s.chatReplyPrompt(a, tail.Prompt, tail.StartedAt)
+	if live {
+		prompts, _ := s.slipRound(a, status, turn)
+		// A prompt already drawn above its reply is not drawn again for the round.
+		var current []roundPrompt
+		for _, p := range prompts {
+			shown := false
+			for _, r := range replies {
+				for _, q := range r.prompts {
+					if q.text == p.text && p.at == q.at {
+						shown = true
+					}
+				}
+			}
+			if !shown {
+				current = append(current, p)
+			}
 		}
-		return nil
+		return current
 	}
-	prompts, _ := s.slipRound(a, status, turn)
-	if turnRecordOpen(tail) {
-		if len(records) == 1 {
-			return prompts
-		}
-		tail = records[len(records)-2]
+	records := s.slipTurns(a)
+	if len(records) > 0 && turnRecordOpen(records[len(records)-1]) {
+		return s.chatReplyPrompt(a, records[len(records)-1].Prompt, records[len(records)-1].StartedAt)
 	}
-	var current []roundPrompt
-	for _, p := range prompts {
-		if p.at == 0 || p.at > tail.EndedAt {
-			current = append(current, p)
-		}
-	}
-	return current
+	return nil
 }
 
 // chatFoot is the room the chat page leaves under it for the composer and the bar.

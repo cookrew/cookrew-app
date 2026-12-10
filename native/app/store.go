@@ -300,8 +300,8 @@ type Store struct {
 	chatForce      bool // exercise the preview under the legacy test harness
 	chatScroll     ui.ScrollState
 	chatTail       string
-	chatReplyOpen  string             // agent whose completed replies are expanded in the feed
-	chatReplyH     map[string]float32 // each reply bubble's text height, last frame
+	chatBubbleOpen map[string]map[chatBubbleKey]bool
+	chatBubbleFit  map[chatBubbleShape]int
 	chatFlashUntil time.Time
 	// chatWatchOpen is the agent whose monitors and shells are open under its block (agents_chat_watch.go).
 	chatWatchOpen string
@@ -488,6 +488,9 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 					for _, a := range all {
 						if _, known := s.Activity[a.TerminalID]; !known {
 							s.putActivity(a)
+							// Its round is heard from this first report too, so a restarted app
+							// keeps the prompt it is working on.
+							s.slipHeardActivity(a)
 						}
 					}
 				})
