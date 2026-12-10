@@ -12,7 +12,7 @@ import { createCardControl, type CardControl } from '../src/main/card-control'
  * in-process viewer and ordinary cards are untouched. A release still lands so a
  * pointer can never stick.
  */
-function viewer(opts: { who?: ViewerWho; protectedCard?: boolean; control?: CardControl } = {}) {
+function viewer(opts: { who?: ViewerWho; protectedCard?: boolean; control?: CardControl; log?: (line: string) => void } = {}) {
   const commands: { method: string; params: Record<string, unknown> }[] = []
   const frameListeners = new Set<(data: string, meta: Record<string, unknown>) => void>()
   const viewportState = { width: 390, height: 700, mobile: true, revision: 1, transitioning: false, agentHeld: false, owner: 'none' }
@@ -25,7 +25,7 @@ function viewer(opts: { who?: ViewerWho; protectedCard?: boolean; control?: Card
     dispatchInput: async (method: string, params: Record<string, unknown>) => void commands.push({ method, params })
   } as unknown as BrowserInstance
   const sink: ViewerSink = { sendControl: () => undefined, frameReady: () => true, sendFrame: () => undefined, onceReady: () => undefined, close: () => undefined }
-  const cast = new CastViewer(sink, () => undefined, 'b1', opts.who ?? UNNAMED_VIEWER, opts.protectedCard ? { desktopSessionOnly: (id) => id === 'b1', ...(opts.control ? { control: opts.control } : {}) } : {})
+  const cast = new CastViewer(sink, () => undefined, 'b1', opts.who ?? UNNAMED_VIEWER, opts.protectedCard ? { desktopSessionOnly: (id) => id === 'b1', ...(opts.control ? { control: opts.control } : {}), ...(opts.log ? { log: opts.log } : {}) } : {})
   cast.attach(instance)
   const frame = (): void => {
     for (const l of frameListeners) l('QUJD', { deviceWidth: 390, deviceHeight: 700, revision: viewportState.revision, pageScaleFactor: 1 })
@@ -132,5 +132,44 @@ describe('a granted device may drive a protected card; others, expiry and Stop f
     commands.length = 0
     cast.handleMessage({ t: 'up', x: 10, y: 10, revision: 1, frameSeq: 1 }) // nothing outstanding -> refused
     expect(commands).toEqual([])
+  })
+})
+
+// The input log (cast-input-log.ts): every request and its fate, so a failure at
+// the Mac is greppable after a retry instead of vanishing.
+describe('cast input is logged with a reason', () => {
+  const phone: ViewerWho = { key: 'device:phone', name: 'Owner iPhone', here: false }
+
+  it('logs DROP no-control with WHY (an unnamed viewer)', () => {
+    const lines: string[] = []
+    const { cast, commands, frame } = viewer({ protectedCard: true, log: (l) => lines.push(l) })
+    frame()
+    cast.handleMessage({ t: 'down', x: 10, y: 10, revision: 1, frameSeq: 1 })
+    expect(commands).toEqual([])
+    expect(lines.some((l) => l.includes('input:down') && l.includes('DROP no-control') && l.includes('unnamed'))).toBe(true)
+  })
+
+  it('logs the take-control answer, then OK input once control is held', () => {
+    const lines: string[] = []
+    const control = createCardControl({ ttlMs: 60_000 })
+    const { cast, commands, frame } = viewer({ who: phone, protectedCard: true, control, log: (l) => lines.push(l) })
+    frame()
+    cast.handleMessage({ t: 'take-control' })
+    expect(lines.some((l) => l.includes('take-control') && l.includes('ok until='))).toBe(true)
+    frame()
+    cast.handleMessage({ t: 'down', x: 10, y: 10, revision: 1, frameSeq: 1 })
+    expect(commands.length).toBeGreaterThan(0)
+    expect(lines.some((l) => l.includes('input:down') && l.includes('OK revision=1'))).toBe(true)
+  })
+
+  it('logs DROP map-failure when the revision does not match, instead of dropping silently', () => {
+    const lines: string[] = []
+    const control = createCardControl({ ttlMs: 60_000 })
+    control.take('b1', phone)
+    const { cast, commands, frame } = viewer({ who: phone, protectedCard: true, control, log: (l) => lines.push(l) })
+    frame() // revision 1 is the delivered frame
+    cast.handleMessage({ t: 'down', x: 10, y: 10, revision: 9, frameSeq: 1 })
+    expect(commands).toEqual([])
+    expect(lines.some((l) => l.includes('input:down') && l.includes('DROP map-failure') && l.includes('revision 9'))).toBe(true)
   })
 })

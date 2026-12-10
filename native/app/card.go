@@ -265,11 +265,19 @@ func (s *Store) replyBox(c *ui.Context, k Ink, a FleetAgent, L func(float64) flo
 		if ready {
 			bg, fg = k.Ink, k.Paper
 		}
-		ui.Box(c).Size(L(24), L(24)).Radius(k.R(L(6))).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		send := ui.Box(c).Size(L(24), L(24)).Radius(k.R(L(6))).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			// No ➜ in JetBrains Mono: each side falls back, and MyGo centres the
 			// fallback's advance, wider than its ink — 6 left and 1 low at 1.4.
 			ui.Text(c, "➜").Font(Mono).FontSize(L(12)).TextColor(fg).Translate(L(4.3), L(-0.7))
-		}).Key("send-" + a.ID).Label("Send").OnClick(func() { s.sendReply(a.ID) })
+		}).Key("send-" + a.ID).Label("Send")
+		if ww, _ := c.Size(); p6Narrow(float64(ww)) {
+			// One press: the keyboard's dismissal moves the card before a release lands (owner 12-10).
+			if send.PressedInside() {
+				s.sendReply(a.ID)
+			}
+		} else {
+			send.OnClick(func() { s.sendReply(a.ID) })
+		}
 	}), x, y)
 	if files := reply.DroppedFiles(); files != nil {
 		s.p1CardDropped(a.ID, files)

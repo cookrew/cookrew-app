@@ -209,11 +209,20 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) ui.Element {
 				return
 			}
 			k.Glyph(c, "send", k.OnGold, ic)
-		}).Key("prompt-send").Label("Send").OnClick(func() {
-			if canSend {
+		}).Key("prompt-send").Label("Send")
+		if narrow {
+			// The keyboard goes as the press lands, and the box moves with it (owner 12-10:
+			// 点发送会先释放键盘，才能真的点到): send on the press, not on its release.
+			if send.PressedInside() && canSend {
 				s.promptSubmit(to, rows)
 			}
-		})
+		} else {
+			send.OnClick(func() {
+				if canSend {
+					s.promptSubmit(to, rows)
+				}
+			})
+		}
 		if to != "" {
 			send.Tooltip("Send (Enter)")
 		} else {

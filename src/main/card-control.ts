@@ -33,6 +33,12 @@ export interface CardControl {
   holds(cardId: string, who: ViewerWho): boolean
   /** Who holds control now (for showing it), or null; expired control reads as null. */
   holder(cardId: string): CardControlHolder | null
+  /**
+   * Why this viewer does NOT hold control of the card, for the input log — and ''
+   * when it does hold it. Precise: unnamed viewer, nobody took it, a different
+   * device holds it, or the grant expired (with the time). Diagnostic only.
+   */
+  diagnose(cardId: string, who: ViewerWho): string
 }
 
 /** A real, named, remote paired device — the only kind that may hold control. */
@@ -67,6 +73,16 @@ export function createCardControl(deps: { now?: () => number; ttlMs?: number } =
       const holder = live(cardId)
       return holder !== null && namedDevice(who) && holder.device === who.key
     },
-    holder: (cardId) => live(cardId)
+    holder: (cardId) => live(cardId),
+    // A precise reason for the log (never returns the same '' the held case is).
+    diagnose: (cardId, who) => {
+      if (who.here) return 'the Mac itself is never a remote viewer'
+      if (!namedDevice(who)) return who.key === 'unnamed' || who.key.length === 0 ? 'viewer unnamed (a paired device with a name is required)' : `viewer key not a device (${who.key})`
+      const holder = held.get(cardId)
+      if (!holder) return 'no one has taken control'
+      if (now() >= holder.until) return `control by ${holder.device} expired at ${new Date(holder.until).toISOString()}`
+      if (holder.device !== who.key) return `a different device holds control (holder=${holder.device} you=${who.key})`
+      return '' // held by this viewer
+    }
   }
 }
