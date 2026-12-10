@@ -172,13 +172,25 @@ func benchPhase(p string) string {
 	return p
 }
 
+// benchStatus is an agent's state on the bench, desk and phone alike. A turn's own state
+// (working, needs you, failed) stands as the timeline says it; an unread reply was never meant to
+// cover it. At rest, done means a reply the owner has not read: once read it is burnt and the agent
+// rests, even while its phase still says replied. A watcher at rest keeps its watch words.
+func (s *Store) benchStatus(a FleetAgent) string {
+	status := benchPhase(s.statusOf(a))
+	if status != "done" && status != "idle" {
+		return status
+	}
+	if s.chatUnread(a) && !s.chatWatching(a) {
+		return "done"
+	}
+	return "idle"
+}
+
 // chatSideAgent is one agent of the room: face, name, what it is doing; a press anywhere on
 // it opens it in full (owner 12-10: no separate open button).
 func (s *Store) chatSideAgent(c *ui.Context, k Ink, a FleetAgent) {
-	status := benchPhase(s.statusOf(a))
-	if s.chatUnread(a) {
-		status = "done"
-	}
+	status := s.benchStatus(a)
 	word, tone := s.shownWord(a.ID, status, StatusWord(status))
 	col, _ := stateColor(k, status)
 	col = toneColor(k, tone, col)
