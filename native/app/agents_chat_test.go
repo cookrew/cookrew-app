@@ -249,3 +249,11 @@ func TestMonitoringStaysInTheChat(t *testing.T) {
 		t.Fatalf("the monitoring agent left the timeline: %+v", got)
 	}
 }
+
+// A face given a phase is inked first: thinking and replied have no avatar art, and would draw the
+// shell's terminal mark (owner 12-10: 图标不对).
+func TestChatFaceInkStatus(t *testing.T) {
+	if inkStatusOf("thinking") != "working" || inkStatusOf("replied") != "done" || inkStatusOf("waiting") != "waiting" || inkStatusOf("idle") != "idle" {
+		t.Fatal("a phase is not inked")
+	}
+}
