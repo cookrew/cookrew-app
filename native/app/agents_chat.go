@@ -292,7 +292,11 @@ func (s *Store) chatMessage(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAge
 	})
 }
 
+// chatFace is an agent's face at size d. status may come as a phase (thinking, replied): it is
+// inked first, for a phase has no avatar art, and FaceOf would fall back to the shell's terminal
+// mark (owner 12-10: 图标不对 — a read agent still on phase replied drew a terminal).
 func (s *Store) chatFace(c *ui.Context, k Ink, a FleetAgent, status string, d float32, press func()) {
+	status = inkStatusOf(status)
 	el := ui.Box(c.Key("chat-face-"+a.ID)).Size(d, d).Radius(k.FaceR(d / 2)).Background(k.Paper).
 		Label(a.Name).OnClick(press).Children(func() {
 		s.agentFace(c, k, a.ID, a.Harness, status, a.Orch, d, weightFor(d))
@@ -386,12 +390,18 @@ func (s *Store) chatFind(a FleetAgent) {
 func (s *Store) chatWords(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent, status string, turn TurnView, width float32) {
 	s.chatPromptLines(c, k, ws, a, status, turn, width)
 	if status == "working" {
+		// What it is saying as it thinks, and the tool it is on (owner 12-10: 当前聊天过程没有展示
+		// thinking，只有 tool_call): the live status is not the tool's line, so both stand.
+		said := ""
+		if turn.Latest != nil {
+			said = strings.TrimSpace(turn.Latest.Text)
+		}
+		if said == "" {
+			said = "Working…"
+		}
+		ui.Text(c, said).FontSize(13.5).TextColor(k.InkSoft).Wrap().MaxLines(3)
 		if n := len(turn.Tools); n > 0 {
-			chatCaption(c, k, "›_ "+turn.Tools[n-1], k.InkSoft)
-		} else if turn.Latest != nil && turn.Latest.Text != "" {
-			chatCaption(c, k, turn.Latest.Text, k.InkSoft)
-		} else {
-			chatCaption(c, k, "Working…", k.InkSoft)
+			chatCaption(c, k, "›_ "+turn.Tools[n-1], k.Muted)
 		}
 		return
 	}
@@ -456,4 +466,14 @@ func (s *Store) chatPinnedButton(c *ui.Context, k Ink, ws *FleetWorkspace) {
 			s.foldRail(open)
 		}
 	}))
+}
+
+// inkStatusOf is a face status from either wording: a phase (thinking, replied) is inked; an ink
+// status is returned as it is.
+func inkStatusOf(status string) string {
+	switch status {
+	case "thinking", "replied":
+		return InkStatus(status)
+	}
+	return status
 }
