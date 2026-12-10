@@ -67,6 +67,16 @@ type castView struct {
 	controlHeld   bool
 	controlUntil  float64 // epoch ms the grant lapses (card-control.ts · until); 0 = none
 	controlHolder string
+	// The control panel is shown from attach and asks the Mac for its state, so
+	// Take control always exists even if the Mac never pushes t:"control" (a card
+	// whose cast attached before it was marked). controlAsked: the {t:"control-state"}
+	// was sent. controlAnswered: t:"control" arrived. controlProtected: that answer
+	// says the card needs control (false = an ordinary card: hide the panel).
+	// controlRequestAt: when we asked, for the 2 s "keep it tappable anyway" timeout.
+	controlAsked     bool
+	controlAnswered  bool
+	controlProtected bool
+	controlRequestAt float64
 	// testTyped is a test run's one-shot injection of castTypeForTest (a mapped press
 	// then {t:"text"}) after control is held; never set on a real phone.
 	testTyped bool
@@ -299,6 +309,16 @@ func (v *castView) showsFrames(native bool) {
 func (v *castView) take(m map[string]any, img ui.ImageSource, iw, ih float32) {
 	switch m["t"] {
 	case "ready":
+		// The viewer attached: ask the Mac for its control state, so Take control
+		// always appears — even if the Mac never pushes t:"control" (it only pushes
+		// on attach for a card already marked, and only again on take/stop). Show
+		// "Checking control…" (disabled) until the answer, then the real state.
+		if !v.controlAsked {
+			v.controlAsked = true
+			v.controlSeen = true
+			v.controlRequestAt = nowMs()
+			v.line.Send(map[string]any{"t": "control-state"})
+		}
 		if w, ok := num(m, "w"); ok && w > 0 {
 			v.w = int(w)
 		}
@@ -357,8 +377,16 @@ func (v *castView) take(m map[string]any, img ui.ImageSource, iw, ih float32) {
 	case "copy":
 		v.tookCopy(m) // the page's copy, for the clipboard (cast_edit.go)
 	case "control":
-		// A desktop-session-only card: who holds control, and whether it is us.
-		v.controlSeen = true
+		// The Mac's answer to control-state (or a take/stop): who holds control and
+		// whether it is us. protected=false means an ordinary card — hide the panel;
+		// an older Mac sent t:"control" only for protected cards, so absence = true.
+		v.controlAnswered = true
+		if prot, ok := m["protected"].(bool); ok {
+			v.controlProtected = prot
+		} else {
+			v.controlProtected = true
+		}
+		v.controlSeen = v.controlProtected
 		v.controlHeld, _ = m["youHold"].(bool)
 		v.controlHolder, _ = m["holder"].(string)
 		v.controlUntil, _ = m["until"].(float64)
@@ -415,21 +443,42 @@ func (v *castView) controlBar(c *ui.Context, k Ink, w, h float32) {
 	if !v.controlSeen {
 		return
 	}
+	now := nowMs()
+	// Until the Mac answers control-state, "Checking control…" with the button
+	// disabled — but only 2 s: a Mac that never answers must not leave Take control
+	// dead, so it turns on anyway (a real phone can always try; the Mac still
+	// authorises the take). An answered ordinary card (protected=false) has no panel.
+	checking := !v.controlAnswered && v.controlRequestAt > 0 && now-v.controlRequestAt < 2000
+	if !checking && v.controlAnswered && !v.controlProtected {
+		return
+	}
 	holds := v.holdsControl()
-	msg := "View only — being signed in to on the desktop"
-	if holds {
+	msg := "View only — take control to type"
+	btnLabel := "Take control"
+	switch {
+	case checking:
+		msg = "Checking control…"
+	case holds:
 		msg = "You’re controlling this card"
-	} else if v.controlHolder != "" {
+		btnLabel = "Stop"
+	case v.controlHolder != "":
 		msg = v.controlHolder + " is controlling"
 	}
-	btnLabel, act := "Take control", v.takeControl
-	if holds {
-		btnLabel, act = "Stop", v.stopControl
+	var act func()
+	if !checking {
+		if holds {
+			act = v.stopControl
+		} else {
+			act = v.takeControl
+		}
 	}
 	ui.Row(c).Absolute().Left(0).Right(0).Bottom(0).Height(34).Padding(0, 10).Gap(8).AlignItems(ui.Center).Background(k.Paper2).ZIndex(6).Children(func() {
 		ui.Text(c, msg).Font(Mono).FontSize(10).TextColor(k.InkSoft).SingleLine()
-		ui.Box(c).Height(22).MinWidth(70).Padding(0, 10).Radius(k.R(6)).Background(k.GoldSoft).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).
-			Key("cast-control").Label(btnLabel).OnClick(act).Children(func() {
+		btn := ui.Box(c).Height(22).MinWidth(70).Padding(0, 10).Radius(k.R(6)).Background(k.GoldSoft).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center)
+		if act != nil {
+			btn.OnClick(act)
+		}
+		btn.DimDisabled(false).Key("cast-control").Label(btnLabel).Children(func() {
 			ui.Text(c, btnLabel).Font(Mono).FontSize(9).TextColor(k.Ink).NoWrap()
 		})
 	})
