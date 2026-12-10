@@ -324,7 +324,7 @@ func (s *Store) pickFiles(to string) {
 				s.attachInto(to, func(ctx context.Context, pr source.Prompting) ([]string, error) {
 					var paths []string
 					for _, f := range picked {
-						p, err := pr.SaveAttachment(ctx, f.Name, f.Data)
+						p, err := saveAttachment(ctx, pr, f.Name, f.Data)
 						if err != nil {
 							return paths, err
 						}

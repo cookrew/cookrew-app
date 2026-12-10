@@ -80,7 +80,7 @@ func saveClipboardImages(ctx context.Context, pr source.Prompting, images [][]by
 		if len(images) > 1 {
 			st += "-" + strconv.Itoa(i+1)
 		}
-		p, err := pr.SaveAttachment(ctx, imageAttachmentName("image/png", st), b)
+		p, err := saveAttachment(ctx, pr, imageAttachmentName("image/png", st), b)
 		if err != nil {
 			return nil, err
 		}
@@ -141,7 +141,7 @@ func pathsForDropped(ctx context.Context, pr source.Prompting, paths []string, r
 		if name == "" || name == "." || name == "/" {
 			name = "file"
 		}
-		if out[i], err = pr.SaveAttachment(ctx, name, b); err != nil {
+		if out[i], err = saveAttachment(ctx, pr, name, b); err != nil {
 			return nil, err
 		}
 	}
