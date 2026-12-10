@@ -11,6 +11,8 @@
 // The 577 states on the owner's Mac total ~6.5 MB; the harness transcripts
 // they index total `~2 GB`. Reading a head gives a result row's words and the
 // rail ordinal to jump to; anything deeper is what opening the row is for.
+// REPLY BODIES ARE DELIBERATELY NOT INDEXED (owner ruling 2026-12-11: "正文
+// 不做，太多了，提问就够了") — do not add them here.
 //
 // STAT-VALIDATED, NOT WRITE-THROUGH. atomic-file.ts writes the state with a
 // temp+rename, so any rewrite is a new inode. Size, mtime and inode agreeing

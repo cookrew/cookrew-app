@@ -20,6 +20,11 @@ import type { TurnRecord } from './turn'
  * A match returns METADATA AND A SNIPPET, never the turn body. Whole replies
  * must not cross the wire to draw one line — the same rule that made the board
  * ship a summary instead of a prompt.
+ *
+ * PROMPT HEADS ONLY, for the turns since T4 — owner ruling 2026-12-11: "正文
+ * 不做，太多了，提问就够了". Do not "improve" this into indexing reply bodies;
+ * the transcript corpus that would need is the ~2 GB this design avoids. The
+ * ledger keeps full reply text for the older history it still owns.
  */
 
 /** Characters of context either side of the hit. */
