@@ -4,6 +4,7 @@ import (
 	"image"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -21,6 +22,8 @@ func p3PhonePrompt(t *testing.T, stop Stop) (*Store, *ui.Tester) {
 	}
 	tt.Frame()
 	tt.Frame()
+	// The box takes the bar's slot over 180 ms (dock.go · dockMotion): the picture is the box at rest.
+	tt.Advance(200 * time.Millisecond)
 	return s, tt
 }
 

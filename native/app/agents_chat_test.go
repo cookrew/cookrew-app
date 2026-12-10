@@ -493,3 +493,23 @@ func TestChatPhoneStations(t *testing.T) {
 		t.Fatalf("the chat did not come back: %q", tt.Texts())
 	}
 }
+
+// A running block offers Reply but never Mark read (owner 12-10: 运行状态不该有mark read).
+func TestChatRunningHasNoMarkRead(t *testing.T) {
+	for _, tc := range []struct {
+		status      string
+		unread      bool
+		read, reply bool
+	}{
+		{"working", true, false, true},
+		{"working", false, false, true},
+		{"done", true, true, true},
+		{"waiting", true, true, true},
+		{"idle", false, false, false},
+	} {
+		read, reply := chatActions(tc.status, tc.unread)
+		if read != tc.read || reply != tc.reply {
+			t.Errorf("%s unread=%v: read=%v reply=%v, want read=%v reply=%v", tc.status, tc.unread, read, reply, tc.read, tc.reply)
+		}
+	}
+}

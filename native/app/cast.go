@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 	"runtime"
+	"sync/atomic"
 	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/source"
@@ -78,7 +79,17 @@ type castView struct {
 	// native draws the page in the system's web view instead of the frames,
 	// false while it cannot (native_page.go); nil where there is none.
 	native func(c *ui.Context, k Ink, w, h float32) bool
+	// nativeOn is whether the web view drew the page in the last frame built
+	// (pageView): the cast's frames are not drawn then, and are passed over off
+	// the UI thread (passOver). passed is the newest one passed over, taken
+	// (retake) once the frames show again; out is the line, for the acks.
+	nativeOn atomic.Bool
+	passed   atomic.Pointer[map[string]any]
+	out      atomic.Pointer[castOut]
+	retake   func(m map[string]any)
 }
+
+type castOut struct{ line source.CastLine }
 
 // castOf is the full view's browser stream, opened on first sight.
 func (s *Store) castOf(id string) *castView { return s.castFor(id, "") }
@@ -135,6 +146,29 @@ func (s *Store) openCast(id, tab string, prev *castView) *castView {
 		}
 	}
 	s.cast = v
+	// Every s.update builds the whole view again (mygo's Window.Update), so what
+	// the view does not draw stays off it (passOver).
+	v.retake = func(m map[string]any) {
+		// Pictures are decoded off the UI thread; the rest is read there.
+		var img ui.ImageSource
+		var iw, ih float32
+		if m["t"] == "frame" {
+			if b, ok := m["jpeg"].([]byte); ok && len(b) > 0 {
+				if dec, err := ui.DecodeImage(b); err == nil {
+					img = dec
+					if sz, ok := dec.(interface{ Size() (int, int) }); ok {
+						w, h := sz.Size()
+						iw, ih = float32(w), float32(h)
+					}
+				}
+			}
+		}
+		s.update(func() {
+			if s.cast == v {
+				v.take(m, img, iw, ih)
+			}
+		})
+	}
 	v.line = casts.OpenCast(id, source.CastHandlers{
 		OnOpen: func() {
 			s.update(func() {
@@ -145,25 +179,9 @@ func (s *Store) openCast(id, tab string, prev *castView) *castView {
 			})
 		},
 		OnMessage: func(m map[string]any) {
-			// Pictures are decoded off the UI thread; the rest is read there.
-			var img ui.ImageSource
-			var iw, ih float32
-			if m["t"] == "frame" {
-				if b, ok := m["jpeg"].([]byte); ok && len(b) > 0 {
-					if dec, err := ui.DecodeImage(b); err == nil {
-						img = dec
-						if sz, ok := dec.(interface{ Size() (int, int) }); ok {
-							w, h := sz.Size()
-							iw, ih = float32(w), float32(h)
-						}
-					}
-				}
+			if !v.passOver(m) {
+				v.retake(m)
 			}
-			s.update(func() {
-				if s.cast == v {
-					v.take(m, img, iw, ih)
-				}
-			})
 		},
 		OnClose: func() {
 			s.update(func() {
@@ -188,6 +206,7 @@ func (s *Store) openCast(id, tab string, prev *castView) *castView {
 			})
 		},
 	})
+	v.out.Store(&castOut{v.line})
 	go func() {
 		c, stop := context.WithTimeout(ctx, 10*time.Second)
 		defer stop()
@@ -231,6 +250,49 @@ func (s *Store) closeCast() {
 func num(m map[string]any, key string) (float64, bool) {
 	v, ok := m[key].(float64)
 	return v, ok && !math.IsNaN(v) && !math.IsInf(v, 0)
+}
+
+// passOver answers, off the UI thread, a message of the stream that changes
+// nothing the view draws, reporting whether it did: a "same" (the page did not
+// change), or a frame while the system's web view draws the page (nativeOn).
+// Through s.update each built the whole view again: a live page casts 10–30
+// frames a second, and the Mac's web view over it drew the Agents page anew at
+// that rate, 90–135% of a core (perf 12-10), on top of decoding every frame.
+// The cast is paced by the acks (take), so they are sent as take sends them.
+func (v *castView) passOver(m map[string]any) bool {
+	out := v.out.Load()
+	if out == nil || out.line == nil {
+		return false
+	}
+	switch m["t"] {
+	case "same":
+		if seq, ok := num(m, "seq"); ok {
+			out.line.Send(map[string]any{"t": "painted", "seq": int(seq)})
+		}
+		return true
+	case "frame":
+		if !v.nativeOn.Load() {
+			return false
+		}
+		v.passed.Store(&m)
+		seq, _ := num(m, "seq")
+		out.line.Send(map[string]any{"t": "painted", "seq": int(seq)})
+		return true
+	}
+	return false
+}
+
+// showsFrames is pageView telling the line whether its frames are drawn: once
+// the web view no longer draws the page, the newest frame passed over meanwhile
+// is taken, as the cast sends none until the page changes.
+func (v *castView) showsFrames(native bool) {
+	v.nativeOn.Store(native)
+	if native {
+		return
+	}
+	if m := v.passed.Swap(nil); m != nil && v.retake != nil {
+		go v.retake(*m)
+	}
 }
 
 // take reads one message of the stream (browser-stream.ts · parseStreamObject).
@@ -466,8 +528,10 @@ func (v *castView) pageView(c *ui.Context, k Ink, label string, w, h float32) {
 	// The system's web view draws the page itself when it can; the line stays
 	// open under it (the viewport, the agents' hold, the fallback).
 	if v.native != nil && v.native(c, k, w, h) {
+		v.showsFrames(true)
 		return
 	}
+	v.showsFrames(false)
 	pic, pw, ph := v.frame, v.frameW, v.frameH
 	// What is drawn is letterboxed by its own size: the still's until a live frame's (onLoad · natural).
 	dw, dh := pw, ph

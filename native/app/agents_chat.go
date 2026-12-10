@@ -333,16 +333,25 @@ func (s *Store) chatMessage(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAge
 			s.slipHead(c, k, a, word, toneColor(k, tone, col), weight, turn)
 			s.chatWords(c, k, ws, a, status, turn, max(1, width-41))
 			s.chatAttachments(c, k, artifacts, true)
-			if unread {
+			read, reply := chatActions(status, unread)
+			if read {
 				ui.Row(c).Gap(8).Children(func() {
 					chatButton(c, k, "Mark read", func() { s.chatMarkRead(a) })
 					chatButton(c, k, "Reply", func() { s.chatPick(a, true) })
 				})
-			} else if status == "working" {
+			} else if reply {
 				chatButton(c, k, "Reply", func() { s.chatPick(a, true) })
 			}
 		})
 	})
+}
+
+// chatActions is which buttons a timeline block offers. A running agent (working, or watching a
+// monitor or subagent) is never marked read: its turn is not over, so only Reply stands (owner
+// 12-10: 运行状态不该有mark read).
+func chatActions(status string, unread bool) (read, reply bool) {
+	running := status == "working"
+	return unread && !running, unread || running
 }
 
 // chatFace is an agent's face at size d. status may come as a phase (thinking, replied): it is

@@ -38,6 +38,13 @@ func TestP4ItemCardParity(t *testing.T) {
 // crop of parity/ref/p4-<name>.png.
 func p4Draw(t *testing.T, s *Store, settle func(), name string, crop image.Rectangle) image.Image {
 	t.Helper()
+	return p4DrawShifted(t, s, settle, name, crop, 0)
+}
+
+// p4DrawShifted is p4Draw for a card that stands dy lower than the reference's: its
+// look is compared, its place is the drawing's own.
+func p4DrawShifted(t *testing.T, s *Store, settle func(), name string, crop image.Rectangle, dy int) image.Image {
+	t.Helper()
 	view := ui.NewTester(s.View, 1180, 760)
 	for i := 0; i < 4; i++ {
 		view.Frame()
@@ -46,6 +53,6 @@ func p4Draw(t *testing.T, s *Store, settle func(), name string, crop image.Recta
 	}
 	view.Frame()
 	got := view.Image()
-	p4Compare(t, got, name, "p4-"+name+".png", crop, crop, 4.5, 0.06)
+	p4Compare(t, got, name, "p4-"+name+".png", crop, crop.Add(image.Pt(0, dy)), 4.5, 0.06)
 	return got
 }

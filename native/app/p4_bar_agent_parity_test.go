@@ -2,6 +2,7 @@ package app
 
 import (
 	"image"
+	"math"
 	"testing"
 	"time"
 )
@@ -27,7 +28,18 @@ func TestP4BarAgentParity(t *testing.T) {
 			s.goStop(StopArtifacts)
 			s.m17BarOpen("agent", tc.id, tc.name == "baraway", tc.face, true)
 			s.m17.bar.at = time.Now().Add(time.Hour)
-			p4Draw(t, s, settle, tc.name, tc.card)
+			// The renderer drew this scene with the box over the bar: a card of this
+			// workspace's agent stood on the box, 8 + a bar's height higher. Natively
+			// the card keeps the bar (dock.go · barCardPins) and stands on the face
+			// or the bar: the same card, that much lower.
+			dy := 0
+			if tc.name != "baraway" {
+				stageH := 760.0 - HeaderH
+				was := math.Min(tc.face.Y, stageH-dockH-dockBottom-8-dockH)
+				now := math.Min(tc.face.Y, s.m17BarFloor(stageH, 1180))
+				dy = int(math.Round(now - was))
+			}
+			p4DrawShifted(t, s, settle, tc.name, tc.card, dy)
 		})
 	}
 }
