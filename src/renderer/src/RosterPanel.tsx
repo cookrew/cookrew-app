@@ -174,7 +174,7 @@ export function RosterPanel({
    * covers the loaded workspace alone — so it both ranks and filters.
    */
   const [events, setEvents] = useState<FacetEvent[]>([])
-  /** Checkpoint hits from the whole ledger, keyed by agent. */
+  /** Checkpoint hits from the ledger and the stream heads, keyed by agent. */
   const [hits, setHits] = useState<Map<string, TurnMatch>>(() => new Map())
   // One clock for every relative label — 228 rows must not each own a timer.
   const [now, setNow] = useState(() => Date.now())
@@ -351,9 +351,11 @@ export function RosterPanel({
   }, [])
 
   /**
-   * Checkpoint search runs in MAIN over every agent's turn ledger — the only
-   * corpus that is both cross-workspace and small enough to scan. Debounced,
-   * because it reads ~3 MB; only snippets come back, never turn bodies.
+   * Checkpoint search runs in MAIN over the legacy turn ledger AND every
+   * agent's stream heads — the two corpora that are both cross-workspace and
+   * small enough to scan (the ledger froze at one-stream T4, so the heads are
+   * what carries a file card's recent turns). Debounced; only snippets come
+   * back, never turn bodies.
    */
   useEffect(() => {
     const search = cookrew().searchTurns

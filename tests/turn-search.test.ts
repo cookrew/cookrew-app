@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { existsSync } from 'node:fs'
-import { homedir } from 'node:os'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
 import path from 'node:path'
 import { TurnStore } from '../src/main/turn-store'
-import { matchTurn, searchTurns } from '../src/shared/turn-search'
+import { forgetStreamHeads, streamHeads } from '../src/main/stream-heads'
+import { matchTurn, searchHeads, searchTurns, type TurnHead } from '../src/shared/turn-search'
 import type { TurnRecord } from '../src/shared/turn'
 
 const NOW = 1_800_000_000_000
@@ -223,5 +224,162 @@ describe('searchTurns — real ledger eval (~/.cookrew/turns)', () => {
 
   it.runIf(usable)('returns nothing for a term the corpus does not contain', () => {
     expect(searchTurns({ ledger, query: 'zzzz-not-in-any-checkpoint-zzzz' })).toEqual([])
+  })
+})
+
+/**
+ * THE OTHER CORPUS. The ledger stopped receiving 'file'/'door' turns at
+ * one-stream T4 (2026-09-07); every turn since is a prompt head in
+ * ~/.cookrew/stream/<id>.json. A board that searches only the ledger misses
+ * exactly the conversations the owner just had (owner, 2026-12-11).
+ */
+describe('searchHeads', () => {
+  const head = (over: Partial<TurnHead> = {}): TurnHead => ({
+    terminalId: 't1',
+    turnIndex: 50,
+    head: '来自用户的反馈：你这装的过程太吓人 会被各种终止',
+    endedAt: NOW,
+    ...over,
+  })
+
+  it('finds a turn the ledger never received', () => {
+    const hits = searchHeads([head()], '吓人')
+    expect(hits).toHaveLength(1)
+    expect(hits[0].terminalId).toBe('t1')
+    expect(hits[0].turnIndex).toBe(50)
+    expect(hits[0].field).toBe('prompt')
+    expect(hits[0].snippet).toContain('吓人')
+  })
+
+  it('is case-insensitive and requires EVERY term', () => {
+    expect(searchHeads([head({ head: 'Fix the Sidebar' })], 'sidebar')).toHaveLength(1)
+    expect(searchHeads([head({ head: 'wire the sidebar' })], 'sidebar banana')).toHaveLength(0)
+  })
+
+  it('finds the words however the spacing was typed', () => {
+    // The ledger matcher's own rule: "homeassistant" must find "home assistant".
+    expect(searchHeads([head({ head: 'Home Assistant notes' })], 'homeassistant')).toHaveLength(1)
+    expect(searchHeads([head({ head: 'HomeAssistant notes' })], 'home assistant')).toHaveLength(1)
+  })
+
+  it('returns nothing for an empty query rather than everything', () => {
+    expect(searchHeads([head()], '')).toEqual([])
+    expect(searchHeads([head()], '   ')).toEqual([])
+  })
+
+  it('breaks ties by recency, so the newest of equal hits leads', () => {
+    const hits = searchHeads(
+      [
+        head({ terminalId: 'old', endedAt: NOW - 900_000 }),
+        head({ terminalId: 'new', endedAt: NOW }),
+      ],
+      '吓人'
+    )
+    expect(hits[0].terminalId).toBe('new')
+  })
+
+  it('caps the response', () => {
+    const lots = Array.from({ length: 200 }, (_, i) => head({ terminalId: `t${i}`, turnIndex: i }))
+    expect(searchHeads(lots, '吓人', 25)).toHaveLength(25)
+  })
+})
+
+/** State files the loader reads: the shape stream-state.ts persists. */
+function stateRow(over: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    identity: `id-${String(over.ordinal ?? 1)}`,
+    ordinal: 1,
+    startedAt: NOW - 10,
+    endedAt: NOW,
+    promptHead: 'a head',
+    compacted: false,
+    file: 'f.jsonl',
+    firstAt: NOW - 10,
+    latestAt: NOW,
+    occurrences: [],
+    ...over,
+  }
+}
+
+function writeState(dir: string, id: string, index: Record<string, unknown>[]): void {
+  writeFileSync(
+    path.join(dir, `${id}.json`),
+    JSON.stringify({ version: 2, cursor: { file: '', byteOffset: 0, ordinal: 0 }, anomalies: {}, rolledBack: [], index })
+  )
+}
+
+describe('streamHeads — reading the stream state directory', () => {
+  it('reads every state, and drops heads a rewind took away or that are empty', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'cookrew-heads-'))
+    try {
+      writeState(dir, 'a', [
+        stateRow({ ordinal: 1, promptHead: 'first ask' }),
+        stateRow({ ordinal: 2, promptHead: 'gone after a rewind', rolledBack: true }),
+      ])
+      writeState(dir, 'b', [stateRow({ ordinal: 3, promptHead: '   ' })])
+      // Not a terminal id (and not a state anyone wrote): ignored, not parsed.
+      writeFileSync(path.join(dir, 'notes.txt'), 'x')
+      forgetStreamHeads()
+
+      expect(streamHeads(dir)).toEqual([
+        { terminalId: 'a', turnIndex: 1, head: 'first ask', endedAt: NOW },
+      ])
+    } finally {
+      forgetStreamHeads()
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('re-reads only a state a turn moved', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'cookrew-heads-'))
+    try {
+      writeState(dir, 'a', [stateRow({ ordinal: 1, promptHead: 'before' })])
+      forgetStreamHeads()
+      expect(streamHeads(dir).map((h) => h.head)).toEqual(['before'])
+
+      writeState(dir, 'a', [
+        stateRow({ ordinal: 1, promptHead: 'before' }),
+        stateRow({ ordinal: 2, promptHead: 'after a turn landed' }),
+      ])
+      expect(streamHeads(dir).map((h) => h.head)).toEqual(['before', 'after a turn landed'])
+    } finally {
+      forgetStreamHeads()
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
+/**
+ * REAL-STREAM EVAL, the sibling of the real-ledger eval above. The regression
+ * that prompted this corpus (owner, 2026-12-11) was invisible to hand-built
+ * fixtures: the matcher worked, the corpus was missing most of the crew.
+ * Skips loudly on a machine with no stream states.
+ */
+describe('searchHeads — real stream states (~/.cookrew/stream)', () => {
+  const heads = streamHeads()
+  const usable = heads.length >= 20
+
+  if (!usable) {
+    it.skip(`no local stream states (${heads.length} heads) — corpus eval not run`, () => {})
+  }
+
+  it.runIf(usable)('finds a term taken from the corpus itself', () => {
+    const sample = heads.find((h) => {
+      const first = h.head.trim().split(/\s+/)[0] ?? ''
+      return first.length >= 8 && !first.includes('…')
+    })
+    expect(sample, 'every head was shorter than 8 characters?').toBeDefined()
+    const term = sample!.head.trim().split(/\s+/)[0].slice(0, 8)
+    // Uncapped: a common opening word can fill the result cap by itself, and
+    // this eval is about coverage, not ranking.
+    const hits = searchHeads(heads, term, heads.length)
+    expect(hits.some((h) => h.terminalId === sample!.terminalId)).toBe(true)
+  })
+
+  it.runIf(usable)('every hit names an agent and a checkpoint it can open', () => {
+    for (const hit of searchHeads(heads, 'cookrew', 25)) {
+      const row = heads.find((h) => h.terminalId === hit.terminalId && h.turnIndex === hit.turnIndex)
+      expect(row, `hit names unknown checkpoint ${hit.terminalId} T${hit.turnIndex}`).toBeDefined()
+    }
   })
 })

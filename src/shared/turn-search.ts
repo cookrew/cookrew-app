@@ -1,11 +1,21 @@
 import type { TurnRecord } from './turn'
 
 /**
- * Search an agent's checkpoints. Runs in MAIN over the whole turn ledger
- * (~/.cookrew/turns/*.json — 3.2 MB of text across ~1,500 turns on a working
- * machine), because that is the only corpus that is both cross-workspace and
- * small enough to scan on a keystroke. The event log carries no conversation
- * text by design, and the harness transcripts are ~2 GB.
+ * Search an agent's checkpoints. Runs in MAIN over TWO corpora that are both
+ * cross-workspace and small enough to scan on a keystroke:
+ *
+ *   · the whole turn ledger (~/.cookrew/turns/*.json — 3.2 MB of text across
+ *     ~1,500 turns on a working machine), full prompt and reply; and
+ *   · every agent's PROMPT HEADS (~/.cookrew/stream/*.json), the first line of
+ *     each checkpoint the one-stream reader has materialised.
+ *
+ * BOTH, because the ledger is frozen history. Since one-stream T4
+ * (2026-09-07) it receives no turn from a transcript-backed ('file') or remote
+ * ('door') card — only PTY scrape cards still write it (scrape-history.ts). A
+ * Claude Code agent's turns after that date exist only in its harness
+ * transcript (~2 GB for the whole crew, unscanable per keystroke) and in the
+ * stream state's heads. Searching the ledger alone silently returned only the
+ * pre-T4 past: the board could not find a conversation the owner had just had.
  *
  * A match returns METADATA AND A SNIPPET, never the turn body. Whole replies
  * must not cross the wire to draw one line — the same rule that made the board
@@ -183,4 +193,68 @@ export function searchTurns(input: TurnSearchInput): TurnMatch[] {
   return matches
     .sort((a, b) => b.score - a.score || b.endedAt - a.endedAt)
     .slice(0, input.limit ?? DEFAULT_LIMIT)
+}
+
+/** One checkpoint's prompt head, as ~/.cookrew/stream/<id>.json carries it. */
+export interface TurnHead {
+  terminalId: string
+  /** Checkpoint ordinal — what the rail's goto() takes. */
+  turnIndex: number
+  /** The prompt's first non-empty line, head-capped (stream-index.ts). */
+  head: string
+  endedAt: number
+}
+
+/**
+ * Rank matches in every agent's stream heads. This is the corpus that covers
+ * turns the ledger never received (see the file header): a file card's recent
+ * asks are here, whether the agent is still running or went offline days ago.
+ *
+ * A head is the ask, so a hit weighs what a prompt hit weighs. Everything
+ * else — AND across terms, whitespace-insensitive matching, the capped
+ * snippet — is the ledger matcher's own rule, shared so the two cannot
+ * disagree about what counts as finding your own words.
+ */
+export function searchHeads(
+  heads: Iterable<TurnHead>,
+  query: string,
+  limit?: number
+): TurnMatch[] {
+  const terms = query.toLowerCase().split(/\s+/).filter(Boolean)
+  if (terms.length === 0) return []
+
+  const matches: TurnMatch[] = []
+  for (const row of heads) {
+    const head = row.head.trim()
+    if (head === '') continue
+    const lower = head.toLowerCase()
+    // Built at most once per head, only when a term misses the direct indexOf.
+    const squashCache: { value?: Squashed } = {}
+    let score = 0
+    let best: { at: number; term: string } | null = null
+    let missed = false
+    for (const term of terms) {
+      const at = indexIgnoringSpace(lower, term, squashCache)
+      if (at < 0) {
+        missed = true
+        break
+      }
+      score += FIELD_WEIGHT.prompt
+      if (best === null) best = { at, term }
+    }
+    if (missed || best === null) continue
+    matches.push({
+      terminalId: row.terminalId,
+      turnIndex: row.turnIndex,
+      field: 'prompt',
+      title: head,
+      snippet: snippetAround(head, best.at, best.term),
+      endedAt: row.endedAt,
+      score,
+    })
+  }
+
+  return matches
+    .sort((a, b) => b.score - a.score || b.endedAt - a.endedAt)
+    .slice(0, limit ?? DEFAULT_LIMIT)
 }

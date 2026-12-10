@@ -83,7 +83,8 @@ import { setShellObserver } from './multiplexer'
 import { createLoopHealth } from './loop-health'
 import { loadOrCreateReadOnlyToken } from './readonly-token'
 import { loadOrCreatePairingToken } from './pairing-token'
-import { searchTurns } from '../shared/turn-search'
+import { searchHeads, searchTurns } from '../shared/turn-search'
+import { streamHeads } from './stream-heads'
 import { sousBreakerState, sousReadiness, summarizeTurn } from './sous'
 import { translateBody } from './sous-translate'
 import { remoteSousHost } from './sous-remote-config'
@@ -11374,11 +11375,19 @@ function registerIpc(handlers: RestoreHandlers): void {
 
   // Turn history + fork-from-turn for the canvas cards.
   ipcMain.handle('turn:history', (_e, terminalId: string) => turnHistoryFor(terminalId))
-  // Checkpoint search: scan the whole ledger in MAIN and return matches with a
-  // capped snippet. Turn bodies never cross the wire.
-  ipcMain.handle('turn:search', (_e, query: string, limit?: number) =>
-    searchTurns({ ledger: turnStore.loadAll(), query, limit })
-  )
+  // Checkpoint search: scan the whole ledger AND every agent's stream heads in
+  // MAIN, and return matches with a capped snippet. Turn bodies never cross the
+  // wire. The ledger alone is frozen history (one-stream T4 stopped writing it
+  // for file/door cards), so heads carry every turn since — see turn-search.ts.
+  ipcMain.handle('turn:search', (_e, query: string, limit?: number) => {
+    const cap = limit ?? 50
+    return [
+      ...searchTurns({ ledger: turnStore.loadAll(), query, limit: cap }),
+      ...searchHeads(streamHeads(), query, cap)
+    ]
+      .sort((a, b) => b.score - a.score || b.endedAt - a.endedAt)
+      .slice(0, cap)
+  })
   // Context-view v2: paged transcript windows with full prompt+reply bodies.
   ipcMain.handle('turn:page', (_e, terminalId: string, request?: TurnPageRequest) =>
     turnPageFor(terminalId, request ?? {})
