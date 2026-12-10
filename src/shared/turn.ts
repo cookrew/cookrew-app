@@ -114,6 +114,8 @@ export interface TerminalActivity {
   scrollBase: number | null
   /** Epoch ms when the current turn started; null outside a turn. */
   turnStartedAt: number | null
+  /** Start of the exchange that supplied a completed reply, when known. */
+  replyStartedAt?: number
   /**
    * The dispatch whose answer the CURRENT armed stamp awaits, when work
    * arrived over the API — the card wears it so a running dispatch is

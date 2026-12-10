@@ -44,4 +44,4 @@ require (
 // serves its Mac's loopback pages on its own 127.0.0.1: phone_loopback.go), drops of other apps on
 // phones (internal/mobile drop.go, the hosts' SurfaceDrop), ui.Tester.DropData and SIGTERM ending a
 // phone app at once (signal_unix.go; was killed at the grace and reported as a crash). Drop once upstream has them.
-replace github.com/egoist/mygo => github.com/anvztor/mygo v0.10.1-0.20261210134307-464dcbda443a
+replace github.com/egoist/mygo => github.com/anvztor/mygo v0.10.1-0.20261210162348-5788ba815f24

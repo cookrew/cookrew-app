@@ -436,6 +436,34 @@ func TestShownBlockStaysUntilRead(t *testing.T) {
 	}
 }
 
+// A fresh Store has no local read watermark, as after reinstalling the app.
+// The fleet can still say replied while the Mac's checkpoint is already read.
+func TestChatFreshStoreUsesDurableReadDespiteStaleFleet(t *testing.T) {
+	seen := 90.0
+	a := FleetAgent{ID: "agent", Phase: "replied"}
+	ws := &FleetWorkspace{Agents: []FleetAgent{a}}
+	s := &Store{}
+	s.slips.hist = map[string]*slipHist{a.ID: {records: []source.TurnRecord{
+		{UUID: "known", Reply: "Already read", Final: true, EndedAt: 80, SeenAt: &seen},
+	}}}
+	lanes := s.chatStations(ws)
+	if len(lanes.feed) != 0 || len(lanes.hitl) != 0 || len(lanes.bench) != 1 {
+		t.Fatalf("a read reply came back in a fresh store: %+v", lanes)
+	}
+	started := 95.0
+	s.Activity = map[string]Activity{a.ID: {Phase: "replied", ReplyStartedAt: started}}
+	lanes = s.chatStations(ws)
+	if len(lanes.feed) != 1 || len(lanes.hitl) != 1 {
+		t.Fatalf("a new live reply was hidden by an older read: %+v", lanes)
+	}
+	s.Activity = nil
+	newWords := "Brand new reply"
+	ws.Agents = []FleetAgent{{ID: a.ID, Phase: "replied", Reply: &newWords, PhaseSince: &started}}
+	if lanes := s.chatStations(ws); len(lanes.feed) != 1 || len(lanes.hitl) != 1 {
+		t.Fatalf("a newer fleet reply was hidden before activity arrived: %+v", lanes)
+	}
+}
+
 // Use the actual dock hit target rather than the timeline's separate click handler:
 // the dock used to send TurnSeen after the navigation hook returned.
 func TestChatHITLAvatarOnlyNavigates(t *testing.T) {

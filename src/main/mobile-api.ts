@@ -20,6 +20,7 @@ import type { StrayPane } from "../shared/stray-pane";
 import type { LaunchFailure } from "../shared/launch-failure";
 import { readRtcOfferBody } from "../shared/rtc-offer-body";
 import type { TurnTracker } from "./turn-tracker";
+import { migrationIdentityOf } from "./mark-migration";
 import type { DispatchService } from "./dispatch";
 import type { CableSignalBus } from "./cable-signal";
 import type { CableSignal } from "../shared/cable-signal";
@@ -2139,8 +2140,52 @@ export async function handleMobileApi(
   // Acknowledge-on-view: the phone popout counts as viewing the result.
   const seenMatch = p.match(/^\/api\/terminal\/([^/]+)\/seen$/);
   if (seenMatch && method === "POST") {
-    turns.seen(seenMatch[1]);
+    turns.seen(decodeURIComponent(seenMatch[1]));
     respondJson(response, 200, { ok: true });
+    return true;
+  }
+  /**
+   * AN EXACT REPLY MARKED READ (owner 12-11: every reinstall brought every Chat
+   * reply back). A fresh app has no local read state, so the read must be in the
+   * Mac's ledger, on the checkpoint it displayed — never whatever turn happens to
+   * be current when the request arrives. A separate path on purpose: a Mac that
+   * does not know it refuses before it writes anything (an older `/seen` would
+   * have acknowledged its current reply and answered ok).
+   */
+  const replySeenMatch = p.match(/^\/api\/terminal\/([^/]+)\/reply-seen$/);
+  if (replySeenMatch && method === "POST") {
+    let id: string;
+    try {
+      id = decodeURIComponent(replySeenMatch[1]);
+    } catch {
+      respondJson(response, 400, { error: "bad terminal" });
+      return true;
+    }
+    const body = await readJson<{ uuid?: unknown; index?: unknown; startedAt?: unknown }>(request, 4096).catch(() => null);
+    const uuid = typeof body?.uuid === "string" && body.uuid !== "" ? body.uuid : undefined;
+    const index = typeof body?.index === "number" && Number.isInteger(body.index) ? body.index : undefined;
+    const startedAt = typeof body?.startedAt === "number" && Number.isFinite(body.startedAt) ? body.startedAt : undefined;
+    if (body === null || (uuid === undefined && (index === undefined || startedAt === undefined))) {
+      respondJson(response, 400, { error: "a reply is named by its uuid, or its index and start" });
+      return true;
+    }
+    const records = deps.turnHistory ? await deps.turnHistory(id) : turns.history(id);
+    const at = uuid !== undefined ? records.findIndex((record) => record.uuid === uuid) : records.findIndex((record) => record.index === index && record.startedAt === startedAt);
+    const record = at < 0 ? undefined : records[at];
+    if (record === undefined || record.reply.trim() === "" || record.final !== true) {
+      respondJson(response, 409, { error: "not a finished reply" });
+      return true;
+    }
+    const seenAt = record.seenAt ?? Date.now();
+    if (record.seenAt === undefined && !turns.markCheckpointSeen(id, migrationIdentityOf(record), seenAt)) {
+      respondJson(response, 500, { error: "could not save the read mark" });
+      return true;
+    }
+    respondJson(response, 200, {
+      ok: true,
+      checkpoint: { ...(record.uuid === undefined ? {} : { uuid: record.uuid }), index: record.index, startedAt: record.startedAt },
+      seenAt,
+    });
     return true;
   }
   // The HITL book (shared/hitl-book.ts): the starting point every surface shares, and the owner's marks.

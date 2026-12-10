@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/cookrew/cookrew-app/native/core/source"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -29,43 +30,73 @@ func (s *Store) chatReplies(a FleetAgent, turn TurnView) []chatReply {
 	records := s.slipTurns(a)
 	act := s.activityOf(a)
 	live := act != nil && (act.Phase == "thinking" || act.Phase == "waiting")
-	liveReply := ""
-	if turn.Latest != nil && turn.Latest.Tone == "done" {
-		liveReply = strings.TrimSpace(plainText(slipSaid(a, turn)))
-	}
 	first := len(records)
 	for first > 0 && records[first-1].SeenAt == nil {
 		first--
 	}
 	first = max(first, len(records)-chatReplyMost)
 	var replies []chatReply
-	// asked is what was sent since the last reply: it stands above the reply it produced (owner
-	// 12-10: 只有agent的回复，没有我的prompt来回 — the feed showed only the open round's prompts).
-	var asked []roundPrompt
 	for i := first; i < len(records); i++ {
 		r := records[i]
-		if realPrompt(r.Prompt) {
-			asked = append(asked, s.slipPrompt(a, roundPrompt{text: strings.TrimSpace(r.Prompt), at: r.StartedAt}))
-		}
-		// Only the tail can be open, and only a session file's record (it has a uuid) is
-		// written before its turn ends: a scraped one is added once the turn is over.
-		if i == len(records)-1 && !r.Final && r.UUID != "" && (live || liveReply != "") {
+		// A session file can contain text before its last turn ends. Scraped records
+		// have no UUID and are already complete when they enter the history.
+		if i == len(records)-1 && turnRecordOpen(r) {
 			continue
 		}
 		if reply := strings.TrimSpace(plainText(r.Reply)); reply != "" {
-			replies = append(replies, chatReply{text: reply, at: r.EndedAt, prompts: asked})
-			asked = nil
+			replies = append(replies, chatReply{text: reply, at: r.EndedAt, prompts: s.chatReplyPrompt(a, r.Prompt, r.StartedAt)})
 		}
 	}
-	// A finished turn can report before the ledger read comes back.
-	if liveReply != "" && !live && (a.Phase == "replied" || len(records) == 0) {
-		known := len(replies) > 0 && replies[len(replies)-1].text == liveReply ||
-			first > 0 && strings.TrimSpace(plainText(records[first-1].Reply)) == liveReply
-		if !known {
-			replies = append(replies, chatReply{text: liveReply, prompts: asked})
+	if !live && (a.Phase == "replied" || len(records) == 0) {
+		if reported, ok := s.chatReportedReply(a, act, turn, records); ok {
+			replies = append(replies, reported)
 		}
 	}
 	return replies
+}
+
+func (s *Store) chatReplyPrompt(a FleetAgent, text string, at float64) []roundPrompt {
+	if !realPrompt(text) {
+		return nil
+	}
+	return []roundPrompt{s.slipPrompt(a, roundPrompt{text: strings.TrimSpace(text), at: at})}
+}
+
+// An activity report can lag the session history, especially after restart. Only
+// use it to fill a missing reply, and pair it with the prompt from that same report.
+func (s *Store) chatReportedReply(a FleetAgent, act *Activity, turn TurnView, records []source.TurnRecord) (chatReply, bool) {
+	if turn.Latest == nil || turn.Latest.Tone != "done" {
+		return chatReply{}, false
+	}
+	text := strings.TrimSpace(plainText(slipSaid(a, turn)))
+	if text == "" {
+		return chatReply{}, false
+	}
+	prompt, started := "", 0.0
+	if act != nil {
+		started = act.ReplyStartedAt
+		if act.Prompt != nil {
+			prompt = strings.TrimSpace(*act.Prompt)
+		}
+	}
+	if len(records) > 0 {
+		// An undated report could have been restored from an older checkpoint.
+		if started <= 0 {
+			return chatReply{}, false
+		}
+		last := len(records) - 1
+		tail := records[last]
+		if turnRecordOpen(tail) {
+			if prompt != strings.TrimSpace(tail.Prompt) {
+				return chatReply{}, false
+			}
+			last--
+		}
+		if last >= 0 && started <= records[last].EndedAt {
+			return chatReply{}, false
+		}
+	}
+	return chatReply{text: text, prompts: s.chatReplyPrompt(a, prompt, started)}, true
 }
 
 const (
