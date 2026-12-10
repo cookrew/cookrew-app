@@ -112,6 +112,41 @@ describe('leakedHeadlessShells — browsers nobody is driving', () => {
     expect(leakedHeadlessShells(line, 2 * HOUR)).toEqual([{ pid: 307, port: 0 }])
   })
 
+  // Measured 2026-12-10: full Chromes run headless by e2e launchers and agents'
+  // QA, 2 days 15 hours at ppid 1 — the shell pattern never matched them.
+  describe('a full Chrome run headless', () => {
+    const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+    const TMP = '/var/folders/7t/xx/T'
+    const pids = (text: string): number[] => leakedHeadlessShells(text, 2 * HOUR).map((l) => l.pid)
+
+    it('takes an old one whose launcher is gone, with its profile when the port is chosen', () => {
+      const line = `  9977     1 02-15:16:44 ${CHROME} --headless=new --remote-debugging-port=0 --user-data-dir=${TMP}/card-B-aViXQx --no-first-run about:blank\n`
+      expect(leakedHeadlessShells(line, 2 * HOUR)).toEqual([{ pid: 9977, port: 0, profile: `${TMP}/card-B-aViXQx` }])
+    })
+
+    it('reads a profile path with spaces up to the next flag', () => {
+      const dir = '/Users/me/Library/Application Support/cookrew/interactive-browser/abc'
+      const line = `  400     1 05:00:00 ${CHROME} --headless --remote-debugging-port=0 --user-data-dir=${dir} --no-proxy-server\n`
+      expect(leakedHeadlessShells(line, 2 * HOUR)[0]?.profile).toBe(dir)
+    })
+
+    it('never the owner’s own Chrome: it also runs at ppid 1, but not headless', () => {
+      expect(pids(`  662     1 11-05:40:22 ${CHROME} --restore-last-session\n  663     1 11-05:40:22 ${CHROME}\n`)).toEqual([])
+    })
+
+    it('never a helper, a live launcher’s Chrome, a young one, or a command naming it', () => {
+      const rows = [
+        `  501     1 03:00:00 /Applications/Google Chrome.app/Contents/Frameworks/x/Helpers/Google Chrome Helper.app/Contents/MacOS/Google Chrome Helper --type=renderer --headless`,
+        `  502  9000 03:00:00 ${CHROME} --headless=new --user-data-dir=${TMP}/card-x`,
+        `  503     1    10:00 ${CHROME} --headless=new --user-data-dir=${TMP}/card-y`,
+        `  504     1 03:00:00 /usr/bin/tail ${CHROME} --headless`,
+        `  505     1 03:00:00 /bin/zsh -c "${CHROME} --headless"`,
+        ''
+      ].join('\n')
+      expect(pids(rows)).toEqual([])
+    })
+  })
+
   it('reads lsof honestly: exit 1 with an error is a failed look, not an empty answer', () => {
     expect(lsofVerdict({ code: 1, stderr: '' })).toBe(false)
     expect(() => lsofVerdict({ code: 1, stderr: 'lsof: unacceptable port specification' })).toThrow()

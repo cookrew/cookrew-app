@@ -14,6 +14,8 @@
 // The safety argument is the same one scripts/chrome-reaper.mjs makes: a live
 // Chromium's parent is alive, so its ppid is not 1 — it is never a candidate.
 import { execFile, execFileSync } from 'node:child_process'
+import { readFile } from 'node:fs/promises'
+import path from 'node:path'
 import { promisify } from 'node:util'
 
 const execFileAsync = promisify(execFile)
@@ -85,6 +87,19 @@ export function reapOrphanChrome(marker: string, over: ReapDeps = {}): number[] 
 // ---------------------------------------------------------------------------
 
 const HEADLESS_SHELL_BINARY = /^\S*\/chrome-headless-shell(?:\s|$)/
+/**
+ * A full Chrome run headless by a script: `Google Chrome --headless=new
+ * --user-data-dir=$TMPDIR/card-B-…`. Measured 2026-12-10: three of them, from
+ * e2e launchers and agents' QA, 2 days 15 hours old at ppid 1, with their
+ * helpers — the shell pattern above never matched them. The path is the
+ * binary itself (a space inside it is never followed by '-' or '/', so a
+ * command that merely names it does not match); `--headless` is required, so
+ * the owner's own Chrome, which also runs at ppid 1, is never a candidate.
+ */
+const HEADLESS_CHROME_BINARY =
+  /^\/(?:\S|\s(?![-/]))*?\.app\/Contents\/MacOS\/(?:Google Chrome(?: Canary| for Testing)?|Chromium)(?=\s)/
+const isHeadlessChrome = (args: string): boolean =>
+  HEADLESS_CHROME_BINARY.test(args) && /\s--headless(?:=\S*)?(?:\s|$)/.test(args) && !args.includes(' --type=')
 
 /** `ps` etime, `[[dd-]hh:]mm:ss`, in milliseconds. */
 export function elapsedMs(etime: string): number | null {
@@ -98,6 +113,8 @@ export interface HeadlessLeak {
   pid: number
   /** Its debug port; null when no client could ever be attached to it. */
   port: number | null
+  /** Its user-data-dir, when its port is 0: where Chrome wrote the one it chose. */
+  profile?: string
 }
 
 /** From `ps -Aww -o pid=,ppid=,etime=,args=`: old shells with no parent. */
@@ -105,12 +122,16 @@ export function leakedHeadlessShells(psOutput: string, minAgeMs: number): Headle
   const leaks: HeadlessLeak[] = []
   for (const line of psOutput.split('\n')) {
     const match = /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(.*)$/.exec(line)
-    if (!match || Number(match[2]) !== 1 || !HEADLESS_SHELL_BINARY.test(match[4])) continue
+    if (!match || Number(match[2]) !== 1) continue
+    if (!HEADLESS_SHELL_BINARY.test(match[4]) && !isHeadlessChrome(match[4])) continue
     const age = elapsedMs(match[3])
     if (age === null || age < minAgeMs) continue
     // A helper at ppid 1 has lost its browser; the port in its args is a copy.
     const port = match[4].includes('--type=') ? null : /--remote-debugging-port=(\d+)/.exec(match[4])?.[1]
-    leaks.push({ pid: Number(match[1]), port: port ? Number(port) : null })
+    const leak: HeadlessLeak = { pid: Number(match[1]), port: port ? Number(port) : null }
+    // Port 0: Chrome chose one and wrote it into its profile (DevToolsActivePort).
+    const profile = leak.port === 0 ? /--user-data-dir=(.+?)(?= --|$)/.exec(match[4])?.[1] : undefined
+    leaks.push(profile ? { ...leak, profile } : leak)
   }
   return leaks
 }
@@ -124,12 +145,23 @@ export function lsofVerdict(failure: { code?: unknown; stderr?: unknown }): bool
   throw new Error(`lsof failed: ${String(failure.stderr ?? failure.code)}`)
 }
 
+/** The port a `--remote-debugging-port=0` Chrome chose, from its profile; null when unknown. */
+export async function chosenDebugPort(profile: string): Promise<number | null> {
+  try {
+    const port = Number((await readFile(path.join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0])
+    return Number.isInteger(port) && port > 0 ? port : null
+  } catch {
+    return null
+  }
+}
+
 /**
  * Asked by process as well as by port: port 0 means Chrome picked one, and it
  * is in no argument. Then any established connection counts, the awake side.
  */
 async function headlessHasClient(leak: HeadlessLeak): Promise<boolean> {
-  const tcp = leak.port ? `-iTCP:${leak.port}` : '-iTCP'
+  const port = leak.port || (leak.profile ? await chosenDebugPort(leak.profile) : null)
+  const tcp = port ? `-iTCP:${port}` : '-iTCP'
   try {
     const args = ['-nP', '-a', '-p', String(leak.pid), tcp, '-sTCP:ESTABLISHED', '-t']
     const { stdout } = await execFileAsync('lsof', args, { timeout: 10_000 })
