@@ -1035,7 +1035,7 @@ describe('SessionTurnSync history-source handover', () => {
     tracker.setHistorySource = (id, source) => void sources.push([id, source])
 
     sync.watch('term-1', file, parseSessionTurns) // file not written yet
-    expect(sources).toEqual([['term-1', 'scrape']])
+    expect(sources).toEqual([['term-1', 'awaiting']])
     sync.dispose()
   })
 
@@ -1046,7 +1046,7 @@ describe('SessionTurnSync history-source handover', () => {
     tracker.setHistorySource = (id, source) => void sources.push([id, source])
 
     sync.watch('term-1', file, parseSessionTurns)
-    expect(sources.at(-1)).toEqual(['term-1', 'scrape'])
+    expect(sources.at(-1)).toEqual(['term-1', 'awaiting'])
 
     writeFileSync(file, TURN_1.join('\n') + '\n', 'utf8')
     await vi.advanceTimersByTimeAsync(200)
@@ -1064,7 +1064,7 @@ describe('SessionTurnSync history-source handover', () => {
     // Restore/rewind rebinds the node to a session file that does not exist
     // yet — the window reopens, so the scrape has to cover it again.
     sync.watch('term-1', path.join(path.dirname(file), 'rebound.jsonl'), parseSessionTurns)
-    expect(sources).toEqual([['term-1', 'scrape']])
+    expect(sources).toEqual([['term-1', 'awaiting']])
     sync.dispose()
   })
 

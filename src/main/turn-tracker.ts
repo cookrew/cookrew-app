@@ -588,6 +588,20 @@ interface PendingDispatch {
  * cleared, or re-armed for a retry — is a NO-OP instead of minting a fresh
  * deliveredPrompt/open-turn fact that no turn will ever resolve.
  */
+/**
+ * Where a terminal's durable history comes from (setHistorySource): its session
+ * file, the screen scrape, or the scrape covering a watched file that has not
+ * appeared yet — live only, never saved.
+ */
+export type HistorySource = 'file' | 'scrape' | 'awaiting'
+
+/**
+ * How long an awaited session file may take before the scrape is saved again. A
+ * fresh Claude boot writes its file once the UserPromptSubmit hooks finish
+ * (seconds; 40 s measured on 12-10); minutes means the file is not coming.
+ */
+export const AWAIT_FILE_GRACE_MS = 3 * 60_000
+
 export interface DispatchDeliveryGen {
   dispatchId: string
   /**
@@ -813,6 +827,17 @@ export class TurnTracker extends EventEmitter {
    * something to have proven the file path works for it.
    */
   private fileBacked = new Set<string>()
+  /**
+   * Terminals whose session file is WATCHED but has not proven itself yet (a fresh
+   * --session-id boot, a rebind). The scrape covers that window live, but writes
+   * nothing to disk: the window's turn lands in the file as soon as it exists, while
+   * a scrape line written now outlives it. On 12-10 a Claude agent whose
+   * UserPromptSubmit hooks ran 11 s left "✻ Moseying… (running hooks)" in the ledger
+   * as its reply, and every restart read that back as DONE until the file was read.
+   * Bounded by AWAIT_FILE_GRACE_MS: a file that never comes (a wrong session ref) is
+   * no file, and the scrape is that agent's only record again. Value = since when.
+   */
+  private awaitingFile = new Map<string, number>()
   /** Terminals rested on a turn their file had not closed: the rest lands when it does (restOf). */
   private owedRest = new Set<string>()
 
@@ -1523,15 +1548,17 @@ export class TurnTracker extends EventEmitter {
 
   /**
    * Declare where a terminal's durable history comes from. Called by
-   * SessionTurnSync: 'file' after a reconcile lands, 'scrape' when the watch
-   * starts or rebinds (a new session file has to prove itself again) and when
-   * it stops. Everything else — plain shells, scrape-only harnesses, and any
-   * file harness whose session file has not appeared — stays on 'scrape',
-   * which is the default and needs no call.
+   * SessionTurnSync: 'file' after a reconcile lands, 'awaiting' when the watch
+   * starts or rebinds (a new session file has to prove itself again: scraped
+   * live, saved nowhere) and 'scrape' when it stops. Everything else — plain
+   * shells, scrape-only harnesses — stays on 'scrape', which is the default
+   * and needs no call.
    */
-  setHistorySource(terminalId: string, source: 'file' | 'scrape'): void {
+  setHistorySource(terminalId: string, source: HistorySource): void {
     if (source === 'file') this.fileBacked.add(terminalId)
     else this.fileBacked.delete(terminalId)
+    if (source !== 'awaiting') this.awaitingFile.delete(terminalId)
+    else if (!this.awaitingFile.has(terminalId)) this.awaitingFile.set(terminalId, Date.now())
   }
 
   /**
@@ -2020,6 +2047,12 @@ export class TurnTracker extends EventEmitter {
     } satisfies CompletedTurn)
   }
 
+  /** A watched file not proven yet, inside its grace: the scrape is live-only. */
+  private awaitsFile(terminalId: string): boolean {
+    const since = this.awaitingFile.get(terminalId)
+    return since !== undefined && Date.now() - since < AWAIT_FILE_GRACE_MS
+  }
+
   /** True when the session file owns this terminal's durable history. */
   private writesFromFile(terminalId: string): boolean {
     return this.fileBacked.has(terminalId)
@@ -2037,7 +2070,7 @@ export class TurnTracker extends EventEmitter {
    * not the turn that produced it (scrape-history.ts logs the failure).
    */
   private persistScrape(terminalId: string, records: readonly TurnRecord[]): void {
-    if (this.writesFromFile(terminalId)) return
+    if (this.writesFromFile(terminalId) || this.awaitsFile(terminalId)) return
     this.scrapeHistory?.save(terminalId, records)
   }
 
@@ -2067,6 +2100,7 @@ export class TurnTracker extends EventEmitter {
     this.store?.remove(terminalId)
     this.scrapeHistory?.forget(terminalId)
     this.fileBacked.delete(terminalId)
+    this.awaitingFile.delete(terminalId)
     this.deliveredPrompt.delete(terminalId)
     this.scrapeEmitted.delete(terminalId)
     this.openTurnFacts.delete(terminalId)
