@@ -1,7 +1,7 @@
 import type http from 'node:http'
 import { bearerToken, readJson, respondJson, startSse } from '../mobile-http'
 import { GUEST_HINT_HEADER, GUEST_PROOF_HEADER, isRoomPath, mentionsAgent, ROOM_PAGE_MAX, type RoomAuthor, type RoomMessage } from '../../shared/room'
-import { isGuestPath } from '../../shared/room-guest-routes'
+import { isGuestPath, isMemberViewRoute } from '../../shared/room-guest-routes'
 import { handleCardRoute, isCardPath } from './card-routes'
 import type { GuestGate } from './guest-gate'
 import type { RoomCards } from './room-cards'
@@ -42,7 +42,26 @@ export interface RoomDoor {
   readonly gate: GuestGate
   /** The cards a member may use (room-cards.ts); absent where the room has none to offer. */
   readonly cards?: RoomCards | null
+  /**
+   * The workspace the room works in (its agent's card's), which a member's reads
+   * of the room's canvas are scoped to; null while the agent has no card yet.
+   * Absent: a member reads the room's chat and cards only.
+   */
+  readonly workspaceId?: () => string | null
 }
+
+/**
+ * A member's read of the room's canvas, admitted (MEMBER_VIEW_ROUTES): the
+ * server answers it as a read-only caller scoped to this workspace and nothing
+ * else (mobile-server.ts · memberView).
+ */
+export interface MemberView {
+  readonly memberView: string
+  readonly username: string
+}
+
+/** What handleGuestRequest did: nothing (false), answered (true), or a member's read for the server to answer. */
+export type GuestHandled = boolean | MemberView
 
 /** Who asked: the owner, a member, null for nobody (401), or 'unchecked' (503): cookrew.dev could not be asked. */
 export type RoomCallerAnswer = RoomCaller | 'unchecked' | null
@@ -93,7 +112,7 @@ export async function handleGuestRequest(
   response: http.ServerResponse,
   url: URL,
   deps: { readonly door: RoomDoor | null; readonly bridgedDeviceId: string | null; readonly now?: () => number }
-): Promise<boolean> {
+): Promise<GuestHandled> {
   if (!isGuestRequest(request)) return false
   // The member's table, by method and path: a terminal, LIVE, a file or a setting is never one of them.
   if (!isGuestPath(request.method ?? 'GET', `${url.pathname}${url.search}`)) {
@@ -117,8 +136,28 @@ export async function handleGuestRequest(
     if (standing === 'unknown') return 'unchecked'
     return standing === 'in' ? { role: 'guest', username: identity.username, exp: identity.exp } : null
   }
+  if (isMemberViewRoute(request.method ?? 'GET', `${url.pathname.slice(1)}${url.search}`)) return memberViewOf(response, door, await caller())
   await handleRoomRoutes(request, response, url, { room: door?.service ?? null, cards: door?.cards ?? null, caller, ...(deps.now ? { now: deps.now } : {}) })
   return true
+}
+
+/**
+ * A MEMBER'S READ OF THE ROOM'S CANVAS (MEMBER_VIEW_ROUTES), once the door let
+ * them in: the workspace it is scoped to, for the server to answer read-only.
+ * A room with no workspace to show (no agent card yet, or a door that keeps
+ * none) is 404, never the computer's focused workspace. Reads stay open on an
+ * ended room, as the room's own lines do.
+ */
+export function memberViewOf(response: http.ServerResponse, door: RoomDoor | null, caller: RoomCallerAnswer): GuestHandled {
+  if (refusedCaller(response, caller)) return true
+  if (door === null || caller === null || caller === 'unchecked') return true
+  const workspace = door.workspaceId?.() ?? null
+  if (workspace === null) {
+    respondJson(response, 404, { error: 'no_room_workspace' })
+    return true
+  }
+  door.service.seen(caller.username)
+  return { memberView: workspace, username: caller.username }
 }
 
 /** 401 for nobody, 503 for a standing that could not be checked; true when answered. */

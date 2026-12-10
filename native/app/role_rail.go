@@ -86,6 +86,10 @@ type roleDesk struct {
 
 // roleBook is the source's saved roles, when it has them.
 func (s *Store) roleBook() (source.RoleBook, bool) {
+	// The roles are the sandbox owner's library, not a room's: a member's app has none (p6_room_app.go).
+	if s.member != nil {
+		return nil, false
+	}
 	b, ok := s.src.(source.RoleBook)
 	return b, ok
 }

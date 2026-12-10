@@ -20,6 +20,8 @@ type p6State struct {
 	guest *p6Guest
 	// The open member view’s drafts and cards. Room rows and sheets are held by P7.
 	member p6Member
+	// roomApp is the member's open room drawn as the owner's app draws it (p6_room_app.go).
+	roomApp *p6RoomApp
 	// guestIn: this Store is a guest machine app inside another window (no title line of its own).
 	guestIn bool
 	// left is why the last machine was left, when it was not by a step out (machine-guest-words.ts).

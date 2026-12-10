@@ -6,9 +6,12 @@
  * OPERATED — by its creator, or a member the creator granted (the door checks
  * that, shared/room-cards.ts · mayOperateBrowser; the route alone admits no one).
  *
- * Nothing else of the machine: no terminal, no LIVE, no files, no diff but the
- * room's, no settings, no secrets, no sealed session, no card deleted, no
- * grant set (the owner's route, `api/room/cards/:id/grants`, is not here).
+ * And the room's canvas READ, as the owner's app draws it (MEMBER_VIEW_ROUTES,
+ * owner 2026-12-10): its one workspace, each card's terminal as a picture.
+ * Nothing else of the machine: nothing typed into a terminal or LIVE, no files,
+ * no other workspace, no diff but the room's, no settings, no secrets, no
+ * sealed session, no card deleted, no grant set (the owner's route,
+ * `api/room/cards/:id/grants`, is not here).
  *
  * ONE TABLE, FOUR READERS, so they can never disagree:
  *   the relay        (relay/src/canvas-policy.ts · isGuestRoute) refuses any
@@ -47,6 +50,7 @@ export type GuestRouteName =
   | 'note-write'
   | 'note-new'
   | 'browse'
+  | 'view'
 
 export interface GuestRoute {
   readonly name: GuestRouteName
@@ -60,7 +64,7 @@ const CARD = '([A-Za-z0-9_-]{1,128})'
 /** `?after=12&limit=50`: plain words only, and only where a page is read. */
 const QUERY = '(?:\\?[A-Za-z0-9_=&-]{0,200})?'
 
-export const GUEST_ROUTES: readonly GuestRoute[] = [
+const ROOM_ROUTES: readonly GuestRoute[] = [
   { name: 'room', method: 'GET', pattern: /^api\/room$/ },
   { name: 'messages', method: 'GET', pattern: new RegExp(`^api/room/messages${QUERY}$`) },
   { name: 'post', method: 'POST', pattern: /^api\/room\/messages$/ },
@@ -76,6 +80,40 @@ export const GUEST_ROUTES: readonly GuestRoute[] = [
   // A browser card operated: one action in the body (shared/room-cards.ts · MemberBrowse). Creator or grantee only.
   { name: 'browse', method: 'POST', pattern: new RegExp(`^api/room/cards/${CARD}/browse$`) }
 ]
+
+/**
+ * THE ROOM AS THE OWNER SEES IT, READ (owner 2026-12-10: 「所有room的界面包括agent
+ * view/artifact界面，要做到一模一样」, the one limit being the LIVE terminal). A
+ * member's app draws the room's workspace with the same views as the owner's:
+ * its canvas, its live change stream, each card's terminal picture and turns,
+ * the browsers' pictures. GET only, and each answered by the room's door as a
+ * READ-ONLY caller scoped to the room's one workspace (routes.ts ·
+ * memberViewOf): a node of another workspace is 404 there, a write is never
+ * one of these, and nothing types into a terminal. The conversation is the
+ * room's own (`post` above): a member's words reach the agent as the room's ask.
+ */
+const VIEW_QUERY = '(?:\\?[A-Za-z0-9_=&.%-]{0,200})?'
+
+export const MEMBER_VIEW_ROUTES: readonly GuestRoute[] = [
+  { name: 'view', method: 'GET', pattern: /^api\/workspace$/ },
+  { name: 'view', method: 'GET', pattern: /^api\/workspaces$/ },
+  { name: 'view', method: 'GET', pattern: /^api\/activity$/ },
+  { name: 'view', method: 'GET', pattern: new RegExp(`^api/events${VIEW_QUERY}$`) },
+  // The fleet feed the Agents view is drawn from, the room's workspace alone (fleet/member-fleet.ts).
+  { name: 'view', method: 'GET', pattern: /^api\/fleet\/stream$/ },
+  // A card's terminal as a picture and its turns: read, never typed into (no /raw, /input, /resize).
+  { name: 'view', method: 'GET', pattern: new RegExp(`^api/terminal/${CARD}/stream(?:/open|/live)?${VIEW_QUERY}$`) },
+  { name: 'view', method: 'GET', pattern: new RegExp(`^api/terminal/${CARD}/(?:turns|trace/index|trace/markers)$`) },
+  { name: 'view', method: 'GET', pattern: new RegExp(`^api/browser/${CARD}/thumb$`) },
+  { name: 'view', method: 'GET', pattern: new RegExp(`^api/browser/thumbs${VIEW_QUERY}$`) }
+]
+
+/** Is this one of the member's reads of the room's workspace (MEMBER_VIEW_ROUTES)? `route` has no leading slash. */
+export const isMemberViewRoute = (method: string, route: string): boolean =>
+  method.toUpperCase() === 'GET' && MEMBER_VIEW_ROUTES.some((one) => one.pattern.test(route))
+
+/** Every route a member may reach: the room's own, then its canvas read. */
+export const GUEST_ROUTES: readonly GuestRoute[] = [...ROOM_ROUTES, ...MEMBER_VIEW_ROUTES]
 
 export interface GuestRouteHit {
   readonly name: GuestRouteName

@@ -140,6 +140,10 @@ func (s *Store) p6MemberRoomView(c *ui.Context, k Ink, w, h float64) {
 		steadyGap(c)
 		return
 	}
+	// The room as the owner's app draws it, where this window has the room's door (p6_room_app.go).
+	if s.p6RoomAppView(c, row, w, h) {
+		return
+	}
 	key, st := s.p7MemberRoom(row.DeviceID)
 	s.p6MemberCardsRead(row.DeviceID)
 	m := &s.p6.member

@@ -553,6 +553,13 @@ func (s *Store) typeKeysThen(id, data string, done func(error)) {
 	if s.src == nil {
 		return
 	}
+	// A room member never types into a terminal (owner 2026-12-10): LIVE is read, not driven.
+	if s.member != nil {
+		if done != nil {
+			go done(errMemberKeys)
+		}
+		return
+	}
 	if s.keys == nil {
 		s.keys = make(chan termKeys, 256)
 		go runKeys(s.ctx, s.src, s.keys)

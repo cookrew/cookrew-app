@@ -83,8 +83,9 @@ import { companionHostsOf, LOOPBACK_HOSTS } from './companion-hosts'
 import { refuseMisdirected, refuseMisdirectedUpgrade } from './host-gate'
 import { createNameSni } from './name-sni'
 import type { DesktopCert } from './desktop-cert'
-import { handleFleetRoutes } from './fleet/routes'
+import { handleFleetRoutes, openStream as openFleetStream } from './fleet/routes'
 import { fleetServiceFor, prewarmFleet, type FleetMountOptions } from './fleet/mount'
+import { roomFleetView } from './fleet/member-fleet'
 import { readMachineDisplay } from './machine-display'
 import type { FleetService } from './fleet/service'
 import { consoleOrigin } from './registry-origin'
@@ -1260,6 +1261,115 @@ function recordBridgeDevice(
   }
 }
 
+/**
+ * A ROOM MEMBER'S READ OF THE ROOM'S CANVAS (room/routes.ts · memberViewOf,
+ * shared/room-guest-routes.ts · MEMBER_VIEW_ROUTES; owner 2026-12-10: a member
+ * sees the room as the owner's app draws it). The member's door admitted the
+ * pass and the proof; this answers the owner's own route for it, three ways
+ * narrower than any pairing:
+ *
+ *   scoped     to the room's one workspace, as a slug scopes a phone: a route
+ *              not proven scope-aware is refused, a node of another workspace
+ *              is 404, and the roster names the room's workspace alone;
+ *   read-only  the API's read scope (mobile-api.ts · memberReader): GET only,
+ *              never the owner's pairing, so the owner-only frames (HITL book,
+ *              guides, handoffs, unlock grants) are not sent;
+ *   gated      the pairing gate stays on: a server with no pairing token (an
+ *              embedder with every route open) answers a member nothing.
+ */
+/**
+ * The live stream's frames a member is sent: the room's canvas and its cards'
+ * turns, dials, subagents and monitors, each already scoped to the room's
+ * workspace by the stream itself (mobile-api.ts · inScopedCanvas). Everything
+ * else the stream carries is the owner's (every store mutation across
+ * workspaces, the board, the inbox, Sous, the window picker, the skin, the
+ * Mac's addresses) and is dropped here, by name, so a frame added to the
+ * stream later reaches a member only when it is named on this list.
+ */
+export const MEMBER_STREAM_EVENTS: ReadonlySet<string> = new Set([
+  'workspace',
+  'workspaces',
+  'activity',
+  'tuning',
+  'subagents',
+  'subagents-all',
+  'monitors',
+  'monitors-all',
+  'ui'
+])
+
+/** The member's stream: every `event:` frame not on MEMBER_STREAM_EVENTS is not written. */
+export function memberStreamOnly(response: http.ServerResponse): void {
+  const write = response.write.bind(response) as (chunk: unknown, ...rest: unknown[]) => boolean
+  response.write = ((chunk: unknown, ...rest: unknown[]): boolean => {
+    const text = typeof chunk === 'string' ? chunk : Buffer.isBuffer(chunk) ? chunk.toString('utf8') : null
+    const named = text === null ? null : /^event: ([^\n]*)\n/.exec(text)
+    if (text === null || (named !== null && !MEMBER_STREAM_EVENTS.has(named[1]))) return true
+    return write(chunk, ...rest)
+  }) as typeof response.write
+}
+
+export async function answerMemberView(
+  request: http.IncomingMessage,
+  response: http.ServerResponse,
+  url: URL,
+  deps: MobileServerDeps,
+  workspaceId: string
+): Promise<void> {
+  const gate = activePairingToken ?? deps.pairingToken ?? null
+  const roster = deps.ops.listWorkspaces()
+  if (gate === null || !roster.workspaces.some((one) => one.id === workspaceId)) {
+    respondJson(response, 404, { error: 'no_room_workspace' })
+    return
+  }
+  // The Agents view is drawn from the fleet feed: the room's workspace alone (fleet/member-fleet.ts).
+  if (url.pathname === '/api/fleet/stream') {
+    const service = fleetServiceFor(deps, levelsOptions(deps))
+    if (service === null) {
+      respondJson(response, 503, { error: 'fleet not wired' })
+      return
+    }
+    openFleetStream(request, response, service, undefined, roomFleetView(workspaceId))
+    return
+  }
+  // 404, as a slug's refusals are: a member's URL must not confirm what exists outside the room.
+  const nodeId = nodeIdOfRoute(url.pathname)
+  if (!scopedRouteSupported(url.pathname) || (nodeId !== null && !nodeInScope(workspaceId, deps.store.ownerOf(nodeId)))) {
+    respondJson(response, 404, { error: 'Not in this room' })
+    return
+  }
+  // Plain frames, so the stream below can be read frame by frame (startSse compresses when asked).
+  delete request.headers['accept-encoding']
+  const inRoom = (terminalId: string): boolean => deps.store.ownerOf(terminalId) === workspaceId
+  // The cards' turns are kept across every workspace (turn-tracker.ts): a member hears the room's alone.
+  if (url.pathname === '/api/activity') {
+    respondJson(response, 200, deps.turns.list().filter((one) => inRoom(one.terminalId)))
+    return
+  }
+  if (url.pathname === '/api/events') memberStreamOnly(response)
+  const member: MobileApiDeps = {
+    ...deps,
+    scope: workspaceId,
+    memberReader: true,
+    latestCheckpoint: (terminalId: string) => deps.traces.latestCheckpoint(terminalId),
+    pairingToken: gate,
+    pairingTokenNow: () => gate,
+    companionToken: () => false,
+    companionGate: () => false,
+    wallToken: undefined,
+    bridgedDeviceId: null,
+    bridgedDeviceName: null,
+    ops: {
+      ...deps.ops,
+      listWorkspaces: () => {
+        const all = deps.ops.listWorkspaces()
+        return { workspaces: all.workspaces.filter((one) => one.id === workspaceId), activeId: workspaceId }
+      }
+    }
+  } as MobileApiDeps
+  if (!(await handleMobileApi(request, response, url, member))) respondJson(response, 404, { error: 'Not in this room' })
+}
+
 export async function handle(
   request: http.IncomingMessage,
   response: http.ServerResponse,
@@ -1314,7 +1424,12 @@ export async function handle(
   // A GUEST PASS IS ANSWERED HERE AND NOWHERE ELSE (main/room/routes.ts): a room route for an admitted
   // guest, a 403 for every other route, before any of them (and the sealed-only refusal, which a guest
   // reached plainly over the relay cannot meet) is consulted.
-  if (await handleGuestRequest(request, response, url, { door: deps.room?.() ?? null, bridgedDeviceId: bridgeDevice?.deviceId ?? null })) return
+  const guest = await handleGuestRequest(request, response, url, { door: deps.room?.() ?? null, bridgedDeviceId: bridgeDevice?.deviceId ?? null })
+  if (guest !== false) {
+    // A member's read of the room's canvas: the owner's own routes, READ-ONLY and scoped to the room's one workspace.
+    if (guest !== true) await answerMemberView(request, response, url, deps, guest.memberView)
+    return
+  }
 
   // A device that speaks cookrew-seal/2, or every device once the owner said so,
   // is answered nothing in the clear on the relay line (seal-marks.ts says what

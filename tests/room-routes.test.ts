@@ -80,7 +80,7 @@ function exchange(method: string, url: string, headers: Record<string, string>, 
 
 type StateUnknown = 'missing' | 'unreachable'
 
-function room(options: { guests?: string[]; ask?: (prompt: string) => Promise<string>; hosted?: HostedVerdict; state?: 'open' | 'ended'; stateUnknown?: StateUnknown; verify?: 'unreachable' } = {}) {
+function room(options: { guests?: string[]; ask?: (prompt: string) => Promise<string>; hosted?: HostedVerdict; state?: 'open' | 'ended'; stateUnknown?: StateUnknown; verify?: 'unreachable'; canvas?: boolean } = {}) {
   let guests: readonly string[] = options.guests ?? [GUEST]
   let registryDown = false
   let state: 'open' | 'ended' = options.state ?? 'open'
@@ -117,7 +117,7 @@ function room(options: { guests?: string[]; ask?: (prompt: string) => Promise<st
     list.splice(at, 1, written)
     return written
   }
-  let roomCard = 't-agent'
+  let roomCard: string | null = 't-agent'
   const thumb = vi.fn(async (id: string) => ({ data: Buffer.from(`jpeg-of-${id}`), type: 'image/jpeg', at: 7 }))
   const cards = createRoomCards({
     roomCard: () => roomCard,
@@ -140,15 +140,22 @@ function room(options: { guests?: string[]; ask?: (prompt: string) => Promise<st
     thumb,
     now
   })
-  const door: RoomDoor = { service, gate, cards }
+  // With `canvas`, the sandbox's two workspaces as its store holds them: the room's (w-main) and another (w-other).
+  const roster = { workspaces: [{ id: 'w-main', name: 'main' }, { id: 'w-other', name: 'other' }], activeId: 'w-other' }
+  const stateOf = (id: string) => ({ nodes: id === 'w-main' ? nodes : id === 'w-other' ? elsewhere : [], edges: [], dirs: [] })
+  const ownerOf = (nodeId: string): string | undefined =>
+    nodes.some((one) => one.id === nodeId) ? 'w-main' : elsewhere.some((one) => one.id === nodeId) ? 'w-other' : undefined
+  const door: RoomDoor = options.canvas ? { service, gate, cards, workspaceId: () => (roomCard === null ? null : ownerOf(roomCard) ?? null) } : { service, gate, cards }
   const deps = {
     multiInstance: () => false,
-    store: { focusedId: 'w1', focusedState: { nodes: [], edges: [] }, workspaceState: () => ({ nodes: [], edges: [] }), list: () => ({ workspaces: [] }), bySlug: () => undefined, on: () => () => undefined, node: () => undefined },
+    store: options.canvas
+      ? { focusedId: 'w-other', focusedState: stateOf('w-other'), workspaceState: stateOf, list: () => roster, bySlug: () => undefined, on: () => () => undefined, node: () => undefined, ownerOf, isMultiInstance: true }
+      : { focusedId: 'w1', focusedState: { nodes: [], edges: [] }, workspaceState: () => ({ nodes: [], edges: [] }), list: () => ({ workspaces: [] }), bySlug: () => undefined, on: () => () => undefined, node: () => undefined },
     ptys: { get: () => null, on: () => () => undefined },
     turns: { list: () => [], on: () => () => undefined },
     activity: { on: () => () => undefined },
     events: { on: () => () => undefined },
-    ops: { listWorkspaces: () => [], onUiCommand: () => () => undefined },
+    ops: options.canvas ? { listWorkspaces: () => roster, onUiCommand: () => () => undefined, gitInfo: async () => null } : { listWorkspaces: () => [], onUiCommand: () => () => undefined },
     presets: [],
     traces: { latestCheckpoint: () => null },
     interactiveBrowserEnabled: () => false,
@@ -182,7 +189,7 @@ function room(options: { guests?: string[]; ask?: (prompt: string) => Promise<st
     setHosted: (next: HostedVerdict) => void (hosted = next),
     log,
     setKeysDown: (next: boolean) => void (keysDown = next),
-    moveRoomTo: (card: string) => void (roomCard = card),
+    moveRoomTo: (card: string | null) => void (roomCard = card),
     grants,
     browsed,
     nodes: () => nodes,
@@ -332,8 +339,6 @@ describe('who reaches the room', () => {
     const r = room()
     const routes: [string, string][] = [
       ['GET', '/api/presets'],
-      ['GET', '/api/workspace'],
-      ['GET', '/api/events'],
       ['GET', '/api/fleet'],
       ['GET', '/api/sandboxes'],
       ['GET', '/api/reach'],
@@ -352,8 +357,14 @@ describe('who reaches the room', () => {
       ['GET', '/api/git'],
       ['GET', '/api/secrets'],
       ['GET', '/api/tuning'],
-      ['GET', '/api/browser/b-1/thumb'],
       ['POST', '/api/nodes/n-1'],
+      // The canvas is read, never driven: a key, a resize, a write by any method.
+      ['POST', '/api/terminal/t1/raw'],
+      ['POST', '/api/terminal/t1/resize'],
+      ['PUT', '/api/workspace'],
+      ['POST', '/api/workspaces'],
+      ['GET', '/api/terminal/t1/latest'],
+      ['GET', '/api/artifact/a1'],
       ['GET', '/api/room/cards/b-1/evaluate'],
       ['PUT', '/api/room/cards/n-1/note'],
       ['GET', '/api/room/cards/b-1/navigate'],
@@ -958,5 +969,87 @@ describe('room collaboration, end to end (owner 2026-12-01)', () => {
       expect(r.ask, change).toHaveBeenCalledTimes(1)
       expect(r.service.messages(0).some((one) => one.author.role === 'agent' && one.text.startsWith('Not run')), change).toBe(true)
     }
+  })
+})
+
+describe('a member reads the room as the owner sees it (owner 2026-12-10)', () => {
+  it('with no workspace to show, a canvas read is 404, never the focused workspace', async () => {
+    const r = room()
+    for (const path of ['/api/workspace', '/api/workspaces', '/api/events', '/api/browser/b-1/thumb']) {
+      const answer = await r.send('GET', path, r.asGuest('GET', path))
+      expect(answer.status, path).toBe(404)
+      expect(json(answer).error, path).toBe('no_room_workspace')
+    }
+  })
+
+  it('reads the room’s one workspace, and the roster names it alone', async () => {
+    const r = room({ canvas: true })
+    const list = await r.send('GET', '/api/workspaces', r.asGuest('GET', '/api/workspaces'))
+    expect(list.status).toBe(200)
+    expect(json(list)).toEqual({ workspaces: [{ id: 'w-main', name: 'main' }], activeId: 'w-main' })
+    const canvas = await r.send('GET', '/api/workspace', r.asGuest('GET', '/api/workspace'))
+    expect(canvas.status).toBe(200)
+    const ids = (json(canvas).nodes as { id: string }[]).map((one) => one.id)
+    expect(ids).toContain('t-agent')
+    expect(ids).not.toContain('t-other')
+  })
+
+  it('follows the room when a share moves it, and says 404 while it has no card', async () => {
+    const r = room({ canvas: true })
+    r.moveRoomTo('t-other')
+    expect(json(await r.send('GET', '/api/workspaces', r.asGuest('GET', '/api/workspaces'))).activeId).toBe('w-other')
+    r.moveRoomTo(null)
+    expect((await r.send('GET', '/api/workspace', r.asGuest('GET', '/api/workspace'))).status).toBe(404)
+  })
+
+  it('a card of another workspace is not there, and nothing is typed or changed', async () => {
+    const r = room({ canvas: true })
+    for (const path of ['/api/terminal/t-other/turns', '/api/terminal/t-other/stream?limit=20', '/api/terminal/t-other/stream/open', '/api/browser/b-twin/thumb']) {
+      expect((await r.send('GET', path, r.asGuest('GET', path))).status, path).toBe(404)
+    }
+    for (const [method, path] of [['POST', '/api/terminal/t-agent/raw'], ['POST', '/api/terminal/t-agent/input'], ['POST', '/api/terminal/t-agent/resize'], ['DELETE', '/api/nodes/t-agent'], ['POST', '/api/workspaces/switch']]) {
+      expect((await r.send(method, path, r.asGuest(method, path), {})).status, `${method} ${path}`).toBe(403)
+    }
+    expect(r.ask).not.toHaveBeenCalled()
+  })
+
+  it('nobody off the list, and no pass without its proof', async () => {
+    const r = room({ canvas: true })
+    r.setGuests([])
+    expect((await r.send('GET', '/api/workspace', r.asGuest('GET', '/api/workspace'))).status).toBe(401)
+    r.setGuests([GUEST])
+    expect((await r.send('GET', '/api/workspace', { authorization: `Bearer ${r.passFor()}` })).status).toBe(401)
+    // A proof for another route opens nothing.
+    expect((await r.send('GET', '/api/workspace', r.asGuest('GET', '/api/workspaces'))).status).toBe(401)
+  })
+
+  it('the owner’s own route is unchanged by any of this', async () => {
+    const r = room({ canvas: true })
+    const list = await r.send('GET', '/api/workspaces', r.owner)
+    expect(list.status).toBe(200)
+    expect((json(list).workspaces as unknown[]).length).toBe(2)
+  })
+})
+
+describe('the member’s live stream', () => {
+  it('carries the room’s frames by name and drops the owner’s', async () => {
+    const { memberStreamOnly, MEMBER_STREAM_EVENTS } = await import('../src/main/mobile-server')
+    const written: string[] = []
+    const response = { write: (chunk: string) => (written.push(chunk), true) } as unknown as http.ServerResponse
+    memberStreamOnly(response)
+    for (const name of ['workspace', 'activity', 'event', 'board', 'inbox', 'hitl-book', 'skin', 'sous', 'use', 'reach', 'guides', 'handoffs']) {
+      response.write(`event: ${name}\ndata: {}\n\n`)
+    }
+    response.write(':hb\n\n')
+    expect(written).toEqual(['event: workspace\ndata: {}\n\n', 'event: activity\ndata: {}\n\n', ':hb\n\n'])
+    expect(MEMBER_STREAM_EVENTS.has('event')).toBe(false)
+  })
+
+  it('a member’s activity is the room’s cards alone', async () => {
+    const r = room({ canvas: true })
+    ;(r.deps as unknown as { turns: { list: () => unknown[] } }).turns.list = () => [{ terminalId: 't-agent' }, { terminalId: 't-other' }]
+    const answer = await r.send('GET', '/api/activity', r.asGuest('GET', '/api/activity'))
+    expect(answer.status).toBe(200)
+    expect(JSON.parse(answer.body)).toEqual([{ terminalId: 't-agent' }])
   })
 })

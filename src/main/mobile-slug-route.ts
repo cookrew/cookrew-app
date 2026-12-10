@@ -130,6 +130,10 @@ export const NODE_ROUTES: RegExp[] = [
   /^\/api\/terminal\/[^/]+\/raw$/,
   /^\/api\/terminal\/[^/]+\/resize$/,
   /^\/api\/terminal\/[^/]+\/stream$/,
+  // The transcript's opening read and its open tail (stream-index-routes.ts,
+  // stream-live.ts): keyed by the terminal id in the path, never by focus. A
+  // room member's app reads a card's transcript through these (room-guest-routes.ts).
+  /^\/api\/terminal\/[^/]+\/stream\/(?:open|live)$/,
   // Submit paths (already scoped before this change).
   /^\/api\/terminal\/[^/]+\/(?:input|ask)$/,
   /^\/api\/terminal\/[^/]+\/output$/,

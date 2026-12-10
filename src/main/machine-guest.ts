@@ -364,12 +364,16 @@ export interface GuestFetchAsk {
 const GUEST_ASK_BODY_MAX = 8 * 1024 * 1024
 const GUEST_ASK_METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'])
 
-/** The ask as the window sent it, checked; null for anything that is not one. */
-export function parseGuestFetchAsk(value: unknown): GuestFetchAsk | null {
+/**
+ * The ask as the window sent it, checked; null for anything that is not one.
+ * `addressed` says whose door the url must be on: a machine's by default, a
+ * room's for the room's door (room/room-guest-door.ts).
+ */
+export function parseGuestFetchAsk(value: unknown, addressed: (url: string) => boolean = (url) => guestMachineOf(url) !== null): GuestFetchAsk | null {
   if (value === null || typeof value !== 'object') return null
   const ask = value as Record<string, unknown>
   const { url, method, headers, body } = ask
-  if (typeof url !== 'string' || url.length > 8192 || guestMachineOf(url) === null) return null
+  if (typeof url !== 'string' || url.length > 8192 || !addressed(url)) return null
   if (typeof method !== 'string' || !GUEST_ASK_METHODS.has(method.toUpperCase())) return null
   if (headers === null || typeof headers !== 'object' || Array.isArray(headers)) return null
   const kept: Record<string, string> = {}

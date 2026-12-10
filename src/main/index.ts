@@ -400,6 +400,7 @@ import { ROOM_TARGET_FILE, writeRoomTarget } from './room/room-target'
 import { ROOM_DIR_NAME } from './room/room-log'
 import { roomAsk } from './room/room-ask'
 import { createGuestClient } from './room/guest-client'
+import { createRoomGuestDoor, roomGuestAddressOf } from './room/room-guest-door'
 import { createRoomChat, registerRoomChatIpc } from './room/room-chat'
 import { createRoomCardsClient, registerRoomCardsIpc } from './room/room-cards-client'
 import { roomHostedVerdict } from './room/room-collab'
@@ -4347,6 +4348,8 @@ function sandboxRoom(): RoomDoor | null {
     }),
     cardStatus: (cardId) => turns.phaseOf(cardId) ?? 'offline',
     cardExists: (cardId) => store.nodeAcrossWorkspaces(cardId)?.node.kind === 'terminal',
+    // The room's workspace, which a member's reads of its canvas are scoped to (room/routes.ts · memberViewOf).
+    workspaceOf: (cardId) => store.nodeAcrossWorkspaces(cardId)?.workspaceId ?? null,
     // A room's cards (room/room-cards.ts): the room agent's own canvas, as a member may use it.
     cards: {
       canvasOf: (cardId) => {
@@ -11634,6 +11637,23 @@ function registerIpc(handlers: RestoreHandlers): void {
       return
     }
     void answerGuestFetch(guestDoor, checked, port1)
+  })
+  // ANOTHER ACCOUNT'S ROOM, DRAWN AS THIS APP DRAWS A WORKSPACE (room/room-guest-door.ts): the native window's
+  // calls for the room's chat, cards and canvas read, each down the relay as this member's (pass and proof added
+  // here). The owner window's top frame only; nothing is carried behind the owner's lock.
+  const roomDoor = createRoomGuestDoor({ client: roomGuest, locked: () => ownerLock.locked })
+  ipcMain.on('room-guest:fetch', (event, ask: unknown, nonce: unknown) => {
+    if (!ownerFrame(event)) return
+    if (typeof nonce !== 'string' || nonce.length === 0 || nonce.length > 100) return
+    const checked = parseGuestFetchAsk(ask, (url) => roomGuestAddressOf(url) !== null)
+    const { port1, port2 } = new MessageChannelMain()
+    event.sender.postMessage('room-guest:port', { nonce }, [port2])
+    if (checked === null) {
+      port1.postMessage({ t: 'error' })
+      port1.close()
+      return
+    }
+    void answerGuestFetch(roomDoor, checked, port1)
   })
   // Owner acts, gated as the account's are: work in another machine from here, and this machine's one proof.
   // Full control of another machine is never handed out behind a locked screen.
