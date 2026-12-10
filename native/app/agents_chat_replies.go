@@ -7,10 +7,12 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// chatReply is one completed reply in the feed and when its turn ended (epoch ms, 0 unknown).
+// chatReply is one completed reply in the feed, the prompts that produced it (the owner's or an
+// agent's, oldest first), and when its turn ended (epoch ms, 0 unknown).
 type chatReply struct {
-	text string
-	at   float64
+	text    string
+	at      float64
+	prompts []roundPrompt
 }
 
 // chatReplyMost bounds how far back the unread replies are read: a ledger never read (an
@@ -37,15 +39,22 @@ func (s *Store) chatReplies(a FleetAgent, turn TurnView) []chatReply {
 	}
 	first = max(first, len(records)-chatReplyMost)
 	var replies []chatReply
+	// asked is what was sent since the last reply: it stands above the reply it produced (owner
+	// 12-10: 只有agent的回复，没有我的prompt来回 — the feed showed only the open round's prompts).
+	var asked []roundPrompt
 	for i := first; i < len(records); i++ {
 		r := records[i]
+		if realPrompt(r.Prompt) {
+			asked = append(asked, s.slipPrompt(a, roundPrompt{text: strings.TrimSpace(r.Prompt), at: r.StartedAt}))
+		}
 		// Only the tail can be open, and only a session file's record (it has a uuid) is
 		// written before its turn ends: a scraped one is added once the turn is over.
 		if i == len(records)-1 && !r.Final && r.UUID != "" && (live || liveReply != "") {
 			continue
 		}
 		if reply := strings.TrimSpace(plainText(r.Reply)); reply != "" {
-			replies = append(replies, chatReply{reply, r.EndedAt})
+			replies = append(replies, chatReply{text: reply, at: r.EndedAt, prompts: asked})
+			asked = nil
 		}
 	}
 	// A finished turn can report before the ledger read comes back.
@@ -53,7 +62,7 @@ func (s *Store) chatReplies(a FleetAgent, turn TurnView) []chatReply {
 		known := len(replies) > 0 && replies[len(replies)-1].text == liveReply ||
 			first > 0 && strings.TrimSpace(plainText(records[first-1].Reply)) == liveReply
 		if !known {
-			replies = append(replies, chatReply{text: liveReply})
+			replies = append(replies, chatReply{text: liveReply, prompts: asked})
 		}
 	}
 	return replies
@@ -68,9 +77,9 @@ const (
 )
 
 // chatReplyBubbles draws the replies, the newest three until More (or a press on a cut reply)
-// opens them all, as the agent card's words unfold. prompts is drawn where the round's first
-// prompt stands among them: replies that came before it stay above it, still unread.
-func (s *Store) chatReplyBubbles(c *ui.Context, k Ink, a FleetAgent, replies []chatReply, roundAt float64, width float32, prompts func()) {
+// opens them all, as the agent card's words unfold. Every reply stands under the prompts that
+// produced it, so the block reads as a back-and-forth; prompts draws the open round's, after them.
+func (s *Store) chatReplyBubbles(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent, replies []chatReply, width float32, prompts func()) {
 	open := s.chatReplyOpen == a.ID
 	hidden := 0
 	if !open {
@@ -86,12 +95,10 @@ func (s *Store) chatReplyBubbles(c *ui.Context, k Ink, a FleetAgent, replies []c
 		s.chatReplyH = map[string]float32{}
 	}
 	overflow := hidden > 0
-	placed := false
 	for i := hidden; i < len(replies); i++ {
 		r := replies[i]
-		if !placed && (roundAt == 0 || r.at == 0 || r.at >= roundAt) {
-			prompts()
-			placed = true
+		for _, p := range r.prompts {
+			s.slipAsked(c, k, senderAgent(ws, p), p.text, width*0.8, false)
 		}
 		key := fmt.Sprintf("chat-reply-%s-%d", a.ID, i)
 		bubble := ui.Box(c.Key(key)).AlignSelf(ui.Start).MaxWidth(width).Padding(chatReplyPadY, 10).
@@ -116,9 +123,7 @@ func (s *Store) chatReplyBubbles(c *ui.Context, k Ink, a FleetAgent, replies []c
 			bubble.Label(fmt.Sprintf("Reply %d of %d from %s", i+1, len(replies), a.Name)).OnClick(toggle)
 		}
 	}
-	if !placed {
-		prompts()
-	}
+	prompts()
 	if open && len(replies) > 0 {
 		chatButton(c, k, "Less", toggle)
 	} else if overflow {

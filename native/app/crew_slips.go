@@ -704,33 +704,12 @@ func (s *Store) slipRound(a FleetAgent, status string, turn TurnView) ([]roundPr
 	}
 	seen := map[string]bool{}
 	var round []roundPrompt
-	ws := s.openWorkspace()
 	for _, p := range out {
-		// Signed by its sender (cookrew ask, recruit): that is who sent it, restart or not.
-		signer, text := splitSender(p.text)
-		p.text = strings.TrimSpace(text)
-		if seen[p.text] {
+		p = s.slipPrompt(a, p)
+		if p.text == "" || seen[p.text] {
 			continue
 		}
 		seen[p.text] = true
-		switch {
-		case signer != "":
-			if ws != nil {
-				for _, x := range ws.Agents {
-					if x.Name == signer {
-						p.from = x.ID
-					}
-				}
-			}
-			if p.from == "" {
-				p.name = signer
-			}
-		default:
-			p.from = s.askerAt(a.ID, p.at)
-			if p.from == "" {
-				p.from = s.recruiterOf(a.ID, p.text)
-			}
-		}
 		round = append(round, p)
 	}
 	sort.SliceStable(round, func(i, j int) bool { return round[i].at < round[j].at })
@@ -746,6 +725,32 @@ func (s *Store) slipRound(a FleetAgent, status string, turn TurnView) ([]roundPr
 		}
 	}
 	return round, plainText(slipSaid(a, turn))
+}
+
+// slipPrompt is one prompt as the slip draws it: its signature stripped and its sender resolved.
+// Signed by its sender (cookrew ask, recruit): that is who sent it, restart or not; otherwise the
+// agent that asked at that moment, or the card that recruited it.
+func (s *Store) slipPrompt(a FleetAgent, p roundPrompt) roundPrompt {
+	signer, text := splitSender(p.text)
+	p.text = strings.TrimSpace(text)
+	if signer != "" {
+		if ws := s.openWorkspace(); ws != nil {
+			for _, x := range ws.Agents {
+				if x.Name == signer {
+					p.from = x.ID
+				}
+			}
+		}
+		if p.from == "" {
+			p.name = signer
+		}
+		return p
+	}
+	p.from = s.askerAt(a.ID, p.at)
+	if p.from == "" {
+		p.from = s.recruiterOf(a.ID, p.text)
+	}
+	return p
 }
 
 var mdHead = regexp.MustCompile(`(?m)^#{1,6}\s+`)
