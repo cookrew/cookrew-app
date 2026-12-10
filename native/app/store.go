@@ -300,8 +300,11 @@ type Store struct {
 	// crewTop is the room over the crew this frame: the roles' line when the dock has their rail's place.
 	crewTop float64
 	// slips are the live agents over the crew: the open one, their height, who asked whom (crew_slips.go).
-	slips          crewSlips
-	chatReadAt     map[string]chatRead
+	slips      crewSlips
+	chatReadAt map[string]chatRead
+	// chatHeldReads are Mark reads the Mac had not finished when tapped; each is
+	// acknowledged once the ledger carries its checkpoint (agents_chat.go).
+	chatHeldReads  map[string]*chatHeld
 	chatForce      bool // exercise the preview under the legacy test harness
 	chatScroll     ui.ScrollState
 	chatTail       string

@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -509,6 +510,193 @@ func (r *stallingReplySource) TurnSeen(_ context.Context, _ string) error       
 func (*stallingReplySource) HitlCutoff(context.Context) (float64, error)           { return 0, nil }
 func (*stallingReplySource) HitlMarks(context.Context, []map[string]any) error     { return nil }
 func (*stallingReplySource) ReadHitlBook(context.Context) (json.RawMessage, error) { return nil, nil }
+
+// Owner 12-11: a tap that lands before the Mac has finished the reply it
+// showed is not an error. The reply leaves the feed at once, and the exact
+// checkpoint is acknowledged as soon as the ledger carries it.
+func TestChatHeldReadAcknowledgesWhenTheReplyFinishes(t *testing.T) {
+	at := 20.0
+	reply := source.TurnRecord{Prompt: "go", Reply: "an answer", UUID: "u1", StartedAt: 15, EndedAt: 20}
+	a := FleetAgent{ID: "sync", Phase: "replied", PhaseSince: &at}
+	src := &syncingReplySource{accountSource: &accountSource{}, final: false}
+	s, pump := chatSyncStore(t, src, a)
+	s.slips.hist = map[string]*slipHist{a.ID: {at: "-", records: []source.TurnRecord{reply}}}
+	if !s.chatUnread(a) {
+		t.Fatal("the reply did not start unread")
+	}
+	s.chatMarkRead(a)
+	if s.chatUnread(a) {
+		t.Fatal("Mark read waited for the Mac before it showed")
+	}
+	if s.pr.err != "" {
+		t.Fatalf("the tap asked the owner to try again: %q", s.pr.err)
+	}
+	if s.chatHeldReads[a.ID] == nil {
+		t.Fatal("the early read was not held")
+	}
+	src.finish(reply)
+	pump(t, "the exact read", func() bool { return len(src.seen()) == 1 })
+	if got := src.seen(); got[0].UUID != "u1" {
+		t.Fatalf("read %+v instead of u1", got[0])
+	}
+	pump(t, "the held read to clear", func() bool { return s.chatHeldReads[a.ID] == nil })
+	if s.pr.err != "" {
+		t.Fatalf("the finished read complained: %q", s.pr.err)
+	}
+}
+
+// The ledger itself can lag the feed: no turn at all when the tap lands.
+// Reading the turns as they arrive finds the checkpoint, never a newer one.
+func TestChatHeldReadFindsTheReplyInTheLedger(t *testing.T) {
+	at := 20.0
+	reply := source.TurnRecord{Prompt: "go", Reply: "an answer", UUID: "u2", StartedAt: 15, EndedAt: 20, Final: true}
+	a := FleetAgent{ID: "lag", Phase: "replied", PhaseSince: &at}
+	src := &syncingReplySource{accountSource: &accountSource{}, final: true}
+	s, pump := chatSyncStore(t, src, a)
+	s.slips.hist = map[string]*slipHist{a.ID: {at: "-"}}
+	s.chatMarkRead(a)
+	if s.chatUnread(a) || s.pr.err != "" {
+		t.Fatalf("the early read showed late or complained: unread %v, said %q", s.chatUnread(a), s.pr.err)
+	}
+	src.add(reply)
+	pump(t, "the exact read", func() bool { return len(src.seen()) == 1 })
+	if got := src.seen(); got[0].UUID != "u2" {
+		t.Fatalf("read %+v instead of u2", got[0])
+	}
+}
+
+// A new turn before the held one landed must never be marked read in its
+// place: the reply the owner tapped is the one that leaves, no other.
+func TestChatHeldReadNeverMarksANewerTurn(t *testing.T) {
+	at := 20.0
+	a := FleetAgent{ID: "next", Phase: "replied", PhaseSince: &at}
+	src := &syncingReplySource{accountSource: &accountSource{}, final: true}
+	s, pump := chatSyncStore(t, src, a)
+	s.slips.hist = map[string]*slipHist{a.ID: {at: "-"}}
+	s.chatMarkRead(a)
+	pump(t, "the first try", func() bool {
+		held := s.chatHeldReads[a.ID]
+		return held != nil && held.tries > 0
+	})
+	next := 40.0
+	src.add(source.TurnRecord{Prompt: "again", Reply: "a newer answer", UUID: "u4", StartedAt: 35, EndedAt: 40, Final: true})
+	s.Machines[0].Snapshot.Workspaces[0].Agents[0].PhaseSince = &next
+	pump(t, "the held read to give up", func() bool { return s.chatHeldReads[a.ID] == nil })
+	if got := src.seen(); len(got) != 0 {
+		t.Fatalf("a newer turn was marked read: %+v", got)
+	}
+	if !s.chatUnread(s.Machines[0].Snapshot.Workspaces[0].Agents[0]) {
+		t.Fatal("the newer reply did not stay unread")
+	}
+}
+
+// A reply the Mac never finishes comes back unread, silently: the tap was
+// honest, there is nothing for the owner to retry.
+func TestChatHeldReadGivesBackAnUnfinishedReply(t *testing.T) {
+	at := 20.0
+	reply := source.TurnRecord{Prompt: "go", Reply: "an answer", UUID: "u3", StartedAt: 15, EndedAt: 20}
+	a := FleetAgent{ID: "never", Phase: "replied", PhaseSince: &at}
+	src := &syncingReplySource{accountSource: &accountSource{}, final: false}
+	s, pump := chatSyncStore(t, src, a)
+	s.slips.hist = map[string]*slipHist{a.ID: {at: "-", records: []source.TurnRecord{reply}}}
+	s.chatMarkRead(a)
+	s.chatHeldReads[a.ID].until = time.Now()
+	pump(t, "the held read to give up", func() bool { return s.chatHeldReads[a.ID] == nil })
+	if !s.chatUnread(a) {
+		t.Fatal("a reply the Mac never kept stayed read")
+	}
+	if s.pr.err != "" {
+		t.Fatalf("giving the reply back complained: %q", s.pr.err)
+	}
+}
+
+// chatSyncStore runs a Store whose updates the test pumps, so every callback
+// and every Store field is touched on one goroutine.
+func chatSyncStore(t *testing.T, src source.Source, a FleetAgent) (*Store, func(*testing.T, string, func() bool)) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	updates := make(chan func(), 256)
+	s := &Store{stop: StopAgents}
+	s.ctx = ctx
+	s.update = func(fn func()) {
+		select {
+		case updates <- fn:
+		case <-ctx.Done():
+		}
+	}
+	s.src = src
+	s.Machines = []Machine{{Local: true, Snapshot: &FleetSnapshot{Workspaces: []FleetWorkspace{{ID: "w", Agents: []FleetAgent{a}}}}}}
+	pump := func(t *testing.T, what string, ready func() bool) {
+		t.Helper()
+		deadline := time.Now().Add(10 * time.Second)
+		for !ready() {
+			if time.Now().After(deadline) {
+				t.Fatalf("waiting for %s", what)
+			}
+			select {
+			case fn := <-updates:
+				fn()
+			case <-time.After(5 * time.Millisecond):
+			}
+		}
+	}
+	return s, pump
+}
+
+// syncingReplySource is a Mac that refuses an exact read until it has finished
+// the turn, and whose /turns may not carry it yet.
+type syncingReplySource struct {
+	*accountSource
+	mu    sync.Mutex
+	turns []source.TurnRecord
+	final bool
+	acks  []source.TurnRecord
+}
+
+func (*syncingReplySource) TurnSeen(context.Context, string) error            { return nil }
+func (*syncingReplySource) HitlCutoff(context.Context) (float64, error)       { return 0, nil }
+func (*syncingReplySource) HitlMarks(context.Context, []map[string]any) error { return nil }
+func (*syncingReplySource) ReadHitlBook(context.Context) (json.RawMessage, error) {
+	return nil, nil
+}
+
+func (r *syncingReplySource) add(rec source.TurnRecord) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.turns = append(r.turns, rec)
+}
+
+func (r *syncingReplySource) finish(rec source.TurnRecord) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.turns = append(r.turns, rec)
+	r.final = true
+}
+
+func (r *syncingReplySource) seen() []source.TurnRecord {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]source.TurnRecord(nil), r.acks...)
+}
+
+func (*syncingReplySource) ForkTerminal(context.Context, string, *int) error { return nil }
+
+func (r *syncingReplySource) ListTurns(context.Context, string) ([]source.TurnRecord, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]source.TurnRecord(nil), r.turns...), nil
+}
+
+func (r *syncingReplySource) ReplySeen(_ context.Context, _ string, rec source.TurnRecord) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if !r.final {
+		return errors.New("not a finished reply")
+	}
+	r.acks = append(r.acks, rec)
+	return nil
+}
 
 // Use the actual dock hit target rather than the timeline's separate click handler:
 // the dock used to send TurnSeen after the navigation hook returned.
