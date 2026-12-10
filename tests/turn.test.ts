@@ -446,6 +446,33 @@ describe('parseAgentGlance', () => {
     expect(glance.message).toBe('查了一圈，仓库还没有提交。')
   })
 
+  // A live pane read 12-10: the call in flight has its ⏺ blinked off half the time.
+  const RUNNING = (dot: string): string =>
+    [
+      '⏺ Bash(git status)',
+      '  ⎿  clean',
+      '',
+      `${dot} Bash(herdr --session cookrew pane read w2:p1WM 2>&1 | tail -25 | cut -c1-110 | something`,
+      '      longer that wraps)',
+      '  ⎿  Running…',
+      '',
+      '✢ Moseying… (18m 49s · ↓ 11.7k tokens)'
+    ].join('\n')
+
+  it('keeps the running tool while its dot blinks off', () => {
+    const on = parseAgentGlance(RUNNING('⏺'))
+    const off = parseAgentGlance(RUNNING(' '))
+    expect(on.tools).toHaveLength(2)
+    expect(off.tools).toEqual(on.tools)
+    expect(off.message).toBeNull()
+  })
+
+  it('never takes a reply line that starts like a call for a dotless tool', () => {
+    const glance = parseAgentGlance('⏺ The fix calls\n  Render(view) once per frame.\n\n✻ Baked for 3s')
+    expect(glance.tools).toEqual([])
+    expect(glance.message).toBe('The fix calls\nRender(view) once per frame.')
+  })
+
   it('returns nulls on plain shell output', () => {
     const glance = parseAgentGlance('$ ls\nfile-a  file-b')
     expect(glance).toEqual({ status: null, tools: [], message: null })
