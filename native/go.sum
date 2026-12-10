@@ -8,6 +8,8 @@ github.com/anvztor/mygo v0.10.1-0.20261210134307-464dcbda443a h1:0IPpcWA96s8RIyp
 github.com/anvztor/mygo v0.10.1-0.20261210134307-464dcbda443a/go.mod h1:Hw9sxdSQ4tHuehHw5Q6alR1qTS8kgv3oSFxEejg+7qo=
 github.com/anvztor/mygo v0.10.1-0.20261210153311-d20b2522924c h1:/TA8SKwozoKIL37J32YgGO+NQA8cgevFR1BB6D/uUBQ=
 github.com/anvztor/mygo v0.10.1-0.20261210153311-d20b2522924c/go.mod h1:Hw9sxdSQ4tHuehHw5Q6alR1qTS8kgv3oSFxEejg+7qo=
+github.com/anvztor/mygo v0.10.1-0.20261210162348-5788ba815f24 h1:jPFgqPZJ4kgidkUR3/1vzq2qR4WJNoqhSHuwMRILKF0=
+github.com/anvztor/mygo v0.10.1-0.20261210162348-5788ba815f24/go.mod h1:Hw9sxdSQ4tHuehHw5Q6alR1qTS8kgv3oSFxEejg+7qo=
 github.com/charmbracelet/colorprofile v0.4.2 h1:BdSNuMjRbotnxHSfxy+PCSa4xAmz7szw70ktAtWRYrY=
 github.com/charmbracelet/colorprofile v0.4.2/go.mod h1:0rTi81QpwDElInthtrQ6Ni7cG0sDtwAd4C4le060fT8=
 github.com/charmbracelet/ultraviolet v0.0.0-20260303162955-0b88c25f3fff h1:uY7A6hTokHPJBHfq7rj9Y/wm+IAjOghZTxKfVW6QLvw=
