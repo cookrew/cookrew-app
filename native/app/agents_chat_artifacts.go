@@ -84,7 +84,7 @@ func (s *Store) chatMobileBench(c *ui.Context, k Ink, bench []FleetAgent, arts s
 				for _, a := range bench {
 					open := func() { s.chatFull(a) }
 					ui.Column(c.Key(a.ID)).Width(59).AlignItems(ui.Center).Gap(4).Label("Open " + a.Name).OnClick(open).Children(func() {
-						s.chatFace(c, k, a, benchPhase(a.Phase), 29, open)
+						s.chatFace(c, k, a, s.benchStatus(a), 29, open)
 						ui.Text(c, a.Name).Font(k.face()).FontSize(11).TextColor(k.InkSoft).SingleLine().MaxWidth(58)
 					})
 				}

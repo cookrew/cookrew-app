@@ -311,6 +311,41 @@ func TestBenchOpensOnPressAndNeverSaysOffline(t *testing.T) {
 	}
 }
 
+// The bench says what the timeline says: an unread reply in the ledger never covers a turn that is
+// running, waiting or failed, and a read reply is burnt, so its agent rests though its phase says replied.
+func TestBenchStatusMatchesTheTurn(t *testing.T) {
+	at := 3.0
+	s := &Store{chatShown: map[string]bool{}}
+	s.slips.hist = map[string]*slipHist{}
+	unreadReply := []source.TurnRecord{{Prompt: "go", Reply: "did it", StartedAt: 2, EndedAt: 3}}
+	for _, tc := range []struct {
+		name, phase string
+		unread      bool
+		want        string
+	}{
+		{"working with an unread last reply", "thinking", true, "working"},
+		{"waiting with an unread last reply", "waiting", true, "waiting"},
+		{"resting with an unread last reply", "idle", true, "done"},
+		{"resting, all read", "idle", false, "idle"},
+		{"replied, unread", "replied", false, "done"},
+		{"offline", "offline", false, "idle"},
+	} {
+		a := FleetAgent{ID: tc.name, Phase: tc.phase, PhaseSince: &at}
+		if tc.unread {
+			s.chatShown[a.ID] = true
+			s.slips.hist[a.ID] = &slipHist{at: "-", records: unreadReply}
+		}
+		if got := s.benchStatus(a); got != tc.want {
+			t.Errorf("%s: bench says %q, want %q", tc.name, got, tc.want)
+		}
+	}
+	read := FleetAgent{ID: "read", Phase: "replied", PhaseSince: &at}
+	s.chatReadAt = map[string]chatRead{"read": {s.slipSince(read), at, 4}}
+	if got := s.benchStatus(read); got != "idle" {
+		t.Errorf("a read reply still says %q on the bench, want idle", got)
+	}
+}
+
 // A block that stood in the timeline stays until read, though its agent went back to rest
 // (owner 12-10: 不要把timeline里面的记录消掉，记录只能用户读过之后才能消).
 func TestShownBlockStaysUntilRead(t *testing.T) {
