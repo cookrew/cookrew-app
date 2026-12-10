@@ -113,7 +113,7 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) {
 		// The menu the agent waits on stands down while the bar's card holds its rows
 		// (BarCards.tsx · BarWaitCard: the card carries them, the box's own stand down).
 		held := s.m17.bar != nil && s.m17.bar.Kind == "agent" && s.m17.bar.ID == to
-		if to != "" && !held && !(s.agentsChatOn() && s.slipAgent(to) != nil) {
+		if to != "" && !held {
 			s.waitOver(c, k, to, name, row, pw)
 		} else {
 			p.waitShown = nil

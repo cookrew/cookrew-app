@@ -237,7 +237,6 @@ func (s *Store) chatFeed(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatSta
 				}
 			})
 		})
-		s.chatWaiting(c, k, lanes, arts, width)
 	})
 }
 
@@ -319,73 +318,14 @@ func chatButton(c *ui.Context, k Ink, text string, press func()) ui.Element {
 	})
 }
 
-func (s *Store) chatWaiting(c *ui.Context, k Ink, lanes chatStations, arts stationArtifacts, width float32) {
-	to, _ := s.promptTo()
-	box := ui.Column(c.Key("chat-hitl")).Width(width).Padding(8, 10).Gap(6).Background(k.Paper).
-		InsetShadow(0, 0, 0, 1, k.Hair2)
-	s.chatTourMark("hitl", box)
-	box.Children(func() {
-		need := 0
-		for _, a := range lanes.hitl {
-			if a.Phase == "waiting" {
-				need++
-			}
-		}
-		word := fmt.Sprintf("NEEDS YOU · %d", need)
-		if len(lanes.hitl) > need {
-			word += fmt.Sprintf(" · %d REPLIED", len(lanes.hitl)-need)
-		}
-		chatCaption(c, k, word, k.Wait)
-		ui.ScrollHorizontal(c).Width(max(1, width-20)).Height(35).Children(func() {
-			ui.Row(c).Gap(8).Children(func() {
-				for _, a := range lanes.hitl {
-					waiting := a.Phase == "waiting"
-					st := "done"
-					if waiting {
-						st = "waiting"
-					}
-					chip := ui.Row(c.Key(a.ID)).Gap(4).AlignItems(ui.Center).Padding(3, 8, 3, 3).
-						Radius(k.R(15)).Background(k.Card)
-					if to == a.ID {
-						chip = chip.InsetShadow(0, 0, 0, 1.5, k.Wait)
-					}
-					chip.OnClick(func() { s.chatFind(a) }).Children(func() {
-						s.chatFace(c, k, a, st, 24, func() { s.chatFind(a) })
-						ui.Text(c, a.Name).Font(k.face()).FontSize(12).TextColor(k.Ink).SingleLine().MaxWidth(130)
-					})
-				}
-			})
-		})
-		for _, a := range lanes.hitl {
-			if a.ID == to {
-				chatButton(c, k, "Open terminal", func() { s.chatFull(a) })
-				s.chatQuestion(c, k, a, arts.byAgent[a.ID], width-20)
-				break
-			}
-		}
-	})
-}
-
-func (s *Store) chatQuestion(c *ui.Context, k Ink, a FleetAgent, arts []FleetAttachment, width float32) {
-	ui.Scroll(c.Key("chat-question-" + a.ID)).Width(width).MaxHeight(180).Children(func() {
-		ui.Column(c).Width(width).Padding(6).Gap(5).Children(func() {
-			if v := s.m17BarWait(a); v != nil && v.choice != nil {
-				s.slipWaitMenu(c, k, a, v, max(1, width-12))
-			} else if m := TurnViewOf(s.activityOf(a)).Latest; m != nil {
-				ui.Text(c, strings.TrimSpace(m.Text)).FontSize(13).TextColor(k.Ink).Wrap()
-			}
-			s.chatAttachments(c, k, arts, true)
-		})
-	})
-}
-
 // chatFind is a press on a face of the HITL box (owner 12-10): its message is brought into sight and
 // flashes in the feed; waiting, it is also picked, its question and rows opening in the box.
 func (s *Store) chatFind(a FleetAgent) {
 	s.slips.jump = a.ID
 	s.slips.flash = a.ID
-	if a.Phase == "waiting" {
-		s.chatPick(a, false)
+	if a.Phase == "waiting" || s.chatUnread(a) {
+		// Waiting or replied: the box over the composer takes it (its question, rows, or reply).
+		s.chatPick(a, a.Phase == "waiting")
 	}
 }
 
