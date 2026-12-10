@@ -562,7 +562,7 @@ import type { EventActor } from './event-log'
 import { provedSessions, strayPanes } from './orphan-reap'
 import type { StrayPane } from '../shared/stray-pane'
 import { UNCOPYABLE_PHASES, type TurnPhase } from '../shared/turn'
-import { GitInfoCache, addWorktree } from './git'
+import { GitInfoCache, addWorktree, git as runGit } from './git'
 import { pageTurns, uiCommandOpen } from '../shared/turn'
 import type { TerminalActivity, TurnPageRequest } from '../shared/turn'
 import { defaultAttachmentsDir, saveAttachment } from './attachments'
@@ -572,6 +572,7 @@ import { adoptPictures } from './picture-adopt'
 import { servedSessionKey } from './storage-gc-served'
 import { sweepStorageInWorker } from './storage-gc-worker'
 import { markSweepStarted, sweepDue } from './storage-gc-cadence'
+import { mainTreesOf, trimRepoWorktrees } from './worktree-trim'
 
 // ── COMPOSITOR BUDGET — the golden-frame flicker ─────────────────────────────
 // Chromium sizes its raster-tile budget from a conservative GPU-memory guess.
@@ -5624,6 +5625,32 @@ async function confirmSleep(due: readonly string[], windowMs: number): Promise<v
 }
 const sleepSweepTimer = setInterval(sleepSweep, 60_000)
 sleepSweepTimer.unref()
+
+/**
+ * Once a day, give back the node_modules of worktrees whose work is already on
+ * the base branch (worktree-trim.ts) in every repo a card works in. 233
+ * worktrees and 49 GB on 2026-12-10, with nothing ever ending one.
+ */
+async function worktreeTrimSweep(): Promise<void> {
+  const stamp = path.join(cookrewHome(), 'worktree-trim-started')
+  if (!sweepDue(stamp, Date.now())) return
+  markSweepStarted(stamp, Date.now())
+  try {
+    const gitRunner = { run: (cwd: string, args: string[]) => runGit(cwd, args, 60_000) }
+    const cwds = store
+      .allTerminalIds()
+      .map((id) => store.nodeAcrossWorkspaces(id)?.node)
+      .flatMap((node) => (node?.kind === 'terminal' && typeof node.cwd === 'string' ? [node.cwd] : []))
+    for (const main of await mainTreesOf(gitRunner, cwds)) {
+      const { trimmed } = await trimRepoWorktrees(main, Date.now(), { git: gitRunner })
+      if (trimmed.length > 0) console.error(`[cookrew] worktree trim: removed node_modules from ${trimmed.length} merged worktree(s) of ${main}`)
+    }
+  } catch (error) {
+    console.error('worktree trim failed:', error)
+  }
+}
+setTimeout(() => void worktreeTrimSweep(), 10 * 60_000).unref()
+setInterval(() => void worktreeTrimSweep(), 6 * 3_600_000).unref()
 
 /** Old enough to be a leak, and clientless for long enough to not be a pause. */
 const HEADLESS_LEAK_AGE_MS = 2 * 60 * 60_000
