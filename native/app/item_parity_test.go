@@ -75,8 +75,9 @@ func TestItemParity(t *testing.T) {
 					t.Errorf("%s route drifted: mean %.2f off %.3f", tc.name, rm, ro)
 				}
 			}
-			// The page's own chrome (BrowserLayer · the head's title row and the address row), measured
-			// on its own: a frame-wide mean dilutes it (it read 7.4 while the frame read 2.6).
+			// The page's own chrome, measured on its own: a frame-wide mean dilutes it (it read 7.4
+			// while the frame read 2.6). Since 12-10 it is one row (the sheet's head carries the address,
+			// New tab and Full screen: item_browser_head.go), so d-item-browser.png is this app's picture.
 			if tc.name == "item-browser" {
 				band := image.Rect(14, 63, 1166, 175)
 				type sub interface {
