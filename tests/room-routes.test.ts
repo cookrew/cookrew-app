@@ -141,6 +141,7 @@ function room(options: { guests?: string[]; ask?: (prompt: string) => Promise<st
     now
   })
   // With `canvas`, the sandbox's two workspaces as its store holds them: the room's (w-main) and another (w-other).
+  const storeHeard: { name: string; fn: (payload: unknown) => void }[] = []
   const roster = { workspaces: [{ id: 'w-main', name: 'main' }, { id: 'w-other', name: 'other' }], activeId: 'w-other' }
   const stateOf = (id: string) => ({ nodes: id === 'w-main' ? nodes : id === 'w-other' ? elsewhere : [], edges: [], dirs: [] })
   const ownerOf = (nodeId: string): string | undefined =>
@@ -149,7 +150,7 @@ function room(options: { guests?: string[]; ask?: (prompt: string) => Promise<st
   const deps = {
     multiInstance: () => false,
     store: options.canvas
-      ? { focusedId: 'w-other', focusedState: stateOf('w-other'), workspaceState: stateOf, list: () => roster, bySlug: () => undefined, on: () => () => undefined, node: () => undefined, ownerOf, isMultiInstance: true }
+      ? { focusedId: 'w-other', focusedState: stateOf('w-other'), workspaceState: stateOf, list: () => roster, bySlug: () => undefined, on: (name: string, fn: (payload: unknown) => void) => (storeHeard.push({ name, fn }), () => undefined), node: () => undefined, ownerOf, isMultiInstance: true }
       : { focusedId: 'w1', focusedState: { nodes: [], edges: [] }, workspaceState: () => ({ nodes: [], edges: [] }), list: () => ({ workspaces: [] }), bySlug: () => undefined, on: () => () => undefined, node: () => undefined },
     ptys: { get: () => null, on: () => () => undefined },
     turns: { list: () => [], on: () => () => undefined },
@@ -171,6 +172,11 @@ function room(options: { guests?: string[]; ask?: (prompt: string) => Promise<st
     at += 1
     return { authorization: `Bearer ${reg.pass(key, { exp: clock + 600_000, ...over })}`, [PROOF_HEADER]: proofHeader(key, method, path, at) }
   }
+  const open = async (method: string, path: string, headers: Record<string, string>) => {
+    const made = exchange(method, path, headers)
+    await handle(made.request, made.response, deps)
+    return made
+  }
   const send = async (method: string, path: string, headers: Record<string, string>, body?: unknown) => {
     const made = exchange(method, path, body === undefined ? headers : { ...headers, 'content-type': 'application/json' }, body === undefined ? undefined : JSON.stringify(body))
     await handle(made.request, made.response, deps)
@@ -190,11 +196,14 @@ function room(options: { guests?: string[]; ask?: (prompt: string) => Promise<st
     log,
     setKeysDown: (next: boolean) => void (keysDown = next),
     moveRoomTo: (card: string | null) => void (roomCard = card),
+    storeSays: (name: string, payload: unknown) => storeHeard.filter((one) => one.name === name).forEach((one) => one.fn(payload)),
+    roster,
     grants,
     browsed,
     nodes: () => nodes,
     asGuest,
     send,
+    open,
     owner: { authorization: `Bearer ${ROOT}` },
     setGuests: (next: readonly string[]) => void (guests = next),
     failRegistry: () => void (registryDown = true),
@@ -1051,5 +1060,45 @@ describe('the member’s live stream', () => {
     const answer = await r.send('GET', '/api/activity', r.asGuest('GET', '/api/activity'))
     expect(answer.status).toBe(200)
     expect(JSON.parse(answer.body)).toEqual([{ terminalId: 't-agent' }])
+  })
+})
+
+describe('a member’s canvas lasts as long as their standing (security review)', () => {
+  it('later roster frames on the live stream name the room’s workspace alone', async () => {
+    const r = room({ canvas: true })
+    const stream = await r.open('GET', '/api/events', r.asGuest('GET', '/api/events'))
+    const before = stream.captured.body
+    // The owner renames a workspace: the store's frame names the whole sandbox.
+    r.storeSays('workspaces', { ...r.roster, workspaces: [...r.roster.workspaces, { id: 'w-new', name: 'secret plans' }] })
+    // Either nothing new (the room's roster unchanged, a repeat is not sent) or the room's alone.
+    expect(stream.captured.body.slice(before.length)).not.toContain('secret plans')
+    const frames = stream.captured.body.split('\n\n').filter((one) => one.startsWith('event: workspaces'))
+    expect(frames.length).toBeGreaterThanOrEqual(1)
+    for (const frame of frames) expect(frame).not.toContain('w-other')
+    stream.response.end()
+  })
+
+  it('taken off the list, an open stream of the canvas is cut', async () => {
+    const r = room({ canvas: true })
+    const stream = await r.open('GET', '/api/events', r.asGuest('GET', '/api/events'))
+    expect(stream.response.destroy).not.toHaveBeenCalled()
+    r.setGuests([])
+    r.tick(2_001)
+    await r.members.refresh()
+    expect(stream.response.destroy).toHaveBeenCalled()
+  })
+
+  it('an ended room’s canvas is not read, though its chat still is', async () => {
+    const r = room({ canvas: true, state: 'ended' })
+    const answer = await r.send('GET', '/api/workspace', r.asGuest('GET', '/api/workspace'))
+    expect(answer.status).toBe(409)
+    expect((await r.send('GET', '/api/room/messages?after=0', r.asGuest('GET', '/api/room/messages?after=0'))).status).toBe(200)
+  })
+
+  it('the live stream takes the boot nonce and no flag that makes the sandbox work fleet-wide', async () => {
+    const r = room({ canvas: true })
+    for (const path of ['/api/events?board=1', '/api/events?route=2', '/api/events?boot=x&board=1']) {
+      expect((await r.send('GET', path, r.asGuest('GET', path))).status, path).toBe(403)
+    }
   })
 })

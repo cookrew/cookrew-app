@@ -2829,9 +2829,12 @@ export async function handleMobileApi(
     const onWorkspaces = (list: WorkspaceList): void =>
       send(
         "workspaces",
-        seat !== null && list.workspaces.some((w) => w.id === seat)
-          ? { ...list, activeId: seat }
-          : list,
+        // A room member's roster is the room's workspace alone, every frame (mobile-server.ts · answerMemberView).
+        deps.memberReader === true
+          ? ops.listWorkspaces()
+          : seat !== null && list.workspaces.some((w) => w.id === seat)
+            ? { ...list, activeId: seat }
+            : list,
       );
     const onActivity = (activity: unknown): void => {
       if (inScopedCanvas((activity as { terminalId: string }).terminalId)) {

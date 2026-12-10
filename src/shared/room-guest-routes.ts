@@ -98,7 +98,8 @@ export const MEMBER_VIEW_ROUTES: readonly GuestRoute[] = [
   { name: 'view', method: 'GET', pattern: /^api\/workspace$/ },
   { name: 'view', method: 'GET', pattern: /^api\/workspaces$/ },
   { name: 'view', method: 'GET', pattern: /^api\/activity$/ },
-  { name: 'view', method: 'GET', pattern: new RegExp(`^api/events${VIEW_QUERY}$`) },
+  // Only the boot nonce rides a member's stream: no ?board=, ?route= (fleet-wide work at the owner's cost).
+  { name: 'view', method: 'GET', pattern: /^api\/events(?:\?boot=[A-Za-z0-9_-]{1,64})?$/ },
   // The fleet feed the Agents view is drawn from, the room's workspace alone (fleet/member-fleet.ts).
   { name: 'view', method: 'GET', pattern: /^api\/fleet\/stream$/ },
   // A card's terminal as a picture and its turns: read, never typed into (no /raw, /input, /resize).

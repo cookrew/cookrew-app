@@ -1427,7 +1427,10 @@ export async function handle(
   const guest = await handleGuestRequest(request, response, url, { door: deps.room?.() ?? null, bridgedDeviceId: bridgeDevice?.deviceId ?? null })
   if (guest !== false) {
     // A member's read of the room's canvas: the owner's own routes, READ-ONLY and scoped to the room's one workspace.
-    if (guest !== true) await answerMemberView(request, response, url, deps, guest.memberView)
+    if (guest !== true) {
+      guest.hold(response)
+      await answerMemberView(request, response, url, deps, guest.memberView)
+    }
     return
   }
 

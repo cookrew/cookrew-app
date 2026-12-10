@@ -299,6 +299,8 @@ describe('M3 · a guest speaks only the member’s routes (shared/room-guest-rou
       'api/terminal/t1/trace',
       'api/terminal/t1/latest',
       'api/terminal/t1/stream/index',
+      'api/events?board=1',
+      'api/events?route=2',
       'api/terminal/t1.x/turns',
       'api/terminal-session',
       'api/state',
