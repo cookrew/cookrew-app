@@ -116,11 +116,12 @@ func (s *Store) chatDesktopBench(c *ui.Context, k Ink, bench []FleetAgent, arts 
 func (s *Store) chatBenchMember(c *ui.Context, k Ink, a FleetAgent, held int) {
 	ui.Row(c.Key(a.ID)).FillWidth().AlignItems(ui.Center).Gap(7).OnClick(func() { s.chatPick(a, true) }).Children(func() {
 		s.chatFace(c, k, a, a.Phase, 29, func() { s.chatPick(a, true) })
-		ui.Text(c, a.Name).Font(k.face()).FontSize(13).TextColor(k.Ink).SingleLine().Shrink(1)
-		chatButton(c, k, "Open", func() { s.chatFull(a) })
+		ui.Text(c, a.Name).Font(k.face()).FontSize(13).TextColor(k.Ink).SingleLine().Shrink(1).MinWidth(0)
+		ui.Spacer(c)
 		if held > 0 {
-			ui.Spacer(c)
-			chatCaption(c, k, fmt.Sprintf("📎%d", held), k.Muted)
+			ui.Text(c, fmt.Sprintf("📎%d", held)).Font(Mono).FontSize(10).TextColor(k.Muted).NoWrap().Shrink(0)
 		}
+		ui.Text(c, "↗").Font(Mono).FontSize(12).TextColor(k.Muted).NoWrap().Shrink(0).Padding(2, 4).
+			Label("Open " + a.Name + " in full").OnClick(func() { s.chatFull(a) })
 	})
 }

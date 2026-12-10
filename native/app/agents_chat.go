@@ -153,7 +153,7 @@ func (s *Store) stopAgentsChat(c *ui.Context, k Ink, ws *FleetWorkspace, w, h fl
 			s.chatFeed(c, k, ws, lanes, arts, width, true)
 			return
 		}
-		ui.Row(c).FillWidth().FillHeight().MinHeight(0).Children(func() {
+		ui.Row(c).FillWidth().FillHeight().MinHeight(0).AlignItems(ui.Stretch).Children(func() {
 			benchW := min(float32(222), width*0.29)
 			s.chatDesktopBench(c, k, lanes.bench, arts, benchW)
 			s.chatFeed(c, k, ws, lanes, arts, width-benchW, false)
@@ -163,7 +163,7 @@ func (s *Store) stopAgentsChat(c *ui.Context, k Ink, ws *FleetWorkspace, w, h fl
 }
 
 func (s *Store) chatFeed(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatStations, arts stationArtifacts, width float32, narrow bool) {
-	ui.Column(c).Width(width).Grow(1).MinHeight(0).Clip().Children(func() {
+	ui.Column(c).Width(width).Grow(1).FillHeight().MinHeight(0).Clip().Children(func() {
 		s.chatFeedHeader(c, k, ws, lanes, arts)
 		tail := ws.ID
 		if n := len(lanes.feed); n > 0 {
