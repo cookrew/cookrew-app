@@ -7096,17 +7096,33 @@ async function endStrayPane(session: string): Promise<CloseOutcome> {
   return closed
 }
 
-/** How often a card with no mirror re-reads its pane. */
+/** How often a no-mirror card or a running agent's pane is re-read. */
 const PANE_FOLLOW_MS = 2000
 
 /** A terminal whose card has only its pane to go on: no session file behind it. */
 const hasNoRecord = (command: string): boolean => harnessFor(command)?.turns !== 'file'
 
 const paneFollower = new PaneFollower({
-  candidates: () =>
-    store.focusedState.nodes
-      .filter((node) => node.kind === 'terminal' && !ptys.get(node.id) && !closingTerminals.has(node.id) && hasNoRecord(node.command) && !node.servedSession)
-      .map((node) => node.id),
+  candidates: () => {
+    // Cards with no record of their own (Shells, scraped harnesses) — and the
+    // agents of the open workspace that are RUNNING with no mirror. A restart
+    // or a workspace switch drops every mirror, and then a Claude agent's live
+    // turn has only herdr's bare "working": the chat feed's thinking line and
+    // tool line had nothing to show and stood still (owner 12-11: thinking
+    // 不更新). Their panes are read here so the feed keeps being told what
+    // they are doing; a file-backed record still supplies the turns' words.
+    const onCanvas = new Set<string>()
+    const ids: string[] = []
+    for (const node of store.focusedState.nodes) {
+      if (node.kind !== 'terminal' || ptys.get(node.id) || closingTerminals.has(node.id) || node.servedSession) continue
+      onCanvas.add(node.id)
+      if (hasNoRecord(node.command)) ids.push(node.id)
+    }
+    for (const id of turns.runningWithoutMirror()) {
+      if (onCanvas.has(id) && !ids.includes(id)) ids.push(id)
+    }
+    return ids
+  },
   live: async (ids) => {
     const sessions = await liveNow()
     return new Set(ids.filter((id) => sessions.has(sessionNameFor(id))))

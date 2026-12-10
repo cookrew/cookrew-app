@@ -727,3 +727,28 @@ func TestChatPhoneSendOnePress(t *testing.T) {
 		t.Fatal("nothing was sent")
 	}
 }
+
+// Owner 12-11 (thinking 不更新): after a restart no mirror is attached, and a
+// working agent's report is a bare phase. The pane read is what carries the
+// live glance, so the chat block keeps a thinking line and a tool line that
+// move with the agent.
+func TestPaneReadGlanceReachesTheChatLine(t *testing.T) {
+	known := Activity{TerminalID: "a", Agent: true, Phase: "thinking", Prompt: ptr("do it")}
+	read := Activity{
+		TerminalID: "a", Agent: true, Mirrorless: true, PaneRead: true, Phase: "thinking",
+		Lines:     []string{"⏺ Bash(ls)"},
+		Glance:    &Glance{Status: ptr("Forging… (44m 28s · ↓ 55.1k tokens)"), Tools: []string{"Bash(ls)"}},
+		UpdatedAt: 5,
+	}
+	merged := MergeActivity(&known, read)
+	v := TurnViewOf(&merged)
+	if v.Latest == nil || v.Latest.Text != "Forging… (44m 28s · ↓ 55.1k tokens)" || v.Latest.Tone != "working" {
+		t.Fatalf("the pane read's status did not become the thinking line: %+v", v.Latest)
+	}
+	if len(v.Tools) != 1 || v.Tools[0] != "Bash(ls)" {
+		t.Fatalf("the pane read's tool did not reach the line: %v", v.Tools)
+	}
+	if merged.UpdatedAt != 5 {
+		t.Fatalf("the pane read's stamp was dropped: %v", merged.UpdatedAt)
+	}
+}
