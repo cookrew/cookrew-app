@@ -17,6 +17,33 @@ import (
 // dockSource is the demo fleet with a shelf of roles, as a Mac with saved roles has.
 type dockSource struct{ *m17Fake }
 
+func TestFleetDotFollowsThemeShape(t *testing.T) {
+	for _, skin := range []string{"ink", "poi"} {
+		t.Run(skin, func(t *testing.T) {
+			k := InkOf(skin, false)
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Box(c).Fill().Background(ui.RGB(0, 0, 0)).Children(func() {
+					ui.Box(c).Absolute().Left(10).Top(10).Children(func() {
+						fleetDot(c, k, &Machine{Local: true}, false)
+					})
+				})
+			}, 30, 30)
+			tt.Frame()
+			img := tt.Image()
+			corner, center := img.RGBAAt(10, 10), img.RGBAAt(14, 14)
+			if center == img.RGBAAt(0, 0) {
+				t.Fatal("the dot was not drawn")
+			}
+			if skin == "poi" && corner != center {
+				t.Fatalf("POI dot is not square: corner %v, center %v", corner, center)
+			}
+			if skin == "ink" && corner == center {
+				t.Fatal("Paper dot lost its round corner")
+			}
+		})
+	}
+}
+
 func (dockSource) Roles(context.Context) ([]source.SavedRole, error) {
 	sk := []source.RoleSkill{{Name: "qa-pass"}}
 	return []source.SavedRole{
