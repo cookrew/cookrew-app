@@ -19,8 +19,8 @@ func TestChatStationsKeepOneSeatAndOneArtifact(t *testing.T) {
 	}}
 	s := &Store{}
 	got := s.chatStations(ws)
-	if len(got.bench) != 1 || len(got.feed) != 2 || got.feed[0].ID != "work" || len(got.waiting) != 1 {
-		t.Fatalf("stations: %+v", got)
+	if len(got.bench) != 1 || len(got.feed) != 3 || len(got.waiting) != 1 || len(got.hitl) != 2 {
+		t.Fatalf("stations: bench %d feed %d waiting %d hitl %d", len(got.bench), len(got.feed), len(got.waiting), len(got.hitl))
 	}
 	arts := chatArtifacts(ws, got)
 	if arts.total() != 1 || len(arts.byAgent["wait"]) != 1 {
@@ -28,7 +28,7 @@ func TestChatStationsKeepOneSeatAndOneArtifact(t *testing.T) {
 	}
 	s.chatReadAt = map[string]chatRead{"done": {recent, recent, 25}}
 	got = s.chatStations(ws)
-	if len(got.feed) != 1 || got.bench[0].ID != "done" {
+	if len(got.feed) != 2 || got.bench[0].ID != "done" {
 		t.Fatalf("read agent should head the bench: %+v", got)
 	}
 	next := 30.0
@@ -55,7 +55,7 @@ func TestChatPreviewAcrossWidths(t *testing.T) {
 		}
 	}
 	settle(tt)
-	if !tt.HasText("UNREAD REPLIES") || !tt.HasText("NEEDS YOU · 1") || !tt.HasText("BENCH · 4 AGENTS") || !tt.HasText("SHELF · 4 ARTIFACTS") {
+	if !tt.HasText("NEEDS YOU · 1 · 1 REPLIED") || !tt.HasText("BENCH · 4 AGENTS") || !tt.HasText("SHELF · 4 ARTIFACTS") || !tt.HasText("3 ACTIVE") {
 		t.Fatalf("desktop stations missing: %q", tt.Texts())
 	}
 	if got := s.p6AgentFaces(); len(got) > 0 {
@@ -106,7 +106,7 @@ func TestChatPreviewAcrossWidths(t *testing.T) {
 	save("desktop.png")
 	tt.SetSize(390, 800)
 	atRest(t, s, tt)
-	if !tt.HasText("NEEDS YOU · 1") || !tt.HasText("BENCH · 1") {
+	if !tt.HasText("NEEDS YOU · 1 · 1 REPLIED") || !tt.HasText("BENCH · 1") {
 		t.Fatalf("phone stations missing: %q", tt.Texts())
 	}
 	save("phone.png")
@@ -191,5 +191,37 @@ func TestChatBlockShowsAppendedPrompts(t *testing.T) {
 	settle(tt)
 	if !tt.HasText("first ask of the round") || !tt.HasText("and one appended while it works") {
 		t.Fatalf("appended prompts not shown: %q", tt.Texts())
+	}
+}
+
+// A message never leaves the feed on its own (owner 12-10): a working or waiting agent keeps its
+// message, an unread reply keeps its, and only a read (Mark read, or a reply) burns it.
+func TestChatMessagesStayUntilRead(t *testing.T) {
+	waiting, working, replied := 1.0, 2.0, 3.0
+	ws := &FleetWorkspace{Agents: []FleetAgent{
+		{ID: "w", Phase: "waiting", PhaseSince: &waiting},
+		{ID: "t", Phase: "thinking", PhaseSince: &working},
+		{ID: "r", Phase: "replied", PhaseSince: &replied},
+	}}
+	s := &Store{}
+	got := s.chatStations(ws)
+	ids := map[string]bool{}
+	for _, a := range got.feed {
+		ids[a.ID] = true
+	}
+	for _, id := range []string{"w", "t", "r"} {
+		if !ids[id] {
+			t.Fatalf("a message left the feed on its own: %s of %v", id, got.feed)
+		}
+	}
+	if len(got.hitl) != 2 {
+		t.Fatalf("the box should hold the waiting and the unread: %v", got.hitl)
+	}
+	s.chatReadAt = map[string]chatRead{"r": {replied, replied, 5}}
+	got = s.chatStations(ws)
+	for _, a := range got.feed {
+		if a.ID == "r" {
+			t.Fatal("a read reply is still in the feed")
+		}
 	}
 }

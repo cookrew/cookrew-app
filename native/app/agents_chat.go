@@ -22,6 +22,8 @@ func (s *Store) agentsChatOn() bool {
 
 type chatStations struct {
 	bench, feed, waiting []FleetAgent
+	// hitl is the box's faces: the waiting and the unread replies, oldest first.
+	hitl []FleetAgent
 }
 
 // One roster, one station per ID. A question takes precedence over output;
@@ -39,13 +41,34 @@ func (s *Store) chatStations(ws *FleetWorkspace) chatStations {
 	for _, a := range live {
 		switch {
 		case a.Phase == "waiting":
-			put(a, &out.waiting)
+			// Its message stays in the timeline while it waits, and it also waits in the HITL box
+			// (owner 12-10: the finished and the waiting drop into the box).
+			put(a, &out.feed)
+			if !slices.ContainsFunc(out.waiting, func(x FleetAgent) bool { return x.ID == a.ID }) {
+				out.waiting = append(out.waiting, a)
+			}
 		case s.chatUnread(a) || a.Phase == "thinking" || s.statusOf(a) == "failed":
 			put(a, &out.feed)
 		default:
-			put(a, &out.bench)
+			put(a, &out.bench) // read: its message burnt, it rests
 		}
 	}
+	// The finished and the waiting also wait in the HITL box (owner 12-10): the box is the inbox of
+	// what came back, a press there finds the message in the feed.
+	var hitl []FleetAgent
+	seenHitl := map[string]bool{}
+	for _, a := range live {
+		if a.Phase == "waiting" || s.chatUnread(a) {
+			if !seenHitl[a.ID] {
+				seenHitl[a.ID] = true
+				hitl = append(hitl, a)
+			}
+		}
+	}
+	slices.SortStableFunc(hitl, func(a, b FleetAgent) int {
+		return compareChatTime(s.chatAt(a), s.chatAt(b))
+	})
+	out.hitl = hitl
 	for _, a := range rest.Agents {
 		put(a, &out.bench)
 	}
@@ -180,25 +203,24 @@ func (s *Store) chatFeed(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatSta
 			}
 			ui.Column(c).Width(width).Padding(10, pad, 12, pad).Gap(10).Children(func() {
 				if len(lanes.feed) == 0 {
-					ui.Text(c, "No active conversations. Choose an agent to start.").Font(k.face()).FontSize(13).TextColor(k.Muted).Wrap()
+					ui.Text(c, "No one is talking yet. Choose an agent on the bench to start.").Font(k.face()).FontSize(13).TextColor(k.Muted).Wrap()
 				}
-				unread := false
 				for _, a := range lanes.feed {
-					if !unread && s.chatUnread(a) {
-						unread = true
-						chatCaption(c, k, "UNREAD REPLIES", k.SealText)
-					}
 					s.chatMessage(c, k, ws, a, arts.byAgent[a.ID], max(1, width-2*pad))
 				}
 			})
 		})
-		s.chatWaiting(c, k, lanes.waiting, arts, width)
+		s.chatWaiting(c, k, lanes, arts, width)
 	})
 }
 
 func (s *Store) chatFeedHeader(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatStations, arts stationArtifacts) {
 	ui.Row(c).FillWidth().Padding(8, 12).Gap(8).AlignItems(ui.Center).Children(func() {
-		chatCaption(c, k, fmt.Sprintf("%d ACTIVE", len(lanes.feed)+len(lanes.waiting)), k.Muted)
+		active := map[string]bool{}
+		for _, a := range lanes.feed {
+			active[a.ID] = true
+		}
+		chatCaption(c, k, fmt.Sprintf("%d ACTIVE", len(active)), k.Muted)
 		ui.Spacer(c)
 		chatButton(c, k, "Tour", s.chatTourStart)
 		s.chatPinnedButton(c, k, ws)
@@ -259,28 +281,44 @@ func chatButton(c *ui.Context, k Ink, text string, press func()) ui.Element {
 	})
 }
 
-func (s *Store) chatWaiting(c *ui.Context, k Ink, wait []FleetAgent, arts stationArtifacts, width float32) {
-	if len(wait) == 0 {
-		return
-	}
+func (s *Store) chatWaiting(c *ui.Context, k Ink, lanes chatStations, arts stationArtifacts, width float32) {
 	to, _ := s.promptTo()
 	box := ui.Column(c.Key("chat-hitl")).Width(width).Padding(8, 10).Gap(6).Background(k.Paper).
 		InsetShadow(0, 0, 0, 1, k.Hair2)
 	s.chatTourMark("hitl", box)
 	box.Children(func() {
-		chatCaption(c, k, fmt.Sprintf("NEEDS YOU · %d", len(wait)), k.Wait)
+		need := 0
+		for _, a := range lanes.hitl {
+			if a.Phase == "waiting" {
+				need++
+			}
+		}
+		word := fmt.Sprintf("NEEDS YOU · %d", need)
+		if len(lanes.hitl) > need {
+			word += fmt.Sprintf(" · %d REPLIED", len(lanes.hitl)-need)
+		}
+		chatCaption(c, k, word, k.Wait)
 		ui.ScrollHorizontal(c).Width(max(1, width-20)).Height(35).Children(func() {
 			ui.Row(c).Gap(8).Children(func() {
-				for _, a := range wait {
-					ui.Row(c.Key(a.ID)).Gap(4).AlignItems(ui.Center).Padding(3, 8, 3, 3).
-						Radius(k.R(15)).Background(k.Card).OnClick(func() { s.chatPick(a, false) }).Children(func() {
-						s.chatFace(c, k, a, "waiting", 24, func() { s.chatPick(a, false) })
+				for _, a := range lanes.hitl {
+					waiting := a.Phase == "waiting"
+					st := "done"
+					if waiting {
+						st = "waiting"
+					}
+					chip := ui.Row(c.Key(a.ID)).Gap(4).AlignItems(ui.Center).Padding(3, 8, 3, 3).
+						Radius(k.R(15)).Background(k.Card)
+					if to == a.ID {
+						chip = chip.InsetShadow(0, 0, 0, 1.5, k.Wait)
+					}
+					chip.OnClick(func() { s.chatFind(a) }).Children(func() {
+						s.chatFace(c, k, a, st, 24, func() { s.chatFind(a) })
 						ui.Text(c, a.Name).Font(k.face()).FontSize(12).TextColor(k.Ink).SingleLine().MaxWidth(130)
 					})
 				}
 			})
 		})
-		for _, a := range wait {
+		for _, a := range lanes.hitl {
 			if a.ID == to {
 				chatButton(c, k, "Open terminal", func() { s.chatFull(a) })
 				s.chatQuestion(c, k, a, arts.byAgent[a.ID], width-20)
@@ -301,6 +339,16 @@ func (s *Store) chatQuestion(c *ui.Context, k Ink, a FleetAgent, arts []FleetAtt
 			s.chatAttachments(c, k, arts, true)
 		})
 	})
+}
+
+// chatFind is a press on a face of the HITL box (owner 12-10): its message is brought into sight and
+// flashes in the feed; waiting, it is also picked, its question and rows opening in the box.
+func (s *Store) chatFind(a FleetAgent) {
+	s.slips.jump = a.ID
+	s.slips.flash = a.ID
+	if a.Phase == "waiting" {
+		s.chatPick(a, false)
+	}
 }
 
 func (s *Store) chatWords(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent, status string, turn TurnView, width float32) {
