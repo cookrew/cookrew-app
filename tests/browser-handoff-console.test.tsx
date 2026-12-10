@@ -44,7 +44,7 @@ const auth = { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/js
 describe('the phone API', () => {
   it('lists the handoffs to the owner, takes the hand-back, and refuses anyone else', async () => {
     const { origin, book } = await start()
-    const waiting = book.begin({ cardId: 'card1', cardName: 'GitHub', workspaceId: 'w', agentId: 'a1', agentName: 'Atlas', reason: 'Sign in to GitHub', kind: 'agent' })
+    const waiting = book.begin({ cardId: 'card1', cardName: 'GitHub', workspaceId: 'w', agentId: 'a1', agentName: 'Atlas', reason: 'Sign in to GitHub' })
     const list = await fetch(`${origin}/api/browser/handoffs`, { headers: auth })
     expect(readHandoffs(await list.json())).toEqual([expect.objectContaining({ cardId: 'card1', agentName: 'Atlas' })])
     expect((await fetch(`${origin}/api/browser/handoffs`)).status).not.toBe(200)
