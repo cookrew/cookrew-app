@@ -266,9 +266,10 @@ func (s *Store) chatFeedHeader(c *ui.Context, k Ink, ws *FleetWorkspace, lanes c
 			active[a.ID] = true
 		}
 		chatCaption(c, k, fmt.Sprintf("%d ACTIVE", len(active)), k.Muted)
-		ui.Spacer(c)
-		chatButton(c, k, "Tour", s.chatTourStart)
-		s.chatPinnedButton(c, k, ws)
+		if len(lanes.hitl) > 0 {
+			ui.Spacer(c)
+			chatCaption(c, k, fmt.Sprintf("%d NEED YOU", len(lanes.hitl)), k.Wait)
+		}
 	})
 }
 
@@ -438,31 +439,6 @@ func (s *Store) chatPinnedOpen(phone bool) bool {
 		return s.rail.sheet == s.railWorkspace()
 	}
 	return !s.railPrefOf(s.railWorkspace()).Folded
-}
-
-// chatPinnedButton is the feed head's « Pinned Artifacts (owner 12-10, in place of the artifacts'
-// count): it opens the pinned panel, or the phone's sheet, and folds it again. With nothing
-// pinned it goes to the room's artifacts.
-func (s *Store) chatPinnedButton(c *ui.Context, k Ink, ws *FleetWorkspace) {
-	ww, _ := c.Size()
-	phone := p6Narrow(float64(ww))
-	open := s.chatPinnedOpen(phone)
-	word := "« Pinned Artifacts"
-	if open {
-		word = "Pinned Artifacts »"
-	}
-	s.chatTourMark("pinned", chatButton(c, k, word, func() {
-		switch {
-		case len(s.railCards()) == 0:
-			s.openArtifacts(ws.ID)
-		case phone && open:
-			s.rail.sheet = ""
-		case phone:
-			s.rail.sheet = s.railWorkspace()
-		default:
-			s.foldRail(open)
-		}
-	}))
 }
 
 // inkStatusOf is a face status from either wording: a phase (thinking, replied) is inked; an ink
