@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -439,5 +440,56 @@ func TestInterruptedPromptLeavesTheRound(t *testing.T) {
 	got, _ := s.slipRound(a, "working", TurnView{})
 	if len(got) != 1 || got[0].text != "the new ask" {
 		t.Fatalf("the interrupted prompt came along: %+v", got)
+	}
+}
+
+// A portrait phone keeps one column: the feed full width, the bench and the shelf as stations
+// behind 44-high tabs (owner 12-10: 当前desktop视图适配一下手机竖屏版本).
+func TestChatPhoneStations(t *testing.T) {
+	s, tt, cancel := slipsStore(t)
+	defer cancel()
+	s.chatForce, s.shell.chatTour = true, "done"
+	s.p6.faceAt = func() float64 { return 0 }
+	tt.SetSize(390, 844)
+	atRest(t, s, tt)
+	bench := len(s.chatStations(s.openWorkspace()).bench)
+	benchLabel := fmt.Sprintf("Bench · %d", bench)
+	shelfLabel := fmt.Sprintf("Shelf · %d", chatArtifacts(s.openWorkspace(), s.chatStations(s.openWorkspace())).total())
+	if !tt.HasText(benchLabel) || !tt.HasText(shelfLabel) {
+		t.Fatalf("no station tabs: %q", tt.Texts())
+	}
+	saveShot := func(name string) {
+		dir := os.Getenv("PHONE_SHOT")
+		if dir == "" {
+			return
+		}
+		f, err := os.Create(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		if err := png.Encode(f, tt.Image()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	saveShot("bench-phone-chat.png")
+	must(t, tt.Click(benchLabel))
+	settle(tt)
+	if !tt.HasText("BENCH · 4 AGENTS") && !tt.HasText("Planner") {
+		t.Fatalf("the bench station is empty: %q", tt.Texts())
+	}
+	saveShot("bench-phone-bench.png")
+	must(t, tt.Click(shelfLabel))
+	settle(tt)
+	if !tt.HasText("release-checklist") {
+		t.Fatalf("the shelf station is empty: %q", tt.Texts())
+	}
+	saveShot("bench-phone-shelf.png")
+	if err := tt.Click("Chat · " + fmt.Sprint(len(s.chatStations(s.openWorkspace()).feed))); err != nil {
+		t.Fatalf("no way back to the chat: %v", err)
+	}
+	settle(tt)
+	if !tt.HasText("3 ACTIVE") {
+		t.Fatalf("the chat did not come back: %q", tt.Texts())
 	}
 }

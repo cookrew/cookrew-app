@@ -195,7 +195,7 @@ func (s *Store) chatSideAgent(c *ui.Context, k Ink, a FleetAgent) {
 	col, _ := stateColor(k, status)
 	col = toneColor(k, tone, col)
 	open := func() { s.chatFull(a) }
-	ui.Row(c.Key("chat-side-" + a.ID)).FillWidth().AlignItems(ui.Center).Gap(7).
+	ui.Row(c.Key("chat-side-" + a.ID)).FillWidth().MinHeight(40).AlignItems(ui.Center).Gap(7).
 		Label("Open " + a.Name + ", " + word).OnClick(open).Children(func() {
 		s.chatFace(c, k, a, status, 26, open)
 		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Children(func() {
@@ -211,7 +211,7 @@ func (s *Store) chatSideAgent(c *ui.Context, k Ink, a FleetAgent) {
 // chatSideArtifact is one artifact: its coin, its title, who it is wired to; a press opens it.
 func (s *Store) chatSideArtifact(c *ui.Context, k Ink, ws *FleetWorkspace, it chatShelfItem, w float32) {
 	id := it.t.ID
-	ui.Row(c.Key("chat-shelf-" + id)).Width(w).AlignItems(ui.Center).Gap(7).Label("Open artifact: " + it.t.Title).
+	ui.Row(c.Key("chat-shelf-" + id)).Width(w).MinHeight(40).AlignItems(ui.Center).Gap(7).Label("Open artifact: " + it.t.Title).
 		OnClick(func() { s.openItem(id) }).Children(func() {
 		s.coin(c, k, it.t, 18)
 		ui.Text(c, it.t.Title).Font(k.face()).FontSize(12.5).TextColor(k.Ink).SingleLine().Shrink(1).MinWidth(0)

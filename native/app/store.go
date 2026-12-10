@@ -304,6 +304,8 @@ type Store struct {
 	chatScroll     ui.ScrollState
 	chatTail       string
 	chatFlashUntil time.Time
+	// chatSheet is the phone's open station over the feed: "" the chat, "bench", "shelf".
+	chatSheet string
 	// chatShown: the agents whose block stood in the timeline this run; one stays until read.
 	chatShown  map[string]bool
 	chatBounce chatBounce // the feed's elastic edge (agents_chat_bounce.go)

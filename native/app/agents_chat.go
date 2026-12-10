@@ -212,7 +212,32 @@ func (s *Store) stopAgentsChat(c *ui.Context, k Ink, ws *FleetWorkspace, w, h fl
 		Height(max(1, f32(h)-foot)).Clip()
 	page.Children(func() {
 		if narrow {
-			s.chatMobileBench(c, k, lanes.bench, arts)
+			// A portrait phone has one column: the feed takes the whole width, and the bench and
+			// the shelf are stations behind the tabs over it (owner 12-10: 适配手机竖屏). Back closes
+			// a station before it leaves the page.
+			s.chatPhoneTabs(c, k, lanes, arts, width)
+			tabH := float32(44)
+			if s.chatSheet != "" {
+				if c.Shortcut(0, ui.KeyEscape) {
+					s.chatSheet = ""
+				}
+				ui.Box(c).FillWidth().Height(max(1, f32(h)-foot-tabH)).Background(k.Paper).Children(func() {
+					ui.Scroll(c.Key("chat-sheet-" + s.chatSheet)).FillWidth().FillHeight().Children(func() {
+						ui.Column(c).FillWidth().Padding(8, 10).Gap(6).Children(func() {
+							if s.chatSheet == "bench" {
+								for _, a := range lanes.bench {
+									s.chatSideAgent(c, k, a)
+								}
+								return
+							}
+							for _, it := range chatShelf(ws, lanes) {
+								s.chatSideArtifact(c, k, ws, it, width-21)
+							}
+						})
+					})
+				})
+				return
+			}
 			s.chatFeed(c, k, ws, lanes, arts, width, true)
 			return
 		}
@@ -479,4 +504,31 @@ func (s *Store) chatWatchingWhat(a FleetAgent) string {
 
 func oneLine(text string) string {
 	return strings.Join(strings.Fields(text), " ")
+}
+
+// chatPhoneTabs is a portrait phone's station switcher, above the feed: CHAT, BENCH, SHELF, each
+// 44 high with its count, so a thumb reaches them (owner 12-10).
+func (s *Store) chatPhoneTabs(c *ui.Context, k Ink, lanes chatStations, arts stationArtifacts, width float32) {
+	tab := func(id, label string) {
+		on := s.chatSheet == id
+		bg, fg := k.Paper, k.InkSoft
+		if on {
+			bg, fg = k.Ink, k.Paper
+		}
+		ui.Box(c).Grow(1).Basis(0).Height(44).Radius(k.R(10)).Background(bg).AlignItems(ui.Center).Justify(ui.Center).
+			Label(label).OnClick(func() {
+			if s.chatSheet == id {
+				s.chatSheet = ""
+				return
+			}
+			s.chatSheet = id
+		}).Children(func() {
+			ui.Text(c, Caps(label)).Font(Mono).FontSize(10).FontWeight(600).LetterSpacing(.8).TextColor(fg).NoWrap()
+		})
+	}
+	ui.Row(c).Width(width).Padding(4, 8).Gap(4).Children(func() {
+		tab("", fmt.Sprintf("Chat · %d", len(lanes.feed)))
+		tab("bench", fmt.Sprintf("Bench · %d", len(lanes.bench)))
+		tab("shelf", fmt.Sprintf("Shelf · %d", arts.total()))
+	})
 }
