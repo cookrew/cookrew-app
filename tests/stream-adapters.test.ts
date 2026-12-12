@@ -117,7 +117,7 @@ describe('the five old routes, answered off the one reader', () => {
     delete process.env.COOKREW_STREAM_ADAPTERS
   })
 
-  function bed(lines: string[], options: { annotations?: boolean } = {}): Bed {
+  function bed(lines: string[], options: { annotations?: boolean; missingMirrorUuid?: string } = {}): Bed {
     const base = mkdtempSync(path.join(tmpdir(), 'adapters-'))
     const marksDir = mkdtempSync(path.join(tmpdir(), 'adapters-marks-'))
     const stateDir = mkdtempSync(path.join(tmpdir(), 'adapters-state-'))
@@ -152,7 +152,8 @@ describe('the five old routes, answered off the one reader', () => {
     /** The tracker stand-in: the exact-read route asks it for the durable mark. */
     const tracker = {
       // What the tracker's mirror holds: the records it read from this file.
-      history: () => parseSessionTurns(lines),
+      history: () => parseSessionTurns(lines).filter((record) =>
+        options.missingMirrorUuid === undefined || record.uuid !== options.missingMirrorUuid),
       markCheckpointSeen: (
         _terminalId: string,
         identity: string,
@@ -169,6 +170,7 @@ describe('the five old routes, answered off the one reader', () => {
       turns: tracker,
       turnHistory: async (id: string) => {
         historyReads++
+        if (options.missingMirrorUuid !== undefined) return tracker.history()
         return oldHistory()
       },
       latestCheckpoint: (id: string) => traces.latestCheckpoint(id),
@@ -294,13 +296,9 @@ describe('the five old routes, answered off the one reader', () => {
     expect(ok.body).toMatchObject({ ok: true, checkpoint: { uuid: closed.uuid, index: closed.index, startedAt: closed.startedAt } })
     expect(marked).toHaveLength(1)
     expect(marked[0].identity).toBe(closed.uuid)
-    // The mirror answered: the finished tap did not wait on a transcript read.
-    expect(fixture.historyReads()).toBe(0)
     // A running turn is not a reply to read, and nothing was written for it.
-    // The mirror cannot prove it finished, so the transcript is asked before the
-    // refusal — the same order a reply the mirror still holds open now takes.
     expect((await seen({ uuid: open.uuid, index: open.index, startedAt: open.startedAt })).status).toBe(409)
-    expect(fixture.historyReads()).toBe(1)
+    expect(fixture.historyReads()).toBe(0)
     expect(marked).toHaveLength(1)
     const fresh = (await get(await fixture.port('stream'), '/turns')) as TurnRecord[]
     expect(fresh[2].seenAt).toBe(ok.body.seenAt)
@@ -336,7 +334,42 @@ describe('the five old routes, answered off the one reader', () => {
     expect(body.ok).toBe(true)
     expect(marked).toHaveLength(1)
     expect(marked[0].identity).toBe(closed.uuid)
-    expect(fixture.historyReads()).toBe(1)
+    expect(fixture.historyReads()).toBe(0)
+  })
+
+  it('marks a completed stream reply that never reached the tracker mirror', async () => {
+    const fixture = bed([...chainLines(), reply('four', T0 + 800, 'end_turn')], { missingMirrorUuid: 'u3' })
+    const port = await fixture.port('stream')
+    const history = (await get(port, '/turns')) as TurnRecord[]
+    const shown = history[2]
+    expect(shown).toMatchObject({ uuid: 'u3', final: true })
+    expect(fixture.tracker.history('t-adapt').some((record) => record.uuid === shown.uuid)).toBe(false)
+
+    const response = await fetch(`http://127.0.0.1:${port}/api/terminal/t-adapt/reply-seen`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ uuid: shown.uuid, index: shown.index, startedAt: shown.startedAt })
+    })
+    expect(response.status).toBe(200)
+    const receipt = await response.json()
+    expect(receipt).toMatchObject({ checkpoint: { uuid: shown.uuid }, seenAt: expect.any(Number) })
+    const fresh = (await get(port, '/turns')) as TurnRecord[]
+    expect(fresh[2].seenAt).toBe(receipt.seenAt)
+    expect(fresh[3].seenAt).toBeUndefined()
+    expect(fixture.historyReads()).toBe(0)
+  })
+
+  it('rejects synthetic child IDs before resolving a reply to mark', async () => {
+    const fixture = bed(chainLines())
+    const port = await fixture.port('stream')
+    const child = encodeURIComponent('t-adapt/sub/child')
+    const response = await fetch(`http://127.0.0.1:${port}/api/terminal/${child}/reply-seen`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ uuid: 'u3' })
+    })
+    expect(response.status).toBe(404)
+    expect(fixture.historyReads()).toBe(0)
   })
 
   it('keeps the ◆ boundary’s token counts — an adapter that dropped them would be poorer', async () => {

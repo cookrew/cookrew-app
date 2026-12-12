@@ -289,6 +289,14 @@ describe('a slugged phone is a full SEAT, not a reader (Magpie)', () => {
     }
   })
 
+  it('allows exact reply marks only for nodes in the slug’s workspace', () => {
+    const pathname = '/api/terminal/t1/reply-seen'
+    expect(scopedRouteSupported(pathname)).toBe(true)
+    expect(nodeIdOfRoute(pathname)).toBe('t1')
+    expect(nodeInScope('ws-dev', 'ws-dev')).toBe(true)
+    expect(nodeInScope('ws-dev', 'ws-other')).toBe(false)
+  })
+
   it('can show each card its last turn — /latest is scope-aware', () => {
     // The gap the owner's Web Inspector found (2026-08-27): every phone card
     // polls /latest each tick, and under a slug all of them answered 501 —

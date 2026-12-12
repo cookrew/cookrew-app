@@ -141,7 +141,7 @@ export const NODE_ROUTES: RegExp[] = [
   /^\/api\/terminal\/[^/]+\/launch-check$/,
   // Reading and navigating the transcript.
   /^\/api\/terminal\/[^/]+\/jump$/,
-  /^\/api\/terminal\/[^/]+\/seen$/,
+  /^\/api\/terminal\/[^/]+\/(?:seen|reply-seen)$/,
   /^\/api\/terminal\/[^/]+\/turns(?:\?.*)?$/,
   /^\/api\/terminal\/[^/]+\/pins$/,
   // T1 latest-checkpoint: terminal-id-addressed end to end (watchSpec → the

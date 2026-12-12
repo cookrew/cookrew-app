@@ -55,9 +55,9 @@ import {
   turnRecordsOfStream,
   type StreamMarkFields
 } from '../shared/stream-turns'
-import { pageTurns, type TurnRecord } from '../shared/turn'
+import type { TurnRecord } from '../shared/turn'
 import { pageTraceBlocks, type TraceBoundaryMarker } from '../shared/trace-blocks'
-import type { StreamService } from './stream-service'
+import type { StreamService, StreamTailState } from './stream-service'
 import type { StreamBlock } from './stream'
 
 /** The only four words that turn the stream off. Everything else — including
@@ -123,8 +123,8 @@ interface StreamView {
  * chain. The adapters are a one-release compatibility layer over a paging
  * API; the paging API is what T3's renderer moves to.
  */
-async function viewOf(service: StreamService, terminalId: string): Promise<StreamView> {
-  const tail = await service.tailState(terminalId)
+async function viewOf(service: StreamService, terminalId: string, knownTail?: StreamTailState): Promise<StreamView> {
+  const tail = knownTail ?? await service.tailState(terminalId)
   const page = await service.blocks(terminalId, { limit: Math.max(1, tail.total) })
   const marks = service.marks(terminalId)
   return {
@@ -142,29 +142,46 @@ function num(url: URL, key: string): number | undefined {
   return Number.isFinite(parsed) ? parsed : undefined
 }
 
-function turnsOf(view: StreamView): TurnRecord[] {
-  return turnRecordsOfStream(view.blocks, view.marks, {
-    total: view.total,
-    tailFinal: view.tailFinal
-  })
+/** Only a local transcript with a walkable chain supersedes the old store.
+ * A door, a scrape card, or a session file that has not appeared yet doesn't. */
+async function fileSource(deps: StreamAdapterDeps, terminalId: string) {
+  const service = deps.stream
+  if (!service || !streamAdaptersEnabled(deps.env) || service.sourceOf(terminalId) !== 'file') return null
+  const chain = await service.chain(terminalId)
+  const file = chain.files.at(-1)
+  if (!file) return null
+  return { service, kind: file.kind }
 }
 
-/** GET /turns — the legacy full array, or a TurnPage when any page param is
- *  present. Both branches match the original handler's own test for "paged". */
-function serveTurns(response: http.ServerResponse, url: URL, view: StreamView): void {
-  const request = {
-    offset: num(url, 'offset'),
-    limit: num(url, 'limit'),
-    aroundIndex: num(url, 'aroundIndex'),
-    beforeIndex: num(url, 'beforeIndex')
+/** Both Chat and its exact-read acknowledgement use this projection. Null
+ * means use the legacy reader; an empty result means no matching checkpoint. */
+export async function streamTurnHistory(
+  deps: StreamAdapterDeps,
+  terminalId: string,
+  named?: (record: TurnRecord) => boolean
+): Promise<TurnRecord[] | null> {
+  try {
+    const source = await fileSource(deps, terminalId)
+    if (!source) return null
+    const { service } = source
+    const tail = await service.tailState(terminalId)
+    // Most taps acknowledge the tail: don't read older files in that case.
+    // Only use the tail when it has the index's ordinal, as GET /turns does.
+    if (named && tail.block && tail.block.ordinal === tail.total) {
+      const marks = service.marks(terminalId)
+      const [record] = turnRecordsOfStream([tail.block], (id) => markFieldsOf(marks.get(id)), {
+        total: tail.total,
+        tailFinal: tail.final
+      })
+      if (named(record)) return [record]
+    }
+    const view = await viewOf(service, terminalId, tail)
+    const records = turnRecordsOfStream(view.blocks, view.marks, { total: view.total, tailFinal: view.tailFinal })
+    return named ? records.filter(named) : records
+  } catch (error) {
+    console.error('stream turn history failed, falling back to the old store:', error)
+    return null
   }
-  const paged =
-    request.offset !== undefined ||
-    request.limit !== undefined ||
-    request.aroundIndex !== undefined ||
-    request.beforeIndex !== undefined
-  const history = turnsOf(view)
-  respondJson(response, 200, paged ? pageTurns(history, request) : history)
 }
 
 /** GET /latest — the last exchange only. Null for a card with no history,
@@ -246,9 +263,8 @@ export function markersOf(view: StreamView, rewinds: readonly number[]): TraceBo
 }
 
 /**
- * The five adapters. Returns true when this module answered; false hands the
- * request back to mobile-api.ts's original handlers, which is what the flag
- * being off — or a card with no walkable transcript — means.
+ * The four other adapters; /turns uses streamTurnHistory with the read mark.
+ * False hands the request back to mobile-api.ts's original handlers.
  */
 export async function handleStreamAdapters(
   request: http.IncomingMessage,
@@ -257,35 +273,26 @@ export async function handleStreamAdapters(
   deps: StreamAdapterDeps
 ): Promise<boolean> {
   if ((request.method ?? 'GET') !== 'GET') return false
-  const service = deps.stream
-  if (service === undefined || !streamAdaptersEnabled(deps.env)) return false
-  const match = url.pathname.match(
-    /^\/api\/terminal\/([^/]+)\/(turns|latest|trace|trace\/index|trace\/markers)$/
-  )
+  const match = url.pathname.match(/^\/api\/terminal\/([^/]+)\/(latest|trace|trace\/index|trace\/markers)$/)
   if (match === null) return false
-  const terminalId = decodeURIComponent(match[1])
-  // ONLY a card whose record is a transcript this process can walk. A 'door'
-  // card's history lives at the author's app and a 'scrape' card's is the
-  // PTY; both keep their existing, capability-routed answers untouched.
-  if (service.sourceOf(terminalId) !== 'file') return false
-
+  let terminalId: string
   try {
-    // AN EMPTY STREAM IS AN ABSENCE, NOT AN ANSWER. A card that is booting —
-    // bound to a session id whose transcript does not exist yet — has no
-    // chain to read, while the old store may still hold everything the PTY
-    // scraped before the file appeared. Answering [] there would blank a
-    // working card for the length of a boot, so the request goes back to the
-    // handler that can still answer it.
-    const chain = await service.chain(terminalId)
-    if (chain.files.length === 0) return false
+    terminalId = decodeURIComponent(match[1])
+  } catch {
+    respondJson(response, 400, { error: 'bad terminal' })
+    return true
+  }
+  try {
+    const source = await fileSource(deps, terminalId)
+    if (!source) return false
+    const { service, kind } = source
     const view = await viewOf(service, terminalId)
-    if (match[2] === 'turns') serveTurns(response, url, view)
-    else if (match[2] === 'latest') serveLatest(response, view)
+    if (match[2] === 'latest') serveLatest(response, view)
     else if (match[2] === 'trace/index') serveTraceIndex(response, url, view)
     else if (match[2] === 'trace/markers') {
       respondJson(response, 200, markersOf(view, service.rewindPoints(terminalId)))
     } else {
-      serveTracePage(response, url, view, chain.files[chain.files.length - 1]?.kind ?? null)
+      serveTracePage(response, url, view, kind)
     }
     return true
   } catch (error) {
