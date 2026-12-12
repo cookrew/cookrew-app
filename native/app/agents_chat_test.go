@@ -244,6 +244,20 @@ func TestChatMessagesStayUntilRead(t *testing.T) {
 	}
 }
 
+// One agent, one status icon: the timeline face for a monitoring agent is the bench's resting
+// face, never a working lap (owner 12-12: 两个agent status图标不统一).
+func TestMonitoringFaceMatchesTheBench(t *testing.T) {
+	s := &Store{}
+	s.deep.watch.mons = map[string][]MonitorInfo{"m": {{Kind: "monitor"}}}
+	a := FleetAgent{ID: "m", Phase: "idle"}
+	if got := s.chatFaceStatus(a, "working", true); got != s.benchStatus(a) || got != "idle" {
+		t.Fatalf("timeline face %q, bench %q", got, s.benchStatus(a))
+	}
+	if got := s.chatFaceStatus(a, "working", false); got != "working" {
+		t.Fatalf("a working agent's own face changed: %q", got)
+	}
+}
+
 // A monitoring agent (or one parked on its subagents) is still working: it stays in the timeline,
 // waiting on another task or another person (owner 12-10).
 func TestMonitoringStaysInTheChat(t *testing.T) {

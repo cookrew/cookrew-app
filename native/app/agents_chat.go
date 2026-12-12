@@ -611,7 +611,7 @@ func (s *Store) chatMessage(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAge
 		row = row.Radius(k.R(10)).InsetShadow(0, 0, 0, 1, k.Seal)
 	}
 	row.Children(func() {
-		s.chatFace(c, k, a, status, 32, func() { s.chatFull(a) })
+		s.chatFace(c, k, a, s.chatFaceStatus(a, status, watching), 32, func() { s.chatFull(a) })
 		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(4).Children(func() {
 			word, tone := s.shownWord(a.ID, status, StatusWord(status))
 			if watching {
@@ -634,6 +634,16 @@ func (s *Store) chatMessage(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAge
 		})
 	})
 	return row
+}
+
+// chatFaceStatus is the state a timeline face is inked in. An agent watching through a monitor
+// or its subagents wears the bench's own resting face, not a working lap: one agent, one status
+// icon across the room (owner 12-12: 两个agent status图标不统一).
+func (s *Store) chatFaceStatus(a FleetAgent, status string, watching bool) string {
+	if watching {
+		return s.benchStatus(a)
+	}
+	return status
 }
 
 // chatActions is which buttons a timeline block offers. A running agent (working, or watching a
