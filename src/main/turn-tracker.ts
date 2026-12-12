@@ -13,6 +13,7 @@ import type { HistoryDelta } from '../shared/session-turns'
 export type { HistoryDelta }
 import { agentStatus } from './herdr-agent-status'
 import { HARNESS_CARDS, harnessOfCommand } from '../shared/harness-catalog'
+import { isHarnessNotice } from '../shared/harness-notice'
 // The one-producer lease (Sol r6 P0-1): the PTY guard consults it so owner
 // bytes are refused while a dispatch DELIVERY is mid-submission — the shared
 // input box may hold its half-ingested paste.
@@ -1602,14 +1603,30 @@ export class TurnTracker extends EventEmitter {
 
   /** Persist the read marker so unread state survives restarts/switches. */
   private markLastRecordSeen(terminalId: string): void {
+    this.markHistorySeen(terminalId, this.liveHistory(terminalId).length - 1, Date.now())
+  }
+
+  private markHistorySeen(terminalId: string, index: number, seenAt: number): void {
     const history = this.liveHistory(terminalId)
-    const last = history[history.length - 1]
-    if (!last || last.seenAt !== undefined) return
-    const seenAt = Date.now()
-    const updated = [...history.slice(0, -1), { ...last, seenAt }]
+    const record = history[index]
+    if (!record || record.seenAt !== undefined) return
+    const updated = history.map((entry, at) => at === index ? { ...entry, seenAt } : entry)
     this.setHistory(terminalId, updated)
-    this.mark(terminalId, last, { seenAt })
+    this.mark(terminalId, record, { seenAt })
     this.persistScrape(terminalId, updated)
+  }
+
+  /** The last completed reply is a read-through marker for the old round.
+   * Do not mark an open checkpoint, including a new prompt the file already saw. */
+  private acknowledgePreviousRound(t: TrackedTerminal, prompt: string, start: number): void {
+    if (t.phase === 'thinking' || t.phase === 'waiting' || isHarnessNotice(prompt) ||
+      prompt.startsWith('This session is being continued from a previous conversation')) return
+    const id = t.session.terminalId
+    const previous = this.liveHistory(id).findLastIndex((record) =>
+      record.startedAt < start && record.endedAt <= start && record.reply.trim() !== '' &&
+      (record.uuid === undefined || record.final === true)
+    )
+    if (previous >= 0) this.markHistorySeen(id, previous, start)
   }
 
   /**
@@ -3125,6 +3142,8 @@ export class TurnTracker extends EventEmitter {
   }
 
   private startTurn(t: TrackedTerminal, prompt: string): void {
+    const startedAt = Date.now()
+    this.acknowledgePreviousRound(t, prompt, startedAt)
     t.snapshot = t.session.fullText()
     t.outputRev += 1
     // Monotonic tmux anchor when available; the screen-derived count is the
@@ -3139,7 +3158,7 @@ export class TurnTracker extends EventEmitter {
     t.reply = null
     t.title = null
     t.titleGen += 1
-    t.turnStartedAt = Date.now()
+    t.turnStartedAt = startedAt
     // A TYPED prompt (this path) is already exact — a delivered-prompt fact
     // still waiting here belongs to no turn now, and left behind it could
     // relabel a later self-heal open. Turn open is an A4 fact.
@@ -3606,6 +3625,9 @@ export class TurnTracker extends EventEmitter {
       // had already buffered when this phantom opened.
       t.sawInputThisTurn = delivered !== null || t.promptBuffer.trim().length > 0
     }
+    // A prompt that starts a round settles the reply before it (hosted turns
+    // and a prompt sent while the card shows its last answer).
+    if (asked) this.acknowledgePreviousRound(t, t.prompt ?? '', Date.now())
     this.openTurnFacts.set(t.session.terminalId, t.turnStartedAt)
     t.phase = 'thinking'
     t.reply = null

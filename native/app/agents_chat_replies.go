@@ -21,35 +21,81 @@ type chatReply struct {
 // agent driven only by asks) would otherwise put its whole history in the feed.
 const chatReplyMost = 20
 
-// chatReplies is every reply since the last one read (owner 12-10: a cookrew ask's answer
-// went missing once a monitor woke the agent for another turn — only that later turn showed).
-// The last read checkpoint acknowledges the whole block before it.
+// chatRoundRecords keeps just the current working round. A monitor or an
+// appended prompt can add to that round, but only a new prompt after rest
+// can clear the previous one. History views still read the complete ledger.
+func (s *Store) chatRoundRecords(a FleetAgent, records []source.TurnRecord) []source.TurnRecord {
+	if h := s.slips.heard[a.ID]; h != nil && h.roundKnown && h.roundStart > 0 {
+		// The round's own record starts with the prompt that opened it; anything
+		// that began or ended before that belongs to the span before.
+		for i, r := range records {
+			if r.StartedAt >= h.roundStart || r.EndedAt > h.roundStart {
+				return records[i:]
+			}
+		}
+		return nil
+	}
+	// After a reconnect, rebuild rounds from the ledger: a real prompt after
+	// an answered one starts a round. Notifications neither close nor open one.
+	turns, opened := 0, -1
+	for i, r := range records {
+		if !realPrompt(r.Prompt) {
+			continue
+		}
+		if opened >= 0 && turns > 0 {
+			turns, opened = 0, i
+		}
+		if opened < 0 {
+			opened = i
+		}
+		if (i < len(records)-1 || !turnRecordOpen(r)) && strings.TrimSpace(r.Reply) != "" {
+			turns++
+		}
+	}
+	if opened > 0 {
+		return records[opened:]
+	}
+	return records
+}
+
+// chatReplies is this round's unread replies. The last read checkpoint
+// acknowledges the whole round before it.
 func (s *Store) chatReplies(a FleetAgent, turn TurnView) []chatReply {
 	if s.chatReadCurrent(a) {
 		return nil
 	}
-	records := s.slipTurns(a)
+	history := s.slipTurns(a)
+	records := s.chatRoundRecords(a, history)
 	act := s.activityOf(a)
-	live := act != nil && (act.Phase == "thinking" || act.Phase == "waiting")
+	live := a.Phase == "thinking" || a.Phase == "waiting" ||
+		act != nil && (act.Phase == "thinking" || act.Phase == "waiting")
 	first := len(records)
 	for first > 0 && records[first-1].SeenAt == nil {
 		first--
 	}
 	first = max(first, len(records)-chatReplyMost)
 	var replies []chatReply
+	var pending []roundPrompt
 	for i := first; i < len(records); i++ {
 		r := records[i]
-		// A session file can contain text before its last turn ends. Scraped records
-		// have no UUID and are already complete when they enter the history.
+		// An open tail's partial words are not a finished answer.
 		if i == len(records)-1 && turnRecordOpen(r) {
 			continue
 		}
-		if reply := strings.TrimSpace(plainText(r.Reply)); reply != "" {
-			replies = append(replies, chatReply{text: reply, at: r.EndedAt, turn: r.Index, prompts: s.chatReplyPrompt(a, r.Prompt, r.StartedAt)})
+		prompts := s.chatReplyPrompt(a, r.Prompt, r.StartedAt)
+		reply := strings.TrimSpace(plainText(r.Reply))
+		if reply == "" {
+			pending = append(pending, prompts...)
+			continue
 		}
+		if len(prompts) > 0 {
+			prompts = append(pending, prompts...)
+			pending = nil
+		}
+		replies = append(replies, chatReply{text: reply, at: r.EndedAt, turn: r.Index, prompts: prompts})
 	}
-	if !live && (a.Phase == "replied" || len(records) == 0) {
-		if reported, ok := s.chatReportedReply(a, act, turn, records); ok {
+	if !live && (a.Phase == "replied" || len(history) == 0) {
+		if reported, ok := s.chatReportedReply(a, act, turn, history); ok {
 			replies = append(replies, reported)
 		}
 	}
