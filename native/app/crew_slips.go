@@ -64,6 +64,10 @@ type slipHeard struct {
 	prompts     []roundPrompt
 	last, phase string
 	started     float64
+	// roundStart stays fixed when a prompt is appended during Working; roundKnown says a
+	// real prompt opened this round, so a round left over from an older build is not trusted.
+	roundStart float64
+	roundKnown bool
 	// real: the turn in hand was sent by someone (not a notice); closed: it was answered, so the next prompt starts a round.
 	real, closed bool
 }
@@ -129,7 +133,8 @@ func (s *Store) slipHeardActivity(a Activity) {
 		h = &slipHeard{}
 		s.slips.heard[a.TerminalID] = h
 	}
-	if a.Phase != h.phase && (a.Phase == "replied" || a.Phase == "idle") && h.real {
+	previous := h.phase
+	if a.Phase != previous && (a.Phase == "replied" || a.Phase == "idle") && h.real {
 		h.closed = true
 	}
 	newStart := a.TurnStartedAt != nil && *a.TurnStartedAt > h.started
@@ -137,6 +142,15 @@ func (s *Store) slipHeardActivity(a Activity) {
 		h.started = *a.TurnStartedAt
 	}
 	h.phase = a.Phase
+	at := float64(time.Now().UnixMilli())
+	if newStart {
+		at = h.started
+	}
+	// Work starting after rest ends the span before it: the active view is one
+	// idle-to-idle span (owner 12-12), whether a prompt or a monitor woke it.
+	if (a.Phase == "thinking" || a.Phase == "waiting") && (previous == "idle" || previous == "replied") {
+		h.roundStart, h.roundKnown = at, true
+	}
 	// The same words are a new prompt when they start a turn (owner 12-11: a follow-up sent
 	// while it works is appended to the round); a monitor waking with the turn's own start is not.
 	if a.Prompt == nil || strings.TrimSpace(*a.Prompt) == h.last && !newStart {
@@ -150,10 +164,6 @@ func (s *Store) slipHeardActivity(a Activity) {
 	}
 	if h.closed {
 		h.prompts, h.closed = nil, false // answered: a new round
-	}
-	at := float64(time.Now().UnixMilli())
-	if newStart {
-		at = h.started
 	}
 	h.prompts = append(h.prompts, roundPrompt{text: text, at: at})
 }
@@ -652,7 +662,10 @@ func realPrompt(p string) bool {
 // asked since, it is the round just answered. The ledger (turn:list) gives the answered turns; the
 // prompts heard live add those it has not recorded yet.
 func (s *Store) slipRound(a FleetAgent, status string, turn TurnView) ([]roundPrompt, string) {
-	recs := s.slipTurns(a)
+	return s.slipRoundFrom(a, status, turn, s.slipTurns(a))
+}
+
+func (s *Store) slipRoundFrom(a FleetAgent, status string, turn TurnView, recs []source.TurnRecord) ([]roundPrompt, string) {
 	answered := func(r source.TurnRecord) bool { return realPrompt(r.Prompt) && strings.TrimSpace(r.Reply) != "" }
 	// end: the last answered turn; start: where its round began (after the one answered before it).
 	end := -1

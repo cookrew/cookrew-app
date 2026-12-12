@@ -164,7 +164,7 @@ func (s *Store) chatUnread(a FleetAgent) bool {
 }
 
 func (s *Store) latestChatReply(a FleetAgent) *source.TurnRecord {
-	records := s.slipTurns(a)
+	records := s.chatRoundRecords(a, s.slipTurns(a))
 	for i := len(records) - 1; i >= 0; i-- {
 		reply := records[i]
 		if strings.TrimSpace(reply.Reply) == "" {
@@ -762,8 +762,9 @@ func (s *Store) chatCurrentPrompts(a FleetAgent, status string, turn TurnView, r
 	act := s.activityOf(a)
 	live := a.Phase == "thinking" || a.Phase == "waiting" ||
 		act != nil && (act.Phase == "thinking" || act.Phase == "waiting")
+	records := s.chatRoundRecords(a, s.slipTurns(a))
 	if live {
-		prompts, _ := s.slipRound(a, status, turn)
+		prompts, _ := s.slipRoundFrom(a, status, turn, records)
 		// A prompt already drawn above its reply is not drawn again for the round.
 		var current []roundPrompt
 		for _, p := range prompts {
@@ -781,7 +782,6 @@ func (s *Store) chatCurrentPrompts(a FleetAgent, status string, turn TurnView, r
 		}
 		return current
 	}
-	records := s.slipTurns(a)
 	if len(records) > 0 && turnRecordOpen(records[len(records)-1]) {
 		return s.chatReplyPrompt(a, records[len(records)-1].Prompt, records[len(records)-1].StartedAt)
 	}

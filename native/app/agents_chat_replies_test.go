@@ -55,7 +55,7 @@ func TestChatRepliesAreBounded(t *testing.T) {
 	a := FleetAgent{ID: "x", Phase: "idle"}
 	var recs []source.TurnRecord
 	for i := 0; i < 60; i++ {
-		recs = append(recs, source.TurnRecord{Prompt: "go", Reply: "reply", EndedAt: float64(i)})
+		recs = append(recs, source.TurnRecord{Prompt: "<task-notification>", Reply: "reply", EndedAt: float64(i)})
 	}
 	s := &Store{}
 	s.slips.hist = map[string]*slipHist{a.ID: {records: recs}}
@@ -64,8 +64,7 @@ func TestChatRepliesAreBounded(t *testing.T) {
 	}
 }
 
-// The feed shows the prompt that produced each reply, not only the open round's (owner 12-10:
-// 怎么只有agent的回复，没有我的prompt交流的来回).
+// The feed shows the prompts and replies of the current round without replaying prior rounds.
 func TestChatRepliesCarryTheirPrompts(t *testing.T) {
 	a := FleetAgent{ID: "apps", Phase: "replied"}
 	s := &Store{}
@@ -75,17 +74,14 @@ func TestChatRepliesCarryTheirPrompts(t *testing.T) {
 		{Prompt: "<task-notification>", Reply: "a check finished", StartedAt: 50, EndedAt: 60},
 	}}}
 	got := s.chatReplies(a, TurnView{})
-	if len(got) != 3 {
-		t.Fatalf("%d replies: %+v", len(got), got)
+	if !sameTexts(got, "second answer", "a check finished") {
+		t.Fatalf("replies in the current round: %q", replyTexts(got))
 	}
-	if len(got[0].prompts) != 1 || got[0].prompts[0].text != "first ask" {
-		t.Fatalf("the first reply lost its prompt: %+v", got[0].prompts)
+	if len(got[0].prompts) != 1 || got[0].prompts[0].text != "second ask" {
+		t.Fatalf("the current reply lost its prompt: %+v", got[0].prompts)
 	}
-	if len(got[1].prompts) != 1 || got[1].prompts[0].text != "second ask" {
-		t.Fatalf("the second reply lost its prompt: %+v", got[1].prompts)
-	}
-	if len(got[2].prompts) != 0 {
-		t.Fatalf("a background notice became a prompt: %+v", got[2].prompts)
+	if len(got[1].prompts) != 0 {
+		t.Fatalf("a background notice became a prompt: %+v", got[1].prompts)
 	}
 }
 
@@ -100,14 +96,14 @@ func TestChatRepliesIgnoreAnOlderActivityReport(t *testing.T) {
 	}}}
 	turn := TurnViewOf(s.activityOf(a))
 	got := s.chatReplies(a, turn)
-	if !sameTexts(got, old, "I found the issue", "The update is ready") {
+	if !sameTexts(got, "I found the issue", "The update is ready") {
 		t.Fatalf("stale report changed recorded order: %q", replyTexts(got))
 	}
 	if prompts := s.chatCurrentPrompts(a, "done", turn, got); len(prompts) != 0 {
 		t.Fatalf("old prompt repeated after the latest reply: %+v", prompts)
 	}
 	s.Activity[a.ID] = Activity{Phase: "replied", Prompt: ptr("A differently formatted old prompt"), Reply: ptr("A scraped copy of the old answer"), ReplyStartedAt: 10}
-	if got := s.chatReplies(a, TurnViewOf(s.activityOf(a))); !sameTexts(got, old, "I found the issue", "The update is ready") {
+	if got := s.chatReplies(a, TurnViewOf(s.activityOf(a))); !sameTexts(got, "I found the issue", "The update is ready") {
 		t.Fatalf("older screen text resurfaced: %q", replyTexts(got))
 	}
 }
@@ -141,7 +137,7 @@ func TestChatCurrentPromptsKeepRepeatedQuestionInNewTurn(t *testing.T) {
 	a.Phase = "replied"
 	s.Activity[a.ID] = Activity{Phase: "replied", ReplyStartedAt: start, Prompt: ptr("Ready?"), Reply: ptr("Yes")}
 	replies := s.chatReplies(a, TurnViewOf(s.activityOf(a)))
-	if !sameTexts(replies, "Almost", "Yes") || len(replies[1].prompts) != 1 || replies[1].prompts[0].at != start {
+	if !sameTexts(replies, "Yes") || len(replies[0].prompts) != 1 || replies[0].prompts[0].at != start {
 		t.Fatalf("the latest answer lost its repeated prompt: %+v", replies)
 	}
 }
@@ -159,6 +155,52 @@ func TestChatCurrentPromptsSurvivePartialOutput(t *testing.T) {
 	got := s.chatCurrentPrompts(a, "working", turn, replies)
 	if len(replies) != 0 || len(got) != 2 || got[0].text != "Review this" || got[1].text != "Check the edge cases too" {
 		t.Fatalf("partial output interrupted the prompt sequence: %+v / %+v", replies, got)
+	}
+}
+
+func TestChatClearsThePreviousRoundWhenWorkStarts(t *testing.T) {
+	a := FleetAgent{ID: "agent", Phase: "replied"}
+	base := 1_700_000_000_000.0
+	s := &Store{Activity: map[string]Activity{}}
+	s.slips.hist = map[string]*slipHist{a.ID: {records: []source.TurnRecord{
+		{Prompt: "Previous prompt", Reply: "Previous reply", StartedAt: base + 10, EndedAt: base + 20, UUID: "old", Final: true},
+	}}}
+	previous := s.chatReplies(a, TurnView{})
+	if !sameTexts(previous, "Previous reply") {
+		t.Fatalf("a reply vanished before there was new work: %q", replyTexts(previous))
+	}
+	start, more, oldStart := base+30, base+40, base+10
+	hear := func(act Activity) {
+		s.Activity[a.ID] = act
+		s.slipHeardActivity(act)
+	}
+	hear(Activity{TerminalID: a.ID, Phase: "thinking", Prompt: ptr("Previous prompt"), TurnStartedAt: &oldStart})
+	hear(Activity{TerminalID: a.ID, Phase: "replied", Prompt: ptr("Previous prompt"), ReplyStartedAt: oldStart})
+	a.Phase = "thinking"
+	hear(Activity{TerminalID: a.ID, Phase: "thinking", Prompt: ptr("New prompt"), TurnStartedAt: &start})
+	if got := s.chatReplies(a, TurnViewOf(s.activityOf(a))); len(got) != 0 {
+		t.Fatalf("the reply before Working survived: %q", replyTexts(got))
+	}
+	hear(Activity{TerminalID: a.ID, Phase: "thinking", Prompt: ptr("An addition"), TurnStartedAt: &more})
+	turn := TurnViewOf(s.activityOf(a))
+	prompts := s.chatCurrentPrompts(a, "working", turn, s.chatReplies(a, turn))
+	if len(prompts) != 2 || prompts[0].text != "New prompt" || prompts[1].text != "An addition" {
+		t.Fatalf("this round's prompts = %+v", prompts)
+	}
+}
+
+func TestChatMonitorWakeStartsANewActiveSpan(t *testing.T) {
+	a := FleetAgent{ID: "agent", Phase: "replied"}
+	base := 1_700_000_000_000.0
+	s := &Store{Activity: map[string]Activity{}}
+	s.slips.hist = map[string]*slipHist{a.ID: {records: []source.TurnRecord{
+		{Prompt: "The ask", Reply: "The answer", StartedAt: base + 10, EndedAt: base + 20, UUID: "ask", Final: true},
+	}}}
+	s.slipHeardActivity(Activity{TerminalID: a.ID, Phase: "replied", Prompt: ptr("The ask"), ReplyStartedAt: base + 10})
+	a.Phase = "thinking"
+	s.slipHeardActivity(Activity{TerminalID: a.ID, Phase: "thinking", Prompt: ptr("<task-notification>wake</task-notification>")})
+	if got := s.chatReplies(a, TurnView{}); len(got) != 0 {
+		t.Fatalf("the reply from the previous idle span stayed active: %q", replyTexts(got))
 	}
 }
 

@@ -507,6 +507,24 @@ describe('TurnTracker acknowledge-on-view (seen)', () => {
     tracker.disposeAll()
   })
 
+  it('acknowledges the previous reply when the next real prompt starts Working', async () => {
+    vi.useFakeTimers()
+    const { tracker, session } = makeTracker()
+    await completeTurn(tracker, session)
+    const marks: number[] = []
+    tracker.onMark = (_id, patch) => {
+      if (patch.seenAt !== undefined) marks.push(patch.seenAt)
+    }
+    expect(tracker.history('term-1').at(-1)?.seenAt).toBeUndefined()
+    session.emit('input', 'the next request\r')
+    expect(phaseOf(tracker)).toBe('thinking')
+    expect(tracker.history('term-1').at(-1)?.seenAt).toBe(marks[0])
+    expect(marks).toHaveLength(1)
+    session.emit('input', 'one more instruction in the same round\r')
+    expect(marks).toHaveLength(1)
+    tracker.disposeAll()
+  })
+
   it('is a no-op while thinking or waiting — a view must not end a live turn', async () => {
     vi.useFakeTimers()
     const { tracker, session } = makeTracker()
