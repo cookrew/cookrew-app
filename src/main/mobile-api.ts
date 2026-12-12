@@ -6,7 +6,7 @@ import { HITL_BOOK_TYPES, parseHitlMarks, type BookRow, type HitlMark } from "..
 import { blockAsPaste, createEnterPacing } from "./enter-pacing";
 import { answerMenuRequest, parseMenuRequest } from "./menu-answer";
 import type http from "node:http";
-import type { SubagentInfo } from "../shared/subagents";
+import { parseSubagentStreamId, type SubagentInfo } from "../shared/subagents";
 import type { MonitorInfo } from "../shared/monitors";
 import type { TerminalSession } from "./terminal-session";
 import { randomUUID } from "node:crypto";
@@ -75,7 +75,7 @@ import { dynamicCompressionStats } from "./http-compress";
 import type { SetupLines } from "./setup-line";
 import type { StreamService } from "./stream-service";
 import { handleStreamRoutes } from "./stream-routes";
-import { handleStreamAdapters } from "./stream-adapters";
+import { handleStreamAdapters, streamTurnHistory } from "./stream-adapters";
 import type { LoopHealthSnapshot } from "./loop-health";
 import { ROUTE_ID_RE, type CardRouteState, type RouteState } from "../shared/route";
 import { handleRouteHttp, mayReadRouteDiagnostics, routeCapable } from "./route/http";
@@ -791,6 +791,18 @@ async function bindRtcAnswer(rtc: MobileApiDeps["rtc"], offerSdp: string, answer
   } catch {
     return null;
   }
+}
+
+/** Resolve a checkpoint from the same history a phone can actually display. */
+async function mobileTurnHistory(
+  deps: MobileApiDeps,
+  terminalId: string,
+  named?: (record: TurnRecord) => boolean,
+): Promise<TurnRecord[]> {
+  const streamed = await streamTurnHistory(deps, terminalId, named);
+  if (streamed !== null) return streamed;
+  const legacy = deps.turnHistory ? await deps.turnHistory(terminalId) : deps.turns.history(terminalId);
+  return named ? legacy.filter(named) : legacy;
 }
 
 export async function handleMobileApi(
@@ -1970,12 +1982,9 @@ export async function handleMobileApi(
   // adding one never adds a hole — the C1 pairing gate covers the PUT,
   // because a second, differently-worded gate is how one ends up weaker.
   if (await handleStreamRoutes(request, response, url, deps)) return true;
-  // THE FIVE OLD ROUTES, AS ADAPTERS over that same reader. Returns false —
-  // and the original handlers below run untouched — when the flag is off,
-  // when the reader is not wired, or for a card whose record is not a
-  // transcript this process can walk (a door's lives at the author's app, a
-  // scrape card's is the PTY). "A regression is a flag flip, not a restore"
-  // is only true because the fallback is the ORIGINAL code, not a rewrite.
+  // The trace and latest adapters use that same reader, falling through to
+  // the original routes when there is no local file stream or the flag is
+  // off. The turns route below shares its reader with exact reply marks.
   if (await handleStreamAdapters(request, response, url, deps)) return true;
 
   const traceIndexMatch = p.match(/^\/api\/terminal\/([^/]+)\/trace\/index$/);
@@ -2029,6 +2038,13 @@ export async function handleMobileApi(
 
   const turnsMatch = p.match(/^\/api\/terminal\/([^/]+)\/turns$/);
   if (turnsMatch && method === "GET") {
+    let id: string;
+    try {
+      id = decodeURIComponent(turnsMatch[1]);
+    } catch {
+      respondJson(response, 400, { error: "bad terminal" });
+      return true;
+    }
     // Context-view v2: any page param present → TurnPage window; bare call
     // keeps returning the legacy full array (lite client unaffected).
     const num = (key: string): number | undefined => {
@@ -2047,10 +2063,8 @@ export async function handleMobileApi(
       request.limit !== undefined ||
       request.aroundIndex !== undefined ||
       request.beforeIndex !== undefined;
-    // On the wire without `inputs` (shared/turn.ts · wireTurns): the same bytes the stream reader answers.
-    const history = wireTurns(deps.turnHistory
-      ? await deps.turnHistory(turnsMatch[1])
-      : turns.history(turnsMatch[1]));
+    // On the wire without `inputs` (shared/turn.ts · wireTurns).
+    const history = wireTurns(await mobileTurnHistory(deps, id));
     respondJson(
       response,
       200,
@@ -2161,6 +2175,11 @@ export async function handleMobileApi(
       respondJson(response, 400, { error: "bad terminal" });
       return true;
     }
+    // Child transcripts are readable streams, not cards with their own read marks.
+    if (parseSubagentStreamId(id) !== null) {
+      respondJson(response, 404, { error: "not a terminal" });
+      return true;
+    }
     const body = await readJson<{ uuid?: unknown; index?: unknown; startedAt?: unknown }>(request, 4096).catch(() => null);
     const uuid = typeof body?.uuid === "string" && body.uuid !== "" ? body.uuid : undefined;
     const index = typeof body?.index === "number" && Number.isInteger(body.index) ? body.index : undefined;
@@ -2171,16 +2190,11 @@ export async function handleMobileApi(
     }
     const named = (record: TurnRecord): boolean =>
       uuid !== undefined ? record.uuid === uuid : record.index === index && record.startedAt === startedAt;
-    // A mirror copy answers only when it can PROVE the reply finished. The
-    // mirror can hold the named uuid as an open turn (it finalises later) or
-    // as a copy with no reply; the transcript is then read before refusing —
-    // otherwise a tap on a reply Chat displayed as finished is answered 409
-    // although the Mac's other reader has it closed (owner 12-11).
-    const finished = (candidate: TurnRecord | undefined): candidate is TurnRecord =>
-      candidate !== undefined && candidate.reply.trim() !== "" && candidate.final === true;
-    let record = turns.history(id).find(named);
-    if (!finished(record) && deps.turnHistory) record = (await deps.turnHistory(id)).find(named);
-    if (!finished(record)) {
+    // The tracker mirror can miss a checkpoint entirely even after /turns has
+    // shown it as final. Validate against the same projection as /turns, not
+    // against the mirror that only persists the mark and updates live state.
+    const [record] = await mobileTurnHistory(deps, id, named);
+    if (record === undefined || record.reply.trim() === "" || record.final !== true) {
       respondJson(response, 409, { error: "not a finished reply" });
       return true;
     }
