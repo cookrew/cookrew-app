@@ -258,7 +258,10 @@ type Store struct {
 	term *liveTerm
 	// item is the browser or note shown in full ("" = none).
 	item string
-	cast *castView
+	// trail is the full views' walk: the place each was opened from, so back lands
+	// there instead of on the stop behind the sheet (full_back.go).
+	trail []fullStep
+	cast  *castView
 	// railCast is the cast the Agents view's rail owns (todo_rail.go): leaving
 	// the view keeps only this one warm, and lets it go only when its card is
 	// no longer pinned. A full view's stream is nobody else's to close.
@@ -754,6 +757,7 @@ func (s *Store) goStop(stop Stop) {
 	}
 	s.openFull("")
 	s.openItem("")
+	s.trail = nil // a stop is a new walk, not a full view's way back (full_back.go)
 	// The pinned page stays warm through the walk (todo_rail.go): only a card
 	// that is no longer pinned is let go.
 	if stop != StopAgents {

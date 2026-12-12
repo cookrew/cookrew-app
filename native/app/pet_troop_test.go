@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"testing"
@@ -14,7 +15,12 @@ import (
 func petHarness(t *testing.T, extra int) (*Store, *ui.Tester, memPrefs) {
 	t.Helper()
 	fx := loadFixture(t)
-	s := &Store{Machines: fx.Machines, Skin: "ink", stop: StopAgents}
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	// The troop opens full views: the chat body needs a context and a source to read
+	// (a nil one crashed the frame once full views could stand over an open artifact).
+	s := &Store{Machines: fx.Machines, Skin: "ink", stop: StopAgents, ctx: ctx,
+		src: p2DeskSource{accountSource: &accountSource{fx: fx}}, update: func(func()) {}}
 	for _, a := range fx.Activity {
 		s.putActivity(a)
 	}

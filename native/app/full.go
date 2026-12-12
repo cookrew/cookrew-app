@@ -13,26 +13,20 @@ import (
 // each agent of the crew; the place it was opened from at the top; and the
 // prompt at the foot, its words for this agent.
 
-// openFull shows agent id in full; "" leaves it for the crew.
+// openFull shows agent id in full; "" leaves it for the place it was opened from
+// (full_back.go), or for the crew when the trail knows nothing of it.
 func (s *Store) openFull(id string) {
 	if s.full == id {
 		return
 	}
-	if s.term != nil {
-		s.term.Close()
-		s.term = nil
+	if id == "" {
+		s.leaveFull()
+		return
 	}
-	if s.chat != nil {
-		s.chat.cancel()
-		s.chat = nil
-	}
-	s.full, s.card = id, ""
-	s.deep.watchOn = false
-	s.deep.arts.fl.clear() // floats belong to the full view they were made in (arts_float.go)
-	if id != "" {
-		s.stop = StopAgents
-		s.focus = id
-	}
+	s.openedFull(fullPlace{agent: id})
+	s.shutFull() // the terminal, the transcript and the floats: the full view being left (arts_float.go)
+	s.full, s.item, s.card = id, "", ""
+	s.stop, s.focus = StopAgents, id
 }
 
 // fullAgent is the agent shown in full, while it is on the crew.
@@ -303,12 +297,13 @@ func (s *Store) fullWhere(c *ui.Context, k Ink, crew []FleetAgent, w, h, sheetFo
 
 // fullWherePill is the round ‹ and "agents", centred at the stage's top.
 func (s *Store) fullWherePill(c *ui.Context, k Ink, w float64) {
+	backWord := s.fullBackWord()
 	At(ui.Row(c).Height(36).Padding(4, 14, 4, 4).Gap(8).AlignItems(ui.Center).Radius(k.R(999)).Background(k.Card).Opacity(0.9).
 		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 8, 24, 0, k.shadow(k.ShadowSm)).Children(func() {
 		ui.Box(c).Size(28, 28).Radius(k.R(14)).Background(k.Paper).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			ui.Text(c, "‹").Font(k.face()).FontSize(20).FontWeight(600).TextColor(k.Ink).LineHeight(1)
-		}).Key("full-back").Label("Back to agents").OnClick(func() { s.openFull("") })
-		ui.Text(c, "agents").Font(k.face()).FontSize(12).Italic().TextColor(k.InkSoft)
+		}).Key("full-back").Label("Back to " + backWord).OnClick(func() { s.openFull("") })
+		ui.Text(c, backWord).Font(k.face()).FontSize(12).Italic().TextColor(k.InkSoft)
 	}), w/2-52.4, 10).Key("full-where")
 }
 
