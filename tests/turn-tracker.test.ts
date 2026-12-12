@@ -513,7 +513,7 @@ describe('TurnTracker acknowledge-on-view (seen)', () => {
     await completeTurn(tracker, session)
     const marks: number[] = []
     tracker.onMark = (_id, patch) => {
-      if (patch.seenAt !== undefined) marks.push(patch.seenAt)
+      if (patch.seenAt != null) marks.push(patch.seenAt)
     }
     expect(tracker.history('term-1').at(-1)?.seenAt).toBeUndefined()
     session.emit('input', 'the next request\r')
