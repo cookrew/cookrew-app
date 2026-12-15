@@ -121,6 +121,13 @@ function portsOf(raw: string | undefined): number[] | null {
 export interface FtpTunnelDeps {
   /** The FTP door here, or null when it is not running. */
   server(): FtpServer | null
+  /**
+   * A phone on this Mac's connect code (code mode) is let in only with the
+   * pairing credential its "http" streams carry to the companion (field
+   * `token`): who that names (its device, or the global pairing), else null.
+   * Absent: code-mode peers are refused, as before.
+   */
+  codePeer?(token: string): string | null
   log?(line: string): void
 }
 
@@ -128,15 +135,22 @@ export interface FtpTunnelDeps {
 export function ftpTunnelHandler(deps: FtpTunnelDeps): SealStreamHandler {
   const forwards = new Map<string, ForwardHeld>()
   const log = deps.log ?? ((): void => undefined)
+  const codeWho = (token: string | undefined): string | null => {
+    if (!deps.codePeer || token === undefined || token === '') return null
+    const named = deps.codePeer(token)
+    return named === null ? null : `code:${named}`
+  }
 
   return (stream, peer) => {
-    if (peer.mode !== 'device') return stream.abort(ABORT.refused, 'ftp is for this account’s machines')
+    const fields: Fields = stream.fields
+    // A machine of the account (device mode), or the owner's paired phone on the connect code with its pairing credential.
+    const who = peer.mode === 'device' ? `device:${peer.deviceId}` : codeWho(fields.token)
+    if (who === null) return stream.abort(ABORT.refused, 'ftp is for this account’s machines and paired phones')
     const server = deps.server()
     if (server === null) return stream.abort(ABORT.refused, 'no ftp door here')
-    const fields: Fields = stream.fields
     const id = fields.forward ?? ''
     if (!FORWARD_ID.test(id)) return stream.abort(ABORT.protocol, 'no forward')
-    const key = `${peer.deviceId}:${id}`
+    const key = `${who}:${id}`
 
     if (fields.role === 'control') {
       const secret = fields.secret ?? ''
@@ -153,8 +167,8 @@ export function ftpTunnelHandler(deps: FtpTunnelDeps): SealStreamHandler {
         if (held.sessions <= 0) forwards.delete(key)
       })
       line.on('error', () => line.destroy())
-      log(`ftp: a line from ${peer.deviceId}`)
-      return server.accept(line, { address: `seal:${peer.deviceId}`, password: secret, data: forwardPorts(held) })
+      log(`ftp: a line from ${who}`)
+      return server.accept(line, { address: `seal:${who}`, password: secret, data: forwardPorts(held) })
     }
 
     if (fields.role === 'data') {

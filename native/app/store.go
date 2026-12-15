@@ -120,6 +120,10 @@ type Store struct {
 	// Native shows a browser card of this machine in the system's web view
 	// (native_page.go); the desktop app sets it before Run, nothing else does.
 	Native NativePages
+	// fileFaceOn: file cards turned to their face from their content; fileFetches: a phone's
+	// fetches of files to show, by hash (file_view.go).
+	fileFaceOn  map[string]bool
+	fileFetches map[string]*fileFetch
 	// nativeHeld: this pass builds the stage under a sheet, so its web views stay hidden (native_held.go).
 	nativeHeld bool
 	// KeptSkin is the skin a browser page kept (cookrew.theme), worn until the machine says its

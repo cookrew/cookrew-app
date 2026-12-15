@@ -62,7 +62,7 @@ function streamPair(kind: string, fields: Fields): { here: Seal2Stream; there: S
 
 const PASSWORD = 'the-far-machines-own-password-123'
 
-async function twoMachines(peer: SealPeer = { mode: 'device', deviceId: 'mac-1' }) {
+async function twoMachines(peer: SealPeer = { mode: 'device', deviceId: 'mac-1' }, phone?: { token: string }) {
   const store = tmp()
   const nodes: CanvasNode[] = []
   const volume = artifactsVolume({
@@ -74,12 +74,13 @@ async function twoMachines(peer: SealPeer = { mode: 'device', deviceId: 'mac-1' 
   })
   const server: FtpServer = await startFtpServer({ host: '127.0.0.1', port: 0, tls: cert, user: 'cookrew', password: () => PASSWORD, volume })
   closers.push(() => server.close())
-  const far = ftpTunnelHandler({ server: () => server })
+  // A paired phone's credential: 'good-pairing-token' names device phone-1; anything else nobody.
+  const far = ftpTunnelHandler({ server: () => server, codePeer: (token) => (token === 'good-pairing-token' ? 'phone-1' : null) })
   const refusals: Promise<string>[] = []
   const forward: FtpForward = await openFtpForward({
     peer: 'sandbox-1',
     openStream: async (_peer, kind, fields) => {
-      const { here, there, refused } = streamPair(kind, fields)
+      const { here, there, refused } = streamPair(kind, phone ? { ...fields, token: phone.token } : fields)
       refusals.push(refused)
       far(there, peer, {} as never)
       return here
@@ -109,11 +110,27 @@ describe('a file sent to another machine of the account', () => {
     await expect(ftpPut({ ...target, password: 'x'.repeat(32) }, '/a.bin', Readable.from([Buffer.from('a')]))).rejects.toThrow(/530/)
   }, 15_000)
 
-  it('is refused from anything but a machine of this account (a phone on a connect code)', async () => {
+  it('is refused from a phone on a connect code with no pairing credential', async () => {
     const { target, refusals } = await twoMachines({ mode: 'code' })
     await expect(ftpPut(target, '/a.bin', Readable.from([Buffer.from('a')]))).rejects.toThrow()
     expect(await refusals[0]).toMatch(/machines/)
   })
+
+  it('is refused from a phone on a connect code whose credential is not the pairing', async () => {
+    const { target, refusals } = await twoMachines({ mode: 'code' }, { token: 'a-guess' })
+    await expect(ftpGet(target, '/a.bin', new Writable({ write: (_c, _e, done) => done() }))).rejects.toThrow()
+    expect(await refusals[0]).toMatch(/paired phones/)
+  })
+
+  it('serves the owner’s paired phone (connect code + pairing credential), a workspace folder by its id', async () => {
+    const { target, nodes } = await twoMachines({ mode: 'code' }, { token: 'good-pairing-token' })
+    const page = Buffer.from('<!doctype html><title>rover</title>')
+    await ftpPut(target, '/sandbox-ws/rover.html', Readable.from([page]))
+    expect((nodes[0] as BrowserNodeData).file?.name).toBe('rover.html')
+    const chunks: Buffer[] = []
+    await ftpGet(target, '/w/rover.html', new Writable({ write: (c, _e, done) => (chunks.push(c as Buffer), done()) }))
+    expect(Buffer.concat(chunks).equals(page)).toBe(true)
+  }, 15_000)
 
   it('the forward listens on loopback alone', async () => {
     const { forward } = await twoMachines()

@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/api"
+	"github.com/cookrew/cookrew-app/native/core/ftps"
 	"github.com/cookrew/cookrew-app/native/core/ownerlink"
 )
 
@@ -260,6 +261,11 @@ type Remote struct {
 	API *api.Client
 	// Account reaches the account's other machines (the console signed in); nil on a machine's own page.
 	Account AccountReach
+	// FTP opens a sealed stream of kind "ftp" to the machine (its FTP door,
+	// file_fetch.go); nil where there is no sealed link (a machine's own page).
+	FTP ftps.Opener
+	// FTPToken is the credential the door asks a connect-code session for (the pairing).
+	FTPToken func() string
 
 	mu         sync.Mutex
 	seat       string

@@ -96,6 +96,10 @@ func (s *Store) fileFace(c *ui.Context, k Ink, card *Card, w, h float32) {
 				return
 			}
 			ui.Row(c).Gap(6).Margin(6, 0, 0, 0).Children(func() {
+				// Turned to its face from its content (file_view.go · filePill): back to it.
+				if s.fileFaceOn[id] {
+					fileButton(c, k, "file-view-"+id, "View", func() { s.setFileFace(id, false) })
+				}
 				if local == "" {
 					fileButton(c, k, "file-get-"+id, "Get it", func() { s.openArtifact(id, name) })
 				} else {
@@ -172,11 +176,7 @@ var onPhone = runtime.GOOS == "android" || runtime.GOOS == "ios"
 // cache, one folder per hash, under the file's own name (a share sheet and an
 // installer read the name).
 func keepFetched(hash, name string, data []byte) (string, error) {
-	dir, err := os.UserCacheDir()
-	if err != nil {
-		dir = os.TempDir()
-	}
-	at := filepath.Join(dir, "cookrew-files", filepath.Base(hash), filepath.Base(name))
+	at, _ := fetchedPath(hash, name)
 	if err := os.MkdirAll(filepath.Dir(at), 0o755); err != nil {
 		return "", err
 	}

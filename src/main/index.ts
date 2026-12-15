@@ -2247,14 +2247,14 @@ const shareSink = (() => {
 const ftpDoor = createFtpDoor({
   home: cookrewHome(),
   storeDir: fileStoreDir(),
-  workspaces: () =>
-    store
-      .list()
-      .workspaces.flatMap((w) => (typeof w.slug === 'string' && w.slug !== '' ? [{ id: w.id, slug: w.slug }] : [])),
+  // Every workspace: one with no slug yet is a folder by its id (the id names any one, artifacts-volume.ts).
+  workspaces: () => store.list().workspaces.map((w) => ({ id: w.id, slug: typeof w.slug === 'string' ? w.slug : '' })),
   focusedId: () => store.focusedId,
   nodes: (id) => store.workspaceState(id).nodes,
   keep: (workspaceId, stored) => keepFileArtifact(workspaceId, stored),
   openStream: (peer, kind, fields) => sealPeers.openStream(peer, kind, fields),
+  // The owner's paired phone on the connect code: the same credential its sealed "http" streams show the companion.
+  codePeer: (token) => (companionTokenAccepted(token, (one) => admittedDevices.deviceFor(one)) ? (admittedDevices.deviceFor(token) ?? 'pairing') : null),
   machines: async () => {
     const devices = await accounts.devices()
     return devices.ok ? devices.value.filter((d) => d.kind === 'desktop' && !d.current).map((d) => ({ id: d.id, name: d.name })) : null
