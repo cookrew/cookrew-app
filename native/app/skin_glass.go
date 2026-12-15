@@ -155,6 +155,10 @@ func (k Ink) note(c *ui.Context, text string, size float32) ui.Element {
 // the strip under paper words; a dark one (Glass) keeps its second paper under its ink —
 // the ink there is light, and a light strip on a dark glass stage was a paper capsule.
 func (k Ink) stripColors() (ground, ink ui.Color) {
+	if k.isBloom() {
+		// Pixel Bloom's bar: the black capsule in both schemes, its words white (skin_bloom.go).
+		return ui.Hex(bloomPrimary), ui.Hex("#FFFFFF")
+	}
 	if k.Dark {
 		return k.Paper2, k.Ink
 	}

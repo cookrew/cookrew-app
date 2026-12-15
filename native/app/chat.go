@@ -138,7 +138,7 @@ func (s *Store) chatTurnRoom(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, 
 		prompt := func(words string, marked bool) {
 			ui.Row(c).Width(w).Padding(0, g.turnInset, 0, 0).Justify(ui.End).Children(func() {
 				t := ui.Text(c, words).Font(k.bodyFace()).FontSize(g.promptSize).LineHeight(1.45).TextColor(k.Ink).Wrap().MaxWidth(g.chatPromptMax(w)).
-					Padding(8, 12).Background(k.GoldSoft).Radius(k.R(16), k.R(16), k.R(4), k.R(16))
+					Padding(8, 12).Background(k.promptBubble()).Radius(k.bubbleCorners())
 				if marked {
 					// A translated body is marked in the margin (styles.css · [data-translated]).
 					t.Padding(8, 12, 8, 18).BorderWidth(0, 0, 0, 2).BorderColor(k.SealText)
