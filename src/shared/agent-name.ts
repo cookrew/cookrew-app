@@ -6,9 +6,11 @@
  * Two readings, the way Claude Code's /rename titles a chat:
  *
  *   nameFromPrompt   at once, by rule: an English prompt by its subject, its
- *                    leading verb and filler dropped; a Chinese one by its
- *                    first few characters, its polite lead-in dropped. It is
- *                    a stand-in, and it truncates.
+ *                    leading verb and filler dropped; a Chinese one by the
+ *                    subject of its first clause, with the politeness, the
+ *                    pointing and the how-to verb dropped (owner, 2026-12-15:
+ *                    "修复一下手机端拖拽卡顿" is 手机端拖拽卡顿, not 修复一下手机).
+ *                    A prompt with no subject left falls back to Sous.
  *   Sous             a moment later, by a model (main/agent-namer.ts): a
  *                    short noun phrase for what the task is about. Its answer
  *                    passes sanitizeAgentName or is dropped, and the stand-in
@@ -18,7 +20,11 @@
  */
 
 const MAX = 20
-const HAN_MAX = 6
+/** A Chinese name is a subject, 2 to 12 characters (owner, 2026-12-15). */
+const HAN_MAX = 12
+const HAN_MIN = 2
+/** Worn when the prompt is only how to ask — "现在", "这个", "修一下". */
+const HAN_FALLBACK = 'Sous'
 
 const STOP = new Set([
   'a', 'an', 'the', 'to', 'and', 'or', 'of', 'for', 'in', 'on', 'at', 'by', 'with', 'from', 'into', 'about',
@@ -34,13 +40,62 @@ const VERBS = new Set([
   'clean', 'remove', 'delete', 'change', 'move', 'rename', 'set', 'get', 'show', 'read', 'draft', 'plan'
 ])
 
-const HAN_LEAD = /^(?:请|帮我|帮忙|麻烦|你|给我|我想|我要|可以|能不能|能否)+/u
+/**
+ * What sits BEFORE the task: politeness, pointing, time and the question
+ * frame. Dropped from the front, repeatedly ("帮我现在看一下…").
+ */
+const HAN_LEAD =
+  /^(?:请你?|帮我|帮忙|麻烦你?|给我|我想|我要|咱们|我们|你(?:帮我|给我)?|可以|能不能|能否|然后|接着|先|现在|目前|当前|今天|刚刚|刚才|最近|这边|那里|这里|这两个|那两个|这个|那个|这些|那些|其实|就是|需要)+/u
+
+/** The question frame in front of a subject: 怎么/为什么. */
+const HAN_QUESTION = /^(?:怎么|如何|为什么|为啥|是否|可不可以)+/u
+
+/** How to do it, not what it is about: dropped when a subject follows. */
+const HAN_VERBS =
+  /^(?:修复一下|修复|修一下|修好|修|改一下|改好|改|优化一下|优化|处理一下|处理|解决一下|解决|调查一下|调查|调研一下|调研|研究一下|研究|排查一下|排查|检查一下|检查|查一下|查|看一下|看看|看下|看|设计一下|设计|整合一下|整合|合并一下|合并|发一个|发一下|发布|发|做一个|做一下|做个|做|搞一下|搞|弄一下|弄|调一下|调整|升级|更新|重构|拆分|迁移|实现一下|实现|添加|增加|加一下|加个|加|删掉|删除|移除|测试一下|测试|部署|整理一下|整理|清理|编写|写|画|翻译|确认一下|确认|支持|完成|做完|让|把|将|给)+/u
+
+/** Said after the task, not part of it. */
+const HAN_TAIL =
+  /(?:吧|呢|啊|呀|哦|嘛|哈|啦|了|的|一下|好吗|行吗|可以吗|好吧|谢谢|修好|做完|搞定|完成|处理掉)+$/u
+
+/** A name of only these says nothing about what to do. */
+const HAN_EMPTY = new Set([
+  '今天', '现在', '目前', '当前', '这个', '那个', '这里', '那里', '东西',
+  '一下', '我们', '咱们', '什么', '怎么', '如何', '为什么', '是否'
+])
 
 const title = (word: string): string => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()
 
+/** The task lives in the first clause; the rest is detail a title never carries. */
+function hanClause(text: string): string {
+  return text.split(/[，。！？；：、,.!?;:\n]+/u).map((s) => s.trim()).find((s) => /\p{Script=Han}/u.test(s)) ?? ''
+}
+
 function hanName(text: string): string {
-  const run = text.replace(HAN_LEAD, '').match(/\p{Script=Han}+/u)?.[0] ?? ''
-  return run.slice(0, HAN_MAX)
+  let clause = hanClause(text)
+  if (!clause) return ''
+  // Strip the front layer by layer: "帮我" → "现在" → "修一下".
+  for (let i = 0; i < 6; i += 1) {
+    const cut = clause.replace(HAN_LEAD, '').replace(HAN_QUESTION, '').replace(HAN_VERBS, '')
+    if (cut === clause) break
+    clause = cut
+  }
+  for (let i = 0; i < 6; i += 1) {
+    const cut = clause.replace(HAN_TAIL, '')
+    if (cut === clause) break
+    clause = cut
+  }
+  // A title drops its connective 的: 登录页的跳转 → 登录页跳转.
+  const han = (clause.match(/\p{Script=Han}+/gu) ?? [])
+    .join('')
+    .replace(/(?<=\p{Script=Han})的(?=\p{Script=Han})/gu, '')
+    .replace(/^[的了着]+/u, '')
+  if (Array.from(han).length < HAN_MIN || HAN_EMPTY.has(han)) return ''
+  if (Array.from(han).length <= HAN_MAX) return han
+  // Too long: prefer a conjunction's edge to a mid-word cut.
+  const conjunct = han.search(/[和与及跟或]/u)
+  const head = conjunct >= HAN_MIN ? han.slice(0, conjunct) : han
+  return Array.from(head).slice(0, HAN_MAX).join('').replace(HAN_TAIL, '')
 }
 
 function wordName(text: string): string {
@@ -59,8 +114,8 @@ export function nameFromPrompt(prompt: string): string {
   const text = prompt.replace(/^\s*@\S+\s*/u, '').trim()
   const first = text.match(/\p{L}/u)?.[0]
   if (!first) return 'Agent'
-  const name = /\p{Script=Han}/u.test(first) ? hanName(text) : wordName(text)
-  return name || 'Agent'
+  if (/\p{Script=Han}/u.test(first)) return hanName(text) || HAN_FALLBACK
+  return wordName(text) || 'Agent'
 }
 
 /** The longest name a card wears, whoever chose it. */

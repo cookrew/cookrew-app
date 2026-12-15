@@ -123,7 +123,7 @@ func (s *Store) chatSide(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatSta
 		ui.Column(c).Size(w, h).Children(func() {
 			ui.Scroll(c.Key("chat-side-agents")).Width(w).Height(top).Children(func() {
 				ui.Column(c).Width(w).Padding(10, 10, 8, 11).Gap(6).Children(func() {
-					s.chatSideHead(c, k, w-21, "bench", fmt.Sprintf("BENCH · %d AGENTS", len(all)))
+					s.chatSideHead(c, k, w-21, "bench", benchTitle(all))
 					s.chatNewAgentRows(c, k, w-21) // the harnesses a new agent can take
 					for _, a := range all {
 						s.chatSideAgent(c, k, a)
@@ -212,18 +212,60 @@ func (s *Store) chatSideAgent(c *ui.Context, k Ink, a FleetAgent) {
 }
 
 // chatSideArtifact is one artifact: its coin, its title, who it is wired to; a press opens it.
+// Its pin sits at the right end (shelf_pin.go): pinned, it always shows and a press unpins;
+// not pinned, a mouse finds it by hovering the row and a finger swipes the row left for it.
 func (s *Store) chatSideArtifact(c *ui.Context, k Ink, ws *FleetWorkspace, it chatShelfItem, w float32) {
+	touch := shelfTouch(c)
+	if touch && !it.pinned && s.itemCard(it.t.ID) != nil {
+		s.shelfSwipeRow(c, k, ws, it, w)
+		return
+	}
 	id := it.t.ID
-	ui.Row(c.Key("chat-shelf-" + id)).Width(w).MinHeight(40).AlignItems(ui.Center).Gap(7).Label("Open artifact: " + it.t.Title).
-		OnClick(func() { s.openItem(id) }).Children(func() {
-		s.coin(c, k, it.t, 18)
-		ui.Text(c, it.t.Title).Font(k.face()).FontSize(12.5).TextColor(k.Ink).SingleLine().Shrink(1).MinWidth(0)
-		if it.pinned {
-			pinGlyph(c, k, k.Seal, 12, true).Shrink(0)
+	row := ui.Row(c.Key("chat-shelf-" + id)).Width(w).MinHeight(40).AlignItems(ui.Center).Gap(7).Label("Open artifact: " + it.t.Title)
+	hot := row.Hovered()
+	row.OnClick(func() { s.openItem(id) }).Children(func() {
+		s.shelfRowFace(c, k, ws, it, w)
+		pin := s.pinButton(c, k, "shelf-pin-"+id, id, it.t.Title).Shrink(0)
+		if touch {
+			pin.Size(pinTapMin, pinTapMin)
 		}
-		if a := agentIn(ws, it.owner); a != nil {
-			ui.Spacer(c)
-			ui.Text(c, a.Name).Font(Mono).FontSize(9.5).TextColor(k.Muted).SingleLine().MaxWidth(w * 0.4).Shrink(0)
+		if !it.pinned && !hot && !pin.Focused() {
+			pin.Opacity(0)
 		}
 	})
+}
+
+// shelfRowFace is a Shelf row's coin, title and the agent it is wired to, filling the row
+// up to its pin.
+func (s *Store) shelfRowFace(c *ui.Context, k Ink, ws *FleetWorkspace, it chatShelfItem, w float32) {
+	s.coin(c, k, it.t, 18)
+	ui.Text(c, it.t.Title).Font(k.face()).FontSize(12.5).TextColor(k.Ink).SingleLine().Grow(1).Shrink(1).MinWidth(0)
+	if a := agentIn(ws, it.owner); a != nil {
+		ui.Text(c, a.Name).Font(Mono).FontSize(9.5).TextColor(k.Muted).SingleLine().MaxWidth(w * 0.4).Shrink(0)
+	}
+}
+
+// benchCounts is the bench split as the sheet's crew counts it: a shell is a plain terminal, not
+// an agent (note-crew.ts · noteCrew: shells and served sessions are not crew), so the bench says
+// its agents and its shells apart and its agent count is the one the sheet's Agents box shows
+// (owner 12-10 patrol: BENCH said 63 while the coboard said 62).
+func benchCounts(bench []FleetAgent) (crew, shells int) {
+	for _, a := range bench {
+		if a.Harness == "shell" {
+			shells++
+			continue
+		}
+		crew++
+	}
+	return crew, shells
+}
+
+// benchTitle is the bench's caption: "BENCH · 62 AGENTS", and "· 1 SHELL" when one rests there.
+func benchTitle(bench []FleetAgent) string {
+	crew, shells := benchCounts(bench)
+	out := fmt.Sprintf("BENCH · %d AGENTS", crew)
+	if shells > 0 {
+		out += fmt.Sprintf(" · %d SHELL", shells)
+	}
+	return out
 }

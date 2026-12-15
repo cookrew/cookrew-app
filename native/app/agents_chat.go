@@ -501,7 +501,7 @@ func (s *Store) stopAgentsChat(c *ui.Context, k Ink, ws *FleetWorkspace, w, h fl
 					ui.Scroll(c.Key("chat-sheet-" + s.chatSheet)).FillWidth().FillHeight().Children(func() {
 						ui.Column(c).FillWidth().Padding(8, 10).Gap(6).Children(func() {
 							if s.chatSheet == "bench" {
-								s.chatSideHead(c, k, width-21, "bench", fmt.Sprintf("BENCH · %d AGENTS", len(lanes.bench)))
+								s.chatSideHead(c, k, width-21, "bench", benchTitle(lanes.bench))
 								s.chatNewAgentRows(c, k, width-21)
 								for _, a := range lanes.bench {
 									s.chatSideAgent(c, k, a)
@@ -509,9 +509,9 @@ func (s *Store) stopAgentsChat(c *ui.Context, k Ink, ws *FleetWorkspace, w, h fl
 								return
 							}
 							s.chatSideHead(c, k, width-21, "shelf", fmt.Sprintf("SHELF · %d ARTIFACTS", arts.total()))
-							s.chatNewArtifactRows(c, k, width-21) // the kinds the room's makers make
-							s.shelfSecret(c, k, width-21)         // its box, under the row it came from
-							for _, it := range chatShelf(ws, lanes) {
+							s.chatNewArtifactRows(c, k, width-21)     // the kinds the room's makers make
+							s.shelfSecret(c, k, width-21)             // its box, under the row it came from
+							for _, it := range s.shelfOf(ws, lanes) { // pinned first, as on the desk
 								s.chatSideArtifact(c, k, ws, it, width-21)
 							}
 						})

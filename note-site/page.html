@@ -533,8 +533,10 @@ function renderCrew() {
   const shown = crew.filter((a) => (!crewFilter.state || a.state === crewFilter.state) && (!crewFilter.harness || a.harness === crewFilter.harness) && (!runningOnly || RUNNING.has(a.state)))
   const all = $('crew-all')
   all.hidden = !narrowCrew.matches || !!crewFilter.state
-  all.textContent = crewAll ? 'Running' : `All ${crew.length}`
-  $('crew-count').textContent = shown.length === crew.length ? `${crew.length}` : `${shown.length} of ${crew.length}`
+  all.textContent = crewAll ? 'Show everyone' : `Show all ${crew.length}`
+  $('crew-count').textContent = shown.length === crew.length ? `${crew.length} agents`
+    : shown.length === 0 ? `no matches · ${crew.length} agents on this sheet`
+    : `${shown.length} of ${crew.length} agents`
   $('crew-list').innerHTML = STATES.map((x) => {
     const group = shown.filter((a) => a.state === x.id)
     if (!group.length) return ''

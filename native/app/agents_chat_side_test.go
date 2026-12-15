@@ -6,6 +6,9 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
 )
 
 // The Shelf (owner 12-10): pinned artifacts on top in the pinned panel's order,
@@ -82,5 +85,110 @@ func TestShelfDrawsPinnedOnTop(t *testing.T) {
 			png.Encode(f, tt.Image())
 			f.Close()
 		}
+	}
+}
+
+// shelfRowFixture opens the chat page and returns an unpinned artifact of the Shelf.
+func shelfRowFixture(t *testing.T, s *Store, tt *ui.Tester) (FleetAttachment, *Card) {
+	t.Helper()
+	s.chatForce, s.shell.chatTour = true, "done"
+	settle(tt)
+	ws := s.openWorkspace()
+	for _, it := range chatShelf(ws, s.chatStations(ws)) {
+		if card := s.itemCard(it.t.ID); card != nil && !card.Pinned {
+			return it.t, card
+		}
+	}
+	t.Fatal("the fixture's shelf has no unpinned artifact with a card")
+	return FleetAttachment{}, nil
+}
+
+// Owner 12-15: the Shelf's pin sits at the row's right end, shown while a mouse hovers
+// the row; pinned, it always shows and a press unpins.
+func TestShelfPinRightOnHover(t *testing.T) {
+	s, tt, cancel := slipsStore(t)
+	defer cancel()
+	art, card := shelfRowFixture(t, s, tt)
+	row, ok := tt.Find("Open artifact: " + art.Title)
+	if !ok {
+		t.Fatalf("artifact row not drawn: %q", tt.Texts())
+	}
+	pin, ok := tt.Find("Pin " + art.Title)
+	if !ok {
+		t.Fatal("no pin on the Shelf row")
+	}
+	if pin.X+pin.W < row.X+row.W-4 || pin.X < row.X+row.W/2 {
+		t.Fatalf("pin %+v not at the right end of row %+v", pin, row)
+	}
+	tt.Move(row.X+10, row.Y+row.H/2)
+	settle(tt)
+	shelfShot(tt, "shelf-hover.png")
+	if err := tt.Click("Pin " + art.Title); err != nil {
+		t.Fatal(err)
+	}
+	if !card.Pinned {
+		t.Fatal("pressing the pin did not pin the artifact")
+	}
+	settle(tt)
+	if _, ok := tt.Find("Unpin " + art.Title); !ok {
+		t.Fatal("a pinned artifact shows no Unpin")
+	}
+	if err := tt.Click("Unpin " + art.Title); err != nil {
+		t.Fatal(err)
+	}
+	if card.Pinned {
+		t.Fatal("pressing a pinned artifact's pin did not unpin it")
+	}
+}
+
+// On a phone a finger swipes the row left to show its PIN; a press on that pins it.
+func TestShelfSwipeLeftShowsPin(t *testing.T) {
+	s, tt, cancel := slipsStore(t)
+	defer cancel()
+	tt.SetPreferences(ui.Preferences{Pointer: ui.PointerCoarse, AnyPointer: ui.PointerCoarse, ReduceMotion: true, TextScale: 1})
+	art, card := shelfRowFixture(t, s, tt)
+	row, ok := tt.Find("Open artifact: " + art.Title)
+	if !ok {
+		t.Fatalf("artifact row not drawn: %q", tt.Texts())
+	}
+	x, y := row.X+row.W-20, row.Y+row.H/2
+	// A finger swiping the row left, on the tester's clock (MyGo's own touch_test.go).
+	tt.FingerDown(x, y)
+	tt.Advance(time.Millisecond)
+	for i := 1; i <= 5; i++ {
+		tt.FingerMove(x-float32(i)*20, y)
+		tt.Frame()
+		tt.Advance(16 * time.Millisecond)
+	}
+	tt.FingerUp(x-100, y)
+	tt.Advance(2 * time.Second)
+	settle(tt)
+	if off := s.shelfSwipe[art.ID]; off == nil || off.X != -shelfPinReveal {
+		t.Fatalf("swiped row rests at %+v, want x %v", off, -shelfPinReveal)
+	}
+	pin, ok := tt.Find("Pin " + art.Title)
+	if !ok {
+		t.Fatal("no PIN under the swiped row")
+	}
+	shelfShot(tt, "shelf-swiped.png")
+	tt.ClickAt(pin.X+pin.W/2, pin.Y+pin.H/2)
+	settle(tt)
+	if !card.Pinned {
+		t.Fatal("pressing the swiped-out PIN did not pin the artifact")
+	}
+	if _, ok := tt.Find("Unpin " + art.Title); !ok {
+		t.Fatal("a pinned artifact shows no Unpin on a phone")
+	}
+}
+
+// shelfShot keeps the picture under CHAT_SHOT, for a look by eye.
+func shelfShot(tt *ui.Tester, name string) {
+	dir := os.Getenv("CHAT_SHOT")
+	if dir == "" {
+		return
+	}
+	if f, err := os.Create(filepath.Join(dir, name)); err == nil {
+		png.Encode(f, tt.Image())
+		f.Close()
 	}
 }

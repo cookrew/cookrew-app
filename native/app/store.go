@@ -337,6 +337,8 @@ type Store struct {
 	chatBounce chatBounce // the feed's elastic edge (agents_chat_bounce.go)
 	// chatSideW and chatSplit: the width of Bench and Shelf, and the agents part of its height, as dragged.
 	chatSideW, chatSplit float32
+	// shelfSwipe is where each Shelf row a finger swiped rests (shelf_pin.go).
+	shelfSwipe map[string]*ui.Point
 	// chatTour is the new Agents page's tour as it runs (agents_chat_tour.go).
 	chatTour chatTourState
 	// adock is the machines-and-workspaces dock at the Agents view's left (agents_dock.go).
