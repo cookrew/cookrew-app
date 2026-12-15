@@ -197,20 +197,28 @@ func waitingWordOf(status string, running, live, shells int, fallback string) (s
 	}
 	var parts []string
 	tone := "monitoring"
+	// One kind says it its own way ("monitoring · 2"); with more than one, every count comes first
+	// ("2 monitors · 1 shell"), never "monitoring · 2 · 1 shell" (owner 12-15: 修一下数字顺序).
+	kinds := 0
+	for _, n := range []int{running, live, shells} {
+		if n > 0 {
+			kinds++
+		}
+	}
 	if running > 0 {
 		parts = append(parts, delegatingWord(running))
 		tone = "delegating"
 	}
 	if live > 0 {
 		word := monitoringWord(live)
-		if running > 0 {
+		if kinds > 1 {
 			word = countWord(live, "monitor")
 		}
 		parts = append(parts, word)
 	}
 	if shells > 0 {
 		word := shellRunningWord(shells)
-		if len(parts) > 0 {
+		if kinds > 1 {
 			word = countWord(shells, "shell")
 		}
 		parts = append(parts, word)

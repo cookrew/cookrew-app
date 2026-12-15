@@ -90,13 +90,14 @@ func TestDockMergedOneSlot(t *testing.T) {
 			if s.p6.pending != "" {
 				t.Fatal("Esc did not close the list")
 			}
-			// The face opens the box over the whole slot: the icons go.
-			if err := tt.Click("New Claude Code agent"); err != nil {
-				t.Fatalf("press the face: %v", err)
+			// No face on the capsule (owner 12-15: 删掉 avatar&+号); ⏎ opens the box over the whole slot.
+			if _, ok := tt.Find("New Claude Code agent"); ok {
+				t.Fatal("the capsule still carries the new agent's face")
 			}
+			tt.Key(0, ui.KeyEnter)
 			settle()
 			if !s.promptShown() {
-				t.Fatal("the face did not open the box")
+				t.Fatal("⏎ did not open the box")
 			}
 			if findPrefix(tt, "Agents, ") || findPrefix(tt, "Artifacts, ") {
 				t.Error("the icons stayed beside the open box")
@@ -139,7 +140,7 @@ func TestDockMergedRowEntersAgent(t *testing.T) {
 	}
 }
 
-// An agent the box speaks to no longer holds it open: the capsule stays, its face that agent's.
+// An agent the box speaks to no longer holds it open: the capsule stays.
 func TestDockMergedPickKeepsCapsule(t *testing.T) {
 	s, tt, settle := mergedDockWorld(t, 1180)
 	rows := s.promptRows()
@@ -151,8 +152,14 @@ func TestDockMergedPickKeepsCapsule(t *testing.T) {
 	if s.promptShown() {
 		t.Fatal("a pick opened the box by itself")
 	}
-	if _, ok := tt.Find("Reply to " + s.agentName(rows[0].ID, rows)); !ok {
-		t.Fatal("the capsule's face is not the picked agent's")
+	if !findPrefix(tt, "Agents, ") {
+		t.Fatal("the capsule went with the pick")
+	}
+	// ⏎ opens the box speaking to the picked agent.
+	tt.Key(0, ui.KeyEnter)
+	settle()
+	if to, _ := s.promptTo(); !s.promptShown() || to != rows[0].ID {
+		t.Fatalf("⏎: box shown = %v, speaking to %q", s.promptShown(), to)
 	}
 }
 

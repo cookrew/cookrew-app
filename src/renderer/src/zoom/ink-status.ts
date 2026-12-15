@@ -73,9 +73,12 @@ export const shellRunningWord = (n: number): string => `shell running · ${n}`
 export const waitingWordOf = (status: InkStatus, running: number, live: number, fallback: string = statusWord(status), shells = 0): { word: string; tone: Tone } => {
   if (status === 'working' || status === 'waiting' || status === 'failed' || status === 'offline') return { word: fallback, tone: status }
   const parts: string[] = []
+  // One kind says it its own way (`monitoring · 2`); with more than one, every count comes first
+  // (`2 monitors · 1 shell`), never `monitoring · 2 · 1 shell` (owner 12-15: 修一下数字顺序).
+  const kinds = [running, live, shells].filter((n) => n > 0).length
   if (running > 0) parts.push(delegatingWord(running))
-  if (live > 0) parts.push(running > 0 ? `${live} monitor${live === 1 ? '' : 's'}` : monitoringWord(live))
-  if (shells > 0) parts.push(parts.length > 0 ? `${shells} shell${shells === 1 ? '' : 's'}` : shellRunningWord(shells))
+  if (live > 0) parts.push(kinds > 1 ? `${live} monitor${live === 1 ? '' : 's'}` : monitoringWord(live))
+  if (shells > 0) parts.push(kinds > 1 ? `${shells} shell${shells === 1 ? '' : 's'}` : shellRunningWord(shells))
   if (parts.length === 0) return { word: fallback, tone: status }
   return { word: parts.join(' · '), tone: running > 0 ? 'delegating' : 'monitoring' }
 }

@@ -77,8 +77,11 @@ func TestFullInActiveColumn(t *testing.T) {
 	if s.promptShown() || s.full != a.ID {
 		t.Errorf("Esc: box shown = %v, full = %q (want folded, still in full)", s.promptShown(), s.full)
 	}
-	if _, ok := tt.Find("Reply to " + a.Name); !ok {
-		t.Error("the folded capsule's face is not the agent in full")
+	// ⏎ opens it again, still speaking to the agent in full.
+	tt.Key(0, ui.KeyEnter)
+	settle()
+	if to, _ := s.promptTo(); !s.promptShown() || to != a.ID {
+		t.Errorf("⏎ in full: box shown = %v, speaking to %q", s.promptShown(), to)
 	}
 	// The bench stays beside it: the page is still the chat page.
 	if !s.chatPageOn() {

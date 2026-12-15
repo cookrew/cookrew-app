@@ -10,7 +10,9 @@ import "github.com/egoist/mygo/ui"
 // never behind a dialog (MyGo's shortcuts are not heard there, as TS checks
 // aria-modal). The face's own tip says "click, or press ⏎".
 func (s *Store) p1FoldedKeys(c *ui.Context) {
-	if s.promptShown() || c.FocusTakesText() || !s.p1NothingOver() {
+	// An agent in full in the Active column is no sheet over the stop: its box is the dock's (full_active.go).
+	clear := s.p1NothingOver() || s.card == "" && s.fullInActive() && s.p1Clear()
+	if s.promptShown() || c.FocusTakesText() || !clear {
 		return
 	}
 	if c.Shortcut(0, ui.KeyEnter) && !c.ShortcutRepeated() {
@@ -37,8 +39,11 @@ func (s *Store) p1NothingOver() bool {
 }
 
 // p1NothingElseOver is p1NothingOver but for an agent's card: the crew's keys walk from one card to the next (agent_keys.go).
-func (s *Store) p1NothingElseOver() bool {
-	return s.board == nil && s.inspector == nil && s.full == "" && s.item == "" && s.wall == nil &&
+func (s *Store) p1NothingElseOver() bool { return s.full == "" && s.p1Clear() }
+
+// p1Clear is p1NothingElseOver but for an agent in full.
+func (s *Store) p1Clear() bool {
+	return s.board == nil && s.inspector == nil && s.item == "" && s.wall == nil &&
 		s.creating == nil && s.directories == nil && !s.teams.open() && !s.skinSheet && !s.m13.open() && !s.firstShowing() &&
 		(s.routing == nil || !s.routing.open) && !s.moreOpen && s.account.sheet == nil && !s.p7RoomUI.Open &&
 		s.closing == "" && s.metrics == nil && (s.hints == nil || s.hints.shown == "")

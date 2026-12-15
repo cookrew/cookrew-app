@@ -115,7 +115,7 @@ describe('reading a background shell from the transcript', () => {
 describe('the card says it', () => {
   it('shows a shell like a monitor while preserving higher-priority status words', () => {
     expect(waitingWordOf('idle', 0, 0, undefined, 2)).toEqual({ word: 'shell running · 2', tone: 'monitoring' })
-    expect(waitingWordOf('done', 0, 1, undefined, 2)).toEqual({ word: 'monitoring · 1 · 2 shells', tone: 'monitoring' })
+    expect(waitingWordOf('done', 0, 1, undefined, 2)).toEqual({ word: '1 monitor · 2 shells', tone: 'monitoring' })
     expect(waitingWordOf('waiting', 0, 1, undefined, 2)).toEqual({ word: 'needs you', tone: 'waiting' })
   })
 

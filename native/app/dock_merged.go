@@ -10,10 +10,11 @@ import (
 // the prompt share one slot at the stage's foot and never stand stacked:
 //
 //   - folded, it is one capsule: the artifacts and the agents that want you as two icons, each
-//     with its count, then the prompt's face (an avatar, ＋ for a new agent). No back key: the
-//     dock at the left is the way to the workspaces, each list's "All" the way to its stop;
+//     with its count. No back key: the dock at the left is the way to the workspaces, each
+//     list's "All" the way to its stop. No face either (owner 12-15: 删掉 avatar&+号);
 //   - an icon opens its pending list over the capsule; a row goes into its agent or artifact;
-//   - the face (or ⏎) opens the prompt, which takes the whole slot; Esc folds it back.
+//   - ⏎ (or Reply, or an agent coming into full) opens the prompt, which takes the whole slot;
+//     Esc folds it back.
 //
 // The old bar (‹ · stops · groups with their stacked faces · face) stays for the renderer's
 // parity suite, which runs with the switch off (crew_slips_main_test.go).
@@ -73,7 +74,7 @@ func (s *Store) dockMerged(c *ui.Context, k Ink, stageW, stageH float32) {
 	s.dockCapsule(c, k, d)
 }
 
-// dockCapsule is the folded dock: the two icons, a hairline, the prompt's face.
+// dockCapsule is the folded dock: the two icons.
 func (s *Store) dockCapsule(c *ui.Context, k Ink, d dockPendingData) {
 	barBG, barInk := k.Card, k.Hair2
 	if k.darkStrip() {
@@ -113,8 +114,7 @@ func (s *Store) dockCapsule(c *ui.Context, k Ink, d dockPendingData) {
 				Draw(func(_ *ui.Painter, r ui.Rect) {
 					s.p6.agentsIcon = rect{float64(r.X), float64(r.Y - s.headH()), float64(r.W), float64(r.H)}
 				})
-			ui.Box(c).Size(1, 20).Margin(0, 5, 0, 3).Background(k.Hair2)
-			s.promptFaceView(c, k, "prompt-face")
+			// No face here (owner 12-15: 删掉 avatar&+号): ⏎ opens the box, Reply or an agent aims it.
 		})
 	})
 	// A press on the capsule keeps the bar's card: its own taps decide (BarCards.tsx · KEEPS).
