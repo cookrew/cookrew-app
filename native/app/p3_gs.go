@@ -90,16 +90,14 @@ func gsButton(c *ui.Context, k Ink, label string, primary, disabled bool, click 
 		}
 	}
 	b := ui.Box(c).Height(29).Padding(0, 10).AlignItems(ui.Center).Justify(ui.Center).Background(bg).Border(edge, k.Rule).
-		Label(label).Disabled(disabled).OnClick(click)
+		Label(label)
 	if primary && k.VI == nil {
 		b.Shadow(2, 2, 0, 0, k.shadow(k.Rule))
 	}
 	if k.VI != nil {
 		b = k.raised(b)
 	}
-	if disabled {
-		b.Opacity(.45)
-	}
+	tapButton(b, fg, 0, disabled, click)
 	return b.Children(func() {
 		ui.Text(c, Caps(label)).Font(Mono).FontSize(9.5).FontWeight(weight).LetterSpacing(.76).TextColor(fg).NoWrap()
 	})

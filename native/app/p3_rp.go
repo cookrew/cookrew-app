@@ -55,15 +55,13 @@ func rpText(c *ui.Context, text string, size, lh float32, weight int, col ui.Col
 // rpButton is .rp-action (.rp-primary): 36 tall, 7/14, a faint ring, 9 round.
 func rpButton(c *ui.Context, k Ink, label string, primary, disabled bool, click func()) ui.Element {
 	b := ui.Box(c).MinHeight(36).Padding(0, 14).AlignItems(ui.Center).Justify(ui.Center).Radius(k.R(9)).Border(1, rpLine).
-		Label(label).Disabled(disabled).DimDisabled(false).OnClick(click)
+		Label(label)
 	col := rpInk
 	if primary {
 		b.Background(rpSeal).BorderColor(ui.Transparent)
 		col = ui.RGB(255, 255, 255)
 	}
-	if disabled {
-		b.Opacity(.6)
-	}
+	tapButton(b, col, k.R(9), disabled, click)
 	return b.Children(func() {
 		ui.Text(c, label).Font(rpFace).FontSize(13).FontWeight(600).LineHeight(1.2).TextColor(col).NoWrap()
 	})
@@ -223,15 +221,13 @@ func (s *Store) rpPanel(c *ui.Context, k Ink, w float32, ls []uline, h lineHooks
 
 func rpPanelButton(c *ui.Context, k Ink, label string, primary, disabled bool, pal rpPalette, click func()) ui.Element {
 	b := ui.Box(c).MinHeight(36).Padding(0, 14).AlignItems(ui.Center).Justify(ui.Center).Radius(k.R(9)).Border(1, pal.ring).
-		Label(label).Disabled(disabled).DimDisabled(false).OnClick(click)
+		Label(label)
 	col := pal.ink
 	if primary {
 		b.Background(pal.seal).BorderColor(ui.Transparent)
 		col = ui.RGB(255, 255, 255)
 	}
-	if disabled {
-		b.Opacity(.6)
-	}
+	tapButton(b, col, k.R(9), disabled, click)
 	return b.Children(func() {
 		ui.Text(c, label).Font(rpFace).FontSize(13).FontWeight(600).LineHeight(1.2).TextColor(col).NoWrap()
 	})

@@ -146,12 +146,10 @@ func noticeButton(c *ui.Context, k Ink, label string, primary, disabled bool, cl
 	if primary {
 		bg, border = k.Gold, k.Rule
 	}
-	b := ui.Box(c).Height(23).Padding(0, 9).Background(bg).InsetShadow(0, 0, 0, 1, border).Justify(ui.Center).Label(label).Disabled(disabled).DimDisabled(false).OnClick(click).Children(func() {
+	b := ui.Box(c).Height(23).Padding(0, 9).Background(bg).InsetShadow(0, 0, 0, 1, border).Justify(ui.Center).Label(label).Children(func() {
 		ui.Text(c, label).Font(Mono).FontSize(10).FontWeight(700).LetterSpacing(0.4).TextColor(k.Ink).NoWrap()
 	})
-	if disabled {
-		b.Opacity(0.6)
-	}
+	tapButton(b, k.Ink, 0, disabled, click)
 }
 
 // crashState is ErrorBoundary.tsx's error: what broke, said, and recorded.

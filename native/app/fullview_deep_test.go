@@ -329,8 +329,10 @@ func TestPromptPictures(t *testing.T) {
 
 func intPtr(v int) *int { return &v }
 
-func TestAgentArtifactsAndSecret(t *testing.T) {
-	s, src, pump, cancel := deepStore(t)
+// The agent's column: its browsers and notes, the switch that hides them. The makers that
+// stood in the head live in the Shelf now (chat_shelf_tools_test.go, owner 12-15).
+func TestAgentArtifactsColumn(t *testing.T) {
+	s, _, _, cancel := deepStore(t)
 	defer cancel()
 	tt := ui.NewTester(s.View, 1180, 760)
 	s.openFull("rr-checker")
@@ -353,41 +355,11 @@ func TestAgentArtifactsAndSecret(t *testing.T) {
 		t.Error("hidden artifacts still show")
 	}
 	must(tt.Click("Show the artifacts"))
-	must(tt.Click("New note for Checker"))
-	pump("the note", func() bool {
-		tt.Frame()
-		src.mu.Lock()
-		defer src.mu.Unlock()
-		return len(src.wired) == 1 && s.deep.arts.making == ""
-	})
-	src.mu.Lock()
-	added, wired := append([]map[string]any(nil), src.added...), append([][2]string(nil), src.wired...)
-	src.mu.Unlock()
-	if n := added[0]; n["kind"] != "note" || n["name"] != "Checker note" || wired[0][0] != "rr-checker" || wired[0][1] != n["id"] {
-		t.Errorf("made %+v wired %+v", n, wired)
+	if !tt.HasText("Release notes") {
+		t.Fatal("the switch did not bring them back")
 	}
-	must(tt.Click("New secret for Checker"))
-	must(tt.Click("The secret's name"))
-	tt.Type("DeepSeek key")
-	tt.Frame()
-	if !tt.HasText("agents read it as deepseek-key") {
-		t.Errorf("hint: %q", tt.Texts())
-	}
-	must(tt.Click("MAKE"))
-	pump("the secret", func() bool {
-		tt.Frame()
-		src.mu.Lock()
-		defer src.mu.Unlock()
-		return len(src.wired) == 2 && s.deep.arts.making == ""
-	})
-	src.mu.Lock()
-	added = append([]map[string]any(nil), src.added...)
-	src.mu.Unlock()
-	if n := added[1]; n["content"] != "🔒 deepseek-key\n" || n["name"] != "deepseek-key" || n["customName"] != "deepseek-key" {
-		t.Errorf("secret %+v", n)
-	}
-	if s.deep.arts.secretOpen {
-		t.Error("the box stayed open after MAKE")
+	if _, ok := tt.Find("New note for Checker"); ok {
+		t.Fatal("the head still carries a maker: they live in the Shelf now")
 	}
 }
 

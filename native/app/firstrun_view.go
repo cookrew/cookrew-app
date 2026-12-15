@@ -170,12 +170,7 @@ func frButton(c *ui.Context, k Ink, label string, primary, disabled bool, do fun
 	if !primary {
 		b.Padding(0, 10)
 	}
-	if disabled {
-		b.Opacity(0.4)
-	} else {
-		b.OnClick(do)
-	}
-	return b
+	return tapButton(b, fg, k.R(18), disabled, do)
 }
 
 // firstRunView draws the first run's page over the stage, w×h.

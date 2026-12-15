@@ -215,10 +215,11 @@ func artifactNote(c *ui.Context, k Ink, s string, bw, bh float32) {
 
 // artifactButton is .cr-artifact-save / .cr-artifact-link: 36 high, 14 in, a 1.5 rule, 6 round, on amber.
 func artifactButton(c *ui.Context, k Ink, label string, click func()) ui.Element {
-	return ui.Box(c).Height(36).Padding(0, 14).Radius(k.R(6)).Border(p6CSSBorder(c, 1.5), k.Rule).Background(k.GoldSoft).
-		AlignItems(ui.Center).Justify(ui.Center).Key("artifact-btn-" + label).Label(label).OnClick(click).Children(func() {
+	b := ui.Box(c).Height(36).Padding(0, 14).Radius(k.R(6)).Border(p6CSSBorder(c, 1.5), k.Rule).Background(k.GoldSoft).
+		AlignItems(ui.Center).Justify(ui.Center).Key("artifact-btn-" + label).Label(label).Children(func() {
 		ui.Text(c, label).Font(Mono).FontSize(13).FontWeight(600).LineHeight(1).TextColor(k.Ink).NoWrap().Padding(0, 0, 2, 0)
 	})
+	return tapButton(b, k.Ink, k.R(6), false, click)
 }
 
 func (s *Store) artifactView(c *ui.Context, k Ink, w, h float32, a *artifactSheet, onClose func()) {

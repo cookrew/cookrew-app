@@ -503,14 +503,12 @@ func crButton(c *ui.Context, k Ink, label string, pressed, disabled bool, click 
 	if pressed {
 		b = b.Background(k.GoldSoft)
 	}
-	if disabled {
-		b = b.Opacity(0.35)
-	}
-	return b.Key("cr-btn-" + label).Label(label).OnClick(func() {
-		if click != nil && !disabled {
+	tapButton(b.Key("cr-btn-"+label).Label(label), k.Ink, k.R(6), disabled, func() {
+		if click != nil {
 			click()
 		}
-	}).Children(func() {
+	})
+	return b.Children(func() {
 		ui.Text(c, Caps(label)).Font(Mono).FontSize(9.5).LetterSpacing(.76).TextColor(k.Ink).NoWrap()
 	})
 }

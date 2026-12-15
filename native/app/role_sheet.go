@@ -188,11 +188,7 @@ func sheetButton(c *ui.Context, k Ink, key, word string, primary, disabled bool,
 	b := ui.Box(c).Padding(6, 12).Radius(k.R(4)).Background(bg).Border(1, k.Ink).Key(key).Label(word).Children(func() {
 		ui.Text(c, word).Font(Mono).FontSize(9.5).LetterSpacing(0.76).TextColor(fg).NoWrap()
 	})
-	if disabled {
-		b.Opacity(0.4)
-	} else {
-		b.OnClick(do)
-	}
+	tapButton(b, fg, k.R(4), disabled, do)
 }
 
 // skillRow is a skill's name and when to use it; a click opens its body.
