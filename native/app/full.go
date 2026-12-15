@@ -333,7 +333,7 @@ func (s *Store) fullTools(c *ui.Context, k Ink, a *FleetAgent, sw float64) float
 		if room.Room.Role == "owner" && s.p4ShareToWindow() {
 			share = s.p4ReportShare
 		}
-		roomWidth = p7CardRoomToolsWidth(c, room.Room, share != nil)
+		roomWidth = p7CardRoomToolsWidth(c, k, room.Room, share != nil)
 	}
 	g := s.geo()
 	x := float32(sw) - 233 - roomWidth

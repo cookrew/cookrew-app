@@ -91,7 +91,7 @@ func (s *Store) routingPanel(c *ui.Context, k Ink, w, h float32) {
 				case !r.available || r.state == nil:
 					routeEmpty(c, k, "NOT ON THIS BRIDGE", "this desktop does not answer for routing yet — update it", inner)
 				case r.state.SchemaVersion != nil && *r.state.SchemaVersion > routeSchema:
-					routeBad(c, "This desktop's routing is newer than this app. Update the app to read it.", inner)
+					routeBad(c, k, "This desktop's routing is newer than this app. Update the app to read it.", inner)
 				default:
 					if via, _ := s.accountKnowledge(); via == "" {
 						s.accountWays(c, k, inner)
@@ -101,7 +101,7 @@ func (s *Store) routingPanel(c *ui.Context, k Ink, w, h float32) {
 					s.routeBody(c, k, r.state, inner)
 				}
 				if r.err != "" {
-					routeBad(c, r.err, inner)
+					routeBad(c, k, r.err, inner)
 				}
 				s.routeSetup(c, k, inner)
 			})
@@ -116,8 +116,8 @@ func routeEmpty(c *ui.Context, k Ink, head, say string, w float32) {
 	})
 }
 
-func routeBad(c *ui.Context, text string, w float32) {
-	ui.Text(c, text).Font(Mono).FontSize(11.5).TextColor(routeRose).Wrap().Width(w-16).Padding(2, 8)
+func routeBad(c *ui.Context, k Ink, text string, w float32) {
+	ui.Text(c, text).Font(k.mono()).FontSize(11.5).TextColor(routeRose).Wrap().Width(w-16).Padding(2, 8)
 }
 
 func (s *Store) routeBody(c *ui.Context, k Ink, st *RouteState, w float32) {
@@ -148,10 +148,10 @@ func (s *Store) routeBody(c *ui.Context, k Ink, st *RouteState, w float32) {
 		}
 	})
 	if st.Withheld.EndpointInventory {
-		routeBad(c, "Routing details are hidden on this device because the host configuration could not be read.", w)
+		routeBad(c, k, "Routing details are hidden on this device because the host configuration could not be read.", w)
 	}
 	if st.Withheld.ProviderData {
-		routeBad(c, "Provider details and model choices are hidden on this device because their source cannot be verified.", w)
+		routeBad(c, k, "Provider details and model choices are hidden on this device because their source cannot be verified.", w)
 	}
 	s.signInLink(c, k, w)
 	if run := s.setupRun; run != nil && run.running {

@@ -292,20 +292,20 @@ func (s *Store) cloudModelsRow(c *ui.Context, k Ink, w float32) {
 			guideText(c, k, "Today’s use is not known yet.", w)
 		case !usage.OK:
 			if usage.Why != "" {
-				routeBad(c, usage.Why, w)
+				routeBad(c, k, usage.Why, w)
 			}
 		default:
 			used, limit := usage.Value.UsedCredit, usage.Value.DailyCredit
 			guideText(c, k, fmt.Sprintf("Today: ¥%.2f of ¥%.2f", used/1e6, limit/1e6), w)
 			if usage.Value.Paused {
-				routeBad(c, "Cookrew Cloud has given out everyone’s allowance for today. It is back after midnight, China time.", w)
+				routeBad(c, k, "Cookrew Cloud has given out everyone’s allowance for today. It is back after midnight, China time.", w)
 			} else if limit > 0 && used >= limit {
-				routeBad(c, "You have used today’s allowance. It is back after midnight, China time.", w)
+				routeBad(c, k, "You have used today’s allowance. It is back after midnight, China time.", w)
 			}
 		}
 	}
 	if g.cloudProblem != "" {
-		routeBad(c, g.cloudProblem, w)
+		routeBad(c, k, g.cloudProblem, w)
 	}
 }
 
@@ -401,9 +401,9 @@ func (s *Store) devicesGuide(c *ui.Context, k Ink, w float32, modelHint string) 
 		ui.Text(c, k.caps("Your computers")).Font(k.mono()).FontSize(8.5).LineHeight(1.45).LetterSpacing(k.track(1.02)).TextColor(k.InkSoft).NoWrap().Margin(9, 0, 5, 0)
 		// p.small: its 13px margins, and the grid's 8 on either side.
 		upAt(ui.Text(c, "Log into a model on one computer. Every other computer of yours uses it, through an encrypted link only your computers can read.").
-			Font(Mono).FontSize(13).LineHeight(1.45).TextColor(k.Ink).Wrap().Width(w), 21, 0, 21, 0)
+			Font(k.mono()).FontSize(13).LineHeight(1.45).TextColor(k.Ink).Wrap().Width(w), 21, 0, 21, 0)
 		if g.peerProblem != "" {
-			routeBad(c, g.peerProblem, w)
+			routeBad(c, k, g.peerProblem, w)
 		}
 		ui.Column(c).Width(w).Gap(12).Children(func() {
 			block := ""
@@ -500,7 +500,7 @@ func (s *Store) devicesGuide(c *ui.Context, k Ink, w float32, modelHint string) 
 						}
 					})
 					if problem := g.problems[d.ID]; problem != "" {
-						routeBad(c, problem, iw)
+						routeBad(c, k, problem, iw)
 					}
 				}
 				if list != nil && list.Forwarder == nil {

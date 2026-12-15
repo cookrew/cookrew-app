@@ -77,10 +77,10 @@ func p7LandWords(a source.LandResult) string {
 
 // p7Lines is how many lines text takes at size in w (the box pinned to them,
 // as MyGo's floor of 1.32 would otherwise grow a 12.75 or 14 line).
-func p7Lines(c *ui.Context, text string, size, w float32) float32 {
+func p7Lines(c *ui.Context, k Ink, text string, size, w float32) float32 {
 	n := float32(0)
 	for _, para := range strings.Split(text, "\n") {
-		tw, _ := c.MeasureText(0, ui.Span{Text: para, Font: Mono, Size: size})
+		tw, _ := c.MeasureText(0, ui.Span{Text: para, Font: k.mono(), Size: size})
 		n += max(1, float32(math.Ceil(float64(tw/w))))
 	}
 	return n
@@ -276,7 +276,7 @@ func (s *Store) p7LanePane(c *ui.Context, k Ink, m *cardMenu, n *Card) {
 				edge = ui.RGB(0x6b, 0xbe, 0x58)
 			}
 			words := p7LandWords(*answer)
-			lines := p7Lines(c, words, 11, p7LaneW-18)
+			lines := p7Lines(c, k, words, 11, p7LaneW-18)
 			ui.Box(c).Width(p7LaneW).Height(14*lines+14).Padding(6, 9).Radius(k.R(3)).Background(k.Paper).InsetShadow(0, 0, 0, 1, edge).Label("status").Children(func() {
 				ui.Text(c, words).Font(k.mono()).FontSize(11).TextColor(k.Ink).Wrap().Width(p7LaneW - 18).Height(14 * lines)
 			})

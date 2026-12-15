@@ -240,7 +240,7 @@ func (s *Store) p6MemberRoomView(c *ui.Context, k Ink, w, h float64) {
 		send := func() { s.p6MemberSend(key, row.DeviceID, closed) }
 		ui.Row(c).Absolute().Left(0).Top(fh-box).Size(half-1, box).Padding(9, 14, 12, 14).Gap(8).BorderWidth(1, 0, 0, 0).BorderColor(k.Hair2).Children(func() {
 			imeTextInputBase(c.Key("room-box-"+row.DeviceID), &m.draft).Label("Message the room").Placeholder(hint).PlaceholderColor(k.Muted).
-				Font(Mono).FontSize(12).TextColor(k.Ink).Background(k.Paper).Border(1, k.Hair2).Radius(k.R(3)).Padding(6, 8).Height(30).Grow(1).
+				Font(k.mono()).FontSize(12).TextColor(k.Ink).Background(k.Paper).Border(1, k.Hair2).Radius(k.R(3)).Padding(6, 8).Height(30).Grow(1).
 				Disabled(closed).OnSubmit(send)
 			p6WsButton(c, k, "SEND", closed || m.busy || strings.TrimSpace(m.draft) == "", send)
 		})
@@ -473,7 +473,7 @@ func (s *Store) p6BrowserCard(c *ui.Context, k Ink, deviceID, owner string, card
 	if usable {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			imeTextInputBase(c.Key("room-type-"+card.ID), p6Text(m.typed, card.ID)).Label("Type into "+card.Name).Placeholder("Type into the page…").
-				Font(Mono).FontSize(12).TextColor(k.Ink).Background(k.Paper).Border(1, k.Hair2).Radius(k.R(3)).Padding(6, 8).Height(26).Grow(1)
+				Font(k.mono()).FontSize(12).TextColor(k.Ink).Background(k.Paper).Border(1, k.Hair2).Radius(k.R(3)).Padding(6, 8).Height(26).Grow(1)
 			p6WsButton(c, k, "TYPE", m.typed[card.ID] == "", func() {
 				act(map[string]any{"kind": "type", "text": m.typed[card.ID]})
 				m.typed[card.ID] = ""
@@ -547,7 +547,7 @@ func (s *Store) p6NoteCard(c *ui.Context, k Ink, deviceID, owner string, card so
 	} else {
 		ui.Column(c).Width(w).Gap(6).AlignItems(ui.End).Children(func() {
 			imeTextAreaBase(c.Key("room-note-"+card.ID), &n.draft).Label(card.Name+", words").Placeholder("Write here…").PlaceholderColor(k.Muted).
-				Font(Mono).FontSize(12).LineHeight(1.5).TextColor(k.Ink).Padding(8).Border(1, k.Hair2).Radius(k.R(4)).Size(w, 120).Disabled(!n.read)
+				Font(k.mono()).FontSize(12).LineHeight(1.5).TextColor(k.Ink).Padding(8).Border(1, k.Hair2).Radius(k.R(4)).Size(w, 120).Disabled(!n.read)
 			p6WsButton(c, k, "SAVE", n.busy || !n.read || n.draft == n.content, func() {
 				n.busy, n.said = true, ""
 				draft := n.draft

@@ -31,8 +31,8 @@ func (s *Store) p6ItemStep() float32 {
 }
 
 // p6PhoneWord is a stop's word on a phone: 11 px mono, 0.02 em apart (phone-type.css).
-func p6PhoneWord(c *ui.Context, label string) float32 {
-	w, _ := c.MeasureText(0, ui.Span{Text: Caps(label), Font: Mono, Size: 11})
+func p6PhoneWord(c *ui.Context, k Ink, label string) float32 {
+	w, _ := c.MeasureText(0, ui.Span{Text: k.caps(label), Font: k.mono(), Size: 11})
 	return w + float32(len([]rune(label)))*0.22
 }
 
@@ -63,7 +63,7 @@ func (s *Store) p6BarNarrow(c *ui.Context, k Ink, ctlW, stageW float32) {
 	}
 	group := func(label string, n int, w, step float32, more string) float32 {
 		if n == 0 {
-			return p6PhoneWord(c, label) + 4
+			return p6PhoneWord(c, k, label) + 4
 		}
 		return 6 + w + float32(n-1)*step + 4 + coinW(more)
 	}
@@ -83,7 +83,7 @@ func (s *Store) p6BarNarrow(c *ui.Context, k Ink, ctlW, stageW float32) {
 			st.w = 32
 			continue
 		}
-		st.w, st.grows = p6PhoneWord(c, st.label)+4, true
+		st.w, st.grows = p6PhoneWord(c, k, st.label)+4, true
 	}
 	itemsW := group("artifacts", iEnd-iStart, 36, 10, iMore)
 	agentsW := group("agents", len(shownFaces), 24, 12, aMore)

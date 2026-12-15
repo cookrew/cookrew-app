@@ -218,7 +218,7 @@ func routeAccount(c *ui.Context, k Ink, q RouteQuota, now float64, w float32) {
 		})
 		switch {
 		case q.Error != nil:
-			routeBad(c, *q.Error, w)
+			routeBad(c, k, *q.Error, w)
 		case q.Kind == "local":
 			ui.Text(c, "local · free").Font(Sans).FontSize(11).TextColor(k.Muted)
 		case q.Kind == "balance":
@@ -342,20 +342,20 @@ func (s *Store) routeRisks(c *ui.Context, k Ink, st *RouteState, w float32) {
 	for _, id := range tunnels {
 		line := "magpie provider rm " + id
 		ui.Row(c).Width(w).Gap(8).AlignItems(ui.Center).Children(func() {
-			routeBad(c, "Remote "+id+" reaches this machine through a local tunnel.", w-200)
+			routeBad(c, k, "Remote "+id+" reaches this machine through a local tunnel.", w-200)
 			routeBtn(c, k, "Remove "+id, false, false, func() { s.runSetupLine(line) })
 		})
 	}
 	for _, id := range managed {
-		routeBad(c, "Remote "+id+" is managed by Cookrew.", w)
+		routeBad(c, k, "Remote "+id+" is managed by Cookrew.", w)
 	}
 	for _, row := range st.PlainRemotes {
-		routeBad(c, "Remote "+row.ID+" ("+row.Host+") is reached without encryption.", w)
+		routeBad(c, k, "Remote "+row.ID+" ("+row.Host+") is reached without encryption.", w)
 	}
 	if rr := st.RemoteRisks; rr != nil {
 		for _, t := range []string{rr.Plain, rr.Loopback} {
 			if t != "" {
-				routeBad(c, t, w)
+				routeBad(c, k, t, w)
 			}
 		}
 	}
@@ -369,8 +369,8 @@ func (s *Store) routeSetup(c *ui.Context, k Ink, w float32) {
 		arrow = "▸"
 	}
 	ui.Column(c).Width(w).Margin(8, 0, 0, 0).Border(1.5, k.Hair2).Background(k.Paper2).Children(func() {
-		ui.Text(c, Caps(arrow+" Setup terminal · every button above lands on one line here · the phone drives the same PTY")).
-			Font(Mono).FontSize(8.5).LetterSpacing(1).TextColor(k.InkSoft).Padding(6, 10).Label("Setup terminal").
+		ui.Text(c, k.caps(arrow+" Setup terminal · every button above lands on one line here · the phone drives the same PTY")).
+			Font(k.mono()).FontSize(8.5).LetterSpacing(k.track(1)).TextColor(k.InkSoft).Padding(6, 10).Label("Setup terminal").
 			OnClick(func() { r.setupFolded = !r.setupFolded })
 		if r.setupFolded {
 			return

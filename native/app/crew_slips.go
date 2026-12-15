@@ -405,8 +405,8 @@ func (s *Store) stopAgentsSlips(c *ui.Context, k Ink, full *FleetWorkspace, w, h
 			// a press, or a pull past the page's top, shows them all under it, pushing the slips down.
 			arts := full.Counts.Browsers + full.Counts.Notes
 			ui.Row(c).Width(f32(width)).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, Caps(fmt.Sprintf("%d agents · %d active · %d artifacts", len(full.Agents), len(live), arts))).
-					Font(Mono).FontSize(10.5).LetterSpacing(1.2).TextColor(k.Muted).SingleLine().Shrink(1)
+				ui.Text(c, k.caps(fmt.Sprintf("%d agents · %d active · %d artifacts", len(full.Agents), len(live), arts))).
+					Font(k.mono()).FontSize(10.5).LetterSpacing(k.track(1.2)).TextColor(k.Muted).SingleLine().Shrink(1)
 				ui.Spacer(c)
 				s.slipRestRow(c, k, ws.Agents, narrow)
 			})

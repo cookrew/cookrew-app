@@ -124,7 +124,7 @@ func (s *Store) workspaceWallView(c *ui.Context, k Ink, ww, wh float32) {
 		if !leaving && view.Picked >= 0 && s.creating == nil && wall.edit == nil && wall.remove == nil && s.m13.share == nil {
 			s.wallActions(c, k, wall, view.Screens[view.Picked])
 		}
-		s.wallHUD(c, w, h, wall.touch)
+		s.wallHUD(c, k, w, h, wall.touch)
 	})
 	if leaving {
 		s.wallLanding(c, wall)
@@ -400,10 +400,11 @@ func (s *Store) wallActions(c *ui.Context, k Ink, wall *workspaceWall, sc wallSc
 	})
 }
 
-// wallHUD names the keys, or on a phone what a thumb does.
-func (s *Store) wallHUD(c *ui.Context, w, h float32, touch bool) {
+// wallHUD names the keys, or on a phone what a thumb does. Its words are labels (the skin's
+// label face and case, skin_labels.go); the keys themselves stay mono, as a <kbd> does.
+func (s *Store) wallHUD(c *ui.Context, k Ink, w, h float32, touch bool) {
 	word := func(t string) {
-		ui.Text(c, t).Font(Mono).FontSize(9).FontWeight(700).LetterSpacing(1.08).TextColor(ui.RGB(141, 132, 113)).NoWrap()
+		ui.Text(c, k.caps(t)).Font(k.mono()).FontSize(9).FontWeight(700).LetterSpacing(k.track(1.08)).TextColor(ui.RGB(141, 132, 113)).NoWrap()
 	}
 	kbd := func(t string) {
 		ui.Text(c, t).Font(Mono).FontSize(9).TextColor(ui.RGB(0xc9, 0xc0, 0xaa)).Padding(1, 5).Background(ui.RGB(255, 255, 255).Alpha(.06)).

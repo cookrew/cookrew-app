@@ -80,7 +80,7 @@ func (s *Store) routingAgentsPanel(c *ui.Context, k Ink, w, h float32) {
 					routeEmpty(c, k, "READING AGENTS…", "one moment", inner)
 				}
 				if page.err != "" {
-					routeBad(c, page.err, inner)
+					routeBad(c, k, page.err, inner)
 				}
 				if page.said != "" {
 					ui.Text(c, page.said).Font(Sans).FontSize(11.5).TextColor(k.Muted).Width(inner).Wrap()

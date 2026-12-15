@@ -310,8 +310,8 @@ func nameFieldWidth(c *ui.Context, look nameLook, draft string) float32 {
 
 // nameAlertWidth is .cr-name-error's: as wide as its words (max-content), up
 // to 320, the padding and border included.
-func nameAlertWidth(c *ui.Context, say string) float32 {
-	words, _ := c.MeasureText(0, ui.Span{Text: say, Font: Mono, Size: 11, Weight: 500})
+func nameAlertWidth(c *ui.Context, k Ink, say string) float32 {
+	words, _ := c.MeasureText(0, ui.Span{Text: say, Font: k.mono(), Size: 11, Weight: 500})
 	return min(words+1, 320-2*(7+1)) + 2*(7+1)
 }
 
@@ -376,7 +376,7 @@ func (s *Store) nameHostWith(c *ui.Context, k Ink, host, id, name string, look n
 			// .cr-name-error: said under the name, over what is there, taking no press and no room.
 			ui.Text(c, *e.st.Error).Font(k.mono()).FontSize(11).FontWeight(500).LineHeight(1.35).TextColor(k.Wait).Background(k.Paper).
 				Border(1, k.Wait.Alpha(0.45)).Radius(k.R(4)).Shadow(0, 2, 8, 0, k.shadow(ui.RGB(0, 0, 0).Alpha(0.18))).Padding(3, 7).Wrap().
-				Width(nameAlertWidth(c, *e.st.Error)).
+				Width(nameAlertWidth(c, k, *e.st.Error)).
 				Attach(ui.AnchorBottomLeft, ui.AnchorTopLeft).Top(5).Left(-6).ZIndex(60).PassThrough().Label("alert: " + *e.st.Error)
 		}
 	})

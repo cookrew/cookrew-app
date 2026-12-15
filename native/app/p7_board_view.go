@@ -123,9 +123,9 @@ func p7RowShell(c *ui.Context, k Ink, rail ui.Color, selected bool, label string
 }
 
 // p7NameLine is .ags-nameline: the name, then its chips, 6 apart.
-func p7NameLine(c *ui.Context, name string, chips func()) {
+func p7NameLine(c *ui.Context, k Ink, name string, chips func()) {
 	ui.Row(c).FillWidth().Height(18).Gap(6).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, name).Font(Mono).FontSize(12.5).FontWeight(600).SingleLine().Shrink(1).MinWidth(0).Margin(1, 0, 0, 0)
+		ui.Text(c, name).Font(k.mono()).FontSize(12.5).FontWeight(600).SingleLine().Shrink(1).MinWidth(0).Margin(1, 0, 0, 0)
 		chips()
 	})
 }
@@ -159,7 +159,7 @@ func (s *Store) p7AgentRow(c *ui.Context, k Ink, b *boardPanel, r p7Row, w float
 			body -= 16 + 9
 		}
 		ui.Column(c).Width(body).Gap(3).Children(func() {
-			p7NameLine(c, r.name, func() {
+			p7NameLine(c, k, r.name, func() {
 				p7Chip(c, k, p7NormalizePreset(r.preset), false)
 				s.dialTag(c, k, r.id, 8.5, false)
 				if r.orch {
@@ -335,7 +335,7 @@ func (s *Store) p7NoteRow(c *ui.Context, k Ink, b *boardPanel, r boardRow, card 
 			body -= 16 + 9
 		}
 		ui.Column(c).Width(body).Gap(3).Children(func() {
-			p7NameLine(c, r.name, func() {
+			p7NameLine(c, k, r.name, func() {
 				p7Chip(c, k, "NOTE", false)
 				if card != nil && card.Locked {
 					p7Chip(c, k, "LOCKED", false)

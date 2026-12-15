@@ -143,7 +143,7 @@ func (s *Store) p7RosterPanel(c *ui.Context, k Ink, b *boardPanel, w, maxH float
 				ui.Column(c).Width(inner).Padding(1, 0, 0, 0).Children(func() {
 					if searching && len(filtered)+len(items) == 0 && actionCount == 0 && !b.loading && !b.searching {
 						ui.Text(c, "Nothing matches “"+strings.TrimSpace(b.query)+"” — in any agent's name, current task or checkpoint history, or in this workspace's browsers and notes.").
-							Font(Mono).FontSize(11).TextColor(k.Muted).Padding(8, 10).Wrap().Width(inner)
+							Font(k.mono()).FontSize(11).TextColor(k.Muted).Padding(8, 10).Wrap().Width(inner)
 					}
 					for _, e := range entries {
 						s.p7BoardEntry(c, k, b, e, inner)

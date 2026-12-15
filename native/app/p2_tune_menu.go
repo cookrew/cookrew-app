@@ -83,7 +83,7 @@ func (s *Store) p2TuneMenu(c *ui.Context, k Ink, harness string, x, bottom, maxH
 	// ModelDial.tsx · ModelList's box: the rows under it narrow to what it says; ⏎ takes the first.
 	search := func() {
 		in := imeTextInputBase(c.Key("tune-model-search"), &p.tuneQuery).Placeholder("search models").
-			Font(Mono).FontSize(11).TextColor(k.Ink).PlaceholderColor(k.Muted).CaretColor(k.Ink).
+			Font(k.mono()).FontSize(11).TextColor(k.Ink).PlaceholderColor(k.Muted).CaretColor(k.Ink).
 			FillWidth().Padding(4, 6).Margin(0, 0, 4, 0).Radius(k.R(3)).Border(1, k.Hair2).Label("Search models")
 		if in.Submitted() && query != "" && len(rows) > 0 {
 			pickModel(rows[0].Value)

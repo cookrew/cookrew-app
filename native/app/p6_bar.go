@@ -169,8 +169,8 @@ func (s *Store) p6AgentFaces() []p6Face {
 
 // p6Word is a stop's word as the bar sets it (zoom.css · .zv-stops button):
 // 10 px mono, 0.08 em apart, capitals.
-func p6Word(c *ui.Context, label string) float32 {
-	w, _ := c.MeasureText(0, ui.Span{Text: Caps(label), Font: Mono, Size: 10})
+func p6Word(c *ui.Context, k Ink, label string) float32 {
+	w, _ := c.MeasureText(0, ui.Span{Text: k.caps(label), Font: k.mono(), Size: 10})
 	return w + float32(len([]rune(label)))*0.8
 }
 
@@ -216,11 +216,11 @@ func (s *Store) p6Bar(c *ui.Context, k Ink) {
 	}
 	group := func(label string, n int, w, step float32, more string) float32 {
 		if n == 0 {
-			return p6Word(c, label) + 8
+			return p6Word(c, k, label) + 8
 		}
-		return p6Word(c, label) + 16 + stack(n, w, step) + coinW(more)
+		return p6Word(c, k, label) + 16 + stack(n, w, step) + coinW(more)
 	}
-	devW, wsW := p6Word(c, "devices")+8, p6Word(c, "workspaces")+8
+	devW, wsW := p6Word(c, k, "devices")+8, p6Word(c, k, "workspaces")+8
 	if agentsDockOn {
 		devW, wsW = -2, -2 // no stops: the dock at the left is the way to them (agents_dock.go)
 	}

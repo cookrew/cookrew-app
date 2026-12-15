@@ -220,7 +220,7 @@ func (s *Store) workspaceEditSheet(c *ui.Context, k Ink, w, h float32) {
 			Attach(ui.AnchorCenter, ui.AnchorCenter).OnClick(func() {}).Children(func() {
 			ui.Text(c, k.caps("RENAME WORKSPACE")).Font(k.mono()).FontSize(9).LetterSpacing(k.track(1)).TextColor(k.Muted)
 			name := imeTextInputBase(c.Key("workspace-edit-name"), &edit.name).Label("Workspace name").FillWidth().Height(34).Padding(0, 8).
-				Font(Mono).FontSize(12).TextColor(k.Ink).Background(k.Paper).Border(1, k.Rule).Radius(k.R(3)).AutoFocus().Disabled(edit.busy)
+				Font(k.mono()).FontSize(12).TextColor(k.Ink).Background(k.Paper).Border(1, k.Rule).Radius(k.R(3)).AutoFocus().Disabled(edit.busy)
 			if name.Changed() {
 				edit.problem = ""
 			}
