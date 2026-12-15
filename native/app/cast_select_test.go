@@ -141,8 +141,10 @@ func (r *castDragRig) drag(label string) []map[string]any {
 }
 
 // checkDrag fails unless sent is one press, moves naming the held button, and
-// its release, each bound to the page's revision and a frame it painted.
-func checkDrag(t *testing.T, where string, sent []map[string]any, rev int) {
+// its release, each bound to a revision the page had during the drag (from, the
+// cast before the press, to its last: Chrome paints as the drag comes in, so a
+// revision can move mid-drag) and to a frame it painted.
+func checkDrag(t *testing.T, where string, sent []map[string]any, from, to int) {
 	t.Helper()
 	got := ""
 	for _, m := range sent {
@@ -152,8 +154,9 @@ func checkDrag(t *testing.T, where string, sent []map[string]any, rev int) {
 	moves := 0
 	for _, m := range sent {
 		kinds = append(kinds, m["t"].(string))
-		if m["revision"] != rev {
-			t.Fatalf("%s: %v bound to revision %v, the page is at %d:%s", where, m["t"], m["revision"], rev, got)
+		rev, ok := m["revision"].(int)
+		if !ok || rev < from || rev > to {
+			t.Fatalf("%s: %v bound to revision %v, the page went %d → %d:%s", where, m["t"], m["revision"], from, to, got)
 		}
 		if _, ok := m["frameSeq"]; !ok {
 			t.Fatalf("%s: %v aimed at no frame:%s", where, m["t"], got)
@@ -297,7 +300,8 @@ func TestCastDragSelectsInTheItemSheet(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.live()
-	checkDrag(t, "item sheet", r.drag("Release notes's page"), r.s.cast.revision)
+	from := r.s.cast.revision
+	checkDrag(t, "item sheet", r.drag("Release notes's page"), from, r.s.cast.revision)
 }
 
 func TestCastDragSelectsInFullScreen(t *testing.T) {
@@ -312,7 +316,8 @@ func TestCastDragSelectsInFullScreen(t *testing.T) {
 	}
 	r.poll("full screen", func() bool { _, ok := r.tt.Find("Exit full screen"); return ok })
 	r.live()
-	checkDrag(t, "full screen", r.drag("Release notes's page"), r.s.cast.revision)
+	from := r.s.cast.revision
+	checkDrag(t, "full screen", r.drag("Release notes's page"), from, r.s.cast.revision)
 }
 
 func TestCastDragSelectsUnderAnAgentsTranscript(t *testing.T) {
@@ -331,5 +336,6 @@ func TestCastDragSelectsUnderAnAgentsTranscript(t *testing.T) {
 	r.s.p2ToggleAttach("rr-checker", "rr-browser")
 	r.poll("the page under the transcript", func() bool { _, ok := r.tt.Find("Release notes's page"); return ok })
 	r.live()
-	checkDrag(t, "agent panel", r.drag("Release notes's page"), r.s.cast.revision)
+	from := r.s.cast.revision
+	checkDrag(t, "agent panel", r.drag("Release notes's page"), from, r.s.cast.revision)
 }

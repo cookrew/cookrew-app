@@ -56,7 +56,9 @@ func topArgs(s string) []string {
 }
 
 var (
-	themedRadius = regexp.MustCompile(`^(\w+\.(R|FaceR)\(|0$)`)
+	// A corner goes through k.R, a face's circle through k.FaceR, or a skin's own corner
+	// helper (skin_bloom.go · k.sheetRadius, k.bubbleCorners), which reads the theme itself.
+	themedRadius = regexp.MustCompile(`^(\w+\.(R|FaceR|sheetRadius|bubbleCorners)\(|0$)`)
 	shadowCall   = regexp.MustCompile(`(^|[^\w])Shadow\(`)
 	radiusCall   = regexp.MustCompile(`(^|[^\w])Radius\(`)
 	plainCrGlyph = regexp.MustCompile(`(^|[^\w.])CrGlyph\(c, `)
@@ -161,7 +163,9 @@ func TestUnthemedChromeScannerCatchesEachForm(t *testing.T) {
 	}
 	for _, line := range []string{
 		"\tui.Box(c).Radius(k.R(999))",
-		"\tui.Box(c).Radius(k.FaceR(d / 2))", // a face's own circle: square on POI, round on Glass
+		"\tui.Box(c).Radius(k.sheetRadius())",   // a skin's own corner (skin_bloom.go)
+		"\tui.Box(c).Radius(k.bubbleCorners())", // a skin's own bubble corners
+		"\tui.Box(c).Radius(k.FaceR(d / 2))",    // a face's own circle: square on POI, round on Glass
 		"\tui.Box(c).Radius(k.R(L(6)), k.R(L(6)), 0, 0)",
 		"\t\tShadow(0, 1, 2, 0, k.shadow(k.ShadowSm)).",
 		"\tp.Fill(d, k.Ink, k.RF(4))",
