@@ -46,7 +46,8 @@ func tuneChip(c *ui.Context, k Ink, key, label, title, value string, flags []str
 	if open {
 		b.Border(1, k.InkSoft)
 	}
-	b.Key(key).Label(title).OnClick(click).Children(func() {
+	tapButton(b.Key(key).Label(title), k.Ink, k.R(4), false, click)
+	b.Children(func() {
 		ui.Text(c, label).Font(Mono).FontSize(8).LetterSpacing(0.5).TextColor(k.Muted).Width(30).NoWrap()
 		ui.Text(c, value).Font(Mono).FontSize(12).TextColor(k.Ink).SingleLine().Grow(1).Shrink(1).MinWidth(0)
 		for _, f := range flags {

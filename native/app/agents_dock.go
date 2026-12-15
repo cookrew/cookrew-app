@@ -591,9 +591,5 @@ func dockSmallButton(c *ui.Context, k Ink, label, key string, disabled bool, cli
 		AlignItems(ui.Center).Justify(ui.Center).Shrink(0).Key(key).Label(label).Children(func() {
 		ui.Text(c, label).Font(Mono).FontSize(10).TextColor(k.InkSoft).NoWrap()
 	})
-	if disabled {
-		b.Opacity(0.55).Disabled(true)
-		return
-	}
-	b.Cursor(ui.CursorPointer).OnClick(click)
+	tapButton(b, k.InkSoft, k.R(6), disabled, click)
 }

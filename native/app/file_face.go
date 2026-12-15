@@ -119,10 +119,11 @@ func (s *Store) fileFace(c *ui.Context, k Ink, card *Card, w, h float32) {
 
 // fileButton is a face's small pill.
 func fileButton(c *ui.Context, k Ink, key, label string, click func()) {
-	ui.Box(c.Key(key)).Height(26).Padding(0, 10).Radius(k.R(6)).Border(1, k.Rule).Background(k.GoldSoft).
-		AlignItems(ui.Center).Justify(ui.Center).Focusable().Label(label).OnClick(click).Children(func() {
+	b := ui.Box(c.Key(key)).Height(26).Padding(0, 10).Radius(k.R(6)).Border(1, k.Rule).Background(k.GoldSoft).
+		AlignItems(ui.Center).Justify(ui.Center).Focusable().Label(label).Children(func() {
 		ui.Text(c, label).Font(Mono).FontSize(11).FontWeight(600).TextColor(k.Ink).NoWrap().PassThrough()
 	})
+	tapButton(b, k.Ink, k.R(6), false, click)
 }
 
 // saveToDownloads copies a stored file to ~/Downloads under its name (a free one: name-2.apk…).

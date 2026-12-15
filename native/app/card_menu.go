@@ -212,11 +212,7 @@ func menuButton(c *ui.Context, k Ink, key, word string, disabled bool, do func()
 	b := ui.Box(c).Padding(4, 8).Radius(k.R(4)).Background(k.Ink).Key(key).Label(word).Children(func() {
 		ui.Text(c, word).Font(Mono).FontSize(9.5).LetterSpacing(0.76).TextColor(k.Paper).NoWrap()
 	})
-	if disabled {
-		b.Opacity(0.45)
-	} else {
-		b.OnClick(do)
-	}
+	tapButton(b, k.Paper, k.R(4), disabled, do)
 }
 
 // renamePane is RenamePane: Enter or SAVE commits through the one rename path.

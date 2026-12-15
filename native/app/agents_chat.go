@@ -696,9 +696,10 @@ func chatButtonAt(c *ui.Context, key any, k Ink, text string, press func()) ui.E
 	if key != nil {
 		c = c.Key(key)
 	}
-	return ui.Box(c).AlignSelf(ui.Start).Padding(4, 8).Radius(k.R(8)).Background(k.Paper2).Label(text).OnClick(press).Children(func() {
+	b := ui.Box(c).AlignSelf(ui.Start).Padding(4, 8).Radius(k.R(8)).Background(k.Paper2).Label(text).Children(func() {
 		ui.Text(c, text).Font(k.face()).FontSize(12).TextColor(k.Ink).SingleLine()
 	})
+	return tapButton(b, k.Ink, k.R(8), false, press)
 }
 
 // chatBubbleButton is a bubble's More or Less: the feed reads "More" of many bubbles, and only

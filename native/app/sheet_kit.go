@@ -81,10 +81,10 @@ func teamChip(c *ui.Context, k Ink, label string, on, disabled bool, click func(
 	e := ui.Row(c).Height(24).Padding(0, 8).Gap(5).AlignItems(ui.Center).Radius(k.R(12)).Border(1, k.Rule).Background(bg).Label(label).
 		Children(func() { ui.Text(c, label).Font(Mono).FontSize(10).LetterSpacing(.6).TextColor(fg).SingleLine() })
 	if click != nil {
-		e.Disabled(disabled).OnClick(click)
+		return tapButton(e, fg, k.R(12), disabled, click)
 	}
 	if disabled {
-		e.Opacity(.45)
+		e.Opacity(tapDisabledOpacity)
 	}
 	return e
 }

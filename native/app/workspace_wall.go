@@ -108,10 +108,11 @@ func wallButton(c *ui.Context, k Ink, label string, primary bool, click func()) 
 	if primary {
 		bg, fg, border = k.Gold, k.Ink, ui.RGB(143, 85, 32)
 	}
-	ui.Box(c).Height(28).Padding(0, 12).Radius(k.R(3)).Border(1, border).Background(bg).AlignItems(ui.Center).Justify(ui.Center).
-		Label(label).OnClick(click).Children(func() {
+	b := ui.Box(c).Height(28).Padding(0, 12).Radius(k.R(3)).Border(1, border).Background(bg).AlignItems(ui.Center).Justify(ui.Center).
+		Label(label).Children(func() {
 		ui.Text(c, Caps(label)).Font(Mono).FontSize(9).FontWeight(700).LetterSpacing(.9).TextColor(fg).NoWrap()
 	})
+	tapButton(b, fg, k.R(3), false, click)
 }
 
 // drawWorkspaceMap is WorkspaceMapView: the live canvas as its field of

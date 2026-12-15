@@ -57,7 +57,7 @@ func gkChip(c *ui.Context, k Ink, label string, sel bool, click func()) ui.Eleme
 		ch.Shadow(1.5, 1.5, 0, 0, k.shadow(k.Seal))
 	}
 	if click != nil {
-		ch.OnClick(click)
+		tapButton(ch, k.Ink, k.R(4), false, click)
 	}
 	return ch.Children(func() {
 		ui.Text(c, Caps(label)).Font(Mono).FontSize(8.5).LetterSpacing(.51).TextColor(k.Ink).NoWrap()
@@ -115,14 +115,11 @@ func gkBtn(c *ui.Context, k Ink, label string, primary, disabled bool, click fun
 		bg, size, pad, gap = k.Gold, 8.5, 8, .68
 	}
 	b := ui.Box(c).Height(27).Padding(0, pad).AlignItems(ui.Center).Justify(ui.Center).Background(bg).Border(1, k.Rule).Radius(k.R(6)).
-		Label(label).Disabled(disabled).OnClick(click)
+		Label(label)
 	if primary {
 		b.BorderColor(ui.Transparent)
 	}
-	// mygo dims a disabled box itself (0.45); CSS's .cr-btn:disabled is 0.35.
-	if disabled {
-		b.Opacity(.78)
-	}
+	tapButton(b, k.Ink, k.R(6), disabled, click)
 	return b.Children(func() {
 		ui.Text(c, Caps(label)).Font(Mono).FontSize(size).LetterSpacing(gap).TextColor(k.Ink).NoWrap()
 	})

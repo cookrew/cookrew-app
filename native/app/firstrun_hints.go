@@ -203,9 +203,10 @@ func hintButton(c *ui.Context, k Ink, label string, primary bool, do func()) {
 	if primary {
 		bg, fg, pad, weight = k.Ink, k.Paper, 18, 600
 	}
-	ui.Box(c).Height(36).Padding(0, pad).Radius(k.R(999)).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Label(label).OnClick(do).Children(func() {
+	b := ui.Box(c).Height(36).Padding(0, pad).Radius(k.R(999)).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Label(label).Children(func() {
 		ui.Text(c, label).Font(Mono).FontSize(12.5).FontWeight(weight).LineHeight(1.45).TextColor(fg).NoWrap().Translate(0, -1)
 	})
+	tapButton(b, fg, k.R(18), false, do)
 }
 
 // pairingWords is shared/pairing-qr.ts · pairingPopoutView, on a Mac.

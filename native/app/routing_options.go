@@ -196,12 +196,7 @@ func lsSmallBtn(c *ui.Context, k Ink, label string, disabled bool, do func()) ui
 	b := ui.Box(c).Padding(4, 8).Radius(k.R(4)).Border(1, k.Rule).AlignItems(ui.Center).Label(label).Children(func() {
 		ui.Text(c, label).Font(Sans).FontSize(12).TextColor(k.InkSoft).NoWrap()
 	})
-	if disabled {
-		b.Opacity(0.5)
-	} else {
-		b.OnClick(do)
-	}
-	return b
+	return tapButton(b, k.InkSoft, k.R(4), disabled, do)
 }
 
 // ── Share with my devices (routing/ShareDevices.tsx, share-devices-store.ts) ──

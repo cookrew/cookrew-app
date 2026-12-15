@@ -89,12 +89,7 @@ func p7Button(c *ui.Context, k Ink, label string, primary, disabled bool, click 
 		Shrink(0).Label(label).Children(func() {
 		ui.Text(c, Caps(label)).Font(Mono).FontSize(8.5).LetterSpacing(.68).TextColor(k.Ink).NoWrap()
 	})
-	if disabled {
-		b.Opacity(.45)
-	} else {
-		b.OnClick(click)
-	}
-	return b
+	return tapButton(b, k.Ink, k.R(5), disabled, click)
 }
 
 // p7PhaseColor is the row's rail (.ags-row border-left: --hp, the amber while

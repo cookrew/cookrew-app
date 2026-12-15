@@ -43,12 +43,7 @@ func routeBtn(c *ui.Context, k Ink, label string, primary, disabled bool, do fun
 	b := ui.Box(c).Height(24).Padding(0, 9).Background(bg).Border(2, k.Rule).Shadow(2, 2, 0, 0, k.shadow(k.Rule)).Label(label).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 		ui.Text(c, Caps(label)).Font(Mono).FontSize(8.5).LetterSpacing(0.68).TextColor(fg).NoWrap()
 	})
-	if disabled {
-		b.Opacity(0.8)
-	} else {
-		b.OnClick(do)
-	}
-	return b
+	return tapButton(b, fg, 0, disabled, do)
 }
 
 func routeSeg(c *ui.Context, k Ink, title, hint string, w float32) {

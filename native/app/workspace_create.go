@@ -235,11 +235,8 @@ func workspaceSheetButton(c *ui.Context, k Ink, label string, primary, disabled 
 		bg, fg = k.Ink, k.Card
 	}
 	button := ui.Box(c).Height(34).Padding(0, 10).AlignItems(ui.Center).Justify(ui.Center).Radius(k.R(3)).Border(1, k.Rule).
-		Background(bg).Label(label).Disabled(disabled).OnClick(click).Children(func() {
+		Background(bg).Label(label).Children(func() {
 		ui.Text(c, Caps(label)).Font(Mono).FontSize(10).LetterSpacing(.8).TextColor(fg).SingleLine()
 	})
-	if disabled {
-		button.Opacity(.4)
-	}
-	return button
+	return tapButton(button, fg, k.R(3), disabled, click)
 }

@@ -21,12 +21,7 @@ func acctBtn(c *ui.Context, k Ink, label, tone string, disabled bool, do func())
 	b := ui.Box(c).Padding(5, 10).Background(bg).Border(2, k.Rule).Shadow(2, 2, 0, 0, k.shadow(k.Rule)).Label(label).Children(func() {
 		ui.Text(c, Caps(label)).Font(Mono).FontSize(8.5).LetterSpacing(0.7).TextColor(fg).NoWrap()
 	})
-	if disabled {
-		b.Opacity(0.45)
-	} else {
-		b.OnClick(do)
-	}
-	return b
+	return tapButton(b, fg, 0, disabled, do)
 }
 
 func accountText(c *ui.Context, k Ink, message string, w float32) {
