@@ -9896,6 +9896,7 @@ app.whenReady().then(async () => {
     spawnTerminal: spawnTracked,
     wakeAgent,
     dismissTerminal: (id, by = 'orch') => removeNode(id, { actor: by, via: 'dismiss' }),
+    closeCard: (id, actor) => removeNode(id, { actor: actor ?? undefined, via: 'close' }),
     trustCardFolder,
     agents,
     turns,

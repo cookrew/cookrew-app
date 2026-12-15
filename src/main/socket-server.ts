@@ -108,6 +108,11 @@ export interface SocketServerDeps {
   /** End a teammate and take its card, once the process is proved gone (index.ts · removeNode). */
   dismissTerminal: (id: string, by?: 'orch' | 'agent') => Promise<CloseOutcome>
   /**
+   * Close a card that is not an agent (a browser, a screen, a note), as its × on screen
+   * does (index.ts · removeNode): its page stops, it is recoverable. `cookrew close`.
+   */
+  closeCard?: (id: string, actor: EventActor | null) => Promise<CloseOutcome>
+  /**
    * The person's yes to Claude's trust question for a card's folder, home
    * included (`cookrew trust`, claude-card-prep.ts · trustChosen); the card's
    * block is looked at again. Absent in a test server: the verb says so.
@@ -511,6 +516,8 @@ async function dispatch(sent: CliRequest, deps: SocketServerDeps): Promise<strin
       return cmdRename(request, deps)
     case 'dismiss':
       return cmdDismiss(request, deps)
+    case 'close':
+      return cmdClose(request, deps)
     case 'trust':
       return cmdTrust(request, deps)
     case 'orch':
@@ -991,6 +998,8 @@ export async function cmdBrowser(request: CliRequest, deps: SocketServerDeps): P
   // and logged only once the verb succeeded.
   const actor = agentActorOf(request, me)
   const [sub, name] = request.args
+  // `cookrew browser close "<card>"`: `cookrew close`, for a browser card only.
+  if (sub === 'close') return cmdClose({ ...request, args: request.args.slice(1) }, deps, 'browser')
   // `cookrew browser cast "<card>" on|off`: show the card as the Mac's own Chrome
   // (the live cast) on the phone, never the phone's web view (owner 12-11, 云窗).
   if (sub === 'cast') return cmdBrowserCast(deps, me, name ?? '', request.args[2])
@@ -2125,6 +2134,39 @@ export function cmdOrch(request: CliRequest, deps: SocketServerDeps): string {
 }
 
 /**
+ * `cookrew close "Card"`: close a card that is not an agent — a browser, a screen, a note —
+ * as its × on screen does. The card is looked for among what is wired to the caller first,
+ * then in the caller's workspace. An agent is never closed this way (its process would have
+ * to end first): `cookrew dismiss` is for agents. A served caller closes only what is wired
+ * to it, never the owner's other cards.
+ */
+export async function cmdClose(request: CliRequest, deps: SocketServerDeps, only?: 'browser'): Promise<string> {
+  const name = request.args[0]
+  const usage = only === 'browser' ? 'Usage: cookrew browser close "Browser"' : 'Usage: cookrew close "Card"'
+  if (!name || !name.trim()) throw new Error(usage)
+  const me = self(request, deps)
+  const wanted = name.trim().toLowerCase()
+  const wired = connectedOf(deps.store, me.id).map((h) => h.node).find((n) => n.name.toLowerCase() === wanted && (!only || n.kind === only))
+  const card = wired ?? (deps.isServed(me.id) ? undefined : callerCanvasNodeByName(request, deps, name.trim(), only))
+  if (!card) {
+    const what = only === 'browser' ? 'browser card' : 'card'
+    throw new Error(`No ${what} named "${name}" ${deps.isServed(me.id) ? 'wired to you' : 'in your workspace'}.`)
+  }
+  if (card.id === me.id) throw new Error('A card cannot close itself.')
+  if (card.kind === 'terminal') {
+    throw new Error(`"${card.name}" is an agent: an agent is taken away with cookrew dismiss "${card.name}".`)
+  }
+  const actor = agentActorOf(request, me)
+  if (deps.closeCard) {
+    const closed = await deps.closeCard(card.id, actor)
+    if (!closed.ok) throw new Error(`"${card.name}" did not close: ${closed.error}`)
+  } else {
+    asActor(deps, actor, () => deps.store.removeNodeAcross(card.id))
+  }
+  return `Closed "${card.name}"`
+}
+
+/**
  * `cookrew dismiss`: the Orch, or the card that recruited this one. A caller
  * that made a teammate with `cookrew recruit` can take it away again; anyone
  * else's card stays the Orch's to remove.
@@ -2588,6 +2630,7 @@ Usage (\`crew\` is the short name: \`crew list\` = \`cookrew list\`):
   cookrew whoami                                The account and device this machine is signed in as
   cookrew browser create URL ["Name"] [--workspace <name>] [--new]
                                                 Create a browser card in YOUR workspace
+  cookrew browser close "Browser"               Close a browser card, as its × does
   cookrew browser snapshot|click|fill|type|key|navigate|screenshot|evaluate|html|text|info "Browser" ...
   cookrew browser create screen://main|window://App[/Title]|adb://SERIAL|vphone://VM|cam://0 ["Name"]
                                                 A USE card: a Mac display or window (?roi=x,y,w,h), a phone, a camera
@@ -2615,6 +2658,7 @@ Usage (\`crew\` is the short name: \`crew list\` = \`cookrew list\`):
                                                 workspace (--kind agent|note|browser when two share a name);
                                                 for an agent herdr's pane title, tab and agent name follow
   cookrew dismiss "Name"                        Remove a teammate (the Orch, or the card that recruited it)
+  cookrew close "Card"                          Close a card that is not an agent (a browser, a screen, a note)
   cookrew trust "Agent"                         Answer Claude's "trust this folder?" for that card's folder (home too)
   cookrew orch "Name"                           Make this agent the workspace's orch (the door)
   cookrew fork "Agent" [--turn N]               (Orch) Fork a NEW agent from a past turn (original untouched)

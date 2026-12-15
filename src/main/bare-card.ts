@@ -10,6 +10,7 @@ const NOTE_VERBS: ReadonlySet<string> = new Set(['create', 'read', 'write', 'edi
 
 const BROWSER_VERBS: ReadonlySet<string> = new Set([
   'create',
+  'close',
   'snapshot',
   'click',
   'fill',
