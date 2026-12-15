@@ -48,6 +48,16 @@ func noteSpans(k Ink, nodes []MdInline, face string, size float32, weight int) [
 	return out
 }
 
+// noteInlineText is a note's inline words as one RichText: noteSpans, or, when a
+// link is among them, elements inside the paragraph so [label](url) opens
+// (noteSpans' sizes kept: the words at size, code at the desk code size).
+func noteInlineText(c *ui.Context, k Ink, nodes []MdInline, face string, size float32, weight int) ui.Element {
+	if !hasLink(nodes) {
+		return ui.RichText(c, noteSpans(k, nodes, face, size, weight)...)
+	}
+	return ui.RichText(c).Children(func() { mdInlineIn(c, k, mdType{size, deskType.code}, nodes, face, weight, false, k.Ink) })
+}
+
 // NoteMarkdown draws a note's full view in the skin's face: .zv-fullview
 // .note-body is set in --fv-serif, which a skin's look makes its display face
 // (Glass's mono, POI's Plex Sans); k.face() keeps the serif for a skin without one.
@@ -95,9 +105,9 @@ func noteMarkdownIn(c *ui.Context, k Ink, src string, w float32, face string) {
 				if size == 0 {
 					size = 1
 				}
-				ui.RichText(c, noteSpans(k, b.Children, face, noteSize*size, 700)...).LineHeight(1.6).Wrap().Width(w).Margin(top, 0, 0, 0).Translate(0, -3) // the tall 1.6 line puts MyGo's serif 3 lower than Chrome's
+				noteInlineText(c, k, b.Children, face, noteSize*size, 700).LineHeight(1.6).Wrap().Width(w).Margin(top, 0, 0, 0).Translate(0, -3) // the tall 1.6 line puts MyGo's serif 3 lower than Chrome's
 			case "paragraph":
-				ui.RichText(c, noteSpans(k, b.Children, face, noteSize, 400)...).LineHeight(noteLine).Wrap().Width(w).Margin(top, 0, 0, 0)
+				noteInlineText(c, k, b.Children, face, noteSize, 400).LineHeight(noteLine).Wrap().Width(w).Margin(top, 0, 0, 0)
 			case "list":
 				ui.Column(c).Width(w).Margin(top, 0, 0, 0).Children(func() {
 					for n, item := range b.Items {
@@ -111,7 +121,7 @@ func noteMarkdownIn(c *ui.Context, k Ink, src string, w float32, face string) {
 							if task {
 								p1NoteTaskBox(c, k, done)
 							}
-							ui.RichText(c, noteSpans(k, rest, face, noteSize, 400)...).LineHeight(noteLine).Wrap().Width(w - 65)
+							noteInlineText(c, k, rest, face, noteSize, 400).LineHeight(noteLine).Wrap().Width(w - 65)
 						})
 					}
 				})
@@ -120,7 +130,7 @@ func noteMarkdownIn(c *ui.Context, k Ink, src string, w float32, face string) {
 					ui.Text(c, b.Value).Font(Mono).FontSize(12.5).LineHeight(1.45).TextColor(k.Ink).NoWrap()
 				})
 			case "table":
-				mdTable(c, k, b, w, top)
+				mdTable(c, k, deskType, b, w, top)
 			}
 		}
 	})
