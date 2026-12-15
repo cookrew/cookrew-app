@@ -64,7 +64,8 @@ func skinFaceOf(id string) string {
 // face is what a name is set in: the skin's own face when it declares a VI,
 // else the app's serif.
 func (k Ink) face() string {
-	if k.VI != nil {
+	if k.VI != nil || k.isBloom() {
+		// Pixel Bloom names in its rounded face (skin_bloom.go), as the renderer's --font-serif.
 		return k.Face
 	}
 	return Serif
@@ -104,7 +105,7 @@ func (k Ink) monoLabels() bool { return k.VI != nil && k.VI.Type.Label == "mono-
 
 // darkStrip is the machine's status line: a dark band, not a paper card.
 func (k Ink) darkStrip() bool {
-	return k.VI != nil && k.VI.Chrome.Strip == "dark" && !k.machineBar()
+	return k.VI != nil && k.VI.Chrome.Strip == "dark" && !k.machineBar() || k.isBloom()
 }
 
 // stripBG is the status strip's band: the machine's dark panel in both schemes

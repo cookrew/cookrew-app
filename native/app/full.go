@@ -84,9 +84,10 @@ func (s *Store) stageFull(c *ui.Context, k Ink, w, h float64) {
 	s.p1DeckCards(c, k, crew, w, h, sw, sh, func() {
 		if sub := s.frontSub(crew); sub != nil {
 			// A subagent in front: its own sheet, read-only (stage/SubagentSheet.tsx).
-			s.subagentSheet(c, k, a, *sub, sw, sh)
+			s.subagentSheet(c, k.Slate(), a, *sub, sw, sh)
 		} else {
-			s.agentSheet(c, k, a, status, sw, sh)
+			// Under Pixel Bloom the sheet is the slate card, read in its own ink (skin_bloom.go).
+			s.agentSheet(c, k.Slate(), a, status, sw, sh)
 		}
 	})
 	s.fullWhere(c, k, crew, w, h, g.inset+sh)
@@ -109,7 +110,7 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 		if gl {
 			sheet = glassSheet(sheet, k)
 		} else {
-			sheet = sheet.Background(k.Card).Radius(k.R(16))
+			sheet = sheet.Background(k.Card).Radius(k.sheetRadius())
 		}
 		sheet = sheet.InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 14, 40, 0, k.shadow(k.Shadow))
 	}

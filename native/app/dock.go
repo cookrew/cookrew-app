@@ -85,7 +85,7 @@ func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
 		if k.darkStrip() {
 			bar = k.Panel(bar, "dock")
 		}
-		if !k.darkStrip() {
+		if !k.darkStrip() || k.isBloom() {
 			bar = bar.Shadow(0, 8, 24, 0, k.shadow(k.Shadow))
 		}
 		bar.Children(func() {

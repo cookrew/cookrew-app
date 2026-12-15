@@ -97,6 +97,13 @@ func InkOf(id string, dark bool) Ink {
 	if dark {
 		t = s.Dark.Tokens
 	}
+	k := inkFromTokens(t, dark && s.Mode != "light" || s.Mode == "dark", id)
+	k.VI = s.VI
+	return k.quietFills().bloomFills()
+}
+
+// inkFromTokens is one scheme's --sumi-* tokens (without the prefix) as an Ink.
+func inkFromTokens(t map[string]string, dark bool, id string) Ink {
 	c := func(k string) ui.Color { return ParseColor(t[k]) }
 	k := Ink{
 		Paper: c("paper"), Paper2: c("paper-2"), Paper3: c("paper-3"), Card: c("card"),
@@ -107,12 +114,11 @@ func InkOf(id string, dark bool) Ink {
 		Wait: c("wait"), Watch: c("watch"), Moss: c("moss"), Violet: c("violet"), VioletSoft: c("violet-soft"),
 		Note: c("note"), NoteText: c("note-text"), Wash: c("wash"), Grain: c("grain"), Scrim: c("scrim"),
 		Shadow: c("shadow"), ShadowSm: c("shadow-sm"),
-		Dark: dark && s.Mode != "light" || s.Mode == "dark",
-		Skin: id, Face: skinFaceOf(id), VI: s.VI,
+		Dark: dark, Skin: id, Face: skinFaceOf(id),
 	}
 	k.WaitFill, k.OnWait = k.Wait, k.Card
 	k.BadgeFill, k.OnBadge = k.Ink, k.Paper
-	return k.quietFills()
+	return k
 }
 
 // ParseColor reads the CSS colours the tokens use: #rgb, #rrggbb, rgb() and rgba().
