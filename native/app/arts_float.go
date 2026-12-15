@@ -1,18 +1,17 @@
 package app
 
 import (
-	"math"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 )
 
-// THE ARTIFACT CARD, ANYWHERE (owner, 2026-12-04; docs/media-cards-2026-12-04.html P2/P3): a thumb pulled
-// out of an agent's artifacts column, or a picture's video or PDF tapped in its transcript, floats over the
-// transcript as a card of its own: a 28px head (the item's glyph and name; ⤢ opens it in full, × puts it
-// back), the live item under it as the attach panel draws it, a grip at the foot's right that resizes it.
-// The head moves it; brought within 48px of the column it lights the column, and let go there it springs
-// back in. Floats belong to the agent's full view: leaving it puts every one back in the column.
+// THE ARTIFACT CARD, ANYWHERE (owner, 2026-12-04; docs/media-cards-2026-12-04.html P2/P3): a picture's
+// video or PDF tapped in an agent's transcript floats over the transcript as a card of its own: a 28px head
+// (the item's glyph and name; ⤢ opens it in full, × puts it away), the live item under it as the attach
+// panel draws it, a grip at the foot's right that resizes it. The head moves it; brought within 48px of the
+// sheet's right edge and let go there, it springs away. Floats belong to the agent's full view: leaving it
+// puts every one away. (Owner 12-15: the sheet has no artifacts column to pull a float out of.)
 
 const (
 	floatHeadH        = 28
@@ -20,26 +19,22 @@ const (
 	floatMinW         = 240
 	floatMinH         = 160
 	floatSnap         = 48
-	floatPullFrom     = 8 // how far a thumb moves before it is a float, not a click
 	floatDockDuration = 260 * time.Millisecond
 )
 
 // artFloat is one artifact card floating over an agent's transcript, in the sheet's coordinates.
 type artFloat struct {
 	x, y, w, h float32
-	// place: just pulled out of the column, it goes under the pointer in the layer's next build.
-	place bool
-	// docking: let go near the column, it springs into it from where it was.
+	// docking: let go near the sheet's right edge, it springs away from where it was.
 	docking bool
 }
 
-// artGeo is where the transcript's body and the column stand on the sheet, as last built.
+// artGeo is where the transcript's body and its right edge (colX) stand on the sheet, as last built.
 type artGeo struct{ bx, by, bw, bh, colX float32 }
 
-// artDrag is the one press moving a float: a thumb pulled out of the column, a head, or a grip.
+// artDrag is the one press moving a float: its head or its grip.
 type artDrag struct {
-	id, via string  // via: pull | head | grip
-	dx, dy  float32 // a pull's move before it is a float
+	id, via string // via: head | grip
 	// gx, gy: where on the float the pointer holds it (a grip: how far inside the float.s corner).
 	gx, gy float32
 }
@@ -49,18 +44,16 @@ type artFloats struct {
 	cards map[string]*artFloat
 	order []string // drawn in this order, the last on top
 	drag  artDrag
-	hot   string // the float whose drop would dock it: the column is lit
-	// pulled is the thumb a pull made a float of: its press's click is no click.
-	pulled string
-	geo    artGeo
+	hot   string // the float whose drop would dock it at the right edge
+	geo   artGeo
 	// px, py: the pointer on the sheet, as the layer last read it. A float follows it, not Dragged's
 	// deltas, which are in the axes of an element that itself moves.
 	px, py float32
 }
 
-// clear puts every float back in the column.
+// clear puts every float away.
 func (fl *artFloats) clear() {
-	fl.cards, fl.order, fl.drag, fl.hot, fl.pulled = nil, nil, artDrag{}, "", ""
+	fl.cards, fl.order, fl.drag, fl.hot = nil, nil, artDrag{}, ""
 }
 
 func (fl *artFloats) floating(id string) bool { return fl.cards[id] != nil }
@@ -98,7 +91,7 @@ func (fl *artFloats) clamp(f *artFloat) {
 	f.y = max(g.by, min(f.y, g.by+g.bh-f.h))
 }
 
-// near is whether f's right edge is within reach of the column.
+// near is whether f's right edge is within reach of the sheet's right edge.
 func (fl *artFloats) near(f *artFloat) bool { return f.x+f.w >= fl.geo.colX-floatSnap }
 
 // floatArt floats agent's artifact id over its transcript, in the middle of the body; false when the
@@ -130,40 +123,7 @@ func (s *Store) floatArt(agent, id string) bool {
 	return true
 }
 
-// artPull reads a column thumb's press: moved past floatPullFrom it is a float under the pointer, which the
-// rest of the press moves; let go near the column it docks again.
-func (s *Store) artPull(cell ui.Element, id string) {
-	fl := &s.deep.arts.fl
-	d := &fl.drag
-	dx, dy, held := cell.Dragged()
-	mine := d.id == id && d.via == "pull"
-	switch {
-	case held && (d.id == "" || mine):
-		if d.id == "" {
-			*d = artDrag{id: id, via: "pull"}
-		}
-		f := fl.cards[id]
-		if f == nil {
-			d.dx, d.dy = d.dx+dx, d.dy+dy
-			if math.Hypot(float64(d.dx), float64(d.dy)) < floatPullFrom {
-				return
-			}
-			if st := &s.deep.arts; st.open == id {
-				st.open, st.openFor = "", ""
-			}
-			fl.add(id, &artFloat{w: floatW, h: floatH, place: true})
-			fl.pulled = id
-			d.gx, d.gy = floatW/2, floatHeadH/2
-		}
-	case mine && cell.PressCanceled():
-		fl.remove(id)
-		*d = artDrag{}
-	case mine:
-		s.artLetGo(id)
-	}
-}
-
-// artLetGo ends the press moving id: near the column it docks, elsewhere it stays.
+// artLetGo ends the press moving id: near the right edge it docks, elsewhere it stays.
 func (s *Store) artLetGo(id string) {
 	fl := &s.deep.arts.fl
 	fl.drag = artDrag{}
@@ -173,7 +133,7 @@ func (s *Store) artLetGo(id string) {
 	fl.hot = ""
 }
 
-// artFloats draws agent a's floats over its sheet, after the column.
+// artFloats draws agent a's floats over its sheet.
 func (s *Store) artFloats(c *ui.Context, k Ink, a *FleetAgent) {
 	fl := &s.deep.arts.fl
 	if fl.agent != a.ID {
@@ -189,14 +149,14 @@ func (s *Store) artFloats(c *ui.Context, k Ink, a *FleetAgent) {
 			fl.remove(id)
 		}
 	}
-	// The layer is the whole sheet, the pointer's place on it read for a float just pulled out.
+	// The layer is the whole sheet, the pointer's place on it read for the float a press holds.
 	g := fl.geo
 	layer := ui.Box(c.Key("art-floats")).Absolute().Left(0).Top(0).Size(g.colX+200, g.by+g.bh+8).PassThrough().HitTest(p6NoHit).ZIndex(20)
 	fl.px, fl.py, _ = layer.PointerPosition()
 	// The float a pull or a head holds follows the pointer.
-	if d := fl.drag; d.id != "" && (d.via == "pull" || d.via == "head") {
+	if d := fl.drag; d.id != "" && d.via == "head" {
 		if f := fl.cards[d.id]; f != nil && !f.docking {
-			f.x, f.y, f.place = fl.px-d.gx, fl.py-d.gy, false
+			f.x, f.y = fl.px-d.gx, fl.py-d.gy
 			fl.clamp(f)
 			fl.hot = map[bool]string{true: d.id}[fl.near(f)]
 		}
@@ -210,7 +170,7 @@ func (s *Store) artFloats(c *ui.Context, k Ink, a *FleetAgent) {
 	})
 }
 
-// artFloat is one float: its head, the live item, its grip; docking, it springs into the column and goes.
+// artFloat is one float: its head, the live item, its grip; docking, it springs to the right edge and goes.
 func (s *Store) artFloat(c *ui.Context, k Ink, a *FleetAgent, t thing, f *artFloat) {
 	fl := &s.deep.arts.fl
 	id := t.ID
@@ -222,7 +182,7 @@ func (s *Store) artFloat(c *ui.Context, k Ink, a *FleetAgent, t thing, f *artFlo
 	}
 	p := card.AnimateTo("dock", target, ui.Animation{Spring: ui.SpringOptions{Duration: floatDockDuration}})
 	if p > 0 {
-		// Into the column's head: smaller, fading, its right edge going to the column's.
+		// To the right edge: smaller, fading, its right edge going to the sheet's.
 		scale := 1 - 0.6*p
 		card.TransformOrigin(1, 0).Translate((fl.geo.colX+8+168-(f.x+f.w))*p, (fl.geo.by+40-f.y)*p).Scale(scale, scale).
 			Opacity(1 - p).HitTest(p6NoHit)

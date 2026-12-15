@@ -88,7 +88,7 @@ describe('cookrew recruit --prompt', () => {
     // Signed by its sender, so the recruit (and its ledger) know the brief is Finch's, not the owner's.
     expect(dispatched).toEqual([{ agentId: made.id, text: `[from: Finch] ${prompt}`, origin: me.id }])
     expect(told).toMatch(/Recruited "顶栏模型切换"/)
-    expect(told).toMatch(/stand-in was "把模型切换放"/)
+    expect(told).toMatch(/stand-in was "模型切换放到顶栏右边"/)
     expect(told).toMatch(/Prompt delivered \(dispatch d-1\)/)
   })
 

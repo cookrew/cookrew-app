@@ -17,7 +17,7 @@ func TestShelfOrderedPinnedThenNewest(t *testing.T) {
 	item := func(id string) chatShelfItem { return chatShelfItem{t: FleetAttachment{ID: id}} }
 	items := []chatShelfItem{item("old"), item("p2"), item("none1"), item("new"), item("p1"), item("none2"), item("mid")}
 	at := map[string]float64{"old": 100, "new": 300, "mid": 200, "p1": 50, "p2": 400}
-	got := shelfOrdered(items, []string{"p1", "p2"}, func(id string) float64 { return at[id] })
+	got := shelfOrdered(items, []string{"p1", "p2"}, nil, "", func(id string) float64 { return at[id] })
 
 	var ids []string
 	for _, it := range got {
@@ -32,6 +32,26 @@ func TestShelfOrderedPinnedThenNewest(t *testing.T) {
 	}
 	if items[1].pinned {
 		t.Fatal("shelfOrdered changed its input")
+	}
+}
+
+// Owner 12-15: with an agent in full, its artifacts come right after the pinned, newest first,
+// named for it, then the rest; a pinned one of its own stays with the pinned.
+func TestShelfOrderedFullAgentAfterPinned(t *testing.T) {
+	item := func(id, owner string) chatShelfItem { return chatShelfItem{t: FleetAttachment{ID: id}, owner: owner} }
+	items := []chatShelfItem{item("o1", "b"), item("m1", "b"), item("p", "a"), item("m2", "a"), item("o2", "")}
+	at := map[string]float64{"o1": 500, "m1": 100, "m2": 200, "o2": 300, "p": 50}
+	mine := map[string]bool{"m1": true, "m2": true, "p": true}
+	got := shelfOrdered(items, []string{"p"}, mine, "a", func(id string) float64 { return at[id] })
+	var ids []string
+	for _, it := range got {
+		ids = append(ids, it.t.ID)
+		if it.mine && it.owner != "a" {
+			t.Errorf("%s is the full agent's but names %q", it.t.ID, it.owner)
+		}
+	}
+	if want := []string{"p", "m2", "m1", "o1", "o2"}; !slices.Equal(ids, want) {
+		t.Fatalf("shelf order = %v, want %v", ids, want)
 	}
 }
 
@@ -190,5 +210,65 @@ func shelfShot(tt *ui.Tester, name string) {
 	if f, err := os.Create(filepath.Join(dir, name)); err == nil {
 		png.Encode(f, tt.Image())
 		f.Close()
+	}
+}
+
+// Drawn beside an agent in full: its artifacts stand after the pinned and before the others',
+// and a press on one opens it under its transcript (the column's thumb did), a second folds it.
+func TestShelfPutsTheFullAgentsFirst(t *testing.T) {
+	s, tt, settle := chatFullWorld(t, 1280)
+	ws := s.openWorkspace()
+	var full *FleetAgent
+	for i := range ws.Agents {
+		if a := &ws.Agents[i]; len(a.Attachments) > 0 && (full == nil || len(a.Attachments) < len(full.Attachments)) {
+			full = a
+		}
+	}
+	if full == nil {
+		t.Fatal("no agent with artifacts in the fixture")
+	}
+	s.chatPick(*full, true) // Reply: it comes into full in the Active column
+	settle()
+	if !s.fullInActive() {
+		t.Fatalf("%s is not in full in the Active column", full.Name)
+	}
+	shelf := s.shelfOf(ws, s.chatStations(ws))
+	seenOther := false
+	for _, it := range shelf {
+		switch {
+		case it.pinned:
+		case it.mine:
+			if seenOther {
+				t.Fatalf("%s's artifact %q after another's: %+v", full.Name, it.t.Title, shelf)
+			}
+		default:
+			seenOther = true
+		}
+	}
+	var own chatShelfItem
+	for _, it := range shelf {
+		if it.mine && !it.pinned {
+			own = it
+			break
+		}
+	}
+	if own.t.ID == "" {
+		t.Fatalf("none of %s's artifacts on the Shelf: %+v", full.Name, shelf)
+	}
+	r, ok := tt.Find("Open artifact: " + own.t.Title)
+	if !ok {
+		t.Fatalf("%q not drawn on the Shelf: %q", own.t.Title, tt.Texts())
+	}
+	shelfShot(tt, "shelf-full.png")
+	tt.ClickAt(r.X+20, r.Y+r.H/2)
+	settle()
+	if st := s.deep.arts; st.open != own.t.ID || st.openFor != full.ID {
+		t.Fatalf("the press opened %q for %q, want %q under %s", st.open, st.openFor, own.t.ID, full.ID)
+	}
+	shelfShot(tt, "shelf-full-open.png")
+	tt.ClickAt(r.X+20, r.Y+r.H/2)
+	settle()
+	if s.deep.arts.open != "" {
+		t.Fatalf("a second press left %q open", s.deep.arts.open)
 	}
 }

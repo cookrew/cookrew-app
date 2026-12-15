@@ -34,11 +34,13 @@ func (s *Store) chatSideSplit() float32 {
 	return s.chatSplit
 }
 
-// chatShelfItem is an artifact of the room with the agent it is wired to ("" none).
+// chatShelfItem is an artifact of the room with the agent it is wired to ("" none). mine is
+// whether the agent in full holds it (shelfOf).
 type chatShelfItem struct {
 	t      FleetAttachment
 	owner  string
 	pinned bool
+	mine   bool
 }
 
 // chatShelf is every artifact of the room once: the agents' (newest agent first, newest
@@ -67,9 +69,10 @@ func chatShelf(ws *FleetWorkspace, lanes chatStations) []chatShelfItem {
 }
 
 // shelfOrdered is the Shelf's order (owner 12-10): the pinned artifacts on top, in the
-// pinned panel's order, then the rest by their last change (at, 0 unknown), newest first.
-// One with no known change keeps its place after those that have one.
-func shelfOrdered(items []chatShelfItem, pinned []string, at func(id string) float64) []chatShelfItem {
+// pinned panel's order, then those of the agent in full (mine, owner 12-15), then the rest;
+// within each, by their last change (at, 0 unknown), newest first. One with no known change
+// keeps its place after those that have one. A mine artifact names the agent in full (by).
+func shelfOrdered(items []chatShelfItem, pinned []string, mine map[string]bool, by string, at func(id string) float64) []chatShelfItem {
 	rank := make(map[string]int, len(pinned))
 	for i, id := range pinned {
 		rank[id] = i
@@ -78,6 +81,9 @@ func shelfOrdered(items []chatShelfItem, pinned []string, at func(id string) flo
 	when := make(map[string]float64, len(items))
 	for i, it := range items {
 		_, it.pinned = rank[it.t.ID]
+		if it.mine = mine[it.t.ID]; it.mine && by != "" {
+			it.owner = by
+		}
 		out[i] = it
 		when[it.t.ID] = at(it.t.ID)
 	}
@@ -89,16 +95,54 @@ func shelfOrdered(items []chatShelfItem, pinned []string, at func(id string) flo
 		if a.pinned {
 			return rank[a.t.ID] < rank[b.t.ID]
 		}
+		if a.mine != b.mine {
+			return a.mine
+		}
 		return when[a.t.ID] > when[b.t.ID]
 	})
 	return out
 }
 
-// shelfOf is the room's Shelf as drawn: pinned first, then newest change first (shelfOrdered).
+// shelfOf is the room's Shelf as drawn: pinned first, then the agent in full's, then the
+// rest, newest change first (shelfOrdered).
 func (s *Store) shelfOf(ws *FleetWorkspace, lanes chatStations) []chatShelfItem {
 	pinned := cardIDs(railOrdered(s.pinnedCards(), s.railPrefOf(s.railWorkspace()).Order))
 	changed := s.m17art().entries
-	return shelfOrdered(chatShelf(ws, lanes), pinned, func(id string) float64 { return changed[id].At })
+	var mine map[string]bool
+	by := ""
+	if a := agentIn(ws, s.full); a != nil {
+		by, mine = a.ID, make(map[string]bool, len(a.Attachments))
+		for _, t := range a.Attachments {
+			mine[t.ID] = true
+		}
+	}
+	return shelfOrdered(chatShelf(ws, lanes), pinned, mine, by, func(id string) float64 { return changed[id].At })
+}
+
+// shelfAgentErr is why the agent in full's artifact could not be made, given or pinned: said
+// in the Shelf, where its artifacts stand (owner 12-15: its sheet has no column to say it in).
+func (s *Store) shelfAgentErr(c *ui.Context, k Ink, w float32) {
+	st := &s.deep.arts
+	if st.err == "" || s.full == "" || st.errAgent != s.full {
+		return
+	}
+	ui.Text(c, st.err).Font(Mono).FontSize(10.5).LineHeight(1.3).TextColor(k.Wait).Wrap().Width(w).Key("shelf-agent-error").Label(st.err)
+}
+
+// shelfPress is a press on a Shelf row: the agent in full's own opens under its transcript, or
+// folds there (p2_attach.go, as its thumb once did); any other opens in full.
+func (s *Store) shelfPress(it chatShelfItem) {
+	if it.mine && s.full != "" {
+		s.p2ToggleAttach(s.full, it.t.ID)
+		return
+	}
+	s.openItem(it.t.ID)
+}
+
+// shelfShown is whether the row is the one open under the transcript of the agent in full.
+func (s *Store) shelfShown(it chatShelfItem) bool {
+	st := &s.deep.arts
+	return it.mine && s.full != "" && st.open == it.t.ID && st.openFor == s.full
 }
 
 // chatSide draws Bench & Shelf, width w and height h, with its two drag lines.
@@ -146,6 +190,7 @@ func (s *Store) chatSide(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatSta
 					s.chatSideHead(c, k, w-21, "shelf", fmt.Sprintf("SHELF · %d ARTIFACTS", len(shelf)))
 					s.chatNewArtifactRows(c, k, w-21) // the kinds the room's makers make
 					s.shelfSecret(c, k, w-21)         // its box, under the row it came from
+					s.shelfAgentErr(c, k, w-21)       // the agent in full's failure
 					for _, it := range shelf {
 						s.chatSideArtifact(c, k, ws, it, w-21)
 					}
@@ -211,7 +256,7 @@ func (s *Store) chatSideAgent(c *ui.Context, k Ink, a FleetAgent) {
 	})
 }
 
-// chatSideArtifact is one artifact: its coin, its title, who it is wired to; a press opens it.
+// chatSideArtifact is one artifact: its coin, its title, who it is wired to; a press opens it (shelfPress).
 // Its pin sits at the right end (shelf_pin.go): pinned, it always shows and a press unpins;
 // not pinned, a mouse finds it by hovering the row and a finger swipes the row left for it.
 func (s *Store) chatSideArtifact(c *ui.Context, k Ink, ws *FleetWorkspace, it chatShelfItem, w float32) {
@@ -223,7 +268,10 @@ func (s *Store) chatSideArtifact(c *ui.Context, k Ink, ws *FleetWorkspace, it ch
 	id := it.t.ID
 	row := ui.Row(c.Key("chat-shelf-" + id)).Width(w).MinHeight(40).AlignItems(ui.Center).Gap(7).Label("Open artifact: " + it.t.Title)
 	hot := row.Hovered()
-	row.OnClick(func() { s.openItem(id) }).Children(func() {
+	if s.shelfShown(it) {
+		row.Radius(k.R(8)).InsetShadow(0, 0, 0, 1.5, k.Seal) // open under the transcript beside it
+	}
+	row.OnClick(func() { s.shelfPress(it) }).Children(func() {
 		s.shelfRowFace(c, k, ws, it, w)
 		pin := s.pinButton(c, k, "shelf-pin-"+id, id, it.t.Title).Shrink(0)
 		if touch {
