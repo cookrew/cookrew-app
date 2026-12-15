@@ -9178,8 +9178,8 @@ function createWindow(): void {
     contents.on('before-input-event', appShortcuts)
   })
   // Electron 35+: the details ride on the event (the positional arguments are deprecated).
-  mainWindow.webContents.on('console-message', ({ message, lineNumber, sourceId }) => {
-    console.log(`[renderer] ${message} (${sourceId}:${lineNumber})`)
+  mainWindow.webContents.on('console-message', (_event, _level, message, line, sourceId) => {
+    console.log(`[renderer] ${message} (${sourceId}:${line})`)
   })
 }
 
