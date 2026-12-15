@@ -45,6 +45,8 @@ export interface FtpDoorDeps {
   /** A stored file as a card in a workspace (null: the one in front). */
   readonly keep: (workspaceId: string | null, stored: StoredFile) => KeptFileArtifact
   openStream(peer: string, kind: string, fields: Fields): Promise<Seal2Stream>
+  /** A paired phone's credential as who it names, else null (ftp-tunnel.ts · codePeer). */
+  codePeer?(token: string): string | null
   /** The account's other desktops (sandboxes are desktops); null when the account could not be asked. */
   machines(): Promise<readonly FtpMachine[] | null>
   readonly port?: number
@@ -151,7 +153,7 @@ export function createFtpDoor(deps: FtpDoorDeps): FtpDoor {
       deps.log(`ftp: listening on ${LOOPBACK}:${server.port} (FTPS only)`)
     },
     server: () => server,
-    tunnel: ftpTunnelHandler({ server: () => server, log: deps.log }),
+    tunnel: ftpTunnelHandler({ server: () => server, log: deps.log, ...(deps.codePeer ? { codePeer: deps.codePeer } : {}) }),
     info() {
       if (server === null || tls === null) return null
       const { user, password } = credential()

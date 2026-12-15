@@ -1,0 +1,180 @@
+package app
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/cookrew/cookrew-app/native/core/api"
+	"github.com/egoist/mygo/ui"
+)
+
+// phoneFiles is a phone's source: a machine reached over the relay (artifact
+// routes, so the bytes are not on this disk) whose FTP door answers FetchFile.
+type phoneFiles struct {
+	*cookieSource
+	files   map[string][]byte // "/<workspace>/<name>" → bytes
+	fetched []string
+}
+
+func (p *phoneFiles) ArtifactView(context.Context, string) (*api.Answer, error) {
+	return nil, errors.New("not here")
+}
+func (p *phoneFiles) FilesRoots(context.Context) (*api.Answer, error) {
+	return nil, errors.New("not here")
+}
+func (p *phoneFiles) FilesList(context.Context, string, string) (*api.Answer, error) {
+	return nil, errors.New("not here")
+}
+func (p *phoneFiles) FilesRaw(context.Context, string, string) (*api.Answer, error) {
+	return nil, errors.New("not here")
+}
+func (p *phoneFiles) FetchFile(_ context.Context, ws, name string, w io.Writer) error {
+	at := "/" + ws + "/" + name
+	p.fetched = append(p.fetched, at)
+	data, ok := p.files[at]
+	if !ok {
+		return errors.New("FTP RETR: 550 No such file.")
+	}
+	_, err := w.Write(data)
+	return err
+}
+
+func hashOf(b []byte) string {
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
+}
+
+// phoneFileStore is a store on a phone with one file card f1, its updates run when the test says.
+func phoneFileStore(t *testing.T, name string, card []byte, served []byte) (*Store, *fakeNative, *phoneFiles, chan func()) {
+	t.Helper()
+	t.Setenv("HOME", t.TempDir()) // the fetch cache (os.UserCacheDir) is the test's
+	native := &fakeNative{ready: true}
+	s, _ := nativeStore(t, "https://docs.example/start", native)
+	src := &phoneFiles{cookieSource: s.src.(*cookieSource), files: map[string][]byte{}}
+	ws := s.railWorkspace()
+	src.files["/"+ws+"/"+name] = served
+	s.src = src
+	updates := make(chan func(), 4)
+	s.update = func(fn func()) { updates <- fn }
+	s.Workspace.Nodes = append(s.Workspace.Nodes, Card{ID: "f1", Kind: "browser", Name: name, URL: "file:///store/" + name,
+		File: &CardFile{Name: name, Size: float64(len(card)), Hash: hashOf(card)}})
+	return s, native, src, updates
+}
+
+func drawFile(s *Store) {
+	v := s.openCast("f1", "", nil)
+	ui.Render(func(c *ui.Context) { v.pageView(c, InkOf(s.Skin, false), "page", 390, 600) }, 390, 600, 1)
+}
+
+// Owner 12-15: a file of the Shelf opens at once on a phone, its bytes over the FTP door.
+func TestAPhoneOpensAPageFileFromTheShelfAtOnce(t *testing.T) {
+	page := []byte("<!doctype html><title>rover</title><p>rover composer v2</p>")
+	s, native, src, updates := phoneFileStore(t, "rover-composer-v2.html", page, page)
+	drawFile(s)
+	if len(native.shown) != 0 {
+		t.Fatalf("a page showed before its bytes came: %+v", native.shown)
+	}
+	(<-updates)() // the fetch answers
+	drawFile(s)
+	if len(native.shown) == 0 || native.shown[len(native.shown)-1].HTML != string(page) {
+		t.Fatalf("the fetched page was not given to the web view: %+v", native.shown)
+	}
+	if want := "/" + s.railWorkspace() + "/rover-composer-v2.html"; len(src.fetched) != 1 || src.fetched[0] != want {
+		t.Fatalf("fetched %v, want once %s", src.fetched, want)
+	}
+	// Kept: drawn again, it is not fetched again.
+	drawFile(s)
+	if len(src.fetched) != 1 {
+		t.Fatalf("fetched again: %v", src.fetched)
+	}
+	if at, _ := fetchedPath(hashOf(page), "rover-composer-v2.html"); !fileHolds(at, page) {
+		t.Fatal("the fetched bytes were not kept for Share")
+	}
+}
+
+func TestBytesThatAreNotTheCardsAreNotShown(t *testing.T) {
+	card := []byte("<p>the card's page</p>")
+	s, native, _, updates := phoneFileStore(t, "notes.html", card, []byte("<p>another page, same name</p>"))
+	drawFile(s)
+	(<-updates)()
+	drawFile(s)
+	if len(native.shown) != 0 {
+		t.Fatalf("bytes of another file were shown: %+v", native.shown)
+	}
+	if got := s.fileFetches[hashOf(card)]; got == nil || got.phase != "failed" || !strings.Contains(got.why, "other bytes") {
+		t.Fatalf("the card does not say why: %+v", got)
+	}
+}
+
+func TestAFileNoWebViewShowsKeepsItsFace(t *testing.T) {
+	apk := []byte("PK\x03\x04 an apk")
+	s, native, src, updates := phoneFileStore(t, "app-release.apk", apk, apk)
+	drawFile(s)
+	select {
+	case <-updates:
+		t.Fatal("an APK was fetched to show")
+	default:
+	}
+	if len(native.shown) != 0 || len(src.fetched) != 0 {
+		t.Fatalf("an APK went to the web view: %+v %v", native.shown, src.fetched)
+	}
+}
+
+func TestTheFilePillTurnsTheCardToItsFaceAndViewBack(t *testing.T) {
+	page := []byte("<p>x</p>")
+	s, native, _, updates := phoneFileStore(t, "x.html", page, page)
+	drawFile(s)
+	(<-updates)()
+	s.setFileFace("f1", true)
+	native.shown = nil
+	drawFile(s)
+	if len(native.shown) != 0 {
+		t.Fatal("the face was asked for, the page still showed")
+	}
+	s.setFileFace("f1", false)
+	drawFile(s)
+	if len(native.shown) == 0 {
+		t.Fatal("View did not bring the page back")
+	}
+}
+
+// On the machine that holds it, the file itself goes to the card's web view.
+func TestTheMachineOpensItsOwnFileInTheCard(t *testing.T) {
+	native := &fakeNative{ready: true}
+	s, _ := nativeStore(t, "https://docs.example/start", native)
+	dir := t.TempDir()
+	at := filepath.Join(dir, "report.html")
+	if err := os.WriteFile(at, []byte("<p>r</p>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s.Workspace.Nodes = append(s.Workspace.Nodes, Card{ID: "f1", Kind: "browser", Name: "report.html", URL: "file://" + at,
+		File: &CardFile{Name: "report.html", Size: 8, Hash: hashOf([]byte("<p>r</p>"))}})
+	drawFile(s)
+	if len(native.shown) == 0 || native.shown[0].URL != "file://"+at || native.shown[0].HTML != "" {
+		t.Fatalf("the local file was not opened in the card: %+v", native.shown)
+	}
+}
+
+func TestFilePageSetsPicturesAndTextInAPage(t *testing.T) {
+	if fileViewKind("a.PNG") != "image" || fileViewKind("r.htm") != "html" || fileViewKind("log.txt") != "text" || fileViewKind("m.gguf") != "" {
+		t.Fatal("kinds")
+	}
+	if p := filePage("image", "a.png", []byte{1, 2}); !strings.Contains(p, "data:image/png;base64,AQI=") {
+		t.Fatalf("picture: %s", p)
+	}
+	if p := filePage("text", "a.txt", []byte("<script>x</script>")); strings.Contains(p, "<script>x") || !strings.Contains(p, "&lt;script&gt;") {
+		t.Fatalf("text not escaped: %s", p)
+	}
+}
+
+func fileHolds(at string, want []byte) bool {
+	got, err := os.ReadFile(at)
+	return err == nil && string(got) == string(want)
+}

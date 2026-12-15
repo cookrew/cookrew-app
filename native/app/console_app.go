@@ -12,6 +12,7 @@ import (
 
 	"github.com/cookrew/cookrew-app/native/core/api"
 	"github.com/cookrew/cookrew-app/native/core/console"
+	"github.com/cookrew/cookrew-app/native/core/ftps"
 	"github.com/cookrew/cookrew-app/native/core/source"
 	"github.com/egoist/mygo/ui"
 )
@@ -310,6 +311,15 @@ func (a *ConsoleApp) enter(id string) {
 	ctx, cancel := context.WithCancel(a.ctx)
 	a.machine, a.stopIn = st, cancel
 	remote := &source.Remote{API: client, Account: a.C.ReachFrom(id)}
+	// A file of its Shelf comes from the machine's FTP door, over the same sealed link (core/ftps).
+	remote.FTP = func(ctx context.Context, fields [][2]string) (ftps.Line, error) {
+		stream, err := a.C.Relay.OpenSealed(ctx, id, ftps.Kind, fields)
+		if err != nil {
+			return nil, err // never a nil *Stream in the interface
+		}
+		return stream, nil
+	}
+	remote.FTPToken = func() string { return a.C.MachineToken(id) }
 	// Entered at a workspace: seated there before the app first reads (console-runtime.ts · takeSeat).
 	if route := a.C.Router.Get(); route.Kind == "machine" && route.Machine == id && route.Workspace != "" {
 		remote.TakeSeat(route.Workspace)

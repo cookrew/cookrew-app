@@ -1,14 +1,28 @@
 package app
 
-import "github.com/egoist/mygo/ui"
+import (
+	"strconv"
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+)
 
 // The new agent's model and effort, as a menu risen over its chip
 // (prompt/NewAgentTune.tsx, global-prompt.css · .cr-prompt-menu,
 // .cr-prompt-tune-knob, .cr-prompt-menu-family; ModelDial.tsx · ModelList,
 // look "menu"). riseOver puts it at the chip's left, 6 over the chip's top.
+//
+// A long list searches and folds exactly as the renderer's ModelList does,
+// and the menu is no taller than the room above its chip: the rows scroll
+// under it (owner 2026-12-15: the phone's menu ran off the screen, with no
+// search and nothing to scroll).
 
-// p2TuneMenu draws the menu with its left at x and its foot at bottom (from the stage's foot).
-func (s *Store) p2TuneMenu(c *ui.Context, k Ink, harness string, x, bottom float32) {
+// tuneSearchFrom is ModelDial.tsx · SEARCH_FROM: a list this long gets the box and the fold.
+const tuneSearchFrom = 12
+
+// p2TuneMenu draws the menu with its left at x and its foot at bottom (from the stage's foot),
+// never taller than maxHeight.
+func (s *Store) p2TuneMenu(c *ui.Context, k Ink, harness string, x, bottom, maxHeight float32) {
 	p := &s.pr
 	offer, g := s.offerOf(harness), s.promptGateway()
 	if offer == nil {
@@ -27,6 +41,17 @@ func (s *Store) p2TuneMenu(c *ui.Context, k Ink, harness string, x, bottom float
 		}
 		p.tunes[harness], p.focus = next, true
 	}
+	// The list the menu shows: the renderer's ModelList folds or searches it (model_pick.go).
+	var all []ModelRow
+	if merged {
+		all = newAgentRows(offer, g)
+	}
+	searchable := len(all) > tuneSearchFrom
+	rows, hidden := all, 0
+	query := strings.TrimSpace(p.tuneQuery)
+	if searchable {
+		rows, hidden = visibleModelRows(all, p.tuneQuery, p.tuneAll, []string{tune.Model})
+	}
 	// .cr-prompt-menu button: 7px 10px, 12px/1.2 mono, 7 round; checked on the second paper in the seal.
 	item := func(knob, label string, on bool, do func()) {
 		// Chrome sets JetBrains Mono's glyphs a pixel higher in the line box than MyGo's centring
@@ -40,6 +65,25 @@ func (s *Store) p2TuneMenu(c *ui.Context, k Ink, harness string, x, bottom float
 		}).Key("tune-" + knob + "-" + label).Label(label).OnClick(do)
 		if on {
 			r.Background(k.Paper2)
+		}
+	}
+	// .cr-model-more: the quiet row that unfolds the list, and the one that folds it back.
+	quiet := func(label, key string, do func()) {
+		ui.Row(c).Height(26).Padding(0, 10, 2, 10).AlignItems(ui.Center).Key(key).Label(label).OnClick(do).Children(func() {
+			ui.Text(c, label).Font(Mono).FontSize(11).Italic().TextColor(k.Ink).Opacity(0.7).NoWrap()
+		})
+	}
+	// ModelDial.tsx · ModelList's box: the rows under it narrow to what it says; ⏎ takes the first.
+	search := func() {
+		in := imeTextInputBase(c.Key("tune-model-search"), &p.tuneQuery).Placeholder("search models").
+			Font(Mono).FontSize(11).TextColor(k.Ink).PlaceholderColor(k.Muted).CaretColor(k.Ink).
+			FillWidth().Padding(4, 6).Margin(0, 0, 4, 0).Radius(k.R(3)).Border(1, k.Hair2).Label("Search models")
+		if in.Submitted() && query != "" && len(rows) > 0 {
+			set("model", rows[0].Value)
+		}
+		if query != "" && c.Shortcut(0, ui.KeyEscape) {
+			// Esc clears the words first; the prompt's own Esc closes the menu on the next one.
+			p.tuneQuery = ""
 		}
 	}
 	// .cr-prompt-menu-family: 600 9.5px/1, .08em, ink-soft at .8, 6 10 2 in; a hairline and 6 over it,
@@ -56,42 +100,56 @@ func (s *Store) p2TuneMenu(c *ui.Context, k Ink, harness string, x, bottom float
 		})
 		ui.Box(c).Height(2) // its margin's 2 under it
 	}
-	k.Panel(ui.Column(c).Absolute().Left(x).Bottom(bottom).MinWidth(170).Padding(4).Radius(k.R(10)).Background(k.Card).
+	height := max(maxHeight, 120)
+	k.Panel(ui.Column(c).Absolute().Left(x).Bottom(bottom).MinWidth(170).MaxHeight(height).Clip().Padding(4).Radius(k.R(10)).Background(k.Card).
 		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 10, 30, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(0.16))), "menu").
 		Key("tune-menu").Label("The new agent's model and effort").Children(func() {
-		first := true
-		if merged {
-			family("MODEL", true)
-			def := "default"
-			if g.DefaultModel != "" {
-				def = "default · " + shortRoute(g.DefaultModel)
-			}
-			item("model", def, tune.Model == "", func() { set("model", "") })
-			rows := newAgentRows(offer, g)
-			for i, r := range rows {
-				if i == 0 || rows[i-1].Section != r.Section {
-					family(modelSectionLabel[r.Section], true)
+		ui.Scroll(c).FillWidth().MaxHeight(height - 8).Children(func() {
+			first := true
+			if merged {
+				family("MODEL", true)
+				def := "default"
+				if g.DefaultModel != "" {
+					def = "default · " + shortRoute(g.DefaultModel)
 				}
-				r := r
-				item("model", r.Label, tune.Model == r.Value, func() { set("model", r.Value) })
+				item("model", def, tune.Model == "", func() { set("model", "") })
+				if searchable {
+					search()
+				}
+				for i, r := range rows {
+					if i == 0 || rows[i-1].Section != r.Section {
+						family(modelSectionLabel[r.Section], true)
+					}
+					r := r
+					item("model", r.Label, tune.Model == r.Value, func() { set("model", r.Value) })
+				}
+				if query != "" && len(rows) == 0 {
+					ui.Text(c, "no model matches “"+query+"”").Font(Mono).FontSize(11).TextColor(k.Ink).Opacity(0.6).Padding(6, 10)
+				}
+				if query == "" && hidden > 0 {
+					quiet(strconv.Itoa(hidden)+" more models…", "tune-model-more", func() { p.tuneAll = true })
+				}
+				if query == "" && p.tuneAll {
+					quiet("fewer", "tune-model-fewer", func() { p.tuneAll = false })
+				}
+				first = false
+			} else if len(offer.Model) > 0 {
+				family("MODEL", true)
+				item("model", "default", tune.Model == "", func() { set("model", "") })
+				for _, m := range offer.Model {
+					m := m
+					item("model", m, tune.Model == m, func() { set("model", m) })
+				}
+				first = false
 			}
-			first = false
-		} else if len(offer.Model) > 0 {
-			family("MODEL", true)
-			item("model", "default", tune.Model == "", func() { set("model", "") })
-			for _, m := range offer.Model {
-				m := m
-				item("model", m, tune.Model == m, func() { set("model", m) })
+			if levels := newTuneLevels(offer, g, tune.Model); len(levels) > 0 {
+				family("EFFORT", first)
+				item("effort", "default", tune.Effort == "", func() { set("effort", "") })
+				for _, e := range levels {
+					e := e
+					item("effort", e, tune.Effort == e, func() { set("effort", e) })
+				}
 			}
-			first = false
-		}
-		if levels := newTuneLevels(offer, g, tune.Model); len(levels) > 0 {
-			family("EFFORT", first)
-			item("effort", "default", tune.Effort == "", func() { set("effort", "") })
-			for _, e := range levels {
-				e := e
-				item("effort", e, tune.Effort == e, func() { set("effort", e) })
-			}
-		}
+		})
 	})
 }

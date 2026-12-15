@@ -105,6 +105,11 @@ func (v *fakeView) LoadURL(url string) error {
 	v.mu.Unlock()
 	return nil
 }
+func (v *fakeView) LoadHTML(html, _ string) {
+	v.mu.Lock()
+	v.loads = append(v.loads, "html:"+html)
+	v.mu.Unlock()
+}
 func (v *fakeView) Eval(_ context.Context, js string) (any, error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()

@@ -107,7 +107,7 @@ func (s *Store) openCast(id, tab string, prev *castView) *castView {
 		v := &castView{id: id, tab: tab, ended: true, src: s.src}
 		v.native = func(c *ui.Context, k Ink, w, h float32) bool {
 			if now := s.itemCard(id); isFileCard(now) {
-				s.fileFace(c, k, now, w, h)
+				s.fileView(c, k, now, w, h)
 				return true
 			}
 			return false

@@ -81,6 +81,8 @@ type nativeHost interface {
 type nativeView interface {
 	Element(c *ui.Context) ui.Element
 	LoadURL(url string) error
+	// LoadHTML loads a page given whole (no address to fetch it from).
+	LoadHTML(html, base string)
 	Eval(ctx context.Context, js string) (any, error)
 	SetCookie(c source.CardCookie) error
 	Cookies() ([]source.CardCookie, error)
@@ -217,7 +219,7 @@ func (n *nativeSet) Show(c *ui.Context, card app.NativeCard, w, h, radius float3
 		if !p.making {
 			p.making, p.want, p.host = true, card.URL, host
 			n.keepAtMost(n.keep)
-			go n.make(p, host, card.URL)
+			go n.make(p, host, card.URL, card.HTML)
 		}
 		// Its view is being made: the card's last picture of it, else the app's loading sheet (never the cast).
 		return n.drawStill(c, card.ID, w, h, radius, over)
@@ -227,7 +229,7 @@ func (n *nativeSet) Show(c *ui.Context, card app.NativeCard, w, h, radius float3
 		// Chrome's logins first, then the page.
 		p.want, p.failed = card.URL, ""
 		n.syncHeld(p)
-		go n.load(p, card.URL)
+		go n.load(p, card.URL, card.HTML)
 	}
 	if n.frozenOut(p, frozen) {
 		return n.drawStill(c, card.ID, w, h, radius, over)
@@ -278,7 +280,7 @@ func (n *nativeSet) Targets(card string, labels []string) (map[string]app.Native
 
 // make makes the card's web view in host, its session holding the card's
 // Chrome's cookies, and loads url. Off the UI thread.
-func (n *nativeSet) make(p *nativePage, host nativeHost, url string) {
+func (n *nativeSet) make(p *nativePage, host nativeHost, url, html string) {
 	view, err := host.NewView(p.card)
 	if err != nil {
 		log.Printf("cookrew: no web view for card %s: %v", p.card, err)
@@ -306,7 +308,7 @@ func (n *nativeSet) make(p *nativePage, host nativeHost, url string) {
 		// Its page is gone: the card shows the cast again, and the next sight makes a new one.
 		procGone: func() { n.update(func() { n.drop(p) }) },
 	})
-	if err := view.LoadURL(url); err != nil {
+	if err := loadPage(view, url, html); err != nil {
 		log.Printf("cookrew: card %s web view could not load: %v", p.card, err)
 		n.update(func() { p.failed = err.Error() })
 	}
@@ -321,13 +323,22 @@ func (n *nativeSet) make(p *nativePage, host nativeHost, url string) {
 	})
 }
 
-// load takes the card's Chrome's logins and loads url in its web view.
-func (n *nativeSet) load(p *nativePage, url string) {
+// load takes the card's Chrome's logins and loads url (or html) in its web view.
+func (n *nativeSet) load(p *nativePage, url, html string) {
 	view := p.view
 	n.pull(p, view)
-	if err := view.LoadURL(url); err != nil {
+	if err := loadPage(view, url, html); err != nil {
 		log.Printf("cookrew: card %s web view could not load: %v", p.card, err)
 	}
+}
+
+// loadPage loads html as is when given, else url.
+func loadPage(view nativeView, url, html string) error {
+	if html != "" {
+		view.LoadHTML(html, "")
+		return nil
+	}
+	return view.LoadURL(url)
 }
 
 // navigated is the page having gone to url (UI thread). Where the person took
@@ -649,6 +660,8 @@ func (v *mygoView) LoadURL(raw string) error {
 	}
 	return v.view.Page().LoadURL(raw)
 }
+
+func (v *mygoView) LoadHTML(html, base string) { v.view.Page().LoadHTML(html, base) }
 
 // localFile is the path a file:// URL of this machine names, unescaped.
 func localFile(raw string) (string, bool) {

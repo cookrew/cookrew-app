@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"regexp"
@@ -399,3 +400,33 @@ func (h registryHTTP) Post(ctx context.Context, path string, body any) Answer {
 
 // RegistryHTTP is the registry for the pass, with the session.
 func RegistryHTTP(call Registry, session func() string) HTTP { return registryHTTP{call, session} }
+
+// OpenSealed opens a stream of kind on the machine's sealed link with these
+// fields, and waits for the far end's answer: 200, or an error saying why not.
+// A machine with no sealed link here (no connect code kept) has none to open.
+func (r *Relay) OpenSealed(ctx context.Context, machine, kind string, fields [][2]string) (*seal2.Stream, error) {
+	link, err := r.sealed(ctx, machine)
+	if err != nil {
+		return nil, err
+	}
+	if link == nil {
+		return nil, errors.New("no sealed link to this machine")
+	}
+	f := make(seal2.Fields, 0, len(fields))
+	for _, kv := range fields {
+		f = append(f, seal2.Field{Name: kv[0], Value: kv[1]})
+	}
+	stream, err := link.Conn.OpenStream(kind, f)
+	if err != nil {
+		return nil, err
+	}
+	head, err := stream.WaitHead(ctx)
+	if err != nil {
+		stream.Abort(seal2.AbortCancel, "no answer")
+		return nil, err
+	}
+	if head.Status != 200 {
+		return nil, fmt.Errorf("the machine refused the %s stream (%d)", kind, head.Status)
+	}
+	return stream, nil
+}

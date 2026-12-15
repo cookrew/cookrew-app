@@ -50,6 +50,10 @@ type promptBox struct {
 	harness      string
 	tunes        map[string]LaunchTune // each harness keeps its own pick
 	tuneOpen     bool
+	// tuneQuery, tuneAll: the new agent's model list's search and fold, as ModelList keeps them;
+	// both start fresh each time the menu opens.
+	tuneQuery string
+	tuneAll   bool
 
 	toolsPick  *bool
 	toolsSaved bool

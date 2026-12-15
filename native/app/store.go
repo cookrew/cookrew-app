@@ -120,6 +120,10 @@ type Store struct {
 	// Native shows a browser card of this machine in the system's web view
 	// (native_page.go); the desktop app sets it before Run, nothing else does.
 	Native NativePages
+	// fileFaceOn: file cards turned to their face from their content; fileFetches: a phone's
+	// fetches of files to show, by hash (file_view.go).
+	fileFaceOn  map[string]bool
+	fileFetches map[string]*fileFetch
 	// nativeHeld: this pass builds the stage under a sheet, so its web views stay hidden (native_held.go).
 	nativeHeld bool
 	// KeptSkin is the skin a browser page kept (cookrew.theme), worn until the machine says its
@@ -258,7 +262,10 @@ type Store struct {
 	term *liveTerm
 	// item is the browser or note shown in full ("" = none).
 	item string
-	cast *castView
+	// trail is the full views' walk: the place each was opened from, so back lands
+	// there instead of on the stop behind the sheet (full_back.go).
+	trail []fullStep
+	cast  *castView
 	// railCast is the cast the Agents view's rail owns (todo_rail.go): leaving
 	// the view keeps only this one warm, and lets it go only when its card is
 	// no longer pinned. A full view's stream is nobody else's to close.
@@ -754,6 +761,7 @@ func (s *Store) goStop(stop Stop) {
 	}
 	s.openFull("")
 	s.openItem("")
+	s.trail = nil // a stop is a new walk, not a full view's way back (full_back.go)
 	// The pinned page stays warm through the walk (todo_rail.go): only a card
 	// that is no longer pinned is let go.
 	if stop != StopAgents {

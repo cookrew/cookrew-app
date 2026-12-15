@@ -39,7 +39,8 @@ interface Held {
 const inside = (root: string, file: string): boolean => file.startsWith(`${root}${path.sep}`)
 
 export function artifactsVolume(deps: ArtifactsVolumeDeps): FtpVolume {
-  const workspaceOf = (slug: string): string | null => deps.workspaces().find((w) => w.slug === slug)?.id ?? null
+  // A workspace folder by its slug, or by its id (a phone knows the id, not the slug).
+  const workspaceOf = (slug: string): string | null => deps.workspaces().find((w) => w.slug === slug || w.id === slug)?.id ?? null
 
   /** A workspace's file artifacts by name; the newest card wins a name. */
   async function heldIn(workspaceId: string): Promise<Map<string, Held>> {
@@ -70,7 +71,7 @@ export function artifactsVolume(deps: ArtifactsVolumeDeps): FtpVolume {
   return {
     async list(dir) {
       if (dir.length === 0) {
-        return deps.workspaces().map((w): FtpEntry => ({ name: w.slug, kind: 'dir', size: 0, mtimeMs: Date.now() }))
+        return deps.workspaces().map((w): FtpEntry => ({ name: w.slug === '' ? w.id : w.slug, kind: 'dir', size: 0, mtimeMs: Date.now() }))
       }
       const workspaceId = dir.length === 1 ? workspaceOf(dir[0]) : null
       if (workspaceId === null) return null

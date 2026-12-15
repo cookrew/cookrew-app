@@ -17,9 +17,17 @@ import (
 // under it the note (read, or edited on a double click) or the page (its
 // address and the live cast). The prompt's words go to its agent.
 
-// openItem shows a browser or note in full; "" leaves it for the artifacts.
+// openItem shows a browser or note in full; "" leaves it for the place it was opened
+// from (full_back.go), or for the artifacts when the trail knows nothing of it.
 func (s *Store) openItem(id string) {
 	if s.item == id {
+		return
+	}
+	if id == "" {
+		s.closeCast()
+		s.noteEdit = nil
+		s.browser.full = false
+		s.leaveFull()
 		return
 	}
 	// A full view opened is a look: news of it is read, whatever path opened it.
@@ -30,11 +38,10 @@ func (s *Store) openItem(id string) {
 	if st := &s.deep.arts; st.pinErrFor != id {
 		st.pinErr, st.pinErrFor = "", "" // a refusal is said where it was asked, then let go
 	}
-	s.openFull("")
-	s.item, s.card = id, ""
-	if id != "" {
-		s.stop = StopArtifacts
-	}
+	s.openedFull(fullPlace{item: id})
+	s.shutFull()
+	s.full, s.item, s.card = "", id, ""
+	s.stop = StopArtifacts
 }
 
 // itemCard is the canvas's card for an item, when the canvas is in memory.
@@ -89,7 +96,7 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 	ids, things, byID := s.itemDeck()
 	t, ok := things[s.item]
 	if !ok {
-		s.item = "" // gone: back to the artifacts
+		s.openItem("") // gone: back where it was opened from (full_back.go)
 		return
 	}
 	card := s.itemCard(t.ID)
@@ -205,12 +212,13 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 		return
 	}
 
+	backWord := s.fullBackWord()
 	At(ui.Row(c).Height(36).Padding(4, 14, 4, 4).Gap(8).AlignItems(ui.Center).Radius(k.R(999)).Background(k.Card).Opacity(0.9).
 		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 8, 24, 0, k.shadow(k.ShadowSm)).Children(func() {
 		ui.Box(c).Size(28, 28).Radius(k.R(14)).Background(k.Paper).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			ui.Text(c, "‹").Font(k.face()).FontSize(20).FontWeight(600).TextColor(k.Ink).LineHeight(1)
-		}).Key("item-back").Label("Back to artifacts").OnClick(func() { s.openItem("") })
-		ui.Text(c, "artifacts").Font(k.face()).FontSize(12).Italic().TextColor(k.InkSoft)
+		}).Key("item-back").Label("Back to " + backWord).OnClick(func() { s.openItem("") })
+		ui.Text(c, backWord).Font(k.face()).FontSize(12).Italic().TextColor(k.InkSoft)
 	}), w/2-52.4, 10)
 
 	s.itemPager(c, k, ids, things, w, insetY+sh+6)

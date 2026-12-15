@@ -256,13 +256,14 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) ui.Element {
 		steadyGap(c)
 	}
 	// The new agent's tune menu rises from its chip (riseOver: 6 over the chip's top; the chip
-	// sits 11 in the box, or 8 over it in the phone's tray).
+	// sits 11 in the box, or 8 over it in the phone's tray). It never runs past the stage's head:
+	// the list scrolls under it (rise-anchor.ts · riseStyle's maxHeight).
 	if p.tuneOpen && to == "" && p.tuneX > 0 {
 		top := y + 11
 		if narrow {
 			top = y - 8 - 32
 		}
-		s.p2TuneMenu(c, k, harness, float32(x)+p.tuneX, float32(h-top+6))
+		s.p2TuneMenu(c, k, harness, float32(x)+p.tuneX, float32(h-top+6), float32(top)-14)
 	}
 	// The names an "@…" or "#…" could become, over everything (.cr-prompt-menu · z-index 200).
 	s.promptSuggestList(c, k, sug, x, y, w, h)
@@ -382,7 +383,11 @@ func (s *Store) promptTune(c *ui.Context, k Ink, to, harness string, w, h float6
 		ui.Text(c, label+" ▾").Font(Mono).FontSize(11).FontWeight(600).LetterSpacing(0.22).TextColor(fg).NoWrap()
 	}).Key("prompt-tune").Label("The new agent's model and effort: " + label).
 		Tooltip("The model and effort the new agent starts on — default leaves them to the harness").
-		OnClick(func() { p.tuneOpen = !p.tuneOpen; p.who = false })
+		OnClick(func() {
+			p.tuneOpen, p.who = !p.tuneOpen, false
+			// Each opening starts the list fresh, as ModelList does when the menu mounts.
+			p.tuneQuery, p.tuneAll = "", false
+		})
 	if m > 0 {
 		p3TrayLift(k, tune)
 	}
