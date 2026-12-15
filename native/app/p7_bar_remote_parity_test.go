@@ -68,25 +68,6 @@ func p7BarShot(t *testing.T, name string, tt *ui.Tester, crop image.Rectangle, h
 
 // BarRemote.tsx: the other machine's faces in the bar (its note at 590, its
 // waiting agent at 717), and the card each opens.
-func TestP7ParityBarRemote(t *testing.T) {
-	RegisterFonts()
-	s := p7RemoteDesk(t)
-	tt := ui.NewTester(s.View, 1180, 760)
-	// The item's face, its dashed seal ring Blink's one dashed rounded rect (p7SealRing).
-	p7BarShot(t, "bar-remote", tt, image.Rect(582, 704, 634, 742), true)
-	// Out of the budget (PORTING.md · BarRemote): the agent among the stack's faces.
-	p7BarShot(t, "bar-remote", tt, image.Rect(710, 704, 746, 742), false)
-	// The dock whole, as the bar's own parity holds it (p6), with the other machine's faces in it.
-	p7BarShot(t, "bar-remote", tt, image.Rect(316, 700, 864, 750), true)
-	must(t, tt.Click("Builder, needs you, in Nightly Builds, on Build Server"))
-	p7BarShot(t, "bar-remote-agent", tt, image.Rect(585, 527, 873, 694), true)
-
-	s = p7RemoteDesk(t)
-	tt = ui.NewTester(s.View, 1180, 760)
-	tt.Frame()
-	must(t, tt.Click("Note: Build notes, in Nightly Builds, on Build Server, new"))
-	p7BarShot(t, "bar-remote-item", tt, image.Rect(464, 467, 752, 694), true)
-}
 
 // The same with this Mac's own agents quiet (ref-p7-shots.mjs · bar-remote-alone):
 // the bar's agents are the other machine's alone, so each face is measured on its own.

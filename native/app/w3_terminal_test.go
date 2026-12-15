@@ -62,8 +62,7 @@ func w3OpenTerminal(t *testing.T) *w3Term {
 	}
 	pump("the crew", func() bool { return s.localMachine() != nil && s.localMachine().Snapshot != nil && s.Workspace != nil })
 	tt := ui.NewTester(s.View, 1180, 760)
-	must(tt.Click("Reviewer, working"))
-	must(tt.Click("Open Reviewer in full"))
+	must(tt.Click("Open Reviewer, working")) // the bench's row, into its full view (the chat page)
 	pump("the transcript", func() bool { tt.Frame(); return s.chat != nil && s.chat.loaded })
 	tt.Frame()
 	must(tt.Click("Showing chat — switch to log"))
