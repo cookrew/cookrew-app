@@ -325,7 +325,10 @@ type Store struct {
 	chatWatchOpen string
 	// chatSheet is the phone's open station over the feed: "" the chat, "bench", "shelf".
 	chatSheet string
-	dbgPlan   string
+	// chatNew is the head whose + is open under it: "" none, "bench" (a harness to make an
+	// agent on) or "shelf" (an artifact kind) — chat_side_new.go.
+	chatNew string
+	dbgPlan string
 	// chatRowH is each message row's measured height; only the rows in sight are built (agents_chat.go).
 	chatRowH  map[string]float32
 	chatViewH float64

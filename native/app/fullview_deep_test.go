@@ -27,6 +27,7 @@ type deepSource struct {
 	*accountSource
 	mu      sync.Mutex
 	added   []map[string]any
+	made    []map[string]any
 	wired   [][2]string
 	asked   []source.Cursor
 	paged   []source.Cursor
@@ -144,8 +145,15 @@ func (d *deepSource) AddNode(_ context.Context, node map[string]any) (json.RawMe
 	return json.Marshal(map[string]any{"id": node["id"]})
 }
 
-func (d *deepSource) CreateTerminal(context.Context, map[string]any) (json.RawMessage, error) {
-	return nil, nil
+func (d *deepSource) CreateTerminal(_ context.Context, opts map[string]any) (json.RawMessage, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.made = append(d.made, opts)
+	id, _ := opts["id"].(string)
+	if id == "" {
+		id = "made-" + itoa(len(d.made))
+	}
+	return json.Marshal(map[string]any{"id": id})
 }
 
 func (d *deepSource) ConnectNodes(_ context.Context, a, b string) error {

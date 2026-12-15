@@ -483,6 +483,10 @@ func (s *Store) stopAgentsChat(c *ui.Context, k Ink, ws *FleetWorkspace, w, h fl
 	page := ui.Column(c.Key("agents-chat-" + ws.ID)).Absolute().Left(f32(s.crewLeft)).Top(0).Width(width).
 		Height(max(1, f32(h)-foot)).Clip()
 	page.Children(func() {
+		escapedNew := false
+		if s.chatNew != "" && c.Shortcut(0, ui.KeyEscape) {
+			s.chatNew, escapedNew = "", true // a + opened closes before the page's own Back
+		}
 		if narrow {
 			// A portrait phone has one column: the feed takes the whole width, and the bench and
 			// the shelf are stations behind the tabs over it (owner 12-10: 适配手机竖屏). Back closes
@@ -490,20 +494,23 @@ func (s *Store) stopAgentsChat(c *ui.Context, k Ink, ws *FleetWorkspace, w, h fl
 			s.chatPhoneTabs(c, k, lanes, arts, width)
 			tabH := float32(44)
 			if s.chatSheet != "" {
-				if c.Shortcut(0, ui.KeyEscape) {
+				if !escapedNew && c.Shortcut(0, ui.KeyEscape) {
 					s.chatSheet = ""
 				}
 				ui.Box(c).FillWidth().Height(max(1, f32(h)-foot-tabH)).Background(k.Paper).Children(func() {
 					ui.Scroll(c.Key("chat-sheet-" + s.chatSheet)).FillWidth().FillHeight().Children(func() {
 						ui.Column(c).FillWidth().Padding(8, 10).Gap(6).Children(func() {
 							if s.chatSheet == "bench" {
+								s.chatSideHead(c, k, width-21, "bench", fmt.Sprintf("BENCH · %d AGENTS", len(lanes.bench)))
+								s.chatNewAgentRows(c, k, width-21)
 								for _, a := range lanes.bench {
 									s.chatSideAgent(c, k, a)
 								}
 								return
 							}
-							s.shelfTools(c, k, width-21)  // note, browser, secret, remote desktop (owner 12-15)
-							s.shelfSecret(c, k, width-21) // its box, under the row it came from
+							s.chatSideHead(c, k, width-21, "shelf", fmt.Sprintf("SHELF · %d ARTIFACTS", arts.total()))
+							s.chatNewArtifactRows(c, k, width-21) // the kinds the room's makers make
+							s.shelfSecret(c, k, width-21)         // its box, under the row it came from
 							for _, it := range chatShelf(ws, lanes) {
 								s.chatSideArtifact(c, k, ws, it, width-21)
 							}

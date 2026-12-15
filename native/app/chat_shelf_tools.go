@@ -16,39 +16,6 @@ import (
 //
 // The full view keeps its own per-agent makers (stage_arts.go · makeTool).
 
-// shelfTools is the row of makers over the Shelf's list; the desk's panel and a
-// phone's Shelf station both draw it.
-func (s *Store) shelfTools(c *ui.Context, k Ink, w float32) {
-	st := &s.deep.arts
-	tool := func(id, icon, label string, onClick func()) {
-		b := ui.Box(c).Size(30, 26).Radius(k.R(6)).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			k.Glyph(c, icon, k.Ink, 13)
-			ui.Text(c, "+").Font(Mono).FontSize(9).FontWeight(700).TextColor(k.Seal).Absolute().Left(21).Top(2)
-		}).Key("shelf-tool-" + id).Label(label).Tooltip(label).OnClick(onClick)
-		if st.making != "" {
-			b.Opacity(0.45)
-		}
-	}
-	ui.Row(c).Width(w).Gap(6).AlignItems(ui.Center).Children(func() {
-		tool("note", "fv-note", "New note", func() { s.makeRoomItem("note") })
-		tool("browser", "fv-browser", "New browser", func() { s.makeRoomItem("browser") })
-		tool("secret", "fv-secret", "New secret", func() {
-			if st.secretOpen && st.secretRoom {
-				st.secretOpen, st.secretRoom, st.secretRaw = false, false, ""
-				return
-			}
-			st.secretOpen, st.secretRoom, st.secretRaw = true, true, ""
-			st.roomErr = ""
-		})
-		if s.canShareScreen() {
-			tool("desk", "fv-desk", tsw("zoom/ViewTools.tsx", "Remote desktop"), func() { s.openSourcePicker("", true) })
-		}
-	})
-	if st.roomErr != "" {
-		ui.Text(c, st.roomErr).Font(Mono).FontSize(10.5).LineHeight(1.3).TextColor(k.Wait).Wrap().Width(w).Key("shelf-error").Label(st.roomErr)
-	}
-}
-
 // shelfSecret is the Shelf's 🔒+ box: the secret's name alone, as the full view's
 // (stage_arts.go · secretMaker); it makes a room-level secret note.
 func (s *Store) shelfSecret(c *ui.Context, k Ink, w float32) {
