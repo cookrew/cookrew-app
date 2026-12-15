@@ -501,7 +501,7 @@ func (s *Store) stopAgentsChat(c *ui.Context, k Ink, ws *FleetWorkspace, w, h fl
 					ui.Scroll(c.Key("chat-sheet-" + s.chatSheet)).FillWidth().FillHeight().Children(func() {
 						ui.Column(c).FillWidth().Padding(8, 10).Gap(6).Children(func() {
 							if s.chatSheet == "bench" {
-								s.chatSideHead(c, k, width-21, "bench", fmt.Sprintf("BENCH · %d AGENTS", len(lanes.bench)))
+								s.chatSideHead(c, k, width-21, "bench", benchTitle(lanes.bench))
 								s.chatNewAgentRows(c, k, width-21)
 								for _, a := range lanes.bench {
 									s.chatSideAgent(c, k, a)

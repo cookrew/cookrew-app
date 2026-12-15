@@ -123,7 +123,7 @@ func (s *Store) chatSide(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatSta
 		ui.Column(c).Size(w, h).Children(func() {
 			ui.Scroll(c.Key("chat-side-agents")).Width(w).Height(top).Children(func() {
 				ui.Column(c).Width(w).Padding(10, 10, 8, 11).Gap(6).Children(func() {
-					s.chatSideHead(c, k, w-21, "bench", fmt.Sprintf("BENCH · %d AGENTS", len(all)))
+					s.chatSideHead(c, k, w-21, "bench", benchTitle(all))
 					s.chatNewAgentRows(c, k, w-21) // the harnesses a new agent can take
 					for _, a := range all {
 						s.chatSideAgent(c, k, a)
@@ -243,4 +243,29 @@ func (s *Store) shelfRowFace(c *ui.Context, k Ink, ws *FleetWorkspace, it chatSh
 	if a := agentIn(ws, it.owner); a != nil {
 		ui.Text(c, a.Name).Font(Mono).FontSize(9.5).TextColor(k.Muted).SingleLine().MaxWidth(w * 0.4).Shrink(0)
 	}
+}
+
+// benchCounts is the bench split as the sheet's crew counts it: a shell is a plain terminal, not
+// an agent (note-crew.ts · noteCrew: shells and served sessions are not crew), so the bench says
+// its agents and its shells apart and its agent count is the one the sheet's Agents box shows
+// (owner 12-10 patrol: BENCH said 63 while the coboard said 62).
+func benchCounts(bench []FleetAgent) (crew, shells int) {
+	for _, a := range bench {
+		if a.Harness == "shell" {
+			shells++
+			continue
+		}
+		crew++
+	}
+	return crew, shells
+}
+
+// benchTitle is the bench's caption: "BENCH · 62 AGENTS", and "· 1 SHELL" when one rests there.
+func benchTitle(bench []FleetAgent) string {
+	crew, shells := benchCounts(bench)
+	out := fmt.Sprintf("BENCH · %d AGENTS", crew)
+	if shells > 0 {
+		out += fmt.Sprintf(" · %d SHELL", shells)
+	}
+	return out
 }
