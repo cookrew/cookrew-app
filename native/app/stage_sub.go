@@ -175,7 +175,7 @@ func (s *Store) subagentSheet(c *ui.Context, k Ink, parent *FleetAgent, card dec
 			if info.Workflow != nil {
 				what = "workflow"
 			}
-			ui.Text(c, parent.Name+" › "+what+" "+itoa(card.nth)+"/"+itoa(card.of)).Font(k.mono()).FontSize(10).LetterSpacing(k.track(0.4)).LineHeight(1.3).
+			ui.Text(c, parent.Name+" › "+what+" "+itoa(card.nth)+"/"+itoa(card.of)).Font(Mono).FontSize(10).LetterSpacing(0.4).LineHeight(1.3).
 				TextColor(k.Seal).Padding(2, 8).Radius(k.R(9)).Background(k.Wash).NoWrap().
 				Key("sub-crumb").Label("Back to " + parent.Name).OnClick(func() { s.pickSub(nil) })
 			ui.Text(c, info.Type).Font(k.face()).FontSize(21).FontWeight(600).LineHeight(1.15).TextColor(k.Ink).SingleLine().Width(f(sw - 120))
@@ -192,7 +192,7 @@ func (s *Store) subagentSheet(c *ui.Context, k Ink, parent *FleetAgent, card dec
 					col = ui.Hex("#b3392f")
 				}
 				small := func(t string, col ui.Color) {
-					ui.Text(c, k.caps(t)).Font(k.mono()).FontSize(10.5).LetterSpacing(k.track(1.05)).TextColor(col).NoWrap()
+					ui.Text(c, Caps(t)).Font(Mono).FontSize(10.5).LetterSpacing(1.05).TextColor(col).NoWrap()
 				}
 				small(word, col)
 				if info.Workflow != nil {
@@ -225,7 +225,7 @@ func (s *Store) subTranscript(c *ui.Context, k Ink, parent *FleetAgent, p *subPi
 	ui.Scroll(c).Size(w, h).Key("sub-scroll-" + stream).Children(func() {
 		ui.Column(c).Width(w).Padding(8, 18, 24, 18).Children(func() {
 			if sc.block == nil {
-				ui.Text(c, "Reading its transcript…").Font(k.mono()).FontSize(11).LetterSpacing(k.track(1.1)).TextColor(k.Muted).Padding(24, 0)
+				ui.Text(c, "Reading its transcript…").Font(Mono).FontSize(11).LetterSpacing(1.1).TextColor(k.Muted).Padding(24, 0)
 			} else {
 				b := *sc.block
 				fin := !running
@@ -254,7 +254,7 @@ func (s *Store) workflowRun(c *ui.Context, k Ink, parent *FleetAgent, card deckC
 				label = ag.Phase + " · " + label
 			}
 			ui.Column(c).Size(w, h).Children(func() {
-				ui.Text(c, "‹ "+label).Font(k.mono()).FontSize(10.5).TextColor(k.Ink).Padding(3, 9).Margin(8, 14, 0, 14).Radius(k.R(9)).Background(k.Wash).
+				ui.Text(c, "‹ "+label).Font(Mono).FontSize(10.5).TextColor(k.Ink).Padding(3, 9).Margin(8, 14, 0, 14).Radius(k.R(9)).Background(k.Wash).
 					Key("wf-back").Label("Back to the run").OnClick(func() { p.open = "" })
 				s.subTranscript(c, k, parent, p, parent.ID+"/sub/"+card.info.ID+"~"+ag.ID, ag.State == "running", w, h-34)
 			})
@@ -290,7 +290,7 @@ func (s *Store) workflowRun(c *ui.Context, k Ink, parent *FleetAgent, card deckC
 			ui.Text(c, card.info.Description).Font(k.face()).FontSize(14).LineHeight(1.5).TextColor(k.InkSoft).Wrap().Width(iw)
 			ui.Row(c).Width(iw).Wrap().Gap(4).Children(func() {
 				for i, ph := range phases {
-					t := ui.Text(c, itoa(i+1)+" "+ph).Font(k.mono()).FontSize(10.5).LetterSpacing(k.track(0.4)).LineHeight(1.3).Padding(3, 9).Radius(k.R(10))
+					t := ui.Text(c, itoa(i+1)+" "+ph).Font(Mono).FontSize(10.5).LetterSpacing(0.4).LineHeight(1.3).Padding(3, 9).Radius(k.R(10))
 					switch {
 					case i < nowAt || (!running && i <= nowAt):
 						t.TextColor(k.Ink).InsetShadow(0, 0, 0, 1, k.Muted)
@@ -317,8 +317,8 @@ func (s *Store) workflowRun(c *ui.Context, k Ink, parent *FleetAgent, card deckC
 				}
 				ui.Column(c).Width(iw).Gap(2).Children(func() {
 					ui.Row(c).Gap(6).Children(func() {
-						ui.Text(c, k.caps(ph)).Font(k.mono()).FontSize(10).FontWeight(600).LetterSpacing(k.track(1.2)).TextColor(k.Muted)
-						ui.Text(c, itoa(done)+"/"+itoa(len(here))).Font(k.mono()).FontSize(10).TextColor(k.Muted)
+						ui.Text(c, Caps(ph)).Font(Mono).FontSize(10).FontWeight(600).LetterSpacing(1.2).TextColor(k.Muted)
+						ui.Text(c, itoa(done)+"/"+itoa(len(here))).Font(Mono).FontSize(10).TextColor(k.Muted)
 					})
 					for _, ag := range here {
 						ag := ag
@@ -334,10 +334,10 @@ func (s *Store) workflowRun(c *ui.Context, k Ink, parent *FleetAgent, card deckC
 									pt.Fill(r, k.Wait, 3.5)
 								}
 							})
-							ui.Text(c, ag.Label).Font(k.mono()).FontSize(11.5).FontWeight(600).TextColor(k.Ink).SingleLine().MaxWidth(iw * 0.45)
-							ui.Text(c, ag.Latest).Font(k.mono()).FontSize(11.5).TextColor(k.InkSoft).SingleLine().Grow(1).Shrink(1).MinWidth(0)
+							ui.Text(c, ag.Label).Font(Mono).FontSize(11.5).FontWeight(600).TextColor(k.Ink).SingleLine().MaxWidth(iw * 0.45)
+							ui.Text(c, ag.Latest).Font(Mono).FontSize(11.5).TextColor(k.InkSoft).SingleLine().Grow(1).Shrink(1).MinWidth(0)
 							if ag.Tokens > 0 {
-								ui.Text(c, "↓"+tokenWords(ag.Tokens)).Font(k.mono()).FontSize(11.5).TextColor(k.Muted).NoWrap()
+								ui.Text(c, "↓"+tokenWords(ag.Tokens)).Font(Mono).FontSize(11.5).TextColor(k.Muted).NoWrap()
 							}
 						})
 					}

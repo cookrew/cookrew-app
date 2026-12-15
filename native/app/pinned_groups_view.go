@@ -297,14 +297,14 @@ func (s *Store) pdTab(c *ui.Context, k Ink, l pdLayout, card *Card, t thing, on 
 				kind = card.Kind
 			}
 			k.CrGlyph(c, kind, col, 11)
-			ui.Text(c, t.Title).Font(k.mono()).FontSize(10).LineHeight(1).TextColor(col).SingleLine().Shrink(1).MinWidth(0)
+			ui.Text(c, t.Title).Font(Mono).FontSize(10).LineHeight(1).TextColor(col).SingleLine().Shrink(1).MinWidth(0)
 		})
 	})
 	// Its × beside it, not in it: a press on it is the ×'s, never the tab's drag.
 	if card != nil && card.Pinned && (on || tab.Hovered()) {
 		ui.Box(c.Key("pd-tab-x-"+id)).Absolute().Left(x+tw-19).Top(5).Size(16, 16).Radius(k.R(4)).AlignItems(ui.Center).Justify(ui.Center).
 			Focusable().Label("Unpin " + t.Title).Tooltip("Unpin it").OnClick(func() { s.setPinned(id, false) }).Children(func() {
-			ui.Text(c, "×").Font(k.mono()).FontSize(12).LineHeight(1).TextColor(k.Muted).PassThrough()
+			ui.Text(c, "×").Font(Mono).FontSize(12).LineHeight(1).TextColor(k.Muted).PassThrough()
 		})
 	}
 }
@@ -316,7 +316,7 @@ func (s *Store) pdActions(c *ui.Context, k Ink, l pdLayout, float int, g pdBox, 
 	act := func(key, glyph, label string, i int, fn func()) {
 		ui.Box(c.Key(key)).Absolute().Left(w-float32(i+1)*pdActW-3).Top(2).Size(pdActW, pdTabH-4).Radius(k.R(4)).
 			AlignItems(ui.Center).Justify(ui.Center).Focusable().Label(label).Tooltip(label).OnClick(fn).Children(func() {
-			ui.Text(c, glyph).Font(k.mono()).FontSize(12).LineHeight(1).TextColor(k.InkSoft).PassThrough()
+			ui.Text(c, glyph).Font(Mono).FontSize(12).LineHeight(1).TextColor(k.InkSoft).PassThrough()
 		})
 	}
 	i := 0
@@ -481,7 +481,7 @@ func (s *Store) pdDropPreview(c *ui.Context, k Ink) {
 			Background(k.Seal.Alpha(0.16)).Border(1.5, k.Seal).Radius(k.R(6)).ZIndex(90).PassThrough().HitTest(p6NoHit)
 		if t.New {
 			mark.Children(func() {
-				ui.Text(c, "Float it here").Font(k.mono()).FontSize(10).TextColor(k.Seal).Absolute().Left(10).Top(8)
+				ui.Text(c, "Float it here").Font(Mono).FontSize(10).TextColor(k.Seal).Absolute().Left(10).Top(8)
 			})
 		}
 	}
@@ -493,7 +493,7 @@ func (s *Store) pdDropPreview(c *ui.Context, k Ink) {
 	ui.Row(c.Key("pd-ghost")).Absolute().Left(float32(d.x+10)).Top(float32(d.y+8)).Height(pdTabH).Padding(0, 10).AlignItems(ui.Center).
 		Background(k.Card).Border(1, k.Seal).Radius(k.R(6)).Shadow(0, 6, 18, 0, k.shadow(k.Shadow)).ZIndex(91).PassThrough().HitTest(p6NoHit).
 		Children(func() {
-			ui.Text(c, title).Font(k.mono()).FontSize(10).TextColor(k.Ink).SingleLine()
+			ui.Text(c, title).Font(Mono).FontSize(10).TextColor(k.Ink).SingleLine()
 		})
 }
 

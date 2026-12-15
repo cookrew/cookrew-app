@@ -2,6 +2,7 @@ package app
 
 import (
 	"strconv"
+	"strings"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -156,10 +157,10 @@ func petCardButton(c *ui.Context, k Ink, word string, w float32) ui.Element {
 	}
 	return b.Children(func() {
 		if word == "×" {
-			ui.Text(c, word).Font(k.mono()).FontSize(16).LineHeight(1).TextColor(k.Ink)
+			ui.Text(c, word).Font(Mono).FontSize(16).LineHeight(1).TextColor(k.Ink)
 			return
 		}
-		ui.Text(c, word).Font(k.mono()).FontSize(8.5).LetterSpacing(k.track(0.68)).TextColor(k.Ink)
+		ui.Text(c, word).Font(Mono).FontSize(8.5).LetterSpacing(0.68).TextColor(k.Ink)
 	})
 }
 
@@ -176,22 +177,22 @@ func (s *Store) itemPetCard(c *ui.Context, k Ink, it itemFace, crew map[string]F
 		seal := ui.Box(c).Size(26, 26).Radius(k.R(13)).AlignItems(ui.Center).Justify(ui.Center)
 		if it.Kind == "browser" {
 			seal.Background(k.tintFill(it.ID)).Children(func() {
-				ui.Text(c, it.Initial).Font(k.mono()).FontSize(12).FontWeight(700).TextColor(k.onTint(it.ID))
+				ui.Text(c, it.Initial).Font(Mono).FontSize(12).FontWeight(700).TextColor(k.onTint(it.ID))
 			})
 		} else {
-			seal.Background(k.Note).Children(func() { ui.Text(c, "¶").Font(k.mono()).FontSize(13).FontWeight(700).TextColor(k.NoteText) })
+			seal.Background(k.Note).Children(func() { ui.Text(c, "¶").Font(Mono).FontSize(13).FontWeight(700).TextColor(k.NoteText) })
 		}
 		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-			ui.Text(c, it.Title).Font(k.mono()).FontSize(13.5).FontWeight(600).LineHeight(1.2).TextColor(k.Ink).SingleLine()
+			ui.Text(c, it.Title).Font(Mono).FontSize(13.5).FontWeight(600).LineHeight(1.2).TextColor(k.Ink).SingleLine()
 			ui.Row(c).Gap(8).Children(func() {
-				ui.Text(c, k.caps(it.Kind)).Font(k.mono()).FontSize(8).LetterSpacing(k.track(0.64)).TextColor(k.Muted)
+				ui.Text(c, strings.ToUpper(it.Kind)).Font(Mono).FontSize(8).LetterSpacing(0.64).TextColor(k.Muted)
 				used := "no agent"
 				if len(users) > 0 {
 					used = "used by " + strconv.Itoa(len(users))
 				}
-				ui.Text(c, used).Font(k.mono()).FontSize(10.5).LineHeight(1).TextColor(k.Muted)
+				ui.Text(c, used).Font(Mono).FontSize(10.5).LineHeight(1).TextColor(k.Muted)
 				if since != "" {
-					ui.Text(c, since).Font(k.mono()).FontSize(10.5).LineHeight(1).TextColor(k.Muted)
+					ui.Text(c, since).Font(Mono).FontSize(10.5).LineHeight(1).TextColor(k.Muted)
 				}
 			})
 		})
@@ -215,9 +216,9 @@ func (s *Store) itemPetCard(c *ui.Context, k Ink, it itemFace, crew map[string]F
 		if line == "" {
 			line = "about:blank"
 		}
-		ui.Text(c, line).Font(k.mono()).FontSize(11.5).TextColor(k.InkSoft).SingleLine().Tooltip(it.Line)
+		ui.Text(c, line).Font(Mono).FontSize(11.5).TextColor(k.InkSoft).SingleLine().Tooltip(it.Line)
 	} else if body := jsTrim(it.Body); body != "" {
-		ui.Text(c, body).Font(k.mono()).FontSize(12).LineHeight(1.45).TextColor(k.NoteText).Padding(9, 11).Radius(k.R(10)).Background(k.Note).FillWidth()
+		ui.Text(c, body).Font(Mono).FontSize(12).LineHeight(1.45).TextColor(k.NoteText).Padding(9, 11).Radius(k.R(10)).Background(k.Note).FillWidth()
 	}
 	if len(users) > 0 {
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
@@ -225,11 +226,11 @@ func (s *Store) itemPetCard(c *ui.Context, k Ink, it itemFace, crew map[string]F
 			for _, u := range users[:min(4, len(users))] {
 				ui.Row(c).Gap(4).AlignItems(ui.Center).Label("Open " + u.Name).Tooltip("Open " + u.Name).OnClick(func() { onAgent(u.ID) }).Children(func() {
 					s.inkFace(c, FaceOf(u.ID, HarnessOf(u.Harness), InkStatus(u.Phase), u.Orch, "small"), 20, InkStatus(u.Phase))
-					ui.Text(c, u.Name).Font(k.mono()).FontSize(11).TextColor(k.Ink).SingleLine()
+					ui.Text(c, u.Name).Font(Mono).FontSize(11).TextColor(k.Ink).SingleLine()
 				})
 			}
 			if len(users) > 4 {
-				ui.Text(c, "+"+strconv.Itoa(len(users)-4)).Font(k.mono()).FontSize(11).TextColor(k.Muted)
+				ui.Text(c, "+"+strconv.Itoa(len(users)-4)).Font(Mono).FontSize(11).TextColor(k.Muted)
 			}
 		})
 	}

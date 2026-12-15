@@ -331,7 +331,7 @@ func (s *Store) railPipCard(c *ui.Context, k Ink, it *railPipItem, x, y, w, h, a
 		}
 		// The agent's ring, top right.
 		At(ui.Box(c).Size(16, 16).Radius(k.R(8)).Background(col).Border(1.5, k.Card).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			ui.Text(c, pipInitial(s.cursorName(it.agent))).Font(k.mono()).FontSize(7).FontWeight(700).TextColor(k.Card)
+			ui.Text(c, pipInitial(s.cursorName(it.agent))).Font(Mono).FontSize(7).FontWeight(700).TextColor(k.Card)
 		}), w-20, 3)
 		// The command it is running (or the wait), bottom left.
 		label, bg := "WORKING", withAlpha(k.Seal, 0.9)
@@ -342,7 +342,7 @@ func (s *Store) railPipCard(c *ui.Context, k Ink, it *railPipItem, x, y, w, h, a
 			label, bg = "NEEDS YOU", withAlpha(k.Wait, 0.92)
 		}
 		ui.Row(c).Absolute().Left(5).Bottom(4).Padding(2, 4).Radius(k.R(3)).Background(bg).Children(func() {
-			ui.Text(c, label).Font(k.mono()).FontSize(7).LetterSpacing(k.track(.4)).TextColor(k.Card).NoWrap()
+			ui.Text(c, label).Font(Mono).FontSize(7).LetterSpacing(.4).TextColor(k.Card).NoWrap()
 		})
 		// The cursor is drawn on the screenshot of its own step, never on the one before it.
 		if it.pointed && (img == nil || it.shotAt == it.stepAt) {
@@ -350,7 +350,7 @@ func (s *Store) railPipCard(c *ui.Context, k Ink, it *railPipItem, x, y, w, h, a
 			At(cursorArrow(c, col).Opacity(float32(math.Max(a, .25))), cx, cy)
 			name := s.cursorName(it.agent)
 			At(ui.Row(c).Padding(2, 4).Radius(k.R(3)).Background(col).Children(func() {
-				ui.Text(c, name).Font(k.mono()).FontSize(7).FontWeight(700).TextColor(k.Card).NoWrap()
+				ui.Text(c, name).Font(Mono).FontSize(7).FontWeight(700).TextColor(k.Card).NoWrap()
 			}), min(cx+11, max(0, w-chipWidth(name))), min(cy+14, h-16))
 		}
 	}), x, y)

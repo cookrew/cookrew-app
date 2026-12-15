@@ -40,11 +40,11 @@ func (s *Store) p7PathSheet(c *ui.Context, k Ink, w, h float32) {
 			latency = jsNumber(*v.latencyMs) + " ms round trip"
 		}
 		// .cr-path-latency: 9.5px mono, muted, 12 under (collapsing into the foot's 18).
-		ui.Text(c, latency).Font(k.mono()).FontSize(9.5).LetterSpacing(k.track(.57)).TextColor(k.Muted).Height(13).NoWrap()
+		ui.Text(c, latency).Font(Mono).FontSize(9.5).LetterSpacing(.57).TextColor(k.Muted).Height(13).NoWrap()
 		// .gs-sheet-foot: right-aligned, 18 above; the console's way out.
 		ui.Row(c).Width(inner).Height(13).Margin(18, 0, 0, 0).Justify(ui.End).Children(func() {
 			if v.switchURL != nil {
-				ui.Text(c, lit("PathBadge.tsx", "YOUR MACHINES")).Font(k.mono()).FontSize(9.5).LetterSpacing(k.track(.76)).TextColor(k.Ink).NoWrap().
+				ui.Text(c, lit("PathBadge.tsx", "YOUR MACHINES")).Font(Mono).FontSize(9.5).LetterSpacing(.76).TextColor(k.Ink).NoWrap().
 					Label("Your machines").OnClick(func() {
 					closeIt()
 					s.goStop(StopDevices)
@@ -80,7 +80,7 @@ func gitChip(c *ui.Context, k Ink, git *source.GitInfo, onCream ...bool) {
 			}
 			pill.Children(func() {
 				ui.Box(c).Size(icon, icon).Opacity(.85).Shrink(0).Children(func() { k.CrGlyph(c, "fork", fg, icon) })
-				ui.Text(c, git.Branch).Font(k.mono()).FontSize(size).FontWeight(600).TextColor(fg).SingleLine().Shrink(1).MinWidth(0)
+				ui.Text(c, git.Branch).Font(Mono).FontSize(size).FontWeight(600).TextColor(fg).SingleLine().Shrink(1).MinWidth(0)
 			})
 		}
 		if git.Dirty {
@@ -108,7 +108,7 @@ func gitChip(c *ui.Context, k Ink, git *source.GitInfo, onCream ...bool) {
 							}
 							p.FillPath(&path, col)
 						})
-						ui.Text(c, fmt.Sprint(n)).Font(k.mono()).FontSize(size).FontWeight(600).TextColor(col).NoWrap()
+						ui.Text(c, fmt.Sprint(n)).Font(Mono).FontSize(size).FontWeight(600).TextColor(col).NoWrap()
 					})
 				}
 				if git.Ahead > 0 {

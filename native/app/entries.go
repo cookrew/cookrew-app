@@ -59,10 +59,10 @@ func (s *Store) openNowRows(c *ui.Context, k Ink, query string, done func()) {
 		return
 	}
 	const file = "prompt/WhoPicker.tsx"
-	ui.Text(c, k.caps(tsw(file, "open now"))).Font(k.mono()).FontSize(9).LetterSpacing(k.track(0.8)).TextColor(k.Muted).Padding(4, 4, 0, 4)
+	ui.Text(c, Caps(tsw(file, "open now"))).Font(Mono).FontSize(9).LetterSpacing(0.8).TextColor(k.Muted).Padding(4, 4, 0, 4)
 	label := tsw(file, "Window or screen")
 	ui.Row(c).Height(32).Padding(0, 6).Gap(8).AlignItems(ui.Center).Radius(k.R(6)).Children(func() {
-		ui.Text(c, label).Font(k.mono()).FontSize(12).TextColor(k.Ink).NoWrap()
+		ui.Text(c, label).Font(Mono).FontSize(12).TextColor(k.Ink).NoWrap()
 	}).Key("who-open-source").Label(label).OnClick(func() {
 		s.openSourcePicker("", false)
 		done()

@@ -42,7 +42,7 @@ func gkBanner(c *ui.Context, k Ink, line string, w float32) {
 		return
 	}
 	ui.Box(c).FillWidth().Height(36).Padding(5, 8).Background(k.GoldSoft).Border(1, k.Rule).BorderStyle(ui.BorderDashed).Children(func() {
-		ui.Text(c, line).Font(k.mono()).FontSize(8.5).LetterSpacing(k.track(.51)).LineHeight(1.5).TextColor(k.Ink).Wrap().Width(w - 16)
+		ui.Text(c, line).Font(Mono).FontSize(8.5).LetterSpacing(.51).LineHeight(1.5).TextColor(k.Ink).Wrap().Width(w - 16)
 	})
 }
 
@@ -60,7 +60,7 @@ func gkChip(c *ui.Context, k Ink, label string, sel bool, click func()) ui.Eleme
 		ch.OnClick(click)
 	}
 	return ch.Children(func() {
-		ui.Text(c, k.caps(label)).Font(k.mono()).FontSize(8.5).LetterSpacing(k.track(.51)).TextColor(k.Ink).NoWrap()
+		ui.Text(c, Caps(label)).Font(Mono).FontSize(8.5).LetterSpacing(.51).TextColor(k.Ink).NoWrap()
 	})
 }
 
@@ -81,9 +81,9 @@ func gkBand(c *ui.Context, k Ink, variant string, b bandCopy, w float32) {
 			ui.Text(c, b.Glyph).Font(Sans).FontSize(12).TextColor(glyph)
 		})
 		ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-			ui.Text(c, b.Said).Font(k.mono()).FontSize(12.5).FontWeight(600).LineHeight(1.35).TextColor(k.Ink).Wrap().Width(w - 59)
+			ui.Text(c, b.Said).Font(Mono).FontSize(12.5).FontWeight(600).LineHeight(1.35).TextColor(k.Ink).Wrap().Width(w - 59)
 			if b.Why != "" {
-				ui.Text(c, b.Why).Font(k.mono()).FontSize(10.5).LineHeight(1.5).TextColor(k.InkSoft).Wrap().Width(w - 59)
+				ui.Text(c, b.Why).Font(Mono).FontSize(10.5).LineHeight(1.5).TextColor(k.InkSoft).Wrap().Width(w - 59)
 			}
 		})
 	})
@@ -92,7 +92,7 @@ func gkBand(c *ui.Context, k Ink, variant string, b bandCopy, w float32) {
 // gkSec is .gk-sec: a labelled block, a hair rule under it.
 func gkSec(c *ui.Context, k Ink, label string, body func()) {
 	ui.Column(c).FillWidth().Padding(10, 12).BorderWidth(0, 0, 1, 0).BorderColor(k.Hair2).Children(func() {
-		ui.Text(c, k.caps(label)).Font(k.mono()).FontSize(8).LetterSpacing(k.track(.64)).LineHeight(1).Height(10).TextColor(k.InkSoft).Margin(0, 0, 6, 0)
+		ui.Text(c, Caps(label)).Font(Mono).FontSize(8).LetterSpacing(.64).LineHeight(1).Height(10).TextColor(k.InkSoft).Margin(0, 0, 6, 0)
 		body()
 	})
 }
@@ -100,8 +100,8 @@ func gkSec(c *ui.Context, k Ink, label string, body func()) {
 // gkRow is .gk-row: a mono key 78 wide in ink-soft, then the value.
 func gkRow(c *ui.Context, k Ink, key, value string, extra func()) {
 	ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Padding(5, 0).Children(func() {
-		ui.Text(c, key).Font(k.mono()).FontSize(10.5).LineHeight(1.25).TextColor(k.InkSoft).Width(78).NoWrap()
-		ui.Text(c, value).Font(k.mono()).FontSize(11.5).FontWeight(600).LineHeight(1.25).TextColor(k.Ink).SingleLine()
+		ui.Text(c, key).Font(Mono).FontSize(10.5).LineHeight(1.25).TextColor(k.InkSoft).Width(78).NoWrap()
+		ui.Text(c, value).Font(Mono).FontSize(11.5).FontWeight(600).LineHeight(1.25).TextColor(k.Ink).SingleLine()
 		if extra != nil {
 			extra()
 		}
@@ -124,18 +124,18 @@ func gkBtn(c *ui.Context, k Ink, label string, primary, disabled bool, click fun
 		b.Opacity(.78)
 	}
 	return b.Children(func() {
-		ui.Text(c, k.caps(label)).Font(k.mono()).FontSize(size).LetterSpacing(k.track(gap)).TextColor(k.Ink).NoWrap()
+		ui.Text(c, Caps(label)).Font(Mono).FontSize(size).LetterSpacing(gap).TextColor(k.Ink).NoWrap()
 	})
 }
 
 // gkHint is .tf-hint: the custody line, mono 11 in amber-deep.
 func gkHint(c *ui.Context, k Ink, text string, w float32) {
-	ui.Text(c, text).Font(k.mono()).FontSize(11).LineHeight(1.3).TextColor(k.SealText).Wrap().Width(w).Margin(9, 0, 11, 0)
+	ui.Text(c, text).Font(Mono).FontSize(11).LineHeight(1.3).TextColor(k.SealText).Wrap().Width(w).Margin(9, 0, 11, 0)
 }
 
 // gkFine is .gk-fine: a note under the chips, mono 10 in muted.
 func gkFine(c *ui.Context, k Ink, text string) {
-	ui.Text(c, text).Font(k.mono()).FontSize(10).TextColor(k.Muted).Padding(6, 12)
+	ui.Text(c, text).Font(Mono).FontSize(10).TextColor(k.Muted).Padding(6, 12)
 }
 
 // gkFault is .gk-err: the two-voice strip, accuse in rose or apolog in amber.
@@ -145,8 +145,8 @@ func gkFault(c *ui.Context, k Ink, f payFault, w float32) {
 		bg, edge = ui.Hex("#f1e4e4"), k.Wait
 	}
 	ui.Column(c).FillWidth().Margin(8, 12, 8, 12).Padding(8, 10).Background(bg).Border(1.5, edge).Role(ui.RoleStatus).Children(func() {
-		ui.Text(c, f.Title).Font(k.mono()).FontSize(11.5).FontWeight(700).TextColor(k.Ink).Wrap().Width(w - 20)
-		ui.Text(c, f.Body).Font(k.mono()).FontSize(10.5).LineHeight(1.4).TextColor(k.InkSoft).Wrap().Width(w - 20)
+		ui.Text(c, f.Title).Font(Mono).FontSize(11.5).FontWeight(700).TextColor(k.Ink).Wrap().Width(w - 20)
+		ui.Text(c, f.Body).Font(Mono).FontSize(10.5).LineHeight(1.4).TextColor(k.InkSoft).Wrap().Width(w - 20)
 	})
 }
 

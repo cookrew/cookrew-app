@@ -101,7 +101,7 @@ func (s *Store) agentArtifacts(c *ui.Context, k Ink, a *FleetAgent, x, y, w, h f
 	}
 	if len(arts) == 0 {
 		if st.err != "" {
-			ui.Text(c, st.err).Font(k.mono()).FontSize(11).LineHeight(1.3).TextColor(k.Wait).Wrap().Width(240).Absolute().Right(20).Top(y + 6).Key("arts-error").Label(st.err)
+			ui.Text(c, st.err).Font(Mono).FontSize(11).LineHeight(1.3).TextColor(k.Wait).Wrap().Width(240).Absolute().Right(20).Top(y + 6).Key("arts-error").Label(st.err)
 		}
 		return
 	}
@@ -131,11 +131,11 @@ func (s *Store) agentArtifacts(c *ui.Context, k Ink, a *FleetAgent, x, y, w, h f
 				p.FillPath(path, k.InkSoft)
 			})
 			// .zv-fv-arts-head: 10px/1, .14em.
-			ui.Text(c, k.caps("ARTIFACTS")).Font(k.mono()).FontSize(10).LineHeight(1).LetterSpacing(k.track(1.4)).TextColor(k.InkSoft)
-			ui.Text(c, itoa(len(arts))).Font(k.mono()).FontSize(10).LineHeight(1).TextColor(k.Ink)
+			ui.Text(c, "ARTIFACTS").Font(Mono).FontSize(10).LineHeight(1).LetterSpacing(1.4).TextColor(k.InkSoft)
+			ui.Text(c, itoa(len(arts))).Font(Mono).FontSize(10).LineHeight(1).TextColor(k.Ink)
 		})
 		if st.err != "" {
-			ui.Text(c, st.err).Font(k.mono()).FontSize(11).LineHeight(1.3).TextColor(k.Wait).Wrap().Width(w - 22)
+			ui.Text(c, st.err).Font(Mono).FontSize(11).LineHeight(1.3).TextColor(k.Wait).Wrap().Width(w - 22)
 		}
 		if st.hidden {
 			return
@@ -210,7 +210,7 @@ func (s *Store) artCell(c *ui.Context, k Ink, a *FleetAgent, t thing) {
 			// The head line: glyph and name, mono 10.5, cut with an ellipsis.
 			ui.Row(c).Height(16).Width(168).Gap(5).Padding(0, 2).AlignItems(ui.Center).PassThrough().Children(func() {
 				k.CrGlyph(c, t.Kind, k.InkSoft, 11)
-				ui.Text(c, title).Font(k.mono()).FontSize(10.5).LineHeight(1).TextColor(k.Ink).SingleLine().Shrink(1).MinWidth(0)
+				ui.Text(c, title).Font(Mono).FontSize(10.5).LineHeight(1).TextColor(k.Ink).SingleLine().Shrink(1).MinWidth(0)
 			})
 			ui.Box(c).Size(168, 108).PassThrough().Children(func() {
 				s.p2BigThumb(c, k, t)
@@ -221,7 +221,7 @@ func (s *Store) artCell(c *ui.Context, k Ink, a *FleetAgent, t thing) {
 		})
 		x := ui.Box(c).Absolute().Right(6).Top(16+4+6).Size(20, 20).Radius(k.R(10)).Background(k.Card).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).
 			Key("art-del-" + t.ID).Label("Remove " + title).OnClick(func() { s.closing, s.closeErr = t.ID, "" }).Children(func() {
-			ui.Text(c, "×").Font(k.mono()).FontSize(12).TextColor(k.Muted)
+			ui.Text(c, "×").Font(Mono).FontSize(12).TextColor(k.Muted)
 		})
 		if !hot {
 			x.Opacity(0)
@@ -241,7 +241,7 @@ func (s *Store) makeTool(c *ui.Context, k Ink, a *FleetAgent, kind, icon string)
 	g := s.geo()
 	b := ui.Box(c).Size(g.toolW, g.toolH).Radius(k.R(6)).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 		k.Glyph(c, icon, k.Ink, 13)
-		ui.Text(c, "+").Font(k.mono()).FontSize(g.plus).FontWeight(700).TextColor(k.Seal).Absolute().Left(g.toolW - 7.4).Top(g.plusTop)
+		ui.Text(c, "+").Font(Mono).FontSize(g.plus).FontWeight(700).TextColor(k.Seal).Absolute().Left(g.toolW - 7.4).Top(g.plusTop)
 	}).Key("tool-" + icon).Label("New " + kind + " for " + a.Name).Tooltip(title)
 	if st.making != "" {
 		b.Opacity(0.45)
@@ -409,14 +409,14 @@ func (s *Store) secretMaker(c *ui.Context, k Ink, a *FleetAgent, right, top floa
 	ui.Column(c).Absolute().Right(right).Top(top).Width(240).Padding(8).Gap(4).Radius(k.R(8)).Background(k.Paper).
 		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 6, 18, 0, k.shadow(ui.RGBA(0, 0, 0, 46.0/255))).ZIndex(30).Key("secret-box").OnClick(func() {}).Children(func() {
 		ui.Row(c).Width(224).Gap(6).AlignItems(ui.Center).Children(func() {
-			in := imeTextInputBase(c.Key("secret-name"), &st.secretRaw).Placeholder("secret name").Font(k.mono()).FontSize(12).TextColor(k.Ink).
+			in := imeTextInputBase(c.Key("secret-name"), &st.secretRaw).Placeholder("secret name").Font(Mono).FontSize(12).TextColor(k.Ink).
 				PlaceholderColor(k.Muted).CaretColor(k.Ink).Grow(1).Shrink(1).MinWidth(0).Padding(4, 6).Radius(k.R(4)).InsetShadow(0, 0, 0, 1, k.Hair2).
 				Label("The secret's name")
 			if in.Submitted() {
 				submit()
 			}
 			mk := ui.Box(c).Height(22).Padding(0, 8).Radius(k.R(4)).Background(k.Card).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-				ui.Text(c, k.caps("MAKE")).Font(k.mono()).FontSize(9).LetterSpacing(k.track(0.7)).TextColor(k.Ink)
+				ui.Text(c, "MAKE").Font(Mono).FontSize(9).LetterSpacing(0.7).TextColor(k.Ink)
 			}).Key("secret-make").Label("MAKE")
 			if name == "" || st.making != "" {
 				mk.Opacity(0.45)
@@ -424,6 +424,6 @@ func (s *Store) secretMaker(c *ui.Context, k Ink, a *FleetAgent, right, top floa
 				mk.OnClick(submit)
 			}
 		})
-		ui.Text(c, hint).Font(k.mono()).FontSize(10.5).LineHeight(1.3).TextColor(k.InkSoft)
+		ui.Text(c, hint).Font(Mono).FontSize(10.5).LineHeight(1.3).TextColor(k.InkSoft)
 	})
 }

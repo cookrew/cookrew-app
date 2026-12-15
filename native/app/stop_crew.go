@@ -26,13 +26,6 @@ func agentsOf(ws *FleetWorkspace) []zoom.Agent {
 	return out
 }
 
-// seatHead is the workspace's label over its crew and its artifacts: the
-// seal with the crew's count, the name in capitals, the counts.
-func (s *Store) seatHead(c *ui.Context, k Ink, ws *FleetWorkspace) ui.Element {
-	return s.seatHeadWith(c, k, ws, true)
-}
-
-// seatHeadWith is seatHead; without its name and counts (only the seal), the caller draws them where Chrome does (p6_counts.go).
 func (s *Store) seatHeadWith(c *ui.Context, k Ink, ws *FleetWorkspace, withCounts bool) ui.Element {
 	return ui.Row(c).Gap(9).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, fmt.Sprint(len(ws.Agents))).Font(k.face()).FontSize(14).FontWeight(600).TextColor(k.OnSeal).
@@ -40,7 +33,7 @@ func (s *Store) seatHeadWith(c *ui.Context, k Ink, ws *FleetWorkspace, withCount
 		if !withCounts {
 			return
 		}
-		ui.Text(c, k.caps(ws.Name)).Font(k.mono()).FontSize(10.5).LetterSpacing(k.track(2)).TextColor(k.Ink).NoWrap()
+		ui.Text(c, Caps(ws.Name)).Font(Mono).FontSize(10.5).LetterSpacing(2).TextColor(k.Ink).NoWrap()
 		ui.Box(c).Size(1, 18).Background(k.Hair2).Margin(0, 0, 0, 2)
 		// .zv-grp .zv-tot: the hairline at its left edge, 10 in from it,
 		// 8 between, 3 to a number, tracked 0.06em.
@@ -272,7 +265,7 @@ func (s *Store) coin(c *ui.Context, k Ink, t FleetAttachment, d float32) ui.Elem
 	}
 	initial := strings.ToUpper(string([]rune(t.Title + " ")[0]))
 	return ui.Box(c).Size(d, d).Radius(k.FaceR(d/2)).Background(k.tintFill(t.ID)).Border(1.5, k.Paper).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-		ui.Text(c, initial).Font(k.mono()).FontSize(d * 0.42).FontWeight(700).TextColor(k.onTint(t.ID))
+		ui.Text(c, initial).Font(Mono).FontSize(d * 0.42).FontWeight(700).TextColor(k.onTint(t.ID))
 	})
 }
 
@@ -286,137 +279,6 @@ func tintOf(id string) ui.Color {
 		h = h*31 + uint32(u)
 	}
 	return tints[h%uint32(len(tints))]
-}
-
-// deskThumbs is zoom-camera.ts · deskThumbs at pan 0: four rows at most are
-// fitted, and a taller grid scrolls under them (panMax > 0).
-func deskThumbs(T zoom.Thumbs, w, h float64) (cam, float64) {
-	viewH := 520 + 3*T.RowH
-	b := T.Box
-	S := zoom.FitScale(zoom.Box{W: b.W, H: min(b.H, viewH), CY: b.CY}, w, h)
-	panMax := 0.0
-	if b.H > viewH {
-		panMax = max(0, 16+b.H*S-(h-deskBar))
-	}
-	if panMax == 0 {
-		return cam{S, w / 2, h/2 - b.CY*S}, 0
-	}
-	return cam{S, w / 2, 16 - (b.CY-b.H/2)*S}, panMax
-}
-
-// stopArtifacts is the thumbs (items, v = 0): the shelf of faces over the
-// workspace's browsers and notes, the most shared first. A grid taller than
-// four rows scrolls, and only the rows in sight are built: the owner's
-// workspace holds 300 (zoom-model.ts), and a frame should not pay for them.
-func (s *Store) stopArtifacts(c *ui.Context, k Ink, w, h float64) {
-	ws := s.openWorkspace()
-	if ws == nil {
-		return
-	}
-	items, things := itemsOf(ws, s.canvasOrder(ws))
-	// A phone (zoom-camera.ts · phoneThumbs): the grid fills the screen's width.
-	narrow := p6Narrow(w)
-	s.p6.narrowStage = narrow
-	th := zoom.ThumbsOf(items, agentsOf(ws), narrow)
-	rest, restPan := deskThumbs(th, w, h)
-	if narrow {
-		pc := zoom.P6PhoneThumbs(th.Box, w, h, 0)
-		rest, restPan = cam{pc.S, pc.Ox, pc.Oy}, pc.PanMax
-	}
-	K, panMax := s.m15ThumbsCam(rest, restPan)
-	draw := func(top, bottom float64) {
-		if panMax > 0 {
-			// The ground under a scrolling grid is the screenful (zoom-frame.ts · tb).
-			ground(c, k, K, zoom.Box{W: th.Box.W, H: (h + panMax) / K.S, CY: (h/2 + panMax/2 - K.Oy) / K.S}, 0.6)
-		} else {
-			ground(c, k, K, th.Box, 0.6)
-		}
-		s.artifactsAt(c, k, ws, th, things, K, top, bottom)
-	}
-	if panMax == 0 {
-		draw(-1e9, 1e9)
-		return
-	}
-	y := float64(s.thumbScroll.Y)
-	ui.Scroll(c).Absolute().Left(0).Top(0).Size(float32(w), float32(h)).TrackScroll(&s.thumbScroll).Children(func() {
-		ui.Box(c).Size(float32(w), float32(h+panMax)).Children(func() { draw(y-K.S*th.RowH, y+h+K.S*th.RowH) })
-	})
-}
-
-// artifactsAt draws the head, the shelf and the cards whose row is between top and bottom (stage px).
-func (s *Store) artifactsAt(c *ui.Context, k Ink, ws *FleetWorkspace, th zoom.Thumbs, things map[string]thing, K cam, top, bottom float64) {
-	// Under a card its title and lines: at the camera's scale on a desk, pinned
-	// on a phone at control (11) and caption (10) (scene-words.ts · SCENE_TYPE).
-	ttlSize, capSize := K.L(13.6), K.L(10.45)
-	if s.p6.narrowStage {
-		ttlSize, capSize = 11, 10
-	}
-	if s.p6.narrowStage {
-		// A phone's label in the marks' form, at (−150, −240) of the scene (zoom-frame.ts · paint).
-		At(s.p6PhoneLabel(c, k, ws), K.X(-150), K.Y(-240))
-	} else {
-		At(s.seatHead(c, k, ws), K.X(-th.Box.W/2+50), K.Y(-240))
-	}
-
-	// The shelf: every agent, those carrying something first.
-	row := zoom.ShelfRowOf(th.Shelf, 0, 1/K.S)
-	byID := map[string]FleetAgent{}
-	for _, a := range ws.Agents {
-		byID[a.ID] = a
-	}
-	for _, id := range th.Shelf.Order {
-		if row.O[id] <= 0 {
-			continue
-		}
-		a := byID[id]
-		At(s.inkFace(c, FaceOf(a.ID, a.Harness, s.statusOf(a), a.Orch, weightFor(36)), 36, s.statusOf(a)).Opacity(f32(row.O[id])), K.X(row.X[id])-18, K.Y(th.Shelf.Y)-18)
-	}
-	At(ui.Text(c, fmt.Sprint(len(ws.Agents))).Font(k.face()).FontSize(11).FontWeight(600).TextColor(k.OnSeal).
-		Size(18, 18).TextAlign(ui.Center).LineHeight(1.6).Radius(k.R(2)).Background(k.SealFill), K.X(row.Seal), K.Y(th.Shelf.Y)-9)
-
-	for _, id := range th.Order {
-		t := things[id]
-		p := th.At[id]
-		cw, ch := K.L(168), K.L(108)
-		x, y := K.X(p.X)-float64(cw)/2, K.Y(p.Y)-float64(ch)/2
-		if y+float64(ch)+K.S*60 < top || y > bottom {
-			continue // out of sight: not built
-		}
-		At(s.thumb(c, k, t, K, byID), x, y).Key("thumb-" + id).Label(t.Kind + ": " + t.Title).OnClick(func() { s.openItem(id) })
-		owner := ""
-		for _, o := range t.owners {
-			owner = byID[o].Name
-		}
-		kind := "note"
-		if t.Kind == "browser" {
-			kind = t.Title
-			if t.Host != nil && *t.Host != "" {
-				kind = *t.Host
-			}
-		}
-		captionY := y + float64(ch) + K.S*6
-		// The pin beside the caption: at the camera's scale on a desk; on a phone a
-		// thumb's target (pinTapMin square), from the thumb's foot so it never takes
-		// the thumb's own press, the caption narrowing by it.
-		pinW, pinY := K.L(pinSize), captionY
-		if s.p6.narrowStage {
-			pinW, pinY = pinTapMin, y+float64(ch)
-		}
-		At(ui.Column(c).Width(cw-pinW-K.L(6)).Children(func() {
-			ui.Text(c, t.Title).Font(k.face()).FontSize(ttlSize).FontWeight(600).LineHeight(1.19).TextColor(k.Ink).SingleLine().Margin(0, 0, K.L(2), 0)
-			ui.Text(c, kind).Font(k.mono()).FontSize(capSize).LineHeight(1.24).TextColor(k.InkSoft).SingleLine().Margin(0, 0, K.L(2), 0)
-			if owner != "" {
-				ui.Text(c, owner).Font(k.mono()).FontSize(capSize).LineHeight(1.24).TextColor(k.Ink).SingleLine()
-			}
-		}), x, captionY)
-		pin := s.pinButton(c, k, "stop-pin-"+id, id, t.Title)
-		if s.p6.narrowStage {
-			pin.Size(pinTapMin, pinTapMin)
-		} else {
-			pin.TransformOrigin(0, 0).Scale(float32(K.S), float32(K.S))
-		}
-		At(pin, x+float64(cw-pinW), pinY)
-	}
 }
 
 type thing struct {
@@ -510,13 +372,13 @@ func (s *Store) thumb(c *ui.Context, k Ink, t thing, K cam, byID map[string]Flee
 			}
 			frame.Clip().Children(func() {
 				ui.Row(c).Height(L(20)).Padding(0, L(8)).Gap(L(5)).AlignItems(ui.Center).Background(k.Paper2).Children(func() {
-					ui.Text(c, strings.ToUpper(string([]rune(t.Title + " ")[0]))).Font(k.mono()).FontSize(L(7.3)).FontWeight(600).TextColor(k.onTint(t.ID)).
+					ui.Text(c, strings.ToUpper(string([]rune(t.Title + " ")[0]))).Font(Mono).FontSize(L(7.3)).FontWeight(600).TextColor(k.onTint(t.ID)).
 						Size(L(12), L(12)).TextAlign(ui.Center).LineHeight(1.65).Radius(k.R(L(6))).Background(tint)
 					host := t.Title
 					if t.Host != nil && *t.Host != "" {
 						host = *t.Host
 					}
-					ui.Text(c, host).Font(k.mono()).FontSize(L(9.9)).TextColor(k.InkSoft).SingleLine()
+					ui.Text(c, host).Font(Mono).FontSize(L(9.9)).TextColor(k.InkSoft).SingleLine()
 				})
 				ui.Column(c).Padding(L(9), L(10)).Children(func() {
 					ui.Box(c).Height(L(24)).FillWidth().Radius(k.R(L(2))).Background(tint).Opacity(0.85)
@@ -563,7 +425,7 @@ func countsSpaced(c *ui.Context, k Ink, n FleetCounts, size, apart, in, track fl
 					icon = p4NoteGlyph(k.InkSoft)
 				}
 				ui.Image(c, icon).Size(size, size)
-				ui.Text(c, fmt.Sprint(part.n)).Font(k.mono()).FontSize(size).LetterSpacing(k.track(track)).TextColor(k.InkSoft).Translate(0, p4CntNumLift)
+				ui.Text(c, fmt.Sprint(part.n)).Font(Mono).FontSize(size).LetterSpacing(track).TextColor(k.InkSoft).Translate(0, p4CntNumLift)
 			})
 		}
 	})

@@ -292,20 +292,20 @@ func (s *Store) cloudModelsRow(c *ui.Context, k Ink, w float32) {
 			guideText(c, k, "Today’s use is not known yet.", w)
 		case !usage.OK:
 			if usage.Why != "" {
-				routeBad(c, k, usage.Why, w)
+				routeBad(c, usage.Why, w)
 			}
 		default:
 			used, limit := usage.Value.UsedCredit, usage.Value.DailyCredit
 			guideText(c, k, fmt.Sprintf("Today: ¥%.2f of ¥%.2f", used/1e6, limit/1e6), w)
 			if usage.Value.Paused {
-				routeBad(c, k, "Cookrew Cloud has given out everyone’s allowance for today. It is back after midnight, China time.", w)
+				routeBad(c, "Cookrew Cloud has given out everyone’s allowance for today. It is back after midnight, China time.", w)
 			} else if limit > 0 && used >= limit {
-				routeBad(c, k, "You have used today’s allowance. It is back after midnight, China time.", w)
+				routeBad(c, "You have used today’s allowance. It is back after midnight, China time.", w)
 			}
 		}
 	}
 	if g.cloudProblem != "" {
-		routeBad(c, k, g.cloudProblem, w)
+		routeBad(c, g.cloudProblem, w)
 	}
 }
 
@@ -355,19 +355,19 @@ func (s *Store) devicesGuide(c *ui.Context, k Ink, w float32, modelHint string) 
 		return e.Margin(top-1, right, bottom+1, left)
 	}
 	small := func(text string, color ui.Color) {
-		up(ui.Text(c, text).Font(k.mono()).FontSize(13.0 / 1.2).LineHeight(1.45).TextColor(color).Wrap().Width(iw))
+		up(ui.Text(c, text).Font(Mono).FontSize(13.0 / 1.2).LineHeight(1.45).TextColor(color).Wrap().Width(iw))
 	}
 	// small.cr-routing-bad inside a step: the step's muted, the bad line's padding.
 	blocked := func(text string) {
-		up(ui.Text(c, text).Font(k.mono()).FontSize(11.5).LineHeight(1.45).TextColor(k.Muted).Wrap().Width(iw).Padding(2, 8))
+		up(ui.Text(c, text).Font(Mono).FontSize(11.5).LineHeight(1.45).TextColor(k.Muted).Wrap().Width(iw).Padding(2, 8))
 	}
 	step := func(title, does string, done bool, block string, body func()) {
 		// .cr-devices-step: padding 10px 12px inside a 1px line (MyGo draws it outside the padding), rounded 8, its parts 4 apart.
 		ui.Column(c).Width(w).Padding(10, 12).Gap(4).Border(1, k.Rule).Radius(k.R(8)).Label(title).Children(func() {
 			ui.Row(c).Children(func() {
-				up(ui.Text(c, title).Font(k.mono()).FontSize(13).FontWeight(700).LineHeight(1.45).TextColor(k.Ink).NoWrap())
+				up(ui.Text(c, title).Font(Mono).FontSize(13).FontWeight(700).LineHeight(1.45).TextColor(k.Ink).NoWrap())
 				if done {
-					up(ui.Text(c, " ✓").Font(k.mono()).FontSize(13).FontWeight(700).LineHeight(1.45).TextColor(ui.Hex("#2e9e5b")).NoWrap())
+					up(ui.Text(c, " ✓").Font(Mono).FontSize(13).FontWeight(700).LineHeight(1.45).TextColor(ui.Hex("#2e9e5b")).NoWrap())
 				}
 			})
 			small(does, k.Muted)
@@ -390,20 +390,20 @@ func (s *Store) devicesGuide(c *ui.Context, k Ink, w float32, modelHint string) 
 			if bold {
 				weight = 700
 			}
-			up(ui.Text(c, name).Font(k.mono()).FontSize(13).FontWeight(weight).LineHeight(1.45).TextColor(k.Ink).NoWrap())
+			up(ui.Text(c, name).Font(Mono).FontSize(13).FontWeight(weight).LineHeight(1.45).TextColor(k.Ink).NoWrap())
 			if note != "" {
-				upAt(ui.Text(c, note).Font(k.mono()).FontSize(13.0/1.2).LineHeight(1.45).TextColor(k.Muted).NoWrap(), 0, 0, 0, 7.8)
+				upAt(ui.Text(c, note).Font(Mono).FontSize(13.0/1.2).LineHeight(1.45).TextColor(k.Muted).NoWrap(), 0, 0, 0, 7.8)
 			}
 		})
 	}
 	ui.Column(c).Width(w).Margin(14, 0, 14, 0).Label("Your computers").Children(func() {
 		// .cr-routing-seg: pixel caps, 10 above and 4 under; the grid's 8 between its parts.
-		ui.Text(c, k.caps("Your computers")).Font(k.mono()).FontSize(8.5).LineHeight(1.45).LetterSpacing(k.track(1.02)).TextColor(k.InkSoft).NoWrap().Margin(9, 0, 5, 0)
+		ui.Text(c, Caps("Your computers")).Font(Mono).FontSize(8.5).LineHeight(1.45).LetterSpacing(1.02).TextColor(k.InkSoft).NoWrap().Margin(9, 0, 5, 0)
 		// p.small: its 13px margins, and the grid's 8 on either side.
 		upAt(ui.Text(c, "Log into a model on one computer. Every other computer of yours uses it, through an encrypted link only your computers can read.").
-			Font(k.mono()).FontSize(13).LineHeight(1.45).TextColor(k.Ink).Wrap().Width(w), 21, 0, 21, 0)
+			Font(Mono).FontSize(13).LineHeight(1.45).TextColor(k.Ink).Wrap().Width(w), 21, 0, 21, 0)
 		if g.peerProblem != "" {
-			routeBad(c, k, g.peerProblem, w)
+			routeBad(c, g.peerProblem, w)
 		}
 		ui.Column(c).Width(w).Gap(12).Children(func() {
 			block := ""
@@ -448,12 +448,12 @@ func (s *Store) devicesGuide(c *ui.Context, k Ink, w float32, modelHint string) 
 							}
 							ui.Column(c).Width(iw).Children(func() {
 								ui.Row(c).Height(18.85).AlignItems(ui.End).Children(func() {
-									up(ui.Text(c, line.name).Font(k.mono()).FontSize(13.0 / 1.2).LineHeight(1.45).TextColor(k.Muted).NoWrap())
+									up(ui.Text(c, line.name).Font(Mono).FontSize(13.0 / 1.2).LineHeight(1.45).TextColor(k.Muted).NoWrap())
 								})
 								// .cr-devices-line: the line on one row, clipped, its Copy beside it.
 								ui.Row(c).Width(iw).Height(24).Gap(6).AlignItems(ui.Center).Children(func() {
 									ui.Box(c).Grow(1).MinWidth(0).Clip().Children(func() {
-										up(ui.Text(c, line.line).Font(k.mono()).FontSize(11).LineHeight(1.45).TextColor(k.Ink).NoWrap())
+										up(ui.Text(c, line.line).Font(Mono).FontSize(11).LineHeight(1.45).TextColor(k.Ink).NoWrap())
 									})
 									label := "Copy"
 									copyID := d.ID + "/" + line.name
@@ -489,7 +489,7 @@ func (s *Store) devicesGuide(c *ui.Context, k Ink, w float32, modelHint string) 
 					ui.Row(c).Width(iw).MinHeight(24).AlignItems(ui.Center).Children(func() {
 						ui.Box(c).Grow(1).Children(func() { named(d.Name, true, online(d)) })
 						if d.ProviderID != nil {
-							upAt(ui.Text(c, "In use · models as "+*d.ProviderID+"/…").Font(k.mono()).FontSize(13.0/1.2).LineHeight(1.45).TextColor(k.Muted).NoWrap(), 0, 6, 0, 0)
+							upAt(ui.Text(c, "In use · models as "+*d.ProviderID+"/…").Font(Mono).FontSize(13.0/1.2).LineHeight(1.45).TextColor(k.Muted).NoWrap(), 0, 6, 0, 0)
 							routeBtn(c, k, "Stop using", false, g.busy[d.ID], func() { s.useModelPeer(d, false) })
 						} else {
 							label := "Use its Magpie"
@@ -500,7 +500,7 @@ func (s *Store) devicesGuide(c *ui.Context, k Ink, w float32, modelHint string) 
 						}
 					})
 					if problem := g.problems[d.ID]; problem != "" {
-						routeBad(c, k, problem, iw)
+						routeBad(c, problem, iw)
 					}
 				}
 				if list != nil && list.Forwarder == nil {
@@ -545,7 +545,7 @@ func (s *Store) magpieSettingsView(c *ui.Context, k Ink, w, h float32) {
 			Label("Magpie").OnClick(func() {}).Children(func() {
 			inner := pw - 28
 			ui.Row(c).Width(inner).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, k.caps("MAGPIE")).Font(k.mono()).FontSize(11).FontWeight(700).LetterSpacing(k.track(1.1)).TextColor(k.Ink).NoWrap()
+				ui.Text(c, "MAGPIE").Font(Mono).FontSize(11).FontWeight(700).LetterSpacing(1.1).TextColor(k.Ink).NoWrap()
 				if w > 700 {
 					ui.Text(c, magpieSheetSub).Font(Sans).FontSize(11.5).TextColor(k.Ink).Opacity(.7).NoWrap()
 				}
@@ -571,7 +571,7 @@ func (s *Store) magpieSettingsView(c *ui.Context, k Ink, w, h float32) {
 			case g.pageProblem != "":
 				// .cr-magpie-note.cr-routing-bad: margin 12px 4px, padding 2px 8px, the button inline after a space.
 				ui.Row(c).Margin(12, 4, 12, 4).Padding(2, 8).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, g.pageProblem).Font(k.mono()).FontSize(12.5).TextColor(routeRose).Wrap().MaxWidth(inner - 120)
+					ui.Text(c, g.pageProblem).Font(Mono).FontSize(12.5).TextColor(routeRose).Wrap().MaxWidth(inner - 120)
 					routeBtn(c, k, "Try again", false, false, func() { s.openMagpieSettings() })
 				})
 			case id == "":

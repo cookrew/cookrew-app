@@ -173,11 +173,11 @@ func TestDockMergedFrames(t *testing.T) {
 		t.Skip("set COOKREW_DOCK_FRAMES to a folder to write the frames")
 	}
 	for _, w := range []int{1180, 390} {
-		for _, skin := range []string{"ink", "bloom", "chat"} {
+		for _, skin := range []string{"ink", "glass", "chat"} {
 			s, tt, settle := mergedDockWorld(t, w)
 			s.Skin = skin
 			if skin == "chat" {
-				s.Skin, s.chatForce = "bloom", true
+				s.Skin, s.chatForce = "ink", true
 			}
 			settle()
 			shot := func(name string) {

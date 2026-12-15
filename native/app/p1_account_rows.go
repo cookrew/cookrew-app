@@ -12,7 +12,7 @@ import (
 // p1RowHead is one .cr-acct-device line; acts draws its verbs at the right.
 func p1RowHead(c *ui.Context, k Ink, w float32, kind, label string, acts func()) {
 	ui.Row(c).Width(w).Gap(10).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, kind).Font(k.mono()).FontSize(11).TextColor(k.Muted).MinWidth(58).NoWrap()
+		ui.Text(c, kind).Font(Mono).FontSize(11).TextColor(k.Muted).MinWidth(58).NoWrap()
 		ui.Text(c, label).Font(Sans).FontSize(13).TextColor(k.Ink).Grow(1).SingleLine()
 		acts()
 	})
@@ -26,7 +26,7 @@ func p1State(c *ui.Context, k Ink, label string, thimac bool) {
 	}
 	b := ui.Box(c).Padding(1, 6).Border(1, k.Rule).Background(k.Card).Children(func() {
 		// text-transform: uppercase is a look; the words stay what they were.
-		t := ui.Text(c, k.caps(label)).Label(label).Font(k.mono()).FontSize(8).LetterSpacing(k.track(.48)).TextColor(fg).NoWrap()
+		t := ui.Text(c, Caps(label)).Label(label).Font(Mono).FontSize(8).LetterSpacing(.48).TextColor(fg).NoWrap()
 		if thimac {
 			t.FontWeight(600)
 		}
@@ -56,7 +56,7 @@ func p1DeviceRow(c *ui.Context, k Ink, w float32, kind, label, state string, thi
 // p1Heading is .cr-acct-devices-heading.
 func p1Heading(c *ui.Context, k Ink, label string) {
 	ui.Box(c).Margin(14, 0, 6, 0).Children(func() {
-		ui.Text(c, k.caps(label)).Font(k.mono()).FontSize(9).LetterSpacing(k.track(.9)).TextColor(k.Muted)
+		ui.Text(c, Caps(label)).Font(Mono).FontSize(9).LetterSpacing(.9).TextColor(k.Muted)
 	})
 }
 

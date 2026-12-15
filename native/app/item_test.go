@@ -40,8 +40,10 @@ func TestItemFullView(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	poll("the artifacts", func() bool { return tt.HasText("release-checklist") && s.Workspace != nil })
-	must(tt.Click("note: release-checklist"))
+	// The artifacts page is gone (owner 12-15): the note is opened from the store, as its
+	// Shelf row would open it.
+	poll("the workspace", func() bool { return s.Workspace != nil })
+	s.openItem("rr-note")
 	poll("the note", func() bool { return tt.HasText("Double-click to edit") && tt.HasText("NOTE") })
 	if !tt.HasText("Ship when every box is ticked.") {
 		t.Errorf("note body: %q", tt.Texts())

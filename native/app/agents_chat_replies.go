@@ -209,7 +209,7 @@ func (s *Store) chatPromptBubble(c *ui.Context, k Ink, ws *FleetWorkspace, a Fle
 	}
 	row.Children(func() {
 		ui.Column(c).AlignItems(ui.End).Gap(2).Children(func() {
-			ui.Text(c, name).Font(k.mono()).FontSize(10.5).TextColor(k.Muted).NoWrap()
+			ui.Text(c, name).Font(Mono).FontSize(10.5).TextColor(k.Muted).NoWrap()
 			bubble := ui.Row(c).MaxWidth(maxW).Gap(6).Padding(padY, padX).Radius(k.R(14)).
 				Background(k.Paper2).AlignItems(ui.Center)
 			if state.overflow {
@@ -217,7 +217,7 @@ func (s *Store) chatPromptBubble(c *ui.Context, k Ink, ws *FleetWorkspace, a Fle
 			}
 			bubble.Children(func() {
 				if queued {
-					ui.Text(c, k.caps("QUEUED")).Font(k.mono()).FontSize(9.5).LetterSpacing(k.track(0.8)).TextColor(k.Muted).NoWrap()
+					ui.Text(c, "QUEUED").Font(Mono).FontSize(9.5).LetterSpacing(0.8).TextColor(k.Muted).NoWrap()
 				}
 				text := ui.Text(c.Key(chatBubbleKeyed("text", id)), p.text).FontSize(chatBubbleFontSize).
 					TextColor(k.Ink).Wrap().MaxLines(12).Shrink(1)

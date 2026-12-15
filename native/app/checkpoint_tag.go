@@ -2,6 +2,7 @@ package app
 
 import (
 	"math"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -87,14 +88,14 @@ func (s *Store) checkpointTag(c *ui.Context, k Ink, m *chatModel, w, top, h floa
 	title := checkpointRowTitle(*row, s.p2TitleMode())
 	// The title's clip is what the row leaves it: 12/14 in, the dot (16) 10 off,
 	// the T-index 7 off the title, and COMPACTED with its own 10 when shown.
-	idxW, _ := c.MeasureText(0, ui.Span{Text: "T" + itoa(row.Index), Font: k.mono(), Size: 8, LetterSpacing: k.track(0.32)})
+	idxW, _ := c.MeasureText(0, ui.Span{Text: "T" + itoa(row.Index), Font: Mono, Size: 8, LetterSpacing: 0.32})
 	titleW := tw - 26 - 10 - 16 - idxW - 7
 	if row.Compacted {
-		cw, _ := c.MeasureText(0, ui.Span{Text: "COMPACTED", Font: k.mono(), Size: 7.5, LetterSpacing: k.track(0.6)})
+		cw, _ := c.MeasureText(0, ui.Span{Text: "COMPACTED", Font: Mono, Size: 7.5, LetterSpacing: 0.6})
 		titleW -= cw + 10
 	}
 	if row.RolledBack {
-		arrow, _ := c.MeasureText(0, ui.Span{Text: "↶", Font: k.mono(), Size: 10})
+		arrow, _ := c.MeasureText(0, ui.Span{Text: "↶", Font: Mono, Size: 10})
 		titleW -= arrow + 7
 	}
 	half := y - float32(math.Round(float64(y)))
@@ -107,12 +108,12 @@ func (s *Store) checkpointTag(c *ui.Context, k Ink, m *chatModel, w, top, h floa
 			Background(k.GoldSoft).Radius(k.R(6)).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 2, 8, 0, k.shadow(ui.RGBA(40, 30, 15, 26.0/255))).
 			Label("Checkpoint " + itoa(row.Index)).Children(func() {
 			if row.Compacted {
-				ui.Text(c, k.caps("COMPACTED")).Font(k.mono()).FontSize(7.5).LetterSpacing(k.track(0.6)).TextColor(k.Dim).NoWrap()
+				ui.Text(c, "COMPACTED").Font(Mono).FontSize(7.5).LetterSpacing(0.6).TextColor(k.Dim).NoWrap()
 			}
 			ui.Row(c).Gap(7).AlignItems(ui.Baseline).Shrink(1).MinWidth(0).Translate(0, -half).Children(func() {
-				ui.Text(c, "T"+itoa(row.Index)).Font(k.mono()).FontSize(8).LetterSpacing(k.track(0.32)).TextColor(k.SealText).NoWrap()
+				ui.Text(c, "T"+itoa(row.Index)).Font(Mono).FontSize(8).LetterSpacing(0.32).TextColor(k.SealText).NoWrap()
 				if row.RolledBack {
-					ui.Text(c, "↶").Font(k.mono()).FontSize(10).TextColor(k.Gold).NoWrap()
+					ui.Text(c, "↶").Font(Mono).FontSize(10).TextColor(k.Gold).NoWrap()
 				}
 				s.p1MarqueeTitle(c, k, title, titleW, opacity > 0)
 			})
@@ -133,7 +134,7 @@ func (s *Store) checkpointTag(c *ui.Context, k Ink, m *chatModel, w, top, h floa
 			if mk.Kind == "compact" {
 				col = k.Gold
 			}
-			ui.Text(c, k.caps(boundaryLine(mk))).Font(k.mono()).FontSize(8).LetterSpacing(k.track(0.5)).TextColor(col).Width(tw).TextAlign(ui.Center).
+			ui.Text(c, strings.ToUpper(boundaryLine(mk))).Font(Mono).FontSize(8).LetterSpacing(0.5).TextColor(col).Width(tw).TextAlign(ui.Center).
 				Padding(3, 6).Margin(1, 0).BorderWidth(1, 0).BorderColor(k.Hair2).Background(k.Card)
 		}
 	})

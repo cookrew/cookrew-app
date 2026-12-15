@@ -332,9 +332,3 @@ func (s *Store) m15Under(c *ui.Context, k Ink, w, h float64) {
 		box.Opacity(float32(op)).Children(under)
 	}
 }
-
-// m15ThumbsCam is the artifacts page's camera: its own at rest (with how far
-// its grid can scroll), the frame's on the way between stops.
-func (s *Store) m15ThumbsCam(rest cam, panMax float64) (cam, float64) {
-	return s.m15Cam(StopArtifacts, rest), panMax
-}

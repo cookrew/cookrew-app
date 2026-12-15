@@ -155,7 +155,7 @@ func (s *Store) dockIcon(c *ui.Context, k Ink, which, glyph string, n int, hot b
 			}
 			ui.Box(c).Absolute().Right(-4).Top(-3).Height(16).MinWidth(16).Padding(0, 4).Radius(k.R(8)).Background(coinBG).
 				Shadow(0, 0, 0, 1.5, k.shadow(ring)).AlignItems(ui.Center).Justify(ui.Center).IgnoreInput(true).Children(func() {
-				ui.Text(c, words).Font(k.mono()).FontSize(9.5).FontWeight(700).LineHeight(1).TextColor(coinFG).NoWrap()
+				ui.Text(c, words).Font(Mono).FontSize(9.5).FontWeight(700).LineHeight(1).TextColor(coinFG).NoWrap()
 			})
 		} else {
 			steadyGap(c)
@@ -220,9 +220,9 @@ func (s *Store) dockPendingList(c *ui.Context, k Ink, d dockPendingData, stageH 
 
 func (s *Store) dockPendingHead(c *ui.Context, k Ink, which string, stop Stop, words string) {
 	ui.Row(c).Height(40).Padding(0, 8, 0, 14).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, k.caps(which)+" · "+k.caps(words)).Font(k.mono()).FontSize(10).LetterSpacing(k.track(0.8)).TextColor(k.Muted).NoWrap().Grow(1).Shrink(1).SingleLine()
+		ui.Text(c, Caps(which)+" · "+Caps(words)).Font(Mono).FontSize(10).LetterSpacing(0.8).TextColor(k.Muted).NoWrap().Grow(1).Shrink(1).SingleLine()
 		ui.Row(c.Key("dock-all-"+which)).Height(26).Padding(0, 10).Radius(k.R(13)).AlignItems(ui.Center).Background(k.Paper2).Children(func() {
-			ui.Text(c, k.caps("ALL ›")).Font(k.mono()).FontSize(10).FontWeight(600).LetterSpacing(k.track(0.8)).TextColor(k.Ink).NoWrap()
+			ui.Text(c, "ALL ›").Font(Mono).FontSize(10).FontWeight(600).LetterSpacing(0.8).TextColor(k.Ink).NoWrap()
 		}).Label("All " + which).Tooltip("Go to " + which).OnClick(func() {
 			s.p6.pending = ""
 			s.goStop(stop)
@@ -233,7 +233,7 @@ func (s *Store) dockPendingHead(c *ui.Context, k Ink, which string, stop Stop, w
 
 func (s *Store) dockPendingRows(c *ui.Context, k Ink, n int, empty string, rows func()) {
 	if n == 0 {
-		ui.Text(c, empty).Font(k.mono()).FontSize(11).TextColor(k.Muted).Padding(18, 14).TextAlign(ui.Center)
+		ui.Text(c, empty).Font(Mono).FontSize(11).TextColor(k.Muted).Padding(18, 14).TextAlign(ui.Center)
 		return
 	}
 	ui.Scroll(c.Key("dock-pending-rows")).FillWidth().Shrink(1).MinHeight(0).Padding(4, 0).Children(rows)
@@ -253,7 +253,7 @@ func (s *Store) dockRow(c *ui.Context, k Ink, key, label, name, sub string, hot 
 			if hot {
 				subInk = k.Wait
 			}
-			ui.Text(c, sub).Font(k.mono()).FontSize(10).LetterSpacing(k.track(0.3)).TextColor(subInk).SingleLine()
+			ui.Text(c, sub).Font(Mono).FontSize(10).LetterSpacing(0.3).TextColor(subInk).SingleLine()
 		})
 		ui.Text(c, "›").Font(k.face()).FontSize(16).TextColor(k.Muted).IgnoreInput(true)
 	}).Label(label).Tooltip(strings.ReplaceAll(label, ", ", " · ")).OnClick(func() {

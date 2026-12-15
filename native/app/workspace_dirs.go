@@ -107,12 +107,10 @@ func (s *Store) workspaceDirectoriesView(c *ui.Context, k Ink, w, h float32) {
 			})
 			ui.Scroll(c).FillWidth().MaxHeight(max(100, h-154)).Children(func() {
 				ui.Column(c).FillWidth().Gap(8).Children(func() {
-					heading := func(text string) {
-						ui.Text(c, text).Font(k.mono()).FontSize(10).LetterSpacing(k.track(.9)).TextColor(k.Muted)
-					}
+					heading := func(text string) { ui.Text(c, text).Font(Mono).FontSize(10).LetterSpacing(.9).TextColor(k.Muted) }
 					input := func(key, label, placeholder string, v *string) ui.Element {
 						return imeTextInputBase(c.Key(key), v).Label(label).Placeholder(placeholder).PlaceholderColor(k.Muted).Grow(1).MinWidth(0).
-							Height(34).Padding(0, 8).Font(k.mono()).FontSize(12).TextColor(k.Ink).Background(k.Paper).Border(1, k.Rule).Radius(k.R(4)).Disabled(f.busy)
+							Height(34).Padding(0, 8).Font(Mono).FontSize(12).TextColor(k.Ink).Background(k.Paper).Border(1, k.Rule).Radius(k.R(4)).Disabled(f.busy)
 					}
 					heading("BRIEF")
 					ui.Row(c).FillWidth().Gap(6).Children(func() {
@@ -137,17 +135,17 @@ func (s *Store) workspaceDirectoriesView(c *ui.Context, k Ink, w, h float32) {
 						used := slices.ContainsFunc(terminals, func(card Card) bool { return card.Cwd == dir })
 						ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
 							if i == 0 {
-								ui.Text(c, "★").Font(k.mono()).FontSize(15).TextColor(k.Seal).Width(34).TextAlign(ui.Center)
+								ui.Text(c, "★").Font(Mono).FontSize(15).TextColor(k.Seal).Width(34).TextAlign(ui.Center)
 							} else {
 								ui.Box(c).Size(34, 34).Radius(k.R(4)).Background(k.Paper).AlignItems(ui.Center).Justify(ui.Center).Label("Set primary: " + dir).
 									Disabled(f.busy).OnClick(func() {
 									s.directoryAction(f, func(ctx context.Context) error { return f.backend.SetPrimaryDir(ctx, f.id, dir) }, nil)
 								}).
-									Children(func() { ui.Text(c, "☆").Font(k.mono()).FontSize(15).TextColor(k.Ink) })
+									Children(func() { ui.Text(c, "☆").Font(Mono).FontSize(15).TextColor(k.Ink) })
 							}
 							ui.Column(c).Grow(1).MinWidth(0).Children(func() {
 								ui.Text(c, path.Base(dir)).Font(Sans).FontSize(13).FontWeight(600).TextColor(k.Ink).SingleLine()
-								ui.Text(c, dir).Font(k.mono()).FontSize(10).TextColor(k.Muted).SingleLine()
+								ui.Text(c, dir).Font(Mono).FontSize(10).TextColor(k.Muted).SingleLine()
 							})
 							gitChip(c, k, s.directoryGit(f, dir), true) // DirectoryManager: onCream
 							if i == 0 {
@@ -157,7 +155,7 @@ func (s *Store) workspaceDirectoriesView(c *ui.Context, k Ink, w, h float32) {
 								Disabled(f.busy || len(dirs) <= 1 || used).OnClick(func() {
 								s.directoryAction(f, func(ctx context.Context) error { return f.backend.RemoveWorkspaceDir(ctx, f.id, dir) }, nil)
 							}).
-								Children(func() { ui.Text(c, "×").Font(k.mono()).FontSize(14).TextColor(k.Muted) })
+								Children(func() { ui.Text(c, "×").Font(Mono).FontSize(14).TextColor(k.Muted) })
 						})
 					}
 					if s.PickWorkspaceFolder != nil {
@@ -211,7 +209,7 @@ func (s *Store) workspaceDirectoriesView(c *ui.Context, k Ink, w, h float32) {
 				ui.Text(c, f.problem).Font(Sans).FontSize(12).TextColor(k.Wait).Wrap().Width(width - 28)
 			}
 			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, fmt.Sprintf("%s · %s", plural(len(dirs), "directory"), plural(len(terminals), "agent"))).Font(k.mono()).FontSize(10).TextColor(k.Muted).Grow(1)
+				ui.Text(c, fmt.Sprintf("%s · %s", plural(len(dirs), "directory"), plural(len(terminals), "agent"))).Font(Mono).FontSize(10).TextColor(k.Muted).Grow(1)
 				workspaceSheetButton(c, k, "Done", true, f.busy, closePanel)
 			})
 		})

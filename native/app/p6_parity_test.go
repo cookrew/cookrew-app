@@ -115,11 +115,6 @@ func TestP6Parity(t *testing.T) {
 		s, settle := p6Store(t, StopAgents)
 		p6DrawAs(t, s, settle, "phone-crew", "phone-crew-scene", 390, 844, image.Rect(0, 55, 390, 780), 4.5, 0.06)
 	})
-	// The artifacts on a phone (phoneThumbs): under the header, over the bar.
-	t.Run("phone-items-scene", func(t *testing.T) {
-		s, settle := p6Store(t, StopArtifacts)
-		p6DrawAs(t, s, settle, "phone-items", "phone-items-scene", 390, 844, image.Rect(0, 55, 390, 780), 4.5, 0.06)
-	})
 	// The workspaces stop on a phone: its title 1:1 over the grid, the per-row pill without
 	// the tile type (a desk's pick), and the door above the bar.
 	t.Run("phone-ws-head", func(t *testing.T) {

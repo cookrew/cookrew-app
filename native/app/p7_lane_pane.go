@@ -77,10 +77,10 @@ func p7LandWords(a source.LandResult) string {
 
 // p7Lines is how many lines text takes at size in w (the box pinned to them,
 // as MyGo's floor of 1.32 would otherwise grow a 12.75 or 14 line).
-func p7Lines(c *ui.Context, k Ink, text string, size, w float32) float32 {
+func p7Lines(c *ui.Context, text string, size, w float32) float32 {
 	n := float32(0)
 	for _, para := range strings.Split(text, "\n") {
-		tw, _ := c.MeasureText(0, ui.Span{Text: para, Font: k.mono(), Size: size})
+		tw, _ := c.MeasureText(0, ui.Span{Text: para, Font: Mono, Size: size})
 		n += max(1, float32(math.Ceil(float64(tw/w))))
 	}
 	return n
@@ -88,7 +88,7 @@ func p7Lines(c *ui.Context, k Ink, text string, size, w float32) float32 {
 
 // p7MenuHint is .cr-cardmenu-hint: 8.5px on 12.75, 10 in, ink-soft.
 func p7MenuHint(c *ui.Context, k Ink, text string) {
-	ui.Text(c, text).Font(k.mono()).FontSize(8.5).LineHeight(1.5).TextColor(k.InkSoft).Wrap().Width(p7LaneW).Padding(9, 10, 11, 10) // the mono 1px low: lifted, its box kept
+	ui.Text(c, text).Font(Mono).FontSize(8.5).LineHeight(1.5).TextColor(k.InkSoft).Wrap().Width(p7LaneW).Padding(9, 10, 11, 10) // the mono 1px low: lifted, its box kept
 }
 
 // p7LaneFact is .cr-lane-fact: 10px on its 1px edge (the CSS's 1.5 at ×1), radius 3.
@@ -101,7 +101,7 @@ func p7LaneFact(c *ui.Context, k Ink, text, tone string) {
 		fg, edge = ui.RGB(0x8a, 0x2a, 0x1a), ui.RGB(0xb0, 0x4a, 0x36)
 	}
 	ui.Box(c).Height(17).Padding(0, 7).Radius(k.R(3)).InsetShadow(0, 0, 0, 1, edge).Justify(ui.Center).Shrink(0).Children(func() {
-		ui.Text(c, text).Font(k.mono()).FontSize(10).TextColor(fg).NoWrap().Padding(0, 0, 2, 0) // the mono 1px low here
+		ui.Text(c, text).Font(Mono).FontSize(10).TextColor(fg).NoWrap().Padding(0, 0, 2, 0) // the mono 1px low here
 	})
 }
 
@@ -190,7 +190,7 @@ func (s *Store) p7LanePane(c *ui.Context, k Ink, m *cardMenu, n *Card) {
 			}
 			p7MenuHint(c, k, "In the shared tree"+on+". A lane is a worktree of its own, on its own branch; this agent moves there and its work lands back by a press here, never by a prompt.")
 			// .tf-input: 28 high on the rule, 5/8 in (the 1px edge inside), 12px.
-			in := imeTextInputBase(c.Key("menu-lane-in"), &m.draft).Placeholder("lane name").Font(k.mono()).FontSize(12).TextColor(k.Ink).
+			in := imeTextInputBase(c.Key("menu-lane-in"), &m.draft).Placeholder("lane name").Font(Mono).FontSize(12).TextColor(k.Ink).
 				PlaceholderColor(k.Muted).CaretColor(k.Ink).Width(p7LaneW).Height(28).Padding(0, 9).Background(k.Card).
 				InsetShadow(0, 0, 0, 1, k.Rule).Label("Lane name").AutoFocus()
 			name := strings.TrimSpace(m.draft)
@@ -215,8 +215,8 @@ func (s *Store) p7LanePane(c *ui.Context, k Ink, m *cardMenu, n *Card) {
 				if branch == "" {
 					branch = "detached"
 				}
-				ui.Text(c, branch).Font(k.mono()).FontSize(11).FontWeight(700).TextColor(k.Ink).NoWrap().Height(17).Padding(1, 0, 0, 0)
-				ui.Text(c, "→ "+mine.Base).Font(k.mono()).FontSize(11).TextColor(k.Muted).NoWrap().Height(17).Padding(1, 0, 0, 0)
+				ui.Text(c, branch).Font(Mono).FontSize(11).FontWeight(700).TextColor(k.Ink).NoWrap().Height(17).Padding(1, 0, 0, 0)
+				ui.Text(c, "→ "+mine.Base).Font(Mono).FontSize(11).TextColor(k.Muted).NoWrap().Height(17).Padding(1, 0, 0, 0)
 				tone := ""
 				if mine.Ahead > 0 {
 					tone = "warn"
@@ -262,7 +262,7 @@ func (s *Store) p7LanePane(c *ui.Context, k Ink, m *cardMenu, n *Card) {
 						k.CrGlyph(c, "check", k.Ink, 10)
 					}
 				})
-				ui.Text(c, "AUTO-LAND after each turn").Font(k.mono()).FontSize(11).LetterSpacing(k.track(.66)).TextColor(k.InkSoft).NoWrap()
+				ui.Text(c, "AUTO-LAND after each turn").Font(Mono).FontSize(11).LetterSpacing(.66).TextColor(k.InkSoft).NoWrap()
 			})
 		}
 		answer := m.p7Answer
@@ -276,9 +276,9 @@ func (s *Store) p7LanePane(c *ui.Context, k Ink, m *cardMenu, n *Card) {
 				edge = ui.RGB(0x6b, 0xbe, 0x58)
 			}
 			words := p7LandWords(*answer)
-			lines := p7Lines(c, k, words, 11, p7LaneW-18)
+			lines := p7Lines(c, words, 11, p7LaneW-18)
 			ui.Box(c).Width(p7LaneW).Height(14*lines+14).Padding(6, 9).Radius(k.R(3)).Background(k.Paper).InsetShadow(0, 0, 0, 1, edge).Label("status").Children(func() {
-				ui.Text(c, words).Font(k.mono()).FontSize(11).TextColor(k.Ink).Wrap().Width(p7LaneW - 18).Height(14 * lines)
+				ui.Text(c, words).Font(Mono).FontSize(11).TextColor(k.Ink).Wrap().Width(p7LaneW - 18).Height(14 * lines)
 			})
 		} else {
 			steadyGap(c)
@@ -288,5 +288,5 @@ func (s *Store) p7LanePane(c *ui.Context, k Ink, m *cardMenu, n *Card) {
 
 // p7MenuHintAt is a hint straight in the menu (no pane round it), w wide.
 func p7MenuHintAt(c *ui.Context, k Ink, text string, w float32) {
-	ui.Text(c, text).Font(k.mono()).FontSize(8.5).LineHeight(1.5).TextColor(k.InkSoft).Wrap().Width(w).Padding(9, 10, 11, 10)
+	ui.Text(c, text).Font(Mono).FontSize(8.5).LineHeight(1.5).TextColor(k.InkSoft).Wrap().Width(w).Padding(9, 10, 11, 10)
 }

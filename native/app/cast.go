@@ -500,7 +500,7 @@ func (v *castView) pageView(c *ui.Context, k Ink, label string, w, h float32) {
 				ui.Box(c).Size(28, 28).Opacity(0.7).Children(func() {
 					At(k.CrGlyph(c, "browser", k.Muted, 14), 0, 5)
 				})
-				ui.Text(c, k.caps(p6StatusText[state])).Font(k.mono()).FontSize(10).LetterSpacing(k.track(1)).TextColor(k.InkSoft).NoWrap()
+				ui.Text(c, Caps(p6StatusText[state])).Font(Mono).FontSize(10).LetterSpacing(1).TextColor(k.InkSoft).NoWrap()
 			})
 		}
 		// The live dot keeps the corner to itself (.browser-frame-live).

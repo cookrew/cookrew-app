@@ -100,7 +100,7 @@ func (s *Store) remoteRowsView(c *ui.Context, k Ink, w float32) {
 	a := r.access
 	name := a.State.Build.SettingsName
 	ui.Row(c).Width(w).Gap(8).Margin(22, 0, 6, 0).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, "Use this computer from your phone?").Font(k.mono()).FontSize(13).FontWeight(600).LineHeight(1.4).TextColor(k.Ink)
+		ui.Text(c, "Use this computer from your phone?").Font(Mono).FontSize(13).FontWeight(600).LineHeight(1.4).TextColor(k.Ink)
 		ui.Text(c, "Optional").Font(Sans).FontSize(10.5).TextColor(k.Muted)
 	})
 	ui.Text(c, "See this screen from your own phone, from any network. Turn on remote control if you also want paired devices and agents to click and type here.").

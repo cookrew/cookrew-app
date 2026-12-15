@@ -93,8 +93,8 @@ func (s *Store) fileView(c *ui.Context, k Ink, card *Card, w, h float32) {
 		ui.Box(c).Size(w, h).Radius(k.R(10)).Background(k.Paper2).Clip().Label("Opening " + f.Name).Children(func() {
 			ui.Column(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Gap(6).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 				ui.Box(c).Size(36, 36).Children(func() { At(k.CrGlyph(c, "attach", k.Muted, 22), 7, 7) })
-				ui.Text(c, f.Name).Font(k.mono()).FontSize(12).FontWeight(600).TextColor(k.Ink).SingleLine().MaxWidth(w - 24)
-				ui.Text(c, k.caps("opening · "+fileSizeWords(f.Size))).Font(k.mono()).FontSize(10).LetterSpacing(k.track(1)).TextColor(k.InkSoft).NoWrap()
+				ui.Text(c, f.Name).Font(Mono).FontSize(12).FontWeight(600).TextColor(k.Ink).SingleLine().MaxWidth(w - 24)
+				ui.Text(c, Caps("opening · "+fileSizeWords(f.Size))).Font(Mono).FontSize(10).LetterSpacing(1).TextColor(k.InkSoft).NoWrap()
 			})
 		})
 	}

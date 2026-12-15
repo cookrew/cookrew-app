@@ -285,8 +285,6 @@ type Store struct {
 	closing   string
 	closeBusy bool
 	closeErr  string
-	// thumbScroll is how far a tall artifacts grid is scrolled.
-	thumbScroll ui.ScrollState
 	// deep is the full view's deep parts (M08): translation, pictures, artifacts, watches.
 	deep fullDeep
 	// cards is the agent cards' controls: dials, route, menu, renames, pages, vault (cards.go).
@@ -780,6 +778,15 @@ func (s *Store) goStop(stop Stop) {
 	s.m15Aim()
 }
 
+// showShelf is the bar's ARTIFACTS group: the artifacts page is gone (owner 12-15), so
+// its door is the Shelf — the Agents page's lower panel, and a phone's own station.
+func (s *Store) showShelf() {
+	s.goStop(StopAgents)
+	if s.agentsChatEnabled() {
+		s.chatSheet = "shelf"
+	}
+}
+
 // zoomOut is the dock's ‹: one stop out (agents/artifacts → workspaces → devices).
 func (s *Store) zoomOut() {
 	if agentsDockOn {
@@ -809,7 +816,7 @@ func (s *Store) openCrew(id string) {
 func (s *Store) openArtifacts(id string) {
 	s.open = id
 	s.switchFront(id)
-	s.goStop(StopArtifacts)
+	s.showShelf() // no artifacts page: the workspace's Shelf stands for it (owner 12-15)
 }
 
 // focusAgent opens an agent's card where its face is, or closes it (a second press).

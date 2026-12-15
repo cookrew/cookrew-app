@@ -93,7 +93,7 @@ func (s *Store) p7RosterPanel(c *ui.Context, k Ink, b *boardPanel, w, maxH float
 			if searching {
 				count = p7FoundWords(counts)
 			}
-			ui.Text(c, count).Font(k.mono()).FontSize(11).TextColor(k.Muted).TextAlign(ui.End).Grow(1).Basis(0).SingleLine().Margin(0, 4, 0, 0)
+			ui.Text(c, count).Font(Mono).FontSize(11).TextColor(k.Muted).TextAlign(ui.End).Grow(1).Basis(0).SingleLine().Margin(0, 4, 0, 0)
 			// A team is picked from what a search found.
 			if searching || b.pick.editing {
 				s.boardSelectButton(c, k, b)
@@ -137,19 +137,19 @@ func (s *Store) p7RosterPanel(c *ui.Context, k Ink, b *boardPanel, w, maxH float
 		listMax := max(80, maxH-chrome-edit-toast)
 		switch {
 		case !searching:
-			ui.Text(c, boardSearchHint).Font(k.mono()).FontSize(11).TextColor(k.Muted).Padding(8, 10).Wrap().Width(inner)
+			ui.Text(c, boardSearchHint).Font(Mono).FontSize(11).TextColor(k.Muted).Padding(8, 10).Wrap().Width(inner)
 		default:
 			ui.Scroll(c).Width(inner).MaxHeight(listMax).TrackScroll(&b.scroll).Key("board-results").InsetShadow(0, 1, 0, 0, k.Hair2).Children(func() {
 				ui.Column(c).Width(inner).Padding(1, 0, 0, 0).Children(func() {
 					if searching && len(filtered)+len(items) == 0 && actionCount == 0 && !b.loading && !b.searching {
 						ui.Text(c, "Nothing matches “"+strings.TrimSpace(b.query)+"” — in any agent's name, current task or checkpoint history, or in this workspace's browsers and notes.").
-							Font(k.mono()).FontSize(11).TextColor(k.Muted).Padding(8, 10).Wrap().Width(inner)
+							Font(Mono).FontSize(11).TextColor(k.Muted).Padding(8, 10).Wrap().Width(inner)
 					}
 					for _, e := range entries {
 						s.p7BoardEntry(c, k, b, e, inner)
 					}
 					if b.loading || b.searching {
-						ui.Text(c, "Searching the board…").Font(k.mono()).FontSize(11).TextColor(k.Muted).Padding(8, 10)
+						ui.Text(c, "Searching the board…").Font(Mono).FontSize(11).TextColor(k.Muted).Padding(8, 10)
 					}
 				})
 			})
@@ -159,7 +159,7 @@ func (s *Store) p7RosterPanel(c *ui.Context, k Ink, b *boardPanel, w, maxH float
 			s.p7TeamSaveBar(c, k, b, inner)
 		}
 		if b.message != "" {
-			ui.Text(c, b.message).Font(k.mono()).FontSize(11.5).TextColor(k.Ink).Padding(9.5, 11.5).Margin(0, 10, 0, 10).Width(inner-20).Wrap().
+			ui.Text(c, b.message).Font(Mono).FontSize(11.5).TextColor(k.Ink).Padding(9.5, 11.5).Margin(0, 10, 0, 10).Width(inner-20).Wrap().
 				Background(k.Paper2).Radius(k.R(4)).InsetShadow(0, 0, 0, 1.5, k.SealText)
 		}
 	})
@@ -192,11 +192,11 @@ func (s *Store) p7BoardEntry(c *ui.Context, k Ink, b *boardPanel, e p7Entry, w f
 		ui.Row(c).Width(w).Height(28).Padding(6, 10, 4, 10).Gap(8).AlignItems(ui.End).Background(k.Card).BorderWidth(0, 0, 1, 0).BorderColor(k.Hair2).Children(func() {
 			word := p7KindMany[e.of]
 			ui.Text(c, strings.ToUpper(word[:1])+word[1:]).Font(k.face()).FontSize(13).FontWeight(600).LetterSpacing(.13).TextColor(k.Ink).NoWrap()
-			ui.Text(c, fmt.Sprint(e.count)).Font(k.mono()).FontSize(11).TextColor(k.Muted).NoWrap()
+			ui.Text(c, fmt.Sprint(e.count)).Font(Mono).FontSize(11).TextColor(k.Muted).NoWrap()
 		})
 	case "more":
 		label := fmt.Sprintf("All %d %s →", e.count, p7KindMany[e.of])
-		ui.Text(c, label).Font(k.mono()).FontSize(11).TextColor(k.SealText).Padding(6, 10).Width(w).BorderWidth(0, 0, 1, 0).BorderColor(k.Hair).
+		ui.Text(c, label).Font(Mono).FontSize(11).TextColor(k.SealText).Padding(6, 10).Width(w).BorderWidth(0, 0, 1, 0).BorderColor(k.Hair).
 			Label(label).OnClick(func() { b.p7.kind = e.of; b.scroll.Y = 0 })
 	}
 }
@@ -259,8 +259,8 @@ func (s *Store) p7KindChip(c *ui.Context, k Ink, b *boardPanel, label string, n 
 	}
 	ui.Row(c).Height(22).Padding(0, 9).Gap(6).Radius(k.R(11)).Background(bg).InsetShadow(0, 0, 0, 1, edge).AlignItems(ui.Center).
 		Label(label).OnClick(func() { b.p7.kind = kd; b.scroll.Y = 0 }).Children(func() {
-		ui.Text(c, k.caps(label)).Font(k.mono()).FontSize(11).LetterSpacing(k.track(.44)).TextColor(fg).NoWrap()
-		ui.Text(c, fmt.Sprint(n)).Font(k.mono()).FontSize(11).TextColor(num).NoWrap()
+		ui.Text(c, Caps(label)).Font(Mono).FontSize(11).LetterSpacing(.44).TextColor(fg).NoWrap()
+		ui.Text(c, fmt.Sprint(n)).Font(Mono).FontSize(11).TextColor(num).NoWrap()
 	})
 }
 
@@ -271,7 +271,7 @@ func (s *Store) p7TeamSaveBar(c *ui.Context, k Ink, b *boardPanel, w float32) {
 	cancel := func() { b.p7.save = nil }
 	ui.Row(c).Width(w).Padding(6, 10).Gap(6).Wrap().AlignItems(ui.Center).Key("board-team-save").Children(func() {
 		in := imeTextInputBase(c.Key("board-team-name"), &t.name).AutoFocus().Label("Team name").Placeholder(tsw(file, "Team name")).
-			PlaceholderColor(k.Muted).CaretColor(k.Ink).Font(k.mono()).FontSize(12).TextColor(k.Ink).Height(30).Padding(0, 9).
+			PlaceholderColor(k.Muted).CaretColor(k.Ink).Font(Mono).FontSize(12).TextColor(k.Ink).Height(30).Padding(0, 9).
 			Background(k.Paper).Radius(k.R(3)).InsetShadow(0, 0, 0, 1, k.SealText).Grow(1).Basis(160).MinWidth(0)
 		if in.Submitted() {
 			s.p7SaveTeam(b, t)
@@ -279,7 +279,7 @@ func (s *Store) p7TeamSaveBar(c *ui.Context, k Ink, b *boardPanel, w float32) {
 		p7Button(c, k, tsw(file, "CANCEL"), false, false, cancel)
 		p7Button(c, k, tsw(file, "SAVE TEAM"), true, t.saving || jsTrim(t.name) == "", func() { s.p7SaveTeam(b, t) }).Key("board-team-save-go")
 		if t.refused != "" {
-			ui.Text(c, t.refused).Font(k.mono()).FontSize(11).TextColor(k.Wait).Width(w - 20).Wrap()
+			ui.Text(c, t.refused).Font(Mono).FontSize(11).TextColor(k.Wait).Width(w - 20).Wrap()
 		}
 	})
 }
@@ -340,9 +340,9 @@ func (s *Store) p7BrowserRow(c *ui.Context, k Ink, b *boardPanel, card Card, wor
 		ui.Column(c).Width(body).Gap(3).Key("browser-row-" + card.ID).Children(func() {
 			ui.Row(c).FillWidth().Height(18).Gap(6).AlignItems(ui.Center).Children(func() {
 				if query != "" {
-					marked(c, k, markParts(card.Name, terms), k.mono(), 12.5, k.Ink).FontWeight(600).SingleLine().Shrink(1).MinWidth(0)
+					marked(c, k, markParts(card.Name, terms), Mono, 12.5, k.Ink).FontWeight(600).SingleLine().Shrink(1).MinWidth(0)
 				} else {
-					ui.Text(c, card.Name).Font(k.mono()).FontSize(12.5).FontWeight(600).TextColor(k.Ink).SingleLine().Shrink(1).MinWidth(0).Margin(1, 0, 0, 0)
+					ui.Text(c, card.Name).Font(Mono).FontSize(12.5).FontWeight(600).TextColor(k.Ink).SingleLine().Shrink(1).MinWidth(0).Margin(1, 0, 0, 0)
 				}
 				p7Chip(c, k, "BROWSER", false)
 				if tabs > 1 {
@@ -359,9 +359,9 @@ func (s *Store) p7BrowserRow(c *ui.Context, k Ink, b *boardPanel, card Card, wor
 					})
 				}
 				if query == "" {
-					spans := []ui.Span{{Text: tab.URL, Font: k.mono(), Size: 11, Color: k.InkSoft}}
+					spans := []ui.Span{{Text: tab.URL, Font: Mono, Size: 11, Color: k.InkSoft}}
 					if tab.Title != "" {
-						spans = []ui.Span{{Text: tab.Title, Font: k.mono(), Size: 11, Color: k.InkSoft}, {Text: " — " + tab.URL, Font: k.mono(), Size: 11, Color: k.Muted}}
+						spans = []ui.Span{{Text: tab.Title, Font: Mono, Size: 11, Color: k.InkSoft}, {Text: " — " + tab.URL, Font: Mono, Size: 11, Color: k.Muted}}
 					}
 					ui.RichText(c, spans...).SingleLine().Grow(1).MinWidth(0)
 					return
@@ -381,7 +381,7 @@ func (s *Store) p7BrowserRow(c *ui.Context, k Ink, b *boardPanel, card Card, wor
 							if len(l.title) > 0 {
 								marked(c, k, l.title, k.face(), 13, k.Ink).SingleLine().Width(sw - 10)
 							}
-							marked(c, k, l.url, k.mono(), 11, k.InkSoft).MaxLines(2).Width(sw - 10)
+							marked(c, k, l.url, Mono, 11, k.InkSoft).MaxLines(2).Width(sw - 10)
 						})
 					}
 					if hidden > 0 {
@@ -389,7 +389,7 @@ func (s *Store) p7BrowserRow(c *ui.Context, k Ink, b *boardPanel, card Card, wor
 						if hidden == 1 {
 							site = "site"
 						}
-						ui.Text(c, fmt.Sprintf("+ %d more %s", hidden, site)).Font(k.mono()).FontSize(10.5).TextColor(k.Muted).Margin(0, 0, 0, 10)
+						ui.Text(c, fmt.Sprintf("+ %d more %s", hidden, site)).Font(Mono).FontSize(10.5).TextColor(k.Muted).Margin(0, 0, 0, 10)
 					}
 				})
 			})

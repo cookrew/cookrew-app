@@ -63,8 +63,9 @@ func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
 	s.m17ArtifactsStart()
 	if dockMergedOn {
 		// One slot (dock_merged.go): the box takes all of it, else the capsule does.
-		// An agent in full in the Active column has its own box there (full_active.go).
-		if s.promptShown() && s.full == "" {
+		// An agent in full in the Active column opens the box for it, and the box speaks to it (full_active.go).
+		s.fullBoxSync()
+		if s.promptShown() {
 			s.railPip.haveBar, s.p6.pending = false, ""
 			s.globalPrompt(c, k, float64(stageW), float64(stageH), float64(stageH)-dockH-dockBottom).
 				Transition(dockMotion(c, 6))
@@ -99,11 +100,11 @@ func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
 			barBG, barInk = k.stripBG(), k.Gold
 		}
 		bar := ui.Row(c.Key("stage-dock-narrow")).Absolute().Bottom(barBottom).Left(8).Right(8).Height(dockNarrowH).Padding(0, 6, 0, 5).Gap(6).AlignItems(ui.Center).
-			Background(barBG).Radius(k.dockRadius()).InsetShadow(0, 0, 0, 1, barInk).Transition(navMotion)
+			Background(barBG).Radius(k.R(22)).InsetShadow(0, 0, 0, 1, barInk).Transition(navMotion)
 		if k.darkStrip() {
 			bar = k.Panel(bar, "dock")
 		}
-		if !k.darkStrip() || k.isBloom() {
+		if !k.darkStrip() {
 			bar = bar.Shadow(0, 8, 24, 0, k.shadow(k.Shadow))
 		}
 		bar.Children(func() {

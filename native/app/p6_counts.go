@@ -55,8 +55,8 @@ func p6TotLayout(gx, gy, S, nameW float64, n FleetCounts) p6TotGeom {
 
 // p6NameButtonW is .zv-workspace-name's width in CSS px: its capitals at 11px
 // mono tracked 0.14em (Chrome counts the last letter's tracking too), and 4.
-func p6NameButtonW(c *ui.Context, k Ink, name string) float64 {
-	w, _ := c.MeasureText(0, ui.Span{Text: k.caps(name), Font: k.mono(), Size: 11})
+func p6NameButtonW(c *ui.Context, name string) float64 {
+	w, _ := c.MeasureText(0, ui.Span{Text: Caps(name), Font: Mono, Size: 11})
 	return float64(w) + float64(len([]rune(name)))*11*0.14 + 4
 }
 
@@ -115,7 +115,7 @@ func (s *Store) p6HeadTail(c *ui.Context, k Ink, ws *FleetWorkspace, gx, gy floa
 	if plain {
 		ruleInk = k.Hair2
 	}
-	g := p6TotLayout(gx, gy, S, p6NameButtonW(c, k, ws.Name), ws.Counts)
+	g := p6TotLayout(gx, gy, S, p6NameButtonW(c, ws.Name), ws.Counts)
 	last := g.x + S*(1+10)
 	if n := len(g.glyphs); n > 0 {
 		last = g.glyphs[n-1].x + S*20

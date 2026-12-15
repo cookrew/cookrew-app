@@ -47,11 +47,11 @@ func (s *Store) teamForkSheet(c *ui.Context, k Ink, w, h float32) {
 				if n := f.incompleteAssembly(); n != nil {
 					sheetLine(c, k, tsw(forkTSX, "Pick at least one turn for “")+n.Name+tsw(forkTSX, "” or switch it off ASSEMBLE."), inner, k.Wait)
 				}
-				ui.Text(c, map[bool]string{false: "▸ ", true: "▾ "}[f.preview]+tsw(forkTSX, "fork spec preview")).Font(k.mono()).FontSize(8).LetterSpacing(k.track(.64)).
+				ui.Text(c, map[bool]string{false: "▸ ", true: "▾ "}[f.preview]+tsw(forkTSX, "fork spec preview")).Font(Mono).FontSize(8).LetterSpacing(.64).
 					TextColor(k.Muted).Label("fork spec preview").OnClick(func() { f.preview = !f.preview })
 				if f.preview {
 					spec, _ := json.MarshalIndent(f.spec(), "", "  ")
-					ui.Text(c, string(spec)).Font(k.mono()).FontSize(10).TextColor(k.InkSoft).Wrap().Width(inner).Padding(8).Background(k.Paper).Radius(k.R(3))
+					ui.Text(c, string(spec)).Font(Mono).FontSize(10).TextColor(k.InkSoft).Wrap().Width(inner).Padding(8).Background(k.Paper).Radius(k.R(3))
 				}
 			})
 		})
@@ -120,7 +120,7 @@ func (s *Store) forkNodeRow(c *ui.Context, k Ink, f *teamFork, n *Card, inner fl
 				alpha = .4
 			}
 			k.CrGlyph(c, icon, k.InkSoft.Alpha(alpha), 14)
-			ui.Text(c, n.Name).Font(k.mono()).FontSize(12).TextColor(k.Ink).Opacity(alpha).Grow(1).SingleLine()
+			ui.Text(c, n.Name).Font(Mono).FontSize(12).TextColor(k.Ink).Opacity(alpha).Grow(1).SingleLine()
 			if terminal {
 				open := f.expanded[id]
 				ui.Row(c).Height(20).Padding(0, 6).Gap(4).AlignItems(ui.Center).Radius(k.R(4)).Border(1, k.Rule).
@@ -129,7 +129,7 @@ func (s *Store) forkNodeRow(c *ui.Context, k Ink, f *teamFork, n *Card, inner fl
 					if choice.Mode == "role" && role != "" {
 						RoleAvatar(c, k, role, 14)
 					}
-					ui.Text(c, k.caps(modeChipLabel(choice, role))).Font(k.mono()).FontSize(8.5).LetterSpacing(k.track(.51)).TextColor(k.Ink).SingleLine()
+					ui.Text(c, Caps(modeChipLabel(choice, role))).Font(Mono).FontSize(8.5).LetterSpacing(.51).TextColor(k.Ink).SingleLine()
 					k.CrGlyph(c, map[bool]string{true: "caret-down", false: "caret-right"}[open], k.Ink, 10)
 				})
 				if len(f.forkDirs) > 1 {
@@ -175,7 +175,7 @@ func (s *Store) turnChooser(c *ui.Context, k Ink, f *teamFork, id, role string, 
 					ui.Row(c).Height(18).Padding(0, 7).Gap(4).Radius(k.R(4)).Background(k.Paper2).InsetShadow(0, 0, 0, 1, k.Rule).AlignItems(ui.Center).
 						Label(label).OnClick(pick).Children(func() {
 						RoleAvatar(c, k, role, 12)
-						ui.Text(c, k.caps(label)).Font(k.mono()).FontSize(8.5).LetterSpacing(k.track(.51)).TextColor(k.Ink).NoWrap()
+						ui.Text(c, Caps(label)).Font(Mono).FontSize(8.5).LetterSpacing(.51).TextColor(k.Ink).NoWrap()
 					})
 					continue
 				}
@@ -229,7 +229,7 @@ func (s *Store) turnRow(c *ui.Context, k Ink, f *teamFork, id string, choice ter
 				ui.Box(c).Size(10, 10).InsetShadow(0, 0, 0, 1, k.Hair2)
 			}
 		})
-		ui.Text(c, fmt.Sprintf("T%d", index)).Font(k.mono()).FontSize(8.5).TextColor(k.SealText).NoWrap()
-		ui.Text(c, conclusion(r)).Font(k.mono()).FontSize(11).TextColor(k.Ink).SingleLine().Width(inner - 16 - 14 - 8 - 10.2 - 8)
+		ui.Text(c, fmt.Sprintf("T%d", index)).Font(Mono).FontSize(8.5).TextColor(k.SealText).NoWrap()
+		ui.Text(c, conclusion(r)).Font(Mono).FontSize(11).TextColor(k.Ink).SingleLine().Width(inner - 16 - 14 - 8 - 10.2 - 8)
 	})
 }

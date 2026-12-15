@@ -18,6 +18,8 @@ import (
 const newDraftKey = "+new"
 
 type promptBox struct {
+	// fullOpened is the agent in full the dock's box last opened for (full_active.go · fullBoxSync).
+	fullOpened string
 	// narrow is a phone's width (global-prompt.css · max-width 700): the pill one row, the tray floating.
 	narrow bool
 	// termKeys is the tray keys' one gesture (p8_term_keys.go).

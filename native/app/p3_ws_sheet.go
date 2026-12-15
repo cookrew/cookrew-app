@@ -21,7 +21,7 @@ func p3WsFrame(c *ui.Context, k Ink, w, h, width float32, label string, closeIt 
 
 // p3WsHead is .cr-ws-new-head: pixel 8 capitals, spaced, in muted.
 func p3WsHead(c *ui.Context, k Ink, text string, inner float32) {
-	ui.Text(c, text).Font(k.mono()).FontSize(8).LetterSpacing(k.track(.96)).LineHeight(1.25).TextColor(k.Muted).Padding(0, 2, 4, 2).Wrap().Width(inner)
+	ui.Text(c, text).Font(Mono).FontSize(8).LetterSpacing(.96).LineHeight(1.25).TextColor(k.Muted).Padding(0, 2, 4, 2).Wrap().Width(inner)
 }
 
 // p3WsSay is .cr-ws-say: 12 / 1.4 body in ink; quiet is ink-soft at 0.7,
@@ -41,7 +41,7 @@ func p3WsSay(c *ui.Context, k Ink, text, tone string, inner float32) {
 func p3WsInput(c *ui.Context, k Ink, key, label string, value *string) ui.Element {
 	// The placeholder is unstyled in the CSS: Chromium's own grey.
 	return imeTextInputBase(c.Key(key), value).Label(label).Placeholder(label).PlaceholderColor(ui.RGB(117, 117, 117)).
-		Height(30).Padding(0, 8).Font(k.mono()).FontSize(12).TextColor(k.Ink).Background(k.Paper).Border(1, k.Hair2).Radius(k.R(3)).FillWidth()
+		Height(30).Padding(0, 8).Font(Mono).FontSize(12).TextColor(k.Ink).Background(k.Paper).Border(1, k.Hair2).Radius(k.R(3)).FillWidth()
 }
 
 // p3WsCreate is .cr-ws-create: the amber act, pixel 9 capitals in ink, a rule, rounded 3, 26 tall; 0.4 when it cannot.
@@ -52,7 +52,7 @@ func p3WsCreate(c *ui.Context, k Ink, label string, disabled bool, click func())
 		b.Opacity(.4)
 	}
 	return b.Children(func() {
-		ui.Text(c, k.caps(label)).Font(k.mono()).FontSize(9).LetterSpacing(k.track(.72)).TextColor(k.Ink).NoWrap()
+		ui.Text(c, Caps(label)).Font(Mono).FontSize(9).LetterSpacing(.72).TextColor(k.Ink).NoWrap()
 	})
 }
 
@@ -61,6 +61,6 @@ func p3WsButton(c *ui.Context, k Ink, label string, disabled bool, click func())
 	b := ui.Box(c).Height(26).Padding(0, 10).AlignItems(ui.Center).Justify(ui.Center).Border(1, k.Hair2).Radius(k.R(3)).
 		Label(label).Disabled(disabled).OnClick(click)
 	return b.Children(func() {
-		ui.Text(c, k.caps(label)).Font(k.mono()).FontSize(9).LetterSpacing(k.track(.72)).TextColor(k.Muted).NoWrap()
+		ui.Text(c, Caps(label)).Font(Mono).FontSize(9).LetterSpacing(.72).TextColor(k.Muted).NoWrap()
 	})
 }

@@ -84,7 +84,7 @@ func (s *Store) p7CompanionAvatar(c *ui.Context, k Ink, right float32) {
 			word, col = "?", k.Muted
 		}
 		ui.Box(c).Size(24, 24).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			ui.Text(c, word).Font(k.mono()).FontSize(8.5).LetterSpacing(k.track(.34)).TextColor(col).NoWrap().Padding(0, 0, 2, 0) // the mono 1px low here
+			ui.Text(c, word).Font(Mono).FontSize(8.5).LetterSpacing(.34).TextColor(col).NoWrap().Padding(0, 0, 2, 0) // the mono 1px low here
 		})
 	})
 }

@@ -34,7 +34,6 @@ func TestParityStops(t *testing.T) {
 		{"devices", StopDevices, 4.0, 0.034, ""},
 		{"workspaces", StopWorkspaces, 2.5, 0.022, ""},
 		{"agents", StopAgents, 4.0, 0.015, ""},
-		{"artifacts", StopArtifacts, 3.9, 0.02, ""},
 		{"card", StopAgents, 4.2, 0.02, "rr-reviewer"},
 		{"confirm", StopAgents, 3.2, 0.02, "rr-reviewer"},
 	}

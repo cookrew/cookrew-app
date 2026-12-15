@@ -681,7 +681,7 @@ func (s *Store) chatFace(c *ui.Context, k Ink, a FleetAgent, status string, d fl
 }
 
 func chatCaption(c *ui.Context, k Ink, text string, color ui.Color) ui.Element {
-	return ui.Text(c, text).Font(k.mono()).FontSize(10).LetterSpacing(k.track(0.8)).TextColor(color).SingleLine()
+	return ui.Text(c, text).Font(Mono).FontSize(10).LetterSpacing(0.8).TextColor(color).SingleLine()
 }
 
 func chatButton(c *ui.Context, k Ink, text string, press func()) ui.Element {
@@ -889,7 +889,7 @@ func (s *Store) chatPhoneTabs(c *ui.Context, k Ink, lanes chatStations, arts sta
 			}
 			s.chatSheet = id
 		}).Children(func() {
-			ui.Text(c, k.caps(label)).Font(k.mono()).FontSize(10).FontWeight(600).LetterSpacing(k.track(.8)).TextColor(fg).NoWrap()
+			ui.Text(c, Caps(label)).Font(Mono).FontSize(10).FontWeight(600).LetterSpacing(.8).TextColor(fg).NoWrap()
 		})
 	}
 	ui.Row(c).Width(width).Padding(4, 8).Gap(4).Children(func() {

@@ -240,7 +240,7 @@ func (s *Store) p6OpenItems(wsID, itemID string, full bool) {
 		return
 	}
 	s.switchFrontThen(wsID, func(ok bool) {
-		if ok && s.stop == StopArtifacts && s.open == wsID {
+		if ok && s.stop == StopAgents && s.open == wsID {
 			s.openItem(itemID)
 		}
 	})

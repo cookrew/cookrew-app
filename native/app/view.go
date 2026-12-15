@@ -212,14 +212,14 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 			if s.Err != "" {
 				msg = s.Err
 			}
-			ui.Text(c, msg).Font(k.mono()).FontSize(12).Italic().TextColor(k.Muted).Attach(ui.AnchorCenter, ui.AnchorCenter)
+			ui.Text(c, msg).Font(Mono).FontSize(12).Italic().TextColor(k.Muted).Attach(ui.AnchorCenter, ui.AnchorCenter)
 		case s.item != "":
 			s.stageItem(c, k, w, h)
 			if s.item != "" {
 				s.promptCorner(c, k, w, h)
 				return
 			}
-			s.stopArtifacts(c, k, w, h)
+			s.stopAgents(c, k, w, h)
 		case s.full != "" && !inActive:
 			s.stageFull(c, k, w, h)
 			if s.full != "" {
@@ -228,7 +228,9 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 			s.stopAgents(c, k, w, h)
 		case s.stop == StopDevices:
 			s.m15Page(c, StopDevices, w, h, func() { s.stopDevices(c, k, w, h) })
-		case s.stop == StopAgents:
+		case s.stop == StopAgents || s.stop == StopArtifacts:
+			// The artifacts page is gone (owner 12-15): the Shelf says what it said, and its
+			// bar group is still the door. StopArtifacts stays as an item's backdrop.
 			// Two panels on the Agents stop: the roles rail at the left (role_rail.go)
 			// and the pinned artifacts at the right (todo_rail.go, rail_fold.go). The
 			// crew keeps the whole w-rail.reserve and only its fit narrows past the
@@ -279,9 +281,6 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 			}
 			s.railShown = 0
 			s.roleRailShown = lw
-		case s.stop == StopArtifacts:
-			s.m15Under(c, k, w, h)
-			s.m15Page(c, StopArtifacts, w, h, func() { s.stopArtifacts(c, k, w, h) })
 		default:
 			s.m15Under(c, k, w, h)
 			s.m15Page(c, StopWorkspaces, w, h, func() { s.stopWorkspaces(c, k, w, h) })
@@ -302,15 +301,15 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 				return
 			}
 			// first-run.css · .fr-back: centred under the bar.
-			tw, _ := c.MeasureText(0, ui.Span{Text: "Back to getting started", Font: k.mono(), Size: 12})
+			tw, _ := c.MeasureText(0, ui.Span{Text: "Back to getting started", Font: Mono, Size: 12})
 			ui.Box(c).Absolute().Left(float32(w)/2-tw/2-16).Top(7).Height(32).Padding(0, 16).Radius(k.R(999)).Background(k.Card).
 				Shadow(0, 4, 12, 0, k.shadow(k.ShadowSm)).AlignItems(ui.Center).ZIndex(50).Label("Back to getting started").
 				OnClick(func() { s.first.away = false }).Children(func() {
-				ui.Text(c, "Back to getting started").Font(k.mono()).FontSize(12).TextColor(k.Ink).NoWrap()
+				ui.Text(c, "Back to getting started").Font(Mono).FontSize(12).TextColor(k.Ink).NoWrap()
 			})
 		}
 		if s.Err != "" && len(s.Machines) > 0 {
-			ui.Text(c, s.Err).Font(k.mono()).FontSize(11).TextColor(k.Wait).Absolute().Left(16).Bottom(72)
+			ui.Text(c, s.Err).Font(Mono).FontSize(11).TextColor(k.Wait).Absolute().Left(16).Bottom(72)
 		} else {
 			steadyGap(c)
 		}
@@ -346,9 +345,12 @@ func (s *Store) viewTools(c *ui.Context, k Ink) {
 		for i, l := range labels {
 			bg, fg := ui.Transparent, k.Ink
 			if i == on {
-				bg, fg = k.pickLit()
+				bg, fg = k.Ink, k.Paper
+				if k.machineBar() {
+					bg, fg, _ = k.litBlock()
+				}
 			}
-			ui.Box(c).Size(30, 28).Radius(k.pickRadius()).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			ui.Box(c).Size(30, 28).Radius(k.R(6)).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 				if l == "grid" {
 					k.Glyph(c, "grid", fg, 12)
 					return
@@ -357,7 +359,7 @@ func (s *Store) viewTools(c *ui.Context, k Ink) {
 				if l == "A" {
 					size = []float32{11, 13.5, 16}[i]
 				}
-				ui.Text(c, l).Font(k.mono()).FontSize(size).FontWeight(600).TextColor(fg)
+				ui.Text(c, l).Font(Mono).FontSize(size).FontWeight(600).TextColor(fg)
 			}).Key("tool-" + l + string(rune('0'+i))).OnClick(func() { pick(i) })
 		}
 		if desk {
@@ -379,8 +381,8 @@ func (s *Store) viewTools(c *ui.Context, k Ink) {
 			// inside and the 0 6 18 shadow; 12 px mono; the mark is a full-width ＋.
 			return ui.Row(c).Height(32).Padding(0, 12).Gap(6).AlignItems(ui.Center).Radius(k.R(999)).
 				Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 6, 18, 0, k.shadow(k.Shadow)).Children(func() {
-				ui.Text(c, "＋").Font(k.mono()).FontSize(12).TextColor(k.Ink).Padding(0, 0, 1, 0)
-				ui.Text(c, "New workspace").Font(k.mono()).FontSize(12).TextColor(k.Ink).Padding(0, 0, 1, 0)
+				ui.Text(c, "＋").Font(Mono).FontSize(12).TextColor(k.Ink).Padding(0, 0, 1, 0)
+				ui.Text(c, "New workspace").Font(Mono).FontSize(12).TextColor(k.Ink).Padding(0, 0, 1, 0)
 			}).Label("New workspace").OnClick(s.startWorkspaceCreate)
 		}
 		// On a phone the top corner is the device's own title: the door sits above the

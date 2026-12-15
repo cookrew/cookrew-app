@@ -147,10 +147,10 @@ func TestM17AwayArtifactOpenGoesToItsWorkspace(t *testing.T) {
 	}
 	s.m17BarGoTo("item", "ds-away-note", true)
 	pump()
-	// Not on the fixture's canvas, so it does not open: the artifacts level is
-	// still the one asked for, in the workspace the artifact lives in.
-	if s.stop != StopArtifacts {
-		t.Fatalf("not at the artifacts: %v", s.stop)
+	// Not on the fixture's canvas, so it does not open: the workspace the artifact
+	// lives in is the one in front, on its Agents page (the artifacts page is gone).
+	if s.stop != StopAgents {
+		t.Fatalf("not at the Agents page: %v", s.stop)
 	}
 	if ws := s.openWorkspace(); ws == nil || ws.ID != awayWS {
 		t.Fatalf("the artifacts level still draws %+v", ws)

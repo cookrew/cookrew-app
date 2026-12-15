@@ -87,8 +87,8 @@ func p4AgentPhase(a *Activity, active bool, tv *TurnView) string {
 // (AgentRow.tsx · ags-hit).
 func p4RowHit(c *ui.Context, k Ink, hit source.BoardTurn) {
 	ui.RichText(c,
-		ui.Span{Text: fmt.Sprintf("T%d", hit.TurnIndex), Font: k.mono(), Size: 8, Weight: 600, Color: k.Muted},
-		ui.Span{Text: " " + hit.Snippet, Font: k.mono(), Size: 11, Color: k.Muted},
+		ui.Span{Text: fmt.Sprintf("T%d", hit.TurnIndex), Font: Mono, Size: 8, Weight: 600, Color: k.Muted},
+		ui.Span{Text: " " + hit.Snippet, Font: Mono, Size: 11, Color: k.Muted},
 	).FillWidth().MinWidth(0).LineHeight(1.35).SingleLine()
 }
 
@@ -129,8 +129,8 @@ func (s *Store) p4TurnBlock(c *ui.Context, k Ink, tv TurnView) ui.Element {
 func p4You(c *ui.Context, k Ink, ask string) ui.Element {
 	return ui.Box(c).FillWidth().Height(16.675).AlignItems(ui.Start).Children(func() {
 		p4Line(c, ui.RichText(c,
-			ui.Span{Text: "You:", Font: k.mono(), Size: 11.5, Weight: 600, Color: k.SealText},
-			ui.Span{Text: " " + ask, Font: k.mono(), Size: 11.5, Color: k.Muted},
+			ui.Span{Text: "You:", Font: Mono, Size: 11.5, Weight: 600, Color: k.SealText},
+			ui.Span{Text: " " + ask, Font: Mono, Size: 11.5, Color: k.Muted},
 		).FillWidth().MinWidth(0).LineHeight(1.45).SingleLine())
 	})
 }
@@ -149,7 +149,7 @@ func p4Tools(c *ui.Context, k Ink, tools []string) {
 	call := tools[len(tools)-1]
 	ui.Row(c).FillWidth().Height(14).MinWidth(0).AlignItems(ui.Center).Children(func() {
 		k.CrGlyph(c, p4ToolGlyph(call), k.SealText, 11)
-		ui.Text(c, " "+call).Font(k.mono()).FontSize(10.5).LineHeight(1.33).TextColor(k.InkSoft).MinWidth(0).SingleLine()
+		ui.Text(c, " "+call).Font(Mono).FontSize(10.5).LineHeight(1.33).TextColor(k.InkSoft).MinWidth(0).SingleLine()
 	})
 }
 
@@ -207,9 +207,9 @@ func p4Pending(c *ui.Context, k Ink, text *string) {
 		return
 	}
 	ui.RichText(c,
-		ui.Span{Text: "typing:", Font: k.mono(), Size: 10.5, Weight: 600, Color: k.Muted},
-		ui.Span{Text: " " + *text, Font: k.mono(), Size: 10.5, Color: k.Muted},
-		ui.Span{Text: "▍", Font: k.mono(), Size: 10.5, Color: k.SealText},
+		ui.Span{Text: "typing:", Font: Mono, Size: 10.5, Weight: 600, Color: k.Muted},
+		ui.Span{Text: " " + *text, Font: Mono, Size: 10.5, Color: k.Muted},
+		ui.Span{Text: "▍", Font: Mono, Size: 10.5, Color: k.SealText},
 	).FillWidth().MinWidth(0).LineHeight(1.45).SingleLine()
 }
 
@@ -223,12 +223,12 @@ func p4RowMeta(c *ui.Context, k Ink, phase string, turns int, ago string) {
 		col = k.Wait
 	}
 	ui.Row(c).FillWidth().Height(10).Gap(8).AlignItems(ui.Center).Margin(2, 0, 0, 0).Children(func() {
-		ui.Text(c, p4PhaseWord(phase)).Font(k.mono()).FontSize(8).LetterSpacing(k.track(.08)).TextColor(col).NoWrap()
+		ui.Text(c, p4PhaseWord(phase)).Font(Mono).FontSize(8).LetterSpacing(.08).TextColor(col).NoWrap()
 		if turns > 0 {
-			ui.Text(c, fmt.Sprintf("%d CK", turns)).Font(k.mono()).FontSize(8).LetterSpacing(k.track(.08)).TextColor(k.Muted).NoWrap()
+			ui.Text(c, fmt.Sprintf("%d CK", turns)).Font(Mono).FontSize(8).LetterSpacing(.08).TextColor(k.Muted).NoWrap()
 		}
 		if ago != "" {
-			ui.Text(c, ago).Font(k.mono()).FontSize(8).LetterSpacing(k.track(.08)).TextColor(k.Muted).NoWrap()
+			ui.Text(c, ago).Font(Mono).FontSize(8).LetterSpacing(.08).TextColor(k.Muted).NoWrap()
 		}
 	})
 }
@@ -308,7 +308,7 @@ func (s *Store) p4BoardRowBody(c *ui.Context, k Ink, r boardRow, tv *TurnView, e
 		}
 		ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
 			ui.Row(c).FillWidth().Height(18).Gap(6).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, r.name).Font(k.mono()).FontSize(12.5).FontWeight(600).TextColor(k.Ink).SingleLine().Shrink(1)
+				ui.Text(c, r.name).Font(Mono).FontSize(12.5).FontWeight(600).TextColor(k.Ink).SingleLine().Shrink(1)
 				if extra != nil {
 					extra(c)
 				}
@@ -457,20 +457,20 @@ func (s *Store) p4SecretSlot(c *ui.Context, k Ink, v p4Slot) ui.Element {
 			// "🔒 <name>" as the renderer sets it: MyGo drops the space after the
 			// lock, so the name stands its width (6 DIPs at 12) apart.
 			ui.Row(c).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "🔒").Font(k.mono()).FontSize(12).FontWeight(700).TextColor(col).NoWrap()
-				ui.Text(c, v.Name).Font(k.mono()).FontSize(12).FontWeight(700).TextColor(col).NoWrap().Margin(0, 0, 0, 6)
+				ui.Text(c, "🔒").Font(Mono).FontSize(12).FontWeight(700).TextColor(col).NoWrap()
+				ui.Text(c, v.Name).Font(Mono).FontSize(12).FontWeight(700).TextColor(col).NoWrap().Margin(0, 0, 0, 6)
 			})
 			ui.Row(c).Grow(1).MinWidth(0).Height(24).Padding(3, 6).Border(1, col).Background(k.Card).AlignItems(ui.Center).Children(func() {
 				if v.Value != "" {
-					ui.Text(c, v.Value).Font(k.mono()).FontSize(12).TextColor(k.Ink).SingleLine()
+					ui.Text(c, v.Value).Font(Mono).FontSize(12).TextColor(k.Ink).SingleLine()
 				} else {
-					ui.Text(c, placeholder).Font(k.mono()).FontSize(12).TextColor(k.Muted).SingleLine()
+					ui.Text(c, placeholder).Font(Mono).FontSize(12).TextColor(k.Muted).SingleLine()
 				}
 			}).Label(secretCopy.secret + " " + v.Name)
 			crButton(c, k, sealLabel, false, v.Busy || v.Value == "", nil)
 		})
 		ui.Box(c).FillWidth().Height(10).Margin(-1, 0, 0, 0).Children(func() {
-			ui.Text(c, state).Font(k.mono()).FontSize(8).TextColor(with(0.7)).SingleLine()
+			ui.Text(c, state).Font(Mono).FontSize(8).TextColor(with(0.7)).SingleLine()
 		})
 		ui.Text(c, secretCopy.how).Font(Sans).FontSize(10.5).FixedLineHeight(13).TextColor(with(0.75)).MaxLines(3)
 		ui.Row(c).FillWidth().Height(19).Gap(9).AlignItems(ui.Center).Margin(1, 0, 0, 0).Children(func() {
@@ -511,6 +511,6 @@ func crButton(c *ui.Context, k Ink, label string, pressed, disabled bool, click 
 			click()
 		}
 	}).Children(func() {
-		ui.Text(c, k.caps(label)).Font(k.mono()).FontSize(9.5).LetterSpacing(k.track(.76)).TextColor(k.Ink).NoWrap()
+		ui.Text(c, Caps(label)).Font(Mono).FontSize(9.5).LetterSpacing(.76).TextColor(k.Ink).NoWrap()
 	})
 }

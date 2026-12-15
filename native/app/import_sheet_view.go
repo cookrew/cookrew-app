@@ -34,17 +34,17 @@ func (s *Store) importSheetView(c *ui.Context, k Ink, w, h float32) {
 		s.importShelvesView(c, k, m, inner)
 		if f := m.preview; f != nil {
 			ui.Column(c).FillWidth().Margin(10, 0, 0, 0).Gap(4).Padding(9, 11).Border(1, k.Hair2).Label("Team preview").Children(func() {
-				ui.Text(c, f.Name).Font(k.mono()).FontSize(11.5).FontWeight(600).LineHeight(1.3).TextColor(k.Ink)
+				ui.Text(c, f.Name).Font(Mono).FontSize(11.5).FontWeight(600).LineHeight(1.3).TextColor(k.Ink)
 				price := tsw(importTSX, "Free — the card signs you in when it boots")
 				if f.Access == "paid" {
 					price = f.price() + tsw(importTSX, " USD · a seat — the next step shows the terms")
 				}
-				ui.Text(c, price).Font(k.mono()).FontSize(10.5).LineHeight(1.3).TextColor(k.Muted).Wrap().Width(inner - 24)
+				ui.Text(c, price).Font(Mono).FontSize(10.5).LineHeight(1.3).TextColor(k.Muted).Wrap().Width(inner - 24)
 				ui.RichText(c,
 					ui.Span{Text: tsw(importTSX, "You talk to ")},
 					ui.Span{Text: f.Door, Weight: 700},
 					ui.Span{Text: fmt.Sprintf("%s%d%s", tsw(importTSX, " — it runs the other "), max(f.Agents-1, 0), " on the owner's side.")},
-				).Font(k.mono()).FontSize(10.5).LineHeight(1.3).TextColor(k.Muted).Wrap().Width(inner - 24)
+				).Font(Mono).FontSize(10.5).LineHeight(1.3).TextColor(k.Muted).Wrap().Width(inner - 24)
 			})
 		}
 		gsFoot(c, func() {

@@ -47,41 +47,8 @@ func crewRight(t *testing.T, tt *ui.Tester) float32 {
 	return right
 }
 
-func TestAPhoneArtifactsPinIsAThumbsTarget(t *testing.T) {
-	for _, size := range [][2]int{{390, 844}, {320, 640}} {
-		t.Run(fmt.Sprint(size[0]), func(t *testing.T) {
-			s, src, pump, cancel := deepStore(t)
-			defer cancel()
-			tt := ui.NewTester(s.View, size[0], size[1])
-			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
-			s.goStop(StopArtifacts)
-			tt.Frame()
-			tt.Frame()
-			railQAShot(t, tt, fmt.Sprintf("phone-%d-grid.png", size[0]))
-			thumb := railTarget(t, tt, "note: release-checklist")
-			pin := checkRenderedPin(t, tt, s, src, pump, "rr-note", "release-checklist")
-			if pin.W < pinTapMin || pin.H < pinTapMin {
-				t.Fatalf("the phone's pin is %v, under %d", pin, pinTapMin)
-			}
-			if pin.Y < thumb.Y+thumb.H-0.5 || pin.X < thumb.X-0.5 || pin.X+pin.W > thumb.X+thumb.W+0.5 {
-				t.Fatalf("the pin %v leaves its caption under the thumb %v", pin, thumb)
-			}
-			ids, things, _ := s.itemDeck()
-			for _, id := range ids {
-				if r, ok := tt.Find(things[id].Kind + ": " + things[id].Title); ok && overlaps(r, pin) {
-					t.Errorf("the pin %v covers the thumb of %s at %v", pin, id, r)
-				}
-			}
-			if s.item != "" {
-				t.Fatalf("the pin opened %q", s.item)
-			}
-			clickCentre(tt, thumb)
-			if s.item != "rr-note" {
-				t.Fatalf("the thumb opened %q", s.item)
-			}
-		})
-	}
-}
+// The artifacts page is gone (owner 12-15): a phone's pin no longer sits on a thumbnail,
+// so its placement test went with the page. The item view's pin is covered below.
 
 // The close sheet is modal: Tab stays among its own buttons, so Space cannot
 // pin the card behind it.

@@ -232,9 +232,10 @@ func TestP2BrowserFullViewWorks(t *testing.T) {
 	}
 	shows := func(tab string) func() bool { return func() bool { return near(centre(), p2TabColour[tab]) } }
 
-	// Into the card from the artifacts, as a click does.
-	poll("the artifacts", func() bool { _, ok := tt.Find("browser: Release notes"); return ok })
-	must(tt.Click("browser: Release notes"))
+	// Into the card, as its Shelf row or the bar's face opens it (the artifacts page is
+	// gone, owner 12-15).
+	poll("the workspace", func() bool { return s.Workspace != nil })
+	s.openItem("rr-browser")
 	// The page comes up at the view's size, and can be driven: the offer the cold
 	// engine dropped is made again once the viewer is attached.
 	poll("the page at the view's size", func() bool {

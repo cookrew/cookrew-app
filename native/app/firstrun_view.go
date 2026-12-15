@@ -209,10 +209,10 @@ func (s *Store) preflight(c *ui.Context, k Ink, w float32) {
 	ui.Box(c).Width(w).Height(36 * titleLines).Children(func() {
 		ui.Text(c, "Let’s check this computer").Font(k.face()).FontSize(30).FontWeight(500).LineHeight(1.2).LetterSpacing(-0.3).TextColor(k.Ink).Wrap().Width(w)
 	})
-	ui.Text(c, "Cookrew runs AI agents that do real work in your folders. Here is what it found.").Font(k.mono()).FontSize(13).LineHeight(1.45).
+	ui.Text(c, "Cookrew runs AI agents that do real work in your folders. Here is what it found.").Font(Mono).FontSize(13).LineHeight(1.45).
 		TextColor(k.Muted).Wrap().Width(w).Margin(8, 0, 22, 0)
 	if f.rows == nil {
-		ui.Text(c, "Checking…").Font(k.mono()).FontSize(13).LineHeight(1.45).TextColor(k.Muted)
+		ui.Text(c, "Checking…").Font(Mono).FontSize(13).LineHeight(1.45).TextColor(k.Muted)
 	} else {
 		held := s.setupRun != nil && s.setupRun.running
 		ui.Box(c).Width(w).Height(1).Background(k.Hair2)
@@ -229,7 +229,7 @@ func (s *Store) preflight(c *ui.Context, k Ink, w float32) {
 				say = "It is asking for this computer’s password. Type it in the pane below and press Enter. Nothing shows as you type. If you do not have it, press Stop."
 			}
 			ui.Row(c).Width(w).Gap(12).Margin(12, 0, 0, 0).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, say).Font(k.mono()).FontSize(13).LineHeight(1.45).TextColor(k.Ink).Wrap().Width(w - 80)
+				ui.Text(c, say).Font(Mono).FontSize(13).LineHeight(1.45).TextColor(k.Ink).Wrap().Width(w - 80)
 				frButton(c, k, "Stop", false, false, func() {
 					if run.card != "" {
 						s.typeKeys(run.card, "\x03")
@@ -238,11 +238,11 @@ func (s *Store) preflight(c *ui.Context, k Ink, w float32) {
 			})
 		}
 		if run.err != "" {
-			ui.Text(c, run.err).Font(k.mono()).FontSize(13).LineHeight(1.45).TextColor(ui.Hex("#b3392f")).Wrap().Width(w).Margin(12, 0, 0, 0)
+			ui.Text(c, run.err).Font(Mono).FontSize(13).LineHeight(1.45).TextColor(ui.Hex("#b3392f")).Wrap().Width(w).Margin(12, 0, 0, 0)
 		}
 		if run.card != "" {
 			// .fr-setup: 16 above; its title 11.5px, 6 above the screen.
-			ui.Text(c, "Installing here. It may ask you a question.").Font(k.mono()).FontSize(11.5).LineHeight(1.45).TextColor(k.Muted).Margin(16, 0, 6, 0)
+			ui.Text(c, "Installing here. It may ask you a question.").Font(Mono).FontSize(11.5).LineHeight(1.45).TextColor(k.Muted).Margin(16, 0, 6, 0)
 			// Its own screen, fitted to the box (SetupScreen.tsx).
 			ui.Box(c).Size(w, 200).Radius(k.R(8)).Clip().Background(TermTheme(m17SetupScreen, false).Background).Children(func() {
 				s.m17SetupPane(c, k, run.card, w, 200, run.asking == "password")
@@ -257,7 +257,7 @@ func (s *Store) preflight(c *ui.Context, k Ink, w float32) {
 		frButton(c, k, "Continue", true, !open, s.onward)
 		frButton(c, k, "Check again", false, false, s.checkComputer)
 		if f.rows != nil && !open {
-			ui.Text(c, "Install one of the tools that run agents to start your first one.").Font(k.mono()).FontSize(13).LineHeight(1.45).TextColor(k.Muted).Wrap().Width(w - 330)
+			ui.Text(c, "Install one of the tools that run agents to start your first one.").Font(Mono).FontSize(13).LineHeight(1.45).TextColor(k.Muted).Wrap().Width(w - 330)
 			frButton(c, k, "Skip for now", false, false, s.onward)
 		}
 	})
@@ -304,16 +304,16 @@ func (s *Store) frRow(c *ui.Context, k Ink, w float32, r frRowData) {
 			// end), so the same row centres them one higher.
 			ui.Column(c).Grow(1).MinWidth(0).Padding(0, 0, 2, 0).Children(func() {
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, r.name).Font(k.mono()).FontSize(13).LineHeight(1.45).FontWeight(600).TextColor(k.Ink).NoWrap()
+					ui.Text(c, r.name).Font(Mono).FontSize(13).LineHeight(1.45).FontWeight(600).TextColor(k.Ink).NoWrap()
 					if r.optional {
-						ui.Text(c, "Optional").Font(k.mono()).FontSize(10.5).LineHeight(1.45).TextColor(k.Muted).NoWrap()
+						ui.Text(c, "Optional").Font(Mono).FontSize(10.5).LineHeight(1.45).TextColor(k.Muted).NoWrap()
 					}
 				})
 				if r.does != "" {
-					ui.Text(c, r.does).Font(k.mono()).FontSize(11.5).LineHeight(1.45).TextColor(k.Muted).Wrap().FillWidth()
+					ui.Text(c, r.does).Font(Mono).FontSize(11.5).LineHeight(1.45).TextColor(k.Muted).Wrap().FillWidth()
 				}
 				if r.note != nil && *r.note != "" {
-					ui.Text(c, *r.note).Font(k.mono()).FontSize(11.5).LineHeight(1.45).TextColor(k.Ink).Wrap().FillWidth()
+					ui.Text(c, *r.note).Font(Mono).FontSize(11.5).LineHeight(1.45).TextColor(k.Ink).Wrap().FillWidth()
 				}
 			})
 			if r.bare {
@@ -324,7 +324,7 @@ func (s *Store) frRow(c *ui.Context, k Ink, w float32, r frRowData) {
 			}
 			ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 				if r.word != "" {
-					ui.Text(c, r.word).Font(k.mono()).FontSize(11.5).LineHeight(1.45).TextColor(k.Muted).NoWrap().Padding(0, 0, 2, 0)
+					ui.Text(c, r.word).Font(Mono).FontSize(11.5).LineHeight(1.45).TextColor(k.Muted).NoWrap().Padding(0, 0, 2, 0)
 				}
 				if r.fix != nil {
 					line, label := r.fix.Line, r.fix.Label
@@ -346,7 +346,7 @@ func (s *Store) frRow(c *ui.Context, k Ink, w float32, r frRowData) {
 func frFix(c *ui.Context, k Ink, label, name string, disabled bool, do func()) ui.Element {
 	b := ui.Box(c).Height(32).MaxWidth(220).Padding(0, 12).Radius(k.R(999)).Background(k.Card).
 		InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Label(name).Children(func() {
-		ui.Text(c, label).Font(k.mono()).FontSize(11.5).TextColor(k.Ink).NoWrap().Padding(0, 0, 2, 0)
+		ui.Text(c, label).Font(Mono).FontSize(11.5).TextColor(k.Ink).NoWrap().Padding(0, 0, 2, 0)
 	})
 	if disabled {
 		b.Opacity(0.55)
@@ -391,7 +391,7 @@ func (s *Store) firstScreen(c *ui.Context, k Ink, w float32) {
 				ui.Text(c, f.task.Fix).Font(Sans).FontSize(12).TextColor(k.Muted).Wrap().Width(w).Margin(6, 0, 0, 0)
 			}
 			if len(f.task.Lines) > 0 {
-				ui.Text(c, joinLines(f.task.Lines)).Font(k.mono()).FontSize(11).TextColor(k.Ink).Wrap().Width(w).Padding(8).Background(k.Paper2).Radius(k.R(6)).Margin(6, 0, 0, 0)
+				ui.Text(c, joinLines(f.task.Lines)).Font(Mono).FontSize(11).TextColor(k.Ink).Wrap().Width(w).Padding(8).Background(k.Paper2).Radius(k.R(6)).Margin(6, 0, 0, 0)
 			}
 		}
 	}
@@ -399,7 +399,7 @@ func (s *Store) firstScreen(c *ui.Context, k Ink, w float32) {
 	draft := s.draftOf("first-task")
 	ui.Row(c).Width(w).Height(48).Padding(0, 6, 0, 16).Gap(8).Radius(k.R(24)).Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).
 		AlignItems(ui.Center).Margin(18, 0, 0, 0).Children(func() {
-		in := imeTextInputBase(c.Key("first-task"), draft).Placeholder("Describe the task…").Font(k.mono()).FontSize(13).
+		in := imeTextInputBase(c.Key("first-task"), draft).Placeholder("Describe the task…").Font(Mono).FontSize(13).
 			TextColor(k.Ink).PlaceholderColor(k.Muted).CaretColor(k.Ink).Grow(1).MinWidth(60).Label("First task").AutoFocus().Disabled(f.busy)
 		if in.Submitted() {
 			s.startFirstAgent()

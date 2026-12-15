@@ -89,11 +89,12 @@ func TestTileFanOpensThenOpensTheFrontSheet(t *testing.T) {
 	}
 }
 
-// The pocket is the artifacts' door: the stop, on the sheet in front, not the sheet in full.
+// The pocket is the artifacts' door: the Agents page's Shelf now (owner 12-15), on the
+// sheet in front, not the sheet in full.
 func TestTilePocketOpensTheArtifacts(t *testing.T) {
 	r := p6TileStart(t)
 	r.clickIn("Open " + r.ws.Name + " artifacts")
-	if r.s.stop != StopArtifacts || r.s.open != r.ws.ID || r.s.item != "" {
+	if r.s.stop != StopAgents || r.s.open != r.ws.ID || r.s.item != "" {
 		t.Fatalf("the pocket: stop %v open %q item %q", r.s.stop, r.s.open, r.s.item)
 	}
 }

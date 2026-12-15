@@ -64,9 +64,7 @@ func skinFaceOf(id string) string {
 // face is what a name is set in: the skin's own face when it declares a VI,
 // else the app's serif.
 func (k Ink) face() string {
-	if k.VI != nil || k.isBloom() || k.isPorcelain() {
-		// Pixel Bloom names in its rounded face (skin_bloom.go), Porcelain Deck in its serif
-		// (skin_porcelain.go), as the renderer's --font-serif.
+	if k.VI != nil {
 		return k.Face
 	}
 	return Serif
@@ -76,10 +74,6 @@ func (k Ink) face() string {
 // items, a room's lines: --font-body in the renderer): the skin's own face when it
 // declares a VI (Glass's mono, POI's Plex Sans), else the app's sans.
 func (k Ink) bodyFace() string {
-	if k.isPorcelain() {
-		// Porcelain Deck: sans answers (skin_porcelain.go).
-		return facePorcelainText
-	}
 	if k.VI != nil {
 		return k.Face
 	}
@@ -110,7 +104,7 @@ func (k Ink) monoLabels() bool { return k.VI != nil && k.VI.Type.Label == "mono-
 
 // darkStrip is the machine's status line: a dark band, not a paper card.
 func (k Ink) darkStrip() bool {
-	return k.VI != nil && k.VI.Chrome.Strip == "dark" && !k.machineBar() || k.isBloom()
+	return k.VI != nil && k.VI.Chrome.Strip == "dark" && !k.machineBar()
 }
 
 // stripBG is the status strip's band: the machine's dark panel in both schemes
@@ -139,11 +133,6 @@ func (k Ink) stopColors(lit bool) (bg, fg ui.Color) {
 		return k.Gold, k.OnGold
 	case k.darkStrip():
 		return ui.Transparent, k.stripInk()
-	case k.isPorcelain() && lit:
-		// Porcelain Deck's lit stop sits in a porcelain well, ink on it (skin_porcelain.go).
-		return k.Paper2, k.Ink
-	case k.isPorcelain():
-		return ui.Transparent, k.Muted
 	case lit:
 		return k.Ink, k.Paper
 	}

@@ -147,8 +147,8 @@ func (s *Store) todoRailAt(c *ui.Context, k Ink, box railBox) {
 		if head {
 			ui.Row(c).Height(railHeadH).Padding(0, 9, 0, 9).Gap(6).AlignItems(ui.Center).Children(func() {
 				pinGlyph(c, k, k.Seal, 12, true)
-				ui.Text(c, k.caps("PINNED ARTIFACTS")).Font(k.mono()).FontSize(8.5).LetterSpacing(k.track(.9)).TextColor(k.InkSoft).NoWrap()
-				ui.Text(c, fmt.Sprint(len(cards))).Font(k.mono()).FontSize(8.5).TextColor(k.Dim).Grow(1).TextAlign(ui.End).NoWrap()
+				ui.Text(c, "PINNED ARTIFACTS").Font(Mono).FontSize(8.5).LetterSpacing(.9).TextColor(k.InkSoft).NoWrap()
+				ui.Text(c, fmt.Sprint(len(cards))).Font(Mono).FontSize(8.5).TextColor(k.Dim).Grow(1).TextAlign(ui.End).NoWrap()
 			})
 			ui.Box(c).Height(1).Background(k.Hair2)
 		}
@@ -306,7 +306,7 @@ func (s *Store) railControls(c *ui.Context, k Ink, d railCellDraw) float32 {
 		ui.Box(c.Key("rail-full-"+card.ID)).Size(geo.ctl, geo.ctl).Radius(k.R(6)).
 			AlignItems(ui.Center).Justify(ui.Center).Focusable().Label("Open " + title + " in full").Tooltip("Open it in full").
 			OnClick(func() { s.openItem(card.ID) }).Children(func() {
-			ui.Text(c, "⤢").Font(k.mono()).FontSize(13).LineHeight(1).TextColor(k.InkSoft).PassThrough()
+			ui.Text(c, "⤢").Font(Mono).FontSize(13).LineHeight(1).TextColor(k.InkSoft).PassThrough()
 		})
 		s.pinButton(c, k, "rail-pin-"+card.ID, card.ID, title).Size(geo.ctl, geo.ctl).Focusable()
 		s.railMoveGrip(c, k, d, row)
@@ -326,7 +326,7 @@ func (s *Store) railFoot(c *ui.Context, k Ink, box railBox, w, top, h float32, p
 		more := ui.Row(c.Key("rail-more")).Grow(1).Height(h - 2).Radius(k.R(6)).AlignItems(ui.Center).Justify(ui.Center).
 			Focusable().Label(label).Tooltip("Open the workspace's artifacts").OnClick(s.openRailArtifacts)
 		k.focusMarks(more, more.Focused()).Children(func() {
-			ui.Text(c, label).Font(k.mono()).FontSize(11).LineHeight(1).TextColor(k.InkSoft).SingleLine().PassThrough()
+			ui.Text(c, label).Font(Mono).FontSize(11).LineHeight(1).TextColor(k.InkSoft).SingleLine().PassThrough()
 		})
 	})
 }
@@ -358,10 +358,11 @@ func (s *Store) railMoreCount() int {
 	return n
 }
 
-// openRailArtifacts is the foot's press: the sheet gives the stage back, and the zoom walks to the artifacts.
+// openRailArtifacts is the foot's press: the sheet gives the stage back, and the zoom walks
+// to the Shelf — the artifacts page is gone (owner 12-15).
 func (s *Store) openRailArtifacts() {
 	s.rail.sheet = ""
-	s.goStop(StopArtifacts)
+	s.showShelf()
 }
 
 // closeCastUnlessPinned keeps the rail's page WARM while its card stays pinned:

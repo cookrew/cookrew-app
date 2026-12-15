@@ -56,9 +56,9 @@ func (s *Store) chatBody(c *ui.Context, k Ink, a *FleetAgent, w, h float32) {
 	ui.Box(c).Size(w, h).Background(k.Inner()).Children(func() {
 		switch {
 		case !m.loaded:
-			ui.Text(c, "Reading the conversation…").Font(k.mono()).FontSize(12).Italic().TextColor(k.Muted).Attach(ui.AnchorCenter, ui.AnchorCenter)
+			ui.Text(c, "Reading the conversation…").Font(Mono).FontSize(12).Italic().TextColor(k.Muted).Attach(ui.AnchorCenter, ui.AnchorCenter)
 		case m.err != "":
-			ui.Text(c, "The conversation cannot be read: "+m.err).Font(k.mono()).FontSize(12).TextColor(k.Muted).Wrap().MaxWidth(w-80).Attach(ui.AnchorCenter, ui.AnchorCenter)
+			ui.Text(c, "The conversation cannot be read: "+m.err).Font(Mono).FontSize(12).TextColor(k.Muted).Wrap().MaxWidth(w-80).Attach(ui.AnchorCenter, ui.AnchorCenter)
 		case len(m.blocks) == 0 && len(m.index) == 0 && len(before) == 0:
 			if phase != "thinking" && s.p2FailureOf(a) == nil { // a failure says why instead (p2_failure.go)
 				s.chatEmpty(c, k, w, h)
@@ -108,7 +108,7 @@ func (s *Store) chatBody(c *ui.Context, k Ink, a *FleetAgent, w, h float32) {
 // record's): 20 tall, 8 in, a 1px rule on the card, 8.5px mono capitals at .08em.
 func (s *Store) p2OpenTerminal(c *ui.Context, k Ink, key string) ui.Element {
 	return ui.Box(c).Height(20).Padding(0, 8).Radius(k.R(5)).Background(k.Card).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-		ui.Text(c, k.caps("OPEN TERMINAL")).Font(k.mono()).FontSize(8.5).LetterSpacing(k.track(0.68)).TextColor(k.Ink).Translate(0, -1) // MyGo's mono sits a pixel low
+		ui.Text(c, "OPEN TERMINAL").Font(Mono).FontSize(8.5).LetterSpacing(0.68).TextColor(k.Ink).Translate(0, -1) // MyGo's mono sits a pixel low
 	}).Key(key).Label("Open terminal").OnClick(func() { s.look = LookLive })
 }
 
@@ -138,10 +138,7 @@ func (s *Store) chatTurnRoom(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, 
 		prompt := func(words string, marked bool) {
 			ui.Row(c).Width(w).Padding(0, g.turnInset, 0, 0).Justify(ui.End).Children(func() {
 				t := ui.Text(c, words).Font(k.bodyFace()).FontSize(g.promptSize).LineHeight(1.45).TextColor(k.Ink).Wrap().MaxWidth(g.chatPromptMax(w)).
-					Padding(8, 12).Background(k.promptBubble()).Radius(k.bubbleCorners())
-				if edge, ink := k.promptEdge(); edge > 0 {
-					t.Border(edge, ink)
-				}
+					Padding(8, 12).Background(k.GoldSoft).Radius(k.R(16), k.R(16), k.R(4), k.R(16))
 				if marked {
 					// A translated body is marked in the margin (styles.css · [data-translated]).
 					t.Padding(8, 12, 8, 18).BorderWidth(0, 0, 0, 2).BorderColor(k.SealText)
@@ -149,7 +146,7 @@ func (s *Store) chatTurnRoom(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, 
 			})
 		}
 		if isHarnessNotice(&b.Prompt) {
-			ui.Text(c, noticeLine(b.Prompt)).Font(k.mono()).FontSize(11).Italic().TextColor(k.Muted).Width(w).TextAlign(ui.Center)
+			ui.Text(c, noticeLine(b.Prompt)).Font(Mono).FontSize(11).Italic().TextColor(k.Muted).Width(w).TextAlign(ui.Center)
 		} else {
 			words := p4TranscriptPrompt(b.Prompt, tPrompt, room.Facts)
 			if room.Facts != nil {
@@ -195,7 +192,6 @@ func (s *Store) agentLeg(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, key 
 	unfolded := s.look == LookLog || m.open[key]
 	g := s.geo()
 	bubbleMax := g.chatBubbleMax(w)
-	replyGround, replyEdge := k.replyBubble()
 	ui.Row(c).Width(w).Padding(0, 0, 0, g.turnInset).Gap(8).AlignItems(ui.Start).Children(func() {
 		// A phone's head shows the face; its words stand without one (full_phone.go).
 		if g.replyFace {
@@ -204,7 +200,7 @@ func (s *Store) agentLeg(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, key 
 			})
 		}
 		// .ctx-chat-bubble: 9px 12px; the fold's line and the answer 8 + 6 apart.
-		ui.Column(c).MaxWidth(bubbleMax).Padding(9, 12).Gap(14).Background(replyGround).Border(replyEdge, k.Hair2).Radius(k.replyCorners()).Children(func() {
+		ui.Column(c).MaxWidth(bubbleMax).Padding(9, 12).Gap(14).Background(k.Paper).Border(1, k.Hair2).Radius(k.R(4), k.R(16), k.R(16), k.R(16)).Children(func() {
 			if len(fold.Steps) > 0 {
 				// .ctx-process-toggle: 2px 8px 2px 4px, 11px/1.4, the ▸ 1.2em wide, what it does now 8 on.
 				ui.Row(c).Padding(2, 8, 2, 4).Radius(k.R(6)).Gap(8).AlignItems(ui.Start).Children(func() {
@@ -214,12 +210,12 @@ func (s *Store) agentLeg(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, key 
 						if unfolded {
 							arrow = "▾"
 						}
-						ui.Text(c, arrow).Font(k.mono()).FontSize(11).LineHeight(1.4).TextColor(k.Muted).Width(13.2).NoWrap()
-						ui.Text(c, ChatFoldLabel(fold.Thoughts, fold.Tools)).Font(k.mono()).FontSize(11).LineHeight(1.4).LetterSpacing(k.track(0.22)).TextColor(k.Muted).NoWrap()
+						ui.Text(c, arrow).Font(Mono).FontSize(11).LineHeight(1.4).TextColor(k.Muted).Width(13.2).NoWrap()
+						ui.Text(c, ChatFoldLabel(fold.Thoughts, fold.Tools)).Font(Mono).FontSize(11).LineHeight(1.4).LetterSpacing(0.22).TextColor(k.Muted).NoWrap()
 					})
 					if fold.Answer == "" {
 						if now := LatestStepLine(fold.Steps); now != "" {
-							ui.Text(c, now).Font(k.mono()).FontSize(11).LineHeight(1.4).LetterSpacing(k.track(0.22)).TextColor(k.Muted).Opacity(0.8).SingleLine().MaxWidth(bubbleMax - 140)
+							ui.Text(c, now).Font(Mono).FontSize(11).LineHeight(1.4).LetterSpacing(0.22).TextColor(k.Muted).Opacity(0.8).SingleLine().MaxWidth(bubbleMax - 140)
 						}
 					}
 				}).Key("fold-" + key).Label("Steps").OnClick(func() { m.open[key] = !m.open[key] })
@@ -235,7 +231,7 @@ func (s *Store) agentLeg(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, key 
 				s.chatMarkdown(c, k, fold.Answer, bubbleMax-24)
 			}
 			if len(fold.After) > 0 {
-				ui.Text(c, "▸ "+ChatFoldLabel(countKind(fold.After, "thought"), countKind(fold.After, "tool"))).Font(k.mono()).FontSize(11).LetterSpacing(k.track(0.22)).TextColor(k.Muted)
+				ui.Text(c, "▸ "+ChatFoldLabel(countKind(fold.After, "thought"), countKind(fold.After, "tool"))).Font(Mono).FontSize(11).LetterSpacing(0.22).TextColor(k.Muted)
 			}
 		})
 	})
@@ -267,7 +263,7 @@ func (s *Store) steps(c *ui.Context, k Ink, steps []ChatStep, w float32) {
 						ui.Span{Text: "  " + st.Call.Args, Font: Mono, Size: 11.5, Color: k.InkSoft},
 					).Wrap().Width(w)
 					if st.Call.Result != "" {
-						ui.Text(c, st.Call.Result).Font(k.mono()).FontSize(11).TextColor(k.Muted).Wrap().MaxLines(6).Width(w).Padding(0, 0, 0, 12)
+						ui.Text(c, st.Call.Result).Font(Mono).FontSize(11).TextColor(k.Muted).Wrap().MaxLines(6).Width(w).Padding(0, 0, 0, 12)
 					}
 				})
 			}
@@ -298,11 +294,11 @@ func (s *Store) chatStatus(c *ui.Context, k Ink, a *FleetAgent, act *Activity, p
 		// A phone sets the line in the transcript's mono, the tool taking what is left (full_phone.go).
 		face, toolMax := Sans, sw*0.5
 		if s.geo().phone {
-			face, toolMax = k.mono(), sw-24-16
+			face, toolMax = Mono, sw-24-16
 		}
 		ui.Text(c, text).Font(face).FontSize(12.5).TextColor(k.Ink).NoWrap()
 		if tool != "" {
-			ui.Text(c, tool).Font(k.mono()).FontSize(11).TextColor(k.Muted).SingleLine().MaxWidth(toolMax).Shrink(1).MinWidth(0)
+			ui.Text(c, tool).Font(Mono).FontSize(11).TextColor(k.Muted).SingleLine().MaxWidth(toolMax).Shrink(1).MinWidth(0)
 		}
 		if phase == "waiting" {
 			ui.Box(c).Grow(1) // transcript-paper.css · .chat-status button: margin-left auto
