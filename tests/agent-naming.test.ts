@@ -6,6 +6,32 @@ import { buildNamePrompt, buildNameSystem, cleanAgentName, nameFromPrompt, sanit
 import { planRename, stillStandIn } from '../src/main/agent-rename'
 import { nameAgent } from '../src/main/agent-namer'
 
+describe('nameFromPrompt — the stand-in names the task, not the asking', () => {
+  // The real names the crew's board wore before this (owner, 2026-12-15):
+  // filler alone must not become a card name.
+  it('falls back to Sous when the prompt only says how to ask', () => {
+    for (const asking of ['这个', '现在', '目前', '修复一下', '修一下', '做一下', '发一个', '设计一下', '整合设计一下', '这两个怎么合']) {
+      expect(nameFromPrompt(asking), asking).toBe('Sous')
+    }
+  })
+
+  it('drops the filler and keeps the subject of the first clause', () => {
+    expect(nameFromPrompt('修复一下手机端拖拽卡顿')).toBe('手机端拖拽卡顿')
+    expect(nameFromPrompt('现在手机端拖拽卡顿')).toBe('手机端拖拽卡顿')
+    expect(nameFromPrompt('帮我看看手机键盘遮挡输入框')).toBe('手机键盘遮挡输入框')
+    expect(nameFromPrompt('发一个正式版')).toBe('正式版')
+    expect(nameFromPrompt('把模型切换放到顶栏右边')).toBe('模型切换放到顶栏右边')
+    expect(nameFromPrompt('把沙箱的')).toBe('沙箱')
+  })
+
+  it('keeps the name between 2 and 12 characters', () => {
+    const name = nameFromPrompt('修复一下手机端键盘遮挡输入框和提交按钮的问题')
+    expect(Array.from(name).length).toBeGreaterThanOrEqual(2)
+    expect(Array.from(name).length).toBeLessThanOrEqual(12)
+    expect(name).toBe('手机端键盘遮挡输入框')
+  })
+})
+
 describe('cleanAgentName — a name someone typed, made safe to wear', () => {
   it('is one line with single spaces', () => {
     expect(cleanAgentName('  Billing\n\tWebhook  ')).toBe('Billing Webhook')

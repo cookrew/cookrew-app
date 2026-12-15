@@ -18,9 +18,9 @@ describe('nameFromPrompt', () => {
     expect(nameFromPrompt('investigate why CI is slow')).toBe('Ci Slow')
   })
 
-  it('names a Chinese task by its first words, without the polite lead-in', () => {
-    expect(nameFromPrompt('帮我把登录页的跳转修好')).toBe('把登录页的跳')
-    expect(nameFromPrompt('请调研一下herdr的取名功能')).toBe('调研一下')
+  it('names a Chinese task by its subject, without the polite lead-in or how-to verb', () => {
+    expect(nameFromPrompt('帮我把登录页的跳转修好')).toBe('登录页跳转')
+    expect(nameFromPrompt('请调研一下herdr的取名功能')).toBe('取名功能')
   })
 
   it('a bare verb still names something; nothing at all falls back to Agent', () => {
