@@ -123,7 +123,8 @@ func (s *Store) chatSide(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatSta
 		ui.Column(c).Size(w, h).Children(func() {
 			ui.Scroll(c.Key("chat-side-agents")).Width(w).Height(top).Children(func() {
 				ui.Column(c).Width(w).Padding(10, 10, 8, 11).Gap(6).Children(func() {
-					chatCaption(c, k, fmt.Sprintf("BENCH · %d AGENTS", len(all)), k.Muted)
+					s.chatSideHead(c, k, w-21, "bench", fmt.Sprintf("BENCH · %d AGENTS", len(all)))
+					s.chatNewAgentRows(c, k, w-21) // the harnesses a new agent can take
 					for _, a := range all {
 						s.chatSideAgent(c, k, a)
 					}
@@ -142,9 +143,9 @@ func (s *Store) chatSide(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatSta
 			}
 			ui.Scroll(c.Key("chat-side-shelf")).Width(w).Grow(1).MinHeight(0).Children(func() {
 				ui.Column(c).Width(w).Padding(6, 10, 10, 11).Gap(5).Children(func() {
-					chatCaption(c, k, fmt.Sprintf("SHELF · %d ARTIFACTS", len(shelf)), k.Muted)
-					s.shelfTools(c, k, w-21)  // the makers: note, browser, secret, remote desktop (owner 12-15)
-					s.shelfSecret(c, k, w-21) // its box, under the row it came from
+					s.chatSideHead(c, k, w-21, "shelf", fmt.Sprintf("SHELF · %d ARTIFACTS", len(shelf)))
+					s.chatNewArtifactRows(c, k, w-21) // the kinds the room's makers make
+					s.shelfSecret(c, k, w-21)         // its box, under the row it came from
 					for _, it := range shelf {
 						s.chatSideArtifact(c, k, ws, it, w-21)
 					}
