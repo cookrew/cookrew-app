@@ -278,7 +278,6 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 		// The cards pulled out of it, over the transcript (arts_float.go).
 		s.artFloats(c, k, a)
 		s.monitorsPanel(c, k, a, f(sw), activityBelowTools)
-		s.secretMaker(c, k, a, g.secretRight, g.secretTop)
 	}), g.inset, g.inset).Key("full-sheet")
 }
 
@@ -326,8 +325,9 @@ func (s *Store) fullWherePill(c *ui.Context, k Ink, w float64) {
 	}), w/2-52.4, 10).Key("full-where")
 }
 
-// fullTools is the head's tools: the look, a new note, browser or secret of
-// this agent's, and its remote desktop.
+// fullTools is the head's tools: the look and the room's share. The makers (a
+// note, a browser, a secret, the remote desktop) live in the Shelf's button
+// group now (chat_shelf_tools.go · owner 12-15).
 // It returns where the row starts in the sheet.
 func (s *Store) fullTools(c *ui.Context, k Ink, a *FleetAgent, sw float64) float32 {
 	room := s.p7CardRoom(a.ID, a.Name)
@@ -366,10 +366,6 @@ func (s *Store) fullTools(c *ui.Context, k Ink, a *FleetAgent, sw float64) float
 				lookText(c, g, lookLabel[look]).TextColor(fg)
 			}).Key("full-look").Label("Showing " + look + " — switch to " + nextLook(look)).OnClick(func() { s.look = nextLook(look) })
 		}
-		s.makeTool(c, k, a, "note", "fv-note")
-		s.makeTool(c, k, a, "browser", "fv-browser")
-		s.makeTool(c, k, a, "secret", "fv-secret")
-		s.stageDeskTool(c, k)
 	}), float64(x), float64(g.toolY))
 	return x
 }

@@ -32,17 +32,6 @@ func (s *Store) remoteDeskButton(c *ui.Context, k Ink) {
 	}).Key("view-tool-desk").Label(label).OnClick(func() { s.openSourcePicker("", true) })
 }
 
-// stageDeskTool is the same button in the full view's tools row (StageView.tsx).
-func (s *Store) stageDeskTool(c *ui.Context, k Ink) {
-	if !s.canShareScreen() {
-		return
-	}
-	label := tsw("zoom/ViewTools.tsx", "Remote desktop")
-	ui.Box(c).Size(s.geo().toolW, s.geo().toolH).Radius(k.R(6)).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-		k.Glyph(c, "fv-desk", k.Ink, 13)
-	}).Key("tool-fv-desk").Label(label).OnClick(func() { s.openSourcePicker("", true) })
-}
-
 // openNowShown is WhoPicker.tsx's test for the "open now" group: always with
 // an empty search, and while the search is a start of its title.
 func openNowShown(query string) bool {

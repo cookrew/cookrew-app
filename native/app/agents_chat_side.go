@@ -143,6 +143,8 @@ func (s *Store) chatSide(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatSta
 			ui.Scroll(c.Key("chat-side-shelf")).Width(w).Grow(1).MinHeight(0).Children(func() {
 				ui.Column(c).Width(w).Padding(6, 10, 10, 11).Gap(5).Children(func() {
 					chatCaption(c, k, fmt.Sprintf("SHELF · %d ARTIFACTS", len(shelf)), k.Muted)
+					s.shelfTools(c, k, w-21)  // the makers: note, browser, secret, remote desktop (owner 12-15)
+					s.shelfSecret(c, k, w-21) // its box, under the row it came from
 					for _, it := range shelf {
 						s.chatSideArtifact(c, k, ws, it, w-21)
 					}

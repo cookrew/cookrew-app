@@ -68,15 +68,16 @@ func (s *Store) geo() fullGeo {
 // headToolsWidth is the head's tools in a row: the look's toggle, the three makers,
 // the remote desktop when this window can share one, and a room's own tools.
 func (s *Store) headToolsWidth(a *FleetAgent, g fullGeo, room float32) float32 {
-	n, w := 3, 3*g.toolW
+	// The makers left the head for the Shelf (owner 12-15): the look and the room remain.
+	n, w := 0, float32(0)
 	if !s.recordless(a) {
 		n, w = n+1, w+48
 	}
-	if s.canShareScreen() {
-		n, w = n+1, w+g.toolW
-	}
 	if room > 0 {
 		n, w = n+1, w+room
+	}
+	if n == 0 {
+		return 0
 	}
 	return w + float32(n-1)*6
 }

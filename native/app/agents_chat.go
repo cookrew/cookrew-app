@@ -502,6 +502,8 @@ func (s *Store) stopAgentsChat(c *ui.Context, k Ink, ws *FleetWorkspace, w, h fl
 								}
 								return
 							}
+							s.shelfTools(c, k, width-21)  // note, browser, secret, remote desktop (owner 12-15)
+							s.shelfSecret(c, k, width-21) // its box, under the row it came from
 							for _, it := range chatShelf(ws, lanes) {
 								s.chatSideArtifact(c, k, ws, it, width-21)
 							}

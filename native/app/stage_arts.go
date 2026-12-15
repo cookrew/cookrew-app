@@ -4,7 +4,6 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/source"
@@ -12,12 +11,10 @@ import (
 )
 
 // The agent's artifacts on its sheet (stage/AgentArtifacts.tsx,
-// artifacts-shown.ts, stage/SecretMaker.tsx, zoom/make-card.ts ·
-// makeItemFor, makeSecretFor, full-views.css · .zv-fv-arts): a column on the
-// sheet's right under "artifacts", each browser and note its thumbnail, ×N
-// when others share it, its × asking to remove it; the head's NOTE+,
-// BROWSER+ and 🔒+ make one wired to this agent, named after it. An agent
-// with none draws no column.
+// artifacts-shown.ts, full-views.css · .zv-fv-arts): a column on the sheet's
+// right under "artifacts", each browser and note its thumbnail, ×N when others
+// share it, its × asking to remove it. An agent with none draws no column.
+// The makers live in the Shelf's button group now (chat_shelf_tools.go, owner 12-15).
 
 type artsState struct {
 	hidden     bool // one switch for every agent's sheet
@@ -26,6 +23,11 @@ type artsState struct {
 	errAgent   string
 	secretOpen bool
 	secretRaw  string
+	// secretRoom is the Shelf's 🔒+ (not an agent's): its box makes a secret for the room,
+	// and the full view's own box stays shut. roomErr is that maker's failure, said in the
+	// Shelf (owner 12-15: the makers moved into the Shelf's button group).
+	secretRoom bool
+	roomErr    string
 	// open is the artifact shown under openFor's transcript (attach-view.ts · AttachPanel); cut is the
 	// transcript's height while it shows (P2).
 	open, openFor string
@@ -231,33 +233,6 @@ func (s *Store) artCell(c *ui.Context, k Ink, a *FleetAgent, t thing) {
 	})
 }
 
-// makeTool is a head button that makes a card for agent a (NOTE+, BROWSER+, 🔒+).
-func (s *Store) makeTool(c *ui.Context, k Ink, a *FleetAgent, kind, icon string) {
-	st := &s.deep.arts
-	title := "New " + kind + " for " + a.Name + " — the crew can read it"
-	if kind == "secret" {
-		title = "New secret for " + a.Name + " — the value is sealed, the note keeps only its name"
-	}
-	g := s.geo()
-	b := ui.Box(c).Size(g.toolW, g.toolH).Radius(k.R(6)).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-		k.Glyph(c, icon, k.Ink, 13)
-		ui.Text(c, "+").Font(Mono).FontSize(g.plus).FontWeight(700).TextColor(k.Seal).Absolute().Left(g.toolW - 7.4).Top(g.plusTop)
-	}).Key("tool-" + icon).Label("New " + kind + " for " + a.Name).Tooltip(title)
-	if st.making != "" {
-		b.Opacity(0.45)
-		return
-	}
-	switch kind {
-	case "secret":
-		b.OnClick(func() {
-			st.secretOpen = !st.secretOpen
-			st.secretRaw = ""
-		})
-	default:
-		b.OnClick(func() { s.makeItemFor(a, kind) })
-	}
-}
-
 func newUUID() string {
 	var b [16]byte
 	rand.Read(b[:])
@@ -277,20 +252,6 @@ func (s *Store) nodesOf(kind string) ([]Card, []string) {
 		}
 	}
 	return s.Workspace.Nodes, names
-}
-
-// makeItemFor stores a note or a browser in the workspace and wires it to a (make-card.ts).
-func (s *Store) makeItemFor(a *FleetAgent, kind string) {
-	nodes, names := s.nodesOf(kind)
-	x, y := nextSpot(nodes)
-	pos := map[string]any{"x": x, "y": y}
-	node := map[string]any{"kind": "note", "id": newUUID(), "name": freeName(a.Name+" "+kind, names), "customName": nil, "content": "", "locked": false,
-		"position": pos, "size": map[string]any{"width": 280, "height": 220}}
-	if kind == "browser" {
-		node = map[string]any{"kind": "browser", "id": newUUID(), "name": freeName(a.Name+" "+kind, names), "url": "https://example.com",
-			"position": pos, "size": map[string]any{"width": 720, "height": 560}}
-	}
-	s.storeAndWire(a, node, kind, nil)
 }
 
 // storeAndWire is the card stored, then given to the agent; done hears whether it was.
@@ -331,99 +292,4 @@ func (s *Store) storeAndWire(a *FleetAgent, node map[string]any, what string, do
 			}
 		})
 	}()
-}
-
-// makeSecretFor makes a note whose body is the slot `🔒 <name>`, or gives a the note that holds it.
-func (s *Store) makeSecretFor(a *FleetAgent, raw string) {
-	st := &s.deep.arts
-	slot := secretNameFrom(raw)
-	st.errAgent = a.ID
-	if slot == "" {
-		st.err = "A secret is named in letters, digits and dashes: agents type it in a command."
-		return
-	}
-	nodes, names := s.nodesOf("note")
-	for _, n := range nodes {
-		if n.Kind != "note" {
-			continue
-		}
-		for _, have := range secretSlotsOf(n.Content) {
-			if have != slot {
-				continue
-			}
-			wire, ok := s.src.(source.Wiring)
-			if !ok {
-				st.err = "This build cannot create a secret."
-				return
-			}
-			holder, agentID, agentName, ctx := n, a.ID, a.Name, s.ctx
-			st.making = "secret"
-			go func() {
-				err := wire.ConnectNodes(ctx, agentID, holder.ID)
-				s.update(func() {
-					st.making = ""
-					if err != nil {
-						st.err = holder.Name + " holds that secret but could not be given to " + agentName + ": Error: " + err.Error()
-						return
-					}
-					st.secretOpen, st.secretRaw = false, ""
-				})
-			}()
-			return
-		}
-	}
-	name := freeName(slot, names)
-	x, y := nextSpot(nodes)
-	note := map[string]any{"kind": "note", "id": newUUID(), "name": name, "customName": name, "content": secretSlotLine(slot) + "\n", "locked": false,
-		"position": map[string]any{"x": x, "y": y}, "size": map[string]any{"width": 280, "height": 220}}
-	s.storeAndWire(a, note, "secret", func(ok bool) {
-		if ok {
-			st.secretOpen, st.secretRaw = false, ""
-		}
-	})
-}
-
-// secretMaker is 🔒+'s box: the secret's name alone; the value goes into the note's own field next.
-func (s *Store) secretMaker(c *ui.Context, k Ink, a *FleetAgent, right, top float32) {
-	st := &s.deep.arts
-	if !st.secretOpen {
-		return
-	}
-	if c.Shortcut(0, ui.KeyEscape) {
-		st.secretOpen, st.secretRaw = false, ""
-		return
-	}
-	name := secretNameFrom(st.secretRaw)
-	hint := "agents read it as " + name
-	switch {
-	case strings.TrimSpace(st.secretRaw) == "":
-		hint = "the value goes in next, sealed"
-	case name == "":
-		hint = "letters, digits and dashes"
-	}
-	submit := func() {
-		if name != "" && st.making == "" {
-			s.makeSecretFor(a, st.secretRaw)
-		}
-	}
-	ui.Column(c).Absolute().Right(right).Top(top).Width(240).Padding(8).Gap(4).Radius(k.R(8)).Background(k.Paper).
-		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 6, 18, 0, k.shadow(ui.RGBA(0, 0, 0, 46.0/255))).ZIndex(30).Key("secret-box").OnClick(func() {}).Children(func() {
-		ui.Row(c).Width(224).Gap(6).AlignItems(ui.Center).Children(func() {
-			in := imeTextInputBase(c.Key("secret-name"), &st.secretRaw).Placeholder("secret name").Font(Mono).FontSize(12).TextColor(k.Ink).
-				PlaceholderColor(k.Muted).CaretColor(k.Ink).Grow(1).Shrink(1).MinWidth(0).Padding(4, 6).Radius(k.R(4)).InsetShadow(0, 0, 0, 1, k.Hair2).
-				Label("The secret's name")
-			if in.Submitted() {
-				submit()
-			}
-			mk := ui.Box(c).Height(22).Padding(0, 8).Radius(k.R(4)).Background(k.Card).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-				ui.Text(c, "MAKE").Font(Mono).FontSize(9).LetterSpacing(0.7).TextColor(k.Ink)
-			}).Key("secret-make").Label("MAKE")
-			if name == "" || st.making != "" {
-				mk.Opacity(0.45)
-			} else {
-				mk.OnClick(submit)
-			}
-		})
-		ui.Text(c, hint).Font(Mono).FontSize(10.5).LineHeight(1.3).TextColor(k.InkSoft)
-	})
 }
