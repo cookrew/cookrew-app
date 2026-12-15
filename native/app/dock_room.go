@@ -104,15 +104,15 @@ func (s *Store) dockRoomBody(c *ui.Context, k Ink, inner float32) {
 	}
 	ui.Column(c).FillWidth().Padding(4, 12, 12, 12).Gap(8).Children(func() {
 		ui.Row(c).FillWidth().Height(30).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "‹").Font(k.mono()).FontSize(16).TextColor(k.Ink).Padding(0, 6).Key("room-back").Label("Back to the machines").
+			ui.Text(c, "‹").Font(Mono).FontSize(16).TextColor(k.Ink).Padding(0, 6).Key("room-back").Label("Back to the machines").
 				Cursor(ui.CursorPointer).OnClick(s.closeRoom)
-			ui.Text(c, k.caps("NEW ROOM")).Font(k.mono()).FontSize(11).LetterSpacing(k.track(1.1)).TextColor(k.Ink)
+			ui.Text(c, "NEW ROOM").Font(Mono).FontSize(11).LetterSpacing(1.1).TextColor(k.Ink)
 		})
 		if dev != nil && dev.d.pairing != nil {
 			s.p5PairPaneView(c, k, dev.d, dev.d.pairing, inner, func() { dev.closeIt(); s.adock.room = nil })
 			return
 		}
-		ui.Text(c, k.caps("WHERE")).Font(k.mono()).FontSize(9).LetterSpacing(k.track(.9)).TextColor(k.Muted)
+		ui.Text(c, "WHERE").Font(Mono).FontSize(9).LetterSpacing(.9).TextColor(k.Muted)
 		s.roomHereRow(c, k, r, inner)
 		if dev == nil {
 			return
@@ -137,7 +137,7 @@ func roomChoice(c *ui.Context, k Ink, key, icon, name, meta string, on bool, pic
 			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(1).Children(func() {
 				ui.Text(c, name).Font(k.face()).FontSize(14).FontWeight(600).TextColor(k.Ink).SingleLine()
 				if meta != "" {
-					ui.Text(c, meta).Font(k.mono()).FontSize(9.5).TextColor(k.Muted).Wrap().MaxLines(2)
+					ui.Text(c, meta).Font(Mono).FontSize(9.5).TextColor(k.Muted).Wrap().MaxLines(2)
 				}
 			})
 		})
@@ -171,7 +171,7 @@ func (s *Store) roomHereRow(c *ui.Context, k Ink, r *dockRoom, inner float32) {
 func (s *Store) roomFolderFields(c *ui.Context, k Ink, st *Store, f *workspaceCreate, r *dockRoom, w float32) {
 	input := func(key, label, placeholder string, value *string) ui.Element {
 		return imeTextInputBase(c.Key(key), value).Label(label).Placeholder(placeholder).PlaceholderColor(k.Muted).
-			Height(30).Padding(0, 9).Font(k.mono()).FontSize(12).TextColor(k.Ink).Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Radius(k.R(4)).Disabled(f.busy)
+			Height(30).Padding(0, 9).Font(Mono).FontSize(12).TextColor(k.Ink).Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Radius(k.R(4)).Disabled(f.busy)
 	}
 	name := input("room-name", "Room name", "room name", &f.name).FillWidth().AutoFocus()
 	if name.Changed() {

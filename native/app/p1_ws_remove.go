@@ -39,7 +39,7 @@ func (s *Store) workspaceRemoveSheet(c *ui.Context, k Ink, w, h float32) {
 			}
 			// .cr-ws-new-head: the pixel face at 8, .12em, muted, 2/4 in; the words keep their case.
 			ui.Box(c).Width(inner).Height(14).Padding(0, 2, 4, 2).Children(func() {
-				ui.Text(c, title).Font(k.mono()).FontSize(8).LetterSpacing(k.track(.96)).TextColor(k.Muted).SingleLine().Width(inner - 4)
+				ui.Text(c, title).Font(Mono).FontSize(8).LetterSpacing(.96).TextColor(k.Muted).SingleLine().Width(inner - 4)
 			})
 			line := func(text string, col ui.Color, w float32) {
 				p1SpaceWrapped(c, text, col, w)
@@ -81,7 +81,7 @@ func (s *Store) workspaceRemoveSheet(c *ui.Context, k Ink, w, h float32) {
 					}
 					b := ui.Box(c).Height(26).Padding(0, 10).Radius(k.R(3)).Background(bg).InsetShadow(0, 0, 0, 1, edge).AlignItems(ui.Center).Justify(ui.Center).
 						Label(label).Disabled(disabled).DimDisabled(false).OnClick(do).Children(func() {
-						ui.Text(c, k.caps(label)).Font(k.mono()).FontSize(9).LetterSpacing(k.track(.72)).TextColor(fg).SingleLine()
+						ui.Text(c, Caps(label)).Font(Mono).FontSize(9).LetterSpacing(.72).TextColor(fg).SingleLine()
 					})
 					if disabled && danger {
 						b.Opacity(.4)

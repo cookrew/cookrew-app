@@ -308,12 +308,12 @@ func (s *Store) translationStrip(c *ui.Context, k Ink, agent string, w float32, 
 	button := func(word string) {
 		// .cr-btn.sm, as the full view's other buttons (p2OpenTerminal).
 		ui.Box(c).Height(20).Padding(0, 8).Background(k.Card).Border(1, k.Rule).Radius(k.R(5)).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			ui.Text(c, word).Font(k.mono()).FontSize(8.5).LetterSpacing(k.track(0.68)).TextColor(k.Ink).Translate(0, -1) // MyGo's mono sits a pixel low
+			ui.Text(c, word).Font(Mono).FontSize(8.5).LetterSpacing(0.68).TextColor(k.Ink).Translate(0, -1) // MyGo's mono sits a pixel low
 		}).Key("tr-" + strings.ToLower(word)).Label(word).OnClick(t.clear)
 	}
 	ui.Row(c).Absolute().Left(0).Top(0).Size(w, translateStripH).Padding(5, 12).Gap(10).AlignItems(ui.Center).Background(bg).
 		BorderWidth(0, 0, 1, 0).BorderColor(dim).Key("translation").Children(func() {
-		ui.Text(c, say).Font(k.mono()).FontSize(10).LetterSpacing(k.track(0.4)).TextColor(fg).SingleLine().Grow(1).Shrink(1).MinWidth(0)
+		ui.Text(c, say).Font(Mono).FontSize(10).LetterSpacing(0.4).TextColor(fg).SingleLine().Grow(1).Shrink(1).MinWidth(0)
 		switch {
 		case t.working:
 			button("STOP")
@@ -377,7 +377,7 @@ func (s *Store) fullTranslateRows(c *ui.Context, k Ink) {
 						t.clear()
 						s.moreOpen = false
 					}).Children(func() {
-						ui.Text(c, k.caps("SHOW THE ORIGINAL")).Font(k.mono()).FontSize(10).LetterSpacing(k.track(0.6)).TextColor(k.Ink)
+						ui.Text(c, "SHOW THE ORIGINAL").Font(Mono).FontSize(10).LetterSpacing(0.6).TextColor(k.Ink)
 					})
 				}
 				for _, l := range translateLanguages {

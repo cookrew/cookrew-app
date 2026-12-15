@@ -124,7 +124,7 @@ func (s *Store) browserBodyIn(c *ui.Context, k Ink, t thing, card *Card, w, h fl
 		// The page is over the window (browserFullView); this place keeps its room.
 		b.host = &browserHost{t: t, card: *card}
 		ui.Box(c).Size(w, h).Background(k.Paper2).Children(func() {
-			ui.Text(c, "Full screen").Font(k.mono()).FontSize(12).TextColor(k.Muted).Attach(ui.AnchorCenter, ui.AnchorCenter)
+			ui.Text(c, "Full screen").Font(Mono).FontSize(12).TextColor(k.Muted).Attach(ui.AnchorCenter, ui.AnchorCenter)
 		})
 		return
 	}
@@ -195,7 +195,7 @@ func (s *Store) browserPage(c *ui.Context, k Ink, t thing, card Card, w, h float
 			case "plus", "expand", "collapse":
 				k.CrGlyph(c, glyph, k.Ink, 12)
 			default:
-				ui.Text(c, glyph).Font(k.mono()).FontSize(8.5).TextColor(k.Ink).NoWrap()
+				ui.Text(c, glyph).Font(Mono).FontSize(8.5).TextColor(k.Ink).NoWrap()
 			}
 		})
 	}
@@ -245,7 +245,7 @@ func (s *Store) browserPage(c *ui.Context, k Ink, t thing, card Card, w, h float
 			plate.Children(func() {
 				ui.Text(c, pageHeading(active)).Font(Sans).FontSize(12).FontWeight(600).TextColor(k.Ink).SingleLine().Width(wordsW)
 				if sub != "" {
-					ui.Text(c, sub).Font(k.mono()).FontSize(9.5).TextColor(k.Muted).SingleLine().Width(wordsW)
+					ui.Text(c, sub).Font(Mono).FontSize(9.5).TextColor(k.Muted).SingleLine().Width(wordsW)
 				}
 			}).Key("browser-idplate").Label("Address: " + active.URL).OnClick(func() { s.browserEditAddress(card) })
 		}
@@ -280,11 +280,11 @@ func (s *Store) browserPageUnder(c *ui.Context, k Ink, t thing, card Card, w, h,
 				}
 				ui.Row(c).Height(22).MaxWidth(200).Padding(0, 5.5, 0, 10.5).Gap(6).AlignItems(ui.Center).Radius(k.R(3)).Background(bg).InsetShadow(0, 0, 0, 1, line).
 					Key("browser-tab-" + tab.ID).Label(tab.URL).OnClick(func() { s.patchBrowser(card.ID, selectTabPatch(tab)) }).Children(func() {
-					ui.Text(c, tabLabel(tab)).Font(k.mono()).FontSize(10.5).TextColor(fg).SingleLine().MaxWidth(160)
+					ui.Text(c, tabLabel(tab)).Font(Mono).FontSize(10.5).TextColor(fg).SingleLine().MaxWidth(160)
 					ui.Box(c).Padding(1, 3).Key("browser-tab-close-" + tab.ID).Label("Close tab").OnClick(func() {
 						s.patchBrowser(card.ID, closeTabPatch(card, tab.ID))
 					}).Children(func() {
-						ui.Text(c, "×").Font(k.mono()).FontSize(12).LineHeight(1).TextColor(k.Muted)
+						ui.Text(c, "×").Font(Mono).FontSize(12).LineHeight(1).TextColor(k.Muted)
 					})
 				})
 			}
@@ -313,7 +313,7 @@ func (s *Store) browserPageUnder(c *ui.Context, k Ink, t thing, card Card, w, h,
 // in ink, 8 in, amber-deep line, 6 round. Enter resolves it and goes; Esc gives up. Its size is the caller's.
 func (s *Store) browserAddressField(c *ui.Context, k Ink, card Card) ui.Element {
 	b, active := s.chromeFor(card), activeBrowserTab(card)
-	field := imeTextInputBase(c.Key("browser-address-"+card.ID), &b.address).Label("Address").Font(k.mono()).FontSize(10.5).TextColor(k.Ink).CaretColor(k.Ink).
+	field := imeTextInputBase(c.Key("browser-address-"+card.ID), &b.address).Label("Address").Font(Mono).FontSize(10.5).TextColor(k.Ink).CaretColor(k.Ink).
 		Padding(0, 8).Background(k.Card).Radius(k.R(6)).Border(1, k.SealText).AutoFocus().
 		OnSubmit(func() {
 			if resolved, ok := resolveAddress(b.address); ok {
@@ -341,7 +341,7 @@ func (s *Store) browserTabsPill(c *ui.Context, k Ink, card Card) ui.Element {
 	return ui.Row(c).Width(37.8).Padding(0, 8).Gap(4).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).
 		Key("browser-" + label).Label(label).OnClick(func() { b.tabsOpen = !b.tabsOpen }).Children(func() {
 		k.CrGlyph(c, "browser", k.Ink, 12)
-		ui.Text(c, strconv.Itoa(n)).Font(k.mono()).FontSize(9).LineHeight(1).TextColor(k.Ink).NoWrap()
+		ui.Text(c, strconv.Itoa(n)).Font(Mono).FontSize(9).LineHeight(1).TextColor(k.Ink).NoWrap()
 	})
 }
 

@@ -158,7 +158,7 @@ func TestFullInActiveFrames(t *testing.T) {
 	if dir == "" {
 		t.Skip("set COOKREW_DOCK_FRAMES to a folder to write the frames")
 	}
-	for _, skin := range []string{"ink", "bloom"} {
+	for _, skin := range []string{"ink", "glass"} {
 		s, tt, settle := chatFullWorld(t, 1280)
 		s.Skin = skin
 		a, _ := chatTwoAgents(t, s)

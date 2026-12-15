@@ -71,9 +71,9 @@ func (s *Store) doorMovedCard(c *ui.Context, k Ink, door source.MovedDoor, width
 		if sh.doorFailed == door.Slug {
 			// 14.5 to a line (.door-moved-bad's 1.45), the box pinned to it; the mono lifted 1px.
 			bad := "It did not come back — " + door.By + " may be offline, or cookrew.dev unreachable."
-			bw, _ := c.MeasureText(0, ui.Span{Text: bad, Font: k.mono(), Size: 10})
+			bw, _ := c.MeasureText(0, ui.Span{Text: bad, Font: Mono, Size: 10})
 			lines := max(1, float32(math.Ceil(float64(bw/(width-58)))))
-			ui.Text(c, bad).Font(k.mono()).FontSize(10).LineHeight(1.45).TextColor(k.Wait).Wrap().FillWidth().Height(14.5*lines).Margin(-1, 0, 1, 0)
+			ui.Text(c, bad).Font(Mono).FontSize(10).LineHeight(1.45).TextColor(k.Wait).Wrap().FillWidth().Height(14.5*lines).Margin(-1, 0, 1, 0)
 		}
 		ui.Row(c).Gap(6).Children(func() {
 			label := "TAKE IT BACK"
@@ -137,7 +137,7 @@ func noticeCard(c *ui.Context, k Ink, glyph string, width float32, body func()) 
 
 func noticeSentence(c *ui.Context, k Ink, s string) {
 	// The mono sits 1px low here: lifted, its box kept.
-	ui.Text(c, s).Font(k.mono()).FontSize(11).LineHeight(1.45).TextColor(k.Ink).Wrap().FillWidth().Margin(-1, 0, 1, 0)
+	ui.Text(c, s).Font(Mono).FontSize(11).LineHeight(1.45).TextColor(k.Ink).Wrap().FillWidth().Margin(-1, 0, 1, 0)
 }
 
 // noticeButton is .door-moved-b: 10px caps, 4/8 in on a 1px edge (the CSS's 1.5 at ×1).
@@ -147,7 +147,7 @@ func noticeButton(c *ui.Context, k Ink, label string, primary, disabled bool, cl
 		bg, border = k.Gold, k.Rule
 	}
 	b := ui.Box(c).Height(23).Padding(0, 9).Background(bg).InsetShadow(0, 0, 0, 1, border).Justify(ui.Center).Label(label).Disabled(disabled).DimDisabled(false).OnClick(click).Children(func() {
-		ui.Text(c, label).Font(k.mono()).FontSize(10).FontWeight(700).LetterSpacing(k.track(0.4)).TextColor(k.Ink).NoWrap()
+		ui.Text(c, label).Font(Mono).FontSize(10).FontWeight(700).LetterSpacing(0.4).TextColor(k.Ink).NoWrap()
 	})
 	if disabled {
 		b.Opacity(0.6)

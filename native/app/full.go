@@ -89,10 +89,9 @@ func (s *Store) stageFull(c *ui.Context, k Ink, w, h float64) {
 	s.p1DeckCards(c, k, crew, w, h, sw, sh, func() {
 		if sub := s.frontSub(crew); sub != nil {
 			// A subagent in front: its own sheet, read-only (stage/SubagentSheet.tsx).
-			s.subagentSheet(c, k.Slate(), a, *sub, sw, sh)
+			s.subagentSheet(c, k, a, *sub, sw, sh)
 		} else {
-			// Under Pixel Bloom the sheet is the slate card, read in its own ink (skin_bloom.go).
-			s.agentSheet(c, k.Slate(), a, status, sw, sh)
+			s.agentSheet(c, k, a, status, sw, sh)
 		}
 	})
 	s.fullWhere(c, k, crew, w, h, g.inset+sh)
@@ -115,7 +114,7 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 		if gl {
 			sheet = glassSheet(sheet, k)
 		} else {
-			sheet = sheet.Background(k.Card).Radius(k.sheetRadius())
+			sheet = sheet.Background(k.Card).Radius(k.R(16))
 		}
 		sheet = sheet.InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 14, 40, 0, k.shadow(k.Shadow))
 	}
@@ -248,7 +247,7 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 			}
 			t := s.termOf(a, k)
 			if t.Err != nil {
-				ui.Text(c, "The terminal cannot start here: "+t.Err.Error()).Font(k.mono()).FontSize(12).TextColor(k.Muted).Wrap().Padding(16)
+				ui.Text(c, "The terminal cannot start here: "+t.Err.Error()).Font(Mono).FontSize(12).TextColor(k.Muted).Wrap().Padding(16)
 				return
 			}
 			gh := bh
@@ -286,7 +285,7 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 // fullDelKey is the head's × that retires the agent (a phone's head, and the renderer's).
 func (s *Store) fullDelKey(c *ui.Context, k Ink, a *FleetAgent, sw float64, g fullGeo, bodyRadius float32) {
 	At(ui.Box(c).Size(22, 22).Radius(k.R(min(11, bodyRadius))).Background(k.Card).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-		ui.Text(c, "×").Font(k.mono()).FontSize(14).TextColor(k.Muted)
+		ui.Text(c, "×").Font(Mono).FontSize(14).TextColor(k.Muted)
 	}), sw-float64(g.delRight), float64(g.delY)).Key("full-del").Label("Remove " + a.Name).OnClick(func() { s.closing, s.closeErr = a.ID, "" })
 }
 
@@ -338,7 +337,7 @@ func (s *Store) fullTools(c *ui.Context, k Ink, a *FleetAgent, sw float64) float
 		if room.Room.Role == "owner" && s.p4ShareToWindow() {
 			share = s.p4ReportShare
 		}
-		roomWidth = p7CardRoomToolsWidth(c, k, room.Room, share != nil)
+		roomWidth = p7CardRoomToolsWidth(c, room.Room, share != nil)
 	}
 	g := s.geo()
 	x := float32(sw) - 233 - roomWidth
@@ -364,7 +363,7 @@ func (s *Store) fullTools(c *ui.Context, k Ink, a *FleetAgent, sw float64) float
 				fg, ring = k.Seal, k.Seal
 			}
 			ui.Box(c).Size(48, g.toolH).Radius(k.R(6)).Background(bg).InsetShadow(0, 0, 0, 1, ring).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-				lookText(c, k, g, lookLabel[look]).TextColor(fg)
+				lookText(c, g, lookLabel[look]).TextColor(fg)
 			}).Key("full-look").Label("Showing " + look + " — switch to " + nextLook(look)).OnClick(func() { s.look = nextLook(look) })
 		}
 		s.makeTool(c, k, a, "note", "fv-note")
@@ -385,7 +384,7 @@ func (s *Store) fullPager(c *ui.Context, k Ink, crew []FleetAgent, w, y float64)
 	arrow := func(glyph, label string, d int) {
 		off := at+d < 0 || at+d > len(deck)-1
 		b := ui.Box(c).Size(24, 22).Radius(k.R(7)).Background(k.Card).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			ui.Text(c, glyph).Font(k.mono()).FontSize(13).TextColor(k.Ink)
+			ui.Text(c, glyph).Font(Mono).FontSize(13).TextColor(k.Ink)
 		}).Key("pager-" + label).Label(label)
 		if off {
 			b.Opacity(.35)
@@ -441,7 +440,7 @@ func (s *Store) fullPager(c *ui.Context, k Ink, crew []FleetAgent, w, y float64)
 			arrow("›", "Next", 1)
 		}
 		if count {
-			ui.Text(c, itoa(current+1)+"/"+itoa(len(groups))).Font(k.mono()).FontSize(10).LineHeight(1).LetterSpacing(k.track(0.6)).TextColor(k.Muted).MinWidth(34)
+			ui.Text(c, itoa(current+1)+"/"+itoa(len(groups))).Font(Mono).FontSize(10).LineHeight(1).LetterSpacing(0.6).TextColor(k.Muted).MinWidth(34)
 		}
 	}), w/2-rowW/2, y)
 }

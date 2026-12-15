@@ -91,17 +91,17 @@ func (s *Store) waitBox(c *ui.Context, k Ink, to, name string, row whoRow, v *wa
 			})
 			ui.Column(c).Gap(1).Grow(1).Shrink(1).MinWidth(0).Children(func() {
 				ui.Row(c).Gap(4).Children(func() {
-					ui.Text(c, name).Font(k.mono()).FontSize(9.5).LineHeight(1.3).TextColor(k.Wait)
-					ui.Text(c, k.caps("NEEDS YOU")).Font(k.mono()).FontSize(9.5).LineHeight(1.3).FontWeight(600).LetterSpacing(k.track(0.76)).TextColor(k.Wait)
+					ui.Text(c, name).Font(Mono).FontSize(9.5).LineHeight(1.3).TextColor(k.Wait)
+					ui.Text(c, "NEEDS YOU").Font(Mono).FontSize(9.5).LineHeight(1.3).FontWeight(600).LetterSpacing(0.76).TextColor(k.Wait)
 				})
 				ui.Text(c, ch.Question).Font(k.face()).FontSize(13).LineHeight(1.3).FontWeight(600).TextColor(k.Ink)
-				ui.Text(c, subWords(ch)).Font(k.mono()).FontSize(10).LineHeight(1.4).TextColor(k.Muted)
+				ui.Text(c, subWords(ch)).Font(Mono).FontSize(10).LineHeight(1.4).TextColor(k.Muted)
 			})
 		})
 		if ch.Steps != nil {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				step := func(glyph, label string, dir int) {
-					ui.Text(c, glyph).Font(k.mono()).FontSize(13).TextColor(k.Ink).Padding(0, 6).Key("wait-" + label).Label(label).OnClick(func() {
+					ui.Text(c, glyph).Font(Mono).FontSize(13).TextColor(k.Ink).Padding(0, 6).Key("wait-" + label).Label(label).OnClick(func() {
 						if leaving {
 							return
 						}
@@ -110,7 +110,7 @@ func (s *Store) waitBox(c *ui.Context, k Ink, to, name string, row whoRow, v *wa
 					})
 				}
 				step("‹", "Previous question", -1)
-				ui.Text(c, strconv.Itoa(ch.Steps.Done)+" of "+strconv.Itoa(ch.Steps.Total)+" answered").Font(k.mono()).FontSize(10).TextColor(k.InkSoft)
+				ui.Text(c, strconv.Itoa(ch.Steps.Done)+" of "+strconv.Itoa(ch.Steps.Total)+" answered").Font(Mono).FontSize(10).TextColor(k.InkSoft)
 				step("›", "Next question", 1)
 			})
 		}
@@ -118,23 +118,23 @@ func (s *Store) waitBox(c *ui.Context, k Ink, to, name string, row whoRow, v *wa
 			ui.Column(c).Gap(6).Children(func() {
 				if a := ch.About; a != nil {
 					if a.Title != nil {
-						ui.Text(c, *a.Title).Font(k.mono()).FontSize(11).FontWeight(700).TextColor(k.Ink)
+						ui.Text(c, *a.Title).Font(Mono).FontSize(11).FontWeight(700).TextColor(k.Ink)
 					}
 					for _, n := range a.Notes {
-						ui.Text(c, n).Font(k.mono()).FontSize(10).TextColor(k.InkSoft)
+						ui.Text(c, n).Font(Mono).FontSize(10).TextColor(k.InkSoft)
 					}
 					if a.Partial {
-						ui.Text(c, "↑ top scrolled off").Font(k.mono()).FontSize(9).TextColor(k.Muted)
+						ui.Text(c, "↑ top scrolled off").Font(Mono).FontSize(9).TextColor(k.Muted)
 					}
 					if len(a.Body) > 0 {
-						ui.Text(c, strings.Join(a.Body, "\n")).Font(k.mono()).FontSize(11).TextColor(k.Ink).Padding(6, 8).Radius(k.R(6)).
+						ui.Text(c, strings.Join(a.Body, "\n")).Font(Mono).FontSize(11).TextColor(k.Ink).Padding(6, 8).Radius(k.R(6)).
 							Background(k.Paper2).Label("What the agent asks to do")
 					}
 				}
 				for _, r := range ch.Review {
 					ui.Column(c).Children(func() {
-						ui.Text(c, r.Question).Font(k.mono()).FontSize(10).TextColor(k.InkSoft)
-						ui.Text(c, r.Answer).Font(k.mono()).FontSize(11).TextColor(k.Ink)
+						ui.Text(c, r.Question).Font(Mono).FontSize(10).TextColor(k.InkSoft)
+						ui.Text(c, r.Answer).Font(Mono).FontSize(11).TextColor(k.Ink)
 					})
 				}
 				ui.Column(c).Gap(5).Children(func() {
@@ -145,8 +145,8 @@ func (s *Store) waitBox(c *ui.Context, k Ink, to, name string, row whoRow, v *wa
 			})
 		})
 		ui.Row(c).Justify(ui.SpaceBetween).Padding(0, 2).Children(func() {
-			ui.Text(c, k.caps(how)).Font(k.mono()).FontSize(9).LineHeight(1.4).LetterSpacing(k.track(0.54)).TextColor(k.Muted).Key("wait-how").Label(how)
-			ui.Text(c, k.caps(what)).Font(k.mono()).FontSize(9).LineHeight(1.4).LetterSpacing(k.track(0.54)).TextColor(k.Muted)
+			ui.Text(c, Caps(how)).Font(Mono).FontSize(9).LineHeight(1.4).LetterSpacing(0.54).TextColor(k.Muted).Key("wait-how").Label(how)
+			ui.Text(c, Caps(what)).Font(Mono).FontSize(9).LineHeight(1.4).LetterSpacing(0.54).TextColor(k.Muted)
 		})
 	})
 	return gone
@@ -197,7 +197,7 @@ func waitRowLook(c *ui.Context, k Ink, L func(float64) float32, v *waitView, i i
 	}
 	r = r.Children(func() {
 		ui.Box(c).MinWidth(L(22)).Height(L(22)).Padding(0, L(4)).Radius(k.R(L(6))).Background(k.Hair).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			key := ui.Text(c, mark).Font(k.mono()).FontSize(L(11)).FontWeight(600).LineHeight(1).TextColor(k.Ink)
+			key := ui.Text(c, mark).Font(Mono).FontSize(L(11)).FontWeight(600).LineHeight(1).TextColor(k.Ink)
 			if L(1) > 1 {
 				// JetBrains Mono at a card's scale: its box at a fraction, set where Chrome sets it.
 				p4Snap(c, key, p4SnapPhase, p4SnapLift)
@@ -219,10 +219,10 @@ func waitRowLook(c *ui.Context, k Ink, L func(float64) float32, v *waitView, i i
 			}
 		})
 		if o.Checked != nil {
-			ui.Text(c, map[bool]string{true: "✓", false: ""}[*o.Checked]).Font(k.mono()).FontSize(L(12)).TextColor(k.Seal).Width(L(14))
+			ui.Text(c, map[bool]string{true: "✓", false: ""}[*o.Checked]).Font(Mono).FontSize(L(12)).TextColor(k.Seal).Width(L(14))
 		}
 		if isAt(ch.EscIndex, i) {
-			esc := ui.Text(c, "esc · then type").Font(k.mono()).FontSize(L(9.5)).TextColor(k.Muted)
+			esc := ui.Text(c, "esc · then type").Font(Mono).FontSize(L(9.5)).TextColor(k.Muted)
 			if small {
 				esc.Translate(0, -1)
 			} else if big {
@@ -230,7 +230,7 @@ func waitRowLook(c *ui.Context, k Ink, L func(float64) float32, v *waitView, i i
 			}
 		}
 		if o.Role == "type" {
-			ui.Text(c, "type · the box ↓").Font(k.mono()).FontSize(L(9.5)).TextColor(k.Muted)
+			ui.Text(c, "type · the box ↓").Font(Mono).FontSize(L(9.5)).TextColor(k.Muted)
 		}
 	}).Key("wait-row-" + strconv.Itoa(i)).Label(rowLabel(ch, i))
 	switch {
@@ -305,7 +305,7 @@ func (s *Store) whoPicker(c *ui.Context, k Ink, to string, rows []whoRow, harnes
 	}
 	panel.Children(func() {
 		// .pf-who-find: 32 tall, 0 10 in, 8 round, the second paper, 12.5px mono.
-		find := imeTextInputBase(c.Key("who-find"), &p.whoQuery).Placeholder("Send to…").Font(k.mono()).FontSize(12.5).TextColor(k.Ink).
+		find := imeTextInputBase(c.Key("who-find"), &p.whoQuery).Placeholder("Send to…").Font(Mono).FontSize(12.5).TextColor(k.Ink).
 			PlaceholderColor(k.Muted).CaretColor(k.Ink).Label("Send to").Height(32).Padding(0, 10).Radius(k.R(8)).Background(k.Paper2)
 		find.OnTextKey(func(tk ui.TextKey) bool {
 			switch tk.Key {
@@ -330,7 +330,7 @@ func (s *Store) whoPicker(c *ui.Context, k Ink, to string, rows []whoRow, harnes
 		}
 		group := func(title string, body func()) {
 			// .pf-who-title: 10px/1.2, .12em, 8 6 4 round it.
-			ui.Text(c, k.caps(title)).Font(k.mono()).FontSize(10).LineHeight(1.2).LetterSpacing(k.track(1.2)).TextColor(k.Muted).Height(12).Margin(6, 6, 6, 6) // 8 over, 4 under in the page; MyGo sets the glyphs 2 lower
+			ui.Text(c, Caps(title)).Font(Mono).FontSize(10).LineHeight(1.2).LetterSpacing(1.2).TextColor(k.Muted).Height(12).Margin(6, 6, 6, 6) // 8 over, 4 under in the page; MyGo sets the glyphs 2 lower
 			body()
 		}
 		// .pf-who-row: 38 tall, 0 8 in, 10 apart, 9 round; the name serif 600 14px, its state 10.5px mono
@@ -346,10 +346,10 @@ func (s *Store) whoPicker(c *ui.Context, k Ink, to string, rows []whoRow, harnes
 					col = k.Wait
 				}
 				if sub != "" {
-					ui.Text(c, sub).Font(k.mono()).FontSize(10.5).LineHeight(1).TextColor(col).NoWrap()
+					ui.Text(c, sub).Font(Mono).FontSize(10.5).LineHeight(1).TextColor(col).NoWrap()
 				}
 				if key == active {
-					ui.Text(c, "⏎").Font(k.mono()).FontSize(11).LineHeight(1).TextColor(k.Muted).Margin(0, 0, 0, 6-10)
+					ui.Text(c, "⏎").Font(Mono).FontSize(11).LineHeight(1).TextColor(k.Muted).Margin(0, 0, 0, 6-10)
 				}
 			}).Key("who-" + key).Label(label).OnClick(func() { pick(key) })
 			if key == current {
@@ -412,7 +412,7 @@ func (s *Store) whoPicker(c *ui.Context, k Ink, to string, rows []whoRow, harnes
 			})
 		})
 		if len(keys) == 0 {
-			ui.Text(c, "Nobody called “"+jsTrim(p.whoQuery)+"”").Font(k.mono()).FontSize(11).TextColor(k.Muted).Padding(4)
+			ui.Text(c, "Nobody called “"+jsTrim(p.whoQuery)+"”").Font(Mono).FontSize(11).TextColor(k.Muted).Padding(4)
 		}
 	})
 }

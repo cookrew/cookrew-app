@@ -100,11 +100,11 @@ func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
 			barBG, barInk = k.stripBG(), k.Gold
 		}
 		bar := ui.Row(c.Key("stage-dock-narrow")).Absolute().Bottom(barBottom).Left(8).Right(8).Height(dockNarrowH).Padding(0, 6, 0, 5).Gap(6).AlignItems(ui.Center).
-			Background(barBG).Radius(k.dockRadius()).InsetShadow(0, 0, 0, 1, barInk).Transition(navMotion)
+			Background(barBG).Radius(k.R(22)).InsetShadow(0, 0, 0, 1, barInk).Transition(navMotion)
 		if k.darkStrip() {
 			bar = k.Panel(bar, "dock")
 		}
-		if !k.darkStrip() || k.isBloom() {
+		if !k.darkStrip() {
 			bar = bar.Shadow(0, 8, 24, 0, k.shadow(k.Shadow))
 		}
 		bar.Children(func() {

@@ -174,7 +174,7 @@ func (s *Store) hintCard(c *ui.Context, k Ink, w, h float32) {
 	inner := cw - 32
 	// Mono sits a pixel lower in its line in MyGo than in Chrome: each line is drawn one up.
 	para := func(text string, weight int, color ui.Color) ui.Element {
-		return ui.Text(c, text).Font(k.mono()).FontSize(12.5).FontWeight(weight).LineHeight(1.45).TextColor(color).Wrap().Width(inner).Translate(0, -1)
+		return ui.Text(c, text).Font(Mono).FontSize(12.5).FontWeight(weight).LineHeight(1.45).TextColor(color).Wrap().Width(inner).Translate(0, -1)
 	}
 	ui.Column(c).Absolute().Right(16).Bottom(88).Width(cw).Padding(14, 16).Radius(k.R(14)).Background(k.Card).
 		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 12, 32, 0, k.shadow(k.Shadow)).ZIndex(60).Label(title).Children(func() {
@@ -204,7 +204,7 @@ func hintButton(c *ui.Context, k Ink, label string, primary bool, do func()) {
 		bg, fg, pad, weight = k.Ink, k.Paper, 18, 600
 	}
 	ui.Box(c).Height(36).Padding(0, pad).Radius(k.R(999)).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Label(label).OnClick(do).Children(func() {
-		ui.Text(c, label).Font(k.mono()).FontSize(12.5).FontWeight(weight).LineHeight(1.45).TextColor(fg).NoWrap().Translate(0, -1)
+		ui.Text(c, label).Font(Mono).FontSize(12.5).FontWeight(weight).LineHeight(1.45).TextColor(fg).NoWrap().Translate(0, -1)
 	})
 }
 
@@ -239,7 +239,7 @@ func (s *Store) pairSheet(c *ui.Context, k Ink, w, h float32) {
 		ui.Column(c).Width(sw).Padding(22, 24).Gap(10).Background(k.Card).Border(2, k.Rule).Shadow(4, 4, 0, 0, k.shadow(k.Rule)).
 			Attach(ui.AnchorCenter, ui.AnchorCenter).OnClick(func() {}).Label("Pair a phone").Children(func() {
 			ui.Row(c).Width(sw - 48).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, k.caps("PAIR A PHONE")).Font(k.mono()).FontSize(11).LetterSpacing(k.track(1)).FontWeight(700).TextColor(k.Ink).Grow(1)
+				ui.Text(c, "PAIR A PHONE").Font(Mono).FontSize(11).LetterSpacing(1).FontWeight(700).TextColor(k.Ink).Grow(1)
 				ui.Text(c, "✕").Font(Sans).FontSize(16).TextColor(k.InkSoft).Padding(4, 8).Label("Close").OnClick(closeIt)
 			})
 			if !hs.asked {
@@ -261,7 +261,7 @@ func (s *Store) pairSheet(c *ui.Context, k Ink, w, h float32) {
 			if id != "" {
 				name += " · id " + id
 			}
-			ui.Text(c, name).Font(k.mono()).FontSize(11).TextColor(k.Ink).AlignSelf(ui.Center)
+			ui.Text(c, name).Font(Mono).FontSize(11).TextColor(k.Ink).AlignSelf(ui.Center)
 			ui.Text(c, note).Font(Sans).FontSize(11.5).LineHeight(1.4).TextColor(k.Muted).Wrap().Width(sw - 48)
 		})
 	})

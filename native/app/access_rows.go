@@ -147,7 +147,7 @@ func (s *Store) accessRowsView(c *ui.Context, k Ink, w float32, bare bool) {
 		if a.form != nil {
 			s.endpointForm(c, k, w)
 		} else if a.problem != "" {
-			routeBad(c, k, a.problem, w)
+			routeBad(c, a.problem, w)
 		}
 	})
 }
@@ -170,7 +170,7 @@ func (s *Store) endpointForm(c *ui.Context, k Ink, w float32) {
 				a.focus = ""
 			}
 			if a.field == id && a.problem != "" {
-				routeBad(c, k, a.problem, inner)
+				routeBad(c, a.problem, inner)
 			}
 		}
 		protocol := func(id, label string) { routeBtn(c, k, label, f.Protocol == id, a.busy, func() { f.Protocol = id }) }
@@ -196,7 +196,7 @@ func (s *Store) endpointForm(c *ui.Context, k Ink, w float32) {
 			guideText(c, k, "More services accept it. It leaves out hooks, MCP servers and CLAUDE.md.", inner)
 		}
 		if a.problem != "" && (a.field == "" || a.field == "protocol") {
-			routeBad(c, k, a.problem, inner)
+			routeBad(c, a.problem, inner)
 		}
 		label := "Check and save"
 		if a.busy {

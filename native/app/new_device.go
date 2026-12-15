@@ -57,17 +57,17 @@ func newSheetView(c *ui.Context, k Ink, inner float32, face, title string, field
 				if src.Icon != "" {
 					k.CrGlyph(c, src.Icon, k.Ink, 16)
 				}
-				ui.Text(c, src.Name).Font(k.mono()).FontSize(12).LineHeight(1.33).TextColor(k.Ink).Wrap().Width(cell - 18)
+				ui.Text(c, src.Name).Font(Mono).FontSize(12).LineHeight(1.33).TextColor(k.Ink).Wrap().Width(cell - 18)
 				if src.Meta != "" {
 					// 13px lines, the CSS's normal height for 10px mono.
-					mw, _ := c.MeasureText(0, ui.Span{Text: src.Meta, Font: k.mono(), Size: 10})
+					mw, _ := c.MeasureText(0, ui.Span{Text: src.Meta, Font: Mono, Size: 10})
 					lines := max(1, float32(math.Ceil(float64(mw/(cell-18)))))
-					ui.Text(c, src.Meta).Font(k.mono()).FontSize(10).LineHeight(1.3).TextColor(k.Muted).Wrap().Width(cell - 18).Height(13 * lines)
+					ui.Text(c, src.Meta).Font(Mono).FontSize(10).LineHeight(1.3).TextColor(k.Muted).Wrap().Width(cell - 18).Height(13 * lines)
 				}
 			})
 		}
 		ui.Column(c).Width(inner).Gap(6).Label(tsw(file, "FROM")).Children(func() {
-			ui.Text(c, tsw(file, "FROM")).Font(k.mono()).FontSize(9).LetterSpacing(k.track(.9)).TextColor(k.Muted).Height(12)
+			ui.Text(c, tsw(file, "FROM")).Font(Mono).FontSize(9).LetterSpacing(.9).TextColor(k.Muted).Height(12)
 			for i := 0; i < len(sources); i += 2 {
 				ui.Row(c).Width(inner).Gap(6).AlignItems(ui.Stretch).Children(func() {
 					card(sources[i])
@@ -102,7 +102,7 @@ func newSheetView(c *ui.Context, k Ink, inner float32, face, title string, field
 // newSheetHead is .cr-ws-new-head: 11 mono at .1em.
 func newSheetHead(c *ui.Context, k Ink, head string) {
 	// 14 high, as Chrome lays the line; MyGo's mono line comes out 14.52 and the dialog half a pixel taller.
-	ui.Text(c, head).Font(k.mono()).FontSize(11).LetterSpacing(k.track(1.1)).LineHeight(14.0 / 11).TextColor(k.Ink).Height(14)
+	ui.Text(c, head).Font(Mono).FontSize(11).LetterSpacing(1.1).LineHeight(14.0 / 11).TextColor(k.Ink).Height(14)
 }
 
 // newSheetSay is .cr-ws-say (and .refused, in col): 12/1.4 across the sheet, in the inherited face.

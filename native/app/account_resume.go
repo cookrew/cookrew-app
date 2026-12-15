@@ -273,7 +273,7 @@ func (s *Store) ladderView(c *ui.Context, k Ink, w float32, l *ladderCard, signe
 				label, hint, placeholder = cp("ACCOUNT_COPY.LADDER_RECOVERY_LABEL"), cp("ACCOUNT_COPY.LADDER_RECOVERY_HINT"), lit("ResumeLadder.tsx", "ABCD-EFGH")
 			}
 			ui.Box(c).Height(10).Margin(8, 0, 5, 0).Children(func() {
-				ui.Text(c, k.caps(label)).Font(k.mono()).FontSize(8).FontWeight(600).LetterSpacing(k.track(.64)).TextColor(k.Muted).NoWrap()
+				ui.Text(c, Caps(label)).Font(Mono).FontSize(8).FontWeight(600).LetterSpacing(.64).TextColor(k.Muted).NoWrap()
 			})
 			ui.Row(c).Width(w).Gap(10).AlignItems(ui.Center).Children(func() {
 				in := accountField(c, k, "ladder-"+l.rung, label, placeholder, &l.code, false, false).Grow(1).AutoFocus()

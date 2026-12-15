@@ -31,8 +31,8 @@ func (s *Store) p6ItemStep() float32 {
 }
 
 // p6PhoneWord is a stop's word on a phone: 11 px mono, 0.02 em apart (phone-type.css).
-func p6PhoneWord(c *ui.Context, k Ink, label string) float32 {
-	w, _ := c.MeasureText(0, ui.Span{Text: k.caps(label), Font: k.mono(), Size: 11})
+func p6PhoneWord(c *ui.Context, label string) float32 {
+	w, _ := c.MeasureText(0, ui.Span{Text: Caps(label), Font: Mono, Size: 11})
 	return w + float32(len([]rune(label)))*0.22
 }
 
@@ -58,12 +58,12 @@ func (s *Store) p6BarNarrow(c *ui.Context, k Ink, ctlW, stageW float32) {
 		if more == "" {
 			return 0
 		}
-		w, _ := c.MeasureText(0, ui.Span{Text: more, Font: k.mono(), Size: 10, Weight: 600})
+		w, _ := c.MeasureText(0, ui.Span{Text: more, Font: Mono, Size: 10, Weight: 600})
 		return max(24, w+8) + 3
 	}
 	group := func(label string, n int, w, step float32, more string) float32 {
 		if n == 0 {
-			return p6PhoneWord(c, k, label) + 4
+			return p6PhoneWord(c, label) + 4
 		}
 		return 6 + w + float32(n-1)*step + 4 + coinW(more)
 	}
@@ -83,7 +83,7 @@ func (s *Store) p6BarNarrow(c *ui.Context, k Ink, ctlW, stageW float32) {
 			st.w = 32
 			continue
 		}
-		st.w, st.grows = p6PhoneWord(c, k, st.label)+4, true
+		st.w, st.grows = p6PhoneWord(c, st.label)+4, true
 	}
 	itemsW := group("artifacts", iEnd-iStart, 36, 10, iMore)
 	agentsW := group("agents", len(shownFaces), 24, 12, aMore)
@@ -120,7 +120,7 @@ func (s *Store) p6BarNarrow(c *ui.Context, k Ink, ctlW, stageW float32) {
 					k.CrGlyph(c, st.icon, fg, 15)
 					return
 				}
-				ui.Text(c, k.caps(st.label)).Font(k.mono()).FontSize(11).LetterSpacing(k.track(0.22)).TextColor(fg).NoWrap().Padding(0, 0, 1, 0)
+				ui.Text(c, Caps(st.label)).Font(Mono).FontSize(11).LetterSpacing(0.22).TextColor(fg).NoWrap().Padding(0, 0, 1, 0)
 			}).Key("stop-" + st.label).Label(st.label).OnClick(func() { s.goStop(st.stop) })
 		}
 		ui.Row(c).Width(groupsW).Margin(0, 0, 0, 6).Height(28).Gap(2).AlignItems(ui.Center).Children(func() {
@@ -141,7 +141,7 @@ func (s *Store) p6GroupNarrow(c *ui.Context, k Ink, label string, stop Stop, w f
 	bg, fg := k.stopColors(s.stop == stop)
 	ui.Row(c).Width(w).Height(28).AlignItems(ui.Center).Radius(k.R(999)).Background(bg).Children(func() {
 		if n == 0 {
-			ui.Text(c, k.caps(label)).Font(k.mono()).FontSize(11).LetterSpacing(k.track(0.22)).TextColor(fg).NoWrap().Grow(1).TextAlign(ui.Center).Padding(0, 0, 1, 0).IgnoreInput(true)
+			ui.Text(c, Caps(label)).Font(Mono).FontSize(11).LetterSpacing(0.22).TextColor(fg).NoWrap().Grow(1).TextAlign(ui.Center).Padding(0, 0, 1, 0).IgnoreInput(true)
 			return
 		}
 		// The sliver and the faces' box are the pill's: a finger on them is on it, not aimed at the
@@ -149,7 +149,7 @@ func (s *Store) p6GroupNarrow(c *ui.Context, k Ink, label string, stop Stop, w f
 		ui.Box(c).Width(6).Height(28).HitTest(p6NoHit)
 		ui.Box(c).PaddingEnd(4).HitTest(p6NoHit).Children(faces)
 		if more != "" {
-			ui.Text(c, more).Font(k.mono()).FontSize(10).FontWeight(600).TextColor(k.Ink).NoWrap().
+			ui.Text(c, more).Font(Mono).FontSize(10).FontWeight(600).TextColor(k.Ink).NoWrap().
 				Height(24).MinWidth(24).Padding(0, 4).Margin(0, 3, 0, 0).TextAlign(ui.Center).LineHeight(2.1).
 				Radius(k.R(999)).Background(k.Paper2).Border(1.5, k.Hair2).ZIndex(45).
 				Key("group-more-" + label).Label(moreLabel).Tooltip(moreLabel).OnClick(turn)

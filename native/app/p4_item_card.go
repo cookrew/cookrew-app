@@ -61,7 +61,7 @@ func p4CardButton(c *ui.Context, k Ink, word string, w float32) ui.Element {
 		b = b.Padding(0, 8)
 	}
 	return b.Children(func() {
-		p4WordUp(ui.Text(c, word).Font(k.mono()).FontSize(10).FontWeight(600).LetterSpacing(k.track(0.8)).TextColor(k.Ink).NoWrap(), word)
+		p4WordUp(ui.Text(c, word).Font(Mono).FontSize(10).FontWeight(600).LetterSpacing(0.8).TextColor(k.Ink).NoWrap(), word)
 	})
 }
 
@@ -90,7 +90,7 @@ func (s *Store) p4ItemPage(c *ui.Context, k Ink, it itemFace, w float32, open fu
 				if line == "" {
 					line = "empty note"
 				}
-				ui.Text(c, line).Font(k.mono()).FontSize(10).LineHeight(1.2).TextColor(k.InkSoft).SingleLine().Height(12).Translate(0, -1)
+				ui.Text(c, line).Font(Mono).FontSize(10).LineHeight(1.2).TextColor(k.InkSoft).SingleLine().Height(12).Translate(0, -1)
 				ui.Box(c).FillWidth().Height(1).Background(k.Hair2).Margin(2, 0, 0, 0)
 				ui.Box(c).FillWidth().Height(1).Background(k.Hair2).Margin(2, 0, 0, 0)
 			})
@@ -103,9 +103,9 @@ func (s *Store) p4ItemPage(c *ui.Context, k Ink, it itemFace, w float32, open fu
 		Label(label).OnClick(open).Children(func() {
 		ui.Row(c).FillWidth().Height(20).Padding(0, 0, 0, 8).Gap(6).AlignItems(ui.Center).Background(k.Paper2).Children(func() {
 			ui.Box(c).Size(12, 12).Radius(k.R(6)).Background(tint).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-				ui.Text(c, it.Initial).Font(k.mono()).FontSize(7).FontWeight(600).LineHeight(1).TextColor(k.onTint(it.ID))
+				ui.Text(c, it.Initial).Font(Mono).FontSize(7).FontWeight(600).LineHeight(1).TextColor(k.onTint(it.ID))
 			})
-			ui.Text(c, it.Host).Font(k.mono()).FontSize(9.5).TextColor(k.InkSoft).SingleLine().Translate(0, -1)
+			ui.Text(c, it.Host).Font(Mono).FontSize(9.5).TextColor(k.InkSoft).SingleLine().Translate(0, -1)
 		})
 		if img := s.browserStill(it.ID); img != nil {
 			ui.Image(c, img).FillWidth().Height(148).Fit(ui.Cover)
@@ -135,7 +135,7 @@ func (s *Store) p4ItemCard(c *ui.Context, k Ink, it itemFace, crew map[string]Fl
 				initial = "·"
 			}
 			seal.Background(k.tintFill(it.ID)).Children(func() {
-				ui.Text(c, initial).Font(k.mono()).FontSize(22).FontWeight(600).LineHeight(1).TextColor(k.onTint(it.ID))
+				ui.Text(c, initial).Font(Mono).FontSize(22).FontWeight(600).LineHeight(1).TextColor(k.onTint(it.ID))
 			})
 		} else {
 			seal.Background(k.Paper).Children(func() {
@@ -161,7 +161,7 @@ func (s *Store) p4ItemCard(c *ui.Context, k Ink, it itemFace, crew map[string]Fl
 			avail := float64(w) - 52 - 12 - p4MonoWidth("OPEN", 10, 0.8) - 16 - 12 - 24 - 12
 			widths := p4MetaWidths(mood, words, avail)
 			ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, mood).Font(k.mono()).FontSize(10).FontWeight(500).LineHeight(1.2).LetterSpacing(k.track(1.2)).TextColor(k.InkSoft).NoWrap().Translate(0, -1)
+				ui.Text(c, mood).Font(Mono).FontSize(10).FontWeight(500).LineHeight(1.2).LetterSpacing(1.2).TextColor(k.InkSoft).NoWrap().Translate(0, -1)
 				for i, word := range words {
 					col := k.InkSoft
 					if i == 1 {
@@ -170,7 +170,7 @@ func (s *Store) p4ItemCard(c *ui.Context, k Ink, it itemFace, crew map[string]Fl
 					ui.Column(c).Width(float32(widths[i+1])).Children(func() {
 						for _, line := range p4WrapMono(word, widths[i+1], 10.5) {
 							ui.Box(c).FillWidth().Height(10.5).Children(func() {
-								ui.Text(c, line).Font(k.mono()).FontSize(10.5).TextColor(col).NoWrap().Translate(0, -2)
+								ui.Text(c, line).Font(Mono).FontSize(10.5).TextColor(col).NoWrap().Translate(0, -2)
 							})
 						}
 					})
@@ -190,7 +190,7 @@ func (s *Store) p4ItemCard(c *ui.Context, k Ink, it itemFace, crew map[string]Fl
 		if line == "" {
 			line = "about:blank"
 		}
-		ui.Text(c, line).Font(k.mono()).FontSize(10.5).LineHeight(1.2).TextColor(k.InkSoft).SingleLine().Height(12.6).Translate(0, -1).Tooltip(it.Line)
+		ui.Text(c, line).Font(Mono).FontSize(10.5).LineHeight(1.2).TextColor(k.InkSoft).SingleLine().Height(12.6).Translate(0, -1).Tooltip(it.Line)
 	} else if body := jsTrim(it.Body); body != "" {
 		ui.Box(c).FillWidth().MaxHeight(110).Clip().Children(func() {
 			ui.Text(c, body).Font(k.face()).FontSize(12.5).LineHeight(1.45).TextColor(k.Ink).FillWidth()
@@ -198,7 +198,7 @@ func (s *Store) p4ItemCard(c *ui.Context, k Ink, it itemFace, crew map[string]Fl
 	}
 	if len(users) > 0 {
 		ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Wrap().Children(func() {
-			ui.Text(c, k.caps("USED BY")).Font(k.mono()).FontSize(10.5).LineHeight(1).LetterSpacing(k.track(1.26)).TextColor(k.Muted).NoWrap()
+			ui.Text(c, "USED BY").Font(Mono).FontSize(10.5).LineHeight(1).LetterSpacing(1.26).TextColor(k.Muted).NoWrap()
 			for _, u := range users[:min(4, len(users))] {
 				ui.Row(c).Height(26).Padding(2, 8, 2, 2).Gap(5).Radius(k.R(13)).Background(k.Paper).AlignItems(ui.Center).
 					Label("Open " + u.Name).Tooltip("Open " + u.Name).OnClick(func() { onAgent(u.ID) }).Children(func() {
@@ -207,7 +207,7 @@ func (s *Store) p4ItemCard(c *ui.Context, k Ink, it itemFace, crew map[string]Fl
 				})
 			}
 			if len(users) > 4 {
-				ui.Text(c, "+"+strconv.Itoa(len(users)-4)).Font(k.mono()).FontSize(10.5).TextColor(k.Muted)
+				ui.Text(c, "+"+strconv.Itoa(len(users)-4)).Font(Mono).FontSize(10.5).TextColor(k.Muted)
 			}
 		})
 	}
@@ -326,7 +326,7 @@ func p4CardThumbs(c *ui.Context, k Ink, L func(float64) float32, items []p4Thumb
 		coin := ui.Box(c).Size(d, d).Radius(k.R(d/2)).Shadow(0, 0, 0, L(2*0.45), k.shadow(k.Paper)).AlignItems(ui.Center).Justify(ui.Center)
 		if it.Kind == "browser" {
 			coin = coin.Background(tint).Children(func() {
-				ui.Text(c, initial).Font(k.mono()).FontSize(L(10 * 0.45)).FontWeight(600).LineHeight(1).TextColor(k.onTint(it.ID))
+				ui.Text(c, initial).Font(Mono).FontSize(L(10 * 0.45)).FontWeight(600).LineHeight(1).TextColor(k.onTint(it.ID))
 			})
 		} else {
 			coin = coin.Background(k.Card).InsetShadow(0, 0, 0, L(0.45), k.Hair2).Children(func() {
@@ -358,7 +358,7 @@ func p4SmallPage(c *ui.Context, k Ink, L func(float64) float32, it p4Thumb, tint
 				if line == "" {
 					line = "empty note"
 				}
-				ui.Text(c, line).Font(k.mono()).FontSize(L(6.5)).LineHeight(1.2).TextColor(k.InkSoft).SingleLine().Height(L(6.5 * 1.2))
+				ui.Text(c, line).Font(Mono).FontSize(L(6.5)).LineHeight(1.2).TextColor(k.InkSoft).SingleLine().Height(L(6.5 * 1.2))
 				ui.Box(c).FillWidth().Height(L(1)).Background(k.Hair2).Margin(L(2), 0, 0, 0)
 				ui.Box(c).FillWidth().Height(L(1)).Background(k.Hair2).Margin(L(2), 0, 0, 0)
 			})
@@ -367,7 +367,7 @@ func p4SmallPage(c *ui.Context, k Ink, L func(float64) float32, it p4Thumb, tint
 	}
 	return ui.Column(c).Size(w, h).Radius(k.R(L(5))).Background(k.Paper).Shadow(0, L(2), L(6), 0, k.shadow(k.ShadowSm)).InsetShadow(0, 0, 0, 1, k.Hair2).Clip().Children(func() {
 		ui.Row(c).FillWidth().Height(L(11)).Padding(0, 0, 0, L(14)).Gap(L(4)).AlignItems(ui.Center).Background(k.Paper2).Children(func() {
-			ui.Text(c, it.Host).Font(k.mono()).FontSize(L(6.5)).LineHeight(1).TextColor(k.InkSoft).NoWrap().Translate(0, -L(1))
+			ui.Text(c, it.Host).Font(Mono).FontSize(L(6.5)).LineHeight(1).TextColor(k.InkSoft).NoWrap().Translate(0, -L(1))
 		})
 		ui.Box(c).FillWidth().Height(1).Background(k.Hair)
 		ui.Column(c).FillWidth().Padding(L(4), L(5)).Gap(L(3)).Children(func() {
@@ -518,7 +518,7 @@ func (s *Store) p4CardBody(c *ui.Context, k Ink, L func(float64) float32, id, wo
 		word := map[bool]string{true: "less", false: "more"}[open]
 		ui.Box(c).Absolute().Right(0).Bottom(0).Padding(L(1), 0, L(1), L(8)).Background(k.Card).Shadow(L(-6), 0, L(6), 0, k.shadow(k.Card)).
 			Label(map[bool]string{true: "Show less of the reply", false: "Show the whole reply"}[open]).OnClick(toggle).Children(func() {
-			ui.Text(c, word).Font(k.mono()).FontSize(L(10)).FontWeight(600).TextColor(k.SealText).Height(L(14)).NoWrap()
+			ui.Text(c, word).Font(Mono).FontSize(L(10)).FontWeight(600).TextColor(k.SealText).Height(L(14)).NoWrap()
 		})
 	})
 }

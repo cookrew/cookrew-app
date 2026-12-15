@@ -214,7 +214,7 @@ func (s *Store) p6Page(c *ui.Context, k Ink, t FleetAttachment, front, open bool
 			}
 			// A sheet behind the front keeps its bar, not its words (.dm-bag-sheet:not(.front) span).
 			if front {
-				ui.Text(c, host).Font(k.mono()).FontSize(barSz).LineHeight(1).TextColor(k.InkSoft).NoWrap()
+				ui.Text(c, host).Font(Mono).FontSize(barSz).LineHeight(1).TextColor(k.InkSoft).NoWrap()
 			}
 		})
 		if front {

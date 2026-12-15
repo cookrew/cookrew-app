@@ -63,7 +63,7 @@ func sheetHead(c *ui.Context, k Ink, icon, title string, onClose func()) {
 		if icon != "" {
 			k.CrGlyph(c, icon, k.Ink, 14)
 		}
-		ui.Text(c, title).Font(k.mono()).FontSize(11).FontWeight(700).LetterSpacing(k.track(1.2)).TextColor(k.Ink).Grow(1).SingleLine()
+		ui.Text(c, title).Font(Mono).FontSize(11).FontWeight(700).LetterSpacing(1.2).TextColor(k.Ink).Grow(1).SingleLine()
 		if onClose != nil {
 			ui.Box(c).Size(24, 24).AlignItems(ui.Center).Justify(ui.Center).Radius(k.R(3)).Border(1, k.Rule).Label("Close").OnClick(onClose).Children(func() {
 				k.CrGlyph(c, "close", k.Ink, 12)
@@ -79,9 +79,7 @@ func teamChip(c *ui.Context, k Ink, label string, on, disabled bool, click func(
 		bg, fg = k.Gold, k.OnGold
 	}
 	e := ui.Row(c).Height(24).Padding(0, 8).Gap(5).AlignItems(ui.Center).Radius(k.R(12)).Border(1, k.Rule).Background(bg).Label(label).
-		Children(func() {
-			ui.Text(c, label).Font(k.mono()).FontSize(10).LetterSpacing(k.track(.6)).TextColor(fg).SingleLine()
-		})
+		Children(func() { ui.Text(c, label).Font(Mono).FontSize(10).LetterSpacing(.6).TextColor(fg).SingleLine() })
 	if click != nil {
 		e.Disabled(disabled).OnClick(click)
 	}
@@ -92,7 +90,7 @@ func teamChip(c *ui.Context, k Ink, label string, on, disabled bool, click func(
 }
 
 func sheetLabel(c *ui.Context, k Ink, s string) {
-	ui.Text(c, s).Font(k.mono()).FontSize(9).LetterSpacing(k.track(1)).TextColor(k.Muted)
+	ui.Text(c, s).Font(Mono).FontSize(9).LetterSpacing(1).TextColor(k.Muted)
 }
 
 func sheetLine(c *ui.Context, k Ink, s string, w float32, col ui.Color) {
@@ -102,5 +100,5 @@ func sheetLine(c *ui.Context, k Ink, s string, w float32, col ui.Color) {
 // sheetInput is the sheets' one-line field.
 func sheetInput(c *ui.Context, k Ink, key, label, placeholder string, value *string) ui.Element {
 	return imeTextInputBase(c.Key(key), value).Label(label).Placeholder(placeholder).PlaceholderColor(k.Muted).
-		Height(32).Padding(0, 8).Font(k.mono()).FontSize(12).TextColor(k.Ink).Background(k.Paper).Border(1, k.Rule).Radius(k.R(3))
+		Height(32).Padding(0, 8).Font(Mono).FontSize(12).TextColor(k.Ink).Background(k.Paper).Border(1, k.Rule).Radius(k.R(3))
 }

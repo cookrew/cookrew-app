@@ -81,7 +81,7 @@ func chip(c *ui.Context, k Ink, text string, violet bool) {
 		bg, fg = k.VioletSoft, k.Violet
 	}
 	ui.Box(c).Height(16).Padding(0, 5).Radius(k.R(3)).Background(bg).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, text).Font(k.mono()).FontSize(9).FontWeight(600).LetterSpacing(k.track(.6)).TextColor(fg).NoWrap()
+		ui.Text(c, text).Font(Mono).FontSize(9).FontWeight(600).LetterSpacing(.6).TextColor(fg).NoWrap()
 	})
 }
 
@@ -133,7 +133,7 @@ func (s *Store) browserRow(c *ui.Context, k Ink, card Card, workspaceName, query
 					if tab.Title != "" {
 						line = tab.Title + " — " + tab.URL
 					}
-					ui.Text(c, line).Font(k.mono()).FontSize(11).TextColor(k.Ink).SingleLine().Grow(1).MinWidth(0)
+					ui.Text(c, line).Font(Mono).FontSize(11).TextColor(k.Ink).SingleLine().Grow(1).MinWidth(0)
 					return
 				}
 				lines, hidden := siteLines(card, query, sitesShown)
@@ -143,7 +143,7 @@ func (s *Store) browserRow(c *ui.Context, k Ink, card Card, workspaceName, query
 							if len(l.title) > 0 {
 								marked(c, k, l.title, Sans, 12, k.Ink).SingleLine()
 							}
-							marked(c, k, l.url, k.mono(), 11, k.InkSoft).MaxLines(2)
+							marked(c, k, l.url, Mono, 11, k.InkSoft).MaxLines(2)
 						})
 					}
 					if hidden > 0 {
@@ -151,7 +151,7 @@ func (s *Store) browserRow(c *ui.Context, k Ink, card Card, workspaceName, query
 						if hidden == 1 {
 							site = "site"
 						}
-						ui.Text(c, fmt.Sprintf("+ %d more %s", hidden, site)).Font(k.mono()).FontSize(10.5).TextColor(k.Muted).Margin(0, 0, 0, 10)
+						ui.Text(c, fmt.Sprintf("+ %d more %s", hidden, site)).Font(Mono).FontSize(10.5).TextColor(k.Muted).Margin(0, 0, 0, 10)
 					}
 				})
 			})
@@ -168,7 +168,7 @@ func (s *Store) browserNode(c *ui.Context, k Ink, card Card, w, h float32, mini 
 	if mini {
 		return ui.Box(c).Size(w, h).Background(k.Card).Border(2, k.Rule).Shadow(3, 3, 0, 0, k.shadow(k.Rule)).Padding(8).AlignItems(ui.Center).Justify(ui.Center).
 			Key("browser-node-" + card.ID).Label(card.Name).OnClick(open).Children(func() {
-			ui.Text(c, card.Name).Font(k.mono()).FontSize(10).LetterSpacing(k.track(.04)).TextColor(k.Ink).TextAlign(ui.Center).MaxLines(5)
+			ui.Text(c, card.Name).Font(Mono).FontSize(10).LetterSpacing(.04).TextColor(k.Ink).TextAlign(ui.Center).MaxLines(5)
 		})
 	}
 	tabs := len(browserTabs(card))
@@ -176,11 +176,11 @@ func (s *Store) browserNode(c *ui.Context, k Ink, card Card, w, h float32, mini 
 		// The head: dot, name, open-in-browser, the address, ✕ (BrowserNode.tsx).
 		ui.Row(c).FillWidth().Height(30).Padding(6, 10).Gap(7).AlignItems(ui.Center).Background(k.Paper2).Children(func() {
 			ui.Box(c).Size(8, 8).Radius(k.R(4)).Background(k.Violet).Border(1.5, k.Rule)
-			ui.Text(c, k.caps(card.Name)).Font(k.mono()).FontSize(10).LetterSpacing(k.track(.6)).TextColor(k.Ink).SingleLine().Shrink(1)
+			ui.Text(c, Caps(card.Name)).Font(Mono).FontSize(10).LetterSpacing(.6).TextColor(k.Ink).SingleLine().Shrink(1)
 			ui.Box(c).Grow(1)
 			s.p4ExternalButton(c, k, card.URL)
 			ui.Box(c).Height(18).Padding(2, 6).Background(k.Paper2).Border(1, k.Rule).MaxWidth(w * 0.55).AlignItems(ui.Center).Label(card.URL).Children(func() {
-				ui.Text(c, shortURL(card.URL)).Font(k.mono()).FontSize(8.5).TextColor(k.Ink).SingleLine()
+				ui.Text(c, shortURL(card.URL)).Font(Mono).FontSize(8.5).TextColor(k.Ink).SingleLine()
 			})
 			p4CardClose(c, k, card.ID, nil)
 		})
@@ -192,7 +192,7 @@ func (s *Store) browserNode(c *ui.Context, k Ink, card Card, w, h float32, mini 
 			}
 			ui.Column(c).Fill().Gap(8).AlignItems(ui.Center).Justify(ui.Center).Background(k.Paper2).Children(func() {
 				k.CrGlyph(c, "browser", k.Violet, 34)
-				ui.Text(c, k.caps(shortURL(card.URL))).Font(k.mono()).FontSize(10).LetterSpacing(k.track(.1)).TextColor(k.InkSoft).SingleLine()
+				ui.Text(c, Caps(shortURL(card.URL))).Font(Mono).FontSize(10).LetterSpacing(.1).TextColor(k.InkSoft).SingleLine()
 			})
 		})
 		ui.Box(c).FillWidth().Height(2).Background(k.Rule)
@@ -201,9 +201,9 @@ func (s *Store) browserNode(c *ui.Context, k Ink, card Card, w, h float32, mini 
 			if tabs > 1 {
 				status += fmt.Sprintf(" · %d TABS", tabs)
 			}
-			ui.Text(c, status).Font(k.mono()).FontSize(8).LetterSpacing(k.track(.1)).TextColor(k.Muted).NoWrap()
+			ui.Text(c, status).Font(Mono).FontSize(8).LetterSpacing(.1).TextColor(k.Muted).NoWrap()
 			ui.Row(c).Gap(2).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, k.caps("CLICK TO ZOOM")).Font(k.mono()).FontSize(7.5).LetterSpacing(k.track(.08)).TextColor(k.Dim).NoWrap()
+				ui.Text(c, "CLICK TO ZOOM").Font(Mono).FontSize(7.5).LetterSpacing(.08).TextColor(k.Dim).NoWrap()
 				k.CrGlyph(c, "expand", k.Dim, 9)
 			})
 		})

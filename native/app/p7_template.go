@@ -18,7 +18,7 @@ func p7SheetFootButton(c *ui.Context, k Ink, label string, primary, disabled boo
 	}
 	b := ui.Box(c).Height(36).Padding(0, 11).Radius(k.R(3)).Background(bg).InsetShadow(0, 0, 0, 1, edge).AlignItems(ui.Center).Justify(ui.Center).
 		Label(label).Disabled(disabled).DimDisabled(false).OnClick(click).Children(func() {
-		ui.Text(c, k.caps(label)).Font(k.mono()).FontSize(9).LetterSpacing(k.track(.72)).TextColor(fg).SingleLine()
+		ui.Text(c, Caps(label)).Font(Mono).FontSize(9).LetterSpacing(.72).TextColor(fg).SingleLine()
 	})
 	if disabled && primary {
 		b.Opacity(.55)

@@ -75,7 +75,7 @@ func p7Chip(c *ui.Context, k Ink, text string, violet bool) ui.Element {
 	}
 	// The CSS border sits outside its 6px padding; the inset edge here takes none, so 7.
 	return ui.Box(c).Height(18).Padding(0, 7).Radius(k.R(4)).Background(bg).InsetShadow(0, 0, 0, 1, edge).AlignItems(ui.Center).Justify(ui.Center).Shrink(0).Children(func() {
-		ui.Text(c, k.caps(text)).Font(k.mono()).FontSize(8.5).LetterSpacing(k.track(.51)).TextColor(k.Ink).NoWrap()
+		ui.Text(c, Caps(text)).Font(Mono).FontSize(8.5).LetterSpacing(.51).TextColor(k.Ink).NoWrap()
 	})
 }
 
@@ -87,7 +87,7 @@ func p7Button(c *ui.Context, k Ink, label string, primary, disabled bool, click 
 	}
 	b := ui.Box(c).Height(20).Padding(0, 9).Radius(k.R(5)).Background(bg).InsetShadow(0, 0, 0, 1, edge).AlignItems(ui.Center).Justify(ui.Center).
 		Shrink(0).Label(label).Children(func() {
-		ui.Text(c, k.caps(label)).Font(k.mono()).FontSize(8.5).LetterSpacing(k.track(.68)).TextColor(k.Ink).NoWrap()
+		ui.Text(c, Caps(label)).Font(Mono).FontSize(8.5).LetterSpacing(.68).TextColor(k.Ink).NoWrap()
 	})
 	if disabled {
 		b.Opacity(.45)
@@ -123,9 +123,9 @@ func p7RowShell(c *ui.Context, k Ink, rail ui.Color, selected bool, label string
 }
 
 // p7NameLine is .ags-nameline: the name, then its chips, 6 apart.
-func p7NameLine(c *ui.Context, k Ink, name string, chips func()) {
+func p7NameLine(c *ui.Context, name string, chips func()) {
 	ui.Row(c).FillWidth().Height(18).Gap(6).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, name).Font(k.mono()).FontSize(12.5).FontWeight(600).SingleLine().Shrink(1).MinWidth(0).Margin(1, 0, 0, 0)
+		ui.Text(c, name).Font(Mono).FontSize(12.5).FontWeight(600).SingleLine().Shrink(1).MinWidth(0).Margin(1, 0, 0, 0)
 		chips()
 	})
 }
@@ -159,7 +159,7 @@ func (s *Store) p7AgentRow(c *ui.Context, k Ink, b *boardPanel, r p7Row, w float
 			body -= 16 + 9
 		}
 		ui.Column(c).Width(body).Gap(3).Children(func() {
-			p7NameLine(c, k, r.name, func() {
+			p7NameLine(c, r.name, func() {
 				p7Chip(c, k, p7NormalizePreset(r.preset), false)
 				s.dialTag(c, k, r.id, 8.5, false)
 				if r.orch {
@@ -186,8 +186,8 @@ func (s *Store) p7AgentRow(c *ui.Context, k Ink, b *boardPanel, r p7Row, w float
 				}
 				if r.turn != nil {
 					ui.Row(c).Width(body).Gap(6).Padding(3, 6).Margin(2, 0, 0, 0).Background(k.GoldSoft).Children(func() {
-						ui.Text(c, fmt.Sprintf("T%d", r.turn.TurnIndex)).Font(k.mono()).FontSize(10.5).FontWeight(700).TextColor(k.SealText).NoWrap()
-						ui.Text(c, r.turn.Snippet).Font(k.mono()).FontSize(10.5).TextColor(k.InkSoft).SingleLine().Shrink(1).MinWidth(0)
+						ui.Text(c, fmt.Sprintf("T%d", r.turn.TurnIndex)).Font(Mono).FontSize(10.5).FontWeight(700).TextColor(k.SealText).NoWrap()
+						ui.Text(c, r.turn.Snippet).Font(Mono).FontSize(10.5).TextColor(k.InkSoft).SingleLine().Shrink(1).MinWidth(0)
 					})
 				}
 				s.p7Meta(c, k, b, r, body)
@@ -210,7 +210,7 @@ func (s *Store) p7Meta(c *ui.Context, k Ink, b *boardPanel, r p7Row, w float32) 
 	}
 	ui.Row(c).Width(w).Height(10).Gap(8).Margin(5, 0, 0, 0).AlignItems(ui.Center).Children(func() {
 		meta := func(text string, col ui.Color) {
-			ui.Text(c, text).Font(k.mono()).FontSize(8).LetterSpacing(k.track(.64)).TextColor(col).NoWrap()
+			ui.Text(c, text).Font(Mono).FontSize(8).LetterSpacing(.64).TextColor(col).NoWrap()
 		}
 		meta(p7PhaseLabel[r.phase], col)
 		if r.turnCount > 0 {
@@ -230,7 +230,7 @@ func (s *Store) p7Meta(c *ui.Context, k Ink, b *boardPanel, r p7Row, w float32) 
 
 // p7TurnView is TurnView.tsx as the board skins it: the ask, the latest tool, the latest word.
 func p7TurnView(c *ui.Context, k Ink, m TurnView, w float32) {
-	ready := func() { ui.Text(c, "Ready").Font(k.mono()).FontSize(11.5).TextColor(k.Muted).Height(16.7) }
+	ready := func() { ui.Text(c, "Ready").Font(Mono).FontSize(11.5).TextColor(k.Muted).Height(16.7) }
 	latest := func(text, tone string) {
 		col, weight := k.InkSoft, 500
 		switch tone {
@@ -261,15 +261,15 @@ func p7TurnView(c *ui.Context, k Ink, m TurnView, w float32) {
 			ui.Text(c, *m.Title).Font(Sans).FontSize(12.5).FontWeight(600).TextColor(k.Ink).SingleLine().Width(w)
 		}
 		if m.Ask != nil {
-			ui.RichText(c, ui.Span{Text: "You:", Font: k.mono(), Size: 11.5, Weight: 600, Color: k.SealText},
-				ui.Span{Text: " " + *m.Ask, Font: k.mono(), Size: 11.5, Color: k.Muted}).LineHeight(1.45).SingleLine().Width(w).Height(16.675).Margin(-2, 0, 2, 0)
+			ui.RichText(c, ui.Span{Text: "You:", Font: Mono, Size: 11.5, Weight: 600, Color: k.SealText},
+				ui.Span{Text: " " + *m.Ask, Font: Mono, Size: 11.5, Color: k.Muted}).LineHeight(1.45).SingleLine().Width(w).Height(16.675).Margin(-2, 0, 2, 0)
 		}
 		// The board shows the newest call only (.vi-tool.older is hidden there).
 		if n := len(m.Tools); n > 0 {
 			call := m.Tools[n-1]
 			ui.Row(c).Width(w).Height(14).Gap(3).AlignItems(ui.Center).Label(call).Children(func() {
 				k.CrGlyph(c, toolGlyph(call), k.SealText, 11)
-				ui.Text(c, call).Font(k.mono()).FontSize(10.5).TextColor(k.InkSoft).SingleLine().Shrink(1).MinWidth(0)
+				ui.Text(c, call).Font(Mono).FontSize(10.5).TextColor(k.InkSoft).SingleLine().Shrink(1).MinWidth(0)
 			})
 		}
 		if m.Latest != nil {
@@ -307,7 +307,7 @@ func p7NoteExcerpt(content string) string {
 func p7MatchLine(c *ui.Context, k Ink, parts []markPart, w float32) {
 	ui.Row(c).Width(w).Height(20).Padding(3, 6, 3, 8).Margin(2, 0, 0, 0).Background(k.GoldSoft).AlignItems(ui.Center).
 		DrawOver(func(p *ui.Painter, r ui.Rect) { p.Fill(ui.Rect{X: r.X, Y: r.Y, W: 2, H: r.H}, k.SealText, 0) }).Children(func() {
-		marked(c, k, parts, k.mono(), 10.5, k.InkSoft).SingleLine().Width(w - 14)
+		marked(c, k, parts, Mono, 10.5, k.InkSoft).SingleLine().Width(w - 14)
 	})
 }
 
@@ -335,7 +335,7 @@ func (s *Store) p7NoteRow(c *ui.Context, k Ink, b *boardPanel, r boardRow, card 
 			body -= 16 + 9
 		}
 		ui.Column(c).Width(body).Gap(3).Children(func() {
-			p7NameLine(c, k, r.name, func() {
+			p7NameLine(c, r.name, func() {
 				p7Chip(c, k, "NOTE", false)
 				if card != nil && card.Locked {
 					p7Chip(c, k, "LOCKED", false)
@@ -358,7 +358,7 @@ func (s *Store) p7NoteRow(c *ui.Context, k Ink, b *boardPanel, r boardRow, card 
 			if card != nil {
 				text = p7NoteExcerpt(card.Content)
 			}
-			ui.Text(c, text).Font(k.mono()).FontSize(11).LineHeight(1.27).TextColor(k.InkSoft).Wrap().MaxLines(2).Width(body)
+			ui.Text(c, text).Font(Mono).FontSize(11).LineHeight(1.27).TextColor(k.InkSoft).Wrap().MaxLines(2).Width(body)
 		})
 	})
 }

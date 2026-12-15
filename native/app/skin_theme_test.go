@@ -46,9 +46,7 @@ func TestSkinThemeEverySkinEitherAppearance(t *testing.T) {
 			if dir := os.Getenv("COOKREW_CONTRAST_DIR"); dir != "" {
 				writePNG(t, fmt.Sprintf("%s/%s-%v.png", dir, id, dark), tt.Image())
 			}
-			// The harness chip is a label: capitals, or the words as written under a
-			// sentence-case skin (skin_labels.go).
-			chip, ok := tt.Find(InkOf(id, dark).caps("Claude Code"))
+			chip, ok := tt.Find("CLAUDE CODE")
 			if !ok {
 				t.Fatalf("%s: no Planner row", id)
 			}

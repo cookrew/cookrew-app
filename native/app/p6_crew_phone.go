@@ -23,7 +23,7 @@ func (s *Store) p6PhoneLabel(c *ui.Context, k Ink, ws *FleetWorkspace) ui.Elemen
 		ui.Row(c).Gap(8 * f).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, fmt.Sprint(len(ws.Agents))).Font(k.face()).FontSize(11*f).FontWeight(600).TextColor(k.OnSeal).
 				Size(24*f, 24*f).TextAlign(ui.Center).LineHeight(2.18).Radius(k.R(3 * f)).Background(k.SealFill).Rotate(-6)
-			ui.Text(c, k.caps(ws.Name)).Font(k.mono()).FontSize(11*f).LetterSpacing(k.track(0.88*f)).TextColor(k.Ink).NoWrap().
+			ui.Text(c, Caps(ws.Name)).Font(Mono).FontSize(11*f).LetterSpacing(0.88*f).TextColor(k.Ink).NoWrap().
 				MaxWidth(96*f).Padding(4*f, 2*f, 4*f+1, 2*f)
 		})
 		ui.Box(c).Margin(0, 0, 0, 28*f).Padding(4*f, 2*f, 4*f, 2*f).Children(func() {

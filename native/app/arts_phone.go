@@ -55,7 +55,7 @@ func (s *Store) artCellPhone(c *ui.Context, k Ink, a *FleetAgent, t thing, cw fl
 		// .zv-fv-art-del: 22 round, 6 in from the card's top right.
 		ui.Box(c).Absolute().Right(6).Top(6).Size(22, 22).Radius(k.R(11)).Background(k.Card).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).
 			Key("art-del-" + t.ID).Label("Remove " + t.Title).OnClick(func() { s.closing, s.closeErr = t.ID, "" }).Children(func() {
-			ui.Text(c, "×").Font(k.mono()).FontSize(13).TextColor(k.Muted)
+			ui.Text(c, "×").Font(Mono).FontSize(13).TextColor(k.Muted)
 		})
 	})
 }

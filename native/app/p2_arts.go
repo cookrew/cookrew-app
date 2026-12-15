@@ -31,7 +31,7 @@ func (s *Store) p2BigThumbSized(c *ui.Context, k Ink, t thing, w, h float32, sti
 			ui.Column(c).Size(w, h).Padding(14, 12, 0, 12).Gap(6).Background(k.Card).Radius(k.R(8)).Clip().Children(func() {
 				k.Glyph(c, "note", k.InkSoft, 13)
 				ui.Text(c, t.Title).Font(k.face()).FontSize(13).FontWeight(600).LineHeight(1.1).TextColor(k.Ink).SingleLine()
-				ui.Text(c, line).Font(k.mono()).FontSize(10).LineHeight(1.2).TextColor(k.InkSoft).SingleLine()
+				ui.Text(c, line).Font(Mono).FontSize(10).LineHeight(1.2).TextColor(k.InkSoft).SingleLine()
 				ui.Box(c).Height(1).FillWidth().Background(k.Hair2).Margin(2, 0, 0, 0)
 				ui.Box(c).Height(1).FillWidth().Background(k.Hair2).Margin(2, 0, 0, 0)
 			})
@@ -50,9 +50,9 @@ func (s *Store) p2BigThumbSized(c *ui.Context, k Ink, t thing, w, h float32, sti
 				ui.Row(c).Height(20).Padding(0, 0, 0, 8).Gap(6).AlignItems(ui.Center).Background(k.Paper2).
 					BorderWidth(0, 0, 1, 0).BorderColor(k.Hair).Children(func() {
 					ui.Box(c).Size(12, 12).Radius(k.R(6)).Background(tint).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-						ui.Text(c, itemInitial(t.Title)).Font(k.mono()).FontSize(7).FontWeight(600).LineHeight(1).TextColor(k.onTint(t.ID))
+						ui.Text(c, itemInitial(t.Title)).Font(Mono).FontSize(7).FontWeight(600).LineHeight(1).TextColor(k.onTint(t.ID))
 					})
-					ui.Text(c, host).Font(k.mono()).FontSize(9.5).LineHeight(1).TextColor(k.InkSoft).NoWrap()
+					ui.Text(c, host).Font(Mono).FontSize(9.5).LineHeight(1).TextColor(k.InkSoft).NoWrap()
 				})
 				if still != nil {
 					// Page.tsx big: the card's picture under the bar, from its top.
@@ -69,7 +69,7 @@ func (s *Store) p2BigThumbSized(c *ui.Context, k Ink, t thing, w, h float32, sti
 		// .zv-th::before: the hairline over the picture.
 		ui.Box(c).Absolute().Left(0).Top(0).Size(w, h).Radius(k.R(8)).InsetShadow(0, 0, 0, 1, k.Hair2).PassThrough()
 		if n := len(t.owners); n > 1 {
-			ui.Text(c, "×"+itoa(n)).Font(k.mono()).FontSize(10).FontWeight(600).LineHeight(1).TextColor(k.InkSoft).Absolute().Right(7).Bottom(6)
+			ui.Text(c, "×"+itoa(n)).Font(Mono).FontSize(10).FontWeight(600).LineHeight(1).TextColor(k.InkSoft).Absolute().Right(7).Bottom(6)
 		}
 	})
 }

@@ -130,7 +130,7 @@ func (s *Store) filesView(c *ui.Context, k Ink, w, h float32) {
 				nw := min(46*8.4, bw)
 				ui.Column(c).Size(bw, rest).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 					ui.Column(c).Width(nw).Padding(24).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, f.why).Font(k.mono()).FontSize(14).LineHeight(1.5).TextColor(k.Ink).Wrap().TextAlign(ui.Center).
+						ui.Text(c, f.why).Font(Mono).FontSize(14).LineHeight(1.5).TextColor(k.Ink).Wrap().TextAlign(ui.Center).
 							Width(nw-48).Margin(14, 0, 14, 0)
 						artifactButton(c, k, tsw(filesTSX, "Try again"), func() { at := f.at; s.filesGo(&at) })
 					})
@@ -167,7 +167,7 @@ func (s *Store) filesView(c *ui.Context, k Ink, w, h float32) {
 				}
 				if f.truncated {
 					// .cr-files-message: 12 14 round, muted.
-					ui.Text(c, tsw(filesTSX, "Only part of this folder is shown.")).Font(k.mono()).FontSize(14).LineHeight(1.4).TextColor(k.Muted).
+					ui.Text(c, tsw(filesTSX, "Only part of this folder is shown.")).Font(Mono).FontSize(14).LineHeight(1.4).TextColor(k.Muted).
 						Wrap().Width(bw-28).Margin(12, 14, 12, 14)
 				}
 			}
@@ -183,14 +183,14 @@ func (s *Store) filesPath(c *ui.Context, k Ink, f *filesSheet, bw float32) {
 		BorderWidth(0, 0, 1, 0).BorderColor(k.Rule).Label("Folder path").Children(func() {
 		part := func(first bool, name string, to *filesLocation) {
 			if !first {
-				ui.Text(c, "/").Font(k.mono()).FontSize(14).LineHeight(1.4).TextColor(k.Muted).Padding(0, 0, 1, 0)
+				ui.Text(c, "/").Font(Mono).FontSize(14).LineHeight(1.4).TextColor(k.Muted).Padding(0, 0, 1, 0)
 			}
 			if to == nil {
-				ui.Text(c, name).Font(k.mono()).FontSize(14).LineHeight(1.4).TextColor(k.Ink).Padding(0, 0, 1, 0)
+				ui.Text(c, name).Font(Mono).FontSize(14).LineHeight(1.4).TextColor(k.Ink).Padding(0, 0, 1, 0)
 				return
 			}
 			ui.Box(c).MinHeight(40).Justify(ui.Center).Key("files-path-" + name).Label(name).OnClick(func() { s.filesGo(to) }).Children(func() {
-				ui.Text(c, name).Font(k.mono()).FontSize(14).LineHeight(1.4).TextColor(k.Ink).Underline().Padding(0, 0, 1, 0)
+				ui.Text(c, name).Font(Mono).FontSize(14).LineHeight(1.4).TextColor(k.Ink).Underline().Padding(0, 0, 1, 0)
 			})
 		}
 		part(true, "Files", &filesLocation{Kind: "roots"})
@@ -222,9 +222,9 @@ func filesRow(c *ui.Context, k Ink, bw float32, name, small string, open func())
 		}
 	}
 	row.Children(func() {
-		ui.Text(c, name).Font(k.mono()).FontSize(14).LineHeight(1.4).TextColor(k.Ink).Wrap().Width(nameW).Padding(0, 0, 1, 0)
+		ui.Text(c, name).Font(Mono).FontSize(14).LineHeight(1.4).TextColor(k.Ink).Wrap().Width(nameW).Padding(0, 0, 1, 0)
 		if small != "" {
-			ui.Text(c, small).Font(k.mono()).FontSize(14*5/6.0).LineHeight(1.4).TextColor(k.Muted).NoWrap().Padding(0, 0, 1, 0)
+			ui.Text(c, small).Font(Mono).FontSize(14*5/6.0).LineHeight(1.4).TextColor(k.Muted).NoWrap().Padding(0, 0, 1, 0)
 		}
 	})
 }

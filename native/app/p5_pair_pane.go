@@ -278,7 +278,7 @@ func (s *Store) p5PairPaneView(c *ui.Context, k Ink, d *newDeviceSheet, p *p5Pai
 		// .cr-pair-code: 600 30/36 mono at .14em, centred, 4 more under the line.
 		ui.Box(c).Width(inner).Height(36).Margin(4, 0, 0, 0).AlignItems(ui.Center).Justify(ui.Center).Label("Pair code").Children(func() {
 			// MyGo's 30px mono sits a pixel lower in the line than Chrome's.
-			ui.Text(c, p5DashedCode(p.code)).Font(k.mono()).FontSize(30).FontWeight(600).LetterSpacing(k.track(4.2)).TextColor(k.Ink).NoWrap().Translate(0, -1)
+			ui.Text(c, p5DashedCode(p.code)).Font(Mono).FontSize(30).FontWeight(600).LetterSpacing(4.2).TextColor(k.Ink).NoWrap().Translate(0, -1)
 		})
 		p5PairLeftLine(c, k, p5PairLeft(left)+" · "+p5PairWaiting[p.kind], inner)
 	case p.after == "waiting":
@@ -294,14 +294,14 @@ func (s *Store) p5PairPaneView(c *ui.Context, k Ink, d *newDeviceSheet, p *p5Pai
 			// .cr-pair-word-list: 600 18/27 mono, centred, on cream in a hair-2 line, 10/12 in.
 			// MyGo has no word-spacing: each word its own text, a space and .3em between them.
 			// (A lone space measures 0 in MyGo: it is the width of "M M" less "MM".)
-			wide, _ := c.MeasureText(0, ui.Span{Text: "M M", Font: k.mono(), Size: 18, Weight: 600})
-			narrow, _ := c.MeasureText(0, ui.Span{Text: "MM", Font: k.mono(), Size: 18, Weight: 600})
+			wide, _ := c.MeasureText(0, ui.Span{Text: "M M", Font: Mono, Size: 18, Weight: 600})
+			narrow, _ := c.MeasureText(0, ui.Span{Text: "MM", Font: Mono, Size: 18, Weight: 600})
 			space := wide - narrow
 			// The 1.5 line is 1 a side in Chrome at ×1, and takes its room: 11/13 in.
 			ui.Box(c).Width(inner).Padding(11, 13).Background(k.Paper).InsetShadow(0, 0, 0, 1, k.Hair2).Children(func() {
 				ui.Row(c).Width(inner - 26).Wrap().Justify(ui.Center).GapX(space + 18*.3).Label(strings.Join(p.row.Words, " ")).Children(func() {
 					for _, word := range p.row.Words {
-						ui.Text(c, word).Font(k.mono()).FontSize(18).FontWeight(600).LineHeight(1.5).TextColor(k.Ink).NoWrap().Translate(0, -1)
+						ui.Text(c, word).Font(Mono).FontSize(18).FontWeight(600).LineHeight(1.5).TextColor(k.Ink).NoWrap().Translate(0, -1)
 					}
 				})
 			})

@@ -76,7 +76,7 @@ func p1Title(c *ui.Context, k Ink, title string) ui.Element {
 func p1Btn(c *ui.Context, k Ink, label, tone string, disabled bool, do func()) ui.Element {
 	var b ui.Element
 	text := func(fg ui.Color, bold bool) {
-		t := ui.Text(c, k.caps(label)).Font(k.mono()).FontSize(9.5).LetterSpacing(k.track(0.76)).TextColor(fg).NoWrap()
+		t := ui.Text(c, Caps(label)).Font(Mono).FontSize(9.5).LetterSpacing(0.76).TextColor(fg).NoWrap()
 		if bold {
 			t.FontWeight(700)
 		}
@@ -114,7 +114,7 @@ func p1Tabs(c *ui.Context, k Ink, w float32, current string, options []string, l
 				}
 				tab := ui.Column(c).Label(label).Children(func() {
 					ui.Box(c).Height(24).Padding(0, 8).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-						ui.Text(c, label).Font(k.mono()).FontSize(8.5).LetterSpacing(k.track(.51)).TextColor(text).NoWrap()
+						ui.Text(c, label).Font(Mono).FontSize(8.5).LetterSpacing(.51).TextColor(text).NoWrap()
 					})
 					ui.Box(c).FillWidth().Height(3).Background(underline)
 				})

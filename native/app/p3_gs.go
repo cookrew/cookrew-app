@@ -63,7 +63,7 @@ func gsShelfTitle(c *ui.Context, k Ink, text string, w float32) ui.Element {
 // gsInput is .gs-input in the ink look: mono 12 on paper, a rule, 8 round.
 func gsInput(c *ui.Context, k Ink, key, label, placeholder string, value *string) ui.Element {
 	in := imeTextInputBase(c.Key(key), value).Label(label).Placeholder(placeholder).PlaceholderColor(k.Muted).
-		Height(36).Padding(0, 11).Font(k.mono()).FontSize(12).TextColor(k.Ink).Background(k.Paper).Border(1, k.Rule).Radius(k.R(8))
+		Height(36).Padding(0, 11).Font(Mono).FontSize(12).TextColor(k.Ink).Background(k.Paper).Border(1, k.Rule).Radius(k.R(8))
 	if k.VI != nil && k.VI.Shape.Shadow == "none" {
 		in = k.sunken(in)
 	}
@@ -101,7 +101,7 @@ func gsButton(c *ui.Context, k Ink, label string, primary, disabled bool, click 
 		b.Opacity(.45)
 	}
 	return b.Children(func() {
-		ui.Text(c, k.caps(label)).Font(k.mono()).FontSize(9.5).FontWeight(weight).LetterSpacing(k.track(.76)).TextColor(fg).NoWrap()
+		ui.Text(c, Caps(label)).Font(Mono).FontSize(9.5).FontWeight(weight).LetterSpacing(.76).TextColor(fg).NoWrap()
 	})
 }
 
@@ -125,6 +125,6 @@ func gsPasteError(c *ui.Context, k Ink, text string, w float32) {
 	rose := k.Wait
 	ui.Box(c).FillWidth().Margin(8, 0, 0, 0).Padding(6, 9).Border(1.5, rose).BorderStyle(ui.BorderDashed).
 		Background(ui.RGBA(220, 38, 38, .06)).Role(ui.RoleStatus).Children(func() {
-		ui.Text(c, text).Font(k.mono()).FontSize(11).LineHeight(1.3).TextColor(rose).Wrap().Width(w - 21)
+		ui.Text(c, text).Font(Mono).FontSize(11).LineHeight(1.3).TextColor(rose).Wrap().Width(w - 21)
 	})
 }

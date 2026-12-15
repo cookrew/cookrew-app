@@ -117,7 +117,7 @@ func (s *Store) confirmClose(c *ui.Context, k Ink, ww, wh float32) {
 				ui.Text(c, "✕").FontSize(14).FontWeight(600).TextColor(k.Ink)
 				ui.Text(c, p.title).Font(k.face()).FontSize(18).FontWeight(600).TextColor(k.Ink).NoWrap()
 			})
-			ui.Text(c, p.subject).Font(k.mono()).FontSize(13).FontWeight(600).TextColor(k.Ink).SingleLine().Width(650)
+			ui.Text(c, p.subject).Font(Mono).FontSize(13).FontWeight(600).TextColor(k.Ink).SingleLine().Width(650)
 			ui.Text(c, p.consequence).Font(Sans).FontSize(12.5).LineHeight(1.5).TextColor(k.Ink).Wrap().Width(650)
 			if s.closeErr != "" {
 				ui.Text(c, s.closeErr).Font(Sans).FontSize(12.5).TextColor(k.Wait).Width(650)
@@ -130,7 +130,7 @@ func (s *Store) confirmClose(c *ui.Context, k Ink, ww, wh float32) {
 					}
 					ui.Box(c).Height(27).Padding(0, 10).Radius(k.R(6)).Background(bg).Border(1, border).AlignItems(ui.Center).Justify(ui.Center).
 						Opacity(map[bool]float32{true: 0.6, false: 1}[s.closeBusy]).Children(func() {
-						ui.Text(c, k.caps(label)).Font(k.mono()).FontSize(9.5).LetterSpacing(k.track(0.76)).TextColor(fg).NoWrap()
+						ui.Text(c, Caps(label)).Font(Mono).FontSize(9.5).LetterSpacing(0.76).TextColor(fg).NoWrap()
 					}).Key("close-" + label).Focusable().Label(label).OnClick(do)
 				}
 				button("Cancel", false, cancel)

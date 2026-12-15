@@ -260,7 +260,7 @@ func p4FullLine(c *ui.Context, k Ink, L func(float64) float32, text string, col 
 	ui.Box(c).Width(L(228)).Children(func() {
 		ui.RichText(c,
 			ui.Span{Text: "\uFFFC", ObjectWidth: L(12), ObjectHeight: L(6)},
-			ui.Span{Text: text, Font: k.mono(), Size: L(11.5), Weight: weight, Color: col},
+			ui.Span{Text: text, Font: Mono, Size: L(11.5), Weight: weight, Color: col},
 		).LineHeight(1.39).Width(L(228)).Wrap()
 		ui.Box(c).Absolute().Left(0).Top(L(5)).Size(L(6), L(6)).Radius(k.R(L(3))).Background(col)
 	})
@@ -289,7 +289,7 @@ func p4PickStop(c *ui.Context, k Ink, L func(float64) float32, label string) ui.
 	// Over the bar, as the card it hangs from is (a portal on the page's top).
 	return ui.Row(c).ZIndex(56).Padding(L(6), L(12)).Radius(k.R(L(30))).Background(k.Card).Border(L(1), k.Hair2).Shadow(0, L(4), L(14), 0, k.shadow(k.Shadow)).
 		AlignItems(ui.Center).Label(label).Children(func() {
-		ui.Text(c, label).Font(k.mono()).FontSize(L(11)).LineHeight(1.2).LetterSpacing(k.track(L(0.44))).TextColor(k.Ink).NoWrap().Height(L(11*1.2)).Translate(0, -2)
+		ui.Text(c, label).Font(Mono).FontSize(L(11)).LineHeight(1.2).LetterSpacing(L(0.44)).TextColor(k.Ink).NoWrap().Height(L(11*1.2)).Translate(0, -2)
 	})
 }
 
@@ -304,13 +304,13 @@ func (s *Store) p4RemotePlate(c *ui.Context, k Ink, L func(float64) float32, p *
 	At(ui.Column(c).Children(func() {
 		ui.Text(c, name).Font(k.face()).FontSize(L(15)).FontWeight(600).LineHeight(1.2).TextColor(k.Ink).NoWrap().Tooltip(name + " on " + machine)
 		col, weight := stateColor(k, status)
-		ui.Text(c, k.caps(m17RemoteWord(card, status))).Font(k.mono()).FontSize(L(10)).FontWeight(weight).LetterSpacing(k.track(L(1.2))).
+		ui.Text(c, Caps(m17RemoteWord(card, status))).Font(Mono).FontSize(L(10)).FontWeight(weight).LetterSpacing(L(1.2)).
 			LineHeight(1.2).TextColor(col).NoWrap().Margin(L(2.2), 0, 0, 0)
 	}), float64(L(65)), float64(L(9.2)))
 	// What it says now (remote-machine.ts · remoteAgentView: the card's words).
 	At(ui.Column(c).Width(L(228)).Children(func() {
 		if p.sent != "" && time.Since(p.sentAt) < 4*time.Second {
-			ui.Text(c, "You: "+p.sent).Font(k.mono()).FontSize(L(11.5)).TextColor(k.InkSoft).Wrap().MaxLines(2)
+			ui.Text(c, "You: "+p.sent).Font(Mono).FontSize(L(11.5)).TextColor(k.InkSoft).Wrap().MaxLines(2)
 			return
 		}
 		switch {
@@ -323,16 +323,16 @@ func (s *Store) p4RemotePlate(c *ui.Context, k Ink, L func(float64) float32, p *
 			if card.Words.Full != nil && *card.Words.Full != "" {
 				body = *card.Words.Full
 			}
-			ui.Text(c, body).Font(k.mono()).FontSize(L(11.5)).LineHeight(1.39).TextColor(k.Ink).Wrap().MaxLines(5)
+			ui.Text(c, body).Font(Mono).FontSize(L(11.5)).LineHeight(1.39).TextColor(k.Ink).Wrap().MaxLines(5)
 		case p.asking && card == nil:
-			ui.Text(c, "Asking "+machine+"…").Font(k.mono()).FontSize(L(11.5)).TextColor(k.Ink).SingleLine()
+			ui.Text(c, "Asking "+machine+"…").Font(Mono).FontSize(L(11.5)).TextColor(k.Ink).SingleLine()
 		case card == nil:
-			ui.Text(c, machine+" isn’t answering.").Font(k.mono()).FontSize(L(11.5)).TextColor(k.Ink).SingleLine()
+			ui.Text(c, machine+" isn’t answering.").Font(Mono).FontSize(L(11.5)).TextColor(k.Ink).SingleLine()
 		default:
-			ui.Text(c, "Ready").Font(k.mono()).FontSize(L(11.5)).TextColor(k.Ink).SingleLine()
+			ui.Text(c, "Ready").Font(Mono).FontSize(L(11.5)).TextColor(k.Ink).SingleLine()
 		}
 		if p.note != "" && time.Since(p.noteAt) < 4*time.Second {
-			ui.Text(c, p.note).Font(k.mono()).FontSize(L(10)).TextColor(k.Wait).Wrap().MaxLines(2)
+			ui.Text(c, p.note).Font(Mono).FontSize(L(10)).TextColor(k.Wait).Wrap().MaxLines(2)
 		}
 	}), float64(L(17)), float64(L(67)))
 	// Its pages: into that machine, at the one tapped.
@@ -348,7 +348,7 @@ func (s *Store) p4RemotePlate(c *ui.Context, k Ink, L func(float64) float32, p *
 	// Keyed: the pages before it come with the card's answer (steady.go).
 	At(ui.Row(c.Key("rm-reply-row")).Size(L(228), L(30)).Padding(0, L(3), 0, L(10)).AlignItems(ui.Center).Background(k.Paper).Radius(k.R(L(8))).
 		InsetShadow(0, 0, 0, 1.5, k.Hair2).Children(func() {
-		in := imeTextInputBase(c.Key("rm-reply"), &p.draft).Placeholder("Reply to " + name + "…").Font(k.mono()).FontSize(L(11))
+		in := imeTextInputBase(c.Key("rm-reply"), &p.draft).Placeholder("Reply to " + name + "…").Font(Mono).FontSize(L(11))
 		in.TextColor(k.Ink).PlaceholderColor(k.Muted).CaretColor(k.Ink).Width(L(228) - L(13) - L(24) - L(4))
 		in.Label("Quick reply to " + name)
 		if in.Submitted() {
@@ -360,7 +360,7 @@ func (s *Store) p4RemotePlate(c *ui.Context, k Ink, L func(float64) float32, p *
 			bg, fg = k.Ink, k.Paper
 		}
 		ui.Box(c).Size(L(24), L(24)).Radius(k.R(L(6))).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			ui.Text(c, "➜").Font(k.mono()).FontSize(L(12)).TextColor(fg)
+			ui.Text(c, "➜").Font(Mono).FontSize(L(12)).TextColor(fg)
 		}).Key("rm-send").Label("Send").OnClick(s.m17RemoteReply)
 	}), float64(L(17)), float64(L(205)))
 }

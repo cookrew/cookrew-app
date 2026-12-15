@@ -25,7 +25,7 @@ func (s *Store) reauthEntryView(c *ui.Context, k Ink, w float32, e *reauthEntry)
 		if e.options.Passkey && e.options.PasskeyOffered {
 			label := sc("REAUTH_COPY.enterPasskey")
 			b := ui.Row(c).Width(w).Height(36).Margin(0, 0, 14, 0).Radius(k.R(5)).Background(k.Gold).Justify(ui.Center).AlignItems(ui.Center).Label(label).Children(func() {
-				ui.Text(c, k.caps(label)).Font(k.mono()).FontSize(9.5).LetterSpacing(k.track(.76)).TextColor(k.Ink).NoWrap()
+				ui.Text(c, Caps(label)).Font(Mono).FontSize(9.5).LetterSpacing(.76).TextColor(k.Ink).NoWrap()
 			})
 			if e.busy {
 				b.Opacity(.35)
@@ -52,11 +52,11 @@ func (s *Store) reauthEntryView(c *ui.Context, k Ink, w float32, e *reauthEntry)
 		if e.busy {
 			verb = sc("REAUTH_COPY.checking")
 		}
-		vw, _ := c.MeasureText(0, ui.Span{Text: k.caps(verb), Font: k.mono(), Size: 8.5, LetterSpacing: k.track(.68)})
+		vw, _ := c.MeasureText(0, ui.Span{Text: Caps(verb), Font: Mono, Size: 8.5, LetterSpacing: .68})
 		bw := vw + 16 + 2
 		ui.Row(c).Width(w).Height(41).Gap(8).Children(func() {
 			in := imeTextInputBase(c.Key("account-field-reauth-password"), &e.password).Label(sc("REAUTH_COPY.enterPassword")).
-				Width(w-8-bw).Height(41).Padding(0, 12).Font(k.mono()).FontSize(16).TextColor(p1GateInk).
+				Width(w-8-bw).Height(41).Padding(0, 12).Font(Mono).FontSize(16).TextColor(p1GateInk).
 				Background(p1GateBg).Border(1, p1GateLine).Radius(k.R(8)).Password()
 			if in.Submitted() {
 				submit()

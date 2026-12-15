@@ -234,7 +234,7 @@ func (s *Store) railName() string {
 func (s *Store) railFoldButton(c *ui.Context, k Ink, side float32) {
 	ui.Box(c.Key("rail-fold")).Size(side, side).Radius(k.R(6)).AlignItems(ui.Center).Justify(ui.Center).
 		Focusable().Label("Fold the pinned rail").Tooltip("Fold it to the edge").OnClick(func() { s.foldRail(true) }).Children(func() {
-		ui.Text(c, "»").Font(k.mono()).FontSize(14).LineHeight(1).TextColor(k.InkSoft).PassThrough()
+		ui.Text(c, "»").Font(Mono).FontSize(14).LineHeight(1).TextColor(k.InkSoft).PassThrough()
 	})
 }
 
@@ -246,10 +246,10 @@ func (s *Store) railEdgeStrip(c *ui.Context, k Ink, w, h float64) {
 		Focusable().Label("Open the pinned " + s.railName()).Tooltip("Open the pinned rail").OnClick(func() { s.foldRail(false) }).Children(func() {
 		pinGlyph(c, k, k.Seal, 14, true)
 		if n > 1 {
-			ui.Text(c, fmt.Sprint(n)).Font(k.mono()).FontSize(10).TextColor(k.InkSoft).PassThrough()
+			ui.Text(c, fmt.Sprint(n)).Font(Mono).FontSize(10).TextColor(k.InkSoft).PassThrough()
 		}
 		ui.Box(c).Grow(1).PassThrough()
-		ui.Text(c, "«").Font(k.mono()).FontSize(14).LineHeight(1).TextColor(k.InkSoft).PassThrough()
+		ui.Text(c, "«").Font(Mono).FontSize(14).LineHeight(1).TextColor(k.InkSoft).PassThrough()
 		ui.Box(c).Grow(1).PassThrough()
 	})
 }
@@ -270,7 +270,7 @@ func (s *Store) railEdgeTab(c *ui.Context, k Ink, w, h float64) {
 		ui.Column(c).Size(railTabFaceW, railTabH).Background(k.GlassCard()).Border(1, k.Hair2).Radius(k.R(12)).
 			Shadow(0, 4, 12, 0, k.shadow(k.ShadowSm)).AlignItems(ui.Center).Justify(ui.Center).Gap(6).PassThrough().Children(func() {
 			pinGlyph(c, k, k.Seal, 14, true)
-			ui.Text(c, "«").Font(k.mono()).FontSize(13).LineHeight(1).TextColor(k.InkSoft).PassThrough()
+			ui.Text(c, "«").Font(Mono).FontSize(13).LineHeight(1).TextColor(k.InkSoft).PassThrough()
 		})
 	})
 }
@@ -301,13 +301,13 @@ func (s *Store) railSheetView(c *ui.Context, k Ink, lay railLayout, w, h float64
 				ui.Box(c.Key("rail-full-"+front.ID)).Size(ctl, ctl).Radius(k.R(6)).AlignItems(ui.Center).Justify(ui.Center).
 					Focusable().Label("Open " + front.Name + " in full").Tooltip("Open it in full").
 					OnClick(func() { s.openItem(front.ID) }).Children(func() {
-					ui.Text(c, "⤢").Font(k.mono()).FontSize(15).LineHeight(1).TextColor(k.InkSoft).PassThrough()
+					ui.Text(c, "⤢").Font(Mono).FontSize(15).LineHeight(1).TextColor(k.InkSoft).PassThrough()
 				})
 				s.pinButton(c, k, "rail-pin-"+front.ID, front.ID, front.Name).Size(ctl, ctl).Focusable()
 			}
 			ui.Box(c.Key("rail-sheet-close")).Size(railSheetHeadH, railSheetHeadH).AlignItems(ui.Center).Justify(ui.Center).
 				Focusable().Label("Back to the crew").Tooltip("Back to the crew").OnClick(close).Children(func() {
-				ui.Text(c, "×").Font(k.mono()).FontSize(18).LineHeight(1).TextColor(k.Ink).PassThrough()
+				ui.Text(c, "×").Font(Mono).FontSize(18).LineHeight(1).TextColor(k.Ink).PassThrough()
 			})
 		})
 		ui.Box(c).Absolute().Left(0).Top(railSheetHeadH).Size(W, 1).Background(k.Hair2)

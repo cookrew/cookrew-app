@@ -468,7 +468,7 @@ func p5PairDraw(c *ui.Context, k Ink, p *p5PairPage, who console.SessionState, f
 	// The code's field: 24 mono in a 2px line, 10/12 in; 52.8 high.
 	prow(asking, 66.8, 14, func() {
 		field := imeTextInputBase(c.Key("p5-pair-code"), &p.code).Label(p5PageCodeLabel).Placeholder("ABCD-EFGH").
-			Width(280).Height(52.8).Padding(8, 12).Font(k.mono()).FontSize(24).FontWeight(600).LetterSpacing(k.track(2.88)).TextColor(k.Ink).
+			Width(280).Height(52.8).Padding(8, 12).Font(Mono).FontSize(24).FontWeight(600).LetterSpacing(2.88).TextColor(k.Ink).
 			TextAlign(ui.Center).Border(2, k.Ink).Radius(k.R(6)).Disabled(p.busy)
 		// Enter is Pair (ConsolePairView's keydown).
 		if field.Submitted() && shaped && !p.busy && p.wait == 0 {
@@ -558,12 +558,12 @@ func p5PairDraw(c *ui.Context, k Ink, p *p5PairPage, who console.SessionState, f
 // broken into lines as Chrome breaks the spaces of one text. MyGo has no
 // word-spacing: each word is its own text, and the line breaks are ours.
 func p5PairWordsLine(c *ui.Context, k Ink, words []string, w float32) {
-	space, _ := c.MeasureText(0, ui.Span{Text: "M M", Font: k.mono(), Size: 22, Weight: 600})
-	narrow, _ := c.MeasureText(0, ui.Span{Text: "MM", Font: k.mono(), Size: 22, Weight: 600})
+	space, _ := c.MeasureText(0, ui.Span{Text: "M M", Font: Mono, Size: 22, Weight: 600})
+	narrow, _ := c.MeasureText(0, ui.Span{Text: "MM", Font: Mono, Size: 22, Weight: 600})
 	gap := space - narrow + 22*.3
 	widths := make([]float32, len(words))
 	for i, word := range words {
-		widths[i], _ = c.MeasureText(0, ui.Span{Text: word, Font: k.mono(), Size: 22, Weight: 600})
+		widths[i], _ = c.MeasureText(0, ui.Span{Text: word, Font: Mono, Size: 22, Weight: 600})
 	}
 	var lines [][]int
 	var line []int
@@ -589,7 +589,7 @@ func p5PairWordsLine(c *ui.Context, k Ink, words []string, w float32) {
 			ln := ln
 			ui.Row(c).Width(w).Justify(ui.Center).GapX(gap).Height(33).Children(func() {
 				for _, i := range ln {
-					ui.Text(c, words[i]).Font(k.mono()).FontSize(22).FontWeight(600).LineHeight(1.5).TextColor(k.Ink).NoWrap()
+					ui.Text(c, words[i]).Font(Mono).FontSize(22).FontWeight(600).LineHeight(1.5).TextColor(k.Ink).NoWrap()
 				}
 			})
 		}

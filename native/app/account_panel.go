@@ -19,7 +19,7 @@ func acctBtn(c *ui.Context, k Ink, label, tone string, disabled bool, do func())
 		fg = routeRose
 	}
 	b := ui.Box(c).Padding(5, 10).Background(bg).Border(2, k.Rule).Shadow(2, 2, 0, 0, k.shadow(k.Rule)).Label(label).Children(func() {
-		ui.Text(c, k.caps(label)).Font(k.mono()).FontSize(8.5).LetterSpacing(k.track(0.7)).TextColor(fg).NoWrap()
+		ui.Text(c, Caps(label)).Font(Mono).FontSize(8.5).LetterSpacing(0.7).TextColor(fg).NoWrap()
 	})
 	if disabled {
 		b.Opacity(0.45)
@@ -55,7 +55,7 @@ func accountField(c *ui.Context, k Ink, key, label, placeholder string, value *s
 	// .cr-sheet .gs-input in the ink theme: paper, 1px rule, radius 8, 9/11 in at
 	// 13px (a sheet's field is 36 tall with that padding and its line).
 	field := imeTextInputBase(c.Key("account-field-"+key), value).Label(label).Placeholder(placeholder).PlaceholderColor(k.Muted).
-		Height(36).Padding(0, 11).Font(k.mono()).FontSize(12).TextColor(k.Ink).Background(k.Paper).Border(1, k.Rule).Radius(k.R(8)).Disabled(disabled)
+		Height(36).Padding(0, 11).Font(Mono).FontSize(12).TextColor(k.Ink).Background(k.Paper).Border(1, k.Rule).Radius(k.R(8)).Disabled(disabled)
 	if secret {
 		field.Password()
 	}
@@ -68,7 +68,7 @@ func accountLabel(c *ui.Context, k Ink, label string) {
 	// No Label on the text: a field's own label is the input's, and a second
 	// node reading "Username" is what a click by that word finds first.
 	ui.Box(c).Height(10).Margin(16, 0, 5, 0).Children(func() {
-		ui.Text(c, k.caps(label)).Font(k.mono()).FontSize(8).FontWeight(600).LetterSpacing(k.track(.64)).TextColor(k.Muted).NoWrap()
+		ui.Text(c, Caps(label)).Font(Mono).FontSize(8).FontWeight(600).LetterSpacing(.64).TextColor(k.Muted).NoWrap()
 	})
 }
 
@@ -102,7 +102,7 @@ func (a *accountAvatar) draw(c *ui.Context, k Ink, face source.AccountFace, size
 			if size >= 40 {
 				fs = 15
 			}
-			ui.Text(c, initials).Font(k.mono()).FontSize(fs).LetterSpacing(k.track(fs * .04)).TextColor(fg)
+			ui.Text(c, initials).Font(Mono).FontSize(fs).LetterSpacing(fs * .04).TextColor(fg)
 		}
 	})
 }
@@ -126,7 +126,7 @@ func (s *Store) accountAvatarButtonAt(c *ui.Context, k Ink, right float32) {
 		s.account.avatar.draw(c, k, face, 24)
 		if requests > 0 && !status.Locked {
 			ui.Box(c).Absolute().Right(-8).Top(-6).Padding(1, 4).Radius(k.R(8)).Background(k.Wait).Children(func() {
-				ui.Text(c, itoa(requests)).Font(k.mono()).FontSize(8).TextColor(k.Card)
+				ui.Text(c, itoa(requests)).Font(Mono).FontSize(8).TextColor(k.Card)
 			})
 		}
 	})
@@ -164,7 +164,7 @@ func accountTabs(c *ui.Context, k Ink, current string, options []string, locked 
 					text, underline = k.Ink, k.Gold
 				}
 				tab := ui.Column(c).Label(label).Children(func() {
-					ui.Text(c, label).Height(24).Padding(6, 8, 0, 8).Font(k.mono()).FontSize(8.5).LetterSpacing(k.track(.5)).TextColor(text).NoWrap()
+					ui.Text(c, label).Height(24).Padding(6, 8, 0, 8).Font(Mono).FontSize(8.5).LetterSpacing(.5).TextColor(text).NoWrap()
 					ui.Box(c).FillWidth().Height(3).Background(underline)
 				})
 				if !locked {

@@ -75,7 +75,7 @@ func (s *Store) p6PhoneHeader(c *ui.Context, k Ink, w float32) {
 			Label("Search the board").OnClick(s.openBoard).Children(func() {
 			At(k.Glyph(c, "search", k.Muted, 14), 7, 6)
 			if n := s.needsYouHere(); n > 0 {
-				ui.Text(c, fmt.Sprint(n)).Font(k.mono()).FontSize(10).FontWeight(700).LineHeight(1.4).TextColor(k.OnWait).TextAlign(ui.Center).
+				ui.Text(c, fmt.Sprint(n)).Font(Mono).FontSize(10).FontWeight(700).LineHeight(1.4).TextColor(k.OnWait).TextAlign(ui.Center).
 					Size(14, 14).Radius(k.R(7)).Background(k.WaitFill).Absolute().Right(-7).Top(-7)
 			}
 		})
@@ -126,7 +126,7 @@ func (s *Store) p6PhoneFullRoute(c *ui.Context, k Ink) bool {
 		// MyGo's line boxes for these two stand lower than Chrome's: the pair is lifted back.
 		ui.Column(c).Margin(-3, 0, 0, 0).Children(func() {
 			ui.Text(c, ws.Name).Font(k.face()).FontSize(13).FontWeight(600).LineHeight(1.05).TextColor(k.Ink).SingleLine().MaxWidth(220).Height(13.65)
-			ui.Text(c, k.caps(fmt.Sprintf("%d %s", count, what))).Font(k.mono()).FontSize(10).LineHeight(1.1).LetterSpacing(k.track(1)).TextColor(k.Muted).NoWrap().Height(11)
+			ui.Text(c, Caps(fmt.Sprintf("%d %s", count, what))).Font(Mono).FontSize(10).LineHeight(1.1).LetterSpacing(1).TextColor(k.Muted).NoWrap().Height(11)
 		})
 	}), 40, 9) // measured against Chrome with the bar at 51
 	return true
