@@ -303,96 +303,9 @@ func TestCardTuneFlow(t *testing.T) {
 // The card menu: right-click a face; FORK from a checkpoint, MAKE ROLE from
 // its work (the review sheet: a flagged secret keeps SAVE off until its field
 // changes), WORKDIR moves it, RENAME refuses in the main process's words.
-func TestCardMenuFlow(t *testing.T) {
-	r := newCardsRig(t)
-	face := ""
-	for _, a := range r.s.openWorkspace().Agents {
-		if a.ID == "rr-planner" {
-			face = a.Name + ", " + StatusWord(InkStatus(a.Phase))
-		}
-	}
-	open := func() {
-		r.pump("the face", func() bool { _, ok := r.tt.Find(face); return ok })
-		if err := r.tt.RightClick(face); err != nil {
-			t.Fatal(err)
-		}
-		r.tt.Frame()
-		r.see("RENAME", "MAKE ROLE", "FORK", "WORKDIR", "LANE")
-	}
-	open()
-	r.click("FORK from a checkpoint")
-	r.see("FORK FROM CHECKPOINT", "T2", "Split it into tickets", "T1")
-	r.click("T2 Split it into tickets")
-	r.click("FORK")
-	r.called("fork rr-planner 2")
-	r.pump("the menu to close after FORK", func() bool { return r.s.cards.menu == nil })
-
-	open()
-	r.click("MAKE ROLE from its work")
-	r.called("distill rr-planner")
-	r.pump("the draft", func() bool { rv := r.s.roles.review; return rv != nil && rv.draft != nil })
-	r.see("Make a role", "FROM PLANNER'S WORK", "PROMPT", "SKILLS (1)", "alert: secret in prompt")
-	if r.s.roles.review.blocked() == nil {
-		t.Fatal("a flagged prompt did not keep SAVE off")
-	}
-	r.click("SAVE")
-	r.tt.Frame()
-	r.notCalled("role-save")
-	// Changing the flagged field lets SAVE try again; the daemon scans it again.
-	r.s.roles.review.draft.Prompt = "You plan releases."
-	r.tt.Frame()
-	r.click("SAVE")
-	r.called("role-save Release planner You plan releases. 1")
-	r.pump("the review to close after SAVE", func() bool { return r.s.roles.review == nil })
-
-	open()
-	r.click("WORKDIR ~/release-room")
-	r.see("Moving respawns the agent in the new directory, with its session and checkpoints intact.", "~/release-room-docs")
-	r.click("~/release-room-docs")
-	r.called("cwd rr-planner ~/release-room-docs")
-	r.pump("the menu to close after the move", func() bool { return r.s.cards.menu == nil })
-
-	open()
-	r.src.refuse["Reviewer"] = `"Reviewer" is already a card in this workspace. Pick another name.`
-	r.click("RENAME Planner")
-	r.click("Card name")
-	r.tt.Key(ui.Cmd, ui.KeyA)
-	r.tt.Type("Reviewer")
-	r.tt.Key(0, ui.KeyEnter)
-	r.called("rename rr-planner Reviewer")
-	r.see(`"Reviewer" is already a card in this workspace. Pick another name.`)
-	r.tt.Key(0, ui.KeyEscape)
-	r.tt.Frame()
-	if r.s.cards.menu != nil {
-		t.Fatal("Escape did not close the menu")
-	}
-}
 
 // A name renames in place: a double-click opens the field with the name in
 // it, Enter saves it through node:rename, an empty name is refused in words.
-func TestNameEditInPlace(t *testing.T) {
-	r := newCardsRig(t)
-	r.pump("the name", func() bool { _, ok := r.tt.Find("Planner"); return ok })
-	at, _ := r.tt.Find("Planner")
-	r.tt.ClickAt(at.X+at.W/2, at.Y+at.H/2)
-	r.tt.ClickAt(at.X+at.W/2, at.Y+at.H/2)
-	r.tt.Frame()
-	r.pump("the field", func() bool { _, ok := r.tt.Find("Rename Planner"); return ok })
-	r.tt.Key(ui.Cmd, ui.KeyA)
-	r.tt.Key(0, ui.KeyBackspace)
-	r.tt.Type("   ")
-	r.tt.Key(0, ui.KeyEnter)
-	r.see(emptyNameError)
-	r.tt.Key(ui.Cmd, ui.KeyA)
-	r.tt.Type("Release Planner")
-	r.tt.Key(0, ui.KeyEnter)
-	r.called("rename rr-planner Release Planner")
-	// The saved name shows until the card wears it.
-	r.see("Release Planner")
-	if r.s.nameEditOf("rr-planner", nameAtCrew).st.Editing {
-		t.Fatal("the field stayed open after the save")
-	}
-}
 
 // The vault in a secret note: the note's words, then a row per slot; a value
 // pasted and sealed goes to the store, never back; a new row adds a slot line.

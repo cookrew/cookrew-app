@@ -41,7 +41,6 @@ func TestTheArtifactsButtonLeadsToTheAgentsPage(t *testing.T) {
 
 func TestAPhonesArtifactsButtonOpensTheShelf(t *testing.T) {
 	s, tt := phoneCrew(t, StopAgents)
-	s.chatForce = true
 	s.shell.chatTour = "done"
 	tt.Frame()
 	pill, ok := tt.AccessByRole(ui.RoleGroup, "artifacts")

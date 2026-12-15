@@ -75,7 +75,6 @@ func TestChatShelfNewestWireFirst(t *testing.T) {
 func TestShelfDrawsPinnedOnTop(t *testing.T) {
 	s, tt, cancel := slipsStore(t)
 	defer cancel()
-	s.chatForce = true
 	s.shell.chatTour = "done"
 	settle(tt)
 	ws := s.openWorkspace()
@@ -111,7 +110,7 @@ func TestShelfDrawsPinnedOnTop(t *testing.T) {
 // shelfRowFixture opens the chat page and returns an unpinned artifact of the Shelf.
 func shelfRowFixture(t *testing.T, s *Store, tt *ui.Tester) (FleetAttachment, *Card) {
 	t.Helper()
-	s.chatForce, s.shell.chatTour = true, "done"
+	s.shell.chatTour = "done"
 	settle(tt)
 	ws := s.openWorkspace()
 	for _, it := range chatShelf(ws, s.chatStations(ws)) {

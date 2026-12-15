@@ -80,9 +80,9 @@ func (s *Store) m17BarOpen(kind, id string, away bool, face rect, hasFace bool) 
 			return
 		}
 	}
-	// With slips, an agent of this workspace opens its slip on the Agents page in place of a card
-	// (owner 12-10: the HITL box's agent jumps to its slip; crew_slips.go).
-	if kind == "agent" && !away && s.slipsOn() && s.slipAgent(id) != nil {
+	// An agent of this workspace goes to its place on the Agents page instead of a card
+	// (owner 12-10: the HITL box's agent jumps to it; agents_chat.go brings it into sight).
+	if kind == "agent" && !away && s.slipAgent(id) != nil {
 		s.m17.bar = nil
 		s.slipJump(id)
 		return

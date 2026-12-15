@@ -86,6 +86,13 @@ func goldNear(img *image.RGBA, x, y, d int) bool {
 	return false
 }
 
+// isCardExact: the card's colour to the unit, as a solid panel fills it (a glass pane's tint over
+// a dark page can come within a few units of it, so that check is the exact one).
+func isCardExact(c color.RGBA) bool {
+	card := InkOf("glass", true).Card
+	return c.A == 255 && c.R == card.R && c.G == card.G && c.B == card.B
+}
+
 // isCard: the opaque card colour itself, as a solid panel fills.
 func isCard(c color.RGBA) bool {
 	card := InkOf("glass", true).Card
@@ -136,7 +143,7 @@ func TestGlassScenes(t *testing.T) {
 			if solid && !isCard(fill) {
 				t.Errorf("reduced transparency: the confirmation is %v, want the opaque card", fill)
 			}
-			if !solid && isCard(fill) {
+			if !solid && isCardExact(fill) {
 				t.Errorf("the confirmation is the solid card %v, not glass", fill)
 			}
 			g.s.closing, g.s.closeErr = "", ""

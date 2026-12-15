@@ -11,8 +11,9 @@ import (
 func chatBounceStore(t *testing.T, h int) (*Store, *ui.Tester, float32, float32, func()) {
 	t.Helper()
 	s, _, cancel := slipsStore(t)
-	s.chatForce = true
 	s.shell.chatTour = "done"
+	// The feed first shows at this height (the fixture drew it at another): it starts at its foot.
+	s.chatTail = ""
 	tt := ui.NewTester(s.View, 1180, h)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
 	settle(tt)

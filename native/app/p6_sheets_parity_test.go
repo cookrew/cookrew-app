@@ -318,7 +318,8 @@ func TestP6GuestOpenParity(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		stop Stop
-	}{{"guest-open", StopWorkspaces}, {"guest-open-agents", StopAgents}} {
+	}{{"guest-open", StopWorkspaces}} { // the Agents stop's reference is the old crew page (owner 12-15: gone)
+
 		t.Run(tc.name, func(t *testing.T) {
 			s, settle := p6Store(t, StopDevices)
 			st, settleIn := p6Store(t, tc.stop)

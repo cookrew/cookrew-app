@@ -164,15 +164,10 @@ func skillCount(n int) string {
 }
 
 // roleFacesFrame starts the Agents stop's frame: its faces are drawn again.
-func (s *Store) roleFacesFrame() { s.roles.faces = s.roles.faces[:0] }
 
 // roleFaceAt records where a face stands (its centre in the stage's px), for a drop's aim.
 // From the camera, never by asking the face: an element asked for its place while it
 // is built stops taking presses in that frame.
-func (s *Store) roleFaceAt(id, name string, cx, cy float64, size float32) {
-	top := float32(s.headH())
-	s.roles.faces = append(s.roles.faces, roleFace{id, name, float32(cx) - size/2, float32(cy) + top - size/2, size})
-}
 
 // roleAim is what a drag dropped at (x, y) in window px would do: an agent's id, "" for a recruit, ok false for nothing.
 func (s *Store) roleAim(x, y float32) (id, name string, ok bool) {
@@ -195,17 +190,6 @@ func (s *Store) roleAim(x, y float32) (id, name string, ok bool) {
 }
 
 // roleDropOn is the face a drag would give its role to, for its ring.
-func (s *Store) roleDropOn() string {
-	d := s.roles.drag
-	if d == nil || !d.moved {
-		return ""
-	}
-	id, _, ok := s.roleAim(d.x0+d.dx, d.y0+d.dy)
-	if !ok {
-		return ""
-	}
-	return id
-}
 
 // roleRail draws the rail at the left of the stage, w wide.
 func (s *Store) roleRail(c *ui.Context, k Ink, w, h float64) {
@@ -398,54 +382,8 @@ func (s *Store) roleCommit(u *roleUndo) {
 }
 
 // roleFaceClick is a face's click while GIVE TO… is on: that face takes the role. False: not picking.
-func (s *Store) roleFaceClick(id, name string) bool {
-	p := s.roles.picking
-	if p == nil {
-		return false
-	}
-	s.roleDropped(*p, id, name)
-	return true
-}
 
 // roleBadge is the role an agent holds, under its name: solid when it started with it, dashed for this session only.
-func (s *Store) roleBadge(c *ui.Context, k Ink, id string, cx, top float64, K cam, back float32) {
-	n := s.cardNode(id)
-	name, dashed, pending := "", false, false
-	switch {
-	case n == nil:
-	case n.SessionRole != nil:
-		name, dashed, pending = n.SessionRole.Name, true, n.SessionRole.Pending
-	case n.Role != nil && *n.Role != "":
-		name = *n.Role
-	}
-	if name == "" {
-		steadyGap(c)
-		return
-	}
-	label := "Role " + name
-	word := Caps(name)
-	if dashed {
-		label += ", this session only"
-	}
-	if pending {
-		label += ", waiting for its turn to end"
-		word += " …"
-	}
-	size := max(8, K.L(9.5))
-	row := ui.Row(c).Width(K.L(200)).Justify(ui.Center).Opacity(back)
-	At(row.Children(func() {
-		b := ui.Row(c.Key("role-badge-"+id)).Padding(1, 6).Radius(k.R(999)).Background(k.Paper).Border(1, k.SealText).Label(label)
-		if dashed {
-			b.BorderStyle(ui.BorderDashed)
-		}
-		if pending {
-			b.Opacity(0.6)
-		}
-		b.Children(func() {
-			ui.Text(c, word).Font(Mono).FontSize(size).LetterSpacing(0.5).TextColor(k.SealText).SingleLine().MaxWidth(K.L(180))
-		})
-	}), cx-100*K.S, top)
-}
 
 // roleOverlay draws, over everything: the role under a drag, the undo, the last word, and the sheets.
 func (s *Store) roleOverlay(c *ui.Context, k Ink, ww, wh float32) {

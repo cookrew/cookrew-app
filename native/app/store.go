@@ -301,7 +301,6 @@ type Store struct {
 	dv devicesHands
 	ak akHands
 	// crew is the crew's drag and the swaps a drop made (crew_slots.go).
-	crew crewHands
 	// roles is the Agents view's roles rail, its drag, its undo and its sheets (role_rail.go).
 	roles roleDesk
 	// crewLeft is where the crew's stage starts this frame: the roles rail's width, else 0 (view.go).
@@ -314,7 +313,6 @@ type Store struct {
 	// chatHeldReads are Mark reads the Mac had not finished when tapped; each is
 	// acknowledged once the ledger carries its checkpoint (agents_chat.go).
 	chatHeldReads  map[string]*chatHeld
-	chatForce      bool // exercise the preview under the legacy test harness
 	chatScroll     ui.ScrollState
 	chatTail       string
 	chatBubbleOpen map[string]map[chatBubbleKey]bool

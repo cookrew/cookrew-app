@@ -13,16 +13,13 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// Enabled on the native preview branch only. The legacy layout stays intact for
-// accounts on the stable release and for the renderer parity fixtures.
-const agentsChatPreview = true
+// agentsChatEnabled is whether the Agents chat page and what hangs off it (the dock, the HITL
+// bar's chat words) are on: always, now that it is the only Agents page (owner 12-15).
+func (s *Store) agentsChatEnabled() bool { return true }
 
-func (s *Store) agentsChatEnabled() bool {
-	return agentsChatPreview && (crewSlipsOn || s.chatForce)
-}
-
+// The Agents page (owner 12-15: the old crew canvas and its slips are gone).
 func (s *Store) agentsChatOn() bool {
-	return s.agentsChatEnabled() && s.stop == StopAgents && s.full == "" && s.item == "" && s.openWorkspace() != nil
+	return s.stop == StopAgents && s.full == "" && s.item == "" && s.openWorkspace() != nil
 }
 
 type chatStations struct {

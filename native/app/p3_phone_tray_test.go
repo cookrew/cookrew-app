@@ -33,7 +33,9 @@ func p3PhonePrompt(t *testing.T, stop Stop) (*Store, *ui.Tester) {
 // and opens the tools in it. Before, the tune chip and the tools stood in the pill and pushed ^
 // (x 381–390) and Send (x 415) off a 390 screen.
 func TestP3PhoneTrayFits(t *testing.T) {
-	_, tt := p3PhonePrompt(t, StopAgents)
+	// The Agents page's foot is the chat's own (agents_chat.go); the phone's prompt pill is
+	// the workspaces page's, where it still stands.
+	_, tt := p3PhonePrompt(t, StopWorkspaces)
 	in := func(label string) ui.Rect {
 		t.Helper()
 		r, ok := tt.Find(label)

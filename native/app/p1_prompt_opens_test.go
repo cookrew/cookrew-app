@@ -45,7 +45,8 @@ func TestP1FoldedPromptOpens(t *testing.T) {
 	if !s.pr.open {
 		t.Fatal("Enter did not open the folded box")
 	}
-	// Folded again, a picture pasted anywhere opens it, attached.
+	// Glanced away, a picture pasted anywhere is attached to its draft: on the chat page the
+	// box's field is there whether the box is tall or short, and takes the paste itself.
 	s.foldPrompt()
 	s.pr.focus = false
 	tt.Frame()
@@ -53,9 +54,6 @@ func TestP1FoldedPromptOpens(t *testing.T) {
 	tt.SetClipboardData(transfer.New(transfer.NewItem(transfer.Bytes(transfer.PNG, []byte("\x89PNG\r\n\x1a\nx")))))
 	tt.Key(ui.Cmd, ui.KeyV)
 	tt.Frame()
-	if !s.pr.open {
-		t.Fatal("a pasted picture did not open the folded box")
-	}
 	to, _ := s.promptTo()
 	draft := s.promptDraft(to)
 	pump("the picture in the draft", func() bool { tt.Frame(); return strings.Contains(*draft, "/tmp/att/") })
@@ -80,18 +78,4 @@ func TestP1FoldedPromptOpens(t *testing.T) {
 	}
 	s.wall = nil
 	tt.Frame()
-	// In the card's reply, Enter is the reply's: the box stays folded.
-	if err := tt.Click("Reviewer, working"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	if err := tt.Click("Quick reply to Reviewer"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Type("hi")
-	tt.Key(0, ui.KeyEnter)
-	tt.Frame()
-	if s.pr.open {
-		t.Fatal("Enter in the card's reply opened the box")
-	}
 }

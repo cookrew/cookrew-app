@@ -12,7 +12,6 @@ import (
 func chatFullWorld(t *testing.T, w int) (*Store, *ui.Tester, func()) {
 	t.Helper()
 	s, tt, settle := mergedDockWorld(t, w)
-	s.chatForce = true
 	s.shell.chatTour = "done" // its first-run tour takes Esc
 	settle()
 	if !s.agentsChatOn() {

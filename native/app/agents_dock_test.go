@@ -112,9 +112,7 @@ func TestAgentsDockReplacesDevicesAndWorkspaces(t *testing.T) {
 			t.Fatalf("the dock has no row %q", want)
 		}
 	}
-	if !tt.HasText("Release Manager") || !tt.HasText("ROLES") {
-		t.Fatalf("the roles are not on their line over the crew: %q", tt.Texts())
-	}
+	// The roles' line stays off the Agents page (owner 12-10); the dock is the page's left.
 	// The pointer on the dock opens it into the table, and chooses nothing by itself.
 	row, ok := tt.Access("Workspace Docs Site on Studio Mac")
 	if !ok {
@@ -180,16 +178,13 @@ func TestAgentsDockReplacesDevicesAndWorkspaces(t *testing.T) {
 	}
 }
 
-// A phone has the roles on their line under the view tools, and its dock,
-// tucked at the edge, opens on a tap and chooses on a tap (no pointer to rest).
+// A phone has its dock, tucked at the edge: it opens on a tap and chooses on a tap
+// (no pointer to rest).
 func TestAgentsDockOnAPhone(t *testing.T) {
 	withDock(t)
 	r, cancel := newDockRig(t, newM17Fake(t), 390, 844)
 	defer cancel()
 	s, tt := r.s, r.tt
-	if !tt.HasText("ROLES") || !tt.HasText("QA Lead") {
-		t.Fatalf("the phone shows no roles: %q", tt.Texts())
-	}
 	if err := tt.Click("Show the dock"); err != nil {
 		t.Fatal(err)
 	}

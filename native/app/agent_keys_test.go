@@ -129,57 +129,6 @@ func TestWorkspacesKeysGoDownATile(t *testing.T) {
 	}
 }
 
-// The crew: the keys walk the faces as they stand, row by row, and pop the
-// crew's own card with the caret in its box; Esc closes it.
-func TestCrewKeysWalkTheFaces(t *testing.T) {
-	src := newM17Fake(t)
-	crowdLocal(src, 6)
-	s, tt, cancel := runStop(t, src, StopAgents)
-	defer cancel()
-	ring := append([]dvSpot(nil), s.ak.ring...)
-	if len(ring) < 4 {
-		t.Fatalf("ring: %+v", ring)
-	}
-	// Reading order: never a face above the one before it by more than a row's slack.
-	for i := 1; i < len(ring); i++ {
-		a, b := s.ak.at[ring[i-1].key()], s.ak.at[ring[i].key()]
-		if b.Y+dvRowSlack < a.Y || (b.Y-a.Y <= dvRowSlack && b.X < a.X) {
-			t.Fatalf("ring out of reading order at %d: %+v then %+v", i, a, b)
-		}
-	}
-	tt.Key(0, ui.KeyTab)
-	tt.Frame()
-	tt.Frame()
-	if s.card != ring[0].Agent {
-		t.Fatalf("Tab: card %q, want %s", s.card, ring[0].Agent)
-	}
-	if box := "Quick reply to " + nameOf(s, &ring[0]); !tt.Focused(box) {
-		t.Fatalf("the caret is not in %q", box)
-	}
-	tt.Key(0, ui.KeyTab)
-	tt.Frame()
-	tt.Frame()
-	if s.card != ring[1].Agent {
-		t.Fatalf("Tab from the box: card %q, want %s", s.card, ring[1].Agent)
-	}
-	// An empty box: the arrows are the keys'. ↓ goes to a face below.
-	before := s.ak.at[ring[1].key()]
-	tt.Key(0, ui.KeyDown)
-	tt.Frame()
-	if s.card == ring[1].Agent {
-		t.Fatalf("↓ from an empty box did not move")
-	}
-	if got := s.ak.at[dvKey(s.localID(), s.card)]; got.Y <= before.Y {
-		t.Fatalf("↓ went to a face at %.0f from %.0f", got.Y, before.Y)
-	}
-	tt.Key(0, ui.KeyEscape)
-	tt.Frame()
-	if s.card != "" {
-		t.Fatalf("Esc left the card: %q", s.card)
-	}
-}
-
-// readingOrder groups rows by a sweep, so a slack chain never reorders inconsistently.
 func TestReadingOrder(t *testing.T) {
 	at := map[string][2]float64{"lead": {0, 0}, "b": {200, 175}, "a": {-200, 176}, "c": {0, 350}, "d": {10, 174}}
 	got := readingOrder([]string{"c", "b", "lead", "a", "new", "d"}, func(id string) (float64, float64, bool) {

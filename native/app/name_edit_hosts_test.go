@@ -2,7 +2,6 @@ package app
 
 import (
 	"testing"
-	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -43,41 +42,6 @@ func frames(r *cardsRig, n int) {
 
 // The open card's name: one field, the card's, focused; a press into it keeps
 // it; what is typed there is what is saved.
-func TestNameEditOpenCardIsItsOwnField(t *testing.T) {
-	r := newCardsRig(t)
-	r.s.card = "rr-planner"
-	r.tt.Frame()
-	spots := nameSpots(r, "Planner")
-	if len(spots) != 2 {
-		t.Fatalf("want the crew's name and the card's, got %v", spots)
-	}
-	card := spots[1]
-	x, y := nameCentre(card)
-	r.tt.ClickAt(x, y)
-	r.tt.ClickAt(x, y)
-	frames(r, 2)
-	fields := nameFields(r, "Planner")
-	if len(fields) != 1 || !fields[0].Focused {
-		t.Fatalf("want one focused field, got %+v", fields)
-	}
-	if f := fields[0].Bounds; f.Y > card.Y+card.H || f.Y+f.H < card.Y {
-		t.Fatalf("the field %+v is not where the card's name %+v was", f, card)
-	}
-	// The press into the field in sight is a caret, not a close.
-	fx, fy := nameCentre(fields[0].Bounds)
-	r.tt.ClickAt(fx, fy)
-	frames(r, 2)
-	if !r.s.nameEditOf("rr-planner", nameAtCard).st.Editing {
-		t.Fatal("a press into the field closed it")
-	}
-	if r.s.nameEditOf("rr-planner", nameAtCrew).st.Editing {
-		t.Fatal("the crew's name opened too")
-	}
-	r.tt.Key(ui.Cmd, ui.KeyA)
-	r.tt.Type("Planner Two")
-	r.tt.Key(0, ui.KeyEnter)
-	r.called("rename rr-planner Planner Two")
-}
 
 // ⋯ → Rename in the full view opens the head's field, and only it.
 func TestNameEditFullMoreOpensTheHead(t *testing.T) {
@@ -145,30 +109,3 @@ func TestNameEditRefusalTakesNoRoom(t *testing.T) {
 
 // One click on the crew's name opens its card after the double-click window; a
 // second click inside the system's window, on the card's name now there, renames.
-func TestNameEditDoubleClickAfterThePress(t *testing.T) {
-	defer func(was time.Duration) { osDoubleClick = was }(osDoubleClick)
-	for _, tc := range []struct {
-		window  time.Duration
-		renames bool
-	}{{10 * time.Second, true}, {0, false}} {
-		osDoubleClick = tc.window
-		r := newCardsRig(t)
-		crew := nameSpots(r, "Planner")
-		if len(crew) != 1 {
-			t.Fatalf("want the crew's name, got %v", crew)
-		}
-		r.tt.ClickAt(nameCentre(crew[0]))
-		r.pump("the press", func() bool { return r.s.card == "rr-planner" })
-		r.tt.Frame()
-		spots := nameSpots(r, "Planner")
-		r.tt.ClickAt(nameCentre(spots[len(spots)-1]))
-		frames(r, 2)
-		got := r.s.nameEditOf("rr-planner", nameAtCard).st.Editing
-		if got != tc.renames {
-			t.Fatalf("window %v: the card's field open = %v, want %v", tc.window, got, tc.renames)
-		}
-		if r.s.card != "rr-planner" {
-			t.Fatalf("window %v: the press was taken back (card %q)", tc.window, r.s.card)
-		}
-	}
-}

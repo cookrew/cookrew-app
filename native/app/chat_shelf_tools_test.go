@@ -12,7 +12,6 @@ import (
 func TestTheHeadsAddByHarnessAndByKind(t *testing.T) {
 	s, src, pump, cancel := deepStore(t)
 	defer cancel()
-	s.chatForce = true
 	s.shell.chatTour = "done"
 	tt := ui.NewTester(s.View, 1180, 760)
 	pump("the heads", func() bool { tt.Frame(); return tt.HasText("SHELF") })
