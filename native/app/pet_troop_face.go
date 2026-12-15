@@ -69,7 +69,7 @@ func (t *petTroop) face(c *ui.Context, k Ink, m petMember, group bool, onOpen fu
 			m.Face(c, k, inner)
 		}
 		if hidden := t.hiddenCount; t.tucked && hidden > 0 {
-			ui.Text(c, strconv.Itoa(hidden+1)).Font(Mono).FontSize(10).FontWeight(700).LineHeight(1.7).TextAlign(ui.Center).
+			ui.Text(c, strconv.Itoa(hidden+1)).Font(k.mono()).FontSize(10).FontWeight(700).LineHeight(1.7).TextAlign(ui.Center).
 				MinWidth(17).Height(17).Padding(0, 4).Radius(k.R(9)).Background(k.Ink).TextColor(k.Card).
 				Absolute().Bottom(-4).Right(-6)
 		}

@@ -157,7 +157,7 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 			}), 73, 49)
 		}
 		At(ui.Box(c).Size(22, 22).Radius(k.R(min(11, bodyRadius))).Background(head.Card).Border(1, head.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			ui.Text(c, "×").Font(Mono).FontSize(14).TextColor(head.Muted)
+			ui.Text(c, "×").Font(k.mono()).FontSize(14).TextColor(head.Muted)
 		}), sw-float64(g.delRight), float64(g.delY)).Key("full-del").Label("Remove " + a.Name).OnClick(func() { s.closing, s.closeErr = a.ID, "" })
 
 		// full-views.css · .zv-fv-head's border-bottom: a hairline at the head's foot (y 65 of the sheet, 50 on a phone).
@@ -240,7 +240,7 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 			}
 			t := s.termOf(a, k)
 			if t.Err != nil {
-				ui.Text(c, "The terminal cannot start here: "+t.Err.Error()).Font(Mono).FontSize(12).TextColor(k.Muted).Wrap().Padding(16)
+				ui.Text(c, "The terminal cannot start here: "+t.Err.Error()).Font(k.mono()).FontSize(12).TextColor(k.Muted).Wrap().Padding(16)
 				return
 			}
 			gh := bh
@@ -342,7 +342,7 @@ func (s *Store) fullTools(c *ui.Context, k Ink, a *FleetAgent, sw float64) float
 				fg, ring = k.Seal, k.Seal
 			}
 			ui.Box(c).Size(48, g.toolH).Radius(k.R(6)).Background(bg).InsetShadow(0, 0, 0, 1, ring).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-				lookText(c, g, lookLabel[look]).TextColor(fg)
+				lookText(c, k, g, lookLabel[look]).TextColor(fg)
 			}).Key("full-look").Label("Showing " + look + " — switch to " + nextLook(look)).OnClick(func() { s.look = nextLook(look) })
 		}
 		s.makeTool(c, k, a, "note", "fv-note")
@@ -363,7 +363,7 @@ func (s *Store) fullPager(c *ui.Context, k Ink, crew []FleetAgent, w, y float64)
 	arrow := func(glyph, label string, d int) {
 		off := at+d < 0 || at+d > len(deck)-1
 		b := ui.Box(c).Size(24, 22).Radius(k.R(7)).Background(k.Card).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			ui.Text(c, glyph).Font(Mono).FontSize(13).TextColor(k.Ink)
+			ui.Text(c, glyph).Font(k.mono()).FontSize(13).TextColor(k.Ink)
 		}).Key("pager-" + label).Label(label)
 		if off {
 			b.Opacity(.35)
@@ -419,7 +419,7 @@ func (s *Store) fullPager(c *ui.Context, k Ink, crew []FleetAgent, w, y float64)
 			arrow("›", "Next", 1)
 		}
 		if count {
-			ui.Text(c, itoa(current+1)+"/"+itoa(len(groups))).Font(Mono).FontSize(10).LineHeight(1).LetterSpacing(0.6).TextColor(k.Muted).MinWidth(34)
+			ui.Text(c, itoa(current+1)+"/"+itoa(len(groups))).Font(k.mono()).FontSize(10).LineHeight(1).LetterSpacing(k.track(0.6)).TextColor(k.Muted).MinWidth(34)
 		}
 	}), w/2-rowW/2, y)
 }

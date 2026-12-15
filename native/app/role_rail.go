@@ -227,9 +227,9 @@ func (s *Store) roleRail(c *ui.Context, k Ink, w, h float64) {
 	rail.Children(func() {
 		ui.Column(c).Fill().Children(func() {
 			ui.Row(c).FillWidth().Height(40).Padding(0, 12).Gap(6).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "ROLES").Font(Mono).FontSize(9.5).LetterSpacing(0.76).TextColor(k.Ink).Grow(1)
+				ui.Text(c, k.caps("ROLES")).Font(k.mono()).FontSize(9.5).LetterSpacing(k.track(0.76)).TextColor(k.Ink).Grow(1)
 				if len(r.list) > 0 {
-					ui.Text(c, strconv.Itoa(len(r.list))).Font(Mono).FontSize(9.5).TextColor(k.InkSoft)
+					ui.Text(c, strconv.Itoa(len(r.list))).Font(k.mono()).FontSize(9.5).TextColor(k.InkSoft)
 				}
 			})
 			ui.Box(c).FillWidth().Height(1).Background(k.Hair2)
@@ -257,7 +257,7 @@ func (s *Store) roleRail(c *ui.Context, k Ink, w, h float64) {
 }
 
 func roleHint(c *ui.Context, k Ink, text string) {
-	ui.Text(c, text).Font(Mono).FontSize(9.5).LineHeight(1.45).TextColor(k.InkSoft).Wrap().Padding(4, 4)
+	ui.Text(c, text).Font(k.mono()).FontSize(9.5).LineHeight(1.45).TextColor(k.InkSoft).Wrap().Padding(4, 4)
 }
 
 // roleChip is one role: its name, summary and how many skills; pressed and moved, it drags.
@@ -277,7 +277,7 @@ func (s *Store) roleChip(c *ui.Context, k Ink, role source.SavedRole, w float32)
 	}
 	chip.Children(func() {
 		ui.Text(c, role.Name).Font(k.face()).FontSize(14).FontWeight(500).TextColor(k.Ink).SingleLine().Shrink(1).MinWidth(0)
-		ui.Text(c, sub).Font(Mono).FontSize(8).LetterSpacing(0.4).TextColor(k.InkSoft).SingleLine()
+		ui.Text(c, sub).Font(k.mono()).FontSize(8).LetterSpacing(k.track(0.4)).TextColor(k.InkSoft).SingleLine()
 		if role.Summary != "" {
 			ui.Text(c, role.Summary).Font(Sans).FontSize(11).LineHeight(1.35).TextColor(k.Ink).MaxLines(2).Wrap()
 		}
@@ -442,7 +442,7 @@ func (s *Store) roleBadge(c *ui.Context, k Ink, id string, cx, top float64, K ca
 			b.Opacity(0.6)
 		}
 		b.Children(func() {
-			ui.Text(c, word).Font(Mono).FontSize(size).LetterSpacing(0.5).TextColor(k.SealText).SingleLine().MaxWidth(K.L(180))
+			ui.Text(c, word).Font(k.mono()).FontSize(size).LetterSpacing(k.track(0.5)).TextColor(k.SealText).SingleLine().MaxWidth(K.L(180))
 		})
 	}), cx-100*K.S, top)
 }
@@ -463,7 +463,7 @@ func (s *Store) roleOverlay(c *ui.Context, k Ink, ww, wh float32) {
 		At(ui.Column(c.Key("role-ghost")).Padding(6, 10).Gap(2).Radius(k.R(6)).Background(k.Card).Border(1, k.Rule).
 			Shadow(0, 8, 20, 0, k.shadow(k.Shadow)).ZIndex(140).PassThrough().Children(func() {
 			ui.Text(c, d.role.Name).Font(k.face()).FontSize(13).TextColor(k.Ink).NoWrap()
-			ui.Text(c, Caps(hint)).Font(Mono).FontSize(8).LetterSpacing(0.4).TextColor(k.SealText).NoWrap()
+			ui.Text(c, k.caps(hint)).Font(k.mono()).FontSize(8).LetterSpacing(k.track(0.4)).TextColor(k.SealText).NoWrap()
 		}), float64(x)+12, float64(y)+10)
 	}
 	bar := func(key, text, action string, do func()) {
@@ -477,7 +477,7 @@ func (s *Store) roleOverlay(c *ui.Context, k Ink, ww, wh float32) {
 			ui.Text(c, text).Font(Sans).FontSize(12.5).TextColor(barInk).Wrap().Grow(1).Shrink(1).MinWidth(0)
 			if action != "" {
 				ui.Box(c).Padding(4, 8).Radius(k.R(4)).Border(1, barEdge).Key(key + "-act").Label(action).OnClick(do).Children(func() {
-					ui.Text(c, action).Font(Mono).FontSize(9.5).LetterSpacing(0.76).TextColor(barInk).NoWrap()
+					ui.Text(c, action).Font(k.mono()).FontSize(9.5).LetterSpacing(k.track(0.76)).TextColor(barInk).NoWrap()
 				})
 			}
 		})

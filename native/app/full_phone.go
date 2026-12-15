@@ -116,11 +116,11 @@ func (g fullGeo) faceBox(c *ui.Context, k Ink, key string) ui.Element {
 }
 
 // lookText is the look toggle's word: mono 10 at .14em, a phone's control 11 at .06em (phone-type.css).
-func lookText(c *ui.Context, g fullGeo, word string) ui.Element {
+func lookText(c *ui.Context, k Ink, g fullGeo, word string) ui.Element {
 	if g.phone {
-		return ui.Text(c, word).Font(Mono).FontSize(11).LetterSpacing(0.66)
+		return ui.Text(c, k.caps(word)).Font(k.mono()).FontSize(11).LetterSpacing(k.track(0.66))
 	}
-	return ui.Text(c, word).Font(Mono).FontSize(10).LetterSpacing(1.4)
+	return ui.Text(c, k.caps(word)).Font(k.mono()).FontSize(10).LetterSpacing(k.track(1.4))
 }
 
 // chatMarkdown is an agent's words in the chat, at a phone's sizes on a phone.

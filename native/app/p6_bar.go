@@ -204,7 +204,7 @@ func (s *Store) p6Bar(c *ui.Context, k Ink) {
 		if more == "" {
 			return 0
 		}
-		w, _ := c.MeasureText(0, ui.Span{Text: more, Font: Mono, Size: 10, Weight: 600})
+		w, _ := c.MeasureText(0, ui.Span{Text: more, Font: k.mono(), Size: 10, Weight: 600})
 		// border-box: 5 a side and its 1.5 edge, drawn 1 at ×1 (Chrome lays it out so too); 3 after it.
 		return max(24, w+10+2) + 3
 	}
@@ -241,7 +241,7 @@ func (s *Store) p6Bar(c *ui.Context, k Ink) {
 		bg, fg := k.stopColors(s.stop == stop)
 		ui.Box(c).Width(w).Height(28).AlignItems(ui.Center).Justify(ui.Center).Background(bg).Radius(k.R(999)).Children(func() {
 			// MyGo sets JetBrains Mono a pixel below Chrome: 2 under it lifts it back.
-			ui.Text(c, Caps(label)).Font(Mono).FontSize(10).LetterSpacing(0.8).TextColor(fg).NoWrap().Padding(0, 0, 2, 0)
+			ui.Text(c, k.caps(label)).Font(k.mono()).FontSize(10).LetterSpacing(k.track(0.8)).TextColor(fg).NoWrap().Padding(0, 0, 2, 0)
 		}).Key("stop-" + label).Label(label).OnClick(func() { s.goStop(stop) })
 	}
 	ui.Row(c).Gap(2).AlignItems(ui.Center).Children(func() {
@@ -271,7 +271,7 @@ func (s *Store) p6Group(c *ui.Context, k Ink, label string, stop Stop, w float32
 	pill := ui.Row(c).Width(w).Height(28).AlignItems(ui.Center).Radius(k.R(999)).Background(bg)
 	pill.Children(func() {
 		// The word and the faces' box are the pill's: a finger on them is on it (touch_aim_test.go).
-		word := ui.Text(c, Caps(label)).Font(Mono).FontSize(10).LetterSpacing(0.8).TextColor(fg).NoWrap().IgnoreInput(true)
+		word := ui.Text(c, k.caps(label)).Font(k.mono()).FontSize(10).LetterSpacing(k.track(0.8)).TextColor(fg).NoWrap().IgnoreInput(true)
 		if n == 0 {
 			word.Grow(1).TextAlign(ui.Center).Padding(0, 0, 2, 0)
 			return
@@ -279,7 +279,7 @@ func (s *Store) p6Group(c *ui.Context, k Ink, label string, stop Stop, w float32
 		word.Padding(0, 6, 2, 10)
 		ui.Box(c).PaddingEnd(4).HitTest(p6NoHit).Children(faces)
 		if more != "" {
-			ui.Text(c, more).Font(Mono).FontSize(10).FontWeight(600).TextColor(k.Ink).NoWrap().
+			ui.Text(c, more).Font(k.mono()).FontSize(10).FontWeight(600).TextColor(k.Ink).NoWrap().
 				Height(24).MinWidth(24).Padding(0, 5).Margin(0, 3, 0, 0).TextAlign(ui.Center).LineHeight(2.1).
 				Radius(k.R(999)).Background(k.Paper2).Border(1.5, k.Hair2).ZIndex(45).
 				Key("group-more-" + label).Label(moreLabel).Tooltip(moreLabel).OnClick(turn)

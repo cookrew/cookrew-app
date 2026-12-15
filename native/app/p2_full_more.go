@@ -37,7 +37,7 @@ func (s *Store) fullMoreRows(c *ui.Context, k Ink, w float32) {
 	id, name := a.ID, a.Name
 	ui.Column(c).FillWidth().Children(func() {
 		// .cr-more-group as the block's first child: no rule above, 8 8 3 in, 8px mono capitals at .1em.
-		ui.Text(c, strings.ToUpper(name)).Font(Mono).FontSize(8).LineHeight(1.25).LetterSpacing(0.8).TextColor(k.Muted).
+		ui.Text(c, k.caps(name)).Font(k.mono()).FontSize(8).LineHeight(1.25).LetterSpacing(k.track(0.8)).TextColor(k.Muted).
 			Padding(8, 8, 3, 8).SingleLine().FillWidth()
 		kbdRow := func(icon, label, kbd string, press func()) {
 			ui.Row(c).FillWidth().MinHeight(32).Padding(6, 8).Gap(9).AlignItems(ui.Center).Label(label).Key("more-" + label).
@@ -48,11 +48,11 @@ func (s *Store) fullMoreRows(c *ui.Context, k Ink, w float32) {
 					// .cr-more-item kbd: 10px mono in the muted ink, as the row's capitals. The menu is as
 					// wide as its widest row (fit-content): this one's words and its key, 9 apart.
 					up, key := strings.ToUpper(label), strings.ToUpper(kbd)
-					lw, _ := c.MeasureText(0, ui.Span{Text: up, Font: Mono, Size: 9.5})
-					kw, _ := c.MeasureText(0, ui.Span{Text: key, Font: Mono, Size: 10})
+					lw, _ := c.MeasureText(0, ui.Span{Text: up, Font: k.mono(), Size: 9.5})
+					kw, _ := c.MeasureText(0, ui.Span{Text: key, Font: k.mono(), Size: 10})
 					sh := &s.shell
 					sh.moreWidest = max(sh.moreWidest, lw+0.76*float32(len([]rune(up)))+9+kw+0.8*float32(len([]rune(key))))
-					ui.Text(c, key).Font(Mono).FontSize(10).LetterSpacing(0.8).TextColor(k.Muted).NoWrap()
+					ui.Text(c, key).Font(k.mono()).FontSize(10).LetterSpacing(k.track(0.8)).TextColor(k.Muted).NoWrap()
 				}
 			})
 		}

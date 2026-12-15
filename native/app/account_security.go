@@ -123,7 +123,7 @@ func (s *Store) securityCardView(c *ui.Context, k Ink, w float32, sec *securityC
 			})
 			ui.Row(c).Width(w).Wrap().Gap(6).Children(func() {
 				for _, code := range sec.codes {
-					ui.Text(c, code).Font(Mono).FontSize(13).TextColor(k.Ink).Width((w-6)/2).Padding(4, 0)
+					ui.Text(c, code).Font(k.mono()).FontSize(13).TextColor(k.Ink).Width((w-6)/2).Padding(4, 0)
 				}
 			})
 			accountAlert(c, k, sec.problem, w)
@@ -147,8 +147,8 @@ func (s *Store) securityCardView(c *ui.Context, k Ink, w float32, sec *securityC
 			s.newPasswordView(c, k, w, sec)
 		}
 		ui.Row(c).Width(w).Gap(6).AlignItems(ui.Center).Margin(0, 0, 10, 0).Children(func() {
-			ui.Text(c, Caps("@"+username+" "+lit("SecurityCard.tsx", "is yours"))).Font(Mono).FontSize(11).FontWeight(700).LetterSpacing(.66).TextColor(k.Ink)
-			ui.Text(c, lit("SecurityCard.tsx", "protect it")).Font(Mono).FontSize(11).TextColor(k.Muted)
+			ui.Text(c, k.caps("@"+username+" "+lit("SecurityCard.tsx", "is yours"))).Font(k.mono()).FontSize(11).FontWeight(700).LetterSpacing(k.track(.66)).TextColor(k.Ink)
+			ui.Text(c, lit("SecurityCard.tsx", "protect it")).Font(k.mono()).FontSize(11).TextColor(k.Muted)
 		})
 		for _, row := range factorRows(sec.factors) {
 			row := row
@@ -239,7 +239,7 @@ func (s *Store) secRow(c *ui.Context, k Ink, w float32, kind, label, state strin
 		// fit beside the label they take a line of their own under it.
 		ui.Box(c).Width(w).Padding(9, 0).Children(func() {
 			ui.Row(c).Width(w).Gap(10).Wrap().AlignItems(ui.Center).Children(func() {
-				ui.Text(c, kind).Font(Mono).FontSize(11).TextColor(k.Muted).MinWidth(58).NoWrap()
+				ui.Text(c, kind).Font(k.mono()).FontSize(11).TextColor(k.Muted).MinWidth(58).NoWrap()
 				ui.Text(c, label).Font(Sans).FontSize(13).TextColor(k.Ink).Grow(1).NoWrap()
 				if state != "" {
 					p1State(c, k, state, false)

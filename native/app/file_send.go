@@ -81,5 +81,5 @@ func (s *Store) fileSendRow(c *ui.Context, k Ink, card string, w float32) {
 	if words == "" {
 		words = st.said
 	}
-	ui.Text(c, words).Font(Mono).FontSize(10).TextColor(k.Muted).Wrap().TextAlign(ui.Center).Width(w - 24)
+	ui.Text(c, words).Font(k.mono()).FontSize(10).TextColor(k.Muted).Wrap().TextAlign(ui.Center).Width(w - 24)
 }

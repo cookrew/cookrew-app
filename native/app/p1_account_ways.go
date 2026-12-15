@@ -17,7 +17,7 @@ func (s *Store) accountWays(c *ui.Context, k Ink, w float32) {
 		// .fr-access-head: 600 13/1.4 mono, 6 under.
 		// The box starts where .fr-accounts does (P5 anchors on it); its first line
 		// gives the pixel back, so the words stay where the renderer draws them.
-		ui.Text(c, "Connect an AI account").Font(Mono).FontSize(13).FontWeight(600).LineHeight(1.4).TextColor(k.Ink).NoWrap().Margin(-1, 0, 0, 0)
+		ui.Text(c, "Connect an AI account").Font(k.mono()).FontSize(13).FontWeight(600).LineHeight(1.4).TextColor(k.Ink).NoWrap().Margin(-1, 0, 0, 0)
 		lede := "Agents need an AI account to run on. Pick any way below; you can add more later under Routing."
 		switch via {
 		case "claude":
@@ -35,7 +35,7 @@ func (s *Store) accountWays(c *ui.Context, k Ink, w float32) {
 		}
 		// .fr-why: 11.5/1.45 in muted.
 		ui.Box(c).Width(w).Margin(11.5, 0, 0, 0).Children(func() {
-			ui.Text(c, lede).Font(Mono).FontSize(11.5).LineHeight(1.45).TextColor(k.Muted).Wrap().Width(w)
+			ui.Text(c, lede).Font(k.mono()).FontSize(11.5).LineHeight(1.45).TextColor(k.Muted).Wrap().Width(w)
 		})
 		if st != nil && st.Withheld.EndpointInventory {
 			p1FrNote(c, k, "Routing details are hidden on this device because the host configuration could not be read.", w)
@@ -78,7 +78,7 @@ func (s *Store) accountWays(c *ui.Context, k Ink, w float32) {
 		g := &s.modelGuide
 		absent := st == nil || st.Status == "absent"
 		needs := func() {
-			ui.Text(c, "Needs Magpie on this computer.").Font(Mono).FontSize(10.8).TextColor(k.Ink).NoWrap()
+			ui.Text(c, "Needs Magpie on this computer.").Font(k.mono()).FontSize(10.8).TextColor(k.Ink).NoWrap()
 			if st != nil && st.Status == "absent" {
 				press("Install Magpie", st.Setup.InstallLine)
 			}
@@ -113,7 +113,7 @@ func (s *Store) accountWays(c *ui.Context, k Ink, w float32) {
 
 // p1FrNote is a .fr-note line: 11.5/1.45 in the ink.
 func p1FrNote(c *ui.Context, k Ink, text string, w float32) {
-	ui.Text(c, text).Font(Mono).FontSize(11.5).LineHeight(1.45).TextColor(k.Ink).Wrap().Width(w)
+	ui.Text(c, text).Font(k.mono()).FontSize(11.5).LineHeight(1.45).TextColor(k.Ink).Wrap().Width(w)
 }
 
 // magpieSwitches is MagpieSwitches.tsx in the account guide (.mg-switches):
@@ -133,15 +133,15 @@ func (s *Store) magpieSwitches(c *ui.Context, k Ink, w float32, installed bool) 
 			row := ui.Row(c).Width(w).Gap(10).AlignItems(ui.Start).Key("guide-switch-" + name).Label(label).Children(func() {
 				p1Checkbox(c, k, checked, off)
 				ui.Column(c).Width(w - 23).Children(func() {
-					ui.Text(c, label).Font(Mono).FontSize(13).LineHeight(1.45).TextColor(k.Ink).Wrap().Width(w - 23)
+					ui.Text(c, label).Font(k.mono()).FontSize(13).LineHeight(1.45).TextColor(k.Ink).Wrap().Width(w - 23)
 					// MyGo sets mono a pixel lower in its line than Chrome: drawn one up.
-					ui.Text(c, detail).Font(Mono).FontSize(11).LineHeight(1.45).TextColor(k.Dim).Wrap().Width(w-23).Translate(0, -1)
+					ui.Text(c, detail).Font(k.mono()).FontSize(11).LineHeight(1.45).TextColor(k.Dim).Wrap().Width(w-23).Translate(0, -1)
 					if pinned {
 						env := "COOKREW_MAGPIE"
 						if name == "magpieRemote" {
 							env = "COOKREW_MAGPIE_REMOTE"
 						}
-						ui.Text(c, "Set by "+env+" when Cookrew started.").Font(Mono).FontSize(11).LineHeight(1.45).TextColor(k.Dim).Wrap().Width(w - 23)
+						ui.Text(c, "Set by "+env+" when Cookrew started.").Font(k.mono()).FontSize(11).LineHeight(1.45).TextColor(k.Dim).Wrap().Width(w - 23)
 					}
 				})
 			})
@@ -163,10 +163,10 @@ func (s *Store) magpieSwitches(c *ui.Context, k Ink, w float32, installed bool) 
 				if !installed {
 					note = "Magpie is not installed yet."
 				}
-				ui.Text(c, note).Font(Mono).FontSize(10.83).LineHeight(1.45).TextColor(k.Ink).Wrap().Width(w)
+				ui.Text(c, note).Font(k.mono()).FontSize(10.83).LineHeight(1.45).TextColor(k.Ink).Wrap().Width(w)
 			})
 		}
-		ui.Text(c, "Applies at once: the next agent and this screen follow it.").Font(Mono).FontSize(11.5).LineHeight(1.45).TextColor(k.Muted).Wrap().Width(w)
+		ui.Text(c, "Applies at once: the next agent and this screen follow it.").Font(k.mono()).FontSize(11.5).LineHeight(1.45).TextColor(k.Muted).Wrap().Width(w)
 		if g.liveProblem != "" {
 			routeBad(c, g.liveProblem, w)
 		}

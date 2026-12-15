@@ -19,7 +19,7 @@ func p4RoomTag(c *ui.Context, k Ink, text, username string) ui.Element {
 		if username != "" {
 			p7RoomAvatar(c, k, username, 16, false, false)
 		}
-		ui.Text(c, text).Font(Mono).FontSize(10).LineHeight(1.4).TextColor(k.SealText)
+		ui.Text(c, text).Font(k.mono()).FontSize(10).LineHeight(1.4).TextColor(k.SealText)
 	})
 }
 

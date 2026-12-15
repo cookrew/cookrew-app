@@ -395,7 +395,7 @@ func (s *Store) shareDevicesView(c *ui.Context, k Ink, w float32) {
 		key := r.issued
 		ui.Column(c).Width(w).Padding(8).Gap(4).Background(k.Paper2).Border(1.5, k.Gold).Label("Issued key").Children(func() {
 			ui.Text(c, key.Device).Font(Sans).FontSize(13).FontWeight(700).TextColor(k.Ink)
-			ui.Text(c, key.Key).Font(Mono).FontSize(11.5).TextColor(k.Ink).Wrap().Width(w - 20)
+			ui.Text(c, key.Key).Font(k.mono()).FontSize(11.5).TextColor(k.Ink).Wrap().Width(w - 20)
 			ui.Text(c, "Copy this key now: it is shown once. It works only after you press Done. On the other computer, open Routing › Add › Another computer’s Magpie.").
 				Font(Sans).FontSize(11.5).TextColor(k.Muted).Wrap().Width(w - 20)
 			ui.Row(c).Gap(8).Children(func() {

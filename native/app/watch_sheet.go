@@ -253,7 +253,7 @@ func watchLeft(c *ui.Context, expiresAt float64) (string, bool) {
 // joinCodeText is .cr-acct-joincode in the ink theme: pixel 22 at .22em, centred, 10 under.
 func joinCodeText(c *ui.Context, k Ink, code string, inner float32) {
 	ui.Box(c).Width(inner).Height(29).Margin(10, 0, 0, 0).Padding(0, 0, 2, 0).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-		ui.Text(c, code).Font(Mono).FontSize(22).LetterSpacing(4.84).TextColor(k.Ink).NoWrap()
+		ui.Text(c, code).Font(k.mono()).FontSize(22).LetterSpacing(k.track(4.84)).TextColor(k.Ink).NoWrap()
 	})
 }
 

@@ -68,7 +68,7 @@ func (s *Store) p2TuneMenu(c *ui.Context, k Ink, harness string, x, bottom, maxH
 			if on {
 				col = k.Seal
 			}
-			ui.Text(c, label).Font(Mono).FontSize(12).LineHeight(1).TextColor(col).NoWrap()
+			ui.Text(c, label).Font(k.mono()).FontSize(12).LineHeight(1).TextColor(col).NoWrap()
 		}).Key("tune-" + knob + "-" + label).Label(label).OnClick(do)
 		if on {
 			r.Background(k.Paper2)
@@ -77,7 +77,7 @@ func (s *Store) p2TuneMenu(c *ui.Context, k Ink, harness string, x, bottom, maxH
 	// .cr-model-more: the quiet row that unfolds the list, and the one that folds it back.
 	quiet := func(label, key string, do func()) {
 		ui.Row(c).Height(26).Padding(0, 10, 2, 10).AlignItems(ui.Center).Key(key).Label(label).OnClick(do).Children(func() {
-			ui.Text(c, label).Font(Mono).FontSize(11).Italic().TextColor(k.Ink).Opacity(0.7).NoWrap()
+			ui.Text(c, label).Font(k.mono()).FontSize(11).Italic().TextColor(k.Ink).Opacity(0.7).NoWrap()
 		})
 	}
 	// ModelDial.tsx · ModelList's box: the rows under it narrow to what it says; ⏎ takes the first.
@@ -102,7 +102,7 @@ func (s *Store) p2TuneMenu(c *ui.Context, k Ink, harness string, x, bottom, maxH
 		}
 		// 6 over the words in the page; 4 here, for the same glyph placement as the rows (2 at 9.5px/1).
 		ui.Box(c).Height(17.5).Padding(4, 10, 4, 10).Justify(ui.Center).Children(func() {
-			ui.Text(c, t).Font(Mono).FontSize(9.5).FontWeight(600).LineHeight(1).LetterSpacing(0.76).
+			ui.Text(c, t).Font(k.mono()).FontSize(9.5).FontWeight(600).LineHeight(1).LetterSpacing(k.track(0.76)).
 				TextColor(k.InkSoft).Opacity(0.8).NoWrap()
 		})
 		ui.Box(c).Height(2) // its margin's 2 under it
@@ -131,7 +131,7 @@ func (s *Store) p2TuneMenu(c *ui.Context, k Ink, harness string, x, bottom, maxH
 					item("model", r.Label, tune.Model == r.Value, func() { pickModel(r.Value) })
 				}
 				if query != "" && len(rows) == 0 {
-					ui.Text(c, "no model matches “"+query+"”").Font(Mono).FontSize(11).TextColor(k.Ink).Opacity(0.6).Padding(6, 10)
+					ui.Text(c, "no model matches “"+query+"”").Font(k.mono()).FontSize(11).TextColor(k.Ink).Opacity(0.6).Padding(6, 10)
 				}
 				if query == "" && hidden > 0 {
 					quiet(strconv.Itoa(hidden)+" more models…", "tune-model-more", func() { p.tuneAll = true })

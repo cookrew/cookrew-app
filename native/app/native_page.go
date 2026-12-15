@@ -185,7 +185,7 @@ func nativeLoading(c *ui.Context, k Ink, w, h float32) {
 			ui.Box(c).Size(28, 28).Opacity(0.7).Children(func() {
 				At(k.CrGlyph(c, "browser", k.Muted, 14), 0, 5)
 			})
-			ui.Text(c, Caps(p6StatusText["connecting"])).Font(Mono).FontSize(10).LetterSpacing(1).TextColor(k.InkSoft).NoWrap()
+			ui.Text(c, k.caps(p6StatusText["connecting"])).Font(k.mono()).FontSize(10).LetterSpacing(k.track(1)).TextColor(k.InkSoft).NoWrap()
 		})
 	})
 }
@@ -199,7 +199,7 @@ func nativeFailedLine(c *ui.Context, k Ink, why string, w, h float32) {
 	}
 	ui.Box(c).Absolute().Left(10).Bottom(10).MaxWidth(w-20).Padding(6, 9).Radius(k.R(7)).
 		Background(withAlpha(ui.RGB(0x20, 0x14, 0x0a), 0.88)).Children(func() {
-		ui.Text(c, Caps("page did not load · "+why)).Font(Mono).FontSize(10).TextColor(ui.RGB(0xff, 0xd9, 0xb3)).NoWrap()
+		ui.Text(c, k.caps("page did not load · "+why)).Font(k.mono()).FontSize(10).TextColor(ui.RGB(0xff, 0xd9, 0xb3)).NoWrap()
 	})
 }
 

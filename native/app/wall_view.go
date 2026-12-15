@@ -292,7 +292,7 @@ func (s *Store) wallScreenView(c *ui.Context, k Ink, wall *workspaceWall, sc wal
 			s.wallGlass(c, k, wall, sc)
 		})
 		if sc.Age != "" {
-			ui.Text(c, sc.Age).Font(Mono).FontSize(10).TextColor(ui.RGB(0xcf, 0xc7, 0xb4)).Background(ui.RGB(18, 15, 9).Alpha(.6)).
+			ui.Text(c, sc.Age).Font(k.mono()).FontSize(10).TextColor(ui.RGB(0xcf, 0xc7, 0xb4)).Background(ui.RGB(18, 15, 9).Alpha(.6)).
 				Padding(2, 6).Radius(k.R(3)).Absolute().Right(8).Bottom(7).ZIndex(3)
 		}
 		// The sheen: light off the glass, top left.
@@ -316,13 +316,13 @@ func (s *Store) wallScreenView(c *ui.Context, k Ink, wall *workspaceWall, sc wal
 		}
 		if sc.Picked && !landing {
 			ui.Column(c).Absolute().Left(0).Top(sh + 6).Width(sw).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, strings.ToUpper(sc.Icon+" "+sc.Name)).Font(Mono).FontSize(12).FontWeight(700).LetterSpacing(1.56).
+				ui.Text(c, k.caps(sc.Icon+" "+sc.Name)).Font(k.mono()).FontSize(12).FontWeight(700).LetterSpacing(k.track(1.56)).
 					TextColor(ui.RGB(251, 248, 241)).SingleLine().Height(20).LineHeight(1.66)
 				dir := sc.Dir
 				if sc.Live {
 					dir += " · here now"
 				}
-				ui.Text(c, dir).Font(Mono).FontSize(11).TextColor(ui.RGB(164, 155, 134)).SingleLine().Margin(5, 0, 0, 0)
+				ui.Text(c, dir).Font(k.mono()).FontSize(11).TextColor(ui.RGB(164, 155, 134)).SingleLine().Margin(5, 0, 0, 0)
 			})
 		}
 	})
@@ -344,12 +344,12 @@ func (s *Store) wallGlass(c *ui.Context, k Ink, wall *workspaceWall, sc wallScre
 	}
 	ui.Column(c).Fill().Radius(k.R(2)).Clip().Background(bg).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 		blank := func(words string) {
-			ui.Text(c, words).Font(Mono).FontSize(9).FontWeight(700).LetterSpacing(1.26).TextColor(ui.RGB(0x6e, 0x68, 0x5c)).Padding(0, 10).TextAlign(ui.Center)
+			ui.Text(c, words).Font(k.mono()).FontSize(9).FontWeight(700).LetterSpacing(k.track(1.26)).TextColor(ui.RGB(0x6e, 0x68, 0x5c)).Padding(0, 10).TextAlign(ui.Center)
 		}
 		switch {
 		case sc.New:
 			ui.Column(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "+").Font(Mono).FontSize(26).FontWeight(700).LineHeight(1).TextColor(k.Gold)
+				ui.Text(c, "+").Font(k.mono()).FontSize(26).FontWeight(700).LineHeight(1).TextColor(k.Gold)
 				blank("NEW WORKSPACE")
 			})
 		case shot != nil:
@@ -383,7 +383,7 @@ func (s *Store) wallActions(c *ui.Context, k Ink, wall *workspaceWall, sc wallSc
 		if len(s.List.Workspaces) > 1 {
 			wallButton(c, k, "Remove…", false, func() { s.askRemoveWorkspace(wall, sc.ID) })
 		} else {
-			ui.Text(c, "The last workspace stays.").Font(Mono).FontSize(11).TextColor(ui.RGB(255, 255, 255).Alpha(.7)).AlignSelf(ui.Center)
+			ui.Text(c, "The last workspace stays.").Font(k.mono()).FontSize(11).TextColor(ui.RGB(255, 255, 255).Alpha(.7)).AlignSelf(ui.Center)
 		}
 		wallButton(c, k, "History", false, func() {
 			s.closeWorkspaceWall()

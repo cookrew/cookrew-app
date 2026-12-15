@@ -142,3 +142,25 @@ func porcelainCanvas(dark bool) skinLayer {
 		Repeat:   "no-repeat",
 	}
 }
+
+// pickLit is a segmented pick's selected option (agents per row): an ink slab, POI's lit
+// block, or — under Porcelain Deck — a porcelain well with ink on it ("Selected: Well fill;
+// never a colour tint"; porcelain-deck.ts · .zv-view-cols [aria-pressed]).
+func (k Ink) pickLit() (bg, fg ui.Color) {
+	switch {
+	case k.isPorcelain():
+		return k.Paper2, k.Ink
+	case k.machineBar():
+		bg, fg, _ = k.litBlock()
+		return bg, fg
+	}
+	return k.Ink, k.Paper
+}
+
+// pickRadius is a segmented option's corner: 6, or Porcelain Deck's capsule.
+func (k Ink) pickRadius() float32 {
+	if k.isPorcelain() {
+		return 14
+	}
+	return k.R(6)
+}

@@ -30,7 +30,7 @@ func p3ForkHead(c *ui.Context, k Ink, dismiss func()) {
 
 // p3ForkLabel is .tf-label: pixel 8 in muted, spaced 0.1em.
 func p3ForkLabel(c *ui.Context, k Ink, text string) {
-	ui.Text(c, text).Font(Mono).FontSize(8).LetterSpacing(.8).TextColor(k.Muted).NoWrap()
+	ui.Text(c, text).Font(k.mono()).FontSize(8).LetterSpacing(k.track(.8)).TextColor(k.Muted).NoWrap()
 }
 
 // p3ForkCheck is the GIT WORKTREE box: Chromium's own 13px checkbox, its accent fill when ticked.
@@ -45,7 +45,7 @@ func p3ForkCheck(c *ui.Context, k Ink, on bool) {
 
 func p3ForkInput(c *ui.Context, k Ink, key, label, placeholder string, value *string) ui.Element {
 	return imeTextInputBase(c.Key(key), value).Label(label).Placeholder(placeholder).PlaceholderColor(k.Muted).
-		Height(28).Padding(0, 8).Font(Mono).FontSize(12).TextColor(k.Ink).Background(k.Card).Border(1, k.Rule)
+		Height(28).Padding(0, 8).Font(k.mono()).FontSize(12).TextColor(k.Ink).Background(k.Card).Border(1, k.Rule)
 }
 
 func p3ForkButton(c *ui.Context, k Ink, label, icon string, primary, disabled bool, click func()) {
@@ -58,6 +58,6 @@ func p3ForkButton(c *ui.Context, k Ink, label, icon string, primary, disabled bo
 		if icon != "" {
 			k.CrGlyph(c, icon, k.Ink, 12)
 		}
-		ui.Text(c, label).Font(Mono).FontSize(8.5).LetterSpacing(.68).TextColor(k.Ink).NoWrap()
+		ui.Text(c, label).Font(k.mono()).FontSize(8.5).LetterSpacing(k.track(.68)).TextColor(k.Ink).NoWrap()
 	})
 }

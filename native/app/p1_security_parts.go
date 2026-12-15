@@ -11,7 +11,7 @@ func p1Select(c *ui.Context, k Ink, key, label string, selected *string, options
 	sel := ui.SelectBase(c.Key(key), selected)
 	sel.Trigger.Height(26).Padding(0, 6, 0, 8).Gap(6).AlignItems(ui.Center).Background(k.Card).Border(2, k.Rule).
 		Label(label).Children(func() {
-		ui.Text(c, *selected).Font(Mono).FontSize(8.5).LetterSpacing(.51).TextColor(k.Ink).NoWrap()
+		ui.Text(c, *selected).Font(k.mono()).FontSize(8.5).LetterSpacing(k.track(.51)).TextColor(k.Ink).NoWrap()
 		p1Chevron(c, k)
 	})
 	if sel.Trigger.Changed() && changed != nil {
@@ -25,7 +25,7 @@ func p1Select(c *ui.Context, k Ink, key, label string, selected *string, options
 				item.Background(k.GoldSoft)
 			}
 			item.Children(func() {
-				ui.Text(c, option).Font(Mono).FontSize(8.5).LetterSpacing(.51).TextColor(k.Ink).NoWrap()
+				ui.Text(c, option).Font(k.mono()).FontSize(8.5).LetterSpacing(k.track(.51)).TextColor(k.Ink).NoWrap()
 			})
 		}
 	})

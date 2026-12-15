@@ -29,7 +29,7 @@ func routeChip(c *ui.Context, k Ink, label, kind string) ui.Element {
 		fg, border = routeRed, routeRed
 	}
 	return ui.Box(c).Height(17).Padding(0, 6).Background(bg).Border(1, border).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, label).Font(Mono).FontSize(9.5).LetterSpacing(0.76).TextColor(fg).NoWrap()
+		ui.Text(c, label).Font(k.mono()).FontSize(9.5).LetterSpacing(k.track(0.76)).TextColor(fg).NoWrap()
 	})
 }
 
@@ -41,7 +41,7 @@ func routeBtn(c *ui.Context, k Ink, label string, primary, disabled bool, do fun
 	}
 	// 24 tall: the label's own line plus the padding and the 2px frame.
 	b := ui.Box(c).Height(24).Padding(0, 9).Background(bg).Border(2, k.Rule).Shadow(2, 2, 0, 0, k.shadow(k.Rule)).Label(label).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-		ui.Text(c, Caps(label)).Font(Mono).FontSize(8.5).LetterSpacing(0.68).TextColor(fg).NoWrap()
+		ui.Text(c, k.caps(label)).Font(k.mono()).FontSize(8.5).LetterSpacing(k.track(0.68)).TextColor(fg).NoWrap()
 	})
 	if disabled {
 		b.Opacity(0.8)
@@ -53,9 +53,9 @@ func routeBtn(c *ui.Context, k Ink, label string, primary, disabled bool, do fun
 
 func routeSeg(c *ui.Context, k Ink, title, hint string, w float32) {
 	ui.Row(c).Width(w).Gap(8).Margin(10, 0, 4, 0).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, Caps(title)).Font(Mono).FontSize(8.5).LetterSpacing(1).TextColor(k.InkSoft).NoWrap()
+		ui.Text(c, k.caps(title)).Font(k.mono()).FontSize(8.5).LetterSpacing(k.track(1)).TextColor(k.InkSoft).NoWrap()
 		if hint != "" {
-			ui.Text(c, hint).Font(Mono).FontSize(10).TextColor(k.Muted).SingleLine().Width(w - 200)
+			ui.Text(c, hint).Font(k.mono()).FontSize(10).TextColor(k.Muted).SingleLine().Width(w - 200)
 		}
 	})
 }
@@ -79,7 +79,7 @@ func (s *Store) routingPanel(c *ui.Context, k Ink, w, h float32) {
 			AlignSelf(ui.Center).OnClick(func() {}).Label("Routing").Children(func() {
 			ui.Column(c).Width(pw - 4).Padding(14).Gap(6).Children(func() {
 				ui.Row(c).Width(inner).Gap(10).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, "⇄ ROUTING").Font(Mono).FontSize(11).LetterSpacing(1.3).TextColor(k.Ink).Grow(1)
+					ui.Text(c, k.caps("⇄ ROUTING")).Font(k.mono()).FontSize(11).LetterSpacing(k.track(1.3)).TextColor(k.Ink).Grow(1)
 					if _, ok := s.src.(source.RoutingAgents); ok {
 						routeBtn(c, k, "Agents", false, false, s.openRoutingAgents)
 					}
@@ -111,7 +111,7 @@ func (s *Store) routingPanel(c *ui.Context, k Ink, w, h float32) {
 
 func routeEmpty(c *ui.Context, k Ink, head, say string, w float32) {
 	ui.Column(c).Width(w).Padding(18).Gap(6).Border(2, k.Hair2).Background(k.Paper2).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, head).Font(Mono).FontSize(10).LetterSpacing(1).TextColor(k.InkSoft)
+		ui.Text(c, head).Font(k.mono()).FontSize(10).LetterSpacing(k.track(1)).TextColor(k.InkSoft)
 		ui.Text(c, say).Font(Sans).FontSize(13).TextColor(k.Muted).Wrap().Width(w - 40).TextAlign(ui.Center)
 	})
 }
@@ -131,10 +131,10 @@ func (s *Store) routeBody(c *ui.Context, k Ink, st *RouteState, w float32) {
 	}
 	ui.Row(c).Width(w).Padding(9, 12).Gap(10).Background(bg).Border(2, border).AlignItems(ui.Center).Label("Routing status").Children(func() {
 		ui.Box(c).Size(10, 10).Radius(k.R(5)).Background(lamp).Border(1.5, k.Rule)
-		ui.Text(c, "MAGPIE").Font(Mono).FontSize(11).LetterSpacing(1.1).TextColor(fg)
+		ui.Text(c, k.caps("MAGPIE")).Font(k.mono()).FontSize(11).LetterSpacing(k.track(1.1)).TextColor(fg)
 		ui.Text(c, line.Text).Font(Sans).FontSize(13).TextColor(fg).SingleLine().Width(w - 420)
 		if line.Source != "" {
-			ui.Text(c, line.Source).Font(Mono).FontSize(10.5).TextColor(routeOKInk).Padding(1, 6).Border(1, routeOK).Background(k.Card).NoWrap()
+			ui.Text(c, line.Source).Font(k.mono()).FontSize(10.5).TextColor(routeOKInk).Padding(1, 6).Border(1, routeOK).Background(k.Card).NoWrap()
 		}
 		ui.Spacer(c)
 		if line.Line != "" {
@@ -201,6 +201,6 @@ func routeTick(c *ui.Context, k Ink, label, kind string) ui.Element {
 		bg, fg, border = ui.Hex("#fff1f0"), routeRose, routeRose
 	}
 	return ui.Box(c).Padding(2, 7).Background(bg).Border(1.5, border).Children(func() {
-		ui.Text(c, label).Font(Mono).FontSize(11).TextColor(fg).NoWrap()
+		ui.Text(c, label).Font(k.mono()).FontSize(11).TextColor(fg).NoWrap()
 	})
 }

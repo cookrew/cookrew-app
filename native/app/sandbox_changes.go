@@ -35,7 +35,7 @@ func (s *Store) shareChangesView(c *ui.Context, k Ink, w, h float32, sh *sandbox
 			if !ch.result.OK && len(ch.result.Conflicts) > 0 {
 				ui.Column(c).FillWidth().Gap(2).Children(func() {
 					for _, file := range ch.result.Conflicts {
-						ui.Text(c, file).Font(Mono).FontSize(11).TextColor(k.Ink).Wrap().Width(inner)
+						ui.Text(c, file).Font(k.mono()).FontSize(11).TextColor(k.Ink).Wrap().Width(inner)
 					}
 				})
 			}
@@ -62,16 +62,16 @@ func changesBody(c *ui.Context, k Ink, r shareReview, inner, h float32) {
 		ui.Column(c).Width(inner).Gap(6).Children(func() {
 			for _, f := range r.Files {
 				ui.Row(c).FillWidth().Height(14).Gap(8).Key("file-" + f.Path).Children(func() {
-					ui.Text(c, f.Path).Font(Mono).FontSize(11).LineHeight(1.25).TextColor(k.Ink).Wrap().Grow(1).MinWidth(0).Width(inner - 96)
-					ui.Text(c, shareCount(f.Adds, "+")).Font(Mono).FontSize(11).LineHeight(1.25).TextColor(ui.Hex("#2e7d32"))
-					ui.Text(c, shareCount(f.Dels, "−")).Font(Mono).FontSize(11).LineHeight(1.25).TextColor(ui.Hex("#b3261e"))
+					ui.Text(c, f.Path).Font(k.mono()).FontSize(11).LineHeight(1.25).TextColor(k.Ink).Wrap().Grow(1).MinWidth(0).Width(inner - 96)
+					ui.Text(c, shareCount(f.Adds, "+")).Font(k.mono()).FontSize(11).LineHeight(1.25).TextColor(ui.Hex("#2e7d32"))
+					ui.Text(c, shareCount(f.Dels, "−")).Font(k.mono()).FontSize(11).LineHeight(1.25).TextColor(ui.Hex("#b3261e"))
 				})
 			}
 		})
 	})
 	// .cr-share-diff: a <pre>, whose last newline draws no line.
 	ui.Scroll(c).Width(inner).MaxHeight(h*.46).Background(k.Paper).Border(1, k.Hair2).Radius(k.R(3)).Children(func() {
-		ui.Text(c, strings.TrimSuffix(r.Text, "\n")).Font(Mono).FontSize(11).LineHeight(1.45).TextColor(k.Ink).Padding(8).NoWrap()
+		ui.Text(c, strings.TrimSuffix(r.Text, "\n")).Font(k.mono()).FontSize(11).LineHeight(1.45).TextColor(k.Ink).Padding(8).NoWrap()
 	})
 	if r.Cut {
 		p3WsSay(c, k, changesCut, "quiet", inner)

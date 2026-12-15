@@ -110,9 +110,9 @@ func (s *Store) railDesignTab(c *ui.Context, k Ink, w float64, n int) {
 			}
 			s.foldRail(false)
 		}).Children(func() {
-		ui.Text(c, "«").Font(Mono).FontSize(11).TextColor(k.InkSoft).PassThrough()
+		ui.Text(c, "«").Font(k.mono()).FontSize(11).TextColor(k.InkSoft).PassThrough()
 		pinGlyph(c, k, k.Seal, 12, true).PassThrough()
-		ui.Text(c, itoa(n)).Font(Mono).FontSize(10).FontWeight(700).TextColor(k.InkSoft).PassThrough()
+		ui.Text(c, itoa(n)).Font(k.mono()).FontSize(10).FontWeight(700).TextColor(k.InkSoft).PassThrough()
 	})
 }
 
@@ -121,7 +121,7 @@ func (s *Store) railDesignTab(c *ui.Context, k Ink, w float64, n int) {
 func (s *Store) railDesignHead(c *ui.Context, k Ink, w float32) ui.Element {
 	head := ui.Row(c).Size(w, railDesignHeadH).Padding(0, 6, 0, 10).Gap(6).AlignItems(ui.Center).
 		Background(withAlpha(k.Card, 0.94)).BorderWidth(0, 0, 1, 0).BorderColor(k.Hair2).Children(func() {
-		ui.Text(c, "PINNED ARTIFACTS").Font(Mono).FontSize(8).FontWeight(700).LetterSpacing(.8).TextColor(k.Muted).NoWrap().Grow(1).Basis(0)
+		ui.Text(c, k.caps("PINNED ARTIFACTS")).Font(k.mono()).FontSize(8).FontWeight(700).LetterSpacing(k.track(.8)).TextColor(k.Muted).NoWrap().Grow(1).Basis(0)
 		// With the coboard as the default, the other pins wait behind +N (and come back on − ).
 		if s.agentsChatOn() && s.roomCoboard() != nil {
 			if n := s.otherPins(); n > 0 {
@@ -131,7 +131,7 @@ func (s *Store) railDesignHead(c *ui.Context, k Ink, w float32) ui.Element {
 				}
 				ui.Box(c).Height(18).Padding(0, 6).Radius(k.R(4)).Background(k.Paper2).Focusable().AlignItems(ui.Center).
 					Label(label).Tooltip(label).OnClick(func() { s.rail.allPins = !s.rail.allPins }).Children(func() {
-					ui.Text(c, word).Font(Mono).FontSize(9.5).TextColor(k.InkSoft).PassThrough()
+					ui.Text(c, word).Font(k.mono()).FontSize(9.5).TextColor(k.InkSoft).PassThrough()
 				})
 			}
 		}
@@ -139,13 +139,13 @@ func (s *Store) railDesignHead(c *ui.Context, k Ink, w float32) ui.Element {
 			// A phone's sheet: a finger-sized ×, plainly there.
 			ui.Box(c).Size(28, 28).Radius(k.R(14)).Border(1, k.Hair2).Background(k.Card).Focusable().AlignItems(ui.Center).Justify(ui.Center).
 				Label("Close the pinned artifacts").OnClick(func() { s.rail.sheet = "" }).Children(func() {
-				ui.Text(c, "×").Font(Mono).FontSize(15).TextColor(k.Ink).PassThrough()
+				ui.Text(c, "×").Font(k.mono()).FontSize(15).TextColor(k.Ink).PassThrough()
 			})
 			return
 		}
 		ui.Box(c).Size(18, 18).Radius(k.R(4)).Focusable().AlignItems(ui.Center).Justify(ui.Center).Label("Fold the pinned rail").
 			Tooltip("Fold it away").OnClick(func() { s.foldRail(true) }).Children(func() {
-			ui.Text(c, "»").Font(Mono).FontSize(11).TextColor(k.Dim).PassThrough()
+			ui.Text(c, "»").Font(k.mono()).FontSize(11).TextColor(k.Dim).PassThrough()
 		})
 	})
 	// The tour's pinned step rings the panel's head: the one place its name appears (owner 12-10).
@@ -210,14 +210,14 @@ func railDesignFace(c *ui.Context, k Ink, t thing, card *Card, w, h float32) {
 		ui.Row(c).Height(stripH).Padding(0, 8, 0, 8).Gap(6).AlignItems(ui.Center).Background(k.Paper2).
 			BorderWidth(0, 0, 1, 0).BorderColor(k.Hair).Children(func() {
 			ui.Box(c).Size(13, 13).Radius(k.R(6.5)).Background(tint).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-				ui.Text(c, itemInitial(t.Title)).Font(Mono).FontSize(7).FontWeight(600).LineHeight(1).TextColor(k.onTint(t.ID))
+				ui.Text(c, itemInitial(t.Title)).Font(k.mono()).FontSize(7).FontWeight(600).LineHeight(1).TextColor(k.onTint(t.ID))
 			})
-			ui.Text(c, head).Font(Mono).FontSize(9.5).LineHeight(1).TextColor(k.InkSoft).SingleLine().Grow(1).Basis(0)
+			ui.Text(c, head).Font(k.mono()).FontSize(9.5).LineHeight(1).TextColor(k.InkSoft).SingleLine().Grow(1).Basis(0)
 		})
 		ui.Column(c).Padding(h*0.08, w*0.06).Gap(h * 0.05).Children(func() {
 			ui.Box(c).Height(h * 0.16).FillWidth().Background(tint).Opacity(0.85)
 			if line != "" {
-				ui.Text(c, line).Font(Mono).FontSize(8.5).TextColor(k.InkSoft).SingleLine()
+				ui.Text(c, line).Font(k.mono()).FontSize(8.5).TextColor(k.InkSoft).SingleLine()
 			}
 			ui.Box(c).Height(4).FillWidth().Background(k.Hair2)
 			ui.Box(c).Height(4).WidthPercent(62).Background(k.Hair2)

@@ -189,7 +189,7 @@ func (s *Store) handleCard(c *ui.Context, k Ink, w float32) {
 	canGo, note, tone := handleView(name, n.check)
 	// .cr-acct-cardhead: pixel 11, 700, .06em, upper; 10 under it.
 	ui.Box(c).Width(w).Margin(0, 0, 10, 0).Children(func() {
-		ui.Text(c, Caps(cp("PROVIDER_COPY.HANDLE_TITLE"))).Label(cp("PROVIDER_COPY.HANDLE_TITLE")).Font(Mono).FontSize(11).FontWeight(700).LetterSpacing(.66).TextColor(k.Ink).Wrap().Width(w)
+		ui.Text(c, k.caps(cp("PROVIDER_COPY.HANDLE_TITLE"))).Label(cp("PROVIDER_COPY.HANDLE_TITLE")).Font(k.mono()).FontSize(11).FontWeight(700).LetterSpacing(k.track(.66)).TextColor(k.Ink).Wrap().Width(w)
 	})
 	who := lit("HandleCard.tsx", "Signed in with") + " " + providerLabel[n.Provider] + "."
 	if n.Email != nil {
@@ -336,7 +336,7 @@ func (s *Store) joinCard(c *ui.Context, k Ink, w float32) {
 	p1Consequence(c, k, cp("ACCOUNT_COPY.JOIN_LEDE"), w)
 	// .cr-acct-joincode: pixel 22 at .22em, centred, 10 under the lede.
 	ui.Box(c).Width(w).Height(29).Margin(10, 0, 0, 0).Padding(0, 0, 2, 0).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-		ui.Text(c, j.code).Font(Mono).FontSize(22).LetterSpacing(4.84).TextColor(k.Ink).NoWrap()
+		ui.Text(c, j.code).Font(k.mono()).FontSize(22).LetterSpacing(k.track(4.84)).TextColor(k.Ink).NoWrap()
 	})
 	// .gs-sheet-foot: 18 above, the verbs at the right, 10 apart.
 	ui.Row(c).Width(w).Margin(18, 0, 0, 0).Gap(10).Justify(ui.End).AlignItems(ui.Center).Children(func() {

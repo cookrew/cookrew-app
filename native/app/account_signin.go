@@ -148,7 +148,7 @@ func fieldRowNoLabel(c *ui.Context, k Ink, view fieldView, w float32, input func
 		ui.Box(c).MinWidth(62).AlignItems(ui.Center).Children(func() {
 			if view.Tag != "" {
 				// Drawn in capitals (text-transform), labelled as written.
-				ui.Text(c, Caps(view.Tag)).Label(view.Tag).Font(Mono).FontSize(8.5).LetterSpacing(.51).TextColor(toneInk(k, view.Tone)).NoWrap()
+				ui.Text(c, k.caps(view.Tag)).Label(view.Tag).Font(k.mono()).FontSize(8.5).LetterSpacing(k.track(.51)).TextColor(toneInk(k, view.Tone)).NoWrap()
 			}
 		})
 	})
@@ -240,7 +240,7 @@ func (s *Store) legacyPane(c *ui.Context, k Ink, w float32) {
 	}
 	accountLabel(c, k, lit("SheetPanes.tsx", "Username"))
 	ui.Row(c).Width(w).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, "@"+handle).Font(Mono).FontSize(12).TextColor(k.Ink).Grow(1)
+		ui.Text(c, "@"+handle).Font(k.mono()).FontSize(12).TextColor(k.Ink).Grow(1)
 		accountHint(c, k, lit("SheetPanes.tsx", "yours ✓"), "good", 80)
 	})
 	accountHint(c, k, view.Lede, "good", w)

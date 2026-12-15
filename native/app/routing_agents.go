@@ -73,7 +73,7 @@ func (s *Store) routingAgentsPanel(c *ui.Context, k Ink, w, h float32) {
 			AlignSelf(ui.Center).OnClick(func() {}).Label("Agents").Children(func() {
 			ui.Column(c).Width(pw - 4).Padding(14).Gap(8).Children(func() {
 				ui.Row(c).Width(inner).Gap(10).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, "▤ AGENTS").Font(Mono).FontSize(11).LetterSpacing(1.3).TextColor(k.Ink).Grow(1)
+					ui.Text(c, k.caps("▤ AGENTS")).Font(k.mono()).FontSize(11).LetterSpacing(k.track(1.3)).TextColor(k.Ink).Grow(1)
 					routeBtn(c, k, "✕", false, false, closePage).Label("Close agents")
 				})
 				if !page.loaded {
@@ -97,10 +97,10 @@ func (s *Store) routingAgentRow(c *ui.Context, k Ink, w float32, page *routingAg
 	ui.Column(c).Width(w).Padding(8, 10).Gap(4).Background(k.Paper).Border(2, k.Rule).Children(func() {
 		// .cr-agents-head: the name, its binary and version, a spacer, the state chips.
 		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
-			ui.Text(c, row.Name).Font(Mono).FontSize(11).LetterSpacing(1.1).TextColor(k.Ink).NoWrap()
-			ui.Text(c, row.Bin).Font(Mono).FontSize(11).TextColor(k.Ink).Opacity(.75).NoWrap()
+			ui.Text(c, row.Name).Font(k.mono()).FontSize(11).LetterSpacing(k.track(1.1)).TextColor(k.Ink).NoWrap()
+			ui.Text(c, row.Bin).Font(k.mono()).FontSize(11).TextColor(k.Ink).Opacity(.75).NoWrap()
 			if row.Version != nil {
-				ui.Text(c, "v"+*row.Version).Font(Mono).FontSize(11).TextColor(k.Ink).Opacity(.75).NoWrap()
+				ui.Text(c, "v"+*row.Version).Font(k.mono()).FontSize(11).TextColor(k.Ink).Opacity(.75).NoWrap()
 			}
 			// .cr-agents-head has no .sp rule: the chips sit right after the version.
 			if row.Installed {
@@ -119,7 +119,7 @@ func (s *Store) routingAgentRow(c *ui.Context, k Ink, w float32, page *routingAg
 				routeChip(c, k, "IN DOCK", "")
 			}
 		})
-		ui.Text(c, row.Command).Font(Mono).FontSize(11.5).TextColor(k.Ink).Width(w - 24).Wrap()
+		ui.Text(c, row.Command).Font(k.mono()).FontSize(11.5).TextColor(k.Ink).Width(w - 24).Wrap()
 		if row.Note != nil {
 			ui.Text(c, *row.Note).Font(Sans).FontSize(11.5).TextColor(k.Ink).Opacity(.8).Width(w - 24).Wrap()
 		}

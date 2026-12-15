@@ -165,7 +165,7 @@ func (s *Store) machineScreen(c *ui.Context, k Ink, m *Machine, u func(float64) 
 	// A long name is cut with an ellipsis and the count kept (owner 12-09, S24: "MacBook Pro · TenonW").
 	ui.Row(c).MaxWidth(inner).Height(u(20.4)).Margin(-3, 0, 3, 0).Gap(u(10)).AlignItems(ui.Baseline).Children(func() {
 		ui.Text(c, m.Snapshot.Machine.Name).Font(k.face()).FontSize(u(17)).FontWeight(600).TextColor(k.Ink).SingleLine().Shrink(1).MinWidth(0)
-		ui.Text(c, Caps(plural(len(m.Snapshot.Workspaces), "workspace"))).Font(Mono).FontSize(u(10)).LetterSpacing(u(1)).TextColor(k.InkSoft).NoWrap().Shrink(0)
+		ui.Text(c, k.caps(plural(len(m.Snapshot.Workspaces), "workspace"))).Font(k.mono()).FontSize(u(10)).LetterSpacing(k.track(u(1))).TextColor(k.InkSoft).NoWrap().Shrink(0)
 	})
 	// devices-agents.css · .da-list: side by side as their faces allow, wrapping (gap 12 18);
 	// a workspace no wider than the screen (.da-ws: max-width 100%), its faces wrapping in it.
@@ -184,7 +184,7 @@ func (s *Store) machineScreen(c *ui.Context, k Ink, m *Machine, u func(float64) 
 					Label("Open " + ws.Name).Cursor(ui.CursorPointer).Children(func() {
 					ui.Text(c, ws.Name).Font(k.face()).FontSize(u(15)).FontWeight(600).TextColor(k.Ink).NoWrap()
 					if waiting > 0 {
-						ui.Text(c, fmt.Sprint(waiting)).Font(Mono).FontSize(u(11)).FontWeight(600).TextColor(k.OnWait).
+						ui.Text(c, fmt.Sprint(waiting)).Font(k.mono()).FontSize(u(11)).FontWeight(600).TextColor(k.OnWait).
 							Size(u(18), u(18)).TextAlign(ui.Center).LineHeight(1.6).Radius(k.R(u(9))).Background(k.WaitFill)
 					}
 				})
@@ -201,7 +201,7 @@ func (s *Store) machineScreen(c *ui.Context, k Ink, m *Machine, u func(float64) 
 				ui.Row(c).Wrap().GapX(u(6)).GapY(u(6)).Children(func() {
 					if len(ws.Agents) == 0 {
 						// devices-agents.css · .da-none
-						ui.Text(c, "no agents").Font(Mono).FontSize(u(11)).Italic().LineHeight(36.0 / 11).TextColor(k.Muted).NoWrap()
+						ui.Text(c, "no agents").Font(k.mono()).FontSize(u(11)).Italic().LineHeight(36.0 / 11).TextColor(k.Muted).NoWrap()
 					}
 					for _, a := range ByStatus(ws.Agents) {
 						// A face pops its card; this machine's from its feed, another's read from it (devices_hands.go).
@@ -240,7 +240,7 @@ func (s *Store) machineSay(c *ui.Context, k Ink, m *Machine, say string, w float
 	ui.Box(c).Absolute().Left(L(10)).Top(L(10)).Right(L(10)).Bottom(L(10)).Padding(0, pad).AlignItems(ui.Center).Justify(ui.Center).
 		PassThrough().Children(func() {
 		// At most four lines, as the renderer clamps them (zoom.css · .zv-om-say-text): never over the name below.
-		ui.Text(c, say).Font(Mono).FontSize(size).LineHeight(1.4).TextColor(ink).TextAlign(ui.Center).Wrap().MaxLines(4).MaxWidth(w - 2*L(10) - 2*pad)
+		ui.Text(c, say).Font(k.mono()).FontSize(size).LineHeight(1.4).TextColor(ink).TextAlign(ui.Center).Wrap().MaxLines(4).MaxWidth(w - 2*L(10) - 2*pad)
 	})
 }
 
@@ -303,7 +303,7 @@ func (s *Store) machineCaption(c *ui.Context, k Ink, m *Machine, K cam) ui.Eleme
 		if m.Caption != "" {
 			words = m.Caption
 		}
-		wordsT := ui.Text(c, words).Font(Mono).FontSize(wordsSz).LetterSpacing(wordsSz*0.04).
+		wordsT := ui.Text(c, words).Font(k.mono()).FontSize(wordsSz).LetterSpacing(k.track(wordsSz*0.04)).
 			LineHeight(1.2).TextColor(k.InkSoft).Margin(L(5)-wordsLift, 0, L(5), 0)
 		if room := s.p6.captionW; s.p6.phoneCaption && room > 0 {
 			wordsT.SingleLine().MaxWidth(room)
@@ -313,7 +313,7 @@ func (s *Store) machineCaption(c *ui.Context, k Ink, m *Machine, K cam) ui.Eleme
 		g := m.Gauges
 		if g == nil && m.NoReading {
 			// gauge-row.tsx · null: one muted line (gauges.css · .zv-gauge-line .zv-gauges-none).
-			ui.Text(c, "no reading").Font(Mono).FontSize(L(12)).LineHeight(1.25).TextColor(k.Muted).NoWrap().Margin(L(4), 0, 0, 0)
+			ui.Text(c, "no reading").Font(k.mono()).FontSize(L(12)).LineHeight(1.25).TextColor(k.Muted).NoWrap().Margin(L(4), 0, 0, 0)
 		}
 		// One cell (gauge-row.tsx · Cell; gauges.css · .zv-gauge): a grid of its
 		// label, value, sub and track, 2 apart, stretched to the line's tallest
@@ -357,7 +357,7 @@ func (s *Store) machineCaption(c *ui.Context, k Ink, m *Machine, K cam) ui.Eleme
 			rows := rowsOf(ce)
 			extra := (tall - heightOf(rows)) / float32(len(rows))
 			ui.Column(c).Gap(gap).Children(func() {
-				ui.Text(c, ce.Label).Font(Mono).FontSize(L(10)).LetterSpacing(L(0.8)).LineHeight(1.25).TextColor(k.Muted).NoWrap().Padding(0, 0, extra, 0)
+				ui.Text(c, ce.Label).Font(k.mono()).FontSize(L(10)).LetterSpacing(k.track(L(0.8))).LineHeight(1.25).TextColor(k.Muted).NoWrap().Padding(0, 0, extra, 0)
 				// gauges.css: warn in the seal's text, hot in the waiting red at 600; no number muted; waiting dim.
 				valueCol, subCol, fill, weight := k.Ink, k.InkSoft, k.InkSoft, 400
 				switch ce.Tone {
@@ -372,9 +372,9 @@ func (s *Store) machineCaption(c *ui.Context, k Ink, m *Machine, K cam) ui.Eleme
 				if waiting {
 					valueCol = k.Dim
 				}
-				ui.Text(c, ce.Value).Font(Mono).FontSize(valueSz).FontWeight(weight).LineHeight(1.25).TextColor(valueCol).NoWrap().Padding(0, 0, extra, 0)
+				ui.Text(c, ce.Value).Font(k.mono()).FontSize(valueSz).FontWeight(weight).LineHeight(1.25).TextColor(valueCol).NoWrap().Padding(0, 0, extra, 0)
 				if ce.Sub != "" {
-					ui.Text(c, ce.Sub).Font(Mono).FontSize(valueSz).FontWeight(weight).LineHeight(1.25).TextColor(subCol).NoWrap().Padding(0, 0, extra, 0)
+					ui.Text(c, ce.Sub).Font(k.mono()).FontSize(valueSz).FontWeight(weight).LineHeight(1.25).TextColor(subCol).NoWrap().Padding(0, 0, extra, 0)
 				}
 				if ce.Share >= 0 {
 					ui.Box(c).FillWidth().Height(trackH + extra).Children(func() {
@@ -438,7 +438,7 @@ func (s *Store) machineCRT(c *ui.Context, k Ink, m *Machine, w, h float32, L fun
 			})
 			// The bezel's foot: the machine's name in mono capitals, and the power light.
 			ui.Box(c).Absolute().Left(inset).Top(inset+screenH+L(2)).Size(w-2*inset, L(14)).Children(func() {
-				ui.Text(c, Caps(m.nameOf())).Font(Mono).FontSize(L(8)).LetterSpacing(L(0.8)).TextColor(k.InkSoft).NoWrap()
+				ui.Text(c, k.caps(m.nameOf())).Font(k.mono()).FontSize(L(8)).LetterSpacing(k.track(L(0.8))).TextColor(k.InkSoft).NoWrap()
 				light := k.Gold
 				if !m.Online {
 					light = k.Muted

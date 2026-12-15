@@ -33,21 +33,21 @@ func (s *Store) requestRow(c *ui.Context, k Ink, w float32, row requestRow) {
 				ui.Row(c).Width(inner).Height(32).Gap(10).AlignItems(ui.Center).Children(func() {
 					// .cr-acct-avatar.cr-acct-claimed, 24: the initials, no face picture.
 					ui.Box(c).Size(24, 24).Radius(k.R(12)).Background(k.Gold).Border(2, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-						ui.Text(c, row.Initials).Font(Mono).FontSize(8.5).LetterSpacing(.34).TextColor(k.Ink)
+						ui.Text(c, row.Initials).Font(k.mono()).FontSize(8.5).LetterSpacing(k.track(.34)).TextColor(k.Ink)
 					})
 					ui.Column(c).Grow(1).Height(32).Children(func() {
 						ui.Text(c, row.Lead).Font(Sans).FontSize(13).LineHeight(1.3).TextColor(k.Ink).Wrap().Width(max(60, inner-34))
 						ui.Text(c, row.Detail).Font(Sans).FontSize(12).LineHeight(1.25).TextColor(k.InkSoft).NoWrap()
 					})
 					if row.Chip != "" {
-						ui.Text(c, row.Chip).Font(Mono).FontSize(8).LetterSpacing(.48).TextColor(k.Muted).NoWrap()
+						ui.Text(c, row.Chip).Font(k.mono()).FontSize(8).LetterSpacing(k.track(.48)).TextColor(k.Muted).NoWrap()
 					}
 				})
 				if !row.Waiting {
 					return
 				}
 				in := imeTextInputBase(c.Key("match-"+row.ID), match).Label(row.MatchLabel).Placeholder(row.MatchLabel).
-					Height(36).Width(inner).Padding(0, 11).Font(Mono).FontSize(12).LetterSpacing(2.16).
+					Height(36).Width(inner).Padding(0, 11).Font(k.mono()).FontSize(12).LetterSpacing(k.track(2.16)).
 					TextAlign(ui.Center).TextColor(k.Ink).Background(k.Paper).Border(1, k.Rule).Radius(k.R(8)).Disabled(busy)
 				if in.Changed() {
 					*match = digitsOnly(*match, 2)
@@ -64,7 +64,7 @@ func (s *Store) requestRow(c *ui.Context, k Ink, w float32, row requestRow) {
 				if p.rowNote[0] == id {
 					// .cr-acct-rownote: a refused answer belongs to its row.
 					ui.Box(c).Width(inner).Margin(6, 0, 0, 0).Padding(6, 9).Border(1, routeRose).Background(ui.RGB(220, 38, 38).Alpha(.06)).Children(func() {
-						ui.Text(c, p.rowNote[1]).Font(Mono).FontSize(11).TextColor(routeRose).Wrap().Width(inner - 18)
+						ui.Text(c, p.rowNote[1]).Font(k.mono()).FontSize(11).TextColor(routeRose).Wrap().Width(inner - 18)
 					})
 				}
 			})

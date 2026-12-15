@@ -46,9 +46,9 @@ func (s *Store) roleStrip(c *ui.Context, k Ink, left, right float64, narrow bool
 func (s *Store) roleStripRow(c *ui.Context, k Ink) {
 	r := &s.roles
 	ui.Row(c).Gap(5).AlignItems(ui.Baseline).Shrink(0).Children(func() {
-		ui.Text(c, "ROLES").Font(Mono).FontSize(9.5).LetterSpacing(0.76).TextColor(k.Ink)
+		ui.Text(c, k.caps("ROLES")).Font(k.mono()).FontSize(9.5).LetterSpacing(k.track(0.76)).TextColor(k.Ink)
 		if len(r.list) > 0 {
-			ui.Text(c, strconv.Itoa(len(r.list))).Font(Mono).FontSize(9.5).TextColor(k.InkSoft)
+			ui.Text(c, strconv.Itoa(len(r.list))).Font(k.mono()).FontSize(9.5).TextColor(k.InkSoft)
 		}
 	})
 	switch {
@@ -65,7 +65,7 @@ func (s *Store) roleStripRow(c *ui.Context, k Ink) {
 }
 
 func roleStripHint(c *ui.Context, k Ink, text string) {
-	ui.Text(c, text).Font(Mono).FontSize(9.5).TextColor(k.InkSoft).SingleLine().Shrink(1).MinWidth(0)
+	ui.Text(c, text).Font(k.mono()).FontSize(9.5).TextColor(k.InkSoft).SingleLine().Shrink(1).MinWidth(0)
 }
 
 // roleStripChip is a role on the line: its name and how many skills, a pill.
@@ -84,7 +84,7 @@ func (s *Store) roleStripChip(c *ui.Context, k Ink, role source.SavedRole) {
 	}
 	chip.Children(func() {
 		ui.Text(c, role.Name).Font(k.face()).FontSize(13).FontWeight(500).TextColor(k.Ink).NoWrap()
-		ui.Text(c, sub).Font(Mono).FontSize(8).LetterSpacing(0.4).TextColor(k.InkSoft).NoWrap()
+		ui.Text(c, sub).Font(k.mono()).FontSize(8).LetterSpacing(k.track(0.4)).TextColor(k.InkSoft).NoWrap()
 	})
 	s.roleChipHands(chip, role)
 }

@@ -244,7 +244,7 @@ func (s *Store) stateWordSized(c *ui.Context, k Ink, a *FleetAgent, status strin
 	case "monitoring":
 		col = k.Watch
 	}
-	t := ui.Text(c, Caps(word)).Font(Mono).FontSize(size).LetterSpacing(size / 10).LineHeight(1.2).TextColor(col).NoWrap()
+	t := ui.Text(c, k.caps(word)).Font(k.mono()).FontSize(size).LetterSpacing(k.track(size / 10)).LineHeight(1.2).TextColor(col).NoWrap()
 	if tasks := s.monsOf(a.ID); len(tasks) > 0 {
 		label := "What is it watching?"
 		if shellCount(tasks) > 0 {
@@ -320,17 +320,17 @@ func (s *Store) watchPanelBody(c *ui.Context, k Ink, id string, iw float32, clos
 		ui.Column(c).Width(iw).Padding(7, 9).Gap(2).Radius(k.R(8)).Background(k.Wash).Key(key).Children(func() {
 			ui.Text(c, title).Font(k.face()).FontSize(12.5).FontWeight(600).LineHeight(1.3).TextColor(k.Ink).SingleLine()
 			if small != "" {
-				ui.Text(c, small).Font(Mono).FontSize(10).LetterSpacing(0.6).TextColor(k.Muted)
+				ui.Text(c, small).Font(k.mono()).FontSize(10).LetterSpacing(k.track(0.6)).TextColor(k.Muted)
 			}
 			if body != "" {
-				ui.Text(c, body).Font(Mono).FontSize(11.5).LineHeight(1.4).TextColor(k.InkSoft).Wrap().MaxLines(3).Margin(2, 0, 0, 0)
+				ui.Text(c, body).Font(k.mono()).FontSize(11.5).LineHeight(1.4).TextColor(k.InkSoft).Wrap().MaxLines(3).Margin(2, 0, 0, 0)
 			}
 		})
 	}
 	ui.Row(c).Width(iw).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, Caps(heading)).Font(Mono).FontSize(10).LetterSpacing(1.2).TextColor(k.Watch).Grow(1)
+		ui.Text(c, k.caps(heading)).Font(k.mono()).FontSize(10).LetterSpacing(k.track(1.2)).TextColor(k.Watch).Grow(1)
 		ui.Box(c).Size(20, 20).Radius(k.R(10)).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			ui.Text(c, "×").Font(Mono).FontSize(13).TextColor(k.Muted)
+			ui.Text(c, "×").Font(k.mono()).FontSize(13).TextColor(k.Muted)
 		}).Key("monitors-close").Label("Close").OnClick(close)
 	})
 	ui.Scroll(c).Width(iw).MaxHeight(300).Children(func() {
@@ -358,7 +358,7 @@ func (s *Store) watchPanelBody(c *ui.Context, k Ink, id string, iw float32, clos
 				item("mon-"+m.ID, m.Description, small, body)
 			}
 			if monitorCount > 0 && shells > 0 {
-				ui.Text(c, Caps(shellRunningWord(shells))).Font(Mono).FontSize(10).LetterSpacing(1.2).TextColor(k.Watch)
+				ui.Text(c, k.caps(shellRunningWord(shells))).Font(k.mono()).FontSize(10).LetterSpacing(k.track(1.2)).TextColor(k.Watch)
 			}
 			for _, task := range mons {
 				if task.Kind == "shell" {
@@ -372,7 +372,7 @@ func (s *Store) watchPanelBody(c *ui.Context, k Ink, id string, iw float32, clos
 		if len(parked) != 1 {
 			n += "s"
 		}
-		ui.Text(c, n).Font(Mono).FontSize(10).LetterSpacing(0.6).TextColor(k.Muted)
+		ui.Text(c, n).Font(k.mono()).FontSize(10).LetterSpacing(k.track(0.6)).TextColor(k.Muted)
 		for _, x := range parked {
 			body := x.Latest
 			if body == "" {
@@ -382,6 +382,6 @@ func (s *Store) watchPanelBody(c *ui.Context, k Ink, id string, iw float32, clos
 		}
 	}
 	if monitorCount > 0 {
-		ui.Text(c, "Watching: its events wake the agent. Nothing here acts on it.").Font(Mono).FontSize(10).LineHeight(1.3).TextColor(k.Muted)
+		ui.Text(c, "Watching: its events wake the agent. Nothing here acts on it.").Font(k.mono()).FontSize(10).LineHeight(1.3).TextColor(k.Muted)
 	}
 }

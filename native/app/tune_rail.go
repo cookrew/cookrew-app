@@ -32,10 +32,10 @@ func (s *Store) tuneRail(c *ui.Context, k Ink, p *tuneProps) {
 			s.routeDial(c, k, p.id, p.route, view.Locked)
 		}
 		if view.Locked != nil {
-			ui.Text(c, *view.Locked).Font(Mono).FontSize(10).TextColor(k.Muted).Wrap().Padding(2, 4)
+			ui.Text(c, *view.Locked).Font(k.mono()).FontSize(10).TextColor(k.Muted).Wrap().Padding(2, 4)
 		}
 		if p.err != "" {
-			ui.Text(c, p.err).Font(Mono).FontSize(10).TextColor(k.Wait).Wrap().Padding(2, 4).Label("alert: " + p.err)
+			ui.Text(c, p.err).Font(k.mono()).FontSize(10).TextColor(k.Wait).Wrap().Padding(2, 4).Label("alert: " + p.err)
 		}
 	})
 }
@@ -47,8 +47,8 @@ func tuneChip(c *ui.Context, k Ink, key, label, title, value string, flags []str
 		b.Border(1, k.InkSoft)
 	}
 	b.Key(key).Label(title).OnClick(click).Children(func() {
-		ui.Text(c, label).Font(Mono).FontSize(8).LetterSpacing(0.5).TextColor(k.Muted).Width(30).NoWrap()
-		ui.Text(c, value).Font(Mono).FontSize(12).TextColor(k.Ink).SingleLine().Grow(1).Shrink(1).MinWidth(0)
+		ui.Text(c, label).Font(k.mono()).FontSize(8).LetterSpacing(k.track(0.5)).TextColor(k.Muted).Width(30).NoWrap()
+		ui.Text(c, value).Font(k.mono()).FontSize(12).TextColor(k.Ink).SingleLine().Grow(1).Shrink(1).MinWidth(0)
 		for _, f := range flags {
 			col := k.Muted
 			switch tone {
@@ -57,7 +57,7 @@ func tuneChip(c *ui.Context, k Ink, key, label, title, value string, flags []str
 			case "refused":
 				col = k.Wait
 			}
-			ui.Text(c, f).Font(Mono).FontSize(7).LetterSpacing(0.3).TextColor(col).SingleLine().Shrink(1).MinWidth(0)
+			ui.Text(c, f).Font(k.mono()).FontSize(7).LetterSpacing(k.track(0.3)).TextColor(col).SingleLine().Shrink(1).MinWidth(0)
 		}
 	})
 }
@@ -79,7 +79,7 @@ func tuneRow(c *ui.Context, k Ink, key, text, title, state string, group, disabl
 		r.InsetShadow(0, 0, 0, 1, k.Seal)
 	}
 	r.Children(func() {
-		ui.Text(c, text).Font(Mono).FontSize(11).FontWeight(weight).TextColor(col).SingleLine().FillWidth()
+		ui.Text(c, text).Font(k.mono()).FontSize(11).FontWeight(weight).TextColor(col).SingleLine().FillWidth()
 	}).Key(key).Label(title)
 	if disabled {
 		r.Opacity(0.55)
@@ -92,7 +92,7 @@ func tuneRow(c *ui.Context, k Ink, key, text, title, state string, group, disabl
 }
 
 func tuneNote(c *ui.Context, k Ink, text string) {
-	ui.Text(c, text).Font(Mono).FontSize(9.5).TextColor(k.Muted).Wrap().Padding(4, 6)
+	ui.Text(c, text).Font(k.mono()).FontSize(9.5).TextColor(k.Muted).Wrap().Padding(4, 6)
 }
 
 // typedDial is TuneRail.tsx · Dial: MDL or EFF as the harness records it.
@@ -267,7 +267,7 @@ func modelList(c *ui.Context, k Ink, m *tuneMenu, all []ModelRow, current, asked
 		rows, hidden = visibleModelRows(all, m.query, m.all, []string{sv(current), sv(asked)})
 	}
 	if searchable {
-		in := imeTextInputBase(c.Key("model-search"), &m.query).Placeholder("search models").Font(Mono).FontSize(11).
+		in := imeTextInputBase(c.Key("model-search"), &m.query).Placeholder("search models").Font(k.mono()).FontSize(11).
 			TextColor(k.Ink).PlaceholderColor(k.Muted).CaretColor(k.Ink).FillWidth().Padding(4, 6).Radius(k.R(3)).Border(1, k.Hair2).Label("Search models")
 		if in.Submitted() && strings.TrimSpace(m.query) != "" && len(rows) > 0 && !disabled {
 			pick(rows[0].Value)
@@ -275,7 +275,7 @@ func modelList(c *ui.Context, k Ink, m *tuneMenu, all []ModelRow, current, asked
 	}
 	for i, row := range rows {
 		if i == 0 || rows[i-1].Section != row.Section {
-			ui.Text(c, modelSectionLabel[row.Section]).Font(Mono).FontSize(9).LetterSpacing(1.08).TextColor(k.Ink).Opacity(0.55).Padding(6, 6, 2, 6)
+			ui.Text(c, modelSectionLabel[row.Section]).Font(k.mono()).FontSize(9).LetterSpacing(k.track(1.08)).TextColor(k.Ink).Opacity(0.55).Padding(6, 6, 2, 6)
 		}
 		state := "plain"
 		if asked != nil && row.Value == *asked {
@@ -288,13 +288,13 @@ func modelList(c *ui.Context, k Ink, m *tuneMenu, all []ModelRow, current, asked
 	}
 	q := strings.TrimSpace(m.query)
 	if q != "" && len(rows) == 0 {
-		ui.Text(c, "no model matches “"+q+"”").Font(Mono).FontSize(11).TextColor(k.Ink).Opacity(0.6).Padding(6)
+		ui.Text(c, "no model matches “"+q+"”").Font(k.mono()).FontSize(11).TextColor(k.Ink).Opacity(0.6).Padding(6)
 	}
 	if q == "" && hidden > 0 {
-		ui.Text(c, strconv.Itoa(hidden)+" more models…").Font(Mono).FontSize(11).Italic().TextColor(k.Ink).Opacity(0.7).Padding(4, 6).
+		ui.Text(c, strconv.Itoa(hidden)+" more models…").Font(k.mono()).FontSize(11).Italic().TextColor(k.Ink).Opacity(0.7).Padding(4, 6).
 			Key("model-more").OnClick(func() { m.all = true })
 	}
 	if q == "" && m.all {
-		ui.Text(c, "fewer").Font(Mono).FontSize(11).Italic().TextColor(k.Ink).Opacity(0.7).Padding(4, 6).Key("model-fewer").OnClick(func() { m.all = false })
+		ui.Text(c, "fewer").Font(k.mono()).FontSize(11).Italic().TextColor(k.Ink).Opacity(0.7).Padding(4, 6).Key("model-fewer").OnClick(func() { m.all = false })
 	}
 }

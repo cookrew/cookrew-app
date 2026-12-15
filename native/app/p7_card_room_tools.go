@@ -30,7 +30,7 @@ func p7CardRoomTools(c *ui.Context, k Ink, room source.ChatRoomNow, share func()
 		ui.Row(c).Gap(4).AlignItems(ui.Center).Margin(0, 4, 0, 0).Children(func() {
 			for i, m := range room.Members {
 				if i == 5 {
-					ui.Text(c, "+"+itoa(len(room.Members)-5)).Font(Mono).FontSize(10).TextColor(k.Muted)
+					ui.Text(c, "+"+itoa(len(room.Members)-5)).Font(k.mono()).FontSize(10).TextColor(k.Muted)
 					break
 				}
 				p7RoomAvatar(c, k, m.Username, 24, m.Username == room.Owner, contains(room.Present, m.Username))

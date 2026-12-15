@@ -140,11 +140,11 @@ func (s *Store) tuneButton(c *ui.Context, k Ink, p *tuneProps, m *tuneMenu, show
 		*m = tuneMenu{id: id}
 	}).Children(func() {
 		ui.Box(c).Size(6, 6).Radius(k.R(3)).Background(k.Seal)
-		ui.Text(c, p.summary.model).Font(Mono).FontSize(11).FontWeight(600).LetterSpacing(0.22).TextColor(fg).SingleLine().Shrink(1).MinWidth(0)
+		ui.Text(c, p.summary.model).Font(k.mono()).FontSize(11).FontWeight(600).LetterSpacing(k.track(0.22)).TextColor(fg).SingleLine().Shrink(1).MinWidth(0)
 		if p.summary.effort != nil {
-			ui.Text(c, "· "+*p.summary.effort).Font(Mono).FontSize(11).FontWeight(600).TextColor(k.InkSoft).NoWrap()
+			ui.Text(c, "· "+*p.summary.effort).Font(k.mono()).FontSize(11).FontWeight(600).TextColor(k.InkSoft).NoWrap()
 		}
-		ui.Text(c, "▾").Font(Mono).FontSize(8).TextColor(fg).Opacity(0.7)
+		ui.Text(c, "▾").Font(k.mono()).FontSize(8).TextColor(fg).Opacity(0.7)
 	})
 	if !shown {
 		return

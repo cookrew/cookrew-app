@@ -3,7 +3,6 @@ package app
 import (
 	"fmt"
 	"math"
-	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -164,12 +163,12 @@ func (s *Store) eventToastCard(c *ui.Context, k Ink, t *eventToast, showWs bool,
 		// .spawn-toast-body: the line (17) and the meta under it, 2 apart; the meta row is there even empty.
 		ui.Column(c).Width(body).Gap(2).Children(func() {
 			ui.Row(c).Width(body).Height(17).Gap(6).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, strings.ToUpper(meta.Label)).Font(Mono).FontSize(8).LetterSpacing(0.8).TextColor(k.SealText).NoWrap().Margin(1, 0, 0, 0)
-				ui.Text(c, toastLine(t)).Font(Mono).FontSize(13).FontWeight(600).TextColor(k.Ink).SingleLine().Shrink(1).MinWidth(0).Padding(0, 0, 2, 0) // the mono sits 1px low here
+				ui.Text(c, k.caps(meta.Label)).Font(k.mono()).FontSize(8).LetterSpacing(k.track(0.8)).TextColor(k.SealText).NoWrap().Margin(1, 0, 0, 0)
+				ui.Text(c, toastLine(t)).Font(k.mono()).FontSize(13).FontWeight(600).TextColor(k.Ink).SingleLine().Shrink(1).MinWidth(0).Padding(0, 0, 2, 0) // the mono sits 1px low here
 				if t.count > 1 {
 					// .event-toast-count: the gold pill on the rule, 16 high.
 					ui.Box(c).Height(16).Padding(0, 8).Radius(k.R(8)).Background(k.Gold).InsetShadow(0, 0, 0, 1, k.Rule).Justify(ui.Center).Shrink(0).Children(func() {
-						ui.Text(c, fmt.Sprint(t.count)).Font(Mono).FontSize(9).LetterSpacing(.36).TextColor(k.Ink).NoWrap()
+						ui.Text(c, fmt.Sprint(t.count)).Font(k.mono()).FontSize(9).LetterSpacing(k.track(.36)).TextColor(k.Ink).NoWrap()
 					})
 				}
 			})
@@ -181,12 +180,12 @@ func (s *Store) eventToastCard(c *ui.Context, k Ink, t *eventToast, showWs bool,
 				if t.details != nil && *t.details != "" {
 					// The detail wraps (an announcement's runs to two lines).
 					// 14 to a line, as the CSS's normal for 11px mono; the text here would take 14.5.
-					dw, _ := c.MeasureText(0, ui.Span{Text: *t.details, Font: Mono, Size: 11})
+					dw, _ := c.MeasureText(0, ui.Span{Text: *t.details, Font: k.mono(), Size: 11})
 					lines := float32(math.Ceil(float64(dw / body)))
-					ui.Text(c, *t.details).Font(Mono).FontSize(11).TextColor(k.Muted).Wrap().MaxWidth(body).Height(14 * max(1, lines))
+					ui.Text(c, *t.details).Font(k.mono()).FontSize(11).TextColor(k.Muted).Wrap().MaxWidth(body).Height(14 * max(1, lines))
 				}
 				if showWs {
-					ui.Text(c, "in "+t.workspaceName).Font(Mono).FontSize(11).FontWeight(600).TextColor(k.SealText).NoWrap()
+					ui.Text(c, "in "+t.workspaceName).Font(k.mono()).FontSize(11).FontWeight(600).TextColor(k.SealText).NoWrap()
 				}
 			})
 		})

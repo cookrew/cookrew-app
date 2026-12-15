@@ -203,16 +203,16 @@ func (s *Store) pictureStrip(c *ui.Context, k Ink, a *FleetAgent, pics []Picture
 						}
 						ui.Image(c, p.img).Fill().Fit(fit)
 					case picMissing:
-						ui.Text(c, pic.Label).Font(Mono).FontSize(10).LineHeight(1.2).TextColor(k.InkSoft).Wrap().TextAlign(ui.Center).
+						ui.Text(c, pic.Label).Font(k.mono()).FontSize(10).LineHeight(1.2).TextColor(k.InkSoft).Wrap().TextAlign(ui.Center).
 							Padding(4).Fill().Attach(ui.AnchorCenter, ui.AnchorCenter)
 					default:
 						ui.Box(c).Fill().Opacity(0.55)
 					}
 					if pic.Pasted {
-						ui.Text(c, pic.Label).Font(Mono).FontSize(9.5).FontWeight(600).TextColor(ui.Hex("#fff")).
+						ui.Text(c, pic.Label).Font(k.mono()).FontSize(9.5).FontWeight(600).TextColor(ui.Hex("#fff")).
 							Background(ui.RGBA(0, 0, 0, 140.0/255)).Padding(1, 5).Radius(k.R(4)).Absolute().Left(4).Bottom(4)
 					} else if badge := mediaBadge(pic.Kind); badge != "" {
-						ui.Text(c, badge).Font(Mono).FontSize(9.5).FontWeight(600).TextColor(ui.Hex("#fff")).
+						ui.Text(c, badge).Font(k.mono()).FontSize(9.5).FontWeight(600).TextColor(ui.Hex("#fff")).
 							Background(ui.RGBA(0, 0, 0, 140.0/255)).Padding(1, 5).Radius(k.R(4)).Absolute().Left(4).Bottom(4).PassThrough()
 					}
 				})

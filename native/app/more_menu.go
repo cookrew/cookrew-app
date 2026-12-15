@@ -74,7 +74,7 @@ func (s *Store) workspaceMoreMenu(c *ui.Context, k Ink, w, h float32) {
 					phase = "thinking"
 				}
 				s.inkFace(c, FaceOf("cookrew", "", InkStatus(phase), false, "mini"), 14, InkStatus(phase))
-				ui.Text(c, fmt.Sprintf("%d/%d WORKING", busy, total)).Font(Mono).FontSize(10).LetterSpacing(1).TextColor(k.InkSoft).NoWrap()
+				ui.Text(c, fmt.Sprintf("%d/%d WORKING", busy, total)).Font(k.mono()).FontSize(10).LetterSpacing(k.track(1)).TextColor(k.InkSoft).NoWrap()
 				if s.shell.demo {
 					ui.Box(c).Size(21, 17).Padding(2, 4).Radius(k.R(4)).Background(k.VioletSoft).Label("Demo data").Children(func() {
 						k.CrGlyph(c, "demo", k.Ink, 11)
@@ -206,9 +206,9 @@ func (s *Store) openSkinSheet() {
 
 func (s *Store) moreLabel(c *ui.Context, k Ink, label string) ui.Element {
 	up := strings.ToUpper(label)
-	lw, _ := c.MeasureText(0, ui.Span{Text: up, Font: Mono, Size: 9.5})
+	lw, _ := c.MeasureText(0, ui.Span{Text: up, Font: k.mono(), Size: 9.5})
 	s.shell.moreWidest = max(s.shell.moreWidest, lw+0.76*float32(len([]rune(up))))
-	return ui.Text(c, up).Font(Mono).FontSize(9.5).LetterSpacing(0.76).TextColor(k.Ink).SingleLine().Grow(1).MinWidth(0)
+	return ui.Text(c, up).Font(k.mono()).FontSize(9.5).LetterSpacing(k.track(0.76)).TextColor(k.Ink).SingleLine().Grow(1).MinWidth(0)
 }
 
 // moreItem is one .cr-more-item: a 13px glyph (or lead), its words in capitals, lit when on.
@@ -252,7 +252,7 @@ func (s *Store) moreTall(c *ui.Context, k Ink, icon string, r moreRow, press fun
 			// and a tall row is that much taller; the note's glyphs stay where the
 			// unrounded line puts them: a pixel up, in the same room (MyGo snaps the half).
 			s.moreLabel(c, k, r.label).TextColor(ink).Height(13)
-			ui.Text(c, r.note).Font(Mono).FontSize(10).LineHeight(1.4).TextColor(note).Wrap().FillWidth().MaxWidth(214).Margin(-1, 0, 1, 0)
+			ui.Text(c, r.note).Font(k.mono()).FontSize(10).LineHeight(1.4).TextColor(note).Wrap().FillWidth().MaxWidth(214).Margin(-1, 0, 1, 0)
 		})
 	})
 }

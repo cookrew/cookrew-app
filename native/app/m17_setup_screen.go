@@ -61,7 +61,7 @@ func m17CursorScrollTop(cursorRow, rows, screenHeight, boxHeight, padding float6
 func (s *Store) m17SetupPane(c *ui.Context, k Ink, terminalID string, w, h float32, prompting bool) ui.Element {
 	t := s.termOfSkin(&FleetAgent{ID: terminalID}, k, m17SetupScreen)
 	if t.Err != nil {
-		return ui.Text(c, s.setupRunLast(terminalID)).Font(Mono).FontSize(12).TextColor(k.Ink).Padding(12)
+		return ui.Text(c, s.setupRunLast(terminalID)).Font(k.mono()).FontSize(12).TextColor(k.Ink).Padding(12)
 	}
 	// The size it shows the screen at: `whole` while it asks something, the
 	// width alone for a shell (SetupScreen.tsx · fit).

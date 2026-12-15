@@ -207,7 +207,7 @@ func (s *Store) crashSheetView(c *ui.Context, k Ink, w, h float32) {
 					a.preview, a.shownFor = s.Crashes.Preview(a.id, a.words), a.words
 				}
 				ui.Scroll(c).Width(inner).MaxHeight(220).Background(k.Paper).Border(1, k.Rule).Radius(k.R(6)).Label("The report").Children(func() {
-					ui.Text(c, a.preview).Font(Mono).FontSize(10).LineHeight(1.4).TextColor(k.InkSoft).Wrap().Width(inner-20).Padding(8, 10)
+					ui.Text(c, a.preview).Font(k.mono()).FontSize(10).LineHeight(1.4).TextColor(k.InkSoft).Wrap().Width(inner-20).Padding(8, 10)
 				})
 			}
 		}
@@ -216,7 +216,7 @@ func (s *Store) crashSheetView(c *ui.Context, k Ink, w, h float32) {
 			ask = "What went wrong?"
 		}
 		p1Sub(c, k, ask)
-		imeTextAreaBase(c.Key("crash-words"), &a.words).Label("Report note").Font(Mono).FontSize(12).LineHeight(1.45).TextColor(k.Ink).
+		imeTextAreaBase(c.Key("crash-words"), &a.words).Label("Report note").Font(k.mono()).FontSize(12).LineHeight(1.45).TextColor(k.Ink).
 			Background(k.Paper).Border(1, k.Rule).Radius(k.R(8)).Padding(8, 10).Width(inner).Height(72)
 		if !a.manual {
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Wrap().Children(func() {

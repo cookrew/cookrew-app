@@ -174,10 +174,10 @@ func (s *Store) promptFaceView(c *ui.Context, k Ink, key string) ui.Element {
 			Shadow(0, 10, 28, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(0.1))).Key(key + "-tip").Label(tip).PassThrough()
 		tipRow.Children(func() {
 			// MyGo sets the mono line 1 px and the serif 2 px lower than Chrome: lifted, their room kept.
-			ui.Text(c, word).Font(Mono).FontSize(11).LineHeight(1.3).LetterSpacing(0.22).TextColor(tipInk).NoWrap().Margin(-1, 0, 1, 0)
+			ui.Text(c, word).Font(k.mono()).FontSize(11).LineHeight(1.3).LetterSpacing(k.track(0.22)).TextColor(tipInk).NoWrap().Margin(-1, 0, 1, 0)
 			ui.Text(c, name).Font(k.face()).FontSize(11).FontWeight(600).LineHeight(1.3).LetterSpacing(0.22).TextColor(tipInk).NoWrap().Margin(-2, 0, 2, 0) // .pf-tip b inherits the spacing
-			ui.Text(c, tail).Font(Mono).FontSize(11).LineHeight(1.3).LetterSpacing(0.22).TextColor(tipInk).NoWrap().Margin(-1, 0, 1, 0)
-			ui.Text(c, "⏎").Font(Mono).FontSize(10).LineHeight(1).TextColor(k.Card).Size(16, 15).
+			ui.Text(c, tail).Font(k.mono()).FontSize(11).LineHeight(1.3).LetterSpacing(k.track(0.22)).TextColor(tipInk).NoWrap().Margin(-1, 0, 1, 0)
+			ui.Text(c, "⏎").Font(k.mono()).FontSize(10).LineHeight(1).TextColor(k.Card).Size(16, 15).
 				Radius(k.R(4)).Background(ui.RGB(251, 248, 241).Alpha(0.18)).AlignItems(ui.Center).TextAlign(ui.Center)
 		})
 	} else {
@@ -224,10 +224,10 @@ func (s *Store) itemRefChip(c *ui.Context, k Ink, a promptArtifact, boxW float32
 		Tooltip("The " + a.Kind + " \"" + a.Name + "\" goes with the words").Children(func() {
 		k.CrGlyph(c, a.Kind, k.Seal, 12)
 		// MyGo sets the mono a pixel lower than Chrome in its line: the words and the × go up one.
-		ui.Text(c, "#"+a.Name).Font(Mono).FontSize(11.5).FontWeight(900).LineHeight(1).TextColor(k.Seal).SingleLine().Shrink(1).MinWidth(0).Translate(0, -1)
+		ui.Text(c, "#"+a.Name).Font(k.mono()).FontSize(11.5).FontWeight(900).LineHeight(1).TextColor(k.Seal).SingleLine().Shrink(1).MinWidth(0).Translate(0, -1)
 		ui.Box(c).Size(26, 26).AlignItems(ui.Center).Justify(ui.Center).Key("ref-off").Label("Leave " + a.Name + " out").
 			Tooltip("Leave it out").OnClick(func() { s.pr.itemLeftOut = s.promptViewKey() }).Children(func() {
-			ui.Text(c, "×").Font(Mono).FontSize(14).LineHeight(1).TextColor(k.Muted).Translate(0, -1)
+			ui.Text(c, "×").Font(k.mono()).FontSize(14).LineHeight(1).TextColor(k.Muted).Translate(0, -1)
 		})
 	})
 }

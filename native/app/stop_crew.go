@@ -40,7 +40,7 @@ func (s *Store) seatHeadWith(c *ui.Context, k Ink, ws *FleetWorkspace, withCount
 		if !withCounts {
 			return
 		}
-		ui.Text(c, Caps(ws.Name)).Font(Mono).FontSize(10.5).LetterSpacing(2).TextColor(k.Ink).NoWrap()
+		ui.Text(c, k.caps(ws.Name)).Font(k.mono()).FontSize(10.5).LetterSpacing(k.track(2)).TextColor(k.Ink).NoWrap()
 		ui.Box(c).Size(1, 18).Background(k.Hair2).Margin(0, 0, 0, 2)
 		// .zv-grp .zv-tot: the hairline at its left edge, 10 in from it,
 		// 8 between, 3 to a number, tracked 0.06em.
@@ -272,7 +272,7 @@ func (s *Store) coin(c *ui.Context, k Ink, t FleetAttachment, d float32) ui.Elem
 	}
 	initial := strings.ToUpper(string([]rune(t.Title + " ")[0]))
 	return ui.Box(c).Size(d, d).Radius(k.FaceR(d/2)).Background(k.tintFill(t.ID)).Border(1.5, k.Paper).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-		ui.Text(c, initial).Font(Mono).FontSize(d * 0.42).FontWeight(700).TextColor(k.onTint(t.ID))
+		ui.Text(c, initial).Font(k.mono()).FontSize(d * 0.42).FontWeight(700).TextColor(k.onTint(t.ID))
 	})
 }
 
@@ -404,9 +404,9 @@ func (s *Store) artifactsAt(c *ui.Context, k Ink, ws *FleetWorkspace, th zoom.Th
 		}
 		At(ui.Column(c).Width(cw-pinW-K.L(6)).Children(func() {
 			ui.Text(c, t.Title).Font(k.face()).FontSize(ttlSize).FontWeight(600).LineHeight(1.19).TextColor(k.Ink).SingleLine().Margin(0, 0, K.L(2), 0)
-			ui.Text(c, kind).Font(Mono).FontSize(capSize).LineHeight(1.24).TextColor(k.InkSoft).SingleLine().Margin(0, 0, K.L(2), 0)
+			ui.Text(c, kind).Font(k.mono()).FontSize(capSize).LineHeight(1.24).TextColor(k.InkSoft).SingleLine().Margin(0, 0, K.L(2), 0)
 			if owner != "" {
-				ui.Text(c, owner).Font(Mono).FontSize(capSize).LineHeight(1.24).TextColor(k.Ink).SingleLine()
+				ui.Text(c, owner).Font(k.mono()).FontSize(capSize).LineHeight(1.24).TextColor(k.Ink).SingleLine()
 			}
 		}), x, captionY)
 		pin := s.pinButton(c, k, "stop-pin-"+id, id, t.Title)
@@ -510,13 +510,13 @@ func (s *Store) thumb(c *ui.Context, k Ink, t thing, K cam, byID map[string]Flee
 			}
 			frame.Clip().Children(func() {
 				ui.Row(c).Height(L(20)).Padding(0, L(8)).Gap(L(5)).AlignItems(ui.Center).Background(k.Paper2).Children(func() {
-					ui.Text(c, strings.ToUpper(string([]rune(t.Title + " ")[0]))).Font(Mono).FontSize(L(7.3)).FontWeight(600).TextColor(k.onTint(t.ID)).
+					ui.Text(c, strings.ToUpper(string([]rune(t.Title + " ")[0]))).Font(k.mono()).FontSize(L(7.3)).FontWeight(600).TextColor(k.onTint(t.ID)).
 						Size(L(12), L(12)).TextAlign(ui.Center).LineHeight(1.65).Radius(k.R(L(6))).Background(tint)
 					host := t.Title
 					if t.Host != nil && *t.Host != "" {
 						host = *t.Host
 					}
-					ui.Text(c, host).Font(Mono).FontSize(L(9.9)).TextColor(k.InkSoft).SingleLine()
+					ui.Text(c, host).Font(k.mono()).FontSize(L(9.9)).TextColor(k.InkSoft).SingleLine()
 				})
 				ui.Column(c).Padding(L(9), L(10)).Children(func() {
 					ui.Box(c).Height(L(24)).FillWidth().Radius(k.R(L(2))).Background(tint).Opacity(0.85)
@@ -563,7 +563,7 @@ func countsSpaced(c *ui.Context, k Ink, n FleetCounts, size, apart, in, track fl
 					icon = p4NoteGlyph(k.InkSoft)
 				}
 				ui.Image(c, icon).Size(size, size)
-				ui.Text(c, fmt.Sprint(part.n)).Font(Mono).FontSize(size).LetterSpacing(track).TextColor(k.InkSoft).Translate(0, p4CntNumLift)
+				ui.Text(c, fmt.Sprint(part.n)).Font(k.mono()).FontSize(size).LetterSpacing(k.track(track)).TextColor(k.InkSoft).Translate(0, p4CntNumLift)
 			})
 		}
 	})

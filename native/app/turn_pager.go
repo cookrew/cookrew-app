@@ -42,15 +42,15 @@ func toolGlyph(call string) string {
 // turnBlock draws TurnView.tsx for model, w wide (the roster row's look).
 func turnBlock(c *ui.Context, k Ink, m TurnView, w float32) {
 	line := func(text string, col ui.Color, weight int) {
-		ui.Text(c, text).Font(Mono).FontSize(11).FontWeight(weight).TextColor(col).SingleLine().Width(w)
+		ui.Text(c, text).Font(k.mono()).FontSize(11).FontWeight(weight).TextColor(col).SingleLine().Width(w)
 	}
 	pending := func() {
 		if m.PendingInput == nil || *m.PendingInput == "" {
 			return
 		}
 		ui.Row(c).Width(w).Gap(4).Children(func() {
-			ui.Text(c, "typing:").Font(Mono).FontSize(11).TextColor(k.Muted).NoWrap()
-			ui.Text(c, *m.PendingInput+"▍").Font(Mono).FontSize(11).TextColor(k.Ink).SingleLine().Shrink(1)
+			ui.Text(c, "typing:").Font(k.mono()).FontSize(11).TextColor(k.Muted).NoWrap()
+			ui.Text(c, *m.PendingInput+"▍").Font(k.mono()).FontSize(11).TextColor(k.Ink).SingleLine().Shrink(1)
 		})
 	}
 	ui.Column(c).Width(w).Gap(2).Children(func() {
@@ -68,8 +68,8 @@ func turnBlock(c *ui.Context, k Ink, m TurnView, w float32) {
 		}
 		if m.Ask != nil {
 			ui.Row(c).Width(w).Gap(4).Children(func() {
-				ui.Text(c, "You:").Font(Mono).FontSize(11).FontWeight(600).TextColor(k.SealText).NoWrap()
-				ui.Text(c, *m.Ask).Font(Mono).FontSize(11).TextColor(k.InkSoft).SingleLine().Shrink(1)
+				ui.Text(c, "You:").Font(k.mono()).FontSize(11).FontWeight(600).TextColor(k.SealText).NoWrap()
+				ui.Text(c, *m.Ask).Font(k.mono()).FontSize(11).TextColor(k.InkSoft).SingleLine().Shrink(1)
 			})
 		}
 		for i, call := range m.Tools {
@@ -79,7 +79,7 @@ func turnBlock(c *ui.Context, k Ink, m TurnView, w float32) {
 			}
 			ui.Row(c).Width(w).Gap(4).AlignItems(ui.Center).Label(call).Children(func() {
 				k.CrGlyph(c, toolGlyph(call), col, 11)
-				ui.Text(c, call).Font(Mono).FontSize(11).TextColor(col).SingleLine().Shrink(1)
+				ui.Text(c, call).Font(k.mono()).FontSize(11).TextColor(col).SingleLine().Shrink(1)
 			})
 		}
 		if m.Latest != nil {
@@ -94,7 +94,7 @@ func turnBlock(c *ui.Context, k Ink, m TurnView, w float32) {
 				if m.Latest.Tone != "done" {
 					ui.Box(c).Size(6, 6).Radius(k.R(3)).Background(col)
 				}
-				ui.Text(c, m.Latest.Text).Font(Mono).FontSize(11).TextColor(col).SingleLine().Shrink(1)
+				ui.Text(c, m.Latest.Text).Font(k.mono()).FontSize(11).TextColor(col).SingleLine().Shrink(1)
 			})
 		} else {
 			line("Ready", k.Muted, 400)
@@ -229,11 +229,11 @@ func (s *Store) turnPagerBar(c *ui.Context, k Ink, id string, p *turnPaging, for
 		if v != nil {
 			label = "CHECKPOINT " + strconv.Itoa(v.Index)
 		}
-		ui.Text(c, label).Font(Mono).FontSize(9).LetterSpacing(0.7).TextColor(k.InkSoft).NoWrap()
+		ui.Text(c, label).Font(k.mono()).FontSize(9).LetterSpacing(k.track(0.7)).TextColor(k.InkSoft).NoWrap()
 		btn("pager-next-"+id, "Next checkpoint", v == nil, p.forward, func() { k.CrGlyph(c, "next", k.Ink, 10) })
 		if v != nil {
 			btn("pager-live-"+id, "Back to live view", false, p.live, func() {
-				ui.Text(c, "LIVE").Font(Mono).FontSize(9).LetterSpacing(0.7).TextColor(k.Ink)
+				ui.Text(c, k.caps("LIVE")).Font(k.mono()).FontSize(9).LetterSpacing(k.track(0.7)).TextColor(k.Ink)
 			})
 		}
 		if forkable {
@@ -247,7 +247,7 @@ func (s *Store) turnPagerBar(c *ui.Context, k Ink, id string, p *turnPaging, for
 				if p.forking {
 					word = "…"
 				}
-				ui.Text(c, word).Font(Mono).FontSize(9).LetterSpacing(0.7).TextColor(k.Ink)
+				ui.Text(c, word).Font(k.mono()).FontSize(9).LetterSpacing(k.track(0.7)).TextColor(k.Ink)
 			})
 		}
 	})
@@ -264,20 +264,20 @@ func pastTurnView(c *ui.Context, k Ink, r source.TurnRecord, w float32) {
 			} else if p == "" {
 				p = "(empty prompt)"
 			}
-			ui.Text(c, lead).Font(Mono).FontSize(11).FontWeight(600).TextColor(k.SealText).NoWrap()
-			ui.Text(c, p).Font(Mono).FontSize(11).TextColor(k.InkSoft).Wrap().MaxLines(3).Shrink(1)
+			ui.Text(c, lead).Font(k.mono()).FontSize(11).FontWeight(600).TextColor(k.SealText).NoWrap()
+			ui.Text(c, p).Font(k.mono()).FontSize(11).TextColor(k.InkSoft).Wrap().MaxLines(3).Shrink(1)
 		})
 		reply := r.Reply
 		if reply == "" {
 			reply = "(no visible output this turn)"
 		}
-		ui.Text(c, reply).Font(Mono).FontSize(11).LineHeight(1.39).TextColor(k.Ink).Wrap().MaxLines(6).Width(w)
+		ui.Text(c, reply).Font(k.mono()).FontSize(11).LineHeight(1.39).TextColor(k.Ink).Wrap().MaxLines(6).Width(w)
 		meta := "checkpoint " + strconv.Itoa(r.Index)
 		if r.Title != "" {
 			meta += " · " + r.Title
 		}
 		meta += " · " + timeLabel(r.EndedAt) + " · " + durationLabel(r.EndedAt-r.StartedAt)
-		ui.Text(c, meta).Font(Mono).FontSize(9.5).TextColor(k.Muted).SingleLine().Width(w)
+		ui.Text(c, meta).Font(k.mono()).FontSize(9.5).TextColor(k.Muted).SingleLine().Width(w)
 	})
 }
 

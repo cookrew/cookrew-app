@@ -90,8 +90,8 @@ func (s *Store) fileFace(c *ui.Context, k Ink, card *Card, w, h float32) {
 	ui.Box(c.Key("file-face-"+id)).Size(w, h).Radius(k.R(10)).Background(k.Paper2).Clip().Label("File " + name).Children(func() {
 		ui.Column(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Padding(12).Gap(6).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			ui.Box(c).Size(36, 36).Children(func() { At(k.CrGlyph(c, "attach", k.Ink, 22), 7, 7) })
-			ui.Text(c, name).Font(Mono).FontSize(13).FontWeight(600).TextColor(k.Ink).SingleLine().MaxWidth(w - 24).TextAlign(ui.Center)
-			ui.Text(c, fileSizeWords(f.Size)+" · sha256 "+shortHash(f.Hash)).Font(Mono).FontSize(10).TextColor(k.Muted).SingleLine().MaxWidth(w - 24)
+			ui.Text(c, name).Font(k.mono()).FontSize(13).FontWeight(600).TextColor(k.Ink).SingleLine().MaxWidth(w - 24).TextAlign(ui.Center)
+			ui.Text(c, fileSizeWords(f.Size)+" · sha256 "+shortHash(f.Hash)).Font(k.mono()).FontSize(10).TextColor(k.Muted).SingleLine().MaxWidth(w - 24)
 			if h < 120 {
 				return
 			}
@@ -121,7 +121,7 @@ func (s *Store) fileFace(c *ui.Context, k Ink, card *Card, w, h float32) {
 func fileButton(c *ui.Context, k Ink, key, label string, click func()) {
 	ui.Box(c.Key(key)).Height(26).Padding(0, 10).Radius(k.R(6)).Border(1, k.Rule).Background(k.GoldSoft).
 		AlignItems(ui.Center).Justify(ui.Center).Focusable().Label(label).OnClick(click).Children(func() {
-		ui.Text(c, label).Font(Mono).FontSize(11).FontWeight(600).TextColor(k.Ink).NoWrap().PassThrough()
+		ui.Text(c, label).Font(k.mono()).FontSize(11).FontWeight(600).TextColor(k.Ink).NoWrap().PassThrough()
 	})
 }
 

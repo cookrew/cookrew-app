@@ -58,8 +58,8 @@ func topArgs(s string) []string {
 var (
 	// A corner goes through k.R, a face's circle through k.FaceR, or a skin's own corner
 	// helper (skin_bloom.go · k.sheetRadius, k.bubbleCorners; skin_porcelain.go · k.replyCorners,
-	// k.dockRadius), which reads the theme itself.
-	themedRadius = regexp.MustCompile(`^(\w+\.(R|FaceR|sheetRadius|bubbleCorners|replyCorners|dockRadius)\(|0$)`)
+	// k.dockRadius, k.pickRadius), which reads the theme itself.
+	themedRadius = regexp.MustCompile(`^(\w+\.(R|FaceR|sheetRadius|bubbleCorners|replyCorners|dockRadius|pickRadius)\(|0$)`)
 	shadowCall   = regexp.MustCompile(`(^|[^\w])Shadow\(`)
 	radiusCall   = regexp.MustCompile(`(^|[^\w])Radius\(`)
 	plainCrGlyph = regexp.MustCompile(`(^|[^\w.])CrGlyph\(c, `)
