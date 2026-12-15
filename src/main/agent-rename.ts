@@ -15,6 +15,7 @@
  * same name, or "Login (2)") from the stand-in itself.
  */
 import type { CanvasNode } from '../shared/model'
+import { isFallbackAgentName } from '../shared/agent-name'
 import { EMPTY_NAME_ERROR, planRename, stillStandIn, type RenameOutcome } from '../shared/rename-plan'
 
 export { EMPTY_NAME_ERROR, planRename, stillStandIn, type RenameOutcome, type RenamePlanInput } from '../shared/rename-plan'
@@ -80,7 +81,10 @@ export function renameByHand(deps: RenameDeps, id: unknown, wanted: unknown): Re
  * The name Sous picks for a card made from a prompt (agent-namer.ts), once it
  * answers. Null when it has nothing better, or when the card wears a choice by
  * then — renamed while it thought, or pinned by hand at any time: a guess
- * never overwrites a choice.
+ * never overwrites a choice. A prompt with no subject keeps the fallback the
+ * rule gave it (Sous, or its suffixed copy): asking the model again would
+ * turn "这个" into another generic name instead of the number the owner asked
+ * for (2026-12-15).
  */
 export async function autoNameIn(
   deps: RenameDeps & { pick: (prompt: string) => Promise<string | null> },
@@ -88,6 +92,7 @@ export async function autoNameIn(
   standIn: string,
   prompt: string
 ): Promise<RenameOutcome | null> {
+  if (isFallbackAgentName(standIn)) return null
   if (!autoNameMayReplace(deps.find(id)?.node, standIn)) return null
   const picked = await deps.pick(prompt)
   if (!picked) return null
