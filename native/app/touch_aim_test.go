@@ -52,29 +52,6 @@ func tapAt(tt *ui.Tester, r ui.Rect) {
 }
 
 // Each of the bar's faces, tapped on a phone, opens its own card where it stands.
-func TestTouchBarFaceOpensItsCard(t *testing.T) {
-	for _, stop := range []Stop{StopAgents, StopArtifacts, StopDevices} {
-		s, tt := phoneCrew(t, stop)
-		// The bar's own faces (the crew may have one of the same name).
-		var faces []ui.AccessInfo
-		for _, a := range tt.AccessAll() {
-			if a.Role == ui.RoleGroup && a.Bounds.Y > 780 && a.Bounds.W == 24 {
-				faces = append(faces, a)
-			}
-		}
-		if len(faces) == 0 {
-			t.Fatalf("stop %v: no faces in the bar: %q", stop, tt.Texts())
-		}
-		for _, f := range faces {
-			s, tt = phoneCrew(t, stop)
-			tapAt(tt, f.Bounds)
-			if s.stop != stop || s.m17.bar == nil {
-				t.Errorf("stop %v: a finger on %q went elsewhere: stop %v, card %v", stop, f.Name, s.stop, s.m17.bar != nil)
-			}
-		}
-		_ = s
-	}
-}
 
 // Between the faces is the agents pill: a finger there goes to the crew, as the mouse does.
 func TestTouchBarBetweenFacesIsThePill(t *testing.T) {

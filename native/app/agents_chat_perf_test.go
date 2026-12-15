@@ -34,7 +34,7 @@ func chatFeedStore() *Store {
 // (390×844), 60 busy rows (owner 12-10: 滑动有点不跟手，连续滑动会卡).
 func BenchmarkChatPhonePan(b *testing.B) {
 	s := chatFeedStore()
-	s.chatForce, s.shell.chatTour = true, "done"
+	s.shell.chatTour = "done"
 	tt := ui.NewTester(s.View, 390, 844)
 	for i := 0; i < 3; i++ {
 		tt.Frame()

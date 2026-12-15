@@ -63,6 +63,12 @@ func (s *Store) m15Path() (dir zoom.M15Dir, v float64) {
 	return zoom.M15Agents, 1
 }
 
+// fitCam is zoom-camera.ts · deskCamera's fitAt: a box fitted to the stage.
+func fitCam(b zoom.Box, w, h float64) cam {
+	S := zoom.FitScale(b, w, h)
+	return cam{S, w / 2, h/2 - b.CY*S}
+}
+
 // m15Model is the frame model of what is on the stage now.
 func (s *Store) m15Model() zoom.M15Model {
 	ws := s.openWorkspace()
@@ -84,7 +90,7 @@ func (s *Store) m15Model() zoom.M15Model {
 		m.Agents = append(m.Agents, zoom.Agent{ID: a.ID, Orch: a.Orch})
 	}
 	m.Ties = s.tiesOf(ws)
-	m.Slots = s.crewSlotsOf(ws)
+	m.Slots = ws.Slots
 	for _, a := range ws.Agents {
 		for _, at := range a.Attachments {
 			m.Items = append(m.Items, zoom.Item{ID: at.ID, Owners: []string{a.ID}})

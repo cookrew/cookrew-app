@@ -330,7 +330,7 @@ func TestALongPromptFoldsOnItsOwn(t *testing.T) {
 func TestPhoneBubbleRevealsAndFoldsItsLess(t *testing.T) {
 	s, tt, cancel := slipsStore(t)
 	defer cancel()
-	s.chatForce, s.shell.chatTour = true, "done"
+	s.shell.chatTour = "done"
 	s.p6.faceAt = func() float64 { return 0 }
 	tt.SetSize(390, 844)
 	tt.SetPreferences(ui.Preferences{Pointer: ui.PointerCoarse, AnyPointer: ui.PointerCoarse, ReduceMotion: true})

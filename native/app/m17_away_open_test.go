@@ -103,39 +103,6 @@ func assertAtAwayAgent(t *testing.T, s *Store, fake *m17SwitchFake, agent string
 	}
 }
 
-func TestM17AwayAgentOpenGoesToItsWorkspace(t *testing.T) {
-	s, tt, fake, pump, cancel := runAway(t)
-	defer cancel()
-	if front := s.frontWorkspace(); front == nil || front.ID == awayWS {
-		t.Fatalf("fixture: the away workspace is in front: %+v", front)
-	}
-	pressFace(tt, s.m17.face["ds-writer"])
-	tt.Frame()
-	if b := s.m17.bar; b == nil || b.ID != "ds-writer" || !b.Away {
-		t.Fatalf("no away card: %+v", b)
-	}
-	if err := tt.Click("Open in Docs Site"); err != nil {
-		t.Fatalf("no Open: %v (%q)", err, tt.Texts())
-	}
-	tt.Frame()
-	pump()
-	tt.Frame()
-	assertAtAwayAgent(t, s, fake, "ds-writer")
-}
-
-func TestM17AwayAgentSecondTapGoesToItsWorkspace(t *testing.T) {
-	s, tt, fake, pump, cancel := runAway(t)
-	defer cancel()
-	face := s.m17.face["ds-writer"]
-	pressFace(tt, face)
-	tt.Frame()
-	pressFace(tt, face)
-	tt.Frame()
-	pump()
-	tt.Frame()
-	assertAtAwayAgent(t, s, fake, "ds-writer")
-}
-
 func TestM17AwayArtifactOpenGoesToItsWorkspace(t *testing.T) {
 	s, _, fake, pump, cancel := runAway(t)
 	defer cancel()
@@ -163,7 +130,7 @@ func TestM17AwayArtifactOpenGoesToItsWorkspace(t *testing.T) {
 func TestChatAwayAvatarNeedsOpenWorkspaceConfirmation(t *testing.T) {
 	s, tt, fake, pump, cancel := runAway(t)
 	defer cancel()
-	s.chatForce, s.shell.chatTour = true, "done"
+	s.shell.chatTour = "done"
 	settle(tt)
 	pressFace(tt, s.m17.face["ds-editor"])
 	settle(tt)

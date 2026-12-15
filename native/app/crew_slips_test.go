@@ -3,9 +3,6 @@ package app
 import (
 	"encoding/json"
 	"fmt"
-	"image/png"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -14,12 +11,13 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// The Agents stop's live agents stand as slips over the crew (crew_slips.go).
+// The Agents page's rounds and its agents (crew_slips.go), as the bench and the feed read them.
 
 func slipsStore(t *testing.T) (*Store, *ui.Tester, func()) {
 	t.Helper()
 	s, _, pump, cancel := deepStore(t)
-	s.slips.force = true
+	// The first-showing tour is not these tests' subject: its scrim would take their presses.
+	s.shell.chatTour = "done"
 	// The terminals' reports (a waiting agent's menu among them) come after the crew.
 	pump("the activities", func() bool { return len(s.Activity) > 0 })
 	s.p6.faceAt = func() float64 { return 0 }
@@ -29,86 +27,9 @@ func slipsStore(t *testing.T) (*Store, *ui.Tester, func()) {
 	return s, tt, cancel
 }
 
-// liveAndResting is one live agent of the fixture's crew and one resting one.
-func liveAndResting(t *testing.T, s *Store) (FleetAgent, FleetAgent) {
-	t.Helper()
-	ws := s.openWorkspace()
-	var live, idle *FleetAgent
-	for i, a := range ws.Agents {
-		if s.slipLive(a) && live == nil {
-			live = &ws.Agents[i]
-		}
-		if !s.slipLive(a) && a.Phase != "offline" && idle == nil {
-			idle = &ws.Agents[i]
-		}
-	}
-	if live == nil || idle == nil {
-		t.Fatalf("the fixture's crew needs a live and a resting agent: %+v", ws.Agents)
-	}
-	return *live, *idle
-}
-
 func hasLabel(tt *ui.Tester, label string) bool {
 	_, ok := tt.Find(label)
 	return ok
-}
-
-// A live agent stands as a slip; the resting and the offline wait at the canvas's top right; a press shows them.
-func TestSlipsStandOverTheCrew(t *testing.T) {
-	s, tt, cancel := slipsStore(t)
-	defer cancel()
-	live, idle := liveAndResting(t, s)
-	findFace(t, tt, live.Name)
-	if s.slipLive(idle) {
-		t.Fatalf("%s rests, yet stands as a slip", idle.Name)
-	}
-	rest := s.slipRestHere()
-	if _, ok := tt.Find(slipRestWord(rest) + ", show them"); len(rest) == 0 || !ok {
-		t.Fatalf("no resting row at the canvas's top right: %q", tt.Texts())
-	}
-	must(t, tt.Click(slipRestWord(rest)+", show them"))
-	settle(tt)
-	if !s.slips.restOpen {
-		t.Fatal("the row did not show them")
-	}
-}
-
-// The first press on a face opens its slip, the second goes to its full view.
-func TestSlipFaceOpensThenGoesFull(t *testing.T) {
-	s, tt, cancel := slipsStore(t)
-	defer cancel()
-	live, _ := liveAndResting(t, s)
-	tt.ClickAt(centre(findFace(t, tt, live.Name)))
-	settle(tt)
-	if s.slips.open != live.ID || s.full != "" {
-		t.Fatalf("after one press: open %q full %q", s.slips.open, s.full)
-	}
-	if !hasLabel(tt, "Close") && !hasLabel(tt, "Read, and let it rest") {
-		t.Fatalf("the open slip has no round end to close it: %q", tt.Texts())
-	}
-	tt.ClickAt(centre(findFace(t, tt, live.Name)))
-	settle(tt)
-	if s.full != live.ID {
-		t.Fatalf("the second press did not go to the full view: full %q", s.full)
-	}
-}
-
-// A resting agent opened (from the search's roster) comes up as an open slip; closing it puts it back.
-func TestRestingFaceComesUpOpen(t *testing.T) {
-	s, tt, cancel := slipsStore(t)
-	defer cancel()
-	_, idle := liveAndResting(t, s)
-	s.slipFacePress(idle.ID)
-	settle(tt)
-	if s.slips.open != idle.ID || !s.slipLive(idle) {
-		t.Fatalf("the resting agent did not come up: %q", s.slips.open)
-	}
-	findFace(t, tt, idle.Name)
-	s.slipClose()
-	settle(tt)
-	if s.slips.open != "" || s.slipLive(idle) {
-		t.Fatal("closed, the resting agent still stands as a slip")
-	}
 }
 
 // A prompt sent with cookrew ask names its asker; one far from any ask is the owner's; an
@@ -129,7 +50,7 @@ func TestSlipNamesItsAsker(t *testing.T) {
 	}
 }
 
-// The crew under the slips: the most recently rested first, the offline last.
+// The resting and the offline: the most recently rested first, the offline last.
 func TestCrewUnderSlipsMostRecentFirst(t *testing.T) {
 	s := &Store{}
 	t1, t2, t3 := 1000.0, 3000.0, 2000.0
@@ -151,37 +72,6 @@ func TestCrewUnderSlipsMostRecentFirst(t *testing.T) {
 	}
 }
 
-// TestSlipsShot draws the stop to PNGs when SLIPS_SHOT names a folder (a look, not a check).
-func TestSlipsShot(t *testing.T) {
-	dir := os.Getenv("SLIPS_SHOT")
-	if dir == "" {
-		t.Skip("SLIPS_SHOT not set")
-	}
-	save := func(tt *ui.Tester, name string) {
-		f, err := os.Create(filepath.Join(dir, name))
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer f.Close()
-		if err := png.Encode(f, tt.Image()); err != nil {
-			t.Fatal(err)
-		}
-	}
-	s, tt, cancel := slipsStore(t)
-	defer cancel()
-	save(tt, "1-closed.png")
-	s.slipFacePress(plannerID(t, s))
-	settle(tt)
-	save(tt, "2-open.png")
-	s.slipClose()
-	tt.SetSize(390, 800)
-	atRest(t, s, tt)
-	save(tt, "3-phone.png")
-}
-
-// A slip's round is every prompt since the agent last answered one — the owner's, an agent's,
-// appended ones — not a background notice, whose turn's reply does not end it; the reply shown is
-// the newest (owner 12-09: earlier rounds came along; the newest prompt pushed out the ones still
 // being worked on; a notice stood for the prompt).
 func TestSlipCarriesTheWholeRound(t *testing.T) {
 	s := &Store{}
@@ -226,39 +116,6 @@ func TestSlipCarriesTheWholeRound(t *testing.T) {
 	}
 }
 
-// plannerID is the fixture's Planner, who waits on a menu.
-func plannerID(t *testing.T, s *Store) string {
-	t.Helper()
-	for _, a := range s.openWorkspace().Agents {
-		if a.Name == "Planner" {
-			return a.ID
-		}
-	}
-	t.Fatal("no Planner")
-	return ""
-}
-
-// An agent waiting on a menu: its slip says the question, and opened it carries the card's rows,
-// a press on one answering (owner 12-09: the slip said only "Needs your input").
-func TestSlipCarriesTheWaitMenu(t *testing.T) {
-	s, tt, cancel := slipsStore(t)
-	defer cancel()
-	if !tt.HasText("Allow this edit to CHANGELOG.md?  · 3 choices") {
-		t.Fatalf("the closed slip does not say the question: %q", tt.Texts())
-	}
-	s.slipFacePress(plannerID(t, s))
-	settle(tt)
-	rows := 0
-	for _, x := range tt.Texts() {
-		if len(x) > 3 && x[0] >= '1' && x[0] <= '9' && x[1] == ':' {
-			rows++
-		}
-	}
-	if rows < 2 {
-		t.Fatalf("the open slip has no rows: %q", tt.Texts())
-	}
-}
-
 // An agent gone offline before its reply was read still stands as a slip, done; read, it rests in the crew.
 func TestUnreadOfflineKeepsItsSlip(t *testing.T) {
 	s := &Store{}
@@ -294,28 +151,6 @@ func TestOfflineReadCloses(t *testing.T) {
 	}
 }
 
-// The HITL box's agent jumps to its slip, opened, in place of the floating card; an opened slip is
-// card-sized until "more" (owner 12-10).
-func TestBarAgentJumpsToItsSlip(t *testing.T) {
-	s, tt, cancel := slipsStore(t)
-	defer cancel()
-	live, _ := liveAndResting(t, s)
-	s.m17BarOpen("agent", live.ID, false, rect{}, false)
-	settle(tt)
-	if s.slips.open != live.ID || s.m17.bar != nil {
-		t.Fatalf("open %q, bar card %v", s.slips.open, s.m17.bar)
-	}
-	if !tt.HasText("MORE") {
-		t.Fatalf("the open slip has no more: %q", tt.Texts())
-	}
-	must(t, tt.Click("more"))
-	settle(tt)
-	if !s.slips.more[live.ID] || !tt.HasText("LESS") {
-		t.Fatal("more did not show the slip in full")
-	}
-}
-
-// A recruit's brief names the agent that recruited it, from the workspace, so a restart that
 // forgets the cable's signals does not take it for the owner's (owner 12-10).
 func TestRecruitBriefNamesItsRecruiter(t *testing.T) {
 	by := "apps"

@@ -238,29 +238,20 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 			// presses as before. Neither rail waits for the walk: one frame of it would
 			// re-lay the crew under a press in flight.
 			lw := s.roleRailW(w)
-			strip := 0.0
 			if agentsDockOn {
-				// The dock has the left (agents_dock.go); the roles go to a line over the crew (role_strip.go).
+				// The dock has the left (agents_dock.go); its roles' line stays off the Agents page (owner 12-10).
 				lw = s.dockReserve(w)
-				// Not over the slips (owner 12-10: the roles' line comes off the Agents page).
-				if _, ok := s.roleBook(); ok && !s.slipsOn() {
-					strip = roleStripH
-				}
 			}
 			s.m15Under(c, k, w, h)
-			// THE CREW TAKES THE WHOLE VIEW; THE PINNED ARTIFACTS FLOAT ABOVE IT (owner 12-09:
+			// THE PAGE TAKES THE WHOLE VIEW; THE PINNED ARTIFACTS FLOAT ABOVE IT (owner 12-09:
 			// 「重构直接做到agents view图层之上，不再占据右侧边栏」).
-			s.crewLeft, s.crewTop = lw, strip
+			s.crewLeft, s.crewTop = lw, 0
 			s.m15Page(c, StopAgents, w, h, func() { s.stopAgents(c, k, w, h) })
 			s.crewLeft, s.crewTop = 0, 0
 			s.roles.crew = [4]float32{float32(lw), float32(s.headH()), float32(w), float32(s.headH()) + float32(h)}
 			switch {
 			case agentsDockOn:
-				if strip > 0 {
-					s.roleStrip(c, k, lw, w, p6Narrow(w))
-				} else {
-					steadyGap(c)
-				}
+				steadyGap(c)
 				if s.p6.guest == nil {
 					s.agentsDockView(c, k, w, h)
 				} else {
@@ -366,8 +357,8 @@ func (s *Store) viewTools(c *ui.Context, k Ink) {
 			ui.Box(c).Size(1, 18).Background(k.Hair2).MarginX(4)
 		}
 	}
-	// The slips' Agents page has no crew to lay out in rows (owner 12-10: these tools come off).
-	if (desk || s.stop == StopAgents || s.stop == StopWorkspaces) && !(s.stop == StopAgents && s.slipsOn()) && !s.fullInActive() {
+	// The Agents page (and an item's backdrop) has no crew to lay out in rows (owner 12-10: these tools stay off).
+	if (desk || s.stop == StopWorkspaces) && !s.fullInActive() {
 		s.viewToolsBar(c, k, seg)
 	} else {
 		steadyGap(c)

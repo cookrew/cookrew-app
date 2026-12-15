@@ -22,6 +22,7 @@ func mergedDockWorld(t *testing.T, w int) (*Store, *ui.Tester, func()) {
 	t.Cleanup(cancel)
 	updates := make(chan func(), 256)
 	s := &Store{Machines: fx.Machines, Skin: "ink", stop: StopAgents, src: src, ctx: ctx, update: func(fn func()) { updates <- fn }}
+	s.shell.chatTour = "done" // not this test's subject: its scrim would take the dock's presses
 	for _, a := range fx.Activity {
 		s.putActivity(a)
 	}
@@ -140,8 +141,9 @@ func TestDockMergedRowEntersAgent(t *testing.T) {
 	}
 }
 
-// An agent the box speaks to no longer holds it open: the capsule stays.
-func TestDockMergedPickKeepsCapsule(t *testing.T) {
+// A pick enters that agent in full, and the dock's box comes speaking to it (owner 12-15:
+// 输入框选中的agent和fullview切换联动, now that the chat page is the only Agents page).
+func TestDockMergedPickEntersAgent(t *testing.T) {
 	s, tt, settle := mergedDockWorld(t, 1180)
 	rows := s.promptRows()
 	if len(rows) == 0 {
@@ -149,17 +151,14 @@ func TestDockMergedPickKeepsCapsule(t *testing.T) {
 	}
 	s.pickAgent(rows[0].ID)
 	settle()
-	if s.promptShown() {
-		t.Fatal("a pick opened the box by itself")
+	if s.full != rows[0].ID {
+		t.Fatalf("a pick did not enter its agent: full %q", s.full)
 	}
-	if !findPrefix(tt, "Agents, ") {
-		t.Fatal("the capsule went with the pick")
-	}
-	// ⏎ opens the box speaking to the picked agent.
-	tt.Key(0, ui.KeyEnter)
-	settle()
 	if to, _ := s.promptTo(); !s.promptShown() || to != rows[0].ID {
-		t.Fatalf("⏎: box shown = %v, speaking to %q", s.promptShown(), to)
+		t.Fatalf("the box does not speak to the pick: shown %v, to %q", s.promptShown(), to)
+	}
+	if findPrefix(tt, "Agents, ") {
+		t.Fatal("the capsule stayed beside the agent in full")
 	}
 }
 
@@ -184,7 +183,7 @@ func TestDockMergedFrames(t *testing.T) {
 			s, tt, settle := mergedDockWorld(t, w)
 			s.Skin = skin
 			if skin == "chat" {
-				s.Skin, s.chatForce = "ink", true
+				s.Skin = "ink"
 			}
 			settle()
 			shot := func(name string) {

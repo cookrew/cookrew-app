@@ -64,7 +64,8 @@ func (s *Store) chatTourEnd() {
 // chatTourView draws the step's ring and card over the stage, w×h. The first page the tour
 // has not been seen on starts it.
 func (s *Store) chatTourView(c *ui.Context, k Ink, w, h float64) {
-	if s.shell.chatTour != "done" && !s.chatTour.on && !s.firstShowing() {
+	// It runs on a store that has somewhere to remember it was seen: a bare store (a test's) would see it every launch.
+	if s.shell.chatTour != "done" && !s.chatTour.on && !s.firstShowing() && s.shell.prefs != "" {
 		s.chatTourStart()
 	}
 	if !s.chatTour.on {

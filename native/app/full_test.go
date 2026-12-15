@@ -42,8 +42,7 @@ func TestFullViewTerminal(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	must(tt.Click("Reviewer, working"))
-	must(tt.Click("Open Reviewer in full"))
+	must(tt.Click("Open Reviewer, working")) // the bench's row, into its full view (the chat page)
 	if s.full != "rr-reviewer" {
 		t.Fatalf("full %q", s.full)
 	}

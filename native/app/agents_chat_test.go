@@ -56,7 +56,6 @@ func TestChatStationsKeepOneSeatAndOneArtifact(t *testing.T) {
 func TestChatPreviewAcrossWidths(t *testing.T) {
 	s, tt, cancel := slipsStore(t)
 	defer cancel()
-	s.chatForce = true
 	s.shell.chatTour = "done" // the tour has its own test
 	for i := range s.Workspace.Nodes {
 		if s.Workspace.Nodes[i].Kind == "browser" || s.Workspace.Nodes[i].Kind == "note" {
@@ -151,7 +150,7 @@ func TestChatSideResizes(t *testing.T) {
 func TestChatTourRunsOnceAndIsKept(t *testing.T) {
 	s, tt, cancel := slipsStore(t)
 	defer cancel()
-	s.chatForce = true
+	s.shell.chatTour = "" // the fixture skips the tour; this test is about it
 	prefs := filepath.Join(t.TempDir(), "prefs.json")
 	s.shell.prefs = prefs
 	settle(tt)
@@ -197,7 +196,7 @@ func TestChatTourRunsOnceAndIsKept(t *testing.T) {
 func TestChatBlockShowsAppendedPrompts(t *testing.T) {
 	s, tt, cancel := slipsStore(t)
 	defer cancel()
-	s.chatForce, s.shell.chatTour = true, "done"
+	s.shell.chatTour = "done"
 	var id string
 	for _, a := range s.openWorkspace().Agents {
 		if a.Name == "Reviewer" {
@@ -292,7 +291,7 @@ func TestMonitoringStaysInTheChat(t *testing.T) {
 func TestChatWatchWordsOpenThePanel(t *testing.T) {
 	s, tt, cancel := slipsStore(t)
 	defer cancel()
-	s.chatForce, s.shell.chatTour = true, "done"
+	s.shell.chatTour = "done"
 	a := chatAgentNamed(t, s, "Reviewer")
 	now := float64(time.Now().UnixMilli())
 	s.deep.watch.mons = map[string][]MonitorInfo{a.ID: {
@@ -373,7 +372,7 @@ func chatAgentNamed(t *testing.T, s *Store, name string) FleetAgent {
 func TestBenchOpensOnPressAndNeverSaysOffline(t *testing.T) {
 	s, tt, cancel := slipsStore(t)
 	defer cancel()
-	s.chatForce, s.shell.chatTour = true, "done"
+	s.shell.chatTour = "done"
 	notes := chatAgentNamed(t, s, "Notes")
 	setPhase(t, s, notes.ID, "offline")
 	settle(tt)
@@ -487,7 +486,7 @@ func TestChatMarkReadIsInstantAndUndoneOnFailure(t *testing.T) {
 	s, deep, pump, cancel := deepStore(t)
 	defer cancel()
 	pump("the activities", func() bool { return len(s.Activity) > 0 })
-	s.chatForce, s.shell.chatTour = true, "done"
+	s.shell.chatTour = "done"
 	release := make(chan error, 1)
 	s.src = &stallingReplySource{deepSource: deep, done: release}
 	tt := ui.NewTester(s.View, 1180, 760)
@@ -718,7 +717,7 @@ func TestChatHITLAvatarOnlyNavigates(t *testing.T) {
 	s, deep, pump, cancel := deepStore(t)
 	defer cancel()
 	pump("the activities", func() bool { return len(s.Activity) > 0 })
-	s.chatForce, s.shell.chatTour = true, "done"
+	s.shell.chatTour = "done"
 	reads := make(chan string, 4)
 	s.src = &chatReadSource{deepSource: deep, reads: reads}
 	tt := ui.NewTester(s.View, 1180, 760)
@@ -791,7 +790,7 @@ func TestInterruptedPromptLeavesTheRound(t *testing.T) {
 func TestChatPhoneStations(t *testing.T) {
 	s, tt, cancel := slipsStore(t)
 	defer cancel()
-	s.chatForce, s.shell.chatTour = true, "done"
+	s.shell.chatTour = "done"
 	s.p6.faceAt = func() float64 { return 0 }
 	tt.SetSize(390, 844)
 	atRest(t, s, tt)
@@ -861,7 +860,7 @@ func TestChatRunningHasNoMarkRead(t *testing.T) {
 // portrait phone render a handful of their rows, and panning still finds the rest.
 func TestChatCullsRowsOffScreen(t *testing.T) {
 	s := chatFeedStore()
-	s.chatForce, s.shell.chatTour = true, "done"
+	s.shell.chatTour = "done"
 	tt := ui.NewTester(s.View, 390, 844)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
 	for i := 0; i < 4; i++ {
@@ -896,7 +895,7 @@ func TestChatCullsRowsOffScreen(t *testing.T) {
 func TestChatPhoneSendOnePress(t *testing.T) {
 	s, tt, cancel := slipsStore(t)
 	defer cancel()
-	s.chatForce, s.shell.chatTour = true, "done"
+	s.shell.chatTour = "done"
 	tt.SetSize(390, 844)
 	atRest(t, s, tt)
 	reviewer := chatAgentNamed(t, s, "Reviewer")
@@ -960,7 +959,6 @@ func TestPaneReadGlanceReachesTheChatLine(t *testing.T) {
 func TestChatShowsThePaneReadsThinkingLine(t *testing.T) {
 	s, tt, cancel := slipsStore(t)
 	defer cancel()
-	s.chatForce = true
 	s.shell.chatTour = "done"
 	act := s.Activity["rr-reviewer"]
 	act.Mirrorless = true

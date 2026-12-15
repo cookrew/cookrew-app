@@ -117,23 +117,23 @@ func TestConsoleZoomFlow(t *testing.T) {
 	}
 	wait("the seat", func() bool { return s.List.ActiveID == docs.ID && !s.pending })
 	view = ui.NewTester(s.View, 1180, 760)
-	if s.stop != StopAgents || !view.HasText("Writer") || !view.HasText("Editor") || !view.HasText("DOCS SITE") {
-		t.Fatalf("crew: stop %d, texts %q", s.stop, view.Texts())
+	// The Agents page (owner 12-15: the chat page) has the room's bench and its active rounds.
+	if s.stop != StopAgents || !view.HasText("Open Writer, needs you") || !view.HasText("Open Editor, done") {
+		t.Fatalf("the bench: stop %d, texts %q", s.stop, view.Texts())
 	}
 	if f := s.frontWorkspace(); f == nil || f.ID != docs.ID {
 		t.Fatalf("front %+v", f)
 	}
-	// A face opens its card where it is; a press elsewhere only closes it.
-	if err := view.Click("Writer, needs you"); err != nil {
+	// A bench row enters the agent; its back leaves for the page.
+	if err := view.Click("Open Writer, needs you"); err != nil {
 		t.Fatal(err)
 	}
-	view = ui.NewTester(s.View, 1180, 760)
-	if s.card != "ds-writer" || !view.HasText("Quick reply to Writer") || !view.HasText("NEEDS YOU") {
-		t.Fatalf("card: %q open, texts %q", s.card, view.Texts())
+	if s.full != "ds-writer" {
+		t.Fatalf("the row entered %q", s.full)
 	}
-	view.ClickAt(1100, 400)
-	if s.card != "" || s.stop != StopAgents {
-		t.Fatalf("a press outside: card %q, stop %d", s.card, s.stop)
+	view.Click("Back to agents")
+	if s.full != "" || s.stop != StopAgents {
+		t.Fatalf("back: full %q, stop %d", s.full, s.stop)
 	}
 	view = ui.NewTester(s.View, 1180, 760)
 	if err := view.Click("workspaces"); err != nil {

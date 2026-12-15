@@ -83,10 +83,6 @@ func p6DrawAs(t *testing.T, s *Store, settle func(), ref, name string, w, h int,
 }
 
 func TestP6Parity(t *testing.T) {
-	t.Run("bar-agents", func(t *testing.T) {
-		s, settle := p6Store(t, StopAgents)
-		p6Draw(t, s, settle, "bar-agents", 1180, 760, image.Rect(553, 704, 780, 742), 4.5, 0.06)
-	})
 	t.Run("bar-items", func(t *testing.T) {
 		s, settle := p6Store(t, StopArtifacts)
 		p6Draw(t, s, settle, "bar-items", 1180, 760, image.Rect(553, 704, 780, 742), 4.5, 0.06)
@@ -101,19 +97,9 @@ func TestP6Parity(t *testing.T) {
 		s.openItem("rr-browser")
 		p6Draw(t, s, settle, "frame", 1180, 760, image.Rect(15, 176, 1165, 655), 4.5, 0.06)
 	})
-	// The bar on a phone (zoom.css · max-width 700, 400): cropped to the pill, at two stops.
-	t.Run("phone-bar-crew", func(t *testing.T) {
-		s, settle := p6Store(t, StopAgents)
-		p6DrawAs(t, s, settle, "phone-crew", "phone-bar-crew", 390, 844, image.Rect(8, 786, 382, 830), 4.5, 0.06)
-	})
 	t.Run("phone-bar-devices", func(t *testing.T) {
 		s, settle := p6Store(t, StopDevices)
 		p6DrawAs(t, s, settle, "phone-devices", "phone-bar-devices", 390, 844, image.Rect(8, 786, 382, 830), 4.5, 0.06)
-	})
-	// The crew on a phone (ZoomView.tsx narrow · phoneCamera): under the header, over the bar.
-	t.Run("phone-crew-scene", func(t *testing.T) {
-		s, settle := p6Store(t, StopAgents)
-		p6DrawAs(t, s, settle, "phone-crew", "phone-crew-scene", 390, 844, image.Rect(0, 55, 390, 780), 4.5, 0.06)
 	})
 	// The workspaces stop on a phone: its title 1:1 over the grid, the per-row pill without
 	// the tile type (a desk's pick), and the door above the bar.

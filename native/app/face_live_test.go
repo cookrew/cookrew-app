@@ -70,8 +70,8 @@ func atRest(t *testing.T, s *Store, tt *ui.Tester) {
 
 // A working agent's face moves on every surface that shows it, as InkAvatar's
 // CSS moves every .ink-avatar.working; under reduced motion it stands still.
-// Before: the card, the full view's head, a workspace tile, the devices stop,
-// the deck and every menu drew a still glyph (owner 12-04: "很多显示的是静态的").
+// Before: the crew's card, the full view's head, a workspace tile, the devices
+// stop, the deck and every menu drew a still glyph (owner 12-04: "很多显示的是静态的").
 func TestFacesMoveOnEverySurface(t *testing.T) {
 	const W = 1400
 	cases := []struct {
@@ -81,7 +81,6 @@ func TestFacesMoveOnEverySurface(t *testing.T) {
 	}{
 		{"workspace tile", func(s *Store) { s.goStop(StopWorkspaces) }, "Reviewer"},
 		{"devices stop", func(s *Store) { s.goStop(StopDevices) }, "Reviewer, working, in Release Room"},
-		{"agent card", func(s *Store) { s.goStop(StopAgents); s.card = "rr-reviewer" }, "Open Reviewer in full"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

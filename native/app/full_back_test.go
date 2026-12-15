@@ -7,7 +7,6 @@ import "testing"
 func TestTheShelfsArtifactReturnsToTheAgentsPage(t *testing.T) {
 	s, tt, cancel := slipsStore(t)
 	defer cancel()
-	s.chatForce = true
 	s.shell.chatTour = "done"
 	settle(tt)
 	if !tt.HasText("SHELF") {

@@ -21,11 +21,6 @@ func TestP6PhoneParity(t *testing.T) {
 		p6Draw(t, s, settle, "phone-workspaces", 390, 844, phone, 4.5, 0.06)
 		p6Band(t, "phone-workspaces", image.Rect(0, 0, 390, 49))
 	})
-	t.Run("phone-crew", func(t *testing.T) {
-		s, settle := p6Store(t, StopAgents)
-		p6Draw(t, s, settle, "phone-crew", 390, 844, phone, 4.5, 0.06)
-		p6Band(t, "phone-crew", image.Rect(0, 0, 390, 49))
-	})
 	// An agent in full on a phone (FullView.tsx, full-views.css @media 700): the chat across the
 	// sheet, the head naming it, the pager's pill without arrows, the prompt's chip and mic.
 	t.Run("phone-full", func(t *testing.T) {
