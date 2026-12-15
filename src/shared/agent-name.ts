@@ -24,7 +24,12 @@ const MAX = 20
 const HAN_MAX = 12
 const HAN_MIN = 2
 /** Worn when the prompt is only how to ask — "现在", "这个", "修一下". */
-const HAN_FALLBACK = 'Sous'
+export const HAN_FALLBACK = 'Sous'
+
+/** Whether this is the fallback, or the copy the store suffixed it into ("Sous (2)"). */
+export function isFallbackAgentName(name: string): boolean {
+  return name === HAN_FALLBACK || new RegExp(`^${HAN_FALLBACK} \\(\\d+\\)$`, 'u').test(name)
+}
 
 const STOP = new Set([
   'a', 'an', 'the', 'to', 'and', 'or', 'of', 'for', 'in', 'on', 'at', 'by', 'with', 'from', 'into', 'about',

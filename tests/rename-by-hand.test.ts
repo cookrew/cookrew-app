@@ -142,6 +142,24 @@ describe('a name set by hand is pinned', () => {
     expect(nodeOf('t1')?.nameByHand).toBeUndefined()
   })
 
+  it('a prompt with no subject keeps the fallback and does not ask the model again', async () => {
+    const { store, deps, nodeOf } = setup()
+    store.addNode(terminal('t1', 'Sous'))
+    const pick = vi.fn(async () => '未指定任务')
+    expect(await autoNameIn({ ...deps, pick }, 't1', 'Sous', '这个')).toBeNull()
+    expect(pick).not.toHaveBeenCalled()
+    expect(nodeOf('t1')?.name).toBe('Sous')
+  })
+
+  it('the store-suffixed fallback is still the fallback', async () => {
+    const { store, deps, nodeOf } = setup()
+    store.addNode(terminal('t1', 'Sous (2)'))
+    const pick = vi.fn(async () => '未命名任务')
+    expect(await autoNameIn({ ...deps, pick }, 't1', 'Sous (2)', '这个')).toBeNull()
+    expect(pick).not.toHaveBeenCalled()
+    expect(nodeOf('t1')?.name).toBe('Sous (2)')
+  })
+
   it('a model’s clash is suffixed and never pins; `cookrew rename` pins, a name somebody chose', () => {
     const { store, deps, nodeOf } = setup()
     store.addNode(terminal('t1', 'Agent'))

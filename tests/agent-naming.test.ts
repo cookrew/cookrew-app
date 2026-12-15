@@ -2,7 +2,7 @@
 // once, Sous's name once it answers (the way /rename titles a chat), and a
 // rename that refuses a name another card of the workspace already wears.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { buildNamePrompt, buildNameSystem, cleanAgentName, nameFromPrompt, sanitizeAgentName, AGENT_NAME_MAX } from '../src/shared/agent-name'
+import { buildNamePrompt, buildNameSystem, cleanAgentName, isFallbackAgentName, nameFromPrompt, sanitizeAgentName, AGENT_NAME_MAX } from '../src/shared/agent-name'
 import { planRename, stillStandIn } from '../src/main/agent-rename'
 import { nameAgent } from '../src/main/agent-namer'
 
@@ -29,6 +29,16 @@ describe('nameFromPrompt — the stand-in names the task, not the asking', () =>
     expect(Array.from(name).length).toBeGreaterThanOrEqual(2)
     expect(Array.from(name).length).toBeLessThanOrEqual(12)
     expect(name).toBe('手机端键盘遮挡输入框')
+  })
+})
+
+describe('isFallbackAgentName — the stand-in plus the store’s number', () => {
+  it('knows Sous and its suffixed copies, and nothing else', () => {
+    expect(isFallbackAgentName('Sous')).toBe(true)
+    expect(isFallbackAgentName('Sous (2)')).toBe(true)
+    expect(isFallbackAgentName('Sous (12)')).toBe(true)
+    expect(isFallbackAgentName('Sous Chef')).toBe(false)
+    expect(isFallbackAgentName('Scout')).toBe(false)
   })
 })
 
