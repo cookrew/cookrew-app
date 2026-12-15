@@ -800,6 +800,10 @@ func (s *Store) chatCurrentPrompts(a FleetAgent, status string, turn TurnView, r
 
 // chatFoot is the room the chat page leaves under it for the composer and the bar.
 func chatFoot(w float64) float32 {
+	if dockMergedOn {
+		// One row: the capsule, or the box in its place (dock_merged.go).
+		return dockH + dockBottom + 10
+	}
 	if w <= p6NarrowW {
 		return 154
 	}

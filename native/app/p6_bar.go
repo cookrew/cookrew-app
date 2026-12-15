@@ -51,6 +51,10 @@ type p6State struct {
 	// stackX and itemsX are where the agents' and the artifacts' stacks were laid out, and navX
 	// the bar's pill (rowX, rowW its row), as the last frame drew them (p6NavShift).
 	stackX, itemsX, navX, rowX, rowW float32
+	// pending is the merged dock's open list ("", "artifacts", "agents"), and itemsIcon and
+	// agentsIcon its two icons as the last frame drew them (dock_merged.go).
+	pending               string
+	itemsIcon, agentsIcon rect
 	// bake is the fraction the faces being drawn are rasterized at (p8_face_bake.go).
 	bake float32
 	// tiles is each workspace tile's own state: its deck's place, its fan, its press (p6_tile_fan.go).

@@ -39,8 +39,14 @@ func (s *Store) barCardPins() bool {
 	return s.pr.pinned && b != nil && b.Kind == "agent" && !b.Away && b.Machine == ""
 }
 
-// promptShown is whether the box holds the dock's slot in place of the bar.
-func (s *Store) promptShown() bool { return s.pr.open || (s.pr.pinned && !s.barCardPins()) }
+// promptShown is whether the box holds the dock's slot in place of the bar. The merged dock
+// opens it only when asked (its face, ⏎, a Reply): an agent it speaks to shows on the face.
+func (s *Store) promptShown() bool {
+	if dockMergedOn {
+		return s.pr.open
+	}
+	return s.pr.open || (s.pr.pinned && !s.barCardPins())
+}
 
 func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
 	// The other machines' logs are read while a bar is on show (remote-hitl.ts).
@@ -55,6 +61,17 @@ func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
 	s.p1FoldedKeys(c)
 	s.p6.narrow = stageW <= p6NarrowW
 	s.m17ArtifactsStart()
+	if dockMergedOn {
+		// One slot (dock_merged.go): the box takes all of it, else the capsule does.
+		if s.promptShown() {
+			s.railPip.haveBar, s.p6.pending = false, ""
+			s.globalPrompt(c, k, float64(stageW), float64(stageH), float64(stageH)-dockH-dockBottom).
+				Transition(dockMotion(c, 6))
+			return
+		}
+		s.dockMerged(c, k, stageW, stageH)
+		return
+	}
 	// As in the Console, the prompt replaces the navigation at the foot of the stage. On the
 	// Agents chat page the bar keeps its place above the box: its HITL box is where the agents
 	// that need you wait (owner 12-10: 我们本来就有 artifacts / agents 的 HITL Box).
