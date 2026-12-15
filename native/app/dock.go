@@ -63,8 +63,9 @@ func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
 	s.m17ArtifactsStart()
 	if dockMergedOn {
 		// One slot (dock_merged.go): the box takes all of it, else the capsule does.
-		// An agent in full in the Active column has its own box there (full_active.go).
-		if s.promptShown() && s.full == "" {
+		// An agent in full in the Active column opens the box for it, and the box speaks to it (full_active.go).
+		s.fullBoxSync()
+		if s.promptShown() {
 			s.railPip.haveBar, s.p6.pending = false, ""
 			s.globalPrompt(c, k, float64(stageW), float64(stageH), float64(stageH)-dockH-dockBottom).
 				Transition(dockMotion(c, 6))

@@ -69,7 +69,7 @@ func (s *Store) promptInput(c *ui.Context, k Ink, to, name string, row whoRow, m
 			if to != "" && tk.Text() == "" && s.waitKeyed(to, "Escape") {
 				return true
 			}
-			if s.full == "" {
+			if s.full == "" || s.fullInActive() {
 				s.foldPrompt()
 				s.pr.faceFocus = true // the field goes with the box: the face keeps the keyboard's place
 				return true

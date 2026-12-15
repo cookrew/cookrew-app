@@ -77,11 +77,13 @@ func (s *Store) stageFull(c *ui.Context, k Ink, w, h float64) {
 	}
 	status := InkStatus(a.Phase)
 	g := fullGeoFor(w)
+	foot := g.foot
 	if s.fullCol {
 		g = deskFullGeo // the Active column is a desk's, however narrow
+		foot = fullColFoot
 	}
 	s.deep.phone = g.phone
-	sw, sh := w-2*g.inset, h-g.inset-g.foot
+	sw, sh := w-2*g.inset, h-g.inset-foot
 
 	// The card in front moves with the deck's offset; its neighbours come in beside it (p1_deck_preview.go).
 	s.p1DeckCards(c, k, crew, w, h, sw, sh, func() {
@@ -306,7 +308,10 @@ func (s *Store) fullWhere(c *ui.Context, k Ink, crew []FleetAgent, w, h, sheetFo
 	// The pager: a pip for each agent, the one in front a pill.
 	s.fullPager(c, k, crew, w, sheetFoot+6)
 
-	// The prompt.
+	// The prompt: in the Active column it is the dock's, at the stage's foot (full_active.go).
+	if s.fullCol {
+		return
+	}
 	s.prompt(c, k, a, w, h)
 }
 

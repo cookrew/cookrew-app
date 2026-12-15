@@ -13,7 +13,10 @@ import "github.com/egoist/mygo/ui"
 //     ⤢ gives it the whole stage;
 //   - the box and the full view are one choice: picking an agent in the box turns the full view
 //     to it, the box speaks to whoever is in full, and letting go of it closes the view;
-//   - the sheet's head carries back, full screen and close side by side.
+//   - the sheet's head carries back, full screen and close side by side;
+//   - the box stays in the dock at the stage's foot, never inside the column (owner 12-15:
+//     「输入框还是不要嵌入进去了，保持在底栏，当选中 agent 时同步联动即可」): it opens for the
+//     agent in full and speaks to it; Esc folds it to the capsule, the face that agent's.
 
 const (
 	fullKeyD   = 26
@@ -40,6 +43,23 @@ func (s *Store) chatFullColumn(c *ui.Context, k Ink, w, h float32) {
 		defer func() { s.fullCol = false }()
 		s.stageFull(c, k, float64(w), float64(h))
 	})
+}
+
+// fullColFoot is the room under the sheet in the Active column: the pager only (the box is the dock's).
+const fullColFoot = 40.0
+
+// fullBoxSync opens the dock's box for each agent that comes into full in the Active column:
+// the box and the view are one choice. Esc folds it to the capsule, its face that agent's.
+func (s *Store) fullBoxSync() {
+	if !s.fullInActive() {
+		if s.full == "" {
+			s.pr.fullOpened = ""
+		}
+		return
+	}
+	if s.pr.fullOpened != s.full {
+		s.pr.fullOpened, s.pr.open = s.full, true
+	}
 }
 
 // closeFull leaves the full view for the Agents page, whatever the trail says.

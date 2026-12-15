@@ -13,6 +13,7 @@ func chatFullWorld(t *testing.T, w int) (*Store, *ui.Tester, func()) {
 	t.Helper()
 	s, tt, settle := mergedDockWorld(t, w)
 	s.chatForce = true
+	s.shell.chatTour = "done" // its first-run tour takes Esc
 	settle()
 	if !s.agentsChatOn() {
 		t.Fatal("the chat page is not on")
@@ -33,7 +34,13 @@ func chatTwoAgents(t *testing.T, s *Store) (FleetAgent, FleetAgent) {
 // on a desk, with back, full screen and close side by side; the home page's box makes new agents only.
 func TestFullInActiveColumn(t *testing.T) {
 	s, tt, settle := chatFullWorld(t, 1280)
-	a, _ := chatTwoAgents(t, s)
+	a, b := chatTwoAgents(t, s)
+	if a.Phase == "waiting" {
+		a = b // Esc would answer its menu
+	}
+	if a.Phase == "waiting" {
+		t.Skip("the fixture's first two agents both wait")
+	}
 	if to, _ := s.promptTo(); to != "" {
 		t.Fatalf("the home page's box speaks to %q, want a new agent", to)
 	}
@@ -55,6 +62,23 @@ func TestFullInActiveColumn(t *testing.T) {
 	}
 	if to, _ := s.promptTo(); to != a.ID {
 		t.Errorf("the box speaks to %q in %s's full view", to, a.Name)
+	}
+	// The box is the dock's, at the stage's foot, under the column (not inside it).
+	if !s.promptShown() {
+		t.Fatal("the dock's box did not open for the agent in full")
+	}
+	if b, ok := tt.Find("Send"); !ok {
+		t.Error("no box in the dock")
+	} else if b.Y+b.H < 760-dockH-dockBottom {
+		t.Errorf("the box stands at y %v, not in the dock's slot", b.Y)
+	}
+	tt.Key(0, ui.KeyEscape)
+	settle()
+	if s.promptShown() || s.full != a.ID {
+		t.Errorf("Esc: box shown = %v, full = %q (want folded, still in full)", s.promptShown(), s.full)
+	}
+	if _, ok := tt.Find("Reply to " + a.Name); !ok {
+		t.Error("the folded capsule's face is not the agent in full")
 	}
 	// The bench stays beside it: the page is still the chat page.
 	if !s.chatPageOn() {
