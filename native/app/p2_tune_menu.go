@@ -41,6 +41,13 @@ func (s *Store) p2TuneMenu(c *ui.Context, k Ink, harness string, x, bottom, maxH
 		}
 		p.tunes[harness], p.focus = next, true
 	}
+	// A MODEL pick closes the menu (owner 2026-12-15: 点击模型选中后，popout 的选项卡应该退出，
+	// chip 切到新模型); the tray's chip reads the pick and shows the new model at once. The
+	// effort rows stay open after their own pick, as the renderer's do.
+	pickModel := func(value string) {
+		set("model", value)
+		p.tuneOpen = false
+	}
 	// The list the menu shows: the renderer's ModelList folds or searches it (model_pick.go).
 	var all []ModelRow
 	if merged {
@@ -79,7 +86,7 @@ func (s *Store) p2TuneMenu(c *ui.Context, k Ink, harness string, x, bottom, maxH
 			Font(Mono).FontSize(11).TextColor(k.Ink).PlaceholderColor(k.Muted).CaretColor(k.Ink).
 			FillWidth().Padding(4, 6).Margin(0, 0, 4, 0).Radius(k.R(3)).Border(1, k.Hair2).Label("Search models")
 		if in.Submitted() && query != "" && len(rows) > 0 {
-			set("model", rows[0].Value)
+			pickModel(rows[0].Value)
 		}
 		if query != "" && c.Shortcut(0, ui.KeyEscape) {
 			// Esc clears the words first; the prompt's own Esc closes the menu on the next one.
@@ -112,7 +119,7 @@ func (s *Store) p2TuneMenu(c *ui.Context, k Ink, harness string, x, bottom, maxH
 				if g.DefaultModel != "" {
 					def = "default · " + shortRoute(g.DefaultModel)
 				}
-				item("model", def, tune.Model == "", func() { set("model", "") })
+				item("model", def, tune.Model == "", func() { pickModel("") })
 				if searchable {
 					search()
 				}
@@ -121,7 +128,7 @@ func (s *Store) p2TuneMenu(c *ui.Context, k Ink, harness string, x, bottom, maxH
 						family(modelSectionLabel[r.Section], true)
 					}
 					r := r
-					item("model", r.Label, tune.Model == r.Value, func() { set("model", r.Value) })
+					item("model", r.Label, tune.Model == r.Value, func() { pickModel(r.Value) })
 				}
 				if query != "" && len(rows) == 0 {
 					ui.Text(c, "no model matches “"+query+"”").Font(Mono).FontSize(11).TextColor(k.Ink).Opacity(0.6).Padding(6, 10)
@@ -135,10 +142,10 @@ func (s *Store) p2TuneMenu(c *ui.Context, k Ink, harness string, x, bottom, maxH
 				first = false
 			} else if len(offer.Model) > 0 {
 				family("MODEL", true)
-				item("model", "default", tune.Model == "", func() { set("model", "") })
+				item("model", "default", tune.Model == "", func() { pickModel("") })
 				for _, m := range offer.Model {
 					m := m
-					item("model", m, tune.Model == m, func() { set("model", m) })
+					item("model", m, tune.Model == m, func() { pickModel(m) })
 				}
 				first = false
 			}
