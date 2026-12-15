@@ -111,6 +111,14 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 	}
 	sw, sh := w-2*insetX, h-insetY-foot
 	const pinSpace = pinSize + 4
+	// On a desk with the merged dock the head carries the card's keys, back and close, in the
+	// pill the agent's sheet has (full_card.go): × closes the view, removing it is the ⋯ menu's.
+	// The pin and the rest stand left of the pill, as they stood left of the ×.
+	keys := dockMergedOn && !phone
+	right := g.del[0]
+	if keys {
+		right = cardKeysW(2) + fullKeysIn
+	}
 	// A page's head is its browser's too (item_browser_head.go): Full screen takes a round
 	// place beside the pin, and the address's + (and the tabs' pill) come out of the name's room.
 	browser := t.Kind == "browser"
@@ -119,22 +127,20 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 	if browser {
 		fullSpace, addrExtra = pinSpace, itemAddrExtra(page)
 	}
-	pinX, ownerX := sw-g.del[0]-pinSpace, sw-g.owner[0]-pinSpace-fullSpace
-	textW := sw - g.who[0] - 120 - fullSpace
+	pinX, ownerX := sw-right-pinSpace, sw-g.owner[0]-(right-g.del[0])-pinSpace-fullSpace
+	textW := sw - g.who[0] - 120 - (right - g.del[0]) - fullSpace
 	faces, more := itemHeadFaces(len(t.owners), ownerX-g.who[0]-4-addrExtra)
 	if slots := faces + min(more, 1); slots > 0 {
 		textW = min(textW, ownerX-float64(slots-1)*itemFaceStep-g.who[0]-4)
 	}
 	f := func(v float64) float32 { return float32(v) }
 
-	poi := s.pageSkin() == "poi"
-	sheet := ui.Box(c).Size(f(sw), f(sh))
-	head, faceFont, titleInk, closeRadius := k, k.face(), k.Ink, float32(11)
+	// The sheet: the card both full views stand on (full_card.go).
+	sheet, look := s.fullCard(c, k, sw, sh)
+	poi := look.poi
+	head, faceFont, titleInk, closeRadius := k, look.faceFont, look.titleInk, float32(11)
 	if poi {
-		sheet = poiFrame(sheet, k)
-		head, faceFont, titleInk, closeRadius = k, k.Face, k.Ink, 0
-	} else {
-		sheet = k.Panel(sheet.Background(k.Card).Radius(k.R(16)).Border(1, k.Hair2).Shadow(0, 14, 40, 0, k.shadow(k.Shadow)), "card")
+		closeRadius = 0
 	}
 	At(sheet.Clip().Children(func() {
 		if poi {
@@ -154,9 +160,9 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 		}
 		for i, o := range t.owners[:faces] {
 			a := byID[o]
-			At(ui.Box(c).Size(26, 26).Radius(k.R(13)).Children(func() {
+			At(tapButton(ui.Box(c).Size(26, 26).Radius(k.R(13)).Children(func() {
 				s.inkFace(c, FaceOf(a.ID, a.Harness, InkStatus(a.Phase), a.Orch, "mini"), 26, InkStatus(a.Phase))
-			}).Label("Used by "+a.Name).OnClick(func() { s.openFull(a.ID) }), ownerX-float64(i)*itemFaceStep, g.owner[1])
+			}).Label("Used by "+a.Name), k.Ink, k.R(13), false, func() { s.openFull(a.ID) }), ownerX-float64(i)*itemFaceStep, g.owner[1])
 		}
 		if more > 0 {
 			// The rest as a count, where the next face would stand.
@@ -181,9 +187,18 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 		}
 		// No "open in a real browser" here: BrowserLayer.tsx hands that to the mobile frame's
 		// actions and the canvas card's corner (BrowserNode), never this sheet's head.
-		At(ui.Box(c).Size(22, 22).Radius(k.R(closeRadius)).Background(head.Card).Border(1, head.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			ui.Text(c, "×").Font(Mono).FontSize(14).TextColor(head.Muted)
-		}), sw-g.del[0], g.del[1]).Key("item-del").Label("Remove " + t.Title).OnClick(func() { s.closing, s.closeErr = t.ID, "" })
+		if keys {
+			fullCardKeys(c, head, []cardKey{
+				backKey("item-back", s.fullBackWord(), func() { s.openItem("") }),
+				closeKey("item-close", t.Title, s.closeItem),
+			}, sw, g.del[1]+11) // centred where the × stood
+		} else {
+			// A phone's head keeps the ×, as the agent's sheet's (full.go · fullDelKey).
+			del := ui.Box(c).Size(22, 22).Radius(k.R(closeRadius)).Background(head.Card).Border(1, head.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+				ui.Text(c, "×").Font(Mono).FontSize(14).TextColor(head.Muted)
+			}).Key("item-del").Label("Remove " + t.Title)
+			At(tapButton(del, head.Ink, k.R(closeRadius), false, func() { s.closing, s.closeErr = t.ID, "" }), sw-g.del[0], g.del[1])
+		}
 		if !poi {
 			ui.Box(c).Absolute().Left(0).Top(f(g.rule)).Size(f(sw), 1).Background(k.Hair2).ZIndex(1) // the head's own bottom edge (.zv-fv-head), over the body's first row
 		}
@@ -212,6 +227,10 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 		return
 	}
 
+	if keys {
+		s.itemPager(c, k, ids, things, w, insetY+sh+6) // the way back is the head's keys
+		return
+	}
 	backWord := s.fullBackWord()
 	At(ui.Row(c).Height(36).Padding(4, 14, 4, 4).Gap(8).AlignItems(ui.Center).Radius(k.R(999)).Background(k.Card).Opacity(0.9).
 		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 8, 24, 0, k.shadow(k.ShadowSm)).Children(func() {
@@ -255,11 +274,10 @@ func (s *Store) itemPagerAt(c *ui.Context, k Ink, ids []string, things map[strin
 			at = i
 		}
 	}
-	step := func(d int) { s.openItem(ids[(at+d+len(ids))%len(ids)]) }
+	// The card's arrows (full_card.go): they stop at the deck's ends, as the agents' do.
 	arrow := func(glyph, label string, d int) {
-		ui.Box(c).Size(24, 22).Radius(k.R(7)).Background(k.Card).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			ui.Text(c, glyph).Font(Mono).FontSize(13).TextColor(k.Ink)
-		}).Label(label).OnClick(func() { step(d) })
+		off := at+d < 0 || at+d > len(ids)-1
+		deckArrow(c, k, "item-pager-"+label, glyph, label, off, func() { s.openItem(ids[at+d]) })
 	}
 	dotsW := 8.0 + 20*float64(len(ids)) + 10
 	span := dotsW + 2*24 + 12
@@ -277,7 +295,7 @@ func (s *Store) itemPagerAt(c *ui.Context, k Ink, ids []string, things map[strin
 				if on {
 					pw = 30
 				}
-				ui.Box(c).Size(pw, 24).Draw(func(p *ui.Painter, r ui.Rect) {
+				pipPress(ui.Box(c).Size(pw, 24), k).Draw(func(p *ui.Painter, r ui.Rect) {
 					d := ui.Rect{X: r.X + (r.W-8)/2, Y: r.Y + 8, W: 8, H: 8}
 					switch {
 					case on:

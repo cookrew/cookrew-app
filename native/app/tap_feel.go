@@ -25,6 +25,9 @@ const (
 // tapGive is the give's motion: quick in, quick back, no overshoot.
 var tapGive = ui.Animation{Duration: 90 * time.Millisecond} // EaseOut
 
+// tapFeel owns b's DrawOver: an element that paints over itself another way (focusMarks)
+// keeps its own look and takes no veil.
+//
 // tapFeel gives b, an element that takes a click, the press language: veil
 // is the color of what it shows (its text, or its glyph), so a filled
 // button lightens or darkens as its own ink does, on every skin, light or

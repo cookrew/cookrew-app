@@ -45,10 +45,11 @@ func itemAddress(t thing, card Card) string {
 
 // itemRound is a round head button: the pin's plate, its glyph in the soft ink.
 func itemRound(c *ui.Context, k Ink, glyph, key, label string, click func()) ui.Element {
-	return ui.Box(c.Key(key)).Size(itemRoundBtn, itemRoundBtn).Radius(k.R(itemRoundBtn/2)).Background(k.GlassCard()).Border(1, k.Hair2).
-		AlignItems(ui.Center).Justify(ui.Center).Label(label).Tooltip(label).OnClick(click).Children(func() {
+	b := ui.Box(c.Key(key)).Size(itemRoundBtn, itemRoundBtn).Radius(k.R(itemRoundBtn/2)).Background(k.GlassCard()).Border(1, k.Hair2).
+		AlignItems(ui.Center).Justify(ui.Center).Label(label).Tooltip(label).Children(func() {
 		k.CrGlyph(c, glyph, k.InkSoft, 12)
 	})
+	return tapButton(b, k.Ink, k.R(itemRoundBtn/2), false, click)
 }
 
 // itemBrowserWho is the head's name column for a page: its name over its address (a press edits it),
