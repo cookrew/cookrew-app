@@ -59,7 +59,7 @@ func (s *Store) stopAgents(c *ui.Context, k Ink, w, h float64) {
 	// words are drawn at their size on screen (p6_crew_phone.go).
 	narrow := p6Narrow(w)
 	// The live agents stand as slips over a crew drawn at its own size (crew_slips.go).
-	if s.agentsChatOn() {
+	if s.chatPageOn() {
 		s.stopAgentsChat(c, k, ws, w, h, narrow)
 		return
 	}

@@ -77,6 +77,9 @@ func (s *Store) stageFull(c *ui.Context, k Ink, w, h float64) {
 	}
 	status := InkStatus(a.Phase)
 	g := fullGeoFor(w)
+	if s.fullCol {
+		g = deskFullGeo // the Active column is a desk's, however narrow
+	}
 	s.deep.phone = g.phone
 	sw, sh := w-2*g.inset, h-g.inset-g.foot
 
@@ -156,9 +159,12 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 				s.stateWord(c, head, a, status)
 			}), 73, 49)
 		}
-		At(ui.Box(c).Size(22, 22).Radius(k.R(min(11, bodyRadius))).Background(head.Card).Border(1, head.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			ui.Text(c, "×").Font(k.mono()).FontSize(14).TextColor(head.Muted)
-		}), sw-float64(g.delRight), float64(g.delY)).Key("full-del").Label("Remove " + a.Name).OnClick(func() { s.closing, s.closeErr = a.ID, "" })
+		if s.fullKeysShown() {
+			// Back, full screen and close in one pill; retiring the agent is the ⋯ menu's (⌘W).
+			s.fullHeadKeys(c, head, a, sw, g)
+		} else {
+			s.fullDelKey(c, head, a, sw, g, bodyRadius)
+		}
 
 		// full-views.css · .zv-fv-head's border-bottom: a hairline at the head's foot (y 65 of the sheet, 50 on a phone).
 		if !poi {
@@ -275,6 +281,13 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 	}), g.inset, g.inset).Key("full-sheet")
 }
 
+// fullDelKey is the head's × that retires the agent (a phone's head, and the renderer's).
+func (s *Store) fullDelKey(c *ui.Context, k Ink, a *FleetAgent, sw float64, g fullGeo, bodyRadius float32) {
+	At(ui.Box(c).Size(22, 22).Radius(k.R(min(11, bodyRadius))).Background(k.Card).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		ui.Text(c, "×").Font(k.mono()).FontSize(14).TextColor(k.Muted)
+	}), sw-float64(g.delRight), float64(g.delY)).Key("full-del").Label("Remove " + a.Name).OnClick(func() { s.closing, s.closeErr = a.ID, "" })
+}
+
 // fullWhere is the place it was opened from, the pager, and the prompt; sheetFoot
 // is the sheet's foot in the stage.
 func (s *Store) fullWhere(c *ui.Context, k Ink, crew []FleetAgent, w, h, sheetFoot float64) {
@@ -283,7 +296,8 @@ func (s *Store) fullWhere(c *ui.Context, k Ink, crew []FleetAgent, w, h, sheetFo
 	// Where it was opened from, at the top (zoom.css · .zv-controls at the full stop). At a
 	// phone's width the header's round ‹ is the way back (p6PhoneFullRoute); the pill would
 	// cover the head's CHAT toggle (Test Line, 0.7.16), so it is not drawn.
-	if w <= p6NarrowW {
+	// With the merged dock the head's keys carry the way back (full_active.go).
+	if w <= p6NarrowW || dockMergedOn {
 		steadyGap(c)
 	} else {
 		s.fullWherePill(c, k, w)
@@ -323,6 +337,9 @@ func (s *Store) fullTools(c *ui.Context, k Ink, a *FleetAgent, sw float64) float
 	}
 	g := s.geo()
 	x := float32(sw) - 233 - roomWidth
+	if s.fullKeysShown() {
+		x -= fullKeysW + fullKeysIn - g.delRight // the keys' pill is wider than the × it replaces
+	}
 	if g.toolsRight > 0 {
 		x = float32(sw) - g.toolsRight - s.headToolsWidth(a, g, roomWidth)
 	}

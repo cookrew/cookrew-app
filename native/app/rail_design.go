@@ -123,7 +123,7 @@ func (s *Store) railDesignHead(c *ui.Context, k Ink, w float32) ui.Element {
 		Background(withAlpha(k.Card, 0.94)).BorderWidth(0, 0, 1, 0).BorderColor(k.Hair2).Children(func() {
 		ui.Text(c, k.caps("PINNED ARTIFACTS")).Font(k.mono()).FontSize(8).FontWeight(700).LetterSpacing(k.track(.8)).TextColor(k.Muted).NoWrap().Grow(1).Basis(0)
 		// With the coboard as the default, the other pins wait behind +N (and come back on − ).
-		if s.agentsChatOn() && s.roomCoboard() != nil {
+		if s.chatPageOn() && s.roomCoboard() != nil {
 			if n := s.otherPins(); n > 0 {
 				word, label := fmt.Sprintf("+%d", n), fmt.Sprintf("Show %d other pinned", n)
 				if s.rail.allPins {

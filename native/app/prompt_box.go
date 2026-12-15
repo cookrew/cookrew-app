@@ -83,7 +83,7 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) ui.Element {
 	// A phone (global-prompt.css · max-width 700): the pill keeps one row, chip · words · 🎤 ·
 	// Send; model · effort, the item and the tools float as a row of chips of their own, 8 over
 	// the pill, while the box has the focus, listens or the tools are open (THE TRAY FLOATS).
-	narrow := w <= 700
+	narrow := w <= 700 && !s.fullCol // the Active column is a desk's, however narrow
 	p.narrow = narrow
 	if narrow {
 		// The phone's dock holds the pill 8 over the screen's foot (.cr-dock: padding-bottom 8).

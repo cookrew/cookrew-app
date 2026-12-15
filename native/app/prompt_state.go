@@ -187,6 +187,10 @@ func (s *Store) promptViewed(rows []whoRow) string {
 // prompt-target.ts · boxTargetId with releaseAfter; a deliberate move ends a pick and a release.
 func (s *Store) promptTo() (string, []whoRow) {
 	p, rows, at := &s.pr, s.promptRows(), s.promptViewKey()
+	// The Agents page's box only makes new agents: a reply is written in the agent's full view (full_active.go).
+	if s.linkedFull() && s.agentsChatOn() {
+		return "", rows
+	}
 	known := func(id string) bool { return slices.ContainsFunc(rows, func(r whoRow) bool { return r.ID == id }) }
 	viewed := s.promptViewed(rows)
 	if p.released != "" && (p.releasedAt != at || (viewed != "" && viewed != p.releasedViewed && viewed != p.released)) {
@@ -211,12 +215,25 @@ func (s *Store) promptDraft(to string) *string {
 
 // letGo lets go of an agent until the view moves; the box stays open for a new agent's words.
 func (s *Store) letGo(id string) {
+	if s.linkedFull() && s.full == id {
+		// The box and the full view are one choice: letting go of the agent closes its view.
+		s.closeFull()
+		s.pr.who, s.pr.open, s.pr.focus, s.pr.pinned = false, true, true, false
+		return
+	}
 	s.pr.released, s.pr.releasedViewed, s.pr.releasedAt = id, s.promptViewed(s.promptRows()), s.promptViewKey()
 	s.pr.who, s.pr.open, s.pr.pinned = false, true, false
 	s.closeBarCardBut("")
 }
 
 func (s *Store) pickAgent(id string) {
+	if s.linkedFull() && id != "" {
+		// Picking who the box speaks to turns the full view to them (full_active.go).
+		s.openFull(id)
+		s.pr.who, s.pr.open, s.pr.focus = false, true, true
+		s.closeBarCardBut(id)
+		return
+	}
 	s.pr.released, s.pr.standIn, s.pr.standAt, s.pr.who = "", id, s.promptViewKey(), false
 	s.closeBarCardBut(id)
 }

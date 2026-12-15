@@ -1,0 +1,148 @@
+package app
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// chatFullWorld is the fixture's Agents chat page with the merged dock on.
+func chatFullWorld(t *testing.T, w int) (*Store, *ui.Tester, func()) {
+	t.Helper()
+	s, tt, settle := mergedDockWorld(t, w)
+	s.chatForce = true
+	settle()
+	if !s.agentsChatOn() {
+		t.Fatal("the chat page is not on")
+	}
+	return s, tt, settle
+}
+
+func chatTwoAgents(t *testing.T, s *Store) (FleetAgent, FleetAgent) {
+	t.Helper()
+	ws := s.openWorkspace()
+	if ws == nil || len(ws.Agents) < 2 {
+		t.Skip("the fixture needs two agents")
+	}
+	return ws.Agents[0], ws.Agents[1]
+}
+
+// Owner 12-15 (L194): Reply goes into the agent's full view, which stands in the Active column
+// on a desk, with back, full screen and close side by side; the home page's box makes new agents only.
+func TestFullInActiveColumn(t *testing.T) {
+	s, tt, settle := chatFullWorld(t, 1280)
+	a, _ := chatTwoAgents(t, s)
+	if to, _ := s.promptTo(); to != "" {
+		t.Fatalf("the home page's box speaks to %q, want a new agent", to)
+	}
+	s.chatPick(a, true) // Reply
+	settle()
+	if s.full != a.ID || !s.fullInActive() {
+		t.Fatalf("full = %q inActive = %v after Reply on %s", s.full, s.fullInActive(), a.Name)
+	}
+	if _, ok := tt.Find(a.Name + "'s terminal"); !ok && s.lookOf(&a) == LookLive {
+		t.Error("the full view's terminal is not drawn")
+	}
+	for _, label := range []string{"Back to agents", "Full screen", "Close " + a.Name} {
+		if _, ok := tt.Find(label); !ok {
+			t.Errorf("the head has no %q key", label)
+		}
+	}
+	if _, ok := tt.Find("Remove " + a.Name); ok {
+		t.Error("the head still carries the retire ×")
+	}
+	if to, _ := s.promptTo(); to != a.ID {
+		t.Errorf("the box speaks to %q in %s's full view", to, a.Name)
+	}
+	// The bench stays beside it: the page is still the chat page.
+	if !s.chatPageOn() {
+		t.Error("the chat page went away under the full view")
+	}
+
+	if err := tt.Click("Full screen"); err != nil {
+		t.Fatal(err)
+	}
+	settle()
+	if !s.fullMax || s.fullInActive() {
+		t.Fatal("full screen did not take the whole stage")
+	}
+	if err := tt.Click("Back into the Active column"); err != nil {
+		t.Fatal(err)
+	}
+	settle()
+	if !s.fullInActive() {
+		t.Fatal("the view did not come back into the Active column")
+	}
+	if err := tt.Click("Close " + a.Name); err != nil {
+		t.Fatal(err)
+	}
+	settle()
+	if s.full != "" || !s.agentsChatOn() {
+		t.Fatalf("close left full = %q", s.full)
+	}
+}
+
+// 「输入框选中的 agent 和 agent fullview 视图的切换是联动的」: a pick in the box turns the full view,
+// and letting go of the agent closes it for a new agent's box on the home page.
+func TestFullFollowsTheBox(t *testing.T) {
+	s, _, settle := chatFullWorld(t, 1280)
+	a, b := chatTwoAgents(t, s)
+	s.openFull(a.ID)
+	settle()
+	s.pickAgent(b.ID)
+	settle()
+	if s.full != b.ID {
+		t.Fatalf("a pick of %s left the full view on %q", b.Name, s.full)
+	}
+	if to, _ := s.promptTo(); to != b.ID {
+		t.Fatalf("the box speaks to %q after the pick", to)
+	}
+	s.openFull("") // back: a turn between agents is a page of the deck, so back is the Agents page
+	settle()
+	if s.full != "" {
+		t.Fatalf("back went to %q, want the Agents page", s.full)
+	}
+	s.openFull(a.ID)
+	settle()
+	s.letGo(a.ID)
+	settle()
+	if s.full != "" || !s.promptShown() {
+		t.Fatalf("letting go: full = %q, box shown = %v", s.full, s.promptShown())
+	}
+	if to, _ := s.promptTo(); to != "" {
+		t.Errorf("the home page's box speaks to %q", to)
+	}
+}
+
+// A phone keeps its whole-screen full view; Reply still goes there.
+func TestFullOnAPhoneTakesTheScreen(t *testing.T) {
+	s, _, settle := chatFullWorld(t, 390)
+	a, _ := chatTwoAgents(t, s)
+	s.chatPick(a, true)
+	settle()
+	if s.full != a.ID || s.fullInActive() {
+		t.Fatalf("phone: full = %q inActive = %v", s.full, s.fullInActive())
+	}
+}
+
+// TestFullInActiveFrames writes the Active column's full view for a person to look at:
+// COOKREW_DOCK_FRAMES=<dir> go test ./app -run FullInActiveFrames.
+func TestFullInActiveFrames(t *testing.T) {
+	dir := os.Getenv("COOKREW_DOCK_FRAMES")
+	if dir == "" {
+		t.Skip("set COOKREW_DOCK_FRAMES to a folder to write the frames")
+	}
+	for _, skin := range []string{"ink", "bloom"} {
+		s, tt, settle := chatFullWorld(t, 1280)
+		s.Skin = skin
+		a, _ := chatTwoAgents(t, s)
+		s.chatPick(a, true)
+		settle()
+		writePNG(t, filepath.Join(dir, "full-"+skin+"-0-active.png"), tt.Image())
+		s.fullMax = true
+		settle()
+		writePNG(t, filepath.Join(dir, "full-"+skin+"-1-max.png"), tt.Image())
+	}
+}

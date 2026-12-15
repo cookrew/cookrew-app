@@ -197,6 +197,12 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 	ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Children(func() {
 		reduced := c.Preferences().ReduceMotion
 		moving := s.m15Move(w, h, reduced)
+		// On a desk the Agents page stands round an agent in full (full_active.go).
+		s.stageW = w
+		if s.full == "" {
+			s.fullMax = false
+		}
+		inActive := s.fullInActive()
 		// The rail this frame draws (todo_rail.go): the dock and the tools make room for it.
 		s.railShown, s.roleRailShown = 0, 0
 		s.m17.barKeeps = s.m17.barKeeps[:0]
@@ -214,7 +220,7 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 				return
 			}
 			s.stopArtifacts(c, k, w, h)
-		case s.full != "":
+		case s.full != "" && !inActive:
 			s.stageFull(c, k, w, h)
 			if s.full != "" {
 				return
@@ -263,7 +269,7 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 			default:
 				steadyGap(c)
 			}
-			if s.agentsChatOn() {
+			if s.chatPageOn() {
 				// Over the chat page it ends where the page does, above the composer (owner 12-10:
 				// the pinned artifacts were gone from the preview); the feed leaves it its width.
 				s.railDesignOverlay(c, k, w, h-float64(chatFoot(w)))
@@ -359,7 +365,7 @@ func (s *Store) viewTools(c *ui.Context, k Ink) {
 		}
 	}
 	// The slips' Agents page has no crew to lay out in rows (owner 12-10: these tools come off).
-	if (desk || s.stop == StopAgents || s.stop == StopWorkspaces) && !(s.stop == StopAgents && s.slipsOn()) {
+	if (desk || s.stop == StopAgents || s.stop == StopWorkspaces) && !(s.stop == StopAgents && s.slipsOn()) && !s.fullInActive() {
 		s.viewToolsBar(c, k, seg)
 	} else {
 		steadyGap(c)
