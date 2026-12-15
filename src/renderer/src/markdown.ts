@@ -13,6 +13,7 @@ export type InlineNode =
   | { type: 'strong'; children: InlineNode[] }
   | { type: 'em'; children: InlineNode[] }
   | { type: 'code'; value: string }
+  | { type: 'link'; href: string; children: InlineNode[] }
 
 export type BlockNode =
   | { type: 'paragraph'; children: InlineNode[] }
@@ -29,6 +30,8 @@ const LIST_RE = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/
 const FENCE_OPEN_RE = /^```(.*)$/
 const FENCE_CLOSE_RE = /^```\s*$/
 const TABLE_RULE_RE = /^:?-+:?$/
+/** What a link may open: a web page, as external-url.ts allows. */
+const LINK_HREF_RE = /^https?:\/\/[^\s()<>]+$/i
 
 /**
  * One table row's cells, as written: outer pipes optional, a pipe inside inline
@@ -113,10 +116,27 @@ function findEmphasisClose(src: string, from: number, delim: string): number {
 }
 
 /**
+ * A link `[label](https://…)` starting at `at`, or null when those brackets are
+ * not a link (an [x] that is not followed by (url), a destination that is empty,
+ * not a web page, holds spaces or brackets). The label is still raw: the caller
+ * parses it, so bold or code inside a link works.
+ */
+function linkAt(src: string, at: number): { label: string; href: string; end: number } | null {
+  const close = src.indexOf(']', at + 1)
+  if (close < 0 || src[close + 1] !== '(') return null
+  const end = src.indexOf(')', close + 2)
+  if (end < 0) return null
+  const label = src.slice(at + 1, close)
+  const href = src.slice(close + 2, end)
+  if (label.trim() === '' || !LINK_HREF_RE.test(href)) return null
+  return { label, href, end: end + 1 }
+}
+
+/**
  * Parse inline markdown into nodes. Precedence: inline code (backticks protect
- * their content from further parsing), then strong (`**`/`__`), then emphasis
- * (`*`/`_`). An unmatched or intra-word delimiter is literal text. Pure —
- * unit-tested.
+ * their content from further parsing), links (`[label](url)`), strong
+ * (`**`/`__`), then emphasis (`*`/`_`). An unmatched or intra-word delimiter is
+ * literal text. Pure — unit-tested.
  */
 export function parseInline(src: string): InlineNode[] {
   const out: InlineNode[] = []
@@ -137,6 +157,16 @@ export function parseInline(src: string): InlineNode[] {
         flush()
         out.push({ type: 'code', value: src.slice(i + 1, j) })
         i = j + 1
+        continue
+      }
+    }
+    // link [label](https://…)
+    if (c === '[') {
+      const link = linkAt(src, i)
+      if (link) {
+        flush()
+        out.push({ type: 'link', href: link.href, children: parseInline(link.label) })
+        i = link.end
         continue
       }
     }

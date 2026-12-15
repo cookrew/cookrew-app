@@ -134,6 +134,11 @@ func TestP6Parity(t *testing.T) {
 	// 13, the browser's head 44 with 30 buttons, the pager without arrows; the app's header above
 	// and the prompt under it are their own components'.
 	t.Run("phone-frame-sheet", func(t *testing.T) {
+		// 12-10 (owner): the native sheet's head is the page's head — one row, the open tab's
+		// address under the name, a round + after it and Full screen by the pin, no Minimize.
+		// The renderer's item sheet still draws its title over a second address row, so the
+		// head differs by design: back on once ItemView/BrowserLayer draw that one row.
+		t.Skip("the native sheet's one-row browser head is ahead of the renderer (owner 12-10)")
 		s, settle := p6Store(t, StopArtifacts)
 		s.noCast = true
 		s.closeCast()

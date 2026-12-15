@@ -346,7 +346,7 @@ func p7PathPill(c *ui.Context, k Ink, v p7PathView) ui.Element {
 	return ui.Row(c).Height(20).Padding(0, 6).Gap(5).Background(k.Card).Border(2, k.Rule).AlignItems(ui.Center).Shrink(0).
 		Label("Connection: " + v.word).Children(func() {
 		p7PathDot(c, k, v)
-		ui.Text(c, v.word).Font(Mono).FontSize(9.5).LetterSpacing(.76).TextColor(word).NoWrap()
+		ui.Text(c, v.word).Font(k.mono()).FontSize(9.5).LetterSpacing(k.track(.76)).TextColor(word).NoWrap()
 	})
 }
 

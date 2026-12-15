@@ -54,7 +54,7 @@ func (s *Store) detailView(c *ui.Context, k Ink, w, h float32) {
 				workspaceSheetButton(c, k, "Close", false, p.busy, s.closeDetails)
 			})
 			if p.err != "" {
-				ui.Text(c, p.err).Font(Mono).FontSize(12).TextColor(k.Wait)
+				ui.Text(c, p.err).Font(k.mono()).FontSize(12).TextColor(k.Wait)
 			}
 			if p.body != nil {
 				p.body(c, k)
@@ -156,6 +156,6 @@ func (s *Store) openCheckpoint(match *source.BoardTurn) {
 }
 
 func detailText(c *ui.Context, k Ink, title, text string) {
-	ui.Text(c, title).Font(Mono).FontSize(11).TextColor(k.Muted)
+	ui.Text(c, title).Font(k.mono()).FontSize(11).TextColor(k.Muted)
 	ui.Text(c, text).Font(k.face()).FontSize(14).TextColor(k.Ink).FillWidth()
 }

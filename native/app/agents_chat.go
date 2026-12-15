@@ -459,6 +459,12 @@ func (s *Store) chatLater(d time.Duration, fn func()) {
 }
 
 func (s *Store) chatPick(a FleetAgent, focus bool) {
+	if s.linkedFull() {
+		// Replying is done in the agent's full view (full_active.go).
+		s.openFull(a.ID)
+		s.pr.focus = focus
+		return
+	}
 	s.pickAgent(a.ID)
 	if focus {
 		s.openPrompt()
@@ -511,6 +517,11 @@ func (s *Store) stopAgentsChat(c *ui.Context, k Ink, ws *FleetWorkspace, w, h fl
 			benchW := s.chatSideWidth(width)
 			s.chatSide(c, k, ws, lanes, benchW, max(1, f32(h)-foot))
 			pinned := f32(s.railDesignReserve(w))
+			if s.full != "" {
+				// An agent in full stands in the Active column (full_active.go).
+				s.chatFullColumn(c, k, max(240, width-benchW-pinned), max(1, f32(h)-foot))
+				return
+			}
 			s.chatFeed(c, k, ws, lanes, arts, max(240, width-benchW-pinned), false)
 		})
 	})
@@ -670,7 +681,7 @@ func (s *Store) chatFace(c *ui.Context, k Ink, a FleetAgent, status string, d fl
 }
 
 func chatCaption(c *ui.Context, k Ink, text string, color ui.Color) ui.Element {
-	return ui.Text(c, text).Font(Mono).FontSize(10).LetterSpacing(0.8).TextColor(color).SingleLine()
+	return ui.Text(c, text).Font(k.mono()).FontSize(10).LetterSpacing(k.track(0.8)).TextColor(color).SingleLine()
 }
 
 func chatButton(c *ui.Context, k Ink, text string, press func()) ui.Element {
@@ -800,6 +811,10 @@ func (s *Store) chatCurrentPrompts(a FleetAgent, status string, turn TurnView, r
 
 // chatFoot is the room the chat page leaves under it for the composer and the bar.
 func chatFoot(w float64) float32 {
+	if dockMergedOn {
+		// One row: the capsule, or the box in its place (dock_merged.go).
+		return dockH + dockBottom + 10
+	}
 	if w <= p6NarrowW {
 		return 154
 	}
@@ -874,7 +889,7 @@ func (s *Store) chatPhoneTabs(c *ui.Context, k Ink, lanes chatStations, arts sta
 			}
 			s.chatSheet = id
 		}).Children(func() {
-			ui.Text(c, Caps(label)).Font(Mono).FontSize(10).FontWeight(600).LetterSpacing(.8).TextColor(fg).NoWrap()
+			ui.Text(c, k.caps(label)).Font(k.mono()).FontSize(10).FontWeight(600).LetterSpacing(k.track(.8)).TextColor(fg).NoWrap()
 		})
 	}
 	ui.Row(c).Width(width).Padding(4, 8).Gap(4).Children(func() {

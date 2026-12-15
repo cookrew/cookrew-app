@@ -59,7 +59,7 @@ func (s *Store) promptDropCue(c *ui.Context, k Ink, w, h, radius float32, served
 		ui.Row(c).Padding(6, 12).MaxWidth(w-12).Gap(0).AlignItems(ui.Center).Background(k.Card).Border(2, k.Rule).
 			Shadow(3, 3, 0, 0, k.shadow(k.Rule)).PassThrough().Children(func() {
 			ui.Box(c).Size(14, 14).Shrink(0).Translate(0, 0.5).Children(func() { k.CrGlyph(c, "attach", k.Ink, 14) })
-			ui.Text(c, " "+words).Font(Mono).FontSize(12).LetterSpacing(1.68).TextColor(k.Ink).TextAlign(ui.Center).Shrink(1).MinWidth(0)
+			ui.Text(c, " "+words).Font(k.mono()).FontSize(12).LetterSpacing(k.track(1.68)).TextColor(k.Ink).TextAlign(ui.Center).Shrink(1).MinWidth(0)
 		})
 	})
 }
@@ -97,7 +97,7 @@ func faceDropCue(c *ui.Context, k Ink) {
 		p2DashedRing(c, 40, 2, k.Seal).Absolute().Left(0).Top(0)
 		k.CrGlyph(c, "attach", k.OnGold, 16)
 		// .pf-drop-words: 4 8 in, 6 round, the card in a hairline with the lift; 11px/1.2 mono at .14em.
-		ui.Text(c, "DROP TO ATTACH").Font(Mono).FontSize(11).LineHeight(1.2).LetterSpacing(1.54).TextColor(k.Ink).NoWrap().
+		ui.Text(c, k.caps("DROP TO ATTACH")).Font(k.mono()).FontSize(11).LineHeight(1.2).LetterSpacing(k.track(1.54)).TextColor(k.Ink).NoWrap().
 			Padding(4, 8).Radius(k.R(6)).Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 10, 28, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(0.1))).
 			Absolute().Right(-6).Bottom(40 + 8).PassThrough()
 	})

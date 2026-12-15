@@ -284,7 +284,7 @@ func (s *Store) dockMachine(c *ui.Context, k Ink, m *Machine, wide, read bool) {
 		if !read {
 			words = m.Says()
 		}
-		ui.Text(c, words).Font(Mono).FontSize(9.5).TextColor(k.Muted).SingleLine().Shrink(1).MinWidth(0)
+		ui.Text(c, words).Font(k.mono()).FontSize(9.5).TextColor(k.Muted).SingleLine().Shrink(1).MinWidth(0)
 		s.dockMachineActs(c, k, m)
 	})
 }
@@ -381,7 +381,7 @@ func dockSquare(c *ui.Context, k Ink, name string, open bool, waiting, working i
 			ui.Text(c, initials(name)).Font(k.face()).FontSize(15).FontWeight(600).TextColor(fg).NoWrap()
 		})
 		if waiting > 0 {
-			ui.Text(c, fmt.Sprint(waiting)).Font(Mono).FontSize(9).FontWeight(700).TextColor(k.OnWait).Absolute().Right(-5).Top(-5).
+			ui.Text(c, fmt.Sprint(waiting)).Font(k.mono()).FontSize(9).FontWeight(700).TextColor(k.OnWait).Absolute().Right(-5).Top(-5).
 				Size(16, 16).TextAlign(ui.Center).LineHeight(1.75).Radius(k.R(8)).Background(k.WaitFill)
 		}
 		if working > 0 {
@@ -401,7 +401,7 @@ func (s *Store) dockDetail(c *ui.Context, k Ink, m *Machine, ws *FleetWorkspace,
 		if n := ws.Counts.Notes; n > 0 {
 			words += fmt.Sprintf("  ▤%d", n)
 		}
-		ui.Text(c, words).Font(Mono).FontSize(9.5).TextColor(k.InkSoft).NoWrap()
+		ui.Text(c, words).Font(k.mono()).FontSize(9.5).TextColor(k.InkSoft).NoWrap()
 	})
 	agents := ByStatus(ws.Agents)
 	shown := min(len(agents), 5)
@@ -416,7 +416,7 @@ func (s *Store) dockDetail(c *ui.Context, k Ink, m *Machine, ws *FleetWorkspace,
 			})
 		}
 		if more := len(agents) - shown; more > 0 {
-			ui.Text(c, fmt.Sprintf("+%d", more)).Font(Mono).FontSize(9).TextColor(k.InkSoft).Margin(0, 0, 0, 8).NoWrap()
+			ui.Text(c, fmt.Sprintf("+%d", more)).Font(k.mono()).FontSize(9).TextColor(k.InkSoft).Margin(0, 0, 0, 8).NoWrap()
 		}
 	})
 	_ = waiting
@@ -429,7 +429,7 @@ func (s *Store) dockFootRow(c *ui.Context, k Ink, wide bool) {
 		btn := func(word, label string, click func()) {
 			ui.Box(c).Height(28).Padding(0, 9).Radius(k.R(8)).Background(k.Paper2).AlignItems(ui.Center).Justify(ui.Center).
 				Key("dock-" + label).Label(label).Cursor(ui.CursorPointer).OnClick(click).Children(func() {
-				ui.Text(c, word).Font(Mono).FontSize(11).TextColor(k.Ink).NoWrap()
+				ui.Text(c, word).Font(k.mono()).FontSize(11).TextColor(k.Ink).NoWrap()
 			})
 		}
 		// One way to make a room (dock_room.go): a folder here, a sandbox, or a device paired in.
@@ -506,7 +506,7 @@ func fleetDot(c *ui.Context, k Ink, m *Machine, blank bool) {
 
 // fleetTag is a small word in a hairline pill (THIS DEVICE).
 func fleetTag(c *ui.Context, k Ink, word string) {
-	ui.Text(c, Caps(word)).Font(Mono).FontSize(8.5).LetterSpacing(1).TextColor(k.InkSoft).NoWrap().Shrink(0).
+	ui.Text(c, k.caps(word)).Font(k.mono()).FontSize(8.5).LetterSpacing(k.track(1)).TextColor(k.InkSoft).NoWrap().Shrink(0).
 		Padding(2, 6, 3, 6).Radius(k.R(999)).InsetShadow(0, 0, 0, 1, k.Hair2)
 }
 
@@ -544,13 +544,13 @@ func (s *Store) dockOrders(c *ui.Context, k Ink, wide bool) {
 				if e := shownSentence(o.Error); e != "" {
 					words += " · " + e
 				}
-				ui.Text(c, words).Font(Mono).FontSize(9.5).TextColor(k.Muted).SingleLine()
+				ui.Text(c, words).Font(k.mono()).FontSize(9.5).TextColor(k.Muted).SingleLine()
 			})
 			s.dockOrderAct(c, k, p, o)
 		})
 	}
 	if line := dockSandboxLine(p); line != "" && wide {
-		ui.Text(c, line).Font(Mono).FontSize(10).LineHeight(1.4).TextColor(k.InkSoft).Wrap().MaxLines(3).Padding(6, 14)
+		ui.Text(c, line).Font(k.mono()).FontSize(10).LineHeight(1.4).TextColor(k.InkSoft).Wrap().MaxLines(3).Padding(6, 14)
 	}
 }
 
@@ -589,7 +589,7 @@ func (s *Store) dockMachineActs(c *ui.Context, k Ink, m *Machine) {
 func dockSmallButton(c *ui.Context, k Ink, label, key string, disabled bool, click func()) {
 	b := ui.Box(c).Height(22).Padding(0, 8).Radius(k.R(6)).Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).
 		AlignItems(ui.Center).Justify(ui.Center).Shrink(0).Key(key).Label(label).Children(func() {
-		ui.Text(c, label).Font(Mono).FontSize(10).TextColor(k.InkSoft).NoWrap()
+		ui.Text(c, label).Font(k.mono()).FontSize(10).TextColor(k.InkSoft).NoWrap()
 	})
 	if disabled {
 		b.Opacity(0.55).Disabled(true)

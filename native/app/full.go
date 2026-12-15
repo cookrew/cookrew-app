@@ -77,6 +77,9 @@ func (s *Store) stageFull(c *ui.Context, k Ink, w, h float64) {
 	}
 	status := InkStatus(a.Phase)
 	g := fullGeoFor(w)
+	if s.fullCol {
+		g = deskFullGeo // the Active column is a desk's, however narrow
+	}
 	s.deep.phone = g.phone
 	sw, sh := w-2*g.inset, h-g.inset-g.foot
 
@@ -156,9 +159,12 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 				s.stateWord(c, head, a, status)
 			}), 73, 49)
 		}
-		At(ui.Box(c).Size(22, 22).Radius(k.R(min(11, bodyRadius))).Background(head.Card).Border(1, head.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			ui.Text(c, "×").Font(Mono).FontSize(14).TextColor(head.Muted)
-		}), sw-float64(g.delRight), float64(g.delY)).Key("full-del").Label("Remove " + a.Name).OnClick(func() { s.closing, s.closeErr = a.ID, "" })
+		if s.fullKeysShown() {
+			// Back, full screen and close in one pill; retiring the agent is the ⋯ menu's (⌘W).
+			s.fullHeadKeys(c, head, a, sw, g)
+		} else {
+			s.fullDelKey(c, head, a, sw, g, bodyRadius)
+		}
 
 		// full-views.css · .zv-fv-head's border-bottom: a hairline at the head's foot (y 65 of the sheet, 50 on a phone).
 		if !poi {
@@ -240,7 +246,7 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 			}
 			t := s.termOf(a, k)
 			if t.Err != nil {
-				ui.Text(c, "The terminal cannot start here: "+t.Err.Error()).Font(Mono).FontSize(12).TextColor(k.Muted).Wrap().Padding(16)
+				ui.Text(c, "The terminal cannot start here: "+t.Err.Error()).Font(k.mono()).FontSize(12).TextColor(k.Muted).Wrap().Padding(16)
 				return
 			}
 			gh := bh
@@ -275,6 +281,13 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 	}), g.inset, g.inset).Key("full-sheet")
 }
 
+// fullDelKey is the head's × that retires the agent (a phone's head, and the renderer's).
+func (s *Store) fullDelKey(c *ui.Context, k Ink, a *FleetAgent, sw float64, g fullGeo, bodyRadius float32) {
+	At(ui.Box(c).Size(22, 22).Radius(k.R(min(11, bodyRadius))).Background(k.Card).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		ui.Text(c, "×").Font(k.mono()).FontSize(14).TextColor(k.Muted)
+	}), sw-float64(g.delRight), float64(g.delY)).Key("full-del").Label("Remove " + a.Name).OnClick(func() { s.closing, s.closeErr = a.ID, "" })
+}
+
 // fullWhere is the place it was opened from, the pager, and the prompt; sheetFoot
 // is the sheet's foot in the stage.
 func (s *Store) fullWhere(c *ui.Context, k Ink, crew []FleetAgent, w, h, sheetFoot float64) {
@@ -283,7 +296,8 @@ func (s *Store) fullWhere(c *ui.Context, k Ink, crew []FleetAgent, w, h, sheetFo
 	// Where it was opened from, at the top (zoom.css · .zv-controls at the full stop). At a
 	// phone's width the header's round ‹ is the way back (p6PhoneFullRoute); the pill would
 	// cover the head's CHAT toggle (Test Line, 0.7.16), so it is not drawn.
-	if w <= p6NarrowW {
+	// With the merged dock the head's keys carry the way back (full_active.go).
+	if w <= p6NarrowW || dockMergedOn {
 		steadyGap(c)
 	} else {
 		s.fullWherePill(c, k, w)
@@ -319,10 +333,13 @@ func (s *Store) fullTools(c *ui.Context, k Ink, a *FleetAgent, sw float64) float
 		if room.Room.Role == "owner" && s.p4ShareToWindow() {
 			share = s.p4ReportShare
 		}
-		roomWidth = p7CardRoomToolsWidth(c, room.Room, share != nil)
+		roomWidth = p7CardRoomToolsWidth(c, k, room.Room, share != nil)
 	}
 	g := s.geo()
 	x := float32(sw) - 233 - roomWidth
+	if s.fullKeysShown() {
+		x -= fullKeysW + fullKeysIn - g.delRight // the keys' pill is wider than the × it replaces
+	}
 	if g.toolsRight > 0 {
 		x = float32(sw) - g.toolsRight - s.headToolsWidth(a, g, roomWidth)
 	}
@@ -342,7 +359,7 @@ func (s *Store) fullTools(c *ui.Context, k Ink, a *FleetAgent, sw float64) float
 				fg, ring = k.Seal, k.Seal
 			}
 			ui.Box(c).Size(48, g.toolH).Radius(k.R(6)).Background(bg).InsetShadow(0, 0, 0, 1, ring).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-				lookText(c, g, lookLabel[look]).TextColor(fg)
+				lookText(c, k, g, lookLabel[look]).TextColor(fg)
 			}).Key("full-look").Label("Showing " + look + " — switch to " + nextLook(look)).OnClick(func() { s.look = nextLook(look) })
 		}
 		s.makeTool(c, k, a, "note", "fv-note")
@@ -363,7 +380,7 @@ func (s *Store) fullPager(c *ui.Context, k Ink, crew []FleetAgent, w, y float64)
 	arrow := func(glyph, label string, d int) {
 		off := at+d < 0 || at+d > len(deck)-1
 		b := ui.Box(c).Size(24, 22).Radius(k.R(7)).Background(k.Card).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			ui.Text(c, glyph).Font(Mono).FontSize(13).TextColor(k.Ink)
+			ui.Text(c, glyph).Font(k.mono()).FontSize(13).TextColor(k.Ink)
 		}).Key("pager-" + label).Label(label)
 		if off {
 			b.Opacity(.35)
@@ -419,7 +436,7 @@ func (s *Store) fullPager(c *ui.Context, k Ink, crew []FleetAgent, w, y float64)
 			arrow("›", "Next", 1)
 		}
 		if count {
-			ui.Text(c, itoa(current+1)+"/"+itoa(len(groups))).Font(Mono).FontSize(10).LineHeight(1).LetterSpacing(0.6).TextColor(k.Muted).MinWidth(34)
+			ui.Text(c, itoa(current+1)+"/"+itoa(len(groups))).Font(k.mono()).FontSize(10).LineHeight(1).LetterSpacing(k.track(0.6)).TextColor(k.Muted).MinWidth(34)
 		}
 	}), w/2-rowW/2, y)
 }

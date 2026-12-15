@@ -1,8 +1,10 @@
 import type { ITheme } from '@xterm/xterm'
 import { POI_ACCENT, skinInfo, skinVI, type SkinId, type SkinVI } from '../../../shared/skins'
 import { BLOOM_FONT, BLOOM_GROUND } from '../../../shared/pixel-bloom'
+import { PORCELAIN_FONT, PORCELAIN_PALETTE } from '../../../shared/porcelain-deck'
 import { POI_CLASSIC, POI_MONITOR, POI_SANS, POI_TERMINAL, poiRules } from './poi-machine'
 import { bloomRules, bloomTerminal, bloomTexture } from './pixel-bloom'
+import { porcelainCanvas, porcelainRules, porcelainTerminal } from './porcelain-deck'
 
 /*
  * HOW EACH SKIN IS DRAWN (shared/skins.ts says which there are).
@@ -546,6 +548,14 @@ export const LOOKS: Readonly<Record<DrawnSkin, Look>> = {
     display: BLOOM_FONT.rounded,
     body: BLOOM_FONT.text,
     texture: (p) => bloomTexture(p, svgUrl)
+  },
+  porcelain: {
+    // Porcelain Deck (shared/porcelain-deck.ts): one flat porcelain canvas, edge to edge; the shapes are porcelain-deck.ts's.
+    light: pal(false, PORCELAIN_PALETTE.light),
+    dark: pal(true, PORCELAIN_PALETTE.dark),
+    display: PORCELAIN_FONT.serif,
+    body: PORCELAIN_FONT.text,
+    texture: (p) => [porcelainCanvas(p, svgUrl)]
   }
 }
 
@@ -813,6 +823,8 @@ export const skinCss = (id: DrawnSkin): string => {
     const night = paletteRules(`html:root[data-scheme='auto'][data-theme='${id}']`, look, look.dark, accent)
     parts.push(`@media (prefers-color-scheme: dark) {\n${night}\n}`)
   }
+  // Porcelain Deck's tokens go over the palette's, its night ones too, so it comes last.
+  if (id === 'porcelain') parts.push(porcelainRules(scope))
   return `/* skin: ${id} (skins/skin-look.ts) */\n${parts.join('\n\n')}\n`
 }
 
@@ -822,6 +834,7 @@ export const skinCss = (id: DrawnSkin): string => {
 export const skinTerminal = (id: DrawnSkin, night: boolean): ITheme => {
   if (id === 'poi') return POI_TERMINAL
   if (id === 'bloom') return bloomTerminal(night)
+  if (id === 'porcelain') return porcelainTerminal(night)
   const p = paletteOf(id, night)
   const ground = p.dark ? p.paper2 : p.sheet
   const bright = (color: string): string => mix(color, p.dark ? '#ffffff' : '#000000', p.dark ? 0.3 : 0.15)

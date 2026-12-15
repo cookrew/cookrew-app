@@ -258,8 +258,12 @@ type Store struct {
 	// full is the agent shown in full ("" = none); look is its body's look
 	// ("log", the terminal; "chat" the transcript, not ported yet).
 	full string
-	look string
-	term *liveTerm
+	// fullMax: the agent in full takes the whole stage (its ⤢); fullCol: the sheet being drawn stands in
+	// the Agents page's Active column; stageW: the stage's width as this frame draws it (full_active.go).
+	fullMax, fullCol bool
+	stageW           float64
+	look             string
+	term             *liveTerm
 	// item is the browser or note shown in full ("" = none).
 	item string
 	// trail is the full views' walk: the place each was opened from, so back lands

@@ -63,14 +63,14 @@ func (s *Store) promptPicture(c *ui.Context, k Ink, d *string, p string) {
 			ui.Image(c, pic.img).Fill().Fit(ui.Cover)
 		case picMissing:
 			// .cr-pic-name: 10px/1.2 mono, centred, broken anywhere.
-			ui.Text(c, name).Font(Mono).FontSize(10).LineHeight(1.2).TextColor(k.InkSoft).Wrap().TextAlign(ui.Center).
+			ui.Text(c, name).Font(k.mono()).FontSize(10).LineHeight(1.2).TextColor(k.InkSoft).Wrap().TextAlign(ui.Center).
 				Padding(4).Fill().Attach(ui.AnchorCenter, ui.AnchorCenter)
 		default:
 			steadyGap(c)
 		}
 		// What it is, when it is no picture (pictures.go · mediaBadge), at the foot as a pasted image's label.
 		if badge := mediaBadge(pictureKindOf(p)); badge != "" && pic.state != picMissing {
-			ui.Text(c, badge).Font(Mono).FontSize(8.5).FontWeight(600).LineHeight(1.2).TextColor(ui.Hex("#fff")).
+			ui.Text(c, badge).Font(k.mono()).FontSize(8.5).FontWeight(600).LineHeight(1.2).TextColor(ui.Hex("#fff")).
 				Background(ui.RGBA(0, 0, 0, 140.0/255)).Padding(0, 4).Radius(k.R(3)).Absolute().Left(3).Bottom(3).PassThrough()
 		} else {
 			steadyGap(c)
@@ -78,7 +78,7 @@ func (s *Store) promptPicture(c *ui.Context, k Ink, d *string, p string) {
 		ui.Box(c).Absolute().Top(2).Right(2).Size(18, 18).Radius(k.R(9)).Background(ui.RGBA(0, 0, 0, 0.6)).
 			AlignItems(ui.Center).Justify(ui.Center).Key("pic-off-" + p).Label("Remove " + name).
 			Tooltip("Take it out of the prompt").OnClick(func() { *d = withoutPicture(*d, p) }).Children(func() {
-			ui.Text(c, "×").Font(Mono).FontSize(12).FontWeight(600).LineHeight(1).TextColor(ui.Hex("#fff")).PassThrough()
+			ui.Text(c, "×").Font(k.mono()).FontSize(12).FontWeight(600).LineHeight(1).TextColor(ui.Hex("#fff")).PassThrough()
 		})
 	})
 }

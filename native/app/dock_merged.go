@@ -1,0 +1,347 @@
+package app
+
+import (
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// The merged dock (owner 12-15, L193: 「HITL box 和 Prompt Inputbox 的合并」). The HITL bar and
+// the prompt share one slot at the stage's foot and never stand stacked:
+//
+//   - folded, it is one capsule: the artifacts and the agents that want you as two icons, each
+//     with its count, then the prompt's face (an avatar, ＋ for a new agent). No back key: the
+//     dock at the left is the way to the workspaces, each list's "All" the way to its stop;
+//   - an icon opens its pending list over the capsule; a row goes into its agent or artifact;
+//   - the face (or ⏎) opens the prompt, which takes the whole slot; Esc folds it back.
+//
+// The old bar (‹ · stops · groups with their stacked faces · face) stays for the renderer's
+// parity suite, which runs with the switch off (crew_slips_main_test.go).
+var dockMergedOn = true
+
+const (
+	dockIconD    = 34
+	dockPendingW = 340
+	dockRowH     = 48
+)
+
+// dockPendingData is what wants the owner, in the inbox's one order (p6_bar.go · p6Bar).
+type dockPendingData struct {
+	faces   []p6Face
+	items   []m17Artifact
+	ritems  []m17RemoteItem
+	waiting int
+}
+
+func (s *Store) dockPending() dockPendingData {
+	s.m17.ensure()
+	d := dockPendingData{
+		faces:  s.m17HeldFaces(s.p6AgentFaces()),
+		items:  s.m17HeldItems(s.m17ArtifactInbox()),
+		ritems: s.p7HeldRemoteItems(s.m17RemoteItems()),
+	}
+	for _, f := range d.faces {
+		if dockFaceWaiting(f) {
+			d.waiting++
+		}
+	}
+	return d
+}
+
+func dockFaceWaiting(f p6Face) bool {
+	if f.remote != nil {
+		return f.remote.Why == "waiting"
+	}
+	return f.a.Phase == "waiting"
+}
+
+// dockMerged draws the folded capsule and, when one is open, its pending list.
+func (s *Store) dockMerged(c *ui.Context, k Ink, stageW, stageH float32) {
+	d := s.dockPending()
+	if s.p6.pending != "" && c.Shortcut(0, ui.KeyEscape) {
+		s.p6.pending = ""
+	}
+	if s.p6.pending != "" {
+		// A press anywhere else closes the list; the capsule, drawn after it, stays pressable.
+		ui.Box(c.Key("dock-pending-veil")).Absolute().Left(0).Top(0).Right(0).Bottom(0).ZIndex(39).
+			OnClick(func() { s.p6.pending = "" })
+		s.dockPendingList(c, k, d, stageH)
+	} else {
+		steadyGap(c)
+		steadyGap(c)
+	}
+	s.dockCapsule(c, k, d)
+}
+
+// dockCapsule is the folded dock: the two icons, a hairline, the prompt's face.
+func (s *Store) dockCapsule(c *ui.Context, k Ink, d dockPendingData) {
+	barBG, barInk := k.Card, k.Hair2
+	if k.darkStrip() {
+		barBG, barInk = k.stripBG(), k.Gold
+	}
+	h := float32(dockH)
+	if s.p6.narrow {
+		h = dockNarrowH
+	}
+	row := ui.Row(c.Key("stage-dock")).Absolute().Bottom(dockBottom).Left(float32(s.roleRailShown)).Right(float32(s.railShown)).
+		Justify(ui.Center).ZIndex(40).Transition(dockMotion(c, -6))
+	row.Children(func() {
+		bar := ui.Row(c).Height(h).Padding(0, 6).Gap(4).AlignItems(ui.Center).Background(barBG).Radius(k.R(999)).
+			InsetShadow(0, 0, 0, 1, barInk)
+		if k.darkStrip() {
+			bar = k.Panel(bar, "dock")
+		} else {
+			bar = bar.Shadow(0, 8, 24, 0, k.shadow(k.Shadow))
+		}
+		bar.Children(func() {
+			n := len(d.items) + len(d.ritems)
+			arts := s.dockIcon(c, k, "artifacts", "notes", n, false, dockCountLabel("Artifacts", n, "new"))
+			arts.Draw(func(_ *ui.Painter, r ui.Rect) {
+				// Where a finished picture flies to (rail_pip.go), and where another machine's card stands.
+				s.railPip.barX, s.railPip.barY, s.railPip.barW, s.railPip.barH, s.railPip.haveBar = float64(r.X), float64(r.Y-s.headH()), float64(r.W), float64(r.H), true
+				s.p6.itemsIcon = rect{float64(r.X), float64(r.Y - s.headH()), float64(r.W), float64(r.H)}
+			})
+			// A file dropped on the artifacts is kept as one (file_face.go).
+			if files := arts.DroppedFiles(); files != nil {
+				s.keepDropped(files)
+			}
+			agentsLabel := dockCountLabel("Agents", len(d.faces), "want you")
+			if d.waiting > 0 {
+				agentsLabel += ", " + itoa(d.waiting) + " waiting"
+			}
+			s.dockIcon(c, k, "agents", "agent", len(d.faces), d.waiting > 0, agentsLabel).
+				Draw(func(_ *ui.Painter, r ui.Rect) {
+					s.p6.agentsIcon = rect{float64(r.X), float64(r.Y - s.headH()), float64(r.W), float64(r.H)}
+				})
+			ui.Box(c).Size(1, 20).Margin(0, 5, 0, 3).Background(k.Hair2)
+			s.promptFaceView(c, k, "prompt-face")
+		})
+	})
+	// A press on the capsule keeps the bar's card: its own taps decide (BarCards.tsx · KEEPS).
+	s.m17.barKeeps = append(s.m17.barKeeps, row)
+}
+
+func dockCountLabel(word string, n int, what string) string {
+	if n == 0 {
+		return word + ", nothing " + what
+	}
+	return word + ", " + itoa(n) + " " + what
+}
+
+// dockIcon is one of the capsule's two icons: a round button, lit while its list is open,
+// its count in a coin at its top right (the wait's red when someone waits on the owner).
+func (s *Store) dockIcon(c *ui.Context, k Ink, which, glyph string, n int, hot bool, label string) ui.Element {
+	lit := s.p6.pending == which
+	bg, fg := k.stopColors(lit)
+	if !lit && k.darkStrip() {
+		fg = k.stripInk()
+	}
+	el := ui.Box(c.Key("dock-"+which)).Size(dockIconD, dockIconD).Radius(k.R(dockIconD / 2)).Background(bg).
+		AlignItems(ui.Center).Justify(ui.Center)
+	el.Children(func() {
+		k.Glyph(c, glyph, fg, 17).IgnoreInput(true)
+		if n > 0 {
+			coinBG, coinFG := k.Gold, k.OnGold
+			if hot {
+				coinBG, coinFG = k.Wait, k.Card
+			}
+			ring := k.Card
+			if k.darkStrip() {
+				ring = k.stripBG()
+			}
+			words := itoa(n)
+			if n > 99 {
+				words = "99+"
+			}
+			ui.Box(c).Absolute().Right(-4).Top(-3).Height(16).MinWidth(16).Padding(0, 4).Radius(k.R(8)).Background(coinBG).
+				Shadow(0, 0, 0, 1.5, k.shadow(ring)).AlignItems(ui.Center).Justify(ui.Center).IgnoreInput(true).Children(func() {
+				ui.Text(c, words).Font(k.mono()).FontSize(9.5).FontWeight(700).LineHeight(1).TextColor(coinFG).NoWrap()
+			})
+		} else {
+			steadyGap(c)
+		}
+	})
+	return el.Label(label).Tooltip(label).OnClick(func() {
+		if s.p6.pending == which {
+			s.p6.pending = ""
+			return
+		}
+		s.p6.pending = which
+	})
+}
+
+// dockPendingList is the open icon's list, over the capsule: its head (what it is, how many,
+// and the way to its stop), then a row for each thing that wants the owner, newest first.
+func (s *Store) dockPendingList(c *ui.Context, k Ink, d dockPendingData, stageH float32) {
+	which := s.p6.pending
+	h := float32(dockH)
+	left, right := float32(s.roleRailShown), float32(s.railShown)
+	if s.p6.narrow {
+		h, left, right = dockNarrowH, 8, 8
+	}
+	maxH := max(160, min(420, stageH-h-dockBottom-120))
+	at := ui.Row(c.Key("dock-pending-at")).Absolute().Bottom(dockBottom + h + 8).Left(left).Right(right).Justify(ui.Center).ZIndex(41).PassThrough()
+	at.Children(func() {
+		list := ui.Column(c.Key("dock-pending-"+which)).MaxHeight(maxH).Radius(k.R(16)).Background(k.Card).
+			InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 14, 36, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(0.18))).Clip().
+			Transition(dockMotion(c, 8))
+		if s.p6.narrow {
+			list.Grow(1)
+		} else {
+			list.Width(dockPendingW)
+		}
+		list.Label(map[bool]string{true: "Artifacts waiting", false: "Agents waiting"}[which == "artifacts"]).Children(func() {
+			if which == "artifacts" {
+				s.dockPendingHead(c, k, "artifacts", StopArtifacts, itoa(len(d.items)+len(d.ritems))+" new")
+				s.dockPendingRows(c, k, len(d.items)+len(d.ritems), "Nothing new since you looked", func() {
+					for _, a := range d.items {
+						s.dockItemRow(c, k, a)
+					}
+					for _, e := range d.ritems {
+						s.dockRemoteItemRow(c, k, e)
+					}
+				})
+				return
+			}
+			words := itoa(d.waiting) + " need you"
+			if r := len(d.faces) - d.waiting; r > 0 {
+				words += " · " + itoa(r) + " replied"
+			}
+			s.dockPendingHead(c, k, "agents", StopAgents, words)
+			s.dockPendingRows(c, k, len(d.faces), "No agent wants you", func() {
+				for _, f := range d.faces {
+					s.dockAgentRow(c, k, f)
+				}
+			})
+		})
+	})
+	s.m17.barKeeps = append(s.m17.barKeeps, at)
+}
+
+func (s *Store) dockPendingHead(c *ui.Context, k Ink, which string, stop Stop, words string) {
+	ui.Row(c).Height(40).Padding(0, 8, 0, 14).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, k.caps(which)+" · "+k.caps(words)).Font(k.mono()).FontSize(10).LetterSpacing(k.track(0.8)).TextColor(k.Muted).NoWrap().Grow(1).Shrink(1).SingleLine()
+		ui.Row(c.Key("dock-all-"+which)).Height(26).Padding(0, 10).Radius(k.R(13)).AlignItems(ui.Center).Background(k.Paper2).Children(func() {
+			ui.Text(c, k.caps("ALL ›")).Font(k.mono()).FontSize(10).FontWeight(600).LetterSpacing(k.track(0.8)).TextColor(k.Ink).NoWrap()
+		}).Label("All " + which).Tooltip("Go to " + which).OnClick(func() {
+			s.p6.pending = ""
+			s.goStop(stop)
+		})
+	})
+	ui.Box(c).Height(1).Background(k.Hair2)
+}
+
+func (s *Store) dockPendingRows(c *ui.Context, k Ink, n int, empty string, rows func()) {
+	if n == 0 {
+		ui.Text(c, empty).Font(k.mono()).FontSize(11).TextColor(k.Muted).Padding(18, 14).TextAlign(ui.Center)
+		return
+	}
+	ui.Scroll(c.Key("dock-pending-rows")).FillWidth().Shrink(1).MinHeight(0).Padding(4, 0).Children(rows)
+}
+
+// dockRow is one row of a list: its picture, its name over a line of what it is, a press goes in.
+func (s *Store) dockRow(c *ui.Context, k Ink, key, label, name, sub string, hot bool, pic func(), open func()) {
+	row := ui.Row(c.Key(key)).Height(dockRowH).Padding(0, 14).Gap(10).AlignItems(ui.Center)
+	if row.Hovered() {
+		row.Background(k.Paper2)
+	}
+	row.Children(func() {
+		ui.Box(c).Size(36, 30).AlignItems(ui.Center).Justify(ui.Center).IgnoreInput(true).Children(pic)
+		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(2).IgnoreInput(true).Children(func() {
+			ui.Text(c, name).Font(k.face()).FontSize(13).FontWeight(700).TextColor(k.Ink).SingleLine()
+			subInk := k.Muted
+			if hot {
+				subInk = k.Wait
+			}
+			ui.Text(c, sub).Font(k.mono()).FontSize(10).LetterSpacing(k.track(0.3)).TextColor(subInk).SingleLine()
+		})
+		ui.Text(c, "›").Font(k.face()).FontSize(16).TextColor(k.Muted).IgnoreInput(true)
+	}).Label(label).Tooltip(strings.ReplaceAll(label, ", ", " · ")).OnClick(func() {
+		s.p6.pending = ""
+		open()
+	})
+}
+
+func (s *Store) dockAgentRow(c *ui.Context, k Ink, f p6Face) {
+	if e := f.remote; e != nil {
+		key := m17RemoteFaceKey(e.MachineID, e.AgentID)
+		status, sub := "done", "replied"
+		if e.Why == "waiting" {
+			status, sub = "waiting", "needs you"
+		}
+		sub += " · " + e.WorkspaceName + " · " + e.MachineName
+		face := f
+		s.dockRow(c, k, "dock-rface-"+key, m17RemoteAgentLabel(*e), e.Name, sub, e.Why == "waiting", func() {
+			s.dockFacePlate(c, k, func() {
+				s.avatarLive(c, FaceOf(e.AgentID, e.Harness, status, e.Orch, "regular"), 28, status, s.p6FaceNow())
+			}, e.Why == "waiting")
+		}, func() {
+			// Another machine's agent: its card, over the agents icon (it goes in from there).
+			s.m17.face[key], s.m17.faceSeen[key] = s.p6.agentsIcon, true
+			s.m17TapRemoteAgent(face)
+		})
+		return
+	}
+	waiting := f.a.Phase == "waiting"
+	sub := map[bool]string{true: "needs you", false: "replied"}[waiting]
+	label := f.a.Name + ", " + sub
+	if f.where != "" {
+		sub += " · " + f.where
+		label += ", in " + f.where
+	}
+	if line := s.m17AwayLine(f.a); line != "" {
+		sub += " · " + strings.Join(strings.Fields(line), " ")
+	}
+	face := f
+	s.dockRow(c, k, "dock-face-"+f.a.ID, label, f.a.Name, sub, waiting, func() {
+		given := InkStatus(f.a.Phase)
+		st := s.faceStatus(f.a.ID, given)
+		s.dockFacePlate(c, k, func() {
+			s.avatarLive(c, FaceOf(f.a.ID, f.a.Harness, st, f.a.Orch, "regular"), 28, st, s.p6FaceNow())
+		}, waiting)
+	}, func() { s.dockEnterAgent(face) })
+}
+
+// dockFacePlate is a row's face: a 30 coin, the wait's dot at its top right.
+func (s *Store) dockFacePlate(c *ui.Context, k Ink, face func(), waiting bool) {
+	ui.Box(c).Size(30, 30).Children(func() {
+		k.facePlate(c, 30, 1, k.Hair2).Absolute().Left(0).Top(0)
+		ui.Box(c).Absolute().Left(1).Top(1).Size(28, 28).Children(face)
+		if waiting {
+			p6Dot(c, k)
+		} else {
+			steadyGap(c)
+		}
+	})
+}
+
+// dockEnterAgent goes into the agent: its full view here, or its workspace's first.
+func (s *Store) dockEnterAgent(f p6Face) {
+	s.m17BarGoTo("agent", f.a.ID, f.isAway)
+	// As a face's tap reads a reply (m17TapAgent); in chat, mark read is the feed's own action.
+	if !s.agentsChatEnabled() && f.a.Phase == "replied" {
+		s.m17TurnSeen(f.a.ID)
+	}
+}
+
+func (s *Store) dockItemRow(c *ui.Context, k Ink, a m17Artifact) {
+	kind := map[bool]string{true: "Browser", false: "Note"}[a.Kind == "browser"]
+	label := kind + ": " + a.Title + ", " + a.WorkspaceName + ", new"
+	s.dockRow(c, k, "dock-item-"+a.ID, label, a.Title, kind+" · "+a.WorkspaceName, false, func() {
+		ui.Box(c).Size(36, 24).Radius(k.R(4)).Clip().Children(func() { p6ItemPage(c, k, a.ID, a.Kind) })
+	}, func() {
+		front := s.frontWorkspace()
+		s.m17BarGoTo("item", a.ID, front == nil || a.WorkspaceID != front.ID)
+		s.m17Seen(a.ID, a.At)
+	})
+}
+
+func (s *Store) dockRemoteItemRow(c *ui.Context, k Ink, e m17RemoteItem) {
+	key := m17RemoteFaceKey(e.MachineID, e.ID)
+	kind := map[bool]string{true: "Browser", false: "Note"}[e.Kind == "browser"]
+	s.dockRow(c, k, "dock-ritem-"+key, m17RemoteItemLabel(e), e.Title, kind+" · "+e.WorkspaceName+" · "+e.MachineName, false, func() {
+		ui.Box(c).Size(36, 24).Radius(k.R(4)).Clip().Children(func() { p6ItemPage(c, k, e.ID, e.Kind) })
+	}, func() {
+		s.m17BarOpenRemote("item", key, e.MachineID, e.ID, s.p6.itemsIcon, true, e.At)
+	})
+}

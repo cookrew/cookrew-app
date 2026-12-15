@@ -38,7 +38,7 @@ func (s *Store) promptInput(c *ui.Context, k Ink, to, name string, row whoRow, m
 	if to != "" {
 		key, label = "prompt-"+to, "Prompt "+name
 	}
-	in := imeTextInputBase(c.Key(key), &p.shown).Ref(&p.inRef).Placeholder(ph).Font(Mono).FontSize(13).
+	in := imeTextInputBase(c.Key(key), &p.shown).Ref(&p.inRef).Placeholder(ph).Font(k.mono()).FontSize(13).
 		TextColor(k.Ink).PlaceholderColor(k.Muted).CaretColor(k.Ink).Grow(1).Shrink(1).MinWidth(80).Height(32).Padding(0, 4).Label(label).
 		Tooltip("Paste or drop a screenshot: it goes into the prompt").ReadOnly(s.listening())
 	if p.narrow {
@@ -150,7 +150,7 @@ func (s *Store) trayButton(c *ui.Context, k Ink, phone bool) func(icon, label, t
 		}
 		b := ui.Box(c).Size(d, d).Margin(m).Shrink(0).Radius(k.R(d / 2)).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			if icon == "Esc" {
-				ui.Text(c, "Esc").Font(Mono).FontSize(11).FontWeight(600).TextColor(fg)
+				ui.Text(c, "Esc").Font(k.mono()).FontSize(11).FontWeight(600).TextColor(fg)
 				return
 			}
 			k.Glyph(c, icon, fg, 13)

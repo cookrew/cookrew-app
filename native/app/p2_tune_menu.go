@@ -41,6 +41,13 @@ func (s *Store) p2TuneMenu(c *ui.Context, k Ink, harness string, x, bottom, maxH
 		}
 		p.tunes[harness], p.focus = next, true
 	}
+	// A MODEL pick closes the menu (owner 2026-12-15: 点击模型选中后，popout 的选项卡应该退出，
+	// chip 切到新模型); the tray's chip reads the pick and shows the new model at once. The
+	// effort rows stay open after their own pick, as the renderer's do.
+	pickModel := func(value string) {
+		set("model", value)
+		p.tuneOpen = false
+	}
 	// The list the menu shows: the renderer's ModelList folds or searches it (model_pick.go).
 	var all []ModelRow
 	if merged {
@@ -61,7 +68,7 @@ func (s *Store) p2TuneMenu(c *ui.Context, k Ink, harness string, x, bottom, maxH
 			if on {
 				col = k.Seal
 			}
-			ui.Text(c, label).Font(Mono).FontSize(12).LineHeight(1).TextColor(col).NoWrap()
+			ui.Text(c, label).Font(k.mono()).FontSize(12).LineHeight(1).TextColor(col).NoWrap()
 		}).Key("tune-" + knob + "-" + label).Label(label).OnClick(do)
 		if on {
 			r.Background(k.Paper2)
@@ -70,16 +77,16 @@ func (s *Store) p2TuneMenu(c *ui.Context, k Ink, harness string, x, bottom, maxH
 	// .cr-model-more: the quiet row that unfolds the list, and the one that folds it back.
 	quiet := func(label, key string, do func()) {
 		ui.Row(c).Height(26).Padding(0, 10, 2, 10).AlignItems(ui.Center).Key(key).Label(label).OnClick(do).Children(func() {
-			ui.Text(c, label).Font(Mono).FontSize(11).Italic().TextColor(k.Ink).Opacity(0.7).NoWrap()
+			ui.Text(c, label).Font(k.mono()).FontSize(11).Italic().TextColor(k.Ink).Opacity(0.7).NoWrap()
 		})
 	}
 	// ModelDial.tsx · ModelList's box: the rows under it narrow to what it says; ⏎ takes the first.
 	search := func() {
 		in := imeTextInputBase(c.Key("tune-model-search"), &p.tuneQuery).Placeholder("search models").
-			Font(Mono).FontSize(11).TextColor(k.Ink).PlaceholderColor(k.Muted).CaretColor(k.Ink).
+			Font(k.mono()).FontSize(11).TextColor(k.Ink).PlaceholderColor(k.Muted).CaretColor(k.Ink).
 			FillWidth().Padding(4, 6).Margin(0, 0, 4, 0).Radius(k.R(3)).Border(1, k.Hair2).Label("Search models")
 		if in.Submitted() && query != "" && len(rows) > 0 {
-			set("model", rows[0].Value)
+			pickModel(rows[0].Value)
 		}
 		if query != "" && c.Shortcut(0, ui.KeyEscape) {
 			// Esc clears the words first; the prompt's own Esc closes the menu on the next one.
@@ -95,7 +102,7 @@ func (s *Store) p2TuneMenu(c *ui.Context, k Ink, harness string, x, bottom, maxH
 		}
 		// 6 over the words in the page; 4 here, for the same glyph placement as the rows (2 at 9.5px/1).
 		ui.Box(c).Height(17.5).Padding(4, 10, 4, 10).Justify(ui.Center).Children(func() {
-			ui.Text(c, t).Font(Mono).FontSize(9.5).FontWeight(600).LineHeight(1).LetterSpacing(0.76).
+			ui.Text(c, t).Font(k.mono()).FontSize(9.5).FontWeight(600).LineHeight(1).LetterSpacing(k.track(0.76)).
 				TextColor(k.InkSoft).Opacity(0.8).NoWrap()
 		})
 		ui.Box(c).Height(2) // its margin's 2 under it
@@ -112,7 +119,7 @@ func (s *Store) p2TuneMenu(c *ui.Context, k Ink, harness string, x, bottom, maxH
 				if g.DefaultModel != "" {
 					def = "default · " + shortRoute(g.DefaultModel)
 				}
-				item("model", def, tune.Model == "", func() { set("model", "") })
+				item("model", def, tune.Model == "", func() { pickModel("") })
 				if searchable {
 					search()
 				}
@@ -121,10 +128,10 @@ func (s *Store) p2TuneMenu(c *ui.Context, k Ink, harness string, x, bottom, maxH
 						family(modelSectionLabel[r.Section], true)
 					}
 					r := r
-					item("model", r.Label, tune.Model == r.Value, func() { set("model", r.Value) })
+					item("model", r.Label, tune.Model == r.Value, func() { pickModel(r.Value) })
 				}
 				if query != "" && len(rows) == 0 {
-					ui.Text(c, "no model matches “"+query+"”").Font(Mono).FontSize(11).TextColor(k.Ink).Opacity(0.6).Padding(6, 10)
+					ui.Text(c, "no model matches “"+query+"”").Font(k.mono()).FontSize(11).TextColor(k.Ink).Opacity(0.6).Padding(6, 10)
 				}
 				if query == "" && hidden > 0 {
 					quiet(strconv.Itoa(hidden)+" more models…", "tune-model-more", func() { p.tuneAll = true })
@@ -135,10 +142,10 @@ func (s *Store) p2TuneMenu(c *ui.Context, k Ink, harness string, x, bottom, maxH
 				first = false
 			} else if len(offer.Model) > 0 {
 				family("MODEL", true)
-				item("model", "default", tune.Model == "", func() { set("model", "") })
+				item("model", "default", tune.Model == "", func() { pickModel("") })
 				for _, m := range offer.Model {
 					m := m
-					item("model", m, tune.Model == m, func() { set("model", m) })
+					item("model", m, tune.Model == m, func() { pickModel(m) })
 				}
 				first = false
 			}

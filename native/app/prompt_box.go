@@ -83,7 +83,7 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) ui.Element {
 	// A phone (global-prompt.css · max-width 700): the pill keeps one row, chip · words · 🎤 ·
 	// Send; model · effort, the item and the tools float as a row of chips of their own, 8 over
 	// the pill, while the box has the focus, listens or the tools are open (THE TRAY FLOATS).
-	narrow := w <= 700
+	narrow := w <= 700 && !s.fullCol // the Active column is a desk's, however narrow
 	p.narrow = narrow
 	if narrow {
 		// The phone's dock holds the pill 8 over the screen's foot (.cr-dock: padding-bottom 8).
@@ -112,7 +112,7 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) ui.Element {
 				Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 10, 28, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(0.1))).
 				PassThrough().Key("prompt-sent").Label("Sent to " + p.toast.who + " " + p.toast.words).Children(func() {
 				ui.Text(c, p.toast.who).Font(k.face()).FontSize(12).FontWeight(600).LineHeight(1.35).TextColor(k.Ink).NoWrap().PassThrough()
-				ui.Text(c, " "+p.toast.words).Font(Mono).FontSize(12).LineHeight(1.35).TextColor(k.Ink).SingleLine().MaxWidth(min(float32(pw), 520) - 100).PassThrough()
+				ui.Text(c, " "+p.toast.words).Font(k.mono()).FontSize(12).LineHeight(1.35).TextColor(k.Ink).SingleLine().MaxWidth(min(float32(pw), 520) - 100).PassThrough()
 			})
 		} else {
 			// The toast ages out on the clock, mid-press as like as not: its place stays (steady.go).
@@ -204,7 +204,7 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) ui.Element {
 				// The mark and its name side by side (a Box stacks its children).
 				ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
 					k.Glyph(c, "send", k.OnGold, ic)
-					ui.Text(c, "SEND").Font(Mono).FontSize(10).FontWeight(600).LetterSpacing(0.8).TextColor(k.OnGold).NoWrap()
+					ui.Text(c, k.caps("SEND")).Font(k.mono()).FontSize(10).FontWeight(600).LetterSpacing(k.track(0.8)).TextColor(k.OnGold).NoWrap()
 				})
 				return
 			}
@@ -289,7 +289,7 @@ func (s *Store) promptChip(c *ui.Context, k Ink, to, name string, row whoRow, ha
 				p2DashedRing(c, face, 1.5, k.Muted).Absolute().Left(0).Top(0) // Chrome's short dashes
 				newFace(c, harness, face*0.76)
 			})
-			ui.Text(c, "＋ "+harness+" ▾").Font(Mono).FontSize(fs).FontWeight(600).LetterSpacing(fs * 0.02).TextColor(k.InkSoft).NoWrap()
+			ui.Text(c, "＋ "+harness+" ▾").Font(k.mono()).FontSize(fs).FontWeight(600).LetterSpacing(k.track(fs * 0.02)).TextColor(k.InkSoft).NoWrap()
 		}).Key("prompt-harness").Label("New " + harness + " agent · choose what it runs").
 			Tooltip("What the new agent runs — or open a shell").OnClick(toggle)
 		return
@@ -313,10 +313,10 @@ func (s *Store) promptChip(c *ui.Context, k Ink, to, name string, row whoRow, ha
 		var x ui.Element
 		if p.narrow {
 			x = ui.Box(c).Size(32, 32).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-				ui.Text(c, "×").Font(Mono).FontSize(14).TextColor(k.Muted)
+				ui.Text(c, "×").Font(k.mono()).FontSize(14).TextColor(k.Muted)
 			})
 		} else {
-			x = ui.Text(c, "×").Font(Mono).FontSize(14).TextColor(k.Muted)
+			x = ui.Text(c, "×").Font(k.mono()).FontSize(14).TextColor(k.Muted)
 		}
 		x.Key("prompt-off").Label("Stop prompting " + name).
 			Tooltip("Prompt nobody: a new agent takes it").OnClick(func() { s.letGo(to) })
@@ -327,7 +327,7 @@ func (s *Store) promptChip(c *ui.Context, k Ink, to, name string, row whoRow, ha
 func (s *Store) promptNotes(c *ui.Context, k Ink) {
 	p := &s.pr
 	note := func(text string, col ui.Color, key string) {
-		ui.Text(c, text).Font(Mono).FontSize(11).TextColor(col).Padding(4, 12).Radius(k.R(8)).Background(k.Card).
+		ui.Text(c, text).Font(k.mono()).FontSize(11).TextColor(col).Padding(4, 12).Radius(k.R(8)).Background(k.Card).
 			InsetShadow(0, 0, 0, 1, k.Hair2).AlignSelf(ui.Start).MaxWidth(720).PassThrough().Key(key).Label(text)
 	}
 	if p.attaching > 0 {
@@ -380,7 +380,7 @@ func (s *Store) promptTune(c *ui.Context, k Ink, to, harness string, w, h float6
 	tune := ui.Row(c).Height(ht).Margin(m).Shrink(0).Padding(0, 10, 0, 9).Gap(5).Radius(k.R(ht/2)).Background(k.Card).InsetShadow(0, 0, 0, 1, ring).AlignItems(ui.Center).
 		Draw(func(_ *ui.Painter, r ui.Rect) { p.tuneX = r.X - p.boxX }).Children(func() {
 		ui.Box(c).Size(6, 6).Radius(k.R(3)).Background(k.Seal)
-		ui.Text(c, label+" ▾").Font(Mono).FontSize(11).FontWeight(600).LetterSpacing(0.22).TextColor(fg).NoWrap()
+		ui.Text(c, label+" ▾").Font(k.mono()).FontSize(11).FontWeight(600).LetterSpacing(k.track(0.22)).TextColor(fg).NoWrap()
 	}).Key("prompt-tune").Label("The new agent's model and effort: " + label).
 		Tooltip("The model and effort the new agent starts on — default leaves them to the harness").
 		OnClick(func() {

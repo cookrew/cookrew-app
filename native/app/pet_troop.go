@@ -164,7 +164,7 @@ func (t *petTroop) view(c *ui.Context, k Ink, vw, vh, bandTop, floor float32, me
 				tag.Left(float32(*left)).Padding(0, 12, 0, 26)
 			}
 			tag.Children(func() {
-				ui.Text(c, m.Name).Font(Mono).FontSize(12).FontWeight(600).LineHeight(1).TextColor(k.Ink).SingleLine()
+				ui.Text(c, m.Name).Font(k.mono()).FontSize(12).FontWeight(600).LineHeight(1).TextColor(k.Ink).SingleLine()
 			})
 		}
 	}
@@ -205,7 +205,7 @@ func (t *petTroop) view(c *ui.Context, k Ink, vw, vh, bandTop, floor float32, me
 		switch {
 		case group && !t.tucked:
 			// The whole count, in the seal (agents-group.tsx · GroupSeal): never "+N".
-			ui.Text(c, strconv.Itoa(total)).Font(Mono).FontSize(11).FontWeight(600).LineHeight(18.0/11).TextAlign(ui.Center).
+			ui.Text(c, strconv.Itoa(total)).Font(k.mono()).FontSize(11).FontWeight(600).LineHeight(18.0/11).TextAlign(ui.Center).
 				MinWidth(18).Height(18).Padding(0, 3).Radius(k.R(2)).Background(k.SealFill).TextColor(k.OnSeal).Tooltip(strconv.Itoa(total) + " agents")
 		case !group && !t.tucked && len(more) > 0:
 			word, title := "+"+strconv.Itoa(len(more)), strconv.Itoa(len(more))+" more"
@@ -219,7 +219,7 @@ func (t *petTroop) view(c *ui.Context, k Ink, vw, vh, bandTop, floor float32, me
 				}
 				t.expanded = !t.expanded
 			}).Children(func() {
-				ui.Text(c, word).Font(Mono).FontSize(11).FontWeight(700).TextColor(k.InkSoft)
+				ui.Text(c, word).Font(k.mono()).FontSize(11).FontWeight(700).TextColor(k.InkSoft)
 			})
 		}
 	})

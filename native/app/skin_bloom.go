@@ -8,7 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// PIXEL BLOOM (shared/pixel-bloom.ts, DESIGN.md at the repo root): a pink-to-mint
+// PIXEL BLOOM (shared/pixel-bloom.ts, design/pixel-bloom.md): a pink-to-mint
 // pixel-dither wallpaper with black lowercase names on it, and one dark slate
 // card per screen. The palette the app wears is the wallpaper's; the agent's
 // sheet is the slate card (Slate). Every value is the shared file's; the
@@ -161,6 +161,9 @@ func (k Ink) sheetRadius() float32 {
 	if k.isBloom() {
 		return bloomCardRadius
 	}
+	if k.isPorcelain() {
+		return porcelainCardRadius
+	}
 	return k.R(16)
 }
 
@@ -172,12 +175,16 @@ func (k Ink) promptBubble() ui.Color {
 		}
 		return ui.Hex("#3A4752")
 	}
+	if k.isPorcelain() {
+		// Porcelain Deck: your words are a white card (its hairline is promptEdge).
+		return k.Card
+	}
 	return k.GoldSoft
 }
 
 // bubbleCorners is your bubble's corners: a tail at the bottom right, or Pixel Bloom's even 22.
 func (k Ink) bubbleCorners() (float32, float32, float32, float32) {
-	if k.isBloom() {
+	if k.isBloom() || k.isPorcelain() {
 		return 22, 22, 22, 22
 	}
 	return k.R(16), k.R(16), k.R(4), k.R(16)

@@ -160,7 +160,7 @@ func artifactPanel(c *ui.Context, k Ink, w, h float32, title string, onClose, on
 	button := func(glyph, label string, click func()) {
 		ui.Box(c).Size(32, 32).Radius(k.R(6)).Border(line, k.Rule).Background(k.Paper).AlignItems(ui.Center).Justify(ui.Center).
 			Key("artifact-" + label).Label(label).OnClick(click).Children(func() {
-			ui.Text(c, glyph).Font(Mono).FontSize(18).LineHeight(1).TextColor(k.Ink).Padding(0, 0, 2, 0)
+			ui.Text(c, glyph).Font(k.mono()).FontSize(18).LineHeight(1).TextColor(k.Ink).Padding(0, 0, 2, 0)
 		})
 	}
 	scrim := ui.Box(c).Absolute().Top(0).Left(0).Size(w, h).ZIndex(110).Background(ui.RGB(20, 17, 12).Alpha(.55)).OnClick(onClose).
@@ -179,7 +179,7 @@ func artifactPanel(c *ui.Context, k Ink, w, h float32, title string, onClose, on
 				if onBack != nil {
 					room -= 42
 				}
-				ui.Text(c, title).Font(Mono).FontSize(14).FontWeight(600).LineHeight(1.2).TextColor(k.Ink).SingleLine().Width(room).Padding(0, 0, 1, 0)
+				ui.Text(c, title).Font(k.mono()).FontSize(14).FontWeight(600).LineHeight(1.2).TextColor(k.Ink).SingleLine().Width(room).Padding(0, 0, 1, 0)
 				button("×", "Close", onClose)
 			})
 			ui.Scroll(c).Size(bw, bh).Children(func() { body(bw, bh) })
@@ -208,7 +208,7 @@ func p6CSSBorder(_ *ui.Context, w float32) float32 {
 // (margin: auto), 46ch at most with its 24 round inside it (border-box).
 func artifactNote(c *ui.Context, k Ink, s string, bw, bh float32) {
 	ui.Column(c).Size(bw, bh).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-		ui.Text(c, s).Font(Mono).FontSize(14).LineHeight(1.5).TextColor(k.Ink).Wrap().TextAlign(ui.Center).
+		ui.Text(c, s).Font(k.mono()).FontSize(14).LineHeight(1.5).TextColor(k.Ink).Wrap().TextAlign(ui.Center).
 			Width(min(46*8.4, bw) - 48).Margin(24) // border-box: the 46ch holds its 24 round
 	})
 }
@@ -217,7 +217,7 @@ func artifactNote(c *ui.Context, k Ink, s string, bw, bh float32) {
 func artifactButton(c *ui.Context, k Ink, label string, click func()) ui.Element {
 	return ui.Box(c).Height(36).Padding(0, 14).Radius(k.R(6)).Border(p6CSSBorder(c, 1.5), k.Rule).Background(k.GoldSoft).
 		AlignItems(ui.Center).Justify(ui.Center).Key("artifact-btn-" + label).Label(label).OnClick(click).Children(func() {
-		ui.Text(c, label).Font(Mono).FontSize(13).FontWeight(600).LineHeight(1).TextColor(k.Ink).NoWrap().Padding(0, 0, 2, 0)
+		ui.Text(c, label).Font(k.mono()).FontSize(13).FontWeight(600).LineHeight(1).TextColor(k.Ink).NoWrap().Padding(0, 0, 2, 0)
 	})
 }
 
@@ -234,7 +234,7 @@ func (s *Store) artifactView(c *ui.Context, k Ink, w, h float32, a *artifactShee
 				artifactButton(c, k, "Share", a.share)
 			}
 			if a.saved {
-				ui.Text(c, tsw(artifactTSX, "Saved on this device")).Font(Mono).FontSize(12).LineHeight(1.2).TextColor(k.Muted)
+				ui.Text(c, tsw(artifactTSX, "Saved on this device")).Font(k.mono()).FontSize(12).LineHeight(1.2).TextColor(k.Muted)
 			}
 		}
 	}
@@ -262,7 +262,7 @@ func (s *Store) artifactView(c *ui.Context, k Ink, w, h float32, a *artifactShee
 				page(func(inner float32) { SerifMarkdown(c, k, string(p.Bytes), inner) })
 			default: // HTML is not run here; its source is shown.
 				page(func(inner float32) {
-					ui.Text(c, string(p.Bytes)).Font(Mono).FontSize(11).TextColor(k.InkSoft).Wrap().Width(inner)
+					ui.Text(c, string(p.Bytes)).Font(k.mono()).FontSize(11).TextColor(k.InkSoft).Wrap().Width(inner)
 				})
 			}
 		case "image":

@@ -66,12 +66,12 @@ func (s *Store) stopWorkspaces(c *ui.Context, k Ink, w, h float64) {
 		room := float32(max(0, w-left-12-44-8))
 		At(ui.Row(c).MaxWidth(room).Gap(12).AlignItems(ui.Baseline).Children(func() {
 			ui.Text(c, m.Snapshot.Machine.Name).Font(k.face()).FontSize(14).FontWeight(600).LineHeight(1.1).TextColor(k.Ink).SingleLine().Shrink(1).MinWidth(0)
-			ui.Text(c, Caps(plural(len(wss), "workspace"))).Font(Mono).FontSize(10).LetterSpacing(1).TextColor(k.InkSoft).NoWrap().Shrink(0)
+			ui.Text(c, k.caps(plural(len(wss), "workspace"))).Font(k.mono()).FontSize(10).LetterSpacing(k.track(1)).TextColor(k.InkSoft).NoWrap().Shrink(0)
 		}), left, k2.Y(d.GridTop)-12-15.4-3) // MyGo's line box for Iowan sits 3 below Chrome's
 	} else {
 		At(ui.Row(c).Gap(10).AlignItems(ui.Baseline).Children(func() {
 			ui.Text(c, m.Snapshot.Machine.Name).Font(k.face()).FontSize(22).FontWeight(600).TextColor(k.Ink).NoWrap()
-			ui.Text(c, Caps(plural(len(wss), "workspace"))).Font(Mono).FontSize(10).LetterSpacing(1).TextColor(k.InkSoft).NoWrap()
+			ui.Text(c, k.caps(plural(len(wss), "workspace"))).Font(k.mono()).FontSize(10).LetterSpacing(k.track(1)).TextColor(k.InkSoft).NoWrap()
 		}), left, k2.Y(d.TitleBottom)-24.2)
 	}
 
@@ -143,7 +143,7 @@ func (s *Store) tile(c *ui.Context, k Ink, ws *FleetWorkspace, w, h float32) ui.
 			}
 			ui.Text(c, ws.Name).Font(k.face()).FontSize(L(17)).FontWeight(600).LineHeight(1.3).TextColor(k.Ink).SingleLine().Width(room)
 			if waiting > 0 {
-				ui.Text(c, fmt.Sprint(waiting)).Font(Mono).FontSize(L(10)).FontWeight(700).TextColor(k.OnWait).
+				ui.Text(c, fmt.Sprint(waiting)).Font(k.mono()).FontSize(L(10)).FontWeight(700).TextColor(k.OnWait).
 					Size(L(18), L(18)).TextAlign(ui.Center).LineHeight(1.8).Radius(k.R(L(9))).Background(k.WaitFill)
 			}
 		}).Key("tile-name").Label("Open " + ws.Name + " agents").OnClick(func() {
@@ -181,7 +181,7 @@ func (s *Store) tile(c *ui.Context, k Ink, ws *FleetWorkspace, w, h float32) ui.
 					}
 				}).Children(func() {
 					ui.Text(c, a.Name).Font(k.face()).FontSize(L(13)).FontWeight(600).TextColor(k.Ink).SingleLine().Width(L(160))
-					ui.Text(c, Caps(StatusWord(InkStatus(a.Phase)))).Font(Mono).FontSize(L(9)).LetterSpacing(L(0.9)).TextColor(k.InkSoft).NoWrap()
+					ui.Text(c, k.caps(StatusWord(InkStatus(a.Phase)))).Font(k.mono()).FontSize(L(9)).LetterSpacing(k.track(L(0.9))).TextColor(k.InkSoft).NoWrap()
 				})
 			}
 			ui.Text(c, fmt.Sprint(len(ws.Agents))).Font(k.face()).FontSize(L(11)).FontWeight(600).TextColor(k.OnSeal).
@@ -220,7 +220,7 @@ func (s *Store) tile(c *ui.Context, k Ink, ws *FleetWorkspace, w, h float32) ui.
 				// .dm-count.items: the place in muted (its em), then ▭n and ▤n as words, each when there are any.
 				ui.Row(c).Gap(L(6)).AlignItems(ui.Center).Translate(0, -1).Children(func() {
 					word := func(t string, col ui.Color) {
-						ui.Text(c, t).Font(Mono).FontSize(L(11)).LineHeight(1).TextColor(col).NoWrap()
+						ui.Text(c, t).Font(k.mono()).FontSize(L(11)).LineHeight(1).TextColor(col).NoWrap()
 					}
 					if n > 0 {
 						word(fmt.Sprintf("%d/%d", t.index+1, n), k.Muted)
@@ -249,7 +249,7 @@ func (s *Store) tile(c *ui.Context, k Ink, ws *FleetWorkspace, w, h float32) ui.
 		fan.OnClick(func() { s.p6FanClick(ws, t, deck, itemsDoor) }).Children(func() {
 			if n == 0 {
 				ui.Box(c).Size(w, fanH).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-					ui.Text(c, "no artifacts").Font(Mono).FontSize(L(12)).Italic().TextColor(k.Muted)
+					ui.Text(c, "no artifacts").Font(k.mono()).FontSize(L(12)).Italic().TextColor(k.Muted)
 				})
 				return
 			}

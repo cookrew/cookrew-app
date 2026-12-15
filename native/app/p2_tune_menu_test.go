@@ -104,4 +104,26 @@ func TestP2TuneMenuSearchesEveryRow(t *testing.T) {
 	if got := s.pr.tunes["Claude Code"].Model; got != "workbuddy-ai/hy4flash-free" {
 		t.Fatalf("⏎ picked %q", got)
 	}
+	if s.pr.tuneOpen || tt.HasText("search models") {
+		t.Fatal("a model pick left the menu open")
+	}
+	if !tt.HasText("hy4flash-free ▾") {
+		t.Fatalf("the chip does not show the new model: %q", tt.Texts())
+	}
+}
+
+// A MODEL PICK CLOSES THE MENU AND THE CHIP TAKES THE NEW MODEL (owner 2026-12-15: 点击模型选中后,
+// popout 的选项卡应该退出, trip 切到新模型).
+func TestP2TuneMenuAModelPickClosesIt(t *testing.T) {
+	s, tt := tuneMenuPhone(t)
+	if err := tt.Click("direct · opus"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if s.pr.tuneOpen {
+		t.Fatal("the menu stayed open after the pick")
+	}
+	if !tt.HasText("direct · opus ▾") {
+		t.Fatalf("the chip does not show the pick: %q", tt.Texts())
+	}
 }

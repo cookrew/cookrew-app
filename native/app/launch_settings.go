@@ -148,11 +148,11 @@ func lsHint(c *ui.Context, k Ink, text string, w float32) {
 func lsSection(c *ui.Context, k Ink, title, when string, w float32) {
 	// .ls-sec: margin 16px 0 6px, its name 600 10px mono, its badge 9.5.
 	ui.Row(c).Width(w).Margin(16, 0, 6, 0).Gap(10).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, Caps(title)).Font(Mono).FontSize(10).LetterSpacing(1).TextColor(k.Muted)
+		ui.Text(c, k.caps(title)).Font(k.mono()).FontSize(10).LetterSpacing(k.track(1)).TextColor(k.Muted)
 		if when != "" {
 			ui.Box(c).Grow(1)
 			ui.Box(c).Padding(1, 6).Border(1, k.Hair2).Children(func() {
-				ui.Text(c, when).Font(Mono).FontSize(9.5).TextColor(k.InkSoft).NoWrap()
+				ui.Text(c, when).Font(k.mono()).FontSize(9.5).TextColor(k.InkSoft).NoWrap()
 			})
 		}
 	})

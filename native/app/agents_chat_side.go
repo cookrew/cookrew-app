@@ -200,10 +200,10 @@ func (s *Store) chatSideAgent(c *ui.Context, k Ink, a FleetAgent) {
 		s.chatFace(c, k, a, status, 26, open)
 		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Children(func() {
 			ui.Text(c, a.Name).Font(k.face()).FontSize(13).TextColor(k.Ink).SingleLine()
-			ui.Text(c, word).Font(Mono).FontSize(9.5).TextColor(col).SingleLine()
+			ui.Text(c, word).Font(k.mono()).FontSize(9.5).TextColor(col).SingleLine()
 		})
 		if n := len(a.Attachments); n > 0 {
-			ui.Text(c, fmt.Sprintf("📎%d", n)).Font(Mono).FontSize(10).TextColor(k.Muted).NoWrap().Shrink(0)
+			ui.Text(c, fmt.Sprintf("📎%d", n)).Font(k.mono()).FontSize(10).TextColor(k.Muted).NoWrap().Shrink(0)
 		}
 	})
 }
@@ -220,7 +220,7 @@ func (s *Store) chatSideArtifact(c *ui.Context, k Ink, ws *FleetWorkspace, it ch
 		}
 		if a := agentIn(ws, it.owner); a != nil {
 			ui.Spacer(c)
-			ui.Text(c, a.Name).Font(Mono).FontSize(9.5).TextColor(k.Muted).SingleLine().MaxWidth(w * 0.4).Shrink(0)
+			ui.Text(c, a.Name).Font(k.mono()).FontSize(9.5).TextColor(k.Muted).SingleLine().MaxWidth(w * 0.4).Shrink(0)
 		}
 	})
 }

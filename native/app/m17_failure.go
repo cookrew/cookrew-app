@@ -330,7 +330,7 @@ func (s *Store) m17FailureView(c *ui.Context, k Ink, L func(float64) float32, w 
 	// agent-card.css · .ag-failure: its parts flush, each line at the latest's 16
 	// (set at CSS's own breaks: a path's slash is not one, p4Lines).
 	ui.Column(c).Width(w).Key("ag-failure").Label(f.Why).Children(func() {
-		p4Lines(c, f.Why, ui.Span{Font: Mono, Size: L(11.5), Weight: 600, Color: k.Ink}, w, L(16), 0)
+		p4Lines(c, f.Why, ui.Span{Font: k.mono(), Size: L(11.5), Weight: 600, Color: k.Ink}, w, L(16), 0)
 		if f.Kind == "folder-untrusted" && agentID != "" && trust != nil {
 			state := s.m17.trust[agentID]
 			if state == "" {
@@ -344,7 +344,7 @@ func (s *Store) m17FailureView(c *ui.Context, k Ink, L func(float64) float32, w 
 				b.OnClick(func() { s.m17PressTrust(agentID, trust) })
 			}
 		}
-		p4Lines(c, f.Fix, ui.Span{Font: Mono, Size: L(11.5), Color: k.InkSoft}, w, L(16), 0)
+		p4Lines(c, f.Fix, ui.Span{Font: k.mono(), Size: L(11.5), Color: k.InkSoft}, w, L(16), 0)
 		if len(f.LastLines) > 0 {
 			p4Lines(c, strings.Join(f.LastLines, "\n"), ui.Span{Font: Mono, Size: L(11.5), Color: k.InkSoft}, w, L(16), 0).Margin(L(4), 0, 0, 0)
 		}
@@ -354,7 +354,7 @@ func (s *Store) m17FailureView(c *ui.Context, k Ink, L func(float64) float32, w 
 func m17FailureGo(c *ui.Context, k Ink, L func(float64) float32, label string) ui.Element {
 	return ui.Box(c).AlignSelf(ui.Start).Margin(L(4), 0, 0, 0).Padding(L(3), L(10)).Border(1, k.Ink).Radius(k.R(L(6))).Children(func() {
 		// font: inherit — the latest's 11.5px on its 16px line, so the button is 24 tall at ×1.
-		ui.Text(c, label).Font(Mono).FontSize(L(11.5)).LineHeight(16.0 / 11.5).TextColor(k.Ink).NoWrap()
+		ui.Text(c, label).Font(k.mono()).FontSize(L(11.5)).LineHeight(16.0 / 11.5).TextColor(k.Ink).NoWrap()
 	}).Key("ag-failure-go").Label(label)
 }
 
@@ -363,7 +363,7 @@ func (s *Store) m17RefusedView(c *ui.Context, k Ink, L func(float64) float32, w 
 	kind := m17RefusalKind(raw)
 	fixable := m17Fixable(offer, kind, state)
 	ui.Column(c).Width(w).Gap(L(2)).Key("ag-refused").Label(m17RefusedCopy[kind]).Children(func() {
-		ui.Text(c, m17RefusedCopy[kind]).Font(Mono).FontSize(L(11.5)).FontWeight(600).LineHeight(1.39).TextColor(k.Ink).Wrap().MaxLines(3)
+		ui.Text(c, m17RefusedCopy[kind]).Font(k.mono()).FontSize(L(11.5)).FontWeight(600).LineHeight(1.39).TextColor(k.Ink).Wrap().MaxLines(3)
 		if fixable {
 			label := m17RefusedCopy["SIMPLE_GO"]
 			if state == "working" {
@@ -375,25 +375,25 @@ func (s *Store) m17RefusedView(c *ui.Context, k Ink, L func(float64) float32, w 
 			} else {
 				b.OnClick(func() { s.m17PressSimple(id, raw) })
 			}
-			ui.Text(c, m17RefusedCopy["SIMPLE_WHY"]).Font(Mono).FontSize(L(10.5)).LineHeight(1.39).TextColor(k.InkSoft).Wrap().MaxLines(3)
+			ui.Text(c, m17RefusedCopy["SIMPLE_WHY"]).Font(k.mono()).FontSize(L(10.5)).LineHeight(1.39).TextColor(k.InkSoft).Wrap().MaxLines(3)
 		}
 		switch state {
 		case "failed":
-			ui.Text(c, m17RefusedCopy["SIMPLE_FAILED"]).Font(Mono).FontSize(L(10.5)).TextColor(k.InkSoft).Wrap().Label("alert")
+			ui.Text(c, m17RefusedCopy["SIMPLE_FAILED"]).Font(k.mono()).FontSize(L(10.5)).TextColor(k.InkSoft).Wrap().Label("alert")
 		case "done":
-			ui.Text(c, m17RefusedCopy["SIMPLE_DONE"]).Font(Mono).FontSize(L(10.5)).TextColor(k.InkSoft).Wrap()
+			ui.Text(c, m17RefusedCopy["SIMPLE_DONE"]).Font(k.mono()).FontSize(L(10.5)).TextColor(k.InkSoft).Wrap()
 		case "saved":
-			ui.Text(c, m17RefusedCopy["SIMPLE_SAVED"]).Font(Mono).FontSize(L(10.5)).TextColor(k.InkSoft).Wrap()
+			ui.Text(c, m17RefusedCopy["SIMPLE_SAVED"]).Font(k.mono()).FontSize(L(10.5)).TextColor(k.InkSoft).Wrap()
 		}
 		open := s.m17.raw[id]
 		mark := "▸ "
 		if open {
 			mark = "▾ "
 		}
-		ui.Text(c, mark+m17RefusedCopy["DETAILS"]).Font(Mono).FontSize(L(10.5)).TextColor(k.Ink).Opacity(0.8).Margin(L(4), 0, 0, 0).
+		ui.Text(c, mark+m17RefusedCopy["DETAILS"]).Font(k.mono()).FontSize(L(10.5)).TextColor(k.Ink).Opacity(0.8).Margin(L(4), 0, 0, 0).
 			Key("ag-failure-raw").Label(m17RefusedCopy["DETAILS"]).OnClick(func() { s.m17.raw[id] = !open })
 		if open {
-			ui.Text(c, raw).Font(Mono).FontSize(L(11)).TextColor(k.Ink).Opacity(0.8).Wrap().MaxLines(4)
+			ui.Text(c, raw).Font(k.mono()).FontSize(L(11)).TextColor(k.Ink).Opacity(0.8).Wrap().MaxLines(4)
 		}
 	})
 }

@@ -182,7 +182,7 @@ func (s *Store) sheetDevicesView(c *ui.Context, k Ink, l *launchSheet, w float32
 					ui.Text(c, caption).Font(Sans).FontSize(11.5).LineHeight(1.39).TextColor(k.Muted).Wrap().Width(w - 27)
 				}
 				if problem := g.problems[m.ID]; problem != "" {
-					routeBad(c, problem, w-24)
+					routeBad(c, k, problem, w-24)
 				}
 			})
 		}
@@ -351,13 +351,13 @@ func (s *Store) shareDevicesView(c *ui.Context, k Ink, w float32) {
 	}
 	for _, p := range list.Pending {
 		busy := r.resolving[p.Name]
-		routeBad(c, "A key may have been left behind", w)
-		routeBad(c, fmt.Sprintf("Making a key for “%s” did not finish (%s). Magpie may hold a key of that name that nobody was given. Revoke and check takes back every key of that name and looks for a key still being made.", p.Device, p.At), w)
+		routeBad(c, k, "A key may have been left behind", w)
+		routeBad(c, k, fmt.Sprintf("Making a key for “%s” did not finish (%s). Magpie may hold a key of that name that nobody was given. Revoke and check takes back every key of that name and looks for a key still being made.", p.Device, p.At), w)
 		if p.Revoked != nil && p.Revoked.Left > 0 {
-			routeBad(c, fmt.Sprintf("%d key(s) of that name could not be revoked. Try again, or revoke them in Magpie.", p.Revoked.Left), w)
+			routeBad(c, k, fmt.Sprintf("%d key(s) of that name could not be revoked. Try again, or revoke them in Magpie.", p.Revoked.Left), w)
 		}
 		if p.Checked != nil && p.Checked.Live > 0 {
-			routeBad(c, fmt.Sprintf("%d Magpie command(s) still making that key are running. Wait for them to end, then check again.", p.Checked.Live), w)
+			routeBad(c, k, fmt.Sprintf("%d Magpie command(s) still making that key are running. Wait for them to end, then check again.", p.Checked.Live), w)
 		}
 		name := p.Name
 		ui.Row(c).Gap(8).Padding(2, 8).Children(func() {
@@ -376,7 +376,7 @@ func (s *Store) shareDevicesView(c *ui.Context, k Ink, w float32) {
 	if wh := list.Where; wh != nil {
 		if !wh.OnNetwork {
 			ui.Row(c).Width(w).Gap(8).AlignItems(ui.Center).Children(func() {
-				routeBad(c, "Magpie here answers only this computer. In Magpie, open Settings › Gateway and share it on the network, then check again.", w-130)
+				routeBad(c, k, "Magpie here answers only this computer. In Magpie, open Settings › Gateway and share it on the network, then check again.", w-130)
 				routeBtn(c, k, "Check again", false, false, s.readShare)
 			})
 		}
@@ -388,14 +388,14 @@ func (s *Store) shareDevicesView(c *ui.Context, k Ink, w float32) {
 		}
 	}
 	if len(r.problems) > 0 {
-		routeBad(c, strings.Join(r.problems, " "), w)
+		routeBad(c, k, strings.Join(r.problems, " "), w)
 	}
 	switch {
 	case r.issued != nil:
 		key := r.issued
 		ui.Column(c).Width(w).Padding(8).Gap(4).Background(k.Paper2).Border(1.5, k.Gold).Label("Issued key").Children(func() {
 			ui.Text(c, key.Device).Font(Sans).FontSize(13).FontWeight(700).TextColor(k.Ink)
-			ui.Text(c, key.Key).Font(Mono).FontSize(11.5).TextColor(k.Ink).Wrap().Width(w - 20)
+			ui.Text(c, key.Key).Font(k.mono()).FontSize(11.5).TextColor(k.Ink).Wrap().Width(w - 20)
 			ui.Text(c, "Copy this key now: it is shown once. It works only after you press Done. On the other computer, open Routing › Add › Another computer’s Magpie.").
 				Font(Sans).FontSize(11.5).TextColor(k.Muted).Wrap().Width(w - 20)
 			ui.Row(c).Gap(8).Children(func() {

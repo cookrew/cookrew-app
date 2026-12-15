@@ -88,7 +88,10 @@ func same(t *testing.T, what string, got any, want []byte) bool {
 
 var mdBits = []string{"plain words", "`code`", "``", "**bold**", "__strong__", "*em*", "_em_", "snake_case_word", "a*b", "**open", "*", "_", "`open",
 	"# Head", "###### six", "####### seven", "- item", "* star", "+ plus", "1. one", "2) two", "  - indented", "```", "```go", "```  ", "| a | b |", "|---|:-:|", "| x | `y|z` |",
-	"a \\| b | c", "", "  ", "中文 **粗** 字", "emoji 🍳 `x`", "line\u2028sep", "- \u3000full", "#\u00a0nbsp", "\r\n", "1.no", "-no"}
+	"a \\| b | c", "", "  ", "中文 **粗** 字", "emoji 🍳 `x`", "line\u2028sep", "- \u3000full", "#\u00a0nbsp", "\r\n", "1.no", "-no",
+	// links: a web page in words; the refusals stay words
+	"[a (https://x.io)", "[run 1](https://github.com/c/runs/1)", "[**b**](https://e.com/a?b=1)", "[x](javascript:1)",
+	"[]()", "[x] (y)", "[x](https://a b)", "[x](", "[x](https://unclosed", "[`c`](https://x.io/_p_)"}
 
 func TestMarkdownMatchesRenderer(t *testing.T) {
 	r := rand.New(rand.NewPCG(7, 11))

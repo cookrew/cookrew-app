@@ -14,7 +14,7 @@ func (s *Store) forkDirsBlock(c *ui.Context, k Ink, f *teamFork, inner float32) 
 			ui.Spacer(c)
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Label("Create a git worktree per repo dir").OnClick(func() { f.worktree = !f.worktree }).Children(func() {
 				p3ForkCheck(c, k, f.worktree)
-				ui.Text(c, tsw(forkTSX, "GIT WORKTREE")).Font(Mono).FontSize(9).LetterSpacing(.54).TextColor(k.InkSoft)
+				ui.Text(c, tsw(forkTSX, "GIT WORKTREE")).Font(k.mono()).FontSize(9).LetterSpacing(k.track(.54)).TextColor(k.InkSoft)
 			})
 		})
 		ui.Row(c).FillWidth().Gap(6).Wrap().Children(func() {
@@ -26,7 +26,7 @@ func (s *Store) forkDirsBlock(c *ui.Context, k Ink, f *teamFork, inner float32) 
 					if i > 0 {
 						star.OnClick(func() { f.setPrimary(dir) })
 					}
-					ui.Text(c, dirLabel(dir)).Font(Mono).FontSize(11).TextColor(k.Ink).SingleLine()
+					ui.Text(c, dirLabel(dir)).Font(k.mono()).FontSize(11).TextColor(k.Ink).SingleLine()
 					if len(f.forkDirs) > 1 {
 						ui.Box(c).Size(14, 14).Label("Remove from fork").OnClick(func() { f.removeDir(dir) }).Children(func() {
 							k.CrGlyph(c, "close", k.Muted, 10)
@@ -64,6 +64,6 @@ func (s *Store) forkDirsBlock(c *ui.Context, k Ink, f *teamFork, inner float32) 
 		if f.worktree {
 			note = tsw(forkTSX, "Repo dirs fork to a new git worktree + branch; non-repos copy in place.")
 		}
-		ui.Text(c, note).Font(Mono).FontSize(10).TextColor(k.Muted).Wrap().Width(inner - 18)
+		ui.Text(c, note).Font(k.mono()).FontSize(10).TextColor(k.Muted).Wrap().Width(inner - 18)
 	})
 }

@@ -29,11 +29,11 @@ func p1MarqueeShift(over float32, t float64) float32 {
 // p1MarqueeTitle draws title in a w-wide clip; moving asks for the next frame
 // while the tag is on screen (the caller says so).
 func (s *Store) p1MarqueeTitle(c *ui.Context, k Ink, title string, w float32, moving bool) {
-	span := ui.Span{Text: title, Font: Mono, Size: 12.5, Weight: 600, Color: k.Ink}
+	span := ui.Span{Text: title, Font: k.mono(), Size: 12.5, Weight: 600, Color: k.Ink}
 	natural, _ := c.MeasureText(0, span)
 	over := natural - w
 	if over <= 0 || c.Preferences().ReduceMotion {
-		ui.Text(c, title).Font(Mono).FontSize(12.5).FontWeight(600).TextColor(k.Ink).SingleLine().Width(w)
+		ui.Text(c, title).Font(k.mono()).FontSize(12.5).FontWeight(600).TextColor(k.Ink).SingleLine().Width(w)
 		return
 	}
 	at := s.deep.marqueeAt
@@ -43,7 +43,7 @@ func (s *Store) p1MarqueeTitle(c *ui.Context, k Ink, title string, w float32, mo
 	}
 	shift := p1MarqueeShift(over, at())
 	ui.Box(c).Width(w).Clip().Children(func() {
-		ui.Text(c, title).Font(Mono).FontSize(12.5).FontWeight(600).TextColor(k.Ink).NoWrap().Translate(-shift, 0)
+		ui.Text(c, title).Font(k.mono()).FontSize(12.5).FontWeight(600).TextColor(k.Ink).NoWrap().Translate(-shift, 0)
 	})
 	if moving && s.deep.marqueeAt == nil {
 		c.After(40 * time.Millisecond)

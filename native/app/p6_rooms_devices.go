@@ -25,7 +25,7 @@ func p6RoomCoin(c *ui.Context, k Ink, username string, d, edge float32, owner, p
 	}
 	ui.Box(c).Size(d, d).Radius(k.R(d/2)).Clip().Background(k.Gold).Border(edge, k.Rule).AlignItems(ui.Center).Justify(ui.Center).
 		Label(title).Children(func() {
-		ui.Text(c, p7InitialsOf(username)).Font(Mono).FontSize(d * 8.5 / 24).LetterSpacing(0).TextColor(k.Ink).NoWrap().LineHeight(1)
+		ui.Text(c, p7InitialsOf(username)).Font(k.mono()).FontSize(d * 8.5 / 24).LetterSpacing(k.track(0)).TextColor(k.Ink).NoWrap().LineHeight(1)
 	})
 }
 
@@ -34,7 +34,7 @@ func p6RoomMembers(c *ui.Context, k Ink, owner string, members []source.ChatMemb
 	return ui.Row(c).Gap(4*S).AlignItems(ui.Center).Margin(0, 4*S, 0, 0).Children(func() {
 		for i, m := range members {
 			if i == 5 {
-				ui.Text(c, "+"+itoa(len(members)-5)).Font(Mono).FontSize(10 * S).TextColor(k.Muted)
+				ui.Text(c, "+"+itoa(len(members)-5)).Font(k.mono()).FontSize(10 * S).TextColor(k.Muted)
 				break
 			}
 			here := false
@@ -52,7 +52,7 @@ func p6RoomMembers(c *ui.Context, k Ink, owner string, members []source.ChatMemb
 func p6LookCorner(c *ui.Context, k Ink, word, label string, S float32, click func()) ui.Element {
 	return ui.Box(c).Height(24*S).MinWidth(48*S).Padding(0, 9*S).Radius(k.R(6*S)).Background(k.Card).InsetShadow(0, 0, 0, S, k.Hair2).
 		AlignItems(ui.Center).Justify(ui.Center).Key("room-" + label).Label(label).OnClick(click).Children(func() {
-		ui.Text(c, word).Font(Mono).FontSize(10*S).LetterSpacing(1.4*S).LineHeight(1).TextColor(k.Ink).NoWrap().Padding(0, 0, S, 0)
+		ui.Text(c, word).Font(k.mono()).FontSize(10*S).LetterSpacing(k.track(1.4*S)).LineHeight(1).TextColor(k.Ink).NoWrap().Padding(0, 0, S, 0)
 	})
 }
 
@@ -94,7 +94,7 @@ func (s *Store) p6RoomShelf(c *ui.Context, k Ink, w float64) {
 		return
 	}
 	words := func(t string, size float32, weight int) {
-		ui.Text(c, t).Font(Mono).FontSize(size).FontWeight(weight).LineHeight(1.3).TextColor(k.Muted).NoWrap()
+		ui.Text(c, t).Font(k.mono()).FontSize(size).FontWeight(weight).LineHeight(1.3).TextColor(k.Muted).NoWrap()
 	}
 	ui.Row(c).Absolute().Top(12).Left(0).Width(float32(w)).Justify(ui.Center).ZIndex(44).HitTest(p6NoHit).Children(func() {
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Wrap().MaxWidth(float32(w) - 24).Label("Shared with you").Children(func() {

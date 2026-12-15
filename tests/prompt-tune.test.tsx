@@ -84,6 +84,16 @@ describe('the chip', () => {
     expect(renderToStaticMarkup(<NewAgentTune offer={CLAUDE} tune={{ model: 'opus', effort: 'high' }} onPick={() => {}} />)).toContain('opus · high ▾')
     expect(renderToStaticMarkup(<NewAgentTune offer={CLAUDE} tune={{}} onPick={() => {}} />)).toContain('default ▾')
   })
+
+  // Owner 2026-12-15: 点击模型选中后，popout 的选项卡应该退出，chip 切到新模型. The chip
+  // already reads the pick, so a model pick closes the menu; an effort pick stays open.
+  it('closes the menu on a model pick', () => {
+    const code = src('prompt/NewAgentTune.tsx')
+    const pick = /const pickModel = \(value: string \| null\): void => \{([\s\S]*?)\n  \}/.exec(code)
+    expect(pick).not.toBeNull()
+    expect(pick![1]).toContain('onPick(\'model\', value)')
+    expect(pick![1].trimEnd().endsWith('setAt(null)')).toBe(true)
+  })
 })
 
 describe('the box carries it', () => {

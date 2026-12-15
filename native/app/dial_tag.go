@@ -23,7 +23,7 @@ func (s *Store) dialTag(c *ui.Context, k Ink, id string, size float32, stack boo
 	}
 	if !stack {
 		chip.Children(func() {
-			ui.Text(c, tag).Font(Mono).FontSize(size).TextColor(k.InkSoft).SingleLine().Shrink(1).MinWidth(0)
+			ui.Text(c, tag).Font(k.mono()).FontSize(size).TextColor(k.InkSoft).SingleLine().Shrink(1).MinWidth(0)
 		})
 		return
 	}
@@ -31,10 +31,10 @@ func (s *Store) dialTag(c *ui.Context, k Ink, id string, size float32, stack boo
 	chip.Children(func() {
 		ui.Column(c).Shrink(1).MinWidth(0).Children(func() {
 			if model != nil {
-				ui.Text(c, *model).Font(Mono).FontSize(size).TextColor(k.InkSoft).SingleLine()
+				ui.Text(c, *model).Font(k.mono()).FontSize(size).TextColor(k.InkSoft).SingleLine()
 			}
 			if effort != nil {
-				ui.Text(c, *effort).Font(Mono).FontSize(size).TextColor(k.InkSoft).NoWrap()
+				ui.Text(c, *effort).Font(k.mono()).FontSize(size).TextColor(k.InkSoft).NoWrap()
 			}
 		})
 	})

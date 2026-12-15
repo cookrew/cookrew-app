@@ -1,4 +1,5 @@
 import { Fragment, memo, useLayoutEffect, useRef, useState } from 'react'
+import { cookrew } from './api'
 import { parseMarkdown, type BlockNode, type InlineNode, type TableAlign } from './markdown'
 
 /**
@@ -43,6 +44,34 @@ function cellCode(value: string): React.ReactNode {
   ))
 }
 
+/**
+ * A link in a reply ([label](https://…)). It opens where every other external
+ * link does (nodes/OpenExternal.tsx): the desktop's system browser through the
+ * bridge, so the click never navigates the canvas away; on a console page a
+ * real anchor to a new tab, which is what iOS Universal Links and Android App
+ * Links need on the phone.
+ */
+function ReplyLink({ href, children }: { href: string; children: React.ReactNode }): React.JSX.Element {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      onClick={(e) => {
+        // The anchor is right everywhere; only the desktop must not follow it
+        // (that would navigate the canvas away), so its bridge opens the page.
+        const open = cookrew().openExternal
+        if (open === undefined) return
+        e.preventDefault()
+        e.stopPropagation()
+        void open(href).catch(() => undefined)
+      }}
+    >
+      {children}
+    </a>
+  )
+}
+
 function Inlines({ nodes, cell = false }: { nodes: InlineNode[]; cell?: boolean }): React.JSX.Element {
   return (
     <>
@@ -62,6 +91,12 @@ function Inlines({ nodes, cell = false }: { nodes: InlineNode[]; cell?: boolean 
             )
           case 'code':
             return <code key={i}>{cell ? cellCode(node.value) : node.value}</code>
+          case 'link':
+            return (
+              <ReplyLink key={i} href={node.href}>
+                <Inlines nodes={node.children} cell={cell} />
+              </ReplyLink>
+            )
           default:
             return <Fragment key={i}>{node.value}</Fragment>
         }

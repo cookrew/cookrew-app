@@ -110,7 +110,7 @@ func wallButton(c *ui.Context, k Ink, label string, primary bool, click func()) 
 	}
 	ui.Box(c).Height(28).Padding(0, 12).Radius(k.R(3)).Border(1, border).Background(bg).AlignItems(ui.Center).Justify(ui.Center).
 		Label(label).OnClick(click).Children(func() {
-		ui.Text(c, Caps(label)).Font(Mono).FontSize(9).FontWeight(700).LetterSpacing(.9).TextColor(fg).NoWrap()
+		ui.Text(c, k.caps(label)).Font(k.mono()).FontSize(9).FontWeight(700).LetterSpacing(k.track(.9)).TextColor(fg).NoWrap()
 	})
 }
 
@@ -218,9 +218,9 @@ func (s *Store) workspaceEditSheet(c *ui.Context, k Ink, w, h float32) {
 	ui.Box(c).Absolute().Top(0).Left(0).Size(w, h).ZIndex(105).Background(ui.RGB(16, 13, 8).Alpha(.55)).OnClick(cancel).Children(func() {
 		ui.Column(c).Width(width).Padding(14).Gap(8).Background(k.Card).Border(2, k.Rule).Radius(k.R(4)).Shadow(4, 4, 0, 0, k.shadow(k.Shadow)).
 			Attach(ui.AnchorCenter, ui.AnchorCenter).OnClick(func() {}).Children(func() {
-			ui.Text(c, "RENAME WORKSPACE").Font(Mono).FontSize(9).LetterSpacing(1).TextColor(k.Muted)
+			ui.Text(c, k.caps("RENAME WORKSPACE")).Font(k.mono()).FontSize(9).LetterSpacing(k.track(1)).TextColor(k.Muted)
 			name := imeTextInputBase(c.Key("workspace-edit-name"), &edit.name).Label("Workspace name").FillWidth().Height(34).Padding(0, 8).
-				Font(Mono).FontSize(12).TextColor(k.Ink).Background(k.Paper).Border(1, k.Rule).Radius(k.R(3)).AutoFocus().Disabled(edit.busy)
+				Font(k.mono()).FontSize(12).TextColor(k.Ink).Background(k.Paper).Border(1, k.Rule).Radius(k.R(3)).AutoFocus().Disabled(edit.busy)
 			if name.Changed() {
 				edit.problem = ""
 			}

@@ -76,9 +76,9 @@ func p1LatencyTable(c *ui.Context, k Ink, w, h float32, rows []p1LatencyRow, tru
 		}
 		ui.Row(c).Width(iw).Height(p1LatHeadH).Padding(0, 10, 1, 10).Gap(8).AlignItems(ui.Center).Background(k.Paper3).
 			InsetShadow(0, -1, 0, 0, k.Hair2).Children(func() {
-			ui.Text(c, "LATENCY").Font(Mono).FontSize(7.5).LetterSpacing(.6).TextColor(k.InkSoft).NoWrap()
+			ui.Text(c, k.caps("LATENCY")).Font(k.mono()).FontSize(7.5).LetterSpacing(k.track(.6)).TextColor(k.InkSoft).NoWrap()
 			ui.Box(c).Grow(1).AlignItems(ui.End).Children(func() {
-				ui.Text(c, sub).Font(Mono).FontSize(9.5).TextColor(k.Muted).NoWrap()
+				ui.Text(c, sub).Font(k.mono()).FontSize(9.5).TextColor(k.Muted).NoWrap()
 			})
 		})
 		ui.Scroll(c).Width(iw).Height(h - 2 - p1LatHeadH).Children(func() {
@@ -100,7 +100,7 @@ func p1LatencyTable(c *ui.Context, k Ink, w, h float32, rows []p1LatencyRow, tru
 							p1P98(cell, k)
 						}
 						cell.Children(func() {
-							ui.Text(c, head).Font(Mono).FontSize(6.5).LetterSpacing(.39).TextColor(col).NoWrap()
+							ui.Text(c, head).Font(k.mono()).FontSize(6.5).LetterSpacing(k.track(.39)).TextColor(col).NoWrap()
 						})
 					}
 				})
@@ -122,17 +122,17 @@ func p1LatencyRowView(c *ui.Context, k Ink, cols []float32, r p1LatencyRow, last
 			p1P98(cell, k)
 		}
 		cell.Children(func() {
-			ui.Text(c, text).Font(Mono).FontSize(size).FontWeight(weight).TextColor(col).NoWrap()
+			ui.Text(c, text).Font(k.mono()).FontSize(size).FontWeight(weight).TextColor(col).NoWrap()
 		})
 	}
 	ui.Row(c).Width(cols[0] + cols[1] + cols[2] + cols[3] + cols[4] + cols[5]).Height(p1LatRowH).Label(r.Label + " " + r.Type).Children(func() {
 		ui.Box(c).Width(cols[0]).Height(p1LatRowH).Padding(0, 6, 0, 10).Children(func() {
 			ui.Box(c).Absolute().Left(10).Top(11.5).Children(func() { k.CrGlyph(c, meta.Icon, p1KindInk(k, r.Type), 11) })
 			ui.Box(c).Absolute().Left(26).Top(10.5).Children(func() {
-				ui.Text(c, r.Label).Font(Mono).FontSize(11).FontWeight(600).TextColor(k.Ink).NoWrap()
+				ui.Text(c, r.Label).Font(k.mono()).FontSize(11).FontWeight(600).TextColor(k.Ink).NoWrap()
 			})
 			ui.Box(c).Absolute().Left(26).Top(25.5).Width(cols[0] - 32).Opacity(.75).Children(func() {
-				ui.Text(c, r.Type).Font(Mono).FontSize(8.5).TextColor(k.Muted).SingleLine().Width(cols[0] - 32)
+				ui.Text(c, r.Type).Font(k.mono()).FontSize(8.5).TextColor(k.Muted).SingleLine().Width(cols[0] - 32)
 			})
 		})
 		value(strconv.Itoa(r.Stats.Count), cols[1], 10, 400, k.Muted, 11.5)
@@ -165,7 +165,7 @@ func (s *Store) p1MetricsFilters(c *ui.Context, k Ink, m *p1Metrics, w float32, 
 						m.refresh()
 					}
 				}).Children(func() {
-					ui.Text(c, label).Font(Mono).FontSize(8.5).LetterSpacing(.51).TextColor(k.Ink).NoWrap().Padding(0, 0, 1, 0)
+					ui.Text(c, label).Font(k.mono()).FontSize(8.5).LetterSpacing(k.track(.51)).TextColor(k.Ink).NoWrap().Padding(0, 0, 1, 0)
 				})
 			}
 		})
@@ -192,7 +192,7 @@ func p1MetricsSelect(c *ui.Context, k Ink, key, label string, w float32, value *
 	}
 	widest := float32(0)
 	for _, l := range labels {
-		lw, _ := c.MeasureText(0, ui.Span{Text: l, Font: Mono, Size: 11})
+		lw, _ := c.MeasureText(0, ui.Span{Text: l, Font: k.mono(), Size: 11})
 		widest = max(widest, lw)
 	}
 	sw := min(widest+30.6, w*.45)
@@ -200,7 +200,7 @@ func p1MetricsSelect(c *ui.Context, k Ink, key, label string, w float32, value *
 	sel := ui.SelectBase(c.Key(key), &picked)
 	sel.Trigger.Width(sw).Height(24).Padding(0, 4, 0, 6).Gap(4).AlignItems(ui.Center).Background(k.Card).Border(1, k.Rule).
 		Label(label).Children(func() {
-		ui.Text(c, shown).Font(Mono).FontSize(11).TextColor(k.Ink).SingleLine().Grow(1).MinWidth(0)
+		ui.Text(c, shown).Font(k.mono()).FontSize(11).TextColor(k.Ink).SingleLine().Grow(1).MinWidth(0)
 		p1Chevron(c, k)
 	})
 	if sel.Trigger.Changed() {
@@ -218,7 +218,7 @@ func p1MetricsSelect(c *ui.Context, k Ink, key, label string, w float32, value *
 				item.Background(k.GoldSoft)
 			}
 			item.Children(func() {
-				ui.Text(c, l).Font(Mono).FontSize(11).TextColor(k.Ink).NoWrap()
+				ui.Text(c, l).Font(k.mono()).FontSize(11).TextColor(k.Ink).NoWrap()
 			})
 		}
 	})
@@ -239,7 +239,7 @@ func p1Timeline(c *ui.Context, k Ink, w, h float32, events []source.MetricEvent)
 					if d := p1DayLabel(e.Timestamp); i == 0 || d != day {
 						day = d
 						ui.Box(c).Width(iw).Height(p1DayH).Padding(3, 10, 0, 10).Background(k.Paper3).InsetShadow(0, -1, 0, 0, k.Hair2).Children(func() {
-							ui.Text(c, Caps(d)).Label(d).Font(Mono).FontSize(7.5).LetterSpacing(.6).TextColor(k.InkSoft).NoWrap()
+							ui.Text(c, k.caps(d)).Label(d).Font(k.mono()).FontSize(7.5).LetterSpacing(k.track(.6)).TextColor(k.InkSoft).NoWrap()
 						})
 					}
 					p1EventRow(c, k, iw, e)
@@ -257,15 +257,15 @@ func p1EventRow(c *ui.Context, k Ink, w float32, e source.MetricEvent) {
 	}
 	ui.Row(c).Width(w).Height(p1EventH).Padding(5, 10, 6, 10).Gap(8).AlignItems(ui.Center).InsetShadow(0, -1, 0, 0, k.Hair2).
 		Label(e.EntityName + " " + meta.Verb).Children(func() {
-		ui.Text(c, p1TimeLabel(e.Timestamp)).Font(Mono).FontSize(10).LineHeight(1.3).TextColor(k.Muted).Wrap().Width(44)
+		ui.Text(c, p1TimeLabel(e.Timestamp)).Font(k.mono()).FontSize(10).LineHeight(1.3).TextColor(k.Muted).Wrap().Width(44)
 		k.CrGlyph(c, meta.Icon, p1KindInk(k, e.Type), 12)
-		spans := []ui.Span{{Text: e.EntityName, Font: Mono, Size: 11, Weight: 600, Color: k.Ink}, {Text: " " + meta.Verb, Font: Mono, Size: 11, Color: k.InkSoft}}
+		spans := []ui.Span{{Text: e.EntityName, Font: k.mono(), Size: 11, Weight: 600, Color: k.Ink}, {Text: " " + meta.Verb, Font: k.mono(), Size: 11, Color: k.InkSoft}}
 		if d := eventDetail(e.Type, details); d != nil && *d != "" {
-			spans = append(spans, ui.Span{Text: " · " + *d, Font: Mono, Size: 11, Color: k.Muted})
+			spans = append(spans, ui.Span{Text: " · " + *d, Font: k.mono(), Size: 11, Color: k.Muted})
 		}
 		ui.RichText(c, spans...).SingleLine().Grow(1).MinWidth(0)
 		ui.Box(c).MaxWidth(w * .3).Children(func() {
-			ui.Text(c, Caps(e.WorkspaceName)).Label(e.WorkspaceName).Font(Mono).FontSize(7).LetterSpacing(.28).TextColor(k.Muted).SingleLine()
+			ui.Text(c, k.caps(e.WorkspaceName)).Label(e.WorkspaceName).Font(k.mono()).FontSize(7).LetterSpacing(k.track(.28)).TextColor(k.Muted).SingleLine()
 		})
 	})
 }
@@ -281,6 +281,6 @@ const p1EmptyRow float32 = 10 + 16
 // p1EmptyRowAt is "No events in this range." in an empty timeline, inside its height.
 func p1EmptyRowAt(c *ui.Context, k Ink, w float32) {
 	ui.Box(c).Width(w-2).Height(p1EmptyRow).Padding(10, 10, 0, 10).Children(func() {
-		ui.Text(c, "No events in this range.").Font(Mono).FontSize(11).LineHeight(16.0 / 11).TextColor(k.Muted).NoWrap()
+		ui.Text(c, "No events in this range.").Font(k.mono()).FontSize(11).LineHeight(16.0 / 11).TextColor(k.Muted).NoWrap()
 	})
 }

@@ -138,7 +138,7 @@ func (s *Store) agentCardScaled(c *ui.Context, k Ink, host string, a FleetAgent,
 			if f := s.m17FailureOf(a); f != nil {
 				word = map[bool]string{true: "could not start", false: "stopped"}[f.Blocked]
 			}
-			ui.Text(c, Caps(word)).Font(Mono).FontSize(L(10)).FontWeight(weight).LetterSpacing(L(1.2)).
+			ui.Text(c, k.caps(word)).Font(k.mono()).FontSize(L(10)).FontWeight(weight).LetterSpacing(k.track(L(1.2))).
 				LineHeight(1.2).TextColor(col).SingleLine().MaxWidth(L(180)).Margin(L(2.2), 0, 0, 0)
 		}), (15.15+64*fk+10.17)*sc, 9.2*sc)
 		if card := s.itemCard(a.ID); card != nil && card.Cwd != "" {
@@ -174,11 +174,11 @@ func (s *Store) agentCardScaled(c *ui.Context, k Ink, host string, a FleetAgent,
 					room := L(228)
 					ui.Row(c).Width(room).Height(L(16)).Gap(L(5.5)).AlignItems(ui.Center).Children(func() {
 						if lead != "" {
-							lw, _ := c.MeasureText(0, ui.Span{Text: lead, Font: Mono, Size: L(11.5), Weight: 600})
-							ui.Text(c, lead).Font(Mono).FontSize(L(11.5)).FontWeight(600).TextColor(leadColor).NoWrap().Width(lw + 1)
+							lw, _ := c.MeasureText(0, ui.Span{Text: lead, Font: k.mono(), Size: L(11.5), Weight: 600})
+							ui.Text(c, lead).Font(k.mono()).FontSize(L(11.5)).FontWeight(600).TextColor(leadColor).NoWrap().Width(lw + 1)
 							room -= lw + 1 + L(5.5)
 						}
-						ui.Text(c, text).Font(Mono).FontSize(L(11.5)).FontWeight(weight).TextColor(color).SingleLine().Width(room)
+						ui.Text(c, text).Font(k.mono()).FontSize(L(11.5)).FontWeight(weight).TextColor(color).SingleLine().Width(room)
 					})
 				}
 				if turn.Title != nil {
@@ -213,7 +213,7 @@ func (s *Store) agentCardScaled(c *ui.Context, k Ink, host string, a FleetAgent,
 						body = turn.Latest.Full
 					}
 					// At Chrome's own 16px pitch, line by line (p4Lines).
-					p4Lines(c, strings.TrimRight(body, "\n"), ui.Span{Font: Mono, Size: L(11.5), Color: k.Ink}, L(228), L(16), 0)
+					p4Lines(c, strings.TrimRight(body, "\n"), ui.Span{Font: k.mono(), Size: L(11.5), Color: k.Ink}, L(228), L(16), 0)
 				}
 			})
 		}), 17*sc, 67*sc)
@@ -232,7 +232,7 @@ func (s *Store) agentCardScaled(c *ui.Context, k Ink, host string, a FleetAgent,
 		}
 		At(ui.Box(c).Size(L(22), L(22)).Radius(k.R(L(11))).Background(k.Card).Border(1, k.Hair2).
 			AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			ui.Text(c, "×").Font(Mono).FontSize(L(13)).TextColor(k.Muted)
+			ui.Text(c, "×").Font(k.mono()).FontSize(L(13)).TextColor(k.Muted)
 		}), w-4.2, -15.4).Key("card-del").Label("Remove " + a.Name).OnClick(func() { s.closing, s.closeErr = a.ID, "" })
 	}), x, y).Key("card-" + a.ID).Label(a.Name + "'s card")
 	s.cardMenuPress(cardEl, a.ID)
@@ -251,7 +251,7 @@ func (s *Store) replyBox(c *ui.Context, k Ink, a FleetAgent, L func(float64) flo
 		if f := s.m17.failure[a.ID]; f != nil && f.Blocked && a.Phase == "offline" {
 			hint = a.Name + " could not start"
 		}
-		in := imeTextInputBase(c.Key("reply-"+a.ID), draft).Placeholder(hint).Font(Mono).FontSize(L(11)).
+		in := imeTextInputBase(c.Key("reply-"+a.ID), draft).Placeholder(hint).Font(k.mono()).FontSize(L(11)).
 			TextColor(k.Ink).PlaceholderColor(k.Muted).CaretColor(k.Ink).Width(L(wide) - L(13) - L(24) - L(4)).
 			Label("Quick reply to " + a.Name)
 		if in.Submitted() {
@@ -268,7 +268,7 @@ func (s *Store) replyBox(c *ui.Context, k Ink, a FleetAgent, L func(float64) flo
 		send := ui.Box(c).Size(L(24), L(24)).Radius(k.R(L(6))).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			// No ➜ in JetBrains Mono: each side falls back, and MyGo centres the
 			// fallback's advance, wider than its ink — 6 left and 1 low at 1.4.
-			ui.Text(c, "➜").Font(Mono).FontSize(L(12)).TextColor(fg).Translate(L(4.3), L(-0.7))
+			ui.Text(c, "➜").Font(k.mono()).FontSize(L(12)).TextColor(fg).Translate(L(4.3), L(-0.7))
 		}).Key("send-" + a.ID).Label("Send")
 		if ww, _ := c.Size(); p6Narrow(float64(ww)) {
 			// One press: the keyboard's dismissal moves the card before a release lands (owner 12-10).
@@ -287,7 +287,7 @@ func (s *Store) replyBox(c *ui.Context, k Ink, a FleetAgent, L func(float64) flo
 func nowLine(c *ui.Context, k Ink, L func(float64) float32, text string, color ui.Color, weight int) {
 	ui.Row(c).Width(L(228)).Height(L(16)).Gap(L(5.5)).AlignItems(ui.Center).Children(func() {
 		ui.Box(c).Size(L(6), L(6)).Radius(k.R(L(3))).Background(color)
-		ui.Text(c, text).Font(Mono).FontSize(L(11.5)).FontWeight(weight).TextColor(color).SingleLine().Width(L(228) - L(6) - L(5.5))
+		ui.Text(c, text).Font(k.mono()).FontSize(L(11.5)).FontWeight(weight).TextColor(color).SingleLine().Width(L(228) - L(6) - L(5.5))
 	})
 }
 

@@ -57,15 +57,15 @@ func (s *Store) p2ServedLine(c *ui.Context, k Ink, sv *p2Served, w float32) ui.E
 		cost = "paid " + sv.Paid.Price + " " + sv.Paid.Asset + " once, at the start"
 	}
 	word := func(t string) {
-		ui.Text(c, t).Font(Mono).FontSize(10.5).LineHeight(1.45).TextColor(k.Muted).NoWrap().Translate(0, -1) // MyGo sets mono a pixel low
+		ui.Text(c, t).Font(k.mono()).FontSize(10.5).LineHeight(1.45).TextColor(k.Muted).NoWrap().Translate(0, -1) // MyGo sets mono a pixel low
 	}
 	sep := func() {
-		ui.Text(c, "·").Font(Mono).FontSize(10.5).LineHeight(1.45).TextColor(k.Hair2).NoWrap().Translate(0, -1)
+		ui.Text(c, "·").Font(k.mono()).FontSize(10.5).LineHeight(1.45).TextColor(k.Hair2).NoWrap().Translate(0, -1)
 	}
 	return ui.Row(c).Size(w, p2ServedH).Padding(5, 12, 6, 12).Gap(6).AlignItems(ui.End).Background(k.Paper2).
 		Radius(k.R(12), k.R(12), 0, 0).BorderWidth(0, 0, 1, 0).BorderColor(k.Hair2).Label("This session").Children(func() {
 		// .k: 7px capitals at .07em in the dim ink, on the line's baseline.
-		ui.Text(c, "THIS SESSION").Font(Mono).FontSize(7).LetterSpacing(0.49).TextColor(k.Dim).NoWrap().Margin(0, 0, 2, 0).Translate(0, -1)
+		ui.Text(c, k.caps("THIS SESSION")).Font(k.mono()).FontSize(7).LetterSpacing(k.track(0.49)).TextColor(k.Dim).NoWrap().Margin(0, 0, 2, 0).Translate(0, -1)
 		word("opened " + p2OpenedLabel(sv.OpenedAt, time.Now()))
 		sep()
 		word(cost)

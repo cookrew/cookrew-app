@@ -99,7 +99,7 @@ func InkOf(id string, dark bool) Ink {
 	}
 	k := inkFromTokens(t, dark && s.Mode != "light" || s.Mode == "dark", id)
 	k.VI = s.VI
-	return k.quietFills().bloomFills()
+	return k.quietFills().bloomFills().porcelainFills()
 }
 
 // inkFromTokens is one scheme's --sumi-* tokens (without the prefix) as an Ink.

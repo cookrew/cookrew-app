@@ -11,8 +11,9 @@ import (
 // its \s and . are JavaScript's, spelled out for RE2.
 
 type MdInline struct {
-	Type     string     `json:"type"` // text strong em code
+	Type     string     `json:"type"` // text strong em code link
 	Value    string     `json:"value,omitempty"`
+	Href     string     `json:"href,omitempty"` // a link's destination: a web page
 	Children []MdInline `json:"children,omitempty"`
 }
 
@@ -40,7 +41,10 @@ var (
 	fenceOpenRE = regexp.MustCompile("^```(" + jsDot + "*)$")
 	fenceEndRE  = regexp.MustCompile("^```[" + jsSpace + "]*$")
 	tableRuleRE = regexp.MustCompile(`^:?-+:?$`)
-	crlf        = regexp.MustCompile(`\r\n?`)
+	// linkHrefRE is markdown.ts · LINK_HREF_RE: a web page only, with no space,
+	// bracket or angle in it (external-url.ts allows the same destinations).
+	linkHrefRE = regexp.MustCompile(`(?i)^https?://[^` + jsSpace + `()<>]+$`)
+	crlf       = regexp.MustCompile(`\r\n?`)
 )
 
 func splitRow(line string, codeSpans bool) []string {
@@ -158,6 +162,33 @@ func findEmphasisClose(src string, from int, delim byte) int {
 	return -1
 }
 
+// linkAt is markdown.ts · linkAt: a link "[label](https://…)" starting at i, its
+// label still raw, or ok false when those brackets are not one (nothing after
+// the (, an empty label, a destination that is not a web page).
+func linkAt(src string, i int) (label, href string, end int, ok bool) {
+	if at(src, i) != '[' {
+		return
+	}
+	close := strings.IndexByte(src[i+1:], ']')
+	if close < 0 {
+		return
+	}
+	close += i + 1
+	if at(src, close+1) != '(' {
+		return
+	}
+	stop := strings.IndexByte(src[close+2:], ')')
+	if stop < 0 {
+		return
+	}
+	stop += close + 2
+	label, href = src[i+1:close], src[close+2:stop]
+	if jsTrim(label) == "" || !linkHrefRE.MatchString(href) {
+		return
+	}
+	return label, href, stop + 1, true
+}
+
 // ParseInline is markdown.ts · parseInline.
 func ParseInline(src string) []MdInline {
 	out := []MdInline{}
@@ -176,6 +207,14 @@ func ParseInline(src string) []MdInline {
 				flush()
 				out = append(out, MdInline{Type: "code", Value: src[i+1 : j]})
 				i = j + 1
+				continue
+			}
+		}
+		if c == '[' {
+			if label, href, end, ok := linkAt(src, i); ok {
+				flush()
+				out = append(out, MdInline{Type: "link", Href: href, Children: ParseInline(label)})
+				i = end
 				continue
 			}
 		}

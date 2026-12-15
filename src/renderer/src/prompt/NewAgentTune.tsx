@@ -35,10 +35,11 @@ export function newAgentLabel(tune: LaunchTune, gateway: NewAgentGateway): strin
  * shows none.
  *
  * Its menu is fixed over the chip, as the harness menu is: the dock clips
- * anything that hangs out of it. A pick keeps the menu open, so both knobs
- * can be set in one visit; outside, Esc or the chip closes it. The host puts
- * the caret in the box on each pick (GlobalPrompt), and the menu rides the
- * keyboard that may bring up (rise-anchor.ts); typing the prompt closes it.
+ * anything that hangs out of it. A model pick closes it (the chip reads the
+ * new model); an effort pick keeps it open; outside, Esc or the chip closes
+ * it. The host puts the caret in the box on each pick (GlobalPrompt), and the
+ * menu rides the keyboard that may bring up (rise-anchor.ts); typing the
+ * prompt closes it.
  */
 
 const KNOB_LABEL: Record<LaunchKnob, string> = { model: 'MODEL', effort: 'EFFORT' }
@@ -87,9 +88,13 @@ export function NewAgentTune({
   const levels = (model: string | null | undefined): readonly string[] =>
     merged ? newAgentEffortLevels(offer, model, gateway) : effortOffer(offer, model ?? undefined)
   // The effort is kept across a model change where the new model takes it (owner 2026-11-04).
+  // A MODEL pick closes the menu (owner 2026-12-15: 点击模型选中后，popout 的选项卡应该退出，
+  // chip 切到新模型): the chip already reads the pick, so it shows the new model at once. The
+  // effort rows stay open after their own pick, as they were: the model is the visit's end.
   const pickModel = (value: string | null): void => {
     onPick('model', value)
     if (tune.effort && !levels(value).includes(tune.effort)) onPick('effort', null)
+    setAt(null)
   }
   return (
     <span className="cr-prompt-new">

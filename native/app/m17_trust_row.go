@@ -113,9 +113,9 @@ func (s *Store) m17TrustRowView(c *ui.Context, k Ink, w float64) {
 			}
 			b := ui.Column(c).MaxWidth(width).Margin(6, 0, 6, 0).Padding(6, 12).Border(1, k.Hair2).Radius(k.R(16)).Background(k.Card).
 				AlignItems(ui.Center).Children(func() {
-				ui.Text(c, ask).Font(Mono).FontSize(12).FontWeight(500).LineHeight(1.4).TextColor(k.Ink).Wrap().TextAlign(ui.Center).MaxWidth(width-26).Margin(-lift, 0, lift, 0)
+				ui.Text(c, ask).Font(k.mono()).FontSize(12).FontWeight(500).LineHeight(1.4).TextColor(k.Ink).Wrap().TextAlign(ui.Center).MaxWidth(width-26).Margin(-lift, 0, lift, 0)
 				if !t.busy {
-					ui.Text(c, how).Font(Mono).FontSize(11).LineHeight(1.4).TextColor(k.Muted).Wrap().TextAlign(ui.Center).MaxWidth(width-26).Margin(1, 0, 1, 0) // 2 above, the mono lifted 1
+					ui.Text(c, how).Font(k.mono()).FontSize(11).LineHeight(1.4).TextColor(k.Muted).Wrap().TextAlign(ui.Center).MaxWidth(width-26).Margin(1, 0, 1, 0) // 2 above, the mono lifted 1
 				} else {
 					steadyGap(c)
 				}

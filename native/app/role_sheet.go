@@ -158,7 +158,7 @@ func roleSheet(c *ui.Context, k Ink, ww, wh float32, key, title, sub string, clo
 				ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(2).Children(func() {
 					ui.Text(c, title).Font(k.face()).FontSize(18).FontWeight(600).TextColor(k.Ink).SingleLine()
 					if sub != "" {
-						ui.Text(c, sub).Font(Mono).FontSize(9).LetterSpacing(0.5).TextColor(k.InkSoft).SingleLine()
+						ui.Text(c, sub).Font(k.mono()).FontSize(9).LetterSpacing(k.track(0.5)).TextColor(k.InkSoft).SingleLine()
 					}
 				})
 				ui.Box(c).Padding(2).Key(key + "-close").Label("Close").OnClick(close).Children(func() { k.CrGlyph(c, "close", k.InkSoft, 14) })
@@ -177,7 +177,7 @@ func roleSheet(c *ui.Context, k Ink, ww, wh float32, key, title, sub string, clo
 }
 
 func roleLabel(c *ui.Context, k Ink, text string) {
-	ui.Text(c, Caps(text)).Font(Mono).FontSize(9).LetterSpacing(0.76).TextColor(k.InkSoft).Padding(4, 0, 0, 0)
+	ui.Text(c, k.caps(text)).Font(k.mono()).FontSize(9).LetterSpacing(k.track(0.76)).TextColor(k.InkSoft).Padding(4, 0, 0, 0)
 }
 
 func sheetButton(c *ui.Context, k Ink, key, word string, primary, disabled bool, do func()) {
@@ -186,7 +186,7 @@ func sheetButton(c *ui.Context, k Ink, key, word string, primary, disabled bool,
 		bg, fg = k.Ink, k.Paper
 	}
 	b := ui.Box(c).Padding(6, 12).Radius(k.R(4)).Background(bg).Border(1, k.Ink).Key(key).Label(word).Children(func() {
-		ui.Text(c, word).Font(Mono).FontSize(9.5).LetterSpacing(0.76).TextColor(fg).NoWrap()
+		ui.Text(c, word).Font(k.mono()).FontSize(9.5).LetterSpacing(k.track(0.76)).TextColor(fg).NoWrap()
 	})
 	if disabled {
 		b.Opacity(0.4)
@@ -203,12 +203,12 @@ func skillRow(c *ui.Context, k Ink, key string, sk source.RoleSkill, open bool, 
 	}
 	ui.Column(c.Key(key)).FillWidth().Padding(8, 10).Gap(4).Radius(k.R(6)).Background(k.Paper).Border(1, k.Hair2).Children(func() {
 		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Baseline).Key(key + "-head").Label("Skill " + sk.Name).OnClick(toggle).Children(func() {
-			ui.Text(c, arrow).Font(Mono).FontSize(10).TextColor(k.InkSoft)
-			ui.Text(c, sk.Name).Font(Mono).FontSize(11).FontWeight(700).TextColor(k.Ink).NoWrap()
+			ui.Text(c, arrow).Font(k.mono()).FontSize(10).TextColor(k.InkSoft)
+			ui.Text(c, sk.Name).Font(k.mono()).FontSize(11).FontWeight(700).TextColor(k.Ink).NoWrap()
 			ui.Text(c, sk.Description).Font(Sans).FontSize(11.5).TextColor(k.InkSoft).Wrap().Shrink(1).MinWidth(0)
 		})
 		if open {
-			ui.Text(c, sk.Body).Font(Mono).FontSize(10.5).LineHeight(1.45).TextColor(k.Ink).Wrap().Padding(4, 0, 0, 18)
+			ui.Text(c, sk.Body).Font(k.mono()).FontSize(10.5).LineHeight(1.45).TextColor(k.Ink).Wrap().Padding(4, 0, 0, 18)
 		}
 	})
 }
@@ -233,7 +233,7 @@ func (s *Store) roleDetailView(c *ui.Context, k Ink, ww, wh float32) {
 			ui.Text(c, role.Summary).Font(Sans).FontSize(13).LineHeight(1.45).TextColor(k.Ink).Wrap()
 		}
 		roleLabel(c, k, "Prompt")
-		ui.Text(c, role.Prompt).Font(Mono).FontSize(11).LineHeight(1.5).TextColor(k.Ink).Wrap().Padding(10).Radius(k.R(6)).
+		ui.Text(c, role.Prompt).Font(k.mono()).FontSize(11).LineHeight(1.5).TextColor(k.Ink).Wrap().Padding(10).Radius(k.R(6)).
 			Background(k.Paper).Border(1, k.Hair2).FillWidth().Key("role-detail-prompt")
 		skills := role.Skills
 		if d.detail != nil {
@@ -288,18 +288,18 @@ func (s *Store) roleDelete(d *roleDetailSheet) {
 }
 
 func roleField(c *ui.Context, k Ink, key string, value *string, placeholder, label string) ui.Element {
-	return imeTextInputBase(c.Key(key), value).Placeholder(placeholder).Font(Mono).FontSize(12).TextColor(k.Ink).PlaceholderColor(k.Muted).
+	return imeTextInputBase(c.Key(key), value).Placeholder(placeholder).Font(k.mono()).FontSize(12).TextColor(k.Ink).PlaceholderColor(k.Muted).
 		CaretColor(k.Ink).FillWidth().Padding(6, 8).Radius(k.R(4)).Background(k.Paper).InsetShadow(0, 0, 0, 1, k.Hair2).Label(label)
 }
 
 func roleArea(c *ui.Context, k Ink, key string, value *string, h float32, label string) ui.Element {
-	return imeTextAreaBase(c.Key(key), value).Font(Mono).FontSize(11).LineHeight(1.5).TextColor(k.Ink).CaretColor(k.Ink).
+	return imeTextAreaBase(c.Key(key), value).Font(k.mono()).FontSize(11).LineHeight(1.5).TextColor(k.Ink).CaretColor(k.Ink).
 		FillWidth().Height(h).Padding(8).Radius(k.R(4)).Background(k.Paper).InsetShadow(0, 0, 0, 1, k.Hair2).Label(label)
 }
 
 func findingLines(c *ui.Context, k Ink, fs []source.RoleFinding) {
 	for _, f := range fs {
-		ui.Text(c, "⚠ "+f.Where+": looks like a "+f.Kind+". Remove it to save.").Font(Mono).FontSize(10).TextColor(k.Wait).Wrap().Label("alert: secret in " + f.Where)
+		ui.Text(c, "⚠ "+f.Where+": looks like a "+f.Kind+". Remove it to save.").Font(k.mono()).FontSize(10).TextColor(k.Wait).Wrap().Label("alert: secret in " + f.Where)
 	}
 }
 
@@ -326,7 +326,7 @@ func (s *Store) roleReviewView(c *ui.Context, k Ink, ww, wh float32) {
 		switch {
 		case rv.busy:
 			roleHint(c, k, "Reading "+rv.agentName+"'s record and distilling it into a prompt and skills, with secrets and paths taken out. Nothing is saved until you press SAVE.")
-			ui.Text(c, "Distilling… "+itoa(int(time.Since(rv.started).Seconds()))+" s").Font(Mono).FontSize(10).TextColor(k.SealText).Key("role-review-wait")
+			ui.Text(c, "Distilling… "+itoa(int(time.Since(rv.started).Seconds()))+" s").Font(k.mono()).FontSize(10).TextColor(k.SealText).Key("role-review-wait")
 			c.Invalidate()
 			return
 		case rv.draft == nil:
@@ -382,7 +382,7 @@ func (s *Store) roleDraftForm(c *ui.Context, k Ink, rv *roleReview) {
 					arrow = "▾"
 				}
 				ui.Box(c).Padding(2, 4).Key("role-skill-open-" + itoa(idx)).Label("Show the body").OnClick(func() { rv.open[idx] = !rv.open[idx] }).Children(func() {
-					ui.Text(c, arrow).Font(Mono).FontSize(11).TextColor(k.InkSoft)
+					ui.Text(c, arrow).Font(k.mono()).FontSize(11).TextColor(k.InkSoft)
 				})
 				ui.Box(c).Grow(1).Shrink(1).MinWidth(0).Children(func() {
 					roleField(c, k, "role-skill-name-"+itoa(idx), &sk.Name, "kebab-case-name", "Skill name")

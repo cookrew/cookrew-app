@@ -49,7 +49,7 @@ func (s *Store) drawLines(c *ui.Context, k Ink, w float32, ls []uline, h lineHoo
 			ui.Text(c, l.Text).Font(Sans).FontSize(12).LineHeight(1.4).TextColor(k.Seal).Wrap().Width(w).Label("alert: " + l.Text)
 		case "words":
 			ui.Box(c).Width(w).Padding(8, 10).Radius(k.R(6)).Background(k.Paper2).Children(func() {
-				ui.Text(c, l.Text).Font(Mono).FontSize(14).FontWeight(600).LetterSpacing(.4).TextColor(k.Ink).Wrap().Width(w - 20)
+				ui.Text(c, l.Text).Font(k.mono()).FontSize(14).FontWeight(600).LetterSpacing(k.track(.4)).TextColor(k.Ink).Wrap().Width(w - 20)
 			})
 		case "link":
 			t := ui.Text(c, l.Text).Font(Sans).FontSize(12).FontWeight(600).TextColor(k.Gold)

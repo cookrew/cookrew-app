@@ -133,7 +133,7 @@ func (s *Store) p1MetricsPanel(c *ui.Context, k Ink, m *p1Metrics, w, h float32)
 					count += " (capped)"
 				}
 				ui.Box(c).Grow(1).Margin(0, 4, 0, 0).AlignItems(ui.End).Children(func() {
-					ui.Text(c, count).Font(Mono).FontSize(11).TextColor(k.Muted).NoWrap()
+					ui.Text(c, count).Font(k.mono()).FontSize(11).TextColor(k.Muted).NoWrap()
 				})
 				ui.Box(c).Size(30, 30).Radius(k.R(5)).Background(k.Card).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center).
 					Label("Close").OnClick(closeIt).Children(func() { k.CrGlyph(c, "close", k.Ink, 12) })
@@ -157,8 +157,8 @@ func p1MetricsCounts(c *ui.Context, k Ink, w float32, counts map[string]int) {
 	ui.Row(c).Width(w).Height(50).Gap(6).Children(func() {
 		for _, mo := range p1MetricOrder {
 			ui.Column(c).Width(tw).Height(50).Padding(8, 4).Gap(2).AlignItems(ui.Center).Background(k.Paper).InsetShadow(0, 0, 0, 1, k.Hair2).Children(func() {
-				ui.Text(c, strconv.Itoa(counts[mo.Key])).Font(Mono).FontSize(16).LineHeight(21.0 / 16).TextColor(k.SealText).NoWrap()
-				ui.Text(c, Caps(mo.Label)).Label(mo.Label).Font(Mono).FontSize(6.5).LineHeight(9 / 6.5).LetterSpacing(.26).TextColor(k.Muted).NoWrap()
+				ui.Text(c, strconv.Itoa(counts[mo.Key])).Font(k.mono()).FontSize(16).LineHeight(21.0 / 16).TextColor(k.SealText).NoWrap()
+				ui.Text(c, k.caps(mo.Label)).Label(mo.Label).Font(k.mono()).FontSize(6.5).LineHeight(9 / 6.5).LetterSpacing(k.track(.26)).TextColor(k.Muted).NoWrap()
 			})
 		}
 	})
@@ -173,6 +173,6 @@ func p1MetricsBanner(c *ui.Context, k Ink, w float32, rng string) {
 	text := "SHOWING THE NEWEST 2,000 EVENTS — the log holds more than this" + tail +
 		". The counts and the LATENCY percentiles below describe this slice, not the full range. Narrow the range to measure a window whole."
 	ui.Box(c).Width(w).Padding(6, 10).Background(k.GoldSoft).InsetShadow(0, 0, 0, 1, k.Hair2).Children(func() {
-		ui.Text(c, text).Font(Mono).FontSize(9.5).LineHeight(1.35).TextColor(k.InkSoft).Wrap().Width(w - 20)
+		ui.Text(c, text).Font(k.mono()).FontSize(9.5).LineHeight(1.35).TextColor(k.InkSoft).Wrap().Width(w - 20)
 	})
 }

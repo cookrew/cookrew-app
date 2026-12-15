@@ -19,7 +19,7 @@ func p4RoomTag(c *ui.Context, k Ink, text, username string) ui.Element {
 		if username != "" {
 			p7RoomAvatar(c, k, username, 16, false, false)
 		}
-		ui.Text(c, text).Font(Mono).FontSize(10).LineHeight(1.4).TextColor(k.SealText)
+		ui.Text(c, text).Font(k.mono()).FontSize(10).LineHeight(1.4).TextColor(k.SealText)
 	})
 }
 
@@ -117,7 +117,7 @@ func p4RoomWords(c *ui.Context, k Ink, src string, w float32) {
 			if i > 0 {
 				_, gap = mdMargins(b)
 			}
-			p1BodyLift(ui.RichText(c, mdSpans(k, b.Children, k.bodyFace(), 400, false, k.Ink)...).Font(k.bodyFace()).FontSize(mdSize).
+			p1BodyLift(mdInlineText(c, k, deskType, b.Children, k.bodyFace(), 400, false, k.Ink).Font(k.bodyFace()).FontSize(mdSize).
 				FixedLineHeight(mdSize*1.45).Wrap().MaxWidth(w), mdSize, mdSize*1.45).Margin(gap, 0, 0, 0)
 		}
 	})

@@ -193,3 +193,33 @@ describe('parseMarkdown (GitHub tables)', () => {
     expect(parseMarkdown(t('```', '| a | b |', '|---|---|', '```')).map((b) => b.type)).toEqual(['code'])
   })
 })
+
+describe('parseInline (links)', () => {
+  it('renders [label](https://…) as a link, the words around it beside it', () => {
+    const href = 'https://github.com/cookrew/cookrew-app/actions/runs/49457122599'
+    expect(parseInline(`[run 49457122599](${href}) is green`)).toEqual([
+      { type: 'link', href, children: [{ type: 'text', value: 'run 49457122599' }] },
+      { type: 'text', value: ' is green' }
+    ])
+  })
+
+  it('parses the label, so bold and code inside a link work', () => {
+    expect(parseInline('see [**docs**](https://cookrew.dev/docs) now')[1]).toEqual({
+      type: 'link',
+      href: 'https://cookrew.dev/docs',
+      children: [{ type: 'strong', children: [{ type: 'text', value: 'docs' }] }]
+    })
+    expect(parseInline('[`c`](https://x.io)')[0]).toEqual({
+      type: 'link',
+      href: 'https://x.io',
+      children: [{ type: 'code', value: 'c' }]
+    })
+  })
+
+  it('leaves anything that is not a web link as words', () => {
+    for (const src of ['[x] not a link', '[x]()', '[x](javascript:alert(1))', '[x](/relative/path)', '[x](https://has space)', '[x](https://unclosed']) {
+      expect(parseInline(src).some((n) => n.type === 'link')).toBe(false)
+    }
+    expect(parseInline('[]()')).toEqual([{ type: 'text', value: '[]()' }])
+  })
+})

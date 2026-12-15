@@ -67,7 +67,7 @@ func (s *Store) itemBrowserWho(c *ui.Context, k Ink, t thing, card Card, g p6Ite
 	At(ui.Row(c).Gap(f(itemAddrGap)).AlignItems(ui.Center).Children(func() {
 		ui.Column(c).MinWidth(0).Children(func() {
 			ui.Text(c, t.Title).Font(faceFont).FontSize(f(g.title)).FontWeight(600).LetterSpacing(f(g.title * 0.01)).LineHeight(1.15).TextColor(titleInk).SingleLine().MaxWidth(wordsW)
-			ui.Text(c, address).Font(Mono).FontSize(f(g.line)).LetterSpacing(f(g.line * 0.06)).LineHeight(1.2).TextColor(k.Muted).SingleLine().MaxWidth(wordsW)
+			ui.Text(c, address).Font(k.mono()).FontSize(f(g.line)).LetterSpacing(k.track(f(g.line * 0.06))).LineHeight(1.2).TextColor(k.Muted).SingleLine().MaxWidth(wordsW)
 		}).Key("browser-idplate").Label("Address: " + activeBrowserTab(card).URL).Tooltip("Edit the address").
 			OnClick(func() { s.browserEditAddress(card) })
 		itemRound(c, k, "plus", "browser-New tab", "New tab", func() { s.patchBrowser(card.ID, addTabPatch(card, newTabID())) })

@@ -50,7 +50,7 @@ func (s *Store) routeAccounts(c *ui.Context, k Ink, st *RouteState, w float32) {
 		return
 	}
 	ui.Row(c).Width(w).Margin(10, 0, 4, 0).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, "MODELS & ACCOUNTS").Font(Mono).FontSize(8.5).LetterSpacing(1).TextColor(k.InkSoft).Grow(1)
+		ui.Text(c, k.caps("MODELS & ACCOUNTS")).Font(k.mono()).FontSize(8.5).LetterSpacing(k.track(1)).TextColor(k.InkSoft).Grow(1)
 		routeBtn(c, k, "Add", false, false, func() { r.addOpen = !r.addOpen })
 	})
 	if r.addOpen {
@@ -65,7 +65,7 @@ func (s *Store) routeAccounts(c *ui.Context, k Ink, st *RouteState, w float32) {
 				}
 				it := ui.Column(c).FillWidth().Padding(7, 10).Gap(2).Label(title).Children(func() {
 					ui.Text(c, title).Font(Sans).FontSize(12.5).FontWeight(700).TextColor(k.Ink)
-					ui.Text(c, hint).Font(Mono).FontSize(10.5).TextColor(k.Muted).Wrap().Width(min(w, 360) - 24)
+					ui.Text(c, hint).Font(k.mono()).FontSize(10.5).TextColor(k.Muted).Wrap().Width(min(w, 360) - 24)
 				})
 				if line == "" || busy != "" {
 					it.Opacity(0.5)
@@ -79,7 +79,7 @@ func (s *Store) routeAccounts(c *ui.Context, k Ink, st *RouteState, w float32) {
 			settings := func(title, hint string) {
 				ui.Column(c).FillWidth().Padding(7, 10).Gap(2).Label(title).OnClick(func() { r.addOpen = false; s.openMagpieSettings() }).Children(func() {
 					ui.Text(c, title).Font(Sans).FontSize(12.5).FontWeight(700).TextColor(k.Ink)
-					ui.Text(c, hint).Font(Mono).FontSize(10.5).TextColor(k.Muted).Wrap().Width(min(w, 360) - 24)
+					ui.Text(c, hint).Font(k.mono()).FontSize(10.5).TextColor(k.Muted).Wrap().Width(min(w, 360) - 24)
 				})
 			}
 			settings("API key", "opens Magpie’s settings: Providers › Add, the key typed there, never in a terminal")
@@ -111,14 +111,14 @@ func (s *Store) routeAccounts(c *ui.Context, k Ink, st *RouteState, w float32) {
 	routeSeg(c, k, "Settings", "", w)
 	picks := func(label string, opts []string, on func(string) bool, set func(string), note string) {
 		ui.Row(c).Width(w).Gap(6).Padding(2, 8).AlignItems(ui.Center).Label(label).Children(func() {
-			ui.Text(c, Caps(label)).Font(Mono).FontSize(8.5).LetterSpacing(1).TextColor(k.InkSoft)
+			ui.Text(c, k.caps(label)).Font(k.mono()).FontSize(8.5).LetterSpacing(k.track(1)).TextColor(k.InkSoft)
 			for _, id := range opts {
 				bg, border := k.Paper2, k.Hair2
 				if on(id) {
 					bg, border = k.Gold, k.Rule
 				}
 				ui.Box(c).Padding(2, 7).Background(bg).Border(1.5, border).Label(label + " " + id).OnClick(func() { set(id) }).Children(func() {
-					ui.Text(c, id).Font(Mono).FontSize(11).TextColor(k.Ink).NoWrap()
+					ui.Text(c, id).Font(k.mono()).FontSize(11).TextColor(k.Ink).NoWrap()
 				})
 			}
 			if note != "" {
@@ -165,7 +165,7 @@ func (s *Store) routeAccounts(c *ui.Context, k Ink, st *RouteState, w float32) {
 		arrow = "▾"
 	}
 	ui.Column(c).Width(w).Border(1.5, k.Hair2).Background(k.Paper2).Children(func() {
-		ui.Text(c, Caps(arrow+" Model catalogue · "+count+" · /v1/models")).Font(Mono).FontSize(8.5).LetterSpacing(1).TextColor(k.InkSoft).
+		ui.Text(c, k.caps(arrow+" Model catalogue · "+count+" · /v1/models")).Font(k.mono()).FontSize(8.5).LetterSpacing(k.track(1)).TextColor(k.InkSoft).
 			Padding(6, 10).Label("Model catalogue").OnClick(func() { r.catalogue = !r.catalogue })
 		if r.catalogue {
 			for _, m := range st.Models {
@@ -186,7 +186,7 @@ func (s *Store) routeAccounts(c *ui.Context, k Ink, st *RouteState, w float32) {
 				}
 				ui.Row(c).Padding(3, 10).Gap(6).Children(func() {
 					for i, cell := range []string{m.ID, owner, reason, ctx} {
-						ui.Text(c, cell).Font(Mono).FontSize(11.5).TextColor(k.Ink).SingleLine().Width([]float32{230, 110, 170, 70}[i])
+						ui.Text(c, cell).Font(k.mono()).FontSize(11.5).TextColor(k.Ink).SingleLine().Width([]float32{230, 110, 170, 70}[i])
 					}
 				})
 			}
@@ -218,7 +218,7 @@ func routeAccount(c *ui.Context, k Ink, q RouteQuota, now float64, w float32) {
 		})
 		switch {
 		case q.Error != nil:
-			routeBad(c, *q.Error, w)
+			routeBad(c, k, *q.Error, w)
 		case q.Kind == "local":
 			ui.Text(c, "local · free").Font(Sans).FontSize(11).TextColor(k.Muted)
 		case q.Kind == "balance":
@@ -226,7 +226,7 @@ func routeAccount(c *ui.Context, k Ink, q RouteQuota, now float64, w float32) {
 			if q.Balance != nil {
 				bal = *q.Balance
 			}
-			ui.RichText(c, ui.Span{Text: bal + " ", Font: Mono, Size: 14, Weight: 700, Color: k.Ink}, ui.Span{Text: "prepaid balance", Font: Sans, Size: 11, Color: k.Muted})
+			ui.RichText(c, ui.Span{Text: bal + " ", Font: k.mono(), Size: 14, Weight: 700, Color: k.Ink}, ui.Span{Text: "prepaid balance", Font: Sans, Size: 11, Color: k.Muted})
 		case len(q.Windows) == 0:
 			say := "no allowance read yet"
 			if q.Kind == "key" {
@@ -238,7 +238,7 @@ func routeAccount(c *ui.Context, k Ink, q RouteQuota, now float64, w float32) {
 				v := windowViewOf(win, now)
 				barW := w - 16 - 110 - 120 - 110 - 30
 				ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, v.Name).Font(Mono).FontSize(11).TextColor(k.InkSoft).SingleLine().Width(110)
+					ui.Text(c, v.Name).Font(k.mono()).FontSize(11).TextColor(k.InkSoft).SingleLine().Width(110)
 					ui.Box(c).Size(barW, 7).Border(1.5, k.Rule).Background(k.Card).Children(func() {
 						if v.LeftFill != nil {
 							fill := k.Gold
@@ -252,8 +252,8 @@ func routeAccount(c *ui.Context, k Ink, q RouteQuota, now float64, w float32) {
 					if v.Hot {
 						lc = routeRose
 					}
-					ui.Text(c, v.Left).Font(Mono).FontSize(11).TextColor(lc).SingleLine().Width(120)
-					ui.Text(c, v.Resets).Font(Mono).FontSize(11).TextColor(k.Muted).SingleLine().Width(110).TextAlign(ui.End)
+					ui.Text(c, v.Left).Font(k.mono()).FontSize(11).TextColor(lc).SingleLine().Width(120)
+					ui.Text(c, v.Resets).Font(k.mono()).FontSize(11).TextColor(k.Muted).SingleLine().Width(110).TextAlign(ui.End)
 				})
 				var detail []string
 				if v.Tokens != "" {
@@ -265,12 +265,12 @@ func routeAccount(c *ui.Context, k Ink, q RouteQuota, now float64, w float32) {
 					detail = append(detail, v.Value)
 				}
 				if len(detail) > 0 {
-					ui.Text(c, strings.Join(detail, " · ")).Font(Mono).FontSize(10).TextColor(k.Muted).Margin(0, 0, 0, 120)
+					ui.Text(c, strings.Join(detail, " · ")).Font(k.mono()).FontSize(10).TextColor(k.Muted).Margin(0, 0, 0, 120)
 				}
 			}
 		}
 		if f := quotaFacts(q, now); len(f) > 0 {
-			ui.Text(c, strings.Join(f, " · ")).Font(Mono).FontSize(10).TextColor(k.Muted)
+			ui.Text(c, strings.Join(f, " · ")).Font(k.mono()).FontSize(10).TextColor(k.Muted)
 		}
 	})
 	ui.Box(c).Width(w).Height(1).Background(k.Hair2)
@@ -319,7 +319,7 @@ func (s *Store) routeLive(c *ui.Context, k Ink, st *RouteState, w float32) {
 			s.openFull(id)
 		}).Children(func() {
 			for i, cell := range []string{at, name, "→", routeHeadOf(d), "→", model, decisionFacts(d)} {
-				ui.Text(c, cell).Font(Mono).FontSize(11).TextColor(k.Ink).SingleLine().Width([]float32{62, 110, 20, 160, 20, 190, w - 640}[i])
+				ui.Text(c, cell).Font(k.mono()).FontSize(11).TextColor(k.Ink).SingleLine().Width([]float32{62, 110, 20, 160, 20, 190, w - 640}[i])
 			}
 		})
 	}
@@ -342,20 +342,20 @@ func (s *Store) routeRisks(c *ui.Context, k Ink, st *RouteState, w float32) {
 	for _, id := range tunnels {
 		line := "magpie provider rm " + id
 		ui.Row(c).Width(w).Gap(8).AlignItems(ui.Center).Children(func() {
-			routeBad(c, "Remote "+id+" reaches this machine through a local tunnel.", w-200)
+			routeBad(c, k, "Remote "+id+" reaches this machine through a local tunnel.", w-200)
 			routeBtn(c, k, "Remove "+id, false, false, func() { s.runSetupLine(line) })
 		})
 	}
 	for _, id := range managed {
-		routeBad(c, "Remote "+id+" is managed by Cookrew.", w)
+		routeBad(c, k, "Remote "+id+" is managed by Cookrew.", w)
 	}
 	for _, row := range st.PlainRemotes {
-		routeBad(c, "Remote "+row.ID+" ("+row.Host+") is reached without encryption.", w)
+		routeBad(c, k, "Remote "+row.ID+" ("+row.Host+") is reached without encryption.", w)
 	}
 	if rr := st.RemoteRisks; rr != nil {
 		for _, t := range []string{rr.Plain, rr.Loopback} {
 			if t != "" {
-				routeBad(c, t, w)
+				routeBad(c, k, t, w)
 			}
 		}
 	}
@@ -369,8 +369,8 @@ func (s *Store) routeSetup(c *ui.Context, k Ink, w float32) {
 		arrow = "▸"
 	}
 	ui.Column(c).Width(w).Margin(8, 0, 0, 0).Border(1.5, k.Hair2).Background(k.Paper2).Children(func() {
-		ui.Text(c, Caps(arrow+" Setup terminal · every button above lands on one line here · the phone drives the same PTY")).
-			Font(Mono).FontSize(8.5).LetterSpacing(1).TextColor(k.InkSoft).Padding(6, 10).Label("Setup terminal").
+		ui.Text(c, k.caps(arrow+" Setup terminal · every button above lands on one line here · the phone drives the same PTY")).
+			Font(k.mono()).FontSize(8.5).LetterSpacing(k.track(1)).TextColor(k.InkSoft).Padding(6, 10).Label("Setup terminal").
 			OnClick(func() { r.setupFolded = !r.setupFolded })
 		if r.setupFolded {
 			return

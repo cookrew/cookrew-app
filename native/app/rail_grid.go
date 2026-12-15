@@ -136,7 +136,7 @@ func (s *Store) railCards() []*Card {
 	pinned := railOrdered(s.pinnedCards(), s.railPrefOf(s.railWorkspace()).Order)
 	// On the new Agents page the panel holds the room's coboard by default, pinned or not (owner
 	// 12-10: 「默认pinned artifacts只保留coboard」); the head's +N shows the other pins.
-	if s.agentsChatOn() && !s.rail.allPins {
+	if s.chatPageOn() && !s.rail.allPins {
 		if b := s.roomCoboard(); b != nil {
 			return []*Card{b}
 		}

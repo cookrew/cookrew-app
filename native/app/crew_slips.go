@@ -405,8 +405,8 @@ func (s *Store) stopAgentsSlips(c *ui.Context, k Ink, full *FleetWorkspace, w, h
 			// a press, or a pull past the page's top, shows them all under it, pushing the slips down.
 			arts := full.Counts.Browsers + full.Counts.Notes
 			ui.Row(c).Width(f32(width)).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, Caps(fmt.Sprintf("%d agents · %d active · %d artifacts", len(full.Agents), len(live), arts))).
-					Font(Mono).FontSize(10.5).LetterSpacing(1.2).TextColor(k.Muted).SingleLine().Shrink(1)
+				ui.Text(c, k.caps(fmt.Sprintf("%d agents · %d active · %d artifacts", len(full.Agents), len(live), arts))).
+					Font(k.mono()).FontSize(10.5).LetterSpacing(k.track(1.2)).TextColor(k.Muted).SingleLine().Shrink(1)
 				ui.Spacer(c)
 				s.slipRestRow(c, k, ws.Agents, narrow)
 			})
@@ -500,7 +500,7 @@ func (s *Store) slipRestRow(c *ui.Context, k Ink, rest []FleetAgent, narrow bool
 				}
 			}
 		})
-		ui.Text(c, shown+" "+caret).Font(Mono).FontSize(11).TextColor(k.InkSoft).NoWrap()
+		ui.Text(c, shown+" "+caret).Font(k.mono()).FontSize(11).TextColor(k.InkSoft).NoWrap()
 	})
 }
 
@@ -602,12 +602,12 @@ func (s *Store) slipHead(c *ui.Context, k Ink, a FleetAgent, word string, col ui
 				b.BorderStyle(ui.BorderDashed)
 			}
 			b.Children(func() {
-				ui.Text(c, Caps(role)).Font(Mono).FontSize(9.5).LetterSpacing(0.8).TextColor(k.SealText).NoWrap()
+				ui.Text(c, k.caps(role)).Font(k.mono()).FontSize(9.5).LetterSpacing(k.track(0.8)).TextColor(k.SealText).NoWrap()
 			})
 		}
-		said = ui.Text(c, word).Font(Mono).FontSize(11).FontWeight(weight).TextColor(col).NoWrap()
+		said = ui.Text(c, word).Font(k.mono()).FontSize(11).FontWeight(weight).TextColor(col).NoWrap()
 		if ago := slipAgo(s.slipSince(a)); ago != "" {
-			ui.Text(c, ago).Font(Mono).FontSize(11).TextColor(k.Muted).NoWrap()
+			ui.Text(c, ago).Font(k.mono()).FontSize(11).TextColor(k.Muted).NoWrap()
 		}
 		if s.slips.open == a.ID {
 			// The card's ✓ and – (owner 12-05: read, later), as the bar's card has them.
@@ -814,7 +814,7 @@ func (s *Store) slipPromptLine(c *ui.Context, k Ink, ws *FleetWorkspace, p round
 func (s *Store) slipLines(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent, status string, turn TurnView) {
 	prompts, said := s.slipRound(a, status, turn)
 	if n := len(prompts); n > 3 {
-		ui.Text(c, fmt.Sprintf("+%d earlier", n-3)).Font(Mono).FontSize(10.5).TextColor(k.Muted).NoWrap()
+		ui.Text(c, fmt.Sprintf("+%d earlier", n-3)).Font(k.mono()).FontSize(10.5).TextColor(k.Muted).NoWrap()
 		prompts = prompts[n-3:]
 	}
 	for _, p := range prompts {
@@ -823,9 +823,9 @@ func (s *Store) slipLines(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent
 	switch status {
 	case "working":
 		if n := len(turn.Tools); n > 0 {
-			ui.Text(c, "›_ "+turn.Tools[n-1]).Font(Mono).FontSize(12).TextColor(k.InkSoft).SingleLine()
+			ui.Text(c, "›_ "+turn.Tools[n-1]).Font(k.mono()).FontSize(12).TextColor(k.InkSoft).SingleLine()
 		} else if turn.Latest != nil && turn.Latest.Text != "" {
-			ui.Text(c, turn.Latest.Text).Font(Mono).FontSize(12).TextColor(k.InkSoft).SingleLine()
+			ui.Text(c, turn.Latest.Text).Font(k.mono()).FontSize(12).TextColor(k.InkSoft).SingleLine()
 		}
 	case "waiting":
 		if v := s.m17BarWait(a); v != nil && v.choice != nil {
@@ -858,13 +858,13 @@ func slipSaid(a FleetAgent, turn TurnView) string {
 func (s *Store) slipSenderMark(c *ui.Context, k Ink, from *FleetAgent, d float32) {
 	ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
 		if from == nil {
-			ui.Text(c, "You:").Font(Mono).FontSize(12.5).FontWeight(600).TextColor(k.SealText).NoWrap()
+			ui.Text(c, "You:").Font(k.mono()).FontSize(12.5).FontWeight(600).TextColor(k.SealText).NoWrap()
 			return
 		}
 		ui.Box(c).Size(d, d).Radius(k.FaceR(d / 2)).Background(k.Paper).Children(func() {
 			s.inkFace(c, FaceOf(from.ID, from.Harness, s.statusOf(*from), from.Orch, weightFor(d)), d, s.statusOf(*from))
 		})
-		ui.Text(c, from.Name+":").Font(Mono).FontSize(12.5).FontWeight(600).TextColor(k.Ink).NoWrap()
+		ui.Text(c, from.Name+":").Font(k.mono()).FontSize(12.5).FontWeight(600).TextColor(k.Ink).NoWrap()
 	})
 }
 
@@ -878,7 +878,7 @@ func (s *Store) slipOpenBody(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAg
 	ui.Column(c).Gap(8).Padding(6, 0, 4, 0).Children(func() {
 		// Card-sized until "more" (owner 12-10): the latest prompt, the earlier ones counted.
 		if n := len(prompts); !more && n > 1 {
-			ui.Text(c, fmt.Sprintf("+%d earlier", n-1)).Font(Mono).FontSize(10.5).TextColor(k.Muted).AlignSelf(ui.End)
+			ui.Text(c, fmt.Sprintf("+%d earlier", n-1)).Font(k.mono()).FontSize(10.5).TextColor(k.Muted).AlignSelf(ui.End)
 			prompts = prompts[n-1:]
 		}
 		for _, p := range prompts {
@@ -894,7 +894,7 @@ func (s *Store) slipOpenBody(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAg
 				line = turn.Latest.Text
 			}
 			if line != "" {
-				body = func() { ui.Text(c, line).Font(Mono).FontSize(12).TextColor(k.InkSoft).SingleLine() }
+				body = func() { ui.Text(c, line).Font(k.mono()).FontSize(12).TextColor(k.InkSoft).SingleLine() }
 			}
 		case "waiting":
 			if v := s.m17BarWait(a); v != nil && v.choice != nil {
@@ -950,10 +950,10 @@ func (s *Store) slipOpenBody(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAg
 			}
 			s.slips.more[a.ID] = !s.slips.more[a.ID]
 		}).Children(func() {
-			ui.Text(c, Caps(word)).Font(Mono).FontSize(9).LetterSpacing(0.54).TextColor(k.SealText).NoWrap()
+			ui.Text(c, k.caps(word)).Font(k.mono()).FontSize(9).LetterSpacing(k.track(0.54)).TextColor(k.SealText).NoWrap()
 		})
 		ui.Box(c).Padding(2, 0).Label("full view").OnClick(func() { s.openFull(a.ID) }).Children(func() {
-			ui.Text(c, Caps("full view ↗")).Font(Mono).FontSize(9).LetterSpacing(0.54).TextColor(k.Muted).NoWrap()
+			ui.Text(c, k.caps("full view ↗")).Font(k.mono()).FontSize(9).LetterSpacing(k.track(0.54)).TextColor(k.Muted).NoWrap()
 		})
 	})
 }
@@ -966,14 +966,14 @@ func (s *Store) slipWaitMenu(c *ui.Context, k Ink, a FleetAgent, v *waitView, w 
 		p4Lines(c, ch.Question, ui.Span{Font: k.face(), Size: 13.5, Weight: 600, Color: k.Ink}, w, 13.5*1.3, 0)
 		if ch.Steps != nil {
 			step := func(glyph, label string, dir int) {
-				ui.Text(c, glyph).Font(Mono).FontSize(12).TextColor(k.Ink).Padding(0, 6).Label(label).OnClick(func() {
+				ui.Text(c, glyph).Font(k.mono()).FontSize(12).TextColor(k.Ink).Padding(0, 6).Label(label).OnClick(func() {
 					s.answerMenu(a.ID, ch, map[string]any{"kind": "step", "dir": dir}, nil)
 					delete(s.pr.answers, a.ID)
 				})
 			}
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 				step("‹", "Previous question", -1)
-				ui.Text(c, itoa(ch.Steps.Done)+" of "+itoa(ch.Steps.Total)+" answered").Font(Mono).FontSize(10).TextColor(k.InkSoft)
+				ui.Text(c, itoa(ch.Steps.Done)+" of "+itoa(ch.Steps.Total)+" answered").Font(k.mono()).FontSize(10).TextColor(k.InkSoft)
 				step("›", "Next question", 1)
 			})
 		}
@@ -992,7 +992,7 @@ func (s *Store) slipWaitMenu(c *ui.Context, k Ink, a FleetAgent, v *waitView, w 
 			}
 		})
 		if s.pr.failed != "" {
-			ui.Text(c, s.pr.failed).Font(Mono).FontSize(10).TextColor(k.Wait).Wrap()
+			ui.Text(c, s.pr.failed).Font(k.mono()).FontSize(10).TextColor(k.Wait).Wrap()
 		}
 	})
 }
@@ -1010,10 +1010,10 @@ func (s *Store) slipAsked(c *ui.Context, k Ink, from *FleetAgent, text string, m
 	}
 	row.Children(func() {
 		ui.Column(c).AlignItems(ui.End).Gap(2).Children(func() {
-			ui.Text(c, name).Font(Mono).FontSize(10.5).TextColor(k.Muted).NoWrap()
+			ui.Text(c, name).Font(k.mono()).FontSize(10.5).TextColor(k.Muted).NoWrap()
 			ui.Row(c).MaxWidth(maxW).Gap(6).Padding(6, 11).Radius(k.R(14)).Background(k.Paper2).AlignItems(ui.Center).Children(func() {
 				if queued {
-					ui.Text(c, "QUEUED").Font(Mono).FontSize(9.5).LetterSpacing(0.8).TextColor(k.Muted).NoWrap()
+					ui.Text(c, k.caps("QUEUED")).Font(k.mono()).FontSize(9.5).LetterSpacing(k.track(0.8)).TextColor(k.Muted).NoWrap()
 				}
 				ui.Text(c, text).FontSize(13.5).TextColor(k.Ink).Wrap().MaxLines(12).Shrink(1)
 			})
@@ -1026,7 +1026,7 @@ func (s *Store) slipAsked(c *ui.Context, k Ink, from *FleetAgent, text string, m
 func (s *Store) slipFace(c *ui.Context, k Ink, from *FleetAgent, d float32) {
 	ui.Box(c).Size(d, d).Radius(k.FaceR(d / 2)).Background(k.SealFill).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 		if from == nil {
-			ui.Text(c, "Y").Font(Mono).FontSize(11).FontWeight(700).TextColor(k.OnSeal)
+			ui.Text(c, k.caps("Y")).Font(k.mono()).FontSize(11).FontWeight(700).TextColor(k.OnSeal)
 			return
 		}
 		s.inkFace(c, FaceOf(from.ID, from.Harness, s.statusOf(*from), from.Orch, weightFor(d)), d, s.statusOf(*from))
@@ -1055,7 +1055,7 @@ func (s *Store) slipKnob(c *ui.Context, k Ink, a FleetAgent, status string, open
 	}
 	knob := ui.Box(c).Size(d, d).Radius(k.FaceR(d/2)).InsetShadow(0, 0, 0, 1.5, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).
 		Key("slip-knob-" + a.ID).Label(label).Children(func() {
-		ui.Text(c, glyph).Font(Mono).FontSize(size).FontWeight(600).TextColor(color).NoWrap()
+		ui.Text(c, glyph).Font(k.mono()).FontSize(size).FontWeight(600).TextColor(color).NoWrap()
 	})
 	switch {
 	case open:

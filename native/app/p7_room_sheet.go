@@ -261,7 +261,7 @@ func p7RoomMemberRow(c *ui.Context, k Ink, name string, room source.ChatRoomNow,
 		p7RoomAvatar(c, k, name, 24, isOwner, contains(room.Present, name))
 		ui.Text(c, "@"+name).Font(Sans).FontSize(12).FontWeight(500).TextColor(k.Ink).NoWrap().Grow(1)
 		if isOwner {
-			ui.Text(c, "owner").Font(Mono).FontSize(10).TextColor(k.Muted).NoWrap()
+			ui.Text(c, "owner").Font(k.mono()).FontSize(10).TextColor(k.Muted).NoWrap()
 			return
 		}
 		if removable {
@@ -281,7 +281,7 @@ func p7RoomAvatar(c *ui.Context, k Ink, username string, size float32, owner, pr
 	}
 	ui.Box(c).Size(size, size).Radius(k.R(size/2)).Background(k.Gold).Border(2, k.Rule).AlignItems(ui.Center).Justify(ui.Center).
 		Label(title).Children(func() {
-		ui.Text(c, p7InitialsOf(username)).Font(Mono).FontSize(size*8.5/24).TextColor(k.Ink).NoWrap().LineHeight(1).Margin(-1, 0, 0, 0) // 1px up, as the sheet's body text
+		ui.Text(c, p7InitialsOf(username)).Font(k.mono()).FontSize(size*8.5/24).TextColor(k.Ink).NoWrap().LineHeight(1).Margin(-1, 0, 0, 0) // 1px up, as the sheet's body text
 		// .cr-room-ava.present::after: a 7px dot at the coin's lower right, 2 out, ringed in cream.
 		if present {
 			ui.Box(c).Absolute().Right(-2).Bottom(-2).Size(9, 9).Radius(k.R(4.5)).Background(ui.Hex("#2e7d32")).Border(1, k.Card)
@@ -314,7 +314,7 @@ func (s *Store) p7InviteLink(c *ui.Context, k Ink, inner float32, room source.Ch
 				c.After(time.Duration(p7RoomCopiedMS-(s.p7RoomNow()-s.p7RoomCopiedAt)+16) * time.Millisecond)
 			}
 			ui.Row(c).Width(inner).Gap(6).AlignItems(ui.Center).Children(func() {
-				imeTextInputBase(c.Key("room-link"), &rs.Link.URL).ReadOnly(true).Height(30).Padding(0, 8).Font(Mono).FontSize(12).
+				imeTextInputBase(c.Key("room-link"), &rs.Link.URL).ReadOnly(true).Height(30).Padding(0, 8).Font(k.mono()).FontSize(12).
 					TextColor(k.Ink).Background(k.Paper).Border(1, k.Hair2).Radius(k.R(3)).Grow(1).MinWidth(0).Label("Invite link")
 				p7RoomPick(c, k, copyLabel, rs.LinkBusy, func() { s.p7RoomCopyLink(c) })
 			})
@@ -421,7 +421,7 @@ func (s *Store) p7RoomGrants(c *ui.Context, k Ink, inner float32, members []stri
 				if sub == "" {
 					sub = card.URL
 				}
-				ui.Text(c, sub).Font(Mono).FontSize(11).FixedLineHeight(14.3).TextColor(k.Muted).NoWrap() // 11 over 14.3
+				ui.Text(c, sub).Font(k.mono()).FontSize(11).FixedLineHeight(14.3).TextColor(k.Muted).NoWrap() // 11 over 14.3
 				ui.Row(c).Width(inner - 18).Gap(6).Wrap().Children(func() {
 					for _, m := range members {
 						on := contains(card.Grantees, m)
@@ -473,7 +473,7 @@ func p7RoomWho(c *ui.Context, k Ink, label string, on, disabled bool, click func
 		weight = 600
 	}
 	b.Children(func() {
-		ui.Text(c, label).Font(Mono).FontSize(9).LetterSpacing(.72).FontWeight(weight).TextColor(k.Muted).NoWrap()
+		ui.Text(c, label).Font(k.mono()).FontSize(9).LetterSpacing(k.track(.72)).FontWeight(weight).TextColor(k.Muted).NoWrap()
 	})
 }
 
@@ -494,7 +494,7 @@ func p7RoomPick(c *ui.Context, k Ink, label string, busy bool, click func()) {
 		b.Opacity(.5)
 	}
 	b.Children(func() {
-		ui.Text(c, label).Font(Mono).FontSize(11).LineHeight(1).TextColor(k.Ink).NoWrap()
+		ui.Text(c, label).Font(k.mono()).FontSize(11).LineHeight(1).TextColor(k.Ink).NoWrap()
 	})
 }
 

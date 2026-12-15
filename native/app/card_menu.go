@@ -144,7 +144,7 @@ func (s *Store) cardMenuView(c *ui.Context, k Ink, ww, wh float32) {
 			if m.mode != "root" {
 				ui.Box(c).Padding(2).Key("menu-back").Label("Back").OnClick(func() { m.goTo("root", n) }).Children(func() { k.CrGlyph(c, "prev", k.InkSoft, 14) })
 			}
-			ui.Text(c, Caps(title)).Font(Mono).FontSize(9.5).LetterSpacing(0.76).TextColor(k.Ink).SingleLine().Grow(1).Shrink(1).MinWidth(0)
+			ui.Text(c, k.caps(title)).Font(k.mono()).FontSize(9.5).LetterSpacing(k.track(0.76)).TextColor(k.Ink).SingleLine().Grow(1).Shrink(1).MinWidth(0)
 			ui.Box(c).Padding(2).Key("menu-close").Label("Close").OnClick(close).Children(func() { k.CrGlyph(c, "close", k.InkSoft, 14) })
 		})
 		ui.Box(c).FillWidth().Height(2).Background(k.Rule) // .cr-cardmenu-head's 2px rule
@@ -163,8 +163,8 @@ func (s *Store) cardMenuView(c *ui.Context, k Ink, ww, wh float32) {
 					r.Background(k.GoldSoft)
 				}
 				r.Children(func() {
-					ui.Text(c, word).Font(Mono).FontSize(9.5).LetterSpacing(0.76).TextColor(k.Ink).NoWrap()
-					ui.Text(c, sub).Font(Mono).FontSize(8).LetterSpacing(0.32).TextColor(k.InkSoft).SingleLine().MaxWidth(130)
+					ui.Text(c, word).Font(k.mono()).FontSize(9.5).LetterSpacing(k.track(0.76)).TextColor(k.Ink).NoWrap()
+					ui.Text(c, sub).Font(k.mono()).FontSize(8).LetterSpacing(k.track(0.32)).TextColor(k.InkSoft).SingleLine().MaxWidth(130)
 				})
 				ui.Box(c).FillWidth().Height(1).Background(k.Hair2)
 			}
@@ -191,7 +191,7 @@ func (s *Store) cardMenuView(c *ui.Context, k Ink, ww, wh float32) {
 			s.p7LanePane(c, k, m, n)
 		}
 		if m.error != "" {
-			ui.Text(c, m.error).Font(Mono).FontSize(10).TextColor(k.Wait).Wrap().Padding(0, 10, 8, 10).Label("alert: " + m.error)
+			ui.Text(c, m.error).Font(k.mono()).FontSize(10).TextColor(k.Wait).Wrap().Padding(0, 10, 8, 10).Label("alert: " + m.error)
 		}
 	})
 	if menu.PressedOutside() || c.Shortcut(0, ui.KeyEscape) {
@@ -200,17 +200,17 @@ func (s *Store) cardMenuView(c *ui.Context, k Ink, ww, wh float32) {
 }
 
 func menuHint(c *ui.Context, k Ink, text string) {
-	ui.Text(c, text).Font(Mono).FontSize(9.5).LineHeight(1.4).TextColor(k.InkSoft).Wrap().Padding(8, 10)
+	ui.Text(c, text).Font(k.mono()).FontSize(9.5).LineHeight(1.4).TextColor(k.InkSoft).Wrap().Padding(8, 10)
 }
 
 func menuInput(c *ui.Context, k Ink, key string, value *string, placeholder, label string) ui.Element {
-	return imeTextInputBase(c.Key(key), value).Placeholder(placeholder).Font(Mono).FontSize(12).TextColor(k.Ink).PlaceholderColor(k.Muted).
+	return imeTextInputBase(c.Key(key), value).Placeholder(placeholder).Font(k.mono()).FontSize(12).TextColor(k.Ink).PlaceholderColor(k.Muted).
 		CaretColor(k.Ink).Grow(1).Shrink(1).MinWidth(0).Padding(4, 6).Radius(k.R(4)).InsetShadow(0, 0, 0, 1, k.Hair2).Label(label).AutoFocus()
 }
 
 func menuButton(c *ui.Context, k Ink, key, word string, disabled bool, do func()) {
 	b := ui.Box(c).Padding(4, 8).Radius(k.R(4)).Background(k.Ink).Key(key).Label(word).Children(func() {
-		ui.Text(c, word).Font(Mono).FontSize(9.5).LetterSpacing(0.76).TextColor(k.Paper).NoWrap()
+		ui.Text(c, word).Font(k.mono()).FontSize(9.5).LetterSpacing(k.track(0.76)).TextColor(k.Paper).NoWrap()
 	})
 	if disabled {
 		b.Opacity(0.45)
@@ -327,8 +327,8 @@ func (s *Store) checkpointPick(c *ui.Context, k Ink, m *cardMenu, n *Card, actio
 							m.picked = &tt
 						}
 					}).Children(func() {
-						ui.Text(c, "T"+itoa(t.Index)).Font(Mono).FontSize(9.5).FontWeight(700).TextColor(k.SealText).NoWrap()
-						ui.Text(c, prompt).Font(Mono).FontSize(10).TextColor(k.Ink).SingleLine().Shrink(1)
+						ui.Text(c, "T"+itoa(t.Index)).Font(k.mono()).FontSize(9.5).FontWeight(700).TextColor(k.SealText).NoWrap()
+						ui.Text(c, prompt).Font(k.mono()).FontSize(10).TextColor(k.Ink).SingleLine().Shrink(1)
 					})
 				}
 			})
@@ -371,8 +371,8 @@ func (s *Store) workdirPane(c *ui.Context, k Ink, m *cardMenu, n *Card) {
 		menuHint(c, k, "Moving respawns the agent in the new directory, with its session and checkpoints intact.")
 		row := func(key, mark, text string, disabled bool, do func()) {
 			r := ui.Row(c).FillWidth().Padding(5, 4).Gap(8).AlignItems(ui.Baseline).Key(key).Label(text).Children(func() {
-				ui.Text(c, mark).Font(Mono).FontSize(9.5).FontWeight(700).TextColor(k.SealText).Width(10).NoWrap()
-				ui.Text(c, text).Font(Mono).FontSize(10).TextColor(k.Ink).SingleLine().Shrink(1)
+				ui.Text(c, mark).Font(k.mono()).FontSize(9.5).FontWeight(700).TextColor(k.SealText).Width(10).NoWrap()
+				ui.Text(c, text).Font(k.mono()).FontSize(10).TextColor(k.Ink).SingleLine().Shrink(1)
 			})
 			if disabled {
 				r.Opacity(0.5)

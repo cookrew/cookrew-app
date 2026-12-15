@@ -182,27 +182,30 @@ func TestTheRailDrawsItsPictures(t *testing.T) {
 	}
 }
 
-// Owner 12-09: the design's top bar names the panel, and an artifact's ⤢ / pin / grip show only
-// while the pointer is on it.
+// Owner 12-09: the design's top bar names the panel, and a tab's × (unpin) shows only while the
+// pointer is on it. Owner 12-10 moved the panel to VS Code's editor groups: the grid's per-artifact
+// cells (⤢ / pin / grip, and their Move grip) are gone — a group's shown tab always carries its ×,
+// the others wait for the pointer. COOKREW_PINNED_FRAMES writes the frames (pinned_groups_view_test).
 func TestThePanelsControlsShowOnHover(t *testing.T) {
-	s := railPipStore(t)
-	tt := ui.NewTester(s.View, 1180, 760)
+	s, tt := pdUIStore(t)
+	mx, my := pdMid(t, s, tt, 0)
+	pdDrag(tt, pdTabRect(t, s, tt, "b2"), ui.Rect{}, mx, my) // Swarm joins Board's group, and is shown
 	tt.Frame()
 	if !tt.HasText("PINNED ARTIFACTS") {
 		t.Fatalf("no top bar: %q", tt.Texts())
 	}
-	if _, ok := tt.Find("Move Board"); ok {
-		t.Fatal("the grip shows without the pointer on the artifact")
+	if _, ok := tt.Find("Unpin Swarm"); !ok {
+		t.Fatalf("the shown tab has no ×: %q", tt.Texts())
 	}
-	r, ok := tt.Find("Open Board")
-	if !ok {
-		t.Fatalf("no Board cell: %q", tt.Texts())
+	if _, ok := tt.Find("Unpin Board"); ok {
+		t.Fatal("a resting tab's unpin shows without the pointer on it")
 	}
+	r := pdTabRect(t, s, tt, "b1")
 	tt.Move(r.X+r.W/2, r.Y+r.H/2)
 	tt.Frame()
 	tt.Frame()
-	if _, ok := tt.Find("Move Board"); !ok {
-		t.Fatal("hovering the artifact did not show its grip")
+	if _, ok := tt.Find("Unpin Board"); !ok {
+		t.Fatal("hovering the tab did not show its unpin")
 	}
 }
 

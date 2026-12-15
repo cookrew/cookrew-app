@@ -99,7 +99,7 @@ func boardLine(c *ui.Context, k Ink, title, detail string, open func()) {
 	row.Children(func() {
 		ui.Text(c, title).Font(k.face()).FontWeight(600).FontSize(14).TextColor(k.Ink).SingleLine()
 		if detail != "" {
-			ui.Text(c, detail).Font(Mono).FontSize(11).TextColor(k.Muted).MaxLines(2)
+			ui.Text(c, detail).Font(k.mono()).FontSize(11).TextColor(k.Muted).MaxLines(2)
 		}
 	})
 }
@@ -142,15 +142,15 @@ func p4RowChips(r boardRow, opening bool) []func(*ui.Context) {
 			switch sp.tone {
 			case "amber":
 				ui.Box(c).Height(16).Padding(0, 5).Radius(k.R(2)).Background(k.Gold).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, sp.label).Font(Mono).FontSize(8.5).FontWeight(600).LetterSpacing(.4).TextColor(k.Ink).NoWrap()
+					ui.Text(c, sp.label).Font(k.mono()).FontSize(8.5).FontWeight(600).LetterSpacing(k.track(.4)).TextColor(k.Ink).NoWrap()
 				})
 			case "violet":
 				ui.Box(c).Height(16).Padding(0, 5).Radius(k.R(2)).Background(k.Violet).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, sp.label).Font(Mono).FontSize(8.5).FontWeight(600).LetterSpacing(.4).TextColor(k.Card).NoWrap()
+					ui.Text(c, sp.label).Font(k.mono()).FontSize(8.5).FontWeight(600).LetterSpacing(k.track(.4)).TextColor(k.Card).NoWrap()
 				})
 			default:
 				ui.Box(c).Height(16).Padding(0, 5).Radius(k.R(2)).Border(1.5, k.Rule).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, sp.label).Font(Mono).FontSize(8.5).FontWeight(600).LetterSpacing(.4).TextColor(k.Ink).NoWrap()
+					ui.Text(c, sp.label).Font(k.mono()).FontSize(8.5).FontWeight(600).LetterSpacing(k.track(.4)).TextColor(k.Ink).NoWrap()
 				})
 			}
 		})
@@ -159,5 +159,5 @@ func p4RowChips(r boardRow, opening bool) []func(*ui.Context) {
 }
 
 func matchLine(c *ui.Context, k Ink, turn source.BoardTurn) {
-	ui.Text(c, fmt.Sprintf("T%d · %s", turn.TurnIndex, turn.Snippet)).Font(Mono).FontSize(11).TextColor(k.Muted).MaxLines(2)
+	ui.Text(c, fmt.Sprintf("T%d · %s", turn.TurnIndex, turn.Snippet)).Font(k.mono()).FontSize(11).TextColor(k.Muted).MaxLines(2)
 }

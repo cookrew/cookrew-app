@@ -152,7 +152,7 @@ func teamGraphThumb(c *ui.Context, k Ink, key string, g source.TeamGraph, w, h f
 			ui.Box(c).Absolute().Left(float32(d.X)-9).Top(float32(d.Y)-9).Size(20, 20).Label(d.Item.Name).
 				OnClick(func() { state.hot = map[bool]string{true: "", false: id}[state.hot == id] })
 			if state.hot == id {
-				ui.Text(c, d.Item.Name).Font(Mono).FontSize(9).TextColor(k.Card).Padding(1, 4).Background(k.Ink).Radius(k.R(2)).NoWrap().
+				ui.Text(c, d.Item.Name).Font(k.mono()).FontSize(9).TextColor(k.Card).Padding(1, 4).Background(k.Ink).Radius(k.R(2)).NoWrap().
 					Absolute().Left(float32(math.Max(0, math.Min(float64(w)-60, d.X-30)))).Top(float32(math.Max(0, d.Y-22)))
 			}
 		}

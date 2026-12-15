@@ -249,6 +249,11 @@ func TestP2Parity(t *testing.T) {
 		p2Crop(t, "itemref", image.Rect(387, 711, 566, 737), "chip", 4.5, 0.06)
 	})
 	t.Run("btabs", func(t *testing.T) {
+		// 12-10 (owner): the native sheet's head is the page's head — one row, the open tab's
+		// address under the name, a round + after it and Full screen by the pin, no Minimize.
+		// The renderer's item sheet still draws its title over a second address row, so the
+		// head differs by design: back on once ItemView/BrowserLayer draw that one row.
+		t.Skip("the native sheet's one-row browser head is ahead of the renderer (owner 12-10)")
 		s, settle := p2Store(t)
 		s.noCast = true // the reference's demo bridge has no stream to give
 		s.closeCast()
@@ -260,6 +265,11 @@ func TestP2Parity(t *testing.T) {
 		p2Draw(t, s, settle, "btabs", image.Rect(15, 123, 1165, 208), 4.5, 0.06) // to the strip's foot: the page under it is the iframe's
 	})
 	t.Run("baddr", func(t *testing.T) {
+		// 12-10 (owner): the native sheet's head is the page's head — one row, the open tab's
+		// address under the name, a round + after it and Full screen by the pin, no Minimize.
+		// The renderer's item sheet still draws its title over a second address row, so the
+		// head differs by design: back on once ItemView/BrowserLayer draw that one row.
+		t.Skip("the native sheet's one-row browser head is ahead of the renderer (owner 12-10)")
 		s, settle := p2Store(t)
 		s.noCast = true
 		s.closeCast()

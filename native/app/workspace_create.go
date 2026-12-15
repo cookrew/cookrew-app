@@ -160,10 +160,10 @@ func (s *Store) workspaceCreateSheet(c *ui.Context, k Ink, w, h float32) {
 		ui.Column(c).Width(width).MaxHeight(h-32).Padding(13).Gap(10).Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Radius(k.R(12)).
 			Shadow(0, 1, 2, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(.06))).Shadow(0, 10, 28, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(.1))).
 			Attach(ui.AnchorCenter, ui.AnchorCenter).OnClick(func() {}).Children(func() {
-			ui.Text(c, "NEW WORKSPACE").Font(Mono).FontSize(11).LetterSpacing(1.1).TextColor(k.Ink).Height(14)
+			ui.Text(c, k.caps("NEW WORKSPACE")).Font(k.mono()).FontSize(11).LetterSpacing(k.track(1.1)).TextColor(k.Ink).Height(14)
 			input := func(key, label, placeholder string, value *string) ui.Element {
 				return imeTextInputBase(c.Key(key), value).Label(label).Placeholder(placeholder).PlaceholderColor(k.Muted).
-					Height(30).Padding(0, 9).Font(Mono).FontSize(12).TextColor(k.Ink).Background(k.Paper).InsetShadow(0, 0, 0, 1, k.Hair2).Radius(k.R(3)).Disabled(f.busy)
+					Height(30).Padding(0, 9).Font(k.mono()).FontSize(12).TextColor(k.Ink).Background(k.Paper).InsetShadow(0, 0, 0, 1, k.Hair2).Radius(k.R(3)).Disabled(f.busy)
 			}
 			name := input("workspace-new-name", "Workspace name", "workspace name", &f.name).FillWidth().AutoFocus()
 			if name.Changed() {
@@ -236,7 +236,7 @@ func workspaceSheetButton(c *ui.Context, k Ink, label string, primary, disabled 
 	}
 	button := ui.Box(c).Height(34).Padding(0, 10).AlignItems(ui.Center).Justify(ui.Center).Radius(k.R(3)).Border(1, k.Rule).
 		Background(bg).Label(label).Disabled(disabled).OnClick(click).Children(func() {
-		ui.Text(c, Caps(label)).Font(Mono).FontSize(10).LetterSpacing(.8).TextColor(fg).SingleLine()
+		ui.Text(c, k.caps(label)).Font(k.mono()).FontSize(10).LetterSpacing(k.track(.8)).TextColor(fg).SingleLine()
 	})
 	if disabled {
 		button.Opacity(.4)

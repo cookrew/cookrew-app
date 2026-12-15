@@ -50,12 +50,68 @@ func mdSpansAt(k Ink, t mdType, nodes []MdInline, font string, weight int, itali
 			out = append(out, mdSpansAt(k, t, n.Children, font, 600, italic, color)...)
 		case "em":
 			out = append(out, mdSpansAt(k, t, n.Children, font, weight, true, color)...)
+		case "link":
+			// A span cannot be a link: here its label reads as plain words, and
+			// mdInlineText draws it clickable wherever the reply is written.
+			out = append(out, mdSpansAt(k, t, n.Children, font, weight, italic, color)...)
 		}
 	}
 	if len(out) == 0 {
 		out = append(out, ui.Span{Text: " ", Font: font, Size: t.size})
 	}
 	return out
+}
+
+// hasLink reports whether an inline tree holds a link.
+func hasLink(nodes []MdInline) bool {
+	for _, n := range nodes {
+		if n.Type == "link" || hasLink(n.Children) {
+			return true
+		}
+	}
+	return false
+}
+
+// mdInlineText is a reply's inline words as one RichText: spans, or, when a link
+// is among them, elements inside the paragraph — ui.Span cannot link and the
+// paragraph's ui.Link can, so [label](url) is a link to click.
+func mdInlineText(c *ui.Context, k Ink, t mdType, nodes []MdInline, font string, weight int, italic bool, color ui.Color) ui.Element {
+	if !hasLink(nodes) {
+		return ui.RichText(c, mdSpansAt(k, t, nodes, font, weight, italic, color)...)
+	}
+	return ui.RichText(c).Children(func() { mdInlineIn(c, k, t, nodes, font, weight, italic, color) })
+}
+
+// mdInlineIn builds mdInlineText's elements: each run its own text over the
+// paragraph's, a link in the transcript's deep amber, underlined. A code span
+// keeps its mono, size and cream (inline boxes pad nothing here).
+func mdInlineIn(c *ui.Context, k Ink, t mdType, nodes []MdInline, font string, weight int, italic bool, color ui.Color) {
+	for _, n := range nodes {
+		switch n.Type {
+		case "text":
+			if n.Value != "" {
+				e := ui.Text(c, n.Value).Font(font).FontSize(t.size).FontWeight(weight).TextColor(color)
+				if italic {
+					e.Italic()
+				}
+			}
+		case "code":
+			e := ui.Text(c, n.Value).Font(Mono).FontSize(t.code).TextColor(glowOf(k)).TextBackground(k.Paper2)
+			if italic {
+				e.Italic()
+			}
+		case "strong":
+			mdInlineIn(c, k, t, n.Children, font, 600, italic, color)
+		case "em":
+			mdInlineIn(c, k, t, n.Children, font, weight, true, color)
+		case "link":
+			link := ui.Link(c, "", n.Href).Font(font).FontSize(t.size).FontWeight(weight).TextColor(glowOf(k)).Underline()
+			if italic {
+				link.Italic()
+			}
+			link.Children(func() { mdInlineIn(c, k, t, n.Children, font, weight, italic, glowOf(k)) })
+		}
+	}
 }
 
 // mdMargins are a block's CSS margins, top and bottom, in DIPs: adjacent
@@ -82,7 +138,7 @@ func mdMarginsAt(b MdBlock, mdSize float32) (top, bottom float32) {
 // headings wear the skin's display face (.zv-fullview .ctx-block-reply p,
 // --fv-serif: k.face()), its list items the bubble's body face (k.bodyFace()).
 func Markdown(c *ui.Context, k Ink, src string, w float32) {
-	markdownIn(c, k, src, w, k.face(), k.bodyFace(), mdLine, false)
+	markdownIn(c, k, src, w, k.replyFace(), k.bodyFace(), mdLine, false)
 }
 
 // SerifMarkdown is Markdown for a page that keeps the app's serif whatever the
@@ -90,7 +146,7 @@ func Markdown(c *ui.Context, k Ink, src string, w float32) {
 // the serif, list items in the sans. A chat's words go through Markdown.
 // PhoneMarkdown is Markdown at a phone's transcript sizes (phone-type.css).
 func PhoneMarkdown(c *ui.Context, k Ink, src string, w float32) {
-	markdownAt(c, k, phoneType, src, w, k.face(), k.bodyFace(), mdLine, false)
+	markdownAt(c, k, phoneType, src, w, k.replyFace(), k.bodyFace(), mdLine, false)
 }
 
 func SerifMarkdown(c *ui.Context, k Ink, src string, w float32) {
@@ -125,13 +181,22 @@ func markdownAt(c *ui.Context, k Ink, t mdType, src string, w float32, body, ite
 			}
 			switch b.Type {
 			case "paragraph":
-				ui.RichText(c, mdSpansAt(k, t, b.Children, body, 400, false, k.Ink)...).LineHeight(line).Wrap().MaxWidth(w).Margin(gap, 0, 0, 0)
+				mdInlineText(c, k, t, b.Children, body, 400, false, k.Ink).LineHeight(line).Wrap().MaxWidth(w).Margin(gap, 0, 0, 0)
 			case "heading":
 				size := map[int]float32{1: 1.15, 2: 1.07}[b.Level]
 				if size == 0 {
 					size = 1
 				}
-				spans := append([]ui.Span{{Text: strings.Repeat("#", min(b.Level, 3)) + " ", Font: body, Weight: 600, Color: k.Muted}},
+				marker := strings.Repeat("#", min(b.Level, 3)) + " "
+				ht := mdType{mdSize * size, mdSize * size}
+				if hasLink(b.Children) {
+					ui.RichText(c).Children(func() {
+						ui.Text(c, marker).Font(body).FontSize(ht.size).FontWeight(600).TextColor(k.Muted)
+						mdInlineIn(c, k, ht, b.Children, body, 600, false, k.Ink)
+					}).LineHeight(1.3).Wrap().MaxWidth(w).Margin(gap, 0, 0, 0)
+					break
+				}
+				spans := append([]ui.Span{{Text: marker, Font: body, Weight: 600, Color: k.Muted}},
 					mdSpansAt(k, t, b.Children, body, 600, false, k.Ink)...)
 				for j := range spans {
 					spans[j].Size = mdSize * size
@@ -160,7 +225,7 @@ func markdownAt(c *ui.Context, k Ink, t mdType, src string, w float32, body, ite
 									ui.Text(c, marker).Font(Mono).FontSize(9).LineHeight(mdSize * line / 9).TextColor(k.Muted)
 								}
 							})
-							ui.RichText(c, mdSpansAt(k, t, item, itemFont, 400, false, k.Ink)...).LineHeight(line).Wrap().MaxWidth(w - indent)
+							mdInlineText(c, k, t, item, itemFont, 400, false, k.Ink).LineHeight(line).Wrap().MaxWidth(w - indent)
 						})
 					}
 				})
@@ -169,7 +234,7 @@ func markdownAt(c *ui.Context, k Ink, t mdType, src string, w float32, body, ite
 					ui.Text(c, b.Value).Font(Mono).FontSize(t.code).LineHeight(1.45).TextColor(k.Ink).NoWrap()
 				})
 			case "table":
-				mdTable(c, k, b, w, gap)
+				mdTable(c, k, t, b, w, gap)
 			}
 		}
 		// A list that ends the reply keeps its last item's .1em under it: the
@@ -190,7 +255,7 @@ func boolF(b bool) float32 {
 
 // mdTable is a reply's table (transcript-paper.css · .md-table): hairline
 // rules, the head on the darker cream, its columns sharing the width.
-func mdTable(c *ui.Context, k Ink, b MdBlock, w, gap float32) {
+func mdTable(c *ui.Context, k Ink, t mdType, b MdBlock, w, gap float32) {
 	cols := len(b.Head)
 	if cols == 0 {
 		return
@@ -210,7 +275,7 @@ func mdTable(c *ui.Context, k Ink, b MdBlock, w, gap float32) {
 				} else if a != nil && *a == "right" {
 					align = ui.End
 				}
-				ui.RichText(c, mdSpans(k, cell, Sans, weight, false, k.Ink)...).LineHeight(1.4).Wrap().Width(cw).Padding(4, 8).TextAlign(align)
+				mdInlineText(c, k, t, cell, Sans, weight, false, k.Ink).LineHeight(1.4).Wrap().Width(cw).Padding(4, 8).TextAlign(align)
 			}
 		})
 		ui.Box(c).Width(w).Height(1).Background(k.Hair2)
