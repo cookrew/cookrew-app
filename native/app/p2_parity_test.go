@@ -355,8 +355,9 @@ func TestP2Parity(t *testing.T) {
 			}
 		}
 		s.openFull("rr-checker")
+		// The card alone is not cropped (owner 12-15): the sheet lost its artifacts column, so
+		// the card stands centered in a body 200 wider than the reference's.
 		p2Draw(t, s, settle, "failure", image.Rect(21, 129, 959, 653), 4.5, 0.06)
-		p2Crop(t, "failure", image.Rect(200, 135, 780, 300), "card", 4.5, 0.06)
 	})
 	t.Run("tune", func(t *testing.T) {
 		s, settle := p2Store(t)

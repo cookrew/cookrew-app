@@ -64,6 +64,9 @@ func (s *Store) shelfSwipeRow(c *ui.Context, k Ink, ws *FleetWorkspace, it chatS
 				Bounds: &ui.Rect{X: -shelfPinReveal, W: shelfPinReveal},
 				Snap:   ui.Nearest(ui.Point{}, ui.Point{X: -shelfPinReveal}),
 			})
+		if s.shelfShown(it) {
+			row.Radius(k.R(8)).InsetShadow(0, 0, 0, 1.5, k.Seal) // open under the transcript beside it
+		}
 		if row.Dragging() {
 			s.shelfSwipeClose(id)
 		}
@@ -73,7 +76,7 @@ func (s *Store) shelfSwipeRow(c *ui.Context, k Ink, ws *FleetWorkspace, it chatS
 				return
 			}
 			s.shelfSwipeClose("")
-			s.openItem(id)
+			s.shelfPress(it)
 		}).Children(func() {
 			s.shelfRowFace(c, k, ws, it, w)
 		})

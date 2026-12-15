@@ -80,7 +80,9 @@ func TestP2FullScreenFromAnAgentsPage(t *testing.T) {
 	must(tt.Click("Full screen"))
 	poll("the page over the window", func() bool {
 		r, ok := tt.Find("Release notes's page")
-		return ok && exitShown() && r.W > in.W+100
+		// Taller by far: under the transcript it had the body's lower half (owner 12-15: the
+		// sheet has no artifacts column, so it is nearly the window's width already).
+		return ok && exitShown() && r.H > in.H+100
 	})
 	if s.full != "rr-checker" || s.deep.arts.open != "rr-browser" {
 		t.Fatalf("full screen moved the agent's page: full %q, open %q", s.full, s.deep.arts.open)
@@ -90,7 +92,7 @@ func TestP2FullScreenFromAnAgentsPage(t *testing.T) {
 	tt.Key(0, ui.KeyEscape)
 	poll("back under the transcript", func() bool {
 		r, ok := tt.Find("Release notes's page")
-		return ok && !exitShown() && r.W < in.W+1 && r.W > in.W-1
+		return ok && !exitShown() && r.W < in.W+1 && r.W > in.W-1 && r.H < in.H+1
 	})
 	if s.full != "rr-checker" || s.deep.arts.open != "rr-browser" || s.browser.full {
 		t.Fatalf("Esc left more than full screen: full %q, open %q, browser.full %v", s.full, s.deep.arts.open, s.browser.full)

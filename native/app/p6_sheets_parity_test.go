@@ -127,22 +127,20 @@ func p6NotLocal(t *testing.T) (*Store, func()) {
 
 // TestP6StageWait: the full view's body while its agent is not on the loaded
 // canvas (StageTerminal with no local card), against parity/ref/p6-stage-wait.png;
-// the box (21,129 938×524) inside its 12 round corners, above the prompt.
+// the box (21,129 1138×524: the sheet's width, owner 12-15, no artifacts column beside it) inside
+// its 12 round corners, above the prompt.
 func TestP6StageWait(t *testing.T) {
 	s, settle := p6NotLocal(t)
 	view := ui.NewTester(s.View, 1180, 760)
 	view.Frame()
 	settle()
 	view.Frame()
-	if r, ok := view.Find("Stage wait"); !ok || r.X != 21 || r.Y != 129 || r.W != 938 || r.H != 524 {
+	if r, ok := view.Find("Stage wait"); !ok || r.X != 21 || r.Y != 129 || r.W != 1138 || r.H != 524 {
 		t.Fatalf("the box is at %v (%v), not where its reference was taken", r, ok)
-	}
-	if view.HasText(Caps("Release notes")) {
-		t.Log("(the agent's artifacts column is drawn beside it, as StageView does)")
 	}
 	s2, settle2 := p6NotLocal(t)
 	p6Draw(t, s2, settle2, "stage-wait", 1180, 760, image.Rect(29, 137, 951, 480), 4.5, 0.06) // over the dock's waiting card, which is the prompt's
-	p6Band(t, "stage-wait", image.Rect(29, 370, 951, 412))
+	// No band over its words (owner 12-15): centered in a body 200 wider than the reference's, they stand 100 right.
 }
 
 // TestP6WallMap: a live screen's shape (WorkspaceMapView) against

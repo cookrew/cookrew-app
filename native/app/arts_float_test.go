@@ -6,9 +6,10 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// THE ARTIFACT CARD, ANYWHERE (owner, 2026-12-04; docs/media-cards-2026-12-04.html P2/P3): a thumb pulled out
-// of the full view's column floats over the transcript where it is let go; its head moves it, near the column it
-// snaps back in; × docks it, ⤢ opens it in full; leaving the agent's full view puts every float back.
+// THE ARTIFACT CARD, ANYWHERE (owner, 2026-12-04; docs/media-cards-2026-12-04.html P2/P3): an artifact floated
+// over the transcript (floatArt: a file opened for the agent); its head moves it, near the sheet's right edge it
+// springs away; × docks it, ⤢ opens it in full; leaving the agent's full view puts every float away. Owner 12-15:
+// the sheet has no artifacts column, so no thumb is pulled out of one.
 func TestArtifactFloatsAndSnaps(t *testing.T) {
 	s, _, pump, cancel := deepStore(t)
 	defer cancel()
@@ -38,35 +39,31 @@ func TestArtifactFloatsAndSnaps(t *testing.T) {
 		tt.Frame()
 		tt.Frame()
 	}
-	pullOut := func(toX, toY float32) {
+	pullOut := func() {
 		t.Helper()
-		x, y := centre("release-checklist")
-		drag(x, y, toX, toY)
+		if !s.floatArt("rr-planner", "rr-note") {
+			t.Fatal("the note did not float for the agent in full")
+		}
+		tt.Frame()
+		tt.Frame()
 		if fl.cards["rr-note"] == nil {
-			t.Fatalf("the thumb pulled out made no float (floats %v)", fl.order)
+			t.Fatalf("no float (floats %v)", fl.order)
 		}
 	}
 
-	// Out of the column: a float where it was let go, and the attach panel left alone.
-	pullOut(400, 300)
+	pullOut()
 	f := fl.cards["rr-note"]
-	if 400 < f.x || 400 > f.x+f.w {
-		t.Errorf("the float is not under the pointer: %+v", *f)
-	}
-	if s.deep.arts.open == "rr-note" {
-		t.Error("pulling the thumb out also opened it under the transcript")
-	}
 	if _, ok := tt.Find("Move release-checklist"); !ok {
 		t.Fatalf("no float head: %q", tt.Texts())
 	}
-	// Its head moves it, and let go away from the column it stays there.
+	// Its head moves it, and let go away from the right edge it stays there.
 	x0 := f.x
 	hx, hy := centre("Move release-checklist")
 	drag(hx, hy, hx-120, hy+40)
 	if f = fl.cards["rr-note"]; f == nil || f.x > x0-100 || f.docking {
 		t.Fatalf("the head did not move the float, or it docked: %+v", f)
 	}
-	// Near the column: the column lights mid-drag, and let go the card snaps back in.
+	// Near the right edge: it is hot mid-drag, and let go the card springs away.
 	hx, hy = centre("Move release-checklist")
 	colX := fl.geo.colX
 	tt.Press(hx, hy)
@@ -77,27 +74,24 @@ func TestArtifactFloatsAndSnaps(t *testing.T) {
 		tt.Frame()
 	}
 	if fl.hot != "rr-note" {
-		t.Errorf("the column did not light near it (hot %q, right edge %.0f, column %.0f)", fl.hot, f.x+f.w, colX)
+		t.Errorf("the edge did not light near it (hot %q, right edge %.0f, column %.0f)", fl.hot, f.x+f.w, colX)
 	}
 	tt.Release(target, hy)
 	tt.Frame()
 	pump("the snap", func() bool { tt.Advance(50e6); tt.Frame(); return fl.cards["rr-note"] == nil })
 	if fl.hot != "" {
-		t.Errorf("the column still lit after the snap: %q", fl.hot)
-	}
-	if _, ok := tt.Find("release-checklist"); !ok {
-		t.Fatal("the docked card is not back in the column")
+		t.Errorf("the edge still lit after the snap: %q", fl.hot)
 	}
 
 	// × docks it.
-	pullOut(380, 320)
+	pullOut()
 	if err := tt.Click("Dock release-checklist"); err != nil {
 		t.Fatal(err)
 	}
 	pump("the × dock", func() bool { tt.Advance(50e6); tt.Frame(); return fl.cards["rr-note"] == nil })
 
 	// ⤢ opens it in full.
-	pullOut(380, 320)
+	pullOut()
 	if err := tt.Click("Open release-checklist in full"); err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +105,7 @@ func TestArtifactFloatsAndSnaps(t *testing.T) {
 	tt.Frame()
 
 	// Leaving the agent's full view puts every float back.
-	pullOut(380, 320)
+	pullOut()
 	s.openFull("")
 	tt.Frame()
 	if len(fl.cards) != 0 {

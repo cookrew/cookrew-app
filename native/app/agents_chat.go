@@ -511,6 +511,7 @@ func (s *Store) stopAgentsChat(c *ui.Context, k Ink, ws *FleetWorkspace, w, h fl
 							s.chatSideHead(c, k, width-21, "shelf", fmt.Sprintf("SHELF · %d ARTIFACTS", arts.total()))
 							s.chatNewArtifactRows(c, k, width-21)     // the kinds the room's makers make
 							s.shelfSecret(c, k, width-21)             // its box, under the row it came from
+							s.shelfAgentErr(c, k, width-21)           // the agent in full's failure
 							for _, it := range s.shelfOf(ws, lanes) { // pinned first, as on the desk
 								s.chatSideArtifact(c, k, ws, it, width-21)
 							}

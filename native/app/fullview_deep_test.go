@@ -337,37 +337,22 @@ func TestPromptPictures(t *testing.T) {
 
 func intPtr(v int) *int { return &v }
 
-// The agent's column: its browsers and notes, the switch that hides them. The makers that
-// stood in the head live in the Shelf now (chat_shelf_tools_test.go, owner 12-15).
-func TestAgentArtifactsColumn(t *testing.T) {
+// Owner 12-15: the agent's full view draws no artifacts column; its artifacts stand in the
+// Shelf (agents_chat_side_test.go · TestShelfPutsTheFullAgentsFirst).
+func TestFullViewHasNoArtifactsColumn(t *testing.T) {
 	s, _, _, cancel := deepStore(t)
 	defer cancel()
 	tt := ui.NewTester(s.View, 1180, 760)
 	s.openFull("rr-checker")
 	tt.Frame()
-	must := func(err error) {
-		t.Helper()
-		if err != nil {
-			t.Fatal(err)
-		}
+	if tt.HasText("ARTIFACTS") {
+		t.Errorf("the full view still draws its artifacts column: %q", tt.Texts())
 	}
-	for _, want := range []string{"ARTIFACTS", "3", "Release notes"} {
-		if !tt.HasText(want) {
-			t.Errorf("column: missing %q in %q", want, tt.Texts())
-		}
+	if _, ok := tt.Find("Hide the artifacts"); ok {
+		t.Error("the column's switch is still drawn")
 	}
-	writePNG(t, "../parity/out/full-artifacts.png", tt.Image())
-	must(tt.Click("Hide the artifacts"))
-	tt.Frame()
-	if tt.HasText("Release notes") {
-		t.Error("hidden artifacts still show")
-	}
-	must(tt.Click("Show the artifacts"))
-	if !tt.HasText("Release notes") {
-		t.Fatal("the switch did not bring them back")
-	}
-	if _, ok := tt.Find("New note for Checker"); ok {
-		t.Fatal("the head still carries a maker: they live in the Shelf now")
+	if _, ok := tt.Find("Checker's artifacts"); ok {
+		t.Error("the column is still drawn")
 	}
 }
 

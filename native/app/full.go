@@ -163,14 +163,9 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 
 		// Its body: the transcript (chat, log) or the agent's own terminal (live).
 		look := s.lookOf(a)
-		aw := s.artsWidth(a)
-		// A phone keeps the transcript the sheet's width and the artifacts a row under it.
-		phone := sw <= artsPhoneW
-		rowH := 0.0
-		if phone {
-			aw, rowH = 0, float64(s.artsRowH(a))
-		}
-		bw, bh := f(sw-14)-aw, f(sh)-g.rule-1-g.bodyFoot-f(rowH)
+		// The body takes the sheet's width: the agent's artifacts stand in the Shelf, its own
+		// first after the pinned (owner 12-15), not in a column of the sheet.
+		bw, bh := f(sw-14), f(sh)-g.rule-1-g.bodyFoot
 		// A served session's line over the body (p2_served.go): the body starts under it.
 		bodyY := float64(g.rule) + 1
 		// The paste key's note, in the live look (p2_clip_note.go): over everything else in the body.
@@ -257,14 +252,9 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 			}
 			pane.Children(func() { t.Scr.View(c.Key("term-"+a.ID), a.Name+"'s terminal") })
 		}), 7, bodyY)
-		// The column follows the transcript's 6 right margin, to the sheet's inner edge.
-		s.deep.arts.fl.geo = artGeo{bx: 7, by: f(bodyY), bw: bw, bh: bh, colX: f(sw-1) - aw}
-		if phone {
-			s.agentArtifacts(c, k, a, 1, f(sh-1)-f(rowH), f(sw-2), f(rowH), true) // .zv-fv-arts inside the sheet's 1px edge
-		} else {
-			s.agentArtifacts(c, k, a, f(sw-1)-aw, 66, aw, f(sh-69))
-		}
-		// The cards pulled out of it, over the transcript (arts_float.go).
+		// A float brought to the sheet's right edge docks away (arts_float.go).
+		s.deep.arts.fl.geo = artGeo{bx: 7, by: f(bodyY), bw: bw, bh: bh, colX: f(sw - 1)}
+		// The cards floating over the transcript (arts_float.go): a file opened for the agent.
 		s.artFloats(c, k, a)
 		s.monitorsPanel(c, k, a, f(sw), activityBelowTools)
 	}), g.inset, g.inset).Key("full-sheet")
