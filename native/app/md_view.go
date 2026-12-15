@@ -138,7 +138,7 @@ func mdMarginsAt(b MdBlock, mdSize float32) (top, bottom float32) {
 // headings wear the skin's display face (.zv-fullview .ctx-block-reply p,
 // --fv-serif: k.face()), its list items the bubble's body face (k.bodyFace()).
 func Markdown(c *ui.Context, k Ink, src string, w float32) {
-	markdownIn(c, k, src, w, k.face(), k.bodyFace(), mdLine, false)
+	markdownIn(c, k, src, w, k.replyFace(), k.bodyFace(), mdLine, false)
 }
 
 // SerifMarkdown is Markdown for a page that keeps the app's serif whatever the
@@ -146,7 +146,7 @@ func Markdown(c *ui.Context, k Ink, src string, w float32) {
 // the serif, list items in the sans. A chat's words go through Markdown.
 // PhoneMarkdown is Markdown at a phone's transcript sizes (phone-type.css).
 func PhoneMarkdown(c *ui.Context, k Ink, src string, w float32) {
-	markdownAt(c, k, phoneType, src, w, k.face(), k.bodyFace(), mdLine, false)
+	markdownAt(c, k, phoneType, src, w, k.replyFace(), k.bodyFace(), mdLine, false)
 }
 
 func SerifMarkdown(c *ui.Context, k Ink, src string, w float32) {

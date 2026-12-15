@@ -57,8 +57,9 @@ func topArgs(s string) []string {
 
 var (
 	// A corner goes through k.R, a face's circle through k.FaceR, or a skin's own corner
-	// helper (skin_bloom.go · k.sheetRadius, k.bubbleCorners), which reads the theme itself.
-	themedRadius = regexp.MustCompile(`^(\w+\.(R|FaceR|sheetRadius|bubbleCorners)\(|0$)`)
+	// helper (skin_bloom.go · k.sheetRadius, k.bubbleCorners; skin_porcelain.go · k.replyCorners,
+	// k.dockRadius), which reads the theme itself.
+	themedRadius = regexp.MustCompile(`^(\w+\.(R|FaceR|sheetRadius|bubbleCorners|replyCorners|dockRadius)\(|0$)`)
 	shadowCall   = regexp.MustCompile(`(^|[^\w])Shadow\(`)
 	radiusCall   = regexp.MustCompile(`(^|[^\w])Radius\(`)
 	plainCrGlyph = regexp.MustCompile(`(^|[^\w.])CrGlyph\(c, `)
@@ -397,18 +398,19 @@ func TestChatFaceScannersCatchTheShippedLines(t *testing.T) {
 // scanned: a bare Serif, or a font stack naming serif, Iowan or Georgia, is red
 // unless its file:declaration is on this list, with the reason it keeps the serif.
 var serifAllowed = map[string]string{
-	"fonts_stacks.go:Serif":         "the app's serif itself",
-	"fonts_stacks_windows.go:Serif": "the app's serif itself, with Windows' fallbacks",
-	"md_view.go:SerifMarkdown":      "an artifact's white page, an iframe outside the skin",
-	"note_md.go:SerifNoteMarkdown":  "a note on an artifact's white page",
-	"skin_vi.go:skinFaceOf":         "ink and root keep the serif",
-	"skin_vi.go:face":               "a skin without a VI falls back to the serif",
-	"skin_faces.go:faceSerif":       "a skin's own display face",
-	"skin_faces.go:faceSongti":      "a skin's own display face",
-	"skin_looks.go:skinLooks":       "broadsheet's own display face",
-	"skin_tokens.go:skinSwatchOf":   "the skin picker's swatch shows that skin's face",
-	"new_device.go:newSheetSay":     "picks the serif's lift; a VI face takes the other branch",
-	"p6_header_phone.go:p6BackFace": "Paper's ‹ stays in Georgia, as measured against Chrome; a VI sets it in its face",
+	"fonts_stacks.go:Serif":           "the app's serif itself",
+	"fonts_stacks_windows.go:Serif":   "the app's serif itself, with Windows' fallbacks",
+	"md_view.go:SerifMarkdown":        "an artifact's white page, an iframe outside the skin",
+	"note_md.go:SerifNoteMarkdown":    "a note on an artifact's white page",
+	"skin_vi.go:skinFaceOf":           "ink and root keep the serif",
+	"skin_vi.go:face":                 "a skin without a VI falls back to the serif",
+	"skin_faces.go:faceSerif":         "a skin's own display face",
+	"skin_porcelain.go:facePorcelain": "Porcelain Deck's own display face (New York)",
+	"skin_faces.go:faceSongti":        "a skin's own display face",
+	"skin_looks.go:skinLooks":         "broadsheet's own display face",
+	"skin_tokens.go:skinSwatchOf":     "the skin picker's swatch shows that skin's face",
+	"new_device.go:newSheetSay":       "picks the serif's lift; a VI face takes the other branch",
+	"p6_header_phone.go:p6BackFace":   "Paper's ‹ stays in Georgia, as measured against Chrome; a VI sets it in its face",
 }
 
 // goLine is one source line: its code with every literal blanked to "" and its

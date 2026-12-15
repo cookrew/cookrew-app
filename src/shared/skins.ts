@@ -31,6 +31,7 @@ export const SKIN_IDS = [
   'poi',
   'riso',
   'bloom',
+  'porcelain',
   'root'
 ] as const
 
@@ -71,6 +72,7 @@ export const SKINS: readonly SkinInfo[] = [
   { id: 'poi', name: 'POI Machine', zh: 'POI 机器', note: 'Local preview: beige windows, black monitors, and a navy terminal', mode: 'both', accent: POI_ACCENT },
   { id: 'riso', name: 'Riso', zh: '孔版', note: 'Risograph: blue ink, fluorescent pink and halftone dots', mode: 'light', accent: '#FF48A0' },
   { id: 'bloom', name: 'Pixel Bloom', zh: '像素花', note: 'A pink-to-mint pixel wallpaper, one slate card and black capsules', mode: 'both', accent: '#FFA8D8' },
+  { id: 'porcelain', name: 'Porcelain Deck', zh: '瓷卡', note: 'Warm porcelain, white hairline cards, serif questions and one black pill', mode: 'both', accent: '#111111' },
   { id: 'root', name: 'Root', zh: '根', note: 'Black, pale ink and one red, as a terminal draws', mode: 'dark', accent: '#FF3B3B' }
 ]
 

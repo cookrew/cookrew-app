@@ -152,7 +152,7 @@ const shapeRules = (scope: string, scheme: BloomScheme, wallpaper: Required<Laye
     // Unread: mint capsules with Ink digits; the deck's current page a pink capsule.
     `${scope} :is(.cr-board-badge, .event-toast-count, .zv-badge, .zv-unread) {\n  border: 0 !important;\n  border-radius: ${BLOOM_RADIUS.full}px !important;\n  background: ${scheme === 'dark' ? BLOOM_COLORS.dark.wallpaperBottom : '#9FF3E6'} !important;\n  color: ${BLOOM_PRIMARY} !important;\n  font-family: ${BLOOM_FONT.rounded};\n  font-weight: 700;\n  font-variant-numeric: tabular-nums;\n}`,
     `${scope} :is(.cr-deck-pip.on, .cr-deck-pip.agent.on, .cr-deck-pip.item.on)::before {\n  background: ${BLOOM_PINK} !important;\n  box-shadow: none !important;\n}`,
-    // Selected and pressed (DESIGN.md · interactive states).
+    // Selected and pressed (design/pixel-bloom.md · interactive states).
     `${front} :is(.cr-more-item.on, [aria-selected='true']) {\n  border-radius: ${BLOOM_RADIUS.row}px;\n  background: var(--sumi-paper-2) !important;\n}`,
     `${scope} :is(.cr-btn, .cr-more-btn, .cr-chip.clickable, .zv-controls button, .gs-primary):active {\n  opacity: 0.7;\n}`,
     `${scope} ::selection {\n  background: ${BLOOM_PINK};\n  color: ${BLOOM_PRIMARY};\n}`,

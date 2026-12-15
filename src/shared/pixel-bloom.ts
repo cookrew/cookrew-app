@@ -1,6 +1,6 @@
 /**
  * PIXEL BLOOM: every value the Pixel Bloom skin draws with, in one place
- * (the style card is DESIGN.md at the repo root; stringers.io · pixel-bloom).
+ * (the style card is design/pixel-bloom.md; stringers.io · pixel-bloom).
  *
  * Two layers make the look. The BACK is a pixel-dither wallpaper, bubblegum
  * pink at the top trading places with mint toward the bottom on a checkerboard
@@ -46,7 +46,7 @@ export const BLOOM_MINT = '#9FF3E6'
 /** The black of every headline on the wallpaper and of the one primary capsule. */
 export const BLOOM_PRIMARY = '#0E1114'
 
-/** The style card's colours, by scheme (DESIGN.md · colors). */
+/** The style card's colours, by scheme (design/pixel-bloom.md · colors). */
 export const BLOOM_COLORS = {
   light: {
     wallpaperTop: BLOOM_PINK,
@@ -180,7 +180,7 @@ export const BLOOM_FONT = {
   code: "'JetBrains Mono', 'SF Mono', Menlo, monospace"
 } as const
 
-/** The type scale (DESIGN.md · typography): size, weight, line height and tracking in px. */
+/** The type scale (design/pixel-bloom.md · typography): size, weight, line height and tracking in px. */
 export const BLOOM_TYPE = {
   display: { size: 64, weight: 900, line: 0.92, tracking: -2.4 },
   screenTitle: { size: 40, weight: 900, line: 0.95, tracking: -1.4 },
