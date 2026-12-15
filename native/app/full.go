@@ -101,23 +101,12 @@ func (s *Store) stageFull(c *ui.Context, k Ink, w, h float64) {
 func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, sw, sh float64) {
 	g := s.geo()
 	f := func(v float64) float32 { return float32(v) }
-	// The sheet: paper, glass, or the flat POI monitor frame.
-	sheet := ui.Box(c).Size(f(sw), f(sh))
+	// The sheet: the card both full views stand on (full_card.go).
+	sheet, look := s.fullCard(c, k, sw, sh)
 	skin := s.pageSkin()
 	_, _, _, glassMark := glassOf(k)
-	gl, poi := glassMark != nil, skin == "poi"
-	head, faceFont, titleInk, bodyRadius := k, k.face(), k.Ink, float32(12)
-	if poi {
-		sheet = poiFrame(sheet, k)
-		head, faceFont, titleInk, bodyRadius = k, k.Face, k.Ink, 0
-	} else {
-		if gl {
-			sheet = glassSheet(sheet, k)
-		} else {
-			sheet = sheet.Background(k.Card).Radius(k.R(16))
-		}
-		sheet = sheet.InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 14, 40, 0, k.shadow(k.Shadow))
-	}
+	gl, poi := glassMark != nil, look.poi
+	head, faceFont, titleInk, bodyRadius := k, look.faceFont, look.titleInk, look.bodyRadius
 	At(sheet.Children(func() {
 		if poi {
 			poiHead(c, k, f(sw), 65)
@@ -283,9 +272,10 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 
 // fullDelKey is the head's × that retires the agent (a phone's head, and the renderer's).
 func (s *Store) fullDelKey(c *ui.Context, k Ink, a *FleetAgent, sw float64, g fullGeo, bodyRadius float32) {
-	At(ui.Box(c).Size(22, 22).Radius(k.R(min(11, bodyRadius))).Background(k.Card).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+	del := ui.Box(c).Size(22, 22).Radius(k.R(min(11, bodyRadius))).Background(k.Card).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 		ui.Text(c, "×").Font(Mono).FontSize(14).TextColor(k.Muted)
-	}), sw-float64(g.delRight), float64(g.delY)).Key("full-del").Label("Remove " + a.Name).OnClick(func() { s.closing, s.closeErr = a.ID, "" })
+	}).Key("full-del").Label("Remove " + a.Name)
+	At(tapButton(del, k.Ink, k.R(min(11, bodyRadius)), false, func() { s.closing, s.closeErr = a.ID, "" }), sw-float64(g.delRight), float64(g.delY))
 }
 
 // fullWhere is the place it was opened from, the pager, and the prompt; sheetFoot
@@ -362,9 +352,10 @@ func (s *Store) fullTools(c *ui.Context, k Ink, a *FleetAgent, sw float64) float
 			case LookLive:
 				fg, ring = k.Seal, k.Seal
 			}
-			ui.Box(c).Size(48, g.toolH).Radius(k.R(6)).Background(bg).InsetShadow(0, 0, 0, 1, ring).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			toggle := ui.Box(c).Size(48, g.toolH).Radius(k.R(6)).Background(bg).InsetShadow(0, 0, 0, 1, ring).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 				lookText(c, g, lookLabel[look]).TextColor(fg)
-			}).Key("full-look").Label("Showing " + look + " — switch to " + nextLook(look)).OnClick(func() { s.look = nextLook(look) })
+			}).Key("full-look").Label("Showing " + look + " — switch to " + nextLook(look))
+			tapButton(toggle, fg, k.R(6), false, func() { s.look = nextLook(look) })
 		}
 	}), float64(x), float64(g.toolY))
 	return x
@@ -379,14 +370,7 @@ func (s *Store) fullPager(c *ui.Context, k Ink, crew []FleetAgent, w, y float64)
 	// ends (disabled at .35) rather than wrap.
 	arrow := func(glyph, label string, d int) {
 		off := at+d < 0 || at+d > len(deck)-1
-		b := ui.Box(c).Size(24, 22).Radius(k.R(7)).Background(k.Card).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			ui.Text(c, glyph).Font(Mono).FontSize(13).TextColor(k.Ink)
-		}).Key("pager-" + label).Label(label)
-		if off {
-			b.Opacity(.35)
-		} else {
-			b.OnClick(func() { s.p1DeckStep(d) })
-		}
+		deckArrow(c, k, "pager-"+label, glyph, label, off, func() { s.p1DeckStep(d) }) // the card's arrows (full_card.go)
 	}
 	// DeckPager: a window of the crew's dots (7 on a phone, 11 else), the two at a cut
 	// edge shrunk; a phone pages with its thumb, so its arrows and count go (deck.css @media 700).
@@ -515,7 +499,7 @@ func (s *Store) pagerPip(c *ui.Context, k Ink, crew []FleetAgent, deck []deckCar
 	if st == "offline" && !on {
 		op = 0.4 // .cr-deck-pip.agent.offline::before
 	}
-	ui.Box(c).Size(pw, 24).Key("pip-" + a.ID).Label(a.Name).OnClick(func() { s.goDeck(deck, i) }).Children(func() {
+	pipPress(ui.Box(c).Size(pw, 24).Key("pip-"+a.ID).Label(a.Name).OnClick(func() { s.goDeck(deck, i) }), k).Children(func() {
 		dx, dw := (pw-8)/2, float32(8)
 		if on {
 			dx, dw = 5, 20

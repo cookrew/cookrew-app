@@ -73,36 +73,16 @@ func (s *Store) closeFull() {
 // fullHeadKeys is the sheet head's back, full screen and close in one pill at its right.
 // Full screen is there only where the view can stand in the Active column.
 func (s *Store) fullHeadKeys(c *ui.Context, k Ink, a *FleetAgent, sw float64, g fullGeo) {
-	can := s.linkedFull() && s.stageW > p6NarrowW
-	n := float32(3)
-	if !can {
-		n = 2
-	}
-	w := n*fullKeyD + (n-1)*2 + 4
-	key := func(id, label string, glyph func(col ui.Color), do func()) {
-		el := ui.Box(c).Size(fullKeyD, fullKeyD).Radius(k.R(fullKeyD / 2)).AlignItems(ui.Center).Justify(ui.Center)
-		if el.Hovered() {
-			el.Background(k.Paper2)
+	keys := []cardKey{backKey("full-back", s.fullBackWord(), func() { s.openFull("") })}
+	if s.linkedFull() && s.stageW > p6NarrowW {
+		label, glyph := "Full screen", "expand"
+		if s.fullMax {
+			label, glyph = "Back into the Active column", "collapse"
 		}
-		el.Children(func() { glyph(k.InkSoft) }).Key(id).Label(label).Tooltip(label).OnClick(do)
+		keys = append(keys, cardKey{id: "full-max", label: label, glyph: keyGlyph(glyph), do: func() { s.fullMax = !s.fullMax }})
 	}
-	word := func(t string, size float32) func(col ui.Color) {
-		return func(col ui.Color) {
-			ui.Text(c, t).Font(k.face()).FontSize(size).FontWeight(600).LineHeight(1).TextColor(col).Translate(0, -1)
-		}
-	}
-	At(ui.Row(c.Key("full-keys")).Height(fullKeyD+4).Padding(2).Gap(2).AlignItems(ui.Center).Radius(k.R(999)).
-		Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Children(func() {
-		key("full-back", "Back to "+s.fullBackWord(), word("‹", 19), func() { s.openFull("") })
-		if can {
-			label, glyph := "Full screen", "expand"
-			if s.fullMax {
-				label, glyph = "Back into the Active column", "collapse"
-			}
-			key("full-max", label, func(col ui.Color) { k.CrGlyph(c, glyph, col, 14) }, func() { s.fullMax = !s.fullMax })
-		}
-		key("full-close", "Close "+a.Name, word("×", 17), s.closeFull)
-	}), sw-float64(w)-fullKeysIn, float64(g.toolY)+float64(g.toolH)/2-float64(fullKeyD+4)/2)
+	keys = append(keys, closeKey("full-close", a.Name, s.closeFull))
+	fullCardKeys(c, k, keys, sw, float64(g.toolY)+float64(g.toolH)/2) // the card's keys (full_card.go)
 }
 
 // fullKeysShown is whether the head carries the three keys (a desk's sheet, the merged dock).

@@ -83,6 +83,7 @@ func (s *Store) workspaceMoreMenu(c *ui.Context, k Ink, w, h float32) {
 			})
 			ui.Box(c).FillWidth().Height(1).Background(k.Rule).Margin(0, 0, 4, 0)
 			s.fullMoreRows(c, k, w)
+			s.itemMoreRows(c, k) // an artifact in full: Back and Remove, as an agent's (full_card.go)
 			if s.isRemote() {
 				ui.Row(c).FillWidth().Height(32).Padding(0, 8).Gap(8).AlignItems(ui.Center).Label("Connection").OnClick(s.openConnection).Children(func() {
 					s.pathBadge(c, k)

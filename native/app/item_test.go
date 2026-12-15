@@ -57,7 +57,14 @@ func TestItemFullView(t *testing.T) {
 	tt.Key(0, ui.KeyEscape)
 	poll("the save", func() bool { src.mu.Lock(); defer src.mu.Unlock(); return len(src.updated) == 1 })
 
+	// The note is the deck's last: the pager stops at its end, as the agents' does
+	// (full_card.go · deckArrow), and steps back to the page before it.
 	must(tt.Click("Next"))
+	tt.Frame()
+	if s.item != "rr-note" {
+		t.Fatalf("Next at the deck's end went on to %q: the arrows stop, they do not wrap", s.item)
+	}
+	must(tt.Click("Previous"))
 	poll("the page", func() bool { return s.cast != nil && s.cast.frame != nil })
 	page := s.item
 	r, ok := tt.Find(s.itemCard(page).Name + "'s page")
