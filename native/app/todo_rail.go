@@ -358,10 +358,11 @@ func (s *Store) railMoreCount() int {
 	return n
 }
 
-// openRailArtifacts is the foot's press: the sheet gives the stage back, and the zoom walks to the artifacts.
+// openRailArtifacts is the foot's press: the sheet gives the stage back, and the zoom walks
+// to the Shelf — the artifacts page is gone (owner 12-15).
 func (s *Store) openRailArtifacts() {
 	s.rail.sheet = ""
-	s.goStop(StopArtifacts)
+	s.showShelf()
 }
 
 // closeCastUnlessPinned keeps the rail's page WARM while its card stays pinned:

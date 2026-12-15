@@ -97,14 +97,20 @@ func (s *Store) Drive(line string) string {
 			return s.pr.err
 		}
 	case "stop":
-		// stop <devices|workspaces|agents|artifacts>: the bar's pill of that name.
-		stop, ok := p8DriveStops[strings.TrimSpace(arg)]
+		// stop <devices|workspaces|agents|artifacts>: the bar's pill of that name. With no
+		// artifacts page, that pill opens the Shelf (owner 12-15).
+		name := strings.TrimSpace(arg)
+		if name == "artifacts" {
+			s.showShelf()
+			break
+		}
+		stop, ok := p8DriveStops[name]
 		if !ok {
 			return "stop devices | stop workspaces | stop agents | stop artifacts"
 		}
 		s.goStop(stop)
 	case "item":
-		// item <id>: an artifact's thumbnail pressed on the artifacts stop.
+		// item <id>: an artifact opened in full, as its Shelf row does.
 		if strings.TrimSpace(arg) == "" {
 			return "item <id>"
 		}
@@ -229,7 +235,8 @@ func (s *Store) p8DriveCard(makers source.Makers, verb, preset, name string) {
 	s.update(func() { s.Err = "drive: " + verb + ": the card never reached the crew" })
 }
 
-var p8DriveStops = map[string]Stop{"devices": StopDevices, "workspaces": StopWorkspaces, "agents": StopAgents, "artifacts": StopArtifacts}
+// artifacts has no page any more (owner 12-15): the drive verb opens the Shelf instead.
+var p8DriveStops = map[string]Stop{"devices": StopDevices, "workspaces": StopWorkspaces, "agents": StopAgents}
 
 func p8DriveErr(err error) string {
 	if err == nil {

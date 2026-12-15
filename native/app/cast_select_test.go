@@ -188,13 +188,12 @@ func checkDrag(t *testing.T, where string, sent []map[string]any, from, to int) 
 	}
 }
 
-// openSheetPage opens the card's page in its sheet, live: the page's box.
+// openSheetPage opens the card's page in its sheet, live: the page's box. The artifacts
+// page is gone (owner 12-15), so the browser is opened from the store rather than its thumb.
 func (r *castDragRig) openSheetPage() ui.Rect {
 	r.t.Helper()
-	r.poll("the artifacts", func() bool { _, ok := r.tt.Find("browser: Release notes"); return ok })
-	if err := r.tt.Click("browser: Release notes"); err != nil {
-		r.t.Fatal(err)
-	}
+	r.poll("the workspace", func() bool { return r.s.Workspace != nil })
+	r.s.openItem("rr-browser")
 	r.live()
 	page, _ := r.tt.Find("Release notes's page")
 	return page
@@ -295,22 +294,14 @@ func TestCastPageCopyLandsOnTheClipboard(t *testing.T) {
 
 func TestCastDragSelectsInTheItemSheet(t *testing.T) {
 	r := newCastDragRig(t)
-	r.poll("the artifacts", func() bool { _, ok := r.tt.Find("browser: Release notes"); return ok })
-	if err := r.tt.Click("browser: Release notes"); err != nil {
-		t.Fatal(err)
-	}
-	r.live()
+	r.openSheetPage()
 	from := r.s.cast.revision
 	checkDrag(t, "item sheet", r.drag("Release notes's page"), from, r.s.cast.revision)
 }
 
 func TestCastDragSelectsInFullScreen(t *testing.T) {
 	r := newCastDragRig(t)
-	r.poll("the artifacts", func() bool { _, ok := r.tt.Find("browser: Release notes"); return ok })
-	if err := r.tt.Click("browser: Release notes"); err != nil {
-		t.Fatal(err)
-	}
-	r.live()
+	r.openSheetPage()
 	if err := r.tt.Click("Full screen"); err != nil {
 		t.Fatal(err)
 	}

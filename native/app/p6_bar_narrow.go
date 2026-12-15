@@ -154,5 +154,11 @@ func (s *Store) p6GroupNarrow(c *ui.Context, k Ink, label string, stop Stop, w f
 				Radius(k.R(999)).Background(k.Paper2).Border(1.5, k.Hair2).ZIndex(45).
 				Key("group-more-" + label).Label(moreLabel).Tooltip(moreLabel).OnClick(turn)
 		}
-	}).Key("group-" + label).Label(label).OnClick(func() { s.goStop(stop) })
+	}).Key("group-" + label).Label(label).OnClick(func() {
+		if stop == StopArtifacts {
+			s.showShelf() // no artifacts page: its own door opens the Shelf (store.go)
+			return
+		}
+		s.goStop(stop)
+	})
 }

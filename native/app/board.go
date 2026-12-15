@@ -272,7 +272,7 @@ func (s *Store) openBoardRow(b *boardPanel, r boardRow) {
 				s.openCheckpoint(r.turn)
 			}
 		} else {
-			s.goStop(StopArtifacts)
+			s.goStop(StopAgents) // no artifacts page: back from the sheet lands on the Agents page
 			s.openItem(r.id)
 		}
 		s.closeBoard()

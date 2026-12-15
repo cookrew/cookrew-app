@@ -219,7 +219,7 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 				s.promptCorner(c, k, w, h)
 				return
 			}
-			s.stopArtifacts(c, k, w, h)
+			s.stopAgents(c, k, w, h)
 		case s.full != "" && !inActive:
 			s.stageFull(c, k, w, h)
 			if s.full != "" {
@@ -228,7 +228,9 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 			s.stopAgents(c, k, w, h)
 		case s.stop == StopDevices:
 			s.m15Page(c, StopDevices, w, h, func() { s.stopDevices(c, k, w, h) })
-		case s.stop == StopAgents:
+		case s.stop == StopAgents || s.stop == StopArtifacts:
+			// The artifacts page is gone (owner 12-15): the Shelf says what it said, and its
+			// bar group is still the door. StopArtifacts stays as an item's backdrop.
 			// Two panels on the Agents stop: the roles rail at the left (role_rail.go)
 			// and the pinned artifacts at the right (todo_rail.go, rail_fold.go). The
 			// crew keeps the whole w-rail.reserve and only its fit narrows past the
@@ -279,9 +281,6 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 			}
 			s.railShown = 0
 			s.roleRailShown = lw
-		case s.stop == StopArtifacts:
-			s.m15Under(c, k, w, h)
-			s.m15Page(c, StopArtifacts, w, h, func() { s.stopArtifacts(c, k, w, h) })
 		default:
 			s.m15Under(c, k, w, h)
 			s.m15Page(c, StopWorkspaces, w, h, func() { s.stopWorkspaces(c, k, w, h) })

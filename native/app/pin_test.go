@@ -2,7 +2,6 @@ package app
 
 import (
 	"errors"
-	"math"
 	"os"
 	"testing"
 
@@ -32,31 +31,8 @@ func railQAShot(t *testing.T, tt *ui.Tester, name string) {
 	}
 }
 
-func TestArtifactsStopPinReceivesCoordinateClicks(t *testing.T) {
-	s, src, pump, cancel := deepStore(t)
-	defer cancel()
-	tt := ui.NewTester(s.View, 1180, 760)
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
-	s.goStop(StopArtifacts)
-	tt.Frame()
-	tt.Frame()
-
-	thumb := railTarget(t, tt, "note: release-checklist")
-	pin := checkRenderedPin(t, tt, s, src, pump, "rr-note", "release-checklist")
-	if thumb.W == 168 || math.Abs(float64(pin.W-thumb.W*22/168)) > 0.5 {
-		t.Fatalf("pin %v does not follow the desk camera scale of thumb %v", pin, thumb)
-	}
-	if pin.Y < thumb.Y+thumb.H || pin.X < thumb.X || pin.X+pin.W > thumb.X+thumb.W+0.5 {
-		t.Fatalf("pin %v should sit beside the caption under thumb %v", pin, thumb)
-	}
-	if s.item != "" {
-		t.Fatalf("the pin opened %q before the thumb was clicked", s.item)
-	}
-	tt.ClickAt(thumb.X+thumb.W/2, thumb.Y+thumb.H/2)
-	if s.item != "rr-note" {
-		t.Fatalf("thumb opened %q", s.item)
-	}
-}
+// The artifacts page is gone (owner 12-15): a pin no longer sits on a thumbnail, so the
+// page's pin geometry test went with it. The item view's pin is covered by the rail tests.
 
 func TestItemHeadPinReceivesCoordinateClicks(t *testing.T) {
 	for _, tc := range []struct {

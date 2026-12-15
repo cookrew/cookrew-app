@@ -32,8 +32,6 @@ type p6State struct {
 	agentPage, itemPage int
 	// narrow is the bar as a phone's (p6_bar_narrow.go), as the last frame drew it.
 	narrow bool
-	// narrowStage is the artifacts stop drawn as a phone's (stop_crew.go · stopArtifacts).
-	narrowStage bool
 	// pinDevices is the devices stop drawn as a phone's: its words held on screen (stop_devices.go).
 	pinDevices bool
 	// consoleCaption: the console's canvas draws the captions (p8_canvas.go): MyGo sets its
@@ -284,7 +282,13 @@ func (s *Store) p6Group(c *ui.Context, k Ink, label string, stop Stop, w float32
 				Radius(k.R(999)).Background(k.Paper2).Border(1.5, k.Hair2).ZIndex(45).
 				Key("group-more-" + label).Label(moreLabel).Tooltip(moreLabel).OnClick(turn)
 		}
-	}).Key("group-" + label).Label(label).OnClick(func() { s.goStop(stop) })
+	}).Key("group-" + label).Label(label).OnClick(func() {
+		if stop == StopArtifacts {
+			s.showShelf() // no artifacts page: its own door opens the Shelf (store.go)
+			return
+		}
+		s.goStop(stop)
+	})
 	// A file dropped on the artifacts is kept as one (file_face.go).
 	if stop == StopArtifacts {
 		if files := pill.DroppedFiles(); files != nil {
