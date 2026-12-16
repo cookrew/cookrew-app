@@ -65,6 +65,8 @@ import type { Surface as SousSurface } from '../shared/sous-intent'
 import type { TurnTracker } from './turn-tracker'
 import type { DispatchService } from './dispatch'
 import { staleBooleanFlagError } from './cli-flags'
+import type { RoomLog } from './room-log'
+import { entryLine, roomBlock, searchRoom, type RoomEntry } from '../shared/room-log'
 import { HANDOFF_EXIT, handoffTimeoutMs, type HandoffClose } from './browser-handoff'
 import type { TrustOutcome } from './claude-trust'
 import type { LaunchFailure } from '../shared/launch-failure'
@@ -127,6 +129,11 @@ export interface SocketServerDeps {
    * silently falling back to a blocking ask the caller did not ask for.
    */
   dispatch?: DispatchService
+  /**
+   * The room's chat (room-log.ts): `cookrew room`, and the unread block an ask
+   * carries. Absent (a test server): asks go as they are, and `room` says so.
+   */
+  roomLog?: RoomLog
   /**
    * The conductor's view of a card `cookrew recruit --prompt` just made
    * (recruit-delivery.ts): the brief waits for the harness's input prompt and
@@ -498,6 +505,8 @@ async function dispatch(sent: CliRequest, deps: SocketServerDeps): Promise<strin
       return cmdList(request, deps)
     case 'ask':
       return cmdAsk(request, deps)
+    case 'room':
+      return cmdRoom(request, deps)
     case 'check':
       return cmdCheck(request, deps)
     case 'status':
@@ -1375,6 +1384,67 @@ function cmdListAll(deps: SocketServerDeps): string {
   return lines.join('\n')
 }
 
+/** An ask's words with the target's unread room block below them; the words alone when there is no room. */
+function roomBrief(deps: SocketServerDeps, me: TerminalNodeData, target: TerminalNodeData, prompt: string): string {
+  const workspaceId = deps.store.ownerOf(target.id)
+  if (!deps.roomLog || !workspaceId) return prompt
+  try {
+    return deps.roomLog.mention(workspaceId, { name: me.name, terminalId: me.id }, { name: target.name, terminalId: target.id }, prompt).prompt
+  } catch (error) {
+    console.error('[cookrew] room: the ask was not logged:', error)
+    return prompt
+  }
+}
+
+const ROOM_USAGE = `Usage: cookrew room search "<words>" [--from "<name>"] [--limit 20] | cookrew room read [--last 30] [--before <id>] | cookrew room unread | cookrew room say "<words>"`
+
+function countFlag(value: unknown, fallback: number, max: number): number {
+  const n = typeof value === 'string' || typeof value === 'number' ? Number(value) : NaN
+  return Number.isFinite(n) && n >= 1 ? Math.min(max, Math.floor(n)) : fallback
+}
+
+/**
+ * `cookrew room …`: the room's chat, for every agent of the room (room-prompt.ts).
+ * The caller's room is its own workspace's; a plain shell reads the one in front.
+ */
+export function cmdRoom(request: CliRequest, deps: SocketServerDeps): string {
+  const [sub, ...rest] = request.args
+  if (!deps.roomLog) throw new Error('The room is not available here')
+  const log = deps.roomLog
+  const me = request.terminalId || typeof request.flags.as === 'string' ? self(request, deps) : null
+  const workspaceId = (me ? deps.store.ownerOf(me.id) : undefined) ?? deps.store.focusedId
+  const lines = (entries: readonly RoomEntry[]): string => entries.map((e) => entryLine(e)).join('\n')
+  switch (sub) {
+    case 'search': {
+      const query = rest.join(' ').trim()
+      const from = typeof request.flags.from === 'string' ? request.flags.from : undefined
+      if (!query && !from) throw new Error(ROOM_USAGE)
+      const found = searchRoom(log.entries(workspaceId), { query, from, limit: countFlag(request.flags.limit, 20, 200) })
+      return found.length ? lines(found.slice().reverse()) : 'No messages in the room match.'
+    }
+    case 'read': {
+      const last = countFlag(request.flags.last, 30, 200)
+      const before = countFlag(request.flags.before, 0, Number.MAX_SAFE_INTEGER)
+      const all = log.entries(workspaceId)
+      const page = before ? all.filter((e) => e.id < before).slice(-last) : all.slice(-last)
+      return page.length ? lines(page) : 'The room is empty.'
+    }
+    case 'unread': {
+      if (!me) throw new Error('cookrew room unread is for an agent: run it from its own pane')
+      const block = roomBlock(log.unread(workspaceId, me.id, { entries: 200, chars: 60_000 }))
+      return block || 'Nothing new in the room since you were last @\'d.'
+    }
+    case 'say': {
+      const text = rest.join(' ').trim()
+      if (!text) throw new Error(ROOM_USAGE)
+      const entry = log.append(workspaceId, { kind: 'say', from: me ? { name: me.name, terminalId: me.id } : { name: 'You' }, text })
+      return `#${entry.id} said in the room`
+    }
+    default:
+      throw new Error(ROOM_USAGE)
+  }
+}
+
 export async function cmdAsk(request: CliRequest, deps: SocketServerDeps): Promise<string> {
   const [name, prompt] = request.args
   if (!name) throw new Error(`Usage: cookrew ask "Agent Name" "prompt" | cookrew ask "Agent" - <<'EOF' (brief on stdin) | cookrew ask "Agent" --raw "bytes"`)
@@ -1423,6 +1493,9 @@ export async function cmdAsk(request: CliRequest, deps: SocketServerDeps): Promi
   // The asking pane, for the cable between the two. Already resolved once by
   // reachCard; resolving is cheap and the id is what the canvas needs.
   const me = self(request, deps)
+  // An ask is an @ in the target's room: logged there, and given with what the
+  // target has not seen since its last @ (room-log.ts), below the words.
+  const brief = roomBrief(deps, me, target, prompt)
   // No armed-dispatch check here, on purpose (Sol r5 P0-1): a route-level
   // refusal would only be a fast path with a check-to-submit race behind it.
   // The load-bearing serialization lives at the submit site — askTerminal
@@ -1444,7 +1517,7 @@ export async function cmdAsk(request: CliRequest, deps: SocketServerDeps): Promi
     // queue: a busy agent (answering another dispatch, or the owner typing in its
     // box) gets the message as soon as it is free, instead of a `busy` the sender
     // must loop on (owner 12-07: "消息要照发").
-    const result = await deps.dispatch.dispatch(target.id, { text: signPrompt(me.name, prompt), origin: me.id, queue: true })
+    const result = await deps.dispatch.dispatch(target.id, { text: signPrompt(me.name, brief), origin: me.id, queue: true })
     const body = result.body as { dispatchId?: string; error?: string; queued?: boolean; position?: number }
     if (result.status !== 202 || !body.dispatchId) {
       throw new Error(body.error ?? `dispatch refused (${result.status})`)
@@ -1460,8 +1533,8 @@ export async function cmdAsk(request: CliRequest, deps: SocketServerDeps): Promi
   const { reply, submitRetries } = await deliverAndConfirm({
     terminalId: target.id,
     agentName: target.name,
-    prompt: signPrompt(me.name, prompt),
-    deliver: () => askTerminal(session, signPrompt(me.name, prompt)),
+    prompt: signPrompt(me.name, brief),
+    deliver: () => askTerminal(session, signPrompt(me.name, brief)),
     observe: terminalDeliveryDeps(deps.turns, (data) => session.write(data))
   })
   deps.signal?.({ from: target.id, to: me.id, kind: 'answer' })
@@ -2657,6 +2730,10 @@ Usage (\`crew\` is the short name: \`crew list\` = \`cookrew list\`):
   cookrew rename ["Card"] "New name"            Rename yourself, or any agent, note or browser of your
                                                 workspace (--kind agent|note|browser when two share a name);
                                                 for an agent herdr's pane title, tab and agent name follow
+  cookrew room search "words" [--from "Name"]   The room's chat: messages with all those words, newest first
+  cookrew room read [--last 30] [--before ID]   The room's latest messages (or the ones before #ID)
+  cookrew room unread                           What you have not been @'d with yet (an ask carries it by itself)
+  cookrew room say "words"                      Say something to the room (to give an agent work: cookrew ask)
   cookrew dismiss "Name"                        Remove a teammate (the Orch, or the card that recruited it)
   cookrew close "Card"                          Close a card that is not an agent (a browser, a screen, a note)
   cookrew trust "Agent"                         Answer Claude's "trust this folder?" for that card's folder (home too)

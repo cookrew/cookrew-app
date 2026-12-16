@@ -1,0 +1,125 @@
+// The room's chat on disk (shared/room-log.ts says what it is): one
+// append-only JSONL per workspace, and each agent's cursor — the id of the
+// last @ it was given — beside it.
+//
+//   ~/.cookrew/room-log/<workspaceId>.jsonl          one RoomEntry per line
+//   ~/.cookrew/room-log/<workspaceId>.cursors.json   { terminalId: entryId }
+
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
+import path from 'node:path'
+import { cookrewHome } from './cookrew-home'
+import { writeFileAtomic } from './atomic-file'
+import { roomBlock, unreadFor, withRoomContext, ROOM_CAP, type RoomCap, type RoomEntry, type RoomEntryKind, type RoomPerson, type UnreadWindow } from '../shared/room-log'
+
+const WORKSPACE = /^[A-Za-z0-9_-]{1,80}$/
+/** Entries kept in memory per room; the file keeps everything. */
+const KEEP = 5000
+/** A reply is the agent's finished turn: the room keeps its head, the agent's own history keeps the rest. */
+const REPLY_CHARS = 4000
+const TEXT_CHARS = 20_000
+
+export interface RoomMention {
+  entry: RoomEntry
+  /** The words with the unread block below them: what the agent is given. */
+  prompt: string
+  window: UnreadWindow
+}
+
+export class RoomLog {
+  private readonly rooms = new Map<string, RoomEntry[]>()
+  private readonly cursors = new Map<string, Record<string, number>>()
+
+  constructor(
+    private readonly dir: string = path.join(cookrewHome(), 'room-log'),
+    private readonly now: () => number = Date.now,
+    private readonly cap: RoomCap = ROOM_CAP
+  ) {}
+
+  private file(workspaceId: string, suffix: string): string {
+    if (!WORKSPACE.test(workspaceId)) throw new Error(`Not a workspace id: ${workspaceId}`)
+    return path.join(this.dir, `${workspaceId}${suffix}`)
+  }
+
+  /** The room's entries, oldest first (the newest KEEP). */
+  entries(workspaceId: string): readonly RoomEntry[] {
+    const held = this.rooms.get(workspaceId)
+    if (held) return held
+    const file = this.file(workspaceId, '.jsonl')
+    const out: RoomEntry[] = []
+    if (existsSync(file)) {
+      for (const line of readFileSync(file, 'utf8').split('\n')) {
+        if (!line.trim()) continue
+        try {
+          const e = JSON.parse(line) as RoomEntry
+          if (typeof e.id === 'number' && typeof e.text === 'string' && e.from && typeof e.from.name === 'string') out.push(e)
+        } catch {
+          // A torn last line (a crash mid-append) is skipped, never fatal.
+        }
+      }
+    }
+    const kept = out.slice(-KEEP)
+    this.rooms.set(workspaceId, kept)
+    return kept
+  }
+
+  append(workspaceId: string, input: { kind: RoomEntryKind; from: RoomPerson; to?: RoomPerson[]; text: string }): RoomEntry {
+    const text = input.text.trim().slice(0, input.kind === 'reply' ? REPLY_CHARS : TEXT_CHARS)
+    if (!text) throw new Error('Nothing to say')
+    const held = this.entries(workspaceId) as RoomEntry[]
+    const entry: RoomEntry = {
+      id: (held.at(-1)?.id ?? 0) + 1,
+      at: this.now(),
+      kind: input.kind,
+      from: input.from,
+      ...(input.to?.length ? { to: input.to } : {}),
+      text
+    }
+    mkdirSync(this.dir, { recursive: true })
+    appendFileSync(this.file(workspaceId, '.jsonl'), `${JSON.stringify(entry)}\n`, 'utf8')
+    held.push(entry)
+    if (held.length > KEEP) held.splice(0, held.length - KEEP)
+    return entry
+  }
+
+  private cursorBook(workspaceId: string): Record<string, number> {
+    const held = this.cursors.get(workspaceId)
+    if (held) return held
+    let book: Record<string, number> = {}
+    try {
+      book = JSON.parse(readFileSync(this.file(workspaceId, '.cursors.json'), 'utf8')) as Record<string, number>
+    } catch {
+      book = {}
+    }
+    this.cursors.set(workspaceId, book)
+    return book
+  }
+
+  /** The id of the last @ this agent was given; 0 when it never was. */
+  cursorOf(workspaceId: string, terminalId: string): number {
+    const at = this.cursorBook(workspaceId)[terminalId]
+    return typeof at === 'number' ? at : 0
+  }
+
+  private setCursor(workspaceId: string, terminalId: string, id: number): void {
+    const book = { ...this.cursorBook(workspaceId), [terminalId]: id }
+    this.cursors.set(workspaceId, book)
+    mkdirSync(this.dir, { recursive: true })
+    writeFileAtomic(this.file(workspaceId, '.cursors.json'), JSON.stringify(book))
+  }
+
+  /** What the agent has not been given yet, without moving its cursor (`cookrew room unread`). */
+  unread(workspaceId: string, terminalId: string, cap: RoomCap = this.cap): UnreadWindow {
+    return unreadFor(this.entries(workspaceId), terminalId, this.cursorOf(workspaceId, terminalId), Number.MAX_SAFE_INTEGER, cap)
+  }
+
+  /**
+   * Words to one agent: logged as a mention, given with what it has not seen
+   * since its last @ (capped), and its cursor moved onto this @.
+   */
+  mention(workspaceId: string, from: RoomPerson, target: RoomPerson & { terminalId: string }, words: string): RoomMention {
+    const entry = this.append(workspaceId, { kind: 'mention', from, to: [{ name: target.name, terminalId: target.terminalId }], text: words })
+    const window = unreadFor(this.entries(workspaceId), target.terminalId, this.cursorOf(workspaceId, target.terminalId), entry.id, this.cap)
+    this.setCursor(workspaceId, target.terminalId, entry.id)
+    return { entry, window, prompt: withRoomContext(words, roomBlock(window)) }
+  }
+}
