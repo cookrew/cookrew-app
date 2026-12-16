@@ -25,6 +25,20 @@ export interface RoomEntry {
   from: RoomPerson
   to?: RoomPerson[]
   text: string
+  /** A person's recent @ as the room lists it (never stored): how it fared with each agent named. */
+  delivery?: RoomDelivery[]
+}
+
+/**
+ * One agent's share of a person's @, as its dispatch stands (owner 12-16, L250: a quarter of the
+ * words sent to agents never got there, and nothing said so): 'sending' until main knows of a
+ * dispatch, then the dispatch's own state ('queued' | 'submitted' | 'running' | 'done' | 'failed' |
+ * 'interrupted'), and why it ended when it failed.
+ */
+export interface RoomDelivery {
+  terminalId: string
+  state: string
+  error?: string
 }
 
 /** How much of the unread chat rides along with an @ (report 12-16, option C). */

@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { RoomLog } from '../src/main/room-log'
+import { RoomLog, deliveryOf } from '../src/main/room-log'
 import { roomPrompt } from '../src/main/room-prompt'
 import { cmdRoom, type SocketServerDeps } from '../src/main/socket-server'
 import { chatPrompt, searchRoom, unreadFor, type RoomEntry } from '../src/shared/room-log'
@@ -141,5 +141,33 @@ describe('cookrew room', () => {
     // An agent that posts its answer with room say answers twice (owner 12-16: 这好奇怪).
     expect(help).toContain('it goes into the room by itself')
     expect(help).toContain('Do not post your answer')
+  })
+})
+
+describe('deliveryOf (owner 12-16, L250: how a person\'s @ fared)', () => {
+  const at = 1_000_000
+  const mention = (id: number, when: number, tids: string[]): RoomEntry => ({
+    id, at: when, kind: 'mention', from: { name: 'You' }, to: tids.map((t) => ({ name: t, terminalId: t })), text: '@x hi'
+  })
+  const none = { linked: () => undefined, firstFor: () => undefined, lookup: () => undefined }
+
+  it('is sending until a dispatch is known', () => {
+    const e = mention(1, at, ['a'])
+    expect(deliveryOf([e], e, none)).toEqual([{ terminalId: 'a', state: 'sending' }])
+  })
+
+  it('reads the linked dispatch, and why it failed', () => {
+    const e = mention(1, at, ['a', 'b'])
+    const states: Record<string, { state: string; error?: string }> = { da: { state: 'running' }, db: { state: 'interrupted', error: 'app quit' } }
+    const got = deliveryOf([e], e, { ...none, linked: (k) => ({ '1:a': 'da', '1:b': 'db' })[k], lookup: (id) => states[id] })
+    expect(got).toEqual([{ terminalId: 'a', state: 'running' }, { terminalId: 'b', state: 'interrupted', error: 'app quit' }])
+  })
+
+  it('after a restart finds the first dispatch to the agent before its next @', () => {
+    const e = mention(1, at, ['a'])
+    const next = mention(2, at + 60_000, ['a'])
+    let asked: [number, number] = [0, 0]
+    deliveryOf([e, next], e, { ...none, firstFor: (_id, from, to) => ((asked = [from, to]), 'd'), lookup: () => ({ state: 'done' }) })
+    expect(asked).toEqual([at - 1000, at + 60_000])
   })
 })

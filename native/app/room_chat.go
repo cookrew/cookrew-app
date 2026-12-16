@@ -33,6 +33,8 @@ type roomChat struct {
 	// refused: this machine keeps no room the box may use (an older Mac, or a guest's view of
 	// the owner's): the box is as it was before the room.
 	refused bool
+	// gone is a failed delivery let go (dismissed, or sent again): "entryID:terminalID".
+	gone map[string]bool
 }
 
 const (
@@ -141,7 +143,11 @@ func (s *Store) roomTakes(to string, text string, item *promptArtifact, arts []p
 			// It is waiting on a question: words queued behind it would never come (prompt_send.go).
 			answer := withoutRefs(words, refs)
 			if !hasWordsRow(menu) || answer == "" {
-				s.promptError(names[0] + " is waiting on a question: answer it in its message, or Esc there.")
+				// Its question stands under its message in the chat: bring it into sight; the words stay.
+				if a := s.slipAgent(ids[0]); a != nil {
+					s.chatFind(*a)
+				}
+				s.promptError(names[0] + " is waiting on a question: tap an option under its message.")
 				return true
 			}
 			*d = ""
@@ -153,8 +159,7 @@ func (s *Store) roomTakes(to string, text string, item *promptArtifact, arts []p
 	// "#Name" goes as the command that reaches it; every "@Name" stays: each is a recipient.
 	out, _ := saidAs(words, "", arts, nil)
 	*d = ""
-	s.roomMention(ids, out, back)
-	s.leaveToast(strings.Join(names, ", "), shownWords(withoutRefs(words, refs)))
+	s.roomMention(ids, out, back) // its bubble says how it fares (room_delivery.go): no toast ahead of it
 	return true
 }
 
@@ -246,7 +251,8 @@ func (s *Store) roomMention(ids []string, words string, back func()) {
 			if len(failed) > 0 {
 				s.promptError("Not sent to " + strings.Join(failed, "; "))
 			}
-			s.roomKeep(wsID, sent.Entry)
+			s.roomKeep(wsID, withDelivery(sent))
+			s.chatScroll.Y = math.MaxFloat32
 		})
 	}
 	pending := 0
@@ -352,6 +358,7 @@ func (s *Store) roomAddress(id string) {
 type chatItem struct {
 	agent *FleetAgent
 	say   *source.RoomLogEntry
+	at_   *source.RoomLogEntry // a person's @ still on its way, or not delivered (room_delivery.go)
 	at    float64
 	key   string
 }
@@ -368,6 +375,10 @@ func (s *Store) chatItems(ws *FleetWorkspace, feed []FleetAgent) []chatItem {
 	says := s.roomSays(ws.ID)
 	for i := range says {
 		items = append(items, chatItem{say: &says[i], at: says[i].At, key: fmt.Sprintf("say-%d", says[i].ID)})
+	}
+	ats := s.roomPending(ws.ID)
+	for i := range ats {
+		items = append(items, chatItem{at_: &ats[i], at: ats[i].At, key: fmt.Sprintf("at-%d", ats[i].ID)})
 	}
 	slices.SortStableFunc(items, func(a, b chatItem) int { return compareChatTime(a.at, b.at) })
 	return items

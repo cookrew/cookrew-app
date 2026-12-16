@@ -1309,6 +1309,18 @@ export class DispatchService {
   }
 
   /**
+   * The first dispatch to an agent made in [from, to): how the room finds the dispatch of an @ sent
+   * before the app last started (the ledger outlives the in-memory link; room delivery, L250).
+   */
+  firstFor(agentId: string, from: number, to: number): DispatchRecord | undefined {
+    let first: DispatchRecord | undefined
+    for (const r of this.records.values()) {
+      if (r.agentId === agentId && r.createdAt >= from && r.createdAt < to && (!first || r.createdAt < first.createdAt)) first = r
+    }
+    return first
+  }
+
+  /**
    * GET /api/dispatches/:id — the lifecycle, WITHOUT the reply (F4).
    *
    * The reply is the agent's full answer. It reaches its owner through the

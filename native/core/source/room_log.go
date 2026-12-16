@@ -28,6 +28,16 @@ type RoomLogEntry struct {
 	From RoomLogPerson   `json:"from"`
 	To   []RoomLogPerson `json:"to,omitempty"`
 	Text string          `json:"text"`
+	// Delivery is how a person's recent @ fared with each agent named (the room's list, never stored).
+	Delivery []RoomDelivery `json:"delivery,omitempty"`
+}
+
+// RoomDelivery is one agent's share of a person's @: "sending" until a dispatch is known, then its
+// state (queued, submitted, running, done, failed, interrupted) and why it ended.
+type RoomDelivery struct {
+	TerminalID string `json:"terminalId"`
+	State      string `json:"state"`
+	Error      string `json:"error,omitempty"`
 }
 
 // RoomGivenSent is one named agent's share of an @: its dispatch, and how much unread chat went with it.

@@ -9,7 +9,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { cookrewHome } from './cookrew-home'
 import { writeFileAtomic } from './atomic-file'
-import { chatPrompt, unreadFor, ROOM_CAP, type RoomCap, type RoomEntry, type RoomEntryKind, type RoomPerson, type UnreadWindow } from '../shared/room-log'
+import { chatPrompt, unreadFor, ROOM_CAP, type RoomCap, type RoomDelivery, type RoomEntry, type RoomEntryKind, type RoomPerson, type UnreadWindow } from '../shared/room-log'
 
 const WORKSPACE = /^[A-Za-z0-9_-]{1,80}$/
 /** Entries kept in memory per room; the file keeps everything. */
@@ -145,4 +145,35 @@ export class RoomLog {
     })
     return { entry, given }
   }
+}
+
+/** What deliveryOf asks of the dispatches: the link an @ made, the ledger, and a dispatch's state. */
+export interface DeliveryLookups {
+  /** The dispatch an @ made for an agent, by `${entryId}:${terminalId}`, while this app has run. */
+  linked: (key: string) => string | undefined
+  /** The first dispatch to an agent made in [from, to): the ledger's, across a restart. */
+  firstFor: (agentId: string, from: number, to: number) => string | undefined
+  /** A dispatch's state and why it ended; undefined when it is not known. */
+  lookup: (dispatchId: string) => { state?: string; error?: string } | undefined
+}
+
+/**
+ * How a person's @ fared with each agent it named (owner 12-16, L250: a quarter of the words sent to
+ * agents never got there, and nothing said so): its dispatch's state, found by the link the @ made,
+ * or after a restart by the first dispatch to that agent after the @ and before its next @ (10
+ * minutes at most). 'sending' while no dispatch is known.
+ */
+export function deliveryOf(entries: readonly RoomEntry[], e: RoomEntry, d: DeliveryLookups): RoomDelivery[] {
+  return (e.to ?? []).flatMap((t) => {
+    if (!t.terminalId) return []
+    const tid = t.terminalId
+    let id = d.linked(`${e.id}:${tid}`)
+    if (!id) {
+      const next = entries.find((x) => x.id > e.id && x.kind === 'mention' && x.to?.some((p) => p.terminalId === tid))
+      id = d.firstFor(tid, e.at - 1000, Math.min(next ? next.at : Infinity, e.at + 10 * 60_000))
+    }
+    const seen = id ? d.lookup(id) : undefined
+    if (!seen?.state) return [{ terminalId: tid, state: 'sending' }]
+    return [{ terminalId: tid, state: seen.state, ...(seen.error ? { error: seen.error } : {}) }]
+  })
 }
