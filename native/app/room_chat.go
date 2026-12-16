@@ -6,7 +6,6 @@ import (
 	"math"
 	"regexp"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/source"
@@ -87,83 +86,39 @@ func (s *Store) roomSays(wsID string) []source.RoomLogEntry {
 	return says
 }
 
-// roomTakes sends the box's words through the room on the chat page: every agent the words @
-// is given them, with what it has not read; with no one named they are said to the room. An
-// agent named alone that waits on a question has its question answered with the words instead.
-// Bare words to nobody are nothing (false: promptSubmit goes on as before).
-func (s *Store) roomTakes(to string, text string, item *promptArtifact, arts []promptArtifact, rows []whoRow) bool {
+// roomTakes sends the box's words through the room on the chat page: no one named, they are said
+// to the room; an @ or the box's own agent, they go to that agent with what it has not read. A
+// menu's answer and a bare Enter keep their own ways (false: promptSubmit goes on as before).
+func (s *Store) roomTakes(to string, plan sendPlan, text string, item *promptArtifact, arts []promptArtifact, rows []whoRow) bool {
 	if !s.roomChatOn() {
 		return false
 	}
 	ws := s.openWorkspace()
-	words := jsTrim(withItemRef(text, item, arts))
-	if words == "" {
-		return false
-	}
 	d := s.promptDraft(to)
 	back := func() {
 		if *s.promptDraft(to) == "" {
 			*s.promptDraft(to) = text
-			s.pr.bufSet = false
 		}
 	}
-	refs := roomRecipients(words, rows)
-	if len(refs) == 0 {
+	switch plan.Kind {
+	case "new":
 		*d = ""
-		s.roomSay(ws.ID, words, back)
+		s.roomSay(ws.ID, plan.Words, back)
+		return true
+	case "mention", "agent":
+		if plan.Kind == "agent" && s.liveMenu(to) != nil {
+			return false
+		}
+		out, _ := saidAs(withItemRef(plan.Words, item, arts), plan.ID, arts, rows)
+		if jsTrim(out) == "" {
+			return false
+		}
+		*d = ""
+		s.roomMention(plan.ID, jsTrim(out), back)
+		s.leaveToast(s.agentName(plan.ID, rows), shownWords(plan.Words))
 		return true
 	}
-	ids := make([]string, len(refs))
-	names := make([]string, len(refs))
-	for i, r := range refs {
-		ids[i], names[i] = r.id, r.name
-	}
-	if len(ids) == 1 {
-		if menu := s.liveMenu(ids[0]); menu != nil {
-			// It is waiting on a question: words queued behind it would never come (prompt_send.go).
-			answer := withoutRefs(words, refs)
-			if !hasWordsRow(menu) || answer == "" {
-				s.promptError(names[0] + " is waiting on a question: answer it in its message, or Esc there.")
-				return true
-			}
-			*d = ""
-			s.answerMenu(ids[0], menu, map[string]any{"kind": "words", "text": answer}, back)
-			s.leaveToast(names[0], shownWords(answer))
-			return true
-		}
-	}
-	// "#Name" goes as the command that reaches it; every "@Name" stays: each is a recipient.
-	out, _ := saidAs(words, "", arts, nil)
-	*d = ""
-	s.roomMention(ids, out, back)
-	s.leaveToast(strings.Join(names, ", "), shownWords(withoutRefs(words, refs)))
-	return true
-}
-
-// roomRecipients is every agent the words @, once each, in the order named.
-func roomRecipients(words string, rows []whoRow) []nameRef {
-	var out []nameRef
-	for _, r := range agentRefs(words, rows, "") {
-		if !slices.ContainsFunc(out, func(o nameRef) bool { return o.id == r.id }) {
-			out = append(out, r)
-		}
-	}
-	return out
-}
-
-// withoutRefs is the words with the names taken out.
-func withoutRefs(words string, refs []nameRef) string {
-	u := u16Of(words)
-	sorted := slices.Clone(refs)
-	slices.SortFunc(sorted, func(a, b nameRef) int { return a.start - b.start })
-	out, at := "", 0
-	for _, r := range sorted {
-		if r.start >= at {
-			out += u.slice(at, r.start)
-			at = r.end
-		}
-	}
-	return jsTrim(out + u.slice(at, len(u)))
+	return false
 }
 
 // roomSay says words to the room; back puts them in the box again when they did not go.
@@ -181,148 +136,51 @@ func (s *Store) roomSay(wsID, text string, back func()) {
 			s.promptError("Not said: " + err.Error())
 			return
 		}
-		s.roomKeep(wsID, e)
+		if s.room.ws == wsID && !slices.ContainsFunc(s.room.entries, func(x source.RoomLogEntry) bool { return x.ID == e.ID }) {
+			s.room.entries = append(s.room.entries, e)
+		}
 		s.chatScroll.Y = math.MaxFloat32
 	})
 }
 
-// roomKeep keeps an entry this window wrote, until the next read brings it anyway.
-func (s *Store) roomKeep(wsID string, e source.RoomLogEntry) {
-	if s.room.ws == wsID && !slices.ContainsFunc(s.room.entries, func(x source.RoomLogEntry) bool { return x.ID == e.ID }) {
-		s.room.entries = append(s.room.entries, e)
-	}
-}
-
-// roomMention gives the agents named the words (and, from main, each what it has not read). Words
-// this app once typed into an agent's own line (live_line.go) come out first, so they do not
-// reach it twice.
-func (s *Store) roomMention(ids []string, words string, back func()) {
+// roomMention gives one agent the words (and, from main, what it has not read in the room). The
+// box's draft for that agent was being typed into its own line as it was written (live_line.go):
+// that line is emptied first, so the words do not reach it twice.
+func (s *Store) roomMention(id, words string, back func()) {
 	book, ok := s.src.(source.RoomLogBook)
 	if !ok {
 		back()
 		return
 	}
-	wsID := s.room.ws
+	s.noteInput(id)
+	s.markSent(id, words)
+	keys := ""
+	if typed := s.lineOf(id).typed; typed != "" {
+		if s.lineRebuilt(id) {
+			keys = codexClear
+		} else {
+			keys = lineKeys(typed, "")
+		}
+	}
+	s.endLine(id)
 	send := func() {
 		cardCall(s, func(ctx context.Context) (source.RoomMentionSent, error) {
-			return book.RoomLogMention(ctx, ids, words)
-		}, func(sent source.RoomMentionSent, err error) {
-			var failed []string
-			for _, g := range sent.Sent {
-				if g.Error != "" {
-					delete(s.sent, g.TerminalID)
-					failed = append(failed, s.agentName(g.TerminalID, s.promptRows())+": "+g.Error)
-				}
-			}
-			if err != nil || len(failed) == len(ids) {
-				for _, id := range ids {
-					delete(s.sent, id)
-				}
+			return book.RoomLogMention(ctx, id, words)
+		}, func(_ source.RoomMentionSent, err error) {
+			if err != nil {
+				delete(s.sent, id)
 				back()
-				if err != nil {
-					failed = []string{err.Error()}
-				}
-				s.promptError("Not sent: " + strings.Join(failed, "; "))
+				s.promptError("Not sent: " + err.Error())
 				return
 			}
-			if len(failed) > 0 {
-				s.promptError("Not sent to " + strings.Join(failed, "; "))
-			}
-			s.roomKeep(wsID, sent.Entry)
+			s.room.at = time.Time{} // the @ is in the room now: read it again
 		})
 	}
-	pending := 0
-	for _, id := range ids {
-		s.noteInput(id)
-		s.markSent(id, words)
-		keys := ""
-		if typed := s.lineOf(id).typed; typed != "" {
-			if s.lineRebuilt(id) {
-				keys = codexClear
-			} else {
-				keys = lineKeys(typed, "")
-			}
-		}
-		s.endLine(id)
-		if keys != "" {
-			pending++
-			s.typeKeysThen(id, keys, func(error) {
-				s.update(func() {
-					if pending--; pending == 0 {
-						send()
-					}
-				})
-			})
-		}
-	}
-	if pending == 0 {
+	if keys == "" {
 		send()
+		return
 	}
-}
-
-// roomUnread is how much of the room an @ would bring this agent now: the chat after the last @
-// it was given, its own words left out (main/room-log.ts · unreadFor, before the cap).
-func (s *Store) roomUnread(id string) int {
-	cursor := int64(0)
-	for _, e := range s.room.entries {
-		if e.Kind == "mention" && slices.ContainsFunc(e.To, func(p source.RoomLogPerson) bool { return p.TerminalID == id }) {
-			cursor = max(cursor, e.ID)
-		}
-	}
-	n := 0
-	for _, e := range s.room.entries {
-		if e.ID > cursor && e.From.TerminalID != id {
-			n++
-		}
-	}
-	return n
-}
-
-// roomUnreadCap is how many unread messages ride along with an @ (shared/room-log.ts · ROOM_CAP).
-const roomUnreadCap = 40
-
-// roomPreview says, over the box, who the words will reach and what goes with them:
-// "→ Reviewer +7 · Planner +2", "→ the room", or "" with nothing written.
-func (s *Store) roomPreview(words string, rows []whoRow) string {
-	if jsTrim(words) == "" {
-		return ""
-	}
-	refs := roomRecipients(words, rows)
-	if len(refs) == 0 {
-		return "→ the room · everyone sees it, no agent starts"
-	}
-	parts := make([]string, len(refs))
-	older := 0
-	for i, r := range refs {
-		n := s.roomUnread(r.id)
-		parts[i] = r.name
-		if n > 0 {
-			parts[i] += fmt.Sprintf(" +%d", min(n, roomUnreadCap))
-		}
-		older = max(older, n-roomUnreadCap)
-	}
-	out := "→ " + strings.Join(parts, " · ")
-	if slices.ContainsFunc(refs, func(r nameRef) bool { return s.roomUnread(r.id) > 0 }) {
-		out += " unread"
-	}
-	if older > 0 {
-		out += fmt.Sprintf(" · %d older to search", older)
-	}
-	return out
-}
-
-// roomAddress is Reply on the chat page, and a pick in the who list: the agent's name goes at the
-// head of the box's words, and the box stays the room's.
-func (s *Store) roomAddress(id string) {
-	rows := s.promptRows()
-	name := s.agentName(id, rows)
-	d := s.promptDraft("")
-	if !slices.ContainsFunc(roomRecipients(*d, rows), func(r nameRef) bool { return r.id == id }) {
-		*d = "@" + name + " " + strings.TrimLeft(*d, " ")
-	}
-	s.pr.bufSet = false
-	s.pr.who, s.pr.open, s.pr.focus = false, true, true
-	s.closeBarCardBut(id)
+	s.typeKeysThen(id, keys, func(error) { s.update(send) })
 }
 
 // chatItem is one row of the timeline: an agent's round, or a message said to the room.

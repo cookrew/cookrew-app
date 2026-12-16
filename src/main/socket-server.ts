@@ -1389,7 +1389,7 @@ function roomBrief(deps: SocketServerDeps, me: TerminalNodeData, target: Termina
   const workspaceId = deps.store.ownerOf(target.id)
   if (!deps.roomLog || !workspaceId) return prompt
   try {
-    return deps.roomLog.mention(workspaceId, { name: me.name, terminalId: me.id }, [{ name: target.name, terminalId: target.id }], prompt).given[0].prompt
+    return deps.roomLog.mention(workspaceId, { name: me.name, terminalId: me.id }, { name: target.name, terminalId: target.id }, prompt).prompt
   } catch (error) {
     console.error('[cookrew] room: the ask was not logged:', error)
     return prompt
