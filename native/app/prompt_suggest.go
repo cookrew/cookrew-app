@@ -150,7 +150,8 @@ func (s *Store) promptSuggestRow(c *ui.Context, k Ink, g promptSuggest, i int, o
 	}
 	r := tapFeel(ui.Row(c).Padding(7, 10).Gap(8).Radius(k.R(7)).AlignItems(ui.Center).Children(func() {
 		if who != nil {
-			Avatar(c, FaceOf(who.ID, who.Preset, inkStatusOf(who.Status), who.Orch, "mini"), 18).Shrink(0)
+			status := inkStatusOf(who.Status)
+			s.inkFace(c, FaceOf(who.ID, who.Preset, status, who.Orch, "mini"), 18, status).Shrink(0)
 		} else {
 			k.CrGlyph(c, icon, k.InkSoft, 13).Shrink(0)
 		}
