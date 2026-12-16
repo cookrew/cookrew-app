@@ -26,23 +26,23 @@ describe('the room: only an @ reaches an agent, with what it has not seen', () =
   it('a first @ brings the chat before it; the next brings only what came after, never its own words', () => {
     const room = log()
     room.append('w1', { kind: 'say', from: you, text: '先把手机端的 roles 条放在这周。' })
-    const first = room.mention('w1', you, np, '手机端 roles 条')
+    const first = room.mention('w1', you, [np], '手机端 roles 条').given[0]
     expect(first.window.shown.map((e) => e.text)).toEqual(['先把手机端的 roles 条放在这周。'])
     expect(first.prompt.startsWith('手机端 roles 条\n\n[room · 1 message since you were last @\'d')).toBe(true)
 
     room.append('w1', { kind: 'reply', from: np, text: 'roles 条能横滑了。' })
     room.append('w1', { kind: 'say', from: you, text: '登录先只做 Mac。' })
-    room.mention('w1', you, wv, '卡片保持登录')
-    const second = room.mention('w1', you, np, '顺便看看登录')
+    room.mention('w1', you, [wv], '卡片保持登录')
+    const second = room.mention('w1', you, [np], '顺便看看登录')
     // Its own reply is left out; the say and the @ to another agent came after its last @.
-    expect(second.window.shown.map((e) => e.kind)).toEqual(['say', 'mention'])
+    expect(second.given[0].window.shown.map((e) => e.kind)).toEqual(['say', 'mention'])
     expect(room.cursorOf('w1', np.terminalId)).toBe(second.entry.id)
   })
 
   it('caps the block at the newest entries and says how many older ones it left for search', () => {
     const room = log({ entries: 3, chars: 100_000 })
     for (let i = 1; i <= 8; i++) room.append('w1', { kind: 'say', from: you, text: `note ${i}` })
-    const m = room.mention('w1', you, wv, 'go')
+    const m = room.mention('w1', you, [wv], 'go').given[0]
     expect(m.window.shown.map((e) => e.text)).toEqual(['note 6', 'note 7', 'note 8'])
     expect(m.window.older).toBe(5)
     expect(m.prompt).toContain('(5 older not shown: cookrew room search')
@@ -50,16 +50,27 @@ describe('the room: only an @ reaches an agent, with what it has not seen', () =
 
   it('no unread, no block: the words go as they are', () => {
     const room = log()
-    expect(room.mention('w1', you, wv, 'hello').prompt).toBe('hello')
+    expect(room.mention('w1', you, [wv], 'hello').given[0].prompt).toBe('hello')
   })
 
   it('keeps the room on disk: entries and cursors survive a new store', () => {
     const room = log()
     room.append('w1', { kind: 'say', from: you, text: 'a' })
-    room.mention('w1', you, wv, 'b')
+    room.mention('w1', you, [wv], 'b')
     const again = new RoomLog((room as unknown as { dir: string }).dir)
     expect(again.entries('w1').map((e) => e.text)).toEqual(['a', 'b'])
     expect(again.cursorOf('w1', wv.terminalId)).toBe(2)
+  })
+
+  it('one @ of several agents is one entry; each gets its own unread, from its own cursor', () => {
+    const room = log()
+    room.append('w1', { kind: 'say', from: you, text: 'a' })
+    room.mention('w1', you, [wv], 'first') // wv has read 'a'
+    room.append('w1', { kind: 'say', from: you, text: 'b' })
+    const both = room.mention('w1', you, [wv, np, wv], 'both of you')
+    expect(both.entry.to?.map((p) => p.name)).toEqual(['Webview Dev', 'Native Phone'])
+    expect(both.given.map((g) => g.window.shown.map((e) => e.text))).toEqual([['b'], ['a', 'first', 'b']])
+    expect(room.entries('w1').filter((e) => e.kind === 'mention')).toHaveLength(2)
   })
 
   it('refuses a workspace id that is not a plain token', () => {

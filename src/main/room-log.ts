@@ -18,11 +18,18 @@ const KEEP = 5000
 const REPLY_CHARS = 4000
 const TEXT_CHARS = 20_000
 
-export interface RoomMention {
-  entry: RoomEntry
-  /** The words with the unread block below them: what the agent is given. */
+export interface RoomGiven {
+  terminalId: string
+  /** The words with this agent's unread block below them: what it is given. */
   prompt: string
   window: UnreadWindow
+}
+
+export interface RoomMention {
+  /** One entry for the message, however many it names. */
+  entry: RoomEntry
+  /** Each named agent's own words-and-block, in the order they were named. */
+  given: RoomGiven[]
 }
 
 export class RoomLog {
@@ -113,13 +120,19 @@ export class RoomLog {
   }
 
   /**
-   * Words to one agent: logged as a mention, given with what it has not seen
-   * since its last @ (capped), and its cursor moved onto this @.
+   * Words to the agents they name (an @ of several, or one ask): logged once
+   * as a mention, each given what it has not seen since its own last @
+   * (capped), and each one's cursor moved onto this @.
    */
-  mention(workspaceId: string, from: RoomPerson, target: RoomPerson & { terminalId: string }, words: string): RoomMention {
-    const entry = this.append(workspaceId, { kind: 'mention', from, to: [{ name: target.name, terminalId: target.terminalId }], text: words })
-    const window = unreadFor(this.entries(workspaceId), target.terminalId, this.cursorOf(workspaceId, target.terminalId), entry.id, this.cap)
-    this.setCursor(workspaceId, target.terminalId, entry.id)
-    return { entry, window, prompt: withRoomContext(words, roomBlock(window)) }
+  mention(workspaceId: string, from: RoomPerson, targets: ReadonlyArray<RoomPerson & { terminalId: string }>, words: string): RoomMention {
+    const named = targets.filter((t, i) => targets.findIndex((o) => o.terminalId === t.terminalId) === i)
+    if (named.length === 0) throw new Error('Name an agent')
+    const entry = this.append(workspaceId, { kind: 'mention', from, to: named.map((t) => ({ name: t.name, terminalId: t.terminalId })), text: words })
+    const given = named.map((t) => {
+      const window = unreadFor(this.entries(workspaceId), t.terminalId, this.cursorOf(workspaceId, t.terminalId), entry.id, this.cap)
+      this.setCursor(workspaceId, t.terminalId, entry.id)
+      return { terminalId: t.terminalId, window, prompt: withRoomContext(words, roomBlock(window)) }
+    })
+    return { entry, given }
   }
 }

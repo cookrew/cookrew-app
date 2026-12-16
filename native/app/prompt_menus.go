@@ -265,6 +265,9 @@ func (s *Store) whoPicker(c *ui.Context, k Ink, to string, rows []whoRow, harnes
 	first := usersInView(map[bool]string{true: "items", false: "agents"}[s.stop == StopArtifacts], 0, map[bool]string{true: "item", false: ""}[s.item != ""], s.item, s.promptArtifacts())
 	waiting, recent := pickerRows(rows, to, first, 4, p.whoQuery)
 	news := whoFilter(s.promptHarnesses(), p.whoQuery, func(h string) string { return h })
+	if s.roomChatOn() {
+		news = nil // the room's box makes no agent: new ones come from the bench's +
+	}
 	keys := whoKeys(waiting, recent, news)
 	current := newKey(harness)
 	if to != "" {

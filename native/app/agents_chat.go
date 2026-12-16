@@ -456,6 +456,14 @@ func (s *Store) chatLater(d time.Duration, fn func()) {
 }
 
 func (s *Store) chatPick(a FleetAgent, focus bool) {
+	if s.roomChatOn() {
+		// Reply puts its @ in the room's box (room_chat.go): the words reach it, the box stays the room's.
+		s.roomAddress(a.ID)
+		if focus {
+			s.openPrompt()
+		}
+		return
+	}
 	if s.linkedFull() {
 		// Replying is done in the agent's full view (full_active.go).
 		s.openFull(a.ID)
