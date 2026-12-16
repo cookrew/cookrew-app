@@ -10,13 +10,32 @@ import (
 	"testing"
 )
 
+func TestNameFromPromptChineseSubjects(t *testing.T) {
+	tests := map[string]string{
+		"请 a":  "Sous",
+		"现在":   "Sous",
+		"修复一下": "Sous",
+		"帮我现在修复一下登录页的跳转":         "登录页跳转",
+		"请调研一下herdr的取名功能":        "取名功能",
+		"修复一下手机端键盘遮挡输入框和提交按钮的问题": "手机端键盘遮挡输入框",
+		"𠀀和提交按钮的问题需要继续检查":        "𠀀",
+		"请，修复登录页面的问题":            "Sous",
+		"the a":                  "Agent",
+	}
+	for prompt, want := range tests {
+		if got := NameFromPrompt(prompt); got != want {
+			t.Errorf("%q: got %q want %q", prompt, got, want)
+		}
+	}
+}
+
 func TestNameFromPromptMatchesRenderer(t *testing.T) {
 	if _, err := exec.LookPath("node"); err != nil {
 		t.Skip("node not found")
 	}
 	bits := []string{"fix", "the", "login", "bug", "Write", "a", "README", "for", "this", "folder", "@Reviewer", "请", "帮我", "修复登录页面的问题", "explain", "what", "is", "in", "here", "2026", "supercalifragilistic", "documentation", "Ünïcode", "🍳", "!!", "  ", "deploy", "api"}
 	r := rand.New(rand.NewPCG(4, 4))
-	var qs []string
+	qs := []string{"请 a", "现在", "修复一下", "帮我现在修复一下登录页的跳转", "请调研一下herdr的取名功能", "修复一下手机端键盘遮挡输入框和提交按钮的问题", "𠀀和提交按钮的问题需要继续检查", "请，修复登录页面的问题", "the a"}
 	for i := 0; i < 1500; i++ {
 		var p []string
 		for k := r.IntN(7); k >= 0; k-- {
