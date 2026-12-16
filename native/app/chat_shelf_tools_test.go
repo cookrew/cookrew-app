@@ -90,3 +90,49 @@ func TestTheHeadsAddByHarnessAndByKind(t *testing.T) {
 	}
 	writePNG(t, "../parity/out/shelf-tools.png", tt.Image())
 }
+
+// WHAT A + MAKES OPENS (owner 12-16: 「点击创建后打开对应视图」): the new agent in full once
+// the fleet carries it, the new artifact in its own view once the workspace does.
+func TestAPlusOpensWhatItMade(t *testing.T) {
+	s, src, pump, cancel := deepStore(t)
+	defer cancel()
+	s.shell.chatTour = "done"
+	tt := ui.NewTester(s.View, 1180, 760)
+	pump("the heads", func() bool { tt.Frame(); return tt.HasText("SHELF") })
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	must(tt.Click("New agent"))
+	pump("the harness rows", func() bool { tt.Frame(); _, ok := tt.Find("New Claude Code agent"); return ok })
+	must(tt.Click("New Claude Code agent"))
+	pump("the agent waited on", func() bool { tt.Frame(); return s.deep.arts.openingAgent != "" })
+	id := s.deep.arts.openingAgent
+	if s.full != "" {
+		t.Fatalf("opened %q before the fleet had it", s.full)
+	}
+	ws := s.openWorkspace()
+	ws.Agents = append(ws.Agents, FleetAgent{ID: id, Name: "Agent", Harness: "Claude Code", Phase: "idle"})
+	pump("the new agent in full", func() bool { tt.Frame(); return s.full == id })
+	writePNG(t, "../parity/out/bench-new-opened.png", tt.Image())
+	s.openFull("")
+	tt.Frame()
+
+	must(tt.Click("New artifact"))
+	pump("the kind rows", func() bool { tt.Frame(); _, ok := tt.Find("New note"); return ok })
+	must(tt.Click("New note"))
+	pump("the note waited on", func() bool { tt.Frame(); return s.deep.arts.opening != "" })
+	src.mu.Lock()
+	noteID, _ := src.added[0]["id"].(string)
+	src.mu.Unlock()
+	if s.deep.arts.opening != noteID {
+		t.Fatalf("waiting on %q, made %q", s.deep.arts.opening, noteID)
+	}
+	ws = s.openWorkspace()
+	ws.Loose = append(ws.Loose, FleetAttachment{ID: noteID, Kind: "note", Title: "New note"})
+	pump("the new note in its view", func() bool { tt.Frame(); return s.item == noteID })
+	writePNG(t, "../parity/out/shelf-new-opened.png", tt.Image())
+}

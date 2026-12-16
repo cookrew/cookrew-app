@@ -58,12 +58,17 @@ func fullCardKeys(c *ui.Context, k Ink, keys []cardKey, sw, cy float64) float64 
 	At(ui.Row(c.Key("full-keys")).Height(fullKeyD+4).Padding(2).Gap(2).AlignItems(ui.Center).Radius(k.R(999)).
 		Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Children(func() {
 		for _, key := range keys {
-			el := ui.Box(c).Size(fullKeyD, fullKeyD).Radius(k.R(fullKeyD / 2)).AlignItems(ui.Center).Justify(ui.Center).
-				Key(key.id).Label(key.label).Tooltip(key.label).Children(func() { key.glyph(c, k, k.InkSoft) })
-			tapButton(el, k.Ink, k.R(fullKeyD/2), false, key.do)
+			cardKeyEl(c, k, key)
 		}
 	}), x, cy-float64(fullKeyD+4)/2)
 	return x
+}
+
+// cardKeyEl is one round key of a head pill: its glyph in the soft ink, its words as its tip.
+func cardKeyEl(c *ui.Context, k Ink, key cardKey) ui.Element {
+	el := ui.Box(c).Size(fullKeyD, fullKeyD).Radius(k.R(fullKeyD / 2)).AlignItems(ui.Center).Justify(ui.Center).
+		Key(key.id).Label(key.label).Tooltip(key.label).Children(func() { key.glyph(c, k, k.InkSoft) })
+	return tapButton(el, k.Ink, k.R(fullKeyD/2), false, key.do)
 }
 
 // keyWord is a key whose glyph is a character in the card's face (‹, ×).

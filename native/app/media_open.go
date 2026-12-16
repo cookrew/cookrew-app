@@ -105,18 +105,24 @@ const mediaOpenWait = 10 * time.Second
 // it cannot find (item.go · stageItem), and the update carrying the new card can come after the make answers.
 func (s *Store) openMadeCard() {
 	st := &s.deep.arts
-	if st.opening == "" {
+	if st.opening == "" && st.openingAgent == "" {
 		return
 	}
 	if time.Since(st.openingAt) > mediaOpenWait {
-		st.opening = ""
+		st.opening, st.openingAgent, st.openingFull = "", "", false
 		return
 	}
-	if _, things, _ := s.itemDeck(); things != nil {
+	if id := st.openingAgent; id != "" {
+		if _, ok := s.agentInFleet(id); ok {
+			st.openingAgent = ""
+			s.openFull(id)
+			return
+		}
+	} else if _, things, _ := s.itemDeck(); things != nil {
 		if _, ok := things[st.opening]; ok {
-			id := st.opening
-			st.opening = ""
-			if !s.floatArt(s.full, id) {
+			id, full := st.opening, st.openingFull
+			st.opening, st.openingFull = "", false
+			if full || !s.floatArt(s.full, id) {
 				s.openItem(id)
 			}
 			return

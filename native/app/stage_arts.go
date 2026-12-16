@@ -38,6 +38,11 @@ type artsState struct {
 	// opening is a browser card made for a file (media_open.go), opened once the workspace has it.
 	opening   string
 	openingAt time.Time
+	// openingFull: the card waited on opens in full, never floated over a transcript (a Shelf +
+	// made it, owner 12-16: 「点击创建后打开对应视图」). openingAgent is an agent a Bench + made,
+	// opened in full once the fleet has it.
+	openingFull  bool
+	openingAgent string
 }
 
 // artsOf is the agent's own browsers and notes, as the thumbs draw them, with who else holds each.

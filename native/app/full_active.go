@@ -20,8 +20,7 @@ import "github.com/egoist/mygo/ui"
 
 const (
 	fullKeyD   = 26
-	fullKeysW  = 3*fullKeyD + 2*2 + 4 // three keys, 2 between, 2 inside the pill each side
-	fullKeysIn = 12                   // the pill's right edge in from the sheet's
+	fullKeysIn = 12 // the pill's right edge in from the sheet's
 )
 
 // linkedFull is whether the box and the full view are one choice (the merged dock's Agents page).
@@ -110,15 +109,21 @@ func (s *Store) closeFull() {
 	s.stop = StopAgents
 }
 
-// fullHeadKeys is the sheet head's back, full screen and close in one pill at its right.
-// Full screen is there only where the view can stand in the Active column.
-func (s *Store) fullHeadKeys(c *ui.Context, k Ink, a *FleetAgent, sw float64, g fullGeo) {
+// fullHeadBar is the agent head's toolbar (head_bar.go): the look and ⋯, then back, full screen
+// (where the view can stand in the Active column) and close. It returns the bar's left.
+// Retiring the agent is the ⋯ menu's (⌘W), never the ×.
+func (s *Store) fullHeadBar(c *ui.Context, k Ink, a *FleetAgent, sw float64, g fullGeo) float64 {
+	var tools []barTool
+	if !s.recordless(a) {
+		tools = append(tools, s.lookTool(c, k, a)) // a plain shell keeps no record, and has no look
+	}
+	tools = append(tools, s.moreTool(c, k, "full-more", a.Name))
 	keys := []cardKey{backKey("full-back", s.fullBackWord(), func() { s.openFull("") })}
 	if m := s.maxKey("Full screen"); m != nil {
 		keys = append(keys, *m)
 	}
 	keys = append(keys, closeKey("full-close", a.Name, s.closeFull))
-	fullCardKeys(c, k, keys, sw, float64(g.toolY)+float64(g.toolH)/2) // the card's keys (full_card.go)
+	return headBar(c, k, tools, keys, sw, float64(g.toolY)+float64(g.toolH)/2)
 }
 
 // fullKeysShown is whether the head carries the three keys (a desk's sheet, the merged dock).
