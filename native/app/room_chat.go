@@ -289,7 +289,8 @@ func (s *Store) roomMention(ids []string, words string, back func()) {
 }
 
 // roomUnread is how much of the room an @ would bring this agent now: what people said after the
-// last @ it was given (main/room-log.ts · unreadFor, before the cap).
+// last @ it was given, to the room or to it — an @ to other agents is theirs (shared/room-log.ts ·
+// unreadFor, before the cap).
 func (s *Store) roomUnread(id string) int {
 	cursor := int64(0)
 	for _, e := range s.room.entries {
@@ -299,7 +300,8 @@ func (s *Store) roomUnread(id string) int {
 	}
 	n := 0
 	for _, e := range s.room.entries {
-		if e.ID > cursor && e.From.TerminalID == "" { // what people said: agents' replies are not brought
+		forIt := len(e.To) == 0 || slices.ContainsFunc(e.To, func(p source.RoomLogPerson) bool { return p.TerminalID == id })
+		if e.ID > cursor && e.From.TerminalID == "" && forIt { // people's words to the room or to it
 			n++
 		}
 	}

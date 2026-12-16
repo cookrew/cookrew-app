@@ -152,7 +152,7 @@ func TestRoomBoxNamesWhoItReaches(t *testing.T) {
 		t.Fatalf("picking a second agent wrote %q", got)
 	}
 	*s.promptDraft("") += "看一下"
-	if got := s.roomPreview(*s.promptDraft(""), s.promptRows()); got != "→ Checker +1 new · Reviewer +3 new (busy · queued)" {
+	if got := s.roomPreview(*s.promptDraft(""), s.promptRows()); got != "→ Checker +1 new · Reviewer +2 new (busy · queued)" {
 		t.Fatalf("preview %q", got)
 	}
 	if got := s.roomPreview("登录先只做 Mac", s.promptRows()); got != "→ the room · everyone sees it, no agent starts" {

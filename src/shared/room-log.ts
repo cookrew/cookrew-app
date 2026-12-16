@@ -84,12 +84,23 @@ export function byPerson(entry: RoomEntry): boolean {
 }
 
 /**
+ * Words meant for this agent's ears: said to the room at large, or @'ing it.
+ * An @ to other agents is their conversation, not this one's (owner 12-17:
+ * 「他把之前给其他agent的聊天也收进去了，这不是我想要的」).
+ */
+export function forAgent(entry: RoomEntry, terminalId: string): boolean {
+  if (!entry.to?.length) return true
+  return entry.to.some((p) => p.terminalId === terminalId)
+}
+
+/**
  * What an agent has not seen: what people said after its cursor and before
- * `upTo` (the @ itself), the newest kept while they fit the cap. Agents'
- * replies are not in it: the agent reads them with `cookrew room`.
+ * `upTo` (the @ itself) to the room or to it — never an @ to other agents —
+ * the newest kept while they fit the cap. Agents' replies are not in it: the
+ * agent reads them with `cookrew room`.
  */
 export function unreadFor(entries: readonly RoomEntry[], terminalId: string, cursor: number, upTo: number, cap: RoomCap = ROOM_CAP): UnreadWindow {
-  const unread = entries.filter((e) => e.id > cursor && e.id < upTo && byPerson(e) && !isOwn(e, terminalId))
+  const unread = entries.filter((e) => e.id > cursor && e.id < upTo && byPerson(e) && !isOwn(e, terminalId) && forAgent(e, terminalId))
   const shown: RoomEntry[] = []
   let chars = 0
   for (let i = unread.length - 1; i >= 0 && shown.length < cap.entries; i--) {

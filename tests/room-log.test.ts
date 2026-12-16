@@ -35,7 +35,7 @@ describe('the room: only an @ reaches an agent, with what it has not seen', () =
     room.mention('w1', you, [wv], '@Webview Dev 卡片保持登录')
     const second = room.mention('w1', you, [np], '@Native Phone 顺便看看登录')
     // Agents' replies (its own and others') are not in it: only what people said after its last @.
-    expect(second.given[0].prompt).toBe('You: 登录先只做 Mac。\nYou: @Webview Dev 卡片保持登录\nYou: @Native Phone 顺便看看登录')
+    expect(second.given[0].prompt).toBe('You: 登录先只做 Mac。\nYou: @Native Phone 顺便看看登录')
     expect(second.given[0].prompt).not.toMatch(/\[room|context|#\d/)
     expect(room.cursorOf('w1', np.terminalId)).toBe(second.entry.id)
   })
@@ -70,7 +70,7 @@ describe('the room: only an @ reaches an agent, with what it has not seen', () =
     room.append('w1', { kind: 'say', from: you, text: 'b' })
     const both = room.mention('w1', you, [wv, np, wv], 'both of you')
     expect(both.entry.to?.map((p) => p.name)).toEqual(['Webview Dev', 'Native Phone'])
-    expect(both.given.map((g) => g.window.shown.map((e) => e.text))).toEqual([['b'], ['a', 'first', 'b']])
+    expect(both.given.map((g) => g.window.shown.map((e) => e.text))).toEqual([['b'], ['a', 'b']]) // 'first' was Webview Dev's alone
     expect(both.given[0].prompt).toBe('You: b\nYou: both of you')
     expect(room.entries('w1').filter((e) => e.kind === 'mention')).toHaveLength(2)
   })
@@ -86,6 +86,16 @@ describe('the room: only an @ reaches an agent, with what it has not seen', () =
     room.mention('w1', you, [wv], 'first')
     room.join('w1', wv.terminalId) // already reading: its cursor stays on its last @
     expect(room.cursorOf('w1', wv.terminalId)).toBe(4)
+  })
+
+  it('an @ never brings what was said to other agents: only the room talk and what was said to it', () => {
+    const room = log()
+    room.join('w1', np.terminalId)
+    room.append('w1', { kind: 'say', from: you, text: '还是有一堆bug' })
+    room.mention('w1', you, [wv], '@Webview Dev 手机这一屏乱')
+    room.mention('w1', you, [wv], '@Webview Dev 再看看截图')
+    const got = room.mention('w1', you, [np], '@Native Phone 你来处理一下').given[0]
+    expect(got.prompt).toBe('You: 还是有一堆bug\nYou: @Native Phone 你来处理一下')
   })
 
   it('refuses a workspace id that is not a plain token', () => {
