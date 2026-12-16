@@ -591,7 +591,9 @@ func (s *Store) chatFeed(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatSta
 						continue
 					}
 					var row ui.Element
-					if it.say != nil {
+					if it.at_ != nil {
+						row = s.chatRoomMention(c, k, ws, *it.at_, max(1, width-2*pad))
+					} else if it.say != nil {
 						row = s.chatRoomSay(c, k, ws, *it.say, max(1, width-2*pad))
 					} else {
 						row = s.chatMessage(c, k, ws, *it.agent, arts.byAgent[it.agent.ID], max(1, width-2*pad))
@@ -620,7 +622,7 @@ func (s *Store) chatFeedHeader(c *ui.Context, k Ink, ws *FleetWorkspace, lanes c
 		chatCaption(c, k, fmt.Sprintf("%d ACTIVE", len(active)), k.Muted)
 		if len(lanes.hitl) > 0 {
 			ui.Spacer(c)
-			chatCaption(c, k, fmt.Sprintf("%d NEED YOU", len(lanes.hitl)), k.Wait)
+			s.chatNeedYou(c, k, lanes.hitl) // a button: the first of them comes into sight (room_feed_acts.go)
 		}
 	})
 }
@@ -642,8 +644,8 @@ func (s *Store) chatMessage(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAge
 	s.chatShown[a.ID] = true
 	row := ui.Row(c.Key("chat-agent-" + a.ID)).Width(width).AlignItems(ui.Start).Gap(9).
 		Transition(slipIn)
-	if s.slips.jump == a.ID {
-		row.ScrollIntoView()
+	if s.slips.jump == a.ID && !(s.roomChatOn() && s.waitViewOf(a.ID) != nil) {
+		row.ScrollIntoView() // one with a question scrolls to its question instead (room_feed_acts.go)
 		s.slips.jump = ""
 	}
 	if s.slips.flash == a.ID && time.Now().Before(s.chatFlashUntil) {
@@ -661,14 +663,21 @@ func (s *Store) chatMessage(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAge
 			caption, captionOK := s.chatWords(c, k, ws, a, status, turn, max(1, width-41))
 			s.chatWatchPanel(c, k, a, max(1, width-41), head, caption, captionOK)
 			s.chatAttachments(c, k, artifacts, true)
+			asking := s.roomChatOn() && s.chatQuestion(c, k, a, max(1, width-41)) // its question, answered here
 			read, reply := chatActions(status, unread)
-			if read {
+			stop := a.Phase == "thinking" && s.member == nil // its turn runs: Esc stops it, subagents and all
+			if read || reply || stop {
 				ui.Row(c).Gap(8).Children(func() {
-					chatButton(c, k, "Mark read", func() { s.chatMarkRead(a) })
-					chatButton(c, k, "Reply", func() { s.chatPick(a, true) })
+					if read && !asking {
+						chatButton(c, k, "Mark read", func() { s.chatMarkRead(a) })
+					}
+					if read || reply {
+						chatButton(c, k, "Reply", func() { s.chatPick(a, true) })
+					}
+					if stop {
+						chatButtonAt(c, "chat-stop-"+a.ID, k, "Stop", func() { s.chatStop(a) }).Tooltip("Stop " + a.Name + " (Esc)")
+					}
 				})
-			} else if reply {
-				chatButton(c, k, "Reply", func() { s.chatPick(a, true) })
 			}
 		})
 	})
@@ -761,6 +770,9 @@ func (s *Store) chatFind(a FleetAgent) {
 	const highlight = 1200 * time.Millisecond
 	s.chatFlashUntil = time.Now().Add(highlight)
 	s.wakeAfter(highlight)
+	if a.Phase == "waiting" && s.roomChatOn() && s.waitViewOf(a.ID) != nil {
+		return // its question stands under its message in the chat (room_feed_acts.go): answered there
+	}
 	if a.Phase == "waiting" || s.chatUnread(a) {
 		// Waiting or replied: the box over the composer takes it (its question, rows, or reply).
 		s.chatPick(a, a.Phase == "waiting")

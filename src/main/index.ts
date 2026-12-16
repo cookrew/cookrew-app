@@ -38,12 +38,13 @@ import {
 import { resolveRotationChain, rotationCommitVerdict } from './claude-rotation'
 import { BootLatency, shouldTimeBoot, type BootSample } from './boot-latency'
 import { TurnTracker, type CompletedTurn } from './turn-tracker'
-import { RoomLog } from './room-log'
+import { RoomLog, deliveryOf } from './room-log'
 import type { RoomApi } from './mobile-api'
 import { roomPrompt } from './room-prompt'
 import { blockAsPaste, createPacedInput } from './enter-pacing'
 import { createMenuAnswerer, parseMenuRequest, setMenuAnswerer } from './menu-answer'
 import { waitChoiceOfScreen, type WaitChoice } from '../shared/wait-choice'
+import type { RoomDelivery, RoomEntry } from '../shared/room-log'
 import { aboutOfScreen, wholeBrief } from '../shared/wait-about'
 import { createBackendPhaseGate } from './backend-phase-gate'
 import { TurnStore } from './turn-store'
@@ -6067,11 +6068,32 @@ const roomLog = new RoomLog()
  * (a busy agent gets them when it is free), answered per agent so one that
  * could not take them does not hide the ones that did.
  */
+/** Each person's @ and the dispatch it made per agent: `${entryId}:${terminalId}` → dispatch id. */
+const roomDispatches = new Map<string, string>()
+/** How far back a person's @ shows how it fared (older ones are history, not news). */
+const ROOM_DELIVERY_SPAN = 6 * 3600_000
+
+/** How a person's @ fared with each agent it named (room-log.ts · deliveryOf). */
+function roomDelivery(entries: readonly RoomEntry[], e: RoomEntry): RoomDelivery[] {
+  return deliveryOf(entries, e, {
+    linked: (key) => roomDispatches.get(key),
+    firstFor: (agentId, from, to) => dispatchService.firstFor(agentId, from, to)?.id,
+    lookup: (id) => {
+      const seen = dispatchService.lookup(id)
+      return seen.status === 200 ? (seen.body as { state?: string; error?: string }) : undefined
+    }
+  })
+}
+
 const roomApi: RoomApi = {
   list(workspaceId, limit) {
     const n = typeof limit === 'number' && Number.isFinite(limit) ? Math.max(1, Math.min(500, Math.floor(limit))) : 200
     const ws = typeof workspaceId === 'string' && workspaceId ? workspaceId : store.focusedId
-    return roomLog.entries(ws).slice(-n)
+    const all = roomLog.entries(ws)
+    const since = Date.now() - ROOM_DELIVERY_SPAN
+    return all.slice(-n).map((e) =>
+      e.kind === 'mention' && !e.from.terminalId && e.at >= since ? { ...e, delivery: roomDelivery(all, e) } : e
+    )
   },
   say(workspaceId, text) {
     if (typeof text !== 'string' || !text.trim()) throw new Error('Nothing to say')
@@ -6096,6 +6118,7 @@ const roomApi: RoomApi = {
       const result = await dispatchService.dispatch(g.terminalId, { text: g.prompt, queue: true })
       const body = result.body as { dispatchId?: string; error?: string; queued?: boolean }
       const ok = result.status === 202 && !!body.dispatchId
+      if (ok) roomDispatches.set(`${said.entry.id}:${g.terminalId}`, body.dispatchId!)
       return {
         terminalId: g.terminalId,
         dispatchId: ok ? body.dispatchId ?? '' : '',
