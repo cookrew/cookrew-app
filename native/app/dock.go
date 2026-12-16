@@ -52,10 +52,18 @@ func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
 	// The other machines' logs are read while a bar is on show (remote-hitl.ts).
 	s.m17RemotePump()
 	// An agent in the box holds it open over the bar (prompt-fold.ts · boxFold); let go, it may fold.
+	room := s.roomChatOn()
 	if to, _ := s.promptTo(); to != "" {
 		s.pr.pinned = true
-	} else if s.pr.pinned {
+	} else if s.pr.pinned && !room {
 		s.pr.pinned, s.pr.open = false, false
+	}
+	// The chat page's box is the room's input: always there, the capsule over it (room_chat.go;
+	// owner 12-16: 群聊没有输入框我咋输入).
+	s.dockLift = 0
+	if room {
+		s.pr.open = true
+		s.dockLift = dockH + 8
 	}
 	// Folded, Enter or a pasted picture opens it (p1_prompt_opens.go).
 	s.p1FoldedKeys(c)
@@ -65,6 +73,12 @@ func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
 		// One slot (dock_merged.go): the box takes all of it, else the capsule does.
 		// An agent in full in the Active column opens the box for it, and the box speaks to it (full_active.go).
 		s.fullBoxSync()
+		if room {
+			s.globalPrompt(c, k, float64(stageW), float64(stageH), float64(stageH)-dockH-dockBottom).
+				Transition(dockMotion(c, 6))
+			s.dockMerged(c, k, stageW, stageH)
+			return
+		}
 		if s.promptShown() {
 			s.railPip.haveBar, s.p6.pending = false, ""
 			s.globalPrompt(c, k, float64(stageW), float64(stageH), float64(stageH)-dockH-dockBottom).
