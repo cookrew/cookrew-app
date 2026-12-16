@@ -141,9 +141,15 @@ func TestRoomBoxNamesWhoItReaches(t *testing.T) {
 	if got := *s.promptDraft(""); got != "@Reviewer " {
 		t.Fatalf("Reply wrote %q", got)
 	}
+	// Reply goes to that agent alone (L250); the picker adds a second one (roomAddress).
 	s.chatPick(checker, true)
-	if got := *s.promptDraft(""); got != "@Checker @Reviewer " {
+	if got := *s.promptDraft(""); got != "@Checker " {
 		t.Fatalf("a second Reply wrote %q", got)
+	}
+	*s.promptDraft("") = "@Reviewer "
+	s.roomAddress(checker.ID)
+	if got := *s.promptDraft(""); got != "@Checker @Reviewer " {
+		t.Fatalf("picking a second agent wrote %q", got)
 	}
 	*s.promptDraft("") += "看一下"
 	if got := s.roomPreview(*s.promptDraft(""), s.promptRows()); got != "→ Checker +1 new · Reviewer +3 new (busy · queued)" {

@@ -183,3 +183,23 @@ func TestRoomAtSaysHowItFares(t *testing.T) {
 		t.Fatalf("a taken @ still stands as a bubble: %q", tt.Texts())
 	}
 }
+
+// Reply sends to that agent alone: the @ at the draft's head is replaced, an @ inside the words stays.
+func TestRoomReplyReplacesWhoTheDraftNamed(t *testing.T) {
+	s, _, _, _, cancel := roomChatStore(t)
+	defer cancel()
+	reviewer := chatAgentNamed(t, s, "Reviewer")
+	for _, c := range []struct{ draft, want string }{
+		{"@Checker look at the login", "@Reviewer look at the login"},
+		{"@Checker @Planner both of you", "@Reviewer both of you"},
+		{"fix what @Checker found", "@Reviewer fix what @Checker found"},
+		{"@Reviewer again", "@Reviewer again"},
+		{"", "@Reviewer "},
+	} {
+		*s.promptDraft("") = c.draft
+		s.chatPick(reviewer, true)
+		if got := *s.promptDraft(""); got != c.want {
+			t.Errorf("Reply on %q: %q, want %q", c.draft, got, c.want)
+		}
+	}
+}

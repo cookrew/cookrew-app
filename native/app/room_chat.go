@@ -354,6 +354,35 @@ func (s *Store) roomAddress(id string) {
 	s.closeBarCardBut(id)
 }
 
+// roomReplyTo is Reply on an agent's message: the words go to that agent, in place of whoever
+// the draft's head named (owner 12-16 L250: Reply added its @ in front of another's, and the words
+// went to both). An @ inside the words, past the head, stays: it is part of what is said.
+func (s *Store) roomReplyTo(id string) {
+	rows := s.promptRows()
+	d := s.promptDraft("")
+	*d = withoutHeadRefs(*d, rows)
+	s.roomAddress(id)
+}
+
+// withoutHeadRefs is the draft without the @names it starts with.
+func withoutHeadRefs(draft string, rows []whoRow) string {
+	u := u16Of(draft)
+	at := 0
+	for at < len(u) && u[at] == ' ' {
+		at++
+	}
+	for _, r := range agentRefs(draft, rows, "") {
+		if r.start != at {
+			continue
+		}
+		at = r.end
+		for at < len(u) && u[at] == ' ' {
+			at++
+		}
+	}
+	return u.slice(at, len(u))
+}
+
 // chatItem is one row of the timeline: an agent's round, or a message said to the room.
 type chatItem struct {
 	agent *FleetAgent
