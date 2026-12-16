@@ -254,8 +254,8 @@ func (s *Store) vaultRowView(c *ui.Context, k Ink, v *vaultState, name string, c
 			ui.Text(c, text).Font(Mono).FontSize(10.5).TextColor(col).Width(cols[2]).Wrap()
 		})
 		if r.value != "" {
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Padding(4, 0, 0, cols[0]).Key("vault-served-" + name).
-				Label(secretCopy.served).OnClick(func() { flip := !served; r.picked = &flip }).Children(func() {
+			tapFeel(ui.Row(c).Gap(6).AlignItems(ui.Center).Padding(4, 0, 0, cols[0]).Key("vault-served-"+name).
+				Label(secretCopy.served).OnClick(func() { flip := !served; r.picked = &flip }), k.Ink, 0).Children(func() {
 				box := ui.Box(c).Size(12, 12).Radius(k.R(2)).Border(1, k.Ink)
 				if served {
 					box.Background(k.Ink)
@@ -273,10 +273,10 @@ func (s *Store) vaultRowView(c *ui.Context, k Ink, v *vaultState, name string, c
 func (s *Store) vaultAddView(c *ui.Context, k Ink, v *vaultState, names []string, note *Card, cols []float32) {
 	a := &v.add
 	if !a.open {
-		ui.Text(c, "+ add secret").Font(Mono).FontSize(11).TextColor(k.SealText).Padding(6, 0).Key("vault-add").Label("+ add secret").OnClick(func() {
+		tapFeel(ui.Text(c, "+ add secret").Font(Mono).FontSize(11).TextColor(k.SealText).Padding(6, 0).Key("vault-add").Label("+ add secret").OnClick(func() {
 			a.open = true
 			s.rereadVault(v, nil)
-		})
+		}), k.Ink, 0)
 		return
 	}
 	plan := vaultAdd(a.raw, a.value, v.sealedNames(), names)

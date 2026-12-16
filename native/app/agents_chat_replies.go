@@ -169,7 +169,7 @@ func (s *Store) chatAnswerBubble(c *ui.Context, k Ink, a FleetAgent, r chatReply
 		bubble := ui.Box(c).AlignSelf(ui.Start).MaxWidth(width).Padding(7, padX).
 			Radius(k.R(10)).Background(k.Card).Shadow(0, 1, 3, 0, k.shadow(k.Shadow))
 		if state.overflow {
-			bubble.Label(fmt.Sprintf("Reply %d of %d from %s", i+1, n, a.Name)).OnClick(state.toggle)
+			tapFeel(bubble.Label(fmt.Sprintf("Reply %d of %d from %s", i+1, n, a.Name)).OnClick(state.toggle), k.Ink, k.R(10))
 		}
 		bubble.Children(func() {
 			text := ui.Text(c.Key(chatBubbleKeyed("text", id)), r.text).FontSize(chatBubbleFontSize).
@@ -213,7 +213,7 @@ func (s *Store) chatPromptBubble(c *ui.Context, k Ink, ws *FleetWorkspace, a Fle
 			bubble := ui.Row(c).MaxWidth(maxW).Gap(6).Padding(padY, padX).Radius(k.R(14)).
 				Background(k.Paper2).AlignItems(ui.Center)
 			if state.overflow {
-				bubble.Label("Prompt from " + name).OnClick(state.toggle)
+				tapFeel(bubble.Label("Prompt from "+name).OnClick(state.toggle), k.Ink, k.R(14))
 			}
 			bubble.Children(func() {
 				if queued {

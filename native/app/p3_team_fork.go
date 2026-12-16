@@ -22,7 +22,7 @@ func p3ForkHead(c *ui.Context, k Ink, dismiss func()) {
 	ui.Row(c).FillWidth().Height(30).Gap(8).AlignItems(ui.Center).Children(func() {
 		k.CrGlyph(c, "fork", k.Ink, 14)
 		ui.Text(c, tsw(forkTSX, "FORK TEAM")).Font(k.face()).FontSize(18).FontWeight(600).TextColor(k.Ink).Grow(1)
-		ui.Box(c).Size(30, 30).Radius(k.R(5)).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Label("Close").OnClick(dismiss).Children(func() {
+		tapFeel(ui.Box(c).Size(30, 30).Radius(k.R(5)).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Label("Close").OnClick(dismiss), k.Ink, k.R(5)).Children(func() {
 			k.CrGlyph(c, "close", k.Ink, 14)
 		})
 	})
@@ -53,8 +53,8 @@ func p3ForkButton(c *ui.Context, k Ink, label, icon string, primary, disabled bo
 	if primary {
 		bg, border = k.Gold, ui.Transparent
 	}
-	ui.Row(c).Height(20).Padding(0, 8).Gap(6).AlignItems(ui.Center).Radius(k.R(5)).Background(bg).Border(1, border).
-		Label(label).Disabled(disabled).OnClick(click).Children(func() {
+	tapFeel(ui.Row(c).Height(20).Padding(0, 8).Gap(6).AlignItems(ui.Center).Radius(k.R(5)).Background(bg).Border(1, border).
+		Label(label).Disabled(disabled).OnClick(click), k.Ink, k.R(5)).Children(func() {
 		if icon != "" {
 			k.CrGlyph(c, icon, k.Ink, 12)
 		}

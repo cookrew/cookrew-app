@@ -114,9 +114,9 @@ func (s *Store) agentCardScaled(c *ui.Context, k Ink, host string, a FleetAgent,
 		ui.Box(c).Fill().Background(k.GlassCard()).Radius(k.R(L(14))).Border(1, k.Hair2).Shadow(0, 14, 36, 0, k.shadow(k.Shadow))
 		// The face, in its corner: the crew's at cardFaceK, centred where the renderer's 0.62 stood.
 		fk := cardFaceK
-		cardFace := At(ui.Box(c).Size(L(64*fk), L(64*fk)).Radius(k.R(L(32*fk))).Background(k.Paper).Children(func() {
+		cardFace := tapFeel(At(ui.Box(c).Size(L(64*fk), L(64*fk)).Radius(k.R(L(32*fk))).Background(k.Paper).Children(func() {
 			s.agentFace(c, k, a.ID, a.Harness, status, a.Orch, L(64*fk), weightFor(L(64*fk)))
-		}), 15.15*sc, (15.15+(64*0.62-64*fk)/2)*sc).Key("card-face").Label("Open " + a.Name + " in full").OnClick(open)
+		}), 15.15*sc, (15.15+(64*0.62-64*fk)/2)*sc).Key("card-face").Label("Open "+a.Name+" in full").OnClick(open), k.Ink, k.R(L(32*fk)))
 		if s.agentTakesDrops(cardFace, a.ID, a.Name) {
 			cardFace.Border(L(2), k.Gold)
 		}
@@ -230,10 +230,10 @@ func (s *Store) agentCardScaled(c *ui.Context, k Ink, host string, a FleetAgent,
 		if !s.inOpenWorkspace(a.ID) {
 			return
 		}
-		At(ui.Box(c).Size(L(22), L(22)).Radius(k.R(L(11))).Background(k.Card).Border(1, k.Hair2).
+		tapFeel(At(ui.Box(c).Size(L(22), L(22)).Radius(k.R(L(11))).Background(k.Card).Border(1, k.Hair2).
 			AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			ui.Text(c, "×").Font(Mono).FontSize(L(13)).TextColor(k.Muted)
-		}), w-4.2, -15.4).Key("card-del").Label("Remove " + a.Name).OnClick(func() { s.closing, s.closeErr = a.ID, "" })
+		}), w-4.2, -15.4).Key("card-del").Label("Remove "+a.Name).OnClick(func() { s.closing, s.closeErr = a.ID, "" }), k.Ink, k.R(L(11)))
 	}), x, y).Key("card-" + a.ID).Label(a.Name + "'s card")
 	s.cardMenuPress(cardEl, a.ID)
 	return cardEl
@@ -276,7 +276,7 @@ func (s *Store) replyBox(c *ui.Context, k Ink, a FleetAgent, L func(float64) flo
 				s.sendReply(a.ID)
 			}
 		} else {
-			send.OnClick(func() { s.sendReply(a.ID) })
+			tapFeel(send.OnClick(func() { s.sendReply(a.ID) }), k.Ink, k.R(L(6)))
 		}
 	}), x, y)
 	if files := reply.DroppedFiles(); files != nil {

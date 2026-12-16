@@ -258,7 +258,7 @@ func (s *Store) stateWordSized(c *ui.Context, k Ink, a *FleetAgent, status strin
 		if shellCount(tasks) > 0 {
 			label = watchLabel(tasks)
 		}
-		t.Key("fv-watch").Label(label).OnClick(func() { s.deep.watchOn = !s.deep.watchOn })
+		tapFeel(t.Key("fv-watch").Label(label).OnClick(func() { s.deep.watchOn = !s.deep.watchOn }), k.Ink, 0)
 		// The deck's neighbours draw their own words; only the sheet in front owns the panel.
 		if a.ID == s.full {
 			s.deep.watchWord, s.deep.watchWordOK = t, true
@@ -337,9 +337,9 @@ func (s *Store) watchPanelBody(c *ui.Context, k Ink, id string, iw float32, clos
 	}
 	ui.Row(c).Width(iw).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, Caps(heading)).Font(Mono).FontSize(10).LetterSpacing(1.2).TextColor(k.Watch).Grow(1)
-		ui.Box(c).Size(20, 20).Radius(k.R(10)).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		tapFeel(ui.Box(c).Size(20, 20).Radius(k.R(10)).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			ui.Text(c, "×").Font(Mono).FontSize(13).TextColor(k.Muted)
-		}).Key("monitors-close").Label("Close").OnClick(close)
+		}).Key("monitors-close").Label("Close").OnClick(close), k.Ink, k.R(10))
 	})
 	ui.Scroll(c).Width(iw).MaxHeight(300).Children(func() {
 		ui.Column(c).Width(iw).Gap(8).Children(func() {

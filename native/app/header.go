@@ -70,7 +70,7 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 				s.p7RemoteRouteSteps(c, k, in, btn)
 				return
 			}
-			ui.Row(c).Height(23).Padding(0, 8).Gap(6).AlignItems(ui.Center).
+			tapFeel(ui.Row(c).Height(23).Padding(0, 8).Gap(6).AlignItems(ui.Center).
 				Background(fieldBG).Radius(k.R(6)).Border(1, deviceEdge).Children(func() {
 				// The phone's or the console's path, worn as a dot on the device step (HeaderRoute · PathDot).
 				if s.PathRelayed {
@@ -80,7 +80,7 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 				}
 				k.Glyph(c, "device", btn, 13)
 				ui.Text(c, s.machineName()).Font("Arial, Helvetica, sans-serif").FontSize(13.333).TextColor(btn).NoWrap()
-			}).Key("route-device").OnClick(func() { s.goStop(StopDevices) })
+			}).Key("route-device").OnClick(func() { s.goStop(StopDevices) }), k.Ink, k.R(6))
 			if ws := s.routeWorkspace(); ws != nil {
 				sep := k.Dim
 				if k.machineBar() {
@@ -96,10 +96,10 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 						wsInk = activeInk
 					}
 				}
-				wsStep := ui.Row(c).Height(28).Padding(0, 8).Gap(6).AlignItems(ui.Center).Radius(k.R(6)).Children(func() {
+				wsStep := tapFeel(ui.Row(c).Height(28).Padding(0, 8).Gap(6).AlignItems(ui.Center).Radius(k.R(6)).Children(func() {
 					ui.Text(c, iconOf(ws)).FontSize(12).Width(15.1).NoWrap() // .cr-route-emoji: 12px, 15.1 wide
 					ui.Text(c, ws.Name).Font(k.face()).FontSize(14).FontWeight(600).LetterSpacing(0.07).TextColor(wsInk).NoWrap()
-				}).Key("route-workspace").OnClick(func() { s.goStop(StopWorkspaces) })
+				}).Key("route-workspace").OnClick(func() { s.goStop(StopWorkspaces) }), k.Ink, k.R(6))
 				// .cr-route-btn in the ink: always its 1px edge, drawn only while current.
 				if current {
 					wsStep.Background(activeBG).Border(1, fieldEdge)
@@ -125,8 +125,8 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 				s.accountAvatarButtonAt(c, k, 54+room)
 			}
 		}
-		ui.Row(c).Absolute().Right(searchRight).Top(10).Size(210, 28).Padding(0, 6, 0, 8).Gap(6).AlignItems(ui.Center).
-			Background(fieldBG).Radius(k.R(6)).Border(1, fieldEdge).Label("Search the board").OnClick(s.openBoard).Children(func() {
+		tapFeel(ui.Row(c).Absolute().Right(searchRight).Top(10).Size(210, 28).Padding(0, 6, 0, 8).Gap(6).AlignItems(ui.Center).
+			Background(fieldBG).Radius(k.R(6)).Border(1, fieldEdge).Label("Search the board").OnClick(s.openBoard), k.Ink, k.R(6)).Children(func() {
 			fieldInk := k.Muted
 			if k.machineBar() {
 				fieldInk = k.Monitor().Muted
@@ -156,7 +156,7 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 		if k.machineBar() && !s.moreOpen {
 			moreBg = k.Paper2
 		}
-		ui.Box(c).Absolute().Right(16+room).Top(10).Size(30, 28).Background(moreBg).Radius(k.R(6)).Border(1, k.Rule).Children(func() {
+		tapFeel(ui.Box(c).Absolute().Right(16+room).Top(10).Size(30, 28).Background(moreBg).Radius(k.R(6)).Border(1, k.Rule).Children(func() {
 			At(k.Glyph(c, "more", moreInk, 14), 7, 6)
 			s.moreUpdateDot(c, k)
 		}).Label(s.moreButtonLabel()).OnClick(func() {
@@ -167,7 +167,7 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 			} else {
 				s.openMore()
 			}
-		})
+		}), k.Ink, k.R(6))
 	})
 }
 
@@ -232,8 +232,8 @@ func (s *Store) p7RemoteRouteSteps(c *ui.Context, k Ink, in *p7RemoteRoute, btn 
 			}
 		}
 	}
-	ui.Row(c).Height(23).Padding(0, 8).Gap(6).AlignItems(ui.Center).Background(k.Card).Radius(k.R(6)).Border(1, k.Hair2).
-		Key("route-device").Label(in.device + ": its workspaces, and again every device").OnClick(command("device")).Children(func() {
+	tapFeel(ui.Row(c).Height(23).Padding(0, 8).Gap(6).AlignItems(ui.Center).Background(k.Card).Radius(k.R(6)).Border(1, k.Hair2).
+		Key("route-device").Label(in.device+": its workspaces, and again every device").OnClick(command("device")), k.Ink, k.R(6)).Children(func() {
 		if s.PathRelayed {
 			p7PathDot(c, k, s.pathView())
 		} else {
@@ -247,8 +247,8 @@ func (s *Store) p7RemoteRouteSteps(c *ui.Context, k Ink, in *p7RemoteRoute, btn 
 		steadyGap(c)
 	} else {
 		ui.Text(c, "/").Font(k.face()).FontSize(14).TextColor(k.Dim).Width(16.5).TextAlign(ui.Center)
-		ws := ui.Row(c).Height(28).Padding(0, 8).Gap(6).AlignItems(ui.Center).Radius(k.R(6)).Key("route-workspace").
-			Label("back to the workspace").OnClick(command("workspace")).Children(func() {
+		ws := tapFeel(ui.Row(c).Height(28).Padding(0, 8).Gap(6).AlignItems(ui.Center).Radius(k.R(6)).Key("route-workspace").
+			Label("back to the workspace").OnClick(command("workspace")), k.Ink, k.R(6)).Children(func() {
 			ui.Text(c, "🗂").FontSize(12).Width(15.1).NoWrap()
 			ui.Text(c, in.workspace).Font(k.face()).FontSize(14).FontWeight(600).LetterSpacing(0.07).TextColor(k.SealText).NoWrap()
 		})

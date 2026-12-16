@@ -108,9 +108,9 @@ func (s *Store) chatBody(c *ui.Context, k Ink, a *FleetAgent, w, h float32) {
 // p2OpenTerminal is the full view's .cr-btn.sm "Open terminal" (its status line's and its empty
 // record's): 20 tall, 8 in, a 1px rule on the card, 8.5px mono capitals at .08em.
 func (s *Store) p2OpenTerminal(c *ui.Context, k Ink, key string) ui.Element {
-	return ui.Box(c).Height(20).Padding(0, 8).Radius(k.R(5)).Background(k.Card).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+	return tapFeel(ui.Box(c).Height(20).Padding(0, 8).Radius(k.R(5)).Background(k.Card).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 		ui.Text(c, "OPEN TERMINAL").Font(Mono).FontSize(8.5).LetterSpacing(0.68).TextColor(k.Ink).Translate(0, -1) // MyGo's mono sits a pixel low
-	}).Key(key).Label("Open terminal").OnClick(func() { s.look = LookLive })
+	}).Key(key).Label("Open terminal").OnClick(func() { s.look = LookLive }), k.Ink, k.R(5))
 }
 
 func (s *Store) chatEmpty(c *ui.Context, k Ink, w, h float32) {
@@ -226,7 +226,7 @@ func (s *Store) agentLeg(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, key 
 		ui.Column(c).MaxWidth(bubbleMax).Padding(9, 12).Gap(14).Background(k.Paper).Border(1, k.Hair2).Radius(k.R(4), k.R(16), k.R(16), k.R(16)).Children(func() {
 			if len(fold.Steps) > 0 {
 				// .ctx-process-toggle: 2px 8px 2px 4px, 11px/1.4, the ▸ 1.2em wide, what it does now 8 on.
-				ui.Row(c).Padding(2, 8, 2, 4).Radius(k.R(6)).Gap(8).AlignItems(ui.Start).Children(func() {
+				tapFeel(ui.Row(c).Padding(2, 8, 2, 4).Radius(k.R(6)).Gap(8).AlignItems(ui.Start).Children(func() {
 					// MyGo's mono sits low: a phone lifts the fold's words to Chrome's line (measured on p6-phone-full).
 					ui.Row(c).Translate(0, g.foldLift).Children(func() {
 						arrow := "▸"
@@ -241,7 +241,7 @@ func (s *Store) agentLeg(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, key 
 							ui.Text(c, now).Font(Mono).FontSize(11).LineHeight(1.4).LetterSpacing(0.22).TextColor(k.Muted).Opacity(0.8).SingleLine().MaxWidth(bubbleMax - 140)
 						}
 					}
-				}).Key("fold-" + key).Label("Steps").OnClick(func() { m.open[key] = !m.open[key] })
+				}).Key("fold-"+key).Label("Steps").OnClick(func() { m.open[key] = !m.open[key] }), k.Ink, k.R(6))
 				if unfolded {
 					s.steps(c, k, fold.Steps, bubbleMax-26)
 				}

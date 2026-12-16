@@ -60,7 +60,7 @@ func (s *Store) p7CompanionAvatar(c *ui.Context, k Ink, right float32) {
 	if initials != "" {
 		label = "Account " + initials
 	}
-	b := ui.Box(c).Absolute().Right(right).Top(12).Size(24, 24).Label(label).OnClick(func() { s.p7CompanionOpen = true })
+	b := tapFeel(ui.Box(c).Absolute().Right(right).Top(12).Size(24, 24).Label(label).OnClick(func() { s.p7CompanionOpen = true }), k.Ink, 0)
 	b.Children(func() {
 		ui.Box(c).Size(24, 24).Draw(func(p *ui.Painter, r ui.Rect) {
 			var ring ui.Path

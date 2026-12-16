@@ -115,13 +115,13 @@ func (s *Store) p6BarNarrow(c *ui.Context, k Ink, ctlW, stageW float32) {
 		for _, st := range stops {
 			st := st
 			bg, fg := k.stopColors(s.stop == st.stop)
-			ui.Box(c).Width(st.w).Height(28).AlignItems(ui.Center).Justify(ui.Center).Background(bg).Radius(k.R(999)).Children(func() {
+			tapFeel(ui.Box(c).Width(st.w).Height(28).AlignItems(ui.Center).Justify(ui.Center).Background(bg).Radius(k.R(999)).Children(func() {
 				if !st.grows {
 					k.CrGlyph(c, st.icon, fg, 15)
 					return
 				}
 				ui.Text(c, Caps(st.label)).Font(Mono).FontSize(11).LetterSpacing(0.22).TextColor(fg).NoWrap().Padding(0, 0, 1, 0)
-			}).Key("stop-" + st.label).Label(st.label).OnClick(func() { s.goStop(st.stop) })
+			}).Key("stop-"+st.label).Label(st.label).OnClick(func() { s.goStop(st.stop) }), k.Ink, k.R(999))
 		}
 		ui.Row(c).Width(groupsW).Margin(0, 0, 0, 6).Height(28).Gap(2).AlignItems(ui.Center).Children(func() {
 			ui.Box(c).Absolute().Left(-2).Top(-2).Right(-2).Bottom(-2).Radius(k.R(999)).Border(1, k.Hair2).HitTest(p6NoHit)
@@ -139,7 +139,7 @@ func (s *Store) p6BarNarrow(c *ui.Context, k Ink, ctlW, stageW float32) {
 // faces, its stop is a 6 wide sliver before them (the word stays its name).
 func (s *Store) p6GroupNarrow(c *ui.Context, k Ink, label string, stop Stop, w float32, n int, more, moreLabel string, turn func(), faces func()) {
 	bg, fg := k.stopColors(s.stop == stop)
-	ui.Row(c).Width(w).Height(28).AlignItems(ui.Center).Radius(k.R(999)).Background(bg).Children(func() {
+	tapFeel(ui.Row(c).Width(w).Height(28).AlignItems(ui.Center).Radius(k.R(999)).Background(bg).Children(func() {
 		if n == 0 {
 			ui.Text(c, Caps(label)).Font(Mono).FontSize(11).LetterSpacing(0.22).TextColor(fg).NoWrap().Grow(1).TextAlign(ui.Center).Padding(0, 0, 1, 0).IgnoreInput(true)
 			return
@@ -149,16 +149,16 @@ func (s *Store) p6GroupNarrow(c *ui.Context, k Ink, label string, stop Stop, w f
 		ui.Box(c).Width(6).Height(28).HitTest(p6NoHit)
 		ui.Box(c).PaddingEnd(4).HitTest(p6NoHit).Children(faces)
 		if more != "" {
-			ui.Text(c, more).Font(Mono).FontSize(10).FontWeight(600).TextColor(k.Ink).NoWrap().
+			tapFeel(ui.Text(c, more).Font(Mono).FontSize(10).FontWeight(600).TextColor(k.Ink).NoWrap().
 				Height(24).MinWidth(24).Padding(0, 4).Margin(0, 3, 0, 0).TextAlign(ui.Center).LineHeight(2.1).
 				Radius(k.R(999)).Background(k.Paper2).Border(1.5, k.Hair2).ZIndex(45).
-				Key("group-more-" + label).Label(moreLabel).Tooltip(moreLabel).OnClick(turn)
+				Key("group-more-"+label).Label(moreLabel).Tooltip(moreLabel).OnClick(turn), k.Ink, k.R(999))
 		}
-	}).Key("group-" + label).Label(label).OnClick(func() {
+	}).Key("group-"+label).Label(label).OnClick(func() {
 		if stop == StopArtifacts {
 			s.showShelf() // no artifacts page: its own door opens the Shelf (store.go)
 			return
 		}
 		s.goStop(stop)
-	})
+	}), k.Ink, k.R(999))
 }

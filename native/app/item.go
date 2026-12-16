@@ -253,9 +253,9 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 	backWord := s.fullBackWord()
 	At(ui.Row(c).Height(36).Padding(4, 14, 4, 4).Gap(8).AlignItems(ui.Center).Radius(k.R(999)).Background(k.Card).Opacity(0.9).
 		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 8, 24, 0, k.shadow(k.ShadowSm)).Children(func() {
-		ui.Box(c).Size(28, 28).Radius(k.R(14)).Background(k.Paper).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		tapFeel(ui.Box(c).Size(28, 28).Radius(k.R(14)).Background(k.Paper).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			ui.Text(c, "‹").Font(k.face()).FontSize(20).FontWeight(600).TextColor(k.Ink).LineHeight(1)
-		}).Key("item-back").Label("Back to " + backWord).OnClick(func() { s.openItem("") })
+		}).Key("item-back").Label("Back to "+backWord).OnClick(func() { s.openItem("") }), k.Ink, k.R(14))
 		ui.Text(c, backWord).Font(k.face()).FontSize(12).Italic().TextColor(k.InkSoft)
 	}), w/2-52.4, 10)
 
@@ -402,9 +402,9 @@ func (s *Store) noteBodyIn(c *ui.Context, k Ink, t thing, card *Card, w, h float
 		if !minimize {
 			return
 		}
-		ui.Box(c).Size(28, 18).Radius(k.R(5)).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		tapFeel(ui.Box(c).Size(28, 18).Radius(k.R(5)).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			ui.Box(c).Size(7, 1.5).Background(k.Ink).Margin(4, 0, 0, 0)
-		}).Label("Minimize").OnClick(s.p2Minimize)
+		}).Label("Minimize").OnClick(s.p2Minimize), k.Ink, k.R(5))
 	})
 	ui.Box(c).Absolute().Left(0).Top(31).Size(w, 1).Background(k.Hair2)
 	if editing {

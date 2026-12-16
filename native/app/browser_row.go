@@ -98,8 +98,8 @@ func (s *Store) browserRow(c *ui.Context, k Ink, card Card, workspaceName, query
 	tabCount := len(browserTabs(card))
 	terms := termsOf(query)
 	searching := query != ""
-	ui.Row(c).FillWidth().Padding(6, 8).Gap(9).AlignItems(ui.Start).Background(k.Paper2).Radius(k.R(4)).
-		Key("browser-row-" + card.ID).Label(card.Name).OnClick(open).Children(func() {
+	tapFeel(ui.Row(c).FillWidth().Padding(6, 8).Gap(9).AlignItems(ui.Start).Background(k.Paper2).Radius(k.R(4)).
+		Key("browser-row-"+card.ID).Label(card.Name).OnClick(open), k.Ink, k.R(4)).Children(func() {
 		ui.Box(c).Size(28, 28).Radius(k.R(4)).Background(k.Paper3).Border(1.5, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			k.Glyph(c, "fv-browser", k.Ink, 15)
 		})
@@ -166,8 +166,8 @@ func (s *Store) browserRow(c *ui.Context, k Ink, card Card, workspaceName, query
 // the card as a part, for the views that place it.
 func (s *Store) browserNode(c *ui.Context, k Ink, card Card, w, h float32, mini bool, open func()) ui.Element {
 	if mini {
-		return ui.Box(c).Size(w, h).Background(k.Card).Border(2, k.Rule).Shadow(3, 3, 0, 0, k.shadow(k.Rule)).Padding(8).AlignItems(ui.Center).Justify(ui.Center).
-			Key("browser-node-" + card.ID).Label(card.Name).OnClick(open).Children(func() {
+		return tapFeel(ui.Box(c).Size(w, h).Background(k.Card).Border(2, k.Rule).Shadow(3, 3, 0, 0, k.shadow(k.Rule)).Padding(8).AlignItems(ui.Center).Justify(ui.Center).
+			Key("browser-node-"+card.ID).Label(card.Name).OnClick(open), k.Ink, 0).Children(func() {
 			ui.Text(c, card.Name).Font(Mono).FontSize(10).LetterSpacing(.04).TextColor(k.Ink).TextAlign(ui.Center).MaxLines(5)
 		})
 	}
@@ -185,7 +185,7 @@ func (s *Store) browserNode(c *ui.Context, k Ink, card Card, w, h float32, mini 
 			p4CardClose(c, k, card.ID, nil)
 		})
 		ui.Box(c).FillWidth().Height(2).Background(k.Rule)
-		ui.Box(c).FillWidth().Grow(1).Label(card.Name).OnClick(open).Children(func() {
+		tapFeel(ui.Box(c).FillWidth().Grow(1).Label(card.Name).OnClick(open), k.Ink, 0).Children(func() {
 			if img := s.browserStill(card.ID); img != nil {
 				ui.Image(c, img).Fill().Fit(ui.Cover)
 				return

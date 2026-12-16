@@ -89,7 +89,7 @@ func tuneRow(c *ui.Context, k Ink, key, text, title, state string, group, disabl
 	if r.Hovered() {
 		r.Background(k.GoldSoft)
 	}
-	r.OnClick(pick)
+	tapFeel(r.OnClick(pick), k.Ink, k.R(3))
 }
 
 func tuneNote(c *ui.Context, k Ink, text string) {
@@ -292,10 +292,10 @@ func modelList(c *ui.Context, k Ink, m *tuneMenu, all []ModelRow, current, asked
 		ui.Text(c, "no model matches “"+q+"”").Font(Mono).FontSize(11).TextColor(k.Ink).Opacity(0.6).Padding(6)
 	}
 	if q == "" && hidden > 0 {
-		ui.Text(c, strconv.Itoa(hidden)+" more models…").Font(Mono).FontSize(11).Italic().TextColor(k.Ink).Opacity(0.7).Padding(4, 6).
-			Key("model-more").OnClick(func() { m.all = true })
+		tapFeel(ui.Text(c, strconv.Itoa(hidden)+" more models…").Font(Mono).FontSize(11).Italic().TextColor(k.Ink).Opacity(0.7).Padding(4, 6).
+			Key("model-more").OnClick(func() { m.all = true }), k.Ink, 0)
 	}
 	if q == "" && m.all {
-		ui.Text(c, "fewer").Font(Mono).FontSize(11).Italic().TextColor(k.Ink).Opacity(0.7).Padding(4, 6).Key("model-fewer").OnClick(func() { m.all = false })
+		tapFeel(ui.Text(c, "fewer").Font(Mono).FontSize(11).Italic().TextColor(k.Ink).Opacity(0.7).Padding(4, 6).Key("model-fewer").OnClick(func() { m.all = false }), k.Ink, 0)
 	}
 }

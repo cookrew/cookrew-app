@@ -41,7 +41,7 @@ func (s *Store) p3SourceSheet(c *ui.Context, k Ink, ww, wh float32, p *pickerSta
 					for _, b := range [][2]string{{"↻", "Refresh"}, {"✕", "Close"}} {
 						act := s.readSources
 						label := b[1]
-						ui.Text(c, b[0]).Font(spArial).FontSize(16).TextColor(k.InkSoft).Padding(4, 8).Label(label).OnClick(func() {
+						tapFeel(ui.Text(c, b[0]).Font(spArial).FontSize(16).TextColor(k.InkSoft).Padding(4, 8).Label(label).OnClick(func() {
 							if label == "Close" {
 								if !held {
 									closeIt()
@@ -49,7 +49,7 @@ func (s *Store) p3SourceSheet(c *ui.Context, k Ink, ww, wh float32, p *pickerSta
 								return
 							}
 							act(p)
-						})
+						}), k.Ink, 0)
 					}
 				})
 			})
@@ -96,7 +96,7 @@ func (s *Store) spTabs(c *ui.Context, k Ink, p *pickerState, props sourceSheetPr
 				// AccessSelected tells assistive technology which tab is chosen without the window's
 				// accent (the system blue) that Selected paints, which the renderer never draws.
 				// Selected with a clear background hid it on the Mac only: on Windows it showed.
-				ui.Column(c).Padding(8, 2, 0, 2).Role(ui.RoleTab).AccessSelected(on).Background(ui.Transparent).Label(t[1]).OnClick(func() { p.tab, p.tabChosen = id, true }).Children(func() {
+				tapFeel(ui.Column(c).Padding(8, 2, 0, 2).Role(ui.RoleTab).AccessSelected(on).Background(ui.Transparent).Label(t[1]).OnClick(func() { p.tab, p.tabChosen = id, true }), k.Ink, 0).Children(func() {
 					ui.Text(c, t[1]).Font(face).FontSize(13.333).LineHeight(1.15).TextColor(col).NoWrap().Margin(0, 0, 8, 0)
 					ui.Box(c).FillWidth().Height(2).Background(line)
 				})
@@ -122,8 +122,8 @@ func (s *Store) spBody(c *ui.Context, k Ink, p *pickerState, props sourceSheetPr
 	case "failed":
 		ui.Column(c).Width(inner).Gap(10).AlignItems(ui.Center).Margin(44, 0, 44, 0).Role(ui.RoleStatus).Children(func() {
 			ui.Text(c, body.Text).Font(Sans).FontSize(13.5).LineHeight(1.5).TextColor(k.InkSoft).TextAlign(ui.Center).Wrap().MaxWidth(min(inner, 46*7.6))
-			ui.Box(c).MinHeight(36).Padding(0, 14).Margin(6, 0, 0, 0).AlignItems(ui.Center).Justify(ui.Center).Border(1, k.Seal).Radius(k.R(8)).
-				Label("Try again").OnClick(func() { s.readSources(p) }).Children(func() {
+			tapFeel(ui.Box(c).MinHeight(36).Padding(0, 14).Margin(6, 0, 0, 0).AlignItems(ui.Center).Justify(ui.Center).Border(1, k.Seal).Radius(k.R(8)).
+				Label("Try again").OnClick(func() { s.readSources(p) }), k.Ink, k.R(8)).Children(func() {
 				ui.Text(c, "Try again").Font(Sans).FontSize(13).FontWeight(600).TextColor(k.Ink)
 			})
 		})
@@ -174,7 +174,7 @@ func (s *Store) spTile(c *ui.Context, k Ink, p *pickerState, src useSource, w, t
 	if p.busy {
 		tile.Opacity(.55)
 	} else {
-		tile.OnClick(func() { s.pickSource(p, src) })
+		tapFeel(tile.OnClick(func() { s.pickSource(p, src) }), k.Ink, 0)
 	}
 	tile.Children(func() {
 		ui.Box(c).Width(w).Height(thumbH).Radius(k.R(7)).Border(1, k.Hair2).Background(k.Paper2).Clip().AlignItems(ui.Center).Justify(ui.Center).Children(func() {

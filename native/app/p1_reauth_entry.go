@@ -30,7 +30,7 @@ func (s *Store) reauthEntryView(c *ui.Context, k Ink, w float32, e *reauthEntry)
 			if e.busy {
 				b.Opacity(.35)
 			} else {
-				b.OnClick(func() { s.reauthProve(e, nil) })
+				tapFeel(b.OnClick(func() { s.reauthProve(e, nil) }), k.Ink, k.R(5))
 			}
 		}
 		if !e.options.Password {

@@ -123,7 +123,7 @@ func (s *Store) m17TrustRowView(c *ui.Context, k Ink, w float64) {
 			if t.busy {
 				b.Opacity(.7) // :disabled
 			} else {
-				b.OnClick(func() { s.m17Prove(src) })
+				tapFeel(b.OnClick(func() { s.m17Prove(src) }), k.Ink, k.R(16))
 			}
 		})
 	})

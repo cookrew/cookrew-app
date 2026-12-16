@@ -41,7 +41,9 @@ type artsState struct {
 	// openingFull: the card waited on opens in full, never floated over a transcript (a Shelf +
 	// made it, owner 12-16: 「点击创建后打开对应视图」). openingAgent is an agent a Bench + made,
 	// opened in full once the fleet has it.
-	openingFull  bool
+	openingFull bool
+	// openingPoll: a wake-up is on its way to look for the card again (media_open.go · openMadeCard).
+	openingPoll  bool
 	openingAgent string
 }
 

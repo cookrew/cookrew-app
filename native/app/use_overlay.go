@@ -149,7 +149,7 @@ func (s *Store) useFrame(c *ui.Context, k Ink, id string, v *castView, w, h, top
 			ui.Column(c).Width(inner).Gap(14).AlignItems(ui.Center).Attach(ui.AnchorCenter, ui.AnchorCenter).Children(func() {
 				s.remotePanelView(c, k, inner, &d.coverAct, cv)
 				if onEnd != nil {
-					ui.Box(c).MinHeight(36).Padding(0, 12).AlignItems(ui.Center).Justify(ui.Center).Label("End session").OnClick(onEnd).Children(func() {
+					tapFeel(ui.Box(c).MinHeight(36).Padding(0, 12).AlignItems(ui.Center).Justify(ui.Center).Label("End session").OnClick(onEnd), k.Ink, 0).Children(func() {
 						ui.Text(c, "End session").Font(rpFace).FontSize(13).FontWeight(500).LineHeight(1.2).TextColor(rpSoft).Underline()
 					})
 				}
@@ -306,7 +306,7 @@ func (s *Store) remoteBarView(c *ui.Context, k Ink, card string, d *cardDesk, ct
 					ui.Text(c, l.Text).Font(rpFace).FontSize(11.5).TextColor(rpSoft).SingleLine().Width(float32(r.Width) - 16)
 				}
 				if l.Role == "link" && l.Act != "" {
-					ui.Text(c, l.Text).Font(rpFace).FontSize(11.5).TextColor(rpSoft).Underline().Label("Set up unlock").OnClick(func() { act(l.Act) })
+					tapFeel(ui.Text(c, l.Text).Font(rpFace).FontSize(11.5).TextColor(rpSoft).Underline().Label("Set up unlock").OnClick(func() { act(l.Act) }), k.Ink, 0)
 				}
 			}
 		})
@@ -328,7 +328,7 @@ func barButton(c *ui.Context, k Ink, l uline, busy bool, act func(string)) {
 		b.Opacity(.5)
 	} else {
 		id := l.Act
-		b.OnClick(func() { act(id) })
+		tapFeel(b.OnClick(func() { act(id) }), k.Ink, k.R(8))
 	}
 	b.Children(func() {
 		ui.Text(c, l.Text).Font(rpFace).FontSize(12).FontWeight(600).LineHeight(1.2).TextColor(fg).NoWrap().Margin(-1, 0, 1, 0)
@@ -347,7 +347,7 @@ func barPillButton(c *ui.Context, k Ink, l uline, w float32, busy bool, act func
 		b.Opacity(.5)
 	} else {
 		id := l.Act
-		b.OnClick(func() { act(id) })
+		tapFeel(b.OnClick(func() { act(id) }), k.Ink, k.R(8))
 	}
 	b.Children(func() {
 		ui.Text(c, l.Text).Font(rpFace).FontSize(11.5).FontWeight(600).LineHeight(1.2).TextColor(fg).NoWrap().Margin(-1, 0, 1, 0)
@@ -366,14 +366,14 @@ func (s *Store) goneOffer(c *ui.Context, k Ink, card string, d *cardDesk, w, h, 
 					continue
 				}
 				id := l.Act
-				b := ui.Box(c).MinHeight(36).Padding(0, 13).Radius(k.R(9)).Background(ui.RGBA(20, 20, 24, .82)).Border(1, rpLine).
+				b := tapFeel(ui.Box(c).MinHeight(36).Padding(0, 13).Radius(k.R(9)).Background(ui.RGBA(20, 20, 24, .82)).Border(1, rpLine).
 					AlignItems(ui.Center).Justify(ui.Center).Label(l.Text).Disabled(d.goneBusy).DimDisabled(false).OnClick(func() {
 					if id == "pick-another" {
 						s.openSourcePicker(card, false)
 						return
 					}
 					s.showTheScreen(card, d)
-				})
+				}), k.Ink, k.R(9))
 				if d.goneBusy {
 					b.Opacity(.6)
 				}

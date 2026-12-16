@@ -47,8 +47,8 @@ func (s *Store) teamForkSheet(c *ui.Context, k Ink, w, h float32) {
 				if n := f.incompleteAssembly(); n != nil {
 					sheetLine(c, k, tsw(forkTSX, "Pick at least one turn for “")+n.Name+tsw(forkTSX, "” or switch it off ASSEMBLE."), inner, k.Wait)
 				}
-				ui.Text(c, map[bool]string{false: "▸ ", true: "▾ "}[f.preview]+tsw(forkTSX, "fork spec preview")).Font(Mono).FontSize(8).LetterSpacing(.64).
-					TextColor(k.Muted).Label("fork spec preview").OnClick(func() { f.preview = !f.preview })
+				tapFeel(ui.Text(c, map[bool]string{false: "▸ ", true: "▾ "}[f.preview]+tsw(forkTSX, "fork spec preview")).Font(Mono).FontSize(8).LetterSpacing(.64).
+					TextColor(k.Muted).Label("fork spec preview").OnClick(func() { f.preview = !f.preview }), k.Ink, 0)
 				if f.preview {
 					spec, _ := json.MarshalIndent(f.spec(), "", "  ")
 					ui.Text(c, string(spec)).Font(Mono).FontSize(10).TextColor(k.InkSoft).Wrap().Width(inner).Padding(8).Background(k.Paper).Radius(k.R(3))
@@ -105,8 +105,8 @@ func (s *Store) forkNodeRow(c *ui.Context, k Ink, f *teamFork, n *Card, inner fl
 	row.Children(func() {
 		ui.Row(c).FillWidth().Height(36).Padding(0, 10).Gap(8).AlignItems(ui.Center).Children(func() {
 			tick := map[bool]string{true: "Leave behind", false: "Include in fork"}[on]
-			ui.Box(c).Size(18, 18).Radius(k.R(3)).Border(1, k.Rule).Background(map[bool]ui.Color{true: k.Gold, false: k.Card}[on]).
-				AlignItems(ui.Center).Justify(ui.Center).Label(tick + " " + n.Name).OnClick(func() { f.included[id] = !f.included[id] }).Children(func() {
+			tapFeel(ui.Box(c).Size(18, 18).Radius(k.R(3)).Border(1, k.Rule).Background(map[bool]ui.Color{true: k.Gold, false: k.Card}[on]).
+				AlignItems(ui.Center).Justify(ui.Center).Label(tick+" "+n.Name).OnClick(func() { f.included[id] = !f.included[id] }), k.Ink, k.R(3)).Children(func() {
 				if on {
 					k.CrGlyph(c, "check", k.OnGold, 12)
 				}
@@ -123,9 +123,9 @@ func (s *Store) forkNodeRow(c *ui.Context, k Ink, f *teamFork, n *Card, inner fl
 			ui.Text(c, n.Name).Font(Mono).FontSize(12).TextColor(k.Ink).Opacity(alpha).Grow(1).SingleLine()
 			if terminal {
 				open := f.expanded[id]
-				ui.Row(c).Height(20).Padding(0, 6).Gap(4).AlignItems(ui.Center).Radius(k.R(4)).Border(1, k.Rule).
+				tapFeel(ui.Row(c).Height(20).Padding(0, 6).Gap(4).AlignItems(ui.Center).Radius(k.R(4)).Border(1, k.Rule).
 					Background(map[bool]ui.Color{true: k.Gold, false: k.Paper2}[choice.Mode == "role"]).
-					Label("Choose the checkpoint this agent forks from").Disabled(!on).DimDisabled(false).OnClick(func() { s.toggleForkRow(f, id) }).Children(func() {
+					Label("Choose the checkpoint this agent forks from").Disabled(!on).DimDisabled(false).OnClick(func() { s.toggleForkRow(f, id) }), k.Ink, k.R(4)).Children(func() {
 					if choice.Mode == "role" && role != "" {
 						RoleAvatar(c, k, role, 14)
 					}
@@ -172,14 +172,14 @@ func (s *Store) turnChooser(c *ui.Context, k Ink, f *teamFork, id, role string, 
 				}
 				pick := func() { f.choices[id] = setMode(choice, mode) }
 				if mode == "role" && role != "" {
-					ui.Row(c).Height(18).Padding(0, 7).Gap(4).Radius(k.R(4)).Background(k.Paper2).InsetShadow(0, 0, 0, 1, k.Rule).AlignItems(ui.Center).
-						Label(label).OnClick(pick).Children(func() {
+					tapFeel(ui.Row(c).Height(18).Padding(0, 7).Gap(4).Radius(k.R(4)).Background(k.Paper2).InsetShadow(0, 0, 0, 1, k.Rule).AlignItems(ui.Center).
+						Label(label).OnClick(pick), k.Ink, k.R(4)).Children(func() {
 						RoleAvatar(c, k, role, 12)
 						ui.Text(c, Caps(label)).Font(Mono).FontSize(8.5).LetterSpacing(.51).TextColor(k.Ink).NoWrap()
 					})
 					continue
 				}
-				p7Chip(c, k, label, false).Label(label).OnClick(pick)
+				tapFeel(p7Chip(c, k, label, false).Label(label).OnClick(pick), k.Ink, 0)
 			}
 		})
 		records := f.turns[id]
@@ -212,8 +212,8 @@ func (s *Store) turnRow(c *ui.Context, k Ink, f *teamFork, id string, choice ter
 	}
 	index := r.Index
 	// .tf-turn: 23 high with its hairline, 4/8 in; read-only rows at three quarters.
-	row := ui.Row(c).Width(inner).Height(23).Padding(3, 8, 5, 8).Gap(8).AlignItems(ui.Center).BorderWidth(0, 0, 1, 0).BorderColor(k.Hair2).
-		Label(fmt.Sprintf("T%d", index)).Disabled(choice.Mode != "assembled").DimDisabled(false).OnClick(func() { f.choices[id] = toggleTurn(choice, index) })
+	row := tapFeel(ui.Row(c).Width(inner).Height(23).Padding(3, 8, 5, 8).Gap(8).AlignItems(ui.Center).BorderWidth(0, 0, 1, 0).BorderColor(k.Hair2).
+		Label(fmt.Sprintf("T%d", index)).Disabled(choice.Mode != "assembled").DimDisabled(false).OnClick(func() { f.choices[id] = toggleTurn(choice, index) }), k.Ink, 0)
 	if selected {
 		row.Background(k.GoldSoft)
 	}

@@ -196,8 +196,8 @@ func (s *Store) p7BoardEntry(c *ui.Context, k Ink, b *boardPanel, e p7Entry, w f
 		})
 	case "more":
 		label := fmt.Sprintf("All %d %s →", e.count, p7KindMany[e.of])
-		ui.Text(c, label).Font(Mono).FontSize(11).TextColor(k.SealText).Padding(6, 10).Width(w).BorderWidth(0, 0, 1, 0).BorderColor(k.Hair).
-			Label(label).OnClick(func() { b.p7.kind = e.of; b.scroll.Y = 0 })
+		tapFeel(ui.Text(c, label).Font(Mono).FontSize(11).TextColor(k.SealText).Padding(6, 10).Width(w).BorderWidth(0, 0, 1, 0).BorderColor(k.Hair).
+			Label(label).OnClick(func() { b.p7.kind = e.of; b.scroll.Y = 0 }), k.Ink, 0)
 	}
 }
 
@@ -229,7 +229,7 @@ func (s *Store) p7FacetBar(c *ui.Context, k Ink, st *p7BoardState, groups []p7Fa
 	}
 	ui.Row(c).Width(w).Gap(4).Wrap().Padding(0, 2).Key("board-facets").Children(func() {
 		if on {
-			p7Chip(c, k, "CLEAR", false).Label("CLEAR").OnClick(func() { st.filter, st.hot = p7Filter{}, false })
+			tapFeel(p7Chip(c, k, "CLEAR", false).Label("CLEAR").OnClick(func() { st.filter, st.hot = p7Filter{}, false }), k.Ink, 0)
 		}
 		for _, ch := range chips {
 			v := ch.item.value
@@ -238,14 +238,14 @@ func (s *Store) p7FacetBar(c *ui.Context, k Ink, st *p7BoardState, groups []p7Fa
 			}
 			field := ch.g.field
 			label := fmt.Sprintf("%s %d", ch.item.value, ch.item.count)
-			p7Chip(c, k, label, false).Label(label).OnClick(func() {
+			tapFeel(p7Chip(c, k, label, false).Label(label).OnClick(func() {
 				st.hot = true
 				if i := slices.Index(*field, v); i >= 0 {
 					*field = slices.Delete(slices.Clone(*field), i, i+1)
 				} else {
 					*field = append(slices.Clone(*field), v)
 				}
-			})
+			}), k.Ink, 0)
 		}
 	})
 	return true
@@ -257,8 +257,8 @@ func (s *Store) p7KindChip(c *ui.Context, k Ink, b *boardPanel, label string, n 
 	if on {
 		bg, fg, edge, num = k.Ink, k.Paper, k.Ink, k.Paper3
 	}
-	ui.Row(c).Height(22).Padding(0, 9).Gap(6).Radius(k.R(11)).Background(bg).InsetShadow(0, 0, 0, 1, edge).AlignItems(ui.Center).
-		Label(label).OnClick(func() { b.p7.kind = kd; b.scroll.Y = 0 }).Children(func() {
+	tapFeel(ui.Row(c).Height(22).Padding(0, 9).Gap(6).Radius(k.R(11)).Background(bg).InsetShadow(0, 0, 0, 1, edge).AlignItems(ui.Center).
+		Label(label).OnClick(func() { b.p7.kind = kd; b.scroll.Y = 0 }), k.Ink, k.R(11)).Children(func() {
 		ui.Text(c, Caps(label)).Font(Mono).FontSize(11).LetterSpacing(.44).TextColor(fg).NoWrap()
 		ui.Text(c, fmt.Sprint(n)).Font(Mono).FontSize(11).TextColor(num).NoWrap()
 	})

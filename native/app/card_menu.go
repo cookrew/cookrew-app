@@ -142,23 +142,23 @@ func (s *Store) cardMenuView(c *ui.Context, k Ink, ww, wh float32) {
 	menu.Children(func() {
 		ui.Row(c).FillWidth().Padding(6, 8).Gap(6).AlignItems(ui.Center).Children(func() {
 			if m.mode != "root" {
-				ui.Box(c).Padding(2).Key("menu-back").Label("Back").OnClick(func() { m.goTo("root", n) }).Children(func() { k.CrGlyph(c, "prev", k.InkSoft, 14) })
+				tapFeel(ui.Box(c).Padding(2).Key("menu-back").Label("Back").OnClick(func() { m.goTo("root", n) }), k.Ink, 0).Children(func() { k.CrGlyph(c, "prev", k.InkSoft, 14) })
 			}
 			ui.Text(c, Caps(title)).Font(Mono).FontSize(9.5).LetterSpacing(0.76).TextColor(k.Ink).SingleLine().Grow(1).Shrink(1).MinWidth(0)
-			ui.Box(c).Padding(2).Key("menu-close").Label("Close").OnClick(close).Children(func() { k.CrGlyph(c, "close", k.InkSoft, 14) })
+			tapFeel(ui.Box(c).Padding(2).Key("menu-close").Label("Close").OnClick(close), k.Ink, 0).Children(func() { k.CrGlyph(c, "close", k.InkSoft, 14) })
 		})
 		ui.Box(c).FillWidth().Height(2).Background(k.Rule) // .cr-cardmenu-head's 2px rule
 		switch m.mode {
 		case "root":
 			item := func(key, word, sub, mode string) {
-				r := ui.Row(c).FillWidth().Padding(9, 10).Gap(8).AlignItems(ui.Baseline).Justify(ui.SpaceBetween).Key(key).Label(word + " " + sub).OnClick(func() {
+				r := tapFeel(ui.Row(c).FillWidth().Padding(9, 10).Gap(8).AlignItems(ui.Baseline).Justify(ui.SpaceBetween).Key(key).Label(word+" "+sub).OnClick(func() {
 					if mode == "make-role" {
 						close()
 						s.roleMake(n.ID, n.Name)
 						return
 					}
 					m.goTo(mode, n)
-				})
+				}), k.Ink, 0)
 				if r.Hovered() {
 					r.Background(k.GoldSoft)
 				}
@@ -315,14 +315,14 @@ func (s *Store) checkpointPick(c *ui.Context, k Ink, m *cardMenu, n *Card, actio
 					if prompt == "" {
 						prompt = "(no prompt)"
 					}
-					row.Label("T" + itoa(t.Index) + " " + prompt).OnClick(func() {
+					tapFeel(row.Label("T"+itoa(t.Index)+" "+prompt).OnClick(func() {
 						if armed {
 							m.picked = nil
 						} else {
 							tt := t
 							m.picked = &tt
 						}
-					}).Children(func() {
+					}), k.Ink, k.R(3)).Children(func() {
 						ui.Text(c, "T"+itoa(t.Index)).Font(Mono).FontSize(9.5).FontWeight(700).TextColor(k.SealText).NoWrap()
 						ui.Text(c, prompt).Font(Mono).FontSize(10).TextColor(k.Ink).SingleLine().Shrink(1)
 					})
@@ -373,7 +373,7 @@ func (s *Store) workdirPane(c *ui.Context, k Ink, m *cardMenu, n *Card) {
 			if disabled {
 				r.Opacity(0.5)
 			} else {
-				r.OnClick(do)
+				tapFeel(r.OnClick(do), k.Ink, 0)
 			}
 		}
 		for i, dir := range dirs {

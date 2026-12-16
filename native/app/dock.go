@@ -129,7 +129,7 @@ func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
 			if k.VI != nil {
 				back = k.control(back)
 			}
-			back.Key("zoom-out").Label("Zoom out").OnClick(s.zoomOut)
+			tapFeel(back.Key("zoom-out").Label("Zoom out").OnClick(s.zoomOut), k.Ink, k.R(17))
 			s.p6BarNarrow(c, k, ctlW, stageW)
 			ui.Row(c).AlignItems(ui.Center).Children(func() {
 				ui.Box(c).Size(1, 20).Margin(0, 7, 0, 1).Background(k.Hair2)
@@ -169,7 +169,7 @@ func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
 			if k.VI != nil {
 				back = k.control(back)
 			}
-			back.Key("zoom-out").Label("Zoom out").OnClick(s.zoomOut)
+			tapFeel(back.Key("zoom-out").Label("Zoom out").OnClick(s.zoomOut), k.Ink, k.R(17))
 			// The stops and the two groups (p6_bar.go · BarGroups.tsx).
 			s.p6Bar(c, k)
 			// The face's slot: a 1×20 hairline, 1 before it and 7 after (prompt-face.css ·
@@ -223,7 +223,7 @@ func (s *Store) attentionStack(c *ui.Context, k Ink, faces []p6Face) {
 					}
 					el.Key("rface-" + key).Label(label).Tooltip(strings.ReplaceAll(label, ", ", " · "))
 					face := f
-					el.OnClick(func() { s.m17TapRemoteAgent(face) })
+					tapFeel(el.OnClick(func() { s.m17TapRemoteAgent(face) }), k.Ink, k.R(12))
 					el.Draw(func(_ *ui.Painter, r ui.Rect) {
 						s.m17.face[key] = rect{float64(r.X), float64(r.Y - s.headH()), float64(r.W), float64(r.H)}
 						s.m17.faceSeen[key] = true
@@ -247,7 +247,7 @@ func (s *Store) attentionStack(c *ui.Context, k Ink, faces []p6Face) {
 				away := f.isAway
 				face := f
 				el.Key("face-" + id).Label(label).Tooltip(strings.ReplaceAll(label, ", ", " · "))
-				el.OnClick(func() { s.m17TapAgent(face) })
+				tapFeel(el.OnClick(func() { s.m17TapAgent(face) }), k.Ink, k.R(12))
 				if s.agentTakesDrops(el, id, f.a.Name) {
 					el.Border(2, k.Gold)
 				}
@@ -317,7 +317,7 @@ func (s *Store) m17ArtifactFaces(c *ui.Context, k Ink, shown []m17Artifact, remo
 					if a.Kind != "note" {
 						el.Shadow(0, 1, 4, 0, k.shadow(ui.RGBA(0, 0, 0, 0.18))) // a note's clip takes its shadow (p6ItemPage)
 					}
-					el.OnClick(func() { s.m17TapItem(a) })
+					tapFeel(el.OnClick(func() { s.m17TapItem(a) }), k.Ink, k.R(4))
 					if s.railPipHolds(a.ID) {
 						// Its picture is still up or flying here: the face shows as it lands (rail_pip.go).
 						el.Opacity(0)
@@ -337,7 +337,7 @@ func (s *Store) m17ArtifactFaces(c *ui.Context, k Ink, shown []m17Artifact, remo
 				if e.Kind != "note" {
 					el.Shadow(0, 1, 4, 0, k.shadow(ui.RGBA(0, 0, 0, 0.18))) // a note's clip takes its shadow (p6ItemPage)
 				}
-				el.OnClick(func() { s.m17BarOpenRemote("item", key, e.MachineID, e.ID, s.m17.face[key], s.m17.faceSeen[key], e.At) })
+				tapFeel(el.OnClick(func() { s.m17BarOpenRemote("item", key, e.MachineID, e.ID, s.m17.face[key], s.m17.faceSeen[key], e.At) }), k.Ink, k.R(4))
 				el.Draw(func(_ *ui.Painter, r ui.Rect) {
 					s.m17.face[key] = rect{float64(r.X), float64(r.Y - s.headH()), float64(r.W), float64(r.H)}
 					s.m17.faceSeen[key] = true

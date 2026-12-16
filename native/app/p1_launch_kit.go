@@ -68,7 +68,7 @@ func p1LsToggle(c *ui.Context, k Ink, on bool) {
 // p1LsMore is .ls-more: "Details" under a dotted line; open, the text under it.
 func p1LsMore(c *ui.Context, k Ink, label string, open bool, text string, w float32, toggle func()) {
 	ui.Column(c).Width(w).Children(func() {
-		ui.Box(c).Height(14).Label(label).OnClick(toggle).Children(func() {
+		tapFeel(ui.Box(c).Height(14).Label(label).OnClick(toggle), k.Ink, 0).Children(func() {
 			ui.Text(c, "Details").Font(Sans).FontSize(11).TextColor(k.Muted)
 			// text-decoration: underline dotted, 2 under: a pixel on, a pixel off.
 			ui.Row(c).Absolute().Left(0).Top(13).Height(1).Gap(1).Children(func() {

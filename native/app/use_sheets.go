@@ -176,12 +176,12 @@ func remoteKeyBar(c *ui.Context, k Ink, w float32, composition, typed, mode stri
 		for _, l := range ls[1:] {
 			fn := do[l.Act]
 			// .remote-keybar-btn: 44 at least, 34 tall, a white .35 ring, 8 round, Chromium's Arial 14.
-			ui.Box(c).Height(34).MinWidth(44).Padding(0, 10).Radius(k.R(8)).Background(ui.RGBA(255, 255, 255, .08)).Border(1, ui.RGBA(255, 255, 255, .35)).
+			tapFeel(ui.Box(c).Height(34).MinWidth(44).Padding(0, 10).Radius(k.R(8)).Background(ui.RGBA(255, 255, 255, .08)).Border(1, ui.RGBA(255, 255, 255, .35)).
 				Shrink(0).AlignItems(ui.Center).Justify(ui.Center).Label(titles[l.Act]).OnClick(func() {
 				if fn != nil {
 					fn()
 				}
-			}).Children(func() { ui.Text(c, l.Text).Font(spArial).FontSize(14).TextColor(ui.RGB(255, 255, 255)).NoWrap() })
+			}), k.Ink, k.R(8)).Children(func() { ui.Text(c, l.Text).Font(spArial).FontSize(14).TextColor(ui.RGB(255, 255, 255)).NoWrap() })
 		}
 	})
 }

@@ -319,9 +319,9 @@ func (s *Store) waitCardLook(c *ui.Context, k Ink, a FleetAgent, v *waitView, ma
 	return card.Children(func() {
 		// .cr-pet-card-head: the face (36), who (9 after), the × in its corner.
 		ui.Row(c).FillWidth().Height(36).Gap(9).AlignItems(ui.Center).Children(func() {
-			ui.Box(c).Size(36, 36).Children(func() {
+			tapFeel(ui.Box(c).Size(36, 36).Children(func() {
 				s.inkFace(c, FaceOf(a.ID, a.Harness, "waiting", a.Orch, "regular"), 36, "waiting")
-			}).Label("Open " + a.Name + " in full").OnClick(func() { s.m17BarClose(); s.openFull(a.ID) })
+			}).Label("Open "+a.Name+" in full").OnClick(func() { s.m17BarClose(); s.openFull(a.ID) }), k.Ink, 0)
 			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(2).Children(func() {
 				ui.Text(c, a.Name).Font(k.face()).FontSize(15).FontWeight(600).LineHeight(1.2).TextColor(k.Ink).SingleLine().Height(18).Translate(0, -2)
 				ui.Text(c, "NEEDS YOU").Font(Mono).FontSize(9.5).FontWeight(600).LetterSpacing(0.95).LineHeight(1.3).TextColor(k.Wait).NoWrap().Height(12.35).Translate(0, -1)
@@ -329,9 +329,9 @@ func (s *Store) waitCardLook(c *ui.Context, k Ink, a FleetAgent, v *waitView, ma
 			// ✓ and – just before the ×, as round as it (owner 12-05: read, later, close).
 			ui.Row(c).Gap(m17ButtonGap).Margin(-4, -6, 0, 0).AlignSelf(ui.Start).Children(func() {
 				s.m17HitlButtons(c, k, hitl, m17WaitX)
-				ui.Box(c).Size(28, 28).Radius(k.R(8)).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+				tapFeel(ui.Box(c).Size(28, 28).Radius(k.R(8)).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 					ui.Text(c, "×").Font(Mono).FontSize(18).LineHeight(1).TextColor(k.Muted).Translate(0, -1)
-				}).Key("bar-wait-x").Label("Close " + a.Name + "'s card").OnClick(s.m17BarClose)
+				}).Key("bar-wait-x").Label("Close "+a.Name+"'s card").OnClick(s.m17BarClose), k.Ink, k.R(8))
 			})
 		})
 		// .wc-card-ask: the question, the steps, the rows, 6 apart.
@@ -339,10 +339,10 @@ func (s *Store) waitCardLook(c *ui.Context, k Ink, a FleetAgent, v *waitView, ma
 			p4Lines(c, ch.Question, ui.Span{Font: k.face(), Size: 13, Weight: 600, Color: k.Ink}, float32(cw-24-2), 13*1.3, 2)
 			if ch.Steps != nil {
 				step := func(glyph, label string, dir int) {
-					ui.Text(c, glyph).Font(Mono).FontSize(12).TextColor(k.Ink).Padding(0, 6).Key("bar-wait-" + label).Label(label).OnClick(func() {
+					tapFeel(ui.Text(c, glyph).Font(Mono).FontSize(12).TextColor(k.Ink).Padding(0, 6).Key("bar-wait-"+label).Label(label).OnClick(func() {
 						s.answerMenu(a.ID, ch, map[string]any{"kind": "step", "dir": dir}, nil)
 						delete(s.pr.answers, a.ID)
-					})
+					}), k.Ink, 0)
 				}
 				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 					step("‹", "Previous question", -1)
@@ -358,7 +358,7 @@ func (s *Store) waitCardLook(c *ui.Context, k Ink, a FleetAgent, v *waitView, ma
 							continue
 						}
 						index := i
-						r.OnClick(func() { s.tapRow(a.ID, index) })
+						tapFeel(r.OnClick(func() { s.tapRow(a.ID, index) }), k.Ink, k.R(9))
 					}
 				})
 			})
@@ -369,7 +369,7 @@ func (s *Store) waitCardLook(c *ui.Context, k Ink, a FleetAgent, v *waitView, ma
 		// .wc-foot.wc-card-foot: the full view and the hand-over to the box, apart.
 		ui.Row(c).FillWidth().Padding(0, 2).Justify(ui.SpaceBetween).Children(func() {
 			foot := func(word, label string, tap func()) {
-				ui.Box(c).Padding(2, 0).Label(label).OnClick(tap).Children(func() {
+				tapFeel(ui.Box(c).Padding(2, 0).Label(label).OnClick(tap), k.Ink, 0).Children(func() {
 					ui.Text(c, Caps(word)).Font(Mono).FontSize(9).LineHeight(1.4).LetterSpacing(0.54).TextColor(k.Muted).NoWrap().Height(12.6).Translate(0, -1)
 				})
 			}
@@ -483,8 +483,8 @@ func (s *Store) m17AwayCard(c *ui.Context, k Ink, b *m17BarCard, face rect, w, h
 			steadyGap(c)
 		}
 		// .zv-away-open: the way there, the card's width, 32 high, on its 1.5 ink edge (drawn 1 at ×1).
-		ui.Box(c).FillWidth().Height(32).Margin(10, 0, 0, 0).Border(1, k.Ink).Radius(k.R(8)).Background(k.Paper).
-			AlignItems(ui.Center).Justify(ui.Center).Key("bar-away-open").Label(openWord).OnClick(a.open).Children(func() {
+		tapFeel(ui.Box(c).FillWidth().Height(32).Margin(10, 0, 0, 0).Border(1, k.Ink).Radius(k.R(8)).Background(k.Paper).
+			AlignItems(ui.Center).Justify(ui.Center).Key("bar-away-open").Label(openWord).OnClick(a.open), k.Ink, k.R(8)).Children(func() {
 			ui.Text(c, openWord).Font(Mono).FontSize(12).FontWeight(600).TextColor(openCol).NoWrap().Translate(0, -1)
 		})
 	}), x, y).Key(a.key).Label(a.title + ", " + where)

@@ -237,8 +237,8 @@ func (s *Store) workspaceEditSheet(c *ui.Context, k Ink, w, h float32) {
 						if edit.icon == icon {
 							border = k.Gold
 						}
-						ui.Box(c).Size(32, 32).Radius(k.R(3)).Border(1, border).Background(k.Paper).AlignItems(ui.Center).Justify(ui.Center).
-							Label("Icon " + icon).Disabled(edit.busy).OnClick(func() { edit.icon = icon }).Children(func() { ui.Text(c, icon).FontSize(16) })
+						tapFeel(ui.Box(c).Size(32, 32).Radius(k.R(3)).Border(1, border).Background(k.Paper).AlignItems(ui.Center).Justify(ui.Center).
+							Label("Icon "+icon).Disabled(edit.busy).OnClick(func() { edit.icon = icon }), k.Ink, k.R(3)).Children(func() { ui.Text(c, icon).FontSize(16) })
 					}
 				})
 			}

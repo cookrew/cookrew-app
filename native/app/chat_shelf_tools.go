@@ -57,7 +57,7 @@ func (s *Store) shelfSecret(c *ui.Context, k Ink, w float32) {
 			if name == "" || st.making != "" {
 				mk.Opacity(0.45)
 			} else {
-				mk.OnClick(submit)
+				tapFeel(mk.OnClick(submit), k.Ink, k.R(4))
 			}
 		})
 		ui.Text(c, hint).Font(Mono).FontSize(10.5).LineHeight(1.3).TextColor(k.InkSoft)

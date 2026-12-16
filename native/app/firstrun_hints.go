@@ -241,7 +241,7 @@ func (s *Store) pairSheet(c *ui.Context, k Ink, w, h float32) {
 			Attach(ui.AnchorCenter, ui.AnchorCenter).OnClick(func() {}).Label("Pair a phone").Children(func() {
 			ui.Row(c).Width(sw - 48).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, "PAIR A PHONE").Font(Mono).FontSize(11).LetterSpacing(1).FontWeight(700).TextColor(k.Ink).Grow(1)
-				ui.Text(c, "✕").Font(Sans).FontSize(16).TextColor(k.InkSoft).Padding(4, 8).Label("Close").OnClick(closeIt)
+				tapFeel(ui.Text(c, "✕").Font(Sans).FontSize(16).TextColor(k.InkSoft).Padding(4, 8).Label("Close").OnClick(closeIt), k.Ink, 0)
 			})
 			if !hs.asked {
 				ui.Text(c, "Reading this Mac’s pairing URL…").Font(Sans).FontSize(12).TextColor(k.InkSoft)

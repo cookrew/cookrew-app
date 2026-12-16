@@ -129,22 +129,22 @@ func (s *Store) railDesignHead(c *ui.Context, k Ink, w float32) ui.Element {
 				if s.rail.allPins {
 					word, label = "−", "Only the coboard"
 				}
-				ui.Box(c).Height(18).Padding(0, 6).Radius(k.R(4)).Background(k.Paper2).Focusable().AlignItems(ui.Center).
-					Label(label).Tooltip(label).OnClick(func() { s.rail.allPins = !s.rail.allPins }).Children(func() {
+				tapFeel(ui.Box(c).Height(18).Padding(0, 6).Radius(k.R(4)).Background(k.Paper2).Focusable().AlignItems(ui.Center).
+					Label(label).Tooltip(label).OnClick(func() { s.rail.allPins = !s.rail.allPins }), k.Ink, k.R(4)).Children(func() {
 					ui.Text(c, word).Font(Mono).FontSize(9.5).TextColor(k.InkSoft).PassThrough()
 				})
 			}
 		}
 		if s.rail.sheet != "" && s.rail.sheet == s.railWorkspace() {
 			// A phone's sheet: a finger-sized ×, plainly there.
-			ui.Box(c).Size(28, 28).Radius(k.R(14)).Border(1, k.Hair2).Background(k.Card).Focusable().AlignItems(ui.Center).Justify(ui.Center).
-				Label("Close the pinned artifacts").OnClick(func() { s.rail.sheet = "" }).Children(func() {
+			tapFeel(ui.Box(c).Size(28, 28).Radius(k.R(14)).Border(1, k.Hair2).Background(k.Card).Focusable().AlignItems(ui.Center).Justify(ui.Center).
+				Label("Close the pinned artifacts").OnClick(func() { s.rail.sheet = "" }), k.Ink, k.R(14)).Children(func() {
 				ui.Text(c, "×").Font(Mono).FontSize(15).TextColor(k.Ink).PassThrough()
 			})
 			return
 		}
-		ui.Box(c).Size(18, 18).Radius(k.R(4)).Focusable().AlignItems(ui.Center).Justify(ui.Center).Label("Fold the pinned rail").
-			Tooltip("Fold it away").OnClick(func() { s.foldRail(true) }).Children(func() {
+		tapFeel(ui.Box(c).Size(18, 18).Radius(k.R(4)).Focusable().AlignItems(ui.Center).Justify(ui.Center).Label("Fold the pinned rail").
+			Tooltip("Fold it away").OnClick(func() { s.foldRail(true) }), k.Ink, k.R(4)).Children(func() {
 			ui.Text(c, "»").Font(Mono).FontSize(11).TextColor(k.Dim).PassThrough()
 		})
 	})

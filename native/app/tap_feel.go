@@ -1,10 +1,6 @@
 package app
 
-import (
-	"time"
-
-	"github.com/egoist/mygo/ui"
-)
+import "github.com/egoist/mygo/ui"
 
 // The app's one press language, for everything that takes a click: the
 // pointing hand over it, a veil of its own ink as the pointer comes over it
@@ -15,15 +11,14 @@ import (
 // the last frame again and builds nothing (ui hoverNeeds), so a view of
 // hundreds of buttons pays for one. The give follows the primary button
 // wherever the pointer goes (PressedButton): shrinking the element under a
-// pointer at its very edge must not take the press off it and back.
+// pointer at its very edge must not take the press off it and back. It is a
+// plain transform, set for as long as the press holds: an animated pose
+// (AnimatePose) under a press built the whole view again some 20 times a frame.
 const (
 	tapHoverVeil  = 0.06 // the ink's share over a hovered element
 	tapPressVeil  = 0.14 // and over a pressed one
 	tapPressScale = 0.97 // how far a pressed element gives
 )
-
-// tapGive is the give's motion: quick in, quick back, no overshoot.
-var tapGive = ui.Animation{Duration: 90 * time.Millisecond} // EaseOut
 
 // tapFeel owns b's DrawOver: an element that paints over itself another way (focusMarks)
 // keeps its own look and takes no veil.
@@ -40,10 +35,17 @@ func tapFeel(b ui.Element, veil ui.Color, radius float32) ui.Element {
 	b.Cursor(ui.CursorPointer)
 	scale := float32(1)
 	if btn, ok := b.PressedButton(); ok && btn == 0 {
-		scale = tapPressScale
+		scale = tapGiveFor(b.LayoutBounds()) // as laid out: the give must not read itself
 	}
-	b.AnimatePose(ui.Pose{Scale: scale}, tapGive)
+	if scale != 1 {
+		b.TransformOrigin(0.5, 0.5).Scale(scale, scale)
+	}
 	b.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		if !b.Valid() {
+			// A frame that builds twice can paint the node with the last pass's closure: its
+			// handle has expired, and the next build gives it a fresh one. No veil for that frame.
+			return
+		}
 		if a := tapVeil(b.Pressed(), b.Hovered()); a > 0 {
 			p.Fill(r, veilOf(veil, a), radius)
 		}
@@ -62,6 +64,18 @@ func tapButton(b ui.Element, veil ui.Color, radius float32, disabled bool, do fu
 		return b.Disabled(true).DimDisabled(false).Opacity(tapDisabledOpacity)
 	}
 	return tapFeel(b.OnClick(do), veil, radius)
+}
+
+// tapGiveMost is the most a press takes off an element, side to side: a button gives its 3%,
+// a list row as wide as a column gives these few points, not a jump.
+const tapGiveMost = 4
+
+// tapGiveFor is the scale a press gives an element of bounds r (last frame's).
+func tapGiveFor(r ui.Rect) float32 {
+	if side := max(r.W, r.H); side > 0 {
+		return 1 - min(1-tapPressScale, tapGiveMost/side)
+	}
+	return tapPressScale
 }
 
 // tapVeil is the veil's share of the ink for a press and a hover.

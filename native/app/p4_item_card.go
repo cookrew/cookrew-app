@@ -81,8 +81,8 @@ func p4WordUp(e ui.Element, word string) ui.Element {
 func (s *Store) p4ItemPage(c *ui.Context, k Ink, it itemFace, w float32, open func()) ui.Element {
 	label := "Open " + it.Kind + ": " + it.Title
 	if it.Kind == "note" {
-		return ui.Box(c).Width(w).Height(120).Radius(k.R(8)).Background(k.GlassCard()).InsetShadow(0, 0, 0, 1, k.Hair2).Justify(ui.Center).
-			Label(label).OnClick(open).Children(func() {
+		return tapFeel(ui.Box(c).Width(w).Height(120).Radius(k.R(8)).Background(k.GlassCard()).InsetShadow(0, 0, 0, 1, k.Hair2).Justify(ui.Center).
+			Label(label).OnClick(open), k.Ink, k.R(8)).Children(func() {
 			ui.Column(c).FillWidth().Padding(14, 12, 0, 12).Gap(6).Children(func() {
 				ui.Image(c, p4NoteGlyph(k.InkSoft)).Size(13, 13)
 				ui.Text(c, it.Title).Font(k.face()).FontSize(13).FontWeight(600).LineHeight(1.1).TextColor(k.Ink).SingleLine().Height(14.3).Translate(0, -3)
@@ -99,8 +99,8 @@ func (s *Store) p4ItemPage(c *ui.Context, k Ink, it itemFace, w float32, open fu
 	}
 	tint := k.tintFill(it.ID)
 	// A button centres what it holds: the bar and the blank page stand in the middle of the 168.
-	return ui.Column(c).Width(w).Height(168).Radius(k.R(8)).Background(k.GlassCard()).Shadow(0, 2, 8, 0, k.shadow(k.ShadowSm)).InsetShadow(0, 0, 0, 1, k.Hair2).Justify(ui.Center).
-		Label(label).OnClick(open).Children(func() {
+	return tapFeel(ui.Column(c).Width(w).Height(168).Radius(k.R(8)).Background(k.GlassCard()).Shadow(0, 2, 8, 0, k.shadow(k.ShadowSm)).InsetShadow(0, 0, 0, 1, k.Hair2).Justify(ui.Center).
+		Label(label).OnClick(open), k.Ink, k.R(8)).Children(func() {
 		ui.Row(c).FillWidth().Height(20).Padding(0, 0, 0, 8).Gap(6).AlignItems(ui.Center).Background(k.Paper2).Children(func() {
 			ui.Box(c).Size(12, 12).Radius(k.R(6)).Background(tint).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 				ui.Text(c, it.Initial).Font(Mono).FontSize(7).FontWeight(600).LineHeight(1).TextColor(k.onTint(it.ID))
@@ -181,8 +181,8 @@ func (s *Store) p4ItemCard(c *ui.Context, k Ink, it itemFace, crew map[string]Fl
 		if it.Kind == "browser" {
 			open = "Open the page (or click its face again)"
 		}
-		p4CardButton(c, k, "OPEN", 0).Label("OPEN").Tooltip(open).OnClick(ctl.Open)
-		p4CardButton(c, k, "×", 24).Label("Close").OnClick(ctl.Close)
+		tapFeel(p4CardButton(c, k, "OPEN", 0).Label("OPEN").Tooltip(open).OnClick(ctl.Open), k.Ink, 0)
+		tapFeel(p4CardButton(c, k, "×", 24).Label("Close").OnClick(ctl.Close), k.Ink, 0)
 	})
 	s.p4ItemPage(c, k, it, w, ctl.Open)
 	if it.Kind == "browser" {
@@ -200,8 +200,8 @@ func (s *Store) p4ItemCard(c *ui.Context, k Ink, it itemFace, crew map[string]Fl
 		ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Wrap().Children(func() {
 			ui.Text(c, "USED BY").Font(Mono).FontSize(10.5).LineHeight(1).LetterSpacing(1.26).TextColor(k.Muted).NoWrap()
 			for _, u := range users[:min(4, len(users))] {
-				ui.Row(c).Height(26).Padding(2, 8, 2, 2).Gap(5).Radius(k.R(13)).Background(k.Paper).AlignItems(ui.Center).
-					Label("Open " + u.Name).Tooltip("Open " + u.Name).OnClick(func() { onAgent(u.ID) }).Children(func() {
+				tapFeel(ui.Row(c).Height(26).Padding(2, 8, 2, 2).Gap(5).Radius(k.R(13)).Background(k.Paper).AlignItems(ui.Center).
+					Label("Open "+u.Name).Tooltip("Open "+u.Name).OnClick(func() { onAgent(u.ID) }), k.Ink, k.R(13)).Children(func() {
 					Avatar(c, FaceOf(u.ID, HarnessOf(u.Harness), "idle", u.Orch, "regular"), 22)
 					ui.Text(c, u.Name).Font(k.face()).FontSize(11.5).FontWeight(600).LineHeight(1).TextColor(k.Ink).NoWrap().Translate(0, -1)
 				})
@@ -320,7 +320,7 @@ func p4CardThumbs(c *ui.Context, k Ink, L func(float64) float32, items []p4Thumb
 		if initial == "" {
 			initial = itemInitial(it.Title)
 		}
-		At(p4SmallPage(c, k, L, it, tint).Label("Open "+it.Kind+": "+it.Title).Tooltip(it.Title).OnClick(func() { open(it.ID) }), x, y)
+		At(tapFeel(p4SmallPage(c, k, L, it, tint).Label("Open "+it.Kind+": "+it.Title).Tooltip(it.Title).OnClick(func() { open(it.ID) }), k.Ink, 0), x, y)
 		// The coin: 22 at (−11, −11) of the thumb's centre point, moved (−27, −18) and scaled 0.45.
 		d := L(22 * 0.45)
 		coin := ui.Box(c).Size(d, d).Radius(k.R(d/2)).Shadow(0, 0, 0, L(2*0.45), k.shadow(k.Paper)).AlignItems(ui.Center).Justify(ui.Center)
@@ -510,7 +510,7 @@ func (s *Store) p4CardBody(c *ui.Context, k Ink, L func(float64) float32, id, wo
 			s.unfolded[id] = words
 		}
 	}
-	frame.OnClick(toggle)
+	tapFeel(frame.OnClick(toggle), k.Ink, 0)
 	frame.Children(func() {
 		if !open {
 			ui.Box(c).Absolute().Left(0).Right(0).Bottom(0).Height(L(22)).PassThrough().Gradient(k.Card.Alpha(0), k.Card, 180)

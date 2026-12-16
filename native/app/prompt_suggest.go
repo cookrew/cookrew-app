@@ -148,7 +148,7 @@ func (s *Store) promptSuggestRow(c *ui.Context, k Ink, g promptSuggest, i int, o
 			}
 		}
 	}
-	r := ui.Row(c).Padding(7, 10).Gap(8).Radius(k.R(7)).AlignItems(ui.Center).Children(func() {
+	r := tapFeel(ui.Row(c).Padding(7, 10).Gap(8).Radius(k.R(7)).AlignItems(ui.Center).Children(func() {
 		if who != nil {
 			Avatar(c, FaceOf(who.ID, who.Preset, inkStatusOf(who.Status), who.Orch, "mini"), 18).Shrink(0)
 		} else {
@@ -165,9 +165,9 @@ func (s *Store) promptSuggestRow(c *ui.Context, k Ink, g promptSuggest, i int, o
 			}
 		}
 		ui.Text(c, tag).Font(Mono).FontSize(10).LineHeight(1).LetterSpacing(0.4).TextColor(tagCol).NoWrap().Shrink(0)
-	}).Key("suggest-" + o.kind + ":" + o.name).Label(o.name + ", " + o.kind).OnClick(func() {
+	}).Key("suggest-"+o.kind+":"+o.name).Label(o.name+", "+o.kind).OnClick(func() {
 		p.suggestTake, p.suggestTaking, p.focus = o.name, true, true
-	})
+	}), k.Ink, k.R(7))
 	// .cr-prompt-menu button:hover: the second paper too.
 	if i == g.chosen || r.Hovered() {
 		r.Background(k.Paper2)

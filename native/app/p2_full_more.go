@@ -40,8 +40,8 @@ func (s *Store) fullMoreRows(c *ui.Context, k Ink, w float32) {
 		ui.Text(c, strings.ToUpper(name)).Font(Mono).FontSize(8).LineHeight(1.25).LetterSpacing(0.8).TextColor(k.Muted).
 			Padding(8, 8, 3, 8).SingleLine().FillWidth()
 		kbdRow := func(icon, label, kbd string, press func()) {
-			ui.Row(c).FillWidth().MinHeight(32).Padding(6, 8).Gap(9).AlignItems(ui.Center).Label(label).Key("more-" + label).
-				OnClick(press).Children(func() {
+			tapFeel(ui.Row(c).FillWidth().MinHeight(32).Padding(6, 8).Gap(9).AlignItems(ui.Center).Label(label).Key("more-"+label).
+				OnClick(press), k.Ink, 0).Children(func() {
 				k.CrGlyph(c, icon, k.Ink, 13)
 				s.moreLabel(c, k, label)
 				if kbd != "" {

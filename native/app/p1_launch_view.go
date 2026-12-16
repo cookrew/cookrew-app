@@ -94,7 +94,7 @@ func p1LsSwitchRow(c *ui.Context, k Ink, w float32, key, label string, on, disab
 			}
 		})
 		if !disabled {
-			row.OnClick(func() { toggle(!on) })
+			tapFeel(row.OnClick(func() { toggle(!on) }), k.Ink, 0)
 		}
 		if wide != nil {
 			wide(inner)
@@ -154,7 +154,7 @@ func (l *launchSheet) advancedRow(c *ui.Context, k Ink, w float32) {
 	host := strings.TrimPrefix(strings.TrimPrefix(l.draft.Registry, "https://"), "http://")
 	// .ls-advanced: 8 above; its summary 4/0 in, 600 10px mono at .08em, upper,
 	// the registry's host beside it in 400 11px mono, 8 apart.
-	ui.Row(c).Height(22).Margin(8, 0, 0, 0).Gap(8).AlignItems(ui.Center).Label("Advanced").OnClick(func() { l.advanced = !l.advanced }).Children(func() {
+	tapFeel(ui.Row(c).Height(22).Margin(8, 0, 0, 0).Gap(8).AlignItems(ui.Center).Label("Advanced").OnClick(func() { l.advanced = !l.advanced }), k.Ink, 0).Children(func() {
 		ui.Text(c, arrow+" ADVANCED").Font(Mono).FontSize(10).FontWeight(600).LetterSpacing(.8).TextColor(k.Muted).NoWrap()
 		ui.Text(c, host).Font(Mono).FontSize(11).TextColor(k.Muted).NoWrap()
 	})
@@ -249,7 +249,7 @@ func p1SmallBtn(c *ui.Context, k Ink, label string, disabled bool, do func()) ui
 	if disabled {
 		b.Opacity(.45)
 	} else {
-		b.OnClick(do)
+		tapFeel(b.OnClick(do), k.Ink, 0)
 	}
 	return b
 }
@@ -276,7 +276,7 @@ func p1LsSegLabelled(c *ui.Context, k Ink, options []string, labels map[string]s
 				b.Opacity(.5)
 			} else {
 				o := opt
-				b.OnClick(func() { pick(o) })
+				tapFeel(b.OnClick(func() { pick(o) }), k.Ink, 0)
 			}
 		}
 	})

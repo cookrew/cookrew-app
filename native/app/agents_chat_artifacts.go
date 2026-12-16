@@ -59,9 +59,9 @@ func (s *Store) chatAttachments(c *ui.Context, k Ink, items []FleetAttachment, w
 	}
 	row.Children(func() {
 		for _, t := range items {
-			ui.Row(c.Key("chat-artifact-"+t.ID)).Gap(5).AlignItems(ui.Center).Padding(4, 7).
+			tapFeel(ui.Row(c.Key("chat-artifact-"+t.ID)).Gap(5).AlignItems(ui.Center).Padding(4, 7).
 				Radius(k.R(8)).InsetShadow(0, 0, 0, 1, k.Hair2).Background(k.Card).
-				Label("Open artifact: " + t.Title).OnClick(func() { s.openItem(t.ID) }).Children(func() {
+				Label("Open artifact: "+t.Title).OnClick(func() { s.openItem(t.ID) }), k.Ink, k.R(8)).Children(func() {
 				s.coin(c, k, t, 16)
 				ui.Text(c, t.Title).Font(k.face()).FontSize(12).TextColor(k.Ink).SingleLine().MaxWidth(150)
 			})
@@ -81,7 +81,7 @@ func (s *Store) chatMobileBench(c *ui.Context, k Ink, bench []FleetAgent, arts s
 			ui.Row(c).Gap(6).Children(func() {
 				for _, a := range bench {
 					open := func() { s.chatFull(a) }
-					ui.Column(c.Key(a.ID)).Width(59).AlignItems(ui.Center).Gap(4).Label("Open " + a.Name).OnClick(open).Children(func() {
+					tapFeel(ui.Column(c.Key(a.ID)).Width(59).AlignItems(ui.Center).Gap(4).Label("Open "+a.Name).OnClick(open), k.Ink, 0).Children(func() {
 						s.chatFace(c, k, a, s.benchStatus(a), 29, open)
 						ui.Text(c, a.Name).Font(k.face()).FontSize(11).TextColor(k.InkSoft).SingleLine().MaxWidth(58)
 					})

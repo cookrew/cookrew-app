@@ -380,12 +380,12 @@ func (s *Store) p4ExternalButton(c *ui.Context, k Ink, raw string) ui.Element {
 	if mode == "disabled" {
 		b = b.Opacity(0.45)
 	}
-	return b.OnClick(func() {
+	return tapFeel(b.OnClick(func() {
 		if href == "" {
 			return
 		}
 		go mygo.Shell.OpenExternal(href)
-	}).Children(func() {
+	}), k.Ink, 0).Children(func() {
 		// The mark sits in the button's 4 DIP padding; MyGo's SVG raster
 		// rounds its own inset a pixel in from the renderer's, so it is placed
 		// where the renderer puts it rather than centred.
@@ -397,12 +397,12 @@ func (s *Store) p4ExternalButton(c *ui.Context, k Ink, raw string) ui.Element {
 // button's clothes (card-close: 22×18, muted, the rose on hover).
 func p4CardClose(c *ui.Context, k Ink, id string, close func()) ui.Element {
 	label := "Close this card"
-	return ui.Box(c).Size(22, 18).AlignItems(ui.Center).Justify(ui.Center).Key("card-close-" + id).Label(label).Tooltip(label).
+	return tapFeel(ui.Box(c).Size(22, 18).AlignItems(ui.Center).Justify(ui.Center).Key("card-close-"+id).Label(label).Tooltip(label).
 		OnClick(func() {
 			if close != nil {
 				close()
 			}
-		}).Children(func() {
+		}), k.Ink, 0).Children(func() {
 		k.CrGlyph(c, "close", k.Muted, 14)
 	})
 }

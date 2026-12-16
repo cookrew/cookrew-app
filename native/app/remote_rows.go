@@ -127,7 +127,7 @@ func (s *Store) remoteRowsView(c *ui.Context, k Ink, w float32) {
 				if r.busy {
 					b.Opacity(0.5)
 				} else {
-					b.OnClick(run)
+					tapFeel(b.OnClick(run), k.Ink, k.R(999))
 				}
 			}
 		})

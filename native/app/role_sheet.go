@@ -161,7 +161,7 @@ func roleSheet(c *ui.Context, k Ink, ww, wh float32, key, title, sub string, clo
 						ui.Text(c, sub).Font(Mono).FontSize(9).LetterSpacing(0.5).TextColor(k.InkSoft).SingleLine()
 					}
 				})
-				ui.Box(c).Padding(2).Key(key + "-close").Label("Close").OnClick(close).Children(func() { k.CrGlyph(c, "close", k.InkSoft, 14) })
+				tapFeel(ui.Box(c).Padding(2).Key(key+"-close").Label("Close").OnClick(close), k.Ink, 0).Children(func() { k.CrGlyph(c, "close", k.InkSoft, 14) })
 			})
 			ui.Box(c).FillWidth().Height(1).Background(k.Hair2)
 			ui.Scroll(c).FillWidth().Grow(1).Children(func() {
@@ -198,7 +198,7 @@ func skillRow(c *ui.Context, k Ink, key string, sk source.RoleSkill, open bool, 
 		arrow = "▾"
 	}
 	ui.Column(c.Key(key)).FillWidth().Padding(8, 10).Gap(4).Radius(k.R(6)).Background(k.Paper).Border(1, k.Hair2).Children(func() {
-		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Baseline).Key(key + "-head").Label("Skill " + sk.Name).OnClick(toggle).Children(func() {
+		tapFeel(ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Baseline).Key(key+"-head").Label("Skill "+sk.Name).OnClick(toggle), k.Ink, 0).Children(func() {
 			ui.Text(c, arrow).Font(Mono).FontSize(10).TextColor(k.InkSoft)
 			ui.Text(c, sk.Name).Font(Mono).FontSize(11).FontWeight(700).TextColor(k.Ink).NoWrap()
 			ui.Text(c, sk.Description).Font(Sans).FontSize(11.5).TextColor(k.InkSoft).Wrap().Shrink(1).MinWidth(0)
@@ -377,16 +377,16 @@ func (s *Store) roleDraftForm(c *ui.Context, k Ink, rv *roleReview) {
 				if rv.open[idx] {
 					arrow = "▾"
 				}
-				ui.Box(c).Padding(2, 4).Key("role-skill-open-" + itoa(idx)).Label("Show the body").OnClick(func() { rv.open[idx] = !rv.open[idx] }).Children(func() {
+				tapFeel(ui.Box(c).Padding(2, 4).Key("role-skill-open-"+itoa(idx)).Label("Show the body").OnClick(func() { rv.open[idx] = !rv.open[idx] }), k.Ink, 0).Children(func() {
 					ui.Text(c, arrow).Font(Mono).FontSize(11).TextColor(k.InkSoft)
 				})
 				ui.Box(c).Grow(1).Shrink(1).MinWidth(0).Children(func() {
 					roleField(c, k, "role-skill-name-"+itoa(idx), &sk.Name, "kebab-case-name", "Skill name")
 				})
-				ui.Box(c).Padding(2, 6).Key("role-skill-drop-" + itoa(idx)).Label("Remove skill").OnClick(func() {
+				tapFeel(ui.Box(c).Padding(2, 6).Key("role-skill-drop-"+itoa(idx)).Label("Remove skill").OnClick(func() {
 					d.Skills = append(d.Skills[:idx:idx], d.Skills[idx+1:]...)
 					rv.open = map[int]bool{}
-				}).Children(func() { k.CrGlyph(c, "close", k.InkSoft, 12) })
+				}), k.Ink, 0).Children(func() { k.CrGlyph(c, "close", k.InkSoft, 12) })
 			})
 			roleField(c, k, "role-skill-desc-"+itoa(idx), &sk.Description, "Use when …", "When to use it")
 			if rv.open[idx] {

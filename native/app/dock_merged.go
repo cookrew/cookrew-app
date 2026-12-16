@@ -161,13 +161,13 @@ func (s *Store) dockIcon(c *ui.Context, k Ink, which, glyph string, n int, hot b
 			steadyGap(c)
 		}
 	})
-	return el.Label(label).Tooltip(label).OnClick(func() {
+	return tapFeel(el.Label(label).Tooltip(label).OnClick(func() {
 		if s.p6.pending == which {
 			s.p6.pending = ""
 			return
 		}
 		s.p6.pending = which
-	})
+	}), k.Ink, k.R(dockIconD/2))
 }
 
 // dockPendingList is the open icon's list, over the capsule: its head (what it is, how many,
@@ -221,12 +221,12 @@ func (s *Store) dockPendingList(c *ui.Context, k Ink, d dockPendingData, stageH 
 func (s *Store) dockPendingHead(c *ui.Context, k Ink, which string, stop Stop, words string) {
 	ui.Row(c).Height(40).Padding(0, 8, 0, 14).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, Caps(which)+" · "+Caps(words)).Font(Mono).FontSize(10).LetterSpacing(0.8).TextColor(k.Muted).NoWrap().Grow(1).Shrink(1).SingleLine()
-		ui.Row(c.Key("dock-all-"+which)).Height(26).Padding(0, 10).Radius(k.R(13)).AlignItems(ui.Center).Background(k.Paper2).Children(func() {
+		tapFeel(ui.Row(c.Key("dock-all-"+which)).Height(26).Padding(0, 10).Radius(k.R(13)).AlignItems(ui.Center).Background(k.Paper2).Children(func() {
 			ui.Text(c, "ALL ›").Font(Mono).FontSize(10).FontWeight(600).LetterSpacing(0.8).TextColor(k.Ink).NoWrap()
-		}).Label("All " + which).Tooltip("Go to " + which).OnClick(func() {
+		}).Label("All "+which).Tooltip("Go to "+which).OnClick(func() {
 			s.p6.pending = ""
 			s.goStop(stop)
-		})
+		}), k.Ink, k.R(13))
 	})
 	ui.Box(c).Height(1).Background(k.Hair2)
 }
@@ -245,7 +245,7 @@ func (s *Store) dockRow(c *ui.Context, k Ink, key, label, name, sub string, hot 
 	if row.Hovered() {
 		row.Background(k.Paper2)
 	}
-	row.Children(func() {
+	tapFeel(row.Children(func() {
 		ui.Box(c).Size(36, 30).AlignItems(ui.Center).Justify(ui.Center).IgnoreInput(true).Children(pic)
 		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(2).IgnoreInput(true).Children(func() {
 			ui.Text(c, name).Font(k.face()).FontSize(13).FontWeight(700).TextColor(k.Ink).SingleLine()
@@ -259,7 +259,7 @@ func (s *Store) dockRow(c *ui.Context, k Ink, key, label, name, sub string, hot 
 	}).Label(label).Tooltip(strings.ReplaceAll(label, ", ", " · ")).OnClick(func() {
 		s.p6.pending = ""
 		open()
-	})
+	}), k.Ink, 0)
 }
 
 func (s *Store) dockAgentRow(c *ui.Context, k Ink, f p6Face) {

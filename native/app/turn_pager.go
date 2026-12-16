@@ -217,7 +217,7 @@ func (s *Store) turnPagerBar(c *ui.Context, k Ink, id string, p *turnPaging, for
 		if disabled {
 			b.Opacity(0.4)
 		} else {
-			b.OnClick(do)
+			tapFeel(b.OnClick(do), k.Ink, k.R(3))
 		}
 	}
 	ui.Row(c).Height(26).Gap(6).AlignItems(ui.Center).Padding(0, 6).Children(func() {

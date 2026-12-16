@@ -247,8 +247,8 @@ func (s *Store) chatSideAgent(c *ui.Context, k Ink, a FleetAgent) {
 	col, _ := stateColor(k, status)
 	col = toneColor(k, tone, col)
 	open := func() { s.chatFull(a) }
-	ui.Row(c.Key("chat-side-" + a.ID)).FillWidth().MinHeight(40).AlignItems(ui.Center).Gap(7).
-		Label("Open " + a.Name + ", " + word).OnClick(open).Children(func() {
+	tapFeel(ui.Row(c.Key("chat-side-"+a.ID)).FillWidth().MinHeight(40).AlignItems(ui.Center).Gap(7).
+		Label("Open "+a.Name+", "+word).OnClick(open), k.Ink, 0).Children(func() {
 		s.chatFace(c, k, a, status, 26, open)
 		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Children(func() {
 			ui.Text(c, a.Name).Font(k.face()).FontSize(13).TextColor(k.Ink).SingleLine()
@@ -275,7 +275,7 @@ func (s *Store) chatSideArtifact(c *ui.Context, k Ink, ws *FleetWorkspace, it ch
 	if s.shelfShown(it) {
 		row.Radius(k.R(8)).InsetShadow(0, 0, 0, 1.5, k.Seal) // open under the transcript beside it
 	}
-	row.OnClick(func() { s.shelfPress(it) }).Children(func() {
+	tapFeel(row.OnClick(func() { s.shelfPress(it) }), k.Ink, 0).Children(func() {
 		s.shelfRowFace(c, k, ws, it, w)
 		pin := s.pinButton(c, k, "shelf-pin-"+id, id, it.t.Title).Shrink(0)
 		if touch {

@@ -103,8 +103,8 @@ func (s *Store) fileView(c *ui.Context, k Ink, card *Card, w, h float32) {
 // filePill is the corner press over a shown file that turns its card to its face (Save, Send…, Share).
 func (s *Store) filePill(c *ui.Context, k Ink, id string, w float32) {
 	_ = w
-	ui.Box(c.Key("file-pill-"+id)).Absolute().Top(8).Right(8).Size(28, 28).Radius(k.R(14)).Background(k.Paper2).Border(1, k.Rule).
-		AlignItems(ui.Center).Justify(ui.Center).ZIndex(3).Focusable().Label("File actions").OnClick(func() { s.setFileFace(id, true) }).Children(func() {
+	tapFeel(ui.Box(c.Key("file-pill-"+id)).Absolute().Top(8).Right(8).Size(28, 28).Radius(k.R(14)).Background(k.Paper2).Border(1, k.Rule).
+		AlignItems(ui.Center).Justify(ui.Center).ZIndex(3).Focusable().Label("File actions").OnClick(func() { s.setFileFace(id, true) }), k.Ink, k.R(14)).Children(func() {
 		At(k.CrGlyph(c, "attach", k.Ink, 14), 7, 7)
 	})
 }

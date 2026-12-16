@@ -200,7 +200,7 @@ func (a *ConsoleApp) devicesBar(c *ui.Context, k Ink, front *Machine, busy bool,
 		if !enabled {
 			b.Opacity(0.45).Disabled(true)
 		} else if click != nil {
-			b.OnClick(click)
+			tapFeel(b.OnClick(click), k.Ink, k.R(999))
 		}
 	}
 	ui.Row(c).Absolute().Bottom(dockBottom).Left(0).Right(0).Justify(ui.Center).ZIndex(44).PassThrough().Children(func() {
@@ -248,7 +248,7 @@ func (s *Store) pendingTile(c *ui.Context, k Ink, p *sandboxPanel, o sandboxOrde
 			if disabled {
 				b.Opacity(0.55).Disabled(true)
 			} else {
-				b.OnClick(click)
+				tapFeel(b.OnClick(click), k.Ink, k.R(K.L(5)))
 			}
 		}
 		if o.State == "failed" {
@@ -288,7 +288,7 @@ func (s *Store) sandboxRemove(c *ui.Context, k Ink, p *sandboxPanel, o sandboxOr
 	if p.busy != "" || removing || o.State == "ending" {
 		b.Opacity(0.55).Disabled(true)
 	} else {
-		b.OnClick(func() { s.endSandbox(p, id) })
+		tapFeel(b.OnClick(func() { s.endSandbox(p, id) }), k.Ink, k.R(L(5)))
 	}
 	return b
 }
@@ -323,7 +323,7 @@ func (s *Store) newDeviceTile(c *ui.Context, k Ink, K cam, fw, fh float64, enabl
 		ui.Text(c, "New device").Font(Mono).FontSize(K.L(22)).TextColor(k.Ink).NoWrap()
 	})
 	if enabled {
-		tile.OnClick(s.openNewDevice)
+		tapFeel(tile.OnClick(s.openNewDevice), k.Ink, k.R(K.L(12)))
 	}
 	return tile
 }
@@ -338,7 +338,7 @@ func (s *Store) deviceDoor(c *ui.Context, k Ink, enabled bool) {
 		ui.Text(c, "New device").Font(Mono).FontSize(12).TextColor(k.Ink).NoWrap().Margin(-1, 0, 1, 0)
 	})
 	if enabled {
-		door.OnClick(s.openNewDevice)
+		tapFeel(door.OnClick(s.openNewDevice), k.Ink, k.R(999))
 	} else {
 		door.Opacity(0.55)
 	}

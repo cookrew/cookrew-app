@@ -227,7 +227,7 @@ func (s *Store) accountWorkspacesView(c *ui.Context, k Ink, w float32) {
 	}
 	// .cr-acct-toggle: the box and its sentence, 12 under the list.
 	label := lit("ProfileSheet.tsx", "Reachable from my other devices")
-	ui.Row(c).Width(w).Height(19).Margin(12, 0, 0, 0).Gap(8).AlignItems(ui.Center).Label(label).OnClick(func() {
+	tapFeel(ui.Row(c).Width(w).Height(19).Margin(12, 0, 0, 0).Gap(8).AlignItems(ui.Center).Label(label).OnClick(func() {
 		if p.busy {
 			return
 		}
@@ -240,7 +240,7 @@ func (s *Store) accountWorkspacesView(c *ui.Context, k Ink, w float32) {
 			}
 			s.refreshAccount()
 		})
-	}).Children(func() {
+	}), k.Ink, 0).Children(func() {
 		ui.Box(c).Size(13, 13).Border(1, k.Rule).Radius(k.R(2)).Background(k.Paper).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			if status.WorkspacesReachable {
 				ui.Text(c, "✓").Font(Sans).FontSize(10).TextColor(k.Ink)

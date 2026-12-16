@@ -75,9 +75,9 @@ func (s *Store) promptPicture(c *ui.Context, k Ink, d *string, p string) {
 		} else {
 			steadyGap(c)
 		}
-		ui.Box(c).Absolute().Top(2).Right(2).Size(18, 18).Radius(k.R(9)).Background(ui.RGBA(0, 0, 0, 0.6)).
-			AlignItems(ui.Center).Justify(ui.Center).Key("pic-off-" + p).Label("Remove " + name).
-			Tooltip("Take it out of the prompt").OnClick(func() { *d = withoutPicture(*d, p) }).Children(func() {
+		tapFeel(ui.Box(c).Absolute().Top(2).Right(2).Size(18, 18).Radius(k.R(9)).Background(ui.RGBA(0, 0, 0, 0.6)).
+			AlignItems(ui.Center).Justify(ui.Center).Key("pic-off-"+p).Label("Remove "+name).
+			Tooltip("Take it out of the prompt").OnClick(func() { *d = withoutPicture(*d, p) }), k.Ink, k.R(9)).Children(func() {
 			ui.Text(c, "×").Font(Mono).FontSize(12).FontWeight(600).LineHeight(1).TextColor(ui.Hex("#fff")).PassThrough()
 		})
 	})

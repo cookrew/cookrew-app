@@ -63,20 +63,20 @@ func (s *Store) p2TuneMenu(c *ui.Context, k Ink, harness string, x, bottom, maxH
 	item := func(knob, label string, on bool, do func()) {
 		// Chrome sets JetBrains Mono's glyphs a pixel higher in the line box than MyGo's centring
 		// does: centred 1 short of the foot, they land where the renderer's do.
-		r := ui.Row(c).Height(28.4).Padding(0, 10, 2, 10).Radius(k.R(7)).AlignItems(ui.Center).Children(func() {
+		r := tapFeel(ui.Row(c).Height(28.4).Padding(0, 10, 2, 10).Radius(k.R(7)).AlignItems(ui.Center).Children(func() {
 			col := k.Ink
 			if on {
 				col = k.Seal
 			}
 			ui.Text(c, label).Font(Mono).FontSize(12).LineHeight(1).TextColor(col).NoWrap()
-		}).Key("tune-" + knob + "-" + label).Label(label).OnClick(do)
+		}).Key("tune-"+knob+"-"+label).Label(label).OnClick(do), k.Ink, k.R(7))
 		if on {
 			r.Background(k.Paper2)
 		}
 	}
 	// .cr-model-more: the quiet row that unfolds the list, and the one that folds it back.
 	quiet := func(label, key string, do func()) {
-		ui.Row(c).Height(26).Padding(0, 10, 2, 10).AlignItems(ui.Center).Key(key).Label(label).OnClick(do).Children(func() {
+		tapFeel(ui.Row(c).Height(26).Padding(0, 10, 2, 10).AlignItems(ui.Center).Key(key).Label(label).OnClick(do), k.Ink, 0).Children(func() {
 			ui.Text(c, label).Font(Mono).FontSize(11).Italic().TextColor(k.Ink).Opacity(0.7).NoWrap()
 		})
 	}

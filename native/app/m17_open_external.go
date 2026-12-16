@@ -100,14 +100,14 @@ func (s *Store) m17ExternalButton(c *ui.Context, k Ink, raw string) ui.Element {
 		edge, ink = ui.RGBA(255, 255, 255, 0.24), ui.RGBA(255, 255, 255, 0.5)
 	}
 	b := ui.Box(c).Size(30, 30).Radius(k.R(6)).Border(1, edge).Background(ui.RGBA(0, 0, 0, 0.55)).AlignItems(ui.Center).Justify(ui.Center)
-	return b.Key("browser-external").Label(label).Tooltip(label).Children(func() {
+	return tapFeel(b.Key("browser-external").Label(label).Tooltip(label).Children(func() {
 		k.CrGlyph(c, "external", ink, 14)
 	}).OnClick(func() {
 		if href == "" {
 			return
 		}
 		go mygo.Shell.OpenExternal(href)
-	})
+	}), k.Ink, k.R(6))
 }
 
 // m17URLEncoded is what `new URL` does to the characters a URL may not carry

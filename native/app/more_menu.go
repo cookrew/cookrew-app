@@ -85,7 +85,7 @@ func (s *Store) workspaceMoreMenu(c *ui.Context, k Ink, w, h float32) {
 			s.fullMoreRows(c, k, w)
 			s.itemMoreRows(c, k) // an artifact in full: Back and Remove, as an agent's (full_card.go)
 			if s.isRemote() {
-				ui.Row(c).FillWidth().Height(32).Padding(0, 8).Gap(8).AlignItems(ui.Center).Label("Connection").OnClick(s.openConnection).Children(func() {
+				tapFeel(ui.Row(c).FillWidth().Height(32).Padding(0, 8).Gap(8).AlignItems(ui.Center).Label("Connection").OnClick(s.openConnection), k.Ink, 0).Children(func() {
 					s.pathBadge(c, k)
 					s.moreLabel(c, k, "Connection")
 				})
@@ -220,7 +220,7 @@ func (s *Store) moreItem(c *ui.Context, k Ink, icon, label string, on, enabled b
 	}
 	row := ui.Row(c).FillWidth().MinHeight(32).Padding(6, 8).Gap(9).AlignItems(ui.Center).Background(bg).Label(label).Key("more-" + label)
 	if enabled {
-		row.OnClick(press)
+		tapFeel(row.OnClick(press), k.Ink, 0)
 	} else {
 		row.Disabled(true)
 	}
@@ -242,7 +242,7 @@ func (s *Store) moreTall(c *ui.Context, k Ink, icon string, r moreRow, press fun
 	}
 	row := ui.Row(c).FillWidth().MinHeight(32).Padding(6, 8).Gap(9).AlignItems(ui.Start).Background(bg).Label(r.label).Key("more-" + r.label)
 	if r.enabled {
-		row.OnClick(press)
+		tapFeel(row.OnClick(press), k.Ink, 0)
 	} else {
 		row.Disabled(true)
 	}

@@ -35,19 +35,19 @@ func (s *Store) p6PhoneHeader(c *ui.Context, k Ink, w float32) {
 		}
 		if !s.p6PhoneFullRoute(c, k) {
 			At(ui.Row(c).Height(25).AlignItems(ui.Center).Children(func() {
-				ui.Row(c).Size(23, 21).Justify(ui.Center).AlignItems(ui.Center).Background(k.Card).Radius(k.R(6)).Border(1, k.Hair2).Children(func() {
+				tapFeel(ui.Row(c).Size(23, 21).Justify(ui.Center).AlignItems(ui.Center).Background(k.Card).Radius(k.R(6)).Border(1, k.Hair2).Children(func() {
 					k.Glyph(c, "device", btn, 13)
-				}).Key("route-device").Label(s.machineName()).OnClick(func() { s.goStop(StopDevices) })
+				}).Key("route-device").Label(s.machineName()).OnClick(func() { s.goStop(StopDevices) }), k.Ink, k.R(6))
 				ws := s.routeWorkspace()
 				if ws == nil {
 					return
 				}
 				sep()
 				agent, _ := s.fullAgent()
-				step := ui.Row(c).Height(25).Padding(0, 4).Gap(4).AlignItems(ui.Center).Radius(k.R(6)).Children(func() {
+				step := tapFeel(ui.Row(c).Height(25).Padding(0, 4).Gap(4).AlignItems(ui.Center).Radius(k.R(6)).Children(func() {
 					ui.Text(c, iconOf(ws)).FontSize(11).Width(14.1).NoWrap()
 					ui.Text(c, ws.Name).Font(k.face()).FontSize(13).FontWeight(600).LetterSpacing(0.065).TextColor(k.Ink).NoWrap()
-				}).Key("route-workspace").OnClick(func() { s.goStop(StopWorkspaces) })
+				}).Key("route-workspace").OnClick(func() { s.goStop(StopWorkspaces) }), k.Ink, k.R(6))
 				if agent == nil {
 					step.Background(k.Paper2).Border(1, k.Hair2)
 					return
@@ -71,8 +71,8 @@ func (s *Store) p6PhoneHeader(c *ui.Context, k Ink, w float32) {
 			}
 			searchRight = 76
 		}
-		ui.Box(c).Absolute().Right(searchRight).Top(10+dy).Size(30, 28).Background(k.Card).Radius(k.R(6)).Border(1, k.Rule).
-			Label("Search the board").OnClick(s.openBoard).Children(func() {
+		tapFeel(ui.Box(c).Absolute().Right(searchRight).Top(10+dy).Size(30, 28).Background(k.Card).Radius(k.R(6)).Border(1, k.Rule).
+			Label("Search the board").OnClick(s.openBoard), k.Ink, k.R(6)).Children(func() {
 			At(k.Glyph(c, "search", k.Muted, 14), 7, 6)
 			if n := s.needsYouHere(); n > 0 {
 				ui.Text(c, fmt.Sprint(n)).Font(Mono).FontSize(10).FontWeight(700).LineHeight(1.4).TextColor(k.OnWait).TextAlign(ui.Center).
@@ -83,7 +83,7 @@ func (s *Store) p6PhoneHeader(c *ui.Context, k Ink, w float32) {
 		if s.moreOpen {
 			moreBg = k.GoldSoft
 		}
-		ui.Box(c).Absolute().Right(10).Top(10+dy).Size(30, 28).Background(moreBg).Radius(k.R(6)).Border(1, k.Rule).Children(func() {
+		tapFeel(ui.Box(c).Absolute().Right(10).Top(10+dy).Size(30, 28).Background(moreBg).Radius(k.R(6)).Border(1, k.Rule).Children(func() {
 			At(k.Glyph(c, "more", k.Ink, 14), 7, 6)
 			s.moreUpdateDot(c, k)
 		}).Label(s.moreButtonLabel()).OnClick(func() {
@@ -94,7 +94,7 @@ func (s *Store) p6PhoneHeader(c *ui.Context, k Ink, w float32) {
 			} else {
 				s.openMore()
 			}
-		})
+		}), k.Ink, k.R(6))
 	})
 }
 
@@ -118,8 +118,8 @@ func (s *Store) p6PhoneFullRoute(c *ui.Context, k Ink) bool {
 		what += "s"
 	}
 	At(ui.Row(c).Height(30).Gap(4).AlignItems(ui.Center).Children(func() {
-		ui.Box(c).Size(30, 30).Radius(k.R(15)).Border(p6CSSBorder(c, 1.5), k.Hair2).Background(k.Card).AlignItems(ui.Center).Justify(ui.Center).
-			Key("route-back").Label(label).OnClick(back).Children(func() {
+		tapFeel(ui.Box(c).Size(30, 30).Radius(k.R(15)).Border(p6CSSBorder(c, 1.5), k.Hair2).Background(k.Card).AlignItems(ui.Center).Justify(ui.Center).
+			Key("route-back").Label(label).OnClick(back), k.Ink, k.R(15)).Children(func() {
 			// The ‹ is set in p6BackFace, 1 lower than its 3 padding puts it in MyGo.
 			ui.Text(c, "‹").Font(p6BackFace(k)).FontSize(20).FontWeight(600).LineHeight(1).TextColor(k.Ink).Padding(0, 0, 1, 0)
 		})

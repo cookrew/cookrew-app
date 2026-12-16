@@ -66,11 +66,11 @@ func (s *Store) itemBrowserWho(c *ui.Context, k Ink, t thing, card Card, g p6Ite
 	wordsW := f(max(0, nameW-extra))
 	address := itemAddress(t, card)
 	At(ui.Row(c).Gap(f(itemAddrGap)).AlignItems(ui.Center).Children(func() {
-		ui.Column(c).MinWidth(0).Children(func() {
+		tapFeel(ui.Column(c).MinWidth(0).Children(func() {
 			ui.Text(c, t.Title).Font(faceFont).FontSize(f(g.title)).FontWeight(600).LetterSpacing(f(g.title * 0.01)).LineHeight(1.15).TextColor(titleInk).SingleLine().MaxWidth(wordsW)
 			ui.Text(c, address).Font(Mono).FontSize(f(g.line)).LetterSpacing(f(g.line * 0.06)).LineHeight(1.2).TextColor(k.Muted).SingleLine().MaxWidth(wordsW)
-		}).Key("browser-idplate").Label("Address: " + activeBrowserTab(card).URL).Tooltip("Edit the address").
-			OnClick(func() { s.browserEditAddress(card) })
+		}).Key("browser-idplate").Label("Address: "+activeBrowserTab(card).URL).Tooltip("Edit the address").
+			OnClick(func() { s.browserEditAddress(card) }), k.Ink, 0)
 		itemRound(c, k, "plus", "browser-New tab", "New tab", func() { s.patchBrowser(card.ID, addTabPatch(card, newTabID())) })
 		if len(browserTabs(card)) > 1 {
 			s.browserTabsPill(c, k, card).Height(f(itemRoundBtn)).Radius(k.R(itemRoundBtn / 2))

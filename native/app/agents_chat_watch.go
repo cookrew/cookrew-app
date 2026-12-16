@@ -31,9 +31,9 @@ func (s *Store) chatWatchPanel(c *ui.Context, k Ink, a FleetAgent, iw float32, h
 		label = watchLabel(mons)
 	}
 	toggle := func() { s.chatWatchToggle(a.ID) }
-	head.Key("chat-watch-word").Label(label).OnClick(toggle)
+	tapFeel(head.Key("chat-watch-word").Label(label).OnClick(toggle), k.Ink, k.R(4))
 	if captionOK {
-		caption.Key("chat-watch-line").Label(label + " (line)").OnClick(toggle)
+		tapFeel(caption.Key("chat-watch-line").Label(label+" (line)").OnClick(toggle), k.Ink, k.R(4))
 	}
 	if s.chatWatchOpen != a.ID {
 		return

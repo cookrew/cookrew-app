@@ -61,8 +61,8 @@ func (s *Store) reauthOverlay(c *ui.Context, k Ink, w, h float32) {
 			// .cr-reauth-fold: the token, folded under the account's way in — 16
 			// above, a line, 12 in; its summary 11 in the dim, 10 under.
 			ui.Column(c).Width(inner).Margin(16, 0, 0, 0).Padding(12, 0, 0, 0).BorderWidth(1, 0, 0, 0).BorderColor(p1GateLine).Children(func() {
-				ui.Text(c, map[bool]string{false: "▸ ", true: "▾ "}[g.tokenOpen]+sc("REAUTH_COPY.enterToken")).Font(Sans).FontSize(11).TextColor(p1GateDim).
-					Label(sc("REAUTH_COPY.enterToken")).OnClick(func() { g.tokenOpen = !g.tokenOpen }).Margin(0, 0, 10, 0)
+				tapFeel(ui.Text(c, map[bool]string{false: "▸ ", true: "▾ "}[g.tokenOpen]+sc("REAUTH_COPY.enterToken")).Font(Sans).FontSize(11).TextColor(p1GateDim).
+					Label(sc("REAUTH_COPY.enterToken")).OnClick(func() { g.tokenOpen = !g.tokenOpen }), k.Ink, 0).Margin(0, 0, 10, 0)
 				if !g.tokenOpen {
 					return
 				}
@@ -142,7 +142,7 @@ func p1SmBtn(c *ui.Context, k Ink, label string, primary, disabled bool, do func
 	if disabled {
 		b.Opacity(.35) // .cr-btn:disabled
 	} else {
-		b.OnClick(do)
+		tapFeel(b.OnClick(do), k.Ink, k.R(5))
 	}
 	return b
 }

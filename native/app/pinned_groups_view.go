@@ -189,8 +189,8 @@ func (s *Store) pdGroup(c *ui.Context, k Ink, l pdLayout, float int, g pdBox, ox
 			t = thing{FleetAttachment: FleetAttachment{ID: active.ID, Kind: active.Kind, Title: active.Name}}
 		}
 		bodyH := H - pdTabH
-		body := ui.Box(c.Key("pinned-cell-"+active.ID)).Absolute().Left(0).Top(pdTabH).Size(W, bodyH).Background(k.Paper).Clip().
-			Focusable().Label("Open " + t.Title).OnClick(func() { s.openItem(active.ID) })
+		body := tapFeel(ui.Box(c.Key("pinned-cell-"+active.ID)).Absolute().Left(0).Top(pdTabH).Size(W, bodyH).Background(k.Paper).Clip().
+			Focusable().Label("Open "+t.Title).OnClick(func() { s.openItem(active.ID) }), k.Ink, 0)
 		body.Children(func() {
 			s.railDesignFill(c, k, active, t, active.ID == s.pdFront(l), W, bodyH)
 		})
@@ -302,8 +302,8 @@ func (s *Store) pdTab(c *ui.Context, k Ink, l pdLayout, card *Card, t thing, on 
 	})
 	// Its × beside it, not in it: a press on it is the ×'s, never the tab's drag.
 	if card != nil && card.Pinned && (on || tab.Hovered()) {
-		ui.Box(c.Key("pd-tab-x-"+id)).Absolute().Left(x+tw-19).Top(5).Size(16, 16).Radius(k.R(4)).AlignItems(ui.Center).Justify(ui.Center).
-			Focusable().Label("Unpin " + t.Title).Tooltip("Unpin it").OnClick(func() { s.setPinned(id, false) }).Children(func() {
+		tapFeel(ui.Box(c.Key("pd-tab-x-"+id)).Absolute().Left(x+tw-19).Top(5).Size(16, 16).Radius(k.R(4)).AlignItems(ui.Center).Justify(ui.Center).
+			Focusable().Label("Unpin "+t.Title).Tooltip("Unpin it").OnClick(func() { s.setPinned(id, false) }), k.Ink, k.R(4)).Children(func() {
 			ui.Text(c, "×").Font(Mono).FontSize(12).LineHeight(1).TextColor(k.Muted).PassThrough()
 		})
 	}
@@ -314,8 +314,8 @@ func (s *Store) pdTab(c *ui.Context, k Ink, l pdLayout, card *Card, t thing, on 
 func (s *Store) pdActions(c *ui.Context, k Ink, l pdLayout, float int, g pdBox, w float32) {
 	active := g.Node.Active
 	act := func(key, glyph, label string, i int, fn func()) {
-		ui.Box(c.Key(key)).Absolute().Left(w-float32(i+1)*pdActW-3).Top(2).Size(pdActW, pdTabH-4).Radius(k.R(4)).
-			AlignItems(ui.Center).Justify(ui.Center).Focusable().Label(label).Tooltip(label).OnClick(fn).Children(func() {
+		tapFeel(ui.Box(c.Key(key)).Absolute().Left(w-float32(i+1)*pdActW-3).Top(2).Size(pdActW, pdTabH-4).Radius(k.R(4)).
+			AlignItems(ui.Center).Justify(ui.Center).Focusable().Label(label).Tooltip(label).OnClick(fn), k.Ink, k.R(4)).Children(func() {
 			ui.Text(c, glyph).Font(Mono).FontSize(12).LineHeight(1).TextColor(k.InkSoft).PassThrough()
 		})
 	}

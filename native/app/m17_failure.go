@@ -341,7 +341,7 @@ func (s *Store) m17FailureView(c *ui.Context, k Ink, L func(float64) float32, w 
 			if state == "working" || state == "done" {
 				b.Opacity(0.6)
 			} else {
-				b.OnClick(func() { s.m17PressTrust(agentID, trust) })
+				tapFeel(b.OnClick(func() { s.m17PressTrust(agentID, trust) }), k.Ink, k.R(L(6)))
 			}
 		}
 		p4Lines(c, f.Fix, ui.Span{Font: Mono, Size: L(11.5), Color: k.InkSoft}, w, L(16), 0)
@@ -373,7 +373,7 @@ func (s *Store) m17RefusedView(c *ui.Context, k Ink, L func(float64) float32, w 
 			if state == "working" {
 				b.Opacity(0.6)
 			} else {
-				b.OnClick(func() { s.m17PressSimple(id, raw) })
+				tapFeel(b.OnClick(func() { s.m17PressSimple(id, raw) }), k.Ink, k.R(L(6)))
 			}
 			ui.Text(c, m17RefusedCopy["SIMPLE_WHY"]).Font(Mono).FontSize(L(10.5)).LineHeight(1.39).TextColor(k.InkSoft).Wrap().MaxLines(3)
 		}
@@ -390,8 +390,8 @@ func (s *Store) m17RefusedView(c *ui.Context, k Ink, L func(float64) float32, w 
 		if open {
 			mark = "▾ "
 		}
-		ui.Text(c, mark+m17RefusedCopy["DETAILS"]).Font(Mono).FontSize(L(10.5)).TextColor(k.Ink).Opacity(0.8).Margin(L(4), 0, 0, 0).
-			Key("ag-failure-raw").Label(m17RefusedCopy["DETAILS"]).OnClick(func() { s.m17.raw[id] = !open })
+		tapFeel(ui.Text(c, mark+m17RefusedCopy["DETAILS"]).Font(Mono).FontSize(L(10.5)).TextColor(k.Ink).Opacity(0.8).Margin(L(4), 0, 0, 0).
+			Key("ag-failure-raw").Label(m17RefusedCopy["DETAILS"]).OnClick(func() { s.m17.raw[id] = !open }), k.Ink, 0)
 		if open {
 			ui.Text(c, raw).Font(Mono).FontSize(L(11)).TextColor(k.Ink).Opacity(0.8).Wrap().MaxLines(4)
 		}

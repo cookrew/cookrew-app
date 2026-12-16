@@ -346,7 +346,7 @@ func frFix(c *ui.Context, k Ink, label, name string, disabled bool, do func()) u
 	if disabled {
 		b.Opacity(0.55)
 	} else {
-		b.OnClick(do)
+		tapFeel(b.OnClick(do), k.Ink, k.R(999))
 	}
 	return b
 }
@@ -356,8 +356,8 @@ func (s *Store) firstScreen(c *ui.Context, k Ink, w float32) {
 	ui.Text(c, "What should your agent do?").Font(k.face()).FontSize(30).FontWeight(500).LineHeight(1.2).TextColor(k.Ink).Wrap().Width(w)
 	ui.Text(c, "It can read, change and run files in the folder you choose, without stopping to ask. You can watch every step.").
 		Font(Sans).FontSize(14).LineHeight(1.5).TextColor(k.Muted).Wrap().Width(w).Margin(8, 0, 22, 0)
-	ui.Row(c).Width(w).Height(52).Padding(8, 16).Gap(12).Radius(k.R(12)).Background(k.Card).AlignItems(ui.Center).Label("Choose a folder").
-		OnClick(s.chooseFolder).Children(func() {
+	tapFeel(ui.Row(c).Width(w).Height(52).Padding(8, 16).Gap(12).Radius(k.R(12)).Background(k.Card).AlignItems(ui.Center).Label("Choose a folder").
+		OnClick(s.chooseFolder), k.Ink, k.R(12)).Children(func() {
 		if f.folder == "" {
 			ui.Text(c, "Choose a folder").Font(Sans).FontSize(14).FontWeight(600).TextColor(k.Ink)
 			return
@@ -407,8 +407,8 @@ func (s *Store) firstScreen(c *ui.Context, k Ink, w float32) {
 	})
 	ui.Text(c, "Try one of these, or type your own").Font(Sans).FontSize(11.5).TextColor(k.Muted).Margin(22, 0, 8, 0)
 	for _, t := range exampleTasks {
-		ui.Box(c).Width(w).Height(40).Padding(0, 14).Radius(k.R(10)).Background(k.Card).AlignItems(ui.Start).Justify(ui.Center).Margin(0, 0, 8, 0).
-			Label(t).OnClick(func() { *draft = t }).Children(func() {
+		tapFeel(ui.Box(c).Width(w).Height(40).Padding(0, 14).Radius(k.R(10)).Background(k.Card).AlignItems(ui.Start).Justify(ui.Center).Margin(0, 0, 8, 0).
+			Label(t).OnClick(func() { *draft = t }), k.Ink, k.R(10)).Children(func() {
 			ui.Text(c, t).Font(Sans).FontSize(13).TextColor(k.Ink)
 		})
 	}

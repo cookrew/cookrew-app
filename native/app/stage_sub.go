@@ -175,9 +175,9 @@ func (s *Store) subagentSheet(c *ui.Context, k Ink, parent *FleetAgent, card dec
 			if info.Workflow != nil {
 				what = "workflow"
 			}
-			ui.Text(c, parent.Name+" › "+what+" "+itoa(card.nth)+"/"+itoa(card.of)).Font(Mono).FontSize(10).LetterSpacing(0.4).LineHeight(1.3).
+			tapFeel(ui.Text(c, parent.Name+" › "+what+" "+itoa(card.nth)+"/"+itoa(card.of)).Font(Mono).FontSize(10).LetterSpacing(0.4).LineHeight(1.3).
 				TextColor(k.Seal).Padding(2, 8).Radius(k.R(9)).Background(k.Wash).NoWrap().
-				Key("sub-crumb").Label("Back to " + parent.Name).OnClick(func() { s.pickSub(nil) })
+				Key("sub-crumb").Label("Back to "+parent.Name).OnClick(func() { s.pickSub(nil) }), k.Ink, k.R(9))
 			ui.Text(c, info.Type).Font(k.face()).FontSize(21).FontWeight(600).LineHeight(1.15).TextColor(k.Ink).SingleLine().Width(f(sw - 120))
 			ui.Row(c).Gap(10).Children(func() {
 				word := subWord[info.State]
@@ -254,8 +254,8 @@ func (s *Store) workflowRun(c *ui.Context, k Ink, parent *FleetAgent, card deckC
 				label = ag.Phase + " · " + label
 			}
 			ui.Column(c).Size(w, h).Children(func() {
-				ui.Text(c, "‹ "+label).Font(Mono).FontSize(10.5).TextColor(k.Ink).Padding(3, 9).Margin(8, 14, 0, 14).Radius(k.R(9)).Background(k.Wash).
-					Key("wf-back").Label("Back to the run").OnClick(func() { p.open = "" })
+				tapFeel(ui.Text(c, "‹ "+label).Font(Mono).FontSize(10.5).TextColor(k.Ink).Padding(3, 9).Margin(8, 14, 0, 14).Radius(k.R(9)).Background(k.Wash).
+					Key("wf-back").Label("Back to the run").OnClick(func() { p.open = "" }), k.Ink, k.R(9))
 				s.subTranscript(c, k, parent, p, parent.ID+"/sub/"+card.info.ID+"~"+ag.ID, ag.State == "running", w, h-34)
 			})
 			return
@@ -322,8 +322,8 @@ func (s *Store) workflowRun(c *ui.Context, k Ink, parent *FleetAgent, card deckC
 					})
 					for _, ag := range here {
 						ag := ag
-						ui.Row(c).Width(iw).Padding(6, 8).Gap(8).Radius(k.R(8)).AlignItems(ui.Center).Key("wf-" + ag.ID).Label("Open its transcript").
-							OnClick(func() { p.open = ag.ID }).Children(func() {
+						tapFeel(ui.Row(c).Width(iw).Padding(6, 8).Gap(8).Radius(k.R(8)).AlignItems(ui.Center).Key("wf-"+ag.ID).Label("Open its transcript").
+							OnClick(func() { p.open = ag.ID }), k.Ink, k.R(8)).Children(func() {
 							ui.Box(c).Size(7, 7).Draw(func(pt *ui.Painter, r ui.Rect) {
 								switch ag.State {
 								case "done":
@@ -352,7 +352,7 @@ func (s *Store) workflowRun(c *ui.Context, k Ink, parent *FleetAgent, card deckC
 // subBead is a subagent's bead on the pager, after its agent's pip (deck.css · .cr-deck-pip.sub).
 func (s *Store) subBead(c *ui.Context, k Ink, deck []deckCard, i int, on bool) {
 	card := deck[i]
-	ui.Box(c).Size(12, 24).Key("bead-" + card.key).Label(card.info.Type).OnClick(func() { s.goDeck(deck, i) }).Draw(func(p *ui.Painter, r ui.Rect) {
+	tapFeel(ui.Box(c).Size(12, 24).Key("bead-"+card.key).Label(card.info.Type).OnClick(func() { s.goDeck(deck, i) }), k.Ink, 0).Draw(func(p *ui.Painter, r ui.Rect) {
 		w := float32(5)
 		if on {
 			w = 12

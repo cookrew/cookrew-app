@@ -199,8 +199,8 @@ func (s *Store) crashPanel(c *ui.Context, k Ink, w, h float32) {
 // edge, 13.33px Arial in black, 1/6 in — the boundary styles none of its own.
 func crashButton(c *ui.Context, k Ink, label string, click func()) {
 	_ = k
-	ui.Box(c).Height(21).Padding(0, 7).Radius(k.R(3)).Background(ui.RGB(239, 239, 239)).InsetShadow(0, 0, 0, 1, ui.RGB(169, 169, 169)).
-		AlignItems(ui.Center).Justify(ui.Center).Label(label).OnClick(click).Children(func() {
+	tapFeel(ui.Box(c).Height(21).Padding(0, 7).Radius(k.R(3)).Background(ui.RGB(239, 239, 239)).InsetShadow(0, 0, 0, 1, ui.RGB(169, 169, 169)).
+		AlignItems(ui.Center).Justify(ui.Center).Label(label).OnClick(click), k.Ink, k.R(3)).Children(func() {
 		ui.Text(c, label).Font("Arial, Helvetica, sans-serif").FontSize(13.333).TextColor(ui.RGB(0, 0, 0)).NoWrap()
 	})
 }
