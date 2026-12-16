@@ -336,7 +336,9 @@ func (s *Store) slipHead(c *ui.Context, k Ink, a FleetAgent, word string, col ui
 			})
 		}
 		said = ui.Text(c, word).Font(Mono).FontSize(11).FontWeight(weight).TextColor(col).NoWrap()
-		if ago := slipAgo(s.slipSince(a)); ago != "" {
+		// Its age is its latest move, the room's included: a dispatch can wake an agent days idle
+		// and leave the tracker's phase time behind (owner 12-16: Relay done 8d after a reply at 12:02).
+		if ago := slipAgo(max(s.slipSince(a), s.roomLatest(a.ID))); ago != "" {
 			ui.Text(c, ago).Font(Mono).FontSize(11).TextColor(k.Muted).NoWrap()
 		}
 	})
