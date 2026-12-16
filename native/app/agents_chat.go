@@ -457,8 +457,8 @@ func (s *Store) chatLater(d time.Duration, fn func()) {
 
 func (s *Store) chatPick(a FleetAgent, focus bool) {
 	if s.roomChatOn() {
-		// Reply puts its @ in the room's box (room_chat.go): the words reach it, the box stays the room's.
-		s.roomAddress(a.ID)
+		// Reply puts its @ in the room's box (room_chat.go): the words reach it alone, the box stays the room's.
+		s.roomReplyTo(a.ID)
 		if focus {
 			s.openPrompt()
 		}

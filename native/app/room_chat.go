@@ -289,7 +289,8 @@ func (s *Store) roomMention(ids []string, words string, back func()) {
 }
 
 // roomUnread is how much of the room an @ would bring this agent now: what people said after the
-// last @ it was given (main/room-log.ts · unreadFor, before the cap).
+// last @ it was given, to the room or to it — an @ to other agents is theirs (shared/room-log.ts ·
+// unreadFor, before the cap).
 func (s *Store) roomUnread(id string) int {
 	cursor := int64(0)
 	for _, e := range s.room.entries {
@@ -299,7 +300,8 @@ func (s *Store) roomUnread(id string) int {
 	}
 	n := 0
 	for _, e := range s.room.entries {
-		if e.ID > cursor && e.From.TerminalID == "" { // what people said: agents' replies are not brought
+		forIt := len(e.To) == 0 || slices.ContainsFunc(e.To, func(p source.RoomLogPerson) bool { return p.TerminalID == id })
+		if e.ID > cursor && e.From.TerminalID == "" && forIt { // people's words to the room or to it
 			n++
 		}
 	}
@@ -352,6 +354,35 @@ func (s *Store) roomAddress(id string) {
 	s.pr.bufSet = false
 	s.pr.who, s.pr.open, s.pr.focus = false, true, true
 	s.closeBarCardBut(id)
+}
+
+// roomReplyTo is Reply on an agent's message: the words go to that agent, in place of whoever
+// the draft's head named (owner 12-16 L250: Reply added its @ in front of another's, and the words
+// went to both). An @ inside the words, past the head, stays: it is part of what is said.
+func (s *Store) roomReplyTo(id string) {
+	rows := s.promptRows()
+	d := s.promptDraft("")
+	*d = withoutHeadRefs(*d, rows)
+	s.roomAddress(id)
+}
+
+// withoutHeadRefs is the draft without the @names it starts with.
+func withoutHeadRefs(draft string, rows []whoRow) string {
+	u := u16Of(draft)
+	at := 0
+	for at < len(u) && u[at] == ' ' {
+		at++
+	}
+	for _, r := range agentRefs(draft, rows, "") {
+		if r.start != at {
+			continue
+		}
+		at = r.end
+		for at < len(u) && u[at] == ' ' {
+			at++
+		}
+	}
+	return u.slice(at, len(u))
 }
 
 // chatItem is one row of the timeline: an agent's round, or a message said to the room.

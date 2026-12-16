@@ -1414,7 +1414,7 @@ export const ROOM_HELP = [
   'Cookrew room: the people and agents of this workspace share one room, a group chat. Only an @ reaches you.',
   '',
   'When someone @\'s you (or runs `cookrew ask` on you), your prompt may be several lines, one message a line as "Name: words":',
-  'what people said in the room since you were last @\'d, oldest first, and last the message addressed to you —',
+  'what people said to the room (or to you) since you were last @\'d — never what they @\'d to other agents — oldest first, and last the message addressed to you —',
   'that last line is your task; the lines before it are the room\'s talk, for context. "You" is the owner.',
   'A prompt of plain words, with no names, is addressed to you as it stands.',
   '',
