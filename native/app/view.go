@@ -265,7 +265,7 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 			if s.chatPageOn() {
 				// Over the chat page it ends where the page does, above the composer (owner 12-10:
 				// the pinned artifacts were gone from the preview); the feed leaves it its width.
-				s.railDesignOverlay(c, k, w, h-float64(s.chatFootH(w)))
+				s.railDesignOverlay(c, k, w, h-float64(chatFoot(w)))
 				s.chatTourView(c, k, w, h)
 			} else {
 				s.railDesignOverlay(c, k, w, h)
@@ -358,7 +358,7 @@ func (s *Store) viewTools(c *ui.Context, k Ink) {
 		}
 	}
 	// The Agents page (and an item's backdrop) has no crew to lay out in rows (owner 12-10: these tools stay off).
-	if (desk || s.stop == StopWorkspaces) && !s.inActive() && !(s.chatPageOn() && s.phoneChat()) {
+	if (desk || s.stop == StopWorkspaces) && !s.inActive() {
 		s.viewToolsBar(c, k, seg)
 	} else {
 		steadyGap(c)
@@ -397,11 +397,8 @@ func (s *Store) viewToolsBar(c *ui.Context, k Ink, seg func(labels []string, on 
 	}
 	ui.Row(c).Absolute().Right(right).Top(12).Height(36).Padding(4).Gap(2).AlignItems(ui.Center).Radius(k.R(10)).
 		Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 4, 12, 0, k.shadow(k.ShadowSm)).Children(func() {
-		switch {
-		case s.stop == StopAgents && s.chatPageOn():
-			// The chat page lays no crew out in rows (owner 12-17 L254: the 3 · 4 · 5 did nothing there):
-			// only the remote desktop stays.
-		case s.stop == StopAgents:
+		switch s.stop {
+		case StopAgents:
 			choices := []int{3, 4, 5}
 			if narrow {
 				choices = []int{2, 3, 4, 5}
@@ -423,7 +420,7 @@ func (s *Store) viewToolsBar(c *ui.Context, k Ink, seg func(labels []string, on 
 					s.crewCols = choices[i-1]
 				}
 			})
-		case s.stop == StopWorkspaces:
+		case StopWorkspaces:
 			// The tile's type is a desk's pick only (ZoomView.tsx · tileSizeAt: !narrow).
 			if !narrow {
 				seg([]string{"A", "A", "A"}, 0, func(int) {})

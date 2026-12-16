@@ -1,5 +1,4 @@
 import type { BookRow, HitlMark } from '../shared/hitl-book'
-import type { RoomApi } from './mobile-api'
 import { cameOverRelayLine, sealedV2Of } from './seal-proof'
 import { passesSealedOnly, SEALED_ONLY_ERROR, type SealMarks } from './seal-marks'
 import http from 'node:http'
@@ -208,8 +207,6 @@ export interface MobileServerDeps {
   turns: TurnTracker
   /** Observability event log + agent roster (mobile query endpoints). */
   events: EventLog
-  /** The room's chat (index.ts · roomApi), handed on to mobile-api.ts whole: /api/room-log. */
-  roomChat?: RoomApi
   /** The HITL book's machine half (hitl-marks.ts), handed on to mobile-api.ts whole. */
   hitl?: { cutoff: () => number; book: () => { cutoff: number; rows: BookRow[] }; mark: (marks: HitlMark[]) => number }
   /** Browser handoffs (browser-handoff.ts), handed on to mobile-api.ts whole. */

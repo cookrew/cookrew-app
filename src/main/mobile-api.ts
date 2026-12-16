@@ -299,13 +299,6 @@ export interface FileArtifactMade {
   readonly existed: boolean;
 }
 
-/** The room's chat (main/room-log.ts) as index.ts implements it for every surface. */
-export interface RoomApi {
-  list: (workspaceId: unknown, limit: unknown) => unknown[]
-  say: (workspaceId: unknown, text: unknown) => unknown
-  mention: (terminalIds: unknown, words: unknown) => Promise<unknown>
-}
-
 export interface MobileApiDeps {
   store: WorkspaceStore;
   /**
@@ -376,8 +369,6 @@ export interface MobileApiDeps {
    * The HITL book's machine half (hitl-marks.ts): the shared starting point,
    * and the owner's marks written to the log as rows.
    */
-  /** The room's chat for a phone (GET /api/room-log, POST /api/room-log/say | mention): the owner's alone. */
-  roomChat?: RoomApi
   hitl?: { cutoff: () => number; book: () => { cutoff: number; rows: BookRow[] }; mark: (marks: HitlMark[]) => number };
   /**
    * Browser handoffs (browser-handoff.ts): cards agents handed to the person.
@@ -2227,28 +2218,6 @@ export async function handleMobileApi(
   if (method === "GET" && p === "/api/hitl/book" && deps.hitl) {
     respondJson(response, 200, deps.hitl.book());
     return true;
-  }
-  // THE ROOM'S CHAT on a phone (owner 12-16 UX audit: the phone's box still made a new agent
-  // where the desktop's talks to the room). The owner's alone, as the desktop's box is.
-  if (deps.roomChat && p.startsWith("/api/room-log")) {
-    if (!ownerPairing) return respondJson(response, 403, { error: "owner-only" }), true;
-    try {
-      if (method === "GET" && p === "/api/room-log") {
-        const q = new URL(request.url ?? "/", "http://x").searchParams;
-        respondJson(response, 200, deps.roomChat.list(q.get("workspace") ?? "", Number(q.get("limit") ?? "200")));
-        return true;
-      }
-      if (method === "POST" && (p === "/api/room-log/say" || p === "/api/room-log/mention")) {
-        const body = await readJson<{ workspace?: unknown; text?: unknown; terminalIds?: unknown; words?: unknown }>(request).catch(() => null);
-        if (!body) return respondJson(response, 400, { error: "bad body" }), true;
-        const out = p.endsWith("/say") ? deps.roomChat.say(body.workspace, body.text) : await deps.roomChat.mention(body.terminalIds, body.words);
-        respondJson(response, 200, out);
-        return true;
-      }
-    } catch (error) {
-      respondJson(response, 400, { error: error instanceof Error ? error.message : String(error) });
-      return true;
-    }
   }
   // Browser handoffs: the list, and the person handing a card back to its agent.
   if (method === "GET" && p === "/api/browser/handoffs" && deps.handoffs) {

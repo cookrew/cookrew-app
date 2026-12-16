@@ -65,8 +65,6 @@ import type { Surface as SousSurface } from '../shared/sous-intent'
 import type { TurnTracker } from './turn-tracker'
 import type { DispatchService } from './dispatch'
 import { staleBooleanFlagError } from './cli-flags'
-import type { RoomLog } from './room-log'
-import { entryLine, searchRoom, type RoomEntry } from '../shared/room-log'
 import { HANDOFF_EXIT, handoffTimeoutMs, type HandoffClose } from './browser-handoff'
 import type { TrustOutcome } from './claude-trust'
 import type { LaunchFailure } from '../shared/launch-failure'
@@ -129,11 +127,6 @@ export interface SocketServerDeps {
    * silently falling back to a blocking ask the caller did not ask for.
    */
   dispatch?: DispatchService
-  /**
-   * The room's chat (room-log.ts): `cookrew room`, and the unread block an ask
-   * carries. Absent (a test server): asks go as they are, and `room` says so.
-   */
-  roomLog?: RoomLog
   /**
    * The conductor's view of a card `cookrew recruit --prompt` just made
    * (recruit-delivery.ts): the brief waits for the harness's input prompt and
@@ -505,8 +498,6 @@ async function dispatch(sent: CliRequest, deps: SocketServerDeps): Promise<strin
       return cmdList(request, deps)
     case 'ask':
       return cmdAsk(request, deps)
-    case 'room':
-      return cmdRoom(request, deps)
     case 'check':
       return cmdCheck(request, deps)
     case 'status':
@@ -1384,98 +1375,6 @@ function cmdListAll(deps: SocketServerDeps): string {
   return lines.join('\n')
 }
 
-/**
- * What an ask gives its target. In a room, an ask is an @: the target's unread
- * chat a line a message, the ask last as the asker's line — which names the
- * asker, so it needs no signature. With nothing unread, or no room, the words
- * alone, signed as an ask always was (ask-sender.ts).
- */
-function askText(deps: SocketServerDeps, me: TerminalNodeData, target: TerminalNodeData, prompt: string): string {
-  const workspaceId = deps.store.ownerOf(target.id)
-  if (deps.roomLog && workspaceId) {
-    try {
-      const given = deps.roomLog.mention(workspaceId, { name: me.name, terminalId: me.id }, [{ name: target.name, terminalId: target.id }], prompt).given[0]
-      if (given.window.shown.length > 0) return given.prompt
-    } catch (error) {
-      console.error('[cookrew] room: the ask was not logged:', error)
-    }
-  }
-  return signPrompt(me.name, prompt)
-}
-
-const ROOM_USAGE = `Usage: cookrew room search "<words>" [--from "<name>"] [--limit 20] | cookrew room read [--last 30] [--before <id>] | cookrew room unread | cookrew room say "<words>" | cookrew room --help`
-
-/**
- * `cookrew room --help`: what the room is and how its messages reach an agent.
- * It was the room section of every agent's launch prompt; the prompt now only
- * points here (room-prompt.ts, owner 12-16: special instructions belong in the CLI).
- */
-export const ROOM_HELP = [
-  'Cookrew room: the people and agents of this workspace share one room, a group chat. Only an @ reaches you.',
-  '',
-  'When someone @\'s you (or runs `cookrew ask` on you), your prompt may be several lines, one message a line as "Name: words":',
-  'what people said to the room (or to you) since you were last @\'d — never what they @\'d to other agents — oldest first, and last the message addressed to you —',
-  'that last line is your task; the lines before it are the room\'s talk, for context. "You" is the owner.',
-  'A prompt of plain words, with no names, is addressed to you as it stands.',
-  '',
-  'Other agents\' replies, and anything older, are not in your prompt. Look them up when the task needs them',
-  '(each line reads "#<id> <time> <who>: <words>"; quote a message by its #id):',
-  '  cookrew room search "<words>" [--from "<name>"] [--limit 20]   messages with all those words, newest first',
-  '  cookrew room read [--last 30] [--before <id>]                  the latest messages, or the ones before #id',
-  '  cookrew room unread                                            what people said since you were last @\'d',
-  '',
-  'Answer in your reply, as always: it goes into the room by itself. Do not post your answer to the room yourself.',
-  'Never put secrets, file contents or transcripts into the room.'
-].join('\n')
-
-function countFlag(value: unknown, fallback: number, max: number): number {
-  const n = typeof value === 'string' || typeof value === 'number' ? Number(value) : NaN
-  return Number.isFinite(n) && n >= 1 ? Math.min(max, Math.floor(n)) : fallback
-}
-
-/**
- * `cookrew room …`: the room's chat, for every agent of the room (room-prompt.ts).
- * The caller's room is its own workspace's; a plain shell reads the one in front.
- */
-export function cmdRoom(request: CliRequest, deps: SocketServerDeps): string {
-  const [sub, ...rest] = request.args
-  if (request.flags.help || sub === 'help') return ROOM_HELP
-  if (!deps.roomLog) throw new Error('The room is not available here')
-  const log = deps.roomLog
-  const me = request.terminalId || typeof request.flags.as === 'string' ? self(request, deps) : null
-  const workspaceId = (me ? deps.store.ownerOf(me.id) : undefined) ?? deps.store.focusedId
-  const lines = (entries: readonly RoomEntry[]): string => entries.map((e) => entryLine(e)).join('\n')
-  switch (sub) {
-    case 'search': {
-      const query = rest.join(' ').trim()
-      const from = typeof request.flags.from === 'string' ? request.flags.from : undefined
-      if (!query && !from) throw new Error(ROOM_USAGE)
-      const found = searchRoom(log.entries(workspaceId), { query, from, limit: countFlag(request.flags.limit, 20, 200) })
-      return found.length ? lines(found.slice().reverse()) : 'No messages in the room match.'
-    }
-    case 'read': {
-      const last = countFlag(request.flags.last, 30, 200)
-      const before = countFlag(request.flags.before, 0, Number.MAX_SAFE_INTEGER)
-      const all = log.entries(workspaceId)
-      const page = before ? all.filter((e) => e.id < before).slice(-last) : all.slice(-last)
-      return page.length ? lines(page) : 'The room is empty.'
-    }
-    case 'unread': {
-      if (!me) throw new Error('cookrew room unread is for an agent: run it from its own pane')
-      const unread = log.unread(workspaceId, me.id, { entries: 200, chars: 60_000 })
-      return unread.shown.length ? lines(unread.shown) : 'Nothing new in the room since you were last @\'d.'
-    }
-    case 'say': {
-      const text = rest.join(' ').trim()
-      if (!text) throw new Error(ROOM_USAGE)
-      const entry = log.append(workspaceId, { kind: 'say', from: me ? { name: me.name, terminalId: me.id } : { name: 'You' }, text })
-      return `#${entry.id} said in the room`
-    }
-    default:
-      throw new Error(ROOM_USAGE)
-  }
-}
-
 export async function cmdAsk(request: CliRequest, deps: SocketServerDeps): Promise<string> {
   const [name, prompt] = request.args
   if (!name) throw new Error(`Usage: cookrew ask "Agent Name" "prompt" | cookrew ask "Agent" - <<'EOF' (brief on stdin) | cookrew ask "Agent" --raw "bytes"`)
@@ -1524,9 +1423,6 @@ export async function cmdAsk(request: CliRequest, deps: SocketServerDeps): Promi
   // The asking pane, for the cable between the two. Already resolved once by
   // reachCard; resolving is cheap and the id is what the canvas needs.
   const me = self(request, deps)
-  // An ask is an @ in the target's room: logged there, and given with what
-  // people said that the target has not seen since its last @ (room-log.ts).
-  const said = askText(deps, me, target, prompt)
   // No armed-dispatch check here, on purpose (Sol r5 P0-1): a route-level
   // refusal would only be a fast path with a check-to-submit race behind it.
   // The load-bearing serialization lives at the submit site — askTerminal
@@ -1548,7 +1444,7 @@ export async function cmdAsk(request: CliRequest, deps: SocketServerDeps): Promi
     // queue: a busy agent (answering another dispatch, or the owner typing in its
     // box) gets the message as soon as it is free, instead of a `busy` the sender
     // must loop on (owner 12-07: "消息要照发").
-    const result = await deps.dispatch.dispatch(target.id, { text: said, origin: me.id, queue: true })
+    const result = await deps.dispatch.dispatch(target.id, { text: signPrompt(me.name, prompt), origin: me.id, queue: true })
     const body = result.body as { dispatchId?: string; error?: string; queued?: boolean; position?: number }
     if (result.status !== 202 || !body.dispatchId) {
       throw new Error(body.error ?? `dispatch refused (${result.status})`)
@@ -1564,8 +1460,8 @@ export async function cmdAsk(request: CliRequest, deps: SocketServerDeps): Promi
   const { reply, submitRetries } = await deliverAndConfirm({
     terminalId: target.id,
     agentName: target.name,
-    prompt: said,
-    deliver: () => askTerminal(session, said),
+    prompt: signPrompt(me.name, prompt),
+    deliver: () => askTerminal(session, signPrompt(me.name, prompt)),
     observe: terminalDeliveryDeps(deps.turns, (data) => session.write(data))
   })
   deps.signal?.({ from: target.id, to: me.id, kind: 'answer' })
@@ -2761,10 +2657,6 @@ Usage (\`crew\` is the short name: \`crew list\` = \`cookrew list\`):
   cookrew rename ["Card"] "New name"            Rename yourself, or any agent, note or browser of your
                                                 workspace (--kind agent|note|browser when two share a name);
                                                 for an agent herdr's pane title, tab and agent name follow
-  cookrew room search "words" [--from "Name"]   The room's chat: messages with all those words, newest first
-  cookrew room read [--last 30] [--before ID]   The room's latest messages (or the ones before #ID)
-  cookrew room unread                           What people said since you were last @'d (an @ brings it by itself)
-  cookrew room say "words"                      Say something to the room (to give an agent work: cookrew ask)
   cookrew dismiss "Name"                        Remove a teammate (the Orch, or the card that recruited it)
   cookrew close "Card"                          Close a card that is not an agent (a browser, a screen, a note)
   cookrew trust "Agent"                         Answer Claude's "trust this folder?" for that card's folder (home too)

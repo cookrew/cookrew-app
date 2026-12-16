@@ -185,8 +185,7 @@ func TestAgentsDockOnAPhone(t *testing.T) {
 	r, cancel := newDockRig(t, newM17Fake(t), 390, 844)
 	defer cancel()
 	s, tt := r.s, r.tt
-	// The header's room chip opens it on a phone's chat page (owner 12-17, L254: no handle over the chat).
-	if err := tt.Click(s.openWorkspace().Name); err != nil {
+	if err := tt.Click("Show the dock"); err != nil {
 		t.Fatal(err)
 	}
 	r.settle()

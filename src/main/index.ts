@@ -38,13 +38,9 @@ import {
 import { resolveRotationChain, rotationCommitVerdict } from './claude-rotation'
 import { BootLatency, shouldTimeBoot, type BootSample } from './boot-latency'
 import { TurnTracker, type CompletedTurn } from './turn-tracker'
-import { RoomLog, deliveryOf } from './room-log'
-import type { RoomApi } from './mobile-api'
-import { roomPrompt } from './room-prompt'
 import { blockAsPaste, createPacedInput } from './enter-pacing'
 import { createMenuAnswerer, parseMenuRequest, setMenuAnswerer } from './menu-answer'
 import { waitChoiceOfScreen, type WaitChoice } from '../shared/wait-choice'
-import type { RoomDelivery, RoomEntry } from '../shared/room-log'
 import { aboutOfScreen, wholeBrief } from '../shared/wait-about'
 import { createBackendPhaseGate } from './backend-phase-gate'
 import { TurnStore } from './turn-store'
@@ -4730,25 +4726,6 @@ function boardPromptFor(node: TerminalNodeData): string | undefined {
   }
 }
 
-/**
- * What an agent launched in a workspace is told on its launch line: the TODO
- * board's instructions (when a board is set) and the room's (room-prompt.ts),
- * riding one flag (owner 12-16: the room's commands come with every agent of a
- * room, the way the board's do).
- */
-function agentPromptFor(node: TerminalNodeData): string | undefined {
-  const workspaceId = store.ownerOf(node.id)
-  if (workspaceId) {
-    try {
-      roomLog.join(workspaceId, node.id)
-    } catch (error) {
-      console.warn('[cookrew] room: the agent did not join the room:', error)
-    }
-  }
-  const parts = [boardPromptFor(node), workspaceId ? roomPrompt() : undefined].filter((p): p is string => !!p)
-  return parts.length ? parts.join('\n\n') : undefined
-}
-
 function spawnTracked(t: {
   id: string
   command: string
@@ -4870,7 +4847,7 @@ function spawnTracked(t: {
   // A direct claude card's alias is spelled for the gateway its own settings name (claude-model-route.ts).
   // Per-harness launch arguments (harness-launch.ts): Codex inline, agy's session settings,
   // and the TODO board's instructions. Never a served session's: a stranger's seat writes to no board.
-  const board = !served && cardNode?.kind === 'terminal' ? agentPromptFor(cardNode) : undefined
+  const board = !served && cardNode?.kind === 'terminal' ? boardPromptFor(cardNode) : undefined
   // The role the card was recruited with, installed for this process alone (role-service.ts).
   const roleLaunch = !served && cardNode?.kind === 'terminal' ? roleService.launchFor({ ...cardNode, command: effective, cwd: t.cwd }, board) : null
   const launched = harnessLaunchLine(
@@ -6051,101 +6028,6 @@ const DISPATCH_CAPTURE_LINES = 2000
  * after the transcript has shown the prompt never landed, and it degrades to
  * "no fallback" whenever the agent has no live session to reattach.
  */
-/**
- * THE ROOM'S CHAT (room-log.ts): people and agents write to one room per
- * workspace; an @ (the chat page's box, `cookrew ask`) reaches one agent with
- * what it has not seen since its last @. An agent's finished turn is its
- * reply in the room — once per turn: the file closer's second event carries
- * latencyReported and is not a second reply.
- */
-const roomLog = new RoomLog()
-
-/**
- * The room's chat as the owner's surfaces use it — the desktop over IPC and a
- * phone over the API (mobile-api.ts · /api/room-log): one implementation, so
- * the two never differ. Words to the room; words to the agents they name, each
- * given its own unread chat through the dispatch `cookrew ask --no-wait` uses
- * (a busy agent gets them when it is free), answered per agent so one that
- * could not take them does not hide the ones that did.
- */
-/** Each person's @ and the dispatch it made per agent: `${entryId}:${terminalId}` → dispatch id. */
-const roomDispatches = new Map<string, string>()
-/** How far back a person's @ shows how it fared (older ones are history, not news). */
-const ROOM_DELIVERY_SPAN = 6 * 3600_000
-
-/** How a person's @ fared with each agent it named (room-log.ts · deliveryOf). */
-function roomDelivery(entries: readonly RoomEntry[], e: RoomEntry): RoomDelivery[] {
-  return deliveryOf(entries, e, {
-    linked: (key) => roomDispatches.get(key),
-    firstFor: (agentId, from, to) => dispatchService.firstFor(agentId, from, to)?.id,
-    lookup: (id) => {
-      const seen = dispatchService.lookup(id)
-      return seen.status === 200 ? (seen.body as { state?: string; error?: string }) : undefined
-    }
-  })
-}
-
-const roomApi: RoomApi = {
-  list(workspaceId, limit) {
-    const n = typeof limit === 'number' && Number.isFinite(limit) ? Math.max(1, Math.min(500, Math.floor(limit))) : 200
-    const ws = typeof workspaceId === 'string' && workspaceId ? workspaceId : store.focusedId
-    const all = roomLog.entries(ws)
-    const since = Date.now() - ROOM_DELIVERY_SPAN
-    return all.slice(-n).map((e) =>
-      e.kind === 'mention' && !e.from.terminalId && e.at >= since ? { ...e, delivery: roomDelivery(all, e) } : e
-    )
-  },
-  say(workspaceId, text) {
-    if (typeof text !== 'string' || !text.trim()) throw new Error('Nothing to say')
-    const ws = typeof workspaceId === 'string' && workspaceId ? workspaceId : store.focusedId
-    return roomLog.append(ws, { kind: 'say', from: { name: 'You' }, text })
-  },
-  async mention(terminalIds, words) {
-    const ids = (Array.isArray(terminalIds) ? terminalIds : [terminalIds]).filter((id): id is string => typeof id === 'string' && id !== '')
-    if (ids.length === 0 || ids.length > 20 || typeof words !== 'string' || !words.trim()) throw new Error('Say something to an agent')
-    const hits = ids.map((id) => ({ id, hit: store.nodeAcrossWorkspaces(id) }))
-    const workspaceId = hits[0].hit?.workspaceId
-    if (!workspaceId || hits.some(({ hit }) => !hit || hit.node.kind !== 'terminal' || hit.workspaceId !== workspaceId)) {
-      throw new Error('Every agent named must be in this room')
-    }
-    const said = roomLog.mention(workspaceId, { name: 'You' }, hits.map(({ id, hit }) => ({ name: hit!.node.name, terminalId: id })), words)
-    const sent = await Promise.all(said.given.map(async (g) => {
-      try {
-        await wakeAgent(g.terminalId)
-      } catch (error) {
-        console.warn('[cookrew] room: wake before an @ failed:', error)
-      }
-      const result = await dispatchService.dispatch(g.terminalId, { text: g.prompt, queue: true })
-      const body = result.body as { dispatchId?: string; error?: string; queued?: boolean }
-      const ok = result.status === 202 && !!body.dispatchId
-      if (ok) roomDispatches.set(`${said.entry.id}:${g.terminalId}`, body.dispatchId!)
-      return {
-        terminalId: g.terminalId,
-        dispatchId: ok ? body.dispatchId ?? '' : '',
-        queued: body.queued === true,
-        unread: g.window.shown.length,
-        older: g.window.older,
-        ...(ok ? {} : { error: body.error ?? `Not sent (${result.status})` })
-      }
-    }))
-    return { entry: said.entry, sent }
-  }
-}
-turns.on('turn', ({ terminalId, turnIndex, latencyReported }: CompletedTurn) => {
-  if (latencyReported === true) return
-  const hit = store.nodeAcrossWorkspaces(terminalId)
-  if (!hit || hit.node.kind !== 'terminal') return
-  const history = turns.history(terminalId)
-  const record = turnIndex !== undefined ? history.find((r) => r.index === turnIndex) : history[history.length - 1]
-  const reply = record?.reply?.trim()
-  if (!reply) return
-  try {
-    roomLog.append(hit.workspaceId, { kind: 'reply', from: { name: hit.node.name, terminalId }, text: reply })
-  } catch (error) {
-    console.error('[cookrew] room: the reply was not logged:', error)
-  }
-})
-
 const dispatchService = new DispatchService({
   resolveAgent: (agentId) => {
     const hit = store.nodeAcrossWorkspaces(agentId)
@@ -10039,8 +9921,6 @@ app.whenReady().then(async () => {
     // route uses, so a CLI-minted dispatch and an API-minted one are one
     // record with one lifecycle.
     dispatch: dispatchService,
-    // `cookrew room` and the room block an ask carries (room-log.ts).
-    roomLog,
     // `cookrew recruit --prompt`: the brief waits for the harness and needs
     // evidence it landed before the command says "delivered".
     recruitWitness,
@@ -10277,8 +10157,6 @@ app.whenReady().then(async () => {
     },
     events,
     hitl: hitlApi,
-    // The room's chat for a phone (/api/room-log), the desktop's own implementation.
-    roomChat: roomApi,
     handoffs: { list: () => browserHandoffs.open(), finish: (cardId, outcome, by) => browserHandoffs.finish(cardId, outcome, by), bus: handoffBus },
     cardSignin: cardSigninDeps,
     guides: { list: () => guideBook.list(), next: (id) => guideBook.next(id), done: (id) => guideBook.finish(id), bus: guideBus },
@@ -11518,14 +11396,6 @@ function registerIpc(handlers: RestoreHandlers): void {
     }
   )
   ipcMain.handle('activity:list', () => turns.list())
-
-  // THE ROOM'S CHAT for the chat page (room-log.ts): its messages, words said
-  // to the room, and words to one agent — given with what it has not seen since
-  // its last @, through the same dispatch `cookrew ask --no-wait` uses (a busy
-  // agent gets it when it is free).
-  ipcMain.handle('room-log:list', (_e, workspaceId?: unknown, limit?: unknown) => roomApi.list(workspaceId, limit))
-  ipcMain.handle('room-log:say', (_e, workspaceId: unknown, text: unknown) => roomApi.say(workspaceId, text))
-  ipcMain.handle('room-log:mention', (_e, terminalIds: unknown, words: unknown) => roomApi.mention(terminalIds, words))
 
   // Acknowledge-on-view: the renderer reports "user is viewing this
   // terminal's result" (overlay mount / phone popout) — fire-and-forget.

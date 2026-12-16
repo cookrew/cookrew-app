@@ -40,11 +40,11 @@ func (s *Store) waitOver(c *ui.Context, k Ink, to, name string, row whoRow, pw f
 	p := &s.pr
 	if v := s.waitViewOf(to); v != nil {
 		p.waitShown = &waitShown{to, name, row, v}
-		s.waitBox(c, k, to, name, row, v, pw, false, false)
+		s.waitBox(c, k, to, name, row, v, pw, false)
 		return
 	}
 	if g := p.waitShown; g != nil && g.to == to {
-		if s.waitBox(c, k, g.to, g.name, g.row, g.v, pw, true, false) {
+		if s.waitBox(c, k, g.to, g.name, g.row, g.v, pw, true) {
 			p.waitShown = nil
 		}
 		return
@@ -55,15 +55,11 @@ func (s *Store) waitOver(c *ui.Context, k Ink, to, name string, row whoRow, pw f
 
 // waitBox is the agent's own menu, mirrored (wait-choices.css · .wc-box): its face, NEEDS YOU,
 // the question, a row per option with its key, in a red frame, as wide as 520 at most. Leaving,
-// it fades out (waitBoxOut) and takes no taps; it reports whether it is gone. feed: it stands in
-// the group chat under the agent's message (room_feed_acts.go), not over the box.
-func (s *Store) waitBox(c *ui.Context, k Ink, to, name string, row whoRow, v *waitView, pw float64, leaving, feed bool) bool {
+// it fades out (waitBoxOut) and takes no taps; it reports whether it is gone.
+func (s *Store) waitBox(c *ui.Context, k Ink, to, name string, row whoRow, v *waitView, pw float64, leaving bool) bool {
 	ch := v.choice
 	how, what := footWords(v)
-	if feed {
-		how, what = feedFootWords(v, name)
-	}
-	if s.pr.failed != "" && !feed {
+	if s.pr.failed != "" {
 		how = s.pr.failed
 	}
 	// .wc-box sits 10 over the prompt's top (bottom: calc(100% + 10px)); this column's foot is 8,
@@ -143,7 +139,7 @@ func (s *Store) waitBox(c *ui.Context, k Ink, to, name string, row whoRow, v *wa
 				}
 				ui.Column(c).Gap(5).Children(func() {
 					for i := range ch.Options {
-						s.waitRow(c, k, to, v, i, leaving, feed)
+						s.waitRow(c, k, to, v, i, leaving)
 					}
 				})
 			})
@@ -158,20 +154,15 @@ func (s *Store) waitBox(c *ui.Context, k Ink, to, name string, row whoRow, v *wa
 
 // waitRow is one option (wait-choices.css · .wc-row) on this machine's own
 // menu: its look (waitRowLook) and the tap that answers it here.
-func (s *Store) waitRow(c *ui.Context, k Ink, to string, v *waitView, i int, leaving, feed bool) {
+func (s *Store) waitRow(c *ui.Context, k Ink, to string, v *waitView, i int, leaving bool) {
 	r := waitRowLook(c, k, func(v float64) float32 { return float32(v) }, v, i, false)
 	if v.sent != noneSent || leaving {
 		return
 	}
 	ch, o := v.choice, v.choice.Options[i]
 	tapFeel(r.OnClick(func() {
-		words := isAt(ch.EscIndex, i) || o.Role == "type"
-		if feed && words {
-			// Words to follow go to the agent's own box: its full view, where the box types to it.
-			s.openFull(to)
-		}
 		s.tapRow(to, i)
-		if words {
+		if isAt(ch.EscIndex, i) || o.Role == "type" {
 			s.pr.focus = true
 		}
 	}), k.Ink, k.R(9))
@@ -274,9 +265,6 @@ func (s *Store) whoPicker(c *ui.Context, k Ink, to string, rows []whoRow, harnes
 	first := usersInView(map[bool]string{true: "items", false: "agents"}[s.stop == StopArtifacts], 0, map[bool]string{true: "item", false: ""}[s.item != ""], s.item, s.promptArtifacts())
 	waiting, recent := pickerRows(rows, to, first, 4, p.whoQuery)
 	news := whoFilter(s.promptHarnesses(), p.whoQuery, func(h string) string { return h })
-	if s.roomChatOn() {
-		news = nil // the room's box makes no agent: new ones come from the bench's +
-	}
 	keys := whoKeys(waiting, recent, news)
 	current := newKey(harness)
 	if to != "" {
