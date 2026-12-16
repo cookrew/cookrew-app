@@ -24,7 +24,14 @@ func endsName(u u16, at int) bool {
 		return true
 	}
 	r := rune(u[at])
-	return isJSSpace(r) || strings.ContainsRune(",.;:!?)]}'\"", r)
+	return isJSSpace(r) || strings.ContainsRune(",.;:!?)]}'\"，。！？、：；）】」』", r)
+}
+
+// startsName: a sigil starts a name after a space or opening punctuation, or after any character
+// outside ASCII — Chinese is written without spaces (「看一下@Reviewer」) — while an email or a path
+// keeps its sigil (artifact-refs.ts · startsName).
+func startsName(before uint16) bool {
+	return isJSSpace(rune(before)) || strings.ContainsRune("([{,;:!?'\"", rune(before)) || before > 0x7f
 }
 
 // nameRefs finds sigil+name where a name starts after white space (or at the start), longest names first.
@@ -35,7 +42,7 @@ func nameRefs(text string, sigil uint16, names []nameRef) []nameRef {
 	u := u16Of(text)
 	var out []nameRef
 	for i := 0; i < len(u); i++ {
-		if u[i] != sigil || (i > 0 && !isJSSpace(rune(u[i-1]))) {
+		if u[i] != sigil || (i > 0 && !startsName(u[i-1])) {
 			continue
 		}
 		for _, it := range items {
@@ -130,7 +137,7 @@ func pendingName(text string, ats, hashes []string) *pendingRef {
 		if u[i] != '@' && u[i] != '#' {
 			continue
 		}
-		if i > 0 && !isJSSpace(rune(u[i-1])) {
+		if i > 0 && !startsName(u[i-1]) {
 			continue
 		}
 		query := u.slice(i+1, len(u))

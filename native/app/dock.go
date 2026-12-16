@@ -63,7 +63,7 @@ func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
 	s.dockLift = 0
 	if room {
 		s.pr.open = true
-		s.dockLift = dockH + 8
+		s.dockLift = roomDockLift
 	}
 	// Folded, Enter or a pasted picture opens it (p1_prompt_opens.go).
 	s.p1FoldedKeys(c)
@@ -74,8 +74,9 @@ func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
 		// An agent in full in the Active column opens the box for it, and the box speaks to it (full_active.go).
 		s.fullBoxSync()
 		if room {
-			s.globalPrompt(c, k, float64(stageW), float64(stageH), float64(stageH)-dockH-dockBottom).
-				Transition(dockMotion(c, 6))
+			// The page's composer: there from its first frame, never sliding in (owner 12-16: the box
+			// came late after a switch, and the page stood a moment with nowhere to type).
+			s.globalPrompt(c, k, float64(stageW), float64(stageH), float64(stageH)-dockH-dockBottom)
 			s.dockMerged(c, k, stageW, stageH)
 			return
 		}

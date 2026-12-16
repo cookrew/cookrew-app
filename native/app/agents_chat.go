@@ -484,7 +484,7 @@ func (s *Store) stopAgentsChat(c *ui.Context, k Ink, ws *FleetWorkspace, w, h fl
 	lanes := s.chatStations(ws)
 	arts := chatArtifacts(ws, lanes)
 	width := f32(max(1, w-s.crewLeft))
-	foot := chatFoot(w)
+	foot := s.chatFootH(w)
 	page := ui.Column(c.Key("agents-chat-" + ws.ID)).Absolute().Left(f32(s.crewLeft)).Top(0).Width(width).
 		Height(max(1, f32(h)-foot)).Clip()
 	page.Children(func() {
@@ -552,9 +552,13 @@ func (s *Store) chatFeed(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatSta
 		if n := len(items); n > 0 {
 			tail += fmt.Sprintf("/%s/%v", items[n-1].key, items[n-1].at)
 		}
-		if tail != s.chatTail && s.chatScroll.Y >= s.chatScroll.MaxY-32 {
+		// The feed stays at its foot while it was there a frame ago, as rows settle their heights and
+		// new ones come in; a scroll up lets go of it (owner 12-16 UX audit: the page opened with
+		// its newest message cut off at the box).
+		if s.chatScroll.Y >= s.chatFootMaxY-32 || (tail != s.chatTail && s.chatScroll.Y >= s.chatScroll.MaxY-32) {
 			s.chatScroll.Y = math.MaxFloat32
 		}
+		s.chatFootMaxY = s.chatScroll.MaxY
 		s.chatTail = tail
 		turns := ui.Scroll(c.Key("chat-turns")).FillWidth().Grow(1).Shrink(1).MinHeight(0).TrackScroll(&s.chatScroll).
 			HandleInput(s.chatBounceTake).
@@ -573,8 +577,11 @@ func (s *Store) chatFeed(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatSta
 				// Only the rows in sight are built: a phone pans a busy conversation without
 				// reshaping 60 messages a frame (owner 12-10: 滑动有点不跟手). A row knows its
 				// height from the frame it was last built in; before that it is built once.
-				top := float64(s.chatScroll.Y) - 200
-				bottom := float64(s.chatScroll.Y) + s.chatViewH + 200
+				// "At the foot" is MaxFloat32 until the scroll clamps it: in sight is read against
+				// where the scroll can really be.
+				at := min(float64(s.chatScroll.Y), max(0, float64(s.chatScroll.MaxY)))
+				top := at - 200
+				bottom := at + s.chatViewH + 200
 				y := 0.0
 				for _, it := range items {
 					h := float64(s.chatRowH[it.key])
@@ -834,6 +841,19 @@ func (s *Store) chatCurrentPrompts(a FleetAgent, status string, turn TurnView, r
 }
 
 // chatFoot is the room the chat page leaves under it for the composer and the bar.
+// chatFootH is the foot the page keeps clear: in the room the box and the capsule over it both
+// stand there, and the newest message must not hide behind them (owner 12-16 UX audit).
+func (s *Store) chatFootH(w float64) float32 {
+	if dockMergedOn && s.roomChatOn() {
+		h := float32(dockH)
+		if w <= p6NarrowW {
+			h = dockNarrowH
+		}
+		return dockBottom + roomDockLift + h + 10
+	}
+	return chatFoot(w)
+}
+
 func chatFoot(w float64) float32 {
 	if dockMergedOn {
 		// One row: the capsule, or the box in its place (dock_merged.go).

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"path"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cookrew/cookrew-app/native/core/api"
 	"github.com/cookrew/cookrew-app/native/core/source"
 	"github.com/egoist/mygo/ui"
 )
@@ -28,6 +30,9 @@ type roomChat struct {
 	entries []source.RoomLogEntry
 	at      time.Time
 	busy    bool
+	// refused: this machine keeps no room the box may use (an older Mac, or a guest's view of
+	// the owner's): the box is as it was before the room.
+	refused bool
 }
 
 const (
@@ -37,12 +42,20 @@ const (
 	roomChatShown = 30
 	// roomChatPlaceholder says where Enter goes when no agent is in the box.
 	roomChatPlaceholder = "Say something to the room · @ an agent to give it work"
+	// roomDockLift is how far the capsule stands over the room's box (dock.go, chatFootH).
+	roomDockLift = dockH + 8
+	// roomChatPlaceholderNarrow is the same on a phone's narrow box, whole.
+	roomChatPlaceholderNarrow = "Chat, or @ an agent"
 )
 
 // roomChatOn: the chat page is in front and its machine keeps a room's chat.
 func (s *Store) roomChatOn() bool {
 	_, ok := s.src.(source.RoomLogBook)
-	return ok && s.agentsChatOn()
+	if !ok || !s.agentsChatOn() {
+		return false
+	}
+	ws := s.openWorkspace()
+	return !(s.room.refused && ws != nil && s.room.ws == ws.ID)
 }
 
 // roomRefresh reads the room's chat, at most every roomChatEvery (force: now).
@@ -67,6 +80,10 @@ func (s *Store) roomRefresh(wsID string, force bool) {
 		s.room.busy, s.room.at = false, time.Now()
 		if err == nil {
 			s.room.entries = list
+		}
+		var he *api.HTTPError
+		if errors.As(err, &he) && (he.Status == 404 || he.Status == 403) {
+			s.room.refused = true
 		}
 	})
 }
@@ -236,6 +253,10 @@ func (s *Store) roomMention(ids []string, words string, back func()) {
 	for _, id := range ids {
 		s.noteInput(id)
 		s.markSent(id, words)
+		if s.roomAwait == nil {
+			s.roomAwait = map[string]string{}
+		}
+		s.roomAwait[id] = "" // 🔊 reads its reply when it comes
 		keys := ""
 		if typed := s.lineOf(id).typed; typed != "" {
 			if s.lineRebuilt(id) {
@@ -298,14 +319,15 @@ func (s *Store) roomPreview(words string, rows []whoRow) string {
 		n := s.roomUnread(r.id)
 		parts[i] = r.name
 		if n > 0 {
-			parts[i] += fmt.Sprintf(" +%d", min(n, roomUnreadCap))
+			parts[i] += fmt.Sprintf(" +%d new", min(n, roomUnreadCap))
+		}
+		// What sending does to it now (owner 12-16 UX audit: the line said who, never what happens).
+		if hint := roomFate(statusOfRow(rows, r.id), len(refs) == 1); hint != "" {
+			parts[i] += " (" + hint + ")"
 		}
 		older = max(older, n-roomUnreadCap)
 	}
 	out := "→ " + strings.Join(parts, " · ")
-	if slices.ContainsFunc(refs, func(r nameRef) bool { return s.roomUnread(r.id) > 0 }) {
-		out += " unread"
-	}
 	if older > 0 {
 		out += fmt.Sprintf(" · %d older to search", older)
 	}
@@ -536,3 +558,74 @@ func (s *Store) chatPicture(c *ui.Context, k Ink, p string) {
 var legacyRoomBlock = regexp.MustCompile(`(?s)\n*\[room · [^\n]*\].*?\n\[/room\]\s*$`)
 
 func withoutLegacyRoomBlock(text string) string { return legacyRoomBlock.ReplaceAllString(text, "") }
+
+// statusOfRow is an agent's state as the box's rows have it ("" when it is not among them).
+func statusOfRow(rows []whoRow, id string) string {
+	for _, r := range rows {
+		if r.ID == id {
+			return r.Status
+		}
+	}
+	return ""
+}
+
+// roomFate is what an @ does to an agent in this state: a busy one gets it when it is free, an
+// asleep one wakes, one waiting on a question alone has the words as its answer.
+func roomFate(status string, alone bool) string {
+	switch status {
+	case "working":
+		return "busy · queued"
+	case "offline":
+		return "asleep · wakes"
+	case "waiting":
+		if alone {
+			return "answers its question"
+		}
+		return "waiting on you · queued"
+	case "failed":
+		return "stopped · restarts"
+	}
+	return ""
+}
+
+// roomHeardActivity reads aloud, with 🔊 on, the reply of each agent an @ went to as it finishes
+// (owner 12-16 UX audit: spoken replies followed "the box's agent", which the room's box never
+// has, so they never spoke). True when the room took the activity.
+func (s *Store) roomHeardActivity(a Activity) bool {
+	if !s.roomChatOn() {
+		return false
+	}
+	was, waiting := s.roomAwait[a.TerminalID]
+	if !waiting {
+		return true
+	}
+	s.roomAwait[a.TerminalID] = a.Phase
+	if a.Phase == "replied" && was != "replied" && was != "" && a.Reply != nil && jsTrim(*a.Reply) != "" {
+		delete(s.roomAwait, a.TerminalID)
+		if s.pr.voice.on {
+			s.readAloud(s.agentName(a.TerminalID, s.promptRows()) + ": " + *a.Reply)
+		}
+	}
+	return true
+}
+
+// roomSpokenAt makes dictation able to @: words that open with an agent's name ("Reviewer，看一下",
+// "艾特 Reviewer 看一下", "at Reviewer …") address it, as "@Reviewer …".
+func (s *Store) roomSpokenAt(words string) string {
+	w := jsTrim(words)
+	for _, lead := range []string{"艾特", "at ", "At ", "@"} {
+		if strings.HasPrefix(w, lead) {
+			w = jsTrim(strings.TrimPrefix(w, lead))
+			break
+		}
+	}
+	rows := slices.Clone(s.promptRows())
+	slices.SortFunc(rows, func(a, b whoRow) int { return len(b.Name) - len(a.Name) })
+	for _, r := range rows {
+		if r.Name != "" && len(w) >= len(r.Name) && strings.EqualFold(w[:len(r.Name)], r.Name) && endsName(u16Of(w[len(r.Name):]), 0) {
+			rest := strings.TrimLeft(w[len(r.Name):], " ,，、:：")
+			return "@" + r.Name + " " + rest
+		}
+	}
+	return words
+}

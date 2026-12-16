@@ -4,12 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
+	"net/url"
+	"strconv"
 )
 
 // The room's chat (main/room-log.ts, shared/room-log.ts): people and agents
 // write to one room per workspace; an @ reaches one agent with what it has
 // not seen since its last @. The desktop asks its shell (room-log:*); a page
-// on another machine has no such route yet, so a Remote is not a RoomLogBook.
+// on another machine — a phone — asks the machine's API (/api/room-log, mobile-api.ts).
 
 // RoomLogPerson is who wrote: a person (no terminalId) or an agent's card.
 type RoomLogPerson struct {
@@ -87,4 +90,20 @@ func (o *Owner) RoomLogMention(ctx context.Context, terminalIDs []string, words 
 		return out, err
 	}
 	return out, json.Unmarshal(raw, &out)
+}
+
+func (r *Remote) RoomLogList(ctx context.Context, workspaceID string, limit int) ([]RoomLogEntry, error) {
+	var out []RoomLogEntry
+	q := url.Values{"workspace": {workspaceID}, "limit": {strconv.Itoa(limit)}}
+	return out, r.API.Get(ctx, "/api/room-log?"+q.Encode(), &out)
+}
+
+func (r *Remote) RoomLogSay(ctx context.Context, workspaceID, text string) (RoomLogEntry, error) {
+	var out RoomLogEntry
+	return out, r.API.Do(ctx, http.MethodPost, "/api/room-log/say", map[string]any{"workspace": workspaceID, "text": text}, &out)
+}
+
+func (r *Remote) RoomLogMention(ctx context.Context, terminalIDs []string, words string) (RoomMentionSent, error) {
+	var out RoomMentionSent
+	return out, r.API.Do(ctx, http.MethodPost, "/api/room-log/mention", map[string]any{"terminalIds": terminalIDs, "words": words}, &out)
 }
