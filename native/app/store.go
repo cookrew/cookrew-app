@@ -336,6 +336,9 @@ type Store struct {
 	roomAwait map[string]string
 	// chatFootMaxY is the feed's scroll range a frame ago: at its foot then, it stays there (agents_chat.go).
 	chatFootMaxY float32
+	// chatLastY is where the feed was a frame ago, chatLoose that the reader scrolled up from its foot.
+	chatLastY float32
+	chatLoose bool
 	// dockLift raises the capsule over the room's box on the chat page (dock.go).
 	dockLift  float32
 	chatViewH float64
