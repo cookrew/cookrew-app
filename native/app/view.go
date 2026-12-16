@@ -199,10 +199,10 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 		moving := s.m15Move(w, h, reduced)
 		// On a desk the Agents page stands round an agent in full (full_active.go).
 		s.stageW = w
-		if s.full == "" {
+		if s.full == "" && s.item == "" {
 			s.fullMax = false
 		}
-		inActive := s.fullInActive()
+		inActive := s.inActive()
 		// The rail this frame draws (todo_rail.go): the dock and the tools make room for it.
 		s.railShown, s.roleRailShown = 0, 0
 		s.m17.barKeeps = s.m17.barKeeps[:0]
@@ -213,7 +213,7 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 				msg = s.Err
 			}
 			ui.Text(c, msg).Font(Mono).FontSize(12).Italic().TextColor(k.Muted).Attach(ui.AnchorCenter, ui.AnchorCenter)
-		case s.item != "":
+		case s.item != "" && !inActive:
 			s.stageItem(c, k, w, h)
 			if s.item != "" {
 				s.promptCorner(c, k, w, h)
@@ -358,7 +358,7 @@ func (s *Store) viewTools(c *ui.Context, k Ink) {
 		}
 	}
 	// The Agents page (and an item's backdrop) has no crew to lay out in rows (owner 12-10: these tools stay off).
-	if (desk || s.stop == StopWorkspaces) && !s.fullInActive() {
+	if (desk || s.stop == StopWorkspaces) && !s.inActive() {
 		s.viewToolsBar(c, k, seg)
 	} else {
 		steadyGap(c)

@@ -172,3 +172,73 @@ func TestFullInActiveFrames(t *testing.T) {
 		writePNG(t, filepath.Join(dir, "full-"+skin+"-1-max.png"), tt.Image())
 	}
 }
+
+// Owner 12-16 (「把cookrew artifacts做成统一的活动视图」): an artifact in full stands in the Active
+// column as an agent does — the bench and the Shelf beside it, back, full screen and close in
+// its head, its ⤢ for the whole stage — and its Shelf row says it is the one open.
+func TestItemInActiveColumn(t *testing.T) {
+	s, tt, settle := chatFullWorld(t, 1280)
+	ids, things, _ := s.itemDeck()
+	if len(ids) == 0 {
+		t.Skip("the fixture has no artifacts")
+	}
+	it := things[ids[0]]
+	if err := tt.Click("Open artifact: " + it.Title); err != nil {
+		t.Fatal(err)
+	}
+	settle()
+	if s.item != it.ID || !s.itemInActive() || !s.chatPageOn() {
+		t.Fatalf("item = %q inActive = %v chat page = %v after the Shelf press", s.item, s.itemInActive(), s.chatPageOn())
+	}
+	if _, ok := tt.Find("Open artifact: " + it.Title); !ok {
+		t.Error("the Shelf went away beside the artifact")
+	}
+	if !s.shelfShown(chatShelfItem{t: it.FleetAttachment}) {
+		t.Error("the open artifact's Shelf row is not marked")
+	}
+	for _, label := range []string{"Back to agents", "Whole stage", "Close " + it.Title} {
+		if _, ok := tt.Find(label); !ok {
+			t.Errorf("the head has no %q key", label)
+		}
+	}
+	col, ok := tt.Find("Close " + it.Title)
+	if side, sok := tt.Find("Open artifact: " + it.Title); ok && sok && col.X <= side.X+side.W {
+		t.Errorf("the head's × at x %v stands over the Shelf (its right %v)", col.X, side.X+side.W)
+	}
+
+	if err := tt.Click("Whole stage"); err != nil {
+		t.Fatal(err)
+	}
+	settle()
+	if !s.fullMax || s.itemInActive() || s.item != it.ID {
+		t.Fatalf("full screen: max = %v inActive = %v item = %q", s.fullMax, s.itemInActive(), s.item)
+	}
+	if err := tt.Click("Back into the Active column"); err != nil {
+		t.Fatal(err)
+	}
+	settle()
+	if !s.itemInActive() {
+		t.Fatal("the artifact did not come back into the Active column")
+	}
+	if err := tt.Click("Close " + it.Title); err != nil {
+		t.Fatal(err)
+	}
+	settle()
+	if s.item != "" || !s.agentsChatOn() {
+		t.Fatalf("close left item = %q", s.item)
+	}
+}
+
+// A phone's narrow stage keeps the artifact over the whole stage: the column is a desk's.
+func TestItemInActiveNotOnPhone(t *testing.T) {
+	s, _, settle := chatFullWorld(t, 600)
+	ids, _, _ := s.itemDeck()
+	if len(ids) == 0 {
+		t.Skip("the fixture has no artifacts")
+	}
+	s.openItem(ids[0])
+	settle()
+	if s.itemInActive() {
+		t.Error("the artifact stands in the Active column on a phone")
+	}
+}

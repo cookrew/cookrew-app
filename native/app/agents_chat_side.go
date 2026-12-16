@@ -139,8 +139,12 @@ func (s *Store) shelfPress(it chatShelfItem) {
 	s.openItem(it.t.ID)
 }
 
-// shelfShown is whether the row is the one open under the transcript of the agent in full.
+// shelfShown is whether the row is the one open: under the transcript of the agent in full,
+// or in full itself in the Active column.
 func (s *Store) shelfShown(it chatShelfItem) bool {
+	if s.item != "" {
+		return s.item == it.t.ID
+	}
 	st := &s.deep.arts
 	return it.mine && s.full != "" && st.open == it.t.ID && st.openFor == s.full
 }

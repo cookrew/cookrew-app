@@ -532,8 +532,8 @@ func (s *Store) stopAgentsChat(c *ui.Context, k Ink, ws *FleetWorkspace, w, h fl
 			benchW := s.chatSideWidth(width)
 			s.chatSide(c, k, ws, lanes, benchW, max(1, f32(h)-foot))
 			pinned := f32(s.railDesignReserve(w))
-			if s.full != "" {
-				// An agent in full stands in the Active column (full_active.go).
+			if s.full != "" || s.item != "" {
+				// An agent or an artifact in full stands in the Active column (full_active.go).
 				s.chatFullColumn(c, k, max(240, width-benchW-pinned), max(1, f32(h)-foot))
 				return
 			}
