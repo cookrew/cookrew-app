@@ -65,7 +65,6 @@ var senderLine = regexp.MustCompile(`^\[from: ([^\]\r\n]{1,120})\](?:[ \t]+|[ \t
 
 // splitSender is who signed text and text without the signature ("" when unsigned).
 func splitSender(text string) (string, string) {
-	text = withoutRoomBlock(text) // the unread room an @ carried is context, not what was said (room_chat.go)
 	m := senderLine.FindStringSubmatchIndex(text)
 	if m == nil {
 		return "", text

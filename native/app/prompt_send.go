@@ -31,11 +31,6 @@ func (s *Store) promptSubmit(to string, rows []whoRow) {
 	text := *d
 	arts, item := s.promptArtifacts(), s.attachedItem(to)
 	plan := planSend(text, to, s.full, mentionTarget(text, rows))
-	// On the chat page the box is a chat box: the room hears it, an @ reaches its agent (room_chat.go).
-	if s.roomTakes(to, plan, text, item, arts, rows) {
-		p.bufSet = false
-		return
-	}
 	switch plan.Kind {
 	case "mention":
 		out, _ := saidAs(withItemRef(plan.Words, item, arts), plan.ID, arts, rows)
