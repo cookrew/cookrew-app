@@ -2,6 +2,10 @@ package app
 
 import (
 	"context"
+	"image/png"
+	"math"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -270,5 +274,40 @@ func TestRoomBoxIsAlwaysThere(t *testing.T) {
 	capsule, ok := tt.Find(label)
 	if !ok || capsule.Y+capsule.H > box.Y {
 		t.Fatalf("the capsule (%q) is not over the box: capsule %+v found %v, box %+v", label, capsule, ok, box)
+	}
+}
+
+// A short timeline kept at its foot still draws every row: the scroll's "to the bottom" is an
+// unclamped MaxFloat32 when nothing scrolls, and the rows out of sight must not read it as theirs
+// (owner 12-16, 0.8.77: the room's messages were blank above the only agent).
+func TestRoomShortTimelineDrawsEveryRow(t *testing.T) {
+	s, _, tt, _, cancel := roomChatStore(t)
+	defer cancel()
+	ws := s.openWorkspace()
+	now := float64(time.Now().UnixMilli())
+	s.room = roomChat{ws: ws.ID, at: time.Now(), entries: []source.RoomLogEntry{
+		{ID: 1, At: now, Kind: "say", From: source.RoomLogPerson{Name: "You"}, Text: "第一句在不在"},
+	}}
+	tt.Frame()
+	tt.Frame()
+	s.chatScroll.Y = math.MaxFloat32
+	tt.Frame()
+	tt.Frame()
+	if !strings.Contains(strings.Join(tt.Texts(), "\n"), "第一句在不在") {
+		t.Fatalf("the room's message is a blank placeholder: %q", tt.Texts())
+	}
+	if dir := os.Getenv("CHAT_SHOT"); dir != "" {
+		// As the window has it: motion on, the merged dock, the box at the foot.
+		dockMergedOn = true
+		defer func() { dockMergedOn = false }()
+		tt.SetPreferences(ui.Preferences{TextScale: 1})
+		for i := 0; i < 20; i++ {
+			tt.Advance(50 * time.Millisecond)
+			tt.Frame()
+		}
+		if f, err := os.Create(filepath.Join(dir, "room-short.png")); err == nil {
+			png.Encode(f, tt.Image())
+			f.Close()
+		}
 	}
 }
