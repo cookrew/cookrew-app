@@ -11449,20 +11449,37 @@ function registerIpc(handlers: RestoreHandlers): void {
     if (typeof text !== 'string' || !text.trim()) throw new Error('Nothing to say')
     return roomLog.append(roomOf(workspaceId), { kind: 'say', from: { name: 'You' }, text })
   })
-  ipcMain.handle('room-log:mention', async (_e, terminalId: unknown, words: unknown) => {
-    if (typeof terminalId !== 'string' || typeof words !== 'string' || !words.trim()) throw new Error('Say something to the agent')
-    const hit = store.nodeAcrossWorkspaces(terminalId)
-    if (!hit || hit.node.kind !== 'terminal') throw new Error('No such agent in this room')
-    try {
-      await wakeAgent(terminalId)
-    } catch (error) {
-      console.warn('[cookrew] room: wake before an @ failed:', error)
+  // One message naming several agents is one entry; each named agent gets it
+  // with its own unread block. Answers per agent, so one that could not take it
+  // does not hide the ones that did.
+  ipcMain.handle('room-log:mention', async (_e, terminalIds: unknown, words: unknown) => {
+    const ids = (Array.isArray(terminalIds) ? terminalIds : [terminalIds]).filter((id): id is string => typeof id === 'string' && id !== '')
+    if (ids.length === 0 || ids.length > 20 || typeof words !== 'string' || !words.trim()) throw new Error('Say something to an agent')
+    const hits = ids.map((id) => ({ id, hit: store.nodeAcrossWorkspaces(id) }))
+    const workspaceId = hits[0].hit?.workspaceId
+    if (!workspaceId || hits.some(({ hit }) => !hit || hit.node.kind !== 'terminal' || hit.workspaceId !== workspaceId)) {
+      throw new Error('Every agent named must be in this room')
     }
-    const said = roomLog.mention(hit.workspaceId, { name: 'You' }, { name: hit.node.name, terminalId }, words)
-    const result = await dispatchService.dispatch(terminalId, { text: said.prompt, queue: true })
-    const body = result.body as { dispatchId?: string; error?: string; queued?: boolean; position?: number }
-    if (result.status !== 202 || !body.dispatchId) throw new Error(body.error ?? `Not sent (${result.status})`)
-    return { entry: said.entry, dispatchId: body.dispatchId, queued: body.queued === true, unread: said.window.shown.length, older: said.window.older }
+    const said = roomLog.mention(workspaceId, { name: 'You' }, hits.map(({ id, hit }) => ({ name: hit!.node.name, terminalId: id })), words)
+    const sent = await Promise.all(said.given.map(async (g) => {
+      try {
+        await wakeAgent(g.terminalId)
+      } catch (error) {
+        console.warn('[cookrew] room: wake before an @ failed:', error)
+      }
+      const result = await dispatchService.dispatch(g.terminalId, { text: g.prompt, queue: true })
+      const body = result.body as { dispatchId?: string; error?: string; queued?: boolean }
+      const ok = result.status === 202 && !!body.dispatchId
+      return {
+        terminalId: g.terminalId,
+        dispatchId: ok ? body.dispatchId : '',
+        queued: body.queued === true,
+        unread: g.window.shown.length,
+        older: g.window.older,
+        ...(ok ? {} : { error: body.error ?? `Not sent (${result.status})` })
+      }
+    }))
+    return { entry: said.entry, sent }
   })
 
   // Acknowledge-on-view: the renderer reports "user is viewing this

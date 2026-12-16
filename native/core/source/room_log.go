@@ -27,20 +27,28 @@ type RoomLogEntry struct {
 	Text string          `json:"text"`
 }
 
-// RoomMentionSent is an @ on its way: the logged entry, and how much unread chat went with it.
+// RoomGivenSent is one named agent's share of an @: its dispatch, and how much unread chat went with it.
+type RoomGivenSent struct {
+	TerminalID string `json:"terminalId"`
+	DispatchID string `json:"dispatchId"`
+	Queued     bool   `json:"queued"`
+	Unread     int    `json:"unread"`
+	Older      int    `json:"older"`
+	// Error says why this one did not take it ("" when it did).
+	Error string `json:"error,omitempty"`
+}
+
+// RoomMentionSent is an @ on its way: the one logged entry, and each named agent's share.
 type RoomMentionSent struct {
-	Entry      RoomLogEntry `json:"entry"`
-	DispatchID string       `json:"dispatchId"`
-	Queued     bool         `json:"queued"`
-	Unread     int          `json:"unread"`
-	Older      int          `json:"older"`
+	Entry RoomLogEntry    `json:"entry"`
+	Sent  []RoomGivenSent `json:"sent"`
 }
 
 // RoomLogBook is what the chat page asks of its machine about the room's chat.
 type RoomLogBook interface {
 	RoomLogList(ctx context.Context, workspaceID string, limit int) ([]RoomLogEntry, error)
 	RoomLogSay(ctx context.Context, workspaceID, text string) (RoomLogEntry, error)
-	RoomLogMention(ctx context.Context, terminalID, words string) (RoomMentionSent, error)
+	RoomLogMention(ctx context.Context, terminalIDs []string, words string) (RoomMentionSent, error)
 }
 
 var errNoShell = errors.New("no shell")
@@ -69,12 +77,12 @@ func (o *Owner) RoomLogSay(ctx context.Context, workspaceID, text string) (RoomL
 	return out, json.Unmarshal(raw, &out)
 }
 
-func (o *Owner) RoomLogMention(ctx context.Context, terminalID, words string) (RoomMentionSent, error) {
+func (o *Owner) RoomLogMention(ctx context.Context, terminalIDs []string, words string) (RoomMentionSent, error) {
 	var out RoomMentionSent
 	if o.Link == nil {
 		return out, errNoShell
 	}
-	raw, err := o.invoke(ctx, "room-log:mention", terminalID, words)
+	raw, err := o.invoke(ctx, "room-log:mention", terminalIDs, words)
 	if err != nil {
 		return out, err
 	}
