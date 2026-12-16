@@ -538,10 +538,11 @@ func (s *Store) stopAgentsChat(c *ui.Context, k Ink, ws *FleetWorkspace, w, h fl
 func (s *Store) chatFeed(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatStations, arts stationArtifacts, width float32, narrow bool) {
 	ui.Column(c).Width(width).Grow(1).FillHeight().MinHeight(0).Clip().Children(func() {
 		s.chatFeedHeader(c, k, ws, lanes, arts)
+		s.roomRefresh(ws.ID, false)
+		items := s.chatItems(ws, lanes.feed)
 		tail := ws.ID
-		if n := len(lanes.feed); n > 0 {
-			a := lanes.feed[n-1]
-			tail += fmt.Sprintf("/%s/%v", a.ID, s.chatAt(a))
+		if n := len(items); n > 0 {
+			tail += fmt.Sprintf("/%s/%v", items[n-1].key, items[n-1].at)
 		}
 		if tail != s.chatTail && s.chatScroll.Y >= s.chatScroll.MaxY-32 {
 			s.chatScroll.Y = math.MaxFloat32
@@ -558,8 +559,8 @@ func (s *Store) chatFeed(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatSta
 			}
 			body := ui.Column(c.Key("chat-turns-body")).Width(width).Padding(10, pad, 12, pad).Gap(10)
 			body.Translate(0, s.chatBounceShift(c, body)).Children(func() {
-				if len(lanes.feed) == 0 {
-					ui.Text(c, "No one is talking yet. Choose an agent on the bench to start.").Font(k.face()).FontSize(13).TextColor(k.Muted).Wrap()
+				if len(items) == 0 {
+					ui.Text(c, "No one is talking yet. Say something, or @ an agent on the bench to start.").Font(k.face()).FontSize(13).TextColor(k.Muted).Wrap()
 				}
 				// Only the rows in sight are built: a phone pans a busy conversation without
 				// reshaping 60 messages a frame (owner 12-10: 滑动有点不跟手). A row knows its
@@ -567,19 +568,24 @@ func (s *Store) chatFeed(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatSta
 				top := float64(s.chatScroll.Y) - 200
 				bottom := float64(s.chatScroll.Y) + s.chatViewH + 200
 				y := 0.0
-				for _, a := range lanes.feed {
-					h := float64(s.chatRowH[a.ID])
+				for _, it := range items {
+					h := float64(s.chatRowH[it.key])
 					if h > 0 && (y+h < top || y > bottom) {
 						ui.Box(c).Height(float32(h)) // in sight: a placeholder keeps the flow
 						y += h + 10
 						continue
 					}
-					row := s.chatMessage(c, k, ws, a, arts.byAgent[a.ID], max(1, width-2*pad))
+					var row ui.Element
+					if it.say != nil {
+						row = s.chatRoomSay(c, k, ws, *it.say, max(1, width-2*pad))
+					} else {
+						row = s.chatMessage(c, k, ws, *it.agent, arts.byAgent[it.agent.ID], max(1, width-2*pad))
+					}
 					if b := row.Bounds(); b.H > 0 {
 						if s.chatRowH == nil {
 							s.chatRowH = map[string]float32{}
 						}
-						s.chatRowH[a.ID] = b.H
+						s.chatRowH[it.key] = b.H
 						y += float64(b.H) + 10
 					} else {
 						y += 200
