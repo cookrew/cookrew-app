@@ -141,6 +141,9 @@ func (s *Store) makeAgentOn(harness string) {
 			s.leaveToast("New "+harness+" agent", "")
 			if made.ID != "" {
 				s.pr.standIn, s.pr.standAt = made.ID, s.promptViewKey()
+				// Its full view opens once the fleet has it (media_open.go · openMadeCard).
+				st := &s.deep.arts
+				st.openingAgent, st.openingAt, st.opening, st.openingFull = made.ID, time.Now(), "", false
 			}
 		})
 	}()

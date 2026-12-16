@@ -1,7 +1,9 @@
 package app
 
 import (
+	"encoding/json"
 	"strings"
+	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/source"
 	"github.com/egoist/mygo/ui"
@@ -121,12 +123,24 @@ func (s *Store) addRoomNode(makers source.Makers, node map[string]any, what stri
 	st := &s.deep.arts
 	st.making, st.roomErr = what, ""
 	ctx := s.ctx
+	id, _ := node["id"].(string)
 	go func() {
-		_, err := makers.AddNode(ctx, node)
+		raw, err := makers.AddNode(ctx, node)
 		msg := ""
 		if err != nil {
 			msg = "That " + what + " could not be made: Error: " + err.Error()
+		} else {
+			var made struct{ ID string }
+			if json.Unmarshal(raw, &made) == nil && made.ID != "" {
+				id = made.ID
+			}
 		}
-		s.update(func() { st.making, st.roomErr = "", msg })
+		s.update(func() {
+			st.making, st.roomErr = "", msg
+			if msg == "" && id != "" {
+				// Made: its own view opens once the workspace has it (media_open.go · openMadeCard).
+				st.opening, st.openingAt, st.openingFull, st.openingAgent = id, time.Now(), true, ""
+			}
+		})
 	}()
 }
