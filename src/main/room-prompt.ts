@@ -13,7 +13,6 @@ export function roomPrompt(): string {
     '  cookrew room search "<words>" [--from "<name>"] [--limit 20]   messages with all those words, newest first',
     '  cookrew room read [--last 30] [--before <id>]                  the latest messages, or the ones before #id',
     '  cookrew room unread                                            what people said since you were last @\'d',
-    '  cookrew room say "<words>"                                     say something to the room (to give an agent work, use cookrew ask)',
-    'Your finished replies go into the room by themselves. Never put secrets, file contents or transcripts into the room.'
+    'Answer in your reply, as always: it goes into the room by itself. Do not post your answer to the room yourself. Never put secrets, file contents or transcripts into the room.'
   ].join('\n')
 }

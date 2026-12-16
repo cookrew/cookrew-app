@@ -119,5 +119,8 @@ describe('cookrew room', () => {
     expect(text).toContain('cookrew room search')
     expect(text).toContain('that last line is your task')
     expect(text).toContain('Other agents\' replies')
+    // An agent that posts its answer with room say answers twice (owner 12-16: 这好奇怪).
+    expect(text).not.toContain('cookrew room say')
+    expect(text).toContain('it goes into the room by itself')
   })
 })
