@@ -295,9 +295,9 @@ func (s *Store) fullWherePill(c *ui.Context, k Ink, w float64) {
 	backWord := s.fullBackWord()
 	At(ui.Row(c).Height(36).Padding(4, 14, 4, 4).Gap(8).AlignItems(ui.Center).Radius(k.R(999)).Background(k.Card).Opacity(0.9).
 		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 8, 24, 0, k.shadow(k.ShadowSm)).Children(func() {
-		ui.Box(c).Size(28, 28).Radius(k.R(14)).Background(k.Paper).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		tapFeel(ui.Box(c).Size(28, 28).Radius(k.R(14)).Background(k.Paper).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			ui.Text(c, "‹").Font(k.face()).FontSize(20).FontWeight(600).TextColor(k.Ink).LineHeight(1)
-		}).Key("full-back").Label("Back to " + backWord).OnClick(func() { s.openFull("") })
+		}).Key("full-back").Label("Back to "+backWord).OnClick(func() { s.openFull("") }), k.Ink, k.R(14))
 		ui.Text(c, backWord).Font(k.face()).FontSize(12).Italic().TextColor(k.InkSoft)
 	}), w/2-52.4, 10).Key("full-where")
 }

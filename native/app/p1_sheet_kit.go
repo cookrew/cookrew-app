@@ -58,7 +58,7 @@ func p1SheetFrameHead(c *ui.Context, k Ink, w, h, width, headH float32, label st
 
 // p1Close is .gs-x: a bare ✕ in ink-soft, 4/8 around it.
 func p1Close(c *ui.Context, k Ink, closeIt func()) {
-	ui.Box(c).Height(26).Padding(0, 8).AlignItems(ui.Center).Justify(ui.Center).Label(lit("ProfileSheet.tsx", "Close")).OnClick(closeIt).Children(func() {
+	tapFeel(ui.Box(c).Height(26).Padding(0, 8).AlignItems(ui.Center).Justify(ui.Center).Label(lit("ProfileSheet.tsx", "Close")).OnClick(closeIt), k.Ink, 0).Children(func() {
 		ui.Text(c, "✕").Font(Sans).FontSize(15).TextColor(k.InkSoft)
 	})
 }
@@ -96,7 +96,7 @@ func p1Btn(c *ui.Context, k Ink, label, tone string, disabled bool, do func()) u
 	if disabled {
 		b.Opacity(0.45)
 	} else if do != nil {
-		b.OnClick(do)
+		tapFeel(b.OnClick(do), k.Ink, 0)
 	}
 	return b
 }
@@ -119,7 +119,7 @@ func p1Tabs(c *ui.Context, k Ink, w float32, current string, options []string, l
 					ui.Box(c).FillWidth().Height(3).Background(underline)
 				})
 				if !locked {
-					tab.OnClick(func() { pick(label) })
+					tapFeel(tab.OnClick(func() { pick(label) }), k.Ink, 0)
 				}
 			}
 		})
@@ -141,7 +141,7 @@ func p1HeadTitle(c *ui.Context, k Ink, title string) {
 func p1CardHead(c *ui.Context, k Ink, w float32, title, closeLabel string, closeIt func()) {
 	ui.Row(c).Width(w).AlignItems(ui.Start).Label(title).Children(func() {
 		ui.Text(c, title).Font(k.face()).FontSize(18).FontWeight(600).LineHeight(25.0 / 18).TextColor(k.Ink).Wrap().Width(w - 29)
-		ui.Box(c).Margin(1, 0, 0, 0).Height(26).Width(28).AlignItems(ui.Center).Justify(ui.Center).Label(closeLabel).OnClick(closeIt).Children(func() {
+		tapFeel(ui.Box(c).Margin(1, 0, 0, 0).Height(26).Width(28).AlignItems(ui.Center).Justify(ui.Center).Label(closeLabel).OnClick(closeIt), k.Ink, 0).Children(func() {
 			ui.Text(c, "✕").Font(Sans).FontSize(15).TextColor(k.InkSoft)
 		})
 	})

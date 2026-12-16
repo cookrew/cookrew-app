@@ -135,8 +135,8 @@ func (s *Store) p1MetricsPanel(c *ui.Context, k Ink, m *p1Metrics, w, h float32)
 				ui.Box(c).Grow(1).Margin(0, 4, 0, 0).AlignItems(ui.End).Children(func() {
 					ui.Text(c, count).Font(Mono).FontSize(11).TextColor(k.Muted).NoWrap()
 				})
-				ui.Box(c).Size(30, 30).Radius(k.R(5)).Background(k.Card).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center).
-					Label("Close").OnClick(closeIt).Children(func() { k.CrGlyph(c, "close", k.Ink, 12) })
+				tapFeel(ui.Box(c).Size(30, 30).Radius(k.R(5)).Background(k.Card).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center).
+					Label("Close").OnClick(closeIt), k.Ink, k.R(5)).Children(func() { k.CrGlyph(c, "close", k.Ink, 12) })
 			})
 			if m.truncated {
 				p1MetricsBanner(c, k, inner, m.rng)

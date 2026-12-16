@@ -30,7 +30,7 @@ func (t *petTroop) face(c *ui.Context, k Ink, m petMember, group bool, onOpen fu
 	default:
 		e = petCoin(c, k, d)
 	}
-	e.Label(m.Label).Key("pet-" + t.key + "-" + m.ID).OnClick(func() { t.click(m.ID, onOpen) })
+	tapFeel(e.Label(m.Label).Key("pet-"+t.key+"-"+m.ID).OnClick(func() { t.click(m.ID, onOpen) }), k.Ink, 0)
 	if e.Hovered() && !t.tucked && !t.dragging {
 		t.hover = m.ID
 	} else if t.hover == m.ID {

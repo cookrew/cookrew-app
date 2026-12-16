@@ -189,7 +189,7 @@ func (s *Store) filesPath(c *ui.Context, k Ink, f *filesSheet, bw float32) {
 				ui.Text(c, name).Font(Mono).FontSize(14).LineHeight(1.4).TextColor(k.Ink).Padding(0, 0, 1, 0)
 				return
 			}
-			ui.Box(c).MinHeight(40).Justify(ui.Center).Key("files-path-" + name).Label(name).OnClick(func() { s.filesGo(to) }).Children(func() {
+			tapFeel(ui.Box(c).MinHeight(40).Justify(ui.Center).Key("files-path-"+name).Label(name).OnClick(func() { s.filesGo(to) }), k.Ink, 0).Children(func() {
 				ui.Text(c, name).Font(Mono).FontSize(14).LineHeight(1.4).TextColor(k.Ink).Underline().Padding(0, 0, 1, 0)
 			})
 		}
@@ -216,7 +216,7 @@ func filesRow(c *ui.Context, k Ink, bw float32, name, small string, open func())
 	row := ui.Row(c).Width(bw).MinHeight(45).Padding(10, 14).Gap(12).AlignItems(ui.Center).Justify(ui.SpaceBetween).
 		BorderWidth(0, 0, 1, 0).BorderColor(k.Rule).Key("file-" + name)
 	if open != nil {
-		row.Label(name).OnClick(open)
+		tapFeel(row.Label(name).OnClick(open), k.Ink, 0)
 		if row.Hovered() {
 			row.Background(k.GoldSoft)
 		}

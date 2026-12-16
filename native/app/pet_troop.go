@@ -212,13 +212,13 @@ func (t *petTroop) view(c *ui.Context, k Ink, vw, vh, bandTop, floor float32, me
 			if t.expanded {
 				word, title = "–", "Fewer"
 			}
-			petCoin(c, k, 38).Label(title).Tooltip(title).Key("pets-more-" + t.key).OnClick(func() {
+			tapFeel(petCoin(c, k, 38).Label(title).Tooltip(title).Key("pets-more-"+t.key).OnClick(func() {
 				if t.swallow {
 					t.swallow = false
 					return
 				}
 				t.expanded = !t.expanded
-			}).Children(func() {
+			}), k.Ink, 0).Children(func() {
 				ui.Text(c, word).Font(Mono).FontSize(11).FontWeight(700).TextColor(k.InkSoft)
 			})
 		}
@@ -276,7 +276,7 @@ func (t *petTroop) grip(c *ui.Context, k Ink, W, H float64) {
 	if t.tucked {
 		title, label = "Show the "+t.label, "Show the "+t.label
 	}
-	g := ui.Box(c).Size(30, 14).AlignItems(ui.Center).Justify(ui.Center).Label(label).Tooltip(title).Key("pets-grip-" + t.key).OnClick(t.tuck)
+	g := tapFeel(ui.Box(c).Size(30, 14).AlignItems(ui.Center).Justify(ui.Center).Label(label).Tooltip(title).Key("pets-grip-"+t.key).OnClick(t.tuck), k.Ink, 0)
 	g.Children(func() {
 		ui.Text(c, "⋮⋮").FontSize(11).LetterSpacing(-2).TextColor(k.Muted).Rotate(90)
 	})

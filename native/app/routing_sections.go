@@ -70,14 +70,14 @@ func (s *Store) routeAccounts(c *ui.Context, k Ink, st *RouteState, w float32) {
 				if line == "" || busy != "" {
 					it.Opacity(0.5)
 				} else {
-					it.OnClick(func() { r.addOpen = false; s.runSetupLine(line) })
+					tapFeel(it.OnClick(func() { r.addOpen = false; s.runSetupLine(line) }), k.Ink, 0)
 				}
 			}
 			su := st.Setup
 			item("Subscription", su.AddSubscriptionLine+" · claude login · gemini auth", su.AddSubscriptionLine)
 			// Keys are typed into Magpie's own page, never a terminal (routing/magpie-card.ts).
 			settings := func(title, hint string) {
-				ui.Column(c).FillWidth().Padding(7, 10).Gap(2).Label(title).OnClick(func() { r.addOpen = false; s.openMagpieSettings() }).Children(func() {
+				tapFeel(ui.Column(c).FillWidth().Padding(7, 10).Gap(2).Label(title).OnClick(func() { r.addOpen = false; s.openMagpieSettings() }), k.Ink, 0).Children(func() {
 					ui.Text(c, title).Font(Sans).FontSize(12.5).FontWeight(700).TextColor(k.Ink)
 					ui.Text(c, hint).Font(Mono).FontSize(10.5).TextColor(k.Muted).Wrap().Width(min(w, 360) - 24)
 				})
@@ -117,7 +117,7 @@ func (s *Store) routeAccounts(c *ui.Context, k Ink, st *RouteState, w float32) {
 				if on(id) {
 					bg, border = k.Gold, k.Rule
 				}
-				ui.Box(c).Padding(2, 7).Background(bg).Border(1.5, border).Label(label + " " + id).OnClick(func() { set(id) }).Children(func() {
+				tapFeel(ui.Box(c).Padding(2, 7).Background(bg).Border(1.5, border).Label(label+" "+id).OnClick(func() { set(id) }), k.Ink, 0).Children(func() {
 					ui.Text(c, id).Font(Mono).FontSize(11).TextColor(k.Ink).NoWrap()
 				})
 			}
@@ -165,8 +165,8 @@ func (s *Store) routeAccounts(c *ui.Context, k Ink, st *RouteState, w float32) {
 		arrow = "▾"
 	}
 	ui.Column(c).Width(w).Border(1.5, k.Hair2).Background(k.Paper2).Children(func() {
-		ui.Text(c, Caps(arrow+" Model catalogue · "+count+" · /v1/models")).Font(Mono).FontSize(8.5).LetterSpacing(1).TextColor(k.InkSoft).
-			Padding(6, 10).Label("Model catalogue").OnClick(func() { r.catalogue = !r.catalogue })
+		tapFeel(ui.Text(c, Caps(arrow+" Model catalogue · "+count+" · /v1/models")).Font(Mono).FontSize(8.5).LetterSpacing(1).TextColor(k.InkSoft).
+			Padding(6, 10).Label("Model catalogue").OnClick(func() { r.catalogue = !r.catalogue }), k.Ink, 0)
 		if r.catalogue {
 			for _, m := range st.Models {
 				owner := m.OwnedBy
@@ -314,10 +314,10 @@ func (s *Store) routeLive(c *ui.Context, k Ink, st *RouteState, w float32) {
 		}
 		at := time.UnixMilli(int64(d.At)).Format("15:04:05")
 		id := d.TerminalID
-		ui.Row(c).Width(w).Padding(4, 8).Gap(6).AlignItems(ui.Center).Label("Route of " + name).OnClick(func() {
+		tapFeel(ui.Row(c).Width(w).Padding(4, 8).Gap(6).AlignItems(ui.Center).Label("Route of "+name).OnClick(func() {
 			s.routing.open = false
 			s.openFull(id)
-		}).Children(func() {
+		}), k.Ink, 0).Children(func() {
 			for i, cell := range []string{at, name, "→", routeHeadOf(d), "→", model, decisionFacts(d)} {
 				ui.Text(c, cell).Font(Mono).FontSize(11).TextColor(k.Ink).SingleLine().Width([]float32{62, 110, 20, 160, 20, 190, w - 640}[i])
 			}
@@ -369,9 +369,9 @@ func (s *Store) routeSetup(c *ui.Context, k Ink, w float32) {
 		arrow = "▸"
 	}
 	ui.Column(c).Width(w).Margin(8, 0, 0, 0).Border(1.5, k.Hair2).Background(k.Paper2).Children(func() {
-		ui.Text(c, Caps(arrow+" Setup terminal · every button above lands on one line here · the phone drives the same PTY")).
+		tapFeel(ui.Text(c, Caps(arrow+" Setup terminal · every button above lands on one line here · the phone drives the same PTY")).
 			Font(Mono).FontSize(8.5).LetterSpacing(1).TextColor(k.InkSoft).Padding(6, 10).Label("Setup terminal").
-			OnClick(func() { r.setupFolded = !r.setupFolded })
+			OnClick(func() { r.setupFolded = !r.setupFolded }), k.Ink, 0)
 		if r.setupFolded {
 			return
 		}

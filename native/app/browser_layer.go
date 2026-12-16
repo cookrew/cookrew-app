@@ -189,8 +189,8 @@ func (s *Store) browserPage(c *ui.Context, k Ink, t thing, card Card, w, h float
 		} else {
 			btn = ui.Box(c).Height(18).MinWidth(28).Padding(0, 8)
 		}
-		btn.Radius(k.R(6)).Background(bg).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).
-			Key("browser-" + label).Label(label).OnClick(click).Children(func() {
+		tapFeel(btn.Radius(k.R(6)).Background(bg).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).
+			Key("browser-"+label).Label(label).OnClick(click), k.Ink, k.R(6)).Children(func() {
 			switch glyph {
 			case "plus", "expand", "collapse":
 				k.CrGlyph(c, glyph, k.Ink, 12)
@@ -242,12 +242,12 @@ func (s *Store) browserPage(c *ui.Context, k Ink, t thing, card Card, w, h float
 			if !phone {
 				plate.Grow(1)
 			}
-			plate.Children(func() {
+			tapFeel(plate.Children(func() {
 				ui.Text(c, pageHeading(active)).Font(Sans).FontSize(12).FontWeight(600).TextColor(k.Ink).SingleLine().Width(wordsW)
 				if sub != "" {
 					ui.Text(c, sub).Font(Mono).FontSize(9.5).TextColor(k.Muted).SingleLine().Width(wordsW)
 				}
-			}).Key("browser-idplate").Label("Address: " + active.URL).OnClick(func() { s.browserEditAddress(card) })
+			}).Key("browser-idplate").Label("Address: "+active.URL).OnClick(func() { s.browserEditAddress(card) }), k.Ink, k.R(6))
 		}
 		// Tabs cost nothing until there is more than one: the strip opens from this pill,
 		// as bare as its neighbours (.on paints nothing over the second paper here).
@@ -278,12 +278,12 @@ func (s *Store) browserPageUnder(c *ui.Context, k Ink, t thing, card Card, w, h,
 				if on {
 					bg, fg, line = k.GoldSoft, k.Ink, k.SealText
 				}
-				ui.Row(c).Height(22).MaxWidth(200).Padding(0, 5.5, 0, 10.5).Gap(6).AlignItems(ui.Center).Radius(k.R(3)).Background(bg).InsetShadow(0, 0, 0, 1, line).
-					Key("browser-tab-" + tab.ID).Label(tab.URL).OnClick(func() { s.patchBrowser(card.ID, selectTabPatch(tab)) }).Children(func() {
+				tapFeel(ui.Row(c).Height(22).MaxWidth(200).Padding(0, 5.5, 0, 10.5).Gap(6).AlignItems(ui.Center).Radius(k.R(3)).Background(bg).InsetShadow(0, 0, 0, 1, line).
+					Key("browser-tab-"+tab.ID).Label(tab.URL).OnClick(func() { s.patchBrowser(card.ID, selectTabPatch(tab)) }), k.Ink, k.R(3)).Children(func() {
 					ui.Text(c, tabLabel(tab)).Font(Mono).FontSize(10.5).TextColor(fg).SingleLine().MaxWidth(160)
-					ui.Box(c).Padding(1, 3).Key("browser-tab-close-" + tab.ID).Label("Close tab").OnClick(func() {
+					tapFeel(ui.Box(c).Padding(1, 3).Key("browser-tab-close-"+tab.ID).Label("Close tab").OnClick(func() {
 						s.patchBrowser(card.ID, closeTabPatch(card, tab.ID))
-					}).Children(func() {
+					}), k.Ink, 0).Children(func() {
 						ui.Text(c, "×").Font(Mono).FontSize(12).LineHeight(1).TextColor(k.Muted)
 					})
 				})
@@ -338,8 +338,8 @@ func (s *Store) browserEditAddress(card Card) {
 func (s *Store) browserTabsPill(c *ui.Context, k Ink, card Card) ui.Element {
 	b, n := s.chromeFor(card), len(browserTabs(card))
 	label := fmt.Sprintf("%d tabs", n)
-	return ui.Row(c).Width(37.8).Padding(0, 8).Gap(4).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).
-		Key("browser-" + label).Label(label).OnClick(func() { b.tabsOpen = !b.tabsOpen }).Children(func() {
+	return tapFeel(ui.Row(c).Width(37.8).Padding(0, 8).Gap(4).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).
+		Key("browser-"+label).Label(label).OnClick(func() { b.tabsOpen = !b.tabsOpen }), k.Ink, 0).Children(func() {
 		k.CrGlyph(c, "browser", k.Ink, 12)
 		ui.Text(c, strconv.Itoa(n)).Font(Mono).FontSize(9).LineHeight(1).TextColor(k.Ink).NoWrap()
 	})

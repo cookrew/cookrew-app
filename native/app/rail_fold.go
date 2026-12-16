@@ -232,8 +232,8 @@ func (s *Store) railName() string {
 
 // railFoldButton folds the open rail to its strip: the foot row's first control.
 func (s *Store) railFoldButton(c *ui.Context, k Ink, side float32) {
-	ui.Box(c.Key("rail-fold")).Size(side, side).Radius(k.R(6)).AlignItems(ui.Center).Justify(ui.Center).
-		Focusable().Label("Fold the pinned rail").Tooltip("Fold it to the edge").OnClick(func() { s.foldRail(true) }).Children(func() {
+	tapFeel(ui.Box(c.Key("rail-fold")).Size(side, side).Radius(k.R(6)).AlignItems(ui.Center).Justify(ui.Center).
+		Focusable().Label("Fold the pinned rail").Tooltip("Fold it to the edge").OnClick(func() { s.foldRail(true) }), k.Ink, k.R(6)).Children(func() {
 		ui.Text(c, "»").Font(Mono).FontSize(14).LineHeight(1).TextColor(k.InkSoft).PassThrough()
 	})
 }
@@ -241,9 +241,9 @@ func (s *Store) railFoldButton(c *ui.Context, k Ink, side float32) {
 // railEdgeStrip is the folded rail: the stage's right 28, one press anywhere opens it again.
 func (s *Store) railEdgeStrip(c *ui.Context, k Ink, w, h float64) {
 	n := len(s.pinnedCards())
-	ui.Column(c.Key("rail-strip")).Absolute().Left(float32(w-railStripW)).Top(0).Size(railStripW, float32(h)).
+	tapFeel(ui.Column(c.Key("rail-strip")).Absolute().Left(float32(w-railStripW)).Top(0).Size(railStripW, float32(h)).
 		Background(k.GlassCard()).BorderWidth(0, 0, 0, 1).BorderColor(k.Hair2).ZIndex(5).AlignItems(ui.Center).Padding(10, 0).Gap(6).
-		Focusable().Label("Open the pinned " + s.railName()).Tooltip("Open the pinned rail").OnClick(func() { s.foldRail(false) }).Children(func() {
+		Focusable().Label("Open the pinned "+s.railName()).Tooltip("Open the pinned rail").OnClick(func() { s.foldRail(false) }), k.Ink, 0).Children(func() {
 		pinGlyph(c, k, k.Seal, 14, true)
 		if n > 1 {
 			ui.Text(c, fmt.Sprint(n)).Font(Mono).FontSize(10).TextColor(k.InkSoft).PassThrough()
@@ -258,15 +258,15 @@ func (s *Store) railEdgeStrip(c *ui.Context, k Ink, w, h float64) {
 func (s *Store) railEdgeTab(c *ui.Context, k Ink, w, h float64) {
 	top := math.Max(0, (h-railTabH)/2)
 	ws := s.railWorkspace()
-	ui.Row(c.Key("rail-tab")).Absolute().Left(float32(w-railTabW)).Top(float32(top)).Size(railTabW, railTabH).ZIndex(6).
-		Justify(ui.End).Focusable().Label("Open the pinned " + s.railName()).Tooltip("Open the pinned rail").
+	tapFeel(ui.Row(c.Key("rail-tab")).Absolute().Left(float32(w-railTabW)).Top(float32(top)).Size(railTabW, railTabH).ZIndex(6).
+		Justify(ui.End).Focusable().Label("Open the pinned "+s.railName()).Tooltip("Open the pinned rail").
 		OnClick(func() {
 			// One sheet at a time on a phone: the pinned page takes the screen
 			// from a role's detail or review (role_sheet.go closes this one the
 			// other way, with s.rail.sheet = "").
 			s.roles.detail, s.roles.review = nil, nil
 			s.rail.sheet = ws
-		}).Children(func() {
+		}), k.Ink, 0).Children(func() {
 		ui.Column(c).Size(railTabFaceW, railTabH).Background(k.GlassCard()).Border(1, k.Hair2).Radius(k.R(12)).
 			Shadow(0, 4, 12, 0, k.shadow(k.ShadowSm)).AlignItems(ui.Center).Justify(ui.Center).Gap(6).PassThrough().Children(func() {
 			pinGlyph(c, k, k.Seal, 14, true)
@@ -298,15 +298,15 @@ func (s *Store) railSheetView(c *ui.Context, k Ink, lay railLayout, w, h float64
 			if cards := s.railCards(); len(cards) == 1 {
 				front := cards[0]
 				ctl := float32(railSheetHeadH)
-				ui.Box(c.Key("rail-full-"+front.ID)).Size(ctl, ctl).Radius(k.R(6)).AlignItems(ui.Center).Justify(ui.Center).
-					Focusable().Label("Open " + front.Name + " in full").Tooltip("Open it in full").
-					OnClick(func() { s.openItem(front.ID) }).Children(func() {
+				tapFeel(ui.Box(c.Key("rail-full-"+front.ID)).Size(ctl, ctl).Radius(k.R(6)).AlignItems(ui.Center).Justify(ui.Center).
+					Focusable().Label("Open "+front.Name+" in full").Tooltip("Open it in full").
+					OnClick(func() { s.openItem(front.ID) }), k.Ink, k.R(6)).Children(func() {
 					ui.Text(c, "⤢").Font(Mono).FontSize(15).LineHeight(1).TextColor(k.InkSoft).PassThrough()
 				})
 				s.pinButton(c, k, "rail-pin-"+front.ID, front.ID, front.Name).Size(ctl, ctl).Focusable()
 			}
-			ui.Box(c.Key("rail-sheet-close")).Size(railSheetHeadH, railSheetHeadH).AlignItems(ui.Center).Justify(ui.Center).
-				Focusable().Label("Back to the crew").Tooltip("Back to the crew").OnClick(close).Children(func() {
+			tapFeel(ui.Box(c.Key("rail-sheet-close")).Size(railSheetHeadH, railSheetHeadH).AlignItems(ui.Center).Justify(ui.Center).
+				Focusable().Label("Back to the crew").Tooltip("Back to the crew").OnClick(close), k.Ink, 0).Children(func() {
 				ui.Text(c, "×").Font(Mono).FontSize(18).LineHeight(1).TextColor(k.Ink).PassThrough()
 			})
 		})

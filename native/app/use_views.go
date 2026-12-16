@@ -55,10 +55,10 @@ func (s *Store) drawLines(c *ui.Context, k Ink, w float32, ls []uline, h lineHoo
 			t := ui.Text(c, l.Text).Font(Sans).FontSize(12).FontWeight(600).TextColor(k.Gold)
 			if l.Act != "" && h.act != nil {
 				act := l.Act
-				t.Label(l.Text).OnClick(func() { h.act(act) })
+				tapFeel(t.Label(l.Text).OnClick(func() { h.act(act) }), k.Ink, 0)
 			}
 		case "check":
-			ui.Row(c).Width(w).Gap(8).AlignItems(ui.Center).Label(l.Text).OnClick(func() { h.act(l.Act) }).Children(func() {
+			tapFeel(ui.Row(c).Width(w).Gap(8).AlignItems(ui.Center).Label(l.Text).OnClick(func() { h.act(l.Act) }), k.Ink, 0).Children(func() {
 				box := ui.Box(c).Size(14, 14).Radius(k.R(3)).Border(1.5, k.Ink)
 				if h.disabled != nil && h.disabled("checked") {
 					box.Background(k.Ink)

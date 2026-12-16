@@ -55,13 +55,13 @@ func (s *Store) p7BoardBox(c *ui.Context, k Ink, b *boardPanel) {
 		if b.query != "" {
 			label = "Clear"
 		}
-		ui.Box(c).Size(20, 20).Radius(k.R(4)).AlignItems(ui.Center).Justify(ui.Center).Label(label).OnClick(func() {
+		tapFeel(ui.Box(c).Size(20, 20).Radius(k.R(4)).AlignItems(ui.Center).Justify(ui.Center).Label(label).OnClick(func() {
 			if b.query != "" {
 				b.query = ""
 			} else {
 				s.closeBoard()
 			}
-		}).Children(func() {
+		}), k.Ink, k.R(4)).Children(func() {
 			k.CrGlyph(c, "close", k.Muted, 12)
 		})
 	})

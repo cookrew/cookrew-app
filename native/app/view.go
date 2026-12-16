@@ -293,9 +293,9 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 			}
 			// first-run.css · .fr-back: centred under the bar.
 			tw, _ := c.MeasureText(0, ui.Span{Text: "Back to getting started", Font: Mono, Size: 12})
-			ui.Box(c).Absolute().Left(float32(w)/2-tw/2-16).Top(7).Height(32).Padding(0, 16).Radius(k.R(999)).Background(k.Card).
+			tapFeel(ui.Box(c).Absolute().Left(float32(w)/2-tw/2-16).Top(7).Height(32).Padding(0, 16).Radius(k.R(999)).Background(k.Card).
 				Shadow(0, 4, 12, 0, k.shadow(k.ShadowSm)).AlignItems(ui.Center).ZIndex(50).Label("Back to getting started").
-				OnClick(func() { s.first.away = false }).Children(func() {
+				OnClick(func() { s.first.away = false }), k.Ink, k.R(999)).Children(func() {
 				ui.Text(c, "Back to getting started").Font(Mono).FontSize(12).TextColor(k.Ink).NoWrap()
 			})
 		}
@@ -341,7 +341,7 @@ func (s *Store) viewTools(c *ui.Context, k Ink) {
 					bg, fg, _ = k.litBlock()
 				}
 			}
-			ui.Box(c).Size(30, 28).Radius(k.R(6)).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			tapFeel(ui.Box(c).Size(30, 28).Radius(k.R(6)).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 				if l == "grid" {
 					k.Glyph(c, "grid", fg, 12)
 					return
@@ -351,7 +351,7 @@ func (s *Store) viewTools(c *ui.Context, k Ink) {
 					size = []float32{11, 13.5, 16}[i]
 				}
 				ui.Text(c, l).Font(Mono).FontSize(size).FontWeight(600).TextColor(fg)
-			}).Key("tool-" + l + string(rune('0'+i))).OnClick(func() { pick(i) })
+			}).Key("tool-"+l+string(rune('0'+i))).OnClick(func() { pick(i) }), k.Ink, k.R(6))
 		}
 		if desk {
 			ui.Box(c).Size(1, 18).Background(k.Hair2).MarginX(4)
@@ -370,11 +370,11 @@ func (s *Store) viewTools(c *ui.Context, k Ink) {
 		door := func() ui.Element {
 			// zoom.css · .zv-new-workspace: 32 high, 4 12 round, 6 between, the hairline
 			// inside and the 0 6 18 shadow; 12 px mono; the mark is a full-width ＋.
-			return ui.Row(c).Height(32).Padding(0, 12).Gap(6).AlignItems(ui.Center).Radius(k.R(999)).
+			return tapFeel(ui.Row(c).Height(32).Padding(0, 12).Gap(6).AlignItems(ui.Center).Radius(k.R(999)).
 				Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 6, 18, 0, k.shadow(k.Shadow)).Children(func() {
 				ui.Text(c, "＋").Font(Mono).FontSize(12).TextColor(k.Ink).Padding(0, 0, 1, 0)
 				ui.Text(c, "New workspace").Font(Mono).FontSize(12).TextColor(k.Ink).Padding(0, 0, 1, 0)
-			}).Label("New workspace").OnClick(s.startWorkspaceCreate)
+			}).Label("New workspace").OnClick(s.startWorkspaceCreate), k.Ink, k.R(999))
 		}
 		// On a phone the top corner is the device's own title: the door sits above the
 		// bar, 92 up, centred (zoom.css · .zv-new-workspace @media max-width 700px).

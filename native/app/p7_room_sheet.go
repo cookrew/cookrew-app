@@ -375,12 +375,12 @@ func (s *Store) p7RoomCollab(c *ui.Context, k Ink, inner float32) {
 		// The checkbox label uses the browser's normal 15px line box. Its
 		// first baseline sits a row above the preceding fixed-line paragraphs.
 		ui.Row(c).Width(inner).Gap(8).Margin(-1, 0, 0, 0).AlignItems(ui.Start).Children(func() {
-			ui.Box(c).Size(13, 13).Margin(3, 3, 0, 4).Border(1, k.Rule).Radius(k.R(3)).Background(k.Paper).AlignItems(ui.Center).Justify(ui.Center).
+			tapFeel(ui.Box(c).Size(13, 13).Margin(3, 3, 0, 4).Border(1, k.Rule).Radius(k.R(3)).Background(k.Paper).AlignItems(ui.Center).Justify(ui.Center).
 				Disabled(!hosted).OnClick(func() {
 				if hosted {
 					rs.Understood = !rs.Understood
 				}
-			}).Children(func() {
+			}), k.Ink, k.R(3)).Children(func() {
 				if rs.Understood {
 					ui.Text(c, "✓").Font(Sans).FontSize(10).TextColor(k.Gold)
 				}
@@ -463,8 +463,8 @@ func p7RoomSay(c *ui.Context, k Ink, text, tone string, inner float32) {
 // p7RoomWho is a grant's press: .cr-ws-cancel, and when it is on, the border in
 // currentColor and the words at 600 (.cr-room-grant-who .on).
 func p7RoomWho(c *ui.Context, k Ink, label string, on, disabled bool, click func()) {
-	b := ui.Box(c).Height(26).Padding(0, 10).AlignItems(ui.Center).Justify(ui.Center).Border(1, k.Hair2).Radius(k.R(3)).
-		Label(label).Disabled(disabled).DimDisabled(false).OnClick(click)
+	b := tapFeel(ui.Box(c).Height(26).Padding(0, 10).AlignItems(ui.Center).Justify(ui.Center).Border(1, k.Hair2).Radius(k.R(3)).
+		Label(label).Disabled(disabled).DimDisabled(false).OnClick(click), k.Ink, k.R(3))
 	if on {
 		b.BorderColor(k.Muted)
 	}
@@ -488,8 +488,8 @@ func p7RoomCopyFailed(said *p7Said) bool {
 // p7RoomPick is .cr-ws-dir-pick: the sheet's own pick button — mono 11 in ink on
 // cream, a 1.5 soft line, rounded 3, 6/8 in — not the pixel caps of .cr-ws-cancel.
 func p7RoomPick(c *ui.Context, k Ink, label string, busy bool, click func()) {
-	b := ui.Box(c).Height(30).Padding(0, 8).Radius(k.R(3)).Background(k.Paper).Border(1.5, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).
-		Label(label).Disabled(busy).DimDisabled(false).OnClick(click)
+	b := tapFeel(ui.Box(c).Height(30).Padding(0, 8).Radius(k.R(3)).Background(k.Paper).Border(1.5, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).
+		Label(label).Disabled(busy).DimDisabled(false).OnClick(click), k.Ink, k.R(3))
 	if busy {
 		b.Opacity(.5)
 	}

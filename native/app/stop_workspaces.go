@@ -136,7 +136,7 @@ func (s *Store) tile(c *ui.Context, k Ink, ws *FleetWorkspace, w, h float32) ui.
 		ObserveInput(s.p6TileWatch(t))
 	tile.Children(func() {
 		// Its name: always the crew (owner, 2026-11-28: the name is the workspace).
-		ui.Row(c).Height(L(30)).Padding(L(9), L(10), 0, L(10)).Gap(L(6)).AlignItems(ui.Center).Children(func() {
+		tapFeel(ui.Row(c).Height(L(30)).Padding(L(9), L(10), 0, L(10)).Gap(L(6)).AlignItems(ui.Center).Children(func() {
 			room := w - L(20)
 			if waiting > 0 {
 				room -= L(24)
@@ -146,14 +146,14 @@ func (s *Store) tile(c *ui.Context, k Ink, ws *FleetWorkspace, w, h float32) ui.
 				ui.Text(c, fmt.Sprint(waiting)).Font(Mono).FontSize(L(10)).FontWeight(700).TextColor(k.OnWait).
 					Size(L(18), L(18)).TextAlign(ui.Center).LineHeight(1.8).Radius(k.R(L(9))).Background(k.WaitFill)
 			}
-		}).Key("tile-name").Label("Open " + ws.Name + " agents").OnClick(func() {
+		}).Key("tile-name").Label("Open "+ws.Name+" agents").OnClick(func() {
 			if t.tapped() {
 				s.openCrew(ws.ID)
 			}
-		})
+		}), k.Ink, 0)
 		// The crew row: faces from the left (the picked one first, the rest after its card's
 		// head), the count's seal on the right; the row itself is the crew.
-		row := ui.Box(c).Height(L(52)).FillWidth().Clip().Children(func() {
+		row := tapFeel(ui.Box(c).Height(L(52)).FillWidth().Clip().Children(func() {
 			for i := range agents {
 				a := agents[i]
 				d := float32(i - sel)
@@ -174,12 +174,12 @@ func (s *Store) tile(c *ui.Context, k Ink, ws *FleetWorkspace, w, h float32) ui.
 			if picked != nil {
 				a := *picked
 				// .dm-card-head: its name and its word, beside its face; a press goes to it.
-				ui.Column(c).Absolute().Left(L(54)).Top(L(8)).Width(L(160)).Height(L(36)).Justify(ui.Center).Gap(L(1)).
-					Key("card-head").Label("Open " + a.Name).OnClick(func() {
+				tapFeel(ui.Column(c).Absolute().Left(L(54)).Top(L(8)).Width(L(160)).Height(L(36)).Justify(ui.Center).Gap(L(1)).
+					Key("card-head").Label("Open "+a.Name).OnClick(func() {
 					if t.tapped() {
 						s.p6OpenAgent(ws.ID, a.ID, false)
 					}
-				}).Children(func() {
+				}), k.Ink, 0).Children(func() {
 					ui.Text(c, a.Name).Font(k.face()).FontSize(L(13)).FontWeight(600).TextColor(k.Ink).SingleLine().Width(L(160))
 					ui.Text(c, Caps(StatusWord(InkStatus(a.Phase)))).Font(Mono).FontSize(L(9)).LetterSpacing(L(0.9)).TextColor(k.InkSoft).NoWrap()
 				})
@@ -191,7 +191,7 @@ func (s *Store) tile(c *ui.Context, k Ink, ws *FleetWorkspace, w, h float32) ui.
 			if t.tapped() {
 				s.openCrew(ws.ID)
 			}
-		})
+		}), k.Ink, 0)
 		// The folder: the fan's room over the pocket (.dm-fan: top 83, bottom 34; the fan
 		// itself is drawn over the tile below, so that opened it can rise to the whole tile).
 		viewH := h - L(30+52) - 1 - L(34)
@@ -199,8 +199,8 @@ func (s *Store) tile(c *ui.Context, k Ink, ws *FleetWorkspace, w, h float32) ui.
 		folder.Children(func() {
 			ui.Box(c).FillWidth().Height(viewH).Background(k.Paper2)
 			// WorkspaceTile.tsx · dm-pocket: the front sheet's name and its place among them (1/N).
-			ui.Row(c).Height(L(34)).FillWidth().Padding(0, L(10)).Gap(L(6)).AlignItems(ui.Center).Background(k.Card).
-				Shadow(0, -L(1), L(3), 0, k.shadow(k.ShadowSm)).Key("tile-pocket").Label("Open " + ws.Name + " artifacts").
+			tapFeel(ui.Row(c).Height(L(34)).FillWidth().Padding(0, L(10)).Gap(L(6)).AlignItems(ui.Center).Background(k.Card).
+				Shadow(0, -L(1), L(3), 0, k.shadow(k.ShadowSm)).Key("tile-pocket").Label("Open "+ws.Name+" artifacts").
 				OnClick(func() {
 					if !t.tapped() || !itemsDoor {
 						return
@@ -210,7 +210,7 @@ func (s *Store) tile(c *ui.Context, k Ink, ws *FleetWorkspace, w, h float32) ui.
 						id = front.ID
 					}
 					s.p6OpenItems(ws.ID, id, false)
-				}).Children(func() {
+				}), k.Ink, 0).Children(func() {
 				title := ""
 				if front != nil {
 					title = front.Title
@@ -246,7 +246,7 @@ func (s *Store) tile(c *ui.Context, k Ink, ws *FleetWorkspace, w, h float32) ui.
 		}
 		s.p6FanDrag(fan, t, n, f, now)
 		fan.HandleInput(s.p6FanWheel(t, n))
-		fan.OnClick(func() { s.p6FanClick(ws, t, deck, itemsDoor) }).Children(func() {
+		tapFeel(fan.OnClick(func() { s.p6FanClick(ws, t, deck, itemsDoor) }), k.Ink, 0).Children(func() {
 			if n == 0 {
 				ui.Box(c).Size(w, fanH).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 					ui.Text(c, "no artifacts").Font(Mono).FontSize(L(12)).Italic().TextColor(k.Muted)
@@ -261,11 +261,11 @@ func (s *Store) tile(c *ui.Context, k Ink, ws *FleetWorkspace, w, h float32) ui.
 			ui.Row(c).Absolute().Top(L(6)).Right(L(6)).Gap(L(3)).Children(func() {
 				for _, a := range p6TileTied(ws, front.ID) {
 					a := a
-					ui.Box(c).Padding(L(2)).Radius(k.R(L(17))).Background(k.Card).Shadow(0, L(1), L(3), 0, k.shadow(k.Shadow)).
-						Key("tied-" + a.ID).Label(a.Name + ", " + StatusWord(InkStatus(a.Phase))).OnClick(func() {
+					tapFeel(ui.Box(c).Padding(L(2)).Radius(k.R(L(17))).Background(k.Card).Shadow(0, L(1), L(3), 0, k.shadow(k.Shadow)).
+						Key("tied-"+a.ID).Label(a.Name+", "+StatusWord(InkStatus(a.Phase))).OnClick(func() {
 						t.open, t.linger = false, time.Time{}
 						t.agentMode, t.agent = true, a.ID
-					}).Children(func() {
+					}), k.Ink, k.R(L(17))).Children(func() {
 						ui.Box(c).Size(L(30), L(30)).Children(func() {
 							given := InkStatus(a.Phase)
 							s.inkFace(c, FaceOf(a.ID, a.Harness, s.faceStatus(a.ID, given), a.Orch, weightFor(30)), L(30), s.faceStatus(a.ID, given))

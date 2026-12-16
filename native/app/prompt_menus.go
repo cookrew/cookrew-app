@@ -101,13 +101,13 @@ func (s *Store) waitBox(c *ui.Context, k Ink, to, name string, row whoRow, v *wa
 		if ch.Steps != nil {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				step := func(glyph, label string, dir int) {
-					ui.Text(c, glyph).Font(Mono).FontSize(13).TextColor(k.Ink).Padding(0, 6).Key("wait-" + label).Label(label).OnClick(func() {
+					tapFeel(ui.Text(c, glyph).Font(Mono).FontSize(13).TextColor(k.Ink).Padding(0, 6).Key("wait-"+label).Label(label).OnClick(func() {
 						if leaving {
 							return
 						}
 						s.answerMenu(to, ch, map[string]any{"kind": "step", "dir": dir}, nil)
 						delete(s.pr.answers, to)
-					})
+					}), k.Ink, 0)
 				}
 				step("‹", "Previous question", -1)
 				ui.Text(c, strconv.Itoa(ch.Steps.Done)+" of "+strconv.Itoa(ch.Steps.Total)+" answered").Font(Mono).FontSize(10).TextColor(k.InkSoft)
@@ -160,12 +160,12 @@ func (s *Store) waitRow(c *ui.Context, k Ink, to string, v *waitView, i int, lea
 		return
 	}
 	ch, o := v.choice, v.choice.Options[i]
-	r.OnClick(func() {
+	tapFeel(r.OnClick(func() {
 		s.tapRow(to, i)
 		if isAt(ch.EscIndex, i) || o.Role == "type" {
 			s.pr.focus = true
 		}
-	})
+	}), k.Ink, k.R(9))
 }
 
 // waitRowLook is one option as wait-choices.css draws it, at scale L (1 on
@@ -341,7 +341,7 @@ func (s *Store) whoPicker(c *ui.Context, k Ink, to string, rows []whoRow, harnes
 		// The one in the box is on the second paper; the one ⏎ picks is ringed in the ink.
 		row := func(key, label, sub string, waiting bool, face func()) {
 			// Centred 2 short of the foot: Chrome sets these glyphs a pixel higher than MyGo centres them.
-			r := ui.Row(c).Height(38).Padding(0, 8, 2, 8).Gap(10).AlignItems(ui.Center).Radius(k.R(9)).Children(func() {
+			r := tapFeel(ui.Row(c).Height(38).Padding(0, 8, 2, 8).Gap(10).AlignItems(ui.Center).Radius(k.R(9)).Children(func() {
 				ui.Box(c).Size(26, 26).AlignItems(ui.Center).Justify(ui.Center).Children(face)
 				ui.Text(c, label).Font(k.face()).FontSize(14).FontWeight(600).LineHeight(1.2).TextColor(k.Ink).Grow(1).Shrink(1).SingleLine()
 				col := k.Muted
@@ -354,7 +354,7 @@ func (s *Store) whoPicker(c *ui.Context, k Ink, to string, rows []whoRow, harnes
 				if key == active {
 					ui.Text(c, "⏎").Font(Mono).FontSize(11).LineHeight(1).TextColor(k.Muted).Margin(0, 0, 0, 6-10)
 				}
-			}).Key("who-" + key).Label(label).OnClick(func() { pick(key) })
+			}).Key("who-"+key).Label(label).OnClick(func() { pick(key) }), k.Ink, k.R(9))
 			if key == current {
 				r.Background(k.Paper2)
 			}

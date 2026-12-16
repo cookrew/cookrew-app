@@ -65,7 +65,7 @@ func sheetHead(c *ui.Context, k Ink, icon, title string, onClose func()) {
 		}
 		ui.Text(c, title).Font(Mono).FontSize(11).FontWeight(700).LetterSpacing(1.2).TextColor(k.Ink).Grow(1).SingleLine()
 		if onClose != nil {
-			ui.Box(c).Size(24, 24).AlignItems(ui.Center).Justify(ui.Center).Radius(k.R(3)).Border(1, k.Rule).Label("Close").OnClick(onClose).Children(func() {
+			tapFeel(ui.Box(c).Size(24, 24).AlignItems(ui.Center).Justify(ui.Center).Radius(k.R(3)).Border(1, k.Rule).Label("Close").OnClick(onClose), k.Ink, k.R(3)).Children(func() {
 				k.CrGlyph(c, "close", k.Ink, 12)
 			})
 		}

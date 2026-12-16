@@ -50,8 +50,8 @@ func p6RoomMembers(c *ui.Context, k Ink, owner string, members []source.ChatMemb
 // p6LookCorner is .cr-look-toggle.cr-look-corner at scale S: 24 high, 9 in, 48 at least, 6 round, a hair
 // inside, on the card, its word in 10 px mono tracked 0.14em.
 func p6LookCorner(c *ui.Context, k Ink, word, label string, S float32, click func()) ui.Element {
-	return ui.Box(c).Height(24*S).MinWidth(48*S).Padding(0, 9*S).Radius(k.R(6*S)).Background(k.Card).InsetShadow(0, 0, 0, S, k.Hair2).
-		AlignItems(ui.Center).Justify(ui.Center).Key("room-" + label).Label(label).OnClick(click).Children(func() {
+	return tapFeel(ui.Box(c).Height(24*S).MinWidth(48*S).Padding(0, 9*S).Radius(k.R(6*S)).Background(k.Card).InsetShadow(0, 0, 0, S, k.Hair2).
+		AlignItems(ui.Center).Justify(ui.Center).Key("room-"+label).Label(label).OnClick(click), k.Ink, k.R(6*S)).Children(func() {
 		ui.Text(c, word).Font(Mono).FontSize(10*S).LetterSpacing(1.4*S).LineHeight(1).TextColor(k.Ink).NoWrap().Padding(0, 0, S, 0)
 	})
 }

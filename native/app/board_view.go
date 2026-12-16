@@ -94,7 +94,7 @@ func (s *Store) boardView(c *ui.Context, k Ink, w, h float32) {
 func boardLine(c *ui.Context, k Ink, title, detail string, open func()) {
 	row := ui.Column(c).FillWidth().Padding(6, 8).Gap(3).Background(k.Paper2).Radius(k.R(4))
 	if open != nil {
-		row.Label(title).OnClick(open)
+		tapFeel(row.Label(title).OnClick(open), k.Ink, k.R(4))
 	}
 	row.Children(func() {
 		ui.Text(c, title).Font(k.face()).FontWeight(600).FontSize(14).TextColor(k.Ink).SingleLine()

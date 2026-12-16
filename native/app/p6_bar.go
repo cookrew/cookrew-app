@@ -237,10 +237,10 @@ func (s *Store) p6Bar(c *ui.Context, k Ink) {
 
 	stop := func(label string, stop Stop, w float32) {
 		bg, fg := k.stopColors(s.stop == stop)
-		ui.Box(c).Width(w).Height(28).AlignItems(ui.Center).Justify(ui.Center).Background(bg).Radius(k.R(999)).Children(func() {
+		tapFeel(ui.Box(c).Width(w).Height(28).AlignItems(ui.Center).Justify(ui.Center).Background(bg).Radius(k.R(999)).Children(func() {
 			// MyGo sets JetBrains Mono a pixel below Chrome: 2 under it lifts it back.
 			ui.Text(c, Caps(label)).Font(Mono).FontSize(10).LetterSpacing(0.8).TextColor(fg).NoWrap().Padding(0, 0, 2, 0)
-		}).Key("stop-" + label).Label(label).OnClick(func() { s.goStop(stop) })
+		}).Key("stop-"+label).Label(label).OnClick(func() { s.goStop(stop) }), k.Ink, k.R(999))
 	}
 	ui.Row(c).Gap(2).AlignItems(ui.Center).Children(func() {
 		if !agentsDockOn {
@@ -267,7 +267,7 @@ func (s *Store) p6Group(c *ui.Context, k Ink, label string, stop Stop, w float32
 	lit := s.stop == stop
 	bg, fg := k.stopColors(lit)
 	pill := ui.Row(c).Width(w).Height(28).AlignItems(ui.Center).Radius(k.R(999)).Background(bg)
-	pill.Children(func() {
+	tapFeel(pill.Children(func() {
 		// The word and the faces' box are the pill's: a finger on them is on it (touch_aim_test.go).
 		word := ui.Text(c, Caps(label)).Font(Mono).FontSize(10).LetterSpacing(0.8).TextColor(fg).NoWrap().IgnoreInput(true)
 		if n == 0 {
@@ -277,18 +277,18 @@ func (s *Store) p6Group(c *ui.Context, k Ink, label string, stop Stop, w float32
 		word.Padding(0, 6, 2, 10)
 		ui.Box(c).PaddingEnd(4).HitTest(p6NoHit).Children(faces)
 		if more != "" {
-			ui.Text(c, more).Font(Mono).FontSize(10).FontWeight(600).TextColor(k.Ink).NoWrap().
+			tapFeel(ui.Text(c, more).Font(Mono).FontSize(10).FontWeight(600).TextColor(k.Ink).NoWrap().
 				Height(24).MinWidth(24).Padding(0, 5).Margin(0, 3, 0, 0).TextAlign(ui.Center).LineHeight(2.1).
 				Radius(k.R(999)).Background(k.Paper2).Border(1.5, k.Hair2).ZIndex(45).
-				Key("group-more-" + label).Label(moreLabel).Tooltip(moreLabel).OnClick(turn)
+				Key("group-more-"+label).Label(moreLabel).Tooltip(moreLabel).OnClick(turn), k.Ink, k.R(999))
 		}
-	}).Key("group-" + label).Label(label).OnClick(func() {
+	}).Key("group-"+label).Label(label).OnClick(func() {
 		if stop == StopArtifacts {
 			s.showShelf() // no artifacts page: its own door opens the Shelf (store.go)
 			return
 		}
 		s.goStop(stop)
-	})
+	}), k.Ink, k.R(999))
 	// A file dropped on the artifacts is kept as one (file_face.go).
 	if stop == StopArtifacts {
 		if files := pill.DroppedFiles(); files != nil {

@@ -137,10 +137,10 @@ func (s *Store) workspaceDirectoriesView(c *ui.Context, k Ink, w, h float32) {
 							if i == 0 {
 								ui.Text(c, "★").Font(Mono).FontSize(15).TextColor(k.Seal).Width(34).TextAlign(ui.Center)
 							} else {
-								ui.Box(c).Size(34, 34).Radius(k.R(4)).Background(k.Paper).AlignItems(ui.Center).Justify(ui.Center).Label("Set primary: " + dir).
+								tapFeel(ui.Box(c).Size(34, 34).Radius(k.R(4)).Background(k.Paper).AlignItems(ui.Center).Justify(ui.Center).Label("Set primary: "+dir).
 									Disabled(f.busy).OnClick(func() {
 									s.directoryAction(f, func(ctx context.Context) error { return f.backend.SetPrimaryDir(ctx, f.id, dir) }, nil)
-								}).
+								}), k.Ink, k.R(4)).
 									Children(func() { ui.Text(c, "☆").Font(Mono).FontSize(15).TextColor(k.Ink) })
 							}
 							ui.Column(c).Grow(1).MinWidth(0).Children(func() {
@@ -151,10 +151,10 @@ func (s *Store) workspaceDirectoriesView(c *ui.Context, k Ink, w, h float32) {
 							if i == 0 {
 								heading("PRIMARY")
 							}
-							ui.Box(c).Size(34, 34).Radius(k.R(4)).Background(k.Paper).AlignItems(ui.Center).Justify(ui.Center).Label("Remove directory: " + dir).
+							tapFeel(ui.Box(c).Size(34, 34).Radius(k.R(4)).Background(k.Paper).AlignItems(ui.Center).Justify(ui.Center).Label("Remove directory: "+dir).
 								Disabled(f.busy || len(dirs) <= 1 || used).OnClick(func() {
 								s.directoryAction(f, func(ctx context.Context) error { return f.backend.RemoveWorkspaceDir(ctx, f.id, dir) }, nil)
-							}).
+							}), k.Ink, k.R(4)).
 								Children(func() { ui.Text(c, "×").Font(Mono).FontSize(14).TextColor(k.Muted) })
 						})
 					}

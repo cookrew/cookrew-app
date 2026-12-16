@@ -146,7 +146,7 @@ func (s *Store) magpieSwitches(c *ui.Context, k Ink, w float32, installed bool) 
 				})
 			})
 			if !off {
-				row.OnClick(func() { s.changeMagpieSwitch(name, !checked) })
+				tapFeel(row.OnClick(func() { s.changeMagpieSwitch(name, !checked) }), k.Ink, 0)
 			}
 		}
 		check("magpie", "Use Magpie", "Route agents’ models through Magpie: one place for every subscription, API key and routing group. Off: every agent runs on its own sign-in, and Cookrew shows no Magpie way in.", g.magpieOn(), false)

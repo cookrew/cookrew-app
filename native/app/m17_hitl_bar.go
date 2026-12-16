@@ -92,7 +92,7 @@ func m17HitlButton(c *ui.Context, k Ink, look m17ButtonLook, glyph, label, key s
 	if look.edged {
 		el.Background(k.Card).Border(1, k.Hair2)
 	}
-	el.Key(key).Label(label).Tooltip(label).OnClick(tap)
+	tapFeel(el.Key(key).Label(label).Tooltip(label).OnClick(tap), k.Ink, k.R(look.radius))
 }
 
 // m17HitlButtons are ✓ and –, left to right, inline in the row they are placed

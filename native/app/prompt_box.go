@@ -290,10 +290,10 @@ func (s *Store) promptChip(c *ui.Context, k Ink, to, name string, row whoRow, ha
 		if p.narrow {
 			ht, fs = 30, 11
 		}
-		ui.Row(c).Height(ht).Shrink(0).Padding(0, 12).AlignItems(ui.Center).Radius(k.R(999)).Background(k.Paper2).Children(func() {
+		tapFeel(ui.Row(c).Height(ht).Shrink(0).Padding(0, 12).AlignItems(ui.Center).Radius(k.R(999)).Background(k.Paper2).Children(func() {
 			ui.Text(c, "ROOM ▾").Font(Mono).FontSize(fs).FontWeight(600).LetterSpacing(fs * 0.08).TextColor(k.InkSoft).NoWrap()
 		}).Key("prompt-room").Label("To the room · choose an agent instead").
-			Tooltip("Words go to the room; @ an agent, or choose one here, to give it work").OnClick(toggle)
+			Tooltip("Words go to the room; @ an agent, or choose one here, to give it work").OnClick(toggle), k.Ink, k.R(999))
 		return
 	}
 	if to == "" {
@@ -305,15 +305,15 @@ func (s *Store) promptChip(c *ui.Context, k Ink, to, name string, row whoRow, ha
 			// display: block there: no flex gap, the face 6 before the words.
 			ht, face, fs, gap, pad = 30, 22, 11, 0, [4]float32{0, 10, 0, 4}
 		}
-		ui.Row(c).Height(ht).Shrink(0).Padding(pad[0], pad[1], pad[2], pad[3]).Gap(gap).AlignItems(ui.Center).Radius(k.R(999)).Background(k.Paper2).Children(func() {
+		tapFeel(ui.Row(c).Height(ht).Shrink(0).Padding(pad[0], pad[1], pad[2], pad[3]).Gap(gap).AlignItems(ui.Center).Radius(k.R(999)).Background(k.Paper2).Children(func() {
 			// .pf-chip-face.pf-new: a 1.5px dashed ring in the muted ink, the mark at 76%.
 			ui.Box(c).Size(face, face).Radius(k.R(face/2)).Margin(0, 6, 0, 0).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 				p2DashedRing(c, face, 1.5, k.Muted).Absolute().Left(0).Top(0) // Chrome's short dashes
 				newFace(c, harness, face*0.76)
 			})
 			ui.Text(c, "＋ "+harness+" ▾").Font(Mono).FontSize(fs).FontWeight(600).LetterSpacing(fs * 0.02).TextColor(k.InkSoft).NoWrap()
-		}).Key("prompt-harness").Label("New " + harness + " agent · choose what it runs").
-			Tooltip("What the new agent runs — or open a shell").OnClick(toggle)
+		}).Key("prompt-harness").Label("New "+harness+" agent · choose what it runs").
+			Tooltip("What the new agent runs — or open a shell").OnClick(toggle), k.Ink, k.R(999))
 		return
 	}
 	// prompt-face.css · .cr-prompt-to.pf-chip: 2px in on the left only; the who 2 short of the ×.
@@ -324,14 +324,14 @@ func (s *Store) promptChip(c *ui.Context, k Ink, to, name string, row whoRow, ha
 	}
 	ui.Row(c).Height(ht).Padding(0, 0, 0, left).AlignItems(ui.Center).Radius(k.R(999)).Background(k.Paper2).
 		Tooltip("Prompts go to " + name).Children(func() {
-		ui.Row(c).Gap(7).Padding(0, 2, 0, 0).AlignItems(ui.Center).Children(func() {
+		tapFeel(ui.Row(c).Gap(7).Padding(0, 2, 0, 0).AlignItems(ui.Center).Children(func() {
 			if !s.agentsChatOn() || s.slipAgent(to) == nil {
 				ui.Box(c).Size(24, 24).Radius(k.R(12)).Background(k.Paper).InsetShadow(0, 0, 0, 1, k.Hair2).Padding(1.2).Children(func() {
 					s.agentFace(c, k, to, HarnessOf(row.Preset), row.Status, row.Orch, 21.6, "mini")
 				})
 			}
 			ui.Text(c, name).Font(k.face()).FontSize(13).FontWeight(900).TextColor(k.Ink).NoWrap()
-		}).Key("prompt-who").Label(name + " · choose who the words go to").OnClick(toggle)
+		}).Key("prompt-who").Label(name+" · choose who the words go to").OnClick(toggle), k.Ink, 0)
 		var x ui.Element
 		if p.narrow {
 			x = ui.Box(c).Size(32, 32).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
@@ -340,8 +340,8 @@ func (s *Store) promptChip(c *ui.Context, k Ink, to, name string, row whoRow, ha
 		} else {
 			x = ui.Text(c, "×").Font(Mono).FontSize(14).TextColor(k.Muted)
 		}
-		x.Key("prompt-off").Label("Stop prompting " + name).
-			Tooltip("Prompt nobody: a new agent takes it").OnClick(func() { s.letGo(to) })
+		tapFeel(x.Key("prompt-off").Label("Stop prompting "+name).
+			Tooltip("Prompt nobody: a new agent takes it").OnClick(func() { s.letGo(to) }), k.Ink, 0)
 	})
 }
 
@@ -399,17 +399,17 @@ func (s *Store) promptTune(c *ui.Context, k Ink, to, harness string, w, h float6
 	if w <= 700 {
 		ht, m = 28, 2
 	}
-	tune := ui.Row(c).Height(ht).Margin(m).Shrink(0).Padding(0, 10, 0, 9).Gap(5).Radius(k.R(ht/2)).Background(k.Card).InsetShadow(0, 0, 0, 1, ring).AlignItems(ui.Center).
+	tune := tapFeel(ui.Row(c).Height(ht).Margin(m).Shrink(0).Padding(0, 10, 0, 9).Gap(5).Radius(k.R(ht/2)).Background(k.Card).InsetShadow(0, 0, 0, 1, ring).AlignItems(ui.Center).
 		Draw(func(_ *ui.Painter, r ui.Rect) { p.tuneX = r.X - p.boxX }).Children(func() {
 		ui.Box(c).Size(6, 6).Radius(k.R(3)).Background(k.Seal)
 		ui.Text(c, label+" ▾").Font(Mono).FontSize(11).FontWeight(600).LetterSpacing(0.22).TextColor(fg).NoWrap()
-	}).Key("prompt-tune").Label("The new agent's model and effort: " + label).
+	}).Key("prompt-tune").Label("The new agent's model and effort: "+label).
 		Tooltip("The model and effort the new agent starts on — default leaves them to the harness").
 		OnClick(func() {
 			p.tuneOpen, p.who = !p.tuneOpen, false
 			// Each opening starts the list fresh, as ModelList does when the menu mounts.
 			p.tuneQuery, p.tuneAll = "", false
-		})
+		}), k.Ink, k.R(ht/2))
 	if m > 0 {
 		p3TrayLift(k, tune)
 	}

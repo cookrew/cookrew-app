@@ -284,9 +284,9 @@ func (s *Store) railBody(c *ui.Context, k Ink, d railCellDraw, w, h float32) {
 	if d.native && s.railNative(c, k, card, w, h) {
 		return
 	}
-	ui.Box(c.Key("rail-wake-"+card.ID)).Size(w, h).AlignItems(ui.Center).Justify(ui.Center).
-		Label("Show " + t.Title + " live here").Tooltip("Show its page here").
-		OnClick(func() { s.deep.arts.railFront = card.ID }).Children(func() {
+	tapFeel(ui.Box(c.Key("rail-wake-"+card.ID)).Size(w, h).AlignItems(ui.Center).Justify(ui.Center).
+		Label("Show "+t.Title+" live here").Tooltip("Show its page here").
+		OnClick(func() { s.deep.arts.railFront = card.ID }), k.Ink, 0).Children(func() {
 		s.p2BigThumb(c, k, t)
 	})
 }
@@ -303,9 +303,9 @@ func (s *Store) railControls(c *ui.Context, k Ink, d railCellDraw) float32 {
 		width = geo.span()
 	}
 	controls.Absolute().Left(0).Top(0).Width(width).Padding(railControlInset).Gap(railControlGap).Children(func() {
-		ui.Box(c.Key("rail-full-"+card.ID)).Size(geo.ctl, geo.ctl).Radius(k.R(6)).
-			AlignItems(ui.Center).Justify(ui.Center).Focusable().Label("Open " + title + " in full").Tooltip("Open it in full").
-			OnClick(func() { s.openItem(card.ID) }).Children(func() {
+		tapFeel(ui.Box(c.Key("rail-full-"+card.ID)).Size(geo.ctl, geo.ctl).Radius(k.R(6)).
+			AlignItems(ui.Center).Justify(ui.Center).Focusable().Label("Open "+title+" in full").Tooltip("Open it in full").
+			OnClick(func() { s.openItem(card.ID) }), k.Ink, k.R(6)).Children(func() {
 			ui.Text(c, "⤢").Font(Mono).FontSize(13).LineHeight(1).TextColor(k.InkSoft).PassThrough()
 		})
 		s.pinButton(c, k, "rail-pin-"+card.ID, card.ID, title).Size(geo.ctl, geo.ctl).Focusable()

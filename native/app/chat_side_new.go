@@ -25,16 +25,16 @@ func (s *Store) chatSideHead(c *ui.Context, k Ink, w float32, kind, label string
 	}
 	ui.Row(c).Width(w).Height(18).AlignItems(ui.Center).Gap(6).Children(func() {
 		chatCaption(c, k, label, k.Muted).Grow(1)
-		ui.Box(c).Size(18, 18).Radius(k.R(9)).Background(bg).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		tapFeel(ui.Box(c).Size(18, 18).Radius(k.R(9)).Background(bg).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			ui.Text(c, "+").Font(Mono).FontSize(13).FontWeight(600).LineHeight(1).TextColor(fg)
-		}).Key("new-" + kind).Label(map[string]string{"bench": "New agent", "shelf": "New artifact"}[kind]).
+		}).Key("new-"+kind).Label(map[string]string{"bench": "New agent", "shelf": "New artifact"}[kind]).
 			OnClick(func() {
 				if open {
 					s.chatNew = ""
 					return
 				}
 				s.chatNew = kind
-			})
+			}), k.Ink, k.R(9))
 	})
 }
 
@@ -46,11 +46,11 @@ func (s *Store) chatNewAgentRows(c *ui.Context, k Ink, w float32) {
 	}
 	for _, h := range s.promptHarnesses() {
 		h := h
-		ui.Row(c).Width(w).Height(30).Gap(7).AlignItems(ui.Center).Padding(0, 3).Radius(k.R(6)).
-			Label("New " + h + " agent").OnClick(func() {
+		tapFeel(ui.Row(c).Width(w).Height(30).Gap(7).AlignItems(ui.Center).Padding(0, 3).Radius(k.R(6)).
+			Label("New "+h+" agent").OnClick(func() {
 			s.chatNew = ""
 			s.makeAgentOn(h)
-		}).Children(func() {
+		}), k.Ink, k.R(6)).Children(func() {
 			ui.Box(c).Size(22, 22).Radius(k.R(11)).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 				p2DashedRing(c, 22, 1.5, k.Muted).Absolute().Left(0).Top(0)
 				if HarnessGlyph(c, h, 15) {
@@ -79,10 +79,10 @@ func (s *Store) chatNewArtifactRows(c *ui.Context, k Ink, w float32) {
 			b.Opacity(0.45)
 			return
 		}
-		b.OnClick(func() {
+		tapFeel(b.OnClick(func() {
 			s.chatNew = ""
 			act()
-		}).Children(func() {
+		}), k.Ink, k.R(6)).Children(func() {
 			ui.Box(c).Size(22, 22).Radius(k.R(6)).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 				k.Glyph(c, icon, k.Ink, 13)
 			})

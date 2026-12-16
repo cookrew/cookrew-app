@@ -181,8 +181,8 @@ func (s *Store) pictureStrip(c *ui.Context, k Ink, a *FleetAgent, pics []Picture
 					tw = min(w*0.8, 560)
 					th = min(tw*p.h/p.w, 520)
 				}
-				ui.Box(c).Size(tw, th).Radius(k.R(8)).Clip().Background(k.Ink.Alpha(0.06)).InsetShadow(0, 0, 0, 1, k.Hair2).
-					Key("pic-" + pic.Key).Label(pic.Label).
+				tapFeel(ui.Box(c).Size(tw, th).Radius(k.R(8)).Clip().Background(k.Ink.Alpha(0.06)).InsetShadow(0, 0, 0, 1, k.Hair2).
+					Key("pic-"+pic.Key).Label(pic.Label).
 					Draw(func(*ui.Painter, ui.Rect) {
 						if s.deep.pictures.claim(p) {
 							s.update(func() { s.loadPicture(pic.Key, pic.Ref) })
@@ -194,7 +194,7 @@ func (s *Store) pictureStrip(c *ui.Context, k Ink, a *FleetAgent, pics []Picture
 							return
 						}
 						p.open = !p.open
-					}).Children(func() {
+					}), k.Ink, k.R(8)).Children(func() {
 					switch p.state {
 					case picShown:
 						fit := ui.Cover

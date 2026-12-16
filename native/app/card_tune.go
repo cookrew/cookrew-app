@@ -132,13 +132,13 @@ func (s *Store) tuneButton(c *ui.Context, k Ink, p *tuneProps, m *tuneMenu, show
 	if hot {
 		fg = k.Seal
 	}
-	btn.Key("tune-btn").Label("Model, effort and route: " + label).OnClick(func() {
+	tapFeel(btn.Key("tune-btn").Label("Model, effort and route: "+label).OnClick(func() {
 		if shown {
 			m.id, m.open = "", ""
 			return
 		}
 		*m = tuneMenu{id: id}
-	}).Children(func() {
+	}), k.Ink, k.R(13)).Children(func() {
 		ui.Box(c).Size(6, 6).Radius(k.R(3)).Background(k.Seal)
 		ui.Text(c, p.summary.model).Font(Mono).FontSize(11).FontWeight(600).LetterSpacing(0.22).TextColor(fg).SingleLine().Shrink(1).MinWidth(0)
 		if p.summary.effort != nil {

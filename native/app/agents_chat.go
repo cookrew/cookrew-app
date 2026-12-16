@@ -698,8 +698,8 @@ func chatActions(status string, unread bool) (read, reply bool) {
 // mark (owner 12-10: 图标不对 — a read agent still on phase replied drew a terminal).
 func (s *Store) chatFace(c *ui.Context, k Ink, a FleetAgent, status string, d float32, press func()) {
 	status = inkStatusOf(status)
-	el := ui.Box(c.Key("chat-face-"+a.ID)).Size(d, d).Radius(k.FaceR(d / 2)).Background(k.Paper).
-		Label(a.Name).OnClick(press).Children(func() {
+	el := tapFeel(ui.Box(c.Key("chat-face-"+a.ID)).Size(d, d).Radius(k.FaceR(d/2)).Background(k.Paper).
+		Label(a.Name).OnClick(press), k.Ink, k.FaceR(d/2)).Children(func() {
 		s.agentFace(c, k, a.ID, a.Harness, status, a.Orch, d, weightFor(d))
 	})
 	if s.agentTakesDrops(el, a.ID, a.Name) {
@@ -925,14 +925,14 @@ func (s *Store) chatPhoneTabs(c *ui.Context, k Ink, lanes chatStations, arts sta
 		if on {
 			bg, fg = k.Ink, k.Paper
 		}
-		ui.Box(c).Grow(1).Basis(0).Height(44).Radius(k.R(10)).Background(bg).AlignItems(ui.Center).Justify(ui.Center).
+		tapFeel(ui.Box(c).Grow(1).Basis(0).Height(44).Radius(k.R(10)).Background(bg).AlignItems(ui.Center).Justify(ui.Center).
 			Label(label).OnClick(func() {
 			if s.chatSheet == id {
 				s.chatSheet = ""
 				return
 			}
 			s.chatSheet = id
-		}).Children(func() {
+		}), k.Ink, k.R(10)).Children(func() {
 			ui.Text(c, Caps(label)).Font(Mono).FontSize(10).FontWeight(600).LetterSpacing(.8).TextColor(fg).NoWrap()
 		})
 	}

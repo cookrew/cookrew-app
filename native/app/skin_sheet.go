@@ -108,9 +108,9 @@ func (s *Store) skinPick(c *ui.Context, k Ink, sk skinInfo, on, night, narrow bo
 	if on {
 		border = k.Ink
 	}
-	b := ui.Column(c).Width(w).Gap(4).Padding(8, 8, 10, 8).Background(k.Card).Radius(k.R(10)).Border(1, border).
-		Role(ui.RoleRadio).Checked(on).Label(sk.Name).Tooltip(sk.Note).Key("skin-" + sk.ID).
-		OnClick(func() { s.chooseSkin(sk.ID) })
+	b := tapFeel(ui.Column(c).Width(w).Gap(4).Padding(8, 8, 10, 8).Background(k.Card).Radius(k.R(10)).Border(1, border).
+		Role(ui.RoleRadio).Checked(on).Label(sk.Name).Tooltip(sk.Note).Key("skin-"+sk.ID).
+		OnClick(func() { s.chooseSkin(sk.ID) }), k.Ink, k.R(10))
 	if on {
 		// box-shadow: 0 0 0 1px ink — a second ring outside the border, the content where it was.
 		b.Shadow(0, 0, 0, 1, k.shadow(border))

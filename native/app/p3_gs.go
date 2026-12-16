@@ -43,8 +43,8 @@ func gsHead(c *ui.Context, k Ink, title string, onClose func()) {
 	ui.Row(c).FillWidth().Height(27).Children(func() {
 		ui.Text(c, title).Font(k.face()).FontSize(18).FontWeight(600).TextColor(k.Ink).Height(25).Grow(1)
 		if onClose != nil {
-			ui.Text(c, "✕").Font("Arial, Helvetica, sans-serif").FontSize(16).TextColor(k.InkSoft).Padding(4, 8).Margin(1, 0, 0, 0).
-				Label("Close").OnClick(onClose)
+			tapFeel(ui.Text(c, "✕").Font("Arial, Helvetica, sans-serif").FontSize(16).TextColor(k.InkSoft).Padding(4, 8).Margin(1, 0, 0, 0).
+				Label("Close").OnClick(onClose), k.Ink, 0)
 		}
 	})
 }
@@ -105,7 +105,7 @@ func gsButton(c *ui.Context, k Ink, label string, primary, disabled bool, click 
 
 // gsTeamRow is .isv-team: a 1px hair box, the name at 16 and a softer line under it.
 func gsTeamRow(c *ui.Context, k Ink, key, name, meta, off string, disabled bool, click func()) {
-	row := ui.Column(c).FillWidth().Padding(10, 12).Border(1, k.Hair2).Key(key).Label(name).Disabled(disabled).OnClick(click)
+	row := tapFeel(ui.Column(c).FillWidth().Padding(10, 12).Border(1, k.Hair2).Key(key).Label(name).Disabled(disabled).OnClick(click), k.Ink, 0)
 	if disabled {
 		row.Opacity(.55)
 	}

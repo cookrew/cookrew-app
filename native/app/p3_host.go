@@ -28,8 +28,8 @@ func (s *Store) p3HostBanner(c *ui.Context, k Ink, ww float32, words *hostWordsO
 					ui.Text(c, *words.Awake).Font(rpFace).FontSize(11).FontWeight(500).LineHeight(1.3).TextColor(ui.RGB(255, 255, 255)).Opacity(.85).NoWrap().Margin(-1, -0.2, 1, 0.2)
 				}
 			})
-			ui.Box(c).MinHeight(32).Padding(0, 12).AlignItems(ui.Center).Justify(ui.Center).Radius(k.R(8)).Background(ui.RGB(255, 255, 255)).
-				Label("Stop").OnClick(s.stopRemote).Children(func() {
+			tapFeel(ui.Box(c).MinHeight(32).Padding(0, 12).AlignItems(ui.Center).Justify(ui.Center).Radius(k.R(8)).Background(ui.RGB(255, 255, 255)).
+				Label("Stop").OnClick(s.stopRemote), k.Ink, k.R(8)).Children(func() {
 				ui.Text(c, "Stop").Font(rpFace).FontSize(12.5).FontWeight(700).LineHeight(1.2).TextColor(rpHostRust)
 			})
 		})

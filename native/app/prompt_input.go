@@ -178,7 +178,7 @@ func (s *Store) trayButton(c *ui.Context, k Ink, phone bool) func(icon, label, t
 			b.Width(d * 38.5 / 26)
 		}
 		if do != nil {
-			b.OnClick(do)
+			tapFeel(b.OnClick(do), k.Ink, k.R(d/2))
 		}
 		return b
 	}
@@ -255,10 +255,10 @@ func (s *Store) promptTrayMore(c *ui.Context, k Ink, shown, phone bool) {
 	if edge != (ui.Color{}) {
 		more = more.Border(1, edge)
 	}
-	more.Key("tray-more").Label("More tools").Tooltip(tip).OnClick(func() {
+	tapFeel(more.Key("tray-more").Label("More tools").Tooltip(tip).OnClick(func() {
 		next := !shown
 		p.toolsPick, p.toolsSaved, p.toolsSet = &next, next, true
-	})
+	}), k.Ink, k.R(d/2))
 	if phone && !shown {
 		p3TrayLift(k, more.InsetShadow(0, 0, 0, 1, k.Hair2))
 	}

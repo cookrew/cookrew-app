@@ -414,7 +414,7 @@ func (s *Store) roleOverlay(c *ui.Context, k Ink, ww, wh float32) {
 			Background(barBG).Border(1, barEdge).Radius(k.R(8)).Shadow(0, 8, 24, 0, k.shadow(k.Shadow)).ZIndex(135).Label(text).Children(func() {
 			ui.Text(c, text).Font(Sans).FontSize(12.5).TextColor(barInk).Wrap().Grow(1).Shrink(1).MinWidth(0)
 			if action != "" {
-				ui.Box(c).Padding(4, 8).Radius(k.R(4)).Border(1, barEdge).Key(key + "-act").Label(action).OnClick(do).Children(func() {
+				tapFeel(ui.Box(c).Padding(4, 8).Radius(k.R(4)).Border(1, barEdge).Key(key+"-act").Label(action).OnClick(do), k.Ink, k.R(4)).Children(func() {
 					ui.Text(c, action).Font(Mono).FontSize(9.5).LetterSpacing(0.76).TextColor(barInk).NoWrap()
 				})
 			}

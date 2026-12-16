@@ -26,7 +26,7 @@ func (s *Store) accountNudgeView(c *ui.Context, k Ink, w float32) {
 	// padding 14 + 10, two gaps of 10
 	box := min(text+b1+b2+44, w-24)
 	button := func(label string, pad, width float32, fill, fg ui.Color, weight int, do func()) {
-		ui.Box(c).Width(width).Height(36).Padding(0, pad).Radius(k.R(999)).Background(fill).AlignItems(ui.Center).Justify(ui.Center).Label(label).OnClick(do).Children(func() {
+		tapFeel(ui.Box(c).Width(width).Height(36).Padding(0, pad).Radius(k.R(999)).Background(fill).AlignItems(ui.Center).Justify(ui.Center).Label(label).OnClick(do), k.Ink, k.R(999)).Children(func() {
 			ui.Text(c, label).Font(Mono).FontSize(12.5).FontWeight(weight).LineHeight(1.3).TextColor(fg).NoWrap().Translate(0, -1)
 		})
 	}

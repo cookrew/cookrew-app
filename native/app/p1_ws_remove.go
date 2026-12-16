@@ -60,7 +60,7 @@ func (s *Store) workspaceRemoveSheet(c *ui.Context, k Ink, w, h float32) {
 				}
 				if offer {
 					const words = "Also remove the worktree and branch. They hold nothing that is not kept elsewhere."
-					ui.Row(c).Width(inner).Gap(8).AlignItems(ui.Start).Label("Also remove the worktree and branch").OnClick(func() { r.worktree = !r.worktree }).Children(func() {
+					tapFeel(ui.Row(c).Width(inner).Gap(8).AlignItems(ui.Start).Label("Also remove the worktree and branch").OnClick(func() { r.worktree = !r.worktree }), k.Ink, 0).Children(func() {
 						ui.Box(c).Margin(-1, 0, 0, 0).Children(func() { p1Checkbox(c, k, r.worktree, false) })
 						line(words, k.Ink, inner-21)
 					})
@@ -79,8 +79,8 @@ func (s *Store) workspaceRemoveSheet(c *ui.Context, k Ink, w, h float32) {
 							bg, fg, edge = p7Saturate(bg, .4), p7Saturate(fg, .4), p7Saturate(edge, .4)
 						}
 					}
-					b := ui.Box(c).Height(26).Padding(0, 10).Radius(k.R(3)).Background(bg).InsetShadow(0, 0, 0, 1, edge).AlignItems(ui.Center).Justify(ui.Center).
-						Label(label).Disabled(disabled).DimDisabled(false).OnClick(do).Children(func() {
+					b := tapFeel(ui.Box(c).Height(26).Padding(0, 10).Radius(k.R(3)).Background(bg).InsetShadow(0, 0, 0, 1, edge).AlignItems(ui.Center).Justify(ui.Center).
+						Label(label).Disabled(disabled).DimDisabled(false).OnClick(do), k.Ink, k.R(3)).Children(func() {
 						ui.Text(c, Caps(label)).Font(Mono).FontSize(9).LetterSpacing(.72).TextColor(fg).SingleLine()
 					})
 					if disabled && danger {

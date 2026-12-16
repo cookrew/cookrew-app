@@ -126,7 +126,7 @@ func (s *Store) accountAvatarButtonAt(c *ui.Context, k Ink, right float32) {
 		}
 	})
 	if owner {
-		b.OnClick(s.openAccount)
+		tapFeel(b.OnClick(s.openAccount), k.Ink, 0)
 	}
 }
 
@@ -140,7 +140,7 @@ func accountSheetFrame(c *ui.Context, k Ink, w, h, width float32, title string, 
 			ui.Row(c).FillWidth().Padding(14, 15, 6, 15).AlignItems(ui.Center).Gap(10).Children(func() {
 				head()
 				ui.Spacer(c)
-				ui.Text(c, "✕").Font(Sans).FontSize(16).TextColor(k.InkSoft).Padding(2, 6).Label(lit("ProfileSheet.tsx", "Close")).OnClick(closeIt)
+				tapFeel(ui.Text(c, "✕").Font(Sans).FontSize(16).TextColor(k.InkSoft).Padding(2, 6).Label(lit("ProfileSheet.tsx", "Close")).OnClick(closeIt), k.Ink, 0)
 			})
 			ui.Scroll(c).Width(pw - 4).MaxHeight(max(80, h-110)).Children(func() {
 				ui.Column(c).Width(pw-4).Padding(4, 15, 18, 15).Gap(9).Children(func() { body(inner) })
@@ -163,7 +163,7 @@ func accountTabs(c *ui.Context, k Ink, current string, options []string, locked 
 					ui.Box(c).FillWidth().Height(3).Background(underline)
 				})
 				if !locked {
-					tab.OnClick(func() { pick(label) })
+					tapFeel(tab.OnClick(func() { pick(label) }), k.Ink, 0)
 				}
 			}
 		})

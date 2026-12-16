@@ -44,11 +44,11 @@ func (s *Store) p7PathSheet(c *ui.Context, k Ink, w, h float32) {
 		// .gs-sheet-foot: right-aligned, 18 above; the console's way out.
 		ui.Row(c).Width(inner).Height(13).Margin(18, 0, 0, 0).Justify(ui.End).Children(func() {
 			if v.switchURL != nil {
-				ui.Text(c, lit("PathBadge.tsx", "YOUR MACHINES")).Font(Mono).FontSize(9.5).LetterSpacing(.76).TextColor(k.Ink).NoWrap().
+				tapFeel(ui.Text(c, lit("PathBadge.tsx", "YOUR MACHINES")).Font(Mono).FontSize(9.5).LetterSpacing(.76).TextColor(k.Ink).NoWrap().
 					Label("Your machines").OnClick(func() {
 					closeIt()
 					s.goStop(StopDevices)
-				})
+				}), k.Ink, 0)
 			}
 		})
 	}, closeIt)

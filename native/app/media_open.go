@@ -128,7 +128,10 @@ func (s *Store) openMadeCard() {
 			return
 		}
 	}
-	if s.update != nil {
-		time.AfterFunc(100*time.Millisecond, func() { s.update(func() {}) })
+	// One wake-up at a time: every build comes here while the card is awaited, and a wake-up
+	// for each would queue a no-op update per frame (an animation's 60 a second).
+	if s.update != nil && !st.openingPoll {
+		st.openingPoll = true
+		time.AfterFunc(100*time.Millisecond, func() { s.update(func() { st.openingPoll = false }) })
 	}
 }

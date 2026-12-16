@@ -52,8 +52,8 @@ func newSheetView(c *ui.Context, k Ink, inner float32, face, title string, field
 			if on {
 				bg, edge, col = k.GoldSoft, 2, k.SealText
 			}
-			ui.Column(c).Width(cell).Padding(9).Gap(4).Radius(k.R(5)).Background(bg).InsetShadow(0, 0, 0, edge, col).
-				Key("source-" + id).Label(src.Name).Disabled(busy).OnClick(func() { onSelect(id) }).Children(func() {
+			tapFeel(ui.Column(c).Width(cell).Padding(9).Gap(4).Radius(k.R(5)).Background(bg).InsetShadow(0, 0, 0, edge, col).
+				Key("source-"+id).Label(src.Name).Disabled(busy).OnClick(func() { onSelect(id) }), k.Ink, k.R(5)).Children(func() {
 				if src.Icon != "" {
 					k.CrGlyph(c, src.Icon, k.Ink, 16)
 				}

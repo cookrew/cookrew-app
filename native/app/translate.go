@@ -307,9 +307,9 @@ func (s *Store) translationStrip(c *ui.Context, k Ink, agent string, w float32, 
 	}
 	button := func(word string) {
 		// .cr-btn.sm, as the full view's other buttons (p2OpenTerminal).
-		ui.Box(c).Height(20).Padding(0, 8).Background(k.Card).Border(1, k.Rule).Radius(k.R(5)).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		tapFeel(ui.Box(c).Height(20).Padding(0, 8).Background(k.Card).Border(1, k.Rule).Radius(k.R(5)).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			ui.Text(c, word).Font(Mono).FontSize(8.5).LetterSpacing(0.68).TextColor(k.Ink).Translate(0, -1) // MyGo's mono sits a pixel low
-		}).Key("tr-" + strings.ToLower(word)).Label(word).OnClick(t.clear)
+		}).Key("tr-"+strings.ToLower(word)).Label(word).OnClick(t.clear), k.Ink, k.R(5))
 	}
 	ui.Row(c).Absolute().Left(0).Top(0).Size(w, translateStripH).Padding(5, 12).Gap(10).AlignItems(ui.Center).Background(bg).
 		BorderWidth(0, 0, 1, 0).BorderColor(dim).Key("translation").Children(func() {
@@ -361,7 +361,7 @@ func (s *Store) fullTranslateRows(c *ui.Context, k Ink) {
 		s.moreLabel(c, k, "Translate")
 	})
 	if !t.working {
-		row.OnClick(func() { t.menu = !t.menu })
+		tapFeel(row.OnClick(func() { t.menu = !t.menu }), k.Ink, 0)
 	} else {
 		row.Opacity(0.55)
 	}
@@ -372,21 +372,21 @@ func (s *Store) fullTranslateRows(c *ui.Context, k Ink) {
 		ui.Scroll(c).FillWidth().MaxHeight(288).Children(func() {
 			ui.Column(c).FillWidth().Children(func() {
 				if t.showing != nil {
-					ui.Row(c).FillWidth().Padding(5, 8).Margin(0, 0, 4, 0).BorderWidth(0, 0, 1.5, 0).BorderColor(k.Rule).Key("tr-original").Label("Show the original").OnClick(func() {
+					tapFeel(ui.Row(c).FillWidth().Padding(5, 8).Margin(0, 0, 4, 0).BorderWidth(0, 0, 1.5, 0).BorderColor(k.Rule).Key("tr-original").Label("Show the original").OnClick(func() {
 						t.menu = false
 						t.clear()
 						s.moreOpen = false
-					}).Children(func() {
+					}), k.Ink, 0).Children(func() {
 						ui.Text(c, "SHOW THE ORIGINAL").Font(Mono).FontSize(10).LetterSpacing(0.6).TextColor(k.Ink)
 					})
 				}
 				for _, l := range translateLanguages {
 					l := l
-					r := ui.Row(c).FillWidth().Padding(5, 8).Gap(10).AlignItems(ui.Center).Justify(ui.SpaceBetween).Key("tr-" + l.Code).Label(l.Name).OnClick(func() {
+					r := tapFeel(ui.Row(c).FillWidth().Padding(5, 8).Gap(10).AlignItems(ui.Center).Justify(ui.SpaceBetween).Key("tr-"+l.Code).Label(l.Name).OnClick(func() {
 						t.menu = false
 						s.moreOpen = false
 						s.pickTranslation(a.ID, l.Code)
-					}).Children(func() {
+					}), k.Ink, 0).Children(func() {
 						name := ui.Text(c, l.Name).Font(Sans).FontSize(13).TextColor(k.Ink)
 						if l.Code == t.language {
 							name.FontWeight(700)

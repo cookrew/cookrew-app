@@ -12,7 +12,7 @@ func (s *Store) forkDirsBlock(c *ui.Context, k Ink, f *teamFork, inner float32) 
 		ui.Row(c).FillWidth().Height(19).Gap(8).AlignItems(ui.Center).Children(func() {
 			p3ForkLabel(c, k, tsw(forkTSX, "FORK DIRECTORIES"))
 			ui.Spacer(c)
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Label("Create a git worktree per repo dir").OnClick(func() { f.worktree = !f.worktree }).Children(func() {
+			tapFeel(ui.Row(c).Gap(6).AlignItems(ui.Center).Label("Create a git worktree per repo dir").OnClick(func() { f.worktree = !f.worktree }), k.Ink, 0).Children(func() {
 				p3ForkCheck(c, k, f.worktree)
 				ui.Text(c, tsw(forkTSX, "GIT WORKTREE")).Font(Mono).FontSize(9).LetterSpacing(.54).TextColor(k.InkSoft)
 			})
@@ -24,11 +24,11 @@ func (s *Store) forkDirsBlock(c *ui.Context, k Ink, f *teamFork, inner float32) 
 					star := ui.Text(c, map[bool]string{true: "★", false: "☆"}[i == 0]).Font("Arial, Helvetica, sans-serif").FontSize(12).TextColor(k.SealText).Padding(0, 2).
 						Label(map[bool]string{true: "Primary", false: "Set as primary"}[i == 0])
 					if i > 0 {
-						star.OnClick(func() { f.setPrimary(dir) })
+						tapFeel(star.OnClick(func() { f.setPrimary(dir) }), k.Ink, 0)
 					}
 					ui.Text(c, dirLabel(dir)).Font(Mono).FontSize(11).TextColor(k.Ink).SingleLine()
 					if len(f.forkDirs) > 1 {
-						ui.Box(c).Size(14, 14).Label("Remove from fork").OnClick(func() { f.removeDir(dir) }).Children(func() {
+						tapFeel(ui.Box(c).Size(14, 14).Label("Remove from fork").OnClick(func() { f.removeDir(dir) }), k.Ink, 0).Children(func() {
 							k.CrGlyph(c, "close", k.Muted, 10)
 						})
 					}

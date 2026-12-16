@@ -200,8 +200,8 @@ func (s *Store) itemPetCard(c *ui.Context, k Ink, it itemFace, crew map[string]F
 		if it.Kind == "browser" {
 			open = "Open the page (or click its face again)"
 		}
-		petCardButton(c, k, "OPEN", 0).Label("OPEN").Tooltip(open).OnClick(ctl.Open)
-		petCardButton(c, k, "×", 24).Label("Close").OnClick(ctl.Close)
+		tapFeel(petCardButton(c, k, "OPEN", 0).Label("OPEN").Tooltip(open).OnClick(ctl.Open), k.Ink, 0)
+		tapFeel(petCardButton(c, k, "×", 24).Label("Close").OnClick(ctl.Close), k.Ink, 0)
 	})
 	// The page itself, as the navigator draws it (zoom.css · .zv-th), at the card's width.
 	inner := float64(min(float32(340), 9999) - 24 - 3)
@@ -224,7 +224,7 @@ func (s *Store) itemPetCard(c *ui.Context, k Ink, it itemFace, crew map[string]F
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, "used by").Font(k.face()).FontSize(11.5).Italic().TextColor(k.Muted)
 			for _, u := range users[:min(4, len(users))] {
-				ui.Row(c).Gap(4).AlignItems(ui.Center).Label("Open " + u.Name).Tooltip("Open " + u.Name).OnClick(func() { onAgent(u.ID) }).Children(func() {
+				tapFeel(ui.Row(c).Gap(4).AlignItems(ui.Center).Label("Open "+u.Name).Tooltip("Open "+u.Name).OnClick(func() { onAgent(u.ID) }), k.Ink, 0).Children(func() {
 					s.inkFace(c, FaceOf(u.ID, HarnessOf(u.Harness), InkStatus(u.Phase), u.Orch, "small"), 20, InkStatus(u.Phase))
 					ui.Text(c, u.Name).Font(Mono).FontSize(11).TextColor(k.Ink).SingleLine()
 				})

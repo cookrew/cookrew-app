@@ -27,9 +27,9 @@ func (s *Store) remoteDeskButton(c *ui.Context, k Ink) {
 		return
 	}
 	label := tsw("zoom/ViewTools.tsx", "Remote desktop")
-	ui.Box(c).Size(28, 28).Radius(k.R(6)).Background(k.Card).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+	tapFeel(ui.Box(c).Size(28, 28).Radius(k.R(6)).Background(k.Card).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 		k.Glyph(c, "popout", k.Ink, 15)
-	}).Key("view-tool-desk").Label(label).OnClick(func() { s.openSourcePicker("", true) })
+	}).Key("view-tool-desk").Label(label).OnClick(func() { s.openSourcePicker("", true) }), k.Ink, k.R(6))
 }
 
 // openNowShown is WhoPicker.tsx's test for the "open now" group: always with
@@ -50,12 +50,12 @@ func (s *Store) openNowRows(c *ui.Context, k Ink, query string, done func()) {
 	const file = "prompt/WhoPicker.tsx"
 	ui.Text(c, Caps(tsw(file, "open now"))).Font(Mono).FontSize(9).LetterSpacing(0.8).TextColor(k.Muted).Padding(4, 4, 0, 4)
 	label := tsw(file, "Window or screen")
-	ui.Row(c).Height(32).Padding(0, 6).Gap(8).AlignItems(ui.Center).Radius(k.R(6)).Children(func() {
+	tapFeel(ui.Row(c).Height(32).Padding(0, 6).Gap(8).AlignItems(ui.Center).Radius(k.R(6)).Children(func() {
 		ui.Text(c, label).Font(Mono).FontSize(12).TextColor(k.Ink).NoWrap()
 	}).Key("who-open-source").Label(label).OnClick(func() {
 		s.openSourcePicker("", false)
 		done()
-	})
+	}), k.Ink, k.R(6))
 }
 
 // RequestImport is import-request.ts · requestImport: the import sheet on

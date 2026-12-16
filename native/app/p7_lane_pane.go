@@ -250,12 +250,12 @@ func (s *Store) p7LanePane(c *ui.Context, k Ink, m *cardMenu, n *Card) {
 			})
 			// .cr-check.cr-lane-auto: the page's checkbox, 6 in, the words 6 after it.
 			auto := n.LaneAutoLand
-			ui.Row(c).Height(19).Gap(6).AlignItems(ui.Center).Margin(0, 0, 0, 6).Label("AUTO-LAND after each turn").OnClick(func() {
+			tapFeel(ui.Row(c).Height(19).Gap(6).AlignItems(ui.Center).Margin(0, 0, 0, 6).Label("AUTO-LAND after each turn").OnClick(func() {
 				if !m.busy {
 					next := !auto
 					run(func(ctx context.Context) error { return src.AutoLand(ctx, id, next) }, false)
 				}
-			}).Children(func() {
+			}), k.Ink, 0).Children(func() {
 				ui.Box(c).Size(13, 13).Margin(0, 3, 0, 4).Radius(k.R(3)).Background(ui.RGB(255, 255, 255)).InsetShadow(0, 0, 0, 1, ui.RGB(118, 118, 118).Alpha(.6)).
 					Justify(ui.Center).AlignItems(ui.Center).Shrink(0).Children(func() {
 					if auto {

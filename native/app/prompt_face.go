@@ -108,7 +108,7 @@ func (s *Store) promptFaceView(c *ui.Context, k Ink, key string) ui.Element {
 			s.promptDropped(to, name, files)
 		}
 	}
-	face.Children(func() {
+	tapFeel(face.Children(func() {
 		ring := ui.Box(c).Size(30, 30).Radius(k.R(15)).Absolute().Left(2).Top(2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			if to != "" {
 				r := rowOf(rows, to)
@@ -155,7 +155,7 @@ func (s *Store) promptFaceView(c *ui.Context, k Ink, key string) ui.Element {
 			s.toggleEar(to)
 		}
 		s.openPrompt()
-	})
+	}), k.Ink, 0)
 	// prompt-motion.css · .pf-tip: an ink pill right-aligned over the face, 12 above it, shown
 	// while the pointer rests on the face (a press takes it): 11px mono, the harness in the
 	// serif, ⏎ in a 16×15 key.
@@ -225,8 +225,8 @@ func (s *Store) itemRefChip(c *ui.Context, k Ink, a promptArtifact, boxW float32
 		k.CrGlyph(c, a.Kind, k.Seal, 12)
 		// MyGo sets the mono a pixel lower than Chrome in its line: the words and the × go up one.
 		ui.Text(c, "#"+a.Name).Font(Mono).FontSize(11.5).FontWeight(900).LineHeight(1).TextColor(k.Seal).SingleLine().Shrink(1).MinWidth(0).Translate(0, -1)
-		ui.Box(c).Size(26, 26).AlignItems(ui.Center).Justify(ui.Center).Key("ref-off").Label("Leave " + a.Name + " out").
-			Tooltip("Leave it out").OnClick(func() { s.pr.itemLeftOut = s.promptViewKey() }).Children(func() {
+		tapFeel(ui.Box(c).Size(26, 26).AlignItems(ui.Center).Justify(ui.Center).Key("ref-off").Label("Leave "+a.Name+" out").
+			Tooltip("Leave it out").OnClick(func() { s.pr.itemLeftOut = s.promptViewKey() }), k.Ink, 0).Children(func() {
 			ui.Text(c, "×").Font(Mono).FontSize(14).LineHeight(1).TextColor(k.Muted).Translate(0, -1)
 		})
 	})

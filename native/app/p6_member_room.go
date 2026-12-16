@@ -263,7 +263,7 @@ func p6WsButton(c *ui.Context, k Ink, word string, disabled bool, click func()) 
 	if disabled {
 		b.Opacity(0.5)
 	} else {
-		b.OnClick(click)
+		tapFeel(b.OnClick(click), k.Ink, k.R(3))
 	}
 	return b.Children(func() {
 		ui.Text(c, word).Font(Mono).FontSize(9).LetterSpacing(0.72).LineHeight(1).TextColor(k.Muted).NoWrap().Padding(0, 0, 1, 0)

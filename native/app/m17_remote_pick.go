@@ -234,10 +234,10 @@ func (s *Store) m17RemoteCardView(c *ui.Context, k Ink, w, h float64) {
 		hang.Opacity(map[bool]float32{true: 1, false: 0}[shown])
 	} else if card != nil && card.Status == "working" {
 		// devices-agents.css · .zv-pick-under: inside the card's 1px rule, 8 under it, at the card's scale.
-		hang = At(p4PickStop(c, k, L, "Stop "+name).Opacity(map[bool]float32{true: 1, false: 0}[shown]).OnClick(func() {
+		hang = At(tapFeel(p4PickStop(c, k, L, "Stop "+name).Opacity(map[bool]float32{true: 1, false: 0}[shown]).OnClick(func() {
 			call := m17StopCall(p.AgentID)
 			s.m17RemoteSend(call, true, nil)
-		}), x+float64(L(1)), y+float64(L(cardH-1+8)))
+		}), k.Ink, 0), x+float64(L(1)), y+float64(L(cardH-1+8)))
 	}
 	under := 0.0
 	if hang.Valid() {
@@ -298,9 +298,9 @@ func p4PickStop(c *ui.Context, k Ink, L func(float64) float32, label string) ui.
 // its word in its state's colour, what it says now, its pages, the box.
 func (s *Store) p4RemotePlate(c *ui.Context, k Ink, L func(float64) float32, p *m17RemotePick, card *RemoteCard, name, machine, status string) {
 	ui.Box(c).Fill().Background(k.Card).Radius(k.R(L(14))).Border(1, k.Hair2).Shadow(0, 14, 36, 0, k.shadow(k.Shadow))
-	At(ui.Box(c).Size(L(64*0.62), L(64*0.62)).Radius(k.R(L(32*0.62))).Background(k.Paper).Children(func() {
+	tapFeel(At(ui.Box(c).Size(L(64*0.62), L(64*0.62)).Radius(k.R(L(32*0.62))).Background(k.Paper).Children(func() {
 		s.inkFace(c, FaceOf(p.AgentID, HarnessOf(m17PresetOf(card)), status, m17OrchOf(card), weightFor(L(64*0.62))), L(64*0.62), status)
-	}), float64(L(15.15)), float64(L(15.15))).Key("rm-face").Label("Open " + name + " in full").OnClick(func() { s.m17OpenRemoteAt(p) })
+	}), float64(L(15.15)), float64(L(15.15))).Key("rm-face").Label("Open "+name+" in full").OnClick(func() { s.m17OpenRemoteAt(p) }), k.Ink, k.R(L(32*0.62)))
 	At(ui.Column(c).Children(func() {
 		ui.Text(c, name).Font(k.face()).FontSize(L(15)).FontWeight(600).LineHeight(1.2).TextColor(k.Ink).NoWrap().Tooltip(name + " on " + machine)
 		col, weight := stateColor(k, status)
@@ -359,9 +359,9 @@ func (s *Store) p4RemotePlate(c *ui.Context, k Ink, L func(float64) float32, p *
 		if ready {
 			bg, fg = k.Ink, k.Paper
 		}
-		ui.Box(c).Size(L(24), L(24)).Radius(k.R(L(6))).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		tapFeel(ui.Box(c).Size(L(24), L(24)).Radius(k.R(L(6))).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			ui.Text(c, "➜").Font(Mono).FontSize(L(12)).TextColor(fg)
-		}).Key("rm-send").Label("Send").OnClick(s.m17RemoteReply)
+		}).Key("rm-send").Label("Send").OnClick(s.m17RemoteReply), k.Ink, k.R(L(6)))
 	}), float64(L(17)), float64(L(205)))
 }
 
@@ -411,7 +411,7 @@ func (s *Store) m17RemoteMenu(c *ui.Context, k Ink, L func(float64) float32, p *
 						if filled != noneSent {
 							continue
 						}
-						row.Key("rm-row-" + itoa(i)).OnClick(func() {
+						tapFeel(row.Key("rm-row-"+itoa(i)).OnClick(func() {
 							act := map[string]any{"kind": "row", "index": index}
 							if isAt(choice.EscIndex, index) {
 								act = map[string]any{"kind": "esc"}
@@ -424,7 +424,7 @@ func (s *Store) m17RemoteMenu(c *ui.Context, k Ink, L func(float64) float32, p *
 								q.filled, q.filledSig, q.filledAt = index, choiceSig(&choice.WaitChoice), time.Now()
 							}
 							s.m17RemoteSend(m17MenuCall(p.AgentID, choice, act), true, nil)
-						})
+						}), k.Ink, k.R(L(9)))
 					}
 				})
 			})
