@@ -195,9 +195,6 @@ func (s *Store) chatAnswerBubble(c *ui.Context, k Ink, a FleetAgent, r chatReply
 // or a press on it opens it.
 func (s *Store) chatPromptBubble(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent, p roundPrompt, maxW float32, queued bool) {
 	const padX, padY = 11, 6
-	// Every way a prompt reaches a bubble (a queued dispatch's raw text among them) shows the words
-	// alone: the unread room an @ carried is the agent's context, not what was said (room_chat.go).
-	p.text = withoutRoomBlock(p.text)
 	name := "You"
 	from := senderAgent(ws, p)
 	if from != nil {
@@ -222,13 +219,12 @@ func (s *Store) chatPromptBubble(c *ui.Context, k Ink, ws *FleetWorkspace, a Fle
 				if queued {
 					ui.Text(c, "QUEUED").Font(Mono).FontSize(9.5).LetterSpacing(0.8).TextColor(k.Muted).NoWrap()
 				}
-				text := ui.Text(c.Key(chatBubbleKeyed("text", id)), jsTrim(shownWords(p.text))).FontSize(chatBubbleFontSize).
+				text := ui.Text(c.Key(chatBubbleKeyed("text", id)), p.text).FontSize(chatBubbleFontSize).
 					TextColor(k.Ink).Wrap().MaxLines(12).Shrink(1)
 				if state.overflow && !state.open {
 					text.MaxLines(chatPromptLines)
 				}
 			})
-			s.chatPictures(c, k, p.text)
 			if state.overflow {
 				label := "More"
 				if state.open {

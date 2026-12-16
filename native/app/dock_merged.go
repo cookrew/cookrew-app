@@ -84,7 +84,7 @@ func (s *Store) dockCapsule(c *ui.Context, k Ink, d dockPendingData) {
 	if s.p6.narrow {
 		h = dockNarrowH
 	}
-	row := ui.Row(c.Key("stage-dock")).Absolute().Bottom(dockBottom + s.dockLift).Left(float32(s.roleRailShown)).Right(float32(s.railShown)).
+	row := ui.Row(c.Key("stage-dock")).Absolute().Bottom(dockBottom).Left(float32(s.roleRailShown)).Right(float32(s.railShown)).
 		Justify(ui.Center).ZIndex(40).Transition(dockMotion(c, -6))
 	row.Children(func() {
 		bar := ui.Row(c).Height(h).Padding(0, 6).Gap(4).AlignItems(ui.Center).Background(barBG).Radius(k.R(999)).
@@ -180,7 +180,7 @@ func (s *Store) dockPendingList(c *ui.Context, k Ink, d dockPendingData, stageH 
 		h, left, right = dockNarrowH, 8, 8
 	}
 	maxH := max(160, min(420, stageH-h-dockBottom-120))
-	at := ui.Row(c.Key("dock-pending-at")).Absolute().Bottom(dockBottom + s.dockLift + h + 8).Left(left).Right(right).Justify(ui.Center).ZIndex(41).PassThrough()
+	at := ui.Row(c.Key("dock-pending-at")).Absolute().Bottom(dockBottom + h + 8).Left(left).Right(right).Justify(ui.Center).ZIndex(41).PassThrough()
 	at.Children(func() {
 		list := ui.Column(c.Key("dock-pending-"+which)).MaxHeight(maxH).Radius(k.R(16)).Background(k.Card).
 			InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 14, 36, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(0.18))).Clip().
