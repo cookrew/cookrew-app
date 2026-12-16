@@ -116,7 +116,9 @@ func (s *Store) agentsDockView(c *ui.Context, k Ink, w, h float64) {
 	// Put away, its edge stays under it while it is out, so the pointer that brought it
 	// out keeps it out until it leaves both (the dock is new that frame: it has no hover yet).
 	edgeHot := false
-	if tucked {
+	if tucked && p6Narrow(w) && s.chatPageOn() {
+		steadyGap(c) // the header's device and room chips open it on a phone (p6_header_phone.go)
+	} else if tucked {
 		edgeHot = s.dockEdge(c, k, h, z, p6Narrow(w))
 	} else {
 		steadyGap(c)

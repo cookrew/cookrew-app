@@ -63,7 +63,9 @@ func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
 	s.dockLift = 0
 	if room {
 		s.pr.open = true
-		s.dockLift = roomDockLift
+		if stageW > p6NarrowW {
+			s.dockLift = roomDockLift // a phone's capsule is in the chat page's tab bar (phone_chat.go)
+		}
 	}
 	// Folded, Enter or a pasted picture opens it (p1_prompt_opens.go).
 	s.p1FoldedKeys(c)
