@@ -469,12 +469,13 @@ func (s *Store) slipRoundFrom(a FleetAgent, status string, turn TurnView, recs [
 	}
 	var round []roundPrompt
 	for _, p := range out {
-		p = s.slipPrompt(a, p)
-		if p.text == "" {
-			continue
+		for _, p := range s.slipPrompts(a, p) {
+			if p.text == "" {
+				continue
+			}
+			// The same words sent again while the round works are a prompt of their own.
+			round = append(round, p)
 		}
-		// The same words sent again while the round works are a prompt of their own.
-		round = append(round, p)
 	}
 	sort.SliceStable(round, func(i, j int) bool { return round[i].at < round[j].at })
 	if len(round) > slipRoundMax {

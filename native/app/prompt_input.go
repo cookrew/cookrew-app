@@ -33,8 +33,14 @@ func (s *Store) promptInput(c *ui.Context, k Ink, to, name string, row whoRow, m
 			item = it.Name
 		}
 		ph = promptPlaceholder(agent, s.stopWord(), ws, item, waiting && menu == nil, hasWordsRow(menu))
+		if agent == nil && s.roomChatOn() {
+			ph = roomChatPlaceholder
+		}
 	}
 	key, label := "prompt-new", "Prompt for a new agent"
+	if to == "" && s.roomChatOn() {
+		label = "Message the room"
+	}
 	if to != "" {
 		key, label = "prompt-"+to, "Prompt "+name
 	}

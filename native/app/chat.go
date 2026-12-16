@@ -1,6 +1,7 @@
 package app
 
 import (
+	"strings"
 	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/source"
@@ -145,6 +146,21 @@ func (s *Store) chatTurnRoom(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, 
 				}
 			})
 		}
+		// A prompt an @ brought is its messages (room_chat.go · chatLinesOf): each its own bubble,
+		// a sender other than the owner named over it.
+		say := func(words string, marked bool) {
+			lines := chatLinesOf(words, s.chatNames())
+			if lines == nil {
+				prompt(words, marked)
+				return
+			}
+			for _, l := range lines {
+				if l.name != "You" {
+					ui.Text(c, l.name).Font(Mono).FontSize(10.5).TextColor(k.Muted).Width(w).Padding(0, g.turnInset+4, 0, 0).TextAlign(ui.End)
+				}
+				prompt(strings.TrimSpace(l.text), marked)
+			}
+		}
 		if isHarnessNotice(&b.Prompt) {
 			ui.Text(c, noticeLine(b.Prompt)).Font(Mono).FontSize(11).Italic().TextColor(k.Muted).Width(w).TextAlign(ui.Center)
 		} else {
@@ -152,7 +168,7 @@ func (s *Store) chatTurnRoom(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, 
 			if room.Facts != nil {
 				p4RoomPrompt(c, k, w, words, room.Facts, tPrompt != nil)
 			} else {
-				prompt(words, tPrompt != nil)
+				say(words, tPrompt != nil)
 			}
 		}
 		s.pictureStrip(c, k, a, picturesOfTurn(b, a.ID), w)
@@ -166,7 +182,7 @@ func (s *Store) chatTurnRoom(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, 
 		}
 		for i, leg := range legs {
 			if leg.Words != nil {
-				prompt(*leg.Words, false)
+				say(*leg.Words, false)
 			}
 			fold, mark := leg.Fold, false
 			if translated && i == closing && tReply != nil {
@@ -176,7 +192,7 @@ func (s *Store) chatTurnRoom(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, 
 		}
 		if last {
 			for _, q := range b.Queued {
-				prompt(q+"  · queued", false)
+				say(q+"  · queued", false)
 			}
 		}
 		s.p4TranscriptRoomLines(c, k, a, w, room.Lines)
