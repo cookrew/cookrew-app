@@ -32,7 +32,7 @@ const queued = (uuid: string, prompt: unknown, ms: number, origin: unknown = { k
 const queue = (operation: string, ms: number, content?: string): string =>
   JSON.stringify({ type: 'queue-operation', operation, timestamp: iso(T0 + ms), ...(content === undefined ? {} : { content }) })
 
-const ROOM_PROMPT = '[@drej] earlier line\n[@drej] @agent what is in the README?'
+const ROOM_PROMPT = 'drej: earlier line\ndrej: @agent what is in the README?'
 const NOTICE = '<task-notification>\n<status>completed</status>\n<summary>Deploy key rotated: sk-live-PRIVATE</summary>\n</task-notification>'
 
 /** The room asked; while the agent worked, the owner said something private into the same turn; the reply answers it. */

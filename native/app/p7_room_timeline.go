@@ -24,27 +24,14 @@ var (
 	p7RoomControl = regexp.MustCompile("[\u0000-\u001f\u007f-\u009f]")
 )
 
-// p7RoomPromptLine is roomPromptLine: one member's line as a room prompt carries it.
+// p7RoomPromptLine is roomPromptLine: one member's line as a room prompt carries it,
+// "name: words", the group chat's own shape (room_chat.go · chatLinesOf reads it back).
 func p7RoomPromptLine(username, text string) string {
 	flat := jsTrim(p7RoomControl.ReplaceAllString(p7RoomNewline.ReplaceAllString(text, " / "), ""))
 	if u := utf16.Encode([]rune(flat)); len(u) > p7RoomPromptLineMax {
 		flat = string(utf16.Decode(u[:p7RoomPromptLineMax])) + "…"
 	}
-	return "[@" + username + "] " + flat
-}
-
-// p7RoomPromptLineOf is roomPromptLineOf: one `[@user] words` line read back; false for any other line.
-func p7RoomPromptLineOf(line string) (username, text string, ok bool) {
-	if !strings.HasPrefix(line, "[@") {
-		return "", "", false
-	}
-	rest := line[2:]
-	end := strings.IndexByte(rest, ']')
-	// /^\[@([^\]]{1,64})\] ([\s\S]*)$/: the name runs to the first ']', 1..64 UTF-16 units, then a space.
-	if end < 1 || jsLen(rest[:end]) > 64 || !strings.HasPrefix(rest[end+1:], " ") {
-		return "", "", false
-	}
-	return rest[:end], rest[end+2:], true
+	return username + ": " + jsTrim(flat)
 }
 
 // p7MemberMaySee is memberMaySee: the agent, the browsers and the notes; never a terminal.
@@ -200,10 +187,29 @@ func p7TimelineEntries(turns []p7TimelineTurn, tl p7RoomTimelineOf) []p7Timeline
 	return entries
 }
 
-// p7RoomBubbles is roomBubbles: a room turn's prompt as its bubbles, the room's messages
-// it carried, those not loaded here read from the prompt's own last lines; nil for a turn
-// the room did not ask for.
-func p7RoomBubbles(prompt string, facts *p7TurnRoomFacts) []p7RoomBubble {
+// p7RoomNames is roomNames: the owner first, then everyone who spoke in the room, once; never the agent.
+func p7RoomNames(messages []source.RoomMessage, owner string) []string {
+	out := []string{}
+	seen := map[string]bool{}
+	add := func(n string) {
+		if n != "" && !seen[n] {
+			seen[n] = true
+			out = append(out, n)
+		}
+	}
+	add(owner)
+	for _, one := range messages {
+		if one.Author.Role != "agent" {
+			add(one.Author.Username)
+		}
+	}
+	return out
+}
+
+// p7RoomBubbles is roomBubbles: a room turn's prompt as its bubbles, the room's messages it
+// carried; those not loaded here, its prompt's last lines split by the group chat's splitter
+// (chatLinesMin) on the room's names, one bubble when it cannot. nil for a turn the room did not ask for.
+func p7RoomBubbles(prompt string, facts *p7TurnRoomFacts, names []string) []p7RoomBubble {
 	if facts == nil || !facts.FromRoom || facts.Lines == 0 {
 		return nil
 	}
@@ -219,31 +225,34 @@ func p7RoomBubbles(prompt string, facts *p7TurnRoomFacts) []p7RoomBubble {
 	if len(lines) > facts.Lines {
 		lines = lines[len(lines)-facts.Lines:]
 	}
-	for _, line := range lines {
-		if user, text, ok := p7RoomPromptLineOf(line); ok {
-			out = append(out, p7RoomBubble{Username: user, Text: text})
-		} else {
-			out = append(out, p7RoomBubble{Text: line})
-		}
+	tail := strings.Join(lines, "\n")
+	split := chatLinesMin(tail, names, 1)
+	if split == nil {
+		return append(out, p7RoomBubble{Text: tail})
+	}
+	for _, l := range split {
+		out = append(out, p7RoomBubble{Username: l.name, Text: l.text})
 	}
 	return out
 }
 
-// p7ShownRoomPrompt is shownRoomPrompt: the line that asked, or a room turn's last line; any other prompt as it is.
-func p7ShownRoomPrompt(prompt string, facts *p7TurnRoomFacts) string {
+// p7ShownRoomPrompt is shownRoomPrompt: the line that asked, or a room turn's last message; any other prompt as it is.
+func p7ShownRoomPrompt(prompt string, facts *p7TurnRoomFacts, names []string) string {
 	if facts != nil && facts.Trigger != nil {
 		return facts.Trigger.Text
 	}
-	if b := p7RoomBubbles(prompt, facts); len(b) > 0 {
+	if b := p7RoomBubbles(prompt, facts, names); len(b) > 0 {
 		return b[len(b)-1].Text
 	}
 	return prompt
 }
 
-// p7RowRoom is TranscriptRow.tsx · RowRoom: who asked for a turn, and the lines after it.
+// p7RowRoom is TranscriptRow.tsx · RowRoom: who asked for a turn, the lines after it, and
+// who a room turn's prompt lines may name.
 type p7RowRoom struct {
 	Facts *p7TurnRoomFacts     `json:"facts,omitempty"`
 	Lines []source.RoomMessage `json:"lines"`
+	Names []string             `json:"names"`
 }
 
 // p7RoomRowsOf is room-rows.ts · roomRowsOf: a shared card's room on its
@@ -261,8 +270,9 @@ func p7RoomRowsOf(index []StreamCheckpoint, messages []source.RoomMessage, owner
 	}
 	tl := p7RoomTimeline(turns, messages, owner, true)
 	rows := make(map[int]p7RowRoom, len(turns))
+	names := p7RoomNames(messages, owner)
 	for _, turn := range turns {
-		row := p7RowRoom{Lines: tl.After[turn.Identity]}
+		row := p7RowRoom{Lines: tl.After[turn.Identity], Names: names}
 		if row.Lines == nil {
 			row.Lines = []source.RoomMessage{}
 		}

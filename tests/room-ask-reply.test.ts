@@ -10,7 +10,7 @@ import { ROOM_REPLY_POLL_MS, ROOM_REPLY_SETTLE_MS, ROOM_REPLY_UNPROVEN, ROOM_REP
  * not what the agent answered. The turn's transcript reply is the answer.
  */
 describe('roomReplyOf', () => {
-  const screen = '● Bash(echo hi)\n  ⎿  HELLO-SANDBOX\n❯ [@drej] @agent what is in the README?'
+  const screen = '● Bash(echo hi)\n  ⎿  HELLO-SANDBOX\n❯ drej: @agent what is in the README?'
   it('takes the turn’s own reply from the transcript', () => {
     expect(roomReplyOf({ reply: 'There is no calc module here.' }, screen, 0)).toBe('There is no calc module here.')
   })
@@ -60,7 +60,7 @@ function rig(record: (submitted: string, polls: number) => TurnRecord[], earlier
     sleep,
     now: () => clock
   } as unknown as RoomAskDeps
-  const prompt = '[@owner] earlier line\n[@owner] @agent say hello'
+  const prompt = 'owner: earlier line\nowner: @agent say hello'
   return {
     ask: (options?: { shared?: boolean }) => roomAsk(deps)('room-card', prompt, { username: 'owner', role: 'owner' }, { said: [6, 7], ...options }),
     sent: () => submitted,
@@ -100,7 +100,7 @@ it('marks the lines a turn carries while it still runs, so the card draws its bu
 
 it('an identical prompt answered before this ask is never taken for it', async () => {
   const old = turn({ uuid: 'old-turn', reply: 'An old answer.' })
-  const r = rig((submitted) => [{ ...old, prompt: submitted }, turn({ index: 2, prompt: submitted })], [{ ...old, prompt: '[@owner] earlier line\n[@owner] @agent say hello' }])
+  const r = rig((submitted) => [{ ...old, prompt: submitted }, turn({ index: 2, prompt: submitted })], [{ ...old, prompt: 'owner: earlier line\nowner: @agent say hello' }])
   expect(await r.ask()).toBe('The shared answer.')
   expect(authorMarks(r.writeMark)).toEqual([['room-card', { identity: 'room-turn', author: 'owner' }]])
 })

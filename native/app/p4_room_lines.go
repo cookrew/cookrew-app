@@ -77,16 +77,19 @@ func p4RoomBubble(c *ui.Context, k Ink, w float32, words, tag, username string, 
 // 「要把每句作为独立的气泡」): each line it carried its own bubble, its sender's
 // tag on it, the one that asked last with who asked. False when the turn is not the
 // room's, or is shown translated: the caller draws its one bubble.
-func p4RoomSaid(prompt string, translated *string, facts *p7TurnRoomFacts, draw func(words, tag, username string)) bool {
+func p4RoomSaid(prompt string, translated *string, facts *p7TurnRoomFacts, names []string, draw func(words, tag, username string)) bool {
 	if translated != nil {
 		return false
 	}
-	bubbles := p7RoomBubbles(prompt, facts)
+	bubbles := p7RoomBubbles(prompt, facts, names)
 	if len(bubbles) == 0 {
 		return false
 	}
 	for i, b := range bubbles {
-		tag := "@" + b.Username
+		tag := ""
+		if b.Username != "" {
+			tag = "@" + b.Username
+		}
 		if i == len(bubbles)-1 {
 			tag = facts.Tag
 		}
@@ -99,11 +102,11 @@ func p4RoomSaid(prompt string, translated *string, facts *p7TurnRoomFacts, draw 
 	return true
 }
 
-func p4TranscriptPrompt(prompt string, translated *string, facts *p7TurnRoomFacts) string {
+func p4TranscriptPrompt(prompt string, translated *string, facts *p7TurnRoomFacts, names []string) string {
 	if translated != nil {
 		prompt = *translated
 	} else if facts != nil {
-		prompt = p7ShownRoomPrompt(prompt, facts)
+		prompt = p7ShownRoomPrompt(prompt, facts, names)
 	}
 	if prompt == "" {
 		return "(empty prompt)"

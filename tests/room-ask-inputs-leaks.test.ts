@@ -66,7 +66,7 @@ async function ask(build: (submitted: string) => string[]): Promise<{ outcome: P
     sleep: async (ms: number) => void (clock += ms),
     now: () => clock
   } as unknown as RoomAskDeps
-  const [outcome] = await Promise.allSettled([roomAsk(deps)('card', '[@drej] @agent hi', { username: 'drej', role: 'owner' }, { said: [1] })])
+  const [outcome] = await Promise.allSettled([roomAsk(deps)('card', 'drej: @agent hi', { username: 'drej', role: 'owner' }, { said: [1] })])
   // Who asked is marked only on a turn proved the room's (the `room` mark only says which lines its prompt carried).
   return { outcome, records: parseSessionTurns(lines()), marked: writeMark.mock.calls.filter(([, patch]) => 'author' in patch).length }
 }
@@ -75,7 +75,7 @@ const refused = (outcome: PromiseSettledResult<string>): void => {
   expect(outcome.status).toBe('rejected')
   expect((outcome as PromiseRejectedResult).reason).toEqual(new Error(ROOM_REPLY_UNPROVEN))
 }
-const roomTurn = (records: TurnRecord[]): TurnRecord | undefined => records.find((one) => one.prompt === '[@drej] @agent hi')
+const roomTurn = (records: TurnRecord[]): TurnRecord | undefined => records.find((one) => one.prompt === 'drej: @agent hi')
 
 describe('a room publishes only a turn proved independent and complete', () => {
   it('an ordinary room turn, closed by Claude, is published', async () => {

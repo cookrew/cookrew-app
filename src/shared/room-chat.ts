@@ -1,4 +1,5 @@
-import { mentionsAgent, parseRoomMessage, roomContextSpeaker, roomPromptLine, roomPromptLineOf, withoutRoomContext, type RoomMessage } from './room'
+import { mentionsAgent, parseRoomMessage, roomContextSpeaker, roomPromptLine, withoutRoomContext, type RoomMessage } from './room'
+import { chatLinesOf } from './room-log'
 
 /**
  * THE ROOM, INSIDE THE AGENT CARD'S CHAT (Room UX v5, 2026-11-30): no chat
@@ -454,29 +455,31 @@ export function timelineEntries(turns: readonly TimelineTurn[], timeline: RoomTi
   return entries
 }
 
+/** Who a room prompt's lines may name: the owner first, then everyone who spoke in the room, once; never the agent. */
+export function roomNames(messages: readonly RoomMessage[], owner: string): string[] {
+  const all = [owner, ...messages.filter((one) => one.author.role !== 'agent').map((one) => one.author.username)].filter((one) => one !== '')
+  return [...new Set(all)]
+}
+
 /**
  * A ROOM TURN'S PROMPT AS ITS BUBBLES (owner 2026-12-16: 「要把每句作为独立的气泡，
  * 而不是整合成一个 prompt」): the room's messages it carried, one bubble each, its
- * sender's name on it. Those not loaded here are read from the prompt's own lines —
- * one message a line, as room-agent.ts sends them, the last `lines` of it. Null for
- * a turn the room did not ask for: it is one bubble, as any prompt is.
+ * sender's name on it. Those not loaded here: its prompt's last `lines` lines, split
+ * by the group chat's own splitter (room-log.ts · chatLinesOf) on the room's `names`;
+ * lines it cannot split stay one bubble. Null for a turn the room did not ask for.
  */
-export function roomBubbles(prompt: string, facts: TurnRoomFacts | undefined): RoomBubble[] | null {
+export function roomBubbles(prompt: string, facts: TurnRoomFacts | undefined, names: readonly string[] = []): RoomBubble[] | null {
   if (facts === undefined || !facts.fromRoom || facts.lines === 0) return null
   if (facts.said.length === facts.lines) return facts.said.map((one) => ({ id: one.id, username: one.author.username, text: one.text }))
-  return prompt
-    .split('\n')
-    .slice(-facts.lines)
-    .map((line) => {
-      const read = roomPromptLineOf(line)
-      return { id: null, username: read?.username ?? '', text: read?.text ?? line }
-    })
+  const tail = prompt.split('\n').slice(-facts.lines).join('\n')
+  const split = chatLinesOf(tail, names, 1)
+  return split === null ? [{ id: null, username: '', text: tail }] : split.map((one) => ({ id: null, username: one.name, text: one.text }))
 }
 
-/** A room turn's title words: the line that asked, or its prompt's own last line; any other prompt's words, alone. */
-export function shownRoomPrompt(prompt: string, facts: TurnRoomFacts | undefined): string {
+/** A room turn's title words: the line that asked, or its prompt's own last message; any other prompt's words, alone. */
+export function shownRoomPrompt(prompt: string, facts: TurnRoomFacts | undefined, names: readonly string[] = []): string {
   if (facts?.trigger) return facts.trigger.text
-  const bubbles = roomBubbles(prompt, facts)
+  const bubbles = roomBubbles(prompt, facts, names)
   return bubbles?.at(-1)?.text ?? withoutRoomContext(prompt)
 }
 

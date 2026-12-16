@@ -411,7 +411,12 @@ type chatLine struct{ name, text string }
 // 「要把每句作为独立的气泡，而不是整合成一个prompt」). A line that names no one continues the
 // message above it. nil when the prompt is not one: its first line names no one, or it holds a
 // single message (words as they were written stay one bubble).
-func chatLinesOf(text string, names []string) []chatLine {
+func chatLinesOf(text string, names []string) []chatLine { return chatLinesMin(text, names, 2) }
+
+// chatLinesMin is THE ONE SPLITTER behind chatLinesOf (and its TypeScript twin, shared/room-log.ts ·
+// chatLinesOf), nil under min messages. The sandbox room's ask is split by it too, min 1
+// (p7_room_timeline.go · p7RoomBubbles): its lines are the same "name: words".
+func chatLinesMin(text string, names []string, min int) []chatLine {
 	sorted := slices.Clone(names)
 	slices.SortFunc(sorted, func(a, b string) int { return len(b) - len(a) })
 	var out []chatLine
@@ -432,7 +437,7 @@ func chatLinesOf(text string, names []string) []chatLine {
 			out[len(out)-1].text += "\n" + line
 		}
 	}
-	if len(out) < 2 {
+	if len(out) < min {
 		return nil
 	}
 	return out

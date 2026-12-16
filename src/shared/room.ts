@@ -12,6 +12,8 @@
  * (main/room/guest-client.ts).
  */
 
+import { chatLine } from './room-log'
+
 export type RoomRole = 'owner' | 'guest' | 'agent'
 
 export interface RoomAuthor {
@@ -152,9 +154,10 @@ export function withoutRoomContext(prompt: string): string {
 }
 
 /**
- * A message as a line of the agent's prompt, `[@user] text`: line breaks become
- * ` / ` (no member can start a line that reads `[@owner] …`) and every control
- * character is dropped (no escape sequence reaches the pane).
+ * A message as a line of the agent's prompt, `user: words` — the group chat's own
+ * shape (room-log.ts · chatLine), so one splitter reads both back: line breaks
+ * become ` / ` (no member can start a line that reads `owner: …`) and every
+ * control character is dropped (no escape sequence reaches the pane).
  */
 export function roomPromptLine(message: Pick<RoomMessage, 'author' | 'text'>): string {
   const flat = message.text
@@ -163,13 +166,7 @@ export function roomPromptLine(message: Pick<RoomMessage, 'author' | 'text'>): s
     .replace(/[\u0000-\u001f\u007f-\u009f]/g, '')
     .trim()
   const cut = flat.length > ROOM_PROMPT_LINE_MAX ? `${flat.slice(0, ROOM_PROMPT_LINE_MAX)}…` : flat
-  return `[@${message.author.username}] ${cut}`
-}
-
-/** One line of a room prompt read back (`[@user] words`); null for any other line. */
-export function roomPromptLineOf(line: string): { readonly username: string; readonly text: string } | null {
-  const match = /^\[@([^\]]{1,64})\] ([\s\S]*)$/.exec(line)
-  return match ? { username: match[1], text: match[2] } : null
+  return chatLine(message.author.username, cut)
 }
 
 /**

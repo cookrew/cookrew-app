@@ -105,6 +105,6 @@ describe('CHAT and the popover show the words, and whose they are', () => {
 
   it('the popover’s ask is the words, not the context line; a room’s ask is its line as sent, nothing read into it', () => {
     expect(turnViewOf(activity({ phase: 'replied', prompt: `${HEAD}\nis pseudoyu here?`, reply: 'Yes.' })).ask).toBe('is pseudoyu here?')
-    expect(turnViewOf(activity({ phase: 'replied', prompt: '[@pseudoyu] Hi @agent', reply: 'Hi!' })).ask).toBe('[@pseudoyu] Hi @agent')
+    expect(turnViewOf(activity({ phase: 'replied', prompt: 'pseudoyu: Hi @agent', reply: 'Hi!' })).ask).toBe('pseudoyu: Hi @agent')
   })
 })

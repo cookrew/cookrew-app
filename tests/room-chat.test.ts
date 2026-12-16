@@ -12,12 +12,14 @@ import {
   memberMaySee,
   mergeMessages,
   roomBubbles,
+  roomNames,
   roomTimeline,
   shownRoomPrompt,
   timelineEntries,
   type TimelineTurn
 } from '../src/shared/room-chat'
 import { buildAgentPrompt } from '../src/main/room/room-agent'
+import { chatLinesOf } from '../src/shared/room-log'
 import { roomRowsOf } from '../src/renderer/src/room-chat/room-rows'
 
 const said = (id: number, at: number, username: string, text: string, role: 'owner' | 'guest' | 'agent' = 'guest'): RoomMessage => ({ id, at, author: { username, role }, text })
@@ -26,7 +28,7 @@ const OWNER = 'anvztor'
 // The mockup's conversation (docs/room-ux/panel-card.html).
 const T1: TimelineTurn = { identity: 1, startedAt: 1_000, promptHead: 'fix the flaky timezone test' }
 // The room's ask carries carol's two lines (collaboration on): its `room` mark names them, trigger last.
-const T2: TimelineTurn = { identity: 2, startedAt: 5_000, promptHead: '[@carol] and the nightly job', author: 'carol', room: [2, 3] }
+const T2: TimelineTurn = { identity: 2, startedAt: 5_000, promptHead: 'carol: and the nightly job', author: 'carol', room: [2, 3] }
 const messages: RoomMessage[] = [
   said(1, 2_000, 'mira', 'nice. can we also pin the tz in CI?'),
   said(2, 3_000, 'carol', 'and the nightly job'),
@@ -67,20 +69,38 @@ describe('the timeline: turns and room lines, oldest first', () => {
     expect(roomBubbles('fix the flaky timezone test', timeline.turns.get(1))).toBeNull()
   })
 
-  it('with the room’s messages not loaded here, splits the prompt on its lines, one message a line', () => {
+  // Not loaded here: split by the group chat's own splitter (shared/room-log.ts · chatLinesOf), by the room's names.
+  it('with the room’s messages not loaded here, splits the prompt with the group chat’s splitter, one message a line', () => {
     const away = roomTimeline([T2], [], { owner: OWNER, transcript: true })
-    const prompt = [roomPromptLine({ author: { username: 'carol', role: 'guest' }, text: 'and the\nnightly job' }), '[@carol] @agent open the PR'].join('\n')
-    expect(roomBubbles(prompt, away.turns.get(2))).toEqual([
+    const prompt = [roomPromptLine({ author: { username: 'carol', role: 'guest' }, text: 'and the\nnightly job' }), 'carol: @agent open the PR'].join('\n')
+    expect(roomBubbles(prompt, away.turns.get(2), ['anvztor', 'carol'])).toEqual([
       { id: null, username: 'carol', text: 'and the / nightly job' },
       { id: null, username: 'carol', text: '@agent open the PR' }
     ])
+    // A name it does not know: the lines stay one bubble, never a guess.
+    expect(roomBubbles(prompt, away.turns.get(2), ['anvztor'])).toEqual([{ id: null, username: '', text: prompt }])
+  })
+
+  it('names the room’s people for that splitter: the owner first, then everyone who spoke, never the agent', () => {
+    expect(roomNames(messages, OWNER)).toEqual(['anvztor', 'mira', 'carol'])
+  })
+
+  it('the TS splitter is the native one’s twin (room_chat.go · chatLinesOf)', () => {
+    const names = ['You', 'Planner', 'Webview Dev']
+    expect(chatLinesOf('You: hello\nYou: 你在干什么？\nPlanner: 看一下\n第二行', names)).toEqual([
+      { name: 'You', text: 'hello' },
+      { name: 'You', text: '你在干什么？' },
+      { name: 'Planner', text: '看一下\n第二行' }
+    ])
+    for (const plain of ['做一下', 'You: 只一条', 'x\nYou: a\nYou: b']) expect(chatLinesOf(plain, names), plain).toBeNull()
+    expect(chatLinesOf('You: 只一条', names, 1)).toEqual([{ name: 'You', text: '只一条' }])
   })
 
   it('reads no prompt text to tell a room turn: only its mark says so', () => {
     const legacy = roomTimeline([{ identity: 1, startedAt: 5_000, promptHead: 'Room chat on this sandbox (its members wrote these lines; answer the last one):' }], messages, { owner: OWNER, transcript: true })
     expect(legacy.turns.get(1)?.fromRoom).toBe(false)
     expect(legacy.turns.get(1)?.trigger).toBeNull()
-    const typed = roomTimeline([{ identity: 1, startedAt: 5_000, promptHead: '[@carol] @agent open the PR when you are done' }], messages, { owner: OWNER, transcript: true })
+    const typed = roomTimeline([{ identity: 1, startedAt: 5_000, promptHead: 'carol: @agent open the PR when you are done' }], messages, { owner: OWNER, transcript: true })
     expect(typed.turns.get(1)?.fromRoom).toBe(false)
     expect(typed.turns.get(1)?.tag).toBe('@anvztor')
   })
@@ -97,7 +117,7 @@ describe('the timeline: turns and room lines, oldest first', () => {
   })
 
   it('an owner’s own @agent ask through the room is the owner’s', () => {
-    const own = roomTimeline([{ identity: 1, startedAt: 2_000, promptHead: '[@anvztor] @agent go', author: OWNER, room: [1] }], [said(1, 1_500, OWNER, '@agent go', 'owner')], { owner: OWNER, transcript: true })
+    const own = roomTimeline([{ identity: 1, startedAt: 2_000, promptHead: 'anvztor: @agent go', author: OWNER, room: [1] }], [said(1, 1_500, OWNER, '@agent go', 'owner')], { owner: OWNER, transcript: true })
     expect(own.turns.get(1)?.tag).toBe('@anvztor')
     expect(own.turns.get(1)?.trigger?.id).toBe(1)
   })
@@ -114,8 +134,8 @@ describe('the timeline: turns and room lines, oldest first', () => {
 
   it('a room turn whose line is not loaded shows its prompt’s last line; any other prompt as it is', () => {
     const away = roomTimeline([T2], [], { owner: OWNER, transcript: true })
-    const prompt = `[@carol] and the nightly job\n${roomPromptLine({ author: { username: 'mira', role: 'guest' }, text: '@agent rerun\nplease' })}`
-    expect(shownRoomPrompt(prompt, away.turns.get(2))).toBe('@agent rerun / please')
+    const prompt = `carol: and the nightly job\n${roomPromptLine({ author: { username: 'mira', role: 'guest' }, text: '@agent rerun\nplease' })}`
+    expect(shownRoomPrompt(prompt, away.turns.get(2), ['carol', 'mira'])).toBe('@agent rerun / please')
     expect(shownRoomPrompt('plain words', undefined)).toBe('plain words')
   })
 
@@ -123,13 +143,14 @@ describe('the timeline: turns and room lines, oldest first', () => {
     const laid = roomRowsOf(
       [
         { identity: 'a', ordinal: 1, startedAt: 1_000, endedAt: 1_500, promptHead: 'fix it', compacted: false, file: 'f' },
-        { identity: 'b', ordinal: 2, startedAt: 5_000, endedAt: 6_000, promptHead: '[@carol] and the nightly job', compacted: false, file: 'f', marks: { author: 'carol', room: [2, 3] } }
+        { identity: 'b', ordinal: 2, startedAt: 5_000, endedAt: 6_000, promptHead: 'carol: and the nightly job', compacted: false, file: 'f', marks: { author: 'carol', room: [2, 3] } }
       ],
       messages,
       OWNER
     )
     expect(laid.rows.get(2)?.facts?.tag).toBe('@carol asked')
     expect(laid.rows.get(2)?.facts?.said.map((one) => one.id)).toEqual([2, 3])
+    expect(laid.rows.get(2)?.names).toEqual(['anvztor', 'mira', 'carol'])
     expect(laid.rows.get(1)?.lines.map((one) => one.id)).toEqual([1])
   })
 })

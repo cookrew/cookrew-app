@@ -61,7 +61,7 @@ describe('the room context line', () => {
 describe('a member’s room line, as the agent is sent it', () => {
   it('is the line alone, signed by the member: no head and no context line', () => {
     const history = [msg(1, MEMBER, 'Hi @agent')]
-    expect(buildAgentPrompt(history, history[0], new Set(), { shared: true })).toBe('[@pseudoyu] Hi @agent')
+    expect(buildAgentPrompt(history, history[0], new Set(), { shared: true })).toBe('pseudoyu: Hi @agent')
   })
 })
 
@@ -103,7 +103,7 @@ describe('the room’s agent, asked by a member', () => {
     await new Promise((resolve) => setTimeout(resolve, 0))
     await room.agent.idle()
     expect(asked).toHaveLength(1)
-    expect(asked[0].prompt).toBe('[@pseudoyu] @agent who is in this room?')
+    expect(asked[0].prompt).toBe('pseudoyu: @agent who is in this room?')
     expect(asked[0].prompt).not.toContain(ROOM_CONTEXT_HEAD)
   })
 })

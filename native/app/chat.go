@@ -165,9 +165,9 @@ func (s *Store) chatTurnRoom(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, 
 		if isHarnessNotice(&b.Prompt) {
 			ui.Text(c, noticeLine(b.Prompt)).Font(Mono).FontSize(11).Italic().TextColor(k.Muted).Width(w).TextAlign(ui.Center)
 		} else {
-			words := p4TranscriptPrompt(b.Prompt, tPrompt, room.Facts)
+			words := p4TranscriptPrompt(b.Prompt, tPrompt, room.Facts, room.Names)
 			// A room turn: one bubble a line it carried (owner 12-16), the one that asked last.
-			said := room.Facts != nil && p4RoomSaid(b.Prompt, tPrompt, room.Facts, func(words, tag, username string) {
+			said := room.Facts != nil && p4RoomSaid(b.Prompt, tPrompt, room.Facts, room.Names, func(words, tag, username string) {
 				p4RoomBubble(c, k, w, words, tag, username, false)
 			})
 			switch {

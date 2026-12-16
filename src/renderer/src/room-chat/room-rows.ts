@@ -1,5 +1,5 @@
 import type { RoomMessage } from '../../../shared/room'
-import { roomTimeline, type TimelineTurn } from '../../../shared/room-chat'
+import { roomNames, roomTimeline, type TimelineTurn } from '../../../shared/room-chat'
 import type { StreamCheckpoint } from '../stream/stream-types'
 import type { RowRoom } from '../TranscriptRow'
 
@@ -24,9 +24,11 @@ export function roomRowsOf(
   }))
   const timeline = roomTimeline(turns, messages, { owner, transcript: true })
   const rows = new Map<number, RowRoom>()
+  // Who a room turn's lines may name, for the splitter, when its messages are not loaded here.
+  const names = roomNames(messages, owner)
   for (const turn of turns) {
     const facts = timeline.turns.get(turn.identity)
-    rows.set(turn.identity, { ...(facts ? { facts } : {}), lines: timeline.after.get(turn.identity) ?? [] })
+    rows.set(turn.identity, { ...(facts ? { facts } : {}), lines: timeline.after.get(turn.identity) ?? [], names })
   }
   return { rows, before: timeline.before }
 }
