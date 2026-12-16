@@ -149,6 +149,7 @@ func (s *Store) chatTurnRoom(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, 
 		// A prompt an @ brought is its messages (room_chat.go · chatLinesOf): each its own bubble,
 		// a sender other than the owner named over it.
 		say := func(words string, marked bool) {
+			words = strings.TrimSpace(withoutLegacyRoomBlock(words))
 			lines := chatLinesOf(words, s.chatNames())
 			if lines == nil {
 				prompt(words, marked)

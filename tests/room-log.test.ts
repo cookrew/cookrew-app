@@ -75,6 +75,19 @@ describe('the room: only an @ reaches an agent, with what it has not seen', () =
     expect(room.entries('w1').filter((e) => e.kind === 'mention')).toHaveLength(2)
   })
 
+  it('an agent that joins later gets only what was said after it joined', () => {
+    const room = log()
+    room.append('w1', { kind: 'say', from: you, text: 'before it came' })
+    room.join('w1', np.terminalId)
+    room.join('w1', np.terminalId) // a restart keeps its place
+    room.append('w1', { kind: 'say', from: you, text: 'after it came' })
+    expect(room.mention('w1', you, [np], 'go').given[0].prompt).toBe('You: after it came\nYou: go')
+    room.join('w1', wv.terminalId)
+    room.mention('w1', you, [wv], 'first')
+    room.join('w1', wv.terminalId) // already reading: its cursor stays on its last @
+    expect(room.cursorOf('w1', wv.terminalId)).toBe(4)
+  })
+
   it('refuses a workspace id that is not a plain token', () => {
     expect(() => log().append('../x', { kind: 'say', from: you, text: 'a' })).toThrow('Not a workspace id')
   })
