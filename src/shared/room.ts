@@ -81,11 +81,12 @@ export const AGENT_MENTION = /(^|[^A-Za-z0-9_.@-])@agent(?![A-Za-z0-9_-])/i
 
 export const mentionsAgent = (text: string): boolean => AGENT_MENTION.test(text)
 
-/**
- * The first line of every prompt the room hands its agent (main/room/room-agent.ts):
- * how a card's CHAT tells a turn the room asked for from one typed at the card.
+/*
+ * A room's ask carries the people's lines and nothing else (owner 2026-12-16:
+ * 「只包含 users 输入 prompt 聊天，不用特殊说明」): no head names it the room's.
+ * A card tells a room turn by its `room` mark instead — the ids of the room
+ * messages its prompt carried (main/room/room-ask.ts, main/marks.ts).
  */
-export const ROOM_PROMPT_HEAD = 'Room chat on this sandbox (its members wrote these lines; answer the last one):'
 /** One line of a room prompt at most. */
 export const ROOM_PROMPT_LINE_MAX = 2000
 
@@ -93,10 +94,11 @@ export const ROOM_PROMPT_LINE_MAX = 2000
  * THE ROOM, AS EVERY PROMPT TO ITS CARD SAYS IT (owner, 2026-12-04): asked from
  * his own composer "is pseudoyu in this conversation?", the room's agent said it
  * was a one-to-one session. One line names the Room, its members and who is
- * speaking, the same from every way in: a member's room line (room-agent.ts, after
- * ROOM_PROMPT_HEAD), the owner's composer and reply box (renderer prompt/live-line.ts),
+ * speaking: the owner's composer and reply box (renderer prompt/live-line.ts) and
  * the phone's /input and /ask (room-service.ts · ownerPrompt). One line, so it
- * rides in the same paste as the words and can never be a turn of its own.
+ * rides in the same paste as the words and can never be a turn of its own. A
+ * room's own ask no longer carries it (owner 2026-12-16): each of its lines says
+ * who spoke it.
  */
 export const ROOM_CONTEXT_HEAD = 'Room context: '
 
@@ -162,6 +164,12 @@ export function roomPromptLine(message: Pick<RoomMessage, 'author' | 'text'>): s
     .trim()
   const cut = flat.length > ROOM_PROMPT_LINE_MAX ? `${flat.slice(0, ROOM_PROMPT_LINE_MAX)}…` : flat
   return `[@${message.author.username}] ${cut}`
+}
+
+/** One line of a room prompt read back (`[@user] words`); null for any other line. */
+export function roomPromptLineOf(line: string): { readonly username: string; readonly text: string } | null {
+  const match = /^\[@([^\]]{1,64})\] ([\s\S]*)$/.exec(line)
+  return match ? { username: match[1], text: match[2] } : null
 }
 
 /**

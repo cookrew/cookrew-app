@@ -31,11 +31,13 @@ type StreamCheckpoint struct {
 }
 
 // StreamMarks is a position's marks ledger (stream-types.ts · StreamMarks):
-// its title, when it was seen, and the member who asked for it through the room.
+// its title, when it was seen, the member who asked for it through the room, and the
+// room message ids its prompt carried (how a room turn is told, owner 12-16).
 type StreamMarks struct {
 	Title  *string  `json:"title,omitempty"`
 	SeenAt *float64 `json:"seenAt,omitempty"`
 	Author *string  `json:"author,omitempty"`
+	Room   []int64  `json:"room,omitempty"`
 }
 
 // The page sizes (TranscriptView.tsx): a window, the full blocks kept, a placeholder's first guess.

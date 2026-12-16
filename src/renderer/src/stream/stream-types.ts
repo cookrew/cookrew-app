@@ -21,6 +21,8 @@ export interface StreamMarks {
   fork?: string
   /** The room member who asked for the exchange (S6, sandbox rooms). */
   author?: string
+  /** The room message ids its prompt carried, the one that asked last: present on a room turn (owner 12-16). */
+  room?: readonly number[]
 }
 
 /**

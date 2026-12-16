@@ -31,7 +31,8 @@ const answer = (c) => {
     case 'typed': return rooms.typedMembers(c.text)
     case 'until': return time.timeUntil(c.at, c.now)
     case 'promptLine': return room.roomPromptLine({ author: { username: c.username, role: 'guest' }, text: c.text })
-    case 'trigger': return chat.roomPromptTrigger(c.prompt)
+    case 'lineOf': return room.roomPromptLineOf(c.line)
+    case 'bubbles': return chat.roomBubbles(c.prompt, c.facts ?? undefined)
     case 'cardKind': return [chat.memberCardKind({ kind: c.cardKind, id: c.id }, c.roomCardId), chat.memberMaySee(c.cardKind)]
     case 'timeline': { const t = chat.roomTimeline(c.turns, c.messages, { owner: c.owner, transcript: c.transcript }); return { before: t.before, after: pairs(t.after), turns: pairs(t.turns), entries: chat.timelineEntries(c.turns, t) } }
     case 'shown': return chat.shownRoomPrompt(c.prompt, c.facts ?? undefined)

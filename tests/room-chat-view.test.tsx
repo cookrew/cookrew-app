@@ -9,7 +9,7 @@ import { RoomMembers } from '../src/renderer/src/room-chat/CardRoomTools'
 import { RoomShareSheet } from '../src/renderer/src/room-chat/RoomShareSheet'
 import { sendAsMember } from '../src/renderer/src/room-chat/MemberRoomView'
 import { createRoomChatStore } from '../src/renderer/src/room-chat/room-chat-store'
-import { ROOM_PROMPT_HEAD, type RoomMessage } from '../src/shared/room'
+import type { RoomMessage } from '../src/shared/room'
 import type { ChatRoomNow } from '../src/shared/room-chat'
 import type { TraceBlock } from '../src/shared/trace-blocks'
 
@@ -34,19 +34,31 @@ describe('a row of a shared card’s CHAT', () => {
   const html = renderToStaticMarkup(
     <TranscriptRow
       id={2}
-      block={block(`${ROOM_PROMPT_HEAD}\n[@carol] @agent open the PR`)}
+      block={block('[@carol] and the nightly job\n[@carol] @agent open the PR')}
       active={false}
       placeholderHeight={undefined}
       titleMode="precise"
       translated={null}
-      room={{ facts: { tag: '@carol asked', trigger: line(3, 'carol', '@agent open the PR'), fromRoom: true }, lines: [line(5, 'mira', 'thanks!'), line(6, 'agent', 'The agent is busy; try again in a moment', 'agent')] }}
+      room={{
+        facts: { tag: '@carol asked', trigger: line(3, 'carol', '@agent open the PR'), fromRoom: true, said: [line(2, 'carol', 'and the nightly job'), line(3, 'carol', '@agent open the PR')], lines: 2 },
+        lines: [line(5, 'mira', 'thanks!'), line(6, 'agent', 'The agent is busy; try again in a moment', 'agent')]
+      }}
     />
   )
 
-  it('says who asked beside the prompt, and shows the line that asked rather than the room’s prompt', () => {
+  it('says who asked beside the prompt, and shows the room’s words, not the prompt’s line form', () => {
     expect(html).toContain('@carol asked')
     expect(html).toContain('@agent open the PR')
-    expect(html).not.toContain('Room chat on this sandbox')
+    expect(html).not.toContain('[@carol]')
+  })
+
+  // Owner 12-16: 「要把每句作为独立的气泡，而不是整合成一个 prompt」.
+  it('draws each line the room turn carried as its own bubble, in order, the one that asked last', () => {
+    const bubbles = [...html.matchAll(/class="ctx-block-prompt cr-room-said"[^>]*data-room-message="(\d+)">([\s\S]*?)<\/div>/g)].map((m) => [m[1], m[2].replace(/<[^>]+>/g, '')])
+    expect(bubbles).toEqual([
+      ['2', 'CA@carol' + 'and the nightly job'],
+      ['3', 'CA@carol asked' + '@agent open the PR']
+    ])
   })
 
   it('keeps the agent’s reply as today, and draws the room’s lines after it', () => {

@@ -53,6 +53,8 @@ export interface StreamMarkFields {
   fork?: string
   /** The room member who asked for the exchange (S6). */
   author?: string
+  /** The sandbox room's message ids the exchange's prompt carried (marks.ts · room): how a card tells a room turn. */
+  room?: readonly number[]
 }
 
 /** A checkpoint as /stream/index serves it: the stream's own facts, plus
@@ -74,7 +76,8 @@ export function markFieldsOf(mark: StreamMarkFields | undefined): StreamMarkFiel
     ...(mark.pin !== undefined ? { pin: mark.pin } : {}),
     ...(mark.anchor !== undefined ? { anchor: mark.anchor } : {}),
     ...(mark.fork !== undefined ? { fork: mark.fork } : {}),
-    ...(mark.author !== undefined ? { author: mark.author } : {})
+    ...(mark.author !== undefined ? { author: mark.author } : {}),
+    ...(mark.room !== undefined ? { room: mark.room } : {})
   }
   return Object.keys(fields).length > 0 ? fields : undefined
 }

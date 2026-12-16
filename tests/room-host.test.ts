@@ -60,7 +60,8 @@ describe.skipIf(process.platform === 'win32')('the room host', () => {
     expect(ask).not.toHaveBeenCalled()
     door?.service.post({ username: 'drej', role: 'owner' }, '@agent hi')
     await door?.service.agent.idle()
-    expect(ask).toHaveBeenCalledWith('card-1', expect.stringContaining('[@drej] @agent hi'), { username: 'drej', role: 'owner' }, { shared: false })
+    // The room's lines alone, and the ids of the messages they are, with the dispatch.
+    expect(ask).toHaveBeenCalledWith('card-1', '[@drej] @agent hi', { username: 'drej', role: 'owner' }, { shared: false, said: [3] })
     expect(door?.service.messages(0).at(-1)).toMatchObject({ author: { role: 'agent' }, text: 'Hello from the agent.' })
   })
 

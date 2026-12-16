@@ -115,6 +115,17 @@ describe('the ledger cannot hold the conversation', () => {
       expect(() => markLineOf({ identity: 'u1', author: bad as never }, 1), String(bad)).toThrow(MarkRefused)
     }
   })
+
+  // Owner 12-16: a room turn is told by this mark, not by text in its prompt — the room message ids it carried, never words.
+  it('carries the room messages a turn carried, as ids and nothing else, and clears them', () => {
+    writeMark(ID, { identity: 'u1', room: [3, 5] }, { dir, now: () => 5 })
+    expect(readMarks(ID, { dir }).get('u1')).toEqual({ identity: 'u1', at: 5, room: [3, 5] })
+    writeMark(ID, { identity: 'u1', room: null }, { dir, now: () => 6 })
+    expect(readMarks(ID, { dir }).get('u1')).toEqual({ identity: 'u1', at: 6 })
+    for (const bad of [[], ['hi'], [0], [1.5], [-1], 'x', Array.from({ length: 65 }, (_, n) => n + 1)]) {
+      expect(() => markLineOf({ identity: 'u1', room: bad as never }, 1), JSON.stringify(bad)).toThrow(MarkRefused)
+    }
+  })
 })
 
 describe('a torn tail costs the torn line and nothing else', () => {

@@ -1403,7 +1403,30 @@ function askText(deps: SocketServerDeps, me: TerminalNodeData, target: TerminalN
   return signPrompt(me.name, prompt)
 }
 
-const ROOM_USAGE = `Usage: cookrew room search "<words>" [--from "<name>"] [--limit 20] | cookrew room read [--last 30] [--before <id>] | cookrew room unread | cookrew room say "<words>"`
+const ROOM_USAGE = `Usage: cookrew room search "<words>" [--from "<name>"] [--limit 20] | cookrew room read [--last 30] [--before <id>] | cookrew room unread | cookrew room say "<words>" | cookrew room --help`
+
+/**
+ * `cookrew room --help`: what the room is and how its messages reach an agent.
+ * It was the room section of every agent's launch prompt; the prompt now only
+ * points here (room-prompt.ts, owner 12-16: special instructions belong in the CLI).
+ */
+export const ROOM_HELP = [
+  'Cookrew room: the people and agents of this workspace share one room, a group chat. Only an @ reaches you.',
+  '',
+  'When someone @\'s you (or runs `cookrew ask` on you), your prompt may be several lines, one message a line as "Name: words":',
+  'what people said in the room since you were last @\'d, oldest first, and last the message addressed to you —',
+  'that last line is your task; the lines before it are the room\'s talk, for context. "You" is the owner.',
+  'A prompt of plain words, with no names, is addressed to you as it stands.',
+  '',
+  'Other agents\' replies, and anything older, are not in your prompt. Look them up when the task needs them',
+  '(each line reads "#<id> <time> <who>: <words>"; quote a message by its #id):',
+  '  cookrew room search "<words>" [--from "<name>"] [--limit 20]   messages with all those words, newest first',
+  '  cookrew room read [--last 30] [--before <id>]                  the latest messages, or the ones before #id',
+  '  cookrew room unread                                            what people said since you were last @\'d',
+  '',
+  'Answer in your reply, as always: it goes into the room by itself. Do not post your answer to the room yourself.',
+  'Never put secrets, file contents or transcripts into the room.'
+].join('\n')
 
 function countFlag(value: unknown, fallback: number, max: number): number {
   const n = typeof value === 'string' || typeof value === 'number' ? Number(value) : NaN
@@ -1416,6 +1439,7 @@ function countFlag(value: unknown, fallback: number, max: number): number {
  */
 export function cmdRoom(request: CliRequest, deps: SocketServerDeps): string {
   const [sub, ...rest] = request.args
+  if (request.flags.help || sub === 'help') return ROOM_HELP
   if (!deps.roomLog) throw new Error('The room is not available here')
   const log = deps.roomLog
   const me = request.terminalId || typeof request.flags.as === 'string' ? self(request, deps) : null

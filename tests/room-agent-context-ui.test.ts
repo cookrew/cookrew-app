@@ -6,7 +6,7 @@
 // a member's turn is said as theirs.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TerminalActivity } from '../src/shared/turn'
-import { ROOM_PROMPT_HEAD, roomContextLine, type RoomMessage } from '../src/shared/room'
+import { roomContextLine, type RoomMessage } from '../src/shared/room'
 import { roomTimeline, shownRoomPrompt } from '../src/shared/room-chat'
 
 const ptyInput = vi.fn()
@@ -103,9 +103,8 @@ describe('CHAT and the popover show the words, and whose they are', () => {
     expect(timeline.after.get(1)?.map((one) => one.author.username)).toEqual(['pseudoyu'])
   })
 
-  it('the popover’s ask is the words, not the context line or the room’s head', () => {
+  it('the popover’s ask is the words, not the context line; a room’s ask is its line as sent, nothing read into it', () => {
     expect(turnViewOf(activity({ phase: 'replied', prompt: `${HEAD}\nis pseudoyu here?`, reply: 'Yes.' })).ask).toBe('is pseudoyu here?')
-    const roomAsk = [ROOM_PROMPT_HEAD, 'Room exchange: 0b6c2d10-1111-4222-8333-944455556666', roomContextLine(ROOM, 'pseudoyu'), '[@pseudoyu] Hi @agent'].join('\n')
-    expect(turnViewOf(activity({ phase: 'replied', prompt: roomAsk, reply: 'Hi!' })).ask).toBe('@pseudoyu: Hi @agent')
+    expect(turnViewOf(activity({ phase: 'replied', prompt: '[@pseudoyu] Hi @agent', reply: 'Hi!' })).ask).toBe('[@pseudoyu] Hi @agent')
   })
 })

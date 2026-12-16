@@ -1,7 +1,6 @@
 import { FixedWindowLimiter } from '../../shared/fixed-window-limiter'
 import {
   ROOM_CONTEXT_HEAD,
-  ROOM_PROMPT_HEAD,
   ROOM_RATE_PER_MIN,
   ROOM_TEXT_MAX,
   roomContextLine,
@@ -137,11 +136,12 @@ export function createRoomService(deps: RoomServiceDeps): RoomService {
   const ownerPrompt = async (cardId: string, text: string): Promise<string> => {
     const owner = deps.owner()
     if (owner === null || deps.about().cardId !== cardId) return text
-    if (text.startsWith(ROOM_CONTEXT_HEAD) || text.startsWith(ROOM_PROMPT_HEAD)) return text
+    if (text.startsWith(ROOM_CONTEXT_HEAD)) return text
     const facts = await context().catch(() => null)
     return facts !== null && roomHasMembers(facts) ? `${roomContextLine(facts, owner)}\n${text}` : text
   }
-  const agent = createRoomAgent({ log: deps.log, ask: deps.ask, mayRun, context })
+  // The room's own ask carries no context line (owner 12-16): each of its lines says who spoke it.
+  const agent = createRoomAgent({ log: deps.log, ask: deps.ask, mayRun })
   deps.log.subscribe((message) => agent.heard(message))
 
   return {

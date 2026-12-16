@@ -30,7 +30,7 @@ import { TranscriptLookContext } from './transcript-look'
 import { chatFoldLabel, chatLegsOf, latestStepLine, type ChatFold, type ChatStep } from './chat-fold'
 import { PictureStrip, picturesOfTurn } from './pictures/PictureStrip'
 import type { RoomMessage } from '../../shared/room'
-import { shownRoomPrompt, type TurnRoomFacts } from '../../shared/room-chat'
+import { roomBubbles, shownRoomPrompt, type TurnRoomFacts } from '../../shared/room-chat'
 import { ROOM_CONTEXT_HEAD, withoutRoomContext } from '../../shared/room'
 import { RoomLines, RoomTag } from './room-chat/RoomLines'
 
@@ -74,6 +74,8 @@ export const TranscriptRow = memo(
     const closingLeg = useMemo(() => closingLegOf(legs), [legs])
     // The prompt's screenshots, drawn under its words (CHAT and LOG; LIVE keeps "[Image #N]").
     const pictures = useMemo(() => (block ? picturesOfTurn(block, terminalId) : []), [block, terminalId])
+    // A room turn's lines, one bubble each (shared/room-chat.ts · roomBubbles); null for any other turn.
+    const bubbles = useMemo(() => (block ? roomBubbles(block.prompt, room?.facts) : null), [block, room?.facts])
     return (
       <div
         className={
@@ -107,6 +109,14 @@ export const TranscriptRow = memo(
               <div className="ctx-block-notice" role="note">
                 {noticeLine(block.prompt)}
               </div>
+            ) : bubbles !== null && !translated ? (
+              // A room turn: each line it carried its own bubble, its sender on it, the one that asked last (owner 12-16).
+              bubbles.map((one, i) => (
+                <div key={one.id ?? `l${i}`} className="ctx-block-prompt cr-room-said" data-room-message={one.id ?? undefined}>
+                  <RoomTag text={i === bubbles.length - 1 && room?.facts ? room.facts.tag : `@${one.username}`} username={one.username || undefined} />
+                  {one.text || '(empty prompt)'}
+                </div>
+              ))
             ) : (
               <div className="ctx-block-prompt" data-translated={translated ? '' : undefined}>
                 {/* A shared card's turn says who it is for: the owner's, or `@mira asked` (shared/room-chat.ts). */}

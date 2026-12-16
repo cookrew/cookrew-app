@@ -43,10 +43,16 @@ func (s *Store) p2LogTurn(c *ui.Context, k Ink, a *FleetAgent, b TraceBlock, w f
 			ui.Text(c, noticeLine(b.Prompt)).Font(Mono).FontSize(11).Italic().TextColor(k.Muted).Wrap().MaxWidth(w)
 		} else {
 			words := p4TranscriptPrompt(b.Prompt, tPrompt, room.Facts)
-			if room.Facts != nil {
-				p4RoomTag(c, k, room.Facts.Tag, "")
+			// A room turn: each line it carried under its own tag (owner 12-16), the one that asked last.
+			if !(room.Facts != nil && p4RoomSaid(b.Prompt, tPrompt, room.Facts, func(words, tag, username string) {
+				p4RoomTag(c, k, tag, username)
+				prompt(words)
+			})) {
+				if room.Facts != nil {
+					p4RoomTag(c, k, room.Facts.Tag, "")
+				}
+				prompt(words)
 			}
-			prompt(words)
 		}
 		s.pictureStrip(c, k, a, picturesOfTurn(b, a.ID), w)
 		legs := ChatLegsOf(b)
