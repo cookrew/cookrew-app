@@ -114,6 +114,16 @@ export class RoomLog {
     writeFileAtomic(this.file(workspaceId, '.cursors.json'), JSON.stringify(book))
   }
 
+  /**
+   * An agent starting in the room: one never @'d before begins reading here,
+   * so its first @ brings what was said after it joined, not the room's whole
+   * past (owner 12-16 QA: a new agent's first @ carried the morning's chat).
+   */
+  join(workspaceId: string, terminalId: string): void {
+    if (typeof this.cursorBook(workspaceId)[terminalId] === 'number') return
+    this.setCursor(workspaceId, terminalId, this.entries(workspaceId).at(-1)?.id ?? 0)
+  }
+
   /** What the agent has not been given yet, without moving its cursor (`cookrew room unread`). */
   unread(workspaceId: string, terminalId: string, cap: RoomCap = this.cap): UnreadWindow {
     return unreadFor(this.entries(workspaceId), terminalId, this.cursorOf(workspaceId, terminalId), Number.MAX_SAFE_INTEGER, cap)

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -457,6 +458,7 @@ func (s *Store) chatNames() []string {
 // slipPrompts is one prompt as the bubbles it shows: each message of an @'s chat its own, its
 // sender's face beside it; any other prompt one bubble, as slipPrompt reads it.
 func (s *Store) slipPrompts(a FleetAgent, p roundPrompt) []roundPrompt {
+	p.text = strings.TrimSpace(withoutLegacyRoomBlock(p.text))
 	lines := chatLinesOf(p.text, s.chatNames())
 	if lines == nil {
 		return []roundPrompt{s.slipPrompt(a, p)}
@@ -523,3 +525,9 @@ func (s *Store) chatPicture(c *ui.Context, k Ink, p string) {
 		}
 	})
 }
+
+// legacyRoomBlock is the block 0.8.74–0.8.77 put under an @'s words ("[room · …]" … "[/room]").
+// Prompts sent then still sit in the agents' histories: their bubbles show the words alone.
+var legacyRoomBlock = regexp.MustCompile(`(?s)\n*\[room · [^\n]*\].*?\n\[/room\]\s*$`)
+
+func withoutLegacyRoomBlock(text string) string { return legacyRoomBlock.ReplaceAllString(text, "") }

@@ -4735,7 +4735,15 @@ function boardPromptFor(node: TerminalNodeData): string | undefined {
  * room, the way the board's do).
  */
 function agentPromptFor(node: TerminalNodeData): string | undefined {
-  const parts = [boardPromptFor(node), store.ownerOf(node.id) ? roomPrompt() : undefined].filter((p): p is string => !!p)
+  const workspaceId = store.ownerOf(node.id)
+  if (workspaceId) {
+    try {
+      roomLog.join(workspaceId, node.id)
+    } catch (error) {
+      console.warn('[cookrew] room: the agent did not join the room:', error)
+    }
+  }
+  const parts = [boardPromptFor(node), workspaceId ? roomPrompt() : undefined].filter((p): p is string => !!p)
   return parts.length ? parts.join('\n\n') : undefined
 }
 
