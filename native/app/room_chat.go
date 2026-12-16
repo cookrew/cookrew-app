@@ -575,13 +575,18 @@ func (s *Store) chatPicture(c *ui.Context, k Ink, p string) {
 	key := imageRefKey(ref)
 	pic := s.deep.pictures.get(key)
 	name := path.Base(p)
-	thumb := ui.Box(c.Key("chat-pic-"+p)).Size(160, 110).Shrink(0).Radius(k.R(8)).Clip().
-		Background(k.Card.Mix(k.Ink, 0.06)).InsetShadow(0, 0, 0, 1, k.Hair2).Label(name).Tooltip(name).
-		Draw(func(*ui.Painter, ui.Rect) {
-			if s.deep.pictures.claim(pic) {
-				s.update(func() { s.loadPicture(key, ref) })
-			}
-		})
+	// Shown, the box is the picture's own shape: a phone's tall screenshot in a wide
+	// box stood in grey bars inside a hairline (owner 12-17: 「截图图片有个奇怪的外框」).
+	bw, bh := chatPictureBox(pic)
+	thumb := ui.Box(c.Key("chat-pic-"+p)).Size(bw, bh).Shrink(0).Radius(k.R(8)).Clip().Label(name).Tooltip(name)
+	if pic.state != picShown {
+		thumb = thumb.Background(k.Card.Mix(k.Ink, 0.06)).InsetShadow(0, 0, 0, 1, k.Hair2)
+	}
+	thumb = thumb.Draw(func(*ui.Painter, ui.Rect) {
+		if s.deep.pictures.claim(pic) {
+			s.update(func() { s.loadPicture(key, ref) })
+		}
+	})
 	thumb.Children(func() {
 		switch pic.state {
 		case picShown:
@@ -594,6 +599,20 @@ func (s *Store) chatPicture(c *ui.Context, k Ink, p string) {
 		}
 	})
 }
+
+// chatPictureBox is the size a picture stands at in the timeline: its own shape,
+// within chatPicMaxW×chatPicMaxH; the waiting box's until it is read.
+func chatPictureBox(pic *picture) (float32, float32) {
+	const waitW, waitH = 160, 110
+	if pic == nil || pic.state != picShown || pic.w <= 0 || pic.h <= 0 {
+		return waitW, waitH
+	}
+	scale := min(chatPicMaxW/pic.w, chatPicMaxH/pic.h, 1)
+	return max(pic.w*scale, 24), max(pic.h*scale, 24)
+}
+
+// The most a picture takes in the timeline.
+const chatPicMaxW, chatPicMaxH = 220, 200
 
 // legacyRoomBlock is the block 0.8.74–0.8.77 put under an @'s words ("[room · …]" … "[/room]").
 // Prompts sent then still sit in the agents' histories: their bubbles show the words alone.

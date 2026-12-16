@@ -451,3 +451,23 @@ func TestRoomOffWhereTheMachineRefusesIt(t *testing.T) {
 		t.Fatal("the box still talks to a room the machine refuses")
 	}
 }
+
+// Owner 12-17: a phone's tall screenshot stood in a wide grey box with a hairline.
+// Shown, a picture takes its own shape within the timeline's bounds.
+func TestAChatPictureTakesItsOwnShape(t *testing.T) {
+	if w, h := chatPictureBox(&picture{}); w != 160 || h != 110 {
+		t.Fatalf("waiting box %vx%v", w, h)
+	}
+	tall := &picture{state: picShown, w: 1080, h: 2340}
+	if w, h := chatPictureBox(tall); h != chatPicMaxH || w < 91 || w > 93 {
+		t.Fatalf("a phone screenshot stands %vx%v, want about 92x%v", w, h, chatPicMaxH)
+	}
+	wide := &picture{state: picShown, w: 2880, h: 1800}
+	if w, h := chatPictureBox(wide); w != chatPicMaxW || h < 137 || h > 138 {
+		t.Fatalf("a Mac screenshot stands %vx%v", w, h)
+	}
+	small := &picture{state: picShown, w: 40, h: 30}
+	if w, h := chatPictureBox(small); w != 40 || h != 30 {
+		t.Fatalf("a small picture was blown up: %vx%v", w, h)
+	}
+}
