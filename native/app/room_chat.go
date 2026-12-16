@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -337,7 +338,10 @@ type chatItem struct {
 func (s *Store) chatItems(ws *FleetWorkspace, feed []FleetAgent) []chatItem {
 	items := make([]chatItem, 0, len(feed))
 	for i := range feed {
-		items = append(items, chatItem{agent: &feed[i], at: s.chatAt(feed[i]), key: feed[i].ID})
+		// Its place is its latest move in the room too (owner 12-16: agent没有按照时间顺序组织): the
+		// tracker's phase time can be days stale for an agent a dispatch woke, the room's is not.
+		at := max(s.chatAt(feed[i]), s.roomLatest(feed[i].ID))
+		items = append(items, chatItem{agent: &feed[i], at: at, key: feed[i].ID})
 	}
 	says := s.roomSays(ws.ID)
 	for i := range says {
@@ -345,6 +349,17 @@ func (s *Store) chatItems(ws *FleetWorkspace, feed []FleetAgent) []chatItem {
 	}
 	slices.SortStableFunc(items, func(a, b chatItem) int { return compareChatTime(a.at, b.at) })
 	return items
+}
+
+// roomLatest is when the agent last moved in the room: @'d, or its reply (0 when never).
+func (s *Store) roomLatest(id string) float64 {
+	at := 0.0
+	for _, e := range s.room.entries {
+		if e.From.TerminalID == id || slices.ContainsFunc(e.To, func(p source.RoomLogPerson) bool { return p.TerminalID == id }) {
+			at = max(at, e.At)
+		}
+	}
+	return at
 }
 
 // chatRoomSay is a message said to the room: a person's on the right, as a prompt sits, an
@@ -374,9 +389,12 @@ func (s *Store) chatRoomSay(c *ui.Context, k Ink, ws *FleetWorkspace, e source.R
 		ui.Column(c).Shrink(1).MinWidth(0).Gap(2).AlignItems(align).Children(func() {
 			when := time.UnixMilli(int64(e.At)).Format("15:04")
 			ui.Text(c, e.From.Name+" · "+when).Font(Mono).FontSize(10.5).TextColor(k.Muted).NoWrap()
-			ui.Row(c).MaxWidth(max(1, width*0.78)).Padding(6, 11).Radius(k.R(14)).Background(k.Paper2).Children(func() {
-				ui.Text(c, e.Text).FontSize(chatBubbleFontSize).TextColor(k.Ink).Wrap().MaxLines(12).Shrink(1)
-			})
+			if words := jsTrim(shownWords(e.Text)); words != "" {
+				ui.Row(c).MaxWidth(max(1, width*0.78)).Padding(6, 11).Radius(k.R(14)).Background(k.Paper2).Children(func() {
+					ui.Text(c, words).FontSize(chatBubbleFontSize).TextColor(k.Ink).Wrap().MaxLines(12).Shrink(1)
+				})
+			}
+			s.chatPictures(c, k, e.Text)
 		})
 		if person {
 			s.slipFace(c, k, nil, 24)
@@ -390,3 +408,43 @@ var roomBlockTail = regexp.MustCompile(`(?s)\n*\[room · [^\n]*\].*?\n\[/room\]\
 
 // withoutRoomBlock is a prompt as its bubble shows it: the words alone.
 func withoutRoomBlock(text string) string { return roomBlockTail.ReplaceAllString(text, "") }
+
+// chatPictures draws the pictures a message carries (a screenshot pasted or dropped in the box)
+// as pictures, not as their paths; nothing when it carries none.
+func (s *Store) chatPictures(c *ui.Context, k Ink, text string) {
+	tokens := pictureTokens(text)
+	if len(tokens) == 0 {
+		return
+	}
+	ui.Row(c).Gap(6).Wrap().Children(func() {
+		for _, t := range tokens {
+			s.chatPicture(c, k, imagePathTokens([]rune(t))[0].path)
+		}
+	})
+}
+
+// chatPicture is one picture in the timeline, read once it is first painted (prompt_pictures.go).
+func (s *Store) chatPicture(c *ui.Context, k Ink, p string) {
+	ref := source.ImageRef{Path: p}
+	key := imageRefKey(ref)
+	pic := s.deep.pictures.get(key)
+	name := path.Base(p)
+	thumb := ui.Box(c.Key("chat-pic-"+p)).Size(160, 110).Shrink(0).Radius(k.R(8)).Clip().
+		Background(k.Card.Mix(k.Ink, 0.06)).InsetShadow(0, 0, 0, 1, k.Hair2).Label(name).Tooltip(name).
+		Draw(func(*ui.Painter, ui.Rect) {
+			if s.deep.pictures.claim(pic) {
+				s.update(func() { s.loadPicture(key, ref) })
+			}
+		})
+	thumb.Children(func() {
+		switch pic.state {
+		case picShown:
+			ui.Image(c, pic.img).Fill().Fit(ui.Contain)
+		case picMissing:
+			ui.Text(c, name).Font(Mono).FontSize(10).TextColor(k.InkSoft).Wrap().TextAlign(ui.Center).
+				Padding(4).Fill().Attach(ui.AnchorCenter, ui.AnchorCenter)
+		default:
+			steadyGap(c)
+		}
+	})
+}
