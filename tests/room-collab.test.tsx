@@ -86,7 +86,7 @@ describe('the agent in a collaborative room', () => {
   it('reads the whole room’s conversation, each line signed by who said it', () => {
     const history = [msg(1, DREJ, 'we ship friday'), msg(2, MIRA, 'the login test is flaky'), msg(3, MIRA, '@agent fix the login test')]
     const shared = buildAgentPrompt(history, history[2], new Set(), { shared: true })
-    expect(shared.split('\n').slice(1)).toEqual(['[@drej] we ship friday', '[@mira] the login test is flaky', '[@mira] @agent fix the login test'])
+    expect(shared.split('\n')).toEqual(['drej: we ship friday', 'mira: the login test is flaky', 'mira: @agent fix the login test'])
     // Not shared: the owner's lines only, as before.
     const solo = buildAgentPrompt([msg(1, DREJ, 'we ship friday'), msg(2, MIRA, 'noise'), msg(3, DREJ, '@agent go')], msg(3, DREJ, '@agent go'))
     expect(solo).not.toContain('mira')
@@ -101,7 +101,7 @@ describe('the agent in a collaborative room', () => {
     log.append(MIRA, '@agent fix the login test')
     await agent.idle()
     expect(mayRun).toHaveBeenCalledTimes(1)
-    expect(asked).toEqual([{ prompt: expect.stringContaining('[@mira] @agent fix the login test') as unknown as string, asker: MIRA, shared: true }])
+    expect(asked).toEqual([{ prompt: expect.stringContaining('mira: @agent fix the login test') as unknown as string, asker: MIRA, shared: true }])
     expect(log.latest(1)[0]).toMatchObject({ author: { role: 'agent' }, text: 'Fixed.' })
   })
 

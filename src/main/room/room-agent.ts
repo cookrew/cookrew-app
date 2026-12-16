@@ -1,21 +1,15 @@
-import {
-  AGENT_USERNAME,
-  mentionsAgent,
-  ROOM_PROMPT_HEAD,
-  ROOM_TEXT_MAX,
-  roomContextLine,
-  roomPromptLine,
-  type RoomAuthor,
-  type RoomContextFacts,
-  type RoomMessage
-} from '../../shared/room'
+import { AGENT_USERNAME, mentionsAgent, ROOM_TEXT_MAX, roomPromptLine, type RoomAuthor, type RoomMessage } from '../../shared/room'
 import type { RoomLog } from './room-log'
 
 /**
  * THE AGENT IN THE ROOM (S6, owner decision C): only a line that says
  * `@agent` goes to it. What it is sent is the chat since it last spoke (at
- * most 30 lines, `[@user] text` each), then the line that asked; its reply
- * comes back into the chat as the agent's message.
+ * most 30 lines, `[@user] text` each), then the line that asked, AND NOTHING
+ * ELSE (owner 2026-12-16: 「只包含 users 输入 prompt 聊天，不用特殊说明」): no head,
+ * no room context, no exchange id. The ids of those messages go with the
+ * dispatch (RoomAskOptions.said), and room-ask.ts marks the turn with them, so
+ * a card draws each line as its own bubble without reading the prompt's text.
+ * Its reply comes back into the chat as the agent's message.
  *
  * BY DEFAULT, ONLY THE OWNER ASKS IT, AND ONLY THE OWNER'S WORDS REACH IT
  * (security review of c0718e8c). The agent runs as the sandbox's own account
@@ -46,12 +40,16 @@ export const AGENT_QUEUE_MAX = 3
 export const AGENT_CONTEXT_LINES = 30
 export const AGENT_BUSY_TEXT = 'The agent is busy; try again in a moment'
 export const AGENT_FAILED_TEXT = 'The agent could not answer just now.'
-/** The whole prompt as sent at most, the exchange line room-ask.ts adds included (ROOM_EXCHANGE_LINE_MAX). */
+/** The whole prompt as sent at most: room-ask.ts sends these bytes as they are. */
 export const ROOM_SENT_PROMPT_MAX = 24_000
-/** `Room exchange: <uuid>` and its line break (room-ask.ts), reserved out of the prompt's budget. */
-export const ROOM_EXCHANGE_LINE_MAX = 64
-const PROMPT_MAX = ROOM_SENT_PROMPT_MAX - ROOM_EXCHANGE_LINE_MAX
-const PROMPT_HEAD = ROOM_PROMPT_HEAD
+
+/** What goes with one ask besides its words. */
+export interface RoomAskOptions {
+  /** The room's conversation is the trust domain (collaboration on): its reply is the room's to read (room-ask.ts). */
+  readonly shared?: boolean
+  /** The ids of the room messages the prompt carries, oldest first, the one that asked last: one line each. */
+  readonly said?: readonly number[]
+}
 
 /** May this task run now, and is the room's conversation shared with the agent (collaboration on)? */
 export type RunVerdict = { readonly ok: true; readonly shared: boolean } | { readonly ok: false; readonly why: NotRunWhy }
@@ -64,15 +62,13 @@ export interface RoomAgentDeps {
    * could not. `shared`: the room's whole conversation is the trust domain
    * (collaboration on), so its reply is the room's to read (room-ask.ts).
    */
-  readonly ask: (prompt: string, asker: RoomAuthor, options?: { readonly shared?: boolean }) => Promise<string>
+  readonly ask: (prompt: string, asker: RoomAuthor, options?: RoomAskOptions) => Promise<string>
   /**
    * Asked at each task's turn, just before it runs (room-service.ts): the
    * owner's consent now, the member's standing now, the room's state now.
    * Absent: the owner's tasks run, owner-only; a member's never does.
    */
   readonly mayRun?: (trigger: RoomMessage) => Promise<RunVerdict>
-  /** The Room as each prompt names it (its workspace, owner and members), read at the task's turn; absent or null: not named. */
-  readonly context?: () => Promise<RoomContextFacts | null>
 }
 
 /** What the room is told when a queued task is not run. */
@@ -106,34 +102,41 @@ export function promptLine(message: RoomMessage): string {
 }
 
 /**
- * The prompt for one ask: the lines since the agent last spoke, before the
- * trigger, newest 30, then the trigger. `notices` are the agent's own busy and
- * failure lines, which are not it speaking.
+ * The messages one ask carries: the lines since the agent last spoke, before
+ * the trigger, newest 30, then the trigger. `notices` are the agent's own busy
+ * and failure lines, which are not it speaking. Over the whole bound the
+ * oldest go first; the trigger always stays.
  */
-export function buildAgentPrompt(
+export function buildAgentLines(
   history: readonly RoomMessage[],
   trigger: RoomMessage,
   notices: ReadonlySet<number> = new Set(),
-  options: { readonly shared?: boolean; readonly context?: RoomContextFacts | null } = {}
-): string {
+  options: { readonly shared?: boolean } = {}
+): readonly RoomMessage[] {
   const before = history.filter((one) => one.id < trigger.id)
   const lastSpoke = before.reduce((at, one) => (one.author.role === 'agent' && !notices.has(one.id) ? one.id : at), 0)
   // Collaboration on: the whole room's conversation, each line signed. Off: the owner's own lines only.
   const shared = options.shared === true
   const since = before.filter((one) => one.id > lastSpoke && (shared ? one.author.role !== 'agent' : one.author.role === 'owner')).slice(-AGENT_CONTEXT_LINES)
-  const last = promptLine(trigger)
-  const lines = since.map(promptLine)
-  // Which Room, who is in it, and who asked (shared/room.ts · roomContextLine): right under the head.
-  const context = options.context ? [roomContextLine(options.context, trigger.author.username)] : []
-  // Over the whole bound, the oldest lines go first; the trigger always stays.
-  let total = PROMPT_HEAD.length + last.length + 2 + context.reduce((sum, line) => sum + line.length + 1, 0)
-  const kept: string[] = []
-  for (const line of [...lines].reverse()) {
-    if (total + line.length + 1 > PROMPT_MAX) break
-    total += line.length + 1
-    kept.unshift(line)
+  let total = promptLine(trigger).length
+  const kept: RoomMessage[] = []
+  for (const one of [...since].reverse()) {
+    const size = promptLine(one).length + 1
+    if (total + size > ROOM_SENT_PROMPT_MAX) break
+    total += size
+    kept.unshift(one)
   }
-  return [PROMPT_HEAD, ...context, ...kept, last].join('\n')
+  return [...kept, trigger]
+}
+
+/** The prompt for one ask: its messages, one `[@user] words` line each, and nothing else. */
+export function buildAgentPrompt(
+  history: readonly RoomMessage[],
+  trigger: RoomMessage,
+  notices: ReadonlySet<number> = new Set(),
+  options: { readonly shared?: boolean } = {}
+): string {
+  return buildAgentLines(history, trigger, notices, options).map(promptLine).join('\n')
 }
 
 const AGENT: RoomAuthor = { username: AGENT_USERNAME, role: 'agent' }
@@ -167,11 +170,10 @@ export function createRoomAgent(deps: RoomAgentDeps): RoomAgent {
       return
     }
     const history = deps.log.latest(AGENT_CONTEXT_LINES * 4 + 50)
-    const context = deps.context ? await deps.context().catch(() => null) : null
-    const prompt = buildAgentPrompt(history, trigger, notices, { shared: allowed.shared, context })
+    const lines = buildAgentLines(history, trigger, notices, { shared: allowed.shared })
     let reply: string | null = null
     try {
-      reply = await deps.ask(prompt, trigger.author, { shared: allowed.shared })
+      reply = await deps.ask(lines.map(promptLine).join('\n'), trigger.author, { shared: allowed.shared, said: lines.map((one) => one.id) })
     } catch (error) {
       console.error('[cookrew] room: the agent did not answer:', error instanceof Error ? error.message : 'unknown')
     }

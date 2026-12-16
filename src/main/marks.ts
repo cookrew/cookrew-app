@@ -61,8 +61,11 @@ export const MARK_FORK_MAX = 200
 /** Who asked for the exchange from a sandbox room (S6): a cookrew.dev username. */
 export const MARK_AUTHOR = /^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/
 
+/** The most room messages one room turn carries (room-agent.ts: 30 lines of context and the one that asked). */
+export const MARK_ROOM_MAX = 64
+
 /** What a mark can carry. Everything else is refused, by name. */
-export const MARK_FIELDS = ['title', 'seenAt', 'pin', 'anchor', 'fork', 'author'] as const
+export const MARK_FIELDS = ['title', 'seenAt', 'pin', 'anchor', 'fork', 'author', 'room'] as const
 export type MarkField = (typeof MARK_FIELDS)[number]
 
 /**
@@ -89,6 +92,12 @@ export interface Mark {
   fork?: string
   /** The room member who asked for this exchange (S6, main/room): who, never what. */
   author?: string
+  /**
+   * The ids of the sandbox room's messages this exchange's prompt carried, oldest
+   * first, the one that asked last (main/room/room-ask.ts): which, never what. It is
+   * how a card tells a room turn, with no text in the prompt to say so (owner 12-16).
+   */
+  room?: readonly number[]
 }
 
 /**
@@ -106,6 +115,7 @@ export interface MarkPatch {
   anchor?: number | null
   fork?: string | null
   author?: string | null
+  room?: readonly number[] | null
 }
 
 export interface MarkOptions {
@@ -204,6 +214,8 @@ export function markLineOf(patch: MarkPatch, at: number): Record<string, unknown
       refuseUnless((value as string).length <= MARK_FORK_MAX, 'mark field fork is too long')
     } else if (field === 'author') {
       refuseUnless(typeof value === 'string' && MARK_AUTHOR.test(value), 'mark field author must be a username')
+    } else if (field === 'room') {
+      refuseUnless(isRoomIds(value), `mark field room must be 1..${MARK_ROOM_MAX} room message ids`)
     } else {
       checkNumber(value, field)
     }
@@ -211,6 +223,11 @@ export function markLineOf(patch: MarkPatch, at: number): Record<string, unknown
   }
   refuseUnless(carried > 0, 'a mark with no fields records nothing')
   return line
+}
+
+/** Room message ids: positive safe integers, at least one, at most MARK_ROOM_MAX. */
+function isRoomIds(value: unknown): value is readonly number[] {
+  return Array.isArray(value) && value.length > 0 && value.length <= MARK_ROOM_MAX && value.every((id) => Number.isSafeInteger(id) && id > 0)
 }
 
 /** Fold one parsed line onto the state so far — last-wins, field by field. */
@@ -229,6 +246,8 @@ function applyLine(marks: Map<string, Mark>, line: Record<string, unknown>): voi
     }
     if (field === 'title' || field === 'fork' || field === 'author') {
       if (typeof value === 'string') next[field] = value
+    } else if (field === 'room') {
+      if (isRoomIds(value)) next.room = [...value]
     } else if (typeof value === 'number' && Number.isFinite(value)) {
       next[field] = value
     }

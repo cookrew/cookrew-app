@@ -1,4 +1,5 @@
-import { mentionsAgent, parseRoomMessage, ROOM_PROMPT_HEAD, roomContextSpeaker, roomPromptLine, withoutRoomContext, type RoomMessage } from './room'
+import { mentionsAgent, parseRoomMessage, roomContextSpeaker, roomPromptLine, withoutRoomContext, type RoomMessage } from './room'
+import { chatLinesOf } from './room-log'
 
 /**
  * THE ROOM, INSIDE THE AGENT CARD'S CHAT (Room UX v5, 2026-11-30): no chat
@@ -332,20 +333,37 @@ export function memberCardKind(card: { readonly kind: 'terminal' | 'browser' | '
 export interface TimelineTurn {
   readonly identity: number
   readonly startedAt: number
-  /** The prompt's first line: the room's head when the room asked for this turn. */
+  /** The prompt's first line (stream-index.ts · promptHeadOf): read only for words typed under the Room's context line. */
   readonly promptHead: string
   /** The marks ledger's `author`: the member who asked, through the room. */
   readonly author?: string
+  /**
+   * The marks ledger's `room` (main/room/room-ask.ts): the ids of the room messages the
+   * prompt carried, oldest first, the one that asked last. Present: the room asked for
+   * this turn. Nothing in the prompt's text says so (owner 2026-12-16).
+   */
+  readonly room?: readonly number[]
 }
 
 /** What a turn says of itself in a shared card's CHAT. */
 export interface TurnRoomFacts {
   /** The small line on its prompt: `@mira asked` for a member, `@owner` for the owner's own. */
   readonly tag: string
-  /** The room line that asked for it, shown in place of the room's long prompt; null when none was found. */
+  /** The room line that asked for it (the last it carried); null when not loaded here, or not the room's. */
   readonly trigger: RoomMessage | null
-  /** True when the room asked for it (its prompt is the room's). */
+  /** True when the room asked for it (its `room` mark). */
   readonly fromRoom: boolean
+  /** The room's messages its prompt carried and loaded here, oldest first: one bubble each. */
+  readonly said: readonly RoomMessage[]
+  /** How many lines its prompt carries (one a message); 0 when the room did not ask for it. */
+  readonly lines: number
+}
+
+/** One bubble of a room turn's prompt: who said it and the words; `id` null when read from the prompt's line. */
+export interface RoomBubble {
+  readonly id: number | null
+  readonly username: string
+  readonly text: string
 }
 
 export interface RoomTimeline {
@@ -364,23 +382,15 @@ export type TimelineEntry =
 /** The agent's own notices (room-agent.ts): not a reply any turn holds, so they stay lines. */
 const AGENT_NOTICES: ReadonlySet<string> = new Set(['The agent is busy; try again in a moment', 'The agent could not answer just now.'])
 
-export const isRoomPrompt = (prompt: string): boolean => prompt.startsWith(ROOM_PROMPT_HEAD)
-
-/** The words of the line that asked, out of a room prompt's last line (`[@user] words`). */
-export function roomPromptTrigger(prompt: string): { readonly username: string; readonly text: string } | null {
-  if (!isRoomPrompt(prompt)) return null
-  const last = prompt.split('\n').at(-1) ?? ''
-  const match = /^\[@([^\]]{1,64})\] ([\s\S]*)$/.exec(last)
-  return match ? { username: match[1], text: match[2] } : null
-}
+/** Is this turn the room's? Its `room` mark says so; its prompt's text never does. */
+export const isRoomTurn = (turn: Pick<TimelineTurn, 'room'>): boolean => (turn.room?.length ?? 0) > 0
 
 /**
  * TURNS AND ROOM LINES, ONE TIMELINE, OLDEST FIRST.
  *
  *   · a chat line goes after the newest turn that started before it was said;
- *   · the line that asked for a room turn (`@agent …`) is the turn's own prompt,
- *     shown once, from the turn: the newest line by that member mentioning
- *     `@agent` at or before the turn started;
+ *   · the lines a room turn carried (its `room` mark, by id) are the turn's own
+ *     prompt, shown once, from the turn, one bubble each, the one that asked last;
  *   · the agent's answer is in the room too (room-agent.ts appends it): where the
  *     card's transcript is read (`transcript`), every agent line but its busy and
  *     failure notices is shown once, from its turn;
@@ -395,23 +405,24 @@ export function roomTimeline(
   const ordered = [...turns].sort((a, b) => a.identity - b.identity)
   const used = new Set<number>()
   const facts = new Map<number, TurnRoomFacts>()
+  const byId = new Map(messages.map((one) => [one.id, one]))
   for (const turn of ordered) {
-    const fromRoom = turn.promptHead.startsWith(ROOM_PROMPT_HEAD.slice(0, 40))
+    const fromRoom = isRoomTurn(turn)
+    const ids = fromRoom ? (turn.room ?? []) : []
+    // The messages it carried, by id, each once: a person's, never the agent's (it is never in its own prompt).
+    const said: RoomMessage[] = []
+    for (const id of ids) {
+      const one = byId.get(id)
+      if (one === undefined || one.author.role === 'agent' || used.has(id)) continue
+      used.add(id)
+      said.push(one)
+    }
+    const last = said.at(-1)
+    const trigger = last !== undefined && last.id === ids.at(-1) ? last : null
     // Words typed at the card under the Room's line say who spoke (shared/room.ts · roomContextLine).
     const speaker = fromRoom ? null : roomContextSpeaker(turn.promptHead)
-    const author = turn.author ?? speaker ?? (fromRoom ? null : options.owner)
-    let trigger: RoomMessage | null = null
-    if (fromRoom) {
-      for (const one of messages) {
-        if (one.at > turn.startedAt) break
-        if (used.has(one.id) || one.author.role === 'agent' || !mentionsAgent(one.text)) continue
-        if (author !== null && one.author.username !== author) continue
-        trigger = one
-      }
-      if (trigger !== null) used.add(trigger.id)
-    }
-    const who = author ?? trigger?.author.username ?? options.owner
-    facts.set(turn.identity, { tag: who === options.owner ? `@${who}` : `@${who} asked`, trigger, fromRoom })
+    const who = turn.author ?? speaker ?? trigger?.author.username ?? options.owner
+    facts.set(turn.identity, { tag: who === options.owner ? `@${who}` : `@${who} asked`, trigger, fromRoom, said, lines: ids.length })
   }
   const shown = messages.filter((one) => {
     if (used.has(one.id)) return false
@@ -444,21 +455,41 @@ export function timelineEntries(turns: readonly TimelineTurn[], timeline: RoomTi
   return entries
 }
 
-/** A room prompt, as the bubble shows it: the line that asked, or the prompt's own last line; words under the Room's line, alone. */
-export function shownRoomPrompt(prompt: string, facts: TurnRoomFacts | undefined): string {
-  if (facts?.trigger) return facts.trigger.text
-  if (!isRoomPrompt(prompt)) return withoutRoomContext(prompt)
-  return roomPromptTrigger(prompt)?.text ?? prompt
+/** Who a room prompt's lines may name: the owner first, then everyone who spoke in the room, once; never the agent. */
+export function roomNames(messages: readonly RoomMessage[], owner: string): string[] {
+  const all = [owner, ...messages.filter((one) => one.author.role !== 'agent').map((one) => one.author.username)].filter((one) => one !== '')
+  return [...new Set(all)]
 }
 
 /**
- * Any prompt as a card's face says it (turn-view-model.ts): a room's ask as
- * `@member: words`, words under the Room's line alone, anything else as it is.
+ * A ROOM TURN'S PROMPT AS ITS BUBBLES (owner 2026-12-16: 「要把每句作为独立的气泡，
+ * 而不是整合成一个 prompt」): the room's messages it carried, one bubble each, its
+ * sender's name on it. Those not loaded here: its prompt's last `lines` lines, split
+ * by the group chat's own splitter (room-log.ts · chatLinesOf) on the room's `names`;
+ * lines it cannot split stay one bubble. Null for a turn the room did not ask for.
+ */
+export function roomBubbles(prompt: string, facts: TurnRoomFacts | undefined, names: readonly string[] = []): RoomBubble[] | null {
+  if (facts === undefined || !facts.fromRoom || facts.lines === 0) return null
+  if (facts.said.length === facts.lines) return facts.said.map((one) => ({ id: one.id, username: one.author.username, text: one.text }))
+  const tail = prompt.split('\n').slice(-facts.lines).join('\n')
+  const split = chatLinesOf(tail, names, 1)
+  return split === null ? [{ id: null, username: '', text: tail }] : split.map((one) => ({ id: null, username: one.name, text: one.text }))
+}
+
+/** A room turn's title words: the line that asked, or its prompt's own last message; any other prompt's words, alone. */
+export function shownRoomPrompt(prompt: string, facts: TurnRoomFacts | undefined, names: readonly string[] = []): string {
+  if (facts?.trigger) return facts.trigger.text
+  const bubbles = roomBubbles(prompt, facts, names)
+  return bubbles?.at(-1)?.text ?? withoutRoomContext(prompt)
+}
+
+/**
+ * Any prompt as a card's face says it (turn-view-model.ts): words under the
+ * Room's line alone, anything else as it is. A room's ask is its lines as sent:
+ * nothing in its text marks it, and nothing is read into it.
  */
 export function promptAsSaid(prompt: string): string {
-  if (!isRoomPrompt(prompt)) return withoutRoomContext(prompt)
-  const trigger = roomPromptTrigger(prompt)
-  return trigger === null ? prompt : `@${trigger.username}: ${trigger.text}`
+  return withoutRoomContext(prompt)
 }
 
 /** Re-exported for the renderer: the line form a trigger takes in a prompt. */

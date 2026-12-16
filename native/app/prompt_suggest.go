@@ -137,10 +137,34 @@ func (s *Store) promptSuggestRow(c *ui.Context, k Ink, g promptSuggest, i int, o
 		fg = k.Seal
 	}
 	// .cr-prompt-menu button: 7 10 in, 7 round, 12px/1.2 mono; the one ⏎ takes on the second paper, in the seal.
+	// An agent shows who it is and what it is doing now: its face and its state (owner 12-16 UX
+	// audit: a terminal mark and AGENT told nothing of who was busy or waiting).
+	var who *whoRow
+	if o.kind == "agent" {
+		for _, r := range s.promptRows() {
+			if r.Name == o.name {
+				who = &r
+				break
+			}
+		}
+	}
 	r := ui.Row(c).Padding(7, 10).Gap(8).Radius(k.R(7)).AlignItems(ui.Center).Children(func() {
-		k.CrGlyph(c, icon, k.InkSoft, 13).Shrink(0)
+		if who != nil {
+			Avatar(c, FaceOf(who.ID, who.Preset, inkStatusOf(who.Status), who.Orch, "mini"), 18).Shrink(0)
+		} else {
+			k.CrGlyph(c, icon, k.InkSoft, 13).Shrink(0)
+		}
 		ui.Text(c, o.name).Font(Mono).FontSize(12).LineHeight(1.2).TextColor(fg).Grow(1).Shrink(1).MinWidth(0).SingleLine()
-		ui.Text(c, Caps(o.kind)).Font(Mono).FontSize(10).LineHeight(1).LetterSpacing(0.8).TextColor(k.Muted).NoWrap().Shrink(0)
+		tag, tagCol := Caps(o.kind), k.Muted
+		if who != nil {
+			if word := StatusWord(who.Status); word != "" {
+				tag = word
+				if col, _ := stateColor(k, who.Status); who.Status == "waiting" || who.Status == "working" {
+					tagCol = col
+				}
+			}
+		}
+		ui.Text(c, tag).Font(Mono).FontSize(10).LineHeight(1).LetterSpacing(0.4).TextColor(tagCol).NoWrap().Shrink(0)
 	}).Key("suggest-" + o.kind + ":" + o.name).Label(o.name + ", " + o.kind).OnClick(func() {
 		p.suggestTake, p.suggestTaking, p.focus = o.name, true, true
 	})

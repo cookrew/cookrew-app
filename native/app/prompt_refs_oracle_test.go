@@ -11,7 +11,7 @@ import (
 func TestPromptPendingNameMatchesRenderer(t *testing.T) {
 	r := &promptRand{rand.New(rand.NewPCG(7, 7))}
 	names := []string{"Docs", "docs site", "Notes", "İz", "笔记", "🚀 Board", "Rev", "Reviewer", "Re", " ", "ΣΟΦΙΑ", "release-checklist", "Release notes", "Planner", "plan b"}
-	bits := []string{"@", "#", " @", " #", "@re", "#do", " @Re", "@rev", "#笔", "@ΣΟ", "@İ", "fix ", "the ", "a@", "x#", "\t", " ", "do", "s", "e", "🚀", " b"}
+	bits := []string{"@", "#", " @", " #", "@re", "#do", " @Re", "@rev", "#笔", "@ΣΟ", "@İ", "fix ", "the ", "a@", "x#", "\t", " ", "do", "s", "e", "🚀", " b", "看一下@", "好#", "（@", "mail@", "，"}
 	pick := func() []string {
 		out := []string{}
 		for j := r.IntN(6); j > 0; j-- {
@@ -47,7 +47,7 @@ func TestPromptPendingNameMatchesRenderer(t *testing.T) {
 func TestPromptRefsMatchRenderer(t *testing.T) {
 	r := &promptRand{rand.New(rand.NewPCG(6, 6))}
 	names := []string{"Docs", "docs site", "Notes", "İz", "笔记", "🚀 Board", "a\"b", "it's", "$HOME", "Rev", "Reviewer", "Re", " ", "ΣΟΦΙΑ"}
-	glue := []string{" ", ", ", ".", "", "#", "@", "\t", "x", ")", "，"}
+	glue := []string{" ", ", ", ".", "", "#", "@", "\t", "x", ")", "，", "看", "。", "（", "a@b"}
 	var cases []promptCase
 	for i := 0; i < 2000; i++ {
 		var arts []promptArtifact

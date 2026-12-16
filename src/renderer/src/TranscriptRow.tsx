@@ -30,7 +30,7 @@ import { TranscriptLookContext } from './transcript-look'
 import { chatFoldLabel, chatLegsOf, latestStepLine, type ChatFold, type ChatStep } from './chat-fold'
 import { PictureStrip, picturesOfTurn } from './pictures/PictureStrip'
 import type { RoomMessage } from '../../shared/room'
-import { shownRoomPrompt, type TurnRoomFacts } from '../../shared/room-chat'
+import { roomBubbles, shownRoomPrompt, type TurnRoomFacts } from '../../shared/room-chat'
 import { ROOM_CONTEXT_HEAD, withoutRoomContext } from '../../shared/room'
 import { RoomLines, RoomTag } from './room-chat/RoomLines'
 
@@ -38,6 +38,8 @@ import { RoomLines, RoomTag } from './room-chat/RoomLines'
 export interface RowRoom {
   /** Who asked for this turn, and the room line that did. */
   readonly facts?: TurnRoomFacts
+  /** Who a room turn's prompt lines may name (room-chat.ts · roomNames), for its bubbles. */
+  readonly names?: readonly string[]
   /** The room's chat lines said after this turn started and before the next. */
   readonly lines: readonly RoomMessage[]
 }
@@ -74,6 +76,8 @@ export const TranscriptRow = memo(
     const closingLeg = useMemo(() => closingLegOf(legs), [legs])
     // The prompt's screenshots, drawn under its words (CHAT and LOG; LIVE keeps "[Image #N]").
     const pictures = useMemo(() => (block ? picturesOfTurn(block, terminalId) : []), [block, terminalId])
+    // A room turn's lines, one bubble each (shared/room-chat.ts · roomBubbles); null for any other turn.
+    const bubbles = useMemo(() => (block ? roomBubbles(block.prompt, room?.facts, room?.names) : null), [block, room?.facts, room?.names])
     return (
       <div
         className={
@@ -89,7 +93,7 @@ export const TranscriptRow = memo(
               <span className="ctx-block-idx">T{id}</span>
               <span className="ctx-block-title">
                 {/* A room's turn is titled by the line that asked, not by the room's long prompt; words under the Room's line by the words. */}
-                {checkpointTitle(room?.facts?.fromRoom || block.prompt.startsWith(ROOM_CONTEXT_HEAD) ? { ...block, prompt: shownRoomPrompt(block.prompt, room?.facts) } : block, titleMode)}
+                {checkpointTitle(room?.facts?.fromRoom || block.prompt.startsWith(ROOM_CONTEXT_HEAD) ? { ...block, prompt: shownRoomPrompt(block.prompt, room?.facts, room?.names) } : block, titleMode)}
               </span>
             </div>
             {/* Commands you ran before this turn's words, where the file opened on them. */}
@@ -107,11 +111,19 @@ export const TranscriptRow = memo(
               <div className="ctx-block-notice" role="note">
                 {noticeLine(block.prompt)}
               </div>
+            ) : bubbles !== null && !translated ? (
+              // A room turn: each line it carried its own bubble, its sender on it, the one that asked last (owner 12-16).
+              bubbles.map((one, i) => (
+                <div key={one.id ?? `l${i}`} className="ctx-block-prompt cr-room-said" data-room-message={one.id ?? undefined}>
+                  <RoomTag text={i === bubbles.length - 1 && room?.facts ? room.facts.tag : one.username ? `@${one.username}` : ''} username={one.username || undefined} />
+                  {one.text || '(empty prompt)'}
+                </div>
+              ))
             ) : (
               <div className="ctx-block-prompt" data-translated={translated ? '' : undefined}>
                 {/* A shared card's turn says who it is for: the owner's, or `@mira asked` (shared/room-chat.ts). */}
                 {room?.facts && <RoomTag text={room.facts.tag} />}
-                {(translated?.prompt ?? (room?.facts ? shownRoomPrompt(block.prompt, room.facts) : withoutRoomContext(block.prompt))) || '(empty prompt)'}
+                {(translated?.prompt ?? (room?.facts ? shownRoomPrompt(block.prompt, room.facts, room.names) : withoutRoomContext(block.prompt))) || '(empty prompt)'}
               </div>
             )}
             <PictureStrip pictures={pictures} className="ctx-prompt-pics" expandable />

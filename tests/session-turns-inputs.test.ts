@@ -9,7 +9,6 @@
 // transcripts (see chat-added-prompts.test.tsx).
 import { describe, expect, it } from 'vitest'
 import { parseSessionTurns } from '../src/shared/session-turns'
-import { ROOM_PROMPT_HEAD } from '../src/shared/room'
 import { wireTurns } from '../src/shared/turn'
 
 const T0 = Date.parse('2026-12-01T04:00:00.000Z')
@@ -33,7 +32,7 @@ const queued = (uuid: string, prompt: unknown, ms: number, origin: unknown = { k
 const queue = (operation: string, ms: number, content?: string): string =>
   JSON.stringify({ type: 'queue-operation', operation, timestamp: iso(T0 + ms), ...(content === undefined ? {} : { content }) })
 
-const ROOM_PROMPT = `${ROOM_PROMPT_HEAD}\nRoom exchange: 7f1c2c7a-1111-4222-8333-444455556666\n[@drej] @agent what is in the README?`
+const ROOM_PROMPT = 'drej: earlier line\ndrej: @agent what is in the README?'
 const NOTICE = '<task-notification>\n<status>completed</status>\n<summary>Deploy key rotated: sk-live-PRIVATE</summary>\n</task-notification>'
 
 /** The room asked; while the agent worked, the owner said something private into the same turn; the reply answers it. */

@@ -2,6 +2,7 @@ import path from 'node:path'
 import { readRoomTarget, ROOM_TARGET_FILE, roomTargetNow } from './room-target'
 import { parseBootFile } from '../../shared/sandbox'
 import type { RoomAuthor } from '../../shared/room'
+import type { RoomAskOptions } from './room-agent'
 import type { RoomState } from '../../shared/rooms'
 import { fsBootDir } from '../sandbox-boot'
 import type { V2GuestClaims } from '../v2-call-token'
@@ -48,7 +49,7 @@ export interface RoomHostDeps {
    */
   readonly cardNamed: (name: string, workspaceId: string) => string | null
   /** Ask that card, the phone's /ask way; its reply. */
-  readonly ask: (cardId: string, prompt: string, asker: RoomAuthor, options?: { readonly shared?: boolean }) => Promise<string>
+  readonly ask: (cardId: string, prompt: string, asker: RoomAuthor, options?: RoomAskOptions) => Promise<string>
   /**
    * What the REGISTRY says of this device (room-collab.ts · HostedVerdict): a
    * Cookrew Cloud hosted sandbox whose room is this owner's and open. Absent:

@@ -935,9 +935,9 @@ describe('room collaboration, end to end (owner 2026-12-01)', () => {
     await r.service.agent.idle()
     expect(r.ask).toHaveBeenCalledTimes(1)
     const [prompt, asker, opts] = r.ask.mock.calls[0] as unknown as [string, { username: string }, { shared?: boolean } | undefined]
-    expect(prompt).toContain('[@drej] we ship friday')
-    expect(prompt).toContain('[@mira] the login test is flaky')
-    expect(prompt.split('\n').at(-1)).toBe('[@mira] @agent fix the login test')
+    expect(prompt).toContain('drej: we ship friday')
+    expect(prompt).toContain('mira: the login test is flaky')
+    expect(prompt.split('\n').at(-1)).toBe('mira: @agent fix the login test')
     expect(asker).toEqual({ username: GUEST, role: 'guest' })
     expect(opts?.shared).toBe(true)
   })

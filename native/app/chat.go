@@ -165,10 +165,16 @@ func (s *Store) chatTurnRoom(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, 
 		if isHarnessNotice(&b.Prompt) {
 			ui.Text(c, noticeLine(b.Prompt)).Font(Mono).FontSize(11).Italic().TextColor(k.Muted).Width(w).TextAlign(ui.Center)
 		} else {
-			words := p4TranscriptPrompt(b.Prompt, tPrompt, room.Facts)
-			if room.Facts != nil {
+			words := p4TranscriptPrompt(b.Prompt, tPrompt, room.Facts, room.Names)
+			// A room turn: one bubble a line it carried (owner 12-16), the one that asked last.
+			said := room.Facts != nil && p4RoomSaid(b.Prompt, tPrompt, room.Facts, room.Names, func(words, tag, username string) {
+				p4RoomBubble(c, k, w, words, tag, username, false)
+			})
+			switch {
+			case said:
+			case room.Facts != nil:
 				p4RoomPrompt(c, k, w, words, room.Facts, tPrompt != nil)
-			} else {
+			default:
 				say(words, tPrompt != nil)
 			}
 		}

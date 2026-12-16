@@ -57,9 +57,14 @@ func (s *Store) p4RoomLines(c *ui.Context, k Ink, w float32, lines []source.Room
 // p4RoomPrompt is TranscriptRow.tsx's prompt bubble with the room's tag over
 // it: who asked ('@mira asked'), the avatar beside it, then the words.
 func p4RoomPrompt(c *ui.Context, k Ink, w float32, words string, facts *p7TurnRoomFacts, marked bool) {
+	p4RoomBubble(c, k, w, words, facts.Tag, "", marked)
+}
+
+// p4RoomBubble is one prompt bubble on a shared card: its tag (and the sender's avatar) over the words.
+func p4RoomBubble(c *ui.Context, k Ink, w float32, words, tag, username string, marked bool) {
 	ui.Row(c).Width(w).Padding(0, 4, 0, 0).Justify(ui.End).Children(func() {
 		ui.Column(c).MaxWidth(w*0.62).Padding(8, 12).Background(k.GoldSoft).Radius(k.R(16), k.R(16), k.R(4), k.R(16)).Children(func() {
-			p4RoomTag(c, k, facts.Tag, "")
+			p4RoomTag(c, k, tag, username)
 			t := p1BodyLift(ui.Text(c, words).Font(k.bodyFace()).FontSize(13.5).FixedLineHeight(13.5*1.45).TextColor(k.Ink).Wrap(), 13.5, 13.5*1.45)
 			if marked {
 				t.Padding(0, 0, 0, 6).BorderWidth(0, 0, 0, 2).BorderColor(k.SealText)
@@ -68,11 +73,40 @@ func p4RoomPrompt(c *ui.Context, k Ink, w float32, words string, facts *p7TurnRo
 	})
 }
 
-func p4TranscriptPrompt(prompt string, translated *string, facts *p7TurnRoomFacts) string {
+// p4RoomSaid is a room turn's prompt as TranscriptRow.tsx draws it (owner 12-16:
+// 「要把每句作为独立的气泡」): each line it carried its own bubble, its sender's
+// tag on it, the one that asked last with who asked. False when the turn is not the
+// room's, or is shown translated: the caller draws its one bubble.
+func p4RoomSaid(prompt string, translated *string, facts *p7TurnRoomFacts, names []string, draw func(words, tag, username string)) bool {
+	if translated != nil {
+		return false
+	}
+	bubbles := p7RoomBubbles(prompt, facts, names)
+	if len(bubbles) == 0 {
+		return false
+	}
+	for i, b := range bubbles {
+		tag := ""
+		if b.Username != "" {
+			tag = "@" + b.Username
+		}
+		if i == len(bubbles)-1 {
+			tag = facts.Tag
+		}
+		words := b.Text
+		if words == "" {
+			words = "(empty prompt)"
+		}
+		draw(words, tag, b.Username)
+	}
+	return true
+}
+
+func p4TranscriptPrompt(prompt string, translated *string, facts *p7TurnRoomFacts, names []string) string {
 	if translated != nil {
 		prompt = *translated
 	} else if facts != nil {
-		prompt = p7ShownRoomPrompt(prompt, facts)
+		prompt = p7ShownRoomPrompt(prompt, facts, names)
 	}
 	if prompt == "" {
 		return "(empty prompt)"

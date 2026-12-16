@@ -127,13 +127,19 @@ describe('cookrew room', () => {
     expect(() => cmdRoom(req(['nope']), deps(room))).toThrow('Usage: cookrew room')
   })
 
-  it('every agent is told what an @ brings and the commands for the rest: the @ itself explains nothing', () => {
+  // Owner 12-16: 「特殊说明我们在所谓的 skill 和 CLI 命令里面去体现」 — one line at launch, the rest in `cookrew room --help`.
+  it('every agent is pointed at the CLI in one short line; the explanation is the CLI’s', () => {
     const text = roomPrompt()
-    expect(text).toContain('cookrew room search')
-    expect(text).toContain('that last line is your task')
-    expect(text).toContain('Other agents\' replies')
+    expect(text.split('\n')).toHaveLength(1)
+    expect(text.length).toBeLessThanOrEqual(200)
+    expect(text).toContain('cookrew room --help')
+    const help = cmdRoom(req([], { help: true }), deps(log()))
+    expect(cmdRoom(req(['help']), deps(log()))).toBe(help)
+    expect(help).toContain('cookrew room search')
+    expect(help).toContain('that last line is your task')
+    expect(help).toContain('Other agents\' replies')
     // An agent that posts its answer with room say answers twice (owner 12-16: 这好奇怪).
-    expect(text).not.toContain('cookrew room say')
-    expect(text).toContain('it goes into the room by itself')
+    expect(help).toContain('it goes into the room by itself')
+    expect(help).toContain('Do not post your answer')
   })
 })

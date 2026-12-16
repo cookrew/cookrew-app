@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cookrew/cookrew-app/native/core/api"
 	"github.com/cookrew/cookrew-app/native/core/source"
 	"github.com/egoist/mygo/ui"
 )
@@ -145,7 +146,7 @@ func TestRoomBoxNamesWhoItReaches(t *testing.T) {
 		t.Fatalf("a second Reply wrote %q", got)
 	}
 	*s.promptDraft("") += "看一下"
-	if got := s.roomPreview(*s.promptDraft(""), s.promptRows()); got != "→ Checker +1 · Reviewer +3 unread" {
+	if got := s.roomPreview(*s.promptDraft(""), s.promptRows()); got != "→ Checker +1 new · Reviewer +3 new (busy · queued)" {
 		t.Fatalf("preview %q", got)
 	}
 	if got := s.roomPreview("登录先只做 Mac", s.promptRows()); got != "→ the room · everyone sees it, no agent starts" {
@@ -362,5 +363,85 @@ func TestRoomLegacyBlockLeavesTheBubble(t *testing.T) {
 	}
 	if got := withoutLegacyRoomBlock("[room] is a word"); got != "[room] is a word" {
 		t.Fatalf("plain words lost: %q", got)
+	}
+}
+
+// THE UX AUDIT (owner 12-16: inputbox出现的时机，@的交互，语音): an @ after Chinese words is an @, an
+// email is not; dictation that opens with a name addresses it; 🔊 reads an @'d agent's reply.
+func TestRoomAuditAtVoiceAndFoot(t *testing.T) {
+	dockMergedOn = true // the shipped dock
+	t.Cleanup(func() { dockMergedOn = false })
+	s, _, tt, _, cancel := roomChatStore(t)
+	defer cancel()
+	rows := s.promptRows()
+	reviewer := chatAgentNamed(t, s, "Reviewer")
+	if got := roomRecipients("看一下@Reviewer，登录那块", rows); len(got) != 1 || got[0].id != reviewer.ID {
+		t.Fatalf("an @ after Chinese words: %+v", got)
+	}
+	if got := roomRecipients("mail me at a@Reviewer.com", rows); len(got) != 0 {
+		t.Fatalf("an email read as an @: %+v", got)
+	}
+	if p := pendingName("看一下@Rev", []string{"Reviewer"}, nil); p == nil || p.query != "Rev" {
+		t.Fatalf("no list for an @ after Chinese words: %+v", p)
+	}
+	for in, want := range map[string]string{
+		"Reviewer，看一下登录":     "@Reviewer 看一下登录",
+		"艾特 reviewer 看一下":    "@Reviewer 看一下",
+		"随便说一句":              "随便说一句",
+		"Reviewers are slow": "Reviewers are slow",
+	} {
+		if got := s.roomSpokenAt(in); got != want {
+			t.Fatalf("dictated %q: %q, want %q", in, got, want)
+		}
+	}
+	if got := roomFate("offline", true); got != "asleep · wakes" {
+		t.Fatalf("fate %q", got)
+	}
+
+	// 🔊: the @'d agent's reply is read once it comes, not one it had before the @.
+	s.pr.voice.on = true
+	s.roomAwait = map[string]string{reviewer.ID: ""}
+	old := "earlier reply"
+	if !s.roomHeardActivity(Activity{TerminalID: reviewer.ID, Phase: "replied", Reply: &old}) || s.pr.voice.reading {
+		t.Fatal("an old reply was read")
+	}
+	s.roomHeardActivity(Activity{TerminalID: reviewer.ID, Phase: "thinking"})
+	fresh := "done"
+	s.roomHeardActivity(Activity{TerminalID: reviewer.ID, Phase: "replied", Reply: &fresh})
+	if _, still := s.roomAwait[reviewer.ID]; still {
+		t.Fatal("the reply was not taken for reading")
+	}
+
+	// The feed keeps clear of the box and the capsule, and a scroll up lets go of the foot.
+	if s.chatFootH(1180) <= chatFoot(1180) {
+		t.Fatal("the room's foot does not clear the box")
+	}
+	tt.Frame()
+	tt.Frame()
+	s.chatScroll.Y = 0
+	s.chatFootMaxY = 500
+	tt.Frame()
+	if s.chatScroll.Y != 0 && s.chatScroll.MaxY > 0 {
+		t.Fatalf("a scroll up was pulled back to the foot: %v", s.chatScroll.Y)
+	}
+}
+
+// refusingRoom is a machine that keeps no room the box may use: an older Mac, a guest's view.
+type refusingRoom struct{ *roomSource }
+
+func (r *refusingRoom) RoomLogList(context.Context, string, int) ([]source.RoomLogEntry, error) {
+	return nil, &api.HTTPError{Status: 404, Body: "not found"}
+}
+
+// Where the machine refuses the room, the box is as it was before it (a phone on an older Mac).
+func TestRoomOffWhereTheMachineRefusesIt(t *testing.T) {
+	s, room, tt, pump, cancel := roomChatStore(t)
+	defer cancel()
+	s.src = &refusingRoom{room}
+	s.room = roomChat{}
+	tt.Frame()
+	pump("the refusal", func() bool { tt.Frame(); return s.room.refused })
+	if s.roomChatOn() {
+		t.Fatal("the box still talks to a room the machine refuses")
 	}
 }

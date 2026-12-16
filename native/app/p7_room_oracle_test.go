@@ -109,8 +109,8 @@ func TestP7RoomWordsOracle(t *testing.T) {
 		add(map[string]any{"kind": "card", "room": room, "card": map[string]any{"id": pick("scout-1", "x"), "name": pick("Scout", "agent", "x")}})
 	}
 
-	// The timeline: turns (some the room's), lines (some asking @agent, some the agent's notices).
-	head := p7RoomPromptHead
+	// The timeline: turns (some the room's, by their `room` mark), lines (some asking @agent, some the agent's notices).
+	head := "Room chat on this sandbox (its members wrote these lines; answer the last one):"
 	roomMsgs := func() []source.RoomMessage {
 		out := []source.RoomMessage{}
 		at := 1000.0
@@ -131,6 +131,10 @@ func TestP7RoomWordsOracle(t *testing.T) {
 				a := pick("mira", "carol", "drej").(string)
 				t.Author = &a
 			}
+			// A room turn's mark: the ids it carried (some repeated, some not loaded, some the agent's).
+			for k := r.Intn(4); k > 0 && r.Intn(3) > 0; k-- {
+				t.Room = append(t.Room, int64(r.Intn(10)+1))
+			}
 			out = append(out, t)
 		}
 		return out
@@ -141,28 +145,37 @@ func TestP7RoomWordsOracle(t *testing.T) {
 		index := []StreamCheckpoint{}
 		for _, t := range turns {
 			e := StreamCheckpoint{Identity: fmt.Sprint("id", t.Identity), Ordinal: t.Identity, StartedAt: t.StartedAt, PromptHead: t.PromptHead}
-			if t.Author != nil {
-				e.Marks = &StreamMarks{Author: t.Author}
+			if t.Author != nil || t.Room != nil {
+				e.Marks = &StreamMarks{Author: t.Author, Room: t.Room}
 			} else if r.Intn(4) == 0 {
 				e.Marks = &StreamMarks{}
 			}
 			index = append(index, e)
 		}
 		add(map[string]any{"kind": "rows", "index": index, "messages": msgs, "owner": "drej"})
-		prompt := pick(head+"\n[@mira] @agent fix it", head+"\n[@] x", head+"\nno trigger", head+"\n[@mira]nospace", "plain", head, head+"\n[@"+strings.Repeat("a", 65)+"] x", head+"\n[@a]b] c", head+"\n[@発] 字\r").(string)
-		add(map[string]any{"kind": "trigger", "prompt": prompt})
+		prompt := pick("carol: and the nightly job\nmira: @agent fix it", ": x", "no trigger", "mira:nospace", "plain", head+"\nmira: @agent fix it", "mira: a\nmore\ncarol: b", "発: 字\r\nmira: x", "drej: x\n\nmira: y", "").(string)
+		names := pick([]string{}, []string{"drej", "mira", "carol"}, []string{"mira", "", "発", "mira"}, []string{"carol"}).([]string)
+		add(map[string]any{"kind": "split", "text": prompt, "names": names, "min": pick(1, 2, 3).(int)})
+		add(map[string]any{"kind": "names", "messages": msgs, "owner": pick("drej", "", "mira").(string)})
 		var facts any
-		if r.Intn(2) == 0 {
+		if r.Intn(3) > 0 {
 			m := p7Msg(3, "mira", "from the room")
-			facts = p7TurnRoomFacts{Tag: "@mira asked", Trigger: pick(&m, (*source.RoomMessage)(nil)).(*source.RoomMessage), FromRoom: true}
+			said := pick([]source.RoomMessage{}, []source.RoomMessage{m}, []source.RoomMessage{p7Msg(2, "carol", "and the nightly job"), m}).([]source.RoomMessage)
+			trigger := (*source.RoomMessage)(nil)
+			if len(said) > 0 && r.Intn(2) == 0 {
+				trigger = &m
+			}
+			facts = p7TurnRoomFacts{Tag: "@mira asked", Trigger: trigger, FromRoom: r.Intn(5) > 0, Said: said, Lines: pick(0, 1, 2, 3, 9).(int)}
 		}
-		add(map[string]any{"kind": "shown", "prompt": prompt, "facts": facts})
+		add(map[string]any{"kind": "shown", "prompt": prompt, "facts": facts, "names": names})
+		add(map[string]any{"kind": "bubbles", "prompt": prompt, "facts": facts, "names": names})
 		add(map[string]any{"kind": "promptLine", "username": "mira", "text": pick("a\r\nb\rc\nd", " \u0001x\u0085y\u00a0 ", strings.Repeat("ab", 1100), strings.Repeat("🚀", 1001), strings.Repeat("x", 2000), strings.Repeat("x", 2001), "").(string)})
 		add(map[string]any{"kind": "cardKind", "cardKind": pick("terminal", "browser", "note", "agent").(string), "id": pick("a", "b").(string), "roomCardId": pick(nil, "a")})
 	}
 
 	goAnswer := func(c map[string]any) any {
 		str := func(k string) string { s, _ := c[k].(string); return s }
+		strs := func(v any) []string { s, _ := v.([]string); return s }
 		sp := func(k string) *string {
 			if s, ok := c[k].(string); ok {
 				return &s
@@ -206,20 +219,32 @@ func TestP7RoomWordsOracle(t *testing.T) {
 			return p7TypedMembers(str("text"))
 		case "promptLine":
 			return p7RoomPromptLine(str("username"), str("text"))
-		case "trigger":
-			if u, text, ok := p7RoomPromptTrigger(str("prompt")); ok {
-				return map[string]any{"username": u, "text": text}
+		case "split":
+			var out []map[string]any
+			for _, l := range chatLinesMin(str("text"), strs(c["names"]), c["min"].(int)) {
+				out = append(out, map[string]any{"name": l.name, "text": l.text})
 			}
-			return nil
+			if out == nil {
+				return nil
+			}
+			return out
+		case "names":
+			return p7RoomNames(c["messages"].([]source.RoomMessage), str("owner"))
+		case "bubbles":
+			f, _ := c["facts"].(p7TurnRoomFacts)
+			if c["facts"] == nil {
+				return p7RoomBubbles(str("prompt"), nil, strs(c["names"]))
+			}
+			return p7RoomBubbles(str("prompt"), &f, strs(c["names"]))
 		case "cardKind":
 			rc, _ := c["roomCardId"].(string)
 			return []any{p7MemberCardKind(str("cardKind"), str("id"), rc), p7MemberMaySee(str("cardKind"))}
 		case "shown":
 			f, _ := c["facts"].(p7TurnRoomFacts)
 			if c["facts"] == nil {
-				return p7ShownRoomPrompt(str("prompt"), nil)
+				return p7ShownRoomPrompt(str("prompt"), nil, strs(c["names"]))
 			}
-			return p7ShownRoomPrompt(str("prompt"), &f)
+			return p7ShownRoomPrompt(str("prompt"), &f, strs(c["names"]))
 		case "timeline":
 			turns := c["turns"].([]p7TimelineTurn)
 			tl := p7RoomTimeline(turns, c["messages"].([]source.RoomMessage), str("owner"), c["transcript"].(bool))

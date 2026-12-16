@@ -331,6 +331,11 @@ type Store struct {
 	chatRowH map[string]float32
 	// room is the room's chat as last read (room_chat.go).
 	room roomChat
+	// roomAwait is the agents an @ went to and their phase as last heard: 🔊 reads each one's
+	// reply as it comes (room_chat.go · roomHeardActivity).
+	roomAwait map[string]string
+	// chatFootMaxY is the feed's scroll range a frame ago: at its foot then, it stays there (agents_chat.go).
+	chatFootMaxY float32
 	// dockLift raises the capsule over the room's box on the chat page (dock.go).
 	dockLift  float32
 	chatViewH float64

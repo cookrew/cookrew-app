@@ -14,7 +14,6 @@ import type { RoomMembers } from '../src/main/room/room-members'
 import { createRoomService } from '../src/main/room/room-service'
 import {
   ROOM_CONTEXT_HEAD,
-  ROOM_PROMPT_HEAD,
   roomContextLine,
   roomContextSpeaker,
   withoutRoomContext,
@@ -22,7 +21,6 @@ import {
   type RoomMember,
   type RoomMessage
 } from '../src/shared/room'
-import { roomPromptTrigger } from '../src/shared/room-chat'
 import { promptHeadOf } from '../src/shared/stream-index'
 
 const OWNER: RoomAuthor = { username: 'anvztor', role: 'owner' }
@@ -59,16 +57,11 @@ describe('the room context line', () => {
   })
 })
 
+// Owner 12-16: the room's ask is only the people's chat (「不用特殊说明」); each line still says who spoke it.
 describe('a member’s room line, as the agent is sent it', () => {
-  it('carries the context after the head, naming the member as speaker; the line that asked stays last', () => {
+  it('is the line alone, signed by the member: no head and no context line', () => {
     const history = [msg(1, MEMBER, 'Hi @agent')]
-    const prompt = buildAgentPrompt(history, history[0], new Set(), { shared: true, context: ROOM })
-    const lines = prompt.split('\n')
-    expect(lines[0]).toBe(ROOM_PROMPT_HEAD)
-    expect(lines[1]).toBe(roomContextLine(ROOM, 'pseudoyu'))
-    expect(lines.at(-1)).toBe('[@pseudoyu] Hi @agent')
-    // CHAT still finds the words that asked, and who asked them, in ONE prompt.
-    expect(roomPromptTrigger(prompt)).toEqual({ username: 'pseudoyu', text: 'Hi @agent' })
+    expect(buildAgentPrompt(history, history[0], new Set(), { shared: true })).toBe('pseudoyu: Hi @agent')
   })
 })
 
@@ -103,14 +96,15 @@ function service(guests: readonly string[], asked: { prompt: string; asker: Room
 }
 
 describe('the room’s agent, asked by a member', () => {
-  it('is told the room and that the member is speaking', async () => {
+  it('is sent the member’s line as it was said, with no context line', async () => {
     const asked: { prompt: string; asker: RoomAuthor }[] = []
     const room = service(['pseudoyu'], asked)
     room.post(MEMBER, '@agent who is in this room?')
     await new Promise((resolve) => setTimeout(resolve, 0))
     await room.agent.idle()
     expect(asked).toHaveLength(1)
-    expect(asked[0].prompt.split('\n')[1]).toBe(roomContextLine({ workspace: 'main', owner: 'anvztor', members: [{ username: 'anvztor' }, { username: 'pseudoyu' }] }, 'pseudoyu'))
+    expect(asked[0].prompt).toBe('pseudoyu: @agent who is in this room?')
+    expect(asked[0].prompt).not.toContain(ROOM_CONTEXT_HEAD)
   })
 })
 
@@ -126,7 +120,5 @@ describe('the owner’s own words to the room’s card (phone /input and /ask)',
     expect(await service([]).ownerPrompt('card-1', 'hello')).toBe('hello')
     const headed = `${roomContextLine(ROOM, 'anvztor')}\nhello`
     expect(await service(['pseudoyu']).ownerPrompt('card-1', headed)).toBe(headed)
-    const roomAsk = `${ROOM_PROMPT_HEAD}\n[@anvztor] @agent hi`
-    expect(await service(['pseudoyu']).ownerPrompt('card-1', roomAsk)).toBe(roomAsk)
   })
 })

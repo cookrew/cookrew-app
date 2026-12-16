@@ -12,6 +12,8 @@
  * (main/room/guest-client.ts).
  */
 
+import { chatLine } from './room-log'
+
 export type RoomRole = 'owner' | 'guest' | 'agent'
 
 export interface RoomAuthor {
@@ -81,11 +83,12 @@ export const AGENT_MENTION = /(^|[^A-Za-z0-9_.@-])@agent(?![A-Za-z0-9_-])/i
 
 export const mentionsAgent = (text: string): boolean => AGENT_MENTION.test(text)
 
-/**
- * The first line of every prompt the room hands its agent (main/room/room-agent.ts):
- * how a card's CHAT tells a turn the room asked for from one typed at the card.
+/*
+ * A room's ask carries the people's lines and nothing else (owner 2026-12-16:
+ * 「只包含 users 输入 prompt 聊天，不用特殊说明」): no head names it the room's.
+ * A card tells a room turn by its `room` mark instead — the ids of the room
+ * messages its prompt carried (main/room/room-ask.ts, main/marks.ts).
  */
-export const ROOM_PROMPT_HEAD = 'Room chat on this sandbox (its members wrote these lines; answer the last one):'
 /** One line of a room prompt at most. */
 export const ROOM_PROMPT_LINE_MAX = 2000
 
@@ -93,10 +96,11 @@ export const ROOM_PROMPT_LINE_MAX = 2000
  * THE ROOM, AS EVERY PROMPT TO ITS CARD SAYS IT (owner, 2026-12-04): asked from
  * his own composer "is pseudoyu in this conversation?", the room's agent said it
  * was a one-to-one session. One line names the Room, its members and who is
- * speaking, the same from every way in: a member's room line (room-agent.ts, after
- * ROOM_PROMPT_HEAD), the owner's composer and reply box (renderer prompt/live-line.ts),
+ * speaking: the owner's composer and reply box (renderer prompt/live-line.ts) and
  * the phone's /input and /ask (room-service.ts · ownerPrompt). One line, so it
- * rides in the same paste as the words and can never be a turn of its own.
+ * rides in the same paste as the words and can never be a turn of its own. A
+ * room's own ask no longer carries it (owner 2026-12-16): each of its lines says
+ * who spoke it.
  */
 export const ROOM_CONTEXT_HEAD = 'Room context: '
 
@@ -150,9 +154,10 @@ export function withoutRoomContext(prompt: string): string {
 }
 
 /**
- * A message as a line of the agent's prompt, `[@user] text`: line breaks become
- * ` / ` (no member can start a line that reads `[@owner] …`) and every control
- * character is dropped (no escape sequence reaches the pane).
+ * A message as a line of the agent's prompt, `user: words` — the group chat's own
+ * shape (room-log.ts · chatLine), so one splitter reads both back: line breaks
+ * become ` / ` (no member can start a line that reads `owner: …`) and every
+ * control character is dropped (no escape sequence reaches the pane).
  */
 export function roomPromptLine(message: Pick<RoomMessage, 'author' | 'text'>): string {
   const flat = message.text
@@ -161,7 +166,7 @@ export function roomPromptLine(message: Pick<RoomMessage, 'author' | 'text'>): s
     .replace(/[\u0000-\u001f\u007f-\u009f]/g, '')
     .trim()
   const cut = flat.length > ROOM_PROMPT_LINE_MAX ? `${flat.slice(0, ROOM_PROMPT_LINE_MAX)}…` : flat
-  return `[@${message.author.username}] ${cut}`
+  return chatLine(message.author.username, cut)
 }
 
 /**

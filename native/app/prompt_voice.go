@@ -34,6 +34,9 @@ type promptEar struct {
 
 // heardActivity reads a reply aloud as the box's agent finishes one (shouldSpeak).
 func (s *Store) heardActivity(a Activity) {
+	if s.roomHeardActivity(a) {
+		return
+	}
 	v := &s.pr.voice
 	to, _ := s.promptTo()
 	was := v.was
@@ -249,6 +252,9 @@ func (s *Store) earDone(words, why string) {
 	aim := e.aim
 	e.phase, e.heard, e.aimSet = "idle", "", false
 	if jsTrim(words) != "" {
+		if aim == "" && s.roomChatOn() {
+			words = s.roomSpokenAt(words)
+		}
 		d := s.promptDraft(aim)
 		*d = withHeard(*d, words)
 	}

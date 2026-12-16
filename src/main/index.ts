@@ -39,6 +39,7 @@ import { resolveRotationChain, rotationCommitVerdict } from './claude-rotation'
 import { BootLatency, shouldTimeBoot, type BootSample } from './boot-latency'
 import { TurnTracker, type CompletedTurn } from './turn-tracker'
 import { RoomLog } from './room-log'
+import type { RoomApi } from './mobile-api'
 import { roomPrompt } from './room-prompt'
 import { blockAsPaste, createPacedInput } from './enter-pacing'
 import { createMenuAnswerer, parseMenuRequest, setMenuAnswerer } from './menu-answer'
@@ -6057,6 +6058,56 @@ const DISPATCH_CAPTURE_LINES = 2000
  * latencyReported and is not a second reply.
  */
 const roomLog = new RoomLog()
+
+/**
+ * The room's chat as the owner's surfaces use it — the desktop over IPC and a
+ * phone over the API (mobile-api.ts · /api/room-log): one implementation, so
+ * the two never differ. Words to the room; words to the agents they name, each
+ * given its own unread chat through the dispatch `cookrew ask --no-wait` uses
+ * (a busy agent gets them when it is free), answered per agent so one that
+ * could not take them does not hide the ones that did.
+ */
+const roomApi: RoomApi = {
+  list(workspaceId, limit) {
+    const n = typeof limit === 'number' && Number.isFinite(limit) ? Math.max(1, Math.min(500, Math.floor(limit))) : 200
+    const ws = typeof workspaceId === 'string' && workspaceId ? workspaceId : store.focusedId
+    return roomLog.entries(ws).slice(-n)
+  },
+  say(workspaceId, text) {
+    if (typeof text !== 'string' || !text.trim()) throw new Error('Nothing to say')
+    const ws = typeof workspaceId === 'string' && workspaceId ? workspaceId : store.focusedId
+    return roomLog.append(ws, { kind: 'say', from: { name: 'You' }, text })
+  },
+  async mention(terminalIds, words) {
+    const ids = (Array.isArray(terminalIds) ? terminalIds : [terminalIds]).filter((id): id is string => typeof id === 'string' && id !== '')
+    if (ids.length === 0 || ids.length > 20 || typeof words !== 'string' || !words.trim()) throw new Error('Say something to an agent')
+    const hits = ids.map((id) => ({ id, hit: store.nodeAcrossWorkspaces(id) }))
+    const workspaceId = hits[0].hit?.workspaceId
+    if (!workspaceId || hits.some(({ hit }) => !hit || hit.node.kind !== 'terminal' || hit.workspaceId !== workspaceId)) {
+      throw new Error('Every agent named must be in this room')
+    }
+    const said = roomLog.mention(workspaceId, { name: 'You' }, hits.map(({ id, hit }) => ({ name: hit!.node.name, terminalId: id })), words)
+    const sent = await Promise.all(said.given.map(async (g) => {
+      try {
+        await wakeAgent(g.terminalId)
+      } catch (error) {
+        console.warn('[cookrew] room: wake before an @ failed:', error)
+      }
+      const result = await dispatchService.dispatch(g.terminalId, { text: g.prompt, queue: true })
+      const body = result.body as { dispatchId?: string; error?: string; queued?: boolean }
+      const ok = result.status === 202 && !!body.dispatchId
+      return {
+        terminalId: g.terminalId,
+        dispatchId: ok ? body.dispatchId ?? '' : '',
+        queued: body.queued === true,
+        unread: g.window.shown.length,
+        older: g.window.older,
+        ...(ok ? {} : { error: body.error ?? `Not sent (${result.status})` })
+      }
+    }))
+    return { entry: said.entry, sent }
+  }
+}
 turns.on('turn', ({ terminalId, turnIndex, latencyReported }: CompletedTurn) => {
   if (latencyReported === true) return
   const hit = store.nodeAcrossWorkspaces(terminalId)
@@ -10203,6 +10254,8 @@ app.whenReady().then(async () => {
     },
     events,
     hitl: hitlApi,
+    // The room's chat for a phone (/api/room-log), the desktop's own implementation.
+    roomChat: roomApi,
     handoffs: { list: () => browserHandoffs.open(), finish: (cardId, outcome, by) => browserHandoffs.finish(cardId, outcome, by), bus: handoffBus },
     cardSignin: cardSigninDeps,
     guides: { list: () => guideBook.list(), next: (id) => guideBook.next(id), done: (id) => guideBook.finish(id), bus: guideBus },
@@ -11447,48 +11500,9 @@ function registerIpc(handlers: RestoreHandlers): void {
   // to the room, and words to one agent — given with what it has not seen since
   // its last @, through the same dispatch `cookrew ask --no-wait` uses (a busy
   // agent gets it when it is free).
-  const roomOf = (workspaceId: unknown): string =>
-    typeof workspaceId === 'string' && workspaceId ? workspaceId : store.focusedId
-  ipcMain.handle('room-log:list', (_e, workspaceId?: unknown, limit?: unknown) => {
-    const n = typeof limit === 'number' && Number.isFinite(limit) ? Math.max(1, Math.min(500, Math.floor(limit))) : 200
-    return roomLog.entries(roomOf(workspaceId)).slice(-n)
-  })
-  ipcMain.handle('room-log:say', (_e, workspaceId: unknown, text: unknown) => {
-    if (typeof text !== 'string' || !text.trim()) throw new Error('Nothing to say')
-    return roomLog.append(roomOf(workspaceId), { kind: 'say', from: { name: 'You' }, text })
-  })
-  // One message naming several agents is one entry; each named agent gets it
-  // with its own unread block. Answers per agent, so one that could not take it
-  // does not hide the ones that did.
-  ipcMain.handle('room-log:mention', async (_e, terminalIds: unknown, words: unknown) => {
-    const ids = (Array.isArray(terminalIds) ? terminalIds : [terminalIds]).filter((id): id is string => typeof id === 'string' && id !== '')
-    if (ids.length === 0 || ids.length > 20 || typeof words !== 'string' || !words.trim()) throw new Error('Say something to an agent')
-    const hits = ids.map((id) => ({ id, hit: store.nodeAcrossWorkspaces(id) }))
-    const workspaceId = hits[0].hit?.workspaceId
-    if (!workspaceId || hits.some(({ hit }) => !hit || hit.node.kind !== 'terminal' || hit.workspaceId !== workspaceId)) {
-      throw new Error('Every agent named must be in this room')
-    }
-    const said = roomLog.mention(workspaceId, { name: 'You' }, hits.map(({ id, hit }) => ({ name: hit!.node.name, terminalId: id })), words)
-    const sent = await Promise.all(said.given.map(async (g) => {
-      try {
-        await wakeAgent(g.terminalId)
-      } catch (error) {
-        console.warn('[cookrew] room: wake before an @ failed:', error)
-      }
-      const result = await dispatchService.dispatch(g.terminalId, { text: g.prompt, queue: true })
-      const body = result.body as { dispatchId?: string; error?: string; queued?: boolean }
-      const ok = result.status === 202 && !!body.dispatchId
-      return {
-        terminalId: g.terminalId,
-        dispatchId: ok ? body.dispatchId : '',
-        queued: body.queued === true,
-        unread: g.window.shown.length,
-        older: g.window.older,
-        ...(ok ? {} : { error: body.error ?? `Not sent (${result.status})` })
-      }
-    }))
-    return { entry: said.entry, sent }
-  })
+  ipcMain.handle('room-log:list', (_e, workspaceId?: unknown, limit?: unknown) => roomApi.list(workspaceId, limit))
+  ipcMain.handle('room-log:say', (_e, workspaceId: unknown, text: unknown) => roomApi.say(workspaceId, text))
+  ipcMain.handle('room-log:mention', (_e, terminalIds: unknown, words: unknown) => roomApi.mention(terminalIds, words))
 
   // Acknowledge-on-view: the renderer reports "user is viewing this
   // terminal's result" (overlay mount / phone popout) — fire-and-forget.
