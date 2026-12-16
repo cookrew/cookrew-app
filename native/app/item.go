@@ -102,8 +102,11 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 	card := s.itemCard(t.ID)
 	// A phone (deck.css, full-views.css · max-width 700): the sheet 8 from the sides
 	// and 10 from the top, 100 over the foot; its head 54 with the name at 13.
-	phone := p6Narrow(w) && w <= p6NarrowW
+	phone := p6Narrow(w) && w <= p6NarrowW && !s.fullCol // the Active column is a desk's, however narrow
 	insetX, insetY, foot := deckInset, deckInset, deckFoot
+	if s.fullCol {
+		foot = fullColFoot // the pager only: the box is the dock's (full_active.go)
+	}
 	g := p6ItemHead{face: [2]float64{14, 10.9}, who: [2]float64{64, 7}, title: 21, line: 10.5, owner: [2]float64{68, 16.9}, del: [2]float64{32, 8}, rule: 57.7}
 	if phone {
 		insetX, insetY, foot = 8, 8, 100 // under a bar that stands 51 with the page in full (p6_header_phone.go)
@@ -116,8 +119,13 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 	// The pin and the rest stand left of the pill, as they stood left of the ×.
 	keys := dockMergedOn && !phone
 	right := g.del[0]
+	headKeys := []cardKey{backKey("item-back", s.fullBackWord(), func() { s.openItem("") })}
+	if m := s.maxKey("Whole stage"); m != nil {
+		headKeys = append(headKeys, *m) // ⤢ as the agent's: the Active column or the whole stage
+	}
+	headKeys = append(headKeys, closeKey("item-close", t.Title, s.closeItem))
 	if keys {
-		right = cardKeysW(2) + fullKeysIn
+		right = cardKeysW(len(headKeys)) + fullKeysIn
 	}
 	// A page's head is its browser's too (item_browser_head.go): Full screen takes a round
 	// place beside the pin, and the address's + (and the tabs' pill) come out of the name's room.
@@ -188,10 +196,7 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 		// No "open in a real browser" here: BrowserLayer.tsx hands that to the mobile frame's
 		// actions and the canvas card's corner (BrowserNode), never this sheet's head.
 		if keys {
-			fullCardKeys(c, head, []cardKey{
-				backKey("item-back", s.fullBackWord(), func() { s.openItem("") }),
-				closeKey("item-close", t.Title, s.closeItem),
-			}, sw, g.del[1]+11) // centred where the × stood
+			fullCardKeys(c, head, headKeys, sw, g.del[1]+11) // centred where the × stood
 		} else {
 			// A phone's head keeps the ×, as the agent's sheet's (full.go · fullDelKey).
 			del := ui.Box(c).Size(22, 22).Radius(k.R(closeRadius)).Background(head.Card).Border(1, head.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
@@ -211,7 +216,7 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 				s.browserBodyIn(c, k, t, card, f(sw), body, true)
 				// The page's copy, drawn over the canvas (p2_replica.go): the face is under the
 				// card's head (which is the browser's) and its tab strip, in window coordinates. Off unless asked.
-				if s.replica.on {
+				if s.replica.on && !s.fullCol {
 					s.replica.seen = true
 					head := s.browserStripH(page)
 					s.p2ReplicaRect(t.ID, ui.Rect{X: float32(insetX), Y: float32(insetY + g.rule + 1 + band + float64(head)), W: f(sw), H: body - head})

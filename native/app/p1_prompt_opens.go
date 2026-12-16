@@ -11,7 +11,7 @@ import "github.com/egoist/mygo/ui"
 // aria-modal). The face's own tip says "click, or press ⏎".
 func (s *Store) p1FoldedKeys(c *ui.Context) {
 	// An agent in full in the Active column is no sheet over the stop: its box is the dock's (full_active.go).
-	clear := s.p1NothingOver() || s.card == "" && s.fullInActive() && s.p1Clear()
+	clear := s.p1NothingOver() || s.card == "" && s.inActive() && s.p1ClearUnder()
 	if s.promptShown() || c.FocusTakesText() || !clear {
 		return
 	}
@@ -42,8 +42,11 @@ func (s *Store) p1NothingOver() bool {
 func (s *Store) p1NothingElseOver() bool { return s.full == "" && s.p1Clear() }
 
 // p1Clear is p1NothingElseOver but for an agent in full.
-func (s *Store) p1Clear() bool {
-	return s.board == nil && s.inspector == nil && s.item == "" && s.wall == nil &&
+func (s *Store) p1Clear() bool { return s.item == "" && s.p1ClearUnder() }
+
+// p1ClearUnder is p1Clear but for an artifact in full: nothing stands over the view.
+func (s *Store) p1ClearUnder() bool {
+	return s.board == nil && s.inspector == nil && s.wall == nil &&
 		s.creating == nil && s.directories == nil && !s.teams.open() && !s.skinSheet && !s.m13.open() && !s.firstShowing() &&
 		(s.routing == nil || !s.routing.open) && !s.moreOpen && s.account.sheet == nil && !s.p7RoomUI.Open &&
 		s.closing == "" && s.metrics == nil && (s.hints == nil || s.hints.shown == "")

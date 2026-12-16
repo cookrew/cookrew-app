@@ -33,14 +33,29 @@ func (s *Store) fullInActive() bool {
 		s.openWorkspace() != nil && s.stageW > p6NarrowW
 }
 
-// chatPageOn is whether the Agents chat page is drawn: on its own, or round an agent in full.
-func (s *Store) chatPageOn() bool { return s.agentsChatOn() || s.fullInActive() }
+// itemInActive is whether the artifact in full stands in the Active column, as an agent does
+// (owner 12-16: 「把cookrew artifacts做成统一的活动视图」): a press on the Shelf, a pin or a pip opens
+// it beside the bench and the Shelf, and its ⤢ gives it the whole stage.
+func (s *Store) itemInActive() bool {
+	return s.linkedFull() && !s.fullMax && s.item != "" && s.full == "" &&
+		s.openWorkspace() != nil && s.stageW > p6NarrowW
+}
 
-// chatFullColumn draws the agent in full in the Active column, w by h.
+// inActive is whether whatever is in full, an agent or an artifact, stands in the Active column.
+func (s *Store) inActive() bool { return s.fullInActive() || s.itemInActive() }
+
+// chatPageOn is whether the Agents chat page is drawn: on its own, or round an agent or an artifact in full.
+func (s *Store) chatPageOn() bool { return s.agentsChatOn() || s.inActive() }
+
+// chatFullColumn draws the agent or the artifact in full in the Active column, w by h.
 func (s *Store) chatFullColumn(c *ui.Context, k Ink, w, h float32) {
 	ui.Box(c.Key("chat-full")).Width(w).Grow(1).FillHeight().MinHeight(0).Clip().Children(func() {
 		s.fullCol = true
 		defer func() { s.fullCol = false }()
+		if s.item != "" {
+			s.stageItem(c, k, float64(w), float64(h))
+			return
+		}
 		s.stageFull(c, k, float64(w), float64(h))
 	})
 }
@@ -50,16 +65,41 @@ const fullColFoot = 40.0
 
 // fullBoxSync opens the dock's box for each agent that comes into full in the Active column:
 // the box and the view are one choice. Esc folds it to the capsule, its face that agent's.
+// An artifact opens it only when an agent uses it: the words go to that agent, as over the
+// whole stage (prompt_face.go · promptCorner).
 func (s *Store) fullBoxSync() {
-	if !s.fullInActive() {
-		if s.full == "" {
+	if !s.inActive() {
+		if s.full == "" && s.item == "" {
 			s.pr.fullOpened = ""
 		}
 		return
 	}
-	if s.pr.fullOpened != s.full {
-		s.pr.fullOpened, s.pr.open = s.full, true
+	id := s.full
+	if id == "" {
+		id = s.item
 	}
+	if s.pr.fullOpened == id {
+		return
+	}
+	s.pr.fullOpened = id
+	if s.full != "" {
+		s.pr.open = true
+	} else if to, _ := s.promptTo(); to != "" {
+		s.pr.open = true
+	}
+}
+
+// maxKey is the head's ⤢, where the view can stand in the Active column; nil elsewhere. word is
+// what it says: an artifact's says "Whole stage", for a page's head has its own Full screen.
+func (s *Store) maxKey(word string) *cardKey {
+	if !s.linkedFull() || s.stageW <= p6NarrowW {
+		return nil
+	}
+	label, glyph := word, "expand"
+	if s.fullMax {
+		label, glyph = "Back into the Active column", "collapse"
+	}
+	return &cardKey{id: "full-max", label: label, glyph: keyGlyph(glyph), do: func() { s.fullMax = !s.fullMax }}
 }
 
 // closeFull leaves the full view for the Agents page, whatever the trail says.
@@ -74,12 +114,8 @@ func (s *Store) closeFull() {
 // Full screen is there only where the view can stand in the Active column.
 func (s *Store) fullHeadKeys(c *ui.Context, k Ink, a *FleetAgent, sw float64, g fullGeo) {
 	keys := []cardKey{backKey("full-back", s.fullBackWord(), func() { s.openFull("") })}
-	if s.linkedFull() && s.stageW > p6NarrowW {
-		label, glyph := "Full screen", "expand"
-		if s.fullMax {
-			label, glyph = "Back into the Active column", "collapse"
-		}
-		keys = append(keys, cardKey{id: "full-max", label: label, glyph: keyGlyph(glyph), do: func() { s.fullMax = !s.fullMax }})
+	if m := s.maxKey("Full screen"); m != nil {
+		keys = append(keys, *m)
 	}
 	keys = append(keys, closeKey("full-close", a.Name, s.closeFull))
 	fullCardKeys(c, k, keys, sw, float64(g.toolY)+float64(g.toolH)/2) // the card's keys (full_card.go)
