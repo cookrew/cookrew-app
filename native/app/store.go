@@ -328,7 +328,11 @@ type Store struct {
 	chatNew string
 	dbgPlan string
 	// chatRowH is each message row's measured height; only the rows in sight are built (agents_chat.go).
-	chatRowH  map[string]float32
+	chatRowH map[string]float32
+	// room is the room's chat as last read (room_chat.go).
+	room roomChat
+	// dockLift raises the capsule over the room's box on the chat page (dock.go).
+	dockLift  float32
 	chatViewH float64
 	// chatShown: the agents whose block stood in the timeline this run; one stays until read.
 	chatShown  map[string]bool
