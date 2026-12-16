@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"image/png"
 	"math"
 	"os"
@@ -469,5 +470,67 @@ func TestAChatPictureTakesItsOwnShape(t *testing.T) {
 	small := &picture{state: picShown, w: 40, h: 30}
 	if w, h := chatPictureBox(small); w != 40 || h != 30 {
 		t.Fatalf("a small picture was blown up: %vx%v", w, h)
+	}
+}
+
+// THE FEED SCROLLS (owner 12-17: 这个视图没法上下滚动了): a touchpad's small steps up leave the foot
+// and stay where they went, down comes back, and a new message pulls the feed down only while it
+// sits at its foot.
+func TestRoomFeedScrollsUpAndDown(t *testing.T) {
+	dockMergedOn = true
+	t.Cleanup(func() { dockMergedOn = false })
+	s, _, tt, _, cancel := roomChatStore(t)
+	defer cancel()
+	ws := s.openWorkspace()
+	now := float64(time.Now().UnixMilli())
+	var es []source.RoomLogEntry
+	for i := 1; i <= 40; i++ {
+		es = append(es, source.RoomLogEntry{ID: int64(i), At: now + float64(i), Kind: "say", From: source.RoomLogPerson{Name: "You"}, Text: fmt.Sprintf("第 %d 句", i)})
+	}
+	s.room = roomChat{ws: ws.ID, at: time.Now(), entries: es}
+	for i := 0; i < 6; i++ {
+		tt.Advance(50 * time.Millisecond)
+		tt.Frame()
+	}
+	if s.chatScroll.MaxY <= 0 {
+		t.Fatal("the feed does not overflow")
+	}
+	foot := s.chatScroll.MaxY
+	x, y := float32(700), float32(400)
+	for i := 0; i < 12; i++ { // a touchpad: many small steps
+		tt.Scroll(x, y, 0, -8)
+		tt.Frame()
+	}
+	tt.Frame()
+	up := s.chatScroll.Y
+	if up > foot-60 {
+		t.Fatalf("small steps up were pulled back: y %v, foot %v", up, foot)
+	}
+	tt.Frame()
+	tt.Frame()
+	if s.chatScroll.Y != up {
+		t.Fatalf("the feed drifted from where it was left: %v → %v", up, s.chatScroll.Y)
+	}
+	// A new message while up there does not yank the feed down.
+	s.room.entries = append(s.room.entries, source.RoomLogEntry{ID: 41, At: now + 41, Kind: "say", From: source.RoomLogPerson{Name: "You"}, Text: "新的一句"})
+	tt.Frame()
+	tt.Frame()
+	if s.chatScroll.Y > up+1 {
+		t.Fatalf("a new message pulled the feed down from %v to %v", up, s.chatScroll.Y)
+	}
+	for i := 0; i < 40; i++ {
+		tt.Scroll(x, y, 0, 30)
+		tt.Frame()
+	}
+	if s.chatScroll.Y < s.chatScroll.MaxY-2 {
+		t.Fatalf("scrolling down did not reach the foot: %v of %v", s.chatScroll.Y, s.chatScroll.MaxY)
+	}
+	// Back at the foot, the next message keeps it there.
+	s.room.entries = append(s.room.entries, source.RoomLogEntry{ID: 42, At: now + 42, Kind: "say", From: source.RoomLogPerson{Name: "You"}, Text: "又一句"})
+	for i := 0; i < 4; i++ {
+		tt.Frame()
+	}
+	if s.chatScroll.Y < s.chatScroll.MaxY-2 {
+		t.Fatalf("at the foot, a new message left the feed short: %v of %v", s.chatScroll.Y, s.chatScroll.MaxY)
 	}
 }

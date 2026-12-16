@@ -552,13 +552,24 @@ func (s *Store) chatFeed(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatSta
 		if n := len(items); n > 0 {
 			tail += fmt.Sprintf("/%s/%v", items[n-1].key, items[n-1].at)
 		}
-		// The feed stays at its foot while it was there a frame ago, as rows settle their heights and
-		// new ones come in; a scroll up lets go of it (owner 12-16 UX audit: the page opened with
-		// its newest message cut off at the box).
-		if s.chatScroll.Y >= s.chatFootMaxY-32 || (tail != s.chatTail && s.chatScroll.Y >= s.chatScroll.MaxY-32) {
-			s.chatScroll.Y = math.MaxFloat32
+		// The feed follows its foot — rows settling their heights, new ones coming in — until the
+		// reader scrolls up, and follows again once they are back down (owner 12-17: 没法上下滚动了 —
+		// a "near the foot" test every frame took back each small touchpad step up).
+		foot := s.chatScroll.MaxY
+		y := min(s.chatScroll.Y, foot)
+		switch {
+		case !strings.HasPrefix(s.chatTail, ws.ID):
+			s.chatLoose, s.chatFootMaxY = false, -1 // another room opens at its foot
+		case y >= foot-2:
+			s.chatLoose = false // at the foot
+		case y < s.chatLastY-0.5:
+			s.chatLoose = true // the reader went up
 		}
-		s.chatFootMaxY = s.chatScroll.MaxY
+		if !s.chatLoose && (foot != s.chatFootMaxY || tail != s.chatTail) {
+			s.chatScroll.Y = math.MaxFloat32
+			y = foot
+		}
+		s.chatFootMaxY, s.chatLastY = foot, y
 		s.chatTail = tail
 		turns := ui.Scroll(c.Key("chat-turns")).FillWidth().Grow(1).Shrink(1).MinHeight(0).TrackScroll(&s.chatScroll).
 			HandleInput(s.chatBounceTake).
