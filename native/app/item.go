@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"net/url"
@@ -118,15 +119,15 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 	// pill the agent's sheet has (full_card.go): × closes the view, removing it is the ⋯ menu's.
 	// The pin and the rest stand left of the pill, as they stood left of the ×.
 	keys := dockMergedOn && !phone
+	if keys {
+		g = fullCardItemHead(deskFullGeo) // the agent's head: one height, one face, one toolbar row
+	}
 	right := g.del[0]
 	headKeys := []cardKey{backKey("item-back", s.fullBackWord(), func() { s.openItem("") })}
 	if m := s.maxKey("Whole stage"); m != nil {
 		headKeys = append(headKeys, *m) // ⤢ as the agent's: the Active column or the whole stage
 	}
 	headKeys = append(headKeys, closeKey("item-close", t.Title, s.closeItem))
-	if keys {
-		right = cardKeysW(len(headKeys)) + fullKeysIn
-	}
 	// A page's head is its browser's too (item_browser_head.go): Full screen takes a round
 	// place beside the pin, and the address's + (and the tabs' pill) come out of the name's room.
 	browser := t.Kind == "browser"
@@ -135,8 +136,17 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 	if browser {
 		fullSpace, addrExtra = pinSpace, itemAddrExtra(page)
 	}
-	pinX, ownerX := sw-right-pinSpace, sw-g.owner[0]-(right-g.del[0])-pinSpace-fullSpace
-	textW := sw - g.who[0] - 120 - (right - g.del[0]) - fullSpace
+	pinX, ownerX := sw-right-pinSpace, sw-g.owner[0]-pinSpace-fullSpace
+	textW := sw - g.who[0] - 120 - fullSpace
+	var tools []barTool
+	if keys {
+		// One toolbar at the right (head_bar.go): the pin, a page's full screen and ⋯, then the
+		// window's keys; the holders' faces stand just left of it.
+		tools = s.itemTools(c, k, t, page)
+		right = headBarW(tools, len(headKeys))
+		ownerX = sw - right - barGap - 26
+		textW = ownerX + 26 - g.who[0] - 8
+	}
 	faces, more := itemHeadFaces(len(t.owners), ownerX-g.who[0]-4-addrExtra)
 	if slots := faces + min(more, 1); slots > 0 {
 		textW = min(textW, ownerX-float64(slots-1)*itemFaceStep-g.who[0]-4)
@@ -155,11 +165,13 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 			poiHead(c, k, f(sw), f(g.rule))
 		}
 		// The head: its face, its name and what it is, the agents holding it, the pin and the ×.
-		At(s.itemFace(c, k, t, 38), g.face[0], g.face[1])
+		At(s.itemFace(c, k, t, float32(cmp.Or(g.faceD, 38))), g.face[0], g.face[1])
 		if browser {
 			s.itemBrowserWho(c, head, t, page, g, faceFont, titleInk, max(0, textW))
-			full := itemRound(c, head, "expand", "browser-Full screen", "Full screen", func() { s.chromeFor(page).full = true })
-			At(full, pinX-pinSpace, g.del[1])
+			if !keys {
+				full := itemRound(c, head, "expand", "browser-Full screen", "Full screen", func() { s.chromeFor(page).full = true })
+				At(full, pinX-pinSpace, g.del[1])
+			}
 		} else {
 			At(ui.Column(c).Children(func() {
 				ui.Text(c, t.Title).Font(faceFont).FontSize(f(g.title)).FontWeight(600).LetterSpacing(f(g.title * 0.01)).LineHeight(1.15).TextColor(titleInk).SingleLine().Width(f(max(0, textW)))
@@ -184,7 +196,9 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 				ui.Text(c, fmt.Sprintf("+%d", more)).Font(Mono).FontSize(10).FontWeight(600).TextColor(head.InkSoft).NoWrap()
 			}), ownerX-float64(faces)*itemFaceStep, g.owner[1])
 		}
-		At(s.pinButton(c, head, "item-pin-"+t.ID, t.ID, t.Title).Background(head.GlassCard()).Border(1, head.Hair2).Radius(k.R(pinSize/2)), pinX, g.del[1])
+		if !keys {
+			At(s.pinButton(c, head, "item-pin-"+t.ID, t.ID, t.Title).Background(head.GlassCard()).Border(1, head.Hair2).Radius(k.R(pinSize/2)), pinX, g.del[1])
+		}
 		// A pin the Mac refused says why in a band under the head; the body moves down for it.
 		band := 0.0
 		if st := s.deep.arts; st.pinErr != "" && st.pinErrFor == t.ID {
@@ -196,7 +210,7 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 		// No "open in a real browser" here: BrowserLayer.tsx hands that to the mobile frame's
 		// actions and the canvas card's corner (BrowserNode), never this sheet's head.
 		if keys {
-			fullCardKeys(c, head, headKeys, sw, g.del[1]+11) // centred where the × stood
+			headBar(c, head, tools, headKeys, sw, g.del[1]+11) // the card's toolbar (head_bar.go)
 		} else {
 			// A phone's head keeps the ×, as the agent's sheet's (full.go · fullDelKey).
 			del := ui.Box(c).Size(22, 22).Radius(k.R(closeRadius)).Background(head.Card).Border(1, head.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
@@ -349,6 +363,7 @@ func itemHeadFaces(n int, room float64) (faces, more int) {
 // sizes, the users' right edge and top, the ×'s, and the head's bottom rule.
 type p6ItemHead struct {
 	face, who   [2]float64
+	faceD       float64 // the face's size (38 when unset)
 	title, line float64
 	owner, del  [2]float64
 	rule        float64

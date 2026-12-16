@@ -149,11 +149,8 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 				s.stateWord(c, head, a, status)
 			}), 73, 49)
 		}
-		if s.fullKeysShown() {
-			// Back, full screen and close in one pill; retiring the agent is the ⋯ menu's (⌘W).
-			s.fullHeadKeys(c, head, a, sw, g)
-		} else {
-			s.fullDelKey(c, head, a, sw, g, bodyRadius)
+		if !s.fullKeysShown() {
+			s.fullDelKey(c, head, a, sw, g, bodyRadius) // a desk's head has its toolbar (fullTools · head_bar.go)
 		}
 
 		// full-views.css · .zv-fv-head's border-bottom: a hairline at the head's foot (y 65 of the sheet, 50 on a phone).
@@ -320,10 +317,16 @@ func (s *Store) fullTools(c *ui.Context, k Ink, a *FleetAgent, sw float64) float
 		roomWidth = p7CardRoomToolsWidth(c, room.Room, share != nil)
 	}
 	g := s.geo()
-	x := float32(sw) - 233 - roomWidth
 	if s.fullKeysShown() {
-		x -= fullKeysW + fullKeysIn - g.delRight // the keys' pill is wider than the × it replaces
+		// A desk's head: one toolbar at the right (head_bar.go), the room's chips left of it.
+		x := s.fullHeadBar(c, k, a, sw, g)
+		if room != nil {
+			x -= barGap + float64(roomWidth)
+			At(ui.Row(c).Height(g.toolH).AlignItems(ui.Center).Children(func() { p7CardRoomTools(c, k, room.Room, share) }), x, float64(g.toolY))
+		}
+		return float32(x)
 	}
+	x := float32(sw) - 233 - roomWidth
 	if g.toolsRight > 0 {
 		x = float32(sw) - g.toolsRight - s.headToolsWidth(a, g, roomWidth)
 	}
