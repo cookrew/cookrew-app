@@ -857,11 +857,10 @@ func (s *Store) chatCurrentPrompts(a FleetAgent, status string, turn TurnView, r
 // stand there, and the newest message must not hide behind them (owner 12-16 UX audit).
 func (s *Store) chatFootH(w float64) float32 {
 	if dockMergedOn && s.roomChatOn() {
-		h := float32(dockH)
 		if w <= p6NarrowW {
-			h = dockNarrowH
+			return dockBottom + dockNarrowH + 10 // the box alone: the capsule is in the tab bar (phone_chat.go)
 		}
-		return dockBottom + roomDockLift + h + 10
+		return dockBottom + roomDockLift + dockH + 10
 	}
 	return chatFoot(w)
 }
@@ -948,9 +947,10 @@ func (s *Store) chatPhoneTabs(c *ui.Context, k Ink, lanes chatStations, arts sta
 			ui.Text(c, Caps(label)).Font(Mono).FontSize(10).FontWeight(600).LetterSpacing(.8).TextColor(fg).NoWrap()
 		})
 	}
-	ui.Row(c).Width(width).Padding(4, 8).Gap(4).Children(func() {
+	ui.Row(c).Width(width).Height(phoneTabsH).Padding(4, 8).Gap(4).AlignItems(ui.Center).Children(func() {
 		tab("", fmt.Sprintf("Chat · %d", len(lanes.feed)))
 		tab("bench", fmt.Sprintf("Bench · %d", len(lanes.bench)))
 		tab("shelf", fmt.Sprintf("Shelf · %d", arts.total()))
+		s.phoneChatTools(c, k) // the dock's two icons and the pin (phone_chat.go)
 	})
 }

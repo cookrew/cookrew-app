@@ -71,6 +71,10 @@ func (s *Store) dockMerged(c *ui.Context, k Ink, stageW, stageH float32) {
 		steadyGap(c)
 		steadyGap(c)
 	}
+	if s.phoneChat() && s.roomChatOn() {
+		steadyGap(c) // its icons stand in the chat page's tab bar (phone_chat.go)
+		return
+	}
 	s.dockCapsule(c, k, d)
 }
 
@@ -180,7 +184,13 @@ func (s *Store) dockPendingList(c *ui.Context, k Ink, d dockPendingData, stageH 
 		h, left, right = dockNarrowH, 8, 8
 	}
 	maxH := max(160, min(420, stageH-h-dockBottom-120))
-	at := ui.Row(c.Key("dock-pending-at")).Absolute().Bottom(dockBottom + s.dockLift + h + 8).Left(left).Right(right).Justify(ui.Center).ZIndex(41).PassThrough()
+	at := ui.Row(c.Key("dock-pending-at")).Absolute()
+	if s.phoneChat() && s.roomChatOn() {
+		at.Top(phoneTabsH + 4) // opened from the tab bar: it drops down under it (phone_chat.go)
+	} else {
+		at.Bottom(dockBottom + s.dockLift + h + 8)
+	}
+	at.Left(left).Right(right).Justify(ui.Center).ZIndex(41).PassThrough()
 	at.Children(func() {
 		list := ui.Column(c.Key("dock-pending-"+which)).MaxHeight(maxH).Radius(k.R(16)).Background(k.Card).
 			InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 14, 36, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(0.18))).Clip().

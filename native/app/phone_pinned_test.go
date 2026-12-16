@@ -28,9 +28,16 @@ func TestAPhonesPinnedArtifactsAreASheetThatCloses(t *testing.T) {
 	if tt.HasText("PINNED ARTIFACTS") {
 		t.Fatal("the pinned sheet is open before it was asked for")
 	}
-	tab, ok := tt.Find("Open the pinned artifacts")
+	// Its pin is in the chat page's tab bar (owner 12-17, L254), not a tab over the chat.
+	var tab ui.Rect
+	ok := false
+	for _, n := range tt.AccessAll() {
+		if len(n.Name) > 18 && n.Name[:18] == "Pinned artifacts, " {
+			tab, ok = n.Bounds, true
+		}
+	}
 	if !ok {
-		t.Fatalf("no tab to open it: %q", tt.Texts())
+		t.Fatalf("no pin to open it: %q", tt.Texts())
 	}
 	tt.ClickAt(tab.X+tab.W/2, tab.Y+tab.H/2)
 	frame()
@@ -48,20 +55,23 @@ func TestAPhonesPinnedArtifactsAreASheetThatCloses(t *testing.T) {
 	}
 }
 
-// ON A PHONE THE DOCK'S HANDLE IS A SMALL TAB, NOT THE WHOLE LEFT EDGE (owner 12-10: 「左侧的room
-// 列表又容易误触」).
-func TestAPhonesDockHandleIsATab(t *testing.T) {
+// ON A PHONE'S CHAT PAGE NOTHING STANDS AT THE LEFT EDGE (owner 12-10: 「左侧的room列表又容易误触」;
+// 12-17 L254: the handle lay over the chat): the header's room chip opens the dock.
+func TestAPhonesDockOpensFromTheHeader(t *testing.T) {
 	withDock(t)
 	s, settle := p6Store(t, StopAgents)
 	tt := ui.NewTester(s.View, 390, 844)
 	tt.Frame()
 	settle()
 	tt.Frame()
-	r, ok := tt.Find("Show the dock")
-	if !ok {
-		t.Fatalf("no dock handle: %q", tt.Texts())
+	if _, ok := tt.Find("Show the dock"); ok {
+		t.Fatal("a handle still stands over the phone's chat")
 	}
-	if r.H > 100 {
-		t.Fatalf("the handle is %v tall: the whole edge takes a touch", r.H)
+	if err := tt.Click(s.openWorkspace().Name); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !s.adock.open {
+		t.Fatal("the header's room chip did not open the dock")
 	}
 }
