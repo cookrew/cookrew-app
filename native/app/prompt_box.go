@@ -104,15 +104,6 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) ui.Element {
 	over := ui.Column(c.Key("prompt-over")).Absolute().Left(float32(x)).Width(float32(pw)).Bottom(float32(h - y + 8 - 0.5 + lift)).Gap(8).PassThrough().Children(func() {
 		s.promptNotes(c, k)
 		s.promptPictures(c, k, d)
-		// Who the words reach, and how much unread room goes with each (room_chat.go).
-		if says := s.roomPreview(*d, rows); says != "" && s.roomChatOn() && !sug.shown() {
-			ui.Row(c).AlignSelf(ui.Start).Height(22).Padding(0, 10).AlignItems(ui.Center).Radius(k.R(11)).
-				Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).PassThrough().Key("room-preview").Label(says).Children(func() {
-				ui.Text(c, says).Font(Mono).FontSize(10.5).TextColor(k.InkSoft).SingleLine().MaxWidth(max(1, float32(pw)-24)).PassThrough()
-			})
-		} else {
-			steadyGap(c)
-		}
 		if p.toast != nil && time.Since(p.toast.at) < toastStay {
 			// prompt-motion.css · .cr-prompt-sent: the card's paper in a hairline ring with the lift, 6 12 in,
 			// 10 round, 12px/1.35 mono; who in the serif 600, 4 before the words; 520 at most, centred, its
@@ -283,19 +274,6 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) ui.Element {
 func (s *Store) promptChip(c *ui.Context, k Ink, to, name string, row whoRow, harness string) {
 	p := &s.pr
 	toggle := func() { p.who, p.tuneOpen, p.whoQuery, p.whoAt = !p.who, false, "", "" }
-	if to == "" && s.roomChatOn() {
-		// On the chat page an empty box talks to the room (room_chat.go): its chip says so, and a
-		// tap still chooses an agent to talk to.
-		ht, fs := float32(34), float32(11.5)
-		if p.narrow {
-			ht, fs = 30, 11
-		}
-		tapFeel(ui.Row(c).Height(ht).Shrink(0).Padding(0, 12).AlignItems(ui.Center).Radius(k.R(999)).Background(k.Paper2).Children(func() {
-			ui.Text(c, "ROOM ▾").Font(Mono).FontSize(fs).FontWeight(600).LetterSpacing(fs * 0.08).TextColor(k.InkSoft).NoWrap()
-		}).Key("prompt-room").Label("To the room · choose an agent instead").
-			Tooltip("Words go to the room; @ an agent, or choose one here, to give it work").OnClick(toggle), k.Ink, k.R(999))
-		return
-	}
 	if to == "" {
 		// global-prompt.css · .cr-prompt-harness: 5px 8px round a 24 face (the dashed one 6 more
 		// before the words), 600 11.5px.
@@ -382,7 +360,7 @@ func (s *Store) promptTune(c *ui.Context, k Ink, to, harness string, w, h float6
 		return
 	}
 	offer := s.offerOf(harness)
-	if offer == nil || s.roomChatOn() { // the room's box makes no agent: no new agent's model to pick
+	if offer == nil {
 		steadyGap(c)
 		return
 	}

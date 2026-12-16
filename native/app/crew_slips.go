@@ -336,9 +336,7 @@ func (s *Store) slipHead(c *ui.Context, k Ink, a FleetAgent, word string, col ui
 			})
 		}
 		said = ui.Text(c, word).Font(Mono).FontSize(11).FontWeight(weight).TextColor(col).NoWrap()
-		// Its age is its latest move, the room's included: a dispatch can wake an agent days idle
-		// and leave the tracker's phase time behind (owner 12-16: Relay done 8d after a reply at 12:02).
-		if ago := slipAgo(max(s.slipSince(a), s.roomLatest(a.ID))); ago != "" {
+		if ago := slipAgo(s.slipSince(a)); ago != "" {
 			ui.Text(c, ago).Font(Mono).FontSize(11).TextColor(k.Muted).NoWrap()
 		}
 	})
@@ -471,13 +469,12 @@ func (s *Store) slipRoundFrom(a FleetAgent, status string, turn TurnView, recs [
 	}
 	var round []roundPrompt
 	for _, p := range out {
-		for _, p := range s.slipPrompts(a, p) {
-			if p.text == "" {
-				continue
-			}
-			// The same words sent again while the round works are a prompt of their own.
-			round = append(round, p)
+		p = s.slipPrompt(a, p)
+		if p.text == "" {
+			continue
 		}
+		// The same words sent again while the round works are a prompt of their own.
+		round = append(round, p)
 	}
 	sort.SliceStable(round, func(i, j int) bool { return round[i].at < round[j].at })
 	if len(round) > slipRoundMax {

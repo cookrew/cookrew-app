@@ -49,24 +49,15 @@ export interface AgentRef {
   end: number
 }
 
-/** A name ends at the text's end, a space, or punctuation (Chinese punctuation too). */
-const ENDS_NAME = /^$|^[\s,.;:!?)\]}'"，。！？、：；）】」』]/u
-
-/**
- * A sigil starts a name at the text's start, after a space or opening punctuation, or after any
- * character outside ASCII: Chinese is written without spaces (「看一下@Reviewer」), while an
- * email or a path (a@b.com, x/@y) keeps its sigil (owner 12-16, the group chat's UX audit).
- */
-export function startsName(before: string | undefined): boolean {
-  return before === undefined || /[\s(\[{,;:!?'"]/u.test(before) || before.charCodeAt(0) > 0x7f
-}
+/** A name ends at the text's end, a space, or punctuation. */
+const ENDS_NAME = /^$|^[\s,.;:!?)\]}'"]/u
 
 /** Every sigil + name in the text that names one of the items, in order. */
 function nameRefs<T extends { name: string }>(text: string, sigil: '@' | '#', items: readonly T[]): NameRef<T>[] {
   const longestFirst = [...items].filter((a) => a.name.trim()).sort((a, b) => b.name.length - a.name.length)
   const out: NameRef<T>[] = []
   for (let i = text.indexOf(sigil); i !== -1; i = text.indexOf(sigil, i + 1)) {
-    if (i > 0 && !startsName(text[i - 1])) continue
+    if (i > 0 && !/\s/u.test(text[i - 1])) continue
     const body = text.slice(i + 1)
     const hit = longestFirst.find(
       (a) => body.slice(0, a.name.length).toLowerCase() === a.name.toLowerCase() && ENDS_NAME.test(body.slice(a.name.length, a.name.length + 1))
@@ -136,7 +127,7 @@ export function pendingName(text: string, names: { '@': readonly string[]; '#': 
   for (let i = text.length - 1; i >= 0; i -= 1) {
     const sigil = text[i]
     if (sigil !== '@' && sigil !== '#') continue
-    if (i > 0 && !startsName(text[i - 1])) continue
+    if (i > 0 && !/\s/u.test(text[i - 1])) continue
     const query = text.slice(i + 1)
     const q = query.toLowerCase()
     const list = names[sigil]

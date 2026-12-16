@@ -328,19 +328,7 @@ type Store struct {
 	chatNew string
 	dbgPlan string
 	// chatRowH is each message row's measured height; only the rows in sight are built (agents_chat.go).
-	chatRowH map[string]float32
-	// room is the room's chat as last read (room_chat.go).
-	room roomChat
-	// roomAwait is the agents an @ went to and their phase as last heard: 🔊 reads each one's
-	// reply as it comes (room_chat.go · roomHeardActivity).
-	roomAwait map[string]string
-	// chatFootMaxY is the feed's scroll range a frame ago: at its foot then, it stays there (agents_chat.go).
-	chatFootMaxY float32
-	// chatLastY is where the feed was a frame ago, chatLoose that the reader scrolled up from its foot.
-	chatLastY float32
-	chatLoose bool
-	// dockLift raises the capsule over the room's box on the chat page (dock.go).
-	dockLift  float32
+	chatRowH  map[string]float32
 	chatViewH float64
 	// chatShown: the agents whose block stood in the timeline this run; one stays until read.
 	chatShown  map[string]bool

@@ -456,14 +456,6 @@ func (s *Store) chatLater(d time.Duration, fn func()) {
 }
 
 func (s *Store) chatPick(a FleetAgent, focus bool) {
-	if s.roomChatOn() {
-		// Reply puts its @ in the room's box (room_chat.go): the words reach it alone, the box stays the room's.
-		s.roomReplyTo(a.ID)
-		if focus {
-			s.openPrompt()
-		}
-		return
-	}
 	if s.linkedFull() {
 		// Replying is done in the agent's full view (full_active.go).
 		s.openFull(a.ID)
@@ -484,7 +476,7 @@ func (s *Store) stopAgentsChat(c *ui.Context, k Ink, ws *FleetWorkspace, w, h fl
 	lanes := s.chatStations(ws)
 	arts := chatArtifacts(ws, lanes)
 	width := f32(max(1, w-s.crewLeft))
-	foot := s.chatFootH(w)
+	foot := chatFoot(w)
 	page := ui.Column(c.Key("agents-chat-" + ws.ID)).Absolute().Left(f32(s.crewLeft)).Top(0).Width(width).
 		Height(max(1, f32(h)-foot)).Clip()
 	page.Children(func() {
@@ -546,30 +538,14 @@ func (s *Store) stopAgentsChat(c *ui.Context, k Ink, ws *FleetWorkspace, w, h fl
 func (s *Store) chatFeed(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatStations, arts stationArtifacts, width float32, narrow bool) {
 	ui.Column(c).Width(width).Grow(1).FillHeight().MinHeight(0).Clip().Children(func() {
 		s.chatFeedHeader(c, k, ws, lanes, arts)
-		s.roomRefresh(ws.ID, false)
-		items := s.chatItems(ws, lanes.feed)
 		tail := ws.ID
-		if n := len(items); n > 0 {
-			tail += fmt.Sprintf("/%s/%v", items[n-1].key, items[n-1].at)
+		if n := len(lanes.feed); n > 0 {
+			a := lanes.feed[n-1]
+			tail += fmt.Sprintf("/%s/%v", a.ID, s.chatAt(a))
 		}
-		// The feed follows its foot — rows settling their heights, new ones coming in — until the
-		// reader scrolls up, and follows again once they are back down (owner 12-17: 没法上下滚动了 —
-		// a "near the foot" test every frame took back each small touchpad step up).
-		foot := s.chatScroll.MaxY
-		y := min(s.chatScroll.Y, foot)
-		switch {
-		case !strings.HasPrefix(s.chatTail, ws.ID):
-			s.chatLoose, s.chatFootMaxY = false, -1 // another room opens at its foot
-		case y >= foot-2:
-			s.chatLoose = false // at the foot
-		case y < s.chatLastY-0.5:
-			s.chatLoose = true // the reader went up
-		}
-		if !s.chatLoose && (foot != s.chatFootMaxY || tail != s.chatTail) {
+		if tail != s.chatTail && s.chatScroll.Y >= s.chatScroll.MaxY-32 {
 			s.chatScroll.Y = math.MaxFloat32
-			y = foot
 		}
-		s.chatFootMaxY, s.chatLastY = foot, y
 		s.chatTail = tail
 		turns := ui.Scroll(c.Key("chat-turns")).FillWidth().Grow(1).Shrink(1).MinHeight(0).TrackScroll(&s.chatScroll).
 			HandleInput(s.chatBounceTake).
@@ -582,38 +558,28 @@ func (s *Store) chatFeed(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatSta
 			}
 			body := ui.Column(c.Key("chat-turns-body")).Width(width).Padding(10, pad, 12, pad).Gap(10)
 			body.Translate(0, s.chatBounceShift(c, body)).Children(func() {
-				if len(items) == 0 {
-					ui.Text(c, "No one is talking yet. Say something, or @ an agent on the bench to start.").Font(k.face()).FontSize(13).TextColor(k.Muted).Wrap()
+				if len(lanes.feed) == 0 {
+					ui.Text(c, "No one is talking yet. Choose an agent on the bench to start.").Font(k.face()).FontSize(13).TextColor(k.Muted).Wrap()
 				}
 				// Only the rows in sight are built: a phone pans a busy conversation without
 				// reshaping 60 messages a frame (owner 12-10: 滑动有点不跟手). A row knows its
 				// height from the frame it was last built in; before that it is built once.
-				// "At the foot" is MaxFloat32 until the scroll clamps it: in sight is read against
-				// where the scroll can really be.
-				at := min(float64(s.chatScroll.Y), max(0, float64(s.chatScroll.MaxY)))
-				top := at - 200
-				bottom := at + s.chatViewH + 200
+				top := float64(s.chatScroll.Y) - 200
+				bottom := float64(s.chatScroll.Y) + s.chatViewH + 200
 				y := 0.0
-				for _, it := range items {
-					h := float64(s.chatRowH[it.key])
+				for _, a := range lanes.feed {
+					h := float64(s.chatRowH[a.ID])
 					if h > 0 && (y+h < top || y > bottom) {
 						ui.Box(c).Height(float32(h)) // in sight: a placeholder keeps the flow
 						y += h + 10
 						continue
 					}
-					var row ui.Element
-					if it.at_ != nil {
-						row = s.chatRoomMention(c, k, ws, *it.at_, max(1, width-2*pad))
-					} else if it.say != nil {
-						row = s.chatRoomSay(c, k, ws, *it.say, max(1, width-2*pad))
-					} else {
-						row = s.chatMessage(c, k, ws, *it.agent, arts.byAgent[it.agent.ID], max(1, width-2*pad))
-					}
+					row := s.chatMessage(c, k, ws, a, arts.byAgent[a.ID], max(1, width-2*pad))
 					if b := row.Bounds(); b.H > 0 {
 						if s.chatRowH == nil {
 							s.chatRowH = map[string]float32{}
 						}
-						s.chatRowH[it.key] = b.H
+						s.chatRowH[a.ID] = b.H
 						y += float64(b.H) + 10
 					} else {
 						y += 200
@@ -633,7 +599,7 @@ func (s *Store) chatFeedHeader(c *ui.Context, k Ink, ws *FleetWorkspace, lanes c
 		chatCaption(c, k, fmt.Sprintf("%d ACTIVE", len(active)), k.Muted)
 		if len(lanes.hitl) > 0 {
 			ui.Spacer(c)
-			s.chatNeedYou(c, k, lanes.hitl) // a button: the first of them comes into sight (room_feed_acts.go)
+			chatCaption(c, k, fmt.Sprintf("%d NEED YOU", len(lanes.hitl)), k.Wait)
 		}
 	})
 }
@@ -655,8 +621,8 @@ func (s *Store) chatMessage(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAge
 	s.chatShown[a.ID] = true
 	row := ui.Row(c.Key("chat-agent-" + a.ID)).Width(width).AlignItems(ui.Start).Gap(9).
 		Transition(slipIn)
-	if s.slips.jump == a.ID && !(s.roomChatOn() && s.waitViewOf(a.ID) != nil) {
-		row.ScrollIntoView() // one with a question scrolls to its question instead (room_feed_acts.go)
+	if s.slips.jump == a.ID {
+		row.ScrollIntoView()
 		s.slips.jump = ""
 	}
 	if s.slips.flash == a.ID && time.Now().Before(s.chatFlashUntil) {
@@ -674,21 +640,14 @@ func (s *Store) chatMessage(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAge
 			caption, captionOK := s.chatWords(c, k, ws, a, status, turn, max(1, width-41))
 			s.chatWatchPanel(c, k, a, max(1, width-41), head, caption, captionOK)
 			s.chatAttachments(c, k, artifacts, true)
-			asking := s.roomChatOn() && s.chatQuestion(c, k, a, max(1, width-41)) // its question, answered here
 			read, reply := chatActions(status, unread)
-			stop := a.Phase == "thinking" && s.member == nil // its turn runs: Esc stops it, subagents and all
-			if read || reply || stop {
+			if read {
 				ui.Row(c).Gap(8).Children(func() {
-					if read && !asking {
-						chatButton(c, k, "Mark read", func() { s.chatMarkRead(a) })
-					}
-					if read || reply {
-						chatButton(c, k, "Reply", func() { s.chatPick(a, true) })
-					}
-					if stop {
-						chatButtonAt(c, "chat-stop-"+a.ID, k, "Stop", func() { s.chatStop(a) }).Tooltip("Stop " + a.Name + " (Esc)")
-					}
+					chatButton(c, k, "Mark read", func() { s.chatMarkRead(a) })
+					chatButton(c, k, "Reply", func() { s.chatPick(a, true) })
 				})
+			} else if reply {
+				chatButton(c, k, "Reply", func() { s.chatPick(a, true) })
 			}
 		})
 	})
@@ -781,9 +740,6 @@ func (s *Store) chatFind(a FleetAgent) {
 	const highlight = 1200 * time.Millisecond
 	s.chatFlashUntil = time.Now().Add(highlight)
 	s.wakeAfter(highlight)
-	if a.Phase == "waiting" && s.roomChatOn() && s.waitViewOf(a.ID) != nil {
-		return // its question stands under its message in the chat (room_feed_acts.go): answered there
-	}
 	if a.Phase == "waiting" || s.chatUnread(a) {
 		// Waiting or replied: the box over the composer takes it (its question, rows, or reply).
 		s.chatPick(a, a.Phase == "waiting")
@@ -801,9 +757,7 @@ func (s *Store) chatWords(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent
 			s.chatPromptBubble(c, k, ws, a, p, width*0.8, false)
 		}
 		if q := turn.PendingInput; q != nil && strings.TrimSpace(*q) != "" {
-			for _, p := range s.slipPrompts(a, roundPrompt{text: strings.TrimSpace(*q)}) {
-				s.chatPromptBubble(c, k, ws, a, p, width*0.8, true)
-			}
+			s.chatPromptBubble(c, k, ws, a, roundPrompt{text: strings.TrimSpace(*q)}, width*0.8, true)
 		}
 	})
 	if status == "working" {
@@ -864,18 +818,6 @@ func (s *Store) chatCurrentPrompts(a FleetAgent, status string, turn TurnView, r
 }
 
 // chatFoot is the room the chat page leaves under it for the composer and the bar.
-// chatFootH is the foot the page keeps clear: in the room the box and the capsule over it both
-// stand there, and the newest message must not hide behind them (owner 12-16 UX audit).
-func (s *Store) chatFootH(w float64) float32 {
-	if dockMergedOn && s.roomChatOn() {
-		if w <= p6NarrowW {
-			return dockBottom + dockNarrowH + 10 // the box alone: the capsule is in the tab bar (phone_chat.go)
-		}
-		return dockBottom + roomDockLift + dockH + 10
-	}
-	return chatFoot(w)
-}
-
 func chatFoot(w float64) float32 {
 	if dockMergedOn {
 		// One row: the capsule, or the box in its place (dock_merged.go).
@@ -958,10 +900,9 @@ func (s *Store) chatPhoneTabs(c *ui.Context, k Ink, lanes chatStations, arts sta
 			ui.Text(c, Caps(label)).Font(Mono).FontSize(10).FontWeight(600).LetterSpacing(.8).TextColor(fg).NoWrap()
 		})
 	}
-	ui.Row(c).Width(width).Height(phoneTabsH).Padding(4, 8).Gap(4).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).Width(width).Padding(4, 8).Gap(4).Children(func() {
 		tab("", fmt.Sprintf("Chat · %d", len(lanes.feed)))
 		tab("bench", fmt.Sprintf("Bench · %d", len(lanes.bench)))
 		tab("shelf", fmt.Sprintf("Shelf · %d", arts.total()))
-		s.phoneChatTools(c, k) // the dock's two icons and the pin (phone_chat.go)
 	})
 }

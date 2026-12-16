@@ -189,10 +189,6 @@ func (s *Store) promptViewed(rows []whoRow) string {
 // prompt-target.ts · boxTargetId with releaseAfter; a deliberate move ends a pick and a release.
 func (s *Store) promptTo() (string, []whoRow) {
 	p, rows, at := &s.pr, s.promptRows(), s.promptViewKey()
-	// The chat page's box is the room's: an agent is reached by its @ in the words (room_chat.go).
-	if s.roomChatOn() {
-		return "", rows
-	}
 	// The Agents page's box only makes new agents: a reply is written in the agent's full view (full_active.go).
 	if s.linkedFull() && s.agentsChatOn() {
 		return "", rows
@@ -233,10 +229,6 @@ func (s *Store) letGo(id string) {
 }
 
 func (s *Store) pickAgent(id string) {
-	if id != "" && s.roomChatOn() {
-		s.roomAddress(id)
-		return
-	}
 	if s.linkedFull() && id != "" {
 		// Picking who the box speaks to turns the full view to them (full_active.go).
 		s.openFull(id)

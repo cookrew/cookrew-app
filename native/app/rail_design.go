@@ -44,9 +44,6 @@ func (s *Store) railDesignOverlay(c *ui.Context, k Ink, w, h float64) {
 	s.rail.pd.phone = phone
 	l := s.pdNow(phone)
 	if phone && s.rail.sheet != s.railWorkspace() {
-		if s.chatPageOn() {
-			return // the chat page's tab bar holds its pin (phone_chat.go), not a tab over the chat
-		}
 		s.railDesignTab(c, k, w, len(cards))
 		return
 	}

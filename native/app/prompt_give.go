@@ -184,13 +184,6 @@ func (s *Store) agentTakesDrops(el ui.Element, id, name string) bool {
 // giveToAgent aims the box at agent id, opens it, and puts the drop in its draft. An agent of
 // another workspace of this machine brings its crew up first: the box speaks to the crew in front.
 func (s *Store) giveToAgent(id, name string, d dropped) {
-	if s.roomChatOn() {
-		// The room's box shows the room's draft (room_chat.go): the drop goes there, with the agent's @.
-		s.roomAddress(id)
-		s.openPrompt()
-		s.giveDropped("", name, d)
-		return
-	}
 	if !slices.ContainsFunc(s.promptRows(), func(r whoRow) bool { return r.ID == id }) {
 		if ws := s.workspaceOfAgent(id); ws != "" {
 			s.openCrew(ws)

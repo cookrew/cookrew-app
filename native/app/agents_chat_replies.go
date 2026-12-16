@@ -106,7 +106,7 @@ func (s *Store) chatReplyPrompt(a FleetAgent, text string, at float64) []roundPr
 	if !realPrompt(text) {
 		return nil
 	}
-	return s.slipPrompts(a, roundPrompt{text: strings.TrimSpace(text), at: at})
+	return []roundPrompt{s.slipPrompt(a, roundPrompt{text: strings.TrimSpace(text), at: at})}
 }
 
 // An activity report can lag the session history, especially after restart. Only
@@ -219,13 +219,12 @@ func (s *Store) chatPromptBubble(c *ui.Context, k Ink, ws *FleetWorkspace, a Fle
 				if queued {
 					ui.Text(c, "QUEUED").Font(Mono).FontSize(9.5).LetterSpacing(0.8).TextColor(k.Muted).NoWrap()
 				}
-				text := ui.Text(c.Key(chatBubbleKeyed("text", id)), jsTrim(shownWords(p.text))).FontSize(chatBubbleFontSize).
+				text := ui.Text(c.Key(chatBubbleKeyed("text", id)), p.text).FontSize(chatBubbleFontSize).
 					TextColor(k.Ink).Wrap().MaxLines(12).Shrink(1)
 				if state.overflow && !state.open {
 					text.MaxLines(chatPromptLines)
 				}
 			})
-			s.chatPictures(c, k, p.text)
 			if state.overflow {
 				label := "More"
 				if state.open {
