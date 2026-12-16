@@ -10,13 +10,35 @@ import (
 	"testing"
 )
 
+func TestNameFromPromptChineseSubjects(t *testing.T) {
+	tests := map[string]string{
+		"请 a":    "Sous",
+		"这两个怎么合": "Sous",
+		"帮我看看手机键盘遮挡输入框":          "手机键盘遮挡输入框",
+		"请调研一下herdr的取名功能":        "取名功能",
+		"帮我把登录页的跳转修好，顺便检查设置":     "登录页跳转",
+		"修复一下手机端键盘遮挡输入框和提交按钮的问题": "手机端键盘遮挡输入框",
+		"!!!":               "Agent",
+		"fix the login bug": "Login Bug",
+	}
+	for prompt, want := range tests {
+		if got := NameFromPrompt(prompt); got != want {
+			t.Errorf("%q: got %q want %q", prompt, got, want)
+		}
+	}
+}
+
 func TestNameFromPromptMatchesRenderer(t *testing.T) {
 	if _, err := exec.LookPath("node"); err != nil {
 		t.Skip("node not found")
 	}
 	bits := []string{"fix", "the", "login", "bug", "Write", "a", "README", "for", "this", "folder", "@Reviewer", "请", "帮我", "修复登录页面的问题", "explain", "what", "is", "in", "here", "2026", "supercalifragilistic", "documentation", "Ünïcode", "🍳", "!!", "  ", "deploy", "api"}
 	r := rand.New(rand.NewPCG(4, 4))
-	var qs []string
+	qs := []string{
+		"请 a", "这两个怎么合", "帮我看看手机键盘遮挡输入框",
+		"请调研一下herdr的取名功能", "帮我把登录页的跳转修好，顺便检查设置",
+		"修复一下手机端键盘遮挡输入框和提交按钮的问题",
+	}
 	for i := 0; i < 1500; i++ {
 		var p []string
 		for k := r.IntN(7); k >= 0; k-- {
