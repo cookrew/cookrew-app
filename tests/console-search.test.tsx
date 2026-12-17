@@ -245,10 +245,8 @@ describe('the menu, drawn', () => {
         total: 9,
         accountHref: 'https://auth.example/account',
         skinName: 'Ink',
-        light: 'hover',
         fullscreen: null,
         onSkin: () => undefined,
-        onLight: () => undefined,
         onFullscreen: () => undefined,
         onRefresh: () => undefined,
         onClose: () => undefined
@@ -256,17 +254,17 @@ describe('the menu, drawn', () => {
     )
     expect(html).toContain('2/9 working')
     expect(html).toContain('href="https://auth.example/account"')
-    for (const row of ['Account &amp; security', 'Skin: Ink…', 'Agent light: Hover only', 'Refresh']) expect(html).toContain(row)
+    for (const row of ['Account &amp; security', 'Skin: Ink…', 'Refresh']) expect(html).toContain(row)
+    expect(html).not.toContain('Agent light')
     expect(html).not.toContain('Full screen')
     for (const machineRow of ['Activity', 'Workspaces…', 'Routing', 'Launch settings', 'Connection']) expect(html).not.toContain(machineRow)
   })
 
   it('full screen is offered where the page can take it', () => {
     const html = renderToStaticMarkup(
-      createElement(MoreMenu, { working: 0, total: 0, accountHref: '#', skinName: 'Ink', light: 'every', fullscreen: false, onSkin: () => undefined, onLight: () => undefined, onFullscreen: () => undefined, onRefresh: () => undefined, onClose: () => undefined })
+      createElement(MoreMenu, { working: 0, total: 0, accountHref: '#', skinName: 'Ink', fullscreen: false, onSkin: () => undefined, onFullscreen: () => undefined, onRefresh: () => undefined, onClose: () => undefined })
     )
     expect(html).toContain('Full screen')
-    expect(html).toContain('Agent light: Every agent')
   })
 })
 

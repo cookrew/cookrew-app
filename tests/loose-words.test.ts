@@ -105,4 +105,23 @@ describe('loose words: each line its speaker\'s (owner 12-18)', () => {
     expect(door.list('w1').loose.map((x) => x.text)).toEqual(['b'])
     await expect(door.take('nobody', 'go')).rejects.toThrow('No such agent')
   })
+
+  it('a new agent made from the box takes the waiting words into its first prompt (owner 12-18)', () => {
+    const w = words()
+    const door = looseDoor(w, {
+      focusedId: () => 'w1',
+      agentWorkspace: (id) => (id === 't-new' ? 'w1' : null),
+      wake: async () => undefined,
+      dispatch: async () => ({ status: 202, body: { dispatchId: 'd1' } })
+    })
+    expect(door.takeNew('t-new', '你来处理一下')).toBeNull()
+    door.add('w1', '去掉菜单栏里的workspaces和agent light')
+    const got = door.takeNew('t-new', '你来处理一下', 'anvztor')
+    expect(got?.prompt).toBe('user: 去掉菜单栏里的workspaces和agent light\nuser: 你来处理一下')
+    expect(door.list('w1').loose).toEqual([])
+    expect(door.list('w1').taken.at(-1)?.terminalId).toBe('t-new')
+    got?.giveBack()
+    expect(door.list('w1').loose.map((x) => x.text)).toEqual(['去掉菜单栏里的workspaces和agent light'])
+    expect(door.list('w1').taken).toEqual([])
+  })
 })

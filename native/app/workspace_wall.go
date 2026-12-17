@@ -42,6 +42,9 @@ type workspaceEdit struct {
 	problem    string
 }
 
+// OpenWorkspaceWall is the wall for a driver (the e2e run): the ⋯ menu no longer offers it.
+func (s *Store) OpenWorkspaceWall() { s.openWorkspaceWall() }
+
 func (s *Store) openWorkspaceWall() {
 	if s.wall != nil || s.src == nil || len(s.List.Workspaces) == 0 {
 		return

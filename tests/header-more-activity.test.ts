@@ -19,9 +19,11 @@ describe('the ⋯ menu', () => {
     expect(row).toContain('Activity and history')
   })
 
-  it('stands it beside Workspaces, before the toggles: the two panels, then the settings', () => {
-    expect(more.indexOf('Activity…')).toBeLessThan(more.indexOf('Workspaces…'))
+  it('stands it before the toggles, and no Workspaces… or Agent light rows (owner 12-18)', () => {
+    expect(more.indexOf('Activity…')).toBeLessThan(more.indexOf('Sounds on'))
     expect(more.indexOf('Activity…')).toBeGreaterThan(more.indexOf('cr-more-zoom'))
+    expect(more).not.toContain('Workspaces…')
+    expect(more).not.toContain('Agent light')
   })
 
   it('a row closes the menu by the menu’s own rule, so no new close path', () => {

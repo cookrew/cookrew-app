@@ -3,7 +3,6 @@ import { createPortal } from 'react-dom'
 import { CrIcon } from '../icons'
 import { isBoardKey } from '../BoardSearch'
 import { InkAvatar } from '../zoom/InkAvatar'
-import { FOLD_LIGHTS, FOLD_LIGHT_NAMES, setFoldLight, useFoldLight } from '../zoom/fold-light'
 import { canFullscreen, installedFullscreen, pageMedia, toggleFullscreen, useFullscreen } from '../fullscreen'
 import { setTheme, useTheme } from '../color-scheme'
 import { skinInfo } from '../../../shared/skins'
@@ -371,7 +370,7 @@ export interface ConsoleMoreProps {
 /**
  * THE ⋯ MENU, AS THE DESKTOP'S (HeaderMore.tsx): what works from a page with
  * no machine entered. How many agents work, Account & security, the skin (this
- * browser's: there is no machine here to keep the account's), the agent light,
+ * browser's: there is no machine here to keep the account's),
  * full screen on a phone's browser, Refresh. The rest of the desktop's rows
  * are a machine's (Activity, Workspaces, Routing, launch settings…): they are
  * there once a machine is entered, in its own bar.
@@ -382,7 +381,6 @@ export function ConsoleMore({ machines, accountHref, onRefresh }: ConsoleMorePro
   const root = useRef<HTMLDivElement>(null)
   const close = useCallback(() => setOpen(false), [])
   const theme = useTheme()
-  const light = useFoldLight()
   const fullscreen = useFullscreen()
   const offerFullscreen = typeof document !== 'undefined' && canFullscreen(document) && !installedFullscreen(document, pageMedia)
   const count = useMemo(() => workingOf(searchRowsOf(machines)), [machines])
@@ -421,10 +419,8 @@ export function ConsoleMore({ machines, accountHref, onRefresh }: ConsoleMorePro
             total={count.total}
             accountHref={accountHref}
             skinName={skinInfo(theme).name}
-            light={light}
             fullscreen={offerFullscreen ? fullscreen : null}
             onSkin={() => setSkins(true)}
-            onLight={() => setFoldLight(FOLD_LIGHTS[(FOLD_LIGHTS.indexOf(light) + 1) % FOLD_LIGHTS.length])}
             onFullscreen={() => void toggleFullscreen(document)}
             onRefresh={onRefresh}
             onClose={close}
@@ -440,17 +436,15 @@ export function ConsoleMore({ machines, accountHref, onRefresh }: ConsoleMorePro
   )
 }
 
-/** The menu's rows (HeaderMore.tsx's look); a row pressed closes it, except the agent light, a switch to try in turn. */
-export function MoreMenu({ working, total, accountHref, skinName, light, fullscreen, onSkin, onLight, onFullscreen, onRefresh, onClose }: {
+/** The menu's rows (HeaderMore.tsx's look); a row pressed closes it. No Agent light (owner 12-18). */
+export function MoreMenu({ working, total, accountHref, skinName, fullscreen, onSkin, onFullscreen, onRefresh, onClose }: {
   readonly working: number
   readonly total: number
   readonly accountHref: string
   readonly skinName: string
-  readonly light: (typeof FOLD_LIGHTS)[number]
   /** Whether the page is full screen; null where full screen is not offered. */
   readonly fullscreen: boolean | null
   readonly onSkin: () => void
-  readonly onLight: () => void
   readonly onFullscreen: () => void
   readonly onRefresh: () => void
   readonly onClose: () => void
@@ -476,19 +470,6 @@ export function MoreMenu({ working, total, accountHref, skinName, light, fullscr
       <button type="button" className="cr-more-item" aria-haspopup="dialog" title="This browser's look" onClick={onSkin}>
         <CrIcon name="skin" />
         <span className="cr-more-label">Skin: {skinName}…</span>
-      </button>
-      <button
-        type="button"
-        className={`cr-more-item${light !== 'hover' ? ' on' : ''}`}
-        aria-pressed={light !== 'hover'}
-        title="How the crew is lit: only the agent under the pointer, every agent its own peak, or one terrain"
-        onClick={(e) => {
-          e.stopPropagation()
-          onLight()
-        }}
-      >
-        <CrIcon name="dot" />
-        <span className="cr-more-label">Agent light: {FOLD_LIGHT_NAMES[light]}</span>
       </button>
       {fullscreen !== null && (
         <button type="button" className={`cr-more-item${fullscreen ? ' on' : ''}`} aria-pressed={fullscreen} title="Hide the browser's address bar and the phone's status and navigation bars" onClick={onFullscreen}>

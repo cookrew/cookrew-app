@@ -11,9 +11,10 @@ import (
 
 // The ⋯ menu (HeaderMore.tsx), every row in its order: how many agents are
 // working, the open agent's own rows, Connection (the phone's), Routing,
-// Activity…, Workspaces…, Sounds, Notifications, Skin, Agent light, the
-// remote switch, the update rows, usage data, Launch settings,
+// Activity…, Sounds, Notifications, Skin, the Apple Watch, the remote switch, the update rows, usage data, Launch settings,
 // Refresh. A row the source cannot back is not drawn, as in the renderer.
+// No Workspaces… and no Agent light (owner 12-18: 「去掉菜单栏里的workspaces和agent light」):
+// the wall opens from the board's Rename, the light keeps the look last picked.
 // header.css · .cr-more-menu: 250 wide at least, 6 under the button, its
 // right edge on the button's.
 
@@ -112,7 +113,6 @@ func (s *Store) workspaceMoreMenu(c *ui.Context, k Ink, w, h float32) {
 				steadyGap(c)
 			}
 			s.moreItem(c, k, "summary", "Activity…", false, true, s.openMetrics, nil)
-			s.moreItem(c, k, "canvas", "Workspaces…", false, true, s.openWorkspaceWall, nil)
 			sounds := "Sounds on"
 			if sh.soundsOff {
 				sounds = "Sounds off"
@@ -136,17 +136,7 @@ func (s *Store) workspaceMoreMenu(c *ui.Context, k Ink, w, h float32) {
 				steadyGap(c)
 			}
 			s.moreItem(c, k, "skin", "Skin: "+skinName(s.skinID())+"…", false, true, s.openSkinSheet, nil)
-			light := sh.lightNow()
-			s.moreItem(c, k, "dot", "Agent light: "+foldLightNames[light], light != "hover", true, func() {
-				// A switch to try the looks in turn: the menu stays open.
-				for i, l := range foldLights {
-					if l == light {
-						sh.light = foldLights[(i+1)%len(foldLights)]
-					}
-				}
-				s.saveShellPrefs()
-			}, nil)
-			// ⋯ → APPLE WATCH (WatchPairRow, after Agent light): the sheet, and with a watch paired, forget it.
+			// ⋯ → APPLE WATCH (WatchPairRow, after Skin): the sheet, and with a watch paired, forget it.
 			watch := s.watchRows()
 			for _, r := range watch {
 				s.moreItem(c, k, r.Icon, r.Label, false, true, r.Do, nil)

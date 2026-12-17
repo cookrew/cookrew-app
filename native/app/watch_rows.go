@@ -10,7 +10,7 @@ import (
 // ⋯ → APPLE WATCH (WatchPairRow.tsx): the row that opens the sheet and, with
 // a watch paired, the one that forgets it (a second tap: it means pairing
 // again on the wrist). The menu draws them where HeaderMore puts them, after
-// Agent light; watchRows is what it draws.
+// Skin; watchRows is what it draws.
 
 type watchRowState struct {
 	read, reading bool

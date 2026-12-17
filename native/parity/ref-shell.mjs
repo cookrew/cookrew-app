@@ -1,9 +1,9 @@
-// The shell's references (M16): the More menu open over the devices stop, and
-// the workspace wall, shot from the renderer on the reference fixture.
+// The shell's references (M16): the More menu open over the devices stop, shot
+// from the renderer on the reference fixture (d-wall.png: see below).
 //
 //   node native/parity/ref-serve.mjs &           (:5397)
 //   Chrome --headless=new --remote-debugging-port=<port> --user-data-dir=<tmp>
-//   node native/parity/ref-shell.mjs [port] [page]→ parity/ref/d-more.png, d-wall.png, parity/out/shell-rects.json
+//   node native/parity/ref-shell.mjs [port] [page]→ parity/ref/d-more.png, parity/out/shell-rects.json
 //
 // 1180×760, ×1, light, as the other references.
 import { writeFileSync } from 'node:fs'
@@ -29,11 +29,9 @@ await sleep(800)
 await t.shot(ref('d-more.png'))
 dump.more = await rects('.cr-more-menu, .cr-more-status, .cr-more-status *, .cr-more-item, .cr-more-item *, .cr-more-row, .cr-more-row *')
 dump.header = await rects('.cr-header, .cr-header *')
-await click('.cr-more-item', 'Workspaces')
-await sleep(1500)
-await t.shot(ref('d-wall.png'))
-dump.wall = await rects('.cr-wsw, .cr-wsw-screen, .cr-wsw-bezel, .cr-wsw-label *, .cr-wsw-actions button, .cr-wsw-hud, .cr-wsw-stamp, .cr-wsw-blank')
+// The wall has no ⋯ row since 12-18 (owner: 「去掉菜单栏里的workspaces和agent light」): d-wall.png is the
+// last one shot from it, and the wall itself did not change.
 writeFileSync(out('shell-rects.json'), JSON.stringify(dump, null, 1))
-console.log('shot d-more.png, d-wall.png;', t.errors?.length ?? 0, 'page errors')
+console.log('shot d-more.png;', t.errors?.length ?? 0, 'page errors')
 await t.close()
 process.exit(0)

@@ -185,6 +185,12 @@ export interface LooseDoor {
   add(workspaceId: unknown, text: unknown, who?: unknown): LooseWord
   drop(workspaceId: unknown, id: unknown): void
   take(terminalId: unknown, words: unknown, who?: unknown): Promise<{ take: LooseTake; dispatchId: string; queued: boolean }>
+  /**
+   * A new agent made from the chat page's box takes the waiting words too (owner 12-18:
+   * 「new agent没把prompt消息收进来」): its first prompt is them, then its own words. Null when
+   * nothing waits (its words go as they are). giveBack: the first prompt never went in.
+   */
+  takeNew(terminalId: string, words: string, who?: unknown): { prompt: string; giveBack: () => void } | null
 }
 
 /**
@@ -221,6 +227,12 @@ export function looseDoor(words: LooseWords, deps: LooseDoorDeps): LooseDoor {
         throw new Error(body.error ?? `Not sent (${result.status})`)
       }
       return { take, dispatchId: body.dispatchId, queued: body.queued === true }
+    },
+    takeNew: (terminalId, said, who) => {
+      const workspaceId = deps.agentWorkspace(terminalId)
+      if (!workspaceId || words.list(workspaceId).loose.length === 0 || !said.trim()) return null
+      const { prompt, take } = words.take(workspaceId, terminalId, said, who)
+      return { prompt, giveBack: () => words.giveBack(workspaceId, take) }
     }
   }
 }
