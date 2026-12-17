@@ -358,7 +358,9 @@ func (s *Store) viewTools(c *ui.Context, k Ink) {
 		}
 	}
 	// The Agents page (and an item's backdrop) has no crew to lay out in rows (owner 12-10: these tools stay off).
-	if (desk || s.stop == StopWorkspaces) && !s.inActive() {
+	// The chat page IS the Agents page: its 2·3·4·5 floated over the feed's first reply (owner 12-17, S24);
+	// its remote desktop is in the box's ＋ (chat_side_new.go · makerArtifactRows).
+	if (desk || s.stop == StopWorkspaces) && !s.chatPageOn() {
 		s.viewToolsBar(c, k, seg)
 	} else {
 		steadyGap(c)

@@ -44,6 +44,12 @@ func (s *Store) railDesignOverlay(c *ui.Context, k Ink, w, h float64) {
 	s.rail.pd.phone = phone
 	l := s.pdNow(phone)
 	if phone && s.rail.sheet != s.railWorkspace() {
+		// The phone's bar holds the Pinned button (p6_header_pins.go): no tab over the feed.
+		// Only a stage narrow enough for the panel's sheet but under a desk's bar keeps the tab.
+		if s.p6.headerPins {
+			steadyGap(c)
+			return
+		}
 		s.railDesignTab(c, k, w, len(cards))
 		return
 	}

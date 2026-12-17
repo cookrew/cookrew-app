@@ -185,7 +185,8 @@ func TestAgentsDockOnAPhone(t *testing.T) {
 	r, cancel := newDockRig(t, newM17Fake(t), 390, 844)
 	defer cancel()
 	s, tt := r.s, r.tt
-	if err := tt.Click("Show the dock"); err != nil {
+	// A phone's way into the dock is the bar's device step (no tab at its edge).
+	if err := tt.Click(s.machineName()); err != nil {
 		t.Fatal(err)
 	}
 	r.settle()

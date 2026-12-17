@@ -16,6 +16,7 @@ const HeaderH = 49
 func (s *Store) header(c *ui.Context, k Ink, w float32) {
 	// A guest machine's own title line is the window's (guest.css · body.cr-guest .cr-header).
 	if s.p6.guestIn {
+		s.p6.headerPins = false
 		steadyGap(c)
 		return
 	}
@@ -23,6 +24,7 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 		s.p6PhoneHeader(c, k, w)
 		return
 	}
+	s.p6.headerPins = false // the desk's bar has no Pinned button: the panel keeps its tab
 	s.p6.headerH = HeaderH
 	// The MACHINE bar: the square theme's top is the status line's black, its one focus yellow.
 	barBG, barInk, fieldBG, fieldEdge, deviceEdge := k.Frame(), k.Ink, k.Card, k.Rule, k.Hair2
