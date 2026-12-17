@@ -536,6 +536,14 @@ func (s *Store) pagerPip(c *ui.Context, k Ink, crew []FleetAgent, deck []deckCar
 // an agent's full view holds it open.
 func (s *Store) prompt(c *ui.Context, k Ink, a *FleetAgent, w, h float64) {
 	s.pr.pinned = true
+	if s.oneBarOn() {
+		// The bar's icons open their lists here as on the chat page (dock_merged.go · dockPendingOver).
+		s.p6.narrow = w <= p6NarrowW
+		s.dockPendingOver(c, k, float32(h))
+	} else {
+		steadyGap(c)
+		steadyGap(c)
+	}
 	s.globalPrompt(c, k, w, h, h-48-promptFoot)
 }
 

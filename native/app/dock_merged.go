@@ -56,6 +56,24 @@ func dockFaceWaiting(f p6Face) bool {
 	return f.a.Phase == "waiting"
 }
 
+// dockPendingOver is the capsule's open list over the one bar, wherever the bar stands: the
+// stage's dock, or a phone's pushed full view, which draws the bar itself (full.go · prompt).
+// The full view had no list (owner 12-17, L268: 在具体agent fullview视图下，点击胶囊的两个按钮
+// 是不显示任何东西的): a press lit the icon and nothing came.
+func (s *Store) dockPendingOver(c *ui.Context, k Ink, stageH float32) {
+	if s.p6.pending != "" && c.Shortcut(0, ui.KeyEscape) {
+		s.p6.pending = ""
+	}
+	if s.p6.pending == "" {
+		steadyGap(c)
+		steadyGap(c)
+		return
+	}
+	ui.Box(c.Key("dock-pending-veil")).Absolute().Left(0).Top(0).Right(0).Bottom(0).ZIndex(39).
+		OnClick(func() { s.p6.pending = "" })
+	s.dockPendingList(c, k, s.dockPending(), stageH)
+}
+
 // dockMerged draws the folded capsule and, when one is open, its pending list.
 func (s *Store) dockMerged(c *ui.Context, k Ink, stageW, stageH float32) {
 	d := s.dockPending()
