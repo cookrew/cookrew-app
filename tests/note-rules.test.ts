@@ -34,7 +34,15 @@ describe('the sheet’s rules for agents', () => {
     expect(text).toContain('A finished parent reopens automatically')
   })
 
-  it('says what is on the sheet right now', () => {
+  it('says how the owner\'s words reach an agent (owner 12-18: 把规则写进看板里)', () => {
+    expect(text).toContain("HOW THE OWNER'S WORDS REACH YOU")
+    expect(text).toContain('On the owner\'s own computer "who" is always "user"; only in a')
+    expect(text).toContain('sandbox is it the speaker\'s user id')
+    expect(text).toContain('or further on after a space')
+    expect(text).toContain('"N NEED YOU" (a question waits on the owner) · "N REPLIED" (a reply not read yet)')
+  })
+
+    it('says what is on the sheet right now', () => {
     expect(text).toContain('On the sheet: Quinn (coordinator, test), Atlas (orchestrator), Remy (executor).')
     expect(text).toContain('In progress: L1, L2. To do: L3. Test plan: L4.')
     expect(text).toContain('Release plan: none. Done: L5.')
