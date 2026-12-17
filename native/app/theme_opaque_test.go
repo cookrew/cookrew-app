@@ -55,6 +55,45 @@ func TestNoScreenOfPOIAsksForTheWindowMaterial(t *testing.T) {
 	}
 }
 
+func TestPOIMergedDockFaceStaysOpaque(t *testing.T) {
+	s, tt, settle := mergedDockWorld(t, 1180)
+	s.Skin = "poi"
+	rows := s.promptRows()
+	if len(rows) == 0 {
+		t.Fatal("the fixture has no agent to show in the dock")
+	}
+	s.pickAgent(rows[0].ID)
+	for _, night := range []bool{false, true} {
+		tt.SetDark(night)
+		for _, pending := range []string{"", "agents"} {
+			s.p6.pending = pending
+			settle()
+			if s.barAgent() == nil {
+				t.Fatal("the dock is not showing the agent in full")
+			}
+			var icon ui.Rect
+			found := false
+			for _, n := range tt.AccessAll() {
+				if strings.HasPrefix(n.Name, "Agents, ") && strings.HasSuffix(n.Name, " in view") {
+					icon, found = n.Bounds, true
+					break
+				}
+			}
+			if !found {
+				t.Fatal("the live face icon is missing")
+			}
+			img := tt.Image()
+			for y := int(icon.Y); y < int(icon.Y+icon.H); y++ {
+				for x := int(icon.X); x < int(icon.X+icon.W); x++ {
+					if img.RGBAAt(x, y).A != 255 {
+						t.Fatalf("POI night=%v pending=%q: transparent dock pixel at %d,%d", night, pending, x, y)
+					}
+				}
+			}
+		}
+	}
+}
+
 func renderScreensAudited(t *testing.T, skin string, night bool) []string {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second*testSlow)
@@ -131,7 +170,12 @@ func TestOnlyManagedGlassTouchesTheWindow(t *testing.T) {
 				t.Errorf("%s:%d draws a material outside Panel: %s", f, i+1, strings.TrimSpace(line))
 			}
 			if transparent.MatchString(line) {
-				if _, ok := outlineOnly[f]; !ok {
+				_, ok := outlineOnly[f]
+				// The live face sits over the dock or prompt card; only its lit ring is drawn.
+				if f == "dock_merged.go" && strings.TrimSpace(line) == "el.Background(ui.Transparent)" {
+					ok = true
+				}
+				if !ok {
 					t.Errorf("%s:%d clears its background with no outline-only reason: %s", f, i+1, strings.TrimSpace(line))
 				}
 			}

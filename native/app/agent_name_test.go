@@ -10,6 +10,22 @@ import (
 	"testing"
 )
 
+func TestNameFromPromptHanSubjects(t *testing.T) {
+	for prompt, want := range map[string]string{
+		"请 a":  "Sous",
+		"修复一下": "Sous",
+		"现在":   "Sous",
+		"帮我看看手机键盘遮挡输入框":          "手机键盘遮挡输入框",
+		"修复一下手机端键盘遮挡输入框和提交按钮的问题": "手机端键盘遮挡输入框",
+		"把沙箱的": "沙箱",
+		"!!!":  "Agent",
+	} {
+		if got := NameFromPrompt(prompt); got != want {
+			t.Errorf("%q: got %q want %q", prompt, got, want)
+		}
+	}
+}
+
 func TestNameFromPromptMatchesRenderer(t *testing.T) {
 	if _, err := exec.LookPath("node"); err != nil {
 		t.Skip("node not found")
