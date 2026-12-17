@@ -29,11 +29,11 @@ func (l *looseSource) LooseList(context.Context, string) (source.LoosePile, erro
 	return source.LoosePile{Loose: append([]source.LooseWord(nil), l.pile.Loose...), Taken: append([]source.LooseTake(nil), l.pile.Taken...)}, nil
 }
 
-func (l *looseSource) LooseAdd(_ context.Context, _ string, text string) (source.LooseWord, error) {
+func (l *looseSource) LooseAdd(_ context.Context, _ string, text, who string) (source.LooseWord, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.next++
-	w := source.LooseWord{ID: l.next, At: float64(time.Now().UnixMilli()), Text: text}
+	w := source.LooseWord{ID: l.next, At: float64(time.Now().UnixMilli()), Text: text, Who: who}
 	l.pile.Loose = append(l.pile.Loose, w)
 	return w, nil
 }
@@ -49,15 +49,15 @@ func (l *looseSource) LooseDrop(_ context.Context, _ string, id int64) error {
 	return nil
 }
 
-func (l *looseSource) LooseTake(_ context.Context, id, words string) (source.LooseTake, error) {
+func (l *looseSource) LooseTake(_ context.Context, id, words, who string) (source.LooseTake, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.takes = append(l.takes, [2]string{id, words})
-	texts := []string{}
+	texts, whos := []string{}, []string{}
 	for _, w := range l.pile.Loose {
-		texts = append(texts, w.Text)
+		texts, whos = append(texts, w.Text), append(whos, w.Who)
 	}
-	take := source.LooseTake{TerminalID: id, At: float64(time.Now().UnixMilli()), Texts: append(texts, words)}
+	take := source.LooseTake{TerminalID: id, At: float64(time.Now().UnixMilli()), Texts: append(texts, words), Who: append(whos, who)}
 	l.pile.Loose, l.pile.Taken = nil, append(l.pile.Taken, take)
 	return take, nil
 }
@@ -220,4 +220,70 @@ func TestLooseQuickSendsKeepTheirOrder(t *testing.T) {
 	if l, _ := src.LooseList(context.Background(), ""); len(l.Loose) != 0 {
 		t.Fatalf("left behind: %+v", l.Loose)
 	}
+}
+
+// EACH LINE ITS SPEAKER'S (owner 12-18: 「anvztor: 帮我处理一下这个issue drej: 最后导出报告…一句一发送一
+// 气泡框」): a waiting word stands under who said it, one bubble a message; the @ hands them over
+// with its own, each a "who: words" line, and the agent's round keeps them as those bubbles.
+func TestLooseWordsCarryTheirSpeaker(t *testing.T) {
+	s, src, tt, pump, cancel := looseStore(t)
+	defer cancel()
+	s.account.status.Username = "drej"
+	reviewer := chatAgentNamed(t, s, "Reviewer")
+	// A word the phone said, as a read of the pile brought it (after any read already on its way).
+	pump("no read on its way", func() bool { return !s.loose.busy })
+	phone := source.LooseWord{ID: 1, At: float64(time.Now().UnixMilli()), Text: "帮我处理一下这个issue", Who: "anvztor"}
+	src.mu.Lock()
+	src.next = 1
+	src.pile.Loose = []source.LooseWord{phone}
+	src.mu.Unlock()
+	s.loose.words, s.loose.at = []source.LooseWord{phone}, time.Now()
+	*s.promptDraft("") = "最后导出报告"
+	s.promptSubmit("", s.promptRows())
+	pump("both waiting", func() bool { return len(s.loose.words) == 2 })
+	tt.Frame()
+	tt.Frame()
+	texts := strings.Join(tt.Texts(), "\n")
+	for _, want := range []string{"anvztor · ", "drej · ", "帮我处理一下这个issue", "最后导出报告"} {
+		if !strings.Contains(texts, want) {
+			t.Fatalf("the foot has no %q: %q", want, tt.Texts())
+		}
+	}
+	shot(t, tt, "loose-speakers.png")
+	*s.promptDraft("") = "@Reviewer 看一下"
+	s.promptSubmit("", s.promptRows())
+	pump("the take", func() bool { return src.taken() == 1 && len(s.loose.taken) == 1 })
+	take := s.loose.taken[0]
+	if len(take.Who) != 3 || take.Line(0) != "anvztor: 帮我处理一下这个issue" || take.Line(1) != "drej: 最后导出报告" || take.Line(2) != "drej: 看一下" {
+		t.Fatalf("taken as %+v", take)
+	}
+	// The prompt the Mac sends (main/loose-words.ts · takenPrompt) splits back into the three bubbles.
+	ps := s.loosePrompts(reviewer, roundPrompt{text: "anvztor: 帮我处理一下这个issue\ndrej: 最后导出报告\ndrej: 看一下", at: 3})
+	if len(ps) != 3 || ps[0].text != "anvztor: 帮我处理一下这个issue" || ps[2].text != "drej: 看一下" {
+		t.Fatalf("bubbles %+v", ps)
+	}
+}
+
+// A PHONE DOES AS THE DESK DOES (owner 12-18): with no @ its words wait on the Active board, no new agent.
+func TestLooseWordsOnAPhone(t *testing.T) {
+	s, _, _, pump, cancel := looseStore(t)
+	defer cancel()
+	s.account.status.Username = "anvztor"
+	tt := ui.NewTester(s.View, 390, 844)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+	tt.Frame()
+	tt.Frame()
+	before := len(s.openWorkspace().Agents)
+	*s.promptDraft("") = "帮我处理一下这个issue"
+	s.promptSubmit("", s.promptRows())
+	pump("the word waiting", func() bool { return len(s.loose.words) == 1 })
+	if len(s.openWorkspace().Agents) != before || s.loose.words[0].Who != "anvztor" {
+		t.Fatalf("a phone's word made an agent, or lost its speaker: %+v", s.loose.words)
+	}
+	tt.Frame()
+	tt.Frame()
+	if !strings.Contains(strings.Join(tt.Texts(), "\n"), "anvztor · ") {
+		t.Fatalf("no speaker on the phone's bubble: %q", tt.Texts())
+	}
+	shot(t, tt, "loose-phone.png")
 }

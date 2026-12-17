@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { LooseWords, takenPrompt } from '../src/main/loose-words'
+import { LooseWords, looseDoor, takenPrompt } from '../src/main/loose-words'
 
 const dirs: string[] = []
 function words(): LooseWords {
@@ -47,5 +47,52 @@ describe('loose words: the next @ takes them in', () => {
     expect(() => words().add('w1', '   ')).toThrow('Nothing to say')
     expect(() => words().add('../x', 'a')).toThrow('Not a workspace id')
     expect(takenPrompt([' a ', '', 'b'])).toBe('a\nb')
+  })
+})
+
+describe('loose words: each line its speaker\'s (owner 12-18)', () => {
+  it('a word keeps who said it; the prompt is one "who: words" line a message, the @\'s last', () => {
+    const w = words()
+    expect(w.add('w1', '帮我处理一下这个issue', 'anvztor').who).toBe('anvztor')
+    w.add('w1', '最后导出报告', ' drej\n')
+    const { prompt, take } = w.take('w1', 't-a', '看一下', 'drej')
+    expect(prompt).toBe('anvztor: 帮我处理一下这个issue\ndrej: 最后导出报告\ndrej: 看一下')
+    expect(take.texts).toEqual(['帮我处理一下这个issue', '最后导出报告', '看一下'])
+    expect(take.who).toEqual(['anvztor', 'drej', 'drej'])
+  })
+
+  it('a failed handover gives the words back with their speakers', () => {
+    const w = words()
+    w.add('w1', 'a', 'anvztor')
+    const { take } = w.take('w1', 't-a', 'go', 'drej')
+    w.giveBack('w1', take)
+    expect(w.list('w1').loose.map((x) => [x.who, x.text])).toEqual([['anvztor', 'a']])
+  })
+
+  it('nobody known: the words alone, as before', () => {
+    expect(takenPrompt(['a', 'b'], ['', 'drej'])).toBe('a\ndrej: b')
+  })
+
+  it('the door dispatches the prompt, and gives the words back when it did not go', async () => {
+    const w = words()
+    const sent: string[] = []
+    let status = 202
+    const door = looseDoor(w, {
+      focusedId: () => 'w1',
+      agentWorkspace: (id) => (id === 't-a' ? 'w1' : null),
+      wake: async () => undefined,
+      dispatch: async (_id, text) => {
+        sent.push(text)
+        return { status, body: status === 202 ? { dispatchId: 'd1' } : { error: 'busy' } }
+      }
+    })
+    door.add(undefined, '先只做 Mac', 'anvztor')
+    expect((await door.take('t-a', '看一下', 'drej')).dispatchId).toBe('d1')
+    expect(sent).toEqual(['anvztor: 先只做 Mac\ndrej: 看一下'])
+    door.add('w1', 'b', 'anvztor')
+    status = 500
+    await expect(door.take('t-a', 'go', 'drej')).rejects.toThrow('busy')
+    expect(door.list('w1').loose.map((x) => x.text)).toEqual(['b'])
+    await expect(door.take('nobody', 'go')).rejects.toThrow('No such agent')
   })
 })

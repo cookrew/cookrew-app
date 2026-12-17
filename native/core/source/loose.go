@@ -4,17 +4,23 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
+	"net/url"
+	"strconv"
 )
 
 // Loose words (main/loose-words.ts): words said on the Agents chat page with no @ wait at the
 // feed's foot, and the next @ takes them into that agent's prompt. The desktop asks its shell
-// (loose:*); another machine's page has no such route, so a Remote is not a LooseBook.
+// (loose:*); a phone asks the Mac's API (/api/loose, main/loose-route.ts): one pile, one way
+// (owner 12-18). Each word keeps who said it, and the prompt says it as "who: words".
 
 // LooseWord is one message waiting for an @.
 type LooseWord struct {
 	ID   int64   `json:"id"`
 	At   float64 `json:"at"`
 	Text string  `json:"text"`
+	// Who said it: the account's user id, or an agent's name ("" when not known).
+	Who string `json:"who,omitempty"`
 }
 
 // LooseTake is one handover: the words one agent took in, the @'s last.
@@ -22,6 +28,16 @@ type LooseTake struct {
 	TerminalID string   `json:"terminalId"`
 	At         float64  `json:"at"`
 	Texts      []string `json:"texts"`
+	// Who said each of Texts, in step with it (nil on handovers from before 12-18).
+	Who []string `json:"who,omitempty"`
+}
+
+// Line is the i-th message as the agent read it: "who: words", or the words alone.
+func (t LooseTake) Line(i int) string {
+	if i < len(t.Who) && t.Who[i] != "" {
+		return t.Who[i] + ": " + t.Texts[i]
+	}
+	return t.Texts[i]
 }
 
 // LoosePile is a workspace's waiting words and its recent handovers.
@@ -33,9 +49,9 @@ type LoosePile struct {
 // LooseBook is what the chat page asks of its machine about loose words.
 type LooseBook interface {
 	LooseList(ctx context.Context, workspaceID string) (LoosePile, error)
-	LooseAdd(ctx context.Context, workspaceID, text string) (LooseWord, error)
+	LooseAdd(ctx context.Context, workspaceID, text, who string) (LooseWord, error)
 	LooseDrop(ctx context.Context, workspaceID string, id int64) error
-	LooseTake(ctx context.Context, terminalID, words string) (LooseTake, error)
+	LooseTake(ctx context.Context, terminalID, words, who string) (LooseTake, error)
 }
 
 var errNoLooseShell = errors.New("no shell")
@@ -52,12 +68,12 @@ func (o *Owner) LooseList(ctx context.Context, workspaceID string) (LoosePile, e
 	return out, json.Unmarshal(raw, &out)
 }
 
-func (o *Owner) LooseAdd(ctx context.Context, workspaceID, text string) (LooseWord, error) {
+func (o *Owner) LooseAdd(ctx context.Context, workspaceID, text, who string) (LooseWord, error) {
 	var out LooseWord
 	if o.Link == nil {
 		return out, errNoLooseShell
 	}
-	raw, err := o.invoke(ctx, "loose:add", workspaceID, text)
+	raw, err := o.invoke(ctx, "loose:add", workspaceID, text, who)
 	if err != nil {
 		return out, err
 	}
@@ -72,14 +88,54 @@ func (o *Owner) LooseDrop(ctx context.Context, workspaceID string, id int64) err
 	return err
 }
 
-func (o *Owner) LooseTake(ctx context.Context, terminalID, words string) (LooseTake, error) {
+func (o *Owner) LooseTake(ctx context.Context, terminalID, words, who string) (LooseTake, error) {
 	var out struct {
 		Take LooseTake `json:"take"`
 	}
 	if o.Link == nil {
 		return out.Take, errNoLooseShell
 	}
-	raw, err := o.invoke(ctx, "loose:take", terminalID, words)
+	raw, err := o.invoke(ctx, "loose:take", terminalID, words, who)
+	if err != nil {
+		return out.Take, err
+	}
+	return out.Take, json.Unmarshal(raw, &out)
+}
+
+// ---- a phone, through the Mac's API (main/loose-route.ts)
+
+func loosePath(workspaceID string) string {
+	return "/api/loose?workspace=" + url.QueryEscape(workspaceID)
+}
+
+func (r *Remote) LooseList(ctx context.Context, workspaceID string) (LoosePile, error) {
+	var out LoosePile
+	raw, err := r.call(ctx, http.MethodGet, loosePath(workspaceID), nil)
+	if err != nil {
+		return out, err
+	}
+	return out, json.Unmarshal(raw, &out)
+}
+
+func (r *Remote) LooseAdd(ctx context.Context, workspaceID, text, who string) (LooseWord, error) {
+	var out LooseWord
+	raw, err := r.call(ctx, http.MethodPost, "/api/loose", map[string]string{"workspace": workspaceID, "text": text, "who": who})
+	if err != nil {
+		return out, err
+	}
+	return out, json.Unmarshal(raw, &out)
+}
+
+func (r *Remote) LooseDrop(ctx context.Context, workspaceID string, id int64) error {
+	_, err := r.call(ctx, http.MethodDelete, "/api/loose/"+strconv.FormatInt(id, 10)+"?workspace="+url.QueryEscape(workspaceID), nil)
+	return err
+}
+
+func (r *Remote) LooseTake(ctx context.Context, terminalID, words, who string) (LooseTake, error) {
+	var out struct {
+		Take LooseTake `json:"take"`
+	}
+	raw, err := r.call(ctx, http.MethodPost, "/api/loose/take", map[string]string{"terminalId": terminalID, "words": words, "who": who})
 	if err != nil {
 		return out.Take, err
 	}

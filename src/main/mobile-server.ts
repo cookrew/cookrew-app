@@ -298,6 +298,8 @@ export interface MobileServerDeps {
   inboxBus?: MobileApiDeps['inboxBus']
   inboxAct?: MobileApiDeps['inboxAct']
   inboxDismiss?: MobileApiDeps['inboxDismiss']
+  /** Loose words — see MobileApiDeps; passed through as-is. */
+  loose?: MobileApiDeps['loose']
   sousBus?: MobileApiDeps['sousBus']
   /** The screen wall's pictures for the phone — see MobileApiDeps; passed through as-is. */
   workspaceShots?: MobileApiDeps['workspaceShots']
