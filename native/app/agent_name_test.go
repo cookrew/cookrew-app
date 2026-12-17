@@ -10,6 +10,23 @@ import (
 	"testing"
 )
 
+func TestNameFromChinesePrompt(t *testing.T) {
+	for prompt, want := range map[string]string{
+		"请 a":             "Sous",
+		"帮我把登录页的跳转修好":     "登录页跳转",
+		"请调研一下herdr的取名功能": "取名功能",
+		"修复一下手机端拖拽卡顿":     "手机端拖拽卡顿",
+		"修复一下手机端键盘遮挡输入框和提交按钮的问题": "手机端键盘遮挡输入框",
+		"请，帮我把设置页的深色模式做完":        "Sous",
+		"𠀀和一二三四五六七八九十十一二三":       "𠀀",
+		"部署": "Sous",
+	} {
+		if got := NameFromPrompt(prompt); got != want {
+			t.Errorf("%q: got %q want %q", prompt, got, want)
+		}
+	}
+}
+
 func TestNameFromPromptMatchesRenderer(t *testing.T) {
 	if _, err := exec.LookPath("node"); err != nil {
 		t.Skip("node not found")
