@@ -7515,6 +7515,11 @@ interface CreateTerminalOpts {
    * card, whose command is a line to someone else's orch, not a local harness.
    */
   command?: string
+  /**
+   * Made from the chat page's box (loose-words.ts): words waiting there for an @ go into its
+   * first prompt ahead of its own, each "who: words"; who is the box's speaker (a sandbox's user id).
+   */
+  loose?: { who?: unknown }
 }
 
 /** A folder as the OS resolves it; as given when it cannot be read. */
@@ -7582,7 +7587,10 @@ function createTerminal(opts: CreateTerminalOpts): CanvasNode {
   countUsage('terminal_opened')
   if (terminal.command.trim() !== '') countUsage('agent_started')
   // A bare shell takes no first prompt: typed into zsh, the words would run as a command.
-  const first = typeof opts.prompt === 'string' && terminal.command.trim() ? opts.prompt.trim() : ''
+  const own = typeof opts.prompt === 'string' && terminal.command.trim() ? opts.prompt.trim() : ''
+  // Made from the chat page's box: the words waiting there for an @ come in with its own.
+  const swallowed = own && opts.loose ? (looseWordsDoor?.takeNew(added.id, own, opts.loose.who) ?? null) : null
+  const first = swallowed?.prompt ?? own
   const boot = [roleBoot, first].filter(Boolean).join('\n\n')
   // The hold types the whole boot (role message included) but shows and hands back
   // only the person's own words: the role text never lands in first-run.json or the
@@ -7596,6 +7604,7 @@ function createTerminal(opts: CreateTerminalOpts): CanvasNode {
       // Held for its folder: the words go in once the person trusts it (trustCardFolder).
       heldPrompts.hold(added.id, boot)
     } else if (first) {
+      swallowed?.giveBack()
       noteInputLost(added.id)
     }
   }

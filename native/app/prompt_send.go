@@ -159,6 +159,11 @@ func (s *Store) makeNew(raw string, item *promptArtifact, arts []promptArtifact,
 	if tune != (LaunchTune{}) {
 		opts["tune"] = tune
 	}
+	// On the chat page the words waiting for an @ go into its first prompt (loose_words.go).
+	loose := s.looseOn()
+	if loose {
+		opts["loose"] = map[string]any{"who": s.looseWho()}
+	}
 	s.pr.busy, s.pr.err = true, ""
 	at := s.promptViewKey()
 	go func() {
@@ -181,6 +186,9 @@ func (s *Store) makeNew(raw string, item *promptArtifact, arts []promptArtifact,
 			s.pr.bufSet = false
 			if made.ID != "" {
 				s.pr.released, s.pr.standIn, s.pr.standAt = "", made.ID, at
+				if loose {
+					s.looseSwallowInto(made.ID)
+				}
 			}
 			s.leaveToast("New "+harness+" agent", shownWords(raw))
 		})

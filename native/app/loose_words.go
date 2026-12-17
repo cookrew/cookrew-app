@@ -23,6 +23,9 @@ import (
 // (source.Remote · /api/loose), so no @ is never a new agent; a new one is "@" → NEW AGENT
 // (prompt_suggest.go). Each word carries who said it (looseWho), stands as its own bubble under
 // that name, and reaches the agent as its own "who: words" line.
+//
+// A NEW AGENT TAKES THEM TOO (owner 12-18: 「new agent没把prompt消息收进来」): one made from the box
+// ("@" → NEW AGENT) starts on the waiting words and then its own, as an @ would (makeNew · "loose").
 
 // loosePile is the waiting words as this window last read them, and the ones being taken.
 type loosePile struct {
@@ -223,21 +226,10 @@ func (s *Store) looseTakeNow(id, words, who string, back func()) {
 		back()
 		return
 	}
-	now := time.Now()
 	waiting := s.loose.words
-	for _, w := range waiting {
-		s.loose.swallow = append(s.loose.swallow, looseSwallow{word: w, from: now})
-	}
-	s.loose.words = nil
-	s.loose.gen++
 	s.noteInput(id)
 	s.markSent(id, words)
-	s.wakeAfter(looseSwallowFor)
-	s.chatLater(looseSwallowFor, func() {
-		s.slips.jump, s.slips.flash = id, id
-		s.chatFlashUntil = time.Now().Add(1200 * time.Millisecond)
-		s.wakeAfter(1200 * time.Millisecond)
-	})
+	s.looseSwallowInto(id)
 	cardCall(s, func(ctx context.Context) (source.LooseTake, error) {
 		return book.LooseTake(ctx, id, words, who)
 	}, func(take source.LooseTake, err error) {
@@ -249,6 +241,28 @@ func (s *Store) looseTakeNow(id, words, who string, back func()) {
 			return
 		}
 		s.loose.taken = append(s.loose.taken, take)
+	})
+}
+
+// looseSwallowInto: the waiting words leave the foot, shrinking into the agent that took them
+// (an @, or a new agent made from the box, which main gave them to); its message lights once
+// they are in. The pile is read again soon, for the handover's record.
+func (s *Store) looseSwallowInto(id string) {
+	if len(s.loose.words) == 0 {
+		return
+	}
+	now := time.Now()
+	for _, w := range s.loose.words {
+		s.loose.swallow = append(s.loose.swallow, looseSwallow{word: w, from: now})
+	}
+	s.loose.words = nil
+	s.loose.gen++
+	s.loose.at = time.Time{}
+	s.wakeAfter(looseSwallowFor)
+	s.chatLater(looseSwallowFor, func() {
+		s.slips.jump, s.slips.flash = id, id
+		s.chatFlashUntil = time.Now().Add(1200 * time.Millisecond)
+		s.wakeAfter(1200 * time.Millisecond)
 	})
 }
 
