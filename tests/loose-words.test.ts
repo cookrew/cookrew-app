@@ -5,19 +5,20 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { LooseWords, looseDoor, takenPrompt } from '../src/main/loose-words'
 
 const dirs: string[] = []
-function words(): LooseWords {
+/** A pile; `shared` is a sandbox's, where each word keeps its speaker's user id. */
+function words(shared = false): LooseWords {
   const dir = mkdtempSync(path.join(tmpdir(), 'loose-'))
   dirs.push(dir)
   let t = 1_000
-  return new LooseWords(dir, () => (t += 1000))
+  return new LooseWords(dir, () => (t += 1000), shared)
 }
 afterEach(() => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
 })
 
 describe('loose words: the next @ takes them in', () => {
-  it('the @ takes every loose word, one a line, its own last, and the pile is empty', () => {
-    const w = words()
+  it('the @ takes every loose word, one a line, its own last, and the pile is empty (a sandbox, nobody named)', () => {
+    const w = words(true)
     w.add('w1', '登录先只做 Mac')
     w.add('w1', '  手机下周再说 ')
     const { prompt, take } = w.take('w1', 't-a', '@Reviewer 看一下')
@@ -51,8 +52,8 @@ describe('loose words: the next @ takes them in', () => {
 })
 
 describe('loose words: each line its speaker\'s (owner 12-18)', () => {
-  it('a word keeps who said it; the prompt is one "who: words" line a message, the @\'s last', () => {
-    const w = words()
+  it('in a sandbox a word keeps who said it; the prompt is one "who: words" line a message, the @\'s last', () => {
+    const w = words(true)
     expect(w.add('w1', '帮我处理一下这个issue', 'anvztor').who).toBe('anvztor')
     w.add('w1', '最后导出报告', ' drej\n')
     const { prompt, take } = w.take('w1', 't-a', '看一下', 'drej')
@@ -61,8 +62,17 @@ describe('loose words: each line its speaker\'s (owner 12-18)', () => {
     expect(take.who).toEqual(['anvztor', 'drej', 'drej'])
   })
 
-  it('a failed handover gives the words back with their speakers', () => {
+  it('on a personal computer every word is the user\'s: "user: words", no user id (owner 12-18)', () => {
     const w = words()
+    expect(w.add('w1', '帮我处理一下这个issue', 'anvztor').who).toBe('user')
+    w.add('w1', '最后导出报告')
+    const { prompt, take } = w.take('w1', 't-a', '看一下', 'anvztor')
+    expect(prompt).toBe('user: 帮我处理一下这个issue\nuser: 最后导出报告\nuser: 看一下')
+    expect(take.who).toEqual(['user', 'user', 'user'])
+  })
+
+  it('a failed handover gives the words back with their speakers', () => {
+    const w = words(true)
     w.add('w1', 'a', 'anvztor')
     const { take } = w.take('w1', 't-a', 'go', 'drej')
     w.giveBack('w1', take)
@@ -74,7 +84,7 @@ describe('loose words: each line its speaker\'s (owner 12-18)', () => {
   })
 
   it('the door dispatches the prompt, and gives the words back when it did not go', async () => {
-    const w = words()
+    const w = words(true)
     const sent: string[] = []
     let status = 202
     const door = looseDoor(w, {

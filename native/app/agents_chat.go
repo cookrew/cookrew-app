@@ -60,7 +60,9 @@ func (s *Store) chatStations(ws *FleetWorkspace) chatStations {
 	// what came back, a press there finds the message in the feed.
 	var hitl []FleetAgent
 	seenHitl := map[string]bool{}
-	for _, a := range live {
+	// An agent resting with a reply no one read is in it too: it stands in the feed below, and the
+	// capsule's list counts it (p6FaceWants), so the head and the capsule agree (owner 12-18).
+	for _, a := range append(slices.Clone(live), rest.Agents...) {
 		if a.Phase == "waiting" || s.chatUnread(a) {
 			if !seenHitl[a.ID] {
 				seenHitl[a.ID] = true
@@ -610,11 +612,30 @@ func (s *Store) chatFeedHeader(c *ui.Context, k Ink, ws *FleetWorkspace, lanes c
 			active[a.ID] = true
 		}
 		chatCaption(c, k, fmt.Sprintf("%d ACTIVE", len(active)), k.Muted)
-		if len(lanes.hitl) > 0 {
+		if words := chatHitlWords(lanes.hitl); words != "" {
 			ui.Spacer(c)
-			chatCaption(c, k, fmt.Sprintf("%d NEED YOU", len(lanes.hitl)), k.Wait)
+			chatCaption(c, k, words, k.Wait)
 		}
 	})
+}
+
+// chatHitlWords is the feed head's count of what wants the owner, in the capsule list's words
+// (dock_merged.go): the waiting "need you", the unread "replied" — one list, one count on both.
+func chatHitlWords(hitl []FleetAgent) string {
+	waiting := 0
+	for _, a := range hitl {
+		if a.Phase == "waiting" {
+			waiting++
+		}
+	}
+	var parts []string
+	if waiting > 0 {
+		parts = append(parts, fmt.Sprintf("%d NEED YOU", waiting))
+	}
+	if r := len(hitl) - waiting; r > 0 {
+		parts = append(parts, fmt.Sprintf("%d REPLIED", r))
+	}
+	return strings.Join(parts, " · ")
 }
 
 func (s *Store) chatMessage(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent, artifacts []FleetAttachment, width float32) ui.Element {

@@ -142,7 +142,7 @@ func (s *Store) p6AgentFaces() []p6Face {
 				continue
 			}
 			for _, a := range ws.Agents {
-				if a.Phase != "waiting" && a.Phase != "replied" {
+				if !s.p6FaceWants(a) {
 					continue
 				}
 				// Its wait dismissed, or its face put off, with nothing new since (hitl-book.ts · agentHeld).
@@ -168,6 +168,21 @@ func (s *Store) p6AgentFaces() []p6Face {
 		faces = append(faces, p6Face{remote: &e, rank: e.m17Rank(), at: e.At})
 	}
 	return m17OneOrder(faces)
+}
+
+// p6FaceWants is whether an agent of this machine wants the owner: it waits on a question, or
+// its reply is not read. With the chat page on, "not read" is the feed's own word (chatUnread):
+// a reply read there (Got it, or a Reply sent) leaves the capsule's list too, and an unread one
+// stays whatever its phase now says (owner 12-18: Reply 后 agent 从 Active 走了，胶囊里还是 replied，
+// 两边的 NEED YOU 对不上).
+func (s *Store) p6FaceWants(a FleetAgent) bool {
+	if a.Phase == "waiting" {
+		return true
+	}
+	if s.agentsChatEnabled() {
+		return s.chatUnread(a)
+	}
+	return a.Phase == "replied"
 }
 
 // p6Word is a stop's word as the bar sets it (zoom.css · .zv-stops button):

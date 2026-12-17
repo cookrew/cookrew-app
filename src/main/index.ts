@@ -11408,7 +11408,8 @@ function registerIpc(handlers: RestoreHandlers): void {
   // wait at the feed's foot; the next @ takes them into that agent's prompt,
   // through the dispatch `cookrew ask --no-wait` uses (a busy agent gets it
   // when it is free). A handover the agent never got gives the words back.
-  const loose = looseDoor(new LooseWords(), {
+  // A sandbox's pile is shared by its room, so each word keeps its speaker's user id; else "user".
+  const loose = looseDoor(new LooseWords(undefined, undefined, Boolean(process.env[SANDBOX_BOOT_VAR])), {
     focusedId: () => store.focusedId,
     agentWorkspace: (terminalId) => {
       const hit = store.nodeAcrossWorkspaces(terminalId)

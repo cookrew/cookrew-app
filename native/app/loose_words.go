@@ -323,7 +323,7 @@ func (s *Store) loosePreview(words string, rows []whoRow) string {
 		return ""
 	}
 	n := len(s.loose.words)
-	if m := mentionTarget(words, rows); m != nil {
+	if m := mentionIn(words, "", rows); m != nil {
 		if n == 0 {
 			return ""
 		}
