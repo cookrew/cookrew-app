@@ -63,7 +63,7 @@ func (s *Store) chatStations(ws *FleetWorkspace) chatStations {
 	// An agent resting with a reply no one read is in it too: it stands in the feed below, and the
 	// capsule's list counts it (p6FaceWants), so the head and the capsule agree (owner 12-18).
 	for _, a := range append(slices.Clone(live), rest.Agents...) {
-		if a.Phase == "waiting" || s.chatUnread(a) {
+		if s.chatWantsOwner(a) {
 			if !seenHitl[a.ID] {
 				seenHitl[a.ID] = true
 				hitl = append(hitl, a)
@@ -135,6 +135,20 @@ func (s *Store) chatWatchWords(a FleetAgent) (string, string) {
 	mons := s.monsOf(a.ID)
 	shells := shellCount(mons)
 	return waitingWordOf("idle", runningCount(s.subsOf(a.ID)), len(mons)-shells, shells, "")
+}
+
+// chatWantsOwner is whether an agent wants the owner now: a question waits, or a reply it finished
+// is unread. An agent at work (thinking, or watching its monitors and subagents) does not, even
+// while its last reply stands unread in its block (owner 12-18: 「我感觉把agent状态改错了」 — the head
+// said "1 REPLIED" over a working agent). The feed head and the capsule's list both read this.
+func (s *Store) chatWantsOwner(a FleetAgent) bool {
+	if a.Phase == "waiting" {
+		return true
+	}
+	if a.Phase == "thinking" || s.chatWatching(a) {
+		return false
+	}
+	return s.chatUnread(a)
 }
 
 func (s *Store) chatReadCurrent(a FleetAgent) bool {

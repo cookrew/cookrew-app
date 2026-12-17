@@ -61,3 +61,25 @@ func TestAnAtFurtherOnAddressesTheAgent(t *testing.T) {
 		t.Fatalf("an unknown name addressed an agent: %+v", m)
 	}
 }
+
+// Owner 12-18 「我感觉把agent状态改错了」: 0.8.104 read "wants you" as the feed's unread, and an agent at
+// work keeps its last reply unread while its block stands — so the head said "1 REPLIED" over a
+// working agent, and the capsule listed it as "replied". An agent at work does not want the owner.
+func TestAWorkingAgentIsNotReplied(t *testing.T) {
+	working := FleetAgent{ID: "busy", Name: "Busy", Phase: "thinking"}
+	ws := &FleetWorkspace{ID: "w", Agents: []FleetAgent{working}}
+	s := &Store{chatShown: map[string]bool{"busy": true}}
+	s.slips.hist = map[string]*slipHist{
+		"busy": {records: []source.TurnRecord{{UUID: "b1", Reply: "the last answer", Final: true, EndedAt: 85}}},
+	}
+	if s.p6FaceWants(working) {
+		t.Fatal("the capsule lists a working agent as replied")
+	}
+	lanes := s.chatStations(ws)
+	if len(lanes.feed) != 1 {
+		t.Fatalf("the working agent left the feed: %+v", lanes)
+	}
+	if got := chatHitlWords(lanes.hitl); got != "" {
+		t.Fatalf("the head counts a working agent: %q", got)
+	}
+}
