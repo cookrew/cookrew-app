@@ -495,7 +495,8 @@ func (s *Store) stopAgentsChat(c *ui.Context, k Ink, ws *FleetWorkspace, w, h fl
 				if !escapedNew && c.Shortcut(0, ui.KeyEscape) {
 					s.chatSheet = ""
 				}
-				ui.Box(c).FillWidth().Height(max(1, f32(h)-foot-tabH)).Background(k.Paper).Children(func() {
+				ui.Box(c.Key("chat-station-" + s.chatSheet)).FillWidth().Height(max(1, f32(h)-foot-tabH)).Background(k.Paper).
+					Transition(phoneStation).Children(func() { // eases in (phone_motion.go)
 					ui.Scroll(c.Key("chat-sheet-" + s.chatSheet)).FillWidth().FillHeight().Children(func() {
 						ui.Column(c).FillWidth().Padding(8, 10).Gap(6).Children(func() {
 							if s.chatSheet == "bench" {
@@ -537,7 +538,11 @@ func (s *Store) stopAgentsChat(c *ui.Context, k Ink, ws *FleetWorkspace, w, h fl
 }
 
 func (s *Store) chatFeed(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatStations, arts stationArtifacts, width float32, narrow bool) {
-	ui.Column(c).Width(width).Grow(1).FillHeight().MinHeight(0).Clip().Children(func() {
+	col := ui.Column(c).Width(width).Grow(1).FillHeight().MinHeight(0).Clip()
+	if narrow {
+		col.Key("chat-station-").Transition(phoneStation) // back from the bench or the shelf, it eases in (phone_motion.go)
+	}
+	col.Children(func() {
 		s.chatFeedHeader(c, k, ws, lanes, arts)
 		s.looseRefresh(ws.ID, false)
 		tail := ws.ID + "/" + strconv.Itoa(len(s.loose.words))
@@ -891,14 +896,19 @@ func oneLine(text string) string {
 // chatPhoneTabs is a portrait phone's station switcher, above the feed: CHAT, BENCH, SHELF, each
 // 44 high with its count, so a thumb reaches them (owner 12-10).
 func (s *Store) chatPhoneTabs(c *ui.Context, k Ink, lanes chatStations, arts stationArtifacts, width float32) {
+	// A segmented control, as a phone's own apps draw one (owner 12-17 L260: the chosen tab was a
+	// 44 pt black slab): a quiet track, the chosen segment raised in card paper, 36 tall in a 44 row.
 	tab := func(id, label string) {
 		on := s.chatSheet == id
-		bg, fg := k.Paper, k.InkSoft
+		bg, fg := ui.Transparent, k.InkSoft
 		if on {
-			bg, fg = k.Ink, k.Paper
+			bg, fg = k.Card, k.Ink
 		}
-		tapFeel(ui.Box(c).Grow(1).Basis(0).Height(44).Radius(k.R(10)).Background(bg).AlignItems(ui.Center).Justify(ui.Center).
-			Label(label).OnClick(func() {
+		seg := ui.Box(c).Grow(1).Basis(0).Height(36).Radius(k.R(9)).Background(bg).AlignItems(ui.Center).Justify(ui.Center)
+		if on {
+			seg.InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 1, 3, 0, k.shadow(k.ShadowSm))
+		}
+		tapFeel(seg.Label(label).OnClick(func() {
 			if s.chatSheet == id {
 				s.chatSheet = ""
 				return
@@ -908,9 +918,18 @@ func (s *Store) chatPhoneTabs(c *ui.Context, k Ink, lanes chatStations, arts sta
 			ui.Text(c, Caps(label)).Font(Mono).FontSize(10).FontWeight(600).LetterSpacing(.8).TextColor(fg).NoWrap()
 		})
 	}
-	ui.Row(c).Width(width).Padding(4, 8).Gap(4).Children(func() {
+	ui.Row(c).Width(width).Padding(4, 8).Children(func() {
+		ui.Row(c).Grow(1).Height(44).Padding(4).Gap(2).Radius(k.R(12)).Background(k.Paper2).AlignItems(ui.Center).Children(func() {
+			s.chatPhoneTabRow(tab, lanes, arts)
+		})
+	})
+}
+
+// chatPhoneTabRow is the three segments: the chat, the bench, the shelf.
+func (s *Store) chatPhoneTabRow(tab func(id, label string), lanes chatStations, arts stationArtifacts) {
+	{
 		tab("", fmt.Sprintf("Chat · %d", len(lanes.feed)))
 		tab("bench", fmt.Sprintf("Bench · %d", len(lanes.bench)))
 		tab("shelf", fmt.Sprintf("Shelf · %d", arts.total()))
-	})
+	}
 }

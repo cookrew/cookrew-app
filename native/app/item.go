@@ -242,7 +242,9 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 	// On a phone the way back is the header's (zoom.css · max-width 700: the full view's
 	// controls are hidden), and the pager has no arrows (deck.css · .cr-deck-arrow).
 	if phone {
-		s.itemPagerAt(c, k, ids, things, w, insetY+sh+9-3, false) // the 24 dots 9 under the sheet, in their 30 row
+		if !s.pr.trayUp { // the box's tray stands there while it is up (full.go · fullWhere)
+			s.itemPagerAt(c, k, ids, things, w, insetY+sh+9-3, false) // the 24 dots 9 under the sheet, in their 30 row
+		}
 		return
 	}
 

@@ -214,14 +214,14 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 			}
 			ui.Text(c, msg).Font(Mono).FontSize(12).Italic().TextColor(k.Muted).Attach(ui.AnchorCenter, ui.AnchorCenter)
 		case s.item != "" && !inActive:
-			s.stageItem(c, k, w, h)
+			phonePage(c, "phone-item", w, h, func() { s.stageItem(c, k, w, h) }) // pushed on a phone (phone_motion.go)
 			if s.item != "" {
 				s.promptCorner(c, k, w, h)
 				return
 			}
 			s.stopAgents(c, k, w, h)
 		case s.full != "" && !inActive:
-			s.stageFull(c, k, w, h)
+			phonePage(c, "phone-full", w, h, func() { s.stageFull(c, k, w, h) }) // pushed on a phone (phone_motion.go)
 			if s.full != "" {
 				return
 			}

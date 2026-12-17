@@ -33,6 +33,9 @@ func (s *Store) promptInput(c *ui.Context, k Ink, to, name string, row whoRow, m
 			item = it.Name
 		}
 		ph = promptPlaceholder(agent, s.stopWord(), ws, item, waiting && menu == nil, hasWordsRow(menu))
+		if p.narrow && ph == forNew {
+			ph = forNewNarrow // the desk's words ran past a phone's box (owner 12-17 L260)
+		}
 		if agent == nil && s.looseOn() {
 			ph = loosePlaceholder
 			if p.narrow {

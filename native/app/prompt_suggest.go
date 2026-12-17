@@ -109,6 +109,9 @@ func (s *Store) promptSuggestList(c *ui.Context, k Ink, g promptSuggest, x, y, w
 		return
 	}
 	left, top := float32(x)+in.X-box.X, float32(y)+in.Y-box.Y
+	if p.trayUp {
+		top -= 32 + 8 // a phone's tray stands over the box: the list stands over it (owner 12-17 L260)
+	}
 	label := "Notes and browsers"
 	if g.pending.sigil == "@" {
 		label = "Agents"
