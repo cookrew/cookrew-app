@@ -287,3 +287,37 @@ func TestOneBarInPhoneFullView(t *testing.T) {
 		}
 	}
 }
+
+// No box under an artifact in full (owner 12-17, L267: 输入框在artifact视图下还存在，该退役): the chat
+// page's box, always open there, does not follow an artifact in, on a phone's pushed page, in a
+// desk's Active column or over the whole stage; back on the chat page it is there again.
+func TestNoBoxUnderAnArtifact(t *testing.T) {
+	for _, w := range []int{390, 1280} {
+		s, tt, settle := chatFullWorld(t, w)
+		ids, _, _ := s.itemDeck()
+		if len(ids) == 0 {
+			t.Skip("the fixture has no artifacts")
+		}
+		if _, ok := tt.Find("Send"); !ok {
+			t.Fatalf("w %d: the chat page has no box", w)
+		}
+		s.openItem(ids[0])
+		settle()
+		if _, ok := tt.Find("Send"); ok {
+			t.Errorf("w %d: the box stands under the artifact", w)
+		}
+		if w > p6NarrowW {
+			s.fullMax = true
+			settle()
+			if _, ok := tt.Find("Send"); ok {
+				t.Errorf("w %d: the box stands under the artifact over the whole stage", w)
+			}
+			s.fullMax = false
+		}
+		s.openItem("")
+		settle()
+		if _, ok := tt.Find("Send"); !ok {
+			t.Errorf("w %d: the chat page lost its box after the artifact", w)
+		}
+	}
+}
