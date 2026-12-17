@@ -6,6 +6,7 @@ import { guestBridge } from '../guest/guest-bridge'
 import { useCardRoom } from './card-room'
 import { RoomAvatar } from './RoomLines'
 import { RoomShareSheet } from './RoomShareSheet'
+import { OwnerRoomWork } from './work/OwnerRoomWork'
 
 /**
  * A SHARED CARD'S HEAD (Room UX v5 §1): the members as initial avatars, a dot
@@ -54,6 +55,8 @@ export function CardRoomTools({ card }: { card: { readonly id: string; readonly 
   return (
     <>
       <RoomMembers room={room.room} />
+      {/* The shared room's work (gulpill): the same room the members see, where the sandbox offers it. */}
+      <OwnerRoomWork cardRoom={room} />
       {target !== null && (
         <button type="button" className="cr-look-toggle cr-look-corner" title="Share this room" onClick={share}>
           SHARE

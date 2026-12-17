@@ -12,9 +12,12 @@ describe('auth page', () => {
       expect(html.startsWith('<!doctype html>')).toBe(true)
       expect(html).toContain('id="screen"')
       expect(html).toContain('id="who"')
-      expect(html).toContain('One account.')
+      expect(html).toContain('Jot it down.')
+      expect(html).toContain('<title>Sign in — gulpill 咕噜皮</title>')
       expect(html).toContain('© Cookrew')
-      expect(html).toContain('class="mark-coo"')
+      expect(html).toContain('class="gp-horizontal"')
+      expect(html).toContain('class="gp-logo"')
+      expect(html).not.toContain('COOKREW')
       expect(html).toContain('<span class="lock">')
       expect(html).toContain('auth.cookrew.dev</span>')
     }
@@ -66,6 +69,28 @@ describe('auth page', () => {
     expect(html).toContain('--cream:#f4efe4')
     expect(html).toContain('@media (prefers-color-scheme:dark)')
     expect(html).toContain('--font-serif')
+  })
+
+  it('wears gulpill 咕噜皮 by day: its paper and ink, white on deep violet for the main action', () => {
+    const html = authPageHtml({ ...base, path: '/' })
+    expect(html).toContain(':root{--cream:#FFF9F1;--cream-hi:#FFFFFF;')
+    expect(html).toContain('--ink:#322E5B;')
+    expect(html).toContain('--gp-action:#5045BF;--gp-on-action:#FFFFFF')
+    expect(html).toContain('.btn.primary{background:var(--gp-action);border-color:transparent;color:var(--gp-on-action)}')
+    expect(html).toContain('<meta name="theme-color" content="#FFF9F1" media="(prefers-color-scheme: light)">')
+    // the site's night palette still wins on a dark system: its rules are scoped past a plain :root
+    expect(html.indexOf(':root{--cream:#FFF9F1')).toBeGreaterThan(html.indexOf('@media (prefers-color-scheme:dark)'))
+    // the wordmark's ink travels with the palette, by day and by night
+    expect(html).toContain('--gp-word:#322E5B')
+    expect(html).toContain('--gp-word:#FFF9F1')
+  })
+
+  it('greets a visitor in the brand’s words, and keeps the heading the sign-in tests read', () => {
+    const script = ASSETS['auth.js']?.body ?? ''
+    expect(script).toContain("'Welcome back.', 'Sign in to gulpill 咕噜皮: your team jots it down, agents take it on.'")
+    expect(script).toContain("'New to gulpill? '")
+    expect(script).toContain("'Create a gulpill 咕噜皮 account. You choose its name.'")
+    expect(script).not.toContain('One account for every place you work.')
   })
 
   it('never offers an email sign-in', () => {

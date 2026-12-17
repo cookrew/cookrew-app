@@ -137,7 +137,7 @@ ${wasmShards ? "  // The large immutable shards are downloaded on demand and use
 // ── notifications (HITL phase 4) ──────────────────────────────────────────
 const OPEN = ${JSON.stringify(CONSOLE_OPEN_MESSAGE)}
 const ICON = '/icon-192.png'
-const GENERIC = { title: 'Cookrew', body: 'An agent needs you', tag: 'cookrew' }
+const GENERIC = { title: 'gulpill 咕噜皮', body: 'An agent needs you', tag: 'cookrew' }
 const NOWHERE = { machineId: null, workspaceId: null, agentId: null }
 // The shapes the console's own addresses take (console-route.ts, shared/machine-relay.ts).
 const MACHINE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/

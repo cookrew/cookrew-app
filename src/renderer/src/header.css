@@ -7,20 +7,32 @@
   gap: 12px;
 }
 
-/* THE MARK (owner 2026-11-12): the Co at the front of the bar, in the theme's ink. The 88px of
-   styles.css is the macOS window's traffic lights (Header.tsx · hasTrafficLights); with none
-   over it, the mark takes the front instead. */
+/* The macOS traffic lights reserve their space before the app's mark. */
 .cr-header:not(.cr-lights) {
   padding-left: 16px;
 }
 
 .cr-mark {
   flex: 0 0 auto;
-  width: 20px;
+  width: 23px;
   height: 25px;
-  background: var(--ink);
-  -webkit-mask: url('./brand/co-mark.svg') center / contain no-repeat;
-  mask: url('./brand/co-mark.svg') center / contain no-repeat;
+  background: url('./brand/symbol.svg') center / contain no-repeat;
+}
+
+@media (min-width: 940px) {
+  .cr-mark {
+    width: 112px;
+    border-radius: 8px;
+    background: var(--gulpill-paper) url('./brand/horizontal.svg') center / contain no-repeat;
+  }
+}
+
+.gulpill-welcome-mark {
+  display: block;
+  width: min(220px, 100%);
+  height: auto;
+  border-radius: var(--gulpill-radius-panel);
+  background: var(--gulpill-paper);
 }
 
 /* ---- the route: device / workspace / agent ---- */

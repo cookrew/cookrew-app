@@ -33,6 +33,10 @@ type RoomMessage struct {
 	At     float64    `json:"at"`
 	Author RoomAuthor `json:"author"`
 	Text   string     `json:"text"`
+	// Thought marks a shared idea line; ReplyTo the line it answers; Task a task snapshot.
+	Thought bool      `json:"thought,omitempty"`
+	ReplyTo int64     `json:"replyTo,omitempty"`
+	Task    *RoomTask `json:"task,omitempty"`
 }
 
 // ChatMember and ChatRoomNow are shared/room-chat.ts'.
@@ -53,6 +57,8 @@ type ChatRoomNow struct {
 	CardID    *string      `json:"cardId"`
 	AgentName string       `json:"agentName"`
 	Collab    bool         `json:"collab"`
+	// WorkAgents are the agents that can take the room's tasks.
+	WorkAgents []RoomWorkAgent `json:"workAgents,omitempty"`
 }
 
 // ChatRoomRead is a room and the messages said so far, oldest first.

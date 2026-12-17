@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Cookrew</string>
+	<string>gulpill 咕噜皮</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -30,7 +30,7 @@
 		<true/>
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Cookrew reaches your Mac on this network.</string>
+	<string>gulpill reaches your Mac on this network.</string>
 	<key>WKApplication</key>
 	<true/>
 	<key>WKWatchOnly</key>

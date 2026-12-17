@@ -38,6 +38,7 @@ const args = [
   ...(process.env.COOKREW_VERSION ? [`-c.extraMetadata.version=${process.env.COOKREW_VERSION}`] : []),
   '-c.appId=dev.cookrew.app.side',
   '-c.productName=Cookrew MyGo',
+  '-c.mac.extendInfo.CFBundleDisplayName=Cookrew MyGo',
   // The zip says which build it is, and that it is not the release one.
   '-c.mac.artifactName=Cookrew-MyGo-${version}-${arch}-mac.${ext}',
   `-c.directories.output=${out}`

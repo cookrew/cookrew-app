@@ -1,12 +1,12 @@
 {
-  "name": "Cookrew",
-  "short_name": "Cookrew",
-  "description": "A spatial workspace for a team of AI coding agents.",
+  "name": "gulpill 咕噜皮",
+  "short_name": "gulpill 咕噜皮",
+  "description": "A workspace for people and AI agents to make ideas real.",
   "start_url": ".",
   "scope": ".",
   "display": "fullscreen",
-  "background_color": "#f4efe4",
-  "theme_color": "#f4efe4",
+  "background_color": "#FFF9F1",
+  "theme_color": "#FFF9F1",
   "icons": [
     {
       "src": "icon-192.png",

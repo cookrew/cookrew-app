@@ -49,7 +49,7 @@ func menuFor(goos string, store *app.Store, win *mygo.Window) *mygo.Menu {
 			{Label: "Full Screen", ToolTip: app.ShortcutFullScreen.Label(goos), Click: func(*mygo.MenuItem, *mygo.Window) { win.ToggleFullScreen() }},
 		}},
 		mygo.Separator(),
-		{Label: "About Cookrew", Click: func(*mygo.MenuItem, *mygo.Window) { aboutDialog() }},
+		{Label: "About " + app.ProductName, Click: func(*mygo.MenuItem, *mygo.Window) { aboutDialog() }},
 		mygo.Separator(),
 		// The app's quit, as the Mac's ⌘Q: the window closes and with it the
 		// daemon, through the same quitsWithTheDaemon (main).
@@ -60,8 +60,8 @@ func menuFor(goos string, store *app.Store, win *mygo.Window) *mygo.Menu {
 func aboutDialog() {
 	mygo.Dialog.Message(mygo.MessageOptions{
 		Type:    mygo.MessageInfo,
-		Title:   "About Cookrew",
-		Message: "Cookrew " + appVersion(),
-		Detail:  "Your machines, workspaces and agents.",
+		Title:   "About " + app.ProductName,
+		Message: app.ProductName + " " + appVersion(),
+		Detail:  "A workspace for people and AI agents to make ideas real.",
 	})
 }

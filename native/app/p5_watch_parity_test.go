@@ -93,7 +93,8 @@ func (p5MoreSource) WatchInvite(context.Context, string) (json.RawMessage, error
 func (p5MoreSource) WatchForget(context.Context) (json.RawMessage, error)         { return nil, nil }
 
 // The ⋯ rows the bridge backs: the watch's two, the update found and the check,
-// usage data (parity/ref/p5-more-rows.png; the relay is sealed only, with no row, since 2026-12-08). Each row's band is held
+// usage data (parity/ref/p5-more-rows.png; the relay is sealed only, with no row, since 2026-12-08;
+// no Workspaces… or Agent light since 12-18, so every band sits 64 higher). Each row's band is held
 // to the budget by itself, so the menu's average cannot hide one.
 func TestP5MoreRowsParity(t *testing.T) {
 	s := shellParityStore(t)
@@ -105,7 +106,7 @@ func TestP5MoreRowsParity(t *testing.T) {
 	for _, band := range []struct {
 		name   string
 		y0, y1 int
-	}{{"more-rows", 40, 657}, {"watch-row", 278, 342}, {"update-row", 374, 516}, {"telemetry-row", 516, 657}} {
+	}{{"more-rows", 40, 593}, {"watch-row", 214, 278}, {"update-row", 310, 452}, {"telemetry-row", 452, 593}} {
 		p5Shot(t, "more-rows", s, 1180, 1100, image.Rect(905, band.y0, 1170, band.y1), 4.5, 0.06)
 		_ = band.name
 	}

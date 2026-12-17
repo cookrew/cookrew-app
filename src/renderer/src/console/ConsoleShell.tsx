@@ -1,3 +1,4 @@
+import { GulpillWelcomeMark } from '../CrLogoMark'
 import { Component, Suspense, lazy, useEffect, useState, useSyncExternalStore } from 'react'
 import type { ConsoleParts } from './console-wiring'
 import { ConsoleDevicesView } from './ConsoleDevicesView'
@@ -35,7 +36,7 @@ class ChunkBoundary extends Component<{ onBack: () => void; say?: string; childr
     return (
       <main className="cd-page">
         <p className="cd-line" role="alert">
-          {this.props.say ?? 'This machine’s view could not be loaded.'} Cookrew may have been updated since this page was opened.
+          {this.props.say ?? 'This machine’s view could not be loaded.'} gulpill may have been updated since this page was opened.
         </p>
         <p className="cd-gate-ways">
           <button type="button" className="cd-primary" onClick={() => window.location.reload()}>
@@ -70,7 +71,7 @@ export function ConsoleShell({ parts }: { parts: ConsoleParts }): React.JSX.Elem
   if (view.kind === 'starting') {
     return (
       <main className="cd-page cd-signin" aria-busy="true">
-        <h1 className="cd-mark">Cookrew</h1>
+        <h1 className="cd-mark"><GulpillWelcomeMark /></h1>
       </main>
     )
   }
@@ -81,7 +82,7 @@ export function ConsoleShell({ parts }: { parts: ConsoleParts }): React.JSX.Elem
         <Suspense
           fallback={
             <main className="cd-page cd-signin" aria-busy="true">
-              <h1 className="cd-mark">Cookrew</h1>
+              <h1 className="cd-mark"><GulpillWelcomeMark /></h1>
             </main>
           }
         >
@@ -127,8 +128,8 @@ function SignIn({ parts, notice }: { parts: ConsoleParts; notice: string | null 
   }
   return (
     <main className="cd-page cd-signin">
-      <h1 className="cd-mark">Cookrew</h1>
-      <p className="cd-lead">Your machines and their agents, from any browser.</p>
+      <h1 className="cd-mark"><GulpillWelcomeMark /></h1>
+      <p className="cd-lead">A workspace for people and AI agents to make ideas real.</p>
       <button type="button" className="cd-primary" disabled={busy} onClick={() => void go()}>
         Sign in
       </button>

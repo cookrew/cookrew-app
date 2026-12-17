@@ -1,6 +1,7 @@
 import type { Release } from './releases'
 import { LEGAL_PUBLISHED } from './site-legal-entity'
 import { DEFINITION, FACTS, GITHUB_REPO, LISTED_FEATURES, SITE_NAME, SITE_ORIGIN, type Faq } from './site-content'
+import { BRAND_COLORS, BRAND_ICON_PNG, BRAND_NAME, BRAND_SHORT_NAME } from './site-brand'
 
 /**
  * WHAT A MACHINE READS — structured data and the crawl files.
@@ -129,19 +130,23 @@ export function sitemapXml(): string {
   ].join('\n')
 }
 
-/** The pixel mark: a phosphor screen with three lines and a blinking cursor. */
+/** The favicon: gulpill 咕噜皮's square icon on its paper tile (site-brand.ts). */
 export { FAVICON_SVG } from './site-brand'
 
-export function webManifest(): string {
+/** The app's name and icon as a browser installs it: the brand's (site-brand.ts), on its paper. `frames` is where the PNG icon is served (site-shell.ts · SITE_FRAMES). */
+export function webManifest(frames: string): string {
   return JSON.stringify({
-    name: SITE_NAME,
-    short_name: SITE_NAME,
+    name: BRAND_NAME,
+    short_name: BRAND_SHORT_NAME,
     description: DEFINITION,
     start_url: '/',
     display: 'browser',
-    background_color: '#faf8f4',
-    theme_color: '#f4efe4',
-    icons: [{ src: '/favicon.svg', sizes: 'any', type: 'image/svg+xml' }]
+    background_color: BRAND_COLORS.paper,
+    theme_color: BRAND_COLORS.paper,
+    icons: [
+      { src: '/favicon.svg', sizes: 'any', type: 'image/svg+xml' },
+      { src: `${frames}${BRAND_ICON_PNG}`, sizes: '512x512', type: 'image/png' }
+    ]
   })
 }
 

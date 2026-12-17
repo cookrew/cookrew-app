@@ -1,6 +1,6 @@
 import type { ServerResponse } from 'node:http'
 import { ASSET_VERSION } from './assets-bundle'
-import { BRAND_MARK_SVG } from './site-brand'
+import { BRAND_MARK_CSS, BRAND_MARK_HTML, BRAND_NAME, BRAND_SHARE_IMAGE } from './site-brand'
 import { GITHUB_REPO, SITE_ORIGIN, listedFeatures } from './site-content'
 import { jsonLd } from './site-seo'
 import { webCopy } from './v3-copy'
@@ -256,8 +256,8 @@ export function respondPage(response: ServerResponse, rendered: Page): void {
   response.end(payload)
 }
 
-/** The header mark: the ink lockup (site-brand.ts), still. */
-const LOGO = BRAND_MARK_SVG
+/** The header mark: gulpill 咕噜皮's horizontal logo, the symbol alone when the header is narrow (site-brand.ts). */
+const LOGO = BRAND_MARK_HTML
 
 /** The app's four fonts, from the bundle; `optional` because a font that arrives late must not shift the page — they are preloaded, so it rarely does. */
 const FONT_FACES = `
@@ -277,7 +277,7 @@ const alternates = (en: string): string => {
 function head(options: ShellOptions): string {
   const url = options.path === undefined ? null : `${SITE_ORIGIN}${options.path}`
   const description = options.description ?? ''
-  const image = options.image ?? `${SITE_FRAMES}og-site.jpg`
+  const image = options.image ?? `${SITE_FRAMES}${BRAND_SHARE_IMAGE}`
   return [
     `<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">`,
     `<title>${esc(options.title)}</title>`,
@@ -285,7 +285,7 @@ function head(options: ShellOptions): string {
     options.noindex ? `<meta name="robots" content="noindex">` : '',
     url ? `<link rel="canonical" href="${esc(url)}">` : '',
     staticSite !== null && options.path !== undefined && translated(englishPath(options.path)) ? alternates(englishPath(options.path)) : '',
-    `<meta property="og:site_name" content="Cookrew"><meta property="og:type" content="website">`,
+    `<meta property="og:site_name" content="${BRAND_NAME}"><meta property="og:type" content="website">`,
     `<meta property="og:title" content="${esc(options.title)}">`,
     description ? `<meta property="og:description" content="${esc(description)}">` : '',
     url ? `<meta property="og:url" content="${esc(url)}">` : '',
@@ -320,7 +320,7 @@ function shell(options: ShellOptions, main: string): string {
 <html lang="${htmlLang()}"><head>${head(options)}<style>${FONT_FACES}${SITE_STYLE}</style></head>
 <body>
 <header class="hdr"><div class="wrap">
-<a class="mark" href="${local('/')}" aria-label="${tr('Cookrew home', 'Cookrew 首页')}">${LOGO}</a>
+<a class="mark" href="${local('/')}" aria-label="${tr(`${BRAND_NAME} home`, `${BRAND_NAME} 首页`)}">${LOGO}</a>
 <span class="chip">${tr('your agents on every machine · one account', '每台机器上的 agent · 一个账号')}</span>
 <nav class="top">${top}<a class="btn sm" href="${esc(staticSite.console)}/">${icon('mac')} ${tr('Open console', '打开控制台')}</a></nav>${prefs}
 </div></header>
@@ -328,7 +328,7 @@ ${main}
 <footer><div class="wrap">
 <nav class="row" aria-label="${tr('Features', '功能')}">${listedFeatures().map((f) => `<a href="${local(`/features/${f.slug}`)}">${esc(f.title)}</a>`).join('')}</nav>
 <nav class="row" aria-label="${tr('Site', '站点')}" style="margin-top:8px"><a href="${local('/#flow')}">${tr('Features', '功能')}</a><a href="${local('/#start')}">${tr('Get started', '开始使用')}</a><a href="${local('/#download')}">${tr('Download', '下载')}</a><a href="${local('/apps')}">${tr('Apps', '应用')}</a><a href="${esc(staticSite.console)}/">${tr('Console', '控制台')}</a><a href="${esc(staticSite.auth)}/account">${tr('Account', '账号')}</a><a href="${GITHUB_REPO}">${tr('Source', '源码')}</a><a href="${GITHUB_REPO}/releases">${tr('Releases', '版本')}</a>${LEGAL_PUBLISHED ? `<a href="/privacy">${tr('Privacy', '隐私（英文）')}</a><a href="/terms">${tr('Terms', '条款（英文）')}</a>` : ''}</nav>
-<p class="meta" style="margin-top:12px">${tr(`Cookrew is open source under the MIT license. This site is static and nothing here signs you in. No script runs on it except Note at /app/note, which keeps its sheet in your own browser. Your machines are in the console; your account is at ${esc(new URL(staticSite.auth).host)}.`, `Cookrew 以 MIT 许可开源。本站是静态网站，不会让你登录；除了 /app/note 的 Note（表格只存在你自己的浏览器里），不运行任何脚本。你的机器在控制台里；你的账号在 ${esc(new URL(staticSite.auth).host)}。`)}</p>
+<p class="meta" style="margin-top:12px">${tr(`${BRAND_NAME} is open source under the MIT license. This site is static and nothing here signs you in. No script runs on it except Note at /app/note, which keeps its sheet in your own browser. Your machines are in the console; your account is at ${esc(new URL(staticSite.auth).host)}.`, `${BRAND_NAME} 以 MIT 许可开源。本站是静态网站，不会让你登录；除了 /app/note 的 Note（表格只存在你自己的浏览器里），不运行任何脚本。你的机器在控制台里；你的账号在 ${esc(new URL(staticSite.auth).host)}。`)}</p>
 </div></footer>
 </body></html>`
   }
@@ -363,14 +363,14 @@ ${main}
 <html lang="en"><head>${head(options)}${styles}<style>${FONT_FACES}${SITE_STYLE}${ACCOUNT_STYLE}</style>${scripts}</head>
 <body data-home="${esc(home)}">
 <header class="hdr"><div class="wrap">
-<a class="mark" href="${esc(site)}/" aria-label="Cookrew home">${LOGO}</a>
+<a class="mark" href="${esc(site)}/" aria-label="${BRAND_NAME} home">${LOGO}</a>
 <span class="chip">account &amp; security</span>
 <nav class="top">${out}${account}</nav>
 </div></header>
 ${main}
 <footer><div class="wrap">
-<nav class="row" aria-label="Cookrew"><a href="${GITHUB_REPO}">Source</a><a href="${GITHUB_REPO}/releases">Releases</a></nav>
-<p class="meta" style="margin-top:12px">Cookrew is open source under the MIT license. This page is your account: it reaches none of your machines. Those are in the console.</p>
+<nav class="row" aria-label="${BRAND_NAME}"><a href="${GITHUB_REPO}">Source</a><a href="${GITHUB_REPO}/releases">Releases</a></nav>
+<p class="meta" style="margin-top:12px">${BRAND_NAME} is open source under the MIT license. This page is your account: it reaches none of your machines. Those are in the console.</p>
 </div></footer>
 <div class="toast" id="toast" hidden></div>
 ${options.kind === 'app' ? ACCOUNT_SHEET : ''}
@@ -409,11 +409,11 @@ const RAW_STYLE = `
 --note-bg:#f2e6bf;--lift:0 1px 2px rgba(40,30,15,.06),0 10px 28px rgba(40,30,15,.1);--lift-sm:0 1px 2px rgba(40,30,15,.06),0 3px 10px rgba(40,30,15,.07);
 --font-pixel:'JetBrains Mono','SF Mono',Menlo,monospace;--font-screen:'JetBrains Mono','SF Mono',Menlo,monospace;
 --font-serif:'Iowan Old Style','Palatino Linotype',Palatino,'Songti SC','STSong',Georgia,serif;
---font-mono:'JetBrains Mono','SF Mono',Menlo,monospace;--font-body:'Inter',-apple-system,BlinkMacSystemFont,sans-serif;color-scheme:light dark}
+--font-mono:'JetBrains Mono','SF Mono',Menlo,monospace;--font-body:'Inter',-apple-system,BlinkMacSystemFont,sans-serif;--gp-word:#322E5B;color-scheme:light dark}
 @media (prefers-color-scheme:dark){:root{--cream:#15130f;--cream-hi:#211e18;--cream-md:#1d1a15;--cream-lo:#27231c;--ink:#ece4d2;
 --ink-soft:#b3a993;--muted:#9a917f;--dim:#6f6859;--line:rgba(236,228,210,.38);--line-soft:rgba(236,228,210,.16);--hair:rgba(236,228,210,.16);
 --amber:#d6a24e;--amber-soft:#3a2f1c;--amber-deep:#d49a5a;--seal:#c88a47;--seal-fill:#c88a47;--on-seal:#15130f;--wash:rgba(200,160,100,.1);
---phos-bg:#0f0d0a;--hp:#7fae6a;--rose:#e06a55;--violet:#a593c9;--violet-hi:#3e3558;--note-bg:#362e18;
+--gp-word:#FFF9F1;--phos-bg:#0f0d0a;--hp:#7fae6a;--rose:#e06a55;--violet:#a593c9;--violet-hi:#3e3558;--note-bg:#362e18;
 --lift:0 1px 2px rgba(0,0,0,.3),0 12px 32px rgba(0,0,0,.4);--lift-sm:0 1px 2px rgba(0,0,0,.3),0 4px 12px rgba(0,0,0,.3)}}
 *{box-sizing:border-box}html{scroll-behavior:smooth}[hidden]{display:none!important}
 body{margin:0;background:var(--cream);color:var(--ink);font:16px/1.6 var(--font-body);-webkit-font-smoothing:antialiased}
@@ -424,7 +424,8 @@ a{color:inherit}
 .hdr .wrap{display:flex;align-items:center;gap:14px;min-height:56px;flex-wrap:wrap;padding-top:8px;padding-bottom:8px}
 @media (max-width:760px){.hdr .wrap>.chip{display:none}.hdr nav.top{margin-left:0;width:100%;order:2}.hdr .prefs{margin-left:auto;order:1}}
 .mark{display:flex;align-items:center;gap:9px;text-decoration:none;font:700 15px var(--font-pixel);letter-spacing:.12em}
-.mark-coo{width:25px;height:31px;display:block;flex:0 0 auto;overflow:visible;color:var(--ink)}
+.mark{min-height:44px}
+${BRAND_MARK_CSS}
 
 nav.top{display:flex;gap:6px;margin-left:auto;flex-wrap:wrap}
 .chip{font:8.5px var(--font-pixel);letter-spacing:.06em;text-transform:uppercase;color:var(--ink);background:var(--cream-md);border:1px solid var(--line);padding:2px 6px;white-space:nowrap;display:inline-flex;align-items:center;gap:5px}

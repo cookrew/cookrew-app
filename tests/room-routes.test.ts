@@ -304,6 +304,8 @@ describe('who reaches the room', () => {
       last: null,
       // The card whose CHAT is the room (Room UX v5); none in this rig.
       cardId: null,
+      // The agents a task may go to (room-work.ts): none before the room has a card.
+      workAgents: [],
       // Room collaboration: off until the owner turns it on (room-collab.ts).
       collab: { on: false, hosted: 'verified' }
     })
@@ -1098,5 +1100,55 @@ describe('a member’s canvas lasts as long as their standing (security review)'
     for (const path of ['/api/events?board=1', '/api/events?route=2', '/api/events?boot=x&board=1']) {
       expect((await r.send('GET', path, r.asGuest('GET', path))).status, path).toBe(403)
     }
+  })
+})
+
+describe('the room’s work through the door (room-work.ts): POST /api/room/messages { action }', () => {
+  const act = (r: ReturnType<typeof room>, headers: Record<string, string>, action: unknown) => r.send('POST', '/api/room/messages', headers, { action })
+  const guest = (r: ReturnType<typeof room>) => r.asGuest('POST', '/api/room/messages')
+  const start = { kind: 'start', requestId: 'request-0000000001', sourceIds: [1], agentId: 't-agent', instruction: 'Make it', expected: 'A page' }
+
+  it('a thought is kept as one, by whoever the door let in, and asks nothing', async () => {
+    const r = room()
+    const mine = await act(r, r.owner, { kind: 'record', text: '@agent a thought, not an ask' })
+    expect(mine.status).toBe(201)
+    expect(json(mine).message).toMatchObject({ thought: true, author: { username: OWNER, role: 'owner' } })
+    const theirs = await act(r, guest(r), { kind: 'record', text: 'me too', replyTo: 1, author: { username: OWNER, role: 'owner' } })
+    expect(theirs.status).toBe(201)
+    expect(json(theirs).message).toMatchObject({ thought: true, replyTo: 1, author: { username: GUEST, role: 'guest' } })
+    await r.service.agent.idle()
+    expect(r.ask).not.toHaveBeenCalled()
+    // Read back and streamed like any line.
+    const page = json(await r.send('GET', '/api/room/messages?after=0', r.owner)).messages as { thought?: boolean }[]
+    expect(page.map((one) => one.thought)).toEqual([true, true])
+  })
+
+  it('refuses an action that does not parse', async () => {
+    const r = room()
+    for (const action of [{ kind: 'nuke' }, { kind: 'start', requestId: 'short' }, 'record', { kind: 'decide', requestId: 'request-0000000001', taskId: 'x', revision: 0, decision: 'accept' }]) {
+      const refused = await act(r, r.owner, action)
+      expect(refused.status, JSON.stringify(action)).toBe(400)
+      expect(json(refused)).toEqual({ error: 'invalid_action' })
+    }
+    expect(r.service.messages(0)).toEqual([])
+  })
+
+  it('a member starts work only while collaboration is on, and never once off the list', async () => {
+    const r = room()
+    await act(r, r.owner, { kind: 'record', text: 'a thought' })
+    const off = await act(r, guest(r), start)
+    expect(off.status).toBe(403)
+    expect(json(off)).toEqual({ error: 'agent_owner_only' })
+    expect(r.service.messages(0)).toHaveLength(1)
+    await r.service.setCollab(true, OWNER, ROOM_COLLAB_ACK)
+    // Through the door and consent: this room's harness has no agent card, which the work says as itself.
+    expect(json(await act(r, guest(r), start))).toEqual({ error: 'task_forbidden' })
+    r.setGuests([])
+    expect((await act(r, guest(r), start)).status).toBe(401)
+  })
+
+  it('an ended room takes no action', async () => {
+    const r = room({ state: 'ended' })
+    expect((await act(r, r.owner, { kind: 'record', text: 'late' })).status).toBe(409)
   })
 })

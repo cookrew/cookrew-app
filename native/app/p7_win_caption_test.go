@@ -100,10 +100,10 @@ func TestWinCaptionButtons(t *testing.T) {
 		t.Fatalf("restore: maximized %v, presses %d", c.maximized, c.max)
 	}
 
-	// The Co opens the app's menu; a right click on the bar opens the window's.
-	tt.Click("Cookrew menu")
+	// The brand mark opens the app's menu; a right click on the bar opens the window's.
+	tt.Click(ProductName + " menu")
 	if c.menu != 1 {
-		t.Fatalf("the Co opened the menu %d times", c.menu)
+		t.Fatalf("the brand mark opened the menu %d times", c.menu)
 	}
 	tt.RightClickAt(600, 20)
 	if c.sys != 1 {

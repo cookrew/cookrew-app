@@ -5,6 +5,8 @@ package main
 import (
 	"testing"
 
+	"github.com/cookrew/cookrew-app/native/app"
+
 	"github.com/egoist/mygo"
 )
 
@@ -36,7 +38,7 @@ func TestWindowsMenu(t *testing.T) {
 				close = it.Accelerator == "Ctrl+Shift+W" && it.ToolTip == "Ctrl+Shift+W"
 			case "Exit":
 				exit = true
-			case "About Cookrew":
+			case "About " + app.ProductName:
 				about = true
 			case "Full Screen":
 				full = it.ToolTip == "F11"

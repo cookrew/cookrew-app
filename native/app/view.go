@@ -58,6 +58,8 @@ func (s *Store) viewSized(c *ui.Context, ww, wh float32) {
 			return
 		}
 		s.guard(c, func() { s.window(c, k, ww, wh) })
+		// A room's page: its conversation and the capsule, over the stage (room_desk_view.go).
+		s.guard(c, func() { s.roomDeskView(c, k, ww, wh) })
 		// The room's share sheet is the window's modal: over everything (p7_room_sheet.go).
 		if s.p7RoomUI.Open {
 			s.p7RoomSheetView(c, ww, wh, k)

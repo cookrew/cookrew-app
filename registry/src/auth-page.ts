@@ -1,4 +1,4 @@
-import { BRAND_MARK_SVG } from './site-brand'
+import { BRAND_COLORS, BRAND_LOGO_USE, BRAND_MARK_CSS, BRAND_MARK_USE, BRAND_NAME, BRAND_SPRITE } from './site-brand'
 import { LEGAL_PUBLISHED } from './site-legal-entity'
 import { esc, SITE_STYLE } from './site-shell'
 
@@ -16,6 +16,8 @@ import { esc, SITE_STYLE } from './site-shell'
  * The palette is the site's own (SITE_STYLE's :root blocks, light and dark),
  * so the two origins cannot drift apart in colour; the rest of the dress is
  * this page's, kept small because the whole registry ships as one ConfigMap.
+ * By day the page wears gulpill 咕噜皮 over that palette (BRAND below): its
+ * paper, its ink, its violet for actions; by night it keeps the site's.
  */
 
 export interface AuthPageOptions {
@@ -61,21 +63,17 @@ body{margin:0;min-height:100vh;display:flex;flex-direction:column;${PAPER};color
 a{color:inherit}
 :focus-visible{outline:2px solid var(--seal);outline-offset:2px}
 .top,.foot{width:100%;max-width:1200px;margin:0 auto;padding:22px 32px;display:flex;align-items:center;justify-content:space-between;gap:14px}
-.mark{display:flex;align-items:center;gap:11px;text-decoration:none;font:700 13px var(--font-mono);letter-spacing:.24em}
-.mark-coo{width:25px;height:31px;display:block;overflow:visible;color:var(--ink)}
+.mark{display:flex;align-items:center;min-height:44px;text-decoration:none}
+${BRAND_MARK_CSS}
+.intro .gp-logo{margin:0 0 26px}
 .lock{display:inline-flex;align-items:center;gap:7px;font:500 12.5px var(--font-mono);color:var(--ink-soft)}
 .lock svg{width:14px;height:14px}
 .layout{flex:1;width:100%;max-width:1200px;margin:0 auto;padding:20px 32px 44px;display:grid;grid-template-columns:minmax(0,1fr) 456px;gap:56px;align-items:center}
 .intro{padding-left:clamp(0px,4vw,56px)}
-.intro .kick{font:600 10.5px var(--font-mono);letter-spacing:.18em;text-transform:uppercase;color:var(--amber-deep);margin:0 0 22px}
-.intro .kick::before{content:'';display:inline-block;width:22px;height:1px;background:currentColor;vertical-align:middle;margin-right:10px}
-.intro h1{font:600 clamp(46px,5.2vw,76px)/1.02 var(--font-serif);letter-spacing:-.015em;margin:0 0 24px}
+.intro h1{font:700 clamp(40px,4.4vw,62px)/1.06 var(--font-body);letter-spacing:-.025em;margin:0 0 22px}
 .intro h1 em{color:var(--amber-deep)}
-.intro .sub{font:19px/1.55 var(--font-serif);color:var(--ink-soft);margin:0 0 34px;max-width:32ch}
-.crew{display:flex;align-items:center;gap:14px;margin:0 0 28px}
-.avs{display:flex}.avs .av+.av{margin-left:-10px}
+.intro .sub{font:18px/1.55 var(--font-body);color:var(--ink-soft);margin:0 0 34px;max-width:34ch}
 .av{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;flex:0 0 auto;font:600 17px var(--font-serif);background:var(--amber);color:#1d1a16;border:3px solid var(--cream);box-shadow:var(--lift-sm)}
-.av.b{background:var(--seal-fill);color:var(--on-seal)}.av.c{background:var(--violet-hi);color:var(--ink)}
 .cap{font:500 10.5px var(--font-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
 .ways{display:flex;align-items:center;gap:10px}
 .ways i{width:40px;height:40px;border:1px solid var(--line-soft);border-radius:11px;display:grid;place-items:center;background:var(--cream-hi);color:var(--ink-soft)}
@@ -90,12 +88,12 @@ a{color:inherit}
 .ucode{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:6px;font:600 10px var(--font-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
 .ucode span{white-space:nowrap;font:700 15px var(--font-mono);letter-spacing:.14em;color:var(--ink);background:var(--amber-soft);padding:2px 8px;border-radius:6px}
 .k{font:600 10px var(--font-mono);letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin:0 0 10px}
-h2{font:600 30px/1.14 var(--font-serif);letter-spacing:-.01em;margin:0 0 8px}
+h2{font:700 28px/1.18 var(--font-body);letter-spacing:-.02em;margin:0 0 8px}
 #screen h2:focus,#screen h2:focus-visible{outline:none}
 .lede{margin:0 0 22px;color:var(--ink-soft)}
 .btn{display:flex;width:100%;justify-content:center;align-items:center;gap:9px;font:600 11.5px var(--font-mono);letter-spacing:.09em;text-transform:uppercase;padding:13px 16px;border:1.5px solid var(--line);border-radius:9px;background:var(--cream-hi);color:var(--ink);cursor:pointer;text-decoration:none;transition:background .15s,border-color .15s}
 .btn:hover{background:var(--amber-soft);border-color:var(--ink)}
-.btn.primary{background:var(--amber);border-color:transparent;color:#1d1a16}.btn.primary:hover{border-color:var(--ink)}
+.btn.primary{background:var(--gp-action);border-color:transparent;color:var(--gp-on-action)}.btn.primary:hover{background:var(--gp-action);border-color:var(--ink)}
 .btn[disabled]{opacity:.45;pointer-events:none}.btn[aria-busy=true]{opacity:.7;cursor:progress}
 .btn svg{width:15px;height:15px;flex:0 0 auto}
 .btn+.btn,.pair+.btn,.btn+.pair{margin-top:10px}
@@ -149,6 +147,17 @@ h2{font:600 30px/1.14 var(--font-serif);letter-spacing:-.01em;margin:0 0 8px}
 `
 const PALETTE = tokensUsedBy(STYLE)
 
+/**
+ * gulpill 咕噜皮 by day (tokens.css in the rebrand package, mapped onto the site's names): paper,
+ * ink, violet focus and actions, coral kept to small marks. A plain `:root` loses to the site's
+ * night rules (scoped `:root:not(…)`), so a dark system still gets the site's night palette; the
+ * action colours hold in both, white on the brand's deep violet.
+ */
+const BRAND = `:root{--cream:${BRAND_COLORS.paper};--cream-hi:${BRAND_COLORS.surface};--ink:${BRAND_COLORS.ink};--ink-soft:${BRAND_COLORS.secondary};--muted:${BRAND_COLORS.secondary};` +
+  `--line-soft:${BRAND_COLORS.divider};--hair:${BRAND_COLORS.divider};--amber:${BRAND_COLORS.artifact};--amber-soft:${BRAND_COLORS.agentBg};--amber-deep:${BRAND_COLORS.agentText};` +
+  `--seal:${BRAND_COLORS.focus};--seal-fill:${BRAND_COLORS.action};--on-seal:${BRAND_COLORS.onAction};` +
+  `--gp-action:${BRAND_COLORS.action};--gp-on-action:${BRAND_COLORS.onAction}}`
+
 const LOCK =
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V6.5a4 4 0 0 1 8 0V10"/></svg>'
 const WAY_ICONS: Readonly<Record<'web' | 'desktop' | 'cli', string>> = {
@@ -181,11 +190,11 @@ export function authPageHtml(opts: AuthPageOptions): string {
     : ''
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Sign in — Cookrew</title><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
-<meta name="theme-color" content="#f4efe4" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#15130f" media="(prefers-color-scheme: dark)">
+<title>Sign in — ${BRAND_NAME}</title><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="${BRAND_COLORS.paper}" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#15130f" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <style>${FONT_FACES(version)}
-${PALETTE}${STYLE}</style>
+${PALETTE}${BRAND}${STYLE}</style>
 <script src="/assets/auth-kit.js?v=${version}" defer></script>
 <script src="/assets/auth-enrol.js?v=${version}" defer></script>
 <script src="/assets/auth-step.js?v=${version}" defer></script>
@@ -193,19 +202,19 @@ ${PALETTE}${STYLE}</style>
 <script src="/assets/auth.js?v=${version}" defer></script>
 </head>
 <body data-path="${path}" data-product="${product}" data-legal="${LEGAL_PUBLISHED ? '1' : ''}">
-<header class="top"><a class="mark" href="${product}/" aria-label="Cookrew home">${BRAND_MARK_SVG}<span>COOKREW</span></a>
+${BRAND_SPRITE}
+<header class="top"><a class="mark" href="${product}/" aria-label="${BRAND_NAME} home">${BRAND_MARK_USE}</a>
 <span class="lock">${LOCK}${esc(hostOf(opts.authOrigin))}</span></header>
 <main class="layout">
-<aside class="intro"><p class="kick">A little less friction.</p>
-<h1>One account.<br>Everywhere<br>you <em>work.</em></h1>
-<p class="sub">Your teams, your devices, your work. One familiar way in, wherever you are.</p>
-<div class="crew" aria-hidden="true"><span class="avs"><span class="av">M</span><span class="av b">A</span><span class="av c">S</span></span><span class="cap">Your account. Your crew.</span></div>
+<aside class="intro">${BRAND_LOGO_USE}
+<h1>Jot it down.<br>Agents <em>take it on.</em></h1>
+<p class="sub">Your team’s ideas, your agents’ work, one shared workspace. One account, wherever you are.</p>
 <div class="ways" aria-hidden="true">${wayIcon('web')}<b></b>${wayIcon('desktop')}<b></b>${wayIcon('cli')}<span class="cap">Web · Desktop · Terminal</span></div></aside>
-<section class="card" aria-label="Cookrew sign-in">
+<section class="card" aria-label="${BRAND_NAME} sign-in">
 <div class="who" id="who" hidden></div>
 <div id="screen" aria-live="polite"><p class="said calm">Reading this sign-in…</p>
 <noscript><h2>This page needs JavaScript.</h2><p class="lede">Signing in runs a passkey and a few checks in your browser. Turn JavaScript on for auth.cookrew.dev, then reload.</p></noscript></div>
-<div class="cardfoot"><span>Your credentials stay private.</span><span>Cookrew account</span></div>
+<div class="cardfoot"><span>Your credentials stay private.</span><span>${BRAND_NAME} account</span></div>
 </section>
 </main>
 <footer class="foot"><span>© Cookrew</span><nav aria-label="Cookrew"><a href="${product}/">cookrew.dev</a>${legal}</nav></footer>

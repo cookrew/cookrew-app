@@ -1,0 +1,25 @@
+/* gulpill · 品牌色与界面建议。保留现有应用的语义变量，按需映射。 */
+:root {
+  --gulpill-paper: #FFF9F1;
+  --gulpill-surface: #FFFFFF;
+  --gulpill-ink: #322E5B;
+  --gulpill-secondary: #655F7D;
+  --gulpill-agent: #786EF5;
+  --gulpill-artifact: #FF8564;
+  --gulpill-agent-bg: #EFEDFF;
+  --gulpill-agent-text: #493DA8;
+  --gulpill-artifact-bg: #FFE9E0;
+  --gulpill-artifact-text: #923B24;
+  --gulpill-action-bg: #5045BF;
+  --gulpill-action-text: #FFFFFF;
+  --gulpill-focus: #493DA8;
+  --gulpill-divider: #E5DEDA;
+  --gulpill-radius-panel: 16px;
+  --gulpill-radius-control: 10px;
+  --gulpill-radius-capsule: 999px;
+  --gulpill-touch-min: 44px;
+  --gulpill-handoff-time: 250ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { --gulpill-handoff-time: 0ms; }
+}

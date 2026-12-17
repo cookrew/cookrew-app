@@ -45,6 +45,7 @@ import { deviceSeat, seated, settleSeat, takeSeat } from './device-seat'
 import { SEAT_GONE, type WorkspaceCheck, type WorkspaceRemovePlan } from '../../shared/workspace-door'
 import type { SousCommandResult } from '../../main/sous-control'
 import { mentionsAgent, ROOM_TEXT_MAX, type RoomMessage } from '../../shared/room'
+import { parseRoomAction } from '../../shared/room-work'
 import { chatErrorOf, chatMessagesOf, chatRoomOf, sentMessageOf, type ChatAnswer, type ChatRoomRead } from '../../shared/room-chat'
 import type { WorkspaceMeta } from '../../shared/model'
 import { fetchGauges } from './relay-gauges'
@@ -805,8 +806,12 @@ async function roomRead(from = 0): Promise<ChatAnswer<ChatRoomRead>> {
 
 async function roomSay(text: string, wantsAgent: boolean): Promise<ChatAnswer<RoomMessage>> {
   if (typeof text !== 'string' || text.trim() === '' || text.length > ROOM_TEXT_MAX || mentionsAgent(text) !== wantsAgent) return { ok: false, error: 'bad_text' }
+  return roomWrite({ text })
+}
+
+async function roomWrite(body: Record<string, unknown>): Promise<ChatAnswer<RoomMessage>> {
   try {
-    const message = sentMessageOf(await req<unknown>(apiPath('/api/room/messages'), 'POST', { text }, { passive: true }))
+    const message = sentMessageOf(await req<unknown>(apiPath('/api/room/messages'), 'POST', body, { passive: true }))
     return message ? { ok: true, value: message } : { ok: false, error: 'failed' }
   } catch (error) {
     return roomFailure(error)
@@ -1129,6 +1134,10 @@ export function createRemoteApi(): CookrewApi {
     // A shared card's room: always this machine's own (the device id is the desktop window's word).
     chatRoom: (_deviceId, after) => roomRead(after),
     chatPost: (_deviceId, text) => roomSay(text, false),
+    chatAction: (_deviceId, raw) => {
+      const action = parseRoomAction(raw)
+      return action === null ? Promise.resolve({ ok: false, error: 'bad_text' }) : roomWrite({ action })
+    },
     chatSend: (_deviceId, text) => roomSay(text, true),
     machineWhy: (machineId) => relayMachineWhy(machineId),
     recoverAgent: (id) => req(apiPath(`/api/agents/${id}/recover`), 'POST'),

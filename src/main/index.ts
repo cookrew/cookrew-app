@@ -3754,7 +3754,7 @@ const settingsGuide = createSettingsGuide({
       : pane === 'accessibility'
         ? systemPreferences.isTrustedAccessibilityClient(false)
         : null,
-  test: () => new Notification({ title: 'Cookrew can reach you', body: 'This is how an agent that needs you will say so.' }).show()
+  test: () => new Notification({ title: 'gulpill can reach you', body: 'This is how an agent that needs you will say so.' }).show()
 })
 /** macOS turned a notification away (switched off, or never allowed): the page to allow it, once a launch. */
 let notifyGuided = false
@@ -9089,7 +9089,7 @@ function createWindow(): void {
   mainWindow = new BrowserWindow({
     width: 1600,
     height: 1000,
-    title: 'Cookrew',
+    title: 'gulpill 咕噜皮',
     backgroundColor: '#FAF8F4',
     titleBarStyle: 'hiddenInset',
     webPreferences: {
@@ -10629,7 +10629,7 @@ app.on('before-quit', (event) => {
 })
 
 function showNotification(message: string): void {
-  new Notification({ title: 'Cookrew', body: message }).show()
+  new Notification({ title: 'gulpill 咕噜皮', body: message }).show()
 }
 
 function broadcast(): void {

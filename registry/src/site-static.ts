@@ -46,7 +46,7 @@ import { staticHomePage } from './site-home'
 import { privacyPage, termsPage } from './site-legal'
 import { LEGAL_PUBLISHED } from './site-legal-entity'
 import { FAVICON_SVG, robotsTxt, sitemapXml, webManifest } from './site-seo'
-import { esc, icon, page, withStaticSite, type Page } from './site-shell'
+import { esc, icon, page, SITE_FRAMES, withStaticSite, type Page } from './site-shell'
 import { RELEASES_PAGE, type Release } from './releases'
 import { COMMITS_PAGE, type Commit } from './github-commits'
 
@@ -275,7 +275,7 @@ export function buildStaticSite(input: StaticSiteInput): Map<string, string | Ui
   files.set('sitemap.xml', sitemapXml())
   files.set('llms.txt', llmsText())
   files.set('favicon.svg', FAVICON_SVG)
-  files.set('site.webmanifest', webManifest())
+  files.set('site.webmanifest', webManifest(SITE_FRAMES))
   files.set(
     '_redirects',
     [

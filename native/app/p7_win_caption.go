@@ -101,23 +101,25 @@ func (s *Store) p7ChromeFrame(c *ui.Context, k Ink) {
 	}
 }
 
-// p7BarMark is the Co at the front of the bar (header.css · .cr-mark): on
-// Windows also the button of the app's menu, under it at its left.
-// lead is the room the Mac's traffic lights take before it (header.go · barLead).
-func (s *Store) p7BarMark(c *ui.Context, ink ui.Color, lead float32) {
-	mark := ui.Icon(c, IconOf("mark")).Size(20, 25).TextColor(ink)
+// p7BarMark returns the width reserved before the workspace route.
+func (s *Store) p7BarMark(c *ui.Context, lead float32, wide bool) float32 {
 	w := s.WinChrome
 	if w == nil || w.Menu == nil {
-		At(mark, 16+float64(lead), 11.5)
-		return
+		if wide {
+			At(brandHorizontal(c, 112), 16+float64(lead), 12)
+			return 112
+		}
+		At(brandSymbol(c, 23), 16+float64(lead), 14)
+		return 23
 	}
 	// The press takes the bar's height around the mark, so the drag region
 	// does not take a press meant for it.
-	At(ui.Box(c).Size(36, HeaderH-1).Role(ui.RoleButton).Label("Cookrew menu").Tooltip("Menu (F10)").OnClick(func() {
+	At(ui.Box(c).Size(36, HeaderH-1).Role(ui.RoleButton).Label(ProductName+" menu").Tooltip("Menu (F10)").OnClick(func() {
 		w.Menu(8, HeaderH-1)
 	}).Children(func() {
-		At(mark, 8, 11.5)
+		At(brandSymbol(c, 23), 8, 14)
 	}), 8, 0)
+	return 23
 }
 
 // p7CaptionButtons draws the window's three buttons over the bar's right end,
