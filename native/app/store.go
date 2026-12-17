@@ -312,7 +312,11 @@ type Store struct {
 	chatReadAt map[string]chatRead
 	// chatHeldReads are Mark reads the Mac had not finished when tapped; each is
 	// acknowledged once the ledger carries its checkpoint (agents_chat.go).
-	chatHeldReads  map[string]*chatHeld
+	chatHeldReads map[string]*chatHeld
+	// chatClearing are Got its waiting out their Undo; chatSwipe is where a block rests under a
+	// finger (chat_actions.go).
+	chatClearing   map[string]chatCleared
+	chatSwipe      map[string]*ui.Point
 	chatScroll     ui.ScrollState
 	chatTail       string
 	chatBubbleOpen map[string]map[chatBubbleKey]bool

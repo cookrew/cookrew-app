@@ -102,7 +102,7 @@ func (s *Store) m17HitlButtons(c *ui.Context, k Ink, r *m17HitlReason, look m17B
 		return
 	}
 	reason := *r
-	m17HitlButton(c, k, look, "✓", "Mark read", "bar-hitl-read", func() { s.m17HitlRead(reason) })
+	m17HitlButton(c, k, look, "✓", "Got it", "bar-hitl-read", func() { s.m17HitlRead(reason) })
 	m17HitlButton(c, k, look, "–", "Later", "bar-hitl-later", func() { s.m17HitlLater(reason) })
 }
 
@@ -176,7 +176,7 @@ func (s *Store) m17TapAgent(f p6Face) {
 		held := f
 		b.heldFace, b.heldFaceAt = &held, at
 	}
-	// In chat an avatar is only navigation. Mark read is a separate action in the feed.
+	// In chat an avatar is only navigation. Got it is a separate action in the feed.
 	if !s.agentsChatEnabled() && f.a.Phase == "replied" {
 		s.m17TurnSeen(id)
 	}

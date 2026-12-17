@@ -159,14 +159,15 @@ func (s *Store) chatReplyBubbles(c *ui.Context, k Ink, ws *FleetWorkspace, a Fle
 	prompts()
 }
 
-// chatAnswerBubble is one reply: its words, folded at four lines until its More or a press on
-// it opens them.
+// chatAnswerBubble is one reply: its words, folded at four lines with "Show all · +N lines"
+// inside it until a press on it opens them.
 func (s *Store) chatAnswerBubble(c *ui.Context, k Ink, a FleetAgent, r chatReply, i, n int, width, padX float32) {
 	id := chatBubbleKey{kind: chatAnswerBubble, turn: r.turn, at: r.at, text: r.text}
 	state := s.chatBubble(c, a.ID, id)
-	state.overflow = s.chatBubbleOverflow(c, chatAnswerBubble, r.text, width-2*padX)
+	more := s.chatBubbleMore(c, chatAnswerBubble, r.text, width-2*padX)
+	state.overflow = more > 0
 	ui.Column(c.Key(id)).AlignSelf(ui.Start).MaxWidth(width).Gap(4).Children(func() {
-		bubble := ui.Box(c).AlignSelf(ui.Start).MaxWidth(width).Padding(7, padX).
+		bubble := ui.Column(c).AlignSelf(ui.Start).MaxWidth(width).Gap(4).Padding(7, padX).
 			Radius(k.R(10)).Background(k.Card).Shadow(0, 1, 3, 0, k.shadow(k.Shadow))
 		if state.overflow {
 			tapFeel(bubble.Label(fmt.Sprintf("Reply %d of %d from %s", i+1, n, a.Name)).OnClick(state.toggle), k.Ink, k.R(10))
@@ -177,22 +178,25 @@ func (s *Store) chatAnswerBubble(c *ui.Context, k Ink, a FleetAgent, r chatReply
 			if state.overflow && !state.open {
 				text.MaxLines(chatAnswerLines)
 			}
+			s.chatBubbleFold(c, k, id, state, more, ui.Start)
 		})
-		if state.overflow {
-			label := "More"
-			if state.open {
-				label = "Less"
-			}
-			b := s.chatBubbleButton(c, k, id, label, state.toggle)
-			if state.open && s.chatTakeReveal(id) {
-				b.ScrollIntoView()
-			}
-		}
 	})
 }
 
-// chatPromptBubble is one prompt on the right of the feed, folded at six lines until its More
-// or a press on it opens it.
+// chatBubbleFold is a long bubble's fold link; the frame that opens it brings it into sight,
+// for on a phone the opened words run past the feed's foot.
+func (s *Store) chatBubbleFold(c *ui.Context, k Ink, id chatBubbleKey, state chatBubbleState, more int, align ui.Align) {
+	if !state.overflow {
+		return
+	}
+	link := chatFoldLink(c, k, id, state.open, more, align)
+	if state.open && s.chatTakeReveal(id) {
+		link.ScrollIntoView()
+	}
+}
+
+// chatPromptBubble is one prompt on the right of the feed, folded at six lines with "Show all ·
+// +N lines" inside it until a press on it opens it.
 func (s *Store) chatPromptBubble(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent, p roundPrompt, maxW float32, queued bool) {
 	const padX, padY = 11, 6
 	name := "You"
@@ -202,7 +206,8 @@ func (s *Store) chatPromptBubble(c *ui.Context, k Ink, ws *FleetWorkspace, a Fle
 	}
 	id := chatBubbleKey{kind: chatPromptBubble, at: p.at, text: p.text}
 	state := s.chatBubble(c, a.ID, id)
-	state.overflow = s.chatBubbleOverflow(c, chatPromptBubble, p.text, maxW-2*padX)
+	more := s.chatBubbleMore(c, chatPromptBubble, p.text, maxW-2*padX)
+	state.overflow = more > 0
 	row := ui.Row(c.Key(id)).Justify(ui.End).Gap(7).AlignItems(ui.End)
 	if queued {
 		row = row.Opacity(0.6)
@@ -217,31 +222,24 @@ func (s *Store) chatPromptBubble(c *ui.Context, k Ink, ws *FleetWorkspace, a Fle
 			} else {
 				ui.Text(c, name).Font(Mono).FontSize(10.5).TextColor(k.Muted).NoWrap()
 			}
-			bubble := ui.Row(c).MaxWidth(maxW).Gap(6).Padding(padY, padX).Radius(k.R(14)).
-				Background(k.Paper2).AlignItems(ui.Center)
+			bubble := ui.Column(c).MaxWidth(maxW).Gap(4).Padding(padY, padX).Radius(k.R(14)).
+				Background(k.Paper2)
 			if state.overflow {
 				tapFeel(bubble.Label("Prompt from "+name).OnClick(state.toggle), k.Ink, k.R(14))
 			}
 			bubble.Children(func() {
-				if queued {
-					ui.Text(c, "QUEUED").Font(Mono).FontSize(9.5).LetterSpacing(0.8).TextColor(k.Muted).NoWrap()
-				}
-				text := ui.Text(c.Key(chatBubbleKeyed("text", id)), p.text).FontSize(chatBubbleFontSize).
-					TextColor(k.Ink).Wrap().MaxLines(12).Shrink(1)
-				if state.overflow && !state.open {
-					text.MaxLines(chatPromptLines)
-				}
+				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+					if queued {
+						ui.Text(c, "QUEUED").Font(Mono).FontSize(9.5).LetterSpacing(0.8).TextColor(k.Muted).NoWrap()
+					}
+					text := ui.Text(c.Key(chatBubbleKeyed("text", id)), p.text).FontSize(chatBubbleFontSize).
+						TextColor(k.Ink).Wrap().MaxLines(12).Shrink(1)
+					if state.overflow && !state.open {
+						text.MaxLines(chatPromptLines)
+					}
+				})
+				s.chatBubbleFold(c, k, id, state, more, ui.End)
 			})
-			if state.overflow {
-				label := "More"
-				if state.open {
-					label = "Less"
-				}
-				b := s.chatBubbleButton(c, k, id, label, state.toggle)
-				if state.open && s.chatTakeReveal(id) {
-					b.ScrollIntoView()
-				}
-			}
 		})
 		if mine {
 			steadyGap(c)

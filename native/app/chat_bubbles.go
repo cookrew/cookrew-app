@@ -82,23 +82,30 @@ func (s *Store) chatTakeReveal(id chatBubbleKey) bool {
 }
 
 // chatBubbleOverflow is whether text takes more than the lines its kind folds at, shaped at the
-// bubble's content width. The answer is kept: a feed re-shapes only a text it has not seen.
+// bubble's content width.
 func (s *Store) chatBubbleOverflow(c *ui.Context, kind chatBubbleKind, text string, width float32) bool {
+	return s.chatBubbleMore(c, kind, text, width) > 0
+}
+
+// chatBubbleMore is how many lines of text stand past its kind's fold, shaped at the bubble's
+// content width: what "Show all · +N lines" counts. The shaping is kept: a feed re-shapes only a
+// text it has not seen.
+func (s *Store) chatBubbleMore(c *ui.Context, kind chatBubbleKind, text string, width float32) int {
 	lines, lineH := chatAnswerLines, float32(chatAnswerLineH)
 	if kind == chatPromptBubble {
 		lines, lineH = chatPromptLines, chatPromptLineH
 	}
 	font := ui.Font{Family: c.Theme().Font, Size: chatBubbleFontSize, LineHeight: lineH}
 	key := chatBubbleShape{text: text, width: width, font: font}
-	if n, ok := s.chatBubbleFit[key]; ok {
-		return n > lines
+	n, ok := s.chatBubbleFit[key]
+	if !ok {
+		if s.chatBubbleFit == nil || len(s.chatBubbleFit) >= chatBubbleMost {
+			s.chatBubbleFit = map[chatBubbleShape]int{}
+		}
+		n = len(ui.ShapeText(text, font, width).Lines())
+		s.chatBubbleFit[key] = n
 	}
-	if s.chatBubbleFit == nil || len(s.chatBubbleFit) >= chatBubbleMost {
-		s.chatBubbleFit = map[chatBubbleShape]int{}
-	}
-	n := len(ui.ShapeText(text, font, width).Lines())
-	s.chatBubbleFit[key] = n
-	return n > lines
+	return max(0, n-lines)
 }
 
 // chatBubbleShape is one shaping: a text, the width it wraps at and the font it is set in.
