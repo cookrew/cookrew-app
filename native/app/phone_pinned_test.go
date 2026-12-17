@@ -93,3 +93,33 @@ func TestAPhoneHasNoEdgeHandles(t *testing.T) {
 		t.Fatal("the bar's device step did not open the dock")
 	}
 }
+
+// NO COLUMN PICKER AT THE AGENTS STOP (owner 12-17, S24: 「⊞ 2 3 4 5 ⤢ 这个可以去掉了吧」): the crew
+// grid it laid out is gone; on a phone and on a desk, with an agent in full or not.
+func TestNoColumnPickerAtTheAgentsStop(t *testing.T) {
+	for _, size := range [][2]int{{390, 844}, {1400, 900}} {
+		s, settle := p2Store(t) // a source with the screen picker: the bar drew before
+		tt := ui.NewTester(s.View, size[0], size[1])
+		tt.Frame()
+		settle()
+		tt.Frame()
+		check := func(where string) {
+			// The picker's faces are the texts 3, 4, 5 one after another.
+			texts := tt.Texts()
+			for i := 0; i+2 < len(texts); i++ {
+				if texts[i] == "3" && texts[i+1] == "4" && texts[i+2] == "5" {
+					t.Fatalf("%v %s: the column picker is drawn: %q", size, where, texts)
+				}
+			}
+		}
+		check("chat page")
+		if ws := s.openWorkspace(); ws != nil && len(ws.Agents) > 0 {
+			s.openFull(ws.Agents[0].ID)
+			s.fullMax = true
+			tt.Frame()
+			settle()
+			tt.Frame()
+			check("agent in full")
+		}
+	}
+}
