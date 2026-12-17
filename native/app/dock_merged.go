@@ -188,10 +188,12 @@ func (s *Store) dockIconWith(c *ui.Context, k Ink, which string, pic func(fg ui.
 	if !lit && k.darkStrip() {
 		fg = k.stripInk()
 	}
+	if which == "agents" && s.barAgent() != nil {
+		bg = k.Card
+	}
 	el := ui.Box(c.Key("dock-"+which)).Size(dockIconD, dockIconD).Radius(k.R(dockIconD / 2)).Background(bg).
 		AlignItems(ui.Center).Justify(ui.Center)
 	if which == "agents" && s.barAgent() != nil {
-		el.Background(ui.Transparent)
 		if lit {
 			el.InsetShadow(0, 0, 0, 2, k.Ink)
 		}
