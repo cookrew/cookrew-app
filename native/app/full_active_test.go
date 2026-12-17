@@ -3,6 +3,7 @@ package app
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -73,8 +74,9 @@ func TestFullInActiveColumn(t *testing.T) {
 	}
 	tt.Key(0, ui.KeyEscape)
 	settle()
-	if s.promptShown() || s.full != a.ID {
-		t.Errorf("Esc: box shown = %v, full = %q (want folded, still in full)", s.promptShown(), s.full)
+	// One bar (owner 12-17: 统一一下输入框): the box stays, as on the chat page.
+	if !s.promptShown() || s.full != a.ID {
+		t.Errorf("Esc: box shown = %v, full = %q (want the one bar, still in full)", s.promptShown(), s.full)
 	}
 	// ⏎ opens it again, still speaking to the agent in full.
 	tt.Key(0, ui.KeyEnter)
@@ -240,5 +242,48 @@ func TestItemInActiveNotOnPhone(t *testing.T) {
 	settle()
 	if s.itemInActive() {
 		t.Error("the artifact stands in the Active column on a phone")
+	}
+}
+
+// One bar (owner 12-17: 统一一下输入框，active和fullview的表现不一致): a phone's full view carries the
+// chat page's box, the capsule's icons at its head, the agent's face after them, room for the words.
+func TestOneBarInPhoneFullView(t *testing.T) {
+	s, tt, settle := chatFullWorld(t, 390)
+	a, b := chatTwoAgents(t, s)
+	if a.Phase == "waiting" {
+		a = b
+	}
+	icon := func() (string, bool) {
+		for _, n := range tt.AccessAll() {
+			if strings.HasPrefix(n.Name, "Agents, ") {
+				return n.Name, true
+			}
+		}
+		return "", false
+	}
+	onChat, ok := icon()
+	if !ok {
+		t.Fatalf("no agents icon in the chat page's box: %q", tt.Texts())
+	}
+	chatIcon, _ := tt.Find(onChat)
+	s.openFull(a.ID)
+	settle()
+	inFull, ok := icon()
+	if !ok || !s.promptShown() {
+		t.Fatalf("the full view's box lost the capsule's icons (shown %v)", s.promptShown())
+	}
+	fullIcon, _ := tt.Find(inFull)
+	if fullIcon.X != chatIcon.X || fullIcon.Y != chatIcon.Y {
+		t.Errorf("the icon moved between the chat page %+v and the full view %+v", chatIcon, fullIcon)
+	}
+	if _, ok := tt.Find(a.Name + " · choose who the words go to"); !ok {
+		t.Error("no agent chip after the icons")
+	}
+	for _, txt := range tt.Texts() {
+		if txt == a.Name {
+			if n, ok := tt.Find(a.Name + " · choose who the words go to"); ok && n.W > 60 {
+				t.Errorf("the phone's chip carries the name, %v wide", n.W)
+			}
+		}
 	}
 }

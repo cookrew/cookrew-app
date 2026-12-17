@@ -262,7 +262,10 @@ func (s *Store) dockPendingHead(c *ui.Context, k Ink, which string, stop Stop, w
 			ui.Text(c, "ALL ›").Font(Mono).FontSize(10).FontWeight(600).LetterSpacing(0.8).TextColor(k.Ink).NoWrap()
 		}).Label("All "+which).Tooltip("Go to "+which).OnClick(func() {
 			s.p6.pending, s.p6.pendingNew = "", ""
-			if s.p6.narrow && s.agentsChatOn() {
+			if s.p6.narrow && s.oneBarOn() {
+				if s.full != "" {
+					s.closeFull() // from an agent's full view: its page goes, the list's opens over the chat
+				}
 				s.chatSheet = map[string]string{"agents": "bench", "artifacts": "shelf"}[which]
 				return
 			}

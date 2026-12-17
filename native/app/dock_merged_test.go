@@ -159,8 +159,22 @@ func TestDockMergedPickEntersAgent(t *testing.T) {
 	if to, _ := s.promptTo(); !s.promptShown() || to != rows[0].ID {
 		t.Fatalf("the box does not speak to the pick: shown %v, to %q", s.promptShown(), to)
 	}
-	if findPrefix(tt, "Agents, ") {
-		t.Fatal("the capsule stayed beside the agent in full")
+	// One bar (owner 12-17: 统一一下输入框): the capsule's icons head the box in full view too,
+	// the agent's chip after them; no capsule of its own beside the box.
+	box, _ := tt.Find("Reply to " + s.agentName(rows[0].ID, rows) + "…")
+	send, _ := tt.Find("Send")
+	iconName := ""
+	for _, n := range tt.AccessAll() {
+		if strings.HasPrefix(n.Name, "Agents, ") {
+			iconName = n.Name
+		}
+	}
+	icon, _ := tt.Find(iconName)
+	if iconName == "" || icon.Y < send.Y-20 || icon.Y > send.Y+send.H+20 || (box.W > 0 && icon.X > box.X) {
+		t.Fatalf("the agents icon is not at the head of the box in full view: icon %+v send %+v", icon, send)
+	}
+	if _, ok := tt.Find(s.agentName(rows[0].ID, rows) + " · choose who the words go to"); !ok {
+		t.Error("no agent chip in the box in full view")
 	}
 }
 
