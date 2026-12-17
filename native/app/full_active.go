@@ -48,13 +48,14 @@ func (s *Store) chatPageOn() bool { return s.agentsChatOn() || s.inActive() }
 
 // oneBarOn is whether the dock is the one bar (owner 12-17: 统一一下输入框，active和fullview的表现
 // 不一致): the box always there, the capsule's icons at its head, on the chat page and in an agent's
-// full view alike (a phone's pushed page, the Active column, the whole stage), and round an artifact
-// in the Active column. Only the chip after the icons differs: the agent the words go to, if any.
+// full view alike (a phone's pushed page, the Active column, the whole stage). Only the chip after
+// the icons differs: the agent the words go to, if any. An artifact in full has no box (owner 12-17,
+// L267: 输入框在artifact视图下还存在，该退役): in the Active column the dock is the capsule.
 func (s *Store) oneBarOn() bool {
 	if !s.linkedFull() || s.stop != StopAgents || s.openWorkspace() == nil {
 		return false
 	}
-	return s.item == "" || s.itemInActive()
+	return s.item == ""
 }
 
 // chatFullColumn draws the agent or the artifact in full in the Active column, w by h.
@@ -75,8 +76,8 @@ const fullColFoot = 40.0
 
 // fullBoxSync opens the dock's box for each agent that comes into full in the Active column:
 // the box and the view are one choice. Esc folds it to the capsule, its face that agent's.
-// An artifact opens it only when an agent uses it: the words go to that agent, as over the
-// whole stage (prompt_face.go · promptCorner).
+// An artifact folds it (L267): the chat page's box does not follow it in; the capsule's face
+// still opens one when asked.
 func (s *Store) fullBoxSync() {
 	if !s.inActive() {
 		if s.full == "" && s.item == "" {
@@ -92,11 +93,7 @@ func (s *Store) fullBoxSync() {
 		return
 	}
 	s.pr.fullOpened = id
-	if s.full != "" {
-		s.pr.open = true
-	} else if to, _ := s.promptTo(); to != "" {
-		s.pr.open = true
-	}
+	s.pr.open = s.full != ""
 }
 
 // maxKey is the head's ⤢, where the view can stand in the Active column; nil elsewhere. word is

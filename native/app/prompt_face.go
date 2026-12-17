@@ -202,7 +202,13 @@ func (s *Store) openPrompt() { s.pr.open, s.pr.focus = true, true }
 func (s *Store) foldPrompt() { s.pr.open, s.pr.who, s.pr.tuneOpen = false, false, false }
 
 // promptCorner is the face alone in a corner over a browser's or a note's full view, and the box when open.
+// The shipped dock draws neither (owner 12-17, L267: 输入框在artifact视图下还存在，该退役): an artifact
+// on its own page, a phone's pushed one or the whole stage, is the artifact alone; the chat page's
+// box, always open there, no longer follows it in.
 func (s *Store) promptCorner(c *ui.Context, k Ink, w, h float64) {
+	if s.linkedFull() {
+		return
+	}
 	// The item's latest user in the box holds it open, as an agent does over the bar.
 	if to, _ := s.promptTo(); to != "" {
 		s.pr.pinned = true
