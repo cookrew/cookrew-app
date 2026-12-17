@@ -292,6 +292,6 @@ describe('a prompt never goes to a bare shell', () => {
     const { readFileSync } = await import('node:fs')
     const { join } = await import('node:path')
     const main = readFileSync(join(__dirname, '..', 'src/main/index.ts'), 'utf8')
-    expect(main).toContain("const first = typeof opts.prompt === 'string' && terminal.command.trim() ? opts.prompt.trim() : ''")
+    expect(main).toContain("const own = typeof opts.prompt === 'string' && terminal.command.trim() ? opts.prompt.trim() : ''")
   })
 })
