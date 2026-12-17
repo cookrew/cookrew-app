@@ -108,6 +108,8 @@ import type { SecretsStore } from "./secrets-store";
 import { isSecretName } from "../shared/secret-slot";
 import { RELAY_MARKER, isLoopbackPeer } from "./relay-base";
 import { emit } from "./telemetry";
+import { handleLooseRoute } from "./loose-route";
+import type { LooseDoor } from "./loose-words";
 
 /**
  * THE TRANSPORTS A SECRET VALUE MAY RIDE, each named for why:
@@ -407,6 +409,8 @@ export interface MobileApiDeps {
   /** HP: RETRY a Sous proposal from the ledger; DISMISS a row. Owner (pairing) scope only. */
   inboxAct?: (id: string) => Promise<{ ok: boolean; error?: string; dispatchId?: string }>;
   inboxDismiss?: (id: string) => boolean;
+  /** Loose words (loose-words.ts): the chat page's pile, the phone's as the desktop's. Null until made. */
+  loose?: () => LooseDoor | null;
   /** Late decision revisions (`sous:decision-updated`) for the phone's box, as SSE `sous` frames. */
   sousBus?: EventEmitter;
   /**
@@ -2624,6 +2628,11 @@ export async function handleMobileApi(
     }
     const dismissed = deps.inboxDismiss(decodeURIComponent(id));
     respondJson(response, dismissed ? 200 : 404, { ok: dismissed, dismissed });
+    return true;
+  }
+
+  if (p === "/api/loose" || p.startsWith("/api/loose/")) {
+    await handleLooseRoute(request, response, method, p, url, deps.loose?.() ?? null, !deps.pairingToken || canRead);
     return true;
   }
 

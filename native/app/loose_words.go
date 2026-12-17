@@ -17,6 +17,12 @@ import (
 // @ takes them all — its prompt is them, one a line, then the @'s own (main/loose-words.ts) —
 // and they shrink away into that agent, whose message lights as it takes them. In its round
 // they stand as the bubbles they were.
+//
+// THE SAME ON A PHONE, EACH LINE ITS SPEAKER'S (owner 12-18: 「统一desktop和mobile都为：发送消息到
+// active看板，且都带发送人的userid…一句一发送一气泡框」): a phone keeps the Mac's pile too
+// (source.Remote · /api/loose), so no @ is never a new agent; a new one is "@" → NEW AGENT
+// (prompt_suggest.go). Each word carries who said it (looseWho), stands as its own bubble under
+// that name, and reaches the agent as its own "who: words" line.
 
 // loosePile is the waiting words as this window last read them, and the ones being taken.
 type loosePile struct {
@@ -29,11 +35,13 @@ type loosePile struct {
 	// sending: words on their way to the pile, one at a time so they keep the order said.
 	sending []looseSend
 	adding  bool
+	// gen counts this window's own changes to the pile: a read begun before one is stale.
+	gen int
 }
 
 type looseSend struct {
-	ws, text string
-	back     func()
+	ws, text, who string
+	back          func()
 	// takeBy: an @ that takes the pile, after the words before it are in.
 	takeBy string
 }
@@ -72,6 +80,7 @@ func (s *Store) looseRefresh(wsID string, force bool) {
 		return
 	}
 	s.loose.busy = true
+	gen := s.loose.gen
 	cardCall(s, func(ctx context.Context) (source.LoosePile, error) {
 		return book.LooseList(ctx, wsID)
 	}, func(pile source.LoosePile, err error) {
@@ -79,6 +88,11 @@ func (s *Store) looseRefresh(wsID string, force bool) {
 			return
 		}
 		s.loose.busy, s.loose.at = false, time.Now()
+		if gen != s.loose.gen {
+			// Read before a word went in or out here: it would take that back. Read again soon.
+			s.loose.at = time.Time{}
+			return
+		}
 		if err == nil {
 			s.loose.words, s.loose.taken = pile.Loose, pile.Taken
 		}
@@ -121,6 +135,17 @@ func (s *Store) looseTakes(to string, plan sendPlan, text string, item *promptAr
 	return false
 }
 
+// looseWho is who this box speaks as: the signed-in account's user id (its name when it has
+// no id), "" signed out. Every word in the pile, and every line an agent takes, carries it.
+func (s *Store) looseWho() string {
+	if st := s.account.status; st.Username != "" {
+		return st.Username
+	} else if st.DisplayName != "" {
+		return st.DisplayName
+	}
+	return ""
+}
+
 // looseAdd puts words in the pile, after any still on their way (two quick sends keep their
 // order); back puts them in the box again when they did not go.
 func (s *Store) looseAdd(wsID, text string, back func()) {
@@ -128,7 +153,7 @@ func (s *Store) looseAdd(wsID, text string, back func()) {
 		back()
 		return
 	}
-	s.loose.sending = append(s.loose.sending, looseSend{ws: wsID, text: text, back: back})
+	s.loose.sending = append(s.loose.sending, looseSend{ws: wsID, text: text, who: s.looseWho(), back: back})
 	s.looseNext()
 }
 
@@ -140,19 +165,20 @@ func (s *Store) looseNext() {
 	next := s.loose.sending[0]
 	s.loose.sending = s.loose.sending[1:]
 	if next.takeBy != "" {
-		s.looseTakeNow(next.takeBy, next.text, next.back)
+		s.looseTakeNow(next.takeBy, next.text, next.who, next.back)
 		s.looseNext()
 		return
 	}
 	s.loose.adding = true
 	cardCall(s, func(ctx context.Context) (source.LooseWord, error) {
-		return book.LooseAdd(ctx, next.ws, next.text)
+		return book.LooseAdd(ctx, next.ws, next.text, next.who)
 	}, func(w source.LooseWord, err error) {
 		s.loose.adding = false
 		if err != nil {
 			next.back()
 			s.promptError("Not said: " + err.Error())
 		} else if s.loose.ws == next.ws {
+			s.loose.gen++
 			s.loose.words = append(s.loose.words, w)
 			s.chatScroll.Y = math.MaxFloat32
 		}
@@ -167,6 +193,7 @@ func (s *Store) looseDrop(id int64) {
 		return
 	}
 	wsID := s.loose.ws
+	s.loose.gen++
 	for i, w := range s.loose.words {
 		if w.ID == id {
 			s.loose.words = append(s.loose.words[:i:i], s.loose.words[i+1:]...)
@@ -186,11 +213,11 @@ func (s *Store) looseDrop(id int64) {
 // looseTake hands the waiting words and the @'s to one agent, after any words still on their way
 // to the pile. They leave the foot at once, shrinking into it; its message lights once they are in.
 func (s *Store) looseTake(id, words string, back func()) {
-	s.loose.sending = append(s.loose.sending, looseSend{text: words, back: back, takeBy: id})
+	s.loose.sending = append(s.loose.sending, looseSend{text: words, who: s.looseWho(), back: back, takeBy: id})
 	s.looseNext()
 }
 
-func (s *Store) looseTakeNow(id, words string, back func()) {
+func (s *Store) looseTakeNow(id, words, who string, back func()) {
 	book, ok := s.src.(source.LooseBook)
 	if !ok {
 		back()
@@ -202,6 +229,7 @@ func (s *Store) looseTakeNow(id, words string, back func()) {
 		s.loose.swallow = append(s.loose.swallow, looseSwallow{word: w, from: now})
 	}
 	s.loose.words = nil
+	s.loose.gen++
 	s.noteInput(id)
 	s.markSent(id, words)
 	s.wakeAfter(looseSwallowFor)
@@ -211,7 +239,7 @@ func (s *Store) looseTakeNow(id, words string, back func()) {
 		s.wakeAfter(1200 * time.Millisecond)
 	})
 	cardCall(s, func(ctx context.Context) (source.LooseTake, error) {
-		return book.LooseTake(ctx, id, words)
+		return book.LooseTake(ctx, id, words, who)
 	}, func(take source.LooseTake, err error) {
 		if err != nil {
 			delete(s.sent, id)
@@ -264,7 +292,7 @@ func (s *Store) looseBubble(c *ui.Context, k Ink, w source.LooseWord, width floa
 	row := ui.Row(c.Key(key)).Gap(6).AlignItems(ui.End).Justify(ui.End)
 	row.Children(func() {
 		ui.Column(c).AlignItems(ui.End).Gap(2).Shrink(1).MinWidth(0).Children(func() {
-			ui.Text(c, "You · "+time.UnixMilli(int64(w.At)).Format("15:04")).Font(Mono).FontSize(10.5).TextColor(k.Muted).NoWrap()
+			ui.Text(c, looseSpeaker(w.Who)+" · "+time.UnixMilli(int64(w.At)).Format("15:04")).Font(Mono).FontSize(10.5).TextColor(k.Muted).NoWrap()
 			ui.Row(c).MaxWidth(max(1, width*0.78)).Padding(6, 11).Gap(8).Radius(k.R(14)).Background(k.Paper2).
 				InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, w.Text).FontSize(chatBubbleFontSize).TextColor(k.Ink).Wrap().MaxLines(12).Shrink(1)
@@ -278,6 +306,14 @@ func (s *Store) looseBubble(c *ui.Context, k Ink, w source.LooseWord, width floa
 		s.slipFace(c, k, nil, 24)
 	})
 	return row
+}
+
+// looseSpeaker is a waiting word's head: who said it, "You" when nobody was known.
+func looseSpeaker(who string) string {
+	if who == "" {
+		return "You"
+	}
+	return who
 }
 
 // loosePreview says over the box what Enter will do with the words: wait for an @, or go to the
@@ -325,9 +361,13 @@ func (s *Store) looseParts(id, text string) []string {
 		if t.TerminalID != id || len(t.Texts) < 2 {
 			continue
 		}
+		// Each message as the agent read it, "who: words" (main/loose-words.ts · takenPrompt).
 		parts := make([]string, 0, len(t.Texts))
-		for _, x := range t.Texts {
-			if x = norm(x); x != "" {
+		for i := range t.Texts {
+			if norm(t.Texts[i]) == "" {
+				continue
+			}
+			if x := norm(t.Line(i)); x != "" {
 				parts = append(parts, x)
 			}
 		}

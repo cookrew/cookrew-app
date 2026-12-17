@@ -5,6 +5,12 @@
 // own — the person's words and nothing else. Each handover is remembered (which words,
 // to whom) so the agent's round can show them as the bubbles they were.
 //
+// ONE WAY ON EVERY DEVICE, EACH LINE ITS SPEAKER'S (owner 2026-12-18: 「统一desktop和mobile都为：
+// 发送消息到active看板，且都带发送人的userid和agentid…每句在active看板里是独立的一个气泡，被@agent来
+// 处理这几条信息时，也保持每个气泡框独立，作为独立prompt行输入给agent terminal」). A word keeps who
+// said it (the account's user id, or an agent's name); the prompt is one "who: words" line a
+// message. The desktop reaches the pile by IPC, the phone by /api/loose (mobile-api.ts): one door.
+//
 //   ~/.cookrew/loose-words/<workspaceId>.json   { loose: LooseWord[], taken: LooseTake[] }
 
 import { mkdirSync, readFileSync } from 'node:fs'
@@ -16,6 +22,8 @@ export interface LooseWord {
   id: number
   at: number
   text: string
+  /** Who said it: a user id or an agent's name ("" when the sender was not known). */
+  who?: string
 }
 
 /** One handover: the loose words and the @'s words, as one prompt to one agent. */
@@ -23,6 +31,8 @@ export interface LooseTake {
   terminalId: string
   at: number
   texts: string[]
+  /** Who said each of texts, in step with it (absent on handovers from before 2026-12-18). */
+  who?: string[]
 }
 
 interface Book {
@@ -35,10 +45,26 @@ const WORKSPACE = /^[A-Za-z0-9_-]{1,80}$/
 const TEXT_MAX = 20_000
 const LOOSE_MAX = 100
 const TAKEN_KEPT = 200
+const WHO_MAX = 80
 
-/** The prompt a handover gives: each message on its own line, the @'s last. */
-export function takenPrompt(texts: readonly string[]): string {
-  return texts.map((t) => t.trim()).filter(Boolean).join('\n')
+/** A sender's name as a line's head: one line, no colon run-ons, at most WHO_MAX. */
+export function cleanWho(who: unknown): string {
+  if (typeof who !== 'string') return ''
+  return who.replace(/[\r\n\t]+/g, ' ').trim().slice(0, WHO_MAX)
+}
+
+/** One message as the agent reads it: "who: words", or the words alone with nobody known. */
+export function promptLine(text: string, who?: string): string {
+  const words = text.trim()
+  return who ? `${who}: ${words}` : words
+}
+
+/** The prompt a handover gives: each message on its own line, its speaker first, the @'s last. */
+export function takenPrompt(texts: readonly string[], who: readonly string[] = []): string {
+  return texts
+    .map((t, i) => (t.trim() ? promptLine(t, who[i]) : ''))
+    .filter(Boolean)
+    .join('\n')
 }
 
 export class LooseWords {
@@ -83,12 +109,13 @@ export class LooseWords {
     return { loose: [...book.loose], taken: [...book.taken] }
   }
 
-  add(workspaceId: string, text: string): LooseWord {
+  add(workspaceId: string, text: string, who?: unknown): LooseWord {
     const words = text.trim().slice(0, TEXT_MAX)
     if (!words) throw new Error('Nothing to say')
     const book = this.book(workspaceId)
     if (book.loose.length >= LOOSE_MAX) throw new Error(`At most ${LOOSE_MAX} messages wait for an @`)
-    const word: LooseWord = { id: book.next, at: this.now(), text: words }
+    const said = cleanWho(who)
+    const word: LooseWord = { id: book.next, at: this.now(), text: words, ...(said ? { who: said } : {}) }
     this.save(workspaceId, { ...book, next: book.next + 1, loose: [...book.loose, word] })
     return word
   }
@@ -102,23 +129,84 @@ export class LooseWords {
    * The next @ takes every loose word: the prompt is them, one a line, and the
    * @'s words last. They leave the pile; the handover is remembered.
    */
-  take(workspaceId: string, terminalId: string, words: string): { prompt: string; take: LooseTake } {
+  take(workspaceId: string, terminalId: string, words: string, who?: unknown): { prompt: string; take: LooseTake } {
     const book = this.book(workspaceId)
-    const texts = [...book.loose.map((w) => w.text), words.trim()].filter(Boolean)
-    if (texts.length === 0) throw new Error('Say something to the agent')
-    const take: LooseTake = { terminalId, at: this.now(), texts }
+    const said = [...book.loose.map((w) => ({ text: w.text, who: cleanWho(w.who) })), { text: words.trim(), who: cleanWho(who) }].filter(
+      (m) => m.text
+    )
+    if (said.length === 0) throw new Error('Say something to the agent')
+    const texts = said.map((m) => m.text)
+    const whos = said.map((m) => m.who)
+    const take: LooseTake = { terminalId, at: this.now(), texts, ...(whos.some(Boolean) ? { who: whos } : {}) }
     this.save(workspaceId, { ...book, loose: [], taken: [...book.taken, take].slice(-TAKEN_KEPT) })
-    return { prompt: takenPrompt(texts), take }
+    return { prompt: takenPrompt(texts, whos), take }
   }
 
   /** A handover that never reached the agent gives its loose words back, in front. */
   giveBack(workspaceId: string, take: LooseTake): void {
     const book = this.book(workspaceId)
-    const back = take.texts.slice(0, -1).map((text, i) => ({ id: book.next + i, at: take.at, text }))
+    const back = take.texts.slice(0, -1).map((text, i) => {
+      const who = take.who?.[i] ?? ''
+      return { id: book.next + i, at: take.at, text, ...(who ? { who } : {}) }
+    })
     this.save(workspaceId, {
       next: book.next + back.length,
       loose: [...back, ...book.loose],
       taken: book.taken.filter((t) => t !== take && !(t.at === take.at && t.terminalId === take.terminalId))
     })
+  }
+}
+
+/** What the door needs from the app: the focused workspace, an agent's, and its dispatch. */
+export interface LooseDoorDeps {
+  focusedId: () => string
+  /** The workspace an agent stands in, or null when there is no such agent. */
+  agentWorkspace: (terminalId: string) => string | null
+  wake: (terminalId: string) => Promise<void>
+  dispatch: (terminalId: string, text: string) => Promise<{ status: number; body: unknown }>
+}
+
+export interface LooseDoor {
+  list(workspaceId: unknown): { loose: LooseWord[]; taken: LooseTake[] }
+  add(workspaceId: unknown, text: unknown, who?: unknown): LooseWord
+  drop(workspaceId: unknown, id: unknown): void
+  take(terminalId: unknown, words: unknown, who?: unknown): Promise<{ take: LooseTake; dispatchId: string; queued: boolean }>
+}
+
+/**
+ * The pile as both surfaces reach it (IPC loose:* on the desktop, /api/loose on the phone):
+ * the next @ takes it into that agent's prompt through the dispatch `cookrew ask --no-wait`
+ * uses (a busy agent gets it when it is free). A handover the agent never got gives it back.
+ */
+export function looseDoor(words: LooseWords, deps: LooseDoorDeps): LooseDoor {
+  const room = (workspaceId: unknown): string =>
+    typeof workspaceId === 'string' && workspaceId ? workspaceId : deps.focusedId()
+  return {
+    list: (workspaceId) => words.list(room(workspaceId)),
+    add: (workspaceId, text, who) => {
+      if (typeof text !== 'string') throw new Error('Nothing to say')
+      return words.add(room(workspaceId), text, who)
+    },
+    drop: (workspaceId, id) => {
+      if (typeof id === 'number') words.drop(room(workspaceId), id)
+    },
+    take: async (terminalId, said, who) => {
+      if (typeof terminalId !== 'string' || typeof said !== 'string') throw new Error('Say something to the agent')
+      const workspaceId = deps.agentWorkspace(terminalId)
+      if (!workspaceId) throw new Error('No such agent')
+      const { prompt, take } = words.take(workspaceId, terminalId, said, who)
+      try {
+        await deps.wake(terminalId)
+      } catch (error) {
+        console.warn('[cookrew] loose words: wake before the @ failed:', error)
+      }
+      const result = await deps.dispatch(terminalId, prompt)
+      const body = result.body as { dispatchId?: string; error?: string; queued?: boolean }
+      if (result.status !== 202 || !body.dispatchId) {
+        words.giveBack(workspaceId, take)
+        throw new Error(body.error ?? `Not sent (${result.status})`)
+      }
+      return { take, dispatchId: body.dispatchId, queued: body.queued === true }
+    }
   }
 }
