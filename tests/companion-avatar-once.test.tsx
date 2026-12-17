@@ -56,7 +56,6 @@ function Bar(): React.JSX.Element {
       busyCount={0}
       view="stage"
       onViewChange={() => undefined}
-      onWall={() => undefined}
       onResync={() => undefined}
       onActivity={() => undefined}
       avatar={account.avatar}
