@@ -489,13 +489,15 @@ func (s *Store) stopAgentsChat(c *ui.Context, k Ink, ws *FleetWorkspace, w, h fl
 			// A portrait phone has one column: the feed takes the whole width, and the bench and
 			// the shelf are stations behind the tabs over it (owner 12-10: 适配手机竖屏). Back closes
 			// a station before it leaves the page.
-			s.chatPhoneTabs(c, k, lanes, arts, width)
-			tabH := float32(44)
+			// The screen is the chat's alone (owner 12-17: 「这一屏只显示chat页面即可，bench和shelf都可以在胶囊里
+			// 打开」): no tabs over it; the capsule's lists open the bench and the shelf (ALL ›), each a
+			// page of its own with its way back.
 			if s.chatSheet != "" {
 				if !escapedNew && c.Shortcut(0, ui.KeyEscape) {
 					s.chatSheet = ""
 				}
-				ui.Box(c.Key("chat-station-" + s.chatSheet)).FillWidth().Height(max(1, f32(h)-foot-tabH)).Background(k.Paper).
+				s.chatPhoneBack(c, k, width)
+				ui.Box(c.Key("chat-station-" + s.chatSheet)).FillWidth().Height(max(1, f32(h)-foot-44)).Background(k.Paper).
 					Transition(phoneStation).Children(func() { // eases in (phone_motion.go)
 					ui.Scroll(c.Key("chat-sheet-" + s.chatSheet)).FillWidth().FillHeight().Children(func() {
 						ui.Column(c).FillWidth().Padding(8, 10).Gap(6).Children(func() {
@@ -921,6 +923,17 @@ func (s *Store) chatPhoneTabs(c *ui.Context, k Ink, lanes chatStations, arts sta
 	ui.Row(c).Width(width).Padding(4, 8).Children(func() {
 		ui.Row(c).Grow(1).Height(44).Padding(4).Gap(2).Radius(k.R(12)).Background(k.Paper2).AlignItems(ui.Center).Children(func() {
 			s.chatPhoneTabRow(tab, lanes, arts)
+		})
+	})
+}
+
+// chatPhoneBack is the head of a phone's bench or shelf page: ‹ Chat, the way back.
+func (s *Store) chatPhoneBack(c *ui.Context, k Ink, width float32) {
+	ui.Row(c).Width(width).Height(44).Padding(0, 6).AlignItems(ui.Center).Children(func() {
+		tapFeel(ui.Row(c.Key("chat-back")).Height(36).Padding(0, 10).Gap(4).Radius(k.R(10)).AlignItems(ui.Center).
+			Label("Back to the chat").OnClick(func() { s.chatSheet = "" }), k.Ink, k.R(10)).Children(func() {
+			ui.Text(c, "‹").Font(k.face()).FontSize(22).TextColor(k.Ink).PassThrough()
+			ui.Text(c, "Chat").Font(k.face()).FontSize(15).FontWeight(600).TextColor(k.Ink).PassThrough()
 		})
 	})
 }

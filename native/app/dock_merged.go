@@ -199,6 +199,10 @@ func (s *Store) dockPendingList(c *ui.Context, k Ink, d dockPendingData, stageH 
 		list.Label(map[bool]string{true: "Artifacts waiting", false: "Agents waiting"}[which == "artifacts"]).Children(func() {
 			if which == "artifacts" {
 				s.dockPendingHead(c, k, "artifacts", StopArtifacts, itoa(len(d.items)+len(d.ritems))+" new")
+				if s.p6.pendingNew == "artifacts" {
+					s.dockPendingMakers(c, k, "artifacts")
+					return
+				}
 				s.dockPendingRows(c, k, len(d.items)+len(d.ritems), "Nothing new since you looked", func() {
 					for _, a := range d.items {
 						s.dockItemRow(c, k, a)
@@ -214,6 +218,10 @@ func (s *Store) dockPendingList(c *ui.Context, k Ink, d dockPendingData, stageH 
 				words += " · " + itoa(r) + " replied"
 			}
 			s.dockPendingHead(c, k, "agents", StopAgents, words)
+			if s.p6.pendingNew == "agents" {
+				s.dockPendingMakers(c, k, "agents")
+				return
+			}
 			s.dockPendingRows(c, k, len(d.faces), "No agent wants you", func() {
 				for _, f := range d.faces {
 					s.dockAgentRow(c, k, f)
@@ -224,17 +232,62 @@ func (s *Store) dockPendingList(c *ui.Context, k Ink, d dockPendingData, stageH 
 	s.m17.barKeeps = append(s.m17.barKeeps, at)
 }
 
+// The head carries + NEW left of ALL (owner 12-17: 「在胶囊里增加new agent和new artifact的选项，
+// 分别在agents/artifacts列表all的左边」): it turns the list into the makers — a harness for an
+// agent, a kind for an artifact — and back. On a phone's chat page ALL opens the bench or the
+// shelf as a page of its own, the chat page keeping the screen to itself (「这一屏只显示chat页面」).
 func (s *Store) dockPendingHead(c *ui.Context, k Ink, which string, stop Stop, words string) {
-	ui.Row(c).Height(40).Padding(0, 8, 0, 14).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, Caps(which)+" · "+Caps(words)).Font(Mono).FontSize(10).LetterSpacing(0.8).TextColor(k.Muted).NoWrap().Grow(1).Shrink(1).SingleLine()
+	making := s.p6.pendingNew == which
+	ui.Row(c).Height(40).Padding(0, 8, 0, 14).Gap(6).AlignItems(ui.Center).Children(func() {
+		caption := Caps(which) + " · " + Caps(words)
+		if making {
+			caption = map[string]string{"agents": "NEW AGENT · CHOOSE WHAT IT RUNS", "artifacts": "NEW ARTIFACT"}[which]
+		}
+		ui.Text(c, caption).Font(Mono).FontSize(10).LetterSpacing(0.8).TextColor(k.Muted).NoWrap().Grow(1).Shrink(1).SingleLine()
+		bg, fg := k.Paper2, k.Ink
+		if making {
+			bg, fg = k.Ink, k.Card
+		}
+		newLabel := map[string]string{"agents": "New agent", "artifacts": "New artifact"}[which]
+		tapFeel(ui.Row(c.Key("dock-new-"+which)).Height(26).Padding(0, 10).Radius(k.R(13)).AlignItems(ui.Center).Background(bg).Children(func() {
+			ui.Text(c, "+ NEW").Font(Mono).FontSize(10).FontWeight(600).LetterSpacing(0.8).TextColor(fg).NoWrap()
+		}).Label(newLabel).Tooltip(newLabel).OnClick(func() {
+			if making {
+				s.p6.pendingNew = ""
+			} else {
+				s.p6.pendingNew = which
+			}
+		}), k.Ink, k.R(13))
 		tapFeel(ui.Row(c.Key("dock-all-"+which)).Height(26).Padding(0, 10).Radius(k.R(13)).AlignItems(ui.Center).Background(k.Paper2).Children(func() {
 			ui.Text(c, "ALL ›").Font(Mono).FontSize(10).FontWeight(600).LetterSpacing(0.8).TextColor(k.Ink).NoWrap()
 		}).Label("All "+which).Tooltip("Go to "+which).OnClick(func() {
-			s.p6.pending = ""
+			s.p6.pending, s.p6.pendingNew = "", ""
+			if s.p6.narrow && s.agentsChatOn() {
+				s.chatSheet = map[string]string{"agents": "bench", "artifacts": "shelf"}[which]
+				return
+			}
 			s.goStop(stop)
 		}), k.Ink, k.R(13))
 	})
 	ui.Box(c).Height(1).Background(k.Hair2)
+}
+
+// dockPendingMakers is the list's body while + NEW is on: the makers, then nothing else.
+func (s *Store) dockPendingMakers(c *ui.Context, k Ink, which string) {
+	done := func() { s.p6.pending, s.p6.pendingNew = "", "" }
+	ui.Scroll(c.Key("dock-pending-makers")).FillWidth().Shrink(1).MinHeight(0).Padding(6, 10).Children(func() {
+		ui.Column(c).FillWidth().Gap(2).Children(func() {
+			w := float32(dockPendingW - 20)
+			if s.p6.narrow {
+				w = max(1, float32(s.stageW)-36)
+			}
+			if which == "agents" {
+				s.makerAgentRows(c, k, w, done)
+				return
+			}
+			s.makerArtifactRows(c, k, w, done)
+		})
+	})
 }
 
 func (s *Store) dockPendingRows(c *ui.Context, k Ink, n int, empty string, rows func()) {

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"image/png"
 	"math"
 	"os"
@@ -123,8 +122,9 @@ func TestChatPreviewAcrossWidths(t *testing.T) {
 	save("desktop.png")
 	tt.SetSize(390, 800)
 	atRest(t, s, tt)
-	if !tt.HasText("BENCH · 1") {
-		t.Fatalf("phone stations missing: %q", tt.Texts())
+	// The phone's screen is the chat's alone (owner 12-17): no station tabs over it.
+	if findPrefix(tt, "Bench · ") || findPrefix(tt, "Shelf · ") {
+		t.Fatalf("the phone still has station tabs: %q", tt.Texts())
 	}
 	save("phone.png")
 }
@@ -788,18 +788,17 @@ func TestInterruptedPromptLeavesTheRound(t *testing.T) {
 // A portrait phone keeps one column: the feed full width, the bench and the shelf as stations
 // behind 44-high tabs (owner 12-10: 当前desktop视图适配一下手机竖屏版本).
 func TestChatPhoneStations(t *testing.T) {
+	// THE PHONE'S CHAT PAGE ALONE (owner 12-17: 「这一屏只显示chat页面即可，bench和shelf都可以在胶囊里打开，
+	// 另外在胶囊里增加new agent和new artifact的选项，分别在agents/artifacts列表all的左边」): no tabs; the
+	// capsule's lists open the bench and the shelf (ALL ›), and + NEW left of ALL lists the makers.
+	dockMergedOn = true
+	t.Cleanup(func() { dockMergedOn = false })
 	s, tt, cancel := slipsStore(t)
 	defer cancel()
 	s.shell.chatTour = "done"
 	s.p6.faceAt = func() float64 { return 0 }
 	tt.SetSize(390, 844)
 	atRest(t, s, tt)
-	bench := len(s.chatStations(s.openWorkspace()).bench)
-	benchLabel := fmt.Sprintf("Bench · %d", bench)
-	shelfLabel := fmt.Sprintf("Shelf · %d", chatArtifacts(s.openWorkspace(), s.chatStations(s.openWorkspace())).total())
-	if !tt.HasText(benchLabel) || !tt.HasText(shelfLabel) {
-		t.Fatalf("no station tabs: %q", tt.Texts())
-	}
 	saveShot := func(name string) {
 		dir := os.Getenv("PHONE_SHOT")
 		if dir == "" {
@@ -814,26 +813,70 @@ func TestChatPhoneStations(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if findPrefix(tt, "Bench · ") || findPrefix(tt, "Shelf · ") {
+		t.Fatalf("station tabs over the chat: %q", tt.Texts())
+	}
+	if !tt.HasText("3 ACTIVE") {
+		t.Fatalf("the chat is not the page: %q", tt.Texts())
+	}
 	saveShot("bench-phone-chat.png")
-	must(t, tt.Click(benchLabel))
+
+	// Agents list: + NEW sits left of ALL, and lists the harnesses.
+	if !s.clickPrefix(tt, "Agents, ") {
+		t.Fatal("no agents icon")
+	}
 	settle(tt)
-	if !tt.HasText("BENCH · 4 AGENTS") && !tt.HasText("Planner") {
-		t.Fatalf("the bench station is empty: %q", tt.Texts())
+	plus, okPlus := tt.Find("New agent")
+	all, okAll := tt.Find("All agents")
+	if !okPlus || !okAll || plus.X >= all.X {
+		t.Fatalf("+ NEW is not left of ALL: %+v %v / %+v %v", plus, okPlus, all, okAll)
+	}
+	saveShot("bench-phone-agents-list.png")
+	must(t, tt.Click("New agent"))
+	settle(tt)
+	if !findPrefix(tt, "New ") || !tt.HasText("NEW AGENT · CHOOSE WHAT IT RUNS") {
+		t.Fatalf("+ NEW did not list the harnesses: %q", tt.Texts())
+	}
+	saveShot("bench-phone-new-agent.png")
+	must(t, tt.Click("New agent")) // and back to the list
+	settle(tt)
+	must(t, tt.Click("All agents"))
+	settle(tt)
+	if s.chatSheet != "bench" || !tt.HasText("Notes") {
+		t.Fatalf("ALL did not open the bench: sheet %q %q", s.chatSheet, tt.Texts())
+	}
+	for i := 0; i < 10; i++ { // the page eases in (phone_motion.go)
+		tt.Advance(50 * time.Millisecond)
+		tt.Frame()
 	}
 	saveShot("bench-phone-bench.png")
-	must(t, tt.Click(shelfLabel))
+	must(t, tt.Click("Back to the chat"))
 	settle(tt)
-	if !tt.HasText("release-checklist") {
-		t.Fatalf("the shelf station is empty: %q", tt.Texts())
+	if s.chatSheet != "" || !tt.HasText("3 ACTIVE") {
+		t.Fatalf("no way back to the chat: %q", tt.Texts())
+	}
+
+	// Artifacts list: + NEW lists the kinds; ALL opens the shelf.
+	if !s.clickPrefix(tt, "Artifacts, ") {
+		t.Fatal("no artifacts icon")
+	}
+	settle(tt)
+	must(t, tt.Click("New artifact"))
+	settle(tt)
+	if _, ok := tt.Find("New note"); !ok {
+		t.Fatalf("+ NEW did not list the kinds: %q", tt.Texts())
+	}
+	saveShot("bench-phone-new-artifact.png")
+	must(t, tt.Click("All artifacts"))
+	settle(tt)
+	if s.chatSheet != "shelf" || !tt.HasText("release-checklist") {
+		t.Fatalf("ALL did not open the shelf: sheet %q %q", s.chatSheet, tt.Texts())
+	}
+	for i := 0; i < 10; i++ {
+		tt.Advance(50 * time.Millisecond)
+		tt.Frame()
 	}
 	saveShot("bench-phone-shelf.png")
-	if err := tt.Click("Chat · " + fmt.Sprint(len(s.chatStations(s.openWorkspace()).feed))); err != nil {
-		t.Fatalf("no way back to the chat: %v", err)
-	}
-	settle(tt)
-	if !tt.HasText("3 ACTIVE") {
-		t.Fatalf("the chat did not come back: %q", tt.Texts())
-	}
 }
 
 // A running block offers Reply but never Mark read (owner 12-10: 运行状态不该有mark read).
