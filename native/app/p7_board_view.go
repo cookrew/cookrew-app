@@ -33,8 +33,16 @@ func (s *Store) p7SearchRight() float32 {
 }
 
 // p7BoardBox is BoardSearch's box while open: 320 wide, the ink's edge, its clear.
-func (s *Store) p7BoardBox(c *ui.Context, k Ink, b *boardPanel) {
-	ui.Row(c).Absolute().Right(s.p7SearchRight()).Top(10).Size(320, 28).Padding(0, 7, 0, 9).Gap(6).AlignItems(ui.Center).
+// At a phone's width 320 would run off the left edge over the magnifier, so the
+// box takes the bar from its left inset to the magnifier's right edge instead.
+func (s *Store) p7BoardBox(c *ui.Context, k Ink, b *boardPanel, w float32) {
+	box := ui.Row(c).Absolute()
+	if w <= p6NarrowW {
+		box.Left(10).Right(s.p6PhoneSearchRight()).Top(10 + (s.headH()-HeaderH)/2).Height(28)
+	} else {
+		box.Right(s.p7SearchRight()).Top(10).Size(320, 28)
+	}
+	box.Padding(0, 7, 0, 9).Gap(6).AlignItems(ui.Center).
 		Background(k.GlassCard()).Radius(k.R(6)).InsetShadow(0, 0, 0, 1, k.Ink).OnClick(func() {}).Children(func() {
 		k.Glyph(c, "search", k.Ink, 14)
 		// The ink's placeholder is italic (ink-theme.css · .cr-board-input::placeholder),
@@ -51,6 +59,11 @@ func (s *Store) p7BoardBox(c *ui.Context, k Ink, b *boardPanel) {
 				in.Focus()
 			}
 		})
+		// On the phone the box hides the magnifier's needs-you count: it stands here.
+		if n := s.needsYouHere(); n > 0 && w <= p6NarrowW {
+			ui.Text(c, fmt.Sprint(n)).Font(Mono).FontSize(10).FontWeight(700).LineHeight(1.4).TextColor(k.OnWait).TextAlign(ui.Center).
+				Size(14, 14).Shrink(0).Radius(k.R(7)).Background(k.WaitFill).Label(fmt.Sprintf("%d need you", n))
+		}
 		label := "Close the board"
 		if b.query != "" {
 			label = "Clear"
