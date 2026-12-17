@@ -101,7 +101,9 @@ describe('what the console loads before anyone opens a machine', () => {
     // flag, a leaf, as ?rtc-turn's. The stream itself is a dynamic import, not on this load.
     // 75 since a pairing message offers its page (QA 2026-12-04, F2): console/PairAction.tsx, a leaf over
     // account-pair-client.ts, which this load already held.
-    expect(names.length).toBeLessThan(76)
+    // 77 since gulpill (2026-12-18): the welcome mark (CrLogoMark.tsx) and the room-work field checks that
+    // shared/room-chat.ts reads (shared/room-work.ts), both leaves.
+    expect(names.length).toBeLessThan(78)
     // The layout stream (the default face of a web card) is not on this load: only its flag is, in path/layout-flag.ts.
     expect(names.filter((name) => name.includes('/layout/'))).toEqual([])
   })
