@@ -176,7 +176,17 @@ func (d *deepSource) Monitors(context.Context) (json.RawMessage, error) {
 }
 
 func deepStore(t *testing.T) (*Store, *deepSource, func(string, func() bool), context.CancelFunc) {
-	src := &deepSource{accountSource: &accountSource{fx: loadFixture(t)}}
+	return deepStoreAs(t, nil)
+}
+
+// deepStoreAs runs the store on wrap(deep) when wrap is given: a source set before Run,
+// never swapped under its goroutines (they read s.src).
+func deepStoreAs(t *testing.T, wrap func(*deepSource) source.Source) (*Store, *deepSource, func(string, func() bool), context.CancelFunc) {
+	deep := &deepSource{accountSource: &accountSource{fx: loadFixture(t)}}
+	var src source.Source = deep
+	if wrap != nil {
+		src = wrap(deep)
+	}
 	// Under -race a frame is several times slower (testSlow): the float test's dock walk ran past a flat 20 s.
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second*testSlow)
 	updates := make(chan func(), 256)
@@ -202,7 +212,7 @@ func deepStore(t *testing.T) (*Store, *deepSource, func(string, func() bool), co
 	pump("the crew", func() bool {
 		return s.localMachine() != nil && s.localMachine().Snapshot != nil && s.Workspace != nil && len(s.deep.watch.subs) > 0
 	})
-	return s, src, pump, cancel
+	return s, deep, pump, cancel
 }
 
 func TestTranscriptPagesBack(t *testing.T) {

@@ -72,9 +72,11 @@ func looseStore(t *testing.T) (*Store, *looseSource, *ui.Tester, func(string, fu
 	t.Helper()
 	dockMergedOn = true // the shipped dock
 	t.Cleanup(func() { dockMergedOn = false })
-	s, deep, pump, cancel := deepStore(t)
-	src := &looseSource{deepSource: deep}
-	s.src = src
+	var src *looseSource
+	s, _, pump, cancel := deepStoreAs(t, func(deep *deepSource) source.Source {
+		src = &looseSource{deepSource: deep}
+		return src
+	})
 	s.shell.chatTour = "done"
 	tt := ui.NewTester(s.View, 1180, 760)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})

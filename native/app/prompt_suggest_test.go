@@ -61,14 +61,20 @@ func TestAtPicksAnAgentOrANewOne(t *testing.T) {
 		t.Fatalf("no ＋ Codex chip in the box: %q", tt.Texts())
 	}
 	shot(t, tt, "at-new-pick.png")
-	before := len(src.made)
+	// made is deepSource's, under its own lock (looseSource's mu is another one).
+	made := func() []map[string]any {
+		src.deepSource.mu.Lock()
+		defer src.deepSource.mu.Unlock()
+		return append([]map[string]any(nil), src.deepSource.made...)
+	}
+	before := len(made())
 	*s.promptDraft("") = "看一下登录页"
 	s.promptSubmit("", s.promptRows())
-	pump("the new agent", func() bool {
-		src.mu.Lock()
-		defer src.mu.Unlock()
-		return len(src.made) > before
-	})
+	pump("the new agent", func() bool { return len(made()) > before })
+	// It takes the words waiting at the foot into its first prompt (owner 12-18).
+	if _, ok := made()[before]["loose"]; !ok {
+		t.Fatalf("the new agent was made without the waiting words: %v", made()[before])
+	}
 	if len(s.loose.words)+len(s.loose.sending) != 0 {
 		t.Fatal("the words waited at the foot instead of making the agent")
 	}
