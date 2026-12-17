@@ -33,6 +33,9 @@ func (s *Store) promptInput(c *ui.Context, k Ink, to, name string, row whoRow, m
 			item = it.Name
 		}
 		ph = promptPlaceholder(agent, s.stopWord(), ws, item, waiting && menu == nil, hasWordsRow(menu))
+		if p.narrow && agent != nil && s.barAgent() != nil && ph == "Reply to "+name+"…" {
+			ph = "Reply…" // the capsule wears the agent's face (plan B, L279); the name ran past a phone's box
+		}
 		if p.narrow && ph == forNew {
 			ph = forNewNarrow // the desk's words ran past a phone's box (owner 12-17 L260)
 		}
