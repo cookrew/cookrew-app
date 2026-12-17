@@ -15,6 +15,7 @@ export function registerRoomChatIpc(handle: (channel: string, handler: (...args:
   handle('chat:room', (deviceId, after) => chat.room(deviceId, after))
   handle('chat:post', (deviceId, text) => chat.post(deviceId, text))
   handle('chat:send', (deviceId, text) => chat.send(deviceId, text))
+  handle('chat:action', (deviceId, action) => chat.action(deviceId, action))
   handle('chat:watch', (deviceId, after) => chat.watch(deviceId, after))
   handle('chat:share', (deviceId, typed) => chat.share(deviceId, typed))
   handle('chat:leave', (deviceId) => chat.leave(deviceId))

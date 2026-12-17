@@ -254,8 +254,7 @@ func p5InviteView(c *ui.Context, k Ink, state p5InviteState, signedIn, signing b
 	}
 	mark := func() {
 		ui.Column(c).Width(col).Height(37.4).Children(func() {
-			ui.Text(c, "Cookrew").Font(k.face()).FontSize(34).FontWeight(600).LetterSpacing(.34).FixedLineHeight(37.4).
-				TextColor(k.Ink).NoWrap().Height(37.4).Translate(0, -6)
+			brandHorizontal(c, 176)
 		})
 	}
 	// .cd-lead: 16/1.45, 14 under the row above, its own 6 under it.

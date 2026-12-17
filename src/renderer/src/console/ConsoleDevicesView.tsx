@@ -143,7 +143,7 @@ export function TopBar({ username, accountHref, onSignOut, push, tools }: { user
   }, [open])
   return (
     <header className="cr-header cd-bar">
-      <span className="cr-mark" role="img" aria-label="Cookrew" />
+      <span className="cr-mark" role="img" aria-label="gulpill 咕噜皮" />
       <nav className="cr-route" aria-label="Route">
         <span className="cr-route-step cr-route-device">
           <span className="cr-route-here" aria-current="page">
@@ -277,7 +277,7 @@ export function ConsoleDevicesView({ parts, view, notice, username }: { parts: C
       )}
       {/* A member of another account's Room has its frame on the canvas: that is not "no machines" (irisyuan, 2026-12-05). */}
       {list.status === 'ready' && list.machines.length === 0 && selectedSandbox === undefined && sharedCount === 0 && (
-        <p className="cd-empty">No machines yet. Install Cookrew on a computer and sign in to this account there.</p>
+        <p className="cd-empty">No machines yet. Install gulpill on a computer and sign in to this account there.</p>
       )}
       <div className="cd-canvas">
         {/* The stand-in draws no prompt: its box would mount twice, and lose what was typed as the canvas lands. */}

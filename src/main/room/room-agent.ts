@@ -31,6 +31,10 @@ import type { RoomLog } from './room-log'
  * while one is out waits in a queue of three, and a fourth is answered at once
  * by the agent saying it is busy.
  *
+ * A NOTE IS NOT AN ASK (room-work.ts): a line recorded as a thought, or a
+ * task's event, starts no turn here whatever it says; work is started on
+ * purpose, with only the lines its requester chose.
+ *
  * A LINE IS A LINE. The prompt is pasted into a terminal, so a message's line
  * breaks become ` / ` (no guest can start a line that reads `[@owner] …`) and
  * every control character is dropped (no escape sequence reaches the pane).
@@ -113,7 +117,8 @@ export function buildAgentLines(
   notices: ReadonlySet<number> = new Set(),
   options: { readonly shared?: boolean } = {}
 ): readonly RoomMessage[] {
-  const before = history.filter((one) => one.id < trigger.id)
+  // A task's events are the room's work (room-work.ts), never chat: not context, and not the agent speaking.
+  const before = history.filter((one) => one.id < trigger.id && one.task === undefined)
   const lastSpoke = before.reduce((at, one) => (one.author.role === 'agent' && !notices.has(one.id) ? one.id : at), 0)
   // Collaboration on: the whole room's conversation, each line signed. Off: the owner's own lines only.
   const shared = options.shared === true
@@ -199,7 +204,8 @@ export function createRoomAgent(deps: RoomAgentDeps): RoomAgent {
   return {
     heard: (message) => {
       // The owner's `@agent`, or a member's: a member's is checked at its turn (mayRun), and runs only then.
-      if (message.author.role === 'agent' || !mentionsAgent(message.text)) return
+      // A recorded thought or a task's event is never an ask, whatever its words (room-work.ts starts work explicitly).
+      if (message.author.role === 'agent' || message.thought === true || message.task !== undefined || !mentionsAgent(message.text)) return
       if (inFlight) {
         if (waiting.length >= AGENT_QUEUE_MAX) notice(AGENT_BUSY_TEXT)
         else waiting = [...waiting, message]

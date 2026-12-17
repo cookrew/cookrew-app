@@ -25,6 +25,9 @@ import { memberRoomPlace, useMemberRoomOpen } from './member-room-place'
 import { RoomWelcome } from './RoomWelcome'
 import { focusMemberCard } from './room-welcome-actions'
 import { useRoomWelcome } from './use-room-welcome'
+import { roomWorkOn } from './work/room-work-model'
+import { RoomWorkView } from './work/RoomWorkView'
+import type { WorkActionApi } from './work/use-work-actions'
 // The CHAT on paper (its phosphor tokens as the zoomed terminal's), loaded with this view: TerminalOverlay,
 // which brings it otherwise, is lazy, and a member who opened no agent first saw the CRT.
 import '../transcript-paper.css'
@@ -49,8 +52,8 @@ import './room-chat.css'
 
 export type MemberSendApi = Pick<CookrewApi, 'chatPost' | 'chatSend'>
 
-/** Everything a member's view asks: its room, its box, its cards, its members sheet. */
-export type MemberRoomApi = MemberSendApi & MemberCardsApi & RoomChatApi & ShareSheetApi
+/** Everything a member's view asks: its room, its box, its cards, its members sheet, and the room's work. */
+export type MemberRoomApi = MemberSendApi & MemberCardsApi & RoomChatApi & ShareSheetApi & WorkActionApi
 
 export interface MemberRoomSource {
   /** Where the room is asked; the window's own (cookrew()) when left out. */
@@ -192,6 +195,9 @@ function MemberRoom({ row, api, store }: { row: MemberRoomRow; api: MemberRoomAp
   const welcoming = welcome.shown && !closed && state.kind !== 'failed'
 
   const sentence = said ?? stopped
+  // THE SHARED ROOM (gulpill): a sandbox that names its working agents, and a page that can act on them,
+  // show the room's work in the agent's column; an older sandbox or page keeps the lines and the box below.
+  const work = roomWorkOn(room, api) ? room : null
   return (
     <section ref={view} className="cr-room-view" aria-label={`${row.workspace}, @${row.owner}'s sandbox`}>
       <header className="zv-fv-head">
@@ -233,44 +239,65 @@ function MemberRoom({ row, api, store }: { row: MemberRoomRow; api: MemberRoomAp
           ) : undefined
         }
         chat={
-          <>
-            <div className="lod-overlay cr-room-view-chat">
-              <div className="popout-main look-chat look-records">
-                <div className="ctx-transcript">
-                  <div className="ctx-block">
-                    {state.kind === 'loading' && <p className="cr-ws-say quiet">Reading the room…</p>}
-                    <RoomLines lines={entries.flatMap((one) => (one.kind === 'line' ? [one.message] : []))} />
+          work !== null ? (
+            <>
+              {said !== null && (
+                <p className="cr-room-view-say" role="status">
+                  {chatErrorSentence(said, owner)}
+                </p>
+              )}
+              <RoomWorkView
+                room={work}
+                messages={messages}
+                api={api}
+                deviceId={row.deviceId}
+                roomKey={key}
+                me={room?.me ?? null}
+                heard={(message) => store.heard(key, message)}
+                stopped={stopped}
+                closed={closed}
+              />
+            </>
+          ) : (
+            <>
+              <div className="lod-overlay cr-room-view-chat">
+                <div className="popout-main look-chat look-records">
+                  <div className="ctx-transcript">
+                    <div className="ctx-block">
+                      {state.kind === 'loading' && <p className="cr-ws-say quiet">Reading the room…</p>}
+                      <RoomLines lines={entries.flatMap((one) => (one.kind === 'line' ? [one.message] : []))} />
+                    </div>
                   </div>
                 </div>
               </div>
-            </div>
-            {sentence !== null && (
-              <p className="cr-room-view-say" role="status">
-                {chatErrorSentence(sentence, owner)}
-              </p>
-            )}
-            <form
-              className="cr-room-view-box"
-              onSubmit={(e) => {
-                e.preventDefault()
-                send()
-              }}>
-              <input
-                ref={box}
-                className="cr-ws-input"
-                type="text"
-                value={text}
-                maxLength={ROOM_TEXT_MAX}
-                placeholder={closed && sentence !== null ? chatErrorSentence(sentence, owner) : room?.collab === true ? ROOM_CHAT_COPY.hint : ROOM_CHAT_COPY.memberHint}
-                aria-label="Message the room"
-                disabled={closed}
-                onChange={(e) => setText(e.target.value)}
-              />
-              <button type="submit" className="cr-ws-cancel" disabled={closed || busy || text.trim() === ''}>
-                SEND
-              </button>
-            </form>
-          </>
+              {sentence !== null && (
+                <p className="cr-room-view-say" role="status">
+                  {chatErrorSentence(sentence, owner)}
+                </p>
+              )}
+              <form
+                className="cr-room-view-box"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  send()
+                }}>
+                <input
+                  ref={box}
+                  className="cr-ws-input"
+                  type="text"
+                  value={text}
+                  maxLength={ROOM_TEXT_MAX}
+                  placeholder={closed && sentence !== null ? chatErrorSentence(sentence, owner) : room?.collab === true ? ROOM_CHAT_COPY.hint : ROOM_CHAT_COPY.memberHint}
+                  aria-label="Message the room"
+                  disabled={closed}
+                  onChange={(e) => setText(e.target.value)}
+                />
+                <button type="submit" className="cr-ws-cancel" disabled={closed || busy || text.trim() === ''}>
+                  SEND
+                </button>
+              </form>
+            </>
+          )
         }
       />
       {sheet && <RoomShareSheet api={api} deviceId={row.deviceId} onClose={() => setSheet(false)} onLeft={() => memberRoomPlace.close()} />}

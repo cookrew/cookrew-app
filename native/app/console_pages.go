@@ -46,8 +46,8 @@ func cdLine(c *ui.Context, k Ink, s string) {
 
 // startingPage: finding out who is signed in, the page says nothing it does not know yet.
 func (a *ConsoleApp) startingPage(c *ui.Context, k Ink) {
-	ui.Column(c).Fill().Background(k.Paper).AlignItems(ui.Center).Justify(ui.Center).Label("Cookrew").Children(func() {
-		ui.Text(c, "Cookrew").Font(k.face()).FontSize(34).FontWeight(600).TextColor(k.Ink)
+	ui.Column(c).Fill().Background(k.Paper).AlignItems(ui.Center).Justify(ui.Center).Label(ProductName).Children(func() {
+		brandWelcome(c, 220)
 	})
 }
 
@@ -55,8 +55,8 @@ func (a *ConsoleApp) startingPage(c *ui.Context, k Ink) {
 func (a *ConsoleApp) signInPage(c *ui.Context, k Ink, notice string) {
 	ui.Column(c).Fill().Background(k.Paper).Padding(20).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 		ui.Column(c).FillWidth().MaxWidth(520).Gap(14).AlignItems(ui.Start).Children(func() {
-			ui.Text(c, "Cookrew").Font(k.face()).FontSize(34).FontWeight(600).LineHeight(1.1).TextColor(k.Ink)
-			ui.Text(c, "Your machines and their agents, from any browser.").Font(k.face()).FontSize(16).TextColor(k.InkSoft).Wrap()
+			brandWelcome(c, 220)
+			ui.Text(c, "A workspace for people and AI agents to make ideas real.").Font(k.face()).FontSize(16).TextColor(k.InkSoft).Wrap()
 			cdPrimary(c, k, "Sign in", a.busy, a.signIn).Key("cd-sign-in")
 			line := a.line
 			if line == "" {
@@ -136,7 +136,7 @@ func (a *ConsoleApp) devicesPage(c *ui.Context, k Ink, view console.View, notice
 			}
 			if list.Status == "ready" && len(list.Machines) == 0 && view.SelectedSandbox == "" {
 				pad(func() {
-					cdLine(c, k, "No machines yet. Install Cookrew on a computer and sign in to this account there.")
+					cdLine(c, k, "No machines yet. Install gulpill on a computer and sign in to this account there.")
 				})
 			}
 			// The canvas fills what the head and the gate leave (console.css · .cd-canvas).
@@ -224,7 +224,7 @@ func (a *ConsoleApp) gateCard(c *ui.Context, k Ink, g console.GateState, wants s
 func (a *ConsoleApp) topBar(c *ui.Context, k Ink, w float32, username string) {
 	ui.Box(c).Size(w, HeaderH).Background(k.Paper).Children(func() {
 		ui.Box(c).Absolute().Left(0).Right(0).Bottom(0).Height(1).Background(k.Hair2)
-		At(ui.Icon(c, IconOf("mark")).Size(20, 25).TextColor(markInkOn(k.Paper, k.Dark)).Label("Cookrew"), 16, 11.5)
+		At(brandSymbol(c, 23), 16, 11.5)
 		At(ui.Row(c).Height(23).Padding(0, 9).Gap(6).AlignItems(ui.Center).Background(k.Card).Radius(k.R(6)).Border(1, k.Hair2).Label("Route").Children(func() {
 			k.Glyph(c, "device", k.Ink, 13)
 			ui.Text(c, "Devices").Font("Arial, Helvetica, sans-serif").FontSize(13.333).TextColor(k.Ink).NoWrap()

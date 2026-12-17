@@ -643,6 +643,7 @@ const api = {
   chatRoom: (deviceId: string, after?: number) => ipcRenderer.invoke('chat:room', deviceId, after),
   chatPost: (deviceId: string, text: string) => ipcRenderer.invoke('chat:post', deviceId, text),
   chatSend: (deviceId: string, text: string) => ipcRenderer.invoke('chat:send', deviceId, text),
+  chatAction: (deviceId: string | null, action: unknown) => ipcRenderer.invoke('chat:action', deviceId, action),
   chatWatch: (deviceId: string, after: number | null) => ipcRenderer.invoke('chat:watch', deviceId, after),
   chatShare: (deviceId: string, usernames: readonly string[]) => ipcRenderer.invoke('chat:share', deviceId, usernames),
   chatLeave: (deviceId: string) => ipcRenderer.invoke('chat:leave', deviceId),

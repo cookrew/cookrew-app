@@ -31,7 +31,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.cookrew.watch
-        INFOPLIST_KEY_CFBundleDisplayName: Cookrew
+        INFOPLIST_KEY_CFBundleDisplayName: gulpill 咕噜皮
         GENERATE_INFOPLIST_FILE: YES
     dependencies:
       - target: CookrewWatchApp
@@ -48,7 +48,7 @@ targets:
     info:
       path: App/Info.plist
       properties:
-        CFBundleDisplayName: Cookrew
+        CFBundleDisplayName: gulpill 咕噜皮
         WKApplication: true
         # Watch-only: watchOS refuses to install one that also names a companion app.
         WKWatchOnly: true
@@ -56,7 +56,7 @@ targets:
         CookrewRegistry: $(COOKREW_REGISTRY)
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
-        NSLocalNetworkUsageDescription: Cookrew reaches your Mac on this network.
+        NSLocalNetworkUsageDescription: gulpill reaches your Mac on this network.
     dependencies:
       - package: CookrewWatch
         product: CookrewWatchUI

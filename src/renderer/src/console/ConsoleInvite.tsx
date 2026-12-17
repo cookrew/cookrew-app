@@ -1,3 +1,4 @@
+import { GulpillWelcomeMark } from '../CrLogoMark'
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { timeUntil } from '../../../shared/room-invite-time'
 import type { RoomInvitePreview } from '../../../shared/room-invites'
@@ -55,7 +56,7 @@ function RoomCard({ preview, now, action, busy, onAction, line }: { preview: Roo
 
 const Page = ({ busy, children }: { busy?: boolean; children: React.ReactNode }): React.JSX.Element => (
   <main className="cd-page cd-signin" aria-busy={busy ? 'true' : undefined}>
-    <h1 className="cd-mark">Cookrew</h1>
+    <h1 className="cd-mark"><GulpillWelcomeMark /></h1>
     {children}
   </main>
 )

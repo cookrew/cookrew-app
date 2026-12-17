@@ -237,7 +237,7 @@ func (s *Store) p6RoomAppView(c *ui.Context, row *source.RoomRow, w, h float64) 
 		steadyGap(c)
 		return true
 	}
-	if !s.p7RoomUI.Open && st.full == "" && st.item == "" && st.card == "" && c.Shortcut(0, ui.KeyEscape) {
+	if !s.p7RoomUI.Open && !st.rdesk.open && st.full == "" && st.item == "" && st.card == "" && c.Shortcut(0, ui.KeyEscape) {
 		s.p6LeaveRoom()
 		steadyGap(c)
 		return true

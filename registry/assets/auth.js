@@ -390,12 +390,12 @@
       return outcome(await call('POST', '/v2/sessions', { username, password }), say, 'That username and password do not match.')
     })
     screen([
-      ...head(null, 'Welcome back.', 'One account for every place you work.'),
+      ...head(null, 'Welcome back.', 'Sign in to gulpill 咕噜皮: your team jots it down, agents take it on.'),
       passkey,
       providers,
       passkey || providers ? h('p', { class: 'or' }, 'or use your password') : null,
       form([user.row, pass.row, send, said], submit),
-      links(h('span', null, 'New to Cookrew? ', link('Create an account', () => create())), link('Can’t sign in?', () => recover())),
+      links(h('span', null, 'New to gulpill? ', link('Create an account', () => create())), link('Can’t sign in?', () => recover())),
       links(notNow())
     ])
     if (note) say(note)
@@ -461,7 +461,7 @@
         )
       : null
     screen([
-      ...head(null, 'A place for your work.', 'Create a Cookrew account. You choose its name.'),
+      ...head(null, 'A place for your team’s ideas.', 'Create a gulpill 咕噜皮 account. You choose its name.'),
       providers,
       providers ? h('p', { class: 'or' }, 'or choose a name and password') : null,
       form([user.row, pass.row, again.row, send, said], submit),

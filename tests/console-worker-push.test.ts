@@ -79,7 +79,7 @@ function worker(clients: FakeClient[] = [], standing: string[] = []) {
 const client = (url: string, focused = false): FakeClient => ({ url, focused, focus: vi.fn(async () => undefined), postMessage: vi.fn() })
 
 const GOOD = { v: 1, title: 'Studio Mac · Ada', body: 'Wants to run npm test', tag: 'wait-ada', machineId: MACHINE, workspaceId: 'ws_1', agentId: 'agent-7' }
-const GENERIC = { title: 'Cookrew', body: 'An agent needs you' }
+const GENERIC = { title: 'gulpill 咕噜皮', body: 'An agent needs you' }
 
 describe('a push', () => {
   it('shows the message it carries, with where it came from as the notification’s data', async () => {

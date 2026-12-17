@@ -11,7 +11,7 @@ import (
 // HeaderH is the top bar's height (header.css · .cr-header, its rule included).
 const HeaderH = 49
 
-// header is src/renderer/src/Header.tsx at rest: the Co, the route (this
+// header is src/renderer/src/Header.tsx at rest: the brand, the route (this
 // machine / the workspace in front), the board search and the More button.
 func (s *Store) header(c *ui.Context, k Ink, w float32) {
 	// A guest machine's own title line is the window's (guest.css · body.cr-guest .cr-header).
@@ -56,7 +56,7 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 	}
 	head.Children(func() {
 		ui.Box(c).Absolute().Left(0).Right(0).Bottom(0).Height(1).Background(k.Hair2)
-		s.p7BarMark(c, markInkOn(barBG, k.Dark), lead)
+		brandWidth := s.p7BarMark(c, lead, w >= 940)
 
 		// The route: a step for the device, a "/", a step for the workspace.
 		At(ui.Row(c).Height(28).AlignItems(ui.Center).Children(func() {
@@ -115,7 +115,7 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 					}).Key("route-agent")
 				}
 			}
-		}), 48+float64(lead), 10)
+		}), 28+float64(lead+brandWidth), 10)
 
 		// Right: the board search, the account and More.
 		searchRight := 54 + room
@@ -171,21 +171,6 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 			}
 		}), k.Ink, k.R(6))
 	})
-}
-
-// markInkOn is the Co's colour on a bar of bg (owner 12-07): black or white,
-// never a theme's accent, whichever reads on the bar. A clear bar (Glass) is
-// the window's material: white at night, black by day.
-func markInkOn(bg ui.Color, dark bool) ui.Color {
-	light := !dark
-	if bg.A > 0 {
-		// Rec. 709 luma of the bar, over half: a light bar.
-		light = 0.2126*float32(bg.R)+0.7152*float32(bg.G)+0.0722*float32(bg.B) > 127.5
-	}
-	if light {
-		return ui.RGB(0, 0, 0)
-	}
-	return ui.RGB(0xFF, 0xFF, 0xFF)
 }
 
 // barLead is how far the Mac's traffic lights push what the bar draws at its

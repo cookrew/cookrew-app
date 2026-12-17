@@ -32,6 +32,7 @@ import type { CloudAnswer, CloudModelsStatus } from '../../shared/cloud-words';
 import type { ChatAnswer, ChatRoomRead, CollabNow, RoomRow } from '../../shared/room-chat';
 import type { MemberBrowse, MemberCards, MemberGrants, MemberNote, MemberThumb } from '../../shared/room-cards';
 import type { RoomMessage } from '../../shared/room';
+import type { RoomAction } from '../../shared/room-work';
 import type { ShareApplyAnswer, ShareRecordView, ShareReviewAnswer, ShareStartAnswer } from '../../shared/sandbox-share';
 import type { AgentTuning, AgentTuningState, TuneKnob } from '../../shared/agent-tuning'
 import type { SubagentInfo } from '../../shared/subagents'
@@ -714,6 +715,7 @@ export interface CookrewApi {
   chatPost?: (deviceId: string | null, text: string) => Promise<ChatAnswer<RoomMessage>>;
   /** An ask (`@agent`): the room's agent answers it as a turn of the card. */
   chatSend?: (deviceId: string | null, text: string) => Promise<ChatAnswer<RoomMessage>>;
+  chatAction?: (deviceId: string | null, action: RoomAction) => Promise<ChatAnswer<RoomMessage>>;
   /** New messages after `after` pushed as onChatEvent; null stops. */
   chatWatch?: (deviceId: string, after: number | null) => Promise<boolean>;
   onChatEvent?: (cb: (event: unknown) => void) => () => void;

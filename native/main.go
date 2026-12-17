@@ -68,7 +68,7 @@ func main() {
 			l := app.WindowLookFor(id)
 			clear := l.Material
 			o := mygo.WindowOptions{
-				Title: "Cookrew", Width: 1180, Height: 760, MinWidth: 720, MinHeight: 460,
+				Title: app.ProductName, Width: 1180, Height: 760, MinWidth: 720, MinHeight: 460,
 				StateKey: "main", Content: content, Hidden: shellHidden(),
 				Transparent: clear, BackgroundColor: l.Background, Vibrancy: mygo.VibrancyNone,
 			}
@@ -85,7 +85,7 @@ func main() {
 			setWin(openDesktop(app.StoredSkin()))
 		} else {
 			setWin(mygo.NewWindow(mygo.WindowOptions{
-				Title: "Cookrew", Width: 1180, Height: 760, MinWidth: 720, MinHeight: 460,
+				Title: app.ProductName, Width: 1180, Height: 760, MinWidth: 720, MinHeight: 460,
 				StateKey: "main", Content: content, Hidden: shellHidden(),
 			}))
 		}

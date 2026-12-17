@@ -58,7 +58,7 @@ export function staticHomePage(input: StaticHomeInput): Page {
       jsonLd: [
         organization(),
         softwareApplication(input.release),
-        webPage({ path: local('/'), name: 'Cookrew', description: definition() }),
+        webPage({ path: local('/'), name: f.title, description: definition() }),
         {
           '@type': 'HowTo',
           name: f.start.h2,

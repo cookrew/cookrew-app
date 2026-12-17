@@ -37,6 +37,6 @@ func TestPairAndInvitePagesFitAPhone(t *testing.T) {
 		p5InviteView(c, k, p5InviteState{kind: "signed-out"}, false, false, "", 0, func() {}, func() {}, func() {}, func() {}, func() {})
 	}, w, h)
 	invite.Frame()
-	inside(invite, "Cookrew")
+	inside(invite, ProductName)
 	inside(invite, p5InvitedNoName)
 }

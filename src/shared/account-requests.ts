@@ -101,7 +101,7 @@ export const REQUEST_COPY = {
   NOT_ME: 'NOT ME',
   /** The tab, and the notification's title. */
   TAB: 'REQUESTS',
-  NOTIFY_TITLE: 'Cookrew',
+  NOTIFY_TITLE: 'gulpill 咕噜皮',
   /**
    * How much rope is left on a wrong number (R3). The count is said because
    * "wrong" with no idea how many tries remain is the sentence people retype

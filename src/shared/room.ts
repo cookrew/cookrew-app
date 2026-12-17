@@ -13,6 +13,7 @@
  */
 
 import { chatLine } from './room-log'
+import { parseRoomTask, roomMessageId, roomWorkAgentsOf, type RoomTask, type RoomWorkAgent } from './room-work'
 
 export type RoomRole = 'owner' | 'guest' | 'agent'
 
@@ -27,6 +28,9 @@ export interface RoomMessage {
   readonly at: number
   readonly author: RoomAuthor
   readonly text: string
+  readonly thought?: true
+  readonly replyTo?: number
+  readonly task?: RoomTask
 }
 
 export interface RoomMember {
@@ -64,6 +68,7 @@ export interface RoomInfo {
    * then `@agent`. Absent from a sandbox built before it: off.
    */
   readonly collab?: { readonly on: boolean; readonly hosted: string }
+  readonly workAgents?: readonly RoomWorkAgent[]
 }
 
 
@@ -209,7 +214,12 @@ export function parseRoomMessage(raw: unknown): RoomMessage | null {
   if (typeof text !== 'string' || text.length > ROOM_TEXT_MAX) return null
   if (typeof username !== 'string' || username.length === 0 || username.length > 64) return null
   if (!ROLES.includes(role as RoomRole)) return null
-  return { id, at, author: { username, role: role as RoomRole }, text }
+  const task = parseRoomTask(raw.task)
+  return { id, at, author: { username, role: role as RoomRole }, text,
+    ...(raw.thought === true ? { thought: true } : {}),
+    ...(roomMessageId(raw.replyTo) && raw.replyTo < id ? { replyTo: raw.replyTo } : {}),
+    ...(task === null ? {} : { task })
+  }
 }
 
 export function parseRoomInfo(raw: unknown): RoomInfo | null {
@@ -218,7 +228,9 @@ export function parseRoomInfo(raw: unknown): RoomInfo | null {
   const members = raw.members.flatMap((one): RoomMember[] =>
     isRow(one) && typeof one.username === 'string' && (one.role === 'owner' || one.role === 'guest') ? [{ username: one.username, role: one.role }] : []
   )
+  const workAgents = roomWorkAgentsOf(raw.workAgents)
   return {
+    ...(workAgents === undefined ? {} : { workAgents }),
     name: raw.name,
     owner: raw.owner,
     agent: { name: typeof raw.agent.name === 'string' ? raw.agent.name : AGENT_USERNAME, status: typeof raw.agent.status === 'string' ? raw.agent.status : 'unknown' },

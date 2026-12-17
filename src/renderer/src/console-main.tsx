@@ -4,6 +4,7 @@
 import { consoleParts } from './console/console-wiring'
 import React, { Suspense, lazy } from 'react'
 import ReactDOM from 'react-dom/client'
+import './brand/tokens.css'
 import './styles.css'
 import './night.css'
 import './zoom/ink-theme.css'

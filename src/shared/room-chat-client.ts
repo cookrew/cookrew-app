@@ -1,5 +1,6 @@
 import { mentionsAgent, ROOM_TEXT_MAX, type RoomMessage } from './room'
 import type { RoomView } from './rooms'
+import { parseRoomAction } from './room-work'
 import { membersOf, type RoomsWire } from './rooms-answer'
 import {
   chatErrorOf,
@@ -70,6 +71,7 @@ export interface RoomChat {
   room(deviceId: unknown, after?: unknown): Promise<ChatAnswer<ChatRoomRead>>
   post(deviceId: unknown, text: unknown): Promise<ChatAnswer<RoomMessage>>
   send(deviceId: unknown, text: unknown): Promise<ChatAnswer<RoomMessage>>
+  action(deviceId: unknown, raw: unknown): Promise<ChatAnswer<RoomMessage>>
   /** Start (after ≥ 0) or stop (after null) a window's watch of one room. */
   watch(deviceId: unknown, after: unknown): Promise<boolean>
   share(deviceId: unknown, typed: unknown): Promise<ChatAnswer<readonly string[]>>
@@ -296,12 +298,26 @@ export function createRoomChat(deps: RoomChatDeps): RoomChat {
       // (main/room/room-members.ts · MEMBERS_SHOW_MS), so right after a removal it still named who was gone.
       const listed = rowOf(place.room, deps.self() ?? '')[0]?.members ?? parsed.members
       // The registry ends a room with its sandbox; the sandbox may not have heard yet.
-      const room: ChatRoomNow = { ...parsed, members: listed, ...(place.room.state === 'ended' ? { state: 'ended' as const } : {}) }
+      const self = deps.self()
+      const room: ChatRoomNow = { ...parsed, members: listed, ...(self === null ? {} : { me: self }), ...(place.room.state === 'ended' ? { state: 'ended' as const } : {}) }
       const messages = await messagesAfter(place, afterOf(after) ?? 0)
       return { ok: true, value: { room, messages: messages.ok ? messages.value : [] } }
     },
     post: (deviceId, text) => say(deviceId, text, false),
     send: (deviceId, text) => say(deviceId, text, true),
+    action: async (deviceId, raw) => {
+      const device = deviceOf(deviceId)
+      const action = parseRoomAction(raw)
+      if (device === null) return { ok: false, error: 'no_room' }
+      if (action === null) return { ok: false, error: 'bad_text' }
+      const place = await placeOf(device)
+      if (place === null) return { ok: false, error: 'removed' }
+      if (place.room.state === 'ended') return { ok: false, error: 'room_ended' }
+      const answer = await call(place, 'POST', 'api/room/messages', { action })
+      if (answer.status !== 201 && answer.status !== 200) return { ok: false, error: chatErrorOf(answer.status, answer.body) }
+      const message = sentMessageOf(answer.body)
+      return message ? { ok: true, value: message } : { ok: false, error: 'failed' }
+    },
     watch: async (deviceId, after) => {
       const device = deviceOf(deviceId)
       if (device === null) return false
