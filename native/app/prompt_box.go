@@ -175,12 +175,16 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) ui.Element {
 	} else {
 		frame = frame.Draw(record).InsetShadow(0, 0, 0, 1.5, ring).Shadow(0, 8, 28, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(0.2))).Shadow(0, 1, 3, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(0.1)))
 	}
-	chatSlot := dockMergedOn && to == "" && s.agentsChatOn()
+	// One bar (full_active.go · oneBarOn): the capsule's icons head the box on the chat page and in
+	// full view alike; the agent's chip follows them when the words go to one.
+	icons := s.oneBarOn()
+	chatSlot := icons && to == ""
 	placed := At(frame.Children(func() {
-		if chatSlot {
+		if icons {
 			ui.Row(c).Gap(2).Padding(0, 0, 0, 4).Shrink(0).AlignItems(ui.Center).Children(func() { s.dockIcons(c, k, s.dockPending()) })
 			ui.Box(c).Size(1, 22).Background(k.Hair2).Margin(0, 4)
-		} else {
+		}
+		if !chatSlot {
 			s.promptChip(c, k, to, name, row, harness)
 		}
 		if !narrow && !chatSlot {
@@ -315,6 +319,9 @@ func (s *Store) promptChip(c *ui.Context, k Ink, to, name string, row whoRow, ha
 	if p.narrow {
 		ht, left = 30, 3
 	}
+	// A phone's one bar has the icons at its head: the chip is the face alone, for the page's
+	// head and the box's words already name the agent (full_active.go · oneBarOn).
+	faceOnly := p.narrow && s.oneBarOn()
 	ui.Row(c).Height(ht).Padding(0, 0, 0, left).AlignItems(ui.Center).Radius(k.R(999)).Background(k.Paper2).
 		Tooltip("Prompts go to " + name).Children(func() {
 		tapFeel(ui.Row(c).Gap(7).Padding(0, 2, 0, 0).AlignItems(ui.Center).Children(func() {
@@ -323,7 +330,9 @@ func (s *Store) promptChip(c *ui.Context, k Ink, to, name string, row whoRow, ha
 					s.agentFace(c, k, to, HarnessOf(row.Preset), row.Status, row.Orch, 21.6, "mini")
 				})
 			}
-			ui.Text(c, name).Font(k.face()).FontSize(13).FontWeight(900).TextColor(k.Ink).NoWrap()
+			if !faceOnly {
+				ui.Text(c, name).Font(k.face()).FontSize(13).FontWeight(900).TextColor(k.Ink).NoWrap()
+			}
 		}).Key("prompt-who").Label(name+" · choose who the words go to").OnClick(toggle), k.Ink, 0)
 		var x ui.Element
 		if p.narrow {

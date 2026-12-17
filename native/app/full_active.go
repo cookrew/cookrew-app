@@ -46,6 +46,17 @@ func (s *Store) inActive() bool { return s.fullInActive() || s.itemInActive() }
 // chatPageOn is whether the Agents chat page is drawn: on its own, or round an agent or an artifact in full.
 func (s *Store) chatPageOn() bool { return s.agentsChatOn() || s.inActive() }
 
+// oneBarOn is whether the dock is the one bar (owner 12-17: 统一一下输入框，active和fullview的表现
+// 不一致): the box always there, the capsule's icons at its head, on the chat page and in an agent's
+// full view alike (a phone's pushed page, the Active column, the whole stage), and round an artifact
+// in the Active column. Only the chip after the icons differs: the agent the words go to, if any.
+func (s *Store) oneBarOn() bool {
+	if !s.linkedFull() || s.stop != StopAgents || s.openWorkspace() == nil {
+		return false
+	}
+	return s.item == "" || s.itemInActive()
+}
+
 // chatFullColumn draws the agent or the artifact in full in the Active column, w by h.
 func (s *Store) chatFullColumn(c *ui.Context, k Ink, w, h float32) {
 	ui.Box(c.Key("chat-full")).Width(w).Grow(1).FillHeight().MinHeight(0).Clip().Children(func() {

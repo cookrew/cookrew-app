@@ -65,9 +65,10 @@ func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
 		// One slot (dock_merged.go): the box takes all of it, else the capsule does.
 		// An agent in full in the Active column opens the box for it, and the box speaks to it (full_active.go).
 		s.fullBoxSync()
-		if s.agentsChatOn() {
+		if s.oneBarOn() {
 			// The chat page's box is the slot, the capsule's icons at its head (owner 12-17:
-			// 把待办胶囊和输入框合并): always there, an icon's list rising over it.
+			// 把待办胶囊和输入框合并): always there, an icon's list rising over it. The same bar
+			// in an agent's full view (full_active.go · oneBarOn).
 			s.pr.open = true
 			d := s.dockPending()
 			if s.p6.pending != "" && c.Shortcut(0, ui.KeyEscape) {
