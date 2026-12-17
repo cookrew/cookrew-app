@@ -33,10 +33,18 @@ func (s *Store) promptInput(c *ui.Context, k Ink, to, name string, row whoRow, m
 			item = it.Name
 		}
 		ph = promptPlaceholder(agent, s.stopWord(), ws, item, waiting && menu == nil, hasWordsRow(menu))
+		if agent == nil && s.looseOn() {
+			ph = loosePlaceholder
+			if p.narrow {
+				ph = loosePlaceholderNarrow
+			}
+		}
 	}
 	key, label := "prompt-new", "Prompt for a new agent"
 	if to != "" {
 		key, label = "prompt-"+to, "Prompt "+name
+	} else if s.looseOn() {
+		label = "Message the agents"
 	}
 	in := imeTextInputBase(c.Key(key), &p.shown).Ref(&p.inRef).Placeholder(ph).Font(Mono).FontSize(13).
 		TextColor(k.Ink).PlaceholderColor(k.Muted).CaretColor(k.Ink).Grow(1).Shrink(1).MinWidth(80).Height(32).Padding(0, 4).Label(label).

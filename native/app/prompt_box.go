@@ -104,6 +104,15 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) ui.Element {
 	over := ui.Column(c.Key("prompt-over")).Absolute().Left(float32(x)).Width(float32(pw)).Bottom(float32(h - y + 8 - 0.5 + lift)).Gap(8).PassThrough().Children(func() {
 		s.promptNotes(c, k)
 		s.promptPictures(c, k, d)
+		// What Enter does with the words on the chat page: wait for an @, or go with what waits.
+		if says := s.loosePreview(*d, rows); says != "" && to == "" && s.looseOn() && !sug.shown() {
+			ui.Row(c).AlignSelf(ui.Start).Height(22).Padding(0, 10).AlignItems(ui.Center).Radius(k.R(11)).
+				Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).PassThrough().Key("loose-preview").Label(says).Children(func() {
+				ui.Text(c, says).Font(Mono).FontSize(10.5).TextColor(k.InkSoft).SingleLine().MaxWidth(max(1, float32(pw)-24)).PassThrough()
+			})
+		} else {
+			steadyGap(c)
+		}
 		if p.toast != nil && time.Since(p.toast.at) < toastStay {
 			// prompt-motion.css · .cr-prompt-sent: the card's paper in a hairline ring with the lift, 6 12 in,
 			// 10 round, 12px/1.35 mono; who in the serif 600, 4 before the words; 520 at most, centred, its
@@ -166,9 +175,15 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) ui.Element {
 	} else {
 		frame = frame.Draw(record).InsetShadow(0, 0, 0, 1.5, ring).Shadow(0, 8, 28, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(0.2))).Shadow(0, 1, 3, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(0.1)))
 	}
+	chatSlot := dockMergedOn && to == "" && s.agentsChatOn()
 	placed := At(frame.Children(func() {
-		s.promptChip(c, k, to, name, row, harness)
-		if !narrow {
+		if chatSlot {
+			ui.Row(c).Gap(2).Padding(0, 0, 0, 4).Shrink(0).AlignItems(ui.Center).Children(func() { s.dockIcons(c, k, s.dockPending()) })
+			ui.Box(c).Size(1, 22).Background(k.Hair2).Margin(0, 4)
+		} else {
+			s.promptChip(c, k, to, name, row, harness)
+		}
+		if !narrow && !chatSlot {
 			s.promptTune(c, k, to, harness, w, h)
 			if it := s.attachedItem(to); it != nil {
 				s.itemRefChip(c, k, *it, float32(pw))
