@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -303,6 +304,7 @@ func TestNoBoxUnderAnArtifact(t *testing.T) {
 		}
 		s.openItem(ids[0])
 		settle()
+		shelfShot(tt, fmt.Sprintf("no-box-artifact-%d.png", w))
 		if _, ok := tt.Find("Send"); ok {
 			t.Errorf("w %d: the box stands under the artifact", w)
 		}
