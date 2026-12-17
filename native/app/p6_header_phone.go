@@ -46,7 +46,9 @@ func (s *Store) p6PhoneHeader(c *ui.Context, k Ink, w float32) {
 				agent, _ := s.fullAgent()
 				step := tapFeel(ui.Row(c).Height(25).Padding(0, 4).Gap(4).AlignItems(ui.Center).Radius(k.R(6)).Children(func() {
 					ui.Text(c, iconOf(ws)).FontSize(11).Width(14.1).NoWrap()
-					ui.Text(c, ws.Name).Font(k.face()).FontSize(13).FontWeight(600).LetterSpacing(0.065).TextColor(k.Ink).NoWrap()
+					// It stops short of the bar's buttons at the right (magnifier, pinned, account, More).
+					ui.Text(c, ws.Name).Font(k.face()).FontSize(13).FontWeight(600).LetterSpacing(0.065).TextColor(k.Ink).SingleLine().
+						MaxWidth(max(60, w-p6RouteNameRight))
 				}).Key("route-workspace").OnClick(func() { s.goStop(StopWorkspaces) }), k.Ink, k.R(6))
 				if agent == nil {
 					step.Background(k.Paper2).Border(1, k.Hair2)
@@ -79,6 +81,8 @@ func (s *Store) p6PhoneHeader(c *ui.Context, k Ink, w float32) {
 					Size(14, 14).Radius(k.R(7)).Background(k.WaitFill).Absolute().Right(-7).Top(-7)
 			}
 		})
+		// The pinned artifacts' button, left of the magnifier (p6_header_pins.go).
+		s.p6HeaderPins(c, k, searchRight+30+8, 10+dy)
 		moreBg := k.Card
 		if s.moreOpen {
 			moreBg = k.GoldSoft

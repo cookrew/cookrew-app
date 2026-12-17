@@ -198,14 +198,11 @@ func (s *Store) dockHover(c *ui.Context, on bool) {
 func (s *Store) dockEdge(c *ui.Context, k Ink, h float64, z int, phone bool) bool {
 	d := &s.adock
 	if phone {
-		// A PHONE'S HANDLE IS A TAB, TAPPED (owner 12-10, S24: 「左侧的room列表又容易误触」): the whole
-		// left edge, opening on any touch, caught scrolls and the system's back swipe.
-		tab := ui.Box(c.Key("dock-edge")).Absolute().Left(0).Top(float32(h/2-32)).Size(18, 64).ZIndex(z+1).
-			Radius(k.R(6)).Background(withAlpha(k.Card, 0.9)).Border(1, k.Hair2).
-			Label("Show the dock").OnClick(func() { d.open = true })
-		tab.Children(func() {
-			ui.Box(c).Absolute().Left(7).Top(16).Size(4, 32).Radius(k.R(2)).Background(k.Rule)
-		})
+		// A PHONE HAS NO HANDLE AT ITS EDGE (owner 12-17, S24: 「这三块…改UX友好」). The whole edge
+		// caught scrolls and the system's back swipe (12-10); its 18×64 tab then sat over the
+		// feed's avatars with nothing saying what it was. The bar's 🖥 and workspace steps open
+		// the dock (goStop → dockOpen), which is where a phone looks for its places.
+		steadyGap(c)
 		return false
 	}
 	edge := ui.Box(c.Key("dock-edge")).Absolute().Left(0).Top(0).Size(14, float32(h)).ZIndex(z + 1).
