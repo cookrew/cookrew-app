@@ -33,11 +33,6 @@ interface HeaderProps {
   /** Which view the stage is showing — drives the pressed state of the switch. */
   view: MainView
   onViewChange: (view: MainView) => void
-  /**
-   * Opens the screen wall (WorkspaceWall.tsx) — switching, making, managing
-   * and removing workspaces, and the activity history, all live behind it.
-   */
-  onWall: () => void
   /** Opens Activity and history (MetricsPanel.tsx) straight from the ⋯ menu. */
   onActivity: () => void
   /**
@@ -89,7 +84,6 @@ export function Header({
   busyCount,
   view,
   onViewChange,
-  onWall,
   onActivity,
   onRouting,
   routeStatus,
@@ -138,7 +132,6 @@ export function Header({
           }}
           onRouting={onRouting}
           routeStatus={routeStatus ?? null}
-          onWall={onWall}
           onActivity={onActivity}
           onResync={onResync}
           demo={isDemoMode()}

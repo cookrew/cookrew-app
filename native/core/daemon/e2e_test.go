@@ -449,14 +449,9 @@ func TestRealCookrewd(t *testing.T) {
 		t.Fatalf("created workspace list: %+v", store.List)
 	}
 	// The wall opens on the previous workspace (openingPick); ← is the live one.
-	if err := view.Click("More"); err != nil {
-		t.Fatal(err)
-	}
 	clearToasts()
 	clearToasts()
-	if err := view.Click("Workspaces…"); err != nil {
-		t.Fatal(err)
-	}
+	store.OpenWorkspaceWall()
 	view.Key(0, ui.KeyLeft)
 	view.Frame()
 	for _, label := range []string{"Rename…", "Workspace name"} {
@@ -484,14 +479,9 @@ func TestRealCookrewd(t *testing.T) {
 
 	// The directories panel: a brief, and a second directory (the console's path field; no picker in tests).
 	// The wall opens on the previous workspace (openingPick); ← is the live one.
-	if err := view.Click("More"); err != nil {
-		t.Fatal(err)
-	}
 	clearToasts()
 	clearToasts()
-	if err := view.Click("Workspaces…"); err != nil {
-		t.Fatal(err)
-	}
+	store.OpenWorkspaceWall()
 	view.Key(0, ui.KeyLeft)
 	view.Frame()
 	for _, label := range []string{"Directories", "Workspace brief"} {
@@ -570,14 +560,9 @@ func TestRealCookrewd(t *testing.T) {
 	// Done is disabled until the add's own answer lands, which can come after the list's event.
 	poll("the panel closes", func() bool { view.Click("Done"); view.Frame(); return !view.HasText("DONE") })
 	// The wall opens on the previous workspace (openingPick); ← is the live one.
-	if err := view.Click("More"); err != nil {
-		t.Fatal(err)
-	}
 	clearToasts()
 	clearToasts()
-	if err := view.Click("Workspaces…"); err != nil {
-		t.Fatal(err)
-	}
+	store.OpenWorkspaceWall()
 	view.Key(0, ui.KeyLeft)
 	view.Frame()
 	for _, label := range []string{"Remove…"} {

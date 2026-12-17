@@ -74,9 +74,8 @@ func TestWorkspaceDirectories(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, l := range []string{"More", "Workspaces…"} {
-		must(tt.Click(l))
-	}
+	s.openWorkspaceWall() // the ⋯ menu no longer offers it (owner 12-18)
+	tt.Frame()
 	// The wall opens on the previous workspace (openingPick); ← is the live one.
 	if len(s.List.Workspaces) > 1 {
 		tt.Key(0, ui.KeyLeft)

@@ -1,12 +1,13 @@
 package app
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 )
 
-// M13's entries in M16's shell: ⋯ → Apple Watch… (after Agent light), and the
+// M13's entries in M16's shell: ⋯ → Apple Watch… (after Skin), and the
 // wall's SANDBOX….
 
 func TestMoreOpensTheWatchSheet(t *testing.T) {
@@ -23,8 +24,14 @@ func TestMoreOpensTheWatchSheet(t *testing.T) {
 		}
 		return -1
 	}
-	if light, watch := at("AGENT LIGHT: HOVER ONLY"), at("APPLE WATCH…"); light < 0 || watch != light+1 && watch < light {
-		t.Fatalf("Apple Watch… is not after Agent light: %q", texts)
+	skin := -1
+	for i, t := range texts {
+		if strings.HasPrefix(t, "SKIN: ") {
+			skin = i
+		}
+	}
+	if watch := at("APPLE WATCH…"); skin < 0 || watch < skin {
+		t.Fatalf("Apple Watch… is not after Skin: %q", texts)
 	}
 	click(t, tt, settle, "Forget the watch")
 	if !s.moreOpen || !tt.HasText("TAP AGAIN TO FORGET IT") {
@@ -46,7 +53,7 @@ func TestWallSandboxButton(t *testing.T) {
 		s.List.ActiveID = "ws1"
 	})
 	settle()
-	click(t, tt, settle, "More", "Workspaces…")
+	s.update(s.openWorkspaceWall) // the ⋯ menu no longer offers it (owner 12-18)
 	wait("the strip", func() bool { return tt.HasText("SANDBOX…") && tt.HasText("HISTORY") })
 	click(t, tt, settle, "Sandbox…")
 	wait("the sheet", func() bool { return tt.HasText("Alpha İ") })

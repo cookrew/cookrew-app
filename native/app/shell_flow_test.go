@@ -149,7 +149,7 @@ func TestShellMoreMenu(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"DOWNLOAD COOKREW 1.2.3", "Opens the release page in your browser.", "CHECK FOR UPDATES ON", "USAGE DATA OFF",
-		"NOTIFICATIONS ON", "SOUNDS ON", "SKIN: PAPER…", "AGENT LIGHT: HOVER ONLY", "LAUNCH SETTINGS", "REFRESH", "0/0 WORKING"} {
+		"NOTIFICATIONS ON", "SOUNDS ON", "SKIN: PAPER…", "LAUNCH SETTINGS", "REFRESH", "0/0 WORKING"} {
 		if want == "0/0 WORKING" {
 			busy, total := s.moreCounts()
 			want = strings.ToUpper(strings.Join([]string{itoa(busy), "/", itoa(total), " working"}, ""))
@@ -162,11 +162,9 @@ func TestShellMoreMenu(t *testing.T) {
 	if tt.HasText("RELAY: SEALED ONLY OFF") || tt.HasText("RELAY: SEALED ONLY") {
 		t.Fatalf("the menu still has the sealed-only switch: %q", tt.Texts())
 	}
-	// The light steps through its looks and the menu stays open.
-	must(t, tt.Click("Agent light: Hover only"))
-	tt.Frame()
-	if !tt.HasText("AGENT LIGHT: EVERY AGENT") || !s.moreOpen {
-		t.Fatalf("light: %q", tt.Texts())
+	// No Workspaces… and no Agent light (owner 12-18).
+	if tt.HasText("WORKSPACES…") || tt.HasText("AGENT LIGHT: HOVER ONLY") {
+		t.Fatalf("the menu still has Workspaces… or Agent light: %q", tt.Texts())
 	}
 	must(t, tt.Click("Usage data off"))
 	wait(func() bool { return s.shell.telemetry != nil && s.shell.telemetry.On })
