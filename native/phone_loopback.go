@@ -15,17 +15,24 @@ package main
 // when it carries the card's secret cookie, which only the card's web view
 // holds (set before the page loads, HttpOnly) and which never goes to the Mac.
 // The servers stop when the card's view goes. HTTP only: no websockets yet.
+//
+// An answer crosses as it comes (owner 12-18, L281): the Mac's live route
+// (loopback-live.ts) hands the page's head and then each piece of its body, and
+// the phone writes and flushes each one, so a stream that never ends (the
+// coboard's /stream) is live here. A Mac that predates it answers whole.
 
 import (
 	"context"
 	"crypto/rand"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/source"
@@ -42,15 +49,24 @@ type loopbacks struct {
 	secret  string
 	servers map[int]*loopServer // the Mac's port → its server on the phone
 	ask     func(ctx context.Context, port int, req source.LoopRequest) (source.LoopAnswer, error)
+	// live asks with the answer as it comes; nil, or wholeOnly once the Mac said it has no live route.
+	live      liveAsk
+	wholeOnly atomic.Bool
 }
+
+// liveAsk is source.MacLoopbackLive · LoopbackLive.
+type liveAsk func(ctx context.Context, port int, req source.LoopRequest, head func(source.LoopHead), data func([]byte)) error
+
+// loopHeadWait is how long the phone waits for the page's head; after it, a quiet answer is the page's to keep.
+const loopHeadWait = 45 * time.Second
 
 type loopServer struct {
 	phonePort int
 	srv       *http.Server
 }
 
-func newLoopbacks(ask func(context.Context, int, source.LoopRequest) (source.LoopAnswer, error)) *loopbacks {
-	return &loopbacks{servers: map[int]*loopServer{}, ask: ask, secret: randomSecret()}
+func newLoopbacks(ask func(context.Context, int, source.LoopRequest) (source.LoopAnswer, error), live liveAsk) *loopbacks {
+	return &loopbacks{servers: map[int]*loopServer{}, ask: ask, live: live, secret: randomSecret()}
 }
 
 func randomSecret() string {
@@ -123,15 +139,67 @@ func (l *loopbacks) handler(port int) http.Handler {
 			http.Error(w, "Cookrew: request too large.", http.StatusRequestEntityTooLarge)
 			return
 		}
-		ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
+		asked := toLoopRequest(r, body)
+		if l.live != nil && !l.wholeOnly.Load() && l.serveLive(w, r, port, asked) {
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), loopHeadWait)
 		defer cancel()
-		answer, err := l.ask(ctx, port, toLoopRequest(r, body))
+		answer, err := l.ask(ctx, port, asked)
 		if err != nil {
 			http.Error(w, "Cookrew could not reach this page on its Mac: "+err.Error(), http.StatusBadGateway)
 			return
 		}
 		writeLoopAnswer(w, answer)
 	})
+}
+
+// serveLive answers r with the page's answer as it comes; false (nothing written)
+// when the Mac has no live route, for the whole-answer way to take it.
+func (l *loopbacks) serveLive(w http.ResponseWriter, r *http.Request, port int, asked source.LoopRequest) bool {
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
+	headed := false
+	wait := time.AfterFunc(loopHeadWait, cancel)
+	defer wait.Stop()
+	flush := func() {
+		if f, ok := w.(http.Flusher); ok {
+			f.Flush()
+		}
+	}
+	err := l.live(ctx, port, asked, func(h source.LoopHead) {
+		wait.Stop()
+		if headed {
+			return
+		}
+		headed = true
+		writeLoopHead(w, h.Status, h.Headers)
+		flush()
+	}, func(b []byte) {
+		if headed {
+			_, _ = w.Write(b)
+			flush()
+		}
+	})
+	if headed {
+		return true // the page has its head; a line that drops now ends the answer short, as a network would
+	}
+	if errors.Is(err, source.ErrLoopWholeOnly) {
+		l.wholeOnly.Store(true)
+		return false
+	}
+	var refused *source.LoopRefusal
+	switch {
+	case errors.As(err, &refused):
+		http.Error(w, "Cookrew could not reach this page on its Mac: "+refused.Reason, refused.Status)
+	case ctx.Err() != nil && r.Context().Err() == nil:
+		http.Error(w, "Cookrew: this page's Mac did not answer in time.", http.StatusGatewayTimeout)
+	case err != nil:
+		http.Error(w, "Cookrew could not reach this page on its Mac: "+err.Error(), http.StatusBadGateway)
+	default:
+		http.Error(w, "Cookrew: this page's Mac answered nothing.", http.StatusBadGateway)
+	}
+	return true
 }
 
 // toLoopRequest is r for the Mac: its path and query, its headers less the card's secret.
@@ -175,17 +243,21 @@ func writeLoopAnswer(w http.ResponseWriter, a source.LoopAnswer) {
 		http.Error(w, "Cookrew: the Mac's answer could not be read.", http.StatusBadGateway)
 		return
 	}
-	for _, h := range a.Headers {
+	writeLoopHead(w, a.Status, a.Headers)
+	_, _ = w.Write(body)
+}
+
+// writeLoopHead writes the page's status and headers, less the ones this server frames itself.
+func writeLoopHead(w http.ResponseWriter, status int, headers [][2]string) {
+	for _, h := range headers {
 		switch strings.ToLower(h[0]) {
 		case "content-length", "transfer-encoding", "connection", "keep-alive":
 			continue
 		}
 		w.Header().Add(h[0], h[1])
 	}
-	status := a.Status
 	if status < 100 || status > 999 {
 		status = http.StatusBadGateway
 	}
 	w.WriteHeader(status)
-	_, _ = w.Write(body)
 }

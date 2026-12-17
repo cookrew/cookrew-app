@@ -20,7 +20,7 @@
 import http from 'node:http'
 
 export const LOOPBACK_BODY_MAX = 20 * 1024 * 1024
-const TIMEOUT_MS = 30_000
+export const LOOPBACK_TIMEOUT_MS = 30_000
 /** Hop-by-hop and framing headers: the forward sets its own. */
 const DROP = new Set(['connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'upgrade', 'te', 'trailer', 'host', 'content-length', 'proxy-authorization'])
 
@@ -66,8 +66,22 @@ export function readLoopbackRequest(raw: unknown): LoopbackRequest | null {
   return { method, path, headers, ...(typeof r.body === 'string' ? { body: r.body } : {}) }
 }
 
+/** The page's request headers for this Mac's port: less the hop-by-hop ones, its own host and length. */
+export function upstreamHeaders(port: number, sent: LoopbackRequest['headers'], body: Buffer | null): Record<string, string | string[]> {
+  const headers: Record<string, string | string[]> = {}
+  for (const [name, value] of sent) {
+    const key = name.toLowerCase()
+    if (DROP.has(key)) continue
+    const had = headers[key]
+    headers[key] = had === undefined ? value : Array.isArray(had) ? [...had, value] : [had, value]
+  }
+  headers.host = `127.0.0.1:${port}`
+  if (body) headers['content-length'] = String(body.length)
+  return headers
+}
+
 /** The answer's headers for the phone: rawHeaders keeps every Set-Cookie apart, and the server's own content-encoding with its bytes. */
-function answerHeaders(raw: readonly string[]): [string, string][] {
+export function answerHeaders(raw: readonly string[]): [string, string][] {
   const out: [string, string][] = []
   for (let i = 0; i + 1 < raw.length; i += 2) {
     if (!DROP.has(raw[i].toLowerCase())) out.push([raw[i], raw[i + 1]])
@@ -125,15 +139,7 @@ export function sseCut(bytes: Buffer): Buffer {
 export function forwardLoopback(port: number, req: LoopbackRequest, request: typeof http.request = http.request): Promise<LoopbackAnswer | LoopbackRefusal> {
   const body = req.body ? Buffer.from(req.body, 'base64') : null
   if (body && body.length > LOOPBACK_BODY_MAX) return Promise.resolve({ error: 'too_large', status: 413 })
-  const headers: Record<string, string | string[]> = {}
-  for (const [name, value] of req.headers) {
-    const key = name.toLowerCase()
-    if (DROP.has(key)) continue
-    const had = headers[key]
-    headers[key] = had === undefined ? value : Array.isArray(had) ? [...had, value] : [had, value]
-  }
-  headers.host = `127.0.0.1:${port}`
-  if (body) headers['content-length'] = String(body.length)
+  const headers = upstreamHeaders(port, req.headers, body)
   return new Promise((resolve) => {
     let settled = false
     const done = (out: LoopbackAnswer | LoopbackRefusal): void => {
@@ -142,7 +148,7 @@ export function forwardLoopback(port: number, req: LoopbackRequest, request: typ
         resolve(out)
       }
     }
-    const out = request({ host: '127.0.0.1', port, method: req.method, path: req.path, headers, timeout: TIMEOUT_MS }, (res) => {
+    const out = request({ host: '127.0.0.1', port, method: req.method, path: req.path, headers, timeout: LOOPBACK_TIMEOUT_MS }, (res) => {
       const chunks: Buffer[] = []
       let size = 0
       const answer = (body: Buffer): LoopbackAnswer => ({ status: res.statusCode ?? 502, headers: answerHeaders(res.rawHeaders), body: body.toString('base64') })

@@ -2,6 +2,7 @@ import type { BrowserHandoff, HandBack } from "../shared/browser-handoff";
 import { readCardSignin, writeCardSignin, type CardSigninDeps } from "./card-signin";
 import type { Guide } from "../shared/guide";
 import { forwardLoopback, loopbackPortAllowed, readLoopbackRequest, LOOPBACK_BODY_MAX } from "./loopback-forward";
+import { pipeLoopbackLive } from "./loopback-live";
 import { HITL_BOOK_TYPES, parseHitlMarks, type BookRow, type HitlMark } from "../shared/hitl-book";
 import { blockAsPaste, createEnterPacing } from "./enter-pacing";
 import { answerMenuRequest, parseMenuRequest } from "./menu-answer";
@@ -2259,7 +2260,8 @@ export async function handleMobileApi(
     return true;
   }
   // This Mac's loopback pages, for the owner's phone app (loopback-forward.ts, mobile/loopback.go).
-  const loopMatch = p.match(/^\/api\/loopback\/(\d{2,5})$/);
+  // `/live` carries the page's answer as it comes (loopback-live.ts); the bare route answers it whole.
+  const loopMatch = p.match(/^\/api\/loopback\/(\d{2,5})(\/live)?$/);
   if (loopMatch && method === "POST") {
     if (!ownerPairing) return respondJson(response, 403, { error: "owner-only" }), true;
     if (cameOverRelayLine(request)) return respondJson(response, 403, { error: "sealed-only" }), true;
@@ -2268,6 +2270,7 @@ export async function handleMobileApi(
     if (!loopbackPortAllowed(port, [request.socket.localPort ?? 0])) return respondJson(response, 403, { error: "bad_port" }), true;
     const asked = readLoopbackRequest(await readJson<unknown>(request, Math.ceil(LOOPBACK_BODY_MAX * 1.4) + 64 * 1024).catch(() => null));
     if (!asked) return respondJson(response, 400, { error: "bad_request" }), true;
+    if (loopMatch[2]) return pipeLoopbackLive(port, asked, response), true;
     const answer = await forwardLoopback(port, asked);
     respondJson(response, "error" in answer ? answer.status : 200, answer);
     return true;
