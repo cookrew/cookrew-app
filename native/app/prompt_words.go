@@ -63,7 +63,7 @@ type placeholderAgent struct {
 const forNew = "Describe a task for a new agent…"
 
 // forNewNarrow is forNew where a phone's box has room for some 20 letters of mono.
-const forNewNarrow = "Task for a new agent…"
+const forNewNarrow = "Task for a new agent, or @ someone"
 
 // promptPlaceholder names the receiver per view, so an empty box says where Enter goes.
 func promptPlaceholder(agent *placeholderAgent, stop, workspace, item string, asks, answers bool) string {
