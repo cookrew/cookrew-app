@@ -2,20 +2,41 @@ package app
 
 import (
 	"math"
+	"slices"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
 )
 
-// "@…" and "#…" offer the names they could become while the box has the focus
-// (GlobalPrompt.tsx · the suggestion list; global-prompt.css · .cr-prompt-suggest):
-// six at most over the words, ↑ ↓ move, ⏎ or Tab takes one, Esc puts the list
-// away until the words change, a tap takes one and the box keeps the focus.
-// What is taken is the whole name and a space; sent, it is said as the command
-// that reaches it (prompt_refs.go · saidAs).
+// "@…" and "#…" offer what they could become while the box has the focus: ↑ ↓ move, ⏎ or Tab
+// takes one, Esc puts the list away until the words change, a tap takes one and the box keeps
+// the focus. What is taken is the whole name and a space; sent, it is said as the command that
+// reaches it (prompt_refs.go · saidAs).
+//
+// ONE PICKER FOR @ AND # (owner 12-17: 「@ 弹窗，第一个图这种形式可以退役掉，统一采用第二个图这种，
+// 直接能搜索到对应的agent，也可以选不同的harness；同理把#也改成可以把SHELF里面的artifact给关联到，
+// 但是行为不变」). The list looks like the "Send to…" picker (prompt_menus.go · whoPicker): faces,
+// names, their state, in groups; the words after the sigil are its search. "@" at the start of
+// the words also offers NEW AGENT, one row a harness: taken, the box makes that agent (on the
+// chat page too, where words with no @ wait at the foot). "#" lists the Shelf's notes and
+// browsers in the Shelf's order, and is still said as the command that reaches the one named.
 
-// promptSuggestion is one name the pending "@…" or "#…" could become.
-type promptSuggestion struct{ name, kind string }
+const (
+	// promptSuggestAgents is how many agents an "@" offers at most (the list scrolls).
+	promptSuggestAgents = 8
+	promptSuggestArts   = 8
+	promptSuggestW      = 300.0
+)
+
+// promptSuggestion is one row the pending "@…" or "#…" could become.
+type promptSuggestion struct {
+	name string
+	// kind is "agent", "new" (a harness: a new agent of it), or the artifact's ("note", "browser").
+	kind               string
+	id, status, preset string
+	orch               bool
+}
 
 // promptSuggest is the list as one frame drew it: the pending name, its options and the one ⏎ takes.
 type promptSuggest struct {
@@ -26,8 +47,15 @@ type promptSuggest struct {
 
 func (g promptSuggest) shown() bool { return g.pending != nil && len(g.options) > 0 }
 
-// suggestionsIn is what the words' pending name could become, among the crew and the workspace's notes and browsers.
-func suggestionsIn(words string, rows []whoRow, arts []promptArtifact) (*pendingRef, []promptSuggestion) {
+// atStart is whether the pending sigil opens the words (only white space before it).
+func atStart(words string, pend *pendingRef) bool {
+	return jsTrim(u16Of(words).slice(0, pend.start)) == ""
+}
+
+// suggestionsIn is what the words' pending name could become: among the crew (those who need you
+// first, then the latest active) and, opening the words, a new agent of each harness; or among
+// the workspace's notes and browsers.
+func suggestionsIn(words string, rows []whoRow, arts []promptArtifact, harnesses []string) (*pendingRef, []promptSuggestion) {
 	ats := make([]string, len(rows))
 	for i, r := range rows {
 		ats[i] = r.Name
@@ -36,21 +64,76 @@ func suggestionsIn(words string, rows []whoRow, arts []promptArtifact) (*pending
 	for i, a := range arts {
 		hashes[i] = a.Name
 	}
-	pend := pendingName(words, ats, hashes)
+	pend := pendingName(words, append(slices.Clone(ats), harnesses...), hashes)
 	if pend == nil {
 		return nil, nil
 	}
 	var out []promptSuggestion
-	if pend.sigil == "@" {
-		for _, i := range suggestionsFor(pend.query, ats, 6) {
-			out = append(out, promptSuggestion{rows[i].Name, "agent"})
+	if pend.sigil == "#" {
+		for _, i := range suggestionsFor(pend.query, hashes, promptSuggestArts) {
+			out = append(out, promptSuggestion{name: arts[i].Name, kind: arts[i].Kind, id: arts[i].ID})
 		}
-	} else {
-		for _, i := range suggestionsFor(pend.query, hashes, 6) {
-			out = append(out, promptSuggestion{arts[i].Name, arts[i].Kind})
+		return pend, out
+	}
+	for _, i := range suggestionsFor(pend.query, ats, len(ats)) {
+		r := rows[i]
+		out = append(out, promptSuggestion{name: r.Name, kind: "agent", id: r.ID, status: r.Status, preset: r.Preset, orch: r.Orch})
+	}
+	// Those who need you first; then the latest active, the matches' own order kept among equals.
+	active := map[string]float64{}
+	for _, r := range rows {
+		active[r.ID] = r.LastActivityAt
+	}
+	slices.SortStableFunc(out, func(a, b promptSuggestion) int {
+		if aw, bw := a.status == "waiting", b.status == "waiting"; aw != bw {
+			if aw {
+				return -1
+			}
+			return 1
+		}
+		switch {
+		case active[a.id] > active[b.id]:
+			return -1
+		case active[a.id] < active[b.id]:
+			return 1
+		}
+		return 0
+	})
+	out = out[:min(promptSuggestAgents, len(out))]
+	if atStart(words, pend) {
+		for _, i := range suggestionsFor(pend.query, harnesses, len(harnesses)) {
+			out = append(out, promptSuggestion{name: harnesses[i], kind: "new"})
 		}
 	}
 	return pend, out
+}
+
+// shelfFirst orders the workspace's notes and browsers as the Shelf does (pinned, the agent in
+// full's, then the newest change), those the Shelf does not show after them in their own order.
+func (s *Store) shelfFirst(arts []promptArtifact) []promptArtifact {
+	ws := s.openWorkspace()
+	if ws == nil || len(arts) < 2 {
+		return arts
+	}
+	rank := map[string]int{}
+	for i, it := range s.shelfOf(ws, s.chatStations(ws)) {
+		rank[it.t.ID] = i
+	}
+	out := slices.Clone(arts)
+	slices.SortStableFunc(out, func(a, b promptArtifact) int {
+		ra, oka := rank[a.ID]
+		rb, okb := rank[b.ID]
+		switch {
+		case oka && okb:
+			return ra - rb
+		case oka:
+			return -1
+		case okb:
+			return 1
+		}
+		return 0
+	})
+	return out
 }
 
 // promptSuggestions is the list for this frame: none without the focus, or once Esc put it away for these words.
@@ -59,7 +142,7 @@ func (s *Store) promptSuggestions(focused bool, draft string, rows []whoRow) pro
 	if !focused {
 		return promptSuggest{}
 	}
-	pend, opts := suggestionsIn(p.shown, rows, s.promptArtifacts())
+	pend, opts := suggestionsIn(p.shown, rows, s.shelfFirst(s.promptArtifacts()), s.promptHarnesses())
 	if pend == nil {
 		p.suggestFor = ""
 		return promptSuggest{}
@@ -90,7 +173,8 @@ func (s *Store) suggestKey(tk ui.TextKey, g promptSuggest, draft string) bool {
 		p.suggestSel = (g.chosen + step + n) % n
 		return true
 	case ui.KeyEnter, ui.KeyTab:
-		p.suggestTake, p.suggestTaking = g.options[g.chosen].name, true
+		o := g.options[g.chosen]
+		p.suggestTake, p.suggestKind, p.suggestTaking = o.name, o.kind, true
 		return true
 	case ui.KeyEscape:
 		p.dismissed, p.dismissedAt = true, draft
@@ -99,7 +183,7 @@ func (s *Store) suggestKey(tk ui.TextKey, g promptSuggest, draft string) bool {
 	return false
 }
 
-// promptSuggestList draws the list 6 over the words' field, from its left. The box stands at x, y
+// promptSuggestList draws the picker 6 over the words' field, from its left. The box stands at x, y
 // in the stage (w × h); the field's place in it is read from the last frame's layout.
 func (s *Store) promptSuggestList(c *ui.Context, k Ink, g promptSuggest, x, y, w, h float64) {
 	p := &s.pr
@@ -112,61 +196,195 @@ func (s *Store) promptSuggestList(c *ui.Context, k Ink, g promptSuggest, x, y, w
 	if p.trayUp {
 		top -= 32 + 8 // a phone's tray stands over the box: the list stands over it (owner 12-17 L260)
 	}
-	label := "Notes and browsers"
+	pw := min(promptSuggestW, float32(w)-16)
+	left = max(8, min(left, float32(w)-pw-8))
+	label := "Shelf"
 	if g.pending.sigil == "@" {
-		label = "Agents"
+		label = "Send to"
 	}
-	// .cr-prompt-menu.cr-prompt-suggest: 220 to 420 wide (24 short of the window), 4 in, 10 round,
-	// the card's paper in a hairline ring and the 0 10 30 lift.
-	ui.Column(c.Key("prompt-suggest")).Absolute().Left(left).Bottom(float32(h)-top+6).
-		MinWidth(220).MaxWidth(min(420, float32(w)-24)).Padding(4).Radius(k.R(10)).Background(k.Card).
-		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 10, 30, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(0.16))).Label(label).
+	// prompt-face.css · .pf-who: 300 wide, 440 at most (never past the stage's top), 8 in, 14 round, the sumi lift.
+	k.Panel(ui.Column(c.Key("prompt-suggest")).Absolute().Left(left).Bottom(float32(h)-top+6).
+		Width(pw).MaxHeight(max(120, min(440, top-12))).Padding(8).Radius(k.R(14)).Background(k.Card).
+		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 10, 28, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(0.1))), "menu").Label(label).
 		// A press keeps the words' focus, and the agent they hold (onMouseDown · preventDefault).
 		KeepFocus().Children(func() {
-		for i, o := range g.options {
-			s.promptSuggestRow(c, k, g, i, o)
-		}
+		ui.Scroll(c).Grow(1).Shrink(1).MinHeight(0).Children(func() {
+			ui.Column(c).Children(func() {
+				group := ""
+				for i, o := range g.options {
+					if t := suggestGroup(o); t != group {
+						group = t
+						// .pf-who-title: 10px/1.2, .12em, 8 6 4 round it.
+						ui.Text(c, Caps(t)).Font(Mono).FontSize(10).LineHeight(1.2).LetterSpacing(1.2).TextColor(k.Muted).Height(12).Margin(6, 6, 6, 6)
+					}
+					s.promptSuggestRow(c, k, g, i, o)
+				}
+			})
+		})
 	})
 }
 
-// promptSuggestRow is one name: its mark, the name (cut short with an ellipsis) and its kind in caps.
+// suggestGroup is the group a row stands in: needs you, agents, new agent, or the Shelf.
+func suggestGroup(o promptSuggestion) string {
+	switch {
+	case o.kind == "new":
+		return "new agent"
+	case o.kind != "agent":
+		return "shelf"
+	case o.status == "waiting":
+		return "needs you"
+	}
+	return "agents"
+}
+
+var suggestStatus = map[string]string{"waiting": "needs you", "working": "working", "done": "done", "offline": "offline"}
+
+// promptSuggestRow is one row as the "Send to…" picker draws it: its face, the name, its state
+// (an artifact's kind) at the right, and ⏎ on the row ⏎ takes, ringed in the ink.
 func (s *Store) promptSuggestRow(c *ui.Context, k Ink, g promptSuggest, i int, o promptSuggestion) {
 	p := &s.pr
-	icon, fg := o.kind, k.Ink
-	if o.kind == "agent" {
-		icon = "terminal"
+	sub, col := suggestStatus[o.status], k.Muted
+	switch {
+	case o.kind == "new":
+		sub = "new"
+	case o.kind != "agent":
+		sub = o.kind
+	case o.status == "waiting":
+		col = k.Wait
 	}
-	if i == g.chosen {
-		fg = k.Seal
-	}
-	// .cr-prompt-menu button: 7 10 in, 7 round, 12px/1.2 mono; the one ⏎ takes on the second paper, in the seal.
-	r := tapFeel(ui.Row(c).Padding(7, 10).Gap(8).Radius(k.R(7)).AlignItems(ui.Center).Children(func() {
-		k.CrGlyph(c, icon, k.InkSoft, 13).Shrink(0)
-		ui.Text(c, o.name).Font(Mono).FontSize(12).LineHeight(1.2).TextColor(fg).Grow(1).Shrink(1).MinWidth(0).SingleLine()
-		ui.Text(c, Caps(o.kind)).Font(Mono).FontSize(10).LineHeight(1).LetterSpacing(0.8).TextColor(k.Muted).NoWrap().Shrink(0)
-	}).Key("suggest-"+o.kind+":"+o.name).Label(o.name+", "+o.kind).OnClick(func() {
-		p.suggestTake, p.suggestTaking, p.focus = o.name, true, true
-	}), k.Ink, k.R(7))
-	// .cr-prompt-menu button:hover: the second paper too.
-	if i == g.chosen || r.Hovered() {
+	chosen := i == g.chosen
+	r := tapFeel(ui.Row(c).Height(38).Padding(0, 8, 2, 8).Gap(10).AlignItems(ui.Center).Radius(k.R(9)).Children(func() {
+		ui.Box(c).Size(26, 26).Shrink(0).AlignItems(ui.Center).Justify(ui.Center).Children(func() { s.suggestFace(c, k, o) })
+		ui.Text(c, o.name).Font(k.face()).FontSize(14).FontWeight(600).LineHeight(1.2).TextColor(k.Ink).Grow(1).Shrink(1).MinWidth(0).SingleLine()
+		if sub != "" {
+			ui.Text(c, sub).Font(Mono).FontSize(10.5).LineHeight(1).TextColor(col).NoWrap().Shrink(0)
+		}
+		if chosen {
+			ui.Text(c, "⏎").Font(Mono).FontSize(11).LineHeight(1).TextColor(k.Muted).Margin(0, 0, 0, -4).Shrink(0)
+		}
+	}).Key("suggest-"+o.kind+":"+o.name).Label(o.name+", "+suggestRowWord(o)).OnClick(func() {
+		p.suggestTake, p.suggestKind, p.suggestTaking, p.focus = o.name, o.kind, true, true
+	}), k.Ink, k.R(9))
+	if r.Hovered() {
 		r.Background(k.Paper2)
+	}
+	if chosen {
+		r.InsetShadow(0, 0, 0, 1.5, k.Ink)
+	}
+}
+
+// suggestRowWord is what a row is, for its label: the agent's state, "new agent", or the artifact's kind.
+func suggestRowWord(o promptSuggestion) string {
+	switch o.kind {
+	case "agent":
+		if w := suggestStatus[o.status]; w != "" {
+			return "agent, " + w
+		}
+		return "agent"
+	case "new":
+		return "new agent"
+	}
+	return o.kind
+}
+
+// suggestFace is a row's 26 face: the agent's, a harness's mark in a dashed ring, or the artifact's tinted initial.
+func (s *Store) suggestFace(c *ui.Context, k Ink, o promptSuggestion) {
+	switch o.kind {
+	case "agent":
+		s.inkFace(c, FaceOf(o.id, HarnessOf(o.preset), o.status, o.orch, weightFor(26)), 26, o.status)
+	case "new":
+		ui.Box(c).Size(26, 26).Radius(k.R(13)).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			p2DashedRing(c, 26, 1.5, k.Muted).Absolute().Left(0).Top(0)
+			if HarnessGlyph(c, o.name, p2LogoSize) {
+				return
+			}
+			if f := p2GlyphFace(HarnessOf(o.name)); f != nil {
+				Avatar(c, f, 18.7)
+			} else {
+				newFace(c, o.name, 18.7)
+			}
+		})
+	default:
+		ui.Box(c).Size(22, 22).Radius(k.R(6)).Background(k.tintFill(o.id)).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			ui.Text(c, itemInitial(o.name)).Font(Mono).FontSize(10).FontWeight(600).LineHeight(1).TextColor(k.onTint(o.id))
+		})
 	}
 }
 
 // takeSuggestion makes the pending name the one taken, as an edit of its own (Undo brings back
-// what was typed), the caret after it and its space: read against the words as they are now.
+// what was typed), the caret after it and its space: read against the words as they are now. A
+// harness taken is no name in the words: the "@…" goes, and the box makes a new agent of it.
 func (s *Store) takeSuggestion(in ui.Element, rows []whoRow) {
 	p := &s.pr
 	if !p.suggestTaking {
 		return
 	}
-	name := p.suggestTake
-	p.suggestTaking, p.suggestTake = false, ""
-	pend, _ := suggestionsIn(p.shown, rows, s.promptArtifacts())
+	name, kind := p.suggestTake, p.suggestKind
+	p.suggestTaking, p.suggestTake, p.suggestKind = false, "", ""
+	pend, _ := suggestionsIn(p.shown, rows, s.promptArtifacts(), s.promptHarnesses())
 	if pend == nil {
 		return
 	}
 	// ReplaceText counts runes; the pending name's place is in UTF-16 units.
 	at := utf8.RuneCountInString(u16Of(p.shown).slice(0, pend.start))
+	if kind == "new" {
+		in.ReplaceText(at, math.MaxInt, "")
+		s.pickNewHarness(name, rows)
+		return
+	}
 	in.ReplaceText(at, math.MaxInt, pend.sigil+name+" ")
+}
+
+// pickNewHarness is "@" → NEW AGENT → harness: the box lets go of its agent (as the "Send to…"
+// picker's new rows do) and its words make an agent of that harness, on the chat page too.
+func (s *Store) pickNewHarness(h string, rows []whoRow) {
+	p := &s.pr
+	p.standIn = ""
+	if viewed := s.promptViewed(rows); viewed != "" {
+		s.letGo(viewed)
+	}
+	p.harness, p.newPick, p.focus = h, true, true
+}
+
+// newPickChip is the chat page's ＋ harness chip once "@" picked a new agent: × goes back to
+// words that wait at the foot (or, with no loose words here, to the default new agent).
+func (s *Store) newPickChip(c *ui.Context, k Ink, harness string) {
+	p := &s.pr
+	face, ht := float32(22), float32(28)
+	if p.narrow {
+		ht = 30
+	}
+	ui.Row(c.Key("prompt-new-pick")).Height(ht).Shrink(0).Padding(0, 0, 0, 3).Gap(6).AlignItems(ui.Center).Radius(k.R(999)).
+		Background(k.Paper2).Label("New " + harness + " agent").Tooltip("These words make a new " + harness + " agent").Children(func() {
+		ui.Box(c).Size(face, face).Radius(k.R(face / 2)).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			p2DashedRing(c, face, 1.5, k.Muted).Absolute().Left(0).Top(0)
+			newFace(c, harness, face*0.76)
+		})
+		if !p.narrow {
+			ui.Text(c, "＋ "+harness).Font(Mono).FontSize(11.5).FontWeight(600).TextColor(k.InkSoft).NoWrap()
+		}
+		x := ui.Box(c).Size(24, 24).AlignItems(ui.Center).Justify(ui.Center)
+		if p.narrow {
+			x.Size(32, 32)
+		}
+		tapFeel(x.Key("prompt-new-pick-off").Label("No new agent").Tooltip(newPickOffWord(s.looseOn())).
+			OnClick(func() { p.newPick, p.focus = false, true }).Children(func() {
+			ui.Text(c, "×").Font(Mono).FontSize(14).TextColor(k.Muted)
+		}), k.Ink, 0)
+	})
+}
+
+func newPickOffWord(loose bool) string {
+	if loose {
+		return "No new agent: the words wait at the foot"
+	}
+	return "Back to the default new agent"
+}
+
+// newPickPlaceholder is the box's hint once "@" picked a new agent's harness.
+func newPickPlaceholder(harness string, narrow bool) string {
+	if narrow {
+		return "Task for the new " + harness + "…"
+	}
+	return "Describe a task for the new " + strings.TrimSpace(harness) + " agent…"
 }

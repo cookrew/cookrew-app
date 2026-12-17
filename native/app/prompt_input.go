@@ -42,11 +42,14 @@ func (s *Store) promptInput(c *ui.Context, k Ink, to, name string, row whoRow, m
 				ph = loosePlaceholderNarrow
 			}
 		}
+		if agent == nil && p.newPick {
+			ph = newPickPlaceholder(s.promptHarness(), p.narrow)
+		}
 	}
 	key, label := "prompt-new", "Prompt for a new agent"
 	if to != "" {
 		key, label = "prompt-"+to, "Prompt "+name
-	} else if s.looseOn() {
+	} else if s.looseOn() && !p.newPick {
 		label = "Message the agents"
 	}
 	in := imeTextInputBase(c.Key(key), &p.shown).Ref(&p.inRef).Placeholder(ph).Font(Mono).FontSize(13).

@@ -48,8 +48,9 @@ const (
 	looseEvery      = 2 * time.Second
 	looseSwallowFor = 520 * time.Millisecond
 	// loosePlaceholder says what the chat page's box does with words.
-	loosePlaceholder       = "Say something · the next agent you @ takes it in"
-	loosePlaceholderNarrow = "Say something, or @ an agent"
+	// "@" picks an agent or a new one (prompt_suggest.go): the one way to choose on the desk and the phone.
+	loosePlaceholder       = "Say something · @ an agent, or @ a new one"
+	loosePlaceholderNarrow = "Say something, or @ someone"
 )
 
 // looseOn: the chat page is in front, its box speaks to no agent, and its machine keeps loose words.
@@ -88,8 +89,8 @@ func (s *Store) looseRefresh(wsID string, force bool) {
 // takes them in with its own. False: the send goes on as before (an @ with nothing waiting, an
 // agent asking a question, words for the box's own agent).
 func (s *Store) looseTakes(to string, plan sendPlan, text string, item *promptArtifact, arts []promptArtifact, rows []whoRow) bool {
-	if to != "" || !s.looseOn() {
-		return false
+	if to != "" || !s.looseOn() || s.pr.newPick {
+		return false // "@" picked a new agent: its words make it (prompt_suggest.go)
 	}
 	ws := s.openWorkspace()
 	d := s.promptDraft(to)
@@ -296,7 +297,7 @@ func (s *Store) loosePreview(words string, rows []whoRow) string {
 		}
 		return "→ " + s.agentName(m.ID, rows) + " takes the " + strconv.Itoa(n) + " waiting " + msgs + " with this"
 	}
-	return "Waits at the foot until you @ an agent"
+	return "Waits here for an @ · type @ first to pick an agent or a new one"
 }
 
 // loosePrompts is a round's prompt as the bubbles it was: one a message when it is a handover of

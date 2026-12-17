@@ -81,6 +81,7 @@ func (s *Store) promptSubmit(to string, rows []whoRow) {
 	case "new":
 		if !p.busy {
 			s.makeNew(plan.Words, item, arts, rows)
+			p.newPick = false
 		}
 	}
 	p.bufSet = false

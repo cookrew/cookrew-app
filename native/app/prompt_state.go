@@ -74,6 +74,11 @@ type promptBox struct {
 	dismissedAt   string
 	suggestTaking bool
 	suggestTake   string
+	// suggestKind is the taken row's kind: "new" is a harness, a new agent's (prompt_suggest.go).
+	suggestKind string
+	// newPick: "@" picked a new agent's harness on the chat page, whose box speaks to nobody; its
+	// words make that agent rather than wait at the foot (loose_words.go), until sent or ×.
+	newPick bool
 
 	busy  bool
 	err   string

@@ -1,10 +1,6 @@
 package app
 
 import (
-	"fmt"
-	"slices"
-
-	"github.com/cookrew/cookrew-app/native/app/zoom"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -357,10 +353,10 @@ func (s *Store) viewTools(c *ui.Context, k Ink) {
 			ui.Box(c).Size(1, 18).Background(k.Hair2).MarginX(4)
 		}
 	}
-	// The Agents page (and an item's backdrop) has no crew to lay out in rows (owner 12-10: these tools stay off).
-	// The chat page IS the Agents page: its 2·3·4·5 floated over the feed's first reply (owner 12-17, S24);
-	// its remote desktop is in the box's ＋ (chat_side_new.go · makerArtifactRows).
-	if (desk || s.stop == StopWorkspaces) && !s.chatPageOn() {
+	// NOTHING AT THE AGENTS STOP (owner 12-17, S24: 「⊞ 2 3 4 5 ⤢ 这个可以去掉了吧」): the crew grid
+	// those columns laid out is gone (the chat page is the only Agents page), so the picker set
+	// nothing; remote desktop is in the box's ＋ (chat_side_new.go · makerArtifactRows).
+	if (desk || s.stop == StopWorkspaces) && s.stop != StopAgents {
 		s.viewToolsBar(c, k, seg)
 	} else {
 		steadyGap(c)
@@ -389,8 +385,7 @@ func (s *Store) viewTools(c *ui.Context, k Ink) {
 }
 
 func (s *Store) viewToolsBar(c *ui.Context, k Ink, seg func(labels []string, on int, pick func(int))) {
-	// A phone stands it 16 from the right and offers 2 to 5 a row, 2 by default
-	// (crew-cols.ts · perRowChoices, zoom-layout.ts · CREW_COLS).
+	// A phone stands it 16 from the right.
 	ww, _ := c.Size()
 	narrow := p6Narrow(float64(ww))
 	right := float32(12) + float32(s.railShown)
@@ -400,28 +395,6 @@ func (s *Store) viewToolsBar(c *ui.Context, k Ink, seg func(labels []string, on 
 	ui.Row(c).Absolute().Right(right).Top(12).Height(36).Padding(4).Gap(2).AlignItems(ui.Center).Radius(k.R(10)).
 		Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 4, 12, 0, k.shadow(k.ShadowSm)).Children(func() {
 		switch s.stop {
-		case StopAgents:
-			choices := []int{3, 4, 5}
-			if narrow {
-				choices = []int{2, 3, 4, 5}
-			}
-			cols := s.crewCols
-			if !slices.Contains(choices, cols) {
-				cols = zoom.DefaultCrewCols(narrow)
-			}
-			labels := []string{"grid"}
-			on := 0
-			for i, n := range choices {
-				labels = append(labels, fmt.Sprint(n))
-				if n == cols {
-					on = i + 1
-				}
-			}
-			seg(labels, on, func(i int) {
-				if i > 0 {
-					s.crewCols = choices[i-1]
-				}
-			})
 		case StopWorkspaces:
 			// The tile's type is a desk's pick only (ZoomView.tsx · tileSizeAt: !narrow).
 			if !narrow {

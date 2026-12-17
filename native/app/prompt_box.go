@@ -68,6 +68,9 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) ui.Element {
 		p.whoFocused = false
 	}
 	harness := s.promptHarness()
+	if to != "" {
+		p.newPick = false // an agent in the box: an "@" new agent's pick is over
+	}
 	name, row := "", rowOf(rows, to)
 	if to != "" {
 		name = s.agentName(to, rows)
@@ -105,7 +108,7 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) ui.Element {
 		s.promptNotes(c, k)
 		s.promptPictures(c, k, d)
 		// What Enter does with the words on the chat page: wait for an @, or go with what waits.
-		if says := s.loosePreview(*d, rows); says != "" && to == "" && s.looseOn() && !sug.shown() {
+		if says := s.loosePreview(*d, rows); says != "" && to == "" && s.looseOn() && !sug.shown() && !p.newPick {
 			ui.Row(c).AlignSelf(ui.Start).Height(22).Padding(0, 10).AlignItems(ui.Center).Radius(k.R(11)).
 				Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).PassThrough().Key("loose-preview").Label(says).Children(func() {
 				ui.Text(c, says).Font(Mono).FontSize(10.5).TextColor(k.InkSoft).SingleLine().MaxWidth(max(1, float32(pw)-24)).PassThrough()
@@ -186,6 +189,10 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) ui.Element {
 		}
 		if !chatSlot {
 			s.promptChip(c, k, to, name, row, harness)
+		} else if p.newPick {
+			s.newPickChip(c, k, harness) // "@" picked a new agent (prompt_suggest.go)
+		} else {
+			steadyGap(c)
 		}
 		if !narrow && !chatSlot {
 			s.promptTune(c, k, to, harness, w, h)
