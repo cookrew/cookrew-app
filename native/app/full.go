@@ -280,8 +280,14 @@ func (s *Store) fullWhere(c *ui.Context, k Ink, crew []FleetAgent, w, h, sheetFo
 		s.fullWherePill(c, k, w)
 	}
 
-	// The pager: a pip for each agent, the one in front a pill.
-	s.fullPager(c, k, crew, w, sheetFoot+6)
+	// The pager: a pip for each agent, the one in front a pill. On a phone the box's tray stands
+	// where the dots would (owner 12-17 L260: the dots showed through Esc and the arrows); a phone
+	// pages with its thumb, so they stand down while the tray is up.
+	if w <= p6NarrowW && s.pr.trayUp {
+		steadyGap(c)
+	} else {
+		s.fullPager(c, k, crew, w, sheetFoot+6)
+	}
 
 	// The prompt: in the Active column it is the dock's, at the stage's foot (full_active.go).
 	if s.fullCol {

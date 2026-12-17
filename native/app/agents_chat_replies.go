@@ -207,9 +207,16 @@ func (s *Store) chatPromptBubble(c *ui.Context, k Ink, ws *FleetWorkspace, a Fle
 	if queued {
 		row = row.Opacity(0.6)
 	}
+	// On a phone the owner's own words need no name and no face: one person holds it, as in any
+	// messenger (owner 12-17 L260: every prompt carried "You" and a Y). Another agent's prompt keeps both.
+	mine := from == nil && s.stageW > 0 && s.stageW <= p6NarrowW
 	row.Children(func() {
 		ui.Column(c).AlignItems(ui.End).Gap(2).Children(func() {
-			ui.Text(c, name).Font(Mono).FontSize(10.5).TextColor(k.Muted).NoWrap()
+			if mine {
+				steadyGap(c)
+			} else {
+				ui.Text(c, name).Font(Mono).FontSize(10.5).TextColor(k.Muted).NoWrap()
+			}
 			bubble := ui.Row(c).MaxWidth(maxW).Gap(6).Padding(padY, padX).Radius(k.R(14)).
 				Background(k.Paper2).AlignItems(ui.Center)
 			if state.overflow {
@@ -236,6 +243,10 @@ func (s *Store) chatPromptBubble(c *ui.Context, k Ink, ws *FleetWorkspace, a Fle
 				}
 			}
 		})
-		s.slipFace(c, k, from, 24)
+		if mine {
+			steadyGap(c)
+		} else {
+			s.slipFace(c, k, from, 24)
+		}
 	})
 }
