@@ -79,7 +79,7 @@ func (s *Store) boardView(c *ui.Context, k Ink, w, h float32) {
 		b.p7.refocus = true
 	}
 	ui.Box(c).Absolute().Size(w, h).ZIndex(115).OnClick(s.closeBoard).Children(func() {
-		s.p7BoardBox(c, k, b)
+		s.p7BoardBox(c, k, b, w)
 		s.searchBoardHistory(b)
 		actions := s.boardActions(b.query)
 		if len(actions) > 0 && b.p7.save == nil && c.Shortcut(0, ui.KeyEnter) {
