@@ -212,7 +212,7 @@ func TestChatBlockShowsAppendedPrompts(t *testing.T) {
 }
 
 // A message never leaves the feed on its own (owner 12-10): a working or waiting agent keeps its
-// message, an unread reply keeps its, and only Mark read burns it.
+// message, an unread reply keeps its, and only Got it (or a reply to it) burns it.
 func TestChatMessagesStayUntilRead(t *testing.T) {
 	waiting, working, replied := 1.0, 2.0, 3.0
 	ws := &FleetWorkspace{Agents: []FleetAgent{
@@ -483,6 +483,7 @@ func TestChatFreshStoreUsesDurableReadDespiteStaleFleet(t *testing.T) {
 // round trip is not the button's, and a write the Mac refuses puts the reply
 // back, never leaving a read it did not keep.
 func TestChatMarkReadIsInstantAndUndoneOnFailure(t *testing.T) {
+	noUndo(t)
 	s, deep, pump, cancel := deepStore(t)
 	defer cancel()
 	pump("the activities", func() bool { return len(s.Activity) > 0 })
@@ -494,22 +495,22 @@ func TestChatMarkReadIsInstantAndUndoneOnFailure(t *testing.T) {
 	a := chatAgentNamed(t, s, "Checker")
 	must(t, tt.Click("Checker, replied"))
 	settle(tt)
-	must(t, tt.Click("Mark read"))
+	must(t, tt.Click("Got it"))
 	// No pump, no reply from the Mac: the block is already gone.
-	if s.chatUnread(a) || tt.HasText("Mark read") {
+	if s.chatUnread(a) || tt.HasText("Got it") {
 		t.Fatal("Mark read waited for the Mac before it showed")
 	}
 	release <- errors.New("the Mac did not keep it")
 	pump("the failure lands", func() bool { return s.chatUnread(a) })
 	settle(tt)
-	if !tt.HasText("Mark read") {
+	if !tt.HasText("Got it") {
 		t.Fatal("a refused read did not come back")
 	}
-	must(t, tt.Click("Mark read"))
+	must(t, tt.Click("Got it"))
 	release <- nil
 	pump("the read lands", func() bool { return !s.chatUnread(a) })
 	settle(tt)
-	if tt.HasText("Mark read") {
+	if tt.HasText("Got it") {
 		t.Fatal("a kept read stayed in the feed")
 	}
 }
@@ -714,6 +715,7 @@ func (r *syncingReplySource) ReplySeen(_ context.Context, _ string, rec source.T
 // Use the actual dock hit target rather than the timeline's separate click handler:
 // the dock used to send TurnSeen after the navigation hook returned.
 func TestChatHITLAvatarOnlyNavigates(t *testing.T) {
+	noUndo(t)
 	s, deep, pump, cancel := deepStore(t)
 	defer cancel()
 	pump("the activities", func() bool { return len(s.Activity) > 0 })
@@ -725,17 +727,17 @@ func TestChatHITLAvatarOnlyNavigates(t *testing.T) {
 	a := chatAgentNamed(t, s, "Checker")
 	must(t, tt.Click("Checker, replied"))
 	settle(tt)
-	if s.m17.bar != nil || s.slips.flash != a.ID || !s.chatUnread(a) || !tt.HasText("Mark read") {
+	if s.m17.bar != nil || s.slips.flash != a.ID || !s.chatUnread(a) || !tt.HasText("Got it") {
 		t.Fatalf("the avatar did not leave the message available: %q", tt.Texts())
 	}
 	s.chatFull(a)
 	s.m17FullSeen()
 	s.openFull("")
 	settle(tt)
-	must(t, tt.Click("Mark read"))
-	pump("Mark read", func() bool { return !s.chatUnread(a) })
+	must(t, tt.Click("Got it"))
+	pump("Got it", func() bool { return !s.chatUnread(a) })
 	settle(tt)
-	if tt.HasText("Mark read") {
+	if tt.HasText("Got it") {
 		t.Fatal("the acknowledged reply is still in the timeline")
 	}
 	select {

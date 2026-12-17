@@ -260,13 +260,13 @@ func TestEachChatBubbleFoldsOnItsOwn(t *testing.T) {
 	}
 	must(t, tt.Click("Reply 4 of 4 from Apps Games"))
 	settle(tt)
-	if !tt.HasText("Less") || !s.chatBubbleOpen[a.ID][chatBubbleKey{kind: chatAnswerBubble, at: 40, text: long}] {
+	if !tt.HasText("Show less") || !s.chatBubbleOpen[a.ID][chatBubbleKey{kind: chatAnswerBubble, at: 40, text: long}] {
 		t.Fatalf("the long reply did not open on its own: %q", tt.Texts())
 	}
 	// A second press on the bubble folds it again, alone.
 	must(t, tt.Click("Reply 4 of 4 from Apps Games"))
 	settle(tt)
-	if tt.HasText("Less") {
+	if tt.HasText("Show less") {
 		t.Fatalf("the long reply did not fold again: %q", tt.Texts())
 	}
 	// A single long reply opens from its own body too.
@@ -275,7 +275,7 @@ func TestEachChatBubbleFoldsOnItsOwn(t *testing.T) {
 	settle(tt)
 	must(t, tt.Click("Reply 1 of 1 from Apps Games"))
 	settle(tt)
-	if !tt.HasText("Less") {
+	if !tt.HasText("Show less") {
 		t.Fatalf("a single long reply did not open: %q", tt.Texts())
 	}
 }
@@ -320,12 +320,12 @@ func TestALongPromptFoldsOnItsOwn(t *testing.T) {
 	}
 	must(t, tt.Click("Prompt from You"))
 	settle(tt)
-	if !tt.HasText("Less") {
+	if !tt.HasText("Show less") {
 		t.Fatalf("the long prompt did not open: %q", tt.Texts())
 	}
 }
 
-// On a phone-sized feed, opening a long reply scrolls its own Less into sight, and a finger tap
+// On a phone-sized feed, opening a long reply scrolls its own Show less into sight, and a finger tap
 // there folds it again (owner 12-11: less 在原生移动端 app 没有触发缩回).
 func TestPhoneBubbleRevealsAndFoldsItsLess(t *testing.T) {
 	s, tt, cancel := slipsStore(t)
@@ -369,14 +369,14 @@ func TestPhoneBubbleRevealsAndFoldsItsLess(t *testing.T) {
 	}
 	must(t, tt.Click(label))
 	settle(tt)
-	lr, ok := tt.Find("Less")
+	lr, ok := tt.Find("Show less")
 	if !ok || lr.W <= 0 || lr.H <= 0 {
-		t.Fatalf("Less is out of the feed's sight after opening: %+v %v", lr, ok)
+		t.Fatalf("Show less is out of the feed's sight after opening: %+v %v", lr, ok)
 	}
 	tt.FingerDown(lr.X+lr.W/2, lr.Y+lr.H/2)
 	tt.FingerUp(lr.X+lr.W/2, lr.Y+lr.H/2)
 	settle(tt)
-	if tt.HasText("Less") {
-		t.Fatalf("a finger on Less did not fold the reply: %q", tt.Texts())
+	if tt.HasText("Show less") {
+		t.Fatalf("a finger on Show less did not fold the reply: %q", tt.Texts())
 	}
 }

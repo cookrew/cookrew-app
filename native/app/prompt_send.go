@@ -110,12 +110,14 @@ func (s *Store) sendWords(id, text string, back func()) {
 	})
 }
 
-// markSent: the card shows what was sent for a moment, in place of its turn.
+// markSent: the card shows what was sent for a moment, in place of its turn. Words sent read the
+// reply they answer (chat_actions.go · chatReadOnSend).
 func (s *Store) markSent(id, text string) {
 	if s.sent == nil {
 		s.sent = map[string]sentReply{}
 	}
 	s.sent[id] = sentReply{jsTrim(text), time.Now()}
+	s.chatReadOnSend(id, text)
 }
 
 // unsent is what a send's Enter does when it never went: the line holds what was last read

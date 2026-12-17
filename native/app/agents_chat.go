@@ -618,20 +618,27 @@ func (s *Store) chatFeedHeader(c *ui.Context, k Ink, ws *FleetWorkspace, lanes c
 }
 
 func (s *Store) chatMessage(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent, artifacts []FleetAttachment, width float32) ui.Element {
-	status := s.statusOf(a)
-	if s.slipUnreadOffline(a) {
-		status = "done"
-	}
-	watching := s.chatWatching(a)
-	if watching {
-		status = "working" // still on the job, waiting on another task or another person
-	}
-	turn := TurnViewOf(s.activityOf(a))
+	status, watching := s.chatBlockStatus(a)
 	unread := s.chatUnread(a)
 	if s.chatShown == nil {
 		s.chatShown = map[string]bool{}
 	}
 	s.chatShown[a.ID] = true
+	if s.chatClearPending(a.ID) {
+		return s.chatClearedLine(c, k, a, width)
+	}
+	read, reply := chatActions(status, unread)
+	if shelfTouch(c) && (read || reply) {
+		return s.chatSwipeBlock(c, k, a, read, reply, width, func() ui.Element {
+			return s.chatBlock(c, k, ws, a, artifacts, width, status, watching, read, reply)
+		})
+	}
+	return s.chatBlock(c, k, ws, a, artifacts, width, status, watching, read, reply)
+}
+
+// chatBlock is an agent's block in the feed: its face, its head and words, and its acts.
+func (s *Store) chatBlock(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent, artifacts []FleetAttachment, width float32, status string, watching, read, reply bool) ui.Element {
+	turn := TurnViewOf(s.activityOf(a))
 	row := ui.Row(c.Key("chat-agent-" + a.ID)).Width(width).AlignItems(ui.Start).Gap(9).
 		Transition(slipIn)
 	if s.slips.jump == a.ID {
@@ -653,15 +660,7 @@ func (s *Store) chatMessage(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAge
 			caption, captionOK := s.chatWords(c, k, ws, a, status, turn, max(1, width-41))
 			s.chatWatchPanel(c, k, a, max(1, width-41), head, caption, captionOK)
 			s.chatAttachments(c, k, artifacts, true)
-			read, reply := chatActions(status, unread)
-			if read {
-				ui.Row(c).Gap(8).Children(func() {
-					chatButton(c, k, "Mark read", func() { s.chatMarkRead(a) })
-					chatButton(c, k, "Reply", func() { s.chatPick(a, true) })
-				})
-			} else if reply {
-				chatButton(c, k, "Reply", func() { s.chatPick(a, true) })
-			}
+			s.chatActionRow(c, k, a, read, reply)
 		})
 	})
 	return row
@@ -704,26 +703,30 @@ func chatCaption(c *ui.Context, k Ink, text string, color ui.Color) ui.Element {
 	return ui.Text(c, text).Font(Mono).FontSize(10).LetterSpacing(0.8).TextColor(color).SingleLine()
 }
 
-func chatButton(c *ui.Context, k Ink, text string, press func()) ui.Element {
-	return chatButtonAt(c, nil, k, text, press)
-}
-
-// chatButtonAt is chatButton with the control's key left to its caller: a button on a bubble
-// is that bubble's own.
-func chatButtonAt(c *ui.Context, key any, k Ink, text string, press func()) ui.Element {
-	if key != nil {
-		c = c.Key(key)
+// chatFoldLink is a long bubble's fold, inside it under its words (owner 12-18 D3): "Show all ·
+// +N lines" folded, "Show less" open. It is words, not a button: the bubble's own press opens
+// and folds it, so a pill no longer looks like an act on the agent's whole turn.
+func chatFoldLink(c *ui.Context, k Ink, id chatBubbleKey, open bool, more int, align ui.Align) ui.Element {
+	word, glyph := chatFoldWords(open, more), "fold"
+	if open {
+		glyph = "unfold"
 	}
-	b := ui.Box(c).AlignSelf(ui.Start).Padding(4, 8).Radius(k.R(8)).Background(k.Paper2).Label(text).Children(func() {
-		ui.Text(c, text).Font(k.face()).FontSize(12).TextColor(k.Ink).SingleLine()
+	return ui.Row(c.Key(chatBubbleKeyed("chat-bubble-fold", id))).AlignSelf(align).AlignItems(ui.Center).Gap(3).Children(func() {
+		ui.Text(c, word).Font(k.face()).FontSize(12).FontWeight(600).TextColor(k.SealText).SingleLine()
+		chatGlyph(c, glyph, k.SealText, 11)
 	})
-	return tapButton(b, k.Ink, k.R(8), false, press)
 }
 
-// chatBubbleButton is a bubble's More or Less: the feed reads "More" of many bubbles, and only
-// the bubble the press was under may open.
-func (s *Store) chatBubbleButton(c *ui.Context, k Ink, id chatBubbleKey, label string, press func()) ui.Element {
-	return chatButtonAt(c, chatBubbleKeyed("chat-bubble-button", id), k, label, press)
+// chatFoldWords is what a fold says: how much is under it, or how to put it back.
+func chatFoldWords(open bool, more int) string {
+	switch {
+	case open:
+		return "Show less"
+	case more == 1:
+		return "Show all · +1 line"
+	default:
+		return fmt.Sprintf("Show all · +%d lines", more)
+	}
 }
 
 // chatOpenWorkspace follows the confirmation card. Keep the current room
