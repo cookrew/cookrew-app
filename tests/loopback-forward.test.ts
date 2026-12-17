@@ -1,7 +1,7 @@
 import http from 'node:http'
 import type net from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
-import { forwardLoopback, loopbackPortAllowed, readLoopbackRequest } from '../src/main/loopback-forward'
+import { SSE_RETRY_MS, firstDataEventEnd, sseCut, forwardLoopback, loopbackPortAllowed, readLoopbackRequest } from '../src/main/loopback-forward'
 import { EventEmitter } from 'node:events'
 
 /**
@@ -52,6 +52,38 @@ describe('the Mac’s loopback', () => {
     const { port } = dead
     servers.pop()?.close()
     expect(await forwardLoopback(port, { method: 'GET', path: '/', headers: [] })).toMatchObject({ error: 'unreachable', status: 502 })
+  })
+
+  it('answers an event stream that never ends with its opening burst of events and a retry (L281: the coboard stayed blank on the phone)', async () => {
+    const { port } = await app((_req, res) => {
+      res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' })
+      res.write('event: skin\ndata: "paper"\n\n')
+      res.write('data: {"rows":1}\n\n')
+      res.write(': ping\n\n')
+      // a later change waits for the page's next visit; the stream never ends, as the Note host's /stream
+      setTimeout(() => res.write('data: {"rows":2}\n\n'), 600)
+    })
+    const started = Date.now()
+    const answer = await forwardLoopback(port, { method: 'GET', path: '/api/d/room/stream', headers: [['accept', 'text/event-stream']] })
+    expect(Date.now() - started).toBeLessThan(2000)
+    expect('error' in answer).toBe(false)
+    if ('error' in answer) return
+    expect(answer.status).toBe(200)
+    expect(answer.headers.find(([k]) => k.toLowerCase() === 'content-type')?.[1]).toBe('text/event-stream')
+    expect(Buffer.from(answer.body, 'base64').toString()).toBe(`retry: ${SSE_RETRY_MS}\n\nevent: skin\ndata: "paper"\n\ndata: {"rows":1}\n\n: ping\n\n`)
+  })
+
+  it('keeps only whole events of a stream', () => {
+    expect(sseCut(Buffer.from('data: 1\n\ndata: {"half')).toString()).toBe(`retry: ${SSE_RETRY_MS}\n\ndata: 1\n\n`)
+    expect(sseCut(Buffer.from(': hi')).toString()).toBe(`retry: ${SSE_RETRY_MS}\n\n: hi`)
+  })
+
+  it('finds the end of a stream’s first data event, across line endings', () => {
+    expect(firstDataEventEnd(': ping\n\n')).toBe(0)
+    expect(firstDataEventEnd('data: {"a"')).toBe(0)
+    expect(firstDataEventEnd(': ping\n\ndata: x\n\nmore')).toBe(17)
+    expect(firstDataEventEnd('id: 1\r\ndata: x\r\n\r\n')).toBe(18)
+    expect(firstDataEventEnd('event: e\ndata\n\n')).toBe(15)
   })
 
   it('takes user ports of this Mac only', () => {

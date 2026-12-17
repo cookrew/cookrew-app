@@ -146,7 +146,11 @@ func (v *phoneView) onPhone(raw string) (string, error) {
 	}
 	v.mu.Lock()
 	if v.loops == nil && v.mac != nil {
-		v.loops = newLoopbacks(v.mac.Loopback)
+		var live liveAsk
+		if l, ok := v.mac.(source.MacLoopbackLive); ok {
+			live = l.LoopbackLive
+		}
+		v.loops = newLoopbacks(v.mac.Loopback, live)
 	}
 	loops := v.loops
 	v.mu.Unlock()

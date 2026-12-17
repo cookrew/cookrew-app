@@ -37,7 +37,7 @@ func TestLoopbackServesOnlyItsCard(t *testing.T) {
 		b := new(strings.Builder)
 		_, _ = io.Copy(b, body.Body)
 		return source.LoopAnswer{Status: body.StatusCode, Headers: [][2]string{{"content-type", "text/plain"}}, Body: base64.StdEncoding.EncodeToString([]byte(b.String()))}, nil
-	})
+	}, nil)
 	defer lb.stop()
 	port, err := lb.serve(5417)
 	if err != nil {
