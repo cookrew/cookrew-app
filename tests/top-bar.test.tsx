@@ -26,14 +26,15 @@ describe('the room for the traffic lights', () => {
     expect(header).toMatch(/<header className=\{`cr-header\$\{LIGHTS \? ' cr-lights' : ''\}`\}>\s*\{\/\*[\s\S]*?\*\/\}\s*<span className="cr-mark"/)
     const css = readFileSync('src/renderer/src/header.css', 'utf8')
     expect(css).toContain('.cr-header:not(.cr-lights) {\n  padding-left: 16px;')
-    expect(css).toContain("mask: url('./brand/co-mark.svg')")
+    expect(css).toContain("url('./brand/symbol.svg')")
+    expect(css).toContain("url('./brand/horizontal.svg')")
   })
 })
 
 describe('the console’s bar on the Devices level', () => {
   it('is the app’s: the Co, the route at Devices, the account’s avatar with its initials', () => {
     const html = renderToStaticMarkup(createElement(TopBar, { username: 'acceptance', accountHref: 'https://auth.example/account', onSignOut: () => undefined }))
-    expect(html).toMatch(/^<header class="cr-header cd-bar"><span class="cr-mark" role="img" aria-label="Cookrew"><\/span>/)
+    expect(html).toMatch(/^<header class="cr-header cd-bar"><span class="cr-mark" role="img" aria-label="gulpill 咕噜皮"><\/span>/)
     expect(html).toContain('<span class="cr-route-label">Devices</span>')
     expect(html).toContain('class="cr-acct-avatar cr-acct-claimed"')
     expect(html).toContain('>AC</span>')
