@@ -51,7 +51,9 @@ type p6State struct {
 	stackX, itemsX, navX, rowX, rowW float32
 	// pending is the merged dock's open list ("", "artifacts", "agents"), and itemsIcon and
 	// agentsIcon its two icons as the last frame drew them (dock_merged.go).
-	pending               string
+	pending string
+	// pendingNew is the list that shows its makers (+ NEW at its head, dock_merged.go): "" none.
+	pendingNew            string
 	itemsIcon, agentsIcon rect
 	// bake is the fraction the faces being drawn are rasterized at (p8_face_bake.go).
 	bake float32

@@ -44,11 +44,17 @@ func (s *Store) chatNewAgentRows(c *ui.Context, k Ink, w float32) {
 	if s.chatNew != "bench" {
 		return
 	}
+	s.makerAgentRows(c, k, w, func() { s.chatNew = "" })
+}
+
+// makerAgentRows are the harness rows themselves, under a + or in the capsule's agents list;
+// done closes whatever held them open.
+func (s *Store) makerAgentRows(c *ui.Context, k Ink, w float32, done func()) {
 	for _, h := range s.promptHarnesses() {
 		h := h
 		tapFeel(ui.Row(c).Width(w).Height(30).Gap(7).AlignItems(ui.Center).Padding(0, 3).Radius(k.R(6)).
 			Label("New "+h+" agent").OnClick(func() {
-			s.chatNew = ""
+			done()
 			s.makeAgentOn(h)
 		}), k.Ink, k.R(6)).Children(func() {
 			ui.Box(c).Size(22, 22).Radius(k.R(11)).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
@@ -72,6 +78,11 @@ func (s *Store) chatNewArtifactRows(c *ui.Context, k Ink, w float32) {
 	if s.chatNew != "shelf" {
 		return
 	}
+	s.makerArtifactRows(c, k, w, func() { s.chatNew = "" })
+}
+
+// makerArtifactRows are the kind rows themselves, under a + or in the capsule's artifacts list.
+func (s *Store) makerArtifactRows(c *ui.Context, k Ink, w float32, done func()) {
 	st := &s.deep.arts
 	row := func(id, icon, label string, act func()) {
 		b := ui.Row(c).Key("shelf-kind-"+id).Width(w).Height(28).Gap(7).AlignItems(ui.Center).Padding(0, 3).Radius(k.R(6)).Label(label)
@@ -80,7 +91,7 @@ func (s *Store) chatNewArtifactRows(c *ui.Context, k Ink, w float32) {
 			return
 		}
 		tapFeel(b.OnClick(func() {
-			s.chatNew = ""
+			done()
 			act()
 		}), k.Ink, k.R(6)).Children(func() {
 			ui.Box(c).Size(22, 22).Radius(k.R(6)).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
