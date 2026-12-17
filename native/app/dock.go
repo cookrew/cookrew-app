@@ -70,18 +70,7 @@ func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
 			// 把待办胶囊和输入框合并): always there, an icon's list rising over it. The same bar
 			// in an agent's full view (full_active.go · oneBarOn).
 			s.pr.open = true
-			d := s.dockPending()
-			if s.p6.pending != "" && c.Shortcut(0, ui.KeyEscape) {
-				s.p6.pending = ""
-			}
-			if s.p6.pending != "" {
-				ui.Box(c.Key("dock-pending-veil")).Absolute().Left(0).Top(0).Right(0).Bottom(0).ZIndex(39).
-					OnClick(func() { s.p6.pending = "" })
-				s.dockPendingList(c, k, d, stageH)
-			} else {
-				steadyGap(c)
-				steadyGap(c)
-			}
+			s.dockPendingOver(c, k, stageH)
 			s.globalPrompt(c, k, float64(stageW), float64(stageH), float64(stageH)-dockH-dockBottom).ZIndex(40)
 			return
 		}

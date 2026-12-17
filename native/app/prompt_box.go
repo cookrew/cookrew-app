@@ -187,9 +187,9 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) ui.Element {
 			ui.Row(c).Gap(2).Padding(0, 0, 0, 4).Shrink(0).AlignItems(ui.Center).Children(func() { s.dockIcons(c, k, s.dockPending()) })
 			ui.Box(c).Size(1, 22).Background(k.Hair2).Margin(0, 4)
 		}
-		if !chatSlot {
+		if !chatSlot && !(narrow && icons) {
 			s.promptChip(c, k, to, name, row, harness)
-		} else if p.newPick {
+		} else if chatSlot && p.newPick {
 			s.newPickChip(c, k, harness) // "@" picked a new agent (prompt_suggest.go)
 		} else {
 			steadyGap(c)
@@ -326,10 +326,15 @@ func (s *Store) promptChip(c *ui.Context, k Ink, to, name string, row whoRow, ha
 	if p.narrow {
 		ht, left = 30, 3
 	}
-	// A phone's one bar has the icons at its head: the chip is the face alone, for the page's
-	// head and the box's words already name the agent (full_active.go · oneBarOn).
-	faceOnly := p.narrow && s.oneBarOn()
-	ui.Row(c).Height(ht).Padding(0, 0, 0, left).AlignItems(ui.Center).Radius(k.R(999)).Background(k.Paper2).
+	// The one bar has no ×: the full view's head closes it (owner 12-17, L268: 选中后的功能有点重).
+	// A phone's one bar has no chip at all: the page's head and the box's words name the agent,
+	// and the capsule's agents list turns to another (globalPrompt).
+	oneBar := s.oneBarOn()
+	right := float32(0)
+	if oneBar {
+		right = 10 // the name ends the pill where the × stood
+	}
+	ui.Row(c).Height(ht).Padding(0, right, 0, left).AlignItems(ui.Center).Radius(k.R(999)).Background(k.Paper2).
 		Tooltip("Prompts go to " + name).Children(func() {
 		tapFeel(ui.Row(c).Gap(7).Padding(0, 2, 0, 0).AlignItems(ui.Center).Children(func() {
 			if !s.agentsChatOn() || s.slipAgent(to) == nil {
@@ -337,10 +342,12 @@ func (s *Store) promptChip(c *ui.Context, k Ink, to, name string, row whoRow, ha
 					s.agentFace(c, k, to, HarnessOf(row.Preset), row.Status, row.Orch, 21.6, "mini")
 				})
 			}
-			if !faceOnly {
-				ui.Text(c, name).Font(k.face()).FontSize(13).FontWeight(900).TextColor(k.Ink).NoWrap()
-			}
+			ui.Text(c, name).Font(k.face()).FontSize(13).FontWeight(900).TextColor(k.Ink).NoWrap()
 		}).Key("prompt-who").Label(name+" · choose who the words go to").OnClick(toggle), k.Ink, 0)
+		if oneBar {
+			steadyGap(c)
+			return
+		}
 		var x ui.Element
 		if p.narrow {
 			x = ui.Box(c).Size(32, 32).AlignItems(ui.Center).Justify(ui.Center).Children(func() {

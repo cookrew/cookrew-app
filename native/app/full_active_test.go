@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -276,15 +277,34 @@ func TestOneBarInPhoneFullView(t *testing.T) {
 	if fullIcon.X != chatIcon.X || fullIcon.Y != chatIcon.Y {
 		t.Errorf("the icon moved between the chat page %+v and the full view %+v", chatIcon, fullIcon)
 	}
-	if _, ok := tt.Find(a.Name + " · choose who the words go to"); !ok {
-		t.Error("no agent chip after the icons")
+	// Lighter (owner 12-17, L268): no chip and no × after the icons; the head and the words name the agent.
+	if _, ok := tt.Find(a.Name + " · choose who the words go to"); ok {
+		t.Error("the phone's full view still carries the agent's chip")
 	}
-	for _, txt := range tt.Texts() {
-		if txt == a.Name {
-			if n, ok := tt.Find(a.Name + " · choose who the words go to"); ok && n.W > 60 {
-				t.Errorf("the phone's chip carries the name, %v wide", n.W)
+	if _, ok := tt.Find("Stop prompting " + a.Name); ok {
+		t.Error("the phone's full view still carries the chip's ×")
+	}
+	// The capsule's icons open their lists here too (L268: 点击胶囊的两个按钮是不显示任何东西的).
+	for _, which := range []struct{ prefix, list string }{{"Agents, ", "Agents waiting"}, {"Artifacts, ", "Artifacts waiting"}} {
+		var name string
+		for _, n := range tt.AccessAll() {
+			if strings.HasPrefix(n.Name, which.prefix) {
+				name = n.Name
 			}
 		}
+		if err := tt.Click(name); err != nil {
+			t.Fatalf("%s: %v", which.prefix, err)
+		}
+		settle()
+		if _, ok := tt.Find(which.list); !ok {
+			t.Errorf("a press on %q in the full view showed no list", name)
+		}
+		shelfShot(tt, "full-view-"+strings.ToLower(strings.TrimSuffix(which.prefix, ", "))+"-list.png")
+		s.p6.pending = ""
+		settle()
+	}
+	if s.full != a.ID {
+		t.Errorf("the lists took the full view away (full = %q)", s.full)
 	}
 }
 
@@ -303,6 +323,7 @@ func TestNoBoxUnderAnArtifact(t *testing.T) {
 		}
 		s.openItem(ids[0])
 		settle()
+		shelfShot(tt, fmt.Sprintf("no-box-artifact-%d.png", w))
 		if _, ok := tt.Find("Send"); ok {
 			t.Errorf("w %d: the box stands under the artifact", w)
 		}
