@@ -1,0 +1,338 @@
+package app
+
+import (
+	"context"
+	"math"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/cookrew/cookrew-app/native/core/source"
+	"github.com/egoist/mygo/ui"
+)
+
+// LOOSE WORDS ON THE CHAT PAGE (owner 2026-12-17: 「把待办胶囊和输入框合并，active视图可以收到
+// 用户的消息，用户消息会被下一个被@ metion到的agent接收，并入他的prompt，有种把用户消息吞进来的
+// 感觉」). Words sent with no @ are no new agent here: they wait at the feed's foot. The next
+// @ takes them all — its prompt is them, one a line, then the @'s own (main/loose-words.ts) —
+// and they shrink away into that agent, whose message lights as it takes them. In its round
+// they stand as the bubbles they were.
+
+// loosePile is the waiting words as this window last read them, and the ones being taken.
+type loosePile struct {
+	ws      string
+	words   []source.LooseWord
+	taken   []source.LooseTake
+	at      time.Time
+	busy    bool
+	swallow []looseSwallow
+	// sending: words on their way to the pile, one at a time so they keep the order said.
+	sending []looseSend
+	adding  bool
+}
+
+type looseSend struct {
+	ws, text string
+	back     func()
+	// takeBy: an @ that takes the pile, after the words before it are in.
+	takeBy string
+}
+
+// looseSwallow is a word on its way into the agent that took it.
+type looseSwallow struct {
+	word source.LooseWord
+	from time.Time
+}
+
+const (
+	looseEvery      = 2 * time.Second
+	looseSwallowFor = 520 * time.Millisecond
+	// loosePlaceholder says what the chat page's box does with words.
+	loosePlaceholder       = "Say something · the next agent you @ takes it in"
+	loosePlaceholderNarrow = "Say something, or @ an agent"
+)
+
+// looseOn: the chat page is in front, its box speaks to no agent, and its machine keeps loose words.
+func (s *Store) looseOn() bool {
+	_, ok := s.src.(source.LooseBook)
+	return ok && s.agentsChatOn()
+}
+
+// looseRefresh reads the pile, at most every looseEvery (force: now).
+func (s *Store) looseRefresh(wsID string, force bool) {
+	book, ok := s.src.(source.LooseBook)
+	if !ok || wsID == "" {
+		return
+	}
+	if s.loose.ws != wsID {
+		s.loose = loosePile{ws: wsID}
+	}
+	if s.loose.busy || (!force && time.Since(s.loose.at) < looseEvery) {
+		return
+	}
+	s.loose.busy = true
+	cardCall(s, func(ctx context.Context) (source.LoosePile, error) {
+		return book.LooseList(ctx, wsID)
+	}, func(pile source.LoosePile, err error) {
+		if s.loose.ws != wsID {
+			return
+		}
+		s.loose.busy, s.loose.at = false, time.Now()
+		if err == nil {
+			s.loose.words, s.loose.taken = pile.Loose, pile.Taken
+		}
+	})
+}
+
+// looseTakes is the chat page's send: words with no @ wait in the pile; an @ while words wait
+// takes them in with its own. False: the send goes on as before (an @ with nothing waiting, an
+// agent asking a question, words for the box's own agent).
+func (s *Store) looseTakes(to string, plan sendPlan, text string, item *promptArtifact, arts []promptArtifact, rows []whoRow) bool {
+	if to != "" || !s.looseOn() {
+		return false
+	}
+	ws := s.openWorkspace()
+	d := s.promptDraft(to)
+	back := func() {
+		if *s.promptDraft(to) == "" {
+			*s.promptDraft(to) = text
+			s.pr.bufSet = false
+		}
+	}
+	switch plan.Kind {
+	case "new":
+		*d = ""
+		s.looseAdd(ws.ID, plan.Words, back)
+		return true
+	case "mention":
+		if len(s.loose.words)+len(s.loose.sending) == 0 && !s.loose.adding || s.liveMenu(plan.ID) != nil {
+			return false
+		}
+		out, _ := saidAs(withItemRef(plan.Words, item, arts), plan.ID, arts, rows)
+		if jsTrim(out) == "" {
+			return false
+		}
+		*d = ""
+		s.looseTake(plan.ID, jsTrim(out), back)
+		s.leaveToast(s.agentName(plan.ID, rows), "took "+strconv.Itoa(len(s.loose.words))+" waiting · "+shownWords(plan.Words))
+		return true
+	}
+	return false
+}
+
+// looseAdd puts words in the pile, after any still on their way (two quick sends keep their
+// order); back puts them in the box again when they did not go.
+func (s *Store) looseAdd(wsID, text string, back func()) {
+	if _, ok := s.src.(source.LooseBook); !ok {
+		back()
+		return
+	}
+	s.loose.sending = append(s.loose.sending, looseSend{ws: wsID, text: text, back: back})
+	s.looseNext()
+}
+
+func (s *Store) looseNext() {
+	book, ok := s.src.(source.LooseBook)
+	if !ok || s.loose.adding || len(s.loose.sending) == 0 {
+		return
+	}
+	next := s.loose.sending[0]
+	s.loose.sending = s.loose.sending[1:]
+	if next.takeBy != "" {
+		s.looseTakeNow(next.takeBy, next.text, next.back)
+		s.looseNext()
+		return
+	}
+	s.loose.adding = true
+	cardCall(s, func(ctx context.Context) (source.LooseWord, error) {
+		return book.LooseAdd(ctx, next.ws, next.text)
+	}, func(w source.LooseWord, err error) {
+		s.loose.adding = false
+		if err != nil {
+			next.back()
+			s.promptError("Not said: " + err.Error())
+		} else if s.loose.ws == next.ws {
+			s.loose.words = append(s.loose.words, w)
+			s.chatScroll.Y = math.MaxFloat32
+		}
+		s.looseNext()
+	})
+}
+
+// looseDrop takes one waiting message back out of the pile.
+func (s *Store) looseDrop(id int64) {
+	book, ok := s.src.(source.LooseBook)
+	if !ok {
+		return
+	}
+	wsID := s.loose.ws
+	for i, w := range s.loose.words {
+		if w.ID == id {
+			s.loose.words = append(s.loose.words[:i:i], s.loose.words[i+1:]...)
+			break
+		}
+	}
+	cardCall(s, func(ctx context.Context) (struct{}, error) {
+		return struct{}{}, book.LooseDrop(ctx, wsID, id)
+	}, func(_ struct{}, err error) {
+		if err != nil {
+			s.promptError("Not taken out: " + err.Error())
+			s.loose.at = time.Time{}
+		}
+	})
+}
+
+// looseTake hands the waiting words and the @'s to one agent, after any words still on their way
+// to the pile. They leave the foot at once, shrinking into it; its message lights once they are in.
+func (s *Store) looseTake(id, words string, back func()) {
+	s.loose.sending = append(s.loose.sending, looseSend{text: words, back: back, takeBy: id})
+	s.looseNext()
+}
+
+func (s *Store) looseTakeNow(id, words string, back func()) {
+	book, ok := s.src.(source.LooseBook)
+	if !ok {
+		back()
+		return
+	}
+	now := time.Now()
+	waiting := s.loose.words
+	for _, w := range waiting {
+		s.loose.swallow = append(s.loose.swallow, looseSwallow{word: w, from: now})
+	}
+	s.loose.words = nil
+	s.noteInput(id)
+	s.markSent(id, words)
+	s.wakeAfter(looseSwallowFor)
+	s.chatLater(looseSwallowFor, func() {
+		s.slips.jump, s.slips.flash = id, id
+		s.chatFlashUntil = time.Now().Add(1200 * time.Millisecond)
+		s.wakeAfter(1200 * time.Millisecond)
+	})
+	cardCall(s, func(ctx context.Context) (source.LooseTake, error) {
+		return book.LooseTake(ctx, id, words)
+	}, func(take source.LooseTake, err error) {
+		if err != nil {
+			delete(s.sent, id)
+			s.loose.words = append(waiting, s.loose.words...)
+			back()
+			s.promptError("Not sent: " + err.Error())
+			return
+		}
+		s.loose.taken = append(s.loose.taken, take)
+	})
+}
+
+// looseFeed is the foot of the feed: the words waiting for an @, yours, on the right, and the
+// ones being taken, shrinking away.
+func (s *Store) looseFeed(c *ui.Context, k Ink, width float32) {
+	now := time.Now()
+	live := s.loose.swallow[:0]
+	for _, w := range s.loose.swallow {
+		if now.Sub(w.from) < looseSwallowFor {
+			live = append(live, w)
+		}
+	}
+	s.loose.swallow = live
+	if len(s.loose.words) == 0 && len(live) == 0 {
+		return
+	}
+	ui.Column(c.Key("loose-words")).Width(width).Gap(6).AlignItems(ui.End).Children(func() {
+		for _, sw := range live {
+			t := float32(min(1, float64(now.Sub(sw.from))/float64(looseSwallowFor)))
+			ease := t * t
+			s.looseBubble(c, k, sw.word, width, false).Opacity(1-ease).Scale(1-0.45*ease, 1-0.45*ease).Translate(-width*0.25*ease, -90*ease)
+			c.AnimationFrame()
+		}
+		for _, w := range s.loose.words {
+			s.looseBubble(c, k, w, width, true).Transition(slipIn)
+		}
+		if len(s.loose.words) > 0 {
+			ui.Text(c, "Waiting for an @ · the next agent you @ takes these in").Font(Mono).FontSize(10.5).
+				TextColor(k.Muted).NoWrap().Key("loose-caption")
+		}
+	})
+}
+
+// looseBubble is one waiting message: your words in a bubble, its time over it, and × to take it back.
+func (s *Store) looseBubble(c *ui.Context, k Ink, w source.LooseWord, width float32, droppable bool) ui.Element {
+	key := "loose-" + strconv.FormatInt(w.ID, 10)
+	if !droppable {
+		key += "-going"
+	}
+	row := ui.Row(c.Key(key)).Gap(6).AlignItems(ui.End).Justify(ui.End)
+	row.Children(func() {
+		ui.Column(c).AlignItems(ui.End).Gap(2).Shrink(1).MinWidth(0).Children(func() {
+			ui.Text(c, "You · "+time.UnixMilli(int64(w.At)).Format("15:04")).Font(Mono).FontSize(10.5).TextColor(k.Muted).NoWrap()
+			ui.Row(c).MaxWidth(max(1, width*0.78)).Padding(6, 11).Gap(8).Radius(k.R(14)).Background(k.Paper2).
+				InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, w.Text).FontSize(chatBubbleFontSize).TextColor(k.Ink).Wrap().MaxLines(12).Shrink(1)
+				if droppable {
+					tapFeel(ui.Box(c).Size(18, 18).Radius(k.R(9)).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+						ui.Text(c, "×").Font(Mono).FontSize(12).TextColor(k.Muted).PassThrough()
+					}).Key(key+"-x").Label("Take back: "+oneLine(w.Text)).Tooltip("Take it back").OnClick(func() { s.looseDrop(w.ID) }), k.Ink, k.R(9))
+				}
+			})
+		})
+		s.slipFace(c, k, nil, 24)
+	})
+	return row
+}
+
+// loosePreview says over the box what Enter will do with the words: wait for an @, or go to the
+// agent they @ together with what waits.
+func (s *Store) loosePreview(words string, rows []whoRow) string {
+	if jsTrim(words) == "" {
+		return ""
+	}
+	n := len(s.loose.words)
+	if m := mentionTarget(words, rows); m != nil {
+		if n == 0 {
+			return ""
+		}
+		msgs := "messages"
+		if n == 1 {
+			msgs = "message"
+		}
+		return "→ " + s.agentName(m.ID, rows) + " takes the " + strconv.Itoa(n) + " waiting " + msgs + " with this"
+	}
+	return "Waits at the foot until you @ an agent"
+}
+
+// loosePrompts is a round's prompt as the bubbles it was: one a message when it is a handover of
+// loose words (its lines are what was taken, the @'s last); else one bubble, as slipPrompt reads it.
+func (s *Store) loosePrompts(a FleetAgent, p roundPrompt) []roundPrompt {
+	if parts := s.looseParts(a.ID, p.text); parts != nil {
+		out := make([]roundPrompt, len(parts))
+		for i, t := range parts {
+			out[i] = roundPrompt{text: t, at: p.at}
+		}
+		return out
+	}
+	return []roundPrompt{s.slipPrompt(a, p)}
+}
+
+// looseParts is the messages a prompt was made of, when it was a handover to this agent (nil else).
+func (s *Store) looseParts(id, text string) []string {
+	norm := func(t string) string { return strings.TrimSpace(strings.ReplaceAll(t, "\r\n", "\n")) }
+	got := norm(text)
+	if !strings.Contains(got, "\n") {
+		return nil
+	}
+	for i := len(s.loose.taken) - 1; i >= 0; i-- {
+		t := s.loose.taken[i]
+		if t.TerminalID != id || len(t.Texts) < 2 {
+			continue
+		}
+		parts := make([]string, 0, len(t.Texts))
+		for _, x := range t.Texts {
+			if x = norm(x); x != "" {
+				parts = append(parts, x)
+			}
+		}
+		if strings.Join(parts, "\n") == got {
+			return parts
+		}
+	}
+	return nil
+}

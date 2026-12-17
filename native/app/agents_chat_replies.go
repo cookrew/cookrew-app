@@ -106,7 +106,7 @@ func (s *Store) chatReplyPrompt(a FleetAgent, text string, at float64) []roundPr
 	if !realPrompt(text) {
 		return nil
 	}
-	return []roundPrompt{s.slipPrompt(a, roundPrompt{text: strings.TrimSpace(text), at: at})}
+	return s.loosePrompts(a, roundPrompt{text: strings.TrimSpace(text), at: at})
 }
 
 // An activity report can lag the session history, especially after restart. Only

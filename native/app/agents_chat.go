@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -538,7 +539,8 @@ func (s *Store) stopAgentsChat(c *ui.Context, k Ink, ws *FleetWorkspace, w, h fl
 func (s *Store) chatFeed(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatStations, arts stationArtifacts, width float32, narrow bool) {
 	ui.Column(c).Width(width).Grow(1).FillHeight().MinHeight(0).Clip().Children(func() {
 		s.chatFeedHeader(c, k, ws, lanes, arts)
-		tail := ws.ID
+		s.looseRefresh(ws.ID, false)
+		tail := ws.ID + "/" + strconv.Itoa(len(s.loose.words))
 		if n := len(lanes.feed); n > 0 {
 			a := lanes.feed[n-1]
 			tail += fmt.Sprintf("/%s/%v", a.ID, s.chatAt(a))
@@ -558,14 +560,17 @@ func (s *Store) chatFeed(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatSta
 			}
 			body := ui.Column(c.Key("chat-turns-body")).Width(width).Padding(10, pad, 12, pad).Gap(10)
 			body.Translate(0, s.chatBounceShift(c, body)).Children(func() {
-				if len(lanes.feed) == 0 {
-					ui.Text(c, "No one is talking yet. Choose an agent on the bench to start.").Font(k.face()).FontSize(13).TextColor(k.Muted).Wrap()
+				if len(lanes.feed) == 0 && len(s.loose.words) == 0 {
+					ui.Text(c, "No one is talking yet. Say something, or @ an agent on the bench to start.").Font(k.face()).FontSize(13).TextColor(k.Muted).Wrap()
 				}
 				// Only the rows in sight are built: a phone pans a busy conversation without
 				// reshaping 60 messages a frame (owner 12-10: 滑动有点不跟手). A row knows its
 				// height from the frame it was last built in; before that it is built once.
-				top := float64(s.chatScroll.Y) - 200
-				bottom := float64(s.chatScroll.Y) + s.chatViewH + 200
+				// "At the foot" is MaxFloat32 until the scroll clamps it: in sight is read against where
+				// the scroll can really be, or every row past the first frame stands blank.
+				at := min(float64(s.chatScroll.Y), max(0, float64(s.chatScroll.MaxY)))
+				top := at - 200
+				bottom := at + s.chatViewH + 200
 				y := 0.0
 				for _, a := range lanes.feed {
 					h := float64(s.chatRowH[a.ID])
@@ -585,6 +590,7 @@ func (s *Store) chatFeed(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatSta
 						y += 200
 					}
 				}
+				s.looseFeed(c, k, max(1, width-2*pad))
 			})
 		})
 	})
@@ -757,7 +763,9 @@ func (s *Store) chatWords(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent
 			s.chatPromptBubble(c, k, ws, a, p, width*0.8, false)
 		}
 		if q := turn.PendingInput; q != nil && strings.TrimSpace(*q) != "" {
-			s.chatPromptBubble(c, k, ws, a, roundPrompt{text: strings.TrimSpace(*q)}, width*0.8, true)
+			for _, p := range s.loosePrompts(a, roundPrompt{text: strings.TrimSpace(*q)}) {
+				s.chatPromptBubble(c, k, ws, a, p, width*0.8, true)
+			}
 		}
 	})
 	if status == "working" {

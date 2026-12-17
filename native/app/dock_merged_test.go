@@ -100,13 +100,15 @@ func TestDockMergedOneSlot(t *testing.T) {
 			if !s.promptShown() {
 				t.Fatal("⏎ did not open the box")
 			}
-			if findPrefix(tt, "Agents, ") || findPrefix(tt, "Artifacts, ") {
-				t.Error("the icons stayed beside the open box")
+			// On the chat page the capsule and the box are one bar (owner 12-17: 把待办胶囊和输入框合并):
+			// the icons stand at the box's head, and Esc leaves the bar where it is.
+			if !findPrefix(tt, "Agents, ") || !findPrefix(tt, "Artifacts, ") {
+				t.Error("the icons left the chat page's bar")
 			}
 			tt.Key(0, ui.KeyEscape)
 			settle()
-			if s.promptShown() || !findPrefix(tt, "Agents, ") {
-				t.Fatal("Esc did not fold the box back to the capsule")
+			if !s.promptShown() || !findPrefix(tt, "Agents, ") {
+				t.Fatal("Esc took the chat page's bar apart")
 			}
 		})
 	}

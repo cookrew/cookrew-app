@@ -95,30 +95,36 @@ func (s *Store) dockCapsule(c *ui.Context, k Ink, d dockPendingData) {
 			bar = bar.Shadow(0, 8, 24, 0, k.shadow(k.Shadow))
 		}
 		bar.Children(func() {
-			n := len(d.items) + len(d.ritems)
-			arts := s.dockIcon(c, k, "artifacts", "notes", n, false, dockCountLabel("Artifacts", n, "new"))
-			arts.Draw(func(_ *ui.Painter, r ui.Rect) {
-				// Where a finished picture flies to (rail_pip.go), and where another machine's card stands.
-				s.railPip.barX, s.railPip.barY, s.railPip.barW, s.railPip.barH, s.railPip.haveBar = float64(r.X), float64(r.Y-s.headH()), float64(r.W), float64(r.H), true
-				s.p6.itemsIcon = rect{float64(r.X), float64(r.Y - s.headH()), float64(r.W), float64(r.H)}
-			})
-			// A file dropped on the artifacts is kept as one (file_face.go).
-			if files := arts.DroppedFiles(); files != nil {
-				s.keepDropped(files)
-			}
-			agentsLabel := dockCountLabel("Agents", len(d.faces), "want you")
-			if d.waiting > 0 {
-				agentsLabel += ", " + itoa(d.waiting) + " waiting"
-			}
-			s.dockIcon(c, k, "agents", "agent", len(d.faces), d.waiting > 0, agentsLabel).
-				Draw(func(_ *ui.Painter, r ui.Rect) {
-					s.p6.agentsIcon = rect{float64(r.X), float64(r.Y - s.headH()), float64(r.W), float64(r.H)}
-				})
+			s.dockIcons(c, k, d)
 			// No face here (owner 12-15: 删掉 avatar&+号): ⏎ opens the box, Reply or an agent aims it.
 		})
 	})
 	// A press on the capsule keeps the bar's card: its own taps decide (BarCards.tsx · KEEPS).
 	s.m17.barKeeps = append(s.m17.barKeeps, row)
+}
+
+// dockIcons are the capsule's two icons, artifacts then agents: in the capsule, or at the head of
+// the chat page's box, the two made one (owner 12-17: 把待办胶囊和输入框合并).
+func (s *Store) dockIcons(c *ui.Context, k Ink, d dockPendingData) {
+	n := len(d.items) + len(d.ritems)
+	arts := s.dockIcon(c, k, "artifacts", "notes", n, false, dockCountLabel("Artifacts", n, "new"))
+	arts.Draw(func(_ *ui.Painter, r ui.Rect) {
+		// Where a finished picture flies to (rail_pip.go), and where another machine's card stands.
+		s.railPip.barX, s.railPip.barY, s.railPip.barW, s.railPip.barH, s.railPip.haveBar = float64(r.X), float64(r.Y-s.headH()), float64(r.W), float64(r.H), true
+		s.p6.itemsIcon = rect{float64(r.X), float64(r.Y - s.headH()), float64(r.W), float64(r.H)}
+	})
+	// A file dropped on the artifacts is kept as one (file_face.go).
+	if files := arts.DroppedFiles(); files != nil {
+		s.keepDropped(files)
+	}
+	agentsLabel := dockCountLabel("Agents", len(d.faces), "want you")
+	if d.waiting > 0 {
+		agentsLabel += ", " + itoa(d.waiting) + " waiting"
+	}
+	s.dockIcon(c, k, "agents", "agent", len(d.faces), d.waiting > 0, agentsLabel).
+		Draw(func(_ *ui.Painter, r ui.Rect) {
+			s.p6.agentsIcon = rect{float64(r.X), float64(r.Y - s.headH()), float64(r.W), float64(r.H)}
+		})
 }
 
 func dockCountLabel(word string, n int, what string) string {

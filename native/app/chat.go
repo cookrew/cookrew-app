@@ -145,6 +145,17 @@ func (s *Store) chatTurnRoom(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, 
 				}
 			})
 		}
+		// A handover of loose words is its messages, one bubble each (loose_words.go).
+		say := func(words string, marked bool) {
+			parts := s.looseParts(a.ID, words)
+			if parts == nil {
+				prompt(words, marked)
+				return
+			}
+			for _, part := range parts {
+				prompt(part, marked)
+			}
+		}
 		if isHarnessNotice(&b.Prompt) {
 			ui.Text(c, noticeLine(b.Prompt)).Font(Mono).FontSize(11).Italic().TextColor(k.Muted).Width(w).TextAlign(ui.Center)
 		} else {
@@ -158,7 +169,7 @@ func (s *Store) chatTurnRoom(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, 
 			case room.Facts != nil:
 				p4RoomPrompt(c, k, w, words, room.Facts, tPrompt != nil)
 			default:
-				prompt(words, tPrompt != nil)
+				say(words, tPrompt != nil)
 			}
 		}
 		s.pictureStrip(c, k, a, picturesOfTurn(b, a.ID), w)
@@ -172,7 +183,7 @@ func (s *Store) chatTurnRoom(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, 
 		}
 		for i, leg := range legs {
 			if leg.Words != nil {
-				prompt(*leg.Words, false)
+				say(*leg.Words, false)
 			}
 			fold, mark := leg.Fold, false
 			if translated && i == closing && tReply != nil {

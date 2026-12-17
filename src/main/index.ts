@@ -38,6 +38,7 @@ import {
 import { resolveRotationChain, rotationCommitVerdict } from './claude-rotation'
 import { BootLatency, shouldTimeBoot, type BootSample } from './boot-latency'
 import { TurnTracker, type CompletedTurn } from './turn-tracker'
+import { LooseWords } from './loose-words'
 import { blockAsPaste, createPacedInput } from './enter-pacing'
 import { createMenuAnswerer, parseMenuRequest, setMenuAnswerer } from './menu-answer'
 import { waitChoiceOfScreen, type WaitChoice } from '../shared/wait-choice'
@@ -11396,6 +11397,40 @@ function registerIpc(handlers: RestoreHandlers): void {
     }
   )
   ipcMain.handle('activity:list', () => turns.list())
+
+  // LOOSE WORDS (loose-words.ts): words said on the Agents chat page with no @
+  // wait at the feed's foot; the next @ takes them into that agent's prompt,
+  // through the dispatch `cookrew ask --no-wait` uses (a busy agent gets it
+  // when it is free). A handover the agent never got gives the words back.
+  const looseWords = new LooseWords()
+  const looseRoom = (workspaceId: unknown): string =>
+    typeof workspaceId === 'string' && workspaceId ? workspaceId : store.focusedId
+  ipcMain.handle('loose:list', (_e, workspaceId?: unknown) => looseWords.list(looseRoom(workspaceId)))
+  ipcMain.handle('loose:add', (_e, workspaceId: unknown, text: unknown) => {
+    if (typeof text !== 'string') throw new Error('Nothing to say')
+    return looseWords.add(looseRoom(workspaceId), text)
+  })
+  ipcMain.handle('loose:drop', (_e, workspaceId: unknown, id: unknown) => {
+    if (typeof id === 'number') looseWords.drop(looseRoom(workspaceId), id)
+  })
+  ipcMain.handle('loose:take', async (_e, terminalId: unknown, words: unknown) => {
+    if (typeof terminalId !== 'string' || typeof words !== 'string') throw new Error('Say something to the agent')
+    const hit = store.nodeAcrossWorkspaces(terminalId)
+    if (!hit || hit.node.kind !== 'terminal') throw new Error('No such agent')
+    const { prompt, take } = looseWords.take(hit.workspaceId, terminalId, words)
+    try {
+      await wakeAgent(terminalId)
+    } catch (error) {
+      console.warn('[cookrew] loose words: wake before the @ failed:', error)
+    }
+    const result = await dispatchService.dispatch(terminalId, { text: prompt, queue: true })
+    const body = result.body as { dispatchId?: string; error?: string; queued?: boolean }
+    if (result.status !== 202 || !body.dispatchId) {
+      looseWords.giveBack(hit.workspaceId, take)
+      throw new Error(body.error ?? `Not sent (${result.status})`)
+    }
+    return { take, dispatchId: body.dispatchId, queued: body.queued === true }
+  })
 
   // Acknowledge-on-view: the renderer reports "user is viewing this
   // terminal's result" (overlay mount / phone popout) — fire-and-forget.
