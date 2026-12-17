@@ -342,3 +342,56 @@ func TestNoBoxUnderAnArtifact(t *testing.T) {
 		}
 	}
 }
+
+// Plan B (owner 12-18, L279): in an agent's full view the capsule's agents icon wears that agent's
+// face, and its list opens with that agent first, marked; on the chat page it is the agents icon again.
+func TestCapsuleWearsTheAgentInFull(t *testing.T) {
+	for _, w := range []int{390, 1280} {
+		s, tt, settle := chatFullWorld(t, w)
+		a, _ := chatTwoAgents(t, s)
+		icon := func() (ui.AccessInfo, bool) {
+			for _, n := range tt.AccessAll() {
+				if strings.HasPrefix(n.Name, "Agents, ") {
+					return n, true
+				}
+			}
+			return ui.AccessInfo{}, false
+		}
+		if n, ok := icon(); !ok || strings.Contains(n.Name, "in view") {
+			t.Fatalf("w %d: the chat page's agents icon %q", w, n.Name)
+		}
+		s.openFull(a.ID)
+		settle()
+		n, ok := icon()
+		if !ok || !strings.HasSuffix(n.Name, a.Name+" in view") {
+			t.Fatalf("w %d: the icon does not wear %s: %q", w, a.Name, n.Name)
+		}
+		if err := tt.Click(n.Name); err != nil {
+			t.Fatal(err)
+		}
+		settle()
+		cur, ok := tt.Find(a.Name + ", in view")
+		if !ok {
+			t.Fatalf("w %d: the list has no row for the agent in view: %q", w, tt.Texts())
+		}
+		for _, r := range tt.AccessAll() {
+			if strings.HasPrefix(r.Name, a.Name+", ") && r.Name != a.Name+", in view" {
+				t.Errorf("w %d: %s is in the list twice (%q)", w, a.Name, r.Name)
+			}
+		}
+		head, _ := tt.Find("Agents waiting")
+		for _, r := range tt.AccessAll() {
+			if b := r.Bounds; b.Y > head.Y && b.Y < cur.Y && strings.Contains(r.Name, ", ") && b.H > 30 {
+				t.Errorf("w %d: %q stands above the agent in view", w, r.Name)
+			}
+		}
+		shelfShot(tt, fmt.Sprintf("capsule-wears-agent-%d.png", w))
+		s.p6.pending = ""
+		settle()
+		s.closeFull()
+		settle()
+		if n, ok := icon(); !ok || strings.Contains(n.Name, "in view") {
+			t.Errorf("w %d: back on the chat page the icon still wears an agent: %q", w, n.Name)
+		}
+	}
+}

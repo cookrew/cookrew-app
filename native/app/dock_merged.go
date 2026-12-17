@@ -139,7 +139,14 @@ func (s *Store) dockIcons(c *ui.Context, k Ink, d dockPendingData) {
 	if d.waiting > 0 {
 		agentsLabel += ", " + itoa(d.waiting) + " waiting"
 	}
-	s.dockIcon(c, k, "agents", "agent", len(d.faces), d.waiting > 0, agentsLabel).
+	icon := func(fg ui.Color) { k.Glyph(c, "agent", fg, 17).IgnoreInput(true) }
+	if a := s.barAgent(); a != nil {
+		// Plan B (owner 12-18, L279): the agent in full is the capsule's agents icon — the chip and
+		// the icon were one thing in two places. Its list opens with that agent first.
+		agentsLabel += " · " + a.Name + " in view"
+		icon = func(ui.Color) { s.barAgentFace(c, a, dockIconD-6) }
+	}
+	s.dockIconWith(c, k, "agents", icon, len(d.faces), d.waiting > 0, agentsLabel).
 		Draw(func(_ *ui.Painter, r ui.Rect) {
 			s.p6.agentsIcon = rect{float64(r.X), float64(r.Y - s.headH()), float64(r.W), float64(r.H)}
 		})
@@ -152,9 +159,30 @@ func dockCountLabel(word string, n int, what string) string {
 	return word + ", " + itoa(n) + " " + what
 }
 
+// barAgent is the agent in full while the one bar is on: the capsule's agents icon wears its face.
+func (s *Store) barAgent() *FleetAgent {
+	if s.full == "" || !s.oneBarOn() {
+		return nil
+	}
+	a, _ := s.fullAgent()
+	return a
+}
+
+// barAgentFace is the agent in full's live face, d across.
+func (s *Store) barAgentFace(c *ui.Context, a *FleetAgent, d float32) {
+	st := s.faceStatus(a.ID, InkStatus(a.Phase))
+	s.avatarLive(c, FaceOf(a.ID, a.Harness, st, a.Orch, "regular"), d, st, s.p6FaceNow()).IgnoreInput(true)
+}
+
 // dockIcon is one of the capsule's two icons: a round button, lit while its list is open,
 // its count in a coin at its top right (the wait's red when someone waits on the owner).
 func (s *Store) dockIcon(c *ui.Context, k Ink, which, glyph string, n int, hot bool, label string) ui.Element {
+	return s.dockIconWith(c, k, which, func(fg ui.Color) { k.Glyph(c, glyph, fg, 17).IgnoreInput(true) }, n, hot, label)
+}
+
+// dockIconWith is dockIcon round any picture: the agent in full's face is not filled when lit,
+// only ringed, so it stays a face.
+func (s *Store) dockIconWith(c *ui.Context, k Ink, which string, pic func(fg ui.Color), n int, hot bool, label string) ui.Element {
 	lit := s.p6.pending == which
 	bg, fg := k.stopColors(lit)
 	if !lit && k.darkStrip() {
@@ -162,8 +190,14 @@ func (s *Store) dockIcon(c *ui.Context, k Ink, which, glyph string, n int, hot b
 	}
 	el := ui.Box(c.Key("dock-"+which)).Size(dockIconD, dockIconD).Radius(k.R(dockIconD / 2)).Background(bg).
 		AlignItems(ui.Center).Justify(ui.Center)
+	if which == "agents" && s.barAgent() != nil {
+		el.Background(ui.Transparent)
+		if lit {
+			el.InsetShadow(0, 0, 0, 2, k.Ink)
+		}
+	}
 	el.Children(func() {
-		k.Glyph(c, glyph, fg, 17).IgnoreInput(true)
+		pic(fg)
 		if n > 0 {
 			coinBG, coinFG := k.Gold, k.OnGold
 			if hot {
@@ -240,8 +274,21 @@ func (s *Store) dockPendingList(c *ui.Context, k Ink, d dockPendingData, stageH 
 				s.dockPendingMakers(c, k, "agents")
 				return
 			}
-			s.dockPendingRows(c, k, len(d.faces), "No agent wants you", func() {
+			cur := s.barAgent()
+			n := len(d.faces)
+			if cur != nil {
+				n++
+			}
+			s.dockPendingRows(c, k, n, "No agent wants you", func() {
+				if cur != nil {
+					s.dockCurrentRow(c, k, cur)
+				} else {
+					steadyGap(c)
+				}
 				for _, f := range d.faces {
+					if cur != nil && f.remote == nil && f.a.ID == cur.ID {
+						continue
+					}
 					s.dockAgentRow(c, k, f)
 				}
 			})
@@ -380,6 +427,17 @@ func (s *Store) dockAgentRow(c *ui.Context, k Ink, f p6Face) {
 			s.avatarLive(c, FaceOf(f.a.ID, f.a.Harness, st, f.a.Orch, "regular"), 28, st, s.p6FaceNow())
 		}, waiting)
 	}, func() { s.dockEnterAgent(face) })
+}
+
+// dockCurrentRow is the agent in full, first in the agents list and marked: a press only closes
+// the list, for that is where the box's words already go (plan B, L279).
+func (s *Store) dockCurrentRow(c *ui.Context, k Ink, a *FleetAgent) {
+	sub := "in view · " + InkStatus(a.Phase)
+	ui.Box(c.Key("dock-current")).FillWidth().Background(k.Paper2).Children(func() {
+		s.dockRow(c, k, "dock-face-cur-"+a.ID, a.Name+", in view", a.Name, sub, false, func() {
+			s.dockFacePlate(c, k, func() { s.barAgentFace(c, a, 28) }, false)
+		}, func() {})
+	})
 }
 
 // dockFacePlate is a row's face: a 30 coin, the wait's dot at its top right.
