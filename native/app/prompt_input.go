@@ -106,7 +106,7 @@ func (s *Store) promptInput(c *ui.Context, k Ink, to, name string, row whoRow, m
 		return false
 	})
 	if in.Submitted() && !s.listening() {
-		if planSend(*d, to, s.full, mentionTarget(*d, rows)).Kind != "none" && !p.busy {
+		if planSend(*d, to, s.full, mentionIn(*d, to, rows)).Kind != "none" && !p.busy {
 			s.promptSubmit(to, rows)
 		}
 	}

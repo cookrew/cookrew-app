@@ -11,6 +11,11 @@
 // said it (the account's user id, or an agent's name); the prompt is one "who: words" line a
 // message. The desktop reaches the pile by IPC, the phone by /api/loose (mobile-api.ts): one door.
 //
+// THE USER ID ONLY WHERE PEOPLE SHARE (owner 2026-12-18: 「用户个人设备不加userid，只写user，只有当在
+// 沙盒里面，才加userid冒号的前缀」). On the owner's own computer every word is the owner's, so its
+// line reads "user: words"; only a sandbox, where a room's members talk to the same agents, puts
+// each speaker's user id first. The machine keeping the pile decides (`shared`), not the device.
+//
 //   ~/.cookrew/loose-words/<workspaceId>.json   { loose: LooseWord[], taken: LooseTake[] }
 
 import { mkdirSync, readFileSync } from 'node:fs'
@@ -46,6 +51,8 @@ const TEXT_MAX = 20_000
 const LOOSE_MAX = 100
 const TAKEN_KEPT = 200
 const WHO_MAX = 80
+/** The speaker of every word on a personal computer: its one person. */
+export const PERSONAL_SPEAKER = 'user'
 
 /** A sender's name as a line's head: one line, no colon run-ons, at most WHO_MAX. */
 export function cleanWho(who: unknown): string {
@@ -72,8 +79,15 @@ export class LooseWords {
 
   constructor(
     private readonly dir: string = path.join(cookrewHome(), 'loose-words'),
-    private readonly now: () => number = Date.now
+    private readonly now: () => number = Date.now,
+    /** A sandbox: people share the pile, so each word keeps its user id. */
+    private readonly shared: boolean = false
   ) {}
+
+  /** Who a word is said by, as this machine names it: the user id in a sandbox, else "user". */
+  private speaker(who: unknown): string {
+    return this.shared ? cleanWho(who) : PERSONAL_SPEAKER
+  }
 
   private file(workspaceId: string): string {
     if (!WORKSPACE.test(workspaceId)) throw new Error(`Not a workspace id: ${workspaceId}`)
@@ -114,7 +128,7 @@ export class LooseWords {
     if (!words) throw new Error('Nothing to say')
     const book = this.book(workspaceId)
     if (book.loose.length >= LOOSE_MAX) throw new Error(`At most ${LOOSE_MAX} messages wait for an @`)
-    const said = cleanWho(who)
+    const said = this.speaker(who)
     const word: LooseWord = { id: book.next, at: this.now(), text: words, ...(said ? { who: said } : {}) }
     this.save(workspaceId, { ...book, next: book.next + 1, loose: [...book.loose, word] })
     return word
@@ -131,7 +145,7 @@ export class LooseWords {
    */
   take(workspaceId: string, terminalId: string, words: string, who?: unknown): { prompt: string; take: LooseTake } {
     const book = this.book(workspaceId)
-    const said = [...book.loose.map((w) => ({ text: w.text, who: cleanWho(w.who) })), { text: words.trim(), who: cleanWho(who) }].filter(
+    const said = [...book.loose.map((w) => ({ text: w.text, who: this.shared ? cleanWho(w.who) : PERSONAL_SPEAKER })), { text: words.trim(), who: this.speaker(who) }].filter(
       (m) => m.text
     )
     if (said.length === 0) throw new Error('Say something to the agent')

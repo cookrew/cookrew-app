@@ -193,3 +193,31 @@ func mentionTarget(text string, rows []whoRow) *promptMention {
 	}
 	return nil
 }
+
+// mentionIn is the agent the words are for: "@Name the rest" at their start (mentionTarget), else
+// the first "@Name" further on that stands as a word of its own, after a space or a line's start
+// (owner 12-18: 「@agent 不顶用了」 — "…出问题了 @手机端看板显示 <screenshot>" went to the pile, not
+// the agent). The rest is the words without that @Name. Only a box that speaks to no agent yet
+// reads an @ further on: in an agent's box, "ask @B about it" is words for that agent.
+func mentionIn(text, to string, rows []whoRow) *promptMention {
+	if m := mentionTarget(text, rows); m != nil || to != "" {
+		return m
+	}
+	u := u16Of(text)
+	for i := 1; i < len(u); i++ {
+		if u[i] != '@' || !isJSSpace(rune(u[i-1])) {
+			continue
+		}
+		m := mentionTarget(u.slice(i, len(u)), rows)
+		if m == nil {
+			continue
+		}
+		before := strings.TrimRightFunc(u.slice(0, i), isJSSpace)
+		rest := before
+		if m.Text != "" {
+			rest += " " + m.Text
+		}
+		return &promptMention{m.ID, jsTrim(rest)}
+	}
+	return nil
+}

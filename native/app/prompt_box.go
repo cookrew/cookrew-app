@@ -77,7 +77,7 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) ui.Element {
 	}
 	menu := s.liveMenu(to)
 	waiting := to != "" && row.Status == "waiting"
-	plan := planSend(*d, to, s.full, mentionTarget(*d, rows))
+	plan := planSend(*d, to, s.full, mentionIn(*d, to, rows))
 	canSend := plan.Kind != "none" && !p.busy && !s.listening()
 	pw := min(promptW, w-32)
 	// Centred on the stage between its rails (w is that width): the roles rail stands at its left.

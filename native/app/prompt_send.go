@@ -30,7 +30,7 @@ func (s *Store) promptSubmit(to string, rows []whoRow) {
 	d := s.promptDraft(to)
 	text := *d
 	arts, item := s.promptArtifacts(), s.attachedItem(to)
-	plan := planSend(text, to, s.full, mentionTarget(text, rows))
+	plan := planSend(text, to, s.full, mentionIn(text, to, rows))
 	// On the chat page words with no @ wait, and the next @ takes them in (loose_words.go).
 	if s.looseTakes(to, plan, text, item, arts, rows) {
 		p.bufSet = false
