@@ -50,7 +50,7 @@ try {
   await t.go(`${origin}/`)
   await t.until(`document.querySelector('.mygo-window canvas')`, 'the console', 60000)
   await sleep(2500)
-  await t.clickAt(371, 428) // Sign in
+  await t.clickAt(Number(process.env.SIGN_IN_X ?? 371), Number(process.env.SIGN_IN_Y ?? 487)) // Sign in, under the brand card
   await t.until(`location.origin === ${JSON.stringify(origin)} && !!localStorage.getItem('cr_console_session')`, 'signed in', 40000)
   check(trips.length === 1, 'Sign in goes to the auth host and comes back signed in', trips[0]?.slice(0, 60))
   await sleep(3500)

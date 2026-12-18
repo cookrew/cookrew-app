@@ -65,7 +65,7 @@ try {
   await t.until(`document.querySelector('.mygo-window canvas')`, 'the console', 60000)
   await sleep(2500)
   // Sign in, on the canvas (the signed-out page at 1180×760).
-  await t.clickAt(371, 428)
+  await t.clickAt(Number(process.env.SIGN_IN_X ?? 371), Number(process.env.SIGN_IN_Y ?? 487)) // under the brand card
   await t.until(`location.host === 'auth.localhost:${R}' && document.querySelector('input[name=password]')`, 'the auth site', 30000)
   check(true, 'Sign in on the console opens the auth site for this request', await t.value(`location.origin + location.pathname`))
   await t.value(`(() => {

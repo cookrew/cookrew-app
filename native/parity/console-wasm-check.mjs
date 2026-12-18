@@ -142,8 +142,9 @@ try {
   await load(base + '/')
   let asked = null
   t.on('Network.requestWillBeSent', (p) => { if (!asked && p.request.url.startsWith('http://127.0.0.1:9/')) asked = `${p.request.method} ${p.request.url}` })
-  // Sign in, where the signed-out page draws it at 1180×760 (parity/out/p3-wasm-console-cold.png).
-  await t.clickAt(Number(process.env.SIGN_IN_X ?? 371), Number(process.env.SIGN_IN_Y ?? 428))
+  // Sign in, where the signed-out page draws it at 1180×760 (parity/out/p3-wasm-console-cold.png):
+  // under the brand card since 0.8.x.
+  await t.clickAt(Number(process.env.SIGN_IN_X ?? 371), Number(process.env.SIGN_IN_Y ?? 487))
   await sleep(2500)
   check(asked?.includes('/v2/auth/requests') ?? false, 'Sign in, pressed on the canvas, asks the API host to start a sign-in', asked ?? 'no request')
   check(t.errors.length === 0 && !logs.some((l) => /panic|Content Security Policy/.test(l)), 'no script errors, no panic, no policy refusal', [...t.errors, ...logs.filter((l) => /panic|Security/.test(l))].join(' | ').slice(0, 300))
