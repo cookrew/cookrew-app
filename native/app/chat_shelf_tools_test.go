@@ -27,11 +27,21 @@ func TestTheHeadsAddByHarnessAndByKind(t *testing.T) {
 		}
 	}
 
-	// BENCH's + lists the harnesses; a row makes an agent on it.
+	// BENCH's + lists the harnesses; a row picks one for the box, as "@" does (owner 12-18 L302:
+	// one way to a new agent), and the words sent make the agent on it.
 	must(tt.Click("New agent"))
 	pump("the harness rows", func() bool { tt.Frame(); _, ok := tt.Find("New Claude Code agent"); return ok })
 	writePNG(t, "../parity/out/bench-new.png", tt.Image())
 	must(tt.Click("New Claude Code agent"))
+	tt.Frame()
+	src.mu.Lock()
+	early := len(src.made)
+	src.mu.Unlock()
+	if early != 0 || !s.pr.newPick || s.promptHarness() != "Claude Code" {
+		t.Fatalf("the + row made %d agents, newPick %v harness %q", early, s.pr.newPick, s.promptHarness())
+	}
+	*s.promptDraft("") = "look at the sign-in page"
+	s.promptSubmit("", s.promptRows())
 	pump("the new agent", func() bool {
 		tt.Frame()
 		src.mu.Lock()
@@ -41,11 +51,8 @@ func TestTheHeadsAddByHarnessAndByKind(t *testing.T) {
 	src.mu.Lock()
 	made := src.made[0]
 	src.mu.Unlock()
-	if made["preset"] != "Claude Code" || made["name"] != "Agent" {
+	if made["preset"] != "Claude Code" || made["prompt"] != "look at the sign-in page" {
 		t.Fatalf("made %+v", made)
-	}
-	if _, ok := made["prompt"]; ok {
-		t.Fatalf("a bare agent was made with a prompt: %+v", made)
 	}
 
 	// SHELF's + lists the kinds; a row makes the room's artifact.
@@ -91,8 +98,8 @@ func TestTheHeadsAddByHarnessAndByKind(t *testing.T) {
 	writePNG(t, "../parity/out/shelf-tools.png", tt.Image())
 }
 
-// WHAT A + MAKES OPENS (owner 12-16: 「点击创建后打开对应视图」): the new agent in full once
-// the fleet carries it, the new artifact in its own view once the workspace does.
+// WHAT A + MAKES OPENS (owner 12-16: 「点击创建后打开对应视图」): the new artifact in its own view
+// once the workspace does. (BENCH's + no longer makes an agent: it picks the box's harness, L302.)
 func TestAPlusOpensWhatItMade(t *testing.T) {
 	s, src, pump, cancel := deepStore(t)
 	defer cancel()
@@ -106,21 +113,6 @@ func TestAPlusOpensWhatItMade(t *testing.T) {
 		}
 	}
 
-	must(tt.Click("New agent"))
-	pump("the harness rows", func() bool { tt.Frame(); _, ok := tt.Find("New Claude Code agent"); return ok })
-	must(tt.Click("New Claude Code agent"))
-	pump("the agent waited on", func() bool { tt.Frame(); return s.deep.arts.openingAgent != "" })
-	id := s.deep.arts.openingAgent
-	if s.full != "" {
-		t.Fatalf("opened %q before the fleet had it", s.full)
-	}
-	ws := s.openWorkspace()
-	ws.Agents = append(ws.Agents, FleetAgent{ID: id, Name: "Agent", Harness: "Claude Code", Phase: "idle"})
-	pump("the new agent in full", func() bool { tt.Frame(); return s.full == id })
-	writePNG(t, "../parity/out/bench-new-opened.png", tt.Image())
-	s.openFull("")
-	tt.Frame()
-
 	must(tt.Click("New artifact"))
 	pump("the kind rows", func() bool { tt.Frame(); _, ok := tt.Find("New note"); return ok })
 	must(tt.Click("New note"))
@@ -131,7 +123,7 @@ func TestAPlusOpensWhatItMade(t *testing.T) {
 	if s.deep.arts.opening != noteID {
 		t.Fatalf("waiting on %q, made %q", s.deep.arts.opening, noteID)
 	}
-	ws = s.openWorkspace()
+	ws := s.openWorkspace()
 	ws.Loose = append(ws.Loose, FleetAttachment{ID: noteID, Kind: "note", Title: "New note"})
 	pump("the new note in its view", func() bool { tt.Frame(); return s.item == noteID })
 	writePNG(t, "../parity/out/shelf-new-opened.png", tt.Image())

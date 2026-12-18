@@ -204,9 +204,8 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) ui.Element {
 		// the full view's head and "Reply to …" name the agent, the capsule's agents list turns to another.
 		if !chatSlot && !icons {
 			s.promptChip(c, k, to, name, row, harness)
-		} else if chatSlot && p.newPick {
-			s.newPickChip(c, k, harness) // "@" picked a new agent (prompt_suggest.go)
 		} else {
+			// A new agent picked ("@", + NEW) is worn by the capsule's agents half (dock_merged.go).
 			steadyGap(c)
 		}
 		if !narrow && !chatSlot {

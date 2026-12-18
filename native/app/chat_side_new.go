@@ -1,11 +1,6 @@
 package app
 
 import (
-	"context"
-	"encoding/json"
-	"time"
-
-	"github.com/cookrew/cookrew-app/native/core/source"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -39,7 +34,7 @@ func (s *Store) chatSideHead(c *ui.Context, k Ink, w float32, kind, label string
 }
 
 // chatNewAgentRows are BENCH's + rows: a harness each, in the who-picker's form — the
-// dashed ring round its glyph. A row makes an agent on that harness.
+// dashed ring round its glyph. A row picks that harness for the box, as "@" does.
 func (s *Store) chatNewAgentRows(c *ui.Context, k Ink, w float32) {
 	if s.chatNew != "bench" {
 		return
@@ -55,19 +50,9 @@ func (s *Store) makerAgentRows(c *ui.Context, k Ink, w float32, done func()) {
 		tapFeel(ui.Row(c).Width(w).Height(30).Gap(7).AlignItems(ui.Center).Padding(0, 3).Radius(k.R(6)).
 			Label("New "+h+" agent").OnClick(func() {
 			done()
-			s.makeAgentOn(h)
+			s.pickNewFromList(h) // the box takes the pick; Enter makes it (prompt_suggest.go)
 		}), k.Ink, k.R(6)).Children(func() {
-			ui.Box(c).Size(22, 22).Radius(k.R(11)).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-				p2DashedRing(c, 22, 1.5, k.Muted).Absolute().Left(0).Top(0)
-				if HarnessGlyph(c, h, 15) {
-					return
-				}
-				if f := p2GlyphFace(HarnessOf(h)); f != nil {
-					Avatar(c, f, 15)
-				} else {
-					newFace(c, h, 15)
-				}
-			})
+			newHarnessRing(c, k, h, 22)
 			ui.Text(c, h).Font(k.face()).FontSize(12).TextColor(k.Ink).SingleLine()
 		})
 	}
@@ -112,50 +97,4 @@ func (s *Store) makerArtifactRows(c *ui.Context, k Ink, w float32, done func()) 
 	if st.roomErr != "" {
 		ui.Text(c, st.roomErr).Font(Mono).FontSize(10.5).LineHeight(1.3).TextColor(k.Wait).Wrap().Width(w).Key("shelf-error").Label(st.roomErr)
 	}
-}
-
-// makeAgentOn makes a new agent on harness, with no words: the Mac names it (autoName)
-// and a first prompt can follow.
-func (s *Store) makeAgentOn(harness string) {
-	makers, ok := s.src.(source.Makers)
-	if !ok {
-		s.promptError("This build cannot create an agent.")
-		return
-	}
-	var cards []Card
-	if s.Workspace != nil {
-		cards = s.Workspace.Nodes
-	}
-	x, y := nextSpot(cards)
-	opts := map[string]any{"name": "Agent", "preset": harness, "position": map[string]float64{"x": x, "y": y},
-		"orch": false, "autoName": true}
-	if tune := offeredPick(s.pr.tunes[harness], s.offerOf(harness), s.promptGateway()); tune != (LaunchTune{}) {
-		opts["tune"] = tune
-	}
-	s.pr.busy, s.pr.err = true, ""
-	go func() {
-		ctx, cancel := context.WithTimeout(s.ctx, 60*time.Second)
-		defer cancel()
-		res, err := makers.CreateTerminal(ctx, opts)
-		var made struct {
-			ID string `json:"id"`
-		}
-		if err == nil {
-			json.Unmarshal(res, &made)
-		}
-		s.update(func() {
-			s.pr.busy = false
-			if err != nil {
-				s.promptError("That agent could not be made: " + err.Error())
-				return
-			}
-			s.leaveToast("New "+harness+" agent", "")
-			if made.ID != "" {
-				s.pr.standIn, s.pr.standAt = made.ID, s.promptViewKey()
-				// Its full view opens once the fleet has it (media_open.go · openMadeCard).
-				st := &s.deep.arts
-				st.openingAgent, st.openingAt, st.opening, st.openingFull = made.ID, time.Now(), "", false
-			}
-		})
-	}()
 }

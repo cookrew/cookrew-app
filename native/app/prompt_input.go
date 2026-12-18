@@ -108,6 +108,11 @@ func (s *Store) promptInput(c *ui.Context, k Ink, to, name string, row whoRow, m
 				s.letGo(to)
 				return true
 			}
+			// No words and a new agent picked: the pick goes, as an agent in the box would.
+			if tk.Text() == "" && to == "" && *d == "" && p.newPick {
+				p.newPick = false
+				return true
+			}
 		}
 		return false
 	})
