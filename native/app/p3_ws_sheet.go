@@ -52,7 +52,7 @@ func p3WsCreate(c *ui.Context, k Ink, label string, disabled bool, click func())
 		b.Opacity(.4)
 	}
 	return b.Children(func() {
-		ui.Text(c, Caps(label)).Font(Mono).FontSize(9).LetterSpacing(.72).TextColor(k.Ink).NoWrap()
+		ui.Text(c, Caps(label)).Font(Mono).FontSize(9).LetterSpacing(.72).TextColor(k.OnGold).NoWrap()
 	})
 }
 

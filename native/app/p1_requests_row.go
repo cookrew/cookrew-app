@@ -33,7 +33,7 @@ func (s *Store) requestRow(c *ui.Context, k Ink, w float32, row requestRow) {
 				ui.Row(c).Width(inner).Height(32).Gap(10).AlignItems(ui.Center).Children(func() {
 					// .cr-acct-avatar.cr-acct-claimed, 24: the initials, no face picture.
 					ui.Box(c).Size(24, 24).Radius(k.R(12)).Background(k.Gold).Border(2, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-						ui.Text(c, row.Initials).Font(Mono).FontSize(8.5).LetterSpacing(.34).TextColor(k.Ink)
+						ui.Text(c, row.Initials).Font(Mono).FontSize(8.5).LetterSpacing(.34).TextColor(k.OnGold)
 					})
 					ui.Column(c).Grow(1).Height(32).Children(func() {
 						ui.Text(c, row.Lead).Font(Sans).FontSize(13).LineHeight(1.3).TextColor(k.Ink).Wrap().Width(max(60, inner-34))

@@ -84,7 +84,7 @@ func (a *accountAvatar) draw(c *ui.Context, k Ink, face source.AccountFace, size
 			}
 		}
 	}
-	bg, fg, initials := k.Gold, k.Ink, initialsOf(face.Username, face.DisplayName)
+	bg, fg, initials := k.Gold, k.OnGold, initialsOf(face.Username, face.DisplayName)
 	if face.Username == "" {
 		bg, fg, initials = ui.Transparent, k.Muted, "?"
 	}

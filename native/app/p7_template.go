@@ -11,7 +11,7 @@ import (
 func p7SheetFootButton(c *ui.Context, k Ink, label string, primary, disabled bool, click func()) ui.Element {
 	bg, fg, edge := ui.Color{}, k.Muted, k.Hair2
 	if primary {
-		bg, fg, edge = k.Gold, k.Ink, k.Rule
+		bg, fg, edge = k.Gold, k.OnGold, k.Rule
 		if disabled { // workspace-wall.css · .cr-ws-create:disabled { filter: saturate(0.4) }
 			bg, fg, edge = p7Saturate(bg, .4), p7Saturate(fg, .4), p7Saturate(edge, .4)
 		}
