@@ -140,7 +140,7 @@ func TestLooseWordsAreTakenByTheNextAt(t *testing.T) {
 		t.Fatalf("the waiting words are not at the foot: %q", tt.Texts())
 	}
 	*s.promptDraft("") = "@Reviewer 看一下"
-	if got := s.loosePreview(*s.promptDraft(""), s.promptRows()); got != "→ Reviewer takes the 2 waiting messages with this" {
+	if got := s.loosePreview(*s.promptDraft(""), s.promptRows()); got != "Reviewer will receive 2 ideas with this prompt" {
 		t.Fatalf("preview %q", got)
 	}
 	shot(t, tt, "loose-waiting.png")

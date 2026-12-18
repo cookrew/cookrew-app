@@ -10,6 +10,8 @@ import (
 // shot at 390×844 by native/parity/ref-p6.mjs; each also checks the header's
 // own band (Header.tsx at a phone's width), where the whole would dilute it.
 func TestP6PhoneParity(t *testing.T) {
+	sorbetPhone = false
+	t.Cleanup(func() { sorbetPhone = true })
 	phone := image.Rect(0, 0, 390, 844)
 	t.Run("phone-devices", func(t *testing.T) {
 		s, settle := p6Store(t, StopDevices)

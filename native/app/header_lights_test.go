@@ -27,7 +27,8 @@ func TestHeaderKeepsClearOfTrafficLights(t *testing.T) {
 	if !ok {
 		t.Fatalf("no workspace step under the lights: %v", tt.Texts())
 	}
-	if inset.X != bare.X+lights || inset.Y != bare.Y {
+	// The brand mark leaves the route on a fractional x: compare to a hundredth of a point.
+	if d := inset.X - (bare.X + lights); d > .01 || d < -.01 || inset.Y != bare.Y {
 		t.Fatalf("the route sits at %+v with the lights, %+v without: it moves right by their room", inset, bare)
 	}
 	if inset.Y > HeaderH {
