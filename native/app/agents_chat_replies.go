@@ -177,7 +177,7 @@ func (s *Store) chatAnswerBubble(c *ui.Context, k Ink, a FleetAgent, r chatReply
 		}
 		bubble.Children(func() {
 			text := ui.Text(c.Key(chatBubbleKeyed("text", id)), r.text).FontSize(chatBubbleFontSize).
-				LineHeight(chatAnswerLineH).TextColor(k.Ink).Wrap().Shrink(0)
+				LineHeight(chatAnswerLineH).TextColor(k.Ink).Wrap().Shrink(0).MaxWidth(max(1, width-2*padX))
 			if k.sorbet != nil {
 				text.Font(k.Face).FontSize(sorbetBody)
 			}
@@ -245,12 +245,15 @@ func (s *Store) chatPromptBubble(c *ui.Context, k Ink, ws *FleetWorkspace, a Fle
 				tapFeel(bubble.Label("Prompt from "+name).OnClick(state.toggle), k.Ink, k.R(14))
 			}
 			bubble.Children(func() {
-				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+				// The words never shape wider than the bubble's inside (owner 12-18 L302: a folded
+				// prompt ran past the bubble's right edge on the S24 and the press clip cut it).
+				inside := max(1, maxW-2*padX)
+				ui.Row(c).Gap(6).AlignItems(ui.Center).MinWidth(0).MaxWidth(inside).Children(func() {
 					if queued {
 						ui.Text(c, "QUEUED").Font(Mono).FontSize(9.5).LetterSpacing(0.8).TextColor(k.Muted).NoWrap()
 					}
 					text := ui.Text(c.Key(chatBubbleKeyed("text", id)), p.text).FontSize(chatBubbleFontSize).
-						TextColor(k.Ink).Wrap().MaxLines(12).Shrink(1)
+						TextColor(k.Ink).Wrap().MaxLines(12).Shrink(1).MinWidth(0).MaxWidth(inside)
 					if k.sorbet != nil {
 						text.Font(k.Face).FontSize(sorbetBody).LineHeight(chatAnswerLineH).TextColor(k.sorbet.black)
 					}

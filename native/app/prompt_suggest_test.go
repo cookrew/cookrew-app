@@ -57,8 +57,9 @@ func TestAtPicksAnAgentOrANewOne(t *testing.T) {
 	if !s.pr.newPick || s.promptHarness() != "Codex" || strings.TrimSpace(s.pr.shown) != "" {
 		t.Fatalf("taking Codex: newPick %v harness %q words %q", s.pr.newPick, s.promptHarness(), s.pr.shown)
 	}
-	if _, ok := tt.Find("New Codex agent"); !ok {
-		t.Fatalf("no ＋ Codex chip in the box: %q", tt.Texts())
+	// The capsule's agents half wears the pick in its dashed ring (owner 12-18 L302).
+	if s.newPickHarness() != "Codex" || !labelHas(tt, "new Codex agent picked") {
+		t.Fatalf("the capsule does not wear the Codex pick: %q", tt.Texts())
 	}
 	shot(t, tt, "at-new-pick.png")
 	// made is deepSource's, under its own lock (looseSource's mu is another one).
@@ -83,7 +84,7 @@ func TestAtPicksAnAgentOrANewOne(t *testing.T) {
 	}
 }
 
-// × on the ＋ chip goes back: the words wait at the foot again.
+// Backspace in the empty box takes the pick back: the words wait at the foot again.
 func TestAtNewPickTakenBack(t *testing.T) {
 	s, _, tt, _, cancel := atPickStore(t)
 	defer cancel()
@@ -91,33 +92,73 @@ func TestAtNewPickTakenBack(t *testing.T) {
 	must(t, tt.Click("Codex, new agent"))
 	tt.Frame()
 	tt.Frame()
-	must(t, tt.Click("No new agent"))
+	tt.Key(0, ui.KeyBackspace)
 	tt.Frame()
 	if s.pr.newPick {
-		t.Fatal("× kept the new agent")
+		t.Fatal("Backspace kept the new agent")
 	}
 	if !hasLabel(tt, "Message the agents") {
 		t.Fatalf("the box is not the chat page's again: %q", tt.Texts())
 	}
 }
 
-// Only an @ that opens the words offers a new agent: one mid-sentence asks a teammate.
-func TestAtMidSentenceOffersNoNewAgent(t *testing.T) {
+// ONE WAY TO A NEW AGENT (owner 12-18 L302): an @ after words offers NEW AGENT as one opening
+// them does, and taking a harness keeps the words before the @.
+func TestAtMidSentenceOffersANewAgentToo(t *testing.T) {
 	rows := []whoRow{{ID: "a", Name: "Reviewer", Status: "working"}, {ID: "b", Name: "Planner", Status: "waiting", LastActivityAt: 1}}
 	hs := []string{"Claude Code", "Codex"}
 	_, opts := suggestionsIn("@", rows, nil, hs)
 	if len(opts) != 4 || opts[0].name != "Planner" || opts[2].kind != "new" {
 		t.Fatalf("@ at the start: %+v", opts)
 	}
-	_, opts = suggestionsIn("ask @", rows, nil, hs)
-	for _, o := range opts {
-		if o.kind == "new" {
-			t.Fatalf("a mid-sentence @ offers a new agent: %+v", opts)
+	_, mid := suggestionsIn("ask @", rows, nil, hs)
+	if len(mid) != len(opts) {
+		t.Fatalf("a mid-sentence @ offers %+v, one at the start %+v", mid, opts)
+	}
+	if _, cl := suggestionsIn("tell @cl", rows, nil, hs); len(cl) != 1 || cl[0].kind != "new" || cl[0].name != "Claude Code" {
+		t.Fatalf("a mid-sentence @cl offers %+v", cl)
+	}
+	s, _, tt, _, cancel := atPickStore(t)
+	defer cancel()
+	typeIn(tt, s, "fix the bubble @cod")
+	must(t, tt.Click("Codex, new agent"))
+	tt.Frame()
+	tt.Frame()
+	if !s.pr.newPick || s.promptHarness() != "Codex" || strings.TrimSpace(s.pr.shown) != "fix the bubble" {
+		t.Fatalf("taking Codex mid-sentence: newPick %v harness %q words %q", s.pr.newPick, s.promptHarness(), s.pr.shown)
+	}
+}
+
+// The capsule's + NEW is the same pick: the box takes the harness and nothing is made until Enter.
+func TestCapsuleNewPicksLikeAt(t *testing.T) {
+	s, src, tt, _, cancel := atPickStore(t)
+	defer cancel()
+	typeIn(tt, s, "look at the login page")
+	s.p6.pending, s.p6.pendingNew = "agents", "agents"
+	tt.Frame()
+	tt.Frame()
+	must(t, tt.Click("New Codex agent"))
+	tt.Frame()
+	tt.Frame()
+	src.deepSource.mu.Lock()
+	made := len(src.deepSource.made)
+	src.deepSource.mu.Unlock()
+	if made != 0 || !s.pr.newPick || s.promptHarness() != "Codex" || s.p6.pending != "" {
+		t.Fatalf("+ NEW → Codex: made %d newPick %v harness %q list %q", made, s.pr.newPick, s.promptHarness(), s.p6.pending)
+	}
+	if strings.TrimSpace(s.pr.shown) != "look at the login page" || s.newPickHarness() != "Codex" {
+		t.Fatalf("the words %q or the capsule's pick %q went", s.pr.shown, s.newPickHarness())
+	}
+	shot(t, tt, "capsule-new-pick.png")
+}
+
+func labelHas(tt *ui.Tester, part string) bool {
+	for _, n := range tt.AccessAll() {
+		if strings.Contains(n.Name, part) {
+			return true
 		}
 	}
-	if pend, opts := suggestionsIn("tell @cl", rows, nil, hs); pend != nil && len(opts) > 0 {
-		t.Fatalf("a mid-sentence @cl offers %+v", opts)
-	}
+	return false
 }
 
 // # lists the Shelf's notes and browsers in the picker's look, and taking one still writes "#Name ".

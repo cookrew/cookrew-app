@@ -149,6 +149,11 @@ func (s *Store) dockAgentsIcon(c *ui.Context, k Ink, d dockPendingData) {
 	icon := func(fg ui.Color) { k.Glyph(c, "agent", fg, 17).IgnoreInput(true) }
 	if a := s.gulpAgent(); a != nil {
 		icon = func(ui.Color) { s.barAgentFace(c, a, dockIconD-6) }
+	} else if h := s.newPickHarness(); h != "" {
+		// A new agent picked ("@", + NEW; owner 12-18 L302): the half wears its harness in a dashed
+		// ring until the words are sent; Backspace in the empty box takes the pick back.
+		agentsLabel += " · new " + h + " agent picked"
+		icon = func(ui.Color) { newHarnessRing(c, k, h, dockIconD-6) }
 	} else if a := s.barAgent(); a != nil {
 		// Plan B (owner 12-18, L279): the agent in full is the capsule's agents icon — the chip and
 		// the icon were one thing in two places. Its list opens with that agent first.
@@ -209,7 +214,7 @@ func (s *Store) dockIconWith(c *ui.Context, k Ink, which string, pic func(fg ui.
 	}
 	el := ui.Box(c.Key("dock-"+which)).Size(dockIconD, dockIconD).Radius(k.R(dockIconD / 2)).Background(bg).
 		AlignItems(ui.Center).Justify(ui.Center)
-	if which == "agents" && (s.barAgent() != nil || s.gulpAgent() != nil) {
+	if which == "agents" && (s.barAgent() != nil || s.gulpAgent() != nil || s.newPickHarness() != "") {
 		el.Background(ui.Transparent)
 		if lit {
 			el.InsetShadow(0, 0, 0, 2, k.Ink)

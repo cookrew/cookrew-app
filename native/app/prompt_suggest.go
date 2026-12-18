@@ -17,10 +17,16 @@ import (
 // ONE PICKER FOR @ AND # (owner 12-17: 「@ 弹窗，第一个图这种形式可以退役掉，统一采用第二个图这种，
 // 直接能搜索到对应的agent，也可以选不同的harness；同理把#也改成可以把SHELF里面的artifact给关联到，
 // 但是行为不变」). The list looks like the "Send to…" picker (prompt_menus.go · whoPicker): faces,
-// names, their state, in groups; the words after the sigil are its search. "@" at the start of
-// the words also offers NEW AGENT, one row a harness: taken, the box makes that agent (on the
-// chat page too, where words with no @ wait at the foot). "#" lists the Shelf's notes and
-// browsers in the Shelf's order, and is still said as the command that reaches the one named.
+// names, their state, in groups; the words after the sigil are its search. "@" also offers NEW
+// AGENT, one row a harness: taken, the box makes that agent (on the chat page too, where words
+// with no @ wait at the foot). "#" lists the Shelf's notes and browsers in the Shelf's order, and
+// is still said as the command that reaches the one named.
+//
+// ONE WAY TO A NEW AGENT (owner 12-18 L302: 「从inputbox开头@和打完一段再@，是两种不同的popout，理应
+// 合并，包括说在胶囊中选agents再点new agent，都是走一种交互」): an "@" anywhere in the words, the
+// capsule's + NEW and BENCH's + all pick a harness the same way (pickNewHarness). The words typed so
+// far stay; the capsule's agents half wears the harness in a dashed ring (dock_merged.go ·
+// dockAgentsIcon); Enter or Send makes the agent on the words waiting on the Active board and these.
 
 const (
 	// promptSuggestAgents is how many agents an "@" offers at most (the list scrolls).
@@ -47,14 +53,9 @@ type promptSuggest struct {
 
 func (g promptSuggest) shown() bool { return g.pending != nil && len(g.options) > 0 }
 
-// atStart is whether the pending sigil opens the words (only white space before it).
-func atStart(words string, pend *pendingRef) bool {
-	return jsTrim(u16Of(words).slice(0, pend.start)) == ""
-}
-
 // suggestionsIn is what the words' pending name could become: among the crew (those who need you
-// first, then the latest active) and, opening the words, a new agent of each harness; or among
-// the workspace's notes and browsers.
+// first, then the latest active) and a new agent of each harness, wherever the "@" stands; or
+// among the workspace's notes and browsers.
 func suggestionsIn(words string, rows []whoRow, arts []promptArtifact, harnesses []string) (*pendingRef, []promptSuggestion) {
 	ats := make([]string, len(rows))
 	for i, r := range rows {
@@ -100,10 +101,8 @@ func suggestionsIn(words string, rows []whoRow, arts []promptArtifact, harnesses
 		return 0
 	})
 	out = out[:min(promptSuggestAgents, len(out))]
-	if atStart(words, pend) {
-		for _, i := range suggestionsFor(pend.query, harnesses, len(harnesses)) {
-			out = append(out, promptSuggestion{name: harnesses[i], kind: "new"})
-		}
+	for _, i := range suggestionsFor(pend.query, harnesses, len(harnesses)) {
+		out = append(out, promptSuggestion{name: harnesses[i], kind: "new"})
 	}
 	return pend, out
 }
@@ -301,17 +300,7 @@ func (s *Store) suggestFace(c *ui.Context, k Ink, o promptSuggestion) {
 	case "agent":
 		s.inkFace(c, FaceOf(o.id, HarnessOf(o.preset), o.status, o.orch, weightFor(26)), 26, o.status)
 	case "new":
-		ui.Box(c).Size(26, 26).Radius(k.R(13)).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			p2DashedRing(c, 26, 1.5, k.Muted).Absolute().Left(0).Top(0)
-			if HarnessGlyph(c, o.name, p2LogoSize) {
-				return
-			}
-			if f := p2GlyphFace(HarnessOf(o.name)); f != nil {
-				Avatar(c, f, 18.7)
-			} else {
-				newFace(c, o.name, 18.7)
-			}
-		})
+		newHarnessRing(c, k, o.name, 26)
 	default:
 		ui.Box(c).Size(22, 22).Radius(k.R(6)).Background(k.tintFill(o.id)).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			ui.Text(c, itemInitial(o.name)).Font(Mono).FontSize(10).FontWeight(600).LineHeight(1).TextColor(k.onTint(o.id))
@@ -321,7 +310,8 @@ func (s *Store) suggestFace(c *ui.Context, k Ink, o promptSuggestion) {
 
 // takeSuggestion makes the pending name the one taken, as an edit of its own (Undo brings back
 // what was typed), the caret after it and its space: read against the words as they are now. A
-// harness taken is no name in the words: the "@…" goes, and the box makes a new agent of it.
+// harness taken is no name in the words: only the "@…" goes, the words before it stay, and the
+// box makes a new agent of it.
 func (s *Store) takeSuggestion(in ui.Element, rows []whoRow) {
 	p := &s.pr
 	if !p.suggestTaking {
@@ -343,50 +333,52 @@ func (s *Store) takeSuggestion(in ui.Element, rows []whoRow) {
 	in.ReplaceText(at, math.MaxInt, pend.sigil+name+" ")
 }
 
-// pickNewHarness is "@" → NEW AGENT → harness: the box lets go of its agent (as the "Send to…"
-// picker's new rows do) and its words make an agent of that harness, on the chat page too.
+// pickNewHarness is "@" → NEW AGENT → harness, and the capsule's or BENCH's + NEW → harness: the
+// box lets go of its agent (as the "Send to…" picker's new rows do) and its words make an agent of
+// that harness, on the chat page too.
 func (s *Store) pickNewHarness(h string, rows []whoRow) {
 	p := &s.pr
 	p.standIn = ""
 	if viewed := s.promptViewed(rows); viewed != "" {
 		s.letGo(viewed)
 	}
-	p.harness, p.newPick, p.focus = h, true, true
+	p.harness, p.newPick, p.focus, p.open = h, true, true, true
 }
 
-// newPickChip is the chat page's ＋ harness chip once "@" picked a new agent: × goes back to
-// words that wait at the foot (or, with no loose words here, to the default new agent).
-func (s *Store) newPickChip(c *ui.Context, k Ink, harness string) {
-	p := &s.pr
-	face, ht := float32(22), float32(28)
-	if p.narrow {
-		ht = 30
+// pickNewFromList is a harness row of a list's + NEW: the list goes and the box takes the pick,
+// as "@" would; the agent is made when the words are sent.
+func (s *Store) pickNewFromList(h string) {
+	if s.chatSheet == "bench" {
+		s.chatSheet = "" // a phone's BENCH page: back to the chat page, whose box takes the words
 	}
-	ui.Row(c.Key("prompt-new-pick")).Height(ht).Shrink(0).Padding(0, 0, 0, 3).Gap(6).AlignItems(ui.Center).Radius(k.R(999)).
-		Background(k.Paper2).Label("New " + harness + " agent").Tooltip("These words make a new " + harness + " agent").Children(func() {
-		ui.Box(c).Size(face, face).Radius(k.R(face / 2)).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			p2DashedRing(c, face, 1.5, k.Muted).Absolute().Left(0).Top(0)
-			newFace(c, harness, face*0.76)
-		})
-		if !p.narrow {
-			ui.Text(c, "＋ "+harness).Font(Mono).FontSize(11.5).FontWeight(600).TextColor(k.InkSoft).NoWrap()
+	_, rows := s.promptTo()
+	s.pickNewHarness(h, rows)
+}
+
+// newPickHarness is the harness the capsule's agents half wears while a new agent is picked for
+// the chat page's box, or "".
+func (s *Store) newPickHarness() string {
+	if !s.pr.newPick || !s.oneBarOn() || s.barAgent() != nil {
+		return ""
+	}
+	return s.promptHarness()
+}
+
+// newHarnessRing is a harness's mark in a dashed ring, d across: a new agent not made yet, in the
+// pickers, the lists' + NEW rows and the capsule's agents half alike.
+func newHarnessRing(c *ui.Context, k Ink, h string, d float32) ui.Element {
+	inner := d * 0.72
+	return ui.Box(c).Size(d, d).Shrink(0).Radius(k.R(d / 2)).AlignItems(ui.Center).Justify(ui.Center).IgnoreInput(true).Children(func() {
+		p2DashedRing(c, d, 1.5, k.Muted).Absolute().Left(0).Top(0)
+		if HarnessGlyph(c, h, min(p2LogoSize, inner)) {
+			return
 		}
-		x := ui.Box(c).Size(24, 24).AlignItems(ui.Center).Justify(ui.Center)
-		if p.narrow {
-			x.Size(32, 32)
+		if f := p2GlyphFace(HarnessOf(h)); f != nil {
+			Avatar(c, f, inner)
+		} else {
+			newFace(c, h, inner)
 		}
-		tapFeel(x.Key("prompt-new-pick-off").Label("No new agent").Tooltip(newPickOffWord(s.looseOn())).
-			OnClick(func() { p.newPick, p.focus = false, true }).Children(func() {
-			ui.Text(c, "×").Font(Mono).FontSize(14).TextColor(k.Muted)
-		}), k.Ink, 0)
 	})
-}
-
-func newPickOffWord(loose bool) string {
-	if loose {
-		return "No new agent: the words wait at the foot"
-	}
-	return "Back to the default new agent"
 }
 
 // newPickPlaceholder is the box's hint once "@" picked a new agent's harness.
