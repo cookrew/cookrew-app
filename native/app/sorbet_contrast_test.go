@@ -28,6 +28,7 @@ func inkSpread(img image.Image, r image.Rectangle) int {
 
 func phoneLook(t *testing.T) Ink {
 	t.Helper()
+	sorbetOn(t)
 	k := mobileInk(InkOf("ink", false), 390)
 	if k.sorbet == nil {
 		t.Fatal("the phone look is off")
@@ -58,5 +59,19 @@ func TestTheAccountInitialsAreReadableOnThePhone(t *testing.T) {
 	}, 44, 44, 1)
 	if got := inkSpread(img, image.Rect(10, 14, 34, 30)); got < 120 {
 		t.Fatalf("the account's initials do not stand out from its disc (spread %d)", got)
+	}
+}
+
+// Owner 12-18 (S24): ⋯'s "Sounds on" row, filled for on, was a black bar.
+func TestAnOnMenuRowIsReadableOnThePhone(t *testing.T) {
+	k := phoneLook(t)
+	s := p3Store(t, StopWorkspaces)
+	img := ui.Render(func(c *ui.Context) {
+		ui.Column(c).Width(260).Children(func() {
+			s.moreItem(c, k, "speaker", "Sounds on", true, true, func() {}, nil)
+		})
+	}, 260, 32, 1)
+	if got := inkSpread(img, image.Rect(30, 8, 120, 24)); got < 120 {
+		t.Fatalf("the on row's label does not stand out from its fill (spread %d)", got)
 	}
 }

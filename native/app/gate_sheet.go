@@ -12,6 +12,9 @@ func bandTone(k Ink, variant string) (edge, fill ui.Color) {
 	case "402", "403-credit", "403-seat":
 		return k.Gold, k.GoldSoft
 	case "403":
+		if k.sorbet != nil { // the flat look's seal fill is black under ink words
+			return k.Seal, k.Paper2
+		}
 		return k.Seal, k.SealFill
 	case "open":
 		return k.Moss, k.Paper
