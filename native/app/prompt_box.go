@@ -95,6 +95,11 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) ui.Element {
 			pw, x = w-2*sorbetMargin, sorbetMargin
 		}
 	}
+	// Words past one line grow the box up from where it stands, its foot kept (prompt_input.go);
+	// the pill beside it keeps the foot's row.
+	footY := y
+	grow := min(p.grow, max(0, y-24))
+	y -= grow
 	focused := c.FocusWithin(p.inRef)
 	sug := s.promptSuggestions(focused, *d, rows)
 	trayUp := narrow && (focused || s.listening() || s.promptToolsShown(to, waiting, w))
@@ -108,7 +113,7 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) ui.Element {
 			gap = pillGapNarrow
 		}
 		s.gulp.pillX = float32(x)
-		s.promptPill(c, k, x, y, focused)
+		s.promptPill(c, k, x, footY, focused)
 		x, pw = x+pillW+gap, pw-pillW-gap
 		s.gulp.words = p.inRef.Bounds(c)
 	} else {
@@ -169,7 +174,8 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) ui.Element {
 		ring = k.Seal
 	}
 	// Keyed as it is made: its drop state (DroppedFiles) is read before the children are.
-	box := ui.Row(c.Key("prompt")).Ref(&p.boxRef).Size(float32(pw), promptBoxH).Padding(0, 6, 0, 8).Gap(8)
+	boxH := float32(promptBoxH + grow)
+	box := ui.Row(c.Key("prompt")).Ref(&p.boxRef).Size(float32(pw), boxH).Padding(0, 6, 0, 8).Gap(8)
 	s.chatTourMark("composer", box)
 	if narrow {
 		box.Padding(5, 5, 5, 8).Gap(4) // the design's inset: 🎤 and Send clear of the round end
@@ -187,6 +193,20 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) ui.Element {
 	dropWords := !fileOver && !dataFiles
 	// POI's VI: one sunken frame, no outer shadow, and the corner marks while it has the focus.
 	frame := box.AlignItems(ui.Center).Radius(k.R(24)).Background(k.Card)
+	if grow > 0 {
+		// Lines of words: the chips, 🎤 and Send keep the foot's row, as a messenger's do; the
+		// words' field stands as far from the foot as one line of it stood.
+		frame.AlignItems(ui.End).Padding(0, 6, (promptBoxH-promptLineH)/2, 8)
+		if narrow {
+			frame.Padding(5, 5, (promptBoxH-promptLineH)/2, 8)
+		}
+	}
+	// footRow centres a control of height bh on the words' last line while they run to lines.
+	footRow := func(e ui.Element, bh float32) {
+		if grow > 0 {
+			e.Margin(0, 0, max(0, (promptLineH-bh)/2), 0)
+		}
+	}
 	// Where the box is drawn (the menus line up under it). Handed to Panel rather than chained:
 	// an element keeps only its last Draw, and a second one dropped the glass tint.
 	record := func(_ *ui.Painter, r ui.Rect) { p.boxX = r.X }
@@ -229,6 +249,7 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) ui.Element {
 			mic := ui.Box(c).Size(bw, bh).Shrink(0).Radius(k.R(br)).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 				k.Glyph(c, "mic", k.Ink, ic)
 			}).Key("tray-mic").OnClick(func() { s.toggleEar(to) })
+			footRow(mic, bh)
 			if s.listening() {
 				mic.Background(k.Wait).Label("Stop dictating").Tooltip("Stop: the words go into the prompt")
 			} else {
@@ -253,6 +274,7 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) ui.Element {
 			}
 			k.Glyph(c, "send", k.OnGold, ic)
 		}).Key("prompt-send").Label("Send")
+		footRow(send, bh)
 		if narrow {
 			// The keyboard goes as the press lands, and the box moves with it (owner 12-10:
 			// 点发送会先释放键盘，才能真的点到): send on the press, not on its release.
@@ -275,7 +297,7 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) ui.Element {
 			send.Opacity(0.45)
 		}
 		if dropOver {
-			s.promptDropCue(c, k, float32(pw), promptBoxH, 24, served, dropWords)
+			s.promptDropCue(c, k, float32(pw), boxH, 24, served, dropWords)
 		} else {
 			steadyGap(c)
 		}

@@ -1,0 +1,105 @@
+package app
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// @/# ANYWHERE (owner 12-18 L322: 「@# 要求可以在 inputbox 任意位置唤起」): the "@…" or "#…" is
+// read up to the caret, so one typed mid-sentence opens the picker, and taking a name leaves the
+// words after the caret where they were.
+func TestAtOpensWhereTheCaretIs(t *testing.T) {
+	s, _, tt, _, cancel := atPickStore(t)
+	defer cancel()
+	typeIn(tt, s, "fix this please")
+	// The caret back to just after "fix ".
+	for range len("this please") {
+		tt.Key(0, ui.KeyLeft)
+	}
+	tt.Frame()
+	typeIn(tt, s, "@rev")
+	if !hasLabel(tt, "Send to") {
+		t.Fatalf("no picker for an @ mid-sentence: words %q caret %d", s.pr.shown, s.pr.caret)
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	tt.Frame()
+	if s.pr.shown != "fix @Reviewer this please" {
+		t.Fatalf("taking Reviewer mid-sentence gave %q", s.pr.shown)
+	}
+}
+
+func TestWordsToTheCaret(t *testing.T) {
+	if got := wordsTo("ask @re about it", 7); got != "ask @re" {
+		t.Fatalf("wordsTo: %q", got)
+	}
+	if got := wordsTo("中文 @手机", 5); got != "中文 @手" {
+		t.Fatalf("wordsTo counts runes: %q", got)
+	}
+	if got := wordsTo("abc", 99); got != "abc" {
+		t.Fatalf("wordsTo past the end: %q", got)
+	}
+	p := promptBox{shown: "ask @re about it", caret: 7, caretFor: "ask @re about it"}
+	if got := p.toCaret(); got != "ask @re" {
+		t.Fatalf("toCaret: %q", got)
+	}
+	p.shown = "ask @re about it!" // typed since the field was built: read to the end
+	if got := p.toCaret(); got != p.shown {
+		t.Fatalf("toCaret on new words: %q", got)
+	}
+	if takenName("@Bob", "hi @b there", 5) != "@Bob" || takenName("@Bob", "hi @b", 5) != "@Bob " || takenName("@Bob", "hi @bx", 5) != "@Bob " {
+		t.Fatal("takenName's space")
+	}
+}
+
+// WORDS WRAP (owner 12-18 L322: 「inputbox文本框中自动换行」): long words run to lines and the box
+// grows up with them, its foot kept; Enter still sends, emptied it drops back to one line.
+func TestLongWordsGrowTheBox(t *testing.T) {
+	s, _, tt, _, cancel := atPickStore(t)
+	defer cancel()
+	typeIn(tt, s, "short")
+	tt.Frame()
+	if s.pr.grow != 0 {
+		t.Fatalf("one line grew the box by %g", s.pr.grow)
+	}
+	typeIn(tt, s, " "+strings.Repeat("a long sentence that keeps going ", 12))
+	tt.Frame()
+	tt.Frame()
+	if s.pr.grow <= 0 {
+		t.Fatalf("long words did not grow the box: %q", s.pr.shown)
+	}
+	shot(t, tt, "prompt-wrapped.png")
+	tt.Key(ui.Shift, ui.KeyEnter)
+	tt.Frame()
+	if !strings.Contains(s.pr.shown, "\n") {
+		t.Fatalf("Shift+Enter broke no line: %q", s.pr.shown)
+	}
+}
+
+// THE KEYBOARD (owner 12-18 L322: 「手机输入时键盘出现，正文跟着走」): on a phone, the keyboard
+// coming up keeps a reader at the feed's end at its end, in every look, and the box's lines with it.
+func TestPhoneKeyboardKeepsTheFeedEnd(t *testing.T) {
+	s, _, tt, _, cancel := atPickStore(t)
+	defer cancel()
+	tt.SetSize(390, 844)
+	for range 4 {
+		tt.Frame()
+	}
+	s.chatScroll.Y = 1 << 20 // at the foot
+	tt.Frame()
+	tt.Frame()
+	shot(t, tt, "phone-before-keyboard.png")
+	tt.SetInsets(0, 0, 320, 0)
+	typeIn(tt, s, strings.Repeat("words for the agents ", 6))
+	tt.Frame()
+	tt.Frame()
+	if s.pr.grow <= 0 {
+		t.Fatalf("long words on a phone did not grow the box: %q", s.pr.shown)
+	}
+	if s.chatScroll.Y < s.chatScroll.MaxY-1 {
+		t.Fatalf("the keyboard left the feed at %g of %g", s.chatScroll.Y, s.chatScroll.MaxY)
+	}
+	shot(t, tt, "phone-keyboard.png")
+}

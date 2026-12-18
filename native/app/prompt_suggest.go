@@ -1,7 +1,6 @@
 package app
 
 import (
-	"math"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -141,7 +140,7 @@ func (s *Store) promptSuggestions(focused bool, draft string, rows []whoRow) pro
 	if !focused {
 		return promptSuggest{}
 	}
-	pend, opts := suggestionsIn(p.shown, rows, s.shelfFirst(s.promptArtifacts()), s.promptHarnesses())
+	pend, opts := suggestionsIn(p.toCaret(), rows, s.shelfFirst(s.promptArtifacts()), s.promptHarnesses())
 	if pend == nil {
 		p.suggestFor = ""
 		return promptSuggest{}
@@ -309,9 +308,10 @@ func (s *Store) suggestFace(c *ui.Context, k Ink, o promptSuggestion) {
 }
 
 // takeSuggestion makes the pending name the one taken, as an edit of its own (Undo brings back
-// what was typed), the caret after it and its space: read against the words as they are now. A
-// harness taken is no name in the words: only the "@…" goes, the words before it stay, and the
-// box makes a new agent of it.
+// what was typed), the caret after it and its space: read against the words as they are now, up
+// to the caret, so a name taken mid-sentence leaves the words after it where they were (owner
+// 12-18 L322: 「@# 要求可以在 inputbox 任意位置唤起」). A harness taken is no name in the words:
+// only the "@…" goes, the words around it stay, and the box makes a new agent of it.
 func (s *Store) takeSuggestion(in ui.Element, rows []whoRow) {
 	p := &s.pr
 	if !p.suggestTaking {
@@ -319,18 +319,57 @@ func (s *Store) takeSuggestion(in ui.Element, rows []whoRow) {
 	}
 	name, kind := p.suggestTake, p.suggestKind
 	p.suggestTaking, p.suggestTake, p.suggestKind = false, "", ""
-	pend, _ := suggestionsIn(p.shown, rows, s.promptArtifacts(), s.promptHarnesses())
+	caret := caretOf(in, p.shown)
+	pend, _ := suggestionsIn(wordsTo(p.shown, caret), rows, s.promptArtifacts(), s.promptHarnesses())
 	if pend == nil {
 		return
 	}
 	// ReplaceText counts runes; the pending name's place is in UTF-16 units.
 	at := utf8.RuneCountInString(u16Of(p.shown).slice(0, pend.start))
 	if kind == "new" {
-		in.ReplaceText(at, math.MaxInt, "")
+		in.ReplaceText(at, caret, "")
 		s.pickNewHarness(name, rows)
 		return
 	}
-	in.ReplaceText(at, math.MaxInt, pend.sigil+name+" ")
+	in.ReplaceText(at, caret, takenName(pend.sigil+name, p.shown, caret))
+}
+
+// takenName is the name as it goes in at the caret: a space after it, unless the words after the
+// caret start with one already.
+func takenName(name, words string, caret int) string {
+	rs := []rune(words)
+	if caret < len(rs) && isJSSpace(rs[caret]) {
+		return name
+	}
+	return name + " "
+}
+
+// caretOf is the field's caret in runes, or the words' end while it selects (or is not built yet).
+func caretOf(in ui.Element, words string) int {
+	n := utf8.RuneCountInString(words)
+	a, b := in.TextSelection()
+	if a != b || b < 0 || b > n {
+		return n
+	}
+	return b
+}
+
+// wordsTo is the words up to the caret (runes): where an "@…" or "#…" on its way is read.
+func wordsTo(words string, caret int) string {
+	rs := []rune(words)
+	if caret < 0 || caret >= len(rs) {
+		return words
+	}
+	return string(rs[:caret])
+}
+
+// toCaret is the box's words up to its caret as the field was last built; words the field has not
+// been built with yet are read to their end.
+func (p *promptBox) toCaret() string {
+	if p.caretFor != p.shown {
+		return p.shown
+	}
+	return wordsTo(p.shown, p.caret)
 }
 
 // pickNewHarness is "@" → NEW AGENT → harness, and the capsule's or BENCH's + NEW → harness: the
