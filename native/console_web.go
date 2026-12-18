@@ -94,6 +94,8 @@ func consoleShell() *app.ConsoleApp {
 	skin, _ := kept.Get(app.ThemeKey)
 	shell.Skin = skin
 	shell.KeepSkin = func(id string) { _ = kept.Set(app.ThemeKey, id) }
+	// The paperclip is the browser's own file picker (console_pick_js.go), each machine's store's.
+	shell.PickToSend = pagePickFiles
 	// The page's worker: notifications and the presses on them (register-worker.ts).
 	registerConsoleWorker(win)
 	return shell

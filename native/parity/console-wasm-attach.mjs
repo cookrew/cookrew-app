@@ -5,10 +5,11 @@
 //   (cd native && go tool mygo build -platform web && node parity/preview.mjs) &
 //   node native/parity/console-wasm-attach.mjs <cdp port> [shots dir]
 //
-// Drops a PNG on the prompt box, pastes one into it, and drops one on an agent in full; one line per
-// claim, exits non-zero on any failure.
+// Drops a PNG on the prompt box, pastes one into it, picks one with the paperclip, and drops one on
+// an agent in full; one line per claim, exits non-zero on any failure.
 import { tab, sleep } from '../../scripts/site-demo/cdp.mjs'
 import { createHash } from 'node:crypto'
+import { rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -57,6 +58,22 @@ try {
   await sleep(500)
   await t.shot(join(shots, 'attach-e2e-2-paste.png'))
 
+  // 2b. the paperclip: the browser's own picker (intercepted: no dialog), a file chosen in it
+  const picked = join(tmpdir(), `crn-attach-${process.pid}.png`)
+  writeFileSync(picked, png)
+  await t.send('Page.setInterceptFileChooserDialog', { enabled: true })
+  let chooser = null
+  t.on('Page.fileChooserOpened', async (p) => {
+    chooser = p
+    await t.send('DOM.setFileInputFiles', { files: [picked], backendNodeId: p.backendNodeId }).catch((e) => { chooser = { error: e.message } })
+  })
+  await t.clickAt(Number(process.env.CLIP_X ?? 975), Number(process.env.CLIP_Y ?? 723))
+  a = await waitFor(3)
+  rmSync(picked, { force: true })
+  check(a.length >= 3 && a[2].sha256 === sha, 'the paperclip opens the browser’s picker and sends the chosen file’s bytes', `chooser ${JSON.stringify(chooser && { mode: chooser.mode, error: chooser.error })}; ` + JSON.stringify(a[2] ?? null))
+  await sleep(500)
+  await t.shot(join(shots, 'attach-e2e-2b-paperclip.png'))
+
   // 3. a screenshot dropped on an agent in full
   await t.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
   await t.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
@@ -65,10 +82,10 @@ try {
   await t.shot(join(shots, 'attach-e2e-3-full-before.png'))
   const before = posts.length
   await drop(760, 400, 'Screenshot full.png')
-  a = await waitFor(3)
+  a = await waitFor(4)
   await sleep(1500)
   const typed = posts.slice(before).filter((p) => !p.startsWith('/api/attachments'))
-  check(a.length >= 3 && a[2].sha256 === sha, 'a file dropped on an agent in full is sent as its bytes', JSON.stringify(a[2] ?? null))
+  check(a.length >= 4 && a[3].sha256 === sha, 'a file dropped on an agent in full is sent as its bytes', JSON.stringify(a[3] ?? null))
   check(!posts.some((p) => p.includes('mygo-drop')), 'no /mygo-drop path leaves the page', typed.join(' | ').slice(0, 300) || 'no other posts')
   await t.shot(join(shots, 'attach-e2e-3-full-drop.png'))
 } catch (e) {

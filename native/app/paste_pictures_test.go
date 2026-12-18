@@ -46,6 +46,32 @@ func TestPastedPicturesGoIntoTheDraft(t *testing.T) {
 	}
 }
 
+// TestPaperclipWithoutADialogSendsThePicks: a browser's page (and a phone) has no open dialog;
+// the paperclip asks PickToSend, and what it gives is saved on the agents' machine as bytes, the
+// saved path in the draft.
+func TestPaperclipWithoutADialogSendsThePicks(t *testing.T) {
+	s, settle := p2Store(t)
+	saver := &fitSaver{limit: 1 << 20}
+	s.src = p2SavingDesk{p2DeskSource: s.src.(p2DeskSource), Prompting: deskSaver{saver}}
+	notes := []byte("release notes, as the browser read them")
+	s.PickFiles = nil
+	s.PickToSend = func(context.Context) ([]PickedFile, error) {
+		return []PickedFile{{Name: "notes.txt", Data: notes}}, nil
+	}
+	s.pickFiles("rr-reviewer")
+	deadline := time.Now().Add(2 * time.Second * testSlow)
+	for !strings.Contains(*s.promptDraft("rr-reviewer"), "/attachments/notes.txt") {
+		if time.Now().After(deadline) {
+			t.Fatalf("not in the draft: %q", *s.promptDraft("rr-reviewer"))
+		}
+		time.Sleep(20 * time.Millisecond)
+		settle()
+	}
+	if string(saver.data) != string(notes) {
+		t.Fatalf("saved %q, want the picked bytes", saver.data)
+	}
+}
+
 // TestNoPastedPicturesLeavesTheClipboard: off a browser (or a paste of words) nothing is taken here.
 func TestNoPastedPicturesLeavesTheClipboard(t *testing.T) {
 	s, _ := p2Store(t)
