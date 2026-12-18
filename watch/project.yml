@@ -31,7 +31,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.cookrew.watch
-        INFOPLIST_KEY_CFBundleDisplayName: gulpill 咕噜皮
+        INFOPLIST_KEY_CFBundleDisplayName: gulpill
         GENERATE_INFOPLIST_FILE: YES
     dependencies:
       - target: CookrewWatchApp
@@ -48,7 +48,7 @@ targets:
     info:
       path: App/Info.plist
       properties:
-        CFBundleDisplayName: gulpill 咕噜皮
+        CFBundleDisplayName: gulpill
         WKApplication: true
         # Watch-only: watchOS refuses to install one that also names a companion app.
         WKWatchOnly: true

@@ -34,7 +34,7 @@ describe('the room for the traffic lights', () => {
 describe('the console’s bar on the Devices level', () => {
   it('is the app’s: the Co, the route at Devices, the account’s avatar with its initials', () => {
     const html = renderToStaticMarkup(createElement(TopBar, { username: 'acceptance', accountHref: 'https://auth.example/account', onSignOut: () => undefined }))
-    expect(html).toMatch(/^<header class="cr-header cd-bar"><span class="cr-mark" role="img" aria-label="gulpill 咕噜皮"><\/span>/)
+    expect(html).toMatch(/^<header class="cr-header cd-bar"><span class="cr-mark" role="img" aria-label="gulpill"><\/span>/)
     expect(html).toContain('<span class="cr-route-label">Devices</span>')
     expect(html).toContain('class="cr-acct-avatar cr-acct-claimed"')
     expect(html).toContain('>AC</span>')

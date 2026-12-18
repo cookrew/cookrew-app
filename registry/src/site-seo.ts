@@ -130,7 +130,7 @@ export function sitemapXml(): string {
   ].join('\n')
 }
 
-/** The favicon: gulpill 咕噜皮's square icon on its paper tile (site-brand.ts). */
+/** The favicon: gulpill's square icon on its paper tile (site-brand.ts). */
 export { FAVICON_SVG } from './site-brand'
 
 /** The app's name and icon as a browser installs it: the brand's (site-brand.ts), on its paper. `frames` is where the PNG icon is served (site-shell.ts · SITE_FRAMES). */

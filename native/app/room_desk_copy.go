@@ -1,9 +1,6 @@
 package app
 
-import "strings"
-
-// The room desk's words, in the language the device is set to (English, or
-// Chinese for a zh locale). Every sentence the desk says is here.
+// The room desk's words, in English. Every sentence the desk says is here.
 type roomDeskWords struct {
 	Room, Close, Members, Canvas                           string
 	Artifacts, Agents, Waiting                             string
@@ -58,43 +55,7 @@ var roomDeskEN = roomDeskWords{
 	AcceptIsNotPublish: "Accepting does not publish anything.",
 }
 
-var roomDeskZH = roomDeskWords{
-	Room: "群聊", Close: "关闭群聊", Members: "成员", Canvas: "画布",
-	Artifacts: "成果", Agents: "Agents", Waiting: "待你确认",
-	Placeholder: "有什么想法？先记下来", Visible: "共享在「%s」· 群里每个人都能看到",
-	DraftLocal: "按回车之前，草稿只在你这台设备上", Send: "记下", Sending: "正在记下…", Retry: "重试",
-	Reply: "回复", Replying: "回复 @%s", CancelReply: "取消回复",
-	HandTo: "交给 Agent", Selected: "已选 %d 条", ClearPick: "清除", Choose: "选中这条", Chosen: "已选中",
-	Idea: "随想", You: "你", Empty: "还没有人说话。记下第一条想法吧。", Reading: "正在读取群聊…",
-	Offline: "已离线：你写的内容会保留，群聊恢复后自动重发。", Gone: "这条消息已不在群里。",
-	PreviewTitle: "交给 Agent", Quoted: "原话", Remove: "删去", What: "要做什么",
-	WhatHint: "给 Agent 补充一句要求（可选）", Expect: "期望成果",
-	ExpectHint: "例如：报名页、一份短文档", Agent: "执行者", VisibleTo: "「%s」里的每个人可见",
-	Start: "开始制作", Submitting: "正在提交…", Handed: "已交给 %s",
-	NoAgents:       "这个群里还没有能接任务的 Agent。",
-	NoPermission:   "这里只有 @%s 能把事情交给 Agent 或替它做决定。",
-	NoWriter:       "这个沙箱暂时不能接任务：它的 Cookrew 需要更新。",
-	Changed:        "已经有人处理过了，正在显示最新状态。",
-	ArtifactsEmpty: "选几条随想，交给 Agent 试试", AgentsEmpty: "还没有 Agent 在做事。",
-	ReviewEmpty: "没有等你确认的事。", BackToChat: "回到群聊",
-	Version: "v%d", Compare: "与 v%d 比较", From: "来源", By: "%s 生成", Open: "打开成果", Edit: "继续修改", Accept: "采纳",
-	Revise: "提修改", NotNow: "暂不继续", Stop: "停止", RetryTask: "重试", Answer: "回答", AnswerHint: "你的回答",
-	ReviseHint: "希望改哪里？", AddContext: "补充上下文", AddContextHint: "Agent 需要知道的事", SendAnswer: "发送",
-	Asks: "%s 在问", Decides: "有权限的成员来决定", Next: "接下来",
-	NextInput: "Agent 会按你的回答继续。", NextReview: "采纳会保留这个版本；提修改会生成新版本。",
-	Handled: "%s · %s · %s",
-	State: map[string]string{taskQueued: "排队中", taskRunning: "进行中", taskWaitingInput: "等你回答",
-		taskWaitingReview: "等你确认", taskDone: "已完成", taskFailed: "失败", taskCancelled: "已取消"},
-	Decision: map[string]string{"answer": "已回答", "accept": "已采纳", "revise": "提了修改", "stop": "已停止", "retry": "已重试"},
-	TaskFrom: "已交给任务：%s", Ideas: "%d 条随想", Jump: "查看原消息", OpenArtifact: "打开成果",
-	StepFailed: "卡在：%s", Steps: "@%s 发起",
-	AcceptIsNotPublish: "采纳不会对外发布。",
-}
-
-// roomDeskCopy is the desk's words for a locale tag.
-func roomDeskCopy(locale string) *roomDeskWords {
-	if strings.HasPrefix(strings.ToLower(locale), "zh") {
-		return &roomDeskZH
-	}
+// roomDeskCopy is the desk's words. English only for now: the product's Chinese wording is not settled.
+func roomDeskCopy() *roomDeskWords {
 	return &roomDeskEN
 }

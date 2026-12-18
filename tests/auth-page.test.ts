@@ -13,7 +13,7 @@ describe('auth page', () => {
       expect(html).toContain('id="screen"')
       expect(html).toContain('id="who"')
       expect(html).toContain('Jot it down.')
-      expect(html).toContain('<title>Sign in — gulpill 咕噜皮</title>')
+      expect(html).toContain('<title>Sign in — gulpill</title>')
       expect(html).toContain('© Cookrew')
       expect(html).toContain('class="gp-horizontal"')
       expect(html).toContain('class="gp-logo"')
@@ -71,7 +71,7 @@ describe('auth page', () => {
     expect(html).toContain('--font-serif')
   })
 
-  it('wears gulpill 咕噜皮 by day: its paper and ink, white on deep violet for the main action', () => {
+  it('wears gulpill by day: its paper and ink, white on deep violet for the main action', () => {
     const html = authPageHtml({ ...base, path: '/' })
     expect(html).toContain(':root{--cream:#FFF9F1;--cream-hi:#FFFFFF;')
     expect(html).toContain('--ink:#322E5B;')
@@ -87,9 +87,9 @@ describe('auth page', () => {
 
   it('greets a visitor in the brand’s words, and keeps the heading the sign-in tests read', () => {
     const script = ASSETS['auth.js']?.body ?? ''
-    expect(script).toContain("'Welcome back.', 'Sign in to gulpill 咕噜皮: your team jots it down, agents take it on.'")
+    expect(script).toContain("'Welcome back.', 'Sign in to gulpill: your team jots it down, agents take it on.'")
     expect(script).toContain("'New to gulpill? '")
-    expect(script).toContain("'Create a gulpill 咕噜皮 account. You choose its name.'")
+    expect(script).toContain("'Create a gulpill account. You choose its name.'")
     expect(script).not.toContain('One account for every place you work.')
   })
 

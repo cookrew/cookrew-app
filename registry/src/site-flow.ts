@@ -45,12 +45,12 @@ export interface FlowCopy {
 }
 
 export const FLOW_EN: FlowCopy = {
-  title: 'gulpill 咕噜皮 — Jot it down. Agents take it on.',
+  title: 'gulpill — Jot it down. Agents take it on.',
   kicker: 'OPEN SOURCE · MIT · CLAUDE CODE · CODEX · OPENCODE · PI',
   h1: ['Jot it down. ', 'Agents take it on', '.'],
   sub: 'A shared space for people and AI agents to make ideas real.',
   pills: ['Across devices', 'Across agents', 'Across models'],
-  lede: 'gulpill 咕噜皮 is an open-source workspace for people and AI agents to make ideas real, on desktop and mobile.',
+  lede: 'gulpill is an open-source workspace for people and AI agents to make ideas real, on desktop and mobile.',
   download: 'Download for Mac',
   console: 'Open console',
   source: 'Source',
@@ -145,12 +145,12 @@ export const FLOW_EN: FlowCopy = {
 }
 
 export const FLOW_ZH: FlowCopy = {
-  title: 'gulpill 咕噜皮 · 大家随手记，Agent 接着做',
+  title: 'gulpill · 让你的 token 自由流转',
   kicker: '开源 · MIT · Claude Code · Codex · OpenCode · Pi',
-  h1: ['大家随手记，', 'Agent 接着做', '。'],
-  sub: '人和多个 AI Agent 一起把想法做成成果。',
+  h1: ['让你的 token\n', '自由流转', '。'],
+  sub: '一个账号，跨设备、跨智能体、跨模型流转。',
   pills: ['跨设备', '跨智能体', '跨模型'],
-  lede: 'gulpill 咕噜皮是一个开源工作空间，让人和多个 AI Agent 一起把想法做成成果，桌面和手机都能用。',
+  lede: 'gulpill 是一个开源的桌面工作空间。把 Claude Code、Codex、OpenCode 和 Pi 放进同一张画布，在你的每台机器上运行；在桌面、任何浏览器或手机上跟进它们、回复它们。',
   download: '下载 Mac 版',
   console: '打开控制台',
   source: '源码',
@@ -241,7 +241,7 @@ export const FLOW_ZH: FlowCopy = {
     magpieComment: '# 可选：装上 Magpie，让模型流转起来'
   },
   final: { k: '开源 · MIT · 免费', h2: ['一个账号，', '让 token 流转起来', '。'] },
-  pictures: '图片为应用界面，使用示例数据。',
+  pictures: '图片为 gulpill 当前界面，使用演示数据。',
 }
 
 export const flow = (): FlowCopy => (currentLang() === 'zh' ? FLOW_ZH : FLOW_EN)

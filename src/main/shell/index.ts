@@ -160,7 +160,7 @@ function createWindow(client: OwnerClient, events: HeldEvents): BrowserWindow {
   const win = new BrowserWindow({
     width: 1600,
     height: 1000,
-    title: 'gulpill 咕噜皮',
+    title: 'gulpill',
     backgroundColor: '#FAF8F4',
     titleBarStyle: 'hiddenInset',
     // A QA run drives the window over CDP without putting it on the owner's screen.

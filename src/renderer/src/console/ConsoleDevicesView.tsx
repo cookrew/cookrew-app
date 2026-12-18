@@ -143,7 +143,7 @@ export function TopBar({ username, accountHref, onSignOut, push, tools }: { user
   }, [open])
   return (
     <header className="cr-header cd-bar">
-      <span className="cr-mark" role="img" aria-label="gulpill 咕噜皮" />
+      <span className="cr-mark" role="img" aria-label="gulpill" />
       <nav className="cr-route" aria-label="Route">
         <span className="cr-route-step cr-route-device">
           <span className="cr-route-here" aria-current="page">

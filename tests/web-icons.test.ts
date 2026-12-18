@@ -20,7 +20,7 @@ function pngInfo(file: string): { size: string; color: number } {
 
 describe('gulpill app marks', () => {
   it.each([index, consolePage])('names the product and its web launcher assets', (page) => {
-    expect(page).toContain('<title>gulpill 咕噜皮</title>')
+    expect(page).toContain('<title>gulpill</title>')
     expect(page).toContain('<link rel="icon" href="/favicon.svg" type="image/svg+xml" />')
     expect(page).toContain('<link rel="apple-touch-icon" href="/apple-touch-icon.png" />')
     expect(page).toContain('<meta name="theme-color" content="#FFF9F1" />')
@@ -29,7 +29,7 @@ describe('gulpill app marks', () => {
   it('preserves the original vector colors and shapes across the renderers', () => {
     const svg = readFileSync(path.join(publicDir, 'favicon.svg'), 'utf8')
     for (const fill of ['#FFF9F1', '#786EF5', '#FF8564']) expect(svg).toContain(`fill="${fill}"`)
-    expect(svg).toContain('aria-label="gulpill 咕噜皮"')
+    expect(svg).toContain('aria-label="gulpill"')
     expect(svg).not.toContain('<image')
     for (const name of ['symbol', 'horizontal', 'logo']) {
       expect(readFileSync(path.join(root, `native/app/brand/${name}.svg`)))
@@ -52,7 +52,7 @@ describe('gulpill app marks', () => {
   })
 
   it('preserves the relative manifest addresses and the existing session requirement', () => {
-    expect(manifest.name).toBe('gulpill 咕噜皮')
+    expect(manifest.name).toBe('gulpill')
     expect(manifest.display).toBe('fullscreen')
     expect(manifest.theme_color).toBe('#FFF9F1')
     expect(manifest.background_color).toBe('#FFF9F1')

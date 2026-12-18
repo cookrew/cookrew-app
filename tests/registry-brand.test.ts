@@ -21,7 +21,7 @@ import { mePage } from '../registry/src/site-account'
 import { webManifest } from '../registry/src/site-seo'
 import { SITE_FRAMES, withStaticSite } from '../registry/src/site-shell'
 
-// The rebrand to gulpill 咕噜皮 (owner, 2026-12-18): the owner's own drawings, on every surface a visitor sees.
+// The rebrand to gulpill (owner, 2026-12-18): the owner's own drawings, on every surface a visitor sees.
 const ROOT = path.join(__dirname, '..')
 const BRAND_DIR = path.join(ROOT, 'registry', 'assets', 'brand')
 const CONSOLE = 'https://console.cookrew.dev'
@@ -34,7 +34,7 @@ const geometry = (svg: string): string[] =>
   [...svg.matchAll(/\s(d|transform|x|y|width|height|rx|cx|cy|r)="([^"]+)"/g)].map(([, name, value]) => `${name}=${value}`)
 const original = (name: string): string => readFileSync(path.join(BRAND_DIR, `${name}.svg`), 'utf8')
 
-describe('the brand: gulpill 咕噜皮, from the owner’s own SVGs', () => {
+describe('the brand: gulpill, from the owner’s own SVGs', () => {
   it('draws each mark with the original files’ geometry, path for path, in their proportions', () => {
     const marks: [string, string][] = [
       ['logo', BRAND_LOGO_SVG],
@@ -52,7 +52,7 @@ describe('the brand: gulpill 咕噜皮, from the owner’s own SVGs', () => {
   })
 
   it('keeps the brand colours, and the brand’s name, exactly', () => {
-    expect(BRAND_NAME).toBe('gulpill 咕噜皮')
+    expect(BRAND_NAME).toBe('gulpill')
     for (const mark of [BRAND_LOGO_SVG, BRAND_HORIZONTAL_SVG, BRAND_SYMBOL_SVG, FAVICON_SVG]) {
       expect(mark).toContain('fill="#786EF5"')
       expect(mark).toContain('fill="#FF8564"')
@@ -103,7 +103,7 @@ describe('the brand: gulpill 咕噜皮, from the owner’s own SVGs', () => {
     expect(geometry(expanded.replace(/^<svg[^>]*>/, ''))).toEqual(geometry(original('logo').replace(/^<svg[^>]*>/, '')))
   })
 
-  it('shares and installs as gulpill 咕噜皮, with pictures that are in the repository', () => {
+  it('shares and installs as gulpill, with pictures that are in the repository', () => {
     const home = homeBody()
     expect(home).toContain(`<meta property="og:site_name" content="${BRAND_NAME}">`)
     expect(home).toContain(`<meta property="og:image" content="${SITE_FRAMES}${BRAND_SHARE_IMAGE}">`)

@@ -101,7 +101,7 @@ export function Header({
     <header className={`cr-header${LIGHTS ? ' cr-lights' : ''}`}>
       {/* THE MARK LEADS THE BAR (owner 2026-11-12): the Co, as on the console's Devices level, so
           the bar reads the same before a machine is entered and after (ConsoleDevicesView · TopBar). */}
-      <span className="cr-mark" role="img" aria-label="gulpill 咕噜皮" />
+      <span className="cr-mark" role="img" aria-label="gulpill" />
       <HeaderRoute
         view={view}
         workspaceName={workspaceName}

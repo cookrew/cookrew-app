@@ -7,7 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-const ProductName = "gulpill 咕噜皮"
+const ProductName = "gulpill"
 
 //go:embed brand/symbol.svg
 var gulpillSymbol []byte
@@ -29,7 +29,7 @@ func brandSymbol(c *ui.Context, width float32) ui.Element {
 }
 
 func brandHorizontal(c *ui.Context, width float32) ui.Element {
-	return ui.Box(c).Size(width, width*330/1580).Radius(8).Background(ui.RGB(0xff, 0xf9, 0xf1)).Children(func() { // round: brand artwork
+	return ui.Box(c).Size(width, width*330/1051).Radius(8).Background(ui.RGB(0xff, 0xf9, 0xf1)).Children(func() { // round: brand artwork
 		ui.Image(c, gulpillHorizontalImage()).Fill().Label(ProductName)
 	})
 }

@@ -58,7 +58,7 @@ jobs:
           # release, the package's with -dev and the commit on dev; the version code is this
           # workflow's run number, which only grows, so every build updates the one before it.
           if [ "${GITHUB_REF_TYPE}" = "tag" ]; then v="${GITHUB_REF_NAME#v}"; else v="$(jq -r .version ../package.json)-dev+${GITHUB_SHA::9}"; fi
-          jq --arg v "$v" --argjson n "${GITHUB_RUN_NUMBER}" '.name = "gulpill 咕噜皮" | .version = $v | .android.versionCode = $n' mygo.json > "$RUNNER_TEMP/mygo.v.json"
+          jq --arg v "$v" --argjson n "${GITHUB_RUN_NUMBER}" '.name = "gulpill" | .version = $v | .android.versionCode = $n' mygo.json > "$RUNNER_TEMP/mygo.v.json"
           mv "$RUNNER_TEMP/mygo.v.json" mygo.json
           echo "APK version $v ($GITHUB_RUN_NUMBER)"
           go tool mygo doctor || true
