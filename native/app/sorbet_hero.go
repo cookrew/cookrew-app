@@ -120,10 +120,10 @@ func (s *Store) heroNext(feed []FleetAgent, shown string) {
 
 // sorbetHero is the Active card naming one agent: its face, its name, what it is doing and
 // which of the active agents it is. A press moves on to the next.
-func (s *Store) sorbetHero(c *ui.Context, k Ink, width float32, feed []FleetAgent, hitl []FleetAgent) {
+func (s *Store) sorbetHero(c *ui.Context, k Ink, width float32, compact bool, feed []FleetAgent, hitl []FleetAgent) {
 	a, at, ok := s.heroShown(feed)
 	if !ok {
-		sorbetActive(c, k, width, 0, hitl)
+		sorbetActive(c, k, width, compact, 0, hitl)
 		return
 	}
 	total := len(heroAgents(feed))
@@ -133,15 +133,18 @@ func (s *Store) sorbetHero(c *ui.Context, k Ink, width float32, feed []FleetAgen
 		word, _ = s.chatWatchWords(a)
 	}
 	label := fmt.Sprintf("%s, %d of %d active. Next active agent", a.Name, at+1, total)
-	sorbetCard(c, k, width, label, func() { s.heroNext(feed, a.ID) }, func(art float32) {
+	sorbetCard(c, k, width, compact, label, func() { s.heroNext(feed, a.ID) }, func(art float32) {
 		t := k.sorbet
-		const d = 46
+		d, titleSize := float32(46), heroNameSize(a.Name)
+		if compact {
+			d, titleSize = 32, min(titleSize, 20)
+		}
 		ui.Box(c.Key("hero-face-"+a.ID)).Size(d, d).Radius(k.FaceR(d / 2)).Background(k.Card).Shrink(0).IgnoreInput(true).Children(func() {
 			s.agentFace(c, k, a.ID, a.Harness, inkStatusOf(s.chatFaceStatus(a, status, watching)), a.Orch, d, weightFor(d))
 		})
 		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(3).IgnoreInput(true).Children(func() {
 			ui.Row(c).AlignItems(ui.Center).Gap(7).Children(func() {
-				ui.Text(c, a.Name).Font(sorbetHeavy).FontSize(heroNameSize(a.Name)).FontWeight(800).LetterSpacing(-.3).
+				ui.Text(c, a.Name).Font(sorbetHeavy).FontSize(titleSize).FontWeight(800).LetterSpacing(-.3).
 					LineHeight(1.15).TextColor(t.black).SingleLine().Shrink(1)
 			})
 			ui.Row(c).AlignItems(ui.Center).Gap(7).Children(func() {

@@ -22,6 +22,44 @@ func heroLabel(tt *ui.Tester) string {
 	return ""
 }
 
+func TestSorbetHeroStaysWhenPhoneHasLessRoom(t *testing.T) {
+	sorbetOn(t)
+	dockMergedOn = true
+	t.Cleanup(func() { dockMergedOn = false })
+	s, tt, cancel := slipsStore(t)
+	defer cancel()
+	s.shell.chatTour = "done"
+	tt.SetSize(390, 844)
+	atRest(t, s, tt)
+	full, ok := tt.Find(heroLabel(tt))
+	if !ok {
+		t.Fatal("no Active card before opening the tools")
+	}
+
+	s.pr.toolsSet, s.pr.toolsSaved = true, true
+	settle(tt)
+	label := heroLabel(tt)
+	compact, ok := tt.Find(label)
+	if !s.pr.trayUp || !ok || compact.H >= full.H || tt.HasText("3 ACTIVE") {
+		t.Fatalf("the tools should leave a compact Active card: tray=%v, card=%q (%+v)", s.pr.trayUp, label, compact)
+	}
+	shot(t, tt, "active-compact-tools.png")
+	must(t, tt.Click(label))
+	settle(tt)
+	if next := heroLabel(tt); next == "" || next == label {
+		t.Fatalf("the compact card did not switch agents: %q -> %q", label, next)
+	}
+
+	s.pr.toolsSaved = false
+	tt.SetSize(390, 540)
+	settle(tt)
+	shortLabel := heroLabel(tt)
+	short, ok := tt.Find(shortLabel)
+	if !ok || short.H >= full.H || s.pr.trayUp || tt.HasText("3 ACTIVE") {
+		t.Fatalf("a short window should keep the compact card without tools: tray=%v, card=%q (%+v)", s.pr.trayUp, shortLabel, short)
+	}
+}
+
 func TestHeroInViewTakesTheMostShown(t *testing.T) {
 	feed := []FleetAgent{{ID: "a"}, {ID: "b"}, {ID: "c"}}
 	rowH := map[string]float32{"a": 300, "b": 100, "c": 500}
