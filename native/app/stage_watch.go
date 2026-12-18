@@ -189,10 +189,12 @@ func shellCount(tasks []MonitorInfo) int {
 	return n
 }
 
-// waitingWordOf is the word under a face with background activity, and its tone.
+// waitingWordOf is the word under a face with background activity, and its tone. An agent the
+// feed calls offline while a monitor, a shell or a subagent of its own still runs is not offline
+// (owner 12-06, 12-18): it says what it is watching.
 func waitingWordOf(status string, running, live, shells int, fallback string) (string, string) {
 	switch status {
-	case "working", "waiting", "failed", "offline":
+	case "working", "waiting", "failed":
 		return fallback, status
 	}
 	var parts []string

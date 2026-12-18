@@ -286,6 +286,7 @@ type Store struct {
 	browser   browserChrome // the page's chrome in full (browser_layer.go)
 	noteEdit  *noteEdit
 	chat      *chatModel
+	chatKept  []*chatModel // transcripts seen lately, newest last (chat_page.go · letGoChat)
 	keys      chan termKeys
 	lastInput map[string]time.Time
 	// closing is the card the close sheet asks about ("" = none).

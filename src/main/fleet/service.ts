@@ -52,6 +52,8 @@ export interface FleetSources {
   observe?: (ms: number) => void
   /** A workspace's traits (traits.ts); cached by the lookup, so a build pays a stat or two. */
   traits?: (meta: WorkspaceMeta) => readonly WorkspaceTrait[]
+  /** Cards holding live state (a monitor or shell watching, a subagent running); absent = none known. */
+  stateful?: () => ReadonlySet<string>
 }
 
 export interface FleetCurrent {
@@ -124,7 +126,8 @@ export function createFleetService(sources: FleetSources, pushMs: number = FLEET
       memory,
       now: now(),
       scrub,
-      traits: sources.traits
+      traits: sources.traits,
+      stateful: sources.stateful
     })
     memory = built.memory
     const machine = sources.machine()
