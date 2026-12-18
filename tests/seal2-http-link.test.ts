@@ -9,7 +9,7 @@
 // while one is on the line, the bytes on the line are capped, and nothing goes
 // past what the Mac's inbox holds out of order (SEAL_WINDOW).
 import { randomBytes } from 'node:crypto'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createRecordReader, SEAL_WINDOW } from '../src/shared/canvas-seal-wire'
 import { readBody, sealedFetch } from '../src/shared/seal2/http'
 import { runSeal2Link, type Seal2Link, UP_BYTES_IN_FLIGHT, UP_GATHER_MAX_MS, UP_GATHER_MS, UP_IN_FLIGHT, UP_SEQ_SPAN } from '../src/shared/seal2/http-link'
@@ -228,15 +228,41 @@ describe('a burst sealed slowly still leaves together', () => {
 
   it('never holds the first record past UP_GATHER_MAX_MS, however long the sealing goes on', async () => {
     const line = slowLine()
-    const slow = slowSession()
-    link = runSeal2Link({ url, fetchFn: line.fetchFn, retryMs: 20 }, slow.session)
-    for (let n = 0; n < 40; n += 1) get(link, `/api/long-${n}`)
-    await sealedAndGathered(link)
-    await firstPost(line)
-    // Forty requests sealed one by one take hundreds of ms: the first POST leaves long before that,
-    // UP_GATHER_MAX_MS after the first record was sealed (plus a timer's worth of slack).
-    const firstSealed = slow.sealedAt[0]
-    expect(line.ups[0].at - firstSealed, 'the first POST left this long after the first record was sealed').toBeLessThan(UP_GATHER_MAX_MS + 40)
+    const real = session()
+    let release!: () => void
+    let started!: () => void
+    const blocked = new Promise<void>((resolve) => { release = resolve })
+    const sealing = new Promise<void>((resolve) => { started = resolve })
+    let count = 0
+    const controlled = new Proxy(real, {
+      get(target, key) {
+        if (key === 'seal') return async (plain: Uint8Array) => {
+          if (++count === 2) {
+            started()
+            await blocked
+          }
+          return target.seal(plain)
+        }
+        const value = Reflect.get(target, key)
+        return typeof value === 'function' ? value.bind(target) : value
+      }
+    })
+    vi.useFakeTimers()
+    try {
+      link = runSeal2Link({ url, fetchFn: line.fetchFn, retryMs: 20 }, controlled)
+      for (let n = 0; n < 40; n += 1) get(link, `/api/long-${n}`)
+      await sealing
+      expect(link.connection.stats().queued).toBeGreaterThan(0)
+      await vi.advanceTimersByTimeAsync(UP_GATHER_MAX_MS - 1)
+      expect(line.ups).toHaveLength(0)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(line.ups).toHaveLength(1)
+      expect(seqsOf(line.ups[0].body)).toEqual([0])
+    } finally {
+      release()
+      vi.useRealTimers()
+    }
+    await sealedAndGathered(link!)
     expect(line.ups.length).toBeGreaterThanOrEqual(2)
     inOrderOnce(seqsOn(line))
     for (const up of line.ups) up.answer(204)

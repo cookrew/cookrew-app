@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
+import path from 'node:path'
 import { mainTreesOf, trimRepoWorktrees, type TrimGit } from '../src/main/worktree-trim'
 
 const DAY = 24 * 60 * 60 * 1000
 const NOW = 100 * DAY
-const MAIN = '/repo'
-const wt = (name: string): string => `/repo/.claude/worktrees/${name}`
+const MAIN = path.resolve('/repo')
+const wt = (name: string): string => path.join(MAIN, '.claude', 'worktrees', name)
+const gitPath = (dir: string): string => dir.replace(/\\/g, '/')
 
 interface Tree {
   head: string
@@ -28,13 +30,13 @@ function world(trees: Record<string, Tree>, over: { upstream?: string | null; li
       }
       if (key === 'worktree list --porcelain') {
         if (over.listFails) throw new Error('boom')
-        const blocks = [`worktree ${MAIN}\nHEAD m\nbranch refs/heads/dev`]
-        for (const [name, tree] of Object.entries(trees)) blocks.push(`worktree ${wt(name)}\nHEAD ${tree.head}\nbranch refs/heads/${name}`)
+        const blocks = [`worktree ${gitPath(MAIN)}\nHEAD m\nbranch refs/heads/dev`]
+        for (const [name, tree] of Object.entries(trees)) blocks.push(`worktree ${gitPath(wt(name))}\nHEAD ${tree.head}\nbranch refs/heads/${name}`)
         return blocks.join('\n\n')
       }
       const tree = Object.entries(trees).find(([name]) => wt(name) === cwd)?.[1]
       if (!tree) throw new Error(`unexpected ${cwd} ${key}`)
-      if (key === 'rev-parse --absolute-git-dir') return `${MAIN}/.git/worktrees/x`
+      if (key === 'rev-parse --absolute-git-dir') return path.join(MAIN, '.git', 'worktrees', 'x')
       if (key.startsWith('merge-base --is-ancestor')) {
         if (!tree.merged) throw new Error('exit 1')
         return ''
@@ -61,7 +63,7 @@ describe('trimRepoWorktrees — only what can be rebuilt, only where the work is
   it('removes node_modules of a merged, clean, idle worktree and nothing else', async () => {
     const { deps, removed } = world({ done: { head: 'a', merged: true, status: '', touched: old } })
     const result = await trimRepoWorktrees(MAIN, NOW, deps)
-    expect(removed).toEqual([`${wt('done')}/node_modules`])
+    expect(removed).toEqual([path.join(wt('done'), 'node_modules')])
     expect(result.trimmed).toEqual([wt('done')])
   })
 
@@ -83,12 +85,12 @@ describe('trimRepoWorktrees — only what can be rebuilt, only where the work is
       partial: { head: 'p', merged: false, cherry: '- aaa\n+ ccc', status: '', touched: old }
     })
     await trimRepoWorktrees(MAIN, NOW, deps)
-    expect(removed).toEqual([`${wt('rebased')}/node_modules`])
+    expect(removed).toEqual([path.join(wt('rebased'), 'node_modules')])
   })
 
   it('keeps a worktree a running process works in', async () => {
     const { deps, removed } = world({ done: { head: 'a', merged: true, status: '', touched: old } })
-    await trimRepoWorktrees(MAIN, NOW, { ...deps, processCwds: async () => [`${wt('done')}/src`] })
+    await trimRepoWorktrees(MAIN, NOW, { ...deps, processCwds: async () => [path.join(wt('done'), 'src')] })
     expect(removed).toEqual([])
   })
 
@@ -129,13 +131,14 @@ describe('trimRepoWorktrees — only what can be rebuilt, only where the work is
 
 describe('mainTreesOf', () => {
   it('maps card directories to their distinct main trees and skips non-repos', async () => {
+    const bare = path.resolve('/bare')
     const git: TrimGit = {
       run: async (cwd) => {
-        if (cwd.startsWith('/repo')) return '/repo/.git'
-        if (cwd === '/bare') return '/srv/bare.git'
+        if (cwd.startsWith(MAIN)) return path.join(MAIN, '.git')
+        if (cwd === bare) return path.resolve('/srv/bare.git')
         throw new Error('not a repo')
       }
     }
-    expect(await mainTreesOf(git, ['/repo', '/repo/.claude/worktrees/a', '/tmp', '/bare'])).toEqual(['/repo'])
+    expect(await mainTreesOf(git, [MAIN, wt('a'), path.resolve('/tmp'), bare])).toEqual([MAIN])
   })
 })

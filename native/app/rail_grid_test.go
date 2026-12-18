@@ -36,10 +36,10 @@ func shownCount(f *fakeNative) map[string]int {
 }
 
 func TestTheRailKeepsItsWebViewsUnderTheDesktopsCap(t *testing.T) {
-	s, src, _, cancel := deepStore(t)
+	s, _, _, cancel := deepStoreAs(t, func(src *deepSource) source.Source { return cookieDeep{src} })
 	defer cancel()
 	native := &fakeNative{ready: true}
-	s.src, s.Native = cookieDeep{src}, native
+	s.Native = native
 	for i := 0; i < railNativeMax+2; i++ {
 		addBrowser(s, "rr-x"+string(rune('a'+i)), "Page "+string(rune('A'+i)), "https://x.example/"+string(rune('a'+i)))
 	}

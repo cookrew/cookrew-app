@@ -146,12 +146,25 @@ describe('serve here, import there', () => {
     const listed = (await (
       await fetch(`${origin}/v1/doors/@${HANDLE}/${TEAM}`)
     ).json()) as DoorRecord
-    expect(listed.title).toBe('COOKREW Alpha')
-    expect(listed.transport).toBe('relay')
-    expect(listed.priceUsd).toBe('2.50')
-    expect(listed.sealKey).toBeTruthy()
-    // Nothing about where the owner's machine actually is.
-    expect(JSON.stringify(listed)).not.toContain(String(app.port))
+    // The complete listing contains only the supplied face, the relay address,
+    // the seal key and registry-owned metadata, not the owner's listener.
+    expect(listed).toEqual({
+      handle: HANDLE,
+      name: TEAM,
+      title: 'COOKREW Alpha',
+      door: 'Pilot',
+      agents: 3,
+      address: `${origin}/${NAME}`,
+      transport: 'relay',
+      access: 'paid',
+      priceUsd: '2.50',
+      rails: ['x402', 'stripe'],
+      sealKey: expect.stringMatching(/^MCowBQYDK2VuAyEA[A-Za-z0-9_-]{43}$/),
+      seenAt: expect.any(Number),
+      live: true,
+      stars: 0,
+      today: { lines: 0, calls: 0 }
+    })
 
     // ── THE OTHER END, which knows only the name ────────────────────────
     const proxy = await startRelayProxy({})
