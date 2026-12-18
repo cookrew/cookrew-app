@@ -13,7 +13,7 @@ import { ABORT } from '../shared/seal2/spec'
 import type { Seal2Stream } from '../shared/seal2/stream'
 import { openSeal2Live } from './seal2-live'
 import { proveSuccessor } from '../shared/seal2/successor'
-import { RELAY_LINE_MARKER, SEALED_PEER_HEADER, SEALED_V2_HEADER } from './seal-proof'
+import { cameOverRelayLine, RELAY_LINE_MARKER, SEALED_PEER_HEADER, SEALED_V2_HEADER } from './seal-proof'
 import { RELAY_SESSION_HEADER } from '../shared/machine-relay'
 import { sealBodyLimits, sealBudget, serveHttpStream } from './seal2-serve-http'
 
@@ -67,6 +67,8 @@ const METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIO
 export interface SealOuter {
   readonly device?: string
   readonly deviceName?: string
+  /** It came down the relay line itself (seal-proof.ts · cameOverRelayLine), so `device` is the relay's word. */
+  readonly line?: boolean
 }
 
 /** Who is at the other end of a v2 session, as the handshake proved it. */
@@ -80,8 +82,8 @@ export interface SealDeviceDeps {
   /** This desktop's account device key; null with no account, and then no device hello is answered. */
   self(): DeviceSigner | null
   readonly verify: DeviceVerifier
-  /** Is this device one of this account's machines, allowed to dial this one? Unknown means no. */
-  trusted(deviceId: string): Promise<boolean>
+  /** Is this device one of this account's machines, allowed to dial this one? Unknown means no. `outer` is the relay's word on who sent the hello. */
+  trusted(deviceId: string, outer?: SealOuter): Promise<boolean>
   /**
    * Is it still let in by what this Mac knows now, asking nobody (a desktop the owner blocked since its hello is
    * not)? Asked again as its session is confirmed: the hello's `trusted` may have waited on cookrew.dev meanwhile.
@@ -115,6 +117,12 @@ export interface SealTerminusDeps {
    * "http" streams go to the companion as before, where the pairing token is what is asked for.
    */
   deviceHttp?(deviceId: string, method: string, path: string): boolean
+  /**
+   * The credential a device-mode peer's "http" streams are let in with, set on each inner request in place of
+   * whatever it carried (a sandbox's own computers of the account: no pairing, sandbox-owner-seal.ts). Absent,
+   * or null for that device: the request goes in with its own, as before.
+   */
+  deviceCredential?(deviceId: string): string | null
   /** Absent: device hellos are refused. */
   readonly device?: SealDeviceDeps
   onSealed?(notice: SealedNotice): void
@@ -154,7 +162,8 @@ export async function routeSeal(request: http.IncomingMessage, response: http.Se
   const { headers } = request
   await terminus.handle(request, response, {
     device: stringOf(headers[RELAY_DEVICE_HEADER]),
-    deviceName: stringOf(headers[RELAY_DEVICE_NAME_HEADER])
+    deviceName: stringOf(headers[RELAY_DEVICE_NAME_HEADER]),
+    ...(cameOverRelayLine(request) ? { line: true } : {})
   })
 }
 
@@ -608,7 +617,7 @@ export function createSealTerminus(deps: SealTerminusDeps): SealTerminus {
     const { deviceId } = accepted.peer
     // The relay names who sent this; a hello in another device's name is not believed.
     if (outer.device !== undefined && outer.device !== deviceId) return reply(response, 403, { error: 'not that device' })
-    if (!(await deps.device.trusted(deviceId).catch(() => false))) return reply(response, 403, { error: 'not a machine of this account' })
+    if (!(await deps.device.trusted(deviceId, outer).catch(() => false))) return reply(response, 403, { error: 'not a machine of this account' })
     hold(accepted.session.id, { v: 2, accepted, peer: { mode: 'device', deviceId }, outer, until: now() + SEAL_PENDING_MS })
     reply(response, 200, { session: accepted.session.id, accept: accepted.accept })
   }
@@ -628,7 +637,12 @@ export function createSealTerminus(deps: SealTerminusDeps): SealTerminus {
           if (!allowed) return stream.abort(ABORT.refused, 'not a route for this device')
         }
         const sealedPeer = peer.mode === 'device' ? peer.deviceId : undefined
-        return serveHttpStream(stream, { dial: deps.dial, headersFor: (asked) => innerHeaders(asked, outer, sealedPeer, true), log, budget })
+        const credential = sealedPeer === undefined ? null : (deps.deviceCredential?.(sealedPeer) ?? null)
+        const headersFor = (asked: Readonly<Record<string, string>>): Record<string, string> => {
+          const inner = innerHeaders(asked, outer, sealedPeer, true)
+          return credential === null ? inner : { ...inner, authorization: `Bearer ${credential}` }
+        }
+        return serveHttpStream(stream, { dial: deps.dial, headersFor, log, budget })
       }
       // Own entries only: a kind named for something every object has ("constructor") is no handler.
       const kinds = deps.kinds ?? {}

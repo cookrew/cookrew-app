@@ -77,6 +77,8 @@ const companion = (terminus: () => SealTerminus | undefined): Server =>
   })
 
 const code = newConnectCode()
+/** What a sandbox lets its own computers in with (sandbox-owner-seal.ts); null on a desktop. */
+let sandboxCredential: string | null = null
 const sealed: SealedNotice[] = []
 let world: RelayWorld
 const opened: Seal2Link[] = []
@@ -89,6 +91,7 @@ beforeAll(async () => {
     device: { self: () => mac.signer, verify: verifyDevice, trusted: async (deviceId) => deviceId === other.id, admits: (deviceId) => deviceId === other.id },
     // Only what this suite lets a desktop peer reach: a lane names its routes (owner: http off by default).
     deviceHttp: (deviceId, _method, path) => deviceId === other.id && path.startsWith('/api/') && path !== '/api/refused-route',
+    deviceCredential: (deviceId) => (deviceId === other.id ? sandboxCredential : null),
     kinds: {
       echo: (stream, peer) => {
         stream.respond(200, { peer: peer.mode })
@@ -283,6 +286,19 @@ describe('device mode (desktop to desktop on one account) through the real relay
     const desk = await otherDesktop()
     await readBody((await sealedFetch(desk.connection, { method: 'GET', path: '/api/v2-desk', headers: { authorization: MACHINE_KEY } })).body)
     expect(seen.at(-1)).toMatchObject({ path: '/api/v2-desk', v2: '1' })
+  })
+
+  it('on a sandbox, goes in under the sandbox\'s own credential for that device, never what was sent (no pairing)', async () => {
+    sandboxCredential = 'canary-sandbox-credential'
+    try {
+      const [from, fromExchange] = mark()
+      const link = await otherDesktop()
+      await readBody((await sealedFetch(link.connection, { method: 'GET', path: '/api/sandbox-owner', headers: { authorization: 'Bearer sealed-road' } })).body)
+      expect(seen.at(-1)).toMatchObject({ path: '/api/sandbox-owner', authorization: 'Bearer canary-sandbox-credential', peer: world.otherDesktop.id })
+      expect(world.relayCouldRead(from, fromExchange)).not.toContain('canary-sandbox-credential')
+    } finally {
+      sandboxCredential = null
+    }
   })
 
   it('opens on the device keys, carries a machine-keyed request, and the relay reads none of it', async () => {
