@@ -494,10 +494,6 @@ func (s *Store) stopAgentsChat(c *ui.Context, k Ink, ws *FleetWorkspace, w, h fl
 	arts := chatArtifacts(ws, lanes)
 	width := f32(max(1, w-s.crewLeft))
 	foot := chatFoot(w)
-	if k.sorbet != nil && s.oneBarOn() {
-		// Keep the last sender above the preview and keyboard tools while typing.
-		foot += sorbetBarLift
-	}
 	page := ui.Column(c.Key("agents-chat-" + ws.ID)).Absolute().Left(f32(s.crewLeft)).Top(0).Width(width).
 		Height(max(1, f32(h)-foot)).Clip()
 	page.Children(func() {

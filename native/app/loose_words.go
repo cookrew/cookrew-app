@@ -41,6 +41,8 @@ type loosePile struct {
 	taking  string // agent receiving the pile; wait for its acknowledgement before the flight
 	// gen counts this window's own changes to the pile: a read begun before one is stale.
 	gen int
+	// rects: each waiting bubble as the last frame drew it (window DIPs), where its ghost starts.
+	rects map[int64]ui.Rect
 }
 
 type looseSend struct {
@@ -54,6 +56,8 @@ type looseSend struct {
 type looseSwallow struct {
 	word source.LooseWord
 	from time.Time
+	// gulped: its ghost flies into the pill (gulp_pill.go); its bubble only keeps its place.
+	gulped bool
 }
 
 const (
@@ -243,28 +247,40 @@ func (s *Store) looseTakeNow(id, words, who string, back func()) {
 			return
 		}
 		s.markSent(id, words)
-		s.looseSwallowInto(id)
+		s.looseSwallowInto(id, shownWords(words))
 		s.loose.taken = append(s.loose.taken, take)
 		s.leaveToast(s.agentName(id, s.promptRows()), "received "+ideaCount(max(0, len(take.Texts)-1))+" as a prompt")
 	})
 }
 
-// looseSwallowInto: the waiting words leave the foot, shrinking into the agent that took them
-// (an @, or a new agent made from the box, which main gave them to); its message lights once
-// they are in. The pile is read again soon, for the handover's record.
-func (s *Store) looseSwallowInto(id string) {
+// looseSwallowInto: the waiting words leave the foot, drawn into the pill at the box's left as it
+// gulps them for the agent that took them (an @, or a new agent made from the box, which main gave
+// them to), own (the box's words) last; its message lights once they are in (gulp_pill.go). The
+// pile is read again soon, for the handover's record.
+func (s *Store) looseSwallowInto(id, own string) {
+	ghosts := make([]gulpGhost, 0, len(s.loose.words))
+	for _, w := range s.loose.words {
+		if r, ok := s.loose.rects[w.ID]; ok && r.W > 0 {
+			ghosts = append(ghosts, gulpGhost{text: w.Text, from: r})
+		}
+	}
+	land := s.gulpInto(id, ghosts, own)
 	if len(s.loose.words) == 0 {
 		return
 	}
 	now := time.Now()
 	for _, w := range s.loose.words {
-		s.loose.swallow = append(s.loose.swallow, looseSwallow{word: w, from: now})
+		s.loose.swallow = append(s.loose.swallow, looseSwallow{word: w, from: now, gulped: land > 0})
 	}
 	s.loose.words = nil
 	s.loose.gen++
 	s.loose.at = time.Time{}
-	s.wakeAfter(looseSwallowFor)
-	s.chatLater(looseSwallowFor, func() {
+	lit := looseSwallowFor
+	if land > 0 {
+		lit = land + 80*time.Millisecond
+	}
+	s.wakeAfter(lit)
+	s.chatLater(lit, func() {
 		s.slips.jump, s.slips.flash = id, id
 		s.chatFlashUntil = time.Now().Add(1200 * time.Millisecond)
 		s.wakeAfter(1200 * time.Millisecond)
@@ -288,6 +304,10 @@ func (s *Store) looseFeed(c *ui.Context, k Ink, width float32) {
 	ui.Column(c.Key("loose-words")).Width(width).Gap(6).AlignItems(ui.End).Children(func() {
 		for _, sw := range live {
 			if c.Preferences().ReduceMotion {
+				continue
+			}
+			if sw.gulped {
+				s.looseBubble(c, k, sw.word, width, false).Opacity(0)
 				continue
 			}
 			t := float32(min(1, float64(now.Sub(sw.from))/float64(looseSwallowFor)))
@@ -326,6 +346,12 @@ func (s *Store) looseBubble(c *ui.Context, k Ink, w source.LooseWord, width floa
 			ui.Text(c, looseSpeaker(w.Who)+" · "+time.UnixMilli(int64(w.At)).Format("15:04")).Font(k.metaFace()).FontSize(12).TextColor(k.Muted).SingleLine().MaxWidth(width * .78)
 			bubble := ui.Row(c).MaxWidth(max(1, width*0.78)).Padding(6, 11).Gap(8).Radius(k.R(14)).Background(k.Paper2).
 				AlignItems(ui.Center)
+			if droppable {
+				if s.loose.rects == nil {
+					s.loose.rects = map[int64]ui.Rect{}
+				}
+				s.loose.rects[w.ID] = bubble.Bounds()
+			}
 			if k.sorbet != nil {
 				bubble.Background(k.sorbet.butterA).Radius(k.R(sorbetPanelR)).Padding(9, 12)
 			} else {

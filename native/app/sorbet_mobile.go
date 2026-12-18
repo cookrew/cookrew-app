@@ -75,34 +75,3 @@ func sorbetCount(c *ui.Context, k Ink, n int, inverted bool) {
 		ui.Text(c, text).Font(k.Face).FontWeight(800).FontSize(sorbetBadge).TextColor(fg).NoWrap()
 	})
 }
-
-// The expanded capsule shares the original keys, hit targets and file drops.
-// Use the compact controls when the keyboard or a full agent needs the space.
-func (s *Store) sorbetBar(k Ink) bool {
-	return k.sorbet != nil && s.oneBarOn() && s.full == "" && !s.pr.trayUp && !s.pr.who
-}
-
-func (s *Store) sorbetTab(c *ui.Context, k Ink, which string, pic func(ui.Color), n int, hot bool, label string, press func()) ui.Element {
-	lit := s.p6.pending == which
-	fg, bg := k.Ink, ui.Transparent
-	if lit {
-		fg, bg = k.sorbet.white, k.sorbet.black
-	}
-	name := "Artifacts"
-	if which == "agents" {
-		name = "Agents"
-	}
-	el := ui.Row(c.Key("dock-" + which)).Grow(1).Width(0).Height(sorbetTabH).Radius(k.R(sorbetBarR)).Background(bg).
-		Gap(7).AlignItems(ui.Center).Justify(ui.Center).Label(label).Tooltip(label).OnClick(press)
-	el.Children(func() {
-		pic(fg)
-		ui.Text(c, name).Font(sorbetHeavy).FontSize(14).FontWeight(800).TextColor(fg).SingleLine().Shrink(1).IgnoreInput(true)
-		if n > 0 {
-			sorbetCount(c, k, n, lit)
-		}
-		if hot {
-			ui.Box(c).Size(6, 6).Radius(k.R(3)).Background(k.sorbet.peachB).IgnoreInput(true)
-		}
-	})
-	return tapFeel(el, k.Ink, sorbetBarR)
-}

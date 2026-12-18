@@ -99,17 +99,22 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) ui.Element {
 	sug := s.promptSuggestions(focused, *d, rows)
 	trayUp := narrow && (focused || s.listening() || s.promptToolsShown(to, waiting, w))
 	p.trayUp = trayUp
-	expanded := s.sorbetBar(k)
-	if expanded {
-		bar := ui.Row(c.Key("sorbet-dock")).Absolute().Left(float32(x)).Width(float32(pw)).Height(sorbetBarH).Top(float32(y)-sorbetBarLift).
-			Padding(sorbetBarPad).Gap(4).Background(k.Card).Radius(k.R(sorbetBarR)).Shadow(0, 10, 20, 0, k.shadow(k.sorbet.shadow)).ZIndex(40)
-		bar.Children(func() { s.dockIcons(c, k, s.dockPending()) })
-		s.m17.barKeeps = append(s.m17.barKeeps, bar)
+	// One bar (full_active.go · oneBarOn): the pill of agents | artifacts stands at the box's left
+	// on the chat page and in full view alike, in every look (gulp_pill.go); the box keeps the rest of the row.
+	icons := s.oneBarOn()
+	if icons {
+		gap := float64(pillGap)
+		if narrow {
+			gap = pillGapNarrow
+		}
+		s.gulp.pillX = float32(x)
+		s.promptPill(c, k, x, y, focused)
+		x, pw = x+pillW+gap, pw-pillW-gap
+		s.gulp.words = p.inRef.Bounds(c)
+	} else {
+		steadyGap(c)
 	}
 	lift := 0.0 // --cr-tray-lift: what stands over the box stands over the tray too
-	if expanded {
-		lift = sorbetBarLift
-	}
 	if trayUp {
 		lift = 32 + 8
 	}
@@ -193,15 +198,8 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) ui.Element {
 	} else {
 		frame = frame.Draw(record).InsetShadow(0, 0, 0, 1.5, ring).Shadow(0, 8, 28, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(0.2))).Shadow(0, 1, 3, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(0.1)))
 	}
-	// One bar (full_active.go · oneBarOn): the capsule's icons head the box on the chat page and in
-	// full view alike; the agent's chip follows them when the words go to one.
-	icons := s.oneBarOn()
 	chatSlot := icons && to == ""
 	placed := At(frame.Children(func() {
-		if icons && !expanded {
-			ui.Row(c).Gap(2).Padding(0, 0, 0, 4).Shrink(0).AlignItems(ui.Center).Children(func() { s.dockIcons(c, k, s.dockPending()) })
-			ui.Box(c).Size(1, 22).Background(k.Hair2).Margin(0, 4)
-		}
 		// The one bar has no agent chip, on a desk as on a phone (owner 12-18, L276: 桌面跟手机一样):
 		// the full view's head and "Reply to …" name the agent, the capsule's agents list turns to another.
 		if !chatSlot && !icons {
