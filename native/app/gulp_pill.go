@@ -40,6 +40,11 @@ const (
 	gulpOpen       = 140 * time.Millisecond // the stretch before the first landing
 	gulpRipple     = 480 * time.Millisecond
 	gulpHold       = 500 * time.Millisecond // the face stays a little after the spring
+	// The agent shows first, above the pill; after the last word lands, its badge rises
+	// to the newest message row and merges into it as the row lights.
+	gulpEmerge    = 190 * time.Millisecond
+	gulpLiftDelay = 120 * time.Millisecond
+	gulpLift      = 380 * time.Millisecond
 )
 
 // gulpNow is the gulp's clock (a test stands it still).
@@ -61,6 +66,8 @@ type gulpState struct {
 	host, words ui.Rect
 	// pillX is the pill's left in the stage: the capsule's lists rise from it on a desk.
 	pillX float32
+	// row is the latest message row of the @'d agent in the feed, in window DIPs (chatBlock).
+	row ui.Rect
 }
 
 // gulpInto starts the pill swallowing words for the agent id: the ghosts given (from the feed),
@@ -80,10 +87,10 @@ func (s *Store) gulpInto(id string, ghosts []gulpGhost, own string) time.Duratio
 	}
 	out := make([]gulpGhost, len(ghosts))
 	for i, g := range ghosts {
-		g.delay = time.Duration(min(i, gulpStaggerMax)) * gulpStagger
+		g.delay = gulpEmerge + time.Duration(min(i, gulpStaggerMax))*gulpStagger
 		out[i] = g
 	}
-	s.gulp.id, s.gulp.from, s.gulp.ghosts = id, gulpNow(), out
+	s.gulp.id, s.gulp.from, s.gulp.ghosts, s.gulp.row = id, gulpNow(), out, ui.Rect{}
 	s.wakeAfter(16 * time.Millisecond)
 	return s.gulpLands()
 }
@@ -101,6 +108,9 @@ func gulpWordsW(words string) float32 {
 	return w
 }
 
+// gulpArrives is how long after the last word lands the agent badge reaches its message row.
+func gulpArrives() time.Duration { return gulpLiftDelay + gulpLift }
+
 // gulpLands is when the last word lands, from the gulp's start.
 func (s *Store) gulpLands() time.Duration {
 	if len(s.gulp.ghosts) == 0 {
@@ -116,7 +126,7 @@ func (s *Store) gulpOn() (time.Duration, bool) {
 	}
 	t := gulpNow().Sub(s.gulp.from)
 	if t >= s.gulpLands()+gulpSettle+gulpHold {
-		s.gulp.id, s.gulp.ghosts = "", nil
+		s.gulp.id, s.gulp.ghosts, s.gulp.row = "", nil, ui.Rect{}
 		return 0, false
 	}
 	return t, true
@@ -207,6 +217,7 @@ func (s *Store) promptPill(c *ui.Context, k Ink, x, y float64, focused bool) {
 		if motion {
 			s.gulpRing(c, k, t)
 			s.gulpGhosts(c, k, t)
+			s.gulpBadge(c, k, t)
 		} else {
 			steadyGap(c)
 			steadyGap(c)
@@ -227,7 +238,7 @@ func (s *Store) gulpRing(c *ui.Context, k Ink, t time.Duration) {
 	v := float32(t-first) / float32(gulpRipple)
 	d := float32(dockIconD) + 30*(1-(1-v)*(1-v))
 	cx, cy := float32(pillPad+dockIconD/2), float32(promptBoxH/2)
-	ui.Box(c.Key("gulp-ring")).Absolute().Left(cx-d/2).Top(cy-d/2).Size(d, d).Radius(d/2).
+	ui.Box(c.Key("gulp-ring")).Absolute().Left(cx-d/2).Top(cy-d/2).Size(d, d).Radius(k.R(d/2)).
 		Border(2, k.Gold.Alpha(0.6*(1-v))).IgnoreInput(true)
 }
 
@@ -268,4 +279,69 @@ func (s *Store) gulpIconPop(c *ui.Context) float32 {
 		return 1
 	}
 	return 1 + 0.22*max(0, s.gulpSpring(t))
+}
+
+// gulpBadge is the @'d agent drawn first: its face and name pop up from the pill's
+// agents half, sit above the pill while words fly in, then rise and merge into the
+// latest message row. The row keeps the existing format; the badge is only the hand-off.
+func (s *Store) gulpBadge(c *ui.Context, k Ink, t time.Duration) {
+	a := s.gulpAgent()
+	h := s.gulp.host
+	if a == nil || h.W == 0 {
+		steadyGap(c)
+		return
+	}
+	land := s.gulpLands()
+	liftAt := land + gulpLiftDelay
+	liftEnd := liftAt + gulpLift
+	if t >= liftEnd {
+		steadyGap(c)
+		return
+	}
+	const faceD, chipH = float32(28), float32(40)
+	tw, _ := c.MeasureText(0, ui.Span{Text: a.Name, Font: k.Face, Size: 12.5, Weight: 800})
+	bw := min(float32(190), 6+faceD+7+tw+11)
+	bh := chipH
+	clamp01 := func(v float32) float32 { return max(0, min(1, v)) }
+	cubic := func(u float32) float32 { return 1 - (1-u)*(1-u)*(1-u) }
+	// Home: right above the pill, where the agent is introduced.
+	homeX, homeY := h.X-4, h.Y-bh-8
+	// One: emerge from the pill's agents half toward home.
+	eu := clamp01(float32(t) / float32(gulpEmerge))
+	fromX, fromY := h.X+pillPad+dockIconD/2-bw/2, h.Y+h.H/2-bh/2
+	x := fromX + (homeX-fromX)*cubic(eu)
+	y := fromY + (homeY-fromY)*cubic(eu)
+	alpha := clamp01(float32(t) / (float32(gulpEmerge) * 0.45))
+	// Two: lift from home into the avatar slot of the latest message row.
+	if t >= liftAt {
+		ru := clamp01(float32(t-liftAt) / float32(gulpLift))
+		target := s.gulp.row
+		if target.W > 0 && target.H > 0 {
+			faceSize, padY := float32(32), float32(0)
+			if k.sorbet != nil {
+				faceSize, padY = sorbetAgentFace, 3
+			}
+			// Land the badge's face on the row's avatar centre.
+			tx := target.X + faceSize/2 - (6 + faceD/2)
+			ty := target.Y + padY + faceSize/2 - bh/2
+			e := ru * ru * (3 - 2*ru) // ease in-out: gentle take-off, soft landing
+			x = homeX + (tx-homeX)*e
+			y = homeY + (ty-homeY)*e
+			if ru > 0.78 {
+				alpha *= 1 - (ru-0.78)/0.22
+			}
+		} else if ru > 0.4 {
+			alpha *= 1 - (ru-0.4)/0.6 // no row to land in: fade where it is
+		}
+	}
+	if alpha <= 0 {
+		steadyGap(c)
+		return
+	}
+	ui.Row(c.Key("gulp-badge")).Absolute().Left(x-h.X).Top(y-h.Y).Size(bw, bh).Padding(0, 5, 0, 6).Gap(7).
+		AlignItems(ui.Center).Radius(k.R(bh/2)).Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).
+		Shadow(0, 6, 18, 0, k.shadow(k.Shadow)).Opacity(alpha).IgnoreInput(true).Children(func() {
+		s.barAgentFace(c, a, faceD)
+		ui.Text(c, a.Name).Font(k.Face).FontSize(12.5).FontWeight(800).TextColor(k.Ink).SingleLine().Shrink(1)
+	})
 }

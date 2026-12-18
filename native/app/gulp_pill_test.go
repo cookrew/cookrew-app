@@ -55,7 +55,7 @@ func TestGulpPillSwallowsForTheAt(t *testing.T) {
 	if s.gulp.id != reviewer.ID || len(s.gulp.ghosts) != 3 || s.gulp.ghosts[2].text != "看一下" {
 		t.Fatalf("gulp %q with %+v", s.gulp.id, s.gulp.ghosts)
 	}
-	if s.gulp.ghosts[1].delay != gulpStagger {
+	if s.gulp.ghosts[1].delay != gulpEmerge+gulpStagger {
 		t.Fatalf("the words should go one after another: %+v", s.gulp.ghosts)
 	}
 	first := s.gulp.ghosts[0].delay + gulpFly
@@ -71,12 +71,18 @@ func TestGulpPillSwallowsForTheAt(t *testing.T) {
 	tt.SetPreferences(ui.Preferences{ReduceMotion: false, TextScale: 1})
 	start := s.gulp.from
 	defer func() { gulpNow = time.Now }()
-	for _, ms := range []int{0, 120, 240, 330, 425, 520, 640, 900} {
+	for _, ms := range []int{0, 100, 200, 330, 430, 560, 680, 780, 900, 1010, 1130, 1300} {
 		at := start.Add(time.Duration(ms) * time.Millisecond)
 		gulpNow = func() time.Time { return at }
 		tt.Frame()
 		tt.Frame() // the ghosts and the ring read the pill's place from the frame before
 		shot(t, tt, "gulp-"+strconv.Itoa(ms)+".png")
+	}
+	if s.gulp.row.W == 0 || s.gulp.row.H == 0 {
+		t.Fatalf("no latest-message row for the agent badge: %+v", s.gulp.row)
+	}
+	if gulpArrives() >= gulpSettle+gulpHold {
+		t.Fatalf("the badge should land before the gulp ends: %v vs %v", gulpArrives(), gulpSettle+gulpHold)
 	}
 	end := start.Add(s.gulpLands() + gulpSettle + gulpHold)
 	gulpNow = func() time.Time { return end }
