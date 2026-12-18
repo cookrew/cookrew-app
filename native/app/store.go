@@ -335,7 +335,9 @@ type Store struct {
 	// chatRowH is each message row's measured height; only the rows in sight are built (agents_chat.go).
 	chatRowH map[string]float32
 	// loose is the chat page's words waiting for an @ (loose_words.go).
-	loose     loosePile
+	loose loosePile
+	// gulp is the pill at the box's left and the words it is swallowing (gulp_pill.go).
+	gulp      gulpState
 	chatViewH float64
 	// chatShown: the agents whose block stood in the timeline this run; one stays until read.
 	chatShown  map[string]bool

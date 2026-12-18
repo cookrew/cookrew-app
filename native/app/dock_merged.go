@@ -121,9 +121,11 @@ func (s *Store) dockCapsule(c *ui.Context, k Ink, d dockPendingData) {
 	s.m17.barKeeps = append(s.m17.barKeeps, row)
 }
 
-// dockIcons are the capsule's two icons, artifacts then agents: in the capsule, or at the head of
-// the chat page's box, the two made one (owner 12-17: 把待办胶囊和输入框合并).
+// dockIcons are the capsule's two icons, agents then artifacts with a seam between (owner 12-18:
+// agents left, artifacts right): in the folded capsule, or as the pill at the box's left (gulp_pill.go).
 func (s *Store) dockIcons(c *ui.Context, k Ink, d dockPendingData) {
+	s.dockAgentsIcon(c, k, d)
+	ui.Box(c).Size(1, 22).Background(k.Hair2).IgnoreInput(true)
 	n := len(d.items) + len(d.ritems)
 	arts := s.dockIcon(c, k, "artifacts", "notes", n, false, dockCountLabel("Artifacts", n, "new"))
 	arts.Draw(func(_ *ui.Painter, r ui.Rect) {
@@ -135,21 +137,31 @@ func (s *Store) dockIcons(c *ui.Context, k Ink, d dockPendingData) {
 	if files := arts.DroppedFiles(); files != nil {
 		s.keepDropped(files)
 	}
+}
+
+// dockAgentsIcon is the agents half: the agent glyph, or the face of the agent in full, or of the
+// one the pill is swallowing words for, popping as they land (gulp_pill.go).
+func (s *Store) dockAgentsIcon(c *ui.Context, k Ink, d dockPendingData) {
 	agentsLabel := dockCountLabel("Agents", len(d.faces), "want you")
 	if d.waiting > 0 {
 		agentsLabel += ", " + itoa(d.waiting) + " waiting"
 	}
 	icon := func(fg ui.Color) { k.Glyph(c, "agent", fg, 17).IgnoreInput(true) }
-	if a := s.barAgent(); a != nil {
+	if a := s.gulpAgent(); a != nil {
+		icon = func(ui.Color) { s.barAgentFace(c, a, dockIconD-6) }
+	} else if a := s.barAgent(); a != nil {
 		// Plan B (owner 12-18, L279): the agent in full is the capsule's agents icon — the chip and
 		// the icon were one thing in two places. Its list opens with that agent first.
 		agentsLabel += " · " + a.Name + " in view"
 		icon = func(ui.Color) { s.barAgentFace(c, a, dockIconD-6) }
 	}
-	s.dockIconWith(c, k, "agents", icon, len(d.faces), d.waiting > 0, agentsLabel).
+	el := s.dockIconWith(c, k, "agents", icon, len(d.faces), d.waiting > 0, agentsLabel).
 		Draw(func(_ *ui.Painter, r ui.Rect) {
 			s.p6.agentsIcon = rect{float64(r.X), float64(r.Y - s.headH()), float64(r.W), float64(r.H)}
 		})
+	if pop := s.gulpIconPop(c); pop != 1 {
+		el.TransformOrigin(0.5, 0.5).Scale(pop, pop)
+	}
 }
 
 func dockCountLabel(word string, n int, what string) string {
@@ -190,9 +202,6 @@ func (s *Store) dockIconWith(c *ui.Context, k Ink, which string, pic func(fg ui.
 			s.p6.pending = which
 		}
 	}
-	if s.sorbetBar(k) {
-		return s.sorbetTab(c, k, which, pic, n, hot, label, press)
-	}
 	lit := s.p6.pending == which
 	bg, fg := k.stopColors(lit)
 	if !lit && k.darkStrip() {
@@ -200,7 +209,7 @@ func (s *Store) dockIconWith(c *ui.Context, k Ink, which string, pic func(fg ui.
 	}
 	el := ui.Box(c.Key("dock-"+which)).Size(dockIconD, dockIconD).Radius(k.R(dockIconD / 2)).Background(bg).
 		AlignItems(ui.Center).Justify(ui.Center)
-	if which == "agents" && s.barAgent() != nil {
+	if which == "agents" && (s.barAgent() != nil || s.gulpAgent() != nil) {
 		el.Background(ui.Transparent)
 		if lit {
 			el.InsetShadow(0, 0, 0, 2, k.Ink)
@@ -241,12 +250,11 @@ func (s *Store) dockPendingList(c *ui.Context, k Ink, d dockPendingData, stageH 
 	if s.p6.narrow {
 		h, left, right = dockNarrowH, 8, 8
 	}
-	if s.sorbetBar(k) {
-		h += sorbetBarLift
-		left, right = sorbetMargin, sorbetMargin
-	}
 	maxH := max(160, min(420, stageH-h-dockBottom-120))
 	at := ui.Row(c.Key("dock-pending-at")).Absolute().Bottom(dockBottom + h + 8).Left(left).Right(right).Justify(ui.Center).ZIndex(41).PassThrough()
+	if !s.p6.narrow && s.oneBarOn() && s.gulp.pillX > 0 {
+		at.Left(s.gulp.pillX).Justify(ui.Start) // on a desk the list rises from the pill
+	}
 	at.Children(func() {
 		list := ui.Column(c.Key("dock-pending-"+which)).MaxHeight(maxH).Radius(k.R(16)).Background(k.Card).
 			InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 14, 36, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(0.18))).Clip().

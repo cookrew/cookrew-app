@@ -48,6 +48,7 @@ func (s *Store) promptSubmit(to string, rows []whoRow) {
 			}
 		})
 		s.endLine(plan.ID)
+		s.gulpInto(plan.ID, nil, shownWords(plan.Words)) // the pill swallows them for it (gulp_pill.go)
 		s.leaveToast(s.agentName(plan.ID, rows), shownWords(plan.Words))
 	case "agent":
 		out, _ := saidAs(withItemRef(plan.Words, item, arts), plan.ID, arts, rows)
@@ -187,7 +188,7 @@ func (s *Store) makeNew(raw string, item *promptArtifact, arts []promptArtifact,
 			if made.ID != "" {
 				s.pr.released, s.pr.standIn, s.pr.standAt = "", made.ID, at
 				if loose {
-					s.looseSwallowInto(made.ID)
+					s.looseSwallowInto(made.ID, shownWords(raw))
 				}
 			}
 			s.leaveToast("New "+harness+" agent", shownWords(raw))
