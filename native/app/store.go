@@ -381,8 +381,6 @@ type Store struct {
 	p7MemberOpen *source.RoomRow
 	// p7RoomUI is the room's sheet (p7_room_sheet.go), and p7RoomCopied the link it copied last.
 	p7RoomUI p7RoomUI
-	// rdesk is the room desk when this Store stands on a room's page (room_desk.go).
-	rdesk roomDeskUI
 	// p7RoomScroll is the room sheet's scroll place (a test pins it to measure a part where the reference has it).
 	p7RoomScroll   ui.ScrollState
 	p7RoomCopied   bool

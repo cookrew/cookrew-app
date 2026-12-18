@@ -1,7 +1,6 @@
 package app
 
 import (
-	"encoding/json"
 	"math"
 	"regexp"
 	"sort"
@@ -236,36 +235,7 @@ func p7ChatRoomOf(raw any, role string, roomID, deviceID *string) (source.ChatRo
 		collab = true
 	}
 	return source.ChatRoomNow{Role: role, RoomID: roomID, DeviceID: deviceID, Owner: owner, Workspace: workspace, State: state,
-		Members: members, Present: present, CardID: cardID, AgentName: agentName, Collab: collab, WorkAgents: p7WorkAgentsOf(r["workAgents"])}, true
-}
-
-// p7WorkAgentsOf is the room's agents that take tasks ({id, name, status}), a bad row dropped; nil for none.
-func p7WorkAgentsOf(raw any) []source.RoomWorkAgent {
-	list, ok := raw.([]any)
-	if !ok {
-		return nil
-	}
-	var out []source.RoomWorkAgent
-	for i, one := range list {
-		if i >= 64 {
-			break
-		}
-		m, ok := p7RoomRow(one)
-		if !ok {
-			continue
-		}
-		id, ok := p7RoomName(m["id"], 128)
-		if !ok {
-			continue
-		}
-		name, ok := p7RoomName(m["name"], 80)
-		if !ok {
-			name = id
-		}
-		status, _ := m["status"].(string)
-		out = append(out, source.RoomWorkAgent{ID: id, Name: name, Status: status})
-	}
-	return out
+		Members: members, Present: present, CardID: cardID, AgentName: agentName, Collab: collab}, true
 }
 
 // p7ParseRoomMessage is shared/room.ts · parseRoomMessage.
@@ -304,35 +274,11 @@ func p7ParseRoomMessage(raw any) (source.RoomMessage, bool) {
 	return out, true
 }
 
-// p7RoomMessageExtras reads what a task-aware room adds to a line: an idea's mark,
-// the line it answers, and a task's snapshot (a malformed one is dropped, the line kept).
+// p7RoomMessageExtras reads what a room adds to a line: an idea's mark and the line it answers.
 func p7RoomMessageExtras(r map[string]any, out *source.RoomMessage) {
-	if r["thought"] == nil && r["replyTo"] == nil && r["task"] == nil {
-		return
-	}
-	b, err := json.Marshal(map[string]any{"thought": r["thought"], "replyTo": r["replyTo"], "task": r["task"]})
-	if err != nil {
-		return
-	}
-	var extra struct {
-		Thought any              `json:"thought"`
-		ReplyTo any              `json:"replyTo"`
-		Task    *source.RoomTask `json:"task"`
-	}
-	if json.Unmarshal(b, &extra) != nil {
-		// Only the task can fail to decode: keep the other two.
-		extra.Task = nil
-		json.Unmarshal(b, &struct {
-			Thought *any `json:"thought"`
-			ReplyTo *any `json:"replyTo"`
-		}{&extra.Thought, &extra.ReplyTo})
-	}
-	out.Thought = extra.Thought == true
-	if n, ok := extra.ReplyTo.(float64); ok && n == math.Trunc(n) && n >= 1 && n <= 9007199254740991 {
+	out.Thought = r["thought"] == true
+	if n, ok := r["replyTo"].(float64); ok && n == math.Trunc(n) && n >= 1 && n <= 9007199254740991 {
 		out.ReplyTo = int64(n)
-	}
-	if t := extra.Task; t != nil && roomTaskValid(t) {
-		out.Task = t
 	}
 }
 
