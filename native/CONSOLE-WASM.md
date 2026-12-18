@@ -14,7 +14,7 @@ production hosts. They ran in a headless Chrome 159 with its own throwaway profi
 | script | what it drives | result |
 |---|---|---|
 | `parity/console-wasm-check.mjs` | deploy files, headers, CSP, React→Wasm worker hand-over, cold/warm/throttled load, `/invite/<token>`, `/pair`, Sign in | **23/23 PASS** (after the Sign in coordinate fix, commit 4763c4b02) |
-| `parity/console-wasm-machine.mjs` + `TestConsoleWasmFixture` | signed in through the fixture's auth host → the gate's password → the machine read through the relay → entered (`/d/<id>`) | **5/5 PASS** |
+| `parity/console-wasm-machine.mjs` + `TestConsoleWasmFixture` | signed in through the fixture's auth host → the gate's password → the machine read through the relay → entered (`/d/<id>`); then on the Devices level: `/` + query + Enter opens an agent in full and a browser on the items side, Esc/Esc, ⋯ · Account & security and the avatar's menu reach the auth host's `/account`, the prompt box makes one agent (the fake Mac's log) | **12/12 PASS** (was 5; 7 claims added 12-19) |
 | `parity/console-wasm-attach.mjs` (new) + `parity/preview.mjs` | prompt-box drop, paste into the prompt, paperclip, drop on an agent in full: bytes arrive, sha256 equal | **5/5 PASS** on this branch; **3 FAIL** on 8cf55ae2f (the 12-03 bug reproduced: the terminal got `/mygo-drop/2/Screenshot\ full.png`) |
 | scratch CDP runs | first load (both), offline reload (both), terminal paste and typing | below |
 
@@ -45,6 +45,64 @@ Served by `parity/pages-serve.mjs` (brotli q5, like Pages), cold cache and an is
 On a slow or mobile line the first visit is the main regression: about 9 MiB before anything shows.
 Every later visit is about the same as React.
 
+### First-load size: where the bytes are (read-only audit, 12-19, at e2380ef0b)
+
+How it was measured: brotli q5 (as Pages serves) with node's zlib. `go tool nm -size` does not read a
+wasm module ("unrecognized object file"), so code was attributed from the module's own `name` section.
+**The shipped module has no name section**: `mygo build` already strips it. So an unstripped copy of the
+same program was built with plain `GOOS=js go build` (47.4 MB raw / 9.47 MiB br vs 45.2 / 9.07 shipped)
+and used only for attribution. Embeds come from `go list -deps` EmbedFiles. Marginal costs come from
+probe programs (an empty js main ± one import, `-s -w`). Nothing in the repo was changed for this.
+
+| what the first load carries | raw MB | br MiB | share |
+|---|---:|---:|---:|
+| **wasm module** (6 parts of ≤8 MiB, compressed one by one: 9.10; whole: 9.07) | 45.24 | 9.07 | 98% |
+| · code section | 26.41 | 5.09 | 55% |
+| ·· cookrew `native/app` (+zoom, sorbetavatar): 6,714 functions, the shared UI | 9.79 | 1.82 | 20% |
+| ·· mygo (ui 0.57, shader 0.10, svg 0.09, text 0.07, raster, gpu, web…) | 5.62 | 1.25 | 14% |
+| ·· Go runtime, reflect, internal | 2.23 | 0.44 | 5% |
+| ·· crypto/* (tls, x509, fips140 nistec/mlkem/mldsa, hpke…) | 2.12 | 0.42 | 5% |
+| ·· net, net/http, http2 | 1.25 | 0.27 | 3% |
+| ·· encoding/* (json v2…) | 0.93 | 0.20 | 2% |
+| ·· cookrew `native/core/*` (console, source, seal2, api, ftps, shell, desk) | 0.79 | 0.16 | 2% |
+| ·· image/*, x/image/draw | 0.50 | 0.11 | 1% |
+| ·· go/parser, go/ast… (mygo's shader compiler, at run time) | 0.43 | 0.08 | 1% |
+| ·· x/text code (tables are in data) | 0.37 | 0.09 | 1% |
+| ·· charmbracelet vt / ultraviolet + uniseg (the terminal grid; **no libghostty in the js build**) | 0.30 | 0.05 | <1% |
+| ·· go-aac | 0.12 | 0.03 | <1% |
+| ·· other std/deps | 2.65 | 0.53 | 6% |
+| · data section: rodata (pclntab, type data, strings, Unicode/collation/i18n tables) + embeds | 18.77 | 3.98 | 43% |
+| ·· of it, `//go:embed` files: 33 files | 2.87 | ≈0.55 | 6% |
+| ··· avatars.json | 1.24 | 0.08 | |
+| ··· p2_replica_stage.js (also shipped as /assets/replica.js, below) | 0.78 | 0.13 | |
+| ··· fonts: nunito 0.26, nunito-heavy 0.13, inter 0.12, jetbrains-mono 0.07 (TTF) | 0.58 | 0.25 | 3% |
+| ··· the rest (tokens, emoji order, icons, shaders, brand PNG/SVG, l10n) | 0.27 | ≈0.09 | |
+| **assets/replica.js** (`<script defer>` on every load) | 0.78 | 0.13 | 1.4% |
+| wasm_exec, console-boot, index.html, sw.js, manifest | 0.03 | 0.01 | — |
+| **total** | ≈46.1 | **≈9.24** (9.21 before the two fixes) | |
+
+Concrete cuts, not applied (estimates; "probe" = measured on a probe program, the rest are reasoned):
+
+| cut | how | est. saving, br MiB | confidence |
+|---|---|---:|---|
+| `-ldflags=-s -w` | already done: `mygo build` strips (no name section; plain build is 2.2 MB raw / 0.4 MiB br larger) | 0 | measured |
+| drop `golang.org/x/text/collate` from js | its only users are `app/pet_pick.go`, `app/watch_logic.go`: a `!js` file, or on web `Intl.Collator` through syscall/js | **0.6–0.75** (probe: +2.14 MB raw, +0.75 br, some of it language tables shared with other code) | probe |
+| don't ship the replica stage twice | it is in the module (`//go:embed p2_replica_stage.js`) **and** loaded as `/assets/replica.js`; keep one. Loading it only when the first browser card shows takes the other copy off the first load too | 0.13, then 0.13 more | measured sizes |
+| AAC/MP4 decoders desktop-only | `app/prompt_voice.go` imports `mygo/audio/aac`, `/mp4` for its own decode; a browser decodes with WebAudio `decodeAudioData` | 0.17 (probe) | probe |
+| lazy fonts | embed nothing on js: fetch the 4 faces (as WOFF2, ~30% smaller) after the first frame, nunito-heavy on first use; the sign-in page needs one face | 0.2 off the critical path (0.07 less in total with WOFF2) | measured TTF sizes |
+| lazy `avatars.json` | fetched with the first face drawn, not in rodata | 0.08 | measured |
+| desktop-only packages out of the js build (build tags) | `native` (main) imports `core/shell` in files without tags (shell_clipboard.go, shell_identity.go, connect_web.go…), which brings `core/desk` and `x/image/draw`; the Windows/watch/crash/launch/update/routing code inside `app` is only ~0.24 MB raw | 0.1–0.25 (probe for `core/shell` alone: +0.23, most of it shared with `app`) | probe + names |
+| a fetch client instead of `net/http` on js | in the browser net/http runs on fetch anyway, but it links crypto/tls, x509, http2 (`core/ftps` imports tls too) | 0.25–0.4 | reasoned from the code table |
+| precompiled shaders (MyGo upstream) | `mygo/internal/shader` and `ui/shader` parse Go source at run time (go/parser, go/ast, shaderir/interp) | 0.1–0.15 | names |
+| `wasm-opt -Oz` (binaryen) on the module | after the Go link; not installed here, so unmeasured. Go's wasm usually shrinks 5–15% | 0.3–0.6 | unmeasured |
+| fetch the 6 parts in parallel | the boot already compiles while streaming (`instantiateStreaming` over the parts' concatenation) but fetches the parts **one after another**: start all 6, read them in order | 0 bytes; about 5 round trips less | reasoned |
+| a drawn splash while the module streams | index.html paints the brand card in CSS before the wasm runs | 0 bytes; first paint ≈ React's | reasoned |
+
+Together the measured/probed cuts (collate, replica twice, AAC, fonts, avatars) come to about
+1.3–1.5 MiB, from ≈9.24 to ≈7.8–7.9 MiB br. With the reasoned ones (net/http, build tags, shaders,
+wasm-opt) about 6.5–7 MiB. The floor is set by `native/app` + mygo (≈3.1 MiB br of code) and their
+rodata, which is shared UI, not dead weight.
+
 ## Gap table
 
 Legend: **OK** = the Wasm console does it (checked as noted) · **FIXED** = a gap this branch closed ·
@@ -57,8 +115,8 @@ Legend: **OK** = the Wasm console does it (checked as noted) · **FIXED** = a ga
 | Gate (account password / passkey) | console-gate.ts | p3_gate.go, webPasskey | OK for password (machine.mjs); passkey not driven | try a passkey on the real domain |
 | Device key (IndexedDB `cookrew-device`) | device-key.ts | console_js.go, same store, so one device for both | OK by code | — |
 | Devices level: machines, live read through the relay | ConsoleDevicesView | p6_rooms_devices / console_pages.go | OK (machine.mjs) | — |
-| Devices level: **header tools** (search every machine `/`, BOARD, account & security menu) | ConsoleHeaderTools.tsx (488 lines, 12-05) | not on the Devices level (screenshot: avatar only) | **GAP B** | port onto the console's Devices header; console-search.ts is the logic |
-| Devices level: **prompt box** ("New agent in …", pick a machine and workspace, "No machine to start an agent on yet") | ConsolePrompt.tsx (268, 12-05) | none at the Devices level | **GAP B** | reuse the machine Store's globalPrompt with a where-picker |
+| Devices level: **header tools** (search every machine `/`, BOARD, account & security menu) | ConsoleHeaderTools.tsx (488 lines, 12-05) | console_header_tools.go + console_search.go: the box (needs-you count, `/`), BOARD over every lit machine (kind chips, sections, ↑↓ Enter, Esc), ⋯ (N/M working, Account & security, Skin, Full screen, Refresh), the avatar's menu; drawn with the desktop's board rows and ⋯ rows | **FIXED** f4e011047 (Go tests + machine.mjs) | — |
+| Devices level: **prompt box** ("New agent in …", pick a machine and workspace, "No machine to start an agent on yet") | ConsolePrompt.tsx (268, 12-05) | console_prompt.go: under the lifted bar, the seed at its end, harness chip (that machine's presets, last used first), where chip, Enter/→ → `POST api/terminals?seat=` through the relay, madeLine's words | **FIXED** e2380ef0b (Go tests + machine.mjs) | — |
 | Shared with you: other accounts' sandboxes in the device row | SharedSandboxFrames.tsx | p7_rooms_devices.go / p6_member_room.go | OK by code (ledger [x]) | drive once on the real domain |
 | A member's room (another account's sandbox) | ConsoleRoomApp.tsx (12-10) | console_room.go | OK by code | — |
 | Owner's room on the canvas (avatars, SHARE) | ConsoleOwnerRoom.tsx (12-05) | p7_card_room_tools / p7_room_sheet | likely OK; no Go test names it | parity shot |
@@ -91,13 +149,13 @@ Legend: **OK** = the Wasm console does it (checked as noted) · **FIXED** = a ga
 | PWA manifest, icons | src/renderer/public | copied by console-wasm.mjs **from src/renderer/public** | OK; **blocks deleting the renderer** | move `public/` (icons, manifest, note-connect.js) somewhere the Wasm build owns |
 | CSP | `script-src 'self'` | + `'wasm-unsafe-eval'`; the boot shim gives MyGo's `new Function("")` a no-op | OK (no policy refusals) | MyGo fix upstream would drop the shim |
 | Offline | worker cache | worker shell + parts from the HTTP cache | OK (offline reload draws) | — |
-| First-load size | 0.15 MiB | 9.21 MiB | **GAP M** (not functional) | trim the module (strip, drop unused fonts/locales), or a splash while it streams |
+| First-load size | 0.15 MiB | 9.21 MiB (≈9.24 with the two fixes) | **GAP M** (not functional) | see "First-load size: where the bytes are" below |
 | "Not built to reach Cookrew" page | consoleParts === null | console.ReadConfig nil → machine page | L | — |
 
 ### Blocking before Phase C
 
-1. **Devices-level header tools** (search every machine, BOARD, account menu): ConsoleHeaderTools.tsx.
-2. **Devices-level prompt box**: ConsolePrompt.tsx.
+1. ~~Devices-level header tools~~ (f4e011047) and 2. ~~Devices-level prompt box~~ (e2380ef0b): done,
+   checked with Go tests and in Chrome against the fixture.
 3. **Confirm on the real domain** what the local fixtures can't show: a real machine's terminal over
    HTTP/2 (several keystrokes, paste), passkey gate, push.
 
@@ -114,8 +172,20 @@ these too), terminal text selection, ReplicaFrame's remainder, first-load size.
 | 31317c4de | `parity/console-wasm-attach.mjs` and preview.mjs's `/api/attachments` |
 | 8bc020363 | the paperclip opens the browser's file picker (`PickToSend` on web) + Go test + Chrome check |
 | 0538425ab | Paste in the browser terminal grid + Go test |
+| f4e011047 | Devices level's bar: search every machine, BOARD, ⋯, account menu (`Runtime.OpenAt` for an item) + Go tests + 5 Chrome claims |
+| e2380ef0b | Devices level's prompt box "New agent in …" (fake Mac answers `api/presets`, `api/terminals`) + Go tests + 2 Chrome claims |
 
-Verification on this branch:
+Verification on this branch (12-19, after e2380ef0b):
+- `go build ./...` green for darwin/arm64, linux/amd64, windows/amd64, js/wasm with go1.27.4.
+- `go test ./...` on darwin: every package but `app` ok; `app` has 25 failures, and running those 25
+  on 9388a2f4f (a worktree) fails the identical 25, so the two fixes add none. New tests pass:
+  TestConsoleSearchRows, TestConsoleSearchSteps, TestConsoleHeaderTools, TestConsolePromptWords,
+  TestConsolePromptBox, TestConsolePromptRefused, TestConsolePromptNoMachine, TestRuntimeOpenAt.
+- Chrome 159 headless (throwaway profile, `*.cookrew.dev` mapped to nowhere), console built with
+  loopback API and `auth.cookrew.test`: console-wasm-machine.mjs 12/12. console-wasm-check.mjs was
+  not rerun (it needs a fresh React build; nothing it covers changed).
+
+Verification before (12-19, the gap audit):
 - `go build ./...` is green for darwin/arm64, linux/amd64, windows/amd64 and js/wasm (go1.27.4), and
   `GOOS=js go vet .` is clean.
 - `go test ./...` on darwin: 15 packages ok. In `app`, 25 tests fail, and the **same 25 fail on
