@@ -4299,6 +4299,7 @@ function startSandboxBoot(): void {
   void runSandboxBoot({
     files: fsBootDir(dir),
     deviceId: () => accounts.account()?.deviceId ?? null,
+    username: () => accounts.account()?.username ?? null,
     join: async (input) => {
       const door = accountDoor?.join
       if (!door) return { ok: false, why: 'This app cannot join an account yet.' }
@@ -4321,9 +4322,10 @@ function startSandboxBoot(): void {
     createWorkspace: (name, folder) => createWorkspace(name, folder),
     focus: (workspaceId) => void switchWorkspace(workspaceId),
     // The seed store.ts made before the boot ran, taken over in place: the
-    // same rename and folder moves the workspace menu makes.
+    // same rename and folder moves the workspace menu makes. Its cards are
+    // this app's own (Conductor, TODO, pinned apps): nobody reaches a sandbox
+    // before its boot, so they stay where they are.
     adoptSeed: (workspaceId, name, dir) => {
-      if (store.workspaceState(workspaceId).nodes.length > 0) return false
       const before = store.list().workspaces.find((w) => w.id === workspaceId)?.dirs ?? []
       store.renameWorkspace(workspaceId, name)
       addWorkspaceDir(workspaceId, dir)

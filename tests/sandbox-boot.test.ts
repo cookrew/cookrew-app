@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync 
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { catalogModel, CONNECT_FOR_MS, hostModelFor, fsBootDir, runSandboxBoot, type ConnectResult, type JoinAnswer, type SandboxBootDeps } from '../src/main/sandbox-boot'
+import { catalogModel, CONNECT_FOR_MS, hostModelFor, fsBootDir, runSandboxBoot, workspaceNameFor, type ConnectResult, type JoinAnswer, type SandboxBootDeps } from '../src/main/sandbox-boot'
 import type { LiveValues } from '../src/shared/launch-settings'
 import type { SandboxBootFile, SandboxBootState } from '../src/shared/sandbox'
 
@@ -122,6 +122,32 @@ describe('runSandboxBoot', () => {
       'card Claude Code Claude /home/user/work/main Say hello'
     ])
     expect(w.states[w.states.length - 1]).toMatchObject({ step: 'ready', workspaceId: 'ws-seed' })
+  })
+
+  // Owner 2026-12-18: still two workspaces, prompt or none — the seed already held
+  // Conductor, TODO and the pinned apps, so it was never "empty". One workspace,
+  // named after the user: "anvztor's workspace".
+  it('takes the seed over under the user’s name, whatever this app put on it', async () => {
+    const w = world({ workspaces: [{ id: 'ws-seed', name: 'My Workspace' }] })
+    w.deps.username = () => 'anvztor'
+    w.deps.adoptSeed = (id, name, dir) => (w.calls.push(`adopt ${id} ${name} ${dir}`), true)
+    expect(await runSandboxBoot(w.deps)).toEqual({ step: 'ready' })
+    expect(w.calls).toContain("adopt ws-seed anvztor's workspace /home/user/work/main")
+    expect(w.calls.some((c) => c.startsWith('workspace '))).toBe(false)
+    expect(w.states[w.states.length - 1]).toMatchObject({ step: 'ready', workspaceId: 'ws-seed' })
+  })
+
+  it('a workspace it made itself is named after the user too', async () => {
+    const w = world({ workspaces: [{ id: 'a', name: 'My Workspace' }, { id: 'b', name: 'Notes' }] })
+    w.deps.username = () => 'anvztor'
+    expect(await runSandboxBoot(w.deps)).toEqual({ step: 'ready' })
+    expect(w.calls).toContain("workspace anvztor's workspace /home/user/work/main")
+  })
+
+  it('names: the user’s, else the boot file’s', () => {
+    expect(workspaceNameFor(BOOT, 'anvztor')).toBe("anvztor's workspace")
+    expect(workspaceNameFor(BOOT, '  ')).toBe('Sandbox 2')
+    expect(workspaceNameFor(BOOT, null)).toBe('Sandbox 2')
   })
 
   it('makes its own when the lone workspace has something on it', async () => {

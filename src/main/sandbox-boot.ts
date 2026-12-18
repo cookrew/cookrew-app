@@ -62,6 +62,8 @@ export interface SandboxBootDeps {
   readonly files: BootDir
   /** This sandbox's account device id; null when signed out. */
   deviceId(): string | null
+  /** The account it joined; its workspace is named after it. */
+  username?(): string | null
   join(input: { code: string; name: string }): Promise<JoinAnswer>
   live(): LiveValues | null
   setLive(values: LiveValues): boolean
@@ -78,8 +80,9 @@ export interface SandboxBootDeps {
   createWorkspace(name: string, dir: string): { id: string }
   focus(workspaceId: string): void
   /**
-   * Make an untouched seed workspace the boot's own: renamed, `dir` its one
-   * (trusted) folder. False, and nothing changed, when anything is on it.
+   * Make the seed workspace the boot's own: renamed, `dir` its one (trusted)
+   * folder, the cards this app put on it at start kept. False, nothing changed,
+   * when it cannot be taken.
    */
   adoptSeed?(workspaceId: string, name: string, dir: string): boolean
   cards(workspaceId: string): readonly { id: string; name: string }[]
@@ -230,9 +233,16 @@ async function modelStep(deps: SandboxBootDeps, model: string | null, providerId
   console.error(`[cookrew] sandbox boot: ${model === null ? 'no model of the host' : `the model ${model}`} showed in the catalog; new cards keep their own`)
 }
 
+/** ONE WORKSPACE, THE USER'S (owner 2026-12-18): "anvztor's workspace"; the boot file's name when no account shows. */
+export function workspaceNameFor(boot: SandboxBootFile, username: string | null): string {
+  const user = username?.trim()
+  return user ? `${user}'s workspace` : boot.workspace.name
+}
+
 function workspaceStep(deps: SandboxBootDeps, boot: SandboxBootFile): string {
   deps.files.mkdirp(boot.workspace.dir)
-  const found = deps.workspaces().find((w) => w.name === boot.workspace.name)
+  const name = workspaceNameFor(boot, deps.username?.() ?? null)
+  const found = deps.workspaces().find((w) => w.name === name || w.name === boot.workspace.name)
   if (found) {
     deps.focus(found.id)
     return found.id
@@ -241,16 +251,18 @@ function workspaceStep(deps: SandboxBootDeps, boot: SandboxBootFile): string {
   // an empty home has already seeded "My Workspace" (store.ts · migrateOrSeed)
   // by the time the boot runs; making a second beside it left the sandbox
   // with two, one empty. The boot's workspace IS that seed: it takes it over,
-  // its name and folder, and the agent lands there.
+  // its name and folder, and the agent lands there. 12-18: the seed is never
+  // empty by then (Conductor, TODO, the pinned apps are put on it at start),
+  // so it is taken with them, prompt or none.
   const seed = deps.workspaces()
   if (seed.length === 1 && deps.adoptSeed) {
-    const taken = deps.adoptSeed(seed[0].id, boot.workspace.name, boot.workspace.dir)
+    const taken = deps.adoptSeed(seed[0].id, name, boot.workspace.dir)
     if (taken) {
       deps.focus(seed[0].id)
       return seed[0].id
     }
   }
-  return deps.createWorkspace(boot.workspace.name, boot.workspace.dir).id
+  return deps.createWorkspace(name, boot.workspace.dir).id
 }
 
 function agentStep(deps: SandboxBootDeps, boot: SandboxBootFile, workspaceId: string): string | null {
