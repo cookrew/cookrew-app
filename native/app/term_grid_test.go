@@ -80,6 +80,19 @@ func TestGridTerminal(t *testing.T) {
 	if got != "ls\r\x1b[A\x03" {
 		t.Errorf("keys %q", got)
 	}
+	// Paste (Cmd+V, the Edit menu, a browser's paste event) types the clipboard's words into the
+	// pane; before this the grid left the paste on the floor (owner's console, 12-19 audit).
+	view.SetClipboard("echo pasted")
+	view.Command("paste")
+	pasted := ""
+	for !strings.Contains(pasted, "echo pasted") {
+		select {
+		case k := <-keys:
+			pasted += k.data
+		case <-time.After(2 * time.Second):
+			t.Fatalf("pasted %q", pasted)
+		}
+	}
 	// The view asked the pane for the size it fits, once it typed (it owns the size).
 	time.Sleep(50 * time.Millisecond)
 	src.mu.Lock()
