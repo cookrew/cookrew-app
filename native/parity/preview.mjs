@@ -3,6 +3,7 @@
 // Run after `go tool mygo build -platform web`:
 //
 //   node parity/preview.mjs   →  http://127.0.0.1:18680/?machine=preview
+import { createHash } from 'node:crypto'
 import { readdir, readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { extname } from 'node:path'
@@ -24,6 +25,7 @@ const ideas = process.argv.includes('--ideas') ? {
   taken: []
 } : null
 let nextIdea = 3
+const attachments = []
 const fleetListeners = new Set()
 const activityListeners = new Set()
 const sendFleet = (res) => res.write(`data: ${JSON.stringify({ type: 'snapshot', snapshot: snap })}\n\n`)
@@ -182,6 +184,17 @@ createServer(async (req, res) => {
     return json(res, { ok: true })
   }
   switch (`${req.method} ${path}`) {
+    case 'POST /api/attachments': {
+      // What the page saved on "the agents' machine" (a drop, a paste): kept in memory, not on disk,
+      // and listed at GET /__attachments so a check can see the bytes arrived, not a browser path.
+      const chunks = []
+      for await (const chunk of req) chunks.push(chunk)
+      const body = Buffer.concat(chunks)
+      const name = (url.searchParams.get('name') ?? 'file').replaceAll('/', '_')
+      attachments.push({ name, bytes: body.length, sha256: createHash('sha256').update(body).digest('hex') })
+      return json(res, { path: `/preview/attachments/${name}` })
+    }
+    case 'GET /__attachments': return json(res, attachments)
     case 'GET /p2-record.html': {
       // The recorder page the snapshot above came from (native/replica/record.js).
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
