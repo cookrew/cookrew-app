@@ -37,7 +37,7 @@ func (s *Store) p6PhoneHeader(c *ui.Context, k Ink, w float32) {
 			At(ui.Row(c).Height(25).AlignItems(ui.Center).Children(func() {
 				tapFeel(ui.Row(c).Size(23, 21).Justify(ui.Center).AlignItems(ui.Center).Background(k.Card).Radius(k.R(6)).Border(1, k.Hair2).Children(func() {
 					k.Glyph(c, "device", btn, 13)
-				}).Key("route-device").Label(s.machineName()).OnClick(func() { s.goStop(StopDevices) }), k.Ink, k.R(6))
+				}).Key("route-device").Label(s.machineName()).OnClick(s.dockTitlePress), k.Ink, k.R(6))
 				ws := s.routeWorkspace()
 				if ws == nil {
 					return
@@ -52,7 +52,7 @@ func (s *Store) p6PhoneHeader(c *ui.Context, k Ink, w float32) {
 					if k.sorbet != nil {
 						title.Font(sorbetHeavy).FontSize(sorbetTitle).FontWeight(800)
 					}
-				}).Key("route-workspace").OnClick(func() { s.goStop(StopWorkspaces) }), k.Ink, k.R(6))
+				}).Key("route-workspace").OnClick(s.dockTitlePress), k.Ink, k.R(6))
 				if agent == nil {
 					if k.sorbet != nil {
 						return
@@ -69,9 +69,12 @@ func (s *Store) p6PhoneHeader(c *ui.Context, k Ink, w float32) {
 			}), 40, 11.5+float64(dy))
 		}
 
-		// Right: the magnifier, the account, More.
+		// Right: the magnifier, the account, More. The phone app wears its account where
+		// More was, one button for both (owner 12-18: the account merged into the menu, as the avatar).
 		searchRight := s.p6PhoneSearchRight()
-		if _, ok := s.src.(source.AccountReader); ok {
+		if s.ConsoleAccount != nil {
+			s.consoleAvatar(c, k, 10+dy)
+		} else if _, ok := s.src.(source.AccountReader); ok {
 			if s.isCompanion() {
 				s.p7CompanionAvatar(c, k, 46)
 			} else {
@@ -89,6 +92,9 @@ func (s *Store) p6PhoneHeader(c *ui.Context, k Ink, w float32) {
 		})
 		// The pinned artifacts' button, left of the magnifier (p6_header_pins.go).
 		s.p6HeaderPins(c, k, searchRight+30+8, 10+dy)
+		if s.ConsoleAccount != nil {
+			return
+		}
 		moreBg := k.Card
 		if s.moreOpen {
 			moreBg = k.GoldSoft
@@ -96,21 +102,16 @@ func (s *Store) p6PhoneHeader(c *ui.Context, k Ink, w float32) {
 		tapFeel(ui.Box(c).Absolute().Right(10).Top(10+dy).Size(30, 28).Background(moreBg).Radius(k.R(6)).Border(1, k.Rule).Children(func() {
 			At(k.Glyph(c, "more", k.Ink, 14), 7, 6)
 			s.moreUpdateDot(c, k)
-		}).Label(s.moreButtonLabel()).OnClick(func() {
-			if s.wall != nil {
-				s.closeWorkspaceWall()
-			} else if s.moreOpen {
-				s.moreOpen = false
-			} else {
-				s.openMore()
-			}
-		}), k.Ink, k.R(6))
+		}).Label(s.moreButtonLabel()).OnClick(s.toggleMore), k.Ink, k.R(6))
 	})
 }
 
 // p6PhoneSearchRight is where the phone bar's magnifier sits from the right:
 // left of the account when there is one, else left of More.
 func (s *Store) p6PhoneSearchRight() float32 {
+	if s.ConsoleAccount != nil {
+		return 46 // the avatar stands where More was
+	}
 	if _, ok := s.src.(source.AccountReader); ok {
 		return 76
 	}
