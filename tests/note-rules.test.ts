@@ -36,8 +36,8 @@ describe('the sheet’s rules for agents', () => {
 
   it('says how the owner\'s words reach an agent (owner 12-18: 把规则写进看板里)', () => {
     expect(text).toContain("HOW THE OWNER'S WORDS REACH YOU")
-    expect(text).toContain('On the owner\'s own computer "who" is always "user"; only in a')
-    expect(text).toContain('sandbox is it the speaker\'s user id')
+    expect(text).toContain("On the owner's own computer each line is the words alone, with no speaker; only in a")
+    expect(text).toContain('sandbox is it "who: words", the speaker\'s user id')
     expect(text).toContain('or further on after a space')
     expect(text).toContain('"N NEED YOU" (a question waits on the owner) · "N REPLIED" (a reply not read yet)')
   })

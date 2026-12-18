@@ -62,13 +62,13 @@ describe('loose words: each line its speaker\'s (owner 12-18)', () => {
     expect(take.who).toEqual(['anvztor', 'drej', 'drej'])
   })
 
-  it('on a personal computer every word is the user\'s: "user: words", no user id (owner 12-18)', () => {
+  it('on a personal computer a word carries no speaker: one bare line a message (owner 12-18 L316)', () => {
     const w = words()
-    expect(w.add('w1', '帮我处理一下这个issue', 'anvztor').who).toBe('user')
+    expect(w.add('w1', '帮我处理一下这个issue', 'anvztor').who).toBeUndefined()
     w.add('w1', '最后导出报告')
     const { prompt, take } = w.take('w1', 't-a', '看一下', 'anvztor')
-    expect(prompt).toBe('user: 帮我处理一下这个issue\nuser: 最后导出报告\nuser: 看一下')
-    expect(take.who).toEqual(['user', 'user', 'user'])
+    expect(prompt).toBe('帮我处理一下这个issue\n最后导出报告\n看一下')
+    expect(take.who).toBeUndefined()
   })
 
   it('a failed handover gives the words back with their speakers', () => {
@@ -117,7 +117,7 @@ describe('loose words: each line its speaker\'s (owner 12-18)', () => {
     expect(door.takeNew('t-new', '你来处理一下')).toBeNull()
     door.add('w1', '去掉菜单栏里的workspaces和agent light')
     const got = door.takeNew('t-new', '你来处理一下', 'anvztor')
-    expect(got?.prompt).toBe('user: 去掉菜单栏里的workspaces和agent light\nuser: 你来处理一下')
+    expect(got?.prompt).toBe('去掉菜单栏里的workspaces和agent light\n你来处理一下')
     expect(door.list('w1').loose).toEqual([])
     expect(door.list('w1').taken.at(-1)?.terminalId).toBe('t-new')
     got?.giveBack()

@@ -51,8 +51,8 @@ const TEXT_MAX = 20_000
 const LOOSE_MAX = 100
 const TAKEN_KEPT = 200
 const WHO_MAX = 80
-/** The speaker of every word on a personal computer: its one person. */
-export const PERSONAL_SPEAKER = 'user'
+/** The speaker of every word on a personal computer: nobody named, so its lines are the words alone. */
+export const PERSONAL_SPEAKER = ''
 
 /** A sender's name as a line's head: one line, no colon run-ons, at most WHO_MAX. */
 export function cleanWho(who: unknown): string {
@@ -84,7 +84,7 @@ export class LooseWords {
     private readonly shared: boolean = false
   ) {}
 
-  /** Who a word is said by, as this machine names it: the user id in a sandbox, else "user". */
+  /** Who a word is said by, as this machine names it: the user id in a sandbox, else nobody. */
   private speaker(who: unknown): string {
     return this.shared ? cleanWho(who) : PERSONAL_SPEAKER
   }
