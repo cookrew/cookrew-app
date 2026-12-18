@@ -127,6 +127,13 @@ export const CONTROL_GRACE_MS = 30_000
 export const WAKE_REST_MS = 60_000
 /** How often a wait looks: each look is a process, and the wait can last all day. */
 export const READY_WATCH_MS = 30_000
+/**
+ * How often it looks right after System Settings opened: the person is at the
+ * switch now, and the device away should hear within seconds, not half a minute.
+ */
+export const READY_WATCH_FAST_MS = 2_000
+/** How long the fast looks last before the wait settles to READY_WATCH_MS. */
+export const READY_FAST_FOR_MS = 2 * 60_000
 /** An agent that has not acted for this long has left the screen. */
 export const AGENT_QUIET_MS = 20_000
 
@@ -248,6 +255,9 @@ export function createRemoteDesk(deps: RemoteDeskDeps): RemoteDesk {
   let awake = false
   let cancelWatch: (() => void) | null = null
   let told: RemoteStateId | null = null
+  /** When this run started waiting: the first minutes look often (READY_WATCH_FAST_MS). */
+  let waitFrom = Number.NEGATIVE_INFINITY
+  const nextLook = (): number => (now() - waitFrom < READY_FAST_FOR_MS ? READY_WATCH_FAST_MS : READY_WATCH_MS)
   let wokeAt = Number.NEGATIVE_INFINITY
 
   function readSettings(): RemoteSettings {
@@ -419,7 +429,10 @@ export function createRemoteDesk(deps: RemoteDeskDeps): RemoteDesk {
   const finishWait = (pane: SettingsPane): void => {
     remember({ waiting: null })
     told = null
+    waitFrom = Number.NEGATIVE_INFINITY
     deps.record('remote.ready', MACHINE, word('this Mac'), pane === 'screen' ? 'Screen Recording is on and the screen can be seen' : 'Accessibility is on')
+    // The cards' covers read the state again: the device away sees the picture without pressing Check again.
+    deps.refreshCards()
   }
 
   const checkWait = async (): Promise<void> => {
@@ -428,13 +441,14 @@ export function createRemoteDesk(deps: RemoteDeskDeps): RemoteDesk {
     const read = await machineState().catch(() => null)
     // Answered while this was reading, or a newer wait took its place.
     if (settings.waiting !== pane) return
-    if (read === null) return watch(READY_WATCH_MS)
+    if (read === null) return watch(nextLook())
     if (pane === 'accessibility' ? deps.accessibility() : read.id === 'ready') return finishWait(pane)
     if (read.id === 'needs-restart' && told !== 'needs-restart') {
       told = 'needs-restart'
       deps.record('remote.restart-needed', MACHINE, word('this Mac'), 'Screen Recording is on; Cookrew needs a restart to finish')
+      deps.refreshCards()
     }
-    watch(READY_WATCH_MS)
+    watch(nextLook())
   }
 
   function watch(ms: number): void {
@@ -613,7 +627,8 @@ export function createRemoteDesk(deps: RemoteDeskDeps): RemoteDesk {
       if (where === 'away') {
         if (held()) return refuse(stopped())
         remember({ waiting: pane })
-        watch(READY_WATCH_MS)
+        waitFrom = now()
+        watch(READY_WATCH_FAST_MS)
       }
       await deps.openSettings(pane)
       return { ok: true }

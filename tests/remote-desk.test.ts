@@ -1,7 +1,7 @@
 // THE ONE PLACE THAT SAYS WHERE THIS MACHINE'S SCREEN STANDS, AND WHO MAY DRIVE IT.
 // Everything here runs on fake lock, permission and session readers.
 import { describe, expect, it, vi } from 'vitest'
-import { createRemoteDesk, remoteGate, CONTROL_GRACE_MS, READY_WATCH_MS, STOP_HOLD_MS, WAKE_REST_MS, type RemoteDeskDeps, type RemoteSession } from '../src/main/remote-desk'
+import { createRemoteDesk, remoteGate, CONTROL_GRACE_MS, READY_FAST_FOR_MS, READY_WATCH_FAST_MS, READY_WATCH_MS, STOP_HOLD_MS, WAKE_REST_MS, type RemoteDeskDeps, type RemoteSession } from '../src/main/remote-desk'
 import { CONTROL_MS, LINUX_NO_XDOTOOL, MAC_VIEWER, WINDOWS_NO_HAND, remoteView, type RemoteBuild, type RemoteState, type ViewerWho } from '../src/shared/remote-access'
 import { SERVED_USE_REFUSED } from '../src/main/use-commands'
 
@@ -756,6 +756,51 @@ describe('away from the Mac', () => {
     await r.flush()
     expect(r.types()).toContain('remote.ready')
     expect((await r.desk.state('away')).waiting).toBe(false)
+  })
+
+  it('hears a grant within seconds of opening settings, and lifts the covers itself', async () => {
+    const r = rig({}, { grant: false })
+    r.access.screen = 'denied'
+    await r.desk.openSettings('screen', 'away')
+    r.refresh.mockClear()
+    r.session.grant = true
+    r.access.screen = 'granted'
+    r.tick(READY_WATCH_FAST_MS)
+    await r.flush()
+    expect(r.types()).toContain('remote.ready')
+    expect(r.refresh).toHaveBeenCalled()
+  })
+
+  it('looks often only at first: a wait left all day settles to one look in READY_WATCH_MS', async () => {
+    const r = rig({}, { grant: false })
+    r.access.screen = 'denied'
+    await r.desk.openSettings('screen', 'away')
+    // Walk past the fast window, one look at a time.
+    for (let t = 0; t < READY_FAST_FOR_MS; t += READY_WATCH_FAST_MS) {
+      r.tick(READY_WATCH_FAST_MS)
+      await r.flush()
+    }
+    // Once settled, a fast tick sees nothing new; a full one does.
+    r.session.grant = true
+    r.access.screen = 'granted'
+    r.tick(READY_WATCH_FAST_MS * 2)
+    await r.flush()
+    expect(r.types()).not.toContain('remote.ready')
+    r.tick(READY_WATCH_MS)
+    await r.flush()
+    expect(r.types()).toContain('remote.ready')
+  })
+
+  it('tells the covers when a restart is what is left', async () => {
+    const r = rig({}, { grant: false })
+    r.access.screen = 'denied'
+    await r.desk.openSettings('screen', 'away')
+    r.refresh.mockClear()
+    r.session.grant = true
+    r.tick(READY_WATCH_FAST_MS)
+    await r.flush()
+    expect(r.types()).toContain('remote.restart-needed')
+    expect(r.refresh).toHaveBeenCalled()
   })
 
   it('says the grant was seen when a restart is still to come', async () => {

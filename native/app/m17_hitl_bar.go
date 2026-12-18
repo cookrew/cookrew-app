@@ -250,6 +250,9 @@ func (s *Store) SetWindowFocused(on bool) {
 	if l := s.account.lock; on && l != nil {
 		l.touchAsked = false
 	}
+	if on {
+		s.remoteFocused()
+	}
 }
 
 // m17LookPass is what each frame sees: a reply in full view with the window in
