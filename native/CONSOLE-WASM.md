@@ -115,6 +115,14 @@ these too), terminal text selection, ReplicaFrame's remainder, first-load size.
 | 8bc020363 | the paperclip opens the browser's file picker (`PickToSend` on web) + Go test + Chrome check |
 | 0538425ab | Paste in the browser terminal grid + Go test |
 
+Verification on this branch:
+- `go build ./...` is green for darwin/arm64, linux/amd64, windows/amd64 and js/wasm (go1.27.4), and
+  `GOOS=js go vet .` is clean.
+- `go test ./...` on darwin: 15 packages ok. In `app`, 25 tests fail, and the **same 25 fail on
+  8cf55ae2f** (run side by side), so none come from this branch. They are pre-existing: the console
+  tests wait for the old sign-in page (it now has the brand card), pixel drift in the route and bar
+  (TestP7Parity*, TestChatParity, TestItemParity), and TestNameFromPromptMatchesRenderer.
+
 ## Before the renderer can be deleted
 
 - Phase C switch (package.json `console:build`, release.yml web-deploy, sw.js path).
