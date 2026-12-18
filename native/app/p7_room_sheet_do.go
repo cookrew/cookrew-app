@@ -34,7 +34,7 @@ func (s *Store) p7RoomReload(deviceID string) {
 // p7RoomPut is put(): the whole member list, then the room read again.
 func (s *Store) p7RoomPut(names []string, done func() string) {
 	rs := &s.p7RoomUI
-	chat, ok := s.src.(source.RoomChat)
+	chat, ok := s.roomChat()
 	if !ok || rs.Busy {
 		return
 	}
@@ -62,7 +62,7 @@ func (s *Store) p7RoomPut(names []string, done func() string) {
 // p7RoomLeave is leave(): the member's way out; the sheet closes with the view.
 func (s *Store) p7RoomLeave(key, deviceID string) {
 	rs := &s.p7RoomUI
-	chat, ok := s.src.(source.RoomChat)
+	chat, ok := s.roomChat()
 	if !ok || rs.Busy {
 		return
 	}
@@ -89,7 +89,7 @@ func (s *Store) p7RoomLeave(key, deviceID string) {
 // p7RoomNewLink is newLink(): the link on screen is revoked before a new one is minted.
 func (s *Store) p7RoomNewLink(room source.ChatRoomNow) {
 	rs := &s.p7RoomUI
-	chat, ok := s.src.(source.RoomInvites)
+	chat, ok := s.roomInvites()
 	if !ok || rs.LinkBusy || room.RoomID == nil {
 		return
 	}
@@ -117,7 +117,7 @@ func (s *Store) p7RoomNewLink(room source.ChatRoomNow) {
 // p7RoomRevokeLink is revokeLink().
 func (s *Store) p7RoomRevokeLink(room source.ChatRoomNow) {
 	rs := &s.p7RoomUI
-	chat, ok := s.src.(source.RoomInvites)
+	chat, ok := s.roomInvites()
 	if !ok || rs.LinkBusy || rs.Link == nil || room.RoomID == nil {
 		return
 	}
@@ -139,7 +139,7 @@ func (s *Store) p7RoomRevokeLink(room source.ChatRoomNow) {
 // p7RoomSetCollab is change(on): on names the warning's version as its ack.
 func (s *Store) p7RoomSetCollab(c any, on bool) {
 	rs := &s.p7RoomUI
-	chat, ok := s.src.(source.RoomChat)
+	chat, ok := s.roomChat()
 	if !ok || rs.Busy {
 		return
 	}
@@ -169,7 +169,7 @@ func (s *Store) p7RoomSetCollab(c any, on bool) {
 // p7RoomGrant is toggle(): one member's use of one browser.
 func (s *Store) p7RoomGrant(cardID, username string, on bool) {
 	rs := &s.p7RoomUI
-	chat, ok := s.src.(source.RoomChat)
+	chat, ok := s.roomChat()
 	if !ok || rs.GrantBusy != "" {
 		return
 	}

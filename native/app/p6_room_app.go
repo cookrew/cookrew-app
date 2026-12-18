@@ -139,7 +139,7 @@ func (s *Store) p6RoomAppClose() {
 // p6RoomSay says a member's words in the room, as the room's own box does
 // (p6MemberSend): with @agent an ask of its agent, else a line for the room.
 func (s *Store) p6RoomSay(deviceID, words string, done func(said string)) {
-	chat, ok := s.src.(source.RoomChat)
+	chat, ok := s.roomChat()
 	if !ok {
 		done("offline")
 		return
