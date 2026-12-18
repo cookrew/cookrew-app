@@ -966,6 +966,8 @@ export function cliWorkspaceScope(input: {
   /** Where the calling terminal lives; null for a caller no workspace holds. */
   caller: { id: string; name: string } | null
   focused: string
+  /** What the call does there: a read (`list`) is refused in its own words. */
+  use?: 'make' | 'read'
 }): { id: string; name: string } {
   const { wanted, all, caller, focused } = input
   const byName = (value: string): { id: string; name: string } | undefined =>
@@ -973,6 +975,12 @@ export function cliWorkspaceScope(input: {
   if (wanted !== null && wanted !== '') {
     const found = byName(wanted)
     if (!found) throw new Error(`No workspace called '${wanted}'. You have: ${all.map((w) => w.name).join(', ')}.`)
+    if (caller !== null && found.id !== caller.id && input.use === 'read') {
+      throw new Error(
+        `You can only read your own workspace ("${caller.name}"), not "${found.name}". ` +
+          `Leave out --workspace to list "${caller.name}".`
+      )
+    }
     if (caller !== null && found.id !== caller.id) {
       throw new Error(
         `You can only make cards in your own workspace ("${caller.name}"), not "${found.name}". ` +
@@ -1325,7 +1333,8 @@ function cmdListCanvas(request: CliRequest, deps: SocketServerDeps): string {
     wanted,
     all: deps.listWorkspaces().workspaces,
     caller: home ? { id: home.id, name: home.name } : null,
-    focused: deps.store.focusedId
+    focused: deps.store.focusedId,
+    use: 'read'
   })
   const activeId = scope.id
   const nodes = deps.store.workspaceState(activeId).nodes
