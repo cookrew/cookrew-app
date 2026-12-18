@@ -30,7 +30,6 @@ export interface RoomWorkProps {
   readonly stopped: ChatError | null
   /** The room is over for this person (ended, removed): read only. */
   readonly closed: boolean
-  readonly lang?: 'zh' | 'en'
 }
 
 const PHONE = '(max-width: 720px)'
@@ -49,7 +48,7 @@ const SAID_MS = 4000
  */
 export function RoomWorkView(props: RoomWorkProps): React.JSX.Element {
   const { room, messages, roomKey } = props
-  const copy = useMemo(() => roomWorkCopy(props.lang), [props.lang])
+  const copy = useMemo(() => roomWorkCopy(), [])
   const actions = useWorkActions(props.api, props.deviceId, props.heard)
   const [draft, setDraftState] = useState<RoomWorkDraft>(() => readDraft(roomKey))
   const setDraft = useCallback(

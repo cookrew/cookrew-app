@@ -66,7 +66,7 @@ describe('the crawl files', () => {
 
   it('llms.txt opens with the definition and answers every FAQ', () => {
     const text = llmsText()
-    expect(text.startsWith('# gulpill 咕噜皮\n\n> gulpill 咕噜皮 is an open-source workspace')).toBe(true)
+    expect(text.startsWith('# gulpill\n\n> gulpill is an open-source workspace')).toBe(true)
     for (const f of FAQ) expect(text).toContain(`### ${f.q}`)
     // The marketplace page is still built for old links, and listed nowhere (LISTED_FEATURES).
     expect(text).not.toContain('https://cookrew.dev/features/marketplace')

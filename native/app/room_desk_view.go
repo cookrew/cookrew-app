@@ -61,7 +61,7 @@ func (s *Store) roomDeskView(c *ui.Context, k Ink, w, h float32) {
 	if d.tab == "" {
 		d.tab = deskChat
 	}
-	words := roomDeskCopy(c.Locale())
+	words := roomDeskCopy()
 	phone := w <= p6NarrowW
 	p := deskInkOf(k, phone)
 	f := roomDeskFactsOf(st.Room, st.Messages)

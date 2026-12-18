@@ -213,7 +213,6 @@ describe('the room as people see it', () => {
         heard={() => undefined}
         stopped={null}
         closed={false}
-        lang="zh"
         {...over}
       />
     )
@@ -226,35 +225,35 @@ describe('the room as people see it', () => {
     expect(agents).toBeGreaterThan(artifacts)
     expect(html).toContain('aria-label="Artifacts, 1"')
     expect(html).toContain('aria-label="Agents, 1"')
-    expect(html).toContain('aria-label="待你确认, 1"')
+    expect(html).toContain('aria-label="Needs you, 1"')
   })
 
   it('shows the box, who said what and when, replies, thoughts and the handoff press', () => {
     const html = view()
-    expect(html).toContain('placeholder="有什么想法？先记下来"')
-    expect(html).toContain('草稿仅自己可见')
-    expect(html).toContain('共享到「reading-club」')
+    expect(html).toContain('placeholder="Got an idea? Jot it down"')
+    expect(html).toContain('Draft: only you see it')
+    expect(html).toContain('Shared in reading-club')
     expect(html).toContain('@lan')
     expect(html).toContain('<time')
-    expect(html).toContain('回复 @lin')
-    expect(html).toContain('随想')
-    expect(html).toContain('交给 Agent')
+    expect(html).toContain('Replying to @lin')
+    expect(html).toContain('Thought')
+    expect(html).toContain('Hand to Agent')
   })
 
   it('draws the task once, in place, with its latest state', () => {
     const html = view()
     expect(html.match(/data-task-id="t1"/g)).toHaveLength(1)
-    expect(html).toContain('待审阅')
-    expect(html).toContain('采纳')
-    expect(html).toContain('提修改')
-    expect(html).toContain('暂不继续')
+    expect(html).toContain('Ready for review')
+    expect(html).toContain('Accept')
+    expect(html).toContain('Request changes')
+    expect(html).toContain('Not now')
   })
 
   it('a member without collaboration reads, and is told why there is no handoff', () => {
     const html = view({ room: room({ collab: false }), me: null })
-    expect(html).not.toContain('交给 Agent</button>')
-    expect(html).toContain('你在这个群里不能把工作交给 Agent。')
-    expect(html).toContain('只有 @lin 或群主可以决定。')
+    expect(html).not.toContain('Hand to Agent</button>')
+    expect(html).toContain('You cannot hand work to the Agent in this room.')
+    expect(html).toContain('Only @lin or the owner can decide this.')
   })
 
   it('the handoff preview quotes the words as said, by whom, and who will see it', () => {
@@ -275,11 +274,11 @@ describe('the room as people see it', () => {
     )
     expect(html).toContain('A sign-up page for the Friday reading club')
     expect(html).toContain('@lan')
-    expect(html).toContain('可见范围：「reading-club」的 2 位成员')
+    expect(html).toContain('Visible to the 2 people in reading-club')
     expect(html).toContain('Web Agent')
-    expect(html).toContain('写下期望成果。')
-    expect(html).toContain('已断开，正在重连。你的输入保留着。')
-    expect(html).toMatch(/<button type="submit"[^>]*disabled=""[^>]*>重试/)
+    expect(html).toContain('Say what result to expect.')
+    expect(html).toContain('Offline. Reconnecting — your words are kept.')
+    expect(html).toMatch(/<button type="submit"[^>]*disabled=""[^>]*>Retry/)
   })
 
   it('an ended room keeps its words but takes none', () => {
@@ -307,12 +306,12 @@ describe('a question and an artifact, as their decider meets them', () => {
         <TaskCard view={asking} />
       </WorkScopeContext.Provider>
     )
-    expect(html).toContain('Web Agent 在问')
+    expect(html).toContain('Web Agent asks')
     expect(html).toContain('Does the waitlist need an email too?')
-    expect(html).toContain('需要 @lin 决定')
-    expect(html).toContain('你的回答会交回 Agent')
+    expect(html).toContain('@lin decides')
+    expect(html).toContain('Your answer goes back to the Agent')
     expect(html).toContain('Nickname only')
-    expect(html).toContain('或者写下你的回答')
+    expect(html).toContain('Or type an answer')
   })
 
   it('a decision someone else made first says so, and a refused one says why', () => {
@@ -324,8 +323,8 @@ describe('a question and an artifact, as their decider meets them', () => {
           <TaskCard view={asking} />
         </WorkScopeContext.Provider>
       )
-    expect(draw(changed)).toContain('已有人处理过，显示最新状态。')
-    expect(draw(forbidden)).toContain('你在这个群里不能把工作交给 Agent。')
+    expect(draw(changed)).toContain('Someone already handled this; showing the latest.')
+    expect(draw(forbidden)).toContain('You cannot hand work to the Agent in this room.')
   })
 
   it('while a decision flies, every decision of that revision waits', () => {
@@ -358,9 +357,9 @@ describe('a question and an artifact, as their decider meets them', () => {
     expect(html).toContain('Waitlist rules under the button.')
     expect(html).toContain('>v1<')
     expect(html).toContain('>v2<')
-    expect(html).toContain('@lin 已采纳')
-    expect(html).toContain('采纳不等于对外发布。')
-    expect(html).toContain('继续修改')
+    expect(html).toContain('Adopted by @lin')
+    expect(html).toContain('Adopting is not publishing.')
+    expect(html).toContain('Keep revising')
   })
 })
 

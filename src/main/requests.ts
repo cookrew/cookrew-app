@@ -336,7 +336,7 @@ export class Requests {
       // announces itself, and saying it twice is how both get ignored.
       if (event === null) continue
       const body = eventNotice(event, username)
-      this.deps.notify({ title: 'gulpill 咕噜皮', body, requestId: null })
+      this.deps.notify({ title: 'gulpill', body, requestId: null })
       this.deps.onEvent?.(event, body)
     }
   }
@@ -443,7 +443,7 @@ export class Requests {
     if (changed) this.deps.onChange?.(next)
     const username = this.deps.accounts.account()?.username ?? ''
     for (const row of fresh) {
-      this.deps.notify({ title: 'gulpill 咕噜皮', body: rowNotice(row, username), requestId: row.id })
+      this.deps.notify({ title: 'gulpill', body: rowNotice(row, username), requestId: row.id })
     }
   }
 }

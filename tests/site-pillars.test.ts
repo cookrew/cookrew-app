@@ -58,7 +58,7 @@ describe('the front page: three flows, no word of progress, the facts kept', () 
       expect(body, name).not.toMatch(/id="(features|compare|faq|roadmap|status|built|everywhere|gateway|workspace)"/)
     }
     expect(home()).toContain('<h1>Jot it down. <em>Agents take it on</em>.</h1>')
-    expect((files.get('zh/index.html') as string)).toContain('<h1>大家随手记，<em>Agent 接着做</em>。</h1>')
+    expect((files.get('zh/index.html') as string)).toContain('<h1>让你的 token<br><em>自由流转</em>。</h1>')
     for (const f of FEATURES.filter((f) => f.slug !== 'marketplace')) expect(files.has(`features/${f.slug}.html`), f.slug).toBe(true)
   })
 
@@ -80,7 +80,7 @@ describe('the front page: three flows, no word of progress, the facts kept', () 
       expect(f.models.credit).toMatch(/MIT/)
     }
     expect(FLOW_EN.sub).toMatch(/people and AI agents/)
-    expect(FLOW_ZH.sub).toMatch(/人和多个 AI Agent/)
+    expect(FLOW_ZH.sub).toMatch(/^一个账号/)
     const all = [home(), site().get('zh/index.html') as string, llmsText()].map(words).join('\n')
     expect(all).not.toMatch(/one sign-in|单点登录|一次登录/i)
     expect(all).not.toMatch(/tokens? (flow|move|travel)s? (across|between) (devices|machines)|token\s*(在|跨)设备/i)
@@ -92,7 +92,7 @@ describe('the front page: three flows, no word of progress, the facts kept', () 
 
   it('says once, at the foot, that the pictures are the current interface on demo data', () => {
     expect(home()).toContain('<p class="tf-pictures">Pictures show the app with sample data.</p>')
-    expect(site().get('zh/index.html') as string).toContain('<p class="tf-pictures">图片为应用界面，使用示例数据。</p>')
+    expect(site().get('zh/index.html') as string).toContain('<p class="tf-pictures">图片为 gulpill 当前界面，使用演示数据。</p>')
     expect(home()).toContain('<p class="tf-cap">Controlling a computer’s or a phone’s screen needs the switch turned on at that machine, 15 minutes per grant.</p>')
   })
 
@@ -103,8 +103,8 @@ describe('the front page: three flows, no word of progress, the facts kept', () 
     const jsonLd = /<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(home())?.[1] ?? ''
     expect(jsonLd).toContain(FLOW_EN.lede)
     expect(jsonLd).toContain('"@type":"HowTo"')
-    expect(home()).toContain('<title>gulpill 咕噜皮 — Jot it down. Agents take it on.</title>')
-    expect(site().get('zh/index.html') as string).toContain('<title>gulpill 咕噜皮 · 大家随手记，Agent 接着做</title>')
+    expect(home()).toContain('<title>gulpill — Jot it down. Agents take it on.</title>')
+    expect(site().get('zh/index.html') as string).toContain('<title>gulpill · 让你的 token 自由流转</title>')
   })
 
   it('the front page does not point at serving or selling seats while sharing waits on security work', () => {
@@ -290,7 +290,7 @@ describe('the site in Chinese (owner 2026-11-18)', () => {
   it('draws the front page and every feature page again at /zh/, in Chinese, with the same chapters and pictures', () => {
     const zh = read('zh/index.html')
     expect(zh).toContain('<html lang="zh-CN">')
-    expect(zh).toContain('<h1>大家随手记，<em>Agent 接着做</em>。</h1>')
+    expect(zh).toContain('<h1>让你的 token<br><em>自由流转</em>。</h1>')
     expect(zh).toContain('<link rel="canonical" href="https://cookrew.dev/zh/">')
     // As many points and pictures as the English page.
     const count = (html: string, re: RegExp): number => [...html.matchAll(re)].length

@@ -9089,7 +9089,7 @@ function createWindow(): void {
   mainWindow = new BrowserWindow({
     width: 1600,
     height: 1000,
-    title: 'gulpill 咕噜皮',
+    title: 'gulpill',
     backgroundColor: '#FAF8F4',
     titleBarStyle: 'hiddenInset',
     webPreferences: {
@@ -10629,7 +10629,7 @@ app.on('before-quit', (event) => {
 })
 
 function showNotification(message: string): void {
-  new Notification({ title: 'gulpill 咕噜皮', body: message }).show()
+  new Notification({ title: 'gulpill', body: message }).show()
 }
 
 function broadcast(): void {

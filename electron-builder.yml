@@ -146,7 +146,7 @@ mac:
   # camera outright instead of asking — hold-⌘-to-talk would fail in silence,
   # which is the one way it must not fail.
   extendInfo:
-    CFBundleDisplayName: gulpill 咕噜皮
+    CFBundleDisplayName: gulpill
     NSMicrophoneUsageDescription: gulpill listens while you hold ⌘, so you can talk to your agents.
     NSSpeechRecognitionUsageDescription: Speech is recognized on this Mac, on device; nothing you say leaves it.
     NSCameraUsageDescription: gulpill shows a camera as a card when you or an agent opens one.
@@ -177,7 +177,7 @@ win:
     - nsis
 
 nsis:
-  shortcutName: gulpill 咕噜皮
+  shortcutName: gulpill
   oneClick: false
   allowToChangeInstallationDirectory: true
   # Named so the tradeoff is visible before installation, not after.

@@ -1,6 +1,6 @@
 {
-  "name": "gulpill 咕噜皮",
-  "short_name": "gulpill 咕噜皮",
+  "name": "gulpill",
+  "short_name": "gulpill",
   "description": "A workspace for people and AI agents to make ideas real.",
   "start_url": ".",
   "scope": ".",

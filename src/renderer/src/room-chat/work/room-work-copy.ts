@@ -90,98 +90,11 @@ const en = {
 
 type Copy = typeof en
 
-const zh: Copy = {
-  artifacts: 'Artifacts',
-  agents: 'Agents',
-  waiting: '待你确认',
-  waitingOthers: '待确认',
-  composer: '有什么想法？先记下来',
-  composerSend: '记下',
-  draftScope: '草稿仅自己可见',
-  sharedScope: (room) => `共享到「${room}」`,
-  replyTo: (who) => `回复 @${who}`,
-  cancelReply: '取消回复',
-  reply: '回复',
-  thought: '随想',
-  handoff: '交给 Agent',
-  handoffSelected: (n) => `把 ${n} 条交给 Agent`,
-  select: '选中',
-  selected: '已选',
-  clearSelection: '清除',
-  previewTitle: '交给 Agent',
-  quotes: '引用原话',
-  removeQuote: '删去引用',
-  instruction: '要做什么',
-  instructionHint: '补充一句要求',
-  agent: '执行者',
-  expected: '期望成果',
-  expectedDefault: '一份 Markdown 成果',
-  scope: (room, n) => `可见范围：「${room}」的 ${n} 位成员`,
-  start: '开始制作',
-  starting: '正在提交…',
-  handedTo: (agent) => `已交给 ${agent}`,
-  cancel: '取消',
-  close: '关闭',
-  back: '返回',
-  noArtifacts: '选几条随想，交给 Agent 试试',
-  noAgents: '这个群还没有 Agent。',
-  noWaiting: '没有等待决定的事项。',
-  idle: '空闲',
-  state: {
-    queued: '排队中',
-    running: '进行中',
-    waiting_input: '等你确认',
-    waiting_review: '待审阅',
-    done: '已完成',
-    failed: '失败',
-    cancelled: '已取消'
-  },
-  asks: (agent) => `${agent} 在问`,
-  decides: (who) => `需要 @${who} 决定`,
-  next: {
-    waiting_input: '你的回答会交回 Agent，它会接着做。',
-    waiting_review: '采纳会保留这一版；提修改会生成新版本；暂不继续会停下任务。'
-  },
-  answer: '回答',
-  answerHint: '或者写下你的回答',
-  accept: '采纳',
-  revise: '提修改',
-  reviseHint: '哪里要改？',
-  continueRevise: '继续修改',
-  stop: '暂不继续',
-  stopTask: '取消',
-  retry: '重试',
-  openArtifact: '打开成果',
-  source: '来源',
-  sources: (n) => `${n} 条来源随想`,
-  toTask: '任务',
-  version: (n) => `v${n}`,
-  compare: '比较',
-  compareWith: '对比',
-  by: (agent) => `由 ${agent} 生成`,
-  from: (who) => `@${who} 发起`,
-  adoptedBy: (who, at) => `@${who} 已采纳 · ${at}`,
-  resolvedBy: (who, what, at) => `@${who} 选择了「${what}」· ${at}`,
-  readOnly: (who) => `只有 @${who} 或群主可以决定。`,
-  noPermission: '你在这个群里不能把工作交给 Agent。',
-  handledElsewhere: '已有人处理过，显示最新状态。',
-  sending: '正在发送…',
-  failed: '没有送达。你的输入和选择都保留着，再试一次。',
-  offline: '已断开，正在重连。你的输入保留着。',
-  publishNote: '采纳不等于对外发布。',
-  tooMany: (max) => `一次最多交 ${max} 条随想，请删去一些。`,
-  needExpected: '写下期望成果。'
-}
-
 export type RoomWorkCopy = Copy
 
-export function roomWorkLang(): 'zh' | 'en' {
-  const page = typeof document !== 'undefined' ? document.documentElement.lang : ''
-  const system = typeof navigator !== 'undefined' ? navigator.language : ''
-  return /^zh/i.test(page || system) ? 'zh' : 'en'
-}
 
-export const roomWorkCopy = (lang: 'zh' | 'en' = roomWorkLang()): Copy => (lang === 'zh' ? zh : en)
+/** The room's words. English only for now: the product's Chinese wording is not settled. */
+export const roomWorkCopy = (): Copy => en
 
 /** A refused submission, as the person reads it. */
 export function refusalOf<E extends string>(copy: Copy, error: E, fallback: (error: E) => string): string {

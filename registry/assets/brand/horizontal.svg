@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1580" height="330" viewBox="0 0 1580 330" role="img" aria-label="gulpill 咕噜皮">
+<svg xmlns="http://www.w3.org/2000/svg" width="1051" height="330" viewBox="0 0 1051 330" role="img" aria-label="gulpill">
 <g transform="translate(18 31) scale(0.66)"><g id="agent" fill="#FFF9F1">
 <path fill="#786EF5" d="M137 126H293Q301 126 301 134V393Q301 401 293 401H137.5A137.5 137.5 0 0 1 137.5 126Z"/>
 <rect x="108" y="198" width="33" height="63" rx="16.5"/><rect x="176" y="198" width="33" height="63" rx="16.5"/>
@@ -15,17 +15,5 @@
 <rect x="503.5" y="56" width="47" height="112" rx="23.5"/>
 <rect x="566" width="47" height="168" rx="23.5"/>
 <rect x="628" width="47" height="168" rx="23.5"/>
-</g><g id="gulupi" stroke="#322E5B" stroke-width="23" stroke-linecap="round" stroke-linejoin="round" fill="none">
-<rect x="736" y="51" width="34" height="85" rx="6"/>
-<path d="M799 60H865M832 37V98"/>
-<rect x="801" y="100" width="62" height="57" rx="6"/>
-<rect x="900" y="53" width="31" stroke-width="18" height="82" rx="5"/>
-<g stroke-width="10.5">
-<path d="M977 31L954 55M974 35H1013L996 55"/>
-<rect x="961" y="55" width="69" height="35" rx="3"/>
-<path d="M995 56V89M961 72.5H1030M954 106H1037M968 140H1021"/>
-<rect x="962" y="122" width="67" height="36" rx="4"/>
-</g>
-<path d="M1064 156Q1079 132 1079 86V55H1181L1174 71M1128 36V95M1080 97H1168Q1148 142 1095 157M1106 98Q1124 141 1181 157"/>
 </g></g>
 </svg>

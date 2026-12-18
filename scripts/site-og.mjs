@@ -14,7 +14,7 @@ const dir = mkdtempSync(path.join(tmpdir(), 'gulpill-og-'))
 const html = `<!doctype html><meta charset="utf-8"><style>
 *{box-sizing:border-box}body{margin:0;width:1200px;height:630px;background:#FFF9F1;color:#322E5B;display:grid;grid-template-columns:440px 1fr;gap:34px;align-items:center;padding:32px 44px;font-family:system-ui,sans-serif;border-bottom:10px solid #786EF5}
 .mark svg{display:block;width:100%;height:auto}h1{font-size:57px;line-height:1.15;letter-spacing:-.04em;margin:0 0 22px}em{font-style:normal;color:#493DA8}p{font-size:29px;color:#655F7D;font-weight:600;margin:0}.dot{color:#FF8564}
-</style><body><div class="mark">${logo}</div><div><h1>Jot it down together.<br>Agents <em>take it on.</em></h1><p><span class="dot">●</span> 大家随手记，Agent 接着做。</p></div></body>`
+</style><body><div class="mark">${logo}</div><div><h1>Jot it down together.<br>Agents <em>take it on.</em></h1><p><span class="dot">●</span> A workspace for people and AI agents.</p></div></body>`
 const file = path.join(dir, 'og.html')
 writeFileSync(file, html)
 const png = path.join(dir, 'og.png')

@@ -21,7 +21,7 @@ export interface WorkScope {
 const NOOP: WorkScope = {
   room: null as unknown as WorkRoom,
   me: null,
-  copy: roomWorkCopy('en'),
+  copy: roomWorkCopy(),
   actions: { status: new Map(), submit: async () => null, forget: () => undefined },
   byId: new Map(),
   jumpTo: () => undefined,

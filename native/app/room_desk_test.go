@@ -405,21 +405,26 @@ func TestRoomDeskDrawn(t *testing.T) {
 	}
 }
 
-// The desk speaks the device's language: Chinese for a zh locale.
-func TestRoomDeskChinese(t *testing.T) {
+// The desk speaks English on every device for now (the Chinese wording is not settled),
+// a Chinese one included.
+func TestRoomDeskEnglishOnAChineseDevice(t *testing.T) {
 	s, room, updates := deskRig(t, true)
 	deskScenario(room)
 	view := ui.NewTester(s.View, 390, 844)
 	view.SetLocale("zh-CN")
 	view.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
-	p7Pump(t, updates, "the desk", func() bool { view.Frame(); return view.HasText("待你确认 2") })
-	for _, want := range []string{"有什么想法？先记下来", "交给 Agent", "成果 1", "Agents 2", "Web Agent 在问", "采纳", "提修改", "暂不继续"} {
+	p7Pump(t, updates, "the desk", func() bool { view.Frame(); return view.HasText("Waiting for you 2") })
+	for _, want := range []string{"What’s on your mind? Jot it down first", "Hand to Agent", "Artifacts 1", "Agents 2", "Web Agent asks", "Accept", "Request changes", "Not now"} {
 		if !view.HasText(want) {
 			t.Fatalf("missing %q in %v", want, view.Texts())
 		}
 	}
-	if dir := os.Getenv("COOKREW_SHOT_DIR"); dir != "" {
-		p6RoomShot(t, filepath.Join(dir, "room-desk-phone-zh-chat.png"), view.Image())
+	for _, text := range view.Texts() {
+		for _, r := range text {
+			if r >= 0x4E00 && r <= 0x9FFF {
+				t.Fatalf("Chinese on the desk: %q", text)
+			}
+		}
 	}
 }
 

@@ -21,7 +21,7 @@
 
 @media (min-width: 940px) {
   .cr-mark {
-    width: 112px;
+    width: 86px;
     border-radius: 8px;
     background: var(--gulpill-paper) url('./brand/horizontal.svg') center / contain no-repeat;
   }
