@@ -444,7 +444,9 @@ async function nativeAsk(
   // The tracker learns prompts from session.write's input event; a
   // herdr-side submission never passes through write, so announce it —
   // otherwise every herdr-native ask records as a promptless phantom turn.
-  session.noteExternalInput(prompt + '\r')
+  // As a paste, as herdr delivered it: raw, every newline in a brief read as
+  // an Enter, and the turn's prompt was the brief's last line alone.
+  session.noteExternalInput(`${BRACKETED_PASTE_START}${prompt}${BRACKETED_PASTE_END}\r`)
   if (outcome === 'done') return session.fullText()
   if (mux.submitAgent !== undefined) {
     // Acknowledged submission, reply pending: the ordinary reply-wait —
