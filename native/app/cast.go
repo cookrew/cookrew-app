@@ -55,11 +55,13 @@ type castView struct {
 	cancel     context.CancelFunc
 	buttons    int
 	touch      touchGesture // the fingers on the page (cast_touch.go)
+	tap        tapWatch     // the finger that may be a tap on a field (p3_fields.go)
 	fingered   bool         // the last press was a finger's: its scrolls are its own
 	fingerDown bool         // a finger presses the page now
 	device     *useStatus   // a screen card's t:"status" (use_overlay.go)
 	frameAt    float64      // when the last frame was painted, ms
 	kbd        p3Keyboard   // the phone's keyboard on the page (p3_keyboard.go)
+	fields     *castFields  // where the page's text fields are, as last told (p3_fields.go)
 	copied     string       // what the page copied, for this Mac's clipboard (cast_edit.go)
 	// overlay draws over the frame where it stands in the page box (the agents'
 	// cursors, agent_cursors.go); set by the store that opened the cast.
@@ -287,6 +289,8 @@ func (v *castView) showsFrames(native bool) {
 func (v *castView) take(m map[string]any, img ui.ImageSource, iw, ih float32) {
 	switch m["t"] {
 	case "ready":
+		// A new line (or the same card again): it knows nothing of a watch asked on the last one.
+		v.kbd.watching, v.fields = false, nil
 		if w, ok := num(m, "w"); ok && w > 0 {
 			v.w = int(w)
 		}
@@ -344,6 +348,10 @@ func (v *castView) take(m map[string]any, img ui.ImageSource, iw, ih float32) {
 		v.device = parseUseStatus(m) // a screen card's state (use_overlay.go)
 	case "copy":
 		v.tookCopy(m) // the page's copy, for the clipboard (cast_edit.go)
+	case "fields":
+		if f, ok := parseCastFields(m); ok {
+			v.tookFields(f, nowMs()) // a field's focus raises the keyboard (p3_fields.go)
+		}
 	}
 	if m["t"] == "frame" && img != nil {
 		v.frameAt = nowMs()

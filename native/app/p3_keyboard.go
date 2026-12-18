@@ -14,8 +14,10 @@ import (
 // browser's input types and forwarded as the cast's key / text / paste
 // messages, and RemoteKeyBar stands over the keyboard with what was typed.
 //
-// Not carried over (yet): raising the keyboard by itself when the page's own
-// field takes focus (the stream's field watch), the field's mode (the bar
+// The field watch (a tap on the page's field, or a focus right after a tap,
+// raises the keyboard by itself) is p3_fields.go.
+//
+// Not carried over (yet): the field's mode (the bar
 // says "Typing into the page"), IME compositions sent as they are composed,
 // and the copy's way back to this device's clipboard (⧉ and Copy send the
 // page its Ctrl+C).
@@ -31,12 +33,20 @@ const (
 // always has something to delete, so it is seen.
 var p3KbdPad = strings.Repeat(" ", 24)
 
-// p3Keyboard is one cast's keyboard: open, the hidden field, the typed echo.
+// p3Keyboard is one cast's keyboard: open, the hidden field, the typed echo,
+// and the field watch's own (p3_fields.go).
 type p3Keyboard struct {
 	open    bool
 	field   string
 	typed   string
 	typedAt float64
+
+	on       bool    // the phone's keys are on this cast now (p3KeysOn, as last built)
+	watching bool    // t:"watch-fields" was sent on this line
+	auto     bool    // opened for a field of the page, not by ⌨
+	raisedAt float64 // when auto opened it
+	closeAt  float64 // an auto keyboard whose field let go closes then; 0: none
+	tapAt    float64 // the last tap on the page
 }
 
 // p3KeyMsg is browser-stream.ts · keyMsg: a key carries its text when it is
@@ -148,9 +158,25 @@ func p3InputsOf(before, after string) []p3Input {
 }
 
 // p3KeysOn says whether this cast's frame takes the phone's keyboard: a touch
-// screen, a frame up, a plain page (a screen card's bar carries its own).
+// screen, a frame up, and a page, a computer's screen or a device that takes
+// input (MobileBrowserFrame.tsx · interactive || banded). A screen card's bar
+// never carried keys of its own (use_overlay.go · remoteBarView), so leaving
+// screens out left the phone app nothing to type into a Mac with (T4).
 func p3KeysOn(c *ui.Context, v *castView) bool {
-	return c.Preferences().Pointer == ui.PointerCoarse && v.device == nil && v.open && v.frame != nil
+	return c.Preferences().Pointer == ui.PointerCoarse && p3KeysFor(v)
+}
+
+// p3KeysFor is p3KeysOn past the pointer.
+func p3KeysFor(v *castView) bool {
+	if !v.open || v.frame == nil {
+		return false
+	}
+	return v.device == nil || v.device.Use == "computer" || v.device.Input
+}
+
+// p3CanType is whether keys reach the page now: a screen says so in its status (input).
+func p3CanType(v *castView) bool {
+	return v.canDrive() && (v.device == nil || v.device.Input)
 }
 
 // p3FrameButton is .browser-frame-btn: 30 square, 6 round, translucent ink,
@@ -174,12 +200,14 @@ func p3FrameButton(c *ui.Context, k Ink, key, label, glyph string, on, disabled 
 // p3FrameKeys is the frame's ⧉ and ⌨ (MobileBrowserFrame.tsx · frameButtons,
 // on a touch screen), ahead of its other buttons; steadyGap where they are not.
 func (v *castView) p3FrameKeys(c *ui.Context, k Ink) {
-	if !p3KeysOn(c, v) {
+	v.kbd.on = p3KeysOn(c, v)
+	if !v.kbd.on {
 		steadyGap(c)
 		steadyGap(c)
 		return
 	}
-	off := !v.canDrive()
+	v.watchFields()
+	off := !p3CanType(v)
 	p3FrameButton(c, k, "browser-copy", "Copy what is selected on the page", "⧉", false, off, v.p3Copy)
 	label := "Show keyboard"
 	if v.kbd.open {
@@ -188,6 +216,7 @@ func (v *castView) p3FrameKeys(c *ui.Context, k Ink) {
 	p3FrameButton(c, k, "browser-keyboard", label, "⌨", v.kbd.open, off, func() {
 		v.kbd.open = !v.kbd.open
 		v.kbd.field = p3KbdPad
+		v.kbd.auto, v.kbd.closeAt = false, 0 // the person's now: only they close it
 	})
 }
 
@@ -205,11 +234,16 @@ func (v *castView) p3Forward(in p3Input, now float64) {
 // the device's keyboard types into, and RemoteKeyBar at the window's foot.
 func (s *Store) p3KeyLayer(c *ui.Context, k Ink, ww, wh float32) {
 	v := s.cast
-	if v == nil || !v.kbd.open || !p3KeysOn(c, v) || !v.canDrive() {
+	now := nowMs()
+	if v != nil {
+		if left := v.settleKeys(now); left > 0 {
+			c.After(time.Duration(left) * time.Millisecond)
+		}
+	}
+	if v == nil || !v.kbd.open || !p3KeysOn(c, v) || !p3CanType(v) {
 		steadyGap(c)
 		return
 	}
-	now := nowMs()
 	if v.kbd.field != p3KbdPad {
 		for _, in := range p3InputsOf(p3KbdPad, v.kbd.field) {
 			v.p3Forward(in, now)
@@ -238,7 +272,7 @@ func (s *Store) p3KeyLayer(c *ui.Context, k Ink, ww, wh float32) {
 			},
 			copy: v.p3Copy,
 			all:  func() { v.send(p3KeyMsg("a", "KeyA", p3Ctrl), false) },
-			hide: func() { v.kbd.open = false },
+			hide: func() { v.kbd.open, v.kbd.auto, v.kbd.closeAt = false, false, 0 },
 		})
 	})
 }
