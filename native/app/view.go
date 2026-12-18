@@ -27,7 +27,7 @@ func (s *Store) viewSized(c *ui.Context, ww, wh float32) {
 	s.m17LookPass() // replies and changes looked at, snoozes' ends (m17_hitl_bar.go)
 	s.railPipUpdate(c.Now())
 	RegisterFonts()
-	k := InkOf(s.pageSkin(), s.night(c))
+	k := mobileInk(InkOf(s.pageSkin(), s.night(c)), ww)
 	setFaceLook(k) // every face this frame wears the skin's face look (skin_poi.go · faceLook)
 	k.Clear = wearClear(c, k)
 	k.Solid = c.Preferences().ReduceTransparency
@@ -172,7 +172,7 @@ func (s *Store) window(c *ui.Context, k Ink, ww, wh float32) {
 			s.header(c, k, ww)
 			ui.Box(c).FillWidth().Grow(1).Clip().Children(func() {
 				ui.Box(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) {
-					if k.Clear {
+					if k.Clear || k.sorbet != nil {
 						// The window's material is the ground: no paper, no grain, no texture over it.
 						return
 					}

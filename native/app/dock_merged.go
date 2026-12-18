@@ -183,6 +183,16 @@ func (s *Store) dockIcon(c *ui.Context, k Ink, which, glyph string, n int, hot b
 // dockIconWith is dockIcon round any picture: the agent in full's face is not filled when lit,
 // only ringed, so it stays a face.
 func (s *Store) dockIconWith(c *ui.Context, k Ink, which string, pic func(fg ui.Color), n int, hot bool, label string) ui.Element {
+	press := func() {
+		if s.p6.pending == which {
+			s.p6.pending = ""
+		} else {
+			s.p6.pending = which
+		}
+	}
+	if s.sorbetBar(k) {
+		return s.sorbetTab(c, k, which, pic, n, hot, label, press)
+	}
 	lit := s.p6.pending == which
 	bg, fg := k.stopColors(lit)
 	if !lit && k.darkStrip() {
@@ -213,19 +223,13 @@ func (s *Store) dockIconWith(c *ui.Context, k Ink, which string, pic func(fg ui.
 			}
 			ui.Box(c).Absolute().Right(-4).Top(-3).Height(16).MinWidth(16).Padding(0, 4).Radius(k.R(8)).Background(coinBG).
 				Shadow(0, 0, 0, 1.5, k.shadow(ring)).AlignItems(ui.Center).Justify(ui.Center).IgnoreInput(true).Children(func() {
-				ui.Text(c, words).Font(Mono).FontSize(9.5).FontWeight(700).LineHeight(1).TextColor(coinFG).NoWrap()
+				ui.Text(c, words).Font(k.metaFace()).FontSize(9.5).FontWeight(700).LineHeight(1).TextColor(coinFG).NoWrap()
 			})
 		} else {
 			steadyGap(c)
 		}
 	})
-	return tapFeel(el.Label(label).Tooltip(label).OnClick(func() {
-		if s.p6.pending == which {
-			s.p6.pending = ""
-			return
-		}
-		s.p6.pending = which
-	}), k.Ink, k.R(dockIconD/2))
+	return tapFeel(el.Label(label).Tooltip(label).OnClick(press), k.Ink, k.R(dockIconD/2))
 }
 
 // dockPendingList is the open icon's list, over the capsule: its head (what it is, how many,
@@ -237,6 +241,10 @@ func (s *Store) dockPendingList(c *ui.Context, k Ink, d dockPendingData, stageH 
 	if s.p6.narrow {
 		h, left, right = dockNarrowH, 8, 8
 	}
+	if s.sorbetBar(k) {
+		h += sorbetBarLift
+		left, right = sorbetMargin, sorbetMargin
+	}
 	maxH := max(160, min(420, stageH-h-dockBottom-120))
 	at := ui.Row(c.Key("dock-pending-at")).Absolute().Bottom(dockBottom + h + 8).Left(left).Right(right).Justify(ui.Center).ZIndex(41).PassThrough()
 	at.Children(func() {
@@ -245,6 +253,9 @@ func (s *Store) dockPendingList(c *ui.Context, k Ink, d dockPendingData, stageH 
 			Transition(dockMotion(c, 8))
 		if s.p6.narrow {
 			list.Grow(1)
+			if k.sorbet != nil {
+				list.Radius(k.R(22)).Shadow(0, 10, 20, 0, k.shadow(k.sorbet.shadow))
+			}
 		} else {
 			list.Width(dockPendingW)
 		}
@@ -303,19 +314,30 @@ func (s *Store) dockPendingList(c *ui.Context, k Ink, d dockPendingData, stageH 
 // shelf as a page of its own, the chat page keeping the screen to itself (「这一屏只显示chat页面」).
 func (s *Store) dockPendingHead(c *ui.Context, k Ink, which string, stop Stop, words string) {
 	making := s.p6.pendingNew == which
-	ui.Row(c).Height(40).Padding(0, 8, 0, 14).Gap(6).AlignItems(ui.Center).Children(func() {
+	headH, buttonH := float32(40), float32(26)
+	if k.sorbet != nil {
+		headH, buttonH = 58, sorbetActionH
+	}
+	ui.Row(c).Height(headH).Padding(0, 8, 0, 14).Gap(6).AlignItems(ui.Center).Children(func() {
 		caption := Caps(which) + " · " + Caps(words)
 		if making {
 			caption = map[string]string{"agents": "NEW AGENT · CHOOSE WHAT IT RUNS", "artifacts": "NEW ARTIFACT"}[which]
 		}
-		ui.Text(c, caption).Font(Mono).FontSize(10).LetterSpacing(0.8).TextColor(k.Muted).NoWrap().Grow(1).Shrink(1).SingleLine()
+		if k.sorbet != nil && !making {
+			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Children(func() {
+				ui.Text(c, map[string]string{"agents": "Agents", "artifacts": "Artifacts"}[which]).Font(sorbetHeavy).FontSize(sorbetTitle).TextColor(k.Ink).SingleLine()
+				ui.Text(c, words).Font(k.Face).FontSize(12).TextColor(k.Muted).SingleLine()
+			})
+		} else {
+			ui.Text(c, caption).Font(k.metaFace()).FontSize(10).LetterSpacing(0.8).TextColor(k.Muted).NoWrap().Grow(1).Shrink(1).SingleLine()
+		}
 		bg, fg := k.Paper2, k.Ink
 		if making {
 			bg, fg = k.Ink, k.Card
 		}
 		newLabel := map[string]string{"agents": "New agent", "artifacts": "New artifact"}[which]
-		tapFeel(ui.Row(c.Key("dock-new-"+which)).Height(26).Padding(0, 10).Radius(k.R(13)).AlignItems(ui.Center).Background(bg).Children(func() {
-			ui.Text(c, "+ NEW").Font(Mono).FontSize(10).FontWeight(600).LetterSpacing(0.8).TextColor(fg).NoWrap()
+		tapFeel(ui.Row(c.Key("dock-new-"+which)).Height(buttonH).Padding(0, 10).Radius(k.R(13)).AlignItems(ui.Center).Background(bg).Children(func() {
+			ui.Text(c, "+ NEW").Font(k.metaFace()).FontSize(10).FontWeight(600).LetterSpacing(0.8).TextColor(fg).NoWrap()
 		}).Label(newLabel).Tooltip(newLabel).OnClick(func() {
 			if making {
 				s.p6.pendingNew = ""
@@ -323,8 +345,8 @@ func (s *Store) dockPendingHead(c *ui.Context, k Ink, which string, stop Stop, w
 				s.p6.pendingNew = which
 			}
 		}), k.Ink, k.R(13))
-		tapFeel(ui.Row(c.Key("dock-all-"+which)).Height(26).Padding(0, 10).Radius(k.R(13)).AlignItems(ui.Center).Background(k.Paper2).Children(func() {
-			ui.Text(c, "ALL ›").Font(Mono).FontSize(10).FontWeight(600).LetterSpacing(0.8).TextColor(k.Ink).NoWrap()
+		tapFeel(ui.Row(c.Key("dock-all-"+which)).Height(buttonH).Padding(0, 10).Radius(k.R(13)).AlignItems(ui.Center).Background(k.Paper2).Children(func() {
+			ui.Text(c, "ALL ›").Font(k.metaFace()).FontSize(10).FontWeight(600).LetterSpacing(0.8).TextColor(k.Ink).NoWrap()
 		}).Label("All "+which).Tooltip("Go to "+which).OnClick(func() {
 			s.p6.pending, s.p6.pendingNew = "", ""
 			if s.p6.narrow && s.oneBarOn() {
@@ -360,27 +382,46 @@ func (s *Store) dockPendingMakers(c *ui.Context, k Ink, which string) {
 
 func (s *Store) dockPendingRows(c *ui.Context, k Ink, n int, empty string, rows func()) {
 	if n == 0 {
-		ui.Text(c, empty).Font(Mono).FontSize(11).TextColor(k.Muted).Padding(18, 14).TextAlign(ui.Center)
+		ui.Text(c, empty).Font(k.metaFace()).FontSize(11).TextColor(k.Muted).Padding(18, 14).TextAlign(ui.Center)
 		return
 	}
 	ui.Scroll(c.Key("dock-pending-rows")).FillWidth().Shrink(1).MinHeight(0).Padding(4, 0).Children(rows)
 }
 
 // dockRow is one row of a list: its picture, its name over a line of what it is, a press goes in.
-func (s *Store) dockRow(c *ui.Context, k Ink, key, label, name, sub string, hot bool, pic func(), open func()) {
+func (s *Store) dockRow(c *ui.Context, k Ink, key, label, name, sub, meta string, hot bool, pic func(), open func()) {
 	row := ui.Row(c.Key(key)).Height(dockRowH).Padding(0, 14).Gap(10).AlignItems(ui.Center)
+	if k.sorbet != nil {
+		row.Height(60)
+		if meta != "" {
+			row.Height(72)
+		}
+	}
 	if row.Hovered() {
 		row.Background(k.Paper2)
 	}
 	tapFeel(row.Children(func() {
-		ui.Box(c).Size(36, 30).AlignItems(ui.Center).Justify(ui.Center).IgnoreInput(true).Children(pic)
+		slot := ui.Box(c).Size(36, 30)
+		if meta != "" {
+			slot.Size(sorbetAgentFace, sorbetAgentFace)
+		}
+		slot.AlignItems(ui.Center).Justify(ui.Center).IgnoreInput(true).Children(pic)
 		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(2).IgnoreInput(true).Children(func() {
-			ui.Text(c, name).Font(k.face()).FontSize(13).FontWeight(700).TextColor(k.Ink).SingleLine()
+			title := ui.Text(c, name).Font(k.face()).FontSize(13).FontWeight(700).TextColor(k.Ink).SingleLine()
+			if k.sorbet != nil {
+				title.Font(sorbetHeavy).FontSize(sorbetTitle).FontWeight(800)
+			}
+			if meta != "" {
+				agentMetaLine(c, k, meta)
+			}
 			subInk := k.Muted
 			if hot {
 				subInk = k.Wait
 			}
-			ui.Text(c, sub).Font(Mono).FontSize(10).LetterSpacing(0.3).TextColor(subInk).SingleLine()
+			detail := ui.Text(c, sub).Font(k.metaFace()).FontSize(10).LetterSpacing(0.3).TextColor(subInk).SingleLine()
+			if k.sorbet != nil {
+				detail.FontSize(12).LetterSpacing(0)
+			}
 		})
 		ui.Text(c, "›").Font(k.face()).FontSize(16).TextColor(k.Muted).IgnoreInput(true)
 	}).Label(label).Tooltip(strings.ReplaceAll(label, ", ", " · ")).OnClick(func() {
@@ -398,9 +439,9 @@ func (s *Store) dockAgentRow(c *ui.Context, k Ink, f p6Face) {
 		}
 		sub += " · " + e.WorkspaceName + " · " + e.MachineName
 		face := f
-		s.dockRow(c, k, "dock-rface-"+key, m17RemoteAgentLabel(*e), e.Name, sub, e.Why == "waiting", func() {
-			s.dockFacePlate(c, k, func() {
-				s.avatarLive(c, FaceOf(e.AgentID, e.Harness, status, e.Orch, "regular"), 28, status, s.p6FaceNow())
+		s.dockRow(c, k, "dock-rface-"+key, m17RemoteAgentLabel(*e), e.Name, sub, s.agentMeta(k, "", e.Harness), e.Why == "waiting", func() {
+			s.dockFacePlate(c, k, func(d float32) {
+				s.avatarLive(c, FaceOf(e.AgentID, e.Harness, status, e.Orch, "regular"), d, status, s.p6FaceNow())
 			}, e.Why == "waiting")
 		}, func() {
 			// Another machine's agent: its card, over the agents icon (it goes in from there).
@@ -420,11 +461,11 @@ func (s *Store) dockAgentRow(c *ui.Context, k Ink, f p6Face) {
 		sub += " · " + strings.Join(strings.Fields(line), " ")
 	}
 	face := f
-	s.dockRow(c, k, "dock-face-"+f.a.ID, label, f.a.Name, sub, waiting, func() {
+	s.dockRow(c, k, "dock-face-"+f.a.ID, label, f.a.Name, sub, s.agentMeta(k, f.a.ID, f.a.Harness), waiting, func() {
 		given := InkStatus(f.a.Phase)
 		st := s.faceStatus(f.a.ID, given)
-		s.dockFacePlate(c, k, func() {
-			s.avatarLive(c, FaceOf(f.a.ID, f.a.Harness, st, f.a.Orch, "regular"), 28, st, s.p6FaceNow())
+		s.dockFacePlate(c, k, func(d float32) {
+			s.avatarLive(c, FaceOf(f.a.ID, f.a.Harness, st, f.a.Orch, "regular"), d, st, s.p6FaceNow())
 		}, waiting)
 	}, func() { s.dockEnterAgent(face) })
 }
@@ -434,18 +475,25 @@ func (s *Store) dockAgentRow(c *ui.Context, k Ink, f p6Face) {
 func (s *Store) dockCurrentRow(c *ui.Context, k Ink, a *FleetAgent) {
 	sub := "in view · " + InkStatus(a.Phase)
 	ui.Box(c.Key("dock-current")).FillWidth().Background(k.Paper2).Children(func() {
-		s.dockRow(c, k, "dock-face-cur-"+a.ID, a.Name+", in view", a.Name, sub, false, func() {
-			s.dockFacePlate(c, k, func() { s.barAgentFace(c, a, 28) }, false)
+		s.dockRow(c, k, "dock-face-cur-"+a.ID, a.Name+", in view", a.Name, sub, s.agentMeta(k, a.ID, a.Harness), false, func() {
+			s.dockFacePlate(c, k, func(d float32) { s.barAgentFace(c, a, d) }, false)
 		}, func() {})
 	})
 }
 
 // dockFacePlate is a row's face: a 30 coin, the wait's dot at its top right.
-func (s *Store) dockFacePlate(c *ui.Context, k Ink, face func(), waiting bool) {
-	ui.Box(c).Size(30, 30).Children(func() {
-		k.facePlate(c, 30, 1, k.Hair2).Absolute().Left(0).Top(0)
-		ui.Box(c).Absolute().Left(1).Top(1).Size(28, 28).Children(face)
-		if waiting {
+func (s *Store) dockFacePlate(c *ui.Context, k Ink, face func(float32), waiting bool) {
+	d := float32(30)
+	if k.sorbet != nil {
+		d = sorbetAgentFace
+	}
+	ui.Box(c).Size(d, d).Children(func() {
+		if k.sorbet == nil {
+			k.facePlate(c, d, 1, k.Hair2).Absolute().Left(0).Top(0)
+		}
+		ui.Box(c).Absolute().Left(1).Top(1).Size(d-2, d-2).Children(func() { face(d - 2) })
+		// The flat portrait already carries its own waiting marker.
+		if waiting && k.sorbet == nil {
 			p6Dot(c, k)
 		} else {
 			steadyGap(c)
@@ -465,7 +513,7 @@ func (s *Store) dockEnterAgent(f p6Face) {
 func (s *Store) dockItemRow(c *ui.Context, k Ink, a m17Artifact) {
 	kind := map[bool]string{true: "Browser", false: "Note"}[a.Kind == "browser"]
 	label := kind + ": " + a.Title + ", " + a.WorkspaceName + ", new"
-	s.dockRow(c, k, "dock-item-"+a.ID, label, a.Title, kind+" · "+a.WorkspaceName, false, func() {
+	s.dockRow(c, k, "dock-item-"+a.ID, label, a.Title, kind+" · "+a.WorkspaceName, "", false, func() {
 		ui.Box(c).Size(36, 24).Radius(k.R(4)).Clip().Children(func() { p6ItemPage(c, k, a.ID, a.Kind) })
 	}, func() {
 		front := s.frontWorkspace()
@@ -477,7 +525,7 @@ func (s *Store) dockItemRow(c *ui.Context, k Ink, a m17Artifact) {
 func (s *Store) dockRemoteItemRow(c *ui.Context, k Ink, e m17RemoteItem) {
 	key := m17RemoteFaceKey(e.MachineID, e.ID)
 	kind := map[bool]string{true: "Browser", false: "Note"}[e.Kind == "browser"]
-	s.dockRow(c, k, "dock-ritem-"+key, m17RemoteItemLabel(e), e.Title, kind+" · "+e.WorkspaceName+" · "+e.MachineName, false, func() {
+	s.dockRow(c, k, "dock-ritem-"+key, m17RemoteItemLabel(e), e.Title, kind+" · "+e.WorkspaceName+" · "+e.MachineName, "", false, func() {
 		ui.Box(c).Size(36, 24).Radius(k.R(4)).Clip().Children(func() { p6ItemPage(c, k, e.ID, e.Kind) })
 	}, func() {
 		s.m17BarOpenRemote("item", key, e.MachineID, e.ID, s.p6.itemsIcon, true, e.At)

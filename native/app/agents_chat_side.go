@@ -247,13 +247,22 @@ func (s *Store) chatSideAgent(c *ui.Context, k Ink, a FleetAgent) {
 	col, _ := stateColor(k, status)
 	col = toneColor(k, tone, col)
 	open := func() { s.chatFull(a) }
-	tapFeel(ui.Row(c.Key("chat-side-"+a.ID)).FillWidth().MinHeight(40).AlignItems(ui.Center).Gap(7).
+	size, h := float32(26), float32(40)
+	if k.sorbet != nil {
+		size, h = sorbetAgentFace, 58
+	}
+	tapFeel(ui.Row(c.Key("chat-side-"+a.ID)).FillWidth().MinHeight(h).AlignItems(ui.Center).Gap(7).
 		Label("Open "+a.Name+", "+word).OnClick(open), k.Ink, 0).Children(func() {
-		s.chatFace(c, k, a, status, 26, open)
-		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Children(func() {
-			ui.Text(c, a.Name).Font(k.face()).FontSize(13).TextColor(k.Ink).SingleLine()
-			ui.Text(c, word).Font(Mono).FontSize(9.5).TextColor(col).SingleLine()
-		})
+		s.chatFace(c, k, a, status, size, open)
+		if k.sorbet != nil {
+			sorbetAgentName(c, k, a.Name, s.agentMeta(k, a.ID, a.Harness))
+			ui.Text(c, word).Font(k.Face).FontSize(12).TextColor(col).SingleLine().MaxWidth(100)
+		} else {
+			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Children(func() {
+				ui.Text(c, a.Name).Font(k.face()).FontSize(13).TextColor(k.Ink).SingleLine()
+				ui.Text(c, word).Font(Mono).FontSize(9.5).TextColor(col).SingleLine()
+			})
+		}
 		if n := len(a.Attachments); n > 0 {
 			ui.Text(c, fmt.Sprintf("📎%d", n)).Font(Mono).FontSize(10).TextColor(k.Muted).NoWrap().Shrink(0)
 		}

@@ -169,12 +169,18 @@ func (s *Store) chatAnswerBubble(c *ui.Context, k Ink, a FleetAgent, r chatReply
 	ui.Column(c.Key(id)).AlignSelf(ui.Start).MaxWidth(width).Gap(4).Children(func() {
 		bubble := ui.Column(c).AlignSelf(ui.Start).MaxWidth(width).Gap(4).Padding(7, padX).
 			Radius(k.R(10)).Background(k.Card).Shadow(0, 1, 3, 0, k.shadow(k.Shadow))
+		if k.sorbet != nil {
+			bubble.Radius(k.R(sorbetPanelR)).Padding(10, padX).InsetShadow(0, 0, 0, 1, k.Hair)
+		}
 		if state.overflow {
 			tapFeel(bubble.Label(fmt.Sprintf("Reply %d of %d from %s", i+1, n, a.Name)).OnClick(state.toggle), k.Ink, k.R(10))
 		}
 		bubble.Children(func() {
 			text := ui.Text(c.Key(chatBubbleKeyed("text", id)), r.text).FontSize(chatBubbleFontSize).
 				LineHeight(chatAnswerLineH).TextColor(k.Ink).Wrap().Shrink(0)
+			if k.sorbet != nil {
+				text.Font(k.Face).FontSize(sorbetBody)
+			}
 			if state.overflow && !state.open {
 				text.MaxLines(chatAnswerLines)
 			}
@@ -204,7 +210,7 @@ func (s *Store) chatPromptBubble(c *ui.Context, k Ink, ws *FleetWorkspace, a Fle
 	if from != nil {
 		name = from.Name
 	}
-	id := chatBubbleKey{kind: chatPromptBubble, at: p.at, text: p.text}
+	id := chatBubbleKey{kind: chatPromptBubble, turn: p.part, at: p.at, text: p.text}
 	state := s.chatBubble(c, a.ID, id)
 	more := s.chatBubbleMore(c, chatPromptBubble, p.text, maxW-2*padX)
 	state.overflow = more > 0
@@ -217,13 +223,24 @@ func (s *Store) chatPromptBubble(c *ui.Context, k Ink, ws *FleetWorkspace, a Fle
 	mine := from == nil && s.stageW > 0 && s.stageW <= p6NarrowW
 	row.Children(func() {
 		ui.Column(c).AlignItems(ui.End).Gap(2).Children(func() {
-			if mine {
+			if k.sorbet != nil && p.part == 1 {
+				ui.Row(c).MaxWidth(maxW).Margin(6, 0, 3, 0).Gap(5).AlignItems(ui.Center).Children(func() {
+					brandSymbol(c, 17)
+					ui.Text(c, "Prompt for @"+a.Name).Font(sorbetHeavy).FontSize(sorbetMeta).TextColor(k.Ink).SingleLine().Shrink(1)
+				})
+			} else if mine {
 				steadyGap(c)
 			} else {
 				ui.Text(c, name).Font(Mono).FontSize(10.5).TextColor(k.Muted).NoWrap()
 			}
 			bubble := ui.Column(c).MaxWidth(maxW).Gap(4).Padding(padY, padX).Radius(k.R(14)).
 				Background(k.Paper2)
+			if k.sorbet != nil {
+				bubble.Background(k.sorbet.lilacA).Radius(k.R(sorbetPanelR)).Padding(9, padX)
+				if queued {
+					bubble.Background(k.sorbet.butterA)
+				}
+			}
 			if state.overflow {
 				tapFeel(bubble.Label("Prompt from "+name).OnClick(state.toggle), k.Ink, k.R(14))
 			}
@@ -234,6 +251,9 @@ func (s *Store) chatPromptBubble(c *ui.Context, k Ink, ws *FleetWorkspace, a Fle
 					}
 					text := ui.Text(c.Key(chatBubbleKeyed("text", id)), p.text).FontSize(chatBubbleFontSize).
 						TextColor(k.Ink).Wrap().MaxLines(12).Shrink(1)
+					if k.sorbet != nil {
+						text.Font(k.Face).FontSize(sorbetBody).LineHeight(chatAnswerLineH).TextColor(k.sorbet.black)
+					}
 					if state.overflow && !state.open {
 						text.MaxLines(chatPromptLines)
 					}

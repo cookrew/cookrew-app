@@ -43,6 +43,9 @@ func (s *Store) promptInput(c *ui.Context, k Ink, to, name string, row whoRow, m
 			ph = loosePlaceholder
 			if p.narrow {
 				ph = loosePlaceholderNarrow
+				if k.sorbet != nil {
+					ph = "Share an idea or @ an agent"
+				}
 			}
 		}
 		if agent == nil && p.newPick {
@@ -60,6 +63,9 @@ func (s *Store) promptInput(c *ui.Context, k Ink, to, name string, row whoRow, m
 		Tooltip("Paste or drop a screenshot: it goes into the prompt").ReadOnly(s.listening())
 	if p.narrow {
 		in.MinWidth(60).Padding(0, 4, 0, 6) // global-prompt.css · max-width 700: 0 4 0 6, 60 at least
+	}
+	if k.sorbet != nil {
+		in.Font(k.Face).FontSize(15)
 	}
 	s.takeSuggestion(in, rows)
 	s.takeDroppedWords(in, to)

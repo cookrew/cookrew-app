@@ -96,6 +96,10 @@ func (s *Store) chatBubbleMore(c *ui.Context, kind chatBubbleKind, text string, 
 		lines, lineH = chatPromptLines, chatPromptLineH
 	}
 	font := ui.Font{Family: c.Theme().Font, Size: chatBubbleFontSize, LineHeight: lineH}
+	if font.Family == sorbetFace {
+		font.Size = sorbetBody
+		font.LineHeight = chatAnswerLineH
+	}
 	key := chatBubbleShape{text: text, width: width, font: font}
 	n, ok := s.chatBubbleFit[key]
 	if !ok {

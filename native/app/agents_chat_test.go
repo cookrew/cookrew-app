@@ -818,7 +818,8 @@ func TestChatPhoneStations(t *testing.T) {
 	if findPrefix(tt, "Bench · ") || findPrefix(tt, "Shelf · ") {
 		t.Fatalf("station tabs over the chat: %q", tt.Texts())
 	}
-	if !tt.HasText("3 ACTIVE") {
+	// The phone's head is the Active card: its word, its count and what wants the owner.
+	if !tt.HasText("Active") || !tt.HasText("3") || !tt.HasText("1 needs you · 1 replied") {
 		t.Fatalf("the chat is not the page: %q", tt.Texts())
 	}
 	saveShot("bench-phone-chat.png")
@@ -854,7 +855,7 @@ func TestChatPhoneStations(t *testing.T) {
 	saveShot("bench-phone-bench.png")
 	must(t, tt.Click("Back to the chat"))
 	settle(tt)
-	if s.chatSheet != "" || !tt.HasText("3 ACTIVE") {
+	if s.chatSheet != "" || !tt.HasText("1 needs you · 1 replied") {
 		t.Fatalf("no way back to the chat: %q", tt.Texts())
 	}
 

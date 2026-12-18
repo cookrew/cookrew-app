@@ -64,7 +64,7 @@ func skinFaceOf(id string) string {
 // face is what a name is set in: the skin's own face when it declares a VI,
 // else the app's serif.
 func (k Ink) face() string {
-	if k.VI != nil {
+	if k.VI != nil || k.sorbet != nil {
 		return k.Face
 	}
 	return Serif
@@ -74,7 +74,7 @@ func (k Ink) face() string {
 // items, a room's lines: --font-body in the renderer): the skin's own face when it
 // declares a VI (Glass's mono, POI's Plex Sans), else the app's sans.
 func (k Ink) bodyFace() string {
-	if k.VI != nil {
+	if k.VI != nil || k.sorbet != nil {
 		return k.Face
 	}
 	return Sans

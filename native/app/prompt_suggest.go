@@ -215,7 +215,7 @@ func (s *Store) promptSuggestList(c *ui.Context, k Ink, g promptSuggest, x, y, w
 					if t := suggestGroup(o); t != group {
 						group = t
 						// .pf-who-title: 10px/1.2, .12em, 8 6 4 round it.
-						ui.Text(c, Caps(t)).Font(Mono).FontSize(10).LineHeight(1.2).LetterSpacing(1.2).TextColor(k.Muted).Height(12).Margin(6, 6, 6, 6)
+						ui.Text(c, Caps(t)).Font(k.metaFace()).FontSize(10).LineHeight(1.2).LetterSpacing(1.2).TextColor(k.Muted).Height(12).Margin(6, 6, 6, 6)
 					}
 					s.promptSuggestRow(c, k, g, i, o)
 				}
@@ -253,11 +253,19 @@ func (s *Store) promptSuggestRow(c *ui.Context, k Ink, g promptSuggest, i int, o
 		col = k.Wait
 	}
 	chosen := i == g.chosen
-	r := tapFeel(ui.Row(c).Height(38).Padding(0, 8, 2, 8).Gap(10).AlignItems(ui.Center).Radius(k.R(9)).Children(func() {
+	h := float32(38)
+	if k.sorbet != nil && o.kind == "agent" {
+		h = 50
+	}
+	r := tapFeel(ui.Row(c).Height(h).Padding(0, 8, 2, 8).Gap(10).AlignItems(ui.Center).Radius(k.R(9)).Children(func() {
 		ui.Box(c).Size(26, 26).Shrink(0).AlignItems(ui.Center).Justify(ui.Center).Children(func() { s.suggestFace(c, k, o) })
-		ui.Text(c, o.name).Font(k.face()).FontSize(14).FontWeight(600).LineHeight(1.2).TextColor(k.Ink).Grow(1).Shrink(1).MinWidth(0).SingleLine()
+		if k.sorbet != nil && o.kind == "agent" {
+			sorbetAgentName(c, k, o.name, s.agentMeta(k, o.id, o.preset))
+		} else {
+			ui.Text(c, o.name).Font(k.face()).FontSize(14).FontWeight(600).LineHeight(1.2).TextColor(k.Ink).Grow(1).Shrink(1).MinWidth(0).SingleLine()
+		}
 		if sub != "" {
-			ui.Text(c, sub).Font(Mono).FontSize(10.5).LineHeight(1).TextColor(col).NoWrap().Shrink(0)
+			ui.Text(c, sub).Font(k.metaFace()).FontSize(10.5).LineHeight(1).TextColor(col).NoWrap().Shrink(0)
 		}
 		if chosen {
 			ui.Text(c, "⏎").Font(Mono).FontSize(11).LineHeight(1).TextColor(k.Muted).Margin(0, 0, 0, -4).Shrink(0)

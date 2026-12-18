@@ -15,7 +15,17 @@ const fx = JSON.parse(await readFile(new URL('../app/testdata/fleet.json', impor
 const transcript = JSON.parse(await readFile(new URL('./ref-fixture/transcript.json', import.meta.url), 'utf8'))
 const local = fx.machines.find((m) => m.local)
 const snap = local.snapshot
+// Optional, in-memory group chat for the mobile handoff preview. No real agent is contacted.
+const ideas = process.argv.includes('--ideas') ? {
+  loose: [
+    { id: 1, who: 'Mia', at: Date.now() - 60000, text: 'Flag any breaking changes.' },
+    { id: 2, who: 'Kai', at: Date.now(), text: 'Add a migration example, too.' }
+  ],
+  taken: []
+} : null
+let nextIdea = 3
 const fleetListeners = new Set()
+const activityListeners = new Set()
 const sendFleet = (res) => res.write(`data: ${JSON.stringify({ type: 'snapshot', snapshot: snap })}\n\n`)
 // ---- P2 prototype: a card's page copy (p2_replica.go) -------------------------------------
 // The console's replica socket (`/api/socket-bridge?path=/api/browser/<id>/replica`) answered
@@ -51,6 +61,38 @@ createServer(async (req, res) => {
   const url = new URL(req.url, origin)
   const seat = url.searchParams.get('seat')
   const path = url.pathname.replace(/^\/api\/m\/preview/, '')
+  if (ideas && (path === '/api/loose' || path.startsWith('/api/loose/'))) {
+    if (req.method === 'GET') return json(res, ideas)
+    if (req.method === 'DELETE') {
+      ideas.loose = ideas.loose.filter(w => w.id !== Number(path.split('/').pop()))
+      return json(res, { ok: true })
+    }
+    let body = ''
+    for await (const chunk of req) body += chunk
+    let input
+    try { input = JSON.parse(body) } catch { return json(res, { error: 'Invalid request' }, 400) }
+    if (path === '/api/loose') {
+      const word = { id: nextIdea++, at: Date.now(), who: input.who, text: input.text }
+      ideas.loose.push(word)
+      return json(res, word)
+    }
+    const { terminalId, words, who } = input
+    const agent = snap.workspaces.flatMap(w => w.agents).find(a => a.id === terminalId)
+    const activity = fx.activity.find(a => a.terminalId === terminalId)
+    if (!agent || !activity) return json(res, { error: 'No preview agent' }, 404)
+    const lines = [...ideas.loose, { who, text: words }]
+    const at = Date.now()
+    const take = { terminalId, at, texts: lines.map(w => w.text), who: lines.map(w => w.who || '') }
+    ideas.taken.push(take)
+    ideas.loose = []
+    const prompt = lines.map(w => w.who ? w.who + ': ' + w.text : w.text).join('\n')
+    Object.assign(agent, { task: prompt, phase: 'thinking', phaseSince: at, reply: null })
+    Object.assign(activity, { prompt, phase: 'thinking', turnStartedAt: at, updatedAt: at, reply: null })
+    activity.turnCount++
+    for (const client of activityListeners) client.write(`event: activity\ndata: ${JSON.stringify(activity)}\n\n`)
+    fleetListeners.forEach(sendFleet)
+    return json(res, { take })
+  }
   const raw = /^\/api\/terminal\/([^/]+)\/raw$/.exec(path)
   if (req.method === 'POST' && raw) {
     let body = ''
@@ -160,6 +202,12 @@ createServer(async (req, res) => {
     case 'GET /api/workspaces': return json(res, list(seat ?? snap.focusedWorkspaceId))
     case 'GET /api/skin': return json(res, { skin: 'ink' })
     case 'GET /api/fleet/gauges': return json(res, local.gauges)
+    // Local fixtures for the same batch tuning endpoint the phone reads.
+    case 'GET /api/tuning': return json(res, {
+      'rr-planner': { effort: 'high' }, 'rr-reviewer': { effort: 'xhigh' },
+      'rr-checker': { effort: 'medium' }, 'ds-writer': { effort: 'low' },
+      'ds-editor': { effort: 'high' }
+    })
     case 'GET /api/activity': return json(res, fx.activity ?? [])
     case 'GET /api/teams': return json(res, [])
     case 'GET /api/workspaces/shots': return json(res, {})
@@ -220,6 +268,10 @@ createServer(async (req, res) => {
       return hold(res)
     case 'GET /api/events': {
       sse(res)
+      if (ideas) {
+        activityListeners.add(res)
+        res.once('close', () => activityListeners.delete(res))
+      }
       if (!url.searchParams.has('boot')) res.write(`event: workspace\ndata: ${JSON.stringify(canvas(seat))}\n\n`)
       res.write(`event: workspaces\ndata: ${JSON.stringify(list(seat ?? snap.focusedWorkspaceId))}\n\n`)
       if (showBackgroundActivity) {
