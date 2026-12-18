@@ -1471,7 +1471,8 @@ export async function cmdAsk(request: CliRequest, deps: SocketServerDeps): Promi
     agentName: target.name,
     prompt: signPrompt(me.name, prompt),
     deliver: () => askTerminal(session, signPrompt(me.name, prompt)),
-    observe: terminalDeliveryDeps(deps.turns, (data) => session.write(data))
+    observe: terminalDeliveryDeps(deps.turns, (data) => session.write(data)),
+    history: () => deps.turns.history(target.id)
   })
   deps.signal?.({ from: target.id, to: me.id, kind: 'answer' })
 

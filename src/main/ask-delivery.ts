@@ -25,6 +25,8 @@ import { paneInputs } from './pane-input'
 import { ASK_EXIT, ASK_REMEDY, classifyDelivery, type AskOutcome } from '../shared/ask-outcome'
 import { promptLanded } from './dispatch'
 import { multiplexer, sessionNameFor } from './pty'
+import { awaitTranscriptReply } from './ask-transcript-reply'
+import type { TurnRecord } from '../shared/turn'
 
 /** Long enough for a resubmitted turn to register with the tracker. */
 const SUBMIT_SETTLE_MS = 1200
@@ -32,7 +34,7 @@ const SUBMIT_SETTLE_MS = 1200
 /** The tracker surface this module needs — narrowed so tests need no TurnTracker. */
 export interface TurnCountSource {
   /** VERIFIED only: a phase-only skeleton has no turn count worth trusting. */
-  listVerified: () => readonly { terminalId: string; turnCount: number }[]
+  listVerified: () => readonly { terminalId: string; turnCount: number; phase?: string }[]
 }
 
 /**
@@ -50,6 +52,10 @@ export function terminalDeliveryDeps(
     turns.listVerified().find((entry) => entry.terminalId === terminalId)?.turnCount ?? null
   return {
     turnCountOf,
+    midTurn: (terminalId) => {
+      const phase = turns.listVerified().find((entry) => entry.terminalId === terminalId)?.phase
+      return phase === undefined ? null : phase === 'thinking' || phase === 'waiting'
+    },
     capture: (terminalId) => multiplexer()?.capture(sessionNameFor(terminalId)) ?? null,
     outputDepth: (terminalId) => {
       // A scrollState that THROWS on a dead session must not take the whole
@@ -186,21 +192,47 @@ export async function deliverAndConfirm(input: {
   /** The transport's delivery leg — askTerminal, bound by the caller. */
   deliver: () => Promise<string>
   observe: DeliveryDeps
+  /** The agent's finished turns: the reply comes from its own turn when it has one (ask-transcript-reply.ts). */
+  history?: () => readonly TurnRecord[]
 }): Promise<{ outcome: AskOutcome; reply: string; submitRetries: number }> {
   // BEFORE delivery, so this brief's turn can never be confused with one that
   // was already running — identity over timing, the same reason the dispatch
   // route correlates on a dispatchId rather than on "the next completion".
   const turnsBefore = input.observe.turnCountOf(input.terminalId)
+  const busyBefore = input.observe.midTurn?.(input.terminalId) === true
   const depthBefore = readDepth(input.observe, input.terminalId)
-  const reply = await input.deliver()
+  const sentAt = Date.now()
+  const screen = await input.deliver()
   const report = await confirmDelivery(input.observe, {
     terminalId: input.terminalId,
     prompt: input.prompt,
     turnsBefore,
     depthBefore
   })
+  if (report.outcome === 'dropped' && busyBefore) throw midTurnDelivery(input.agentName)
   if (report.outcome !== 'completed') throw new DeliveryError(report.outcome, input.agentName)
-  return { outcome: report.outcome, reply, submitRetries: report.submitRetries }
+  const own = input.history ? await awaitTranscriptReply(input.history, input.prompt, sentAt) : null
+  return { outcome: report.outcome, reply: own ?? screen, submitRetries: report.submitRetries }
+}
+
+/**
+ * A BRIEF INTO A RUNNING TURN IS NOT A DROPPED BRIEF (2026-12-17).
+ *
+ * Claude Code takes input typed during a turn into that turn (or holds it for
+ * the next), so no new turn starts and the box is empty again: the evidence
+ * `dropped` is read from. A liaison posting confirmations to an agent that was
+ * mid-turn got `dropped — send the whole brief again` eight times in one day
+ * while every message had arrived, and it resent them all. We cannot see which
+ * happened, so it is `unverifiable` (non-zero), in words that stop the resend.
+ */
+export function midTurnDelivery(agentName: string): DeliveryError {
+  return new DeliveryError(
+    'unverifiable',
+    agentName,
+    `${agentName}: unverifiable — it was mid-turn when this went in, and an agent at work takes typed input into ` +
+      'its running turn (or the next one), so no new turn shows. It most likely arrived: do not resend; ' +
+      'ask the agent if you must know.'
+  )
 }
 
 /**
@@ -225,6 +257,8 @@ export interface DeliveryDeps {
    * dropped brief would be our blindness described as their failure.
    */
   turnCountOf: (terminalId: string) => number | null
+  /** Is a turn running right now? Null when the tracker cannot say. */
+  midTurn?: (terminalId: string) => boolean | null
   /** Visible pane text, or null when it cannot be read. Null = cannot tell. */
   capture: (terminalId: string) => string | null
   /** Write the submitting carriage return. The CR, and only ever the CR. */

@@ -1979,7 +1979,8 @@ export async function handle(
           agentName: deps.store.node(inputMatch[1])?.name ?? inputMatch[1],
           prompt: text,
           deliver: () => askTerminal(session, text, { timeoutMs: 120000 }),
-          observe: terminalDeliveryDeps(deps.turns, (data) => session.write(data))
+          observe: terminalDeliveryDeps(deps.turns, (data) => session.write(data)),
+          history: () => deps.turns.history(inputMatch[1])
         })
         respondJson(response, 200, { ok: true, reply: replyText(reply, submitRetries) })
       } catch (error) {
