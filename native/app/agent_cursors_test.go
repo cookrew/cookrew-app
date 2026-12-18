@@ -163,6 +163,23 @@ func TestOnlyBrowserCardsGetCursors(t *testing.T) {
 	}
 }
 
+// An agent pressing a control on a Mac screen card is drawn where it pressed,
+// with the control outlined: the owner watching the card sees what was done.
+func TestComputerCardsGetCursors(t *testing.T) {
+	s, ok := parseUseSignal([]byte(`{"agent":"a","card":"c","use":"computer","verb":"click","point":{"x":50,"y":20},"viewport":{"width":100,"height":80},"box":{"x":40,"y":10,"width":20,"height":20},"label":"Button \"Save\"","at":1}`))
+	if !ok {
+		t.Fatal("a computer card's click is a cursor")
+	}
+	if s.Box == nil || s.Label == nil || *s.Label != `Button "Save"` {
+		t.Fatalf("the control's box and name ride along: %+v", s)
+	}
+	for _, verb := range []string{"menu", "action"} {
+		if !pointedVerb(verb) {
+			t.Fatalf("%s lands on a control", verb)
+		}
+	}
+}
+
 // cursorPage renders a browser card's live page (8 lines, as the board has)
 // with the given signals applied a second ago, in the store's own pageView.
 func cursorPage(t *testing.T, signals ...string) (*Store, image.Image, []placedCursor) {
