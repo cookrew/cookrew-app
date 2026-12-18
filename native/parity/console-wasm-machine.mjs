@@ -147,6 +147,23 @@ try {
   await t.clickAt(1000, 105) // its menu · Account & security
   await t.until(`location.pathname === '/account'`, 'the account page', 15000).catch(() => {})
   check(accountTrips.length === 2, 'the avatar’s menu · Account & security goes there too', accountTrips[1])
+
+  // THE DEVICES LEVEL'S PROMPT BOX (ConsolePrompt.tsx): "New agent in Cookrew…", Enter makes it on Studio.
+  await devices()
+  await t.shot(join(shots, 'p3-wasm-devices-prompt.png'))
+  await t.clickAt(Number(process.env.PROMPT_X ?? 640), Number(process.env.PROMPT_Y ?? 724)) // the words
+  await sleep(400)
+  await type('fix the login page')
+  await sleep(400)
+  await press('Enter', 'Enter', 13)
+  const made = async () => (await (await fetch(`${f.mac}/__log`)).json()).filter((l) => l.path === '/api/terminals' && l.body)
+  for (let i = 0; i < 40 && (await made()).length === 0; i++) await sleep(250)
+  await sleep(800)
+  await t.shot(join(shots, 'p3-wasm-devices-prompt-sent.png'))
+  const sent = await made()
+  check(sent.length === 1 && sent[0].seat === 'w1' && sent[0].body.prompt === 'fix the login page' && sent[0].body.preset === 'Claude Code' && sent[0].body.autoName === true,
+    'the prompt box: typed words + Enter make one agent in Cookrew on Studio, through the relay, with the last harness', JSON.stringify(sent).slice(0, 200))
+  check((await t.value('location.pathname')) === '/', 'the level stays where it is after the make')
   const panic = logs.findIndex((l) => /^panic|fatal error/.test(l))
   if (panic >= 0) console.log(logs.slice(panic, panic + 40).join('\n').slice(0, 4000))
   check(t.errors.length === 0 && panic < 0, 'no script errors, no panic', t.errors.join(' | ').slice(0, 300))

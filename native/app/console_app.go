@@ -76,6 +76,8 @@ type ConsoleApp struct {
 	// find is the bar's search over every machine, moreOpen its ⋯ (console_header_tools.go).
 	find     consoleFind
 	moreOpen bool
+	// prompt is the Devices level's box, "New agent in …" (console_prompt.go).
+	prompt consolePrompt
 	// Fullscreen is the page's full screen for ⋯ (fullscreen.ts); nil where there is none.
 	Fullscreen PageFullscreen
 	// unwatch ends the Devices level's reads when it leaves the screen (ConsoleDevicesView · devices.watch()).

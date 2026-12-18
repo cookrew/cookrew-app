@@ -38,7 +38,8 @@ func TestConsoleWasmFixture(t *testing.T) {
 				map[string]any{"id": "b1", "kind": "browser", "title": "Pull request", "host": "github.com"}}},
 			map[string]any{"id": "a2", "name": "Builder", "harness": "Codex", "phase": "thinking", "task": "ship the search", "attachments": []any{}},
 		}, "loose": []any{}}}}
-	mac := consoletest.StartMac(t, map[string]any{"code": base64.RawURLEncoding.EncodeToString(code), "machineId": macID, "grant": "the-pass", "fleet": fleet, "gauges": map[string]any{"cpuPercent": 12}})
+	mac := consoletest.StartMac(t, map[string]any{"code": base64.RawURLEncoding.EncodeToString(code), "machineId": macID, "grant": "the-pass", "fleet": fleet, "gauges": map[string]any{"cpuPercent": 12},
+		"presets": []any{map[string]any{"name": "Claude Code"}, map[string]any{"name": "Codex"}, map[string]any{"name": "Shell"}}})
 	reg := consoletest.NewRegistry(t)
 	reg.Macs[macID] = mac
 	reg.Desktops = []map[string]any{
@@ -49,7 +50,7 @@ func TestConsoleWasmFixture(t *testing.T) {
 		json.NewEncoder(w).Encode(map[string]string{"code": code, "state": state})
 	}))
 	defer helper.Close()
-	said, _ := json.Marshal(map[string]string{"registry": reg.URL(), "auth": reg.AuthOrigin, "helper": helper.URL, "machine": macID})
+	said, _ := json.Marshal(map[string]string{"registry": reg.URL(), "auth": reg.AuthOrigin, "helper": helper.URL, "machine": macID, "mac": mac})
 	if err := os.WriteFile(filepath.Join(dir, "fixture.json"), said, 0o600); err != nil {
 		t.Fatal(err)
 	}

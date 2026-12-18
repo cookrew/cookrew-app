@@ -80,6 +80,18 @@ const machine = async (req, res, sealed) => {
     if (!tokens.has(auth.replace(/^Bearer /, ''))) return json(res, 401, { error: 'unauthorized' })
     return json(res, 200, url.pathname === '/api/fleet' ? config.fleet : config.gauges)
   }
+  // The Devices level's prompt box (new-agent-call.ts): the harnesses offered, and a new agent made.
+  if (url.pathname === '/api/presets' && req.method === 'GET' && config.presets) {
+    if (!tokens.has(auth.replace(/^Bearer /, ''))) return json(res, 401, { error: 'unauthorized' })
+    return json(res, 200, config.presets)
+  }
+  if (url.pathname === '/api/terminals' && req.method === 'POST' && config.presets) {
+    if (!tokens.has(auth.replace(/^Bearer /, ''))) return json(res, 401, { error: 'unauthorized' })
+    const body = await readJson(req)
+    log.push({ path: url.pathname, seat: url.searchParams.get('seat'), body })
+    if (config.refuseTerminals) return json(res, 400, { error: config.refuseTerminals })
+    return json(res, 200, { id: `t-${log.length}` })
+  }
   return json(res, 404, { error: 'not found' })
 }
 
