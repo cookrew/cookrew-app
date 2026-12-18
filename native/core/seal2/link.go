@@ -52,7 +52,7 @@ func (k Carrier) retry() time.Duration {
 
 // Refused is the Mac's no to a handshake (http-link.ts · Seal2RefusedError).
 type Refused struct {
-	// Why: "code" (no such code), "replaced" (the Mac said it replaced it), "proof".
+	// Why: "code" (no such code), "replaced" (the Mac said it replaced it), "device" (a device hello refused), "proof".
 	Why  string
 	Said map[string]any
 }
@@ -60,6 +60,9 @@ type Refused struct {
 func (e *Refused) Error() string {
 	if e.Why == "proof" {
 		return "The other end could not prove who it is."
+	}
+	if e.Why == "device" {
+		return "The machine did not let this device in."
 	}
 	return "The Mac did not take this connect code."
 }
@@ -80,7 +83,13 @@ func Handshake(ctx context.Context, k Carrier, code []byte) (*Started, error) {
 	if err != nil {
 		return nil, err
 	}
-	res, err := k.post(ctx, "/~seal/hello", h.Hello)
+	return shake(ctx, k, h.Hello, h.FinishWith, "code")
+}
+
+// shake is the handshake's two posts (shakeHandsOverHttp): the hello, then the finish
+// that proves this end. refusedWhy names a 403 to the hello ("code" or "device").
+func shake(ctx context.Context, k Carrier, hello any, finishWith func(json.RawMessage) *Started, refusedWhy string) (*Started, error) {
+	res, err := k.post(ctx, "/~seal/hello", hello)
 	if err != nil {
 		return nil, err
 	}
@@ -89,7 +98,7 @@ func Handshake(ctx context.Context, k Carrier, code []byte) (*Started, error) {
 	if res.StatusCode == http.StatusForbidden {
 		var said map[string]any
 		_ = json.Unmarshal(raw, &said)
-		why := "code"
+		why := refusedWhy
 		if said != nil && said["error"] == "code replaced" {
 			why = "replaced"
 		}
@@ -103,11 +112,15 @@ func Handshake(ctx context.Context, k Carrier, code []byte) (*Started, error) {
 		Accept  json.RawMessage `json:"accept"`
 	}
 	_ = json.Unmarshal(raw, &answer)
-	done := h.FinishWith(answer.Accept)
+	done := finishWith(answer.Accept)
 	if done == nil || answer.Session == nil {
 		return nil, &Refused{Why: "proof"}
 	}
-	res, err = k.post(ctx, "/~seal/finish", map[string]string{"session": *answer.Session, "proof": done.Finish.Proof})
+	finish := map[string]string{"session": *answer.Session, "proof": done.Finish.Proof}
+	if done.Finish.Sig != "" {
+		finish["sig"] = done.Finish.Sig
+	}
+	res, err = k.post(ctx, "/~seal/finish", finish)
 	if err != nil {
 		return nil, err
 	}

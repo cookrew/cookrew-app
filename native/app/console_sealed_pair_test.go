@@ -35,7 +35,7 @@ func TestConsolePairsASealedOnlyMac(t *testing.T) {
 	kept, pending, keys := &console.MemKV{}, &console.MemKV{}, &console.MemDevices{}
 
 	p := loadConsole(t, reg, kept, pending, keys, console.DevicesRoute)
-	p.until(t, "the sign-in page", func() bool { return p.tt.HasText("Your machines and their agents, from any browser.") })
+	p.until(t, "the sign-in page", func() bool { return p.tt.HasText("A workspace for people and AI agents to make ideas real.") })
 	p.click(t, "Sign in")
 	p.until(t, "the trip to the auth host", func() bool { return p.went1() != "" })
 	p = loadConsole(t, reg, kept, pending, keys, backTo(reg, p.went1()))

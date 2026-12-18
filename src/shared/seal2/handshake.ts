@@ -43,13 +43,28 @@ export interface DeviceKey {
   readonly x: string
 }
 
+/**
+ * A CONSOLE'S KEY (device-key.ts, the phone app's console/device.go): ECDSA P-256, its id made from it
+ * the same way. It only ever dials (a sandbox, which lets the account's devices in on the relay's word):
+ * no desktop answers with one.
+ */
+export interface ConsoleKey {
+  readonly kty: 'EC'
+  readonly crv: 'P-256'
+  readonly x: string
+  readonly y: string
+}
+
+/** The key of a device that dials in device mode. */
+export type PeerKey = DeviceKey | ConsoleKey
+
 export interface DeviceHello {
   readonly v: 2
   readonly vs: readonly number[]
   readonly mode: 'device'
   readonly from: string
   readonly to: string
-  readonly jwk: DeviceKey
+  readonly jwk: PeerKey
   readonly e: string
 }
 
@@ -73,8 +88,8 @@ export interface DeviceSigner {
   sign(message: string): Promise<string>
 }
 
-/** Ed25519 verification of a base64url signature over a UTF-8 message. */
-export type DeviceVerifier = (jwk: DeviceKey, message: string, sig: string) => Promise<boolean>
+/** Verification of a base64url signature over a UTF-8 message: Ed25519, or a console's P-256 (r‖s). */
+export type DeviceVerifier = (jwk: PeerKey, message: string, sig: string) => Promise<boolean>
 
 export interface HandshakeOptions {
   /** Fixed private key bytes, for the vectors. Everything else uses a fresh key. */
@@ -97,7 +112,22 @@ export const offersSeal2 = (hello: unknown): boolean => offeredVersions(hello)?.
 export const isDeviceKey = (jwk: unknown): jwk is DeviceKey =>
   isRecord(jwk) && jwk.kty === 'OKP' && jwk.crv === 'Ed25519' && typeof jwk.x === 'string' && fromB64u(jwk.x)?.length === 32
 
-const thumbprintOf = (jwk: DeviceKey): Promise<Bytes> => sha256(utf8(JSON.stringify({ crv: jwk.crv, kty: jwk.kty, x: jwk.x })))
+export const isConsoleKey = (jwk: unknown): jwk is ConsoleKey =>
+  isRecord(jwk) &&
+  jwk.kty === 'EC' &&
+  jwk.crv === 'P-256' &&
+  typeof jwk.x === 'string' &&
+  typeof jwk.y === 'string' &&
+  fromB64u(jwk.x)?.length === 32 &&
+  fromB64u(jwk.y)?.length === 32
+
+/** A dialling device's key with only the members that say which key, or null. */
+const peerKeyOf = (jwk: unknown): PeerKey | null =>
+  isDeviceKey(jwk) ? { kty: 'OKP', crv: 'Ed25519', x: jwk.x } : isConsoleKey(jwk) ? { kty: 'EC', crv: 'P-256', x: jwk.x, y: jwk.y } : null
+
+/** RFC 7638: the members that say which key, in their order. */
+const thumbprintOf = (jwk: PeerKey): Promise<Bytes> =>
+  sha256(utf8(jwk.kty === 'EC' ? JSON.stringify({ crv: jwk.crv, kty: jwk.kty, x: jwk.x, y: jwk.y }) : JSON.stringify({ crv: jwk.crv, kty: jwk.kty, x: jwk.x })))
 
 /** Lexicographic over the bytes, as every implementation compares them. */
 const byteOrder = (x: Uint8Array, y: Uint8Array): number => {
@@ -127,7 +157,7 @@ export async function keyWords(a: DeviceKey, b: DeviceKey, nonce: Uint8Array): P
 export const KEY_WORDS_NONCE_BYTES = 16
 
 /** The account device id of a key: the same uuid account-v2.ts · deviceIdFor gives. */
-export async function deviceIdOf(jwk: DeviceKey): Promise<string> {
+export async function deviceIdOf(jwk: PeerKey): Promise<string> {
   const bytes = (await sha256(await thumbprintOf(jwk))).slice(0, 16)
   bytes[6] = (bytes[6] & 0x0f) | 0x80
   bytes[8] = (bytes[8] & 0x3f) | 0x80
@@ -323,7 +353,7 @@ export async function acceptCodeHandshake(code: Uint8Array, hello: unknown, opti
 
 // ── device mode ───────────────────────────────────────────────────────────
 
-const deviceContext = async (from: string, to: string, initiator: DeviceKey, responder: DeviceKey): Promise<Bytes> =>
+const deviceContext = async (from: string, to: string, initiator: PeerKey, responder: DeviceKey): Promise<Bytes> =>
   concat(uuidBytes(from), uuidBytes(to), await thumbprintOf(initiator), await thumbprintOf(responder))
 
 export interface StartedDeviceHandshake {
@@ -332,8 +362,15 @@ export interface StartedDeviceHandshake {
   finish(accept: unknown): Promise<{ readonly session: Seal2Session; readonly finish: Seal2Finish } | null>
 }
 
+/** Whoever dials in device mode: a desktop (Ed25519), or a console (P-256), signing in its key's own form. */
+export interface PeerSigner {
+  readonly deviceId: string
+  readonly jwk: PeerKey
+  sign(message: string): Promise<string>
+}
+
 export interface DeviceStartInput extends HandshakeOptions {
-  readonly self: DeviceSigner
+  readonly self: PeerSigner
   /** The device id dialled: its key is the only one accepted. */
   readonly to: string
   readonly verify: DeviceVerifier
@@ -342,7 +379,7 @@ export interface DeviceStartInput extends HandshakeOptions {
 /** The dialling desktop's side. */
 export async function startDeviceHandshake(input: DeviceStartInput): Promise<StartedDeviceHandshake> {
   const { self, to, verify } = input
-  if (!UUID.test(to) || !UUID.test(self.deviceId) || !isDeviceKey(self.jwk)) throw new Error('Not a device')
+  if (!UUID.test(to) || !UUID.test(self.deviceId) || peerKeyOf(self.jwk) === null) throw new Error('Not a device')
   const mine = await ephemeralKey(input.ephemeral)
   const offered = [SEAL2_VERSION]
   let done: { readonly session: Seal2Session; readonly finish: Seal2Finish } | null = null
@@ -369,7 +406,7 @@ export async function startDeviceHandshake(input: DeviceStartInput): Promise<Sta
 
 export interface AcceptedDeviceSeal2 extends AcceptedSeal2 {
   /** Who dialled: the id is its key's own. Whether that id may come in is the caller's to decide. */
-  readonly peer: { readonly deviceId: string; readonly jwk: DeviceKey }
+  readonly peer: { readonly deviceId: string; readonly jwk: PeerKey }
 }
 
 export interface DeviceAcceptInput extends HandshakeOptions {
@@ -389,11 +426,13 @@ export async function acceptDeviceHandshake(hello: unknown, input: DeviceAcceptI
   const offered = offeredVersions(hello)
   if (!isRecord(hello) || offered === null || !offered.includes(SEAL2_VERSION)) return null
   if (hello.v !== SEAL2_VERSION || hello.mode !== 'device' || hello.to !== self.deviceId) return null
-  if (typeof hello.from !== 'string' || !UUID.test(hello.from) || !isDeviceKey(hello.jwk)) return null
-  const jwk: DeviceKey = { kty: 'OKP', crv: 'Ed25519', x: hello.jwk.x }
+  const jwk = peerKeyOf(hello.jwk)
+  if (typeof hello.from !== 'string' || !UUID.test(hello.from) || jwk === null) return null
   const from = hello.from
   if (from === self.deviceId) return null
   if ((await deviceIdOf(jwk)) !== from) {
+    // Only a watch holds an id that is not its key's own, and a watch's key is Ed25519.
+    if (jwk.kty !== 'OKP') return null
     const held = (await input.keyOf?.(from).catch(() => null)) ?? null
     if (held === null || held.x !== jwk.x) return null
   }

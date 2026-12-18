@@ -99,7 +99,13 @@ func (c *Calls) enter(ctx context.Context, id string) string {
 	e := &entry{done: make(chan struct{})}
 	c.entering[id] = e
 	c.mu.Unlock()
-	entered := c.Enter(ctx, id)
+	var entered Entered
+	if c.Relay != nil && c.Relay.DeviceSealed(id) {
+		// A sandbox lets this device in on its sealed session alone: no door, no pass (machine-road.ts).
+		entered = Entered{Kind: "entered", Token: SealedRoadKey}
+	} else {
+		entered = c.Enter(ctx, id)
+	}
 	if entered.Kind == "entered" {
 		if c.SignedIn == nil || c.SignedIn() {
 			_ = c.Kept.Set(TokenKey(id), entered.Token)

@@ -5,7 +5,10 @@
 // devices level makes (/api/fleet, /api/fleet/gauges).
 //
 // node fake-mac.mjs '<config json>'  → prints {"port":N} once listening.
-// config: { code: b64u 32 bytes, machineId, grant, fleet, gauges, sealedOnly? }
+// config: { code: b64u 32 bytes, machineId, grant, fleet, gauges, sealedOnly?, device? }
+// device: true makes it a sandbox in device mode too (seal-device.ts · relayVouches): its own
+// Ed25519 key (its id printed as "deviceId"), any device the relay names let in, its "http"
+// streams going in with a token of their own (sandbox-owner-seal.ts).
 // GET /__log answers what the machine was asked: [{path, sealed, auth}].
 import { build } from 'esbuild'
 import http from 'node:http'
@@ -15,6 +18,8 @@ const entry = `
 export { createSealTerminus, routeSeal } from './src/main/canvas-seal-terminus.ts'
 export { loopbackDialer } from './src/main/canvas-bridge.ts'
 export { pairTranscript } from './src/shared/account-pair.ts'
+export { deviceIdOf, isConsoleKey } from './src/shared/seal2/handshake.ts'
+export { relayLineHeaders } from './src/main/seal-proof.ts'
 `
 const { outputFiles: [out] } = await build({
   absWorkingDir: repo, stdin: { contents: entry, resolveDir: repo, loader: 'ts' }, bundle: true, format: 'esm',
@@ -83,8 +88,52 @@ await new Promise((resolve) => inner.listen(0, '127.0.0.1', resolve))
 // The code's id, as the console looks it up: HKDF(code, "", "cookrew-canvas-seal/1 id", 16).
 const hkdfKey = await crypto.subtle.importKey('raw', code, 'HKDF', false, ['deriveBits'])
 const codeId = Buffer.from(await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info: new TextEncoder().encode('cookrew-canvas-seal/1 id') }, hkdfKey, 128)).toString('base64url')
+// A sandbox's side of device mode, as main wires it (seal-device.ts, sandbox-owner-seal.ts).
+let device
+if (config.device) {
+  const { generateKeyPairSync, sign, verify, createPublicKey } = await import('node:crypto')
+  const { privateKey, publicKey } = generateKeyPairSync('ed25519')
+  const { x } = publicKey.export({ format: 'jwk' })
+  const jwk = { kty: 'OKP', crv: 'Ed25519', x }
+  const deviceId = await v.deviceIdOf(jwk)
+  const self = { deviceId, jwk, sign: async (m) => sign(null, Buffer.from(m), privateKey).toString('base64url') }
+  const vouched = new Set()
+  device = {
+    deviceId,
+    deps: {
+      self: () => self,
+      verify: async (key, message, sig) => {
+        try {
+          const k = createPublicKey({ key, format: 'jwk' })
+          return v.isConsoleKey(key)
+            ? verify('sha256', Buffer.from(message), { key: k, dsaEncoding: 'ieee-p1363' }, Buffer.from(sig, 'base64url'))
+            : verify(null, Buffer.from(message), k, Buffer.from(sig, 'base64url'))
+        } catch { return false }
+      },
+      trusted: async (id, outer) => {
+        const named = outer?.line === true && outer.device?.toLowerCase() === id.toLowerCase()
+        if (named) vouched.add(id.toLowerCase())
+        return named
+      },
+      admits: (id) => vouched.has(id.toLowerCase()),
+    },
+  }
+}
+const deviceTokens = new Map()
 const terminus = v.createSealTerminus({
   codeFor: (id) => (id === codeId ? code : null),
+  ...(device ? {
+    device: device.deps,
+    deviceHttp: (id) => device.deps.admits(id),
+    deviceCredential: (id) => {
+      if (!deviceTokens.has(id)) {
+        const token = `dev-${deviceTokens.size + 1}`
+        tokens.add(token)
+        deviceTokens.set(id, token)
+      }
+      return deviceTokens.get(id)
+    },
+  } : {}),
   dial: v.loopbackDialer(inner.address().port, '127.0.0.1'),
   log: (line) => process.stderr.write(`mac: ${line}\n`),
 })
@@ -92,10 +141,14 @@ const terminus = v.createSealTerminus({
 const outer = http.createServer((req, res) => {
   const path = new URL(req.url, 'http://mac.invalid').pathname
   if (path === '/__log') return json(res, 200, log)
-  if (path.startsWith('/~seal/')) return void v.routeSeal(req, res, terminus)
+  if (path.startsWith('/~seal/')) {
+    // The relay line's own word (seal-proof.ts): the test's relay says "x-test-line: 1" in its place.
+    if (req.headers['x-test-line'] === '1') Object.assign(req.headers, v.relayLineHeaders())
+    return void v.routeSeal(req, res, terminus)
+  }
   void machine(req, res, false)
 })
 await new Promise((resolve) => outer.listen(0, '127.0.0.1', resolve))
-process.stdout.write(JSON.stringify({ port: outer.address().port }) + '\n')
+process.stdout.write(JSON.stringify({ port: outer.address().port, ...(device ? { deviceId: device.deviceId } : {}) }) + '\n')
 process.stdin.on('end', () => process.exit(0))
 process.stdin.resume()

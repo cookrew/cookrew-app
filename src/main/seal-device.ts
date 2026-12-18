@@ -1,7 +1,8 @@
 import { deviceIdFor, signWithDevice, verifyWithDevice, type AccountFile } from './account-v2'
 import type { SealDeviceDeps, SealOuter } from './canvas-seal-terminus'
-import type { DeviceSigner, DeviceVerifier } from '../shared/seal2/handshake'
-import { isDeviceKey } from '../shared/seal2/handshake'
+import { createPublicKey, verify } from 'node:crypto'
+import type { ConsoleKey, DeviceSigner, DeviceVerifier } from '../shared/seal2/handshake'
+import { isConsoleKey, isDeviceKey } from '../shared/seal2/handshake'
 import type { SealPinStore } from './seal-pins'
 import type { SealWatchKeys } from './seal-watch-keys'
 
@@ -44,7 +45,18 @@ export interface SealDevice {
   listed(deviceId: string): Promise<boolean | null>
 }
 
-export const verifyDevice: DeviceVerifier = async (jwk, message, sig) => verifyWithDevice(jwk as unknown as Record<string, unknown>, message, sig)
+/** A console's P-256 signature: SHA-256, r‖s (WebCrypto's form, and the phone app's). */
+function verifyConsoleKey(jwk: ConsoleKey, message: string, sig: string): boolean {
+  try {
+    const key = createPublicKey({ key: { kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y }, format: 'jwk' })
+    return verify('sha256', Buffer.from(message, 'utf8'), { key, dsaEncoding: 'ieee-p1363' }, Buffer.from(sig, 'base64url'))
+  } catch {
+    return false
+  }
+}
+
+export const verifyDevice: DeviceVerifier = async (jwk, message, sig) =>
+  isConsoleKey(jwk) ? verifyConsoleKey(jwk, message, sig) : verifyWithDevice(jwk as unknown as Record<string, unknown>, message, sig)
 
 export function createSealDevice(input: SealDeviceInput): SealDevice {
   const now = input.now ?? Date.now

@@ -216,6 +216,8 @@ type AccountReader struct {
 	Session func() string
 	Client  *http.Client
 	Now     func() time.Time
+	// OnRead is told each listing read from the registry (the relay learns its sandboxes from it).
+	OnRead func([]AccountMachine)
 
 	mu   sync.Mutex
 	last *struct {
@@ -270,6 +272,9 @@ func (r *AccountReader) Read(ctx context.Context, currentID string, maxAge time.
 		return AccountAnswer{Reason: "malformed"}
 	}
 	read := machinesOf(rows, currentID)
+	if read.OK && r.OnRead != nil {
+		r.OnRead(read.Machines)
+	}
 	if read.OK {
 		r.mu.Lock()
 		r.last = &struct {

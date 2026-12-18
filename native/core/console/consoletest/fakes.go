@@ -61,6 +61,46 @@ func StartMac(t *testing.T, config map[string]any) string {
 	return fmt.Sprintf("http://127.0.0.1:%d", said.Port)
 }
 
+// StartSandbox runs a fake sandbox (fake-mac.mjs with device: true): it lets in, sealed in device
+// mode, any device the relay names. It answers its base URL and its own device id.
+func StartSandbox(t *testing.T, config map[string]any) (base, deviceID string) {
+	t.Helper()
+	with := map[string]any{"device": true, "code": base64.RawURLEncoding.EncodeToString(make([]byte, 32))}
+	for k, v := range config {
+		with[k] = v
+	}
+	raw, _ := json.Marshal(with)
+	cmd := exec.Command("node", fakeMacScript(), string(raw))
+	in, _ := cmd.StdinPipe()
+	out, _ := cmd.StdoutPipe()
+	cmd.Stderr = LogWriter{T: t}
+	if err := cmd.Start(); err != nil {
+		t.Skipf("node: %v", err)
+	}
+	t.Cleanup(func() {
+		in.Close()
+		done := make(chan struct{})
+		go func() { cmd.Wait(); close(done) }()
+		select {
+		case <-done:
+		case <-time.After(3 * time.Second):
+			cmd.Process.Kill()
+		}
+	})
+	line, err := bufio.NewReader(out).ReadString('\n')
+	if err != nil {
+		t.Fatalf("fake sandbox: %v", err)
+	}
+	var said struct {
+		Port     int
+		DeviceID string
+	}
+	if json.Unmarshal([]byte(line), &said) != nil || said.Port == 0 || said.DeviceID == "" {
+		t.Fatalf("fake sandbox said %q", line)
+	}
+	return fmt.Sprintf("http://127.0.0.1:%d", said.Port), said.DeviceID
+}
+
 // LogWriter logs a process's output into the test.
 type LogWriter struct{ T *testing.T }
 
@@ -426,6 +466,10 @@ func (r *Registry) relay(w http.ResponseWriter, req *http.Request) {
 		}
 	}
 	out.Header.Set("x-cookrew-relay", "1")
+	// The relay names the caller from its session, down the line (relay-device.ts, seal-proof.ts):
+	// fake-mac.mjs takes "x-test-line" for the line's own marker.
+	out.Header.Set("x-cookrew-device", row.DeviceID)
+	out.Header.Set("x-test-line", "1")
 	res, err := http.DefaultTransport.RoundTrip(out)
 	if err != nil {
 		writeJSON(w, 502, map[string]any{"error": "the line failed"})

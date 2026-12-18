@@ -35,9 +35,10 @@ type Accept struct {
 	Proof string `json:"proof"`
 }
 
-// Finish is the initiator's proof.
+// Finish is the initiator's proof; in device mode, with its device's signature.
 type Finish struct {
 	Proof string `json:"proof"`
+	Sig   string `json:"sig,omitempty"`
 }
 
 // CodeID is the id a code is looked up by: HKDF(code, "", "cookrew-canvas-seal/1 id", 16).
@@ -159,7 +160,7 @@ func (h *CodeHandshake) FinishWith(raw json.RawMessage) *Started {
 	if !ok || !s.check("responder", proof) {
 		return nil
 	}
-	h.done = &Started{NewSession(s.sessionID, s.toResponder, s.toInitiator, ToResponder), Finish{s.prove("initiator")}}
+	h.done = &Started{NewSession(s.sessionID, s.toResponder, s.toInitiator, ToResponder), Finish{Proof: s.prove("initiator")}}
 	return h.done
 }
 
