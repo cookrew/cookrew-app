@@ -277,7 +277,7 @@ func (s *Store) looseSwallowInto(id, own string) {
 	s.loose.at = time.Time{}
 	lit := looseSwallowFor
 	if land > 0 {
-		lit = land + 80*time.Millisecond
+		lit = land + gulpArrives()
 	}
 	s.wakeAfter(lit)
 	s.chatLater(lit, func() {

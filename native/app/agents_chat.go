@@ -700,6 +700,11 @@ func (s *Store) chatBlock(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent
 	turn := TurnViewOf(s.activityOf(a))
 	row := ui.Row(c.Key("chat-agent-" + a.ID)).Width(width).AlignItems(ui.Start).Gap(9).
 		Transition(slipIn)
+	if s.gulp.id == a.ID {
+		if b := row.Bounds(); b.W > 0 && b.H > 0 {
+			s.gulp.row = b
+		}
+	}
 	if s.slips.jump == a.ID {
 		row.ScrollIntoView()
 		s.slips.jump = ""
