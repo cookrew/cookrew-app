@@ -73,6 +73,11 @@ type ConsoleApp struct {
 	inScope  string
 	stopIn   context.CancelFunc
 	menuOpen bool
+	// find is the bar's search over every machine, moreOpen its ⋯ (console_header_tools.go).
+	find     consoleFind
+	moreOpen bool
+	// Fullscreen is the page's full screen for ⋯ (fullscreen.ts); nil where there is none.
+	Fullscreen PageFullscreen
 	// unwatch ends the Devices level's reads when it leaves the screen (ConsoleDevicesView · devices.watch()).
 	unwatch func()
 	busy    bool
@@ -99,9 +104,17 @@ type ConsoleApp struct {
 
 // NewConsoleApp wraps the console's parts.
 func NewConsoleApp(c *console.Console) *ConsoleApp {
-	a := &ConsoleApp{C: c, gauges: map[string]*Gauges{}}
+	a := &ConsoleApp{C: c, gauges: map[string]*Gauges{}, Fullscreen: consolePageFullscreen()}
 	a.devices.OpenMachine = func(id string) { c.Runtime.Open(id, "", "", "") }
 	a.devices.OnConsole = true
+	a.closeFind()
+	// ⋯ · Skin on the Devices level is this browser's (no machine here keeps the account's): worn and kept.
+	a.devices.OnSkin = func(id string) {
+		a.Skin = id
+		if a.KeepSkin != nil {
+			a.KeepSkin(id)
+		}
+	}
 	return a
 }
 

@@ -96,9 +96,12 @@ func (a *ConsoleApp) devicesPage(c *ui.Context, k Ink, view console.View, notice
 		}
 		return ""
 	}
+	// What the bar's search and ⋯ work on: every machine the canvas reads.
+	rows := a.consoleRows()
+	a.devices.Skin = skinFrom(a.Skin)
 	ui.Box(c).Fill().Background(k.Paper).Children(func() {
 		ui.Column(c).Fill().Children(func() {
-			a.topBar(c, k, ww, session.Username)
+			a.topBar(c, k, ww, session.Username, rows)
 			pad := func(body func()) {
 				ui.Column(c).FillWidth().Padding(16, 20, 0, 20).Children(body)
 			}
@@ -176,6 +179,16 @@ func (a *ConsoleApp) devicesPage(c *ui.Context, k Ink, view console.View, notice
 		if a.menuOpen {
 			a.accountMenu(c, k, session.Username)
 		}
+		if a.find.open {
+			a.findPop(c, k, ww, wh, rows)
+		}
+		if a.moreOpen {
+			a.moreMenu(c, k, ww, wh, rows)
+		}
+		// ⋯ · Skin: the desktop's sheet (skin_sheet.go), this browser's pick.
+		if a.devices.skinSheet {
+			a.devices.skinSheetView(c, k, ww, wh)
+		}
 		// A new device, from the canvas's door or its tile (ConsoleDeviceCanvas.tsx · NewDeviceSheet).
 		if a.devices.teams.device != nil {
 			a.devices.newDeviceView(c, k, ww, wh)
@@ -220,8 +233,9 @@ func (a *ConsoleApp) gateCard(c *ui.Context, k Ink, g console.GateState, wants s
 	})
 }
 
-// topBar is ConsoleDevicesView.tsx · TopBar: the Co, the route (Devices), and the account's avatar.
-func (a *ConsoleApp) topBar(c *ui.Context, k Ink, w float32, username string) {
+// topBar is ConsoleDevicesView.tsx · TopBar: the Co, the route (Devices), and the
+// desktop's tools at its right: the search, the account's avatar, ⋯ (console_header_tools.go).
+func (a *ConsoleApp) topBar(c *ui.Context, k Ink, w float32, username string, rows []consoleRow) {
 	ui.Box(c).Size(w, HeaderH).Background(k.Paper).Children(func() {
 		ui.Box(c).Absolute().Left(0).Right(0).Bottom(0).Height(1).Background(k.Hair2)
 		At(brandSymbol(c, 23), 16, 11.5)
@@ -229,13 +243,7 @@ func (a *ConsoleApp) topBar(c *ui.Context, k Ink, w float32, username string) {
 			k.Glyph(c, "device", k.Ink, 13)
 			ui.Text(c, "Devices").Font("Arial, Helvetica, sans-serif").FontSize(13.333).TextColor(k.Ink).NoWrap()
 		}), 48, 12.5)
-		// The app's avatar, in a finger's box: the console holds its own controls to 40px.
-		tapFeel(ui.Box(c).Absolute().Right(12).Top(4).Size(40, 40).AlignItems(ui.Center).Justify(ui.Center).
-			Label("Account @"+username).Key("cd-acct").OnClick(func() { a.toggleMenu() }), k.Ink, 0).Children(func() {
-			ui.Box(c).Size(24, 24).Radius(k.R(12)).Background(k.Gold).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-				ui.Text(c, consoleInitials(username)).Font(Mono).FontSize(10).FontWeight(600).TextColor(k.OnGold)
-			})
-		})
+		a.headerTools(c, k, w, username, rows)
 	})
 }
 
@@ -260,7 +268,7 @@ func (a *ConsoleApp) closeMenu() {
 func (a *ConsoleApp) accountMenu(c *ui.Context, k Ink, username string) {
 	ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).PassThrough().OnClick(a.closeMenu)
 	// console.css · .cd-acct-menu: under the avatar, at least 200 wide, a grid of what it holds.
-	ui.Column(c).Absolute().Right(16).Top(44).MinWidth(200).MaxWidth(288).Padding(10, 14).Gap(2).AlignItems(ui.Start).
+	ui.Column(c).Absolute().Right(consoleAcctRight+4).Top(44).MinWidth(200).MaxWidth(288).Padding(10, 14).Gap(2).AlignItems(ui.Start).
 		Radius(k.R(12)).Border(1, k.Hair2).Background(k.Card).Shadow(0, 1, 2, 0, k.shadow(k.ShadowSm)).Shadow(0, 10, 28, 0, k.shadow(k.Shadow)).ZIndex(60).
 		Label("@" + username).Children(func() {
 		// 4/6 in the renderer; MyGo sets this serif 2 px lower than Chrome does.

@@ -105,6 +105,12 @@ func (s *Store) p6TileDeck(ws *FleetWorkspace) []FleetAttachment {
 		}
 		return out
 	}
+	return fleetDeck(ws)
+}
+
+// fleetDeck is fleet-compose.ts · deckOf: what a workspace's feed lists, the
+// newest first, then its last note, then the rest last first, each once.
+func fleetDeck(ws *FleetWorkspace) []FleetAttachment {
 	var listed []FleetAttachment
 	for _, a := range ws.Agents {
 		listed = append(listed, a.Attachments...)
