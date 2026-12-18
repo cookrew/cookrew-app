@@ -24,6 +24,8 @@ const BROWSER_VERBS: ReadonlySet<string> = new Set([
   'info',
   'tap',
   'swipe',
+  'menu',
+  'action',
   'scroll',
   'status',
   'tabs',
@@ -48,6 +50,7 @@ export function bareBrowserHint(args: readonly string[]): string | null {
     `  cookrew browser text|info|screenshot ${name}`,
     `  cookrew browser click|fill|type|key|navigate ${name} ...`,
     `  cookrew browser tabs|downloads ${name}`,
-    `A screen card (screen://, adb://) takes screenshot, tap, swipe, type, key, scroll, status. Run 'cookrew help'.`
+    `A screen card (screen://, adb://) takes screenshot, tap, swipe, type, key, scroll, status; on a Mac also`,
+    `snapshot for its controls with refs, then click|menu|fill|action ${name} e5 … Run 'cookrew help'.`
   ].join('\n')
 }

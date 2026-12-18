@@ -6,6 +6,7 @@ import type { UseStatus } from '../shared/use-signal'
 import type { UseTarget } from '../shared/use-url'
 import { BrowserViewportCoordinator, type BrowserViewportState } from './browser-viewport'
 import type { FrameMeta, HeadlessPageState, HeadlessStopResult } from './headless-chrome'
+import type { AxElementRef } from './mac-ax'
 import { VphoneGestureMapper, type Gesture, type ScreenPoints } from './vphone-input'
 
 /**
@@ -130,8 +131,36 @@ export interface PixelFrame {
   readonly subject?: number
 }
 
+/** A screen's controls as an agent reads them (mac-ax.ts · formatAxTree), and what each ref stands for. */
+export interface ElementTree {
+  /** The app and window the tree is of. */
+  readonly header: string
+  readonly lines: readonly string[]
+  readonly refs: ReadonlyMap<string, AxElementRef>
+  /** Lines past the cap. */
+  readonly more: number
+  /** The app had more elements than were read. */
+  readonly truncated: boolean
+  /** The window it is of: the refs are good while the card still shows it. */
+  readonly subject: number
+}
+
+export type ElementAction = { readonly kind: 'click' } | { readonly kind: 'fill' } | { readonly kind: 'menu' } | { readonly kind: 'action'; readonly name: string }
+
+export interface ElementOutcome {
+  /** Through accessibility (the pointer stayed where it was), or a click at the element's middle. */
+  readonly how: 'accessibility' | 'pointer'
+  readonly value?: string | number | boolean | null
+}
+
 export interface PixelDevice {
   readonly target: UseTarget
+  /** Takes any key with any modifiers; absent: the named keys, and ⌘/Ctrl with a letter or digit. */
+  readonly keyCombos?: boolean
+  /** The controls on the screen, with refs. Absent: pixels only. */
+  elements?: () => Promise<ElementTree>
+  /** One control, through accessibility where it can be. */
+  actOnElement?: (ref: AxElementRef, action: ElementAction, value?: string) => Promise<ElementOutcome>
   /** Opens the device and answers its screen in points; throws the sentence a viewer should read. */
   open(): Promise<ScreenPoints>
   capture(): Promise<PixelFrame>
@@ -170,6 +199,9 @@ const AGENT_VIEWER: ViewerWho = { key: 'agent', name: 'An agent', here: false }
 const COPY_DELAY_MS = 200
 const RESTING = 'Nothing is being captured: take a screenshot to reconnect'
 const LOOK_FIRST = 'Take a screenshot first: the screen may have changed since you last saw it'
+const SNAPSHOT_FIRST = 'Take a snapshot first: refs (e1, e2…) come from the latest snapshot of this card'
+/** An app with thousands of elements takes seconds to read: longer than a frame, never for ever. */
+export const PIXEL_ELEMENTS_TIMEOUT_MS = 25_000
 /** The most a copy carries to a viewer: a clipboard can hold a whole file. */
 const MAX_COPY_CHARS = 64 * 1024
 
@@ -206,6 +238,8 @@ export class PixelInstance {
   private subject: number | null = null
   /** What the agent itself last saw; null when that is nothing. */
   private seen: { readonly subject: number | null } | null = null
+  /** The refs of the latest snapshot, and the window they are of; null once anything moved on. */
+  private elementRefs: { readonly refs: ReadonlyMap<string, AxElementRef>; readonly subject: number } | null = null
   private restCancel: (() => void) | null = null
   /** Gestures on their way: a session never ends under a hand. */
   private acting = 0
@@ -343,6 +377,7 @@ export class PixelInstance {
     this.opened = false
     // Whatever the agent saw is from before this.
     this.seen = null
+    this.elementRefs = null
     const remote = error instanceof DeviceBlockedError ? { ...error.state, lastSeenAt: this.lastFrameAt } : undefined
     // Never a stale picture standing in for a screen that cannot be read.
     if (remote) this.blind()
@@ -403,6 +438,7 @@ export class PixelInstance {
     this.opened = false
     this.failures = 0
     this.seen = null
+    this.elementRefs = null
     this.blind()
     this.opts.device.rest?.()
     this.setStatus('resting', RESTING)
@@ -520,6 +556,84 @@ export class PixelInstance {
     }
   }
 
+  /** Any key with any modifiers (a Mac); otherwise the named keys, and ⌘/Ctrl with a letter or digit. */
+  get keyCombos(): boolean {
+    return this.opts.device.keyCombos === true
+  }
+
+  /** Whether this screen lists its controls (a Mac window or display): `snapshot` prints them, refs act on them. */
+  get hasElements(): boolean {
+    return this.opts.device.elements !== undefined
+  }
+
+  private handRefusal(): string | null {
+    return this.opts.device.inputRefusal?.() ?? this.opts.device.remote?.agentRefusal() ?? null
+  }
+
+  /**
+   * The controls on the screen, for `snapshot`. After a look of the agent's own,
+   * and behind the same doors as the hand: reading them takes the Accessibility
+   * grant that drives, so it is never more than an agent here could already do.
+   */
+  async elements(): Promise<ElementTree> {
+    if (this.closed) throw new Error('this card is closed')
+    const device = this.opts.device
+    if (!device.elements) throw new Error('This screen has no element list: use screenshot and tap')
+    this.agentRefused()
+    const refusal = this.handRefusal()
+    if (refusal) throw new Error(refusal)
+    if (this.rests && this.seen === null) throw new Error(LOOK_FIRST)
+    this.acting += 1
+    this.armRest()
+    try {
+      const tree = await withDeadline(device.elements(), PIXEL_ELEMENTS_TIMEOUT_MS, 'the accessibility reader')
+      this.elementRefs = { refs: tree.refs, subject: tree.subject }
+      return tree
+    } finally {
+      this.acting -= 1
+      this.armRest()
+    }
+  }
+
+  /**
+   * One ref from the latest snapshot, acted on. Refused like any gesture of the
+   * agent's (the switch, Accessibility, Stop), and only while the card still
+   * shows what the snapshot was of; the device checks the element is still
+   * the same one. In line with the other gestures: never overtakes a tap.
+   */
+  async actOnElement(word: string, action: ElementAction, value?: string): Promise<{ readonly ref: AxElementRef; readonly outcome: ElementOutcome }> {
+    if (this.closed) throw new Error('this card is closed')
+    const device = this.opts.device
+    if (!device.actOnElement) throw new Error('This screen has no element list: use screenshot and tap')
+    const refusal = this.handRefusal()
+    if (refusal) throw new Error(refusal)
+    const held = this.elementRefs
+    if (held === null || this.seen === null) throw new Error(SNAPSHOT_FIRST)
+    if (this.subject !== null && this.seen.subject !== this.subject) throw new Error(`The window on this card has changed. ${SNAPSHOT_FIRST}`)
+    const ref = held.refs.get(word)
+    if (!ref) throw new Error(held.refs.size === 0 ? `The latest snapshot listed no elements: use tap` : `No ${word} in the latest snapshot: it has e1–e${held.refs.size}`)
+    this.acting += 1
+    this.armRest()
+    this.lastInputAt = this.now()
+    try {
+      const run = this.inputQueue.then(() => {
+        const late = this.handRefusal()
+        if (late) throw new Error(late)
+        return device.actOnElement?.(ref, action, value) ?? Promise.reject(new Error('This screen has no element list'))
+      })
+      this.inputQueue = run.then(
+        () => undefined,
+        () => undefined
+      )
+      const outcome = await run
+      this.schedule(PIXEL_FAST_POLL_MS)
+      return { ref, outcome }
+    } finally {
+      this.acting -= 1
+      this.armRest()
+    }
+  }
+
   private perform(gestures: readonly Gesture[], surface = false, stillAllowed?: () => boolean): Promise<void> {
     const device = this.opts.device
     if (!device.perform) return Promise.resolve()
@@ -567,6 +681,7 @@ export class PixelInstance {
     const refusal = this.opts.device.remote?.admit(AGENT_VIEWER)
     if (!refusal) return
     this.seen = null
+    this.elementRefs = null
     throw new Error(refusal.message)
   }
 

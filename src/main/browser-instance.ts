@@ -9,6 +9,8 @@ import type { BrowserViewportState } from './browser-viewport'
 import type { ArrivingDownload } from './browser-downloads'
 import type { FrameMeta, HeadlessCookie, HeadlessPageState, HeadlessStopResult } from './headless-chrome'
 import type { LayoutCdp } from './layout/cdp'
+import type { AxElementRef } from './mac-ax'
+import type { ElementAction, ElementOutcome, ElementTree } from './pixel-instance'
 
 /**
  * WHAT A BROWSER CARD'S BACKING INSTANCE HAS TO BE.
@@ -112,6 +114,13 @@ export interface BrowserInstance {
   activeDownloads?(): readonly ArrivingDownload[]
   /** The agent's hand on a screen: gestures in viewport points, resolved once the device took them. */
   act?(gestures: readonly Gesture[]): Promise<void>
+  /** The screen takes any key with any modifiers (a Mac), not only the named keys and ⌘/Ctrl with a letter. */
+  readonly keyCombos?: boolean
+  /** The screen lists its controls (pixel-instance.ts · elements): `snapshot` prints them with refs. */
+  readonly hasElements?: boolean
+  elements?(): Promise<ElementTree>
+  /** A ref of the latest snapshot, acted on through accessibility where it can be. */
+  actOnElement?(ref: string, action: ElementAction, value?: string): Promise<{ readonly ref: AxElementRef; readonly outcome: ElementOutcome }>
   /**
    * The active page's CDP connection, for the layout stream's hooks
    * (replica/replica-tap.ts). Absent on a use card: a device screen has no DOM to record.

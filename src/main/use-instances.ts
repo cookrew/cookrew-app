@@ -14,6 +14,7 @@ import { LinuxWindowDevice, windowStack } from './linux-window-device'
 import { machineX11 } from './linux-windows'
 import { linuxHandFor, type LinuxHand } from './linux-input'
 import { listMacScreens, MacInput, macWindowAlive, macUnlockOp, type MacWindow } from './mac-bridge'
+import { macAx, type MacAx } from './mac-ax'
 import { PixelInstance, type PixelDevice, type RemoteGate } from './pixel-instance'
 import type { SettingsPane } from './remote-desk'
 import { SCREEN_FRAME_MAX_SIDE, ScreenDevice, screenCaptureRunner, screenFiles } from './screen-device'
@@ -130,6 +131,8 @@ export function createUseInstances(options: UseInstancesOptions): UseInstances {
   const stack = windowStack()
   let host: ElectronCaptureHost | null = null
   const handOf = (): MacInput => (hand ??= new MacInput())
+  let ax: MacAx | null = null
+  const axOf = (): MacAx => (ax ??= macAx())
   const hostOf = (): ElectronCaptureHost => (host ??= new ElectronCaptureHost(path.join(options.captureDir, 'capture-host.html')))
 
   /** Nothing is using the keyboard: the helper holding the Accessibility grant can go. */
@@ -198,7 +201,7 @@ export function createUseInstances(options: UseInstancesOptions): UseInstances {
           encode,
           remote: options.remote(card),
           hand: handOf,
-          ...(target.phoneScreen ? {} : { readClipboard: readMachineClipboard }),
+          ...(target.phoneScreen ? {} : { readClipboard: readMachineClipboard, ax: axOf() }),
           ...(options.phoneWindowReserved ? { reserved: (id: number) => options.phoneWindowReserved?.(card, id) === true } : {}),
           tmp: options.captureDir,
           rebound: () => options.onRebound?.(card),

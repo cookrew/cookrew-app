@@ -135,6 +135,8 @@ ObjC.bindFunction('CGSessionCopyCurrentDictionary', ['id', []])
 const locked = () => { const session = ObjC.deepUnwrap($.CGSessionCopyCurrentDictionary()) || {}; return session.CGSSessionScreenIsLocked === true || session.kCGSSessionOnConsoleKey === false }
 const COMMAND = 0x100000
 const SHIFT = 0x20000
+// Shift, Control, Option, Command: nothing else rides on a key (no Caps Lock, no Fn).
+const MODIFIERS = 0x20000 | 0x40000 | 0x80000 | 0x100000
 const stdin = $.NSFileHandle.fileHandleWithStandardInput
 const stdout = $.NSFileHandle.fileHandleWithStandardOutput
 const say = (s) => stdout.writeData($(s + '\\n').dataUsingEncoding($.NSUTF8StringEncoding))
@@ -178,7 +180,8 @@ function run(op) {
     case 'scroll': { mouse(5, num(op.x), num(op.y)); post($.CGEventCreateScrollWheelEvent2(null, 0, 2, -Math.round(num(op.dy)), -Math.round(num(op.dx)), 0)); return }
     case 'key': {
       const code = num(op.code)
-      for (const down of [true, false]) { const ev = $.CGEventCreateKeyboardEvent(null, code, down); if (op.cmd === true) $.CGEventSetFlags(ev, COMMAND); post(ev) }
+      const flags = op.cmd === true ? COMMAND : typeof op.flags === 'number' ? (op.flags & MODIFIERS) : 0
+      for (const down of [true, false]) { const ev = $.CGEventCreateKeyboardEvent(null, code, down); if (flags !== 0) $.CGEventSetFlags(ev, flags); post(ev) }
       return
     }
     case 'type': {
@@ -286,10 +289,19 @@ const MAC_KEYS: Record<string, number> = {
   // ANSI positions, for the chords a viewer sends (⌘C, ⌘V and the rest).
   a: 0, s: 1, d: 2, f: 3, h: 4, g: 5, z: 6, x: 7, c: 8, v: 9, b: 11, q: 12, w: 13, e: 14, r: 15, y: 16, t: 17,
   '1': 18, '2': 19, '3': 20, '4': 21, '6': 22, '5': 23, '9': 25, '7': 26, '8': 28, '0': 29,
-  o: 31, u: 32, i: 34, p: 35, l: 37, j: 38, k: 40, n: 45, m: 46
+  o: 31, u: 32, i: 34, p: 35, l: 37, j: 38, k: 40, n: 45, m: 46,
+  // What an agent's combo can name too (mac-ax.ts · parseKeyCombo).
+  home: 115, end: 119, pageup: 116, pagedown: 121, forwarddelete: 117,
+  f1: 122, f2: 120, f3: 99, f4: 118, f5: 96, f6: 97, f7: 98, f8: 100, f9: 101, f10: 109, f11: 103, f12: 111
 }
 
-export const macKeyCode = (name: string): number | null => MAC_KEYS[name] ?? null
+export const macKeyCode = (name: string): number | null => MAC_KEYS[name] ?? SYMBOL_KEYS[name] ?? null
+
+/** CGEventFlags for the gesture's modifier words: shift, ctrl, alt, cmd; anything else is nothing. */
+export function macKeyFlags(mods: readonly string[]): number {
+  const bits: Readonly<Record<string, number>> = { shift: 0x20000, ctrl: 0x40000, alt: 0x80000, cmd: 0x100000 }
+  return mods.reduce((flags, mod) => flags | (bits[mod] ?? 0), 0)
+}
 
 /** One character as a key press; `code` -1 when no key makes it, and only `unit` can say it. */
 export interface MacKeystroke {
@@ -324,7 +336,7 @@ export type MacOp =
   | { op: 'click'; x: number; y: number }
   | { op: 'drag'; x1: number; y1: number; x2: number; y2: number; ms: number }
   | { op: 'scroll'; x: number; y: number; dx: number; dy: number }
-  | { op: 'key'; code: number; cmd?: true }
+  | { op: 'key'; code: number; cmd?: true; flags?: number }
   | { op: 'type'; text: string }
   | { op: 'unlock'; keys: readonly MacKeystroke[] }
 

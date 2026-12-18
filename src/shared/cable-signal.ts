@@ -72,6 +72,8 @@ export function browserVerbKind(verb: string): Extract<CableSignalKind, 'write' 
     case 'evaluate':
     case 'tap':
     case 'swipe':
+    case 'menu':
+    case 'action':
       return 'write'
     case 'text':
     case 'html':

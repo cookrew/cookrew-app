@@ -2644,9 +2644,18 @@ Usage (\`crew\` is the short name: \`crew list\` = \`cookrew list\`):
   cookrew browser snapshot|click|fill|type|key|navigate|screenshot|evaluate|html|text|info "Browser" ...
   cookrew browser create screen://main|window://App[/Title]|adb://SERIAL|vphone://VM|cam://0 ["Name"]
                                                 A USE card: a Mac display or window (?roi=x,y,w,h), a phone, a camera
-  cookrew browser screenshot "Card" [file.jpg]   Save what the card shows; prints its point size
-  cookrew browser tap "Card" X Y | swipe "Card" X1 Y1 X2 Y2 [ms]   Point at a screen (any card)
-  cookrew browser type|key|scroll|status "Card" ...   Drive a screen card; take a screenshot first, and again
+  cookrew browser screenshot \"Card\" [file.jpg]   Save what the card shows; prints its point size
+  cookrew browser snapshot \"Card\"               On a Mac screen card: the window's controls with refs (e1, e2…), then a
+                                                screenshot. Prefer refs to points: they need no guessing and no pointer
+  cookrew browser click|menu \"Card\" e5          Press a control / open its context menu, through accessibility: the
+                                                owner's pointer does not move and nothing comes to the front
+  cookrew browser fill \"Card\" e3 \"text\"         Set a field's (or a slider's) value; never a password field (use handoff)
+  cookrew browser action \"Card\" e5 Increment    Any action the control has (Decrement, Confirm, Cancel, Pick, Raise…);
+                                                refs hold until the next snapshot
+  cookrew browser tap \"Card\" X Y | swipe \"Card\" X1 Y1 X2 Y2 [ms]   Point at a screen (any card)
+  cookrew browser key \"Card\" cmd+s              A key or a combo (ctrl+shift+t, alt+left, F5, PageDown); on a Mac, exit 3
+                                                when its menu item is disabled: nothing was sent
+  cookrew browser type|scroll|status \"Card\" ...   Drive a screen card; take a screenshot first, and again
                                                 after a pause: with nobody watching a card takes no frames
                                                 and rests after a minute; status says live, why offline, or resting
   cookrew browser handoff "Card" "Sign in to GitHub" [--timeout 900]

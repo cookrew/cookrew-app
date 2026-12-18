@@ -3,8 +3,11 @@ import path from 'node:path'
 import { parseUseUrl, type Use, type UseTarget } from '../shared/use-url'
 import type { UsePoint, UseSignal } from '../shared/use-signal'
 import type { BrowserInstance } from './browser-instance'
-import { vphoneKeyName, type Gesture } from './vphone-input'
+import type { Gesture } from './vphone-input'
 import { machineCopy } from '../shared/machine-words'
+import { LABEL_MAX } from '../shared/use-signal'
+import type { ElementAction, ElementOutcome } from './pixel-instance'
+import { BASIC_KEYS, MENU_ASK, axActionName, comboMods, isElementRef, parseKeyCombo, refName, type AxElementRef, type KeyCombo } from './mac-ax'
 
 /**
  * THE AGENT'S HAND ON A SCREEN CARD (computer, phone, hardware use).
@@ -13,17 +16,23 @@ import { machineCopy } from '../shared/machine-words'
  * screen has no DOM — the agent looks at it and points:
  *
  *   cookrew browser screenshot "Card" [name.jpg]  the screen, saved under the shots folder; says the coordinate space
+ *   cookrew browser snapshot "Card"               on a Mac: the window's controls with refs (e1…), and a screenshot
+ *   cookrew browser click "Card" e5               press a control through accessibility: the pointer does not move
+ *   cookrew browser fill "Card" e3 TEXT           set a field's (or a slider's) value, wherever focus is
+ *   cookrew browser menu "Card" e5                its context menu (AXShowMenu)
+ *   cookrew browser action "Card" e5 Increment    any action the control lists
  *   cookrew browser tap "Card" X Y                a tap or click at viewport points
  *   cookrew browser swipe "Card" X1 Y1 X2 Y2 [ms] a swipe or drag
  *   cookrew browser type "Card" TEXT              typed into whatever has focus
- *   cookrew browser key "Card" Enter              Enter Backspace Tab Escape Space Arrow…
+ *   cookrew browser key "Card" cmd+s              a key or a combo; exit 3 when its menu item is disabled
  *   cookrew browser scroll "Card" down [AMOUNT]   at the middle of the screen
  *   cookrew browser status "Card"                 live, offline and why, or resting
  *
  * `tap`, `swipe` and `screenshot` work on a web card too — a pointed click
  * at a canvas app is sometimes the only click there is. Every acting
  * command mints a UseSignal with the point it acted at, which is the cursor
- * the owner watches move over the card.
+ * the owner watches move over the card; a ref's carries the control's box
+ * and name too, so the owner sees what was pressed and not only where.
  */
 
 export interface UseCommandContext {
@@ -37,7 +46,7 @@ export interface UseCommandContext {
 }
 
 const POINTED = new Set(['tap', 'swipe'])
-const SCREEN_ONLY = new Set(['type', 'key', 'scroll', 'status', 'snapshot'])
+const SCREEN_ONLY = new Set(['type', 'key', 'scroll', 'status', 'snapshot', 'fill', 'menu', 'action'])
 
 /** Whether `sub` is answered here for this card (a screen card answers more than a web card does). */
 export function handlesUseCommand(sub: string, instance: BrowserInstance): boolean {
@@ -65,9 +74,35 @@ function pointFrom(params: readonly string[], at: number, viewport: { width: num
 
 const useOf = (target: UseTarget | null): Use => target?.use ?? 'browser'
 
-function signal(ctx: UseCommandContext, verb: string, point: UsePoint | null, viewport: { width: number; height: number }): void {
-  ctx.emit({ agent: ctx.agent, card: ctx.card, use: useOf(ctx.target), verb, point, viewport: { ...viewport }, at: ctx.now() })
+function signal(ctx: UseCommandContext, verb: string, point: UsePoint | null, viewport: { width: number; height: number }, on?: AxElementRef): void {
+  const element = on?.box ? { box: { ...on.box }, label: on.label.slice(0, LABEL_MAX) } : {}
+  ctx.emit({ agent: ctx.agent, card: ctx.card, use: useOf(ctx.target), verb, point, viewport: { ...viewport }, ...element, at: ctx.now() })
 }
+
+const middleOf = (ref: AxElementRef): UsePoint | null =>
+  ref.box ? { x: Math.round(ref.box.x + ref.box.width / 2), y: Math.round(ref.box.y + ref.box.height / 2) } : null
+
+/** A ref verb on a card that lists its controls; a sentence that says what to do instead on one that does not. */
+async function onElement(
+  instance: BrowserInstance,
+  ctx: UseCommandContext,
+  verb: string,
+  word: string | undefined,
+  action: ElementAction,
+  value?: string
+): Promise<{ ref: AxElementRef; outcome: ElementOutcome }> {
+  if (!instance.actOnElement || !instance.hasElements) {
+    throw new Error(`${verb} by ref needs a screen that lists its controls (a Mac window or display): here, use screenshot and tap X Y`)
+  }
+  if (!isElementRef(word)) throw new Error(`Usage: cookrew browser ${verb} "${ctx.cardName}" e5${action.kind === 'fill' ? ' TEXT' : action.kind === 'action' ? ' Increment' : ''} — refs come from snapshot`)
+  const done = await instance.actOnElement(refName(word), action, value)
+  signal(ctx, verb, middleOf(done.ref), instance.viewport, done.ref)
+  return done
+}
+
+const named = (ref: AxElementRef, word: string): string => `${refName(word)} (${ref.label})`
+const handNote = (outcome: ElementOutcome): string =>
+  outcome.how === 'accessibility' ? 'through accessibility — the pointer did not move' : 'it has no press of its own, so it was clicked at its middle (the pointer moved)'
 
 /** Press and release as the CDP literals every instance takes — what a web card's pointed click is. */
 function mouseClick(instance: BrowserInstance, p: UsePoint): void {
@@ -110,10 +145,16 @@ export async function runUseCommand(
       await mkdir(path.dirname(file), { recursive: true })
       await writeFile(file, Buffer.from(jpeg, 'base64'))
       signal(ctx, 'look', null, seen)
-      return `${file}\nscreen: ${seen.width}x${seen.height} points — tap, swipe and scroll take points in this space (the image may be larger; scale its pixels down to ${seen.width} wide)`
+      const shot = `${file}\nscreen: ${seen.width}x${seen.height} points — tap, swipe and scroll take points in this space (the image may be larger; scale its pixels down to ${seen.width} wide)`
+      if (sub === 'screenshot' || !instance.hasElements || !instance.elements) return shot
+      return `${await elementsText(instance, ctx)}\n\n${shot}`
     }
     case 'tap':
     case 'click': {
+      if (sub === 'click' && isElementRef(params[0])) {
+        const { ref, outcome } = await onElement(instance, ctx, 'click', params[0], { kind: 'click' })
+        return `Pressed ${named(ref, params[0])}, ${handNote(outcome)}`
+      }
       const { point } = pointFrom(params, 0, viewport)
       signal(ctx, sub, point, viewport)
       if (instance.act) await act(instance, [{ method: 'input.tap', params: { x: Math.round(point.x), y: Math.round(point.y) } }])
@@ -146,11 +187,30 @@ export async function runUseCommand(
       return `Typed ${text.length} characters`
     }
     case 'key': {
-      const name = vphoneKeyName(params[0] ?? 'Enter')
-      if (!name) throw new Error('key takes Enter, Backspace, Tab, Escape, Space or ArrowUp/Down/Left/Right')
+      const said = params[0] ?? 'Enter'
+      const gesture = keyGesture(said, instance, ctx)
       signal(ctx, 'key', null, viewport)
-      await act(instance, [{ method: 'input.key', params: { name } }])
-      return `Pressed ${params[0] ?? 'Enter'}`
+      await act(instance, [gesture])
+      return `Pressed ${said}`
+    }
+    case 'fill': {
+      const value = params[1]
+      if (value === undefined) throw new Error(`Usage: cookrew browser fill "${ctx.cardName}" e3 TEXT — refs come from snapshot`)
+      const { ref, outcome } = await onElement(instance, ctx, 'fill', params[0], { kind: 'fill' }, value)
+      const now = outcome.value
+      const landed = now === undefined || now === null || String(now) === value ? '' : ` — it now reads ${JSON.stringify(String(now))}`
+      return `Set ${named(ref, params[0] ?? '')} to ${JSON.stringify(value)}, through accessibility${landed}`
+    }
+    case 'menu': {
+      const { ref } = await onElement(instance, ctx, 'menu', params[0], { kind: 'menu' })
+      return `Opened the menu of ${named(ref, params[0] ?? '')}: take a snapshot to see its items`
+    }
+    case 'action': {
+      const word = params[1]
+      if (!word) throw new Error(`Usage: cookrew browser action "${ctx.cardName}" e5 Increment|Decrement|Confirm|Cancel|Pick|Raise|ShowMenu`)
+      const name = axActionName(word)
+      const { ref } = await onElement(instance, ctx, 'action', params[0], { kind: 'action', name })
+      return `Did ${name} on ${named(ref, params[0] ?? '')}`
     }
     case 'scroll': {
       const direction = params[0] ?? 'down'
@@ -172,6 +232,52 @@ export async function runUseCommand(
     }
     default:
       throw new Error(`Unknown browser command '${sub}'`)
+  }
+}
+
+/**
+ * `key`'s word as one gesture. A Mac takes any combo, and asks its menu bar
+ * first (exit 3 when the item is greyed out). Elsewhere a computer takes the
+ * named keys and ⌘/Ctrl with a letter or digit (each hand sends Ctrl there),
+ * and a phone the named keys only: never a modifier silently dropped.
+ */
+export function keyGesture(said: string, instance: Pick<BrowserInstance, 'keyCombos'>, ctx: Pick<UseCommandContext, 'target'>): Gesture {
+  const computer = ctx.target?.use === 'computer'
+  let combo: KeyCombo
+  try {
+    combo = parseKeyCombo(said)
+  } catch (error) {
+    if (computer) throw error
+    throw new Error(PHONE_KEYS)
+  }
+  const mods = comboMods(combo)
+  if (instance.keyCombos) {
+    return { method: 'input.key', params: { name: combo.name, ...(mods ? { mods, ask: MENU_ASK } : {}) } }
+  }
+  if (mods === null && BASIC_KEYS.has(combo.name)) return { method: 'input.key', params: { name: combo.name } }
+  const chord = combo.mods.length === 1 && (combo.mods[0] === 'cmd' || combo.mods[0] === 'ctrl') && /^[a-z0-9]$/.test(combo.name)
+  if (computer && chord) return { method: 'input.key', params: { name: combo.name, mods: 'cmd' } }
+  throw new Error(
+    computer
+      ? `This screen takes Enter, Backspace, Tab, Escape, Space, the arrows, and ctrl+ with a letter or digit — not '${said}'`
+      : PHONE_KEYS
+  )
+}
+
+const PHONE_KEYS = 'key takes Enter, Backspace, Tab, Escape, Space or ArrowUp/Down/Left/Right'
+
+/** The controls part of a snapshot. A screen that cannot list them right now still gets its screenshot, with the reason. */
+async function elementsText(instance: BrowserInstance, ctx: UseCommandContext): Promise<string> {
+  try {
+    const tree = await (instance.elements?.() ?? Promise.reject(new Error('no element list')))
+    const lines = [tree.header, ...tree.lines]
+    if (tree.lines.length === 0) lines.push('(no controls listed: the app shows accessibility nothing here — use tap X Y)')
+    if (tree.more > 0) lines.push(`(${tree.more} more not shown: make a card of one window, or narrow it with ?roi=x,y,w,h)`)
+    if (tree.truncated) lines.push('(the app has more elements than were read)')
+    lines.push(`Refs hold until the next snapshot: click|menu "${ctx.cardName}" e1, fill "${ctx.cardName}" e1 TEXT, action "${ctx.cardName}" e1 Increment.`)
+    return lines.join('\n')
+  } catch (error) {
+    return `elements: not listed — ${error instanceof Error ? error.message : String(error)}`
   }
 }
 
