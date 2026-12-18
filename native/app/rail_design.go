@@ -19,6 +19,7 @@ import (
 
 const (
 	railDesignMargin = 8.0
+	railDesignTabW   = 64.0
 	// railDesignTop is the panel's (and its folded tab's) top in the stage: under the view's
 	// tools at the top right (3 · 4 · 5), never over them.
 	railDesignTop = 46.0
@@ -104,8 +105,8 @@ func (s *Store) railDesignPanel(c *ui.Context, k Ink, l pdLayout, x, y, pw, ph f
 // railDesignTab is the folded panel: a small tab at the stage's right edge, the
 // pin and how many are pinned; a press opens the panel again.
 func (s *Store) railDesignTab(c *ui.Context, k Ink, w float64, n int) {
-	const tw, th = 64.0, 28.0
-	ui.Row(c.Key("pinned-tab")).Absolute().Left(float32(w-tw-railDesignMargin)).Top(float32(railDesignTop)).Size(tw, th).
+	const th = 28.0
+	ui.Row(c.Key("pinned-tab")).Absolute().Left(float32(w-railDesignTabW-railDesignMargin)).Top(float32(railDesignTop)).Size(railDesignTabW, th).
 		Padding(0, 9, 0, 9).Gap(6).AlignItems(ui.Center).Justify(ui.Center).
 		Background(withAlpha(k.Card, 0.92)).Border(1, k.Hair2).Radius(k.R(8)).Shadow(0, 6, 18, 0, k.shadow(k.Shadow)).
 		ZIndex(50).Focusable().Label("Open the pinned artifacts").Tooltip("Pinned artifacts").
@@ -276,11 +277,14 @@ func shortHost(raw string) string {
 	return raw
 }
 
-// railDesignReserve is the width the open pinned panel takes at the stage's right on a desk
-// (0 folded, empty or on a phone, where it is a sheet): the chat page leaves it free.
+// railDesignReserve keeps the feed clear of the panel or its reopen tab.
+// On a phone the panel is a sheet, not a desktop column.
 func (s *Store) railDesignReserve(w float64) float64 {
-	if p6Narrow(w) || len(s.railCards()) == 0 || s.railPrefOf(s.railWorkspace()).Folded {
+	if p6Narrow(w) || len(s.railCards()) == 0 {
 		return 0
+	}
+	if s.railPrefOf(s.railWorkspace()).Folded {
+		return railDesignTabW + 2*railDesignMargin
 	}
 	return s.railPanelW(w) + 2*railDesignMargin
 }

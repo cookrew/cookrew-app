@@ -14,6 +14,7 @@ import (
 const (
 	chatSideDefaultW = 260
 	chatSideMinW     = 180
+	chatActiveMinW   = 240
 	chatSplitMin     = 0.15
 )
 

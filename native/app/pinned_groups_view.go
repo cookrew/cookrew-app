@@ -93,15 +93,20 @@ func (s *Store) pdKeep(l pdLayout, write bool) {
 	s.holdRailPref(ws, p)
 }
 
-// railPanelW is the open panel's width on a stage w wide: the width dragged (else the
-// design's), never narrower than its columns of groups need, never wider than the stage.
+// railPanelW fits the saved width and its groups into the stage. On the desktop
+// chat page the panel gives way before it can cover the Bench or Active column.
 func (s *Store) railPanelW(w float64) float64 {
+	phone := p6Narrow(w)
 	pw := 302.0 // the design's 25.6% of a 1180 view
 	if pref := s.railPrefOf(s.railWorkspace()).Width; pref > 0 {
 		pw = pref
 	}
-	pw = math.Max(pw, pdMinW(s.pdNow(p6Narrow(w)).Root))
-	return math.Min(pw, w-2*railDesignMargin)
+	pw = math.Max(pw, pdMinW(s.pdNow(phone).Root))
+	limit := w - 2*railDesignMargin
+	if !phone && s.chatPageOn() {
+		limit -= s.agentsStageLeft(w) + chatSideMinW + chatActiveMinW
+	}
+	return math.Min(pw, limit)
 }
 
 // pdPanelBody draws the panel's groups in its body: x, y is the body's top left in the

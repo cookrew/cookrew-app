@@ -235,11 +235,7 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 			// left rail (stop_crew.go · crewLeft) — no box wraps it, so its faces take
 			// presses as before. Neither rail waits for the walk: one frame of it would
 			// re-lay the crew under a press in flight.
-			lw := s.roleRailW(w)
-			if agentsDockOn {
-				// The dock has the left (agents_dock.go); its roles' line stays off the Agents page (owner 12-10).
-				lw = s.dockReserve(w)
-			}
+			lw := s.agentsStageLeft(w)
 			s.m15Under(c, k, w, h)
 			// THE PAGE TAKES THE WHOLE VIEW; THE PINNED ARTIFACTS FLOAT ABOVE IT (owner 12-09:
 			// 「重构直接做到agents view图层之上，不再占据右侧边栏」).
@@ -322,6 +318,13 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 		s.p6RoomShelf(c, k, w)
 		s.p6MemberRoomView(c, k, w, h)
 	})
+}
+
+func (s *Store) agentsStageLeft(w float64) float64 {
+	if agentsDockOn {
+		return s.dockReserve(w)
+	}
+	return s.roleRailW(w)
 }
 
 // viewTools is the stop's own toolbar at the top right (ViewTools.tsx): the

@@ -540,16 +540,20 @@ func (s *Store) stopAgentsChat(c *ui.Context, k Ink, ws *FleetWorkspace, w, h fl
 			s.chatFeed(c, k, ws, lanes, arts, width, true)
 			return
 		}
-		ui.Row(c).FillWidth().FillHeight().MinHeight(0).AlignItems(ui.Stretch).Children(func() {
-			benchW := s.chatSideWidth(width)
-			s.chatSide(c, k, ws, lanes, benchW, max(1, f32(h)-foot))
-			pinned := f32(s.railDesignReserve(w))
+		// Bound the row itself. Otherwise the Active column's Grow takes back the
+		// space subtracted from its width and centres the card under the rail.
+		rowW := max(1, width-f32(s.railDesignReserve(w)))
+		benchW := min(s.chatSideWidth(width), max(chatSideMinW, rowW-chatActiveMinW))
+		activeW := max(1, rowW-benchW)
+		rowH := max(1, f32(h)-foot)
+		ui.Row(c).Width(rowW).FillHeight().MinHeight(0).AlignItems(ui.Stretch).Children(func() {
+			s.chatSide(c, k, ws, lanes, benchW, rowH)
 			if s.full != "" || s.item != "" {
 				// An agent or an artifact in full stands in the Active column (full_active.go).
-				s.chatFullColumn(c, k, max(240, width-benchW-pinned), max(1, f32(h)-foot))
+				s.chatFullColumn(c, k, activeW, rowH)
 				return
 			}
-			s.chatFeed(c, k, ws, lanes, arts, max(240, width-benchW-pinned), false)
+			s.chatFeed(c, k, ws, lanes, arts, activeW, false)
 		})
 	})
 	c.After(30 * time.Second)
