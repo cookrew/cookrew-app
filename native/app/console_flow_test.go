@@ -108,7 +108,7 @@ func TestConsoleFlow(t *testing.T) {
 
 	// The way in: the TS page's words, and the sign-in leaves for the auth host.
 	p := loadConsole(t, reg, kept, pending, keys, console.DevicesRoute)
-	p.until(t, "the sign-in page", func() bool { return p.tt.HasText("Your machines and their agents, from any browser.") })
+	p.until(t, "the sign-in page", func() bool { return p.tt.HasText("A workspace for people and AI agents to make ideas real.") })
 	p.click(t, "Sign in")
 	p.until(t, "the trip to the auth host", func() bool { return strings.HasPrefix(p.went1(), reg.AuthOrigin+"/authorize") })
 
@@ -140,6 +140,20 @@ func TestConsoleFlow(t *testing.T) {
 	p.until(t, "the machine", func() bool {
 		v, _ := p.app.C.Runtime.State()
 		return v.Kind == "machine" && p.app.machine != nil
+	})
+	// Its ＋ Room reads the account's cloud offers too (the phone opens into a machine, not Devices).
+	reg.Mu.Lock()
+	reg.Providers = []map[string]any{{"account": "cookrew-cloud", "deviceId": flowMac, "name": "Cookrew Cloud", "official": true, "online": true,
+		"sandboxes": map[string]any{"capacity": 4, "free": 4, "lifetimeMs": 86400000}}}
+	reg.Mu.Unlock()
+	panel, _ := p.app.machine.sandboxes()
+	if panel == nil {
+		t.Fatal("the machine's store cannot order cloud sandboxes")
+	}
+	p.app.machine.loadSandboxProviders(panel)
+	p.until(t, "the cloud offer", func() bool {
+		offer := pickOffer(offeredProviders(panel.providers))
+		return offer != nil && offer.Online && offer.Sandboxes.Free == 4
 	})
 	p.app.C.Runtime.Leave()
 	p.until(t, "back on Devices", func() bool { return p.tt.HasText("Devices") && p.app.machine == nil })

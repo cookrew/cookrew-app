@@ -307,6 +307,8 @@ func (a *ConsoleApp) enter(id string) {
 	st := &Store{SchemeAuto: true, Native: a.Native, PickToSend: a.PickToSend, PhoneEar: a.PhoneEar, OpenMachine: func(other string) { a.C.Runtime.Open(other, "", "", "") }}
 	// Its path badge: a machine here is reached through the relay (path-link.ts · relayed), and named.
 	st.PathRelayed, st.PathMachines = true, true
+	// Its ＋ Room orders cloud sandboxes for this account, as the Devices level did (the phone opens into a machine).
+	st.Clouds = a.C.Sandboxes()
 	a.wirePhone(st, id)
 	for _, m := range a.C.Devices.Get().Machines {
 		if row := a.machineOf(m); row.ID == id {
