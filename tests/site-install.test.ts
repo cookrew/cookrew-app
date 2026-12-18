@@ -62,7 +62,10 @@ describe('install.sh', () => {
 
   it('is plain ASCII sh that parses, and refuses an odd repository name', () => {
     expect(/^[\x09\x0a\x20-\x7e]*$/.test(script)).toBe(true)
-    execFileSync('/bin/sh', ['-n'], { input: script })
+    const shell = process.platform === 'win32'
+      ? path.resolve(execFileSync('git', ['--exec-path'], { encoding: 'utf8' }).trim(), '../../..', 'bin', 'sh.exe')
+      : '/bin/sh'
+    execFileSync(shell, ['-n'], { input: script })
     expect(script).toContain(`FLOOR="${INSTALL_MACOS_FLOOR}"`)
     expect(() => installScript('a/b; rm -rf ~')).toThrow()
   })
