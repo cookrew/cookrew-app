@@ -1,10 +1,8 @@
 package app
 
 import (
-	"fmt"
 	"strings"
 
-	"github.com/cookrew/cookrew-app/native/core/source"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -156,8 +154,4 @@ func p4RowChips(r boardRow, opening bool) []func(*ui.Context) {
 		})
 	}
 	return out
-}
-
-func matchLine(c *ui.Context, k Ink, turn source.BoardTurn) {
-	ui.Text(c, fmt.Sprintf("T%d · %s", turn.TurnIndex, turn.Snippet)).Font(Mono).FontSize(11).TextColor(k.Muted).MaxLines(2)
 }

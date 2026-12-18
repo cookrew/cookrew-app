@@ -270,6 +270,7 @@ type Store struct {
 	fullMax, fullCol bool
 	stageW           float64
 	look             string
+	jumps            turnJumps // a search hit's turn, waiting for its transcript (turn_jump.go)
 	term             *liveTerm
 	// item is the browser or note shown in full ("" = none).
 	item string
