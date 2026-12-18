@@ -37,7 +37,7 @@ var (
 
 // isDelegating is ink-status.ts · isDelegating: at rest or done, with subagents still running.
 func isDelegating(status string, running int) bool {
-	return running > 0 && (status == "idle" || status == "done")
+	return running > 0 && (status == "idle" || status == "done" || status == "offline")
 }
 
 // faceStatus is the status an agent's face is inked in: parked on its
@@ -100,13 +100,10 @@ func (s *Store) faceMarks(c *ui.Context, k Ink, id, given string, size float32, 
 		return
 	}
 	parked := isDelegating(given, running)
-	status := given
-	if parked {
-		status = "idle"
-	}
-	seal := running > 0 && status != "offline"
-	watching := mons > 0 && status != "offline"
-	if !parked && !seal && !watching {
+	// Its own subagents or monitors still running say it is alive, whatever the feed's phase.
+	seal := running > 0
+	watching := mons > 0
+	if !seal && !watching {
 		return
 	}
 	wk, ok := inkWeightK[weight]

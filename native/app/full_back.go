@@ -102,10 +102,7 @@ func (s *Store) shutFull() {
 		s.term.Close()
 		s.term = nil
 	}
-	if s.chat != nil {
-		s.chat.cancel()
-		s.chat = nil
-	}
+	s.letGoChat() // its transcript stays kept: opening it again shows it at once
 	s.deep.watchOn = false
 	s.deep.arts.fl.clear()
 }

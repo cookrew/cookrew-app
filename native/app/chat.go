@@ -70,6 +70,7 @@ func (s *Store) chatBody(c *ui.Context, k Ink, a *FleetAgent, w, h float32) {
 			if cut := s.deep.arts.cut; cut > 0 && cut < h {
 				view = cut - strip // an artifact holds the rest (AttachPanel, under it)
 			}
+			s.applyTurnJump(m)
 			s.settleChat(c, m, view)
 			pad := s.geo().chatPad // .ctx-transcript: 16 in, 8 on a phone (full_phone.go)
 			ui.Scroll(c).Absolute().Left(0).Top(strip).Size(w, view).TrackScroll(&m.scroll).Key("chat-scroll").
@@ -132,7 +133,9 @@ func (s *Store) chatTurnRoom(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, 
 		s.p2LogTurn(c, k, a, b, w, last, room)
 		return
 	}
-	ui.Column(c).Width(w).Padding(14, 0, 10, 0).Gap(8).Children(func() {
+	turn := ui.Column(c).Width(w).Padding(14, 0, 10, 0).Gap(8)
+	s.turnFlash(turn, k, a.ID, b.Ordinal)
+	turn.Children(func() {
 		tPrompt, tReply, translated := s.translatedFor(a.ID, b.Ordinal)
 		g := s.geo()
 		prompt := func(words string, marked bool) {

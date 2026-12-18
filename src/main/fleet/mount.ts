@@ -12,7 +12,7 @@ import { createScrubber } from '../scrub'
 import type { WorkspaceStore } from '../store'
 import { runAtIdle } from './prewarm'
 import { createFleetService, type FleetService } from './service'
-import { levelsSourcesFrom } from './sources'
+import { levelsSourcesFrom, type FleetRuntime } from './sources'
 
 export interface FleetMountDeps {
   store: WorkspaceStore
@@ -21,6 +21,9 @@ export interface FleetMountDeps {
   tuning?: { fleet: () => Record<string, AgentTuning> }
   tuningBus?: EventEmitter
   identity?: { account: () => { name: string } | null }
+  /** Each card's subagents and monitors: a card holding either never reads offline (phase.ts · phaseOfSilence). */
+  subagents?: FleetRuntime['subagents']
+  monitors?: FleetRuntime['monitors']
   /** A prebuilt service (tests); otherwise one is made from the fields above. */
   fleet?: FleetService
 }
@@ -62,6 +65,8 @@ export function fleetServiceFor(deps: FleetMountDeps, options: FleetMountOptions
       turns: deps.turns,
       tuning: deps.tuning,
       tuningBus: deps.tuningBus,
+      subagents: deps.subagents,
+      monitors: deps.monitors,
       machine: {
         name: () => deps.identity?.account()?.name ?? null,
         appVersion: options.appVersion(),

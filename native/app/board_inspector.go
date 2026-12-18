@@ -2,10 +2,8 @@ package app
 
 import (
 	"context"
-	"fmt"
 	"time"
 
-	"github.com/cookrew/cookrew-app/native/core/source"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -111,48 +109,6 @@ func detailAction[T any](s *Store, p *detailPanel, run func(context.Context) (T,
 func detailScroll(c *ui.Context, render func()) {
 	_, h := c.Size()
 	ui.Scroll(c).FillWidth().MaxHeight(max(80, h-135)).Children(func() { ui.Column(c).FillWidth().Gap(6).Children(render) })
-}
-
-func (s *Store) openCheckpoint(match *source.BoardTurn) {
-	p := s.openDetails(fmt.Sprintf("Checkpoint T%d", match.TurnIndex))
-	history, ok := s.src.(source.History)
-	var checkpoint *source.Checkpoint
-	loading := ok
-	p.body = func(c *ui.Context, k Ink) {
-		detailScroll(c, func() {
-			if checkpoint != nil {
-				if checkpoint.Title != "" {
-					boardLine(c, k, checkpoint.Title, "", nil)
-				}
-				if checkpoint.Prompt != "" {
-					detailText(c, k, "You", checkpoint.Prompt)
-				}
-				if checkpoint.Reply != "" {
-					detailText(c, k, "Agent", checkpoint.Reply)
-				}
-				return
-			}
-			matchLine(c, k, *match)
-			if loading {
-				boardLine(c, k, "Reading checkpoint…", "", nil)
-			} else if p.err == "" {
-				boardLine(c, k, "Checkpoint unavailable", "", nil)
-			}
-		})
-	}
-	if ok {
-		detailRead(s, p, func(ctx context.Context) ([]source.Checkpoint, error) {
-			return history.TurnHistory(ctx, match.TerminalID)
-		}, func(turns []source.Checkpoint) {
-			loading = false
-			for _, turn := range turns {
-				if turn.Index == match.TurnIndex {
-					checkpoint = &turn
-					break
-				}
-			}
-		})
-	}
 }
 
 func detailText(c *ui.Context, k Ink, title, text string) {

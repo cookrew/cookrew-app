@@ -266,10 +266,12 @@ func (s *Store) openBoardRow(b *boardPanel, r boardRow) {
 		}
 		s.open = r.workspace
 		if r.kind == "agent" {
+			// The agent in full; a turn the search found, at that turn (turn_jump.go).
 			s.goStop(StopAgents)
-			s.focusAgent(r.id)
 			if r.turn != nil {
-				s.openCheckpoint(r.turn)
+				s.openAgentAtTurn(r.id, r.turn.TurnIndex)
+			} else {
+				s.openFull(r.id)
 			}
 		} else {
 			s.goStop(StopAgents) // no artifacts page: back from the sheet lands on the Agents page

@@ -244,7 +244,13 @@ func (s *Store) m17ItemNews(id string) {
 func (s *Store) m17InView() bool { return !s.m17.blurred && m17PageVisible() }
 
 // SetWindowFocused is the window's focus as the shell hears it (OnFocus, OnBlur).
-func (s *Store) SetWindowFocused(on bool) { s.m17.blurred = !on }
+// Coming back to a locked window offers the finger again (account_lock.go).
+func (s *Store) SetWindowFocused(on bool) {
+	s.m17.blurred = !on
+	if l := s.account.lock; on && l != nil {
+		l.touchAsked = false
+	}
+}
 
 // m17LookPass is what each frame sees: a reply in full view with the window in
 // view is read (TerminalOverlay.tsx · acknowledge-on-view), and so is each

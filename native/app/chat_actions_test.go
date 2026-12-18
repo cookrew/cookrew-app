@@ -142,10 +142,27 @@ func TestFoldSaysHowManyLinesAreUnder(t *testing.T) {
 	if !tt.HasText("Show all · +6 lines") || tt.HasText("More") {
 		t.Fatalf("the fold does not say what is under it: %q", tt.Texts())
 	}
-	must(t, tt.Click("Reply 1 of 1 from Apps Games"))
+	// The link stands on the words' fade, over their last line, and a finger on it reaches the
+	// bubble under the fade (owner 12-18: the design's fade).
+	words, _ := tt.Find("A long line of the reply.\nA long line of the reply.\nA long line of the reply.\nA long line of the reply.\nA long line of the reply.\nA long line of the reply.\nA long line of the reply.\nA long line of the reply.\nA long line of the reply.\nIts end")
+	link, ok := tt.Find("Show all · +6 lines")
+	if !ok || link.Y+link.H > words.Y+words.H+1 || link.Y < words.Y {
+		t.Fatalf("the link is not on the folded words: link %+v words %+v", link, words)
+	}
+	if tt.HasText("…") {
+		t.Fatalf("the folded words end in an ellipsis under the fade: %q", tt.Texts())
+	}
+	tt.FingerDown(link.X+link.W/2, link.Y+link.H/2)
+	tt.FingerUp(link.X+link.W/2, link.Y+link.H/2)
 	settle(tt)
 	if !tt.HasText("Show less") {
-		t.Fatalf("the opened reply does not offer to fold: %q", tt.Texts())
+		t.Fatalf("a finger on the link did not open the reply: %q", tt.Texts())
+	}
+	shelfShot(tt, "acts-fold-open.png")
+	must(t, tt.Click("Reply 1 of 1 from Apps Games"))
+	settle(tt)
+	if !tt.HasText("Show all · +6 lines") {
+		t.Fatalf("the reply did not fold again: %q", tt.Texts())
 	}
 	if got := chatFoldWords(false, 1); got != "Show all · +1 line" {
 		t.Fatalf("one line under the fold reads %q", got)

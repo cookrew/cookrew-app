@@ -42,7 +42,7 @@ func (s *Store) agentFace(c *ui.Context, k Ink, id, harness, given string, orch 
 // pipTone is StageView.tsx · statusOf: the pager dot's state, an agent at rest
 // or done but watching through a monitor in the watch's teal.
 func (s *Store) pipTone(id, status string) string {
-	if len(s.monsOf(id)) > 0 && (status == "idle" || status == "done") {
+	if len(s.monsOf(id)) > 0 && (status == "idle" || status == "done" || status == "offline") {
 		return "monitoring"
 	}
 	return status

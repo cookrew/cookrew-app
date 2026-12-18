@@ -25,7 +25,7 @@ import { TRAITS_MAX, isWorkspaceTrait } from '../../shared/fleet'
 import { slotsAmong } from '../../shared/crew-slots'
 import { scrubShapes, type Scrub } from '../scrub'
 import { hostOf, line, noteTitle, replyLine, statusVerb, taskLine } from './lines'
-import { phaseSinceOf, phaseVerdict } from './phase'
+import { phaseOfSilence, phaseSinceOf, phaseVerdict } from './phase'
 
 /** What the builder remembers about an agent between builds: when its phase began. */
 export interface PhaseMemory {
@@ -52,6 +52,8 @@ export interface FleetInput {
   scrub?: Scrub
   /** The workspace's traits (traits.ts), strongest first. Absent = none. */
   traits?: (meta: WorkspaceMeta) => readonly WorkspaceTrait[]
+  /** Cards holding live state (a monitor or shell watching, a subagent running), read once per build. */
+  stateful?: () => ReadonlySet<string>
 }
 
 export interface FleetBuild {
@@ -119,18 +121,27 @@ function agentRow(
   attachments: FleetAttachment[],
   input: FleetInput,
   scrub: Scrub,
-  memory: Map<string, PhaseMemory>
+  memory: Map<string, PhaseMemory>,
+  stateful: ReadonlySet<string>
 ): FleetAgent {
   const activity = input.live.get(node.id)
   const history = input.ledger.get(node.id) ?? []
   const last = history.length > 0 ? history[history.length - 1] : undefined
-  const verdict = phaseVerdict(activity, input.probe.get(node.id), history)
+  const spoken = phaseVerdict(activity, input.probe.get(node.id), history)
   const remembered = input.memory.get(node.id)
+  // Silence is not absence: a card holding live state, or one just out of a turn, is not offline (phase.ts).
+  const verdict = { ...spoken, phase: phaseOfSilence(spoken.phase, stateful.has(node.id), remembered?.phase) }
   // A probe cannot say when its phase began: keep the moment a change was
-  // first seen, and admit ignorance on the very first sight.
-  const since =
-    phaseSinceOf(verdict, activity, history) ??
-    (remembered === undefined ? null : remembered.phase === verdict.phase ? remembered.since : input.now)
+  // first seen, and admit ignorance on the very first sight. A phase settled
+  // from silence follows the same rule: the ledger's old turn end would date
+  // it before the phase it just left.
+  const settled = verdict.phase !== spoken.phase
+  const fresh = remembered === undefined ? null : remembered.phase === verdict.phase ? remembered.since : input.now
+  const since = settled
+    ? remembered?.phase === verdict.phase
+      ? remembered.since
+      : input.now
+    : (phaseSinceOf(verdict, activity, history) ?? fresh)
   memory.set(node.id, { phase: verdict.phase, source: verdict.source, since })
 
   const live = verdict.source === 'live' ? activity : undefined
@@ -177,7 +188,8 @@ function workspaceRow(
   state: WorkspaceState,
   input: FleetInput,
   scrub: Scrub,
-  memory: Map<string, PhaseMemory>
+  memory: Map<string, PhaseMemory>,
+  stateful: ReadonlySet<string>
 ): FleetWorkspace {
   const wiring = wiringOf(state)
   const byId = new Map(state.nodes.map((node) => [node.id, node]))
@@ -197,7 +209,7 @@ function workspaceRow(
       const row = attachment(id)
       return row ? [{ ...row, owner: (wiring.terminalsOf.get(id) ?? [])[0] === node.id }] : []
     })
-    return agentRow(node, own, input, scrub, memory)
+    return agentRow(node, own, input, scrub, memory, stateful)
   })
   const loose = state.nodes.flatMap((node) => (isAttachment(node) && !wiring.terminalsOf.has(node.id) ? [attachment(node.id)!] : []))
   const traits = traitsFor(input, meta)
@@ -227,9 +239,20 @@ function workspaceRow(
   }
 }
 
+/** Read once per build. A provider that throws is no state, not a failed build. */
+function statefulOf(input: FleetInput): ReadonlySet<string> {
+  try {
+    return input.stateful?.() ?? new Set()
+  } catch (error) {
+    console.error('Fleet state read failed:', error)
+    return new Set()
+  }
+}
+
 export function buildFleet(input: FleetInput): FleetBuild {
   const scrub = input.scrub ?? scrubShapes
   const memory = new Map<string, PhaseMemory>()
-  const workspaces = input.workspaces.map(({ meta, state }) => workspaceRow(meta, state, input, scrub, memory))
+  const stateful = statefulOf(input)
+  const workspaces = input.workspaces.map(({ meta, state }) => workspaceRow(meta, state, input, scrub, memory, stateful))
   return { workspaces, memory }
 }

@@ -55,6 +55,26 @@ export function phaseVerdict(
   return { phase: agentPhaseOf(ledgerPhase(last)), source: 'ledger' }
 }
 
+/** The phases a card shows while a turn is its own: none may become offline directly. */
+const TURN_PHASES: ReadonlySet<AgentPhase> = new Set(['thinking', 'waiting', 'replied'])
+
+/**
+ * A CARD IS NOT OFFLINE WHILE IT HOLDS LIVE STATE (owner, 2026-12-06: a
+ * stateful agent is never set offline; only an idle one may go offline).
+ *
+ * The ledger can only say what it last recorded, so a card with no live or
+ * probe signal comes back 'offline' whatever it is doing. A card with a
+ * monitor or background shell watching, or a subagent still running, reads
+ * idle instead (its views add the watch words). A card whose last phase was a
+ * turn reads idle first; only from there may it decay to offline.
+ */
+export function phaseOfSilence(phase: AgentPhase, stateful: boolean, previous: AgentPhase | undefined): AgentPhase {
+  if (phase !== 'offline') return phase
+  if (stateful) return 'idle'
+  if (previous !== undefined && TURN_PHASES.has(previous)) return 'idle'
+  return 'offline'
+}
+
 /**
  * When the phase began, as far as this verdict can say. Live: the turn's start
  * while thinking/waiting, else the last turn's end. Ledger: the last turn's

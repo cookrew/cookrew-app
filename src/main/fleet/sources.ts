@@ -6,6 +6,8 @@ import type { EventEmitter } from 'node:events'
 import type { AgentTuning } from '../../shared/agent-tuning'
 import type { GitInfo, TerminalNodeData } from '../../shared/model'
 import type { Harness, MachineDisplay, MachineProfile } from '../../shared/fleet'
+import type { MonitorInfo } from '../../shared/monitors'
+import { runningCount, type SubagentInfo } from '../../shared/subagents'
 import type { BoardSources } from '../board-index'
 import { harnessFor } from '../harness'
 import type { Scrub } from '../scrub'
@@ -40,6 +42,25 @@ export interface FleetRuntime {
   now?: () => number
   /** Test seam; the real one reads the brief, else the primary dir's README and package.json. */
   traits?: FleetSources['traits']
+  /** Each card's subagents and monitors (background shells included), with the buses that say when they change. */
+  subagents?: { list: () => Record<string, readonly SubagentInfo[]>; bus: EventEmitter }
+  monitors?: { list: () => Record<string, readonly MonitorInfo[]>; bus: EventEmitter }
+}
+
+/** A monitor or shell still watching: not ended, inside its timeout plus a minute's grace (monitors.ts · monitorLive). */
+const watching = (m: MonitorInfo, now: number): boolean =>
+  m.ended === null && (m.timeoutMs === null || now - m.startedAt < m.timeoutMs + 60_000)
+
+/** Cards holding live state: a subagent running, or a monitor or background shell watching. */
+export function statefulCards(
+  subagents: Record<string, readonly SubagentInfo[]>,
+  monitors: Record<string, readonly MonitorInfo[]>,
+  now: number
+): ReadonlySet<string> {
+  const ids = new Set<string>()
+  for (const [id, subs] of Object.entries(subagents)) if (runningCount(subs) > 0) ids.add(id)
+  for (const [id, list] of Object.entries(monitors)) if (list.some((m) => watching(m, now))) ids.add(id)
+  return ids
 }
 
 const STORE_SIGNALS = ['change', 'workspace-change', 'workspaces', 'switch'] as const
@@ -89,12 +110,17 @@ export function levelsSourcesFrom(runtime: FleetRuntime): FleetSources {
         listener()
       }
       runtime.tuningBus?.on('tuning', tuned)
+      // A card's subagents or monitors changed: whether it may read offline did too.
+      runtime.subagents?.bus.on('subagents', listener)
+      runtime.monitors?.bus.on('monitors', listener)
       const offProbe = board.probeOnChange?.(listener) ?? null
       const offProfile = runtime.onProfile?.(listener) ?? null
       return () => {
         for (const signal of STORE_SIGNALS) store.off(signal, listener)
         for (const signal of TURN_SIGNALS) runtime.turns.off(signal, listener)
         runtime.tuningBus?.off('tuning', tuned)
+        runtime.subagents?.bus.off('subagents', listener)
+        runtime.monitors?.bus.off('monitors', listener)
         offProbe?.()
         offProfile?.()
       }
@@ -102,6 +128,7 @@ export function levelsSourcesFrom(runtime: FleetRuntime): FleetSources {
     holdProbe: board.probeSubscribe,
     scrub: runtime.scrub,
     observe: runtime.observe,
-    traits: runtime.traits ?? createTraitLookup()
+    traits: runtime.traits ?? createTraitLookup(),
+    stateful: () => statefulCards(runtime.subagents?.list() ?? {}, runtime.monitors?.list() ?? {}, clock())
   }
 }

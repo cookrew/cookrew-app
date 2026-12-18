@@ -32,9 +32,31 @@ func (b *boardTestSource) SearchTurns(_ context.Context, q string) ([]source.Boa
 	}
 	return []source.BoardTurn{{TerminalID: "target", TurnIndex: 7, Snippet: "An earlier protocol"}}, nil
 }
-func (b *boardTestSource) TurnHistory(context.Context, string) ([]source.Checkpoint, error) {
-	return []source.Checkpoint{{Index: 7, Prompt: "Design the earlier protocol", Reply: "Full reply for the matching checkpoint"}}, nil
+
+// The target's transcript: 40 turns, T0…T39, the matching one T7.
+func boardTestTurns() ([]StreamCheckpoint, []TraceBlock) {
+	var index []StreamCheckpoint
+	var blocks []TraceBlock
+	for i := 0; i < 40; i++ {
+		id := "turn-" + itoa(i)
+		prompt := "Prompt number " + itoa(i)
+		if i == 7 {
+			prompt = "Design the earlier protocol"
+		}
+		index = append(index, StreamCheckpoint{Identity: id, Ordinal: i, PromptHead: prompt})
+		blocks = append(blocks, TraceBlock{ID: id, Ordinal: i, Prompt: prompt, Reply: "Reply " + itoa(i)})
+	}
+	return index, blocks
 }
+func (b *boardTestSource) StreamOpen(context.Context, string) (json.RawMessage, error) {
+	index, _ := boardTestTurns()
+	return json.Marshal(streamOpen{Index: index})
+}
+func (b *boardTestSource) StreamBlocks(context.Context, string, source.Cursor) (json.RawMessage, error) {
+	_, blocks := boardTestTurns()
+	return json.Marshal(blockPage{Blocks: blocks, Total: len(blocks)})
+}
+func (b *boardTestSource) FollowTail(context.Context, string, func(json.RawMessage)) {}
 func (b *boardTestSource) SwitchWorkspace(_ context.Context, id string) (json.RawMessage, error) {
 	if b.refuse {
 		return nil, errors.New("workspace refused")
@@ -51,7 +73,7 @@ func (b *boardTestSource) Workspace(ctx context.Context) (json.RawMessage, error
 	if b.missing {
 		return json.RawMessage(`{"name":"Side","nodes":[]}`), nil
 	}
-	return json.RawMessage(`{"name":"Side","nodes":[{"id":"target","kind":"terminal","name":"Scout"}]}`), nil
+	return json.RawMessage(`{"name":"Side","nodes":[{"id":"target","kind":"terminal","name":"Scout","command":"codex"}]}`), nil
 }
 
 func TestBoardSearchOpensTargetAfterSwitch(t *testing.T) {
@@ -130,11 +152,35 @@ func TestBoardSearchOpensTargetAfterSwitch(t *testing.T) {
 				}
 				return
 			}
-			if s.board != nil || s.open != "side" || s.List.ActiveID != "side" || s.card != "target" {
-				t.Fatalf("missed target: %+v", s.List)
+			// A press opens the agent in full (owner 12-18), not its card on the crew.
+			if s.board != nil || s.open != "side" || s.List.ActiveID != "side" || s.full != "target" {
+				t.Fatalf("missed target: full=%q list=%+v", s.full, s.List)
 			}
-			if tc.checkpoint {
-				pump(func() bool { return tt.HasText("Full reply for the matching checkpoint") })
+			// Its transcript reads; a found turn stands at the top of the view, ringed.
+			settle := func(done func() bool) {
+				t.Helper()
+				for i := 0; i < 60 && !done(); i++ {
+					select {
+					case fn := <-updates:
+						fn()
+					default:
+					}
+					tt.Frame()
+				}
+			}
+			if !tc.checkpoint {
+				settle(func() bool { return s.chat != nil && s.chat.loaded && tt.HasText("Prompt number 39") })
+				if s.chat == nil || !s.chat.stuck || s.jumps.pending != nil {
+					t.Fatalf("an agent press left the foot: chat=%+v", s.chat)
+				}
+				return
+			}
+			settle(func() bool { return s.chat != nil && s.chat.hasActive && s.chat.active == 7 && s.chat.seek == nil })
+			if s.chat == nil || s.chat.active != 7 || s.chat.stuck || s.jumps.pending != nil {
+				t.Fatalf("turn press did not land on T7: active=%v stuck=%v pending=%+v", s.chat != nil && s.chat.active == 7, s.chat != nil && s.chat.stuck, s.jumps.pending)
+			}
+			if !tt.HasText("Design the earlier protocol") || s.jumps.flashOrdinal != 7 || s.jumps.flashAgent != "target" {
+				t.Fatalf("T7 not shown or not ringed: %q", tt.Texts())
 			}
 		})
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"math"
+	"slices"
 	"sort"
 	"sync"
 
@@ -81,85 +82,150 @@ type blockPage struct {
 	Total  int          `json:"total"`
 }
 
+// chatKeepMax is how many transcripts stay held after their full view lets go
+// (owner 12-18: opening an agent again must not read its whole record again).
+const chatKeepMax = 8
+
 // chatOf is the full view's transcript, opened on first sight: the index and
-// the open turn, then the newest window, then the live tail.
+// the open turn, then the newest window, then the live tail. One seen before
+// comes back from the keep at once, as it was left, and reads again behind it.
 func (s *Store) chatOf(id string) *chatModel {
 	if s.chat != nil && s.chat.id == id {
 		return s.chat
 	}
-	if s.chat != nil {
-		s.chat.cancel()
-	}
+	s.letGoChat()
 	ctx, cancel := context.WithCancel(s.ctx)
-	m := &chatModel{id: id, cancel: cancel, stuck: true, open: map[string]bool{}, est: traceEstimate, frac: 1}
-	m.scroll.Y = math.MaxFloat32
+	m := s.takeKeptChat(id)
+	if m == nil {
+		m = &chatModel{id: id, open: map[string]bool{}, est: traceEstimate}
+	}
+	m.reopen(cancel)
 	s.chat = m
-	src := s.src
-	go func() {
-		raw, err := src.StreamOpen(ctx, id)
-		var open streamOpen
-		if err == nil {
-			err = json.Unmarshal(raw, &open)
+	go s.readChat(ctx, m)
+	return m
+}
+
+// letGoChat stops the transcript in view following and keeps what it holds.
+func (s *Store) letGoChat() {
+	m := s.chat
+	if m == nil {
+		return
+	}
+	m.cancel()
+	s.chat = nil
+	if m.err != "" || !m.loaded {
+		return
+	}
+	kept := slices.DeleteFunc(slices.Clone(s.chatKept), func(x *chatModel) bool { return x.id == m.id })
+	kept = append(kept, m)
+	if over := len(kept) - chatKeepMax; over > 0 {
+		kept = kept[over:]
+	}
+	s.chatKept = kept
+}
+
+// takeKeptChat is the transcript of id the keep holds, out of the keep; nil when it holds none.
+func (s *Store) takeKeptChat(id string) *chatModel {
+	i := slices.IndexFunc(s.chatKept, func(x *chatModel) bool { return x.id == id })
+	if i < 0 {
+		return nil
+	}
+	m := s.chatKept[i]
+	s.chatKept = slices.Delete(slices.Clone(s.chatKept), i, i+1)
+	return m
+}
+
+// reopen sets a transcript up to be read (again): at the foot, following, nothing in flight.
+func (m *chatModel) reopen(cancel context.CancelFunc) {
+	m.cancel = cancel
+	m.err = ""
+	m.stuck, m.hasActive, m.active, m.frac, m.seek = true, false, 0, 1, nil
+	m.scroll.Y = math.MaxFloat32
+}
+
+// readChat reads a transcript's index, open turn and newest window, then follows its tail. A
+// transcript the keep held keeps showing what it had until the read lands, and a failed read
+// leaves it as it was.
+func (s *Store) readChat(ctx context.Context, m *chatModel) {
+	src, id := s.src, m.id
+	raw, err := src.StreamOpen(ctx, id)
+	var open streamOpen
+	if err == nil {
+		err = json.Unmarshal(raw, &open)
+	}
+	newest := ""
+	if err == nil {
+		if n := len(open.Index); n > 0 {
+			newest = open.Index[n-1].Identity
+		} else if open.Tail != nil && open.Tail.Block != nil {
+			newest = open.Tail.Block.ID
 		}
-		newest := ""
-		if err == nil {
-			if n := len(open.Index); n > 0 {
-				newest = open.Index[n-1].Identity
-			} else if open.Tail != nil && open.Tail.Block != nil {
-				newest = open.Tail.Block.ID
-			}
+	}
+	var page blockPage
+	if err == nil {
+		cur := source.Cursor{Limit: traceWindow}
+		if newest != "" {
+			// The newest window is the one CONTAINING the newest row (stream-pager.ts · tail).
+			cur.After, _ = anchorFor(sortIndex(open.Index), newest, traceWindow)
 		}
-		var page blockPage
+		raw, err = src.StreamBlocks(ctx, id, cur)
 		if err == nil {
-			cur := source.Cursor{Limit: traceWindow}
-			if newest != "" {
-				// The newest window is the one CONTAINING the newest row (stream-pager.ts · tail).
-				cur.After, _ = anchorFor(sortIndex(open.Index), newest, traceWindow)
+			err = json.Unmarshal(raw, &page)
+		}
+	}
+	s.update(func() {
+		if ctx.Err() != nil {
+			return
+		}
+		if err != nil {
+			if !m.loaded {
+				m.loaded, m.err = true, err.Error()
 			}
-			raw, err = src.StreamBlocks(ctx, id, cur)
-			if err == nil {
-				err = json.Unmarshal(raw, &page)
-			}
+			return
+		}
+		m.takeOpen(open)
+		m.ingest(page)
+		if open.Tail != nil {
+			m.takeTail(*open.Tail)
+		}
+	})
+	src.FollowTail(ctx, id, func(raw json.RawMessage) {
+		var t streamTail
+		if json.Unmarshal(raw, &t) != nil {
+			return
 		}
 		s.update(func() {
-			if ctx.Err() != nil {
-				return
-			}
-			m.loaded = true
-			if err != nil {
-				m.err = err.Error()
-				return
-			}
-			m.index = sortIndex(open.Index)
-			for _, n := range open.RolledBack {
-				for i := range m.index {
-					if m.index[i].Ordinal >= n.FromOrdinal {
-						m.index[i].RolledBack = true
-					}
-				}
-			}
-			m.atOldest = open.BackwardsCursor == nil
-			if open.BackwardsCursor != nil {
-				m.back = *open.BackwardsCursor
-			}
-			m.ingest(page)
-			if open.Tail != nil {
-				m.takeTail(*open.Tail)
+			if ctx.Err() == nil {
+				m.takeTail(t)
 			}
 		})
-		src.FollowTail(ctx, id, func(raw json.RawMessage) {
-			var t streamTail
-			if json.Unmarshal(raw, &t) != nil {
-				return
+	})
+}
+
+// takeOpen is the stream's opening answer: its index, and where the index pages back from. A
+// transcript read before keeps the older rows it paged in.
+func (m *chatModel) takeOpen(open streamOpen) {
+	fresh := sortIndex(open.Index)
+	deeper := m.loaded && len(m.index) > 0 && (len(fresh) == 0 || m.index[0].Ordinal < fresh[0].Ordinal)
+	if m.loaded {
+		fresh = mergeIndex(m.index, fresh)
+	}
+	m.loaded = true
+	m.index = fresh
+	for _, n := range open.RolledBack {
+		for i := range m.index {
+			if m.index[i].Ordinal >= n.FromOrdinal {
+				m.index[i].RolledBack = true
 			}
-			s.update(func() {
-				if ctx.Err() == nil {
-					m.takeTail(t)
-				}
-			})
-		})
-	}()
-	return m
+		}
+	}
+	if deeper {
+		return // the cursor it paged back with still reaches past what it holds
+	}
+	m.atOldest = open.BackwardsCursor == nil
+	if open.BackwardsCursor != nil {
+		m.back = *open.BackwardsCursor
+	}
 }
 
 func sortIndex(index []StreamCheckpoint) []StreamCheckpoint {

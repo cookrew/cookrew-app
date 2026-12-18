@@ -132,7 +132,9 @@ type Store struct {
 	KeepSkin func(string)
 	// userInputAt is the last press or key anywhere in the window (p8_user_input.go).
 	userInputAt time.Time
-	Link        string
+	// presenceAt is the last presence ping to the idle lock (p8_user_input.go).
+	presenceAt time.Time
+	Link       string
 	// The path badge's facts (p7_path_badge.go · pathView): the page's origin,
 	// whether it rides the relay (the console's machine), and that machine's name.
 	PathOrigin  string
@@ -270,6 +272,7 @@ type Store struct {
 	fullMax, fullCol bool
 	stageW           float64
 	look             string
+	jumps            turnJumps // a search hit's turn, waiting for its transcript (turn_jump.go)
 	term             *liveTerm
 	// item is the browser or note shown in full ("" = none).
 	item string
@@ -286,6 +289,7 @@ type Store struct {
 	browser   browserChrome // the page's chrome in full (browser_layer.go)
 	noteEdit  *noteEdit
 	chat      *chatModel
+	chatKept  []*chatModel // transcripts seen lately, newest last (chat_page.go · letGoChat)
 	keys      chan termKeys
 	lastInput map[string]time.Time
 	// closing is the card the close sheet asks about ("" = none).
@@ -322,10 +326,18 @@ type Store struct {
 	chatHeldReads map[string]*chatHeld
 	// chatClearing are Got its waiting out their Undo; chatSwipe is where a block rests under a
 	// finger (chat_actions.go).
-	chatClearing   map[string]chatCleared
-	chatSwipe      map[string]*ui.Point
-	chatScroll     ui.ScrollState
-	chatTail       string
+	chatClearing map[string]chatCleared
+	chatSwipe    map[string]*ui.Point
+	chatScroll   ui.ScrollState
+	chatTail     string
+	// chatSeen is each feed agent's chatAt when the reader last stood at the foot; while they
+	// read older messages, a changed or new agent enters chatNewIds and the feed offers a way down.
+	chatSeen   map[string]float64
+	chatNewIds map[string]bool
+	chatSeenWS string
+	// chatAway stays set once the reader leaves the foot. Content that gets shorter can make
+	// an old scroll offset look "near the foot"; only reaching the real end clears it.
+	chatAway       bool
 	hero           chatHero // the agent the phone's Active card brought up (sorbet_hero.go)
 	chatBubbleOpen map[string]map[chatBubbleKey]bool
 	chatBubbleFit  map[chatBubbleShape]int
