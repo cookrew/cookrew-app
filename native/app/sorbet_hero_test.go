@@ -54,6 +54,7 @@ func TestHeroInViewTakesTheMostShown(t *testing.T) {
 // OWNER 12-18: 「active那个大字现在没任何作用，考虑把他做成把当前滑到的窗口的agent以及name置顶，点击可以做不同
 // active agent之间的切换」 — the card names the agent in view; a press brings the next one up.
 func TestChatPhoneHeroSwitches(t *testing.T) {
+	sorbetOn(t)
 	dockMergedOn = true
 	t.Cleanup(func() { dockMergedOn = false })
 	s, tt, cancel := slipsStore(t)

@@ -121,6 +121,7 @@ func TestLooseOneBarOnTheChatPage(t *testing.T) {
 // LOOSE WORDS (owner 12-17): words with no @ wait at the feed's foot, no agent made of them; the
 // next @ takes them all with its own, and they leave the foot.
 func TestLooseWordsAreTakenByTheNextAt(t *testing.T) {
+	sorbetOn(t)
 	s, src, tt, pump, cancel := looseStore(t)
 	defer cancel()
 	reviewer := chatAgentNamed(t, s, "Reviewer")
@@ -136,7 +137,7 @@ func TestLooseWordsAreTakenByTheNextAt(t *testing.T) {
 	tt.Frame()
 	tt.Frame()
 	texts := strings.Join(tt.Texts(), "\n")
-	if !strings.Contains(texts, "手机下周再说") || !strings.Contains(texts, "Waiting for an @") {
+	if !strings.Contains(texts, "手机下周再说") || !strings.Contains(texts, "@ an agent to send 2 ideas together") {
 		t.Fatalf("the waiting words are not at the foot: %q", tt.Texts())
 	}
 	*s.promptDraft("") = "@Reviewer 看一下"

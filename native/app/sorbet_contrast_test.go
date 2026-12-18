@@ -36,6 +36,7 @@ func phoneLook(t *testing.T) Ink {
 }
 
 func TestAGoldButtonIsReadableOnThePhone(t *testing.T) {
+	sorbetOn(t)
 	k := phoneLook(t)
 	img := ui.Render(func(c *ui.Context) {
 		ui.Box(c).Size(200, 36).Children(func() {
@@ -49,6 +50,7 @@ func TestAGoldButtonIsReadableOnThePhone(t *testing.T) {
 }
 
 func TestTheAccountInitialsAreReadableOnThePhone(t *testing.T) {
+	sorbetOn(t)
 	k := phoneLook(t)
 	var a accountAvatar
 	img := ui.Render(func(c *ui.Context) {
