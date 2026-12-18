@@ -208,10 +208,7 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 		served := s.p2ServedOf(a.ID) != nil
 		over := body.FileDragOver() || s.deep.dropHeld
 		if files := body.DroppedFiles(); files != nil && !served {
-			if paste := m17BuildAttachmentPaste(files); paste != "" {
-				s.noteInput(a.ID)
-				s.typeKeys(a.ID, paste)
-			}
+			s.fullDropped(a.ID, files)
 		}
 		At(body.Children(func() {
 			// Last over the body, whichever look returns first; held in place while it is away.

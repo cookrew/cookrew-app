@@ -117,6 +117,27 @@ func pathsForDropped(ctx context.Context, pr source.Prompting, paths []string, r
 
 var errNoAttach = errors.New("this machine takes no attachments")
 
+// fullDropped is TerminalOverlay · onDrop → attachFilesToTerminal for an agent in full: the files,
+// as pathsForDropped has them, pasted into its terminal as one bracketed paste. On a browser's
+// page a dropped file is only bytes (/mygo-drop/…, MyGo's own name for them): they are saved on
+// the agents' machine first, so the agent reads the file and not a path it cannot open.
+func (s *Store) fullDropped(id string, files []string) {
+	pr, _ := s.src.(source.Prompting)
+	remote := dropsAreBytes
+	later(s, 60*time.Second, func(ctx context.Context) ([]string, error) {
+		return pathsForDropped(ctx, pr, files, remote)
+	}, func(got []string, err error) {
+		if err != nil {
+			s.p2NoteClip(id, "Could not attach: "+err.Error())
+			return
+		}
+		if paste := m17BuildAttachmentPaste(got); paste != "" {
+			s.noteInput(id)
+			s.typeKeys(id, paste)
+		}
+	})
+}
+
 // dropFiles is AttachButton.tsx · attachFilesToTerminal for this terminal: the files' paths,
 // as pathsForDropped has them, pasted as one bracketed paste.
 func (t *termConn) dropFiles(paths []string) {
