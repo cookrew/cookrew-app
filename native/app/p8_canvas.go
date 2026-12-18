@@ -346,14 +346,15 @@ func (s *Store) deviceDoor(c *ui.Context, k Ink, enabled bool) {
 
 // deviceExtras is ZoomView.tsx · useDesktopDeviceTiles: with a way to make a device here, the
 // orders on their way that are no machine yet and the new device's tile stand in the machines'
-// row (layoutOf(otherMachines + extras)); without one, none.
+// row (layoutOf(otherMachines + extras)); without one, none. A machine the phone app's console
+// knows (MoreMachines) is one too: its order is no row of its own.
 func (s *Store) deviceExtras() (p *sandboxPanel, pending []sandboxOrder, n int) {
 	p, _ = s.sandboxes()
 	if p == nil {
 		return nil, nil, 0
 	}
 	var ids []string
-	for _, m := range s.Machines {
+	for _, m := range s.dockMachines() {
 		ids = append(ids, m.ID)
 	}
 	pending = pendingSandboxes(p.orders, p.dismissed, ids)

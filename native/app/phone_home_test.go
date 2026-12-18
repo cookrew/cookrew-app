@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/cookrew/cookrew-app/native/core/console"
+	"github.com/cookrew/cookrew-app/native/core/source"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -125,5 +126,22 @@ func TestPhoneAvatarMenuAndMoreMachines(t *testing.T) {
 	r.settle()
 	if !tt.HasText("Far Mac") {
 		t.Fatalf("the dock does not list the account's other machine")
+	}
+}
+
+// stubClouds is a CloudSandboxes that is never asked: the panel's orders are laid in by hand.
+type stubClouds struct{ source.CloudSandboxes }
+
+// A sandbox the phone app's console knows (MoreMachines) is that machine's row alone: its
+// order, ready, is no second row of the same name (owner 12-19: Sandbox 1 twice, "Ready").
+func TestPhoneDockSandboxOnceWhenTheConsoleKnowsIt(t *testing.T) {
+	s := &Store{Clouds: stubClouds{}}
+	p, _ := s.sandboxes()
+	dev, gone := "sbx-1", "sbx-new"
+	p.orders = []sandboxOrder{{ID: "o-1", Name: "Sandbox 1", State: "ready", DeviceID: &dev}, {ID: "o-2", Name: "Sandbox 2", State: "starting", DeviceID: &gone}}
+	s.MoreMachines = func() []Machine { return []Machine{{ID: dev, Name: "Sandbox 1", Online: true}} }
+	_, pending, _ := s.deviceExtras()
+	if len(pending) != 1 || pending[0].ID != "o-2" {
+		t.Fatalf("pending rows: %+v, want only the order no machine stands for", pending)
 	}
 }
