@@ -176,29 +176,50 @@ func (s *Store) chatAnswerBubble(c *ui.Context, k Ink, a FleetAgent, r chatReply
 			tapFeel(bubble.Label(fmt.Sprintf("Reply %d of %d from %s", i+1, n, a.Name)).OnClick(state.toggle), k.Ink, k.R(10))
 		}
 		bubble.Children(func() {
-			text := ui.Text(c.Key(chatBubbleKeyed("text", id)), r.text).FontSize(chatBubbleFontSize).
-				LineHeight(chatAnswerLineH).TextColor(k.Ink).Wrap().Shrink(0).MaxWidth(max(1, width-2*padX))
-			if k.sorbet != nil {
-				text.Font(k.Face).FontSize(sorbetBody)
-			}
-			if state.overflow && !state.open {
-				text.MaxLines(chatAnswerLines)
-			}
-			s.chatBubbleFold(c, k, id, state, more, ui.Start)
+			s.chatFoldedWords(c, k, id, state, more, k.Card, func() {
+				text := ui.Text(c.Key(chatBubbleKeyed("text", id)), r.text).FontSize(chatBubbleFontSize).
+					LineHeight(chatAnswerLineH).TextColor(k.Ink).Wrap().Shrink(0).MaxWidth(max(1, width-2*padX))
+				if k.sorbet != nil {
+					text.Font(k.Face).FontSize(sorbetBody)
+				}
+				if state.overflow && !state.open {
+					text.MaxLines(chatAnswerLines + 1).Ellipsis("")
+				}
+			})
 		})
 	})
 }
 
-// chatBubbleFold is a long bubble's fold link; the frame that opens it brings it into sight,
-// for on a phone the opened words run past the feed's foot.
-func (s *Store) chatBubbleFold(c *ui.Context, k Ink, id chatBubbleKey, state chatBubbleState, more int, align ui.Align) {
+// chatFoldFadeH is how tall a folded bubble's fade stands over its last words: its link on the
+// last line, the line above fading into it (the 12-18 design, solid from halfway, so no hidden letter peeks beside the link).
+const chatFoldFadeH = 38
+
+// chatFoldedWords lays a bubble's words with its fold (owner 12-18: 用设计稿的文字渐隐效果).
+// Folded, the words fade into the bubble's colour bg at their foot and "Show all · +N lines"
+// stands on the fade, centred, over one line more than the fold keeps, so every line it counts
+// is one hidden and the kept lines read whole; open, "Show less" follows the words. The fade lets presses
+// through to the bubble, whose own press opens and folds it. The frame that opens it brings its
+// link into sight, for on a phone the opened words run past the feed's foot.
+func (s *Store) chatFoldedWords(c *ui.Context, k Ink, id chatBubbleKey, state chatBubbleState, more int, bg ui.Color, words func()) {
 	if !state.overflow {
+		words()
 		return
 	}
-	link := chatFoldLink(c, k, id, state.open, more, align)
-	if state.open && s.chatTakeReveal(id) {
-		link.ScrollIntoView()
+	if state.open {
+		words()
+		link := chatFoldLink(c, k, id, true, more, ui.Center)
+		if s.chatTakeReveal(id) {
+			link.ScrollIntoView()
+		}
+		return
 	}
+	ui.Column(c.Key(chatBubbleKeyed("chat-bubble-folded", id))).MinWidth(0).Padding(0, 0, 3, 0).Children(func() {
+		words()
+		ui.Row(c.Key(chatBubbleKeyed("chat-bubble-fade", id))).Absolute().Left(0).Right(0).Bottom(0).
+			Height(chatFoldFadeH).PassThrough().AlignItems(ui.End).Justify(ui.Center).
+			LinearGradient(ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{{Color: bg.Alpha(0), At: 0}, {Color: bg, At: 0.5}}}).
+			Children(func() { chatFoldLink(c, k, id, false, more, ui.Center) })
+	})
 }
 
 // chatPromptBubble is one prompt on the right of the feed, folded at six lines with "Show all ·
@@ -244,24 +265,32 @@ func (s *Store) chatPromptBubble(c *ui.Context, k Ink, ws *FleetWorkspace, a Fle
 			if state.overflow {
 				tapFeel(bubble.Label("Prompt from "+name).OnClick(state.toggle), k.Ink, k.R(14))
 			}
+			fill := k.Paper2
+			if k.sorbet != nil {
+				fill = k.sorbet.lilacA
+				if queued {
+					fill = k.sorbet.butterA
+				}
+			}
 			bubble.Children(func() {
 				// The words never shape wider than the bubble's inside (owner 12-18 L302: a folded
 				// prompt ran past the bubble's right edge on the S24 and the press clip cut it).
 				inside := max(1, maxW-2*padX)
-				ui.Row(c).Gap(6).AlignItems(ui.Center).MinWidth(0).MaxWidth(inside).Children(func() {
-					if queued {
-						ui.Text(c, "QUEUED").Font(Mono).FontSize(9.5).LetterSpacing(0.8).TextColor(k.Muted).NoWrap()
-					}
-					text := ui.Text(c.Key(chatBubbleKeyed("text", id)), p.text).FontSize(chatBubbleFontSize).
-						TextColor(k.Ink).Wrap().MaxLines(12).Shrink(1).MinWidth(0).MaxWidth(inside)
-					if k.sorbet != nil {
-						text.Font(k.Face).FontSize(sorbetBody).LineHeight(chatAnswerLineH).TextColor(k.sorbet.black)
-					}
-					if state.overflow && !state.open {
-						text.MaxLines(chatPromptLines)
-					}
+				s.chatFoldedWords(c, k, id, state, more, fill, func() {
+					ui.Row(c).Gap(6).AlignItems(ui.Center).MinWidth(0).MaxWidth(inside).Children(func() {
+						if queued {
+							ui.Text(c, "QUEUED").Font(Mono).FontSize(9.5).LetterSpacing(0.8).TextColor(k.Muted).NoWrap()
+						}
+						text := ui.Text(c.Key(chatBubbleKeyed("text", id)), p.text).FontSize(chatBubbleFontSize).
+							TextColor(k.Ink).Wrap().MaxLines(12).Shrink(1).MinWidth(0).MaxWidth(inside)
+						if k.sorbet != nil {
+							text.Font(k.Face).FontSize(sorbetBody).LineHeight(chatAnswerLineH).TextColor(k.sorbet.black)
+						}
+						if state.overflow && !state.open {
+							text.MaxLines(chatPromptLines + 1).Ellipsis("")
+						}
+					})
 				})
-				s.chatBubbleFold(c, k, id, state, more, ui.End)
 			})
 		})
 		if mine {

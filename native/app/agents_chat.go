@@ -853,8 +853,8 @@ func chatCaption(c *ui.Context, k Ink, text string, color ui.Color) ui.Element {
 	return ui.Text(c, text).Font(Mono).FontSize(10).LetterSpacing(0.8).TextColor(color).SingleLine()
 }
 
-// chatFoldLink is a long bubble's fold, inside it under its words (owner 12-18 D3): "Show all ·
-// +N lines" folded, "Show less" open. It is words, not a button: the bubble's own press opens
+// chatFoldLink is a long bubble's fold, inside it on its words' fade (owner 12-18 D3): "Show
+// all · +N lines" folded, "Show less" open. It is words, not a button: the bubble's own press opens
 // and folds it, so a pill no longer looks like an act on the agent's whole turn.
 func chatFoldLink(c *ui.Context, k Ink, id chatBubbleKey, open bool, more int, align ui.Align) ui.Element {
 	word, glyph := chatFoldWords(open, more), "fold"
