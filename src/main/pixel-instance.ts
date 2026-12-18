@@ -7,6 +7,7 @@ import type { UseTarget } from '../shared/use-url'
 import { BrowserViewportCoordinator, type BrowserViewportState } from './browser-viewport'
 import type { FrameMeta, HeadlessPageState, HeadlessStopResult } from './headless-chrome'
 import type { AxElementRef } from './mac-ax'
+import type { FieldReport } from './page-fields'
 import { VphoneGestureMapper, type Gesture, type ScreenPoints } from './vphone-input'
 
 /**
@@ -209,7 +210,18 @@ export interface PixelDevice {
   probe?: () => Promise<void>
   /** Watched at this pace, not polled at a phone's (COMPUTER_PACE). */
   readonly pace?: PixelPace
+  /**
+   * What has the keyboard focus, as a page's field report in the device's
+   * POINTS (cast-viewer.ts scales them to the frame): a phone raises its
+   * keyboard for a field (T4). Absent where nothing can tell.
+   */
+  focusedField?: () => Promise<FieldReport | null>
 }
+
+/** A gesture lands; the app it landed in moves its focus a moment later. */
+export const FOCUS_SETTLE_MS = 80
+/** An app that does not answer about its focus gives no field, never a hung watch. */
+export const FOCUS_READ_TIMEOUT_MS = 1500
 
 export interface PixelInstanceOptions {
   readonly url: string
@@ -280,6 +292,10 @@ export class PixelInstance {
   private failures = 0
   private pollAgainSoon = false
   private inputQueue: Promise<void> = Promise.resolve()
+  /** Viewers watching for text fields (a phone's keyboard · watchFields). */
+  private readonly fieldListeners = new Set<(report: FieldReport) => void>()
+  private focusReading = false
+  private focusAgain = false
   private statusNow: UseStatus
 
   constructor(private readonly opts: PixelInstanceOptions) {
@@ -708,6 +724,12 @@ export class PixelInstance {
     // What the press did, as soon as it can have been drawn: unless more
     // gestures queued behind this one, which will look when they land.
     if (pace) void queued.then(() => this.lookAfterInput(queued, pace))
+    // Where the focus went: a tap on a text field raises a phone's keyboard.
+    if (device.focusedField) {
+      void queued.then(() => {
+        if (this.inputQueue === queued) setTimeout(() => void this.readFocus(), FOCUS_SETTLE_MS)
+      })
+    }
     return queued.then(() => {
       if (surface && failure !== null) throw failure instanceof Error ? failure : new Error(String(failure))
     })
@@ -826,6 +848,43 @@ export class PixelInstance {
       url: this.opts.url,
       title: this.opts.device.title?.() ?? this.opts.url,
       viewport: `${this.points.width}x${this.points.height}`
+    }
+  }
+
+  /**
+   * A viewer (a phone) wants to know where text fields are: told now, and
+   * again after every gesture lands (FOCUS_SETTLE_MS later). Only the focused
+   * field is known on a screen, so a tap on a field nobody focused yet raises
+   * the keyboard when that tap has focused it (MobileBrowserFrame.tsx ·
+   * FOCUS_RAISE_WINDOW_MS); a tap on it again raises it inside the tap.
+   */
+  watchFields(listener: (report: FieldReport) => void): () => void {
+    this.fieldListeners.add(listener)
+    void this.readFocus()
+    return () => {
+      this.fieldListeners.delete(listener)
+    }
+  }
+
+  private async readFocus(): Promise<void> {
+    const read = this.opts.device.focusedField
+    if (!read || this.closed || this.fieldListeners.size === 0) return
+    if (this.focusReading) {
+      this.focusAgain = true
+      return
+    }
+    this.focusReading = true
+    try {
+      const report = await withDeadline(read.call(this.opts.device), FOCUS_READ_TIMEOUT_MS, 'the focus')
+      if (report && !this.closed) for (const listener of [...this.fieldListeners]) listener(report)
+    } catch {
+      // A focus that cannot be read is no field: ⌨ still types.
+    } finally {
+      this.focusReading = false
+    }
+    if (this.focusAgain) {
+      this.focusAgain = false
+      await this.readFocus()
     }
   }
 

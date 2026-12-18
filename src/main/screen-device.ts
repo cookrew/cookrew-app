@@ -11,6 +11,8 @@ import { AxError, EXIT_MENU_DISABLED, MENU_ASK, formatAxTree, menuMask, type AxE
 import { COMPUTER_PACE, DeviceBlockedError, DeviceGoneError, type ElementAction, type ElementOutcome, type ElementTree, type PixelDevice, type PixelFrame, type RemoteGate } from './pixel-instance'
 import type { Gesture, ScreenPoints } from './vphone-input'
 import { machineCopy } from '../shared/machine-words'
+import type { FieldRect, FieldReport } from './page-fields'
+import type { MacFocus, MacFocusReader } from './shell-focus'
 
 /**
  * A REGION OF THIS MAC'S SCREEN, AS A PIXEL DEVICE (computer use).
@@ -76,6 +78,27 @@ export interface ScreenDeps {
   reserved?: (windowId: number) => boolean
   /** The windows' accessibility elements (mac-ax.ts). Absent: the card is pixels only. */
   ax?: MacAx
+  /** What has the keyboard focus, in global points (shell-focus.ts): a phone raises its keyboard for a field. */
+  focus?: MacFocusReader
+}
+
+/**
+ * The focus as a field report in the REGION's points: a field the card does
+ * not show is no field of its (keys would go where the viewer cannot see).
+ * A field the system gave no frame for is still a focus, with no rect.
+ */
+export function focusInRegion(focus: MacFocus | null, region: { x: number; y: number; width: number; height: number }): FieldReport {
+  const none: FieldReport = { focus: { editable: false, rect: null, mode: 'text' }, fields: [] }
+  if (!focus?.editable) return none
+  const r = focus.rect
+  if (!r) return { focus: { editable: true, rect: null, mode: focus.mode }, fields: [] }
+  const x0 = Math.max(r.x, region.x)
+  const y0 = Math.max(r.y, region.y)
+  const x1 = Math.min(r.x + r.width, region.x + region.width)
+  const y1 = Math.min(r.y + r.height, region.y + region.height)
+  if (x1 - x0 < 1 || y1 - y0 < 1) return none
+  const rect: FieldRect = [x0 - region.x, y0 - region.y, x1 - x0, y1 - y0]
+  return { focus: { editable: true, rect, mode: focus.mode }, fields: [{ rect, mode: focus.mode }] }
 }
 
 export const SCREEN_FRAME_MAX_SIDE = 1920
@@ -131,6 +154,8 @@ export class ScreenDevice implements PixelDevice {
   readonly readClipboard?: () => string | Promise<string>
   /** Any key with any modifiers (mac-bridge.ts · macKeyFlags), not only ⌘ with a letter. */
   readonly keyCombos = true
+  /** Present where the app can read the focus (shell-focus.ts): PixelInstance watches it for a phone. */
+  readonly focusedField?: () => Promise<FieldReport | null>
 
   constructor(
     readonly target: UseTarget,
@@ -146,6 +171,15 @@ export class ScreenDevice implements PixelDevice {
       this.boundId = held.id
     }
     this.file = path.join(deps.tmp ?? tmpdir(), `cookrew-roi-${randomUUID()}.jpg`)
+    const focus = deps.focus
+    if (focus) this.focusedField = () => this.fieldOf(focus)
+  }
+
+  /** The focus as this card's field, or null while the screen cannot be read (the lock screen's field is not the phone's). */
+  private async fieldOf(focus: MacFocusReader): Promise<FieldReport | null> {
+    if (await this.deps.remote.blocked()) return null
+    const [answer, region] = await Promise.all([focus(), this.resolve()])
+    return focusInRegion(answer, region)
   }
 
   private async resolve(force = false): Promise<Region> {

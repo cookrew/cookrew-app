@@ -4,8 +4,10 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { UseStatus } from '../src/shared/use-signal'
 import { parseUseUrl } from '../src/shared/use-url'
+import type { FieldReport } from '../src/main/page-fields'
 import {
   COMPUTER_PACE,
+  FOCUS_SETTLE_MS,
   PIXEL_MIN_GAP_MS,
   DeviceBlockedError,
   DeviceGoneError,
@@ -371,6 +373,74 @@ describe('PixelInstance · a computer screen is watched, not sampled (COMPUTER_P
     expect(device.pace).toBeUndefined()
     expect(clock.due).toBe(PIXEL_IDLE_POLL_MS)
     await instance.stop()
+  })
+})
+
+describe('PixelInstance · where the focus is, for a phone’s keyboard (T4)', () => {
+  const report = (editable: boolean): FieldReport => ({
+    focus: { editable, rect: editable ? [10, 20, 100, 30] : null, mode: 'text' },
+    fields: editable ? [{ rect: [10, 20, 100, 30], mode: 'text' }] : []
+  })
+  const settle = () => new Promise((r) => setTimeout(r, FOCUS_SETTLE_MS + 40))
+
+  it('tells a watcher now, and again once a gesture has landed and the app has moved its focus', async () => {
+    const clock = manual()
+    const { device } = fakeDevice('screen://main')
+    let focused = false
+    let reads = 0
+    const instance = new PixelInstance({
+      url: 'screen://main',
+      device: {
+        ...device,
+        focusedField: async () => {
+          reads += 1
+          return report(focused)
+        }
+      },
+      now: clock.now,
+      schedule: clock.schedule
+    })
+    await instance.start()
+    const told: FieldReport[] = []
+    const unwatch = instance.watchFields((r) => told.push(r))
+    await new Promise((r) => setTimeout(r, 0))
+    expect(told.map((r) => r.focus.editable)).toEqual([false])
+    // The tap focuses a field on the Mac.
+    focused = true
+    instance.dispatchInput('Input.dispatchMouseEvent', { type: 'mousePressed', x: 50, y: 30, button: 'left', clickCount: 1 })
+    instance.dispatchInput('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 50, y: 30, button: 'left', clickCount: 1 })
+    await settle()
+    expect(told.map((r) => r.focus.editable)).toEqual([false, true])
+    expect(told[1].fields[0].rect).toEqual([10, 20, 100, 30])
+    // Nobody watching: nothing is read.
+    unwatch()
+    const before = reads
+    instance.dispatchInput('Input.dispatchMouseEvent', { type: 'mousePressed', x: 5, y: 5, button: 'left', clickCount: 1 })
+    instance.dispatchInput('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 5, y: 5, button: 'left', clickCount: 1 })
+    await settle()
+    expect(reads).toBe(before)
+    await instance.stop()
+  })
+
+  it('a focus that cannot be read is no report, and a device with no reader is watched for nothing', async () => {
+    const clock = manual()
+    const { device } = fakeDevice('screen://main')
+    const failing = new PixelInstance({
+      url: 'screen://main',
+      device: { ...device, focusedField: async () => Promise.reject(new Error('no Accessibility grant')) },
+      now: clock.now,
+      schedule: clock.schedule
+    })
+    const told: FieldReport[] = []
+    failing.watchFields((r) => told.push(r))
+    await new Promise((r) => setTimeout(r, 0))
+    expect(told).toEqual([])
+    await failing.stop()
+    const plain = new PixelInstance({ url: 'adb://default', device: fakeDevice().device, now: clock.now, schedule: clock.schedule })
+    plain.watchFields((r) => told.push(r))
+    await new Promise((r) => setTimeout(r, 0))
+    expect(told).toEqual([])
+    await plain.stop()
   })
 })
 

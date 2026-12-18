@@ -7,7 +7,7 @@ import { machineCopy } from '../src/shared/machine-words'
 import { describe, expect, it, vi } from 'vitest'
 import type { MacOp, MacScreens } from '../src/main/mac-bridge'
 import { DeviceBlockedError, DeviceGoneError, type RemoteGate } from '../src/main/pixel-instance'
-import { ScreenDevice, clipRoi, findWindow, type ScreenDeps } from '../src/main/screen-device'
+import { ScreenDevice, clipRoi, findWindow, focusInRegion, type ScreenDeps } from '../src/main/screen-device'
 import type { RemoteState, RemoteStateId } from '../src/shared/remote-access'
 import { parseUseUrl } from '../src/shared/use-url'
 
@@ -470,5 +470,50 @@ describe('a window staged on a phone screen', () => {
     })
     await expect(device.perform(tap)).rejects.toThrow('Stopped at the Mac')
     expect(ops).toEqual([])
+  })
+})
+
+// T4: a tap on a Mac's text field raises a phone's keyboard. The focus comes
+// from the app (shell-focus.ts) in global points; the card reports it in its
+// own region's points, as a page reports its fields.
+describe('the Mac focus as the card’s field', () => {
+  const field = (x: number, y: number, width: number, height: number, mode: 'text' | 'search' = 'text') => ({ editable: true, mode, rect: { x, y, width, height } })
+
+  it('maps a field into the region, clips it, and drops one the card does not show', () => {
+    const region = { x: 300, y: 80, width: 1200, height: 900 }
+    expect(focusInRegion(field(400, 100, 200, 30, 'search'), region)).toEqual({
+      focus: { editable: true, rect: [100, 20, 200, 30], mode: 'search' },
+      fields: [{ rect: [100, 20, 200, 30], mode: 'search' }]
+    })
+    // Half under the region's right edge: what the card shows of it.
+    expect(focusInRegion(field(1400, 100, 200, 30), region).focus.rect).toEqual([1100, 20, 100, 30])
+    // In another window, off the card: keys would go where the viewer cannot see.
+    expect(focusInRegion(field(10, 10, 100, 20), region)).toEqual({ focus: { editable: false, rect: null, mode: 'text' }, fields: [] })
+    // A field the system gave no frame for is still the focus.
+    expect(focusInRegion({ editable: true, mode: 'text', rect: null }, region)).toEqual({ focus: { editable: true, rect: null, mode: 'text' }, fields: [] })
+    expect(focusInRegion({ editable: false, mode: 'text', rect: { x: 400, y: 100, width: 10, height: 10 } }, region).focus.editable).toBe(false)
+    expect(focusInRegion(null, region).focus.editable).toBe(false)
+  })
+
+  it('a window card reports the focus in the window’s points; a card with no reader has none', async () => {
+    const { device } = bed('window://Safari', { focus: async () => field(400, 100, 200, 30) })
+    expect(await device.focusedField?.()).toEqual({
+      focus: { editable: true, rect: [100, 20, 200, 30], mode: 'text' },
+      fields: [{ rect: [100, 20, 200, 30], mode: 'text' }]
+    })
+    expect(bed('screen://main').device.focusedField).toBeUndefined()
+  })
+
+  it('says nothing while the screen cannot be read: the lock screen’s field is not the phone’s', async () => {
+    const reads: number[] = []
+    const { device } = bed('screen://main', {
+      remote: gate({ blocked: async () => blockedBy('locked') }),
+      focus: async () => {
+        reads.push(1)
+        return field(10, 10, 100, 20)
+      }
+    })
+    expect(await device.focusedField?.()).toBeNull()
+    expect(reads).toEqual([])
   })
 })
