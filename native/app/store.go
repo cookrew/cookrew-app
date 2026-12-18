@@ -319,6 +319,7 @@ type Store struct {
 	chatSwipe      map[string]*ui.Point
 	chatScroll     ui.ScrollState
 	chatTail       string
+	hero           chatHero // the agent the phone's Active card brought up (sorbet_hero.go)
 	chatBubbleOpen map[string]map[chatBubbleKey]bool
 	chatBubbleFit  map[chatBubbleShape]int
 	chatReveal     chatBubbleKey // the bubble just opened: its Less is brought into sight
