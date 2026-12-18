@@ -142,10 +142,15 @@ func chatActionButton(c *ui.Context, k Ink, key, glyph, word string, main bool, 
 		Radius(k.R(8)).Border(1, edge).Label(word).Children(func() {
 		chatGlyph(c, glyph, fg, 13)
 		t := ui.Text(c, word).Font(k.face()).FontSize(12.5).TextColor(fg).SingleLine()
-		if main {
+		if k.sorbet != nil {
+			t.FontSize(14).FontWeight(700)
+		} else if main {
 			t.FontWeight(600)
 		}
 	})
+	if k.sorbet != nil {
+		b.Height(sorbetActionH).Padding(0, 14).Radius(k.R(sorbetActionR)).Background(k.Paper2)
+	}
 	if main {
 		b.Background(bg)
 	}

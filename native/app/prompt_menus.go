@@ -66,6 +66,9 @@ func (s *Store) waitBox(c *ui.Context, k Ink, to, name string, row whoRow, v *wa
 	// and the box's own content runs a pixel tall (MyGo's line boxes), so it starts 3 down.
 	box := ui.Column(c.Key("wait-box")).Width(float32(min(520, pw))).AlignSelf(ui.Start).Margin(0, 0, 3, 0).Padding(8, 9, 6, 9).Gap(6).Radius(k.R(12)).Background(k.Card).
 		InsetShadow(0, 0, 0, 1.5, k.Wait).Shadow(0, 10, 28, 0, k.shadow(k.Shadow)).Label(ch.Question).Transition(waitBoxIn)
+	if k.sorbet != nil {
+		box.Radius(k.R(22)).Padding(12).Gap(9)
+	}
 	opacity := float32(1)
 	if v.sent != noneSent {
 		opacity = 0.85
@@ -94,7 +97,13 @@ func (s *Store) waitBox(c *ui.Context, k Ink, to, name string, row whoRow, v *wa
 					ui.Text(c, name).Font(Mono).FontSize(9.5).LineHeight(1.3).TextColor(k.Wait)
 					ui.Text(c, "NEEDS YOU").Font(Mono).FontSize(9.5).LineHeight(1.3).FontWeight(600).LetterSpacing(0.76).TextColor(k.Wait)
 				})
-				ui.Text(c, ch.Question).Font(k.face()).FontSize(13).LineHeight(1.3).FontWeight(600).TextColor(k.Ink)
+				if k.sorbet != nil {
+					agentMetaLine(c, k, s.agentMeta(k, to, row.Preset))
+				}
+				question := ui.Text(c, ch.Question).Font(k.face()).FontSize(13).LineHeight(1.3).FontWeight(600).TextColor(k.Ink)
+				if k.sorbet != nil {
+					question.FontSize(sorbetTitle).FontWeight(800)
+				}
 				ui.Text(c, subWords(ch)).Font(Mono).FontSize(10).LineHeight(1.4).TextColor(k.Muted)
 			})
 		})
@@ -177,6 +186,8 @@ func waitRowLook(c *ui.Context, k Ink, L func(float64) float32, v *waitView, i i
 	minH, size := L(32), L(12)
 	if small {
 		minH, size = L(28), L(11.5)
+	} else if k.sorbet != nil {
+		minH, size = L(sorbetActionH), L(14)
 	}
 	ch, o := v.choice, v.choice.Options[i]
 	filled := v.sent == i
@@ -210,6 +221,9 @@ func waitRowLook(c *ui.Context, k Ink, L func(float64) float32, v *waitView, i i
 				label = p4GridLines(c, o.Label, ui.Span{Font: Sans, Size: size, Color: k.Ink}, size*1.3, 0)
 			} else {
 				label = ui.Text(c, o.Label).Font(Sans).FontSize(size).LineHeight(1.3).TextColor(k.Ink)
+				if k.sorbet != nil {
+					label.Font(k.Face).FontWeight(600)
+				}
 			}
 			if small {
 				label = p1BodyLift(label, size, size*1.3) // Inter at 11.5 in a bar card: Chrome's row, by rule
@@ -336,11 +350,19 @@ func (s *Store) whoPicker(c *ui.Context, k Ink, to string, rows []whoRow, harnes
 		// .pf-who-row: 38 tall, 0 8 in, 10 apart, 9 round; the name serif 600 14px, its state 10.5px mono
 		// at the right (a waiting one's in the wait colour), ⏎ 6 after it on the row ⏎ points at.
 		// The one in the box is on the second paper; the one ⏎ picks is ringed in the ink.
-		row := func(key, label, sub string, waiting bool, face func()) {
+		row := func(key, label, sub, meta string, waiting bool, face func()) {
+			h := float32(38)
+			if meta != "" {
+				h = 50
+			}
 			// Centred 2 short of the foot: Chrome sets these glyphs a pixel higher than MyGo centres them.
-			r := tapFeel(ui.Row(c).Height(38).Padding(0, 8, 2, 8).Gap(10).AlignItems(ui.Center).Radius(k.R(9)).Children(func() {
+			r := tapFeel(ui.Row(c).Height(h).Padding(0, 8, 2, 8).Gap(10).AlignItems(ui.Center).Radius(k.R(9)).Children(func() {
 				ui.Box(c).Size(26, 26).AlignItems(ui.Center).Justify(ui.Center).Children(face)
-				ui.Text(c, label).Font(k.face()).FontSize(14).FontWeight(600).LineHeight(1.2).TextColor(k.Ink).Grow(1).Shrink(1).SingleLine()
+				if meta != "" {
+					sorbetAgentName(c, k, label, meta)
+				} else {
+					ui.Text(c, label).Font(k.face()).FontSize(14).FontWeight(600).LineHeight(1.2).TextColor(k.Ink).Grow(1).Shrink(1).SingleLine()
+				}
 				col := k.Muted
 				if waiting {
 					col = k.Wait
@@ -361,7 +383,7 @@ func (s *Store) whoPicker(c *ui.Context, k Ink, to string, rows []whoRow, harnes
 		}
 		sub := map[string]string{"waiting": "needs you", "working": "working", "done": "done", "offline": "offline"}
 		agentRow := func(a whoRow) {
-			row(agentKey(a.ID), a.Name, sub[a.Status], a.Status == "waiting", func() {
+			row(agentKey(a.ID), a.Name, sub[a.Status], s.agentMeta(k, a.ID, a.Preset), a.Status == "waiting", func() {
 				s.inkFace(c, FaceOf(a.ID, HarnessOf(a.Preset), a.Status, a.Orch, weightFor(26)), 26, a.Status)
 			})
 		}
@@ -389,7 +411,7 @@ func (s *Store) whoPicker(c *ui.Context, k Ink, to string, rows []whoRow, harnes
 					group("new agent", func() {
 						for _, h := range news {
 							// .pf-who-row.new: a 1.5px dashed ring round the harness at 72%.
-							row(newKey(h), h, "", false, func() {
+							row(newKey(h), h, "", "", false, func() {
 								ui.Box(c).Size(26, 26).Radius(k.R(13)).AlignItems(ui.Center).Justify(ui.Center).
 									Children(func() {
 										// .pf-who-face::after: Chrome's short-dash ring (p2DashedRing), inset 0.

@@ -38,6 +38,9 @@ func skinTheme(base *ui.Theme, k Ink) *ui.Theme {
 	if k.Dark != base.Dark {
 		t = schemeColors(t, k.Dark)
 	}
+	if k.sorbet != nil {
+		t.Font = k.Face
+	}
 	t.Text = k.Ink
 	t.TextMuted = k.Muted
 	// Tooltips and toasts are the skin turned over: its ink, lettered in its

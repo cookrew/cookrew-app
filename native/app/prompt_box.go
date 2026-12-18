@@ -91,12 +91,25 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) ui.Element {
 	if narrow {
 		// The phone's dock holds the pill 8 over the screen's foot (.cr-dock: padding-bottom 8).
 		pw, x, y = w-16, 8, h-promptNarrowBottom-promptBoxH
+		if k.sorbet != nil && w >= 360 {
+			pw, x = w-2*sorbetMargin, sorbetMargin
+		}
 	}
 	focused := c.FocusWithin(p.inRef)
 	sug := s.promptSuggestions(focused, *d, rows)
 	trayUp := narrow && (focused || s.listening() || s.promptToolsShown(to, waiting, w))
 	p.trayUp = trayUp
+	expanded := s.sorbetBar(k)
+	if expanded {
+		bar := ui.Row(c.Key("sorbet-dock")).Absolute().Left(float32(x)).Width(float32(pw)).Height(sorbetBarH).Top(float32(y)-sorbetBarLift).
+			Padding(sorbetBarPad).Gap(4).Background(k.Card).Radius(k.R(sorbetBarR)).Shadow(0, 10, 20, 0, k.shadow(k.sorbet.shadow)).ZIndex(40)
+		bar.Children(func() { s.dockIcons(c, k, s.dockPending()) })
+		s.m17.barKeeps = append(s.m17.barKeeps, bar)
+	}
 	lift := 0.0 // --cr-tray-lift: what stands over the box stands over the tray too
+	if expanded {
+		lift = sorbetBarLift
+	}
 	if trayUp {
 		lift = 32 + 8
 	}
@@ -111,7 +124,7 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) ui.Element {
 		if says := s.loosePreview(*d, rows); says != "" && to == "" && s.looseOn() && !sug.shown() && !p.newPick {
 			ui.Row(c).AlignSelf(ui.Start).Height(22).Padding(0, 10).AlignItems(ui.Center).Radius(k.R(11)).
 				Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).PassThrough().Key("loose-preview").Label(says).Children(func() {
-				ui.Text(c, says).Font(Mono).FontSize(10.5).TextColor(k.InkSoft).SingleLine().MaxWidth(max(1, float32(pw)-24)).PassThrough()
+				ui.Text(c, says).Font(k.metaFace()).FontSize(12).TextColor(k.InkSoft).SingleLine().MaxWidth(max(1, float32(pw)-24)).PassThrough()
 			})
 		} else {
 			steadyGap(c)
@@ -124,7 +137,7 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) ui.Element {
 				Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 10, 28, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(0.1))).
 				PassThrough().Key("prompt-sent").Label("Sent to " + p.toast.who + " " + p.toast.words).Children(func() {
 				ui.Text(c, p.toast.who).Font(k.face()).FontSize(12).FontWeight(600).LineHeight(1.35).TextColor(k.Ink).NoWrap().PassThrough()
-				ui.Text(c, " "+p.toast.words).Font(Mono).FontSize(12).LineHeight(1.35).TextColor(k.Ink).SingleLine().MaxWidth(min(float32(pw), 520) - 100).PassThrough()
+				ui.Text(c, " "+p.toast.words).Font(k.metaFace()).FontSize(12).LineHeight(1.35).TextColor(k.Ink).SingleLine().MaxWidth(min(float32(pw), 520) - 100).PassThrough()
 			})
 		} else {
 			// The toast ages out on the clock, mid-press as like as not: its place stays (steady.go).
@@ -175,6 +188,8 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) ui.Element {
 	if k.VI != nil && k.VI.Shape.Shadow == "none" {
 		// On glass the frame is the prompt's glass layer (Panel), over the sunken edge.
 		frame = k.focusMarks(k.Panel(k.sunken(frame), "prompt", record), focused)
+	} else if k.sorbet != nil {
+		frame = frame.Draw(record).Radius(k.R(17)).InsetShadow(0, 0, 0, 1, ring).Shadow(0, 5, 14, 0, k.shadow(k.sorbet.shadow))
 	} else {
 		frame = frame.Draw(record).InsetShadow(0, 0, 0, 1.5, ring).Shadow(0, 8, 28, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(0.2))).Shadow(0, 1, 3, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(0.1)))
 	}
@@ -183,7 +198,7 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) ui.Element {
 	icons := s.oneBarOn()
 	chatSlot := icons && to == ""
 	placed := At(frame.Children(func() {
-		if icons {
+		if icons && !expanded {
 			ui.Row(c).Gap(2).Padding(0, 0, 0, 4).Shrink(0).AlignItems(ui.Center).Children(func() { s.dockIcons(c, k, s.dockPending()) })
 			ui.Box(c).Size(1, 22).Background(k.Hair2).Margin(0, 4)
 		}
@@ -209,6 +224,9 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) ui.Element {
 		bw, bh, br, ic := float32(32), float32(24), float32(6), float32(13)
 		if narrow {
 			bw, bh, br, ic = 36, 28, 8, 16 // global-prompt.css · max-width 700: 36×28, 8 round, icons 16
+		}
+		if k.sorbet != nil {
+			bw, bh, br, ic = sorbetActionH, sorbetActionH, sorbetActionR, 18
 		}
 		if p.ear.avail {
 			mic := ui.Box(c).Size(bw, bh).Shrink(0).Radius(k.R(br)).AlignItems(ui.Center).Justify(ui.Center).Children(func() {

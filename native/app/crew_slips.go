@@ -54,6 +54,7 @@ type slipHeard struct {
 // roundPrompt is one prompt of a round: what was sent, when (epoch ms), and the asking agent ("" the
 // owner); name is a signed sender not in this room.
 type roundPrompt struct {
+	part int // 1-based position within a shared prompt, zero for a single message
 	text string
 	at   float64
 	from string
@@ -325,7 +326,10 @@ var slipIn = ui.ElementTransition{Duration: 260 * time.Millisecond, Ease: ui.Cub
 func (s *Store) slipHead(c *ui.Context, k Ink, a FleetAgent, word string, col ui.Color, weight int, turn TurnView) ui.Element {
 	var said ui.Element
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, a.Name).Font(k.face()).FontSize(14).FontWeight(600).TextColor(k.Ink).SingleLine().Shrink(1)
+		name := ui.Text(c, a.Name).Font(k.face()).FontSize(14).FontWeight(600).TextColor(k.Ink).SingleLine().Shrink(1)
+		if k.sorbet != nil {
+			name.Font(sorbetHeavy).FontWeight(800).FontSize(sorbetTitle)
+		}
 		if role, dashed := s.slipRole(a.ID); role != "" {
 			b := ui.Row(c).Padding(0, 6).Radius(k.R(999)).Background(k.Paper).Border(1, k.SealText)
 			if dashed {
@@ -335,11 +339,20 @@ func (s *Store) slipHead(c *ui.Context, k Ink, a FleetAgent, word string, col ui
 				ui.Text(c, Caps(role)).Font(Mono).FontSize(9.5).LetterSpacing(0.8).TextColor(k.SealText).NoWrap()
 			})
 		}
-		said = ui.Text(c, word).Font(Mono).FontSize(11).FontWeight(weight).TextColor(col).NoWrap()
+		said = ui.Text(c, word).Font(k.metaFace()).FontSize(11).FontWeight(weight).TextColor(col).NoWrap()
+		if k.sorbet != nil {
+			said.FontSize(12).FontWeight(700).Padding(1, 7).Radius(k.R(10)).Background(k.Paper2).TextColor(k.Ink)
+			if word == "needs you" {
+				said.Background(k.sorbet.butterA).TextColor(k.sorbet.black)
+			}
+		}
 		if ago := slipAgo(s.slipSince(a)); ago != "" {
-			ui.Text(c, ago).Font(Mono).FontSize(11).TextColor(k.Muted).NoWrap()
+			ui.Text(c, ago).Font(k.metaFace()).FontSize(11).TextColor(k.Muted).NoWrap()
 		}
 	})
+	if k.sorbet != nil {
+		agentMetaLine(c, k, s.agentMeta(k, a.ID, a.Harness))
+	}
 	return said
 }
 

@@ -253,6 +253,9 @@ func (s *Store) stateWordSized(c *ui.Context, k Ink, a *FleetAgent, status strin
 		col = k.Watch
 	}
 	t := ui.Text(c, Caps(word)).Font(Mono).FontSize(size).LetterSpacing(size / 10).LineHeight(1.2).TextColor(col).NoWrap()
+	if k.sorbet != nil {
+		t.Font(k.Face).FontWeight(700).LetterSpacing(0).SingleLine().Shrink(1).MinWidth(0)
+	}
 	if tasks := s.monsOf(a.ID); len(tasks) > 0 {
 		label := "What is it watching?"
 		if shellCount(tasks) > 0 {

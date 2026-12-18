@@ -38,6 +38,7 @@ type loosePile struct {
 	// sending: words on their way to the pile, one at a time so they keep the order said.
 	sending []looseSend
 	adding  bool
+	taking  string // agent receiving the pile; wait for its acknowledgement before the flight
 	// gen counts this window's own changes to the pile: a read begun before one is stale.
 	gen int
 }
@@ -79,7 +80,7 @@ func (s *Store) looseRefresh(wsID string, force bool) {
 	if s.loose.ws != wsID {
 		s.loose = loosePile{ws: wsID}
 	}
-	if s.loose.busy || (!force && time.Since(s.loose.at) < looseEvery) {
+	if s.loose.taking != "" || s.loose.busy || (!force && time.Since(s.loose.at) < looseEvery) {
 		return
 	}
 	s.loose.busy = true
@@ -132,7 +133,6 @@ func (s *Store) looseTakes(to string, plan sendPlan, text string, item *promptAr
 		}
 		*d = ""
 		s.looseTake(plan.ID, jsTrim(out), back)
-		s.leaveToast(s.agentName(plan.ID, rows), "took "+strconv.Itoa(len(s.loose.words))+" waiting · "+shownWords(plan.Words))
 		return true
 	}
 	return false
@@ -162,14 +162,13 @@ func (s *Store) looseAdd(wsID, text string, back func()) {
 
 func (s *Store) looseNext() {
 	book, ok := s.src.(source.LooseBook)
-	if !ok || s.loose.adding || len(s.loose.sending) == 0 {
+	if !ok || s.loose.taking != "" || s.loose.adding || len(s.loose.sending) == 0 {
 		return
 	}
 	next := s.loose.sending[0]
 	s.loose.sending = s.loose.sending[1:]
 	if next.takeBy != "" {
 		s.looseTakeNow(next.takeBy, next.text, next.who, next.back)
-		s.looseNext()
 		return
 	}
 	s.loose.adding = true
@@ -214,7 +213,7 @@ func (s *Store) looseDrop(id int64) {
 }
 
 // looseTake hands the waiting words and the @'s to one agent, after any words still on their way
-// to the pile. They leave the foot at once, shrinking into it; its message lights once they are in.
+// to the pile. Keep the original bubbles until the machine accepts the handoff.
 func (s *Store) looseTake(id, words string, back func()) {
 	s.loose.sending = append(s.loose.sending, looseSend{text: words, who: s.looseWho(), back: back, takeBy: id})
 	s.looseNext()
@@ -226,21 +225,27 @@ func (s *Store) looseTakeNow(id, words, who string, back func()) {
 		back()
 		return
 	}
-	waiting := s.loose.words
+	ws := s.loose.ws
+	s.loose.taking = id
+	s.loose.gen++ // ignore any list read started before this handoff
 	s.noteInput(id)
-	s.markSent(id, words)
-	s.looseSwallowInto(id)
 	cardCall(s, func(ctx context.Context) (source.LooseTake, error) {
 		return book.LooseTake(ctx, id, words, who)
 	}, func(take source.LooseTake, err error) {
+		if s.loose.ws != ws {
+			return
+		}
+		s.loose.taking = ""
+		defer s.looseNext()
 		if err != nil {
-			delete(s.sent, id)
-			s.loose.words = append(waiting, s.loose.words...)
 			back()
 			s.promptError("Not sent: " + err.Error())
 			return
 		}
+		s.markSent(id, words)
+		s.looseSwallowInto(id)
 		s.loose.taken = append(s.loose.taken, take)
+		s.leaveToast(s.agentName(id, s.promptRows()), "received "+ideaCount(max(0, len(take.Texts)-1))+" as a prompt")
 	})
 }
 
@@ -282,17 +287,29 @@ func (s *Store) looseFeed(c *ui.Context, k Ink, width float32) {
 	}
 	ui.Column(c.Key("loose-words")).Width(width).Gap(6).AlignItems(ui.End).Children(func() {
 		for _, sw := range live {
+			if c.Preferences().ReduceMotion {
+				continue
+			}
 			t := float32(min(1, float64(now.Sub(sw.from))/float64(looseSwallowFor)))
 			ease := t * t
 			s.looseBubble(c, k, sw.word, width, false).Opacity(1-ease).Scale(1-0.45*ease, 1-0.45*ease).Translate(-width*0.25*ease, -90*ease)
 			c.AnimationFrame()
 		}
 		for _, w := range s.loose.words {
-			s.looseBubble(c, k, w, width, true).Transition(slipIn)
+			s.looseBubble(c, k, w, width, s.loose.taking == "").Transition(slipIn)
 		}
-		if len(s.loose.words) > 0 {
-			ui.Text(c, "Waiting for an @ · the next agent you @ takes these in").Font(Mono).FontSize(10.5).
-				TextColor(k.Muted).NoWrap().Key("loose-caption")
+		if len(s.loose.words) > 0 && !(k.sorbet != nil && s.pr.trayUp) {
+			line := "Waiting for an @ · the next agent you @ takes these in"
+			if k.sorbet != nil {
+				line = "@ an agent to send " + ideaCount(len(s.loose.words)) + " together"
+			}
+			if s.loose.taking != "" {
+				line = "Sending to " + s.agentName(s.loose.taking, s.promptRows()) + "…"
+			}
+			hint := ui.Text(c, line).Font(k.metaFace()).FontSize(10.5).TextColor(k.Muted).Wrap().MaxWidth(width).Key("loose-caption")
+			if k.sorbet != nil {
+				hint.FontSize(sorbetMeta).FontWeight(600)
+			}
 		}
 	})
 }
@@ -306,10 +323,19 @@ func (s *Store) looseBubble(c *ui.Context, k Ink, w source.LooseWord, width floa
 	row := ui.Row(c.Key(key)).Gap(6).AlignItems(ui.End).Justify(ui.End)
 	row.Children(func() {
 		ui.Column(c).AlignItems(ui.End).Gap(2).Shrink(1).MinWidth(0).Children(func() {
-			ui.Text(c, looseSpeaker(w.Who)+" · "+time.UnixMilli(int64(w.At)).Format("15:04")).Font(Mono).FontSize(10.5).TextColor(k.Muted).NoWrap()
-			ui.Row(c).MaxWidth(max(1, width*0.78)).Padding(6, 11).Gap(8).Radius(k.R(14)).Background(k.Paper2).
-				InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, w.Text).FontSize(chatBubbleFontSize).TextColor(k.Ink).Wrap().MaxLines(12).Shrink(1)
+			ui.Text(c, looseSpeaker(w.Who)+" · "+time.UnixMilli(int64(w.At)).Format("15:04")).Font(k.metaFace()).FontSize(12).TextColor(k.Muted).SingleLine().MaxWidth(width * .78)
+			bubble := ui.Row(c).MaxWidth(max(1, width*0.78)).Padding(6, 11).Gap(8).Radius(k.R(14)).Background(k.Paper2).
+				AlignItems(ui.Center)
+			if k.sorbet != nil {
+				bubble.Background(k.sorbet.butterA).Radius(k.R(sorbetPanelR)).Padding(9, 12)
+			} else {
+				bubble.InsetShadow(0, 0, 0, 1, k.Hair2)
+			}
+			bubble.Children(func() {
+				text := ui.Text(c, w.Text).FontSize(chatBubbleFontSize).TextColor(k.Ink).Wrap().MaxLines(12).Shrink(1)
+				if k.sorbet != nil {
+					text.FontSize(sorbetBody).LineHeight(1.35).TextColor(k.sorbet.black)
+				}
 				if droppable {
 					tapFeel(ui.Box(c).Size(18, 18).Radius(k.R(9)).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 						ui.Text(c, "×").Font(Mono).FontSize(12).TextColor(k.Muted).PassThrough()
@@ -317,7 +343,13 @@ func (s *Store) looseBubble(c *ui.Context, k Ink, w source.LooseWord, width floa
 				}
 			})
 		})
-		s.slipFace(c, k, nil, 24)
+		if k.sorbet != nil && strings.TrimSpace(w.Who) != "" {
+			ui.Box(c).Size(26, 26).Radius(k.R(13)).Background(k.sorbet.black).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+				ui.Text(c, consoleInitials(w.Who)).Font(sorbetHeavy).FontSize(sorbetBadge).TextColor(k.sorbet.white).NoWrap()
+			})
+		} else {
+			s.slipFace(c, k, nil, 24)
+		}
 	})
 	return row
 }
@@ -341,13 +373,19 @@ func (s *Store) loosePreview(words string, rows []whoRow) string {
 		if n == 0 {
 			return ""
 		}
-		msgs := "messages"
-		if n == 1 {
-			msgs = "message"
+		if s.liveMenu(m.ID) != nil {
+			return ""
 		}
-		return "→ " + s.agentName(m.ID, rows) + " takes the " + strconv.Itoa(n) + " waiting " + msgs + " with this"
+		return s.agentName(m.ID, rows) + " will receive " + ideaCount(n) + " with this prompt"
 	}
-	return "Waits here for an @ · type @ first to pick an agent or a new one"
+	return "Save here, or start with @ to pick an agent"
+}
+
+func ideaCount(n int) string {
+	if n == 1 {
+		return "1 idea"
+	}
+	return strconv.Itoa(n) + " ideas"
 }
 
 // loosePrompts is a round's prompt as the bubbles it was: one a message when it is a handover of
@@ -356,7 +394,7 @@ func (s *Store) loosePrompts(a FleetAgent, p roundPrompt) []roundPrompt {
 	if parts := s.looseParts(a.ID, p.text); parts != nil {
 		out := make([]roundPrompt, len(parts))
 		for i, t := range parts {
-			out[i] = roundPrompt{text: t, at: p.at}
+			out[i] = roundPrompt{text: t, at: p.at, part: i + 1}
 		}
 		return out
 	}

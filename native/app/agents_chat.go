@@ -494,6 +494,10 @@ func (s *Store) stopAgentsChat(c *ui.Context, k Ink, ws *FleetWorkspace, w, h fl
 	arts := chatArtifacts(ws, lanes)
 	width := f32(max(1, w-s.crewLeft))
 	foot := chatFoot(w)
+	if k.sorbet != nil && s.oneBarOn() {
+		// Keep the last sender above the preview and keyboard tools while typing.
+		foot += sorbetBarLift
+	}
 	page := ui.Column(c.Key("agents-chat-" + ws.ID)).Absolute().Left(f32(s.crewLeft)).Top(0).Width(width).
 		Height(max(1, f32(h)-foot)).Clip()
 	page.Children(func() {
@@ -561,9 +565,26 @@ func (s *Store) chatFeed(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatSta
 		col.Key("chat-station-").Transition(phoneStation) // back from the bench or the shelf, it eases in (phone_motion.go)
 	}
 	col.Children(func() {
-		s.chatFeedHeader(c, k, ws, lanes, arts)
+		_, height := innerSize(c)
+		if k.sorbet != nil && height > 580 && !s.pr.trayUp {
+			active := map[string]bool{}
+			for _, a := range lanes.feed {
+				active[a.ID] = true
+			}
+			sorbetActive(c, k, width, len(active), lanes.hitl)
+		} else {
+			s.chatFeedHeader(c, k, ws, lanes, arts)
+		}
 		s.looseRefresh(ws.ID, false)
 		tail := ws.ID + "/" + strconv.Itoa(len(s.loose.words))
+		// Resizing the keyboard or collapsing the hero must keep readers who
+		// were at the end pinned there. Leave readers of older turns alone.
+		if k.sorbet != nil {
+			tail += fmt.Sprintf("/%g/%g/%t/%d", width, height, s.pr.trayUp, len(s.loose.swallow))
+			if s.pr.trayUp && len(s.loose.words) > 0 {
+				tail += "/" + strconv.Itoa(len(s.pr.shown))
+			}
+		}
 		if n := len(lanes.feed); n > 0 {
 			a := lanes.feed[n-1]
 			tail += fmt.Sprintf("/%s/%v", a.ID, s.chatAt(a))
@@ -580,8 +601,14 @@ func (s *Store) chatFeed(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatSta
 			pad := float32(18)
 			if narrow {
 				pad = 10
+				if k.sorbet != nil {
+					pad = sorbetMargin
+				}
 			}
 			body := ui.Column(c.Key("chat-turns-body")).Width(width).Padding(10, pad, 12, pad).Gap(10)
+			if k.sorbet != nil {
+				body.Padding(0, pad, 14, pad)
+			}
 			body.Translate(0, s.chatBounceShift(c, body)).Children(func() {
 				if len(lanes.feed) == 0 && len(s.loose.words) == 0 {
 					ui.Text(c, "No one is talking yet. Say something, or @ an agent on the bench to start.").Font(k.face()).FontSize(13).TextColor(k.Muted).Wrap()
@@ -683,8 +710,16 @@ func (s *Store) chatBlock(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent
 	if s.slips.flash == a.ID && time.Now().Before(s.chatFlashUntil) {
 		row = row.Radius(k.R(10)).InsetShadow(0, 0, 0, 1, k.Seal)
 	}
+	if k.sorbet != nil {
+		row.Padding(3, 0)
+	}
+	size := float32(32)
+	if k.sorbet != nil {
+		size = sorbetAgentFace
+	}
+	inner := max(1, width-size-9)
 	row.Children(func() {
-		s.chatFace(c, k, a, s.chatFaceStatus(a, status, watching), 32, func() { s.chatFull(a) })
+		s.chatFace(c, k, a, s.chatFaceStatus(a, status, watching), size, func() { s.chatFull(a) })
 		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(4).Children(func() {
 			word, tone := s.shownWord(a.ID, status, StatusWord(status))
 			if watching {
@@ -692,8 +727,8 @@ func (s *Store) chatBlock(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent
 			}
 			col, weight := stateColor(k, status)
 			head := s.slipHead(c, k, a, word, toneColor(k, tone, col), weight, turn)
-			caption, captionOK := s.chatWords(c, k, ws, a, status, turn, max(1, width-41))
-			s.chatWatchPanel(c, k, a, max(1, width-41), head, caption, captionOK)
+			caption, captionOK := s.chatWords(c, k, ws, a, status, turn, inner)
+			s.chatWatchPanel(c, k, a, inner, head, caption, captionOK)
 			s.chatAttachments(c, k, artifacts, true)
 			s.chatActionRow(c, k, a, read, reply)
 		})
@@ -735,6 +770,9 @@ func (s *Store) chatFace(c *ui.Context, k Ink, a FleetAgent, status string, d fl
 }
 
 func chatCaption(c *ui.Context, k Ink, text string, color ui.Color) ui.Element {
+	if k.sorbet != nil {
+		return ui.Text(c, text).Font(k.Face).FontWeight(700).FontSize(12).TextColor(color).SingleLine().Shrink(1)
+	}
 	return ui.Text(c, text).Font(Mono).FontSize(10).LetterSpacing(0.8).TextColor(color).SingleLine()
 }
 

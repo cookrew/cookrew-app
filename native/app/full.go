@@ -100,6 +100,9 @@ func (s *Store) stageFull(c *ui.Context, k Ink, w, h float64) {
 // agentSheet is the agent's own sheet: its head, its body and its artifacts.
 func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, sw, sh float64) {
 	g := s.geo()
+	if k.sorbet != nil && g.phone {
+		g.face, g.faceX, g.faceY, g.whoX, g.whoY, g.title = 36, 9, 7, 52, 6, 16
+	}
 	f := func(v float64) float32 { return float32(v) }
 	// The sheet: the card both full views stand on (full_card.go).
 	sheet, look := s.fullCard(c, k, sw, sh)
@@ -137,9 +140,24 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 		}
 		At(who.Children(func() {
 			// The head's name renames in place (NameHost · menu: ⋯ → Rename lands here too).
-			s.nameHostWith(c, head, nameAtFull, a.ID, a.Name, nameLook{faceFont, g.title, 600, titleInk, whoW}, nil, func(shown string) ui.Element {
-				return ui.Text(c, shown).Font(faceFont).FontSize(g.title).FontWeight(600).LetterSpacing(g.title / 100).LineHeight(1.15).TextColor(titleInk).SingleLine().Width(whoW)
-			})
+			name := func(w float32) {
+				s.nameHostWith(c, head, nameAtFull, a.ID, a.Name, nameLook{faceFont, g.title, 600, titleInk, whoW}, nil, func(shown string) ui.Element {
+					t := ui.Text(c, shown).Font(faceFont).FontSize(g.title).FontWeight(600).LetterSpacing(g.title / 100).LineHeight(1.15).TextColor(titleInk).SingleLine()
+					if k.sorbet != nil && g.phone {
+						return t.Font(sorbetHeavy).MaxWidth(w)
+					}
+					return t.Width(w)
+				})
+			}
+			if k.sorbet != nil && g.phone {
+				ui.Row(c).AlignItems(ui.Center).Gap(7).Children(func() {
+					name(max(1, whoW-70))
+					s.stateWordSized(c, head, a, status, g.state)
+				})
+				agentMetaLine(c, k, s.agentMeta(k, a.ID, a.Harness))
+				return
+			}
+			name(whoW)
 			if !activityBelowTools {
 				s.stateWordSized(c, head, a, status, g.state)
 			}

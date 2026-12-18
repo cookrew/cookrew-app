@@ -36,6 +36,8 @@ var fontsOnce sync.Once
 // RegisterFonts adds the faces the renderer bundles (src/renderer/src/fonts).
 func RegisterFonts() {
 	fontsOnce.Do(func() {
+		ui.RegisterFont(roundedFont, "Nunito")
+		ui.RegisterFont(roundedHeavy, "Nunito Extra")
 		ui.RegisterFont(interFont, "Inter")
 		ui.RegisterFont(monoFont, "JetBrains Mono")
 	})
@@ -44,6 +46,7 @@ func RegisterFonts() {
 // Ink is one skin's tokens in one scheme: the renderer's --sumi-* (and the
 // --zv-* the zoom view maps onto them).
 type Ink struct {
+	sorbet                                *sorbetPalette
 	Paper, Paper2, Paper3, Card           ui.Color
 	Ink, InkSoft, Muted, Dim              ui.Color
 	Hair, Hair2, Rule                     ui.Color
@@ -217,6 +220,9 @@ func splitKey(key string) (harness, status string) {
 // inked with the agent's own seed at the weight its size takes
 // (InkAvatar.tsx · WEIGHT: large on the crew and the card, small on a tile).
 func FaceOf(id, harness, status string, orch bool, weight string) *Face {
+	if look := faceLook.Load(); look != nil && look.sorbet != nil && id != "" && id != "cookrew" && !strings.HasPrefix(id, "new:") {
+		return sorbetFaceOf(id, status, orch)
+	}
 	_, square := squareFaces()
 	return FaceOfToned(id, harness, status, orch, weight, square)
 }
