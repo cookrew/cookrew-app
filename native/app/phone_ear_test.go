@@ -39,11 +39,10 @@ func (f *fakePhoneEar) said() ([]string, func(json.RawMessage)) {
 // words show under the box and its final words land in the draft, to go as typed words do; a
 // second tap closes it.
 func TestPhoneEarDictates(t *testing.T) {
-	s, tt := phoneCrew(t, StopAgents)
+	updates := make(chan func(), 256)
+	s, tt := phoneCrewWithUpdates(t, StopAgents, updates)
 	ear := &fakePhoneEar{}
 	s.PhoneEar = ear
-	updates := make(chan func(), 64)
-	s.update = func(fn func()) { updates <- fn }
 	pump := func(what string, ready func() bool) {
 		t.Helper()
 		for deadline := time.Now().Add(5 * time.Second * testSlow); !ready(); {

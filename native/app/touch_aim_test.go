@@ -18,10 +18,14 @@ import (
 // finger lands on what it is on.
 func phoneCrew(t *testing.T, stop Stop) (*Store, *ui.Tester) {
 	t.Helper()
+	return phoneCrewWithUpdates(t, stop, make(chan func(), 256))
+}
+
+func phoneCrewWithUpdates(t *testing.T, stop Stop, updates chan func()) (*Store, *ui.Tester) {
+	t.Helper()
 	src := &accountSource{fx: loadFixture(t)}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second*testSlow)
 	t.Cleanup(cancel)
-	updates := make(chan func(), 256)
 	s := &Store{stop: stop}
 	s.Run(ctx, src, func(fn func()) { updates <- fn })
 	for !(s.localMachine() != nil && s.localMachine().Snapshot != nil && s.Workspace != nil && len(s.Activity) > 0) {
