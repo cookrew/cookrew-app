@@ -493,7 +493,7 @@ func (s *Store) stopAgentsChat(c *ui.Context, k Ink, ws *FleetWorkspace, w, h fl
 	lanes := s.chatStations(ws)
 	arts := chatArtifacts(ws, lanes)
 	width := f32(max(1, w-s.crewLeft))
-	foot := chatFoot(w)
+	foot := chatFoot(w) + f32(s.pr.grow) // the box's words run to lines: the feed ends over them
 	page := ui.Column(c.Key("agents-chat-" + ws.ID)).Absolute().Left(f32(s.crewLeft)).Top(0).Width(width).
 		Height(max(1, f32(h)-foot)).Clip()
 	page.Children(func() {
@@ -574,10 +574,12 @@ func (s *Store) chatFeed(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatSta
 		}
 		s.looseRefresh(ws.ID, false)
 		tail := ws.ID + "/" + strconv.Itoa(len(s.loose.words))
-		// Resizing the keyboard or collapsing the hero must keep readers who
-		// were at the end pinned there. Leave readers of older turns alone.
+		// The keyboard coming up, the phone's tray, the box growing a line or the hero collapsing
+		// must keep readers who were at the end pinned there, in every look (owner 12-18 L322:
+		// 「手机输入时键盘出现，正文跟着走」). Leave readers of older turns alone.
+		tail += fmt.Sprintf("/%g/%g/%t/%g", width, height, s.pr.trayUp, s.pr.grow)
 		if k.sorbet != nil {
-			tail += fmt.Sprintf("/%g/%g/%t/%d", width, height, s.pr.trayUp, len(s.loose.swallow))
+			tail += "/" + strconv.Itoa(len(s.loose.swallow))
 			if s.pr.trayUp && len(s.loose.words) > 0 {
 				tail += "/" + strconv.Itoa(len(s.pr.shown))
 			}

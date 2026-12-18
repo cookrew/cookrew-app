@@ -66,6 +66,16 @@ type promptBox struct {
 	whoQuery string
 	whoAt    string
 
+	// caret is the words' caret (runes) as the field was last built, for the words caretFor: an
+	// "@…" or "#…" is read up to it, wherever in the words it stands (prompt_suggest.go · toCaret).
+	caret    int
+	caretFor string
+	// enterSend: Enter (no Shift) in the words, between frames: the next build sends them.
+	enterSend bool
+	// grow is how much taller than one line the words stood last frame: the box grows up by it,
+	// and the chat page and an agent's full view leave that much more room under them.
+	grow float64
+
 	// The "@…" / "#…" list (prompt_suggest.go): the pending name it was opened for, the row ⏎
 	// takes, the draft Esc put it away at, and a tapped name the field takes as it is built.
 	suggestFor    string

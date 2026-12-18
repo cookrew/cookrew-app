@@ -82,6 +82,7 @@ func (s *Store) stageFull(c *ui.Context, k Ink, w, h float64) {
 		g = deskFullGeo // the Active column is a desk's, however narrow
 		foot = fullColFoot
 	}
+	foot += s.pr.grow // the box's words run to lines: the sheet ends over them
 	s.deep.phone = g.phone
 	sw, sh := w-2*g.inset, h-g.inset-foot
 

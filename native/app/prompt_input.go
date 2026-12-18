@@ -58,14 +58,23 @@ func (s *Store) promptInput(c *ui.Context, k Ink, to, name string, row whoRow, m
 	} else if s.looseOn() && !p.newPick {
 		label = "Message the agents"
 	}
-	in := imeTextInputBase(c.Key(key), &p.shown).Ref(&p.inRef).Placeholder(ph).Font(Mono).FontSize(13).
-		TextColor(k.Ink).PlaceholderColor(k.Muted).CaretColor(k.Ink).Grow(1).Shrink(1).MinWidth(80).Height(32).Padding(0, 4).Label(label).
+	// The words wrap at the box's width and the box grows with them, a line at a time up to
+	// promptLinesMax, past which they scroll (owner 12-18 L322: 「inputbox文本框中自动换行」): a
+	// text area one line high while the words fit, its line centred in the 32 the field always had.
+	fs := float32(13)
+	if k.sorbet != nil {
+		fs = 15
+	}
+	padV := max(0, (promptLineH-fs*promptLineLH)/2)
+	in := imeTextAreaBase(c.Key(key), &p.shown).Ref(&p.inRef).Placeholder(ph).Font(Mono).FontSize(fs).LineHeight(promptLineLH).
+		TextColor(k.Ink).PlaceholderColor(k.Muted).CaretColor(k.Ink).Grow(1).Shrink(1).MinWidth(80).MinHeight(promptLineH).
+		Lines(1, promptLinesMax(p.narrow)).Padding(padV, 4).Label(label).
 		Tooltip("Paste or drop a screenshot: it goes into the prompt").ReadOnly(s.listening())
 	if p.narrow {
-		in.MinWidth(60).Padding(0, 4, 0, 6) // global-prompt.css · max-width 700: 0 4 0 6, 60 at least
+		in.MinWidth(60).Padding(padV, 4, padV, 6) // global-prompt.css · max-width 700: 0 4 0 6, 60 at least
 	}
 	if k.sorbet != nil {
-		in.Font(k.Face).FontSize(15)
+		in.Font(k.Face)
 	}
 	s.takeSuggestion(in, rows)
 	s.takeDroppedWords(in, to)
@@ -81,6 +90,11 @@ func (s *Store) promptInput(c *ui.Context, k Ink, to, name string, row whoRow, m
 			// Enter while listening closes the ear: the words land, the next Enter sends them.
 			if s.listening() {
 				s.toggleEar(to)
+				return true
+			}
+			// Enter sends, as the one-line field's did; Shift+Enter breaks the line.
+			if tk.Mods == 0 {
+				p.enterSend = true
 				return true
 			}
 		case ui.KeyEscape:
@@ -116,7 +130,9 @@ func (s *Store) promptInput(c *ui.Context, k Ink, to, name string, row whoRow, m
 		}
 		return false
 	})
-	if in.Submitted() && !s.listening() {
+	sent := in.Submitted() || p.enterSend
+	p.enterSend = false
+	if sent && !s.listening() {
 		if planSend(*d, to, s.full, mentionIn(*d, to, rows)).Kind != "none" && !p.busy {
 			s.promptSubmit(to, rows)
 		}
@@ -125,6 +141,34 @@ func (s *Store) promptInput(c *ui.Context, k Ink, to, name string, row whoRow, m
 		p.focus = false
 		in.Focus()
 	}
+	// Where the caret stands, for the "@…" / "#…" read next frame (prompt_suggest.go · toCaret), and
+	// how much taller than one line the words stand, for the box to grow by (prompt_box.go).
+	p.caret, p.caretFor = caretOf(in, p.shown), p.shown
+	p.grow = promptGrowOf(p.inRef.Bounds(c).H, p.shown)
+}
+
+const (
+	// promptLineH is the words' field one line high, as the one-line field stood; promptLineLH its line height.
+	promptLineH  = 32
+	promptLineLH = 1.4
+)
+
+// promptLinesMax is how many lines the words grow to before they scroll: fewer on a phone,
+// whose keyboard already takes half the screen.
+func promptLinesMax(narrow bool) int {
+	if narrow {
+		return 5
+	}
+	return 8
+}
+
+// promptGrowOf is how much taller than one line the words' field stood when last laid out (h);
+// no words, no growth, so a box emptied by a send drops back at once.
+func promptGrowOf(h float32, words string) float64 {
+	if words == "" || h <= promptLineH+0.5 {
+		return 0
+	}
+	return float64(h - promptLineH)
 }
 
 // promptTray is the tools: behind one ^, 📎, 🔊 and, with an agent in the box, its keys.
