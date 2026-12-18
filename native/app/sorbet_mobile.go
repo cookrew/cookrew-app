@@ -27,23 +27,38 @@ func sorbetActive(c *ui.Context, k Ink, width float32, count int, hitl []FleetAg
 	if detail == "" {
 		detail = "All caught up"
 	}
+	sorbetCard(c, k, width, "", nil, func(art float32) {
+		ui.Column(c).Grow(1).Shrink(1).Gap(3).Children(func() {
+			ui.Row(c).AlignItems(ui.Center).Gap(9).Children(func() {
+				ui.Text(c, "Active").Font(sorbetHeavy).FontSize(sorbetDisplay).FontWeight(800).LetterSpacing(-.4).LineHeight(1.15).TextColor(t.black)
+				sorbetCount(c, k, count, false)
+			})
+			ui.Text(c, detail).Font(k.Face).FontSize(sorbetMeta).FontWeight(700).TextColor(t.black).Wrap()
+		})
+		if art > 55 {
+			ui.Image(c, sorbetArt).Size(art, art*108/154).IgnoreInput(true)
+		}
+	})
+}
+
+// sorbetCard is the tilted peach card over the feed; body lays out its row, given the art's
+// width. With press, the whole card is one button named label.
+func sorbetCard(c *ui.Context, k Ink, width float32, label string, press func(), body func(art float32)) {
+	t := k.sorbet
 	w := width - 2*tiltMargin
 	const h = 108
 	art := min(float32(146), max(0, w-190))
+	if press != nil {
+		art = min(float32(112), max(0, w-230)) // the face and the name take the room
+	}
 	ui.Box(c).Size(w, h).AlignSelf(ui.Center).Margin(tiltGap, 0).Shrink(0).Children(func() {
 		ui.Box(c).Absolute().Size(w, h).Top(tiltOffset).Radius(k.R(tiltRadius)).Background(t.lilacA).Rotate(tiltAngle).IgnoreInput(true)
-		ui.Row(c).Absolute().ZIndex(1).Size(w, h).AlignItems(ui.Center).Padding(0, 10, 0, sorbetMargin).Radius(k.R(tiltRadius)).Gradient(t.peachA, t.peachB, 180).Children(func() {
-			ui.Column(c).Grow(1).Shrink(1).Gap(3).Children(func() {
-				ui.Row(c).AlignItems(ui.Center).Gap(9).Children(func() {
-					ui.Text(c, "Active").Font(sorbetHeavy).FontSize(sorbetDisplay).FontWeight(800).LetterSpacing(-.4).LineHeight(1.15).TextColor(t.black)
-					sorbetCount(c, k, count, false)
-				})
-				ui.Text(c, detail).Font(k.Face).FontSize(sorbetMeta).FontWeight(700).TextColor(t.black).Wrap()
-			})
-			if art > 55 {
-				ui.Image(c, sorbetArt).Size(art, art*108/154).IgnoreInput(true)
-			}
-		})
+		face := ui.Row(c.Key("sorbet-hero")).Absolute().ZIndex(1).Size(w, h).AlignItems(ui.Center).Padding(0, 10, 0, sorbetMargin).
+			Radius(k.R(tiltRadius)).Gradient(t.peachA, t.peachB, 180)
+		if press != nil {
+			face = tapFeel(face.Gap(12).Label(label).Tooltip(label).OnClick(press), t.black, tiltRadius)
+		}
+		face.Children(func() { body(art) })
 	})
 }
 
