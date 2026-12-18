@@ -1,5 +1,5 @@
 import { deviceIdFor, signWithDevice, verifyWithDevice, type AccountFile } from './account-v2'
-import type { SealDeviceDeps } from './canvas-seal-terminus'
+import type { SealDeviceDeps, SealOuter } from './canvas-seal-terminus'
 import type { DeviceSigner, DeviceVerifier } from '../shared/seal2/handshake'
 import { isDeviceKey } from '../shared/seal2/handshake'
 import type { SealPinStore } from './seal-pins'
@@ -26,6 +26,14 @@ export interface SealDeviceInput {
   readonly pins: SealPinStore
   /** Watches whose words the owner confirmed here (seal-watch-keys.ts). */
   readonly watchKeys?: Pick<SealWatchKeys, 'keyOf'>
+  /**
+   * A SANDBOX TAKES THE RELAY'S WORD (owner 2026-12-18: no pairing, sealed straight away). A Cookrew Cloud
+   * sandbox's session is shown the account as if it were the only device (registry hosted-scope.ts), so the
+   * listing can never name the owner's desktops. The relay carries `~seal/…` only for the account's own
+   * devices (never a guest's, never another sandbox's) and names the caller from the session it verified:
+   * a hello whose proven id is the one the relay named is the account's.
+   */
+  readonly relayVouches?: boolean
   now?(): number
 }
 
@@ -58,6 +66,15 @@ export function createSealDevice(input: SealDeviceInput): SealDevice {
     return listed.ids
   }
 
+  /** Ids the relay named for a hello their own key proved, this launch (relayVouches). */
+  const vouched = new Set<string>()
+  const relayNamed = (deviceId: string, outer?: SealOuter): boolean => {
+    const id = deviceId.toLowerCase()
+    if (input.relayVouches !== true || outer?.line !== true || outer.device?.toLowerCase() !== id) return false
+    vouched.add(id)
+    return true
+  }
+
   const isListed = async (deviceId: string): Promise<boolean> => {
     const id = deviceId.toLowerCase()
     const fresh = listed !== null && now() - listed.at < LISTING_MS ? listed.ids : null
@@ -76,12 +93,16 @@ export function createSealDevice(input: SealDeviceInput): SealDevice {
       verify: verifyDevice,
       // A watch the owner confirmed by its words is the owner's own pin; any other device is the account listing's, and
       // the pins', asked again after the listing: a NOT THE SAME while cookrew.dev was being asked (a relay can stall it) counts.
-      trusted: async (deviceId) =>
-        self() !== null && (input.watchKeys?.keyOf(deviceId) != null || (input.pins.allows(deviceId) && (await isListed(deviceId)) && input.pins.allows(deviceId))),
+      trusted: async (deviceId, outer) =>
+        self() !== null &&
+        (input.watchKeys?.keyOf(deviceId) != null ||
+          (input.pins.allows(deviceId) && (relayNamed(deviceId, outer) || (await isListed(deviceId))) && input.pins.allows(deviceId))),
       // What `trusted` said, by what is known now, asking nobody: a watch forgotten, or a desktop blocked (or gone from
       // the last listing), since its hello is not let in.
       admits: (deviceId) =>
-        self() !== null && (input.watchKeys?.keyOf(deviceId) != null || (input.pins.allows(deviceId) && listed !== null && listed.ids.has(deviceId.toLowerCase()))),
+        self() !== null &&
+        (input.watchKeys?.keyOf(deviceId) != null ||
+          (input.pins.allows(deviceId) && (vouched.has(deviceId.toLowerCase()) || (listed !== null && listed.ids.has(deviceId.toLowerCase()))))),
       keyOf: async (deviceId) => input.watchKeys?.keyOf(deviceId) ?? null
     }
   }

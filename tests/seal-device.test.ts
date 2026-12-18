@@ -79,4 +79,32 @@ describe('seal device mode on this desktop', () => {
     pins.pin(OTHER)
     expect(await sealed.device.trusted(OTHER)).toBe(true)
   })
+
+  describe('a sandbox takes the relay\'s word (owner 2026-12-18: no pairing)', () => {
+    // A hosted sandbox's listing names only itself: the owner's desktops are never on it.
+    const sandbox = (relayVouches = true) => createSealDevice({ account: () => accountWith(), desktops: async () => [], pins: pinsIn(), relayVouches })
+
+    it('lets in the device the relay named on its own line, and admits it afterwards', async () => {
+      const sealed = sandbox()
+      expect(sealed.device.admits(OTHER)).toBe(false)
+      expect(await sealed.device.trusted(OTHER, { device: OTHER.toUpperCase(), line: true })).toBe(true)
+      expect(sealed.device.admits(OTHER)).toBe(true)
+    })
+
+    it('does not take a name that did not come down the relay line, or another id than the proven one', async () => {
+      const sealed = sandbox()
+      expect(await sealed.device.trusted(OTHER, { device: OTHER })).toBe(false)
+      expect(await sealed.device.trusted(OTHER, { device: '48e5b104-a62d-8f13-a322-2b66aee4dbeb', line: true })).toBe(false)
+      expect(await sealed.device.trusted(OTHER)).toBe(false)
+      expect(sealed.device.admits(OTHER)).toBe(false)
+    })
+
+    it('is off on a desktop, and a blocked device stays out', async () => {
+      expect(await sandbox(false).device.trusted(OTHER, { device: OTHER, line: true })).toBe(false)
+      const pins = pinsIn()
+      pins.block(OTHER)
+      const blocked = createSealDevice({ account: () => accountWith(), desktops: async () => [], pins, relayVouches: true })
+      expect(await blocked.device.trusted(OTHER, { device: OTHER, line: true })).toBe(false)
+    })
+  })
 })

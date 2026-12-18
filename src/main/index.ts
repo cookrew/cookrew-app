@@ -205,6 +205,8 @@ import { createSealPinStore } from './seal-pins'
 import { answerPeer, blockedDesktopHoldings as blockedHoldingsOf, createBlockedLanes, forgetBlocked } from './seal-blocked'
 import { createSealWatchKeys } from './seal-watch-keys'
 import { forgetWatchSeal, watchDeviceHttp, watchSealHost } from './seal-watch-gate'
+import { createSandboxOwnerSeal } from './sandbox-owner-seal'
+import { createMachineRoad } from './machine-road'
 import { deviceWords, keyWords } from '../shared/seal2/handshake'
 import { sealedSwitchMemory } from './remote-switch-memory'
 import { singleConfirm } from './remote-switch-confirm'
@@ -1710,7 +1712,18 @@ const blockedLanes = createBlockedLanes({
   marks: createSealMarks(path.join(cookrewHome(), 'seal-marks.json')),
   forgotten: refusedMachines
 })
-const machineKeys = blockedLanes.keys
+/** A sandbox is reached sealed and never paired; any other machine as before (machine-road.ts). */
+const machineRoad = createMachineRoad({
+  plain: (machineId, route, init) => accounts.relayed(machineId, route, init),
+  sealed: (machineId, request) => sealPeers.fetch(machineId, request),
+  log: (line) => console.error(`[cookrew] ${line}`)
+})
+/** The account listing read anywhere here: which machines are sandboxes. */
+function learnDesktops(value: unknown): void {
+  const rows = parseAccountMachines(value, null)
+  if (rows !== null) machineRoad.learn(rows)
+}
+const machineKeys = machineRoad.keys(blockedLanes.keys)
 const MACHINE_KEYS_EVERY_MS = 10 * 60_000
 /** Trusted phones forgotten here: out until they join the account again with a new phone's code. */
 const refusedPhones = createRefusedPhones(path.join(cookrewHome(), 'phone-refused.json'))
@@ -1774,6 +1787,7 @@ async function collectMachineKeys(): Promise<void> {
     desktops: async () => {
       const answer = await accounts.authed<unknown>('/v2/me/desktops')
       if (!answer.ok) return null
+      learnDesktops(answer.value)
       const rows = (parseAccountMachines(answer.value, accounts.account()?.deviceId ?? null) ?? []).map((m) => ({ id: m.id, name: m.name, online: m.online }))
       // A blocked desktop is never sent this machine's pass.
       return blockedLanes.desktops(rows)
@@ -1790,7 +1804,7 @@ async function collectMachineKeys(): Promise<void> {
       return answer.status === 201 ? (answer.grant ?? null) : null
     },
     relay: async (desktopId, route, body) => {
-      const sent = await accounts.relayed(desktopId, route, { method: 'POST', body: JSON.stringify(body) })
+      const sent = await machineRoad.relayed(desktopId, route, { method: 'POST', body: JSON.stringify(body) })
       if (!sent.ok) return null
       return { status: sent.response.status, body: await sent.response.json().catch(() => null) }
     },
@@ -1849,7 +1863,7 @@ async function readAccountMachine(machineId: string, route: RemoteRead): Promise
     machineId,
     route,
     async (headers) => {
-      const sent = await accounts.relayed(machineId, route, { headers: { ...headers, authorization: `Bearer ${key}` } })
+      const sent = await machineRoad.relayed(machineId, route, { headers: { ...headers, authorization: `Bearer ${key}` } })
       return sent.ok ? sent.response : null
     },
     async (response) => {
@@ -1874,7 +1888,7 @@ async function callAccountMachine(machineId: string, call: RemoteMachineCall, bo
     return NO_ANSWER
   }
   const send = async (headers: Record<string, string>): Promise<Response | null> => {
-    const sent = await accounts.relayed(machineId, call.route, {
+    const sent = await machineRoad.relayed(machineId, call.route, {
       method: call.method,
       headers: { ...headers, authorization: `Bearer ${key}` },
       ...(body !== undefined ? { body } : {})
@@ -2059,12 +2073,19 @@ const rememberedUnlocks = createRememberedUnlocks(path.join(cookrewHome(), 'unlo
 // cookrew-seal/2 device mode: this desktop and the account's others (seal-device.ts, seal-pins.ts).
 // Watches whose words the owner confirmed here (seal-watch-keys.ts): a watch's id is not its key's.
 const sealWatchKeys = createSealWatchKeys(path.join(cookrewHome(), 'seal-watch-keys.json'))
+/** This Cookrew runs inside a sandbox: its own computers of the account come in sealed, with no pairing (sandbox-owner-seal.ts). */
+const IN_SANDBOX = (() => {
+  const boot = process.env[SANDBOX_BOOT_VAR]
+  return typeof boot === 'string' && path.isAbsolute(boot)
+})()
 const sealDevice = createSealDevice({
+  relayVouches: IN_SANDBOX,
   watchKeys: sealWatchKeys,
   account: () => accounts.account(),
   desktops: async () => {
     const answer = await accounts.authed<unknown>('/v2/me/desktops')
     if (!answer.ok) return null
+    learnDesktops(answer.value)
     return (parseAccountMachines(answer.value, null) ?? []).map((machine) => machine.id)
   },
   pins: sealPins
@@ -2083,7 +2104,10 @@ const sealPeers = createSealPeers({
     return sent.response
   },
   pins: sealPins,
-  onContact: (peer) => void sealPins.contact(peer),
+  // A sandbox is not compared by words: nobody watches its screen, and its account vouched for it (owner 2026-12-18).
+  onContact: (peer) => {
+    if (!machineRoad.sealed(peer)) void sealPins.contact(peer)
+  },
   log: (line) => console.error(`[cookrew] ${line}`)
 })
 // A blocked desktop is refused in the clear on the relay line too, whatever its marks (seal-blocked.ts).
@@ -2137,6 +2161,7 @@ const magpieRemote = createMagpieRemote({
   desktops: async () => {
     const answer = await accounts.authed<unknown>('/v2/me/desktops')
     if (!answer.ok) return null
+    learnDesktops(answer.value)
     return (parseAccountMachines(answer.value, accounts.account()?.deviceId ?? null) ?? []).map((m) => ({ id: m.id, name: m.name, online: m.online, os: m.profile?.os ?? null, arch: m.profile?.arch ?? null }))
   },
   selfId: () => accounts.account()?.deviceId ?? null,
@@ -2267,6 +2292,12 @@ const ftpDoor = createFtpDoor({
   log: (line) => console.error(`[cookrew] ${line}`)
 })
 
+const sandboxOwnerSeal = createSandboxOwnerSeal({
+  inSandbox: IN_SANDBOX,
+  admits: (deviceId) => sealDevice.device.admits(deviceId),
+  admitted: admittedDevices,
+  log: (line) => console.error(`[cookrew] ${line}`)
+})
 const sealTerminus = createSealTerminus({
   codeFor: (id) => connectCodes.codeFor(id),
   replacedKeyFor: (id) => connectCodes.replacedKeyFor(id),
@@ -2284,7 +2315,8 @@ const sealTerminus = createSealTerminus({
     sealPins.contact(peer.deviceId)
   },
   // Owner ruling 2026-11-19: no route for a desktop peer by default. A confirmed watch reaches its own routes.
-  deviceHttp: watchDeviceHttp(sealWatchKeys, watchSealedRouteAllowed),
+  deviceHttp: (deviceId, method, route) => watchDeviceHttp(sealWatchKeys, watchSealedRouteAllowed)(deviceId, method, route) || sandboxOwnerSeal.http(deviceId),
+  deviceCredential: (deviceId) => sandboxOwnerSeal.credential(deviceId),
   kinds: { [MAGPIE_REMOTE_KIND]: magpieRemote.serve, [FTP_SEAL_KIND]: ftpDoor.tunnel },
   dial: loopbackDialer(MOBILE_PORT, undefined, sealProofHeaders()),
   // What the paced uplink still holds counts too: since relay-uplink.ts, an
@@ -11669,7 +11701,11 @@ function registerIpc(handlers: RestoreHandlers): void {
   // registry, cut to directory facts before they reach the renderer.
   registerZoomFleetIpc(ipcMain.handle.bind(ipcMain), {
     service: localFleetService,
-    authed: (pathname) => accounts.authed<unknown>(pathname),
+    authed: async (pathname) => {
+      const answer = await accounts.authed<unknown>(pathname)
+      if (answer.ok && pathname === '/v2/me/desktops') learnDesktops(answer.value)
+      return answer
+    },
     deviceId: () => accounts.account()?.deviceId ?? null,
     readOf: readAccountMachine
   })
@@ -11682,7 +11718,7 @@ function registerIpc(handlers: RestoreHandlers): void {
     return key
   }
   const guestDoor = installMachineGuest({
-    relayed: (machineId, route, init) => accounts.relayed(machineId, route, init),
+    relayed: (machineId, route, init) => machineRoad.relayed(machineId, route, init),
     keyOf: guestKeyOf,
     asset: guestAssets(path.join(dirname, '../renderer'), process.env.ELECTRON_RENDERER_URL),
     locked: () => ownerLock.locked,
