@@ -55,6 +55,9 @@ describe('cliWorkspaceScope — whose workspace a call may touch', () => {
   it('refuses another workspace, and says nothing was created', () => {
     expect(() => cliWorkspaceScope({ wanted: 'Other', all, caller: { id: 'w1', name: 'Home' }, focused: 'w1' })).toThrow(/only make cards in your own workspace \("Home"\), not "Other"/)
     expect(() => cliWorkspaceScope({ wanted: 'Other', all, caller: { id: 'w1', name: 'Home' }, focused: 'w1' })).toThrow(/Nothing was created/)
+    // `list --workspace Other` reads, it makes nothing: its refusal says so (2026-12-18).
+    expect(() => cliWorkspaceScope({ wanted: 'Other', all, caller: { id: 'w1', name: 'Home' }, focused: 'w1', use: 'read' })).toThrow(/only read your own workspace \("Home"\), not "Other"/)
+    expect(() => cliWorkspaceScope({ wanted: 'Other', all, caller: { id: 'w1', name: 'Home' }, focused: 'w1', use: 'read' })).not.toThrow(/make cards|Nothing was created/)
   })
 
   it('refuses a name nobody has, listing the ones there are', () => {
