@@ -163,7 +163,7 @@ func (s *Store) p7RoomRead(ctx context.Context, deviceID string, after int64) *s
 		a := p7RoomPageRead(ctx, page, after)
 		return &a
 	}
-	chat, ok := s.src.(source.RoomChat)
+	chat, ok := s.roomChat()
 	if !ok {
 		return nil
 	}

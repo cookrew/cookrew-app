@@ -47,7 +47,7 @@ type p7RoomUI struct {
 // p7RoomSheetOpen opens the sheet on a device's room and reads what the owner's side needs.
 func (s *Store) p7RoomSheetOpen(deviceID string) {
 	s.p7RoomUI = p7RoomUI{Open: true, DeviceID: deviceID}
-	chat, ok := s.src.(source.RoomChat)
+	chat, ok := s.roomChat()
 	if !ok || s.ctx == nil || s.update == nil {
 		return
 	}

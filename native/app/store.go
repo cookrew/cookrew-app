@@ -198,6 +198,11 @@ type Store struct {
 	OnConsole bool
 	// Clouds orders and ends cloud sandboxes where the source does not (the console's registry routes).
 	Clouds source.CloudSandboxes
+	// Rooms is the owner's room calls where the source has none (the phone app's console, phone_rooms.go).
+	Rooms interface {
+		source.RoomChat
+		source.RoomInvites
+	}
 	// Machines is the devices level: this machine first (its own feed), then the account's others.
 	Machines []Machine
 

@@ -66,7 +66,7 @@ type p6CardAnswer struct {
 }
 
 func (s *Store) p6CardCall(channel string, args []any, then func(p6CardAnswer)) {
-	chat, ok := s.src.(source.RoomChat)
+	chat, ok := s.roomChat()
 	if !ok {
 		then(p6CardAnswer{Error: "failed"})
 		return
@@ -87,7 +87,7 @@ func (s *Store) p6CardCall(channel string, args []any, then func(p6CardAnswer)) 
 // p6MemberCardsRead is useMemberCards: now, then every 10 s while the view is open.
 func (s *Store) p6MemberCardsRead(deviceID string) {
 	m := &s.p6.member
-	chat, ok := s.src.(source.RoomChat)
+	chat, ok := s.roomChat()
 	if !ok || m.cardsBusy || (!m.cardsAt.IsZero() && time.Since(m.cardsAt) < p6CardsEvery) {
 		return
 	}
@@ -297,7 +297,7 @@ func (s *Store) p6RoomLine(c *ui.Context, k Ink, msg source.RoomMessage, inner f
 func (s *Store) p6MemberSend(key, deviceID string, closed bool) {
 	m := &s.p6.member
 	words := strings.TrimSpace(m.draft)
-	chat, ok := s.src.(source.RoomChat)
+	chat, ok := s.roomChat()
 	if words == "" || m.busy || closed || !ok {
 		return
 	}

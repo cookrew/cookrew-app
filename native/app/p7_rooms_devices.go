@@ -103,7 +103,7 @@ func (s *Store) p7RoomsAgain() {
 
 // p7RoomsRead is one read: in the background, applied on the UI's own turn.
 func (s *Store) p7RoomsRead() {
-	chat, ok := s.src.(source.RoomRows)
+	chat, ok := s.roomRows()
 	if !ok || s.ctx == nil || s.update == nil {
 		return
 	}

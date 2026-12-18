@@ -309,6 +309,8 @@ func (a *ConsoleApp) enter(id string) {
 	st.PathRelayed, st.PathMachines = true, true
 	// Its ＋ Room orders cloud sandboxes for this account, as the Devices level did (the phone opens into a machine).
 	st.Clouds = a.C.Sandboxes()
+	// Its Share sheet and rooms: the owner's own sandboxes', over the phone's own lines (phone_rooms.go).
+	st.Rooms = a.phoneRooms()
 	a.wirePhone(st, id)
 	for _, m := range a.C.Devices.Get().Machines {
 		if row := a.machineOf(m); row.ID == id {
@@ -335,6 +337,34 @@ func (a *ConsoleApp) enter(id string) {
 	// Before the app's first frame: the view starts on the level the address names (ConsoleMachine.tsx).
 	a.applyRoute(id, a.C.Router.Get())
 	a.wrote = console.Route{}
+}
+
+// phoneRooms is the owner's room calls on the phone: the registry with this session, each
+// sandbox over the console's own line to it (sealed, relay.go).
+func (a *ConsoleApp) phoneRooms() *phoneRooms {
+	return newPhoneRooms(phoneRoomsDeps{
+		Registry: func(ctx context.Context, method, path string, body any) (int, json.RawMessage) {
+			token := a.C.Session.Fresh(ctx)
+			if token == "" {
+				return 401, nil
+			}
+			answer := a.C.Registry(ctx, method, path, body, map[string]string{"authorization": "Bearer " + token})
+			if answer.Status == 401 {
+				a.C.Session.Refused()
+			}
+			return answer.Status, answer.Body
+		},
+		Machine: func(ctx context.Context, deviceID, method, route string, body []byte) (int, json.RawMessage) {
+			answer := a.C.Calls.Send(ctx, deviceID, method, route, body)
+			return answer.Status, answer.Body
+		},
+		Username: func() string {
+			if who := a.C.Session.Get(); who.Status == console.StatusIn {
+				return who.Username
+			}
+			return ""
+		},
+	})
 }
 
 // keyWatch tells the runtime when the machine in scope refuses this browser's key
