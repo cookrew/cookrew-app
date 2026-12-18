@@ -253,7 +253,7 @@ func p5InviteView(c *ui.Context, k Ink, state p5InviteState, signedIn, signing b
 		return ui.Text(c, line).Font(k.face()).FontSize(size).FixedLineHeight(height).TextColor(color).Wrap()
 	}
 	mark := func() {
-		ui.Column(c).Width(col).Height(37.4).Children(func() {
+		ui.Column(c).Width(col).Height(176 * 330.0 / 1051).Children(func() {
 			brandHorizontal(c, 176)
 		})
 	}
