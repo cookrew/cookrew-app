@@ -26,7 +26,9 @@ import {
 import { MAC_INPUT_SCRIPT, macKeyCode, macKeyFlags, type MacOp, type MacScreens } from '../src/main/mac-bridge'
 import { PixelInstance, type PixelDevice, type RemoteGate } from '../src/main/pixel-instance'
 import { ScreenDevice, type ScreenDeps } from '../src/main/screen-device'
-import { keyGesture, runUseCommand, type UseCommandContext } from '../src/main/use-commands'
+import { keyGesture, runUseCommand, sourcesText, type UseCommandContext } from '../src/main/use-commands'
+import { commandRunsInMain } from '../src/main/browser-owner'
+import { emptySourceList, readySourceList, type UseSource } from '../src/shared/use-sources'
 import type { UseSignal } from '../src/shared/use-signal'
 import { parseUseUrl } from '../src/shared/use-url'
 import { browserVerbKind } from '../src/shared/cable-signal'
@@ -463,6 +465,33 @@ describe('cookrew browser … by element', () => {
   it('menu and action are writes on the card, like click', () => {
     expect(browserVerbKind('menu')).toBe('write')
     expect(browserVerbKind('action')).toBe('write')
+  })
+})
+
+describe('cookrew browser sources', () => {
+  const row = (over: Partial<UseSource>): UseSource => ({ id: 'window:42', kind: 'window', title: 'Untitled', app: 'TextEdit', address: 'window://TextEdit?id=42', thumb: 'data:x', icon: null, width: 800, height: 600, ...over })
+
+  it('lists displays and windows as the addresses create takes, and no pictures', () => {
+    const text = sourcesText(
+      readySourceList({
+        screens: [row({ id: 'screen:main', kind: 'screen', title: 'Main display', app: null, address: 'screen://main', width: 1728, height: 1117 })],
+        windows: [row({}), row({ id: 'window:43', title: 'Safari — Docs', app: 'Safari', address: 'window://Safari?id=43' })]
+      })
+    )
+    expect(text).toMatch(/Screens:\n {2}screen:\/\/main +Main display — 1728x1117/)
+    expect(text).toMatch(/window:\/\/TextEdit\?id=42 +Untitled \(TextEdit\) — 800x600/)
+    // A title that already names its app is not followed by it again.
+    expect(text).toMatch(/window:\/\/Safari\?id=43 +Safari — Docs — 800x600/)
+    expect(text).not.toMatch(/data:/)
+    expect(text).toMatch(/cookrew browser create <address>/)
+  })
+
+  it('a machine that cannot share says why', () => {
+    expect(sourcesText(emptySourceList('unavailable', 'Screen Recording is off'))).toBe('No sources: Screen Recording is off')
+  })
+
+  it('always runs in main, whatever engine the pages have', () => {
+    expect(commandRunsInMain(['sources'], false, () => undefined)).toBe(true)
   })
 })
 

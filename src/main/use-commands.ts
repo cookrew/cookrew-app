@@ -6,6 +6,7 @@ import type { BrowserInstance } from './browser-instance'
 import type { Gesture } from './vphone-input'
 import { machineCopy } from '../shared/machine-words'
 import { LABEL_MAX } from '../shared/use-signal'
+import type { UseSource, UseSourceList } from '../shared/use-sources'
 import type { ElementAction, ElementOutcome } from './pixel-instance'
 import { BASIC_KEYS, MENU_ASK, axActionName, comboMods, isElementRef, parseKeyCombo, refName, type AxElementRef, type KeyCombo } from './mac-ax'
 
@@ -279,6 +280,22 @@ async function elementsText(instance: BrowserInstance, ctx: UseCommandContext): 
   } catch (error) {
     return `elements: not listed — ${error instanceof Error ? error.message : String(error)}`
   }
+}
+
+/**
+ * `cookrew browser sources`: what on this machine's screen a card can be made of,
+ * as the addresses `browser create` takes. The picker's own list
+ * (use-source-service.ts), so the same served gate and Stop stand in front of it;
+ * the pictures stay behind, an agent takes a screenshot of the card it makes.
+ */
+export function sourcesText(list: UseSourceList): string {
+  if (list.state !== 'ready') return `No sources: ${list.message ?? 'this machine cannot share its screen right now'}`
+  const row = (source: UseSource): string =>
+    `  ${source.address.padEnd(36)} ${source.title}${source.app && !source.title.startsWith(source.app) ? ` (${source.app})` : ''} — ${source.width}x${source.height}`
+  const lines = ['Screens:', ...list.screens.map(row)]
+  lines.push('Windows (front to back):', ...(list.windows.length > 0 ? list.windows.map(row) : [`  ${list.windowsNote ?? 'none on screen'}`]))
+  lines.push('Make a card of one: cookrew browser create <address> ["Name"]; a window card shows that window even when covered.')
+  return lines.join('\n')
 }
 
 /**

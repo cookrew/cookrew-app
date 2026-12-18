@@ -136,6 +136,7 @@ import { scrubInboxRow, scrubSousResult } from './scrub-surfaces'
 import { VphoneInstance } from './vphone-instance'
 import { createSocketGuest, vphoneSocketPath } from './vphone-socket'
 import { createUseInstances } from './use-instances'
+import { SERVED_USE_REFUSED, sourcesText } from './use-commands'
 import { createUseSourceService } from './use-source-service'
 import { VirtualScreen } from './virtual-screen'
 import { PhoneWindowSession } from './phone-window-session'
@@ -8975,6 +8976,13 @@ const headlessBrowserCommands = new HeadlessBrowserCommandEngine({
   resolveBrowser: (name, terminalId) =>
     browserForCaller(store, terminalId, name, ptys.isServed(terminalId) || isServedWorkspace(store.ownerOf(terminalId)))?.node,
   homeOf: (terminalId) => store.ownerOf(terminalId),
+  // The picker's list for an agent, behind the picker's own served gate and Stop (use-source-service.ts).
+  sources: async (terminalId) => {
+    if (ptys.isServed(terminalId)) throw new Error(SERVED_USE_REFUSED)
+    const answer = await useSources.list(store.ownerOf(terminalId) ?? store.focusedId, { key: 'agent', name: 'An agent', here: false })
+    if (!answer.ok) throw new Error(answer.error)
+    return sourcesText(answer.value)
+  },
   onUse: (signal) => void useSignals.emit(signal),
   preview: {
     visible: (card) => mainWindow !== null && store.ownerOf(card) === store.focusedId,

@@ -26,6 +26,7 @@ const BROWSER_VERBS: ReadonlySet<string> = new Set([
   'swipe',
   'menu',
   'action',
+  'sources',
   'scroll',
   'status',
   'tabs',
