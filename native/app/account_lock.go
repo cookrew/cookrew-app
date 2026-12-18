@@ -39,6 +39,11 @@ type lockState struct {
 	namesFor      int
 	rescue        *string
 	rescueProblem string
+	// touching: a Touch ID sheet is up. It never holds the password field or UNLOCK.
+	touching bool
+	// touchAsked: the sheet was raised on its own for this sight of the lock; the
+	// window coming back to the front (SetWindowFocused) asks again.
+	touchAsked bool
 }
 
 // securityOverlays draws M02's window-level surfaces; called last in View.
@@ -111,7 +116,9 @@ func (s *Store) lockScreen(c *ui.Context, k Ink, w, h float32) {
 	}
 	unlocked := func() {
 		waiting := status.Requests
-		a.lock = nil
+		// Open now, not at the next status read: a lock still drawn until then would
+		// raise the finger a second time.
+		a.lock, a.status.Locked = nil, false
 		s.refreshAccount()
 		// D13: the lock said a device was waiting; unlocking lands on it.
 		if waiting > 0 {
@@ -165,16 +172,13 @@ func (s *Store) lockScreen(c *ui.Context, k Ink, w, h float32) {
 			}
 			p1Btn(c, k, lit("LockScreen.tsx", "UNLOCK"), "primary", l.busy || l.password == "", unlock)
 			if status.TouchID.On {
-				p1Btn(c, k, lit("LockScreen.tsx", "USE TOUCH ID"), "ghost", l.busy, func() {
-					l.busy = true
-					s.accountCall("unlockTouchId", nil, func(data []byte, err error) {
-						l.busy = false
-						var answer lockAnswer
-						if err == nil && json.Unmarshal(data, &answer) == nil && answer.OK != nil && *answer.OK {
-							unlocked()
-						}
-					})
-				})
+				// The finger first: the sheet comes up by itself while the window is in
+				// front, so coming back is one touch, not a password.
+				if !l.touchAsked && !s.m17.blurred {
+					l.touchAsked = true
+					s.lockTouchID(l, unlocked)
+				}
+				p1Btn(c, k, lit("LockScreen.tsx", "USE TOUCH ID"), "ghost", l.busy || l.touching, func() { s.lockTouchID(l, unlocked) })
 			}
 			if passcode && l.rescue == nil {
 				acctBtn(c, k, cp("PROVIDER_COPY.CHOSEN_PASSCODE_FORGOT"), "ghost", false, func() { empty := ""; l.rescue = &empty })
@@ -183,6 +187,21 @@ func (s *Store) lockScreen(c *ui.Context, k Ink, w, h float32) {
 				s.lockRescue(c, k, inner, l, unlocked)
 			}
 		})
+	})
+}
+
+// lockTouchID raises the Touch ID sheet once at a time; a pass opens the lock.
+func (s *Store) lockTouchID(l *lockState, unlocked func()) {
+	if l.touching {
+		return
+	}
+	l.touching = true
+	s.accountCall("unlockTouchId", nil, func(data []byte, err error) {
+		l.touching = false
+		var answer lockAnswer
+		if err == nil && json.Unmarshal(data, &answer) == nil && answer.OK != nil && *answer.OK && s.account.lock == l {
+			unlocked()
+		}
 	})
 }
 

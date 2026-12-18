@@ -132,7 +132,9 @@ type Store struct {
 	KeepSkin func(string)
 	// userInputAt is the last press or key anywhere in the window (p8_user_input.go).
 	userInputAt time.Time
-	Link        string
+	// presenceAt is the last presence ping to the idle lock (p8_user_input.go).
+	presenceAt time.Time
+	Link       string
 	// The path badge's facts (p7_path_badge.go · pathView): the page's origin,
 	// whether it rides the relay (the console's machine), and that machine's name.
 	PathOrigin  string

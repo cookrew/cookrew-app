@@ -20,9 +20,10 @@ import (
 
 // accountFixture is a daemon's account:* channels, answered from memory.
 type accountFixture struct {
-	mu     sync.Mutex
-	handle func(channel string, args []json.RawMessage) any
-	calls  []string
+	mu       sync.Mutex
+	handle   func(channel string, args []json.RawMessage) any
+	calls    []string
+	presence int
 }
 
 func ok(v any) map[string]any         { return map[string]any{"ok": true, "value": v} }
@@ -59,7 +60,13 @@ func (f *accountFixture) serve(conn net.Conn) {
 			var value any = []any{}
 			// SealPeerWords asks the desktop all the while the window is up (HeaderMore mounts it):
 			// this Mac has no other computer waiting, and the call is no test's business.
-			if call.Channel != "seal:peers-waiting" {
+			// The idle lock's presence ping rides every press (p8_user_input.go): counted, answered here.
+			if call.Channel == "account:activity" {
+				f.mu.Lock()
+				f.presence++
+				f.mu.Unlock()
+				value = false
+			} else if call.Channel != "seal:peers-waiting" {
 				f.mu.Lock()
 				f.calls = append(f.calls, call.Channel)
 				value = f.handle(call.Channel, call.Args)
