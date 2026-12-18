@@ -94,10 +94,48 @@ type Relay struct {
 	Client  *http.Client
 	// RetryEvery shortens the sealed carrier's waits in tests.
 	RetryEvery time.Duration
+	// Device is this console's own device key: a sandbox of the account is dialled sealed with it
+	// (device mode, machine-road.ts), no code held and nothing paired. Nil: never.
+	Device func(ctx context.Context) (Device, error)
 
-	mu    sync.Mutex
-	links map[string]*sealLink
-	fails map[string]int
+	mu        sync.Mutex
+	links     map[string]*sealLink
+	fails     map[string]int
+	sandboxes map[string]bool
+}
+
+// SealedRoadKey is the key a sandbox is held with (machine-road.ts · SEALED_ROAD_KEY): never a
+// credential, since the sandbox sets this device's own inside the seal; it only says "entered".
+const SealedRoadKey = "sealed-road"
+
+// deviceRoad marks a link dialled in device mode, where a code-mode link carries its code.
+const deviceRoad = "device"
+
+// Learn takes the account listing as read: which of its machines are sandboxes (machine-road.ts · learn).
+func (r *Relay) Learn(rows []AccountMachine) {
+	next := map[string]bool{}
+	for _, row := range rows {
+		if row.Sandbox != nil {
+			next[strings.ToLower(row.ID)] = true
+		}
+	}
+	r.mu.Lock()
+	r.sandboxes = next
+	r.mu.Unlock()
+}
+
+// DeviceSealed says whether that machine is reached sealed with this device's own key: a sandbox
+// of the account, for which no connect code is held. Nothing to it ever goes in the clear.
+func (r *Relay) DeviceSealed(machine string) bool {
+	if r.Device == nil {
+		return false
+	}
+	if code, ok := r.Kept.Get(CodeKey(machine)); ok && codeShape.MatchString(code) {
+		return false
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.sandboxes[strings.ToLower(machine)]
 }
 
 type sealLink struct {
@@ -172,6 +210,9 @@ func (r *Relay) Transport() http.RoundTripper { return r }
 func (r *Relay) sealed(ctx context.Context, machine string) (*seal2.Link, error) {
 	code, ok := r.Kept.Get(CodeKey(machine))
 	if !ok || !codeShape.MatchString(code) {
+		if r.DeviceSealed(machine) {
+			return r.deviceLink(machine)
+		}
 		return nil, nil
 	}
 	_, pinned := r.Kept.Get(pinKey(machine))
@@ -235,6 +276,72 @@ func (r *Relay) sealed(ctx context.Context, machine string) (*seal2.Link, error)
 			return nil, err
 		}
 		return nil, nil
+	}
+	return entry.link, nil
+}
+
+// deviceLink is the sandbox's sealed link in device mode, dialled once at a time and again after a
+// wait once it failed. It never falls back to plain: a sandbox answers nothing in the clear.
+func (r *Relay) deviceLink(machine string) (*seal2.Link, error) {
+	r.mu.Lock()
+	if r.links == nil {
+		r.links = map[string]*sealLink{}
+	}
+	if r.fails == nil {
+		r.fails = map[string]int{}
+	}
+	if held := r.links[machine]; held != nil && held.code == deviceRoad {
+		select {
+		case <-held.done:
+			if held.err == nil && !held.link.Conn.Closed() {
+				r.mu.Unlock()
+				return held.link, nil
+			}
+			if held.err != nil && time.Since(held.failedAt) < sealRetry(r.fails[machine]) {
+				r.mu.Unlock()
+				return nil, held.err
+			}
+		default:
+			r.mu.Unlock()
+			<-held.done
+			if held.err != nil {
+				return nil, held.err
+			}
+			return held.link, nil
+		}
+	}
+	entry := &sealLink{code: deviceRoad, done: make(chan struct{})}
+	r.links[machine] = entry
+	r.mu.Unlock()
+	carrier := seal2.Carrier{
+		URL:        func(p string) string { return r.Base(machine) + p },
+		Do:         func(req *http.Request) (*http.Response, error) { return r.plain(req) },
+		RetryEvery: r.RetryEvery,
+	}
+	shake, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	var started *seal2.Started
+	d, err := r.Device(shake)
+	if err == nil && d == nil {
+		err = errors.New("this device has no key")
+	}
+	if err == nil {
+		p := d.Payload()
+		started, err = seal2.HandshakeDevice(shake, carrier, seal2.DeviceSigner{ID: p.ID, JWK: p.JWK, Sign: d.Sign}, machine)
+	}
+	cancel()
+	r.mu.Lock()
+	if err == nil {
+		entry.link = seal2.RunLink(carrier, started, nil)
+		delete(r.fails, machine)
+	} else {
+		r.fails[machine]++
+		entry.failedAt = time.Now()
+	}
+	entry.err = err
+	close(entry.done)
+	r.mu.Unlock()
+	if err != nil {
+		return nil, err
 	}
 	return entry.link, nil
 }

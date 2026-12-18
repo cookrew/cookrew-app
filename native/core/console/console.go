@@ -74,7 +74,8 @@ func New(p Platform) *Console {
 		Kept: p.Kept, Pending: p.Pending, Navigate: p.Navigate, Now: p.Now, AppBack: p.AppBack,
 	})
 	signedIn := func() bool { return c.Session.Get().Status == StatusIn }
-	c.Relay = &Relay{APIOrigin: p.Config.APIOrigin, Session: c.Session.Token, Refused: c.Session.Refused, Kept: p.Kept, Client: p.Client, RetryEvery: p.RetryEvery}
+	c.Relay = &Relay{APIOrigin: p.Config.APIOrigin, Session: c.Session.Token, Refused: c.Session.Refused, Kept: p.Kept, Client: p.Client, RetryEvery: p.RetryEvery,
+		Device: c.device}
 	grants := keptForSomebody{KVGrants{p.Kept}, signedIn}
 	regHTTP := RegistryHTTP(registry, c.Session.Token)
 	c.Gate = NewGate(GateDeps{
@@ -102,7 +103,7 @@ func New(p Platform) *Console {
 	}
 	c.Calls = &Calls{Relay: c.Relay, Kept: p.Kept, Enter: enter, SignedIn: signedIn,
 		Land: func(id string) { LandHandedCode(id, p.Pending, p.Kept) }}
-	c.Accounts = &AccountReader{Origin: p.Config.APIOrigin, Session: c.Session.Token, Client: p.Client, Now: p.Now}
+	c.Accounts = &AccountReader{Origin: p.Config.APIOrigin, Session: c.Session.Token, Client: p.Client, Now: p.Now, OnRead: c.Relay.Learn}
 	c.Devices = NewDevices(DevicesDeps{
 		Account: func(ctx context.Context) AccountAnswer {
 			if c.Session.Fresh(ctx) == "" {
@@ -184,6 +185,13 @@ func (c *Console) openDoor(ctx context.Context, id string, explicit bool) DoorAn
 	}
 	LandHandedCode(id, c.platform.Pending, c.Kept)
 	if _, ok := c.Kept.Get(TokenKey(id)); ok {
+		return DoorAnswer{Kind: "open"}
+	}
+	if c.Relay.DeviceSealed(id) {
+		// A sandbox of the account: its sealed session lets this device in, no door asked (machine-road.ts).
+		if c.Kept.Set(TokenKey(id), SealedRoadKey) != nil {
+			return DoorAnswer{Kind: "refused", From: "page", Message: "This browser keeps nothing for this page, so it cannot hold a machine’s key. Private browsing does this."}
+		}
 		return DoorAnswer{Kind: "open"}
 	}
 	d, err := c.device(ctx)
