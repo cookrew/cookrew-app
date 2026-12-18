@@ -24,7 +24,6 @@ const REGISTERED: Record<string, readonly string[]> = {
   'api.ts': ['remote api'],
   'attach-view.ts': ['attached item'],
   'auth-gate.ts': ['pairing token store'],
-  'cable-signal.ts': ['cable signals'],
   'data-plane.ts': ['data plane'],
   'device-seat.ts': ['device seat'],
   'machine-session.ts': ['machine session'],

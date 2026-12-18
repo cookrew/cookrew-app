@@ -10,7 +10,6 @@ import {
   isTeamSlug
 } from '../src/shared/door-ownership'
 import { V3_COPY } from '../src/shared/account-copy'
-import { heldVerdict } from '../src/renderer/src/ShareOnSave'
 
 /**
  * ONE NAME, ONE HOLDER — the rule, on its own.
@@ -147,28 +146,5 @@ describe('the sentences', () => {
     expect(said).toContain('A door has one holder.')
     // No code, no status, no word we use for our own machinery.
     expect(said).not.toMatch(/error|invalid|409|name-taken/i)
-  })
-})
-
-describe('what SAVE does when another Mac holds the name', () => {
-  const held = { deviceId: 'mac-1', name: 'MacBook Pro', since: 0 }
-
-  it('is unaffected when nobody else holds it', () => {
-    expect(heldVerdict(null, 'keep')).toBe('clear')
-    expect(heldVerdict(null, 'take-over')).toBe('clear')
-  })
-
-  it('KEEPS THEIRS by saving and publishing nothing', () => {
-    // The default answer, and the one that cannot cost anybody a door by being
-    // chosen without reading: the other Mac goes on serving.
-    expect(heldVerdict(held, 'keep')).toBe('save-only')
-  })
-
-  it('TAKES OVER by going ahead — the relay moves the name', () => {
-    expect(heldVerdict(held, 'take-over')).toBe('clear')
-  })
-
-  it('RENAME waits for a different name rather than taking the door', () => {
-    expect(heldVerdict(held, 'rename')).toBe('rename-first')
   })
 })

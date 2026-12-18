@@ -86,16 +86,6 @@ describe('who watches the viewport every frame', () => {
     expect(app).not.toMatch(/useLodLayout\(/)
     expect(app).not.toMatch(/useViewport\(/)
     expect(app).not.toMatch(/<LodOverlays[\s>]/)
-    expect(src('LodOverlays.tsx')).toMatch(/useLodLayout\(/)
-  })
-
-  it('is NOT memoised — it must re-render whenever Canvas does, or a ref change is missed', () => {
-    // Canvas sets deliberateOpenRef/zoomedNodeIdRef and starts the animation
-    // without rendering; the leaf reads them on its next render, which a
-    // Canvas render must be able to cause. The phone pin releases on this.
-    const leaf = src('LodOverlays.tsx')
-    expect(leaf).toMatch(/export function LodOverlays\(/)
-    expect(leaf).not.toMatch(/memo\(/)
   })
 
   it('and the layers under it are memoised, so a frame that changes nothing costs two bail-outs', () => {

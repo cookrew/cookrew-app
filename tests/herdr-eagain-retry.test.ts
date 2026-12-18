@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createHerdrRunner, retrySafeHerdrCommand } from '../src/main/herdr-host-multiplexer'
-import { isTransientHerdrError, runWithHerdrRetry } from '../src/main/herdr-multiplexer'
+import { isTransientHerdrError, runWithHerdrRetry } from '../src/main/herdr-retry'
 
 const tempDirs: string[] = []
 
