@@ -30,6 +30,8 @@ try {
   }
   run('iconutil', ['-c', 'icns', iconset, '-o', join(root, 'resources', 'icon.icns')])
   copyFileSync(original, join(root, 'native', 'resources', 'icon.png'))
+  resize(original, 256, join(root, 'native', 'win', 'icon.png'))
+  // The Windows tray's one-colour icons: from native/, `go run ./tools/brandicons`.
   launcher(180, 180, join(web, 'apple-touch-icon.png'))
   resize(original, 192, join(web, 'icon-192.png'))
   resize(original, 512, join(web, 'icon-512.png'))
