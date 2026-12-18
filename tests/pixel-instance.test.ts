@@ -5,6 +5,8 @@ import { describe, expect, it, vi } from 'vitest'
 import type { UseStatus } from '../src/shared/use-signal'
 import { parseUseUrl } from '../src/shared/use-url'
 import {
+  COMPUTER_PACE,
+  PIXEL_MIN_GAP_MS,
   DeviceBlockedError,
   DeviceGoneError,
   PIXEL_FAST_POLL_MS,
@@ -260,6 +262,115 @@ describe('PixelInstance', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe('PixelInstance · a computer screen is watched, not sampled (COMPUTER_PACE)', () => {
+  /** A screen whose every capture takes `takes` ms of the manual clock, and whose gestures can be held. */
+  function pacedScreen(clock: ReturnType<typeof manual>, takes: number) {
+    const { state, device } = fakeDevice('screen://main')
+    let release: (() => void) | null = null
+    const paced: PixelDevice = {
+      ...device,
+      pace: COMPUTER_PACE,
+      capture: async () => {
+        clock.advance(takes)
+        return { jpeg: state.frame }
+      },
+      perform: (g) => {
+        state.gestures.push(g)
+        return new Promise<void>((resolve) => {
+          release = resolve
+        })
+      }
+    }
+    return { state, device: paced, land: () => release?.() }
+  }
+
+  it('counts its period from the start of a frame, so a slow capture costs no extra wait', async () => {
+    const clock = manual()
+    const { device } = pacedScreen(clock, 180)
+    const instance = new PixelInstance({ url: 'screen://main', device, now: clock.now, schedule: clock.schedule })
+    instance.frameListeners.add(() => undefined)
+    await instance.start()
+    expect(clock.due).toBe(COMPUTER_PACE.watchedMs - 180)
+    // A phone's 800 ms gap after a 180 ms frame was ~1 fps; this is one every 250 ms.
+    await clock.run()
+    expect(clock.due).toBe(COMPUTER_PACE.watchedMs - 180)
+    await instance.stop()
+  })
+
+  it('never goes back to back with no gap, and nobody watching is the slow unwatched poll', async () => {
+    const clock = manual()
+    const { device } = pacedScreen(clock, 400)
+    const instance = new PixelInstance({ url: 'screen://main', device, now: clock.now, schedule: clock.schedule })
+    const listener = (): void => undefined
+    instance.frameListeners.add(listener)
+    await instance.start()
+    expect(clock.due).toBe(PIXEL_MIN_GAP_MS)
+    instance.frameListeners.delete(listener)
+    await clock.run()
+    expect(clock.due).toBe(PIXEL_UNWATCHED_POLL_MS)
+    await instance.stop()
+  })
+
+  it('looks again settleMs after a gesture LANDS, not 150 ms after it was queued', async () => {
+    const clock = manual()
+    const { state, device, land } = pacedScreen(clock, 50)
+    const instance = new PixelInstance({ url: 'screen://main', device, now: clock.now, schedule: clock.schedule })
+    instance.frameListeners.add(() => undefined)
+    await instance.start()
+    instance.dispatchInput('Input.dispatchMouseEvent', { type: 'mousePressed', x: 10, y: 20, button: 'left', clickCount: 1 })
+    instance.dispatchInput('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 10, y: 20, button: 'left', clickCount: 1 })
+    await new Promise((r) => setTimeout(r, 0))
+    expect(state.gestures).toHaveLength(1)
+    expect(clock.due).toBe(PIXEL_FAST_POLL_MS)
+    land()
+    await new Promise((r) => setTimeout(r, 0))
+    await new Promise((r) => setTimeout(r, 0))
+    expect(clock.due).toBe(COMPUTER_PACE.settleMs)
+    // Then the fast pace for the next few seconds, from each frame's start.
+    await clock.run()
+    expect(clock.due).toBe(COMPUTER_PACE.fastMs - 50)
+    await instance.stop()
+  })
+
+  it('a gesture that lands mid-capture gets a frame right after that one, which may predate it', async () => {
+    const clock = manual()
+    const { state, device: base, land } = pacedScreen(clock, 0)
+    const held: { finish: () => void } = { finish: () => undefined }
+    const device: PixelDevice = {
+      ...base,
+      capture: () =>
+        new Promise((resolve) => {
+          held.finish = () => resolve({ jpeg: state.frame })
+        })
+    }
+    const instance = new PixelInstance({ url: 'screen://main', device, now: clock.now, schedule: clock.schedule })
+    instance.frameListeners.add(() => undefined)
+    const started = instance.start()
+    await new Promise((r) => setTimeout(r, 0))
+    instance.dispatchInput('Input.dispatchMouseEvent', { type: 'mousePressed', x: 1, y: 1, button: 'left', clickCount: 1 })
+    instance.dispatchInput('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 1, y: 1, button: 'left', clickCount: 1 })
+    await new Promise((r) => setTimeout(r, 0))
+    land()
+    await new Promise((r) => setTimeout(r, 0))
+    held.finish()
+    await started
+    await new Promise((r) => setTimeout(r, 0))
+    expect(clock.due).toBe(COMPUTER_PACE.settleMs)
+    await instance.stop()
+  })
+
+  it('a phone keeps its gap after each frame', async () => {
+    const clock = manual()
+    const { device } = fakeDevice()
+    const instance = new PixelInstance({ url: 'adb://default', device, now: clock.now, schedule: clock.schedule })
+    instance.frameListeners.add(() => undefined)
+    await instance.start()
+    expect(device.pace).toBeUndefined()
+    expect(clock.due).toBe(PIXEL_IDLE_POLL_MS)
+    await instance.stop()
   })
 })
 

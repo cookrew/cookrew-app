@@ -8,7 +8,7 @@ import { windowAppName } from '../shared/use-url'
 import type { WindowMemo, WindowMemory } from './use-window-memory'
 import { macKeyCode, macKeyFlags, type MacInput, type MacOp, type MacScreens, type MacWindow } from './mac-bridge'
 import { AxError, EXIT_MENU_DISABLED, MENU_ASK, formatAxTree, menuMask, type AxElementRef, type AxWindowRef, type KeyModifier, type MacAx } from './mac-ax'
-import { DeviceBlockedError, DeviceGoneError, type ElementAction, type ElementOutcome, type ElementTree, type PixelDevice, type PixelFrame, type RemoteGate } from './pixel-instance'
+import { COMPUTER_PACE, DeviceBlockedError, DeviceGoneError, type ElementAction, type ElementOutcome, type ElementTree, type PixelDevice, type PixelFrame, type RemoteGate } from './pixel-instance'
 import type { Gesture, ScreenPoints } from './vphone-input'
 import { machineCopy } from '../shared/machine-words'
 
@@ -126,6 +126,8 @@ export class ScreenDevice implements PixelDevice {
   private readonly now: () => number
 
   readonly remote: RemoteGate
+  /** Watched, not sampled: a person following an agent across the desktop. */
+  readonly pace = COMPUTER_PACE
   readonly readClipboard?: () => string | Promise<string>
   /** Any key with any modifiers (mac-bridge.ts · macKeyFlags), not only ⌘ with a letter. */
   readonly keyCombos = true

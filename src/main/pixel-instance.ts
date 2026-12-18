@@ -44,6 +44,34 @@ import { VphoneGestureMapper, type Gesture, type ScreenPoints } from './vphone-i
 
 export const PIXEL_FAST_POLL_MS = 150
 export const PIXEL_IDLE_POLL_MS = 800
+
+/**
+ * A device whose frames are cheap enough to be watched, not sampled: a
+ * computer's own screen. Its periods run from the START of one capture to the
+ * next (a phone's and a camera's gaps run from the end), so a frame that took
+ * 180 ms to take costs no extra wait. After a gesture has LANDED it looks again
+ * in settleMs, the time a UI takes to draw what was pressed — not 150 ms after
+ * the gesture was queued, which on a slow hand was before it had happened.
+ */
+export interface PixelPace {
+  /** For PIXEL_FAST_WINDOW_MS after input. */
+  readonly fastMs: number
+  /** While somebody watches and nothing is being pressed. */
+  readonly watchedMs: number
+  /** After a gesture lands. */
+  readonly settleMs: number
+}
+
+/**
+ * A computer's screen (screen-device.ts). Measured on a Retina Mac
+ * (scratchpad/remote-parity): one frame is ~135 ms of screencapture and ~42 ms
+ * of fitting, so watched this is 3–4 frames a second where the old 800 ms gap
+ * after each frame gave one (cast-stats: p50 1.0 fps), and back to back after
+ * input.
+ */
+export const COMPUTER_PACE: PixelPace = { fastMs: 100, watchedMs: 250, settleMs: 40 }
+/** The least a paced device waits between two captures, so a slow one still yields. */
+export const PIXEL_MIN_GAP_MS = 16
 export const PIXEL_FAST_WINDOW_MS = 3000
 export const PIXEL_HEARTBEAT_MS = 700
 /**
@@ -179,6 +207,8 @@ export interface PixelDevice {
   rest?: () => void
   /** Throws what stands in the way, and takes no frame. */
   probe?: () => Promise<void>
+  /** Watched at this pace, not polled at a phone's (COMPUTER_PACE). */
+  readonly pace?: PixelPace
 }
 
 export interface PixelInstanceOptions {
@@ -327,8 +357,20 @@ export class PixelInstance {
     if (this.failures > 0) {
       return Math.min(PIXEL_MAX_BACKOFF_MS, PIXEL_IDLE_POLL_MS * 2 ** Math.min(this.failures - 1, 6))
     }
-    if (this.now() - this.lastInputAt < PIXEL_FAST_WINDOW_MS) return PIXEL_FAST_POLL_MS
-    return this.frameListeners.size === 0 ? PIXEL_UNWATCHED_POLL_MS : PIXEL_IDLE_POLL_MS
+    const pace = this.opts.device.pace
+    if (this.now() - this.lastInputAt < PIXEL_FAST_WINDOW_MS) return pace?.fastMs ?? PIXEL_FAST_POLL_MS
+    if (this.frameListeners.size === 0) return PIXEL_UNWATCHED_POLL_MS
+    return pace?.watchedMs ?? PIXEL_IDLE_POLL_MS
+  }
+
+  /** A paced device's next look, counted from when this one began; anything else's, from now. */
+  private nextDelay(startedAt: number, soon: boolean): number {
+    const pace = this.opts.device.pace
+    if (!pace) return soon ? PIXEL_FAST_POLL_MS : this.cadence()
+    if (soon) return pace.settleMs
+    const period = this.cadence()
+    if (this.failures > 0 || this.statusNow.gone || this.frameListeners.size === 0) return period
+    return Math.max(PIXEL_MIN_GAP_MS, period - (this.now() - startedAt))
   }
 
   private tick(): Promise<void> {
@@ -345,6 +387,7 @@ export class PixelInstance {
 
   private async poll(): Promise<void> {
     this.polling = true
+    const startedAt = this.now()
     try {
       if (!this.opened) {
         this.adoptPoints(await withDeadline(this.opts.device.open(), PIXEL_OPEN_TIMEOUT_MS, 'the device'))
@@ -367,7 +410,7 @@ export class PixelInstance {
     }
     const soon = this.pollAgainSoon && this.failures === 0
     this.pollAgainSoon = false
-    this.schedule(soon ? PIXEL_FAST_POLL_MS : this.cadence())
+    this.schedule(this.nextDelay(startedAt, soon))
   }
 
   private failed(error: unknown): void {
@@ -660,9 +703,24 @@ export class PixelInstance {
       )
     }
     this.schedule(PIXEL_FAST_POLL_MS)
-    return this.inputQueue.then(() => {
+    const queued = this.inputQueue
+    const pace = device.pace
+    // What the press did, as soon as it can have been drawn: unless more
+    // gestures queued behind this one, which will look when they land.
+    if (pace) void queued.then(() => this.lookAfterInput(queued, pace))
+    return queued.then(() => {
       if (surface && failure !== null) throw failure instanceof Error ? failure : new Error(String(failure))
     })
+  }
+
+  private lookAfterInput(landed: Promise<void>, pace: PixelPace): void {
+    if (this.closed || this.inputQueue !== landed) return
+    if (this.polling) {
+      // The frame being taken may predate the press: take another right after it.
+      this.pollAgainSoon = true
+      return
+    }
+    this.schedule(pace.settleMs)
   }
 
   // MARK: the BrowserInstance contract
