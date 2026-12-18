@@ -48,6 +48,10 @@ type ConsoleApp struct {
 	PickToSend func(ctx context.Context) ([]PickedFile, error)
 	// PhoneEar is the phone's own recognizer, handed to each machine's store (Store.PhoneEar).
 	PhoneEar PhoneEar
+	// SkipDevices: the phone app, which has no Devices screen (phone_home.go).
+	SkipDevices bool
+	// autoTried is when the phone app last opened each machine by itself.
+	autoTried map[string]time.Time
 	// Fragment is the code the pair page was handed in its address (/pair#ABCD-EFGH),
 	// taken off it the first time the page draws (ConsolePairPage's effect).
 	Fragment string
@@ -303,6 +307,7 @@ func (a *ConsoleApp) enter(id string) {
 	st := &Store{SchemeAuto: true, Native: a.Native, PickToSend: a.PickToSend, PhoneEar: a.PhoneEar, OpenMachine: func(other string) { a.C.Runtime.Open(other, "", "", "") }}
 	// Its path badge: a machine here is reached through the relay (path-link.ts · relayed), and named.
 	st.PathRelayed, st.PathMachines = true, true
+	a.wirePhone(st, id)
 	for _, m := range a.C.Devices.Get().Machines {
 		if row := a.machineOf(m); row.ID == id {
 			st.PathDesktop = row.Name
@@ -384,8 +389,12 @@ func (a *ConsoleApp) PairView(c *ui.Context) {
 	// Opened from Devices: the page, and the way back to them (a phone has no address bar).
 	ui.Box(c).Fill().Children(func() {
 		a.consolePairPage(c, k)
+		back := "‹ Devices"
+		if a.SkipDevices {
+			back = "‹ Back" // the phone app has no Devices screen: back to the machine (phone_home.go)
+		}
 		ui.Box(c).Absolute().Left(12).Top(12).Children(func() {
-			cdQuiet(c, k, "‹ Devices", a.p5Pair.busy, a.closePair).Key("cd-pair-back")
+			cdQuiet(c, k, back, a.p5Pair.busy, a.closePair).Key("cd-pair-back")
 		})
 	})
 }
@@ -449,7 +458,9 @@ func (a *ConsoleApp) View(c *ui.Context) {
 		// A room's invite link, signed in or not (ConsoleShell.tsx · ConsoleInvite).
 		a.consoleInvitePage(c, k, notice)
 	default:
-		a.devicesPage(c, k, view, notice)
+		if !a.phoneHome(c, k, view, notice) {
+			a.devicesPage(c, k, view, notice)
+		}
 	}
 	a.m17NewerCheck()
 	a.m17NewerView(c)

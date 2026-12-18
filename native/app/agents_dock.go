@@ -87,8 +87,7 @@ func (s *Store) dockRows() float64 {
 			h += dockHead + 12
 		}
 	}
-	for i := range s.Machines {
-		m := &s.Machines[i]
+	for _, m := range s.dockMachines() {
 		h += dockHead
 		if m.Snapshot != nil && m.Says() == "" {
 			h += float64(len(m.Snapshot.Workspaces)) * dockRow
@@ -134,15 +133,7 @@ func (s *Store) agentsDockView(c *ui.Context, k Ink, w, h float64) {
 	if d.open {
 		// A press beside the opened dock closes it, and only that.
 		ui.Box(c.Key("dock-scrim")).Absolute().Left(0).Top(0).Size(float32(w), float32(h)).ZIndex(z - 1).
-			Label("Close the dock").OnClick(func() {
-			if d.room != nil {
-				s.closeRoom()
-				if d.room != nil {
-					return // what it sent is on its way
-				}
-			}
-			d.open, d.hot = false, false
-		})
+			Label("Close the dock").OnClick(s.dockDismiss)
 	} else {
 		steadyGap(c)
 	}
@@ -156,6 +147,11 @@ func (s *Store) agentsDockView(c *ui.Context, k Ink, w, h float64) {
 		H = min(70+86*float64(places)+200, h-2*dockInset)
 	}
 	top := max(dockInset, (h-H)/2)
+	if p6Narrow(w) {
+		// A phone's dock hangs from the bar whose title opened it (owner 12-18).
+		top = 6
+		H = min(H, h-top-dockInset)
+	}
 	panel := ui.Box(c.Key("agents-dock")).Absolute().Left(dockInset).Top(float32(top)).Size(float32(W), float32(H)).
 		Background(k.GlassCard()).Radius(k.R(16)).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 8, 28, 0, k.shadow(k.Shadow)).
 		ZIndex(z).Clip().Label("Machines and workspaces")
@@ -226,8 +222,7 @@ func (s *Store) dockEdge(c *ui.Context, k Ink, h float64, z int, phone bool) boo
 
 // dockTable is every machine: its line, then its workspaces' rows; what cannot be read folds to its line.
 func (s *Store) dockTable(c *ui.Context, k Ink, wide bool) {
-	for i := range s.Machines {
-		m := &s.Machines[i]
+	for _, m := range s.dockMachines() {
 		read := m.Snapshot != nil && m.Says() == ""
 		s.dockMachine(c, k, m, wide, read)
 		if !read {
@@ -273,6 +268,8 @@ func (s *Store) dockMachine(c *ui.Context, k Ink, m *Machine, wide, read bool) {
 		switch {
 		case here:
 			fleetTag(c, k, "you are here")
+		case m.Local && s.PathRelayed:
+			fleetTag(c, k, "you are here") // reached from a phone or the console: not this device
 		case m.Local:
 			fleetTag(c, k, "this device")
 		}
@@ -342,6 +339,8 @@ func (s *Store) dockWorkspace(c *ui.Context, k Ink, m *Machine, ws *FleetWorkspa
 			if st := s.p6.guest.st; st != nil && !open && !st.pending {
 				st.openCrew(ws.ID)
 			}
+		case !m.Local && s.OpenMachineAt != nil:
+			s.OpenMachineAt(m.ID, ws.ID) // the phone app: into that machine, at this workspace
 		case !m.Local:
 			s.dockInto(m.ID)
 		default:
@@ -437,7 +436,7 @@ func (s *Store) dockFootRow(c *ui.Context, k Ink, wide bool) {
 		btn("＋ Room", "New room", s.openRoom)
 		ui.Box(c).Grow(1).Height(1)
 		if s.p6.narrow {
-			btn("Close", "Close the dock", func() { d.open, d.hot = false, false })
+			// No Close on a phone (owner 12-18): the title again, or a press beside it, puts it away.
 			return
 		}
 		if d.hidden {
@@ -565,6 +564,7 @@ func (s *Store) dockOrderAct(c *ui.Context, k Ink, p *sandboxPanel, o sandboxOrd
 // dockMachineActs is what a machine's line offers in the table: SHARE for a
 // sandbox or an open room of it, Remove for a sandbox this account ordered.
 func (s *Store) dockMachineActs(c *ui.Context, k Ink, m *Machine) {
+	s.dockPairAct(c, k, m) // the phone app: a machine that asks to be paired first
 	own := p7RoomsOwn(s.p7Devices.rows, m.ID)
 	if (own != nil && own.State == "open") || (own == nil && m.sandboxDevice) {
 		id := m.ID

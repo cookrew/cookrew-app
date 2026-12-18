@@ -68,117 +68,134 @@ func (s *Store) workspaceMoreMenu(c *ui.Context, k Ink, w, h float32) {
 		menu := ui.Column(c).Absolute().Top(44).Right(16+s.p7Bar()).Width(width).Padding(4).Background(k.Card).Radius(k.R(12)).
 			Border(1, k.Hair2).Shadow(0, 10, 28, 0, k.shadow(k.Shadow))
 		k.Panel(menu, "menu").OnClick(func() {}).Children(func() {
-			busy, total := s.moreCounts()
-			ui.Row(c).FillWidth().Padding(7, 8, 8, 8).Gap(8).AlignItems(ui.Center).Children(func() {
-				phase := "idle"
-				if busy > 0 {
-					phase = "thinking"
-				}
-				s.inkFace(c, FaceOf("cookrew", "", InkStatus(phase), false, "mini"), 14, InkStatus(phase))
-				ui.Text(c, fmt.Sprintf("%d/%d WORKING", busy, total)).Font(Mono).FontSize(10).LetterSpacing(1).TextColor(k.InkSoft).NoWrap()
-				if s.shell.demo {
-					ui.Box(c).Size(21, 17).Padding(2, 4).Radius(k.R(4)).Background(k.VioletSoft).Label("Demo data").Children(func() {
-						k.CrGlyph(c, "demo", k.Ink, 11)
-					})
-				}
+			if s.ConsoleAccount == nil {
+				s.moreMenuRows(c, k, w)
+				return
+			}
+			// The phone app's account heads its menu (phone_home.go); the two together scroll
+			// within the screen.
+			ui.Scroll(c.Key("more-scroll")).FillWidth().MaxHeight(max(120, h-60)).Children(func() {
+				ui.Column(c).FillWidth().Children(func() {
+					s.consoleAccountRows(c, k)
+					s.moreMenuRows(c, k, w)
+				})
 			})
-			ui.Box(c).FillWidth().Height(1).Background(k.Rule).Margin(0, 0, 4, 0)
-			s.fullMoreRows(c, k, w)
-			s.itemMoreRows(c, k) // an artifact in full: Back and Remove, as an agent's (full_card.go)
-			if s.isRemote() {
-				tapFeel(ui.Row(c).FillWidth().Height(32).Padding(0, 8).Gap(8).AlignItems(ui.Center).Label("Connection").OnClick(s.openConnection), k.Ink, 0).Children(func() {
-					s.pathBadge(c, k)
-					s.moreLabel(c, k, "Connection")
-				})
-			}
-			// Routing is offered where the gateway is (routeState.available); until its first answer, where the source has it.
-			_, routes := s.src.(source.Routing)
-			if (s.routing != nil && s.routing.available) || (routes && (s.routing == nil || !s.routing.read)) {
-				status := ""
-				if s.routing.state != nil {
-					status = s.routing.state.Status
-				}
-				s.moreItem(c, k, "", "Routing", false, true, s.openRouting, func() {
-					lamp := k.Dim
-					switch status {
-					case "online":
-						lamp = k.Moss
-					case "offline":
-						lamp = k.Wait
-					}
-					ui.Box(c).Size(8, 8).Radius(k.R(4)).Background(lamp).Border(1, k.Rule)
-				})
-			} else {
-				// Rows that come and go with a read keep their place (steady.go).
-				steadyGap(c)
-			}
-			s.moreItem(c, k, "summary", "Activity…", false, true, s.openMetrics, nil)
-			sounds := "Sounds on"
-			if sh.soundsOff {
-				sounds = "Sounds off"
-			}
-			s.moreItem(c, k, "speaker", sounds, !sh.soundsOff, true, func() {
-				sh.soundsOff = !sh.soundsOff
-				s.saveShellPrefs()
-				s.moreOpen = false
-			}, nil)
-			if sh.notifyKnown && sh.notify != nil {
-				on := *sh.notify
-				label := "Notifications off"
-				if on {
-					label = "Notifications on"
-				}
-				s.moreItem(c, k, "dot", label, on, true, func() {
-					s.setNotifications(!on)
-					s.moreOpen = false
-				}, nil)
-			} else {
-				steadyGap(c)
-			}
-			s.moreItem(c, k, "skin", "Skin: "+skinName(s.skinID())+"…", false, true, s.openSkinSheet, nil)
-			// ⋯ → APPLE WATCH (WatchPairRow, after Skin): the sheet, and with a watch paired, forget it.
-			watch := s.watchRows()
-			for _, r := range watch {
-				s.moreItem(c, k, r.Icon, r.Label, false, true, r.Do, nil)
-			}
-			// Forget the watch comes with the read: two places, always.
-			for range 2 - len(watch) {
-				steadyGap(c)
-			}
-			s.remoteSwitchRow(c, k)
-			updates := 0
-			if st := s.updateStatus(); st != nil {
-				rows, press := updateRows(*st)
-				updates = len(rows)
-				for i, r := range rows {
-					found := i == 0 && len(rows) == 2
-					icon, act := "arrow-up", func() { s.setUpdateCheck(!st.On) }
-					if found {
-						icon, act = "arrow-down", func() { s.pressUpdate(press, st) }
-					}
-					s.moreTall(c, k, icon, r, act)
-				}
-			}
-			for range 2 - updates {
-				steadyGap(c)
-			}
-			if t := sh.telemetry; t != nil {
-				s.moreTall(c, k, "summary", telemetryRow(t.On, t.Locked), func() { s.setTelemetry(!t.On) })
-			} else {
-				steadyGap(c)
-			}
-			// No sealed-only row: the relay is sealed only, always (owner 2026-12-08).
-			steadyGap(c)
-			if _, ok := s.src.(source.LaunchSettings); ok {
-				s.moreItem(c, k, "terminal", "Launch settings", false, true, s.openLaunchSettings, nil)
-			}
-			// The person's own report, with no crash behind it (crash_sheet.go): where there is a folder to keep it.
-			if s.Crashes != nil {
-				s.moreItem(c, k, "summary", "Report a problem…", false, true, s.openReportProblem, nil)
-			}
-			s.moreItem(c, k, "expand", "Refresh", false, true, s.resync, nil)
 		})
 	})
+}
+
+// moreMenuRows are ⋯'s rows, in their order.
+func (s *Store) moreMenuRows(c *ui.Context, k Ink, w float32) {
+	sh := &s.shell
+	busy, total := s.moreCounts()
+	ui.Row(c).FillWidth().Padding(7, 8, 8, 8).Gap(8).AlignItems(ui.Center).Children(func() {
+		phase := "idle"
+		if busy > 0 {
+			phase = "thinking"
+		}
+		s.inkFace(c, FaceOf("cookrew", "", InkStatus(phase), false, "mini"), 14, InkStatus(phase))
+		ui.Text(c, fmt.Sprintf("%d/%d WORKING", busy, total)).Font(Mono).FontSize(10).LetterSpacing(1).TextColor(k.InkSoft).NoWrap()
+		if s.shell.demo {
+			ui.Box(c).Size(21, 17).Padding(2, 4).Radius(k.R(4)).Background(k.VioletSoft).Label("Demo data").Children(func() {
+				k.CrGlyph(c, "demo", k.Ink, 11)
+			})
+		}
+	})
+	ui.Box(c).FillWidth().Height(1).Background(k.Rule).Margin(0, 0, 4, 0)
+	s.fullMoreRows(c, k, w)
+	s.itemMoreRows(c, k) // an artifact in full: Back and Remove, as an agent's (full_card.go)
+	if s.isRemote() {
+		tapFeel(ui.Row(c).FillWidth().Height(32).Padding(0, 8).Gap(8).AlignItems(ui.Center).Label("Connection").OnClick(s.openConnection), k.Ink, 0).Children(func() {
+			s.pathBadge(c, k)
+			s.moreLabel(c, k, "Connection")
+		})
+	}
+	// Routing is offered where the gateway is (routeState.available); until its first answer, where the source has it.
+	_, routes := s.src.(source.Routing)
+	if (s.routing != nil && s.routing.available) || (routes && (s.routing == nil || !s.routing.read)) {
+		status := ""
+		if s.routing.state != nil {
+			status = s.routing.state.Status
+		}
+		s.moreItem(c, k, "", "Routing", false, true, s.openRouting, func() {
+			lamp := k.Dim
+			switch status {
+			case "online":
+				lamp = k.Moss
+			case "offline":
+				lamp = k.Wait
+			}
+			ui.Box(c).Size(8, 8).Radius(k.R(4)).Background(lamp).Border(1, k.Rule)
+		})
+	} else {
+		// Rows that come and go with a read keep their place (steady.go).
+		steadyGap(c)
+	}
+	s.moreItem(c, k, "summary", "Activity…", false, true, s.openMetrics, nil)
+	sounds := "Sounds on"
+	if sh.soundsOff {
+		sounds = "Sounds off"
+	}
+	s.moreItem(c, k, "speaker", sounds, !sh.soundsOff, true, func() {
+		sh.soundsOff = !sh.soundsOff
+		s.saveShellPrefs()
+		s.moreOpen = false
+	}, nil)
+	if sh.notifyKnown && sh.notify != nil {
+		on := *sh.notify
+		label := "Notifications off"
+		if on {
+			label = "Notifications on"
+		}
+		s.moreItem(c, k, "dot", label, on, true, func() {
+			s.setNotifications(!on)
+			s.moreOpen = false
+		}, nil)
+	} else {
+		steadyGap(c)
+	}
+	s.moreItem(c, k, "skin", "Skin: "+skinName(s.skinID())+"…", false, true, s.openSkinSheet, nil)
+	// ⋯ → APPLE WATCH (WatchPairRow, after Skin): the sheet, and with a watch paired, forget it.
+	watch := s.watchRows()
+	for _, r := range watch {
+		s.moreItem(c, k, r.Icon, r.Label, false, true, r.Do, nil)
+	}
+	// Forget the watch comes with the read: two places, always.
+	for range 2 - len(watch) {
+		steadyGap(c)
+	}
+	s.remoteSwitchRow(c, k)
+	updates := 0
+	if st := s.updateStatus(); st != nil {
+		rows, press := updateRows(*st)
+		updates = len(rows)
+		for i, r := range rows {
+			found := i == 0 && len(rows) == 2
+			icon, act := "arrow-up", func() { s.setUpdateCheck(!st.On) }
+			if found {
+				icon, act = "arrow-down", func() { s.pressUpdate(press, st) }
+			}
+			s.moreTall(c, k, icon, r, act)
+		}
+	}
+	for range 2 - updates {
+		steadyGap(c)
+	}
+	if t := sh.telemetry; t != nil {
+		s.moreTall(c, k, "summary", telemetryRow(t.On, t.Locked), func() { s.setTelemetry(!t.On) })
+	} else {
+		steadyGap(c)
+	}
+	// No sealed-only row: the relay is sealed only, always (owner 2026-12-08).
+	steadyGap(c)
+	if _, ok := s.src.(source.LaunchSettings); ok {
+		s.moreItem(c, k, "terminal", "Launch settings", false, true, s.openLaunchSettings, nil)
+	}
+	// The person's own report, with no crash behind it (crash_sheet.go): where there is a folder to keep it.
+	if s.Crashes != nil {
+		s.moreItem(c, k, "summary", "Report a problem…", false, true, s.openReportProblem, nil)
+	}
+	s.moreItem(c, k, "expand", "Refresh", false, true, s.resync, nil)
 }
 
 // skinID is the skin the app wears ("ink" until the account's is read).

@@ -185,6 +185,13 @@ type Store struct {
 	daemonWords   string
 	// OpenMachine goes into another machine of the account (the console's router; machine-opener.ts).
 	OpenMachine func(id string)
+	// OpenMachineAt goes into another machine at one of its workspaces (the phone app's dock).
+	OpenMachineAt func(id, workspace string)
+	// MoreMachines are the account's machines the phone app's console knows and this
+	// machine's own read does not (the dock lists them, phone_home.go).
+	MoreMachines func() []Machine
+	// ConsoleAccount is the phone app's own account, worn as the bar's avatar (phone_home.go).
+	ConsoleAccount *ConsoleAccount
 	// OnConsole: the console's Devices level, which no machine serves (its new device sheet is the console's).
 	OnConsole bool
 	// Clouds orders and ends cloud sandboxes where the source does not (the console's registry routes).
