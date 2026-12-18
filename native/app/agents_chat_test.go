@@ -790,6 +790,7 @@ func TestInterruptedPromptLeavesTheRound(t *testing.T) {
 // A portrait phone keeps one column: the feed full width, the bench and the shelf as stations
 // behind 44-high tabs (owner 12-10: 当前desktop视图适配一下手机竖屏版本).
 func TestChatPhoneStations(t *testing.T) {
+	sorbetOn(t)
 	// THE PHONE'S CHAT PAGE ALONE (owner 12-17: 「这一屏只显示chat页面即可，bench和shelf都可以在胶囊里打开，
 	// 另外在胶囊里增加new agent和new artifact的选项，分别在agents/artifacts列表all的左边」): no tabs; the
 	// capsule's lists open the bench and the shelf (ALL ›), and + NEW left of ALL lists the makers.

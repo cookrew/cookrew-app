@@ -143,16 +143,18 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 			name := func(w float32) {
 				s.nameHostWith(c, head, nameAtFull, a.ID, a.Name, nameLook{faceFont, g.title, 600, titleInk, whoW}, nil, func(shown string) ui.Element {
 					t := ui.Text(c, shown).Font(faceFont).FontSize(g.title).FontWeight(600).LetterSpacing(g.title / 100).LineHeight(1.15).TextColor(titleInk).SingleLine()
-					if k.sorbet != nil && g.phone {
+					if k.sorbet != nil {
 						return t.Font(sorbetHeavy).MaxWidth(w)
 					}
 					return t.Width(w)
 				})
 			}
-			if k.sorbet != nil && g.phone {
+			if k.sorbet != nil {
 				ui.Row(c).AlignItems(ui.Center).Gap(7).Children(func() {
 					name(max(1, whoW-70))
-					s.stateWordSized(c, head, a, status, g.state)
+					if !activityBelowTools {
+						s.stateWordSized(c, head, a, status, g.state)
+					}
 				})
 				agentMetaLine(c, k, s.agentMeta(k, a.ID, a.Harness))
 				return

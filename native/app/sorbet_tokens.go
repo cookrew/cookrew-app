@@ -40,6 +40,9 @@ const (
 	sorbetBarH      = sorbetTabH + 2*sorbetBarPad
 	sorbetBarGap    = 10
 	sorbetBarLift   = sorbetBarH + sorbetBarGap
+	// tiltCorner is how far the ghost card's corners peek out (the phone's −4° on a 358 card):
+	// a wider card tilts less, so a desk's shows the same sliver and not a wedge.
+	tiltCorner = 12.5
 )
 
 type sorbetPalette struct {
@@ -47,12 +50,12 @@ type sorbetPalette struct {
 	black, white, shadow                                                         ui.Color
 }
 
-// sorbetPhone turns the phone look on; the renderer-parity tests turn it off, since the
-// React renderer they compare against still draws the earlier phone look.
-var sorbetPhone = true
+// sorbetLook turns the flat look on, at every width on the default skin; the renderer-parity
+// tests turn it off, since the React renderer they compare against still draws the earlier look.
+var sorbetLook = true
 
 func mobileInk(k Ink, width float32) Ink {
-	if !sorbetPhone || width > p6NarrowW || k.Skin != "ink" {
+	if !sorbetLook || k.Skin != "ink" {
 		return k
 	}
 	tint := func(light, dark string) ui.Color {

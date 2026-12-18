@@ -1,6 +1,7 @@
 package app
 
 import (
+	"math"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -52,7 +53,7 @@ func sorbetCard(c *ui.Context, k Ink, width float32, label string, press func(),
 		art = min(float32(112), max(0, w-230)) // the face and the name take the room
 	}
 	ui.Box(c).Size(w, h).AlignSelf(ui.Center).Margin(tiltGap, 0).Shrink(0).Children(func() {
-		ui.Box(c).Absolute().Size(w, h).Top(tiltOffset).Radius(k.R(tiltRadius)).Background(t.lilacA).Rotate(tiltAngle).IgnoreInput(true)
+		ui.Box(c).Absolute().Size(w, h).Top(tiltOffset).Radius(k.R(tiltRadius)).Background(t.lilacA).Rotate(sorbetTilt(w)).IgnoreInput(true)
 		face := ui.Row(c.Key("sorbet-hero")).Absolute().ZIndex(1).Size(w, h).AlignItems(ui.Center).Padding(0, 10, 0, sorbetMargin).
 			Radius(k.R(tiltRadius)).Gradient(t.peachA, t.peachB, 180)
 		if press != nil {
@@ -74,4 +75,14 @@ func sorbetCount(c *ui.Context, k Ink, n int, inverted bool) {
 	ui.Row(c).MinWidth(20).Height(20).Padding(0, 6).Radius(k.R(10)).AlignItems(ui.Center).Justify(ui.Center).Background(bg).IgnoreInput(true).Children(func() {
 		ui.Text(c, text).Font(k.Face).FontWeight(800).FontSize(sorbetBadge).TextColor(fg).NoWrap()
 	})
+}
+
+// sorbetTilt is the ghost card's angle for a card w wide: Sorbet's −4° on a phone, less on a
+// wider card, so its corners peek out by the same tiltCorner points.
+func sorbetTilt(w float32) float32 {
+	if w <= 0 {
+		return tiltAngle
+	}
+	deg := float32(math.Asin(math.Min(1, float64(tiltCorner/(w/2))))) * 180 / math.Pi
+	return -min(-tiltAngle, deg)
 }
