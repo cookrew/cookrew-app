@@ -215,7 +215,8 @@ func (k Ink) shadow(c ui.Color) ui.Color {
 // primaryInk is the ink on a primary (gold) fill: a VI theme's on-gold, and
 // Paper's own ink as it always was (on-gold is dark where Paper's night ink is light).
 func (k Ink) primaryInk() ui.Color {
-	if k.VI != nil {
+	// The flat look's gold is black: its on-gold, white, letters it.
+	if k.VI != nil || k.sorbet != nil {
 		return k.OnGold
 	}
 	return k.Ink
