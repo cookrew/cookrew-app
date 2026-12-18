@@ -9,6 +9,25 @@ import (
 	"github.com/cookrew/cookrew-app/native/core/console/consoletest"
 )
 
+func TestP5InviteMarkClearsTheLead(t *testing.T) {
+	for _, width := range []int{390, 1180} {
+		k := InkOf("ink", false)
+		tt := ui.NewTester(func(ctx *ui.Context) {
+			p5InviteView(ctx, k, p5InviteState{kind: "loading"}, false, false, "", 1.79e12,
+				func() {}, func() {}, func() {}, func() {}, func() {})
+		}, width, 760)
+		tt.Frame()
+		mark, markOK := tt.Find(ProductName)
+		lead, leadOK := tt.Find("Opening the invite…")
+		if !markOK || !leadOK {
+			t.Fatalf("width %v: missing mark or lead", width)
+		}
+		if mark.Y+mark.H > lead.Y {
+			t.Errorf("width %v: mark %v overlaps lead %v", width, mark, lead)
+		}
+	}
+}
+
 // THE SIGNED-OUT INVITE IN A SKIN'S FACE (Test Line #1, 0.7.15 point 5): the
 // sentence over SIGN IN was a box one line tall and 266 wide, Chrome's serif
 // width. In Glass's mono it wrapped, and the button covered its second line.

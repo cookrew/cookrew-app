@@ -54,7 +54,7 @@ func p8ConsoleWith(t *testing.T, d p8Data, reg *consoletest.Registry, at console
 	reg.Push.Key = "BAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0A"
 	kept, pending, keys := &console.MemKV{}, &console.MemKV{}, &console.MemDevices{}
 	p := loadConsole(t, reg, kept, pending, keys, console.DevicesRoute)
-	p.until(t, "the sign-in page", func() bool { return p.tt.HasText("Your machines and their agents, from any browser.") })
+	p.until(t, "the sign-in page", func() bool { return p.tt.HasText("A workspace for people and AI agents to make ideas real.") })
 	p.click(t, "Sign in")
 	p.until(t, "the trip to the auth host", func() bool { return p.went1() != "" })
 	p = loadConsole(t, reg, kept, pending, keys, backTo(reg, p.went1()))
