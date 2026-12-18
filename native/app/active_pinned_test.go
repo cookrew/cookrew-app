@@ -26,8 +26,14 @@ func TestActiveCardClearsThePinnedRail(t *testing.T) {
 			t.Fatalf("at %dpt the Active card (%+v) must start after the bench (%+v) and end before the rail (%+v)", width, hero, bench, grip)
 		}
 	}
+	grip := pdFind(t, tt, "Resize the pinned rail")
+	x, y := grip.X+grip.W/2, grip.Y+grip.H/2
+	tt.Press(x, y)
+	tt.Frame()
+	tt.Release(x, y)
+	settle(tt)
 	if got := s.railPrefOf(ws).Width; got != pref.Width {
-		t.Fatalf("resizing the window changed the saved panel width: %v", got)
+		t.Fatalf("resizing the window or clicking the grip changed the saved panel width: %v", got)
 	}
 	shot(t, tt, "active-pinned-narrow-desk.png")
 

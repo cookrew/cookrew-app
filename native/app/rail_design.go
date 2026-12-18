@@ -248,13 +248,12 @@ func (s *Store) railDesignResize(c *ui.Context, k Ink, x, y, h, w float64) {
 		if !st.resizing {
 			st.resizing, st.resizeW = true, w
 		}
-		nw := st.resizeW - float64(dx)
-		if nw < 220 {
-			nw = 220
+		// A click on a temporarily narrowed grip must not replace the saved width.
+		if dx == 0 {
+			return
 		}
-		if nw > railDesignMaxW {
-			nw = railDesignMaxW
-		}
+		limit := min(railDesignMaxW, s.railPanelLimit(s.rail.pd.stageW))
+		nw := min(limit, max(220, st.resizeW-float64(dx)))
 		p := s.railPrefOf(s.railWorkspace())
 		p.Width = nw
 		s.setRailPref(s.railWorkspace(), p)

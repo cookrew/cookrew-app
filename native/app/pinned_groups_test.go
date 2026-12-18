@@ -5,6 +5,21 @@ import (
 	"testing"
 )
 
+func TestPinnedSplitsStackWithoutChangingTheSavedLayout(t *testing.T) {
+	l := pdMove(pdDefault([]string{"a", "b"}), "b", pdTarget{Float: -1, Path: []int{0}, Zone: pdCenter}, 0, 0)
+	root := pdMove(l, "b", pdTarget{Float: -1, Zone: pdRight}, 0, 0).Root
+	for _, width := range []float64{290, 520} {
+		groups, _ := pdLay(pdStackToFit(root, width), 0, 0, width, 500)
+		if len(groups) != 2 || groups[0].W < pdGroupMinW || groups[1].W < pdGroupMinW {
+			t.Fatalf("at %.0fpt: groups do not fit: %+v", width, groups)
+		}
+		stacked := groups[0].X == groups[1].X
+		if stacked != (width == 290) || !slices.Equal(groups[1].Path, []int{1}) || root.Dir != pdRow {
+			t.Fatalf("at %.0fpt: unexpected projection: stacked=%v, saved direction=%v, second path=%v", width, stacked, root.Dir, groups[1].Path)
+		}
+	}
+}
+
 func TestDockDefaultStacksEachCardAsItsOwnGroup(t *testing.T) {
 	l := pdDefault([]string{"a", "b", "c"})
 	if l.Root.Dir != pdCol || len(l.Root.Kids) != 3 {

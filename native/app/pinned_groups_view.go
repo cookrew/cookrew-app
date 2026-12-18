@@ -102,17 +102,25 @@ func (s *Store) railPanelW(w float64) float64 {
 		pw = pref
 	}
 	pw = math.Max(pw, pdMinW(s.pdNow(phone).Root))
+	return math.Min(pw, s.railPanelLimit(w))
+}
+
+func (s *Store) railPanelLimit(w float64) float64 {
 	limit := w - 2*railDesignMargin
-	if !phone && s.chatPageOn() {
+	if !p6Narrow(w) && s.chatPageOn() {
 		limit -= s.agentsStageLeft(w) + chatSideMinW + chatActiveMinW
 	}
-	return math.Min(pw, limit)
+	return limit
 }
 
 // pdPanelBody draws the panel's groups in its body: x, y is the body's top left in the
 // stage, w×h its size; the body is drawn from 0, top in the panel.
 func (s *Store) pdPanelBody(c *ui.Context, k Ink, l pdLayout, x, y float64, top, w, h float32, phone bool) {
-	groups, sashes := pdLay(l.Root, 0, float64(top), float64(w), float64(h))
+	root := l.Root
+	if !phone && s.chatPageOn() {
+		root = pdStackToFit(root, float64(w))
+	}
+	groups, sashes := pdLay(root, 0, float64(top), float64(w), float64(h))
 	for _, g := range groups {
 		s.pdGroup(c, k, l, -1, g, x, y-float64(top))
 	}

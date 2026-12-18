@@ -457,6 +457,36 @@ func pdMinW(n pdNode) float64 {
 	return w
 }
 
+// pdStackToFit shows side-by-side splits as stacked groups when their saved
+// shares cannot fit the panel. Paths and the saved split tree stay unchanged.
+func pdStackToFit(n pdNode, width float64) pdNode {
+	if n.group() {
+		return n
+	}
+	sizes := n.Sizes
+	if len(sizes) != len(n.Kids) {
+		sizes = evenShares(len(n.Kids))
+	}
+	if n.Dir == pdRow {
+		for i, child := range n.Kids {
+			if sizes[i]*width < pdMinW(child) {
+				n.Dir = pdCol
+				break
+			}
+		}
+	}
+	kids := make([]pdNode, len(n.Kids))
+	for i, child := range n.Kids {
+		childWidth := width
+		if n.Dir == pdRow {
+			childWidth *= sizes[i]
+		}
+		kids[i] = pdStackToFit(child, childWidth)
+	}
+	n.Kids = kids
+	return n
+}
+
 // pdBox is a group or a sash laid out, in its root's points.
 type pdBox struct {
 	Path       []int
