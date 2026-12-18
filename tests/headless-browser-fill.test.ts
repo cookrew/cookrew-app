@@ -58,7 +58,7 @@ function reactLikePage(): { context: Record<string, unknown>; changes: string[];
   }
 }
 
-function engineOn(page: ReturnType<typeof reactLikePage>): HeadlessBrowserCommandEngine {
+function engineOn(page: { context: Record<string, unknown> }): HeadlessBrowserCommandEngine {
   const node: BrowserNodeData = {
     kind: 'browser', id: 'b1', name: 'Login', url: 'https://example.test',
     tabs: [{ id: 't1', url: 'https://example.test', title: '' }], activeTabId: 't1',
@@ -89,7 +89,82 @@ describe('fill/type reach a framework-controlled input', () => {
     const page = reactLikePage()
     const engine = engineOn(page)
     await engine.run(['fill', 'Login', '#email', 'owner@'], 'agent')
-    await expect(engine.run(['type', 'Login', '#email', 'example.com'], 'agent')).resolves.toBe('Typed')
+    await expect(engine.run(['type', 'Login', '#email', 'example.com'], 'agent')).resolves.toBe(
+      'Typed (after 6 characters already in the field)'
+    )
     expect(page.changes).toEqual(['owner@', 'owner@example.com'])
+  })
+})
+
+// Live 2026-12-17: a liaison agent posted into Telegram Web while the owner had
+// an unsent draft there; the sent message began with the draft. Telegram's box
+// is a contenteditable div: `el.value = x` changed nothing on screen. This fake
+// editor keeps its words the way a contenteditable does and answers execCommand
+// at the selection, as the browser does.
+function richTextPage(draft: string, opts: { refuses?: boolean } = {}) {
+  const editor = {
+    isContentEditable: true,
+    text: draft,
+    inputs: 0,
+    get innerText(): string { return this.text },
+    set textContent(next: string) { this.text = next },
+    focus(): void {},
+    dispatchEvent(): boolean { editor.inputs += 1; return true }
+  }
+  let range = { whole: false }
+  const document = {
+    querySelector: () => editor,
+    createRange: () => {
+      const r = { whole: false, selectNodeContents() { r.whole = true }, collapse() { r.whole = false } }
+      return r
+    },
+    execCommand(command: string, _ui: boolean, value?: string): boolean {
+      if (opts.refuses) return false
+      if (command === 'delete' && range.whole) editor.text = ''
+      if (command === 'insertText') editor.text = range.whole ? value ?? '' : editor.text + (value ?? '')
+      editor.inputs += 1
+      return true
+    }
+  }
+  const getSelection = () => ({ removeAllRanges() {}, addRange(r: { whole: boolean }) { range = r } })
+  class InputEvent { constructor(public type: string) {} }
+  class Never {}
+  return {
+    editor,
+    context: {
+      document, window: { getSelection }, InputEvent, Event: InputEvent, Object,
+      HTMLInputElement: Never, HTMLTextAreaElement: Never, HTMLSelectElement: Never
+    }
+  }
+}
+
+describe('fill/type reach a rich-text box (contenteditable)', () => {
+  it('fill replaces an unsent draft and says it did', async () => {
+    const page = richTextPage('owner draft')
+    await expect(engineOn(page).run(['fill', 'Login', '.input-message-input', 'agent reply'], 'agent')).resolves.toBe(
+      'Filled (replaced 11 characters that were in the field)'
+    )
+    expect(page.editor.text).toBe('agent reply')
+  })
+
+  it('fill into an empty box says only Filled', async () => {
+    const page = richTextPage('')
+    await expect(engineOn(page).run(['fill', 'Login', '.input-message-input', 'hi'], 'agent')).resolves.toBe('Filled')
+    expect(page.editor.text).toBe('hi')
+  })
+
+  it('type goes after what is there and says so', async () => {
+    const page = richTextPage('hello')
+    await expect(engineOn(page).run(['type', 'Login', '.input-message-input', ' world'], 'agent')).resolves.toBe(
+      'Typed (after 5 characters already in the field)'
+    )
+    expect(page.editor.text).toBe('hello world')
+  })
+
+  it('an editor that refuses insertText still ends up holding only the new words', async () => {
+    const page = richTextPage('owner draft', { refuses: true })
+    await engineOn(page).run(['fill', 'Login', '.input-message-input', 'agent reply'], 'agent')
+    expect(page.editor.text).toBe('agent reply')
+    expect(page.editor.inputs).toBeGreaterThan(0)
   })
 })

@@ -3,6 +3,7 @@ import { cookrew } from './api'
 import { activeBrowserTab, browserTabs } from '../../shared/model'
 import type { CanvasNode, BrowserNodeData, BrowserTab } from '../../shared/model'
 import { ROOM_BROWSE_COMMAND } from '../../shared/room-cards'
+import { textEntryScript } from '../../shared/text-entry-script'
 import { runMemberWebview, type WebviewInputEvent } from './room-browse-webview'
 
 type WebviewElement = HTMLElement & {
@@ -299,21 +300,12 @@ async function runBrowserCommand(args: string[], terminalId: string): Promise<st
     case 'click':
       return withElement(webview, params[0], `el.click(); return 'Clicked'`)
     case 'fill':
-      return withElement(
-        webview,
-        params[0],
-        `el.focus(); el.value = ${JSON.stringify(params[1] ?? '')};
-         el.dispatchEvent(new Event('input', { bubbles: true }));
-         el.dispatchEvent(new Event('change', { bubbles: true }));
-         return 'Filled'`
-      )
+      return withElement(webview, params[0], textEntryScript('fill', params[1] ?? ''))
     case 'type':
       return withElement(
         webview,
         params.length > 1 ? params[0] : ':focus',
-        `el.focus(); el.value = (el.value || '') + ${JSON.stringify(params[params.length - 1] ?? '')};
-         el.dispatchEvent(new Event('input', { bubbles: true }));
-         return 'Typed'`
+        textEntryScript('type', params[params.length - 1] ?? '')
       )
     case 'key':
       return webview.executeJavaScript(

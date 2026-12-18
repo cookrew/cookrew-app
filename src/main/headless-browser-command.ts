@@ -13,6 +13,7 @@ import type { WorkspaceStore } from './store'
 import { backingOf, type HeadlessBrowserManager } from './headless-browser-manager'
 import type { BrowserInstance } from './browser-instance'
 import { parseUseUrl } from '../shared/use-url'
+import { textEntryScript } from '../shared/text-entry-script'
 import { LABEL_MAX, type UseSignal } from '../shared/use-signal'
 import { handlesUseCommand, runUseCommand, shotName } from './use-commands'
 import { NativeClickUnplaced, type NativePageDriver } from './native-page-driver'
@@ -141,27 +142,6 @@ const SNAPSHOT_SCRIPT = `(() => {
   }
   return 'viewport: ' + innerWidth + 'x' + innerHeight + '  url: ' + location.href + '  title: ' + document.title + '\\n' + out.join('\\n')
 })()`
-
-/**
- * Set a form field's value the way a keystroke does.
- *
- * React (and every framework copying its value tracker) keeps an OWN `value`
- * accessor on a controlled input that records each write. A plain
- * `el.value = x` goes through it, so the `input` event that follows compares
- * equal, onChange never fires, the framework's state stays empty and its next
- * render puts the empty value back — the Solis login e-mail that emptied
- * itself between two commands (2026-11-04). Writing through the PROTOTYPE's
- * setter skips the tracker. Anything without a native value setter (a
- * contenteditable) keeps the plain assignment.
- */
-const SET_VALUE = `((el, value) => {
-  const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype
-    : el instanceof HTMLSelectElement ? HTMLSelectElement.prototype
-    : el instanceof HTMLInputElement ? HTMLInputElement.prototype : null
-  const setter = proto ? Object.getOwnPropertyDescriptor(proto, 'value')?.set : undefined
-  if (setter) setter.call(el, value)
-  else el.value = value
-})`
 
 /**
  * The element whose own visible text is exactly `want`, or the smallest such
@@ -390,21 +370,12 @@ export class HeadlessBrowserCommandEngine {
         return String(result)
       }
       case 'fill':
-        return withElement(
-          instance,
-          params[0],
-          `el.focus(); ${SET_VALUE}(el, ${JSON.stringify(params[1] ?? '')});
-           el.dispatchEvent(new Event('input', { bubbles: true }));
-           el.dispatchEvent(new Event('change', { bubbles: true }));
-           return 'Filled'`
-        )
+        return withElement(instance, params[0], textEntryScript('fill', params[1] ?? ''))
       case 'type':
         return withElement(
           instance,
           params.length > 1 ? params[0] : ':focus',
-          `el.focus(); ${SET_VALUE}(el, (el.value || '') + ${JSON.stringify(params[params.length - 1] ?? '')});
-           el.dispatchEvent(new Event('input', { bubbles: true }));
-           return 'Typed'`
+          textEntryScript('type', params[params.length - 1] ?? '')
         )
       case 'key':
         return String(
