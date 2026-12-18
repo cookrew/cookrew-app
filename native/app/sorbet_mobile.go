@@ -19,7 +19,7 @@ var sorbetArt = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" 
 <circle cx="49" cy="15" r="4" fill="#FFFDF9"/><circle cx="147" cy="71" r="3" fill="#FFFDF9"/>
 </svg>`))
 
-func sorbetActive(c *ui.Context, k Ink, width float32, count int, hitl []FleetAgent) {
+func sorbetActive(c *ui.Context, k Ink, width float32, compact bool, count int, hitl []FleetAgent) {
 	t := k.sorbet
 	detail := strings.ToLower(chatHitlWords(hitl))
 	if strings.HasPrefix(detail, "1 need you") {
@@ -28,13 +28,22 @@ func sorbetActive(c *ui.Context, k Ink, width float32, count int, hitl []FleetAg
 	if detail == "" {
 		detail = "All caught up"
 	}
-	sorbetCard(c, k, width, "", nil, func(art float32) {
-		ui.Column(c).Grow(1).Shrink(1).Gap(3).Children(func() {
+	titleSize := float32(sorbetDisplay)
+	if compact {
+		titleSize = 20
+	}
+	sorbetCard(c, k, width, compact, "", nil, func(art float32) {
+		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(3).Children(func() {
 			ui.Row(c).AlignItems(ui.Center).Gap(9).Children(func() {
-				ui.Text(c, "Active").Font(sorbetHeavy).FontSize(sorbetDisplay).FontWeight(800).LetterSpacing(-.4).LineHeight(1.15).TextColor(t.black)
+				ui.Text(c, "Active").Font(sorbetHeavy).FontSize(titleSize).FontWeight(800).LetterSpacing(-.4).LineHeight(1.15).TextColor(t.black)
 				sorbetCount(c, k, count, false)
 			})
-			ui.Text(c, detail).Font(k.Face).FontSize(sorbetMeta).FontWeight(700).TextColor(t.black).Wrap()
+			summary := ui.Text(c, detail).Font(k.Face).FontSize(sorbetMeta).FontWeight(700).TextColor(t.black)
+			if compact {
+				summary.SingleLine().Shrink(1)
+			} else {
+				summary.Wrap()
+			}
 		})
 		if art > 55 {
 			ui.Image(c, sorbetArt).Size(art, art*108/154).IgnoreInput(true)
@@ -44,20 +53,25 @@ func sorbetActive(c *ui.Context, k Ink, width float32, count int, hitl []FleetAg
 
 // sorbetCard is the tilted peach card over the feed; body lays out its row, given the art's
 // width. With press, the whole card is one button named label.
-func sorbetCard(c *ui.Context, k Ink, width float32, label string, press func(), body func(art float32)) {
+func sorbetCard(c *ui.Context, k Ink, width float32, compact bool, label string, press func(), body func(art float32)) {
 	t := k.sorbet
-	w := width - 2*tiltMargin
-	const h = 108
+	w := max(1, width-2*tiltMargin)
+	h, gap, radius := float32(108), float32(tiltGap), float32(tiltRadius)
 	art := min(float32(146), max(0, w-190))
 	if press != nil {
 		art = min(float32(112), max(0, w-230)) // the face and the name take the room
 	}
-	ui.Box(c).Size(w, h).AlignSelf(ui.Center).Margin(tiltGap, 0).Shrink(0).Children(func() {
-		ui.Box(c).Absolute().Size(w, h).Top(tiltOffset).Radius(k.R(tiltRadius)).Background(t.lilacA).Rotate(sorbetTilt(w)).IgnoreInput(true)
+	if compact {
+		h, gap, radius, art = 62, 6, sorbetPanelR, 0
+	}
+	ui.Box(c).Size(w, h).AlignSelf(ui.Center).Margin(gap, 0).Shrink(0).Children(func() {
+		if !compact {
+			ui.Box(c).Absolute().Size(w, h).Top(tiltOffset).Radius(k.R(radius)).Background(t.lilacA).Rotate(sorbetTilt(w)).IgnoreInput(true)
+		}
 		face := ui.Row(c.Key("sorbet-hero")).Absolute().ZIndex(1).Size(w, h).AlignItems(ui.Center).Padding(0, 10, 0, sorbetMargin).
-			Radius(k.R(tiltRadius)).Gradient(t.peachA, t.peachB, 180)
+			Radius(k.R(radius)).Gradient(t.peachA, t.peachB, 180)
 		if press != nil {
-			face = tapFeel(face.Gap(12).Label(label).Tooltip(label).OnClick(press), t.black, tiltRadius)
+			face = tapFeel(face.Gap(12).Label(label).Tooltip(label).OnClick(press), t.black, radius)
 		}
 		face.Children(func() { body(art) })
 	})

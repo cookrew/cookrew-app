@@ -562,8 +562,9 @@ func (s *Store) chatFeed(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatSta
 	}
 	col.Children(func() {
 		_, height := innerSize(c)
-		if k.sorbet != nil && height > 580 && !s.pr.trayUp {
-			s.sorbetHero(c, k, width, lanes.feed, lanes.hitl)
+		if k.sorbet != nil {
+			compact := height <= 580 || s.pr.trayUp
+			s.sorbetHero(c, k, width, compact, lanes.feed, lanes.hitl)
 		} else {
 			s.chatFeedHeader(c, k, ws, lanes, arts)
 		}
