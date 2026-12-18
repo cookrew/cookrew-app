@@ -505,7 +505,11 @@ export interface AgentGlance {
   message: string | null
 }
 
-const MAX_PROMPT_BUFFER = 2000
+/**
+ * Room for a whole brief: a prompt cut short never matches its transcript
+ * record, so the chat showed the cut prompt beside the whole one.
+ */
+const MAX_PROMPT_BUFFER = 64_000
 
 /**
  * Terminal input escape sequences: CSI with optional private prefix

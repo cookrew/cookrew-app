@@ -13,6 +13,7 @@ import {
 } from '../src/main/ask'
 import { ProducerLease, ownerHolder } from '../src/main/producer-lease'
 import type { PtySession } from '../src/main/pty'
+import { feedPromptBuffer } from '../src/shared/turn'
 
 /**
  * The ask layer's one runtime dependency on the pty module is multiplexer().
@@ -262,8 +263,30 @@ describe('askTerminal — the one-producer guard at the submit site (Sol r5 P0-1
     expect(events).toEqual([
       'guard:term-1:"fix the bug\\r"',
       'promptAgent',
-      'announce:"fix the bug\\r"'
+      'announce:"\\u001b[200~fix the bug\\u001b[201~\\r"'
     ])
+  })
+
+  it('announces a brief with blank lines as ONE prompt, whole, not its last line', async () => {
+    muxHolder.current = nativeMux([])
+    let announced = ''
+    const session = {
+      terminalId: 'term-1',
+      sessionName: 'cookrew_term-1',
+      fullText: () => '',
+      idleFor: () => 99_999,
+      noteExternalInput: (data: string) => {
+        announced = data
+      },
+      beforeOwnerInput: () => 'allow' as const
+    } as unknown as PtySession
+    const brief = `[from: Lead] What to do:\n1. ${'the long step '.repeat(200)}\n\nPlease reply with the version when it ships.`
+
+    await askTerminal(session, brief)
+    const fed = feedPromptBuffer('', announced)
+    expect(fed.submitted).toEqual([brief])
+    expect(fed.buffer).toBe('')
+    expect(fed.inPaste).toBe(false)
   })
 
   it('REFUSES the ask on preempt-failed: no submission, no announcement', async () => {
