@@ -593,10 +593,21 @@ func (s *Store) chatFeed(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatSta
 			a := lanes.feed[n-1]
 			tail += fmt.Sprintf("/%s/%v", a.ID, s.chatAt(a))
 		}
-		if tail != s.chatTail && s.chatScroll.Y >= s.chatScroll.MaxY-32 {
+		atFoot := s.chatScroll.Y >= s.chatScroll.MaxY-32
+		if s.chatAway {
+			atFoot = s.chatScroll.Y >= s.chatScroll.MaxY-2
+		}
+		if tail != s.chatTail && atFoot {
 			s.chatScroll.Y = math.MaxFloat32
 		}
 		s.chatTail = tail
+		following := atFoot || s.chatScroll.Scrolling()
+		if !following {
+			s.chatAway = true
+		} else if !s.chatScroll.Scrolling() {
+			s.chatAway = false
+		}
+		s.chatNewWatch(ws.ID, lanes.feed, following)
 		turns := ui.Scroll(c.Key("chat-turns")).FillWidth().Grow(1).Shrink(1).MinHeight(0).TrackScroll(&s.chatScroll).
 			HandleInput(s.chatBounceTake).
 			Draw(func(_ *ui.Painter, r ui.Rect) { s.chatViewH = float64(r.H) })
@@ -647,6 +658,63 @@ func (s *Store) chatFeed(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatSta
 				s.looseFeed(c, k, max(1, width-2*pad))
 			})
 		})
+		if n := len(s.chatNewIds); n > 0 && !s.chatScroll.Scrolling() {
+			s.chatNewPill(c, k, n)
+		}
+	})
+}
+
+// chatNewWatch notices messages that arrive while the reader is looking at older ones.
+// At the foot the reader sees everything (baseline follows); away from it, new or changed
+// agents stay in chatNewIds until the reader scrolls down or presses the jump pill.
+func (s *Store) chatNewWatch(wsID string, feed []FleetAgent, atFoot bool) {
+	if s.chatSeenWS != wsID || s.chatSeen == nil {
+		s.chatSeenWS = wsID
+		s.chatSeen = make(map[string]float64, len(feed))
+		for _, a := range feed {
+			s.chatSeen[a.ID] = s.chatAt(a)
+		}
+		s.chatNewIds = nil
+		return
+	}
+	if atFoot {
+		fresh := make(map[string]float64, len(feed))
+		for _, a := range feed {
+			fresh[a.ID] = s.chatAt(a)
+		}
+		s.chatSeen, s.chatNewIds = fresh, nil
+		return
+	}
+	for _, a := range feed {
+		at := s.chatAt(a)
+		if seen, ok := s.chatSeen[a.ID]; !ok || seen != at {
+			if s.chatNewIds == nil {
+				s.chatNewIds = map[string]bool{}
+			}
+			s.chatNewIds[a.ID] = true
+		}
+	}
+}
+
+// chatJumpFoot returns the feed to its newest message; pressed on the new-message pill.
+func (s *Store) chatJumpFoot() {
+	s.chatNewIds = nil
+	s.chatScroll.ScrollTo(0, math.MaxFloat32, ui.Smooth)
+}
+
+// chatNewPill is the quiet way down: while older messages are being read, a new arrival
+// shows here (not as a surprise edit at the foot). Pressing it glides to the newest message.
+func (s *Store) chatNewPill(c *ui.Context, k Ink, n int) {
+	words := "1 new message"
+	if n > 1 {
+		words = fmt.Sprintf("%d new messages", n)
+	}
+	ui.Row(c.Key("chat-new-row")).Absolute().Left(0).Right(0).Bottom(12).Justify(ui.Center).ZIndex(20).PassThrough().Children(func() {
+		tapFeel(ui.Row(c.Key("chat-new-pill")).Height(40).Padding(0, 15).Gap(7).AlignItems(ui.Center).Radius(k.R(20)).
+			Background(k.Ink).Shadow(0, 6, 18, 0, k.shadow(k.Shadow)).Children(func() {
+			ui.Text(c, "↓").Font(k.face()).FontSize(15).FontWeight(700).TextColor(k.Paper).NoWrap()
+			ui.Text(c, words).Font(k.face()).FontSize(12.5).FontWeight(700).TextColor(k.Paper).NoWrap()
+		}).Label(words+". Jump to latest").Tooltip("Jump to latest messages").OnClick(s.chatJumpFoot), k.Ink, k.R(20))
 	})
 }
 

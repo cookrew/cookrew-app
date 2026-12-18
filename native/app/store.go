@@ -323,10 +323,18 @@ type Store struct {
 	chatHeldReads map[string]*chatHeld
 	// chatClearing are Got its waiting out their Undo; chatSwipe is where a block rests under a
 	// finger (chat_actions.go).
-	chatClearing   map[string]chatCleared
-	chatSwipe      map[string]*ui.Point
-	chatScroll     ui.ScrollState
-	chatTail       string
+	chatClearing map[string]chatCleared
+	chatSwipe    map[string]*ui.Point
+	chatScroll   ui.ScrollState
+	chatTail     string
+	// chatSeen is each feed agent's chatAt when the reader last stood at the foot; while they
+	// read older messages, a changed or new agent enters chatNewIds and the feed offers a way down.
+	chatSeen   map[string]float64
+	chatNewIds map[string]bool
+	chatSeenWS string
+	// chatAway stays set once the reader leaves the foot. Content that gets shorter can make
+	// an old scroll offset look "near the foot"; only reaching the real end clears it.
+	chatAway       bool
 	hero           chatHero // the agent the phone's Active card brought up (sorbet_hero.go)
 	chatBubbleOpen map[string]map[chatBubbleKey]bool
 	chatBubbleFit  map[chatBubbleShape]int
