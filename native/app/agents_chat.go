@@ -494,7 +494,12 @@ func (s *Store) stopAgentsChat(c *ui.Context, k Ink, ws *FleetWorkspace, w, h fl
 	arts := chatArtifacts(ws, lanes)
 	width := f32(max(1, w-s.crewLeft))
 	foot := chatFoot(w) + f32(s.pr.grow) // the box's words run to lines: the feed ends over them
-	page := ui.Column(c.Key("agents-chat-" + ws.ID)).Absolute().Left(f32(s.crewLeft)).Top(0).Width(width).
+	if s.pr.trayUp {
+		// A phone's tray (model, effort, speak) stands over the box while it has the focus: the
+		// feed ends over the tray too, never under its see-through chips (owner 12-19).
+		foot += promptTrayRise - 6
+	}
+	page :=ui.Column(c.Key("agents-chat-" + ws.ID)).Absolute().Left(f32(s.crewLeft)).Top(0).Width(width).
 		Height(max(1, f32(h)-foot)).Clip()
 	page.Children(func() {
 		escapedNew := false

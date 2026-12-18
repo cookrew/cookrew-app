@@ -104,11 +104,17 @@ func (s *Store) confirmClose(c *ui.Context, k Ink, ww, wh float32) {
 		if c.Shortcut(0, ui.KeyEscape) {
 			cancel()
 		}
-		h := float32(152)
+		// The sheet fits the window: 680 on a desk, the window less a margin on a
+		// phone (a fixed 680 ran off both edges of a 400-wide phone), and the
+		// consequence's extra wrapped lines make it taller.
+		pw := min(float32(680), ww-24)
+		inner := pw - 30
+		line := float32(12.5 * 1.5)
+		h := float32(152) + (max(1, textLines(c, Sans, p.consequence, 12.5, 400, inner))-1)*line
 		if s.closeErr != "" {
-			h += 26
+			h += 8 + textLines(c, Sans, s.closeErr, 12.5, 400, inner)*line
 		}
-		panel := ui.Column(c).Absolute().Left((ww-680)/2).Top((wh-h)/2).Width(680).Padding(14).Gap(10).
+		panel := ui.Column(c).Absolute().Left((ww-pw)/2).Top((wh-h)/2).Width(pw).Padding(14).Gap(10).
 			Background(k.Card).Radius(k.R(12)).Border(1, k.Hair2).InsetShadow(3, 0, 0, 0, k.Spine()).
 			Shadow(0, 1, 2, 0, k.shadow(k.ShadowSm)).Shadow(0, 10, 28, 0, k.shadow(k.Shadow))
 		k.Panel(panel, "sheet").Key("close-panel").Label(p.title).
@@ -117,12 +123,12 @@ func (s *Store) confirmClose(c *ui.Context, k Ink, ww, wh float32) {
 				ui.Text(c, "✕").FontSize(14).FontWeight(600).TextColor(k.Ink)
 				ui.Text(c, p.title).Font(k.face()).FontSize(18).FontWeight(600).TextColor(k.Ink).NoWrap()
 			})
-			ui.Text(c, p.subject).Font(Mono).FontSize(13).FontWeight(600).TextColor(k.Ink).SingleLine().Width(650)
-			ui.Text(c, p.consequence).Font(Sans).FontSize(12.5).LineHeight(1.5).TextColor(k.Ink).Wrap().Width(650)
+			ui.Text(c, p.subject).Font(Mono).FontSize(13).FontWeight(600).TextColor(k.Ink).SingleLine().Width(inner)
+			ui.Text(c, p.consequence).Font(Sans).FontSize(12.5).LineHeight(1.5).TextColor(k.Ink).Wrap().Width(inner)
 			if s.closeErr != "" {
-				ui.Text(c, s.closeErr).Font(Sans).FontSize(12.5).TextColor(k.Wait).Width(650)
+				ui.Text(c, s.closeErr).Font(Sans).FontSize(12.5).TextColor(k.Wait).Wrap().Width(inner)
 			}
-			ui.Row(c).Width(650).Height(27).Gap(8).Justify(ui.End).Margin(4, 0, 0, 0).Children(func() {
+			ui.Row(c).Width(inner).Height(27).Gap(8).Justify(ui.End).Margin(4, 0, 0, 0).Children(func() {
 				button := func(label string, primary bool, do func()) {
 					bg, fg, border := k.Card, k.Ink, k.Rule
 					if primary {
