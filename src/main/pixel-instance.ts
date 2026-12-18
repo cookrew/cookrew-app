@@ -595,6 +595,14 @@ export class PixelInstance {
     }
   }
 
+  /** A ref of the latest snapshot, while the card still shows what it was of. */
+  elementRef(word: string): AxElementRef | null {
+    const held = this.elementRefs
+    if (held === null || this.seen === null) return null
+    if (this.subject !== null && this.seen.subject !== this.subject) return null
+    return held.refs.get(word) ?? null
+  }
+
   /**
    * One ref from the latest snapshot, acted on. Refused like any gesture of the
    * agent's (the switch, Accessibility, Stop), and only while the card still

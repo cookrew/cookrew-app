@@ -450,6 +450,20 @@ describe('cookrew browser … by element', () => {
     await expect(runUseCommand('fill', ['e3'], instance as unknown as BrowserInstance, ctx)).rejects.toThrow(/Usage: cookrew browser fill "Editor" e3 TEXT/)
   })
 
+  it('scroll over a ref wheels at that control’s middle; a ref not in the snapshot is refused', async () => {
+    const acts: unknown[] = []
+    const { instance } = rig({ perform: async (g) => void acts.push(g) })
+    const { ctx, signals } = card(instance as unknown as BrowserInstance)
+    await runUseCommand('snapshot', [], instance as unknown as BrowserInstance, ctx)
+    expect(await runUseCommand('scroll', ['down', 'e6', '120'], instance as unknown as BrowserInstance, ctx)).toBe('Scrolled down 120 over e6 (Slider)')
+    expect(acts.at(-1)).toEqual({ method: 'input.scroll', params: { x: 130, y: 220, dx: 0, dy: 120 } })
+    expect(signals.at(-1)).toMatchObject({ verb: 'scroll', point: { x: 130, y: 220 }, label: 'Slider' })
+    await expect(runUseCommand('scroll', ['down', 'e40'], instance as unknown as BrowserInstance, ctx)).rejects.toThrow(/No e40 in the latest snapshot/)
+    // No ref: the middle, as always.
+    await runUseCommand('scroll', ['up'], instance as unknown as BrowserInstance, ctx)
+    expect(acts.at(-1)).toEqual({ method: 'input.scroll', params: { x: 400, y: 300, dx: 0, dy: -300 } })
+  })
+
   it('a screen with no element list says to use tap instead', async () => {
     const instance = {
       viewport: { width: 400, height: 800 },

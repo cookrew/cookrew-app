@@ -214,13 +214,20 @@ export async function runUseCommand(
       return `Did ${name} on ${named(ref, params[0] ?? '')}`
     }
     case 'scroll': {
+      // A ref anywhere after the direction scrolls what is under that control (a list, a pane), not the middle.
+      const at = params.slice(1).find(isElementRef)
+      const rest = params.slice(1).filter((p) => !isElementRef(p))
       const direction = params[0] ?? 'down'
-      const amount = params[1] === undefined ? Math.round(viewport.height / 2) : number(params[1], 'amount')
-      const center = { x: Math.round(viewport.width / 2), y: Math.round(viewport.height / 2) }
+      const amount = rest[0] === undefined ? Math.round(viewport.height / 2) : number(rest[0], 'amount')
+      const ref = at === undefined ? null : instance.elementRef?.(refName(at))
+      if (at !== undefined && !ref) throw new Error(`No ${refName(at)} in the latest snapshot: take a snapshot first`)
+      const middle = ref ? middleOf(ref) : null
+      if (ref && !middle) throw new Error(`${refName(at ?? '')} is not on screen: scroll the card first, then snapshot again`)
+      const center = middle ?? { x: Math.round(viewport.width / 2), y: Math.round(viewport.height / 2) }
       const dy = direction === 'down' ? amount : direction === 'up' ? -amount : 0
       const dx = direction === 'right' ? amount : direction === 'left' ? -amount : 0
       if (dx === 0 && dy === 0) throw new Error('scroll takes up, down, left or right')
-      signal(ctx, 'scroll', center, viewport)
+      signal(ctx, 'scroll', center, viewport, ref ?? undefined)
       const gesture: Gesture =
         ctx.target?.use === 'computer'
           ? { method: 'input.scroll', params: { ...center, dx, dy } }
@@ -229,7 +236,7 @@ export async function runUseCommand(
               params: { x1: center.x, y1: center.y, x2: center.x - dx, y2: Math.min(Math.max(center.y - dy, 0), viewport.height), seconds: 0.3 }
             }
       await act(instance, [gesture])
-      return `Scrolled ${direction} ${amount}`
+      return `Scrolled ${direction} ${amount}${ref && at ? ` over ${named(ref, at)}` : ''}`
     }
     default:
       throw new Error(`Unknown browser command '${sub}'`)

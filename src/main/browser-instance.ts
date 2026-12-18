@@ -119,6 +119,8 @@ export interface BrowserInstance {
   /** The screen lists its controls (pixel-instance.ts · elements): `snapshot` prints them with refs. */
   readonly hasElements?: boolean
   elements?(): Promise<ElementTree>
+  /** What a ref of the latest snapshot stands for, while it still does; null otherwise. */
+  elementRef?(ref: string): AxElementRef | null
   /** A ref of the latest snapshot, acted on through accessibility where it can be. */
   actOnElement?(ref: string, action: ElementAction, value?: string): Promise<{ readonly ref: AxElementRef; readonly outcome: ElementOutcome }>
   /**

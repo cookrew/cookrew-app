@@ -2652,7 +2652,7 @@ Usage (\`crew\` is the short name: \`crew list\` = \`cookrew list\`):
                                                 owner's pointer does not move and nothing comes to the front
   cookrew browser fill \"Card\" e3 \"text\"         Set a field's (or a slider's) value; never a password field (use handoff)
   cookrew browser action \"Card\" e5 Increment    Any action the control has (Decrement, Confirm, Cancel, Pick, Raise…);
-                                                refs hold until the next snapshot
+                                                refs hold until the next snapshot; scroll \"Card\" down [N] e7 scrolls that list
   cookrew browser tap \"Card\" X Y | swipe \"Card\" X1 Y1 X2 Y2 [ms]   Point at a screen (any card)
   cookrew browser key \"Card\" cmd+s              A key or a combo (ctrl+shift+t, alt+left, F5, PageDown); on a Mac, exit 3
                                                 when its menu item is disabled: nothing was sent
