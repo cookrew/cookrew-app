@@ -86,7 +86,7 @@ func (l *p3RecLine) take() []map[string]any {
 	defer l.mu.Unlock()
 	var g []map[string]any
 	for _, m := range l.got {
-		if m["t"] != "viewport-offer" { // the cast's own size, not input
+		if m["t"] != "viewport-offer" && m["t"] != "watch-fields" { // the cast's own size and field watch, not input
 			g = append(g, m)
 		}
 	}

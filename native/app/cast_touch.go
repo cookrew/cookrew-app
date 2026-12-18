@@ -155,17 +155,33 @@ func (v *castView) touches(touches []ui.Touch, toFrame func(x, y float32) (float
 			}
 			v.touch = next
 			v.send(msg, true)
+			// One finger alone may be a tap (p3_fields.go); a second makes it a gesture.
+			v.tap = tapWatch{on: !next.multi, id: t.ID, at: nowMs()}
 			if t.X == t.StartX && t.Y == t.StartY {
 				continue
 			}
 			phase = "move"
 		}
 		x, y := toFrame(t.X, t.Y)
+		multi := v.touch.multi
 		next, msg, ok := v.touch.update(phase, t.ID, x, y)
 		if !ok {
 			continue
 		}
 		v.touch = next
 		v.send(msg, true)
+		if phase == "end" && t.Phase == ui.TouchEnded && v.tap.on && v.tap.id == t.ID && !multi {
+			v.tap.on = false
+			if now := nowMs(); isTap(t.StartX, t.StartY, t.X, t.Y, v.tap.at, now) {
+				v.tappedPage(x, y, now)
+			}
+		}
 	}
+}
+
+// tapWatch is the one finger that may yet be a tap.
+type tapWatch struct {
+	on bool
+	id uint64
+	at float64
 }

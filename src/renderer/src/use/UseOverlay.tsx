@@ -53,6 +53,8 @@ export interface FrameBox {
 }
 
 const HUES = [262, 200, 150, 28, 340, 95, 180, 300]
+/** The actions that land on a point (native/app/agent_cursors.go · pointedVerb says the same). */
+const POINTED_VERBS: ReadonlySet<string> = new Set(['tap', 'click', 'swipe', 'fill', 'menu', 'action'])
 
 function hueOf(id: string): number {
   let h = 0
@@ -317,7 +319,7 @@ export function LiveCursors({ card }: { card: string }): JSX.Element | null {
 
 function Cursor({ cursor, name }: { cursor: CardCursor; name: string }): JSX.Element {
   const hue = hueOf(cursor.agent)
-  const pointed = cursor.verb === 'tap' || cursor.verb === 'click' || cursor.verb === 'swipe' || cursor.verb === 'fill'
+  const pointed = POINTED_VERBS.has(cursor.verb)
   return (
     <div
       className={`use-cursor${cursor.returningSince !== null ? ' returning' : ''}${cursor.parked ? ' parked' : ''}`}

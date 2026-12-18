@@ -18,6 +18,77 @@ type remoteRows struct {
 	busy    bool
 	said    string
 	confirm bool // the restart's question is up
+	// asked is the panes whose Allow was pressed: only then is a row that is
+	// still off told the remove-and-add-again way round a stale entry.
+	asked map[string]bool
+	// While System Settings is open from here the rows look every
+	// remoteWaitEvery until waitUntil, so a switch turned on there shows here
+	// without Check again or a restart (Alma's settings do the same).
+	watching  bool
+	waitUntil time.Time
+}
+
+// remoteWaitEvery and remoteWaitFor: how often, and how long, the rows look
+// after Allow opened System Settings. Vars for the tests.
+var (
+	remoteWaitEvery = 2 * time.Second
+	remoteWaitFor   = 2 * time.Minute
+)
+
+// remoteSettled is both grants on: nothing left to wait for in Settings.
+func remoteSettled(a *source.RemoteAccess) bool {
+	return a != nil && a.Control.Accessibility && remoteGrant(a) == "on"
+}
+
+// remoteWatch looks again every remoteWaitEvery until both grants are on or
+// remoteWaitFor has passed; a second Allow only moves the end.
+func (s *Store) remoteWatch() {
+	r := s.remote
+	if r == nil {
+		return
+	}
+	r.waitUntil = time.Now().Add(remoteWaitFor)
+	if r.watching {
+		return
+	}
+	r.watching = true
+	go func() {
+		tick := time.NewTicker(remoteWaitEvery)
+		defer tick.Stop()
+		for {
+			select {
+			case <-s.ctx.Done():
+				return
+			case <-tick.C:
+			}
+			done := make(chan bool, 1)
+			s.update(func() {
+				if time.Now().After(r.waitUntil) || remoteSettled(r.access) {
+					r.watching = false
+					done <- true
+					return
+				}
+				s.readRemote()
+				done <- false
+			})
+			select {
+			case <-s.ctx.Done():
+				return
+			case stop := <-done:
+				if stop {
+					return
+				}
+			}
+		}
+	}()
+}
+
+// remoteFocused is the window back in front, most often from System Settings:
+// the rows read again at once rather than on the next look.
+func (s *Store) remoteFocused() {
+	if s.remote != nil && s.remote.read {
+		s.readRemote()
+	}
 }
 
 const agentsStay = "Agents keep running: their terminals live outside Cookrew and reconnect when it is back. Asks in flight are cut off and marked interrupted."
@@ -133,26 +204,30 @@ func (s *Store) remoteRowsView(c *ui.Context, k Ink, w float32) {
 		})
 		ui.Box(c).Width(w).Height(1).Background(k.Hair2)
 	}
-	stale := "Turn on " + name + " in System Settings. Already on there? Select it, press −, and add it again."
 	ui.Box(c).Width(w).Height(1).Background(k.Hair2)
 	open := func(pane string) func() {
 		return func() {
-			s.remoteDo("Turn on "+name+" there, then Check again.", func(ctx context.Context, rc source.RemoteControl) error {
+			if r.asked == nil {
+				r.asked = map[string]bool{}
+			}
+			r.asked[pane] = true
+			s.remoteDo(remoteOpened(name), func(ctx context.Context, rc source.RemoteControl) error {
 				return rc.OpenScreenSettings(ctx, pane)
 			})
+			s.remoteWatch()
 		}
 	}
 	screen, note, press, run := remoteGrant(a), "", "", func() {}
 	switch {
 	case screen == "off":
-		note, press, run = stale, "Allow", open("screen")
+		note, press, run = remoteOffNote(name, r.asked["screen"]), "Allow", open("screen")
 	case screen == "restart" && a.State.Build.Restart == "self":
 		press, run = "Restart Cookrew", func() { r.confirm = true }
 	}
 	row("Screen & System Audio Recording", "Lets your phone see this screen.", screen, note, press, run)
 	acc, note, press := "on", "", ""
 	if !a.Control.Accessibility {
-		acc, note, press = "off", stale, "Allow"
+		acc, note, press = "off", remoteOffNote(name, r.asked["accessibility"]), "Allow"
 	}
 	row("Accessibility", "Lets your phone click and type here.", acc, note, press, open("accessibility"))
 	on, label := "off", "Turn on"
@@ -167,6 +242,22 @@ func (s *Store) remoteRowsView(c *ui.Context, k Ink, w float32) {
 	if r.said != "" {
 		ui.Text(c, r.said).Font(Sans).FontSize(12).TextColor(k.Muted).Wrap().Width(w).Margin(8, 0, 0, 0)
 	}
+}
+
+// remoteOpened is said once Allow has opened System Settings: the rows watch, so
+// there is nothing to press here afterwards.
+func remoteOpened(name string) string {
+	return "Turn on " + name + " in the list that opened. This updates by itself."
+}
+
+// remoteOffNote is a row that is off. Before Allow it says what Allow does; once
+// Allow was pressed and the row is still off, the entry may be stale (an older
+// build, a moved app), and the way round that is said.
+func remoteOffNote(name string, asked bool) string {
+	if !asked {
+		return "Press Allow, then turn on " + name + " in the list that opens."
+	}
+	return "Still off. Turn on " + name + " in System Settings. Already on there? Select it, press −, and add it again."
 }
 
 // restartAsk is RemotePanel.tsx · RemoteConfirmView for the restart.

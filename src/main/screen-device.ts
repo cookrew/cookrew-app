@@ -6,10 +6,13 @@ import { randomUUID } from 'node:crypto'
 import type { Roi, UseTarget } from '../shared/use-url'
 import { windowAppName } from '../shared/use-url'
 import type { WindowMemo, WindowMemory } from './use-window-memory'
-import { macKeyCode, type MacInput, type MacOp, type MacScreens, type MacWindow } from './mac-bridge'
-import { DeviceBlockedError, DeviceGoneError, type PixelDevice, type PixelFrame, type RemoteGate } from './pixel-instance'
+import { macKeyCode, macKeyFlags, type MacInput, type MacOp, type MacScreens, type MacWindow } from './mac-bridge'
+import { AxError, EXIT_MENU_DISABLED, MENU_ASK, formatAxTree, menuMask, type AxElementRef, type AxWindowRef, type KeyModifier, type MacAx } from './mac-ax'
+import { COMPUTER_PACE, DeviceBlockedError, DeviceGoneError, type ElementAction, type ElementOutcome, type ElementTree, type PixelDevice, type PixelFrame, type RemoteGate } from './pixel-instance'
 import type { Gesture, ScreenPoints } from './vphone-input'
 import { machineCopy } from '../shared/machine-words'
+import type { FieldRect, FieldReport } from './page-fields'
+import type { MacFocus, MacFocusReader } from './shell-focus'
 
 /**
  * A REGION OF THIS MAC'S SCREEN, AS A PIXEL DEVICE (computer use).
@@ -73,6 +76,29 @@ export interface ScreenDeps {
   phoneWindow?: (window: MacWindow | undefined) => boolean
   /** This window is staged for a phone screen this card is not. */
   reserved?: (windowId: number) => boolean
+  /** The windows' accessibility elements (mac-ax.ts). Absent: the card is pixels only. */
+  ax?: MacAx
+  /** What has the keyboard focus, in global points (shell-focus.ts): a phone raises its keyboard for a field. */
+  focus?: MacFocusReader
+}
+
+/**
+ * The focus as a field report in the REGION's points: a field the card does
+ * not show is no field of its (keys would go where the viewer cannot see).
+ * A field the system gave no frame for is still a focus, with no rect.
+ */
+export function focusInRegion(focus: MacFocus | null, region: { x: number; y: number; width: number; height: number }): FieldReport {
+  const none: FieldReport = { focus: { editable: false, rect: null, mode: 'text' }, fields: [] }
+  if (!focus?.editable) return none
+  const r = focus.rect
+  if (!r) return { focus: { editable: true, rect: null, mode: focus.mode }, fields: [] }
+  const x0 = Math.max(r.x, region.x)
+  const y0 = Math.max(r.y, region.y)
+  const x1 = Math.min(r.x + r.width, region.x + region.width)
+  const y1 = Math.min(r.y + r.height, region.y + region.height)
+  if (x1 - x0 < 1 || y1 - y0 < 1) return none
+  const rect: FieldRect = [x0 - region.x, y0 - region.y, x1 - x0, y1 - y0]
+  return { focus: { editable: true, rect, mode: focus.mode }, fields: [{ rect, mode: focus.mode }] }
 }
 
 export const SCREEN_FRAME_MAX_SIDE = 1920
@@ -123,7 +149,13 @@ export class ScreenDevice implements PixelDevice {
   private readonly now: () => number
 
   readonly remote: RemoteGate
+  /** Watched, not sampled: a person following an agent across the desktop. */
+  readonly pace = COMPUTER_PACE
   readonly readClipboard?: () => string | Promise<string>
+  /** Any key with any modifiers (mac-bridge.ts · macKeyFlags), not only ⌘ with a letter. */
+  readonly keyCombos = true
+  /** Present where the app can read the focus (shell-focus.ts): PixelInstance watches it for a phone. */
+  readonly focusedField?: () => Promise<FieldReport | null>
 
   constructor(
     readonly target: UseTarget,
@@ -139,6 +171,15 @@ export class ScreenDevice implements PixelDevice {
       this.boundId = held.id
     }
     this.file = path.join(deps.tmp ?? tmpdir(), `cookrew-roi-${randomUUID()}.jpg`)
+    const focus = deps.focus
+    if (focus) this.focusedField = () => this.fieldOf(focus)
+  }
+
+  /** The focus as this card's field, or null while the screen cannot be read (the lock screen's field is not the phone's). */
+  private async fieldOf(focus: MacFocusReader): Promise<FieldReport | null> {
+    if (await this.deps.remote.blocked()) return null
+    const [answer, region] = await Promise.all([focus(), this.resolve()])
+    return focusInRegion(answer, region)
   }
 
   private async resolve(force = false): Promise<Region> {
@@ -318,7 +359,10 @@ export class ScreenDevice implements PixelDevice {
       case 'input.key': {
         const code = macKeyCode(String(p.name))
         if (code === null) throw new Error(`no '${String(p.name)}' key on ${machineCopy('this Mac', process.platform)}`)
-        op = p.mods === 'cmd' ? { op: 'key', code, cmd: true } : { op: 'key', code }
+        const mods = typeof p.mods === 'string' && p.mods !== '' ? p.mods.split('+') : []
+        if (mods.length === 0) op = { op: 'key', code }
+        else if (p.mods === 'cmd') op = { op: 'key', code, cmd: true }
+        else op = { op: 'key', code, flags: macKeyFlags(mods) }
         break
       }
       case 'input.type':
@@ -327,11 +371,102 @@ export class ScreenDevice implements PixelDevice {
         break
     }
     if (region.window) this.confine(region.window, op)
+    if (op.op === 'key' && p.ask === MENU_ASK) await this.menuGate(String(p.name), String(p.mods ?? ''))
     // The waits above can outlast Stop or the end of a phone screen.
     const late = this.inputRefusal()
     if (late) throw new Error(late)
     if (this.target.phoneScreen && !this.deps.phoneWindow?.(region.window ?? undefined)) throw new Error('This phone screen has ended.')
     await this.deps.hand().send(op)
+  }
+
+  /**
+   * A ⌘ shortcut whose menu item is greyed out does nothing, and an agent that
+   * pressed it would go on as if it had saved. Asked of the front app's menu
+   * bar, for an agent's key only (a viewer sees the menu for itself). A menu
+   * that cannot be read proves nothing: the key goes.
+   */
+  private async menuGate(name: string, mods: string): Promise<void> {
+    const ax = this.deps.ax
+    const list = mods === '' ? [] : (mods.split('+') as KeyModifier[])
+    const front = this.screens?.windows[0]
+    if (!ax || !list.includes('cmd') || name.length !== 1 || front?.pid === undefined) return
+    const hit = await ax.menu(front.pid, name, menuMask(list)).catch(() => null)
+    if (hit?.found && hit.enabled === false) {
+      const what = hit.title ? `'${hit.title}'` : 'Its menu item'
+      throw Object.assign(new Error(`${what} is disabled in ${front.app}'s menu right now, so ${[...list, name].join('+')} was not sent`), { exitCode: EXIT_MENU_DISABLED })
+    }
+  }
+
+  // MARK: elements
+
+  /** The window an element tree is of: the card's own, or the front one on its part of the screen. */
+  private treeWindow(region: Region): MacWindow {
+    if (region.window) return region.window
+    const front = (this.screens?.windows ?? []).find(
+      (w) => w.x < region.x + region.width && w.x + w.width > region.x && w.y < region.y + region.height && w.y + w.height > region.y
+    )
+    if (!front) throw new Error('No window is on this part of the screen, so there are no elements to list: use screenshot and tap')
+    return front
+  }
+
+  private axWindow(window: MacWindow): AxWindowRef {
+    if (window.pid === undefined) throw new Error(`Cannot tell which app owns '${window.app}': use screenshot and tap`)
+    return { pid: window.pid, windowId: window.id, bounds: { x: window.x, y: window.y, width: window.width, height: window.height } }
+  }
+
+  /** For `snapshot`: the window's controls, with refs, in the card's points. Read like a frame: the lock and Screen Recording first. */
+  async elements(): Promise<ElementTree> {
+    const ax = this.deps.ax
+    if (!ax) throw new Error('This screen has no element list here: use screenshot and tap')
+    // Read through the same grant that drives, so behind the same door: the switch, Accessibility.
+    const refusal = this.inputRefusal()
+    if (refusal) throw new Error(refusal)
+    await this.mustBeReadable()
+    const region = await this.resolve(true)
+    const window = this.treeWindow(region)
+    const tree = await ax.tree(this.axWindow(window)).catch((error: unknown) => {
+      throw axSentence(error, window)
+    })
+    const view = formatAxTree(tree, window, region)
+    const title = tree.title || window.title
+    const where = region.window ? '' : ' (the front window on this screen)'
+    return { header: `${window.app}${title ? ` — ${title}` : ''}${where}`, lines: view.lines, refs: view.refs, more: view.more, truncated: tree.truncated, subject: window.id }
+  }
+
+  /**
+   * One element, acted on through accessibility: no pointer, no focus taken.
+   * The window must still be the one the ref came from, and the element there
+   * must still have the role it had. A control with no press of its own is
+   * clicked at its middle by the pixel hand, which does move the pointer.
+   */
+  async actOnElement(ref: AxElementRef, action: ElementAction, value?: string): Promise<ElementOutcome> {
+    const ax = this.deps.ax
+    if (!ax) throw new Error('This screen has no element list here: use screenshot and tap')
+    const refusal = this.inputRefusal()
+    if (refusal) throw new Error(refusal)
+    await this.mustBeReadable()
+    const region = await this.resolve(true)
+    if (region.window && region.window.id !== ref.windowId) {
+      throw new Error(`The '${this.target.name}' window has changed since the snapshot: take a snapshot again`)
+    }
+    const window = (this.screens?.windows ?? []).find((w) => w.id === ref.windowId)
+    if (!window) throw new Error('The window those refs came from is gone, minimised or on another Space: take a snapshot again')
+    if (action.kind === 'fill' && ref.role === 'AXSecureTextField') {
+      throw new Error('That is a password field: a password is for the person to type. Hand the card over with cookrew browser handoff')
+    }
+    const late = this.inputRefusal()
+    if (late) throw new Error(late)
+    const axAction = action.kind === 'click' ? 'press' : action.kind === 'fill' ? 'set' : action.kind === 'menu' ? 'menu' : 'named'
+    const extra = action.kind === 'fill' ? { value: value ?? '' } : action.kind === 'action' ? { name: action.name } : {}
+    const result = await ax.act(this.axWindow(window), ref, axAction, extra).catch((error: unknown) => {
+      throw axSentence(error, window)
+    })
+    if (result.done) return { how: 'accessibility', ...(result.value !== undefined ? { value: result.value } : {}) }
+    // No AXPress: a click at its middle, through everything a tap is checked against.
+    if (!ref.box) throw new Error('That element cannot be pressed and is not on screen to click: scroll it into view and take a snapshot again')
+    const middle = { x: ref.box.x + ref.box.width / 2, y: ref.box.y + ref.box.height / 2 }
+    await this.perform({ method: 'input.tap', params: { x: Math.round(middle.x), y: Math.round(middle.y) } }, ref.windowId)
+    return { how: 'pointer' }
   }
 
   /** Refuses an op that would land outside the card's window, in a sentence that says what is in the way. */
@@ -378,6 +513,24 @@ export class ScreenDevice implements PixelDevice {
 }
 
 const clamp = (n: number, lo: number, hi: number): number => (Number.isFinite(n) ? Math.min(Math.max(n, lo), hi) : lo)
+
+/** The accessibility reader's refusal, in words an agent can act on. */
+function axSentence(error: unknown, window: MacWindow): Error {
+  if (!(error instanceof AxError)) return error instanceof Error ? error : new Error(String(error))
+  switch (error.code) {
+    case 'locked':
+      return new Error('The screen is locked: nothing on it can be read or pressed')
+    case 'stale':
+      return new Error('That element has changed since the snapshot: take a snapshot again')
+    case 'nowindow':
+      return new Error(`'${window.app}' does not show this window to accessibility (${error.message}): use screenshot and tap`)
+    case 'noaction':
+    case 'refused':
+      return new Error(`That element: ${error.message}`)
+    default:
+      return new Error(error.message)
+  }
+}
 
 /** The real screencapture, file I/O and tmp dir. */
 export const screenCaptureRunner = (args: readonly string[]): Promise<void> =>

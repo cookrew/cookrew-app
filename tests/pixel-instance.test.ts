@@ -4,7 +4,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { UseStatus } from '../src/shared/use-signal'
 import { parseUseUrl } from '../src/shared/use-url'
+import type { FieldReport } from '../src/main/page-fields'
 import {
+  COMPUTER_PACE,
+  FOCUS_SETTLE_MS,
+  PIXEL_MIN_GAP_MS,
   DeviceBlockedError,
   DeviceGoneError,
   PIXEL_FAST_POLL_MS,
@@ -260,6 +264,183 @@ describe('PixelInstance', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe('PixelInstance · a computer screen is watched, not sampled (COMPUTER_PACE)', () => {
+  /** A screen whose every capture takes `takes` ms of the manual clock, and whose gestures can be held. */
+  function pacedScreen(clock: ReturnType<typeof manual>, takes: number) {
+    const { state, device } = fakeDevice('screen://main')
+    let release: (() => void) | null = null
+    const paced: PixelDevice = {
+      ...device,
+      pace: COMPUTER_PACE,
+      capture: async () => {
+        clock.advance(takes)
+        return { jpeg: state.frame }
+      },
+      perform: (g) => {
+        state.gestures.push(g)
+        return new Promise<void>((resolve) => {
+          release = resolve
+        })
+      }
+    }
+    return { state, device: paced, land: () => release?.() }
+  }
+
+  it('counts its period from the start of a frame, so a slow capture costs no extra wait', async () => {
+    const clock = manual()
+    const { device } = pacedScreen(clock, 180)
+    const instance = new PixelInstance({ url: 'screen://main', device, now: clock.now, schedule: clock.schedule })
+    instance.frameListeners.add(() => undefined)
+    await instance.start()
+    expect(clock.due).toBe(COMPUTER_PACE.watchedMs - 180)
+    // A phone's 800 ms gap after a 180 ms frame was ~1 fps; this is one every 250 ms.
+    await clock.run()
+    expect(clock.due).toBe(COMPUTER_PACE.watchedMs - 180)
+    await instance.stop()
+  })
+
+  it('never goes back to back with no gap, and nobody watching is the slow unwatched poll', async () => {
+    const clock = manual()
+    const { device } = pacedScreen(clock, 400)
+    const instance = new PixelInstance({ url: 'screen://main', device, now: clock.now, schedule: clock.schedule })
+    const listener = (): void => undefined
+    instance.frameListeners.add(listener)
+    await instance.start()
+    expect(clock.due).toBe(PIXEL_MIN_GAP_MS)
+    instance.frameListeners.delete(listener)
+    await clock.run()
+    expect(clock.due).toBe(PIXEL_UNWATCHED_POLL_MS)
+    await instance.stop()
+  })
+
+  it('looks again settleMs after a gesture LANDS, not 150 ms after it was queued', async () => {
+    const clock = manual()
+    const { state, device, land } = pacedScreen(clock, 50)
+    const instance = new PixelInstance({ url: 'screen://main', device, now: clock.now, schedule: clock.schedule })
+    instance.frameListeners.add(() => undefined)
+    await instance.start()
+    instance.dispatchInput('Input.dispatchMouseEvent', { type: 'mousePressed', x: 10, y: 20, button: 'left', clickCount: 1 })
+    instance.dispatchInput('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 10, y: 20, button: 'left', clickCount: 1 })
+    await new Promise((r) => setTimeout(r, 0))
+    expect(state.gestures).toHaveLength(1)
+    expect(clock.due).toBe(PIXEL_FAST_POLL_MS)
+    land()
+    await new Promise((r) => setTimeout(r, 0))
+    await new Promise((r) => setTimeout(r, 0))
+    expect(clock.due).toBe(COMPUTER_PACE.settleMs)
+    // Then the fast pace for the next few seconds, from each frame's start.
+    await clock.run()
+    expect(clock.due).toBe(COMPUTER_PACE.fastMs - 50)
+    await instance.stop()
+  })
+
+  it('a gesture that lands mid-capture gets a frame right after that one, which may predate it', async () => {
+    const clock = manual()
+    const { state, device: base, land } = pacedScreen(clock, 0)
+    const held: { finish: () => void } = { finish: () => undefined }
+    const device: PixelDevice = {
+      ...base,
+      capture: () =>
+        new Promise((resolve) => {
+          held.finish = () => resolve({ jpeg: state.frame })
+        })
+    }
+    const instance = new PixelInstance({ url: 'screen://main', device, now: clock.now, schedule: clock.schedule })
+    instance.frameListeners.add(() => undefined)
+    const started = instance.start()
+    await new Promise((r) => setTimeout(r, 0))
+    instance.dispatchInput('Input.dispatchMouseEvent', { type: 'mousePressed', x: 1, y: 1, button: 'left', clickCount: 1 })
+    instance.dispatchInput('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 1, y: 1, button: 'left', clickCount: 1 })
+    await new Promise((r) => setTimeout(r, 0))
+    land()
+    await new Promise((r) => setTimeout(r, 0))
+    held.finish()
+    await started
+    await new Promise((r) => setTimeout(r, 0))
+    expect(clock.due).toBe(COMPUTER_PACE.settleMs)
+    await instance.stop()
+  })
+
+  it('a phone keeps its gap after each frame', async () => {
+    const clock = manual()
+    const { device } = fakeDevice()
+    const instance = new PixelInstance({ url: 'adb://default', device, now: clock.now, schedule: clock.schedule })
+    instance.frameListeners.add(() => undefined)
+    await instance.start()
+    expect(device.pace).toBeUndefined()
+    expect(clock.due).toBe(PIXEL_IDLE_POLL_MS)
+    await instance.stop()
+  })
+})
+
+describe('PixelInstance · where the focus is, for a phone’s keyboard (T4)', () => {
+  const report = (editable: boolean): FieldReport => ({
+    focus: { editable, rect: editable ? [10, 20, 100, 30] : null, mode: 'text' },
+    fields: editable ? [{ rect: [10, 20, 100, 30], mode: 'text' }] : []
+  })
+  const settle = () => new Promise((r) => setTimeout(r, FOCUS_SETTLE_MS + 40))
+
+  it('tells a watcher now, and again once a gesture has landed and the app has moved its focus', async () => {
+    const clock = manual()
+    const { device } = fakeDevice('screen://main')
+    let focused = false
+    let reads = 0
+    const instance = new PixelInstance({
+      url: 'screen://main',
+      device: {
+        ...device,
+        focusedField: async () => {
+          reads += 1
+          return report(focused)
+        }
+      },
+      now: clock.now,
+      schedule: clock.schedule
+    })
+    await instance.start()
+    const told: FieldReport[] = []
+    const unwatch = instance.watchFields((r) => told.push(r))
+    await new Promise((r) => setTimeout(r, 0))
+    expect(told.map((r) => r.focus.editable)).toEqual([false])
+    // The tap focuses a field on the Mac.
+    focused = true
+    instance.dispatchInput('Input.dispatchMouseEvent', { type: 'mousePressed', x: 50, y: 30, button: 'left', clickCount: 1 })
+    instance.dispatchInput('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 50, y: 30, button: 'left', clickCount: 1 })
+    await settle()
+    expect(told.map((r) => r.focus.editable)).toEqual([false, true])
+    expect(told[1].fields[0].rect).toEqual([10, 20, 100, 30])
+    // Nobody watching: nothing is read.
+    unwatch()
+    const before = reads
+    instance.dispatchInput('Input.dispatchMouseEvent', { type: 'mousePressed', x: 5, y: 5, button: 'left', clickCount: 1 })
+    instance.dispatchInput('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 5, y: 5, button: 'left', clickCount: 1 })
+    await settle()
+    expect(reads).toBe(before)
+    await instance.stop()
+  })
+
+  it('a focus that cannot be read is no report, and a device with no reader is watched for nothing', async () => {
+    const clock = manual()
+    const { device } = fakeDevice('screen://main')
+    const failing = new PixelInstance({
+      url: 'screen://main',
+      device: { ...device, focusedField: async () => Promise.reject(new Error('no Accessibility grant')) },
+      now: clock.now,
+      schedule: clock.schedule
+    })
+    const told: FieldReport[] = []
+    failing.watchFields((r) => told.push(r))
+    await new Promise((r) => setTimeout(r, 0))
+    expect(told).toEqual([])
+    await failing.stop()
+    const plain = new PixelInstance({ url: 'adb://default', device: fakeDevice().device, now: clock.now, schedule: clock.schedule })
+    plain.watchFields((r) => told.push(r))
+    await new Promise((r) => setTimeout(r, 0))
+    expect(told).toEqual([])
+    await plain.stop()
   })
 })
 

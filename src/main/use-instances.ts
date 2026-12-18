@@ -14,6 +14,7 @@ import { LinuxWindowDevice, windowStack } from './linux-window-device'
 import { machineX11 } from './linux-windows'
 import { linuxHandFor, type LinuxHand } from './linux-input'
 import { listMacScreens, MacInput, macWindowAlive, macUnlockOp, type MacWindow } from './mac-bridge'
+import { macAx, type MacAx } from './mac-ax'
 import { PixelInstance, type PixelDevice, type RemoteGate } from './pixel-instance'
 import type { SettingsPane } from './remote-desk'
 import { SCREEN_FRAME_MAX_SIDE, ScreenDevice, screenCaptureRunner, screenFiles } from './screen-device'
@@ -21,6 +22,7 @@ import { captureRects, displayArea, screenExtent, grabScreenFrames, windowThumbs
 import { macSources } from './use-source-mac'
 import type { UseSourceProvider } from './use-source-service'
 import type { FrameEncoder } from './shell-image'
+import type { MacFocusReader } from './shell-focus'
 import { fileWindowMemory } from './use-window-memory'
 import type { WindowsHand } from './windows-input'
 import { WindowsScreenDevice, windowsSources } from './windows-screen'
@@ -103,6 +105,8 @@ export interface UseInstancesOptions {
   readonly settingsGuide?: (pane: 'screen' | 'accessibility') => Promise<void>
   /** Frames' image work, where nativeImage cannot do it (shell-image.ts · cookrewd). Absent: encodeJpeg. */
   readonly encode?: FrameEncoder
+  /** What has a Mac's keyboard focus, asked of the MyGo app (shell-focus.ts). Absent: a phone's keyboard is ⌨'s alone. */
+  readonly focus?: MacFocusReader
 }
 
 /** A capture cut off by a kill leaves a picture of the screen here, under its own name. */
@@ -130,6 +134,8 @@ export function createUseInstances(options: UseInstancesOptions): UseInstances {
   const stack = windowStack()
   let host: ElectronCaptureHost | null = null
   const handOf = (): MacInput => (hand ??= new MacInput())
+  let ax: MacAx | null = null
+  const axOf = (): MacAx => (ax ??= macAx())
   const hostOf = (): ElectronCaptureHost => (host ??= new ElectronCaptureHost(path.join(options.captureDir, 'capture-host.html')))
 
   /** Nothing is using the keyboard: the helper holding the Accessibility grant can go. */
@@ -198,9 +204,10 @@ export function createUseInstances(options: UseInstancesOptions): UseInstances {
           encode,
           remote: options.remote(card),
           hand: handOf,
-          ...(target.phoneScreen ? {} : { readClipboard: readMachineClipboard }),
+          ...(target.phoneScreen ? {} : { readClipboard: readMachineClipboard, ax: axOf() }),
           ...(options.phoneWindowReserved ? { reserved: (id: number) => options.phoneWindowReserved?.(card, id) === true } : {}),
           tmp: options.captureDir,
+          ...(options.focus ? { focus: options.focus } : {}),
           rebound: () => options.onRebound?.(card),
           ...(!target.phoneScreen && options.windowsFile ? { memory: fileWindowMemory(options.windowsFile, card) } : {})
         })

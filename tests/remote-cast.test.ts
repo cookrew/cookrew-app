@@ -197,4 +197,30 @@ describe('a viewer of the Mac', () => {
     expect(here.line.closed).toBe(false)
     expect(here.line.sent.some((m) => m.t === 'ready')).toBe(true)
   })
+
+  // T4: the phone's keyboard on a Mac's text field. The desk reports the focus
+  // in POINTS; the viewer gets it in the frame's own pixels, as a page's fields.
+  it('a phone watching for fields is told where the Mac’s focused field is, in frame pixels', async () => {
+    const device: PixelDevice = {
+      target: parseUseUrl('screen://main')!,
+      open: async () => ({ width: 1000, height: 800 }),
+      capture: async () => ({ jpeg: 'x' }),
+      focusedField: async () => ({ focus: { editable: true, rect: [10, 20, 100, 30], mode: 'search' }, fields: [{ rect: [10, 20, 100, 30], mode: 'search' }] })
+    }
+    const instance = new PixelInstance({ url: 'screen://main', device, schedule: () => () => undefined })
+    const line = sink()
+    const viewer = new CastViewer(line, () => undefined, 'card', phone)
+    viewer.attach(instance as never)
+    // A Retina frame: 2000x1600 pixels of a 1000x800 point screen (a JPEG's SOF0 is all the viewer reads).
+    const sof = Buffer.alloc(24)
+    sof.set([0xff, 0xd8, 0xff, 0xc0, 0x00, 0x11, 0x08, 0x06, 0x40, 0x07, 0xd0])
+    const meta = { deviceWidth: 1000, deviceHeight: 800, mobile: false, revision: instance.viewportState.revision }
+    for (const listener of instance.frameListeners) listener(sof.toString('base64'), meta)
+    viewer.handleMessage({ t: 'watch-fields' })
+    await new Promise((r) => setTimeout(r, 0))
+    const fields = line.sent.find((m) => m.t === 'fields') as Record<string, unknown> | undefined
+    expect(fields).toMatchObject({ focus: { editable: true, rect: [20, 40, 200, 60], mode: 'search' }, fields: [{ rect: [20, 40, 200, 60], mode: 'search' }] })
+    viewer.close()
+    await instance.stop()
+  })
 })

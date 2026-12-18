@@ -136,6 +136,7 @@ import { scrubInboxRow, scrubSousResult } from './scrub-surfaces'
 import { VphoneInstance } from './vphone-instance'
 import { createSocketGuest, vphoneSocketPath } from './vphone-socket'
 import { createUseInstances } from './use-instances'
+import { SERVED_USE_REFUSED, sourcesText } from './use-commands'
 import { createUseSourceService } from './use-source-service'
 import { VirtualScreen } from './virtual-screen'
 import { PhoneWindowSession } from './phone-window-session'
@@ -308,6 +309,7 @@ import { linuxScreenRefusal } from './linux-screen'
 import { linuxHandFor } from './linux-input'
 import { windowsHandFor, type ShellApp } from './windows-input'
 import { shellFrameEncoderFor } from './shell-image'
+import { shellFocusReaderFor } from './shell-focus'
 import { createRemoteDesk, remoteGate } from './remote-desk'
 import { createUpdateCheck } from './update-check'
 import { createUnlockDoor, loadUnlockKey, unlockMissesFile } from './remote-unlock'
@@ -8808,6 +8810,8 @@ const unlockGrants = createUnlockGrantDoor({
 const USE_WINDOWS_FILE = path.join(cookrewHome(), 'use-windows.json')
 // Under the MyGo app this process has no image codec: frames are fitted by the app.
 const shellFrameEncoder = shellFrameEncoderFor(app as unknown as ShellApp)
+// And a Mac's focus is read by the app, which holds Accessibility (a phone's keyboard, T4).
+const shellFocusReader = shellFocusReaderFor(app as unknown as ShellApp)
 const useInstances = createUseInstances({
   captureDir: path.join(app.getPath('userData'), 'use-capture'),
   remote: (card) => remoteGate(remoteDesk, card),
@@ -8822,6 +8826,7 @@ const useInstances = createUseInstances({
   ...(linuxHand ? { linuxHand } : {}),
   ...(windowsHand ? { windowsHand } : {}),
   ...(shellFrameEncoder ? { encode: shellFrameEncoder } : {}),
+  ...(shellFocusReader ? { focus: shellFocusReader } : {}),
   onBlocked: (card) => browserThumbs.forget(card),
   onRested: (card) => {
     void phoneScreen?.end({ card })
@@ -8975,6 +8980,13 @@ const headlessBrowserCommands = new HeadlessBrowserCommandEngine({
   resolveBrowser: (name, terminalId) =>
     browserForCaller(store, terminalId, name, ptys.isServed(terminalId) || isServedWorkspace(store.ownerOf(terminalId)))?.node,
   homeOf: (terminalId) => store.ownerOf(terminalId),
+  // The picker's list for an agent, behind the picker's own served gate and Stop (use-source-service.ts).
+  sources: async (terminalId) => {
+    if (ptys.isServed(terminalId)) throw new Error(SERVED_USE_REFUSED)
+    const answer = await useSources.list(store.ownerOf(terminalId) ?? store.focusedId, { key: 'agent', name: 'An agent', here: false })
+    if (!answer.ok) throw new Error(answer.error)
+    return sourcesText(answer.value)
+  },
   onUse: (signal) => void useSignals.emit(signal),
   preview: {
     visible: (card) => mainWindow !== null && store.ownerOf(card) === store.focusedId,

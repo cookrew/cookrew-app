@@ -6,6 +6,8 @@ import type { UseStatus } from '../shared/use-signal'
 import type { UseTarget } from '../shared/use-url'
 import { BrowserViewportCoordinator, type BrowserViewportState } from './browser-viewport'
 import type { FrameMeta, HeadlessPageState, HeadlessStopResult } from './headless-chrome'
+import type { AxElementRef } from './mac-ax'
+import type { FieldReport } from './page-fields'
 import { VphoneGestureMapper, type Gesture, type ScreenPoints } from './vphone-input'
 
 /**
@@ -43,6 +45,34 @@ import { VphoneGestureMapper, type Gesture, type ScreenPoints } from './vphone-i
 
 export const PIXEL_FAST_POLL_MS = 150
 export const PIXEL_IDLE_POLL_MS = 800
+
+/**
+ * A device whose frames are cheap enough to be watched, not sampled: a
+ * computer's own screen. Its periods run from the START of one capture to the
+ * next (a phone's and a camera's gaps run from the end), so a frame that took
+ * 180 ms to take costs no extra wait. After a gesture has LANDED it looks again
+ * in settleMs, the time a UI takes to draw what was pressed — not 150 ms after
+ * the gesture was queued, which on a slow hand was before it had happened.
+ */
+export interface PixelPace {
+  /** For PIXEL_FAST_WINDOW_MS after input. */
+  readonly fastMs: number
+  /** While somebody watches and nothing is being pressed. */
+  readonly watchedMs: number
+  /** After a gesture lands. */
+  readonly settleMs: number
+}
+
+/**
+ * A computer's screen (screen-device.ts). Measured on a Retina Mac
+ * (scratchpad/remote-parity): one frame is ~135 ms of screencapture and ~42 ms
+ * of fitting, so watched this is 3–4 frames a second where the old 800 ms gap
+ * after each frame gave one (cast-stats: p50 1.0 fps), and back to back after
+ * input.
+ */
+export const COMPUTER_PACE: PixelPace = { fastMs: 100, watchedMs: 250, settleMs: 40 }
+/** The least a paced device waits between two captures, so a slow one still yields. */
+export const PIXEL_MIN_GAP_MS = 16
 export const PIXEL_FAST_WINDOW_MS = 3000
 export const PIXEL_HEARTBEAT_MS = 700
 /**
@@ -130,8 +160,36 @@ export interface PixelFrame {
   readonly subject?: number
 }
 
+/** A screen's controls as an agent reads them (mac-ax.ts · formatAxTree), and what each ref stands for. */
+export interface ElementTree {
+  /** The app and window the tree is of. */
+  readonly header: string
+  readonly lines: readonly string[]
+  readonly refs: ReadonlyMap<string, AxElementRef>
+  /** Lines past the cap. */
+  readonly more: number
+  /** The app had more elements than were read. */
+  readonly truncated: boolean
+  /** The window it is of: the refs are good while the card still shows it. */
+  readonly subject: number
+}
+
+export type ElementAction = { readonly kind: 'click' } | { readonly kind: 'fill' } | { readonly kind: 'menu' } | { readonly kind: 'action'; readonly name: string }
+
+export interface ElementOutcome {
+  /** Through accessibility (the pointer stayed where it was), or a click at the element's middle. */
+  readonly how: 'accessibility' | 'pointer'
+  readonly value?: string | number | boolean | null
+}
+
 export interface PixelDevice {
   readonly target: UseTarget
+  /** Takes any key with any modifiers; absent: the named keys, and ⌘/Ctrl with a letter or digit. */
+  readonly keyCombos?: boolean
+  /** The controls on the screen, with refs. Absent: pixels only. */
+  elements?: () => Promise<ElementTree>
+  /** One control, through accessibility where it can be. */
+  actOnElement?: (ref: AxElementRef, action: ElementAction, value?: string) => Promise<ElementOutcome>
   /** Opens the device and answers its screen in points; throws the sentence a viewer should read. */
   open(): Promise<ScreenPoints>
   capture(): Promise<PixelFrame>
@@ -150,7 +208,20 @@ export interface PixelDevice {
   rest?: () => void
   /** Throws what stands in the way, and takes no frame. */
   probe?: () => Promise<void>
+  /** Watched at this pace, not polled at a phone's (COMPUTER_PACE). */
+  readonly pace?: PixelPace
+  /**
+   * What has the keyboard focus, as a page's field report in the device's
+   * POINTS (cast-viewer.ts scales them to the frame): a phone raises its
+   * keyboard for a field (T4). Absent where nothing can tell.
+   */
+  focusedField?: () => Promise<FieldReport | null>
 }
+
+/** A gesture lands; the app it landed in moves its focus a moment later. */
+export const FOCUS_SETTLE_MS = 80
+/** An app that does not answer about its focus gives no field, never a hung watch. */
+export const FOCUS_READ_TIMEOUT_MS = 1500
 
 export interface PixelInstanceOptions {
   readonly url: string
@@ -170,6 +241,9 @@ const AGENT_VIEWER: ViewerWho = { key: 'agent', name: 'An agent', here: false }
 const COPY_DELAY_MS = 200
 const RESTING = 'Nothing is being captured: take a screenshot to reconnect'
 const LOOK_FIRST = 'Take a screenshot first: the screen may have changed since you last saw it'
+const SNAPSHOT_FIRST = 'Take a snapshot first: refs (e1, e2…) come from the latest snapshot of this card'
+/** An app with thousands of elements takes seconds to read: longer than a frame, never for ever. */
+export const PIXEL_ELEMENTS_TIMEOUT_MS = 25_000
 /** The most a copy carries to a viewer: a clipboard can hold a whole file. */
 const MAX_COPY_CHARS = 64 * 1024
 
@@ -206,6 +280,8 @@ export class PixelInstance {
   private subject: number | null = null
   /** What the agent itself last saw; null when that is nothing. */
   private seen: { readonly subject: number | null } | null = null
+  /** The refs of the latest snapshot, and the window they are of; null once anything moved on. */
+  private elementRefs: { readonly refs: ReadonlyMap<string, AxElementRef>; readonly subject: number } | null = null
   private restCancel: (() => void) | null = null
   /** Gestures on their way: a session never ends under a hand. */
   private acting = 0
@@ -216,6 +292,10 @@ export class PixelInstance {
   private failures = 0
   private pollAgainSoon = false
   private inputQueue: Promise<void> = Promise.resolve()
+  /** Viewers watching for text fields (a phone's keyboard · watchFields). */
+  private readonly fieldListeners = new Set<(report: FieldReport) => void>()
+  private focusReading = false
+  private focusAgain = false
   private statusNow: UseStatus
 
   constructor(private readonly opts: PixelInstanceOptions) {
@@ -293,8 +373,20 @@ export class PixelInstance {
     if (this.failures > 0) {
       return Math.min(PIXEL_MAX_BACKOFF_MS, PIXEL_IDLE_POLL_MS * 2 ** Math.min(this.failures - 1, 6))
     }
-    if (this.now() - this.lastInputAt < PIXEL_FAST_WINDOW_MS) return PIXEL_FAST_POLL_MS
-    return this.frameListeners.size === 0 ? PIXEL_UNWATCHED_POLL_MS : PIXEL_IDLE_POLL_MS
+    const pace = this.opts.device.pace
+    if (this.now() - this.lastInputAt < PIXEL_FAST_WINDOW_MS) return pace?.fastMs ?? PIXEL_FAST_POLL_MS
+    if (this.frameListeners.size === 0) return PIXEL_UNWATCHED_POLL_MS
+    return pace?.watchedMs ?? PIXEL_IDLE_POLL_MS
+  }
+
+  /** A paced device's next look, counted from when this one began; anything else's, from now. */
+  private nextDelay(startedAt: number, soon: boolean): number {
+    const pace = this.opts.device.pace
+    if (!pace) return soon ? PIXEL_FAST_POLL_MS : this.cadence()
+    if (soon) return pace.settleMs
+    const period = this.cadence()
+    if (this.failures > 0 || this.statusNow.gone || this.frameListeners.size === 0) return period
+    return Math.max(PIXEL_MIN_GAP_MS, period - (this.now() - startedAt))
   }
 
   private tick(): Promise<void> {
@@ -311,6 +403,7 @@ export class PixelInstance {
 
   private async poll(): Promise<void> {
     this.polling = true
+    const startedAt = this.now()
     try {
       if (!this.opened) {
         this.adoptPoints(await withDeadline(this.opts.device.open(), PIXEL_OPEN_TIMEOUT_MS, 'the device'))
@@ -333,7 +426,7 @@ export class PixelInstance {
     }
     const soon = this.pollAgainSoon && this.failures === 0
     this.pollAgainSoon = false
-    this.schedule(soon ? PIXEL_FAST_POLL_MS : this.cadence())
+    this.schedule(this.nextDelay(startedAt, soon))
   }
 
   private failed(error: unknown): void {
@@ -343,6 +436,7 @@ export class PixelInstance {
     this.opened = false
     // Whatever the agent saw is from before this.
     this.seen = null
+    this.elementRefs = null
     const remote = error instanceof DeviceBlockedError ? { ...error.state, lastSeenAt: this.lastFrameAt } : undefined
     // Never a stale picture standing in for a screen that cannot be read.
     if (remote) this.blind()
@@ -403,6 +497,7 @@ export class PixelInstance {
     this.opened = false
     this.failures = 0
     this.seen = null
+    this.elementRefs = null
     this.blind()
     this.opts.device.rest?.()
     this.setStatus('resting', RESTING)
@@ -520,6 +615,92 @@ export class PixelInstance {
     }
   }
 
+  /** Any key with any modifiers (a Mac); otherwise the named keys, and ⌘/Ctrl with a letter or digit. */
+  get keyCombos(): boolean {
+    return this.opts.device.keyCombos === true
+  }
+
+  /** Whether this screen lists its controls (a Mac window or display): `snapshot` prints them, refs act on them. */
+  get hasElements(): boolean {
+    return this.opts.device.elements !== undefined
+  }
+
+  private handRefusal(): string | null {
+    return this.opts.device.inputRefusal?.() ?? this.opts.device.remote?.agentRefusal() ?? null
+  }
+
+  /**
+   * The controls on the screen, for `snapshot`. After a look of the agent's own,
+   * and behind the same doors as the hand: reading them takes the Accessibility
+   * grant that drives, so it is never more than an agent here could already do.
+   */
+  async elements(): Promise<ElementTree> {
+    if (this.closed) throw new Error('this card is closed')
+    const device = this.opts.device
+    if (!device.elements) throw new Error('This screen has no element list: use screenshot and tap')
+    this.agentRefused()
+    const refusal = this.handRefusal()
+    if (refusal) throw new Error(refusal)
+    if (this.rests && this.seen === null) throw new Error(LOOK_FIRST)
+    this.acting += 1
+    this.armRest()
+    try {
+      const tree = await withDeadline(device.elements(), PIXEL_ELEMENTS_TIMEOUT_MS, 'the accessibility reader')
+      this.elementRefs = { refs: tree.refs, subject: tree.subject }
+      return tree
+    } finally {
+      this.acting -= 1
+      this.armRest()
+    }
+  }
+
+  /** A ref of the latest snapshot, while the card still shows what it was of. */
+  elementRef(word: string): AxElementRef | null {
+    const held = this.elementRefs
+    if (held === null || this.seen === null) return null
+    if (this.subject !== null && this.seen.subject !== this.subject) return null
+    return held.refs.get(word) ?? null
+  }
+
+  /**
+   * One ref from the latest snapshot, acted on. Refused like any gesture of the
+   * agent's (the switch, Accessibility, Stop), and only while the card still
+   * shows what the snapshot was of; the device checks the element is still
+   * the same one. In line with the other gestures: never overtakes a tap.
+   */
+  async actOnElement(word: string, action: ElementAction, value?: string): Promise<{ readonly ref: AxElementRef; readonly outcome: ElementOutcome }> {
+    if (this.closed) throw new Error('this card is closed')
+    const device = this.opts.device
+    if (!device.actOnElement) throw new Error('This screen has no element list: use screenshot and tap')
+    const refusal = this.handRefusal()
+    if (refusal) throw new Error(refusal)
+    const held = this.elementRefs
+    if (held === null || this.seen === null) throw new Error(SNAPSHOT_FIRST)
+    if (this.subject !== null && this.seen.subject !== this.subject) throw new Error(`The window on this card has changed. ${SNAPSHOT_FIRST}`)
+    const ref = held.refs.get(word)
+    if (!ref) throw new Error(held.refs.size === 0 ? `The latest snapshot listed no elements: use tap` : `No ${word} in the latest snapshot: it has e1–e${held.refs.size}`)
+    this.acting += 1
+    this.armRest()
+    this.lastInputAt = this.now()
+    try {
+      const run = this.inputQueue.then(() => {
+        const late = this.handRefusal()
+        if (late) throw new Error(late)
+        return device.actOnElement?.(ref, action, value) ?? Promise.reject(new Error('This screen has no element list'))
+      })
+      this.inputQueue = run.then(
+        () => undefined,
+        () => undefined
+      )
+      const outcome = await run
+      this.schedule(PIXEL_FAST_POLL_MS)
+      return { ref, outcome }
+    } finally {
+      this.acting -= 1
+      this.armRest()
+    }
+  }
+
   private perform(gestures: readonly Gesture[], surface = false, stillAllowed?: () => boolean): Promise<void> {
     const device = this.opts.device
     if (!device.perform) return Promise.resolve()
@@ -538,9 +719,30 @@ export class PixelInstance {
       )
     }
     this.schedule(PIXEL_FAST_POLL_MS)
-    return this.inputQueue.then(() => {
+    const queued = this.inputQueue
+    const pace = device.pace
+    // What the press did, as soon as it can have been drawn: unless more
+    // gestures queued behind this one, which will look when they land.
+    if (pace) void queued.then(() => this.lookAfterInput(queued, pace))
+    // Where the focus went: a tap on a text field raises a phone's keyboard.
+    if (device.focusedField) {
+      void queued.then(() => {
+        if (this.inputQueue === queued) setTimeout(() => void this.readFocus(), FOCUS_SETTLE_MS)
+      })
+    }
+    return queued.then(() => {
       if (surface && failure !== null) throw failure instanceof Error ? failure : new Error(String(failure))
     })
+  }
+
+  private lookAfterInput(landed: Promise<void>, pace: PixelPace): void {
+    if (this.closed || this.inputQueue !== landed) return
+    if (this.polling) {
+      // The frame being taken may predate the press: take another right after it.
+      this.pollAgainSoon = true
+      return
+    }
+    this.schedule(pace.settleMs)
   }
 
   // MARK: the BrowserInstance contract
@@ -567,6 +769,7 @@ export class PixelInstance {
     const refusal = this.opts.device.remote?.admit(AGENT_VIEWER)
     if (!refusal) return
     this.seen = null
+    this.elementRefs = null
     throw new Error(refusal.message)
   }
 
@@ -645,6 +848,43 @@ export class PixelInstance {
       url: this.opts.url,
       title: this.opts.device.title?.() ?? this.opts.url,
       viewport: `${this.points.width}x${this.points.height}`
+    }
+  }
+
+  /**
+   * A viewer (a phone) wants to know where text fields are: told now, and
+   * again after every gesture lands (FOCUS_SETTLE_MS later). Only the focused
+   * field is known on a screen, so a tap on a field nobody focused yet raises
+   * the keyboard when that tap has focused it (MobileBrowserFrame.tsx ·
+   * FOCUS_RAISE_WINDOW_MS); a tap on it again raises it inside the tap.
+   */
+  watchFields(listener: (report: FieldReport) => void): () => void {
+    this.fieldListeners.add(listener)
+    void this.readFocus()
+    return () => {
+      this.fieldListeners.delete(listener)
+    }
+  }
+
+  private async readFocus(): Promise<void> {
+    const read = this.opts.device.focusedField
+    if (!read || this.closed || this.fieldListeners.size === 0) return
+    if (this.focusReading) {
+      this.focusAgain = true
+      return
+    }
+    this.focusReading = true
+    try {
+      const report = await withDeadline(read.call(this.opts.device), FOCUS_READ_TIMEOUT_MS, 'the focus')
+      if (report && !this.closed) for (const listener of [...this.fieldListeners]) listener(report)
+    } catch {
+      // A focus that cannot be read is no field: ⌨ still types.
+    } finally {
+      this.focusReading = false
+    }
+    if (this.focusAgain) {
+      this.focusAgain = false
+      await this.readFocus()
     }
   }
 

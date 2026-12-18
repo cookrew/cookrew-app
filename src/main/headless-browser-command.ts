@@ -49,6 +49,12 @@ export interface HeadlessBrowserCommandDeps {
    * (native-page-driver.ts): the page verbs act there instead of in its Chrome.
    */
   nativePage?: (card: string, url: string) => NativePageDriver | null
+  /**
+   * `cookrew browser sources`: this machine's screens and windows as card
+   * addresses, for the caller's workspace (use-source-service.ts · list, behind
+   * its served gate and Stop). Absent: this machine lists none.
+   */
+  sources?: (terminalId: string) => Promise<string>
 }
 
 /** What the page verbs need of a page: a card's Chrome, or the desktop's web view of it. */
@@ -205,6 +211,10 @@ export class HeadlessBrowserCommandEngine {
   async run(args: string[], terminalId: string, actor?: EventActor): Promise<string> {
     const [sub, ...rest] = args
     if (sub === 'create') return this.create(rest, terminalId, actor)
+    if (sub === 'sources') {
+      if (!this.deps.sources) throw new Error('This machine has no screens or windows to list')
+      return this.deps.sources(terminalId)
+    }
 
     const browserName = rest[0]
     if (!browserName) throw new Error(`Usage: cookrew browser ${sub} "Browser" ...`)

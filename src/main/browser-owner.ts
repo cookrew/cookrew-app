@@ -31,6 +31,8 @@ export function commandRunsInMain(
 ): boolean {
   if (pagesHeadless) return true
   const [sub, subject, address] = args
+  // The screen's windows are main's to list, whatever engine the pages have.
+  if (sub === 'sources') return true
   if (subject === undefined) return false
   if (sub === 'create') return isUseUrl(subject)
   if (sub === 'navigate' && address !== undefined && isUseUrl(address)) return true

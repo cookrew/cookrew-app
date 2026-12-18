@@ -238,19 +238,24 @@ func pickHue(own int, taken []int) int {
 // pointedVerb is UseOverlay.tsx's `pointed`: the actions that land on a point.
 func pointedVerb(verb string) bool {
 	switch verb {
-	case "tap", "click", "swipe", "fill":
+	case "tap", "click", "swipe", "fill", "menu", "action":
 		return true
 	}
 	return false
 }
 
-// parseUseSignal reads one signal; ok is false for anything that is not a browser card's.
+// parseUseSignal reads one signal; ok is false for anything that is not a
+// browser card's or a computer card's. A computer card's frame is cast like a
+// page's (cast.go · openCast), and its signal's point is in the frame's own
+// points: the owner sees where on their screen an agent pressed, as the
+// console's UseOverlay.tsx has always shown it. A phone stays out (its frame
+// is drawn inside a device bezel).
 func parseUseSignal(raw json.RawMessage) (useSignalIn, bool) {
 	var sig useSignalIn
 	if json.Unmarshal(raw, &sig) != nil || sig.Agent == "" || sig.Card == "" || sig.Verb == "" {
 		return sig, false
 	}
-	return sig, sig.Use == "" || sig.Use == "browser"
+	return sig, sig.Use == "" || sig.Use == "browser" || sig.Use == "computer"
 }
 
 // withSignal is the card's cursors after one signal: the agent's cursor moves

@@ -175,6 +175,8 @@ func (b *Bridge) Ask(channel string, args []any) (any, error) {
 		return b.capture(first(args))
 	case "$shell:image":
 		return b.fitImage(first(args))
+	case "$shell:focus":
+		return b.focus() // what has the keyboard focus, for a phone's keyboard (focus.go)
 	case "$shell:open":
 		// Windows' daemon has no `open` of its own (open.go).
 		return b.open(first(args))

@@ -21,26 +21,52 @@ type Fit struct {
 }
 
 // fitJPEG decodes a JPEG or PNG, cuts Crop out of it, fits its long side to
-// MaxSide and answers a JPEG with its size.
+// MaxSide and answers a JPEG with its size. The system's codec first where
+// there is one (image_darwin.go); Go's own, which reads anything, otherwise.
 func fitJPEG(src []byte, f Fit) ([]byte, int, int, error) {
-	img, _, err := image.Decode(bytes.NewReader(src))
-	if err != nil {
-		return nil, 0, 0, fmt.Errorf("the captured image could not be read: %w", err)
+	if out, w, h, ok := systemFit(src, f); ok {
+		return out, w, h, nil
 	}
-	b := img.Bounds()
+	return goFit(src, f)
+}
+
+// fitArea is the part of a picture of bounds b that Crop names, and the size
+// it is drawn at: both codecs cut and size a frame by this one rule.
+func fitArea(b image.Rectangle, f Fit) (image.Rectangle, int, int, error) {
 	area := b
 	if f.Crop != nil {
 		w, h := float64(b.Dx()), float64(b.Dy())
 		x0, y0 := b.Min.X+round(f.Crop.X*w), b.Min.Y+round(f.Crop.Y*h)
 		area = image.Rect(x0, y0, x0+max(1, round(f.Crop.W*w)), y0+max(1, round(f.Crop.H*h))).Intersect(b)
 		if area.Empty() {
-			return nil, 0, 0, fmt.Errorf("shell: the area %v is outside the picture", *f.Crop)
+			return area, 0, 0, fmt.Errorf("shell: the area %v is outside the picture", *f.Crop)
 		}
 	}
 	w, h := area.Dx(), area.Dy()
 	if f.MaxSide > 0 && max(w, h) > f.MaxSide {
 		k := float64(f.MaxSide) / float64(max(w, h))
 		w, h = max(1, round(float64(w)*k)), max(1, round(float64(h)*k))
+	}
+	return area, w, h, nil
+}
+
+func fitQuality(q int) int {
+	if q <= 0 || q > 100 {
+		return 70
+	}
+	return q
+}
+
+// goFit is fitJPEG in pure Go.
+func goFit(src []byte, f Fit) ([]byte, int, int, error) {
+	img, _, err := image.Decode(bytes.NewReader(src))
+	if err != nil {
+		return nil, 0, 0, fmt.Errorf("the captured image could not be read: %w", err)
+	}
+	b := img.Bounds()
+	area, w, h, err := fitArea(b, f)
+	if err != nil {
+		return nil, 0, 0, err
 	}
 	var out image.Image
 	if w == area.Dx() && h == area.Dy() && area == b {
@@ -51,12 +77,8 @@ func fitJPEG(src []byte, f Fit) ([]byte, int, int, error) {
 		draw.ApproxBiLinear.Scale(dst, dst.Bounds(), img, area, draw.Src, nil)
 		out = dst
 	}
-	quality := f.Quality
-	if quality <= 0 || quality > 100 {
-		quality = 70
-	}
 	var buf bytes.Buffer
-	if err := jpeg.Encode(&buf, out, &jpeg.Options{Quality: quality}); err != nil {
+	if err := jpeg.Encode(&buf, out, &jpeg.Options{Quality: fitQuality(f.Quality)}); err != nil {
 		return nil, 0, 0, err
 	}
 	return buf.Bytes(), w, h, nil
