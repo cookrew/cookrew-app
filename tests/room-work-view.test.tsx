@@ -259,7 +259,7 @@ describe('the room as people see it', () => {
   it('the handoff preview quotes the words as said, by whom, and who will see it', () => {
     const html = renderToStaticMarkup(
       <WorkScopeContext.Provider
-        value={{ room: room({ role: 'owner' }), me: 'lin', copy: roomWorkCopy('zh'), actions: { status: new Map(), submit: async () => null, forget: () => undefined }, byId: new Map(), jumpTo: () => undefined, openArtifact: () => undefined }}>
+        value={{ room: room({ role: 'owner' }), me: 'lin', copy: roomWorkCopy(), actions: { status: new Map(), submit: async () => null, forget: () => undefined }, byId: new Map(), jumpTo: () => undefined, openArtifact: () => undefined }}>
         <HandoffPreview
           quotes={[scene[0], scene[1]]}
           draft={{ instruction: '', agentId: 'web', expected: '' }}
@@ -291,7 +291,7 @@ describe('a question and an artifact, as their decider meets them', () => {
   const scope = (over: Partial<WorkScope> = {}): WorkScope => ({
     room: room({ role: 'owner' }),
     me: 'lin',
-    copy: roomWorkCopy('zh'),
+    copy: roomWorkCopy(),
     actions: { status: new Map(), submit: async () => null, forget: () => undefined },
     byId: new Map(scene.map((one) => [one.id, one])),
     jumpTo: () => undefined,
