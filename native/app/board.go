@@ -145,16 +145,6 @@ func (s *Store) searchBoardHistory(b *boardPanel) {
 	}()
 }
 
-func boardWords(query, text string) bool {
-	text = strings.ToLower(text)
-	for _, word := range strings.Fields(strings.ToLower(query)) {
-		if !strings.Contains(text, word) {
-			return false
-		}
-	}
-	return true
-}
-
 func clipRunes(text string, n int) string {
 	r := []rune(text)
 	if len(r) <= n {

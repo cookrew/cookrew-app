@@ -98,11 +98,6 @@ func (c *Client) hold(s *liveStream) func() bool {
 	}
 }
 
-// NewDesktop is the client of this Mac.
-func NewDesktop() *Client {
-	return &Client{HTTP: &http.Client{}, scope: Scope{Base: DesktopBase}}
-}
-
 // NewConsole is the console's client; it has no machine until Enter.
 func NewConsole(token func() string) *Client {
 	return &Client{HTTP: &http.Client{}, Token: token}

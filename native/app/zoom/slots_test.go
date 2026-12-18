@@ -28,17 +28,3 @@ func TestWithSlots(t *testing.T) {
 		t.Fatalf("no swaps moved someone: %v", got)
 	}
 }
-
-func TestSwapped(t *testing.T) {
-	s := Swapped(nil, "a", "b")
-	if !reflect.DeepEqual(s, map[string]string{"a": "b", "b": "a"}) {
-		t.Fatalf("%v", s)
-	}
-	if back := Swapped(s, "a", "b"); len(back) != 0 {
-		t.Fatalf("swapped back is no swap: %v", back)
-	}
-	// Chained: b (at a's place) swaps with c.
-	if got := Swapped(s, "b", "c"); !reflect.DeepEqual(got, map[string]string{"a": "b", "b": "c", "c": "a"}) {
-		t.Fatalf("chain: %v", got)
-	}
-}

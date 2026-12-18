@@ -129,20 +129,6 @@ func TestWorkspacesKeysGoDownATile(t *testing.T) {
 	}
 }
 
-func TestReadingOrder(t *testing.T) {
-	at := map[string][2]float64{"lead": {0, 0}, "b": {200, 175}, "a": {-200, 176}, "c": {0, 350}, "d": {10, 174}}
-	got := readingOrder([]string{"c", "b", "lead", "a", "new", "d"}, func(id string) (float64, float64, bool) {
-		p, ok := at[id]
-		return p[0], p[1], ok
-	})
-	want := []string{"lead", "a", "d", "b", "c", "new"}
-	for i := range want {
-		if got[i] != want[i] {
-			t.Fatalf("readingOrder = %v, want %v", got, want)
-		}
-	}
-}
-
 // The tile's card has its quick reply now (WorkspaceTileCard · AgentCard · QuickReply): a press
 // in the box types there, it does not open the agent in full as a press on the card does.
 func TestTileCardReplyBoxTypes(t *testing.T) {

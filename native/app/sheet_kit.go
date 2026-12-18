@@ -57,21 +57,6 @@ func sheetShell(c *ui.Context, k Ink, w, h, width float32, label string, dismiss
 	})
 }
 
-// sheetHead is .tf-head: an optional icon, the title in mono capitals, and a close.
-func sheetHead(c *ui.Context, k Ink, icon, title string, onClose func()) {
-	ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-		if icon != "" {
-			k.CrGlyph(c, icon, k.Ink, 14)
-		}
-		ui.Text(c, title).Font(Mono).FontSize(11).FontWeight(700).LetterSpacing(1.2).TextColor(k.Ink).Grow(1).SingleLine()
-		if onClose != nil {
-			tapFeel(ui.Box(c).Size(24, 24).AlignItems(ui.Center).Justify(ui.Center).Radius(k.R(3)).Border(1, k.Rule).Label("Close").OnClick(onClose), k.Ink, k.R(3)).Children(func() {
-				k.CrGlyph(c, "close", k.Ink, 12)
-			})
-		}
-	})
-}
-
 // chip is .cr-chip(.clickable)(.amber): on draws it lit.
 func teamChip(c *ui.Context, k Ink, label string, on, disabled bool, click func()) ui.Element {
 	bg, fg := k.Paper, k.Ink
@@ -87,10 +72,6 @@ func teamChip(c *ui.Context, k Ink, label string, on, disabled bool, click func(
 		e.Opacity(tapDisabledOpacity)
 	}
 	return e
-}
-
-func sheetLabel(c *ui.Context, k Ink, s string) {
-	ui.Text(c, s).Font(Mono).FontSize(9).LetterSpacing(1).TextColor(k.Muted)
 }
 
 func sheetLine(c *ui.Context, k Ink, s string, w float32, col ui.Color) {

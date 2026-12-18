@@ -7,34 +7,6 @@ import "github.com/egoist/mygo/ui"
 // never demands is a dashed tick, a cleared step collapses to a receipt band.
 // The primary is a pointer act — Enter never fires it; Escape dismisses.
 
-func bandTone(k Ink, variant string) (edge, fill ui.Color) {
-	switch variant {
-	case "402", "403-credit", "403-seat":
-		return k.Gold, k.GoldSoft
-	case "403":
-		if k.sorbet != nil { // the flat look's seal fill is black under ink words
-			return k.Seal, k.Paper2
-		}
-		return k.Seal, k.SealFill
-	case "open":
-		return k.Moss, k.Paper
-	}
-	return k.Rule, k.Paper
-}
-
-func gateBand(c *ui.Context, k Ink, variant string, b bandCopy, w float32) {
-	edge, fill := bandTone(k, variant)
-	ui.Row(c).FillWidth().Gap(10).Padding(8, 10).Background(fill).Border(1, edge).Radius(k.R(3)).Key("band-" + variant + b.Said).Children(func() {
-		ui.Text(c, b.Glyph).Font(Sans).FontSize(16).TextColor(k.Ink)
-		ui.Column(c).Gap(2).Grow(1).MinWidth(0).Children(func() {
-			ui.Text(c, b.Said).Font(Sans).FontSize(13).FontWeight(600).TextColor(k.Ink).Wrap().Width(w - 50)
-			if b.Why != "" {
-				ui.Text(c, b.Why).Font(Sans).FontSize(12).LineHeight(1.4).TextColor(k.InkSoft).Wrap().Width(w - 50)
-			}
-		})
-	})
-}
-
 // safeSeatBand: the seat sentence names facts; a missing one paints the plain refusal.
 func safeSeatBand(vars map[string]string) bandCopy {
 	if b, threw := tryBand(func() bandCopy { return seatBand(false, vars) }); !threw {

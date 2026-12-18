@@ -333,17 +333,6 @@ func (s *Store) p4BoardRowBody(c *ui.Context, k Ink, r boardRow, tv *TurnView, e
 	})
 }
 
-// p4RowTurn is the turn block a roster row shows: the model the roster reads
-// of its agent's activity, or nil when there is nothing tracked at all.
-func (s *Store) p4RowTurn(r boardRow) *TurnView {
-	a, ok := s.Activity[r.id]
-	if !ok {
-		return nil
-	}
-	tv := TurnViewOf(&a)
-	return &tv
-}
-
 // p4Nudge lifts a line the DIPs MyGo sets its ink below the renderer's own.
 var p4Nudge float32 = -2
 
@@ -418,97 +407,5 @@ type p4Slot struct {
 	Err    string
 }
 
-// p4SecretSlot is nodes/SecretSlot.tsx: the only password field in Cookrew.
-// A note line `🔒 <name>` is a slot (shared/secret-slot.ts); the block draws
-// the name, the field, SEAL, what the store holds, how agents read it, and the
-// "served sessions may read" toggle (off by default). The value goes to the
-// store and to nothing else: never the note body, never back to the page.
-func (s *Store) p4SecretSlot(c *ui.Context, k Ink, v p4Slot) ui.Element {
-	col := k.NoteText
-	with := func(o float32) ui.Color { return ui.RGBA(col.R, col.G, col.B, o) }
-	state := secretCopy.empty
-	if v.Entry != nil {
-		mark := "✗"
-		if v.Entry.Served {
-			mark = "✓"
-		}
-		state = secretCopy.set + " · " + sealedWhen(v.Entry.UpdatedAt, time.Now()) + " · served " + mark
-	}
-	if v.Err != "" {
-		state = v.Err
-	}
-	placeholder := "paste the secret"
-	if v.Entry != nil {
-		placeholder = "paste to replace"
-	}
-	sealLabel := secretCopy.seal
-	if v.Busy {
-		sealLabel = secretCopy.sealing
-	}
-	servedWord := secretCopy.off
-	if v.Served {
-		servedWord = secretCopy.on
-	}
-	// The renderer's grid: name, field, SEAL on one row (27 high, the
-	// button's), then state, how and the toggle across all three columns,
-	// 4 apart (styles.css · .cr-secret-slot, the ink skin's 1px rules).
-	return ui.Column(c).FillWidth().Gap(4).Key("secret-slot-" + v.Name).Children(func() {
-		ui.Row(c).FillWidth().Height(27).Gap(8).AlignItems(ui.Center).Children(func() {
-			// "🔒 <name>" as the renderer sets it: MyGo drops the space after the
-			// lock, so the name stands its width (6 DIPs at 12) apart.
-			ui.Row(c).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "🔒").Font(Mono).FontSize(12).FontWeight(700).TextColor(col).NoWrap()
-				ui.Text(c, v.Name).Font(Mono).FontSize(12).FontWeight(700).TextColor(col).NoWrap().Margin(0, 0, 0, 6)
-			})
-			ui.Row(c).Grow(1).MinWidth(0).Height(24).Padding(3, 6).Border(1, col).Background(k.Card).AlignItems(ui.Center).Children(func() {
-				if v.Value != "" {
-					ui.Text(c, v.Value).Font(Mono).FontSize(12).TextColor(k.Ink).SingleLine()
-				} else {
-					ui.Text(c, placeholder).Font(Mono).FontSize(12).TextColor(k.Muted).SingleLine()
-				}
-			}).Label(secretCopy.secret + " " + v.Name)
-			crButton(c, k, sealLabel, false, v.Busy || v.Value == "", nil)
-		})
-		ui.Box(c).FillWidth().Height(10).Margin(-1, 0, 0, 0).Children(func() {
-			ui.Text(c, state).Font(Mono).FontSize(8).TextColor(with(0.7)).SingleLine()
-		})
-		ui.Text(c, secretCopy.how).Font(Sans).FontSize(10.5).FixedLineHeight(13).TextColor(with(0.75)).MaxLines(3)
-		ui.Row(c).FillWidth().Height(19).Gap(9).AlignItems(ui.Center).Margin(1, 0, 0, 0).Children(func() {
-			p4Checkbox(c, k, v.Served).Margin(0, 0, 0, 4)
-			ui.Text(c, secretCopy.served+" — "+servedWord).Font(Sans).FontSize(11).TextColor(col).SingleLine()
-		})
-	})
-}
-
 // p4Tick is the tick Chrome draws in a checked box, on its 13 DIP grid.
 var p4Tick = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 13 13"><path d="M3.2 7 L5.4 9.1 L9.9 3.4" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>`))
-
-// p4Checkbox is the page's own <input type="checkbox"> as Chrome paints it
-// unstyled: a 13 DIP box, rounded 2, grey-ringed when off; the accent blue with
-// a white tick when on.
-func p4Checkbox(c *ui.Context, k Ink, on bool) ui.Element {
-	if !on {
-		return ui.Box(c).Size(13, 13).Radius(k.R(2)).Border(1, ui.Hex("#767676")).Background(ui.Hex("#ffffff"))
-	}
-	return ui.Box(c).Size(13, 13).Radius(k.R(2)).Background(ui.Hex("#0075ff")).Children(func() {
-		ui.Image(c, p4Tick).Size(13, 13)
-	})
-}
-
-// crButton is .cr-btn: a pixel-face button on a 2 DIP rule with its own
-// offset shadow, cream inside, uppercased.
-func crButton(c *ui.Context, k Ink, label string, pressed, disabled bool, click func()) ui.Element {
-	// The ink skin's .cr-btn: a 1px rule, rounded 6, no offset shadow.
-	b := ui.Box(c).Height(27).Padding(6, 10).Background(k.Card).Border(1, k.Rule).Radius(k.R(6)).AlignItems(ui.Center).Justify(ui.Center)
-	if pressed {
-		b = b.Background(k.GoldSoft)
-	}
-	tapButton(b.Key("cr-btn-"+label).Label(label), k.Ink, k.R(6), disabled, func() {
-		if click != nil {
-			click()
-		}
-	})
-	return b.Children(func() {
-		ui.Text(c, Caps(label)).Font(Mono).FontSize(9.5).LetterSpacing(.76).TextColor(k.Ink).NoWrap()
-	})
-}

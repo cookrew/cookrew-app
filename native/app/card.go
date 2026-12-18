@@ -60,17 +60,6 @@ func stateColor(k Ink, status string) (ui.Color, int) {
 	return k.InkSoft, 500
 }
 
-// agentCard draws a's card with its top left corner at (x, y) of the stage.
-// The stage's own coordinates are passed so the card stays on it.
-func (s *Store) agentCard(c *ui.Context, k Ink, a FleetAgent, face rect, stageW, stageH float64) {
-	sc := cardScaleFor(stageW)
-	w, h := cardW*sc, cardH*sc
-	over, overTop := cardOverRight*sc/cardS, cardOverTop*sc/cardS
-	// The stage band: under the header (the stage's own 0) and above its foot.
-	x, y := cardSpot(face, w+over, h, stageW, overTop, stageH)
-	s.agentCardScaled(c, k, nameAtCard, a, x, y, sc, nil)
-}
-
 // cardPhoneMargin is zoom-camera.ts · PHONE_MARGIN: what a phone keeps clear at each side.
 const cardPhoneMargin = 12.0
 

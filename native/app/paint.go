@@ -1,7 +1,6 @@
 package app
 
 import (
-	"bytes"
 	_ "embed"
 	"encoding/json"
 	"fmt"
@@ -11,7 +10,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/cookrew/cookrew-app/native/app/zoom"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -25,28 +23,6 @@ var (
 	iconsOnce sync.Once
 	icons     map[string]*ui.SVG
 )
-
-// IconOf is one of the renderer's icons (parity/oracle/icons.mjs), drawn in
-// the text colour; "mark" is the Co.
-func IconOf(name string) *ui.SVG {
-	iconsOnce.Do(func() {
-		var raw map[string]string
-		json.Unmarshal(iconData, &raw)
-		icons = map[string]*ui.SVG{}
-		for k, v := range raw {
-			icons[k] = ui.MustParseSVG([]byte(v))
-		}
-		// The header masks the Co in the ink (header.css · .cr-mark): its black becomes the text colour.
-		icons["mark"] = ui.MustParseSVG(bytes.ReplaceAll(markData, []byte(`fill="#000"`), []byte(`fill="currentColor"`)))
-	})
-	return icons[name]
-}
-
-// Glyph draws a stroked icon in one colour as an image: ui.Icon paints an
-// icon as a mask of its shapes, which fills a glyph made of strokes only.
-func Glyph(c *ui.Context, name string, col ui.Color, size float32) ui.Element {
-	return ui.Image(c, glyphSVGFor(name, col, false)).Size(size, size)
-}
 
 // Glyph is the icon in this theme's hand: a square VI gives every glyph the same
 // 1.5px square-ended line. Each view asks with its own Ink, so no theme drawn
@@ -169,73 +145,11 @@ type washKey struct {
 
 var washCache = map[washKey]*ui.Bitmap{}
 
-// washFade is the mask's ramp: 0, .16, .5, .84, 1 at 0, 24, 48, 72, 96 px.
-func washFade(d float32) float32 {
-	stops := []float32{0, 0.16, 0.5, 0.84, 1}
-	if d <= 0 {
-		return 0
-	}
-	if d >= 96 {
-		return 1
-	}
-	i := int(d / 24)
-	t := (d - float32(i)*24) / 24
-	return stops[i] + (stops[i+1]-stops[i])*t
-}
-
-// Wash is the ground w×h px, its edges' fades fx and fy px wide (96 of the
-// sheet's own px, as it is scaled), in wash at opacity.
-func Wash(w, h int, fx, fy float32, wash ui.Color, opacity float32) *ui.Bitmap {
-	c := nrgba(wash)
-	c.A = uint8(float32(c.A)*opacity + 0.5)
-	key := washKey{w, h, fx, fy, c}
-	grainMu.Lock()
-	defer grainMu.Unlock()
-	if b, ok := washCache[key]; ok {
-		return b
-	}
-	img := image.NewNRGBA(image.Rect(0, 0, w, h))
-	for y := 0; y < h; y++ {
-		my := washFade(min(float32(y)+0.5, float32(h)-float32(y)-0.5) * 96 / fy)
-		for x := 0; x < w; x++ {
-			mx := washFade(min(float32(x)+0.5, float32(w)-float32(x)-0.5) * 96 / fx)
-			img.SetNRGBA(x, y, color.NRGBA{c.R, c.G, c.B, uint8(float32(c.A)*mx*my + 0.5)})
-		}
-	}
-	b := ui.NewBitmap(img)
-	washCache[key] = b
-	return b
-}
-
-// ground lays the wash under a level's box (scene units) through a camera.
-func ground(c *ui.Context, k Ink, K cam, b zoom.Box, opacity float32) {
-	// The wash is 1352 × 692 with its edges faded, scaled so its 1200 × 540
-	// middle is the box (zoom.css · .zv-wash; zoom-frame.ts · WASH): it reaches
-	// past the box on every side.
-	ew, eh := b.W*1352/1200, b.H*692/540
-	w, h := K.L(ew), K.L(eh)
-	fx, fy := K.L(96*ew/1352), K.L(96*eh/692)
-	At(ui.Box(c).Size(w, h).Draw(func(p *ui.Painter, r ui.Rect) {
-		pw, ph, pfx, pfy := washPixels(r.W*p.Scale(), r.H*p.Scale(), fx*p.Scale(), fy*p.Scale())
-		p.Image(Wash(pw, ph, pfx, pfy, k.Wash, opacity), r, ui.FillBox)
-	}), K.X(-ew/2), K.Y(b.CY-eh/2))
-}
-
 // washMax is the longest side a wash is made at. The artifacts stop's ground is
 // as tall as its whole grid: at the box's own device pixels a few hundred
 // artifacts in a big window made a texture past Metal's 16384, and Metal aborts
 // the app on one. A soft fade loses nothing made smaller and stretched over the box.
 const washMax = 2048
-
-// washPixels is the wash's bitmap for a box w×h device px with fades fx, fy:
-// the same size when it fits washMax, else scaled down as a whole, the fades with it.
-func washPixels(w, h, fx, fy float32) (pw, ph int, pfx, pfy float32) {
-	k := float32(1)
-	if long := max(w, h); long > washMax {
-		k = washMax / long
-	}
-	return max(1, int(w*k+0.5)), max(1, int(h*k+0.5)), fx * k, fy * k
-}
 
 // ── small helpers ───────────────────────────────────────────────────────
 

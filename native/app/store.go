@@ -764,19 +764,6 @@ func (s *Store) openWorkspace() *FleetWorkspace {
 	return s.frontWorkspace()
 }
 
-// needsYou counts the agents waiting on the owner, on this machine.
-func (s *Store) needsYou() int {
-	n := 0
-	for _, ws := range s.localWorkspaces() {
-		for _, a := range ws.Agents {
-			if a.Phase == "waiting" {
-				n++
-			}
-		}
-	}
-	return n
-}
-
 // tiesOf is the wires between a workspace's agents, from its canvas when it
 // is the one in memory (the crew's tree; zoom-layout.ts · crewRows).
 func (s *Store) tiesOf(ws *FleetWorkspace) []zoom.Tie {

@@ -393,21 +393,6 @@ func (s *Store) machineCaption(c *ui.Context, k Ink, m *Machine, K cam) ui.Eleme
 	})
 }
 
-func gb(b float64) string {
-	v := b / (1 << 30)
-	if v == float64(int(v)) {
-		return fmt.Sprintf("%.0f", v)
-	}
-	return fmt.Sprintf("%.1f", v)
-}
-
-func sizeFree(b float64) string {
-	if b >= 1e12 {
-		return fmt.Sprintf("%.1f TB free", b/1e12)
-	}
-	return fmt.Sprintf("%.0f GB free", b/1e9)
-}
-
 // unsnap is what MyGo's whole-pixel layout takes off a place (at ×1): given back as a
 // translation, the frame's edges fall on the same fractions of a pixel as Chrome's.
 func unsnap(v float64) float32 { return float32(v - math.Round(v)) }

@@ -289,16 +289,6 @@ func (s *Store) m17ArtifactInbox() []m17Artifact {
 	return m17InboxOf(all, a.hitl, a.cutoff, names, here, s.m17OnCanvas(front), nowMs())
 }
 
-func (s *Store) workspaceByID(id string) *FleetWorkspace {
-	for _, ws := range s.localWorkspaces() {
-		if ws.ID == id {
-			w := ws
-			return &w
-		}
-	}
-	return nil
-}
-
 // m17BarVisible is whether the bar's groups are on show at all (BarGroups.tsx is
 // mounted with the bar): not under a sheet, the lock screen or the first run.
 func (s *Store) m17BarVisible() bool {

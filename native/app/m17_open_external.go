@@ -137,6 +137,3 @@ func m17URLEncoded(raw string) string {
 	}
 	return b.String()
 }
-
-// m17HasScheme is whether a raw address names a scheme at all (about:blank has one).
-func m17HasScheme(raw string) bool { return m17SchemeRe.MatchString(raw) }

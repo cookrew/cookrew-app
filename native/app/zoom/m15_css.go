@@ -38,14 +38,6 @@ func M15Halo(ms float64) (scale, opacity float64) {
 	return
 }
 
-// A card popping in under the face that opened it (zoom.css · zv-shelf-card-in:
-// 150ms ease-out both, from opacity 0, translateY(−6px), scale 0.96·s): its
-// opacity, its drop in px and the factor on its scale, ms after it mounted.
-func M15CardIn(ms float64) (opacity, dy, k float64) {
-	e := M15CSSEaseOut.At(math.Max(0, math.Min(1, ms/150)))
-	return e, -6 * (1 - e), 0.96 + 0.04*e
-}
-
 // M15CardInMS is how long the card's arrival runs.
 const M15CardInMS = 150
 

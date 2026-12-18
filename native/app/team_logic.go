@@ -304,34 +304,6 @@ type thumbDot struct {
 	X, Y float64
 }
 
-// thumbLayout places each item's centre in a width×height box, padded by 10.
-func thumbLayout(g source.TeamGraph, width, height float64) (dots []thumbDot, at map[string][2]float64) {
-	at = map[string][2]float64{}
-	if len(g.Items) == 0 {
-		return nil, at
-	}
-	minX, minY, maxX, maxY := 1e308, 1e308, -1e308, -1e308
-	centres := make([][2]float64, len(g.Items))
-	for i, it := range g.Items {
-		cx, cy := it.Position.X+it.Size.Width/2, it.Position.Y+it.Size.Height/2
-		centres[i] = [2]float64{cx, cy}
-		minX, maxX = min(minX, cx), max(maxX, cx)
-		minY, maxY = min(minY, cy), max(maxY, cy)
-	}
-	spanX, spanY := max(1, maxX-minX), max(1, maxY-minY)
-	const pad = 10
-	for i, it := range g.Items {
-		x, y := width/2, height/2
-		if len(g.Items) > 1 {
-			x = pad + (centres[i][0]-minX)/spanX*(width-pad*2)
-			y = pad + (centres[i][1]-minY)/spanY*(height-pad*2)
-		}
-		dots = append(dots, thumbDot{it, x, y})
-		at[it.ID] = [2]float64{x, y}
-	}
-	return dots, at
-}
-
 // ── import-shelves.ts ──
 
 type heldSeat struct {

@@ -55,22 +55,6 @@ func (s *Store) pinnedCards() []*Card {
 	return out
 }
 
-// railFill is the rail's ground: the card (tinted on glass) on the stage, and nothing of its
-// own inside the phone's sheet, which already is that layer.
-func (s *Store) railFill(k Ink) ui.Color {
-	if s.rail.sheet != "" {
-		return ui.Transparent
-	}
-	return k.GlassCard()
-}
-
-// todoRailW is the width the rail takes from the crew on a stage w wide: the
-// open rail's, the folded strip's, or 0 (nothing pinned, or a narrow stage,
-// where it stands over the crew as a tab or a sheet).
-func (s *Store) todoRailW(w float64) float64 {
-	return s.railLayoutAt(w).reserve
-}
-
 // railBox is where the rail is drawn: its controls' size, its box (in the
 // stage, or in the sheet under its head), and whether its foot holds the fold
 // (the rail beside the crew).

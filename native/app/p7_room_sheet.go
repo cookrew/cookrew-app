@@ -438,12 +438,6 @@ func (s *Store) p7RoomGrants(c *ui.Context, k Ink, inner float32, members []stri
 	})
 }
 
-// p7Say is .cr-ws-say in a colour of its own: 12 over 16.8 (the lines' own
-// height, pinned: MyGo's LineHeight multiplies the font's line, not its size).
-func p7Say(c *ui.Context, k Ink, text string, col ui.Color, inner float32) {
-	p7SayAt(c, k, text, col, inner, p7BodyLine)
-}
-
 func p7SayAt(c *ui.Context, k Ink, text string, col ui.Color, inner, line float32) {
 	p1BodyLift(ui.Text(c, text).Font(Sans).FontSize(12).FixedLineHeight(line).TextColor(col).Width(inner), 12, line)
 }

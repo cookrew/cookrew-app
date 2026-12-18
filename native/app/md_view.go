@@ -246,13 +246,6 @@ func markdownAt(c *ui.Context, k Ink, t mdType, src string, w float32, body, ite
 	})
 }
 
-func boolF(b bool) float32 {
-	if b {
-		return 1
-	}
-	return 0
-}
-
 // mdTable is a reply's table (transcript-paper.css · .md-table): hairline
 // rules, the head on the darker cream, its columns sharing the width.
 func mdTable(c *ui.Context, k Ink, t mdType, b MdBlock, w, gap float32) {

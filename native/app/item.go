@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"net/url"
 	"strings"
 	"time"
 
@@ -74,15 +73,6 @@ func (s *Store) itemDeck() ([]string, map[string]thing, map[string]FleetAgent) {
 		byID[a.ID] = a
 	}
 	return ids, things, byID
-}
-
-// hostOf is a page's host, "" when it has none.
-func hostOf(raw string) string {
-	u, err := url.Parse(raw)
-	if err != nil {
-		return ""
-	}
-	return u.Host
 }
 
 // bareURL is an address without its scheme, as the address plate shows it.

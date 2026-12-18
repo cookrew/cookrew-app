@@ -83,29 +83,6 @@ func detailRead[T any](s *Store, p *detailPanel, load func(context.Context) (T, 
 	}()
 }
 
-func detailAction[T any](s *Store, p *detailPanel, run func(context.Context) (T, error), apply func(T)) {
-	if p.busy {
-		return
-	}
-	p.busy, p.err = true, ""
-	go func() {
-		ctx, cancel := context.WithTimeout(s.ctx, 2*time.Minute)
-		defer cancel()
-		value, err := run(ctx)
-		s.update(func() {
-			if s.inspector != p || s.ctx.Err() != nil {
-				return
-			}
-			p.busy = false
-			if err != nil {
-				p.err = err.Error()
-				return
-			}
-			apply(value)
-		})
-	}()
-}
-
 func detailScroll(c *ui.Context, render func()) {
 	_, h := c.Size()
 	ui.Scroll(c).FillWidth().MaxHeight(max(80, h-135)).Children(func() { ui.Column(c).FillWidth().Gap(6).Children(render) })
