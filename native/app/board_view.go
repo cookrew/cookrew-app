@@ -142,7 +142,7 @@ func p4RowChips(r boardRow, opening bool) []func(*ui.Context) {
 			switch sp.tone {
 			case "amber":
 				ui.Box(c).Height(16).Padding(0, 5).Radius(k.R(2)).Background(k.Gold).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, sp.label).Font(Mono).FontSize(8.5).FontWeight(600).LetterSpacing(.4).TextColor(k.Ink).NoWrap()
+					ui.Text(c, sp.label).Font(Mono).FontSize(8.5).FontWeight(600).LetterSpacing(.4).TextColor(k.OnGold).NoWrap()
 				})
 			case "violet":
 				ui.Box(c).Height(16).Padding(0, 5).Radius(k.R(2)).Background(k.Violet).AlignItems(ui.Center).Children(func() {

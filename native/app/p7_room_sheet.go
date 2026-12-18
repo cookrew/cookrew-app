@@ -281,7 +281,7 @@ func p7RoomAvatar(c *ui.Context, k Ink, username string, size float32, owner, pr
 	}
 	ui.Box(c).Size(size, size).Radius(k.R(size/2)).Background(k.Gold).Border(2, k.Rule).AlignItems(ui.Center).Justify(ui.Center).
 		Label(title).Children(func() {
-		ui.Text(c, p7InitialsOf(username)).Font(Mono).FontSize(size*8.5/24).TextColor(k.Ink).NoWrap().LineHeight(1).Margin(-1, 0, 0, 0) // 1px up, as the sheet's body text
+		ui.Text(c, p7InitialsOf(username)).Font(Mono).FontSize(size*8.5/24).TextColor(k.OnGold).NoWrap().LineHeight(1).Margin(-1, 0, 0, 0) // 1px up, as the sheet's body text
 		// .cr-room-ava.present::after: a 7px dot at the coin's lower right, 2 out, ringed in cream.
 		if present {
 			ui.Box(c).Absolute().Right(-2).Bottom(-2).Size(9, 9).Radius(k.R(4.5)).Background(ui.Hex("#2e7d32")).Border(1, k.Card)

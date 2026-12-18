@@ -109,7 +109,7 @@ func wallButton(c *ui.Context, k Ink, label string, primary bool, click func()) 
 	// workspace-wall.css · .cr-wsw-actions button: 700 9px, .1em, padding 7 12.
 	bg, fg, border := ui.RGB(255, 255, 255).Alpha(.06), ui.RGB(216, 208, 188), ui.RGB(92, 86, 70)
 	if primary {
-		bg, fg, border = k.Gold, k.Ink, ui.RGB(143, 85, 32)
+		bg, fg, border = k.Gold, k.OnGold, ui.RGB(143, 85, 32)
 	}
 	b := ui.Box(c).Height(28).Padding(0, 12).Radius(k.R(3)).Border(1, border).Background(bg).AlignItems(ui.Center).Justify(ui.Center).
 		Label(label).Children(func() {

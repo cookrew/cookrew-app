@@ -169,7 +169,7 @@ func (s *Store) eventToastCard(c *ui.Context, k Ink, t *eventToast, showWs bool,
 				if t.count > 1 {
 					// .event-toast-count: the gold pill on the rule, 16 high.
 					ui.Box(c).Height(16).Padding(0, 8).Radius(k.R(8)).Background(k.Gold).InsetShadow(0, 0, 0, 1, k.Rule).Justify(ui.Center).Shrink(0).Children(func() {
-						ui.Text(c, fmt.Sprint(t.count)).Font(Mono).FontSize(9).LetterSpacing(.36).TextColor(k.Ink).NoWrap()
+						ui.Text(c, fmt.Sprint(t.count)).Font(Mono).FontSize(9).LetterSpacing(.36).TextColor(k.OnGold).NoWrap()
 					})
 				}
 			})

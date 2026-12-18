@@ -25,7 +25,7 @@ func (s *Store) reauthEntryView(c *ui.Context, k Ink, w float32, e *reauthEntry)
 		if e.options.Passkey && e.options.PasskeyOffered {
 			label := sc("REAUTH_COPY.enterPasskey")
 			b := ui.Row(c).Width(w).Height(36).Margin(0, 0, 14, 0).Radius(k.R(5)).Background(k.Gold).Justify(ui.Center).AlignItems(ui.Center).Label(label).Children(func() {
-				ui.Text(c, Caps(label)).Font(Mono).FontSize(9.5).LetterSpacing(.76).TextColor(k.Ink).NoWrap()
+				ui.Text(c, Caps(label)).Font(Mono).FontSize(9.5).LetterSpacing(.76).TextColor(k.OnGold).NoWrap()
 			})
 			if e.busy {
 				b.Opacity(.35)

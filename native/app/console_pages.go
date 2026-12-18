@@ -233,7 +233,7 @@ func (a *ConsoleApp) topBar(c *ui.Context, k Ink, w float32, username string) {
 		tapFeel(ui.Box(c).Absolute().Right(12).Top(4).Size(40, 40).AlignItems(ui.Center).Justify(ui.Center).
 			Label("Account @"+username).Key("cd-acct").OnClick(func() { a.toggleMenu() }), k.Ink, 0).Children(func() {
 			ui.Box(c).Size(24, 24).Radius(k.R(12)).Background(k.Gold).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-				ui.Text(c, consoleInitials(username)).Font(Mono).FontSize(10).FontWeight(600).TextColor(k.Ink)
+				ui.Text(c, consoleInitials(username)).Font(Mono).FontSize(10).FontWeight(600).TextColor(k.OnGold)
 			})
 		})
 	})
