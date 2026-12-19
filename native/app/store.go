@@ -126,6 +126,11 @@ type Store struct {
 	fileFetches map[string]*fileFetch
 	// nativeHeld: this pass builds the stage under a sheet, so its web views stay hidden (native_held.go).
 	nativeHeld bool
+	// phonePages: the cards the person opened in this phone's own browser (B,
+	// asked for by hand); handedOver: the cards an agent handed to the person
+	// now (phone_page_choice.go). Both by card id.
+	phonePages map[string]bool
+	handedOver map[string]bool
 	// KeptSkin is the skin a browser page kept (cookrew.theme), worn until the machine says its
 	// own; KeepSkin keeps the machine's (p8_page_skin.go).
 	KeptSkin string
@@ -490,6 +495,8 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 				if json.Unmarshal(c.Payload, &b) == nil {
 					s.builds.saw(b.ID)
 				}
+			case source.HandoffsChanged:
+				s.applyHandoffs(c.Payload)
 			case source.RouteChanged:
 				s.applyRoute(c.Payload)
 			case source.AccountChanged:

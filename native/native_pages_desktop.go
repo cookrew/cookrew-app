@@ -250,6 +250,17 @@ func (n *nativeSet) Show(c *ui.Context, card app.NativeCard, w, h, radius float3
 // Shows is whether this device's web view shows url (app.NativeShows).
 func (n *nativeSet) Shows(url string) bool { return cardShows(url) }
 
+// OptIn is app.NativeOptIn: on a phone a card opens in the web view only when
+// the person asks; the Mac's page (the cast) is the default (cardOptIn).
+func (n *nativeSet) OptIn() bool { return cardOptIn }
+
+// LetGo is app.NativeLetGo: the card's web view goes now, its logins handed back first (UI thread).
+func (n *nativeSet) LetGo(card string) {
+	if p := n.pages[card]; p != nil {
+		n.drop(p)
+	}
+}
+
 // WindowReplaced is main.go telling, on the UI thread, that the desktop's
 // window is about to close for a new one (a skin switch): every web view of
 // it goes now, its logins read before the window takes it, whether or not a

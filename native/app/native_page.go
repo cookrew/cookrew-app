@@ -124,8 +124,10 @@ func (s *Store) nativeFor(v *castView) func(c *ui.Context, k Ink, w, h float32) 
 		if card == nil || card.Kind != "browser" || v.device != nil {
 			return false
 		}
-		if card.CastOnly {
-			return false // the Mac's own Chrome, on the cast: never a phone web view
+		if card.CastOnly || !s.nativeWanted(card) {
+			// The Mac's own Chrome, on the cast: on a phone unless the person
+			// asked for its browser (phone_page_choice.go).
+			return false
 		}
 		tab := activeBrowserTab(*card)
 		if v.tab != "" && v.tab != tab.ID || !s.nativeShows(tab.URL) {
@@ -175,7 +177,7 @@ func (s *Store) railNative(c *ui.Context, k Ink, card *Card, w, h float32) bool 
 		return false
 	}
 	tab := activeBrowserTab(*card)
-	if !s.nativeShows(tab.URL) {
+	if !s.nativeWanted(card) || !s.nativeShows(tab.URL) {
 		return false
 	}
 	return s.showNative(c, k, s.nativeCardOf(card.ID, tab, cookies), w, h, s.nativeHeld)

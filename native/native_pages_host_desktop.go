@@ -11,6 +11,9 @@ const cardKeep = nativeKeep
 // its web view (a link clicked), so both show the same page.
 const cardFollows = true
 
+// cardOptIn: a desktop shows its own cards in its web view without being asked (owner 12-07).
+const cardOptIn = false
+
 // cardHost is the window a card's web view is made in: a session of its own per card.
 func cardHost(w *mygo.Window) nativeHost { return mygoHost{w} }
 
