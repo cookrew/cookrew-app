@@ -337,3 +337,63 @@ describe('how long a resolver may keep an address', () => {
     expect(NEGATIVE_TTL).toBeLessThanOrEqual(60)
   })
 })
+
+describe('a port of the Mac (B1: p<port>--<address>.<id>)', () => {
+  const { splitForwardLabel } = zoneModule
+
+  it('resolves exactly as its address does, under the same gate', () => {
+    cards.clear()
+    publish(MAC, ['192.168.2.40', 'fd7a:115c:a1e0::1234', '::1'])
+    const v4 = ask(`p5173--192-168-2-40.${MAC}.${ZONE}`, DNS_TYPE.A)
+    expect(v4.rcode).toBe(RCODE.NOERROR)
+    expect(v4.answers).toEqual([
+      { name: `p5173--192-168-2-40.${MAC}.${ZONE}`, type: 'A', ttl: ADDRESS_TTL, address: '192.168.2.40' }
+    ])
+    const v6 = ask(`p8080--fd7a-115c-a1e0--1234.${MAC}.${ZONE}`, DNS_TYPE.AAAA)
+    expect(v6.rcode).toBe(RCODE.NOERROR)
+    expect(v6.answers[0]).toMatchObject({ type: 'AAAA', address: 'fd7a:115c:a1e0:0:0:0:0:1234' })
+    // An IPv6 label that itself starts with `--`.
+    expect(ask(`p5173----1.${MAC}.${ZONE}`, DNS_TYPE.AAAA).rcode).toBe(RCODE.NOERROR)
+    // NODATA for the wrong family, like the bare name.
+    const wrongType = ask(`p5173--192-168-2-40.${MAC}.${ZONE}`, DNS_TYPE.AAAA)
+    expect(wrongType.rcode).toBe(RCODE.NOERROR)
+    expect(wrongType.answers).toEqual([])
+  })
+
+  it('does not widen the gate: unpublished address, other Mac, stale card', () => {
+    cards.clear()
+    publish(MAC, ['192.168.2.40'])
+    expect(ask(`p5173--192-168-2-41.${MAC}.${ZONE}`, DNS_TYPE.A).rcode).toBe(RCODE.NXDOMAIN)
+    expect(ask(`p5173--192-168-2-40.${OTHER}.${ZONE}`, DNS_TYPE.A).rcode).toBe(RCODE.NXDOMAIN)
+    publish(MAC, ['192.168.2.40'], clock - REACH_TTL_MS - 1)
+    expect(ask(`p5173--192-168-2-40.${MAC}.${ZONE}`, DNS_TYPE.A).rcode).toBe(RCODE.NXDOMAIN)
+  })
+
+  it('refuses ports the Mac never forwards and shapes that are not one', () => {
+    cards.clear()
+    publish(MAC, ['192.168.2.40'])
+    for (const label of [
+      'p80--192-168-2-40', // below 1024 (and IDNA-reserved at 3–4)
+      'p1023--192-168-2-40',
+      'p65536--192-168-2-40',
+      'p05173--192-168-2-40',
+      'p5173-192-168-2-40',
+      'p5173--',
+      'p5173--p5173--192-168-2-40',
+      'x5173--192-168-2-40'
+    ]) {
+      expect(ask(`${label}.${MAC}.${ZONE}`, DNS_TYPE.A).rcode, label).toBe(RCODE.NXDOMAIN)
+    }
+    // A port name is one label; two labels under the id is not a name.
+    expect(ask(`p5173.192-168-2-40.${MAC}.${ZONE}`, DNS_TYPE.A).rcode).toBe(RCODE.NXDOMAIN)
+  })
+
+  it('splits only the shape it promises', () => {
+    expect(splitForwardLabel('p5173--192-168-2-40')).toEqual({ port: 5173, address: '192-168-2-40' })
+    expect(splitForwardLabel('p65535----1')).toEqual({ port: 65535, address: '--1' })
+    expect(splitForwardLabel('192-168-2-40')).toBeNull()
+    expect(splitForwardLabel('fd7a--1')).toBeNull()
+    // Longest possible label still fits in 63 octets.
+    expect(`p65535--${labelForAddress('ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff')}`.length).toBeLessThanOrEqual(63)
+  })
+})

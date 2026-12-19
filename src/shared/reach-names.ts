@@ -175,6 +175,64 @@ export function trustedOrigin(
   return port === 443 ? `https://${name}` : `https://${name}:${port}`
 }
 
+/**
+ * A PORT OF THIS MAC, BY NAME (B1, native/OPEN-IN-BROWSER.md).
+ *
+ * `p5173--192-168-2-40.<id>.<zone>` resolves exactly as `192-168-2-40.<id>`
+ * does (registry/src/dns-zone.ts · splitForwardLabel, mirrored here verbatim)
+ * and is still ONE label under the wildcard, so the certificate this Mac
+ * already holds covers it. The Mac reads the port back off SNI/Host and
+ * forwards to its own 127.0.0.1:<port> (src/main/name-forward.ts).
+ */
+const FORWARD_LABEL = /^p(\d{4,5})--(.+)$/
+export const FORWARD_PORT_MIN = 1024
+
+export function splitForwardLabel(label: string): { port: number; address: string } | null {
+  const match = FORWARD_LABEL.exec(label)
+  if (match === null) return null
+  const port = Number(match[1])
+  if (port < FORWARD_PORT_MIN || port > 65535 || match[1].startsWith('0')) return null
+  return { port, address: match[2] }
+}
+
+/** `p<port>--` in front of a trusted name's address label, or null. */
+export function forwardName(trustedHost: string, port: number): string | null {
+  const host = trustedHost.toLowerCase().replace(/\.$/, '')
+  if (addressFromTrustedName(host) === null) return null
+  if (!Number.isInteger(port) || port < FORWARD_PORT_MIN || port > 65535) return null
+  return `p${port}--${host}`
+}
+
+export interface ForwardTarget {
+  /** The loopback port the browser is asking for. */
+  readonly port: number
+  /** The address it dialled, as `addressText` spells it. */
+  readonly address: string
+  /** The name as asked, lower-cased, no root dot: the cookie's own host. */
+  readonly host: string
+  /** The trusted name the port sits on: `192-168-2-40.<id>.<zone>`. */
+  readonly via: string
+}
+
+/**
+ * A Host or SNI that names a port of THIS Mac, or null. Exact: the device id
+ * and zone must be this Mac's own, and the port label is one label.
+ */
+export function forwardTargetOf(
+  host: string,
+  deviceId: string,
+  zone = DEFAULT_NAME_ZONE
+): ForwardTarget | null {
+  const asked = host.toLowerCase().replace(/\.$/, '')
+  if (!coveredByWildcard(asked, deviceId, zone)) return null
+  const dot = asked.indexOf('.')
+  const split = splitForwardLabel(asked.slice(0, dot))
+  if (split === null) return null
+  const address = addressFromLabel(split.address)
+  if (address === null) return null
+  return { port: split.port, address, host: asked, via: `${split.address}${asked.slice(dot)}` }
+}
+
 /** Is this the wildcard's own name — exactly one label under `<id>.<zone>`? */
 export function coveredByWildcard(
   servername: string,
