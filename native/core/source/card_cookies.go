@@ -111,3 +111,31 @@ func (r *Remote) SaveCardCookies(ctx context.Context, id string, cookies []CardC
 	}
 	return nil
 }
+
+// PageStorage is a card's page's localStorage, of its own origin: a site that
+// keeps its sign-in there (Telegram Web's auth keys) is signed out with the
+// cookies alone (card-signin.ts · storage).
+type PageStorage struct {
+	Origin string      `json:"origin"`
+	Items  [][2]string `json:"items"`
+}
+
+// CardStorage is a CardCookies that also gives the card's page's
+// localStorage, for a web view to start with; nil when the Mac has none.
+type CardStorage interface {
+	CardStorage(ctx context.Context, browserID string) (*PageStorage, error)
+}
+
+func (r *Remote) CardStorage(ctx context.Context, id string) (*PageStorage, error) {
+	var answer struct {
+		Storage *PageStorage `json:"storage"`
+		Reason  string       `json:"reason"`
+	}
+	if err := r.API.Get(ctx, cardSigninPath(id), &answer); err != nil {
+		return nil, err
+	}
+	if answer.Reason != "" {
+		return nil, errors.New(answer.Reason)
+	}
+	return answer.Storage, nil
+}

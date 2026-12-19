@@ -4,7 +4,7 @@ import type net from 'node:net'
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { handleMobileApi, type MobileApiDeps } from '../src/main/mobile-api'
-import { cookieGoesTo, pageHost, readCardSignin, siteCookies, siteOf, writeCardSignin, type CardSigninDeps } from '../src/main/card-signin'
+import { cookieGoesTo, pageHost, readCardSignin, siteCookies, siteOf, STORAGE_ITEM_MAX, storageFor, writeCardSignin, type CardSigninDeps } from '../src/main/card-signin'
 import { relayLineHeaders } from '../src/main/seal-proof'
 import type { VaultCookie } from '../src/main/card-cookie-shape'
 
@@ -47,6 +47,17 @@ describe('one site’s sign-in, out and back', () => {
     expect('cookies' in read && read.cookies.map((x) => x.name)).toEqual(['user_session', '_gh_sess', 'logged_in'])
     expect(await readCardSignin(deps(), 'screen')).toEqual({ reason: 'not_a_page' })
     expect(await readCardSignin(deps(), 'nope')).toEqual({ reason: 'not_a_card' })
+  })
+
+  it('gives the page’s localStorage of the card’s own origin only (Telegram Web signs in there)', async () => {
+    const tg = (answered: unknown) => deps({ pageOf: () => 'https://web.telegram.org/k/#-1', readStorage: async () => answered })
+    const read = await readCardSignin(tg({ origin: 'https://web.telegram.org', items: [['user_auth', '{"dcID":2}'], ['dc2_auth_key', 'k'], ['bad', 3]] }), 'tg')
+    expect('storage' in read && read.storage).toEqual({ origin: 'https://web.telegram.org', items: [['dc2_auth_key', 'k'], ['user_auth', '{"dcID":2}']] })
+    // The tab went to another site meanwhile, or no Chrome runs: no storage, the cookies still.
+    expect('storage' in (await readCardSignin(tg({ origin: 'https://evil.io', items: [['a', 'b']] }), 'tg'))).toBe(false)
+    expect('storage' in (await readCardSignin(tg(null), 'tg'))).toBe(false)
+    expect('storage' in (await readCardSignin(deps({ readStorage: async () => { throw new Error('gone') } }), 'gh'))).toBe(false)
+    expect(storageFor('https://a.io', { origin: 'https://a.io', items: [['big', 'x'.repeat(STORAGE_ITEM_MAX)]] })).toBeNull()
   })
 
   it('takes back only the card’s site', async () => {

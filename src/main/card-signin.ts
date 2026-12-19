@@ -3,9 +3,12 @@
  * no layout stream, no H.264 for web pages; 「网页走刚开发的cookies复制和ua排版，
  * 以及使用手机网络」; the phone app is the native MyGo app, native/native_pages_phone.go).
  *
- *   GET  /api/browser/<card>/signin   {url, cookies}: the card's address and that one
- *                                      site's cookies (the card's, plus what the owner's
- *                                      sign-in jar adds); never another site's
+ *   GET  /api/browser/<card>/signin   {url, cookies, storage?}: the card's address and that
+ *                                      one site's cookies (the card's, plus what the owner's
+ *                                      sign-in jar adds); never another site's. storage is
+ *                                      the page's localStorage, of the card's own origin only:
+ *                                      a site that keeps its sign-in there (Telegram Web's
+ *                                      auth keys, owner's phone 12-19) is signed out without it
  *   POST /api/browser/<card>/signin   {cookies}: what the site holds after the person
  *                                      closed it on the phone: into the card's Chrome
  *                                      (or vault), the jar, and the owner's other cards
@@ -60,6 +63,46 @@ export function siteCookies(host: string, cookies: readonly VaultCookie[]): Vaul
   return cookies.filter((c) => c.partitionKey === undefined && siteOf(c.domain.replace(/^\./, '')) === site)
 }
 
+/** A page's localStorage, of one origin: what a phone's web view starts with. */
+export interface PageStorage {
+  readonly origin: string
+  readonly items: ReadonlyArray<readonly [string, string]>
+}
+
+export const STORAGE_ITEM_MAX = 512 * 1024
+export const STORAGE_TOTAL_MAX = 2 * 1024 * 1024
+
+/** The script that reads the page's localStorage (run in the card's Chrome, its active tab). */
+export const READ_STORAGE_SCRIPT = '(() => { try { return { origin: location.origin, items: Object.entries(localStorage) } } catch { return null } })()'
+
+/** The http(s) origin of url; null for anything else. */
+export function pageOrigin(url: string): string | null {
+  return pageHost(url) === null ? null : new URL(url).origin
+}
+
+/**
+ * What the page answered, when it is the card's own origin: string items only, none over
+ * STORAGE_ITEM_MAX, the smallest kept first while the whole stays under STORAGE_TOTAL_MAX.
+ */
+export function storageFor(origin: string, answered: unknown): PageStorage | null {
+  if (typeof answered !== 'object' || answered === null) return null
+  const { origin: at, items } = answered as { origin?: unknown; items?: unknown }
+  if (at !== origin || !Array.isArray(items)) return null
+  const pairs = items
+    .filter((item): item is [string, string] => Array.isArray(item) && typeof item[0] === 'string' && typeof item[1] === 'string')
+    .map(([key, value]) => [key, value] as const)
+    .filter(([key, value]) => key.length + value.length <= STORAGE_ITEM_MAX)
+    .sort((a, b) => a[0].length + a[1].length - (b[0].length + b[1].length))
+  const kept: Array<readonly [string, string]> = []
+  let total = 0
+  for (const pair of pairs) {
+    total += pair[0].length + pair[1].length
+    if (total > STORAGE_TOTAL_MAX) break
+    kept.push(pair)
+  }
+  return kept.length === 0 ? null : { origin, items: kept }
+}
+
 export interface CardSigninDeps {
   /** The card's current address; null when it is no web card of the owner's. */
   readonly pageOf: (cardId: string) => string | null
@@ -69,9 +112,13 @@ export interface CardSigninDeps {
   readonly lacking: (cardId: string, have: readonly VaultCookie[]) => readonly VaultCookie[]
   /** Hand cookies to the card (browser:native-cookies-save's path, which feeds the jar too). */
   readonly save: (cardId: string, cookies: readonly VaultCookie[]) => Promise<{ readonly saved: number } | { readonly reason: string }>
+  /** READ_STORAGE_SCRIPT's answer in the card's running Chrome; null when none runs. */
+  readonly readStorage?: (cardId: string) => Promise<unknown>
 }
 
-export type SigninRead = { readonly url: string; readonly cookies: VaultCookie[] } | { readonly reason: 'not_a_card' | 'not_a_page' }
+export type SigninRead =
+  | { readonly url: string; readonly cookies: VaultCookie[]; readonly storage?: PageStorage }
+  | { readonly reason: 'not_a_card' | 'not_a_page' }
 
 export async function readCardSignin(deps: CardSigninDeps, cardId: string): Promise<SigninRead> {
   const url = deps.pageOf(cardId)
@@ -79,7 +126,11 @@ export async function readCardSignin(deps: CardSigninDeps, cardId: string): Prom
   const host = pageHost(url)
   if (host === null) return { reason: 'not_a_page' }
   const own = (await deps.cookiesOf(cardId)) ?? []
-  return { url, cookies: siteCookies(host, [...own, ...deps.lacking(cardId, own)]) }
+  const cookies = siteCookies(host, [...own, ...deps.lacking(cardId, own)])
+  const origin = pageOrigin(url)
+  const answered = origin !== null && deps.readStorage ? await deps.readStorage(cardId).catch(() => null) : null
+  const storage = origin === null ? null : storageFor(origin, answered)
+  return storage === null ? { url, cookies } : { url, cookies, storage }
 }
 
 export async function writeCardSignin(deps: CardSigninDeps, cardId: string, given: unknown): Promise<{ readonly saved: number } | { readonly reason: string }> {

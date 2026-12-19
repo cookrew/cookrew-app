@@ -78,12 +78,16 @@ type phoneHost struct{ w *mygo.Window }
 
 func (h phoneHost) Update(fn func()) { h.w.Update(fn) }
 
-func (h phoneHost) NewView(string) (nativeView, error) {
+func (h phoneHost) NewView(card string) (nativeView, error) { return h.NewSeededView(card, "") }
+
+// NewSeededView makes the view with preload run at each document's start: the
+// card's page storage (native_seed.go).
+func (h phoneHost) NewSeededView(_, preload string) (nativeView, error) {
 	view, err := h.w.NewWebView(mygo.WebViewOptions{
 		// Anybody's site: it calls none of the app's methods. A dev build's pages
 		// can be inspected over USB (chrome://inspect), to see why a site's page
 		// stalls on a real phone; a release build's never can.
-		Page: mygo.PageOptions{Untrusted: true, DevTools: pageDevTools(mygo.App.Version())},
+		Page: mygo.PageOptions{Untrusted: true, DevTools: pageDevTools(mygo.App.Version()), PreloadScript: preload},
 	})
 	if err != nil {
 		return nil, err
