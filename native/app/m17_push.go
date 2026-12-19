@@ -310,7 +310,7 @@ func (a *ConsoleApp) m17PushFiled() string {
 
 // m17PushMenu is PushMenuItem in the account menu: the button, its line, and
 // every browser the account tells with its Remove.
-func (a *ConsoleApp) m17PushMenu(c *ui.Context, k Ink) {
+func (a *ConsoleApp) m17PushMenu(c *ui.Context, k Ink, s *Store) {
 	var line *string
 	if a.push.line != "" {
 		line = &a.push.line
@@ -319,22 +319,23 @@ func (a *ConsoleApp) m17PushMenu(c *ui.Context, k Ink) {
 	if !ok {
 		return
 	}
+	// In the avatar's one menu, as its other rows (more_menu.go · moreItem): the button a row whose
+	// words start where theirs do, and what it says under it in that column (owner 2026-12-19: the
+	// notifications' line stood out of the menu's column). No glyph of its own: a 13 blank holds it.
+	blank := func() { ui.Box(c).Size(13, 13) }
 	if button != "" {
-		label := button
-		cdQuiet(c, k, label, a.push.status == "busy", func() { a.m17PushPress(action) }).Key("cd-push-go")
+		s.moreItem(c, k, "", button, false, a.push.status != "busy", func() { a.m17PushPress(action) }, blank)
 	}
-	// console.css · .cd-push-says and .cd-push-rows: the menu's own serif at 13, soft, wrapping in the
-	// menu's width; each browser on a line with its Remove, on one baseline.
+	indent := func() ui.Element { return ui.Column(c).FillWidth().Padding(0, 8, 6, 8+13+9) }
 	if says != nil && *says != "" {
-		// 2/4 in the renderer; MyGo sets this serif 2 px lower than Chrome does.
-		ui.Box(c).Padding(0, 0, 6, 0).Children(func() {
-			ui.Text(c, *says).Font(k.face()).FontSize(13).LineHeight(1.45).TextColor(k.InkSoft).Width(170).Wrap().Label(*says)
+		indent().Children(func() {
+			ui.Text(c, *says).Font(k.face()).FontSize(12).LineHeight(1.4).TextColor(k.Muted).Wrap().FillWidth().Label(*says)
 		})
 	}
 	if len(a.push.rows) == 0 {
 		return
 	}
-	ui.Column(c).Width(170).Gap(4).Margin(2, 0, 6, 0).Label("Browsers told about your agents").Children(func() {
+	indent().Gap(4).Label("Browsers told about your agents").Children(func() {
 		for _, row := range a.push.rows {
 			row := row
 			line := m17PushRowLine(row)

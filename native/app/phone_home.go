@@ -20,7 +20,7 @@ type ConsoleAccount struct {
 	SignOut     func()
 	Pair        func()
 	// Push draws the notifications' rows (the console's PushMenuItem).
-	Push func(c *ui.Context, k Ink)
+	Push func(c *ui.Context, k Ink, s *Store)
 	// Opened is the menu opening: what it shows is read again.
 	Opened func()
 }
@@ -207,7 +207,7 @@ func (s *Store) consoleAccountRows(c *ui.Context, k Ink) {
 	})
 	s.moreItem(c, k, "lock", "Account & security", false, true, shut(acct.AccountPage), nil)
 	s.moreItem(c, k, "mobile", "Pair this device", false, true, shut(acct.Pair), nil)
-	ui.Column(c).FillWidth().Padding(0, 8).AlignItems(ui.Start).Children(func() { acct.Push(c, k) })
+	acct.Push(c, k, s)
 	s.moreItem(c, k, "arrow-right", "Sign out", false, true, shut(acct.SignOut), nil)
 	ui.Box(c).FillWidth().Height(1).Background(k.Rule).Margin(4, 0, 4, 0)
 }
