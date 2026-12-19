@@ -79,6 +79,7 @@ func (s *Store) promptInput(c *ui.Context, k Ink, to, name string, row whoRow, m
 	s.takeSuggestion(in, rows)
 	s.takeAt(in)
 	s.takeDroppedWords(in, to)
+	s.takeStarterWords(in)
 	in.OnPaste(func(string) bool { return s.takeClipboardPictures(svc, to) })
 	draft := *d
 	in.OnTextKey(func(tk ui.TextKey) bool {
