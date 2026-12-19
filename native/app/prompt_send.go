@@ -47,7 +47,7 @@ func (s *Store) promptSubmit(to string, rows []whoRow) {
 				*s.promptDraft(to) = text
 			}
 		})
-		s.endLine(plan.ID)
+		s.endLine(plan.ID, out)
 		s.gulpInto(plan.ID, nil, shownWords(plan.Words)) // the pill swallows them for it (gulp_pill.go)
 		s.leaveToast(s.agentName(plan.ID, rows), shownWords(plan.Words))
 	case "agent":

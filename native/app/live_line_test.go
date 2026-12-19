@@ -174,6 +174,55 @@ func TestWordsTypedInLiveComeIntoTheBox(t *testing.T) {
 	}
 }
 
+// Owner 12-19 L360 (phone): the box kept its words after a send. The tracker's reading of the
+// line from before the Enter (the words, then the words and a picture's path) reached the phone
+// after the quiet window, read as words typed in LIVE and went back into the draft. A reading
+// that is only what was just sent is this box's own keys, late; one typed after it still counts.
+func TestALateReadingOfTheSentWordsStaysOutOfTheBox(t *testing.T) {
+	w, writes := lineWorld(t, "rr-checker")
+	s, tt := w.s, w.tt
+	put := func(pending string) {
+		var a Activity
+		raw, _ := json.Marshal(map[string]any{"terminalId": "rr-checker", "phase": "replied", "pendingInput": pending})
+		if err := json.Unmarshal(raw, &a); err != nil {
+			t.Fatal(err)
+		}
+		s.putActivity(a)
+		tt.Frame()
+	}
+	age := func() {
+		l := s.lineOf("rr-checker")
+		l.editedAt = time.Now().Add(-2 * lineQuiet)
+		s.setLine("rr-checker", l)
+	}
+	if err := tt.Click("Prompt Checker"); err != nil {
+		t.Fatal(err)
+	}
+	words := "还是不行 手机端访问不到tg"
+	tt.Type(words)
+	w.pump("the words on the line", func() bool { tt.Frame(); return strings.Join(writes(), "") == words })
+	tt.Key(0, ui.KeyEnter)
+	w.pump("the Enter", func() bool { tt.Frame(); got := writes(); return len(got) > 0 && got[len(got)-1] == "\r" })
+	for _, late := range []string{"还是不行", words, words + " /tmp/a.jpg"} {
+		age()
+		put(late)
+		if d := *s.draftOf("rr-checker"); d != "" {
+			t.Fatalf("a late reading %q came back into the draft as %q", late, d)
+		}
+		if s.pr.shown != "" {
+			t.Fatalf("the box shows %q after a late reading %q", s.pr.shown, late)
+		}
+	}
+	// The Enter is read; words typed in LIVE after it come into the box again.
+	age()
+	put("")
+	age()
+	put("还是")
+	if d := *s.draftOf("rr-checker"); d != "还是" {
+		t.Fatalf("words typed in LIVE after the send: draft %q", d)
+	}
+}
+
 // While the agent asks a question a letter on its line is an answer: the words wait in the
 // draft and go on once it is done asking.
 func TestTheLineWaitsWhileTheAgentAsks(t *testing.T) {
