@@ -53,7 +53,7 @@ func TestFullInActiveColumn(t *testing.T) {
 	if _, ok := tt.Find(a.Name + "'s terminal"); !ok && s.lookOf(&a) == LookLive {
 		t.Error("the full view's terminal is not drawn")
 	}
-	for _, label := range []string{"Back to agents", "Full screen", "Close " + a.Name} {
+	for _, label := range []string{"Back to agents", "Expand", "Close " + a.Name} {
 		if _, ok := tt.Find(label); !ok {
 			t.Errorf("the head has no %q key", label)
 		}
@@ -90,7 +90,7 @@ func TestFullInActiveColumn(t *testing.T) {
 		t.Error("the chat page went away under the full view")
 	}
 
-	if err := tt.Click("Full screen"); err != nil {
+	if err := tt.Click("Expand"); err != nil {
 		t.Fatal(err)
 	}
 	settle()
@@ -199,7 +199,7 @@ func TestItemInActiveColumn(t *testing.T) {
 	if !s.shelfShown(chatShelfItem{t: it.FleetAttachment}) {
 		t.Error("the open artifact's Shelf row is not marked")
 	}
-	for _, label := range []string{"Back to agents", "Whole stage", "Close " + it.Title} {
+	for _, label := range []string{"Back to agents", "Expand", "Close " + it.Title} {
 		if _, ok := tt.Find(label); !ok {
 			t.Errorf("the head has no %q key", label)
 		}
@@ -209,7 +209,7 @@ func TestItemInActiveColumn(t *testing.T) {
 		t.Errorf("the head's × at x %v stands over the Shelf (its right %v)", col.X, side.X+side.W)
 	}
 
-	if err := tt.Click("Whole stage"); err != nil {
+	if err := tt.Click("Expand"); err != nil {
 		t.Fatal(err)
 	}
 	settle()

@@ -208,6 +208,12 @@ func attachDeskWindow(w *mygo.Window, store *app.Store) {
 	if c := newWindowChrome(w, store); c != nil {
 		w.Update(func() { store.WinChrome = c })
 	}
+	// An artifact's true full screen takes the window's own with it (app/art_full.go); leaving the
+	// window's (the green button, ⌃⌘F) leaves the artifact's.
+	full := &app.WindowFull{Set: func(on bool) { go w.SetFullScreen(on) }}
+	w.Update(func() { store.WinFull = full })
+	w.OnEnterFullScreen(func() { w.Update(func() { store.WindowFullChanged(true) }) })
+	w.OnLeaveFullScreen(func() { w.Update(func() { store.WindowFullChanged(false) }) })
 	// A second launch is heard once, where the lock is taken (connect_desktop.go · oneInstance).
 	w.OnFocus(func() {
 		if daemonBridge != nil {

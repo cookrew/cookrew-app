@@ -220,6 +220,14 @@ type Store struct {
 	// WinChrome is the window's part where the bar is its title bar (Windows,
 	// p7_win_caption.go); nil where the window has a title bar of its own.
 	WinChrome *WinChrome
+	// WinFull is the window's own full screen, which an artifact's true full screen takes
+	// (art_full.go); nil where there is none. winFullMine: the artifact took the window there.
+	WinFull     *WindowFull
+	winFullMine bool
+	// bareDraw: the artifact being drawn is in true full screen, edge to edge (no rounding).
+	bareDraw bool
+	// pageAt is what the place drawing an artifact under its small head offers (art_full.go).
+	pageAt pageKeys
 	// pr is the global prompt (prompt_state.go).
 	pr        promptBox
 	creating  *workspaceCreate

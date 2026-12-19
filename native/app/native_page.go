@@ -133,7 +133,11 @@ func (s *Store) nativeFor(v *castView) func(c *ui.Context, k Ink, w, h float32) 
 		}
 		nc := s.nativeCardOf(card.ID, tab, cookies)
 		frozen := s.nativeHeld // a sheet over the stage: never the cast, a picture of the view (native_held.go)
-		if s.Native.Show(c, nc, w, h, k.R(10), frozen, func() { s.drawNativeCursors(c, card.ID, w, h) }) {
+		radius := k.R(10)
+		if s.bareDraw {
+			radius = 0 // true full screen: edge to edge (art_full.go)
+		}
+		if s.Native.Show(c, nc, w, h, radius, frozen, func() { s.drawNativeCursors(c, card.ID, w, h) }) {
 			if why := s.Native.Failed(card.ID); why != "" {
 				nativeFailedLine(c, k, why, w, h)
 			}

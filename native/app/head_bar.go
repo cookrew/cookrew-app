@@ -2,32 +2,34 @@ package app
 
 import "github.com/egoist/mygo/ui"
 
-// The card's head toolbar (owner 12-16: 「按钮还是有点分散，按照现代软件设计重新排一下」).
-// A head reads as modern desktop software's: who it is at the left, and every control in
-// one toolbar at the right, in two groups of one look:
+// The card's head toolbar (owner 12-16: the keys were scattered, lay them out as modern software
+// does; 12-20: the two groups as one). A head reads as modern desktop software's: who it is at the
+// left, and every control in ONE pill at the right, two groups split by a hairline:
 //
-//	[face] Name                    [holders] [ view actions ] [ ‹ ⤢ × ]
+//	[face] Name                    [holders] [ view actions │ ‹ ⤢ × ]
 //
-// the view's own actions (the look, the pin, a page's full screen, ⋯) in one pill, then the
-// window's keys (back, the whole stage, close) in the other, the owner's three side by side
-// (L194). Both full views draw it on the same row, so moving between an agent and an
-// artifact moves nothing.
+// the view's own actions (the look, the pin, an artifact's full screen, ⋯), then the window's keys
+// (back, expand, close), the owner's three side by side (L194). Both full views draw it on the
+// same row, so moving between an agent and an artifact moves nothing.
 
-// barGap is the room between the toolbar's groups, and between it and what stands left of it.
+// barGap is the room between the toolbar and what stands left of it.
 const barGap = 6
 
-// barTool is one control of the actions pill: its width and how it draws.
+// barSplit is the hairline between the pill's groups, with its margins and the pill's gaps round it.
+const barSplit = 11.0
+
+// barTool is one control of the actions group: its width and how it draws.
 type barTool struct {
 	w    float64
 	draw func()
 }
 
-// keyTool is a round key in the actions pill.
+// keyTool is a round key in the actions group.
 func keyTool(c *ui.Context, k Ink, key cardKey) barTool {
 	return barTool{w: fullKeyD, draw: func() { cardKeyEl(c, k, key) }}
 }
 
-// actionsW is the actions pill's width: its tools, 2 between, 2 inside each side.
+// actionsW is the actions group's width standing alone in a pill: its tools, 2 between, 2 inside each side.
 func actionsW(tools []barTool) float64 {
 	if len(tools) == 0 {
 		return 0
@@ -43,25 +45,30 @@ func actionsW(tools []barTool) float64 {
 func headBarW(tools []barTool, keys int) float64 {
 	w := cardKeysW(keys) + fullKeysIn
 	if a := actionsW(tools); a > 0 {
-		w += barGap + a
+		w += a - 4 + barSplit
 	}
 	return w
 }
 
-// headBar draws the toolbar at the head's right, centred on cy: the actions pill, then the
-// window's keys. It returns the bar's left in the card (sw wide).
+// headBar draws the toolbar at the head's right, centred on cy: one pill, the actions, a hairline,
+// the window's keys. It returns the bar's left in the card (sw wide).
 func headBar(c *ui.Context, k Ink, tools []barTool, keys []cardKey, sw, cy float64) float64 {
-	x := fullCardKeys(c, k, keys, sw, cy)
-	a := actionsW(tools)
-	if a == 0 {
-		return x
-	}
-	x -= barGap + a
-	At(ui.Row(c.Key("full-actions")).Height(fullKeyD+4).Padding(2).Gap(2).AlignItems(ui.Center).Radius(k.R(999)).
+	x := sw - headBarW(tools, len(keys))
+	At(ui.Row(c.Key("full-toolbar")).Height(fullKeyD+4).Padding(2).Gap(2).AlignItems(ui.Center).Radius(k.R(999)).
 		Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Children(func() {
-		for _, t := range tools {
-			t.draw()
+		if len(tools) > 0 {
+			ui.Row(c.Key("full-actions")).Height(fullKeyD).Gap(2).AlignItems(ui.Center).Children(func() {
+				for _, t := range tools {
+					t.draw()
+				}
+			})
+			ui.Box(c).Size(1, 16).Margin(0, 3).Background(k.Hair2)
 		}
+		ui.Row(c.Key("full-keys")).Height(fullKeyD).Gap(2).AlignItems(ui.Center).Children(func() {
+			for _, key := range keys {
+				cardKeyEl(c, k, key)
+			}
+		})
 	}), x, cy-float64(fullKeyD+4)/2)
 	return x
 }
@@ -115,15 +122,11 @@ func (s *Store) pinTool(c *ui.Context, k Ink, id, title string) barTool {
 	}}
 }
 
-// itemTools is an artifact's view actions: its pin, a page's own full screen (the page alone,
-// its glyph not the card's ⤢, which gives the card the whole stage), and ⋯.
-func (s *Store) itemTools(c *ui.Context, k Ink, t thing, page Card) []barTool {
-	tools := []barTool{s.pinTool(c, k, t.ID, t.Title)}
-	if t.Kind == "browser" {
-		tools = append(tools, keyTool(c, k, cardKey{id: "browser-Full screen", label: "Full screen", glyph: keyGlyph("fullscreen"),
-			do: func() { s.chromeFor(page).full = true }}))
-	}
-	return append(tools, s.moreTool(c, k, "item-more", t.Title))
+// itemTools is an artifact's view actions: its pin, its true full screen (the page or the note
+// alone, edge to edge: art_full.go; its glyph not the card's ⤢, which gives the card the whole
+// stage), and ⋯.
+func (s *Store) itemTools(c *ui.Context, k Ink, t thing, card Card) []barTool {
+	return []barTool{s.pinTool(c, k, t.ID, t.Title), keyTool(c, k, s.fullKeyFor(card)), s.moreTool(c, k, "item-more", t.Title)}
 }
 
 // fullCardItemHead is an artifact's head on the card: the agent's (g), so both heads are one
