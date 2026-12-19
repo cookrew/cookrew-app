@@ -7,7 +7,7 @@ import { machineCopy } from '../src/shared/machine-words'
 import { describe, expect, it, vi } from 'vitest'
 import type { MacOp, MacScreens } from '../src/main/mac-bridge'
 import { DeviceBlockedError, DeviceGoneError, type RemoteGate } from '../src/main/pixel-instance'
-import { ScreenDevice, clipRoi, findWindow, focusInRegion, type ScreenDeps } from '../src/main/screen-device'
+import { SCREEN_FRAME_MAX_SIDE, ScreenDevice, clipRoi, findWindow, focusInRegion, type ScreenDeps } from '../src/main/screen-device'
 import type { RemoteState, RemoteStateId } from '../src/shared/remote-access'
 import { parseUseUrl } from '../src/shared/use-url'
 
@@ -93,6 +93,23 @@ describe('ScreenDevice', () => {
     expect(captured[0].slice(0, 5)).toEqual(['-x', '-o', '-t', 'jpg', '-l41'])
     expect(crops[0]).toEqual({ x: 0, y: 100 / 860, width: 1, height: 400 / 860 })
     expect(frame.points).toEqual({ width: 400, height: 400 })
+  })
+
+  it('fits a frame to 1920 at the encoder’s quality, and larger and sharper when an H.264 viewer asks', async () => {
+    const fits: Array<[number, number | undefined]> = []
+    const { device } = bed('screen://2', {
+      encode: (_jpeg, _crop, maxSide, quality) => {
+        fits.push([maxSide, quality])
+        return Buffer.from('jpeg')
+      }
+    })
+    await device.open()
+    await device.capture()
+    await device.capture({ quality: 90, maxSide: 2560 })
+    expect(fits).toEqual([
+      [SCREEN_FRAME_MAX_SIDE, undefined],
+      [2560, 90]
+    ])
   })
 
   it('a display region is captured by global rectangle', async () => {

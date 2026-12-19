@@ -18,6 +18,7 @@ import {
   PIXEL_MAX_BACKOFF_MS,
   PIXEL_OPEN_TIMEOUT_MS,
   PIXEL_UNWATCHED_POLL_MS,
+  PIXEL_VIDEO_MAX_SIDE,
   PixelInstance,
   type PixelDevice,
   type RemoteGate
@@ -131,6 +132,35 @@ describe('PixelInstance', () => {
     expect(clock.due).toBe(PIXEL_FAST_POLL_MS)
     await clock.run()
     expect(clock.due).toBe(PIXEL_IDLE_POLL_MS)
+    await instance.stop()
+  })
+
+  it('captures sharper and larger while a viewer encodes the frames again (H.264), and as before once it lets go', async () => {
+    const clock = manual()
+    const { device } = fakeDevice()
+    const wants: unknown[] = []
+    const capture = device.capture.bind(device)
+    device.capture = async (want) => {
+      wants.push(want)
+      return capture(want)
+    }
+    const instance = new PixelInstance({ url: 'adb://default', device, now: clock.now, schedule: clock.schedule })
+    await instance.start()
+    instance.registerViewportViewer('phone')
+    instance.registerViewportViewer('desk')
+    expect(instance.frameQualityInUse).toBe(0)
+    instance.preferSourceQuality('phone', 90)
+    instance.preferSourceQuality('desk', 80)
+    await clock.run()
+    expect(wants.at(-1)).toEqual({ quality: 90, maxSide: PIXEL_VIDEO_MAX_SIDE })
+    expect(instance.frameQualityInUse).toBe(90)
+    // The sharpest asker left: the next sharpest stands; nobody asking: the device's own.
+    instance.unregisterViewportViewer('phone')
+    await clock.run()
+    expect(wants.at(-1)).toEqual({ quality: 80, maxSide: PIXEL_VIDEO_MAX_SIDE })
+    instance.preferSourceQuality('desk', null)
+    await clock.run()
+    expect(wants.at(-1)).toBeUndefined()
     await instance.stop()
   })
 

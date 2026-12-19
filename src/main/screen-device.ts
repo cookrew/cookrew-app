@@ -8,7 +8,7 @@ import { windowAppName } from '../shared/use-url'
 import type { WindowMemo, WindowMemory } from './use-window-memory'
 import { macKeyCode, macKeyFlags, type MacInput, type MacOp, type MacScreens, type MacWindow } from './mac-bridge'
 import { AxError, EXIT_MENU_DISABLED, MENU_ASK, formatAxTree, menuMask, type AxElementRef, type AxWindowRef, type KeyModifier, type MacAx } from './mac-ax'
-import { COMPUTER_PACE, DeviceBlockedError, DeviceGoneError, type ElementAction, type ElementOutcome, type ElementTree, type PixelDevice, type PixelFrame, type RemoteGate } from './pixel-instance'
+import { COMPUTER_PACE, DeviceBlockedError, DeviceGoneError, type CaptureWant, type ElementAction, type ElementOutcome, type ElementTree, type PixelDevice, type PixelFrame, type RemoteGate } from './pixel-instance'
 import type { Gesture, ScreenPoints } from './vphone-input'
 import { machineCopy } from '../shared/machine-words'
 import type { FieldRect, FieldReport } from './page-fields'
@@ -61,8 +61,8 @@ export interface ScreenDeps {
   capture(args: readonly string[]): Promise<void>
   read(file: string): Promise<Buffer>
   remove(file: string): Promise<void>
-  /** JPEG in, JPEG out: crop (as FRACTIONS of the image, 0..1) then fit the long side. */
-  encode(jpeg: Buffer, crop: Roi | null, maxSide: number): Buffer | Promise<Buffer>
+  /** JPEG in, JPEG out: crop (as FRACTIONS of the image, 0..1) then fit the long side; `quality` absent: the encoder's own. */
+  encode(jpeg: Buffer, crop: Roi | null, maxSide: number, quality?: number): Buffer | Promise<Buffer>
   remote: RemoteGate
   hand(): MacInput
   readClipboard?: () => string | Promise<string>
@@ -288,7 +288,7 @@ export class ScreenDevice implements PixelDevice {
     return { width: region.width, height: region.height }
   }
 
-  async capture(): Promise<PixelFrame> {
+  async capture(want?: CaptureWant): Promise<PixelFrame> {
     await this.mustBeReadable()
     const region = await this.resolve(this.target.phoneScreen === true)
     const args = region.window
@@ -305,7 +305,10 @@ export class ScreenDevice implements PixelDevice {
         w && this.target.roi
           ? { x: (region.x - w.x) / w.width, y: (region.y - w.y) / w.height, width: region.width / w.width, height: region.height / w.height }
           : null
-      const jpeg = await this.deps.encode(raw, crop, SCREEN_FRAME_MAX_SIDE)
+      // An H.264 viewer wants a sharper, larger source (pixel-instance.ts · CaptureWant); JPEG viewers the usual.
+      const jpeg = want
+        ? await this.deps.encode(raw, crop, Math.max(SCREEN_FRAME_MAX_SIDE, want.maxSide), want.quality)
+        : await this.deps.encode(raw, crop, SCREEN_FRAME_MAX_SIDE)
       this.capturedId = region.window?.id ?? null
       return { jpeg: jpeg.toString('base64'), points: { width: region.width, height: region.height }, ...(region.window ? { subject: region.window.id } : {}) }
     } catch (error) {

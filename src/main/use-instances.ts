@@ -47,7 +47,7 @@ export function findAdb(pathEnv: string | undefined = process.env.PATH): string 
 }
 
 /** JPEG or PNG in; cropped by fractions, fitted to the long side, JPEG out. */
-export function encodeJpeg(input: Buffer, crop: Roi | null, maxSide: number): Buffer {
+export function encodeJpeg(input: Buffer, crop: Roi | null, maxSide: number, quality = 70): Buffer {
   let image = nativeImage.createFromBuffer(input)
   if (image.isEmpty()) throw new Error('the captured image could not be read')
   if (crop) {
@@ -62,7 +62,7 @@ export function encodeJpeg(input: Buffer, crop: Roi | null, maxSide: number): Bu
   const { width, height } = image.getSize()
   const k = maxSide / Math.max(width, height)
   if (k < 1) image = image.resize({ width: Math.round(width * k), height: Math.round(height * k), quality: 'good' })
-  return image.toJPEG(70)
+  return image.toJPEG(Math.max(1, Math.min(100, Math.round(quality))))
 }
 
 export interface UseInstances {
