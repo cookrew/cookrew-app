@@ -107,28 +107,6 @@ describe('whether a note is whole', () => {
   })
 })
 
-/**
- * A SOURCE PROXY for the two places a half-held note could be destroyed, and
- * for the one place the second frame is sent from. None can be reached by a
- * static render (the guard is a branch inside a handler) and all three are
- * one-line rules that a refactor would quietly drop.
- */
-describe('nothing writes over a note it only half has', () => {
-  const noteNode = readFileSync(
-    path.join(__dirname, '..', 'src', 'renderer', 'src', 'nodes', 'NoteNode.tsx'),
-    'utf8'
-  ).replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, ' ')
-
-  it('asks whether the body is whole before it opens the editor', () => {
-    expect(noteNode).toContain('const whole = noteIsWhole(node)')
-    expect(noteNode).toContain('if (!node.locked && whole) setEditing(true)')
-  })
-
-  it('asks again at the commit — the body can land mid-edit, and the save is what deletes', () => {
-    expect(noteNode).toContain('if (whole && draft !== node.content)')
-  })
-})
-
 describe('only a switch sends the canvas twice', () => {
   const api = readFileSync(
     path.join(__dirname, '..', 'src', 'main', 'mobile-api.ts'),

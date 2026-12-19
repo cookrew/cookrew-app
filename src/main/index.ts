@@ -9215,11 +9215,10 @@ function createWindow(): void {
     event.preventDefault()
     if (/^(https?|mailto):/i.test(url)) void shell.openExternal(url)
   })
-  if (process.env.ELECTRON_RENDERER_URL) {
-    void mainWindow.loadURL(process.env.ELECTRON_RENDERER_URL)
-  } else {
-    void mainWindow.loadFile(path.join(dirname, '../renderer/index.html'))
-  }
+  // The owner window is the MyGo app across the owner link (daemon/electron-shim.ts): this names
+  // the owner page it stands for (owner-grant.ts · isOwnerPage). No file is read; the React
+  // renderer that used to be there is gone (2026-12-20).
+  void mainWindow.loadFile(ownerPagePath())
   // A deep link waits for the renderer, not for the window: the subscriber
   // lives in App.tsx, which does not exist until the page has loaded.
   mainWindow.webContents.on('did-finish-load', () => deepLinks.ready())
@@ -10696,9 +10695,14 @@ function broadcast(): void {
   }
 }
 
+/** The owner page's name: what the owner window is told to load (createWindow). Never a file read. */
+function ownerPagePath(): string {
+  return path.join(dirname, '../owner/index.html')
+}
+
 /** The address the owner's page is served from, as the window was told to load it. */
 function ownerPageUrl(): string | null {
-  return process.env.ELECTRON_RENDERER_URL ?? pathToFileURL(path.join(dirname, '../renderer/index.html')).href
+  return pathToFileURL(ownerPagePath()).href
 }
 
 /** The owner's window, its top frame, showing the owner's page. */

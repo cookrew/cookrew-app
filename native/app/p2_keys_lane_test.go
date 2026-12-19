@@ -2,8 +2,6 @@ package app
 
 import (
 	"context"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -72,21 +70,9 @@ func TestP2KeyLaneKeepsItsBoundaries(t *testing.T) {
 	}
 }
 
-// The rule is the renderer's (raw-input-queue.ts · goesAlone): if it changes there,
-// p2KeysGoAlone changes with it.
-func TestP2KeyLaneRuleIsTheRenderers(t *testing.T) {
-	ts, err := os.ReadFile(filepath.Join("..", "..", "src", "renderer", "src", "raw-input-queue.ts"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, line := range []string{
-		`const carriesEnter = (chunk: string): boolean => chunk.includes('\r') || chunk.includes('\n')`,
-		`const goesAlone = (chunk: string): boolean => carriesEnter(chunk) || chunk === '\x1b'`,
-	} {
-		if !strings.Contains(string(ts), line) {
-			t.Errorf("raw-input-queue.ts no longer says %s", line)
-		}
-	}
+// The rule the renderer had (raw-input-queue.ts · goesAlone, gone 2026-12-20): a chunk that
+// carries Enter, or a lone Escape, goes alone.
+func TestP2KeyLaneRule(t *testing.T) {
 	for data, alone := range map[string]bool{"\x1b": true, "\r": true, "a\nb": true, "x\r": true, "\x1b[A": false, "ab": false, "\x1b\x1b": false, "": false} {
 		if p2KeysGoAlone(data) != alone {
 			t.Errorf("p2KeysGoAlone(%q) = %v", data, !alone)

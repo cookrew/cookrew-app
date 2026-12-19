@@ -216,9 +216,4 @@ describe('the seam', () => {
     expect(routes).toMatch(/handleGaugeRoute\(/)
     expect(readFileSync('src/main/mobile-server.ts', 'utf8')).not.toMatch(/gauge/i)
   })
-  it('the preload and both API surfaces carry it', () => {
-    expect(readFileSync('src/preload/index.ts', 'utf8')).toMatch(/machineGauges: \(\) => ipcRenderer\.invoke\('zoom-fleet:gauges'\)/)
-    expect(readFileSync('src/renderer/src/api.ts', 'utf8')).toMatch(/machineGauges\?: \(\) => Promise<unknown>/)
-    expect(readFileSync('src/renderer/src/remote-api.ts', 'utf8')).toMatch(/apiPath\('\/api\/fleet\/gauges'\)/)
-  })
 })

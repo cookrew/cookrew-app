@@ -23,8 +23,8 @@
 // a preview), written into native/mygo.json for the build and put back after,
 // so the window's app and the bundle never disagree.
 //
-// COOKREW_MYGO=0 leaves the Electron app as it was (a fallback build; it needs
-// -c.mac.asar=true, as its fuses load only an asar).
+// COOKREW_MYGO=0 used to leave the Electron app as it was; that app loaded the React
+// renderer and went with it (2026-12-20), so it is refused now.
 
 const { execFileSync } = require('node:child_process')
 const fs = require('node:fs')
@@ -211,13 +211,8 @@ exports.X64_INHERIT = X64_INHERIT
 
 /** afterPack's MyGo step (after-pack-fuses.cjs runs it after the fuses). */
 exports.graftMyGo = async function graftMyGo(context) {
-  if (process.env.COOKREW_MYGO === '0') {
-    // The Electron app itself: its fuses load only a signed asar, and mac.asar is off
-    // for the MyGo bundle — so this build must turn it back on.
-    const appDir = path.join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`, 'Contents', 'Resources')
-    if (!fs.existsSync(path.join(appDir, 'app.asar'))) throw new Error('COOKREW_MYGO=0 builds the Electron app, which loads only an asar: add -c.mac.asar=true')
-    return
-  }
+  // There is no Electron app to fall back to: it loaded the React renderer, which is gone (2026-12-20).
+  if (process.env.COOKREW_MYGO === '0') throw new Error('COOKREW_MYGO=0 built the Electron app, which is gone with the React renderer: the Mac packs the MyGo app only')
   const { Arch } = require('builder-util')
   const arch = Arch[context.arch]
   const platform = PLATFORMS[arch]

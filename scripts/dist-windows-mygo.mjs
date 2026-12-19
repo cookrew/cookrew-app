@@ -14,7 +14,7 @@
  *   -c.nsis.include=…        the uninstaller forgets the app's cookrew:// and cookrew-machine://
  *                            keys that still name this install (resources/nsis/mygo-uninstall.nsh)
  *
- * `npm run dist:win:electron` still makes the Electron app (the fallback).
+ * There is no Electron Windows app any more (it loaded the React renderer, gone 2026-12-20).
  * Runs `npm run daemon:build` and `electron-vite build` first, as the Electron build did.
  */
 import { spawnSync } from 'node:child_process'

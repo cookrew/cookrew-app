@@ -1,77 +1,11 @@
 package app
 
 import (
-	"bufio"
-	"bytes"
-	"encoding/json"
-	"math/rand/v2"
-	"os/exec"
-	"reflect"
-	"strings"
 	"sync"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 )
-
-// The keyboard's messages and the bar's echo are the renderer's own
-// (useRemoteKeyboard.ts · keyMsgsForInput, typedAfter), asked of the real
-// module on random input events: İ, CJK, emoji (two UTF-16 units: a text,
-// not a key), a paste past the 4096 cut, and input types it does not know.
-func TestP3KeyboardMatchesRenderer(t *testing.T) {
-	if _, err := exec.LookPath("node"); err != nil {
-		t.Skip("node not found")
-	}
-	r := rand.New(rand.NewPCG(3, 17))
-	datas := []any{nil, "", "a", "İ", "中", "中文", "🎉", "é", "e\u0301", " ", "\n", "hello", "İstanbul 中文 🎉🧪", strings.Repeat("x🎉", 2100)}
-	types := []string{"insertText", "insertFromPaste", "insertFromDrop", "insertReplacementText", "insertLineBreak", "insertParagraph",
-		"deleteContentBackward", "deleteWordBackward", "deleteContentForward", "deleteWordForward", "insertCompositionText", "historyUndo", ""}
-	texts := []string{"", "abc", "İ", strings.Repeat("中", 30), "🎉🧪x", strings.Repeat("a", 23)}
-	var cases []map[string]any
-	for i := 0; i < 3000; i++ {
-		cases = append(cases, map[string]any{"inputType": types[r.IntN(len(types))], "data": datas[r.IntN(len(datas))], "text": texts[r.IntN(len(texts))]})
-	}
-	var in bytes.Buffer
-	for _, c := range cases {
-		b, _ := json.Marshal(c)
-		in.Write(append(b, '\n'))
-	}
-	cmd := exec.Command("node", "../parity/oracle/p3-keyboard.mjs")
-	cmd.Stdin = &in
-	out, err := cmd.Output()
-	if err != nil {
-		t.Fatalf("oracle: %v", err)
-	}
-	sc := bufio.NewScanner(bytes.NewReader(out))
-	sc.Buffer(make([]byte, 1<<20), 1<<24)
-	bad := 0
-	for i := 0; sc.Scan(); i++ {
-		var want any
-		json.Unmarshal(sc.Bytes(), &want)
-		c := cases[i]
-		var data *string
-		if d, ok := c["data"].(string); ok {
-			data = &d
-		}
-		msgs := p3KeyMsgsForInput(c["inputType"].(string), data)
-		if msgs == nil {
-			msgs = []map[string]any{}
-		}
-		raw, _ := json.Marshal(map[string]any{"msgs": msgs, "typed": p3TypedAfter(c["text"].(string), c["inputType"].(string), data)})
-		var got any
-		json.Unmarshal(raw, &got)
-		if !reflect.DeepEqual(got, want) {
-			if bad++; bad <= 5 {
-				g, _ := json.Marshal(got)
-				w, _ := json.Marshal(want)
-				t.Errorf("%v: got %.300s want %.300s", c["inputType"], g, w)
-			}
-		}
-		if i == len(cases)-1 && bad == 0 {
-			t.Logf("%d cases agree", len(cases))
-		}
-	}
-}
 
 // p3RecLine keeps what a view sends its page.
 type p3RecLine struct {

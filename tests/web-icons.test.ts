@@ -2,10 +2,10 @@ import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
+// The web pages' marks: resources/console-public, which scripts/console-wasm.mjs copies into the
+// console and the Mac's own page (the React renderer's pages that also named them are gone).
 const root = path.resolve(__dirname, '..')
 const publicDir = path.join(root, 'resources/console-public')
-const index = readFileSync(path.join(root, 'src/renderer/index.html'), 'utf8')
-const consolePage = readFileSync(path.join(root, 'src/renderer/console.html'), 'utf8')
 const manifest = JSON.parse(readFileSync(path.join(publicDir, 'manifest.webmanifest'), 'utf8')) as {
   name: string; display: string; theme_color: string; background_color: string; start_url: string; scope: string
   icons: Array<{ src: string; sizes: string; purpose: string }>
@@ -19,22 +19,17 @@ function pngInfo(file: string): { size: string; color: number } {
 }
 
 describe('gulpill app marks', () => {
-  it.each([index, consolePage])('names the product and its web launcher assets', (page) => {
-    expect(page).toContain('<title>gulpill</title>')
-    expect(page).toContain('<link rel="icon" href="/favicon.svg" type="image/svg+xml" />')
-    expect(page).toContain('<link rel="apple-touch-icon" href="/apple-touch-icon.png" />')
-    expect(page).toContain('<meta name="theme-color" content="#FFF9F1" />')
+  it('the web build links the icons and the manifest it copies', () => {
+    const build = readFileSync(path.join(root, 'scripts/console-wasm.mjs'), 'utf8')
+    expect(build).toContain("'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'")
+    expect(build).toContain('<link rel="manifest" href="/manifest.webmanifest" />')
   })
 
-  it('preserves the original vector colors and shapes across the renderers', () => {
+  it('preserves the original vector colors and shapes', () => {
     const svg = readFileSync(path.join(publicDir, 'favicon.svg'), 'utf8')
     for (const fill of ['#FFF9F1', '#786EF5', '#FF8564']) expect(svg).toContain(`fill="${fill}"`)
     expect(svg).toContain('aria-label="gulpill"')
     expect(svg).not.toContain('<image')
-    for (const name of ['symbol', 'horizontal', 'logo']) {
-      expect(readFileSync(path.join(root, `native/app/brand/${name}.svg`)))
-        .toEqual(readFileSync(path.join(root, `src/renderer/src/brand/${name}.svg`)))
-    }
     expect(readFileSync(path.join(root, 'native/resources/icon.png'))).toEqual(readFileSync(path.join(root, 'resources/icon.png')))
   })
 
@@ -51,7 +46,7 @@ describe('gulpill app marks', () => {
     expect(readFileSync(path.join(root, 'resources/icon.icns')).subarray(0, 4).toString('ascii')).toBe('icns')
   })
 
-  it('preserves the relative manifest addresses and the existing session requirement', () => {
+  it('preserves the relative manifest addresses', () => {
     expect(manifest.name).toBe('gulpill')
     expect(manifest.display).toBe('fullscreen')
     expect(manifest.theme_color).toBe('#FFF9F1')
@@ -60,6 +55,5 @@ describe('gulpill app marks', () => {
     for (const relative of [manifest.start_url, manifest.scope, ...manifest.icons.map((icon) => icon.src)]) {
       expect(new URL(relative, at).href).toMatch(/^https:\/\/cookrew\.dev\/relay\/@me\/desktop\/abc\//)
     }
-    expect(index).toContain('<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials" />')
   })
 })

@@ -224,11 +224,16 @@ Verification before (12-19, the gap audit):
   tests wait for the old sign-in page (it now has the brand card), pixel drift in the route and bar
   (TestP7Parity*, TestChatParity, TestItemParity), and TestNameFromPromptMatchesRenderer.
 
-## Before the renderer can be deleted
+## The renderer is deleted (owner, 2026-12-20)
 
-- Phase C switch (package.json `console:build`, release.yml web-deploy, sw.js path).
-- `scripts/console-wasm.mjs` reads `src/renderer/public/{manifest.webmanifest, icons, note-connect.js}`: move them.
-- The parity/oracle tooling (`parity/oracle/reach.mjs`, `ref-*.mjs`, PORTING.md) measures against
-  src/renderer. It becomes history once the renderer goes.
-- The Electron fallback (`COOKREW_MYGO=0`, electron.vite.config.ts, scripts/mygo-graft.cjs) also builds
-  the renderer.
+- release.yml web-deploy builds only the Wasm console; `console:build` and vite.console.config.ts are gone.
+- The icons, manifest and note-connect.js live in `resources/console-public/`.
+- The Mac's LAN page is this same web build with `COOKREW_CONSOLE_PAGE=lan` (scripts/lan-page-build.mjs →
+  out/lan-page, packaged beside out/daemon): `<meta name="cookrew-machine" content="self">`, the server adds
+  `<meta name="cookrew-slug">`, and the page reads its own origin with the pairing token from `?token=` /
+  `#pair=` (connect_web.go · lanClient). machine-guest's page assets come from out/lan-page too.
+- The oracles that compared Go against React (parity/oracle/*, ref-*.mjs, the Go *_oracle_test.go that
+  ran them) are gone; the ones against src/shared and src/main stay. The parity PNGs and
+  parity/ref-fixture data stay: Go tests read them, though nothing regenerates them now.
+- The Electron app is no fallback any more: `COOKREW_MYGO=0`, `dist:win:electron` and the Linux
+  Electron launch script are refused or gone.

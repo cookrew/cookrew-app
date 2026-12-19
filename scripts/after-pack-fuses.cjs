@@ -18,7 +18,6 @@
 // Mac only: the shim's keychain promise is a Mac one, and a fuse that stops an
 // unsigned Windows or Linux build from starting would buy nothing.
 
-const { wrapBinary } = require('./linux-launch.cjs')
 
 const fuseConfig = (options) => ({
   [options.RunAsNode]: true,
@@ -31,15 +30,17 @@ const fuseConfig = (options) => ({
 exports.fuseConfig = fuseConfig
 
 exports.default = async function afterPack(context) {
-  // The fuses stay Mac only. On Linux: the MyGo folder when asked for
-  // (scripts/dist-linux-mygo.mjs), else the Electron app behind its launch script.
+  // The fuses stay Mac only. On Linux: the MyGo folder (scripts/dist-linux-mygo.mjs). The Electron
+  // app is no fallback any more: it loaded the React renderer, which is gone (owner, 2026-12-20).
   if (context.electronPlatformName === 'linux') {
-    if (process.env.COOKREW_MYGO === '1') return require('./mygo-graft-linux.cjs').graftMyGoLinux(context)
-    return wrapBinary(context.appOutDir, context.packager.executableName)
+    if (process.env.COOKREW_MYGO !== '1') throw new Error('Linux packs the MyGo app only: run `npm run dist:linux` (COOKREW_MYGO=1)')
+    return require('./mygo-graft-linux.cjs').graftMyGoLinux(context)
   }
-  // Windows: the MyGo app when asked for (COOKREW_MYGO_WINDOWS=1, scripts/dist-windows-mygo.mjs),
-  // else the Electron app as before.
-  if (context.electronPlatformName === 'win32') return require('./mygo-graft-windows.cjs').graftMyGoWindows(context)
+  // Windows: the MyGo app (COOKREW_MYGO_WINDOWS=1, scripts/dist-windows-mygo.mjs); likewise no Electron app.
+  if (context.electronPlatformName === 'win32') {
+    if (process.env.COOKREW_MYGO_WINDOWS !== '1') throw new Error('Windows packs the MyGo app only: run `npm run dist:win` (COOKREW_MYGO_WINDOWS=1)')
+    return require('./mygo-graft-windows.cjs').graftMyGoWindows(context)
+  }
   if (context.electronPlatformName !== 'darwin') return
   const { flipFuses, FuseV1Options, FuseVersion } = await import('@electron/fuses')
   const app = `${context.appOutDir}/${context.packager.appInfo.productFilename}.app`
@@ -53,6 +54,6 @@ exports.default = async function afterPack(context) {
   // Then the window's app becomes the MyGo one, and the daemon's runtime a plain node
   // (scripts/mygo-graft.cjs, node-runtime.cjs). The fuses above still matter where the
   // Electron binary stays: COOKREW_DAEMON_RUNTIME=electron keeps it as cookrewd, which is
-  // why RunAsNode must stay on, and COOKREW_MYGO=0 ships the Electron app itself.
+  // why RunAsNode must stay on.
   await require('./mygo-graft.cjs').graftMyGo(context)
 }

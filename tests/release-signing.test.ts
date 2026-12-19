@@ -467,7 +467,16 @@ describe('the fuses', () => {
     expect(read('src/main/cli-shim.ts')).toContain('ELECTRON_RUN_AS_NODE=1')
   })
 
-  it('touch only the Mac build', async () => {
-    await expect(hook.default({ electronPlatformName: 'win32' })).resolves.toBeUndefined()
+  it('touch only the Mac build: Windows and Linux pack the MyGo app or nothing (no Electron app to fall back to)', async () => {
+    const saved = { win: process.env.COOKREW_MYGO_WINDOWS, linux: process.env.COOKREW_MYGO }
+    delete process.env.COOKREW_MYGO_WINDOWS
+    delete process.env.COOKREW_MYGO
+    try {
+      await expect(hook.default({ electronPlatformName: 'win32' })).rejects.toThrow(/MyGo app only/)
+      await expect(hook.default({ electronPlatformName: 'linux' })).rejects.toThrow(/MyGo app only/)
+    } finally {
+      if (saved.win !== undefined) process.env.COOKREW_MYGO_WINDOWS = saved.win
+      if (saved.linux !== undefined) process.env.COOKREW_MYGO = saved.linux
+    }
   })
 })

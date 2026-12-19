@@ -91,34 +91,6 @@ describe('the app’s log', () => {
   })
 })
 
-describe('the desktop’s own words', () => {
-  const tsxUnder = (dir: string): string[] =>
-    readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-      const full = path.join(dir, entry.name)
-      if (entry.isDirectory()) return tsxUnder(full)
-      return entry.name.endsWith('.tsx') ? [full] : []
-    })
-  const isComment = (line: string): boolean => /^\s*(\*|\/\/|\/\*|\{\/\*)/.test(line)
-
-  it('no component writes the machine word past machineCopy', () => {
-    // use/ is the Mac's own unlock and remote hand: neither exists elsewhere.
-    const files = tsxUnder('src/renderer/src').filter((file) => !file.includes(`${path.sep}use${path.sep}`))
-    const raw = files.flatMap((file) =>
-      readFileSync(file, 'utf8')
-        .split('\n')
-        .filter((line) => !isComment(line) && /\b(this Mac|This Mac|THIS MAC|A MAC)\b/.test(line) && !/machineCopy|\bword\(/.test(line))
-        .map((line) => `${file}: ${line.trim()}`)
-    )
-    expect(raw).toEqual([])
-  })
-
-  it('the sign-in field offers nobody’s handle', () => {
-    const source = readFileSync('src/renderer/src/account/SheetPanes.tsx', 'utf8')
-    expect(source).not.toContain('@drej')
-    expect(source).toContain('placeholder="@yourname"')
-  })
-})
-
 describe('the account page, which cannot know what a desktop runs', () => {
   const desktop = { deviceId: '11111111-1111-4111-8111-111111111111', name: 'Linux · box', workspaces: [], addresses: [] }
   // The page lives on the auth host only (0.6.0); its machines section went with the registry's /me.

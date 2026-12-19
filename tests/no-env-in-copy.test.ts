@@ -23,15 +23,6 @@ const tsxUnder = (dir: string): string[] =>
 const isComment = (line: string): boolean => /^\s*(\*|\/\/|\/\*|\{\/\*)/.test(line)
 
 describe('no sentence names an environment variable', () => {
-  it('in any component', () => {
-    const named = tsxUnder('src/renderer/src').flatMap((file) =>
-      readFileSync(file, 'utf8')
-        .split('\n')
-        .filter((line) => !isComment(line) && ENV_NAME.test(line))
-        .map((line) => `${file}: ${line.trim()}`)
-    )
-    expect(named).toEqual([])
-  })
 
   it('in the account copy', () => {
     expect(Object.values(V3_COPY).filter((text) => ENV_NAME.test(text))).toEqual([])

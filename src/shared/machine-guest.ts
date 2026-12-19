@@ -36,9 +36,10 @@ export const MACHINE_GUEST_SCHEME = 'cookrew-machine'
 export const MACHINE_GUEST_PARTITION = 'cookrew-machine'
 
 /**
- * The guest's page: this app's own renderer page (src/renderer/index.html),
- * which boots as the guest when main has written the guest's boot line into it
- * (renderer guest/guest-wiring.ts).
+ * The guest's page: this app's own page (out/lan-page, the wasm app's web
+ * build), with the guest's boot line written into it. Only an Electron
+ * <webview> ever loaded it; the MyGo window draws a guest itself
+ * (machine-guest:boot / machine-guest:fetch).
  */
 export const MACHINE_GUEST_PAGE = '/'
 

@@ -146,26 +146,3 @@ describe('the linger keeps only what it can keep', () => {
   })
 })
 
-describe('a reconnect repaints, because nothing remounted to do it', () => {
-  it('kicks on every hello after the first', () => {
-    // Past the linger the mirror IS rebuilt, and its replay frame is an
-    // empty screen an idle herdr agent never repaints. The mount-time kick
-    // cannot help a stream that reconnected under a live overlay.
-    const overlay = readFileSync(
-      path.join(__dirname, '..', 'src/renderer/src', 'TerminalOverlay.tsx'),
-      'utf8'
-    )
-    const start = overlay.indexOf('const repaintKick')
-    expect(start).toBeGreaterThan(-1)
-    const attach = overlay.indexOf('cookrew().ptyAttach(', start)
-    expect(attach).toBeGreaterThan(-1)
-    const hello = overlay.slice(attach, overlay.indexOf('const inputSub', attach))
-    expect(hello).toContain('helloSeen')
-    expect(hello).toContain('repaintKick')
-    // COALESCED: every kick resizes the SHARED mirror and repaints it for
-    // every other viewer, and a flapping link reconnects several times a
-    // second (this file's own history: a burst of 4-13 identical resizes).
-    expect(hello).toContain('lastKickAt')
-    expect(hello).toContain('rekickTimer')
-  })
-})

@@ -153,26 +153,4 @@ describe('the rtc row in a path report', () => {
     expect(report?.probes).toEqual([{ kind: 'rtc', name: '192.168.2.40', outcome: 'answered', ms: 420 }])
   })
 
-  it('runs only on the relay, first in each race, and rides the race report', () => {
-    const src = readFileSync('src/renderer/src/path/companion.ts', 'utf8')
-    expect(src).toContain("dataPlane().kind !== 'relay'")
-    // The gap between knocks is path/rtc-trust.ts's (2 minutes, longer after a refused answer).
-    expect(src).toContain('if (at - lastRtcAt < rtcGapMs) return []')
-    // First in each race, unless the plane just failed or the phone is on a radio (no LAN in reach)
-    // and the machine is not at the Hong Kong node whose public STUN it could use (path/rtc-stun.ts).
-    expect(src).toContain('const radioOnly = onCellular() && publicStunFor(machineScope().machineId) === null')
-    expect(src).toContain('const knocked = health.held() || radioOnly ? [] : await rtcKnock(raceSoon, live, retry)')
-    expect(src).toContain('reportLinkRows(knocked)')
-    // The offer goes out one way only: path/rtc-offer.ts, sealed whenever the page has a session (step 2),
-    // and only while the knock's machine, network and relay plane are still current after gathering.
-    // TURN only on the owed second knock, STUN otherwise when it applies (shared/rtc-offer-body.ts).
-    expect(src).toContain('post: (sdp) => (current() ? postRtcOffer(sdp, turn ? { turn: true } : { stun: stun !== null }) : Promise.resolve(null))')
-    expect(src).not.toContain("'/api/rtc/offer'")
-    // A knock skipped while the seal was undecided is owed when the pin lands, for the machine in scope.
-    expect(src).toMatch(/onSealPinned\(\(base\) => \{\s*if \(!live\(\) \|\| base !== scopeBase\(\)\) return\s*owedAKnock\(\)\s*raceNow\(\)/)
-    // A link that ended, however, is knocked again at once, not after the gap.
-    expect(src).toMatch(/ended: \(row\) => \{[\s\S]{0,400}lastRtcAt = 0[\s\S]{0,40}onEnd\(\)/)
-    // The knocks and the navigation home are gone with the offer that drove them.
-    expect(src).not.toMatch(/probeReach|homeJump|location\.assign/)
-  })
 })

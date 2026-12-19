@@ -90,12 +90,10 @@ describe('a refusal is no crash (crash issue #141)', () => {
     expect(src('src/main/herdr-session.ts')).not.toMatch(/^import /m)
   })
 
-  it('every refusal of cookrewd, and the Electron shell reading one, use the one constant', () => {
+  it('every refusal of cookrewd uses the one constant', () => {
     const entry = src('src/main/daemon/entry.ts')
-    const shell = src('src/main/shell/index.ts')
     expect(entry).toMatch(/process\.exit\(EXIT_REFUSED\)/)
-    expect(shell).toMatch(/code === EXIT_REFUSED/)
-    expect(`${entry}\n${shell}`).not.toMatch(/\b78\b/)
+    expect(entry).not.toMatch(/\b78\b/)
     expect(src('src/main/index.ts')).toMatch(/refuseSelfHostedLaunch\(process\.env, HERDR_SESSION, \(code\) => app\.exit\(code\)\)/)
   })
 })

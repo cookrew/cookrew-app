@@ -166,10 +166,10 @@ describe('node-runtime: the Windows node', () => {
 })
 
 describe('package.json', () => {
-  it('dist:win builds the MyGo app; the Electron one stays one script away', () => {
+  it('dist:win builds the MyGo app, and there is no Electron one (it went with the React renderer)', () => {
     const scripts = (JSON.parse(readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8')) as { scripts: Record<string, string> }).scripts
     expect(scripts['dist:win']).toBe('node scripts/dist-windows-mygo.mjs')
-    expect(scripts['dist:win:electron']).toContain('electron-builder --win')
+    expect(scripts['dist:win:electron']).toBeUndefined()
     const dist = readFileSync(path.join(__dirname, '..', 'scripts', 'dist-windows-mygo.mjs'), 'utf8')
     expect(dist).toContain("COOKREW_MYGO_WINDOWS: '1'")
     expect(dist).toContain('-c.win.asar=false')

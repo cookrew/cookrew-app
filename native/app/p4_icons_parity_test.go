@@ -3,32 +3,24 @@ package app
 import (
 	"fmt"
 	"image"
-	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
-	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 )
 
-// p4IconNames is every name icons.tsx's CrIconName lists, in its order: the
-// same list ref-p4.mjs · icons lays out, so cell i is the same icon on both.
+// p4IconNames is every name icons.tsx's CrIconName listed, in its order: the
+// list ref-p4.mjs · icons laid out for parity/ref/p4-icons.png, so cell i is the
+// same icon on both. Frozen here when the renderer went (2026-12-20, from
+// 78167012d): the reference picture is fixed, and so is its layout.
 func p4IconNames(t *testing.T) []string {
 	t.Helper()
-	src, err := os.ReadFile(filepath.Join("..", "..", "src", "renderer", "src", "icons.tsx"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	s := string(src)
-	start := strings.Index(s, "export type CrIconName")
-	end := start + strings.Index(s[start:], "\n\n")
-	var names []string
-	for _, m := range regexp.MustCompile(`\|\s*'([a-z-]+)'`).FindAllStringSubmatch(s[start:end], -1) {
-		names = append(names, m[1])
-	}
-	return names
+	return []string{"select", "terminal", "note", "browser", "connect", "fork", "expand", "collapse", "minimize", "close",
+		"mic", "speaker", "send", "attach", "plus", "caret-down", "caret-right", "chevron-up", "check", "prev", "next",
+		"canvas", "demo", "mobile", "bash", "search", "agent", "dot", "summary", "translate", "external", "clipboard",
+		"arrow-left", "arrow-down", "arrow-up", "arrow-right", "lock", "more", "device", "remote-desktop", "fullscreen",
+		"watch", "skin"}
 }
 
 var p4IconSizes = []float32{11, 14, 16, 34}

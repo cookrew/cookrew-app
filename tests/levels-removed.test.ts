@@ -8,18 +8,6 @@ import { describe, expect, it } from 'vitest'
 
 const read = (file: string): string => readFileSync(file, 'utf8')
 
-describe('the desktop app', () => {
-  it('has no levels view, levels feed or levels path', () => {
-    expect(existsSync('src/renderer/src/levels')).toBe(false)
-    expect(existsSync('src/renderer/src/stage/StageMap.tsx')).toBe(false)
-    for (const file of ['src/renderer/src/App.tsx', 'src/renderer/src/api.ts', 'src/renderer/src/remote-api.ts', 'src/renderer/src/demo-api.ts', 'src/preload/index.ts']) {
-      const text = read(file)
-      expect(text, file).not.toMatch(/subscribeLevels|getLevelsAgent|LevelsView/)
-    }
-    expect(read('src/main/index.ts')).not.toMatch(/'levels:(subscribe|unsubscribe|detail)'/)
-  })
-})
-
 describe('the shell is gone', () => {
   it('leaves no shell, embed or agent detail behind', () => {
     expect(existsSync('src/strata')).toBe(false)

@@ -297,7 +297,7 @@ const MIME: Record<string, string> = {
 export const mimeOf = (file: string): string => MIME[path.extname(file).toLowerCase()] ?? 'application/octet-stream'
 
 /**
- * A file of the BUILT renderer (`out/renderer`), by its page path. Only inside
+ * A file of the built page (`out/lan-page`), by its page path. Only inside
  * that folder: a path that climbs out of it, or names a hidden file, is none.
  */
 export function builtAssetPath(root: string, pathname: string): string | null {

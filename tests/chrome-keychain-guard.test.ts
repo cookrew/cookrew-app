@@ -57,7 +57,6 @@ describe('every Chrome this repository starts asks about the keychain (chrome-ke
       expect.arrayContaining([
         'scripts/perf-cdp.mjs',
         'scripts/perf-dom-probe.mjs',
-        'scripts/shell-smoke.mjs',
         'scripts/site-og.mjs',
         'src/main/headless-chrome.ts',
         'tests/cast-h264.integration.test.ts'
