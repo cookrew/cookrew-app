@@ -123,7 +123,7 @@ function deps(strict: boolean): MobileServerDeps {
     interactiveBrowserEnabled: () => false,
     pairingToken: ROOT,
     perDeviceOnly: () => strict,
-    rendererDir: '/nonexistent',
+    pageDir: '/nonexistent',
     identity: {
       account: () => null,
       registryOrigin: () => 'https://cookrew.dev',

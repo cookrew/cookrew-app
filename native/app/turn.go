@@ -7,7 +7,7 @@ import (
 )
 
 // An agent's turn, as its card reads it: src/shared/turn.ts · TerminalActivity
-// (the parts the card needs) and src/renderer/src/turn-view-model.ts ·
+// (the parts the card needs) and src/shared/turn-view-model.ts ·
 // turnViewOf, ported. turn_oracle_test.go asks the TS on random activities.
 
 type Glance struct {

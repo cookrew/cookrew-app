@@ -17,7 +17,7 @@
 // know this folder by cookrewd beside resources/app. sandbox/template/start.sh runs
 // <folder>/cookrew when it is there.
 //
-// Without COOKREW_MYGO=1 a Linux pack stays the Electron app (AppImage, linux-launch.cjs).
+// Without COOKREW_MYGO=1 a Linux pack is refused (after-pack-fuses.cjs): there is no Electron app.
 
 const { execFileSync } = require('node:child_process')
 const fs = require('node:fs')

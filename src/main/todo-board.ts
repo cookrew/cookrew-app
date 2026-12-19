@@ -103,6 +103,7 @@ export function boardPrompt({ url, card, name, role }: BoardPromptInput): string
     'A refused command says why under its line and in "#log". Write your own short task summary; never paste the user’s prompt, a transcript, file contents, secrets, file paths, host names or account names. Do not use the owner’s cloud Save control.',
     '',
     'When a site in a browser card wants a password, a code, a passkey or a CAPTCHA, never ask for it in the chat: leave the card on that page and run `cookrew browser handoff "<card>" "<what the owner should do, one line>"`. The owner is told on every screen and on their phone, signs in, and hands the card back; the command returns then (exit 0; 4 declined, 3 timed out: run it again to keep waiting). Take a snapshot afterwards. Their sign-in reaches their other browser cards by itself.',
+    'Never pay for anything (a checkout, a domain, a subscription) on your own: leave the card on the page that shows the final price and run the same command with `--pay "<amount> to <merchant>"`. Pay only when it returns 0, exactly that amount; on any other exit, do not pay.',
     '',
     TOOL_NAMES_NOTE
   ].join('\n')

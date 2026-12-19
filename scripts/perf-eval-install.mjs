@@ -27,7 +27,6 @@ const SCRIPTS = [
   'perf-budgets.mjs',
   'perf-dom-probe.mjs',
   'perf-zoom-motion.mjs',
-  'perf-remote-open.mjs',
   'perf-cdp.mjs',
   'chrome-reaper.mjs'
 ]

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { TurnTracker } from '../src/main/turn-tracker'
 import { PaneFollower } from '../src/main/pane-follow'
-import { mergeActivity, turnViewOf } from '../src/renderer/src/turn-view-model'
+import { mergeActivity, turnViewOf } from '../src/shared/turn-view-model'
 import type { TerminalActivity } from '../src/shared/turn'
 
 // OWNER 12-11 (thinking 不更新). A restart drops every mirror, so a working

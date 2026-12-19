@@ -3,6 +3,7 @@
 import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { brotliCompressSync, constants as zlibConstants } from 'node:zlib'
 import { fileURLToPath } from 'node:url'
 import { consoleHeaders, relayOriginsFrom, withIntegrity } from './console-host-files.mjs'
 import { consoleWorkerSource } from './console-sw.mjs'
@@ -18,8 +19,12 @@ if (existsSync(output)) throw new Error(`output already exists: ${output}`)
 const local = process.env.COOKREW_CONSOLE_LOCAL === '1'
 // Verification only: COOKREW_CONSOLE_PAGE=machine leaves out the console mode, so the same shell
 // opens one machine (?machine=…) and the replica stage can be driven by parity/p2-replica-check.mjs.
+// COOKREW_CONSOLE_PAGE=lan is A MACHINE'S OWN PAGE (scripts/lan-page-build.mjs): packaged into the app
+// and served by its LAN server (mobile-server.ts), its API this origin (<meta name="cookrew-machine">,
+// connect_web.go · lanClient), where the React renderer's remote mode used to be.
 const page = process.env.COOKREW_CONSOLE_PAGE ?? 'console'
-if (page !== 'console' && (page !== 'machine' || !local)) throw new Error('COOKREW_CONSOLE_PAGE=machine is for local checks only')
+if (page !== 'console' && page !== 'lan' && (page !== 'machine' || !local)) throw new Error('COOKREW_CONSOLE_PAGE=machine is for local checks only')
+const lan = page === 'lan'
 const origin = (name, fallback) => {
   const url = new URL(process.env[name] || fallback)
   if (relayOriginsFrom(url.origin, local).length !== 1 || url.href !== url.origin + '/') {
@@ -48,7 +53,16 @@ function writeAsset(name, ext, bytes) {
   return file
 }
 for (let offset = 0; offset < wasm.length; offset += shardSize) {
-  shards.push(writeAsset('wasm/cookrew', 'wasm', wasm.subarray(offset, offset + shardSize)))
+  const part = wasm.subarray(offset, offset + shardSize)
+  const file = writeAsset('wasm/cookrew', 'wasm', part)
+  shards.push(file)
+  // The Mac's server sends this beside the part (mobile-server.ts · servePageAsset): compressing
+  // 40 MB there would stall the daemon on a phone's first load.
+  if (lan) {
+    writeFileSync(join(output, `${file}.br`), brotliCompressSync(part, {
+      params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 9, [zlibConstants.BROTLI_PARAM_SIZE_HINT]: part.length }
+    }))
+  }
 }
 const runtime = writeAsset('wasm_exec', 'js', readFileSync(join(input, 'wasm_exec.js')))
 // The replica stage's bundle: not on the first load. The page names it in
@@ -109,9 +123,14 @@ start().catch((error) => {
   document.body.replaceChildren(message)
 })
 `)
-const shell = html.replace('href="icon.png"', 'href="/icon-192.png"').replace(loader,
+// A machine's own page is a phone's (the React remote mode's boot pinned this): the canvas pinches
+// itself, and a keyboard must not resize the layout and the PTY it shares (owner, 2026-11-01).
+const LAN_VIEWPORT = 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, interactive-widget=resizes-visual'
+const viewport = /<meta name="viewport" content="[^"]*" \/>/
+if (lan && !viewport.test(html)) throw new Error('unexpected MyGo web output: no viewport')
+const shell = (lan ? html.replace(viewport, `<meta name="viewport" content="${LAN_VIEWPORT}" />`) : html).replace('href="icon.png"', 'href="/icon-192.png"').replace(loader,
   [runtime, boot].map((file) => `<script src="${file}" defer></script>`).join('\n    '))
-  .replace('</head>', `  ${page === 'machine' ? '' : '<meta name="cookrew-mode" content="console" />\n    '}<meta name="cookrew-replica" content="${replica}" data-integrity="${replicaIntegrity}" />
+  .replace('</head>', `  ${page === 'machine' ? '' : lan ? '<meta name="cookrew-machine" content="self" />\n    ' : '<meta name="cookrew-mode" content="console" />\n    '}<meta name="cookrew-replica" content="${replica}" data-integrity="${replicaIntegrity}" />
     <meta name="cookrew-api" content="${api}" />
     <meta name="cookrew-auth" content="${auth}" />
     <meta name="cookrew-relays" content="${relays.join(',')}" />
@@ -122,14 +141,18 @@ const build = digest(pinned).slice(0, 16)
 const write = (file, value) => writeFileSync(join(output, file), value)
 write('index.html', pinned.replace('</head>', `  <meta name="cookrew-build" content="${build}" />\n  </head>`))
 write('version.json', JSON.stringify({ version, build }) + '\n')
-write('note-connect.html', consoleNoteConnect(api))
-cpSync(join(root, 'src/renderer/public/note-connect.js'), join(output, 'note-connect.js'))
-write('_headers', consoleHeaders({ api, local, relays })
-  .replace("script-src 'self'", "script-src 'self' 'wasm-unsafe-eval'") +
-  '\n/\n  Cache-Control: no-cache\n\n/index.html\n  Cache-Control: no-cache\n')
-const publicDir = join(root, 'src/renderer/public')
+const publicDir = join(root, 'resources/console-public')
 const icons = ['manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png']
 for (const file of icons) cpSync(join(publicDir, file), join(output, file))
-// Keep notifications and migration from the React worker. Only pre-cache the small shell.
-write('sw.js', consoleWorkerSource({ version: `${version}-wasm-${build}`, assets: [runtime, replica, boot, ...icons.map((file) => `/${file}`)], wasmShards: true }))
+// A machine's own page is served by the machine (its headers are mobile-server.ts's) and registers
+// no worker (only the console does, console_web.go); the rest is console.cookrew.dev's.
+if (!lan) {
+  write('note-connect.html', consoleNoteConnect(api))
+  cpSync(join(publicDir, 'note-connect.js'), join(output, 'note-connect.js'))
+  write('_headers', consoleHeaders({ api, local, relays })
+    .replace("script-src 'self'", "script-src 'self' 'wasm-unsafe-eval'") +
+    '\n/\n  Cache-Control: no-cache\n\n/index.html\n  Cache-Control: no-cache\n')
+  // Keep notifications and migration from the React worker. Only pre-cache the small shell.
+  write('sw.js', consoleWorkerSource({ version: `${version}-wasm-${build}`, assets: [runtime, replica, boot, ...icons.map((file) => `/${file}`)], wasmShards: true }))
+}
 console.log(`Wasm console ${version} (${build}): ${wasm.length} bytes in ${shards.length} immutable parts → ${output}`)

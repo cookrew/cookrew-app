@@ -1,13 +1,6 @@
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { TerminalActivity, TurnPhase } from '../src/shared/turn'
-import { turnViewOf } from '../src/renderer/src/turn-view-model'
-
-const TURN_VIEW_SOURCE = readFileSync(
-  join(__dirname, '../src/renderer/src/nodes/TurnView.tsx'),
-  'utf8'
-)
+import { turnViewOf } from '../src/shared/turn-view-model'
 
 function activity(over: Partial<TerminalActivity> = {}): TerminalActivity {
   return {
@@ -189,18 +182,3 @@ describe('turnViewOf: the whole message rides beside its line', () => {
   })
 })
 
-describe('TurnView binds the tail branch to an empty MODEL, not to a null ask', () => {
-  it('does not take the tail path on `ask === null` alone', () => {
-    expect(TURN_VIEW_SOURCE).not.toMatch(/if \(ask === null\) \{/)
-  })
-
-  it('requires the whole turn to be empty before falling back to the tail', () => {
-    expect(TURN_VIEW_SOURCE).toMatch(
-      /if \(\s*ask === null &&\s*latest === null &&\s*title === null &&\s*tools\.length === 0\s*\)/
-    )
-  })
-
-  it('renders the You: line conditionally so a null ask omits it', () => {
-    expect(TURN_VIEW_SOURCE).toMatch(/\{ask !== null && \(/)
-  })
-})

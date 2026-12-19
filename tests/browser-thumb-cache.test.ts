@@ -229,12 +229,3 @@ describe('a capture that never ends (2026-11-01)', () => {
   })
 })
 
-describe("the companion's thumb poll (App.tsx)", () => {
-  it('sends one batch at a time and lets a stuck one go, so it never holds the connections keystrokes need', async () => {
-    const { readFileSync } = await import('node:fs')
-    const app = readFileSync('src/renderer/src/App.tsx', 'utf8')
-    expect(app).toMatch(/if \(document\.hidden \|\| inFlight\) return/)
-    expect(app).toMatch(/setTimeout\(\(\) => batch\.abort\(\), THUMB_BATCH_TIMEOUT_MS\)/)
-    expect(app).toMatch(/signal: batch\.signal/)
-  })
-})

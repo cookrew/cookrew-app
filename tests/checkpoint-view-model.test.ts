@@ -3,7 +3,7 @@ import {
   checkpointViewModel,
   isEmptyTurnView,
   turnViewOf,
-} from '../src/renderer/src/turn-view-model'
+} from '../src/shared/turn-view-model'
 import type { TerminalActivity } from '../src/shared/turn'
 
 /**

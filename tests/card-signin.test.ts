@@ -164,12 +164,6 @@ describe('the routes', () => {
 })
 
 describe('the phone’s face of a web card', () => {
-  it('is the layout stream, not the real page; screen and phone cards keep theirs', () => {
-    const layer = readFileSync('src/renderer/src/BrowserLayer.tsx', 'utf8')
-    expect(layer).not.toContain('<RealPageFace')
-    expect(layer).toContain('FACES[layoutFaceFor(')
-    vi.resetModules()
-  })
 
   it('the phone app is the native MyGo app: card pages untrusted, the Mac\'s cookies set by its own plugin before the page loads', () => {
     const pages = readFileSync('native/native_pages_phone.go', 'utf8')

@@ -169,39 +169,3 @@ describe('the phone reads and turns the dials', () => {
   })
 })
 
-/**
- * THE GAP ITSELF, pinned.
- *
- * A capability the Electron bridge has and the phone bridge does not is
- * invisible: every call site feature-detects, so the phone degrades to drawing
- * nothing and looks like a deployment that did not happen. Nothing in the type
- * system catches it either — the methods are optional on CookrewApi precisely
- * so the demo api can go without.
- *
- * Source-level, for the same reason tests/ipc-channels.test.ts is: the failure
- * lives in agreement between two files and shows up only on a phone.
- */
-describe('the phone bridge implements the dials', () => {
-  it('carries all four methods, not just the desktop', () => {
-    const remote = readFileSync(
-      path.join(__dirname, '..', 'src/renderer/src/remote-api.ts'),
-      'utf8'
-    )
-    for (const method of ['listTuning', 'onTerminalTuning', 'terminalTuning', 'tuneTerminal']) {
-      expect(remote, `remote-api.ts must implement ${method} or the phone shows no dials`)
-        .toContain(`${method}:`)
-    }
-  })
-
-  it('reaches the same routes this file pins', () => {
-    const remote = readFileSync(
-      path.join(__dirname, '..', 'src/renderer/src/remote-api.ts'),
-      'utf8'
-    )
-    expect(remote).toContain("'/api/tuning'")
-    expect(remote).toContain('/tuning`')
-    expect(remote).toContain('/tune`')
-    // The push, not a poll: the desktop and the phone consume the same frame.
-    expect(remote).toContain("subscribe<{ terminalId: string; tuning: AgentTuning }>('tuning'")
-  })
-})

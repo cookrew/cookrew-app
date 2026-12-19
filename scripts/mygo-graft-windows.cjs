@@ -16,7 +16,7 @@
 // this folder by cookrewd.exe beside resources\app. resources\app\package.json must say
 // cookrew@<this version>: the MyGo app reads its version there on Windows.
 //
-// Without COOKREW_MYGO_WINDOWS=1 a Windows pack stays the Electron app.
+// Without COOKREW_MYGO_WINDOWS=1 a Windows pack is refused (after-pack-fuses.cjs).
 // Written from P8's W6 (d59ba3de, aad40466, 12-03), without its Mac-only prune.
 
 const { execFileSync } = require('node:child_process')

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { TurnTracker } from '../src/main/turn-tracker'
 import type { TerminalActivity } from '../src/shared/turn'
-import { mergeActivity } from '../src/renderer/src/turn-view-model'
+import { mergeActivity } from '../src/shared/turn-view-model'
 
 const quiet = (): TurnTracker => new TurnTracker(async () => null)
 

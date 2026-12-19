@@ -97,11 +97,4 @@ describe('the wiring, as source', () => {
     expect(main).toContain('serveGate.resumePending()')
   })
 
-  it('the door and the caller read one rule, not a copy each', () => {
-    for (const file of ['main/stripe-rail.ts', 'main/served-pay-route.ts', 'main/served-admission.ts', 'renderer/src/remote-api.ts']) {
-      const text = src(file)
-      expect(text, file).toContain('isStripeCheckoutUrl')
-      expect(text, file).not.toContain("'checkout.stripe.com'")
-    }
-  })
 })

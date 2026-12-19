@@ -64,18 +64,18 @@ describe('who still gets the page', () => {
 })
 
 describe('the server', () => {
-  it('asks before it serves the page, on both ways it serves it', () => {
+  it('asks before it serves the page', () => {
     const src = readFileSync(path.join(__dirname, '..', 'src', 'main', 'mobile-server.ts'), 'utf8')
     const branch = src.slice(src.indexOf("if (request.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html'))"))
     const pointer = branch.indexOf('consolePointerFor(')
     expect(pointer).toBeGreaterThan(-1)
-    expect(pointer).toBeLessThan(branch.indexOf('serveRendererDev('))
-    expect(pointer).toBeLessThan(branch.indexOf('serveRendererIndex('))
+    expect(branch.indexOf('servePageIndex(')).toBeGreaterThan(-1)
+    expect(pointer).toBeLessThan(branch.indexOf('servePageIndex('))
   })
 
   it('never serves a page as an asset: another spelling of the page’s path does not find it', () => {
     const src = readFileSync(path.join(__dirname, '..', 'src', 'main', 'mobile-server.ts'), 'utf8')
-    const assets = src.slice(src.indexOf('function serveRendererAsset('))
+    const assets = src.slice(src.indexOf('function servePageAsset('))
     const refusal = assets.indexOf("if (path.extname(file).toLowerCase() === '.html') return false")
     expect(refusal).toBeGreaterThan(-1)
     expect(refusal).toBeLessThan(assets.indexOf('sendBody('))

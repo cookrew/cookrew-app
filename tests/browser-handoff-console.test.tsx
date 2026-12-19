@@ -57,14 +57,3 @@ describe('the phone API', () => {
   })
 })
 
-describe('the console', () => {
-  it('pops the browser’s own artifact card in the HITL box, and hands it back when its full view closes; no other UI', () => {
-    const bar = readFileSync('src/renderer/src/zoom/BarGroups.tsx', 'utf8')
-    expect(bar).toContain("barCard.open({ kind: 'item', id })")
-    expect(bar).toContain("cookrew().handBack?.(was, 'done')")
-    expect(bar).toContain('[...handedHere, ...oneOrder(')
-    expect(readFileSync('src/renderer/src/BrowserLayer.tsx', 'utf8')).not.toContain('HandoffBar')
-    expect(readHandoffs([handoff, { cardId: 1 }, null])).toEqual([handoff])
-    expect(readHandoffs('nope')).toEqual([])
-  })
-})

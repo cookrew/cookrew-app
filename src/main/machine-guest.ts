@@ -2,8 +2,8 @@
  * THE GUEST'S ONE DOOR (shared/machine-guest.ts): every request the guest page
  * makes at `cookrew-machine://<machine id>/…` lands here, and nowhere else.
  *
- *   the page and its assets   this app's own renderer build (or, in development,
- *                             the local Vite server), the machine's boot line
+ *   the page and its assets   this app's own page (out/lan-page, the wasm app's web
+ *                             build), the machine's boot line
  *                             written into the page
  *   `/api/m…`                 the relay path for THAT machine only, sent down the
  *                             account's relay (account-v2.ts · relayed), which
@@ -297,7 +297,7 @@ const MIME: Record<string, string> = {
 export const mimeOf = (file: string): string => MIME[path.extname(file).toLowerCase()] ?? 'application/octet-stream'
 
 /**
- * A file of the BUILT renderer (`out/renderer`), by its page path. Only inside
+ * A file of the built page (`out/lan-page`), by its page path. Only inside
  * that folder: a path that climbs out of it, or names a hidden file, is none.
  */
 export function builtAssetPath(root: string, pathname: string): string | null {
@@ -312,11 +312,6 @@ export function builtAssetPath(root: string, pathname: string): string | null {
   const inside = path.relative(root, full)
   if (inside === '' || inside.startsWith('..') || path.isAbsolute(inside)) return null
   return full
-}
-
-/** In development the page comes from electron-vite's server: its page and module graph, nothing else. */
-export function devAssetAllowed(pathname: string): boolean {
-  return pathname === '/' || pathname === '/index.html' || pathname.startsWith('/src/') || pathname.startsWith('/@') || pathname.startsWith('/node_modules/')
 }
 
 /** A page of the guest's own machine: the only place the guest may go once it is open. */

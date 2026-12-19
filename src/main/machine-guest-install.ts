@@ -12,12 +12,10 @@
 import { readFile } from 'node:fs/promises'
 import { protocol, session, shell, type WebContents } from 'electron'
 import { MACHINE_GUEST_PARTITION, MACHINE_GUEST_SCHEME } from '../shared/machine-guest'
-import { rendererDevTarget } from './renderer-dev-proxy'
 import {
   MACHINE_GUEST_PRIVILEGES,
   builtAssetPath,
   createMachineGuestDoor,
-  devAssetAllowed,
   guestAttach,
   mimeOf,
   staysInGuest,
@@ -31,24 +29,10 @@ export function registerMachineGuestScheme(): void {
   protocol.registerSchemesAsPrivileged([{ scheme: MACHINE_GUEST_SCHEME, privileges: { ...MACHINE_GUEST_PRIVILEGES } }])
 }
 
-/** The renderer build's files, or (development) the local Vite server's. */
-export function guestAssets(rendererDir: string, rendererDevUrl: string | undefined): MachineGuestDeps['asset'] {
-  if (rendererDevUrl) {
-    return async (pathname, search) => {
-      if (!devAssetAllowed(pathname)) return null
-      const target = rendererDevTarget(rendererDevUrl, pathname, search)
-      if (target === null) return null
-      try {
-        const answer = await fetch(target, { redirect: 'error', signal: AbortSignal.timeout(10_000) })
-        if (!answer.ok) return null
-        return { body: await answer.arrayBuffer(), type: answer.headers.get('content-type') ?? mimeOf(pathname) }
-      } catch {
-        return null
-      }
-    }
-  }
+/** The machine's own page's files (out/lan-page, scripts/lan-page-build.mjs): the wasm app's web build. */
+export function guestAssets(pageDir: string): MachineGuestDeps['asset'] {
   return async (pathname): Promise<GuestAsset | null> => {
-    const file = builtAssetPath(rendererDir, pathname)
+    const file = builtAssetPath(pageDir, pathname)
     if (file === null) return null
     try {
       const bytes = await readFile(file)

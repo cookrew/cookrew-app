@@ -69,7 +69,7 @@ describe('the Mac with sealed only on', () => {
       pairingToken: OWNER,
       wallToken: 'canary-wall',
       perDeviceOnly: () => false,
-      rendererDir: '/nonexistent',
+      pageDir: '/nonexistent',
       sealMarks: () => marks,
       identity: { account: () => null, registryOrigin: () => 'https://cookrew.dev', admitted: { accepts: () => false, deviceFor: () => null, has: () => false, record: () => undefined } }
     } as unknown as MobileServerDeps

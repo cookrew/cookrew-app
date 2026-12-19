@@ -1,4 +1,4 @@
-// Canonical app mark: resources/icon.png and src/renderer/public/favicon.svg are
+// Canonical app mark: resources/icon.png and resources/console-public/favicon.svg are
 // the original gulpill brand assets. Run on macOS with ffmpeg to regenerate
 // the derived launcher icons. No manifest or installed identifier is changed.
 import { execFileSync } from 'node:child_process'

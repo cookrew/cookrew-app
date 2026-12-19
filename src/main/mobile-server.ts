@@ -25,7 +25,7 @@ import {
 import { loadOrCreatePairingToken, rotatePairingToken } from './pairing-token'
 import type { VersionPinRecord } from '../shared/version-pin'
 import { readTailnetAsync, type CertHosts, type TailnetIdentity } from './tailscale'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { powerSaveBlocker, screen } from 'electron'
 import type { WorkspaceStore } from './store'
 import type { GitInfo, RecoverResult, RestoreResult, WorkspaceState } from '../shared/model'
@@ -64,10 +64,7 @@ import type { ShareSink } from './sandbox-share/sink'
 import { handleGuestRequest, handleRoomRoutes, type RoomDoor } from './room/routes'
 import { createTlsPortGate, httpsRedirectTarget } from './tls-port-gate'
 import { sendBody } from './http-compress'
-import { rendererSourceFor, staleBuildNotice } from './renderer-choice'
 import { batchFrames, ownerBrowserIds, parseBatchIds, parseKnownVersions, scopedBrowserIds, scopedThumbLookup } from './browser-thumb-batch'
-import { fetchRendererDevResource, rendererDevPathAllowed } from './renderer-dev-proxy'
-import { isViteHmrUpgrade, proxyViteHmrUpgrade } from './hmr-proxy'
 import {
   ADMIT_PER_MINUTE,
   handleIdentityRoutes,
@@ -371,8 +368,11 @@ export interface MobileServerDeps {
    * lifecycle); a fresh one is minted per run otherwise.
    */
   wallToken?: string
-  /** Built renderer bundle — the full desktop canvas UI served to phones. */
-  rendererDir: string
+  /**
+   * The machine's own page (scripts/lan-page-build.mjs → out/lan-page): the
+   * wasm console's web build, its API this origin. Served to phones.
+   */
+  pageDir: string
   /** The sealed session's end (canvas-seal-terminus.ts). */
   sealTerminus?: () => SealTerminus | undefined
   /** This computer's sandbox devices (sandbox-host/), for the owner's pairing: absent in an embedder that has none. */
@@ -383,13 +383,6 @@ export interface MobileServerDeps {
   room?: () => RoomDoor | null
   /** Who is refused in the clear on the relay line (seal-marks.ts). */
   sealMarks?: () => SealMarks | undefined
-  /** electron-vite renderer URL; proxied to phones in development. */
-  rendererDevUrl?: string
-  /**
-   * Renderer sources, used only to date the built bundle against them so a
-   * phone served the build can be told it is behind. Absent = no notice.
-   */
-  rendererSrcDir?: string
   /** Override the pairing token (tests); a fresh one is minted per run. */
   pairingToken?: string
   /**
@@ -418,12 +411,10 @@ export interface MobileServerDeps {
 
 /**
  * Mobile companion: a small LAN HTTP server the phone's browser connects to.
- * It serves the SAME renderer bundle as the desktop window; remote-api.ts in
- * the renderer swaps IPC for this server's HTTP/SSE endpoints, so the phone
- * gets the full canvas experience. With interactive browsing enabled, browser
- * nodes render the same node-owned headless stream on phone and desktop;
- * flag-off retains the legacy certification fallback. The phone and the
- * desktop now share ONE renderer — there is no separate lightweight client.
+ * It serves the machine's own page: the same MyGo app as the desktop window,
+ * built for the web (out/lan-page), whose API is this server's HTTP/SSE
+ * endpoints, so the phone gets the full canvas experience. There is no
+ * separate lightweight client.
  */
 export function startMobileServer(deps: MobileServerDeps): void {
   // Phones poll this server while the Mac's display is off; without a power
@@ -469,10 +460,6 @@ export function startMobileServer(deps: MobileServerDeps): void {
     })
   }
 
-  // Vite's HMR socket is claimed BEFORE the product handler. A phone loads the
-  // renderer from this origin, so Vite dials this origin's root — and an
-  // unanswered dial is not inert: the client reads the abnormal close as a dev
-  // server restart and reloads the page, forever. See hmr-proxy.ts.
   const attachUpgrade = (server: http.Server | https.Server): void => {
     server.on('upgrade', (request, socket, head) => handleUpgrade(deps, request, socket, head))
   }
@@ -544,15 +531,11 @@ export function handleUpgrade(
   // A WebSocket is the rebinding path that survives everything else: the
   // browser attaches no CORS check to it at all, so a rebound page can open
   // one and the only field that still tells the truth is the Host in the
-  // handshake. FIRST here too — ahead of the HMR proxy, which would otherwise
-  // dial the dev server on a misdirected request's behalf.
+  // handshake. FIRST here too.
   // A port name (B1) is its own exact host check, cookie and origin gate, and
   // is answered entirely there; anything else meets the host gate as before.
   if (activeForwardGate()?.upgrade(request, socket, head)) return
   if (refuseMisdirectedUpgrade(request, socket, companionHosts())) return
-  if (isViteHmrUpgrade(request) && proxyViteHmrUpgrade(deps.rendererDevUrl, request, socket, head)) {
-    return
-  }
   deps.onUpgrade?.(request, socket)
 }
 
@@ -1014,45 +997,30 @@ export function uncoveredCertHosts(): string[] {
 }
 
 /**
- * Marker injected into the served renderer HTML: api.ts sees it and swaps
- * the IPC bridge for remote-api.ts. Also pins the viewport so browser
- * pinch-zoom doesn't fight the canvas's own pinch gesture.
- */
-/**
- * Boot script injected into the renderer index served to phones.
+ * What the machine's own page is told, as <meta> tags: the wasm page runs no
+ * inline script (its scripts are pinned files). The React renderer's remote
+ * mode was a boot script setting window.COOKREW_SLUG and COOKREW_MOBILE; the
+ * wasm page reads these instead (connect_web.go · lanClient): its API is this
+ * origin, for this workspace.
  *
  * `slug` is the workspace this client is FOR (marketplace §11 step 3). The
- * bundle issues root-absolute /api/... requests, so without it a client loaded
+ * page issues root-absolute /api/... requests, so without it a client loaded
  * at /playground would read and write the FOCUSED canvas under a URL naming a
- * different workspace — which is why / and /index.html were refused under a
- * slug until this existed. remote-api.ts prefixes every request with it.
+ * different workspace. The page prefixes every request with it.
  *
- * Encoded, not interpolated raw: a slug reaches this from a URL path, and a
- * value containing `</script>` would break out of the tag. JSON.stringify
- * alone is NOT enough — it escapes quotes and backslashes but leaves `<` and
- * `/` untouched, so the closing tag survives it. `<` is escaped to \u003c as
- * well, which no JS parser cares about and no HTML parser can mistake for a
- * tag.
- *
- * The route splitter already allow-lists the minted slug shape, so this is the
- * second of two locks rather than the only one — but a lock that only works
- * because of the other lock is not a second lock.
+ * Escaped as an attribute: a slug reaches this from a URL path. The route
+ * splitter already allow-lists the minted slug shape and the page checks it
+ * again (core/console · LanSlug); this is one more lock, not the only one.
  *
  * IT NAMES NO BASE, and nothing about the request decides what it says. A
  * machine serves its page at its own root and nowhere else: the relay carries
  * no page (shared/machine-relay.ts), and the console, which does reach a
- * machine under a prefix, is another page that sets its own (renderer
- * machine-scope.ts).
+ * machine under a prefix, is another page (console.cookrew.dev).
  */
-export const remoteBoot = (slug: string | null): string => `<script>
-window.COOKREW_SLUG = ${JSON.stringify(slug ?? '').replace(/</g, '\\u003c')}
-window.COOKREW_MOBILE = 1
-document.addEventListener('DOMContentLoaded', () => {
-  document.body.classList.add('cookrew-mobile')
-  const viewport = document.querySelector('meta[name="viewport"]')
-  if (viewport) viewport.setAttribute('content', 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, interactive-widget=resizes-visual')
-})
-</script>`
+export const pageMeta = (slug: string | null): string => {
+  const attr = (value: string): string => value.replace(/[&"<>]/g, (c) => `&#${c.charCodeAt(0)};`)
+  return `<meta name="cookrew-machine" content="self" />\n    <meta name="cookrew-slug" content="${attr(slug ?? '')}" />\n  `
+}
 
 const STATIC_MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -1066,71 +1034,20 @@ const STATIC_MIME: Record<string, string> = {
   '.ico': 'image/x-icon',
   '.woff': 'font/woff',
   '.woff2': 'font/woff2',
-  '.ttf': 'font/ttf'
+  '.ttf': 'font/ttf',
+  '.wasm': 'application/wasm'
 }
 
-/**
- * A banner the phone can read, drawn before any script runs.
- *
- * The build served to a tailnet peer may be older than the source. Saying so
- * on the DESKTOP would be useless — the person looking at the stale UI is
- * holding a phone. It sits above the app and is dismissible.
- */
-function staleBanner(notice: string | null): string {
-  if (!notice) return ''
-  return (
-    '<div id="cookrew-stale" style="position:fixed;inset:0 0 auto 0;z-index:99999;' +
-    'background:#4a3a12;color:#f5e6c8;font:12px/1.5 -apple-system,sans-serif;' +
-    'padding:8px 12px" onclick="this.remove()">' +
-    notice.replace(/[<&]/g, (c) => (c === '<' ? '&lt;' : '&amp;')) +
-    '</div>'
-  )
-}
-
-/** Newest mtime under a directory tree, or null when it cannot be read. */
-function newestMtime(dir: string, depth = 4): Date | null {
-  let newest: Date | null = null
-  try {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      const child = path.join(dir, entry.name)
-      const at = entry.isDirectory()
-        ? depth > 0
-          ? newestMtime(child, depth - 1)
-          : null
-        : statSync(child).mtime
-      if (at && (!newest || at > newest)) newest = at
-    }
-  } catch {
-    return newest
-  }
-  return newest
-}
-
-/** Whether the built bundle exists, and how far behind the source it is. */
-function builtRenderer(deps: MobileServerDeps): { index: string; notice: string | null } | null {
-  const index = path.join(deps.rendererDir, 'index.html')
-  if (!existsSync(index)) return null
-  // Only meaningful while a dev server is running; a packaged app has no
-  // source tree to be behind.
-  const notice = deps.rendererDevUrl
-    ? staleBuildNotice(statSync(index).mtime, newestMtime(deps.rendererSrcDir ?? ''))
-    : null
-  return { index, notice }
-}
-
-/** Serve the built renderer index with the remote-mode marker injected. */
-function serveRendererIndex(
+/** Serve the machine's own page with its <meta> tags (pageMeta) added. */
+function servePageIndex(
   request: http.IncomingMessage,
   response: http.ServerResponse,
   deps: MobileServerDeps,
   slug: string | null
 ): boolean {
-  const built = builtRenderer(deps)
-  if (!built) return false
-  const html = readFileSync(built.index, 'utf8').replace(
-    '<head>',
-    `<head>${remoteBoot(slug)}${staleBanner(built.notice)}`
-  )
+  const index = path.join(deps.pageDir, 'index.html')
+  if (!existsSync(index)) return false
+  const html = readFileSync(index, 'utf8').replace('</head>', `${pageMeta(slug)}</head>`)
   // no-store, not no-cache: assets are hash-named, but iOS Safari's
   // crash-recovery reload ("因为出现问题,此网页已重新载入") reuses a cached
   // index REGARDLESS of no-cache — measured 2026-08-27: the phone kept
@@ -1147,16 +1064,42 @@ function serveRendererIndex(
   return true
 }
 
-/** Static assets of the renderer bundle, with a path-traversal guard. */
-function serveRendererAsset(
+/** Does this request take brotli (a q=0 refuses it). */
+function takesBrotli(acceptEncoding: string | string[] | undefined): boolean {
+  const header = Array.isArray(acceptEncoding) ? acceptEncoding.join(',') : acceptEncoding ?? ''
+  return header.split(',').some((part) => {
+    const [name, ...params] = part.trim().toLowerCase().split(';')
+    return name === 'br' && !params.some((p) => /^\s*q\s*=\s*0(\.0*)?\s*$/.test(p))
+  })
+}
+
+/** Static files of the machine's own page, with a path-traversal guard. */
+function servePageAsset(
   request: http.IncomingMessage,
   response: http.ServerResponse,
   deps: MobileServerDeps,
   pathname: string
 ): boolean {
-  const root = path.resolve(deps.rendererDir)
+  const root = path.resolve(deps.pageDir)
   const file = path.resolve(root, '.' + pathname)
   if (!file.startsWith(root + path.sep) || !existsSync(file)) return false
+  // The wasm parts are 8 MB each and ship beside their brotli copy (console-wasm.mjs · lan):
+  // compressing them here would hold this process up for seconds on a phone's first load.
+  if (pathname.startsWith('/assets/') && path.extname(file).toLowerCase() === '.wasm') {
+    const packed = `${file}.br`
+    if (takesBrotli(request.headers['accept-encoding']) && existsSync(packed)) {
+      const body = readFileSync(packed)
+      response.writeHead(200, {
+        'content-type': 'application/wasm',
+        'content-encoding': 'br',
+        vary: 'accept-encoding, origin',
+        'cache-control': 'public, max-age=31536000, immutable',
+        'content-length': String(body.length)
+      })
+      response.end(body)
+      return true
+    }
+  }
   // A PAGE IS NEVER SERVED AS AN ASSET. The app's page goes out by the one branch that decides
   // who gets it (a machine of an account points at the console instead, console-pointer.ts); a
   // spelling of its path that slips past that branch must not find it here.
@@ -1182,61 +1125,6 @@ function serveRendererAsset(
     immutable ? { cacheKey: pathname } : {}
   )
   return true
-}
-
-/** Serve the current Vite renderer through the phone's companion origin. */
-async function serveRendererDev(
-  request: http.IncomingMessage,
-  response: http.ServerResponse,
-  deps: MobileServerDeps,
-  url: URL,
-  injectRemoteBoot = false,
-  slug: string | null = null
-): Promise<boolean> {
-  if (!deps.rendererDevUrl) return false
-  const resource = await fetchRendererDevResource(
-    deps.rendererDevUrl,
-    url.pathname,
-    url.search
-  )
-  if (!resource) return false
-  const body = injectRemoteBoot
-    ? Buffer.from(
-        resource.body.toString('utf8').replace('<head>', `<head>${remoteBoot(slug)}`)
-      )
-    : resource.body
-  sendBody(
-    response,
-    200,
-    { 'content-type': resource.contentType, 'cache-control': 'no-cache' },
-    body,
-    request.headers['accept-encoding']
-  )
-  return true
-}
-
-/**
- * Where THIS client's renderer comes from. Loopback (desktop QA) keeps
- * Vite's live graph; every remote client — LAN phones included — gets the
- * build, with `?renderer=dev` as the explicit opt-in for phone-dev loops.
- * See renderer-choice.ts for why (DERP relays choke on the module graph, and
- * real iPhones crash-loop on dev-mode weight + restart-stale graphs).
- */
-function rendererSource(
-  request: http.IncomingMessage,
-  deps: MobileServerDeps,
-  url?: URL
-): 'dev' | 'built' {
-  const raw = url?.searchParams.get('renderer')
-  return rendererSourceFor({
-    remoteAddress: request.socket.remoteAddress,
-    devAvailable: !!deps.rendererDevUrl,
-    builtAvailable: existsSync(path.join(deps.rendererDir, 'index.html')),
-    requested: raw === 'dev' || raw === 'built' ? raw : null,
-    // The relay bridge dials this server from loopback on behalf of the most
-    // remote client there is. See canvas-bridge.ts.
-    viaRelay: request.headers[RELAY_MARKER] === '1'
-  })
 }
 
 /**
@@ -1545,20 +1433,19 @@ export async function handle(
   const scopedId = scope ?? deps.store.focusedId
   const scopedState = (): WorkspaceState => deps.store.workspaceState(scopedId)
   /**
-   * The renderer bundle is the phone client. When it is missing, say so
+   * The machine's own page is the phone client. When it is missing, say so
    * plainly rather than serving something else that looks like the app — a
    * silent fallback to a different UI is how /lite survived long after
    * anything pointed at it.
    */
-  const rendererMissing = (): void => {
+  const pageMissing = (): void => {
     response.writeHead(503, { 'content-type': 'text/html; charset=utf-8' })
     response.end(
       '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">' +
         '<title>Cookrew — not built</title>' +
         '<body style="font:16px/1.6 -apple-system,sans-serif;padding:32px;background:#faf8f4;color:#2d2a20">' +
-        '<h1 style="font-size:18px">Renderer not built</h1>' +
-        '<p>The phone client is the renderer bundle. Run <code>npm run build</code> ' +
-        '(or start the dev server) and reload.</p>'
+        '<h1 style="font-size:18px">This Mac’s page is not built</h1>' +
+        '<p>The phone client is the web build in out/lan-page. Run <code>npm run lan:build</code> and reload.</p>'
     )
   }
 
@@ -1618,12 +1505,7 @@ export async function handle(
       )
       return
     }
-    // Loopback (and ?renderer=dev) uses Vite's current transforms; every
-    // other client gets the build — see rendererSource.
-    if (rendererSource(request, deps, url) === 'dev') {
-      if (await serveRendererDev(request, response, deps, url, true, servedSlug)) return
-    }
-    if (!serveRendererIndex(request, response, deps, servedSlug)) rendererMissing()
+    if (!servePageIndex(request, response, deps, servedSlug)) pageMissing()
     return
   }
 
@@ -2035,14 +1917,7 @@ export async function handle(
     return
   }
 
-  // Whichever source served this client's index must serve its assets too.
-  // Module requests carry no ?renderer=, so route by PATH SHAPE: only a
-  // dev-served index ever asks for /src, /@… or /node_modules paths — a
-  // choice-based check here would strand a ?renderer=dev client's modules.
-  if (request.method === 'GET' && deps.rendererDevUrl && rendererDevPathAllowed(url.pathname)) {
-    if (await serveRendererDev(request, response, deps, url)) return
-  }
-  if (request.method === 'GET' && serveRendererAsset(request, response, deps, url.pathname)) return
+  if (request.method === 'GET' && servePageAsset(request, response, deps, url.pathname)) return
 
   respondJson(response, 404, { error: 'Not found' })
 }

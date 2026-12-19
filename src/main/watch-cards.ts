@@ -16,7 +16,7 @@ import type { BoardPhase, BoardRow } from '../shared/board'
 import { activeBrowserTab, type CanvasNode, type Connection } from '../shared/model'
 import type { TerminalActivity } from '../shared/turn'
 import { choiceId, type WaitChoice } from '../shared/wait-choice'
-import { checkpointViewModel, turnViewOf, type LatestCheckpoint, type TurnViewModel } from '../renderer/src/turn-view-model'
+import { checkpointViewModel, turnViewOf, type LatestCheckpoint, type TurnViewModel } from '../shared/turn-view-model'
 import { hostOf, tintOf } from '../shared/item-look'
 import { parseUseUrl } from '../shared/use-url'
 

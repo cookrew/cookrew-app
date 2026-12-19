@@ -151,6 +151,31 @@ async function inspectorCheck(daemon) {
   else console.log('cookrewd smoke: SIGUSR1 opened no inspector (daemon alive, nothing on 9229)')
 }
 
+/**
+ * The page a phone on the LAN gets: the wasm app's web build (out/lan-page,
+ * scripts/lan-page-build.mjs), told its API is this origin, its wasm parts sent
+ * as their brotli copy. Skipped, said so, when the page was not built.
+ */
+async function lanPageCheck(api) {
+  if (!existsSync(path.join(root, 'out/lan-page/index.html'))) {
+    console.log('cookrewd smoke: LAN page NOT CHECKED (npm run lan:build first)')
+    return
+  }
+  const page = await fetch(`${api}/`)
+  const html = await page.text()
+  if (page.status !== 200 || !html.includes('<meta name="cookrew-machine" content="self" />') || !html.includes('<meta name="cookrew-slug" content="" />')) {
+    return fail(`the LAN page is not the machine's own wasm page (${page.status}): ${html.slice(0, 300)}`)
+  }
+  const part = /"(\/assets\/wasm\/cookrew\.[0-9a-f]+\.wasm)"/.exec(readFileSync(path.join(root, 'out/lan-page', /src="(\/assets\/console-boot\.[0-9a-f]+\.js)"/.exec(html)?.[1] ?? '/none'), 'utf8'))?.[1]
+  const wasm = part ? await fetch(`${api}${part}`, { headers: { 'accept-encoding': 'br' } }) : null
+  if (!wasm || wasm.status !== 200 || wasm.headers.get('content-type') !== 'application/wasm') {
+    return fail(`the LAN page's wasm part ${part} answered ${wasm?.status} ${wasm?.headers.get('content-type')}`)
+  }
+  const bytes = new Uint8Array(await wasm.arrayBuffer())
+  if (part === undefined || bytes.length === 0) return fail('the LAN page names no wasm part')
+  console.log(`cookrewd smoke: LAN page OK (the wasm app, cookrew-machine=self; ${part} ${bytes.length} bytes, ${wasm.headers.get('content-encoding') ?? 'identity'})`)
+}
+
 async function main() {
   if (!existsSync(path.join(root, 'out/daemon/index.js'))) return fail('build first: node scripts/daemon-build.mjs')
   if (herdrOnDaemonPath()) return fail(`herdr is on ${DAEMON_PATH}; the daemon could reach the live fleet`)
@@ -201,6 +226,7 @@ async function main() {
     const call = (route, init = {}) =>
       fetch(api + route, { ...init, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', ...(init.headers ?? {}) } })
     if (!(await waitFor(async () => (await call('/api/auth/status').catch(() => null))?.ok, 30_000, 'the API'))) return
+    await lanPageCheck(api)
     const created = await (await call('/api/terminals', { method: 'POST', body: JSON.stringify({ name: 'smoke', preset: 'shell' }) })).json()
     if (typeof created.id !== 'string') return fail(`no terminal: ${JSON.stringify(created)}`)
     const stream = await call(`/api/terminal/${created.id}/stream`, { headers: { accept: 'text/event-stream' } })

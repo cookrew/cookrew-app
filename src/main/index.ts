@@ -9215,11 +9215,10 @@ function createWindow(): void {
     event.preventDefault()
     if (/^(https?|mailto):/i.test(url)) void shell.openExternal(url)
   })
-  if (process.env.ELECTRON_RENDERER_URL) {
-    void mainWindow.loadURL(process.env.ELECTRON_RENDERER_URL)
-  } else {
-    void mainWindow.loadFile(path.join(dirname, '../renderer/index.html'))
-  }
+  // The owner window is the MyGo app across the owner link (daemon/electron-shim.ts): this names
+  // the owner page it stands for (owner-grant.ts · isOwnerPage). No file is read; the React
+  // renderer that used to be there is gone (2026-12-20).
+  void mainWindow.loadFile(ownerPagePath())
   // A deep link waits for the renderer, not for the window: the subscriber
   // lives in App.tsx, which does not exist until the page has loaded.
   mainWindow.webContents.on('did-finish-load', () => deepLinks.ready())
@@ -10408,15 +10407,11 @@ app.whenReady().then(async () => {
     browserTileWake: (ids) => tileWake.want(ids),
     // The layout stream's own path to it; every other socket to the cast exactly as before.
     onUpgrade: dispatchUpgrade(layoutRoute, (request, socket) => browserCast.upgrade(request, socket)),
-    // Built renderer bundle — served to phones so mobile gets the full
-    // desktop canvas UI. Dev proxies Vite so LAN phones get live code; a
-    // tailnet peer gets this bundle instead, because the unbundled graph is
-    // 159 dependent requests and a relayed link never finishes them.
-    rendererDir: path.join(dirname, '../renderer'),
+    // The machine's own page (scripts/lan-page-build.mjs): the wasm app's web build, served to
+    // phones so mobile gets the full canvas, beside out/daemon in every package.
+    pageDir: path.join(dirname, '../lan-page'),
     sealTerminus: () => sealTerminus,
-    sealMarks: () => sealMarks,
-    rendererDevUrl: process.env.ELECTRON_RENDERER_URL,
-    rendererSrcDir: path.join(app.getAppPath(), 'src/renderer/src')
+    sealMarks: () => sealMarks
   })
   registerIpc({ restoreCheckpoint, undoRestore })
   // Profiles outlive crashes, but not their browser nodes. Enumerate every
@@ -10700,9 +10695,14 @@ function broadcast(): void {
   }
 }
 
+/** The owner page's name: what the owner window is told to load (createWindow). Never a file read. */
+function ownerPagePath(): string {
+  return path.join(dirname, '../owner/index.html')
+}
+
 /** The address the owner's page is served from, as the window was told to load it. */
 function ownerPageUrl(): string | null {
-  return process.env.ELECTRON_RENDERER_URL ?? pathToFileURL(path.join(dirname, '../renderer/index.html')).href
+  return pathToFileURL(ownerPagePath()).href
 }
 
 /** The owner's window, its top frame, showing the owner's page. */
@@ -11775,7 +11775,7 @@ function registerIpc(handlers: RestoreHandlers): void {
   const guestDoor = installMachineGuest({
     relayed: (machineId, route, init) => machineRoad.relayed(machineId, route, init),
     keyOf: guestKeyOf,
-    asset: guestAssets(path.join(dirname, '../renderer'), process.env.ELECTRON_RENDERER_URL),
+    asset: guestAssets(path.join(dirname, '../lan-page')),
     locked: () => ownerLock.locked,
     // That machine no longer takes the key: dropped, and a new one asked for, as a fleet read does.
     refused: (machineId) => {

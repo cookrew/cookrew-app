@@ -669,11 +669,11 @@ async function evalRemote(opts, now) {
   const load = loadPerCore()
   const checks = []
   const runs = {}
-  let recordOpen
-  try {
-    ;({ recordOpen } = await import('./perf-remote-open.mjs'))
-  } catch (error) {
-    return { runs, checks: [{ name: 'remote', value: null, unit: '', verdict: 'ok', note: `recorder unavailable: ${error.message}` }], verdict: 'ok' }
+  // The recorder (perf-remote-open.mjs) opened the React renderer's phone page; that page is gone
+  // (2026-12-20) and the Mac's page is the wasm app now, which it never measured.
+  const recordOpen = null
+  if (recordOpen === null) {
+    return { runs, checks: [{ name: 'remote', value: null, unit: '', verdict: 'ok', note: 'not measured: the React phone page it opened is gone (the wasm page has no recorder yet)' }], verdict: 'ok' }
   }
   const attempt = async (label, run) => {
     try {

@@ -26,7 +26,7 @@ import { WorkspaceStore } from '../src/main/store'
 import { TurnTracker } from '../src/main/turn-tracker'
 import type { PtySession } from '../src/main/pty'
 import type { TerminalActivity } from '../src/shared/turn'
-import { mergeActivity } from '../src/renderer/src/turn-view-model'
+import { mergeActivity } from '../src/shared/turn-view-model'
 
 class CountingSession extends EventEmitter {
   bufferWalks = 0
