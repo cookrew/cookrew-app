@@ -19,12 +19,14 @@ type starter struct {
 	glyph, title, brief string
 }
 
-// starterGrammar is what every brief asks for: the board's own grammar, so the page works with
-// any agent that can read agents.txt and fill an input.
-const starterGrammar = " Make it one web page a crew of agents uses at once, in the same grammar as this workspace's " +
-	"TODO board (read its agents.txt): every action is one input whose value is \"Name: words\", rules for " +
-	"agents at <page>/agents.txt, the state as JSON in #ax-state, every change live for the people watching. " +
-	"Serve it on this computer, open it as a browser card with cookrew browser create, then join it yourself to show it works."
+// starterGrammar is what every brief asks for: one static page, like an H5 mini game (owner 12-20:
+// 「像一个局域网单机游戏，对手是你自己的agent…发布到cookrew.dev存的是静态预设，不动态存储」). No
+// server: its state lives in the page, and the agents play it through the browser card that holds
+// it, in the TODO board's grammar, so any agent that can fill an input can play.
+const starterGrammar = " Make it one self-contained HTML file, like an H5 mini game: no server, its state kept in the page " +
+	"(localStorage). Use the same grammar as this workspace's TODO board: every action is one input whose value is " +
+	"\"Name: words\", the rules for agents in #agent-rules, the state as JSON in #ax-state. Open it as a browser card " +
+	"with cookrew browser create file://<its path>, then play it with your agents through cookrew browser fill to show it works."
 
 var emptyStarters = []starter{
 	{"◐", "A game agents play together", "Build a game agents play together, in teams, taking turns, with a live scoreboard." + starterGrammar},
