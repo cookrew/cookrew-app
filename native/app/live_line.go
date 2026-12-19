@@ -48,9 +48,10 @@ var codexClear = "\x15" + strings.Repeat("\x0b", 2*codexKillLines) + strings.Rep
 var lineRebuiltOnSend = map[string]bool{"codex": true}
 
 // liveLine is what this app believes it typed into an agent's input line, and the tracker's last reading of it.
+// sent is what the last send emptied it of, until the tracker reads the line empty or holding other words.
 type liveLine struct {
-	typed, seen string
-	editedAt    time.Time
+	typed, seen, sent string
+	editedAt          time.Time
 }
 
 func overLine(text string) bool { return len(text) > lineMax }
@@ -231,21 +232,31 @@ func (s *Store) submitLine(id, text string, done func(error)) {
 		s.typeLine(id, text, true)
 	}
 	s.typeKeysThen(id, "\r", done)
-	s.endLine(id)
+	if text == "" {
+		text = s.lineOf(id).typed
+	}
+	s.endLine(id, text)
 }
 
-// endLine: the line was submitted, so it holds nothing now.
-func (s *Store) endLine(id string) {
+// endLine: the line was submitted with sent on it, so it holds nothing now.
+func (s *Store) endLine(id, sent string) {
 	line := s.lineOf(id)
-	line.typed, line.seen, line.editedAt = "", "", time.Now()
+	line.typed, line.seen, line.sent, line.editedAt = "", "", jsTrim(sent), time.Now()
 	s.setLine(id, line)
 }
 
 // unsentLine: an Enter that never went leaves the line as last read, so the next send types the words again.
 func (s *Store) unsentLine(id string) {
 	line := s.lineOf(id)
-	line.typed = line.seen
+	line.typed, line.sent = line.seen, ""
 	s.setLine(id, line)
+}
+
+// lateSent: a reading of the line that is only (the start of) what was just sent is this app's own
+// keys read before their Enter, however late it arrives (owner 12-19 L360: on a phone it came
+// after the quiet window and the sent words went back into the box).
+func lateSent(known liveLine, pending string) bool {
+	return known.sent != "" && pending != "" && strings.HasPrefix(known.sent, pending)
 }
 
 // observeLine takes the tracker's reading of the agent's line: words typed there (in LIVE, on
@@ -272,7 +283,10 @@ func (s *Store) observeLine(id string, d *string) {
 	}
 	read := known
 	read.seen = pending
-	if time.Since(known.editedAt) < lineQuiet || pending == jsTrim(known.typed) {
+	if !lateSent(known, pending) {
+		read.sent = "" // the Enter was read, or words were typed after it
+	}
+	if time.Since(known.editedAt) < lineQuiet || pending == jsTrim(known.typed) || lateSent(known, pending) {
 		s.setLine(id, read)
 		return
 	}
