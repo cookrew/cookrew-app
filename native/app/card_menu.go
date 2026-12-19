@@ -70,6 +70,20 @@ func (s *Store) cardMenuPress(e ui.Element, id string) {
 	}
 }
 
+// agentHold is a press held on agent id's face or row: a long press is "@" with its name taken
+// in the picker (owner 12-19 L357: 长按agent和@的效果一致); a right click opens its menu.
+func (s *Store) agentHold(e ui.Element, id, name string) {
+	if e.LongPressed() {
+		s.atAgent(name)
+		return
+	}
+	if e.RightClicked() {
+		px, py, _ := e.PointerPosition()
+		x, y := e.LocalToWindow(px, py)
+		s.openCardMenu(id, x, y)
+	}
+}
+
 // openCardMenu opens the menu for id at the pointer.
 func (s *Store) openCardMenu(id string, x, y float32) {
 	s.cards.menu = &cardMenu{id: id, x: x, y: y, mode: "root"}

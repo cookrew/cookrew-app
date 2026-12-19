@@ -252,8 +252,10 @@ func (s *Store) chatSideAgent(c *ui.Context, k Ink, a FleetAgent) {
 	if k.sorbet != nil {
 		size, h = sorbetAgentFace, 58
 	}
-	tapFeel(ui.Row(c.Key("chat-side-"+a.ID)).FillWidth().MinHeight(h).AlignItems(ui.Center).Gap(7).
-		Label("Open "+a.Name+", "+word).OnClick(open), k.Ink, 0).Children(func() {
+	side := tapFeel(ui.Row(c.Key("chat-side-"+a.ID)).FillWidth().MinHeight(h).AlignItems(ui.Center).Gap(7).
+		Label("Open "+a.Name+", "+word).OnClick(open), k.Ink, 0)
+	s.agentHold(side, a.ID, a.Name)
+	side.Children(func() {
 		s.chatFace(c, k, a, status, size, open)
 		if k.sorbet != nil {
 			sorbetAgentName(c, k, a.Name, s.agentMeta(k, a.ID, a.Harness))

@@ -33,9 +33,11 @@ func TestConsoleReadsASandboxSealedByItsOwnKey(t *testing.T) {
 	p.until(t, "the grant trip", func() bool { return p.went1() != "" })
 	p = loadConsole(t, reg, kept, pending, keys, backTo(reg, p.went1()))
 
+	// Read sealed, and gone into by itself (no Devices level, owner 2026-12-19).
 	p.until(t, "Sandbox 1 read sealed", func() bool {
 		ms := p.app.C.Devices.Get().Machines
-		return len(ms) == 1 && ms[0].Standing == "live" && p.tt.HasText("1 WORKSPACE")
+		v, _ := p.app.C.Runtime.State()
+		return len(ms) == 1 && ms[0].Standing == "live" && (v.Kind == "machine" || v.Kind == "entering")
 	})
 	if console.HoldsCode(kept, id) {
 		t.Fatal("a code was filed for the sandbox: nothing is paired")

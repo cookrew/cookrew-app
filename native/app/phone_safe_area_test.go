@@ -68,35 +68,3 @@ func TestTheWorkspacesHeadingClearsTheTools(t *testing.T) {
 	}
 	t.Fatalf("no workspace count: %q", tt.Texts())
 }
-
-// THE DEVICES CANVAS STARTS UNDER ITS DOOR ON A PHONE (owner 12-09, S24: "+ New device" sat on
-// the first machine): fitted to the whole canvas, a phone's column of machines began at its top.
-func TestTheDevicesCanvasLeavesTheDoorsRow(t *testing.T) {
-	for _, count := range []int{1, 2, 3} {
-		place := dcCanvasOf(count, true, 384, 640)
-		p := place.at[0]
-		if top := place.K.Y(p.Y - place.fh/2); top < dcDoorRoom-0.5 {
-			t.Errorf("with %d tiles the first machine's top is %.1f, under the door's row (%d)", count, top, dcDoorRoom)
-		}
-	}
-	desk := dcCanvasOf(2, false, 1180, 700)
-	if top := desk.K.Y(desk.at[0].Y - desk.fh/2); top < 0 {
-		t.Errorf("a desk's first machine starts at %.1f", top)
-	}
-}
-
-// A PHONE'S MACHINES LEAVE THEIR CAPTIONS ROOM (owner 12-09, S24: a readable caption ran under
-// the next machine's frame), and the bar's stops fit the screen.
-func TestAPhonesMachinesLeaveTheirCaptionsRoom(t *testing.T) {
-	place := dcCanvasOf(3, true, 384, 640)
-	K := place.K
-	for i := 1; i < len(place.at); i++ {
-		prevBottom := K.Y(place.at[i-1].Y+place.fh/2) + K.S*44 + dcCaptionPx
-		if top := K.Y(place.at[i].Y - place.fh/2); top < prevBottom-0.5 {
-			t.Errorf("machine %d starts at %.1f, inside the caption above (to %.1f)", i, top, prevBottom)
-		}
-	}
-	if place.contentH <= 640-dcBarRoom {
-		t.Logf("(three machines fit without scrolling: %.0f)", place.contentH)
-	}
-}

@@ -334,6 +334,40 @@ func (s *Store) takeSuggestion(in ui.Element, rows []whoRow) {
 	in.ReplaceText(at, caret, takenName(pend.sigil+name, p.shown, caret))
 }
 
+// atAgent puts "@name" in the box at its caret, as the "@" picker's agent row does, and gives
+// the box the focus.
+func (s *Store) atAgent(name string) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return
+	}
+	p := &s.pr
+	p.atTake = "@" + name
+	p.open, p.focus, p.who, p.tuneOpen = true, true, false, false
+}
+
+// takeAt puts a long press's "@name" in at the caret, a space before it unless the words there
+// end with one, and after it unless they go on with one.
+func (s *Store) takeAt(in ui.Element) {
+	p := &s.pr
+	if p.atTake == "" {
+		return
+	}
+	name := p.atTake
+	p.atTake = ""
+	caret := caretOf(in, p.shown)
+	in.ReplaceText(caret, caret, atInsert(name, p.shown, caret))
+}
+
+// atInsert is name as it goes in at caret in words: spaced from the words on both sides.
+func atInsert(name, words string, caret int) string {
+	rs := []rune(words)
+	if caret > 0 && caret <= len(rs) && !isJSSpace(rs[caret-1]) {
+		name = " " + name
+	}
+	return takenName(name, words, caret)
+}
+
 // takenName is the name as it goes in at the caret: a space after it, unless the words after the
 // caret start with one already.
 func takenName(name, words string, caret int) string {

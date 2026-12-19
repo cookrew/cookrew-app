@@ -132,3 +132,43 @@ func TestTranscriptScrollsUpFromTheFoot(t *testing.T) {
 		t.Fatalf("wheel: Y %v of %v after a notch up (stuck %v)", m.scroll.Y, foot, m.stuck)
 	}
 }
+
+// THE KEYBOARD IN FULL VIEW (owner 12-19 L357: 「手机键盘popout需要把对话对应顶起」): a reader above
+// the transcript's foot keeps what stood at the foot there as the keyboard comes up on a phone.
+func TestTranscriptKeyboardKeepsTheFoot(t *testing.T) {
+	s, _, pump, cancel := deepStore(t)
+	defer cancel()
+	tt := ui.NewTester(s.View, 390, 844)
+	s.openFull("rr-reviewer")
+	pump("the transcript", func() bool { tt.Frame(); return s.chat != nil && s.chat.loaded })
+	for i := 0; i < 6; i++ {
+		tt.Frame()
+	}
+	m := s.chat
+	if m.scroll.MaxY < 400 {
+		t.Skipf("the transcript is too short to scroll: %v", m.scroll.MaxY)
+	}
+	// The reader scrolls 200 up from the foot.
+	m.scroll.Y = m.scroll.MaxY - 200
+	m.stuck = false
+	for i := 0; i < 4; i++ {
+		tt.Frame()
+	}
+	fromFoot := func() float32 { return m.scroll.MaxY - m.scroll.Y }
+	if d := fromFoot(); d < 195 || d > 205 {
+		t.Fatalf("the reader stands %v from the foot, want 200", d)
+	}
+	before := m.anchorH
+	tt.SetInsets(0, 0, 330, 0)
+	for i := 0; i < 6; i++ {
+		tt.Advance(16 * time.Millisecond)
+		tt.Frame()
+	}
+	shot(t, tt, "full-keyboard.png")
+	if m.anchorH >= before {
+		t.Fatalf("the keyboard did not shorten the transcript: %v, was %v", m.anchorH, before)
+	}
+	if d := fromFoot(); d < 195 || d > 205 {
+		t.Fatalf("the keyboard left the reader %v from the foot, want 200 (Y %v of %v)", d, m.scroll.Y, m.scroll.MaxY)
+	}
+}

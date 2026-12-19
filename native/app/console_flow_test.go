@@ -112,31 +112,25 @@ func TestConsoleFlow(t *testing.T) {
 	p.click(t, "Sign in")
 	p.until(t, "the trip to the auth host", func() bool { return strings.HasPrefix(p.went1(), reg.AuthOrigin+"/authorize") })
 
-	// Back signed in: the Devices level, every machine listed, the gate over what is inside.
+	// Back signed in: no Devices level (owner 2026-12-19), the gate alone on the card.
 	p = loadConsole(t, reg, kept, pending, keys, backTo(reg, p.went1()))
 	p.until(t, "the gate", func() bool {
 		return p.tt.HasText("Prove it’s you once to see inside your machines. It lasts twelve hours on this browser.")
 	})
-	for _, want := range []string{"Devices", "Use the account password", "Update Cookrew on Old box.", "Prove it’s you to see inside."} {
-		if !p.tt.HasText(want) {
-			t.Fatalf("%q missing: %q", want, p.tt.Texts())
+	if !p.tt.HasText("Use the account password") {
+		t.Fatalf("no way through the gate: %q", p.tt.Texts())
+	}
+	for _, gone := range []string{"Devices", "DEVICES", "Search agents, browsers, notes…"} {
+		if p.tt.HasText(gone) {
+			t.Fatalf("the Devices level is still drawn (%q): %q", gone, p.tt.Texts())
 		}
 	}
 
-	// The pass by password, typed on the auth host; back with it, the gate opens and Studio is read.
+	// The pass by password, typed on the auth host; back with it, the console goes into Studio
+	// by itself: the whole app, on its relay address.
 	p.click(t, "Use the account password")
 	p.until(t, "the grant trip", func() bool { return p.went1() != "" })
 	p = loadConsole(t, reg, kept, pending, keys, backTo(reg, p.went1()))
-	p.until(t, "Studio read", func() bool {
-		ms := p.app.C.Devices.Get().Machines
-		return len(ms) == 2 && ms[0].Standing == "live" && p.tt.HasText("1 WORKSPACE")
-	})
-	if p.tt.HasText("Prove it’s you once to see inside your machines. It lasts twelve hours on this browser.") {
-		t.Fatalf("the gate stayed: %q", p.tt.Texts())
-	}
-
-	// Into Studio: the whole app, on its relay address.
-	p.app.C.Runtime.Open(flowMac, "", "", "")
 	p.until(t, "the machine", func() bool {
 		v, _ := p.app.C.Runtime.State()
 		return v.Kind == "machine" && p.app.machine != nil
@@ -155,8 +149,9 @@ func TestConsoleFlow(t *testing.T) {
 		offer := pickOffer(offeredProviders(panel.providers))
 		return offer != nil && offer.Online && offer.Sandboxes.Free == 4
 	})
+	// Left (it is not gone into again by itself straight away): the card offers it.
 	p.app.C.Runtime.Leave()
-	p.until(t, "back on Devices", func() bool { return p.tt.HasText("Devices") && p.app.machine == nil })
+	p.until(t, "the card", func() bool { return p.app.machine == nil && p.tt.HasText("Open Studio") })
 
 	// The avatar's one menu: out, and nothing of the machines is kept.
 	p.click(t, "Account @drej and menu")

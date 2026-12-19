@@ -48,6 +48,11 @@ func (s *Store) agentMeta(k Ink, id, harness string) string {
 	return agentMetaWords(harness, t)
 }
 
+// agentTuneWords is agentMeta's words in every look, for the lines that change the tune.
+func (s *Store) agentTuneWords(id, harness string) string {
+	return agentMetaWords(harness, s.tagOf(id))
+}
+
 // agentMetaWords is agentMeta's line for a harness and what it last said of its tune.
 func agentMetaWords(harness string, t *AgentTuning) string {
 	h := strings.TrimSpace(harness)
@@ -88,6 +93,9 @@ func (s *Store) agentTuneLine(c *ui.Context, k Ink, id, meta string, pick func()
 }
 
 func agentMetaLine(c *ui.Context, k Ink, meta string) ui.Element {
+	if k.sorbet == nil {
+		return ui.Text(c, meta).Font(Mono).FontSize(10).LineHeight(1.3).TextColor(k.Muted).SingleLine().Shrink(1).MinWidth(0).Label(meta)
+	}
 	return ui.Text(c, meta).Font(k.Face).FontSize(sorbetAgentMeta).LineHeight(1.2).FontWeight(600).TextColor(k.Muted).SingleLine().Shrink(1).MinWidth(0).Label(meta)
 }
 
