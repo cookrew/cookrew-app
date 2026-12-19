@@ -19,7 +19,7 @@ import { createServer } from 'node:https'
 import { networkInterfaces, tmpdir } from 'node:os'
 import path from 'node:path'
 import { randomBytes } from 'node:crypto'
-import { readCardSignin, writeCardSignin, READ_STORAGE_SCRIPT } from '../../src/main/card-signin'
+import { readCardSignin, writeCardSignin, writeStorageScript, READ_STORAGE_SCRIPT } from '../../src/main/card-signin'
 import { cookieParamFor, vaultCookieFrom, type VaultCookie } from '../../src/main/card-cookie-shape'
 
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
@@ -220,10 +220,23 @@ async function main(): Promise<void> {
         await visit(phone, loginUrl(site), done)
         const phoneSelf = await visit(phone, meUrl(site), judged)
         const given = await cookiesOf(phone)
+        // The card's Chrome sits on its page (signed out); the phone hands back its cookies and,
+        // with STORAGE_BACK=1 (12-19's way back), its page's localStorage too.
+        await visit(mac, meUrl(site), judged)
+        const phoneStorage = process.env.STORAGE_BACK === '1'
+          ? (await phone.send('Runtime.evaluate', { expression: READ_STORAGE_SCRIPT, returnByValue: true })).result.value
+          : undefined
         let pushed = 0
         const wrote = await writeCardSignin(
-          { pageOf: () => meUrl(site), cookiesOf: async () => [], lacking: () => [], save: async (_id, cs) => ({ saved: (pushed = await setCookies(mac, cs)) }) },
-          'card', given
+          {
+            pageOf: () => meUrl(site), cookiesOf: async () => [], lacking: () => [],
+            save: async (_id, cs) => ({ saved: (pushed = await setCookies(mac, cs)) }),
+            writeStorage: async (_id, storage) => {
+              const n = (await mac.send('Runtime.evaluate', { expression: writeStorageScript(storage), returnByValue: true })).result.value
+              return typeof n === 'number' && n > 0 ? n : 0
+            }
+          },
+          'card', given, phoneStorage
         )
         const back = await visit(mac, meUrl(site), judged)
 
@@ -252,7 +265,7 @@ async function main(): Promise<void> {
         const open = await visit(phone, meUrl(site), judged)
         rows.push({
           site, kind: SITES[site], A: a, phoneSelf,
-          'B回写': back, '回写条数': `${'saved' in wrote ? wrote.saved : wrote.reason}/${given.length}`,
+          'B回写': back, '回写条数': `${'saved' in wrote ? wrote.saved : wrote.reason}/${given.length}${'stored' in wrote ? ` + ${wrote.stored} LS` : ''}`,
           'B打开': open, '带过去': `${read.cookies.length} cookie${read.storage ? ` + ${read.storage.items.length} LS` : ''}`
         })
         void pushed

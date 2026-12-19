@@ -101,4 +101,27 @@ owner 12-19 21:25：「同样地用 h.264 优化远程浏览器，之前远程�
 
 ## 这条线的实现
 
-（实现完成后补充）
+| 改动 | 文件 | 结果 |
+|---|---|---|
+| **原生端上报 cast stats**：格式和规则照搬 React 的 `cast-stats-meter.ts`。记录帧到达、H.264 解码出图、画出或被 web view 接管时跳过、输入；每 5 秒在线路上发一次 `{t:"stats"}`。线路是 `relay`（经 relay 的桥）或 `port`（本机），codec 收到 vframe 后记为 h264。dpr 和 scale 固定报 1（原生端申请视口时不带 scale）。 | `native/app/cast_stats.go`、`cast.go` | MyGo 桌面 app 和 iOS/Android app 看远程卡的数据会重新写进 `~/.cookrew/logs/cast-stats.jsonl`。下一版发出后，0.8.142 以来 VideoToolbox 在浏览器卡上的 fps 和 inputP50 才第一次有数据。wasm console 也走同一套 Go 代码，构建 wasm 时会带上，[推断，没在 wasm 里跑过]。 |
+| **localStorage 从手机写回 Mac**：`POST /api/browser/<card>/signin` 新增可选的 `storage`。Mac 端只接收卡片自己 origin 的数据，大小上限沿用读取方向的（`storageFor`：单项 512 KB，总共 2 MB）。等卡的 Chrome 打开到这个 origin 后再写入（`writeStorageScript`），只设置键，不删除。手机在每次推回 cookie 时，顺带读一次页面的 localStorage，有变化才发。 | `src/main/card-signin.ts`、`mobile-api.ts`、`index.ts`、`native/core/source/card_cookies.go`（`CardStorageSave`）、`native/native_seed.go`（`pushStorage`）、`native_pages_desktop.go` | fixture 实测：localStorage 型站点「手机登录 → Mac 卡」从**未登录**变成**登录**。B 回写的成功率从 3/7 提高到 **4/7**。 |
+
+修完以后重跑矩阵（`STORAGE_BACK=1`，12-19 23:57）：
+
+| 站点类型 | A | B 回写（之前 → 之后） | B 打开 |
+|---|---|---|---|
+| 纯 cookie / 持久 cookie / 跨子域 | 登录 | 登录 → 登录 | 登录 |
+| localStorage 令牌 | 登录 | 未登录 → **登录**（1 cookie + 1 LS） | 登录 |
+| IndexedDB 令牌 | 登录 | 未登录 → 未登录 | 未登录 |
+| 绑定 UA / 绑定 IP | 登录 | 未登录 → 未登录 | 未登录 |
+
+**没做的和原因**：
+- 「签到交接中的卡在手机上走 A」：7a0d7c1f6 的 fail-closed 已被 624d250df 整体 revert，owner 当时选的是云窗（B）。要不要按上面的建议改回 A，由 owner 拍板，这条线不擅自改。
+- IndexedDB 回写：要序列化任意结构化数据（Blob、CryptoKey 不能导出），跨引擎（WebKit → Chrome）也不保证兼容。不值得做，这类站点直接用 A。
+- wasm console 收 H.264（用 WebCodecs 实现 `h264dec`）：工作量大，单独开一条线做。
+- 浏览器卡编码端：不用改。`castEncoder`、aimKbps、`preferSourceQuality` 本来就和桌面卡共用（见上文）。
+
+**需要真机确认**：
+- 发版后，看 cast-stats 里 `relayed:true` 且 `phone.codec=h264` 的浏览器卡记录，对照上面 Electron 时期的数据（relay 1.6 fps / 285 ms）。
+- 在 iPhone 和 S24 上用 Telegram Web 试：手机上登录后，关掉 web view，看 Mac 卡（agent 用的那个）是否已经登录。
+- A 方式下的 GitHub 2FA 和 Google 登录（在 Mac Chrome 的画面里完成）。
