@@ -83,6 +83,19 @@ describe('the ACP host', () => {
     await h.until(() => (h.screen().match(/⏎ send/g) ?? []).length >= 2, 'box drawn again')
   })
 
+  it('a terminal answering herdr\'s queries types nothing into the prompt (2026-12-19 21:25)', async () => {
+    const { home, cwd } = dirs()
+    const h = host(home, cwd)
+    await h.until(() => hostedComposerDrawn(h.screen()), 'input box')
+    // DECRPM then DA1, the second cut after its ESC across two reads.
+    h.type('\x1b[?1016;2$y\x1b')
+    await new Promise((r) => setTimeout(r, 10))
+    h.type('[?62;1;6;22c')
+    h.type('同样地用h.264\r')
+    await h.until(() => transcripts(home).length === 1 && lines(transcripts(home)[0]).some((l) => l.includes('"t":"end"')), 'turn end')
+    expect(records(transcripts(home)[0]).find((r) => r.t === 'user')).toMatchObject({ text: '同样地用h.264' })
+  })
+
   it('holds its transcript open: the pane process names its session', async () => {
     if (process.platform === 'win32') return
     const { home, cwd } = dirs()

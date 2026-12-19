@@ -295,7 +295,7 @@ func (s *Store) browserPageUnder(c *ui.Context, k Ink, t thing, card Card, w, h,
 	v := s.castFor(t.ID, active.ID) // the open tab's own stream (BrowserTabView · key)
 	if v.device == nil {
 		At(ui.Box(c).Size(w, h-top).Children(func() {
-			v.viewWith(c, k, t.Title+"'s page", w, h-top, func() { s.m17ExternalButton(c, k, active.URL) })
+			v.viewWith(c, k, t.Title+"'s page", w, h-top, func() { s.m17ExternalButton(c, k, &card, active.URL) })
 		}), 0, float64(top))
 		return
 	}

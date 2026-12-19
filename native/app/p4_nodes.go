@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/source"
-	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -361,20 +360,19 @@ func p4ExternalOpenMode(canBridge bool, url string) string {
 // p4ExternalButton is nodes/OpenExternal.tsx on the desktop: the card's
 // "open in your browser", 22×18 as the ✕ beside it (card-close), muted, in the
 // bridge's mode.
-func (s *Store) p4ExternalButton(c *ui.Context, k Ink, raw string) ui.Element {
-	mode := p4ExternalOpenMode(true, raw)
-	href := m17CanonicalExternalURL(raw)
-	label := "Open in your browser"
-	b := ui.Box(c).Size(22, 18).AlignItems(ui.Center).Justify(ui.Center).Key("card-external").Label(label).Tooltip(label)
-	if mode == "disabled" {
+// On a card of another machine, its loopback and its files are not addresses
+// here (open_external_plan.go).
+func (s *Store) p4ExternalButton(c *ui.Context, k Ink, card *Card, raw string) ui.Element {
+	plan := s.externalPlanFor(card, raw)
+	label, tip := "Open in your browser", "Open in your browser"
+	if plan.why != "" {
+		tip = plan.why
+	}
+	b := ui.Box(c).Size(22, 18).AlignItems(ui.Center).Justify(ui.Center).Key("card-external").Label(label).Tooltip(tip)
+	if plan.act == extOff {
 		b = b.Opacity(0.45)
 	}
-	return tapFeel(b.OnClick(func() {
-		if href == "" {
-			return
-		}
-		go mygo.Shell.OpenExternal(href)
-	}), k.Ink, 0).Children(func() {
+	return tapFeel(b.OnClick(func() { s.runExternal(plan, card) }), k.Ink, 0).Children(func() {
 		// The mark sits in the button's 4 DIP padding; MyGo's SVG raster
 		// rounds its own inset a pixel in from the renderer's, so it is placed
 		// where the renderer puts it rather than centred.

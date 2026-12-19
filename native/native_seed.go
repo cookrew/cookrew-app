@@ -56,6 +56,59 @@ func (n *nativeSet) newView(p *nativePage, host nativeHost) (nativeView, error) 
 	return host.NewView(p.card)
 }
 
+// readStorageJS answers the page's localStorage of its own origin, as JSON text.
+const readStorageJS = `(function(){try{return JSON.stringify({origin:location.origin,items:Object.entries(localStorage)})}catch(e){return ""}})()`
+
+// pageStorageOf reads what readStorageJS answered: a JSON string (or the
+// object itself, where a view decodes it); nil for anything else.
+func pageStorageOf(raw any) *source.PageStorage {
+	var data []byte
+	switch v := raw.(type) {
+	case string:
+		data = []byte(v)
+	case nil:
+		return nil
+	default:
+		data, _ = json.Marshal(v)
+	}
+	var st source.PageStorage
+	if json.Unmarshal(data, &st) != nil || st.Origin == "" || st.Origin == "null" {
+		return nil
+	}
+	return &st
+}
+
+// pushStorage hands the web view's localStorage of the page's origin back to
+// the card when it changed since the last time (12-19: the way back, after the
+// seed's way out). The Mac takes only the card's own origin and bounds it.
+func (n *nativeSet) pushStorage(p *nativePage, view nativeView) {
+	saver, ok := p.cardCookies().(source.CardStorageSave)
+	if !ok || view == nil || view.Gone() {
+		return
+	}
+	ctx, cancel := context.WithTimeout(n.ctx, 5*time.Second)
+	defer cancel()
+	raw, err := view.Eval(ctx, readStorageJS)
+	st := pageStorageOf(raw)
+	if err != nil || st == nil || len(st.Items) == 0 {
+		return
+	}
+	sum, _ := json.Marshal(st)
+	p.mu.Lock()
+	same := p.storageSent == string(sum)
+	p.mu.Unlock()
+	if same {
+		return
+	}
+	if err := saver.SaveCardStorage(ctx, p.card, *st); err != nil {
+		log.Printf("cookrew: card %s page storage back to its Chrome: %v", p.card, err)
+		return
+	}
+	p.mu.Lock()
+	p.storageSent = string(sum)
+	p.mu.Unlock()
+}
+
 // seedFor is the card's page storage as a seed script; "" when there is none.
 func (n *nativeSet) seedFor(p *nativePage) string {
 	st, ok := p.cardCookies().(source.CardStorage)

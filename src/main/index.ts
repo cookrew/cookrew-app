@@ -440,7 +440,7 @@ import { createJarKeyStore, syncJar, type JarApi, type JarRemote } from './signi
 import { createHandoffBook } from './browser-handoff'
 import { createGuideBook } from './guide-book'
 import { cookiesForNative, cookiesFromNative, type NativeCookieDeps } from './native-card-cookies'
-import { liveStorage, READ_STORAGE_SCRIPT, type CardSigninDeps } from './card-signin'
+import { liveStorage, READ_STORAGE_SCRIPT, writeStorageScript, type CardSigninDeps } from './card-signin'
 import { NativePages } from './native-page-driver'
 import { HeadlessBrowserCommandEngine, withActiveUrl } from './headless-browser-command'
 import { browserForCaller, keptBrowsers } from './browser-reach'
@@ -8579,6 +8579,13 @@ const cardSigninDeps: CardSigninDeps = {
   readStorage: async (cardId, origin) => {
     const live = browserManager.peek(cardId) ?? (await browserManager.get(cardId))
     return live ? liveStorage(() => live.evaluate(READ_STORAGE_SCRIPT), origin) : null
+  },
+  // The phone's sign-in kept in localStorage, back into the card's page (on its origin only).
+  writeStorage: async (cardId, storage) => {
+    const live = browserManager.peek(cardId) ?? (await browserManager.get(cardId))
+    if (!live || (await liveStorage(() => live.evaluate(READ_STORAGE_SCRIPT), storage.origin)) === null) return 0
+    const n = await live.evaluate(writeStorageScript(storage))
+    return typeof n === 'number' && n > 0 ? n : 0
   }
 }
 setInterval(() => void signinShare.sweep().catch((error) => console.error('[cookrew] sign-in jar: sweep failed:', error)), 60_000).unref()

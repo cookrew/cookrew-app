@@ -10,9 +10,7 @@ import (
 	_ "image/png"
 	"math"
 	"net/url"
-	"os"
 	"path/filepath"
-	"runtime"
 	"sync/atomic"
 	"time"
 
@@ -93,7 +91,7 @@ func (a *artifactSheet) settle(r *api.Answer, err error, decode func(*api.Answer
 
 // canSave: a file or a note, where this build has a folder to keep it in (a phone shares instead).
 func (a *artifactSheet) canSave() bool {
-	return a.phase == "ready" && (a.payload.Kind == "file" || a.payload.Kind == "note") && runtime.GOOS != "js" && !onPhone
+	return a.phase == "ready" && (a.payload.Kind == "file" || a.payload.Kind == "note") && !onPhone
 }
 
 // canShare: a file, on a phone.
@@ -111,17 +109,15 @@ func (a *artifactSheet) share() {
 	}()
 }
 
-// save keeps a copy in ~/Downloads (the console's Cache Storage has no native twin).
+// save keeps a copy on this device: ~/Downloads on the desktop, the browser's
+// own download in the console (artifact_save_js.go) — the bytes came over FTPS
+// or the artifact route, so a file of the far machine lands here (OPEN-IN-BROWSER.md).
 func (a *artifactSheet) save() {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return
-	}
-	data := a.payload.Bytes
+	data, mime := a.payload.Bytes, a.payload.Mime
 	if a.payload.Kind == "note" {
-		data = []byte(a.payload.Markdown)
+		data, mime = []byte(a.payload.Markdown), "text/markdown"
 	}
-	if os.WriteFile(filepath.Join(home, "Downloads", filepath.Base(saveNameOf(a.payload))), data, 0o644) == nil {
+	if saveDownload(filepath.Base(saveNameOf(a.payload)), mime, data) == nil {
 		a.saved = true
 	}
 }

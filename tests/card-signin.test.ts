@@ -4,7 +4,7 @@ import type net from 'node:net'
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { handleMobileApi, type MobileApiDeps } from '../src/main/mobile-api'
-import { cookieGoesTo, pageHost, readCardSignin, siteCookies, siteOf, liveStorage, STORAGE_ITEM_MAX, storageFor, writeCardSignin, type CardSigninDeps } from '../src/main/card-signin'
+import { cookieGoesTo, pageHost, readCardSignin, siteCookies, siteOf, liveStorage, STORAGE_ITEM_MAX, storageFor, writeCardSignin, writeStorageScript, type CardSigninDeps } from '../src/main/card-signin'
 import { relayLineHeaders } from '../src/main/seal-proof'
 import type { VaultCookie } from '../src/main/card-cookie-shape'
 
@@ -78,6 +78,39 @@ describe('one site’s sign-in, out and back', () => {
     expect(await writeCardSignin(d, 'gh', 'nope')).toEqual({ reason: 'bad_cookies' })
     expect(await writeCardSignin(d, 'nope', [])).toEqual({ reason: 'not_a_card' })
   })
+
+  // Measured 12-19 (native/REMOTE-BROWSER.md): a site keeping its sign-in in localStorage was
+  // signed in on the phone and still out in the card, because only cookies came back.
+  it('takes back the page’s localStorage of the card’s own origin only, with no cookie at all', async () => {
+    const written: Array<{ origin: string; items: unknown }> = []
+    const tg = deps({
+      pageOf: () => 'https://web.telegram.org/k/',
+      writeStorage: async (_id, storage) => { written.push({ origin: storage.origin, items: storage.items }); return storage.items.length }
+    })
+    const items = [['user_auth', '{"dcID":2}'], ['dc2_auth_key', 'k']]
+    expect(await writeCardSignin(tg, 'tg', [], { origin: 'https://web.telegram.org', items })).toEqual({ saved: 0, stored: 2 })
+    expect(written).toEqual([{ origin: 'https://web.telegram.org', items: [['dc2_auth_key', 'k'], ['user_auth', '{"dcID":2}']] }])
+    // Another origin's storage, a non-string item list, an oversize item: nothing written.
+    expect(await writeCardSignin(tg, 'tg', [], { origin: 'https://evil.io', items })).toEqual({ saved: 0 })
+    expect(await writeCardSignin(tg, 'tg', [], { origin: 'https://web.telegram.org', items: 'x' })).toEqual({ saved: 0 })
+    expect(await writeCardSignin(tg, 'tg', [], { origin: 'https://web.telegram.org', items: [['big', 'x'.repeat(STORAGE_ITEM_MAX)]] })).toEqual({ saved: 0 })
+    expect(written).toHaveLength(1)
+    // A Mac whose card cannot be written (no Chrome, the page elsewhere) still takes the cookies.
+    const gone = deps({ writeStorage: async () => { throw new Error('gone') } })
+    expect(await writeCardSignin(gone, 'gh', [c('user_session', 'github.com')], { origin: 'https://github.com', items })).toEqual({ saved: 1, stored: 0 })
+  })
+
+  it('writes storage into the page only while it is on that origin, and never clears a key', () => {
+    const script = writeStorageScript({ origin: 'https://a.io', items: [['k', 'v"\'</script>']] })
+    const run = (origin: string) => {
+      const store = new Map<string, string>([['other', 'kept']])
+      const localStorage = { setItem: (k: string, v: string) => void store.set(k, v) }
+      const n = new Function('location', 'localStorage', `return ${script}`)({ origin }, localStorage) as number
+      return { n, store: Object.fromEntries(store) }
+    }
+    expect(run('https://a.io')).toEqual({ n: 1, store: { other: 'kept', k: 'v"\'</script>' } })
+    expect(run('https://evil.io')).toEqual({ n: -1, store: { other: 'kept' } })
+  })
 })
 
 const TOKEN = 'pairing-token-1234567890'
@@ -115,6 +148,18 @@ describe('the routes', () => {
     const back = await fetch(`${origin}/api/browser/gh/signin`, { method: 'POST', headers: auth, body: JSON.stringify({ cookies: [c('user_session', 'github.com')] }) })
     expect(await back.json()).toEqual({ saved: 1 })
     expect((await fetch(`${origin}/api/browser/screen/signin`, { headers: auth })).status).toBe(404)
+  })
+
+  it('carry the phone’s localStorage back with its cookies', async () => {
+    const stored: unknown[] = []
+    const origin = await start(deps({ writeStorage: async (_id, storage) => { stored.push(storage); return storage.items.length } }))
+    const auth = { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' }
+    const back = await fetch(`${origin}/api/browser/gh/signin`, { method: 'POST', headers: auth, body: JSON.stringify({ cookies: [], storage: { origin: 'https://github.com', items: [['tok', 'v']] } }) })
+    expect(await back.json()).toEqual({ saved: 0, stored: 1 })
+    expect(stored).toEqual([{ origin: 'https://github.com', items: [['tok', 'v']] }])
+    const relayed = await fetch(`${origin}/api/browser/gh/signin`, { method: 'POST', headers: { ...auth, ...relayLineHeaders() }, body: JSON.stringify({ cookies: [], storage: { origin: 'https://github.com', items: [['tok', 'x']] } }) })
+    expect(relayed.status).toBe(403)
+    expect(stored).toHaveLength(1)
   })
 })
 

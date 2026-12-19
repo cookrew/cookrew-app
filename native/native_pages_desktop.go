@@ -162,6 +162,8 @@ type nativePage struct {
 	mu     sync.Mutex
 	synced map[string]string // cookie key → value both engines had at the last sync
 	save   *time.Timer
+	// storageSent is the page storage last handed back (native_seed.go · pushStorage).
+	storageSent string
 }
 
 // setCookies is Show (UI thread) giving the page the card's cookie link; it
@@ -414,11 +416,11 @@ func (n *nativeSet) push(p *nativePage, view nativeView) {
 	if view == nil || cookies == nil {
 		return
 	}
-	list, err := view.Cookies()
-	if err != nil {
-		return
+	if list, err := view.Cookies(); err == nil {
+		n.pushList(p, list)
 	}
-	n.pushList(p, list)
+	// And its localStorage, where the card's line takes it (a phone's: the Mac's /signin).
+	n.pushStorage(p, view)
 }
 
 // pushList sends what of list changed since the last sync.

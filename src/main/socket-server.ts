@@ -666,21 +666,49 @@ export function resolveSelfByName(
   agents?: AgentRegistry
 ): TerminalNodeData {
   const wanted = name.trim().toLowerCase()
-  const matches = (store.terminalsAcross?.() ?? store.terminals()).filter(
-    (t) => t.name.trim().toLowerCase() === wanted
-  )
+  const terminals = store.terminalsAcross?.() ?? store.terminals()
+  const matches = terminals.filter((t) => t.name.trim().toLowerCase() === wanted)
   if (matches.length === 1) return matches[0]
   if (matches.length > 1) {
     throw new Error(
       `More than one terminal is named "${name}". Run it from that agent's own ` +
-        'terminal, or rename one so the name is unambiguous.'
+        'terminal, or pass its card id (--as <id>), or rename one so the name is unambiguous.'
     )
   }
+  // No name matched. Then the card's id, which never changes and is never
+  // shared (workspace.json's node id, or the first 8+ characters of it).
+  const byId = terminalByIdOrPrefix(wanted, terminals)
+  if (byId) return byId
+  // Then the name as the card draws it: its harness beside its name
+  // ("远程桌面对标 Alma", 2026-12-19), which a person copies off the canvas.
+  const drawn = terminals.filter((t) => drawnNames(t).includes(wanted))
+  if (drawn.length === 1) return drawn[0]
   // Same reboot-safe fallback resolveSelf has: the registry outlives workspace
-  // files, so a name it still knows is a valid identity.
-  const entry = agents?.list().find((e) => e.name.trim().toLowerCase() === wanted)
+  // files, so a name (or id) it still knows is a valid identity.
+  const registry = agents?.list() ?? []
+  const entry =
+    registry.find((e) => e.name.trim().toLowerCase() === wanted) ??
+    registry.find((e) => e.id.toLowerCase() === wanted)
   if (entry) return terminalFromRegistry(entry)
-  throw new Error(`No terminal named "${name}". See: cookrew list --all`)
+  throw new Error(`No terminal named "${name}". See: cookrew list --all (a card's id works too: --as <id>)`)
+}
+
+/** Fewest characters of an id that may stand for it: a short one could be a name. */
+const ID_PREFIX_MIN = 8
+
+function terminalByIdOrPrefix(wanted: string, terminals: readonly TerminalNodeData[]): TerminalNodeData | null {
+  const exact = terminals.find((t) => t.id.toLowerCase() === wanted)
+  if (exact) return exact
+  if (wanted.length < ID_PREFIX_MIN || !/^[0-9a-f-]+$/.test(wanted)) return null
+  const prefixed = terminals.filter((t) => t.id.toLowerCase().startsWith(wanted))
+  return prefixed.length === 1 ? prefixed[0] : null
+}
+
+/** "<name> <harness>" and "<name> · <harness>", as a card's head reads. */
+function drawnNames(t: TerminalNodeData): string[] {
+  const name = t.name.trim().toLowerCase()
+  const harness = (t.preset ?? '').trim().toLowerCase()
+  return harness ? [`${name} ${harness}`, `${name} · ${harness}`] : []
 }
 
 /** Minimal terminal node synthesized from a registry entry (reboot fallback). */
@@ -748,7 +776,7 @@ export function resolveSelf(
     // so say what to do rather than only what is wrong.
     throw new Error(
       'No caller identity: this shell is not a Cookrew terminal. Name one with ' +
-        '--as, e.g. `cookrew --as "Conductor" list`, or use `cookrew list --all`.'
+        '--as (its name or card id), e.g. `cookrew --as "Conductor" list`, or use `cookrew list --all`.'
     )
   }
   throw new Error('This shell is not attached to a Cookrew terminal node')
@@ -1363,6 +1391,17 @@ function cmdListCanvas(request: CliRequest, deps: SocketServerDeps): string {
 }
 
 
+/**
+ * A roster row's state. "inactive" alone read as a fault (「云沙箱无法点击」,
+ * 2026-12-19 22:39–22:53): the idle sweep had put it to sleep, its process
+ * ended on purpose and the card still on the canvas, and the next ask woke it.
+ */
+export function rosterState(entry: Pick<AgentRegistryEntry, 'active' | 'failure'>, onCanvas: boolean): string {
+  if (entry.active) return 'active'
+  if (entry.failure) return 'failed to start'
+  return onCanvas ? 'asleep (its card is on the canvas; the next ask wakes it)' : 'inactive (no card)'
+}
+
 /** Global roster from the durable agent registry, grouped by workspace. */
 function cmdListAll(deps: SocketServerDeps): string {
   const entries = deps.agents.list()
@@ -1378,7 +1417,8 @@ function cmdListAll(deps: SocketServerDeps): string {
     lines.push('', `Workspace "${group[0].workspaceName}"${active}:`)
     for (const e of group) {
       const bits = [e.preset, e.orch ? 'orch' : '', e.role ?? ''].filter(Boolean).join(', ')
-      lines.push(`  - "${e.name}" (${bits}) — ${e.active ? 'active' : 'inactive'} — ${e.cwd}`)
+      const onCanvas = deps.store.nodeAcrossWorkspaces?.(e.id)?.node.kind === 'terminal'
+      lines.push(`  - "${e.name}" (${bits}) — ${rosterState(e, onCanvas)} — ${e.cwd}`)
     }
   }
   return lines.join('\n')
