@@ -37,7 +37,7 @@ Served by `parity/pages-serve.mjs` (brotli q5, like Pages), cold cache and an is
 |---|---|---|
 | on the wire, signed-out page | **0.15 MiB** (the machine chunk loads lazily, about +1.1 MiB br when a machine opens) | **9.21 MiB** (module 9.05 MiB br in 6 immutable parts of ≤8 MiB; 47.1 MB raw) |
 | to drawn, local | 0.86 s ("Sign in" in the DOM) | 1.26 s to canvas (0.36 s to first frame per console-wasm-check) |
-| to drawn, 40 Mbit/s · 40 ms | 0.85 s | **2.7 s** |
+| to drawn, 40 Mbit/s · 40 ms | 0.85 s | **2.7 s** (12-19 after the cuts below: **2.2 s, 8.36 MiB**) |
 | warm load | worker cache | 0.38 s, 0 KiB on the wire, 6/6 parts from the HTTP cache |
 | offline reload after one visit | drawn (worker) | drawn (worker shell + parts from the HTTP cache) |
 | whole deploy | 84 files, 4.0 MB raw / 1.3 MB br | 20 files, 48 MB raw / 9.7 MB br |
@@ -102,6 +102,37 @@ Together the measured/probed cuts (collate, replica twice, AAC, fonts, avatars) 
 1.3–1.5 MiB, from ≈9.24 to ≈7.8–7.9 MiB br. With the reasoned ones (net/http, build tags, shaders,
 wasm-opt) about 6.5–7 MiB. The floor is set by `native/app` + mygo (≈3.1 MiB br of code) and their
 rodata, which is shared UI, not dead weight.
+
+### Cuts applied (12-19 08:40–09:10, rebased on dev 1ead469f8)
+
+Measured after each commit: brotli q5 of what the first load fetches (`/tmp` script, same method as
+above). Timings: 40 Mbit/s · 40 ms, cold cache, `pages-serve.mjs`, median of 3, against the branch as
+it stood before these cuts (backup/console-wasm-pre-rebase, built the same way).
+
+| commit | cut | first load, br MiB | measured how |
+|---|---|---:|---|
+| (base, rebased) | dead-code deletion on dev already in | 9.19 module + 0.13 replica.js | |
+| 2c6204ae4 | `Intl.Collator` on js, x/text/collate `!js` only | 8.70 (−0.49) | go list: no x/text/collate on js; pet/sort tests pass |
+| 0e5d5e142 | replica bundle off the first load: `<meta name="cookrew-replica">` + sha384, `<script>` added when a stage opens | 8.42 (−0.28: −0.15 embed, −0.13 script) | Chrome under the build's `_headers`: no request on load; pinned load sets `p2Replica`; a wrong pin is blocked |
+| cb9719d9c | spoken replies decoded by the browser (`decodeAudioData` → `audio.NewSound`); go-aac, mygo/audio/mp4 `!js` only | 8.36 (−0.06) | a real AAC/m4a (`afconvert`) decoded in Chrome: 1.2506 s vs afinfo 1.250612 s, peak 0.66 |
+| 4be38441e | the six parts fetched at once, read in order | 8.36 (0 bytes) | page shown **3508 → 2218 ms**, all parts in 2912 → 2027 ms |
+
+console-wasm-check: "a first visit on a 40 Mbit/s, 40 ms line — 2.2 s to the first frame, 8.39 MiB on
+the wire" (it said 2.7 s / 9.21 MiB before); warm load 337 ms.
+
+Estimates that did not hold, so not applied:
+
+- `wasm-opt -Oz` (binaryen 123, from its release tarball in a temp dir): raw 44.5 → 41.1 MB, but brotli
+  **8.33 → 8.41 MiB, larger**. What it removes brotli already removed. Not worth a CI dependency.
+- `core/shell` + `core/desk` out of the js build: done in a scratch change (connect_web's nil
+  `daemonBridge` was their only js use) — **0 bytes**: the linker already dropped them. Reverted.
+- AAC/MP4 saved 0.06, not the probe's 0.17; collate 0.49, not 0.6–0.75. Probes on an empty main
+  overstate what the real program sheds, because the linker keeps only what is reached.
+
+What is left would take real refactors: net/http → a fetch client in core/api, console, source, seal2 and
+app (crypto/tls and x509 come with net/http's types; est. 0.25–0.4); lazy fonts as WOFF2 (≈0.26 off the
+critical path, needs MyGo to take a face after start); a CSS splash so the first paint does not wait for
+the module (0 bytes, first paint ≈ React's). ≤ 7 MiB is not reachable with the cheap cuts.
 
 ## Gap table
 
