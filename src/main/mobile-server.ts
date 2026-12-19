@@ -80,7 +80,9 @@ import { takeRelayDevice, type RelayDevice } from './relay-device'
 import { certFingerprint, reachAnswer, reachCard, type PublishState } from './reach'
 import { applyCompanionCors } from './companion-cors'
 import { companionHostsOf, LOOPBACK_HOSTS } from './companion-hosts'
-import { refuseMisdirected, refuseMisdirectedUpgrade } from './host-gate'
+import { refuseMisdirected, refuseMisdirectedUpgrade, relayedRequest } from './host-gate'
+import { activeForwardGate, createForwardGate, setActiveForwardGate } from './name-forward'
+import { FTP_PORT } from './ftp/ftp-door'
 import { createNameSni } from './name-sni'
 import type { DesktopCert } from './desktop-cert'
 import { handleFleetRoutes } from './fleet/routes'
@@ -449,6 +451,17 @@ export function startMobileServer(deps: MobileServerDeps): void {
   activeWallToken = deps.wallToken ?? randomUUID()
   rootEverywhere = !(deps.perDeviceOnly?.() ?? COMPANION_BOOTSTRAPS)
   nameCert = deps.nameCert ?? null
+  // B1: this Mac's loopback ports under its own trusted names, for the owner's
+  // browser on the same Wi-Fi or tailnet (name-forward.ts). TLS listener only.
+  setActiveForwardGate(
+    createForwardGate({
+      naming: () => nameCert?.naming() ?? null,
+      published: () => companionHosts(),
+      ownPorts: () => [MOBILE_PORT, MOBILE_HTTPS_PORT, FTP_PORT],
+      tlsPort: MOBILE_HTTPS_PORT,
+      relayed: (request) => relayedRequest(request)
+    })
+  )
 
   const requestHandler = (request: http.IncomingMessage, response: http.ServerResponse): void => {
     void handle(request, response, deps).catch((error: Error) => {
@@ -533,6 +546,9 @@ export function handleUpgrade(
   // one and the only field that still tells the truth is the Host in the
   // handshake. FIRST here too — ahead of the HMR proxy, which would otherwise
   // dial the dev server on a misdirected request's behalf.
+  // A port name (B1) is its own exact host check, cookie and origin gate, and
+  // is answered entirely there; anything else meets the host gate as before.
+  if (activeForwardGate()?.upgrade(request, socket, head)) return
   if (refuseMisdirectedUpgrade(request, socket, companionHosts())) return
   if (isViteHmrUpgrade(request) && proxyViteHmrUpgrade(deps.rendererDevUrl, request, socket, head)) {
     return
@@ -1390,7 +1406,13 @@ export async function handle(
    * would be telling a scanning page that something is here. See host-gate.ts.
    *
    * It is also ahead of the `new URL()` below, which parses the same header.
+   *
+   * ONE THING GOES FIRST: a port name (B1, name-forward.ts). It is not in
+   * companionHosts and never reaches a product route; the gate there checks
+   * the exact name against this Mac's own id and published addresses, TLS and
+   * SNI, the claim cookie and the origin, and answers the request itself.
    */
+  if (activeForwardGate()?.request(request, response)) return
   if (refuseMisdirected(request, response, companionHosts())) return
 
   const url = new URL(request.url ?? '/', `http://${request.headers.host}`)
