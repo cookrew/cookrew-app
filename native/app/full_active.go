@@ -96,13 +96,14 @@ func (s *Store) fullBoxSync() {
 	s.pr.open = s.full != ""
 }
 
-// maxKey is the head's ⤢, where the view can stand in the Active column; nil elsewhere. word is
-// what it says: an artifact's says "Whole stage", for a page's head has its own Full screen.
-func (s *Store) maxKey(word string) *cardKey {
+// maxKey is the head's ⤢, where the view can stand in the Active column; nil elsewhere. It says
+// "Expand" on both cards (owner 12-20: one meaning for ⤢): the card takes the whole stage, its
+// head kept. "Full screen" is the artifact's true full screen, edge to edge (art_full.go).
+func (s *Store) maxKey() *cardKey {
 	if !s.linkedFull() || s.stageW <= p6NarrowW {
 		return nil
 	}
-	label, glyph := word, "expand"
+	label, glyph := "Expand", "expand"
 	if s.fullMax {
 		label, glyph = "Back into the Active column", "collapse"
 	}
@@ -127,7 +128,7 @@ func (s *Store) fullHeadBar(c *ui.Context, k Ink, a *FleetAgent, sw float64, g f
 	}
 	tools = append(tools, s.moreTool(c, k, "full-more", a.Name))
 	keys := []cardKey{backKey("full-back", s.fullBackWord(), func() { s.openFull("") })}
-	if m := s.maxKey("Full screen"); m != nil {
+	if m := s.maxKey(); m != nil {
 		keys = append(keys, *m)
 	}
 	keys = append(keys, closeKey("full-close", a.Name, s.closeFull))

@@ -195,7 +195,7 @@ func (s *Store) artFloat(c *ui.Context, k Ink, a *FleetAgent, t thing, f *artFlo
 		body.Children(func() {
 			item := s.itemCard(id)
 			if t.Kind == "note" {
-				s.noteBody(c, k, t, item, f.w, f.h-floatHeadH)
+				s.noteBodyIn(c, k, t, item, f.w, f.h-floatHeadH, true)
 				return
 			}
 			s.browserBody(c, k, t, item, f.w, f.h-floatHeadH)
@@ -224,7 +224,7 @@ func (s *Store) artFloat(c *ui.Context, k Ink, a *FleetAgent, t thing, f *artFlo
 func (s *Store) artFloatHead(c *ui.Context, k Ink, t thing, f *artFloat) {
 	fl := &s.deep.arts.fl
 	id := t.ID
-	head := ui.Row(c.Key("float-head-"+id)).Size(f.w, floatHeadH).Shrink(0).Padding(0, 6, 0, 10).Gap(6).AlignItems(ui.Center).
+	head := ui.Row(c.Key("float-head-"+id)).Size(f.w, floatHeadH).Shrink(0).Padding(0, 2, 0, 10).Gap(2).AlignItems(ui.Center).
 		Background(k.Paper2).BorderWidth(0, 0, 1, 0).BorderColor(k.Hair).Label("Move " + t.Title)
 	_, _, held := head.Dragged()
 	switch d := &fl.drag; {
@@ -242,18 +242,13 @@ func (s *Store) artFloatHead(c *ui.Context, k Ink, t thing, f *artFloat) {
 	head.Children(func() {
 		k.CrGlyph(c, t.Kind, k.InkSoft, 12)
 		ui.Text(c, t.Title).Font(Mono).FontSize(11).LineHeight(1).TextColor(k.Ink).SingleLine().Grow(1).Shrink(1).MinWidth(0).PassThrough()
-		btn := func(word, label, tip string, do func()) {
-			tapFeel(ui.Box(c).Size(22, 22).Radius(k.R(6)).AlignItems(ui.Center).Justify(ui.Center).Key("float-"+word+"-"+id).Label(label).Tooltip(tip).
-				OnClick(do), k.Ink, k.R(6)).Children(func() {
-				ui.Text(c, word).Font(Mono).FontSize(13).LineHeight(1).TextColor(k.InkSoft).PassThrough()
-			})
-		}
-		btn("⤢", "Open "+t.Title+" in full", "Open it in full", func() {
+		// The card's round keys (full_card.go), as every place an artifact shows: ⤢ opens it in full.
+		cardKeyEl(c, k, cardKey{id: "float-⤢-" + id, label: "Open " + t.Title + " in full", glyph: keyGlyph("expand"), do: func() {
 			fl.remove(id)
 			s.openItem(id)
-		})
+		}})
 		// Pinned into the Agents view's rail, or taken out of it (pin.go).
-		s.pinButton(c, k, "float-pin-"+id, id, t.Title)
-		btn("×", "Dock "+t.Title, "Put it back in the artifacts", func() { f.docking = true })
+		s.pinButton(c, k, "float-pin-"+id, id, t.Title).Size(fullKeyD, fullKeyD).Radius(k.R(fullKeyD / 2))
+		cardKeyEl(c, k, cardKey{id: "float-×-" + id, label: "Dock " + t.Title, glyph: keyWord("×", 17), do: func() { f.docking = true }})
 	})
 }

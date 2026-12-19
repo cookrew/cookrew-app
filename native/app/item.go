@@ -114,7 +114,7 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 	}
 	right := g.del[0]
 	headKeys := []cardKey{backKey("item-back", s.fullBackWord(), func() { s.openItem("") })}
-	if m := s.maxKey("Whole stage"); m != nil {
+	if m := s.maxKey(); m != nil {
 		headKeys = append(headKeys, *m) // ⤢ as the agent's: the Active column or the whole stage
 	}
 	headKeys = append(headKeys, closeKey("item-close", t.Title, s.closeItem))
@@ -215,7 +215,7 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 		body := f(sh - g.rule - 1 - band)
 		At(ui.Box(c).Size(f(sw), body).Children(func() {
 			if t.Kind == "note" {
-				s.noteBody(c, k, t, card, f(sw), body)
+				s.noteBodyIn(c, k, t, card, f(sw), body, false) // the head has its keys
 			} else {
 				s.browserBodyIn(c, k, t, card, f(sw), body, true)
 				// The page's copy, drawn over the canvas (p2_replica.go): the face is under the
@@ -373,8 +373,13 @@ func (s *Store) noteBody(c *ui.Context, k Ink, t thing, card *Card, w, h float32
 	s.noteBodyIn(c, k, t, card, w, h, true)
 }
 
-// noteBodyIn is noteBody, with its Minimize where the note can be minimized (not in the Agents view's rail).
-func (s *Store) noteBodyIn(c *ui.Context, k Ink, t thing, card *Card, w, h float32, minimize bool) {
+// noteBodyIn is noteBody, with the place's round keys (art_full.go · placeKeys) where the note
+// stands under a small head of its own (the panel under a transcript, a float; not the rail, and
+// not the sheet, whose head has them).
+func (s *Store) noteBodyIn(c *ui.Context, k Ink, t thing, card *Card, w, h float32, keyed bool) {
+	if s.artFullOf(c, k, t, card, w, h) {
+		return // the note is over the window, alone (art_full.go); this place keeps its room
+	}
 	content := ""
 	locked := false
 	if card != nil {
@@ -391,12 +396,10 @@ func (s *Store) noteBodyIn(c *ui.Context, k Ink, t thing, card *Card, w, h float
 			ui.Text(c, "Double-click to edit").Font(k.face()).FontSize(12).TextColor(k.Muted)
 		}
 		s.artifactOpenHere(c, k, t.ID, t.Title)
-		if !minimize {
+		if !keyed || card == nil {
 			return
 		}
-		tapFeel(ui.Box(c).Size(28, 18).Radius(k.R(5)).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			ui.Box(c).Size(7, 1.5).Background(k.Ink).Margin(4, 0, 0, 0)
-		}).Label("Minimize").OnClick(s.p2Minimize), k.Ink, k.R(5))
+		keysPill(c, k, "note-keys", s.placeKeys(t, *card))
 	})
 	ui.Box(c).Absolute().Left(0).Top(31).Size(w, 1).Background(k.Hair2)
 	if editing {

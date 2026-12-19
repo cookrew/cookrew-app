@@ -36,8 +36,10 @@ func TestHeadToolbarIsOneRowOnBothCards(t *testing.T) {
 		t.Fatalf("⋯ is not on the toolbar's row left of the window keys: ⋯ %v, × %v", agentMore, agentClose)
 	}
 
+	shelfShot(tt, "head-agent.png")
 	s.openItem("rr-browser")
 	settle()
+	shelfShot(tt, "head-artifact.png")
 	itemClose, ok := tt.Find("Close Release notes")
 	if !ok {
 		t.Fatalf("no close key on the page's head: %q", tt.Texts())
@@ -45,7 +47,7 @@ func TestHeadToolbarIsOneRowOnBothCards(t *testing.T) {
 	if itemClose != agentClose {
 		t.Fatalf("the window keys moved between the cards: agent %v, artifact %v", agentClose, itemClose)
 	}
-	for _, label := range []string{"Pin Release notes", "Full screen", "More for Release notes", "Whole stage"} {
+	for _, label := range []string{"Pin Release notes", "Full screen", "More for Release notes", "Expand"} {
 		if !onRow(tt, label, itemClose.Y) {
 			t.Fatalf("no %q on the page's toolbar row (y %v)", label, itemClose.Y)
 		}

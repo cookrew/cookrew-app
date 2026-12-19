@@ -12,14 +12,14 @@ import (
 
 // A page in full (BrowserLayer.tsx · BrowserHost, AttachPanel.tsx ·
 // BrowserSlot): the title row — the page's own title over its host, which a
-// click turns into the address field — the tabs pill above one tab, New tab
-// and Full screen; the tab strip; and under them the live page (cast.go).
+// click turns into the address field — the tabs pill above one tab, and the
+// card's round keys (New tab, then the place's: art_full.go · placeKeys); the
+// tab strip; and under them the live page (cast.go).
 // In the item sheet the sheet's own head carries the address, New tab and Full
 // screen (owner, 2026-12-10: one row, not two), so the page starts at its strip.
-// No Minimize (owner, 2026-12-10): the sheet has its back way and its pager, the
-// panel under a transcript its thumb. Full screen lays the page over the whole
-// window, and Esc leaves it first. Tab edits change the card at once and go to
-// the Mac as the node:update BrowserHost makes (browser_tabs.go).
+// Full screen is the true one (art_full.go): the page alone over the whole
+// window, edge to edge, and Esc leaves it first. Tab edits change the card at
+// once and go to the Mac as the node:update BrowserHost makes (browser_tabs.go).
 
 const browserHeadH = 52.4
 
@@ -120,43 +120,10 @@ func (s *Store) browserBodyIn(c *ui.Context, k Ink, t thing, card *Card, w, h fl
 	if card == nil {
 		card = &Card{ID: t.ID, Kind: "browser", Name: t.Title}
 	}
-	if b := s.chromeFor(*card); b.full {
-		// The page is over the window (browserFullView); this place keeps its room.
-		b.host = &browserHost{t: t, card: *card}
-		ui.Box(c).Size(w, h).Background(k.Paper2).Children(func() {
-			ui.Text(c, "Full screen").Font(Mono).FontSize(12).TextColor(k.Muted).Attach(ui.AnchorCenter, ui.AnchorCenter)
-		})
-		return
+	if s.chromeFor(*card); s.artFullOf(c, k, t, card, w, h) {
+		return // the page is over the window, alone (art_full.go); this place keeps its room
 	}
 	s.browserPage(c, k, t, *card, w, h, headed)
-}
-
-// browserFullView is the page over the whole window (.browser-full), from either place
-// that shows it: its own sheet, or the panel under an agent's transcript — BrowserLayer.tsx's
-// embedded 'full' is the attach view's as much as the item's. (Before 12-02 only the sheet's
-// came over the window: from an agent's page the panel said "Full screen" and nothing
-// covered the window, and the Esc that ends it lives here.) A full screen that no place
-// shows any more — its sheet or its agent's page closed — ends, as the renderer's embed
-// goes with its view.
-func (s *Store) browserFullView(c *ui.Context, k Ink, ww, wh float32) {
-	b := &s.browser
-	host := b.host
-	b.host = nil
-	if !b.full {
-		return
-	}
-	if host == nil || host.card.ID != b.id {
-		b.full = false
-		return
-	}
-	// Esc leaves full screen first; it must not also leave the page.
-	// The address field's own Esc is the field's (it stops there).
-	if !b.editing && c.Shortcut(0, ui.KeyEscape) {
-		b.full = false
-	}
-	ui.Box(c).Absolute().Left(0).Top(0).Size(ww, wh).Background(k.Card).ZIndex(400).Key("browser-full").Children(func() {
-		s.browserPage(c, k, host.t, host.card, ww, wh, false)
-	})
 }
 
 func (s *Store) browserPage(c *ui.Context, k Ink, t thing, card Card, w, h float32, headed bool) {
@@ -166,8 +133,8 @@ func (s *Store) browserPage(c *ui.Context, k Ink, t thing, card Card, w, h float
 	}
 	b := s.chromeFor(card)
 	tabs, active := browserTabs(card), activeBrowserTab(card)
-	// A phone (styles.css · @media (max-width: 700px) .popout-header): 4 8 round, 6 apart,
-	// its buttons 30 square, so the head is 44.4 (the plate's 35.4 and 4 each side, with the row's 1).
+	// A phone (styles.css · @media (max-width: 700px) .popout-header): 4 8 round, 6 apart, so the
+	// head is 44.4 (the plate's 35.4 and 4 each side, with the row's 1).
 	ww, _ := c.Size()
 	phone := ww <= p6NarrowW
 	headH, padX, gap := float32(browserHeadH), float32(12), float32(8)
@@ -176,41 +143,14 @@ func (s *Store) browserPage(c *ui.Context, k Ink, t thing, card Card, w, h float
 	} else if b.editing {
 		headH = 39 // the plate gives way to a 22 field: 8 + 22 + 8 and the row's 1 (measured)
 	}
-	// full-views.css · .browser-embedded .popout-header .cr-btn: 28×18, 6 round, a hairline ring, its
-	// CrIcon at 12 (a word where the head has no icon: the tabs' count).
-	button := func(glyph, label string, on bool, click func()) {
-		bg := ui.Transparent
-		if on {
-			bg = k.GoldSoft
-		}
-		var btn ui.Element
-		if phone {
-			btn = ui.Box(c).Size(30, 30) // .popout-header .cr-btn at max-width 700: 30 × 30, no padding
-		} else {
-			btn = ui.Box(c).Height(18).MinWidth(28).Padding(0, 8)
-		}
-		tapFeel(btn.Radius(k.R(6)).Background(bg).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).
-			Key("browser-"+label).Label(label).OnClick(click), k.Ink, k.R(6)).Children(func() {
-			switch glyph {
-			case "plus", "expand", "collapse":
-				k.CrGlyph(c, glyph, k.Ink, 12)
-			default:
-				ui.Text(c, glyph).Font(Mono).FontSize(8.5).TextColor(k.Ink).NoWrap()
-			}
-		})
-	}
+	// The small head's keys are the card's (owner 12-20: one look for every place an artifact
+	// shows): New tab, then the place's own (art_full.go · placeKeys), round in one pill.
+	keys := append([]cardKey{{id: "browser-New tab", label: "New tab", glyph: keyGlyph("plus"),
+		do: func() { s.patchBrowser(card.ID, addTabPatch(card, newTabID())) }}}, s.placeKeys(t, card)...)
+	pillW := float32(cardKeysW(len(keys)))
 	// .popout-header: 52.4 tall on the second paper, a hairline under it; the dot (8, a 1.5 ring)
-	// 12 in, the plate 8 + its own 2 after it, the buttons 8 apart, 12 from the right.
-	// In full the head is the window's top: it starts after a Mac's traffic lights, and drags the window.
-	lead := float32(0)
-	if b.full {
-		lead = s.barLead(c)
-	}
-	head := ui.Row(c).Absolute().Left(0).Top(0).Size(w, headH).Padding(0, padX, 0, padX+lead)
-	if lead > 0 {
-		head.DragWindow()
-	}
-	head.Gap(gap).AlignItems(ui.Center).Background(k.Paper2).
+	// 12 in, the plate 8 + its own 2 after it, the keys' pill 8 after the plate, 12 from the right.
+	ui.Row(c).Absolute().Left(0).Top(0).Size(w, headH).Padding(0, padX).Gap(gap).AlignItems(ui.Center).Background(k.Paper2).
 		BorderWidth(0, 0, 1, 0).BorderColor(k.Hair).Children(func() {
 		dotGap := float32(2) // the plate's margin-left
 		if b.editing {
@@ -224,24 +164,13 @@ func (s *Store) browserPage(c *ui.Context, k Ink, t thing, card Card, w, h float
 			s.browserAddressField(c, k, card).Height(22).Grow(1).MinWidth(0)
 		} else {
 			sub := pageSubhead(active)
-			plate := ui.Column(c).Height(35.4).Padding(3, 8).MinWidth(0).Justify(ui.Center).Gap(1).Background(k.Card).Radius(k.R(6)).Border(1, k.Rule)
-			wordsW := w - 164 // the dot, New tab and Full screen (no Minimize: its 36 go to the words)
-			if len(tabs) > 1 && !phone {
-				wordsW -= 37.8 + gap // the tabs' pill takes its room from the plate (it shrinks: flex 1 1 auto)
+			plate := ui.Column(c).Height(35.4).Padding(3, 8).MinWidth(0).Justify(ui.Center).Gap(1).Background(k.Card).Radius(k.R(6)).Border(1, k.Rule).Grow(1)
+			// The plate takes what the dot and the keys leave (flex: 1 1 auto); its words that, less its padding.
+			wordsW := w - 2*padX - 8 - 2 - gap - pillW - gap - 18
+			if len(tabs) > 1 {
+				wordsW -= 37.8 + gap // the tabs' pill takes its room from the plate
 			}
-			if phone {
-				// The plate takes what the dot and the 30 buttons leave (flex: 1 1 auto).
-				n := float32(2) // New tab and Full screen
-				if len(tabs) > 1 {
-					n++
-				}
-				pw := w - 2*padX - 8 - 2 - gap - n*(30+gap)
-				plate.Width(pw).Shrink(0)
-				wordsW = pw - 18 - 2
-			}
-			if !phone {
-				plate.Grow(1)
-			}
+			wordsW = max(wordsW, 24)
 			tapFeel(plate.Children(func() {
 				ui.Text(c, pageHeading(active)).Font(Sans).FontSize(12).FontWeight(600).TextColor(k.Ink).SingleLine().Width(wordsW)
 				if sub != "" {
@@ -249,17 +178,11 @@ func (s *Store) browserPage(c *ui.Context, k Ink, t thing, card Card, w, h float
 				}
 			}).Key("browser-idplate").Label("Address: "+active.URL).OnClick(func() { s.browserEditAddress(card) }), k.Ink, k.R(6))
 		}
-		// Tabs cost nothing until there is more than one: the strip opens from this pill,
-		// as bare as its neighbours (.on paints nothing over the second paper here).
+		// Tabs cost nothing until there is more than one: the strip opens from this pill.
 		if len(tabs) > 1 {
-			s.browserTabsPill(c, k, card).Height(18).Radius(k.R(6))
+			s.browserTabsPill(c, k, card).Height(fullKeyD + 4).Radius(k.R(999)).Background(k.Card)
 		}
-		button("plus", "New tab", false, func() { s.patchBrowser(card.ID, addTabPatch(card, newTabID())) })
-		if b.full {
-			button("collapse", "Exit full screen", false, func() { b.full = false })
-		} else {
-			button("expand", "Full screen", false, func() { b.full = true })
-		}
+		keysPill(c, k, "browser-keys", keys)
 	})
 	s.browserPageUnder(c, k, t, card, w, h, headH)
 }
