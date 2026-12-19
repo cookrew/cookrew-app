@@ -64,7 +64,7 @@ func (a *ConsoleApp) phoneHome(c *ui.Context, k Ink, view console.View, notice s
 		a.phoneOpening(c, k, "Opening "+a.machineName(view.Machine)+"…")
 		return true
 	}
-	if view.Kind != "devices" || notice != "" || view.Wants != "" || a.menuOpen || a.devices.teams.device != nil {
+	if view.Kind != "devices" || notice != "" || view.Wants != "" || a.devices.teams.device != nil {
 		return false
 	}
 	gate := a.C.Gate.Get()
@@ -142,25 +142,27 @@ func (a *ConsoleApp) phoneMoreMachines() []Machine {
 
 // wirePhone hands a machine's store what the phone app's Devices screen held.
 func (a *ConsoleApp) wirePhone(st *Store, id string) {
+	// The account is the bar's avatar on every console, wide or phone: one button for the
+	// account and ⋯ (owner 2026-12-19: keep the avatar, as on the phone).
+	st.ConsoleAccount = a.phoneAccount()
 	if !a.SkipDevices {
 		return
 	}
 	_ = a.C.Kept.Set(phoneLastMachineKey, id)
-	st.ConsoleAccount = a.phoneAccount()
 	st.MoreMachines = a.phoneMoreMachines
 	st.OpenMachineAt = func(other, workspace string) { a.C.Runtime.Open(other, workspace, "", "") }
 }
 
 // consoleAvatar is the phone app's bar: the account's avatar where ⋯ was, and its press
 // opens the one menu (the account's rows over ⋯'s).
-func (s *Store) consoleAvatar(c *ui.Context, k Ink, top float32) {
+func (s *Store) consoleAvatar(c *ui.Context, k Ink, right, top float32) {
 	acct := s.ConsoleAccount
 	name := acct.Username()
 	ring := k.Rule
 	if s.moreOpen {
 		ring = k.Ink
 	}
-	tapFeel(ui.Box(c.Key("phone-avatar")).Absolute().Right(10).Top(top).Size(30, 28).AlignItems(ui.Center).Justify(ui.Center).
+	tapFeel(ui.Box(c.Key("phone-avatar")).Absolute().Right(right).Top(top).Size(30, 28).AlignItems(ui.Center).Justify(ui.Center).
 		Label("Account @"+name+" and menu").OnClick(s.toggleMore), k.Ink, k.R(14)).Children(func() {
 		ui.Box(c).Size(26, 26).Radius(k.R(13)).Background(k.Gold).Border(1.5, ring).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			ui.Text(c, consoleInitials(name)).Font(Mono).FontSize(9.5).FontWeight(600).TextColor(k.OnGold).NoWrap()

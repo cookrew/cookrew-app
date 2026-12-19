@@ -69,13 +69,12 @@ type ConsoleApp struct {
 	devices Store // the Devices level's canvas: every machine of the account, none local
 	machine *Store
 	// room is an invited member's open room, drawn as the owner's app draws it (console_room.go).
-	room     *consoleRoom
-	inScope  string
-	stopIn   context.CancelFunc
-	menuOpen bool
-	// find is the bar's search over every machine, moreOpen its ⋯ (console_header_tools.go).
-	find     consoleFind
-	moreOpen bool
+	room    *consoleRoom
+	inScope string
+	stopIn  context.CancelFunc
+	// find is the bar's search over every machine (console_header_tools.go). The avatar's one
+	// menu is the desktop's own (devices.moreOpen, more_menu.go), as on a phone and in a machine.
+	find consoleFind
 	// prompt is the Devices level's box, "New agent in …" (console_prompt.go).
 	prompt consolePrompt
 	// Fullscreen is the page's full screen for ⋯ (fullscreen.ts); nil where there is none.

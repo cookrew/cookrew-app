@@ -43,11 +43,10 @@ func consoleSearchW(w float32, open bool) float32 {
 	return 210
 }
 
-// Where each tool stands from the bar's right: ⋯ at 16, the avatar's 40 (its -8 right margin) 8 before it, the box 8 before that.
+// Where each tool stands from the bar's right: the avatar (account and ⋯ in one) at 16, the box 8 before it.
 const (
 	consoleMoreRight   = 16
-	consoleAcctRight   = consoleMoreRight + 30 + 8 - 8
-	consoleSearchRight = consoleAcctRight + 40 + 8
+	consoleSearchRight = consoleMoreRight + 30 + 8
 )
 
 // consoleRows is every row the canvas's machines give (the canvas's own lock held).
@@ -58,8 +57,7 @@ func (a *ConsoleApp) consoleRows() []consoleRow {
 }
 
 func (a *ConsoleApp) openFind() {
-	a.closeMenu()
-	a.moreOpen = false
+	a.devices.moreOpen = false
 	a.find.open, a.find.refocus = true, true
 }
 
@@ -84,7 +82,7 @@ func (a *ConsoleApp) headerTools(c *ui.Context, k Ink, w float32, username strin
 		f.kind = "all"
 	}
 	// `/` from anywhere that is not a text field (BoardSearch.tsx · isBoardKey).
-	if !f.open && !a.menuOpen && !a.moreOpen && !a.devices.skinSheet && a.devices.teams.device == nil {
+	if !f.open && !a.devices.moreOpen && !a.devices.skinSheet && a.devices.teams.device == nil {
 		c.OnWindowShortcut(0, ui.KeySlash, a.openFind)
 	}
 	// A new query starts the list at its top, every kind showing again.
@@ -96,36 +94,21 @@ func (a *ConsoleApp) headerTools(c *ui.Context, k Ink, w float32, username strin
 		f.scroll.Y = 0
 	}
 	a.searchBox(c, k, w, rows)
-	// The app's avatar, in a finger's box: the console holds its own controls to 40px.
-	tapFeel(ui.Box(c).Absolute().Right(consoleAcctRight).Top(4).Size(40, 40).AlignItems(ui.Center).Justify(ui.Center).
-		Label("Account @"+username).Key("cd-acct").OnClick(func() {
-		a.closeFind()
-		a.moreOpen = false
-		a.toggleMenu()
-	}), k.Ink, 0).Children(func() {
-		ui.Box(c).Size(24, 24).Radius(k.R(12)).Background(k.Gold).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			ui.Text(c, consoleInitials(username)).Font(Mono).FontSize(10).FontWeight(600).TextColor(k.OnGold)
-		})
-	})
-	working, _ := consoleWorking(rows)
-	moreBg := k.Card
-	if a.moreOpen {
-		moreBg = k.GoldSoft
+	// ONE BUTTON FOR THE ACCOUNT AND ⋯ (owner 2026-12-19: keep the avatar, as on the phone):
+	// the avatar stands where ⋯ was and opens the one menu, the account's rows over ⋯'s —
+	// the phone's own button and rows (phone_home.go · consoleAvatar, consoleAccountRows).
+	s := &a.devices
+	if s.ConsoleAccount == nil {
+		s.ConsoleAccount = a.phoneAccount()
 	}
-	label := "More"
-	tapFeel(ui.Box(c).Absolute().Right(consoleMoreRight).Top(10).Size(30, 28).Background(moreBg).Radius(k.R(6)).Border(1, k.Rule).
-		Label(label).Key("cd-more").OnClick(func() {
-		was := a.moreOpen
+	if s.moreOpen {
 		a.closeFind()
-		a.closeMenu()
-		a.moreOpen = !was
-	}), k.Ink, k.R(6)).Children(func() {
-		At(k.Glyph(c, "more", k.Ink, 14), 7, 6)
-		// .cr-more-btn.busy: a dot while an agent works anywhere.
-		if working > 0 {
-			ui.Box(c).Absolute().Right(3).Top(3).Size(6, 6).Radius(k.R(3)).Background(k.SealText)
-		}
-	})
+	}
+	s.consoleAvatar(c, k, consoleMoreRight, 10)
+	// A dot on it while an agent works anywhere (.cr-more-btn.busy).
+	if working, _ := consoleWorking(rows); working > 0 {
+		ui.Box(c).Absolute().Right(consoleMoreRight+1).Top(10).Size(6, 6).Radius(k.R(3)).Background(k.SealText)
+	}
 }
 
 // searchBox is ConsoleSearch's box on the bar: at rest its words, the needs-you count and `/`; open, the field and its ×.
@@ -383,25 +366,27 @@ func (a *ConsoleApp) elementResult(c *ui.Context, k Ink, r consoleRow, active bo
 // with no machine entered — how many agents work, Account & security, the skin, full
 // screen where the browser offers it, Refresh. A row pressed closes it.
 func (a *ConsoleApp) moreMenu(c *ui.Context, k Ink, w, h float32, rows []consoleRow) {
+	s := &a.devices
 	if c.Shortcut(0, ui.KeyEscape) {
-		a.moreOpen = false
+		s.moreOpen = false
 		return
 	}
-	s := &a.devices
 	sh := &s.shell
 	width := min(max(250, 48+sh.moreWidest), w-16)
 	sh.moreWidest = 0
 	working, total := consoleWorking(rows)
 	row := func(icon, label string, on bool, press func()) {
 		s.moreItem(c, k, icon, label, on, true, func() {
-			a.moreOpen = false
+			s.moreOpen = false
 			press()
 		}, nil)
 	}
-	ui.Box(c).Absolute().Left(0).Top(0).Size(w, h).ZIndex(100).OnClick(func() { a.moreOpen = false }).Children(func() {
+	ui.Box(c).Absolute().Left(0).Top(0).Size(w, h).ZIndex(100).OnClick(func() { s.moreOpen = false }).Children(func() {
 		menu := ui.Column(c).Absolute().Top(44).Right(consoleMoreRight).Width(width).Padding(4).Background(k.Card).Radius(k.R(12)).
 			Border(1, k.Hair2).Shadow(0, 10, 28, 0, k.shadow(k.Shadow)).Key("cd-more-menu")
 		k.Panel(menu, "menu").OnClick(func() {}).Children(func() {
+			// The account heads it: who, Account & security, pairing, notifications, Sign out.
+			s.consoleAccountRows(c, k)
 			ui.Row(c).FillWidth().Padding(7, 8, 8, 8).Gap(8).AlignItems(ui.Center).Children(func() {
 				phase := "idle"
 				if working > 0 {
@@ -411,7 +396,6 @@ func (a *ConsoleApp) moreMenu(c *ui.Context, k Ink, w, h float32, rows []console
 				ui.Text(c, fmt.Sprintf("%d/%d WORKING", working, total)).Font(Mono).FontSize(10).LetterSpacing(1).TextColor(k.InkSoft).NoWrap()
 			})
 			ui.Box(c).FillWidth().Height(1).Background(k.Rule).Margin(0, 0, 4, 0)
-			row("lock", "Account & security", false, func() { a.C.Visit(a.C.Config.AccountPage()) })
 			row("skin", "Skin: "+skinName(skinFrom(a.Skin))+"…", false, s.showSkinSheet)
 			if fs := a.Fullscreen; fs != nil && fs.Offered() {
 				on := fs.On()

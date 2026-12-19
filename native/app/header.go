@@ -119,7 +119,11 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 
 		// Right: the board search, the account and More.
 		searchRight := 54 + room
-		if _, ok := s.src.(source.AccountReader); ok {
+		if s.ConsoleAccount != nil {
+			// A console's bar: the account's avatar stands where More was and opens the one
+			// menu, the account's rows over More's (phone_home.go · consoleAvatar).
+			s.consoleAvatar(c, k, 16+room, 10)
+		} else if _, ok := s.src.(source.AccountReader); ok {
 			searchRight = 90 + room
 			if s.isCompanion() {
 				s.p7CompanionAvatar(c, k, 54+room) // no owner surface here: the companion's
@@ -145,6 +149,9 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 			ui.Text(c, "/").Font(Mono).FontSize(10).TextColor(k.Muted).Size(18, 17).TextAlign(ui.Center).
 				LineHeight(1.6).Background(k.Paper2).Radius(k.R(3)).Border(1, k.Hair2)
 		})
+		if s.ConsoleAccount != nil {
+			return
+		}
 		moreBg, moreInk := k.Card, k.Ink
 		if k.machineBar() {
 			moreBg, moreInk = k.stripBG(), barInk
