@@ -159,6 +159,8 @@ type Bridge struct {
 	Window func(target, name string, args ...any) error
 
 	relaunch atomic.Bool
+	// h264s are the live views' encoders (h264.go).
+	h264s h264Sessions
 }
 
 // Ask answers the daemon's own asks (owner-link.ts · ask): the screens, a
@@ -175,6 +177,8 @@ func (b *Bridge) Ask(channel string, args []any) (any, error) {
 		return b.capture(first(args))
 	case "$shell:image":
 		return b.fitImage(first(args))
+	case "$shell:h264":
+		return b.h264(first(args)) // a live view's H.264 (h264.go)
 	case "$shell:focus":
 		return b.focus() // what has the keyboard focus, for a phone's keyboard (focus.go)
 	case "$shell:open":

@@ -44,6 +44,12 @@ export interface CastEncoderSession {
    * a picture that did not change gives null (no chunk) unless a key is due.
    */
   encodeRegion?(jpegBase64: string, key: boolean, timestampMicros: number, size: { width: number; height: number }, region: EncodeRegion): Promise<EncodedChunk | null>
+  /**
+   * Aim for this many bits a second at this frame rate from the next picture
+   * on, without a key frame (the line got slower or faster). Absent where the
+   * encoder cannot change its aim while open (WebCodecs would start again).
+   */
+  rate?(bitrate: number, framerate: number): void
   close(): void
 }
 
@@ -78,12 +84,32 @@ export interface EncoderPage {
   run<T>(expression: string): Promise<T>
 }
 
+/**
+ * WHAT AN ENCODER RUNS ON. The host above it (createEncoderHost) keeps the
+ * session cap, the answers it was given and the bookkeeping; a backend only
+ * says how one call is made: a page's WebCodecs in the Electron build
+ * (pageBackend), the native app's VideoToolbox under MyGo (shellBackend).
+ */
+export interface EncoderBackend {
+  /** Rejects when it could not be asked (not an answer: asked again later). */
+  supported(codec: string, width: number, height: number): Promise<boolean>
+  open(id: string, options: CastEncoderOptions): Promise<void>
+  encode(id: string, jpegBase64: string, key: boolean, timestampMicros: number, size: { width: number; height: number }, region: EncodeRegion | null): Promise<EncodedChunk | null>
+  /** Change what an open encoder aims for (the line got slower or faster). Absent: it keeps its first aim. */
+  rate?(id: string, bitrate: number, framerate: number): Promise<void>
+  close(id: string): Promise<void>
+  /** A call failed: whatever the backend holds may be gone, and the next viewer starts afresh. */
+  forget(): void
+}
+
 /** A host over any page that runs the script: the hidden window in the app, a Chrome page in the tests. */
 export function createCastEncoder(page: () => Promise<EncoderPage>): CastEncoderHost {
-  const answers = new Map<string, Promise<boolean>>()
+  return createEncoderHost(pageBackend(page))
+}
+
+/** The page's own calls (cast-encoder-script.ts), each an expression run there. */
+export function pageBackend(page: () => Promise<EncoderPage>): EncoderBackend {
   let loaded: Promise<EncoderPage> | null = null
-  let open = 0
-  let live = 0
   const ready = (): Promise<EncoderPage> => {
     loaded ??= page().then(async (p) => {
       await p.run<boolean>(CAST_ENCODER_SCRIPT)
@@ -94,12 +120,44 @@ export function createCastEncoder(page: () => Promise<EncoderPage>): CastEncoder
     })
     return loaded
   }
-  /**
-   * A call into the page failed: the window may be gone (closed, or its
-   * renderer crashed). The next viewer gets a fresh one, and asks afresh.
-   */
+  const whole = (n: number): number => (Number.isFinite(n) ? Math.round(n * 100) / 100 : 0)
+  return {
+    supported: (codec, width, height) =>
+      ready()
+        .then((p) => p.run<boolean>(`window.__castEncSupported(${JSON.stringify(codec)}, ${Math.round(width)}, ${Math.round(height)})`))
+        .then((ok) => ok === true),
+    open: async (id, options) => {
+      await (await ready()).run<boolean>(`window.__castEncOpen(${JSON.stringify(id)}, ${JSON.stringify(options)})`)
+    },
+    encode: async (id, jpegBase64, key, timestampMicros, size, region) => {
+      const p = await ready()
+      const ts = Math.max(0, Math.round(timestampMicros))
+      const expression = region
+        ? `window.__castEncEncodeRegion(${JSON.stringify(id)}, ${JSON.stringify(jpegBase64)}, ${key === true}, ${ts}, ${Math.round(size.width)}, ${Math.round(size.height)}, ${[...region.source, ...region.dest].map(whole).join(', ')}, ${region.skipSame === true})`
+        : `window.__castEncEncode(${JSON.stringify(id)}, ${JSON.stringify(jpegBase64)}, ${key === true}, ${ts}, ${Math.round(size.width)}, ${Math.round(size.height)})`
+      const chunk = await p.run<{ data?: unknown; key?: unknown } | null>(expression)
+      return chunk && typeof chunk.data === 'string' && chunk.data.length > 0 ? { data: chunk.data, key: chunk.key === true } : null
+    },
+    close: async (id) => {
+      await (await ready()).run(`window.__castEncClose(${JSON.stringify(id)})`)
+    },
+    /**
+     * A call into the page failed: the window may be gone (closed, or its
+     * renderer crashed). The next viewer gets a fresh one, and asks afresh.
+     */
+    forget: () => {
+      loaded = null
+    }
+  }
+}
+
+/** The cap, the answers and the sessions, over one backend. */
+export function createEncoderHost(backend: EncoderBackend): CastEncoderHost {
+  const answers = new Map<string, Promise<boolean>>()
+  let open = 0
+  let live = 0
   const forget = (): void => {
-    loaded = null
+    backend.forget()
     answers.clear()
   }
   return {
@@ -107,8 +165,8 @@ export function createCastEncoder(page: () => Promise<EncoderPage>): CastEncoder
       const key = `${codec} ${width}x${height}`
       let answer = answers.get(key)
       if (!answer) {
-        const asking: Promise<boolean> = ready()
-          .then((p) => p.run<boolean>(`window.__castEncSupported(${JSON.stringify(codec)}, ${Math.round(width)}, ${Math.round(height)})`))
+        const asking: Promise<boolean> = backend
+          .supported(codec, width, height)
           .then((ok) => ok === true)
           .catch((error: unknown) => {
             console.error('The live view encoder could not be checked:', error)
@@ -129,42 +187,91 @@ export function createCastEncoder(page: () => Promise<EncoderPage>): CastEncoder
       if (kind === 'live') live += 1
       const id = randomUUID()
       let closed = false
-      const opened = ready().then((p) =>
-        p.run<boolean>(`window.__castEncOpen(${JSON.stringify(id)}, ${JSON.stringify(options)})`).then(() => p)
-      )
+      const opened = backend.open(id, options)
       opened.catch(() => undefined)
-      const call = async (expression: () => string): Promise<EncodedChunk | null> => {
+      const call = async (region: EncodeRegion | null, jpegBase64: string, key: boolean, timestampMicros: number, size: { width: number; height: number }): Promise<EncodedChunk | null> => {
         try {
-          const p = await opened
+          await opened
           if (closed) return null
-          const chunk = await p.run<{ data?: unknown; key?: unknown } | null>(expression())
-          return chunk && typeof chunk.data === 'string' && chunk.data.length > 0 ? { data: chunk.data, key: chunk.key === true } : null
+          return await backend.encode(id, jpegBase64, key, timestampMicros, size, region)
         } catch (error) {
           forget()
           throw error
         }
       }
-      const whole = (n: number): number => (Number.isFinite(n) ? Math.round(n * 100) / 100 : 0)
-      return {
-        encode: (jpegBase64, key, timestampMicros, size) =>
-          call(
-            () =>
-              `window.__castEncEncode(${JSON.stringify(id)}, ${JSON.stringify(jpegBase64)}, ${key === true}, ${Math.max(0, Math.round(timestampMicros))}, ${Math.round(size.width)}, ${Math.round(size.height)})`
-          ),
-        encodeRegion: (jpegBase64, key, timestampMicros, size, region) =>
-          call(
-            () =>
-              `window.__castEncEncodeRegion(${JSON.stringify(id)}, ${JSON.stringify(jpegBase64)}, ${key === true}, ${Math.max(0, Math.round(timestampMicros))}, ${Math.round(size.width)}, ${Math.round(size.height)}, ${[...region.source, ...region.dest].map(whole).join(', ')}, ${region.skipSame === true})`
-          ),
+      const session: CastEncoderSession = {
+        encode: (jpegBase64, key, timestampMicros, size) => call(null, jpegBase64, key, timestampMicros, size),
+        encodeRegion: (jpegBase64, key, timestampMicros, size, region) => call(region, jpegBase64, key, timestampMicros, size),
         close() {
           if (closed) return
           closed = true
           open -= 1
           if (kind === 'live') live = Math.max(0, live - 1)
-          void opened.then((p) => p.run(`window.__castEncClose(${JSON.stringify(id)})`)).catch(() => undefined)
+          void opened.then(() => backend.close(id)).catch(() => undefined)
         }
       }
+      const rate = backend.rate
+      if (rate) {
+        session.rate = (bitrate, framerate) => {
+          if (closed) return
+          void opened.then(() => rate(id, Math.round(bitrate), Math.round(framerate))).catch(() => undefined)
+        }
+      }
+      return session
     },
     stats: () => ({ open, live })
   }
+}
+
+/** One ask of the native app (electron-shim.ts · shellAsk). */
+export type ShellAsk = (channel: string, args: readonly unknown[]) => Promise<unknown>
+
+/** Uint8Array, as an ask's bytes come back; anything else is no bytes. */
+const askedBytes = (v: unknown): Uint8Array | null => (v instanceof Uint8Array && v.byteLength > 0 ? v : null)
+
+/**
+ * The native app's encoder (native/core/shell/h264.go · `$shell:h264`):
+ * VideoToolbox, the hardware's own H.264, where cookrewd has no page to run
+ * WebCodecs in. Same words, same pictures; a backend that can also change its
+ * aim while open, which the bandwidth adaptation (cast-video-out.ts) uses.
+ */
+export function shellBackend(ask: ShellAsk): EncoderBackend {
+  const h264 = (args: Record<string, unknown>): Promise<Record<string, unknown> | null> =>
+    ask('$shell:h264', [args]).then((answer) => (typeof answer === 'object' && answer !== null ? (answer as Record<string, unknown>) : null))
+  return {
+    supported: async (codec, width, height) => (await h264({ op: 'supported', codec, width: Math.round(width), height: Math.round(height) }))?.supported === true,
+    open: async (id, options) => {
+      await h264({ op: 'open', id, codec: options.codec, bitrate: options.bitrate, framerate: options.framerate })
+    },
+    encode: async (id, jpegBase64, key, timestampMicros, size, region) => {
+      const jpeg = Buffer.from(jpegBase64, 'base64')
+      const answer = await h264({
+        op: 'encode',
+        id,
+        bytes: new Uint8Array(jpeg.buffer, jpeg.byteOffset, jpeg.byteLength),
+        key: key === true,
+        timestamp: Math.max(0, Math.round(timestampMicros)),
+        width: Math.round(size.width),
+        height: Math.round(size.height),
+        ...(region ? { region: { source: [...region.source], dest: [...region.dest], skipSame: region.skipSame === true } } : {})
+      })
+      const data = askedBytes(answer?.data)
+      return data ? { data: Buffer.from(data.buffer, data.byteOffset, data.byteLength).toString('base64'), key: answer?.key === true } : null
+    },
+    rate: async (id, bitrate, framerate) => {
+      await h264({ op: 'rate', id, bitrate, framerate })
+    },
+    close: async (id) => {
+      await h264({ op: 'close', id })
+    },
+    // The app's sessions are its own: nothing here to forget.
+    forget: () => undefined
+  }
+}
+
+/** The app's encoder when this process is cookrewd under the native app on a Mac; null otherwise. */
+export function shellCastEncoderFor(shell: { readonly nativeShell?: unknown; readonly shellAsk?: unknown }, platform: NodeJS.Platform = process.platform): CastEncoderHost | null {
+  if (platform !== 'darwin' || shell.nativeShell !== true || typeof shell.shellAsk !== 'function') return null
+  const ask = shell.shellAsk as ShellAsk
+  return createEncoderHost(shellBackend((channel, args) => ask.call(shell, channel, args)))
 }

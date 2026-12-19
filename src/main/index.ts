@@ -356,7 +356,7 @@ import { moveTerminalCwd } from './terminal-cwd'
 import { createBrowserCast } from './browser-cast'
 import { createLayoutRoute, dispatchUpgrade } from './layout/layout-route'
 import { layoutOn } from './layout/layout-setting'
-import { createCastEncoder } from './cast-encoder'
+import { createCastEncoder, shellCastEncoderFor } from './cast-encoder'
 import { ElectronEncoderWindow } from './cast-encoder-window'
 import { createBrowserCastIpc } from './browser-cast-ipc'
 import { WatchPairing } from './watch-pairing'
@@ -8925,10 +8925,13 @@ const watchPairing = new WatchPairing()
 
 /**
  * Where a phone's live view is encoded as H.264 (cast-encoder.ts): a hidden
- * window, made when the first viewer that can decode it arrives.
+ * window, made when the first viewer that can decode it arrives. Under the
+ * MyGo app there is no page to run it in (the shim's windows load nothing), so
+ * the app's VideoToolbox does it (native/core/shell/h264.go): before that,
+ * every 0.8 viewer fell back to JPEG.
  */
 const castEncoderWindow = new ElectronEncoderWindow(path.join(app.getPath('userData'), 'use-capture', 'cast-encoder.html'))
-const castEncoder = createCastEncoder(castEncoderWindow.page)
+const castEncoder = shellCastEncoderFor(app as unknown as ShellApp) ?? createCastEncoder(castEncoderWindow.page)
 
 const browserCast = createBrowserCast({
   getInstance: (browserId) => browserManager.get(browserId),
