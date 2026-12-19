@@ -36,8 +36,10 @@ func TestEmptyStageStartersFillTheBox(t *testing.T) {
 	if !s.pr.newPick || s.pr.shown != first.brief {
 		t.Fatalf("the starter did not pick a new agent with its brief: newPick %v words %q", s.pr.newPick, s.pr.shown)
 	}
-	if !strings.Contains(first.brief, "agents.txt") || !strings.Contains(first.brief, "cookrew browser create") {
-		t.Fatalf("the brief does not ask for the board's grammar and a card: %q", first.brief)
+	for _, want := range []string{"self-contained HTML", "no server", "#agent-rules", "cookrew browser create file://"} {
+		if !strings.Contains(first.brief, want) {
+			t.Fatalf("the brief does not ask for %q: %q", want, first.brief)
+		}
 	}
 	src.deepSource.mu.Lock()
 	made := len(src.deepSource.made)
