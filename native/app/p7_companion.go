@@ -79,7 +79,10 @@ func (s *Store) p7CompanionAvatar(c *ui.Context, k Ink, right float32) {
 			ring.Cap(ui.ButtCap).Dash(dash/2, dash, period-dash)
 			p.StrokePath(&ring, 2, k.Rule)
 		}).Absolute().Left(0).Top(0).ZIndex(-1)
-		word, col := initials, k.Ink
+		// The letters are written in what reads on the disc (OnGold), as the owner's avatar
+		// (account_panel.go): under Sorbet the disc is near-black and Ink is too, so the
+		// console's avatar was a black dot (owner, 2026-12-19).
+		word, col := initials, k.OnGold
 		if word == "" {
 			word, col = "?", k.Muted
 		}

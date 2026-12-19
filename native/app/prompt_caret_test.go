@@ -103,3 +103,41 @@ func TestPhoneKeyboardKeepsTheFeedEnd(t *testing.T) {
 	}
 	shot(t, tt, "phone-keyboard.png")
 }
+
+// THE KEYBOARD, OFF THE END (owner 12-19 L357: 「手机键盘popout需要把对话对应顶起」): a reader a little
+// above the feed's end keeps what stood at its foot there as the keyboard and the tray come up;
+// the turns move up by what they took.
+func TestPhoneKeyboardLiftsTheFeedOffTheEnd(t *testing.T) {
+	sorbetOn(t)
+	dockMergedOn = true
+	t.Cleanup(func() { dockMergedOn = false })
+	s, tt, cancel := slipsStore(t)
+	defer cancel()
+	s.shell.chatTour = "done"
+	tt.SetSize(390, 844)
+	atRest(t, s, tt)
+	s.chatScroll.Y = 1 << 20
+	settle(tt)
+	s.chatScroll.Y -= 120
+	settle(tt)
+	fromEnd := func() float32 { return s.chatScroll.MaxY - s.chatScroll.Y }
+	if d := fromEnd(); d < 119 || d > 121 {
+		t.Fatalf("the reader stands %g from the end, want 120", d)
+	}
+	s.openPrompt()
+	tt.SetInsets(0, 0, 330, 0)
+	settle(tt)
+	if d := fromEnd(); d < 119 || d > 121 {
+		t.Fatalf("the keyboard left the reader %g from the end, want 120 (Y %g of %g)", d, s.chatScroll.Y, s.chatScroll.MaxY)
+	}
+	shot(t, tt, "phone-keyboard-off-end.png")
+}
+
+func TestKeepFootY(t *testing.T) {
+	if y := keepFootY(60, 565, 281); y != 344 {
+		t.Fatalf("shrunk by 284: %g", y)
+	}
+	if y := keepFootY(100, 281, 565); y != 0 {
+		t.Fatalf("grown past the top: %g", y)
+	}
+}

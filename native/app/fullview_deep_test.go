@@ -290,6 +290,15 @@ func TestTranslateCheckpoint(t *testing.T) {
 		}
 	}
 	must(tt.Click("More"))
+	// Its words start where every other row's do (owner 2026-12-19: Translate stood indented).
+	trAt, ok1 := tt.Find("TRANSLATE")
+	rfAt, ok2 := tt.Find("REFRESH")
+	if !ok1 || !ok2 {
+		t.Fatalf("the menu lacks Translate or Refresh: %q", tt.Texts())
+	}
+	if d := trAt.X - rfAt.X; d < -0.5 || d > 0.5 {
+		t.Fatalf("Translate's words start at x=%g, the menu's other rows at x=%g", trAt.X, rfAt.X)
+	}
 	must(tt.Click("Translate this checkpoint"))
 	must(tt.Click("日本語"))
 	deadline := time.Now().Add(5 * time.Second)

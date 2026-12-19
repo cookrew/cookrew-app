@@ -176,13 +176,10 @@ func (a *ConsoleApp) devicesPage(c *ui.Context, k Ink, view console.View, notice
 				}
 			})
 		})
-		if a.menuOpen {
-			a.accountMenu(c, k, session.Username)
-		}
 		if a.find.open {
 			a.findPop(c, k, ww, wh, rows)
 		}
-		if a.moreOpen {
+		if a.devices.moreOpen {
 			a.moreMenu(c, k, ww, wh, rows)
 		}
 		// ⋯ · Skin: the desktop's sheet (skin_sheet.go), this browser's pick.
@@ -244,47 +241,6 @@ func (a *ConsoleApp) topBar(c *ui.Context, k Ink, w float32, username string, ro
 			ui.Text(c, "Devices").Font("Arial, Helvetica, sans-serif").FontSize(13.333).TextColor(k.Ink).NoWrap()
 		}), 48, 12.5)
 		a.headerTools(c, k, w, username, rows)
-	})
-}
-
-// toggleMenu opens or closes the account's menu; opening it asks about
-// notifications (m17_push.go · ConsolePushItem is asked on the press).
-func (a *ConsoleApp) toggleMenu() {
-	a.menuOpen = !a.menuOpen
-	if a.menuOpen {
-		a.m17PushOpening()
-		return
-	}
-	a.push.open = false
-}
-
-// closeMenu closes it, and lets go of what it was asked.
-func (a *ConsoleApp) closeMenu() {
-	a.menuOpen = false
-	a.push.open = false
-}
-
-// accountMenu: @user, Account & security (the auth host's page), Sign out.
-func (a *ConsoleApp) accountMenu(c *ui.Context, k Ink, username string) {
-	ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).PassThrough().OnClick(a.closeMenu)
-	// console.css · .cd-acct-menu: under the avatar, at least 200 wide, a grid of what it holds.
-	ui.Column(c).Absolute().Right(consoleAcctRight+4).Top(44).MinWidth(200).MaxWidth(288).Padding(10, 14).Gap(2).AlignItems(ui.Start).
-		Radius(k.R(12)).Border(1, k.Hair2).Background(k.Card).Shadow(0, 1, 2, 0, k.shadow(k.ShadowSm)).Shadow(0, 10, 28, 0, k.shadow(k.Shadow)).ZIndex(60).
-		Label("@" + username).Children(func() {
-		// 4/6 in the renderer; MyGo sets this serif 2 px lower than Chrome does.
-		ui.Box(c).Padding(2, 0, 8, 0).Children(func() {
-			ui.Text(c, "@"+username).Font(k.face()).FontSize(14).LineHeight(1.45).TextColor(k.InkSoft)
-		})
-		cdQuiet(c, k, "Account & security", false, func() {
-			a.menuOpen = false
-			a.C.Visit(a.C.Config.AccountPage())
-		}).Key("cd-account-page")
-		// "Turn on notifications", and the browsers the account tells (ConsolePushItem.tsx).
-		a.m17PushMenu(c, k)
-		cdQuiet(c, k, "Sign out", false, func() {
-			a.menuOpen = false
-			go a.C.Runtime.SignOut(a.ctx)
-		}).Key("cd-sign-out")
 	})
 }
 

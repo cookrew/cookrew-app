@@ -349,16 +349,16 @@ func (s *Store) fullTranslateRows(c *ui.Context, k Ink) {
 	case t.showing != nil:
 		title = "Showing a translation — pick another language, or show the original"
 	}
-	// header.css · .cr-zoom-translate: 2 8 2 2 in, gap 9; its TranslateButton a bare 30×22 .cr-btn sm icon
-	// (lit while a translation shows), then the label in the menu's capitals.
-	row := ui.Row(c).FillWidth().MinHeight(32).Padding(2, 8, 2, 2).Gap(9).AlignItems(ui.Center).Key("more-translate").Label(title).Children(func() {
-		box := ui.Box(c).Size(30, 22).Radius(k.R(4)).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			deepGlyph(c, translateSVG, k.Ink, 13)
-		})
-		if t.showing != nil {
-			box.Background(k.Gold)
-		}
-		s.moreLabel(c, k, "Translate")
+	// Laid out as every other row of the menu (more_menu.go · moreItem: 6 8 in, a 13 icon, gap 9),
+	// so its words line up with theirs (owner 2026-12-19: Translate stood indented); lit as an
+	// "on" row is while a translation shows.
+	bg, ink := ui.Transparent, k.Ink
+	if t.showing != nil {
+		bg, ink = k.Gold, k.primaryInk()
+	}
+	row := ui.Row(c).FillWidth().MinHeight(32).Padding(6, 8).Gap(9).AlignItems(ui.Center).Background(bg).Key("more-translate").Label(title).Children(func() {
+		deepGlyph(c, translateSVG, ink, 13)
+		s.moreLabel(c, k, "Translate").TextColor(ink)
 	})
 	if !t.working {
 		tapFeel(row.OnClick(func() { t.menu = !t.menu }), k.Ink, 0)

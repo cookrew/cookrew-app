@@ -134,19 +134,14 @@ try {
   const escAt = await t.value('location.pathname + location.search')
   check(escAt === `/d/${f.machine}/w/w1?side=items&item=b1`, 'Esc clears the query, a second Esc folds the board; `/` opens it fresh (“pull” finds the browser)', escAt)
   await devices()
-  await t.clickAt(1149, 24) // ⋯
+  // ONE BUTTON (owner 2026-12-19, as on the phone): the avatar where ⋯ was (no ⋯ beside it:
+  // console_header_tools_test.go), its one menu the account's rows over ⋯'s.
+  await t.clickAt(1149, 24) // the avatar
   await sleep(600)
   await t.shot(join(shots, 'p3-wasm-devices-more.png'))
-  await t.clickAt(1060, 99) // ⋯ · Account & security
+  await t.clickAt(1060, 99) // its menu · Account & security
   await t.until(`location.pathname === '/account'`, 'the account page', 15000).catch(() => {})
-  check(accountTrips.length === 1 && (await t.value('location.href')) === `${f.auth}/account`, '⋯ · Account & security goes to the auth host’s account page', accountTrips[0])
-  await devices()
-  await t.clickAt(1114, 24) // the avatar
-  await sleep(600)
-  await t.shot(join(shots, 'p3-wasm-devices-account.png'))
-  await t.clickAt(1000, 105) // its menu · Account & security
-  await t.until(`location.pathname === '/account'`, 'the account page', 15000).catch(() => {})
-  check(accountTrips.length === 2, 'the avatar’s menu · Account & security goes there too', accountTrips[1])
+  check(accountTrips.length === 1 && (await t.value('location.href')) === `${f.auth}/account`, 'the avatar’s one menu · Account & security goes to the auth host’s account page', accountTrips[0])
 
   // THE DEVICES LEVEL'S PROMPT BOX (ConsolePrompt.tsx): "New agent in Cookrew…", Enter makes it on Studio.
   await devices()

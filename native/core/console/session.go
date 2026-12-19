@@ -83,6 +83,72 @@ func readPending(raw string) *pending {
 	return &pending{s, v, i, r, a, q}
 }
 
+// PendingMax is how many round trips may wait at once (console-session.ts · PENDING_MAX).
+const PendingMax = 4
+
+// readPendings is every round trip a stored value holds: a list, or the one an older page kept.
+func readPendings(raw string) []pending {
+	var list []json.RawMessage
+	if json.Unmarshal([]byte(raw), &list) != nil {
+		list = []json.RawMessage{json.RawMessage(raw)}
+	}
+	out := make([]pending, 0, len(list))
+	for _, one := range list {
+		if p := readPending(string(one)); p != nil {
+			out = append(out, *p)
+		}
+	}
+	return out
+}
+
+// heldPendings is every round trip waiting for this browser: in its lasting storage, where they
+// wait (console-session.ts, 4d67f6114: coming back from the auth host's COOP page, Chrome can hand the
+// tab an older copy of its session storage, without the verifier just written), and the one a page
+// from before kept for its tab, read once.
+func (s *Session) heldPendings() []pending {
+	var out []pending
+	for _, kv := range []KV{s.d.Kept, s.d.Pending} {
+		if kv == nil {
+			continue
+		}
+		if raw, ok := kv.Get(PendingKey); ok {
+			out = append(out, readPendings(raw)...)
+		}
+	}
+	return out
+}
+
+// dropPendings ends every waiting round trip: a way back spends its own and ends the rest.
+func (s *Session) dropPendings() {
+	for _, kv := range []KV{s.d.Kept, s.d.Pending} {
+		if kv != nil {
+			kv.Remove(PendingKey)
+		}
+	}
+}
+
+// keepPending adds a round trip to the ones waiting (two sign-ins started here both come back,
+// f1475bc79): the fresh ones, newest last, at most PendingMax.
+func (s *Session) keepPending(p pending) error {
+	held := []pending{}
+	if raw, ok := s.d.Kept.Get(PendingKey); ok {
+		for _, one := range readPendings(raw) {
+			if s.nowMs()-one.At <= float64(PendingTTL.Milliseconds()) {
+				held = append(held, one)
+			}
+		}
+	}
+	held = append(held, p)
+	if len(held) > PendingMax {
+		held = held[len(held)-PendingMax:]
+	}
+	raw, err := json.Marshal(held)
+	if err != nil {
+		return err
+	}
+	return s.d.Kept.Set(PendingKey, string(raw))
+}
+
 // SessionDeps is everything outside the rule.
 type SessionDeps struct {
 	Registry   Registry

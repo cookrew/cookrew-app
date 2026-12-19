@@ -224,9 +224,13 @@ func TestConsoleHeaderTools(t *testing.T) {
 	p.app.C.Runtime.Leave()
 	p.until(t, "back on Devices", func() bool { return p.app.machine == nil && p.tt.HasText("Search agents, browsers, notes…") })
 
-	// ⋯: how many work, the account, the skin, Refresh.
-	p.click(t, "More")
-	for _, want := range []string{"1/2 WORKING", "ACCOUNT & SECURITY", "SKIN: PAPER…", "REFRESH"} {
+	// ONE BUTTON (owner 2026-12-19, as on the phone): the avatar, no ⋯ beside it; its menu
+	// holds the account (who, its page, Sign out) over ⋯'s rows (how many work, the skin, Refresh).
+	if p.tt.HasText("More") {
+		t.Fatalf("⋯ is still on the bar beside the avatar: %q", p.tt.Texts())
+	}
+	p.click(t, "Account @drej and menu")
+	for _, want := range []string{"@drej", "ACCOUNT & SECURITY", "SIGN OUT", "1/2 WORKING", "SKIN: PAPER…", "REFRESH"} {
 		if !p.tt.HasText(want) {
 			t.Fatalf("⋯ lacks %q: %q", want, p.tt.Texts())
 		}
@@ -241,20 +245,12 @@ func TestConsoleHeaderTools(t *testing.T) {
 	if p.app.Skin != "sakura" {
 		t.Fatalf("the skin picked is not this page's: %q", p.app.Skin)
 	}
-	p.click(t, "More")
+	p.click(t, "Account @drej and menu")
 	p.click(t, "Account & security")
 	if got := p.went1(); got != reg.AuthOrigin+"/account" {
-		t.Fatalf("⋯ · Account & security went to %q", got)
+		t.Fatalf("the menu · Account & security went to %q", got)
 	}
-	if p.app.moreOpen {
-		t.Fatal("a row pressed left ⋯ open")
-	}
-
-	// The account's menu: @user, Account & security, Sign out.
-	p.click(t, "Account @drej")
-	for _, want := range []string{"@drej", "Account & security", "Sign out"} {
-		if !p.tt.HasText(want) {
-			t.Fatalf("the account menu lacks %q: %q", want, p.tt.Texts())
-		}
+	if p.app.devices.moreOpen {
+		t.Fatal("a row pressed left the menu open")
 	}
 }

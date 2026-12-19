@@ -73,7 +73,7 @@ func (s *Store) p6PhoneHeader(c *ui.Context, k Ink, w float32) {
 		// More was, one button for both (owner 12-18: the account merged into the menu, as the avatar).
 		searchRight := s.p6PhoneSearchRight()
 		if s.ConsoleAccount != nil {
-			s.consoleAvatar(c, k, 10+dy)
+			s.consoleAvatar(c, k, 10, 10+dy)
 		} else if _, ok := s.src.(source.AccountReader); ok {
 			if s.isCompanion() {
 				s.p7CompanionAvatar(c, k, 46)

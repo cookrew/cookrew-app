@@ -125,7 +125,10 @@ func (s *Store) moreMenuRows(c *ui.Context, k Ink, w float32) {
 			case "offline":
 				lamp = k.Wait
 			}
-			ui.Box(c).Size(8, 8).Radius(k.R(4)).Background(lamp).Border(1, k.Rule)
+			// The lamp in an icon's 13, so Routing's words start where the other rows' do.
+			ui.Box(c).Size(13, 13).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+				ui.Box(c).Size(8, 8).Radius(k.R(4)).Background(lamp).Border(1, k.Rule)
+			})
 		})
 	} else {
 		// Rows that come and go with a read keep their place (steady.go).

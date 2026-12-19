@@ -158,8 +158,8 @@ func TestConsoleFlow(t *testing.T) {
 	p.app.C.Runtime.Leave()
 	p.until(t, "back on Devices", func() bool { return p.tt.HasText("Devices") && p.app.machine == nil })
 
-	// The account's menu: out, and nothing of the machines is kept.
-	p.click(t, "Account @drej")
+	// The avatar's one menu: out, and nothing of the machines is kept.
+	p.click(t, "Account @drej and menu")
 	p.click(t, "Sign out")
 	p.until(t, "signed out", func() bool { return p.tt.HasText("Sign in") })
 	if _, ok := kept.Get(console.TokenKey(flowMac)); ok {

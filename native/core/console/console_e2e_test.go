@@ -101,11 +101,15 @@ func TestConsoleSignInToTheAccountsMachines(t *testing.T) {
 	if r := p.c.Runtime.SignIn(context.Background()); !r.OK {
 		t.Fatalf("sign-in did not start: %s", r.Message)
 	}
-	if _, ok := pending.Get(PendingKey); !ok {
+	// The verifier waits in the browser's lasting storage (console-session.ts, 4d67f6114), not the tab's.
+	if _, ok := kept.Get(PendingKey); !ok {
 		t.Fatal("the verifier was not kept for the round trip")
 	}
 
-	// 2. Back from the auth host: the page loads again at /auth/complete.
+	// 2. Back from the auth host: the page loads again at /auth/complete — and Chrome, coming back
+	// from the auth host's COOP page, hands the tab an older copy of its session storage, without
+	// the verifier (the owner's "not started in this browser", 2026-12-19). The way back still finds it.
+	pending = &MemKV{}
 	p = openPage(t, reg, kept, pending, keys, backFrom(reg, p.lastNavigation()))
 	waitFor(t, "devices", func() bool { return viewOf(p).Kind == "devices" })
 	if s := p.c.Session.Get(); s.Status != StatusIn || s.Username != "drej" {

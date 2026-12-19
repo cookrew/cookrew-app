@@ -102,7 +102,9 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) ui.Element {
 	y -= grow
 	focused := c.FocusWithin(p.inRef)
 	sug := s.promptSuggestions(focused, *d, rows)
-	trayUp := narrow && (focused || s.listening() || s.promptToolsShown(to, waiting, w))
+	// The agent's tune open from its chip keeps the tray up: a press on its dials takes the focus.
+	tuning := to != "" && s.cards.tune.id == to
+	trayUp := narrow && (focused || s.listening() || s.promptToolsShown(to, waiting, w) || tuning)
 	p.trayUp = trayUp
 	// One bar (full_active.go · oneBarOn): the pill of agents | artifacts stands at the box's left
 	// on the chat page and in full view alike, in every look (gulp_pill.go); the box keeps the rest of the row.
@@ -329,6 +331,12 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) ui.Element {
 			top = y - 8 - 32
 		}
 		s.p2TuneMenu(c, k, harness, float32(x)+p.tuneX, float32(h-top+6), float32(top)-14)
+	}
+	// The agent's own tune, opened from its chip in a phone's tray, rises over the tray as the new
+	// agent's does: the tray's strip would clip it (owner 12-19 L357).
+	if trayUp && to != "" {
+		top := y - 8 - 32
+		s.cardTunePanel(c, k, to, float32(x), float32(h-top+6), float32(top)-14)
 	}
 	// The names an "@…" or "#…" could become, over everything (.cr-prompt-menu · z-index 200).
 	s.promptSuggestList(c, k, sug, x, y, w, h)

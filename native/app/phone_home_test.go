@@ -96,7 +96,7 @@ func TestPhoneAvatarMenuAndMoreMachines(t *testing.T) {
 		AccountPage: func() { did = append(did, "account") },
 		SignOut:     func() { did = append(did, "sign-out") },
 		Pair:        func() { did = append(did, "pair") },
-		Push:        func(*ui.Context, Ink) {},
+		Push:        func(*ui.Context, Ink, *Store) {},
 		Opened:      func() { did = append(did, "opened") },
 	}
 	s.MoreMachines = func() []Machine {

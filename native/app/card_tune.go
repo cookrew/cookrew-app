@@ -16,6 +16,10 @@ type tuneMenu struct {
 	open  string // the dial whose list is open: a knob, "model" for the one list, "route"
 	query string
 	all   bool
+	// x is the button's left, from the box's, where a phone's tray (which clips what rises out of
+	// it) leaves the panel to the box (cardTunePanel).
+	x   float32
+	hot bool // the button is under the pointer: its own press toggles the panel
 }
 
 const tunePanelW = 260
@@ -104,7 +108,8 @@ func (s *Store) tunePropsOf(id string) *tuneProps {
 	return p
 }
 
-// cardTune draws the button in the prompt's tray, and its panel when open.
+// cardTune draws the button in the prompt's tray, and its panel when open; in a phone's tray,
+// whose strip clips what rises out of it, the box draws the panel (cardTunePanel).
 func (s *Store) cardTune(c *ui.Context, k Ink, id string, ww, wh float32) {
 	p := s.tunePropsOf(id)
 	if p == nil {
@@ -116,13 +121,14 @@ func (s *Store) cardTune(c *ui.Context, k Ink, id string, ww, wh float32) {
 	if p.summary.effort != nil {
 		label += " · " + *p.summary.effort
 	}
-	ui.Box(c).Shrink(1).MinWidth(0).MaxWidth(326).Children(func() { s.tuneButton(c, k, p, m, shown, label, wh) })
+	ui.Box(c).Shrink(1).MinWidth(0).MaxWidth(326).Children(func() { s.tuneButton(c, k, p, m, shown, label, wh, ww <= 700) })
 }
 
-func (s *Store) tuneButton(c *ui.Context, k Ink, p *tuneProps, m *tuneMenu, shown bool, label string, wh float32) {
+func (s *Store) tuneButton(c *ui.Context, k Ink, p *tuneProps, m *tuneMenu, shown bool, label string, wh float32, inTray bool) {
 	id := p.id
 	btn := ui.Row(c).Height(26).Padding(0, 10, 0, 9).Gap(5).AlignItems(ui.Center).Radius(k.R(13)).Background(k.Card).Shrink(1).MinWidth(0).MaxWidth(326)
-	hot := shown || btn.Hovered()
+	m.hot = btn.Hovered()
+	hot := shown || m.hot
 	if hot {
 		btn.InsetShadow(0, 0, 0, 1, k.InkSoft)
 	} else {
@@ -132,6 +138,7 @@ func (s *Store) tuneButton(c *ui.Context, k Ink, p *tuneProps, m *tuneMenu, show
 	if hot {
 		fg = k.Seal
 	}
+	btn.Draw(func(_ *ui.Painter, r ui.Rect) { m.x = r.X - s.pr.boxX })
 	tapFeel(btn.Key("tune-btn").Label("Model, effort and route: "+label).OnClick(func() {
 		if shown {
 			m.id, m.open = "", ""
@@ -146,18 +153,38 @@ func (s *Store) tuneButton(c *ui.Context, k Ink, p *tuneProps, m *tuneMenu, show
 		}
 		ui.Text(c, "▾").Font(Mono).FontSize(8).TextColor(fg).Opacity(0.7)
 	})
-	if !shown {
+	if !shown || inTray {
 		return
 	}
 	// Open UP, over the button: it sits at the foot of the app.
-	panel := ui.Column(c).Absolute().Left(0).Bottom(32).Width(tunePanelW).MaxHeight(min(wh*0.7, 520)).ZIndex(200).
+	s.tunePanel(c, k, p, m, ui.Column(c).Absolute().Left(0).Bottom(32), min(wh*0.7, 520), btn.Hovered())
+}
+
+// cardTunePanel is the open panel of the agent's tune button in a phone's tray, drawn by the box
+// over the tray: x is the box's left, bottom the panel's foot from the window's, top the room over it.
+func (s *Store) cardTunePanel(c *ui.Context, k Ink, id string, x, bottom, top float32) {
+	m := &s.cards.tune
+	if m.id != id || id == "" {
+		return
+	}
+	p := s.tunePropsOf(id)
+	if p == nil {
+		return
+	}
+	left := max(8, x+m.x)
+	s.tunePanel(c, k, p, m, ui.Column(c).Absolute().Left(left).Bottom(bottom), max(top, 160), m.hot)
+}
+
+// tunePanel is the panel's rail in at, at most maxH high; a press outside it closes it.
+func (s *Store) tunePanel(c *ui.Context, k Ink, p *tuneProps, m *tuneMenu, at ui.Element, maxH float32, overButton bool) {
+	panel := at.Width(tunePanelW).MaxHeight(maxH).ZIndex(200).
 		Background(k.Card).Radius(k.R(12)).Border(1, k.Hair2).Shadow(0, 12, 32, 0, k.shadow(k.Shadow)).Clip().Key("tune-panel")
 	panel.Children(func() {
-		ui.Scroll(c).FillWidth().MaxHeight(min(wh*0.7, 520) - 2).Children(func() {
+		ui.Scroll(c).FillWidth().MaxHeight(maxH - 2).Children(func() {
 			s.tuneRail(c, k, p)
 		})
 	})
-	if panel.PressedOutside() && !btn.Hovered() {
+	if panel.PressedOutside() && !overButton {
 		m.id, m.open = "", ""
 	}
 	if c.Shortcut(0, ui.KeyEscape) {

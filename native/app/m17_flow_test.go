@@ -510,9 +510,9 @@ func TestM17PushInTheAccountMenu(t *testing.T) {
 	p.until(t, "the Devices level", func() bool { return p.tt.HasText("Devices") })
 
 	// Push off at the registry: nothing about notifications in the menu.
-	p.click(t, "Account @drej")
+	p.click(t, "Account @drej and menu")
 	tt := p.tt
-	if tt.HasText("Turn on notifications") || tt.HasText("This browser cannot show Cookrew’s notifications.") {
+	if tt.HasText("Turn on notifications") || tt.HasText("TURN ON NOTIFICATIONS") || tt.HasText("This browser cannot show Cookrew’s notifications.") {
 		t.Fatalf("push off drew something: %q", tt.Texts())
 	}
 	// A key, and one browser the account tells: the next opening asks again.
@@ -526,13 +526,21 @@ func TestM17PushInTheAccountMenu(t *testing.T) {
 	reg.Push.Off, reg.Push.Key = false, base64.RawURLEncoding.EncodeToString(raw[:])
 	reg.Push.Rows = []map[string]any{{"id": "sub-1", "label": "iPhone · Safari", "createdAt": created, "here": false}}
 	reg.Mu.Unlock()
-	p.click(t, "Account @drej") // close it
-	p.click(t, "Account @drej") // and open it again
+	// Close it with a press beside the menu, as on the phone, and open it again.
+	p.tt.ClickAt(200, 600)
+	p.settle()
+	p.click(t, "Account @drej and menu")
 	line := "iPhone · Safari · since " + m17ISODate(created)
 	p.until(t, "the account's browsers", func() bool { return p.tt.HasText(line) })
 	// This page is not a browser with a worker: it says so, and offers no press.
 	if !p.tt.HasText("This browser cannot show Cookrew’s notifications.") {
 		t.Fatalf("no line about this browser: %q", p.tt.Texts())
+	}
+	// Its words start in the menu's column, as Sign out's (owner 2026-12-19: the line stood out of it).
+	says, ok1 := p.tt.Find("This browser cannot show Cookrew’s notifications.")
+	out, ok2 := p.tt.Find("SIGN OUT")
+	if !ok1 || !ok2 || says.X-out.X < -0.5 || says.X-out.X > 0.5 {
+		t.Fatalf("the notifications' line starts at x=%g, the menu's words at x=%g", says.X, out.X)
 	}
 	p.click(t, "Remove")
 	p.until(t, "the row gone", func() bool { return !p.tt.HasText(line) })

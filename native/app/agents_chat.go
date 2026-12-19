@@ -564,6 +564,26 @@ func (s *Store) stopAgentsChat(c *ui.Context, k Ink, ws *FleetWorkspace, w, h fl
 	c.After(30 * time.Second)
 }
 
+// chatKeepFoot keeps what stood at the feed's foot there as its height changes (the keyboard,
+// the tray, the hero folding, the box growing), for a reader of older turns too: the turns move
+// up by what the keyboard took, as a chat's do (owner 12-19 L357: 「手机键盘popout需要把对话对应顶起」).
+// A reader at the end is pinned there by the tail; one scrolling keeps the finger's place.
+func (s *Store) chatKeepFoot(pinned bool) {
+	h := s.chatViewH
+	if h <= 0 {
+		return
+	}
+	if was := s.chatAnchorH; !pinned && was > 0 && was != h && !s.chatScroll.Scrolling() {
+		s.chatScroll.Y = keepFootY(s.chatScroll.Y, was, h)
+	}
+	s.chatAnchorH = h
+}
+
+// keepFootY is where a feed scrolled to y, shown was high and now h, keeps its foot.
+func keepFootY(y float32, was, h float64) float32 {
+	return max(0, y+float32(was-h))
+}
+
 func (s *Store) chatFeed(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatStations, arts stationArtifacts, width float32, narrow bool) {
 	col := ui.Column(c).Width(width).Grow(1).FillHeight().MinHeight(0).Clip()
 	if narrow {
@@ -597,9 +617,11 @@ func (s *Store) chatFeed(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatSta
 		if s.chatAway {
 			atFoot = s.chatScroll.Y >= s.chatScroll.MaxY-2
 		}
-		if tail != s.chatTail && atFoot {
+		pinned := tail != s.chatTail && atFoot
+		if pinned {
 			s.chatScroll.Y = math.MaxFloat32
 		}
+		s.chatKeepFoot(pinned)
 		s.chatTail = tail
 		following := atFoot || s.chatScroll.Scrolling()
 		if !following {
@@ -610,7 +632,12 @@ func (s *Store) chatFeed(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatSta
 		s.chatNewWatch(ws.ID, lanes.feed, following)
 		turns := ui.Scroll(c.Key("chat-turns")).FillWidth().Grow(1).Shrink(1).MinHeight(0).TrackScroll(&s.chatScroll).
 			HandleInput(s.chatBounceTake).
-			Draw(func(_ *ui.Painter, r ui.Rect) { s.chatViewH = float64(r.H) })
+			Draw(func(_ *ui.Painter, r ui.Rect) {
+				s.chatViewH = float64(r.H)
+				if s.chatAnchorH > 0 && s.chatViewH != s.chatAnchorH {
+					s.update(func() {}) // the next frame keeps the foot (chatKeepFoot)
+				}
+			})
 		s.chatTourMark("feed", turns)
 		turns.Children(func() {
 			pad := float32(18)
