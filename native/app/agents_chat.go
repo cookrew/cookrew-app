@@ -639,6 +639,7 @@ func (s *Store) chatFeed(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatSta
 				}
 			})
 		s.chatTourMark("feed", turns)
+		starters := s.starterShown(len(lanes.feed))
 		turns.Children(func() {
 			pad := float32(18)
 			if narrow {
@@ -652,7 +653,7 @@ func (s *Store) chatFeed(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatSta
 				body.Padding(0, pad, 14, pad)
 			}
 			body.Translate(0, s.chatBounceShift(c, body)).Children(func() {
-				if len(lanes.feed) == 0 && len(s.loose.words) == 0 {
+				if len(lanes.feed) == 0 && len(s.loose.words) == 0 && !starters {
 					ui.Text(c, "No one is talking yet. Say something, or @ an agent on the bench to start.").Font(k.face()).FontSize(13).TextColor(k.Muted).Wrap()
 				}
 				// Only the rows in sight are built: a phone pans a busy conversation without
@@ -685,6 +686,9 @@ func (s *Store) chatFeed(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatSta
 				s.looseFeed(c, k, max(1, width-2*pad))
 			})
 		})
+		if starters {
+			s.emptyStartersRow(c, k, width, narrow) // at the feed's foot, over the box (empty_starters.go)
+		}
 		if n := len(s.chatNewIds); n > 0 && !s.chatScroll.Scrolling() {
 			s.chatNewPill(c, k, n)
 		}
