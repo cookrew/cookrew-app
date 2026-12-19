@@ -145,6 +145,8 @@ type Store struct {
 	PathOrigin  string
 	PathRelayed bool
 	PathDesktop string
+	// fwd is whether this device's browser reached the machine's port names (open_external_plan.go).
+	fwd forwardReach
 	// PathLatency is the measured round trip, nil until measured; PathMachines: the console, whose
 	// account machines are one level out (path-link.ts · machinesUrl).
 	PathLatency  *float64
