@@ -42,7 +42,11 @@ const version = JSON.parse(readFileSync(join(wasmDir, 'version.json'), 'utf8'))
 const build = /name="cookrew-build" content="([^"]+)"/.exec(html)?.[1]
 check(version.build === build && /^\d+\.\d+\.\d+/.test(version.version), 'version.json carries the version and the page’s build', JSON.stringify(version))
 const scripts = [...html.matchAll(/<script [^>]*src="([^"]+)"[^>]*>/g)]
-check(scripts.length === 3 && scripts.every(([tag]) => /integrity="sha384-/.test(tag)) && !/<script>/.test(html), 'only the deploy’s own scripts, each pinned, nothing inline')
+// wasm_exec and the boot; the replica stage's bundle is named (and pinned) for later, not loaded.
+const replicaMeta = /<meta name="cookrew-replica" content="([^"]+)" data-integrity="(sha384-[^"]+)"/.exec(html)
+check(scripts.length === 2 && scripts.every(([tag]) => /integrity="sha384-/.test(tag)) && !/<script>/.test(html) &&
+  !!replicaMeta && replicaMeta[2] === `sha384-${createHash('sha384').update(readFileSync(join(wasmDir, replicaMeta[1]))).digest('base64')}`,
+  'only the deploy’s own scripts, each pinned, nothing inline; the replica bundle named and pinned, not loaded')
 check(readdirSync(wasmDir).every((f) => !f.endsWith('.wasm')) && readdirSync(join(wasmDir, 'assets/wasm')).length === shards.length, 'no unsplit module and no stray part in the deploy')
 
 // ── a host: the React console now, the Wasm one after the "deploy" ─────────
