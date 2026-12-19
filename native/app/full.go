@@ -125,7 +125,7 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 		if s.agentTakesDrops(face, a.ID, a.Name) {
 			face.Border(2, k.Gold)
 		}
-		s.cardMenuPress(face, a.ID)
+		s.agentHold(face, a.ID, a.Name)
 		// On narrow desk sheets the activity word needs the space below the tools; a phone's
 		// head keeps it under the name, cut at the tools (full-views.css @media 700 · .zv-fv-who small).
 		activityBelowTools := !g.phone && sw < 520 && len(s.monsOf(a.ID)) > 0
@@ -163,6 +163,9 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 			name(whoW)
 			if !activityBelowTools {
 				s.stateWordSized(c, head, a, status, g.state)
+			}
+			if !g.phone {
+				s.agentTuneLine(c, k, a.ID, s.agentTuneWords(a.ID, a.Harness), s.openPrompt)
 			}
 		}), float64(g.whoX), float64(g.whoY))
 		if activityBelowTools {

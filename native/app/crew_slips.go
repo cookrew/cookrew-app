@@ -350,9 +350,7 @@ func (s *Store) slipHead(c *ui.Context, k Ink, a FleetAgent, word string, col ui
 			ui.Text(c, ago).Font(k.metaFace()).FontSize(11).TextColor(k.Muted).NoWrap()
 		}
 	})
-	if k.sorbet != nil {
-		s.agentTuneLine(c, k, a.ID, s.agentMeta(k, a.ID, a.Harness), func() { s.chatPick(a, true) })
-	}
+	s.agentTuneLine(c, k, a.ID, s.agentTuneWords(a.ID, a.Harness), func() { s.chatPick(a, true) })
 	return said
 }
 
