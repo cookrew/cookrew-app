@@ -41,6 +41,8 @@ func TestConsoleWasmFixture(t *testing.T) {
 	mac := consoletest.StartMac(t, map[string]any{"code": base64.RawURLEncoding.EncodeToString(code), "machineId": macID, "grant": "the-pass", "fleet": fleet, "gauges": map[string]any{"cpuPercent": 12},
 		"presets": []any{map[string]any{"name": "Claude Code"}, map[string]any{"name": "Codex"}, map[string]any{"name": "Shell"}}})
 	reg := consoletest.NewRegistry(t)
+	// COOKREW_WASM_SIGNIN_PASS=1: the sign-in brings the device pass, as the live registry's does.
+	reg.SignInPass = os.Getenv("COOKREW_WASM_SIGNIN_PASS") == "1"
 	reg.Macs[macID] = mac
 	reg.Desktops = []map[string]any{
 		{"id": macID, "name": "Studio", "online": true, "appVersion": "0.7.2", "profile": map[string]any{"os": "darwin"}},

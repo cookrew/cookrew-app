@@ -120,6 +120,9 @@ type Registry struct {
 	Srv         *httptest.Server
 	AuthOrigin  string
 	Username    string
+	// SignInPass: a sign-in comes back holding the device pass, as the real registry's
+	// password sign-in does since 2026-12-04 (auth-finish.ts · consolePass).
+	SignInPass bool
 
 	Mu       sync.Mutex
 	Requests map[string]*authRequest
@@ -281,6 +284,11 @@ func (r *Registry) serve(w http.ResponseWriter, req *http.Request) {
 		r.Mu.Lock()
 		out := r.mint(r.Username, ar.device.ID)
 		r.Mu.Unlock()
+		// SIGNING IN IS THE PROOF (registry auth-finish.ts · consolePass, owner 2026-12-04): a
+		// console sign-in that typed the password comes back holding this key's device pass.
+		if r.SignInPass {
+			out["pass"] = map[string]any{"grant": "the-pass", "exp": time.Now().UnixMilli() + 12*3600_000, "deviceId": ar.device.ID}
+		}
 		writeJSON(w, 201, out)
 	case p == "/v2/sessions/renew-nonce":
 		r.Mu.Lock()

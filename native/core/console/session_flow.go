@@ -130,8 +130,7 @@ func (s *Session) start(ctx context.Context, intent, returnTo string) StartResul
 	if s.d.AppBack {
 		kept.Request = request
 	}
-	waiting, _ := json.Marshal(kept)
-	if s.d.Pending.Set(PendingKey, string(waiting)) != nil {
+	if s.keepPending(kept) != nil {
 		return StartResult{Message: copyKeepsNothing}
 	}
 	s.d.Navigate(target.String())
@@ -140,12 +139,19 @@ func (s *Session) start(ctx context.Context, intent, returnTo string) StartResul
 
 // Complete is the browser back from the auth host with a code.
 func (s *Session) Complete(ctx context.Context, back Back) CompleteResult {
+	// The round trip this way back belongs to, by its state, among all that wait here.
 	var waiting *pending
-	if raw, ok := s.d.Pending.Get(PendingKey); ok {
-		waiting = readPending(raw)
+	if back.HasState {
+		for _, one := range s.heldPendings() {
+			if one.State == back.State {
+				one := one
+				waiting = &one
+				break
+			}
+		}
 	}
-	// Spent or not, a round trip is over once the browser is back.
-	s.d.Pending.Remove(PendingKey)
+	// Spent or not, a round trip is over once the browser is back, and so are the others started here.
+	s.dropPendings()
 	returnTo, intent := "/", ""
 	if waiting != nil {
 		returnTo, intent = waiting.ReturnTo, waiting.Intent
@@ -243,16 +249,20 @@ type Collected struct {
 // Collect takes the sign-in the phone's browser answered (POST /v2/auth/token
 // {request, verifier}: 202 waiting, 201 the session, anything else over).
 func (s *Session) Collect(ctx context.Context) Collected {
-	raw, ok := s.d.Pending.Get(PendingKey)
+	// The newest round trip the app collects itself (it kept its request).
 	var waiting *pending
-	if ok {
-		waiting = readPending(raw)
+	held := s.heldPendings()
+	for i := len(held) - 1; i >= 0; i-- {
+		if held[i].Request != "" {
+			waiting = &held[i]
+			break
+		}
 	}
 	if waiting == nil || waiting.Request == "" || (waiting.Intent != "sign-in" && waiting.Intent != "grant") {
 		return Collected{None: true}
 	}
 	over := func(message string) Collected {
-		s.d.Pending.Remove(PendingKey)
+		s.dropPendings()
 		return Collected{CompleteResult: CompleteResult{Intent: waiting.Intent, ReturnTo: waiting.ReturnTo, Message: message}}
 	}
 	if s.nowMs()-waiting.At > float64(PendingTTL.Milliseconds()) {
@@ -287,7 +297,7 @@ func (s *Session) Collect(ctx context.Context) Collected {
 		return over(messageOf(asked.Body, copySignInNotFinish))
 	}
 	if waiting.Intent == "grant" {
-		s.d.Pending.Remove(PendingKey)
+		s.dropPendings()
 		m := record(asked.Body)
 		g, ok1 := str(m, "grant")
 		exp, ok2 := num(m, "exp")
@@ -301,7 +311,7 @@ func (s *Session) Collect(ctx context.Context) Collected {
 	if signedIn == nil {
 		return over(copySignInNotFinish)
 	}
-	s.d.Pending.Remove(PendingKey)
+	s.dropPendings()
 	s.mu.Lock()
 	fns := s.keep(signedIn)
 	s.mu.Unlock()
