@@ -51,8 +51,13 @@ for (let offset = 0; offset < wasm.length; offset += shardSize) {
   shards.push(writeAsset('wasm/cookrew', 'wasm', wasm.subarray(offset, offset + shardSize)))
 }
 const runtime = writeAsset('wasm_exec', 'js', readFileSync(join(input, 'wasm_exec.js')))
-// Load the same replica bundle the Go view embeds. This keeps JS eval out of the console CSP.
-const replica = writeAsset('replica', 'js', readFileSync(join(root, 'native/app/p2_replica_stage.js')))
+// The replica stage's bundle: not on the first load. The page names it in
+// <meta name="cookrew-replica"> and the Go view adds its <script> the first time
+// a browser card shows (native/app/p2_replica_js.go · p2ReplicaLoad); no JS eval.
+const replicaBytes = readFileSync(join(root, 'native/app/p2_replica_stage.js'))
+const replica = writeAsset('replica', 'js', replicaBytes)
+// Pinned like the page's own scripts (withIntegrity): the Go view sets it on the <script> it adds.
+const replicaIntegrity = `sha384-${createHash('sha384').update(replicaBytes).digest('base64')}`
 const boot = writeAsset('console-boot', 'js', `
 // MyGo v0.10's web backend makes its no-op .catch handlers with new Function(""),
 // which the console's policy (no 'unsafe-eval') refuses, and the Go program dies on the
@@ -99,8 +104,9 @@ start().catch((error) => {
 })
 `)
 const shell = html.replace('href="icon.png"', 'href="/icon-192.png"').replace(loader,
-  [runtime, replica, boot].map((file) => `<script src="${file}" defer></script>`).join('\n    '))
-  .replace('</head>', `  ${page === 'machine' ? '' : '<meta name="cookrew-mode" content="console" />\n    '}<meta name="cookrew-api" content="${api}" />
+  [runtime, boot].map((file) => `<script src="${file}" defer></script>`).join('\n    '))
+  .replace('</head>', `  ${page === 'machine' ? '' : '<meta name="cookrew-mode" content="console" />\n    '}<meta name="cookrew-replica" content="${replica}" data-integrity="${replicaIntegrity}" />
+    <meta name="cookrew-api" content="${api}" />
     <meta name="cookrew-auth" content="${auth}" />
     <meta name="cookrew-relays" content="${relays.join(',')}" />
     <link rel="manifest" href="/manifest.webmanifest" />

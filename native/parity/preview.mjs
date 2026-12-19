@@ -296,10 +296,19 @@ createServer(async (req, res) => {
       return hold(res)
     }
   }
+  // The replica stage's bundle, fetched only when the stage opens (app/p2_replica_js.go · p2ReplicaLoad).
+  const replica = new URL('../app/p2_replica_stage.js', import.meta.url)
+  if (url.pathname === '/p2_replica_stage.js') {
+    res.writeHead(200, { 'Content-Type': types['.js'], 'Access-Control-Allow-Origin': '*' })
+    return res.end(await readFile(replica))
+  }
   const file = url.pathname === '/' ? 'index.html' : url.pathname.slice(1)
   // Read the folder on each request: a rebuild renames the hashed .wasm.
   if (!(await readdir(output)).includes(file)) return json(res, { error: 'Not found' }, 404)
   const data = await readFile(new URL(file, output))
   res.writeHead(200, { 'Content-Type': types[extname(file)] ?? 'application/octet-stream' })
-  res.end(file === 'index.html' ? data.toString().replace('<head>', `<head><meta name="cookrew-api" content="${origin}">`) : data)
+  if (file !== 'index.html') return res.end(data)
+  const pin = `sha384-${createHash('sha384').update(await readFile(replica)).digest('base64')}`
+  res.end(data.toString().replace('<head>', `<head><meta name="cookrew-api" content="${origin}">` +
+    `<meta name="cookrew-replica" content="/p2_replica_stage.js" data-integrity="${pin}">`))
 }).listen(port, '127.0.0.1', () => console.log(`${origin}/?machine=preview`))
