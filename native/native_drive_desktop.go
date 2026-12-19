@@ -30,11 +30,13 @@ const nativeUnplaced = "unplaced"
 var errNoView = errors.New("no web view of this card is loaded here")
 
 // syncHeld keeps held in step with p (UI thread): a card is held while its
-// view is loaded and is the card's, at the address it is on.
+// view is loaded and is the card's, at the address it is on. A view no frame
+// has laid out yet (made as the card went off screen) is a 0×0 hidden page,
+// blank to an agent: its card stays with its Chrome until the view shows.
 func (n *nativeSet) syncHeld(p *nativePage) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	if !p.dropped && p.view != nil && p.ready && n.pages[p.card] == p {
+	if !p.dropped && p.view != nil && p.ready && p.placed && n.pages[p.card] == p {
 		n.held[p.card] = p.want
 	} else if n.pages[p.card] == nil || n.pages[p.card] == p {
 		delete(n.held, p.card)
