@@ -40,8 +40,20 @@ try {
   await t.send('Storage.clearDataForOrigin', { origin, storageTypes: 'all' })
   // The auth host: the person approves there, and the browser comes back to the console.
   const trips = []
+  // The account's own page (⋯ and the avatar's menu): a stand-in page, kept apart from the sign-in trips.
+  const accountTrips = []
   await t.send('Fetch.enable', { patterns: [{ urlPattern: `${f.auth}/*`, requestStage: 'Request' }] })
   t.on('Fetch.requestPaused', async (p) => {
+    if (new URL(p.request.url).pathname === '/account') {
+      accountTrips.push(p.request.url)
+      await t.send('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'text/html' }], body: Buffer.from('<p>account</p>').toString('base64') })
+      return
+    }
+    // What the stand-in page asks for itself (its icon) is no sign-in.
+    if (p.resourceType !== 'Document') {
+      await t.send('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: 404, body: '' })
+      return
+    }
     const back = await (await fetch(`${f.helper}/approve?nav=${encodeURIComponent(p.request.url)}`, { method: 'POST' })).json()
     trips.push(p.request.url)
     const to = `${origin}/auth/complete?code=${encodeURIComponent(back.code)}&state=${encodeURIComponent(back.state)}`
@@ -50,7 +62,7 @@ try {
   await t.go(`${origin}/`)
   await t.until(`document.querySelector('.mygo-window canvas')`, 'the console', 60000)
   await sleep(2500)
-  await t.clickAt(371, 428) // Sign in
+  await t.clickAt(Number(process.env.SIGN_IN_X ?? 371), Number(process.env.SIGN_IN_Y ?? 487)) // Sign in, under the brand card
   await t.until(`location.origin === ${JSON.stringify(origin)} && !!localStorage.getItem('cr_console_session')`, 'signed in', 40000)
   check(trips.length === 1, 'Sign in goes to the auth host and comes back signed in', trips[0]?.slice(0, 60))
   await sleep(3500)
@@ -69,6 +81,89 @@ try {
   await t.shot(join(shots, 'p3-wasm-machine-inside.png'))
   const path = await t.value('location.pathname')
   check(path === `/d/${f.machine}` || path.startsWith(`/d/${f.machine}/`), 'a press on Studio enters it: the address names the machine', path)
+
+  // THE DEVICES LEVEL'S BAR (ConsoleHeaderTools.tsx): `/`, the BOARD over every machine, ⋯, the account's menu.
+  const devices = async () => {
+    await t.go(`${origin}/`)
+    await t.until(`document.querySelector('.mygo-window canvas') && location.pathname === '/'`, 'the Devices level', 60000)
+    await sleep(6000) // Studio read again through the relay
+  }
+  const press = async (key, code, vk, text) => {
+    await t.send('Input.dispatchKeyEvent', { type: 'keyDown', key, code, windowsVirtualKeyCode: vk, ...(text ? { text } : {}) })
+    await t.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: vk })
+  }
+  const type = (text) => t.send('Input.insertText', { text })
+  await devices()
+  await press('/', 'Slash', 191, '/')
+  await sleep(600)
+  await t.shot(join(shots, 'p3-wasm-devices-board.png'))
+  await type('builder')
+  await sleep(600)
+  await t.shot(join(shots, 'p3-wasm-devices-search.png'))
+  await press('Enter', 'Enter', 13)
+  await t.until(`location.pathname.startsWith('/d/')`, 'the row opened', 20000).catch(() => {})
+  await sleep(1500)
+  const agentPath = await t.value('location.pathname')
+  check(agentPath === `/d/${f.machine}/w/w1/a/a2`, '`/` opens the search over every machine; “builder” + Enter opens Builder in Studio’s crew, in full', agentPath)
+  await devices()
+  await t.clickAt(981, 24) // the box on the bar
+  await sleep(600)
+  await type('github')
+  await sleep(600)
+  await press('Enter', 'Enter', 13)
+  await t.until(`location.pathname.startsWith('/d/')`, 'the browser opened', 20000).catch(() => {})
+  await sleep(1500)
+  const itemAt = await t.value('location.pathname + location.search')
+  check(itemAt === `/d/${f.machine}/w/w1?side=items&item=b1`, 'a press on the box, “github” + Enter opens the browser at its own full view', itemAt)
+  await devices()
+  await press('/', 'Slash', 191, '/')
+  await sleep(400)
+  await type('ada')
+  await sleep(300)
+  await press('Escape', 'Escape', 27)
+  await sleep(300)
+  await press('Escape', 'Escape', 27)
+  await sleep(300)
+  await press('/', 'Slash', 191, '/')
+  await sleep(400)
+  await type('pull')
+  await sleep(300)
+  await press('Enter', 'Enter', 13)
+  await t.until(`location.pathname.startsWith('/d/')`, 'the item opened', 20000).catch(() => {})
+  await sleep(1200)
+  const escAt = await t.value('location.pathname + location.search')
+  check(escAt === `/d/${f.machine}/w/w1?side=items&item=b1`, 'Esc clears the query, a second Esc folds the board; `/` opens it fresh (“pull” finds the browser)', escAt)
+  await devices()
+  await t.clickAt(1149, 24) // ⋯
+  await sleep(600)
+  await t.shot(join(shots, 'p3-wasm-devices-more.png'))
+  await t.clickAt(1060, 99) // ⋯ · Account & security
+  await t.until(`location.pathname === '/account'`, 'the account page', 15000).catch(() => {})
+  check(accountTrips.length === 1 && (await t.value('location.href')) === `${f.auth}/account`, '⋯ · Account & security goes to the auth host’s account page', accountTrips[0])
+  await devices()
+  await t.clickAt(1114, 24) // the avatar
+  await sleep(600)
+  await t.shot(join(shots, 'p3-wasm-devices-account.png'))
+  await t.clickAt(1000, 105) // its menu · Account & security
+  await t.until(`location.pathname === '/account'`, 'the account page', 15000).catch(() => {})
+  check(accountTrips.length === 2, 'the avatar’s menu · Account & security goes there too', accountTrips[1])
+
+  // THE DEVICES LEVEL'S PROMPT BOX (ConsolePrompt.tsx): "New agent in Cookrew…", Enter makes it on Studio.
+  await devices()
+  await t.shot(join(shots, 'p3-wasm-devices-prompt.png'))
+  await t.clickAt(Number(process.env.PROMPT_X ?? 640), Number(process.env.PROMPT_Y ?? 724)) // the words
+  await sleep(400)
+  await type('fix the login page')
+  await sleep(400)
+  await press('Enter', 'Enter', 13)
+  const made = async () => (await (await fetch(`${f.mac}/__log`)).json()).filter((l) => l.path === '/api/terminals' && l.body)
+  for (let i = 0; i < 40 && (await made()).length === 0; i++) await sleep(250)
+  await sleep(800)
+  await t.shot(join(shots, 'p3-wasm-devices-prompt-sent.png'))
+  const sent = await made()
+  check(sent.length === 1 && sent[0].seat === 'w1' && sent[0].body.prompt === 'fix the login page' && sent[0].body.preset === 'Claude Code' && sent[0].body.autoName === true,
+    'the prompt box: typed words + Enter make one agent in Cookrew on Studio, through the relay, with the last harness', JSON.stringify(sent).slice(0, 200))
+  check((await t.value('location.pathname')) === '/', 'the level stays where it is after the make')
   const panic = logs.findIndex((l) => /^panic|fatal error/.test(l))
   if (panic >= 0) console.log(logs.slice(panic, panic + 40).join('\n').slice(0, 4000))
   check(t.errors.length === 0 && panic < 0, 'no script errors, no panic', t.errors.join(' | ').slice(0, 300))

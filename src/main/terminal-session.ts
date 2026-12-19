@@ -53,8 +53,8 @@ export function parsePs(out: string): PsRow[] {
   return rows
 }
 
-/** The server (`herdr server`), not herdr's attach clients. */
-const HERDR_SERVER = /(?:^|\/)herdr server$/
+/** The server (`herdr server`, or one a live handoff started: `herdr server --handoff-import …`), not herdr's attach clients. */
+const HERDR_SERVER = /(?:^|\/)herdr server(?:$|\s)/
 const LOGINWINDOW = /\/loginwindow\.app\//
 /** ps gives whole seconds; the socket is made a moment after the process starts. */
 const SOCKET_SLACK_MS = 3_000

@@ -79,8 +79,11 @@ describe('the Wasm console deploy', () => {
     expect(html).toContain('content="https://relay-a.example.dev"')
     expect(html).not.toMatch(/<script>/)
     const scripts = [...html.matchAll(/<script [^>]*>/g)].map(([tag]) => tag)
-    expect(scripts.length).toBe(3)
+    // wasm_exec and the boot; the replica bundle is not on the first load, but named and pinned for later.
+    expect(scripts.length).toBe(2)
     for (const tag of scripts) expect(tag).toMatch(/integrity="sha384-/)
+    expect(scripts.join('')).not.toContain('replica')
+    expect(html).toMatch(/<meta name="cookrew-replica" content="\/assets\/replica\.[0-9a-f]+\.js" data-integrity="sha384-[A-Za-z0-9+/=]+" \/>/)
     const build_ = /name="cookrew-build" content="([^"]+)"/.exec(html)![1]
     expect(JSON.parse(readFileSync(path.join(out, 'version.json'), 'utf8'))).toEqual({ version: '0.7.2', build: build_ })
     const headers = readFileSync(path.join(out, '_headers'), 'utf8')

@@ -510,6 +510,13 @@ func (r *Runtime) SignOut(ctx context.Context) {
 
 // Open goes into a machine (a workspace of it, an agent of that).
 func (r *Runtime) Open(machineID, workspaceID, side, agentID string) {
+	r.OpenAt(machineID, workspaceID, side, agentID, "")
+}
+
+// OpenAt is console-runtime.ts · open with its itemId: an artifact of a
+// workspace opens at its own full view (the items side). An agent named wins
+// over an item, and neither stands without a workspace.
+func (r *Runtime) OpenAt(machineID, workspaceID, side, agentID, itemID string) {
 	r.mu.Lock()
 	r.retried = nil
 	r.reasking = ""
@@ -522,10 +529,16 @@ func (r *Runtime) Open(machineID, workspaceID, side, agentID string) {
 	if workspaceID == "" {
 		agentID = ""
 	}
-	if side == "" || workspaceID == "" || agentID != "" {
+	if workspaceID == "" || agentID != "" {
+		itemID = ""
+	}
+	switch {
+	case itemID != "":
+		side = "items"
+	case side == "" || workspaceID == "" || agentID != "":
 		side = "agents"
 	}
-	r.d.Router.Go(Route{Kind: "machine", Machine: machineID, Workspace: workspaceID, Agent: agentID, Side: side, Full: agentID != ""})
+	r.d.Router.Go(Route{Kind: "machine", Machine: machineID, Workspace: workspaceID, Agent: agentID, Side: side, Full: agentID != "", Item: itemID})
 }
 
 // Leave goes back to the account's machines.

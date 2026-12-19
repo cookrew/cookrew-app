@@ -31,6 +31,11 @@ const dcCaptionPx = 112
 
 // dcCanvasOf is DevicesCanvas.tsx · canvasOf.
 func dcCanvasOf(count int, narrow bool, w, h float64) dcPlace {
+	return dcCanvasIn(count, narrow, w, h, dcBarRoom)
+}
+
+// dcCanvasIn is canvasOf with its room at the foot: the bar's, or the bar's and the prompt's box.
+func dcCanvasIn(count int, narrow bool, w, h, room float64) dcPlace {
 	fw, fh := zoom.MachineFrameOf(zoom.Box{W: zoom.DefaultScreenAspect, H: 1}, narrow)
 	row := zoom.MachinesAt(max(0, count-1), fw, fh, narrow)
 	// On a phone the machines start under the door's row (its 12, 32 high, 8 under): fitted to
@@ -50,7 +55,7 @@ func dcCanvasOf(count int, narrow bool, w, h float64) dcPlace {
 		}
 		return dcPlace{fw, fh, at, cam{s, w / 2, top + 8 + fh*s/2}, top + 8 + float64(len(at))*pitch}
 	}
-	rh := max(1, h-dcBarRoom-top)
+	rh := max(1, h-room-top)
 	s := zoom.FitScale(row.Box, w, rh)
 	at := append([]zoom.Pos{{}}, row.At...)
 	return dcPlace{fw, fh, at[:max(1, min(len(at), count))], cam{s, w/2 - s*row.CX, top + rh/2 - s*row.Box.CY}, h}
@@ -79,7 +84,12 @@ func (a *ConsoleApp) devicesCanvas(c *ui.Context, k Ink, w, h float64, opening s
 		}
 		pending = pendingSandboxes(panel.orders, panel.dismissed, ids)
 	}
-	place := dcCanvasOf(len(ms)+len(pending)+1, narrow, w, h)
+	a.promptSetUp(w)
+	room := float64(dcBarRoom)
+	if a.promptShown(opening) {
+		room = dcBarAndPromptRoom
+	}
+	place := dcCanvasIn(len(ms)+len(pending)+1, narrow, w, h, room)
 	K := place.K
 	var front *Machine
 	for i := range ms {
@@ -141,10 +151,10 @@ func (a *ConsoleApp) devicesCanvas(c *ui.Context, k Ink, w, h float64, opening s
 		p := place.at[min(len(ms)+len(pending), len(place.at)-1)]
 		At(st.newDeviceTile(c, k, K, place.fw, place.fh, !busy), K.X(p.X-place.fw/2), K.Y(p.Y-place.fh/2))
 	}
-	if narrow && place.contentH > h-dcBarRoom {
+	if narrow && place.contentH > h-room {
 		// A phone's column taller than the canvas scrolls, the door and the bar staying over it.
 		ui.Scroll(c).Key("dc-column").Absolute().Left(0).Top(0).Right(0).Bottom(0).Children(func() {
-			ui.Box(c).Size(float32(w), float32(place.contentH+dcBarRoom)).Children(draw)
+			ui.Box(c).Size(float32(w), float32(place.contentH+room)).Children(draw)
 		})
 	} else {
 		draw()
@@ -154,7 +164,11 @@ func (a *ConsoleApp) devicesCanvas(c *ui.Context, k Ink, w, h float64, opening s
 		st.sandboxLine(c, k, panel)
 	}
 	st.deviceDoor(c, k, !busy)
-	a.devicesBar(c, k, front, busy, w)
+	a.devicesBar(c, k, front, busy, w, opening)
+	// The prompt's box under the bar (ConsolePrompt.tsx), on the machines the canvas lights.
+	if a.promptShown(opening) {
+		a.promptBox(c, k, w, ms)
+	}
 }
 
 // standingOf is where the machine stands for this page (console-devices.ts).
@@ -169,7 +183,7 @@ func (a *ConsoleApp) standingOf(id string) string {
 
 // devicesBar is DevicesCanvas.tsx's nav: the zoom's bar at its DEVICES stop
 // (zoom.css · .zv-controls, bar-groups.css), the way back never live.
-func (a *ConsoleApp) devicesBar(c *ui.Context, k Ink, front *Machine, busy bool, w float64) {
+func (a *ConsoleApp) devicesBar(c *ui.Context, k Ink, front *Machine, busy bool, w float64, opening string) {
 	go_ := func(side string) func() {
 		return func() {
 			if front == nil || busy {
@@ -203,7 +217,15 @@ func (a *ConsoleApp) devicesBar(c *ui.Context, k Ink, front *Machine, busy bool,
 			tapFeel(b.OnClick(click), k.Ink, k.R(999))
 		}
 	}
-	ui.Row(c).Absolute().Bottom(dockBottom).Left(0).Right(0).Justify(ui.Center).ZIndex(44).PassThrough().Children(func() {
+	// devices-canvas.css · [data-prompt] .zv-controls: the bar stands over the prompt's box.
+	bottom := float32(dockBottom)
+	if a.promptShown(opening) {
+		bottom = 68
+		if w <= p6NarrowW {
+			bottom = 60
+		}
+	}
+	ui.Row(c).Absolute().Bottom(bottom).Left(0).Right(0).Justify(ui.Center).ZIndex(44).PassThrough().Children(func() {
 		ui.Row(c).Height(dockH).Padding(6, 14, 6, 6).Gap(10).AlignItems(ui.Center).Background(k.Card).Radius(k.R(999)).
 			InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 8, 24, 0, k.shadow(k.Shadow)).Label("Semantic zoom").Children(func() {
 			ui.Box(c).Size(34, 34).Radius(k.R(17)).Background(k.Paper).Border(1.5, k.Rule).Padding(0, 0, 3, 0).AlignItems(ui.Center).Justify(ui.Center).
@@ -222,6 +244,8 @@ func (a *ConsoleApp) devicesBar(c *ui.Context, k Ink, front *Machine, busy bool,
 					word("agents", false, hasWorkspace && !busy, go_("agents"))
 				})
 			})
+			// The prompt's face at the bar's end (zv-face-slot): a press opens or folds its box.
+			a.promptSeed(c, k, opening)
 		})
 	})
 }

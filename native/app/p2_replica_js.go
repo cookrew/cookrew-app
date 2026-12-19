@@ -11,8 +11,10 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-//go:embed p2_replica_stage.js
-var p2ReplicaJS string
+// The replica stage's bundle (p2_replica_stage.js, ~0.8 MB) is not in the
+// module: the console page names it in <meta name="cookrew-replica"> and it is
+// fetched the first time a browser card shows (p2ReplicaLoad), so the first
+// load does not carry it.
 
 //go:embed p2_replica_fixture.json
 var p2ReplicaFixture string
@@ -95,9 +97,75 @@ func (s *Store) p2ReplicaRect(card string, r ui.Rect) {
 	if !fresh {
 		return
 	}
-	if !js.Global().Get("p2Replica").Truthy() {
-		js.Global().Call("eval", p2ReplicaJS)
+	stage := p2Stage
+	p2ReplicaLoad(func() {
+		// The card may have moved on while the bundle downloaded.
+		if !p2Stage.Equal(stage) {
+			return
+		}
+		s.p2ReplicaMount(card)
+	})
+}
+
+// p2ReplicaLoading is the bundle's <script> while it downloads; then wait on it.
+var (
+	p2ReplicaLoading js.Value
+	p2ReplicaWaiting []func()
+)
+
+// p2ReplicaLoad runs then once window.p2Replica exists, adding the bundle's
+// <script> (its URL from <meta name="cookrew-replica">) the first time.
+func p2ReplicaLoad(then func()) {
+	global := js.Global()
+	if global.Get("p2Replica").Truthy() {
+		then()
+		return
 	}
+	p2ReplicaWaiting = append(p2ReplicaWaiting, then)
+	if p2ReplicaLoading.Truthy() {
+		return
+	}
+	doc := global.Get("document")
+	meta := doc.Call("querySelector", `meta[name="cookrew-replica"]`)
+	if !meta.Truthy() {
+		global.Get("console").Call("warn", "cookrew: no replica bundle on this page")
+		p2ReplicaWaiting = nil
+		return
+	}
+	script := doc.Call("createElement", "script")
+	integrity := meta.Call("getAttribute", "data-integrity")
+	if !integrity.Truthy() {
+		// Never run an unpinned bundle: the page's own scripts are all pinned (scripts/console-host-files.mjs).
+		global.Get("console").Call("warn", "cookrew: the replica bundle is not pinned")
+		p2ReplicaWaiting = nil
+		return
+	}
+	script.Set("crossOrigin", "anonymous")
+	script.Set("integrity", integrity)
+	script.Set("src", meta.Call("getAttribute", "content"))
+	var done js.Func
+	done = js.FuncOf(func(js.Value, []js.Value) any {
+		done.Release()
+		p2ReplicaLoading = js.Undefined()
+		waiting := p2ReplicaWaiting
+		p2ReplicaWaiting = nil
+		if !global.Get("p2Replica").Truthy() {
+			global.Get("console").Call("warn", "cookrew: the replica bundle did not load")
+			return nil
+		}
+		for _, f := range waiting {
+			f()
+		}
+		return nil
+	})
+	script.Set("onload", done)
+	script.Set("onerror", done)
+	p2ReplicaLoading = script
+	doc.Get("head").Call("appendChild", script)
+}
+
+// p2ReplicaMount hands the stage to the bundle with the hooks it calls back on.
+func (s *Store) p2ReplicaMount(card string) {
 	hooks := js.Global().Get("Object").New()
 	add := func(name string, fn func([]js.Value)) {
 		f := js.FuncOf(func(_ js.Value, args []js.Value) any { fn(args); return nil })
@@ -120,5 +188,4 @@ func (s *Store) p2ReplicaRect(card string, r ui.Rect) {
 	})
 	add("close", func([]js.Value) { s.p2ReplicaClose() })
 	s.p2ReplicaCall("mount", p2Stage, card, hooks)
-
 }

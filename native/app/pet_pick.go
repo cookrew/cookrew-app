@@ -5,10 +5,6 @@ import (
 	"math"
 	"sort"
 	"strings"
-	"sync"
-
-	"golang.org/x/text/collate"
-	"golang.org/x/text/language"
 )
 
 // WHICH AGENTS RIDE ON TOP OF EVERY PAGE, AND WHERE (pets/pet-pick.ts): the
@@ -41,26 +37,8 @@ type pet struct {
 
 var petRank = map[string]int{"needs": 0, "working": 1, "done": 2, "asleep": 3}
 
-var (
-	collateMu sync.Mutex
-	// byBase is localeCompare(…, { numeric: true, sensitivity: 'base' }); byFull is localeCompare's default.
-	byBase = collate.New(language.Und, collate.Numeric, collate.Loose)
-	byFull = collate.New(language.Und)
-)
-
-// localeCompareBase is a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }).
-func localeCompareBase(a, b string) int {
-	collateMu.Lock()
-	defer collateMu.Unlock()
-	return byBase.CompareString(a, b)
-}
-
-// localeCompare is a.localeCompare(b).
-func localeCompare(a, b string) int {
-	collateMu.Lock()
-	defer collateMu.Unlock()
-	return byFull.CompareString(a, b)
-}
+// localeCompare, localeCompareBase and localeCompareShare live in
+// collate_native.go (x/text) and collate_js.go (the browser's Intl.Collator).
 
 // petByName is by name as a person reads it ("agent 2" before "agent 10"), then by id.
 func petByName(a, b petRow) int {

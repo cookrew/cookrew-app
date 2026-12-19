@@ -67,4 +67,10 @@ describe('terminals from an earlier login', () => {
   it('no socket: no server of Cookrew\'s, nothing stale', () => {
     expect(terminalSessionOf(parsePs(PS), UID, null)).toMatchObject({ stale: false, serverPid: null })
   })
+
+  // 12-19: after `herdr update --handoff` the server runs with the import's arguments.
+  it('a server a live handoff started is still the server', () => {
+    const handed = PS.replace('/Users/drej/.local/bin/herdr server', '/Users/drej/.local/bin/herdr server --handoff-import /x/herdr-handoff-1.sock 1-2')
+    expect(terminalSessionOf(parsePs(handed), UID, new Date(2026, 9, 30, 1, 28, 9).getTime())).toMatchObject({ stale: true, serverPid: 1201 })
+  })
 })

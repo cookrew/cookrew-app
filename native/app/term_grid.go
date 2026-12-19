@@ -1,14 +1,17 @@
 package app
 
 import (
+	"context"
 	"image/color"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/vt"
+	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -267,7 +270,12 @@ func (g *grid) View(c *ui.Context, label string) ui.Element {
 				g.conn.Resize(fit.cols, fit.rows)
 			}
 		}).
-		HandleInput(func(ev ui.InputEvent) bool { return g.input(ev, rh) }).
+		HandleInput(func(ev ui.InputEvent) bool {
+			if ev.Kind == ui.InputCommand && ev.Text == "paste" {
+				return g.paste(c.Services())
+			}
+			return g.input(ev, rh)
+		}).
 		Children(func() {
 			for row := 0; row < rows; row++ {
 				y := row - scroll
@@ -313,6 +321,46 @@ func (g *grid) SetFont(size float32) {
 	g.mu.Lock()
 	g.font = size
 	g.mu.Unlock()
+}
+
+// paste is the pane's Paste (TerminalOverlay · xterm's paste, AttachButton.tsx ·
+// pasteClipboardImages): pictures, the page's own (paste_pictures.go) or the clipboard's, go to the
+// agents' machine as files and their paths are pasted; words paste as words, bracketed when the
+// program asked for that.
+func (g *grid) paste(svc ui.Services) bool {
+	if PastedPictures != nil {
+		if read := PastedPictures(); read != nil {
+			go func() {
+				ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+				defer cancel()
+				pictures, err := read(ctx)
+				if err != nil {
+					return
+				}
+				images := make([][]byte, 0, len(pictures))
+				for _, p := range pictures {
+					images = append(images, p.Data)
+				}
+				g.conn.pasteImages(images)
+			}()
+			return true
+		}
+	}
+	var images [][]byte
+	for _, item := range svc.ReadClipboardData(transfer.PNG).Items() {
+		if b, err := item.Read(transfer.PNG); err == nil && len(b) > 0 {
+			images = append(images, b)
+		}
+	}
+	if len(images) > 0 {
+		g.conn.pasteImages(images)
+		return true
+	}
+	if text := svc.ReadClipboard(); text != "" {
+		g.toBottom()
+		g.emu.Paste(text)
+	}
+	return true
 }
 
 // input types keys and text into the pane, and scrolls the scrollback.

@@ -22,6 +22,9 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// pagePickFiles is a browser page's paperclip (console_pick_js.go); nil where the window has a dialog.
+var pagePickFiles func(context.Context) ([]app.PickedFile, error)
+
 func main() {
 	// A panic main sees is written as a report before it goes on (crash_desktop.go).
 	defer crashRecover()
@@ -31,6 +34,10 @@ func main() {
 	// A browser page wears the skin it kept until its machine says (main.tsx · applyTheme(storedTheme())).
 	if store.PhonePage {
 		store.KeptSkin, store.KeepSkin = app.PageKeptSkin(), app.KeepPageSkin
+	}
+	// A browser's paperclip is its own file picker (console_pick_js.go).
+	if pagePickFiles != nil {
+		store.PickToSend = pagePickFiles
 	}
 	// A signed desktop bundle installs its own updates (core/update); the restart quits after the swap.
 	if u := shellUpdater(); u != nil {

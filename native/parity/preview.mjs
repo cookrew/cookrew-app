@@ -3,6 +3,7 @@
 // Run after `go tool mygo build -platform web`:
 //
 //   node parity/preview.mjs   →  http://127.0.0.1:18680/?machine=preview
+import { createHash } from 'node:crypto'
 import { readdir, readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { extname } from 'node:path'
@@ -24,6 +25,7 @@ const ideas = process.argv.includes('--ideas') ? {
   taken: []
 } : null
 let nextIdea = 3
+const attachments = []
 const fleetListeners = new Set()
 const activityListeners = new Set()
 const sendFleet = (res) => res.write(`data: ${JSON.stringify({ type: 'snapshot', snapshot: snap })}\n\n`)
@@ -182,6 +184,17 @@ createServer(async (req, res) => {
     return json(res, { ok: true })
   }
   switch (`${req.method} ${path}`) {
+    case 'POST /api/attachments': {
+      // What the page saved on "the agents' machine" (a drop, a paste): kept in memory, not on disk,
+      // and listed at GET /__attachments so a check can see the bytes arrived, not a browser path.
+      const chunks = []
+      for await (const chunk of req) chunks.push(chunk)
+      const body = Buffer.concat(chunks)
+      const name = (url.searchParams.get('name') ?? 'file').replaceAll('/', '_')
+      attachments.push({ name, bytes: body.length, sha256: createHash('sha256').update(body).digest('hex') })
+      return json(res, { path: `/preview/attachments/${name}` })
+    }
+    case 'GET /__attachments': return json(res, attachments)
     case 'GET /p2-record.html': {
       // The recorder page the snapshot above came from (native/replica/record.js).
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
@@ -283,10 +296,19 @@ createServer(async (req, res) => {
       return hold(res)
     }
   }
+  // The replica stage's bundle, fetched only when the stage opens (app/p2_replica_js.go · p2ReplicaLoad).
+  const replica = new URL('../app/p2_replica_stage.js', import.meta.url)
+  if (url.pathname === '/p2_replica_stage.js') {
+    res.writeHead(200, { 'Content-Type': types['.js'], 'Access-Control-Allow-Origin': '*' })
+    return res.end(await readFile(replica))
+  }
   const file = url.pathname === '/' ? 'index.html' : url.pathname.slice(1)
   // Read the folder on each request: a rebuild renames the hashed .wasm.
   if (!(await readdir(output)).includes(file)) return json(res, { error: 'Not found' }, 404)
   const data = await readFile(new URL(file, output))
   res.writeHead(200, { 'Content-Type': types[extname(file)] ?? 'application/octet-stream' })
-  res.end(file === 'index.html' ? data.toString().replace('<head>', `<head><meta name="cookrew-api" content="${origin}">`) : data)
+  if (file !== 'index.html') return res.end(data)
+  const pin = `sha384-${createHash('sha384').update(await readFile(replica)).digest('base64')}`
+  res.end(data.toString().replace('<head>', `<head><meta name="cookrew-api" content="${origin}">` +
+    `<meta name="cookrew-replica" content="/p2_replica_stage.js" data-integrity="${pin}">`))
 }).listen(port, '127.0.0.1', () => console.log(`${origin}/?machine=preview`))

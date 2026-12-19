@@ -312,6 +312,10 @@ func (s *Store) pasteKey(svc ui.Services, id string) {
 
 // takeClipboardPictures saves the clipboard's pictures and puts them in the draft; false when there are none.
 func (s *Store) takeClipboardPictures(svc ui.Services, to string) bool {
+	// A browser's page holds a paste's pictures itself (paste_pictures.go).
+	if s.takePastedPictures(to) {
+		return true
+	}
 	data := svc.ReadClipboardData(transfer.PNG)
 	var images [][]byte
 	for _, item := range data.Items() {
