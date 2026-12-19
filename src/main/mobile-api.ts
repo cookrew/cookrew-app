@@ -2,6 +2,7 @@ import type { BrowserHandoff, HandBack } from "../shared/browser-handoff";
 import { readCardSignin, writeCardSignin, type CardSigninDeps } from "./card-signin";
 import type { Guide } from "../shared/guide";
 import { forwardLoopback, loopbackPortAllowed, readLoopbackRequest, LOOPBACK_BODY_MAX } from "./loopback-forward";
+import { activeForwardGate } from "./name-forward";
 import { pipeLoopbackLive } from "./loopback-live";
 import { HITL_BOOK_TYPES, parseHitlMarks, type BookRow, type HitlMark } from "../shared/hitl-book";
 import { blockAsPaste, createEnterPacing } from "./enter-pacing";
@@ -2273,6 +2274,19 @@ export async function handleMobileApi(
     if (loopMatch[2]) return pipeLoopbackLive(port, asked, response), true;
     const answer = await forwardLoopback(port, asked);
     respondJson(response, "error" in answer ? answer.status : 200, answer);
+    return true;
+  }
+  // B1: a one-time claim to open this Mac's loopback port in the owner's own
+  // browser, under its trusted names (name-forward.ts). Same gate as above.
+  const forwardMatch = p.match(/^\/api\/forward\/(\d{2,5})$/);
+  if (forwardMatch && method === "POST") {
+    if (!ownerPairing) return respondJson(response, 403, { error: "owner-only" }), true;
+    if (cameOverRelayLine(request)) return respondJson(response, 403, { error: "sealed-only" }), true;
+    const gate = activeForwardGate();
+    if (!gate) return respondJson(response, 409, { error: "no_name" }), true;
+    const body = await readJson<{ path?: unknown }>(request, 16 * 1024).catch(() => null);
+    const minted = gate.mint(Number(forwardMatch[1]), body?.path as string | undefined);
+    respondJson(response, "error" in minted ? minted.status : 200, minted);
     return true;
   }
   // A card's site cookies to the owner's phone app, and its sign-in back (card-signin.ts).

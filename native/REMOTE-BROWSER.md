@@ -18,7 +18,7 @@ owner 12-19 21:25：「同样地用 h.264 优化远程浏览器，之前远程�
 
 | 观看端 | 浏览器卡怎么显示 | 依据 |
 |---|---|---|
-| 手机原生 app（iOS/Android） | **B**。只有 Mac 上的 `file:` 页面和不能转发的回环地址会退回 A（JPEG） | `native_pages_phone.go` 的 `cardShows`。owner 12-08：「no H.264 for web pages；网页走 cookies 复制和 ua 排版，以及使用手机网络」 |
+| 手机原生 app（iOS/Android） | **A（12-20 起默认）**。B 改成页面右下角的显式按钮「Phone browser」（回 A 是「Mac's page」），按卡记住到 app 关闭。签到交接一打开就回 A。见文末「12-20 默认走串流」 | `app/phone_page_choice.go`、`native_pages_phone.go` 的 `cardOptIn`。owner 12-20 02:05「默认走串流」，取代 12-08 的「网页走 cookies 复制」 |
 | 桌面 MyGo app 看本机的卡 | **B 的桌面版**（WKWebView） | `native_page.go`。owner 12-07：「desktop 始终使用 webview 渲染，不走回退」 |
 | 桌面 MyGo app 看远程 Mac 的卡 | A。0.8.142 起能收 H.264（h264dec） | `REMOTE-H264.md` |
 | 网页 console（wasm） | A，**只有 JPEG**（js/wasm 下 `h264dec.Available()==false`）。B 用不了：浏览器里没有能塞 cookie 的 web view | `REMOTE-H264.md`、`core/source/card_cookies.go` |
@@ -125,3 +125,32 @@ owner 12-19 21:25：「同样地用 h.264 优化远程浏览器，之前远程�
 - 发版后，看 cast-stats 里 `relayed:true` 且 `phone.codec=h264` 的浏览器卡记录，对照上面 Electron 时期的数据（relay 1.6 fps / 285 ms）。
 - 在 iPhone 和 S24 上用 Telegram Web 试：手机上登录后，关掉 web view，看 Mac 卡（agent 用的那个）是否已经登录。
 - A 方式下的 GitHub 2FA 和 Google 登录（在 Mac Chrome 的画面里完成）。
+
+## 12-20 默认走串流（owner 02:05 拍板）
+
+上面「没做」里的第一条现在做了：手机上浏览器卡默认 A，B 是显式入口。
+
+**和 624d250df 撤掉的那版有什么不同**。12-10 那版失败的三个原因，这次逐条避开：
+- 「只能看画面，要先 Take control」→ 这次 A 不加任何控制门，触摸和键盘直接到 Mac（cast 输入路径本来就没有门，9e1f8fb80 起 castOnly 卡就是这样）。
+- 「Mac 拒收这张卡的 cookie」（7a0d7c1f6 的 fail-closed）→ 不恢复。cookie 门照旧开着：人选了 B，B 里的登录照样推回 Mac。
+- 「登录界面还在手机 web view 里」→ 签到交接一打开，手机的 web view 立刻关掉（关之前把它的 cookie 推回 Mac），卡片回到 A。不会再出现两个浏览器挂着同一个待确认登录（efe5fbc26 那次 2FA 失败的原因）。
+
+**行为**：
+- 手机原生 app：浏览器卡默认显示 Mac 上那份 Chrome 的串流。右下角（「Open in your browser」左边）有「Phone browser」按钮，点了改用手机自己的 web view（B，带 cookie，登录照样推回）；B 里同一个位置是「Mac's page」，点了回 A，并马上关掉手机 web view、推回登录。选择按卡记，app 关掉就忘（下次默认还是 A）。
+- 签到交接（`cookrew browser handoff`）：卡在交接中时，左上角提示「Sign in here: this is the Mac's Chrome, and the login stays on the Mac.」。「Phone browser」按钮照样在，给 passkey 用（Mac 上的 headless Chrome 没有平台认证器）。同一次交接里人自己再点 B 不会被收回；交接结束后再开一次新的交接，会再收回到 A。
+- `file:` 页、手机够不到的回环地址、castOnly 卡：没有这个按钮（本来就只能 A）。
+- 桌面 MyGo app 看本机的卡：不变，还是 WKWebView（owner 12-07）。
+- 网页 console：本来就只有 A，不变。
+
+**键盘和密码**：field watch（T4）对浏览器卡在 relay 上同样生效（cast-viewer 的 `watch-fields` 不分线路）。它只报字段的位置和类型，从不读字段内容。这次补上：
+- 之前手机键盘条把最后 24 个字符**明文**回显，密码框也是（`p3KeyLayer` 一直传 `"text"`）。现在按页面焦点字段的类型走：密码框回显成圆点，内存里的回显也只存圆点。
+- 隐藏输入框按字段类型设置：密码框用 secure 输入（不联想、不学习、不自动纠正，并提供手机的密码自动填充），邮箱、网址、数字、电话、搜索换对应的键盘布局。
+
+**代码**：`native/app/phone_page_choice.go`（选择、交接、按钮、提示），`native_page.go` / `rail_design.go`（三处入口都改走 `nativeWanted`），`browser_layer.go` / `todo_rail.go`（按钮），`p3_keyboard.go`（密码），`core/source/source.go`（`handoffs` 事件），`native_pages_desktop.go`（`OptIn`、`LetGo`），`native_pages_phone.go` / `native_pages_host_desktop.go`（`cardOptIn`）。daemon、TS 都没改。
+
+**需要真机确认**：
+- S24 和 iPhone：浏览器卡打开默认是串流；「Phone browser」/「Mac's page」来回切换；切回后 agent 的卡已经登录（cookie 型站点）。
+- 走 relay 时在串流里完成 GitHub 2FA、Google 登录：点输入框键盘能自己弹出，输密码时键盘条只显示圆点，iOS 键盘上方出现「密码」自动填充。
+- 隐藏输入框切成 secure 时，键盘会不会闪一下或者丢焦点（MyGo 在 traits 变化时会重建输入会话）。
+- 交接推送打开卡片时直接是串流，左上角有提示。
+- passkey 站点在 B 里能不能用（app 内 WKWebView 调 WebAuthn 需要 associated domains，见上文，预计多数站点用不了）。

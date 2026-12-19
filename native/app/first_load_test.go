@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -47,8 +48,68 @@ func shortFirstLoad(t *testing.T) {
 	t.Cleanup(func() { firstLoadLimit, firstLoadRetry, firstLoadMaxWait = limit, retry, most })
 }
 
-// The UI thread, as a test has it: at once, in the caller.
-func inline(fn func()) { fn() }
+func serialUpdates() Updater {
+	var mu sync.Mutex
+	return func(fn func()) {
+		mu.Lock()
+		defer mu.Unlock()
+		fn()
+	}
+}
+
+type stalledFirstCanvas struct {
+	source.Source
+	release <-chan struct{}
+}
+
+func (s stalledFirstCanvas) Workspace(ctx context.Context) (json.RawMessage, error) {
+	select {
+	case <-s.release:
+		return json.RawMessage(`{"workspace":"My Workspace","nodes":[]}`), nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+func (stalledFirstCanvas) Workspaces(context.Context) (json.RawMessage, error) {
+	return json.RawMessage(`{"activeId":"w1"}`), nil
+}
+
+func TestFirstLoadShowsListWhileCanvasWaits(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	release := make(chan struct{})
+	updates := make(chan func(), 2)
+	s := &Store{}
+	done := make(chan struct{})
+	go func() {
+		s.firstLoad(ctx, stalledFirstCanvas{release: release}, func(fn func()) { updates <- fn }, 0, 0)
+		close(done)
+	}()
+	apply := func() {
+		t.Helper()
+		select {
+		case fn := <-updates:
+			fn()
+		case <-ctx.Done():
+			t.Fatal("timed out waiting for a first-load update")
+		}
+	}
+	apply()
+	if s.List.ActiveID != "w1" || s.Workspace != nil {
+		t.Fatalf("first update: active workspace %q, canvas %v", s.List.ActiveID, s.Workspace)
+	}
+	close(release)
+	apply()
+	if s.Workspace == nil {
+		t.Fatal("canvas never landed")
+	}
+	select {
+	case <-done:
+	case <-ctx.Done():
+		t.Fatal("first load did not finish")
+	}
+}
 
 // 2026-12-04, a Linux sandbox: the daemon took 23 s to answer, the first read's 15 s
 // ran out, and the screen kept "context deadline exceeded" with no workspace. Now the
@@ -59,7 +120,7 @@ func TestFirstLoadOutlastsADaemonThatAnswersLate(t *testing.T) {
 	s := &Store{}
 	done := make(chan struct{})
 	go func() {
-		s.firstLoad(context.Background(), src, inline, s.stateRev, s.listRev)
+		s.firstLoad(context.Background(), src, serialUpdates(), s.stateRev, s.listRev)
 		close(done)
 	}()
 	select {
@@ -80,7 +141,7 @@ func TestFirstLoadDoesNotRepeatAnAnswer(t *testing.T) {
 	shortFirstLoad(t)
 	src := &lateSource{err: errors.New("no such workspace")}
 	s := &Store{}
-	s.firstLoad(context.Background(), src, inline, s.stateRev, s.listRev)
+	s.firstLoad(context.Background(), src, serialUpdates(), s.stateRev, s.listRev)
 	if s.Err != "no such workspace" || src.stateTry.Load() != 1 {
 		t.Fatalf("error %q after %d reads", s.Err, src.stateTry.Load())
 	}
@@ -94,7 +155,7 @@ func TestFirstLoadYieldsToAPush(t *testing.T) {
 	stateRev, listRev := s.stateRev, s.listRev
 	s.stateRev++ // a WorkspaceChanged push landed while the first read was out
 	s.listRev++
-	s.firstLoad(context.Background(), src, inline, stateRev, listRev)
+	s.firstLoad(context.Background(), src, serialUpdates(), stateRev, listRev)
 	if src.stateTry.Load() != 1 || src.listTry.Load() != 1 || s.Workspace != nil {
 		t.Fatalf("%d/%d reads after a push, workspace %v", src.stateTry.Load(), src.listTry.Load(), s.Workspace)
 	}
@@ -107,7 +168,7 @@ func TestFirstLoadEndsWithTheStore(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
-		(&Store{}).firstLoad(ctx, src, inline, 0, 0)
+		(&Store{}).firstLoad(ctx, src, serialUpdates(), 0, 0)
 		close(done)
 	}()
 	time.Sleep(50 * time.Millisecond)

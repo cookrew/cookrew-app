@@ -3,6 +3,7 @@ package app
 import (
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -17,8 +18,10 @@ import (
 // The field watch (a tap on the page's field, or a focus right after a tap,
 // raises the keyboard by itself) is p3_fields.go.
 //
-// Not carried over (yet): the field's mode (the bar
-// says "Typing into the page"), IME compositions sent as they are composed,
+// The focused field's mode (the field watch's) dresses the hidden field and
+// the bar: a password field types secure and echoes dots (p3FieldInput).
+//
+// Not carried over (yet): IME compositions sent as they are composed,
 // and the copy's way back to this device's clipboard (⧉ and Copy send the
 // page its Ctrl+C).
 
@@ -227,7 +230,45 @@ func (v *castView) p3Forward(in p3Input, now float64) {
 	for _, m := range p3KeyMsgsForInput(in.Type, in.Data) {
 		v.send(m, false)
 	}
-	v.kbd.typed, v.kbd.typedAt = p3TypedAfter(v.kbd.typed, in.Type, in.Data), now
+	data := in.Data
+	if v.p3FocusMode() == "password" && data != nil {
+		// A password is sent, never kept: the echo holds one dot a character.
+		dots := strings.Repeat("•", utf8.RuneCountInString(*data))
+		data = &dots
+	}
+	v.kbd.typed, v.kbd.typedAt = p3TypedAfter(v.kbd.typed, in.Type, data), now
+}
+
+// p3FocusMode is the keyboard of the page's focused field, as the field watch
+// last told (p3_fields.go); "text" when no field is known to have the focus.
+func (v *castView) p3FocusMode() string {
+	if v.fields != nil && v.fields.focusEditable {
+		return v.fields.focusMode
+	}
+	return "text"
+}
+
+// p3FieldInput dresses the hidden field the device's keyboard types into as
+// the page's focused field: a password one is secure (no echo, no learning,
+// no autocorrect, the phone's passwords offered), the others get their layout.
+func p3FieldInput(el ui.Element, mode string) ui.Element {
+	switch mode {
+	case "password":
+		return el.Password().Autocorrect(false).Autofill(ui.AutofillPassword)
+	case "email":
+		return el.Keyboard(ui.KeyboardEmail).Autocorrect(false)
+	case "url":
+		return el.Keyboard(ui.KeyboardURL).Autocorrect(false)
+	case "numeric":
+		return el.Keyboard(ui.KeyboardNumber).Autocorrect(false)
+	case "decimal":
+		return el.Keyboard(ui.KeyboardDecimal).Autocorrect(false)
+	case "tel":
+		return el.Keyboard(ui.KeyboardPhone).Autocorrect(false)
+	case "search":
+		return el.Keyboard(ui.KeyboardSearch)
+	}
+	return el
 }
 
 // p3KeyLayer is the keyboard's own part over the window: the hidden field
@@ -258,12 +299,13 @@ func (s *Store) p3KeyLayer(c *ui.Context, k Ink, ww, wh float32) {
 		}
 	}
 	svc := c.Services()
+	mode := v.p3FocusMode()
 	ui.Column(c).Absolute().Left(0).Top(wh - 47).Width(ww).ZIndex(90).Children(func() {
 		ui.Box(c).Absolute().Left(0).Top(0).Size(1, 1).Opacity(0).Children(func() {
-			imeTextInputBase(c.Key("remote-keyboard-"+v.id), &v.kbd.field).Label("Typing into the page").Size(1, 1).
+			p3FieldInput(imeTextInputBase(c.Key("remote-keyboard-"+v.id), &v.kbd.field), mode).Label("Typing into the page").Size(1, 1).
 				AutoFocus().OnSubmit(func() { v.p3Forward(p3Input{Type: "insertLineBreak"}, nowMs()) })
 		})
-		remoteKeyBar(c, k, ww, "", v.kbd.typed, "text", nil, keyBarActs{
+		remoteKeyBar(c, k, ww, "", v.kbd.typed, mode, nil, keyBarActs{
 			paste: func() {
 				// MobileBrowserFrame.tsx · pasteIntoPage: a paste the page sees, no echo.
 				if t := svc.ReadClipboard(); t != "" {

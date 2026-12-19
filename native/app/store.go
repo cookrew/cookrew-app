@@ -126,6 +126,11 @@ type Store struct {
 	fileFetches map[string]*fileFetch
 	// nativeHeld: this pass builds the stage under a sheet, so its web views stay hidden (native_held.go).
 	nativeHeld bool
+	// phonePages: the cards the person opened in this phone's own browser (B,
+	// asked for by hand); handedOver: the cards an agent handed to the person
+	// now (phone_page_choice.go). Both by card id.
+	phonePages map[string]bool
+	handedOver map[string]bool
 	// KeptSkin is the skin a browser page kept (cookrew.theme), worn until the machine says its
 	// own; KeepSkin keeps the machine's (p8_page_skin.go).
 	KeptSkin string
@@ -140,6 +145,8 @@ type Store struct {
 	PathOrigin  string
 	PathRelayed bool
 	PathDesktop string
+	// fwd is whether this device's browser reached the machine's port names (open_external_plan.go).
+	fwd forwardReach
 	// PathLatency is the measured round trip, nil until measured; PathMachines: the console, whose
 	// account machines are one level out (path-link.ts · machinesUrl).
 	PathLatency  *float64
@@ -447,6 +454,18 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 	go s.runFaceClock(ctx)
 	go s.runShell(ctx)
 	go src.Follow(ctx, func(c source.Change) {
+		if c.Kind == source.FleetChanged {
+			// Decode the fleet before handing it to the UI, which only folds and draws it.
+			var event FleetEvent
+			if json.Unmarshal(c.Payload, &event) == nil {
+				update(func() {
+					if ctx.Err() == nil {
+						s.applyFleet(event)
+					}
+				})
+			}
+			return
+		}
 		update(func() {
 			if ctx.Err() != nil {
 				return
@@ -478,8 +497,8 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 				if json.Unmarshal(c.Payload, &b) == nil {
 					s.builds.saw(b.ID)
 				}
-			case source.FleetChanged:
-				s.applyFleet(c.Payload)
+			case source.HandoffsChanged:
+				s.applyHandoffs(c.Payload)
 			case source.RouteChanged:
 				s.applyRoute(c.Payload)
 			case source.AccountChanged:
@@ -675,13 +694,9 @@ const (
 	StopArtifacts              // the open workspace's browsers and notes
 )
 
-// applyFleet folds one event of this machine's feed in; a gap drops the
-// snapshot until the next one (fleet.ts: a rev not previous + 1).
-func (s *Store) applyFleet(raw json.RawMessage) {
-	var e FleetEvent
-	if json.Unmarshal(raw, &e) != nil {
-		return
-	}
+// applyFleet folds one event of this machine's feed in. After a revision gap,
+// hold the last view until the replacement snapshot arrives.
+func (s *Store) applyFleet(e FleetEvent) {
 	if len(s.Machines) == 0 || !s.Machines[0].Local {
 		s.Machines = append([]Machine{{ID: "this-desktop", Local: true, Online: true}}, s.Machines...)
 	}

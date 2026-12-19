@@ -55,7 +55,7 @@ func (s *Store) chatBody(c *ui.Context, k Ink, a *FleetAgent, w, h float32) {
 	strip := s.translationStrip(c, k, a.ID, w, false)
 	ui.Box(c).Size(w, h).Background(k.Inner()).Children(func() {
 		switch {
-		case !m.loaded:
+		case !m.loaded && len(m.blocks) == 0:
 			ui.Text(c, "Reading the conversation…").Font(Mono).FontSize(12).Italic().TextColor(k.Muted).Attach(ui.AnchorCenter, ui.AnchorCenter)
 		case m.err != "":
 			ui.Text(c, "The conversation cannot be read: "+m.err).Font(Mono).FontSize(12).TextColor(k.Muted).Wrap().MaxWidth(w-80).Attach(ui.AnchorCenter, ui.AnchorCenter)

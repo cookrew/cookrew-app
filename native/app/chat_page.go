@@ -144,9 +144,8 @@ func (m *chatModel) reopen(cancel context.CancelFunc) {
 	m.scroll.Y = math.MaxFloat32
 }
 
-// readChat reads a transcript's index, open turn and newest window, then follows its tail. A
-// transcript the keep held keeps showing what it had until the read lands, and a failed read
-// leaves it as it was.
+// readChat shows the opening answer as soon as it has a turn to display. The
+// history window fills in above it while the current turn is already readable.
 func (s *Store) readChat(ctx context.Context, m *chatModel) {
 	src, id := s.src, m.id
 	raw, err := src.StreamOpen(ctx, id)
@@ -154,42 +153,14 @@ func (s *Store) readChat(ctx context.Context, m *chatModel) {
 	if err == nil {
 		err = json.Unmarshal(raw, &open)
 	}
-	newest := ""
-	if err == nil {
-		if n := len(open.Index); n > 0 {
-			newest = open.Index[n-1].Identity
-		} else if open.Tail != nil && open.Tail.Block != nil {
-			newest = open.Tail.Block.ID
-		}
+	if err == nil && ctx.Err() == nil {
+		s.readChatWindow(ctx, m, open)
+	} else if err != nil {
+		s.chatLoadError(ctx, m, err)
 	}
-	var page blockPage
-	if err == nil {
-		cur := source.Cursor{Limit: traceWindow}
-		if newest != "" {
-			// The newest window is the one CONTAINING the newest row (stream-pager.ts · tail).
-			cur.After, _ = anchorFor(sortIndex(open.Index), newest, traceWindow)
-		}
-		raw, err = src.StreamBlocks(ctx, id, cur)
-		if err == nil {
-			err = json.Unmarshal(raw, &page)
-		}
+	if ctx.Err() != nil {
+		return
 	}
-	s.update(func() {
-		if ctx.Err() != nil {
-			return
-		}
-		if err != nil {
-			if !m.loaded {
-				m.loaded, m.err = true, err.Error()
-			}
-			return
-		}
-		m.takeOpen(open)
-		m.ingest(page)
-		if open.Tail != nil {
-			m.takeTail(*open.Tail)
-		}
-	})
 	src.FollowTail(ctx, id, func(raw json.RawMessage) {
 		var t streamTail
 		if json.Unmarshal(raw, &t) != nil {
@@ -203,6 +174,56 @@ func (s *Store) readChat(ctx context.Context, m *chatModel) {
 	})
 }
 
+func (s *Store) readChatWindow(ctx context.Context, m *chatModel, open streamOpen) {
+	hasTail := open.Tail != nil && open.Tail.Block != nil
+	if hasTail {
+		s.update(func() {
+			if ctx.Err() == nil {
+				m.takeOpen(open)
+				m.takeTail(*open.Tail)
+			}
+		})
+	}
+	cur := source.Cursor{Limit: traceWindow}
+	if n := len(open.Index); n > 0 {
+		// The newest window is the one containing the newest row (stream-pager.ts · tail).
+		cur.After, _ = anchorFor(sortIndex(open.Index), open.Index[n-1].Identity, traceWindow)
+	}
+	raw, err := s.src.StreamBlocks(ctx, m.id, cur)
+	var page blockPage
+	if err == nil {
+		err = json.Unmarshal(raw, &page)
+	}
+	if err != nil {
+		s.chatLoadError(ctx, m, err)
+		return
+	}
+	s.update(func() {
+		if ctx.Err() != nil {
+			return
+		}
+		if !hasTail {
+			m.takeOpen(open)
+		}
+		m.ingest(page)
+		m.loaded = true
+		if open.Tail != nil {
+			m.takeTail(*open.Tail)
+		}
+	})
+}
+
+func (s *Store) chatLoadError(ctx context.Context, m *chatModel, err error) {
+	s.update(func() {
+		if ctx.Err() == nil && !m.loaded {
+			m.loaded = true
+			if len(m.blocks) == 0 {
+				m.err = err.Error()
+			}
+		}
+	})
+}
+
 // takeOpen is the stream's opening answer: its index, and where the index pages back from. A
 // transcript read before keeps the older rows it paged in.
 func (m *chatModel) takeOpen(open streamOpen) {
@@ -211,7 +232,6 @@ func (m *chatModel) takeOpen(open streamOpen) {
 	if m.loaded {
 		fresh = mergeIndex(m.index, fresh)
 	}
-	m.loaded = true
 	m.index = fresh
 	for _, n := range open.RolledBack {
 		for i := range m.index {

@@ -193,7 +193,7 @@ func (s *Store) railDesignLive(c *ui.Context, k Ink, card *Card, w, h float32) b
 		return false
 	}
 	tab := activeBrowserTab(*card)
-	if !s.nativeShows(tab.URL) {
+	if !s.nativeWanted(card) || !s.nativeShows(tab.URL) {
 		return false
 	}
 	id := card.ID

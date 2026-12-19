@@ -38,6 +38,13 @@ const cardKeep = 1
 // request ("Sign-in request failed" at once; the code form refused).
 const cardFollows = false
 
+// cardOptIn: on a phone a card is the Mac's page (the cast) until the person
+// asks for this phone's browser on it (owner 12-20 「默认走串流」; app ·
+// phone_page_choice.go). A sign-in in the phone's web view reached the Mac's
+// card for 4 kinds of site in 7 (native/REMOTE-BROWSER.md); on the cast it is
+// the Mac's for every kind.
+const cardOptIn = true
+
 // cardHost is the phone's window: web views in the default store.
 func cardHost(w *mygo.Window) nativeHost { return phoneHost{w} }
 

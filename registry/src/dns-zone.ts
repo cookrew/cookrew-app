@@ -113,6 +113,31 @@ export function addressFromLabel(label: string): Ip | null {
   return parseIp(halves.map((half) => half.replace(/-/g, ':')).join('::'))
 }
 
+/**
+ * A PORT OF THE MAC, FOR THE OWNER'S OWN BROWSER (B1, native/OPEN-IN-BROWSER.md).
+ *
+ * `p5173--192-168-2-40.<id>.<zone>` is the same address as `192-168-2-40.<id>`
+ * — the zone answers it with the same gate and the same bytes — spelled so the
+ * Mac's TLS listener can tell from SNI and Host which of its own loopback ports
+ * the browser wants. It stays ONE label, so the Mac's `*.<id>.<zone>` wildcard
+ * covers it; the registry never learns or checks the port (the Mac does).
+ *
+ *   `p` + 4–5 digits    never a hex digit, so no address label starts this way
+ *   1024–65535          the Mac forwards nothing lower; and `p8--` would put
+ *                       hyphens in label positions 3–4, which IDNA reserves
+ *   `--`                then the address label exactly as above — an IPv6 one
+ *                       may itself start with `--` (`::1` → `p5173----1`)
+ */
+const FORWARD_LABEL = /^p(\d{4,5})--(.+)$/
+
+export function splitForwardLabel(label: string): { port: number; address: string } | null {
+  const match = FORWARD_LABEL.exec(label)
+  if (match === null) return null
+  const port = Number(match[1])
+  if (port < 1024 || port > 65535 || match[1].startsWith('0')) return null
+  return { port, address: match[2] }
+}
+
 /** The same mapping forwards, for whoever has to print the name. */
 export function labelForAddress(address: string): string | null {
   const ip = parseIp(address)
@@ -191,7 +216,8 @@ export function createZone(options: ZoneOptions): Responder {
   }
 
   const address = (name: string, label: string, deviceId: string, type: number): ZoneAnswer => {
-    const wanted = addressFromLabel(label)
+    // A port name resolves exactly as its address does: same gate, same answer.
+    const wanted = addressFromLabel(splitForwardLabel(label)?.address ?? label)
     if (wanted === null) return nxdomain()
     const device = live(deviceId)
     if (device === null) return nxdomain()
