@@ -94,7 +94,7 @@ func (s *Store) browserNode(c *ui.Context, k Ink, card Card, w, h float32, mini 
 			ui.Box(c).Size(8, 8).Radius(k.R(4)).Background(k.Violet).Border(1.5, k.Rule)
 			ui.Text(c, Caps(card.Name)).Font(Mono).FontSize(10).LetterSpacing(.6).TextColor(k.Ink).SingleLine().Shrink(1)
 			ui.Box(c).Grow(1)
-			s.p4ExternalButton(c, k, card.URL)
+			s.p4ExternalButton(c, k, &card, card.URL)
 			ui.Box(c).Height(18).Padding(2, 6).Background(k.Paper2).Border(1, k.Rule).MaxWidth(w * 0.55).AlignItems(ui.Center).Label(card.URL).Children(func() {
 				ui.Text(c, shortURL(card.URL)).Font(Mono).FontSize(8.5).TextColor(k.Ink).SingleLine()
 			})

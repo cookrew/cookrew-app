@@ -262,7 +262,7 @@ func (s *Store) railBody(c *ui.Context, k Ink, d railCellDraw, w, h float32) {
 		if s.cast == v {
 			s.railCast = v
 		}
-		v.viewWith(c, k, t.Title+"'s page", w, h, func() { s.m17ExternalButton(c, k, active.URL) })
+		v.viewWith(c, k, t.Title+"'s page", w, h, func() { s.m17ExternalButton(c, k, card, active.URL) })
 		return
 	}
 	if d.native && s.railNative(c, k, card, w, h) {

@@ -188,7 +188,7 @@ func TestP4ExternalParity(t *testing.T) {
 	s := &Store{}
 	view := func(c *ui.Context) {
 		ui.Box(c).Fill().Background(k.Paper2).Children(func() {
-			At(s.p4ExternalButton(c, k, "https://notes.example/release-notes.html"), 10, 10)
+			At(s.p4ExternalButton(c, k, nil, "https://notes.example/release-notes.html"), 10, 10)
 		})
 	}
 	tester := ui.NewTester(view, 60, 40)
