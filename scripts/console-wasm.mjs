@@ -70,13 +70,19 @@ globalThis.Function = new Proxy(Function, {
   }
 })
 async function start() {
+  // Every part is asked for at once (one round trip, not one per part) and read in order.
   const urls = ${JSON.stringify(shards)}
+  const parts = urls.map((url) => {
+    const part = fetch(url)
+    part.catch(() => {}) // a failed part is reported where it is read
+    return part
+  })
   let reader
   const body = new ReadableStream({
     async pull(controller) {
-      while (reader || urls.length) {
+      while (reader || parts.length) {
         if (!reader) {
-          const response = await fetch(urls.shift())
+          const response = await parts.shift()
           if (!response.ok || response.headers.get('content-type')?.split(';')[0] !== 'application/wasm' || !response.body) {
             throw new Error('Could not download a console module part')
           }
