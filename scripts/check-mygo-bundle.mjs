@@ -9,7 +9,7 @@
  *   Contents/MacOS/Cookrew       the MyGo app — a Go binary, not Electron's
  *   Contents/MacOS/cookrewd      the daemon's runtime: a plain node, the version
  *                                scripts/node-runtime.cjs pins — not Electron
- *   Contents/Resources/app/      the app unpacked, with out/daemon/index.js, and a
+ *   Contents/Resources/app/      the app unpacked, with out/daemon/index.js, out/lan-page, and a
  *                                node-pty that cookrewd loads
  *   Contents/Frameworks          no Electron Framework (nothing in the bundle runs it)
  *   Info.plist                   NSPrincipalClass NSApplication (Electron's AtomApplication
@@ -92,6 +92,12 @@ if (process.env.COOKREW_DAEMON_RUNTIME === 'electron') {
   if (!existsSync(entry)) fail('Resources/app holds out/daemon/index.js')
   else pass(`Resources/app holds out/daemon/index.js (${statSync(entry).size} bytes)`)
   if (existsSync(path.join(contents, 'Resources', 'app.asar'))) fail('no app.asar beside Resources/app (one app, not two)')
+  // The page its LAN server hands a phone (scripts/lan-page-build.mjs); the React renderer is gone.
+  const lanPage = path.join(root, 'out', 'lan-page')
+  const lanWasm = existsSync(path.join(lanPage, 'assets', 'wasm')) ? readdirSync(path.join(lanPage, 'assets', 'wasm')).filter((f) => f.endsWith('.wasm')) : []
+  if (!existsSync(path.join(lanPage, 'index.html')) || lanWasm.length === 0) fail('Resources/app holds out/lan-page (index.html and its wasm parts)')
+  else pass(`Resources/app holds out/lan-page (${lanWasm.length} wasm parts)`)
+  if (existsSync(path.join(root, 'out', 'renderer'))) fail('no out/renderer in the bundle (the React renderer is gone)')
   try {
     execFileSync(runtime, ['-e', `require(${JSON.stringify(path.join(root, 'node_modules', 'node-pty'))})`], asked)
     pass('cookrewd loads the bundle\'s node-pty')

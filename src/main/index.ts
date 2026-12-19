@@ -10408,15 +10408,11 @@ app.whenReady().then(async () => {
     browserTileWake: (ids) => tileWake.want(ids),
     // The layout stream's own path to it; every other socket to the cast exactly as before.
     onUpgrade: dispatchUpgrade(layoutRoute, (request, socket) => browserCast.upgrade(request, socket)),
-    // Built renderer bundle — served to phones so mobile gets the full
-    // desktop canvas UI. Dev proxies Vite so LAN phones get live code; a
-    // tailnet peer gets this bundle instead, because the unbundled graph is
-    // 159 dependent requests and a relayed link never finishes them.
-    rendererDir: path.join(dirname, '../renderer'),
+    // The machine's own page (scripts/lan-page-build.mjs): the wasm app's web build, served to
+    // phones so mobile gets the full canvas, beside out/daemon in every package.
+    pageDir: path.join(dirname, '../lan-page'),
     sealTerminus: () => sealTerminus,
-    sealMarks: () => sealMarks,
-    rendererDevUrl: process.env.ELECTRON_RENDERER_URL,
-    rendererSrcDir: path.join(app.getAppPath(), 'src/renderer/src')
+    sealMarks: () => sealMarks
   })
   registerIpc({ restoreCheckpoint, undoRestore })
   // Profiles outlive crashes, but not their browser nodes. Enumerate every
@@ -11775,7 +11771,7 @@ function registerIpc(handlers: RestoreHandlers): void {
   const guestDoor = installMachineGuest({
     relayed: (machineId, route, init) => machineRoad.relayed(machineId, route, init),
     keyOf: guestKeyOf,
-    asset: guestAssets(path.join(dirname, '../renderer'), process.env.ELECTRON_RENDERER_URL),
+    asset: guestAssets(path.join(dirname, '../lan-page')),
     locked: () => ownerLock.locked,
     // That machine no longer takes the key: dropped, and a new one asked for, as a fleet read does.
     refused: (machineId) => {

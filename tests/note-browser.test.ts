@@ -11,7 +11,7 @@ import { bootAuthSite, Client, desktopDevice, PASSWORD } from './support/auth-si
 const port = Number(process.env.NOTE_QA_CHROME_PORT)
 it.skipIf(!port)('keeps edits on-device and saves only the reviewed copy after Console handoff', async () => {
   let api = ''
-  const connectScript = readFileSync('src/renderer/public/note-connect.js', 'utf8')
+  const connectScript = readFileSync('resources/console-public/note-connect.js', 'utf8')
   const consoleServer = createServer((request, response) => {
     const script = request.url === '/note-connect.js'
     response.writeHead(200, { 'content-type': script ? 'text/javascript' : 'text/html' })

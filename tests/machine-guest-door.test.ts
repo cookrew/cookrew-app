@@ -5,7 +5,6 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   builtAssetPath,
   createMachineGuestDoor,
-  devAssetAllowed,
   guestAttach,
   guestBootScript,
   guestResponseHeaders,
@@ -263,11 +262,6 @@ describe('the build’s files', () => {
     expect(builtAssetPath(root, '/.env')).toBeNull()
     expect(builtAssetPath(root, '/')).toBeNull()
     expect(builtAssetPath(root, '/%E0%A4%A')).toBeNull()
-  })
-
-  it('in development, the page and its module graph from the local server, nothing else', () => {
-    for (const ok of ['/', '/index.html', '/src/main.tsx', '/@vite/client', '/node_modules/.vite/deps/react.js']) expect(devAssetAllowed(ok), ok).toBe(true)
-    for (const no of ['/favicon.svg', '/api/x', '/etc/passwd']) expect(devAssetAllowed(no), no).toBe(false)
   })
 })
 

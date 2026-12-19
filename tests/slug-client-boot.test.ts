@@ -2,7 +2,7 @@
 // that workspace, while the desktop looks at another one.
 //
 // slug-stream-scope.test.ts pins the SIGNAL layer. This pins the two ends the
-// signal runs between: the boot script the client is served, and the canvas
+// signal runs between: the <meta> tags the page is served, and the canvas
 // handleMobileApi answers with when a scope travels on the request.
 
 import { mkdtempSync } from 'node:fs'
@@ -11,7 +11,7 @@ import path from 'node:path'
 import { Readable } from 'node:stream'
 import type http from 'node:http'
 import { describe, expect, it } from 'vitest'
-import { remoteBoot } from '../src/main/mobile-server'
+import { pageMeta } from '../src/main/mobile-server'
 import { handleMobileApi, type MobileApiDeps } from '../src/main/mobile-api'
 import { WorkspaceStore } from '../src/main/store'
 import type { TerminalNodeData } from '../src/shared/model'
@@ -55,29 +55,29 @@ function stubResponse(): {
   return { response, captured }
 }
 
-describe('the boot script tells the client which workspace it is for', () => {
-  it('carries the slug when served under one', () => {
-    expect(remoteBoot('playground')).toContain('window.COOKREW_SLUG = "playground"')
+describe('the page is told which workspace it is for (connect_web.go · lanClient)', () => {
+  it('marks the page as the machine’s own and carries the slug when served under one', () => {
+    expect(pageMeta('playground')).toContain('<meta name="cookrew-machine" content="self" />')
+    expect(pageMeta('playground')).toContain('<meta name="cookrew-slug" content="playground" />')
   })
 
   it('carries an empty slug at the unslugged root', () => {
-    // api-base then makes apiPath the identity, so every existing phone
+    // The page's client then reads the root, so every existing phone
     // bookmark keeps behaving exactly as it did.
-    expect(remoteBoot(null)).toContain('window.COOKREW_SLUG = ""')
+    expect(pageMeta(null)).toContain('<meta name="cookrew-slug" content="" />')
   })
 
-  it('escapes so a hostile slug cannot close the script tag', () => {
-    // Caught a real hole when written: JSON.stringify escapes quotes and
-    // backslashes but NOT '<' or '/', so `</script>` survived it intact. The
-    // route splitter allow-lists the minted shape, so this was unreachable —
+  it('escapes so a hostile slug cannot leave the attribute', () => {
+    // The route splitter allow-lists the minted shape, so this is unreachable —
     // but a lock that only works because of the other lock is not a lock.
-    const hostile = remoteBoot('</script><script>alert(1)//')
-    expect(hostile).not.toContain('</script><script>alert(1)')
-    expect(hostile).toContain('\\u003c')
+    const hostile = pageMeta('"><script>alert(1)//')
+    expect(hostile).not.toContain('"><script>')
+    expect(hostile).not.toContain('<script')
+    expect(hostile).toContain('&#34;&#62;&#60;script&#62;')
   })
 
   it('leaves an ordinary slug readable', () => {
-    expect(remoteBoot('my-project-2')).toContain('window.COOKREW_SLUG = "my-project-2"')
+    expect(pageMeta('my-project-2')).toContain('content="my-project-2"')
   })
 })
 

@@ -109,7 +109,7 @@ function deps(): { value: MobileServerDeps; ptyReads: string[] } {
     traces: { latestCheckpoint: () => null },
     interactiveBrowserEnabled: () => false,
     pairingToken: TOKEN,
-    rendererDir: '/nonexistent'
+    pageDir: '/nonexistent'
   } as unknown as MobileServerDeps
   return { value, ptyReads }
 }

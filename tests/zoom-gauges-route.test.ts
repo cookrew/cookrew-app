@@ -110,7 +110,7 @@ const depsOf = (o: Options): MobileServerDeps =>
     pairingToken: ROOT,
     wallToken: WALL,
     perDeviceOnly: () => o.strict ?? false,
-    rendererDir: '/nonexistent',
+    pageDir: '/nonexistent',
     servedSlug: o.servedSlug,
     identity: { account: () => null, registryOrigin: () => 'https://cookrew.dev', admitted: createAdmittedDeviceStore({ base: temp.base }) }
   }) as unknown as MobileServerDeps

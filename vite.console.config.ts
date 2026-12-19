@@ -50,7 +50,7 @@ const local = process.env.COOKREW_CONSOLE_LOCAL === '1'
 /** The standalone relay nodes the page may reach: in its policy, and in a <meta> its router holds every node to. */
 const relays = relayOriginsFrom(process.env.COOKREW_RELAY_ORIGINS, local)
 const version = process.env.COOKREW_CONSOLE_VERSION ?? pkg.version
-const publicDir = path.join(root, 'src/renderer/public')
+const publicDir = path.join(root, 'resources/console-public')
 
 /** The page as a static host serves it: index.html, with the hosts written in, a worker and a version beside it. */
 function consolePage(): Plugin {
@@ -109,6 +109,7 @@ function consolePage(): Plugin {
 
 export default defineConfig({
   root: path.join(root, 'src/renderer'),
+  publicDir,
   // Set only by this build: the page registers its worker when it is there (console/register-worker.ts).
   define: { __COOKREW_CONSOLE_BUILD__: 'true' },
   plugins: [react(), consolePage()],

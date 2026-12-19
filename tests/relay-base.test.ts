@@ -1,11 +1,12 @@
 import { EventEmitter } from 'node:events'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { brotliCompressSync, brotliDecompressSync } from 'node:zlib'
 import type http from 'node:http'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { relayedRequest } from '../src/main/host-gate'
-import { handle, remoteBoot, type MobileServerDeps } from '../src/main/mobile-server'
+import { handle, pageMeta, type MobileServerDeps } from '../src/main/mobile-server'
 import { RELAY_MARKER, isLoopbackPeer } from '../src/main/relay-base'
 import { takeRelayDevice } from '../src/main/relay-device'
 
@@ -43,20 +44,19 @@ describe('who is on loopback', () => {
   })
 })
 
-describe('the boot script of a machine’s own page', () => {
+describe('what a machine’s own page is told', () => {
   it('carries no base, with a slug or without one', () => {
     for (const slug of [null, 'playground']) {
-      const boot = remoteBoot(slug)
-      expect(boot).not.toContain('COOKREW_BASE')
-      expect(boot).not.toMatch(/base/i)
-      expect(boot).toContain('window.COOKREW_MOBILE = 1')
+      const meta = pageMeta(slug)
+      expect(meta).not.toMatch(/base/i)
+      expect(meta).toContain('<meta name="cookrew-machine" content="self" />')
     }
-    expect(remoteBoot(null)).toContain('window.COOKREW_SLUG = ""')
-    expect(remoteBoot('playground')).toContain('window.COOKREW_SLUG = "playground"')
+    expect(pageMeta(null)).toContain('<meta name="cookrew-slug" content="" />')
+    expect(pageMeta('playground')).toContain('<meta name="cookrew-slug" content="playground" />')
   })
 
   it('takes nothing but the slug: there is no second thing to tell it', () => {
-    expect(remoteBoot.length).toBe(1)
+    expect(pageMeta.length).toBe(1)
   })
 })
 
@@ -129,7 +129,7 @@ describe('a request that still names a base', () => {
       traces: { latestCheckpoint: () => null },
       interactiveBrowserEnabled: () => false,
       pairingToken: 'pairing-token-for-the-page',
-      rendererDir: dir
+      pageDir: dir
     }) as unknown as MobileServerDeps
 
   const page = async (over: { headers?: Record<string, string>; peer: string }): Promise<Captured> => {
@@ -153,7 +153,7 @@ describe('a request that still names a base', () => {
       const plain = await page({ headers: marked, peer: arrival.peer })
       const named = await page({ headers: { ...marked, [STALE_HEADER]: OLD_BASE }, peer: arrival.peer })
       expect(plain.status, arrival.name).toBe(200)
-      expect(plain.body, arrival.name).toContain('window.COOKREW_MOBILE = 1')
+      expect(plain.body, arrival.name).toContain('<meta name="cookrew-machine" content="self" />')
       expect(named.status, arrival.name).toBe(plain.status)
       expect(named.body, arrival.name).toBe(plain.body)
       expect(named.headers, arrival.name).toEqual(plain.headers)
@@ -191,5 +191,32 @@ describe('a request that still names a base', () => {
       expect(named === null, arrival.name).toBe(!(arrival.marker && isLoopbackPeer(arrival.peer)))
       expect(takeRelayDevice(pageRequest({ headers: { ...marked, [STALE_HEADER]: OLD_BASE }, peer: arrival.peer })), arrival.name).toBeNull()
     }
+  })
+
+  it('sends a wasm part’s brotli copy to a phone that takes brotli, and the part itself to one that does not', async () => {
+    const part = '/assets/wasm/cookrew.abc.wasm'
+    mkdirSync(path.join(dir, 'assets/wasm'), { recursive: true })
+    const wasm = Buffer.from([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0])
+    writeFileSync(path.join(dir, part), wasm)
+    writeFileSync(path.join(dir, `${part}.br`), brotliCompressSync(wasm))
+    const get = async (acceptEncoding: string | null): Promise<{ captured: Captured; raw: Buffer }> => {
+      const request = pageRequest({ peer: '192.168.1.44', headers: acceptEncoding === null ? {} : { 'accept-encoding': acceptEncoding } })
+      request.url = part
+      const chunks: Buffer[] = []
+      const { response, captured } = fakeResponse(request)
+      const end = response.end.bind(response)
+      Object.assign(response, { end: (chunk?: Buffer) => { if (chunk) chunks.push(Buffer.from(chunk)); end(chunk) } })
+      await handle(request, response, deps())
+      return { captured, raw: Buffer.concat(chunks) }
+    }
+    const br = await get('gzip, deflate, br')
+    expect(br.captured.status).toBe(200)
+    expect(br.captured.headers['content-type']).toBe('application/wasm')
+    expect(br.captured.headers['content-encoding']).toBe('br')
+    expect(brotliDecompressSync(br.raw).equals(wasm)).toBe(true)
+    const refused = await get('br;q=0')
+    expect(refused.captured.headers['content-encoding']).toBeUndefined()
+    expect(refused.captured.headers['content-type']).toBe('application/wasm')
+    expect(refused.raw.equals(wasm)).toBe(true)
   })
 })

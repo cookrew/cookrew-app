@@ -89,7 +89,7 @@ const deps = (): MobileServerDeps =>
     interactiveBrowserEnabled: () => true,
     pairingToken: ROOT,
     perDeviceOnly: () => false,
-    rendererDir: '/nonexistent',
+    pageDir: '/nonexistent',
     browserThumb: () => FRAME,
     browserThumbRequested: (id: string) => void asked.push(id),
     browserTileWake: (ids: readonly string[]) => void woken.push([...ids]),

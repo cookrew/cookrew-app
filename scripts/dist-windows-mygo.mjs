@@ -29,6 +29,8 @@ const step = (cmd, args, env = process.env) => {
 }
 
 step('npm', ['run', 'daemon:build'])
+// The page its LAN server hands a phone (out/lan-page, mobile-server.ts).
+step('npm', ['run', 'lan:build'])
 step('npx', ['electron-vite', 'build'])
 step('npx', ['electron-builder', '--win', '-c.win.asar=false', '-c.nsis.include=resources/nsis/mygo-uninstall.nsh', ...process.argv.slice(2)], {
   ...process.env,

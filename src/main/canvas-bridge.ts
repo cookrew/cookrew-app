@@ -20,12 +20,11 @@ import { bodiless } from './http-compress'
  * trust boundary the desktop's own renderer already uses; what leaves the
  * machine is the relay's TLS, and (when the seal lands) the seal under it.
  *
- * WHY THE MARKER HEADER. `rendererSourceFor` gives loopback clients Vite's
- * live module graph — 159 requests and six levels of import waterfall — which
- * is the exact payload shape a relayed link cannot carry. Without the marker
- * every relayed phone would be served the dev graph in development and show
- * white. `x-cookrew-relay: 1` says "this peer is not really local", and it is
- * set HERE rather than inferred there because only this file knows it.
+ * WHY THE MARKER HEADER. A relayed request reaches the server from loopback,
+ * and loopback is trusted in ways a phone is not (console-pointer.ts,
+ * relay-device.ts). `x-cookrew-relay: 1` says "this peer is not really
+ * local", and it is set HERE rather than inferred there because only this
+ * file knows it.
  *
  * NO REQUEST IS SPECIAL, INCLUDING THE FIRST. A phone is authorised at this
  * Mac by the pairing token, on the relay exactly as on the LAN, so there is

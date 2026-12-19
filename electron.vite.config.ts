@@ -62,6 +62,7 @@ export default defineConfig({
       assetsInlineLimit: inlineAsset,
       rollupOptions: { output: { manualChunks: entryChunk } }
     },
+    publicDir: path.join(root, 'resources/console-public'),
     plugins: [react(), keepRecentChunks()]
   }
 })

@@ -162,7 +162,7 @@ function room(options: { guests?: string[]; ask?: (prompt: string) => Promise<st
     interactiveBrowserEnabled: () => false,
     pairingToken: ROOT,
     perDeviceOnly: () => false,
-    rendererDir: '/nonexistent',
+    pageDir: '/nonexistent',
     sandboxes: () => null,
     room: () => door,
     identity: { account: () => ({ username: OWNER, deviceId: SANDBOX, name: 'Lab' }), registryOrigin: () => 'https://cookrew.dev', admitted: { deviceFor: () => null, accepts: () => false, record: () => undefined, live: () => [] } }

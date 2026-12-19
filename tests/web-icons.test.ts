@@ -3,7 +3,7 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 const root = path.resolve(__dirname, '..')
-const publicDir = path.join(root, 'src/renderer/public')
+const publicDir = path.join(root, 'resources/console-public')
 const index = readFileSync(path.join(root, 'src/renderer/index.html'), 'utf8')
 const consolePage = readFileSync(path.join(root, 'src/renderer/console.html'), 'utf8')
 const manifest = JSON.parse(readFileSync(path.join(publicDir, 'manifest.webmanifest'), 'utf8')) as {

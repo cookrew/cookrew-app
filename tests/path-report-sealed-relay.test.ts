@@ -85,7 +85,7 @@ const macDeps = (terminus: () => SealTerminus | undefined): MobileServerDeps =>
     pairingToken: OWNER,
     wallToken: WALL,
     perDeviceOnly: () => false,
-    rendererDir: '/nonexistent',
+    pageDir: '/nonexistent',
     sealTerminus: terminus,
     identity: {
       account: () => null,
