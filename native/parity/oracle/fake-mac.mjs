@@ -80,6 +80,11 @@ const machine = async (req, res, sealed) => {
     if (!tokens.has(auth.replace(/^Bearer /, ''))) return json(res, 401, { error: 'unauthorized' })
     return json(res, 200, url.pathname === '/api/fleet' ? config.fleet : config.gauges)
   }
+  // The account's face (mobile-api.ts · /api/account): set by the test when it draws the avatar.
+  if (url.pathname === '/api/account' && req.method === 'GET' && config.account) {
+    if (!tokens.has(auth.replace(/^Bearer /, ''))) return json(res, 401, { error: 'unauthorized' })
+    return json(res, 200, config.account)
+  }
   // The Devices level's prompt box (new-agent-call.ts): the harnesses offered, and a new agent made.
   if (url.pathname === '/api/presets' && req.method === 'GET' && config.presets) {
     if (!tokens.has(auth.replace(/^Bearer /, ''))) return json(res, 401, { error: 'unauthorized' })

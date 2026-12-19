@@ -38,8 +38,15 @@ func TestConsoleWasmFixture(t *testing.T) {
 				map[string]any{"id": "b1", "kind": "browser", "title": "Pull request", "host": "github.com"}}},
 			map[string]any{"id": "a2", "name": "Builder", "harness": "Codex", "phase": "thinking", "task": "ship the search", "attachments": []any{}},
 		}, "loose": []any{}}}}
-	mac := consoletest.StartMac(t, map[string]any{"code": base64.RawURLEncoding.EncodeToString(code), "machineId": macID, "grant": "the-pass", "fleet": fleet, "gauges": map[string]any{"cpuPercent": 12},
-		"presets": []any{map[string]any{"name": "Claude Code"}, map[string]any{"name": "Codex"}, map[string]any{"name": "Shell"}}})
+	macConfig := map[string]any{"code": base64.RawURLEncoding.EncodeToString(code), "machineId": macID, "grant": "the-pass", "fleet": fleet, "gauges": map[string]any{"cpuPercent": 12},
+		"presets": []any{map[string]any{"name": "Claude Code"}, map[string]any{"name": "Codex"}, map[string]any{"name": "Shell"}}}
+	// COOKREW_WASM_AVATAR=<file holding a data: URL>: the account's face the Mac answers (/api/account).
+	if f := os.Getenv("COOKREW_WASM_AVATAR"); f != "" {
+		if raw, err := os.ReadFile(f); err == nil {
+			macConfig["account"] = map[string]any{"username": "drej", "displayName": "Drej", "avatar": string(raw)}
+		}
+	}
+	mac := consoletest.StartMac(t, macConfig)
 	reg := consoletest.NewRegistry(t)
 	// COOKREW_WASM_SIGNIN_PASS=1: the sign-in brings the device pass, as the live registry's does.
 	reg.SignInPass = os.Getenv("COOKREW_WASM_SIGNIN_PASS") == "1"
