@@ -29,6 +29,7 @@ import { homedir } from 'node:os'
 import path from 'node:path'
 import { AcpBackend } from './host/acp.mjs'
 import { AlmaBackend } from './host/alma.mjs'
+import { KeyReader, HOLD_MS, stripReplyRemnants } from './host/keys.mjs'
 import { Screen } from './host/ui.mjs'
 
 delete process.env.ELECTRON_RUN_AS_NODE
@@ -496,7 +497,7 @@ async function command(text) {
 }
 
 async function submit() {
-  const text = buffer
+  const text = stripReplyRemnants(buffer)
   buffer = ''
   if (!text.trim()) return screen.redrawPrompt()
   if (state !== 'idle') {
@@ -510,27 +511,23 @@ async function submit() {
 
 // ---- keys ----
 
-let pasting = false
+const keys = new KeyReader()
+let holdTimer = null
 
 function onKeys(data) {
-  let at = 0
-  while (at < data.length) {
-    if (data.startsWith('\x1b[200~', at)) { pasting = true; at += 6; continue }
-    if (data.startsWith('\x1b[201~', at)) { pasting = false; at += 6; continue }
-    if (pasting) {
-      const end = data.indexOf('\x1b[201~', at)
-      const chunk = data.slice(at, end < 0 ? data.length : end)
-      buffer += chunk.replace(/\r\n?/g, '\n')
-      at += chunk.length
-      screen.buffer = buffer
-      screen.redrawPrompt()
-      continue
-    }
-    const seq = /^\x1b\[[0-9;]*[A-Za-z~]/.exec(data.slice(at))
-    if (seq) { onSequence(seq[0]); at += seq[0].length; continue }
-    onKey(data[at])
-    at += 1
+  if (holdTimer) { clearTimeout(holdTimer); holdTimer = null }
+  onEvents(keys.feed(data))
+  if (keys.holding) holdTimer = setTimeout(() => { holdTimer = null; onEvents(keys.flush()) }, HOLD_MS)
+}
+
+function onEvents(events) {
+  let typed = false
+  for (const event of events) {
+    if (event.t === 'seq') onSequence(event.seq)
+    else if (event.t === 'key') onKey(event.key)
+    else { buffer += event.text; typed = true }
   }
+  if (typed) { screen.buffer = buffer; screen.redrawPrompt() }
 }
 
 function onSequence(seq) {
