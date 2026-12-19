@@ -314,30 +314,48 @@ describe('fsBootDir', () => {
   })
 })
 
-// The moves index.ts makes to take the seed over (adoptSeed), on a real store:
-// the seed ends with the boot's name and the boot's folder as its only one.
+// Taking the seed over (index.ts adoptSeed → sandbox-seed.ts), on a real store:
+// the seed ends with the boot's name and the boot's folder as its primary.
 describe('taking the seed over, on the store', () => {
-  it('renames it and makes the boot folder its one directory', async () => {
+  const onStore = async (live: boolean) => {
     const { WorkspaceStore } = await import('../src/main/store')
+    const { takeSeedOver } = await import('../src/main/sandbox-seed')
+    const { DEFAULT_TERMINAL_SIZE } = await import('../src/shared/model')
+    const { mkdirSync } = await import('node:fs')
     const base = mkdtempSync(path.join(tmpdir(), 'cookrew-seed-'))
     const work = path.join(base, 'work', 'main')
-    const { mkdirSync } = await import('node:fs')
     mkdirSync(work, { recursive: true })
-    try {
-      const store = new WorkspaceStore(path.join(base, 'data'))
-      const seed = store.list().workspaces
-      expect(seed).toHaveLength(1)
-      const id = seed[0].id
-      const before = seed[0].dirs
-      store.renameWorkspace(id, 'main')
-      store.addWorkspaceDir(id, work)
-      store.setPrimaryDir(id, work)
-      for (const old of before) if (old !== work) store.removeWorkspaceDir(id, old)
-      const after = store.list().workspaces
-      expect(after).toHaveLength(1)
-      expect(after[0]).toMatchObject({ id, name: 'main', dir: work, dirs: [work] })
-    } finally {
-      rmSync(base, { recursive: true, force: true })
+    const store = new WorkspaceStore(path.join(base, 'data'))
+    const seed = store.list().workspaces
+    expect(seed).toHaveLength(1)
+    const id = seed[0].id
+    const old = seed[0].dir
+    // The Conductor this app starts on the seed, in its folder, before the boot runs.
+    if (live) store.addNode({ kind: 'terminal', id: 'conductor', name: 'Conductor', preset: 'Shell', command: '', cwd: old, orch: true, role: null, position: { x: 0, y: 0 }, size: DEFAULT_TERMINAL_SIZE }, id)
+    const moves = {
+      store,
+      addDir: (w: string, d: string) => store.addWorkspaceDir(w, d),
+      setPrimary: (w: string, d: string) => store.setPrimaryDir(w, d),
+      removeDir: (w: string, d: string) => store.removeWorkspaceDir(w, d)
     }
+    const taken = takeSeedOver(moves, id, "anvztor's workspace", work)
+    const after = store.list().workspaces
+    rmSync(base, { recursive: true, force: true })
+    return { taken, id, old, work, after }
+  }
+
+  it('renames it and makes the boot folder its one directory', async () => {
+    const { taken, id, work, after } = await onStore(false)
+    expect(taken).toBe(true)
+    expect(after).toHaveLength(1)
+    expect(after[0]).toMatchObject({ id, name: "anvztor's workspace", dir: work, dirs: [work] })
+  })
+
+  // 0.8.133–0.8.150: every new sandbox failed "Cannot remove a directory a live terminal is using".
+  it('keeps a folder a live terminal runs in, and does not fail', async () => {
+    const { taken, id, old, work, after } = await onStore(true)
+    expect(taken).toBe(true)
+    expect(after).toHaveLength(1)
+    expect(after[0]).toMatchObject({ id, name: "anvztor's workspace", dir: work, dirs: [work, old] })
   })
 })
