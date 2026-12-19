@@ -126,6 +126,31 @@ type CardStorage interface {
 	CardStorage(ctx context.Context, browserID string) (*PageStorage, error)
 }
 
+// CardStorageSave is a CardCookies that also takes the web view's localStorage
+// of the card's origin back into the card's Chrome (card-signin.ts ·
+// writeCardSignin, 12-19): a site signed in there on the phone was otherwise
+// still signed out in the card the agents drive.
+type CardStorageSave interface {
+	SaveCardStorage(ctx context.Context, browserID string, storage PageStorage) error
+}
+
+func (r *Remote) SaveCardStorage(ctx context.Context, id string, storage PageStorage) error {
+	if storage.Items == nil {
+		storage.Items = [][2]string{}
+	}
+	var answer struct {
+		Reason string `json:"reason"`
+	}
+	body := map[string]any{"cookies": []CardCookie{}, "storage": storage}
+	if err := r.API.Do(ctx, http.MethodPost, cardSigninPath(id), body, &answer); err != nil {
+		return err
+	}
+	if answer.Reason != "" {
+		return errors.New(answer.Reason)
+	}
+	return nil
+}
+
 func (r *Remote) CardStorage(ctx context.Context, id string) (*PageStorage, error) {
 	var answer struct {
 		Storage *PageStorage `json:"storage"`

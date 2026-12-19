@@ -131,6 +131,8 @@ export interface CardSigninDeps {
   readonly save: (cardId: string, cookies: readonly VaultCookie[]) => Promise<{ readonly saved: number } | { readonly reason: string }>
   /** READ_STORAGE_SCRIPT's answer in the card's Chrome, once its page is on origin (liveStorage); null when there is none. */
   readonly readStorage?: (cardId: string, origin: string) => Promise<unknown>
+  /** Write the phone's localStorage of the card's origin into its Chrome's page (writeStorageScript); how many items took. */
+  readonly writeStorage?: (cardId: string, storage: PageStorage) => Promise<number>
 }
 
 export type SigninRead =
@@ -150,13 +152,37 @@ export async function readCardSignin(deps: CardSigninDeps, cardId: string): Prom
   return storage === null ? { url, cookies } : { url, cookies, storage }
 }
 
-export async function writeCardSignin(deps: CardSigninDeps, cardId: string, given: unknown): Promise<{ readonly saved: number } | { readonly reason: string }> {
+/**
+ * What the phone's web view gives back: the site's cookies and, from 12-19, the page's
+ * localStorage of the card's own origin. Before, storage went one way only (Mac → phone):
+ * a site that keeps its sign-in there (measured on a fixture: native/REMOTE-BROWSER.md) was
+ * signed in on the phone and still signed out in the card the agents drive.
+ */
+export async function writeCardSignin(
+  deps: CardSigninDeps,
+  cardId: string,
+  given: unknown,
+  storage?: unknown
+): Promise<{ readonly saved: number; readonly stored?: number } | { readonly reason: string }> {
   const url = deps.pageOf(cardId)
   const host = url === null ? null : pageHost(url)
   if (host === null) return { reason: 'not_a_card' }
   if (!Array.isArray(given) || given.length > SIGNIN_COOKIES_MAX) return { reason: 'bad_cookies' }
   // Only the card's own site: a phone cannot write another site's sign-ins through it.
   const cookies = siteCookies(host, given.map(vaultCookieFrom).filter((c): c is VaultCookie => c !== null))
-  if (cookies.length === 0) return { saved: 0 }
-  return deps.save(cardId, cookies)
+  // Only the card's own ORIGIN's storage, held to the same bounds as the way out (storageFor).
+  const origin = url === null ? null : pageOrigin(url)
+  const items = origin !== null && storage !== undefined && deps.writeStorage ? storageFor(origin, storage) : null
+  const stored = items ? await deps.writeStorage!(cardId, items).catch(() => 0) : undefined
+  const wrote = cookies.length === 0 ? { saved: 0 } : await deps.save(cardId, cookies)
+  return stored === undefined || 'reason' in wrote ? wrote : { ...wrote, stored }
+}
+
+/**
+ * The script that writes a phone's localStorage items into the card's page, only while that
+ * page is on their origin (-1 when it is not: nothing written). Keys are set, never cleared:
+ * as with cookies, what is missing on the phone is not a deletion (signin-jar.ts).
+ */
+export function writeStorageScript(storage: PageStorage): string {
+  return `(() => { if (location.origin !== ${JSON.stringify(storage.origin)}) return -1; const items = ${JSON.stringify(storage.items)}; let n = 0; for (const [k, v] of items) { try { localStorage.setItem(k, v); n++ } catch {} } return n })()`
 }

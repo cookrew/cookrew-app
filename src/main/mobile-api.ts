@@ -2287,8 +2287,8 @@ export async function handleMobileApi(
       respondJson(response, "reason" in read ? 404 : 200, read);
       return true;
     }
-    const body = await readJson<{ cookies?: unknown }>(request).catch(() => null);
-    const wrote = await writeCardSignin(deps.cardSignin, cardId, body?.cookies);
+    const body = await readJson<{ cookies?: unknown; storage?: unknown }>(request).catch(() => null);
+    const wrote = await writeCardSignin(deps.cardSignin, cardId, body?.cookies, body?.storage);
     respondJson(response, "reason" in wrote ? 400 : 200, wrote);
     return true;
   }
