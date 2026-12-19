@@ -66,6 +66,17 @@ describe('the prompt', () => {
     expect(PROMPT).toContain('"#agent-rules"')
     for (const kind of ['coordinator', 'orchestrator', 'executor']) expect(PROMPT).toContain(`- ${kind}:`)
   })
+
+  // A gateway that serves the model through its own Claude Code (Magpie's
+  // Claude bridge) hands the card's tools over as mcp__tools__<Name>; a bare
+  // "Bash" there answers "Bash is disabled for this session, in subagents as
+  // well as here", and agents gave up whole turns on it (12-08, 12-19).
+  it('tells the agent a refused tool name is a wrong name, never a disabled tool', () => {
+    expect(PROMPT).toContain('mcp__tools__Bash')
+    expect(PROMPT).toContain('"No such tool available"')
+    expect(PROMPT).toContain('"is disabled for this session"')
+    expect(PROMPT).toContain('exact name in your tool list')
+  })
 })
 
 describe('the launch line', () => {

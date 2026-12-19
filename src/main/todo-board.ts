@@ -70,6 +70,17 @@ export interface BoardPromptInput {
   role: string | null
 }
 
+/**
+ * A model gateway can serve a card through its own Claude Code (Magpie's
+ * Claude bridge), with that run's built-in tools off and the card's tools
+ * handed over as mcp__tools__<Name>. A bare "Bash" there is the switched-off
+ * built-in, refused as "Bash is disabled for this session, in subagents as
+ * well as here", and agents read that as every tool gone and gave up the
+ * turn (12-08, 12-19). The tools were there all along under their prefix.
+ */
+const TOOL_NAMES_NOTE =
+  'Your tools are never switched off in the middle of a session. Through a model gateway they can carry a prefix (mcp__tools__Bash for Bash, mcp__tools__Read for Read). When a call answers "No such tool available" or says a tool "is disabled for this session", the name was wrong, not the tool: call it again by the exact name in your tool list and go on. Never stop a task, or tell the owner your tools are off, because of that answer.'
+
 /** What every agent is told about the board. English: it is the product's own wording. */
 export function boardPrompt({ url, card, name, role }: BoardPromptInput): string {
   const me = boardName(name)
@@ -91,7 +102,9 @@ export function boardPrompt({ url, card, name, role }: BoardPromptInput): string
     'When your turn ends, Cookrew puts every line you still hold FOR REVIEW, with your reply as its result and the cards you made in the turn: the owner (or a coordinator) accepts it or reopens it to you, and your next turn takes your newest one back. So mark a line done yourself when it really is done, and release one you will not finish.',
     'A refused command says why under its line and in "#log". Write your own short task summary; never paste the user’s prompt, a transcript, file contents, secrets, file paths, host names or account names. Do not use the owner’s cloud Save control.',
     '',
-    'When a site in a browser card wants a password, a code, a passkey or a CAPTCHA, never ask for it in the chat: leave the card on that page and run `cookrew browser handoff "<card>" "<what the owner should do, one line>"`. The owner is told on every screen and on their phone, signs in, and hands the card back; the command returns then (exit 0; 4 declined, 3 timed out: run it again to keep waiting). Take a snapshot afterwards. Their sign-in reaches their other browser cards by itself.'
+    'When a site in a browser card wants a password, a code, a passkey or a CAPTCHA, never ask for it in the chat: leave the card on that page and run `cookrew browser handoff "<card>" "<what the owner should do, one line>"`. The owner is told on every screen and on their phone, signs in, and hands the card back; the command returns then (exit 0; 4 declined, 3 timed out: run it again to keep waiting). Take a snapshot afterwards. Their sign-in reaches their other browser cards by itself.',
+    '',
+    TOOL_NAMES_NOTE
   ].join('\n')
 }
 
