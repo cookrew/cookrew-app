@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net"
+	"sync"
 	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/source"
@@ -48,50 +49,57 @@ func notAnsweringYet(err error) bool {
 	return errors.As(err, &netErr) && netErr.Timeout()
 }
 
-// firstLoad reads the workspace, then the list, until each has landed, been
-// superseded by a push, or failed for good, or ctx ends.
+// firstLoad reads the canvas and workspace list independently. Either one may
+// be slow or retry while the other is already usable.
 func (s *Store) firstLoad(ctx context.Context, src source.Source, update Updater, stateRev, listRev uint64) {
-	needState, needList := true, true
-	listShown := ""
-	for wait := firstLoadRetry; ; wait = min(2*wait, firstLoadMaxWait) {
-		if needState {
-			raw, err := tryRead(ctx, src.Workspace)
-			outcome := onUI(ctx, update, func() readOutcome {
-				if ctx.Err() != nil || s.stateRev != stateRev || s.pending {
-					return readDone
-				}
-				if err != nil {
-					s.Err = err.Error()
-					return failedOrRetry(err)
-				}
-				s.applyWorkspace(raw) // clears s.Err
+	var reads sync.WaitGroup
+	listShown := "" // read and written only on the UI thread
+	reads.Go(func() {
+		retryFirstRead(ctx, update, src.Workspace, func(raw json.RawMessage, err error) readOutcome {
+			if s.stateRev != stateRev || s.pending {
 				return readDone
-			})
-			needState = outcome == readRetry
+			}
+			if err != nil {
+				s.Err = err.Error()
+				listShown = ""
+				return failedOrRetry(err)
+			}
+			preserveListError := listShown != "" && s.Err == listShown
+			if s.applyWorkspace(raw) && preserveListError {
+				s.Err = listShown
+			}
+			return readDone
+		})
+	})
+	retryFirstRead(ctx, update, src.Workspaces, func(raw json.RawMessage, err error) readOutcome {
+		if s.listRev != listRev || s.pending {
+			return readDone
 		}
-		if needList {
-			raw, err := tryRead(ctx, src.Workspaces)
-			outcome := onUI(ctx, update, func() readOutcome {
-				if ctx.Err() != nil || s.listRev != listRev || s.pending {
-					return readDone
-				}
-				if err != nil {
-					if s.Err == "" || s.Err == listShown {
-						s.Err, listShown = err.Error(), err.Error()
-					}
-					return failedOrRetry(err)
-				}
-				s.applyList(raw)
-				if listShown != "" && s.Err == listShown {
-					// The list's own error, from a try of ours; a landed workspace read
-					// clears its own (applyWorkspace).
-					s.Err = ""
-				}
+		if err != nil {
+			if s.Err == "" || s.Err == listShown {
+				s.Err, listShown = err.Error(), err.Error()
+			}
+			return failedOrRetry(err)
+		}
+		s.applyList(raw)
+		if listShown != "" && s.Err == listShown {
+			s.Err = ""
+		}
+		listShown = ""
+		return readDone
+	})
+	reads.Wait()
+}
+
+func retryFirstRead(ctx context.Context, update Updater, read func(context.Context) (json.RawMessage, error), apply func(json.RawMessage, error) readOutcome) {
+	for wait := firstLoadRetry; ctx.Err() == nil; wait = min(2*wait, firstLoadMaxWait) {
+		raw, err := tryRead(ctx, read)
+		if onUI(ctx, update, func() readOutcome {
+			if ctx.Err() != nil {
 				return readDone
-			})
-			needList = outcome == readRetry
-		}
-		if !needState && !needList {
+			}
+			return apply(raw, err)
+		}) != readRetry {
 			return
 		}
 		select {

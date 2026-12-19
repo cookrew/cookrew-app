@@ -13,13 +13,17 @@ type resyncFake struct {
 
 func (r *resyncFake) ResyncFleet() { r.asked++ }
 
-func fleetEvent(t *testing.T, e map[string]any) json.RawMessage {
+func fleetEvent(t *testing.T, e map[string]any) FleetEvent {
 	t.Helper()
 	b, err := json.Marshal(e)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return b
+	var event FleetEvent
+	if err := json.Unmarshal(b, &event); err != nil {
+		t.Fatal(err)
+	}
+	return event
 }
 
 // A missed delta (owner 12-07: "所有agent状态都没同步"): the feed is asked to start
@@ -29,12 +33,12 @@ func TestFleetGapAsksForASnapshotAndKeepsTheView(t *testing.T) {
 	src := &resyncFake{m17Fake: newM17Fake(t)}
 	s := &Store{src: src}
 	agent := func(phase string) map[string]any { return map[string]any{"id": "a1", "name": "Ada", "phase": phase} }
-	snap := func(rev int, phase string) json.RawMessage {
+	snap := func(rev int, phase string) FleetEvent {
 		return fleetEvent(t, map[string]any{"type": "snapshot", "snapshot": map[string]any{"v": 1, "rev": rev, "workspaces": []any{
 			map[string]any{"id": "w1", "name": "W", "agents": []any{agent(phase)}},
 		}}})
 	}
-	delta := func(rev int, phase string) json.RawMessage {
+	delta := func(rev int, phase string) FleetEvent {
 		return fleetEvent(t, map[string]any{"type": "agent", "rev": rev, "workspaceId": "w1", "agent": agent(phase)})
 	}
 	phase := func() string {

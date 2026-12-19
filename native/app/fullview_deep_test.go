@@ -215,6 +215,40 @@ func deepStoreAs(t *testing.T, wrap func(*deepSource) source.Source) (*Store, *d
 	return s, deep, pump, cancel
 }
 
+type stalledChatHistory struct {
+	*deepSource
+	release <-chan struct{}
+}
+
+func (s stalledChatHistory) StreamBlocks(ctx context.Context, id string, c source.Cursor) (json.RawMessage, error) {
+	select {
+	case <-s.release:
+		return s.deepSource.StreamBlocks(ctx, id, c)
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+func TestTranscriptShowsNewestTurnWhileHistoryWaits(t *testing.T) {
+	release := make(chan struct{})
+	s, _, pump, cancel := deepStoreAs(t, func(src *deepSource) source.Source {
+		return stalledChatHistory{deepSource: src, release: release}
+	})
+	defer cancel()
+	tt := ui.NewTester(s.View, 1180, 760)
+	s.openFull("rr-reviewer")
+	pump("the latest turn", func() bool { tt.Frame(); return tt.HasText("Answer 120.") })
+	if len(s.chat.blocks) != 1 {
+		t.Fatalf("received %d turns while the history request was blocked", len(s.chat.blocks))
+	}
+	close(release)
+	pump("the history window", func() bool { return len(s.chat.blocks) > 1 })
+	tt.Frame()
+	if !tt.HasText("Answer 120.") {
+		t.Fatal("the latest turn left the screen after history arrived")
+	}
+}
+
 func TestTranscriptPagesBack(t *testing.T) {
 	s, src, pump, cancel := deepStore(t)
 	defer cancel()

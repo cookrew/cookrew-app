@@ -447,6 +447,18 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 	go s.runFaceClock(ctx)
 	go s.runShell(ctx)
 	go src.Follow(ctx, func(c source.Change) {
+		if c.Kind == source.FleetChanged {
+			// Decode the fleet before handing it to the UI, which only folds and draws it.
+			var event FleetEvent
+			if json.Unmarshal(c.Payload, &event) == nil {
+				update(func() {
+					if ctx.Err() == nil {
+						s.applyFleet(event)
+					}
+				})
+			}
+			return
+		}
 		update(func() {
 			if ctx.Err() != nil {
 				return
@@ -478,8 +490,6 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 				if json.Unmarshal(c.Payload, &b) == nil {
 					s.builds.saw(b.ID)
 				}
-			case source.FleetChanged:
-				s.applyFleet(c.Payload)
 			case source.RouteChanged:
 				s.applyRoute(c.Payload)
 			case source.AccountChanged:
@@ -675,13 +685,9 @@ const (
 	StopArtifacts              // the open workspace's browsers and notes
 )
 
-// applyFleet folds one event of this machine's feed in; a gap drops the
-// snapshot until the next one (fleet.ts: a rev not previous + 1).
-func (s *Store) applyFleet(raw json.RawMessage) {
-	var e FleetEvent
-	if json.Unmarshal(raw, &e) != nil {
-		return
-	}
+// applyFleet folds one event of this machine's feed in. After a revision gap,
+// hold the last view until the replacement snapshot arrives.
+func (s *Store) applyFleet(e FleetEvent) {
 	if len(s.Machines) == 0 || !s.Machines[0].Local {
 		s.Machines = append([]Machine{{ID: "this-desktop", Local: true, Online: true}}, s.Machines...)
 	}
