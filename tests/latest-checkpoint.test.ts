@@ -145,4 +145,28 @@ describe('TraceReader.latestCheckpoint', () => {
     const reader = new TraceReader(store)
     expect(await reader.latestCheckpoint('t-none')).toBeNull()
   })
+
+  it('concurrent asks for one card share a single read', async () => {
+    const { reader, nodeId } = boundClaude()
+    const [a, b] = [reader.latestCheckpoint(nodeId), reader.latestCheckpoint(nodeId)]
+    expect(a).toBe(b)
+    expect((await a)!.reply).toBe('reply 2')
+  })
+
+  // Perf 2026-12-20: one long-running turn in an 85 MB transcript used to grow
+  // the tail window to the whole file on every append.
+  it('an 85 MB open turn past the 4 MB cap: the last finished turn stands, memory stays flat, < 50 ms', async () => {
+    const { reader, nodeId, file } = boundClaude()
+    expect((await reader.latestCheckpoint(nodeId))!.reply).toBe('reply 2')
+    appendFileSync(file, `${JSON.stringify({ type: 'user', uuid: 'open', timestamp: iso(T0 + 9000), message: { role: 'user', content: 'a long job' } })}\n`)
+    const line = `${JSON.stringify({ type: 'assistant', timestamp: iso(T0 + 9500), message: { role: 'assistant', content: [{ type: 'text', text: 'x'.repeat(8 * 1024) }] } })}\n`
+    const block = line.repeat(Math.ceil((1024 * 1024) / line.length))
+    for (let i = 0; i < 85; i++) appendFileSync(file, block)
+    const before = process.memoryUsage().rss
+    const t0 = performance.now()
+    const cp = await reader.latestCheckpoint(nodeId)
+    expect(performance.now() - t0).toBeLessThan(50)
+    expect(process.memoryUsage().rss - before).toBeLessThan(64 * 1024 * 1024)
+    expect(cp!.reply).toBe('reply 2')
+  }, 30_000)
 })
