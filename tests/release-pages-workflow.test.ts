@@ -77,30 +77,15 @@ describe('the job that builds them', () => {
     expect(web).toContain('npm ci --ignore-scripts')
   })
 
-  // WHICH CONSOLE (0.7.4): the React one, as 0.7.1 built it, unless repository variable
-  // COOKREW_CONSOLE_ENGINE is wasm. Read as GitHub runs the job: the steps whose
-  // conditions hold, and the commands they run, in order.
-  const react = 'COOKREW_CONSOLE_VERSION="${GITHUB_REF_NAME#v}" npm run console:build'
+  // WHICH CONSOLE: the Wasm one, always (the React console went with the renderer, owner
+  // 2026-12-20). Read as GitHub runs the job: the steps whose conditions hold, and the
+  // commands they run, in order; COOKREW_CONSOLE_ENGINE no longer changes anything.
   const mygo = 'go tool mygo build -platform web'
   const pack = 'COOKREW_CONSOLE_VERSION="${GITHUB_REF_NAME#v}" node scripts/console-wasm.mjs native/build/web out/console'
 
-  it('builds the React console under the tag’s version by default, and holds it to the size gate', () => {
-    const settings: Record<string, string>[] = [{}, { COOKREW_CONSOLE_ENGINE: '' }, { COOKREW_CONSOLE_ENGINE: 'react' }, { COOKREW_CONSOLE_ENGINE: 'wasm2' }]
-    for (const vars of settings) {
-      const ran = stepsRun(web, vars)
-      const commands = ran.map((step) => step.run).join('\n')
-      expect(commands, JSON.stringify(vars)).toContain(react)
-      expect(commands.indexOf(react)).toBeLessThan(commands.indexOf('npm run console:size'))
-      expect(commands).not.toContain(mygo)
-      expect(commands).not.toContain('console-wasm.mjs')
-      expect(ran.some((step) => step.uses?.startsWith('actions/setup-go'))).toBe(false)
-    }
-  })
-
-  it('builds the Wasm console instead when COOKREW_CONSOLE_ENGINE is wasm', () => {
-    for (const engine of ['wasm', 'WASM']) {
-      // GitHub compares strings without regard to case.
-      const ran = stepsRun(web, { COOKREW_CONSOLE_ENGINE: engine })
+  it('builds the Wasm console under the tag’s version, whatever COOKREW_CONSOLE_ENGINE says, and holds it to the size gate', () => {
+    for (const engine of [undefined, '', 'react', 'wasm', 'WASM']) {
+      const ran = stepsRun(web, engine === undefined ? {} : { COOKREW_CONSOLE_ENGINE: engine })
       const commands = ran.map((step) => step.run).join('\n')
       expect(commands).not.toContain('npm run console:build')
       expect(ran.find((step) => step.uses?.startsWith('actions/setup-go'))?.text).toContain('go-version-file: native/go.mod')
