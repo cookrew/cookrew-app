@@ -224,6 +224,13 @@ export class HeadlessBrowserManager {
     if (existing) return existing
     const pending = this.starting.get(browserId)
     if (pending) return pending.promise
+    // A card being stopped (hibernation, a switch) still has its Chrome on the
+    // profile directory: a second one started now would find it locked.
+    const stopping = this.stopping.get(browserId)
+    if (stopping) {
+      await stopping.catch(() => undefined)
+      return this.ensure(browserId)
+    }
 
     const node = this.desired.get(browserId) ?? this.deps.resolveNode(browserId)
     if (!node || this.shuttingDown) return null
@@ -399,6 +406,46 @@ export class HeadlessBrowserManager {
     } finally {
       if (this.stopping.get(browserId) === operation) this.stopping.delete(browserId)
     }
+  }
+
+  /**
+   * IDLE HIBERNATION (perf, 2026-12-20). A card's headless Chrome is about
+   * 360 MB of the owner's memory (measured: 10 cards, 70 processes, 3.6 GB
+   * footprint) whether or not anyone looks at it. A Chrome card nobody has
+   * viewed or commanded for `idleMs` is stopped the way a workspace switch
+   * stops one (remove: cookies to the vault, profile kept). Its node stays on
+   * the canvas, and the next viewer or agent command starts it again through
+   * get(), on the page the node remembers. A page someone is on right now
+   * (inUse) counts as used this moment; a device that cannot say is never
+   * stopped, and neither is anything but a plain Chrome page.
+   * Returns the cards it stopped.
+   */
+  async hibernateIdle(idleMs: number): Promise<string[]> {
+    if (this.shuttingDown) return []
+    const now = (this.deps.now ?? Date.now)()
+    const due: string[] = []
+    for (const [id, instance] of this.instances) {
+      if (this.stopping.has(id) || this.backing.get(id) !== 'chrome') continue
+      const inUse = instance.inUse?.()
+      if (inUse !== false) {
+        if (inUse === true) this.touch(id)
+        continue
+      }
+      const last = this.lastUsed.get(id)
+      if (last === undefined) this.touch(id)
+      else if (now - last >= idleMs) due.push(id)
+    }
+    const stopped: string[] = []
+    for (const id of due) {
+      // Asked again just before: a viewer or a command may have come meanwhile.
+      const instance = this.instances.get(id)
+      const last = this.lastUsed.get(id)
+      if (!instance || instance.inUse?.() !== false || last === undefined) continue
+      if ((this.deps.now ?? Date.now)() - last < idleMs) continue
+      await this.remove(id).catch(() => undefined)
+      stopped.push(id)
+    }
+    return stopped
   }
 
   /** Permanent node deletion: stop first, then remove its persistent profile. */

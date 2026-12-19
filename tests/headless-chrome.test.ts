@@ -5,6 +5,8 @@ import {
   headlessLaunchArgs,
   internalPageKind,
   keychainOutOfReach,
+  pollDelayMs,
+  POLL_RELAXED_MS,
   shouldEmitFrame
 } from '../src/main/headless-chrome'
 
@@ -99,5 +101,21 @@ describe('headless static-frame liveness', () => {
 
   it('always emits changed frames', () => {
     expect(shouldEmitFrame('next', 'previous', 2, 1)).toBe(true)
+  })
+
+  it('compares the frames themselves: a JPEG equal to the last one is a repeat, any byte different is news', () => {
+    const frame = 'A'.repeat(200_000)
+    expect(shouldEmitFrame(`${frame}`, frame, 100, 1)).toBe(false)
+    expect(shouldEmitFrame(`${frame.slice(0, -1)}B`, frame, 100, 1)).toBe(true)
+  })
+})
+
+describe('poll pacing (perf 2026-12-20)', () => {
+  it('is fast only while the poll is the picture source; relaxed under a live screencast or with nobody watching', () => {
+    expect(pollDelayMs({ watched: true, screencastCovers: false })).toBe(66)
+    expect(pollDelayMs({ watched: true, screencastCovers: true })).toBe(POLL_RELAXED_MS)
+    expect(pollDelayMs({ watched: false, screencastCovers: false })).toBe(POLL_RELAXED_MS)
+    // Still well inside the heartbeat, so a still page keeps saying itself in time.
+    expect(POLL_RELAXED_MS).toBeLessThan(STATIC_FRAME_HEARTBEAT_MS)
   })
 })

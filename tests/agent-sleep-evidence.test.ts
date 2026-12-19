@@ -4,13 +4,14 @@
 // mid-turn — each claude was retrying an API request through a 502 spell, so
 // nothing new reached its transcript and Cookrew's own signals read idle.
 // These cases are what the evidence must now refuse.
-import { mkdtempSync, mkdirSync, utimesSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdtempSync, mkdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   descendantsOf,
   cronArmedIn,
+  resetCronScans,
   gatherSleepEvidence,
   lastEntryAt,
   sessionMoved,
@@ -210,6 +211,63 @@ describe('cronArmedIn — the whole transcript, because a recurring cron outlive
   it('an unreadable transcript reads as armed: what cannot be read stays awake', async () => {
     expect(await cronArmedIn(path.join(dir, 'gone.jsonl'), NOW)).toBe(true)
   })
+
+  // Perf 2026-12-20: the sweep asked again every minute and each ask streamed
+  // the whole file. The scan now resumes where it stopped.
+  it('resumes from where it stopped: a later CronDelete appended to the file is seen', async () => {
+    resetCronScans()
+    const f = file('grows.jsonl', [assistant(NOW - 60 * MIN, 'CronCreate', { cron: '7 * * * *', prompt: 'x' })])
+    expect(await cronArmedIn(f, NOW)).toBe(true)
+    appendFileSync(f, `${assistant(NOW - 10 * MIN, 'CronDelete', { id: 'x' })}\n`)
+    expect(await cronArmedIn(f, NOW)).toBe(false)
+  })
+
+  it('a last line with no newline yet counts now and is read again once it is finished', async () => {
+    resetCronScans()
+    const f = path.join(dir, 'partial.jsonl')
+    writeFileSync(f, assistant(NOW - 60 * MIN, 'CronCreate', { cron: '7 * * * *', prompt: 'x' }))
+    expect(await cronArmedIn(f, NOW)).toBe(true)
+    appendFileSync(f, `\n${assistant(NOW - 5 * MIN, 'CronDelete', { id: 'x' })}\n`)
+    expect(await cronArmedIn(f, NOW)).toBe(false)
+  })
+
+  it('a file replaced by a shorter one is scanned again from the start', async () => {
+    resetCronScans()
+    const f = file('replaced.jsonl', [
+      assistant(NOW - 60 * MIN, 'CronCreate', { cron: '7 * * * *', prompt: 'x' }),
+      JSON.stringify({ type: 'user', pad: 'p'.repeat(4096) })
+    ])
+    expect(await cronArmedIn(f, NOW)).toBe(true)
+    writeFileSync(f, `${JSON.stringify({ type: 'user' })}\n`)
+    expect(await cronArmedIn(f, NOW)).toBe(false)
+  })
+
+  it('a cron call split across read chunks is still found', async () => {
+    resetCronScans()
+    // Push the call across the 1 MB chunk boundary.
+    const pad = JSON.stringify({ type: 'user', pad: 'p'.repeat(1024 * 1024 - 40) })
+    const f = file('split.jsonl', [pad, assistant(NOW - 60 * MIN, 'CronCreate', { cron: '7 * * * *', prompt: 'x' })])
+    expect(await cronArmedIn(f, NOW)).toBe(true)
+  })
+
+  it('an 85 MB transcript: the first scan stays flat in memory, the next one reads only what was appended', async () => {
+    resetCronScans()
+    const f = path.join(dir, 'big.jsonl')
+    const line = `${JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'x'.repeat(8 * 1024) }] } })}\n`
+    const block = line.repeat(Math.ceil((1024 * 1024) / line.length))
+    writeFileSync(f, '')
+    for (let i = 0; i < 85; i++) appendFileSync(f, block)
+    appendFileSync(f, `${assistant(NOW - 60 * MIN, 'CronCreate', { cron: '7 * * * *', prompt: 'x' })}\n`)
+    globalThis.gc?.()
+    const before = process.memoryUsage().rss
+    expect(await cronArmedIn(f, NOW)).toBe(true)
+    expect(process.memoryUsage().rss - before).toBeLessThan(64 * 1024 * 1024)
+    appendFileSync(f, `${assistant(NOW - 5 * MIN, 'CronDelete', { id: 'x' })}\n`)
+    const t0 = performance.now()
+    expect(await cronArmedIn(f, NOW)).toBe(false)
+    expect(performance.now() - t0).toBeLessThan(50)
+    rmSync(f)
+  }, 30_000)
 })
 
 describe('lastEntryAt — what the transcript SAYS, not when the file was touched', () => {

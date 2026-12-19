@@ -24,10 +24,8 @@
 // sweep for every card).
 
 import { execFile } from 'node:child_process'
-import { createReadStream } from 'node:fs'
 import { open, readdir, stat } from 'node:fs/promises'
 import path from 'node:path'
-import { createInterface } from 'node:readline'
 import { promisify } from 'node:util'
 import { isPaneAgent } from '../shared/pane-agent.mjs'
 import type { SessionHolder } from './claude-live-session'
@@ -153,23 +151,107 @@ export function lastEntryAt(lines: readonly string[]): number | null {
 /** Recurring crons auto-expire after seven days (the CronCreate tool's contract). */
 export const CRON_LIFETIME_MS = 7 * 24 * 60 * 60_000
 
+/** What one transcript has said about crons so far, and where the scan stopped. */
+interface CronScan {
+  ino: number
+  /** Bytes consumed: every complete line before this offset has been scanned. */
+  offset: number
+  /** The Cron tool calls seen in those lines (a handful; never the lines). */
+  uses: ToolUse[]
+}
+
+/** Per transcript. Bounded: an evicted file scans again from the start, once. */
+const cronScans = new Map<string, CronScan>()
+export const CRON_SCAN_CACHE_MAX = 128
+const CRON_SCAN_CHUNK_BYTES = 1024 * 1024
+const CRON_NEEDLE = Buffer.from('"Cron')
+
+/** Test seam: forget every remembered scan. */
+export function resetCronScans(): void {
+  cronScans.clear()
+}
+
+/**
+ * The Cron tool calls in `bytes` (whole lines, or a final partial one). Only a
+ * line that contains `"Cron` is ever decoded: the rest of the transcript stays
+ * bytes, so an 85 MB file costs a byte search, not 85 MB of strings.
+ */
+function cronUsesIn(bytes: Buffer): ToolUse[] {
+  const lines: string[] = []
+  let at = bytes.indexOf(CRON_NEEDLE)
+  while (at !== -1) {
+    const start = bytes.lastIndexOf(0x0a, at) + 1
+    const newline = bytes.indexOf(0x0a, at)
+    const end = newline === -1 ? bytes.length : newline
+    lines.push(bytes.toString('utf8', start, end))
+    at = newline === -1 ? -1 : bytes.indexOf(CRON_NEEDLE, end)
+  }
+  return lines.length > 0 ? toolUsesIn(lines) : []
+}
+
 /**
  * A recurring cron is held in the claude process and dies with it, and it can
  * be days old: far outside the tail and the day loopStateOf believes. So the
- * last question before a sleep reads the whole transcript, once per sleep, not
- * per sweep. A transcript that cannot be read counts as armed.
+ * last question before a sleep needs the whole transcript. A transcript that
+ * cannot be read counts as armed.
+ *
+ * INCREMENTAL (perf, 2026-12-20). The sweep can nominate the same card every
+ * minute (a nominee that putAgentToSleep then declines keeps its window), and
+ * this used to stream the whole file through readline each time: measured on
+ * the owner's machine, 7–10 transcripts up to 62 MB re-read every 60 s and the
+ * daemon's RSS 190 MB → 1.1 GB per sweep. Now the scan remembers how far it
+ * got and the Cron calls it saw; a file that only grew is read from there, a
+ * file that shrank or was replaced (another inode) is read again from 0. Read
+ * in fixed 1 MB chunks, so memory stays flat whatever the file's size.
  */
 export async function cronArmedIn(transcript: string, now: number): Promise<boolean> {
-  const lines: string[] = []
+  let uses: ToolUse[]
   try {
-    const reader = createInterface({ input: createReadStream(transcript, { encoding: 'utf8' }), crlfDelay: Infinity })
-    for await (const line of reader) if (line.includes('"Cron')) lines.push(line)
+    const handle = await open(transcript, 'r')
+    try {
+      const st = await handle.stat()
+      const known = cronScans.get(transcript)
+      const scan: CronScan =
+        known && known.ino === st.ino && known.offset <= st.size ? known : { ino: st.ino, offset: 0, uses: [] }
+      let carry: Buffer[] = []
+      let carryBytes = 0
+      let position = scan.offset
+      const chunk = Buffer.alloc(CRON_SCAN_CHUNK_BYTES)
+      while (position < st.size) {
+        const { bytesRead } = await handle.read(chunk, 0, Math.min(chunk.length, st.size - position), position)
+        if (bytesRead === 0) break
+        position += bytesRead
+        const read = chunk.subarray(0, bytesRead)
+        const lastNewline = read.lastIndexOf(0x0a)
+        if (lastNewline === -1) {
+          carry.push(Buffer.from(read))
+          carryBytes += bytesRead
+          continue
+        }
+        const head = read.subarray(0, lastNewline + 1)
+        const complete = carryBytes > 0 ? Buffer.concat([...carry, head], carryBytes + head.length) : head
+        scan.uses.push(...cronUsesIn(complete))
+        scan.offset += complete.length
+        const tail = read.subarray(lastNewline + 1)
+        carry = tail.length > 0 ? [Buffer.from(tail)] : []
+        carryBytes = tail.length
+      }
+      // A final line with no newline yet is read (it may be a whole record) but
+      // not consumed: the next scan starts at its first byte again.
+      const pending = carryBytes > 0 ? cronUsesIn(Buffer.concat(carry, carryBytes)) : []
+      cronScans.delete(transcript)
+      cronScans.set(transcript, scan)
+      while (cronScans.size > CRON_SCAN_CACHE_MAX) cronScans.delete(cronScans.keys().next().value as string)
+      uses = [...scan.uses, ...pending]
+    } finally {
+      await handle.close()
+    }
   } catch {
     return true
   }
-  const uses = toolUsesIn(lines).filter((u) => now - u.at <= CRON_LIFETIME_MS)
-  const created = uses.filter((u) => u.name === 'CronCreate' && u.input.recurring !== false).length
-  return created > uses.filter((u) => u.name === 'CronDelete').length
+  const live = uses.filter((u) => now - u.at <= CRON_LIFETIME_MS)
+  const created = live.filter((u) => u.name === 'CronCreate' && u.input.recurring !== false).length
+  return created > live.filter((u) => u.name === 'CronDelete').length
 }
 
 /**

@@ -132,6 +132,12 @@ const TRACE_MEMO_KEEP_NEWEST = 3
  */
 const TRACE_MEMO_MIN_RESIDENCY_MS = 15_000
 
+/**
+ * The most latestCheckpoint ever reads from a transcript's end. A turn longer
+ * than this keeps the card on the previous finished turn until it ends.
+ */
+export const LATEST_TAIL_CAP_BYTES = 4 * 1024 * 1024
+
 export interface MemoEvictionPolicy {
   maxCount: number
   maxBytes: number
@@ -302,6 +308,8 @@ export class TraceReader {
    * a matching stat returns the cached turn with NO open/read/parse, turning a
    * fleet poll tick from N reads into N cheap stats.
    */
+  /** latestCheckpoint reads in flight, by terminal: concurrent asks share one. */
+  private latestReads = new Map<string, Promise<{ prompt: string; reply: string; title?: string } | null>>()
   private latestCache = new Map<
     string,
     {
@@ -628,9 +636,22 @@ export class TraceReader {
    * the cost this tier exists to avoid. Callers that need a count pay for it on
    * zoom (the full paged parse) or from a persisted counter.
    */
-  async latestCheckpoint(
+  latestCheckpoint(
     terminalId: string,
     tailBytes = 256 * 1024
+  ): Promise<{ prompt: string; reply: string; title?: string } | null> {
+    // Concurrent asks for one card (the IPC poll and a phone, two canvases)
+    // share one stat/read/parse.
+    const pending = this.latestReads.get(terminalId)
+    if (pending) return pending
+    const read = this.readLatestCheckpoint(terminalId, tailBytes).finally(() => this.latestReads.delete(terminalId))
+    this.latestReads.set(terminalId, read)
+    return read
+  }
+
+  private async readLatestCheckpoint(
+    terminalId: string,
+    tailBytes: number
   ): Promise<{ prompt: string; reply: string; title?: string } | null> {
     const spec = this.watchSpec(terminalId)
     if (!spec || !existsSync(spec.file)) return null
@@ -661,9 +682,14 @@ export class TraceReader {
     // Escalate the window until it holds a COMPLETE turn. A turn only parses
     // when the window contains its opening user line, so a single heavy turn
     // (huge tool output — a session mid-flight can exceed 256 KB in one turn)
-    // reads empty from a small tail. Grow 256 KB → 1 MB → 4 MB → whole file
-    // until a record appears; the common case still pays one 256 KB read.
-    for (let window = tailBytes; ; window = Math.min(window * 4, size)) {
+    // reads empty from a small tail. Grow 256 KB → 1 MB → 4 MB, and NO further
+    // (perf, 2026-12-20): the whole-file step turned one long-running turn in
+    // an 85 MB transcript into an 85 MB read + parse on every append. Past the
+    // cap the card keeps the last turn it showed for this file (still the
+    // newest COMPLETE one — the open turn has not finished), or none.
+    const lastKnown = cached && cached.file === spec.file ? cached.value : null
+    const cap = Math.max(tailBytes, LATEST_TAIL_CAP_BYTES)
+    for (let window = Math.min(tailBytes, cap); ; window = Math.min(window * 4, size, cap)) {
       let records: TurnRecord[]
       try {
         const start = Math.max(0, size - window)
@@ -695,8 +721,9 @@ export class TraceReader {
         })
       }
       // No complete turn in this window. If we have now read the whole file,
-      // there genuinely is none; otherwise grow and retry.
+      // there genuinely is none; at the cap, the last one known stands.
       if (size - window <= 0) return remember(null)
+      if (window >= cap) return remember(lastKnown)
     }
   }
 
