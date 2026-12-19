@@ -8,8 +8,6 @@ import (
 
 	"github.com/cookrew/cookrew-app/native/core/source"
 	"github.com/egoist/mygo/audio"
-	_ "github.com/egoist/mygo/audio/aac"
-	_ "github.com/egoist/mygo/audio/mp4"
 )
 
 // Voice in the box (use-spoken-replies.ts, reply-voice.ts, use-dictation.ts):
@@ -109,7 +107,7 @@ func (s *Store) readAloud(text string) {
 				fail = "The reply could not be read aloud: " + err.Error()
 				break
 			}
-			snd, err := audio.DecodeSound(b)
+			snd, err := decodeSpoken(b) // spoken_native.go, spoken_js.go
 			if err != nil {
 				fail = "The reply could not be read aloud: " + err.Error()
 				break
