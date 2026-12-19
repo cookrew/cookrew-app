@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"image"
 	"math"
 	"runtime"
 	"sync/atomic"
@@ -77,6 +78,8 @@ type castView struct {
 	passed   atomic.Pointer[map[string]any]
 	out      atomic.Pointer[castOut]
 	retake   func(m map[string]any)
+	// video is the line's H.264, once the Mac sends it (cast_video.go).
+	video atomic.Pointer[castVideo]
 }
 
 type castOut struct{ line source.CastLine }
@@ -142,7 +145,13 @@ func (s *Store) openCast(id, tab string, prev *castView) *castView {
 		// Pictures are decoded off the UI thread; the rest is read there.
 		var img ui.ImageSource
 		var iw, ih float32
-		if m["t"] == "frame" {
+		if pic, ok := m["$picture"].(*image.RGBA); ok && pic != nil {
+			// A picture the H.264 decoder made (cast_video.go), at the chunk's frame size.
+			img = ui.NewBitmap(pic)
+			w, _ := num(m, "w")
+			h, _ := num(m, "h")
+			iw, ih = float32(w), float32(h)
+		} else if m["t"] == "frame" {
 			if b, ok := m["jpeg"].([]byte); ok && len(b) > 0 {
 				if dec, err := ui.DecodeImage(b); err == nil {
 					img = dec
@@ -165,15 +174,25 @@ func (s *Store) openCast(id, tab string, prev *castView) *castView {
 				if s.cast == v {
 					v.open = true
 					v.offer(true)
+					// A line across the relay takes H.264 where this system decodes it (cast-video.ts).
+					if castVideoWanted(v.line) {
+						v.line.Send(map[string]any{"t": "codecs", "h264": true})
+					}
 				}
 			})
 		},
 		OnMessage: func(m map[string]any) {
+			if m = v.videoMessage(m); m == nil {
+				return
+			}
 			if !v.passOver(m) {
 				v.retake(m)
 			}
 		},
 		OnClose: func() {
+			if cv := v.video.Swap(nil); cv != nil {
+				cv.close()
+			}
 			s.update(func() {
 				if s.cast != v {
 					return
@@ -233,6 +252,9 @@ func (s *Store) closeCast() {
 	}
 	if s.cast.line != nil {
 		s.cast.line.Close()
+	}
+	if cv := s.cast.video.Swap(nil); cv != nil {
+		cv.close() // the decoder holds the system's memory, not Go's
 	}
 	s.cast = nil
 }

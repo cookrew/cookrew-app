@@ -128,7 +128,17 @@ func TestBridgeLineCarriesTheCast(t *testing.T) {
 	first <- sse("b", map[string]any{"t": "same", "seq": 8})
 	first <- sse("c", []any{1, `{"t":"ready","w":1,"h":1}`}) // a replay already seen
 	first <- sse("hb", map[string]any{})
-	waitFor(t, "three messages", func() bool { mu.Lock(); defer mu.Unlock(); return opened == 1 && len(got) == 3 })
+	// An H.264 chunk comes as its own event (socket-bridge-session.ts · videoChunk), its base64 as bytes.
+	first <- sse("v", `{"t":"vframe","seq":9,"n":1,"key":true,"codec":"avc1.4d0033","w":800,"h":600,"data":"AAAAAWc=","meta":{"revision":3}}`)
+	waitFor(t, "four messages", func() bool { mu.Lock(); defer mu.Unlock(); return opened == 1 && len(got) == 4 })
+	mu.Lock()
+	if b, _ := got[3]["h264"].([]byte); got[3]["t"] != "vframe" || !bytes.Equal(b, []byte{0, 0, 0, 1, 0x67}) || got[3]["data"] != nil {
+		t.Fatalf("vframe: %v", got[3])
+	}
+	mu.Unlock()
+	if remote, ok := line.(CastRemote); !ok || !remote.Remote() {
+		t.Fatal("a line through the relay does not say it is remote (its view would never ask for H.264)")
+	}
 	mu.Lock()
 	if got[0]["t"] != "ready" || got[0]["w"] != float64(800) {
 		t.Fatalf("ready: %v", got[0])
