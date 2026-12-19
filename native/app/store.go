@@ -194,6 +194,8 @@ type Store struct {
 	MoreMachines func() []Machine
 	// ConsoleAccount is the phone app's own account, worn as the bar's avatar (phone_home.go).
 	ConsoleAccount *ConsoleAccount
+	// PageFullscreen is the console page's full screen, a row of the menu where the browser offers it.
+	PageFullscreen PageFullscreen
 	// OnConsole: the console's Devices level, which no machine serves (its new device sheet is the console's).
 	OnConsole bool
 	// Clouds orders and ends cloud sandboxes where the source does not (the console's registry routes).

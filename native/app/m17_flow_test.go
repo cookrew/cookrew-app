@@ -507,7 +507,7 @@ func TestM17PushInTheAccountMenu(t *testing.T) {
 	p.click(t, "Sign in")
 	p.until(t, "the trip to the auth host", func() bool { return strings.HasPrefix(p.went1(), reg.AuthOrigin+"/authorize") })
 	p = loadConsole(t, reg, kept, pending, keys, backTo(reg, p.went1()))
-	p.until(t, "the Devices level", func() bool { return p.tt.HasText("Devices") })
+	p.until(t, "the card, signed in", func() bool { return p.tt.HasText("Account @drej and menu") })
 
 	// Push off at the registry: nothing about notifications in the menu.
 	p.click(t, "Account @drej and menu")

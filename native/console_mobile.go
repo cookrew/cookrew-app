@@ -79,8 +79,6 @@ func consoleShell() *app.ConsoleApp {
 	// A Mac's pairing answer names the console it hands the code to; this app is that console.
 	shell.ConsoleOrigin = "https://console.cookrew.dev"
 	shell.PickToSend = pickPhotos
-	// No Devices screen on a phone: the app opens into a machine, its dock switches (app/phone_home.go).
-	shell.SkipDevices = true
 	// The mic hears on the phone itself (the system's recognizer); its words go as typed ones do.
 	shell.PhoneEar = speech.New()
 	return shell

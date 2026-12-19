@@ -45,8 +45,9 @@ func TestConsolePairsASealedOnlyMac(t *testing.T) {
 	p = loadConsole(t, reg, kept, pending, keys, backTo(reg, p.went1()))
 
 	banner := "Pair this device with Studio: on it, open New device → A phone, then type the code it shows on the pair page."
+	// No machine to go into but one asking to pair: the card says so (no Devices level, owner 2026-12-19).
 	p.until(t, "Studio asks to pair", func() bool {
-		return p.tt.HasText(console.SealedOnlyTile) && p.tt.HasText(banner) && p.tt.HasText("Pair this device")
+		return p.tt.HasText(banner) && p.tt.HasText("Pair this device")
 	})
 	for _, gone := range []string{"takes only sealed", "could not reach it sealed"} {
 		for _, said := range p.tt.Texts() {
@@ -59,19 +60,21 @@ func TestConsolePairsASealedOnlyMac(t *testing.T) {
 
 	// Pair this device: the pair page, in the app, with the way back.
 	p.click(t, "Pair this device")
-	p.until(t, "the pair page", func() bool { return p.tt.HasText(p5PageLead) && p.tt.HasText("‹ Devices") })
+	p.until(t, "the pair page", func() bool { return p.tt.HasText(p5PageLead) && p.tt.HasText("‹ Back") })
 	shotConsole(t, p, "sealed-pair-page")
-	p.click(t, "‹ Devices")
-	p.until(t, "back on Devices", func() bool { return p.tt.HasText(banner) && !p.app.Pairing })
+	p.click(t, "‹ Back")
+	p.until(t, "back on the card", func() bool { return p.tt.HasText(banner) && !p.app.Pairing })
 
 	// The pairing's end: its address carries the connect code, which is filed for Studio and opens it sealed.
 	if !console.TakeHandedCode("#code="+connect, console.ParseRoute("/d/"+flowMac, ""), pending) {
 		t.Fatal("the handed code was not taken")
 	}
 	p.app.C.Devices.Refresh()
+	// Read sealed, Studio is gone into by itself.
 	p.until(t, "Studio read sealed", func() bool {
 		ms := p.app.C.Devices.Get().Machines
-		return len(ms) == 1 && ms[0].Standing == "live" && p.tt.HasText("1 WORKSPACE")
+		v, _ := p.app.C.Runtime.State()
+		return len(ms) == 1 && ms[0].Standing == "live" && (v.Kind == "machine" || v.Kind == "entering")
 	})
 	if !console.HoldsCode(kept, flowMac) {
 		t.Fatal("the code was not filed for Studio")

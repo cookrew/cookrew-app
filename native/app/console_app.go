@@ -48,8 +48,6 @@ type ConsoleApp struct {
 	PickToSend func(ctx context.Context) ([]PickedFile, error)
 	// PhoneEar is the phone's own recognizer, handed to each machine's store (Store.PhoneEar).
 	PhoneEar PhoneEar
-	// SkipDevices: the phone app, which has no Devices screen (phone_home.go).
-	SkipDevices bool
 	// autoTried is when the phone app last opened each machine by itself.
 	autoTried map[string]time.Time
 	// Fragment is the code the pair page was handed in its address (/pair#ABCD-EFGH),
@@ -72,12 +70,7 @@ type ConsoleApp struct {
 	room    *consoleRoom
 	inScope string
 	stopIn  context.CancelFunc
-	// find is the bar's search over every machine (console_header_tools.go). The avatar's one
-	// menu is the desktop's own (devices.moreOpen, more_menu.go), as on a phone and in a machine.
-	find consoleFind
-	// prompt is the Devices level's box, "New agent in …" (console_prompt.go).
-	prompt consolePrompt
-	// Fullscreen is the page's full screen for ⋯ (fullscreen.ts); nil where there is none.
+	// Fullscreen is the page's full screen for the machine's menu (fullscreen.ts); nil where there is none.
 	Fullscreen PageFullscreen
 	// unwatch ends the Devices level's reads when it leaves the screen (ConsoleDevicesView · devices.watch()).
 	unwatch func()
@@ -108,7 +101,6 @@ func NewConsoleApp(c *console.Console) *ConsoleApp {
 	a := &ConsoleApp{C: c, gauges: map[string]*Gauges{}, Fullscreen: consolePageFullscreen()}
 	a.devices.OpenMachine = func(id string) { c.Runtime.Open(id, "", "", "") }
 	a.devices.OnConsole = true
-	a.closeFind()
 	// ⋯ · Skin on the Devices level is this browser's (no machine here keeps the account's): worn and kept.
 	a.devices.OnSkin = func(id string) {
 		a.Skin = id
@@ -432,15 +424,11 @@ func (a *ConsoleApp) PairView(c *ui.Context) {
 		a.consolePairPage(c, k)
 		return
 	}
-	// Opened from Devices: the page, and the way back to them (a phone has no address bar).
+	// Opened in the app: the page, and the way back to the machine (a phone has no address bar).
 	ui.Box(c).Fill().Children(func() {
 		a.consolePairPage(c, k)
-		back := "‹ Devices"
-		if a.SkipDevices {
-			back = "‹ Back" // the phone app has no Devices screen: back to the machine (phone_home.go)
-		}
 		ui.Box(c).Absolute().Left(12).Top(12).Children(func() {
-			cdQuiet(c, k, back, a.p5Pair.busy, a.closePair).Key("cd-pair-back")
+			cdQuiet(c, k, "‹ Back", a.p5Pair.busy, a.closePair).Key("cd-pair-back")
 		})
 	})
 }

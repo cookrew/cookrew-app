@@ -13,6 +13,13 @@ import (
 // and the account's menu is the bar's avatar, merged with ⋯ (p6_header_phone.go, more_menu.go).
 // The old page is left only for when no machine can be opened: it says why.
 
+// PageFullscreen is the page's full screen (fullscreen.ts), nil where there is none.
+type PageFullscreen interface {
+	Offered() bool
+	On() bool
+	Toggle()
+}
+
 // ConsoleAccount is the phone app's own account, as a machine's store reaches it.
 type ConsoleAccount struct {
 	Username    func() string
@@ -56,7 +63,9 @@ func phonePickMachine(machines []console.ConsoleMachine, last string, skip func(
 // phoneHome is the phone app at its Devices level: it goes into a machine, or says it is
 // finding one. False when the old page has to stand (nothing to open, the gate, a notice).
 func (a *ConsoleApp) phoneHome(c *ui.Context, k Ink, view console.View, notice string) bool {
-	if !a.SkipDevices || view.SelectedSandbox != "" {
+	// NO DEVICES LEVEL ON ANY CONSOLE (owner 2026-12-19): every console, wide or phone, goes into
+	// a machine; its dock switches machines, and what Devices held lives there (agents_dock.go).
+	if view.SelectedSandbox != "" {
 		return false
 	}
 	if view.Kind == "entering" || view.Kind == "machine" {
@@ -145,9 +154,8 @@ func (a *ConsoleApp) wirePhone(st *Store, id string) {
 	// The account is the bar's avatar on every console, wide or phone: one button for the
 	// account and ⋯ (owner 2026-12-19: keep the avatar, as on the phone).
 	st.ConsoleAccount = a.phoneAccount()
-	if !a.SkipDevices {
-		return
-	}
+	// Full screen, which the Devices level's ⋯ held, is the machine's menu's now.
+	st.PageFullscreen = a.Fullscreen
 	_ = a.C.Kept.Set(phoneLastMachineKey, id)
 	st.MoreMachines = a.phoneMoreMachines
 	st.OpenMachineAt = func(other, workspace string) { a.C.Runtime.Open(other, workspace, "", "") }

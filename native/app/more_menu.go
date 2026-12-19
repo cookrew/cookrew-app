@@ -158,6 +158,18 @@ func (s *Store) moreMenuRows(c *ui.Context, k Ink, w float32) {
 		steadyGap(c)
 	}
 	s.moreItem(c, k, "skin", "Skin: "+skinName(s.skinID())+"…", false, true, s.openSkinSheet, nil)
+	// The console page's full screen (the Devices level's ⋯ held it; owner 2026-12-19).
+	if fs := s.PageFullscreen; fs != nil && fs.Offered() {
+		on := fs.On()
+		label := "Full screen"
+		if on {
+			label = "Exit full screen"
+		}
+		s.moreItem(c, k, "fullscreen", label, on, true, func() {
+			s.moreOpen = false
+			fs.Toggle()
+		}, nil)
+	}
 	// ⋯ → APPLE WATCH (WatchPairRow, after Skin): the sheet, and with a watch paired, forget it.
 	watch := s.watchRows()
 	for _, r := range watch {

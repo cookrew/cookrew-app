@@ -96,14 +96,24 @@ func (a *ConsoleApp) devicesPage(c *ui.Context, k Ink, view console.View, notice
 		}
 		return ""
 	}
-	// What the bar's search and ⋯ work on: every machine the canvas reads.
-	rows := a.consoleRows()
+	// NO DEVICES LEVEL (owner 2026-12-19): a console goes into a machine by itself (phone_home.go ·
+	// phoneHome), its machines in the dock. This page stands only while none can be gone into —
+	// the gate to prove, no machine yet, the list unread, a notice, a sandbox the address names —
+	// as one card under the bar: no canvas, no bar of stops, no search over every machine.
 	a.devices.Skin = skinFrom(a.Skin)
+	st := &a.devices
+	if st.ConsoleAccount == nil {
+		st.ConsoleAccount = a.phoneAccount()
+	}
 	ui.Box(c).Fill().Background(k.Paper).Children(func() {
 		ui.Column(c).Fill().Children(func() {
-			a.topBar(c, k, ww, session.Username, rows)
+			ui.Box(c).Size(ww, HeaderH).Background(k.Paper).Children(func() {
+				ui.Box(c).Absolute().Left(0).Right(0).Bottom(0).Height(1).Background(k.Hair2)
+				At(brandSymbol(c, 23), 16, 11.5)
+				st.consoleAvatar(c, k, 16, 10)
+			})
 			pad := func(body func()) {
-				ui.Column(c).FillWidth().Padding(16, 20, 0, 20).Children(body)
+				ui.Column(c).FillWidth().MaxWidth(560).AlignSelf(ui.Center).Padding(16, 20, 0, 20).Children(body)
 			}
 			if notice != "" {
 				pad(func() {
@@ -137,58 +147,46 @@ func (a *ConsoleApp) devicesPage(c *ui.Context, k Ink, view console.View, notice
 			if list.Error != "" {
 				pad(func() { cdLine(c, k, list.Error) })
 			}
-			if list.Status == "ready" && len(list.Machines) == 0 && view.SelectedSandbox == "" {
+			// No machine to go into: the way to one (the dock's New device, here before any dock).
+			if list.Status == "ready" && view.SelectedSandbox == "" && (len(list.Machines) == 0 || gate.Status != "closed") {
 				pad(func() {
-					cdLine(c, k, "No machines yet. Install gulpill on a computer and sign in to this account there.")
+					say := "None of your machines can be opened just now."
+					if len(list.Machines) == 0 {
+						say = "No machines yet. Install gulpill on a computer and sign in to this account there, or add one here."
+					}
+					// The machines that can be gone into after all (one left, or one that sent the app
+					// back and is not tried again by itself for a while): a press opens each.
+					var open []console.ConsoleMachine
+					for _, m := range list.Machines {
+						if m.Standing == "live" || m.Standing == "reading" || m.Standing == "locked" {
+							open = append(open, m)
+						}
+					}
+					if len(open) > 0 {
+						say = "Open one of your machines."
+					}
+					ui.Column(c).FillWidth().Padding(12, 14).Gap(10).Radius(k.R(10)).Border(1, k.Hair2).Background(k.Card).Children(func() {
+						ui.Text(c, say).Font(k.face()).FontSize(14).LineHeight(1.45).TextColor(k.Ink).Wrap()
+						for _, m := range open {
+							id := m.Row.ID
+							cdQuiet(c, k, "Open "+shownOr(m.Row.Name, "your machine"), false, func() { a.C.Runtime.Open(id, "", "", "") }).Key("cd-open-" + id)
+						}
+						cdPrimary(c, k, "＋ New device", false, st.openNewDevice).Key("cd-new-device")
+					})
 				})
 			}
-			// The canvas fills what the head and the gate leave (console.css · .cd-canvas).
-			ui.Box(c).FillWidth().Grow(1).Clip().Children(func() {
-				// canvasTop is read in the window, which the root pads by the top inset; wh is what the
-				// insets leave, so the inset comes off canvasTop too.
-				inTop, _, _, _ := c.SafeArea()
-				cw, ch := float64(ww), float64(wh)-(a.canvasTop-float64(inTop))
-				opening := ""
-				if view.Kind == "entering" {
-					opening = view.Machine
-				}
-				ui.Box(c).Fill().Draw(func(_ *ui.Painter, r ui.Rect) {
-					if r.Y != float32(a.canvasTop) {
-						a.canvasTop = float64(r.Y)
-						c.Invalidate()
-					}
-				})
-				a.mu.Lock()
-				a.devicesCanvas(c, k, cw, ch, opening)
-				a.mu.Unlock()
-				if opening != "" {
-					name := nameOf(opening)
-					if name == "" {
-						name = "your machine"
-					}
-					// console.css · .cd-canvas .cd-opening: a pill above the bar, centred.
-					ui.Row(c).Absolute().Left(0).Right(0).Bottom(28 + 72).Justify(ui.Center).ZIndex(45).PassThrough().Children(func() {
-						ui.Box(c).Padding(6, 14).Radius(k.R(999)).Border(1, k.Hair2).Background(k.Card).Shadow(0, 1, 2, 0, k.shadow(k.ShadowSm)).Shadow(0, 10, 28, 0, k.shadow(k.Shadow)).
-							Label("Opening " + name + "…").Children(func() {
-							ui.Text(c, "Opening "+name+"…").Font(k.face()).FontSize(14).LineHeight(1.45).TextColor(k.InkSoft).NoWrap()
-						})
-					})
-				}
-			})
 		})
-		if a.find.open {
-			a.findPop(c, k, ww, wh, rows)
+		// The one menu (the account's rows): the avatar's, as in a machine.
+		if st.moreOpen {
+			ui.Box(c).Absolute().Left(0).Top(0).Size(ww, wh).ZIndex(100).OnClick(func() { st.moreOpen = false }).Children(func() {
+				menu := ui.Column(c).Absolute().Top(44).Right(16).Width(min(260, ww-16)).Padding(4).Background(k.Card).Radius(k.R(12)).
+					Border(1, k.Hair2).Shadow(0, 10, 28, 0, k.shadow(k.Shadow)).Key("cd-door-menu")
+				k.Panel(menu, "menu").OnClick(func() {}).Children(func() { st.consoleAccountRows(c, k) })
+			})
 		}
-		if a.devices.moreOpen {
-			a.moreMenu(c, k, ww, wh, rows)
-		}
-		// ⋯ · Skin: the desktop's sheet (skin_sheet.go), this browser's pick.
-		if a.devices.skinSheet {
-			a.devices.skinSheetView(c, k, ww, wh)
-		}
-		// A new device, from the canvas's door or its tile (ConsoleDeviceCanvas.tsx · NewDeviceSheet).
-		if a.devices.teams.device != nil {
-			a.devices.newDeviceView(c, k, ww, wh)
+		// A new device (NewDeviceSheet), the desktop's sheet.
+		if st.teams.device != nil {
+			st.newDeviceView(c, k, ww, wh)
 		}
 	})
 }
@@ -227,20 +225,6 @@ func (a *ConsoleApp) gateCard(c *ui.Context, k Ink, g console.GateState, wants s
 		if g.Line != "" {
 			cdLine(c, k, g.Line)
 		}
-	})
-}
-
-// topBar is ConsoleDevicesView.tsx · TopBar: the Co, the route (Devices), and the
-// desktop's tools at its right: the search, the account's avatar, ⋯ (console_header_tools.go).
-func (a *ConsoleApp) topBar(c *ui.Context, k Ink, w float32, username string, rows []consoleRow) {
-	ui.Box(c).Size(w, HeaderH).Background(k.Paper).Children(func() {
-		ui.Box(c).Absolute().Left(0).Right(0).Bottom(0).Height(1).Background(k.Hair2)
-		At(brandSymbol(c, 23), 16, 11.5)
-		At(ui.Row(c).Height(23).Padding(0, 9).Gap(6).AlignItems(ui.Center).Background(k.Card).Radius(k.R(6)).Border(1, k.Hair2).Label("Route").Children(func() {
-			k.Glyph(c, "device", k.Ink, 13)
-			ui.Text(c, "Devices").Font("Arial, Helvetica, sans-serif").FontSize(13.333).TextColor(k.Ink).NoWrap()
-		}), 48, 12.5)
-		a.headerTools(c, k, w, username, rows)
 	})
 }
 
