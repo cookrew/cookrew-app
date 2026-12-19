@@ -147,6 +147,7 @@ type nativePage struct {
 	view    nativeView
 	making  bool
 	ready   bool      // its first page's DOM is in: it may show
+	placed  bool      // a frame has laid its view out at a size: made, it is 0×0 until then
 	want    string    // the card's URL it last loaded or followed
 	shownAt time.Time // the last frame that showed it
 	cookies source.CardCookies
@@ -236,6 +237,11 @@ func (n *nativeSet) Show(c *ui.Context, card app.NativeCard, w, h, radius float3
 	}
 	// Loaded or loading: the web view itself, which paints the page as it comes.
 	p.view.Element(c).Size(w, h).Radius(radius).Children(over)
+	if !p.placed && w > 0 && h > 0 {
+		// Laid out at last: the page has a size, hidden or not, from now on.
+		p.placed = true
+		n.syncHeld(p)
+	}
 	return true
 }
 

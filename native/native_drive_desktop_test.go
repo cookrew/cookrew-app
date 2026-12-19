@@ -26,6 +26,7 @@ func shownCard(t *testing.T) (*windowRig, *fakeView) {
 	r.q.drainUntil(t, "the view made", func() bool { p := r.set.pages["c1"]; return p != nil && p.view != nil })
 	v := a.made()[0]
 	r.ready(t, v)
+	r.show()
 	return r, v
 }
 
@@ -64,6 +65,12 @@ func TestACardIsHeldWhileItsViewIsLoadedAtTheCardsAddress(t *testing.T) {
 		t.Fatal("held before its page was in: an agent would act on a blank view")
 	}
 	r.ready(t, a.made()[0])
+	// Made and loaded as the card went off screen, no frame laid it out: a
+	// 0×0 hidden page (TG 12-20), so its Chrome keeps the agents' steps.
+	if len(r.set.Held()) != 0 {
+		t.Fatal("held before any frame laid its view out: an agent would read a 0×0 page")
+	}
+	r.show()
 	if h := r.set.Held(); len(h) != 1 || h[0] != (app.NativeHold{Card: "c1", URL: "https://example.com/"}) {
 		t.Fatalf("held: %+v", h)
 	}
