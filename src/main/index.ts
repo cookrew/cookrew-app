@@ -3,7 +3,9 @@ import { spawn } from 'node:child_process'
 import { app, BrowserWindow, dialog, ipcMain, MessageChannelMain, net, Notification, powerMonitor, powerSaveBlocker, safeStorage, session, shell, systemPreferences } from 'electron'
 import path from 'node:path'
 import { cookrewHome } from './cookrew-home'
-import { readTerminalSession } from './terminal-session'
+import { forgetTerminalSession, readTerminalSession } from './terminal-session'
+import { createStaleRecovery } from './herdr-stale-recovery'
+import { herdrSessionDir } from './herdr-session-claim'
 import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -10275,7 +10277,7 @@ app.whenReady().then(async () => {
     // The screen wall's pictures, for the phone (GET /api/workspaces/shots).
     workspaceShots: currentWorkspaceShots,
     // Terminals from an earlier login, for the phone (GET /api/terminal-session).
-    terminalSession: () => readTerminalSession(),
+    terminalSession: () => staleTerminals.check(),
     // Attach-free dispatch (v4 §3): the two /api routes answer 503 without it.
     dispatch: dispatchService,
     // While a dispatch is armed, the HTTP input/ask producers refuse 409 —
@@ -10697,6 +10699,29 @@ function publishUpdateStatus(status: UpdateStatus): void {
 function ownerFrame(event: { sender: unknown; senderFrame: { parent: unknown; url?: string } | null }): boolean {
   return isOwnerSender(event.sender, event.senderFrame, mainWindow?.webContents) && isOwnerPage(event.senderFrame?.url, ownerPageUrl())
 }
+
+/** Cookrew's herdr server, when herdr hosts the terminals. */
+const herdrHost = (): HerdrHostMultiplexer | null => {
+  const mux = multiplexer()
+  return mux instanceof HerdrHostMultiplexer ? mux : null
+}
+/**
+ * Terminals from an earlier macOS login, read and recovered (herdr-stale-recovery.ts):
+ * the herdr server is named by its socket, and restarted in this login once no
+ * agent is mid-turn, or at once from the notice.
+ */
+const staleTerminals = createStaleRecovery({
+  read: () => {
+    const dir = herdrHost() ? herdrSessionDir(HERDR_SESSION, process.env) : null
+    return dir ? readTerminalSession(path.join(dir, 'herdr.sock')) : Promise.resolve({ stale: false, serverPid: null, serverStartedAt: null, loginAt: null })
+  },
+  appStartedAt: Date.now() - process.uptime() * 1000,
+  working: async () => (await herdrHost()?.workingAgents()) ?? null,
+  stop: () => herdrHost()?.stopServer(),
+  forget: forgetTerminalSession,
+  now: () => Date.now()
+})
+setInterval(() => void staleTerminals.check().catch(() => undefined), 60_000).unref()
 
 function registerIpc(handlers: RestoreHandlers): void {
   store.on('change', broadcast)
@@ -11212,7 +11237,9 @@ function registerIpc(handlers: RestoreHandlers): void {
   })
   ipcMain.handle('workspace:shots', () => currentWorkspaceShots())
   /** Whether the terminals' herdr server predates this macOS login (terminal-session.ts). */
-  ipcMain.handle('terminals:session', () => readTerminalSession())
+  ipcMain.handle('terminals:session', () => staleTerminals.check())
+  /** The notice's RESTART TERMINALS: a herdr server in this login now, mid-turn agents or not. */
+  ipcMain.handle('terminals:restart', () => staleTerminals.restartNow())
 
   ipcMain.handle('workspace:switch', (_e, id: string) => {
     switchWorkspace(id)

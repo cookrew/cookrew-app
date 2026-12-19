@@ -93,8 +93,14 @@ func (f *shellFake) Workspaces(context.Context) (json.RawMessage, error) {
 	return json.RawMessage(`{"workspaces":[],"activeId":"docs"}`), nil
 }
 func (f *shellFake) TerminalSession(context.Context) (*source.TerminalSession, error) {
-	pid, started, login := 4242.0, 1764500000000.0, 1764553074000.0
-	return &source.TerminalSession{Stale: true, ServerPid: &pid, ServerStartedAt: &started, LoginAt: &login}, nil
+	pid, started, login, busy := 4242.0, 1764500000000.0, 1764553074000.0, 2.0
+	return &source.TerminalSession{Stale: true, ServerPid: &pid, ServerStartedAt: &started, LoginAt: &login, Recovery: "waiting", Busy: &busy}, nil
+}
+func (f *shellFake) TerminalRestart(ctx context.Context) (*source.TerminalSession, error) {
+	f.note("terminals:restart")
+	st, _ := f.TerminalSession(ctx)
+	st.Recovery, st.Busy = "restarting", nil
+	return st, nil
 }
 
 // shellTester runs the store's shell on the fake and pumps its updates.
@@ -104,7 +110,7 @@ func shellTester(t *testing.T) (*Store, *shellFake, *ui.Tester, func(func() bool
 	t.Cleanup(cancel)
 	updates := make(chan func(), 64)
 	src := &shellFake{}
-	s := &Store{Machines: fx.Machines, Skin: "ink", Link: "live", stop: StopDevices, src: src, ctx: ctx, update: func(fn func()) { updates <- fn }}
+	s := &Store{Machines: fx.Machines, Skin: "ink", Link: "live", stop: StopAgents, src: src, ctx: ctx, update: func(fn func()) { updates <- fn }}
 	var canvas Workspace
 	json.Unmarshal(fx.Canvas, &canvas)
 	s.Workspace = &canvas
@@ -201,6 +207,19 @@ func TestShellToastsAndNotices(t *testing.T) {
 	if !tt.HasText(oldLoginSentence(true, s.shell.session.ServerPid, s.shell.session.ServerStartedAt, s.shell.session.LoginAt)) {
 		t.Fatalf("old login: %q", tt.Texts())
 	}
+	// 12-18 recovery: it waits on the agents mid-turn, and RESTART NOW does not.
+	if !tt.HasText("Cookrew restarts it here once no agent is mid-turn (2 working now).") {
+		t.Fatalf("recovery words: %q", tt.Texts())
+	}
+	must(t, tt.Click("RESTART NOW"))
+	wait(func() bool { return s.shell.session.Recovery == "restarting" })
+	tt.Frame()
+	if !strings.Contains(strings.Join(src.seen(), "|"), "terminals:restart") || tt.HasText("RESTART NOW") ||
+		!tt.HasText("Restarting it in this login now; each agent resumes its session when it is next reached.") {
+		t.Fatalf("restart: %q %q", src.seen(), tt.Texts())
+	}
+	s.shell.session.Recovery = "waiting"
+	tt.Frame()
 	must(t, tt.Click("LATER"))
 	tt.Frame()
 	if tt.HasText("LATER") || s.shell.later != "1764500000000" {
@@ -263,7 +282,7 @@ func TestShellCrashPanel(t *testing.T) {
 	tt.Frame()
 	must(t, tt.Click("Reload"))
 	tt.Frame()
-	if s.shell.crash != nil || s.moreOpen || s.stop != StopDevices {
+	if s.shell.crash != nil || s.moreOpen || s.stop != StopAgents {
 		t.Fatalf("reload: crash %v, more %v, stop %v", s.shell.crash, s.moreOpen, s.stop)
 	}
 }

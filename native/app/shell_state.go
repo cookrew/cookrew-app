@@ -40,6 +40,8 @@ type shellState struct {
 	doorBusy   string
 	doorFailed string
 	session    *source.TerminalSession
+	// restarting: RESTART NOW was pressed and its answer has not come.
+	restarting bool
 
 	crash *crashState
 	// moreWidest is the ⋯ menu's widest label as last drawn.
@@ -112,6 +114,9 @@ func (sh *shellState) lightNow() string {
 // oldLoginAsk is how often the terminals' login is asked again (TerminalSessionNotice · ASK_MS).
 const oldLoginAsk = 5 * time.Minute
 
+// oldLoginRecoveryAsk is how often it is asked while the terminals are stale (herdr-stale-recovery.ts).
+const oldLoginRecoveryAsk = 20 * time.Second
+
 // runShell reads each part the source has, and asks the terminals' login again now and then.
 func (s *Store) runShell(ctx context.Context) {
 	src := s.src
@@ -159,15 +164,20 @@ func (s *Store) runShell(ctx context.Context) {
 	}
 	if ts, ok := src.(source.TerminalSessions); ok {
 		for {
+			wait := oldLoginAsk
 			ask(func(c context.Context) {
 				if st, err := ts.TerminalSession(c); err == nil {
+					if st != nil && st.Stale {
+						// Being recovered: the card follows it until the terminals are back.
+						wait = oldLoginRecoveryAsk
+					}
 					s.update(func() { s.shell.session = st })
 				}
 			})
 			select {
 			case <-ctx.Done():
 				return
-			case <-time.After(oldLoginAsk):
+			case <-time.After(wait):
 			}
 		}
 	}

@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process'
+import { statSync } from 'node:fs'
 
 /**
  * TERMINALS FROM AN EARLIER LOGIN (owner, 2026-11-01).
@@ -52,13 +53,30 @@ export function parsePs(out: string): PsRow[] {
   return rows
 }
 
-/** The detached server (`herdr server`, parent launchd), not herdr's attach clients. */
+/** The server (`herdr server`), not herdr's attach clients. */
 const HERDR_SERVER = /(?:^|\/)herdr server$/
 const LOGINWINDOW = /\/loginwindow\.app\//
+/** ps gives whole seconds; the socket is made a moment after the process starts. */
+const SOCKET_SLACK_MS = 3_000
 
-export function terminalSessionOf(rows: readonly PsRow[], uid: number): TerminalSession {
+/**
+ * Cookrew's own server is the one whose socket was made as it started
+ * (12-18: a server cookrewd starts has cookrewd as its parent, not launchd,
+ * and another herdr session's server must not count). `socketBornAt`
+ * undefined: no socket was read, the oldest server counts; null: there is no
+ * socket, so no server of Cookrew's.
+ */
+export function terminalSessionOf(rows: readonly PsRow[], uid: number, socketBornAt?: number | null): TerminalSession {
   const mine = rows.filter((row) => row.uid === uid)
-  const server = mine.filter((row) => row.ppid === 1 && HERDR_SERVER.test(row.args)).sort((a, b) => a.startedAt - b.startedAt)[0] ?? null
+  const servers = mine.filter((row) => HERDR_SERVER.test(row.args))
+  const server =
+    socketBornAt === null
+      ? null
+      : socketBornAt === undefined
+        ? ([...servers].sort((a, b) => a.startedAt - b.startedAt)[0] ?? null)
+        : (servers
+            .filter((row) => Math.abs(row.startedAt - socketBornAt) <= SOCKET_SLACK_MS)
+            .sort((a, b) => Math.abs(a.startedAt - socketBornAt) - Math.abs(b.startedAt - socketBornAt))[0] ?? null)
   // This login is the user's newest loginwindow.
   const login = mine.filter((row) => LOGINWINDOW.test(row.args)).sort((a, b) => b.startedAt - a.startedAt)[0] ?? null
   return {
@@ -73,18 +91,34 @@ export function terminalSessionOf(rows: readonly PsRow[], uid: number): Terminal
 const CACHE_MS = 60_000
 let cached: { at: number; value: Promise<TerminalSession> } | null = null
 
-export function readTerminalSession(now = Date.now()): Promise<TerminalSession> {
-  if (process.platform !== 'darwin' || typeof process.getuid !== 'function') {
-    return Promise.resolve({ stale: false, serverPid: null, serverStartedAt: null, loginAt: null })
+const NOTHING: TerminalSession = { stale: false, serverPid: null, serverStartedAt: null, loginAt: null }
+
+/** When the socket at `socketPath` was made; null when there is none. */
+function bornAt(socketPath: string | null): number | null | undefined {
+  if (socketPath === null) return undefined
+  try {
+    return statSync(socketPath).birthtimeMs
+  } catch {
+    return null
   }
+}
+
+/** `socketPath`: Cookrew's herdr socket, which names its server (terminalSessionOf). */
+export function readTerminalSession(socketPath: string | null = null, now = Date.now()): Promise<TerminalSession> {
+  if (process.platform !== 'darwin' || typeof process.getuid !== 'function') return Promise.resolve(NOTHING)
   if (cached && now - cached.at < CACHE_MS) return cached.value
   const uid = process.getuid()
   const value = new Promise<TerminalSession>((resolve) => {
     execFile('/bin/ps', PS_ARGS, { maxBuffer: 8 * 1024 * 1024, timeout: 5000 }, (error, stdout) => {
       // A failed read says nothing is wrong rather than guessing that something is.
-      resolve(error ? { stale: false, serverPid: null, serverStartedAt: null, loginAt: null } : terminalSessionOf(parsePs(stdout), uid))
+      resolve(error ? NOTHING : terminalSessionOf(parsePs(stdout), uid, bornAt(socketPath)))
     })
   })
   cached = { at: now, value }
   return value
+}
+
+/** The next read asks ps again: the server was just stopped. */
+export function forgetTerminalSession(): void {
+  cached = null
 }

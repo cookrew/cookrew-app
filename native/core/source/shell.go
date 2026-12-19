@@ -83,11 +83,18 @@ type TerminalSession struct {
 	ServerPid       *float64 `json:"serverPid"`
 	ServerStartedAt *float64 `json:"serverStartedAt"`
 	LoginAt         *float64 `json:"loginAt"`
+	// Recovery is herdr-stale-recovery.ts's state: none, waiting (agents
+	// mid-turn hold the restart back), restarting, or app-old (Cookrew itself
+	// predates this login). Busy is how many agents hold it back.
+	Recovery string   `json:"recovery"`
+	Busy     *float64 `json:"busy"`
 }
 
-// TerminalSessions is terminals:session (TerminalSessionNotice.tsx).
+// TerminalSessions is terminals:session (TerminalSessionNotice.tsx), and
+// terminals:restart: a herdr server in this login now.
 type TerminalSessions interface {
 	TerminalSession(context.Context) (*TerminalSession, error)
+	TerminalRestart(context.Context) (*TerminalSession, error)
 }
 
 func (o *Owner) UpdateStatus(ctx context.Context) (json.RawMessage, error) {
@@ -170,7 +177,15 @@ func (o *Owner) ClearMovedDoor(ctx context.Context, slug string) error {
 }
 
 func (o *Owner) TerminalSession(ctx context.Context) (*TerminalSession, error) {
-	raw, err := o.invoke(ctx, "terminals:session")
+	return o.terminalSession(ctx, "terminals:session")
+}
+
+func (o *Owner) TerminalRestart(ctx context.Context) (*TerminalSession, error) {
+	return o.terminalSession(ctx, "terminals:restart")
+}
+
+func (o *Owner) terminalSession(ctx context.Context, channel string) (*TerminalSession, error) {
+	raw, err := o.invoke(ctx, channel)
 	if err != nil {
 		return nil, err
 	}

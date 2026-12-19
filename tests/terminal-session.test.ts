@@ -53,4 +53,18 @@ describe('terminals from an earlier login', () => {
     const two = `${PS}\n  400     1   501 Fri Oct 30 01:27:30 2026     /System/Library/CoreServices/loginwindow.app/Contents/MacOS/loginwindow console`
     expect(terminalSessionOf(parsePs(two), UID).loginAt).toBe(new Date(2026, 9, 31, 20, 28, 41).getTime())
   })
+
+  // 12-18: the server cookrewd starts has cookrewd as its parent, and another
+  // herdr session's server is not Cookrew's; its socket's birth names it.
+  it('names Cookrew\'s server by its socket, whatever its parent', () => {
+    const born = new Date(2026, 9, 30, 1, 28, 9).getTime() + 400
+    const ours = PS.replace(' 1201     1   501', ' 1201  2980   501')
+    const other = `${ours}\n 1500     1   501 Sat Oct 31 21:00:00 2026     /Users/drej/.local/bin/herdr server`
+    expect(terminalSessionOf(parsePs(other), UID, born)).toMatchObject({ stale: true, serverPid: 1201 })
+    expect(terminalSessionOf(parsePs(other), UID, new Date(2026, 9, 31, 21, 0, 1).getTime())).toMatchObject({ stale: false, serverPid: 1500 })
+  })
+
+  it('no socket: no server of Cookrew\'s, nothing stale', () => {
+    expect(terminalSessionOf(parsePs(PS), UID, null)).toMatchObject({ stale: false, serverPid: null })
+  })
 })
