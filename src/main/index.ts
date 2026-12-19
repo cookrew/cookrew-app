@@ -8922,6 +8922,21 @@ const browserManager = new HeadlessBrowserManager({
 })
 
 /**
+ * A browser card's Chrome nobody has viewed or commanded for this long is
+ * stopped, its page kept on the card (HeadlessBrowserManager.hibernateIdle);
+ * the next look or agent command starts it again.
+ */
+const BROWSER_HIBERNATE_IDLE_MS = 10 * 60_000
+setInterval(() => {
+  void browserManager
+    .hibernateIdle(BROWSER_HIBERNATE_IDLE_MS)
+    .then((stopped) => {
+      if (stopped.length > 0) console.error(`[cookrew] hibernated ${stopped.length} idle browser card(s): ${stopped.join(', ')}`)
+    })
+    .catch(() => undefined)
+}, 60_000).unref()
+
+/**
  * The desktop's own view of a card's Chrome: a MessagePort from main, raw
  * JPEG bytes, no socket and no token (browser-cast-ipc.ts). The phone keeps
  * the WebSocket below.

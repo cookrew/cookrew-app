@@ -48,6 +48,12 @@ export interface BrowserInstance {
   markWatched?(): Promise<void> | void
   /** This viewer's page went out of sight, or came back. */
   viewerHidden?(id: string, hidden: boolean): void
+  /**
+   * Someone is on this page right now — a frame subscriber (canvas, cast, a
+   * phone), a viewport viewer, an agent holding the viewport, a download still
+   * arriving. Absent means "can't tell": such a device is never hibernated.
+   */
+  inUse?(): boolean
   evaluate(expression: string): Promise<unknown>
   /**
    * A real mouse press at a page point, through CDP's input path, for controls

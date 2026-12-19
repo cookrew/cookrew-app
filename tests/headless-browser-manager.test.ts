@@ -323,3 +323,78 @@ describe('a vphone card', () => {
     expect(makeInstance).not.toHaveBeenCalled()
   })
 })
+
+describe('HeadlessBrowserManager idle hibernation (perf 2026-12-20)', () => {
+  const MIN = 60_000
+  const withUse = (inUse: (() => boolean) | undefined): HeadlessInstance => {
+    const instance = fakeInstance() as unknown as Record<string, unknown>
+    if (inUse) instance.inUse = vi.fn(inUse)
+    return instance as unknown as HeadlessInstance
+  }
+
+  it('stops a Chrome nobody used for the window, keeps its profile, and the next get starts it again', async () => {
+    let t = 0
+    const deleteProfile = vi.fn()
+    const instances: HeadlessInstance[] = []
+    const makeInstance = vi.fn(() => {
+      const instance = withUse(() => false)
+      instances.push(instance)
+      return instance
+    })
+    const manager = managerWith(makeInstance, deleteProfile, () => t)
+    await manager.get('browser-1')
+    t = 9 * MIN
+    expect(await manager.hibernateIdle(10 * MIN)).toEqual([])
+    t = 10 * MIN
+    expect(await manager.hibernateIdle(10 * MIN)).toEqual(['browser-1'])
+    expect(instances[0].stop).toHaveBeenCalled()
+    expect(deleteProfile).not.toHaveBeenCalled()
+    expect(manager.activeCount()).toBe(0)
+    // An agent command or a viewer: transparently a fresh Chrome on the same card.
+    expect(await manager.get('browser-1')).toBe(instances[1])
+    expect(makeInstance).toHaveBeenCalledTimes(2)
+  })
+
+  it('a page someone is on is never stopped, and its idle clock starts when they leave', async () => {
+    let t = 0
+    let watched = true
+    const manager = managerWith(() => withUse(() => watched), undefined, () => t)
+    await manager.get('browser-1')
+    t = 60 * MIN
+    expect(await manager.hibernateIdle(10 * MIN)).toEqual([])
+    watched = false
+    t = 65 * MIN
+    expect(await manager.hibernateIdle(10 * MIN)).toEqual([])
+    t = 70 * MIN
+    expect(await manager.hibernateIdle(10 * MIN)).toEqual(['browser-1'])
+  })
+
+  it('a device that cannot say whether it is in use is left alone', async () => {
+    let t = 0
+    const manager = managerWith(() => withUse(undefined), undefined, () => t)
+    await manager.get('browser-1')
+    t = 600 * MIN
+    expect(await manager.hibernateIdle(10 * MIN)).toEqual([])
+    expect(manager.activeCount()).toBe(1)
+  })
+
+  it('a get arriving while the card is being stopped waits for the stop, then starts one Chrome', async () => {
+    let t = 0
+    let release: () => void = () => undefined
+    const first = withUse(() => false)
+    ;(first as unknown as { stop: unknown }).stop = vi.fn(() => new Promise((resolve) => { release = () => resolve({ pid: 1, forced: false }) }))
+    const second = withUse(() => false)
+    const makeInstance = vi.fn().mockReturnValueOnce(first).mockReturnValueOnce(second)
+    const manager = managerWith(makeInstance, undefined, () => t)
+    await manager.get('browser-1')
+    t = 20 * MIN
+    const hibernating = manager.hibernateIdle(10 * MIN)
+    await Promise.resolve()
+    const again = manager.get('browser-1')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(makeInstance).toHaveBeenCalledTimes(1)
+    release()
+    expect(await hibernating).toEqual(['browser-1'])
+    expect(await again).toBe(second)
+  })
+})

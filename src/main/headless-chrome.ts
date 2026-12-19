@@ -7,7 +7,7 @@
 
 import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync } from 'node:fs'
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import http from 'node:http'
 import { userInfo } from 'node:os'
 import path from 'node:path'
@@ -62,6 +62,13 @@ const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
 const identityByBuild = new Map<string, NativeIdentity>()
 
 const POLL_INTERVAL_MS = 66
+/** The poll's pace when the screencast covers the picture, or nobody is watching (schedulePoll). */
+export const POLL_RELAXED_MS = 250
+
+/** How long until the next poll tick (HeadlessInstance.schedulePoll). Pure. */
+export function pollDelayMs(state: { watched: boolean; screencastCovers: boolean }): number {
+  return state.watched && !state.screencastCovers ? POLL_INTERVAL_MS : POLL_RELAXED_MS
+}
 /** A screencast silent this long is started again (pollTick). */
 const SCREENCAST_STALL_MS = 3000
 /** How long a Chrome asked to close (CDP Browser.close) has to write its profile and go. */
@@ -344,9 +351,12 @@ export class HeadlessInstance {
   private identity: NativeIdentity | null = null
   private port = 0
   private closed = false
-  private pollTimer: ReturnType<typeof setInterval> | null = null
+  private pollTimer: ReturnType<typeof setTimeout> | null = null
+  /** A poll tick is running (schedulePoll): kickPoll leaves it to reschedule itself. */
+  private polling = false
   private lastFrameAt = 0
-  private lastHash = ''
+  /** The last picture emitted (emitFrame): '' forces the next one out. */
+  private lastSentFrame = ''
   /** When the screencast last sent a picture: a stall is when it has not for SCREENCAST_STALL_MS (pollTick). */
   private lastScreencastAt = 0
   /** The last picture sent, said again as a still page's heartbeat while the screencast lives (pollTick). */
@@ -441,6 +451,16 @@ export class HeadlessInstance {
       { width: opts.width, height: opts.height, mobile: false },
       (metrics) => this.applyViewportMetrics(metrics)
     )
+    // A new viewport makes the poll the picture source again at once: a tick
+    // already waiting out the relaxed pace would let an old-size frame stand.
+    this.viewportCoordinator.onState(() => this.kickPoll())
+  }
+
+  /** Reschedule a waiting poll by the current state (never one mid-tick: its own finish does). */
+  private kickPoll(): void {
+    if (this.closed || this.pollTimer === null || this.polling) return
+    clearTimeout(this.pollTimer)
+    this.schedulePoll()
   }
 
   async start(): Promise<void> {
@@ -536,7 +556,13 @@ export class HeadlessInstance {
     browserCdp.on('Target.targetCreated', (params) => void this.onTargetCreated(params))
     browserCdp.on('Target.targetInfoChanged', (params) => this.onTargetInfoChanged(params))
     await browserCdp.send('Target.setDiscoverTargets', { discover: true })
-    this.pollTimer = setInterval(() => void this.pollTick(), POLL_INTERVAL_MS)
+    this.schedulePoll()
+  }
+
+  /** See BrowserInstance.inUse: what keeps this Chrome out of idle hibernation. */
+  inUse(): boolean {
+    const viewport = this.viewportCoordinator.state
+    return this.frameListeners.size > 0 || viewport.viewerCount > 0 || viewport.agentHeld || this.activeDownloads().length > 0
   }
 
   activeDownloads(): readonly ArrivingDownload[] {
@@ -850,7 +876,7 @@ export class HeadlessInstance {
     }
     if (previous && previous !== next && this.fieldListeners.size > 0) this.setFieldWatch(previous, false)
     this.activeTabId = tabId
-    this.lastHash = ''
+    this.lastSentFrame = ''
     this.lastFields = null
     if (this.fieldListeners.size > 0) this.setFieldWatch(next, true)
     if (previous !== next) for (const listener of [...this.activeTabListeners]) listener()
@@ -1090,6 +1116,28 @@ export class HeadlessInstance {
     return { x, y, width, height, scale: scale / this.scale }
   }
 
+  /**
+   * The poll paces itself (perf, 2026-12-20): every 66 ms was 15 wakeups a
+   * second per card, whatever the card was doing. Fast only while it is the
+   * picture source (no screencast frame yet, or none since the viewport
+   * changed); a live screencast leaves it only stalls (3 s) and heartbeats
+   * (750 ms) to watch, and a card nobody watches has nothing to send. A tick
+   * never overlaps the previous one.
+   */
+  private schedulePoll(): void {
+    if (this.closed) return
+    this.pollTimer = setTimeout(() => {
+      this.polling = true
+      void this.pollTick().finally(() => {
+        this.polling = false
+        this.schedulePoll()
+      })
+    }, pollDelayMs({
+      watched: this.frameListeners.size > 0,
+      screencastCovers: this.lastScreencastAt > 0 && this.lastEmitted?.revision === this.viewportCoordinator.state.revision
+    }))
+  }
+
   private async pollTick(): Promise<void> {
     if (
       this.closed ||
@@ -1151,10 +1199,12 @@ export class HeadlessInstance {
   private emitFrame(base64: string, meta: FrameMeta): void {
     const viewport = this.viewportCoordinator.state
     if (this.closed || viewport.transitioning) return
-    const hash = createHash('md5').update(base64).digest('base64')
+    // The picture itself is its identity (perf, 2026-12-20): string equality is
+    // a length check for a different JPEG and a memcmp only for a repeat, where
+    // an MD5 hashed every frame's whole base64 on the main thread.
     const now = Date.now()
-    if (!shouldEmitFrame(hash, this.lastHash, now, this.lastFrameAt)) return
-    this.lastHash = hash
+    if (!shouldEmitFrame(base64, this.lastSentFrame, now, this.lastFrameAt)) return
+    this.lastSentFrame = base64
     this.lastFrameAt = now
     this.lastEmitted = { base64, meta, revision: viewport.revision }
     const effectiveMeta: FrameMeta = {
@@ -1288,7 +1338,7 @@ export class HeadlessInstance {
     this.height = metrics.height
     this.mobile = metrics.mobile
     this.scale = metrics.scale ?? 1
-    this.lastHash = ''
+    this.lastSentFrame = ''
     for (const page of this.pages.values()) await this.resizePage(page, metrics)
     if (active) await this.activatePage(active.tabId)
   }
@@ -1366,7 +1416,7 @@ export class HeadlessInstance {
   stop(gracefulTimeoutMs = GRACEFUL_SHUTDOWN_TIMEOUT_MS): Promise<HeadlessStopResult> {
     if (this.stopPromise) return this.stopPromise
     this.closed = true
-    if (this.pollTimer) clearInterval(this.pollTimer)
+    if (this.pollTimer) clearTimeout(this.pollTimer)
     this.pollTimer = null
     for (const timer of this.qualityReleases.values()) clearTimeout(timer)
     this.qualityReleases.clear()
