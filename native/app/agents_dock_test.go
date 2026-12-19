@@ -296,7 +296,7 @@ func TestAgentsDockMakesARoom(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.settle()
-	for _, want := range []string{"NEW ROOM", "WHERE", "On Studio Mac", "Create room"} {
+	for _, want := range []string{"NEW ROOM", "WORKSPACE", "On Studio Mac", "Create room", "COMPUTE DEVICES", "CONTROL DEVICES"} {
 		if !tt.HasText(want) && !tt.HasText(strings.ToUpper(want)) {
 			t.Fatalf("the room page has no %q: %q", want, tt.Texts())
 		}
@@ -414,4 +414,23 @@ func withDock(t *testing.T) {
 	t.Helper()
 	agentsDockOn = true
 	t.Cleanup(func() { agentsDockOn = false })
+}
+
+// The room's devices fall in two groups: compute runs agents, control drives the crew.
+func TestRoomDeviceGroups(t *testing.T) {
+	ids := func(ss []newSource) string {
+		var out []string
+		for _, s := range ss {
+			out = append(out, s.ID)
+		}
+		return strings.Join(out, ",")
+	}
+	compute, control := roomDeviceGroups([]newSource{{ID: "cloud"}, {ID: "computer"}, {ID: "phone"}, {ID: "watch"}})
+	if ids(compute) != "cloud,computer" || ids(control) != "phone,watch" {
+		t.Fatalf("compute %q, control %q", ids(compute), ids(control))
+	}
+	compute, control = roomDeviceGroups([]newSource{{ID: "cloud"}, {ID: "computer"}, {ID: "phone"}})
+	if ids(compute) != "cloud,computer" || ids(control) != "phone" {
+		t.Fatalf("no watch: compute %q, control %q", ids(compute), ids(control))
+	}
 }
