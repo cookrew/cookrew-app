@@ -9,17 +9,10 @@ import { parseRoomMessage, ROOM_PAGE_MAX, ROOM_TEXT_MAX, type RoomAuthor, type R
  * last line read back, so `after=<id>` pages and the stream agree on order
  * across a restart. A torn last line (a crash mid-append) does not parse and
  * is skipped; the next id still rises past every id that did.
- *
- * A line may carry the room's work (room-work.ts): `thought` (a note recorded,
- * never an ask), `replyTo` (the message it answers) and `task` (a task's
- * snapshot at that event). Read back, each is kept only when well formed.
  */
 
 export const ROOM_DIR_NAME = 'room'
 export const ROOM_CHAT_FILE = 'chat.jsonl'
-
-/** What a work message adds to a chat line (room-work.ts). */
-export type RoomMessageExtras = Pick<RoomMessage, 'replyTo' | 'thought' | 'task'>
 
 export interface RoomLogDeps {
   /** The file; absent in a test that keeps the log in memory. */
@@ -32,7 +25,7 @@ export interface RoomLog {
   after(after: number, limit?: number): readonly RoomMessage[]
   /** The newest `count`, oldest first. */
   latest(count: number): readonly RoomMessage[]
-  append(author: RoomAuthor, text: string, extras?: RoomMessageExtras): RoomMessage
+  append(author: RoomAuthor, text: string): RoomMessage
   /** Called with every message appended; the answer stops it. */
   subscribe(listener: (message: RoomMessage) => void): () => void
 }
@@ -75,7 +68,6 @@ function readBack(file: string | undefined): RoomMessage[] {
   return text.split('\n').flatMap((line): RoomMessage[] => {
     if (line.trim() === '') return []
     try {
-      // Its work fields too, each kept only when well formed (shared/room.ts · parseRoomMessage).
       const message = parseRoomMessage(JSON.parse(line))
       return message ? [message] : []
     } catch {
@@ -109,16 +101,8 @@ export function createRoomLog(deps: RoomLogDeps = {}): RoomLog {
       return messages.filter((one) => one.id > after).slice(0, most)
     },
     latest: (count) => messages.slice(-Math.max(0, Math.floor(count))),
-    append: (author, text, extras) => {
-      const message: RoomMessage = {
-        id: lastId + 1,
-        at: now(),
-        author: { username: author.username, role: author.role },
-        text: text.slice(0, ROOM_TEXT_MAX),
-        ...(extras?.replyTo !== undefined ? { replyTo: extras.replyTo } : {}),
-        ...(extras?.thought === true ? { thought: true } : {}),
-        ...(extras?.task !== undefined ? { task: extras.task } : {})
-      }
+    append: (author, text) => {
+      const message: RoomMessage = { id: lastId + 1, at: now(), author: { username: author.username, role: author.role }, text: text.slice(0, ROOM_TEXT_MAX) }
       // On disk first: a message the file does not hold was never said.
       if (deps.file !== undefined) {
         appendFileSync(deps.file, `${JSON.stringify(message)}\n`, { mode: PRIVATE_FILE_MODE })

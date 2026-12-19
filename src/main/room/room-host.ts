@@ -2,8 +2,6 @@ import path from 'node:path'
 import { readRoomTarget, ROOM_TARGET_FILE, roomTargetNow } from './room-target'
 import { parseBootFile } from '../../shared/sandbox'
 import type { RoomAuthor } from '../../shared/room'
-import { harnessOfCommand, harnessOfPreset } from '../../shared/harness-catalog'
-import type { CanvasNode } from '../../shared/model'
 import type { RoomAskOptions } from './room-agent'
 import type { RoomState } from '../../shared/rooms'
 import { fsBootDir } from '../sandbox-boot'
@@ -17,7 +15,6 @@ import { createRoomGrants, ROOM_GRANTS_FILE } from './room-grants'
 import { createRoomMembers } from './room-members'
 import { createRoomService, type RoomStateRead, type StateReadOptions } from './room-service'
 import type { RoomDoor } from './routes'
-import type { WorkAgent } from './room-work'
 
 /**
  * THE ROOM, ON A SANDBOX DEVICE ONLY (S6): made when the template started this
@@ -73,22 +70,6 @@ export interface RoomHostDeps {
 }
 
 export const ROOM_STATE_DEADLINE_MS = 3_000
-
-/**
- * THE AGENTS A ROOM TASK MAY GO TO (room-work.ts): the room's own card first,
- * then every other terminal card of the room's workspace that runs a known
- * agent harness. A plain shell is never one: a task's prompt pasted into it
- * would run as commands. A card of any other workspace is never one.
- */
-export function roomWorkAgents(roomCard: string | null, nodes: readonly CanvasNode[], status: (cardId: string) => string, roomAgentName: string): WorkAgent[] {
-  if (roomCard === null) return []
-  const isAgent = (node: CanvasNode): boolean =>
-    node.kind === 'terminal' && (node.id === roomCard || (harnessOfCommand(node.command) ?? harnessOfPreset(node.preset)) !== null)
-  const own = nodes.find((node) => node.id === roomCard)
-  const first: WorkAgent = { id: roomCard, name: own?.kind === 'terminal' ? own.name : roomAgentName, status: status(roomCard) }
-  const others = nodes.filter((node) => node.id !== roomCard && isAgent(node)).map((node): WorkAgent => ({ id: node.id, name: node.name, status: status(node.id) }))
-  return [first, ...others]
-}
 
 /** A hung registry call must not block a room or change what it knows when it finally returns. */
 async function readState(load: (signal: AbortSignal) => Promise<RoomState | null>): Promise<RoomStateRead> {
@@ -210,13 +191,6 @@ export function createRoomHost(deps: RoomHostDeps): RoomDoor | null {
       return deps.ask(card, prompt, asker, options)
     },
     diff: () => roomDiff(target().dir),
-    // The room's work goes to the agents of the room's workspace, each asked the room's way (room-ask.ts).
-    workAgents: () => {
-      const card = cardId()
-      const canvas = card === null ? null : (deps.cards?.canvasOf(card) ?? null)
-      return roomWorkAgents(card, canvas?.nodes ?? [], deps.cardStatus, boot.agent?.name ?? 'agent')
-    },
-    askCard: (card, prompt, asker, options) => deps.ask(card, prompt, asker, options),
     // Collaboration: the owner's consent here, and the registry's word that this is a hosted sandbox. The boot file
     // saying "cloud" is necessary, never enough: without it, or without the registry's yes, it is never on.
     collab: createRoomCollab({

@@ -270,16 +270,7 @@ func p7ParseRoomMessage(raw any) (source.RoomMessage, bool) {
 		return out, false
 	}
 	out = source.RoomMessage{ID: int64(id), At: at, Author: source.RoomAuthor{Username: user, Role: role}, Text: text}
-	p7RoomMessageExtras(r, &out)
 	return out, true
-}
-
-// p7RoomMessageExtras reads what a room adds to a line: an idea's mark and the line it answers.
-func p7RoomMessageExtras(r map[string]any, out *source.RoomMessage) {
-	out.Thought = r["thought"] == true
-	if n, ok := r["replyTo"].(float64); ok && n == math.Trunc(n) && n >= 1 && n <= 9007199254740991 {
-		out.ReplyTo = int64(n)
-	}
 }
 
 // p7ChatMessagesOf is chatMessagesOf: { messages: [...] }, a bad line dropped.

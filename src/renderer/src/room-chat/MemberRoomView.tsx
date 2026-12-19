@@ -25,9 +25,6 @@ import { memberRoomPlace, useMemberRoomOpen } from './member-room-place'
 import { RoomWelcome } from './RoomWelcome'
 import { focusMemberCard } from './room-welcome-actions'
 import { useRoomWelcome } from './use-room-welcome'
-import { roomWorkOn } from './work/room-work-model'
-import { RoomWorkView } from './work/RoomWorkView'
-import type { WorkActionApi } from './work/use-work-actions'
 // The CHAT on paper (its phosphor tokens as the zoomed terminal's), loaded with this view: TerminalOverlay,
 // which brings it otherwise, is lazy, and a member who opened no agent first saw the CRT.
 import '../transcript-paper.css'
@@ -52,8 +49,8 @@ import './room-chat.css'
 
 export type MemberSendApi = Pick<CookrewApi, 'chatPost' | 'chatSend'>
 
-/** Everything a member's view asks: its room, its box, its cards, its members sheet, and the room's work. */
-export type MemberRoomApi = MemberSendApi & MemberCardsApi & RoomChatApi & ShareSheetApi & WorkActionApi
+/** Everything a member's view asks: its room, its box, its cards, its members sheet. */
+export type MemberRoomApi = MemberSendApi & MemberCardsApi & RoomChatApi & ShareSheetApi
 
 export interface MemberRoomSource {
   /** Where the room is asked; the window's own (cookrew()) when left out. */
@@ -195,9 +192,6 @@ function MemberRoom({ row, api, store }: { row: MemberRoomRow; api: MemberRoomAp
   const welcoming = welcome.shown && !closed && state.kind !== 'failed'
 
   const sentence = said ?? stopped
-  // THE SHARED ROOM (gulpill): a sandbox that names its working agents, and a page that can act on them,
-  // show the room's work in the agent's column; an older sandbox or page keeps the lines and the box below.
-  const work = roomWorkOn(room, api) ? room : null
   return (
     <section ref={view} className="cr-room-view" aria-label={`${row.workspace}, @${row.owner}'s sandbox`}>
       <header className="zv-fv-head">
@@ -239,26 +233,6 @@ function MemberRoom({ row, api, store }: { row: MemberRoomRow; api: MemberRoomAp
           ) : undefined
         }
         chat={
-          work !== null ? (
-            <>
-              {said !== null && (
-                <p className="cr-room-view-say" role="status">
-                  {chatErrorSentence(said, owner)}
-                </p>
-              )}
-              <RoomWorkView
-                room={work}
-                messages={messages}
-                api={api}
-                deviceId={row.deviceId}
-                roomKey={key}
-                me={room?.me ?? null}
-                heard={(message) => store.heard(key, message)}
-                stopped={stopped}
-                closed={closed}
-              />
-            </>
-          ) : (
             <>
               <div className="lod-overlay cr-room-view-chat">
                 <div className="popout-main look-chat look-records">
@@ -297,7 +271,6 @@ function MemberRoom({ row, api, store }: { row: MemberRoomRow; api: MemberRoomAp
                 </button>
               </form>
             </>
-          )
         }
       />
       {sheet && <RoomShareSheet api={api} deviceId={row.deviceId} onClose={() => setSheet(false)} onLeft={() => memberRoomPlace.close()} />}

@@ -47,7 +47,6 @@ type ConsoleRoomChatApi = Pick<
   | 'chatRoom'
   | 'chatPost'
   | 'chatSend'
-  | 'chatAction'
   | 'chatWatch'
   | 'onChatEvent'
   | 'chatLeave'
@@ -209,7 +208,6 @@ export function createConsoleRoomApi(deps: ConsoleRoomDeps): ConsoleRoomApi {
     chatRooms: () => chat().rooms(),
     chatRoom: (deviceId, after) => chat().room(deviceId, after),
     chatPost: (deviceId, text) => chat().post(deviceId, text),
-    chatAction: (deviceId, action) => chat().action(deviceId, action),
     chatSend: (deviceId, text) => chat().send(deviceId, text),
     chatWatch: (deviceId, after) => chat().watch(deviceId, after),
     onChatEvent: (listener) => {

@@ -2,13 +2,11 @@ import type http from 'node:http'
 import { bearerToken, readJson, respondJson, startSse } from '../mobile-http'
 import { GUEST_HINT_HEADER, GUEST_PROOF_HEADER, isRoomPath, mentionsAgent, ROOM_PAGE_MAX, type RoomAuthor, type RoomMessage } from '../../shared/room'
 import { isGuestPath, isMemberViewRoute } from '../../shared/room-guest-routes'
-import { parseRoomAction, type RoomAction } from '../../shared/room-work'
 import { handleCardRoute, isCardPath } from './card-routes'
 import type { GuestGate } from './guest-gate'
 import type { RoomCards } from './room-cards'
 import { MEMBERS_DEADLINE_MS, type MemberStanding, type RoomMembers } from './room-members'
 import type { RoomService } from './room-service'
-import type { WorkAnswer } from './room-work'
 
 /**
  * THE ROOM'S ROUTES ON A SANDBOX DEVICE (S6), for two callers and nobody else:
@@ -21,9 +19,6 @@ import type { WorkAnswer } from './room-work'
  *   GET  /api/room/messages?after=<id>  at most 200, oldest first
  *   GET  /api/room/stream?after=<id>    SSE `message` events
  *   POST /api/room/messages {text}      said by whoever the door let in
- *   POST /api/room/messages {action}    the room's work (room-work.ts): a thought recorded, a task
- *                                       started, a task decided; 201 for a new event, 200 for one
- *                                       already made by the same request; checked as a post is
  *   GET  /api/room/diff                 { text, truncated }: the workspace's git diff
  *   …    /api/room/cards…               the room's cards: agent, browsers (seen; operated by
  *                                       creator or grantee), notes (read and written)
@@ -296,7 +291,7 @@ export async function handleRoomRoutes(request: http.IncomingMessage, response: 
     }
     return post(request, response, room, caller, now)
   }
-  if (route === 'info') respondJson(response, 200, await room.info(caller.role))
+  if (route === 'info') respondJson(response, 200, await room.info())
   else if (route === 'messages') respondJson(response, 200, { messages: room.messages(afterOf(url), limitOf(url)) })
   else if (route === 'diff') respondJson(response, 200, await room.diff())
   else stream(request, response, url, room, caller, now)
@@ -312,17 +307,8 @@ async function post(request: http.IncomingMessage, response: http.ServerResponse
     respondJson(response, 400, { error: 'The message could not be read.' })
     return true
   }
-  // The text or the action and nothing else: an `author` in the body is not read at all.
-  const row = typeof body === 'object' && body !== null && !Array.isArray(body) ? (body as { text?: unknown; action?: unknown }) : {}
-  const text = row.text
-  let action: RoomAction | null = null
-  if (row.action !== undefined) {
-    action = parseRoomAction(row.action)
-    if (action === null) {
-      respondJson(response, 400, { error: 'invalid_action' })
-      return true
-    }
-  }
+  // The text and nothing else: an `author` in the body is not read at all.
+  const text = typeof body === 'object' && body !== null && !Array.isArray(body) ? (body as { text?: unknown }).text : undefined
   // A member's `@agent` is kept only while the owner's collaboration is on now (room-collab.ts); otherwise only the
   // owner asks the agent, and the line is refused rather than kept as if it might run. It is checked again at its turn.
   if (author.role === 'guest' && typeof text === 'string' && mentionsAgent(text) && (await room.collab())?.on !== true) {
@@ -346,19 +332,6 @@ async function post(request: http.IncomingMessage, response: http.ServerResponse
   if (refusedCaller(response, standing)) return true
   if (state !== null) {
     respondJson(response, state.status, state.body)
-    return true
-  }
-  if (action !== null) {
-    // Who may start or decide work, and on what, is the work's to say (room-work.ts): consent, requester, revision.
-    const worked = await room.act(author, action, () => {
-      if (response.destroyed || response.writableEnded) return { ok: false, status: 503, error: 'offline' }
-      if (caller.role !== 'guest') return null
-      const still = appendStanding(room, caller, membership, now())
-      if (still === 'unchecked') return { ok: false, status: 503, error: 'members_unknown' }
-      return still === null ? { ok: false, status: 401, error: 'not_member' } : null
-    }).catch((): WorkAnswer => ({ ok: false, status: 503, error: 'The room could not do that just now. Try again.' }))
-    if (response.destroyed || response.writableEnded) return true
-    respondJson(response, worked.status, worked.ok ? { message: worked.message } : { error: worked.error, ...(worked.message ? { message: worked.message } : {}) })
     return true
   }
   const answer = room.post(author, text, { admitted: true })
