@@ -4,7 +4,7 @@ import type net from 'node:net'
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { handleMobileApi, type MobileApiDeps } from '../src/main/mobile-api'
-import { cookieGoesTo, pageHost, readCardSignin, siteCookies, siteOf, STORAGE_ITEM_MAX, storageFor, writeCardSignin, type CardSigninDeps } from '../src/main/card-signin'
+import { cookieGoesTo, pageHost, readCardSignin, siteCookies, siteOf, liveStorage, STORAGE_ITEM_MAX, storageFor, writeCardSignin, type CardSigninDeps } from '../src/main/card-signin'
 import { relayLineHeaders } from '../src/main/seal-proof'
 import type { VaultCookie } from '../src/main/card-cookie-shape'
 
@@ -58,6 +58,17 @@ describe('one site’s sign-in, out and back', () => {
     expect('storage' in (await readCardSignin(tg(null), 'tg'))).toBe(false)
     expect('storage' in (await readCardSignin(deps({ readStorage: async () => { throw new Error('gone') } }), 'gh'))).toBe(false)
     expect(storageFor('https://a.io', { origin: 'https://a.io', items: [['big', 'x'.repeat(STORAGE_ITEM_MAX)]] })).toBeNull()
+  })
+
+  it('waits for a just-started Chrome to put its page on the card’s origin, and no longer than it may', async () => {
+    const answers: unknown[] = [null, { origin: 'about:blank', items: [] }, { origin: 'https://web.telegram.org', items: [['user_auth', 'x']] }]
+    let asked = 0
+    const evaluate = async () => answers[Math.min(asked++, answers.length - 1)]
+    expect(await liveStorage(evaluate, 'https://web.telegram.org', 4000, async () => undefined)).toEqual({ origin: 'https://web.telegram.org', items: [['user_auth', 'x']] })
+    expect(asked).toBe(3)
+    let slept = 0
+    expect(await liveStorage(async () => { throw new Error('no page') }, 'https://web.telegram.org', 1000, async (ms) => { slept += ms })).toBeNull()
+    expect(slept).toBe(1000)
   })
 
   it('takes back only the card’s site', async () => {

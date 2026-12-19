@@ -103,6 +103,23 @@ export function storageFor(origin: string, answered: unknown): PageStorage | nul
   return kept.length === 0 ? null : { origin, items: kept }
 }
 
+/** How long a just-started Chrome is given to put its page on the card's origin. */
+export const STORAGE_WAIT_MS = 4000
+const STORAGE_POLL_MS = 250
+
+/**
+ * The page's storage from a Chrome that may have just started (the phone opened the card
+ * while none ran, owner 12-19): asked until its page is on origin, at most waitMs.
+ */
+export async function liveStorage(evaluate: () => Promise<unknown>, origin: string, waitMs = STORAGE_WAIT_MS, sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))): Promise<unknown> {
+  for (let waited = 0; ; waited += STORAGE_POLL_MS) {
+    const answered = await evaluate().catch(() => null)
+    if (typeof answered === 'object' && answered !== null && (answered as { origin?: unknown }).origin === origin) return answered
+    if (waited >= waitMs) return null
+    await sleep(STORAGE_POLL_MS)
+  }
+}
+
 export interface CardSigninDeps {
   /** The card's current address; null when it is no web card of the owner's. */
   readonly pageOf: (cardId: string) => string | null
@@ -112,8 +129,8 @@ export interface CardSigninDeps {
   readonly lacking: (cardId: string, have: readonly VaultCookie[]) => readonly VaultCookie[]
   /** Hand cookies to the card (browser:native-cookies-save's path, which feeds the jar too). */
   readonly save: (cardId: string, cookies: readonly VaultCookie[]) => Promise<{ readonly saved: number } | { readonly reason: string }>
-  /** READ_STORAGE_SCRIPT's answer in the card's running Chrome; null when none runs. */
-  readonly readStorage?: (cardId: string) => Promise<unknown>
+  /** READ_STORAGE_SCRIPT's answer in the card's Chrome, once its page is on origin (liveStorage); null when there is none. */
+  readonly readStorage?: (cardId: string, origin: string) => Promise<unknown>
 }
 
 export type SigninRead =
@@ -128,7 +145,7 @@ export async function readCardSignin(deps: CardSigninDeps, cardId: string): Prom
   const own = (await deps.cookiesOf(cardId)) ?? []
   const cookies = siteCookies(host, [...own, ...deps.lacking(cardId, own)])
   const origin = pageOrigin(url)
-  const answered = origin !== null && deps.readStorage ? await deps.readStorage(cardId).catch(() => null) : null
+  const answered = origin !== null && deps.readStorage ? await deps.readStorage(cardId, origin).catch(() => null) : null
   const storage = origin === null ? null : storageFor(origin, answered)
   return storage === null ? { url, cookies } : { url, cookies, storage }
 }

@@ -62,7 +62,8 @@ func (n *nativeSet) seedFor(p *nativePage) string {
 	if !ok {
 		return ""
 	}
-	ctx, cancel := context.WithTimeout(n.ctx, 5*time.Second)
+	// A Mac whose card Chrome is down starts it first (card-signin.ts · liveStorage).
+	ctx, cancel := context.WithTimeout(n.ctx, 12*time.Second)
 	defer cancel()
 	storage, err := st.CardStorage(ctx, p.card)
 	if err != nil {
