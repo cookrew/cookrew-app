@@ -157,7 +157,7 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 						s.stateWordSized(c, head, a, status, g.state)
 					}
 				})
-				agentMetaLine(c, k, s.agentMeta(k, a.ID, a.Harness))
+				s.agentTuneLine(c, k, a.ID, s.agentMeta(k, a.ID, a.Harness), s.openPrompt)
 				return
 			}
 			name(whoW)

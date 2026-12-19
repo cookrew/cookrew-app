@@ -35,10 +35,21 @@ var sorbetEffortNames = map[string]string{
 
 // tagOf reads the existing fleet snapshot and subsequent tuning events. Never
 // look a different machine's terminal up in that cache, even if its ID matches.
+// It reads "harness · model · effort"; the model only once the harness has said it
+// (owner 12-19 L357: the line beside a teammate shows its model too).
 func (s *Store) agentMeta(k Ink, id, harness string) string {
 	if k.sorbet == nil {
 		return ""
 	}
+	var t *AgentTuning
+	if id != "" {
+		t = s.tagOf(id)
+	}
+	return agentMetaWords(harness, t)
+}
+
+// agentMetaWords is agentMeta's line for a harness and what it last said of its tune.
+func agentMetaWords(harness string, t *AgentTuning) string {
 	h := strings.TrimSpace(harness)
 	if name := sorbetHarnessNames[strings.ToLower(h)]; name != "" {
 		h = name
@@ -46,18 +57,34 @@ func (s *Store) agentMeta(k Ink, id, harness string) string {
 	if h == "" {
 		h = "—"
 	}
-	effort := "—"
-	if id != "" {
-		if t := s.tagOf(id); t != nil && t.Effort != nil {
-			if value := strings.TrimSpace(*t.Effort); value != "" {
-				effort = value
-				if name := sorbetEffortNames[strings.ToLower(value)]; name != "" {
-					effort = name
-				}
+	parts := []string{h}
+	model, effort := tuningWords(t)
+	if model != nil && cleanModelName(model) != nil {
+		parts = append(parts, strings.TrimPrefix(*model, "group/"))
+	}
+	e := "—"
+	if effort != nil {
+		if value := strings.TrimSpace(*effort); value != "" {
+			e = value
+			if name := sorbetEffortNames[strings.ToLower(value)]; name != "" {
+				e = name
 			}
 		}
 	}
-	return h + " · " + effort
+	return strings.Join(append(parts, e), " · ")
+}
+
+// agentTuneLine is agentMeta's line for an agent whose model and effort can be changed: a press
+// aims the box at it and opens its tune (card_tune.go) over the box, as the tray's chip does.
+func (s *Store) agentTuneLine(c *ui.Context, k Ink, id, meta string, pick func()) ui.Element {
+	return tapFeel(ui.Row(c.Key("agent-tune-"+id)).Gap(3).AlignItems(ui.Center).Shrink(1).MinWidth(0).
+		Label("Model and effort: "+meta).Tooltip("Change the model and effort").OnClick(func() {
+		pick()
+		s.cards.tune = tuneMenu{id: id}
+	}), k.Ink, k.R(6)).Children(func() {
+		agentMetaLine(c, k, meta)
+		ui.Text(c, "▾").Font(Mono).FontSize(8).TextColor(k.Muted).Shrink(0)
+	})
 }
 
 func agentMetaLine(c *ui.Context, k Ink, meta string) ui.Element {
