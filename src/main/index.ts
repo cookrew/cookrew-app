@@ -398,6 +398,7 @@ import { readE2bConnection } from './sandbox-host/e2b-env'
 import { loadE2bSdk } from './sandbox-host/sdk'
 import { fileLedger, SANDBOX_LEDGER_FILE } from './sandbox-host/ledger'
 import { fsBootDir, runSandboxBoot, SANDBOX_BOOT_VAR } from './sandbox-boot'
+import { takeSeedOver } from './sandbox-seed'
 import { createShareSender } from './sandbox-share/sender'
 import { createShareSink } from './sandbox-share/sink'
 import { createShareUploads } from './sandbox-share/uploads'
@@ -4329,15 +4330,9 @@ function startSandboxBoot(): void {
     // The seed store.ts made before the boot ran, taken over in place: the
     // same rename and folder moves the workspace menu makes. Its cards are
     // this app's own (Conductor, TODO, pinned apps): nobody reaches a sandbox
-    // before its boot, so they stay where they are.
-    adoptSeed: (workspaceId, name, dir) => {
-      const before = store.list().workspaces.find((w) => w.id === workspaceId)?.dirs ?? []
-      store.renameWorkspace(workspaceId, name)
-      addWorkspaceDir(workspaceId, dir)
-      setPrimaryDir(workspaceId, dir)
-      for (const old of before) if (old !== dir) removeWorkspaceDir(workspaceId, old)
-      return true
-    },
+    // before its boot, so they stay where they are (sandbox-seed.ts).
+    adoptSeed: (workspaceId, name, dir) =>
+      takeSeedOver({ store, addDir: addWorkspaceDir, setPrimary: setPrimaryDir, removeDir: removeWorkspaceDir }, workspaceId, name, dir),
     cards: (workspaceId) => store.workspaceState(workspaceId).nodes.flatMap((node) => (node.kind === 'terminal' ? [{ id: node.id, name: node.name }] : [])),
     createCard: (card) => createTerminal({ preset: card.preset, name: card.name, cwd: card.cwd, ...(card.prompt ? { prompt: card.prompt } : {}) }),
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms).unref?.()),
