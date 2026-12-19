@@ -215,11 +215,8 @@ export class CastViewer {
     const instance = this.instance
     if (!ok || this.closed || !instance) return
     const relayed = this.options.relayed === true
-    const session = encoder.open({
-      codec: CAST_CODEC,
-      bitrate: (relayed ? tuning.relayH264Kbps : tuning.h264Kbps) * 1000,
-      framerate: relayed ? 10 : 30
-    })
+    const aim = { bitrate: (relayed ? tuning.relayH264Kbps : tuning.h264Kbps) * 1000, framerate: relayed ? 10 : 30 }
+    const session = encoder.open({ codec: CAST_CODEC, ...aim })
     // As many encoders as the Mac will run are open: this viewer keeps JPEG.
     if (!session) return
     this.video = new VideoOut({
@@ -230,7 +227,8 @@ export class CastViewer {
       ready: () => this.sink.frameReady(),
       onceReady: (callback) => this.sink.onceReady(callback),
       delivered: (frame, context, bytes) => this.videoDelivered(frame, context, bytes),
-      failed: (error) => this.stopVideo(error ?? 'the H.264 encoder failed')
+      failed: (error) => this.stopVideo(error ?? 'the H.264 encoder failed'),
+      aim
     })
     // The encoder's input is the screencast: sharp enough that it is not the blur.
     instance.preferSourceQuality?.(this.id, tuning.h264SourceQuality)
@@ -543,7 +541,8 @@ export class CastViewer {
               inputResyncs: measured.inputResyncs,
               speedKBps: measured.speedKBps,
               rttMs: measured.rttMs,
-              gain: measured.gain
+              gain: measured.gain,
+              ...(measured.aimKbps !== undefined ? { aimKbps: measured.aimKbps } : {})
             }
           }
         : {}),

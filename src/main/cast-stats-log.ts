@@ -56,6 +56,8 @@ export interface CastVideoTimings {
   readonly speedKBps?: number
   readonly rttMs?: number
   readonly gain?: number
+  /** The encoder's aim at the report, kbps: what it opened with, or what the line brought it to (0.8.139). */
+  readonly aimKbps?: number
 }
 
 /**
