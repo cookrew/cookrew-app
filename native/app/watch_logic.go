@@ -12,7 +12,6 @@ import (
 	"unicode/utf16"
 
 	"golang.org/x/text/cases"
-	"golang.org/x/text/collate"
 	"golang.org/x/text/language"
 )
 
@@ -201,8 +200,6 @@ type sandboxDevice struct {
 	Online bool   `json:"online"`
 }
 
-var shareCollator = collate.New(language.Und)
-
 // emojiOrder is the pictographs past U+1F000 in ICU's order (localeCompare),
 // written by parity/oracle/watch.mjs --write.
 //
@@ -247,7 +244,7 @@ func sandboxDevicesOf(machines []AccountMachine) []sandboxDevice {
 		}
 	}
 	sort.SliceStable(out, func(i, j int) bool {
-		return shareCollator.CompareString(collateKeyed(out[i].Name), collateKeyed(out[j].Name)) < 0
+		return localeCompareShare(out[i].Name, out[j].Name) < 0
 	})
 	return out
 }
