@@ -37,6 +37,8 @@ import (
  * (tests/auth-signin-ux.test.ts · a provider sign-in runs in the phone browser).
  */
 func consoleShell() *app.ConsoleApp {
+	// No gesture bar at the bottom edge: a swipe up from it brings it back for a moment.
+	mygo.SystemBars.SetNavigationHidden(true)
 	kept, pending := mobileKV("kept"), mobileKV("pending")
 	router := console.NewMemRouter(startRoute())
 	c := console.New(console.Platform{
