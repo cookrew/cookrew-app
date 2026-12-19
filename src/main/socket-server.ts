@@ -65,7 +65,7 @@ import type { Surface as SousSurface } from '../shared/sous-intent'
 import type { TurnTracker } from './turn-tracker'
 import type { DispatchService } from './dispatch'
 import { staleBooleanFlagError } from './cli-flags'
-import { HANDOFF_EXIT, handoffTimeoutMs, type HandoffClose } from './browser-handoff'
+import { HANDOFF_EXIT, handbackAnswer, handoffEndWords, handoffTimeoutMs, paymentReason, type HandoffClose } from './browser-handoff'
 import type { TrustOutcome } from './claude-trust'
 import type { LaunchFailure } from '../shared/launch-failure'
 import { cmdRemote, type RemoteCliDeps } from './remote-cli'
@@ -1079,22 +1079,23 @@ async function cmdBrowserHandoff(request: CliRequest, deps: SocketServerDeps, so
   const me = self(request, deps)
   if (deps.isServed(me.id)) throw new Error('A handoff asks the owner of this machine; an agent of a served workspace cannot.')
   const [, name, ...words] = request.args
-  if (!name) throw new Error('Usage: cookrew browser handoff "<card>" "<what the person should do>" [--timeout <seconds>]')
+  if (!name) throw new Error('Usage: cookrew browser handoff "<card>" "<what the person should do>" [--timeout <seconds>] [--pay "<amount> to <merchant>"]')
+  const pay = request.flags.pay
+  if (pay !== undefined && (typeof pay !== 'string' || !pay.trim())) throw new Error('Say what is paid and to whom: --pay "US$42.10 to Cloudflare"')
   const card = browserCardOf(deps, me, name)
   if (!card) throw new Error(`No browser card named "${name}".`)
+  const payment = typeof pay === 'string'
   const controller = new AbortController()
   const leave = (): void => controller.abort()
   socket.once('close', leave)
   try {
     const timeout = request.flags.timeout
     const close = await deps.browserHandoff({
-      me, card, reason: words.join(' '), timeoutMs: handoffTimeoutMs(typeof timeout === 'string' ? timeout : undefined), signal: controller.signal
+      me, card, reason: payment ? paymentReason(pay, words.join(' ')) : words.join(' '),
+      timeoutMs: handoffTimeoutMs(typeof timeout === 'string' ? timeout : undefined), signal: controller.signal
     })
-    if (close.outcome === 'done') return `Handed back (${close.by}): ${close.handoff.reason}. Take a snapshot and check it worked.`
-    const said = close.outcome === 'timeout' ? 'Nobody handed it back in time; run it again to keep waiting.'
-      : close.outcome === 'declined' ? 'The person declined.'
-        : 'The handoff ended (the card went, or the wait was cancelled).'
-    throw Object.assign(new Error(said), { exitCode: HANDOFF_EXIT[close.outcome] })
+    if (close.outcome === 'done') return handbackAnswer(close, payment)
+    throw Object.assign(new Error(handoffEndWords(close.outcome, payment)), { exitCode: HANDOFF_EXIT[close.outcome] })
   } finally {
     socket.removeListener('close', leave)
   }
@@ -2704,6 +2705,9 @@ Usage (\`crew\` is the short name: \`crew list\` = \`cookrew list\`):
                                                 hand it to the person. They are told on every screen (the HITL bar, a push
                                                 that opens the card on their phone) and hand it back; exit 0 done, 3 timeout,
                                                 4 declined, 5 cancelled. Never ask for a password in the chat.
+  cookrew browser handoff "Card" "gulpop.com, 1 year" --pay "US$10.44 to Cloudflare"
+                                                A payment: leave the card on the page with the final price; the person
+                                                approves (exit 0) or declines (4). Pay only after 0, exactly that amount.
   cookrew browser tabs "Browser"                  List the browser's tabs (pages opened by the site land here)
   cookrew browser downloads "Browser"             Files the card saved, newest first: absolute paths to read
   cookrew browser tab-new "Browser" URL           Open a new tab in the browser
