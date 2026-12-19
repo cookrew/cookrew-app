@@ -68,25 +68,3 @@ func (s *Store) chatAttachments(c *ui.Context, k Ink, items []FleetAttachment, w
 		}
 	})
 }
-
-func (s *Store) chatMobileBench(c *ui.Context, k Ink, bench []FleetAgent, arts stationArtifacts) {
-	if len(bench) == 0 {
-		return
-	}
-	strip := ui.Column(c).FillWidth().Padding(6, 8).Gap(4).Background(k.Paper)
-	s.chatTourMark("side", strip)
-	strip.Children(func() {
-		chatCaption(c, k, benchTitle(bench), k.Muted)
-		ui.ScrollHorizontal(c).FillWidth().Height(68).Children(func() {
-			ui.Row(c).Gap(6).Children(func() {
-				for _, a := range bench {
-					open := func() { s.chatFull(a) }
-					tapFeel(ui.Column(c.Key(a.ID)).Width(59).AlignItems(ui.Center).Gap(4).Label("Open "+a.Name).OnClick(open), k.Ink, 0).Children(func() {
-						s.chatFace(c, k, a, s.benchStatus(a), 29, open)
-						ui.Text(c, a.Name).Font(k.face()).FontSize(11).TextColor(k.InkSoft).SingleLine().MaxWidth(58)
-					})
-				}
-			})
-		})
-	})
-}

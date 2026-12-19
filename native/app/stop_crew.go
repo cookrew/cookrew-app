@@ -1,7 +1,6 @@
 package app
 
 import (
-	"fmt"
 	"slices"
 	"sort"
 	"strings"
@@ -164,39 +163,6 @@ func (s *Store) thumb(c *ui.Context, k Ink, t thing, K cam, byID map[string]Flee
 			ui.Box(c).Absolute().Left(w-L(29)).Top(h-L(21)).Size(d, d).Radius(k.FaceR(d/2)).Background(k.Paper).
 				Shadow(0, 0, 0, L(2), k.shadow(k.Paper)).InsetShadow(0, 0, 0, 1, k.Hair2).Children(func() {
 				Avatar(c, FaceOf(a.ID, a.Harness, "idle", a.Orch, weightFor(d)), d)
-			})
-		}
-	})
-}
-
-// counts is a workspace's browsers and notes, each its glyph and its number.
-func counts(c *ui.Context, k Ink, n FleetCounts, size float32) {
-	countsSpaced(c, k, n, size, 6, 2, 0, false)
-}
-
-// countsSpaced is page-parts.tsx · Counts in its container's spacing: apart
-// between the two, in between a glyph and its number, track the letter
-// spacing; drop leaves a zero count out, as Counts does (the older callers
-// still draw both).
-func countsSpaced(c *ui.Context, k Ink, n FleetCounts, size, apart, in, track float32, drop bool) ui.Element {
-	return ui.Row(c).Gap(apart).AlignItems(ui.Center).Children(func() {
-		for _, part := range []struct {
-			icon string
-			n    int
-		}{{"browsers", n.Browsers}, {"notes", n.Notes}} {
-			if drop && part.n == 0 {
-				steadyGap(c)
-				continue
-			}
-			ui.Row(c).Gap(in).AlignItems(ui.Center).Children(func() {
-				// page-parts.tsx · PAGE_GLYPH and NOTE_GLYPH: 12 viewBox, 1.3 stroke
-				// (the theme's own page and note icons are drawn smaller, and a rule short).
-				icon := p4PageGlyph(k.InkSoft)
-				if part.icon == "notes" {
-					icon = p4NoteGlyph(k.InkSoft)
-				}
-				ui.Image(c, icon).Size(size, size)
-				ui.Text(c, fmt.Sprint(part.n)).Font(Mono).FontSize(size).LetterSpacing(track).TextColor(k.InkSoft).Translate(0, p4CntNumLift)
 			})
 		}
 	})

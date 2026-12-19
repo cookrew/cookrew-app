@@ -997,17 +997,6 @@ func chatFoot(w float64) float32 {
 	return 118
 }
 
-// chatPinnedOpen is whether the pinned artifacts show: the desk's panel unfolded, the phone's sheet up.
-func (s *Store) chatPinnedOpen(phone bool) bool {
-	if len(s.railCards()) == 0 {
-		return false
-	}
-	if phone {
-		return s.rail.sheet == s.railWorkspace()
-	}
-	return !s.railPrefOf(s.railWorkspace()).Folded
-}
-
 // inkStatusOf is a face status from either wording: a phase (thinking, replied) is inked; an ink
 // status is returned as it is.
 func inkStatusOf(status string) string {
@@ -1048,38 +1037,6 @@ func oneLine(text string) string {
 	return strings.Join(strings.Fields(text), " ")
 }
 
-// chatPhoneTabs is a portrait phone's station switcher, above the feed: CHAT, BENCH, SHELF, each
-// 44 high with its count, so a thumb reaches them (owner 12-10).
-func (s *Store) chatPhoneTabs(c *ui.Context, k Ink, lanes chatStations, arts stationArtifacts, width float32) {
-	// A segmented control, as a phone's own apps draw one (owner 12-17 L260: the chosen tab was a
-	// 44 pt black slab): a quiet track, the chosen segment raised in card paper, 36 tall in a 44 row.
-	tab := func(id, label string) {
-		on := s.chatSheet == id
-		bg, fg := ui.Transparent, k.InkSoft
-		if on {
-			bg, fg = k.Card, k.Ink
-		}
-		seg := ui.Box(c).Grow(1).Basis(0).Height(36).Radius(k.R(9)).Background(bg).AlignItems(ui.Center).Justify(ui.Center)
-		if on {
-			seg.InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 1, 3, 0, k.shadow(k.ShadowSm))
-		}
-		tapFeel(seg.Label(label).OnClick(func() {
-			if s.chatSheet == id {
-				s.chatSheet = ""
-				return
-			}
-			s.chatSheet = id
-		}), k.Ink, k.R(10)).Children(func() {
-			ui.Text(c, Caps(label)).Font(Mono).FontSize(10).FontWeight(600).LetterSpacing(.8).TextColor(fg).NoWrap()
-		})
-	}
-	ui.Row(c).Width(width).Padding(4, 8).Children(func() {
-		ui.Row(c).Grow(1).Height(44).Padding(4).Gap(2).Radius(k.R(12)).Background(k.Paper2).AlignItems(ui.Center).Children(func() {
-			s.chatPhoneTabRow(tab, lanes, arts)
-		})
-	})
-}
-
 // chatPhoneBack is the head of a phone's bench or shelf page: ‹ Chat, the way back.
 func (s *Store) chatPhoneBack(c *ui.Context, k Ink, width float32) {
 	ui.Row(c).Width(width).Height(44).Padding(0, 6).AlignItems(ui.Center).Children(func() {
@@ -1089,13 +1046,4 @@ func (s *Store) chatPhoneBack(c *ui.Context, k Ink, width float32) {
 			ui.Text(c, "Chat").Font(k.face()).FontSize(15).FontWeight(600).TextColor(k.Ink).PassThrough()
 		})
 	})
-}
-
-// chatPhoneTabRow is the three segments: the chat, the bench, the shelf.
-func (s *Store) chatPhoneTabRow(tab func(id, label string), lanes chatStations, arts stationArtifacts) {
-	{
-		tab("", fmt.Sprintf("Chat · %d", len(lanes.feed)))
-		tab("bench", fmt.Sprintf("Bench · %d", len(lanes.bench)))
-		tab("shelf", fmt.Sprintf("Shelf · %d", arts.total()))
-	}
 }

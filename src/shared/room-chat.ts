@@ -1,6 +1,5 @@
 import { mentionsAgent, parseRoomMessage, roomContextSpeaker, roomPromptLine, withoutRoomContext, type RoomMessage } from './room'
 import { chatLinesOf } from './room-log'
-import { roomWorkAgentsOf, type RoomWorkAgent } from './room-work'
 
 /**
  * THE ROOM, INSIDE THE AGENT CARD'S CHAT (Room UX v5, 2026-11-30): no chat
@@ -39,9 +38,6 @@ export interface ChatRoomNow {
   readonly agentName: string
   /** Room collaboration is on: members may `@agent` (main/room/room-collab.ts). False when the sandbox does not say. */
   readonly collab: boolean
-  readonly workAgents?: readonly RoomWorkAgent[]
-  /** Who is signed in on this side, when the reader knows: decides which decisions are offered. */
-  readonly me?: string
 }
 
 /** The warning's version: turning collaboration on must name it (main/room/room-collab.ts). */
@@ -71,8 +67,6 @@ export type ChatError =
   | 'full'
   | 'agent_owner_only'
   | 'unchecked'
-  | 'changed'
-  | 'task_forbidden'
   | 'failed'
   /** A browser card this member may watch but not operate: its creator has not granted them. */
   | 'not_granted'
@@ -187,10 +181,6 @@ export function chatErrorSentence(error: ChatError, owner: string): string {
       return ROOM_CHAT_COPY.agentOwnerOnly(owner)
     case 'unchecked':
       return ROOM_CHAT_COPY.unchecked
-    case 'task_forbidden':
-      return 'You do not have permission to act on this task.'
-    case 'changed':
-      return 'This task has changed. Check its latest status and try again.'
     case 'not_granted':
       return ROOM_CHAT_COPY.notGranted
     case 'bad_address':
@@ -209,9 +199,6 @@ export function chatErrorOf(status: number, body: unknown): ChatError {
   // cookrew.dev could not be asked about this member or this room: said as that, never as "removed".
   if (said === 'members_unknown' || said === 'room_state_unknown') return 'unchecked'
   if (said === 'guest_full') return 'full'
-  if (said === 'task_forbidden' || said === 'not_yours' || said === 'sources_need_collaboration') return 'task_forbidden'
-  if (said === 'agent_unknown' || said === 'task_unknown') return 'changed'
-  if (said === 'revision_conflict' || said === 'request_conflict' || said === 'wrong_state') return 'changed'
   if (said === 'not_granted') return 'not_granted'
   if (said === 'bad_address') return 'bad_address'
   if (said === 'offline') return 'offline'
@@ -245,9 +232,7 @@ export function chatRoomOf(raw: unknown, where: { readonly role: ChatRole; reado
   })
   const agent = isRow(raw.agent) ? raw.agent : {}
   const present = Array.isArray(raw.present) ? [...new Set(raw.present.filter((one): one is string => name(one) !== null))].slice(0, 64) : []
-  const workAgents = roomWorkAgentsOf(raw.workAgents)
   return {
-    ...(workAgents === undefined ? {} : { workAgents }),
     role: where.role,
     roomId: where.roomId,
     deviceId: where.deviceId,

@@ -149,12 +149,6 @@ func (e m17RemoteAgent) m17Rank() int {
 }
 func (e m17RemoteAgent) m17At() float64 { return e.At }
 
-func (e m17RemoteItem) m17Rank() int {
-	// A change is news: behind a waiting agent, level with a reply.
-	return 1
-}
-func (e m17RemoteItem) m17At() float64 { return e.At }
-
 // m17RemoteItems is remote-hitl.ts · remoteItemsOf: what agents changed on the
 // other machines since you looked there, newest first.
 func (s *Store) m17RemoteItems() []m17RemoteItem {
@@ -451,17 +445,6 @@ func m17RemoteItemLabel(e m17RemoteItem) string {
 		kind = "Browser"
 	}
 	return kind + ": " + e.Title + ", in " + e.WorkspaceName + ", on " + e.MachineName + ", new"
-}
-
-// m17RemoteFace draws one of the other machines' faces in the bar's groups: its
-// avatar (an agent's) or its page's tint (an item's), and its two marks — the
-// workspace's badge and the machine's first letter (BarRemote.tsx · Marks).
-func (s *Store) m17RemoteFace(c *ui.Context, k Ink, key, label string, body func()) ui.Element {
-	el := k.facePlate(c, 24, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).
-		Key(key).Label(label)
-	return el.Children(func() {
-		body()
-	})
 }
 
 // m17RemoteMarks is a remote face's two marks (BarRemote.tsx · Marks;

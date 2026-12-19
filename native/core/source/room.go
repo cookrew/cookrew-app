@@ -33,9 +33,6 @@ type RoomMessage struct {
 	At     float64    `json:"at"`
 	Author RoomAuthor `json:"author"`
 	Text   string     `json:"text"`
-	// Thought marks a shared idea line; ReplyTo the line it answers.
-	Thought bool  `json:"thought,omitempty"`
-	ReplyTo int64 `json:"replyTo,omitempty"`
 }
 
 // ChatMember and ChatRoomNow are shared/room-chat.ts'.

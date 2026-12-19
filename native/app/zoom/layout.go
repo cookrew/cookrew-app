@@ -434,13 +434,6 @@ func ShelfRowOf(s Shelf, scroll, k float64) ShelfRow {
 
 const DefaultScreenAspect = 16.0 / 10
 
-func ScreenAspectOf(w, h float64) float64 {
-	if !(w > 0) || !(h > 0) {
-		return DefaultScreenAspect
-	}
-	return math.Min(4, math.Max(0.4, w/h))
-}
-
 func ScreenOf(b Box, aspect float64) Box {
 	if b.W/b.H < aspect {
 		return Box{W: b.H * aspect, H: b.H, CY: b.CY}

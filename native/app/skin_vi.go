@@ -182,14 +182,6 @@ func (k Ink) control(el ui.Element) ui.Element {
 // flat is the VI's shadow rule: nothing floats on a lift, edges alone say what is over what.
 func (k Ink) flat() bool { return k.VI != nil && k.VI.Shape.Shadow == "none" }
 
-// drop is a drop shadow as the worn theme allows it: none on a flat theme.
-func (k Ink) drop(el ui.Element, x, y, blur, spread float32, col ui.Color) ui.Element {
-	if k.flat() {
-		return el
-	}
-	return el.Shadow(x, y, blur, spread, col)
-}
-
 // FaceR is a face's own circle (an avatar's plate, an item's coin, a face's wait ring):
 // square only where the theme squares everything (POI), never capped to a chrome radius.
 func (k Ink) FaceR(v float32) float32 {

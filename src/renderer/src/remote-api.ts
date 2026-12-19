@@ -45,7 +45,6 @@ import { deviceSeat, seated, settleSeat, takeSeat } from './device-seat'
 import { SEAT_GONE, type WorkspaceCheck, type WorkspaceRemovePlan } from '../../shared/workspace-door'
 import type { SousCommandResult } from '../../main/sous-control'
 import { mentionsAgent, ROOM_TEXT_MAX, type RoomMessage } from '../../shared/room'
-import { parseRoomAction } from '../../shared/room-work'
 import { chatErrorOf, chatMessagesOf, chatRoomOf, sentMessageOf, type ChatAnswer, type ChatRoomRead } from '../../shared/room-chat'
 import type { WorkspaceMeta } from '../../shared/model'
 import { fetchGauges } from './relay-gauges'
@@ -1134,10 +1133,6 @@ export function createRemoteApi(): CookrewApi {
     // A shared card's room: always this machine's own (the device id is the desktop window's word).
     chatRoom: (_deviceId, after) => roomRead(after),
     chatPost: (_deviceId, text) => roomSay(text, false),
-    chatAction: (_deviceId, raw) => {
-      const action = parseRoomAction(raw)
-      return action === null ? Promise.resolve({ ok: false, error: 'bad_text' }) : roomWrite({ action })
-    },
     chatSend: (_deviceId, text) => roomSay(text, true),
     machineWhy: (machineId) => relayMachineWhy(machineId),
     recoverAgent: (id) => req(apiPath(`/api/agents/${id}/recover`), 'POST'),

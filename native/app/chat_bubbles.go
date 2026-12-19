@@ -81,12 +81,6 @@ func (s *Store) chatTakeReveal(id chatBubbleKey) bool {
 	return true
 }
 
-// chatBubbleOverflow is whether text takes more than the lines its kind folds at, shaped at the
-// bubble's content width.
-func (s *Store) chatBubbleOverflow(c *ui.Context, kind chatBubbleKind, text string, width float32) bool {
-	return s.chatBubbleMore(c, kind, text, width) > 0
-}
-
 // chatBubbleMore is how many lines of text stand past its kind's fold, shaped at the bubble's
 // content width: what "Show all · +N lines" counts. The shaping is kept: a feed re-shapes only a
 // text it has not seen.

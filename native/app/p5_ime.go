@@ -80,16 +80,6 @@ func imeTextInputBase(c *ui.Context, value *string) ui.Element {
 	return imeKeep(ui.TextInputBase(c, value), value)
 }
 
-// imeTextInput is ui.TextInput under the rule above.
-func imeTextInput(c *ui.Context, value *string) ui.Element {
-	return imeKeep(ui.TextInput(c, value), value)
-}
-
-// imeTextArea is ui.TextArea under the rule above.
-func imeTextArea(c *ui.Context, value *string) ui.Element {
-	return imeKeep(ui.TextArea(c, value), value)
-}
-
 // imeTextAreaBase is ui.TextAreaBase under the rule above.
 func imeTextAreaBase(c *ui.Context, value *string) ui.Element {
 	return imeKeep(ui.TextAreaBase(c, value), value)

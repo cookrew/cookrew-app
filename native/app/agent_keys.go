@@ -2,7 +2,6 @@ package app
 
 import (
 	"math"
-	"sort"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -291,39 +290,4 @@ func nearestToward(from rect, ring []dvSpot, at map[string]rect, dir int, keep f
 		}
 	}
 	return best
-}
-
-// readingOrder is agent-keys.ts · readingOrder: ids as they stand on screen,
-// row by row from the top, each row from the left; one not placed goes last.
-func readingOrder(ids []string, at func(string) (x, y float64, ok bool)) []string {
-	type spot struct {
-		id   string
-		x, y float64
-	}
-	var placed []spot
-	var rest []string
-	for _, id := range ids {
-		if x, y, ok := at(id); ok {
-			placed = append(placed, spot{id, x, y})
-		} else {
-			rest = append(rest, id)
-		}
-	}
-	// Rows first, by a sweep down the sorted heights (a total order, unlike a
-	// comparison with slack, which a sort may apply inconsistently), then each row by x.
-	sort.SliceStable(placed, func(i, j int) bool { return placed[i].y < placed[j].y })
-	out := make([]string, 0, len(ids))
-	for start := 0; start < len(placed); {
-		end := start + 1
-		for end < len(placed) && placed[end].y-placed[start].y <= dvRowSlack {
-			end++
-		}
-		row := placed[start:end]
-		sort.SliceStable(row, func(i, j int) bool { return row[i].x < row[j].x })
-		for _, p := range row {
-			out = append(out, p.id)
-		}
-		start = end
-	}
-	return append(out, rest...)
 }

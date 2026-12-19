@@ -11,12 +11,11 @@ import {
   type RoomMessage
 } from '../../shared/room'
 import type { RoomState } from '../../shared/rooms'
-import { createRoomAgent, type RoomAgent, type RoomAgentDeps, type RoomAskOptions, type RunVerdict } from './room-agent'
+import { createRoomAgent, type RoomAgent, type RoomAgentDeps, type RunVerdict } from './room-agent'
 import type { CollabSet, RoomCollab, RoomCollabState } from './room-collab'
 import type { RoomDiff } from './room-diff'
 import type { RoomLog } from './room-log'
 import type { RoomMembers } from './room-members'
-import { createRoomWork, type RoomWork, type WorkAgent } from './room-work'
 
 /**
  * ONE ROOM ON THIS SANDBOX DEVICE (S6): what the routes ask (routes.ts), the
@@ -39,13 +38,6 @@ export interface RoomServiceDeps {
   readonly diff: () => Promise<RoomDiff>
   /** Room collaboration (room-collab.ts); absent: never on. */
   readonly collab?: RoomCollab
-  /**
-   * The agent cards the room's work may go to (room-work.ts): the room's workspace's, now. Absent: the room's
-   * own card alone, while it exists.
-   */
-  readonly workAgents?: () => readonly WorkAgent[]
-  /** Ask one of those cards (room-ask.ts). Absent: only the room's own card is asked, through `ask`. */
-  readonly askCard?: (cardId: string, prompt: string, asker: RoomAuthor, options?: RoomAskOptions) => Promise<string>
   readonly now?: () => number
 }
 
@@ -66,7 +58,7 @@ export type RoomStateRead = { readonly state: RoomState } | { readonly unknown: 
 export type PostAnswer = { readonly ok: true; readonly message: RoomMessage } | { readonly ok: false; readonly status: number; readonly error: string }
 
 export interface RoomService {
-  info(role?: 'owner' | 'guest'): Promise<RoomInfo>
+  info(): Promise<RoomInfo>
   messages(after: number, limit?: number): readonly RoomMessage[]
   /**
    * Take one of this author's messages for the minute, before anything costly
@@ -95,10 +87,7 @@ export interface RoomService {
    * owner speaking. Any other card, a room of the owner alone, or words already headed: as they are.
    */
   ownerPrompt(cardId: string, text: string): Promise<string>
-  /** One work action (room-work.ts) by the caller the door let in, after the same checks as a post. */
-  act: RoomWork['act']
   readonly members: RoomMembers
-  readonly work: RoomWork
   readonly agent: RoomAgent
 }
 
@@ -154,36 +143,9 @@ export function createRoomService(deps: RoomServiceDeps): RoomService {
   // The room's own ask carries no context line (owner 12-16): each of its lines says who spoke it.
   const agent = createRoomAgent({ log: deps.log, ask: deps.ask, mayRun })
   deps.log.subscribe((message) => agent.heard(message))
-  // The room's own card, when nothing names more: the agent the room already has.
-  const roomCardAgent = (): readonly WorkAgent[] => {
-    const about = deps.about()
-    return about.cardId ? [{ id: about.cardId, name: about.agentName, status: about.agentStatus }] : []
-  }
-  const work = createRoomWork({
-    log: deps.log,
-    agents: deps.workAgents ?? roomCardAgent,
-    sharedAgent: () => deps.about().cardId ?? null,
-    // Collaboration opened the ROOM's card's history to the room (room-collab.ts), no other card's: any other agent
-    // of the workspace is asked unshared, so only a turn nothing else reached is ever shown (room-ask.ts · correlate).
-    ask: (cardId, prompt, asker, options) => {
-      const own = cardId === deps.about().cardId
-      const asked = own ? options : { ...options, shared: false }
-      if (deps.askCard) return deps.askCard(cardId, prompt, asker, asked)
-      return own ? deps.ask(prompt, asker, asked) : Promise.reject(new Error('Not the room’s card.'))
-    },
-    mayRun: async (trigger) => {
-      if (trigger.author.role === 'owner' && (await state()) === 'ended') return { ok: false, why: 'room_ended' }
-      return mayRun(trigger)
-    },
-    collabOn: () => collab().then((now) => now?.on === true),
-    owner: deps.owner,
-    roomName: () => deps.about().name,
-    now
-  })
-  work.recover()
 
   return {
-    info: async (role = 'owner') => {
+    info: async () => {
       const about = deps.about()
       const busy = agent.busy()
       return {
@@ -198,8 +160,6 @@ export function createRoomService(deps: RoomServiceDeps): RoomService {
         last: deps.log.latest(1)[0] ?? null,
         // The card whose CHAT is this room's conversation (shared/room.ts · RoomInfo.cardId).
         cardId: about.cardId ?? null,
-        // The agents a task may be handed to (room-work.ts), each `working` while it runs one.
-        workAgents: work.agents().filter((one) => role === 'owner' || one.id === about.cardId),
         ...(deps.collab ? { collab: await collab().then((now) => ({ on: now?.on === true, hosted: now?.hosted ?? 'unknown' })) } : {})
       }
     },
@@ -224,7 +184,6 @@ export function createRoomService(deps: RoomServiceDeps): RoomService {
     collab,
     setCollab: (on, by, ack) => (deps.collab ? deps.collab.set(on, by, ack) : Promise.resolve({ ok: false, status: 404, error: 'no_collaboration' } as const)),
     ownerPrompt,
-    act: work.act,
     seen: (username) => {
       const at = now()
       const kept = [...seenAt].filter(([one, when]) => one !== username && at - when <= PRESENT_MS).slice(-(SEEN_MAX - 1))
@@ -232,7 +191,6 @@ export function createRoomService(deps: RoomServiceDeps): RoomService {
     },
     diff: () => deps.diff(),
     members: deps.members,
-    agent,
-    work
+    agent
   }
 }

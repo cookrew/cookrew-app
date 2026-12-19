@@ -102,9 +102,6 @@ func (a *accountAvatar) draw(c *ui.Context, k Ink, face source.AccountFace, size
 	})
 }
 
-// accountAvatarButton is AccountAvatar: the one door, with the rose badge.
-func (s *Store) accountAvatarButton(c *ui.Context, k Ink) { s.accountAvatarButtonAt(c, k, 54) }
-
 // accountAvatarButtonAt is the avatar right from the header's right edge (a phone's bar is tighter).
 func (s *Store) accountAvatarButtonAt(c *ui.Context, k Ink, right float32) {
 	status := s.account.status
@@ -146,28 +143,6 @@ func accountSheetFrame(c *ui.Context, k Ink, w, h, width float32, title string, 
 				ui.Column(c).Width(pw-4).Padding(4, 15, 18, 15).Gap(9).Children(func() { body(inner) })
 			})
 		})
-	})
-}
-
-// accountTabs is .cr-acct-tabs: ink and an amber underline on the open one, a rule under the row.
-func accountTabs(c *ui.Context, k Ink, current string, options []string, locked bool, pick func(string)) {
-	ui.Column(c).FillWidth().Margin(8, 0, 2, 0).Children(func() {
-		ui.Row(c).FillWidth().Wrap().Children(func() {
-			for _, label := range options {
-				text, underline := k.Muted, ui.Transparent
-				if current == label {
-					text, underline = k.Ink, k.Gold
-				}
-				tab := ui.Column(c).Label(label).Children(func() {
-					ui.Text(c, label).Height(24).Padding(6, 8, 0, 8).Font(Mono).FontSize(8.5).LetterSpacing(.5).TextColor(text).NoWrap()
-					ui.Box(c).FillWidth().Height(3).Background(underline)
-				})
-				if !locked {
-					tapFeel(tab.OnClick(func() { pick(label) }), k.Ink, 0)
-				}
-			}
-		})
-		ui.Box(c).FillWidth().Height(2).Background(k.Rule)
 	})
 }
 

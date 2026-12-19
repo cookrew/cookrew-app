@@ -239,13 +239,6 @@ func (v *Devices) compose() []func() {
 	return out
 }
 
-func (v *Devices) recompose() {
-	v.mu.Lock()
-	fns := v.compose()
-	v.mu.Unlock()
-	call(fns)
-}
-
 func (v *Devices) askAccount(ctx context.Context) {
 	v.mu.Lock()
 	if v.running == 0 {

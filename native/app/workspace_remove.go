@@ -175,13 +175,3 @@ func (s *Store) confirmRemoveWorkspace(wall *workspaceWall, r *workspaceRemove) 
 		})
 	}()
 }
-
-func removeID(ids []string, id string) []string {
-	out := ids[:0:0]
-	for _, x := range ids {
-		if x != id {
-			out = append(out, x)
-		}
-	}
-	return out
-}

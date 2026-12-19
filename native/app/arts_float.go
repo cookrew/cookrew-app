@@ -56,8 +56,6 @@ func (fl *artFloats) clear() {
 	fl.cards, fl.order, fl.drag, fl.hot = nil, nil, artDrag{}, ""
 }
 
-func (fl *artFloats) floating(id string) bool { return fl.cards[id] != nil }
-
 func (fl *artFloats) remove(id string) {
 	delete(fl.cards, id)
 	for i, o := range fl.order {

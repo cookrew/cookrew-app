@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
@@ -199,56 +198,6 @@ func (s *Store) p7BoardEntry(c *ui.Context, k Ink, b *boardPanel, e p7Entry, w f
 		tapFeel(ui.Text(c, label).Font(Mono).FontSize(11).TextColor(k.SealText).Padding(6, 10).Width(w).BorderWidth(0, 0, 1, 0).BorderColor(k.Hair).
 			Label(label).OnClick(func() { b.p7.kind = e.of; b.scroll.Y = 0 }), k.Ink, 0)
 	}
-}
-
-// p7FacetBar is FacetBar; it reports whether it drew a row.
-func (s *Store) p7FacetBar(c *ui.Context, k Ink, st *p7BoardState, groups []p7FacetGroup, w float32) bool {
-	type shown struct {
-		g    p7FacetGroup
-		item p7FacetItem
-	}
-	var chips []shown
-	on := false
-	for _, g := range groups {
-		if len(*g.field) > 0 {
-			on = true
-		}
-		for _, it := range g.items {
-			v := it.value
-			if it.id != "" {
-				v = it.id
-			}
-			if !st.hot && !slices.Contains(*g.field, v) {
-				continue
-			}
-			chips = append(chips, shown{g, it})
-		}
-	}
-	if !on && len(chips) == 0 {
-		return false
-	}
-	ui.Row(c).Width(w).Gap(4).Wrap().Padding(0, 2).Key("board-facets").Children(func() {
-		if on {
-			tapFeel(p7Chip(c, k, "CLEAR", false).Label("CLEAR").OnClick(func() { st.filter, st.hot = p7Filter{}, false }), k.Ink, 0)
-		}
-		for _, ch := range chips {
-			v := ch.item.value
-			if ch.item.id != "" {
-				v = ch.item.id
-			}
-			field := ch.g.field
-			label := fmt.Sprintf("%s %d", ch.item.value, ch.item.count)
-			tapFeel(p7Chip(c, k, label, false).Label(label).OnClick(func() {
-				st.hot = true
-				if i := slices.Index(*field, v); i >= 0 {
-					*field = slices.Delete(slices.Clone(*field), i, i+1)
-				} else {
-					*field = append(slices.Clone(*field), v)
-				}
-			}), k.Ink, 0)
-		}
-	})
-	return true
 }
 
 // p7KindChip is .roster-kind in the ink: a pill, ink when on.

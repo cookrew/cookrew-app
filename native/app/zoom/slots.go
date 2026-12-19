@@ -74,32 +74,6 @@ func WithSlots(ids []string, at map[string]Pos, slots map[string]string) map[str
 	return out
 }
 
-// Swapped is crew-slots.ts · swapped: a and b swap where they stand now.
-func Swapped(slots map[string]string, a, b string) map[string]string {
-	next := make(map[string]string, len(slots)+2)
-	for k, v := range slots {
-		next[k] = v
-	}
-	sa, sb := a, b
-	if v, ok := slots[a]; ok {
-		sa = v
-	}
-	if v, ok := slots[b]; ok {
-		sb = v
-	}
-	if sb == a {
-		delete(next, a)
-	} else {
-		next[a] = sb
-	}
-	if sa == b {
-		delete(next, b)
-	} else {
-		next[b] = sa
-	}
-	return next
-}
-
 // AgentIDs is the agents' ids in their order: WithSlots's walk.
 func AgentIDs(agents []Agent) []string {
 	ids := make([]string, len(agents))

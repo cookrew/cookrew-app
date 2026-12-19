@@ -20,10 +20,6 @@ type p7Filter struct {
 	presets, roles, workspaceIDs, states []string
 }
 
-func (f p7Filter) active() bool {
-	return len(f.presets)+len(f.roles)+len(f.workspaceIDs)+len(f.states) > 0
-}
-
 // p7DefaultFilter is defaultFilter: the board opens on the loaded workspace.
 func p7DefaultFilter(active string) p7Filter {
 	if active == "" {
@@ -46,30 +42,6 @@ func p7NormalizePreset(preset string) string {
 	return preset
 }
 
-func p7StateOf(active bool) string {
-	if active {
-		return "active"
-	}
-	return "inactive"
-}
-
-// p7Passes is applyFilter for one row.
-func (f p7Filter) passes(r p7Row) bool {
-	if len(f.presets) > 0 && !slices.Contains(f.presets, p7NormalizePreset(r.preset)) {
-		return false
-	}
-	if len(f.roles) > 0 && (r.role == "" || !slices.Contains(f.roles, r.role)) {
-		return false
-	}
-	if len(f.workspaceIDs) > 0 && !slices.Contains(f.workspaceIDs, r.workspace) {
-		return false
-	}
-	if len(f.states) > 0 && !slices.Contains(f.states, p7StateOf(r.active)) {
-		return false
-	}
-	return true
-}
-
 // p7FacetItem is one chip: what it reads, how many, and (a workspace) its id.
 type p7FacetItem struct {
 	value, id string
@@ -80,52 +52,6 @@ type p7FacetItem struct {
 type p7FacetGroup struct {
 	field *[]string
 	items []p7FacetItem
-}
-
-func p7Tally(values []string) []p7FacetItem {
-	counts := map[string]int{}
-	var order []string
-	for _, v := range values {
-		if v == "" {
-			continue
-		}
-		if counts[v] == 0 {
-			order = append(order, v)
-		}
-		counts[v]++
-	}
-	out := make([]p7FacetItem, 0, len(order))
-	for _, v := range order {
-		out = append(out, p7FacetItem{value: v, count: counts[v]})
-	}
-	slices.SortStableFunc(out, func(a, b p7FacetItem) int {
-		if a.count != b.count {
-			return b.count - a.count
-		}
-		return localeCompare(a.value, b.value)
-	})
-	return out
-}
-
-// p7Facets is buildFacets in FacetBar's order: states, presets, roles, workspaces.
-func p7Facets(rows []p7Row, f *p7Filter) []p7FacetGroup {
-	var states, presets, roles []string
-	var spaces []p7FacetItem
-	seen := map[string]int{}
-	for _, r := range rows {
-		states = append(states, p7StateOf(r.active))
-		presets = append(presets, p7NormalizePreset(r.preset))
-		roles = append(roles, r.role)
-		if i, ok := seen[r.workspace]; ok {
-			spaces[i].count++
-			continue
-		}
-		seen[r.workspace] = len(spaces)
-		spaces = append(spaces, p7FacetItem{value: r.workspaceName, id: r.workspace, count: 1})
-	}
-	return []p7FacetGroup{
-		{&f.states, p7Tally(states)}, {&f.presets, p7Tally(presets)}, {&f.roles, p7Tally(roles)}, {&f.workspaceIDs, spaces},
-	}
 }
 
 // p7Row is agent-rows.ts · AgentRow, over the board's own row.

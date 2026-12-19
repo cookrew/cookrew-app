@@ -47,15 +47,13 @@ describe.skipIf(process.platform === 'win32')('the room host', () => {
     const ask = vi.fn(async () => 'Hello from the agent.')
     const door = createRoomHost(deps({ ask }))
     expect(door).not.toBeNull()
-    expect(await door?.service.info()).toEqual({ name: 'Lab', owner: 'drej', agent: { name: 'Claude', status: 'starting' }, members: [{ username: 'drej', role: 'owner' }, { username: 'mira', role: 'guest' }], workspace: 'Lab', state: 'open', present: [], workingFor: null, last: null, cardId: null, workAgents: [], collab: { on: false, hosted: 'not_hosted' } })
+    expect(await door?.service.info()).toEqual({ name: 'Lab', owner: 'drej', agent: { name: 'Claude', status: 'starting' }, members: [{ username: 'drej', role: 'owner' }, { username: 'mira', role: 'guest' }], workspace: 'Lab', state: 'open', present: [], workingFor: null, last: null, cardId: null, collab: { on: false, hosted: 'not_hosted' } })
     // The device row is where the registry says the room has ended.
     const endedDoor = createRoomHost(deps({ ask, stateOf: async () => 'ended' }))
     expect((await endedDoor?.service.info())?.state).toBe('ended')
     writeFileSync(path.join(dir, BOOT_STATE), JSON.stringify({ step: 'ready', cardId: 'card-1', at: 1 }))
     // The room names its card once the boot made it: that card's CHAT is the room's (shared/room.ts · RoomInfo.cardId).
     expect((await door?.service.info())?.cardId).toBe('card-1')
-    // Its card is the one agent a task may go to while no canvas names more (room-work.ts).
-    expect((await door?.service.info())?.workAgents).toEqual([{ id: 'card-1', name: 'Claude', status: 'idle' }])
     // A member's @agent asks nothing (only the owner commands the agent); the owner's does.
     door?.service.post({ username: 'mira', role: 'guest' }, '@agent hi')
     await door?.service.agent.idle()

@@ -233,37 +233,6 @@ func (s *Store) m15PageOpacity(stop Stop) float32 {
 	return float32(1 - zoom.M15Ease(d.P))
 }
 
-// m15RestCamAt is the camera the frame of a stop has at rest, as paint works
-// it out: the crew's box on the group's (zoom-frame.ts · boxAt), where the
-// stop page fits the whole crew.
-func (s *Store) m15RestCamAt(stop Stop, w, h float64) cam {
-	if stop == StopAgents || stop == StopArtifacts {
-		m := s.m15Model()
-		L := zoom.M15LayoutOf(m)
-		_, v := s.m15Path()
-		if s.m15.m != nil {
-			v = s.m15.m.Target().V
-		}
-		focus := s.focus
-		if stop == StopArtifacts {
-			focus = ""
-		}
-		k := zoom.M15DeskCamera(L, max(0, v), focus, w, h)
-		return cam{k.S, k.Ox, k.Oy}
-	}
-	ids := s.m15LocalIDs()
-	switch stop {
-	case StopDevices:
-		d := zoom.DeviceOf(ids, false, zoom.DefaultScreenAspect, zoom.ScreenCols(len(ids), zoom.DefaultScreenAspect), 0, 0)
-		fw, fh := zoom.MachineFrameOf(d.Screen, false)
-		_, _, extras := s.deviceExtras()
-		place := zoom.MachinesAt(max(0, len(s.Machines)-1)+extras, fw, fh, false)
-		S := zoom.FitScale(place.Box, w, h)
-		return cam{S, w/2 - S*place.CX, h/2 - S*place.Box.CY}
-	}
-	return deviceCam(s.m15Device(w, h), w, h)
-}
-
 // m15LocalIDs are this machine's workspaces, as the devices level lists them.
 func (s *Store) m15LocalIDs() []string {
 	local := s.localMachine()

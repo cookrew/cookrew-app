@@ -82,10 +82,3 @@ func p1TextLift(size, lineHeight float32) float32 {
 func p1BodyLift(e ui.Element, size, lineHeight float32) ui.Element {
 	return e.Translate(0, p1TextLift(size, lineHeight))
 }
-
-// p1Body is a paragraph of body text as Chrome lays it: size, line-height in
-// DIPs, wrapped at w, its first baseline on Chrome's row (and the lines after it
-// one line-height apart, as both stack them).
-func p1Body(c *ui.Context, text string, size, lineHeight float32, col ui.Color, w float32) ui.Element {
-	return p1BodyLift(ui.Text(c, text).Font(Sans).FontSize(size).FixedLineHeight(lineHeight).TextColor(col).Wrap().Width(w), size, lineHeight).Label(text)
-}
