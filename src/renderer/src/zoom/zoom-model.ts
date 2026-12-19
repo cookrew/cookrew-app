@@ -8,7 +8,7 @@
 import { REFUSED_COPY } from '../../../shared/first-run-copy'
 import { refusalKind } from '../../../shared/turn-failure'
 import type { AgentPhase, AgentRow } from '../agent-rows'
-import type { TurnViewModel } from '../turn-view-model'
+import type { TurnViewModel } from '../../../shared/turn-view-model'
 import { activeBrowserTab, type CanvasNode, type Connection, type WorkspaceMeta } from '../../../shared/model'
 import type { AttachmentIndex } from '../terminal-attachments'
 import { hostOf, screenAspectOf, tintOf } from './zoom-layout'

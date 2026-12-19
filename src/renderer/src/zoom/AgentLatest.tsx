@@ -1,5 +1,5 @@
 import { MarkdownText } from '../MarkdownText'
-import type { TurnViewModel } from '../turn-view-model'
+import type { TurnViewModel } from '../../../shared/turn-view-model'
 
 /**
  * AN AGENT'S LATEST, AS BOTH ITS CARDS SAY IT (the owner, 2026-10-31).

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { TerminalActivity, TurnPhase } from '../src/shared/turn'
-import { turnViewOf } from '../src/renderer/src/turn-view-model'
+import { turnViewOf } from '../src/shared/turn-view-model'
 
 const TURN_VIEW_SOURCE = readFileSync(
   join(__dirname, '../src/renderer/src/nodes/TurnView.tsx'),

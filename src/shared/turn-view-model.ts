@@ -1,6 +1,6 @@
-import { isHarnessNotice, noticeLine } from '../../shared/harness-notice'
-import { promptAsSaid } from '../../shared/room-chat'
-import type { TerminalActivity } from '../../shared/turn'
+import { isHarnessNotice, noticeLine } from './harness-notice'
+import { promptAsSaid } from './room-chat'
+import type { TerminalActivity } from './turn'
 
 /**
  * The view model both agent surfaces bind to. Pure — no React — so the canvas

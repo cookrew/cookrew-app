@@ -10,7 +10,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { CardBody, wordsOf } from '../src/renderer/src/zoom/CardBody'
 import { streamBlockViewModel } from '../src/renderer/src/stream/stream-view'
 import type { AgentView } from '../src/renderer/src/zoom/zoom-model'
-import type { TurnViewModel } from '../src/renderer/src/turn-view-model'
+import type { TurnViewModel } from '../src/shared/turn-view-model'
 
 const turn = (over: Partial<TurnViewModel> = {}): TurnViewModel => ({
   title: 'Fix the bar',

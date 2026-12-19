@@ -24,7 +24,7 @@ import { createTailSchedule, tailVersionOf, type TailSchedule } from './tail-sch
 import type { TerminalActivity } from '../../../shared/turn'
 import type { StreamTransport } from './stream-transport'
 import { closingMessage } from '../../../shared/trace-blocks'
-import type { LatestCheckpoint } from '../turn-view-model'
+import type { LatestCheckpoint } from '../../../shared/turn-view-model'
 
 /** With a push, the poll is only the backstop. Without one it IS freshness. */
 const PUSH_BACKSTOP_MS = 10_000

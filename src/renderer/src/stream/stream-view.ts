@@ -16,7 +16,7 @@
 // bottom halfway through landing.
 
 import { closingMessage } from '../../../shared/trace-blocks'
-import { checkpointViewModel, type TurnViewModel } from '../turn-view-model'
+import { checkpointViewModel, type TurnViewModel } from '../../../shared/turn-view-model'
 import type { StreamBlock, StreamMarks, StreamRenderSource, StreamTail } from './stream-types'
 
 /**

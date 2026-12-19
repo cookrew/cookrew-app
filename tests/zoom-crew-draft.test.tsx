@@ -9,7 +9,7 @@ import { AgentNode, type Bind } from '../src/renderer/src/zoom/ZoomParts'
 import { typingOf } from '../src/renderer/src/zoom/typing-line'
 import type { AgentEls } from '../src/renderer/src/zoom/zoom-frame'
 import type { AgentView } from '../src/renderer/src/zoom/zoom-model'
-import type { TurnViewModel } from '../src/renderer/src/turn-view-model'
+import type { TurnViewModel } from '../src/shared/turn-view-model'
 import { modelOf, paintAt } from './zoom-qa-helpers'
 
 const bind: Bind = () => () => undefined

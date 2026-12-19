@@ -17,7 +17,7 @@ const { draftKey, setDraft, getDraft } = await import('../src/renderer/src/promp
 const { resetLinesForTests, submitLine, typeLine, noteLineAgents, CODEX_CLEAR } = await import('../src/renderer/src/prompt/live-line')
 const { noteRoomHead, roomHeadOf, roomHeadFor } = await import('../src/renderer/src/prompt/room-head')
 const { sendToAgent } = await import('../src/renderer/src/prompt/send')
-const { turnViewOf } = await import('../src/renderer/src/turn-view-model')
+const { turnViewOf } = await import('../src/shared/turn-view-model')
 
 const ROOM = { workspace: 'main', owner: 'anvztor', members: [{ username: 'anvztor' }, { username: 'pseudoyu' }] }
 const HEAD = roomContextLine(ROOM, 'anvztor')

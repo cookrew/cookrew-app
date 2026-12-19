@@ -1,5 +1,5 @@
 import { CrIcon, type CrIconName } from '../icons'
-import type { TurnViewModel } from '../turn-view-model'
+import type { TurnViewModel } from '../../../shared/turn-view-model'
 
 /**
  * THE turn block. One component, one set of class names, rendered identically

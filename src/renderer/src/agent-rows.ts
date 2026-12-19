@@ -3,7 +3,7 @@ import {
   turnViewOf,
   type LatestCheckpoint,
   type TurnViewModel,
-} from './turn-view-model'
+} from '../../shared/turn-view-model'
 import type { ActivityClock } from './activity-clock'
 import type { AgentRegistryEntry } from './agent-registry'
 import { turnFailure } from '../../shared/turn-failure'

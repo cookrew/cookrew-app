@@ -11,7 +11,7 @@
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { isHarnessNotice, noticeLine } from '../src/shared/harness-notice'
-import { checkpointViewModel, turnViewOf } from '../src/renderer/src/turn-view-model'
+import { checkpointViewModel, turnViewOf } from '../src/shared/turn-view-model'
 import { checkpointTitle } from '../src/renderer/src/checkpoint-sync'
 import { checkpointRowTitle, type CheckpointRow } from '../src/renderer/src/stream/stream-rows'
 import { buildTitlePrompt } from '../src/shared/sous'
