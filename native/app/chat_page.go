@@ -48,6 +48,7 @@ type chatModel struct {
 	seek      *chatSeek
 
 	lastY    float32 // where the scroll was left: a different Y is the reader's move
+	anchorH  float32 // the view's height as the foot's anchor last saw it (settleChat)
 	filling  bool
 	fillNext int
 	paging   bool
@@ -411,6 +412,14 @@ func (s *Store) pageChatBack(m *chatModel) {
 // settle reads what the last frame painted: holds a seek, finds the turn at
 // the top, fills it, pages the index, and refines the placeholders' height.
 func (s *Store) settleChat(c *ui.Context, m *chatModel, viewH float32) {
+	// The keyboard, the tray or the box growing change the view's height: a reader off the foot
+	// keeps what stood at it there, the turns moving up by what was taken (owner 12-19 L357:
+	// 「手机键盘popout需要把对话对应顶起」); the pin keeps a reader at the foot below.
+	if was := m.anchorH; was > 0 && was != viewH && !m.stuck && !m.scroll.Scrolling() {
+		m.scroll.Y = keepFootY(min(m.scroll.Y, m.scroll.MaxY), float64(was), float64(viewH))
+		m.lastY = m.scroll.Y
+	}
+	m.anchorH = viewH
 	m.mu.Lock()
 	seen, view := m.seen, m.viewR
 	m.seen = map[int]ui.Rect{}
