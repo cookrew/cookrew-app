@@ -83,7 +83,9 @@ type promptBox struct {
 	dismissed     bool
 	dismissedAt   string
 	suggestTaking bool
-	suggestTake   string
+	// atTake is an "@Name" a long press on an agent puts in at the caret next frame (agentHold).
+	atTake      string
+	suggestTake string
 	// suggestKind is the taken row's kind: "new" is a harness, a new agent's (prompt_suggest.go).
 	suggestKind string
 	// newPick: "@" picked a new agent's harness on the chat page, whose box speaks to nobody; its

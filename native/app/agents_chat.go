@@ -870,7 +870,7 @@ func (s *Store) chatFace(c *ui.Context, k Ink, a FleetAgent, status string, d fl
 	if s.agentTakesDrops(el, a.ID, a.Name) {
 		el.Border(1, k.Gold)
 	}
-	s.cardMenuPress(el, a.ID)
+	s.agentHold(el, a.ID, a.Name)
 }
 
 func chatCaption(c *ui.Context, k Ink, text string, color ui.Color) ui.Element {

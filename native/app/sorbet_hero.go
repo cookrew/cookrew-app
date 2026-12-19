@@ -133,7 +133,7 @@ func (s *Store) sorbetHero(c *ui.Context, k Ink, width float32, compact bool, fe
 		word, _ = s.chatWatchWords(a)
 	}
 	label := fmt.Sprintf("%s, %d of %d active. Next active agent", a.Name, at+1, total)
-	sorbetCard(c, k, width, compact, label, func() { s.heroNext(feed, a.ID) }, func(art float32) {
+	hero := sorbetCard(c, k, width, compact, label, func() { s.heroNext(feed, a.ID) }, func(art float32) {
 		t := k.sorbet
 		d, titleSize := float32(46), heroNameSize(a.Name)
 		if compact {
@@ -156,6 +156,7 @@ func (s *Store) sorbetHero(c *ui.Context, k Ink, width float32, compact bool, fe
 			ui.Image(c, sorbetArt).Size(art, art*108/154).IgnoreInput(true)
 		}
 	})
+	s.agentHold(hero, a.ID, a.Name)
 }
 
 // heroNameSize keeps a long name on one line: the display size for short names, smaller after.

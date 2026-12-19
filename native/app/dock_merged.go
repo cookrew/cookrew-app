@@ -402,7 +402,7 @@ func (s *Store) dockPendingRows(c *ui.Context, k Ink, n int, empty string, rows 
 }
 
 // dockRow is one row of a list: its picture, its name over a line of what it is, a press goes in.
-func (s *Store) dockRow(c *ui.Context, k Ink, key, label, name, sub, meta string, hot bool, pic func(), open func()) {
+func (s *Store) dockRow(c *ui.Context, k Ink, key, label, name, sub, meta string, hot bool, pic func(), open func()) ui.Element {
 	row := ui.Row(c.Key(key)).Height(dockRowH).Padding(0, 14).Gap(10).AlignItems(ui.Center)
 	if k.sorbet != nil {
 		row.Height(60)
@@ -413,7 +413,7 @@ func (s *Store) dockRow(c *ui.Context, k Ink, key, label, name, sub, meta string
 	if row.Hovered() {
 		row.Background(k.Paper2)
 	}
-	tapFeel(row.Children(func() {
+	return tapFeel(row.Children(func() {
 		slot := ui.Box(c).Size(36, 30)
 		if meta != "" {
 			slot.Size(sorbetAgentFace, sorbetAgentFace)
@@ -474,13 +474,14 @@ func (s *Store) dockAgentRow(c *ui.Context, k Ink, f p6Face) {
 		sub += " · " + strings.Join(strings.Fields(line), " ")
 	}
 	face := f
-	s.dockRow(c, k, "dock-face-"+f.a.ID, label, f.a.Name, sub, s.agentMeta(k, f.a.ID, f.a.Harness), waiting, func() {
+	row := s.dockRow(c, k, "dock-face-"+f.a.ID, label, f.a.Name, sub, s.agentMeta(k, f.a.ID, f.a.Harness), waiting, func() {
 		given := InkStatus(f.a.Phase)
 		st := s.faceStatus(f.a.ID, given)
 		s.dockFacePlate(c, k, func(d float32) {
 			s.avatarLive(c, FaceOf(f.a.ID, f.a.Harness, st, f.a.Orch, "regular"), d, st, s.p6FaceNow())
 		}, waiting)
 	}, func() { s.dockEnterAgent(face) })
+	s.agentHold(row, f.a.ID, f.a.Name)
 }
 
 // dockCurrentRow is the agent in full, first in the agents list and marked: a press only closes
@@ -488,9 +489,10 @@ func (s *Store) dockAgentRow(c *ui.Context, k Ink, f p6Face) {
 func (s *Store) dockCurrentRow(c *ui.Context, k Ink, a *FleetAgent) {
 	sub := "in view · " + InkStatus(a.Phase)
 	ui.Box(c.Key("dock-current")).FillWidth().Background(k.Paper2).Children(func() {
-		s.dockRow(c, k, "dock-face-cur-"+a.ID, a.Name+", in view", a.Name, sub, s.agentMeta(k, a.ID, a.Harness), false, func() {
+		row := s.dockRow(c, k, "dock-face-cur-"+a.ID, a.Name+", in view", a.Name, sub, s.agentMeta(k, a.ID, a.Harness), false, func() {
 			s.dockFacePlate(c, k, func(d float32) { s.barAgentFace(c, a, d) }, false)
 		}, func() {})
+		s.agentHold(row, a.ID, a.Name)
 	})
 }
 

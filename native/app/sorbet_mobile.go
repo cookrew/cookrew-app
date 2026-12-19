@@ -53,7 +53,7 @@ func sorbetActive(c *ui.Context, k Ink, width float32, compact bool, count int, 
 
 // sorbetCard is the tilted peach card over the feed; body lays out its row, given the art's
 // width. With press, the whole card is one button named label.
-func sorbetCard(c *ui.Context, k Ink, width float32, compact bool, label string, press func(), body func(art float32)) {
+func sorbetCard(c *ui.Context, k Ink, width float32, compact bool, label string, press func(), body func(art float32)) (card ui.Element) {
 	t := k.sorbet
 	w := max(1, width-2*tiltMargin)
 	h, gap, radius := float32(108), float32(tiltGap), float32(tiltRadius)
@@ -74,7 +74,9 @@ func sorbetCard(c *ui.Context, k Ink, width float32, compact bool, label string,
 			face = tapFeel(face.Gap(12).Label(label).Tooltip(label).OnClick(press), t.black, radius)
 		}
 		face.Children(func() { body(art) })
+		card = face
 	})
+	return card
 }
 
 func sorbetCount(c *ui.Context, k Ink, n int, inverted bool) {
