@@ -71,6 +71,13 @@ export interface PixelPace {
  * input.
  */
 export const COMPUTER_PACE: PixelPace = { fastMs: 100, watchedMs: 250, settleMs: 40 }
+/**
+ * A computer's screen the app STREAMS (shell-stream.ts): a look is the newest
+ * frame the system already has, or "same" when nothing changed, so it can be
+ * looked at as often as a 30 fps stream has frames (and 20 a second while
+ * nothing is pressed). screencapture's pace above stays for when it cannot.
+ */
+export const STREAM_PACE: PixelPace = { fastMs: 33, watchedMs: 50, settleMs: 16 }
 /** The least a paced device waits between two captures, so a slow one still yields. */
 export const PIXEL_MIN_GAP_MS = 16
 export const PIXEL_FAST_WINDOW_MS = 3000
@@ -182,6 +189,23 @@ export interface ElementOutcome {
   readonly value?: string | number | boolean | null
 }
 
+/**
+ * What the viewers want of the next frame's source, when one of them is
+ * encoding it again (cast-viewer.ts · preferSourceQuality: an H.264 viewer).
+ * A JPEG at q70 fitted to 1920 is fine to look at, but encoded again its
+ * blocks become the video's, and a Retina screen's text is a third of its
+ * pixels. Absent: the device's own defaults.
+ */
+export interface CaptureWant {
+  /** JPEG quality of the source picture. */
+  readonly quality: number
+  /** Its long side at most, in pixels. */
+  readonly maxSide: number
+}
+
+/** A screen watched as H.264 is captured this sharp (Retina text stays text) and this large at most. */
+export const PIXEL_VIDEO_MAX_SIDE = 2560
+
 export interface PixelDevice {
   readonly target: UseTarget
   /** Takes any key with any modifiers; absent: the named keys, and ⌘/Ctrl with a letter or digit. */
@@ -192,7 +216,7 @@ export interface PixelDevice {
   actOnElement?: (ref: AxElementRef, action: ElementAction, value?: string) => Promise<ElementOutcome>
   /** Opens the device and answers its screen in points; throws the sentence a viewer should read. */
   open(): Promise<ScreenPoints>
-  capture(): Promise<PixelFrame>
+  capture(want?: CaptureWant): Promise<PixelFrame>
   /** One gesture in points. `subject`: the window it was aimed at. Absent: the screen is watched, never driven. */
   perform?: (gesture: Gesture, subject?: number) => Promise<void>
   /** Why input is refused, when it is (computer input is off unless the owner turned it on). */
@@ -275,6 +299,8 @@ export class PixelInstance {
   private polling = false
   private ticking: Promise<void> | null = null
   private readonly viewers = new Set<string>()
+  /** Viewers that encode the frames again, and the source quality each wants (preferSourceQuality). */
+  private readonly sourceQuality = new Map<string, number>()
   /** Viewers whose page is hidden: still connected, looking at nothing. */
   private readonly hidden = new Set<string>()
   private subject: number | null = null
@@ -409,7 +435,8 @@ export class PixelInstance {
         this.adoptPoints(await withDeadline(this.opts.device.open(), PIXEL_OPEN_TIMEOUT_MS, 'the device'))
         this.opened = true
       }
-      const frame = await withDeadline(this.opts.device.capture(), PIXEL_CAPTURE_TIMEOUT_MS, 'the device')
+      const want = this.captureWant()
+      const frame = await withDeadline(want ? this.opts.device.capture(want) : this.opts.device.capture(), PIXEL_CAPTURE_TIMEOUT_MS, 'the device')
       if (frame.points) this.adoptPoints(frame.points)
       this.subject = frame.subject ?? null
       this.failures = 0
@@ -910,8 +937,28 @@ export class PixelInstance {
     this.viewportCoordinator.release(id)
   }
 
+  /**
+   * A viewer encodes these frames again (H.264): it wants them sharper. The
+   * sharpest any viewer asks for is what is captured; null lets go.
+   */
+  preferSourceQuality(viewerId: string, quality: number | null): void {
+    if (quality === null) this.sourceQuality.delete(viewerId)
+    else this.sourceQuality.set(viewerId, Math.max(1, Math.min(100, Math.round(quality))))
+  }
+
+  /** The quality frames are being captured at for the viewers' report; 0: the device's own. */
+  get frameQualityInUse(): number {
+    return this.captureWant()?.quality ?? 0
+  }
+
+  private captureWant(): CaptureWant | null {
+    if (this.sourceQuality.size === 0) return null
+    return { quality: Math.max(...this.sourceQuality.values()), maxSide: PIXEL_VIDEO_MAX_SIDE }
+  }
+
   unregisterViewportViewer(id: string): void {
     this.viewers.delete(id)
+    this.sourceQuality.delete(id)
     this.hidden.delete(id)
     this.viewportCoordinator.unregisterViewer(id)
     this.idleIfUnwatched()

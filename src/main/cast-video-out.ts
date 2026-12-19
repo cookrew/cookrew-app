@@ -85,6 +85,8 @@ export interface VideoMeasured {
   readonly speedKBps: number
   readonly rttMs: number
   readonly gain: number
+  /** The encoder's aim now, kbps; absent when the viewer was opened with none. */
+  readonly aimKbps?: number
 }
 
 export interface VideoOutDeps {
@@ -102,6 +104,34 @@ export interface VideoOutDeps {
   /** The encoder failed: the viewer goes back to JPEG. */
   readonly failed: (error: unknown) => void
   readonly now?: () => number
+  /**
+   * What the encoder was opened to aim for. With a session that can change its
+   * aim (CastEncoderSession.rate), the aim follows the line (adaptRate); without
+   * one, only the window paces it, as before.
+   */
+  readonly aim?: { readonly bitrate: number; readonly framerate: number }
+}
+
+/**
+ * THE ENCODER'S AIM FOLLOWS THE LINE. The window alone (above) slows a slow
+ * line down to fewer frames, but each one is still encoded for the first
+ * aim: on a 1 Mbps line a 4 Mbps aim made 50-130 KB scroll frames that took a
+ * second each, where a lower aim makes more, smaller ones (Alma's WebRTC does
+ * the same with its congestion control). The aim is a share of the measured
+ * speed, never above what the viewer opened with nor below VIDEO_RATE_MIN_BPS,
+ * changed at most once a VIDEO_RATE_EVERY_MS and only by a real step.
+ */
+export const VIDEO_RATE_SHARE = 0.7
+export const VIDEO_RATE_MIN_BPS = 250_000
+export const VIDEO_RATE_EVERY_MS = 1000
+export const VIDEO_RATE_STEP = 0.2
+/** Below this aim, frames are fewer and sharper: 15 a second, not 30. */
+export const VIDEO_RATE_SLOW_BPS = 1_000_000
+
+/** The aim for a line of this speed (bytes a second), for an encoder opened at `aim`. */
+export function aimFor(bytesPerSecond: number, aim: { bitrate: number; framerate: number }): { bitrate: number; framerate: number } {
+  const bitrate = Math.round(Math.min(aim.bitrate, Math.max(VIDEO_RATE_MIN_BPS, bytesPerSecond * 8 * VIDEO_RATE_SHARE)))
+  return { bitrate, framerate: bitrate < VIDEO_RATE_SLOW_BPS ? Math.min(aim.framerate, 15) : aim.framerate }
 }
 
 interface Picture {
@@ -159,6 +189,29 @@ export class VideoOut {
   private forgetsCounted = 0
   /** What this stretch measured, for the viewer's report (cast-stats-log.ts). */
   private measured = { encodeMs: [] as number[], waitMs: [] as number[], ackMs: [] as number[] }
+  /** The encoder's aim now, when it has been changed (adaptRate); when it last was. */
+  private aimed: { bitrate: number; framerate: number } | null = null
+  private aimedAt = Number.NEGATIVE_INFINITY
+
+  /** The aim the encoder has now: the one it was opened with until the line changed it. */
+  get aimNow(): { bitrate: number; framerate: number } | null {
+    return this.aimed ?? (this.deps.aim ? { ...this.deps.aim } : null)
+  }
+
+  /** The encoder's aim follows the measured line (VIDEO_RATE_SHARE). */
+  private adaptRate(now: number): void {
+    const aim = this.deps.aim
+    const session = this.deps.session
+    if (!aim || !session.rate || now - this.aimedAt < VIDEO_RATE_EVERY_MS) return
+    const speed = this.line.bytesPerSecond
+    if (!(speed > 0)) return
+    const next = aimFor(speed, aim)
+    const current = this.aimed ?? aim
+    if (Math.abs(next.bitrate - current.bitrate) / current.bitrate < VIDEO_RATE_STEP && next.framerate === current.framerate) return
+    this.aimed = next
+    this.aimedAt = now
+    session.rate(next.bitrate, next.framerate)
+  }
 
   constructor(private readonly deps: VideoOutDeps) {
     this.started = this.now()
@@ -357,7 +410,8 @@ export class VideoOut {
       windowKB: Math.round(this.windowBytes / 1024),
       speedKBps: Math.round(this.line.bytesPerSecond / 1024),
       rttMs: Math.round(this.line.roundTripMs),
-      gain: this.line.gain
+      gain: this.line.gain,
+      ...(this.aimNow ? { aimKbps: Math.round(this.aimNow.bitrate / 1000) } : {})
     }
     this.measured = { encodeMs: [], waitMs: [], ackMs: [] }
     this.counted = EMPTY_COUNTS
@@ -383,6 +437,12 @@ export class VideoOut {
       this.forgetsCounted = 0
       this.relayWindow = Math.min(this.relayWindow, VIDEO_WINDOW_START)
       this.line = new LineEstimate()
+      // A new line may be faster: back to the opening aim until it is measured again.
+      if (this.aimed && this.deps.aim && this.deps.session.rate) {
+        this.aimed = null
+        this.aimedAt = Number.NEGATIVE_INFINITY
+        this.deps.session.rate(this.deps.aim.bitrate, this.deps.aim.framerate)
+      }
       // Keep charging transport credit during recovery. Samples from the old line are stale.
       this.ignoreSamplesThrough = this.count
     }
@@ -483,6 +543,7 @@ export class VideoOut {
     this.discardEncoding = false
     const key = this.needKey
     const encodeStart = this.now()
+    this.adaptRate(encodeStart)
     const timestamp = Math.max(0, Math.round((encodeStart - this.started) * 1000))
     const limit = this.count === 0 ? VIDEO_FIRST_ENCODE_TIMEOUT_MS : VIDEO_ENCODE_TIMEOUT_MS
     let watchdog: ReturnType<typeof setTimeout> | null = null

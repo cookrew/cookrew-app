@@ -12,15 +12,16 @@ import type { ShellApp } from './windows-input'
  */
 
 /** JPEG or PNG in; cropped by fractions, fitted to the long side, JPEG out. */
-export type FrameEncoder = (input: Buffer, crop: Roi | null, maxSide: number) => Promise<Buffer>
+export type FrameEncoder = (input: Buffer, crop: Roi | null, maxSide: number, quality?: number) => Promise<Buffer>
 
 type Ask = (channel: string, args: readonly unknown[]) => Promise<unknown>
 
 const FRAME_QUALITY = 70
 
 export function createShellFrameEncoder(ask: Ask): FrameEncoder {
-  return async (input, crop, maxSide) => {
-    const asked = { op: 'jpeg', bytes: new Uint8Array(input.buffer, input.byteOffset, input.byteLength), maxSide, quality: FRAME_QUALITY, ...(crop ? { crop: { x: crop.x, y: crop.y, width: crop.width, height: crop.height } } : {}) }
+  return async (input, crop, maxSide, quality) => {
+    const q = quality === undefined || !Number.isFinite(quality) ? FRAME_QUALITY : Math.max(1, Math.min(100, Math.round(quality)))
+    const asked = { op: 'jpeg', bytes: new Uint8Array(input.buffer, input.byteOffset, input.byteLength), maxSide, quality: q, ...(crop ? { crop: { x: crop.x, y: crop.y, width: crop.width, height: crop.height } } : {}) }
     const answer = (await ask('$shell:image', [asked])) as { jpeg?: unknown } | null
     const jpeg = answer?.jpeg
     if (!(jpeg instanceof Uint8Array) || jpeg.byteLength === 0) throw new Error('the captured image could not be read')

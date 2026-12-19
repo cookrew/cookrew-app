@@ -173,7 +173,8 @@ func (b *bridgeLine) event(gen int, ev api.Event) {
 		if b.h.OnOpen != nil {
 			b.later = append(b.later, b.h.OnOpen)
 		}
-	case "m", "f":
+	case "m", "f", "v":
+		// v: an H.264 chunk (socket-bridge-session.ts · videoChunk), in order and never replaced.
 		var text string
 		if json.Unmarshal(ev.Data, &text) == nil {
 			b.deliver(text)
@@ -219,8 +220,27 @@ func castMessage(text string) map[string]any {
 			delete(m, "data")
 		}
 	}
+	// An H.264 chunk's base64 as its bytes too (cast-video.ts · readVideoChunk), decoded once here.
+	if m["t"] == "vframe" {
+		if d, ok := m["data"].(string); ok {
+			if raw, err := base64.StdEncoding.DecodeString(d); err == nil {
+				m["h264"] = raw
+			}
+			delete(m, "data")
+		}
+	}
 	return m
 }
+
+// CastRemote is a line that crosses a network (the relay's bridge): its view
+// asks for H.264 (cast-video.ts), which a line to this Mac's own daemon has no
+// use for — the console's local view never asks either (useBrowserStream.ts).
+type CastRemote interface {
+	Remote() bool
+}
+
+// Remote says this line goes through the relay.
+func (b *bridgeLine) Remote() bool { return true }
 
 func (b *bridgeLine) deliver(text string) {
 	if b.state != bridgeOpen || b.h.OnMessage == nil {
