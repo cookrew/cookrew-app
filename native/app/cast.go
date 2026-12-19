@@ -80,6 +80,8 @@ type castView struct {
 	retake   func(m map[string]any)
 	// video is the line's H.264, once the Mac sends it (cast_video.go).
 	video atomic.Pointer[castVideo]
+	// meter keeps the line's numbers for the Mac's cast-stats log (cast_stats.go).
+	meter *castMeter
 }
 
 type castOut struct{ line source.CastLine }
@@ -127,7 +129,7 @@ func (s *Store) openCast(id, tab string, prev *castView) *castView {
 		return &castView{id: id, tab: tab, ended: true}
 	}
 	ctx, cancel := context.WithCancel(s.ctx)
-	v := &castView{id: id, tab: tab, cancel: cancel, src: s.src}
+	v := &castView{id: id, tab: tab, cancel: cancel, src: s.src, meter: newCastMeter(nowMs())}
 	v.overlay = func(c *ui.Context, fx, fy, fw, fh float32) { s.drawCursors(c, id, fx, fy, fw, fh) }
 	v.native = s.nativeFor(v)
 	v.keep = s.railPipKeep
@@ -182,8 +184,17 @@ func (s *Store) openCast(id, tab string, prev *castView) *castView {
 			})
 		},
 		OnMessage: func(m map[string]any) {
+			kind := m["t"]
+			if kind == "frame" || kind == "vframe" {
+				seq, _ := num(m, "seq")
+				v.meter.frame(int(seq), msgBytes(m), kind == "vframe", nowMs())
+			}
 			if m = v.videoMessage(m); m == nil {
 				return
+			}
+			if kind == "vframe" {
+				seq, _ := num(m, "seq")
+				v.meter.decoded(int(seq), nowMs())
 			}
 			if !v.passOver(m) {
 				v.retake(m)
@@ -216,6 +227,7 @@ func (s *Store) openCast(id, tab string, prev *castView) *castView {
 		},
 	})
 	v.out.Store(&castOut{v.line})
+	go v.reportStats(ctx, time.Duration(castStatsEvery)*time.Millisecond)
 	go func() {
 		c, stop := context.WithTimeout(ctx, 10*time.Second)
 		defer stop()
@@ -288,6 +300,7 @@ func (v *castView) passOver(m map[string]any) bool {
 		}
 		v.passed.Store(&m)
 		seq, _ := num(m, "seq")
+		v.meter.paint(int(seq), nowMs())
 		out.line.Send(map[string]any{"t": "painted", "seq": int(seq)})
 		return true
 	}
@@ -359,6 +372,9 @@ func (v *castView) take(m map[string]any, img ui.ImageSource, iw, ih float32) {
 				v.frameRev = int(rev)
 			}
 		}
+		if v.meter != nil {
+			v.meter.paint(int(seq), nowMs())
+		}
 		v.line.Send(map[string]any{"t": "painted", "seq": int(seq)}) // drawn or passed over, the cast is paced by it
 	case "same":
 		if seq, ok := num(m, "seq"); ok {
@@ -414,6 +430,30 @@ func (v *castView) send(msg map[string]any, pointer bool) {
 		msg["frameSeq"] = v.seq
 	}
 	v.line.Send(msg)
+	if v.meter != nil {
+		v.meter.input(nowMs())
+	}
+}
+
+// reportStats sends the line's numbers every castStatsEvery while the cast is
+// open (cast-stats-meter.ts · CAST_STATS_EVERY_MS); a stretch with no frame says nothing.
+func (v *castView) reportStats(ctx context.Context, every time.Duration) {
+	tick := time.NewTicker(every)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+			out := v.out.Load()
+			if out == nil || out.line == nil {
+				continue
+			}
+			if r := v.meter.report(nowMs(), castStatsLine(out.line)); r != nil {
+				out.line.Send(r)
+			}
+		}
+	}
 }
 
 // mods is CDP's modifier bits (browser-stream.ts · modsOf).
