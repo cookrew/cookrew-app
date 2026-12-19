@@ -40,7 +40,20 @@ func (s *Store) shellNotices(c *ui.Context, k Ink, w float32) {
 			ui.Column(c).Absolute().Top(top).Right(16).Width(wide).ZIndex(118).Children(func() {
 				noticeCard(c, k, "⏻", wide, func() {
 					noticeSentence(c, k, sentence)
+					if more := recoveryWords(st.Recovery, st.Busy); more != "" {
+						noticeSentence(c, k, more)
+					}
+					if st.Recovery == "restarting" {
+						return
+					}
 					ui.Row(c).Gap(6).Children(func() {
+						if st.Recovery != "app-old" {
+							label := "RESTART NOW"
+							if sh.restarting {
+								label = "RESTARTING…"
+							}
+							noticeButton(c, k, label, true, sh.restarting, s.restartTerminals)
+						}
 						noticeButton(c, k, "LATER", false, false, func() {
 							sh.later = laterFor(st)
 							s.saveShellPrefs()
@@ -53,6 +66,25 @@ func (s *Store) shellNotices(c *ui.Context, k Ink, w float32) {
 	if !notice {
 		steadyGap(c)
 	}
+}
+
+// restartTerminals is RESTART NOW: a herdr server in this login at once,
+// mid-turn agents or not (herdr-stale-recovery.ts · restartNow).
+func (s *Store) restartTerminals() {
+	ts, ok := s.src.(source.TerminalSessions)
+	if !ok || s.shell.restarting {
+		return
+	}
+	s.shell.restarting = true
+	s.act(func(ctx context.Context) {
+		st, err := ts.TerminalRestart(ctx)
+		s.update(func() {
+			s.shell.restarting = false
+			if err == nil && st != nil {
+				s.shell.session = st
+			}
+		})
+	})
 }
 
 // laterFor is the key LATER is kept under: the server it was said of.
@@ -216,6 +248,6 @@ func (s *Store) reloadAfterCrash() {
 		s.routing.open = false
 	}
 	s.cards.menu = nil
-	s.stop = StopDevices
+	s.stop = StopAgents
 	s.resync()
 }

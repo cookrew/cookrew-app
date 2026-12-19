@@ -243,6 +243,23 @@ func oldLoginSentence(stale bool, pid, startedAt, loginAt *float64) string {
 		"Restarting herdr" + pidWords + " in this login fixes it, and closes every terminal."
 }
 
+// recoveryWords is what the old-login card adds about the restart
+// (herdr-stale-recovery.ts); "" from a daemon that does not recover.
+func recoveryWords(recovery string, busy *float64) string {
+	switch recovery {
+	case "restarting":
+		return "Restarting it in this login now; each agent resumes its session when it is next reached."
+	case "app-old":
+		return "Cookrew itself started before this login: quit and reopen it, and it restarts herdr here."
+	case "waiting":
+		if busy != nil && *busy > 0 {
+			return "Cookrew restarts it here once no agent is mid-turn (" + jsNumber(*busy) + " working now)."
+		}
+		return "Cookrew restarts it here once no agent is mid-turn."
+	}
+	return ""
+}
+
 // jsNumber is JavaScript's String(n): the shortest decimal that reads back,
 // plain between 1e-7 and 1e21, exponential outside, and -0 as "0".
 func jsNumber(n float64) string {

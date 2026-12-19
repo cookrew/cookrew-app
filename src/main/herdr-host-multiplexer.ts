@@ -813,6 +813,29 @@ export class HerdrHostMultiplexer implements Multiplexer {
   }
 
   /**
+   * Agents mid-turn in its panes, by herdr's own agent_status; null when the
+   * listing cannot be read. What a stop of the server would cut short
+   * (herdr-stale-recovery.ts).
+   */
+  async workingAgents(): Promise<number | null> {
+    try {
+      const panes = parsePaneListStrict(await this.runAsync(['pane', 'list'], 3000))
+      return panes === null ? null : panes.filter((pane) => pane.agent_status === 'working').length
+    } catch {
+      return null
+    }
+  }
+
+  /**
+   * Stop the server, so the supervisor starts it again from THIS process: in
+   * this login, when the old one outlived an earlier login. Every pane ends;
+   * each agent resumes its session the next time it is reached (ensureSession).
+   */
+  stopServer(): void {
+    this.quiet(['server', 'stop'])
+  }
+
+  /**
    * Liveness, probed with a command that actually needs the server.
    *
    * NOT `herdr status server`: it exits 0 and prints "status: not running" when

@@ -402,6 +402,7 @@ const api = {
   workspaceShots: () => ipcRenderer.invoke('workspace:shots'),
   /** Whether the terminals' herdr server predates this macOS login (main/terminal-session.ts). */
   terminalSession: () => ipcRenderer.invoke('terminals:session'),
+  terminalRestart: () => ipcRenderer.invoke('terminals:restart'),
   renameWorkspace: (id: string, name: string) =>
     ipcRenderer.invoke('workspace:rename', id, name),
   setWorkspaceBrief: (id: string, brief: string) => ipcRenderer.invoke('workspace:brief', id, brief),
