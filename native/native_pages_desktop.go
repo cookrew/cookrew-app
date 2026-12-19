@@ -281,7 +281,7 @@ func (n *nativeSet) Targets(card string, labels []string) (map[string]app.Native
 // make makes the card's web view in host, its session holding the card's
 // Chrome's cookies, and loads url. Off the UI thread.
 func (n *nativeSet) make(p *nativePage, host nativeHost, url, html string) {
-	view, err := host.NewView(p.card)
+	view, err := n.newView(p, host)
 	if err != nil {
 		log.Printf("cookrew: no web view for card %s: %v", p.card, err)
 		n.update(func() {

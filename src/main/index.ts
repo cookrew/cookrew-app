@@ -439,7 +439,7 @@ import { createJarKeyStore, syncJar, type JarApi, type JarRemote } from './signi
 import { createHandoffBook } from './browser-handoff'
 import { createGuideBook } from './guide-book'
 import { cookiesForNative, cookiesFromNative, type NativeCookieDeps } from './native-card-cookies'
-import { type CardSigninDeps } from './card-signin'
+import { READ_STORAGE_SCRIPT, type CardSigninDeps } from './card-signin'
 import { NativePages } from './native-page-driver'
 import { HeadlessBrowserCommandEngine, withActiveUrl } from './headless-browser-command'
 import { browserForCaller, keptBrowsers } from './browser-reach'
@@ -8579,7 +8579,8 @@ const cardSigninDeps: CardSigninDeps = {
     const saved = await cookiesFromNative({ live: (id) => browserManager.peek(id), vault: cardCookieVault, isCard: () => true }, cardId, cookies)
     if ('saved' in saved && saved.saved > 0 && (signinShare.give(cardId, cookies) ?? 0) > 0) void signinShare.reach(cardId).catch(() => 0)
     return saved
-  }
+  },
+  readStorage: async (cardId) => (await browserManager.peek(cardId)?.evaluate(READ_STORAGE_SCRIPT)) ?? null
 }
 setInterval(() => void signinShare.sweep().catch((error) => console.error('[cookrew] sign-in jar: sweep failed:', error)), 60_000).unref()
 
