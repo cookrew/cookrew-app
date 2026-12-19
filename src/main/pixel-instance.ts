@@ -71,6 +71,13 @@ export interface PixelPace {
  * input.
  */
 export const COMPUTER_PACE: PixelPace = { fastMs: 100, watchedMs: 250, settleMs: 40 }
+/**
+ * A computer's screen the app STREAMS (shell-stream.ts): a look is the newest
+ * frame the system already has, or "same" when nothing changed, so it can be
+ * looked at as often as a 30 fps stream has frames (and 20 a second while
+ * nothing is pressed). screencapture's pace above stays for when it cannot.
+ */
+export const STREAM_PACE: PixelPace = { fastMs: 33, watchedMs: 50, settleMs: 16 }
 /** The least a paced device waits between two captures, so a slow one still yields. */
 export const PIXEL_MIN_GAP_MS = 16
 export const PIXEL_FAST_WINDOW_MS = 3000

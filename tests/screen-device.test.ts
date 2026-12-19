@@ -6,8 +6,9 @@ import type { WindowMemo } from '../src/main/use-window-memory'
 import { machineCopy } from '../src/shared/machine-words'
 import { describe, expect, it, vi } from 'vitest'
 import type { MacOp, MacScreens } from '../src/main/mac-bridge'
-import { DeviceBlockedError, DeviceGoneError, type RemoteGate } from '../src/main/pixel-instance'
-import { SCREEN_FRAME_MAX_SIDE, ScreenDevice, clipRoi, findWindow, focusInRegion, type ScreenDeps } from '../src/main/screen-device'
+import { COMPUTER_PACE, DeviceBlockedError, DeviceGoneError, STREAM_PACE, type RemoteGate } from '../src/main/pixel-instance'
+import { SCREEN_FRAME_MAX_SIDE, ScreenDevice, clipRoi, findWindow, focusInRegion, streamRetryMs, type ScreenDeps } from '../src/main/screen-device'
+import { STREAM_UNAVAILABLE, type StreamAnswer, type StreamAsk } from '../src/main/shell-stream'
 import type { RemoteState, RemoteStateId } from '../src/shared/remote-access'
 import { parseUseUrl } from '../src/shared/use-url'
 
@@ -110,6 +111,75 @@ describe('ScreenDevice', () => {
       [SCREEN_FRAME_MAX_SIDE, undefined],
       [2560, 90]
     ])
+  })
+
+  it('a display region is streamed by the app when it can be: newest frame, "same" reuses it, and the pace is the stream’s', async () => {
+    const asks: StreamAsk[] = []
+    let next: StreamAnswer = { same: false, seq: 1, jpeg: Buffer.from('one'), width: 1600, height: 1200 }
+    const { device, captured } = bed('screen://2?roi=10,20,800,600', {
+      stream: async (ask) => {
+        asks.push(ask)
+        return next
+      }
+    })
+    await device.open()
+    expect(device.pace).toEqual(COMPUTER_PACE)
+    const first = await device.capture()
+    expect(captured).toEqual([])
+    expect(first.jpeg).toBe(Buffer.from('one').toString('base64'))
+    expect(first.points).toEqual({ width: 800, height: 600 })
+    expect(device.pace).toEqual(STREAM_PACE)
+    expect(asks[0]).toMatchObject({ maxSide: SCREEN_FRAME_MAX_SIDE, quality: 70, since: 0 })
+    expect(asks[0].rect).toMatchObject({ width: 800, height: 600 })
+    next = { same: true, seq: 1 }
+    expect((await device.capture()).jpeg).toBe(first.jpeg)
+    expect(asks[1].since).toBe(1)
+    // An H.264 viewer: a sharper, larger stream, which starts from nothing (its own seq).
+    next = { same: false, seq: 1, jpeg: Buffer.from('sharp'), width: 2560, height: 1920 }
+    expect((await device.capture({ quality: 90, maxSide: 2560 })).jpeg).toBe(Buffer.from('sharp').toString('base64'))
+    expect(asks[2]).toMatchObject({ maxSide: 2560, quality: 90, since: 0 })
+  })
+
+  it('a refused stream falls back to screencapture at once, says why once, and is asked again when the refusal may be over', async () => {
+    let refuse: string | null = 'the screen is locked'
+    let asked = 0
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const { device, captured, tick } = bed('screen://2', {
+      stream: async () => {
+        asked += 1
+        if (refuse) throw new Error(`${STREAM_UNAVAILABLE}${refuse}`)
+        return { same: false, seq: 7, jpeg: Buffer.from('live'), width: 10, height: 10 }
+      }
+    })
+    await device.open()
+    await device.capture()
+    expect(captured).toHaveLength(1) // the lock screen, by screencapture
+    expect(device.pace).toEqual(COMPUTER_PACE)
+    await device.capture()
+    expect(asked).toBe(1) // left alone for a moment
+    expect(captured).toHaveLength(2)
+    refuse = null
+    tick(streamRetryMs('the screen is locked'))
+    expect((await device.capture()).jpeg).toBe(Buffer.from('live').toString('base64'))
+    expect(captured).toHaveLength(2)
+    expect(errors).toHaveBeenCalledTimes(1)
+    errors.mockRestore()
+    expect(streamRetryMs('ScreenCaptureKit needs macOS 12.3')).toBe(Number.POSITIVE_INFINITY)
+    expect(streamRetryMs('no Screen Recording grant')).toBeGreaterThan(streamRetryMs('the screen is locked'))
+  })
+
+  it('a window keeps screencapture -l (it is seen under other windows), never the display stream', async () => {
+    let asked = 0
+    const { device, captured } = bed('window://Simulator/iPhone', {
+      stream: async () => {
+        asked += 1
+        return { same: true, seq: 1 }
+      }
+    })
+    await device.open()
+    await device.capture()
+    expect(asked).toBe(0)
+    expect(captured[0]).toContain('-l41')
   })
 
   it('a display region is captured by global rectangle', async () => {

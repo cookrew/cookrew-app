@@ -14,6 +14,7 @@ import { VIDEO_RATE_EVERY_MS, VIDEO_RATE_MIN_BPS, VIDEO_RATE_SHARE, VIDEO_RATE_S
 import type { OutboundFrame } from '../src/main/cast-viewer'
 import { CAST_CODEC } from '../src/shared/cast-video'
 import { createShellFrameEncoder } from '../src/main/shell-image'
+import { STREAM_UNAVAILABLE, createShellStreamer, shellStreamerFor, streamRefusal } from '../src/main/shell-stream'
 
 afterEach(() => {
   vi.useRealTimers()
@@ -217,5 +218,35 @@ describe('the source an H.264 viewer is encoded from', () => {
       [1920, 70],
       [2560, 90]
     ])
+  })
+})
+
+describe("the app's screen stream, as the daemon asks it", () => {
+  it('asks for the newest frame since the last, and reads frame, same and refusal', async () => {
+    const asked: unknown[][] = []
+    let answer: unknown = { jpeg: Uint8Array.from([1, 2]), seq: 3, width: 2560, height: 1654 }
+    const stream = createShellStreamer(async (channel, args) => {
+      asked.push([channel, ...args])
+      if (answer instanceof Error) throw answer
+      return answer
+    })
+    const rect = { x: 0, y: 25, width: 1728, height: 1092 }
+    expect(await stream({ rect, maxSide: 2560.4, quality: 90, since: 2 })).toEqual({ same: false, seq: 3, jpeg: Buffer.from([1, 2]), width: 2560, height: 1654 })
+    expect(asked[0]).toEqual(['$shell:stream', { op: 'frame', rect, maxSide: 2560, quality: 90, since: 2 }])
+    answer = { same: true, seq: 3 }
+    expect(await stream({ rect, maxSide: 1920, quality: 70, since: 3 })).toEqual({ same: true, seq: 3 })
+    answer = new Error(`shell: ${STREAM_UNAVAILABLE}no Screen Recording grant`)
+    const refused = await stream({ rect, maxSide: 1920, quality: 70, since: 0 }).catch((e: unknown) => e)
+    expect(streamRefusal(refused)).toBe('no Screen Recording grant')
+    expect(streamRefusal(new Error('screencapture: failed'))).toBeNull()
+    answer = {}
+    expect(streamRefusal(await stream({ rect, maxSide: 1920, quality: 70, since: 0 }).catch((e: unknown) => e))).toBe('the app gave no frame')
+  })
+
+  it('is the streamer only for cookrewd under the native app on a Mac', () => {
+    const shellAsk = async (): Promise<unknown> => null
+    expect(shellStreamerFor({ nativeShell: true, shellAsk }, 'darwin')).not.toBeNull()
+    expect(shellStreamerFor({ nativeShell: true, shellAsk }, 'linux')).toBeNull()
+    expect(shellStreamerFor({ nativeShell: false, shellAsk }, 'darwin')).toBeNull()
   })
 })

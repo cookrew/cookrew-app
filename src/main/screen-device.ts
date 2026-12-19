@@ -8,7 +8,8 @@ import { windowAppName } from '../shared/use-url'
 import type { WindowMemo, WindowMemory } from './use-window-memory'
 import { macKeyCode, macKeyFlags, type MacInput, type MacOp, type MacScreens, type MacWindow } from './mac-bridge'
 import { AxError, EXIT_MENU_DISABLED, MENU_ASK, formatAxTree, menuMask, type AxElementRef, type AxWindowRef, type KeyModifier, type MacAx } from './mac-ax'
-import { COMPUTER_PACE, DeviceBlockedError, DeviceGoneError, type CaptureWant, type ElementAction, type ElementOutcome, type ElementTree, type PixelDevice, type PixelFrame, type RemoteGate } from './pixel-instance'
+import { COMPUTER_PACE, DeviceBlockedError, DeviceGoneError, STREAM_PACE, type CaptureWant, type ElementAction, type ElementOutcome, type ElementTree, type PixelDevice, type PixelFrame, type PixelPace, type RemoteGate } from './pixel-instance'
+import { streamRefusal, type ScreenStreamer } from './shell-stream'
 import type { Gesture, ScreenPoints } from './vphone-input'
 import { machineCopy } from '../shared/machine-words'
 import type { FieldRect, FieldReport } from './page-fields'
@@ -80,6 +81,19 @@ export interface ScreenDeps {
   ax?: MacAx
   /** What has the keyboard focus, in global points (shell-focus.ts): a phone raises its keyboard for a field. */
   focus?: MacFocusReader
+  /** The app's stream of a display region (shell-stream.ts). Absent: every frame is a screencapture. */
+  stream?: ScreenStreamer
+}
+
+/**
+ * How long a refused stream is left alone before it is asked again: a lock
+ * lifts in a moment (and until then screencapture shows the lock screen), a
+ * Mac too old never streams, anything else is looked at again in a while.
+ */
+export function streamRetryMs(reason: string): number {
+  if (/locked|asleep/.test(reason)) return 1500
+  if (/macOS 12\.3/.test(reason)) return Number.POSITIVE_INFINITY
+  return 15_000
 }
 
 /**
@@ -102,6 +116,8 @@ export function focusInRegion(focus: MacFocus | null, region: { x: number; y: nu
 }
 
 export const SCREEN_FRAME_MAX_SIDE = 1920
+/** A streamed frame's JPEG quality for JPEG viewers: the same as a fitted screencapture's (shell-image.ts). */
+export const SCREEN_STREAM_QUALITY = 70
 const RELIST_MS = 1000
 
 const sameApp = (a: string, b: string): boolean => windowAppName(a).toLowerCase() === windowAppName(b).toLowerCase()
@@ -148,9 +164,20 @@ export class ScreenDevice implements PixelDevice {
   private readonly file: string
   private readonly now: () => number
 
+  /** The app's stream of this region (shell-stream.ts): its last seq and frame, and until when it is not asked. */
+  private streamSeq = 0
+  private streamJpeg: string | null = null
+  private streamKey = ''
+  private streaming = false
+  private streamAgainAt = Number.NEGATIVE_INFINITY
+  /** Why the stream was last refused, for the log: said once per reason, not per frame. */
+  private streamRefused: string | null = null
+
   readonly remote: RemoteGate
-  /** Watched, not sampled: a person following an agent across the desktop. */
-  readonly pace = COMPUTER_PACE
+  /** Watched, not sampled: a person following an agent across the desktop. Streamed: as often as frames come. */
+  get pace(): PixelPace {
+    return this.streaming ? STREAM_PACE : COMPUTER_PACE
+  }
   readonly readClipboard?: () => string | Promise<string>
   /** Any key with any modifiers (mac-bridge.ts · macKeyFlags), not only ⌘ with a letter. */
   readonly keyCombos = true
@@ -291,6 +318,8 @@ export class ScreenDevice implements PixelDevice {
   async capture(want?: CaptureWant): Promise<PixelFrame> {
     await this.mustBeReadable()
     const region = await this.resolve(this.target.phoneScreen === true)
+    const streamed = await this.fromStream(region, want)
+    if (streamed) return streamed
     const args = region.window
       ? ['-x', '-o', '-t', 'jpg', `-l${region.window.id}`, this.file]
       : ['-x', '-t', 'jpg', `-R${region.x},${region.y},${region.width},${region.height}`, this.file]
@@ -320,6 +349,58 @@ export class ScreenDevice implements PixelDevice {
       throw error instanceof Error ? error : new Error(String(error))
     } finally {
       await this.deps.remove(this.file).catch(() => undefined)
+    }
+  }
+
+  /**
+   * The frame from the app's stream, when this is a display region it can
+   * stream (a window keeps screencapture -l, which sees it under others); null
+   * sends the capture to screencapture. A refusal is said once per reason and
+   * the stream is left alone for streamRetryMs of it.
+   */
+  private async fromStream(region: Region, want?: CaptureWant): Promise<PixelFrame | null> {
+    const stream = this.deps.stream
+    const now = this.now()
+    if (!stream || region.window || this.target.phoneScreen || now < this.streamAgainAt) {
+      this.streaming = false
+      return null
+    }
+    const points = { width: region.width, height: region.height }
+    const maxSide = want ? Math.max(SCREEN_FRAME_MAX_SIDE, want.maxSide) : SCREEN_FRAME_MAX_SIDE
+    const quality = want?.quality ?? SCREEN_STREAM_QUALITY
+    // Another region, size or quality is another stream (and another seq): its last frame is no answer.
+    const key = `${region.x},${region.y},${region.width},${region.height}@${maxSide}q${quality}`
+    if (key !== this.streamKey) {
+      this.streamKey = key
+      this.streamJpeg = null
+    }
+    try {
+      const answer = await stream({
+        rect: { x: region.x, y: region.y, width: region.width, height: region.height },
+        maxSide,
+        quality,
+        since: this.streamJpeg === null ? 0 : this.streamSeq
+      })
+      if (answer.same && this.streamJpeg !== null) {
+        this.streaming = true
+        this.capturedId = null
+        return { jpeg: this.streamJpeg, points }
+      }
+      if (answer.same) throw new Error('the stream had no frame yet')
+      this.streamSeq = answer.seq
+      this.streamJpeg = answer.jpeg.toString('base64')
+      this.streaming = true
+      this.streamRefused = null
+      this.capturedId = null
+      return { jpeg: this.streamJpeg, points }
+    } catch (error) {
+      const reason = streamRefusal(error) ?? (error instanceof Error ? error.message : String(error))
+      if (reason !== this.streamRefused) console.error(`The screen stream is off, screencapture instead: ${reason}`)
+      this.streamRefused = reason
+      this.streamAgainAt = this.now() + streamRetryMs(reason)
+      this.streaming = false
+      this.streamJpeg = null
+      return null
     }
   }
 
@@ -508,6 +589,9 @@ export class ScreenDevice implements PixelDevice {
     this.region = null
     this.screens = null
     this.listedAt = Number.NEGATIVE_INFINITY
+    // The app stops a stream nobody asks for (stream.go · StreamIdle): the next look starts one afresh.
+    this.streamJpeg = null
+    this.streaming = false
   }
 
   async close(): Promise<void> {

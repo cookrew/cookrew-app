@@ -18,6 +18,7 @@ import { macAx, type MacAx } from './mac-ax'
 import { PixelInstance, type PixelDevice, type RemoteGate } from './pixel-instance'
 import type { SettingsPane } from './remote-desk'
 import { SCREEN_FRAME_MAX_SIDE, ScreenDevice, screenCaptureRunner, screenFiles } from './screen-device'
+import type { ScreenStreamer } from './shell-stream'
 import { captureRects, displayArea, screenExtent, grabScreenFrames, windowThumbs, grabSources, openAccessibilitySettings, openScreenRecordingSettings, primaryDisplayId, readMachineClipboard } from './use-source-electron'
 import { macSources } from './use-source-mac'
 import type { UseSourceProvider } from './use-source-service'
@@ -107,6 +108,8 @@ export interface UseInstancesOptions {
   readonly encode?: FrameEncoder
   /** What has a Mac's keyboard focus, asked of the MyGo app (shell-focus.ts). Absent: a phone's keyboard is ⌨'s alone. */
   readonly focus?: MacFocusReader
+  /** A display region streamed by the MyGo app (shell-stream.ts). Absent: every desk frame is a screencapture. */
+  readonly stream?: ScreenStreamer
 }
 
 /** A capture cut off by a kill leaves a picture of the screen here, under its own name. */
@@ -208,6 +211,7 @@ export function createUseInstances(options: UseInstancesOptions): UseInstances {
           ...(options.phoneWindowReserved ? { reserved: (id: number) => options.phoneWindowReserved?.(card, id) === true } : {}),
           tmp: options.captureDir,
           ...(options.focus ? { focus: options.focus } : {}),
+          ...(options.stream ? { stream: options.stream } : {}),
           rebound: () => options.onRebound?.(card),
           ...(!target.phoneScreen && options.windowsFile ? { memory: fileWindowMemory(options.windowsFile, card) } : {})
         })

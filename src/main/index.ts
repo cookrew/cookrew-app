@@ -311,6 +311,7 @@ import { linuxScreenRefusal } from './linux-screen'
 import { linuxHandFor } from './linux-input'
 import { windowsHandFor, type ShellApp } from './windows-input'
 import { shellFrameEncoderFor } from './shell-image'
+import { shellStreamerFor } from './shell-stream'
 import { shellFocusReaderFor } from './shell-focus'
 import { createRemoteDesk, remoteGate } from './remote-desk'
 import { createUpdateCheck } from './update-check'
@@ -8814,6 +8815,8 @@ const USE_WINDOWS_FILE = path.join(cookrewHome(), 'use-windows.json')
 const shellFrameEncoder = shellFrameEncoderFor(app as unknown as ShellApp)
 // And a Mac's focus is read by the app, which holds Accessibility (a phone's keyboard, T4).
 const shellFocusReader = shellFocusReaderFor(app as unknown as ShellApp)
+// And a desk card's region is streamed by the app (ScreenCaptureKit), screencapture where it cannot be.
+const shellStreamer = shellStreamerFor(app as unknown as ShellApp)
 const useInstances = createUseInstances({
   captureDir: path.join(app.getPath('userData'), 'use-capture'),
   remote: (card) => remoteGate(remoteDesk, card),
@@ -8829,6 +8832,7 @@ const useInstances = createUseInstances({
   ...(windowsHand ? { windowsHand } : {}),
   ...(shellFrameEncoder ? { encode: shellFrameEncoder } : {}),
   ...(shellFocusReader ? { focus: shellFocusReader } : {}),
+  ...(shellStreamer ? { stream: shellStreamer } : {}),
   onBlocked: (card) => browserThumbs.forget(card),
   onRested: (card) => {
     void phoneScreen?.end({ card })
