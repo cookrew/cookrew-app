@@ -12,6 +12,10 @@ import (
 // or the one entered), a new cloud sandbox, or a computer, phone or watch
 // paired in. The dock turns to the room's page; where is a list, the one
 // chosen opens its fields and its primary under it.
+//
+// The list is three groups (owner 12-19): WORKSPACE, a folder the crew works
+// in; COMPUTE DEVICES, machines that run agents (a cloud sandbox, a
+// computer); CONTROL DEVICES, a phone or a wearable that drives the crew.
 
 // dockRoom is the room being made.
 type dockRoom struct {
@@ -112,14 +116,52 @@ func (s *Store) dockRoomBody(c *ui.Context, k Ink, inner float32) {
 			s.p5PairPaneView(c, k, dev.d, dev.d.pairing, inner, func() { dev.closeIt(); s.adock.room = nil })
 			return
 		}
-		ui.Text(c, "WHERE").Font(Mono).FontSize(9).LetterSpacing(.9).TextColor(k.Muted)
+		roomGroupHead(c, k, "room-group-workspace", "WORKSPACE", "A folder the crew works in")
 		s.roomHereRow(c, k, r, inner)
 		if dev == nil {
 			return
 		}
-		for _, src := range dev.sources {
-			s.roomSourceRow(c, k, r, *dev, src, inner)
+		compute, control := roomDeviceGroups(dev.sources)
+		groups := []struct {
+			key, title, meta string
+			sources          []newSource
+		}{
+			{"room-group-compute", "COMPUTE DEVICES", "Machines that run agents", compute},
+			{"room-group-control", "CONTROL DEVICES", "Phone and wearables that drive the crew", control},
 		}
+		for _, g := range groups {
+			if len(g.sources) == 0 {
+				continue
+			}
+			roomGroupHead(c, k, g.key, g.title, g.meta)
+			for _, src := range g.sources {
+				s.roomSourceRow(c, k, r, *dev, src, inner)
+			}
+		}
+	})
+}
+
+// roomControlSources are the device sources that drive the crew rather than run it.
+var roomControlSources = map[string]bool{"phone": true, "watch": true}
+
+// roomDeviceGroups splits the device sources into compute (they run agents)
+// and control (a phone or a wearable), each in the order given.
+func roomDeviceGroups(sources []newSource) (compute, control []newSource) {
+	for _, src := range sources {
+		if roomControlSources[src.ID] {
+			control = append(control, src)
+		} else {
+			compute = append(compute, src)
+		}
+	}
+	return compute, control
+}
+
+// roomGroupHead is a group's title over its rows, with a word on what it holds.
+func roomGroupHead(c *ui.Context, k Ink, key, title, meta string) {
+	ui.Column(c).FillWidth().Padding(6, 0, 0, 0).Gap(2).Key(key).Children(func() {
+		ui.Text(c, title).Font(Mono).FontSize(9).LetterSpacing(.9).TextColor(k.Muted)
+		ui.Text(c, meta).Font(Sans).FontSize(11).TextColor(k.Muted).SingleLine()
 	})
 }
 
