@@ -363,6 +363,8 @@ type Store struct {
 	// gulp is the pill at the box's left and the words it is swallowing (gulp_pill.go).
 	gulp      gulpState
 	chatViewH float64
+	// chatAnchorH is the feed's height as the bottom anchor last saw it (chatKeepFoot).
+	chatAnchorH float64
 	// chatShown: the agents whose block stood in the timeline this run; one stays until read.
 	chatShown  map[string]bool
 	chatBounce chatBounce // the feed's elastic edge (agents_chat_bounce.go)
