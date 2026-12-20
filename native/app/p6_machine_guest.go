@@ -68,11 +68,25 @@ func (s *Store) enterMachine(id string) {
 	s.p7Inside = &p7RemoteRoute{device: name}
 	s.p7GuestCommand = func(kind string) { s.guestCommand(g, kind) }
 	door, ok := s.src.(guestDoor)
+	s.bootGuest(g, door, ok, time.Now().Add(guestKeyWait))
+}
+
+// guestKeyWait is how long a press waits for this Mac to fetch a machine's key
+// (a sandbox just Ready has none until main's next key round, a few seconds);
+// guestKeyEvery is how often it asks again meanwhile. Tests shorten them.
+var (
+	guestKeyWait  = 30 * time.Second
+	guestKeyEvery = 1500 * time.Millisecond
+)
+
+// bootGuest asks main's door for the machine's key; none yet (main asked for a
+// round when it said so) is asked again until until, the visit still "opening".
+func (s *Store) bootGuest(g *p6Guest, door guestDoor, ok bool, until time.Time) {
 	later(s, 10*time.Second, func(ctx context.Context) (string, error) {
 		if !ok {
 			return "", errNoGuestPage
 		}
-		return door.GuestBoot(ctx, id)
+		return door.GuestBoot(ctx, g.id)
 	}, func(key string, err error) {
 		if s.p6.guest != g {
 			return
@@ -80,6 +94,14 @@ func (s *Store) enterMachine(id string) {
 		switch {
 		case err != nil:
 			g.state = "failed" // the page that did not load (did-fail-load)
+		case key == "" && time.Now().Before(until):
+			time.AfterFunc(guestKeyEvery, func() {
+				s.update(func() {
+					if s.p6.guest == g {
+						s.bootGuest(g, door, ok, until)
+					}
+				})
+			})
 		case key == "":
 			s.guestLeft(g, "no-key") // GuestMachine · tell('no-key')
 		default:
