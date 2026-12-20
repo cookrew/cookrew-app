@@ -1362,3 +1362,55 @@ describe('attempted-delivery correlation (Sol r4 P1)', () => {
     tracker.disposeAll()
   })
 })
+
+describe('a brief taken into a turn already running is answered by that turn', () => {
+  /** The turn the agent was in when the brief was typed: opened a minute before, still going. */
+  const running = (over: Partial<TurnRecord> = {}): TurnRecord =>
+    record({ prompt: 'an earlier ask', reply: '', startedAt: Date.now() - 60_000, endedAt: Date.now() - 1000, ...over })
+
+  it('closes the dispatch when the turn that took it ends', () => {
+    const { tracker, seen } = fixture()
+    tracker.setHistorySource('term-1', 'file')
+    tracker.replaceHistory('term-1', [running()])
+    tracker.noteDispatch('term-1', 'dsp-1', 'do the task')
+
+    // Handed over, turn still open: nothing closes yet.
+    const taken = { words: 'do the task', at: Date.now() + 50 }
+    tracker.replaceHistory('term-1', [running({ endedAt: Date.now() + 50, absorbed: [taken] })])
+    tracker.completeFromHistory('term-1')
+    expect(seen).toHaveLength(0)
+    expect(tracker.hasArmedDispatch('term-1')).toBe(true)
+
+    tracker.replaceHistory('term-1', [running({ reply: 'both done', endedAt: Date.now() + 900, final: true, absorbed: [taken] })])
+    tracker.completeFromHistory('term-1')
+    expect(seen).toHaveLength(1)
+    expect(seen[0]).toMatchObject({ dispatchId: 'dsp-1', turnIndex: 1 })
+    expect(tracker.hasArmedDispatch('term-1')).toBe(false)
+    tracker.disposeAll()
+  })
+
+  it('the sweep-side probe finds it too', () => {
+    const { tracker } = fixture()
+    const at = Date.now()
+    tracker.replaceHistory('term-1', [
+      running({ reply: 'both done', endedAt: at + 900, final: true, absorbed: [{ words: 'do the task', at: at + 50 }] })
+    ])
+    expect(tracker.hasFinalAnswer('term-1', 'do the task', at)).toMatchObject({ turnIndex: 1, reply: 'both done' })
+    expect(tracker.hasFinalAnswer('term-1', 'another brief', at)).toBeNull()
+    tracker.disposeAll()
+  })
+
+  it('the same words taken in before the arming, or other words, close nothing', () => {
+    const { tracker, seen } = fixture()
+    tracker.setHistorySource('term-1', 'file')
+    tracker.noteDispatch('term-1', 'dsp-1', 'do the task')
+    tracker.replaceHistory('term-1', [
+      running({ endedAt: Date.now() + 900, final: true, absorbed: [{ words: 'do the task', at: Date.now() - 30_000 }, { words: 'do the task too', at: Date.now() + 50 }] })
+    ])
+    tracker.completeFromHistory('term-1')
+    expect(seen).toHaveLength(0)
+    expect(tracker.hasArmedDispatch('term-1')).toBe(true)
+    expect(tracker.hasFinalAnswer('term-1', 'do the task', Date.now())).toBeNull()
+    tracker.disposeAll()
+  })
+})

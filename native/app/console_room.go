@@ -43,7 +43,7 @@ func (a *ConsoleApp) roomGuest(room p4RoomView) *console.GuestRelay {
 		Room:     console.GuestRoom{Owner: room.Account, DeviceID: room.DeviceID},
 		Relay:    a.C.Relay,
 		Registry: a.C.Registry,
-		Session:  a.C.Session.Fresh,
+		Session:  a.C.Session.Usable,
 		Device:   a.C.DeviceKey,
 	}
 }

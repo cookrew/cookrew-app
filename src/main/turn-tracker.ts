@@ -166,6 +166,23 @@ const IN_FLIGHT_STAMP_SLACK_MS = 5000
 const DISPATCH_ARM_SLACK_MS = IN_FLIGHT_STAMP_SLACK_MS
 
 /**
+ * Did this turn take the dispatched brief in while it ran (2026-12-20)? A
+ * brief typed into an agent that is mid-turn opens no turn: Claude Code hands
+ * it over at the next tool boundary, and no record ever carries it as a
+ * prompt. The dispatch then matched nothing, stayed running until the
+ * ten-minute sweep, and held every later one behind it. The same exact-bytes
+ * identity as a prompt, on words handed over no earlier than `since`.
+ */
+function absorbedAnswers(record: TurnRecord, prompt: string, since: number): boolean {
+  return record.absorbed?.some((taken) => taken.at >= since && promptAnswersDispatch(taken.words, prompt)) === true
+}
+
+/** The record answers the dispatch armed at `cutoff`: it opened with its brief since then, or took it in mid-turn. */
+function answersDispatch(record: TurnRecord, prompt: string, cutoff: number): boolean {
+  return (record.startedAt >= cutoff && promptAnswersDispatch(record.prompt, prompt)) || absorbedAnswers(record, prompt, cutoff)
+}
+
+/**
  * How long a confirmed-delivery prompt fact waits for its turn to open before
  * it goes stale. Matches the self-heal resume window: past it, output can no
  * longer be assumed to belong to the delivered prompt.
@@ -1359,15 +1376,15 @@ export class TurnTracker extends EventEmitter {
     if (fact === null || fact.kind === 'contaminated') return
     for (let i = records.length - 1; i >= 0; i -= 1) {
       const record = records[i]
-      if (record.startedAt < fact.markedAt - DISPATCH_ARM_SLACK_MS) break
+      const since = fact.markedAt - DISPATCH_ARM_SLACK_MS
+      if (record.endedAt < since) break
       const witnessed =
         // Opened at/after the mark: whatever sat in the box rode that
         // submit (strict — no slack on this side, because a turn already
-        // running when the mark landed must never vouch for it).
+        // running when the mark landed must never vouch for it)…
         record.startedAt >= fact.markedAt ||
-        (fact.kind === 'dispatch-delivery' &&
-          fact.prompt !== undefined &&
-          promptAnswersDispatch(record.prompt, fact.prompt))
+        // …unless that running turn took these exact bytes in: the box was emptied into it.
+        (fact.kind === 'dispatch-delivery' && fact.prompt !== undefined && answersDispatch(record, fact.prompt, since))
       if (witnessed) {
         this.lease.witnessConsumed(terminalId)
         return
@@ -1949,11 +1966,11 @@ export class TurnTracker extends EventEmitter {
     // Records are time-ordered: walk back to the armed window's first row,
     // then scan forward so the OLDEST eligible match wins.
     let start = records.length
-    while (start > 0 && records[start - 1].startedAt >= cutoff) start -= 1
+    while (start > 0 && records[start - 1].endedAt >= cutoff) start -= 1
     for (let i = start; i < records.length; i += 1) {
       const candidate = records[i]
       if (candidate.final !== true) continue
-      if (!promptAnswersDispatch(candidate.prompt, pending.prompt)) continue
+      if (!answersDispatch(candidate, pending.prompt, cutoff)) continue
       this.pendingDispatch.delete(terminalId)
       this.deliveredPrompt.delete(terminalId)
       // Finality observed: the A4 open-turn fact this exchange minted ends.
@@ -1997,11 +2014,11 @@ export class TurnTracker extends EventEmitter {
     const records = this.liveHistory(terminalId)
     const cutoff = armedAt - DISPATCH_ARM_SLACK_MS
     let start = records.length
-    while (start > 0 && records[start - 1].startedAt >= cutoff) start -= 1
+    while (start > 0 && records[start - 1].endedAt >= cutoff) start -= 1
     for (let i = start; i < records.length; i += 1) {
       const candidate = records[i]
       if (candidate.final !== true) continue
-      if (!promptAnswersDispatch(candidate.prompt, prompt)) continue
+      if (!answersDispatch(candidate, prompt, cutoff)) continue
       return {
         turnIndex: candidate.index,
         ...(candidate.uuid !== undefined ? { uuid: candidate.uuid } : {}),

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"log"
 	"strings"
 	"sync"
 	"time"
@@ -388,6 +389,9 @@ func (s *Session) renewOnce(ctx context.Context) string {
 	}
 	device, err := s.d.Device(ctx)
 	if err != nil {
+		// Said once a renewal, without any key material: this browser could not load its device key,
+		// so no renewal was even asked (12-20, a member's rooms went unread while this failed).
+		log.Printf("console: session renewal: this browser's device key could not be read: %v", err)
 		return ""
 	}
 	if device.Payload().ID != was.DeviceID {
@@ -465,6 +469,17 @@ func (s *Session) renew(ctx context.Context) string {
 }
 
 // Token is the session for a request leaving now; "" when there is none the registry would take.
+// Usable is Fresh, or, when a renewal could not be had just now, the token still held (as the
+// machine list reads with Token): a failed renewal must not make a read go silent while the
+// held token is good (QA 0.8.214: a member's rooms were never asked, so no shared room showed).
+// A refusal of it is answered with Refused, which renews.
+func (s *Session) Usable(ctx context.Context) string {
+	if token := s.Fresh(ctx); token != "" {
+		return token
+	}
+	return s.Token()
+}
+
 func (s *Session) Token() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()

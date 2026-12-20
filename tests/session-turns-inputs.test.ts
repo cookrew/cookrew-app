@@ -118,6 +118,39 @@ describe('a turn says what reached the agent inside it', () => {
   })
 })
 
+describe('words taken in mid-turn stay on the turn that took them', () => {
+  const turnTaking = (line: string): string[] => [user('u1', 'first ask', 0), call('a1', 't1', 100), line, result('r1', 't1', 300), said('a2', 'both done', 400, 'end_turn')]
+
+  it('typed words handed over while a tool ran: one turn, the words and their time kept', () => {
+    const turns = parseSessionTurns(turnTaking(queued('q1', 'do the task', 200)))
+    expect(turns).toHaveLength(1)
+    expect(turns[0].prompt).toBe('first ask')
+    expect(turns[0].final).toBe(true)
+    expect(turns[0].absorbed).toEqual([{ words: 'do the task', at: T0 + 200 }])
+  })
+
+  it('the paste wrapper is taken off, as on a prompt', () => {
+    const [turn] = parseSessionTurns(turnTaking(queued('q1', '<pasted_content id="x1">\ndo the task\n</pasted_content id="x1">', 200)))
+    expect(turn.absorbed?.[0].words).toBe('do the task')
+  })
+
+  it('a task notice, another session, or a non-prompt mode is not somebody’s words', () => {
+    for (const line of [
+      queued('q1', NOTICE, 200, { kind: 'task-notification' }),
+      queued('q1', 'hi', 200, { kind: 'peer' }),
+      queued('q1', '/compact', 200, { kind: 'human' }, 'bash')
+    ]) {
+      const [turn] = parseSessionTurns(turnTaking(line))
+      expect(turn.absorbed, line).toBeUndefined()
+    }
+  })
+
+  it('wireTurns drops them', () => {
+    const [turn] = parseSessionTurns(turnTaking(queued('q1', 'do the task', 200)))
+    expect('absorbed' in wireTurns([turn])[0]).toBe(false)
+  })
+})
+
 describe('the wire never carries it', () => {
   it('wireTurns drops `inputs`, and passes a record without one through as it is', () => {
     const [mixed] = parseSessionTurns(roomTurnWithPrivateWords())
