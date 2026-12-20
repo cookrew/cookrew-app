@@ -75,7 +75,7 @@ func TestRoomMemberLooseWordsOverTheRoomRoute(t *testing.T) {
 		case r.Method == http.MethodGet:
 			_, _ = w.Write([]byte(`{"loose":[{"id":1,"at":5,"text":"你们在干嘛","who":"anvztor"}],"taken":[]}`))
 		case body["loose"] == "take":
-			_, _ = w.Write([]byte(`{"take":{"terminalId":"t-a","at":6,"texts":["你们在干嘛","看一下"],"who":["anvztor","tutu365"]},"dispatchId":"d1"}`))
+			_, _ = w.Write([]byte(`{"take":{"terminalId":"t-a","at":6,"texts":["你们在干嘛","看一下"],"who":["anvztor","tutu365"]},"dispatchId":"d1","queued":true}`))
 		case body["loose"] == "add":
 			_, _ = w.Write([]byte(`{"word":{"id":2,"at":6,"text":"我也看看","who":"tutu365"}}`))
 		default:
@@ -94,7 +94,7 @@ func TestRoomMemberLooseWordsOverTheRoomRoute(t *testing.T) {
 	if w, err := book.LooseAdd(ctx, "w1", "我也看看", "tutu365"); err != nil || w.ID != 2 || w.Who != "tutu365" {
 		t.Fatalf("add %+v, %v", w, err)
 	}
-	if take, err := book.LooseTake(ctx, "t-a", "看一下", "tutu365"); err != nil || take.Line(0) != "anvztor: 你们在干嘛" {
+	if take, err := book.LooseTake(ctx, "t-a", "看一下", "tutu365"); err != nil || take.Line(0) != "anvztor: 你们在干嘛" || !take.Queued {
 		t.Fatalf("take %+v, %v", take, err)
 	}
 	if err := book.LooseDrop(ctx, "w1", 2); err != nil {
