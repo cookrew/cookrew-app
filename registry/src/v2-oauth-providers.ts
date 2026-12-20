@@ -45,7 +45,21 @@ export interface ProviderProof {
   email: string | null
 }
 
-export type ProofAnswer = { ok: true; proof: ProviderProof } | { ok: false }
+/**
+ * Why an exchange did not finish, for the registry's log alone: a fixed word, and
+ * for a refused token the provider's own error code (RFC 6749 §5.2, a few
+ * lower-case words such as invalid_grant). Never the code, the state, a token
+ * or an email.
+ */
+export type ProofAnswer = { ok: true; proof: ProviderProof } | { ok: false; reason?: string }
+
+const ERROR_CODE = /^[a-z_]{1,64}$/
+/** The token endpoint gave no token: its error code if it said one, else that it did not answer. */
+const tokenRefused = (answer: Record<string, unknown> | null): ProofAnswer => {
+  if (answer === null) return { ok: false, reason: 'token: no answer' }
+  const code = typeof answer.error === 'string' && ERROR_CODE.test(answer.error) ? answer.error : 'no token in the answer'
+  return { ok: false, reason: `token: ${code}` }
+}
 
 export interface DeviceGrant {
   deviceCode: string
@@ -194,7 +208,7 @@ function github(secrets: ProviderSecrets, http: Fetch): OAuthProvider {
   /** One use of the token, and then it goes out of scope. */
   const identify = async (token: string): Promise<ProofAnswer> => {
     const user = record(await readJson(http, endpoints.user ?? '', bearer(token)))
-    if (user === null || typeof user.id !== 'number') return { ok: false }
+    if (user === null || typeof user.id !== 'number') return { ok: false, reason: 'user: no identity in the answer' }
     // A person may decline the email scope: that is an identity with no email,
     // not a failed sign-in.
     const emails = await readJson(http, endpoints.emails ?? '', bearer(token))
@@ -231,7 +245,7 @@ function github(secrets: ProviderSecrets, http: Fetch): OAuthProvider {
           code_verifier: verifier
         })
       )
-      return typeof answer?.access_token === 'string' ? identify(answer.access_token) : { ok: false }
+      return typeof answer?.access_token === 'string' ? identify(answer.access_token) : tokenRefused(answer)
     },
     deviceStart: async () => {
       const answer = record(
@@ -323,11 +337,13 @@ function google(secrets: ProviderSecrets, http: Fetch, now: () => number): OAuth
           code_verifier: verifier
         })
       )
-      const claims = idTokenClaims(answer?.id_token)
-      if (claims === null || typeof claims.sub !== 'string' || claims.sub === '') return { ok: false }
-      if (typeof claims.iss !== 'string' || !GOOGLE_ISSUERS.includes(claims.iss)) return { ok: false }
-      if (claims.aud !== secrets.clientId || claims.nonce !== nonce) return { ok: false }
-      if (typeof claims.exp !== 'number' || claims.exp * 1000 <= now()) return { ok: false }
+      if (typeof answer?.id_token !== 'string') return tokenRefused(answer)
+      const claims = idTokenClaims(answer.id_token)
+      if (claims === null || typeof claims.sub !== 'string' || claims.sub === '') return { ok: false, reason: 'id_token: unreadable' }
+      if (typeof claims.iss !== 'string' || !GOOGLE_ISSUERS.includes(claims.iss)) return { ok: false, reason: 'id_token: issuer' }
+      if (claims.aud !== secrets.clientId) return { ok: false, reason: 'id_token: audience' }
+      if (claims.nonce !== nonce) return { ok: false, reason: 'id_token: nonce' }
+      if (typeof claims.exp !== 'number' || claims.exp * 1000 <= now()) return { ok: false, reason: 'id_token: expired' }
       return {
         ok: true,
         proof: {

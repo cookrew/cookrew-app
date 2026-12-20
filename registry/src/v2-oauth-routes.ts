@@ -219,6 +219,31 @@ async function start(ctx: V2Context, provider: OAuthProvider): Promise<void> {
   json(ctx.response, 201, { authorizeUrl, expiresAt: flow.expiresAt })
 }
 
+/**
+ * WHY A PROVIDER TRIP DID NOT FINISH, in the registry's log (owner 2026-12-20:
+ * a sign-in bounced and nothing said why). The provider and a fixed reason,
+ * nothing else: never the code, the state, a token, a name or an email. A
+ * callback with no live trip can be sent by anyone, so that line is said at
+ * most once a minute.
+ */
+const PROVIDER_ERROR = /^[a-z_]{1,64}$/
+const QUIET_MS = 60_000
+/** Per registry: when the quiet line may be said again. */
+const quietUntil = new WeakMap<object, number>()
+function tripNote(ctx: V2Context, provider: OAuthProvider, why: string, loud = true): void {
+  const { log } = ctx.v2.oauth
+  if (!loud) {
+    const at = ctx.v2.now()
+    if (at < (quietUntil.get(ctx.v2.oauth) ?? 0)) return
+    quietUntil.set(ctx.v2.oauth, at + QUIET_MS)
+  }
+  log(`oauth: ${provider.id} sign-in did not finish: ${why}`)
+}
+const providerError = (params: URLSearchParams): string => {
+  const code = params.get('error') ?? ''
+  return PROVIDER_ERROR.test(code) ? `at the provider: ${code}` : 'at the provider'
+}
+
 /** GET /v2/oauth/:provider/callback */
 async function callback(ctx: V2Context, provider: OAuthProvider): Promise<void> {
   const params = new URL(ctx.request.url ?? '', 'http://x').searchParams
@@ -226,6 +251,7 @@ async function callback(ctx: V2Context, provider: OAuthProvider): Promise<void> 
   // callback costs this process a map lookup.
   const flow = ctx.v2.oauth.flows.take(params.get('state'), provider.id)
   if (flow === null) {
+    tripNote(ctx, provider, 'no live trip for its state (spent, expired or unknown)', false)
     page(ctx.response, 400, 'That sign-in is over. Go back to Cookrew and start again.', null)
     return
   }
@@ -235,6 +261,7 @@ async function callback(ctx: V2Context, provider: OAuthProvider): Promise<void> 
   }
   const code = params.get('code')
   if (params.get('error') !== null || code === null) {
+    tripNote(ctx, provider, code === null && params.get('error') === null ? 'no code in the return' : providerError(params))
     returnPage(ctx.response, flow, { error: 'denied' })
     return
   }
@@ -245,6 +272,7 @@ async function callback(ctx: V2Context, provider: OAuthProvider): Promise<void> 
     redirectUri: callbackUrl(ctx, provider)
   })
   if (!answer.ok) {
+    tripNote(ctx, provider, answer.reason ?? 'exchange')
     returnPage(ctx.response, flow, { error: 'provider' })
     return
   }
@@ -267,6 +295,7 @@ async function callbackForRequest(
   const auth = ctx.v2.auth
   const request = auth?.requests.get(flow.authRequest) ?? null
   if (auth === null || request === null || request.stage === 'done' || request.stage === 'denied') {
+    tripNote(ctx, provider, request === null ? 'its sign-in request is gone' : `its sign-in request is already ${request.stage}`)
     page(ctx.response, 400, 'That sign-in is over. Go back to Cookrew and start again.', null)
     return
   }
@@ -285,6 +314,7 @@ async function callbackForRequest(
   }
   const code = params.get('code')
   if (params.get('error') !== null || code === null) {
+    tripNote(ctx, provider, code === null && params.get('error') === null ? 'no code in the return' : providerError(params))
     back('denied=1')
     return
   }
@@ -295,6 +325,7 @@ async function callbackForRequest(
     redirectUri: callbackUrl(ctx, provider)
   })
   if (!answer.ok) {
+    tripNote(ctx, provider, answer.reason ?? 'exchange')
     back('denied=1')
     return
   }
