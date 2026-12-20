@@ -8674,6 +8674,10 @@ const remoteDesk = createRemoteDesk({
   ...(windowsHand ? { windowsInput: () => windowsHand.refusal() } : {}),
   screenAccess: () => systemPreferences.getMediaAccessStatus('screen'),
   accessibility: () => process.platform === 'darwin' && systemPreferences.isTrustedAccessibilityClient(false),
+  // Under the native shell both are the app's answers, cached (electron-shim · settleGrants); Electron reads the system.
+  grantsSettled: async () => {
+    await (systemPreferences as unknown as { settleGrants?: () => Promise<void> }).settleGrants?.()
+  },
   session: () => sessionReader.read(),
   settings: remoteSettingsFile(path.join(cookrewHome(), 'remote-control.json')),
   servedWorkspace,

@@ -459,11 +459,40 @@ describe('cookrewd electron shim', () => {
       }]])
       expect(answer).toEqual({ response: 1, checkboxChecked: false })
 
-      // The grant is a cache main reads synchronously: unknown until the app answers.
-      expect(shim.systemPreferences.getMediaAccessStatus('screen')).toBe('unknown')
-      await settle()
+      // The grant is a cache main reads synchronously, warmed when the app connects:
+      // a card's first read is already the app's answer, not "unknown".
+      expect(asked.some(([channel, args]) => channel === '$shell:grant' && (args[0] as { name?: string }).name === 'screen')).toBe(true)
       expect(shim.systemPreferences.getMediaAccessStatus('screen')).toBe('granted')
       expect(shim.systemPreferences.getMediaAccessStatus('camera')).toBe('unknown')
+    })
+
+    it('answers unknown until the app has answered, and settleGrants waits for that answer', async () => {
+      const { shim } = await native()
+      let answer: (value: unknown) => void = () => undefined
+      const asked: string[] = []
+      shim.setShellAsk((channel, args) => {
+        if (channel !== '$shell:grant') return Promise.resolve(null)
+        const name = (args[0] as { name?: string }).name ?? ''
+        asked.push(name)
+        if (name !== 'screen') return Promise.resolve({ status: 'granted' })
+        return new Promise((resolve) => {
+          answer = resolve
+        })
+      })
+      // Asked at connect, not answered yet: main's synchronous read has nothing to say.
+      expect(shim.systemPreferences.getMediaAccessStatus('screen')).toBe('unknown')
+      const settled = (shim.systemPreferences as unknown as { settleGrants(): Promise<void> }).settleGrants()
+      let done = false
+      void settled.then(() => {
+        done = true
+      })
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(done).toBe(false)
+      answer({ status: 'granted' })
+      await settled
+      expect(shim.systemPreferences.getMediaAccessStatus('screen')).toBe('granted')
+      // One ask served the connect, the read and the settle.
+      expect(asked.filter((name) => name === 'screen')).toHaveLength(1)
     })
 
     it('seals with the app\'s key, in the app\'s format, and refuses another\'s', async () => {
