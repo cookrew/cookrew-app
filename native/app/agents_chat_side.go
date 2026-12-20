@@ -170,15 +170,26 @@ func (s *Store) chatSide(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatSta
 	s.chatTourMark("side", side)
 	side.Children(func() {
 		ui.Column(c).Size(w, h).Children(func() {
-			ui.Scroll(c.Key("chat-side-agents")).Width(w).Height(top).Children(func() {
-				ui.Column(c).Width(w).Padding(10, 10, 8, 11).Gap(6).Children(func() {
-					s.chatSideHead(c, k, w-21, "bench", benchTitle(all))
-					s.chatNewAgentRows(c, k, w-21) // the harnesses a new agent can take
-					for _, a := range all {
-						s.chatSideAgent(c, k, a)
-					}
-				})
-			})
+			// Bench and Shelf build only the rows in view (ui.List): a workspace's 120 agents
+			// and 540 artifacts were all built on every frame. Row 0 is the head and what
+			// stands under it; the rest keep their state by their id.
+			bench := &s.chatLists.bench
+			bench.Key = func(i int) any {
+				if i == 0 {
+					return "bench-head"
+				}
+				return all[i-1].ID
+			}
+			ui.List(c.Key("chat-side-agents"), bench, 1+len(all), func(i int) {
+				if i == 0 {
+					ui.Column(c).Width(w - 21).Gap(6).Children(func() {
+						s.chatSideHead(c, k, w-21, "bench", benchTitle(all))
+						s.chatNewAgentRows(c, k, w-21) // the harnesses a new agent can take
+					})
+					return
+				}
+				s.chatSideAgent(c, k, all[i-1])
+			}).Width(w).Height(top).Padding(10, 10, 8, 11).Gap(6)
 			// The line between the two: dragged, it moves their share of the height.
 			split := ui.Box(c.Key("chat-side-split")).Width(w).Height(line).Cursor(ui.CursorResizeNS).
 				Label("Resize bench and shelf").Children(func() {
@@ -190,17 +201,25 @@ func (s *Store) chatSide(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatSta
 			if _, _, ended := split.DragEnded(); ended {
 				s.saveShellPrefs() // kept for the next start, once the drag ends
 			}
-			ui.Scroll(c.Key("chat-side-shelf")).Width(w).Grow(1).MinHeight(0).Children(func() {
-				ui.Column(c).Width(w).Padding(6, 10, 10, 11).Gap(5).Children(func() {
-					s.chatSideHead(c, k, w-21, "shelf", fmt.Sprintf("SHELF · %d ARTIFACTS", len(shelf)))
-					s.chatNewArtifactRows(c, k, w-21) // the kinds the room's makers make
-					s.shelfSecret(c, k, w-21)         // its box, under the row it came from
-					s.shelfAgentErr(c, k, w-21)       // the agent in full's failure
-					for _, it := range shelf {
-						s.chatSideArtifact(c, k, ws, it, w-21)
-					}
-				})
-			})
+			rows := &s.chatLists.shelf
+			rows.Key = func(i int) any {
+				if i == 0 {
+					return "shelf-head"
+				}
+				return shelf[i-1].t.ID
+			}
+			ui.List(c.Key("chat-side-shelf"), rows, 1+len(shelf), func(i int) {
+				if i == 0 {
+					ui.Column(c).Width(w - 21).Gap(5).Children(func() {
+						s.chatSideHead(c, k, w-21, "shelf", fmt.Sprintf("SHELF · %d ARTIFACTS", len(shelf)))
+						s.chatNewArtifactRows(c, k, w-21) // the kinds the room's makers make
+						s.shelfSecret(c, k, w-21)         // its box, under the row it came from
+						s.shelfAgentErr(c, k, w-21)       // the agent in full's failure
+					})
+					return
+				}
+				s.chatSideArtifact(c, k, ws, shelf[i-1], w-21)
+			}).Width(w).Grow(1).MinHeight(0).Padding(6, 10, 10, 11).Gap(5)
 		})
 		// The right edge: dragged, it moves the panel's width.
 		edge := ui.Box(c.Key("chat-side-edge")).Absolute().Right(-3).Top(0).Width(6).Height(h).Cursor(ui.CursorResizeEW).

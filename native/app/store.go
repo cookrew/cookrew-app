@@ -441,6 +441,9 @@ type Store struct {
 	// m15 is the zoom's motion between its stops (m15_tween.go).
 	m15 m15Zoom
 
+	// chatLists are the Bench's and the Shelf's places among their rows (agents_chat_side.go).
+	chatLists struct{ bench, shelf ui.ListState }
+
 	ctx      context.Context
 	src      source.Source
 	update   Updater
