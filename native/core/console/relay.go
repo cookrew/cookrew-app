@@ -101,6 +101,11 @@ type Relay struct {
 	Direct DirectDial
 	// DirectEvery shortens the waits between looks for a direct line in tests.
 	DirectEvery time.Duration
+	// Network names the network this device is on now (rtcplane · LocalNetwork); nil: not known, the waits alone decide.
+	Network func() string
+
+	// directLook shortens how often the network is looked at, in tests.
+	directLook time.Duration
 
 	mu        sync.Mutex
 	directs   map[string]DirectLine

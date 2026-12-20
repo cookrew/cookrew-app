@@ -29,6 +29,8 @@ type Platform struct {
 	AppBack bool
 	// Direct opens a machine's direct line (direct.go · RTCDirect); nil keeps every session on the relay (tests).
 	Direct DirectDial
+	// Network names the network this device is on (Relay.Network); nil where nothing tells (a page).
+	Network func() string
 }
 
 // Console is the page's parts.
@@ -77,7 +79,7 @@ func New(p Platform) *Console {
 	})
 	signedIn := func() bool { return c.Session.Get().Status == StatusIn }
 	c.Relay = &Relay{APIOrigin: p.Config.APIOrigin, Session: c.Session.Token, Refused: c.Session.Refused, Kept: p.Kept, Client: p.Client, RetryEvery: p.RetryEvery,
-		Device: c.device, Direct: p.Direct}
+		Device: c.device, Direct: p.Direct, Network: p.Network}
 	grants := keptForSomebody{KVGrants{p.Kept}, signedIn}
 	regHTTP := RegistryHTTP(registry, c.Session.Token)
 	c.Gate = NewGate(GateDeps{

@@ -57,6 +57,9 @@ const (
 	directLongestWait = 10 * time.Minute
 	directAfterEnd    = 2 * time.Second
 	directKnockMax    = 256 * 1024
+	// How often the device's network is looked at (Relay.Network): on another
+	// network a line is looked for at once, and an open one is let go and dialled again.
+	directNetworkEvery = 3 * time.Second
 )
 
 // directWait is how long to wait after so many rounds in a row found no line.
@@ -183,14 +186,53 @@ func (r *Relay) seekDirect(machine string, link *seal2.Link) {
 		return
 	}
 	wait := r.DirectEvery
+	network := func() string {
+		if r.Network == nil {
+			return ""
+		}
+		return r.Network()
+	}
+	look := directNetworkEvery
+	if r.directLook > 0 {
+		look = r.directLook
+	} else if wait > 0 {
+		look = wait
+	}
+	// moved waits until the device is on another network than `on`; never, when nothing tells.
+	moved := func(on string, stop <-chan struct{}) <-chan struct{} {
+		out := make(chan struct{})
+		if r.Network == nil {
+			return out
+		}
+		go func() {
+			tick := time.NewTicker(look)
+			defer tick.Stop()
+			for {
+				select {
+				case <-tick.C:
+					if network() != on {
+						close(out)
+						return
+					}
+				case <-stop:
+					return
+				}
+			}
+		}()
+		return out
+	}
 	sleep := func(d time.Duration) bool {
 		if wait > 0 {
 			d = wait
 		}
 		t := time.NewTimer(d)
 		defer t.Stop()
+		stop := make(chan struct{})
+		defer close(stop)
 		select {
 		case <-t.C:
+			return !link.Conn.Closed()
+		case <-moved(network(), stop):
 			return !link.Conn.Closed()
 		case <-link.Done():
 			return false
@@ -225,12 +267,20 @@ func (r *Relay) seekDirect(machine string, link *seal2.Link) {
 		}
 		r.setDirect(machine, line)
 		link.Rehome()
+		stop := make(chan struct{})
+		elsewhere := false
 		select {
 		case <-line.Done():
 		case <-link.Done():
+		case <-moved(network(), stop):
+			elsewhere = true // the line may be gone with the network: not waited for
 		}
+		close(stop)
 		r.dropDirect(machine, line)
 		link.Rehome() // what was being read on it is asked again, through the relay
+		if elsewhere {
+			continue
+		}
 		if !sleep(directAfterEnd) {
 			return
 		}
