@@ -1,4 +1,4 @@
-import { canonicalJson, type PresetManifest } from '../../src/shared/preset-manifest'
+import { type PresetManifest } from '../../src/shared/preset-manifest'
 import { RegistryStore, addressOf, isAddress, lineageOf } from './store'
 import { TransparencyLog } from './log'
 import { countersignPayload, type CountersignOperation } from './countersign'
@@ -273,7 +273,3 @@ export function rotateAuthorKey(
   return { ok: true }
 }
 
-/** Canonical form of a publish request body, for the countersignature. */
-export function publishRequestDigest(manifest: PresetManifest): string {
-  return canonicalJson({ id: manifest.id, authorKeyId: manifest.author.keyId })
-}

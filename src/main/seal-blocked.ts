@@ -36,8 +36,6 @@ import type { SealPinStore } from './seal-pins'
 
 type Blocks = Pick<SealPinStore, 'blocks'>
 
-export type PeerAnswer = 'same' | 'later' | 'not-same'
-
 export interface PeerAnswerDeps {
   readonly pins: Pick<SealPinStore, 'pin' | 'later' | 'block'>
   /** Its sealed session from this desktop. */

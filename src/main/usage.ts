@@ -263,10 +263,6 @@ export function startUsage(deps: UsageDeps): Usage {
   return started
 }
 
-export function stopUsage(): void {
-  started = null
-}
-
 /** THE ONE-LINE API. A no-op before startUsage, so a test importing a call site never writes a real home. */
 export const countUsage = (event: UsageEvent): void => {
   started?.count(event)

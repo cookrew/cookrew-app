@@ -1,5 +1,4 @@
 import type { LiveValues } from './launch-settings'
-import type { RouteState } from './route'
 import { codexInstallLine } from './route-lines'
 
 /**
@@ -69,14 +68,6 @@ export interface GuideFacts {
   /** This computer's Magpie has a model to route to. */
   readonly modelHere: boolean | null
   readonly switches: LiveValues | null
-}
-
-export function modelHereForRoute(route: RouteState | null): boolean | null {
-  // Not read yet (or not readable) is "no model here yet", as before schema 2.
-  // Only a host that says it withheld the catalog makes the answer unknown.
-  if (route === null) return false
-  if (route.withheld?.endpointInventory || route.withheld?.providerData) return null
-  return route.status === 'online' && route.models.length > 0
 }
 
 export function guideSteps(facts: GuideFacts): GuideStep[] {

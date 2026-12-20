@@ -227,24 +227,3 @@ export function dialRelay(options: RelayDialOptions): RelayDial {
   }
 }
 
-/**
- * Ask the relay for a ticket. One authenticated call; the two long streams
- * then present the ticket instead of a credential, so nothing durable ends up
- * in a URL that a proxy might log.
- */
-export async function relayTicket(
-  origin: string,
-  name: string,
-  assertion: unknown
-): Promise<{ ok: true; ticket: string } | { ok: false; status: number }> {
-  const response = await fetch(new URL('/v1/relay/ticket', origin), {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ name, assertion })
-  })
-  if (!response.ok) return { ok: false, status: response.status }
-  const body = (await response.json()) as { ticket?: unknown }
-  return typeof body.ticket === 'string'
-    ? { ok: true, ticket: body.ticket }
-    : { ok: false, status: response.status }
-}

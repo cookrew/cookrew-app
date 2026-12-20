@@ -1,5 +1,4 @@
 import { cleanAgentName } from './agent-name'
-import type { PhoneViewport } from './phone-screen'
 import { remoteView, type RemoteState } from './remote-access'
 
 /**
@@ -42,23 +41,11 @@ export interface UseSourceList {
   readonly phoneScreen?: true
 }
 
-export interface UseSourcePick {
-  readonly source: string
-  /** Point this use card at the source instead of making a new one. */
-  readonly card?: string
-  /** Fit the selected window onto this phone; never a display selection. */
-  readonly phoneScreen?: PhoneViewport
-}
-
 export interface UseSourceCard {
   readonly id: string
   readonly name: string
   readonly url: string
 }
-
-export type UseSourceOpened = { readonly ok: true; readonly card: UseSourceCard } | { readonly ok: false; readonly error: string }
-
-export type UseSourceSettings = { readonly ok: true } | { readonly ok: false; readonly error: string }
 
 export const USE_SOURCES_PATH = '/api/use/sources'
 

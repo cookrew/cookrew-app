@@ -49,7 +49,6 @@ export const DNS_TYPE = {
 } as const
 
 export const DNS_CLASS_IN = 1
-export const DNS_CLASS_ANY = 255
 
 export const RCODE = {
   NOERROR: 0,

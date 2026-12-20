@@ -212,16 +212,3 @@ export function parseRoomMessage(raw: unknown): RoomMessage | null {
   return { id, at, author: { username, role: role as RoomRole }, text }
 }
 
-export function parseRoomInfo(raw: unknown): RoomInfo | null {
-  if (!isRow(raw) || !isRow(raw.agent) || !Array.isArray(raw.members)) return null
-  if (typeof raw.name !== 'string' || typeof raw.owner !== 'string') return null
-  const members = raw.members.flatMap((one): RoomMember[] =>
-    isRow(one) && typeof one.username === 'string' && (one.role === 'owner' || one.role === 'guest') ? [{ username: one.username, role: one.role }] : []
-  )
-  return {
-    name: raw.name,
-    owner: raw.owner,
-    agent: { name: typeof raw.agent.name === 'string' ? raw.agent.name : AGENT_USERNAME, status: typeof raw.agent.status === 'string' ? raw.agent.status : 'unknown' },
-    members
-  }
-}

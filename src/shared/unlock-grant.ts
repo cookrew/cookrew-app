@@ -50,8 +50,6 @@ export interface GrantPending {
   readonly until: number
 }
 
-export type GrantList = { readonly ok: true; readonly pending: readonly GrantPending[] }
-
 /** The record both ends hash: every value either of them chose. */
 export interface GrantRecord {
   readonly id: string

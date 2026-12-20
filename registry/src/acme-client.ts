@@ -40,7 +40,6 @@ import { b64url, accountKey, dns01Digest, externalAccountBinding, signJws, type 
 
 /** Let's Encrypt STAGING. Production is always an explicit flag — see main.ts. */
 export const LETSENCRYPT_STAGING = 'https://acme-staging-v02.api.letsencrypt.org/directory'
-export const LETSENCRYPT_PRODUCTION = 'https://acme-v02.api.letsencrypt.org/directory'
 
 export type AcmeReason = 'unreachable' | 'timeout' | 'server' | 'rejected' | 'malformed' | 'gave_up'
 export interface AcmeRefusal {

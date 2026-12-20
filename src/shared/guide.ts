@@ -21,10 +21,6 @@ export interface Guide {
   readonly startedAt: number
 }
 
-export interface GuideList {
-  readonly guides: readonly Guide[]
-}
-
 /** The list a frame carries, read defensively: an older or newer machine never breaks the bar. */
 export function readGuides(raw: unknown): Guide[] {
   const list = (raw as { guides?: unknown } | null)?.guides

@@ -72,8 +72,6 @@ export { PRIVATE, sameOrigin, v2Json }
  * by the v2 rollout in any case. The cost is that everyone signs in once more.
  */
 export const SESSION_COOKIE = '__Host-cr_session'
-/** The name it had before, kept so the relay never forwards a stale one. */
-export const LEGACY_SESSION_COOKIE = 'cr_session'
 const COOKIE_VALUE = /^[A-Za-z0-9._-]+$/
 
 export interface V2Identity {

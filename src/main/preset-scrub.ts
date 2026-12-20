@@ -116,14 +116,6 @@ export function countSurfaces(nodes: readonly CanvasNode[]): {
   return { commands, notes, urls }
 }
 
-/** Every terminal command in canvas order — what the review sheet lists. */
-export function commandsOf(nodes: readonly CanvasNode[]): string[] {
-  return nodes
-    .filter((n): n is Extract<CanvasNode, { kind: 'terminal' }> => n.kind === 'terminal')
-    .map((n) => n.command)
-    .filter((c) => c.trim().length > 0)
-}
-
 function scanSecrets(where: string, text: string | undefined, into: SecretFinding[]): void {
   if (!text) return
   for (const { kind, re } of SECRET_PATTERNS) {

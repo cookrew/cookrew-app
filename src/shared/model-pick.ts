@@ -36,13 +36,6 @@ export interface ModelRow {
   section: ModelSection
 }
 
-export const MODEL_SECTION_LABEL: Record<ModelSection, string> = {
-  claude: 'CLAUDE',
-  group: 'GROUPS',
-  other: 'OTHER PROVIDERS',
-  direct: 'DIRECT'
-}
-
 /** Gateway ids stay one shell word: they end up on a launch line. */
 const ROUTE_ID = /^[A-Za-z0-9][A-Za-z0-9._:@+-]*\/[A-Za-z0-9._:/@+-]+$/
 

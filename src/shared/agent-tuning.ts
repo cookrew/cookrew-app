@@ -52,8 +52,6 @@ import type { TurnPhase } from './turn'
 export type TuneKnob = 'model' | 'effort' | 'route'
 
 export const TUNE_KNOBS: readonly TuneKnob[] = ['model', 'effort', 'route']
-/** The knobs that are turned by typing a line into the pane. */
-export const TYPED_KNOBS: readonly TuneKnob[] = ['model', 'effort']
 
 /**
  * A knob name arrives over IPC from the renderer and ends up inside a line

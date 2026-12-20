@@ -54,12 +54,3 @@ export function slotsAmong(slots: Slots, ids: ReadonlySet<string>): Record<strin
   return Object.fromEntries(Object.entries(slots).filter(([id, slot]) => ids.has(id) && ids.has(slot) && id !== slot))
 }
 
-/** A workspace's swaps as read from a file or a feed: string to string only, never more than its agents. */
-export function slotsOf(raw: unknown, cap = 4096): Record<string, string> {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {}
-  const out: Record<string, string> = {}
-  for (const [id, slot] of Object.entries(raw as Record<string, unknown>).slice(0, cap)) {
-    if (typeof slot === 'string' && id !== '' && slot !== '' && id !== slot) out[id] = slot
-  }
-  return out
-}

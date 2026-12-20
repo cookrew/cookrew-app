@@ -1,6 +1,6 @@
 import { TOOL_NOTES } from './first-run-copy'
 import { NOT_ROUTABLE_REASON } from './harness-route'
-import { ROUTE_HIDDEN, type CardRouteState, type HarnessRow, type RouteDecision, type RouteModel, type RouteQuota, type RouteState } from './route'
+import { ROUTE_HIDDEN, type CardRouteState, type HarnessRow, type RouteDecision, type RouteModel, type RouteState } from './route'
 
 /**
  * WHAT THE ROUTING PANEL AND THE RTE DIAL SAY — as words and numbers, no DOM.
@@ -44,9 +44,6 @@ export const ROUTING_COPY = {
   noRoutable: 'no routable models',
   keyHint: 'opens Magpie’s settings: Providers › Add, the key typed there, never in a terminal'
 } as const
-
-/** Key presets the Add menu offers; each is one `magpie provider add <preset> <key>` line. */
-export const KEY_PRESETS = ['deepseek', 'openai', 'anthropic', 'kimi', 'glm', 'openrouter', 'minimax', 'qwen'] as const
 
 export interface StatusLine {
   status: RouteState['status']
@@ -127,36 +124,11 @@ export function harnessTicks(row: HarnessRow): Tick[] {
 /** The local tier's id (design §5). */
 export const AUTO_GROUP = 'group/auto'
 
-/** Does the gateway have group/auto? Main's word first; else the catalog (feature-detected, so nothing changes until main says). */
-export function autoGroupExists(state: Pick<RouteState, 'models'> & { autoGroup?: boolean }): boolean {
-  return state.autoGroup ?? state.models.some((m) => m.id === AUTO_GROUP)
-}
-
-/** What the Add menu's auto item does: types the script's printed command, or says why it cannot. */
-export function autoGroupItem(setup: Pick<RouteState['setup'], 'addAutoGroupLine'>): { line: string | null; why: string | null } {
-  const line = setup.addAutoGroupLine ?? null
-  return line ? { line, why: null } : { line: null, why: ROUTING_COPY.autoGroupNeedsScript }
-}
-
 /** Picker order: direct, then groups, then models — the groups are what a card should usually ride. */
 export function routeChoices(models: readonly RouteModel[]): string[] {
   const groups = models.filter((m) => m.group).map((m) => m.id)
   const plain = models.filter((m) => !m.group).map((m) => m.id)
   return ['direct', ...groups, ...plain]
-}
-
-export interface QuotaBar {
-  title: string
-  /** The account (an email shown as its local part and an ellipsis) and the plan. */
-  sub: string
-  kind: RouteQuota['kind']
-  /** 0..1 of the fullest window, or null when nothing is metered (a key, a local model, an error). */
-  fill: number | null
-  /** The fullest window's name and label, or "local · free" / "key", or the error sentence. */
-  reading: string
-  /** The gateway could not read this row: the reading IS the sentence. */
-  error: string | null
-  hot: boolean
 }
 
 /** `drej@example.com` → `drej@…`: the local part names the account, the domain is nobody's business on a wall. */
@@ -165,31 +137,6 @@ export function maskAccount(account: string | null): string | null {
   const at = account.indexOf('@')
   if (at <= 0) return account
   return `${account.slice(0, at)}@…`
-}
-
-/** A window's label: the gateway's own when it gives one, else a percent when both numbers are there, else the count. */
-export function windowLabel(w: { used: number | null; limit: number | null; display: string | null }): string {
-  if (w.display) return w.display
-  if (w.used === null) return '—'
-  if (w.limit !== null && w.limit > 0) return `${Math.round((w.used / w.limit) * 100)}%`
-  return String(w.used)
-}
-
-export function quotaBar(q: RouteQuota): QuotaBar {
-  const title = q.alias ?? q.provider
-  const sub = [maskAccount(q.account), q.plan].filter((x): x is string => typeof x === 'string' && x.length > 0).join(' · ')
-  if (q.error) return { title, sub, kind: q.kind, fill: null, reading: q.error, error: q.error, hot: false }
-  if (q.kind === 'local') return { title, sub, kind: q.kind, fill: null, reading: 'local · free', error: null, hot: false }
-  const metered = q.windows.filter((w) => w.used !== null && w.limit !== null && w.limit > 0)
-  if (metered.length === 0) {
-    // No limit to divide by: a counter is shown as the count it is.
-    const counted = q.windows.find((w) => w.used !== null)
-    const reading = counted ? `${counted.name} ${windowLabel(counted)}` : 'key'
-    return { title, sub, kind: q.kind, fill: null, reading, error: null, hot: false }
-  }
-  const fullest = metered.reduce((a, b) => (a.used! / a.limit! >= b.used! / b.limit! ? a : b))
-  const fill = Math.min(1, fullest.used! / fullest.limit!)
-  return { title, sub, kind: q.kind, fill, reading: `${fullest.name} ${windowLabel(fullest)}`, error: null, hot: fill >= 0.9 }
 }
 
 /**

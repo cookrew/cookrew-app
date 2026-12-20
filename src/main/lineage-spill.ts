@@ -25,7 +25,6 @@
 //                this codebase has already made once (PR #65)
 
 import { readFileSync } from 'node:fs'
-import { homedir } from 'node:os'
 import path from 'node:path'
 import { cookrewHome } from './cookrew-home'
 import { writeFileAtomic, withFileLock } from './atomic-file'
@@ -174,10 +173,6 @@ let installed: LineageSpill | null = null
 
 export function installLineageSpill(spill: LineageSpill | null): void {
   installed = spill
-}
-
-export function lineageSpill(): LineageSpill | null {
-  return installed
 }
 
 /** Record ids against a node. Silent no-op when nothing is installed. */

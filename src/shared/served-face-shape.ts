@@ -13,19 +13,3 @@ export const TAG = /^[a-z0-9](?:[a-z0-9-]{0,22}[a-z0-9])?$/
 /** No control characters anywhere in a summary. */
 export const PLAIN = /^[^\p{Cc}]*$/u
 
-/** The comma-separated field, as a list. Blanks dropped; nothing else touched. */
-export function parseTagInput(raw: string): readonly string[] {
-  return raw
-    .split(',')
-    .map((tag) => tag.trim())
-    .filter((tag) => tag.length > 0)
-}
-
-export function summaryLooksGood(summary: string): boolean {
-  const trimmed = summary.trim()
-  return trimmed.length <= SUMMARY_MAX && PLAIN.test(trimmed)
-}
-
-export function tagsLookGood(tags: readonly string[]): boolean {
-  return tags.length <= TAGS_MAX && tags.every((tag) => TAG.test(tag)) && new Set(tags).size === tags.length
-}

@@ -504,8 +504,6 @@ export function parseKeyCombo(raw: string): KeyCombo {
 /** The gesture's `mods`: absent with none, `cmd` alone as the viewers have always sent it, else joined in a fixed order. */
 export const comboMods = (combo: KeyCombo): string | null => (combo.mods.length === 0 ? null : combo.mods.join('+'))
 
-export const comboLabel = (combo: KeyCombo): string => [...combo.mods, combo.name].join('+')
-
 /** kAXMenuItemModifier*: none is ⌘ alone; Shift 1, Option 2, Control 4, and 8 for no ⌘ at all. */
 export function menuMask(mods: readonly KeyModifier[]): number {
   return (mods.includes('shift') ? 1 : 0) | (mods.includes('alt') ? 2 : 0) | (mods.includes('ctrl') ? 4 : 0) | (mods.includes('cmd') ? 0 : 8)

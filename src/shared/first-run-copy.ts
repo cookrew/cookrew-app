@@ -5,45 +5,6 @@
  * built (tests/first-run-copy.test.ts).
  */
 
-export const PREFLIGHT_COPY = {
-  TITLE: 'Let’s check this computer',
-  LEDE: 'Cookrew runs AI agents that do real work in your folders. Here is what it found.',
-  FOUND: 'Found',
-  MISSING: 'Not found',
-  UNKNOWN: 'Could not check',
-  OPTIONAL: 'Optional',
-  CHECK_AGAIN: 'Check again',
-  CONTINUE: 'Continue',
-  SKIP: 'Skip for now',
-  NEEDS_ONE: 'Install one of the tools that run agents to start your first one.',
-  CHECKING: 'Checking…',
-  SETUP_TITLE: 'Installing here. It may ask you a question.',
-  RUNNING: 'Working…'
-} as const
-
-/** Remote desktop, offered in the tool check. Names of panes are System Settings' own. */
-export const REMOTE_SETUP_COPY = {
-  HEAD: 'Use this computer from your phone?',
-  OPTIONAL: 'Optional',
-  LEDE: 'See this screen from your own phone, from any network. Turn on remote control if you also want paired devices and agents to click and type here.',
-  SCREEN_NAME: 'Screen & System Audio Recording',
-  SCREEN_DOES: 'Lets your phone see this screen.',
-  ACCESSIBILITY_NAME: 'Accessibility',
-  ACCESSIBILITY_DOES: 'Lets your phone click and type here.',
-  SWITCH_NAME: 'Allow remote desktop',
-  SWITCH_DOES:
-    'Your paired devices can unlock this computer with its password and take control, and agents can click and type here. It stays on after a restart until you turn it off, and keeps this computer awake while its lid is open.',
-  ON: 'On',
-  OFF: 'Off',
-  RESTART_NEEDED: 'Restart needed',
-  ALLOW: 'Allow',
-  TURN_ON: 'Turn on',
-  TURN_OFF: 'Turn off',
-  RESTART: 'Restart Cookrew',
-  TURN_ON_ROW: (name: string): string => `Turn on ${name} in System Settings.`,
-  STALE: 'Already on there? Select it, press −, and add it again.'
-} as const
-
 /** A Setup line, in the tool check and the Routing panel alike (main/setup-line.ts). */
 export const SETUP_LINE_COPY = {
   BUSY: 'The Setup pane is busy, so nothing was typed. Finish what it is doing there, or press Stop.',
@@ -98,20 +59,6 @@ export const FIX_LABELS = {
   SIGN_IN: 'Sign in'
 } as const
 
-export const FIRST_SCREEN_COPY = {
-  ASK: 'What should your agent do?',
-  LEDE: 'It can read, change and run files in the folder you choose, without stopping to ask. You can watch every step.',
-  FOLDER: 'Choose a folder',
-  FOLDER_CHANGE: 'Change',
-  FOLDER_NOTE: 'Folder',
-  TRY: 'Try one of these, or type your own',
-  FOLDER_FAILED: 'That folder could not be used. Try another one.',
-  RECHECK: 'Check this computer again',
-  LATER: 'Look around first',
-  BACK: 'Back to getting started',
-  named: (folder: string): string => `This workspace is now called ${folder}.`
-} as const
-
 /** Real work, safe in any folder: two read it, one writes one new file. */
 export const EXAMPLE_TASKS = [
   'Explain what is in this folder',
@@ -127,29 +74,6 @@ const EXAMPLE_NAMES: Readonly<Record<string, string>> = {
 }
 
 export const exampleName = (task: string): string | null => EXAMPLE_NAMES[task.trim()] ?? null
-
-/** While a first task waits for its agent. What the agent asks is its own, so these say what to do with it. */
-export const WAIT_COPY = {
-  starting: {
-    title: (tool: string): string => `${tool} is starting`,
-    lede: 'Your task goes in the moment it is ready.'
-  },
-  choice: {
-    title: (tool: string): string => `${tool} has a question first`,
-    lede: 'Answer it below with the arrow keys and Enter. Your task goes in right after.'
-  },
-  'sign-in': {
-    title: (tool: string): string => `Sign in to ${tool}`,
-    lede: 'Follow the steps below. A browser may open. Your task goes in right after.'
-  },
-  consent: {
-    title: (tool: string): string => `${tool} asks before it works on its own`,
-    lede: 'It will run commands without stopping for your approval. To go on, press ↓, then Enter, on Yes, I accept. No, exit closes it and brings your words back.'
-  },
-  TASK: 'Your task',
-  CANCEL: 'Change my task',
-  NO_ACCOUNT: 'No account? Use your own endpoint'
-} as const
 
 export const ENDPOINT_COPY = {
   HEAD: 'No Claude or Codex account?',
@@ -197,12 +121,3 @@ export const REFUSED_COPY = {
   SIMPLE_FAILED: 'That could not be changed. Try again.'
 } as const
 
-export const HINT_COPY = {
-  PHONE_TITLE: 'Your agent finished its first task',
-  PHONE_LEDE: 'Follow your agents from your phone, and answer them when they ask.',
-  PHONE_GO: 'Show the QR code',
-  NOT_NOW: 'Not now',
-  SECOND_TITLE: 'You can run more than one agent',
-  SECOND_LEDE: 'Press ✕ beside the name in the prompt box, or ＋ when it is folded, and give a new agent its own task. They work side by side.',
-  SECOND_GO: 'Got it'
-} as const

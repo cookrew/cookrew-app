@@ -49,9 +49,6 @@ export interface WorkspaceRemovePlan {
 /** A phone wrote from a workspace that was removed: nothing was done. */
 export const SEAT_GONE = 'That workspace has been removed. Choose another one.'
 
-/** The marks the icon picker offers; any single short mark is accepted. */
-export const WORKSPACE_ICONS = ['🗂', '🚀', '🧪', '🛠', '📚', '🎨', '🌱', '🔒', '⭐', '🐛', '🎮', '🏠'] as const
-
 /** How long an icon may be, in code units: one emoji with its joiners, never a word. */
 const ICON_MAX = 16
 

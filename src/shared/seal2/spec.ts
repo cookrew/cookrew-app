@@ -123,8 +123,6 @@
 
 export const SEAL2_LABEL = 'cookrew-seal/2'
 export const SEAL2_VERSION = 2
-/** Every version this build speaks, highest first. 1 is canvas-seal.ts. */
-export const SEAL_VERSIONS = [2, 1] as const
 
 export const MODE_CODE = 1
 export const MODE_DEVICE = 2
@@ -168,4 +166,3 @@ export const ABORT = {
   upstream: 10,
   ended: 11
 } as const
-export type AbortCode = (typeof ABORT)[keyof typeof ABORT]

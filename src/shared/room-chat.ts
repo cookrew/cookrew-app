@@ -99,9 +99,6 @@ export interface RoomRow {
   readonly members: readonly ChatMember[]
 }
 
-/** A member's room: the same row, `role: 'member'`. */
-export type MemberRoomRow = RoomRow
-
 /** No room on this sandbox yet: the registry opens it at the first workspace shared in. */
 export const NO_ROOM_YET = 'This sandbox has no room yet. Share a workspace into it (Share into sandbox… on a workspace) and its room opens here.'
 

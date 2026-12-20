@@ -50,14 +50,6 @@ export const isPhonePairPath = (method: string | undefined, pathname: string): b
 
 export type ClaimRefusal = 'no-code' | 'wrong' | 'expired' | 'burned' | 'paused' | 'no-device' | 'malformed'
 
-export interface PhoneClaimBody {
-  readonly code: string
-  /** The phone's X25519 public key, base64url. */
-  readonly pub: string
-  /** H(label ‖ pub ‖ r), base64url. */
-  readonly commit: string
-}
-
 export interface PhoneClaimAnswer {
   readonly ok: true
   /** The Mac's X25519 public key for this claim, base64url. */

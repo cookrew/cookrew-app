@@ -139,27 +139,6 @@ export function parseRoomViews(raw: unknown): RoomView[] | null {
   return rooms.some((r) => r === null) ? null : (rooms as RoomView[])
 }
 
-export function parseRoomHere(raw: unknown): RoomHere | null {
-  if (typeof raw !== 'object' || raw === null) return null
-  const o = raw as Record<string, unknown>
-  if (!isString(o.id, 64) || !isString(o.workspace, 80) || !isString(o.owner, 64) || !isRoomState(o.state)) return null
-  if (!Array.isArray(o.members) || o.members.length > 64) return null
-  const members = o.members.map(parseMember)
-  if (members.some((m) => m === null)) return null
-  const present = Array.isArray(o.present) ? o.present.filter((p): p is string => isString(p, 64)) : []
-  const agent = typeof o.agent === 'object' && o.agent !== null ? (o.agent as Record<string, unknown>) : {}
-  return {
-    id: o.id,
-    workspace: o.workspace,
-    owner: o.owner,
-    state: o.state,
-    members: members as RoomMember[],
-    present,
-    workingFor: isString(o.workingFor, 64) ? o.workingFor : null,
-    agent: { name: isString(agent.name, 80) ? agent.name : 'agent', status: isString(agent.status, 40) ? agent.status : 'offline' }
-  }
-}
-
 /** A members list typed by a person: usernames split on blanks and commas, de-duplicated, at most 20. */
 export const typedMembers = (typed: string): string[] =>
   [...new Set(typed.split(/[\s,]+/).map((u) => u.trim().replace(/^@/, '').toLowerCase()).filter((u) => u !== ''))].slice(0, 20)

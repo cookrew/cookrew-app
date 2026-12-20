@@ -44,10 +44,8 @@ export const SNAPSHOT_TAG = 'cookrew-snapshot'
 export const SHARE_ID_PATTERN = '[A-Za-z0-9_-]{22}'
 /** The workspace's name made safe, and six hex of its id (main/sandbox-share/slug.ts). */
 export const SHARE_SLUG_PATTERN = '[a-z0-9][a-z0-9-]{0,31}-[0-9a-f]{6}'
-const SHARE_ID = new RegExp(`^${SHARE_ID_PATTERN}$`)
 const SHARE_SLUG = new RegExp(`^${SHARE_SLUG_PATTERN}$`)
 
-export const isShareId = (value: unknown): value is string => typeof value === 'string' && SHARE_ID.test(value)
 export const isShareSlug = (value: unknown): value is string => typeof value === 'string' && SHARE_SLUG.test(value)
 
 export type ShareFileStatus = 'A' | 'M' | 'D' | 'T'

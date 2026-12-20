@@ -1,5 +1,4 @@
-import path from 'node:path'
-import { app, BrowserWindow, nativeImage, screen, shell, type NativeImage } from 'electron'
+import { BrowserWindow, nativeImage, screen, shell, type NativeImage } from 'electron'
 import { GUIDE, GUIDE_SIZE, guideHtml, guidePlace, type GuidePane } from './settings-guide'
 
 /**
@@ -30,9 +29,6 @@ const BUNDLE_ID = 'dev.cookrew.app'
 const WATCH_MS = 1000
 /** The guide gives up watching after this long; the panel stays until closed. */
 const WATCH_FOR_MS = 10 * 60_000
-
-/** The running app's bundle: /Applications/Cookrew.app, or Electron.app in development. */
-export const bundlePath = (): string => path.resolve(app.getPath('exe'), '..', '..', '..')
 
 export function createSettingsGuide(deps: SettingsGuideDeps): SettingsGuide {
   let win: BrowserWindow | null = null

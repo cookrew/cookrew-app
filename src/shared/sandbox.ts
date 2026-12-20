@@ -154,34 +154,3 @@ export function parseBootState(raw: unknown): SandboxBootState | null {
   }
 }
 
-/** A host's list as it answered (another machine's, perhaps another build): rows it cannot read are dropped. */
-export function parseSandboxRows(raw: unknown): SandboxRow[] | null {
-  const rows = isRow(raw) && Array.isArray(raw.sandboxes) ? raw.sandboxes : Array.isArray(raw) ? raw : null
-  if (rows === null) return null
-  return rows.flatMap((one): SandboxRow[] => {
-    if (!isRow(one)) return []
-    const sandboxId = line(one.sandboxId, 128)
-    if (!sandboxId) return []
-    return [{
-      sandboxId,
-      name: line(one.name, SANDBOX_NAME_MAX) ?? sandboxId,
-      startedAt: time(one.startedAt),
-      endAt: time(one.endAt),
-      step: stepOf(one.step),
-      deviceId: line(one.deviceId, 128),
-      error: line(one.error, SANDBOX_WORDS_MAX),
-      ...(one.noAnswer === true ? { noAnswer: true as const } : {})
-    }]
-  })
-}
-
-/** What a step means to a person. */
-export const SANDBOX_STEP_WORDS: Record<SandboxStep | 'starting', string> = {
-  starting: 'Starting',
-  joined: 'Joined your account',
-  magpie: 'Using this computer’s Magpie',
-  workspace: 'Workspace ready',
-  agent: 'Agent started',
-  ready: 'Ready',
-  failed: 'Failed'
-}

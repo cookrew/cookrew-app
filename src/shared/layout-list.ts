@@ -191,13 +191,3 @@ export function applyLayoutDelta(prev: LayoutList, delta: LayoutDelta): { list: 
   return { list, changed: new Set([...updated.keys(), ...delta.rm]) }
 }
 
-/** Every string a list or a delta carries, in order: what a secret test searches. */
-export function* layoutStrings(value: unknown): Generator<string> {
-  const stack: unknown[] = [value]
-  while (stack.length > 0) {
-    const one = stack.pop()
-    if (typeof one === 'string') yield one
-    else if (Array.isArray(one)) for (let i = one.length - 1; i >= 0; i -= 1) stack.push(one[i])
-    else if (one !== null && typeof one === 'object') for (const inner of Object.values(one)) stack.push(inner)
-  }
-}

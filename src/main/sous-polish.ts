@@ -14,8 +14,6 @@ import { buildPolishPrompt, buildPolishSystem, needsPolish, sanitizePolish } fro
 /** The wait a person tolerates between letting go of the key and seeing text. */
 export const POLISH_BUDGET_MS = 2500
 
-export type PolishResult = { ok: true; text: string; polished: boolean } | { ok: false; reason: string }
-
 interface OllamaGenerateResponse {
   response?: string
 }

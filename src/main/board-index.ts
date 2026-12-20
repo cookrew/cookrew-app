@@ -69,9 +69,6 @@ export interface BoardSources {
   now?: () => number
 }
 
-/** Query values accepted by GET /api/board?window=. */
-export type BoardWindow = '24h' | '7d'
-
 /** Window in ms for a `?window=` value; anything unrecognized → the default. */
 export function boardWindowMs(window?: string | null): number {
   return window === '7d' ? BOARD_WINDOW_WIDE_MS : BOARD_WINDOW_MS

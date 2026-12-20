@@ -1960,12 +1960,6 @@ let reachPublisher: ReachPublisher | null = null
  * loop, and the username underneath it is always current.
  */
 let profileFace: { displayName?: string; avatar?: string | null } | null = null
-export const rememberProfileFace = (face: {
-  displayName?: string
-  avatar?: string | null
-}): void => {
-  profileFace = face
-}
 
 /**
  * THE DESKTOP'S OWN LINE AT cookrew.dev — the picker's third path.

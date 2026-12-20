@@ -56,11 +56,6 @@ export interface WorkflowInfo {
   readonly agents: readonly WorkflowAgentInfo[]
 }
 
-/** A workflow agent's id inside a stream id: <runId>~<agentId>. */
-export const WORKFLOW_AGENT_SEP = '~'
-
-export const workflowAgentRef = (runId: string, agentId: string): string => `${runId}${WORKFLOW_AGENT_SEP}${agentId}`
-
 /** The synthetic stream id that opens a subagent's transcript in the chat view. */
 export const SUBAGENT_STREAM_SEP = '/sub/'
 
