@@ -31,7 +31,7 @@ type p7RoomUI struct {
 	Open     bool
 	DeviceID string
 	Typed    string
-	// Link is the minted invite, kept here while the sheet is open (the only time its token is said).
+	// Link is the minted invite; this window keeps it for the sheet's next opening (p7_room_links.go).
 	Link     *source.RoomInvite
 	LinkBusy bool
 	Busy     bool
@@ -46,7 +46,7 @@ type p7RoomUI struct {
 
 // p7RoomSheetOpen opens the sheet on a device's room and reads what the owner's side needs.
 func (s *Store) p7RoomSheetOpen(deviceID string) {
-	s.p7RoomUI = p7RoomUI{Open: true, DeviceID: deviceID}
+	s.p7RoomUI = p7RoomUI{Open: true, DeviceID: deviceID, Link: s.p7RoomLinkOf(deviceID)}
 	chat, ok := s.roomChat()
 	if !ok || s.ctx == nil || s.update == nil {
 		return
