@@ -1218,7 +1218,7 @@ describe('the reattach fallback never re-enters the multiplexer', () => {
     const wiring = readFileSync(path.join(__dirname, '..', 'src', 'main', 'index.ts'), 'utf8')
       .replace(/\/\*[\s\S]*?\*\//g, '')
       .replace(/^\s*\/\/.*$/gm, '')
-    const fallback = /reattachFallback: async[\s\S]*?\n  \}/.exec(wiring)?.[0] ?? ''
+    const fallback = /reattachFallback: reattachDelivery[\s\S]*?\n  \}\)/.exec(wiring)?.[0] ?? ''
     expect(fallback).toContain('pasteAndSubmit')
     expect(fallback).not.toContain('askTerminal')
     expect(wiring).not.toContain("import { askTerminal }")
