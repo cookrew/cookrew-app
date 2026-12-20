@@ -123,3 +123,18 @@ func TestPhoneShareSheetReadsTheOwnersRoom(t *testing.T) {
 	}
 	p7Pump(t, updates, "the collaboration switch", func() bool { return s.p7RoomUI.Collab != nil })
 }
+
+// An INVITE's member is in the room's next read: who is in it is the registry's list, not
+// the sandbox's (a minute old, it named nobody new).
+func TestPhoneRoomsMembersAreTheRegistrys(t *testing.T) {
+	p, _ := phoneRoomsRig()
+	ctx := context.Background()
+	if shared, _ := p.ChatShare(ctx, "sbx-1", []string{"mira"}); !shared.OK {
+		t.Fatalf("share: %+v", shared)
+	}
+	read, _ := p.ChatRoom(ctx, "sbx-1", 0)
+	ms := read.Value.Room.Members
+	if !read.OK || len(ms) != 2 || ms[0].Username != "anvztor" || ms[0].Role != "owner" || ms[1].Username != "mira" || ms[1].Role != "member" {
+		t.Fatalf("members after the invite: %+v", ms)
+	}
+}

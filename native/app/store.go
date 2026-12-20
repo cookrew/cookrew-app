@@ -418,6 +418,8 @@ type Store struct {
 	p7MemberOpen *source.RoomRow
 	// p7RoomUI is the room's sheet (p7_room_sheet.go), and p7RoomCopied the link it copied last.
 	p7RoomUI p7RoomUI
+	// p7RoomLinks is the invite link each room's sheet minted last, shown again when the sheet reopens (p7_room_links.go).
+	p7RoomLinks map[string]*source.RoomInvite
 	// p7RoomScroll is the room sheet's scroll place (a test pins it to measure a part where the reference has it).
 	p7RoomScroll   ui.ScrollState
 	p7RoomCopied   bool

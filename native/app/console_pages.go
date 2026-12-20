@@ -154,6 +154,12 @@ func (a *ConsoleApp) devicesPage(c *ui.Context, k Ink, view console.View, notice
 					if len(list.Machines) == 0 {
 						say = "No machines yet. Install gulpill on a computer and sign in to this account there, or add one here."
 					}
+					// A sandbox on its way says so from the press until its machine is here.
+					st.watchSandboxes()
+					panel, pending, _ := st.deviceExtras()
+					if o, ok := consoleStarting(pending); ok {
+						say = consoleOrderSay(o)
+					}
 					// The machines that can be gone into after all (one left, or one that sent the app
 					// back and is not tried again by itself for a while): a press opens each.
 					var open []console.ConsoleMachine
@@ -167,6 +173,9 @@ func (a *ConsoleApp) devicesPage(c *ui.Context, k Ink, view console.View, notice
 					}
 					ui.Column(c).FillWidth().Padding(12, 14).Gap(10).Radius(k.R(10)).Border(1, k.Hair2).Background(k.Card).Children(func() {
 						ui.Text(c, say).Font(k.face()).FontSize(14).LineHeight(1.45).TextColor(k.Ink).Wrap()
+						if panel != nil {
+							st.consoleOrderRows(c, k, panel, pending, say)
+						}
 						for _, m := range open {
 							id := m.Row.ID
 							cdQuiet(c, k, "Open "+shownOr(m.Row.Name, "your machine"), false, func() { a.C.Runtime.Open(id, "", "", "") }).Key("cd-open-" + id)

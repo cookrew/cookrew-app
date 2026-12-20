@@ -382,6 +382,17 @@ func (r *Registry) serve(w http.ResponseWriter, req *http.Request) {
 		rows := append([]map[string]any{}, r.Providers...)
 		r.Mu.Unlock()
 		writeJSON(w, 200, map[string]any{"providers": rows})
+	case p == "/v2/me/cloud-sandboxes" && req.Method == "POST":
+		// An order: Sandbox <n>, starting on the provider asked for; listed from now on.
+		provider, _ := body["provider"].(string) // the body was read once, in serve's prelude
+		r.Mu.Lock()
+		n := len(r.Orders) + 1
+		made := map[string]any{"id": fmt.Sprintf("ord-%d", n), "user": "drej", "provider": map[string]any{"account": "cookrew-cloud", "deviceId": provider},
+			"name": fmt.Sprintf("Sandbox %d", n), "firstTask": nil, "state": "starting", "deviceId": nil, "error": nil,
+			"createdAt": 1795000000000, "endsAt": 1795086400000}
+		r.Orders = append(r.Orders, made)
+		r.Mu.Unlock()
+		writeJSON(w, 201, made)
 	case p == "/v2/me/cloud-sandboxes" && req.Method == "GET":
 		r.Mu.Lock()
 		rows := append([]map[string]any{}, r.Orders...)

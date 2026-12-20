@@ -202,6 +202,9 @@ func (p *phoneRooms) ChatRoom(ctx context.Context, deviceID string, after int64)
 	if !ok {
 		return source.ChatAnswer[source.ChatRoomRead]{Error: "failed"}, nil
 	}
+	// Who is in it is the registry's word: the sandbox shows a list up to a minute old
+	// (room-chat-client.ts · room), so right after an INVITE it did not name the new member.
+	now.Members = phoneRoomMembers(room)
 	// The registry ends a room with its sandbox; the sandbox may not have heard yet.
 	if room.State == "ended" {
 		now.State = "ended"
@@ -391,3 +394,14 @@ var (
 	_ source.RoomChat    = (*phoneRooms)(nil)
 	_ source.RoomInvites = (*phoneRooms)(nil)
 )
+
+// phoneRoomMembers is the registry's member list: the owner first, then each member.
+func phoneRoomMembers(room *phoneRoomView) []source.ChatMember {
+	members := []source.ChatMember{{Username: room.Account, Role: "owner"}}
+	for _, m := range room.Members {
+		if m.Role == "member" && m.Username != room.Account {
+			members = append(members, m)
+		}
+	}
+	return members
+}

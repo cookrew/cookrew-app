@@ -180,6 +180,9 @@ func TestP5InviteJoinsAnotherAccountsRoom(t *testing.T) {
 	if got := router.Get(); got.Kind != "devices" || got.SelectedSandbox != "0f3c9a1e-1d2b-4c3a-8e4f-5a6b7c8d9e0f" {
 		t.Fatalf("route %+v", got)
 	}
+	if a.p4Sel.enter != "0f3c9a1e-1d2b-4c3a-8e4f-5a6b7c8d9e0f" && a.room == nil {
+		t.Fatal("the invite's Open leaves the room behind a second OPEN")
+	}
 }
 
 // The link that opens nothing, and the ones that open something else: the same

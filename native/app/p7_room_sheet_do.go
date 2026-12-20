@@ -109,6 +109,7 @@ func (s *Store) p7RoomNewLink(room source.ChatRoomNow) {
 			}
 			link := a.Value
 			rs.Link = &link
+			s.p7RoomKeepLink(rs.DeviceID, &link)
 			rs.Said = nil
 		})
 	}()
@@ -129,6 +130,7 @@ func (s *Store) p7RoomRevokeLink(room source.ChatRoomNow) {
 			rs.LinkBusy = false
 			if err == nil && a.OK {
 				rs.Link = nil
+				s.p7RoomKeepLink(rs.DeviceID, nil)
 				return
 			}
 			rs.Said = &p7Said{Text: "The link could not be revoked. Try again.", Bad: true}

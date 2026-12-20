@@ -175,6 +175,12 @@ func (a *ConsoleApp) p4SelectedSandbox(c *ui.Context, k Ink, deviceID, username 
 			})
 		}()
 	}
+	if sel := a.p4Sel.sel; a.p4Sel.enter == deviceID && sel.Kind != "loading" {
+		a.p4Sel.enter = ""
+		if sel.Kind == "found" && sel.Room.Account != username && sel.Room.State != "ended" {
+			a.openRoom(sel.Room)
+		}
+	}
 	spans := p4SelectionWords(a.p4Sel.sel)
 	for i := range spans {
 		spans[i].Font, spans[i].Size, spans[i].Color = k.face(), 14, k.Ink
