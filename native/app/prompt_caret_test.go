@@ -160,3 +160,21 @@ func TestBoxCatchesUpWithoutAnotherKey(t *testing.T) {
 		t.Fatalf("after one frame the words run %g under Send: field %v send %v", over, field, send)
 	}
 }
+
+// Words that come in whole (a drop, a dictation, the drive line) grow the box with no key after
+// them: the field's new height is only known after the frame that lays it out.
+func TestBoxGrowsForWordsSetWhole(t *testing.T) {
+	s, _, tt, _, cancel := atPickStore(t)
+	defer cancel()
+	to, _ := s.promptTo()
+	*s.promptDraft(to) = strings.Repeat("a long sentence that keeps going ", 12)
+	tt.Frame()
+	field, ok1 := tt.Find("Message the agents")
+	send, ok2 := tt.Find("Send")
+	if !ok1 || !ok2 || field.H <= promptLineH {
+		t.Fatalf("field %v (%v), send %v (%v)", field, ok1, send, ok2)
+	}
+	if over := field.Y + field.H - (send.Y + send.H); over > 12 {
+		t.Fatalf("words set whole run %g under Send: field %v send %v", over, field, send)
+	}
+}
