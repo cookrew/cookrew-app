@@ -42,19 +42,18 @@ export interface MemberBrowserDeps {
   /** The card's headless page, started if cold; null when it has none here. */
   readonly headless: (card: BrowserNodeData) => Promise<BrowsePage | null>
   /**
-   * The action, already checked, on the card's <webview> in this machine's window
-   * (renderer/room-browse-webview.ts, through the browser engine); rejects when that
-   * webview is not there.
+   * A page no headless Chrome owns: the native app has no webview to run it on, so
+   * this rejects at once (index.ts · noBrowserEngine) and the member reads unavailable.
    */
   readonly renderer: (cardId: string, action: MemberBrowse) => Promise<unknown>
 }
 
 /**
  * WHERE A MEMBER'S ACTION GOES (prod QA 0.7.9): the page main draws (a headless
- * Chrome's, or a use card's device), or else the card's webview in the window,
- * which is where every Cookrew Cloud sandbox draws its pages: its template has
- * no Chrome, so before this every action there was `browser_unavailable`. The
- * address is asked here first, whichever way it then goes.
+ * Chrome's, or a use card's device). A machine with no Chrome has no engine for
+ * a page and answers unavailable; a Cookrew Cloud sandbox's template carries a
+ * Chrome for that (sandbox/template/build.mjs). The address is asked here first,
+ * whichever way it then goes.
  */
 export function memberBrowser(deps: MemberBrowserDeps): (card: BrowserNodeData, action: MemberBrowse) => Promise<BrowseOutcome | 'unavailable'> {
   return async (card, action) => {

@@ -361,7 +361,7 @@ import { machineCopy, registryArgument } from '../shared/machine-words'
 import { commandRunsInMain, mainDrawsCard } from './browser-owner'
 import { REFUSAL_FOR_A_PERSON } from './host-claim'
 import { findChrome } from './headless-chrome'
-import { interactiveBrowserDefault, relayOrigin, widenedPath } from './launch-defaults'
+import { interactiveBrowserDefault, noBrowserEngineWords, relayOrigin, widenedPath } from './launch-defaults'
 import { createLaunchSettings, launchSettingsPath } from './launch-settings'
 import { createSkinStore, skinPath } from './skin-store'
 import { accountSkinFrom, type SkinId } from '../shared/skins'
@@ -396,7 +396,6 @@ import { fileShareRecords, SHARES_FILE } from './sandbox-share/records'
 import { SHARE_ROOT } from '../shared/sandbox-share'
 import { createRoomHost } from './room/room-host'
 import { memberBrowser } from './room/room-browse'
-import { ROOM_BROWSE_COMMAND } from '../shared/room-cards'
 import { ROOM_TARGET_FILE, writeRoomTarget } from './room/room-target'
 import { ROOM_DIR_NAME } from './room/room-log'
 import { roomAsk } from './room/room-ask'
@@ -8290,9 +8289,6 @@ async function captureWindow(): Promise<string> {
   return file
 }
 
-/** Pending browser command requests forwarded to the renderer. */
-const browserWaiters = new Map<string, { resolve: (v: string) => void; reject: (e: Error) => void }>()
-
 /**
  * Latest browser thumbnails. Kept here (not just in renderer state) so the
  * mobile companion can serve them as images to the phone's canvas cards —
@@ -8999,23 +8995,12 @@ const useSources = createUseSourceService({
 const memberBrowse = memberBrowser({
   pagesHeadless: () => interactiveBrowserEnabled(),
   headless: (card) => browserManager.syncNode(card),
-  renderer: (cardId, action) => rendererBrowserCommand([ROOM_BROWSE_COMMAND, cardId, JSON.stringify(action)], '')
+  renderer: () => noBrowserEngine()
 })
 
-function rendererBrowserCommand(args: string[], terminalId: string): Promise<string> {
-  if (!mainWindow) return Promise.reject(new Error('No window'))
-  const id = randomUUID()
-  const promise = new Promise<string>((resolve, reject) => {
-    browserWaiters.set(id, { resolve, reject })
-    setTimeout(() => {
-      if (browserWaiters.has(id)) {
-        browserWaiters.delete(id)
-        reject(new Error('Browser command timed out'))
-      }
-    }, 30000)
-  })
-  mainWindow.webContents.send('browser:command', { id, args, terminalId })
-  return promise
+/** No Chrome on this machine: no engine runs a page's command, and it says so at once (launch-defaults.ts). */
+function noBrowserEngine(): Promise<never> {
+  return Promise.reject(new Error(noBrowserEngineWords(process.env)))
 }
 
 /**
@@ -9090,10 +9075,7 @@ function browserCommandInMain(args: string[], terminalId: string): boolean {
 }
 
 function browserCommand(args: string[], terminalId: string, actor?: EventActor): Promise<string> {
-  // The renderer engine (no Chrome here) makes its cards over node:add: they stay the owner's.
-  return browserCommandInMain(args, terminalId)
-    ? headlessBrowserCommands.run(args, terminalId, actor)
-    : rendererBrowserCommand(args, terminalId)
+  return browserCommandInMain(args, terminalId) ? headlessBrowserCommands.run(args, terminalId, actor) : noBrowserEngine()
 }
 
 function createWindow(): void {
