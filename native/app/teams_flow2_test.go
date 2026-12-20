@@ -99,6 +99,11 @@ func TestNewDeviceOrdersSandbox(t *testing.T) {
 		t.Fatalf("tile: %q", tt.Texts())
 	}
 	click(t, tt, settle, "Remove")
+	// Remove asks first (sandbox_remove_confirm.go): nothing is ended until the sheet's own Remove.
+	if got := src.called(); got[len(got)-1] == "end o1" || !tt.HasText(sandboxRemoveTitle) {
+		t.Fatalf("Remove did not ask: %q", got)
+	}
+	click(t, tt, settle, sandboxRemoveConfirm)
 	if got := src.called(); got[len(got)-1] != "end o1" || !tt.HasText("Sandbox İ ended.") {
 		t.Fatalf("end: %q %q", got, tt.Texts())
 	}

@@ -67,8 +67,12 @@ describe('a release that lost only its macOS runner', () => {
     expect(decide({ ...quiet, lastStarved: true }).act).toBe('rerun')
   })
 
-  it('is not one whose tests or builds failed, one a person cancelled, or one already tried enough', () => {
-    expect(starved(failed, [mac, { name: 'verify (typecheck)', conclusion: 'failure', steps: [{}] }])).toBe(false)
+  it('is still one when the tests beside it were red: they are not the release', () => {
+    expect(starved(failed, [mac, ...rest, { name: 'tests (4)', conclusion: 'failure', steps: [{}] }])).toBe(true)
+  })
+
+  it('is not one whose build or checks failed, one a person cancelled, or one already tried enough', () => {
+    expect(starved(failed, [mac, { name: 'verify', conclusion: 'failure', steps: [{}] }])).toBe(false)
     expect(starved(failed, [{ ...mac, steps: [{}, {}] }])).toBe(false)
     expect(starved({ ...failed, conclusion: 'cancelled' }, [mac, ...rest])).toBe(false)
     expect(starved({ ...failed, attempt: RERUNS_MOST + 1 }, [mac, ...rest])).toBe(false)
@@ -77,12 +81,12 @@ describe('a release that lost only its macOS runner', () => {
 
 describe('ship.yml', () => {
   type Step = { id?: string; uses?: string; run?: string; if?: string; with?: Record<string, unknown>; env?: Record<string, string> }
-  type Job = { needs?: string; if?: string; steps: Step[]; strategy?: { matrix: { task: unknown[] } } }
+  type Job = { needs?: string; if?: string; steps: Step[] }
   const flow = yaml.load(readFileSync('.github/workflows/ship.yml', 'utf8')) as {
     on: { push: { branches: string[] }; workflow_run: { workflows: string[]; types: string[] } }
     concurrency: { group: string; 'cancel-in-progress': boolean }
     permissions: Record<string, string>
-    jobs: { plan: Job; verify: Job; cut: Job }
+    jobs: { plan: Job; cut: Job }
   }
   const runs = (job: Job): string => job.steps.map((step) => step.run ?? '').join('\n')
 
@@ -94,20 +98,14 @@ describe('ship.yml', () => {
     expect(release.name).toBe('Release')
   })
 
-  // 0.8.196 and 0.8.197 were cut on a dev whose tests were red: tagged, never published.
-  it('takes a number only after typecheck and the suite passed on the commit the plan named', () => {
+  // Owner 2026-12-07: tests never hold a release. For an hour on 2026-12-20 the suite ran here before a number was taken.
+  it('plans without a token that can push, then cuts; no test stands between', () => {
     expect(runs(flow.jobs.plan)).toContain('node scripts/ship-cut.mjs plan')
-    expect(flow.jobs.verify.needs).toBe('plan')
-    expect(flow.jobs.verify.if).toBe("needs.plan.outputs.go == 'true'")
-    expect(flow.jobs.verify.steps.find((step) => step.uses?.startsWith('actions/checkout'))?.with).toEqual({ ref: '${{ needs.plan.outputs.sha }}' })
-    expect(runs(flow.jobs.verify)).toContain('npm run typecheck')
-    expect(runs(flow.jobs.verify)).toContain('npm test')
-    // The same shards release.yml runs before it builds.
-    const release = yaml.load(readFileSync('.github/workflows/release.yml', 'utf8')) as { jobs: { verify: Job } }
-    expect(flow.jobs.verify.strategy?.matrix.task).toEqual(release.jobs.verify.strategy?.matrix.task)
-    expect(flow.jobs.cut.needs).toBe('verify')
-    // The plan and the tests hold no token that can push.
-    expect(JSON.stringify([flow.jobs.plan, flow.jobs.verify])).not.toContain('secrets.')
+    expect(JSON.stringify(flow.jobs.plan)).not.toContain('secrets.')
+    expect(flow.jobs.cut.needs).toBe('plan')
+    expect(flow.jobs.cut.if).toBe("needs.plan.outputs.go == 'true'")
+    expect(Object.keys(flow.jobs)).toEqual(['plan', 'cut'])
+    expect(JSON.stringify(flow.jobs)).not.toContain('npm test')
   })
 
   it('cuts from dev as it stands, with the whole history, and pushes with a token that starts the release', () => {

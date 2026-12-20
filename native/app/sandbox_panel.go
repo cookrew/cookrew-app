@@ -38,6 +38,12 @@ type sandboxPanel struct {
 	endedByMe     map[string]string
 	endingSince   map[string]time.Time
 	watching      bool
+	// confirm is the Remove the sheet asks about (sandbox_remove_confirm.go); nil when none.
+	confirm *sandboxConfirm
+	// awaiting is the order this app just placed, opened once ready; ready is the note
+	// for one that became ready after the person moved on (sandbox_ready_open.go).
+	awaiting *sandboxAwait
+	ready    *sandboxReady
 }
 
 // cloudAnswer reads {ok, value} | {ok:false, why} | {ok:false, reason} (desktopSandboxes · answer, answerOf).
@@ -153,6 +159,7 @@ func (s *Store) setOrders(p *sandboxPanel, answered []sandboxOrder) {
 	if notice != "" {
 		s.sandboxSay(p, notice)
 	}
+	s.sandboxArrived(p)
 }
 
 func (s *Store) refreshSandboxes(p *sandboxPanel) {
@@ -235,12 +242,13 @@ func (s *Store) orderSandbox(p *sandboxPanel, provider, task string, made func()
 	task = jsTrim(task)
 	s.sandboxAct(p, "order", "", func(ctx context.Context, src source.CloudSandboxes) (json.RawMessage, error) {
 		return src.SandboxOrder(ctx, provider, task)
-	}, func(_ *sandboxOrder, why string) {
+	}, func(order *sandboxOrder, why string) {
 		if why != "" {
 			s.loadSandboxProviders(p)
 			s.refreshSandboxes(p)
 			return
 		}
+		s.awaitSandbox(p, order)
 		made()
 	})
 }

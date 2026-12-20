@@ -53,6 +53,29 @@ export interface SandboxBootState {
   readonly cardId?: string
   readonly error?: string
   readonly at: number
+  /** How long each step of the boot took, in ms, as far as it got (sandbox-boot.ts). */
+  readonly took?: BootTook
+}
+
+/**
+ * A BOOT'S STEP TIMES (2026-12-20), so a sandbox's open time can be read by
+ * step and the slow one made faster: from the app's start to the boot's start,
+ * the join, Magpie or official models with the model, the workspace, the agent.
+ */
+export const BOOT_STEPS = ['start', 'join', 'models', 'workspace', 'agent'] as const
+export type BootTook = Partial<Record<(typeof BOOT_STEPS)[number], number>>
+/** A step time a sandbox may claim: an hour at most, a whole number of ms. */
+const BOOT_STEP_MAX_MS = 60 * 60_000
+
+/** A sandbox's step times, every one checked; null when none can be read. Its own claims, kept for counting only. */
+export function parseBootTook(raw: unknown): BootTook | null {
+  if (!isRow(raw)) return null
+  const out: Record<string, number> = {}
+  for (const step of BOOT_STEPS) {
+    const ms = raw[step]
+    if (typeof ms === 'number' && Number.isFinite(ms) && ms >= 0 && ms <= BOOT_STEP_MAX_MS) out[step] = Math.round(ms)
+  }
+  return Object.keys(out).length > 0 ? (out as BootTook) : null
 }
 
 /** One sandbox of a host, as its list answers it. */
@@ -144,13 +167,15 @@ export function parseBootState(raw: unknown): SandboxBootState | null {
   const workspaceId = line(raw.workspaceId, 128)
   const cardId = line(raw.cardId, 128)
   const error = line(raw.error, SANDBOX_WORDS_MAX)
+  const took = parseBootTook(raw.took)
   return {
     step,
     at,
     ...(deviceId ? { deviceId } : {}),
     ...(workspaceId ? { workspaceId } : {}),
     ...(cardId ? { cardId } : {}),
-    ...(error ? { error } : {})
+    ...(error ? { error } : {}),
+    ...(took ? { took } : {})
   }
 }
 

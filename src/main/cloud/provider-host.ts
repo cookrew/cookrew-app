@@ -1,4 +1,5 @@
-import { MODELS_ORIGIN, OFFICIAL_MODELS, parseSandboxOrder, SANDBOX_CAPACITY, SANDBOX_LIFETIME_MS, shownSentence, type OrderState, type SandboxOrder } from '../../shared/cloud'
+import { MODELS_ORIGIN, OFFICIAL_MODELS, parseSandboxOrder, SANDBOX_CAPACITY, SANDBOX_LIFETIME_MS, SANDBOX_SETUP_FOR_MS, shownSentence, type OrderState, type SandboxOrder } from '../../shared/cloud'
+import type { BootTook } from '../../shared/sandbox'
 import type { OrderTags, OrderVm, SandboxOrderVms } from '../sandbox-host/host'
 import type { JoinCodeSource, LaunchPhase } from '../sandbox-host/vm-boot'
 import type { OrderLedger } from './order-ledger'
@@ -40,8 +41,8 @@ import { saidNo, unreachedWords, type RegistryCall } from './registry-call'
  */
 
 export const OFFER_EVERY_MS = 10 * 60_000
-/** How long a taken order may take to say ready before it fails. */
-export const SETUP_FOR_MS = 15 * 60_000
+/** How long a taken order may take to say ready before it fails: the median-based deadline (shared/cloud.ts, with its data). */
+export const SETUP_FOR_MS = SANDBOX_SETUP_FOR_MS
 /** A microVM lives a little past its order's end, so ending can kill it rather than E2B. */
 const END_GRACE_MS = 10 * 60_000
 const WAIT_IDLE_S = 25
@@ -53,7 +54,8 @@ const ROUND_GAP_WATCHING_MS = 250
  * device 600 calls an hour. A sandbox that crashed as it started was watched at the fast pace
  * for 14 minutes (48 calls a minute), the hour's calls were spent, and the provider took no
  * order from anyone until the hour turned. Past its first minute an order is watched slowly:
- * 10 calls a minute, so one that never gets ready costs about 190 calls before it fails.
+ * 10 calls a minute. With SETUP_FOR_MS at 50 s an order fails inside its fast minute: one that
+ * never gets ready costs about 40 calls.
  */
 export const WATCH_FAST_FOR_MS = 60_000
 /** A starting sandbox that answers nothing for this long has crashed: it is failed then, not watched to the end of SETUP_FOR_MS. */
@@ -106,9 +108,13 @@ export function createProviderHost(deps: ProviderHostDeps): ProviderHost {
   /** When each starting order's sandbox was first found not answering, by this process; gone at its next answer. */
   const silentSince = new Map<string, number>()
 
-  const post = (id: string, state: 'starting' | 'ready' | 'failed' | 'ended', error?: string): Promise<boolean> =>
+  /** A move; a ready one carries the boot's step times (state.json `took`), kept by the registry for counting. */
+  const post = (id: string, state: 'starting' | 'ready' | 'failed' | 'ended', error?: string, boot?: BootTook): Promise<boolean> =>
     deps
-      .registry(`/v2/provider/orders/${encodeURIComponent(id)}/state`, { method: 'POST', body: { state, ...(error ? { error: shownSentence(error) ?? PROVIDER_WORDS.bootFailed } : {}) } })
+      .registry(`/v2/provider/orders/${encodeURIComponent(id)}/state`, {
+        method: 'POST',
+        body: { state, ...(error ? { error: shownSentence(error) ?? PROVIDER_WORDS.bootFailed } : {}), ...(boot ? { boot } : {}) }
+      })
       .then((sent) => sent.ok && sent.status === 200, () => false)
 
   /** The order's own join code: the registry mints it once, in state starting, for the ordering user. */
@@ -185,7 +191,7 @@ export function createProviderHost(deps: ProviderHostDeps): ProviderHost {
     if (state !== null && state !== 'no-answer' && state.step === 'failed') return fail(order, sandboxId, state.error ?? PROVIDER_WORDS.bootFailed, provider)
     // Ready only once the registry saw the join: joined → ready is the one move it allows.
     if (state !== null && state !== 'no-answer' && state.step === 'ready' && order.state === 'joined') {
-      await post(order.id, 'ready')
+      await post(order.id, 'ready', undefined, state.took)
       return
     }
     if (deps.now() - since > SETUP_FOR_MS) await fail(order, sandboxId, PROVIDER_WORDS.slow, provider)

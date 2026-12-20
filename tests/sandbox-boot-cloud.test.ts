@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { BOOT_WORDS, CONNECT_FOR_MS, runSandboxBoot, type SandboxBootDeps } from '../src/main/sandbox-boot'
+import { BOOT_WORDS, CONNECT_FOR_MS, OFFICIAL_FOR_MS, runSandboxBoot, type SandboxBootDeps } from '../src/main/sandbox-boot'
 import type { LiveValues } from '../src/shared/launch-settings'
 import type { SandboxBootFile, SandboxBootState } from '../src/shared/sandbox'
-import { OFFICIAL_MODELS } from '../src/shared/cloud'
+import { OFFICIAL_MODELS, SANDBOX_SETUP_FOR_MS } from '../src/shared/cloud'
 
 /**
  * A COOKREW CLOUD SANDBOX BOOTS (main/sandbox-boot.ts with boot.json `cloud`):
@@ -89,6 +89,25 @@ describe('a cloud sandbox’s boot', () => {
     expect(w.calls).toEqual(['join', 'drop code', 'live true false', 'official models', `model ${DEFAULT}`, 'card Claude Code Fix the tests'])
     expect(w.calls.some((c) => c.startsWith('connect'))).toBe(false)
     expect(w.states.map((s) => s.step)).toEqual(['joined', 'magpie', 'workspace', 'agent', 'ready'])
+    // Every step's time is in state.json, the ready one holding them all.
+    expect(Object.keys(w.states[w.states.length - 1].took ?? {})).toEqual(['join', 'models', 'workspace', 'agent'])
+  })
+
+  it('writes each step’s time as it goes, from the app’s own start', async () => {
+    const w = world({ official: (n) => (n < 2 ? { ok: false, why: 'cookrew.dev did not answer.' } : { ok: true, models: [...OFFICIAL_MODELS] }) })
+    await runSandboxBoot({ ...w.deps, startedAt: 400 })
+    const took = w.states[w.states.length - 1].took
+    expect(took?.start).toBe(600)
+    // Two asks two seconds apart: the models step holds the wait.
+    expect(took?.models).toBeGreaterThanOrEqual(2_000)
+    expect(w.states[0].took).toEqual({ start: 600, join: 0 })
+  })
+
+  it('gives up on official models within OFFICIAL_FOR_MS, inside the order’s deadline', async () => {
+    const never = world({ official: () => ({ ok: false, why: 'cookrew.dev did not answer.' }) })
+    expect((await runSandboxBoot(never.deps)).step).toBe('failed')
+    expect(never.clock.at - 1_000).toBeLessThanOrEqual(OFFICIAL_FOR_MS)
+    expect(OFFICIAL_FOR_MS).toBeLessThan(SANDBOX_SETUP_FOR_MS)
   })
 
   it('asks again while the registry does not answer, then says why in state.json', async () => {

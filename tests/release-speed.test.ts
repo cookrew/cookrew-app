@@ -11,18 +11,18 @@ type Step = { id?: string; uses?: string; run?: string; if?: string; with?: Reco
 type Job = { needs?: string | string[]; if?: string; strategy?: { matrix: { task: (number | string)[] } }; steps: Step[] }
 type Workflow = { jobs: Record<string, Job> }
 const workflow = (name: string) => yaml.load(readFileSync(`.github/workflows/${name}.yml`, 'utf8')) as Workflow
-const { verify, build } = workflow('release').jobs
+const { tests: suite, build } = workflow('release').jobs
 const { check } = workflow('ci').jobs
 const actionPath = './.github/actions/restore-installed-deps'
 
-it('partitions the whole suite, with a separate typecheck, before either installer builds', () => {
-  const test = verify.steps.find((step) => step.run?.startsWith('npm test'))
+it('partitions the whole suite, with a separate typecheck, beside the installers and not before them', () => {
+  const test = suite.steps.find((step) => step.run?.startsWith('npm test'))
   const count = Number(test?.run?.match(/\/(\d+)$/)?.[1])
   expect(count).toBeGreaterThan(1)
-  expect(verify.strategy?.matrix.task).toEqual(['typecheck', ...Array.from({ length: count }, (_, i) => i + 1)])
+  expect(suite.strategy?.matrix.task).toEqual(['typecheck', ...Array.from({ length: count }, (_, i) => i + 1)])
   expect(test).toMatchObject({ run: `npm test -- --shard=\${{ matrix.task }}/${count}`, if: "steps.trust.outputs.trusted != 'true' && matrix.task != 'typecheck'" })
-  expect(verify.steps.find((step) => step.run === 'npm run typecheck')?.if).toBe("steps.trust.outputs.trusted != 'true' && matrix.task == 'typecheck'")
-  // After verify, and after the tag's one draft (release-gate.test.ts): never beside the tests.
+  expect(suite.steps.find((step) => step.run === 'npm run typecheck')?.if).toBe("steps.trust.outputs.trusted != 'true' && matrix.task == 'typecheck'")
+  // After the tag's checks and its one draft (release-gate.test.ts); the suite reports beside (owner 2026-12-07).
   expect(build.needs).toEqual(['verify', 'draft'])
   expect(build.if).toContain("!startsWith(github.ref, 'refs/tags/') && needs.verify.result == 'skipped'")
 })
@@ -36,7 +36,7 @@ it('restores only exact installed trees, with CI alone saving after a real insta
   expect(restore.with?.path).toBe('node_modules')
   expect(smoke.if).toBe("steps.restore.outputs.cache-hit == 'true'")
   expect(smoke.run).toContain('node scripts/check-installed-deps.mjs')
-  for (const job of [check, verify, build]) {
+  for (const job of [check, suite, build]) {
     const deps = job.steps.find((step) => step.uses === actionPath)
     const install = job.steps.findIndex((step) => step.run === 'npm ci')
     expect(deps?.id).toBe('deps')

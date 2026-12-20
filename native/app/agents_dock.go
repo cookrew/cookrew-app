@@ -302,6 +302,8 @@ func (s *Store) dockMachine(c *ui.Context, k Ink, m *Machine, wide, read bool, f
 			fleetTag(c, k, "this device")
 		case m.notResponding():
 			fleetTag(c, k, "not responding")
+		case s.sandboxReadyFor(m):
+			fleetTag(c, k, "ready · open") // the one it was ordered for, ready while the person was elsewhere
 		case m.sandboxDevice:
 			fleetTag(c, k, "recommended")
 		}
@@ -635,7 +637,7 @@ func (s *Store) dockOrderActOf(p *sandboxPanel, o sandboxOrder) (label, key stri
 		return sandboxWords("dismiss"), "dock-dismiss-" + id, false, func() { s.dismissOrder(p, id) }
 	}
 	label, removing := sandboxRemoveWords(p, o)
-	return label, "dock-remove-" + id, p.busy != "" || removing || o.State == "ending", func() { s.endSandbox(p, id) }
+	return label, "dock-remove-" + id, p.busy != "" || removing || o.State == "ending", func() { s.askRemoveSandbox(p, id) }
 }
 
 // dockFocus is the sandbox the foot's Share and Remove act on: the current sandbox,

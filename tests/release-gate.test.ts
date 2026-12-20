@@ -100,18 +100,27 @@ describe('release.yml', () => {
   const { jobs } = yaml.load(readFileSync('.github/workflows/release.yml', 'utf8')) as { jobs: Record<string, Job> }
   const runs = (job: Job): string => job.steps.map((step) => step.run ?? '').join('\n')
 
-  it('a tag runs the tests and the version check before anything is built', () => {
+  it('a tag is checked to name this version before anything is built', () => {
     expect(jobs.verify.if).toContain("startsWith(github.ref, 'refs/tags/')")
-    expect(runs(jobs.verify)).toContain('npm test')
-    expect(runs(jobs.verify)).toContain('npm run typecheck')
     expect(runs(jobs.verify)).toContain('scripts/release-gate.mjs tag')
     expect(jobs.build.needs).toEqual(['verify', 'draft'])
+  })
+
+  // Owner 2026-12-07: tests never hold a release; a failure is fixed in the next version. Until 2026-12-20
+  // the builds waited for the suite, and a red test cost a version number that was tagged and never published.
+  it('the tests run beside the release and report: no job waits for them', () => {
+    expect(jobs.tests.if).toContain("startsWith(github.ref, 'refs/tags/')")
+    expect(runs(jobs.tests)).toContain('npm test')
+    expect(runs(jobs.tests)).toContain('npm run typecheck')
+    expect(runs(jobs.verify)).not.toContain('npm test')
+    expect(runs(jobs.verify)).not.toContain('npm run typecheck')
+    for (const [name, job] of Object.entries(jobs)) expect([job.needs ?? []].flat(), name).not.toContain('tests')
   })
 
   it('a tag is refused before anything else unless it merges dev into main, with the history to tell', () => {
     const script = runs(jobs.verify)
     expect(script).toContain('scripts/release-gate.mjs branch')
-    expect(script.indexOf('scripts/release-gate.mjs branch')).toBeLessThan(script.indexOf('npm ci'))
+    expect(script.indexOf('scripts/release-gate.mjs branch')).toBeLessThan(script.indexOf('scripts/release-gate.mjs tag'))
     expect(jobs.verify.steps.find((step) => step.uses?.startsWith('actions/checkout'))?.with?.['fetch-depth']).toBe(0)
   })
 
