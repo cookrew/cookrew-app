@@ -226,3 +226,66 @@ func (a *accountSource) UpdateNode(_ context.Context, id string, patch map[strin
 	a.patches = append(a.patches, patch)
 	return a.nodeErr
 }
+
+// arrivingSource is accountSource whose account lists a new sandbox only from
+// its third list on, as the registry does a moment after the order goes ready.
+type arrivingSource struct {
+	*accountSource
+	lists atomic.Int32
+}
+
+func (a *arrivingSource) AccountMachines(context.Context) (json.RawMessage, error) {
+	if a.lists.Add(1) < 3 {
+		return json.RawMessage(`{"ok":true,"machines":[{"id":"demo-studio","name":"Studio Mac","online":true,"current":true,"workspaces":[]}]}`), nil
+	}
+	return json.RawMessage(`{"ok":true,"machines":[
+	 {"id":"demo-studio","name":"Studio Mac","online":true,"current":true,"workspaces":[]},
+	 {"id":"sbx","name":"Sandbox 1","online":true,"current":false,"sandbox":{},"workspaces":[]}]}`), nil
+}
+
+func (a *arrivingSource) FleetOf(_ context.Context, id string) (json.RawMessage, error) {
+	if id != "sbx" {
+		return nil, errors.New("no answer")
+	}
+	return json.Marshal(a.fx.Machines[1].Snapshot)
+}
+
+// A sandbox order gone ready is on the page, read, in seconds: not at the next minute's list.
+func TestReadySandboxArrivesAtOnce(t *testing.T) {
+	src := &arrivingSource{accountSource: &accountSource{fx: loadFixture(t)}}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	updates := make(chan func(), 64)
+	s := &Store{stop: StopDevices}
+	s.Run(ctx, src, func(fn func()) { updates <- fn })
+	for src.lists.Load() < 1 {
+		select {
+		case fn := <-updates:
+			fn()
+		case <-ctx.Done():
+			t.Fatal("the list was never read")
+		}
+	}
+	at := time.Now()
+	id := "sbx"
+	s.setOrders(&sandboxPanel{endedByMe: map[string]string{}, endingSince: map[string]time.Time{}}, []sandboxOrder{{ID: "o1", State: "ready", DeviceID: &id}})
+	read := func() bool {
+		for _, m := range s.Machines {
+			if m.ID == "sbx" && m.Snapshot != nil {
+				return true
+			}
+		}
+		return false
+	}
+	for !read() {
+		select {
+		case fn := <-updates:
+			fn()
+		case <-ctx.Done():
+			t.Fatalf("the sandbox never arrived: %+v", s.Machines)
+		}
+	}
+	if took := time.Since(at); took > 5*time.Second {
+		t.Fatalf("the sandbox took %s to arrive", took)
+	}
+}

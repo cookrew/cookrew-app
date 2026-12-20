@@ -144,11 +144,11 @@ describe('a queued order', () => {
     reg.set('ord-1', { state: 'joined', deviceId: 'dev-ann' })
     reg.calls.length = 0
     expect(await p.round()).toBe('ok')
-    expect(reg.calls).toEqual(['GET /v2/provider/orders?wait=5'])
+    expect(reg.calls).toEqual(['GET /v2/provider/orders?wait=1'])
     box.setState('isb-1', { step: 'ready', deviceId: 'dev-ann', at: 5 })
     reg.calls.length = 0
     await p.round()
-    expect(reg.calls).toEqual(['GET /v2/provider/orders?wait=5', 'POST /v2/provider/orders/ord-1/state {"state":"ready"}'])
+    expect(reg.calls).toEqual(['GET /v2/provider/orders?wait=1', 'POST /v2/provider/orders/ord-1/state {"state":"ready"}'])
     expect(reg.orders.get('ord-1')?.state).toBe('ready')
   })
 
