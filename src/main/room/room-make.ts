@@ -19,6 +19,8 @@ import type { RoomService } from './room-service'
 
 /** Live agents in one sandbox at most, after which a room make is refused (`agents_full`). */
 export const ROOM_AGENTS_MOST = 5
+/** The harnesses a member may pick: the ones the sandbox template installs (sandbox/template/build.mjs). */
+export const ROOM_HARNESSES: readonly string[] = ['Claude Code', 'Codex']
 /** A first prompt longer than this is refused (the chat's own limit is far under the body cap). */
 export const ROOM_MAKE_TEXT_MAX = 8_000
 

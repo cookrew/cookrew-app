@@ -208,6 +208,12 @@ export interface DispatchInput {
    * the moment the slot frees. An agent-to-agent `ask --no-wait` sets it.
    */
   queue?: boolean
+  /**
+   * Checked again right before a QUEUED message goes in (a room member's @, room-loose.ts): null
+   * lets it run; a reason ends it unsent. A room's consent or a member's standing may have changed
+   * while it waited. In memory only, never on a record.
+   */
+  mayRun?: () => Promise<string | null>
 }
 
 /** Refusals a queued message waits out rather than reports. */
@@ -223,7 +229,20 @@ interface QueuedMessage {
   id: string
   input: DispatchInput
   at: number
+  /** Its turn check's last answer (input.mayRun), and whether one is being asked. */
+  verdict?: { at: number; why: string | null }
+  checking?: boolean
 }
+
+/** A queued message's input as the delivery takes it: its turn check stays with the queue. */
+function plainInput(input: DispatchInput): DispatchInput {
+  if (!input.mayRun) return input
+  const { mayRun: _check, ...plain } = input
+  return plain
+}
+
+/** How old a turn check's answer may be when the message goes in. */
+const TURN_CHECK_FRESH_MS = 5000
 
 /**
  * The GENERATION a delivery fact belongs to (Sol r5 P1): the dispatch that
@@ -1387,7 +1406,16 @@ export class DispatchService {
             this.endQueued(head, agentId, 'waited more than an hour for the agent to be free')
             continue
           }
-          const response = await this.admit(agentId, head.input, head.id)
+          // Its turn check is asked ahead and its answer used here, in the same tick as the
+          // admission: an await between them would let the slot's state move under it.
+          const check = this.turnCheck(head)
+          if (check === 'asking') break
+          if (check !== null) {
+            line.shift()
+            this.endQueued(head, agentId, check)
+            continue
+          }
+          const response = await this.admit(agentId, plainInput(head.input), head.id)
           if (response.status === 409 && WAITABLE.has(String(response.body.error))) break
           line.shift()
           if (response.status !== 202) {
@@ -1406,6 +1434,25 @@ export class DispatchService {
       }
     })
     return this.drainRun
+  }
+
+  /** A queued message's turn check: null (may go in), a reason, or 'asking' (asked now; the drain runs again on its answer). */
+  private turnCheck(message: QueuedMessage): string | null | 'asking' {
+    const ask = message.input.mayRun
+    if (!ask) return null
+    const known = message.verdict
+    if (known && this.now() - known.at <= TURN_CHECK_FRESH_MS) return known.why
+    if (!message.checking) {
+      message.checking = true
+      void ask()
+        .catch(() => 'unchecked')
+        .then((why) => {
+          message.verdict = { at: this.now(), why }
+          message.checking = false
+          setImmediate(() => void this.drainQueued())
+        })
+    }
+    return 'asking'
   }
 
   private endQueued(message: QueuedMessage, agentId: string, error: string): void {

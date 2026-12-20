@@ -93,7 +93,15 @@ export async function looseWrite(
       respondJson(response, 201, { word: loose.door.add(workspace, body.text, caller.username) })
       return
     }
-    respondJson(response, 200, await loose.door.take(body.terminalId, body.text, caller.username))
+    // A member's handover is checked again at its turn, as the room's agent checks a task (room-service.ts · mayRunAs).
+    const atTurn =
+      caller.role === 'guest'
+        ? async (): Promise<string | null> => {
+            const verdict = await room.mayRunAs({ username: caller.username, role: 'guest' })
+            return verdict.ok ? null : verdict.why
+          }
+        : undefined
+    respondJson(response, 200, await loose.door.take(body.terminalId, body.text, caller.username, atTurn))
   } catch (error) {
     respondJson(response, 409, { error: error instanceof Error ? error.message : String(error) })
   }

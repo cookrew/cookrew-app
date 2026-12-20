@@ -65,6 +65,8 @@ export interface RoomService {
    * is done for it (routes.ts asks the registry after this); false: over the rate.
    */
   admitPost(author: RoomAuthor): boolean
+  /** Whether a task of this author's may run now (consent, standing, the room's state): the agent's own check, at a task's turn. */
+  mayRunAs(author: RoomAuthor): Promise<RunVerdict>
   /** `admitted`: admitPost already counted this message. */
   post(author: RoomAuthor, text: unknown, options?: { readonly admitted?: boolean }): PostAnswer
   subscribe(listener: (message: RoomMessage) => void): () => void
@@ -114,12 +116,12 @@ export function createRoomService(deps: RoomServiceDeps): RoomService {
    * is on now, the member is on a list read for this check, and the registry
    * says now that the room is open. Any doubt: not run.
    */
-  const mayRun = async (trigger: RoomMessage): Promise<RunVerdict> => {
+  const mayRunAs = async (author: RoomAuthor): Promise<RunVerdict> => {
     const now = await collab()
-    if (trigger.author.role === 'owner') return { ok: true, shared: now?.on === true }
-    if (trigger.author.role !== 'guest' || now?.on !== true) return { ok: false, why: 'collaboration_off' }
+    if (author.role === 'owner') return { ok: true, shared: now?.on === true }
+    if (author.role !== 'guest' || now?.on !== true) return { ok: false, why: 'collaboration_off' }
     const [standing, read] = await Promise.all([
-      deps.members.confirmWrite(trigger.author.username, deps.members.readMark()).catch(() => 'unknown' as const),
+      deps.members.confirmWrite(author.username, deps.members.readMark()).catch(() => 'unknown' as const),
       stateKnown({ refresh: true }).catch((): RoomStateRead => ({ unknown: 'unreachable' }))
     ])
     if (standing === 'out') return { ok: false, why: 'not_member' }
@@ -127,6 +129,7 @@ export function createRoomService(deps: RoomServiceDeps): RoomService {
     if (read.state === 'ended') return { ok: false, why: 'room_ended' }
     return { ok: true, shared: true }
   }
+  const mayRun = (trigger: RoomMessage): Promise<RunVerdict> => mayRunAs(trigger.author)
   /** The Room as a prompt names it: its workspace, its owner and its members now (a list at most 60 s old). */
   const context = async (): Promise<RoomContextFacts | null> => {
     const owner = deps.owner()
@@ -165,6 +168,7 @@ export function createRoomService(deps: RoomServiceDeps): RoomService {
     },
     messages: (after, limit) => deps.log.after(after, limit),
     admitPost: (author) => limiter.take(`${author.role}:${author.username}`),
+    mayRunAs,
     post: (author, text, options) => {
       if (typeof text !== 'string' || text.trim() === '') return { ok: false, status: 400, error: 'A message needs words.' }
       if (text.length > ROOM_TEXT_MAX) return { ok: false, status: 413, error: `A message holds at most ${ROOM_TEXT_MAX} characters.` }

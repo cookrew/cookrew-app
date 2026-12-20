@@ -25,6 +25,10 @@ func (s *Store) promptSubmit(to string, rows []whoRow) {
 	// chat page it shares the room's Active board as the owner's does: no @ waits there, and an @
 	// takes the waiting words in (loose_words.go · memberLoose).
 	if s.member != nil {
+		if s.memberMakes(to, rows) {
+			p.bufSet = false
+			return
+		}
 		if !s.memberLoose(to, rows) {
 			s.memberSubmit(to, rows)
 		}
@@ -184,7 +188,7 @@ func (s *Store) makeNew(raw string, item *promptArtifact, arts []promptArtifact,
 		s.update(func() {
 			s.pr.busy = false
 			if err != nil {
-				s.promptError("That agent could not be made: " + err.Error())
+				s.promptError(s.looseRefusal("That agent could not be made: ", err))
 				return
 			}
 			*s.draftOf(newDraftKey) = ""

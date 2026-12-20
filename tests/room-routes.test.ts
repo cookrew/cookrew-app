@@ -150,7 +150,7 @@ function room(options: { guests?: string[]; ask?: (prompt: string) => Promise<st
   const ownerOf = (nodeId: string): string | undefined =>
     nodes.some((one) => one.id === nodeId) ? 'w-main' : elsewhere.some((one) => one.id === nodeId) ? 'w-other' : undefined
   // The sandbox's Active-board pile (loose-words.ts), shared by the room (room-loose.ts); a take's dispatch is recorded.
-  const dispatched = vi.fn(async (_terminalId: string, _text: string) => ({ status: 202, body: { dispatchId: 'd-1' } }))
+  const dispatched = vi.fn(async (_terminalId: string, _text: string, _mayRun?: () => Promise<string | null>) => ({ status: 202, body: { dispatchId: 'd-1' } }))
   const pile = looseDoor(new LooseWords(mkdtempSync(path.join(tmpdir(), 'room-routes-loose-')), now, true), {
     focusedId: () => 'w-main',
     agentWorkspace: (terminalId) => ownerOf(terminalId) ?? null,
@@ -1169,8 +1169,26 @@ describe('the room shares the sandbox’s Active board (owner 2026-12-20)', () =
     expect((await say(r, { loose: 'take', terminalId: 't-other', text: '看一下' })).status).toBe(404)
     const took = await say(r, { loose: 'take', terminalId: 't-agent', text: '看一下' })
     expect(took.status).toBe(200)
-    expect(r.dispatched).toHaveBeenCalledWith('t-agent', `${OWNER}: 你们在干嘛\n${GUEST}: 看一下`)
+    expect(r.dispatched).toHaveBeenCalledWith('t-agent', `${OWNER}: 你们在干嘛\n${GUEST}: 看一下`, expect.any(Function))
     expect(r.pile.list('w-main').loose).toEqual([])
+  })
+
+  it('a member’s @Name with nothing waiting prompts that agent, said as the member (L444)', async () => {
+    const r = room({ canvas: true, loose: true })
+    expect((await r.send('POST', '/api/room/collab', r.owner, { on: true, ack: ROOM_COLLAB_ACK })).status).toBe(200)
+    const took = await say(r, { loose: 'take', terminalId: 't-agent', text: '帮我跑一下测试' })
+    expect(took.status).toBe(200)
+    expect(r.dispatched).toHaveBeenCalledWith('t-agent', `${GUEST}: 帮我跑一下测试`, expect.any(Function))
+  })
+
+  it('checks a member’s handover again at its turn: collaboration turned off while it waited stops it', async () => {
+    const r = room({ canvas: true, loose: true })
+    expect((await r.send('POST', '/api/room/collab', r.owner, { on: true, ack: ROOM_COLLAB_ACK })).status).toBe(200)
+    expect((await say(r, { loose: 'take', terminalId: 't-agent', text: 'go' })).status).toBe(200)
+    const atTurn = r.dispatched.mock.calls[0][2] as unknown as () => Promise<string | null>
+    expect(await atTurn()).toBeNull()
+    expect((await r.send('POST', '/api/room/collab', r.owner, { on: false })).status).toBe(200)
+    expect(await atTurn()).toBe('collaboration_off')
   })
 
   it('is 404 on a room that keeps no board', async () => {

@@ -6,6 +6,7 @@
 // accepted at once, waits in order, and goes out the moment the slot frees.
 import { afterEach, describe, expect, it } from 'vitest'
 import { DispatchService, type DispatchDeps } from '../src/main/dispatch'
+import { ProducerLease } from '../src/main/producer-lease'
 
 const NOW = 1_700_000_000_000
 /** The delivery leg runs out of band after the 202: let it reach promptAgent. */
@@ -121,5 +122,36 @@ describe('a message to a busy agent waits instead of bouncing', () => {
     const refused = await service.dispatch('agent-1', { text: 'second' })
     expect(refused.status).toBe(409)
     expect(refused.body.error).toBe('busy')
+  })
+})
+
+// A ROOM MEMBER'S HANDOVER IS CHECKED AGAIN AT ITS TURN (L444): the owner's collaboration
+// switch, or the member's standing, may change while it waits; refused then, it never goes in.
+describe('a queued message with a check at its turn', () => {
+  it('goes in when the check passes', async () => {
+    // Its own lease: a test above leaves the default one held.
+    const { service, prompted, finish } = harness({ lease: new ProducerLease() })
+    const first = await service.dispatch('agent-1', { text: 'first', queue: true })
+    const passes = await service.dispatch('agent-1', { text: 'member words', queue: true, mayRun: async () => null })
+    expect(passes.body.queued).toBe(true)
+    // While it waits its check is asked (the queue's own clock runs the drain), so its answer is ready at the turn.
+    await service.drainQueued()
+    await flush()
+    await finish(0, String(first.body.dispatchId))
+    expect(prompted).toEqual(['first', 'member words'])
+  })
+
+  it('ends unsent with its reason when the check refuses, and the next one still goes in', async () => {
+    // Its own lease: a test above leaves the default one held.
+    const { service, prompted, finish } = harness({ lease: new ProducerLease() })
+    const first = await service.dispatch('agent-1', { text: 'first', queue: true })
+    const held = await service.dispatch('agent-1', { text: 'member words', queue: true, mayRun: async () => 'collaboration_off' })
+    const next = await service.dispatch('agent-1', { text: 'owner words', queue: true })
+    await service.drainQueued()
+    await flush()
+    await finish(0, String(first.body.dispatchId))
+    expect(state(service, String(held.body.dispatchId))).toMatchObject({ state: 'failed', error: 'collaboration_off' })
+    expect(prompted).not.toContain('member words')
+    expect(state(service, String(next.body.dispatchId)).state).not.toBe('queued')
   })
 })

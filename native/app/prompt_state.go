@@ -270,6 +270,10 @@ func (s *Store) closeBarCardBut(keep string) {
 
 // promptHarnesses is what a new agent can take: the presets, saved teams and the shell left out.
 func (s *Store) promptHarnesses() []string {
+	// A room member reads no preset list (not a guest route): the sandbox's own harnesses (member_make.go).
+	if s.member != nil {
+		return roomHarnesses
+	}
 	var out []string
 	for _, p := range s.pr.presets {
 		if p.Name == "Shell" || strings.HasPrefix(p.Command, "cookrew call · ") {
