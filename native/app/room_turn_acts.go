@@ -38,9 +38,14 @@ func (s *Store) memberStopButton(c *ui.Context, k Ink, a FleetAgent) {
 }
 
 // memberStop sends the room's Stop for a's running turn; a refusal says the room's sentence.
+// roomStopper is a source that can send a room's Stop (source.Remote with RoomLoose).
+type roomStopper interface {
+	RoomStop(ctx context.Context, terminalID string) error
+}
+
 func (s *Store) memberStop(a FleetAgent) {
-	remote, ok := s.src.(*source.Remote)
-	if !ok || !remote.RoomLoose {
+	remote, ok := s.src.(roomStopper)
+	if r, isRemote := s.src.(*source.Remote); !ok || (isRemote && !r.RoomLoose) {
 		return
 	}
 	id := a.ID
