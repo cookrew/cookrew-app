@@ -36,6 +36,7 @@ type p6Guest struct {
 	st       *Store // the machine's app, once open
 	stop     context.CancelFunc
 	chatJump *m17RemoteAgent // pending destination from the HITL workspace confirmation
+	auto     bool            // entered by the launch's return (desk_last_place.go): leaves without a word
 }
 
 // guestDoor is a source that reaches main's guest door (the desktop's, over the owner link).
@@ -181,6 +182,9 @@ func (s *Store) guestLeft(g *p6Guest, why string) {
 		return
 	}
 	s.leaveMachine()
+	if g.auto {
+		return // the launch went back to it by itself; failing, the window just opens here
+	}
 	switch why {
 	case "no-key":
 		s.p6.left = g.name + " can’t be opened yet: this Mac is still fetching its key there. Try again in a moment."
@@ -262,6 +266,7 @@ func p6GuestCrumbs(name string, st *Store) *p7RemoteRoute {
 // paper and its grain), with its note (.mg-note) at 38% down, centred. Not
 // inside a machine, a steadyGap holds its place.
 func (s *Store) p6GuestView(c *ui.Context, k Ink, w, h float64) {
+	s.deskPlacePass()
 	g := s.p6.guest
 	if g == nil {
 		s.p6GuestLeftView(c, k, w)

@@ -214,6 +214,8 @@ type Store struct {
 	OnConsole bool
 	// Kept is the host's lasting storage (the phone's Kept, the desktop's file); nil keeps nothing (sandbox_dismiss.go).
 	Kept keptKV
+	// deskPlace: the window returns where it was left, and keeps where it is (desk_last_place.go).
+	deskPlace deskPlaceState
 	// MachineID is the machine this store reads through the relay ("" on the machine's own
 	// window): what this device holds for it in Kept (its connect code, its unlock key) is read by it.
 	MachineID string
