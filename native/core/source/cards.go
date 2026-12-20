@@ -47,6 +47,9 @@ type TurnRecord struct {
 	StartedAt float64 `json:"startedAt"`
 	EndedAt   float64 `json:"endedAt"`
 	Final     bool    `json:"final,omitempty"`
+	// Outcome is how a final turn ended when it did not end well (shared/turn.ts · outcome):
+	// "interrupted" (stopped: Esc, a room's Stop), "failed"; "" for done.
+	Outcome string `json:"outcome,omitempty"`
 	// SeenAt is when its reply was read (shared/turn.ts · seenAt); unset while unread.
 	SeenAt *float64 `json:"seenAt,omitempty"`
 }
