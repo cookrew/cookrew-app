@@ -22,6 +22,9 @@ anybody's is in it.
    to registry/assets/site (`cookrew-film.mp4` Chinese, `cookrew-film-en.mp4` English); the poster
    (`cookrew-film-poster.jpg`) is one frame without words, shared by both languages: frame 1320 (second 44) of
    `film-en.html?rec&bare`.
+5. The stills. `node scripts/site-film/stills.mjs <takes dir> 9391` cuts the site's pictures of the app from the same
+   takes (registry/src/site-frames.ts: the hero, agents, devices, hitlDesk, crewPhone, hitlPhone), with their narrower
+   twins, and writes their sizes into registry/src/site-frame-sizes.ts.
 
 The clock: the music is 120 BPM, so a beat is half a second and every cut in film.src.html sits on that grid (the mark
 closes on second 8, the answer on 36, the last chord on 55). Moving a beat of the script means moving it in both
