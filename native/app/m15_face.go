@@ -24,6 +24,9 @@ type m15FaceLayers struct {
 	// m15LayersOf parses once.
 	parsed            *Face
 	glyphSVG, ringSVG *ui.SVG
+	// fades are the glyph's and the ring's pictures by their size in pixels, for a waiting
+	// face's blink (m15_face_paint.go); the UI thread's.
+	fades map[m15FadeKey]*ui.Bitmap
 }
 
 // m15LayersOf is m15CutFace of f for a phase, cut and parsed once and kept with
@@ -219,22 +222,38 @@ func (s *Store) avatarLive(c *ui.Context, f *Face, size float32, status string, 
 	if reduced {
 		now = 0
 	}
+	_, square := squareFaces()
+	live := m15FaceLive(status) && !reduced
 	if f.Toned {
-		if m15FaceLive(status) && !reduced {
+		// A toned face holds still: only POI's corner light moves (faceCard), by the face clock.
+		if live && square {
 			s.m15.faceDrawn.Store(true)
 		}
 		return faceCard(c, size, status, now, func() { avatarArt(c, f, size) })
 	}
 	l := m15LayersOf(f, status)
 	base := l.parsed
-	if m15FaceLive(status) && !reduced {
-		s.m15.faceDrawn.Store(true)
-	}
 	if fx := s.p8BakeFraction(); fx != 0 && f.Logo == nil {
+		if live {
+			s.m15.faceDrawn.Store(true)
+		}
 		return faceCard(c, size, status, now, func() { s.avatarBaked(c, f, l, size, status, now, fx) })
+	}
+	if live && square {
+		s.m15.faceDrawn.Store(true)
 	}
 	cell := faceCard(c, size, status, now, func() {
 		avatarArt(c, base, size)
+		if live && !square {
+			// What moves is painted at each frame's own time and asks for the next paint itself
+			// (m15_face_paint.go): the page is not built again for a ring's turn. A square
+			// face's corner light still goes by the face clock, and its layers with it.
+			if l.glyph != "" && status != "waiting" {
+				At(ui.Image(c, l.glyphSVG).Size(size, size), 0, 0)
+			}
+			s.faceMoving(c, l, size, status)
+			return
+		}
 		// The glyph is cut out of the base for both phases that move: a waiting
 		// one blinks it, a working one keeps it still (only its ring laps).
 		switch {

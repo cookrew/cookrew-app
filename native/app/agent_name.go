@@ -10,10 +10,7 @@ import (
 // A new agent's name from its task (shared/agent-name.ts · nameFromPrompt),
 // and where its card goes on the canvas (zoom/make-card.ts · nextSpot).
 
-const (
-	nameMax    = 20
-	hanNameMax = 6
-)
+const nameMax = 20
 
 var (
 	nameStop = setOf("a an the to and or of for in on at by with from into about please pls can could would will you your i me my we us our it its this that these those is are was be do does why what how when where which who some all any just now then so up out let lets help")
@@ -22,7 +19,6 @@ var (
 	firstL   = regexp.MustCompile(`\p{L}`)
 	hanRe    = regexp.MustCompile(`\p{Han}`)
 	hanRun   = regexp.MustCompile(`\p{Han}+`)
-	hanLead  = regexp.MustCompile(`^(?:请|帮我|帮忙|麻烦|你|给我|我想|我要|可以|能不能|能否)+`)
 	wordRe   = regexp.MustCompile(`[\p{L}\p{N}]+`)
 )
 
@@ -51,35 +47,36 @@ func NameFromPrompt(prompt string) string {
 	if first == "" {
 		return "Agent"
 	}
-	var name string
 	if hanRe.MatchString(first) {
-		run := []rune(hanRun.FindString(hanLead.ReplaceAllString(text, "")))
-		name = string(run[:min(len(run), hanNameMax)])
-	} else {
-		var words []string
-		for _, w := range wordRe.FindAllString(text, -1) {
-			if w = strings.ToLower(w); !nameStop[w] {
-				words = append(words, w)
-			}
+		if name := hanName(text); name != "" {
+			return name
 		}
-		subject := words
-		if len(words) > 1 && nameVerb[words[0]] {
-			subject = words[1:]
+		return hanFallback
+	}
+	var name string
+	var words []string
+	for _, w := range wordRe.FindAllString(text, -1) {
+		if w = strings.ToLower(w); !nameStop[w] {
+			words = append(words, w)
 		}
-		for _, w := range subject[:min(2, len(subject))] {
-			next := titleWord(w)
-			if name != "" {
-				next = name + " " + next
-			}
-			if u16len(next) > nameMax {
-				break
-			}
-			name = next
+	}
+	subject := words
+	if len(words) > 1 && nameVerb[words[0]] {
+		subject = words[1:]
+	}
+	for _, w := range subject[:min(2, len(subject))] {
+		next := titleWord(w)
+		if name != "" {
+			next = name + " " + next
 		}
-		if name == "" && len(subject) > 0 {
-			t := utf16.Encode([]rune(titleWord(subject[0])))
-			name = string(utf16.Decode(t[:min(len(t), nameMax)]))
+		if u16len(next) > nameMax {
+			break
 		}
+		name = next
+	}
+	if name == "" && len(subject) > 0 {
+		t := utf16.Encode([]rune(titleWord(subject[0])))
+		name = string(utf16.Decode(t[:min(len(t), nameMax)]))
 	}
 	if name == "" {
 		return "Agent"
