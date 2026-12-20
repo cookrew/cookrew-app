@@ -217,6 +217,8 @@ const castLineLook = time.Second
 // before the move would keep the other line's. A view on this Mac's own port
 // never moves.
 func followCastLine(ctx context.Context, line any, every time.Duration, reopen func()) {
+	// The node's TURN is a relay to the Mac too (rtc-peer.ts · dialOn): the same rate.
+	slow := func(name string) bool { return name == "relay" || name == "turn" }
 	was := castStatsLine(line)
 	if was == "port" {
 		return
@@ -228,7 +230,7 @@ func followCastLine(ctx context.Context, line any, every time.Duration, reopen f
 		case <-ctx.Done():
 			return
 		case <-tick.C:
-			if (castStatsLine(line) == "relay") == (was == "relay") {
+			if slow(castStatsLine(line)) == slow(was) {
 				moved = 0
 				continue
 			}

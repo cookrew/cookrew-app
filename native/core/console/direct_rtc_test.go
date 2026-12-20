@@ -9,6 +9,8 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"testing"
@@ -39,8 +41,8 @@ func TestASessionRidesTheMacsRealDirectLink(t *testing.T) {
 	_ = kept.Set(CodeKey(id), base64.RawURLEncoding.EncodeToString(code))
 
 	relay := &Relay{APIOrigin: reg.URL(), Session: func() string { return "s" }, Kept: kept, RetryEvery: 100 * time.Millisecond, DirectEvery: 50 * time.Millisecond}
-	relay.Direct = func(ctx context.Context, machine string, knock DirectKnock) (DirectLine, error) {
-		return rtcDirect(ctx, machine, knock, rtcplane.Options{Loopback: true})
+	relay.Direct = func(ctx context.Context, machine string, public bool, knock DirectKnock) (DirectLine, error) {
+		return rtcDirect(ctx, machine, public, knock, rtcplane.Options{Loopback: true}, rtcplane.Dial)
 	}
 	t.Cleanup(relay.Forget)
 	ask := func() {
@@ -124,5 +126,49 @@ func TestASessionRidesTheMacsRealDirectLink(t *testing.T) {
 	// The Mac's terminus told the machine inside which line each of them rode: what chooses the live view's rate.
 	if onRelay, onLink := asked(); onLink < 12 || onRelay > 2 {
 		t.Fatalf("the Mac was asked %d times on the relay, %d on the link", onRelay, onLink)
+	}
+}
+
+// The stages of one dial: a plain knock for a machine off the node; for one on
+// it the STUN stage with the node's server, then the TURN stage once, only when
+// the first was answered and never opened.
+func TestTheDialsStages(t *testing.T) {
+	type asked struct {
+		stun, turn bool
+		servers    int
+	}
+	run := func(public bool, fails ...error) ([]asked, error) {
+		var got []asked
+		_, err := rtcDirect(context.Background(), macID, public, nil, rtcplane.Options{}, func(_ context.Context, o rtcplane.Options) (*rtcplane.Bridge, error) {
+			got = append(got, asked{o.Stun, o.Turn, len(o.ICEServers)})
+			if o.Machine != macID || o.Knock == nil {
+				t.Errorf("dialled %q without its knock", o.Machine)
+			}
+			err := fails[min(len(got), len(fails))-1]
+			return nil, err
+		})
+		return got, err
+	}
+	other := errors.New("no answer")
+	never := fmt.Errorf("%w (ice checking)", rtcplane.ErrNeverOpened)
+	for _, c := range []struct {
+		name   string
+		public bool
+		fails  []error
+		want   []asked
+	}{
+		{"off the node: one plain knock", false, []error{never}, []asked{{false, false, 0}}},
+		{"on the node, not answered: the stun stage alone", true, []error{other}, []asked{{true, false, 1}}},
+		{"on the node, never opened: then the turn stage, once", true, []error{never, never}, []asked{{true, false, 1}, {false, true, 1}}},
+	} {
+		got, err := run(c.public, c.fails...)
+		if err == nil || len(got) != len(c.want) {
+			t.Fatalf("%s: asked %v, err %v", c.name, got, err)
+		}
+		for i := range got {
+			if got[i] != c.want[i] {
+				t.Errorf("%s: knock %d asked %+v, want %+v", c.name, i+1, got[i], c.want[i])
+			}
+		}
 	}
 }

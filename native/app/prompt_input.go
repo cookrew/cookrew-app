@@ -1,6 +1,8 @@
 package app
 
 import (
+	"math"
+
 	"github.com/egoist/mygo/ui"
 )
 
@@ -154,23 +156,31 @@ func (s *Store) promptInput(c *ui.Context, k Ink, to, name string, row whoRow, m
 	// the field is painted (for the words it was painted with), and while the words are newer than
 	// that, the build asks for the next frame, which grows the box. A frame asked for from the paint
 	// itself never came in the app (0.8.227: the box grew one action late), so the ask is made here,
-	// a few frames at most for one set of words (a field not painted never catches up).
+	// a dozen frames at most for one set of words (a field not painted never catches up).
 	if p.shown == "" {
 		p.grow, p.grownFor = 0, "" // emptied (sent, cleared): one line at once, painted or not
 	}
-	if p.grownFor != p.shown {
+	// The box settles over a frame or two (the field laid out in the grown box may grow again), so
+	// frames are asked for while its height still moves, up to promptGrowFrames for one set of words.
+	if p.grownFor != p.shown || p.growMoved {
 		if p.growTriedFor != p.shown {
 			p.growTriedFor, p.growTries = p.shown, 0
 		}
-		if p.growTries < 4 {
+		if p.growTries < promptGrowFrames {
 			p.growTries++
 			c.AnimationFrame()
 		}
 	}
+	p.growMoved = false
 	in.Draw(func(_ *ui.Painter, r ui.Rect) {
-		p.grow, p.grownFor = promptGrowOf(r.H, p.shown), p.shown
+		g := promptGrowOf(r.H, p.shown)
+		p.growMoved = p.growMoved || math.Abs(g-p.grow) > 0.5
+		p.grow, p.grownFor = g, p.shown
 	})
 }
+
+// promptGrowFrames is how many frames one set of words may ask for while the box settles to them.
+const promptGrowFrames = 12
 
 const (
 	// promptLineH is the words' field one line high, as the one-line field stood; promptLineLH its line height.

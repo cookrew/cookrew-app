@@ -77,7 +77,7 @@ func TestASessionMovesOntoItsDirectLineAndBack(t *testing.T) {
 	var knocks []string
 	hold := make(chan struct{})
 	relay := &Relay{APIOrigin: reg.URL(), Session: func() string { return "s" }, Kept: kept, RetryEvery: 100 * time.Millisecond, DirectEvery: 50 * time.Millisecond}
-	relay.Direct = func(ctx context.Context, machine string, knock DirectKnock) (DirectLine, error) {
+	relay.Direct = func(ctx context.Context, machine string, public bool, knock DirectKnock) (DirectLine, error) {
 		<-hold
 		status, _, err := knock(ctx, []byte(`{"sdp":"v=0 the offer"}`))
 		if err != nil {
@@ -209,7 +209,7 @@ func TestADirectLineFollowsTheNetwork(t *testing.T) {
 	// The real waits (30 s after a miss), the network looked at every 20 ms.
 	relay := &Relay{APIOrigin: reg.URL(), Session: func() string { return "s" }, Kept: kept, RetryEvery: 100 * time.Millisecond, directLook: 20 * time.Millisecond,
 		Network: func() string { return network.Load().(string) }}
-	relay.Direct = func(ctx context.Context, machine string, knock DirectKnock) (DirectLine, error) {
+	relay.Direct = func(ctx context.Context, machine string, public bool, knock DirectKnock) (DirectLine, error) {
 		dials.Add(1)
 		if network.Load().(string) == "" {
 			return nil, io.ErrUnexpectedEOF // on a radio: nothing opens
@@ -253,10 +253,32 @@ func TestADirectLineFollowsTheNetwork(t *testing.T) {
 
 // A dial that panics is no line, not the end of the app.
 func TestADialThatPanicsIsNoLine(t *testing.T) {
-	line, err := safeDial(context.Background(), func(context.Context, string, DirectKnock) (DirectLine, error) {
+	line, err := safeDial(context.Background(), func(context.Context, string, bool, DirectKnock) (DirectLine, error) {
 		panic("syscall/js: call of Value.Call on undefined")
-	}, macID, nil)
+	}, macID, false, nil)
 	if line != nil || err == nil || !strings.Contains(err.Error(), "undefined") {
 		t.Fatalf("line %v, err %v", line, err)
+	}
+}
+
+// A machine takes the public stages only when its row lists exactly the one node, by id and origin.
+func TestOnlyTheListedNodeMakesAMachinePublic(t *testing.T) {
+	rows := ParseAccountMachines([]byte(`[
+		{"id":"A","name":"a","nodes":[{"id":"hkg-1","origin":"https://relay-hkg.cookrew.dev"}]},
+		{"id":"B","name":"b","nodes":[{"id":"hkg-1","origin":"https://relay-hkg.cookrew.dev.evil.example"}]},
+		{"id":"C","name":"c","nodes":[{"id":"sin-1","origin":"https://relay-hkg.cookrew.dev"}]},
+		{"id":"D","name":"d"},
+		{"id":"E","name":"e","nodes":"hkg-1"}
+	]`), "")
+	relay := &Relay{}
+	relay.Learn(rows)
+	for id, want := range map[string]bool{"a": true, "A": true, "b": false, "c": false, "d": false, "e": false, "nobody": false} {
+		if got := relay.publicDirect(id); got != want {
+			t.Errorf("machine %q public %v, want %v", id, got, want)
+		}
+	}
+	relay.Learn(nil)
+	if relay.publicDirect("a") {
+		t.Error("a listing without the machine left it public")
 	}
 }

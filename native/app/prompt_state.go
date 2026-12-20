@@ -84,6 +84,7 @@ type promptBox struct {
 	// for to measure growTriedFor (prompt_input.go).
 	grownFor, growTriedFor string
 	growTries              int
+	growMoved              bool // the last paint changed grow: the box has not settled yet
 
 	// The "@…" / "#…" list (prompt_suggest.go): the pending name it was opened for, the row ⏎
 	// takes, the draft Esc put it away at, and a tapped name the field takes as it is built.
