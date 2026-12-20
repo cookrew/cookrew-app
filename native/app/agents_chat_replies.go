@@ -70,7 +70,7 @@ func (s *Store) chatReplies(a FleetAgent, turn TurnView) []chatReply {
 	live := a.Phase == "thinking" || a.Phase == "waiting" ||
 		act != nil && (act.Phase == "thinking" || act.Phase == "waiting")
 	first := len(records)
-	for first > 0 && records[first-1].SeenAt == nil {
+	for first > 0 && !s.turnSeen(a, records[first-1]) {
 		first--
 	}
 	first = max(first, len(records)-chatReplyMost)

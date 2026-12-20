@@ -58,6 +58,8 @@ type roomMember struct {
 	owner string
 	// say says the words in the room (an ask of its agent); done hears the refusal, "" when said.
 	say func(words string, done func(said string))
+	// reads are this member's own reads in the room (member_reads.go); nil keeps none.
+	reads *memberReads
 }
 
 // p6RoomAppFor is the app for the member's open room, once its canvas answered;
@@ -127,7 +129,8 @@ func (s *Store) p6RoomAppOpen(a *p6RoomApp, row *source.RoomRow, door roomDoorSo
 	st := &Store{dockHost: s, stop: StopAgents}
 	st.p6.guestIn = true
 	st.PathRelayed, st.PathMachines, st.PathDesktop = true, true, "@"+owner+"’s sandbox"
-	st.member = &roomMember{owner: owner, say: func(words string, done func(string)) { s.p6RoomSay(deviceID, words, done) }}
+	st.member = &roomMember{owner: owner, say: func(words string, done func(string)) { s.p6RoomSay(deviceID, words, done) },
+		reads: newMemberReads(s.Kept, owner, deviceID)}
 	st.firstCanvas = canvas
 	ctx, cancel := context.WithCancel(s.ctx)
 	a.state, a.st, a.stop = "open", st, cancel
@@ -193,6 +196,7 @@ func (s *Store) memberSubmit(to string, rows []whoRow) {
 	owner := s.member.owner
 	s.member.say(memberAsk(words), func(said string) {
 		if said == "" {
+			s.chatReadOnSend(to, words) // a reply reads what it answers, for this member alone
 			return
 		}
 		if *s.promptDraft(to) == "" {
