@@ -4335,7 +4335,18 @@ function sandboxRoom(): RoomDoor | null {
   })
   // The room shares the sandbox's Active board: a member reads and adds to its waiting words (room/room-loose.ts).
   // A member makes an agent for themselves in the room's workspace (room/room-make.ts).
-  const shared: RoomDoor | null = door ? { ...door, loose: () => looseWordsDoor, make: () => roomMakerOf(door) } : null
+  const shared: RoomDoor | null = door
+    ? {
+        ...door,
+        loose: () => looseWordsDoor,
+        make: () => roomMakerOf(door),
+        // A Stop from the room's feed (room/room-loose.ts): the one Esc, as the owner's keyboard sends it.
+        stop: async (terminalId) => {
+          const session = ptys.get(terminalId)
+          return session ? (await ownerSubmit(session, '\u001b', { keyboard: true })).ok : false
+        }
+      }
+    : null
   sandboxRoomMade = { door: shared }
   return shared
 }
@@ -10039,6 +10050,8 @@ app.whenReady().then(async () => {
     inboxDismiss,
     // Loose words (loose-words.ts): the phone's chat page says them as the desktop's does.
     loose: () => looseWordsDoor,
+    // The owner's answer to an agent's menu, in a sandbox's feed under the owner's id (LooseWords keeps it only there).
+    menuAnswered: (terminalId, label) => looseWordsDoor?.note(terminalId, accounts.account()?.username, 'answered', label),
     sousBus,
     inboxHold: () => inbox.hold(),
     inboxBus: inbox,

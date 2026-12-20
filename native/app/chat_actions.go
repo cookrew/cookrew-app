@@ -128,6 +128,7 @@ func (s *Store) chatActionRow(c *ui.Context, k Ink, a FleetAgent, read, reply bo
 		if read {
 			chatActionButton(c, k, "chat-got-it-"+a.ID, "check", "Got it", false, func() { s.chatGotIt(a) })
 		}
+		s.memberStopButton(c, k, a) // a room member stops a running turn here (room_turn_acts.go)
 	})
 }
 
@@ -243,6 +244,7 @@ var chatGlyphPaths = map[string]string{
 	"check":  `<path d="M3 8.6 L6.4 12 L13 4.6"/>`,
 	"fold":   `<path d="M4 6 L8 10 L12 6"/>`,
 	"unfold": `<path d="M4 10 L8 6 L12 10"/>`,
+	"stop":   `<rect x="4" y="4" width="8" height="8" rx="1.5"/>`,
 }
 
 var (

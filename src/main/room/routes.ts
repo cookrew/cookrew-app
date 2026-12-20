@@ -55,6 +55,8 @@ export interface RoomDoor {
   readonly loose?: () => LooseDoor | null
   /** A member's agent made in the room's workspace (room-make.ts); absent: none. */
   readonly make?: () => RoomMaker | null
+  /** A running turn of the room's workspace stopped (room-loose.ts · stop): the Esc a person's Stop is. */
+  readonly stop?: (terminalId: string) => Promise<boolean>
 }
 
 /**
@@ -313,7 +315,7 @@ export async function handleRoomRoutes(request: http.IncomingMessage, response: 
 /** The room's pile and the workspace it is for, when the door keeps both. */
 function roomLooseOf(door: RoomDoor | null): RoomLoose | null {
   const pile = door?.loose?.() ?? null
-  return pile && door?.workspaceId ? { door: pile, workspaceId: door.workspaceId } : null
+  return pile && door?.workspaceId ? { door: pile, workspaceId: door.workspaceId, ...(door.stop ? { stop: door.stop } : {}) } : null
 }
 
 async function post(

@@ -20,6 +20,7 @@ import { verifyV2GuestPass } from '../src/main/v2-call-token'
 import { ROOM_RATE_PER_MIN } from '../src/shared/room'
 import { isGuestRoute } from '../src/shared/room-guest-routes'
 import { LooseWords, looseDoor } from '../src/main/loose-words'
+import { setMenuAnswerer } from '../src/main/menu-answer'
 import { ROOM_AGENTS_MOST, type RoomMakeAsk, type RoomMaker } from '../src/main/room/room-make'
 import { deviceKey, GUEST, NOW, OWNER, PROOF_HEADER, proofHeader, registry, SANDBOX } from './support/room-fixtures'
 
@@ -158,7 +159,9 @@ function room(options: { guests?: string[]; ask?: (prompt: string) => Promise<st
     dispatch: dispatched
   })
   const viewDoor: RoomDoor = options.canvas ? { service, gate, cards, workspaceId: () => (roomCard === null ? null : ownerOf(roomCard) ?? null) } : { service, gate, cards }
-  const loosed: RoomDoor = options.loose ? { ...viewDoor, loose: () => pile } : viewDoor
+  // A Stop from the room's feed: the Esc the app would send (index.ts), recorded here.
+  const stopped = vi.fn(async (_terminalId: string) => true)
+  const loosed: RoomDoor = options.loose ? { ...viewDoor, loose: () => pile, stop: stopped } : viewDoor
   // A member's make (room-make.ts): what was asked is recorded; `live` stands for the sandbox's running agents.
   const made: RoomMakeAsk[] = []
   let live = 1
@@ -209,6 +212,7 @@ function room(options: { guests?: string[]; ask?: (prompt: string) => Promise<st
     door,
     pile,
     dispatched,
+    stopped,
     made,
     setLive: (next: number) => void (live = next),
     now,
@@ -1189,6 +1193,28 @@ describe('the room shares the sandbox’s Active board (owner 2026-12-20)', () =
     expect(await atTurn()).toBeNull()
     expect((await r.send('POST', '/api/room/collab', r.owner, { on: false })).status).toBe(200)
     expect(await atTurn()).toBe('collaboration_off')
+  })
+
+  it('a member answers an agent’s question and stops its turn only with collaboration on, and the feed says who (L446)', async () => {
+    const r = room({ canvas: true, loose: true })
+    const answered = vi.fn(async () => ({ ok: true }))
+    setMenuAnswerer(answered as unknown as Parameters<typeof setMenuAnswerer>[0])
+    const menu = { loose: 'menu', terminalId: 't-agent', answer: { menu: 'm-1', act: { kind: 'row', index: 0 } }, label: 'Yes', who: OWNER }
+    expect(json(await say(r, menu))).toEqual({ error: 'agent_owner_only' })
+    expect(json(await say(r, { loose: 'stop', terminalId: 't-agent' }))).toEqual({ error: 'agent_owner_only' })
+    expect(answered).not.toHaveBeenCalled()
+    expect(r.stopped).not.toHaveBeenCalled()
+
+    expect((await r.send('POST', '/api/room/collab', r.owner, { on: true, ack: ROOM_COLLAB_ACK })).status).toBe(200)
+    expect((await say(r, { ...menu, terminalId: 't-other' })).status).toBe(404)
+    expect((await say(r, { loose: 'menu', terminalId: 't-agent', answer: { menu: 'm-1', act: { kind: 'keys', seq: 'rm -rf' } } })).status).toBe(400)
+    expect(json(await say(r, menu))).toEqual({ ok: true })
+    expect(answered).toHaveBeenCalledWith('t-agent', { menu: 'm-1', act: { kind: 'row', index: 0 } })
+    expect((await say(r, { loose: 'stop', terminalId: 't-agent' })).status).toBe(200)
+    expect(r.stopped).toHaveBeenCalledWith('t-agent')
+    // Said as the member, never as the body says.
+    expect(r.pile.list('w-main').acts.map((a) => `${a.who} ${a.act} ${a.words ?? ''}`.trim())).toEqual([`${GUEST} answered Yes`, `${GUEST} stopped`])
+    setMenuAnswerer(null as unknown as Parameters<typeof setMenuAnswerer>[0])
   })
 
   it('is 404 on a room that keeps no board', async () => {

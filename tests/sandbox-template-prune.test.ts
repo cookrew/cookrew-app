@@ -128,6 +128,8 @@ describe('sandbox/host/template-follow.sh · prune', () => {
     expect(prune).toBeGreaterThan(list)
     expect(follow).toContain('prune skipped: the running sandboxes could not be listed')
     expect(follow).not.toContain('e2b-prune.py')
+    // The list and the log are root's files: a redirection inside the user's shell cannot write them (the first run skipped every prune).
+    expect(follow).toContain('node template-running.mjs" >"$list" 2>>"$SHIP/prune-follow.log"')
   })
 
   it('is installed with the prune and the lister beside it', () => {

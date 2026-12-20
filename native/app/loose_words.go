@@ -35,6 +35,7 @@ type loosePile struct {
 	ws      string
 	words   []source.LooseWord
 	taken   []source.LooseTake
+	acts    []source.LooseAct // who answered or stopped an agent, in a sandbox (room_turn_acts.go)
 	at      time.Time
 	busy    bool
 	swallow []looseSwallow
@@ -108,7 +109,7 @@ func (s *Store) looseRefresh(wsID string, force bool) {
 			return
 		}
 		if err == nil {
-			s.loose.words, s.loose.taken = pile.Loose, pile.Taken
+			s.loose.words, s.loose.taken, s.loose.acts = pile.Loose, pile.Taken, pile.Acts
 		}
 	})
 }
