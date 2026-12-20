@@ -256,7 +256,9 @@ func (s *Store) unsentLine(id string) {
 // keys read before their Enter, however late it arrives (owner 12-19 L360: on a phone it came
 // after the quiet window and the sent words went back into the box).
 func lateSent(known liveLine, pending string) bool {
-	return known.sent != "" && pending != "" && strings.HasPrefix(known.sent, pending)
+	// A picture's path on the line came with the send (the words, then the words and the path).
+	words := jsTrim(shownWords(pending))
+	return known.sent != "" && words != "" && strings.HasPrefix(known.sent, words)
 }
 
 // observeLine takes the tracker's reading of the agent's line: words typed there (in LIVE, on
