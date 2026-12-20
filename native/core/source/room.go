@@ -77,6 +77,8 @@ type CollabNow struct {
 	Consent bool   `json:"consent"`
 	Hosted  string `json:"hosted"` // verified | not_hosted | unknown
 	On      bool   `json:"on"`
+	// ByDefault: on because the owner never set the switch on a Cookrew Cloud sandbox.
+	ByDefault bool `json:"byDefault"`
 }
 
 // MemberCard is shared/room-cards.ts' card a member may see (main parsed it):

@@ -48,13 +48,16 @@ export interface CollabNow {
   readonly consent: boolean
   readonly hosted: 'verified' | 'not_hosted' | 'unknown'
   readonly on: boolean
+  /** On because the owner never set the switch on a Cookrew Cloud sandbox (main/room/room-collab.ts). */
+  readonly byDefault: boolean
 }
 
 export function collabNowOf(body: unknown): CollabNow | null {
   if (!isRow(body) || typeof body.consent !== 'boolean' || typeof body.on !== 'boolean') return null
   const hosted = body.hosted === 'verified' || body.hosted === 'not_hosted' ? body.hosted : 'unknown'
   // `on` is never more than both of its halves say.
-  return { consent: body.consent, hosted, on: body.on && body.consent && hosted === 'verified' }
+  const on = body.on && body.consent && hosted === 'verified'
+  return { consent: body.consent, hosted, on, byDefault: on && body.byDefault === true }
 }
 
 export type ChatError =
@@ -137,6 +140,8 @@ export const ROOM_CHAT_COPY = {
   collabTitle: 'Room collaboration',
   collabOff: 'Off: only you ask the agent; members chat.',
   collabOn: 'On: every member can @agent on this card.',
+  /** Under collabOn while the owner never set the switch (a Cookrew Cloud sandbox's default). */
+  collabDefault: 'A cloud sandbox starts with this on: members prompt its agents with this sandbox’s files, its signed-in sessions and your Cookrew Cloud credit.',
   /** Said, every line of it, before the owner can turn collaboration on. */
   collabWarning: [
     'Members can make the agent run any command this sandbox allows, read its files and any credentials on it, use the sessions it is signed in to, and spend its Cookrew Cloud credit.',

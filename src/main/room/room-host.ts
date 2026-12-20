@@ -199,7 +199,10 @@ export function createRoomHost(deps: RoomHostDeps): RoomDoor | null {
         const order = boot.cloud
         if (order === undefined || deps.hostedOf === undefined) return 'not_hosted'
         return deps.hostedOf(signal, { orderId: order.orderId, account: order.account })
-      }
+      },
+      // A Cookrew Cloud sandbox whose owner never set the switch has it on (owner 2026-12-20); the registry's
+      // yes is still needed, and the owner's off is kept.
+      defaultOn: boot.cloud !== undefined
     })
   })
   const gate = createGuestGate({ verify: deps.verifyGuest, self: deps.account })

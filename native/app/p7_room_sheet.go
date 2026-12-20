@@ -349,6 +349,10 @@ func (s *Store) p7RoomCollab(c *ui.Context, k Ink, inner float32) {
 		}
 		if now.On {
 			p7RoomSay(c, k, p7RoomCopy.CollabOn, "", inner)
+			if now.ByDefault {
+				// The owner never set it: say what the default hands the members before Turn off.
+				p7RoomSay(c, k, p7RoomCopy.CollabDefault, "", inner)
+			}
 			p7RoomSay(c, k, p7RoomCopy.CollabRevoke, "refused", inner)
 			ui.Row(c).Width(inner).Children(func() {
 				p3WsButton(c, k, "TURN OFF", rs.Busy, func() { s.p7RoomSetCollab(c, false) }).Width(inner)
