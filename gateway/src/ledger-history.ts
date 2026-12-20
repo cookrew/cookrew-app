@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs'
-import { OPS_HISTORY_DAYS, type OpsDaySpend } from '../../src/shared/ops'
+import { OPS_HISTORY_DAYS, opsUserKey, type OpsDaySpend } from '../../src/shared/ops'
 import { writeAtomically } from './atomic-file'
 import type { Log } from './log'
 
@@ -9,6 +9,7 @@ import type { Log } from './log'
  * month in it would make every request write a month. A day it drops is
  * summed here instead — each user's credits and everyone's — and kept for
  * OPS_HISTORY_DAYS + 1 days. Written only when a day rolls out (once a day).
+ * Users are kept by opsUserKey, never by name (src/shared/ops.ts says why).
  *
  * Unreadable: started empty and said once, never a stopped gateway — this is
  * a report, the ledger is the authority for the caps.
@@ -20,7 +21,7 @@ interface HistoryFile {
 }
 
 export interface LedgerHistory {
-  /** Sums for days the ledger drops; a day already kept is replaced. */
+  /** Sums for days the ledger drops (keyed by username; kept by opsUserKey); a day already kept is replaced. */
   keep(days: readonly OpsDaySpend[]): void
   /** Kept days before `today`, newest first, at most OPS_HISTORY_DAYS. */
   before(today: string): readonly OpsDaySpend[]
@@ -42,6 +43,13 @@ function readHistory(file: string, log: Log): HistoryFile {
   }
 }
 
+/** One day's credits by opsUserKey; two names with one key (case) add up. */
+export const byKey = (users: Readonly<Record<string, number>>): Record<string, number> =>
+  Object.entries(users).reduce<Record<string, number>>((out, [name, credits]) => {
+    const key = opsUserKey(name)
+    return { ...out, [key]: (out[key] ?? 0) + credits }
+  }, {})
+
 const newestFirst = (a: string, b: string): number => (a < b ? 1 : a > b ? -1 : 0)
 
 export function openLedgerHistory(file: string, log: Log): LedgerHistory {
@@ -49,7 +57,7 @@ export function openLedgerHistory(file: string, log: Log): LedgerHistory {
   return {
     keep: (days) => {
       if (days.length === 0) return
-      const merged = { ...history.days, ...Object.fromEntries(days.map((d) => [d.day, { users: d.users, global: d.global }])) }
+      const merged = { ...history.days, ...Object.fromEntries(days.map((d) => [d.day, { users: byKey(d.users), global: d.global }])) }
       const kept = Object.keys(merged).sort(newestFirst).slice(0, OPS_HISTORY_DAYS + 1)
       const next: HistoryFile = { version: 1, days: Object.fromEntries(kept.map((key) => [key, merged[key]])) }
       try {

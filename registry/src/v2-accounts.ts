@@ -380,7 +380,8 @@ export interface V2Retired {
 /** No token outlives this: a session lasts SESSION_TTL_MS and renewal needs the account. */
 const RETIRED_REVOKED_MS = SESSION_TTL_MS + 24 * 60 * 60 * 1000
 
-const retiredDigest = (username: string): string =>
+/** Exported for one check: the ops history keys a user the same way (src/shared/ops.ts · opsUserKey). */
+export const retiredDigest = (username: string): string =>
   createHash('sha256').update(`cookrew-retired:${username.trim().toLowerCase()}`).digest('hex')
 
 interface Persisted {

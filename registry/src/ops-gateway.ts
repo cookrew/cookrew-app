@@ -10,7 +10,27 @@ import { OPS_USAGE_PATH, type OpsDaySpend, type OpsUsage } from '../../src/share
 
 export const OPS_GATEWAY_TIMEOUT_MS = 5_000
 
-export type FetchLike = (url: string, init: { headers: Record<string, string>; signal: AbortSignal }) => Promise<{ ok: boolean; json(): Promise<unknown> }>
+export type FetchLike = (url: string, init: { headers: Record<string, string>; signal: AbortSignal; redirect: 'error' }) => Promise<{ ok: boolean; json(): Promise<unknown> }>
+
+const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]'])
+
+/**
+ * THE GATEWAY'S ORIGIN, as a flag names it (security review L2): https only,
+ * since the request carries an ops pass; plain http to loopback only in --dev.
+ * 'off' or empty is no gateway. Anything else is an error for the boot to refuse.
+ */
+export function readModelsOrigin(text: string, dev: boolean): { ok: true; origin: string | null } | { ok: false } {
+  const value = text.trim()
+  if (value === '' || value === 'off') return { ok: true, origin: null }
+  try {
+    const url = new URL(value)
+    const plain = url.protocol === 'http:' && dev && LOOPBACK.has(url.hostname)
+    if ((url.protocol !== 'https:' && !plain) || url.pathname !== '/' || url.search !== '' || url.username !== '' || url.password !== '') return { ok: false }
+    return { ok: true, origin: url.origin }
+  } catch {
+    return { ok: false }
+  }
+}
 
 const isCounts = (value: unknown): value is Record<string, number> =>
   typeof value === 'object' && value !== null && Object.values(value).every((n) => typeof n === 'number' && Number.isFinite(n))
@@ -34,7 +54,9 @@ export async function fetchOpsUsage(origin: string, pass: string, fetcher: Fetch
   try {
     const answer = await fetcher(`${origin}${OPS_USAGE_PATH}`, {
       headers: { authorization: `Bearer ${pass}`, accept: 'application/json' },
-      signal: AbortSignal.timeout(OPS_GATEWAY_TIMEOUT_MS)
+      signal: AbortSignal.timeout(OPS_GATEWAY_TIMEOUT_MS),
+      // Never followed: the pass is for this origin alone (security review L2).
+      redirect: 'error'
     })
     return answer.ok ? readOpsUsage(await answer.json()) : null
   } catch {

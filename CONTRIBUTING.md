@@ -46,7 +46,8 @@ tokens or private hosts in a diff.
 
 A release is a push to `dev`. Nobody bumps the version, merges `main` or pushes a tag
 by hand. The Ship workflow (`.github/workflows/ship.yml`) cuts the next version from
-`dev` once `dev` passes its checks, and `release.yml` builds and publishes it.
+`dev` when no release is building, and `release.yml` builds and publishes it. The tests
+run beside the build and report; a red test is fixed in the next version.
 
 To find which version carries a commit:
 

@@ -72,6 +72,7 @@ import { UsageCounts } from './usage-counts'
 import { createCrashIssues, readCrashIssuesEnv, type CrashIssues } from './crash-issues'
 import { createV2 } from './v2-routes'
 import { openOpsAudit } from './ops-audit'
+import { readModelsOrigin } from './ops-gateway'
 import { RELAY_NODES_ENV, readRelayNodes } from './v2-relay-pass'
 import { readOAuthEnv } from './v2-oauth-providers'
 import { loadVapidKeys } from './v2-push-vapid'
@@ -282,6 +283,12 @@ if (!Number.isInteger(OFFICIAL_CAPACITY) || OFFICIAL_CAPACITY < 0 || OFFICIAL_CA
 // The operator of the ops panel (ops-routes.ts): the funnel's owner unless named apart. Reserved below, and
 // the panel mounts only if this account already exists.
 const OPS_OWNER = flag('ops-owner', process.env.OPS_OWNER ?? flag('funnel-owner', process.env.FUNNEL_OWNER ?? ''))
+// Where the panel reads every user's model spend: https only (plain loopback in --dev), 'off' for none.
+const OPS_MODELS_ORIGIN = readModelsOrigin(flag('ops-models-origin', process.env.OPS_MODELS_ORIGIN ?? MODELS_ORIGIN), DEV)
+if (!OPS_MODELS_ORIGIN.ok) {
+  console.error('refusing to start: --ops-models-origin must be an https origin (http to loopback only with --dev), or off')
+  process.exit(1)
+}
 const v2 = createV2(DATA, {
   origin: resolved.config.origin,
   // Operational lines only (a seat cap reached, an auth request opened): never
@@ -450,7 +457,7 @@ createRegistry({
     owner: OPS_OWNER,
     audit: openOpsAudit(DATA, (message) => console.error(message)),
     // Where every user's model spend is read from (src/shared/ops.ts); 'off' for none.
-    modelsOrigin: ((origin) => (origin === 'off' ? null : origin))(flag('ops-models-origin', process.env.OPS_MODELS_ORIGIN ?? MODELS_ORIGIN))
+    modelsOrigin: OPS_MODELS_ORIGIN.origin
   },
   // IDENTITY v2 — a username and a password, with devices attached. Built
   // from the same data directory as everything else, and sharing the token
