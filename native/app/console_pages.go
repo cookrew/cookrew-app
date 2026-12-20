@@ -185,8 +185,8 @@ func (a *ConsoleApp) devicesPage(c *ui.Context, k Ink, view console.View, notice
 					})
 				})
 			}
-			if len(p7RoomsShared(st.p7Devices.rows)) > 0 {
-				pad(func() { a.consoleSharedRooms(c, k) }) // rooms others shared with this account (console_shared_rooms.go)
+			if shared := a.consoleLandingShared(view.SelectedSandbox); len(shared) > 0 {
+				pad(func() { a.consoleSharedRooms(c, k, shared) }) // rooms others shared with this account (console_shared_rooms.go)
 			}
 		})
 		// The one menu (the account's rows): the avatar's, as in a machine.

@@ -21,9 +21,20 @@ func (a *ConsoleApp) consoleSharedRoomsShow(showing bool) {
 	st.p7RoomsShow(showing)
 }
 
+// consoleLandingShared is the rooms the card lists: shared with this account and open, less the one
+// the address already names (its notice has its own OPEN; QA 0.8.195 saw both for one room).
+func (a *ConsoleApp) consoleLandingShared(selected string) []source.RoomRow {
+	out := []source.RoomRow{}
+	for _, r := range p7RoomsShared(a.devices.p7Devices.rows) {
+		if selected == "" || r.DeviceID != selected {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
 // consoleSharedRooms is the card: each open room another account shared with this one, and Open.
-func (a *ConsoleApp) consoleSharedRooms(c *ui.Context, k Ink) {
-	rooms := p7RoomsShared(a.devices.p7Devices.rows)
+func (a *ConsoleApp) consoleSharedRooms(c *ui.Context, k Ink, rooms []source.RoomRow) {
 	if len(rooms) == 0 {
 		return
 	}
