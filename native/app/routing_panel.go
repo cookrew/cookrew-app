@@ -129,7 +129,7 @@ func (s *Store) routeBody(c *ui.Context, k Ink, st *RouteState, w float32) {
 		ui.Text(c, "MAGPIE").Font(Mono).FontSize(11).LetterSpacing(1.1).TextColor(fg)
 		ui.Text(c, line.Text).Font(Sans).FontSize(13).TextColor(fg).SingleLine().Width(w - 420)
 		if line.Source != "" {
-			ui.Text(c, line.Source).Font(Mono).FontSize(10.5).TextColor(routeOKInk).Padding(1, 6).Border(1, routeOK).Background(k.Card).NoWrap()
+			ui.Text(c, line.Source).Font(Mono).FontSize(10.5).TextColor(routeOKInk).Padding(1, 6).Border(1, routeOK).Background(routeTickBg).NoWrap()
 		}
 		ui.Spacer(c)
 		if line.Line != "" {
