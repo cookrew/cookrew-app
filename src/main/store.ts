@@ -95,6 +95,13 @@ export interface WorkspaceStoreOptions {
    * OFF is today's behaviour exactly: switching evicts the workspace you left.
    */
   multiInstance?: boolean
+  /**
+   * The first workspace when there is nothing to load or migrate. Absent: the
+   * desktop's own, "My Workspace" in the home folder. A sandbox device names its
+   * boot's workspace here (sandbox-boot.ts · sandboxSeedOf), so its first
+   * workspace is born with that name and that one folder: nothing to take over.
+   */
+  seed?: { readonly name: string; readonly dir: string }
 }
 
 /** A workspace the process is holding in memory. */
@@ -155,7 +162,7 @@ export class WorkspaceStore extends EventEmitter {
     // Turns the context hooks on NOW. The first enterWith of a process turns them
     // on mid-flight, and work already waiting at that moment inherited that seat.
     this.seat.enterWith(undefined)
-    const loaded = loadRegistry(this.baseDir)
+    const loaded = loadRegistry(this.baseDir, options.seed)
     this.registry = withSlugs(loaded)
     // Persist a backfill immediately: a slug is FROZEN, and a slug that only
     // exists in memory would be re-minted on the next boot — which is exactly
@@ -1589,7 +1596,7 @@ function withBrief(meta: WorkspaceMeta, brief: string): WorkspaceMeta {
   return brief ? { ...rest, brief } : rest
 }
 
-function loadRegistry(base: string): Registry {
+function loadRegistry(base: string, seed?: WorkspaceStoreOptions['seed']): Registry {
   try {
     if (existsSync(registryFile(base))) {
       const raw = JSON.parse(readFileSync(registryFile(base), 'utf8')) as Registry
@@ -1608,11 +1615,11 @@ function loadRegistry(base: string): Registry {
   } catch (error) {
     console.error('Failed to load registry:', error)
   }
-  return migrateOrSeed(base)
+  return migrateOrSeed(base, seed)
 }
 
-/** Build the first registry: adopt a legacy single-workspace, or start fresh. */
-function migrateOrSeed(base: string): Registry {
+/** Build the first registry: adopt a legacy single-workspace, or start fresh (in `seed`, when given). */
+function migrateOrSeed(base: string, seed?: WorkspaceStoreOptions['seed']): Registry {
   const id = randomUUID()
   mkdirSync(path.join(workspacesDir(base), id), { recursive: true })
 
@@ -1636,8 +1643,17 @@ function migrateOrSeed(base: string): Registry {
     }
   }
 
-  const dir = homedir()
-  const meta: WorkspaceMeta = { id, name: 'My Workspace', dir, dirs: [dir], icon: '🗂' }
+  const dir = seed?.dir ?? homedir()
+  // A seed's folder may not be there yet: the workspace's one folder is made with it.
+  // Not made: the workspace is still the seed's (the boot makes the folder again and says why it cannot).
+  if (seed) {
+    try {
+      mkdirSync(dir, { recursive: true })
+    } catch (error) {
+      console.error('The seed workspace folder could not be made:', error instanceof Error ? error.message : 'unknown')
+    }
+  }
+  const meta: WorkspaceMeta = { id, name: seed?.name ?? 'My Workspace', dir, dirs: [dir], icon: '🗂' }
   saveWorkspaceState(base, id, { name: meta.name, dir, dirs: [dir], nodes: [], connections: [] })
   const registry: Registry = { workspaces: [meta], activeId: id }
   saveRegistry(base, registry)

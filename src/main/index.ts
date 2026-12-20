@@ -397,8 +397,7 @@ import { PROVIDER_HOST_VAR } from './cloud/provider-eligible'
 import { readE2bConnection } from './sandbox-host/e2b-env'
 import { loadE2bSdk } from './sandbox-host/sdk'
 import { fileLedger, SANDBOX_LEDGER_FILE } from './sandbox-host/ledger'
-import { fsBootDir, runSandboxBoot, SANDBOX_BOOT_VAR } from './sandbox-boot'
-import { takeSeedOver } from './sandbox-seed'
+import { fsBootDir, runSandboxBoot, SANDBOX_BOOT_VAR, sandboxSeedOf } from './sandbox-boot'
 import { createShareSender } from './sandbox-share/sender'
 import { createShareSink } from './sandbox-share/sink'
 import { createShareUploads } from './sandbox-share/uploads'
@@ -504,7 +503,7 @@ import { wireServing, type Serving } from './session-serving'
 import { servedTemplateFile } from './served-persist'
 import { bootWorkspaceInPlace } from './session-boot'
 import { openWorkspace, workspaceCheck } from './workspace-door'
-import { seedConductor } from './seed-conductor'
+import { CONDUCTOR, seedConductor } from './seed-conductor'
 import { inspectForks, planWorkspaceRemove, removeFork, type ForkScope } from './workspace-fork-check'
 import type { WorkspaceRemovePlan } from '../shared/workspace-door'
 import { inSessionsRoot, profileDigest, servedConfinement, servedProfile, spawnMode, type ServedSpawnContext } from './session-spawn'
@@ -631,7 +630,13 @@ startUsage({ appVersion: app.getVersion(), isOn: () => app.isPackaged && telemet
 // Crash reports: written to <COOKREW_HOME>/crash-reports with both processes' last steps, sent only by the person's choice (crash-report.ts).
 startCrashReports({ appVersion: app.getVersion(), breadcrumbs: crashTrail.breadcrumbs })
 
-const store = bootStep(() => new WorkspaceStore(), bootFailed)
+/**
+ * A SANDBOX DEVICE: the template started this app with COOKREW_SANDBOX_BOOT
+ * naming the boot directory it wrote first. Its first workspace is the boot's
+ * (sandbox-boot.ts · sandboxSeedOf), and its one agent is the boot's to make.
+ */
+const sandboxBootDir = ((dir) => (typeof dir === 'string' && path.isAbsolute(dir) ? dir : null))(process.env[SANDBOX_BOOT_VAR])
+const store = bootStep(() => new WorkspaceStore(undefined, sandboxBootDir ? { seed: sandboxSeedOf(fsBootDir(sandboxBootDir)) } : {}), bootFailed)
 /** Version pins per terminal (§10) — what the rail's third marker class draws. */
 const pinStore = new PinStore()
 
@@ -4300,8 +4305,8 @@ function deliverHeldPrompt(id: string): void {
  * Claude) and createTerminal.
  */
 function startSandboxBoot(): void {
-  const dir = process.env[SANDBOX_BOOT_VAR]
-  if (typeof dir !== 'string' || !path.isAbsolute(dir)) return
+  const dir = sandboxBootDir
+  if (dir === null) return
   void runSandboxBoot({
     files: fsBootDir(dir),
     deviceId: () => accounts.account()?.deviceId ?? null,
@@ -4325,32 +4330,17 @@ function startSandboxBoot(): void {
     models: async () => (await routeService.refresh()).models.map((model) => model.id),
     setDefaultModel: (model) => void routeService.setDefault(model),
     workspaces: () => store.list().workspaces.map((w) => ({ id: w.id, name: w.name })),
-    createWorkspace: (name, folder) => createWorkspace(name, folder),
+    // No Conductor beside the boot's agent: the boot makes the workspace's one agent (agentStep).
+    createWorkspace: (name, folder) => createWorkspace(name, folder, { seed: false }),
     focus: (workspaceId) => void switchWorkspace(workspaceId),
-    // The seed store.ts made before the boot ran, taken over in place: the
-    // same rename and folder moves the workspace menu makes. Its cards are
-    // this app's own (Conductor, TODO, pinned apps): nobody reaches a sandbox
-    // before its boot, so they stay where they are (sandbox-seed.ts).
-    adoptSeed: (workspaceId, name, dir) =>
-      takeSeedOver(
-        {
-          store,
-          addDir: addWorkspaceDir,
-          setPrimary: setPrimaryDir,
-          removeDir: removeWorkspaceDir,
-          // Not started yet (a sandbox has no viewer before its boot): its folder is only a field.
-          moveCard: (cardId, to) => {
-            if (ptys.get(cardId)) return false
-            store.updateNodeUnsafe(cardId, { cwd: to })
-            return true
-          }
-        },
-        workspaceId,
-        name,
-        dir
-      ),
+    // The workspace menu's rename (ipc workspace:rename).
+    renameWorkspace: (workspaceId, name) => {
+      store.renameWorkspace(workspaceId, name)
+      if (workspaceId === store.focusedId) reportWorkspaceBinding()
+    },
     cards: (workspaceId) => store.workspaceState(workspaceId).nodes.flatMap((node) => (node.kind === 'terminal' ? [{ id: node.id, name: node.name }] : [])),
-    createCard: (card) => createTerminal({ preset: card.preset, name: card.name, cwd: card.cwd, ...(card.prompt ? { prompt: card.prompt } : {}) }),
+    createCard: (card) => createTerminal({ preset: card.preset, name: card.name, cwd: card.cwd, ...(card.orch ? { orch: true } : {}), ...(card.prompt ? { prompt: card.prompt } : {}) }),
+    defaultAgent: () => ({ preset: CONDUCTOR.preset, name: CONDUCTOR.name }),
     // Viewed once: its session starts and keeps running after the mirror lingers out.
     wake: (cardId) => {
       if (lazyTerminals.acquire(cardId)) lazyTerminals.release(cardId)
@@ -6381,8 +6371,8 @@ function listWorkspaces(): ReturnType<WorkspaceStore['list']> {
   return store.list()
 }
 
-function createWorkspace(name: string, dir: string, options: { stay?: boolean } = {}): WorkspaceMeta {
-  const meta = openWorkspace(store, { name, dir, stay: options.stay === true, seed: seedConductorIfEmpty })
+function createWorkspace(name: string, dir: string, options: { stay?: boolean; seed?: boolean } = {}): WorkspaceMeta {
+  const meta = openWorkspace(store, { name, dir, stay: options.stay === true, seed: options.seed === false ? () => undefined : seedConductorIfEmpty })
   // After the checks passed: a refused folder is trusted nowhere. A Conductor seeded
   // meanwhile was trusted at its own spawn (prepareClaudeCard).
   trustChosenWorkspaceFolder(meta.dir)
@@ -10494,8 +10484,9 @@ app.whenReady().then(async () => {
   createWindow()
 
   // Seed the active workspace with a bypass-permission orch. A new person's
-  // first run comes first: it holds this back (shared/first-run.ts).
-  seedConductorIfEmpty()
+  // first run comes first: it holds this back (shared/first-run.ts). Not on a
+  // sandbox device: its one agent is the boot's (sandbox-boot.ts · agentStep).
+  if (sandboxBootDir === null) seedConductorIfEmpty()
 
   // Reap orphaned tmux sessions before booting: leaks from past
   // workspace-deletes (pre-fix) or crashes, whose ids match no terminal node

@@ -2,9 +2,9 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync 
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { catalogModel, CONNECT_FOR_MS, hostModelFor, fsBootDir, runSandboxBoot, workspaceNameFor, type ConnectResult, type JoinAnswer, type SandboxBootDeps } from '../src/main/sandbox-boot'
+import { catalogModel, CONNECT_FOR_MS, hostModelFor, fsBootDir, runSandboxBoot, sandboxSeedOf, workspaceNameFor, type ConnectResult, type JoinAnswer, type SandboxBootDeps } from '../src/main/sandbox-boot'
 import type { LiveValues } from '../src/shared/launch-settings'
-import type { SandboxBootFile, SandboxBootState } from '../src/shared/sandbox'
+import { SANDBOX_WORKSPACE_DIR, type SandboxBootFile, type SandboxBootState } from '../src/shared/sandbox'
 
 /**
  * THE COOKREW INSIDE A SANDBOX SETS ITSELF UP (main/sandbox-boot.ts): join,
@@ -24,6 +24,8 @@ interface World {
   deps: SandboxBootDeps
   states: SandboxBootState[]
   calls: string[]
+  /** `orch` of every card made. */
+  orch: boolean[]
   code: { value: string | null }
   clock: { at: number }
 }
@@ -31,6 +33,7 @@ interface World {
 function world(options: { boot?: unknown; signedIn?: boolean; join?: JoinAnswer; connect?: (n: number) => ConnectResult; models?: readonly string[]; live?: LiveValues; workspaces?: { id: string; name: string }[]; cards?: { id: string; name: string }[]; prior?: SandboxBootState } = {}): World {
   const states: SandboxBootState[] = options.prior ? [options.prior] : []
   const calls: string[] = []
+  const orch: boolean[] = []
   const code = { value: 'JOIN-CODE-1' as string | null }
   const clock = { at: 1_000 }
   let device: string | null = options.signedIn ? 'dev-sandbox' : null
@@ -77,6 +80,7 @@ function world(options: { boot?: unknown; signedIn?: boolean; join?: JoinAnswer;
     cards: () => options.cards ?? [],
     createCard: (input) => {
       calls.push(`card ${input.preset} ${input.name} ${input.cwd} ${input.prompt ?? '-'}`)
+      orch.push(input.orch === true)
       return { id: 'card-1' }
     },
     sleep: async (ms) => {
@@ -84,7 +88,7 @@ function world(options: { boot?: unknown; signedIn?: boolean; join?: JoinAnswer;
     },
     now: () => clock.at
   }
-  return { deps, states, calls, code, clock }
+  return { deps, states, calls, orch, code, clock }
 }
 
 describe('runSandboxBoot', () => {
@@ -105,36 +109,38 @@ describe('runSandboxBoot', () => {
     expect(w.states[w.states.length - 1]).toEqual({ step: 'ready', deviceId: 'dev-sandbox', workspaceId: 'ws-new', cardId: 'card-1', at: 1_000 })
   })
 
-  // Owner 2026-12-02: a new cloud sandbox came up with TWO workspaces — the
-  // empty "My Workspace" store.ts seeds at first launch, and the boot's own.
-  // The boot takes the seed over instead; nothing is made and then deleted.
-  it('takes the empty seed workspace over and puts the agent in it', async () => {
-    const w = world({ workspaces: [{ id: 'ws-seed', name: 'My Workspace' }] })
-    w.deps.adoptSeed = (id, name, dir) => {
-      w.calls.push(`adopt ${id} ${name} ${dir}`)
-      return true
-    }
+  // Owner 2026-12-02/12-18/12-20: ONE workspace, born right. The store seeded
+  // it with the boot's name and folder (sandboxSeedOf) before the boot ran;
+  // the boot finds it and gives it the account's name. Nothing is taken over,
+  // no folder is added or removed, and no second workspace is made.
+  it('finds the seed the store made from the boot file, and names it after the user', async () => {
+    const w = world({ workspaces: [{ id: 'ws-seed', name: 'Sandbox 2' }] })
+    w.deps.username = () => 'anvztor'
+    w.deps.renameWorkspace = (id, name) => void w.calls.push(`rename ${id} ${name}`)
     expect(await runSandboxBoot(w.deps)).toEqual({ step: 'ready' })
     expect(w.calls.filter((c) => !c.startsWith('join') && !c.startsWith('live') && !c.startsWith('connect') && !c.startsWith('model') && c !== 'drop code')).toEqual([
       'mkdir /home/user/work/main',
-      'adopt ws-seed Sandbox 2 /home/user/work/main',
+      "rename ws-seed anvztor's workspace",
       'focus ws-seed',
       'card Claude Code Claude /home/user/work/main Say hello'
     ])
+    expect(w.orch).toEqual([true])
     expect(w.states[w.states.length - 1]).toMatchObject({ step: 'ready', workspaceId: 'ws-seed' })
   })
 
-  // Owner 2026-12-18: still two workspaces, prompt or none — the seed already held
-  // Conductor, TODO and the pinned apps, so it was never "empty". One workspace,
-  // named after the user: "anvztor's workspace".
-  it('takes the seed over under the user’s name, whatever this app put on it', async () => {
-    const w = world({ workspaces: [{ id: 'ws-seed', name: 'My Workspace' }] })
+  it('a seed already under the user’s name is not renamed again', async () => {
+    const w = world({ workspaces: [{ id: 'ws-seed', name: "anvztor's workspace" }] })
     w.deps.username = () => 'anvztor'
-    w.deps.adoptSeed = (id, name, dir) => (w.calls.push(`adopt ${id} ${name} ${dir}`), true)
+    w.deps.renameWorkspace = (id, name) => void w.calls.push(`rename ${id} ${name}`)
     expect(await runSandboxBoot(w.deps)).toEqual({ step: 'ready' })
-    expect(w.calls).toContain("adopt ws-seed anvztor's workspace /home/user/work/main")
-    expect(w.calls.some((c) => c.startsWith('workspace '))).toBe(false)
-    expect(w.states[w.states.length - 1]).toMatchObject({ step: 'ready', workspaceId: 'ws-seed' })
+    expect(w.calls.some((c) => c.startsWith('rename') || c.startsWith('workspace '))).toBe(false)
+  })
+
+  it('the seed: the boot’s name and folder; an unreadable boot file still never seeds the home folder', () => {
+    expect(sandboxSeedOf({ readBoot: () => BOOT })).toEqual({ name: 'Sandbox 2', dir: '/home/user/work/main' })
+    expect(sandboxSeedOf({ readBoot: () => null })).toEqual({ name: 'Workspace', dir: SANDBOX_WORKSPACE_DIR })
+    expect(sandboxSeedOf({ readBoot: () => ({ ...BOOT, workspace: { name: 'x', dir: 'relative/dir' } }) })).toEqual({ name: 'Workspace', dir: SANDBOX_WORKSPACE_DIR })
+    expect(SANDBOX_WORKSPACE_DIR).not.toBe('/home/user')
   })
 
   it('a workspace it made itself is named after the user too', async () => {
@@ -150,21 +156,31 @@ describe('runSandboxBoot', () => {
     expect(workspaceNameFor(BOOT, null)).toBe('Sandbox 2')
   })
 
-  it('makes its own when the lone workspace has something on it', async () => {
-    const w = world({ workspaces: [{ id: 'ws-used', name: 'My Workspace' }] })
-    w.deps.adoptSeed = () => false
+  it('makes its own when no workspace is the boot’s', async () => {
+    const w = world({ workspaces: [{ id: 'ws-other', name: 'My Workspace' }] })
     expect(await runSandboxBoot(w.deps)).toEqual({ step: 'ready' })
     expect(w.calls).toContain('workspace Sandbox 2 /home/user/work/main')
     expect(w.states[w.states.length - 1]).toMatchObject({ workspaceId: 'ws-new' })
   })
 
-  it('takes nothing over when there is more than one workspace', async () => {
-    const w = world({ workspaces: [{ id: 'a', name: 'My Workspace' }, { id: 'b', name: 'Notes' }] })
-    const asked: string[] = []
-    w.deps.adoptSeed = (id) => (asked.push(id), true)
+  // Owner 2026-12-20: no second agent when the boot names none: the desktop's default orch, in the workspace folder.
+  it('no agent named: the default agent, leading, in the workspace folder', async () => {
+    const { agent: _agent, ...bare } = BOOT
+    const w = world({ boot: bare, workspaces: [{ id: 'ws-seed', name: 'Sandbox 2' }] })
+    w.deps.defaultAgent = () => ({ preset: 'Claude', name: 'Conductor' })
     expect(await runSandboxBoot(w.deps)).toEqual({ step: 'ready' })
-    expect(asked).toEqual([])
-    expect(w.calls).toContain('workspace Sandbox 2 /home/user/work/main')
+    expect(w.calls.filter((c) => c.startsWith('card'))).toEqual(['card Claude Conductor /home/user/work/main -'])
+    expect(w.orch).toEqual([true])
+    expect(w.states.map((s) => s.step)).toEqual(['joined', 'magpie', 'workspace', 'agent', 'ready'])
+  })
+
+  it('no agent named and a card there already: that one is kept, none is added', async () => {
+    const { agent: _agent, ...bare } = BOOT
+    const w = world({ boot: bare, workspaces: [{ id: 'ws-seed', name: 'Sandbox 2' }], cards: [{ id: 'card-9', name: 'Helper' }] })
+    w.deps.defaultAgent = () => ({ preset: 'Claude', name: 'Conductor' })
+    expect(await runSandboxBoot(w.deps)).toEqual({ step: 'ready' })
+    expect(w.calls.some((c) => c.startsWith('card'))).toBe(false)
+    expect(w.states[w.states.length - 1]).toMatchObject({ cardId: 'card-9' })
   })
 
   it('a restart after ready does nothing new', async () => {
@@ -259,7 +275,7 @@ describe('runSandboxBoot', () => {
     expect(model).toBeLessThan(w.calls.findIndex((c) => c.startsWith('card')))
   })
 
-  it('no agent asked: no card, and ready after the workspace', async () => {
+  it('no agent asked and no default given: no card, and ready after the workspace', async () => {
     const { agent: _agent, model: _model, ...bare } = BOOT
     const w = world({ boot: bare })
     expect(await runSandboxBoot(w.deps)).toEqual({ step: 'ready' })
@@ -328,62 +344,128 @@ describe('fsBootDir', () => {
   })
 })
 
-// Taking the seed over (index.ts adoptSeed → sandbox-seed.ts), on a real store:
-// the seed ends with the boot's name and the boot's folder as its primary.
-describe('taking the seed over, on the store', () => {
-  const onStore = async (live: boolean, running = false) => {
+// A NEW SANDBOX, END TO END ON A REAL STORE (owner 2026-12-20): the store is
+// seeded from the boot directory the template wrote (index.ts · sandboxSeedOf),
+// the boot runs on it, and the sandbox ends with one workspace, one folder and
+// one agent in that folder, which Claude trusts without asking. Run again,
+// whole or midway, nothing more is made.
+describe('a new sandbox, on the store', () => {
+  let base: string | null = null
+  afterEach(() => {
+    if (base) rmSync(base, { recursive: true, force: true })
+    base = null
+  })
+
+  const sandbox = async (bootFor: (home: string) => SandboxBootFile, options: { defaultAgent?: boolean } = {}) => {
     const { WorkspaceStore } = await import('../src/main/store')
-    const { takeSeedOver } = await import('../src/main/sandbox-seed')
+    const { ClaudeCardPrep } = await import('../src/main/claude-card-prep')
     const { DEFAULT_TERMINAL_SIZE } = await import('../src/shared/model')
     const { mkdirSync } = await import('node:fs')
-    const base = mkdtempSync(path.join(tmpdir(), 'cookrew-seed-'))
-    const work = path.join(base, 'work', 'main')
-    mkdirSync(work, { recursive: true })
-    const store = new WorkspaceStore(path.join(base, 'data'))
-    const seed = store.list().workspaces
-    expect(seed).toHaveLength(1)
-    const id = seed[0].id
-    const old = seed[0].dir
-    // The Conductor this app starts on the seed, in its folder, before the boot runs.
-    if (live) store.addNode({ kind: 'terminal', id: 'conductor', name: 'Conductor', preset: 'Shell', command: '', cwd: old, orch: true, role: null, position: { x: 0, y: 0 }, size: DEFAULT_TERMINAL_SIZE }, id)
-    const moves = {
-      store,
-      addDir: (w: string, d: string) => store.addWorkspaceDir(w, d),
-      setPrimary: (w: string, d: string) => store.setPrimaryDir(w, d),
-      removeDir: (w: string, d: string) => store.removeWorkspaceDir(w, d),
-      moveCard: (cardId: string, to: string) => {
-        if (running) return false
-        store.updateNodeUnsafe(cardId, { cwd: to })
-        return true
-      }
+    base = mkdtempSync(path.join(tmpdir(), 'cookrew-sandbox-'))
+    const home = path.join(base, 'home')
+    const bootDir = path.join(home, '.cookrew-boot')
+    mkdirSync(bootDir, { recursive: true })
+    // Claude has run in this home: its config is there to say what is trusted.
+    writeFileSync(path.join(home, '.claude.json'), '{}\n')
+    writeFileSync(path.join(bootDir, 'boot.json'), JSON.stringify(bootFor(home)))
+    writeFileSync(path.join(bootDir, 'join-code'), 'JOIN-CODE-1\n')
+    const files = fsBootDir(bootDir)
+    const store = new WorkspaceStore(path.join(base, 'data'), { seed: sandboxSeedOf(files) })
+    let made = 0
+    const deps: SandboxBootDeps = {
+      files,
+      deviceId: () => 'dev-sandbox',
+      username: () => 'anvztor',
+      join: async () => ({ ok: true }),
+      live: () => ({ magpie: true, magpieRemote: true }),
+      setLive: () => true,
+      connect: async () => ({ ok: true, providerId: 'solis-core' }),
+      models: async () => ['solis-core/claude/claude-haiku-5-5'],
+      setDefaultModel: () => undefined,
+      workspaces: () => store.list().workspaces.map((w) => ({ id: w.id, name: w.name })),
+      createWorkspace: () => {
+        throw new Error('a second workspace was made')
+      },
+      focus: (id) => void store.switchWorkspace(id),
+      renameWorkspace: (id, name) => store.renameWorkspace(id, name),
+      cards: (id) => store.workspaceState(id).nodes.flatMap((node) => (node.kind === 'terminal' ? [{ id: node.id, name: node.name }] : [])),
+      createCard: (card) => {
+        made += 1
+        const id = `card-${made}`
+        store.addNode({ kind: 'terminal', id, name: card.name, preset: card.preset, command: '', cwd: card.cwd, orch: card.orch === true, role: null, position: { x: 0, y: 0 }, size: DEFAULT_TERMINAL_SIZE }, store.focusedId)
+        return { id }
+      },
+      ...(options.defaultAgent ? { defaultAgent: () => ({ preset: 'Claude', name: 'Conductor' }) } : {}),
+      sleep: async () => undefined,
+      now: () => 1_000
     }
-    const taken = takeSeedOver(moves, id, "anvztor's workspace", work)
-    const after = store.list().workspaces
-    const conductor = store.workspaceState(id).nodes.find((n) => n.id === 'conductor')
-    rmSync(base, { recursive: true, force: true })
-    return { taken, id, old, work, after, conductorCwd: conductor?.kind === 'terminal' ? conductor.cwd : null }
+    const prep = new ClaudeCardPrep({ home, env: {}, exists: () => false })
+    const look = () => {
+      const workspaces = store.list().workspaces
+      const terminals = workspaces.flatMap((w) => store.workspaceState(w.id).nodes.filter((node) => node.kind === 'terminal'))
+      return { workspaces, terminals }
+    }
+    return { store, deps, home, bootDir, prep, look }
   }
 
-  it('renames it and makes the boot folder its one directory', async () => {
-    const { taken, id, work, after } = await onStore(false)
-    expect(taken).toBe(true)
-    expect(after).toHaveLength(1)
-    expect(after[0]).toMatchObject({ id, name: "anvztor's workspace", dir: work, dirs: [work] })
+  // The boot's folder sits under the sandbox's home, as /home/user/work/main does.
+  const inHome = (home: string): SandboxBootFile => ({ ...BOOT, workspace: { name: 'Sandbox 2', dir: path.join(home, 'work', 'main') } })
+
+  it('the boot’s agent: one workspace, one folder, one card in it, trusted, leading', async () => {
+    const s = await sandbox(inHome)
+    const work = path.join(s.home, 'work', 'main')
+    const before = s.look()
+    expect(before.workspaces).toHaveLength(1)
+    expect(before.workspaces[0]).toMatchObject({ name: 'Sandbox 2', dir: work, dirs: [work] })
+    expect(before.terminals).toHaveLength(0)
+
+    expect(await runSandboxBoot(s.deps)).toEqual({ step: 'ready' })
+    const after = s.look()
+    expect(after.workspaces).toHaveLength(1)
+    expect(after.workspaces[0]).toMatchObject({ name: "anvztor's workspace", dir: work, dirs: [work] })
+    expect(after.terminals).toHaveLength(1)
+    expect(after.terminals[0]).toMatchObject({ name: 'Claude', cwd: work, orch: true })
+    // No "Trust this folder": the card's folder is the workspace's, which is not home.
+    expect(s.prep.folderBlock(work, after.workspaces[0].dirs, 'Claude')).toBeNull()
+    // The rule is unchanged: home is still never trusted unasked.
+    expect(s.prep.folderBlock(s.home, [s.home], 'Conductor')).not.toBeNull()
+
+    // A restart after ready, and one midway (state.json gone): nothing more.
+    expect(await runSandboxBoot(s.deps)).toEqual({ step: 'ready' })
+    rmSync(path.join(s.bootDir, 'state.json'))
+    expect(await runSandboxBoot(s.deps)).toEqual({ step: 'ready' })
+    const again = s.look()
+    expect(again.workspaces).toHaveLength(1)
+    expect(again.workspaces[0].dirs).toEqual([work])
+    expect(again.terminals.map((t) => t.id)).toEqual(after.terminals.map((t) => t.id))
   })
 
-  // 12-20: left in the home folder, the Conductor was refused (untrusted folder) and @Conductor went unanswered.
-  it('moves the Conductor into the boot folder, which is then its one folder', async () => {
-    const { taken, id, work, after, conductorCwd } = await onStore(true)
-    expect(taken).toBe(true)
-    expect(after[0]).toMatchObject({ id, name: "anvztor's workspace", dir: work, dirs: [work] })
-    expect(conductorCwd).toBe(work)
+  it('no agent named: one default agent, in the workspace folder, not home', async () => {
+    const s = await sandbox((home) => {
+      const { agent: _agent, ...bare } = inHome(home)
+      return bare
+    }, { defaultAgent: true })
+    const work = path.join(s.home, 'work', 'main')
+    expect(await runSandboxBoot(s.deps)).toEqual({ step: 'ready' })
+    rmSync(path.join(s.bootDir, 'state.json'))
+    expect(await runSandboxBoot(s.deps)).toEqual({ step: 'ready' })
+    const after = s.look()
+    expect(after.workspaces).toHaveLength(1)
+    expect(after.workspaces[0].dirs).toEqual([work])
+    expect(after.terminals).toHaveLength(1)
+    expect(after.terminals[0]).toMatchObject({ name: 'Conductor', cwd: work, orch: true })
+    expect(s.prep.folderBlock(work, after.workspaces[0].dirs, 'Conductor')).toBeNull()
   })
 
-  // 0.8.133–0.8.151: every new sandbox failed "Cannot remove a directory a live terminal is using".
-  it('keeps a folder a running terminal uses, and does not fail', async () => {
-    const { taken, id, old, work, after } = await onStore(true, true)
-    expect(taken).toBe(true)
-    expect(after).toHaveLength(1)
-    expect(after[0]).toMatchObject({ id, name: "anvztor's workspace", dir: work, dirs: [work, old] })
+  // Off a sandbox nothing changes: the desktop's first run is "My Workspace" in the home folder.
+  it('a desktop first run seeds exactly as before', async () => {
+    const { WorkspaceStore } = await import('../src/main/store')
+    const { homedir } = await import('node:os')
+    base = mkdtempSync(path.join(tmpdir(), 'cookrew-desktop-'))
+    const store = new WorkspaceStore(path.join(base, 'data'))
+    const [only, ...rest] = store.list().workspaces
+    expect(rest).toEqual([])
+    expect(only).toMatchObject({ name: 'My Workspace', dir: homedir(), dirs: [homedir()] })
+    expect(store.workspaceState(only.id).nodes).toEqual([])
   })
 })
