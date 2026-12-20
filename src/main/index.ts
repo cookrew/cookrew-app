@@ -405,7 +405,7 @@ import { createRoomChat, registerRoomChatIpc } from './room/room-chat'
 import { createRoomCardsClient, registerRoomCardsIpc } from './room/room-cards-client'
 import { roomHostedVerdict } from './room/room-collab'
 import type { RoomDoor } from './room/routes'
-import type { RoomMaker } from './room/room-make'
+import { ROOM_HARNESSES, type RoomMaker } from './room/room-make'
 import { nameFromPrompt } from '../shared/agent-name'
 import { createCatalogRefresh } from './magpie-remote/catalog-refresh'
 import { magpieSeatGate, trackServedSeat } from './magpie-remote/seat-gate'
@@ -4346,7 +4346,7 @@ function roomMakerOf(door: RoomDoor): RoomMaker {
     workspaceId: () => door.workspaceId?.() ?? null,
     liveAgents: (workspaceId) =>
       store.workspaceState(workspaceId).nodes.filter((node) => node.kind === 'terminal' && node.command.trim() !== '' && ptys.get(node.id) !== undefined).length,
-    harnesses: () => PRESETS.filter((preset) => preset.command.trim() !== '').map((preset) => preset.name),
+    harnesses: () => PRESETS.filter((preset) => preset.command.trim() !== '' && ROOM_HARNESSES.includes(preset.name)).map((preset) => preset.name),
     make: (ask) => {
       const nodes = store.workspaceState(ask.workspaceId).nodes
       const added = createTerminal({
