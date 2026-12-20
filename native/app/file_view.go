@@ -53,6 +53,7 @@ type fileFetch struct {
 	phase string // "loading", "ready", "failed"
 	path  string // the bytes on this device, once ready
 	page  string // what a card that shows the file gives its web view
+	paged bool   // page was made of the bytes (an empty page is a page too)
 	why   string
 	size  int64
 	done  atomic.Int64 // bytes here so far, written by the fetch as they land
@@ -156,7 +157,7 @@ func (s *Store) setFileFace(id string, on bool) {
 func (s *Store) fetchToShow(card *Card) *fileFetch {
 	got := s.fileFetches[card.File.Hash]
 	// Asked for already, and not merely seen in the cache with no page made of it yet.
-	if got != nil && got.phase != "" && (got.phase != "ready" || got.page != "") {
+	if got != nil && got.phase != "" && (got.phase != "ready" || got.paged) {
 		return got
 	}
 	return s.startFetch(card, false)
@@ -224,7 +225,7 @@ func (s *Store) startFetch(card *Card, hand bool) *fileFetch {
 			got.phase, got.why = "failed", "Could not open "+name+": "+sayFetchError(err)
 			return
 		}
-		got.phase, got.path, got.page = "ready", here.path, here.page
+		got.phase, got.path, got.page, got.paged = "ready", here.path, here.page, shown
 		got.done.Store(got.size)
 		if got.hand {
 			go handFile(here.pulled, name)
