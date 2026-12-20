@@ -53,6 +53,7 @@ import { enrichStateWithGit, handleMobileApi, MobileApiDeps, MobileOps, type Ser
 import type { LoopHealthSnapshot } from './loop-health'
 import { holdSocketsOpen, presentedToken, readJson, respondJson } from './mobile-http'
 import { companionAccepted } from './companion-gate'
+import { createPackedReader } from './packed-asset'
 import { COMPANION_BOOTSTRAPS } from '../shared/lan-token-mode'
 import { FixedWindowLimiter } from '../shared/fixed-window-limiter'
 import { handleCallRoutes, type CallEndpointDeps } from './call-endpoints'
@@ -1064,13 +1065,27 @@ function servePageIndex(
   return true
 }
 
-/** Does this request take brotli (a q=0 refuses it). */
-function takesBrotli(acceptEncoding: string | string[] | undefined): boolean {
-  const header = Array.isArray(acceptEncoding) ? acceptEncoding.join(',') : acceptEncoding ?? ''
-  return header.split(',').some((part) => {
-    const [name, ...params] = part.trim().toLowerCase().split(';')
-    return name === 'br' && !params.some((p) => /^\s*q\s*=\s*0(\.0*)?\s*$/.test(p))
-  })
+const pagePacked = createPackedReader()
+
+/** A wasm part shipped only brotli-packed: as is, or unpacked for a reader without brotli (packed-asset.ts). */
+function servePacked(response: http.ServerResponse, packed: string, acceptEncoding: string | string[] | undefined): void {
+  pagePacked.read(packed, acceptEncoding).then(
+    ({ body, encoding }) => {
+      response.writeHead(200, {
+        'content-type': 'application/wasm',
+        ...(encoding ? { 'content-encoding': encoding } : {}),
+        vary: 'accept-encoding, origin',
+        'cache-control': 'public, max-age=31536000, immutable',
+        'content-length': String(body.length)
+      })
+      response.end(body)
+    },
+    (error: unknown) => {
+      console.error('[cookrew] page asset could not be read:', packed, error)
+      if (!response.headersSent) response.writeHead(500)
+      response.end()
+    }
+  )
 }
 
 /** Static files of the machine's own page, with a path-traversal guard. */
@@ -1082,24 +1097,17 @@ function servePageAsset(
 ): boolean {
   const root = path.resolve(deps.pageDir)
   const file = path.resolve(root, '.' + pathname)
-  if (!file.startsWith(root + path.sep) || !existsSync(file)) return false
-  // The wasm parts are 8 MB each and ship beside their brotli copy (console-wasm.mjs · lan):
+  if (!file.startsWith(root + path.sep)) return false
+  // The wasm parts are 8 MB each and ship only as their brotli copy (console-wasm.mjs · lan):
   // compressing them here would hold this process up for seconds on a phone's first load.
   if (pathname.startsWith('/assets/') && path.extname(file).toLowerCase() === '.wasm') {
     const packed = `${file}.br`
-    if (takesBrotli(request.headers['accept-encoding']) && existsSync(packed)) {
-      const body = readFileSync(packed)
-      response.writeHead(200, {
-        'content-type': 'application/wasm',
-        'content-encoding': 'br',
-        vary: 'accept-encoding, origin',
-        'cache-control': 'public, max-age=31536000, immutable',
-        'content-length': String(body.length)
-      })
-      response.end(body)
+    if (existsSync(packed)) {
+      servePacked(response, packed, request.headers['accept-encoding'])
       return true
     }
   }
+  if (!existsSync(file)) return false
   // A PAGE IS NEVER SERVED AS AN ASSET. The app's page goes out by the one branch that decides
   // who gets it (a machine of an account points at the console instead, console-pointer.ts); a
   // spelling of its path that slips past that branch must not find it here.

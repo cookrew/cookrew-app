@@ -173,7 +173,13 @@ async function lanPageCheck(api) {
   }
   const bytes = new Uint8Array(await wasm.arrayBuffer())
   if (part === undefined || bytes.length === 0) return fail('the LAN page names no wasm part')
-  console.log(`cookrewd smoke: LAN page OK (the wasm app, cookrew-machine=self; ${part} ${bytes.length} bytes, ${wasm.headers.get('content-encoding') ?? 'identity'})`)
+  // A plain-http browser offers no brotli: the part ships only packed, so the daemon unpacks it.
+  const plain = await fetch(`${api}${part}`, { headers: { 'accept-encoding': 'gzip, deflate' } })
+  const plainBytes = new Uint8Array(await plain.arrayBuffer())
+  if (plain.status !== 200 || plain.headers.get('content-encoding') === 'br' || Buffer.compare(Buffer.from(plainBytes), Buffer.from(bytes)) !== 0) {
+    return fail(`the LAN page's wasm part without brotli answered ${plain.status} ${plain.headers.get('content-encoding')} ${plainBytes.length} bytes (brotli: ${bytes.length})`)
+  }
+  console.log(`cookrewd smoke: LAN page OK (the wasm app, cookrew-machine=self; ${part} ${bytes.length} bytes, ${wasm.headers.get('content-encoding') ?? 'identity'}; without brotli ${plain.headers.get('content-encoding') ?? 'identity'})`)
 }
 
 async function main() {

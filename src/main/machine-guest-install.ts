@@ -9,7 +9,10 @@
  *                    is refused (will-attach-webview). Once attached it stays on its
  *                    own machine's page: a link elsewhere opens in the system browser
  */
+import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
+import { promisify } from 'node:util'
+import { brotliDecompress } from 'node:zlib'
 import { protocol, session, shell, type WebContents } from 'electron'
 import { MACHINE_GUEST_PARTITION, MACHINE_GUEST_SCHEME } from '../shared/machine-guest'
 import {
@@ -24,6 +27,8 @@ import {
   type MachineGuestDoor
 } from './machine-guest'
 
+const unbrotli = promisify(brotliDecompress)
+
 /** Before the app is ready, once. */
 export function registerMachineGuestScheme(): void {
   protocol.registerSchemesAsPrivileged([{ scheme: MACHINE_GUEST_SCHEME, privileges: { ...MACHINE_GUEST_PRIVILEGES } }])
@@ -35,7 +40,8 @@ export function guestAssets(pageDir: string): MachineGuestDeps['asset'] {
     const file = builtAssetPath(pageDir, pathname)
     if (file === null) return null
     try {
-      const bytes = await readFile(file)
+      // The wasm parts ship only brotli-packed (scripts/console-wasm.mjs · lan).
+      const bytes = file.endsWith('.wasm') && existsSync(`${file}.br`) ? await unbrotli(await readFile(`${file}.br`)) : await readFile(file)
       return { body: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer, type: mimeOf(file) }
     } catch {
       return null
