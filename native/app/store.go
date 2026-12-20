@@ -293,6 +293,8 @@ type Store struct {
 	// drafts are the reply boxes' words, by agent; sent is what was last sent and when.
 	drafts map[string]*string
 	sent   map[string]sentReply
+	// ahead is the turns drawn before their machine reported them (ahead_turn.go).
+	ahead map[string]*aheadTurn
 	// lines is what this app typed into each agent's input line, and the tracker's reading of it (live_line.go).
 	lines map[string]liveLine
 	// unfolded is the words a card's body was unfolded on, by agent (CardBody.tsx · openOn).
@@ -490,6 +492,7 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 				update(func() {
 					if ctx.Err() == nil {
 						s.applyFleet(event)
+						s.aheadFleet()
 					}
 				})
 			}
@@ -563,7 +566,7 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 				s.heardCableSignal(c.Payload)
 			case source.ActivityChanged:
 				var a Activity
-				if json.Unmarshal(c.Payload, &a) == nil && a.TerminalID != "" {
+				if json.Unmarshal(c.Payload, &a) == nil && a.TerminalID != "" && !s.aheadReport(a) {
 					s.slipHeardActivity(a)
 					s.putActivity(a)
 					s.heardActivity(a)
@@ -970,11 +973,13 @@ func (s *Store) sendReply(id string) {
 	*d = ""
 	s.noteInput(id)
 	s.markSent(id, text)
+	s.aheadStart(id, text)
 	// The draft is the agent's line (live_line.go): what the box typed there already is not typed again.
 	s.submitLine(id, text, func(err error) {
 		if err != nil {
 			s.update(func() {
 				delete(s.sent, id)
+				s.aheadOff(id, true)
 				s.unsentLine(id)
 				*s.draftOf(id) = text // the Enter never went: the words go back in the box
 				s.Err = "Could not send: " + err.Error()

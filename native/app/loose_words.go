@@ -280,6 +280,7 @@ func (s *Store) looseTakeNow(id, words, who string, back func()) {
 	s.loose.taking = id
 	s.loose.gen++ // ignore any list read started before this handoff
 	s.noteInput(id)
+	s.aheadStart(id, words) // its turn stands in the feed while the machine takes the words (ahead_turn.go)
 	cardCall(s, func(ctx context.Context) (source.LooseTake, error) {
 		return book.LooseTake(ctx, id, words, who)
 	}, func(take source.LooseTake, err error) {
@@ -289,6 +290,7 @@ func (s *Store) looseTakeNow(id, words, who string, back func()) {
 		s.loose.taking = ""
 		defer s.looseNext()
 		if err != nil {
+			s.aheadOff(id, true)
 			back()
 			s.promptError(s.looseRefusal("Not sent: ", err))
 			return
