@@ -439,6 +439,8 @@ createRegistry({
     owner: flag('usage-owner', process.env.USAGE_OWNER ?? flag('funnel-owner', process.env.FUNNEL_OWNER ?? '')),
     trustedProxies: flag('funnel-proxies', process.env.FUNNEL_PROXIES ?? '').split(',').filter(Boolean)
   },
+  // The operator's panel (ops-routes.ts): users, sandboxes, model spend. The funnel's owner unless named apart.
+  ops: { owner: flag('ops-owner', process.env.OPS_OWNER ?? flag('funnel-owner', process.env.FUNNEL_OWNER ?? '')) },
   // IDENTITY v2 — a username and a password, with devices attached. Built
   // from the same data directory as everything else, and sharing the token
   // key identity.ts already writes there, so one key signs every token this

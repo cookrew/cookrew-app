@@ -1,0 +1,62 @@
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import { opsSummary, opsUsers, readPaging, type OpsSources } from './ops-view'
+import { refuse, signedIn, v2Json, type Signed, type V2Identity } from './v2-http'
+
+/**
+ * GET /v2/ops/users?page=&limit=   registered users, newest first, paged
+ * GET /v2/ops/summary              registered, seen in 1/7/30 days, sandboxes vs capacity
+ *
+ * THE OPERATOR, AND NOBODY ELSE. The registry has no site-wide owner role, so
+ * the account allowed is named at boot (`--ops-owner`, else the funnel's owner),
+ * as /v1/funnel and /v1/usage are. None named: the routes do not exist. Anyone
+ * else, signed in or not, gets the ordinary 404 every unknown /v2 path gets, so
+ * nobody learns the panel is there by asking. Read-only (ops-view.ts says what
+ * is never in an answer).
+ */
+
+export const OPS_USERS_ROUTE = '/v2/ops/users'
+export const OPS_SUMMARY_ROUTE = '/v2/ops/summary'
+
+export interface OpsMount {
+  readonly owner: string
+}
+
+/** The signed-in operator behind a request, or null for anyone else. */
+export function opsCaller(request: IncomingMessage, v2: V2Identity, owner: string): Signed | null {
+  if (owner === '') return null
+  const signed = signedIn(request, v2)
+  return signed !== null && signed.account.username === owner ? signed : null
+}
+
+export const opsSources = (v2: V2Identity): OpsSources => ({
+  accounts: v2.accounts,
+  orders: v2.cloud.orders,
+  rooms: v2.rooms.store,
+  now: v2.now
+})
+
+export interface OpsRoute {
+  readonly handle: (request: IncomingMessage, response: ServerResponse, url: URL) => boolean
+}
+
+export function createOpsRoute(mount: OpsMount, v2: V2Identity | undefined): OpsRoute | null {
+  if (v2 === undefined || mount.owner === '') return null
+  return {
+    handle: (request, response, url) => {
+      const path = url.pathname
+      if (path !== OPS_USERS_ROUTE && path !== OPS_SUMMARY_ROUTE) return false
+      if (request.method !== 'GET' || opsCaller(request, v2, mount.owner) === null) {
+        refuse(response, 404, 'not_found')
+        return true
+      }
+      const sources = opsSources(v2)
+      if (path === OPS_SUMMARY_ROUTE) {
+        v2Json(response, 200, opsSummary(sources))
+        return true
+      }
+      const { page, limit } = readPaging(url.searchParams)
+      v2Json(response, 200, opsUsers(sources, page, limit))
+      return true
+    }
+  }
+}

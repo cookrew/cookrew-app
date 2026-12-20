@@ -652,6 +652,11 @@ export class V2Accounts {
     return this.accounts.find((a) => a.username === wanted) ?? null
   }
 
+  /** Every account, read-only: the operator's panel (ops-view.ts) and nothing that writes. */
+  everyAccount(): readonly V2Account[] {
+    return this.accounts
+  }
+
   /** What anyone may see: a name and a face, never a device. */
   publicProfile(username: string): { username: string; displayName: string; avatar?: string } | null {
     const account = this.get(username)
