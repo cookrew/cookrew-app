@@ -40,8 +40,9 @@ require (
 	golang.org/x/text v0.43.0 // indirect
 )
 
-// Upstream v0.10.0 plus, on the fork's branch phone-drops/v0.10.0 (+ fix/edit-menu-tap-on-input): android.cleartextHosts (a phone
+// Upstream v0.10.0 plus, on the fork's branch phone-drops/v0.10.0 (+ fix/edit-menu-tap-on-input, fix/web-finger-pans): android.cleartextHosts (a phone
 // serves its Mac's loopback pages on its own 127.0.0.1: phone_loopback.go), drops of other apps on
 // phones (internal/mobile drop.go, the hosts' SurfaceDrop), ui.Tester.DropData and SIGTERM ending a
-// phone app at once (signal_unix.go; was killed at the grace and reported as a crash). Drop once upstream has them.
-replace github.com/egoist/mygo => github.com/anvztor/mygo v0.10.1-0.20261219061503-8149bd8b0d5c
+// phone app at once (signal_unix.go; was killed at the grace and reported as a crash), and a browser's finger
+// pointer events as touches (internal/web surface.go, upstream 0.11's). Drop once upstream has them.
+replace github.com/egoist/mygo => github.com/anvztor/mygo v0.10.1-0.20261220075506-e4d783b714ae
