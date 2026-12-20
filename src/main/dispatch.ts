@@ -241,6 +241,9 @@ function plainInput(input: DispatchInput): DispatchInput {
   return plain
 }
 
+/** A turn check that could not be made (room-service.ts · mayRunAs 'unchecked'): asked again, never an end. */
+const TURN_UNCHECKED = 'unchecked'
+
 /** How old a turn check's answer may be when the message goes in. */
 const TURN_CHECK_FRESH_MS = 5000
 
@@ -1441,11 +1444,13 @@ export class DispatchService {
     const ask = message.input.mayRun
     if (!ask) return null
     const known = message.verdict
-    if (known && this.now() - known.at <= TURN_CHECK_FRESH_MS) return known.why
+    // 'unchecked' (the check itself could not be made: a registry read failed) is no refusal:
+    // the message waits and is asked again once that answer is stale; only a real "no" ends it.
+    if (known && this.now() - known.at <= TURN_CHECK_FRESH_MS) return known.why === TURN_UNCHECKED ? 'asking' : known.why
     if (!message.checking) {
       message.checking = true
       void ask()
-        .catch(() => 'unchecked')
+        .catch(() => TURN_UNCHECKED)
         .then((why) => {
           message.verdict = { at: this.now(), why }
           message.checking = false
