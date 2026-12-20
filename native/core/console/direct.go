@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -178,6 +179,18 @@ func (r *Relay) knockThrough(machine string) DirectKnock {
 	}
 }
 
+// safeDial is dial, with a panic inside it (a browser that lacks a call the
+// link needs, a platform's network refusing to be read) taken as no line: the
+// session stays on the relay instead of the app ending.
+func safeDial(ctx context.Context, dial DirectDial, machine string, knock DirectKnock) (line DirectLine, err error) {
+	defer func() {
+		if said := recover(); said != nil {
+			line, err = nil, fmt.Errorf("console: the direct line's dial panicked: %v", said)
+		}
+	}()
+	return dial(ctx, machine, knock)
+}
+
 // seekDirect looks for a direct line for as long as the session lives: one
 // line at a time, the session moved onto it when it opens and back when it ends.
 func (r *Relay) seekDirect(machine string, link *seal2.Link) {
@@ -251,7 +264,7 @@ func (r *Relay) seekDirect(machine string, link *seal2.Link) {
 	misses := 0
 	for !link.Conn.Closed() {
 		ctx, cancel := context.WithTimeout(alive, directDialTimeout)
-		line, err := dial(ctx, machine, r.knockThrough(machine))
+		line, err := safeDial(ctx, dial, machine, r.knockThrough(machine))
 		cancel()
 		if err != nil || line == nil {
 			misses++

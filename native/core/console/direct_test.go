@@ -250,3 +250,13 @@ func TestADirectLineFollowsTheNetwork(t *testing.T) {
 		}
 	})
 }
+
+// A dial that panics is no line, not the end of the app.
+func TestADialThatPanicsIsNoLine(t *testing.T) {
+	line, err := safeDial(context.Background(), func(context.Context, string, DirectKnock) (DirectLine, error) {
+		panic("syscall/js: call of Value.Call on undefined")
+	}, macID, nil)
+	if line != nil || err == nil || !strings.Contains(err.Error(), "undefined") {
+		t.Fatalf("line %v, err %v", line, err)
+	}
+}
