@@ -62,6 +62,8 @@ type roomMember struct {
 	reads *memberReads
 	// me is this member's user id, as the room's door names them (the app around the room is signed in, not the room's Store).
 	me func() string
+	// makeKey and makeID are the make on its way (member_make.go · memberMakeID): its words and request id.
+	makeKey, makeID string
 }
 
 // p6RoomAppFor is the app for the member's open room, once its canvas answered;

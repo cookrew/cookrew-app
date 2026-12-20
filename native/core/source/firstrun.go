@@ -143,9 +143,8 @@ func (r *Remote) CreateTerminal(ctx context.Context, opts map[string]any) (json.
 	var out json.RawMessage
 	if r.RoomLoose {
 		// A room member makes their agent through the room's message route (main/room/room-make.ts): the
-		// door says who made it, and the room places and names it.
-		err := r.API.Do(ctx, http.MethodPost, roomLoosePath, roomMakeBody(opts), &out)
-		return out, err
+		// door says who made it, and the room places and names it (room_make.go asks until it hears).
+		return r.roomMake(ctx, roomMakeBody(opts))
 	}
 	r.mu.Lock()
 	path := seated("/api/terminals", r.seat)
@@ -172,6 +171,9 @@ func roomMakeBody(opts map[string]any) map[string]any {
 	}
 	if _, ok := opts["loose"]; ok {
 		body["loose"] = true
+	}
+	if id, ok := opts["requestId"].(string); ok && id != "" {
+		body["requestId"] = id
 	}
 	return body
 }

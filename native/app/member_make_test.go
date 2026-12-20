@@ -115,3 +115,75 @@ func TestMadeByWords(t *testing.T) {
 		t.Fatal("joinMeta")
 	}
 }
+
+// QA 0.8.195: the room answers "making" and the next answer is lost on the way; the app asks again
+// with the same request id until the agent is made, and makes nothing twice.
+func TestMemberNewAgentAsksUntilMade(t *testing.T) {
+	var mu sync.Mutex
+	var ids []any
+	calls := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		json.NewDecoder(r.Body).Decode(&body)
+		mu.Lock()
+		calls++
+		n := calls
+		ids = append(ids, body["requestId"])
+		mu.Unlock()
+		switch n {
+		case 1:
+			w.WriteHeader(http.StatusAccepted)
+			w.Write([]byte(`{"making":true}`))
+		case 2:
+			// The connection dies before any answer.
+			conn, _, _ := w.(http.Hijacker).Hijack()
+			conn.Close()
+		default:
+			w.WriteHeader(http.StatusCreated)
+			w.Write([]byte(`{"id":"t-made","name":"Pong New","madeBy":"qa-b"}`))
+		}
+	}))
+	t.Cleanup(server.Close)
+	client := api.NewConsole(func() string { return "" })
+	client.Enter(api.Scope{Base: server.URL})
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	t.Cleanup(cancel)
+	updates := make(chan func(), 16)
+	s := &Store{src: &source.Remote{API: client, RoomLoose: true}, ctx: ctx, update: func(fn func()) { updates <- fn }}
+	s.member = &roomMember{owner: "anvztor"}
+	s.pickNewHarness("Claude Code", nil)
+	*s.promptDraft("") = "只回复 PONG-NEW-B4"
+	s.promptSubmit("", nil)
+	// Enter again while it is on its way says nothing a second time.
+	s.promptSubmit("", nil)
+	deadline := time.After(15 * time.Second)
+	for s.pr.busy {
+		select {
+		case fn := <-updates:
+			fn()
+		case <-deadline:
+			t.Fatal("the make never answered")
+		}
+	}
+	if s.pr.err != "" || s.pr.standIn != "t-made" || s.pr.newPick {
+		t.Fatalf("after the make: err %q, box on %q, pick %v", s.pr.err, s.pr.standIn, s.pr.newPick)
+	}
+	if len(ids) != 3 || ids[0] == nil || ids[0] == "" || ids[1] != ids[0] || ids[2] != ids[0] {
+		t.Fatalf("the asks named %v", ids)
+	}
+	if s.member.makeID != "" {
+		t.Fatal("a made agent's request id was kept for the next words")
+	}
+}
+
+// A make the app gave up on keeps its words, its pick and its id: sent again, it reaches the same make.
+func TestMemberMakeIDHoldsForTheSameWords(t *testing.T) {
+	s := &Store{member: &roomMember{owner: "anvztor"}}
+	a := s.memberMakeID("Codex", "看一下登录")
+	if a == "" || s.memberMakeID("Codex", "看一下登录") != a {
+		t.Fatal("the same words on the same harness got a new id")
+	}
+	if s.memberMakeID("Codex", "别的") == a || s.memberMakeID("Claude Code", "别的") == s.memberMakeID("Codex", "别的") {
+		t.Fatal("other words or another harness kept the id")
+	}
+}

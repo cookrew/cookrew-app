@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"time"
 	"unicode"
@@ -198,6 +199,10 @@ func (s *Store) makeNew(raw string, item *promptArtifact, arts []promptArtifact,
 	if loose {
 		opts["loose"] = map[string]any{"who": s.looseWho()}
 	}
+	// A room member's make names its ask: asked again, it is that one (member_make.go).
+	if s.member != nil {
+		opts["requestId"] = s.memberMakeID(harness, prompt)
+	}
 	s.pr.busy, s.pr.err = true, ""
 	at := s.promptViewKey()
 	go func() {
@@ -212,10 +217,15 @@ func (s *Store) makeNew(raw string, item *promptArtifact, arts []promptArtifact,
 		}
 		s.update(func() {
 			s.pr.busy = false
+			if errors.Is(err, source.ErrRoomStillMaking) {
+				s.promptError(roomStillMaking)
+				return
+			}
 			if err != nil {
 				s.promptError(s.looseRefusal("That agent could not be made: ", err))
 				return
 			}
+			s.memberMade()
 			*s.draftOf(newDraftKey) = ""
 			s.pr.bufSet = false
 			if made.ID != "" {
