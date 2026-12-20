@@ -3,7 +3,7 @@ import type { OpsAudit } from './ops-audit'
 import { fetchOpsUsage, type FetchLike } from './ops-gateway'
 import { readSort, renderOpsPage, rowsOf } from './ops-page-render'
 import { opsCaller, opsOwnerHeld, opsSources } from './ops-routes'
-import { opsSummary, opsUsers, OPS_PAGE_MAX } from './ops-view'
+import { opsAllUsers, opsSummary } from './ops-view'
 import { refuse, type V2Identity } from './v2-http'
 
 /**
@@ -44,18 +44,12 @@ export interface OpsPage {
   readonly handle: (request: IncomingMessage, response: ServerResponse, url: URL) => boolean
 }
 
-function allUsers(v2: V2Identity): ReturnType<typeof opsUsers>['users'] {
-  const sources = opsSources(v2)
-  const pages = Math.ceil(Math.min(v2.accounts.everyAccount().length, USERS_SHOWN_MAX) / OPS_PAGE_MAX)
-  return Array.from({ length: pages }, (_, i) => opsUsers(sources, i + 1, OPS_PAGE_MAX).users).flat()
-}
-
 async function serve(mount: OpsPageMount, v2: V2Identity, viewer: string, response: ServerResponse, url: URL): Promise<void> {
   mount.audit.record({ at: v2.now(), by: viewer, route: OPS_PAGE_PATH })
   const usage = mount.modelsOrigin === null ? null : await fetchOpsUsage(mount.modelsOrigin, v2.tokens.mintOpsPass(viewer), mount.fetcher)
   const html = renderOpsPage({
     summary: opsSummary(opsSources(v2)),
-    rows: rowsOf(allUsers(v2), usage),
+    rows: rowsOf(opsAllUsers(opsSources(v2), USERS_SHOWN_MAX), usage),
     usage,
     audit: mount.audit.recent(AUDIT_SHOWN),
     sort: readSort(url.searchParams),

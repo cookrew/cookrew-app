@@ -1,4 +1,4 @@
-import { isLiveState, type CloudOrders } from './v2-cloud-orders'
+import type { CloudOrders, StoredOrder } from './v2-cloud-orders'
 import type { RoomStore } from './v2-rooms-store'
 import { isSandbox, type V2Account, type V2Accounts } from './v2-accounts'
 
@@ -64,17 +64,28 @@ const lastSeenOf = (account: V2Account): number | null => {
 const appVersionOf = (account: V2Account): string | null =>
   [...account.desktops].sort((a, b) => b.updatedAt - a.updatedAt).find((d) => typeof d.appVersion === 'string')?.appVersion ?? null
 
-function sandboxOf(orders: CloudOrders, username: string): OpsSandbox | null {
-  const live = orders.ofUser(username).find((o) => isLiveState(o.state))
-  return live === undefined ? null : { state: live.state, provider: live.provider.account, startedAt: live.createdAt, endsAt: live.endsAt }
+/**
+ * EVERY LIVE ORDER BY ITS USER, built once per read (security review L4): the
+ * providers' live lists, not a scan of every order for every user. A user has
+ * at most one live order; the newest wins if ever more.
+ */
+export function liveOrdersByUser(orders: CloudOrders): ReadonlyMap<string, StoredOrder> {
+  const live = orders.allOffers().flatMap((offer) => orders.liveOf(offer.deviceId))
+  // Oldest first, so a later order of the same user takes its place.
+  return new Map([...live].sort((a, b) => a.createdAt - b.createdAt).map((order) => [order.user, order] as const))
 }
+
+const sandboxView = (live: StoredOrder | undefined): OpsSandbox | null =>
+  live === undefined ? null : { state: live.state, provider: live.provider.account, startedAt: live.createdAt, endsAt: live.endsAt }
 
 function roomsOf(rooms: RoomStore, username: string): { owned: number; member: number } {
   const open = rooms.of(username).filter((r) => r.state === 'open')
   return { owned: open.filter((r) => r.owner === username).length, member: open.filter((r) => r.owner !== username).length }
 }
 
-export function opsUser(sources: OpsSources, account: V2Account): OpsUser {
+/** One user's row. `live` is liveOrdersByUser's map, built once for the whole read. */
+export function opsUser(sources: OpsSources, account: V2Account, live: ReadonlyMap<string, StoredOrder>): OpsUser {
+  // The room store's own per-user index: no scan.
   const rooms = roomsOf(sources.rooms, account.username)
   return {
     username: account.username,
@@ -82,7 +93,7 @@ export function opsUser(sources: OpsSources, account: V2Account): OpsUser {
     devices: account.devices.filter((d) => !isSandbox(d)).length,
     lastSeenAt: lastSeenOf(account),
     appVersion: appVersionOf(account),
-    sandbox: sandboxOf(sources.orders, account.username),
+    sandbox: sandboxView(live.get(account.username)),
     roomsOwned: rooms.owned,
     roomsMember: rooms.member
   }
@@ -95,11 +106,22 @@ export interface OpsPage {
   readonly limit: number
 }
 
+const newestFirst = (accounts: readonly V2Account[]): V2Account[] => [...accounts].sort((a, b) => b.claimedAt - a.claimedAt)
+
 /** A page of users, newest sign-up first. `page` from 1; out of range reads as an empty page. */
 export function opsUsers(sources: OpsSources, page: number, limit: number): OpsPage {
-  const all = [...sources.accounts.everyAccount()].sort((a, b) => b.claimedAt - a.claimedAt)
+  const all = newestFirst(sources.accounts.everyAccount())
   const start = (page - 1) * limit
-  return { users: all.slice(start, start + limit).map((a) => opsUser(sources, a)), total: all.length, page, limit }
+  const live = liveOrdersByUser(sources.orders)
+  return { users: all.slice(start, start + limit).map((a) => opsUser(sources, a, live)), total: all.length, page, limit }
+}
+
+/** The first `max` users, newest sign-up first: one sort and one order index for the whole page (ops-page.ts). */
+export function opsAllUsers(sources: OpsSources, max: number): OpsUser[] {
+  const live = liveOrdersByUser(sources.orders)
+  return newestFirst(sources.accounts.everyAccount())
+    .slice(0, max)
+    .map((a) => opsUser(sources, a, live))
 }
 
 export function opsSummary(sources: OpsSources): OpsSummary {
