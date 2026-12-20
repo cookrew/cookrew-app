@@ -46,13 +46,8 @@ func (s *Store) openItem(id string) {
 
 // itemCard is the canvas's card for an item, when the canvas is in memory.
 func (s *Store) itemCard(id string) *Card {
-	if s.Workspace == nil {
-		return nil
-	}
-	for i := range s.Workspace.Nodes {
-		if s.Workspace.Nodes[i].ID == id {
-			return &s.Workspace.Nodes[i]
-		}
+	if i := s.nodeAt(id); i >= 0 {
+		return &s.Workspace.Nodes[i]
 	}
 	return nil
 }
