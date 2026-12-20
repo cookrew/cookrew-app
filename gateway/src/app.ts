@@ -8,6 +8,8 @@ import { openKeyStore } from './key-store'
 import { createKeyRing } from './keys'
 import { openLedger } from './ledger'
 import { openLedgerHistory } from './ledger-history'
+import { OPS_HISTORY_KEY_FILE, openHistoryKey } from './ops-history-key'
+import { privateDir } from './atomic-file'
 import type { Log } from './log'
 import { createOpenApi, fileAccessToken } from './openapi'
 import { createRateLimiter } from './rate-limit'
@@ -35,7 +37,9 @@ export interface RunningGateway {
 }
 
 export async function startGateway(config: GatewayConfig, log: Log): Promise<RunningGateway> {
-  const history = openLedgerHistory(path.join(config.stateDir, 'ledger-history.json'), log)
+  // The ops history's own key, made once on this host (ops-history-key.ts); the history it files lives beside it.
+  privateDir(config.stateDir)
+  const history = openLedgerHistory(path.join(config.stateDir, 'ledger-history.json'), openHistoryKey(path.join(config.stateDir, OPS_HISTORY_KEY_FILE), log), log)
   const ledger = openLedger({
     file: path.join(config.stateDir, 'ledger.json'),
     userCap: config.userDailyCredit,

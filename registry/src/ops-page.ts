@@ -46,10 +46,12 @@ export interface OpsPage {
 
 async function serve(mount: OpsPageMount, v2: V2Identity, viewer: string, response: ServerResponse, url: URL): Promise<void> {
   mount.audit.record({ at: v2.now(), by: viewer, route: OPS_PAGE_PATH })
-  const usage = mount.modelsOrigin === null ? null : await fetchOpsUsage(mount.modelsOrigin, v2.tokens.mintOpsPass(viewer), mount.fetcher)
+  const users = opsAllUsers(opsSources(v2), USERS_SHOWN_MAX)
+  const usage =
+    mount.modelsOrigin === null ? null : await fetchOpsUsage(mount.modelsOrigin, v2.tokens.mintOpsPass(viewer), users.map((u) => u.username), mount.fetcher)
   const html = renderOpsPage({
     summary: opsSummary(opsSources(v2)),
-    rows: rowsOf(opsAllUsers(opsSources(v2), USERS_SHOWN_MAX), usage),
+    rows: rowsOf(users, usage),
     usage,
     audit: mount.audit.recent(AUDIT_SHOWN),
     sort: readSort(url.searchParams),
