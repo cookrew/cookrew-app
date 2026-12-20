@@ -21,7 +21,7 @@ func TestConsoleOrderStarting(t *testing.T) {
 	p.click(t, "Sign in")
 	p.until(t, "the trip to the auth host", func() bool { return strings.HasPrefix(p.went1(), reg.AuthOrigin+"/authorize") })
 	p = loadConsole(t, reg, kept, pending, keys, backTo(reg, p.went1()))
-	noMachines := "No machines yet. Install gulpill on a computer and sign in to this account there, or add one here."
+	noMachines := "No machines yet. Install Cookrew on a computer and sign in to this account there, or add one here."
 	p.until(t, "the empty card", func() bool { return p.tt.HasText(noMachines) })
 
 	p.click(t, "＋ New device")

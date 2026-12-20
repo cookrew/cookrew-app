@@ -16,7 +16,7 @@ import { esc, SITE_STYLE } from './site-shell'
  * The palette is the site's own (SITE_STYLE's :root blocks, light and dark),
  * so the two origins cannot drift apart in colour; the rest of the dress is
  * this page's, kept small because the whole registry ships as one ConfigMap.
- * By day the page wears gulpill over that palette (BRAND below): its
+ * By day the page wears Cookrew over that palette (BRAND below): its
  * paper, its ink, its violet for actions; by night it keeps the site's.
  */
 
@@ -148,7 +148,7 @@ h2{font:700 28px/1.18 var(--font-body);letter-spacing:-.02em;margin:0 0 8px}
 const PALETTE = tokensUsedBy(STYLE)
 
 /**
- * gulpill by day (tokens.css in the rebrand package, mapped onto the site's names): paper,
+ * Cookrew by day (tokens.css in the rebrand package, mapped onto the site's names): paper,
  * ink, violet focus and actions, coral kept to small marks. A plain `:root` loses to the site's
  * night rules (scoped `:root:not(…)`), so a dark system still gets the site's night palette; the
  * action colours hold in both, white on the brand's deep violet.

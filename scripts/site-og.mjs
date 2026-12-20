@@ -1,4 +1,4 @@
-// Render the 1200×630 gulpill share image from the supplied brand lockup.
+// Render the 1200×630 share image from the supplied brand lockup.
 // Usage: node scripts/site-og.mjs [cdpPort]
 
 import { execFileSync } from 'node:child_process'
@@ -10,7 +10,7 @@ import { keychainArgs } from '../src/main/chrome-keychain.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const logo = readFileSync(path.join(root, 'registry', 'assets', 'brand', 'logo.svg'), 'utf8')
-const dir = mkdtempSync(path.join(tmpdir(), 'gulpill-og-'))
+const dir = mkdtempSync(path.join(tmpdir(), 'cookrew-og-'))
 const html = `<!doctype html><meta charset="utf-8"><style>
 *{box-sizing:border-box}body{margin:0;width:1200px;height:630px;background:#FFF9F1;color:#322E5B;display:grid;grid-template-columns:440px 1fr;gap:34px;align-items:center;padding:32px 44px;font-family:system-ui,sans-serif;border-bottom:10px solid #786EF5}
 .mark svg{display:block;width:100%;height:auto}h1{font-size:57px;line-height:1.15;letter-spacing:-.04em;margin:0 0 22px}em{font-style:normal;color:#493DA8}p{font-size:29px;color:#655F7D;font-weight:600;margin:0}.dot{color:#FF8564}
@@ -38,6 +38,6 @@ if (port) {
   }
 }
 if (!existsSync(png)) throw new Error('no screenshot was written')
-const out = path.join(root, 'registry', 'assets', 'site', 'og-gulpill.jpg')
+const out = path.join(root, 'registry', 'assets', 'site', 'og-cookrew.jpg')
 execFileSync('sips', ['-s', 'format', 'jpeg', '-s', 'formatOptions', '85', png, '--out', out], { stdio: 'ignore' })
 console.log('wrote', out)

@@ -16,7 +16,7 @@ func For(id string) Portrait {
 	return Portrait{h[5] % 12, h[6] % 8, h[1] % 6, h[3] % 5, h[7] % 3}
 }
 
-// The first two swatches are the two halves of the gulpill mark.
+// The first two swatches are the two colours of the brand's mark.
 var colors = [...]struct{ body, accent string }{
 	{"#786EF5", "#FF8564"},
 	{"#FF8564", "#786EF5"},

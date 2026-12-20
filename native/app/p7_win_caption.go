@@ -106,8 +106,8 @@ func (s *Store) p7BarMark(c *ui.Context, lead float32, wide bool) float32 {
 	w := s.WinChrome
 	if w == nil || w.Menu == nil {
 		if wide {
-			At(brandHorizontal(c, 86), 16+float64(lead), 11)
-			return 86
+			At(brandHorizontal(c, 111), 16+float64(lead), 11)
+			return 111
 		}
 		At(brandSymbol(c, 23), 16+float64(lead), 14)
 		return 23

@@ -9112,7 +9112,7 @@ function createWindow(): void {
   mainWindow = new BrowserWindow({
     width: 1600,
     height: 1000,
-    title: 'gulpill',
+    title: 'Cookrew',
     backgroundColor: '#FAF8F4',
     titleBarStyle: 'hiddenInset',
     webPreferences: {
@@ -10606,7 +10606,7 @@ app.on('before-quit', (event) => {
 })
 
 function showNotification(message: string): void {
-  new Notification({ title: 'gulpill', body: message }).show()
+  new Notification({ title: 'Cookrew', body: message }).show()
 }
 
 function broadcast(): void {

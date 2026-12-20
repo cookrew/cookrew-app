@@ -92,7 +92,7 @@ describe('the front page: three flows, no word of progress, the facts kept', () 
 
   it('says once, at the foot, that the pictures are the current interface on demo data', () => {
     expect(home()).toContain('<p class="tf-pictures">Pictures show the app with sample data.</p>')
-    expect(site().get('zh/index.html') as string).toContain('<p class="tf-pictures">图片为 gulpill 当前界面，使用演示数据。</p>')
+    expect(site().get('zh/index.html') as string).toContain('<p class="tf-pictures">图片为 Cookrew 当前界面，使用演示数据。</p>')
     expect(home()).toContain('<p class="tf-cap">Controlling a computer’s or a phone’s screen needs the switch turned on at that machine, 15 minutes per grant.</p>')
   })
 
@@ -103,8 +103,8 @@ describe('the front page: three flows, no word of progress, the facts kept', () 
     const jsonLd = /<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(home())?.[1] ?? ''
     expect(jsonLd).toContain(FLOW_EN.lede)
     expect(jsonLd).toContain('"@type":"HowTo"')
-    expect(home()).toContain('<title>gulpill — Jot it down. Agents take it on.</title>')
-    expect(site().get('zh/index.html') as string).toContain('<title>gulpill · 让你的 token 自由流转</title>')
+    expect(home()).toContain('<title>Cookrew — Jot it down. Agents take it on.</title>')
+    expect(site().get('zh/index.html') as string).toContain('<title>Cookrew · 让你的 token 自由流转</title>')
   })
 
   it('the front page does not point at serving or selling seats while sharing waits on security work', () => {

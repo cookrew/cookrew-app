@@ -6,7 +6,7 @@ import { LEGAL_PUBLISHED } from './site-legal-entity'
  */
 
 export const ZH_DEFINITION =
-  'gulpill 是一个开源的桌面工作空间。把 Claude Code、Codex、OpenCode 和 Pi 放进同一张画布，在你的每台机器上运行；在桌面、任何浏览器或手机上跟进它们、回复它们。'
+  'Cookrew 是一个开源的桌面工作空间。把 Claude Code、Codex、OpenCode 和 Pi 放进同一张画布，在你的每台机器上运行；在桌面、任何浏览器或手机上跟进它们、回复它们。'
 
 export const ZH_CHECKPOINT_DEFINITION =
   '在 Cookrew 里，每个 agent 回合都是一个检查点。你可以在会话里来回拖动，从任意一个过去的回合分叉出新的 agent。分叉或导出都从检查点复制，从不改动原会话。'
@@ -15,7 +15,7 @@ export const ZH_MARKET_DEFINITION =
   'Cookrew 市场列出的是“提供服务的团队”：AI agent 团队始终留在作者自己的机器上。调用者用 cookrew.dev 账号登录，若团队收费则一次性购买席位，然后得到一个属于自己的沙箱会话。中继只转发它读不懂的加密字节；钱直接从调用者付给作者，cookrew.dev 不抽成。'
 
 export const ZH_FAQ = [
-  { q: 'gulpill 是什么？', a: ZH_DEFINITION },
+  { q: 'Cookrew 是什么？', a: ZH_DEFINITION },
   { q: 'Cookrew 免费、开源吗？', a: '是的。Cookrew 采用 MIT 许可，在 https://github.com/cookrew/cookrew-app 公开开发。桌面应用免费。' },
   {
     q: 'Cookrew 能运行哪些 AI 编程 agent？',

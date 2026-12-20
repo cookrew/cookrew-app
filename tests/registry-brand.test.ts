@@ -21,7 +21,7 @@ import { mePage } from '../registry/src/site-account'
 import { webManifest } from '../registry/src/site-seo'
 import { SITE_FRAMES, withStaticSite } from '../registry/src/site-shell'
 
-// The rebrand to gulpill (owner, 2026-12-18): the owner's own drawings, on every surface a visitor sees.
+// The brand (owner, 2026-12-20: the name stays Cookrew, drawn in the interface's style): the same drawings on every surface a visitor sees.
 const ROOT = path.join(__dirname, '..')
 const BRAND_DIR = path.join(ROOT, 'registry', 'assets', 'brand')
 const CONSOLE = 'https://console.cookrew.dev'
@@ -34,7 +34,7 @@ const geometry = (svg: string): string[] =>
   [...svg.matchAll(/\s(d|transform|x|y|width|height|rx|cx|cy|r)="([^"]+)"/g)].map(([, name, value]) => `${name}=${value}`)
 const original = (name: string): string => readFileSync(path.join(BRAND_DIR, `${name}.svg`), 'utf8')
 
-describe('the brand: gulpill, from the owner’s own SVGs', () => {
+describe('the brand: Cookrew, from the files in registry/assets/brand', () => {
   it('draws each mark with the original files’ geometry, path for path, in their proportions', () => {
     const marks: [string, string][] = [
       ['logo', BRAND_LOGO_SVG],
@@ -52,7 +52,7 @@ describe('the brand: gulpill, from the owner’s own SVGs', () => {
   })
 
   it('keeps the brand colours, and the brand’s name, exactly', () => {
-    expect(BRAND_NAME).toBe('gulpill')
+    expect(BRAND_NAME).toBe('Cookrew')
     for (const mark of [BRAND_LOGO_SVG, BRAND_HORIZONTAL_SVG, BRAND_SYMBOL_SVG, FAVICON_SVG]) {
       expect(mark).toContain('fill="#786EF5"')
       expect(mark).toContain('fill="#FF8564"')
@@ -103,13 +103,13 @@ describe('the brand: gulpill, from the owner’s own SVGs', () => {
     expect(geometry(expanded.replace(/^<svg[^>]*>/, ''))).toEqual(geometry(original('logo').replace(/^<svg[^>]*>/, '')))
   })
 
-  it('shares and installs as gulpill, with pictures that are in the repository', () => {
+  it('shares and installs as Cookrew, with pictures that are in the repository', () => {
     const home = homeBody()
     expect(home).toContain(`<meta property="og:site_name" content="${BRAND_NAME}">`)
     expect(home).toContain(`<meta property="og:image" content="${SITE_FRAMES}${BRAND_SHARE_IMAGE}">`)
     const manifest = JSON.parse(webManifest(SITE_FRAMES)) as { name: string; short_name: string; theme_color: string; icons: { src: string }[] }
     expect(manifest.name).toBe(BRAND_NAME)
-    expect(manifest.short_name).toBe('gulpill')
+    expect(manifest.short_name).toBe('Cookrew')
     expect(manifest.theme_color).toBe('#FFF9F1')
     expect(manifest.icons.map((i) => i.src)).toEqual(['/favicon.svg', `${SITE_FRAMES}${BRAND_ICON_PNG}`])
     for (const file of [BRAND_SHARE_IMAGE, BRAND_ICON_PNG]) expect(existsSync(path.join(ROOT, 'registry', 'assets', 'site', file)), file).toBe(true)

@@ -18,7 +18,7 @@ function pngInfo(file: string): { size: string; color: number } {
   return { size: `${buf.readUInt32BE(16)}x${buf.readUInt32BE(20)}`, color: buf[25] }
 }
 
-describe('gulpill app marks', () => {
+describe('Cookrew app marks', () => {
   it('the web build links the icons and the manifest it copies', () => {
     const build = readFileSync(path.join(root, 'scripts/console-wasm.mjs'), 'utf8')
     expect(build).toContain("'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'")
@@ -28,7 +28,7 @@ describe('gulpill app marks', () => {
   it('preserves the original vector colors and shapes', () => {
     const svg = readFileSync(path.join(publicDir, 'favicon.svg'), 'utf8')
     for (const fill of ['#FFF9F1', '#786EF5', '#FF8564']) expect(svg).toContain(`fill="${fill}"`)
-    expect(svg).toContain('aria-label="gulpill"')
+    expect(svg).toContain('aria-label="Cookrew"')
     expect(svg).not.toContain('<image')
     expect(readFileSync(path.join(root, 'native/resources/icon.png'))).toEqual(readFileSync(path.join(root, 'resources/icon.png')))
   })
@@ -47,7 +47,7 @@ describe('gulpill app marks', () => {
   })
 
   it('preserves the relative manifest addresses', () => {
-    expect(manifest.name).toBe('gulpill')
+    expect(manifest.name).toBe('Cookrew')
     expect(manifest.display).toBe('fullscreen')
     expect(manifest.theme_color).toBe('#FFF9F1')
     expect(manifest.background_color).toBe('#FFF9F1')

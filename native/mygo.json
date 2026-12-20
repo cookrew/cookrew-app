@@ -3,13 +3,13 @@
   "identifier": "dev.cookrew.native",
   "version": "0.0.0-dev",
   "out": "build",
-  "windows": { "displayName": "gulpill" },
+  "windows": { "displayName": "Cookrew" },
   "ios": {
     "minimumSystemVersion": "17.0",
     "team": "NT8ZMJPJMR",
     "distribution": "development",
     "infoPlist": {
-      "CFBundleDisplayName": "gulpill",
+      "CFBundleDisplayName": "Cookrew",
       "NSAppTransportSecurity": {
         "NSAllowsLocalNetworking": true
       }
