@@ -28,7 +28,7 @@ describe('the script', () => {
 
   it('still refuses every other operation at a locked screen', () => {
     expect(lockCheck).toBeGreaterThan(0)
-    for (const op of ["case 'click'", "case 'drag'", "case 'scroll'", "case 'key'", "case 'type'"]) {
+    for (const op of ["case 'click'", "case 'drag'", "case 'down'", "case 'move'", "case 'up'", "case 'scroll'", "case 'key'", "case 'type'"]) {
       expect(MAC_INPUT_SCRIPT.indexOf(op)).toBeGreaterThan(lockCheck)
     }
   })

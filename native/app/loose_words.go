@@ -303,7 +303,11 @@ func (s *Store) looseTakeNow(id, words, who string, back func()) {
 		s.markSent(id, words)
 		s.looseSwallowInto(id, shownWords(words))
 		s.loose.taken = append(s.loose.taken, take)
-		if len(take.Texts) <= 1 {
+		if take.Queued {
+			// Not in yet: the agent is busy or its box holds someone's words (QA 0.8.207 saw a member's
+			// @ look sent while it waited unseen).
+			s.leaveToast(s.agentName(id, s.promptRows()), "busy now · gets it when free")
+		} else if len(take.Texts) <= 1 {
 			s.leaveToast(s.agentName(id, s.promptRows()), shownWords(words)) // an @ with nothing waiting (a room member's)
 		} else {
 			s.leaveToast(s.agentName(id, s.promptRows()), "received "+ideaCount(len(take.Texts)-1)+" as a prompt")

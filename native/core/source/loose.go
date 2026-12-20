@@ -30,6 +30,9 @@ type LooseTake struct {
 	Texts      []string `json:"texts"`
 	// Who said each of Texts, in step with it (nil on handovers from before 12-18).
 	Who []string `json:"who,omitempty"`
+	// Queued: the agent was busy (or its box held someone's words), so the handover waits and goes
+	// in when it is free. Read from the take's answer, not the pile.
+	Queued bool `json:"-"`
 }
 
 // Line is the i-th message as the agent read it: "who: words", or the words alone.
@@ -99,17 +102,25 @@ func (o *Owner) LooseDrop(ctx context.Context, workspaceID string, id int64) err
 }
 
 func (o *Owner) LooseTake(ctx context.Context, terminalID, words, who string) (LooseTake, error) {
-	var out struct {
-		Take LooseTake `json:"take"`
-	}
 	if o.Link == nil {
-		return out.Take, errNoLooseShell
+		return LooseTake{}, errNoLooseShell
 	}
 	raw, err := o.invoke(ctx, "loose:take", terminalID, words, who)
 	if err != nil {
-		return out.Take, err
+		return LooseTake{}, err
 	}
-	return out.Take, json.Unmarshal(raw, &out)
+	return takeAnswer(raw)
+}
+
+// takeAnswer is a take's answer, { take, dispatchId, queued }, with queued on the take.
+func takeAnswer(raw []byte) (LooseTake, error) {
+	var out struct {
+		Take   LooseTake `json:"take"`
+		Queued bool      `json:"queued"`
+	}
+	err := json.Unmarshal(raw, &out)
+	out.Take.Queued = out.Queued
+	return out.Take, err
 }
 
 // ---- a phone, through the Mac's API (main/loose-route.ts)
@@ -176,16 +187,13 @@ func (r *Remote) LooseDrop(ctx context.Context, workspaceID string, id int64) er
 }
 
 func (r *Remote) LooseTake(ctx context.Context, terminalID, words, who string) (LooseTake, error) {
-	var out struct {
-		Take LooseTake `json:"take"`
-	}
 	path, body := "/api/loose/take", map[string]string{"terminalId": terminalID, "words": words, "who": who}
 	if r.RoomLoose {
 		path, body = roomLoosePath, map[string]string{"loose": "take", "terminalId": terminalID, "text": words}
 	}
 	raw, err := r.call(ctx, http.MethodPost, path, body)
 	if err != nil {
-		return out.Take, err
+		return LooseTake{}, err
 	}
-	return out.Take, json.Unmarshal(raw, &out)
+	return takeAnswer(raw)
 }

@@ -113,12 +113,12 @@ func (s *Store) routeAccounts(c *ui.Context, k Ink, st *RouteState, w float32) {
 		ui.Row(c).Width(w).Gap(6).Padding(2, 8).AlignItems(ui.Center).Label(label).Children(func() {
 			ui.Text(c, Caps(label)).Font(Mono).FontSize(8.5).LetterSpacing(1).TextColor(k.InkSoft)
 			for _, id := range opts {
-				bg, border := k.Paper2, k.Hair2
+				bg, border, fg := k.Paper2, k.Hair2, k.Ink
 				if on(id) {
-					bg, border = k.Gold, k.Rule
+					bg, border, fg = k.Gold, k.Rule, k.OnGold
 				}
 				tapFeel(ui.Box(c).Padding(2, 7).Background(bg).Border(1.5, border).Label(label+" "+id).OnClick(func() { set(id) }), k.Ink, 0).Children(func() {
-					ui.Text(c, id).Font(Mono).FontSize(11).TextColor(k.Ink).NoWrap()
+					ui.Text(c, id).Font(Mono).FontSize(11).TextColor(fg).NoWrap()
 				})
 			}
 			if note != "" {

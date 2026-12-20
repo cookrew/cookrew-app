@@ -155,3 +155,31 @@ describe('a queued message with a check at its turn', () => {
     expect(state(service, String(next.body.dispatchId)).state).not.toBe('queued')
   })
 })
+
+// A turn check that could not be made (a registry read failed) does not end the message: it is
+// asked again, and goes in once the check answers (QA 0.8.207: a member's @ was never delivered).
+describe('a queued message whose turn check could not be made', () => {
+  it('waits and is asked again instead of ending', async () => {
+    const { service, prompted, finish } = harness({ lease: new ProducerLease() })
+    let answer: string | null = 'unchecked'
+    let asked = 0
+    const first = await service.dispatch('agent-1', { text: 'first', queue: true })
+    const held = await service.dispatch('agent-1', { text: 'member words', queue: true, mayRun: async () => (asked++, answer) })
+    await service.drainQueued()
+    await flush()
+    await finish(0, String(first.body.dispatchId))
+    expect(prompted).toEqual(['first'])
+    expect(state(service, String(held.body.dispatchId)).state).toBe('queued')
+    answer = null
+    const t0 = Date.now
+    // The unchecked answer goes stale and the check is asked again.
+    ;(service as unknown as { deps: { now: () => number } }).deps.now = () => NOW + 10_000
+    await service.drainQueued()
+    await flush()
+    await service.drainQueued()
+    await flush()
+    expect(asked).toBeGreaterThanOrEqual(2)
+    expect(prompted).toEqual(['first', 'member words'])
+    void t0
+  })
+})

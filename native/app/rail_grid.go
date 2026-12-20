@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -161,6 +162,35 @@ func (s *Store) roomCoboard() *Card {
 
 // isCoboardURL is a coboard's page: /d/<room> on this Mac's Note host or on note.cookrew.dev.
 func isCoboardURL(raw string) bool {
+	// Asked of every browser card several times a frame: an address written plainly (no %)
+	// that names none of the hosts, or has no /d/ in it, is not parsed to say no, and one
+	// that is parsed is parsed once.
+	if !strings.Contains(raw, "%") && !(strings.Contains(raw, "/d/") &&
+		(strings.Contains(raw, "127.0.0.1") || strings.Contains(raw, "localhost") || strings.Contains(raw, "note.cookrew.dev"))) {
+		return false
+	}
+	coboardURLs.Lock()
+	defer coboardURLs.Unlock()
+	is, known := coboardURLs.read[raw]
+	if !known {
+		if coboardURLs.read == nil || len(coboardURLs.read) >= coboardURLsKept {
+			coboardURLs.read = map[string]bool{}
+		}
+		is = parsesAsCoboardURL(raw)
+		coboardURLs.read[raw] = is
+	}
+	return is
+}
+
+// coboardURLs is what the addresses parsed so far are; it starts over past coboardURLsKept.
+var coboardURLs struct {
+	sync.Mutex
+	read map[string]bool
+}
+
+const coboardURLsKept = 4096
+
+func parsesAsCoboardURL(raw string) bool {
 	u, err := url.Parse(raw)
 	if err != nil {
 		return false

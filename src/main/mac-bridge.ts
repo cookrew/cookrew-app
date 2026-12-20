@@ -169,7 +169,7 @@ function run(op) {
   dry = op.dry === true
   if (op.op === 'ping') return
   if (op.op === 'unlock') return unlockScreen(op)
-  if (locked()) { held = null; throw new Error('the screen is locked') }
+  if (locked()) throw new Error('the screen is locked')
   switch (op.op) {
     case 'click': { const x = num(op.x), y = num(op.y); mouse(5, x, y); mouse(1, x, y); delay(0.02); mouse(2, x, y); return }
     case 'drag': {
@@ -212,8 +212,8 @@ for (;;) {
     try { run(JSON.parse(line)); say('ok') } catch (e) { say('err ' + String(e).slice(0, 200)) }
   }
 }
-// The hand is leaving with a button still down: it comes up where it was.
-if (held) mouse(2, held.x, held.y)
+// The hand is leaving with a button still down: it comes up where it was. A locked session gets no event at all.
+if (held && !locked()) mouse(2, held.x, held.y)
 `
 
 const OSASCRIPT = '/usr/bin/osascript'
