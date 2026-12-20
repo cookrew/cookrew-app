@@ -242,6 +242,11 @@ func (a *ConsoleApp) m17PushOpening() {
 func (a *ConsoleApp) m17PushCheck() {
 	p := &a.push
 	p.asked = true
+	// The phone app tells the phone itself (phone_notes.go): no browser, no registry key.
+	if a.PhoneNotes != nil {
+		a.phoneNotesStatus()
+		return
+	}
 	go func() {
 		status, payload := a.m17PushCall("GET", m17PushKeyRoute, nil)
 		var key []byte
@@ -353,6 +358,10 @@ func (a *ConsoleApp) m17PushMenu(c *ui.Context, k Ink, s *Store) {
 // key), off ends its subscription there and here.
 func (a *ConsoleApp) m17PushPress(action string) {
 	if a.push.status == "busy" {
+		return
+	}
+	if a.PhoneNotes != nil {
+		a.phoneNotesPress(action)
 		return
 	}
 	key := a.push.key

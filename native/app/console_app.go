@@ -82,6 +82,9 @@ type ConsoleApp struct {
 	newer m17Newer
 	// push is the account menu's notifications (m17_push.go).
 	push m17Push
+	// PhoneNotes is the phone app's own notification centre (phone_notes.go); nil in a browser.
+	PhoneNotes PhoneNotes
+	notes      phoneNotesState
 
 	// wrote is the address the view last wrote (followZoom): written once per change.
 	wrote console.Route
@@ -342,7 +345,7 @@ func (a *ConsoleApp) enter(id string) {
 	if route := a.C.Router.Get(); route.Kind == "machine" && route.Machine == id && route.Workspace != "" {
 		remote.TakeSeat(route.Workspace)
 	}
-	st.Run(ctx, remote, a.update)
+	st.Run(ctx, remote, a.phoneNotesUpdater(st))
 	// Before the app's first frame: the view starts on the level the address names (ConsoleMachine.tsx).
 	a.applyRoute(id, a.C.Router.Get())
 	a.wrote = console.Route{}
