@@ -221,6 +221,9 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) ui.Element {
 		frame = frame.Draw(record).InsetShadow(0, 0, 0, 1.5, ring).Shadow(0, 8, 28, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(0.2))).Shadow(0, 1, 3, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(0.1)))
 	}
 	chatSlot := icons && to == ""
+	// The new agent's model · effort stands in the box as an agent's own does, once a harness is
+	// picked; the chat page's box that speaks to nobody (loose words wait) has none.
+	tuneShown := !chatSlot || p.newPick
 	placed := At(frame.Children(func() {
 		// The one bar has no agent chip, on a desk as on a phone (owner 12-18, L276: 桌面跟手机一样):
 		// the full view's head and "Reply to …" name the agent, the capsule's agents list turns to another.
@@ -230,8 +233,10 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) ui.Element {
 			// A new agent picked ("@", + NEW) is worn by the capsule's agents half (dock_merged.go).
 			steadyGap(c)
 		}
-		if !narrow && !chatSlot {
+		if !narrow && tuneShown {
 			s.promptTune(c, k, to, harness, w, h)
+		}
+		if !narrow && !chatSlot {
 			if it := s.attachedItem(to); it != nil {
 				s.itemRefChip(c, k, *it, float32(pw))
 			}
@@ -313,7 +318,11 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) ui.Element {
 		// It runs past the pill to the screen's edges (left/right -8, 6 8 inside for the chips'
 		// shadows) and swipes sideways with no scrollbar: a chip cut at the edge says there is more.
 		At(ui.ScrollHorizontal(c).Size(float32(w), 32+12).Padding(6, 8).Gap(6).AlignItems(ui.End).Scrollbars(false).KeepFocus().Key("prompt-tray").Children(func() {
-			s.promptTune(c, k, to, harness, w, h)
+			if tuneShown {
+				s.promptTune(c, k, to, harness, w, h)
+			} else {
+				steadyGap(c)
+			}
 			if it := s.attachedItem(to); it != nil {
 				s.itemRefChip(c, k, *it, float32(pw))
 			}
@@ -325,7 +334,7 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) ui.Element {
 	// The new agent's tune menu rises from its chip (riseOver: 6 over the chip's top; the chip
 	// sits 11 in the box, or 8 over it in the phone's tray). It never runs past the stage's head:
 	// the list scrolls under it (rise-anchor.ts · riseStyle's maxHeight).
-	if p.tuneOpen && to == "" && p.tuneX > 0 {
+	if p.tuneOpen && to == "" && tuneShown && p.tuneX > 0 {
 		top := y + 11
 		if narrow {
 			top = y - 8 - 32
