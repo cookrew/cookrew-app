@@ -331,7 +331,7 @@ describe('fsBootDir', () => {
 // Taking the seed over (index.ts adoptSeed → sandbox-seed.ts), on a real store:
 // the seed ends with the boot's name and the boot's folder as its primary.
 describe('taking the seed over, on the store', () => {
-  const onStore = async (live: boolean) => {
+  const onStore = async (live: boolean, running = false) => {
     const { WorkspaceStore } = await import('../src/main/store')
     const { takeSeedOver } = await import('../src/main/sandbox-seed')
     const { DEFAULT_TERMINAL_SIZE } = await import('../src/shared/model')
@@ -350,12 +350,18 @@ describe('taking the seed over, on the store', () => {
       store,
       addDir: (w: string, d: string) => store.addWorkspaceDir(w, d),
       setPrimary: (w: string, d: string) => store.setPrimaryDir(w, d),
-      removeDir: (w: string, d: string) => store.removeWorkspaceDir(w, d)
+      removeDir: (w: string, d: string) => store.removeWorkspaceDir(w, d),
+      moveCard: (cardId: string, to: string) => {
+        if (running) return false
+        store.updateNodeUnsafe(cardId, { cwd: to })
+        return true
+      }
     }
     const taken = takeSeedOver(moves, id, "anvztor's workspace", work)
     const after = store.list().workspaces
+    const conductor = store.workspaceState(id).nodes.find((n) => n.id === 'conductor')
     rmSync(base, { recursive: true, force: true })
-    return { taken, id, old, work, after }
+    return { taken, id, old, work, after, conductorCwd: conductor?.kind === 'terminal' ? conductor.cwd : null }
   }
 
   it('renames it and makes the boot folder its one directory', async () => {
@@ -365,9 +371,17 @@ describe('taking the seed over, on the store', () => {
     expect(after[0]).toMatchObject({ id, name: "anvztor's workspace", dir: work, dirs: [work] })
   })
 
-  // 0.8.133–0.8.150: every new sandbox failed "Cannot remove a directory a live terminal is using".
-  it('keeps a folder a live terminal runs in, and does not fail', async () => {
-    const { taken, id, old, work, after } = await onStore(true)
+  // 12-20: left in the home folder, the Conductor was refused (untrusted folder) and @Conductor went unanswered.
+  it('moves the Conductor into the boot folder, which is then its one folder', async () => {
+    const { taken, id, work, after, conductorCwd } = await onStore(true)
+    expect(taken).toBe(true)
+    expect(after[0]).toMatchObject({ id, name: "anvztor's workspace", dir: work, dirs: [work] })
+    expect(conductorCwd).toBe(work)
+  })
+
+  // 0.8.133–0.8.151: every new sandbox failed "Cannot remove a directory a live terminal is using".
+  it('keeps a folder a running terminal uses, and does not fail', async () => {
+    const { taken, id, old, work, after } = await onStore(true, true)
     expect(taken).toBe(true)
     expect(after).toHaveLength(1)
     expect(after[0]).toMatchObject({ id, name: "anvztor's workspace", dir: work, dirs: [work, old] })
