@@ -468,6 +468,7 @@ func (a *ConsoleApp) View(c *ui.Context) {
 		return
 	}
 	view, notice := a.C.Runtime.State()
+	a.consoleSharedRoomsShow(view.Kind == "devices") // the landing page's Shared with you (console_shared_rooms.go)
 	// An invited member's room stands over the Devices level, or the machine whose Room panel opened it.
 	if view.Kind != "devices" && view.Kind != "machine" {
 		a.leaveRoom()

@@ -208,3 +208,34 @@ func TestConsoleInviteOpenEntersTheRoom(t *testing.T) {
 		t.Fatal("the room would open again on every frame")
 	}
 }
+
+// SHARED WITH YOU ON THE LANDING PAGE (L440, QA 12-20): a member with no machine of their own lands
+// on "No machines yet", which has no Room panel; the room shared with them stands there, and a
+// press opens the member's view of it.
+func TestConsoleLandingListsRoomsSharedWithYou(t *testing.T) {
+	d := p8Load(t)
+	id, _ := d.Rooms[0]["deviceId"].(string)
+	reg := consoletest.NewRegistry(t)
+	reg.Rooms = d.Rooms
+	reg.Desktops = []map[string]any{} // no machine of its own
+	_, sbURL := newConsoleSandbox(t, false)
+	reg.Macs[id] = sbURL
+	kept, pending, keys := &console.MemKV{}, &console.MemKV{}, &console.MemDevices{}
+	p := loadConsole(t, reg, kept, pending, keys, console.DevicesRoute)
+	p.until(t, "the sign-in page", func() bool { return p.tt.HasText("A workspace for people and AI agents to make ideas real.") })
+	p.click(t, "Sign in")
+	p.until(t, "the trip to the auth host", func() bool { return p.went1() != "" })
+	p = loadConsole(t, reg, kept, pending, keys, backTo(reg, p.went1()))
+	p.until(t, "the landing's Shared with you", func() bool { return p.tt.HasText("SHARED WITH YOU") })
+	if !p.tt.HasText("No machines yet") && !p.tt.HasText("＋ New device") {
+		t.Fatalf("not the landing page: %q", p.tt.Texts())
+	}
+	if dir := os.Getenv("COOKREW_SHOT_DIR"); dir != "" {
+		writePNG(t, filepath.Join(dir, "console-landing-shared.png"), p.tt.Image())
+	}
+	p.click(t, "Open @mira’s room")
+	p.until(t, "the room's app", func() bool {
+		r := p.app.room
+		return r != nil && r.st != nil && r.st.member != nil && r.st.member.owner == "mira"
+	})
+}
