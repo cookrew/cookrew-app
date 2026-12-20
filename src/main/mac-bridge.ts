@@ -255,7 +255,143 @@ export function readMacListedApp(timeoutMs = 4000, pid?: number): Promise<string
   })
 }
 
-export function listMacScreens(timeoutMs = 5000): Promise<MacScreens> {
+/**
+ * THE WINDOW LIST, ASKED OF A HELPER THAT STAYS. One osascript started per
+ * list costs its launch every time (a second and more on a busy Mac), and a
+ * window card asks before every tap and key. The helper answers each line on
+ * its stdin with one list, read from the window server then: tens of
+ * milliseconds. NSScreen's displays are read once (no run loop turns in it),
+ * so it ends itself the moment the displays are not the ones it started with,
+ * and the list is read the old way until the next helper is up.
+ */
+const LIST_HELPER_SCRIPT = `
+ObjC.import('Foundation'); ObjC.import('CoreGraphics'); ObjC.import('AppKit')
+ObjC.bindFunction('CGGetActiveDisplayList', ['int', ['unsigned int', 'void *', 'unsigned int *']])
+const stdin = $.NSFileHandle.fileHandleWithStandardInput
+const stdout = $.NSFileHandle.fileHandleWithStandardOutput
+const say = (s) => stdout.writeData($(s + '\\n').dataUsingEncoding($.NSUTF8StringEncoding))
+const screens = $.NSScreen.screens.js.map((s, i) => ({ index: i + 1, id: s.deviceDescription.objectForKey('NSScreenNumber').js, owned: s.localizedName.js === 'Cookrew Phone' }))
+const active = () => { const count = Ref('unsigned int'); $.CGGetActiveDisplayList(0, null, count); return count[0] }
+const started = active()
+const list = () => {
+  const displays = screens.map((s) => {
+    const b = $.CGDisplayBounds(s.id)
+    return { index: s.index, id: s.id, x: b.origin.x, y: b.origin.y, width: b.size.width, height: b.size.height, ...(s.owned ? { phoneScreen: true } : {}) }
+  })
+  if (active() !== started || displays.some((d) => !(d.width > 0 && d.height > 0))) return null
+  const raw = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo($.kCGWindowListOptionOnScreenOnly | $.kCGWindowListExcludeDesktopElements, 0))) || []
+  const windows = raw.filter((w) => w.kCGWindowLayer === 0 && w.kCGWindowBounds && w.kCGWindowBounds.Width > 40 && w.kCGWindowBounds.Height > 40).map((w) => ({
+    id: w.kCGWindowNumber, pid: w.kCGWindowOwnerPID, app: w.kCGWindowOwnerName || '', title: w.kCGWindowName || '',
+    x: w.kCGWindowBounds.X, y: w.kCGWindowBounds.Y, width: w.kCGWindowBounds.Width, height: w.kCGWindowBounds.Height
+  }))
+  return JSON.stringify({ displays, windows })
+}
+let stale = false
+while (!stale) {
+  const data = stdin.availableData
+  if (Number(data.length) === 0) break
+  const asked = $.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding).js.split('\\n').length - 1
+  for (let i = 0; i < asked; i++) {
+    let answer = null
+    try { answer = list() } catch (e) { answer = null }
+    if (answer === null) { stale = true; say('stale') } else say(answer)
+  }
+}
+`
+
+/** A list helper nobody has asked for this long leaves. */
+const LIST_HELPER_IDLE_MS = 30_000
+
+interface ListWaiter {
+  resolve: (screens: MacScreens) => void
+  reject: (error: Error) => void
+  timer: ReturnType<typeof setTimeout>
+}
+
+/** The helper that stays (LIST_HELPER_SCRIPT): started on first use, gone when idle, answers in order. */
+export class MacLister {
+  private child: ChildProcessWithoutNullStreams | null = null
+  private waiters: ListWaiter[] = []
+  private idle: ReturnType<typeof setTimeout> | null = null
+
+  constructor(private readonly spawnHelper: () => ChildProcessWithoutNullStreams = () => spawn(OSASCRIPT, ['-l', 'JavaScript', '-e', LIST_HELPER_SCRIPT])) {}
+
+  private ensure(): ChildProcessWithoutNullStreams {
+    if (this.child && this.child.exitCode === null && !this.child.killed) return this.child
+    const child = this.spawnHelper()
+    const waiters: ListWaiter[] = []
+    let buffered = ''
+    this.waiters = waiters
+    const fail = (why: string): void => {
+      if (this.child === child) this.child = null
+      for (const waiter of waiters.splice(0)) {
+        clearTimeout(waiter.timer)
+        waiter.reject(new Error(why))
+      }
+    }
+    child.stdout.setEncoding('utf8')
+    child.stdout.on('data', (chunk: string) => {
+      buffered += chunk
+      let nl: number
+      while ((nl = buffered.indexOf('\n')) >= 0) {
+        const line = buffered.slice(0, nl)
+        buffered = buffered.slice(nl + 1)
+        const waiter = waiters.shift()
+        if (!waiter) continue
+        clearTimeout(waiter.timer)
+        try {
+          if (line === 'stale') throw new Error('the displays changed')
+          waiter.resolve(JSON.parse(line) as MacScreens)
+        } catch (error) {
+          waiter.reject(error instanceof Error ? error : new Error(String(error)))
+          // Its displays are not this Mac's any more, or it is out of step: the next ask starts another.
+          fail('the list helper is leaving')
+          child.stdin.end()
+        }
+      }
+    })
+    child.on('exit', () => fail('the list helper stopped'))
+    child.on('error', () => fail('the list helper could not start'))
+    child.stdin.on('error', () => undefined)
+    child.stderr.on('data', () => undefined)
+    // Nothing waits on it to end: a process that is done leaves with it still up.
+    child.unref()
+    this.child = child
+    return child
+  }
+
+  list(timeoutMs = 5000): Promise<MacScreens> {
+    const child = this.ensure()
+    const waiters = this.waiters
+    if (this.idle) clearTimeout(this.idle)
+    this.idle = setTimeout(() => this.close(), LIST_HELPER_IDLE_MS)
+    this.idle.unref?.()
+    return new Promise<MacScreens>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        const at = waiters.findIndex((w) => w.timer === timer)
+        if (at >= 0) waiters.splice(at, 1)
+        reject(new Error('the list helper did not answer in time'))
+        // Out of step now: answers would pair with the wrong waiter.
+        child.kill()
+      }, timeoutMs)
+      waiters.push({ resolve, reject, timer })
+      child.stdin.write('\n')
+    })
+  }
+
+  close(): void {
+    if (this.idle) clearTimeout(this.idle)
+    this.idle = null
+    const child = this.child
+    this.child = null
+    child?.stdin.end()
+  }
+}
+
+let lister: MacLister | null = null
+
+/** One osascript, started for this list alone: what the helper that stays falls back on. */
+function listMacScreensOnce(timeoutMs: number): Promise<MacScreens> {
   return new Promise((resolve, reject) => {
     execFile(OSASCRIPT, ['-l', 'JavaScript', '-e', LIST_SCRIPT], { timeout: timeoutMs }, (error, stdout) => {
       if (error) return reject(new Error(`could not list this Mac's windows: ${error.message.split('\n')[0]}`))
@@ -266,6 +402,11 @@ export function listMacScreens(timeoutMs = 5000): Promise<MacScreens> {
       }
     })
   })
+}
+
+export function listMacScreens(timeoutMs = 5000): Promise<MacScreens> {
+  lister ??= new MacLister()
+  return lister.list(timeoutMs).catch(() => listMacScreensOnce(timeoutMs))
 }
 
 /** The app holding this window id, wherever the window is; null when it has closed. A failed lookup rejects: it proves nothing. */
