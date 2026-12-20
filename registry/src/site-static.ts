@@ -78,7 +78,7 @@ function origin(name: string, raw: string): string {
 
 /**
  * THE FONTS, FROM THE SAME BYTES THAT NAME THEIR VERSION. A page asks for
- * `/assets/inter.woff2?v=<version>` and the host keeps that answer for a year;
+ * `/assets/nunito.woff2?v=<version>` and the host keeps that answer for a year;
  * the version is computed over the registry's bundled assets (assets-bundle.ts),
  * so the font files are taken from that bundle and from nowhere else. Read from
  * the disk beside it, a changed font could go out under an unchanged version.

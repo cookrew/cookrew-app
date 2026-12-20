@@ -21,7 +21,7 @@ const site = (): ReadonlyMap<string, string | Uint8Array> =>
     commits: null,
     console: 'https://console.cookrew.dev',
     auth: 'https://auth.cookrew.dev',
-    fonts: { 'inter.woff2': new Uint8Array([1]), 'jetbrains-mono.woff2': new Uint8Array([2]) }
+    fonts: { 'nunito.woff2': new Uint8Array([1]), 'jetbrains-mono.woff2': new Uint8Array([2]) }
   })
 
 const home = (): string => {
@@ -58,7 +58,7 @@ describe('the front page: three flows, no word of progress, the facts kept', () 
       expect(body, name).not.toMatch(/id="(features|compare|faq|roadmap|status|built|everywhere|gateway|workspace)"/)
     }
     expect(home()).toContain('<h1>Jot it down. <em>Agents take it on</em>.</h1>')
-    expect((files.get('zh/index.html') as string)).toContain('<h1>让你的 token<br><em>自由流转</em>。</h1>')
+    expect((files.get('zh/index.html') as string)).toContain('<h1>记下来，<br><em>智能体接手</em>。</h1>')
     for (const f of FEATURES.filter((f) => f.slug !== 'marketplace')) expect(files.has(`features/${f.slug}.html`), f.slug).toBe(true)
   })
 
@@ -92,7 +92,7 @@ describe('the front page: three flows, no word of progress, the facts kept', () 
 
   it('says once, at the foot, that the pictures are the current interface on demo data', () => {
     expect(home()).toContain('<p class="tf-pictures">Pictures show the app with sample data.</p>')
-    expect(site().get('zh/index.html') as string).toContain('<p class="tf-pictures">图片为 Cookrew 当前界面，使用演示数据。</p>')
+    expect(site().get('zh/index.html') as string).toContain('<p class="tf-pictures">图片为 Cookrew 界面，使用演示数据。</p>')
     expect(home()).toContain('<p class="tf-cap">Controlling a computer’s or a phone’s screen needs the switch turned on at that machine, 15 minutes per grant.</p>')
   })
 
@@ -104,7 +104,7 @@ describe('the front page: three flows, no word of progress, the facts kept', () 
     expect(jsonLd).toContain(FLOW_EN.lede)
     expect(jsonLd).toContain('"@type":"HowTo"')
     expect(home()).toContain('<title>Cookrew — Jot it down. Agents take it on.</title>')
-    expect(site().get('zh/index.html') as string).toContain('<title>Cookrew · 让你的 token 自由流转</title>')
+    expect(site().get('zh/index.html') as string).toContain('<title>Cookrew · 记下来，智能体接手</title>')
   })
 
   it('the front page does not point at serving or selling seats while sharing waits on security work', () => {
@@ -291,7 +291,7 @@ describe('the site in Chinese (owner 2026-11-18)', () => {
   it('draws the front page and every feature page again at /zh/, in Chinese, with the same chapters and pictures', () => {
     const zh = read('zh/index.html')
     expect(zh).toContain('<html lang="zh-CN">')
-    expect(zh).toContain('<h1>让你的 token<br><em>自由流转</em>。</h1>')
+    expect(zh).toContain('<h1>记下来，<br><em>智能体接手</em>。</h1>')
     expect(zh).toContain('<link rel="canonical" href="https://cookrew.dev/zh/">')
     // As many points and pictures as the English page.
     const count = (html: string, re: RegExp): number => [...html.matchAll(re)].length

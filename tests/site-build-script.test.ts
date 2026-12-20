@@ -47,10 +47,10 @@ describe('the site, written to a directory', () => {
   })
 
   it('ships the repository’s own font files, byte for byte', () => {
-    for (const font of ['inter.woff2', 'jetbrains-mono.woff2']) {
+    for (const font of ['nunito.woff2', 'jetbrains-mono.woff2']) {
       expect(readFileSync(path.join(out, 'assets', font)).equals(readFileSync(path.join(root, 'registry/assets/fonts', font))), font).toBe(true)
     }
-    expect(readdirSync(path.join(out, 'assets')).sort()).toEqual(['inter.woff2', 'jetbrains-mono.woff2'])
+    expect(readdirSync(path.join(out, 'assets')).sort()).toEqual(['jetbrains-mono.woff2', 'nunito.woff2'])
   })
 
   it('names pictures at the commit it was built from, and every one of them is in the repository', () => {

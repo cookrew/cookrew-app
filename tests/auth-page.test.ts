@@ -66,9 +66,9 @@ describe('auth page', () => {
 
   it('wears the site palette in light and dark', () => {
     const html = authPageHtml({ ...base, path: '/' })
-    expect(html).toContain('--cream:#f4efe4')
+    expect(html).toContain('--cream:#FDF4E7')
     expect(html).toContain('@media (prefers-color-scheme:dark)')
-    expect(html).toContain('--font-serif')
+    expect(html).toContain('--font-display')
   })
 
   it('wears Cookrew by day: its paper and ink, white on deep violet for the main action', () => {

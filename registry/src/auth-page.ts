@@ -71,9 +71,9 @@ ${BRAND_MARK_CSS}
 .layout{flex:1;width:100%;max-width:1200px;margin:0 auto;padding:20px 32px 44px;display:grid;grid-template-columns:minmax(0,1fr) 456px;gap:56px;align-items:center}
 .intro{padding-left:clamp(0px,4vw,56px)}
 .intro h1{font:700 clamp(40px,4.4vw,62px)/1.06 var(--font-body);letter-spacing:-.025em;margin:0 0 22px}
-.intro h1 em{color:var(--amber-deep)}
+.intro h1 em{color:var(--accent)}
 .intro .sub{font:18px/1.55 var(--font-body);color:var(--ink-soft);margin:0 0 34px;max-width:34ch}
-.av{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;flex:0 0 auto;font:600 17px var(--font-serif);background:var(--amber);color:#1d1a16;border:3px solid var(--cream);box-shadow:var(--lift-sm)}
+.av{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;flex:0 0 auto;font:600 17px var(--font-display);background:var(--amber);color:#1d1a16;border:3px solid var(--cream);box-shadow:var(--lift-sm)}
 .cap{font:500 10.5px var(--font-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
 .ways{display:flex;align-items:center;gap:10px}
 .ways i{width:40px;height:40px;border:1px solid var(--line-soft);border-radius:11px;display:grid;place-items:center;background:var(--cream-hi);color:var(--ink-soft)}
@@ -83,7 +83,7 @@ ${BRAND_MARK_CSS}
 .card{background:var(--cream-hi);border:1px solid var(--hair);border-radius:16px;box-shadow:var(--lift);padding:28px 32px 18px;min-width:0}
 .who{display:flex;gap:13px;align-items:center;padding:0 0 18px;margin:0 0 24px;border-bottom:1px solid var(--line-soft)}
 .who .ico,.rung .ico{width:42px;height:42px;border-radius:11px;background:var(--cream-md);display:grid;place-items:center;flex:0 0 auto}
-.who b{display:block;font:600 17px/1.25 var(--font-serif)}
+.who b{display:block;font:600 17px/1.25 var(--font-display)}
 .who small{display:block;font-size:13px;line-height:1.4;color:var(--muted);overflow-wrap:anywhere}
 .ucode{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:6px;font:600 10px var(--font-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
 .ucode span{white-space:nowrap;font:700 15px var(--font-mono);letter-spacing:.14em;color:var(--ink);background:var(--amber-soft);padding:2px 8px;border-radius:6px}
@@ -132,7 +132,7 @@ h2{font:700 28px/1.18 var(--font-body);letter-spacing:-.02em;margin:0 0 8px}
 .codes{display:grid;grid-template-columns:1fr 1fr;gap:8px 18px;list-style:none;background:var(--cream-md);border-radius:10px;padding:14px 18px;margin:0 0 12px;font:600 14px var(--font-mono);letter-spacing:.05em;user-select:all}
 .check{display:flex;gap:10px;align-items:center;font-size:14px;margin:16px 0;cursor:pointer}
 .check input{width:18px;height:18px;margin:0;accent-color:var(--seal-fill)}
-.badge{width:58px;height:58px;border-radius:50%;background:var(--amber-soft);color:var(--amber-deep);display:grid;place-items:center;margin:0 0 18px}
+.badge{width:58px;height:58px;border-radius:50%;background:var(--amber-soft);color:var(--accent);display:grid;place-items:center;margin:0 0 18px}
 .badge svg{width:24px;height:24px}.badge.no{background:var(--cream-md);color:var(--rose)}
 .badge.av{width:58px;height:58px;font-size:24px;border:none}
 .note{font-size:12.5px;color:var(--muted);margin:16px 0 0}
@@ -154,7 +154,7 @@ const PALETTE = tokensUsedBy(STYLE)
  * action colours hold in both, white on the brand's deep violet.
  */
 const BRAND = `:root{--cream:${BRAND_COLORS.paper};--cream-hi:${BRAND_COLORS.surface};--ink:${BRAND_COLORS.ink};--ink-soft:${BRAND_COLORS.secondary};--muted:${BRAND_COLORS.secondary};` +
-  `--line-soft:${BRAND_COLORS.divider};--hair:${BRAND_COLORS.divider};--amber:${BRAND_COLORS.artifact};--amber-soft:${BRAND_COLORS.agentBg};--amber-deep:${BRAND_COLORS.agentText};` +
+  `--line-soft:${BRAND_COLORS.divider};--hair:${BRAND_COLORS.divider};--amber:${BRAND_COLORS.artifact};--amber-soft:${BRAND_COLORS.agentBg};--accent:${BRAND_COLORS.agentText};` +
   `--seal:${BRAND_COLORS.focus};--seal-fill:${BRAND_COLORS.action};--on-seal:${BRAND_COLORS.onAction};` +
   `--gp-action:${BRAND_COLORS.action};--gp-on-action:${BRAND_COLORS.onAction}}`
 
@@ -178,7 +178,7 @@ function hostOf(origin: string): string {
 }
 
 const FONT_FACES = (version: string): string =>
-  `@font-face{font-family:'Inter';font-style:normal;font-weight:400 700;font-display:optional;src:url(/assets/inter.woff2?v=${version}) format('woff2')}` +
+  `@font-face{font-family:'Nunito';font-style:normal;font-weight:400 900;font-display:optional;src:url(/assets/nunito.woff2?v=${version}) format('woff2')}` +
   `@font-face{font-family:'JetBrains Mono';font-style:normal;font-weight:400 700;font-display:optional;src:url(/assets/jetbrains-mono.woff2?v=${version}) format('woff2')}`
 
 export function authPageHtml(opts: AuthPageOptions): string {

@@ -6,7 +6,7 @@ import { LEGAL_PUBLISHED } from './site-legal-entity'
  */
 
 export const ZH_DEFINITION =
-  'Cookrew 是一个开源的桌面工作空间。把 Claude Code、Codex、OpenCode 和 Pi 放进同一张画布，在你的每台机器上运行；在桌面、任何浏览器或手机上跟进它们、回复它们。'
+  'Cookrew 是一个开源的工作空间：想法写进一个输入框，@ 一下，智能体就接手。Claude Code、Codex、OpenCode 和 Pi 跑在你自己的机器上；你在桌面应用、任何浏览器或手机上跟进它们、回复它们。'
 
 export const ZH_CHECKPOINT_DEFINITION =
   '在 Cookrew 里，每个 agent 回合都是一个检查点。你可以在会话里来回拖动，从任意一个过去的回合分叉出新的 agent。分叉或导出都从检查点复制，从不改动原会话。'

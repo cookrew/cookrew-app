@@ -18,7 +18,7 @@ function card(app: App): string {
   return `<article class="card" id="app-${esc(app.id)}" style="display:flex;flex-direction:column;gap:10px">
 <div style="display:flex;align-items:center;gap:12px">
 <span aria-hidden="true" style="width:48px;height:48px;display:grid;place-items:center;background:var(--ink);color:var(--cream-hi);font-size:24px;flex:0 0 auto">${esc(app.glyph)}</span>
-<div><h2 style="margin:0;font:600 22px/1.1 var(--font-serif)">${esc(app.name)}</h2><span class="chip" style="margin-top:6px">${esc(app.category)}</span></div>
+<div><h2 style="margin:0;font:800 22px/1.1 var(--font-display)">${esc(app.name)}</h2><span class="chip" style="margin-top:6px">${esc(app.category)}</span></div>
 ${app.id === 'note'
     ? `<a class="btn primary" id="open-note" style="margin-left:auto" href="/app/note">${tr('Open', '打开')}</a>`
     : `<span class="chip" style="margin-left:auto">${tr('Built in', '内置')}</span>`}
@@ -55,7 +55,7 @@ export function appsPage(): Page {
 ${APPS.map(card).join('\n')}
 </section>
 <section style="margin-top:36px;max-width:72ch" aria-label="${tr('How to open one', '怎么打开')}">
-<h2 style="font:600 22px/1.2 var(--font-serif)">${tr('How to open one', '怎么打开')}</h2>
+<h2 style="font:800 22px/1.2 var(--font-display)">${tr('How to open one', '怎么打开')}</h2>
 <ol style="color:var(--muted);padding-left:20px">
 <li>${tr('In Cookrew, open the TODO card beside your crew and press <b>Apps</b>; or ask an agent to open one.', '在 Cookrew 里打开 agent 旁边的 TODO 卡片，点 <b>Apps</b>；或者直接让 agent 去打开。')}</li>
 <li>${tr('Open the app as a browser card. Every agent of the workspace can now act on it.', '把应用作为浏览器卡片打开，工作区里的每个 agent 都能操作它。')}</li>

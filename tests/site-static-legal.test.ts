@@ -18,7 +18,7 @@ const files = buildStaticSite({
   commits: null,
   console: 'https://console.cookrew.dev',
   auth: 'https://auth.cookrew.dev',
-  fonts: { 'inter.woff2': new Uint8Array([1]), 'jetbrains-mono.woff2': new Uint8Array([2]) }
+  fonts: { 'nunito.woff2': new Uint8Array([1]), 'jetbrains-mono.woff2': new Uint8Array([2]) }
 })
 const page = (name: string): string => String(files.get(name))
 
