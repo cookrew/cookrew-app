@@ -4,7 +4,7 @@ import { CLOUD_BOOT_TEMPLATE_VERSION, SANDBOX_NAME_MAX, SANDBOX_WORKSPACE_DIR, S
 import type { E2bConnection } from './e2b-env'
 import type { SandboxLedger } from './ledger'
 import type { SandboxHandle, SandboxListing, SandboxSdk } from './sdk'
-import { askState, launchVm, LAUNCH_WORDS, STATE_READ_MS, templateVersion, textOf, TIMED_OUT, type JoinCodeSource, type LaunchPhase } from './vm-boot'
+import { askState, launchVm, LAUNCH_WORDS, STATE_READ_MS, templateVersion, textOf, TIMED_OUT, within, type JoinCodeSource, type LaunchPhase } from './vm-boot'
 
 export { BOOT_SCRIPT, SANDBOX_TEMPLATE, STATE_MAX_BYTES, STATE_READ_MS } from './vm-boot'
 
@@ -121,7 +121,7 @@ export interface SandboxOrderVms {
   capacityLeft(): Promise<number | null>
   list(): Promise<OrderVm[] | null>
   launch(order: OrderLaunch, joinCode: JoinCodeSource, onPhase?: (phase: LaunchPhase, sandboxId: string | null) => void): Promise<SandboxAnswer<{ sandboxId: string; name: string }>>
-  /** Its state.json, through the same hardened read as the own list; 'no-answer' when it did not answer in time. */
+  /** Its state.json, through the same hardened read as the own list; 'no-answer' when it did not answer in time, or has no state and reads out nothing else either. */
   state(sandboxId: string): Promise<SandboxBootState | null | 'no-answer'>
   /** True once it is gone; only an order's microVM whose tags are these is ever killed here. */
   kill(sandboxId: string, tags: OrderTags): Promise<boolean>
@@ -278,6 +278,15 @@ export function createSandboxHost(deps: SandboxHostDeps): SandboxHostWithOrders 
     return removed?.ok === true ? { ok: true, value: { removedDevice: true } } : { ok: false, why: SANDBOX_WORDS.keptDevice }
   }
 
+  /** True when the microVM reads out a file every template holds, in time. */
+  const answers = async (sdk: SandboxSdk, sandboxId: string): Promise<boolean> => {
+    const read = await within(readMs, (async () => {
+      const handle = await sdk.connect(sandboxId).catch(() => null)
+      return handle === null ? null : templateVersion(handle, readMs)
+    })())
+    return read !== TIMED_OUT && read !== null
+  }
+
   const orders: SandboxOrderVms = {
     capacityLeft: async () => {
       const sdk = await sdkNow()
@@ -316,7 +325,9 @@ export function createSandboxHost(deps: SandboxHostDeps): SandboxHostWithOrders 
       const sdk = await sdkNow()
       if (sdk === null || !SANDBOX_ID.test(sandboxId)) return null
       const state = await askState(sdk, sandboxId, readMs)
-      return state === TIMED_OUT ? 'no-answer' : state
+      if (state === TIMED_OUT) return 'no-answer'
+      // No state yet: one that cannot read out its template's own version file either is not answering.
+      return state !== null || (await answers(sdk, sandboxId)) ? state : 'no-answer'
     },
     kill: async (sandboxId, tags) => {
       if (!SANDBOX_ID.test(sandboxId)) return false
