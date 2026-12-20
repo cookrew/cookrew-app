@@ -65,7 +65,9 @@ WANT=$(tar -xzOf "$TAR" "Cookrew-$V-linux-x64/cookrew" | sha256sum | cut -d' ' -
 SRC=$(as_user mktemp -d)
 as_user bash -c "curl -fsSL --max-time 300 'https://codeload.github.com/$REPO/tar.gz/refs/tags/v$V' | tar -xz -C '$SRC' --strip-components=1 --wildcards '*/sandbox/template' '*/scripts/check-mygo-linux.mjs' '*/scripts/node-runtime.cjs'"
 as_user mkdir -p "$TPL/sandbox" "$TPL/scripts"
-as_user cp -R "$SRC/sandbox/template" "$TPL/sandbox/"
+# By content, so a file that did not change keeps its time: the build packs this folder, and
+# an archive with new times is a new layer, which rebuilds every layer after it (Chrome too).
+as_user rsync -rc "$SRC/sandbox/template/" "$TPL/sandbox/template/"
 # The probe is this host's installed one, not the release's: a release cannot loosen what it is held to.
 as_user cp "$HERE/template-probe.mjs" "$TPL/template-probe.mjs"
 as_user cp "$SRC/scripts/check-mygo-linux.mjs" "$SRC/scripts/node-runtime.cjs" "$TPL/scripts/"
