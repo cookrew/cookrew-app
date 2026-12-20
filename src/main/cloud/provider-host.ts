@@ -121,7 +121,8 @@ export function createProviderHost(deps: ProviderHostDeps): ProviderHost {
   }
 
   const offer = async (): Promise<'offered' | 'refused' | 'failed'> => {
-    const body = { sandboxes: { capacity: SANDBOX_CAPACITY, lifetimeMs: SANDBOX_LIFETIME_MS }, models: { origin: MODELS_ORIGIN, models: OFFICIAL_MODELS } }
+    const capacity = await deps.vms.capacity().catch(() => SANDBOX_CAPACITY)
+    const body = { sandboxes: { capacity, lifetimeMs: SANDBOX_LIFETIME_MS }, models: { origin: MODELS_ORIGIN, models: OFFICIAL_MODELS } }
     const sent = await deps.registry('/v2/provider/offer', { method: 'PUT', body }).catch(() => null)
     if (sent === null || !sent.ok) return 'failed'
     if (sent.status === 403) return 'refused'

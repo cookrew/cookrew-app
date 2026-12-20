@@ -320,7 +320,7 @@ describe('after a restart', () => {
     const clock = { at: 1 }
     const reg = fakeRegistry(clock)
     reg.add('ord-1', { state: 'ready', deviceId: 'd' })
-    const p = createProviderHost({ registry: reg.registry, eligible: () => true, vms: { capacityLeft: async () => null, list: async () => null, launch: async () => ({ ok: false, why: 'x' }), state: async () => null, kill: async () => false }, ledger: memoryOrderLedger(), account: () => 'cookrew-cloud', origin: () => 'https://api.cookrew.dev', device: () => 'provider-device', now: () => clock.at, sleep: async () => undefined })
+    const p = createProviderHost({ registry: reg.registry, eligible: () => true, vms: { capacityLeft: async () => null, capacity: async () => 4, list: async () => null, launch: async () => ({ ok: false, why: 'x' }), state: async () => null, kill: async () => false }, ledger: memoryOrderLedger(), account: () => 'cookrew-cloud', origin: () => 'https://api.cookrew.dev', device: () => 'provider-device', now: () => clock.at, sleep: async () => undefined })
     expect(await p.round()).toBe('failed')
     expect(reg.orders.get('ord-1')?.state).toBe('ready')
   })

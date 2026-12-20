@@ -380,6 +380,7 @@ import { fileAuditLog, SHARE_AUDIT_FILE } from './route/share-audit'
 import { createMagpieRemote } from './magpie-remote/setup'
 import { HeldPrompts, heldForTrust, spawnAfterTrust } from './trust-respawn'
 import { createSandboxHost } from './sandbox-host/host'
+import { readHugePages } from './sandbox-host/huge-pages'
 import { createCookrewCloud } from './cloud/setup'
 import { registerCloudIpc } from './cloud/cloud-ipc'
 import { PROVIDER_HOST_VAR } from './cloud/provider-eligible'
@@ -2115,6 +2116,7 @@ const magpieRemote = createMagpieRemote({
  */
 const sandboxHost = createSandboxHost({
   connection: () => readE2bConnection(),
+  hugePages: () => readHugePages(),
   sdk: (connection) => loadE2bSdk(connection),
   registry: {
     mintSandboxJoinCode: () => accounts.mintSandboxJoinCode(),
