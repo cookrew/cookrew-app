@@ -402,3 +402,65 @@ describe('herdr going quiet over an open turn', () => {
     expect(applied.at(-1)).toBeNull()
   })
 })
+
+// herdr's blocked rule wants "to navigate", which a narrow pane's question
+// footer drops, so it says done; after a restart (or a drained watch) no open
+// turn is on file either. The card rested into offline with the question up.
+describe('herdr at rest over a question it cannot read', () => {
+  const question = readFileSync(new URL('./fixtures/wait-choice/claude-ask-narrow-tabs.txt', import.meta.url), 'utf8')
+  const RESTING = `❯ fix the bug\n⏺ Stopped here\n${RULE}\n❯ \n${RULE}`
+
+  function resting(screen: { text: string | null }) {
+    const applied: (TurnPhase | null)[] = []
+    const timers: (() => void)[] = []
+    const reads = { count: 0 }
+    const menus: (string | undefined)[] = []
+    const gate = createBackendPhaseGate({
+      read: async () => {
+        reads.count += 1
+        return screen.text
+      },
+      current: () => null,
+      apply: (_id, phase) => void applied.push(phase),
+      menu: async (_id, rows) => void menus.push(rows),
+      turnOpen: () => false,
+      resting: () => true,
+      schedule: (run) => timers.push(run),
+      cancel: () => undefined
+    })
+    return { gate, applied, timers, reads, menus }
+  }
+
+  it('looks once, finds the question, holds it waiting with its menu', async () => {
+    const screen = { text: question as string | null }
+    const { gate, applied, menus, timers } = resting(screen)
+    gate.observe('t', null, true)
+    await settle()
+    await settle()
+    expect(applied[0]).toBe('waiting')
+    expect(menus.length).toBeGreaterThan(0)
+    // The sweep repeating done is no news while it holds.
+    gate.observe('t', null, true)
+    await settle()
+    expect(applied.filter((p) => p === null)).toEqual([])
+    // Answered: the pane rests, and the hold lets it go.
+    screen.text = RESTING
+    for (let i = 0; i < 4 && timers.length > 0; i += 1) {
+      timers.shift()?.()
+      await settle()
+      await settle()
+    }
+    expect(applied.at(-1)).toBeNull()
+  })
+
+  it('a resting pane with no question retracts, and the sweep reads it no more', async () => {
+    const { gate, applied, reads } = resting({ text: RESTING })
+    gate.observe('t', null, true)
+    await settle()
+    await settle()
+    gate.observe('t', null, true)
+    await settle()
+    expect(applied).toEqual([null])
+    expect(reads.count).toBe(1)
+  })
+})

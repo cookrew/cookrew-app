@@ -3572,7 +3572,11 @@ const herdrPhases = createBackendPhaseGate({
   },
   apply: (terminalId, phase, agent) => turns.observeBackendPhase(terminalId, phase, agent),
   menu: readPaneMenu,
-  turnOpen: (terminalId) => turns.turnOpen(terminalId)
+  turnOpen: (terminalId) => turns.turnOpen(terminalId),
+  resting: (terminalId) => {
+    const status = agentStatus(sessionNameFor(terminalId))
+    return status === 'idle' || status === 'done'
+  }
 })
 
 statusFeed()?.on('status', ({ sessionName, status }: StatusObservation) => {

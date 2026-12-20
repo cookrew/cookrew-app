@@ -43,6 +43,8 @@ const MAX_HOLD_READS = 150
 const MAX_CAPTURE_RETRIES = 3
 /** The word for herdr's silence over an open turn: its sweep repeats it every 30 s. */
 const QUIET = 'quiet'
+/** The word for a resting pane already looked at: the sweep's repeats read nothing. */
+const REST = 'rest'
 
 const asks = (rows: string): boolean => menuAsksOnScreen(rows) && !uiCommandOpen(rows)
 
@@ -65,6 +67,11 @@ export interface BackendPhaseGateDeps {
   menu?: (terminalId: string, rows?: string) => Promise<void>
   /** The agent's own file has not closed its last turn (TurnTracker.turnOpen). Asked on every sweep: must be cheap. */
   turnOpen?: (terminalId: string) => boolean
+  /**
+   * herdr names a live agent pane at rest (idle/done). Its detector can be wrong
+   * about a question it cannot read, so such a pane is looked at once. Cheap.
+   */
+  resting?: (terminalId: string) => boolean
   schedule?: (run: () => void, ms: number) => unknown
   cancel?: (handle: unknown) => void
 }
@@ -213,6 +220,36 @@ export function createBackendPhaseGate(deps: BackendPhaseGateDeps): BackendPhase
     )
   }
 
+  /** One resting pane read at a time: a restart finds every idle agent at once. */
+  let probes: Promise<void> = Promise.resolve()
+
+  /**
+   * HERDR AT REST OVER A QUESTION IT CANNOT READ (owner, 2026-12-20): on a
+   * narrow pane Claude shortens the question footer to "enter to select · esc
+   * to cancel", herdr's blocked rule wants "to navigate", and it says done.
+   * With no open turn on file (a restart, a drained watch) nothing else looked,
+   * and the card rested into offline with the question up. Look once; a
+   * question found is held like any confirmed one.
+   */
+  const probeRest = (terminalId: string, agent: boolean, mine: number): void => {
+    clearTimer(terminalId)
+    const look = async (): Promise<void> => {
+      if (seq.get(terminalId) !== mine) return
+      const rows = await (deps.readRows ?? deps.read)(terminalId)
+      if (seq.get(terminalId) !== mine) return
+      if (rows === null || !asks(rows)) {
+        deps.apply(terminalId, null, agent)
+        return
+      }
+      questions.add(terminalId)
+      last.set(terminalId, QUIET)
+      deps.apply(terminalId, 'waiting', agent)
+      void deps.menu?.(terminalId, rows).catch(() => undefined)
+      hold(terminalId, agent, mine)
+    }
+    probes = probes.then(look, look).catch(() => undefined)
+  }
+
   return {
     observe: (terminalId, phase, agent) => {
       // A confirmed question can outlast the file watcher and herdr's blocked word.
@@ -224,6 +261,14 @@ export function createBackendPhaseGate(deps: BackendPhaseGateDeps): BackendPhase
         observed += 1
         seq.set(terminalId, observed)
         hold(terminalId, agent, observed)
+        return
+      }
+      if (phase === null && agent && deps.resting?.(terminalId)) {
+        if (last.get(terminalId) === REST) return
+        last.set(terminalId, REST)
+        observed += 1
+        seq.set(terminalId, observed)
+        probeRest(terminalId, agent, observed)
         return
       }
       // A retraction passes at once and forgets the terminal: a read still in
