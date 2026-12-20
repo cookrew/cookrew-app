@@ -139,7 +139,8 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 			}
 			k.Glyph(c, "search", fieldInk, 14)
 			ui.Box(c).Size(128, 26).Clip().Children(func() {
-				ui.Text(c, "Search agents, browsers, notes").Font(k.face()).FontSize(14).Italic().TextColor(fieldInk).NoWrap().MarginY(4)
+				// Ends in an ellipsis where it meets the box's edge, not cut through a letter.
+				ui.Text(c, "Search agents, browsers, notes").Font(k.face()).FontSize(14).Italic().TextColor(fieldInk).SingleLine().MaxWidth(128).MarginY(4)
 			})
 			ui.Spacer(c)
 			if n := s.needsYouHere(); n > 0 {

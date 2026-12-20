@@ -360,7 +360,9 @@ func (s *Store) viewTools(c *ui.Context, k Ink) {
 	// NOTHING AT THE AGENTS STOP (owner 12-17, S24: 「⊞ 2 3 4 5 ⤢ 这个可以去掉了吧」): the crew grid
 	// those columns laid out is gone (the chat page is the only Agents page), so the picker set
 	// nothing; remote desktop is in the box's ＋ (chat_side_new.go · makerArtifactRows).
-	if (desk || s.stop == StopWorkspaces) && s.stop != StopAgents {
+	// Nor over an agent or an artifact in full: the bar's top right is the card's own head,
+	// its × under the tool (an artifact opened from the Shelf is the Artifacts stop).
+	if (desk || s.stop == StopWorkspaces) && s.stop != StopAgents && s.item == "" && s.full == "" {
 		s.viewToolsBar(c, k, seg)
 	} else {
 		steadyGap(c)

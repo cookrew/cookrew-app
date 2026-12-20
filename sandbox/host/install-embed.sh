@@ -11,8 +11,10 @@ set -euo pipefail
 
 DIR=/data/e2b
 COMMIT=75d4fae5065c4a0ebf3a2c4dfeb28f79d8fd9d99
-# 2 MiB pages: 4096 = 8 GiB. A running 2 GB device holds ~1.6 GB of it (measured 2026-11-29).
-HUGEPAGES=${HUGEPAGES:-4096}
+# 2 MiB pages: 6144 = 12 GiB. A running 2 GB device holds 2 GB of it (measured 2026-12-20: with 4096,
+# a fourth device crashed as it started and no template build ran while three were up). Four devices
+# and one build VM are 5120.
+HUGEPAGES=${HUGEPAGES:-6144}
 MAX_SANDBOXES=${MAX_SANDBOXES:-10}
 HERE=$(cd "$(dirname "$0")" && pwd)
 

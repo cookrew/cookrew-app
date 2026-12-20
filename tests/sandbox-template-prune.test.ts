@@ -132,6 +132,16 @@ describe('sandbox/host/template-follow.sh · prune', () => {
     expect(follow).toContain('node template-running.mjs" >"$list" 2>>"$SHIP/prune-follow.log"')
   })
 
+  it('tries a failed version three times, and waits without a mark when huge pages are short', () => {
+    expect(follow).toContain('TRIES=3')
+    expect(follow).toContain('[ "$tries" -lt "$TRIES" ] || exit 0')
+    expect(follow).toContain('echo "$V $((tries + 1))" >"$SHIP/follow.failed"')
+    const wait = follow.indexOf('huge pages free, a build needs')
+    expect(wait).toBeGreaterThan(-1)
+    expect(wait).toBeLessThan(follow.indexOf("build '--alias cookrew-device-test' test"))
+    expect(follow.slice(wait, wait + 80)).toContain('exit 0')
+  })
+
   it('is installed with the prune and the lister beside it', () => {
     const install = readFileSync('sandbox/host/install-follow.sh', 'utf8')
     expect(install).toContain('template-prune.py')

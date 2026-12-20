@@ -18,6 +18,9 @@ SHIP=${COOKREW_SHIP:-/home/$RUN_AS/ship}
 # The folder template builds run in: its node_modules holds the e2b SDK.
 TPL=${COOKREW_TEMPLATE_DIR:-$SHIP/tpl-0849}
 MIN_FREE_GB=${COOKREW_MIN_FREE_GB:-15}
+# A build VM is 2 GB: 1024 pages of 2 MiB, and some to spare.
+BUILD_PAGES=${COOKREW_BUILD_PAGES:-1152}
+TRIES=3
 LOG=$SHIP/follow.log
 HERE=$(cd "$(dirname "$0")" && pwd)
 
@@ -54,11 +57,21 @@ have=$(cat "$SHIP/template.version" 2>/dev/null || true)
 [ "$V" = "$have" ] && exit 0
 # Never backwards: a template newer than the latest release stays.
 [ "$(printf '%s\n%s\n' "$V" "$have" | sort -V | tail -1)" = "$V" ] || exit 0
-[ "$(cat "$SHIP/follow.failed" 2>/dev/null || true)" = "$V" ] && exit 0
+# A version that failed is tried again on the next runs, three times in all: a build can die of
+# something that passes (2026-12-20: no memory for the build VM while three sandboxes ran), and a
+# mark that never lifts leaves the template behind until the next release.
+tries=0
+if read -r failed_v failed_n <"$SHIP/follow.failed" 2>/dev/null && [ "$failed_v" = "$V" ]; then tries=${failed_n:-1}; fi
+[[ $tries =~ ^[0-9]+$ ]] || tries=$TRIES
+[ "$tries" -lt "$TRIES" ] || exit 0
 [ "$URL" != "-" ] || { say "$V has no Linux archive yet"; exit 0; }
 [[ $DIGEST =~ ^sha256:[0-9a-f]{64}$ ]] || { say "$V: the archive has no sha256 digest; not taken"; exit 0; }
 
-fail() { say "FAILED $V: $*"; echo "$V" >"$SHIP/follow.failed"; exit 1; }
+fail() { say "FAILED $V (try $((tries + 1)) of $TRIES): $*"; echo "$V $((tries + 1))" >"$SHIP/follow.failed"; exit 1; }
+# A build starts a VM of its own, in huge pages. With too few free it dies of "cannot allocate
+# memory", and a sandbox started beside it can too: wait for a later run, and mark nothing.
+pages=$(awk '/^HugePages_Free:/ {f = $2} /^HugePages_Rsvd:/ {r = $2} END {print f - r}' /proc/meminfo)
+if [ "$pages" -lt "$BUILD_PAGES" ]; then say "$V waits: $pages huge pages free, a build needs $BUILD_PAGES"; exit 0; fi
 trap 'fail "line $LINENO"' ERR
 
 say "template $have -> $V"
