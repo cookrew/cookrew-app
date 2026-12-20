@@ -26,7 +26,7 @@ import { writeFileAtomic } from './atomic-file'
  *
  * state.json says how far it got after every step, written atomically; a
  * sentence for a person on failure, never the code or any token. A restart
- * after `ready` does nothing at all.
+ * after `ready` sets nothing up again: it only starts the workspace's agents.
  */
 
 export const SANDBOX_BOOT_VAR = 'COOKREW_SANDBOX_BOOT'
@@ -293,10 +293,24 @@ function agentStep(deps: SandboxBootDeps, boot: SandboxBootFile, workspaceId: st
   return deps.createCard({ preset: agent.preset, name: agent.name, cwd: boot.workspace.dir, orch: true, ...(firstTask ? { prompt: firstTask } : {}) }).id
 }
 
+/** Every agent of the sandbox's workspace, started. Never throws: a card that will not start is not the boot's failure. */
+function wakeAll(deps: SandboxBootDeps, workspaceId: string | undefined): void {
+  if (!workspaceId || !deps.wake) return
+  try {
+    for (const card of deps.cards(workspaceId)) deps.wake(card.id)
+  } catch (error) {
+    console.error('[cookrew] sandbox boot: the agents could not be started:', error instanceof Error ? error.message : 'unknown')
+  }
+}
+
 /** Run the boot once. Never throws: what went wrong is in state.json and in the answer. */
 export async function runSandboxBoot(deps: SandboxBootDeps): Promise<BootOutcome> {
   const prior = deps.files.readState()
-  if (prior?.step === 'ready') return { step: 'ready' }
+  if (prior?.step === 'ready') {
+    // The app started again on a sandbox that is set up: nobody views it, so its agents are started here too.
+    wakeAll(deps, prior.workspaceId)
+    return { step: 'ready' }
+  }
   let progress: Omit<SandboxBootState, 'step' | 'at'> = {}
   const mark = (step: SandboxStep, more: Omit<SandboxBootState, 'step' | 'at'> = {}): void => {
     progress = { ...progress, ...more }
@@ -327,7 +341,7 @@ export async function runSandboxBoot(deps: SandboxBootDeps): Promise<BootOutcome
     mark('workspace', { workspaceId: workspaceStep(deps, boot) })
     const cardId = agentStep(deps, boot, progress.workspaceId ?? '')
     if (cardId !== null) mark('agent', { cardId })
-    for (const card of deps.cards(progress.workspaceId ?? '')) deps.wake?.(card.id)
+    wakeAll(deps, progress.workspaceId)
     mark('ready')
     return { step: 'ready' }
   } catch (error) {

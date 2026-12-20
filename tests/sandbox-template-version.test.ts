@@ -65,6 +65,27 @@ describe('sandbox/template/build.mjs · Chrome', () => {
   })
 })
 
+/**
+ * THE TEMPLATE FOLLOWS THE RELEASES (2026-12-20): a host rebuilds it by itself, and a
+ * release becomes the live template only after a test template of it passed the probe.
+ */
+describe('sandbox/host/template-follow.sh', () => {
+  const follow = readFileSync('sandbox/host/template-follow.sh', 'utf8')
+
+  it('builds and probes a test template before the live one, and probes that too', () => {
+    const steps = ["build '--alias cookrew-device-test' test", 'probe cookrew-device-test test', "build '' live", 'probe cookrew-device live', 'template.version']
+    const at = steps.map((step) => follow.lastIndexOf(step))
+    expect(at.every((index) => index > -1)).toBe(true)
+    expect([...at].sort((a, b) => a - b)).toEqual(at)
+  })
+
+  it('takes an archive only with the digest the release gives, and leaves a failed version alone', () => {
+    expect(follow).toContain('does not match its digest')
+    expect(follow).toMatch(/follow\.failed/)
+    expect(follow).toContain('set -Eeuo pipefail')
+  })
+})
+
 // A test template beside the live one (version manager, 2026-12-05): --alias names it.
 describe('sandbox/template/build.mjs · --alias', () => {
   it('builds the template hosts start unless told another name, and refuses a name E2B would not take', async () => {
