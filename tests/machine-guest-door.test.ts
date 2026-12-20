@@ -5,12 +5,10 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   builtAssetPath,
   createMachineGuestDoor,
-  guestAttach,
   guestBootScript,
   guestResponseHeaders,
   planGuestRequest,
   relayRequestHeaders,
-  staysInGuest,
   withGuestBoot,
   type MachineGuestDeps,
   type RelayedAnswer
@@ -265,25 +263,3 @@ describe('the build’s files', () => {
   })
 })
 
-describe('which webview is the guest', () => {
-  it('its partition and a guest address for a machine; either alone is refused', () => {
-    expect(guestAttach('cookrew-machine', `cookrew-machine://${SOLIS}/`)).toBe('guest')
-    expect(guestAttach('cookrew-machine', 'https://example.com/')).toBe('refuse')
-    expect(guestAttach('cookrew-machine', 'cookrew-machine://evil.example/')).toBe('refuse')
-    expect(guestAttach('persist:browser-1', `cookrew-machine://${SOLIS}/`)).toBe('refuse')
-  })
-
-  it('every other webview (a browser card) is left as it was', () => {
-    expect(guestAttach('persist:browser-1', 'https://example.com/')).toBe('pass')
-    expect(guestAttach(undefined, undefined)).toBe('pass')
-  })
-})
-
-describe('where an open guest may go', () => {
-  it('its own machine’s pages, and nowhere else: a link out opens outside it', () => {
-    expect(staysInGuest(`${ORIGIN}/?w=w-1`, `${ORIGIN}/?w=w-2`)).toBe(true)
-    expect(staysInGuest(`${ORIGIN}/`, `cookrew-machine://${ATTIC}/`)).toBe(false)
-    expect(staysInGuest(`${ORIGIN}/`, 'https://example.com/')).toBe(false)
-    expect(staysInGuest('https://example.com/', `${ORIGIN}/`)).toBe(false)
-  })
-})

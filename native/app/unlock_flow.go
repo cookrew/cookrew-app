@@ -11,8 +11,8 @@ import (
 // Unlocking a Mac from away (use/unlock-flow.ts, use/unlock-vault.ts) and
 // setting a browser up to (use/unlock-grant-flow.ts). The door is an
 // interface: a page the Mac served itself asks it directly; anywhere else
-// the password only travels inside the sealed session, which this client
-// does not open yet (unlockNeedsSeal).
+// the password only travels inside the sealed session the connect code opens
+// (unlockNeedsSeal without one).
 
 type unlockBegin struct {
 	OK        bool   `json:"ok"`
@@ -50,6 +50,8 @@ type unlockVault struct {
 	pins   map[string]string
 	secret map[string]string
 	boxes  map[string]rememberedBox
+	// save keeps a pin past this run (unlock_kept.go); nil keeps it only in memory.
+	save func(machine, key string)
 }
 
 func newUnlockVault() *unlockVault {
@@ -70,7 +72,18 @@ func (v *unlockVault) trust(machine, key string) string {
 	return "changed"
 }
 
-func (v *unlockVault) pin(machine, key string) { v.mu.Lock(); v.pins[machine] = key; v.mu.Unlock() }
+func (v *unlockVault) pin(machine, key string) {
+	v.mu.Lock()
+	v.pins[machine] = key
+	v.mu.Unlock()
+	v.kept(machine, key)
+}
+
+func (v *unlockVault) kept(machine, key string) {
+	if v.save != nil {
+		v.save(machine, key)
+	}
+}
 
 func (v *unlockVault) remember(machine, password string) {
 	v.mu.Lock()
@@ -97,6 +110,7 @@ func (v *unlockVault) repin(machine, key string) {
 	delete(v.boxes, machine)
 	v.pins[machine] = key
 	v.mu.Unlock()
+	v.kept(machine, key)
 }
 
 func (v *unlockVault) keepBox(machine string, b rememberedBox) {

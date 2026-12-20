@@ -1,5 +1,4 @@
 import { chmodSync, mkdirSync, readFileSync, statSync } from 'node:fs'
-import { homedir } from 'node:os'
 import path from 'node:path'
 import { cookrewHome } from './cookrew-home'
 import { writeFileAtomic } from './turn-annotations'
@@ -254,25 +253,6 @@ export class AgentExportStore {
   }
 
   /**
-   * Revoke a caller at one workspace. MARKED, not deleted — see `revokedAt`.
-   *
-   * Its outstanding credentials still expire on their own; what this guarantees
-   * is that they stop entitling anyone immediately, because the gate reads
-   * enrolment live at every call rather than trusting a minted token.
-   */
-  revoke(workspaceId: string, sub: string, at: number = Date.now()): void {
-    const record = this.read()
-    this.write({
-      ...record,
-      enrolled: record.enrolled.map((c) =>
-        c.workspaceId === workspaceId && c.sub === sub && c.revokedAt === undefined
-          ? { ...c, revokedAt: at }
-          : c
-      )
-    })
-  }
-
-  /**
    * Undo a revoke, restoring EXACTLY the prior grant set.
    *
    * Exact by construction rather than by bookkeeping: revoking never touched a
@@ -335,17 +315,6 @@ export class AgentExportStore {
         ),
         { ...grant, callers: [...grant.callers] }
       ]
-    })
-  }
-
-  /** Withdraw an export. The agent stops being addressable immediately. */
-  unexport(workspaceId: string, nodeId: string): void {
-    const record = this.read()
-    this.write({
-      ...record,
-      exports: record.exports.filter(
-        (e) => !(e.workspaceId === workspaceId && e.nodeId === nodeId)
-      )
     })
   }
 

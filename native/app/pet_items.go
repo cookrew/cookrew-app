@@ -120,31 +120,3 @@ var jsUpperCaser = cases.Upper(language.Und)
 
 // jsUpper is String.prototype.toUpperCase (its full mappings: ß → SS).
 func jsUpper(s string) string { return jsUpperCaser.String(s) }
-
-// petNoteLetter is a note's face: its name's first character, upper case, or a dot.
-func petNoteLetter(title string) string {
-	t := jsTrim(title)
-	if t == "" {
-		return "·"
-	}
-	r := []rune(t)[0]
-	if r > 0xFFFF {
-		// charAt(0) is half of it: a lone surrogate, which reads as U+FFFD.
-		return "\uFFFD"
-	}
-	if u := jsUpper(string(r)); u != "" {
-		return u
-	}
-	return "·"
-}
-
-// petBrowserLetter is a browser's seal with no picture and no icon: its first letter or digit.
-func petBrowserLetter(title string) string {
-	t := strings.TrimLeftFunc(jsTrim(title), func(r rune) bool {
-		return !(r >= 'A' && r <= 'Z' || r >= 'a' && r <= 'z' || r >= '0' && r <= '9')
-	})
-	if t == "" {
-		return "·"
-	}
-	return strings.ToUpper(t[:1])
-}

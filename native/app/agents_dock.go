@@ -233,19 +233,20 @@ func (s *Store) dockTable(c *ui.Context, k Ink, wide bool) {
 		s.dockRecommendRow(c, k, wide)
 	}
 	sandboxes, devices := dockSandboxesFirst(s.dockMachines())
+	focus := s.dockSandboxFocus()
 	for _, m := range sandboxes {
-		s.dockMachineRows(c, k, m, wide)
+		s.dockMachineRows(c, k, m, wide, focus)
 	}
-	s.dockOrders(c, k, wide)
+	s.dockOrders(c, k, wide, focus)
 	for _, m := range devices {
-		s.dockMachineRows(c, k, m, wide)
+		s.dockMachineRows(c, k, m, wide, focus)
 	}
 }
 
 // dockMachineRows is a machine's line, then its workspaces' rows when it can be read.
-func (s *Store) dockMachineRows(c *ui.Context, k Ink, m *Machine, wide bool) {
+func (s *Store) dockMachineRows(c *ui.Context, k Ink, m *Machine, wide bool, focus dockFocus) {
 	read := m.Snapshot != nil && m.Says() == ""
-	s.dockMachine(c, k, m, wide, read)
+	s.dockMachine(c, k, m, wide, read, focus)
 	if !read {
 		return
 	}
@@ -256,7 +257,7 @@ func (s *Store) dockMachineRows(c *ui.Context, k Ink, m *Machine, wide bool) {
 
 // dockMachine is a machine's line: its light, and opened, its name and what it
 // reads. A press on another machine's line goes into it.
-func (s *Store) dockMachine(c *ui.Context, k Ink, m *Machine, wide, read bool) {
+func (s *Store) dockMachine(c *ui.Context, k Ink, m *Machine, wide, read bool, focus dockFocus) {
 	row := ui.Row(c.Key("dock-m-"+m.ID)).FillWidth().Height(dockHead).Padding(0, 14).Gap(8).AlignItems(ui.Center)
 	if !wide {
 		row.Justify(ui.Center)
@@ -300,7 +301,7 @@ func (s *Store) dockMachine(c *ui.Context, k Ink, m *Machine, wide, read bool) {
 			words = m.Says()
 		}
 		ui.Text(c, words).Font(Mono).FontSize(9.5).TextColor(k.Muted).SingleLine().Shrink(1).MinWidth(0)
-		s.dockMachineActs(c, k, m)
+		s.dockMachineActs(c, k, m, focus)
 	})
 }
 
@@ -443,18 +444,30 @@ func (s *Store) dockDetail(c *ui.Context, k Ink, m *Machine, ws *FleetWorkspace,
 func (s *Store) dockFootRow(c *ui.Context, k Ink, wide bool) {
 	d := &s.adock
 	ui.Row(c).FillWidth().Height(dockFoot).Padding(0, 12).Gap(8).AlignItems(ui.Center).BorderWidth(1, 0, 0, 0).BorderColor(k.Hair2).Children(func() {
-		btn := func(word, label string, click func()) {
-			ui.Box(c).Height(28).Padding(0, 9).Radius(k.R(8)).Background(k.Paper2).AlignItems(ui.Center).Justify(ui.Center).
-				Key("dock-" + label).Label(label).Cursor(ui.CursorPointer).OnClick(click).Children(func() {
+		btnKeyed := func(word, label, key string, disabled bool, click func()) {
+			b := ui.Box(c).Height(28).Padding(0, 9).Radius(k.R(8)).Background(k.Paper2).AlignItems(ui.Center).Justify(ui.Center).
+				Key(key).Label(label).Children(func() {
 				ui.Text(c, word).Font(Mono).FontSize(11).TextColor(k.Ink).NoWrap()
 			})
+			tapButton(b, k.Ink, k.R(8), disabled, click)
 		}
+		btn := func(word, label string, click func()) { btnKeyed(word, label, "dock-"+label, false, click) }
 		// One way to make a room (dock_room.go): a folder here, a sandbox, or a device paired in.
 		if !wide {
 			btn("＋", "New room", s.openRoom)
 			return
 		}
 		btn("＋ Room", "New room", s.openRoom)
+		// The account's sandbox: Share and Remove beside ＋ Room (owner 12-20), not squeezed into its line.
+		focus := s.dockSandboxFocus()
+		if s.dockSharesHere(focus.machine) {
+			id := focus.machine.ID
+			btnKeyed("Share", "Share", "dock-share-"+id, false, func() { s.p7RoomSheetOpen(id) })
+		}
+		if p, _ := s.sandboxes(); p != nil && focus.order != nil {
+			label, key, disabled, click := s.dockOrderActOf(p, *focus.order)
+			btnKeyed(label, label, key, disabled, click)
+		}
 		ui.Box(c).Grow(1).Height(1)
 		if s.p6.narrow {
 			// No Close on a phone (owner 12-18): the title again, or a press beside it, puts it away.
@@ -540,7 +553,7 @@ func dockSandboxLine(p *sandboxPanel) string {
 
 // dockOrders is the devices on their way (sandbox orders not yet a machine),
 // each a row with its state and Remove or Dismiss, then the sandboxes' line.
-func (s *Store) dockOrders(c *ui.Context, k Ink, wide bool) {
+func (s *Store) dockOrders(c *ui.Context, k Ink, wide bool, focus dockFocus) {
 	p, _ := s.sandboxes()
 	if p == nil {
 		return
@@ -563,7 +576,9 @@ func (s *Store) dockOrders(c *ui.Context, k Ink, wide bool) {
 				}
 				ui.Text(c, words).Font(Mono).FontSize(9.5).TextColor(k.Muted).SingleLine()
 			})
-			s.dockOrderAct(c, k, p, o)
+			if focus.order == nil || focus.order.ID != o.ID {
+				s.dockOrderAct(c, k, p, o)
+			}
 		})
 	}
 	if line := dockSandboxLine(p); line != "" && wide {
@@ -573,32 +588,90 @@ func (s *Store) dockOrders(c *ui.Context, k Ink, wide bool) {
 
 // dockOrderAct is an order's one button: Dismiss a failed one, else Remove (Removing…, Ending).
 func (s *Store) dockOrderAct(c *ui.Context, k Ink, p *sandboxPanel, o sandboxOrder) {
-	id := o.ID
-	if o.State == "failed" {
-		dockSmallButton(c, k, "Dismiss", "dock-dismiss-"+id, false, func() { s.dismissOrder(p, id) })
-		return
-	}
-	label, removing := sandboxRemoveWords(p, o)
-	dockSmallButton(c, k, label, "dock-remove-"+id, p.busy != "" || removing || o.State == "ending", func() { s.endSandbox(p, id) })
+	label, key, disabled, click := s.dockOrderActOf(p, o)
+	dockSmallButton(c, k, label, key, disabled, click)
 }
 
-// dockMachineActs is what a machine's line offers in the table: SHARE for a
-// sandbox or an open room of it, Remove for a sandbox this account ordered.
-func (s *Store) dockMachineActs(c *ui.Context, k Ink, m *Machine) {
-	s.dockPairAct(c, k, m) // the phone app: a machine that asks to be paired first
-	own := p7RoomsOwn(s.p7Devices.rows, m.ID)
-	if (own != nil && own.State == "open") || (own == nil && m.sandboxDevice) {
-		id := m.ID
-		dockSmallButton(c, k, "Share", "dock-share-"+id, false, func() { s.p7RoomSheetOpen(id) })
+// dockOrderActOf is an order's one button, as words: Dismiss a failed one, else Remove (Removing…, Ending).
+func (s *Store) dockOrderActOf(p *sandboxPanel, o sandboxOrder) (label, key string, disabled bool, click func()) {
+	id := o.ID
+	if o.State == "failed" {
+		return "Dismiss", "dock-dismiss-" + id, false, func() { s.dismissOrder(p, id) }
+	}
+	label, removing := sandboxRemoveWords(p, o)
+	return label, "dock-remove-" + id, p.busy != "" || removing || o.State == "ending", func() { s.endSandbox(p, id) }
+}
+
+// dockFocus is the sandbox the foot's Share and Remove act on: the current sandbox,
+// the only sandbox in the list, or an unambiguous pending order.
+type dockFocus struct {
+	machine *Machine
+	order   *sandboxOrder
+}
+
+func (s *Store) dockSandboxFocus() dockFocus {
+	var f dockFocus
+	var count int
+	for _, m := range s.dockMachines() {
+		if !m.sandboxDevice {
+			continue
+		}
+		count++
+		if m.Local || f.machine == nil {
+			f.machine = m
+		}
+	}
+	if count > 1 && !f.machine.Local {
+		return dockFocus{}
 	}
 	p, _ := s.sandboxes()
 	if p == nil {
-		return
+		return f
 	}
-	for _, o := range p.orders {
-		if o.DeviceID != nil && *o.DeviceID == m.ID {
-			s.dockOrderAct(c, k, p, o)
-			return
+	if f.machine != nil {
+		f.order = dockOrderFor(p, f.machine.ID)
+		return f
+	}
+	if _, pending, _ := s.deviceExtras(); len(pending) == 1 && pending[0].State != "failed" {
+		f.order = &pending[0]
+	}
+	return f
+}
+
+func dockOrderFor(p *sandboxPanel, deviceID string) *sandboxOrder {
+	for i := range p.orders {
+		o := &p.orders[i]
+		if o.State != "ended" && o.State != "failed" && o.DeviceID != nil && *o.DeviceID == deviceID {
+			return o
+		}
+	}
+	return nil
+}
+
+// dockSharesHere: the foot's Share, for the sandbox in focus. The one stood in shares too where it is
+// reached from a phone or the console (its sheet's room calls are the phone's own, Store.Rooms); a
+// sandbox's own app shares nothing of itself.
+func (s *Store) dockSharesHere(m *Machine) bool {
+	if m == nil || (m.Local && !s.PathRelayed) {
+		return false
+	}
+	own := p7RoomsOwn(s.p7Devices.rows, m.ID)
+	return (own != nil && own.State == "open") || (own == nil && m.sandboxDevice)
+}
+
+// Pair is device-specific. So are sandbox actions that have no unambiguous target in the footer.
+func (s *Store) dockMachineActs(c *ui.Context, k Ink, m *Machine, focus dockFocus) {
+	s.dockPairAct(c, k, m)
+	if focus.machine != nil && focus.machine.ID == m.ID {
+		return // the footer has those actions
+	}
+	if s.dockSharesHere(m) {
+		id := m.ID
+		dockSmallButton(c, k, "Share", "dock-share-"+id, false, func() { s.p7RoomSheetOpen(id) })
+	}
+	if p, _ := s.sandboxes(); p != nil {
+		if o := dockOrderFor(p, m.ID); o != nil {
+			s.dockOrderAct(c, k, p, *o)
 		}
 	}
 }

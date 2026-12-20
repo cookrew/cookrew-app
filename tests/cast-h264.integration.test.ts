@@ -34,7 +34,7 @@ async function encoderChrome(url: string): Promise<{ page: EncoderPage; close: (
     `--user-data-dir=${profile}`,
     '--remote-debugging-port=0',
     '--no-first-run',
-    // cast-encoder-window.ts: backgroundThrottling is off, so here too.
+    // An encoder page must keep encoding while hidden: background throttling off.
     '--disable-background-timer-throttling',
     '--disable-renderer-backgrounding',
     '--disable-backgrounding-occluded-windows',

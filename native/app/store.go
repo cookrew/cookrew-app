@@ -207,6 +207,9 @@ type Store struct {
 	OnConsole bool
 	// Kept is the host's lasting storage (the phone's Kept, the desktop's file); nil keeps nothing (sandbox_dismiss.go).
 	Kept keptKV
+	// MachineID is the machine this store reads through the relay ("" on the machine's own
+	// window): what this device holds for it in Kept (its connect code, its unlock key) is read by it.
+	MachineID string
 	// Clouds orders and ends cloud sandboxes where the source does not (the console's registry routes).
 	Clouds source.CloudSandboxes
 	// Rooms is the owner's room calls where the source has none (the phone app's console, phone_rooms.go).
@@ -242,8 +245,7 @@ type Store struct {
 	creating  *workspaceCreate
 	wall      *workspaceWall
 	moreOpen  bool
-	skinSheet bool      // the skin picker (skin_sheet.go)
-	pets      petTroops // the pet troops (pet_cards.go), for whoever mounts them
+	skinSheet bool // the skin picker (skin_sheet.go)
 	board     *boardPanel
 	inspector *detailPanel
 	// first is the first run (firstrun.go); nil until main says its stage.

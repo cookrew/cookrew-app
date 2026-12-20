@@ -118,6 +118,8 @@ func (s *Store) applyAccount(list []AccountMachine) {
 		if a.Current {
 			local.ID = a.ID
 			local.Name = a.Name
+			// The machine this store stands in may itself be a sandbox (a phone opens into one): its line offers SHARE.
+			local.sandboxDevice = a.Sandbox != nil
 		}
 	}
 	out = append(out, *local)

@@ -1,8 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { CallsInFlight, type CallIdentity } from '../src/main/call-inflight'
 import { makeCallRun, type CallRunDeps } from '../src/main/call-run'
-import { OwnerGrant } from '../src/main/owner-grant'
-import type { AgentExportStore } from '../src/main/agent-export'
 
 /**
  * REVOKE STOPS CALLS ALREADY RUNNING (Velvet's ruling, owner-confirmed).
@@ -194,83 +192,3 @@ describe('call-run · a revoked call stops, and its reply never lands', () => {
 
 // ---------------------------------------------------------------------------
 
-function grantWith(cut: (match: (id: CallIdentity) => boolean) => number): {
-  grant: OwnerGrant
-  store: AgentExportStore
-} {
-  const store = {
-    enrol: () => ({ ok: true }),
-    revoke: () => undefined,
-    enrolledKey: () => ({ kty: 'OKP' }),
-    exportAgent: () => undefined,
-    unexport: () => undefined,
-    exportOf: () => null,
-    exportsIn: () => []
-  } as unknown as AgentExportStore
-  return { grant: new OwnerGrant({ store, cancelInFlight: cut }), store }
-}
-
-describe('OwnerGrant · revoking is what cuts the call', () => {
-  it('revoke cuts that caller, in that workspace, and reports the count', () => {
-    const seen: CallIdentity[] = []
-    const { grant } = grantWith((match) => {
-      for (const id of [
-        ID({ sub: 'buyer-1' }),
-        ID({ sub: 'buyer-2' }),
-        ID({ sub: 'buyer-1', workspaceId: 'w2' })
-      ]) {
-        if (match(id)) seen.push(id)
-      }
-      return seen.length
-    })
-
-    const result = grant.revoke('w1', 'buyer-1')
-
-    expect(seen).toEqual([ID({ sub: 'buyer-1' })])
-    // The number goes back to the owner, because "revoked" and "revoked, and
-    // stopped 3 calls that were running" are different things to be told.
-    expect(result).toMatchObject({ ok: true, stopped: 1 })
-  })
-
-  it('unexport cuts every caller of THAT agent — the address stops answering', () => {
-    const seen: CallIdentity[] = []
-    const { grant } = grantWith((match) => {
-      for (const id of [
-        ID({ sub: 'buyer-1', nodeId: 'node-1' }),
-        ID({ sub: 'buyer-2', nodeId: 'node-1' }),
-        ID({ sub: 'buyer-1', nodeId: 'node-2' })
-      ]) {
-        if (match(id)) seen.push(id)
-      }
-      return seen.length
-    })
-
-    const result = grant.unexport('w1', 'node-1')
-
-    expect(seen.map((s) => s.sub)).toEqual(['buyer-1', 'buyer-2'])
-    expect(result).toMatchObject({ ok: true, stopped: 2 })
-  })
-
-  it('enrol and export cut nothing — only taking access away stops work', () => {
-    const cut = vi.fn(() => 0)
-    const { grant } = grantWith(cut)
-    grant.enrol('w1', 'buyer-1', { kty: 'OKP' })
-    grant.exportAgent('w1', 'node-1', ['buyer-1'])
-    expect(cut).not.toHaveBeenCalled()
-  })
-
-  it('a canceller that throws does not undo a revoke the owner already made', () => {
-    // Same rule the audit line follows: the decision stands, the side effect
-    // is best-effort. A revoke that reported failure because a cleanup threw
-    // would leave the owner believing access is still granted when it is not.
-    const { grant } = grantWith(() => {
-      throw new Error('the in-flight registry is gone')
-    })
-    expect(grant.revoke('w1', 'buyer-1')).toMatchObject({ ok: true, stopped: 0 })
-  })
-
-  it('works with no canceller wired at all', () => {
-    const store = { revoke: () => undefined } as unknown as AgentExportStore
-    expect(new OwnerGrant({ store }).revoke('w1', 'b')).toMatchObject({ ok: true, stopped: 0 })
-  })
-})

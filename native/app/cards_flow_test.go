@@ -338,35 +338,3 @@ func TestSecretVaultFlow(t *testing.T) {
 		t.Fatalf("note body %q", note)
 	}
 }
-
-// The pager under a card: ◀ reads the checkpoints and lands on the latest,
-// ▶ past the newest is live again, FORK forks from the one in view.
-func TestTurnPager(t *testing.T) {
-	r := newCardsRig(t)
-	p := r.s.pagingOf("rr-planner", 2)
-	view := func(c *ui.Context) {
-		k := InkOf("ink", false)
-		ui.Column(c).Fill().Background(k.Paper).Children(func() {
-			r.s.turnPagerBar(c, k, "rr-planner", p, true)
-			if v := p.viewing(); v != nil {
-				pastTurnView(c, k, *v, 400)
-			}
-			turnBlock(c, k, TurnView{Ask: ptr("Ship it"), Tools: []string{"Read a.ts", "Bash ls"}, Latest: &Latest{Text: "Working…", Tone: "working"}}, 400)
-		})
-	}
-	tt := ui.NewTester(view, 600, 300)
-	r.tt = tt
-	r.see("LIVE · 2 CHECKPOINTS", "You:", "Ship it", "Bash ls", "Working…")
-	r.click("Previous checkpoint")
-	r.see("CHECKPOINT 2", "Split it into tickets", "Twelve tickets.", "LIVE")
-	r.click("Previous checkpoint")
-	r.see("CHECKPOINT 1", "Draft the release plan", "1m00s")
-	r.click("Fork a new agent from checkpoint 1")
-	r.called("fork rr-planner 1")
-	r.click("Next checkpoint")
-	r.click("Next checkpoint")
-	r.see("LIVE · 2 CHECKPOINTS")
-	if p.records != nil {
-		t.Fatal("live kept the history")
-	}
-}

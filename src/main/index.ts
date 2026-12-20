@@ -74,7 +74,7 @@ import {
   tmuxProbeDeps
 } from './board-index'
 import { answerOf, callMachine, NO_ANSWER, registerZoomFleetIpc, type RemoteAnswer, type RemoteRead } from './zoom-fleet'
-import { guardGuestWebviews, guestAssets, installMachineGuest, isMachineGuest, registerMachineGuestScheme } from './machine-guest-install'
+import { guestAssets, installMachineGuest, registerMachineGuestScheme } from './machine-guest-install'
 import { answerGuestFetch, parseGuestFetchAsk } from './machine-guest'
 import { machineGuestUrl } from '../shared/machine-guest'
 import { createRemoteRevalidation } from './remote-revalidate'
@@ -252,7 +252,7 @@ import { EventLog } from './event-log'
 import { installProcessGuards } from './process-guards'
 import { createSessionDrain, SESSION_DRAIN_TICK_MS } from './session-drain'
 import { createWaitingLatch } from './waiting-latch'
-import { createSettingsGuide } from './settings-guide-window'
+import { openSettingsPage, type GuidePane } from './settings-guide'
 import { createNotifier, type AgentMoment, type MomentNote, type ShownNote } from './notifier'
 import { artifactEndOf, artifactMomentOf, createMomentTracker, remoteMomentOf } from './hitl-moments'
 import { createHitlCutoff, readHitlBook, recordHitlMarks } from './hitl-marks'
@@ -348,8 +348,7 @@ import { moveTerminalCwd } from './terminal-cwd'
 import { createBrowserCast } from './browser-cast'
 import { createLayoutRoute, dispatchUpgrade } from './layout/layout-route'
 import { layoutOn } from './layout/layout-setting'
-import { createCastEncoder, shellCastEncoderFor } from './cast-encoder'
-import { ElectronEncoderWindow } from './cast-encoder-window'
+import { noCastEncoder, shellCastEncoderFor } from './cast-encoder'
 import { createBrowserCastIpc } from './browser-cast-ipc'
 import { WatchPairing } from './watch-pairing'
 import { createWatchHost } from './watch-host'
@@ -373,7 +372,6 @@ import { registerShareIpc } from './share-ipc'
 import { registerRoomInviteIpc } from './room-invites-ipc'
 import { MagpieWeb, MAGPIE_WEB_FILE } from './route/magpie-web'
 import { cookieAllowedFor, fileSignedCards, MAGPIE_CARDS_FILE, openMagpieCardSession, stripMagpieCookies, type MagpieSheetDeps } from './magpie-card-open'
-import { guardMagpieSheetWebviews } from './magpie-sheet-install'
 import { configuredEndpointInventory, plainRemoteProviders, providersFile, remoteLoopbackPorts, remoteLoopbackProviders } from './route/remote-ports'
 import type { LiveValues } from '../shared/launch-settings'
 import { magpieBinary, magpieRunner, ShareKeys } from './route/share-keys'
@@ -499,7 +497,6 @@ import { sessionsRootOf } from './owner-secrets'
 import { makeEntryTerminalLookup, rmSandbox } from './session-instantiator-mount'
 import { ACCOUNT_SUB_PREFIX, ServedCallers } from './served-callers'
 import { serviceGrants } from './service-grants-store'
-import { requestHarnessCompletion, servedGrantPreflight } from './served-grant-preflight'
 import { servedSessionProvisioner } from './served-onboarding'
 import {
   gateCaller,
@@ -1199,24 +1196,6 @@ routeService.on('card-route', (row) => {
   if (mainWindow && !mainWindow.webContents.isDestroyed()) mainWindow.webContents.send('card-route', row)
   routeBus.emit('card-route', row)
 })
-const grantPreflight = servedGrantPreflight({
-  grants,
-  orch: {
-    commandOf(templateId) {
-      const snapshot = teams.load(templateId)
-      if (!snapshot) return null
-      const orch = orchAgentOf(snapshot)
-      if (orch === null) return null
-      const node = snapshot.nodes.find(
-        (candidate) =>
-          candidate.kind === 'terminal' && candidate.orch === true && candidate.name === orch
-      )
-      return node?.kind === 'terminal' ? node.command : null
-    }
-  },
-  request: requestHarnessCompletion
-})
-
 const serving: Serving = wireServing({
   base: sessionsBase,
   teams,
@@ -1276,7 +1255,6 @@ const serving: Serving = wireServing({
   // harness. The provisioner seeds only non-secret Claude state; credentials
   // still arrive exclusively through the grant.
   provision: servedSessionProvisioner(grants),
-  grantPreflight,
   liveWorkspaceId: (slug) => store.bySlug(slug)?.id ?? null,
   // Serving survives a restart — an owner stops serving by saying stop.
   persist: servedTemplateFile(sessionsBase)
@@ -3705,20 +3683,10 @@ function openFromNote(note: ShownNote): void {
   notifier.clear()
 }
 /**
- * THE SYSTEM SETTINGS GUIDE (settings-guide.ts): the page, and Cookrew beside
- * it to drag in, for every switch macOS keeps from the app.
+ * THE SYSTEM SETTINGS GUIDE (settings-guide.ts): the exact page for every
+ * switch macOS keeps from the app, opened through the app.
  */
-const settingsGuide = createSettingsGuide({
-  preload: path.join(dirname, '../preload/settings-guide.cjs'),
-  iconPath: app.isPackaged ? path.join(process.resourcesPath, 'icon.png') : path.join(dirname, '../../resources/icon.png'),
-  granted: (pane) =>
-    pane === 'screen'
-      ? systemPreferences.getMediaAccessStatus('screen') === 'granted'
-      : pane === 'accessibility'
-        ? systemPreferences.isTrustedAccessibilityClient(false)
-        : null,
-  test: () => new Notification({ title: 'gulpill can reach you', body: 'This is how an agent that needs you will say so.' }).show()
-})
+const settingsGuide = { open: (pane: GuidePane): Promise<void> => openSettingsPage(pane, (url) => shell.openExternal(url)) }
 /** macOS turned a notification away (switched off, or never allowed): the page to allow it, once a launch. */
 let notifyGuided = false
 function guideNotifications(): void {
@@ -8880,14 +8848,12 @@ const browserCastIpc = createBrowserCastIpc({
 const watchPairing = new WatchPairing()
 
 /**
- * Where a phone's live view is encoded as H.264 (cast-encoder.ts): a hidden
- * window, made when the first viewer that can decode it arrives. Under the
- * MyGo app there is no page to run it in (the shim's windows load nothing), so
- * the app's VideoToolbox does it (native/core/shell/h264.go): before that,
- * every 0.8 viewer fell back to JPEG.
+ * Where a phone's live view is encoded as H.264 (cast-encoder.ts): the app's
+ * VideoToolbox (native/core/shell/h264.go) on a Mac under the native app.
+ * Elsewhere there is no encoder (the hidden Electron window that ran WebCodecs
+ * drew nothing under the shim), so every viewer keeps JPEG, as it always did.
  */
-const castEncoderWindow = new ElectronEncoderWindow(path.join(app.getPath('userData'), 'use-capture', 'cast-encoder.html'))
-const castEncoder = shellCastEncoderFor(app as unknown as ShellApp) ?? createCastEncoder(castEncoderWindow.page)
+const castEncoder = shellCastEncoderFor(app as unknown as ShellApp) ?? noCastEncoder()
 
 const browserCast = createBrowserCast({
   getInstance: (browserId) => browserManager.get(browserId),
@@ -9160,28 +9126,8 @@ function createWindow(): void {
     mainWindow = null
     // The capture host is a hidden window: left open, it would keep the app from quitting.
     useInstances.dispose()
-    // So is the live view's encoder.
-    castEncoderWindow.dispose()
     deepLinks.gone()
     releaseRouteHold()
-  })
-  // Browser webviews: window.open / target=_blank must become a tab in the
-  // same browser, never a detached native window. The renderer maps the
-  // webContents id back to the owning browser and appends a tab.
-  // A guest machine's <webview> gets its own preload, set here, never by the page (machine-guest-install.ts).
-  guardGuestWebviews(mainWindow.webContents, path.join(dirname, '../preload/machine-guest.cjs'), () => ownerLock.activity())
-  guardMagpieSheetWebviews(mainWindow.webContents)
-  mainWindow.webContents.on('did-attach-webview', (_event, contents) => {
-    // A guest machine's page opens its links outside itself (machine-guest-install.ts); it is no browser card.
-    if (!isMachineGuest(contents)) contents.setWindowOpenHandler(({ url }) => {
-      if (/^https?:/.test(url) && mainWindow && !mainWindow.webContents.isDestroyed()) {
-        mainWindow.webContents.send('browser:open-tab', { webContentsId: contents.id, url })
-      }
-      return { action: 'deny' }
-    })
-    // A browser webview has its own webContents, so ⌘W with focus inside a
-    // browser wouldn't reach the main window without this.
-    contents.on('before-input-event', appShortcuts)
   })
   // Electron 35+: the details ride on the event (the positional arguments are deprecated).
   mainWindow.webContents.on('console-message', (_event, _level, message, line, sourceId) => {

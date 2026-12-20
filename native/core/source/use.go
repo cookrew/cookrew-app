@@ -3,7 +3,10 @@ package source
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/url"
+
+	"github.com/cookrew/cookrew-app/native/core/api"
 )
 
 // The window picker and the remote desk (renderer/src/use/): what can be
@@ -157,6 +160,32 @@ func (r *Remote) DeskRestart(ctx context.Context) (json.RawMessage, error) {
 
 func (r *Remote) DeskWake(ctx context.Context) (json.RawMessage, error) {
 	return answer(r.call(ctx, "POST", useSourcesPath+"/wake", map[string]any{}))
+}
+
+// UnlockBegin and Unlock are the Mac's unlock door away from it. The Mac answers them only
+// inside the sealed session (use-source-routes.ts · carriesSealProof), and the password in
+// them is sealed again to the Mac's own unlock key, so a plain road sees nothing it can use.
+func (r *Remote) UnlockBegin(ctx context.Context) (json.RawMessage, error) {
+	return doorAnswer(r.call(ctx, "POST", useSourcesPath+"/unlock/begin", map[string]any{}))
+}
+
+func (r *Remote) Unlock(ctx context.Context, sealed string) (json.RawMessage, error) {
+	return doorAnswer(r.call(ctx, "POST", useSourcesPath+"/unlock", map[string]any{"sealed": sealed}))
+}
+
+// doorAnswer is answer, keeping the Mac's own {ok:false,error} when it refused with a status.
+func doorAnswer(v json.RawMessage, err error) (json.RawMessage, error) {
+	var he *api.HTTPError
+	if errors.As(err, &he) {
+		var said struct {
+			OK    *bool  `json:"ok"`
+			Error string `json:"error"`
+		}
+		if json.Unmarshal([]byte(he.Body), &said) == nil && said.OK != nil && !*said.OK && said.Error != "" {
+			return json.RawMessage(he.Body), nil
+		}
+	}
+	return answer(v, err)
 }
 
 func (r *Remote) GrantAsk(ctx context.Context, commit string) (json.RawMessage, error) {

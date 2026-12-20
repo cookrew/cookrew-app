@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/cookrew/cookrew-app/native/core/console"
 )
 
 // A screen card's bar, its refusals and its covers (UseOverlay, RemotePanel, RemoteBarView).
@@ -337,5 +339,70 @@ func TestUseCoverCheckAgain(t *testing.T) {
 	}
 	if !src.saw("access") {
 		t.Fatalf("no access read: %v", src.calls)
+	}
+}
+
+// Set up once is set up for good: the code and the Mac's key outlast the app, and the
+// next start offers Unlock (over the relay, which seals with that code), not Set up unlock.
+func TestUseUnlockKeptPastARestart(t *testing.T) {
+	src := newDeskSource(t, true)
+	grantPollEvery = 15 * time.Millisecond
+	kept := &console.MemKV{}
+	r, cancel := runDesk(t, src)
+	defer cancel()
+	r.s.Kept, r.s.MachineID = kept, "mac-1"
+	r.poll("the workspace", func() bool { return r.s.Workspace != nil })
+	if r.s.useReach() != "unpaired" {
+		t.Fatal("a device holding nothing reads as set up")
+	}
+	r.s.openGrantSheet(nil)
+	r.poll("waiting", func() bool { return r.s.use.grant != nil && r.s.use.grant.phase.Kind == "waiting" })
+	src.dmu.Lock()
+	src.allowed = true
+	src.dmu.Unlock()
+	r.poll("done", func() bool { return r.s.use.grant.phase.Kind == "done" })
+	if code, _ := kept.Get(console.CodeKey("mac-1")); code != src.code {
+		t.Fatalf("kept code %q", code)
+	}
+	key := spkiOf(src.macKey.PublicKey())
+	if pin, _ := kept.Get(unlockPinKey("mac-1")); pin != key {
+		t.Fatalf("kept pin %q", pin)
+	}
+
+	// The app starts again: nothing in memory, the same lasting storage.
+	next := &Store{Kept: kept, MachineID: "mac-1", src: src}
+	if next.useReach() != "ready" {
+		t.Fatal("set up again after a restart")
+	}
+	if next.useVault().trust("", key) != "same" {
+		t.Fatal("the Mac's key was not kept")
+	}
+
+	// And Unlock goes to the Mac's door with the key already trusted.
+	r.click("Done")
+	r.s.use = useDesk{}
+	done := 0
+	r.s.openUnlockSheet(func() { done++ })
+	r.poll("ready", func() bool { return r.s.use.unlock != nil && r.s.use.unlock.shown != nil })
+	if r.s.use.unlock.shown.trust != "same" || r.s.use.unlock.ownPage {
+		t.Fatalf("shown %+v ownPage %v", r.s.use.unlock.shown, r.s.use.unlock.ownPage)
+	}
+	r.click("Mac password")
+	r.tt.Type(src.password)
+	r.click("Unlock")
+	r.poll("unlocked", func() bool { return done == 1 && src.saw("unlock") })
+}
+
+// A phone that reaches the Mac with a connect code from its pairing is set up already.
+func TestUseReachReadsTheRelaysCode(t *testing.T) {
+	src := newDeskSource(t, true)
+	kept := &console.MemKV{}
+	s := &Store{Kept: kept, MachineID: "Mac-1", src: src}
+	if s.useReach() != "unpaired" {
+		t.Fatal("nothing held, yet set up")
+	}
+	kept.Set(console.CodeKey("mac-1"), strings.Repeat("A", 43))
+	if s.useReach() != "ready" {
+		t.Fatal("the relay's code was not read")
 	}
 }

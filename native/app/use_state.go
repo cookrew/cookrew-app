@@ -49,7 +49,7 @@ func (s *Store) useWhere() string {
 // useReach is unlock-reach.ts · unlockReach. This client is never the Mac's
 // own page away from it: it reaches the Mac through the relay.
 func (s *Store) useReach() string {
-	if s.useWhere() == "here" || s.use.connectCode != "" {
+	if s.useWhere() == "here" || s.heldCode() != "" {
 		return "ready"
 	}
 	return "unpaired"
@@ -57,7 +57,7 @@ func (s *Store) useReach() string {
 
 func (s *Store) useVault() *unlockVault {
 	if s.use.vault == nil {
-		s.use.vault = newUnlockVault()
+		s.use.vault = s.keptVault()
 	}
 	return s.use.vault
 }

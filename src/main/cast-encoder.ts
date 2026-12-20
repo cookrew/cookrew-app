@@ -275,3 +275,8 @@ export function shellCastEncoderFor(shell: { readonly nativeShell?: unknown; rea
   const ask = shell.shellAsk as ShellAsk
   return createEncoderHost(shellBackend((channel, args) => ask.call(shell, channel, args)))
 }
+
+/** No encoder on this machine: nothing is supported and no session opens, so every viewer keeps JPEG. */
+export function noCastEncoder(): CastEncoderHost {
+  return { supported: async () => false, open: () => null, stats: () => ({ open: 0, live: 0 }) }
+}
