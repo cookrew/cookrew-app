@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>gulpill · 记下来，智能体接手（60s）</title>
+<title>Cookrew · 记下来，智能体接手（60s）</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   /* Nunito is the app's own rounded face (native/app/fonts, OFL); build.mjs copies it beside the page. */
@@ -50,8 +50,8 @@
   #mark { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; }
   #mark svg { position: absolute; left: -246.5px; top: -211.5px; width: 493px; height: 423px; overflow: visible; }
   #word { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; }
-  #word svg { position: absolute; left: -230px; top: -82px; width: 460px; height: 164px; overflow: visible; }
-  #bug { position: absolute; left: 54px; top: 40px; width: 210px; opacity: 0; }
+  #word svg { position: absolute; left: -310px; top: -53px; width: 620px; height: 106px; overflow: visible; }
+  #bug { position: absolute; left: 50px; top: 38px; width: 270px; opacity: 0; }
   #bug svg { display: block; width: 100%; height: auto; }
 
   /* floors 01–05 */
@@ -474,7 +474,7 @@
       mkCap.style.transform = `translate(${apart}px, ${-apart * 0.6}px)`;
       const wk = eOut(seg(t, 8.55, 9.1));
       word.style.opacity = String(wk * (1 - out));
-      word.style.transform = `translate(960px, ${lerp(690, 664, wk) - out * 30}px) scale(${lerp(0.94, 1, wk) * lerp(1, 0.9, out)})`;
+      word.style.transform = `translate(960px, ${lerp(722, 696, wk) - out * 30}px) scale(${lerp(0.94, 1, wk) * lerp(1, 0.9, out)})`;
     } else { mark.style.opacity = '0'; word.style.opacity = '0'; }
     bug.style.opacity = String(seg(t, 9.8, 10.3) * (1 - seg(t, 57.2, 57.5)));
 

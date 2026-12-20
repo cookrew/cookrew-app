@@ -152,7 +152,7 @@ func (a *ConsoleApp) devicesPage(c *ui.Context, k Ink, view console.View, notice
 				pad(func() {
 					say := "None of your machines can be opened just now."
 					if len(list.Machines) == 0 {
-						say = "No machines yet. Install gulpill on a computer and sign in to this account there, or add one here."
+						say = "No machines yet. Install Cookrew on a computer and sign in to this account there, or add one here."
 					}
 					// A sandbox on its way says so from the press until its machine is here.
 					st.watchSandboxes()

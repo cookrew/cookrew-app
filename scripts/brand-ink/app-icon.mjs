@@ -1,5 +1,5 @@
 // Canonical app mark: resources/icon.png and resources/console-public/favicon.svg are
-// the original gulpill brand assets. Run on macOS with ffmpeg to regenerate
+// the brand's own (scripts/brand-ink/cookrew-mark.mjs). Run on macOS with ffmpeg to regenerate
 // the derived launcher icons. No manifest or installed identifier is changed.
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, mkdirSync, rmSync, copyFileSync } from 'node:fs'
@@ -9,8 +9,8 @@ import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('../..', import.meta.url))
 const original = join(root, 'resources', 'icon.png')
-const web = join(root, 'src', 'renderer', 'public')
-const work = mkdtempSync(join(tmpdir(), 'gulpill-icons-'))
+const web = join(root, 'resources', 'console-public')
+const work = mkdtempSync(join(tmpdir(), 'cookrew-icons-'))
 const iconset = join(work, 'AppIcon.iconset')
 const run = (command, args) => execFileSync(command, args, { stdio: ['ignore', 'ignore', 'inherit'] })
 const resize = (from, size, to) => run('sips', ['-z', String(size), String(size), from, '--out', to])

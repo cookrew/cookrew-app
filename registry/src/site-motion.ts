@@ -32,13 +32,13 @@ export const CANVAS_CLIP = {
  * frame (scripts/site-film).
  */
 export const HERO_FILM = {
-  file: 'gulpill-film-en.mp4',
-  fileZh: 'gulpill-film.mp4',
-  poster: 'gulpill-film-poster.jpg',
+  file: 'cookrew-film-en.mp4',
+  fileZh: 'cookrew-film.mp4',
+  poster: 'cookrew-film-poster.jpg',
   width: 1920,
   height: 1080,
-  label: 'gulpill: Jot it down. Agents take it on. (60-second film)',
-  labelZh: 'gulpill：记下来，智能体接手（60 秒宣传片）'
+  label: 'Cookrew: Jot it down. Agents take it on. (60-second film)',
+  labelZh: 'Cookrew：记下来，智能体接手（60 秒宣传片）'
 } as const
 
 /**

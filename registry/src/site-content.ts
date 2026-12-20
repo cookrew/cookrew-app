@@ -19,13 +19,13 @@ import { ZH_COMPARE, ZH_DEFINITION, ZH_FAQ, ZH_FEATURES, ZH_START_FAQ, ZH_START_
  * label and no word of progress (owner 2026-11-18).
  */
 
-export const SITE_NAME = 'gulpill'
+export const SITE_NAME = 'Cookrew'
 export const SITE_ORIGIN = 'https://cookrew.dev'
 export const GITHUB_REPO = 'https://github.com/cookrew/cookrew-app'
 
 /** The one-sentence entity definition. Meta description, JSON-LD, llms.txt, the hero. */
 export const DEFINITION =
-  'gulpill is an open-source workspace for people and AI agents to make ideas real, on desktop and mobile.'
+  'Cookrew is an open-source workspace for people and AI agents to make ideas real, on desktop and mobile.'
 
 export const HEADLINE = 'Jot it down. Agents take it on.'
 
@@ -54,7 +54,7 @@ export interface Faq {
 }
 
 export const FAQ: Faq[] = [
-  { q: 'What is gulpill?', a: DEFINITION },
+  { q: 'What is Cookrew?', a: DEFINITION },
   {
     q: 'Is Cookrew free and open source?',
     a: `Yes. Cookrew is ${FACTS.license}-licensed and developed in the open at ${GITHUB_REPO}. The desktop app is free.`

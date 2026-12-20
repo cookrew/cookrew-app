@@ -256,7 +256,7 @@ export function respondPage(response: ServerResponse, rendered: Page): void {
   response.end(payload)
 }
 
-/** The header mark: gulpill's horizontal logo, the symbol alone when the header is narrow (site-brand.ts). */
+/** The header mark: Cookrew's horizontal logo, the symbol alone when the header is narrow (site-brand.ts). */
 const LOGO = BRAND_MARK_HTML
 
 /** The app's four fonts, from the bundle; `optional` because a font that arrives late must not shift the page — they are preloaded, so it rarely does. */

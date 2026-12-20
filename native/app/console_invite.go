@@ -254,9 +254,9 @@ func p5InviteView(c *ui.Context, k Ink, state p5InviteState, signedIn, signing b
 		return ui.Text(c, line).Font(k.face()).FontSize(size).FixedLineHeight(height).TextColor(color).Wrap()
 	}
 	mark := func() {
-		// The row is the lockup's own height (176 × 330/1051): a fixed 37.4 left it 18 over the lead.
-		ui.Column(c).Width(col).Height(176.0 * 330 / 1051).Children(func() {
-			brandHorizontal(c, 176)
+		// The row is the lockup's own height (200 × 330/1357): a fixed 37.4 left it 18 over the lead.
+		ui.Column(c).Width(col).Height(200.0 * 330 / 1357).Children(func() {
+			brandHorizontal(c, 200)
 		})
 	}
 	// .cd-lead: 16/1.45, 14 under the row above, its own 6 under it.
