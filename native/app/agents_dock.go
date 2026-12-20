@@ -139,8 +139,9 @@ func (s *Store) agentsDockView(c *ui.Context, k Ink, w, h float64) {
 	if wide {
 		W = min(dockWide, w-2*dockInset)
 	}
-	if d.open {
-		// A press beside the opened dock closes it, and only that.
+	if d.open && !s.pairCodeStands() {
+		// A press beside the opened dock closes it, and only that. Not while a pair code is
+		// shown: the page it is typed into is beside the dock, and closing withdraws the code.
 		ui.Box(c.Key("dock-scrim")).Absolute().Left(0).Top(0).Size(float32(w), float32(h)).ZIndex(z - 1).
 			Label("Close the dock").OnClick(s.dockDismiss)
 	} else {

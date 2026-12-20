@@ -427,3 +427,31 @@ func TestPresetsRefusedAreNotAskedEveryFrame(t *testing.T) {
 		t.Fatal("a room member asked for the preset list")
 	}
 }
+
+// stoppingSource answers a room's Stop and counts it.
+type stoppingSource struct {
+	*looseSource
+	stops *int32
+}
+
+func (s stoppingSource) RoomStop(context.Context, string) error {
+	atomic.AddInt32(s.stops, 1)
+	return nil
+}
+
+// A MEMBER'S STOP PRESS SENDS THE STOP (QA 0.8.218: three presses, no request), with the box focused
+// and words just sent, as QA had it.
+func TestRoomMemberStopPressSendsTheStop(t *testing.T) {
+	s, src, tt, pump, cancel := looseStore(t)
+	defer cancel()
+	var stops int32
+	s.src = stoppingSource{looseSource: src, stops: &stops}
+	s.member = &roomMember{owner: "anvztor", say: func(string, func(string)) {}}
+	s.openPrompt()
+	tt.Frame()
+	tt.Frame()
+	if err := tt.Click("Stop Reviewer"); err != nil {
+		t.Fatalf("no Stop to press: %v\n%q", err, tt.Texts())
+	}
+	pump("the Stop sent", func() bool { return atomic.LoadInt32(&stops) == 1 })
+}

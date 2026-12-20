@@ -80,6 +80,18 @@ func (s *Store) closeRoom() {
 	s.adock.room = nil
 }
 
+// pairCodeStands is whether the room's page shows a pair code that is still good, or the
+// words that follow it: leaving the page withdraws the code (p5ClearPhonePair), so a press
+// elsewhere must not.
+func (s *Store) pairCodeStands() bool {
+	d := s.teams.device
+	if s.adock.room == nil || d == nil || d.pairing == nil {
+		return false
+	}
+	p := d.pairing
+	return p.watching() || p.after == "phone-words"
+}
+
 // roomSettled closes the page once what it sent is made: the folder's form or
 // the device sheet gone after its primary.
 func (s *Store) roomSettled() {
