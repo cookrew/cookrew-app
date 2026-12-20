@@ -32,8 +32,6 @@ func nameFields(r *cardsRig, name string) []ui.AccessInfo {
 	return out
 }
 
-func nameCentre(b ui.Rect) (float32, float32) { return b.X + b.W/2, b.Y + b.H/2 }
-
 func frames(r *cardsRig, n int) {
 	for range n {
 		r.tt.Frame()

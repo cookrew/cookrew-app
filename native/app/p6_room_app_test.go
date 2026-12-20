@@ -255,39 +255,6 @@ func p6RoomShot(t *testing.T, file string, img image.Image) {
 	}
 }
 
-// COOKREW_SHOT_DIR=<dir>: the member's room as it was drawn before (no room door: P6's own page), to compare.
-func TestP6MemberRoomShotBefore(t *testing.T) {
-	dir := os.Getenv("COOKREW_SHOT_DIR")
-	if dir == "" {
-		t.Skip("set COOKREW_SHOT_DIR")
-	}
-	fx := loadFixture(t)
-	src := &p6RoomSource{p2DeskSource: p2DeskSource{accountSource: &accountSource{fx: fx}}, fx: p6LoadRooms(t)}
-	updates := make(chan func(), 256)
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-	s := &Store{Machines: fx.Machines, Skin: "ink", stop: StopDevices, src: src, ctx: ctx, update: func(fn func()) { updates <- fn }}
-	s.p6.faceAt = func() float64 { return 0 }
-	view := ui.NewTester(s.View, 1180, 760)
-	for _, one := range src.fx.Rooms {
-		if one.Role == "member" {
-			s.p7MemberPlaceOpen(one)
-		}
-	}
-	deadline := time.After(3 * time.Second)
-	for done := false; !done; {
-		select {
-		case fn := <-updates:
-			fn()
-		case <-time.After(30 * time.Millisecond):
-		case <-deadline:
-			done = true
-		}
-		view.Frame()
-	}
-	p6RoomShot(t, filepath.Join(dir, "member-room-before.png"), view.Image())
-}
-
 // A relay, registry or sandbox from before members read the room's canvas
 // refuses it: the member keeps P6's own room page (chat, notes, browsers), and
 // the canvas is asked again a minute later, never a page that waits forever.

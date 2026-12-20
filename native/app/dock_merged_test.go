@@ -2,8 +2,6 @@ package app
 
 import (
 	"context"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -186,37 +184,4 @@ func (s *Store) clickPrefix(tt *ui.Tester, prefix string) bool {
 		}
 	}
 	return false
-}
-
-// TestDockMergedFrames writes the merged dock's states for a person to look at:
-// COOKREW_DOCK_FRAMES=<dir> go test ./app -run DockMergedFrames.
-func TestDockMergedFrames(t *testing.T) {
-	dir := os.Getenv("COOKREW_DOCK_FRAMES")
-	if dir == "" {
-		t.Skip("set COOKREW_DOCK_FRAMES to a folder to write the frames")
-	}
-	for _, w := range []int{1180, 390} {
-		for _, skin := range []string{"ink", "glass", "chat"} {
-			s, tt, settle := mergedDockWorld(t, w)
-			s.Skin = skin
-			if skin == "chat" {
-				s.Skin = "ink"
-			}
-			settle()
-			shot := func(name string) {
-				writePNG(t, filepath.Join(dir, skin+"-"+itoa(w)+"-"+name+".png"), tt.Image())
-			}
-			shot("0-capsule")
-			s.p6.pending = "agents"
-			settle()
-			shot("1-agents")
-			s.p6.pending = "artifacts"
-			settle()
-			shot("2-artifacts")
-			s.p6.pending = ""
-			tt.Key(0, ui.KeyEnter)
-			settle()
-			shot("3-box")
-		}
-	}
 }

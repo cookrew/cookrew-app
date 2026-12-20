@@ -372,14 +372,6 @@ func TestP7RoomPageReadAsksInfoAndMessagesTogether(t *testing.T) {
 	}
 }
 
-// The fake's state as the test may read it: a write from the sheet's goroutines
-// (RoomInvitesNew, ChatCollab, …) is always behind the same mutex.
-func (f *p7RoomFake) mintedCount() int {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.minted
-}
-
 func (f *p7RoomFake) revokedList() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()

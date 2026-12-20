@@ -25,6 +25,11 @@ import { currentLang } from './site-lang'
  * fixture (scripts/site-demo: the seed, the recast, and the shoot and compose
  * scripts). The files live under registry/assets/site/ and are
  * served from GitHub at the commit the site is built from.
+ *
+ * 2026-12-20: the app's interface changed, and six pictures follow it (the hero, agents, devices, hitlDesk, crewPhone,
+ * hitlPhone): each is a frame of the hero film's takes, the native app's own view drawn from this repository's code on
+ * the same demo cast (scripts/site-film/stills.mjs; day only, the takes have no night). The other pictures are still
+ * the November renders of the earlier interface.
  */
 export type FrameSource = 'illustration' | 'composite' | 'recording'
 
@@ -64,29 +69,30 @@ const demo = (file: string, alt: string, caption: string, source: FrameSource = 
  * about from a render at high density, never a window of empty paper and never scaled up.
  */
 export const DEMO = {
-  hero: demo('demo-hero-devices.jpg', 'The same question from Planner on three devices: the desktop app, the app at phone width, and an Apple Watch',
-    'One agent, three screens: Planner (Claude Code) waits on an edit to CHANGELOG.md, drawn by the desktop renderer (cropped to Release Room’s four agents on four harnesses and the question opened from the dock), by the same renderer at phone width, and by the watch app’s own view. Renders on demo data set side by side in plain frames; not a photograph of devices.', 'composite'),
+  hero: demo('demo-hero-devices.jpg', 'The Cookrew app on a desktop and on a phone, each with an agent’s question open as rows to pick',
+    'Two screens of one workspace: on the desktop, Planner (Claude Code) asks before it publishes the notes; on the phone, Reviewer (Codex) asks about two routes. Each is a frame the app drew on demo data, set side by side in plain frames; not a photograph of devices.', 'composite'),
   routing: demo('demo-routing.jpg', 'The Routing panel: Magpie online, four harnesses ready to route, subscriptions and a local model, the default group',
     'Opened Routing from the menu: the four harnesses each ticked installed, signed in and routed, two subscriptions and a local model, and the default every new card takes.'),
-  crewPhone: demo('demo-crew-phone.jpg', 'Release Room’s four agents at phone width', 'Release Room at phone width (390 px): the four agents and their states, Planner waiting on you.'),
+  crewPhone: demo('demo-crew-phone.jpg', 'Release Room on the phone: Planner’s reply, and Reviewer waiting on you',
+    'Release Room in the phone app (390 pt): Planner done, with its reply and the note it kept, and Reviewer on Codex needing you.'),
   watch: demo('demo-watch.jpg', 'Three Apple Watch screens: Checker’s reply, Release Room’s agents, and the account’s machines',
     'Three watch screens drawn by the watch app’s own views on demo data: Checker’s reply with a box to answer it, Release Room’s agents with what needs you at the foot, and the account’s two machines, both online.', 'composite'),
   ops: demo('demo-ops-cards.jpg', 'Three operation cards: a computer’s screen, a browser page, and a phone’s screen',
     'The three kinds of card an agent operates: a computer screen card, a browser card and a phone screen card, each used by Checker. The browser card renders its page itself. The demo has no screen behind the computer and phone cards, so a picture of a demo desktop, and of the same page at phone width, is laid into each card’s stage; the cards around them are the product’s.', 'composite'),
-  agents: demo('demo-agents.jpg', 'One workspace, four agents on four harnesses: Planner waiting on you, Reviewer working, Checker replied, Notes resting',
-    'Clicked Release Room: Planner on Claude Code waiting on you, Reviewer on Codex working, Checker on OpenCode replied, Notes on Pi resting.'),
+  agents: demo('demo-agents.jpg', 'One workspace, four agents on four harnesses: Planner waiting on you, Reviewer working, Checker done, Notes resting',
+    'Release Room in the desktop app: the bench lists Planner on Claude Code needing you, Reviewer on Codex working, Checker on OpenCode done and Notes on Pi resting; the board beside it carries each agent’s prompts and replies.'),
   workspaces: demo('demo-workspaces.jpg', 'The workspaces stop: Release Room and Docs Site, each with its agents’ faces and what needs you',
     'The workspaces stop: Release Room with four agents on four harnesses and Docs Site with two, each tile counting what needs you.'),
-  hitlDesk: demo('demo-hitl-desk.jpg', 'Planner’s card with the permission prompt Claude Code asked, mirrored as rows to pick',
-    'Clicked Planner: its card opened, and the permission prompt Claude Code is waiting on, an edit to CHANGELOG.md, came up as rows to pick, 1 to 3, or Esc.'),
+  hitlDesk: demo('demo-hitl-desk.jpg', 'Planner’s question, the prompt Claude Code is waiting on, mirrored as rows to pick',
+    'The prompt Planner (Claude Code) is waiting on, publishing the v1.4 notes, mirrored as rows to pick, 1 to 3, or Esc (cropped to the question).'),
   artifacts: demo('demo-artifacts.jpg', 'The artifacts stop: a phone screen card, a computer screen card, a browser card and a note',
     'Clicked artifacts: the phone simulator, the main display and the release-notes page, each used by Checker, and under them the checklist note Planner keeps. Their thumbnails are the demo’s flat placeholders, not screens.'),
   board: demo('demo-board.jpg', 'The BOARD: every agent of Release Room with its harness, its last prompt and its state',
     'Pressed the count beside search: the BOARD lists every agent with its harness (OpenCode, Pi, Claude Code, Codex), its workspace, what you last asked it and where it stands: done, needs you, working.'),
-  devices: demo('demo-devices.jpg', 'The devices stop: Studio Mac and Build Server with their load, and under it each machine’s screen enlarged: Release Room and Docs Site, and Nightly Builds',
-    'Pressed devices in the dock: Studio Mac (2 workspaces, 6 agents) and Build Server (1 workspace, 2 agents), each with its CPU, memory, disk and GPU (demo readings). The stop draws a machine’s workspaces at the size of its laptop screen; under it, each screen from the same render, enlarged. On a phone, the machines as the app draws them at phone width.', 'composite'),
-  hitlPhone: demo('demo-hitl-phone.jpg', 'Planner’s question as rows to tap, at phone width',
-    'Planner’s question at phone width (390 px): the same rows to tap, with the reply box under them.'),
+  devices: demo('demo-devices.jpg', 'Release Room in the desktop app: four agents on the bench, their prompts and replies on the board, four artifacts on the shelf',
+    'Release Room in the desktop app at the instant of the phone picture beside it: Planner done, Reviewer needing you, the four artifacts on the shelf.'),
+  hitlPhone: demo('demo-hitl-phone.jpg', 'Reviewer’s question on the phone, as rows to tap',
+    'Reviewer’s question in the phone app: the same rows to tap, with the reply box under them.'),
   phoneWorkspaces: demo('demo-phone-workspaces.jpg', 'The workspaces stop at phone width: Release Room and Docs Site',
     'The workspaces stop at phone width (390 px): Release Room and Docs Site, each tile with its agents and what needs you.'),
   browserCard: demo('demo-browser-card.jpg', 'A browser card open on a release-notes page, used by Checker',
@@ -99,18 +105,18 @@ export type DemoKey = keyof typeof DEMO
 
 /** The alt text on a Chinese page, by file (day and night share it). */
 const ALT_ZH: Readonly<Record<string, string>> = {
-  'demo-hero-devices.jpg': 'Planner 的同一个问题出现在三台设备上：桌面应用、手机宽度的应用和 Apple Watch',
+  'demo-hero-devices.jpg': '桌面和手机上的 Cookrew：两边各有一个智能体的问题，变成可以选择的几行',
   'demo-routing.jpg': 'Routing 面板：Magpie 在线，四个 harness 都可路由，订阅和本地模型，默认分组',
-  'demo-crew-phone.jpg': '手机宽度下 Release Room 的四个 agent',
+  'demo-crew-phone.jpg': '手机上的 Release Room：Planner 的回复，Reviewer 在等你',
   'demo-watch.jpg': '三个 Apple Watch 屏幕：Checker 的回复、Release Room 的 agent 和账号下的机器',
   'demo-ops-cards.jpg': '三种操作卡片：电脑屏幕、浏览器页面和手机屏幕',
-  'demo-agents.jpg': '一个工作空间，四个 harness 上的四个 agent：Planner 在等你，Reviewer 工作中，Checker 已回复，Notes 休息中',
+  'demo-agents.jpg': '一个工作空间，四个 harness 上的四个智能体：Planner 在等你，Reviewer 工作中，Checker 已完成，Notes 休息中',
   'demo-workspaces.jpg': '工作空间视图：Release Room 和 Docs Site，各自显示 agent 头像和等你处理的事',
-  'demo-hitl-desk.jpg': '从底栏打开 Planner 的问题，Claude Code 的权限请求变成可选择的几行',
+  'demo-hitl-desk.jpg': 'Planner 的问题：Claude Code 等待的请求变成可以选择的几行',
   'demo-artifacts.jpg': '产出物视图：手机屏幕卡片、电脑屏幕卡片、浏览器卡片和一张便签',
   'demo-board.jpg': 'BOARD 面板：Release Room 的每个 agent，带着它的 harness、最后的提示和状态',
-  'demo-devices.jpg': '设备视图：Studio Mac 和 Build Server，屏幕上是各自的工作空间，下方是负载',
-  'demo-hitl-phone.jpg': '手机宽度下 Planner 的问题，可以点选的几行',
+  'demo-devices.jpg': '桌面应用里的 Release Room：四个智能体、各自的提示和回复，以及四个产出物',
+  'demo-hitl-phone.jpg': '手机上 Reviewer 的问题，可以点选的几行',
   'demo-phone-workspaces.jpg': '手机宽度下的工作空间视图：Release Room 和 Docs Site',
   'demo-browser-card.jpg': '打开在发布说明页面上的浏览器卡片，由 Checker 使用',
   'demo-docs-crew.jpg': '第二个工作空间 Docs Site：Writer 在等你，Editor 已完成'

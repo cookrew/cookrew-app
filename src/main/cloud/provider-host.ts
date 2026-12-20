@@ -48,6 +48,16 @@ const WAIT_IDLE_S = 25
 /** An order on its way to ready: the sandbox's own ready is looked for about every second, not every 6 s. */
 const WAIT_WATCHING_S = 1
 const ROUND_GAP_WATCHING_MS = 250
+/**
+ * THE FAST PACE IS FOR A BOOT, WHICH TAKES SECONDS (2026-12-20). The registry gives a provider
+ * device 600 calls an hour. A sandbox that crashed as it started was watched at the fast pace
+ * for 14 minutes (48 calls a minute), the hour's calls were spent, and the provider took no
+ * order from anyone until the hour turned. Past its first minute an order is watched slowly:
+ * 10 calls a minute, so one that never gets ready costs about 190 calls before it fails.
+ */
+export const WATCH_FAST_FOR_MS = 60_000
+const WAIT_WATCHING_SLOW_S = 5
+const ROUND_GAP_SLOW_MS = 1_000
 const NOT_ELIGIBLE_MS = 60_000
 const BACKOFF_FIRST_MS = 5_000
 const BACKOFF_MOST_MS = 60_000
@@ -89,7 +99,7 @@ export interface ProviderHost {
 }
 
 export function createProviderHost(deps: ProviderHostDeps): ProviderHost {
-  let watching = false
+  let watching: 'no' | 'fast' | 'slow' = 'no'
 
   const post = (id: string, state: 'starting' | 'ready' | 'failed' | 'ended', error?: string): Promise<boolean> =>
     deps
@@ -211,7 +221,7 @@ export function createProviderHost(deps: ProviderHostDeps): ProviderHost {
   const round = async (): Promise<'ok' | 'refused' | 'failed'> => {
     const provider = deps.device()
     if (provider === null) return 'failed'
-    const wait = watching ? WAIT_WATCHING_S : WAIT_IDLE_S
+    const wait = watching === 'fast' ? WAIT_WATCHING_S : watching === 'slow' ? WAIT_WATCHING_SLOW_S : WAIT_IDLE_S
     const sent = await deps.registry(`/v2/provider/orders?wait=${wait}`, { maxBytes: FEED_MAX_BYTES, timeoutMs: wait * 1000 + FEED_SLACK_MS }).catch(() => null)
     if (sent === null || !sent.ok) return 'failed'
     if (sent.status === 403) return 'refused'
@@ -228,7 +238,13 @@ export function createProviderHost(deps: ProviderHostDeps): ProviderHost {
       console.error(`[cookrew] cloud provider: order ${order.id} could not be handled:`, error instanceof Error ? error.message : 'unknown')
       return false
     })) || busy
-    watching = busy
+    // Fast only while one of them is in its first minute here (taken this round counts: its record is new).
+    const fresh = orders.some((order) => {
+      if (order.provider.deviceId !== provider || (order.state !== 'queued' && order.state !== 'starting' && order.state !== 'joined')) return false
+      const since = deps.ledger.get(order.id)?.at
+      return since !== undefined && deps.now() - since < WATCH_FAST_FOR_MS
+    })
+    watching = !busy ? 'no' : fresh ? 'fast' : 'slow'
     return 'ok'
   }
 
@@ -254,7 +270,7 @@ export function createProviderHost(deps: ProviderHostDeps): ProviderHost {
       const done = await round().catch((): 'failed' => 'failed')
       if (done === 'ok') {
         backoff = BACKOFF_FIRST_MS
-        await deps.sleep(watching ? ROUND_GAP_WATCHING_MS : 1_000)
+        await deps.sleep(watching === 'fast' ? ROUND_GAP_WATCHING_MS : watching === 'slow' ? ROUND_GAP_SLOW_MS : 1_000)
       } else if (done === 'refused') {
         offeredAt = Number.NEGATIVE_INFINITY
         await deps.sleep(OFFER_EVERY_MS)

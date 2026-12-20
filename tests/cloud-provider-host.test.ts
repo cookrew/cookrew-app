@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { createProviderHost, PROVIDER_WORDS, SETUP_FOR_MS } from '../src/main/cloud/provider-host'
+import { createProviderHost, PROVIDER_WORDS, SETUP_FOR_MS, WATCH_FAST_FOR_MS } from '../src/main/cloud/provider-host'
 import { fileOrderLedger, memoryOrderLedger, type OrderLedger } from '../src/main/cloud/order-ledger'
 import type { RegistryAnswer } from '../src/main/cloud/registry-call'
 import { createSandboxHost } from '../src/main/sandbox-host/host'
@@ -150,6 +150,22 @@ describe('a queued order', () => {
     await p.round()
     expect(reg.calls).toEqual(['GET /v2/provider/orders?wait=1', 'POST /v2/provider/orders/ord-1/state {"state":"ready"}'])
     expect(reg.orders.get('ord-1')?.state).toBe('ready')
+  })
+
+  it('watches an order fast for its first minute only: one that never gets ready cannot spend the hour’s calls', async () => {
+    const { p, reg, clock } = provider()
+    reg.add('ord-1')
+    await p.round()
+    reg.set('ord-1', { state: 'joined', deviceId: 'dev-ann' })
+    reg.calls.length = 0
+    await p.round()
+    expect(reg.calls).toEqual(['GET /v2/provider/orders?wait=1'])
+    clock.at += WATCH_FAST_FOR_MS
+    // This round still asks at the pace the last one set; it sees the order is past its first minute.
+    await p.round()
+    reg.calls.length = 0
+    await p.round()
+    expect(reg.calls).toEqual(['GET /v2/provider/orders?wait=5'])
   })
 
   it('a sandbox whose boot failed: failed with its own words, and killed', async () => {

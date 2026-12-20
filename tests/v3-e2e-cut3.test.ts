@@ -590,16 +590,11 @@ describe('take-over — one name, one holder (V3-18)', () => {
     expect(observed.doorHolderField).toBe('present')
   }, SLOW)
 
-  // STILL OPEN, and named rather than quietly dropped. V3-18 shipped the
-  // holder field, the hub's supersede and the save-time conflict, with its own
-  // unit cover (relay-hub, relay-serving, one-entry-render) and the shared
-  // rules in src/shared/door-ownership.ts — doorHeldElsewhere, doorsAfterMove,
-  // doorHeldSentence, doorMovedSentence. What is missing is this end-to-end
-  // scenario driven through two real Macs, which is what these three want.
-  it.todo('the second Mac sees the conflict rather than a silent name-taken')
-  it.todo('TAKE OVER moves @drej/alpha to the second Mac, under step-up')
-  it.todo('the first holder is told — a `superseded` event on its own feed')
-  it.todo('a STRANGER account asking for the same name is still refused outright')
+  // STILL OPEN (V3-18): the holder field, the hub's supersede and the save-time
+  // conflict have their own unit cover (relay-hub, relay-serving,
+  // one-entry-render, src/shared/door-ownership.ts). Not driven end to end
+  // through two real Macs: the second Mac seeing the conflict, TAKE OVER under
+  // step-up, the first holder's `superseded` event, a stranger still refused.
 })
 
 /* ── the numbers this script measured ──────────────────────────────────── */

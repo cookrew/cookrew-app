@@ -1,13 +1,9 @@
 package app
 
 import (
-	"image/png"
 	"os"
 	"path/filepath"
 	"testing"
-
-	"github.com/cookrew/cookrew-app/native/core/source"
-	"github.com/egoist/mygo/ui"
 )
 
 func fileCard(id, url string) *Card {
@@ -71,44 +67,5 @@ func TestSaveToDownloadsNeverWritesOverAFile(t *testing.T) {
 		if b, err := os.ReadFile(filepath.Join(home, "Downloads", name)); err != nil || string(b) != "one" {
 			t.Fatalf("%s: %q %v", name, b, err)
 		}
-	}
-}
-
-// TestFileFaceShot draws a file card's face to a PNG when FILE_SHOT names a folder (a look, not a check).
-func TestFileFaceShot(t *testing.T) {
-	dir := os.Getenv("FILE_SHOT")
-	if dir == "" {
-		t.Skip("FILE_SHOT not set")
-	}
-	src := filepath.Join(t.TempDir(), "app-release.apk")
-	os.WriteFile(src, []byte("apk"), 0o644)
-	card := fileCard("f1", "file://"+src)
-	s := &Store{}
-	k := InkOf("ink", false)
-	tt := ui.NewTester(func(c *ui.Context) { s.fileFace(c, k, card, 320, 240) }, 320, 240)
-	f, err := os.Create(filepath.Join(dir, "file-face.png"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer f.Close()
-	if err := png.Encode(f, tt.Image()); err != nil {
-		t.Fatal(err)
-	}
-	s.fileSend = &fileSend{card: "f1", phase: "pick", machines: []source.FtpMachine{{ID: "m1", Name: "Studio Mac"}, {ID: "s1", Name: "sandbox-gpu-1"}}}
-	picked := ui.NewTester(func(c *ui.Context) { s.fileFace(c, k, card, 320, 240) }, 320, 240)
-	g, err := os.Create(filepath.Join(dir, "file-face-send.png"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer g.Close()
-	png.Encode(g, picked.Image())
-	if _, ok := picked.Find("sandbox-gpu-1"); !ok {
-		t.Fatal("the picker names the account's machines")
-	}
-	if _, ok := tt.Find("Open"); !ok {
-		t.Fatal("the desk's face offers Open")
-	}
-	if _, ok := tt.Find("Save"); !ok {
-		t.Fatal("the desk's face offers Open and Save")
 	}
 }

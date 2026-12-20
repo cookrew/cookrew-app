@@ -4,8 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -366,46 +364,6 @@ func TestAgentsDockMakesARoom(t *testing.T) {
 	r.settle()
 	if s.adock.room != nil || s.teams.device != nil {
 		t.Fatalf("back did not leave the room page")
-	}
-}
-
-// TestAgentsDockShots writes the dock as drawn to COOKREW_SHOT_DIR when it is set.
-func TestAgentsDockShots(t *testing.T) {
-	withDock(t)
-	dir := os.Getenv("COOKREW_SHOT_DIR")
-	if dir == "" {
-		t.Skip("COOKREW_SHOT_DIR not set")
-	}
-	shots := []struct {
-		name  string
-		crowd bool
-		w, h  int
-		set   func(s *Store)
-	}{
-		{"dock-rest", true, 1400, 900, func(s *Store) {}},
-		{"dock-open", true, 1400, 900, func(s *Store) { s.adock.open = true }},
-		{"dock-hidden", true, 1400, 900, func(s *Store) { s.adock.hidden = true }},
-		{"dock-open-demo", false, 1400, 900, func(s *Store) { s.adock.open = true }},
-		{"dock-phone", true, 390, 844, func(s *Store) {}},
-		{"dock-phone-open", true, 390, 844, func(s *Store) { s.adock.open = true }},
-		{"dock-room", true, 1400, 900, func(s *Store) { s.openRoom() }},
-		{"dock-room-device", true, 1400, 900, func(s *Store) { s.openRoom(); s.adock.room.where = "computer"; s.deviceFormOf().pick("computer") }},
-	}
-	for _, c := range shots {
-		src := newM17Fake(t)
-		if c.crowd {
-			crowdDockWorkspaces(src)
-		}
-		r, cancel := newDockRig(t, src, c.w, c.h)
-		c.set(r.s)
-		for i := 0; i < 4; i++ {
-			ui.Render(r.s.View, c.w, c.h, 1)
-			for len(r.updates) > 0 {
-				(<-r.updates)()
-			}
-		}
-		writePNG(t, filepath.Join(dir, c.name+".png"), ui.Render(r.s.View, c.w, c.h, 2))
-		cancel()
 	}
 }
 

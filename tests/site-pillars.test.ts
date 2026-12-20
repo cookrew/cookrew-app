@@ -150,10 +150,10 @@ describe('the pictures say what they are (2026-11-17)', () => {
     for (const [name, body] of pages()) expect(body, name).not.toMatch(old)
   })
 
-  it('the hero is one question on three devices, a composite of renders on demo data, by day and by night', () => {
+  it('the hero is the app on a desktop and on a phone, a composite of the app’s own frames on demo data', () => {
     const hero = /<section class="tf-hero">[\s\S]*?<\/figure>/.exec(home())?.[0] ?? ''
     expect(hero).toContain(`/site/${DEMO.hero.file}"`)
-    expect(hero).toContain(`/site/${DEMO.hero.night!.file}"`)
+    expect(DEMO.hero.alt).toMatch(/desktop.*phone/)
     expect(hero).toContain('data-source="composite"')
     expect(hero).toContain('fetchpriority="high"')
     expect(DEMO.hero.caption).toMatch(/demo data/)
@@ -210,9 +210,10 @@ describe('the pictures say what they are (2026-11-17)', () => {
     expect(seen).toBeGreaterThan(5)
   })
 
-  it('every picture has its night twin, shown at night or when the reader picks night', () => {
-    // Routing and the BOARD have none: the app's night palette draws a chip in each unreadable (scripts/site-demo/assets.mjs DAY_ONLY).
-    for (const [key, frame] of Object.entries(DEMO)) expect(frame.night, key)[['routing', 'board'].includes(key) ? 'toBeUndefined' : 'toBeDefined']()
+  it('a November picture has its night twin, shown at night or when the reader picks night', () => {
+    // Routing and the BOARD have none (the night palette drew a chip in each unreadable), and the six cut from the film's takes are day only.
+    const dayOnly = ['routing', 'board', 'hero', 'agents', 'devices', 'hitlDesk', 'crewPhone', 'hitlPhone']
+    for (const [key, frame] of Object.entries(DEMO)) expect(frame.night, key)[dayOnly.includes(key) ? 'toBeUndefined' : 'toBeDefined']()
     const body = home()
     expect(body).toContain('<picture class="v-day">')
     expect(body).toContain('<picture class="v-night">')
@@ -238,7 +239,7 @@ describe('the pictures say what they are (2026-11-17)', () => {
 
   it('a figure whose desktop framing is too wide for a phone carries its own phone framing', () => {
     const body = home()
-    for (const key of ['hero', 'routing', 'ops', 'devices'] as const) {
+    for (const key of ['hero', 'routing', 'ops'] as const) {
       expect(DEMO[key].phone, key).toBeDefined()
       expect(body).toContain(`<source media="${PHONE_MEDIA}" srcset="`)
       expect(body).toContain(DEMO[key].file.replace(/\.jpg$/, '-phone.jpg'))
