@@ -238,3 +238,16 @@ describe('a menu held up, sure enough to decide a turn', () => {
     expect(menuHeldOnScreen(screen)).toBe(false)
   })
 })
+
+// 41 columns (owner, 2026-12-20): the tab row loses its ← ☐ → and reads
+// "Ask  a  b  c" over a "Submit" of its own; rules are chrome, so nothing else
+// marks where the question starts, and the reply above ran into it.
+describe('a question tool on a 41-column pane: the tab row has no glyphs', () => {
+  const choice = read('claude-ask-narrow-tabs')
+  it('asks, and the question is only the quoted lines', () => {
+    expect(menuAsksOnScreen(screen('claude-ask-narrow-tabs'))).toBe(true)
+    expect(choice.question).toBe('Should the new rows show in the same list as the agents, counted in the badge and on the phone?')
+    expect(labels(choice)).toHaveLength(3)
+    expect(choice.cursor).toBe(0)
+  })
+})

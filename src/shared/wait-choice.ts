@@ -208,7 +208,8 @@ function toolQuestion(lines: readonly string[], top: number): { text: string; at
   let at = top
   for (let i = top - 1; i >= Math.max(0, top - TOOL_QUESTION_REACH); i -= 1) {
     const line = lines[i]
-    if (TABS_RE.test(line) || STOP_RE.test(line)) break
+    // A narrow pane's tab row has no ← ☐ →: "Ask  color  size", then "Submit" alone.
+    if (TABS_RE.test(line) || STOP_RE.test(line) || SUBMIT_RE.test(line)) break
     if (isBlank(line)) continue
     said.unshift(line.replace(QUOTE_RE, '').trim())
     at = i
