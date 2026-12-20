@@ -180,6 +180,7 @@ func (a *ConsoleApp) p5AskInvite(join bool) {
 				if who.Username == next.room.Account {
 					a.C.Runtime.Open(next.room.DeviceID, "", "agents", "")
 				} else {
+					a.p4Sel.enter = next.room.DeviceID // one Open: the room itself, not a second notice
 					a.C.Router.Go(console.Route{Kind: "devices", SelectedSandbox: next.room.DeviceID})
 				}
 			}

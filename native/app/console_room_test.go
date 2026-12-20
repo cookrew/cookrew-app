@@ -189,3 +189,22 @@ func TestConsoleMemberRoomRefusedSaysSo(t *testing.T) {
 		t.Fatal("an app stood on a refused room")
 	}
 }
+
+// An invite's Open lands on the room itself: the joined sandbox's room opens without a second OPEN.
+func TestConsoleInviteOpenEntersTheRoom(t *testing.T) {
+	d := p8Load(t)
+	id, _ := d.Rooms[0]["deviceId"].(string)
+	reg := consoletest.NewRegistry(t)
+	reg.Desktops, reg.Rooms = d.Desktops, d.Rooms
+	_, sbURL := newConsoleSandbox(t, false)
+	reg.Macs[id] = sbURL
+	p := p8ConsoleWith(t, d, reg, console.Route{Kind: "devices", SelectedSandbox: id})
+	p.app.p4Sel.enter = id // what the invite page's Open leaves for the devices page
+	p.until(t, "the room's app, no second OPEN", func() bool {
+		r := p.app.room
+		return r != nil && r.st != nil && r.st.member != nil && r.st.member.owner == "mira"
+	})
+	if p.app.p4Sel.enter != "" {
+		t.Fatal("the room would open again on every frame")
+	}
+}

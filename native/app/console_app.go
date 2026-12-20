@@ -61,6 +61,8 @@ type ConsoleApp struct {
 	p4Sel struct {
 		key string
 		sel p4Selection
+		// enter: the sandbox an invite's Open just joined; its room opens once the account's rooms say it.
+		enter string
 	}
 
 	// Read on the UI thread only.
