@@ -620,13 +620,9 @@ func (s *Store) noteInput(id string) {
 
 // recordless is a plain shell's card: no command, so no transcript (TerminalOverlay.tsx).
 func (s *Store) recordless(a *FleetAgent) bool {
-	if s.Workspace == nil {
-		return false
-	}
-	for _, n := range s.Workspace.Nodes {
-		if n.ID == a.ID {
-			return strings.TrimSpace(n.Command) == "" && n.Kind == "terminal"
-		}
+	if i := s.nodeAt(a.ID); i >= 0 {
+		n := &s.Workspace.Nodes[i]
+		return strings.TrimSpace(n.Command) == "" && n.Kind == "terminal"
 	}
 	return false
 }

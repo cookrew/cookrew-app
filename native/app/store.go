@@ -445,6 +445,7 @@ type Store struct {
 	src      source.Source
 	update   Updater
 	heard    activityBatch // activity off the stream, waiting to be folded (activity_batch.go)
+	cardAt   cardIndex     // where each card of the open canvas stands (card_index.go)
 	pending  bool
 	stateRev uint64
 	listRev  uint64
