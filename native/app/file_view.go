@@ -1,20 +1,19 @@
 package app
 
 import (
-	"bytes"
 	"context"
 	"encoding/base64"
 	"errors"
 	"html"
-	"io"
 	"mime"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"time"
 
-	"github.com/cookrew/cookrew-app/native/core/source"
+	mygo "github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -23,10 +22,10 @@ import (
 // picture, text) shows itself in its card at once, no face with Open/Get it first:
 //
 //   - on the machine that holds it, its file in the card's web view;
-//   - on a phone, its bytes fetched from the machine's FTP door over the sealed
-//     link (core/ftps · ftp-tunnel.ts), checked against the card's sha256, kept in
-//     the cache, and given to the web view whole (Android's web view opens no
-//     file:// of the app's cache).
+//   - on a phone, its bytes streamed from the machine over the sealed link
+//     (file_pull.go), checked against the card's sha256, kept in the cache, and
+//     given to the web view whole (Android's web view opens no file:// of the
+//     app's cache). The card says how far the fetch is.
 //
 // Anything else (an APK, a model, an archive) keeps its face: what to do with it
 // is the system's. The face stays one press away (the file pill over the page).
@@ -48,11 +47,43 @@ func fileViewKind(name string) string {
 	return ""
 }
 
-// fileFetch is one phone fetch of a file to show: loading, then a page or why not.
+// fileFetch is one fetch of a file's bytes to this device: loading, then where
+// they are kept (and the page a card shows them as), or why not.
 type fileFetch struct {
 	phase string // "loading", "ready", "failed"
-	page  string
+	path  string // the bytes on this device, once ready
+	page  string // what a card that shows the file gives its web view
 	why   string
+	size  int64
+	done  atomic.Int64 // bytes here so far, written by the fetch as they land
+	hand  bool         // asked for by a press: handed to the system when it is here
+}
+
+// fileProgressEvery is how often a card draws a running fetch's progress.
+const fileProgressEvery = 150 * time.Millisecond
+
+// progressWords is how far a fetch is: "3.1 MB of 12 MB".
+func (f *fileFetch) progressWords() string {
+	if f.size <= 0 {
+		return fileSizeWords(float64(f.done.Load()))
+	}
+	return fileSizeWords(float64(min(f.done.Load(), f.size))) + " of " + fileSizeWords(float64(f.size))
+}
+
+// part is how far a fetch is, 0 to 1.
+func (f *fileFetch) part() float32 {
+	if f.size <= 0 {
+		return 0
+	}
+	return float32(min(f.done.Load(), f.size)) / float32(f.size)
+}
+
+// fileProgressBar is a running fetch's bar, width wide.
+func fileProgressBar(c *ui.Context, k Ink, f *fileFetch, width float32) {
+	c.After(fileProgressEvery)
+	ui.Box(c).Size(width, 4).Radius(2).Background(k.Rule).Clip().Label("Fetched " + f.progressWords()).Children(func() {
+		ui.Box(c).Size(width*f.part(), 4).Radius(2).Background(k.Ink)
+	})
 }
 
 // fileView draws a file card w×h: its content where it can show it, else its face.
@@ -85,16 +116,14 @@ func (s *Store) fileView(c *ui.Context, k Ink, card *Card, w, h float32) {
 			nativeLoading(c, k, w, h)
 		}
 	case "failed":
-		ui.Box(c).Size(w, h).Children(func() {
-			s.fileFace(c, k, card, w, h)
-			nativeFailedLine(c, k, got.why, w, h)
-		})
+		s.fileFace(c, k, card, w, h) // its face says why, and its Get it asks again
 	default:
 		ui.Box(c).Size(w, h).Radius(k.R(10)).Background(k.Paper2).Clip().Label("Opening " + f.Name).Children(func() {
 			ui.Column(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Gap(6).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 				ui.Box(c).Size(36, 36).Children(func() { At(k.CrGlyph(c, "attach", k.Muted, 22), 7, 7) })
 				ui.Text(c, f.Name).Font(Mono).FontSize(12).FontWeight(600).TextColor(k.Ink).SingleLine().MaxWidth(w - 24)
-				ui.Text(c, Caps("opening · "+fileSizeWords(f.Size))).Font(Mono).FontSize(10).LetterSpacing(1).TextColor(k.InkSoft).NoWrap()
+				ui.Text(c, Caps("opening · "+got.progressWords())).Font(Mono).FontSize(10).LetterSpacing(1).TextColor(k.InkSoft).NoWrap()
+				fileProgressBar(c, k, got, min(w-48, 180))
 			})
 		})
 	}
@@ -125,33 +154,106 @@ func (s *Store) setFileFace(id string, on bool) {
 
 // fetchToShow is a phone's fetch of a file card's bytes, started on its first sight.
 func (s *Store) fetchToShow(card *Card) *fileFetch {
+	got := s.fileFetches[card.File.Hash]
+	// Asked for already, and not merely seen in the cache with no page made of it yet.
+	if got != nil && got.phase != "" && (got.phase != "ready" || got.page != "") {
+		return got
+	}
+	return s.startFetch(card, false)
+}
+
+// getFile is the face's Get it: the bytes fetched (again, after a fetch that
+// failed) and handed to the system when they are here. A file its card shows
+// is only fetched: the card is where it opens.
+func (s *Store) getFile(card *Card) {
+	f := card.File
+	hand := fileViewKind(f.Name) == "" || s.Native == nil || f.Size > fileViewMax || s.fileFaceOn[card.ID]
+	if got := s.fileFetches[f.Hash]; got != nil && got.phase == "loading" {
+		got.hand = got.hand || hand
+		return
+	}
+	s.startFetch(card, hand)
+}
+
+// fetchedFile is what this device holds of a file card: its fetch, and on the
+// first look whether an earlier run already kept the bytes.
+func (s *Store) fetchedFile(card *Card) *fileFetch {
 	f := card.File
 	if got := s.fileFetches[f.Hash]; got != nil {
 		return got
 	}
-	got := &fileFetch{phase: "loading"}
-	s.keepFetch(f.Hash, got)
-	fetcher, ok := s.src.(source.FileFetching)
-	if !ok {
-		got.phase, got.why = "failed", "This device cannot fetch files from that machine."
-		return got
-	}
-	ws, name, hash, kind := s.railWorkspace(), f.Name, f.Hash, fileViewKind(f.Name)
-	later(s, 10*time.Minute, func(ctx context.Context) (string, error) {
-		data, err := fileBytes(ctx, fetcher, ws, name, hash)
-		if err != nil {
-			return "", err
+	got := &fileFetch{size: int64(f.Size)}
+	if at, _ := fetchedPath(f.Hash, f.Name); f.Hash != "" {
+		if st, err := os.Stat(at); err == nil && st.Mode().IsRegular() && st.Size() == got.size {
+			got.phase, got.path = "ready", at
+			got.done.Store(got.size)
 		}
-		return filePage(kind, name, data), nil
-	}, func(page string, err error) {
+	}
+	s.keepFetch(f.Hash, got)
+	return got
+}
+
+// fetched is a file's bytes on this device and the page a card shows them as.
+type fetched struct {
+	pulled
+	page string
+}
+
+// startFetch fetches a file card's bytes to this device (file_pull.go).
+func (s *Store) startFetch(card *Card, hand bool) *fileFetch {
+	f := card.File
+	got := &fileFetch{phase: "loading", size: int64(f.Size), hand: hand}
+	s.keepFetch(f.Hash, got)
+	name, kind := f.Name, fileViewKind(f.Name)
+	shown := kind != "" && f.Size <= fileViewMax
+	pull := filePull{src: s.src, id: card.ID, ws: s.railWorkspace(), name: name, hash: f.Hash, size: got.size,
+		progress: func(done int64) { got.done.Store(done) }}
+	later(s, pullTime(got.size), func(ctx context.Context) (fetched, error) {
+		here, err := pull.run(ctx)
+		if err != nil || !shown {
+			return fetched{pulled: here}, err
+		}
+		data, err := here.bytes()
 		if err != nil {
-			// Its face shows, with why, and its Get it (the artifact route) still works.
-			s.keepFetch(hash, &fileFetch{phase: "failed", why: "Could not open " + name + ": " + err.Error()})
+			return fetched{}, err
+		}
+		return fetched{pulled: here, page: filePage(kind, name, data)}, nil
+	}, func(here fetched, err error) {
+		if err != nil {
+			// Its face shows, with why; its Get it asks again.
+			got.phase, got.why = "failed", "Could not open "+name+": "+sayFetchError(err)
 			return
 		}
-		got.phase, got.page = "ready", page
+		got.phase, got.path, got.page = "ready", here.path, here.page
+		got.done.Store(got.size)
+		if got.hand {
+			go handFile(here.pulled, name)
+		}
 	})
 	return got
+}
+
+// sayFetchError is a fetch's failure in a sentence's place: no full stop of its own doubled.
+func sayFetchError(err error) string {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return "it took too long"
+	}
+	return err.Error()
+}
+
+// handFile gives a fetched file to the system: a phone's share sheet (Files, a
+// messenger, the package installer), a desk's own app for it, the browser's
+// download where there is no disk. A file the system would run is shown in its
+// folder instead (runsWhenOpened).
+var handFile = func(here pulled, name string) {
+	switch {
+	case here.path == "":
+		_ = saveDownload(filepath.Base(name), mime.TypeByExtension(strings.ToLower(filepath.Ext(name))), here.data)
+	case onPhone || runsWhenOpened(name):
+		_ = shareFile(here.path)
+	default:
+		_ = mygo.Shell.OpenPath(here.path)
+	}
 }
 
 // keepFetch notes a fetch by hash, in a new map (the old one may be read elsewhere this frame).
@@ -166,26 +268,6 @@ func (s *Store) keepFetch(hash string, f *fileFetch) {
 
 // errWrongBytes is a fetch whose bytes are not the card's (another file of the same name now).
 var errWrongBytes = errors.New("the machine has other bytes under that name now")
-
-// fileBytes is a file's bytes: from this device's cache when it holds them,
-// else fetched over FTPS and kept there (shareFile, the face, read them).
-func fileBytes(ctx context.Context, fetcher source.FileFetching, ws, name, hash string) ([]byte, error) {
-	if at, err := fetchedPath(hash, name); err == nil {
-		if data, err := os.ReadFile(at); err == nil && sha256Hex(data) == hash {
-			return data, nil
-		}
-	}
-	var buf bytes.Buffer
-	if err := fetcher.FetchFile(ctx, ws, name, io.Writer(&buf)); err != nil {
-		return nil, err
-	}
-	data := buf.Bytes()
-	if hash != "" && sha256Hex(data) != hash {
-		return nil, errWrongBytes
-	}
-	_, _ = keepFetched(hash, name, data)
-	return data, nil
-}
 
 // fetchedPath is where keepFetched keeps a file's bytes.
 func fetchedPath(hash, name string) (string, error) {

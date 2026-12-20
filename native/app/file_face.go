@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/source"
@@ -19,9 +20,10 @@ import (
 // a browser card whose one tab is a file in the machine's store, `file` set. It is
 // bytes, not a page: no web view and no cast is opened for it. Wherever its page
 // would stand — the canvas, the full view, the pinned rail — it shows its face: the
-// file's glyph, name, size and hash, and what this device can do with it. On the
+// file's glyph, name, kind and size, and what this device can do with it. On the
 // machine that holds it: Open, Show, Save to Downloads. Anywhere else: Get it, which
-// fetches its bytes once (the artifact sheet) to Save, Open or Share.
+// fetches its bytes once (file_pull.go), the face saying how far, and hands them
+// to the system; from then on the file is here to Open, Show, Save or Share.
 
 // isFileCard is whether a card is a file artifact.
 func isFileCard(card *Card) bool { return card != nil && card.Kind == "browser" && card.File != nil }
@@ -64,6 +66,41 @@ func pow(b float64, e int) float64 {
 	return out
 }
 
+// fileKindWords is what a file is, as its face says it: "Document · PDF", "Image · PNG", "File".
+func fileKindWords(name string) string {
+	ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(name), "."))
+	if ext == "" {
+		return "File"
+	}
+	kind := "File"
+	switch ext {
+	case "png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "avif", "heic", "tiff", "svg", "psd":
+		kind = "Image"
+	case "mp4", "mov", "mkv", "webm", "avi", "m4v":
+		kind = "Video"
+	case "mp3", "wav", "m4a", "aac", "flac", "ogg", "opus":
+		kind = "Audio"
+	case "pdf", "doc", "docx", "pages", "rtf", "odt", "epub":
+		kind = "Document"
+	case "xls", "xlsx", "numbers", "csv", "tsv", "ods":
+		kind = "Spreadsheet"
+	case "ppt", "pptx", "key", "odp":
+		kind = "Presentation"
+	case "zip", "tar", "gz", "tgz", "bz2", "xz", "7z", "rar", "zst":
+		kind = "Archive"
+	case "apk", "aab", "ipa", "dmg", "pkg", "app", "exe", "msi", "deb", "rpm", "appimage":
+		kind = "App"
+	case "html", "htm", "xhtml":
+		kind = "Page"
+	case "txt", "md", "markdown", "log":
+		kind = "Text"
+	case "json", "yaml", "yml", "toml", "xml", "ini", "conf", "go", "ts", "tsx", "js", "mjs", "jsx", "py", "sh", "rs",
+		"java", "kt", "swift", "c", "h", "cpp", "css", "sql", "diff", "patch":
+		kind = "Code"
+	}
+	return kind + " · " + strings.ToUpper(ext)
+}
+
 // shortHash is a sha256 as the face shows it: its head and its tail.
 func shortHash(h string) string {
 	if len(h) < 16 {
@@ -83,15 +120,27 @@ func (s *Store) fileHere() bool {
 func (s *Store) fileFace(c *ui.Context, k Ink, card *Card, w, h float32) {
 	f := card.File
 	id, name := card.ID, f.Name
-	local := ""
-	if s.fileHere() {
+	// Where its bytes are on this disk: the store's own file, or what this device fetched.
+	local, far := "", !s.fileHere()
+	var got *fileFetch
+	if far {
+		if got = s.fetchedFile(card); got.phase == "ready" {
+			local = got.path
+		}
+	} else {
 		local = localFileOf(card)
 	}
+	fetching := got != nil && got.phase == "loading"
 	ui.Box(c.Key("file-face-"+id)).Size(w, h).Radius(k.R(10)).Background(k.Paper2).Clip().Label("File " + name).Children(func() {
 		ui.Column(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Padding(12).Gap(6).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			ui.Box(c).Size(36, 36).Children(func() { At(k.CrGlyph(c, "attach", k.Ink, 22), 7, 7) })
 			ui.Text(c, name).Font(Mono).FontSize(13).FontWeight(600).TextColor(k.Ink).SingleLine().MaxWidth(w - 24).TextAlign(ui.Center)
-			ui.Text(c, fileSizeWords(f.Size)+" · sha256 "+shortHash(f.Hash)).Font(Mono).FontSize(10).TextColor(k.Muted).SingleLine().MaxWidth(w - 24)
+			if fetching {
+				ui.Text(c, got.progressWords()).Font(Mono).FontSize(10).TextColor(k.Muted).SingleLine().MaxWidth(w - 24)
+				fileProgressBar(c, k, got, min(w-48, 180))
+			} else {
+				ui.Text(c, fileKindWords(name)+" · "+fileSizeWords(f.Size)).Font(Mono).FontSize(10).TextColor(k.Muted).SingleLine().MaxWidth(w - 24)
+			}
 			if h < 120 {
 				return
 			}
@@ -100,9 +149,18 @@ func (s *Store) fileFace(c *ui.Context, k Ink, card *Card, w, h float32) {
 				if s.fileFaceOn[id] {
 					fileButton(c, k, "file-view-"+id, "View", func() { s.setFileFace(id, false) })
 				}
-				if local == "" {
-					fileButton(c, k, "file-get-"+id, "Get it", func() { s.openArtifact(id, name) })
-				} else {
+				switch {
+				case fetching: // its progress is the line above
+				case local == "" && got != nil:
+					fileButton(c, k, "file-get-"+id, "Get it", func() { s.getFile(card) })
+				case local == "": // the store's file is gone from this disk
+				case far && onPhone:
+					fileButton(c, k, "file-share-"+id, "Share", func() { go shareFile(local) })
+				case far:
+					fileButton(c, k, "file-open-"+id, "Open", func() { go handFile(pulled{path: local}, name) })
+					fileButton(c, k, "file-show-"+id, "Show", func() { go mygo.Shell.ShowItemInFolder(local) })
+					fileButton(c, k, "file-save-"+id, "Save", func() { go saveToDownloads(local, name) })
+				default:
 					fileButton(c, k, "file-open-"+id, "Open", func() { go mygo.Shell.OpenPath(local) })
 					fileButton(c, k, "file-show-"+id, "Show", func() { go mygo.Shell.ShowItemInFolder(local) })
 					fileButton(c, k, "file-save-"+id, "Save", func() { go saveToDownloads(local, name) })
@@ -112,6 +170,9 @@ func (s *Store) fileFace(c *ui.Context, k Ink, card *Card, w, h float32) {
 					fileButton(c, k, "file-send-"+id, "Send…", func() { s.openFileSend(id) })
 				}
 			})
+			if got != nil && got.phase == "failed" {
+				ui.Text(c, got.why).Font(Mono).FontSize(10).TextColor(k.Wait).Wrap().MaxWidth(w - 24).TextAlign(ui.Center)
+			}
 			s.fileSendRow(c, k, id, w)
 		})
 	})
