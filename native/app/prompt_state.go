@@ -163,24 +163,54 @@ func (s *Store) promptRows() []whoRow {
 }
 
 // promptArtifacts is the workspace's notes and browsers, with the agents wired to each.
+// The wires are read twice in all, not once per card (a workspace of 540 cards and 350 wires
+// is asked for several times a frame), and the owners share one list's room.
 func (s *Store) promptArtifacts() []promptArtifact {
 	if s.Workspace == nil {
 		return nil
 	}
 	var out []promptArtifact
+	at := map[string]int{}
 	for _, n := range s.Workspace.Nodes {
 		if n.Kind != "note" && n.Kind != "browser" {
 			continue
 		}
-		a := promptArtifact{ID: n.ID, Name: n.Name, Kind: n.Kind, Owners: []string{}}
+		if _, dup := at[n.ID]; !dup {
+			at[n.ID] = len(out)
+		}
+		out = append(out, promptArtifact{ID: n.ID, Name: n.Name, Kind: n.Kind})
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	// A wire's other end is an owner of the artifact at either end; one from an artifact to
+	// itself names it once.
+	ends := func(visit func(i int, owner string)) {
 		for _, cn := range s.Workspace.Connections {
-			if cn.A == n.ID {
-				a.Owners = append(a.Owners, cn.B)
-			} else if cn.B == n.ID {
-				a.Owners = append(a.Owners, cn.A)
+			if i, ok := at[cn.A]; ok {
+				visit(i, cn.B)
+			}
+			if i, ok := at[cn.B]; ok && cn.B != cn.A {
+				visit(i, cn.A)
 			}
 		}
-		out = append(out, a)
+	}
+	counts := make([]int, len(out))
+	total := 0
+	ends(func(i int, _ string) { counts[i]++; total++ })
+	room := make([]string, 0, total)
+	for i := range out {
+		// Each artifact's owners are its own stretch of the room: full, so adding to one
+		// copies it and never writes into the next.
+		out[i].Owners = room[len(room) : len(room) : len(room)+counts[i]]
+		room = room[:len(room)+counts[i]]
+	}
+	ends(func(i int, owner string) { out[i].Owners = append(out[i].Owners, owner) })
+	// Cards that share an id (never in a real workspace) read the same wires.
+	for i := range out {
+		if first := at[out[i].ID]; first != i {
+			out[i].Owners = out[first].Owners
+		}
 	}
 	return out
 }
