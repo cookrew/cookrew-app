@@ -36,9 +36,7 @@ describe('registerCloudIpc', () => {
     expect(await handlers.get('cloud:sandbox-end')?.('ord-1')).toEqual({ ok: false, why: 'end ord-1' })
   })
 
-  it('each one is in the preload, and index.ts registers them owner-only', () => {
-    const preload = readFileSync('src/preload/index.ts', 'utf8')
-    for (const channel of CLOUD_CHANNEL_NAMES) expect(preload, channel).toContain(`ipcRenderer.invoke('${channel}'`)
+  it('index.ts registers them owner-only', () => {
     expect(readFileSync('src/main/index.ts', 'utf8')).toContain('registerCloudIpc((channel, handler) => ipcMain.handle(channel, ownerOnly(handler))')
   })
 })

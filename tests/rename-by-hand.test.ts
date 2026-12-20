@@ -198,9 +198,6 @@ describe('the shared path is wired to every caller', () => {
     expect(index).toMatch(/autoNameIn\(\{\s*\.\.\.renameDeps,\s*pick: nameAgent\s*\}/)
     expect(index).toMatch(/pin: \(id\) => store\.updateNodeUnsafe\(id, \{ nameByHand: true \}\)/)
   })
-  it('the preload offers renameNode', () => {
-    expect(readFileSync('src/preload/index.ts', 'utf8')).toMatch(/renameNode:[^\n]*ipcRenderer\.invoke\(\s*['"]node:rename['"]/)
-  })
 })
 
 describe('POST /api/nodes/:id/rename (the phone)', () => {

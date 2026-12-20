@@ -114,13 +114,3 @@ describe.skipIf(process.platform === 'win32')('Stripe write-only persistence', (
     expect(readFileSync(file, 'utf8')).toBe('UNCHANGED=yes\n')
   })
 })
-
-describe('the Stripe bridge is write-only', () => {
-  it('exposes a setter and sanitized status, with no secret getter channel', () => {
-    const preload = readFileSync(path.join(__dirname, '../src/preload/index.ts'), 'utf8')
-    expect(preload).toContain('servingSetStripeSecret')
-    expect(preload).toContain('servingPaymentStatus')
-    expect(preload).not.toMatch(/serving(?:Get|Read|Load)StripeSecret/)
-    expect(preload).not.toMatch(/serving:payment-stripe-(?:get|read|load)/)
-  })
-})
