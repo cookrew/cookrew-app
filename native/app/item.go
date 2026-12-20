@@ -119,7 +119,7 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 	page := itemBrowserCard(t, card)
 	fullSpace, addrExtra := 0.0, 0.0
 	if browser {
-		fullSpace, addrExtra = pinSpace, itemAddrExtra(page)
+		fullSpace, addrExtra = pinSpace, itemAddrExtra(page, !keys)
 	}
 	pinX, ownerX := sw-right-pinSpace, sw-g.owner[0]-pinSpace-fullSpace
 	textW := sw - g.who[0] - 120 - fullSpace
@@ -152,7 +152,7 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 		// The head: its face, its name and what it is, the agents holding it, the pin and the ×.
 		At(s.itemFace(c, k, t, float32(cmp.Or(g.faceD, 38))), g.face[0], g.face[1])
 		if browser {
-			s.itemBrowserWho(c, head, t, page, g, faceFont, titleInk, max(0, textW))
+			s.itemBrowserWho(c, head, t, page, g, faceFont, titleInk, max(0, textW), !keys)
 			if !keys {
 				full := itemRound(c, head, "expand", "browser-Full screen", "Full screen", func() { s.chromeFor(page).full = true })
 				At(full, pinX-pinSpace, g.del[1])
@@ -163,11 +163,23 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 				ui.Text(c, Caps("note")).Font(Mono).FontSize(f(g.line)).LetterSpacing(f(g.line * 0.1)).LineHeight(1.2).TextColor(head.Muted).SingleLine().Width(f(max(0, textW)))
 			}), g.who[0], g.who[1]) // .zv-fv-who sits at 10; MyGo sets the serif and mono 3 lower in their line boxes
 		}
+		// On a desk the holders' faces are the head's menu (owner 12-20: no ⋯ on an artifact; the
+		// avatar at the top right opens the same menu), which opens each holder and the rest.
+		press := func(id string) func() {
+			if keys {
+				return s.toggleMore
+			}
+			return func() { s.openFull(id) }
+		}
 		for i, o := range t.owners[:faces] {
 			a := byID[o]
-			At(tapButton(ui.Box(c).Size(26, 26).Radius(k.R(13)).Children(func() {
+			face := ui.Box(c).Size(26, 26).Radius(k.R(13)).Children(func() {
 				s.inkFace(c, FaceOf(a.ID, a.Harness, InkStatus(a.Phase), a.Orch, "mini"), 26, InkStatus(a.Phase))
-			}).Label("Used by "+a.Name), k.Ink, k.R(13), false, func() { s.openFull(a.ID) }), ownerX-float64(i)*itemFaceStep, g.owner[1])
+			}).Label("Used by " + a.Name)
+			if keys {
+				face.Tooltip("Used by " + a.Name + " · menu")
+			}
+			At(tapButton(face, k.Ink, k.R(13), false, press(a.ID)), ownerX-float64(i)*itemFaceStep, g.owner[1])
 		}
 		if more > 0 {
 			// The rest as a count, where the next face would stand.
@@ -176,10 +188,14 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 			if poi {
 				plate = head.Card
 			}
-			At(ui.Box(c.Key("item-owners-more")).Size(26, 26).Radius(k.R(13)).Background(plate).Border(1, head.Hair2).
+			count := ui.Box(c.Key("item-owners-more")).Size(26, 26).Radius(k.R(13)).Background(plate).Border(1, head.Hair2).
 				AlignItems(ui.Center).Justify(ui.Center).Label(label).Tooltip(label).Children(func() {
 				ui.Text(c, fmt.Sprintf("+%d", more)).Font(Mono).FontSize(10).FontWeight(600).TextColor(head.InkSoft).NoWrap()
-			}), ownerX-float64(faces)*itemFaceStep, g.owner[1])
+			})
+			if keys {
+				tapButton(count, k.Ink, k.R(13), false, s.toggleMore)
+			}
+			At(count, ownerX-float64(faces)*itemFaceStep, g.owner[1])
 		}
 		if !keys {
 			At(s.pinButton(c, head, "item-pin-"+t.ID, t.ID, t.Title).Background(head.GlassCard()).Border(1, head.Hair2).Radius(k.R(pinSize/2)), pinX, g.del[1])
@@ -212,7 +228,9 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 			if t.Kind == "note" {
 				s.noteBodyIn(c, k, t, card, f(sw), body, false) // the head has its keys
 			} else {
+				s.sheetNoCorner = keys // the page's ↗ is the menu's on a desk (full_card.go · itemMoreRows)
 				s.browserBodyIn(c, k, t, card, f(sw), body, true)
+				s.sheetNoCorner = false
 				// The page's copy, drawn over the canvas (p2_replica.go): the face is under the
 				// card's head (which is the browser's) and its tab strip, in window coordinates. Off unless asked.
 				if s.replica.on && !s.fullCol {

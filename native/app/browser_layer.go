@@ -221,7 +221,9 @@ func (s *Store) browserPageUnder(c *ui.Context, k Ink, t thing, card Card, w, h,
 		At(ui.Box(c).Size(w, h-top).Children(func() {
 			v.viewWith(c, k, t.Title+"'s page", w, h-top, func() {
 				s.phonePageButton(c, k, &card, active.URL)
-				s.m17ExternalButton(c, k, &card, active.URL)
+				if !s.sheetNoCorner { // the sheet's menu has it on a desk (full_card.go · itemMoreRows)
+					s.m17ExternalButton(c, k, &card, active.URL)
+				}
 			})
 			s.phonePageHandNoteOn(c, k, &card, w)
 		}), 0, float64(top))
