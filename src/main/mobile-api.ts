@@ -80,6 +80,7 @@ import type { StreamService } from "./stream-service";
 import { handleStreamRoutes } from "./stream-routes";
 import { handleStreamAdapters, streamTurnHistory } from "./stream-adapters";
 import type { LoopHealthSnapshot } from "./loop-health";
+import { profileLoop, profileMsOf } from "./loop-profile";
 import { ROUTE_ID_RE, type CardRouteState, type RouteState } from "../shared/route";
 import { handleRouteHttp, mayReadRouteDiagnostics, routeCapable } from "./route/http";
 import { routeHttpView } from "./route/http-view";
@@ -1138,6 +1139,23 @@ export async function handleMobileApi(
       // not left showing a gateway it cannot reason about.
       ...(deps.route && routeCapable(url.search) ? { route: deps.route.health() } : {})
     });
+    return true;
+  }
+  // Where the main thread's time went, by function (loop-profile.ts): a few
+  // seconds of its own CPU profile, summed. For this Mac alone, one at a time.
+  if (method === "GET" && p === "/api/health/profile") {
+    if (fromAnotherDevice(request)) {
+      respondJson(response, 403, { error: "the profile is read on this Mac only" });
+      return true;
+    }
+    try {
+      const profile = await profileLoop(profileMsOf(url.searchParams.get("ms")));
+      if (profile === null) respondJson(response, 409, { error: "a profile is already running" });
+      else respondJson(response, 200, profile);
+    } catch (error) {
+      console.error("Loop profile failed:", error);
+      respondJson(response, 503, { error: "this process cannot profile itself" });
+    }
     return true;
   }
   // A Setup line: the same door the desktop's is. The start is a POST, so it needs

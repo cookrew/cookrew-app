@@ -51,8 +51,20 @@ func NameFromPrompt(prompt string) string {
 		if name := hanName(text); name != "" {
 			return name
 		}
+		// No Chinese subject left: its other words may name one ("只回复 PONG-B4" → Pong B4).
+		if name := wordName(hanRun.ReplaceAllString(text, " ")); name != "" {
+			return name
+		}
 		return hanFallback
 	}
+	if name := wordName(text); name != "" {
+		return name
+	}
+	return "Agent"
+}
+
+// wordName is agent-name.ts · wordName: the subject's first two words, its leading verb and filler dropped.
+func wordName(text string) string {
 	var name string
 	var words []string
 	for _, w := range wordRe.FindAllString(text, -1) {
@@ -77,9 +89,6 @@ func NameFromPrompt(prompt string) string {
 	if name == "" && len(subject) > 0 {
 		t := utf16.Encode([]rune(titleWord(subject[0])))
 		name = string(utf16.Decode(t[:min(len(t), nameMax)]))
-	}
-	if name == "" {
-		return "Agent"
 	}
 	return name
 }

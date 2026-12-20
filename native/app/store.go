@@ -441,6 +441,8 @@ type Store struct {
 	// m15 is the zoom's motion between its stops (m15_tween.go).
 	m15 m15Zoom
 
+	// frames counts the frames built and who asked for them (frame_meter.go).
+	frames frameMeter
 	// chatLists are the Bench's and the Shelf's places among their rows (agents_chat_side.go).
 	chatLists struct{ bench, shelf ui.ListState }
 
@@ -469,6 +471,7 @@ type Store struct {
 type Updater func(fn func())
 
 func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
+	update = s.frames.counting(update) // who asks for frames (frame_meter.go)
 	s.ctx, s.src, s.update = ctx, src, update
 	if seed := s.firstFleet; seed != nil {
 		s.firstFleet = nil
@@ -490,6 +493,7 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 	go s.runShell(ctx)
 	go s.readHandoffs(ctx)
 	go src.Follow(ctx, func(c source.Change) {
+		s.frames.hears(string(c.Kind))
 		if c.Kind == source.FleetChanged {
 			// Decode the fleet before handing it to the UI, which only folds and draws it.
 			var event FleetEvent

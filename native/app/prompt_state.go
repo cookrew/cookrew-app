@@ -52,6 +52,8 @@ type promptBox struct {
 
 	presets      []source.Preset
 	presetsAsked bool
+	// presetsAgain: after a failed read, not before this (a refusal asked every frame was ~3.5 reads/s).
+	presetsAgain time.Time
 	harness      string
 	tunes        map[string]LaunchTune // each harness keeps its own pick
 	tuneOpen     bool
@@ -322,7 +324,9 @@ func (s *Store) promptHarnesses() []string {
 
 func (s *Store) askPresets() {
 	pr, ok := s.src.(source.Prompting)
-	if s.pr.presetsAsked || !ok || s.ctx == nil {
+	// A room member reads no preset list: it is no guest route, the relay refuses it every time
+	// (QA 0.8.212: ~3.5 refused reads a second); its harnesses are the sandbox's (promptHarnesses).
+	if s.pr.presetsAsked || !ok || s.ctx == nil || s.member != nil || time.Now().Before(s.pr.presetsAgain) {
 		return
 	}
 	s.pr.presetsAsked = true
@@ -332,13 +336,17 @@ func (s *Store) askPresets() {
 		list, err := pr.ListPresets(ctx)
 		s.update(func() {
 			if err != nil {
-				s.pr.presetsAsked = false // asked again next time: a bridge not up yet is no answer
+				// Asked again in a while: a bridge not up yet is no answer, nor is a refusal a reason to ask every frame.
+				s.pr.presetsAsked, s.pr.presetsAgain = false, time.Now().Add(presetsRetry)
 				return
 			}
 			s.pr.presets = list
 		})
 	}()
 }
+
+// presetsRetry is how long a failed preset read waits before it is asked again.
+const presetsRetry = 5 * time.Second
 
 // promptHarness is the harness last taken, else Claude Code, else the first offered.
 func (s *Store) promptHarness() string {

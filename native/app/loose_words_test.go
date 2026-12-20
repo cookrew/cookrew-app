@@ -2,11 +2,13 @@ package app
 
 import (
 	"context"
+	"errors"
 	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -378,4 +380,50 @@ func TestRoomMemberStopAndWhoAnswered(t *testing.T) {
 		t.Fatalf("label %q", got)
 	}
 	shot(t, tt, "member-stop-acts.png")
+}
+
+// failingPresets is a machine whose preset list is refused (a room member's relay answers 404).
+type failingPresets struct {
+	*looseSource
+	asked *int32
+}
+
+func (f failingPresets) ListPresets(context.Context) ([]source.Preset, error) {
+	atomic.AddInt32(f.asked, 1)
+	return nil, errors.New("api: 404 not_found")
+}
+
+func (failingPresets) AnswerMenu(context.Context, string, source.MenuAnswer) (source.MenuResult, error) {
+	return source.MenuResult{}, nil
+}
+func (failingPresets) SpeakAvailable(context.Context) (bool, error) { return false, nil }
+func (failingPresets) SpeakAudio(context.Context, string, string, string) ([]byte, string, error) {
+	return nil, "", nil
+}
+func (failingPresets) SpeakCancel(string)                                             {}
+func (failingPresets) SaveAttachment(context.Context, string, []byte) (string, error) { return "", nil }
+
+// A REFUSED PRESET LIST IS NOT ASKED EVERY FRAME (QA 0.8.212: ~3.5 refused reads a second from a member).
+func TestPresetsRefusedAreNotAskedEveryFrame(t *testing.T) {
+	s, src, tt, pump, cancel := looseStore(t)
+	defer cancel()
+	var asked int32
+	s.src = failingPresets{looseSource: src, asked: &asked}
+	s.pr.presetsAsked, s.pr.presetsAgain = false, time.Time{}
+	s.askPresets()
+	pump("the refusal", func() bool { return atomic.LoadInt32(&asked) == 1 && !s.pr.presetsAsked })
+	for i := 0; i < 20; i++ {
+		s.askPresets()
+		tt.Frame()
+	}
+	if n := atomic.LoadInt32(&asked); n != 1 {
+		t.Fatalf("a refused preset list was asked %d times in 20 frames", n)
+	}
+	// A room member never asks: presets are no guest route.
+	s.pr.presetsAgain = time.Time{}
+	s.member = &roomMember{owner: "anvztor", say: func(string, func(string)) {}}
+	s.askPresets()
+	if s.pr.presetsAsked || atomic.LoadInt32(&asked) != 1 {
+		t.Fatal("a room member asked for the preset list")
+	}
 }

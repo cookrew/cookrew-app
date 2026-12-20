@@ -3,6 +3,7 @@ import type net from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
 import { handleMobileApi, type MobileApiDeps } from '../src/main/mobile-api'
 import type { LoopHealthSnapshot } from '../src/main/loop-health'
+import { RELAY_MARKER } from '../src/main/canvas-bridge'
 
 /**
  * GET /api/health — the main process reading its own event loop for the
@@ -78,5 +79,52 @@ describe('GET /api/health', () => {
     const answer = await get(port, PAIRING)
     expect(answer.status).toBe(503)
     expect(answer.body).toMatchObject({ error: 'health not wired' })
+  })
+})
+
+/**
+ * GET /api/health/profile — a few seconds of the main thread's own CPU
+ * profile, summed by function (loop-profile.ts). Behind the read gate, and
+ * for this Mac alone: a phone on the relay's bridge is refused.
+ */
+describe('GET /api/health/profile', () => {
+  const cleanup: Array<() => void> = []
+  afterEach(() => {
+    for (const run of cleanup.splice(0)) run()
+  })
+
+  const startApi = async (): Promise<number> => {
+    const deps = { pairingToken: PAIRING, wallToken: WALL } as unknown as MobileApiDeps
+    const server = http.createServer((request, response) => {
+      const url = new URL(request.url ?? '/', `http://${request.headers.host}`)
+      void handleMobileApi(request, response, url, deps).then((handled) => {
+        if (!handled) response.writeHead(404).end()
+      })
+    })
+    cleanup.push(() => server.close())
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    return (server.address() as net.AddressInfo).port
+  }
+
+  const get = async (port: number, headers: Record<string, string>) => {
+    const response = await fetch(`http://127.0.0.1:${port}/api/health/profile?ms=120`, { headers })
+    return { status: response.status, body: (await response.json()) as Record<string, unknown> }
+  }
+
+  it('is refused without a token', async () => {
+    expect((await get(await startApi(), {})).status).toBe(401)
+  })
+
+  it('answers this Mac with the functions and their milliseconds', async () => {
+    const answer = await get(await startApi(), { authorization: `Bearer ${PAIRING}` })
+    expect(answer.status).toBe(200)
+    expect(answer.body.sampledMs).toBeGreaterThan(50)
+    expect(Array.isArray(answer.body.self)).toBe(true)
+    expect(Array.isArray(answer.body.total)).toBe(true)
+  })
+
+  it('is refused to a phone on the relay bridge', async () => {
+    const answer = await get(await startApi(), { authorization: `Bearer ${PAIRING}`, [RELAY_MARKER]: '1' })
+    expect(answer.status).toBe(403)
   })
 })

@@ -10,7 +10,8 @@
  *                    subject of its first clause, with the politeness, the
  *                    pointing and the how-to verb dropped (owner, 2026-12-15:
  *                    "修复一下手机端拖拽卡顿" is 手机端拖拽卡顿, not 修复一下手机).
- *                    A prompt with no subject left falls back to Sous.
+ *                    A prompt with no Chinese subject left is named by its
+ *                    other words ("只回复 PONG-B4" is Pong B4), else Sous.
  *   Sous             a moment later, by a model (main/agent-namer.ts): a
  *                    short noun phrase for what the task is about. Its answer
  *                    passes sanitizeAgentName or is dropped, and the stand-in
@@ -50,14 +51,14 @@ const VERBS = new Set([
  * frame. Dropped from the front, repeatedly ("帮我现在看一下…").
  */
 const HAN_LEAD =
-  /^(?:请你?|帮我|帮忙|麻烦你?|给我|我想|我要|咱们|我们|你(?:帮我|给我)?|可以|能不能|能否|然后|接着|先|现在|目前|当前|今天|刚刚|刚才|最近|这边|那里|这里|这两个|那两个|这个|那个|这些|那些|其实|就是|需要)+/u
+  /^(?:请你?|帮我|帮忙|麻烦你?|给我|我想|我要|咱们|我们|你(?:帮我|给我)?|可以|能不能|能否|然后|接着|先|现在|目前|当前|今天|刚刚|刚才|最近|这边|那里|这里|这两个|那两个|这个|那个|这些|那些|其实|就是|需要|只需|只要|只|仅)+/u
 
 /** The question frame in front of a subject: 怎么/为什么. */
 const HAN_QUESTION = /^(?:怎么|如何|为什么|为啥|是否|可不可以)+/u
 
 /** How to do it, not what it is about: dropped when a subject follows. */
 const HAN_VERBS =
-  /^(?:修复一下|修复|修一下|修好|修|改一下|改好|改|优化一下|优化|处理一下|处理|解决一下|解决|调查一下|调查|调研一下|调研|研究一下|研究|排查一下|排查|检查一下|检查|查一下|查|看一下|看看|看下|看|设计一下|设计|整合一下|整合|合并一下|合并|发一个|发一下|发布|发|做一个|做一下|做个|做|搞一下|搞|弄一下|弄|调一下|调整|升级|更新|重构|拆分|迁移|实现一下|实现|添加|增加|加一下|加个|加|删掉|删除|移除|测试一下|测试|部署|整理一下|整理|清理|编写|写|画|翻译|确认一下|确认|支持|完成|做完|让|把|将|给)+/u
+  /^(?:修复一下|修复|修一下|修好|修|改一下|改好|改|优化一下|优化|处理一下|处理|解决一下|解决|调查一下|调查|调研一下|调研|研究一下|研究|排查一下|排查|检查一下|检查|查一下|查|看一下|看看|看下|看|设计一下|设计|整合一下|整合|合并一下|合并|发一个|发一下|发布|发|做一个|做一下|做个|做|搞一下|搞|弄一下|弄|调一下|调整|升级|更新|重构|拆分|迁移|实现一下|实现|添加|增加|加一下|加个|加|删掉|删除|移除|测试一下|测试|部署|整理一下|整理|清理|编写|写|画|翻译|确认一下|确认|支持|完成|做完|回复一下|回复|回答|让|把|将|给)+/u
 
 /** Said after the task, not part of it. */
 const HAN_TAIL =
@@ -119,7 +120,8 @@ export function nameFromPrompt(prompt: string): string {
   const text = prompt.replace(/^\s*@\S+\s*/u, '').trim()
   const first = text.match(/\p{L}/u)?.[0]
   if (!first) return 'Agent'
-  if (/\p{Script=Han}/u.test(first)) return hanName(text) || HAN_FALLBACK
+  // A Chinese prompt with no subject left may still name one in other words ("只回复 PONG-B4" → Pong B4).
+  if (/\p{Script=Han}/u.test(first)) return hanName(text) || wordName(text.replace(/\p{Script=Han}+/gu, ' ')) || HAN_FALLBACK
   return wordName(text) || 'Agent'
 }
 
