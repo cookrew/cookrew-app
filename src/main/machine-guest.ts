@@ -26,7 +26,7 @@ import {
   machineRelayPath,
   relayPathFromHeaders
 } from '../shared/machine-relay'
-import { MACHINE_GUEST_PAGE, MACHINE_GUEST_PARTITION, MACHINE_GUEST_SCHEME, guestMachineOf, type GuestBoot } from '../shared/machine-guest'
+import { MACHINE_GUEST_PAGE, guestMachineOf, type GuestBoot } from '../shared/machine-guest'
 
 /** What the relay answered, as account-v2.ts · relayed hands it back. */
 export type RelayedAnswer = { ok: true; response: Response } | { ok: false; reason: string }
@@ -312,20 +312,6 @@ export function builtAssetPath(root: string, pathname: string): string | null {
   const inside = path.relative(root, full)
   if (inside === '' || inside.startsWith('..') || path.isAbsolute(inside)) return null
   return full
-}
-
-/** A page of the guest's own machine: the only place the guest may go once it is open. */
-export const staysInGuest = (from: string, to: string): boolean => {
-  const machine = guestMachineOf(from)
-  return machine !== null && guestMachineOf(to) === machine
-}
-
-/** Is this webview the guest: its partition, and an address on the guest's scheme for a machine. */
-export function guestAttach(partition: string | undefined, src: string | undefined): 'guest' | 'pass' | 'refuse' {
-  const isGuestSrc = typeof src === 'string' && src.toLowerCase().startsWith(`${MACHINE_GUEST_SCHEME}:`)
-  if (partition === MACHINE_GUEST_PARTITION) return isGuestSrc && guestMachineOf(src) !== null ? 'guest' : 'refuse'
-  // The guest's scheme is served in the guest's session only; anywhere else it is nobody's.
-  return isGuestSrc ? 'refuse' : 'pass'
 }
 
 /** How the guest's scheme is registered before the app is ready: a page origin of its own, with fetch and streams. */

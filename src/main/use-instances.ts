@@ -102,7 +102,7 @@ export interface UseInstancesOptions {
   readonly linuxHand?: LinuxHand
   /** A PC's hand under the MyGo app (windows-input.ts). Absent: Windows shares no screen (the Electron build). */
   readonly windowsHand?: WindowsHand
-  /** A System Settings page with Cookrew beside it to drag in (settings-guide-window.ts). */
+  /** A System Settings page, opened on its switch (settings-guide.ts). */
   readonly settingsGuide?: (pane: 'screen' | 'accessibility') => Promise<void>
   /** Frames' image work, where nativeImage cannot do it (shell-image.ts · cookrewd). Absent: encodeJpeg. */
   readonly encode?: FrameEncoder
