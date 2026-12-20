@@ -33,8 +33,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-latest, arch: arm64 }
-          - { os: macos-15-intel, arch: x64 }
+          # Diagnosis: the darwin arm64 build segfaulted in its first Intl check.
+          - { os: ubuntu-latest, arch: x64 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 300
     steps:
@@ -49,32 +49,31 @@ jobs:
         run: |
           uname -m
           ./configure --with-intl=small-icu --with-icu-locales=en,zh --without-npm --without-corepack
-          make -j"$(sysctl -n hw.ncpu)"
+          make -j"$(getconf _NPROCESSORS_ONLN)"
 
       # The job fails rather than publish a Node that lost what the daemon uses.
-      - name: Check
+      - name: Check, one call per process
         working-directory: node-v${{ env.NODE_VERSION }}
         run: |
           node=out/Release/node
           $node --version
-          $node -e '
-            const assert = require("node:assert")
-            assert.strictEqual(process.versions.node, process.env.NODE_VERSION)
-            assert.deepStrictEqual(Intl.Collator.supportedLocalesOf(["zh", "en"]), ["zh", "en"])
-            assert.deepStrictEqual(["张", "李", "王"].sort(new Intl.Collator("zh").compare), ["李", "王", "张"])
-            assert.strictEqual(new Date(0).toLocaleDateString("zh-CN", { weekday: "long", timeZone: "UTC" }), "星期四")
-            assert.strictEqual(new Date(0).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" }), "Thursday")
-            assert.strictEqual([...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment("👩‍💻a")].length, 2)
-            assert.strictEqual("é".normalize("NFD").length, 2)
-            assert.ok(typeof require("node:crypto").createECDH === "function")
-            console.log("checks ok", process.arch, process.versions.icu)
-          '
-          minos=$(otool -l "$node" | awk '/LC_BUILD_VERSION/{f=1} f && /minos/{print $2; exit}')
-          echo "minos $minos"
-          # The bundle's floor (electron-builder.yml · minimumSystemVersion).
-          [ "$(printf '%s\n13.5\n' "$minos" | sort -V | tail -1)" = "13.5" ]
+          $node -p 'process.versions.icu + " " + JSON.stringify(process.config.variables.icu_locales)'
+          for js in \
+            'Intl.Collator.supportedLocalesOf(["zh","en"]).join()' \
+            'new Intl.Collator("en").compare("a","b")' \
+            'new Intl.Collator().compare("a","b")' \
+            'new Intl.Collator("zh").resolvedOptions().locale' \
+            '["张","李","王"].sort(new Intl.Collator("zh").compare).join()' \
+            '"张".localeCompare("李","zh")' \
+            'new Date(0).toLocaleDateString("en-US",{weekday:"long",timeZone:"UTC"})' \
+            'new Date(0).toLocaleDateString("zh-CN",{weekday:"long",timeZone:"UTC"})' \
+            '[...new Intl.Segmenter(undefined,{granularity:"grapheme"}).segment("ab")].length' \
+            '"é".normalize("NFD").length'; do
+            out=$($node -p "$js" 2>&1); echo "rc=$? $js => $out"
+          done
 
       - name: Pack
+        if: false
         run: |
           name="node-v$NODE_VERSION-darwin-${{ matrix.arch }}"
           mkdir -p "$name/bin"
@@ -85,11 +84,13 @@ jobs:
           ls -l "$name/bin/node" "$name.tar.xz"
 
       - uses: actions/upload-artifact@v4
+        if: false
         with:
           name: node-darwin-${{ matrix.arch }}
           path: node-v${{ env.NODE_VERSION }}-darwin-${{ matrix.arch }}.tar.xz
 
   publish:
+    if: false
     needs: build
     runs-on: ubuntu-latest
     steps:
