@@ -84,7 +84,7 @@ func (s *Store) starterChip(c *ui.Context, k Ink, i int, st starter) {
 		bg, ink = k.Ink, k.Paper
 	}
 	r := k.R(17)
-	chip := ui.Row(c.Key("empty-starter-"+strconv.Itoa(i))).Height(34).Padding(0, 13).Gap(7).AlignItems(ui.Center).Radius(r).
+	chip := ui.Row(c.Key("empty-starter-"+strconv.Itoa(i))).Height(34).Padding(0, 13).Gap(7).AlignItems(ui.Center).Radius(k.R(17)).
 		Background(bg).Border(1, k.Rule).Label(st.title).Tooltip("Puts a brief in the box for a new agent").
 		OnClick(func() { s.takeStarter(st) }).Children(func() {
 		ui.Text(c, st.glyph).Font(k.face()).FontSize(14).TextColor(ink).NoWrap()
