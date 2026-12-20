@@ -191,6 +191,8 @@ export interface LooseDoor {
    * nothing waits (its words go as they are). giveBack: the first prompt never went in.
    */
   takeNew(terminalId: string, words: string, who?: unknown): { prompt: string; giveBack: () => void } | null
+  /** The workspace an agent stands in, or null (a room checks an @ stays in its own). */
+  workspaceOf(terminalId: string): string | null
 }
 
 /**
@@ -233,6 +235,7 @@ export function looseDoor(words: LooseWords, deps: LooseDoorDeps): LooseDoor {
       if (!workspaceId || words.list(workspaceId).loose.length === 0 || !said.trim()) return null
       const { prompt, take } = words.take(workspaceId, terminalId, said, who)
       return { prompt, giveBack: () => words.giveBack(workspaceId, take) }
-    }
+    },
+    workspaceOf: (terminalId) => deps.agentWorkspace(terminalId)
   }
 }

@@ -21,9 +21,13 @@ import (
 func (s *Store) promptSubmit(to string, rows []whoRow) {
 	p := &s.pr
 	p.err = ""
-	// A room member's box speaks to the room's agent through the room (p6_room_app.go).
+	// A room member's box speaks to the room's agent through the room (p6_room_app.go). On the
+	// chat page it shares the room's Active board as the owner's does: no @ waits there, and an @
+	// takes the waiting words in (loose_words.go · memberLoose).
 	if s.member != nil {
-		s.memberSubmit(to, rows)
+		if !s.memberLoose(to, rows) {
+			s.memberSubmit(to, rows)
+		}
 		p.bufSet = false
 		return
 	}

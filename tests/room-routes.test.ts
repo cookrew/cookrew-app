@@ -18,6 +18,8 @@ import { createRoomService } from '../src/main/room/room-service'
 import { handleGuestRequest, handleRoomRoutes, type RoomDoor } from '../src/main/room/routes'
 import { verifyV2GuestPass } from '../src/main/v2-call-token'
 import { ROOM_RATE_PER_MIN } from '../src/shared/room'
+import { isGuestRoute } from '../src/shared/room-guest-routes'
+import { LooseWords, looseDoor } from '../src/main/loose-words'
 import { deviceKey, GUEST, NOW, OWNER, PROOF_HEADER, proofHeader, registry, SANDBOX } from './support/room-fixtures'
 
 /**
@@ -80,7 +82,7 @@ function exchange(method: string, url: string, headers: Record<string, string>, 
 
 type StateUnknown = 'missing' | 'unreachable'
 
-function room(options: { guests?: string[]; ask?: (prompt: string) => Promise<string>; hosted?: HostedVerdict; state?: 'open' | 'ended'; stateUnknown?: StateUnknown; verify?: 'unreachable'; canvas?: boolean } = {}) {
+function room(options: { guests?: string[]; ask?: (prompt: string) => Promise<string>; hosted?: HostedVerdict; state?: 'open' | 'ended'; stateUnknown?: StateUnknown; verify?: 'unreachable'; canvas?: boolean; loose?: boolean } = {}) {
   let guests: readonly string[] = options.guests ?? [GUEST]
   let registryDown = false
   let state: 'open' | 'ended' = options.state ?? 'open'
@@ -146,7 +148,16 @@ function room(options: { guests?: string[]; ask?: (prompt: string) => Promise<st
   const stateOf = (id: string) => ({ nodes: id === 'w-main' ? nodes : id === 'w-other' ? elsewhere : [], edges: [], dirs: [] })
   const ownerOf = (nodeId: string): string | undefined =>
     nodes.some((one) => one.id === nodeId) ? 'w-main' : elsewhere.some((one) => one.id === nodeId) ? 'w-other' : undefined
-  const door: RoomDoor = options.canvas ? { service, gate, cards, workspaceId: () => (roomCard === null ? null : ownerOf(roomCard) ?? null) } : { service, gate, cards }
+  // The sandbox's Active-board pile (loose-words.ts), shared by the room (room-loose.ts); a take's dispatch is recorded.
+  const dispatched = vi.fn(async (_terminalId: string, _text: string) => ({ status: 202, body: { dispatchId: 'd-1' } }))
+  const pile = looseDoor(new LooseWords(mkdtempSync(path.join(tmpdir(), 'room-routes-loose-')), now, true), {
+    focusedId: () => 'w-main',
+    agentWorkspace: (terminalId) => ownerOf(terminalId) ?? null,
+    wake: async () => undefined,
+    dispatch: dispatched
+  })
+  const viewDoor: RoomDoor = options.canvas ? { service, gate, cards, workspaceId: () => (roomCard === null ? null : ownerOf(roomCard) ?? null) } : { service, gate, cards }
+  const door: RoomDoor = options.loose ? { ...viewDoor, loose: () => pile } : viewDoor
   const deps = {
     multiInstance: () => false,
     store: options.canvas
@@ -185,6 +196,8 @@ function room(options: { guests?: string[]; ask?: (prompt: string) => Promise<st
   return {
     service,
     door,
+    pile,
+    dispatched,
     now,
     members,
     ask,
@@ -1098,5 +1111,58 @@ describe('a member’s canvas lasts as long as their standing (security review)'
     for (const path of ['/api/events?board=1', '/api/events?route=2', '/api/events?boot=x&board=1']) {
       expect((await r.send('GET', path, r.asGuest('GET', path))).status, path).toBe(403)
     }
+  })
+})
+
+describe('the room shares the sandbox’s Active board (owner 2026-12-20)', () => {
+  const read = (r: ReturnType<typeof room>) => r.send('GET', '/api/room/messages?loose=1', r.asGuest('GET', '/api/room/messages?loose=1'))
+  const say = (r: ReturnType<typeof room>, body: unknown) => r.send('POST', '/api/room/messages', r.asGuest('POST', '/api/room/messages'), body)
+
+  it('rides routes the relay already lets a member reach', () => {
+    expect(isGuestRoute('GET', 'api/room/messages?loose=1')).toBe(true)
+    expect(isGuestRoute('POST', 'api/room/messages')).toBe(true)
+  })
+
+  it('shows a member the words the owner left waiting, and keeps theirs under their own id', async () => {
+    const r = room({ canvas: true, loose: true })
+    r.pile.add('w-main', '你们在干嘛', OWNER)
+    const seen = await read(r)
+    expect(seen.status).toBe(200)
+    expect((json(seen).loose as { text: string; who: string }[]).map((w) => `${w.who}: ${w.text}`)).toEqual([`${OWNER}: 你们在干嘛`])
+    // The body's speaker is never read: the door says who.
+    const said = await say(r, { loose: 'add', text: '我也看看', who: OWNER })
+    expect(said.status).toBe(201)
+    expect((json(said).word as { who: string }).who).toBe(GUEST)
+    expect(r.pile.list('w-main').loose.map((w) => w.who)).toEqual([OWNER, GUEST])
+    // A word for the board is not a line of the room's chat.
+    expect(r.service.messages(0, 200).some((m) => m.text === '我也看看')).toBe(false)
+  })
+
+  it('lets a member take back their own words only', async () => {
+    const r = room({ canvas: true, loose: true })
+    const owners = r.pile.add('w-main', 'owner words', OWNER)
+    const mine = r.pile.add('w-main', 'member words', GUEST)
+    expect((await say(r, { loose: 'drop', id: owners.id })).status).toBe(403)
+    expect((await say(r, { loose: 'drop', id: mine.id })).status).toBe(200)
+    expect(r.pile.list('w-main').loose.map((w) => w.text)).toEqual(['owner words'])
+  })
+
+  it('a member’s @ takes the pile only while collaboration is on, and only into the room’s own agents', async () => {
+    const r = room({ canvas: true, loose: true })
+    r.pile.add('w-main', '你们在干嘛', OWNER)
+    expect(json(await say(r, { loose: 'take', terminalId: 't-agent', text: '看一下' }))).toEqual({ error: 'agent_owner_only' })
+    expect(r.dispatched).not.toHaveBeenCalled()
+    expect((await r.send('POST', '/api/room/collab', r.owner, { on: true, ack: ROOM_COLLAB_ACK })).status).toBe(200)
+    expect((await say(r, { loose: 'take', terminalId: 't-other', text: '看一下' })).status).toBe(404)
+    const took = await say(r, { loose: 'take', terminalId: 't-agent', text: '看一下' })
+    expect(took.status).toBe(200)
+    expect(r.dispatched).toHaveBeenCalledWith('t-agent', `${OWNER}: 你们在干嘛\n${GUEST}: 看一下`)
+    expect(r.pile.list('w-main').loose).toEqual([])
+  })
+
+  it('is 404 on a room that keeps no board', async () => {
+    const r = room({ canvas: true })
+    expect((await read(r)).status).toBe(404)
+    expect((await say(r, { loose: 'add', text: 'hi' })).status).toBe(404)
   })
 })

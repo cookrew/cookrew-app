@@ -60,3 +60,58 @@ func TestRemoteLooseWordsOverTheAPI(t *testing.T) {
 		t.Fatalf("bodies %v", bodies)
 	}
 }
+
+// A ROOM MEMBER SHARES THE SANDBOX'S ACTIVE BOARD (owner 12-20): its words go through the room's
+// message route, the one a member's pass opens, and never name a speaker (the room's door does).
+func TestRoomMemberLooseWordsOverTheRoomRoute(t *testing.T) {
+	var calls []string
+	var bodies []map[string]any
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls = append(calls, r.Method+" "+r.URL.RequestURI())
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		bodies = append(bodies, body)
+		switch {
+		case r.Method == http.MethodGet:
+			_, _ = w.Write([]byte(`{"loose":[{"id":1,"at":5,"text":"你们在干嘛","who":"anvztor"}],"taken":[]}`))
+		case body["loose"] == "take":
+			_, _ = w.Write([]byte(`{"take":{"terminalId":"t-a","at":6,"texts":["你们在干嘛","看一下"],"who":["anvztor","tutu365"]},"dispatchId":"d1"}`))
+		case body["loose"] == "add":
+			_, _ = w.Write([]byte(`{"word":{"id":2,"at":6,"text":"我也看看","who":"tutu365"}}`))
+		default:
+			_, _ = w.Write([]byte(`{"ok":true}`))
+		}
+	}))
+	defer server.Close()
+	client := api.NewConsole(nil)
+	client.Enter(api.Scope{Base: server.URL})
+	var book LooseBook = &Remote{API: client, RoomLoose: true}
+	ctx := context.Background()
+
+	if pile, err := book.LooseList(ctx, "w1"); err != nil || len(pile.Loose) != 1 || pile.Loose[0].Who != "anvztor" {
+		t.Fatalf("list %+v, %v", pile, err)
+	}
+	if w, err := book.LooseAdd(ctx, "w1", "我也看看", "tutu365"); err != nil || w.ID != 2 || w.Who != "tutu365" {
+		t.Fatalf("add %+v, %v", w, err)
+	}
+	if take, err := book.LooseTake(ctx, "t-a", "看一下", "tutu365"); err != nil || take.Line(0) != "anvztor: 你们在干嘛" {
+		t.Fatalf("take %+v, %v", take, err)
+	}
+	if err := book.LooseDrop(ctx, "w1", 2); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"GET /api/room/messages?loose=1", "POST /api/room/messages", "POST /api/room/messages", "POST /api/room/messages"}
+	for i, c := range want {
+		if i >= len(calls) || calls[i] != c {
+			t.Fatalf("calls %v, want %v", calls, want)
+		}
+	}
+	if bodies[1]["text"] != "我也看看" || bodies[2]["terminalId"] != "t-a" || bodies[2]["text"] != "看一下" || bodies[3]["loose"] != "drop" || bodies[3]["id"] != float64(2) {
+		t.Fatalf("bodies %v", bodies)
+	}
+	for _, b := range bodies {
+		if _, named := b["who"]; named {
+			t.Fatalf("a member's body names its speaker: %v", b)
+		}
+	}
+}

@@ -4319,8 +4319,10 @@ function sandboxRoom(): RoomDoor | null {
       }
     }
   })
-  sandboxRoomMade = { door }
-  return door
+  // The room shares the sandbox's Active board: a member reads and adds to its waiting words (room/room-loose.ts).
+  const shared: RoomDoor | null = door ? { ...door, loose: () => looseWordsDoor } : null
+  sandboxRoomMade = { door: shared }
+  return shared
 }
 
 /** A room member's new note, in the room's workspace, beside the room's agent card. */

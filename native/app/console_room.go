@@ -100,7 +100,7 @@ func (a *ConsoleApp) standRoom(r *consoleRoom, g *console.GuestRelay, client *ap
 	}}
 	ctx, cancel := context.WithCancel(a.ctx)
 	r.st, r.stop, r.state = st, cancel, "open"
-	st.Run(ctx, &source.Remote{API: client}, a.update)
+	st.Run(ctx, &source.Remote{API: client, RoomLoose: true}, a.update)
 }
 
 // roomSay posts a line in the room (an ask of its agent with @agent); "" when said, else the room's word for why not.

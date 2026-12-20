@@ -270,6 +270,9 @@ type Remote struct {
 	FTP ftps.Opener
 	// FTPToken is the credential the door asks a connect-code session for (the pairing).
 	FTPToken func() string
+	// RoomLoose: a room member's app on the room's sandbox. Its Active-board words go through the
+	// room's message routes, the only ones a member's pass opens (loose.go · roomLoose*).
+	RoomLoose bool
 
 	mu         sync.Mutex
 	seat       string
