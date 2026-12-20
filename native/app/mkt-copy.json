@@ -147,7 +147,7 @@
  "ORDER_STATE_WORDS": {
   "queued": "Waiting for a slot",
   "starting": "Starting",
-  "joined": "Joining your account",
+  "joined": "Setting up its agent",
   "ready": "Ready",
   "failed": "Failed",
   "ending": "Ending",

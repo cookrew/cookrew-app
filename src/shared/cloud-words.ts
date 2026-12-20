@@ -45,7 +45,8 @@ export const MODELS_WORDS = {
 export const ORDER_STATE_WORDS: Record<OrderState, string> = {
   queued: 'Waiting for a slot',
   starting: 'Starting',
-  joined: 'Joining your account',
+  // Joined already: what is left is its models, workspace and agent (sandbox-boot.ts).
+  joined: 'Setting up its agent',
   ready: 'Ready',
   failed: 'Failed',
   ending: 'Ending',
