@@ -54,8 +54,29 @@ permissions:
   contents: write
 
 jobs:
-  # Nothing is built from a tag that fails its own tests or names another version.
+  # Nothing is built from a tag that is not a merge of dev into main, or that
+  # names another version (scripts/release-gate.mjs). That is all a build waits for.
   verify:
+    if: startsWith(github.ref, 'refs/tags/')
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - run: node scripts/release-gate.mjs branch "$GITHUB_REF_NAME"
+
+      - run: node scripts/release-gate.mjs tag "$GITHUB_REF_NAME"
+
+  # THE TESTS RUN BESIDE THE RELEASE AND REPORT; THEY DO NOT HOLD IT (owner,
+  # 2026-12-07: tests never hold a release, a failure is fixed in the next
+  # version). No job needs this one. Until 2026-12-20 the builds waited for it,
+  # and a red test on dev cost a version number each time one was cut: tagged,
+  # never published (0.8.176, 0.8.186, 0.8.196, 0.8.197). A red shard still
+  # turns this run red, so it is seen; the release beside it goes out.
+  tests:
     if: startsWith(github.ref, 'refs/tags/')
     permissions:
       contents: read
@@ -70,13 +91,9 @@ jobs:
         with:
           fetch-depth: 0
 
-      - run: node scripts/release-gate.mjs branch "$GITHUB_REF_NAME"
-
-      - run: node scripts/release-gate.mjs tag "$GITHUB_REF_NAME"
-
       # The tag's code passed CI on the commit before its version bump
-      # (scripts/release-trust.mjs): the builds do not wait ~2 min for the same
-      # suite again. Not trusted, for any reason: the suite runs as always.
+      # (scripts/release-trust.mjs): the same suite is not run again.
+      # Not trusted, for any reason: the suite runs as always.
       - id: trust
         run: node scripts/release-trust.mjs "$GITHUB_REF_NAME"
         env:

@@ -13,12 +13,9 @@
 // 0.8.50 and 0.8.191 were tagged and never published. Here a number is taken
 // only when its build can start; what lands on dev meanwhile goes into the next.
 //
-// NO NUMBER FOR A BUILD THAT CANNOT PASS. The first two versions cut here
-// (0.8.196, 0.8.197) were tagged on a dev whose tests were red and published
-// nothing. So the job runs in two halves around the suite: `plan` says whether
-// there is anything to cut and from which commit, ship.yml runs typecheck and
-// the tests on that commit, and only then does the cut take a number. It is the
-// suite release.yml runs before it builds, moved ahead of the tag.
+// TESTS DO NOT HOLD THE CUT. They run beside the release and report
+// (release.yml · tests); a red shard turns that run red and the release still
+// goes out. So `starved` below does not count them among what failed.
 //
 // A TAG IS NEVER MOVED OR DELETED: every clone's `git fetch --tags` refuses a
 // tag that changed. So a build that fails keeps its number; a release that only
@@ -63,7 +60,8 @@ export const RERUNS_MOST = 3
  */
 export function starved(run, jobs) {
   if (run.status !== 'completed' || run.conclusion !== 'failure' || (run.attempt ?? 1) > RERUNS_MOST) return false
-  const bad = jobs.filter((job) => job.conclusion !== 'success' && job.conclusion !== 'skipped')
+  // The tests report beside the release (release.yml · tests): theirs is not the release's failure.
+  const bad = jobs.filter((job) => job.conclusion !== 'success' && job.conclusion !== 'skipped' && !job.name.startsWith('tests ('))
   return bad.length > 0 && bad.every((job) => job.name.startsWith('build (macos') && job.conclusion === 'cancelled' && (job.steps ?? []).length === 0)
 }
 

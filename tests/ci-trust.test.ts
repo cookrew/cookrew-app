@@ -48,18 +48,18 @@ describe('ci.yml trust', () => {
   })
 })
 
-describe('release.yml verify', () => {
-  const steps = release.verify.steps
+describe('release.yml tests', () => {
+  const steps = release.tests.steps
   const at = (pred: (s: Step) => boolean) => steps.findIndex(pred)
 
-  it('skips the suite only when the tag is trusted, after the branch and version gates', () => {
+  it('skips the suite only when the tag is trusted', () => {
     const trust = at((s) => s.id === 'trust')
     expect(steps[trust].run).toBe('node scripts/release-trust.mjs "$GITHUB_REF_NAME"')
-    expect(trust).toBeGreaterThan(at((s) => s.run?.includes('release-gate.mjs tag') === true))
+    expect(trust).toBeGreaterThan(-1)
     for (const run of ['npm run typecheck', 'npm test']) {
       const step = steps[at((s) => s.run?.startsWith(run) === true)]
       expect(step.if).toContain("steps.trust.outputs.trusted != 'true'")
     }
-    expect(release.verify.permissions?.actions).toBe('read')
+    expect(release.tests.permissions?.actions).toBe('read')
   })
 })
