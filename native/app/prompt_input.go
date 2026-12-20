@@ -40,12 +40,16 @@ func (s *Store) promptInput(c *ui.Context, k Ink, to, name string, row whoRow, m
 			ph = forNewNarrow // the desk's words ran past a phone's box (owner 12-17 L260)
 		}
 		if agent == nil && s.looseOn() {
-			ph = loosePlaceholder
-			if p.narrow {
+			// Sorbet calls the waiting words ideas ("@ an agent to send 2 ideas together"), desk and phone alike.
+			switch {
+			case p.narrow && k.sorbet != nil:
+				ph = loosePlaceholderSorbetNarrow
+			case p.narrow:
 				ph = loosePlaceholderNarrow
-				if k.sorbet != nil {
-					ph = "Share an idea or @ an agent"
-				}
+			case k.sorbet != nil:
+				ph = loosePlaceholderSorbet
+			default:
+				ph = loosePlaceholder
 			}
 		}
 		if agent == nil && p.newPick {

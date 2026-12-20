@@ -70,6 +70,9 @@ const (
 	// "@" picks an agent or a new one (prompt_suggest.go): the one way to choose on the desk and the phone.
 	loosePlaceholder       = "Say something · @ an agent, or @ a new one"
 	loosePlaceholderNarrow = "Say something, or @ someone"
+	// In Sorbet the words are ideas.
+	loosePlaceholderSorbet       = "Share an idea · @ an agent, or @ a new one"
+	loosePlaceholderSorbetNarrow = "Share an idea or @ an agent"
 )
 
 // looseOn: the chat page is in front, its box speaks to no agent, and its machine keeps loose words.
