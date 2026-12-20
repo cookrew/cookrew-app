@@ -1,0 +1,113 @@
+# THE DAEMON'S NODE, BUILT WITH ENGLISH AND CHINESE ICU ONLY (scripts/node-runtime.cjs).
+#
+# nodejs.org's macOS Node embeds all of ICU: 31.6 MB of its 92 MB, 12.2 MB of the
+# 33 MB it adds to every Mac download. The daemon's locale-sensitive calls are
+# localeCompare and a few dates in the system locale, so it keeps English and
+# Chinese (pinyin order, 星期四) and drops the rest; other locales fall back to
+# the root collation and English names.
+#
+# Run once per Node version, by pushing a branch node-runtime/<anything>. The
+# binaries go to a prerelease, never "latest", whose tarballs node-runtime.cjs
+# pins by SHA-256 exactly as it pins nodejs.org's. Linux keeps nodejs.org's
+# Node: a build on a current runner would raise the glibc floor it ships at.
+name: Node runtime
+
+on:
+  push:
+    branches: ['node-runtime/**']
+    paths: ['.github/workflows/node-runtime.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  NODE_VERSION: 24.19.0
+  # nodejs.org's SHASUMS256.txt for node-v24.19.0.tar.xz.
+  NODE_SOURCE_SHA256: f6d95e10a0431ee1067fc6aabe9f762908b4716dd35324e1ddb4b1466b76659f
+  RELEASE_TAG: node-runtime-v24.19.0-icu-en-zh
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, arch: arm64 }
+          - { os: macos-15-intel, arch: x64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 300
+    steps:
+      - name: Source, checked against nodejs.org's sum
+        run: |
+          curl -sfL --retry 3 -o node.tar.xz "https://nodejs.org/dist/v$NODE_VERSION/node-v$NODE_VERSION.tar.xz"
+          echo "$NODE_SOURCE_SHA256  node.tar.xz" | shasum -a 256 -c
+          tar -xJf node.tar.xz
+
+      - name: Build
+        working-directory: node-v${{ env.NODE_VERSION }}
+        run: |
+          uname -m
+          ./configure --with-intl=small-icu --with-icu-locales=en,zh --without-npm --without-corepack
+          make -j"$(sysctl -n hw.ncpu)"
+
+      # The job fails rather than publish a Node that lost what the daemon uses.
+      - name: Check
+        working-directory: node-v${{ env.NODE_VERSION }}
+        run: |
+          node=out/Release/node
+          $node --version
+          $node -e '
+            const assert = require("node:assert")
+            assert.strictEqual(process.versions.node, process.env.NODE_VERSION)
+            assert.deepStrictEqual(Intl.Collator.supportedLocalesOf(["zh", "en"]), ["zh", "en"])
+            assert.deepStrictEqual(["张", "李", "王"].sort(new Intl.Collator("zh").compare), ["李", "王", "张"])
+            assert.strictEqual(new Date(0).toLocaleDateString("zh-CN", { weekday: "long", timeZone: "UTC" }), "星期四")
+            assert.strictEqual(new Date(0).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" }), "Thursday")
+            assert.strictEqual([...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment("👩‍💻a")].length, 2)
+            assert.strictEqual("é".normalize("NFD").length, 2)
+            assert.ok(typeof require("node:crypto").createECDH === "function")
+            console.log("checks ok", process.arch, process.versions.icu)
+          '
+          minos=$(otool -l "$node" | awk '/LC_BUILD_VERSION/{f=1} f && /minos/{print $2; exit}')
+          echo "minos $minos"
+          # The bundle's floor (electron-builder.yml · minimumSystemVersion).
+          [ "$(printf '%s\n13.5\n' "$minos" | sort -V | tail -1)" = "13.5" ]
+
+      - name: Pack
+        run: |
+          name="node-v$NODE_VERSION-darwin-${{ matrix.arch }}"
+          mkdir -p "$name/bin"
+          cp "node-v$NODE_VERSION/out/Release/node" "$name/bin/node"
+          cp "node-v$NODE_VERSION/LICENSE" "$name/LICENSE"
+          tar -cJf "$name.tar.xz" "$name"
+          shasum -a 256 "$name.tar.xz"
+          ls -l "$name/bin/node" "$name.tar.xz"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: node-darwin-${{ matrix.arch }}
+          path: node-v${{ env.NODE_VERSION }}-darwin-${{ matrix.arch }}.tar.xz
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          sha256sum node-v*.tar.xz | tee SHASUMS256.txt
+          if gh release view "$RELEASE_TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" node-v*.tar.xz SHASUMS256.txt --clobber -R "$GITHUB_REPOSITORY"
+          else
+            gh release create "$RELEASE_TAG" node-v*.tar.xz SHASUMS256.txt -R "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title "Node $NODE_VERSION (ICU: en, zh) for the daemon" \
+              --notes "Built by .github/workflows/node-runtime.yml from nodejs.org's source (sha256 $NODE_SOURCE_SHA256), --with-intl=small-icu --with-icu-locales=en,zh. Pinned by scripts/node-runtime.cjs. Not an app release."
+          fi
