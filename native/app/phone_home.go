@@ -235,6 +235,9 @@ func (s *Store) dockTitlePress() {
 func (s *Store) dockDismiss() {
 	o := s.dockOwner()
 	d := &o.adock
+	if o.pairCodeStands() {
+		return // the code is being typed elsewhere: only the page's own ‹ and Cancel end it
+	}
 	if d.room != nil {
 		o.closeRoom()
 		if d.room != nil {

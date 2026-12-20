@@ -413,3 +413,42 @@ func TestRoomDeviceGroups(t *testing.T) {
 		t.Fatalf("no watch: compute %q, control %q", ids(compute), ids(control))
 	}
 }
+
+// A pair code on the room's page is typed into another page beside the dock: a press there
+// does not close the page (which would withdraw the code); once the code has run out it does.
+func TestAgentsDockKeepsAPairCodeThroughAPressBeside(t *testing.T) {
+	withDock(t)
+	src := newM17Fake(t)
+	r, cancel := newDockRig(t, src, 1400, 900)
+	defer cancel()
+	s, tt := r.s, r.tt
+	s.openNewDevice()
+	r.settle()
+	if s.adock.room == nil || s.teams.device == nil {
+		t.Fatalf("no room page on a device: %+v", s.adock.room)
+	}
+	s.adock.open = true
+	s.teams.device.pairing = &p5Pairing{kind: "phone", code: "K7QM-3XRA", expiresAt: nowMs() + 5*60*1000, after: "waiting", polling: true}
+	r.settle()
+	if !s.pairCodeStands() {
+		t.Fatal("a good code does not stand")
+	}
+	if _, ok := tt.Find("Close the dock"); ok {
+		t.Fatal("the scrim stands over the page the code is typed into")
+	}
+	s.dockDismiss()
+	r.settle()
+	if s.adock.room == nil || s.teams.device == nil || s.teams.device.pairing == nil {
+		t.Fatal("a press beside the dock withdrew the pair code")
+	}
+	s.teams.device.pairing.expiresAt = nowMs() - 1
+	r.settle()
+	if s.pairCodeStands() {
+		t.Fatal("a code that ran out still stands")
+	}
+	s.dockDismiss()
+	r.settle()
+	if s.adock.room != nil || s.adock.open {
+		t.Fatalf("the dock stayed after its code ran out: %+v open %v", s.adock.room, s.adock.open)
+	}
+}
