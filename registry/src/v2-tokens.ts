@@ -11,6 +11,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { jwkThumbprint } from '../../src/shared/jwk-thumbprint'
 import { MODEL_PASS_TTL_MS, type ModelPassClaims } from '../../src/shared/cloud'
+import { OPS_PASS_AUDIENCE, OPS_PASS_SCOPE, OPS_PASS_TTL_MS, type OpsPassClaims } from '../../src/shared/ops'
 
 /**
  * IDENTITY v2 — TOKENS.
@@ -344,6 +345,28 @@ export class V2Tokens {
   }
 
   /**
+   * AN OPS PASS (src/shared/ops.ts): what the registry shows the model gateway
+   * when its own ops owner opens the panel. Minted only by the panel's page,
+   * server-side, for the signed-in operator; two minutes of life, its own
+   * scope and audience, no device. No verifier here reads it: a scope no
+   * V2Scope names, so `verify` refuses it everywhere.
+   */
+  mintOpsPass(sub: string): string {
+    if (!USERNAME.test(sub)) throw new Error('an ops pass names a username')
+    const iat = Math.floor(this.now() / 1000)
+    const claims: OpsPassClaims = {
+      scope: OPS_PASS_SCOPE,
+      aud: OPS_PASS_AUDIENCE,
+      sub,
+      jti: randomUUID(),
+      iat,
+      exp: iat + OPS_PASS_TTL_MS / 1000,
+      kid: this.relayKeyId()
+    }
+    return this.mint(claims)
+  }
+
+  /**
    * A model pass's claims, or null — as the gateway reads one. Exactly the
    * contract's eight claims and no other, the one scope and audience, this
    * key's kid, whole seconds and at most a day of life, live by the clock, and
@@ -452,7 +475,7 @@ export class V2Tokens {
     return this.mint(claims)
   }
 
-  private mint(claims: V2Claims | V2RelayPassClaims | ModelPassClaims): string {
+  private mint(claims: V2Claims | V2RelayPassClaims | ModelPassClaims | OpsPassClaims): string {
     const body = Buffer.from(JSON.stringify(claims), 'utf8').toString('base64url')
     const signature = sign(null, Buffer.from(body, 'utf8'), this.pair().privateKey)
     return `${body}.${signature.toString('base64url')}`

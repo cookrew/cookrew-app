@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { OpsAudit } from './ops-audit'
+import type { FetchLike } from './ops-gateway'
 import { opsSummary, opsUsers, readPaging, type OpsSources } from './ops-view'
 import { refuse, signedIn, v2Json, type Signed, type V2Identity } from './v2-http'
 
@@ -22,6 +23,9 @@ export interface OpsMount {
   readonly owner: string
   /** Where each read is written down (ops-audit.ts). */
   readonly audit: OpsAudit
+  /** The model gateway the page asks for spend (ops-page.ts); absent, no spend columns. */
+  readonly modelsOrigin?: string | null
+  readonly fetcher?: FetchLike
 }
 
 /** The signed-in operator behind a request, or null for anyone else. */

@@ -95,11 +95,12 @@ const OPS_CLAIMS = new Set(['scope', 'aud', 'sub', 'jti', 'iat', 'exp', 'kid'])
  * own seven claims, scope and audience, and at most OPS_PASS_TTL_MS of life.
  * Whose it is (the operator this gateway names) is the route's question.
  */
-export function verifyOpsPass(token: unknown, keys: PassKeys, now: number): { readonly ok: true; readonly claims: OpsPassClaims } | { readonly ok: false } {
+export function verifyOpsPass(token: unknown, keys: PassKeys, now: number): { readonly ok: true; readonly claims: OpsPassClaims } | { readonly ok: false; readonly unknownKey?: true } {
   const read = partsOf(token)
   if (read === null || typeof read.raw.kid !== 'string') return { ok: false }
   const key = keys.keys.get(read.raw.kid)
-  if (key === undefined || !signedBy(read.body, read.signature, key)) return { ok: false }
+  if (key === undefined) return { ok: false, unknownKey: true }
+  if (!signedBy(read.body, read.signature, key)) return { ok: false }
   const raw = read.raw
   if (Object.keys(raw).length !== OPS_CLAIMS.size || Object.keys(raw).some((name) => !OPS_CLAIMS.has(name))) return { ok: false }
   const { scope, aud, sub, jti, iat, exp, kid } = raw

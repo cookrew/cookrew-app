@@ -38,9 +38,12 @@ async function operator(deps: OpsDeps, req: IncomingMessage, now: number): Promi
   if (deps.owner === '') return null
   const passes = passesIn(req.headers)
   if (passes.length !== 1) return null
-  const keys = (await deps.ring.current()) ?? null
+  const keys = await deps.ring.current()
   if (keys === null) return null
-  const verdict = verifyOpsPass(passes[0], keys, now)
+  const first = verifyOpsPass(passes[0], keys, now)
+  // A key the ring does not hold yet (a rotation): asked for again, throttled, as for a model pass (auth.ts).
+  const again = !first.ok && first.unknownKey === true ? await deps.ring.refetch() : null
+  const verdict = again === null || again === keys ? first : verifyOpsPass(passes[0], again, now)
   return verdict.ok && verdict.claims.sub === deps.owner ? verdict.claims.sub : null
 }
 
