@@ -206,3 +206,59 @@ func TestAtPickerOnAPhone(t *testing.T) {
 	}
 	shot(t, tt, "at-picker-phone.png")
 }
+
+// A NEW AGENT IS TUNED AS AN AGENT IS: once "@" picks a harness on the chat page, the box wears the
+// model · effort chip an agent's box does, and the agent is made on what it says. The box that speaks
+// to nobody (loose words wait) has none.
+func TestNewPickHasModelAndEffort(t *testing.T) {
+	s, src, tt, pump, cancel := atPickStore(t)
+	defer cancel()
+	s.pr.presets = []source.Preset{{Name: "Claude Code", Command: "claude"}, {Name: "Codex"}}
+	tt.Frame()
+	tt.Frame()
+	tuneLabel := func() string {
+		for _, l := range tt.Texts() {
+			if strings.HasPrefix(l, "The new agent's model and effort: ") {
+				return l
+			}
+		}
+		return ""
+	}
+	if l := tuneLabel(); l != "" {
+		t.Fatalf("the box speaking to nobody wears a new agent's tune: %q", l)
+	}
+	typeIn(tt, s, "@cl")
+	must(t, tt.Click("Claude Code, new agent"))
+	tt.Frame()
+	tt.Frame()
+	l := tuneLabel()
+	if !s.pr.newPick || l == "" {
+		t.Fatalf("picked Claude Code: newPick %v, no model · effort chip: %q", s.pr.newPick, tt.Texts())
+	}
+	must(t, tt.Click(l))
+	tt.Frame()
+	tt.Frame()
+	must(t, tt.Click("opus"))
+	tt.Frame()
+	tt.Frame()
+	// A model pick closes the menu (owner 12-15); the chip reads it and opens again for the effort.
+	must(t, tt.Click(tuneLabel()))
+	tt.Frame()
+	tt.Frame()
+	must(t, tt.Click("high"))
+	tt.Frame()
+	tt.Frame()
+	shot(t, tt, "new-pick-tune.png")
+	made := func() []map[string]any {
+		src.deepSource.mu.Lock()
+		defer src.deepSource.mu.Unlock()
+		return append([]map[string]any(nil), src.deepSource.made...)
+	}
+	before := len(made())
+	*s.promptDraft("") = "看一下登录页"
+	s.promptSubmit("", s.promptRows())
+	pump("the new agent", func() bool { return len(made()) > before })
+	if tune, _ := made()[before]["tune"].(LaunchTune); tune != (LaunchTune{Model: "opus", Effort: "high"}) {
+		t.Fatalf("the new agent was made on %+v, not opus · high", made()[before]["tune"])
+	}
+}
