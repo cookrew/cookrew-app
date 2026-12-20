@@ -68,6 +68,7 @@ import {
   type PaneLaunch,
   type ScrollState, observedRunner } from './multiplexer'
 import { HERDR_SESSION } from './herdr-session'
+import { startHerdrServerUnderLaunchd } from './herdr-server-launchd'
 
 /** Cookrew's own herdr session, isolated from the user's — tmux's `-L cookrew` (herdr-session.ts). */
 export { HERDR_SESSION }
@@ -604,6 +605,11 @@ export function herdrServerSpawnSpec(platform = process.platform): HerdrServerSp
  * `detached` + `unref` is the point: the server has to OUTLIVE Cookrew, because
  * outliving Cookrew is the entire feature. A child that dies with the app would
  * make `persistsAcrossRestart` a lie.
+ *
+ * On macOS detaching is not enough: a server this process spawns is ended with
+ * the app by LaunchServices, so launchd starts it (herdr-server-launchd.ts).
+ * The direct spawn stays for every other platform, and for a launchd that does
+ * not take the job.
  */
 export function spawnHerdrServer(env: NodeJS.ProcessEnv): void {
   // A Finder-launched macOS app can inherit a 256-descriptor soft limit. Each
@@ -612,6 +618,7 @@ export function spawnHerdrServer(env: NodeJS.ProcessEnv): void {
   // limit while staying below the ordinary macOS hard limit; if the host does
   // not permit it, retain its existing limit and still start normally.
   const spec = herdrServerSpawnSpec()
+  if (startHerdrServerUnderLaunchd(env.HERDR_SESSION ?? HERDR_SESSION, spec, env)) return
   const child = spawn(spec.file, spec.args, { detached: true, stdio: 'ignore', env })
   child.unref()
 }
