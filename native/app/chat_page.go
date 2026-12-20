@@ -56,6 +56,9 @@ type chatModel struct {
 	// Each held turn's height as the last frame laid it out, in view or not: the
 	// placeholders' height is guessed from all of them (TranscriptView.tsx · refine).
 	heights map[int]float32
+
+	// ahead: the blocks are the feed's own turns, shown until the record answers (chat_seed.go).
+	ahead bool
 }
 
 // chatSeek holds a turn at a place in the view while the rows around it settle.
@@ -99,6 +102,7 @@ func (s *Store) chatOf(id string) *chatModel {
 	m := s.takeKeptChat(id)
 	if m == nil {
 		m = &chatModel{id: id, open: map[string]bool{}, est: traceEstimate}
+		s.chatSeed(m)
 	}
 	m.reopen(cancel)
 	s.chat = m
@@ -179,6 +183,7 @@ func (s *Store) readChatWindow(ctx context.Context, m *chatModel, open streamOpe
 	if hasTail {
 		s.update(func() {
 			if ctx.Err() == nil {
+				m.shedSeed()
 				m.takeOpen(open)
 				m.takeTail(*open.Tail)
 			}
@@ -202,6 +207,7 @@ func (s *Store) readChatWindow(ctx context.Context, m *chatModel, open streamOpe
 		if ctx.Err() != nil {
 			return
 		}
+		m.shedSeed()
 		if !hasTail {
 			m.takeOpen(open)
 		}
@@ -216,6 +222,7 @@ func (s *Store) readChatWindow(ctx context.Context, m *chatModel, open streamOpe
 func (s *Store) chatLoadError(ctx context.Context, m *chatModel, err error) {
 	s.update(func() {
 		if ctx.Err() == nil && !m.loaded {
+			m.shedSeed()
 			m.loaded = true
 			if len(m.blocks) == 0 {
 				m.err = err.Error()

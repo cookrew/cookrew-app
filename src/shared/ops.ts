@@ -13,8 +13,6 @@
  * scope, other claims), nor the other way round.
  */
 
-import { createHash } from 'node:crypto'
-
 export const OPS_PASS_SCOPE = 'ops'
 export const OPS_PASS_AUDIENCE = 'cookrew-models-ops'
 export const OPS_PASS_TTL_MS = 2 * 60 * 1000
@@ -31,7 +29,7 @@ export interface OpsPassClaims {
   readonly kid: string
 }
 
-/** GET <MODELS_ORIGIN>/cookrew/ops/usage with an ops pass as bearer. */
+/** POST <MODELS_ORIGIN>/cookrew/ops/usage with an ops pass as bearer and an OpsUsageRequest body. */
 export const OPS_USAGE_PATH = '/cookrew/ops/usage'
 /** How many days of history the gateway keeps and answers. */
 export const OPS_HISTORY_DAYS = 30
@@ -39,26 +37,26 @@ export const OPS_HISTORY_DAYS = 30
 export interface OpsDaySpend {
   /** The upstream's calendar day (its reset clock), YYYY-MM-DD. */
   readonly day: string
-  /** Credits per username that day (today), or per opsUserKey (history). */
+  /** Credits per username that day: only the usernames the request named. */
   readonly users: Readonly<Record<string, number>>
   readonly global: number
 }
 
 /**
- * WHAT HISTORY IS KEPT UNDER (security review L3): not the username, its
- * digest — exactly the registry's digest of a deleted name (v2-accounts.ts ·
- * retiredDigest), which the registry already keeps for good so the name stays
- * taken. A deleted user's past spend therefore says nothing the registry does
- * not already hold, and no name is in the history file. The registry joins a
- * live account by computing the same digest.
+ * THE OPS READ IS A POST of the usernames the registry wants (security review
+ * L3): the gateway keeps past days under an HMAC of each name with a key only
+ * it holds (gateway ops-history-key.ts), so it cannot list them by itself; it
+ * answers the names it is asked for. At most OPS_USERS_MAX names, each a
+ * username as a model pass may name it. The list is used in memory only.
  */
-export const opsUserKey = (username: string): string =>
-  createHash('sha256').update(`cookrew-retired:${username.trim().toLowerCase()}`).digest('hex')
+export interface OpsUsageRequest {
+  readonly users: readonly string[]
+}
+export const OPS_USERS_MAX = 5_000
 
 export interface OpsUsage {
-  /** Keyed by username: the ledger's own day. */
   readonly today: OpsDaySpend
-  /** Up to OPS_HISTORY_DAYS days before today, newest first, keyed by opsUserKey. Only days the gateway has kept. */
+  /** Up to OPS_HISTORY_DAYS days before today, newest first. Only days the gateway has kept. */
   readonly history: readonly OpsDaySpend[]
   readonly userDailyCredit: number
   readonly globalDailyCredit: number

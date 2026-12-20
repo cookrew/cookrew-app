@@ -1,8 +1,8 @@
-import { OPS_USAGE_PATH, type OpsDaySpend, type OpsUsage } from '../../src/shared/ops'
+import { OPS_USAGE_PATH, OPS_USERS_MAX, type OpsDaySpend, type OpsUsage, type OpsUsageRequest } from '../../src/shared/ops'
 
 /**
- * THE MODEL GATEWAY'S SIDE OF THE PANEL: GET <origin>/cookrew/ops/usage with
- * an ops pass as bearer (src/shared/ops.ts). Asked by the registry server, so
+ * THE MODEL GATEWAY'S SIDE OF THE PANEL: POST <origin>/cookrew/ops/usage with
+ * an ops pass as bearer and the usernames wanted (src/shared/ops.ts). Asked by the registry server, so
  * the pass never reaches a browser. Any failure — the gateway down, slow, a
  * refusal, an answer of the wrong shape — is null, and the page says spend is
  * unavailable rather than failing.
@@ -10,7 +10,10 @@ import { OPS_USAGE_PATH, type OpsDaySpend, type OpsUsage } from '../../src/share
 
 export const OPS_GATEWAY_TIMEOUT_MS = 5_000
 
-export type FetchLike = (url: string, init: { headers: Record<string, string>; signal: AbortSignal; redirect: 'error' }) => Promise<{ ok: boolean; json(): Promise<unknown> }>
+export type FetchLike = (
+  url: string,
+  init: { method: 'POST'; headers: Record<string, string>; body: string; signal: AbortSignal; redirect: 'error' }
+) => Promise<{ ok: boolean; json(): Promise<unknown> }>
 
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]'])
 
@@ -50,10 +53,14 @@ export function readOpsUsage(value: unknown): OpsUsage | null {
   return value as OpsUsage
 }
 
-export async function fetchOpsUsage(origin: string, pass: string, fetcher: FetchLike = fetch as unknown as FetchLike): Promise<OpsUsage | null> {
+/** The first OPS_USERS_MAX of `usernames`, as the gateway takes them. */
+export async function fetchOpsUsage(origin: string, pass: string, usernames: readonly string[], fetcher: FetchLike = fetch as unknown as FetchLike): Promise<OpsUsage | null> {
+  const request: OpsUsageRequest = { users: usernames.slice(0, OPS_USERS_MAX) }
   try {
     const answer = await fetcher(`${origin}${OPS_USAGE_PATH}`, {
-      headers: { authorization: `Bearer ${pass}`, accept: 'application/json' },
+      method: 'POST',
+      headers: { authorization: `Bearer ${pass}`, accept: 'application/json', 'content-type': 'application/json' },
+      body: JSON.stringify(request),
       signal: AbortSignal.timeout(OPS_GATEWAY_TIMEOUT_MS),
       // Never followed: the pass is for this origin alone (security review L2).
       redirect: 'error'

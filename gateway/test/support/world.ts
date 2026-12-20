@@ -10,6 +10,8 @@ import { openKeyStore } from '../../src/key-store'
 import { createKeyRing } from '../../src/keys'
 import { openLedger, type Ledger } from '../../src/ledger'
 import { openLedgerHistory } from '../../src/ledger-history'
+import { OPS_HISTORY_KEY_FILE, openHistoryKey } from '../../src/ops-history-key'
+import { privateDir } from '../../src/atomic-file'
 import { makeLog } from '../../src/log'
 import { createRateLimiter } from '../../src/rate-limit'
 import { createGatewayServer } from '../../src/server'
@@ -97,7 +99,8 @@ export async function makeWorld(options: WorldOptions = {}): Promise<World> {
 
   const api = makeFakeOpenApi(now)
   const ring = createKeyRing({ url: 'https://keys.test/v2/keys/models', ttlMs: 300_000, maxStaleMs: 600_000, refetchMinMs: 30_000, fetch: keysFetch(() => signer.doc([{ jti: 'revoked-jti', exp: Math.floor(NOW / 1000) + 3600 }])).fetch, now })
-  const history = openLedgerHistory(path.join(stateDir, 'ledger-history.json'), log)
+  privateDir(stateDir)
+  const history = openLedgerHistory(path.join(stateDir, 'ledger-history.json'), openHistoryKey(path.join(stateDir, OPS_HISTORY_KEY_FILE), log), log)
   const ledger = openLedger({ history, file: path.join(stateDir, 'ledger.json'), userCap: options.userCap ?? 14_000_000, globalCap: options.globalCap ?? 100_000_000, utcOffsetHours: 8, resetHour: 0, now, log })
   const crossCheck = createCrossCheck({ api, tag: 'cookrew-cloud', ledger, utcOffsetHours: 8, resetHour: 0, intervalMs: 60_000, now, log })
   const subKeys = createSubKeys({

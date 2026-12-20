@@ -85,6 +85,7 @@ func (s *Store) promptSubmit(to string, rows []whoRow) {
 		// The words are on the agent's line already, typed as they were written (live_line.go):
 		// only what is left goes, then Enter on its own.
 		s.markSent(to, out)
+		s.aheadStart(to, out)
 		s.submitLine(to, out, s.unsent(to, text))
 		s.leaveToast(s.agentName(to, rows), shownWords(plan.Words))
 	case "new":
@@ -105,6 +106,7 @@ func (s *Store) sendWords(id, text string, back func()) {
 	}
 	s.noteInput(id)
 	s.markSent(id, text)
+	s.aheadStart(id, text)
 	if text != "" {
 		s.typeKeys(id, text)
 	}
@@ -112,6 +114,7 @@ func (s *Store) sendWords(id, text string, back func()) {
 		if err != nil {
 			s.update(func() {
 				delete(s.sent, id)
+				s.aheadOff(id, true)
 				back()
 				s.promptError("Not sent: " + err.Error())
 			})
@@ -138,6 +141,7 @@ func (s *Store) unsent(id, text string) func(error) {
 		}
 		s.update(func() {
 			delete(s.sent, id)
+			s.aheadOff(id, true)
 			s.unsentLine(id)
 			if d := s.draftOf(id); *d == "" {
 				*d = text

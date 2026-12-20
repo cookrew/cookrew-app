@@ -28,6 +28,12 @@ func (s *Store) memberStopButton(c *ui.Context, k Ink, a FleetAgent) {
 	if status, watching := s.chatBlockStatus(a); status != "working" || watching {
 		return
 	}
+	if s.loose.stopping == a.ID {
+		// On its way: the room checks the member first, which can take a moment (QA 0.8.195: a press
+		// that showed nothing was pressed again).
+		chatActionButton(c, k, "chat-stop-"+a.ID, "stop", "Stopping…", false, func() {}).Label("Stopping " + a.Name).Opacity(0.6)
+		return
+	}
 	chatActionButton(c, k, "chat-stop-"+a.ID, "stop", "Stop", false, func() { s.memberStop(a) }).Label("Stop " + a.Name)
 }
 
@@ -38,9 +44,14 @@ func (s *Store) memberStop(a FleetAgent) {
 		return
 	}
 	id := a.ID
+	if s.loose.stopping != "" {
+		return // one Stop at a time
+	}
+	s.loose.stopping = id
 	cardCall(s, func(ctx context.Context) (struct{}, error) {
 		return struct{}{}, remote.RoomStop(ctx, id)
 	}, func(_ struct{}, err error) {
+		s.loose.stopping = ""
 		if err != nil {
 			s.promptError(s.looseRefusal("Not stopped: ", err))
 			return

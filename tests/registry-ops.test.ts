@@ -5,8 +5,6 @@ import { randomUUID } from 'node:crypto'
 import type { OpsPage, OpsSummary } from '../registry/src/ops-view'
 import { OPS_AUDIT_FILE, openOpsAudit } from '../registry/src/ops-audit'
 import type { FetchLike } from '../registry/src/ops-gateway'
-import { opsUserKey } from '../src/shared/ops'
-import { retiredDigest } from '../registry/src/v2-accounts'
 import { DEVICE_NAME, JWK, PASSWORD, makeOpsWorld, type OpsWorld } from './support/registry-ops-world'
 
 const PROVIDER_DEVICE = '083132a8-5727-843e-b353-bd2d00f018c6'
@@ -99,7 +97,7 @@ describe('GET /v2/ops/* (registry, operator only)', () => {
 
 const SPEND = {
   today: { day: '2026-12-20', users: { alice: 7_000_000, ghost: 1 }, global: 7_000_001 },
-  history: [{ day: '2026-12-19', users: { [opsUserKey('alice')]: 1_000_000, [opsUserKey('bob')]: 2_500_000 }, global: 3_500_000 }],
+  history: [{ day: '2026-12-19', users: { alice: 1_000_000, bob: 2_500_000 }, global: 3_500_000 }],
   userDailyCredit: 14_000_000,
   globalDailyCredit: 100_000_000,
   creditsPerCny: 1_000_000,
@@ -133,14 +131,10 @@ describe('the ops routes cannot be told apart from no route (review L1)', () => 
   })
 })
 
-it('keys history by the digest the registry already keeps for a deleted name (review L3)', () => {
-  for (const name of ['alice', 'Drej', 'a-b-9']) expect(opsUserKey(name)).toBe(retiredDigest(name))
-})
-
 describe('GET /ops (the operator page)', () => {
-  let asked: { url: string; auth: string; redirect: string }[] = []
+  let asked: { url: string; auth: string; redirect: string; method: string; users: string[] }[] = []
   const fetcher: FetchLike = async (url, init) => {
-    asked = [...asked, { url, auth: init.headers.authorization, redirect: init.redirect }]
+    asked = [...asked, { url, auth: init.headers.authorization, redirect: init.redirect, method: init.method, users: (JSON.parse(init.body) as { users: string[] }).users }]
     return { ok: true, json: async () => SPEND }
   }
   const cookie = (token: string) => ({ headers: { cookie: `__Host-cr_session=${token}` } })
@@ -169,6 +163,9 @@ describe('GET /ops (the operator page)', () => {
     expect(asked).toHaveLength(1)
     expect(asked[0].url).toBe('https://models.test/cookrew/ops/usage')
     expect(asked[0].redirect).toBe('error')
+    // Asked by name: the accounts on the page, and nothing else in the body.
+    expect(asked[0].method).toBe('POST')
+    expect([...asked[0].users].sort()).toEqual(['alice', 'bob', 'drej'])
     const pass = asked[0].auth.replace('Bearer ', '')
     expect(JSON.parse(Buffer.from(pass.split('.')[0], 'base64url').toString('utf8'))).toMatchObject({ scope: 'ops', aud: 'cookrew-models-ops', sub: 'drej' })
     expect(html).not.toContain(pass.split('.')[1])

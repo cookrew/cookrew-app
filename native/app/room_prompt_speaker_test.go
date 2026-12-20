@@ -32,9 +32,10 @@ func TestRoomPromptBubblesNameTheirSpeaker(t *testing.T) {
 	// The member's "@Claude 帮我跑一下测试" with nothing waiting: a handover of one, under their id.
 	taken := []source.LooseTake{{TerminalID: claude.ID, At: 1, Texts: []string{"帮我跑一下测试"}, Who: []string{"qa-b"}}}
 
+	// The member's room app is a Store of its own with no account signed in: who it is comes from
+	// the app around it (roomMember.me), as on the console and the desktop.
 	member := &Store{loose: loosePile{taken: taken}}
-	member.account.status.Username = "qa-b"
-	member.member = &roomMember{owner: "qa-a"}
+	member.member = &roomMember{owner: "qa-a", me: func() string { return "qa-b" }}
 
 	owner := &Store{loose: loosePile{taken: taken}}
 	owner.account.status.Username = "qa-a"
@@ -96,5 +97,40 @@ func TestRoomPromptBubblesNameTheirSpeaker(t *testing.T) {
 	ps = home.loosePrompts(claude, roundPrompt{text: "qa-b: 帮我跑一下测试", at: 6})
 	if len(ps) != 1 || ps[0].text != "qa-b: 帮我跑一下测试" || ps[0].who != "" {
 		t.Fatalf("a home prompt was split on a name: %+v", ps)
+	}
+}
+
+// A SHARED CARD'S FULL VIEW NAMES WHO SAID EACH PROMPT (L452 live walk on 0.8.195): a member's @
+// reached the agent as an Active-board handover, so its turn has no room mark; it read "@owner"
+// with the "who: " prefix in the words. Now it reads under its speaker, the words alone.
+func TestRoomFullViewTurnNamesItsSpeaker(t *testing.T) {
+	claude := &FleetAgent{ID: "claude", Name: "Claude", Harness: "claude"}
+	member := &Store{loose: loosePile{taken: []source.LooseTake{{TerminalID: claude.ID, At: 1, Texts: []string{"只回复 PONG-B3"}, Who: []string{"qa-b-27b918"}}}}}
+	member.member = &roomMember{owner: "qa-a-27b918", me: func() string { return "qa-b-27b918" }}
+	// Every turn on a shared card has facts; one with no room mark is tagged as the owner's.
+	room := p7RowRoom{Facts: &p7TurnRoomFacts{Tag: "@qa-a-27b918"}, Names: []string{"qa-a-27b918"}}
+
+	type drawn struct{ words, tag, who string }
+	said := func(s *Store, prompt string) ([]drawn, bool) {
+		var out []drawn
+		ok := s.roomTurnSaid(claude, prompt, nil, room, func(words, tag, who string) { out = append(out, drawn{words, tag, who}) })
+		return out, ok
+	}
+	got, ok := said(member, "qa-b-27b918: 只回复 PONG-B3")
+	if !ok || len(got) != 1 || got[0] != (drawn{"只回复 PONG-B3", "@qa-b-27b918", "qa-b-27b918"}) {
+		t.Fatalf("the member's handover drew %+v (%v)", got, ok)
+	}
+	// Not in this window's handovers: the line still names a person the room knows.
+	got, ok = said(member, "qa-b-27b918: 先看测试\nqa-a-27b918: 再看日志")
+	if !ok || len(got) != 2 || got[0].tag != "@qa-b-27b918" || got[1] != (drawn{"再看日志", "@qa-a-27b918", "qa-a-27b918"}) {
+		t.Fatalf("room lines drew %+v (%v)", got, ok)
+	}
+	// The owner's own words, typed at the agent, keep the turn's one bubble under the owner's tag.
+	if got, ok := said(member, "我是 A，请只回复 PONG-A3"); ok {
+		t.Fatalf("the owner's plain prompt was split: %+v", got)
+	}
+	// A member may take back their own waiting word, never the owner's.
+	if !member.looseMayDrop(source.LooseWord{ID: 1, Who: "qa-b-27b918"}) || member.looseMayDrop(source.LooseWord{ID: 2, Who: "qa-a-27b918"}) {
+		t.Fatal("the member's own word is not theirs to take back")
 	}
 }

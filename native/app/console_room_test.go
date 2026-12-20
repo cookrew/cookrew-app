@@ -12,6 +12,7 @@ import (
 
 	"github.com/cookrew/cookrew-app/native/core/console"
 	"github.com/cookrew/cookrew-app/native/core/console/consoletest"
+	"github.com/cookrew/cookrew-app/native/core/source"
 )
 
 // consoleSandbox is @mira's sandbox as the room's door answers a member: the
@@ -238,4 +239,19 @@ func TestConsoleLandingListsRoomsSharedWithYou(t *testing.T) {
 		r := p.app.room
 		return r != nil && r.st != nil && r.st.member != nil && r.st.member.owner == "mira"
 	})
+}
+
+// The landing card leaves out the room the address names: its notice already offers OPEN (QA 0.8.195).
+func TestConsoleLandingSharedSkipsTheSelectedRoom(t *testing.T) {
+	a := &ConsoleApp{}
+	a.devices.p7Devices.rows = []source.RoomRow{
+		{DeviceID: "sbx-1", Owner: "qa-a", State: "open", Role: "member"},
+		{DeviceID: "sbx-2", Owner: "mira", State: "open", Role: "member"},
+	}
+	if got := a.consoleLandingShared("sbx-1"); len(got) != 1 || got[0].DeviceID != "sbx-2" {
+		t.Fatalf("with the address on sbx-1: %+v", got)
+	}
+	if got := a.consoleLandingShared(""); len(got) != 2 {
+		t.Fatalf("with no address: %+v", got)
+	}
 }

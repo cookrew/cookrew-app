@@ -32,13 +32,15 @@ import (
 
 // loosePile is the waiting words as this window last read them, and the ones being taken.
 type loosePile struct {
-	ws      string
-	words   []source.LooseWord
-	taken   []source.LooseTake
-	acts    []source.LooseAct // who answered or stopped an agent, in a sandbox (room_turn_acts.go)
-	at      time.Time
-	busy    bool
-	swallow []looseSwallow
+	ws    string
+	words []source.LooseWord
+	taken []source.LooseTake
+	acts  []source.LooseAct // who answered or stopped an agent, in a sandbox (room_turn_acts.go)
+	// stopping: the agent whose member Stop is on its way (room_turn_acts.go); its button waits.
+	stopping string
+	at       time.Time
+	busy     bool
+	swallow  []looseSwallow
 	// sending: words on their way to the pile, one at a time so they keep the order said.
 	sending []looseSend
 	adding  bool
@@ -190,6 +192,11 @@ func (s *Store) looseRefusal(head string, err error) string {
 // looseWho is who this box speaks as: the signed-in account's user id (its name when it has
 // no id), "" signed out. Every word in the pile, and every line an agent takes, carries it.
 func (s *Store) looseWho() string {
+	if s.member != nil && s.member.me != nil {
+		if me := s.member.me(); me != "" {
+			return me
+		}
+	}
 	if st := s.account.status; st.Username != "" {
 		return st.Username
 	} else if st.DisplayName != "" {
@@ -278,6 +285,7 @@ func (s *Store) looseTakeNow(id, words, who string, back func()) {
 	s.loose.taking = id
 	s.loose.gen++ // ignore any list read started before this handoff
 	s.noteInput(id)
+	s.aheadStart(id, words) // its turn stands in the feed while the machine takes the words (ahead_turn.go)
 	cardCall(s, func(ctx context.Context) (source.LooseTake, error) {
 		return book.LooseTake(ctx, id, words, who)
 	}, func(take source.LooseTake, err error) {
@@ -287,6 +295,7 @@ func (s *Store) looseTakeNow(id, words, who string, back func()) {
 		s.loose.taking = ""
 		defer s.looseNext()
 		if err != nil {
+			s.aheadOff(id, true)
 			back()
 			s.promptError(s.looseRefusal("Not sent: ", err))
 			return
@@ -546,9 +555,10 @@ func (s *Store) looseLines(id, text string) []looseLine {
 }
 
 // roomPromptLines is a prompt of "who: words" lines split on the room's people (a room's ask of its
-// agent, shared/room.ts · roomPromptLine); nil at home, or when its first line names nobody.
-func (s *Store) roomPromptLines(text string) []looseLine {
-	people := s.roomPeople()
+// agent, shared/room.ts · roomPromptLine); nil at home, or when its first line names nobody. names
+// are more of the room's people (a shared card's, from its room's messages).
+func (s *Store) roomPromptLines(text string, names ...string) []looseLine {
+	people := append(s.roomPeople(), names...)
 	if len(people) == 0 {
 		return nil
 	}

@@ -41,7 +41,7 @@ describe('fetchOpsUsage', () => {
       res.writeHead(302, { location: `${other}/cookrew/ops/usage` })
       res.end()
     })
-    expect(await fetchOpsUsage(gateway, 'body.signature')).toBeNull()
+    expect(await fetchOpsUsage(gateway, 'body.signature', ['alice'])).toBeNull()
     expect(elsewhere).toBeUndefined()
   })
 })

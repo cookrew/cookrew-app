@@ -60,6 +60,8 @@ type roomMember struct {
 	say func(words string, done func(said string))
 	// reads are this member's own reads in the room (member_reads.go); nil keeps none.
 	reads *memberReads
+	// me is this member's user id, as the room's door names them (the app around the room is signed in, not the room's Store).
+	me func() string
 }
 
 // p6RoomAppFor is the app for the member's open room, once its canvas answered;
@@ -130,7 +132,7 @@ func (s *Store) p6RoomAppOpen(a *p6RoomApp, row *source.RoomRow, door roomDoorSo
 	st.p6.guestIn = true
 	st.PathRelayed, st.PathMachines, st.PathDesktop = true, true, "@"+owner+"’s sandbox"
 	st.member = &roomMember{owner: owner, say: func(words string, done func(string)) { s.p6RoomSay(deviceID, words, done) },
-		reads: newMemberReads(s.Kept, owner, deviceID)}
+		reads: newMemberReads(s.Kept, owner, deviceID), me: s.looseWho}
 	st.firstCanvas = canvas
 	ctx, cancel := context.WithCancel(s.ctx)
 	a.state, a.st, a.stop = "open", st, cancel

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -49,6 +50,9 @@ type slipHeard struct {
 	roundKnown bool
 	// real: the turn in hand was sent by someone (not a notice); closed: it was answered, so the next prompt starts a round.
 	real, closed bool
+	// ahead is the time of a prompt drawn before the machine reported it (ahead_turn.go); the
+	// machine's own prompt takes its place.
+	ahead float64
 }
 
 // roundPrompt is one prompt of a round: what was sent, when (epoch ms), and the asking agent ("" the
@@ -146,6 +150,10 @@ func (s *Store) slipHeardActivity(a Activity) {
 	}
 	if h.closed {
 		h.prompts, h.closed = nil, false // answered: a new round
+	}
+	if h.ahead != 0 {
+		h.prompts = slices.DeleteFunc(h.prompts, func(p roundPrompt) bool { return p.at == h.ahead })
+		h.ahead = 0
 	}
 	h.prompts = append(h.prompts, roundPrompt{text: text, at: at})
 }

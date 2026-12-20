@@ -164,7 +164,7 @@ func (s *Store) chatTurnRoom(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, 
 		} else {
 			words := p4TranscriptPrompt(b.Prompt, tPrompt, room.Facts, room.Names)
 			// A room turn: one bubble a line it carried (owner 12-16), the one that asked last.
-			said := room.Facts != nil && p4RoomSaid(b.Prompt, tPrompt, room.Facts, room.Names, func(words, tag, username string) {
+			said := s.roomTurnSaid(a, b.Prompt, tPrompt, room, func(words, tag, username string) {
 				p4RoomBubble(c, k, w, words, tag, username, false)
 			})
 			switch {
