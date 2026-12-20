@@ -3,7 +3,9 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"time"
+	"unicode"
 
 	"github.com/cookrew/cookrew-app/native/core/source"
 	"github.com/egoist/mygo/transfer"
@@ -105,12 +107,17 @@ func (s *Store) sendWords(id, text string, back func()) {
 		return
 	}
 	s.noteInput(id)
-	s.markSent(id, text)
-	s.aheadStart(id, text)
-	if text != "" {
+	enter := "\r"
+	// A remote @ send can use the host's paste-and-submit in one /raw call.
+	// Leave terminal commands and other raw input on the keyboard path.
+	if s.remotePlainSubmit(id, text) {
+		enter = text + enter
+	} else if text != "" {
 		s.typeKeys(id, text)
 	}
-	s.typeKeysThen(id, "\r", func(err error) {
+	s.markSent(id, text)
+	s.aheadStart(id, text)
+	s.typeKeysThen(id, enter, func(err error) {
 		if err != nil {
 			s.update(func() {
 				delete(s.sent, id)
@@ -120,6 +127,20 @@ func (s *Store) sendWords(id, text string, back func()) {
 			})
 		}
 	})
+}
+
+// At this byte count /raw normally wraps a standalone body before it reaches
+// a waking terminal (enter-pacing.ts). Keep that path for larger prompts.
+const remotePlainSubmitLimit = 512
+
+func (s *Store) remotePlainSubmit(id, text string) bool {
+	if _, remote := s.src.(*source.Remote); !remote || s.lineWaits(id) || s.liveMenu(id) != nil {
+		return false
+	}
+	a, known := s.agentInFleet(id)
+	return known && a.Phase != "waiting" && !s.recordless(&a) &&
+		len(text) > 0 && len(text) < remotePlainSubmitLimit &&
+		!strings.ContainsAny(text[:1], "/!#@") && strings.IndexFunc(text, unicode.IsControl) < 0
 }
 
 // markSent: the card shows what was sent for a moment, in place of its turn. Words sent read the

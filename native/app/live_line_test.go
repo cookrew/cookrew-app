@@ -2,10 +2,12 @@ package app
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/cookrew/cookrew-app/native/core/source"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -243,4 +245,28 @@ func TestTheLineWaitsWhileTheAgentAsks(t *testing.T) {
 	}
 	phase("thinking")
 	w.pump("the held words", func() bool { tt.Frame(); return strings.Join(writes(), "") == "later words" })
+}
+
+func TestRemoteMentionSubmitsWithOneWrite(t *testing.T) {
+	for _, tc := range []struct {
+		text string
+		want []string
+	}{
+		{"check the build", []string{"check the build\r"}},
+		{"/clear", []string{"/clear", "\r"}},
+		{strings.Repeat("🙂", 128), []string{strings.Repeat("🙂", 128), "\r"}},
+		{"two\nlines", []string{"two\nlines", "\r"}},
+	} {
+		s, _ := aheadWorld("idle")
+		s.src = &source.Remote{}
+		s.keys = make(chan termKeys, 3)
+		s.sendWords("a1", tc.text, func() {})
+		var got []string
+		for len(s.keys) > 0 {
+			got = append(got, (<-s.keys).data)
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Fatalf("remote send %q wrote %q, want %q", tc.text, got, tc.want)
+		}
+	}
 }
