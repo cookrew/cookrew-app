@@ -304,6 +304,8 @@ export interface MobileServerDeps {
   inboxDismiss?: MobileApiDeps['inboxDismiss']
   /** Loose words — see MobileApiDeps; passed through as-is. */
   loose?: MobileApiDeps['loose']
+  /** The owner's answer to an agent's menu, noted — see MobileApiDeps; passed through as-is. */
+  menuAnswered?: MobileApiDeps['menuAnswered']
   sousBus?: MobileApiDeps['sousBus']
   /** The screen wall's pictures for the phone — see MobileApiDeps; passed through as-is. */
   workspaceShots?: MobileApiDeps['workspaceShots']
