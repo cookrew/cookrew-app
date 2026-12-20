@@ -59,7 +59,7 @@ func (s *Store) wallModel(wall *workspaceWall, w, h float32) wallViewModel {
 func (s *Store) workspaceWallView(c *ui.Context, k Ink, ww, wh float32) {
 	wall := s.wall
 	// A thumb, not a mouse (coarsePointer): the HUD says what a thumb does.
-	wall.touch = c.Preferences().Pointer == ui.PointerCoarse
+	wall.touch = fingerFirst(c)
 	w, h := ww, wh-s.headH()
 	view := s.wallModel(wall, w, h)
 	count := len(view.Screens)

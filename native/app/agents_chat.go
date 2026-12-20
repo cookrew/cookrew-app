@@ -1017,6 +1017,10 @@ func (s *Store) chatCurrentPrompts(a FleetAgent, status string, turn TurnView, r
 				current = append(current, p)
 			}
 		}
+		// Words taken into the turn now running, after its prompts (loose_inner_takes.go).
+		if n := len(records); n > 0 && turnRecordOpen(records[n-1]) {
+			current = append(current, s.looseTakenWithin(a.ID, records[n-1].StartedAt, 0, records[n-1].Prompt)...)
+		}
 		return current
 	}
 	if len(records) > 0 && (turnRecordOpen(records[len(records)-1]) || stoppedBeforeReply(records[len(records)-1])) {

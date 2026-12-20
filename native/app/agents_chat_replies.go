@@ -83,6 +83,8 @@ func (s *Store) chatReplies(a FleetAgent, turn TurnView) []chatReply {
 			continue
 		}
 		prompts := s.chatReplyPrompt(a, r.Prompt, r.StartedAt)
+		// Words taken into this turn while it ran, after its own prompt (loose_inner_takes.go).
+		prompts = append(prompts, s.looseTakenWithin(a.ID, r.StartedAt, r.EndedAt, r.Prompt)...)
 		reply := strings.TrimSpace(plainText(r.Reply))
 		if reply == "" {
 			pending = append(pending, prompts...)
