@@ -100,3 +100,50 @@ func TestP3PhoneKeyboardFlow(t *testing.T) {
 		t.Fatalf("⌨ gone: %q", tt.Texts())
 	}
 }
+
+// A phone's system reports no pointer kind (its preferences read as a mouse's):
+// the page's frame still carries ⌨ there, asks for the page's fields, and the
+// keyboard it opens stands over the page in full screen.
+func TestP3PhoneBuildGetsTheKeyboardWithoutACoarsePointer(t *testing.T) {
+	was := phoneOS
+	phoneOS = true
+	t.Cleanup(func() { phoneOS = was })
+	s := p3Store(t, StopWorkspaces)
+	line := &p3RecLine{}
+	v := p3BarCast(t, 1180, 700, true)
+	v.device, v.line, v.hasRev, v.revision, v.frameRev, v.id = nil, line, true, 3, 3, "rr-browser"
+	s.cast = v
+	view := func(c *ui.Context) {
+		RegisterFonts()
+		k := InkOf("ink", false)
+		ui.Box(c).Size(1180, 760).Children(func() {
+			v.viewWith(c, k, "the page", 1180, 700, nil)
+			s.useLayers(c, k, 1180, 760)
+		})
+	}
+	tt := ui.NewTester(view, 1180, 760)
+	tt.Frame()
+	tt.Frame()
+	if _, ok := tt.Find("Show keyboard"); !ok {
+		t.Fatalf("a phone build has no keyboard button: %q", tt.Texts())
+	}
+	line.mu.Lock()
+	asked := false
+	for _, m := range line.got {
+		asked = asked || m["t"] == "watch-fields"
+	}
+	line.mu.Unlock()
+	if !asked {
+		t.Fatal("the page's fields were not asked for")
+	}
+	v.take(p3FieldsMsg(3, false, [4]float64{100, 100, 200, 40}), nil, 0, 0)
+	v.tappedPage(150, 120, nowMs())
+	tt.Frame()
+	tt.Frame()
+	if !v.kbd.open || !tt.HasText("Typing into the page") {
+		t.Fatalf("a tap on a field did not raise the keyboard: open %v, %q", v.kbd.open, tt.Texts())
+	}
+	if active, _ := tt.TextInputActive(); !active {
+		t.Fatal("the hidden field did not take the focus")
+	}
+}

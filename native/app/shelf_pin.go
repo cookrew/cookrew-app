@@ -12,7 +12,7 @@ const shelfPinReveal = 64
 
 // shelfTouch reports whether the Shelf is pressed by a finger: a phone, or a coarse pointer.
 func shelfTouch(c *ui.Context) bool {
-	return phoneOS || c.Preferences().Pointer == ui.PointerCoarse
+	return fingerFirst(c)
 }
 
 // shelfSwipeOffset is where row id rests; a row swiped open closes every other.
