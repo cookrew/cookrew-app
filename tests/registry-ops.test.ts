@@ -11,6 +11,8 @@ import { TransparencyLog } from '../registry/src/log'
 import { createV2 } from '../registry/src/v2-routes'
 import type { V2Identity } from '../registry/src/v2-http'
 import type { OpsPage, OpsSummary } from '../registry/src/ops-view'
+import { OPS_AUDIT_FILE, openOpsAudit } from '../registry/src/ops-audit'
+import { readFileSync } from 'node:fs'
 
 const PASSWORD = 'correct horse battery staple'
 const JWK = { kty: 'OKP', crv: 'Ed25519', x: 'Zm9vYmFyZm9vYmFyZm9vYmFyZm9vYmFyZm9vYmFyYWE' }
@@ -25,7 +27,7 @@ describe('GET /v2/ops/* (registry, operator only)', () => {
   const boot = async (owner: string): Promise<void> => {
     dir = mkdtempSync(path.join(tmpdir(), 'ops-reg-'))
     v2 = createV2(dir, { secondStep: 'legacy', limits: { accountsPerMinute: 1000, sessionsPerMinute: 1000 } })
-    server = createRegistry({ store: new RegistryStore(dir), log: new TransparencyLog(dir), v2, ops: { owner } })
+    server = createRegistry({ store: new RegistryStore(dir), log: new TransparencyLog(dir), v2, ops: { owner, audit: openOpsAudit(dir) } })
     await new Promise<void>((resolve) => server?.listen(0, '127.0.0.1', resolve))
     origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
   }
@@ -95,6 +97,16 @@ describe('GET /v2/ops/* (registry, operator only)', () => {
       for (const secret of [PASSWORD, JWK.x, 'Secret Mac Name', 'a private first task', PROVIDER_DEVICE, sandboxDevice, owner, '"jwk"', '"email"', '"password"', '"token"', '"recovery"']) {
         expect(text).not.toContain(secret)
       }
+
+      // Every operator read is one audit line, holding no part of the answer; refused reads write none.
+      const lines = readFileSync(path.join(dir, OPS_AUDIT_FILE), 'utf8').trim().split('\n').map((l) => JSON.parse(l) as Record<string, unknown>)
+      expect(lines.map((l) => [l.by, l.route, l.page])).toEqual([
+        ['drej', '/v2/ops/users', 1],
+        ['drej', '/v2/ops/users', 1],
+        ['drej', '/v2/ops/summary', undefined]
+      ])
+      expect(readFileSync(path.join(dir, OPS_AUDIT_FILE), 'utf8')).not.toContain('alice')
+      expect(openOpsAudit(dir).recent(2).map((e) => e.route)).toEqual(['/v2/ops/summary', '/v2/ops/users'])
     })
   })
 

@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import type { OpsAudit } from './ops-audit'
 import { opsSummary, opsUsers, readPaging, type OpsSources } from './ops-view'
 import { refuse, signedIn, v2Json, type Signed, type V2Identity } from './v2-http'
 
@@ -19,6 +20,8 @@ export const OPS_SUMMARY_ROUTE = '/v2/ops/summary'
 
 export interface OpsMount {
   readonly owner: string
+  /** Where each read is written down (ops-audit.ts). */
+  readonly audit: OpsAudit
 }
 
 /** The signed-in operator behind a request, or null for anyone else. */
@@ -45,16 +48,20 @@ export function createOpsRoute(mount: OpsMount, v2: V2Identity | undefined): Ops
     handle: (request, response, url) => {
       const path = url.pathname
       if (path !== OPS_USERS_ROUTE && path !== OPS_SUMMARY_ROUTE) return false
-      if (request.method !== 'GET' || opsCaller(request, v2, mount.owner) === null) {
+      const caller = request.method === 'GET' ? opsCaller(request, v2, mount.owner) : null
+      if (caller === null) {
         refuse(response, 404, 'not_found')
         return true
       }
       const sources = opsSources(v2)
+      const by = caller.account.username
       if (path === OPS_SUMMARY_ROUTE) {
+        mount.audit.record({ at: v2.now(), by, route: path })
         v2Json(response, 200, opsSummary(sources))
         return true
       }
       const { page, limit } = readPaging(url.searchParams)
+      mount.audit.record({ at: v2.now(), by, route: path, page })
       v2Json(response, 200, opsUsers(sources, page, limit))
       return true
     }
