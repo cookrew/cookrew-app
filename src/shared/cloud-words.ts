@@ -45,7 +45,8 @@ export const MODELS_WORDS = {
 export const ORDER_STATE_WORDS: Record<OrderState, string> = {
   queued: 'Waiting for a slot',
   starting: 'Starting',
-  joined: 'Joining your account',
+  // Joined already: what is left is its models, workspace and agent (sandbox-boot.ts).
+  joined: 'Setting up its agent',
   ready: 'Ready',
   failed: 'Failed',
   ending: 'Ending',
@@ -65,6 +66,9 @@ export const SANDBOX_ORDER_WORDS = {
   task: 'First task (optional)',
   remove: 'Remove',
   removing: 'Removing…',
+  /** A failed order's own button: the same server and first task, ordered again. */
+  retry: 'Try again',
+  dismiss: 'Dismiss',
   ended: (name: string): string => `${name} ended.`,
   alreadyEnded: (name: string): string => `${name} had already ended.`,
   slowEnd: 'Sending the sandbox its stop is taking a while; it will end without you.',

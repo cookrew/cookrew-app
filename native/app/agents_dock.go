@@ -315,6 +315,10 @@ func (s *Store) dockMachine(c *ui.Context, k Ink, m *Machine, wide, read bool, f
 				words = "" // out of credit: the line says that, whole
 			}
 		}
+		// A cloud sandbox ends on its server's clock, and its work with it: how long it has, always in sight.
+		if left := s.dockSandboxLeft(m); left != "" {
+			words = strings.TrimPrefix(words+" · "+left, " · ")
+		}
 		ui.Text(c, words).Font(Mono).FontSize(9.5).TextColor(k.Muted).SingleLine().Shrink(1).MinWidth(0)
 		s.dockMachineActs(c, k, m, focus)
 	})
@@ -576,7 +580,15 @@ func (s *Store) dockOrders(c *ui.Context, k Ink, wide bool, focus dockFocus) {
 	_, pending, _ := s.deviceExtras()
 	for _, o := range pending {
 		o := o
-		ui.Row(c.Key("dock-order-"+o.ID)).FillWidth().Height(dockRow).Padding(0, 12).Gap(10).AlignItems(ui.Center).
+		failed := o.State == "failed" && shownSentence(o.Error) != ""
+		row := ui.Row(c.Key("dock-order-"+o.ID)).FillWidth().Padding(0, 12).Gap(10).AlignItems(ui.Center)
+		if failed && wide {
+			// Why it failed is read whole (up to three lines), not cut to its first words.
+			row.MinHeight(dockRow).Padding(8, 12)
+		} else {
+			row.Height(dockRow)
+		}
+		row.
 			Label(shownOr(o.Name, "Cloud sandbox") + ", " + orderStateWords(o.State)).Children(func() {
 			ui.Box(c).Size(dockIcon, dockIcon).Radius(k.R(10)).Border(1.5, k.Rule).BorderStyle(ui.BorderDashed).
 				AlignItems(ui.Center).Justify(ui.Center).Shrink(0).Children(func() { k.CrGlyph(c, "remote-desktop", k.InkSoft, 16) })
@@ -589,7 +601,12 @@ func (s *Store) dockOrders(c *ui.Context, k Ink, wide bool, focus dockFocus) {
 				if e := shownSentence(o.Error); e != "" {
 					words += " · " + e
 				}
-				ui.Text(c, words).Font(Mono).FontSize(9.5).TextColor(k.Muted).SingleLine()
+				said := ui.Text(c, words).Font(Mono).FontSize(9.5).TextColor(k.Muted)
+				if failed {
+					said.LineHeight(1.35).Wrap().MaxLines(3)
+				} else {
+					said.SingleLine()
+				}
 			})
 			if focus.order == nil || focus.order.ID != o.ID {
 				s.dockOrderAct(c, k, p, o)
@@ -601,17 +618,21 @@ func (s *Store) dockOrders(c *ui.Context, k Ink, wide bool, focus dockFocus) {
 	}
 }
 
-// dockOrderAct is an order's one button: Dismiss a failed one, else Remove (Removing…, Ending).
+// dockOrderAct is an order's buttons: a failed one's Try again and Dismiss, else Remove (Removing…, Ending).
 func (s *Store) dockOrderAct(c *ui.Context, k Ink, p *sandboxPanel, o sandboxOrder) {
+	if o.State == "failed" && o.Provider.DeviceID != "" {
+		// One press orders it again: the same server, the same first task (owner 12-20: a failure the user can just retry).
+		dockSmallButton(c, k, sandboxWords("retry"), "dock-retry-"+o.ID, p.busy != "", func() { s.retrySandbox(p, o) })
+	}
 	label, key, disabled, click := s.dockOrderActOf(p, o)
 	dockSmallButton(c, k, label, key, disabled, click)
 }
 
-// dockOrderActOf is an order's one button, as words: Dismiss a failed one, else Remove (Removing…, Ending).
+// dockOrderActOf is an order's last button, as words: Dismiss a failed one, else Remove (Removing…, Ending).
 func (s *Store) dockOrderActOf(p *sandboxPanel, o sandboxOrder) (label, key string, disabled bool, click func()) {
 	id := o.ID
 	if o.State == "failed" {
-		return "Dismiss", "dock-dismiss-" + id, false, func() { s.dismissOrder(p, id) }
+		return sandboxWords("dismiss"), "dock-dismiss-" + id, false, func() { s.dismissOrder(p, id) }
 	}
 	label, removing := sandboxRemoveWords(p, o)
 	return label, "dock-remove-" + id, p.busy != "" || removing || o.State == "ending", func() { s.endSandbox(p, id) }
@@ -651,6 +672,21 @@ func (s *Store) dockSandboxFocus() dockFocus {
 		f.order = &pending[0]
 	}
 	return f
+}
+
+// dockSandboxLeft is a sandbox machine's time left by its order ("23h left"), "" for any other machine.
+func (s *Store) dockSandboxLeft(m *Machine) string {
+	if !m.sandboxDevice {
+		return ""
+	}
+	p, _ := s.sandboxes()
+	if p == nil {
+		return ""
+	}
+	if o := dockOrderFor(p, m.ID); o != nil {
+		return sandboxLeft(o.EndsAt, nowMs())
+	}
+	return ""
 }
 
 func dockOrderFor(p *sandboxPanel, deviceID string) *sandboxOrder {
