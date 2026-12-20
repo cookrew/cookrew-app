@@ -64,32 +64,6 @@ export function handoffReason(raw: string): string {
   return raw.replace(/\s+/g, ' ').trim().slice(0, REASON_MAX)
 }
 
-/**
- * A PAYMENT TO APPROVE (owner 12-20: 「让用户可以在我们的harness上做到自动注册和购买行为」).
- * `--pay "<amount> to <merchant>"` makes the handoff an approval: the money leads
- * the line, so the bar and the phone's push show what is paid and to whom first.
- */
-export function paymentReason(pay: string, words: string): string {
-  const what = pay.replace(/\s+/g, ' ').trim()
-  const why = words.replace(/\s+/g, ' ').trim()
-  return handoffReason(why ? `Approve payment: ${what} · ${why}` : `Approve payment: ${what}`)
-}
-
-/** What the agent's command answers when the person handed the card back, by kind. */
-export function handbackAnswer(close: HandoffClose, payment: boolean): string {
-  if (payment) {
-    return `Approved (${close.by}): ${close.handoff.reason}. Pay now on this card, exactly that, and nothing more; then take a snapshot of the receipt.`
-  }
-  return `Handed back (${close.by}): ${close.handoff.reason}. Take a snapshot and check it worked.`
-}
-
-/** What the agent's command says when the handoff ended without the person's yes. */
-export function handoffEndWords(outcome: Exclude<HandoffOutcome, 'done'>, payment: boolean): string {
-  if (outcome === 'timeout') return payment ? 'Nobody approved the payment in time: do not pay. Run it again to keep waiting.' : 'Nobody handed it back in time; run it again to keep waiting.'
-  if (outcome === 'declined') return payment ? 'The person declined the payment: do not pay.' : 'The person declined.'
-  return 'The handoff ended (the card went, or the wait was cancelled).'
-}
-
 /** --timeout in seconds, clamped; the default when absent or unreadable. */
 export function handoffTimeoutMs(raw: string | undefined): number {
   const seconds = raw === undefined ? NaN : Number(raw)

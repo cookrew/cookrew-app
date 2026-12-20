@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { HANDOFF_DEFAULT_MS, HANDOFF_EXIT, HANDOFF_MAX_MS, createHandoffBook, handbackAnswer, handoffEndWords, handoffReason, handoffTimeoutMs, paymentReason, type HandoffClose } from '../src/main/browser-handoff'
+import { HANDOFF_DEFAULT_MS, HANDOFF_EXIT, HANDOFF_MAX_MS, createHandoffBook, handoffReason, handoffTimeoutMs, type HandoffClose } from '../src/main/browser-handoff'
 
 /**
  * AN AGENT HANDS A CARD TO THE PERSON (Kumomado's browser_handoff): it opens one
@@ -73,22 +73,5 @@ describe('a browser handoff', () => {
     expect(handoffTimeoutMs('900')).toBe(900_000)
     expect(handoffTimeoutMs('1')).toBe(10_000)
     expect(handoffTimeoutMs('999999')).toBe(HANDOFF_MAX_MS)
-  })
-
-  it('makes a payment an approval: the money leads, and only a yes says pay', async () => {
-    const reason = paymentReason(' US$42.10  to Cloudflare ', 'gulpop.com, .ai, .app')
-    expect(reason).toBe('Approve payment: US$42.10 to Cloudflare · gulpop.com, .ai, .app')
-    expect(paymentReason('¥39 to 阿里云', '  ')).toBe('Approve payment: ¥39 to 阿里云')
-    expect(paymentReason('US$1 to X', 'y'.repeat(300))).toHaveLength(120)
-
-    const { handoffs } = book()
-    const asked = handoffs.begin({ ...ask, reason })
-    handoffs.finish('c1', 'done', 'phone')
-    const close = await asked
-    expect(handbackAnswer(close, true)).toMatch(/^Approved \(phone\): Approve payment: US\$42\.10 to Cloudflare.*Pay now on this card, exactly that/)
-    expect(handbackAnswer(close, false)).toMatch(/^Handed back \(phone\)/)
-    expect(handoffEndWords('declined', true)).toBe('The person declined the payment: do not pay.')
-    expect(handoffEndWords('timeout', true)).toMatch(/^Nobody approved the payment in time: do not pay\./)
-    expect(handoffEndWords('declined', false)).toBe('The person declined.')
   })
 })
