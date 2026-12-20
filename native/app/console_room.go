@@ -50,6 +50,8 @@ func (a *ConsoleApp) roomGuest(room p4RoomView) *console.GuestRelay {
 func roomGuestClient(g *console.GuestRelay) *api.Client {
 	client := api.NewConsole(func() string { return "" })
 	client.HTTP = &http.Client{Transport: g}
+	// A member's streams name no route schema: the room's guest routes would refuse them (404).
+	client.NoRouteSchema = true
 	client.Enter(api.Scope{Base: g.Base()})
 	return client
 }

@@ -475,7 +475,7 @@ func TestM17WorkspaceTileShowsThePage(t *testing.T) {
 func TestM17NewerBuildLine(t *testing.T) {
 	reg := consoletest.NewRegistry(t)
 	p := loadConsole(t, reg, &console.MemKV{}, &console.MemKV{}, &console.MemDevices{}, console.DevicesRoute)
-	p.until(t, "the sign-in page", func() bool { return p.tt.HasText("Your machines and their agents, from any browser.") })
+	p.until(t, "the sign-in page", func() bool { return p.tt.HasText("A workspace for people and AI agents to make ideas real.") })
 	if p.tt.HasText("A newer console is ready.") {
 		t.Fatal("a line with nothing newer")
 	}

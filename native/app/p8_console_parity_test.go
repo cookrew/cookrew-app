@@ -69,7 +69,7 @@ func p8Console(t *testing.T, d p8Data, level string, more ...func(*consoletest.R
 	}
 	kept, pending, keys := &console.MemKV{}, &console.MemKV{}, &console.MemDevices{}
 	p := loadConsole(t, reg, kept, pending, keys, console.DevicesRoute)
-	p.until(t, "the sign-in page", func() bool { return p.tt.HasText("Your machines and their agents, from any browser.") })
+	p.until(t, "the sign-in page", func() bool { return p.tt.HasText("A workspace for people and AI agents to make ideas real.") })
 	if level == "signed-out" {
 		return p
 	}
