@@ -152,6 +152,8 @@ export interface FleetAgent {
   phase: AgentPhase
   phaseSource: PhaseSource
   phaseSince: number | null
+  /** The room member who made it (TerminalNodeData.madeBy); absent for the owner's own agents. */
+  madeBy?: string
   /**
    * What it is on: the Sous title, else the card's brief, else the first REAL
    * line of the current/last prompt — skip harness noise ('<task-notification>',

@@ -20,6 +20,7 @@ import { verifyV2GuestPass } from '../src/main/v2-call-token'
 import { ROOM_RATE_PER_MIN } from '../src/shared/room'
 import { isGuestRoute } from '../src/shared/room-guest-routes'
 import { LooseWords, looseDoor } from '../src/main/loose-words'
+import { ROOM_AGENTS_MOST, type RoomMakeAsk, type RoomMaker } from '../src/main/room/room-make'
 import { deviceKey, GUEST, NOW, OWNER, PROOF_HEADER, proofHeader, registry, SANDBOX } from './support/room-fixtures'
 
 /**
@@ -82,7 +83,7 @@ function exchange(method: string, url: string, headers: Record<string, string>, 
 
 type StateUnknown = 'missing' | 'unreachable'
 
-function room(options: { guests?: string[]; ask?: (prompt: string) => Promise<string>; hosted?: HostedVerdict; state?: 'open' | 'ended'; stateUnknown?: StateUnknown; verify?: 'unreachable'; canvas?: boolean; loose?: boolean } = {}) {
+function room(options: { guests?: string[]; ask?: (prompt: string) => Promise<string>; hosted?: HostedVerdict; state?: 'open' | 'ended'; stateUnknown?: StateUnknown; verify?: 'unreachable'; canvas?: boolean; loose?: boolean; make?: boolean } = {}) {
   let guests: readonly string[] = options.guests ?? [GUEST]
   let registryDown = false
   let state: 'open' | 'ended' = options.state ?? 'open'
@@ -157,7 +158,17 @@ function room(options: { guests?: string[]; ask?: (prompt: string) => Promise<st
     dispatch: dispatched
   })
   const viewDoor: RoomDoor = options.canvas ? { service, gate, cards, workspaceId: () => (roomCard === null ? null : ownerOf(roomCard) ?? null) } : { service, gate, cards }
-  const door: RoomDoor = options.loose ? { ...viewDoor, loose: () => pile } : viewDoor
+  const loosed: RoomDoor = options.loose ? { ...viewDoor, loose: () => pile } : viewDoor
+  // A member's make (room-make.ts): what was asked is recorded; `live` stands for the sandbox's running agents.
+  const made: RoomMakeAsk[] = []
+  let live = 1
+  const maker: RoomMaker = {
+    workspaceId: () => (roomCard === null ? null : ownerOf(roomCard) ?? null),
+    liveAgents: () => live,
+    harnesses: () => ['Claude Code', 'Codex'],
+    make: (ask) => (made.push(ask), live++, { id: `t-made-${made.length}`, name: 'Made' })
+  }
+  const door: RoomDoor = options.make ? { ...loosed, make: () => maker } : loosed
   const deps = {
     multiInstance: () => false,
     store: options.canvas
@@ -198,6 +209,8 @@ function room(options: { guests?: string[]; ask?: (prompt: string) => Promise<st
     door,
     pile,
     dispatched,
+    made,
+    setLive: (next: number) => void (live = next),
     now,
     members,
     ask,
@@ -1164,5 +1177,59 @@ describe('the room shares the sandbox’s Active board (owner 2026-12-20)', () =
     const r = room({ canvas: true })
     expect((await read(r)).status).toBe(404)
     expect((await say(r, { loose: 'add', text: 'hi' })).status).toBe(404)
+  })
+})
+
+describe('a member makes an agent for themselves (owner 2026-12-20)', () => {
+  const say = (r: ReturnType<typeof room>, body: unknown) => r.send('POST', '/api/room/messages', r.asGuest('POST', '/api/room/messages'), body)
+  const collabOn = async (r: ReturnType<typeof room>) =>
+    expect((await r.send('POST', '/api/room/collab', r.owner, { on: true, ack: ROOM_COLLAB_ACK })).status).toBe(200)
+
+  it('is refused while the owner’s collaboration is off, and nothing is made', async () => {
+    const r = room({ canvas: true, make: true })
+    expect(json(await say(r, { make: 'agent', preset: 'Codex', text: '帮我查一下 bug' }))).toEqual({ error: 'agent_owner_only' })
+    expect(r.made).toEqual([])
+  })
+
+  it('makes it in the room’s workspace, marked as the caller’s, never as the body says', async () => {
+    const r = room({ canvas: true, make: true })
+    await collabOn(r)
+    const said = await say(r, { make: 'agent', preset: 'Codex', text: '帮我查一下 bug', madeBy: OWNER, loose: true, tune: { model: 'gpt' } })
+    expect(said.status).toBe(201)
+    expect(json(said)).toEqual({ id: 't-made-1', name: 'Made', madeBy: GUEST })
+    expect(r.made).toEqual([{ workspaceId: 'w-main', preset: 'Codex', prompt: '帮我查一下 bug', madeBy: GUEST, loose: true, tune: { model: 'gpt' } }])
+    // A make is not a line of the room's chat.
+    expect(r.service.messages(0, 200).some((m) => m.text.includes('帮我查一下'))).toBe(false)
+  })
+
+  it('takes only an agent’s harness and real words', async () => {
+    const r = room({ canvas: true, make: true })
+    await collabOn(r)
+    expect(json(await say(r, { make: 'agent', preset: 'Shell', text: 'ls' }))).toEqual({ error: 'unknown_harness' })
+    expect(json(await say(r, { make: 'agent', preset: 'Codex', text: '   ' }))).toEqual({ error: 'bad_text' })
+    expect(json(await say(r, { make: 'room', preset: 'Codex', text: 'hi' }))).toEqual({ error: 'unknown_make' })
+    expect(r.made).toEqual([])
+  })
+
+  it(`stops at ${ROOM_AGENTS_MOST} live agents in the sandbox and says the number`, async () => {
+    const r = room({ canvas: true, make: true })
+    await collabOn(r)
+    r.setLive(ROOM_AGENTS_MOST)
+    expect(json(await say(r, { make: 'agent', preset: 'Codex', text: 'one more' }))).toEqual({ error: 'agents_full', most: ROOM_AGENTS_MOST })
+    r.setLive(ROOM_AGENTS_MOST - 1)
+    expect((await say(r, { make: 'agent', preset: 'Codex', text: 'one more' })).status).toBe(201)
+  })
+
+  it('is refused for someone no longer on the room’s list', async () => {
+    const r = room({ canvas: true, make: true })
+    await collabOn(r)
+    r.setGuests([])
+    expect((await say(r, { make: 'agent', preset: 'Codex', text: 'hi' })).status).toBe(401)
+    expect(r.made).toEqual([])
+  })
+
+  it('is 404 on a room that makes no agents', async () => {
+    const r = room({ canvas: true })
+    expect((await say(r, { make: 'agent', preset: 'Codex', text: 'hi' })).status).toBe(404)
   })
 })
