@@ -46,8 +46,17 @@ export interface OpsRoute {
   readonly handle: (request: IncomingMessage, response: ServerResponse, url: URL) => boolean
 }
 
+/**
+ * THE OPERATOR MUST ALREADY EXIST (security review M1). A name nobody holds
+ * would be the panel of whoever registers it first: the routes and the page
+ * mount only when the named account is there at boot, and main.ts reserves
+ * the name so it can never be claimed fresh.
+ */
+export const opsOwnerHeld = (v2: V2Identity | undefined, owner: string): v2 is V2Identity =>
+  v2 !== undefined && owner !== '' && v2.accounts.get(owner) !== null
+
 export function createOpsRoute(mount: OpsMount, v2: V2Identity | undefined): OpsRoute | null {
-  if (v2 === undefined || mount.owner === '') return null
+  if (!opsOwnerHeld(v2, mount.owner)) return null
   return {
     handle: (request, response, url) => {
       const path = url.pathname

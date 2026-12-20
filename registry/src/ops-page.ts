@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { OpsAudit } from './ops-audit'
 import { fetchOpsUsage, type FetchLike } from './ops-gateway'
 import { readSort, renderOpsPage, rowsOf } from './ops-page-render'
-import { opsCaller, opsSources } from './ops-routes'
+import { opsCaller, opsOwnerHeld, opsSources } from './ops-routes'
 import { opsSummary, opsUsers, OPS_PAGE_MAX } from './ops-view'
 import { refuse, type V2Identity } from './v2-http'
 
@@ -66,7 +66,7 @@ async function serve(mount: OpsPageMount, v2: V2Identity, viewer: string, respon
 }
 
 export function createOpsPage(mount: OpsPageMount, v2: V2Identity | undefined): OpsPage | null {
-  if (v2 === undefined || mount.owner === '') return null
+  if (!opsOwnerHeld(v2, mount.owner)) return null
   return {
     handle: (request, response, url) => {
       if (url.pathname !== OPS_PAGE_PATH) return false
