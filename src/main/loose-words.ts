@@ -77,6 +77,16 @@ export function cleanWho(who: unknown): string {
   return who.replace(/[\r\n\t]+/g, ' ').trim().slice(0, WHO_MAX)
 }
 
+/**
+ * A new agent's first prompt: the Active board's handover when it took the waiting words, else its own
+ * words, signed "who: words" when a room member made it (so every screen tells whose they are, as a
+ * member's @ reads; L452).
+ */
+export function firstPromptOf(own: string, swallowed: string | null | undefined, madeBy?: string): string {
+  if (swallowed) return swallowed
+  return madeBy && own.trim() ? promptLine(own, cleanWho(madeBy)) : own
+}
+
 /** One message as the agent reads it: "who: words", or the words alone with nobody known. */
 export function promptLine(text: string, who?: string): string {
   const words = text.trim()

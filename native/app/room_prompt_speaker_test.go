@@ -134,3 +134,34 @@ func TestRoomFullViewTurnNamesItsSpeaker(t *testing.T) {
 		t.Fatal("the member's own word is not theirs to take back")
 	}
 }
+
+// A MEMBER'S NEW AGENT STARTS ON THEIR WORDS (L452, make path, QA on 0.8.215): the room's maker signs
+// the first prompt "member: words" (loose-words.ts · firstPromptOf) with no handover recorded. It reads
+// as the member's on both screens: You on theirs, their id on the owner's, never the owner's.
+func TestRoomMemberMadeAgentFirstPromptIsTheirs(t *testing.T) {
+	made := FleetAgent{ID: "made", Name: "Login", Harness: "claude", MadeBy: "qa-b-27b918"}
+	wss := []FleetWorkspace{{ID: "w", Agents: []FleetAgent{made}}}
+	on := func(s *Store) *Store {
+		s.Machines = []Machine{{Local: true, Snapshot: &FleetSnapshot{Workspaces: wss}}}
+		s.open = "w"
+		return s
+	}
+	member := on(&Store{})
+	member.member = &roomMember{owner: "qa-a-27b918", me: func() string { return "qa-b-27b918" }}
+	owner := on(&Store{})
+	owner.account.status.Username = "qa-a-27b918"
+	ws := &wss[0]
+	for _, v := range []struct {
+		name string
+		s    *Store
+		want string
+	}{{"member's screen", member, ""}, {"owner's screen", owner, "qa-b-27b918"}} {
+		ps := v.s.loosePrompts(made, roundPrompt{text: "qa-b-27b918: 写个登录页", at: 1})
+		if len(ps) != 1 || ps[0].text != "写个登录页" || ps[0].who != "qa-b-27b918" {
+			t.Fatalf("%s: prompts %+v", v.name, ps)
+		}
+		if from, who := v.s.promptSpeaker(ws, ps[0]); from != nil || who != v.want {
+			t.Fatalf("%s: the first prompt is from %q, want %q", v.name, who, v.want)
+		}
+	}
+}

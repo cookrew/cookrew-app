@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { LooseWords, looseDoor, takenPrompt } from '../src/main/loose-words'
+import { LooseWords, firstPromptOf, looseDoor, takenPrompt } from '../src/main/loose-words'
 
 const dirs: string[] = []
 /** A pile; `shared` is a sandbox's, where each word keeps its speaker's user id. */
@@ -123,5 +123,14 @@ describe('loose words: each line its speaker\'s (owner 12-18)', () => {
     got?.giveBack()
     expect(door.list('w1').loose.map((x) => x.text)).toEqual(['去掉菜单栏里的workspaces和agent light'])
     expect(door.list('w1').taken).toEqual([])
+  })
+})
+
+describe('a new agent\'s first prompt (L452)', () => {
+  it('a room member\'s make with nothing waiting is signed by them; the owner\'s own stays bare', () => {
+    expect(firstPromptOf('写个登录页', null, 'qa-b-27b918')).toBe('qa-b-27b918: 写个登录页')
+    expect(firstPromptOf('写个登录页', null)).toBe('写个登录页')
+    expect(firstPromptOf('写个登录页', 'qa-a: 先看日志\nqa-b: 写个登录页', 'qa-b')).toBe('qa-a: 先看日志\nqa-b: 写个登录页')
+    expect(firstPromptOf('', null, 'qa-b')).toBe('')
   })
 })

@@ -39,7 +39,7 @@ import {
 import { resolveRotationChain, rotationCommitVerdict } from './claude-rotation'
 import { BootLatency, shouldTimeBoot, type BootSample } from './boot-latency'
 import { TurnTracker, type CompletedTurn } from './turn-tracker'
-import { LooseWords, looseDoor, type LooseDoor } from './loose-words'
+import { LooseWords, firstPromptOf, looseDoor, type LooseDoor } from './loose-words'
 
 import { blockAsPaste, createPacedInput } from './enter-pacing'
 import { createMenuAnswerer, parseMenuRequest, setMenuAnswerer } from './menu-answer'
@@ -7607,7 +7607,7 @@ function createTerminal(opts: CreateTerminalOpts): CanvasNode {
   const own = typeof opts.prompt === 'string' && terminal.command.trim() ? opts.prompt.trim() : ''
   // Made from the chat page's box: the words waiting there for an @ come in with its own.
   const swallowed = own && opts.loose ? (looseWordsDoor?.takeNew(added.id, own, opts.loose.who) ?? null) : null
-  const first = swallowed?.prompt ?? own
+  const first = firstPromptOf(own, swallowed?.prompt, opts.madeBy)
   const boot = [roleBoot, first].filter(Boolean).join('\n\n')
   // The hold types the whole boot (role message included) but shows and hands back
   // only the person's own words: the role text never lands in first-run.json or the
