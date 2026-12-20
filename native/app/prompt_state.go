@@ -381,6 +381,21 @@ func (s *Store) promptError(msg string) {
 	s.pr.err, s.pr.errAt, s.pr.open = msg, time.Now(), true
 }
 
+// failedNow is the line a refused answer left, while it is fresh (wait-answer.ts · FAILED_MS):
+// the box's note, the menu's foot and the bar's card all read it here, so none keeps it for good.
+func (s *Store) failedNow() string {
+	if s.pr.failed == "" || time.Since(s.pr.failAt) >= waitFailed {
+		return ""
+	}
+	return s.pr.failed
+}
+
+// sayFailed leaves a line over the box for waitFailed.
+func (s *Store) sayFailed(line string) {
+	s.pr.failed, s.pr.failAt = line, time.Now()
+	s.wakeAfter(waitFailed)
+}
+
 func (s *Store) leaveToast(who, words string) {
 	line := sentLine(words)
 	if line == "" {

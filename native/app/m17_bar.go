@@ -362,8 +362,8 @@ func (s *Store) waitCardLook(c *ui.Context, k Ink, a FleetAgent, v *waitView, ma
 					}
 				})
 			})
-			if s.pr.failed != "" {
-				ui.Text(c, s.pr.failed).Font(Mono).FontSize(10).TextColor(k.Wait).Wrap()
+			if failed := s.failedNow(); failed != "" {
+				ui.Text(c, failed).Font(Mono).FontSize(10).TextColor(k.Wait).Wrap()
 			}
 		})
 		// .wc-foot.wc-card-foot: the full view and the hand-over to the box, apart.

@@ -59,8 +59,8 @@ func (s *Store) waitOver(c *ui.Context, k Ink, to, name string, row whoRow, pw f
 func (s *Store) waitBox(c *ui.Context, k Ink, to, name string, row whoRow, v *waitView, pw float64, leaving bool) bool {
 	ch := v.choice
 	how, what := footWords(v)
-	if s.pr.failed != "" {
-		how = s.pr.failed
+	if failed := s.failedNow(); failed != "" {
+		how = failed
 	}
 	// .wc-box sits 10 over the prompt's top (bottom: calc(100% + 10px)); this column's foot is 8,
 	// and the box's own content runs a pixel tall (MyGo's line boxes), so it starts 3 down.
