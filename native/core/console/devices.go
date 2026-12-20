@@ -34,6 +34,20 @@ func copyReproof(name string) string {
 }
 func copySays(name, words string) string { return name + " says: " + jsSlice(words, machineWordsMax) }
 
+// NotRespondingWords is a sandbox the registry no longer hears from: since when (lastSeen, ms; 0 unknown).
+// The same words on the Room panel's line and the console's landing page.
+func NotRespondingWords(lastSeen float64, now time.Time) string {
+	if lastSeen <= 0 {
+		return "Not responding. Remove it and start a new one."
+	}
+	at := time.UnixMilli(int64(lastSeen)).In(now.Location())
+	when := at.Format("15:04")
+	if at.Year() != now.Year() || at.YearDay() != now.YearDay() {
+		when = at.Format("Jan 2 15:04")
+	}
+	return "Not responding since " + when + ". Remove it and start a new one."
+}
+
 // SignedOutWords is machine-words.ts · signedOutWords.
 func SignedOutWords(name, os string) string {
 	step := "Run cookrew login on it"
@@ -69,6 +83,14 @@ func StandingOf(row AccountMachine, open, read bool, block *Block) (standing, sa
 	os := ""
 	if row.Profile != nil {
 		os = row.Profile.OS
+	}
+	if !row.Online && row.Sandbox != nil {
+		// Its order may still say ready: nothing tells the registry a sandbox died (owner 12-20, L455).
+		var seen float64
+		if row.LastSeenAt != nil {
+			seen = *row.LastSeenAt
+		}
+		return "offline", NotRespondingWords(seen, time.Now())
 	}
 	if !row.Online {
 		if row.SignedIn != nil && !*row.SignedIn {

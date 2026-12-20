@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"github.com/cookrew/cookrew-app/native/core/console"
 	"sort"
 	"time"
 )
@@ -304,15 +305,7 @@ func (m *Machine) notResponding() bool {
 	return m.sandboxDevice && !m.Local && !m.Online
 }
 
-// notRespondingWords is a dead sandbox's line: since when it was last heard from.
+// notRespondingWords is a dead sandbox's line: since when it was last heard from (console.NotRespondingWords).
 func notRespondingWords(lastSeen float64, now time.Time) string {
-	if lastSeen <= 0 {
-		return "Not responding. Remove it and start a new one."
-	}
-	at := time.UnixMilli(int64(lastSeen)).In(now.Location())
-	when := at.Format("15:04")
-	if y, d := at.YearDay(), now.YearDay(); at.Year() != now.Year() || y != d {
-		when = at.Format("Jan 2 15:04")
-	}
-	return "Not responding since " + when + ". Remove it and start a new one."
+	return console.NotRespondingWords(lastSeen, now)
 }

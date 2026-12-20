@@ -176,6 +176,7 @@ func (a *ConsoleApp) devicesPage(c *ui.Context, k Ink, view console.View, notice
 						if panel != nil {
 							st.consoleOrderRows(c, k, panel, pending, say)
 						}
+						st.deadSandboxRows(c, k) // a sandbox that stopped answering: since when, and Remove (console_dead_sandbox.go)
 						for _, m := range open {
 							id := m.Row.ID
 							cdQuiet(c, k, "Open "+shownOr(m.Row.Name, "your machine"), false, func() { a.C.Runtime.Open(id, "", "", "") }).Key("cd-open-" + id)
