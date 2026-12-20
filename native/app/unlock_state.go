@@ -13,8 +13,9 @@ import (
 // unlock_flow.go.
 
 // unlockDoorSource is a way to the Mac's door: the Mac's own page asks it
-// directly (remoteUnlockBegin, remoteUnlock). Away from it the password only
-// travels in the sealed session, which this client does not open yet.
+// directly (remoteUnlockBegin, remoteUnlock). Away from it the same routes go
+// over the relay, which seals them with the Mac's connect code (the Mac answers
+// nothing else).
 type unlockDoorSource interface {
 	UnlockBegin(ctx context.Context) (json.RawMessage, error)
 	Unlock(ctx context.Context, sealed string) (json.RawMessage, error)
@@ -88,17 +89,23 @@ func (s *Store) closeUnlockSheet(unlocked bool) {
 // unlockWay is useUnlockWay: how this device reaches the door.
 func (s *Store) unlockWay(u *unlockSheetState) {
 	u.deps, u.shown = nil, nil
-	if src, ok := s.src.(unlockDoorSource); ok {
+	src, door := s.src.(unlockDoorSource)
+	switch {
+	case door && s.useWhere() == "here":
 		u.way, u.ownPage = "ready", true
 		u.deps = &unlockDeps{door: directDoor{src}, vault: s.useVault(), plainRemember: true}
 		s.prepareUnlock(u)
-		return
-	}
-	if s.use.connectCode == "" {
+	case s.heldCode() == "":
 		u.way = "needs-code"
-		return
+	case door:
+		// Away with the Mac's connect code: the relay carries this sealed, and the Mac
+		// answers nothing else. The password is never kept here.
+		u.way, u.ownPage = "ready", false
+		u.deps = &unlockDeps{door: directDoor{src}, vault: s.useVault()}
+		s.prepareUnlock(u)
+	default:
+		u.way, u.failed = "failed", unlockNeedsSeal
 	}
-	u.way, u.failed = "failed", unlockNeedsSeal
 }
 
 func (s *Store) prepareUnlock(u *unlockSheetState) {
@@ -181,7 +188,8 @@ func (s *Store) unlockUseCode(u *unlockSheetState) {
 		u.err = "That link has no pairing code in it."
 		return
 	}
-	s.use.connectCode, u.err = code, ""
+	s.keepCode(code)
+	u.err = ""
 	s.unlockWay(u)
 }
 
@@ -319,7 +327,7 @@ func (s *Store) startGrantSheet(g *grantSheetState) {
 					return
 				}
 				// keepGrant: the code for the sealed session, and the Mac's unlock key, checked by the same words.
-				s.use.connectCode = p.Code
+				s.keepCode(p.Code)
 				v := s.useVault()
 				switch v.trust("", session.UnlockKey) {
 				case "new":

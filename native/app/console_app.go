@@ -317,6 +317,7 @@ func (a *ConsoleApp) enter(id string) {
 	// Its ＋ Room orders cloud sandboxes for this account, as the Devices level did (the phone opens into a machine).
 	st.Clouds = a.C.Sandboxes()
 	st.Kept = a.C.Kept // a failed sandbox's Dismiss lasts past this store (sandbox_dismiss.go)
+	st.MachineID = id  // its connect code and unlock key, kept beside the relay's (unlock_kept.go)
 	// Its Share sheet and rooms: the owner's own sandboxes', over the phone's own lines (phone_rooms.go).
 	st.Rooms = a.phoneRooms()
 	a.wirePhone(st, id)
