@@ -43,6 +43,6 @@
 - 窗口卡（`window://`）仍是 screencapture -l：SCK 的 desktopIndependentWindow 能做，但窗口的 roi 裁剪和「被遮挡也要截」的语义要单独验，没在这条线做。
 - 零拷贝：SCK 帧现在先编 JPEG 再给 H.264 编码器解回来（≈8 ms + 带宽），下一步可以让 `$shell:h264 encode` 直接引用流里的 CVPixelBuffer（IOSurface → VT，不过 JPEG）。
 - console 的 wasm 版（slim/console-wasm）里的 native app 没有解码器：`h264dec` 在 js/wasm 下 `Available() == false`，照旧 JPEG。要接 WebCodecs（syscall/js）。
-- Android 原生 app：`h264dec` 无实现，照旧 JPEG（MediaCodec 待接）。
+- Android 原生 app：`h264dec_android.go` 用 NDK 的 MediaCodec 解码，画面按字节读出（`yuv.go`：优先用输出格式里的 image-data，否则按 colour format + stride/slice-height），连续解不出画面即报失败，视图照旧退回 JPEG。
 - **Windows**：没有现成的硬件编码路径（Electron Windows 版靠隐藏窗口的 WebCodecs，MyGo Windows 版没有页面），`$shell:h264` 在 Windows 上回答 unsupported，观看者保持 JPEG，行为不变。要做就用 Media Foundation 的 H.264 MFT（硬件编码器经 `MFT_ENUM_FLAG_HARDWARE`），采集用 DXGI Desktop Duplication。Linux 同样保持 JPEG（可选 VA-API）。
 - 声音（Alma 可带系统声音）：没做。

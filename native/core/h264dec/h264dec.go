@@ -2,8 +2,9 @@
 // (src/shared/cast-video.ts): Annex B access units, one per call, a key frame
 // carrying its own SPS and PPS. The console decodes them with WebCodecs
 // (renderer cast-video-decoder.ts); the native app with the system's own
-// decoder (VideoToolbox on a Mac and an iPhone, h264dec_darwin.go). Where
-// there is none, Available says so and the view keeps JPEG.
+// decoder (VideoToolbox on a Mac and an iPhone, h264dec_darwin.go; MediaCodec
+// on Android, h264dec_android.go). Where there is none, Available says so and
+// the view keeps JPEG.
 package h264dec
 
 import (
