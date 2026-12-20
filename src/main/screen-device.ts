@@ -10,7 +10,7 @@ import { macKeyCode, macKeyFlags, type MacInput, type MacOp, type MacScreens, ty
 import { AxError, EXIT_MENU_DISABLED, MENU_ASK, formatAxTree, menuMask, type AxElementRef, type AxWindowRef, type KeyModifier, type MacAx } from './mac-ax'
 import { COMPUTER_PACE, DeviceBlockedError, DeviceGoneError, STREAM_PACE, type CaptureWant, type ElementAction, type ElementOutcome, type ElementTree, type PixelDevice, type PixelFrame, type PixelPace, type RemoteGate } from './pixel-instance'
 import { streamRefusal, type ScreenStreamer } from './shell-stream'
-import type { Gesture, ScreenPoints } from './vphone-input'
+import type { Gesture, PointerCall, ScreenPoints } from './vphone-input'
 import { machineCopy } from '../shared/machine-words'
 import type { FieldRect, FieldReport } from './page-fields'
 import type { MacFocus, MacFocusReader } from './shell-focus'
@@ -161,6 +161,8 @@ export class ScreenDevice implements PixelDevice {
   private bound: WindowMemo | null = null
   /** The window the last frame was of. */
   private capturedId: number | null = null
+  /** A live drag in flight: the region its press was checked in, and where its pointer is on the screen. */
+  private drag: { readonly region: Region; readonly at: { readonly x: number; readonly y: number } } | null = null
   private readonly file: string
   private readonly now: () => number
 
@@ -464,6 +466,55 @@ export class ScreenDevice implements PixelDevice {
   }
 
   /**
+   * A LIVE DRAG: the button goes down behind every door a tap goes through
+   * (the grant, the lock, the window list as it is now), and from then on the
+   * pointer is the viewer's: its moves are placed in the region the press was
+   * checked in, with no window list read again, and its release always lands,
+   * so no button is left held on this Mac.
+   */
+  async pointer(call: PointerCall): Promise<void> {
+    if (call.method === 'input.down') {
+      await this.letGo()
+      const refusal = this.inputRefusal()
+      if (refusal) throw new Error(refusal)
+      await this.mustBeReadable()
+      const region = await this.resolve(this.target.kind === 'window')
+      if (region.window && this.capturedId !== null && region.window.id !== this.capturedId) {
+        throw new Error(`The '${this.target.name}' window has changed: take a screenshot first, it may be showing something else`)
+      }
+      const at = placeIn(region, call.params.x, call.params.y)
+      const op: MacOp = { op: 'down', ...at }
+      if (region.window) this.confine(region.window, op)
+      const late = this.inputRefusal()
+      if (late) throw new Error(late)
+      if (this.target.phoneScreen && !this.deps.phoneWindow?.(region.window ?? undefined)) throw new Error('This phone screen has ended.')
+      await this.deps.hand().send(op)
+      this.drag = { region, at }
+      return
+    }
+    const drag = this.drag
+    if (!drag) return
+    // Control taken away mid-drag: the button comes up where the pointer was.
+    if (call.method === 'input.up' || this.inputRefusal() !== null) {
+      const at = call.method === 'input.up' ? placeIn(drag.region, call.params.x, call.params.y) : drag.at
+      this.drag = null
+      await this.deps.hand().send({ op: 'up', ...at })
+      return
+    }
+    const at = placeIn(drag.region, call.params.x, call.params.y)
+    this.drag = { region: drag.region, at }
+    await this.deps.hand().send({ op: 'move', ...at })
+  }
+
+  /** Ends a live drag still in flight: the button up where the pointer last was. */
+  private async letGo(): Promise<void> {
+    const drag = this.drag
+    if (!drag) return
+    this.drag = null
+    await this.deps.hand().send({ op: 'up', ...drag.at }).catch(() => undefined)
+  }
+
+  /**
    * A ⌘ shortcut whose menu item is greyed out does nothing, and an agent that
    * pressed it would go on as if it had saved. Asked of the front app's menu
    * bar, for an agent's key only (a viewer sees the menu for itself). A menu
@@ -595,9 +646,16 @@ export class ScreenDevice implements PixelDevice {
   }
 
   async close(): Promise<void> {
+    await this.letGo()
     await this.deps.remove(this.file).catch(() => undefined)
   }
 }
+
+/** A point of the frame, as the screen's own point inside a region. */
+const placeIn = (region: { x: number; y: number; width: number; height: number }, x: number, y: number): { x: number; y: number } => ({
+  x: region.x + clamp(Number(x), 0, region.width - 1),
+  y: region.y + clamp(Number(y), 0, region.height - 1)
+})
 
 const clamp = (n: number, lo: number, hi: number): number => (Number.isFinite(n) ? Math.min(Math.max(n, lo), hi) : lo)
 

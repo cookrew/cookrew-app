@@ -141,6 +141,8 @@ const stdin = $.NSFileHandle.fileHandleWithStandardInput
 const stdout = $.NSFileHandle.fileHandleWithStandardOutput
 const say = (s) => stdout.writeData($(s + '\\n').dataUsingEncoding($.NSUTF8StringEncoding))
 let dry = false
+// Where a live drag holds the left button down; null when it is up.
+let held = null
 const post = (ev) => { if (!dry) $.CGEventPost(0, ev) }
 const mouse = (type, x, y) => { const ev = $.CGEventCreateMouseEvent(null, type, { x, y }, 0); $.CGEventSetIntegerValueField(ev, 1, 1); post(ev) }
 const num = (v) => { if (typeof v !== 'number' || !isFinite(v)) throw new Error('bad number'); return v }
@@ -167,7 +169,7 @@ function run(op) {
   dry = op.dry === true
   if (op.op === 'ping') return
   if (op.op === 'unlock') return unlockScreen(op)
-  if (locked()) throw new Error('the screen is locked')
+  if (locked()) { held = null; throw new Error('the screen is locked') }
   switch (op.op) {
     case 'click': { const x = num(op.x), y = num(op.y); mouse(5, x, y); mouse(1, x, y); delay(0.02); mouse(2, x, y); return }
     case 'drag': {
@@ -177,6 +179,9 @@ function run(op) {
       for (let i = 1; i <= steps; i++) { mouse(6, x1 + (x2 - x1) * i / steps, y1 + (y2 - y1) * i / steps); delay(pause) }
       mouse(2, x2, y2); return
     }
+    case 'down': { const x = num(op.x), y = num(op.y); if (held) mouse(2, held.x, held.y); mouse(5, x, y); mouse(1, x, y); held = { x, y }; return }
+    case 'move': { const x = num(op.x), y = num(op.y); if (!held) return; mouse(6, x, y); held = { x, y }; return }
+    case 'up': { if (!held) return; const x = num(op.x), y = num(op.y); held = null; mouse(2, x, y); return }
     case 'scroll': { mouse(5, num(op.x), num(op.y)); post($.CGEventCreateScrollWheelEvent2(null, 0, 2, -Math.round(num(op.dy)), -Math.round(num(op.dx)), 0)); return }
     case 'key': {
       const code = num(op.code)
@@ -207,6 +212,8 @@ for (;;) {
     try { run(JSON.parse(line)); say('ok') } catch (e) { say('err ' + String(e).slice(0, 200)) }
   }
 }
+// The hand is leaving with a button still down: it comes up where it was.
+if (held) mouse(2, held.x, held.y)
 `
 
 const OSASCRIPT = '/usr/bin/osascript'
@@ -335,6 +342,9 @@ export type MacOp =
   | { op: 'ping' }
   | { op: 'click'; x: number; y: number }
   | { op: 'drag'; x1: number; y1: number; x2: number; y2: number; ms: number }
+  | { op: 'down'; x: number; y: number }
+  | { op: 'move'; x: number; y: number }
+  | { op: 'up'; x: number; y: number }
   | { op: 'scroll'; x: number; y: number; dx: number; dy: number }
   | { op: 'key'; code: number; cmd?: true; flags?: number }
   | { op: 'type'; text: string }

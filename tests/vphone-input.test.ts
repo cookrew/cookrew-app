@@ -90,6 +90,66 @@ describe('taps and swipes', () => {
   })
 })
 
+describe('a live drag (a device with a real pointer)', () => {
+  const live = (): VphoneGestureMapper => new VphoneGestureMapper(() => 0, { width: 1000, height: 800 }, { liveDrag: true })
+  const held = { button: 'left', buttons: 1 }
+
+  it('holds the button down where the press was once the pointer leaves the slop, follows it, and lets go at the release', () => {
+    const m = live()
+    expect(m.mapLive(mouse('mousePressed', 100, 100, { button: 'left' }))).toEqual([])
+    expect(m.mapLive(mouse('mouseMoved', 104, 103, held))).toEqual([])
+    expect(m.dragging).toBe(false)
+    expect(m.mapLive(mouse('mouseMoved', 130.4, 100, held))).toEqual([
+      { method: 'input.down', params: { x: 100, y: 100 } },
+      { method: 'input.move', params: { x: 130, y: 100 } }
+    ])
+    expect(m.dragging).toBe(true)
+    expect(m.mapLive(mouse('mouseMoved', 300, 220, held))).toEqual([{ method: 'input.move', params: { x: 300, y: 220 } }])
+    expect(m.mapLive(mouse('mouseReleased', 310, 225, { button: 'left' }))).toEqual([{ method: 'input.up', params: { x: 310, y: 225 } }])
+    expect(m.dragging).toBe(false)
+    // The next press is a tap again.
+    m.mapLive(mouse('mousePressed', 10, 10, { button: 'left' }))
+    expect(m.mapLive(mouse('mouseReleased', 11, 10, { button: 'left' }))).toEqual([{ method: 'input.tap', params: { x: 11, y: 10 } }])
+  })
+
+  it('a hover starts nothing, even after a press whose release never came', () => {
+    const m = live()
+    m.mapLive(mouse('mousePressed', 100, 100, { button: 'left' }))
+    expect(m.mapLive(mouse('mouseMoved', 400, 400))).toEqual([])
+    expect(m.dragging).toBe(false)
+  })
+
+  it('a move with no button held ends a drag whose release was lost', () => {
+    const m = live()
+    m.mapLive(mouse('mousePressed', 100, 100, { button: 'left' }))
+    m.mapLive(mouse('mouseMoved', 200, 100, held))
+    expect(m.mapLive(mouse('mouseMoved', 260, 100))).toEqual([{ method: 'input.up', params: { x: 200, y: 100 } }])
+    expect(m.cancel()).toEqual([])
+  })
+
+  it('a finger drags the same way; a second finger lets go', () => {
+    const m = live()
+    expect(m.mapLive(touch('touchStart', [{ x: 50, y: 50 }]))).toEqual([])
+    expect(m.mapLive(touch('touchMove', [{ x: 50, y: 90 }]))).toEqual([
+      { method: 'input.down', params: { x: 50, y: 50 } },
+      { method: 'input.move', params: { x: 50, y: 90 } }
+    ])
+    expect(m.mapLive(touch('touchMove', [{ x: 50, y: 140 }]))).toEqual([{ method: 'input.move', params: { x: 50, y: 140 } }])
+    expect(m.mapLive(touch('touchEnd', []))).toEqual([{ method: 'input.up', params: { x: 50, y: 140 } }])
+    m.mapLive(touch('touchStart', [{ x: 50, y: 50 }]))
+    m.mapLive(touch('touchMove', [{ x: 50, y: 90 }]))
+    expect(m.mapLive(touch('touchStart', [{ x: 50, y: 90 }, { x: 200, y: 90 }]))).toEqual([{ method: 'input.up', params: { x: 50, y: 90 } }])
+    expect(m.mapLive(touch('touchEnd', []))).toEqual([])
+  })
+
+  it('a mapper not told to drag live says a swipe after the release, as a phone needs', () => {
+    const m = new VphoneGestureMapper(() => 0)
+    m.mapLive(mouse('mousePressed', 100, 100, { button: 'left' }))
+    expect(m.mapLive(mouse('mouseMoved', 300, 100, held))).toEqual([])
+    expect(m.mapLive(mouse('mouseReleased', 300, 100, { button: 'left' }))[0].method).toBe('input.swipe')
+  })
+})
+
 describe('keys', () => {
   it('acts on keyDown only, and names the keys the way vphoned does', () => {
     const m = new VphoneGestureMapper(() => 0)

@@ -7,6 +7,7 @@ import { parseUseUrl } from '../src/shared/use-url'
 import type { FieldReport } from '../src/main/page-fields'
 import {
   COMPUTER_PACE,
+  DRAG_QUIET_MS,
   FOCUS_SETTLE_MS,
   PIXEL_MIN_GAP_MS,
   DeviceBlockedError,
@@ -734,5 +735,95 @@ describe('a screen behind the remote desk', () => {
     answers[1].reject(new Error('the clipboard is busy'))
     await new Promise((r) => setTimeout(r, 0))
     expect(copied).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('PixelInstance · a live drag on a device with a real pointer', () => {
+  const held = { button: 'left', buttons: 1 }
+
+  function dragRig() {
+    const clock = manual()
+    const calls: string[] = []
+    const waits: Array<() => void> = []
+    const device: PixelDevice = {
+      target: parseUseUrl('screen://main')!,
+      open: async () => ({ width: 1000, height: 800 }),
+      capture: async () => ({ jpeg: `frame-${clock.now()}` }),
+      perform: async (gesture) => void calls.push(gesture.method),
+      pointer: async (call) => {
+        calls.push(`${call.method} ${call.params.x},${call.params.y}`)
+        // The hand is slow on the press: what arrives meanwhile waits its turn.
+        if (call.method === 'input.down') await new Promise<void>((resolve) => waits.push(resolve))
+      }
+    }
+    const instance = new PixelInstance({ url: 'screen://main', device, now: clock.now, schedule: clock.schedule })
+    instance.frameListeners.add(() => undefined)
+    const mouse = (type: string, x: number, y: number, extra: Record<string, unknown> = {}): void =>
+      instance.dispatchInput('Input.dispatchMouseEvent', { type, x, y, ...extra })
+    const settle = async (): Promise<void> => {
+      for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0))
+    }
+    return { instance, calls, mouse, settle, free: () => waits.splice(0).forEach((resolve) => resolve()) }
+  }
+
+  it('hands the device the newest move, not a backlog, and the release after it', async () => {
+    const { instance, calls, mouse, settle, free } = dragRig()
+    await instance.start()
+    mouse('mousePressed', 100, 100, { button: 'left' })
+    mouse('mouseMoved', 150, 100, held)
+    mouse('mouseMoved', 200, 100, held)
+    mouse('mouseMoved', 300, 100, held)
+    mouse('mouseReleased', 320, 100, { button: 'left' })
+    await settle()
+    expect(calls).toEqual(['input.down 100,100'])
+    free()
+    await settle()
+    expect(calls).toEqual(['input.down 100,100', 'input.move 300,100', 'input.up 320,100'])
+    // A press and release in one place is still a tap.
+    mouse('mousePressed', 10, 10, { button: 'left' })
+    mouse('mouseReleased', 10, 10, { button: 'left' })
+    await settle()
+    expect(calls[calls.length - 1]).toBe('input.tap')
+    await instance.stop()
+  })
+
+  it('a move of the next drag never joins the one before it', async () => {
+    const { instance, calls, mouse, settle, free } = dragRig()
+    await instance.start()
+    mouse('mousePressed', 100, 100, { button: 'left' })
+    mouse('mouseMoved', 150, 100, held)
+    mouse('mouseReleased', 150, 100, { button: 'left' })
+    mouse('mousePressed', 500, 500, { button: 'left' })
+    mouse('mouseMoved', 560, 500, held)
+    mouse('mouseMoved', 600, 500, held)
+    await settle()
+    free()
+    await settle()
+    free()
+    await settle()
+    expect(calls).toEqual(['input.down 100,100', 'input.move 150,100', 'input.up 150,100', 'input.down 500,500', 'input.move 600,500'])
+    await instance.stop()
+  })
+
+  it('lets go of a drag whose viewer went quiet', async () => {
+    const { instance, calls, mouse, settle, free } = dragRig()
+    await instance.start()
+    vi.useFakeTimers()
+    try {
+      mouse('mousePressed', 100, 100, { button: 'left' })
+      mouse('mouseMoved', 150, 100, held)
+      free()
+      await vi.advanceTimersByTimeAsync(DRAG_QUIET_MS - 1)
+      free()
+      expect(calls).not.toContain('input.up 150,100')
+      await vi.advanceTimersByTimeAsync(2)
+      free()
+      await vi.advanceTimersByTimeAsync(1)
+    } finally {
+      vi.useRealTimers()
+    }
+    await settle()
+    expect(calls).toEqual(['input.down 100,100', 'input.move 150,100', 'input.up 150,100'])
+    await instance.stop()
   })
 })

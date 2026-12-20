@@ -27,11 +27,30 @@ export interface VphoneCall {
  */
 export type Gesture = VphoneCall
 
+/**
+ * A pointer held on a device with a real one: the button down, the pointer
+ * moved with it down, the button up. Only a mapper told to drag live says
+ * these (GestureMapperOptions.liveDrag), and only to a device that takes them.
+ */
+export interface PointerCall {
+  readonly method: 'input.down' | 'input.move' | 'input.up'
+  readonly params: { readonly x: number; readonly y: number }
+}
+
+export const isPointerCall = (call: VphoneCall | PointerCall): call is PointerCall =>
+  call.method === 'input.down' || call.method === 'input.move' || call.method === 'input.up'
+
 export interface GestureMapperOptions {
   /** A wheel is a scroll on a desktop, not a swipe of its delta (a phone has no wheel). */
   readonly wheelAsScroll?: boolean
   /** A computer has shortcuts: Ctrl or ⌘ with a key is a chord, not a typed letter. */
   readonly chords?: boolean
+  /**
+   * A press that travels is held, moved and let go as the viewer does it
+   * (PointerCall), not replayed as one swipe after the release: a window, a
+   * slider, a selection follow the pointer.
+   */
+  readonly liveDrag?: boolean
 }
 
 export interface ScreenPoints {
@@ -78,12 +97,90 @@ interface Press {
 export class VphoneGestureMapper {
   private press: Press | null = null
   private ignoring = false
+  /** Where a live drag's pointer is; null when it holds no button down on the device. */
+  private held: { x: number; y: number } | null = null
 
   constructor(
     private readonly now: () => number = Date.now,
     private readonly screen: ScreenPoints = { width: 430, height: 932 },
     private readonly options: GestureMapperOptions = {}
   ) {}
+
+  /** What a mapper that drags live says: a gesture, or the pointer of a drag in flight. */
+  mapLive(command: CdpInputCommand): Array<VphoneCall | PointerCall> {
+    const params = command.params
+    if (command.method === 'Input.dispatchMouseEvent') {
+      const x = num(params.x)
+      const y = num(params.y)
+      if (params.type === 'mouseMoved') {
+        // A move that names no held left button is a hover: a press whose release was lost ends there.
+        const left = ((num(params.buttons) ?? 0) & 1) === 1
+        if (!left) return this.cancel()
+        return x === null || y === null ? [] : this.travel(x, y)
+      }
+      if (params.type === 'mouseReleased' && this.held) return this.letGo(x, y)
+      // A press that lands while a button is still held: that one comes up first.
+      if (params.type === 'mousePressed' && this.held) return this.cancel()
+    }
+    if (command.method === 'Input.dispatchTouchEvent') {
+      const points = Array.isArray(params.touchPoints) ? (params.touchPoints as Array<Record<string, unknown>>) : []
+      if (params.type === 'touchMove' && !this.ignoring && points.length === 1) {
+        const x = num(points[0].x)
+        const y = num(points[0].y)
+        // The gesture in flight keeps its own note of where the finger is.
+        this.map(command)
+        return x === null || y === null ? [] : this.travel(x, y)
+      }
+      if (this.held && params.type === 'touchEnd') {
+        this.map(command)
+        return this.letGo(null, null)
+      }
+      // A second finger landed mid-drag: the drag ends where it was.
+      if (this.held && params.type === 'touchStart') {
+        const up = this.cancel()
+        this.map(command)
+        return up
+      }
+    }
+    return this.map(command)
+  }
+
+  /**
+   * The pointer moved with the press still down. A live drag starts once it
+   * has left the tap's slop: the button goes down where the press was, and
+   * every move after it is the pointer's.
+   */
+  private travel(x: number, y: number): PointerCall[] {
+    if (!this.options.liveDrag || !this.press) return []
+    if (this.held) {
+      this.held = { x, y }
+      return [pointer('input.move', x, y)]
+    }
+    if (Math.hypot(x - this.press.x, y - this.press.y) < TAP_SLOP_PT) return []
+    this.held = { x, y }
+    return [pointer('input.down', this.press.x, this.press.y), pointer('input.move', x, y)]
+  }
+
+  private letGo(x: number | null, y: number | null): PointerCall[] {
+    const held = this.held
+    if (!held) return []
+    this.held = null
+    this.press = null
+    return [pointer('input.up', x ?? held.x, y ?? held.y)]
+  }
+
+  /**
+   * Lets go of a live drag whose release never came (the viewer left, a second
+   * finger landed): the button comes up where the pointer last was.
+   */
+  cancel(): PointerCall[] {
+    return this.letGo(null, null)
+  }
+
+  /** Whether a live drag holds the device's button down. */
+  get dragging(): boolean {
+    return this.held !== null
+  }
 
   map(command: CdpInputCommand): VphoneCall[] {
     switch (command.method) {
@@ -211,6 +308,11 @@ export class VphoneGestureMapper {
 
 const tap = (x: number, y: number): VphoneCall => ({
   method: 'input.tap',
+  params: { x: Math.round(x), y: Math.round(y) }
+})
+
+const pointer = (method: PointerCall['method'], x: number, y: number): PointerCall => ({
+  method,
   params: { x: Math.round(x), y: Math.round(y) }
 })
 
