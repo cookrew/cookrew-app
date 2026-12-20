@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_MULTIPLEXER,
@@ -5,6 +7,7 @@ import {
   envSwitch,
   interactiveBrowserDefault,
   multiInstanceDefault,
+  noBrowserEngineWords,
   multiplexerPreference,
   relayOrigin
 } from '../src/main/launch-defaults'
@@ -67,8 +70,31 @@ describe('with nothing set, the app launches the way the owner does', () => {
     expect(interactiveBrowserDefault(none, yes)).toBe(true)
   })
 
-  it('keeps the webview browser on a machine with no Chrome', () => {
+  it('owns no pages on a machine with no Chrome', () => {
     expect(interactiveBrowserDefault(none, no)).toBe(false)
+  })
+})
+
+/**
+ * A SANDBOX WITH NO CHROME (walked 2026-12-20): every `cookrew browser …` there
+ * waited 30 s for a renderer the native app does not have, then "timed out".
+ */
+describe('a browser command with no engine', () => {
+  it('names the missing Chrome and what to do', () => {
+    const said = noBrowserEngineWords(none)
+    expect(said).toMatch(/Chrome or Chromium/)
+    expect(said).toMatch(/COOKREW_CHROME_PATH/)
+    expect(said).not.toMatch(/timed out/)
+  })
+
+  it('names the switch when that is what turned pages off', () => {
+    expect(noBrowserEngineWords({ COOKREW_INTERACTIVE_BROWSER: '0' })).toMatch(/COOKREW_INTERACTIVE_BROWSER=0/)
+  })
+
+  it('is never handed to a renderer: nothing answers that channel', () => {
+    const main = readFileSync(path.join(__dirname, '../src/main/index.ts'), 'utf8')
+    expect(main).not.toContain("'browser:command'")
+    expect(main).toContain('noBrowserEngineWords(process.env)')
   })
 })
 

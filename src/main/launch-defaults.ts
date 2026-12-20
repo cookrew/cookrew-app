@@ -68,6 +68,19 @@ export function interactiveBrowserDefault(env: Env, chromeFound: () => boolean):
 }
 
 /**
+ * NO CHROME, SAID AT ONCE (2026-12-20). Without headless Chrome a `cookrew
+ * browser …` command was handed to the renderer's webviews. The native app has
+ * no renderer, so nothing ever answered: each command waited 30 s and ended
+ * "Browser command timed out". A cloud sandbox's template had no Chrome, and an
+ * agent there spent 142 of a turn's 148 tool calls finding that out.
+ */
+export function noBrowserEngineWords(env: Env): string {
+  return readSwitch(env.COOKREW_INTERACTIVE_BROWSER) === false
+    ? 'Browser cards are switched off on this machine (COOKREW_INTERACTIVE_BROWSER=0), so this command cannot run.'
+    : 'Browser cards need Google Chrome or Chromium on this machine, and none was found. Install one (or set COOKREW_CHROME_PATH to it), then restart Cookrew.'
+}
+
+/**
  * The terminal host tried first. Other hosts stay behind it in the order, so
  * a machine without herdr (Windows) still falls through to tmux or direct.
  */

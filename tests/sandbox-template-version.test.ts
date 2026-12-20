@@ -44,6 +44,27 @@ describe('sandbox/template/build.mjs · deviceTemplate', () => {
   })
 })
 
+/**
+ * BROWSER CARDS NEED A CHROME (walked 2026-12-20): the template had none, and every
+ * `cookrew browser …` in a sandbox answered nothing. It is installed where the app looks.
+ */
+describe('sandbox/template/build.mjs · Chrome', () => {
+  it('installs a Chrome at a path the app probes, before Cookrew, and fails the build without it', async () => {
+    const { CHROME_PATH, deviceTemplate } = await import('../sandbox/template/build.mjs')
+    const { Template } = await import('e2b')
+    const { steps } = JSON.parse(await Template.toJSON(deviceTemplate('/nonexistent-ctx'), false)) as {
+      steps: Array<{ type: string; args: string[] }>
+    }
+    expect(readFileSync('src/main/headless-chrome.ts', 'utf8')).toContain(`'${CHROME_PATH}'`)
+    const at = steps.findIndex((step) => step.type === 'RUN' && step.args[0].includes('google-chrome-stable_current_amd64.deb'))
+    expect(at).toBeGreaterThan(-1)
+    expect(at).toBeLessThan(steps.length - 2)
+    expect(steps[at].args[0]).toContain(`test -x ${CHROME_PATH}`)
+    expect(steps[at].args[0]).not.toContain('; true')
+    expect(steps[at].args[1]).toBe('root')
+  })
+})
+
 // A test template beside the live one (version manager, 2026-12-05): --alias names it.
 describe('sandbox/template/build.mjs · --alias', () => {
   it('builds the template hosts start unless told another name, and refuses a name E2B would not take', async () => {
