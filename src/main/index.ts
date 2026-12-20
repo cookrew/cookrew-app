@@ -4335,6 +4335,10 @@ function startSandboxBoot(): void {
       takeSeedOver({ store, addDir: addWorkspaceDir, setPrimary: setPrimaryDir, removeDir: removeWorkspaceDir }, workspaceId, name, dir),
     cards: (workspaceId) => store.workspaceState(workspaceId).nodes.flatMap((node) => (node.kind === 'terminal' ? [{ id: node.id, name: node.name }] : [])),
     createCard: (card) => createTerminal({ preset: card.preset, name: card.name, cwd: card.cwd, ...(card.prompt ? { prompt: card.prompt } : {}) }),
+    // Viewed once: its session starts and keeps running after the mirror lingers out.
+    wake: (cardId) => {
+      if (lazyTerminals.acquire(cardId)) lazyTerminals.release(cardId)
+    },
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms).unref?.()),
     now: () => Date.now()
   }).then((outcome) => {
