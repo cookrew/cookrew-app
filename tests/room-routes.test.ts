@@ -1131,6 +1131,37 @@ describe('a member’s canvas lasts as long as their standing (security review)'
   })
 })
 
+describe('the owner answers a menu on the phone', () => {
+  it('passes successful answers through the server to the feed, but not refusals', async () => {
+    const r = room()
+    const note = vi.fn()
+    const deps = { ...r.deps, menuAnswered: note } satisfies MobileServerDeps
+    const answerer = vi.fn().mockResolvedValueOnce({ ok: true }).mockResolvedValueOnce({ ok: false, reason: 'moved' })
+    setMenuAnswerer(answerer)
+    const send = async (body: unknown) => {
+      const made = exchange('POST', '/api/terminal/t-agent/menu', r.owner, JSON.stringify(body))
+      await handle(made.request, made.response, deps)
+      return made.captured
+    }
+    try {
+      const body = { menu: 'm-1', act: { kind: 'row', index: 0 }, label: 'Yes' }
+      const accepted = await send(body)
+      expect(accepted.status).toBe(200)
+      expect(JSON.parse(accepted.body)).toEqual({ ok: true })
+      expect(answerer).toHaveBeenCalledWith('t-agent', { menu: 'm-1', act: { kind: 'row', index: 0 } })
+      expect(note).toHaveBeenCalledTimes(1)
+      expect(note).toHaveBeenCalledWith('t-agent', 'Yes')
+
+      const refused = await send(body)
+      expect(JSON.parse(refused.body)).toEqual({ ok: false, reason: 'moved' })
+      expect((await send({})).status).toBe(400)
+      expect(note).toHaveBeenCalledTimes(1)
+    } finally {
+      setMenuAnswerer(null as unknown as Parameters<typeof setMenuAnswerer>[0])
+    }
+  })
+})
+
 describe('the room shares the sandbox’s Active board (owner 2026-12-20)', () => {
   const read = (r: ReturnType<typeof room>) => r.send('GET', '/api/room/messages?loose=1', r.asGuest('GET', '/api/room/messages?loose=1'))
   const say = (r: ReturnType<typeof room>, body: unknown) => r.send('POST', '/api/room/messages', r.asGuest('POST', '/api/room/messages'), body)
