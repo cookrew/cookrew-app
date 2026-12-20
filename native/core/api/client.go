@@ -174,7 +174,47 @@ type HTTPError struct {
 	Body   string
 }
 
-func (e *HTTPError) Error() string { return fmt.Sprintf("api: %d %s", e.Status, e.Body) }
+// Error is what a person can read, since the app shows it as it is ("Could not load the
+// roster: …"): the server's own words ({"error": …} or {"message": …}), a short plain body,
+// or the status in words, with the status after it. Never the JSON or an HTML page.
+func (e *HTTPError) Error() string {
+	return fmt.Sprintf("%s (%d)", e.Message(), e.Status)
+}
+
+// Message is the answer's words without the status.
+func (e *HTTPError) Message() string {
+	body := strings.TrimSpace(e.Body)
+	var said struct {
+		Error   any    `json:"error"`
+		Message string `json:"message"`
+	}
+	if strings.HasPrefix(body, "{") && json.Unmarshal([]byte(body), &said) == nil {
+		if text, ok := said.Error.(string); ok && strings.TrimSpace(text) != "" {
+			return strings.TrimSpace(text)
+		}
+		if strings.TrimSpace(said.Message) != "" {
+			return strings.TrimSpace(said.Message)
+		}
+	} else if body != "" && len(body) <= 200 && !strings.HasPrefix(body, "<") && !strings.ContainsAny(body, "\n{") {
+		return body
+	}
+	switch {
+	case e.Status == http.StatusUnauthorized:
+		return "Not signed in"
+	case e.Status == http.StatusForbidden:
+		return "Not allowed"
+	case e.Status == http.StatusNotFound:
+		return "Not found"
+	case e.Status == http.StatusTooManyRequests:
+		return "Too many tries; wait a moment"
+	case e.Status >= 500:
+		return "The machine could not answer"
+	}
+	if text := http.StatusText(e.Status); text != "" {
+		return text
+	}
+	return "Unexpected answer"
+}
 
 // Do sends a JSON request and decodes a JSON answer into out (when non-nil).
 func (c *Client) Do(ctx context.Context, method, path string, in, out any) error {
