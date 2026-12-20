@@ -1,6 +1,8 @@
 package app
 
 import (
+	"math"
+
 	"github.com/egoist/mygo/ui"
 )
 
@@ -150,7 +152,12 @@ func (s *Store) promptInput(c *ui.Context, k Ink, to, name string, row whoRow, m
 	// Where the caret stands, for the "@…" / "#…" read next frame (prompt_suggest.go · toCaret), and
 	// how much taller than one line the words stand, for the box to grow by (prompt_box.go).
 	p.caret, p.caretFor = caretOf(in, p.shown), p.shown
-	p.grow = promptGrowOf(p.inRef.Bounds(c).H, p.shown)
+	// The field's height is the last frame's: a change asks for the frame that grows the box, or
+	// it stood a line behind the words until the next key (0.8.224: the last lines ran out of it).
+	if g := promptGrowOf(p.inRef.Bounds(c).H, p.shown); math.Abs(g-p.grow) > 0.5 {
+		p.grow = g
+		c.Invalidate()
+	}
 }
 
 const (

@@ -141,3 +141,22 @@ func TestKeepFootY(t *testing.T) {
 		t.Fatalf("grown past the top: %g", y)
 	}
 }
+
+// The box grows in the frame the words run to lines, with no further key (0.8.224 package: it
+// stood a line behind the words, and the last lines ran out of it until the next key).
+func TestBoxCatchesUpWithoutAnotherKey(t *testing.T) {
+	_, _, tt, _, cancel := atPickStore(t)
+	defer cancel()
+	tt.Type(strings.Repeat("a long sentence that keeps going ", 12))
+	tt.Frame()
+	field, ok1 := tt.Find("Message the agents")
+	send, ok2 := tt.Find("Send")
+	if !ok1 || !ok2 || field.H <= promptLineH {
+		t.Fatalf("field %v (%v), send %v (%v)", field, ok1, send, ok2)
+	}
+	// A grown box keeps Send on the words' last line; one a line behind leaves the field running
+	// out under it.
+	if over := field.Y + field.H - (send.Y + send.H); over > 12 {
+		t.Fatalf("after one frame the words run %g under Send: field %v send %v", over, field, send)
+	}
+}
