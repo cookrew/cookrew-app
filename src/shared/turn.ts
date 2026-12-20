@@ -131,6 +131,12 @@ export interface TerminalActivity {
  * 1-based and monotonic — it stays stable even after old records are capped
  * away, so "turn 7" always means the same exchange.
  */
+/** Words handed to the agent inside a running turn, and when. */
+export interface AbsorbedPrompt {
+  readonly words: string
+  readonly at: number
+}
+
 export interface TurnRecord {
   index: number
   prompt: string
@@ -190,6 +196,15 @@ export interface TurnRecord {
    * accepts `single` and nothing else.
    */
   inputs?: 'single' | 'mixed'
+  /**
+   * WORDS THE AGENT TOOK IN WHILE THIS TURN RAN (shared/session-turns.ts).
+   * Typed while it worked, they open no turn: Claude Code hands them over at
+   * the next tool boundary and no user record repeats them. Kept as written
+   * and with the time of the handover, so a dispatch whose brief went in this
+   * way is answered by this turn's end (turn-tracker.ts). This machine's own
+   * fact, like `inputs`: no page reads it. Absent when there were none.
+   */
+  absorbed?: readonly AbsorbedPrompt[]
   /**
    * Scrollback anchor where this checkpoint began (checkpoint-ux item 2,
    * re-stamped after the Magpie degenerate-offset finding): tmux history_size
@@ -441,13 +456,14 @@ const TURN_PAGE_DEFAULT_LIMIT = 20
 /**
  * A turn as a page or a caller receives it: without `inputs`, which is this
  * machine's own safety fact (the room's reply correlation, room-ask.ts) and
- * not something any page reads. The stream reader never carries it, so every
- * route answers the same bytes whichever reader it is served from.
+ * not something any page reads, and without `absorbed`, the dispatch closer's.
+ * The stream reader never carries them, so every route answers the same bytes
+ * whichever reader it is served from.
  */
 export function wireTurns(history: readonly TurnRecord[]): TurnRecord[] {
   return history.map((record) => {
-    if (record.inputs === undefined) return record
-    const { inputs: _inputs, ...wire } = record
+    if (record.inputs === undefined && record.absorbed === undefined) return record
+    const { inputs: _inputs, absorbed: _absorbed, ...wire } = record
     return wire
   })
 }

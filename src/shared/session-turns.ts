@@ -139,6 +139,30 @@ export function commandRecordText(entry: PromptEntryLike): string | null {
 interface SessionEntry extends PromptEntryLike {
   timestamp?: string
   message?: { content?: unknown; stop_reason?: string | null }
+  /** An `attachment` record's body: `queued_command` hands words to a running turn (claude-queue.ts). */
+  attachment?: { type?: string; prompt?: unknown; commandMode?: string; origin?: { kind?: string } }
+}
+
+/**
+ * The words a record hands to the turn in progress, as a prompt record would
+ * carry them (the paste wrapper off, trimmed); null for anything else. A
+ * person's or a producer's typed words only: task notices and other sessions'
+ * messages come with another origin.
+ */
+function absorbedWords(entry: SessionEntry): string | null {
+  const attachment = entry.type === 'attachment' ? entry.attachment : undefined
+  if (attachment?.type !== 'queued_command' || attachment.commandMode !== 'prompt') return null
+  const origin = attachment.origin?.kind
+  if (origin !== undefined && origin !== 'human') return null
+  const prompt = attachment.prompt
+  const text =
+    typeof prompt === 'string'
+      ? prompt
+      : Array.isArray(prompt)
+        ? (prompt as ContentBlock[]).filter((b) => b?.type === 'text' && typeof b.text === 'string').map((b) => b.text as string).join('\n')
+        : ''
+  const words = unwrapPastedContent(text).trim()
+  return words.length > 0 ? words : null
 }
 
 /** A record with the open turn's proof (turn-inputs.ts): `inputs` set, or removed while it is not known. */
@@ -500,6 +524,12 @@ export function createSessionTurnAccumulator(): SessionTurnAccumulator {
         reply: reply !== null ? reply.slice(0, MAX_REPLY_CHARS) : current.reply,
         ...(closed ? { final: true } : {})
       }
+      return
+    }
+    // Words taken in mid-turn open no turn of their own: this one answers them.
+    const taken = absorbedWords(entry)
+    if (taken !== null) {
+      turns[turns.length - 1] = { ...current, endedAt, absorbed: [...(current.absorbed ?? []), { words: taken, at: entryTimeMs(entry, endedAt) }] }
       return
     }
     // Positive evidence, not quiet: nothing after it closes the turn, since
