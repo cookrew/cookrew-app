@@ -155,7 +155,7 @@ describe('TraceReader.latestCheckpoint', () => {
 
   // Perf 2026-12-20: one long-running turn in an 85 MB transcript used to grow
   // the tail window to the whole file on every append.
-  it('an 85 MB open turn past the 4 MB cap: the last finished turn stands, memory stays flat, < 50 ms', async () => {
+  it('an 85 MB open turn past the 4 MB cap: the last finished turn stands, memory stays flat, the read stays short', async () => {
     const { reader, nodeId, file } = boundClaude()
     expect((await reader.latestCheckpoint(nodeId))!.reply).toBe('reply 2')
     appendFileSync(file, `${JSON.stringify({ type: 'user', uuid: 'open', timestamp: iso(T0 + 9000), message: { role: 'user', content: 'a long job' } })}\n`)
@@ -165,7 +165,9 @@ describe('TraceReader.latestCheckpoint', () => {
     const before = process.memoryUsage().rss
     const t0 = performance.now()
     const cp = await reader.latestCheckpoint(nodeId)
-    expect(performance.now() - t0).toBeLessThan(50)
+    // 4 MB read on this Mac: ~10 ms. A shared CI runner took 68 ms once (v0.8.196's verify), so the bound
+    // is wide; the whole 85 MB read it guards against also fails the memory line below.
+    expect(performance.now() - t0).toBeLessThan(250)
     expect(process.memoryUsage().rss - before).toBeLessThan(64 * 1024 * 1024)
     expect(cp!.reply).toBe('reply 2')
   }, 30_000)
