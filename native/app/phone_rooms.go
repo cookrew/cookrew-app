@@ -153,11 +153,15 @@ func (p *phoneRooms) ChatRooms(ctx context.Context) (source.ChatAnswer[[]source.
 	if rooms == nil {
 		return source.ChatAnswer[[]source.RoomRow]{Error: "offline"}, nil
 	}
+	// Its own rooms, and those others shared with it (the registry lists only rooms it is in):
+	// a member's row is the Room panel's Shared with you (dock_shared.go).
 	rows := []source.RoomRow{}
 	for _, r := range rooms {
-		if strings.EqualFold(r.Account, self) {
-			rows = append(rows, phoneRowOf(r))
+		row := phoneRowOf(r)
+		if !strings.EqualFold(r.Account, self) {
+			row.Role = "member"
 		}
+		rows = append(rows, row)
 	}
 	return source.ChatAnswer[[]source.RoomRow]{OK: true, Value: rows}, nil
 }

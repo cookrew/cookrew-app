@@ -7,6 +7,7 @@ import type { GuestGate } from './guest-gate'
 import type { RoomCards } from './room-cards'
 import type { LooseDoor } from '../loose-words'
 import { isLooseRead, looseOp, looseRead, looseWrite, type RoomLoose } from './room-loose'
+import { isMakeOp, makeWrite, type RoomMaker } from './room-make'
 import { MEMBERS_DEADLINE_MS, type MemberStanding, type RoomMembers } from './room-members'
 import type { RoomService } from './room-service'
 
@@ -52,6 +53,8 @@ export interface RoomDoor {
   readonly workspaceId?: () => string | null
   /** The sandbox's Active-board pile (main/loose-words.ts), shared by the room (room-loose.ts); absent: none. */
   readonly loose?: () => LooseDoor | null
+  /** A member's agent made in the room's workspace (room-make.ts); absent: none. */
+  readonly make?: () => RoomMaker | null
 }
 
 /**
@@ -82,6 +85,8 @@ export interface RoomRouteDeps {
   readonly now?: () => number
   /** The room's Active-board words (room-loose.ts); absent or null: their reads and writes are 404. */
   readonly loose?: RoomLoose | null
+  /** The room's agent maker (room-make.ts); absent or null: a make is 404. */
+  readonly make?: RoomMaker | null
 }
 
 /** A body holding one message: far under this. */
@@ -145,7 +150,7 @@ export async function handleGuestRequest(
     return standing === 'in' ? { role: 'guest', username: identity.username, exp: identity.exp } : null
   }
   if (isMemberViewRoute(request.method ?? 'GET', `${url.pathname.slice(1)}${url.search}`)) return memberViewOf(response, door, await caller(), deps.now)
-  await handleRoomRoutes(request, response, url, { room: door?.service ?? null, cards: door?.cards ?? null, caller, loose: roomLooseOf(door), ...(deps.now ? { now: deps.now } : {}) })
+  await handleRoomRoutes(request, response, url, { room: door?.service ?? null, cards: door?.cards ?? null, caller, loose: roomLooseOf(door), make: door?.make?.() ?? null, ...(deps.now ? { now: deps.now } : {}) })
   return true
 }
 
@@ -295,7 +300,7 @@ export async function handleRoomRoutes(request: http.IncomingMessage, response: 
       respondJson(response, refused.status, refused.body)
       return true
     }
-    return post(request, response, room, caller, now, deps.loose)
+    return post(request, response, room, caller, now, deps.loose, deps.make)
   }
   if (route === 'info') respondJson(response, 200, await room.info())
   else if (route === 'messages' && isLooseRead(url)) looseRead(response, deps.loose)
@@ -317,7 +322,8 @@ async function post(
   room: RoomService,
   caller: RoomCaller,
   now: () => number,
-  loose?: RoomLoose | null
+  loose?: RoomLoose | null,
+  make?: RoomMaker | null
 ): Promise<boolean> {
   const author: RoomAuthor = { username: caller.username, role: caller.role }
   let body: unknown
@@ -330,6 +336,11 @@ async function post(
   // Words for the Active board, not the chat (room-loose.ts): said as the caller, never as the body says.
   if (looseOp(body) !== null) {
     await looseWrite(response, room, caller, body as Record<string, unknown>, loose)
+    return true
+  }
+  // An agent made for the caller (room-make.ts): made by the caller, never as the body says.
+  if (isMakeOp(body)) {
+    await makeWrite(response, room, caller, body as Record<string, unknown>, make)
     return true
   }
   // The text and nothing else: an `author` in the body is not read at all.

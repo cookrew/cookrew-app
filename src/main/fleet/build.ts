@@ -170,7 +170,8 @@ function agentRow(
     reply,
     status: live && verdict.phase === 'thinking' ? statusVerb(live.glance?.status, scrub) : null,
     turns: Math.max(history.length, activity?.turnCount ?? 0),
-    attachments
+    attachments,
+    ...(node.madeBy ? { madeBy: node.madeBy } : {})
   }
 }
 

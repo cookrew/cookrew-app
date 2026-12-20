@@ -387,6 +387,8 @@ import { readE2bConnection } from './sandbox-host/e2b-env'
 import { loadE2bSdk } from './sandbox-host/sdk'
 import { fileLedger, SANDBOX_LEDGER_FILE } from './sandbox-host/ledger'
 import { fsBootDir, runSandboxBoot, SANDBOX_BOOT_VAR, sandboxSeedOf } from './sandbox-boot'
+import { createMachineCredit } from './fleet/machine-credit'
+import { fleetMachineChanged } from './fleet/mount'
 import { createShareSender } from './sandbox-share/sender'
 import { createShareSink } from './sandbox-share/sink'
 import { createShareUploads } from './sandbox-share/uploads'
@@ -403,6 +405,8 @@ import { createRoomChat, registerRoomChatIpc } from './room/room-chat'
 import { createRoomCardsClient, registerRoomCardsIpc } from './room/room-cards-client'
 import { roomHostedVerdict } from './room/room-collab'
 import type { RoomDoor } from './room/routes'
+import type { RoomMaker } from './room/room-make'
+import { nameFromPrompt } from '../shared/agent-name'
 import { createCatalogRefresh } from './magpie-remote/catalog-refresh'
 import { magpieSeatGate, trackServedSeat } from './magpie-remote/seat-gate'
 import { afterPeerAnswer, sweepBlocked } from './magpie-remote/blocked'
@@ -2162,6 +2166,12 @@ const cookrewCloud = createCookrewCloud({
     trusted: () => machineTrust.state() === 'trusted',
     sandboxCapable: () => sandboxHost.available()
   }
+})
+/** Today's Cookrew Cloud credit on a sandbox's own fleet line (fleet/machine-credit.ts): the sandbox asks, with its own pass. */
+const machineCredit = createMachineCredit({
+  on: () => sandboxBootDir !== null && cookrewCloud.models.status().on,
+  usage: () => cookrewCloud.models.usage(),
+  changed: fleetMachineChanged
 })
 /**
  * A WORKSPACE SHARED INTO A SANDBOX DEVICE, AND ITS CHANGES BACK (sandbox-share/).
@@ -4324,9 +4334,41 @@ function sandboxRoom(): RoomDoor | null {
     }
   })
   // The room shares the sandbox's Active board: a member reads and adds to its waiting words (room/room-loose.ts).
-  const shared: RoomDoor | null = door ? { ...door, loose: () => looseWordsDoor } : null
+  // A member makes an agent for themselves in the room's workspace (room/room-make.ts).
+  const shared: RoomDoor | null = door ? { ...door, loose: () => looseWordsDoor, make: () => roomMakerOf(door) } : null
   sandboxRoomMade = { door: shared }
   return shared
+}
+
+/** The room's agent maker: the box's own createTerminal, in the room's workspace, the card marked with its maker. */
+function roomMakerOf(door: RoomDoor): RoomMaker {
+  return {
+    workspaceId: () => door.workspaceId?.() ?? null,
+    liveAgents: (workspaceId) =>
+      store.workspaceState(workspaceId).nodes.filter((node) => node.kind === 'terminal' && node.command.trim() !== '' && ptys.get(node.id) !== undefined).length,
+    harnesses: () => PRESETS.filter((preset) => preset.command.trim() !== '').map((preset) => preset.name),
+    make: (ask) => {
+      const nodes = store.workspaceState(ask.workspaceId).nodes
+      const added = createTerminal({
+        name: nameFromPrompt(ask.prompt),
+        preset: ask.preset,
+        position: roomMadeSpot(nodes),
+        prompt: ask.prompt,
+        autoName: true,
+        workspaceId: ask.workspaceId,
+        madeBy: ask.madeBy,
+        ...(ask.tune !== undefined ? { tune: ask.tune } : {}),
+        ...(ask.loose ? { loose: { who: ask.madeBy } } : {})
+      })
+      return { id: added.id, name: added.name }
+    }
+  }
+}
+
+/** Below the room workspace's lowest card, so a made agent never lands on another. */
+function roomMadeSpot(nodes: readonly CanvasNode[]): { x: number; y: number } {
+  const bottom = nodes.reduce((most, node) => Math.max(most, node.position.y + node.size.height), 0)
+  return { x: 0, y: nodes.length === 0 ? 0 : bottom + 40 }
 }
 
 /** A room member's new note, in the room's workspace, beside the room's agent card. */
@@ -7458,6 +7500,10 @@ interface CreateTerminalOpts {
    * first prompt ahead of its own, each "who: words"; who is the box's speaker (a sandbox's user id).
    */
   loose?: { who?: unknown }
+  /** Its card goes in this workspace, working in its folder (a room member's make: room/room-make.ts); absent: the focused one. */
+  workspaceId?: string
+  /** The room member who made it (TerminalNodeData.madeBy). */
+  madeBy?: string
 }
 
 /** A folder as the OS resolves it; as given when it cannot be read. */
@@ -7502,11 +7548,12 @@ function createTerminal(opts: CreateTerminalOpts): CanvasNode {
     command:
       opts.command ??
       (legacyRole ? legacyRole.command : opts.tune === undefined ? preset.command : newAgentLaunch(preset.command, opts.tune).command),
-    cwd: opts.cwd ?? store.focusedState.dir,
+    cwd: opts.cwd ?? (opts.workspaceId ? store.workspaceState(opts.workspaceId).dir : store.focusedState.dir),
     orch: opts.orch ?? false,
     role: role ? role.name : null,
     position: opts.position ?? { ...DEFAULT_CANVAS_POSITION },
-    size: DEFAULT_TERMINAL_SIZE
+    size: DEFAULT_TERMINAL_SIZE,
+    ...(opts.madeBy ? { madeBy: opts.madeBy } : {})
   }
   // Checked, and a boot pointer's session copy written, BEFORE the card exists:
   // a harness that cannot load a role by file, or a copy that cannot be written,
@@ -7520,7 +7567,7 @@ function createTerminal(opts: CreateTerminalOpts): CanvasNode {
   // do there: the owner's ruling (2026-11-05) is that this answers Claude's trust
   // dialog. By real path: Claude keys its answer on one, and /tmp is a symlink.
   if (opts.patient === true && harnessHas('firstBootPrep', terminal.command)) trustDirectory(realDir(terminal.cwd), claudePrep().claudeJson)
-  const added = store.addNode(placed)
+  const added = opts.workspaceId ? store.addNodeToWorkspace(opts.workspaceId, placed) : store.addNode(placed)
   spawnTracked(added as TerminalNodeData)
   countUsage('terminal_opened')
   if (terminal.command.trim() !== '') countUsage('agent_started')
@@ -9318,6 +9365,7 @@ app.whenReady().then(async () => {
   void magpieRemote.start()
   // Cookrew Cloud: the model pass renewed a day before it ends; provider host mode where this is the official server.
   cookrewCloud.start()
+  if (sandboxBootDir !== null) machineCredit.start()
   // Dock icon must be set at runtime in dev; packaged builds also bundle
   // resources/icon.icns via the packager config when one is added.
   if (process.platform === 'darwin' && app.dock) {
@@ -9961,6 +10009,7 @@ app.whenReady().then(async () => {
 
   startMobileServer({
     appVersion: () => app.getVersion(),
+    credit: () => machineCredit.read(),
     sandboxes: () => sandboxHost,
     // Inside a sandbox device: a workspace shared in, and its patch back (sandbox-share/routes.ts).
     shares: () => shareSink,

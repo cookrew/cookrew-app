@@ -25,19 +25,20 @@ export const CANVAS_CLIP = {
 } as const
 
 /**
- * THE FILM (2026-11-25). The 60-second promo with music, in the front page's hero in place of the ink lockup, under
- * the buttons so the headline and the download stay in the first screen: 1920×1080 H.264 + AAC, faststart, encoded
- * down from the master for the web. It opens muted and loops; the controls let a reader turn the sound on and scrub.
- * Each language plays its own cut (2026-11-26): English subtitles on the English pages, Chinese on /zh.
+ * THE FILM. The 60-second promo with music, in the front page's hero under the buttons so the headline and the
+ * download stay in the first screen: 1920×1080 H.264 + AAC, faststart. It opens muted and loops; the controls let a
+ * reader turn the sound on and scrub. Each language plays its own cut: English subtitles on the English pages,
+ * Chinese on /zh. Since 2026-12-20 it shows the current interface: the app's own view on the demo cast, frame by
+ * frame (scripts/site-film).
  */
 export const HERO_FILM = {
-  file: 'cookrew-film-en.mp4',
-  fileZh: 'cookrew-film.mp4',
-  poster: 'cookrew-film-poster.jpg',
+  file: 'gulpill-film-en.mp4',
+  fileZh: 'gulpill-film.mp4',
+  poster: 'gulpill-film-poster.jpg',
   width: 1920,
   height: 1080,
-  label: 'Cookrew: Let your tokens flow (60-second film)',
-  labelZh: 'Cookrew：让你的 token 自由流转（60 秒宣传片）'
+  label: 'gulpill: Jot it down. Agents take it on. (60-second film)',
+  labelZh: 'gulpill：记下来，智能体接手（60 秒宣传片）'
 } as const
 
 /**

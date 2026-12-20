@@ -88,6 +88,11 @@ export interface TerminalNodeData {
    */
   recruitedBy?: string | null
   /**
+   * The room member who made this card from a sandbox room (room/room-make.ts): their user id. Set by main alone,
+   * never patchable; every view's agent row says it.
+   */
+  madeBy?: string | null
+  /**
    * Its name was chosen, not guessed (main/agent-rename.ts): set by a rename
    * by hand, `cookrew rename` or the voice, by main alone (not patchable from
    * a renderer or the phone). Sous never names over it.

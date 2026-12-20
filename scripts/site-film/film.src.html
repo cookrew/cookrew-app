@@ -1,0 +1,699 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>gulpill · 记下来，智能体接手（60s）</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  /* Nunito is the app's own rounded face (native/app/fonts, OFL); build.mjs copies it beside the page. */
+  @font-face { font-family: 'GP'; src: url('fonts/nunito.ttf') format('truetype'); font-weight: 200 700; font-display: block; }
+  @font-face { font-family: 'GP'; src: url('fonts/nunito-heavy.ttf') format('truetype'); font-weight: 800 900; font-display: block; }
+  @font-face { font-family: 'GPMono'; src: url('fonts/jetbrains-mono.ttf') format('truetype'); font-weight: 100 800; font-display: block; }
+  :root {
+    /* DESIGN.md · Sorbet Tilt, and the brand's four (registry/src/site-brand.ts) */
+    --canvas: #FDF4E7; --surface: #FFFDF9; --well: #F5E9D8; --hair: #EADFCF; --ink: #1B1B1D; --text2: #756D64;
+    --peach-a: #F7B48C; --peach-b: #F2A070; --lilac-a: #E6D3FC; --lilac-b: #D2B3F6; --butter-a: #FFEDB0; --butter-b: #FFD27C;
+    --paper: #FFF9F1; --brand-ink: #322E5B; --agent: #786EF5; --artifact: #FF8564; --action: #5045BF;
+    --night: #1A1613; --night-ink: #FBF3E8;
+    --face: 'GP', 'SF Pro Rounded', 'PingFang SC', 'Hiragino Sans GB', sans-serif;
+    --mono: 'GPMono', 'SF Mono', Menlo, monospace;
+  }
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  #viewport { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+  #stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: var(--canvas); flex: none; transform-origin: 50% 50%; }
+  .layer { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
+  canvas.layer { pointer-events: none; }
+  #blobs { background: var(--canvas); }
+  .blob { position: absolute; border-radius: 50%; filter: blur(90px); opacity: .55; }
+  #blobA { width: 900px; height: 900px; background: var(--peach-a); }
+  #blobB { width: 1000px; height: 1000px; background: var(--lilac-a); }
+  #blobC { width: 620px; height: 620px; background: var(--butter-a); opacity: .5; }
+  #night { background: radial-gradient(70% 80% at 50% 42%, #2a231d 0%, var(--night) 68%); }
+
+  /* the app, in a card that always sits on a second card tilted behind it */
+  #tilt { position: absolute; left: 0; top: 0; border-radius: 26px; background: linear-gradient(135deg, var(--lilac-a), var(--lilac-b)); transform-origin: 50% 50%; opacity: 0; }
+  #card { position: absolute; left: 0; top: 0; overflow: hidden; border-radius: 22px; background: var(--canvas); opacity: 0;
+          box-shadow: 0 40px 90px rgba(60, 38, 20, .22), 0 6px 18px rgba(60, 38, 20, .10), 0 0 0 1.5px rgba(27, 27, 29, .10); }
+  #card canvas, #phone canvas { position: absolute; left: 0; top: 0; display: block; }
+
+  /* devices: flat ink bodies, the screens are the takes */
+  #laptop { position: absolute; left: 0; top: 0; opacity: 0; }
+  #laptop .lid { position: absolute; background: var(--ink); border-radius: 30px; }
+  #laptop .base { position: absolute; background: #2b2a2d; border-radius: 6px 6px 22px 22px; }
+  #laptop .notch { position: absolute; background: #3a393d; border-radius: 0 0 10px 10px; }
+  #phoneWrap { position: absolute; left: 0; top: 0; opacity: 0; transform-origin: 50% 50%; }
+  #phoneBody { position: absolute; background: var(--ink); border-radius: 62px; box-shadow: 0 40px 90px rgba(60, 38, 20, .28), 0 6px 18px rgba(60, 38, 20, .12); }
+  #phone { position: absolute; overflow: hidden; border-radius: 48px; background: var(--canvas); }
+  #phoneIsland { position: absolute; background: var(--ink); border-radius: 20px; }
+
+  /* the mark: its two halves come together on the beat */
+  #mark { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; }
+  #mark svg { position: absolute; left: -246.5px; top: -211.5px; width: 493px; height: 423px; overflow: visible; }
+  #word { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; }
+  #word svg { position: absolute; left: -230px; top: -82px; width: 460px; height: 164px; overflow: visible; }
+  #bug { position: absolute; left: 54px; top: 40px; width: 210px; opacity: 0; }
+  #bug svg { display: block; width: 100%; height: auto; }
+
+  /* floors 01–05 */
+  #rail { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; opacity: 0; }
+  .floor { position: absolute; left: 64px; top: 0; white-space: nowrap; opacity: 0; transform-origin: 0 50%; display: flex; align-items: center; gap: 12px; }
+  .floor .n { font: 800 26px/1 var(--mono); color: var(--paper); background: var(--ink); border-radius: 12px; padding: 9px 12px 8px; letter-spacing: .02em; }
+  .floor .lb { font: 800 27px/1 var(--face); color: var(--ink); letter-spacing: .01em; }
+
+  /* subtitles: band y >= 890 */
+  #sub { position: absolute; left: 0; top: 896px; width: 1920px; height: 184px; pointer-events: none; }
+  #subA { position: absolute; left: 0; width: 1920px; top: 14px; text-align: center; white-space: nowrap; font: 800 58px/1.1 var(--face); color: var(--ink); letter-spacing: .01em; }
+  #subA .w { display: inline-block; white-space: pre; }
+  #subA .w.key { color: var(--action); }
+  .dark #subA { color: var(--night-ink); }
+  .dark #subA .w.key { color: var(--artifact); }
+  #subB { position: absolute; left: 0; width: 1920px; top: 96px; text-align: center; white-space: nowrap; font: 600 29px/1.1 var(--face); color: var(--text2); letter-spacing: .01em; }
+  .dark #subB { color: #a99e91; }
+
+  /* closing card on the brand's paper */
+  #end { background: var(--paper); opacity: 1; clip-path: circle(0px at 960px 420px); }
+  #end .logo { position: absolute; left: 660px; top: 150px; width: 600px; }
+  #end .logo svg { display: block; width: 100%; height: auto; }
+  #end .line { position: absolute; left: 0; width: 1920px; top: 688px; text-align: center; font: 800 66px/1.1 var(--face); color: var(--brand-ink); white-space: nowrap; }
+  #end .line .w { display: inline-block; white-space: pre; }
+  #end .line .w.key { color: var(--action); }
+  #end .small { position: absolute; left: 0; width: 1920px; top: 790px; text-align: center; font: 600 30px/1.1 var(--face); color: #655F7D; }
+  #end .url { position: absolute; left: 0; width: 1920px; top: 930px; text-align: center; font: 700 28px/1 var(--mono); color: var(--brand-ink); opacity: .78; letter-spacing: .02em; }
+
+  #flash { background: #fff; opacity: 0; }
+  #blackout { background: #000; opacity: 0; }
+
+  /* controls (hidden while recording) */
+  #bar { position: fixed; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 12px; padding: 10px 16px;
+         background: rgba(20, 18, 16, .9); color: #ddd; font: 13px/1 var(--face); z-index: 99; }
+  #bar button { background: #2a2622; color: #eee; border: 1px solid #4a4238; border-radius: 8px; height: 28px; padding: 0 10px; cursor: pointer; font: inherit; }
+  #bar button:hover { border-color: var(--artifact); }
+  #seek { flex: 1; accent-color: var(--artifact); }
+  #segs { display: flex; gap: 4px; flex-wrap: nowrap; }
+  #tc { font-family: var(--mono); min-width: 150px; text-align: right; color: #bbb; }
+  body.rec #bar { display: none; }
+  /* ?rec&bare: no words, for the poster, which both languages share */
+  body.bare #sub, body.bare #rail { display: none; }
+</style>
+</head>
+<body>
+<div id="viewport">
+  <div id="stage">
+    <div id="blobs" class="layer"><div class="blob" id="blobA"></div><div class="blob" id="blobB"></div><div class="blob" id="blobC"></div></div>
+    <div id="night" class="layer"></div>
+    <canvas id="fxBack" class="layer" width="1920" height="1080"></canvas>
+
+    <div id="laptop"><div class="lid"></div><div class="base"></div><div class="notch"></div></div>
+    <div id="tilt"></div>
+    <div id="card"><canvas id="deskCv"></canvas></div>
+    <div id="phoneWrap"><div id="phoneBody"></div><div id="phone"><canvas id="phoneCv"></canvas></div><div id="phoneIsland"></div></div>
+
+    <canvas id="fx" class="layer" width="1920" height="1080"></canvas>
+    <div id="mark"><!--MARK_AGENT--><!--MARK_CAP--></div>
+    <div id="word"><!--WORDMARK--></div>
+    <div id="bug"><!--HORIZONTAL--></div>
+
+    <div id="rail" class="layer"></div>
+    <div id="sub"><div id="subA"></div><div id="subB"></div></div>
+
+    <div id="end" class="layer">
+      <div class="logo"><!--LOGO--></div>
+      <div class="line" id="endLine"></div>
+      <div class="small" id="endSmall"></div>
+      <div class="url">cookrew.dev</div>
+    </div>
+    <div id="flash" class="layer"></div>
+    <div id="blackout" class="layer"></div>
+  </div>
+</div>
+
+<div id="bar">
+  <button id="play" title="play / pause (space)">▶</button>
+  <input id="seek" type="range" min="0" max="60" step="0.0333333" value="0">
+  <div id="segs"></div>
+  <span id="tc">00:00.00 · f0000</span>
+</div>
+<audio id="bgm" src="music/bgm.m4a" preload="auto"></audio>
+
+<script>
+(() => {
+  'use strict';
+  const W = 1920, H = 1080, DUR = 60, FPS = 30;
+  const $ = (id) => document.getElementById(id);
+  const LANG = '__LANG__';
+  const ZH = LANG === 'zh';
+
+  // ---------- math ----------
+  const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+  const lerp = (a, b, k) => a + (b - a) * k;
+  const seg = (t, a, b) => clamp((t - a) / (b - a));
+  const eIO = (k) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
+  const eOut = (k) => 1 - Math.pow(1 - k, 3);
+  const eIn = (k) => k * k * k;
+  const eOutBack = (k) => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(k - 1, 3) + c1 * Math.pow(k - 1, 2); };
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  const rnd = mulberry32(20261220);
+  const R = (a, b) => a + (b - a) * rnd();
+
+  // ---------- the film's words (1 beat = 0.5 s; every cut sits on the music's grid) ----------
+  const LAYERS = [
+    { n: '01', t: 10.0, zh: '记下来', en: 'Jot it down' },
+    { n: '02', t: 14.0, zh: '@ 一下', en: 'Hand it off' },
+    { n: '03', t: 20.0, zh: '一队智能体', en: 'A crew of agents' },
+    { n: '04', t: 30.0, zh: '要你时叫你', en: 'Asks when needed' },
+    { n: '05', t: 41.0, zh: '走到哪跟到哪', en: 'Wherever you are' },
+  ];
+  const SEGMENTS = [['hook', 0], ['turn', 7.9], ['01', 9.7], ['02', 13.7], ['03', 19.7], ['04', 29.7], ['05', 40.7], ['end', 54.9]];
+  // a/b: on screen from a to b; w: the words, blurred in one by one; key: the accented ones; at: each word's own second.
+  const SUBS = [
+    { a: -1, b: 1.95, zh: [['想法来得快，', '忘得更快'], [1]], en: [['Ideas come fast. ', 'They leave ', 'faster.'], [2]] },
+    { a: 2.0, b: 3.72, zh: [['开工具、', '挑智能体、', '讲背景'], [2]], en: [['Open a tool. ', 'Pick an agent. ', 'Explain.'], [2]] },
+    { a: 3.75, b: 5.55, zh: [['还没讲完，', '念头凉了'], [1]], en: [['Too late. ', "It's ", 'gone.'], [2]] },
+    { a: 5.6, b: 7.72, zh: [['如果', '记下来，', '就有人接手呢？'], [2]], en: [['What if ', 'jotting it down ', 'was enough?'], [2]] },
+    { a: 10.2, b: 13.8, zh: [['想到什么，', '先记下来'], [1]], en: [['Got an idea? ', 'Jot it down.'], [1]] },
+    { a: 14.2, b: 19.75, zh: [['@ 一下，', '智能体接手'], [1]], en: [['@ an agent. ', 'It takes it on.'], [1]] },
+    { a: 20.5, b: 23.8, zh: [['Claude Code、', 'Codex、', 'OpenCode、', 'Pi', '，还有更多'], [4]], en: [['Claude Code, ', 'Codex, ', 'OpenCode, ', 'Pi ', '& more'], [4]], at: [20.5, 21.0, 21.5, 22.0, 22.5] },
+    { a: 24.2, b: 29.8, zh: [['回复和产出，', '都回到一块板上'], [1]], en: [['Replies and results, ', 'on one board.'], [1]] },
+    { a: 30.2, b: 34.6, zh: [['要你拍板时，', '它来找你'], [1]], en: [['When it needs you, ', 'it asks.'], [1]] },
+    { a: 35.2, b: 40.8, zh: [['点一下，', '它接着干'], [1]], en: [['One tap. ', 'Back to work.'], [1]] },
+    { a: 41.2, b: 45.4, zh: [['人走开，', '智能体不停'], [1]], en: [['Step away. ', 'Agents keep going.'], [1]] },
+    { a: 46.3, b: 53.4, zh: [['手机一震，', '回一句就行'], [1]], en: [['Phone buzzes. ', 'Answer there.'], [1]] },
+    { a: 55.2, b: 57.38, zh: [['跨设备', ' · ', '跨智能体', ' · ', '跨模型'], []], en: [['Across devices', ' · ', 'agents', ' · ', 'models'], []] },
+  ];
+  const SLOGAN = { a: 57.45, zh: [['记下来，', '智能体接手'], [1]], en: [['Jot it down. ', 'Agents take it on.'], [1]] };
+  if (!ZH) document.documentElement.lang = 'en';
+
+  // ---------- the takes: the app's own frames (native/app/film_shoot_test.go) ----------
+  const TAKES = {};
+  const IMGS = new Map(); // src -> { img, p }
+  function frameSrc(name, t) {
+    const m = TAKES[name];
+    const k = clamp(Math.round((t - m.from) * FPS) - 1, 0, m.frames.length - 1);
+    return `takes/${name}-${String(m.frames[k]).padStart(5, '0')}.jpg`;
+  }
+  function need(src) {
+    let e = IMGS.get(src);
+    if (!e) {
+      const img = new Image();
+      img.src = src;
+      e = { img, ok: false };
+      e.p = img.decode().then(() => { e.ok = true; }, () => { e.ok = img.complete && img.naturalWidth > 0; });
+      IMGS.set(src, e);
+      if (IMGS.size > 90) IMGS.delete(IMGS.keys().next().value);
+    }
+    return e;
+  }
+  const lastDrawn = {};
+  function frameOf(name, t) {
+    const e = need(frameSrc(name, t));
+    if (e.ok) lastDrawn[name] = e.img;
+    return lastDrawn[name] || null;
+  }
+
+  // the pointer a take's presses came from: it travels to each point before its second
+  function pointerAt(name, t) {
+    const pts = TAKES[name].pointer || [];
+    let next = -1;
+    for (let i = 0; i < pts.length; i++) if (pts[i].t >= t - 1e-6) { next = i; break; }
+    const last = next < 0 ? pts[pts.length - 1] : pts[next - 1];
+    let press = 0; // a ring from each click
+    for (const p of pts) if (p.click && t >= p.t && t < p.t + 0.42) press = (t - p.t) / 0.42;
+    const pressAt = pts.filter((p) => p.click && t >= p.t && t < p.t + 0.42).pop();
+    if (next < 0) {
+      if (!last) return null;
+      return { x: last.x, y: last.y, a: 1 - seg(t, last.t + 0.7, last.t + 1.1), press, pressAt };
+    }
+    const n = pts[next];
+    const from = last ? { x: last.x, y: last.y, t: last.t } : { x: n.x + 150, y: n.y + 110, t: n.t - 0.9 };
+    const start = Math.max(from.t + 0.08, n.t - 0.5), end = n.t - 0.04;
+    const k = eIO(seg(t, start, end));
+    let a = 1;
+    if (!last) a = seg(t, n.t - 0.75, n.t - 0.5);
+    else if (n.t - last.t > 2.2) a = Math.max(1 - seg(t, last.t + 0.7, last.t + 1.1), seg(t, n.t - 0.75, n.t - 0.5));
+    return { x: lerp(from.x, n.x, k), y: lerp(from.y, n.y, k), a, press, pressAt };
+  }
+  const ARROW = new Path2D('M0 0 L0 17.5 L4.6 13.4 L7.6 20.6 L10.4 19.4 L7.4 12.3 L13.4 12.3 Z');
+  function drawPointer(ctx, name, t, toX, toY, k, touch) {
+    const p = pointerAt(name, t);
+    if (!p || p.a <= 0.01) return;
+    if (p.pressAt) {
+      const q = p.press, x = toX(p.pressAt.x), y = toY(p.pressAt.y);
+      ctx.save();
+      ctx.globalAlpha = (1 - q) * 0.85;
+      ctx.strokeStyle = '#5045BF';
+      ctx.lineWidth = 3.5 * k * (1 - q * 0.5);
+      ctx.beginPath(); ctx.arc(x, y, (8 + 30 * eOut(q)) * k, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+    }
+    const x = toX(p.x), y = toY(p.y);
+    ctx.save();
+    ctx.globalAlpha = p.a;
+    if (touch) {
+      const dip = p.pressAt ? 1 - 0.25 * Math.sin(Math.PI * clamp(p.press * 2.2)) : 1;
+      ctx.fillStyle = 'rgba(27,27,29,.28)';
+      ctx.strokeStyle = 'rgba(255,255,255,.9)';
+      ctx.lineWidth = 2 * k;
+      ctx.beginPath(); ctx.arc(x, y, 15 * k * dip, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    } else {
+      const dip = p.pressAt ? 1 - 0.18 * Math.sin(Math.PI * clamp(p.press * 2.2)) : 1;
+      ctx.translate(x, y); ctx.scale(1.55 * k * dip, 1.55 * k * dip);
+      ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 6; ctx.shadowOffsetY = 2;
+      ctx.fillStyle = '#1B1B1D'; ctx.fill(ARROW);
+      ctx.shadowColor = 'transparent';
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.6; ctx.lineJoin = 'round'; ctx.stroke(ARROW);
+    }
+    ctx.restore();
+  }
+
+  // ---------- the desk's camera: which part of the window the card shows, and where the card stands ----------
+  // win is in the app's own points (1200 × 750). A key holds from its t; it is reached over the d seconds before t.
+  const FULL = [0, 0, 1200, 750];
+  const NEAR = [0, 281, 750, 469]; // the dock's corner: the pill, the box, what opens over them
+  const CAM = [
+    { t: 10.0, d: 0.01, win: FULL, cx: 1080, cy: 462, w: 1264 },
+    { t: 10.9, d: 0.7, win: [0, 318, 1200, 432], cx: 1000, cy: 470, w: 1760 },    // 01: the box and the board's foot
+    { t: 14.5, d: 0.6, win: NEAR, cx: 1080, cy: 468, w: 1264 },                   // 02: the @ picker over the box
+    { t: 17.15, d: 0.55, win: [0, 372, 1200, 378], cx: 1000, cy: 470, w: 1760 },  // the gulp: the ideas fly the board's width into the pill
+    { t: 19.0, d: 0.7, win: FULL, cx: 1080, cy: 462, w: 1264 },                   // Planner takes it on
+    { t: 20.5, d: 0.6, win: NEAR, cx: 1080, cy: 468, w: 1264 },                   // 03: a new agent, any harness
+    { t: 24.6, d: 0.7, win: FULL, cx: 1080, cy: 462, w: 1264 },                   // the crew at work, a reply, its artifact
+    { t: 32.2, d: 0.6, win: NEAR, cx: 1080, cy: 468, w: 1264 },                   // 04: the capsule's list, the question, its rows
+    { t: 38.2, d: 0.7, win: FULL, cx: 1080, cy: 462, w: 1264 },                   // back on the board
+    { t: 41.5, d: 0.9, win: FULL, cx: 700, cy: 440, w: 960 },                     // 05: the laptop's screen
+    { t: 49.6, d: 0.7, win: FULL, cx: 500, cy: 470, w: 700 },                     // … steps back for the phone
+    { t: 54.2, d: 0.7, win: FULL, cx: 700, cy: 440, w: 960 },
+  ];
+  function camAt(t) {
+    let i = 0;
+    for (let j = 0; j < CAM.length; j++) if (t >= CAM[j].t - CAM[j].d) i = j;
+    const to = CAM[i], from = CAM[Math.max(0, i - 1)];
+    const k = i === 0 ? 1 : eIO(seg(t, to.t - to.d, to.t));
+    const win = from.win.map((v, n) => lerp(v, to.win[n], k));
+    return { win, cx: lerp(from.cx, to.cx, k), cy: lerp(from.cy, to.cy, k), w: lerp(from.w, to.w, k) };
+  }
+  // the phone: screen height on stage, its centre
+  const PHONE = [
+    { t: 41.9, d: 0.01, cx: 1520, cy: 452, h: 0 },
+    { t: 42.0, d: 0.7, cx: 1520, cy: 452, h: 650 },
+    { t: 49.6, d: 0.7, cx: 1290, cy: 450, h: 836 },
+    { t: 54.2, d: 0.7, cx: 1520, cy: 452, h: 650 },
+  ];
+  function phoneAt(t) {
+    let i = 0;
+    for (let j = 0; j < PHONE.length; j++) if (t >= PHONE[j].t - PHONE[j].d) i = j;
+    const to = PHONE[i], from = PHONE[Math.max(0, i - 1)];
+    const k = i === 0 ? 1 : eIO(seg(t, to.t - to.d, to.t));
+    return { cx: lerp(from.cx, to.cx, k), cy: lerp(from.cy, to.cy, k), h: lerp(from.h, to.h, k) };
+  }
+
+  // ---------- elements ----------
+  const stage = $('stage');
+  const fx = $('fx').getContext('2d'), fxBack = $('fxBack').getContext('2d');
+  const deskCv = $('deskCv'), deskCtx = deskCv.getContext('2d');
+  const phoneCv = $('phoneCv'), phoneCtx = phoneCv.getContext('2d');
+  const railEl = $('rail');
+  LAYERS.forEach((L) => {
+    const el = document.createElement('div');
+    el.className = 'floor';
+    el.innerHTML = `<span class="n">${L.n}</span><span class="lb">${ZH ? L.zh : L.en}</span>`;
+    railEl.appendChild(el);
+    L.el = el;
+  });
+  const subA = $('subA'), subB = $('subB');
+  function words(S) { return (ZH ? S.zh : S.en); }
+  SUBS.forEach((S) => { S.w = words(S)[0]; S.key = words(S)[1]; S.small = ZH ? S.en[0].join('').trim() : ''; });
+  let subShown = -1, subSpans = [];
+  function showSub(i) {
+    if (i === subShown) return;
+    subShown = i;
+    subA.textContent = ''; subSpans = [];
+    if (i < 0) { subB.textContent = ''; return; }
+    const S = SUBS[i];
+    S.w.forEach((w, n) => {
+      const sp = document.createElement('span');
+      sp.className = 'w' + (S.key.includes(n) ? ' key' : '');
+      sp.textContent = w;
+      subA.appendChild(sp); subSpans.push(sp);
+    });
+    subB.textContent = S.small;
+  }
+  const endLine = $('endLine');
+  const endSpans = (ZH ? SLOGAN.zh : SLOGAN.en)[0].map((w, n) => {
+    const sp = document.createElement('span');
+    sp.className = 'w' + ((ZH ? SLOGAN.zh : SLOGAN.en)[1].includes(n) ? ' key' : '');
+    sp.textContent = w;
+    endLine.appendChild(sp);
+    return sp;
+  });
+  $('endSmall').textContent = ZH ? 'Jot it down. Agents take it on.' : 'A shared space for people and AI agents to make ideas real.';
+
+  // ---------- sparks: the brand's four-point star ----------
+  const STAR = new Path2D('M-7 -90Q0 -111 7 -90C18 -38 38 -18 90 -7Q111 0 90 7C38 18 18 38 7 90Q0 111 -7 90C-18 38 -38 18 -90 7Q-111 0 -90 -7C-38 -18 -18 -38 -7 -90Z');
+  function star(ctx, x, y, r, rot, color, alpha, glow) {
+    if (alpha <= 0.003 || r <= 0.2) return;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(x, y); ctx.rotate(rot); ctx.scale(r / 100, r / 100);
+    if (glow) { ctx.shadowColor = color; ctx.shadowBlur = glow; }
+    ctx.fillStyle = color; ctx.fill(STAR);
+    ctx.restore();
+  }
+  const DUST = Array.from({ length: 46 }, () => ({ x: R(80, 1840), y: R(60, 860), r: R(2.5, 7), p: R(0, 6.28), s: R(0.5, 1.4), c: rnd() < 0.5 ? '#FF8564' : '#FFD27C' }));
+  const BURST = Array.from({ length: 16 }, (_, i) => ({ a: (i / 16) * Math.PI * 2 + R(-0.15, 0.15), d: R(260, 560), r: R(10, 26), c: ['#FF8564', '#786EF5', '#FFD27C'][i % 3], s: R(-2, 2) }));
+  const PUFF = Array.from({ length: 3 }, () => Array.from({ length: 9 }, () => ({ a: R(0, 6.28), d: R(40, 150), r: R(3, 9) })));
+  // the three thoughts of the hook: where each stands, when it comes, when it goes out
+  const THOUGHTS = [
+    { x: 760, y: 420, a: 0.15, out: 1.0, c: '#FFD27C' },
+    { x: 1130, y: 380, a: 1.25, out: 2.5, c: '#FF8564' },
+    { x: 930, y: 470, a: 2.9, out: 4.5, c: '#FFD27C' },
+  ];
+
+  function drawHook(t) {
+    const c = fx;
+    for (const d of DUST) {
+      const tw = 0.35 + 0.35 * Math.sin(t * d.s * 2.2 + d.p);
+      star(c, d.x + Math.sin(t * 0.3 + d.p) * 10, d.y - t * 3 * d.s, d.r, d.p + t * 0.2, d.c, tw * 0.5 * (1 - seg(t, 7.3, 7.75)), 0);
+    }
+    THOUGHTS.forEach((th, i) => {
+      const grow = eOutBack(seg(t, th.a, th.a + 0.45));
+      const die = seg(t, th.out, th.out + 0.5);
+      if (t < th.a) return;
+      const flick = 1 + 0.06 * Math.sin(t * 9 + i);
+      const r = 74 * grow * flick * (1 - 0.85 * eIn(die));
+      const drop = eIn(die) * 60;
+      star(c, th.x, th.y + drop, r, 0.25 * Math.sin(t * 1.3 + i) + die * 1.4, th.c, (1 - die) * 0.95, 60);
+      if (die > 0 && die < 1) for (const p of PUFF[i]) {
+        const k = eOut(die);
+        star(c, th.x + Math.cos(p.a) * p.d * k, th.y + Math.sin(p.a) * p.d * k + 40 * k * k, p.r * (1 - die), p.a, th.c, (1 - die) * 0.7, 0);
+      }
+    });
+    // the question: one thought stays, and a capsule's outline opens under it
+    const q = seg(t, 5.6, 6.3);
+    if (q > 0) {
+      const shake = seg(t, 5.9, 7.7);
+      const jx = Math.sin(t * 47) * 5 * shake, jy = Math.cos(t * 39) * 4 * shake;
+      const fall = eIn(seg(t, 7.35, 7.75));
+      const x = 960 + jx, y = lerp(350, 520, fall) + jy;
+      const fade = 1 - seg(t, 7.6, 7.75);
+      c.save();
+      c.globalAlpha = eOut(seg(t, 6.0, 6.9)) * fade;
+      c.strokeStyle = '#FBF3E8'; c.lineWidth = 5; c.setLineDash([16, 14]); c.lineDashOffset = -t * 40;
+      const pw = 420, ph = 150, px = 960 - pw / 2, py = 520 - ph / 2;
+      c.beginPath(); c.roundRect(px, py, pw, ph, ph / 2); c.stroke();
+      c.restore();
+      star(c, x, y, 96 * eOutBack(q) * (1 + 0.1 * shake * Math.sin(t * 20)) * (1 - 0.5 * fall), 0.2 * Math.sin(t * 2) + fall * 1.2, '#FF8564', 0.98 * fade, 80);
+    }
+  }
+
+  function drawTurn(t) {
+    // rings and a burst of stars from the mark as its halves meet
+    const c = fxBack;
+    const cx = 960, cy = 400;
+    for (let i = 0; i < 2; i++) {
+      const k = seg(t, 8.0 + i * 0.14, 9.1 + i * 0.14);
+      if (k <= 0 || k >= 1) continue;
+      c.save();
+      c.globalAlpha = (1 - k) * 0.6;
+      c.strokeStyle = i ? '#786EF5' : '#FF8564';
+      c.lineWidth = 14 * (1 - k) + 2;
+      c.beginPath(); c.arc(cx, cy, 190 + eOut(k) * 900, 0, Math.PI * 2); c.stroke();
+      c.restore();
+    }
+    const b = seg(t, 8.0, 9.0);
+    if (b > 0 && b < 1) for (const p of BURST) {
+      const k = eOut(b);
+      star(c, cx + Math.cos(p.a) * (150 + p.d * k), cy + Math.sin(p.a) * (130 + p.d * k), p.r * (1 - b * 0.6), p.s * b * 3, p.c, 1 - eIn(b), 0);
+    }
+  }
+
+  // ---------- render ----------
+  const laptop = $('laptop'), lid = laptop.querySelector('.lid'), base = laptop.querySelector('.base'), notch = laptop.querySelector('.notch');
+  const tilt = $('tilt'), card = $('card');
+  const phoneWrap = $('phoneWrap'), phoneBody = $('phoneBody'), phone = $('phone'), island = $('phoneIsland');
+  const mark = $('mark'), mkAgent = mark.children[0], mkCap = mark.children[1], word = $('word'), bug = $('bug');
+  const blobA = $('blobA'), blobB = $('blobB'), blobC = $('blobC');
+
+  function sizeCanvas(cv, w, h) {
+    const cw = Math.round(w), ch = Math.round(h);
+    if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
+    cv.style.width = w + 'px'; cv.style.height = h + 'px';
+  }
+
+  function render(t) {
+    const dark = t < 8.0;
+    stage.classList.toggle('dark', dark);
+    $('night').style.opacity = dark ? '1' : '0';
+    $('blackout').style.opacity = t >= 7.75 && t < 8.0 ? '1' : String(seg(t, 59.6, 60));
+    $('flash').style.opacity = String(t >= 8.0 ? 0.9 * (1 - eOut(seg(t, 8.0, 8.45))) : 0);
+    fx.clearRect(0, 0, W, H); fxBack.clearRect(0, 0, W, H);
+    blobA.style.transform = `translate(${1280 + Math.sin(t * 0.21) * 60}px, ${-360 + Math.cos(t * 0.17) * 40}px)`;
+    blobB.style.transform = `translate(${-380 + Math.cos(t * 0.19) * 50}px, ${420 + Math.sin(t * 0.23) * 50}px)`;
+    blobC.style.transform = `translate(${700 + Math.sin(t * 0.13 + 2) * 90}px, ${760 + Math.cos(t * 0.15) * 30}px)`;
+
+    if (dark) drawHook(t);
+    if (t >= 8.0 && t < 9.4) drawTurn(t);
+
+    // the mark: the agent's half and the cap, together on the 16th beat
+    const mOn = t >= 8.0 && t < 10.0;
+    if (mOn) {
+      const tau = t - 8.0;
+      const spring = Math.exp(-tau / 0.13) * Math.cos((2 * Math.PI * tau) / 0.3);
+      const out = eIn(seg(t, 9.5, 9.95));
+      const sx = (1 + 0.16 * spring) * lerp(1, 0.8, out), sy = (1 - 0.14 * spring) * lerp(1, 0.8, out);
+      mark.style.opacity = String(1 - out);
+      mark.style.transform = `translate(960px, ${400 - out * 30}px) scale(${sx}, ${sy})`;
+      const apart = 34 * Math.exp(-tau / 0.09) * Math.cos((2 * Math.PI * tau) / 0.22);
+      mkAgent.style.transform = `translate(${-apart}px, ${apart * 0.3}px)`;
+      mkCap.style.transform = `translate(${apart}px, ${-apart * 0.6}px)`;
+      const wk = eOut(seg(t, 8.55, 9.1));
+      word.style.opacity = String(wk * (1 - out));
+      word.style.transform = `translate(960px, ${lerp(690, 664, wk) - out * 30}px) scale(${lerp(0.94, 1, wk) * lerp(1, 0.9, out)})`;
+    } else { mark.style.opacity = '0'; word.style.opacity = '0'; }
+    bug.style.opacity = String(seg(t, 9.8, 10.3) * (1 - seg(t, 57.2, 57.5)));
+
+    // floors
+    const railOn = seg(t, 9.7, 10.1) * (1 - seg(t, 54.9, 55.3));
+    railEl.style.opacity = String(railOn);
+    LAYERS.forEach((L, i) => {
+      const k = seg(t, L.t - 0.3, L.t + 0.15);
+      if (k <= 0) { L.el.style.opacity = '0'; return; }
+      const next = LAYERS[i + 1]; // one floor at a time: it leaves upward as the next comes
+      const out = next ? eIO(seg(t, next.t - 0.3, next.t + 0.05)) : 0;
+      const y = 810 + (1 - eOutBack(k)) * 26 - out * 30;
+      L.el.style.opacity = String(clamp(k * 1.4) * (1 - out));
+      L.el.style.transform = `translateY(${y}px)`;
+    });
+
+    // the app
+    const appOn = t >= 9.9 && t < 57.6;
+    if (appOn) {
+      const cam = camAt(t);
+      const k0 = eOutBack(seg(t, 9.95, 10.45));
+      const back = eOut(seg(t, 55.0, 55.6)), gone = seg(t, 57.5, 57.6);
+      const w = cam.w * lerp(0.9, 1, k0) * lerp(1, 0.93, back), h = (w * cam.win[3]) / cam.win[2];
+      const x = lerp(cam.cx, 960 + (cam.cx - 960) * 0.93, back) - w / 2, y = cam.cy - h / 2 + (1 - k0) * 40;
+      const op = clamp(seg(t, 9.95, 10.25)) * (1 - gone);
+      const inDevice = eIO(seg(t, 40.7, 41.5)); // the card becomes the laptop's screen
+      const dim = 1 - 0.45 * eIO(seg(t, 48.9, 49.6)) * (1 - eIO(seg(t, 53.5, 54.2)));
+      card.style.opacity = String(op);
+      card.style.transform = `translate(${x}px, ${y}px)`;
+      card.style.width = w + 'px'; card.style.height = h + 'px';
+      card.style.borderRadius = lerp(22, 10, inDevice) + 'px';
+      card.style.filter = dim < 0.999 ? `brightness(${lerp(0.82, 1, (dim - 0.55) / 0.45)})` : 'none';
+      tilt.style.opacity = String(op * (1 - inDevice));
+      tilt.style.width = w + 'px'; tilt.style.height = h + 'px';
+      tilt.style.transform = `translate(${x - 14}px, ${y + 16}px) rotate(${-2.2 * Math.min(1, 1264 / w)}deg)`;
+      sizeCanvas(deskCv, w, h);
+      const img = frameOf('desk', t);
+      if (img) {
+        const s = TAKES.desk.scale;
+        deskCtx.imageSmoothingQuality = 'high';
+        deskCtx.drawImage(img, cam.win[0] * s, cam.win[1] * s, cam.win[2] * s, cam.win[3] * s, 0, 0, deskCv.width, deskCv.height);
+        const k = deskCv.width / cam.win[2];
+        if (t < 41) drawPointer(deskCtx, 'desk', t, (px) => (px - cam.win[0]) * k, (py) => (py - cam.win[1]) * k, Math.max(0.8, k / 1.1), false);
+      }
+      // the laptop around the card
+      const lp = inDevice * (1 - gone);
+      laptop.style.opacity = String(lp * (dim < 0.999 ? 0.8 : 1));
+      if (lp > 0.001) {
+        const b = w * 0.022;
+        lid.style.cssText = `left:${x - b}px;top:${y - b}px;width:${w + 2 * b}px;height:${h + 2 * b}px;border-radius:${b * 1.5}px`;
+        base.style.cssText = `left:${x - w * 0.09}px;top:${y + h + b}px;width:${w * 1.18}px;height:${w * 0.026}px`;
+        notch.style.cssText = `left:${x + w / 2 - w * 0.07}px;top:${y + h + b}px;width:${w * 0.14}px;height:${w * 0.011}px`;
+      }
+    } else { card.style.opacity = '0'; tilt.style.opacity = '0'; laptop.style.opacity = '0'; }
+
+    // the phone
+    const phOn = t >= 41.2 && t < 57.6;
+    if (phOn) {
+      const ph = phoneAt(t);
+      const enter = eOutBack(seg(t, 41.3, 42.0));
+      const back = eOut(seg(t, 55.0, 55.6)), gone = seg(t, 57.5, 57.6);
+      const h = Math.max(1, ph.h) * lerp(1, 0.93, back), w = (h * 390) / 844;
+      const buzz = seg(t, 46.5, 47.05);
+      const shake = buzz > 0 && buzz < 1 ? Math.sin(buzz * Math.PI * 14) * (1 - buzz) : 0;
+      const x = lerp(ph.cx, 960 + (ph.cx - 960) * 0.93, back) - w / 2 + (1 - enter) * 420 + shake * 9, y = ph.cy - h / 2;
+      const b = w * 0.036;
+      phoneWrap.style.opacity = String(clamp(seg(t, 41.3, 41.7)) * (1 - gone));
+      phoneWrap.style.transform = `rotate(${shake * 1.6}deg)`;
+      phoneWrap.style.transformOrigin = `${ph.cx}px ${ph.cy}px`;
+      phoneBody.style.cssText = `left:${x - b}px;top:${y - b}px;width:${w + 2 * b}px;height:${h + 2 * b}px;border-radius:${w * 0.165}px`;
+      phone.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px;border-radius:${w * 0.13}px`;
+      island.style.cssText = `left:${x + w / 2 - w * 0.15}px;top:${y + w * 0.028}px;width:${w * 0.3}px;height:${w * 0.085}px;border-radius:${w * 0.05}px`;
+      sizeCanvas(phoneCv, w, h);
+      const img = frameOf('phone', t);
+      if (img) {
+        phoneCtx.imageSmoothingQuality = 'high';
+        phoneCtx.drawImage(img, 0, 0, img.naturalWidth, img.naturalHeight, 0, 0, phoneCv.width, phoneCv.height);
+        const k = phoneCv.width / 390;
+        drawPointer(phoneCtx, 'phone', t, (px) => px * k, (py) => py * k, k, true);
+      }
+      // the buzz: arcs off the phone's sides
+      if (buzz > 0 && buzz < 1) {
+        fx.save();
+        fx.strokeStyle = '#FF8564'; fx.lineCap = 'round';
+        for (let i = 0; i < 3; i++) {
+          const k = clamp(buzz * 1.6 - i * 0.18);
+          if (k <= 0 || k >= 1) continue;
+          fx.globalAlpha = (1 - k) * 0.9; fx.lineWidth = 7;
+          const rr = 60 + i * 34 + k * 30;
+          fx.beginPath(); fx.arc(ph.cx + w / 2 + 20, ph.cy - h * 0.2, rr, -0.6, 0.6); fx.stroke();
+          fx.beginPath(); fx.arc(ph.cx - w / 2 - 20, ph.cy - h * 0.2, rr, Math.PI - 0.6, Math.PI + 0.6); fx.stroke();
+        }
+        fx.restore();
+      }
+    } else phoneWrap.style.opacity = '0';
+
+    // the word that goes from the laptop to the phone and back: one star
+    const hop = (a, b, x0, y0, x1, y1) => {
+      const k = seg(t, a, b);
+      if (k <= 0 || k >= 1) return;
+      const e = eIO(k), x = lerp(x0, x1, e), y = lerp(y0, y1, e) - Math.sin(Math.PI * e) * 150;
+      for (let i = 5; i >= 0; i--) {
+        const ee = eIO(clamp(k - i * 0.03)), xx = lerp(x0, x1, ee), yy = lerp(y0, y1, ee) - Math.sin(Math.PI * ee) * 150;
+        star(fx, xx, yy, 34 - i * 4, k * 5, i ? '#FFD27C' : '#FF8564', (1 - i / 6) * 0.9, i ? 0 : 30);
+      }
+    };
+    hop(45.3, 46.45, 1100, 330, 1500, 250);
+    hop(53.4, 54.0, 1290, 300, 760, 300);
+    if (t >= 54.0 && t < 54.9) {
+      const k = seg(t, 54.0, 54.9);
+      [[700, 440], [1520, 452]].forEach(([x, y], i) => {
+        for (let j = 0; j < 6; j++) {
+          const a = (j / 6) * 6.283 + i, d = 80 + eOut(k) * 260;
+          star(fx, x + Math.cos(a) * d * 1.4, y + Math.sin(a) * d, 18 * (1 - k), k * 3 + j, j % 2 ? '#786EF5' : '#FF8564', 1 - eIn(k), 0);
+        }
+      });
+    }
+
+    // subtitles
+    let cur = -1;
+    for (let i = 0; i < SUBS.length; i++) if (t >= SUBS[i].a && t < SUBS[i].b + 0.1) cur = i;
+    showSub(cur);
+    if (cur >= 0) {
+      const S = SUBS[cur];
+      const out = seg(t, S.b, S.b + 0.1);
+      subSpans.forEach((sp, n) => {
+        const at = S.at ? S.at[n] : Math.max(S.a, 0) + n * 0.16;
+        const k = S.a < 0 ? 1 : eOut(seg(t, at, at + 0.2));
+        sp.style.opacity = String(k * (1 - out));
+        sp.style.filter = k < 1 || out > 0 ? `blur(${(1 - k) * 12 + out * 8}px)` : 'none';
+        sp.style.transform = `translateY(${(1 - k) * 14}px)`;
+      });
+      subB.style.opacity = String(clamp(seg(t, Math.max(S.a, 0) + 0.15, Math.max(S.a, 0) + 0.45) + (S.a < 0 ? 1 : 0)) * (1 - out));
+    } else subB.style.opacity = '0';
+
+    // the closing card
+    const end = $('end');
+    const ek = eIO(seg(t, 57.3, 57.95));
+    end.style.clipPath = `circle(${ek * 1300}px at 960px 420px)`;
+    end.style.visibility = ek > 0 ? 'visible' : 'hidden';
+    endSpans.forEach((sp, n) => {
+      const k = eOut(seg(t, SLOGAN.a + 0.25 + n * 0.22, SLOGAN.a + 0.5 + n * 0.22));
+      sp.style.opacity = String(k);
+      sp.style.filter = k < 1 ? `blur(${(1 - k) * 12}px)` : 'none';
+      sp.style.transform = `translateY(${(1 - k) * 14}px)`;
+    });
+    $('endSmall').style.opacity = String(seg(t, 58.2, 58.6));
+    end.querySelector('.url').style.opacity = String(0.78 * seg(t, 58.4, 58.8));
+  }
+
+  // ---------- public: deterministic seek ----------
+  let playing = false, gen = 0;
+  const audio = $('bgm');
+  function sources(t) {
+    const out = [];
+    if (t >= 9.8 && t < 57.7) out.push(frameSrc('desk', t));
+    if (t >= 41.1 && t < 57.7) out.push(frameSrc('phone', t));
+    return out;
+  }
+  const raf = () => new Promise((r) => { let d = false; const f = () => { if (!d) { d = true; r(); } }; requestAnimationFrame(f); setTimeout(f, 60); });
+  window.__seek = async (t) => {
+    const my = ++gen;
+    document.body.classList.add('rec');
+    if (playing) pause();
+    await Promise.all(sources(t).map((src) => need(src).p));
+    if (my !== gen) return false;
+    render(t);
+    await raf(); await raf();
+    return true;
+  };
+  window.__ready = async () => {
+    for (const name of ['desk', 'phone']) TAKES[name] = await (await fetch(`takes/${name}.json`)).json();
+    await Promise.all([document.fonts.load("800 58px 'GP'"), document.fonts.load("600 29px 'GP'"), document.fonts.load("800 26px 'GPMono'")]).catch(() => 0);
+    await document.fonts.ready;
+    return true;
+  };
+  window.__render = render;
+  window.__DUR = DUR;
+
+  // ---------- preview player ----------
+  const seekEl = $('seek'), tcEl = $('tc'), playBtn = $('play');
+  let tNow = 0;
+  const fmt = (t) => { const m = Math.floor(t / 60), s = t - m * 60; return `${String(m).padStart(2, '0')}:${s.toFixed(2).padStart(5, '0')} · f${String(Math.round(t * FPS)).padStart(4, '0')}`; };
+  function showTime(t) { seekEl.value = String(t); tcEl.textContent = fmt(t); }
+  function ahead(t) { for (let i = 1; i <= 12; i++) sources(t + i / FPS).forEach(need); }
+  function tick() {
+    if (!playing) return;
+    tNow = audio.currentTime;
+    if (tNow >= DUR - 0.02 || audio.ended) { tNow = DUR - 1 / FPS; render(tNow); showTime(tNow); pause(); return; }
+    ahead(tNow); render(tNow); showTime(tNow);
+    requestAnimationFrame(tick);
+  }
+  function play() { if (tNow >= DUR - 0.05) tNow = 0; audio.currentTime = tNow; playing = true; playBtn.textContent = '❚❚'; audio.play().catch(() => {}); requestAnimationFrame(tick); }
+  function pause() { playing = false; playBtn.textContent = '▶'; audio.pause(); }
+  async function jump(t) {
+    const my = ++gen;
+    tNow = clamp(t, 0, DUR - 1 / FPS); audio.currentTime = tNow;
+    await Promise.all(sources(tNow).map((src) => need(src).p));
+    if (my !== gen) return;
+    render(tNow); showTime(tNow);
+  }
+  playBtn.onclick = () => (playing ? pause() : play());
+  seekEl.oninput = () => jump(parseFloat(seekEl.value));
+  SEGMENTS.forEach(([name, t]) => { const b = document.createElement('button'); b.textContent = name; b.onclick = () => jump(t + 0.3); $('segs').appendChild(b); });
+  addEventListener('keydown', (e) => { if (e.code === 'Space') { e.preventDefault(); playing ? pause() : play(); } });
+  function fit() {
+    const rec = document.body.classList.contains('rec');
+    const availH = innerHeight - (rec ? 0 : 52);
+    const k = Math.min(innerWidth / W, availH / H);
+    stage.style.transform = `scale(${k})`;
+    $('viewport').style.bottom = rec ? '0' : '52px';
+  }
+  addEventListener('resize', fit);
+  const REC = /[?&]rec\b/.test(location.search);
+  if (REC) document.body.classList.add('rec');
+  if (/[?&]bare\b/.test(location.search)) document.body.classList.add('bare');
+  fit();
+  if (!REC) window.__ready().then(() => { if (gen === 0) jump(0); });
+})();
+</script>
+</body>
+</html>

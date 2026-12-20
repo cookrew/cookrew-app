@@ -2,6 +2,8 @@ package app
 
 import (
 	"testing"
+
+	"github.com/cookrew/cookrew-app/native/core/source"
 )
 
 // The sandboxes come first, the own devices right under them, each side in its order.
@@ -91,5 +93,47 @@ func TestDockRecommendsTheSandboxFirst(t *testing.T) {
 	mine, ok2 := tt.Access("Workspace Docs Site on Studio Mac")
 	if !ok1 || !ok2 || sbx.Bounds.Y > mine.Bounds.Y {
 		t.Fatalf("the sandbox's line is not above this device (%v, %v)", ok1, ok2)
+	}
+}
+
+// SHARED WITH YOU (L440): the Room panel lists the open rooms others shared with this account
+// under its machines, and a press opens the member's view of the room.
+func TestDockListsRoomsSharedWithYou(t *testing.T) {
+	withDock(t)
+	r, cancel := newDockRig(t, newM17Fake(t), 1400, 900)
+	defer cancel()
+	s, tt := r.s, r.tt
+	s.p7Devices.rows = []source.RoomRow{
+		{DeviceID: "sbx-own", Owner: "drej", Workspace: "mine", State: "open", Role: "owner"},
+		{DeviceID: "sbx-9", RoomID: "room-9", Owner: "anvztor", Workspace: "anvztor's workspace", State: "open", Role: "member"},
+		{DeviceID: "sbx-8", Owner: "mira", Workspace: "gone", State: "ended", Role: "member"},
+	}
+	s.adock.open = true
+	r.settle()
+	if !tt.HasText("SHARED WITH YOU") || !tt.HasText("anvztor's workspace") || tt.HasText("gone") {
+		t.Fatalf("the panel's Shared with you: %q", tt.Texts())
+	}
+	if _, ok := tt.Access("Open @mira’s room"); ok {
+		t.Fatal("an ended room is offered")
+	}
+	if err := tt.Click("Open @anvztor’s room"); err != nil {
+		t.Fatal(err)
+	}
+	r.settle()
+	if s.adock.open || s.p7MemberPlace() == nil || s.p7MemberPlace().DeviceID != "sbx-9" {
+		t.Fatalf("the press did not open the member's room: open %v, place %+v", s.adock.open, s.p7MemberPlace())
+	}
+
+	// On the console the store's OpenRoom opens it instead.
+	var opened string
+	s.p7MemberPlaceClose()
+	s.OpenRoom = func(room source.RoomRow) { opened = room.DeviceID }
+	s.adock.open = true
+	r.settle()
+	if err := tt.Click("Open @anvztor’s room"); err != nil {
+		t.Fatal(err)
+	}
+	if opened != "sbx-9" || s.p7MemberPlace() != nil {
+		t.Fatalf("the console's OpenRoom was not asked: %q", opened)
 	}
 }

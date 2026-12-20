@@ -25,11 +25,13 @@ import (
 
 // consoleRoom is the member's open room on this page.
 type consoleRoom struct {
-	room    p4RoomView
-	state   string // probing | open | refused
-	st      *Store
-	stop    context.CancelFunc
-	refused string
+	room p4RoomView
+	// fromMachine: opened from a machine's Room panel (openSharedRoom); its way back is the panel's.
+	fromMachine bool
+	state       string // probing | open | refused
+	st          *Store
+	stop        context.CancelFunc
+	refused     string
 }
 
 // consoleRoomRefused is said when the room's canvas cannot be read from here.
@@ -79,11 +81,26 @@ func (a *ConsoleApp) openRoom(room p4RoomView) {
 			}
 			if err != nil {
 				r.state, r.refused = "refused", consoleRoomRefused
+				if r.fromMachine && a.machine != nil {
+					a.machine.promptError(consoleRoomRefused) // no Devices notice to say it on
+				}
 				return
 			}
 			a.standRoom(r, g, client)
 		})
 	}()
+}
+
+// openSharedRoom is the Room panel's Shared with you on a machine (dock_shared.go): the room
+// opens as the member's view over it.
+func (a *ConsoleApp) openSharedRoom(row source.RoomRow) {
+	if row.DeviceID == "" || row.Owner == "" {
+		return
+	}
+	a.openRoom(p4RoomView{ID: row.RoomID, DeviceID: row.DeviceID, Account: row.Owner, Workspace: row.Workspace, State: row.State})
+	if r := a.room; r != nil && r.room.DeviceID == row.DeviceID {
+		r.fromMachine = true
+	}
 }
 
 // standRoom is the member's app on the room's workspace.
@@ -98,6 +115,9 @@ func (a *ConsoleApp) standRoom(r *consoleRoom, g *console.GuestRelay, client *ap
 			a.update(func() { done(said) })
 		}()
 	}}
+	if r.fromMachine {
+		st.LeaveRoom = a.leaveRoom // the room's panel leads back to this account's machines (dock_shared.go)
+	}
 	ctx, cancel := context.WithCancel(a.ctx)
 	r.st, r.stop, r.state = st, cancel, "open"
 	st.Run(ctx, &source.Remote{API: client, RoomLoose: true}, a.update)

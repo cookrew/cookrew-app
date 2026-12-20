@@ -33,6 +33,7 @@ import type { PtyManager, PtySession } from './pty'
 import type { VoiceEngine } from './voice'
 import type { TurnTracker } from './turn-tracker'
 import type { TurnRecord } from '../shared/turn'
+import type { MachineCredit } from '../shared/fleet'
 import type { EventLog } from './event-log'
 import type { AgentRegistry } from './agent-registry'
 import type { TraceReader } from './trace'
@@ -97,7 +98,8 @@ import { machineCopy } from '../shared/machine-words'
 const levelsOptions = (deps: MobileServerDeps): FleetMountOptions => ({
   appVersion: () => deps.appVersion?.() ?? null,
   tokens: () => [activePairingToken ?? deps.pairingToken],
-  display: () => readMachineDisplay(() => screen)
+  display: () => readMachineDisplay(() => screen),
+  credit: () => deps.credit?.() ?? null
 })
 
 /** The deps the companion server was started with: the window's zoom fleet feed shares its fleet service. */
@@ -188,6 +190,8 @@ export interface MobileServerDeps {
   store: WorkspaceStore
   /** The app's version for the fleet snapshot; injected so this listener never imports electron's app. */
   appVersion?: () => string
+  /** Today's Cookrew Cloud model credit for the fleet snapshot (fleet/machine-credit.ts); absent, none is said. */
+  credit?: () => MachineCredit | null
   ptys: PtyManager
   /**
    * Bring back an agent that is not running — slept by the idle sweep or

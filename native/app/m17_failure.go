@@ -31,7 +31,8 @@ type LaunchFailure struct {
 }
 
 // m17TurnFailure is shared/turn-failure.ts · turnFailure: the refusal's first
-// line, at most 200 UTF-16 units, or nil for a turn that was not refused.
+// line, at most 200 UTF-16 units, or nil for a turn that was not refused. A
+// turn that ended on the credit refusal is refused too, and its line is that one.
 func m17TurnFailure(reply *string, lines []string) *string {
 	text := ""
 	if reply != nil {
@@ -52,7 +53,10 @@ func m17TurnFailure(reply *string, lines []string) *string {
 		}
 	}
 	if !turnFailedRe.MatchString(first) {
-		return nil
+		// The day's credit ran out mid-turn: the refusal stands last, after the turn's own words (credit_refusal.go).
+		if first = creditRefusal(text); first == "" {
+			return nil
+		}
 	}
 	u := utf16.Encode([]rune(first))
 	if len(u) > 200 {
@@ -70,6 +74,9 @@ var (
 
 // m17RefusalKind is shared/turn-failure.ts · refusalKind.
 func m17RefusalKind(raw string) string {
+	if kind := creditRefusalKind(raw); kind != "" {
+		return kind
+	}
 	status := 0
 	if m := m17StatusRe.FindString(raw); m != "" {
 		status, _ = strconv.Atoi(m)
@@ -96,6 +103,8 @@ var m17RefusedCopy = map[string]string{
 	"limit":          "The model service says it has had too many requests. Try again in a moment.",
 	"service":        "The model service had a problem on its side. Try again in a moment.",
 	"reach":          "The model service could not be reached.",
+	"credit":         creditUsedUp,
+	"credit-all":     creditAllGiven,
 	"DETAILS":        "What it said",
 	"SIMPLE_WHY":     "Simple mode may fix this, because more services accept it. For every Claude Code agent on this endpoint, it leaves out hooks, MCP servers and CLAUDE.md.",
 	"SIMPLE_GO":      "Use simple mode",

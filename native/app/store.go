@@ -196,6 +196,11 @@ type Store struct {
 	daemonWords   string
 	// OpenMachine goes into another machine of the account (the console's router; machine-opener.ts).
 	OpenMachine func(id string)
+	// OpenRoom opens a room shared with this account as its member (the console's own member
+	// view, console_room.go); nil: the desktop's (p7MemberPlaceOpen). The Room panel's Shared with you.
+	OpenRoom func(room source.RoomRow)
+	// LeaveRoom: this store is a member's room the console opened from the Room panel; it goes back.
+	LeaveRoom func()
 	// OpenMachineAt goes into another machine at one of its workspaces (the phone app's dock).
 	OpenMachineAt func(id, workspace string)
 	// MoreMachines are the account's machines the phone app's console knows and this
@@ -209,6 +214,8 @@ type Store struct {
 	OnConsole bool
 	// Kept is the host's lasting storage (the phone's Kept, the desktop's file); nil keeps nothing (sandbox_dismiss.go).
 	Kept keptKV
+	// deskPlace: the window returns where it was left, and keeps where it is (desk_last_place.go).
+	deskPlace deskPlaceState
 	// MachineID is the machine this store reads through the relay ("" on the machine's own
 	// window): what this device holds for it in Kept (its connect code, its unlock key) is read by it.
 	MachineID string
