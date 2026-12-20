@@ -167,7 +167,7 @@ func (a *ConsoleApp) sync() {
 // machineOf is one machine as the canvas draws it (ConsoleDevicesView.tsx · canvasMachineOf).
 func (a *ConsoleApp) machineOf(m console.ConsoleMachine) Machine {
 	row := m.Row
-	out := Machine{ID: row.ID, Name: row.Name, Online: row.Online, SignedIn: row.SignedIn}
+	out := Machine{ID: row.ID, Name: row.Name, Online: row.Online, SignedIn: row.SignedIn, sandboxDevice: row.Sandbox != nil}
 	if row.Profile != nil {
 		out.OS = row.Profile.OS
 	}

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/cookrew/cookrew-app/native/core/console"
@@ -143,5 +144,35 @@ func TestPhoneDockSandboxOnceWhenTheConsoleKnowsIt(t *testing.T) {
 	_, pending, _ := s.deviceExtras()
 	if len(pending) != 1 || pending[0].ID != "o-2" {
 		t.Fatalf("pending rows: %+v, want only the order no machine stands for", pending)
+	}
+}
+
+func TestPhoneDockSharesTheSandboxItStandsIn(t *testing.T) {
+	var rows []AccountMachine
+	if err := json.Unmarshal([]byte(`[{"id":"sbx-1","name":"Sandbox 1","online":true,"current":true,"sandbox":{"by":"mac-1","at":1}}]`), &rows); err != nil {
+		t.Fatal(err)
+	}
+	s := &Store{PathRelayed: true, Clouds: stubClouds{}}
+	s.p6.narrow = true
+	s.applyAccount(rows)
+	p, _ := s.sandboxes()
+	dev := rows[0].ID
+	p.orders = []sandboxOrder{{ID: "o-1", State: "ready", DeviceID: &dev}}
+	if s.dockWantsSandbox() {
+		t.Fatal("the current sandbox should count as a sandbox the account already has")
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		s.dockFootRow(c, InkOf("ink", false), true)
+	}, 390, 844)
+	for _, label := range []string{"New room", "Share", "Remove"} {
+		if _, ok := tt.Access(label); !ok {
+			t.Fatalf("missing %q in the action bar: %q", label, tt.Texts())
+		}
+	}
+	if err := tt.Click("Share"); err != nil {
+		t.Fatal(err)
+	}
+	if !s.p7RoomUI.Open || s.p7RoomUI.DeviceID != dev {
+		t.Fatalf("Share did not open the current sandbox: %+v", s.p7RoomUI)
 	}
 }

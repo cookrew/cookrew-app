@@ -31,8 +31,12 @@ func (s *Store) dockWantsSandbox() bool {
 	if _, pending, _ := s.deviceExtras(); len(pending) > 0 {
 		return false
 	}
-	sandboxes, _ := dockSandboxesFirst(s.dockMachines())
-	return len(sandboxes) == 0
+	for _, m := range s.dockMachines() {
+		if m.sandboxDevice {
+			return false // one made, the one stood in included
+		}
+	}
+	return true
 }
 
 // dockRecommendRow is the line that offers a sandbox: a press opens ＋ Room with Cloud chosen.
