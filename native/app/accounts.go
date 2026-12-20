@@ -44,8 +44,14 @@ func (s *Store) runAccount(ctx context.Context) {
 	}
 	readOne := func(m AccountMachine) bool {
 		c, cancel := context.WithTimeout(ctx, 10*time.Second)
+		// Both at once: one round trip to that machine, not two.
+		gaugesRead := make(chan json.RawMessage, 1)
+		go func() {
+			g, _ := s.src.GaugesOf(c, m.ID)
+			gaugesRead <- g
+		}()
 		fleet, ferr := s.src.FleetOf(c, m.ID)
-		gauges, _ := s.src.GaugesOf(c, m.ID)
+		gauges := <-gaugesRead
 		cancel()
 		id := m.ID
 		s.update(func() { s.applyRemote(id, fleet, ferr == nil, gauges) })

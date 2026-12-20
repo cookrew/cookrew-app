@@ -169,6 +169,7 @@ func TestP6GuestOpensTheMachinesApp(t *testing.T) {
 		return strings.Join(desk.asked, "\n")
 	}
 	wait("the machine asked with its key", func() bool { return strings.Contains(askedNow(), "Bearer K-other /api/workspaces") })
+	wait("its list", func() bool { return len(g.st.List.Workspaces) > 1 })
 	if in := s.p7Inside; in == nil || in.device != other.nameOf() || in.workspace != "" {
 		t.Fatalf("title line %+v", in)
 	}
@@ -252,4 +253,34 @@ func TestP6GuestKeyRefused(t *testing.T) {
 	s.enterMachine(other.ID)
 	want := other.nameOf() + " no longer takes this Mac’s key. A new one is fetched on its own; open it again in a moment."
 	wait("the refusal", func() bool { return s.p6.guest == nil && view.HasText(want) })
+}
+
+// Entering a machine draws its crew from the fleet this window already read of it: its own
+// feed's first snapshot (here never sent) is not waited for. The copy is the guest's own.
+func TestP6GuestStandsOnTheFleetAlreadyRead(t *testing.T) {
+	s, desk, _, wait, other := guestFlow(t, "K-other", nil)
+	if other.Snapshot == nil {
+		t.Skip("the fixture's other machine was never read")
+	}
+	inner := desk.srv
+	silent := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/fleet/stream" {
+			w.Header().Set("Content-Type", "text/event-stream")
+			w.(http.Flusher).Flush()
+			<-r.Context().Done()
+			return
+		}
+		inner.Config.Handler.ServeHTTP(w, r)
+	}))
+	t.Cleanup(func() { silent.CloseClientConnections(); silent.Close() })
+	desk.srv = silent
+	s.enterMachine(other.ID)
+	wait("the machine's crew", func() bool {
+		g := s.p6.guest
+		return g != nil && g.st != nil && g.st.localMachine() != nil && g.st.localMachine().Snapshot != nil
+	})
+	got := s.p6.guest.st.localMachine().Snapshot
+	if got == other.Snapshot || len(got.Workspaces) != len(other.Snapshot.Workspaces) {
+		t.Fatalf("the guest's fleet is not a copy of the one read: same %v, %d workspaces", got == other.Snapshot, len(got.Workspaces))
+	}
 }
