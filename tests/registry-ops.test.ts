@@ -132,9 +132,9 @@ describe('the ops routes cannot be told apart from no route (review L1)', () => 
 })
 
 describe('GET /ops (the operator page)', () => {
-  let asked: { url: string; auth: string }[] = []
+  let asked: { url: string; auth: string; redirect: string }[] = []
   const fetcher: FetchLike = async (url, init) => {
-    asked = [...asked, { url, auth: init.headers.authorization }]
+    asked = [...asked, { url, auth: init.headers.authorization, redirect: init.redirect }]
     return { ok: true, json: async () => SPEND }
   }
   const cookie = (token: string) => ({ headers: { cookie: `__Host-cr_session=${token}` } })
@@ -162,6 +162,7 @@ describe('GET /ops (the operator page)', () => {
     // The gateway was asked server-side with an ops pass naming the operator; the pass is not in the page.
     expect(asked).toHaveLength(1)
     expect(asked[0].url).toBe('https://models.test/cookrew/ops/usage')
+    expect(asked[0].redirect).toBe('error')
     const pass = asked[0].auth.replace('Bearer ', '')
     expect(JSON.parse(Buffer.from(pass.split('.')[0], 'base64url').toString('utf8'))).toMatchObject({ scope: 'ops', aud: 'cookrew-models-ops', sub: 'drej' })
     expect(html).not.toContain(pass.split('.')[1])
