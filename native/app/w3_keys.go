@@ -1,8 +1,6 @@
 package app
 
 import (
-	"runtime"
-
 	"github.com/egoist/mygo/ui"
 )
 
@@ -22,8 +20,9 @@ import (
 // (internal/windows/surface.go · menuShortcut): a custom menu item may only
 // carry a key heard "anywhere" here.
 
-// keysGOOS is the platform whose keys the app uses (tests set it).
-var keysGOOS = runtime.GOOS
+// keysGOOS is the platform whose keys the app uses (tests set it): runtime.GOOS
+// natively, "web" or "webmac" in a browser (w3_keys_js.go), whose own keys come first.
+var keysGOOS = defaultKeysGOOS()
 
 // Shortcut is one of the app's own keys: not a field's, not a terminal's.
 type Shortcut int
@@ -75,12 +74,23 @@ var shortcutKeys = map[string][shortcutCount]shortcutKey{
 		ShortcutPastePicture: {"", "Ctrl+V", ui.Ctrl, ui.KeyV, false},
 		ShortcutFullScreen:   {"", "F11", 0, ui.KeyF11, false},
 	},
+	// THE CONSOLE IN A BROWSER: the browser hears its own keys first and never hands
+	// them on — Ctrl+Shift+W (⌘⇧W on a Mac) closes the browser's window, ⌘Q quits it,
+	// F11 is its full screen — so the app shows and registers none of them. Paste is
+	// the page's: MyGo's web surface reads a Mac's ⌘ as Ctrl, so the key heard is
+	// Ctrl+V on both and only its label differs.
+	"web": {
+		ShortcutPastePicture: {"", "Ctrl+V", ui.Ctrl, ui.KeyV, false},
+	},
+	"webmac": {
+		ShortcutPastePicture: {"", "⌘V", ui.Ctrl, ui.KeyV, false},
+	},
 }
 
-// shortcutOn is k on goos: a platform other than macOS has Windows' keys, as
-// its terminals and fields have the same Ctrl keys.
+// shortcutOn is k on goos: a platform other than macOS and a browser has Windows'
+// keys, as its terminals and fields have the same Ctrl keys.
 func (k Shortcut) on(goos string) shortcutKey {
-	if goos != "darwin" {
+	if _, ok := shortcutKeys[goos]; !ok {
 		goos = "windows"
 	}
 	if k < 0 || k >= shortcutCount {
