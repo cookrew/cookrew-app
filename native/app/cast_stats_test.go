@@ -89,7 +89,7 @@ func TestCastStatsReportHasEveryFieldTheMacRequires(t *testing.T) {
 		}
 	}
 	lines := regexp.MustCompile(`CAST_LINES = \[([^\]]*)\]`).FindSubmatch(src)
-	for _, line := range []string{"relay", "port"} {
+	for _, line := range []string{"relay", "port", "link", "stun", "turn"} {
 		if lines == nil || !bytes.Contains(lines[1], []byte("'"+line+"'")) {
 			t.Errorf("line %q is not one of CAST_LINES", line)
 		}
@@ -135,4 +135,22 @@ func TestCastSendsItsStatsOnTheLine(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	t.Fatal("no stats on the line")
+}
+
+// viaLine is a remote line whose session rides what it says.
+type viaLine string
+
+func (viaLine) Remote() bool  { return true }
+func (v viaLine) Via() string { return string(v) }
+
+// A report names the line by what carries the session now.
+func TestCastStatsLineNamesTheDirectLink(t *testing.T) {
+	for via, want := range map[string]string{"": "relay", "192.168.1.20": "link", "100.101.102.103": "link", "direct:stun": "stun", "turn:node-1": "turn", "unknown": "relay"} {
+		if got := castStatsLine(viaLine(via)); got != want {
+			t.Errorf("via %q is line %q, want %q", via, got, want)
+		}
+	}
+	if got := castStatsLine(struct{}{}); got != "port" {
+		t.Errorf("a local line is %q", got)
+	}
 }

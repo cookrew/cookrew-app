@@ -4,6 +4,8 @@ import (
 	"math"
 	"sort"
 	"sync"
+
+	"github.com/cookrew/cookrew-app/native/core/rtcplane"
 )
 
 // A LIVE VIEW'S NUMBERS, KEPT IN THE APP (src/renderer/src/cast-stats-meter.ts,
@@ -170,13 +172,25 @@ func (m *castMeter) report(now float64, line string) map[string]any {
 	return out
 }
 
-// castStatsLine names the line as cast-stats.ts · CAST_LINES does: a line
-// across the relay's bridge, or this Mac's own daemon port.
+// castStatsLine names the line as cast-stats.ts · CAST_LINES does: this Mac's
+// own daemon port, or a line across the relay's bridge, by what carries its
+// session now (the direct link on the LAN or tailnet, a public pair, the
+// node's TURN, the relay).
 func castStatsLine(line any) string {
-	if r, ok := line.(interface{ Remote() bool }); ok && r.Remote() {
-		return "relay"
+	if r, ok := line.(interface{ Remote() bool }); !ok || !r.Remote() {
+		return "port"
 	}
-	return "port"
+	if v, ok := line.(interface{ Via() string }); ok {
+		switch rtcplane.Classify(v.Via()) {
+		case rtcplane.LAN, rtcplane.Tailnet:
+			return "link"
+		case rtcplane.STUN:
+			return "stun"
+		case rtcplane.TURN:
+			return "turn"
+		}
+	}
+	return "relay"
 }
 
 // msgBytes is how big a frame message's picture was on the line.

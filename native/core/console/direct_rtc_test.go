@@ -118,8 +118,8 @@ func TestASessionRidesTheMacsRealDirectLink(t *testing.T) {
 	if after := sealRoutes(reg); after != before {
 		t.Fatalf("on the direct link the relay still carried %d of the session's requests", after-before)
 	}
-	if relay.DirectVia(id) == "" {
-		t.Fatal("the link was let go")
+	if relay.DirectVia(id) == "" || relay.ViaOf(relay.Base(id)+"/api/pair") != relay.DirectVia(id) || relay.ViaOf("https://elsewhere.example/") != "" {
+		t.Fatalf("the link was let go, or is not named by address: %q", relay.ViaOf(relay.Base(id)+"/api/pair"))
 	}
 	// The Mac's terminus told the machine inside which line each of them rode: what chooses the live view's rate.
 	if onRelay, onLink := asked(); onLink < 12 || onRelay > 2 {

@@ -393,6 +393,14 @@ type keyWatch struct {
 	refused func()
 }
 
+// ViaOf passes on the relay's word for the line a machine's session rides (console · Relay.ViaOf).
+func (k keyWatch) ViaOf(u string) string {
+	if teller, ok := k.next.(interface{ ViaOf(string) string }); ok {
+		return teller.ViaOf(u)
+	}
+	return ""
+}
+
 func (k keyWatch) RoundTrip(req *http.Request) (*http.Response, error) {
 	res, err := k.next.RoundTrip(req)
 	if err != nil || res.StatusCode != http.StatusUnauthorized {
