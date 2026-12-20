@@ -342,7 +342,7 @@ async function post(
   }
   // An agent made for the caller (room-make.ts): made by the caller, never as the body says.
   if (isMakeOp(body)) {
-    await makeWrite(response, room, caller, body as Record<string, unknown>, make)
+    await makeWrite(response, room, caller, body as Record<string, unknown>, make, now)
     return true
   }
   // The text and nothing else: an `author` in the body is not read at all.

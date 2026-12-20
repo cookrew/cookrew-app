@@ -1272,6 +1272,38 @@ describe('a member makes an agent for themselves (owner 2026-12-20)', () => {
     expect(r.made).toEqual([])
   })
 
+  it('answers an ask with an id at once, makes it once, and a retry of that id gets the same agent (QA 0.8.195)', async () => {
+    const r = room({ canvas: true, make: true })
+    await collabOn(r)
+    const ask = { make: 'agent', preset: 'Codex', text: '只回复 PONG', requestId: 'req-0001-abcd' }
+    const first = await say(r, ask)
+    expect(first.status).toBe(202)
+    expect(json(first)).toEqual({ making: true })
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(r.made).toHaveLength(1)
+    // The answer was lost on the way back: the member asks again with the same id.
+    const again = await say(r, ask)
+    expect(again.status).toBe(201)
+    expect(json(again)).toEqual({ id: 't-made-1', name: 'Made', madeBy: GUEST })
+    expect((await say(r, ask)).status).toBe(201)
+    expect(r.made).toHaveLength(1)
+    // A new id is a new ask.
+    expect((await say(r, { ...ask, requestId: 'req-0002-abcd' })).status).toBe(202)
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(r.made).toHaveLength(2)
+  })
+
+  it('counts agents still being made against the ceiling', async () => {
+    const r = room({ canvas: true, make: true })
+    await collabOn(r)
+    r.setLive(ROOM_AGENTS_MOST - 1)
+    const [a, b] = await Promise.all([
+      say(r, { make: 'agent', preset: 'Codex', text: 'one', requestId: 'req-ceil-0001' }),
+      say(r, { make: 'agent', preset: 'Codex', text: 'two', requestId: 'req-ceil-0002' })
+    ])
+    expect([a.status, b.status].sort()).toEqual([202, 409])
+  })
+
   it('is 404 on a room that makes no agents', async () => {
     const r = room({ canvas: true })
     expect((await say(r, { make: 'agent', preset: 'Codex', text: 'hi' })).status).toBe(404)
