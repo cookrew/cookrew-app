@@ -76,13 +76,15 @@ describe('a release that lost only its macOS runner', () => {
 })
 
 describe('ship.yml', () => {
-  type Step = { uses?: string; run?: string; with?: Record<string, unknown>; env?: Record<string, string> }
+  type Step = { id?: string; uses?: string; run?: string; if?: string; with?: Record<string, unknown>; env?: Record<string, string> }
+  type Job = { needs?: string; if?: string; steps: Step[]; strategy?: { matrix: { task: unknown[] } } }
   const flow = yaml.load(readFileSync('.github/workflows/ship.yml', 'utf8')) as {
     on: { push: { branches: string[] }; workflow_run: { workflows: string[]; types: string[] } }
     concurrency: { group: string; 'cancel-in-progress': boolean }
     permissions: Record<string, string>
-    jobs: { cut: { steps: Step[] } }
+    jobs: { plan: Job; verify: Job; cut: Job }
   }
+  const runs = (job: Job): string => job.steps.map((step) => step.run ?? '').join('\n')
 
   it('runs on a push to dev and when a release finishes, one at a time, never cancelling the one at work', () => {
     expect(flow.on.push.branches).toEqual(['dev'])
@@ -90,6 +92,22 @@ describe('ship.yml', () => {
     expect(flow.concurrency).toEqual({ group: 'ship', 'cancel-in-progress': false })
     const release = yaml.load(readFileSync('.github/workflows/release.yml', 'utf8')) as { name: string }
     expect(release.name).toBe('Release')
+  })
+
+  // 0.8.196 and 0.8.197 were cut on a dev whose tests were red: tagged, never published.
+  it('takes a number only after typecheck and the suite passed on the commit the plan named', () => {
+    expect(runs(flow.jobs.plan)).toContain('node scripts/ship-cut.mjs plan')
+    expect(flow.jobs.verify.needs).toBe('plan')
+    expect(flow.jobs.verify.if).toBe("needs.plan.outputs.go == 'true'")
+    expect(flow.jobs.verify.steps.find((step) => step.uses?.startsWith('actions/checkout'))?.with).toEqual({ ref: '${{ needs.plan.outputs.sha }}' })
+    expect(runs(flow.jobs.verify)).toContain('npm run typecheck')
+    expect(runs(flow.jobs.verify)).toContain('npm test')
+    // The same shards release.yml runs before it builds.
+    const release = yaml.load(readFileSync('.github/workflows/release.yml', 'utf8')) as { jobs: { verify: Job } }
+    expect(flow.jobs.verify.strategy?.matrix.task).toEqual(release.jobs.verify.strategy?.matrix.task)
+    expect(flow.jobs.cut.needs).toBe('verify')
+    // The plan and the tests hold no token that can push.
+    expect(JSON.stringify([flow.jobs.plan, flow.jobs.verify])).not.toContain('secrets.')
   })
 
   it('cuts from dev as it stands, with the whole history, and pushes with a token that starts the release', () => {
