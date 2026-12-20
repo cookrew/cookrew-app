@@ -38,13 +38,13 @@ function group(svg, id) {
 }
 const symbol = brand('symbol.svg');
 const half = (id) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -20 493 423" aria-hidden="true">${group(symbol, id)}</svg>`;
-const wordmark = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -4 683 232" aria-hidden="true">${group(brand('logo.svg'), 'gulpill')}</svg>`;
+const wordmark = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -4 1054 180" aria-hidden="true">${group(brand('logo.svg'), 'cookrew')}</svg>`;
 // The file's own size goes; the page sizes it.
 const bare = (svg) => svg.replace(/<svg\b[^>]*>/, (tag) => tag.replace(/\s(width|height)="[^"]*"/g, ''));
 
 const TITLES = {
-  zh: ['zh-CN', 'gulpill · 记下来，智能体接手（60 秒）'],
-  en: ['en', 'gulpill — Jot it down. Agents take it on. (60 s)'],
+  zh: ['zh-CN', 'Cookrew · 记下来，智能体接手（60 秒）'],
+  en: ['en', 'Cookrew — Jot it down. Agents take it on. (60 s)'],
 };
 const src = readFileSync(join(here, 'film.src.html'), 'utf8');
 mkdirSync(join(out, 'fonts'), { recursive: true });
