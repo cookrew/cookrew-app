@@ -38,6 +38,9 @@ import {
   claudeProjectSlug,
   extractSessionFlag,
   isClaudeCommand,
+  linePrompt,
+  promptMatchKey,
+  scoreMatchKeys,
   scoreSessionMatch,
   sessionPrompts
 } from '../shared/claude-fork'
@@ -260,13 +263,128 @@ function discoverClaudeSession(
   }
   const dir = claudeProjectDir(cwd, projectsDir)
   if (turns.length === 0 || !existsSync(dir)) return null
-  // readCandidates sorts newest-first; the strict-greater reduce keeps the
-  // newest file on score ties — the live conversation over a stale sibling.
-  const best = readCandidates(dir, turns, adoptable).reduce<Candidate | null>(
-    (acc, c) => (acc === null || c.score > acc.score ? c : acc),
-    null
-  )
+  // Newest-first; the strict-greater test keeps the newest file on score ties —
+  // the live conversation over a stale sibling. Scored by each file's
+  // remembered prompt keys (filePromptKeys), never by re-reading the files:
+  // the idle-sleep sweep asks this for every card whose stored id has no
+  // file, every minute.
+  let best: { file: string; score: number } | null = null
+  for (const file of newestCandidates(dir, adoptable)) {
+    const score = scoreMatchKeys(filePromptKeys(file), turns)
+    if (best === null || score > best.score) best = { file, score }
+  }
   return best !== null && best.score >= 1 ? path.basename(best.file, '.jsonl') : null
+}
+
+/** What one session file's prompts are compared by, and where the scan stopped. */
+interface PromptKeyScan {
+  ino: number
+  /** Bytes consumed: every complete line before this offset has been read. */
+  offset: number
+  keys: Set<string>
+}
+
+const promptKeyScans = new Map<string, PromptKeyScan>()
+const PROMPT_KEY_CACHE_MAX = 256
+const PROMPT_SCAN_CHUNK_BYTES = 1024 * 1024
+/** Every prompt record is `"type":"user"`: a line without these bytes is never decoded. */
+const USER_NEEDLE = Buffer.from('"user"')
+
+/** Test seam: forget every remembered scan (prompt keys and continuation markers). */
+export function resetPromptKeyScans(): void {
+  promptKeyScans.clear()
+  continuedInScans.clear()
+}
+
+function addPromptKeys(bytes: Buffer, keys: Set<string>): void {
+  let at = bytes.indexOf(USER_NEEDLE)
+  while (at !== -1) {
+    const start = bytes.lastIndexOf(0x0a, at) + 1
+    const newline = bytes.indexOf(0x0a, at)
+    const end = newline === -1 ? bytes.length : newline
+    const prompt = linePrompt(bytes.toString('utf8', start, end))
+    if (prompt !== null) keys.add(promptMatchKey(prompt))
+    at = newline === -1 ? -1 : bytes.indexOf(USER_NEEDLE, end)
+  }
+}
+
+/**
+ * The match keys (promptMatchKey) of every real prompt in a session file.
+ *
+ * INCREMENTAL (perf, 2026-12-20). The live daemon's RSS went 180 → 940 MB and
+ * its CPU past 100% at the same second of every minute: the idle-sleep sweep
+ * asks canRestoreExact of every card, and each card whose stored id has no
+ * file scored the newest 8 transcripts of its project dir by reading every
+ * one whole (readFileSync + split) — 109 MB per goat-dev card, synchronously.
+ * Now a file's keys are kept with the offset they cover; a file that only grew
+ * is read from there, a replaced or shrunk one (another inode, a smaller size)
+ * from 0, in fixed chunks, decoding only lines that contain `"user"`.
+ */
+export function filePromptKeys(file: string): ReadonlySet<string> {
+  let fd: number | null = null
+  try {
+    fd = openSync(file, 'r')
+    const st = fstatSync(fd)
+    const known = promptKeyScans.get(file)
+    const scan: PromptKeyScan =
+      known && known.ino === st.ino && known.offset <= st.size ? known : { ino: st.ino, offset: 0, keys: new Set() }
+    let pending: Buffer | null = null
+    if (scan.offset < st.size) {
+      const chunk = Buffer.alloc(Math.min(PROMPT_SCAN_CHUNK_BYTES, st.size - scan.offset))
+      let carry: Buffer[] = []
+      let carryBytes = 0
+      let position = scan.offset
+      while (position < st.size) {
+        const bytesRead = readSync(fd, chunk, 0, Math.min(chunk.length, st.size - position), position)
+        if (bytesRead === 0) break
+        position += bytesRead
+        const read = chunk.subarray(0, bytesRead)
+        const lastNewline = read.lastIndexOf(0x0a)
+        if (lastNewline === -1) {
+          carry.push(Buffer.from(read))
+          carryBytes += bytesRead
+          continue
+        }
+        const head = read.subarray(0, lastNewline + 1)
+        const complete = carryBytes > 0 ? Buffer.concat([...carry, head], carryBytes + head.length) : head
+        addPromptKeys(complete, scan.keys)
+        scan.offset += complete.length
+        const tail = read.subarray(lastNewline + 1)
+        carry = tail.length > 0 ? [Buffer.from(tail)] : []
+        carryBytes = tail.length
+      }
+      if (carryBytes > 0) pending = Buffer.concat(carry, carryBytes)
+    }
+    promptKeyScans.delete(file)
+    promptKeyScans.set(file, scan)
+    while (promptKeyScans.size > PROMPT_KEY_CACHE_MAX) promptKeyScans.delete(promptKeyScans.keys().next().value as string)
+    // A last line with no newline yet counts now, and is read again once finished.
+    if (pending === null) return scan.keys
+    const keys = new Set(scan.keys)
+    addPromptKeys(pending, keys)
+    return keys
+  } catch {
+    return new Set()
+  } finally {
+    if (fd !== null) closeSync(fd)
+  }
+}
+
+/** The newest session files of a project dir, adoptable ones only — chosen by mtime, not read. */
+function newestCandidates(dir: string, adoptable: (sessionId: string) => boolean): string[] {
+  return readdirSync(dir)
+    .filter((f) => f.endsWith('.jsonl') && adoptable(path.basename(f, '.jsonl')))
+    .map((f) => {
+      const file = path.join(dir, f)
+      try {
+        return { file, mtimeMs: statSync(file).mtimeMs }
+      } catch {
+        return { file, mtimeMs: -Infinity }
+      }
+    })
+    .sort((a, b) => b.mtimeMs - a.mtimeMs)
+    .slice(0, CANDIDATE_FILES)
+    .map((c) => c.file)
 }
 
 /**
@@ -320,28 +438,53 @@ function lastContinuedInSync(file: string): string | null {
   let fd: number | null = null
   try {
     fd = openSync(file, 'r')
-    const size = fstatSync(fd).size
-    const floor = Math.max(0, size - CONTINUED_IN_SCAN_BYTES)
-    let end = size
-    let carry = ''
-    while (end > floor) {
-      const start = Math.max(floor, end - CONTINUED_IN_CHUNK_BYTES)
-      const buffer = Buffer.alloc(end - start)
-      readSync(fd, buffer, 0, end - start, start)
-      const lines = (buffer.toString('utf8') + carry).split('\n')
-      // The first piece may be a fragment of a line that began in the chunk
-      // before; it is carried into that chunk's read rather than parsed here.
-      carry = start > floor ? (lines.shift() ?? '') : ''
-      const found = continuedInOf(lines)
-      if (found) return found
-      end = start
-    }
-    return null
+    const st = fstatSync(fd)
+    const size = st.size
+    // Remembered per file (perf, 2026-12-20): the sweep asks every minute, and
+    // a live 63 MB transcript with no marker was 16 MB read backwards each
+    // time. Unchanged: the same answer. Grown: only the appended bytes (and a
+    // little before them, for a line that straddled the old end) are new — a
+    // marker there is the newest; none there leaves the remembered one.
+    const known = continuedInScans.get(file)
+    const same = known !== undefined && known.ino === st.ino
+    if (same && known.size === size) return known.found
+    const grown = same && known.size < size
+    const floor = grown
+      ? Math.max(0, size - CONTINUED_IN_SCAN_BYTES, known.size - CONTINUED_IN_OVERLAP_BYTES)
+      : Math.max(0, size - CONTINUED_IN_SCAN_BYTES)
+    const found = scanContinuedIn(fd, floor, size) ?? (grown ? known.found : null)
+    continuedInScans.delete(file)
+    continuedInScans.set(file, { ino: st.ino, size, found })
+    while (continuedInScans.size > PROMPT_KEY_CACHE_MAX) continuedInScans.delete(continuedInScans.keys().next().value as string)
+    return found
   } catch {
     return null
   } finally {
     if (fd !== null) closeSync(fd)
   }
+}
+
+/** What lastContinuedInSync last found in a file, at which size. */
+const continuedInScans = new Map<string, { ino: number; size: number; found: string | null }>()
+const CONTINUED_IN_OVERLAP_BYTES = 64 * 1024
+
+/** The last marker in [floor, size), read backwards in chunks. */
+function scanContinuedIn(fd: number, floor: number, size: number): string | null {
+  let end = size
+  let carry = ''
+  while (end > floor) {
+    const start = Math.max(floor, end - CONTINUED_IN_CHUNK_BYTES)
+    const buffer = Buffer.alloc(end - start)
+    readSync(fd, buffer, 0, end - start, start)
+    const lines = (buffer.toString('utf8') + carry).split('\n')
+    // The first piece may be a fragment of a line that began in the chunk
+    // before; it is carried into that chunk's read rather than parsed here.
+    carry = start > floor ? (lines.shift() ?? '') : ''
+    const found = continuedInOf(lines)
+    if (found) return found
+    end = start
+  }
+  return null
 }
 
 /**
