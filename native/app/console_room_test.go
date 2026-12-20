@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -38,6 +39,11 @@ func newConsoleSandbox(t *testing.T, refuse bool) (*consoleSandbox, string) {
 		sb.mu.Unlock()
 		if !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer pass-") || r.Header.Get(console.GuestProofHeader) == "" {
 			http.Error(w, `{"error":"This room is for its members."}`, 401)
+			return
+		}
+		if !consoleGuestRoute(r.Method, strings.TrimPrefix(r.URL.RequestURI(), "/")) {
+			// Not one of the room's guest routes, query included: the relay says not found.
+			http.Error(w, `{"error":"not_found"}`, 404)
 			return
 		}
 		if refuse {
@@ -81,6 +87,29 @@ func newConsoleSandbox(t *testing.T, refuse bool) (*consoleSandbox, string) {
 	}))
 	t.Cleanup(srv.Close)
 	return sb, srv.URL
+}
+
+// consoleGuestRoute is shared/room-guest-routes.ts · isGuestRoute, for the routes a
+// member's app asks: the room's own and its canvas read, each with only the query it takes.
+var consoleGuestRoutes = []*regexp.Regexp{
+	regexp.MustCompile(`^api/room(?:/messages|/stream)?(?:\?[A-Za-z0-9_=&.%-]{0,200})?$`),
+	regexp.MustCompile(`^api/workspaces?$`),
+	regexp.MustCompile(`^api/activity$`),
+	regexp.MustCompile(`^api/events(?:\?boot=[A-Za-z0-9_-]{1,64})?$`),
+	regexp.MustCompile(`^api/fleet/stream$`),
+	regexp.MustCompile(`^api/terminal/[A-Za-z0-9_-]{1,128}/.*$`),
+}
+
+func consoleGuestRoute(method, route string) bool {
+	if method != "GET" && !(method == "POST" && strings.HasPrefix(route, "api/room/messages")) {
+		return false
+	}
+	for _, re := range consoleGuestRoutes {
+		if re.MatchString(route) {
+			return true
+		}
+	}
+	return false
 }
 
 // An invited member on the console: the shared sandbox's notice offers OPEN;

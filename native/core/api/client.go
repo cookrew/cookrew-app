@@ -48,6 +48,10 @@ type Client struct {
 	// Token, when set, returns the credential for a request (the console's
 	// session, a paired phone's token); loopback needs none.
 	Token func() string
+	// NoRouteSchema leaves the route schema off its streams: a room member's, whose
+	// guest routes take no such query (room-guest-routes.ts · MEMBER_VIEW_ROUTES), and
+	// who has no use for the owner's route frames.
+	NoRouteSchema bool
 
 	mu    sync.RWMutex
 	scope Scope
@@ -291,7 +295,9 @@ func (c *Client) Events(ctx context.Context, o StreamOptions) {
 			}
 			path += sep + "boot=" + bootNonce()
 		}
-		path = WithRouteSchema(path)
+		if !c.NoRouteSchema {
+			path = WithRouteSchema(path)
+		}
 		first = false
 		held := &liveStream{path: o.Path}
 		err := c.streamOnce(ctx, path, o.OnEvent, func() {
