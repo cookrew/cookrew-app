@@ -286,7 +286,8 @@ func p5InviteView(c *ui.Context, k Ink, state p5InviteState, signedIn, signing b
 	// .cd-line under a card: a line 40 high (a quiet button in it), 12 over and nothing under.
 	waysLine := func(draw func()) {
 		ui.Column(c).Width(col).Height(14+12+40).Padding(14+12, 0, 0, 0).Children(func() {
-			ui.Row(c).Height(40).AlignItems(ui.Center).Children(draw)
+			// The word spaces Chrome keeps between the line's inline parts: a serif space at 14.
+			ui.Row(c).Height(40).Gap(4).AlignItems(ui.Center).Children(draw)
 		})
 	}
 	// The page is one element (.cd-page.cd-signin): its 20 in at the sides and 28

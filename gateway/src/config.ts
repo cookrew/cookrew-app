@@ -41,6 +41,8 @@ export interface GatewayConfig {
   readonly defaultMaxOutputTokens: number
   /** Credits per token, by upstream model id. */
   readonly prices: Prices
+  /** The registry account whose ops pass reads every user's spend (src/shared/ops.ts). Empty: nobody's. */
+  readonly opsOwner: string
 }
 
 export type ConfigRead = { readonly ok: true; readonly config: GatewayConfig } | { readonly ok: false; readonly errors: readonly string[] }
@@ -53,6 +55,7 @@ type Kind =
   | { readonly kind: 'list' }
   | { readonly kind: 'expiration' }
   | { readonly kind: 'prices' }
+  | { readonly kind: 'optional' }
 
 const int = (min: number, max: number): Kind => ({ kind: 'int', min, max })
 type Value = string | number | readonly string[] | Prices
@@ -85,7 +88,8 @@ const SETTINGS: Readonly<Record<keyof GatewayConfig, readonly [string, Kind, Val
   bufferedBytesMax: ['BUFFERED_BYTES_MAX', int(1024 * 1024, 4 * 1024 * 1024 * 1024), 64 * 1024 * 1024],
   issuancePerMinute: ['ISSUANCE_PER_MINUTE', int(1, 10_000), 20],
   defaultMaxOutputTokens: ['DEFAULT_MAX_OUTPUT_TOKENS', int(1, 1_000_000), 8192],
-  prices: ['PRICES', { kind: 'prices' }, DEFAULT_PRICES]
+  prices: ['PRICES', { kind: 'prices' }, DEFAULT_PRICES],
+  opsOwner: ['OPS_OWNER', { kind: 'optional' }, '']
 }
 
 export const ENV_PREFIX = 'COOKREW_GATEWAY_'
@@ -93,6 +97,7 @@ const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]'])
 
 function parseValue(name: string, kind: Kind, raw: string): { value: Value } | { error: string } {
   const text = raw.trim()
+  if (kind.kind === 'optional') return { value: text }
   if (kind.kind === 'expiration') return /^(?:never|[1-9]\d{0,3}d)$/.test(text) ? { value: text } : { error: `${name} must be never or a number of days (90d)` }
   if (kind.kind === 'prices') {
     const prices = parsePrices(text)

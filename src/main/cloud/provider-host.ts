@@ -56,6 +56,8 @@ const ROUND_GAP_WATCHING_MS = 250
  * 10 calls a minute, so one that never gets ready costs about 190 calls before it fails.
  */
 export const WATCH_FAST_FOR_MS = 60_000
+/** A starting sandbox that answers nothing for this long has crashed: it is failed then, not watched to the end of SETUP_FOR_MS. */
+export const SILENT_FOR_MS = 45_000
 const WAIT_WATCHING_SLOW_S = 5
 const ROUND_GAP_SLOW_MS = 1_000
 const NOT_ELIGIBLE_MS = 60_000
@@ -70,6 +72,7 @@ const FEED_SLACK_MS = 10_000
 export const PROVIDER_WORDS = {
   restarted: 'The server restarted while your sandbox was starting; order again.',
   slow: 'The sandbox did not finish setting up in time.',
+  silent: 'The sandbox stopped answering as it started; order again.',
   stopped: 'The sandbox stopped on the server.',
   bootFailed: 'The sandbox could not finish setting up.',
   noCode: 'The registry gave no join code for this order.'
@@ -100,6 +103,8 @@ export interface ProviderHost {
 
 export function createProviderHost(deps: ProviderHostDeps): ProviderHost {
   let watching: 'no' | 'fast' | 'slow' = 'no'
+  /** When each starting order's sandbox was first found not answering, by this process; gone at its next answer. */
+  const silentSince = new Map<string, number>()
 
   const post = (id: string, state: 'starting' | 'ready' | 'failed' | 'ended', error?: string): Promise<boolean> =>
     deps
@@ -116,7 +121,8 @@ export function createProviderHost(deps: ProviderHostDeps): ProviderHost {
   }
 
   const offer = async (): Promise<'offered' | 'refused' | 'failed'> => {
-    const body = { sandboxes: { capacity: SANDBOX_CAPACITY, lifetimeMs: SANDBOX_LIFETIME_MS }, models: { origin: MODELS_ORIGIN, models: OFFICIAL_MODELS } }
+    const capacity = await deps.vms.capacity().catch(() => SANDBOX_CAPACITY)
+    const body = { sandboxes: { capacity, lifetimeMs: SANDBOX_LIFETIME_MS }, models: { origin: MODELS_ORIGIN, models: OFFICIAL_MODELS } }
     const sent = await deps.registry('/v2/provider/offer', { method: 'PUT', body }).catch(() => null)
     if (sent === null || !sent.ok) return 'failed'
     if (sent.status === 403) return 'refused'
@@ -147,6 +153,7 @@ export function createProviderHost(deps: ProviderHostDeps): ProviderHost {
 
   const fail = async (order: SandboxOrder, sandboxId: string | null, why: string, provider: string): Promise<void> => {
     if (sandboxId !== null) await kill(order, sandboxId, provider)
+    silentSince.delete(order.id)
     if (await post(order.id, 'failed', why)) deps.ledger.forget(order.id)
   }
 
@@ -172,6 +179,9 @@ export function createProviderHost(deps: ProviderHostDeps): ProviderHost {
     if (sandboxId === null || (held !== null && held.phase !== 'booted')) return fail(order, sandboxId, PROVIDER_WORDS.restarted, provider)
     const since = note(order, sandboxId, provider)
     const state = await deps.vms.state(sandboxId)
+    if (state !== 'no-answer') silentSince.delete(order.id)
+    else if (!silentSince.has(order.id)) silentSince.set(order.id, deps.now())
+    else if (deps.now() - (silentSince.get(order.id) ?? deps.now()) > SILENT_FOR_MS) return fail(order, sandboxId, PROVIDER_WORDS.silent, provider)
     if (state !== null && state !== 'no-answer' && state.step === 'failed') return fail(order, sandboxId, state.error ?? PROVIDER_WORDS.bootFailed, provider)
     // Ready only once the registry saw the join: joined → ready is the one move it allows.
     if (state !== null && state !== 'no-answer' && state.step === 'ready' && order.state === 'joined') {

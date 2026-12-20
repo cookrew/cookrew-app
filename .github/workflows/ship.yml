@@ -1,0 +1,57 @@
+# A RELEASE IS A PUSH TO dev. Nobody bumps a version, merges main or pushes a
+# tag by hand: this job does it (scripts/ship-cut.mjs), when no release is
+# building, with dev as it stands at that moment. The tag it pushes starts
+# release.yml exactly as a hand-pushed tag did.
+#
+#   a push to dev          nothing building: the next version is cut from dev's tip
+#                          a release building: nothing; the push waits on dev
+#   a release finishes     what landed on dev meanwhile is cut as the next version
+#
+# So a version number is taken only when its build can start, and what arrives
+# while one builds goes out together in the next: tags no longer queue for the
+# macOS runner and get replaced there unpublished (37 numbers, 0.8.50–0.8.191).
+# A release that only lost the macOS runner is run again under its own number.
+#
+# One run at a time, the newest waiting: each looks at dev afresh, so a dropped
+# waiting run loses nothing.
+name: Ship
+
+on:
+  push:
+    branches: [dev]
+  # Read from the default branch: live once this file has reached main.
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+
+concurrency:
+  group: ship
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  # `gh run rerun` for a release that lost its runner.
+  actions: write
+
+jobs:
+  cut:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # The pushes (dev's bump, main's merge, the tag) must start workflows and may
+      # carry workflow files, which the job's own token can do neither of. SHIP_TOKEN
+      # when the repository has one; else the owner's token already here for the tap.
+      - uses: actions/checkout@v4
+        with:
+          ref: dev
+          fetch-depth: 0
+          token: ${{ secrets.SHIP_TOKEN || secrets.TAP_TOKEN }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - run: node scripts/ship-cut.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -4,6 +4,8 @@ import path from 'node:path'
 import { privateDir, writeAtomically } from './atomic-file'
 import { silentLog, type Log } from './log'
 import { periodStart } from './reset'
+import type { OpsDaySpend } from '../../src/shared/ops'
+import type { LedgerHistory } from './ledger-history'
 
 /**
  * THE GATEWAY'S OWN BOOKS: the authority for BOTH daily caps. One 0600 JSON
@@ -59,6 +61,8 @@ export interface Ledger {
   observe(perUser: ReadonlyMap<string, number>, total: number): void
   /** Settle reservations left by an earlier process once they are STALE_MS old. */
   sweep(): void
+  /** Today's spend per user and in all (reservations counted), and the other days still in the books, newest first. */
+  report(): { readonly today: OpsDaySpend; readonly kept: readonly OpsDaySpend[] }
 }
 
 export interface LedgerOptions {
@@ -69,6 +73,8 @@ export interface LedgerOptions {
   readonly resetHour: number
   readonly now?: () => number
   readonly log?: Log
+  /** Where days the books drop are summed (ledger-history.ts); none keeps no history. */
+  readonly history?: LedgerHistory
 }
 
 const EMPTY_DAY: Day = { settled: {}, reserved: {}, floors: {}, globalFloor: 0 }
@@ -100,6 +106,13 @@ const globalCount = (day: Day): number => {
   return Math.max(settled, day.globalFloor) + sum(Object.values(day.reserved).map((held) => held.credits))
 }
 
+/** A finished day's sums: settled raised by the upstream's floors, reservations not counted. */
+const spendOf = (key: string, day: Day): OpsDaySpend => {
+  const users = [...new Set([...Object.keys(day.settled), ...Object.keys(day.floors)])]
+  const perUser = Object.fromEntries(users.map((user) => [user, Math.max(day.settled[user] ?? 0, day.floors[user] ?? 0)]))
+  return { day: key, users: perUser, global: Math.max(sum(Object.values(perUser)), day.globalFloor) }
+}
+
 export function openLedger(options: LedgerOptions): Ledger {
   const now = options.now ?? Date.now
   const log = options.log ?? silentLog
@@ -119,6 +132,8 @@ export function openLedger(options: LedgerOptions): Ledger {
   /** Write the next books; true when they are on disk. Kept in memory either way unless `rollback`. */
   const commit = (next: Books, rollback: boolean): boolean => {
     const kept = pruned(next)
+    const dropped = Object.keys(books.days).filter((key) => kept.days[key] === undefined && next.days[key] !== undefined)
+    options.history?.keep(dropped.map((key) => spendOf(key, next.days[key])))
     try {
       writeAtomically(options.file, `${JSON.stringify(kept)}\n`)
       books = kept
@@ -196,6 +211,19 @@ export function openLedger(options: LedgerOptions): Ledger {
         false
       )
     },
-    sweep
+    sweep,
+    report: () => {
+      const key = today()
+      const day = dayOf(key)
+      const users = [...new Set([...Object.keys(day.settled), ...Object.keys(day.floors), ...Object.values(day.reserved).map((held) => held.user)])]
+      return {
+        today: { day: key, users: Object.fromEntries(users.map((user) => [user, userCount(day, user)])), global: globalCount(day) },
+        kept: Object.keys(books.days)
+          .filter((one) => one !== key)
+          .sort()
+          .reverse()
+          .map((one) => spendOf(one, books.days[one]))
+      }
+    }
   }
 }

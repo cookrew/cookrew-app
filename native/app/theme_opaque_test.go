@@ -23,6 +23,7 @@ var outlineOnly = map[string]string{
 	"p3_source.go":     "a tab's background is cleared so the row's own paper shows",
 	"prompt_menus.go":  "a menu row's dashed border: the fill is the saloon's card",
 	"p3_gate.go":       "a tick's dashed border: the tick sits on the sheet's card",
+	"dock_merged.go":   "the agents icon wearing a face: its ring is the outline, the capsule's fill shows behind the face",
 }
 
 func TestPOIFillsAreFullyOpaque(t *testing.T) {

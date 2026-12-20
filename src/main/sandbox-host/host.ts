@@ -3,8 +3,9 @@ import { SANDBOX_CAPACITY, SANDBOX_LIFETIME_MS as CLOUD_LIFETIME_MS } from '../.
 import { CLOUD_BOOT_TEMPLATE_VERSION, SANDBOX_NAME_MAX, SANDBOX_WORKSPACE_DIR, SANDBOX_TASK_MAX, type SandboxAnswer, type SandboxBootFile, type SandboxBootState, type SandboxRow } from '../../shared/sandbox'
 import type { E2bConnection } from './e2b-env'
 import type { SandboxLedger } from './ledger'
+import { vmsFree, vmsHeld, type HugePages } from './huge-pages'
 import type { SandboxHandle, SandboxListing, SandboxSdk } from './sdk'
-import { askState, launchVm, LAUNCH_WORDS, STATE_READ_MS, templateVersion, textOf, TIMED_OUT, type JoinCodeSource, type LaunchPhase } from './vm-boot'
+import { askState, launchVm, LAUNCH_WORDS, STATE_READ_MS, templateVersion, textOf, TIMED_OUT, within, type JoinCodeSource, type LaunchPhase } from './vm-boot'
 
 export { BOOT_SCRIPT, SANDBOX_TEMPLATE, STATE_MAX_BYTES, STATE_READ_MS } from './vm-boot'
 
@@ -72,6 +73,8 @@ export interface SandboxHostDeps {
   readonly ledger: SandboxLedger
   /** Tests shorten it; STATE_READ_MS otherwise. */
   readonly readTimeoutMs?: number
+  /** This machine's huge-page pool (huge-pages.ts); none given, or null answered: the fixed cap stands alone. */
+  hugePages?(): Promise<HugePages | null>
 }
 
 export interface SandboxCreateInput {
@@ -119,9 +122,11 @@ export interface OrderVm {
 export interface SandboxOrderVms {
   /** How many more microVMs this host may start; null when E2B cannot be asked. */
   capacityLeft(): Promise<number | null>
+  /** How many microVMs this host holds at once: the cap, less what its huge pages cannot hold. */
+  capacity(): Promise<number>
   list(): Promise<OrderVm[] | null>
   launch(order: OrderLaunch, joinCode: JoinCodeSource, onPhase?: (phase: LaunchPhase, sandboxId: string | null) => void): Promise<SandboxAnswer<{ sandboxId: string; name: string }>>
-  /** Its state.json, through the same hardened read as the own list; 'no-answer' when it did not answer in time. */
+  /** Its state.json, through the same hardened read as the own list; 'no-answer' when it did not answer in time, or has no state and reads out nothing else either. */
   state(sandboxId: string): Promise<SandboxBootState | null | 'no-answer'>
   /** True once it is gone; only an order's microVM whose tags are these is ever killed here. */
   kill(sandboxId: string, tags: OrderTags): Promise<boolean>
@@ -169,6 +174,7 @@ export function createSandboxHost(deps: SandboxHostDeps): SandboxHostWithOrders 
   /** The owner's own sandboxes: an order's microVM is another user's device. */
   const own = async (sdk: SandboxSdk): Promise<SandboxListing[]> => (await all(sdk)).filter((one) => !isOrderVm(one))
   const readMs = deps.readTimeoutMs ?? STATE_READ_MS
+  const pagesNow = async (): Promise<HugePages | null> => (deps.hugePages ? deps.hugePages().catch(() => null) : null)
 
   /** The id this host keeps for the sandbox: the first one it named; a later, different claim is logged and ignored. */
   const keptDevice = (sandboxId: string, claimed: string | undefined): string | null => {
@@ -278,11 +284,30 @@ export function createSandboxHost(deps: SandboxHostDeps): SandboxHostWithOrders 
     return removed?.ok === true ? { ok: true, value: { removedDevice: true } } : { ok: false, why: SANDBOX_WORDS.keptDevice }
   }
 
+  /** True when the microVM reads out a file every template holds, in time. */
+  const answers = async (sdk: SandboxSdk, sandboxId: string): Promise<boolean> => {
+    const read = await within(readMs, (async () => {
+      const handle = await sdk.connect(sandboxId).catch(() => null)
+      return handle === null ? null : templateVersion(handle, readMs)
+    })())
+    return read !== TIMED_OUT && read !== null
+  }
+
   const orders: SandboxOrderVms = {
     capacityLeft: async () => {
       const sdk = await sdkNow()
       const running = sdk === null ? null : await all(sdk).catch(() => null)
-      return running === null ? null : Math.max(0, SANDBOX_CAP - running.length)
+      if (running === null) return null
+      const pages = await pagesNow()
+      return Math.max(0, Math.min(SANDBOX_CAP - running.length, pages === null ? SANDBOX_CAP : vmsFree(pages)))
+    },
+    capacity: async () => {
+      const pages = await pagesNow()
+      if (pages === null) return SANDBOX_CAP
+      const sdk = await sdkNow()
+      const running = sdk === null ? null : await all(sdk).catch(() => null)
+      // What the pool holds beside a template build, and no more than what runs plus what is free now.
+      return Math.min(SANDBOX_CAP, vmsHeld(pages), running === null ? SANDBOX_CAP : running.length + vmsFree(pages))
     },
     list: async () => {
       const sdk = await sdkNow()
@@ -316,7 +341,9 @@ export function createSandboxHost(deps: SandboxHostDeps): SandboxHostWithOrders 
       const sdk = await sdkNow()
       if (sdk === null || !SANDBOX_ID.test(sandboxId)) return null
       const state = await askState(sdk, sandboxId, readMs)
-      return state === TIMED_OUT ? 'no-answer' : state
+      if (state === TIMED_OUT) return 'no-answer'
+      // No state yet: one that cannot read out its template's own version file either is not answering.
+      return state !== null || (await answers(sdk, sandboxId)) ? state : 'no-answer'
     },
     kill: async (sandboxId, tags) => {
       if (!SANDBOX_ID.test(sandboxId)) return false

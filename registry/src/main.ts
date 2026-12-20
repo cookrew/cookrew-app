@@ -71,11 +71,12 @@ import { FunnelCounts } from './funnel-counts'
 import { UsageCounts } from './usage-counts'
 import { createCrashIssues, readCrashIssuesEnv, type CrashIssues } from './crash-issues'
 import { createV2 } from './v2-routes'
+import { openOpsAudit } from './ops-audit'
 import { RELAY_NODES_ENV, readRelayNodes } from './v2-relay-pass'
 import { readOAuthEnv } from './v2-oauth-providers'
 import { loadVapidKeys } from './v2-push-vapid'
 import { readHostOrigins, readNoteOrigin } from './auth-origin'
-import { OFFICIAL_PROVIDER_ACCOUNT, SANDBOX_CAPACITY } from '../../src/shared/cloud'
+import { MODELS_ORIGIN, OFFICIAL_PROVIDER_ACCOUNT, SANDBOX_CAPACITY } from '../../src/shared/cloud'
 import { readProviderDevices } from './v2-cloud'
 import { AcmeClient, LETSENCRYPT_STAGING } from './acme-client'
 import { createNames, type NamesFeature } from './names'
@@ -438,6 +439,13 @@ createRegistry({
     counts: new UsageCounts(DATA),
     owner: flag('usage-owner', process.env.USAGE_OWNER ?? flag('funnel-owner', process.env.FUNNEL_OWNER ?? '')),
     trustedProxies: flag('funnel-proxies', process.env.FUNNEL_PROXIES ?? '').split(',').filter(Boolean)
+  },
+  // The operator's panel (ops-routes.ts): users, sandboxes, model spend. The funnel's owner unless named apart.
+  ops: {
+    owner: flag('ops-owner', process.env.OPS_OWNER ?? flag('funnel-owner', process.env.FUNNEL_OWNER ?? '')),
+    audit: openOpsAudit(DATA, (message) => console.error(message)),
+    // Where every user's model spend is read from (src/shared/ops.ts); 'off' for none.
+    modelsOrigin: ((origin) => (origin === 'off' ? null : origin))(flag('ops-models-origin', process.env.OPS_MODELS_ORIGIN ?? MODELS_ORIGIN))
   },
   // IDENTITY v2 — a username and a password, with devices attached. Built
   // from the same data directory as everything else, and sharing the token

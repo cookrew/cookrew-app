@@ -9,6 +9,7 @@ import { createCrossCheck } from '../../src/cross-check'
 import { openKeyStore } from '../../src/key-store'
 import { createKeyRing } from '../../src/keys'
 import { openLedger, type Ledger } from '../../src/ledger'
+import { openLedgerHistory } from '../../src/ledger-history'
 import { makeLog } from '../../src/log'
 import { createRateLimiter } from '../../src/rate-limit'
 import { createGatewayServer } from '../../src/server'
@@ -58,6 +59,8 @@ export interface WorldOptions {
   readonly maxConcurrentPerUser?: number
   readonly bufferedBytesMax?: number
   readonly issuancePerMinute?: number
+  /** Names the operator whose ops pass reads every user's spend (ops.ts); absent, the route is not mounted. */
+  readonly opsOwner?: string
 }
 
 export const OFFERED = ['DeepSeek-V4.1-Flash-HS']
@@ -94,7 +97,8 @@ export async function makeWorld(options: WorldOptions = {}): Promise<World> {
 
   const api = makeFakeOpenApi(now)
   const ring = createKeyRing({ url: 'https://keys.test/v2/keys/models', ttlMs: 300_000, maxStaleMs: 600_000, refetchMinMs: 30_000, fetch: keysFetch(() => signer.doc([{ jti: 'revoked-jti', exp: Math.floor(NOW / 1000) + 3600 }])).fetch, now })
-  const ledger = openLedger({ file: path.join(stateDir, 'ledger.json'), userCap: options.userCap ?? 14_000_000, globalCap: options.globalCap ?? 100_000_000, utcOffsetHours: 8, resetHour: 0, now, log })
+  const history = openLedgerHistory(path.join(stateDir, 'ledger-history.json'), log)
+  const ledger = openLedger({ history, file: path.join(stateDir, 'ledger.json'), userCap: options.userCap ?? 14_000_000, globalCap: options.globalCap ?? 100_000_000, utcOffsetHours: 8, resetHour: 0, now, log })
   const crossCheck = createCrossCheck({ api, tag: 'cookrew-cloud', ledger, utcOffsetHours: 8, resetHour: 0, intervalMs: 60_000, now, log })
   const subKeys = createSubKeys({
     api,
@@ -121,7 +125,22 @@ export async function makeWorld(options: WorldOptions = {}): Promise<World> {
     upstream: createUpstream({ base: options.upstreamBase ?? `http://127.0.0.1:${upstreamPort}`, idleMs: options.idleMs ?? 600_000, totalMs: 3_600_000 }),
     bodyMaxBytes: options.bodyMaxBytes ?? 10 * 1024 * 1024,
     log,
-    now
+    now,
+    ...(options.opsOwner === undefined
+      ? {}
+      : {
+          ops: {
+            owner: options.opsOwner,
+            ring,
+            ledger,
+            history,
+            userDailyCredit: options.userCap ?? 14_000_000,
+            globalDailyCredit: options.globalCap ?? 100_000_000,
+            auditFile: path.join(stateDir, 'ops-audit.log'),
+            log,
+            now
+          }
+        })
   })
   const port = await listen(gateway)
 

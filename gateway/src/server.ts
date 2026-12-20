@@ -8,6 +8,7 @@ import type { RateLimiter } from './rate-limit'
 import { surfaceOf, type Surface } from './refusal'
 import { sendJson, sendRefusal } from './respond'
 import { routeOf, type Route } from './routes'
+import { answerOps, isOpsPath, type OpsDeps } from './ops'
 
 /**
  * THE GATEWAY'S DOOR. /healthz to anyone; everything else behind a model
@@ -21,6 +22,8 @@ export interface GatewayDeps extends ProxyDeps {
   readonly limiter: RateLimiter
   readonly log: Log
   readonly now?: () => number
+  /** The operator's read (ops.ts); absent, its path is as unknown as any other. */
+  readonly ops?: OpsDeps
 }
 
 interface Outcome {
@@ -63,6 +66,8 @@ async function handle(deps: GatewayDeps, req: IncomingMessage, res: ServerRespon
     res.end(req.method === 'HEAD' ? undefined : 'ok')
     return { status: 200 }
   }
+  // An ops pass is no model pass: its route checks its own, and refuses as every route does.
+  if (deps.ops !== undefined && isOpsPath(url.pathname)) return answerOps(deps.ops, req, res)
   const surface: Surface = surfaceOf(url.pathname)
   const claims = await deps.auth.check(req.headers)
   if (claims === null) return { status: sendRefusal(res, surface, 'unauthenticated'), code: 'unauthenticated' }

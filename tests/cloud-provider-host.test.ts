@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { createProviderHost, PROVIDER_WORDS, SETUP_FOR_MS, WATCH_FAST_FOR_MS } from '../src/main/cloud/provider-host'
+import { createProviderHost, PROVIDER_WORDS, SETUP_FOR_MS, SILENT_FOR_MS, WATCH_FAST_FOR_MS } from '../src/main/cloud/provider-host'
 import { fileOrderLedger, memoryOrderLedger, type OrderLedger } from '../src/main/cloud/order-ledger'
 import type { RegistryAnswer } from '../src/main/cloud/registry-call'
 import { createSandboxHost } from '../src/main/sandbox-host/host'
@@ -19,6 +19,8 @@ import { MODELS_ORIGIN, OFFICIAL_MODELS, SANDBOX_CAPACITY, SANDBOX_LIFETIME_MS, 
  */
 
 interface Box { id: string; metadata: Record<string, string>; files: Map<string, string>; killed: boolean
+  /** Crashed: still listed, connects, reads out nothing. */
+  dead?: boolean
   timeoutMs?: number
 }
 
@@ -28,6 +30,7 @@ function fakeSdk() {
     sandboxId: box.id,
     writeFile: async (file, data) => void box.files.set(file, data),
     readSmall: async (file, maxBytes) => {
+      if (box.dead) return null
       if (file === '/opt/cookrew-boot/version') return '2\n'
       const text = box.files.get(file) ?? null
       return text !== null && Buffer.byteLength(text) <= maxBytes ? text : null
@@ -168,6 +171,37 @@ describe('a queued order', () => {
     expect(reg.calls).toEqual(['GET /v2/provider/orders?wait=5'])
   })
 
+  it('a sandbox that crashed as it started is failed once it has answered nothing for a while, and killed', async () => {
+    const { p, reg, box, clock } = provider()
+    reg.add('ord-1')
+    await p.round()
+    box.boxes[0].dead = true
+    await p.round()
+    clock.at += SILENT_FOR_MS
+    await p.round()
+    expect(reg.orders.get('ord-1')).toMatchObject({ state: 'starting' })
+    clock.at += 1
+    await p.round()
+    expect(reg.orders.get('ord-1')).toMatchObject({ state: 'failed', error: PROVIDER_WORDS.silent })
+    expect(box.boxes[0].killed).toBe(true)
+  })
+
+  it('a sandbox that answers again is watched on: its silence starts over', async () => {
+    const { p, reg, box, clock } = provider()
+    reg.add('ord-1')
+    await p.round()
+    box.boxes[0].dead = true
+    await p.round()
+    clock.at += SILENT_FOR_MS
+    box.boxes[0].dead = false
+    await p.round()
+    box.boxes[0].dead = true
+    clock.at += SILENT_FOR_MS
+    await p.round()
+    expect(reg.orders.get('ord-1')).toMatchObject({ state: 'starting' })
+    expect(box.boxes[0].killed).toBe(false)
+  })
+
   it('a sandbox whose boot failed: failed with its own words, and killed', async () => {
     const { p, reg, box } = provider()
     reg.add('ord-1')
@@ -286,7 +320,7 @@ describe('after a restart', () => {
     const clock = { at: 1 }
     const reg = fakeRegistry(clock)
     reg.add('ord-1', { state: 'ready', deviceId: 'd' })
-    const p = createProviderHost({ registry: reg.registry, eligible: () => true, vms: { capacityLeft: async () => null, list: async () => null, launch: async () => ({ ok: false, why: 'x' }), state: async () => null, kill: async () => false }, ledger: memoryOrderLedger(), account: () => 'cookrew-cloud', origin: () => 'https://api.cookrew.dev', device: () => 'provider-device', now: () => clock.at, sleep: async () => undefined })
+    const p = createProviderHost({ registry: reg.registry, eligible: () => true, vms: { capacityLeft: async () => null, capacity: async () => 4, list: async () => null, launch: async () => ({ ok: false, why: 'x' }), state: async () => null, kill: async () => false }, ledger: memoryOrderLedger(), account: () => 'cookrew-cloud', origin: () => 'https://api.cookrew.dev', device: () => 'provider-device', now: () => clock.at, sleep: async () => undefined })
     expect(await p.round()).toBe('failed')
     expect(reg.orders.get('ord-1')?.state).toBe('ready')
   })

@@ -20,6 +20,8 @@ import type { NamesFeature } from './names'
 import { createCanvasRelay, type CanvasRelay } from './v2-canvas-relay'
 import { createFunnelRoute, type FunnelMount } from './funnel-routes'
 import { createUsageRoute, type UsageMount } from './usage-routes'
+import { createOpsRoute, type OpsMount } from './ops-routes'
+import { createOpsPage } from './ops-page'
 import type { CrashIssues } from './crash-issues'
 import { authHostOf, handleAuthHost } from './auth-host'
 import { apiHostOf, enterApiHost } from './api-host'
@@ -137,6 +139,8 @@ export interface RegistryDeps {
   funnel?: FunnelMount
   /** The core flows' daily counts (usage-routes.ts). Absent → /v1/usage does not exist. */
   usage?: UsageMount
+  /** The operator's read of users and sandboxes (ops-routes.ts). Absent or no owner → /v2/ops/* do not exist. */
+  ops?: OpsMount
   /**
    * GlitchTip's alerts into GitHub issues (crash-issues.ts). Absent → no
    * /v1/crash-alerts/ route: a deployment without the bridge's secrets has none.
@@ -165,6 +169,8 @@ export function createRegistry(deps: RegistryDeps): Server {
   const authorize = deps.authorize ?? ((id: string) => defaultAuthorize(store)(id))
   const funnel = deps.funnel ? createFunnelRoute(deps.funnel, deps.v2) : null
   const usage = deps.usage ? createUsageRoute(deps.usage, deps.v2) : null
+  const ops = deps.ops ? createOpsRoute(deps.ops, deps.v2) : null
+  const opsPage = deps.ops ? createOpsPage({ ...deps.ops, modelsOrigin: deps.ops.modelsOrigin ?? null }, deps.v2) : null
 
   /**
    * What the write routes need, assembled once.
@@ -452,6 +458,8 @@ export function createRegistry(deps: RegistryDeps): Server {
     // no relay, no door, no profile is reachable through it.
     const host = (request.headers.host ?? '').toLowerCase()
     if (notes?.handlePage(request, response, url)) return
+    // The operator's page (ops-page.ts): on the auth host, where the session cookie is; on the one host when nothing is split.
+    if (opsPage && (authHost !== null ? host === authHost : apiHost === null) && opsPage.handle(request, response, url)) return
     if (authHost !== null && deps.v2 && host === authHost) {
       const v2 = deps.v2
       handleAuthHost(v2, request, response, url, (p) => v2Context(request, response, p) as V2Context)
@@ -520,6 +528,8 @@ export function createRegistry(deps: RegistryDeps): Server {
     // Owns its whole prefix: nothing under /v2 is served by the rest of this
     // file, and nothing above it answers a /v2 path. Mounted early so a
     // future top-level page can never shadow a sign-in.
+    // The operator's panel reads (ops-routes.ts), ahead of the /v2 router that would 404 them.
+    if (ops && ops.handle(request, response, url)) return
     const v2ctx = v2Context(request, response, parts)
     if (v2ctx !== null && handleV2Route(v2ctx)) return
 
