@@ -24,6 +24,12 @@ describe('nameFromPrompt — the stand-in names the task, not the asking', () =>
     expect(nameFromPrompt('把沙箱的')).toBe('沙箱')
   })
 
+  it('names a prompt that only says how to answer by its other words (QA 0.8.195: 只回复)', () => {
+    expect(nameFromPrompt('只回复 PONG-NEW-B4')).toBe('Pong New')
+    expect(nameFromPrompt('只回复一行')).toBe('一行')
+    expect(nameFromPrompt('只回复')).toBe('Sous')
+  })
+
   it('keeps the name between 2 and 12 characters', () => {
     const name = nameFromPrompt('修复一下手机端键盘遮挡输入框和提交按钮的问题')
     expect(Array.from(name).length).toBeGreaterThanOrEqual(2)
