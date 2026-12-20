@@ -1,8 +1,6 @@
 package app
 
 import (
-	"math"
-
 	"github.com/egoist/mygo/ui"
 )
 
@@ -152,18 +150,25 @@ func (s *Store) promptInput(c *ui.Context, k Ink, to, name string, row whoRow, m
 	// Where the caret stands, for the "@…" / "#…" read next frame (prompt_suggest.go · toCaret), and
 	// how much taller than one line the words stand, for the box to grow by (prompt_box.go).
 	p.caret, p.caretFor = caretOf(in, p.shown), p.shown
-	// The field's height is known once this frame laid it out, not while it is built: read where it
-	// is painted, and a change asks for the frame that grows the box. Read at build time, words set
-	// whole (a drop, dictation) left the box a line behind for good (0.8.224/226 packages).
+	// The field's height is known once a frame laid it out, not while it is built: it is read where
+	// the field is painted (for the words it was painted with), and while the words are newer than
+	// that, the build asks for the next frame, which grows the box. A frame asked for from the paint
+	// itself never came in the app (0.8.227: the box grew one action late), so the ask is made here,
+	// a few frames at most for one set of words (a field not painted never catches up).
 	if p.shown == "" {
-		p.grow = 0 // emptied (sent, cleared): one line at once, painted or not
+		p.grow, p.grownFor = 0, "" // emptied (sent, cleared): one line at once, painted or not
 	}
-	svcInv := c.Invalidate
-	in.Draw(func(_ *ui.Painter, r ui.Rect) {
-		if g := promptGrowOf(r.H, p.shown); math.Abs(g-p.grow) > 0.5 {
-			p.grow = g
-			svcInv()
+	if p.grownFor != p.shown {
+		if p.growTriedFor != p.shown {
+			p.growTriedFor, p.growTries = p.shown, 0
 		}
+		if p.growTries < 4 {
+			p.growTries++
+			c.AnimationFrame()
+		}
+	}
+	in.Draw(func(_ *ui.Painter, r ui.Rect) {
+		p.grow, p.grownFor = promptGrowOf(r.H, p.shown), p.shown
 	})
 }
 

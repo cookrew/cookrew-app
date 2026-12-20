@@ -80,6 +80,10 @@ type promptBox struct {
 	// grow is how much taller than one line the words stood last frame: the box grows up by it,
 	// and the chat page and an agent's full view leave that much more room under them.
 	grow float64
+	// grownFor is the words grow was measured for (as painted); growTries how many frames were asked
+	// for to measure growTriedFor (prompt_input.go).
+	grownFor, growTriedFor string
+	growTries              int
 
 	// The "@…" / "#…" list (prompt_suggest.go): the pending name it was opened for, the row ⏎
 	// takes, the draft Esc put it away at, and a tapped name the field takes as it is built.
