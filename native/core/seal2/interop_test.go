@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -154,5 +155,98 @@ func TestInteropWithTheTSTerminus(t *testing.T) {
 	case <-closed:
 	case <-time.After(5 * time.Second):
 		t.Fatal("the link did not close")
+	}
+}
+
+// A session is not its line: the long answer is moved to another way in the
+// middle of the work (Rehome), posts follow by themselves, and nothing asked
+// before, during or after is lost.
+func TestALinkMovesToAnotherLineAndLosesNothing(t *testing.T) {
+	code := make([]byte, 32)
+	for i := range code {
+		code[i] = byte(0x40 + i)
+	}
+	base := startFakeMac(t, map[string]any{
+		"code": base64.RawURLEncoding.EncodeToString(code), "machineId": "11111111-2222-8333-8444-555555555555",
+		"grant": "g", "fleet": map[string]any{}, "gauges": map[string]any{},
+	})
+	var second atomic.Bool
+	var downs [2]atomic.Int32
+	var ups [2]atomic.Int32
+	k := Carrier{URL: func(p string) string { return base + p }, RetryEvery: 100 * time.Millisecond, Do: func(r *http.Request) (*http.Response, error) {
+		line := 0
+		if second.Load() {
+			line = 1
+		}
+		switch {
+		case strings.Contains(r.URL.Path, "/~seal/down"):
+			downs[line].Add(1)
+		case strings.Contains(r.URL.Path, "/~seal/up"):
+			ups[line].Add(1)
+		}
+		return relayed(r)
+	}}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	started, err := Handshake(ctx, k, code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := RunLink(k, started, nil)
+	defer link.Close()
+	ask := func(i int) error {
+		res, err := link.Conn.Fetch(ctx, "GET", "/api/pair", nil, nil)
+		if err != nil {
+			return fmt.Errorf("ask %d: %w", i, err)
+		}
+		body, _ := io.ReadAll(res.Body)
+		if res.Status != 200 || !strings.Contains(string(body), "11111111-2222-8333-8444-555555555555") {
+			return fmt.Errorf("ask %d: %d %s", i, res.Status, body)
+		}
+		return nil
+	}
+	if err := ask(0); err != nil {
+		t.Fatal(err)
+	}
+	if downs[0].Load() == 0 || downs[1].Load() != 0 {
+		t.Fatalf("before the move: downs %d %d", downs[0].Load(), downs[1].Load())
+	}
+	// Asks in flight while the line moves.
+	var wg sync.WaitGroup
+	errs := make(chan error, 30)
+	for i := 1; i <= 30; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if err := ask(i); err != nil {
+				errs <- err
+			}
+		}()
+		if i == 10 {
+			second.Store(true)
+			link.Rehome()
+		}
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Error(err)
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for downs[1].Load() == 0 && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if downs[1].Load() == 0 {
+		t.Fatal("the long answer was not asked again on the new line")
+	}
+	before := downs[0].Load()
+	if err := ask(99); err != nil {
+		t.Fatal(err)
+	}
+	if downs[0].Load() != before || ups[1].Load() == 0 {
+		t.Fatalf("after the move: old line downs %d→%d, new line ups %d", before, downs[0].Load(), ups[1].Load())
+	}
+	if link.Conn.Closed() {
+		t.Fatal("the move closed the session")
 	}
 }

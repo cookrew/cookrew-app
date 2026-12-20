@@ -149,6 +149,9 @@ type Link struct {
 	bytesOut int
 	wake     chan struct{}
 	failed   bool
+	// The answer being read down, and whether it was ended to be asked again elsewhere (Rehome).
+	downCancel context.CancelFunc
+	rehomed    bool
 }
 
 // RunLink carries a finished handshake's session until it ends or Close.
@@ -220,6 +223,32 @@ func (l *Link) Close() {
 		l.Conn.Close("closed here")
 		l.cancel()
 	})
+}
+
+// Done closes when the link has ended: said goodbye to, closed by the far end, or failed.
+func (l *Link) Done() <-chan struct{} { return l.ctx.Done() }
+
+// Rehome ends the long answer being read, so the next one is asked through
+// whatever the carrier sends by now: a session is not its line, and the far
+// end writes out again all that was not acknowledged (seal2-live.ts). Posts
+// are short and take the new way by themselves.
+func (l *Link) Rehome() {
+	l.mu.Lock()
+	cancel := l.downCancel
+	l.rehomed = true
+	l.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+}
+
+// tookRehome says once whether the answer just read was ended by Rehome.
+func (l *Link) tookRehome() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	was := l.rehomed
+	l.rehomed = false
+	return was
 }
 
 func (l *Link) at(path string) string {
@@ -330,7 +359,12 @@ func (l *Link) postBatch(body []byte) int {
 
 // readDown reads one long answer of records; true when it opened.
 func (l *Link) readDown() (bool, error) {
-	req, err := http.NewRequestWithContext(l.ctx, http.MethodGet, l.at(fmt.Sprintf("/~seal/down?from=%d", l.Conn.Expecting())), nil)
+	ctx, cancel := context.WithCancel(l.ctx)
+	defer cancel()
+	l.mu.Lock()
+	l.downCancel = cancel
+	l.mu.Unlock()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, l.at(fmt.Sprintf("/~seal/down?from=%d", l.Conn.Expecting())), nil)
 	if err != nil {
 		return false, err
 	}
@@ -374,6 +408,9 @@ func (l *Link) readDown() (bool, error) {
 func (l *Link) listen() {
 	for misses := 0; l.ctx.Err() == nil && !l.Conn.Closed(); {
 		opened, _ := l.readDown()
+		if l.tookRehome() {
+			continue // ended here to move it: asked again at once, and no miss
+		}
 		if opened {
 			misses = 0
 		} else {
