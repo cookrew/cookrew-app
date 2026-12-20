@@ -238,20 +238,38 @@ func (s *Store) sandboxAct(p *sandboxPanel, key, id string, work func(context.Co
 	})
 }
 
-func (s *Store) orderSandbox(p *sandboxPanel, provider, task string, made func()) {
+// aheadOrderID is the row of an order the registry has not answered yet (owner 12-20: the screen
+// moves first): "Starting…" stands from the press, and the registry's own row takes its place.
+const aheadOrderID = "ahead-order"
+
+// orderSandbox orders a sandbox. Its Starting row stands at once and made runs with it; refused
+// (when set) hears a refusal, after the row is gone.
+func (s *Store) orderSandbox(p *sandboxPanel, provider, task string, made func(), refused func()) {
 	task = jsTrim(task)
+	if _, src := s.sandboxes(); p.busy != "" || src == nil {
+		return
+	}
+	ahead := sandboxOrder{ID: aheadOrderID, State: "starting"}
+	ahead.Provider.DeviceID = provider
+	p.orders = append([]sandboxOrder{ahead}, slices.DeleteFunc(slices.Clone(p.orders), isAheadOrder)...)
+	made()
 	s.sandboxAct(p, "order", "", func(ctx context.Context, src source.CloudSandboxes) (json.RawMessage, error) {
 		return src.SandboxOrder(ctx, provider, task)
 	}, func(order *sandboxOrder, why string) {
+		p.orders = slices.DeleteFunc(slices.Clone(p.orders), isAheadOrder)
 		if why != "" {
 			s.loadSandboxProviders(p)
 			s.refreshSandboxes(p)
+			if refused != nil {
+				refused()
+			}
 			return
 		}
 		s.awaitSandbox(p, order)
-		made()
 	})
 }
+
+func isAheadOrder(o sandboxOrder) bool { return o.ID == aheadOrderID }
 
 // retrySandbox orders a failed sandbox again, from the same server with the same
 // first task, in one press; once the new order is in, the failed row goes (its
@@ -265,7 +283,11 @@ func (s *Store) retrySandbox(p *sandboxPanel, o sandboxOrder) {
 		task = *o.FirstTask
 	}
 	failed := o.ID
-	s.orderSandbox(p, o.Provider.DeviceID, task, func() { s.dismissOrder(p, failed) })
+	kept := p.dismissed
+	s.orderSandbox(p, o.Provider.DeviceID, task, func() { s.dismissOrder(p, failed) }, func() {
+		p.dismissed = kept // refused: the failed row stays
+		s.keepDismissed(kept)
+	})
 }
 
 func (s *Store) endSandbox(p *sandboxPanel, id string) {
