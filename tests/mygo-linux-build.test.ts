@@ -253,4 +253,14 @@ describe.skipIf(!HAS_POSIX_MODES)('sandbox template: the MyGo build', () => {
     expect(start.indexOf(branch?.[0] ?? '')).toBeLessThan(start.indexOf('APP=(/opt/cookrew/cookrew --disable-gpu)'))
     expect(start).toContain('APP=(/opt/cookrew/node_modules/electron/dist/electron /opt/cookrew --disable-gpu)')
   })
+
+  // Found in a live sandbox 2026-12-20: Xvfb and Magpie held the start lock for good, so a
+  // second start.sh (an app restart) only ever said "another start holds the lock".
+  it('start.sh hands its lock to nothing it leaves running', () => {
+    const start = readFileSync(path.join(__dirname, '..', 'sandbox', 'template', 'start.sh'), 'utf8').replace(/\r\n/g, '\n')
+    expect(start).toMatch(/exec 9>"\$BOOT\/\.start\.lock"/)
+    const left = start.split('\n').filter((line) => /\bsetsid\b/.test(line))
+    expect(left).toHaveLength(3)
+    for (const line of left) expect(line, line).toMatch(/ 9>&- &$/)
+  })
 })

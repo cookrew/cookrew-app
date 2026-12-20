@@ -8,7 +8,9 @@ BOOT=/home/user/.cookrew-boot
 LOGS=/home/user/.cookrew-boot/logs
 mkdir -p "$LOGS"
 chmod 700 "$BOOT"
-# One start at a time: two racing starts must not launch two Cookrews.
+# One start at a time: two racing starts must not launch two Cookrews. Everything started
+# below closes the lock (9>&-): Xvfb and Magpie outlive this script, and while they held it
+# no later start could ever run ("another start holds the lock", found in a sandbox 2026-12-20).
 exec 9>"$BOOT/.start.lock"
 flock -w 30 9 || { echo "another start holds the lock" >&2; exit 1; }
 
@@ -19,12 +21,12 @@ export HOME=/home/user
 running() { pgrep -u "$(id -u)" -f "$1" >/dev/null 2>&1; }
 
 if ! running 'Xvfb :99'; then
-  setsid Xvfb :99 -screen 0 1600x1000x24 -nolisten tcp >"$LOGS/xvfb.log" 2>&1 < /dev/null &
+  setsid Xvfb :99 -screen 0 1600x1000x24 -nolisten tcp >"$LOGS/xvfb.log" 2>&1 < /dev/null 9>&- &
   for _ in $(seq 1 50); do [ -S /tmp/.X11-unix/X99 ] && break; sleep 0.1; done
 fi
 
 if ! running 'magpie serve'; then
-  setsid magpie serve --web=127.0.0.1:3430 >"$LOGS/magpie.log" 2>&1 < /dev/null &
+  setsid magpie serve --web=127.0.0.1:3430 >"$LOGS/magpie.log" 2>&1 < /dev/null 9>&- &
 fi
 
 if ! running '/opt/cookrew/'; then
@@ -40,6 +42,6 @@ if ! running '/opt/cookrew/'; then
     APP=(/opt/cookrew/node_modules/electron/dist/electron /opt/cookrew --disable-gpu)
   fi
   cd /home/user || exit 1
-  COOKREW_SANDBOX_BOOT="$BOOT" setsid "${APP[@]}" >"$LOGS/cookrew.log" 2>&1 < /dev/null &
+  COOKREW_SANDBOX_BOOT="$BOOT" setsid "${APP[@]}" >"$LOGS/cookrew.log" 2>&1 < /dev/null 9>&- &
 fi
 echo started
