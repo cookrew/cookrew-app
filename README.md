@@ -189,9 +189,12 @@ export CXX="c++ -isystem $(xcrun --show-sdk-path)/usr/include/c++/v1"
 npx electron-rebuild -f -w node-pty
 ```
 
-Releases come from `.github/workflows/release.yml` on a `v*` tag. It signs and notarizes
-the Mac build when the secrets are set, and says so in the job summary when they are
-not. To check a build the way macOS will, without launching it:
+A release is a push to `dev`. The Ship workflow (`.github/workflows/ship.yml`) cuts the
+next version from `dev` when no release is building, and the tag it pushes starts
+`.github/workflows/release.yml`; nobody bumps, merges `main` or tags by hand. The tests
+run beside the build and report. The release signs and notarizes the Mac build when the
+secrets are set, and says so in the job summary when they are not. To check a build the
+way macOS will, without launching it:
 
 ```bash
 scripts/verify-mac-release.sh release/Cookrew-<version>-arm64.dmg
