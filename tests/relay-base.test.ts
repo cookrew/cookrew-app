@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { brotliCompressSync, brotliDecompressSync } from 'node:zlib'
+import { brotliCompressSync, brotliDecompressSync, gunzipSync } from 'node:zlib'
 import type http from 'node:http'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -193,11 +193,11 @@ describe('a request that still names a base', () => {
     }
   })
 
-  it('sends a wasm part’s brotli copy to a phone that takes brotli, and the part itself to one that does not', async () => {
+  it('sends a wasm part shipped only brotli-packed: as is with brotli, unpacked and gzipped without, whole to neither', async () => {
     const part = '/assets/wasm/cookrew.abc.wasm'
     mkdirSync(path.join(dir, 'assets/wasm'), { recursive: true })
-    const wasm = Buffer.from([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0])
-    writeFileSync(path.join(dir, part), wasm)
+    const wasm = Buffer.from([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0, ...Buffer.from('part '.repeat(400))])
+    // The package ships the packed copy alone (scripts/console-wasm.mjs · lan).
     writeFileSync(path.join(dir, `${part}.br`), brotliCompressSync(wasm))
     const get = async (acceptEncoding: string | null): Promise<{ captured: Captured; raw: Buffer }> => {
       const request = pageRequest({ peer: '192.168.1.44', headers: acceptEncoding === null ? {} : { 'accept-encoding': acceptEncoding } })
@@ -205,8 +205,12 @@ describe('a request that still names a base', () => {
       const chunks: Buffer[] = []
       const { response, captured } = fakeResponse(request)
       const end = response.end.bind(response)
-      Object.assign(response, { end: (chunk?: Buffer) => { if (chunk) chunks.push(Buffer.from(chunk)); end(chunk) } })
+      // The part is read off the daemon's thread: the answer ends after handle() returns.
+      const ended = new Promise<void>((resolve) => {
+        Object.assign(response, { end: (chunk?: Buffer) => { if (chunk) chunks.push(Buffer.from(chunk)); end(chunk); resolve() } })
+      })
       await handle(request, response, deps())
+      await ended
       return { captured, raw: Buffer.concat(chunks) }
     }
     const br = await get('gzip, deflate, br')
@@ -214,6 +218,10 @@ describe('a request that still names a base', () => {
     expect(br.captured.headers['content-type']).toBe('application/wasm')
     expect(br.captured.headers['content-encoding']).toBe('br')
     expect(brotliDecompressSync(br.raw).equals(wasm)).toBe(true)
+    // A plain-http page's browser: no brotli on offer.
+    const plain = await get('gzip, deflate')
+    expect(plain.captured.headers['content-encoding']).toBe('gzip')
+    expect(gunzipSync(plain.raw).equals(wasm)).toBe(true)
     const refused = await get('br;q=0')
     expect(refused.captured.headers['content-encoding']).toBeUndefined()
     expect(refused.captured.headers['content-type']).toBe('application/wasm')
