@@ -547,10 +547,14 @@ describe('dispatch delivery under submitAgent (Sol r9 P1-3)', () => {
     // transcript: a prompt visible in the pane means it DID land, and
     // re-sending would double-submit.
     let reattaches = 0
+    let sent = false
     const service = new DispatchService(
       deps({
-        submitAgent: async () => 'failed',
-        captureDeep: () => `> ${PROMPT}\nworking on it…`,
+        submitAgent: async () => {
+          sent = true
+          return 'failed'
+        },
+        captureDeep: () => (sent ? `> ${PROMPT}\nworking on it…` : '> '),
         reattachFallback: async () => {
           reattaches += 1
           return true

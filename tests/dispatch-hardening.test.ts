@@ -1004,10 +1004,14 @@ describe('delivery prompt facts: attempted BEFORE the blocking submit (Sol r4 P1
 
   it('notes it when the landing check finds the echo (stalled-but-landed)', async () => {
     const delivered: string[] = []
+    let sent = false
     const service = new DispatchService(
       deps({
-        promptAgent: async () => 'submitted',
-        capture: () => `⏺ working\n> ${PROMPT}\n`,
+        promptAgent: async () => {
+          sent = true
+          return 'submitted'
+        },
+        capture: () => (sent ? `⏺ working\n> ${PROMPT}\n` : '⏺ working\n> '),
         noteDelivered: (_agentId, prompt) => delivered.push(prompt)
       })
     )

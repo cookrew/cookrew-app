@@ -13,6 +13,7 @@ import {
   describeSubmissionError,
   nonDeliveryProven,
   promptLanded,
+  promptNewlyLanded,
   readDispatchRecords,
   turnDetails,
   type DispatchDeps,
@@ -260,8 +261,8 @@ describe('F2 — a stalled report is confirmed, never retried blind', () => {
           prompts += 1
           return 'submitted'
         },
-        // The pane echo: the prompt IS there, herdr just did not see it land.
-        capture: () => `⏺ working\n> ${PROMPT}\n`,
+        // The pane echo: the prompt IS there after the submission, herdr just did not see it land.
+        capture: () => (prompts > 0 ? `⏺ working\n> ${PROMPT}\n` : '⏺ working\n> '),
         reattachFallback: async () => {
           fallbacks += 1
           return true
@@ -344,6 +345,37 @@ describe('F2 — a stalled report is confirmed, never retried blind', () => {
     expect(promptLanded('', PROMPT)).toBe(false)
   })
 
+  it('an older prompt with the same opening words is not this one landing', () => {
+    const older = '> Run the F2 simulation and report the totals.\n⏺ done\n> '
+    // Found on a cloud sandbox 2026-12-20: the pane still showed an earlier
+    // brief that opens with the same 24 characters, and the new one was
+    // recorded as confirmed without a byte typed.
+    expect(promptLanded(older, PROMPT)).toBe(true)
+    expect(promptNewlyLanded(older, older, PROMPT)).toBe(false)
+    expect(promptNewlyLanded(older, `${older}Run the F2 simulation and report the counts.`, PROMPT)).toBe(true)
+    // No look from before: presence is all there is to go on.
+    expect(promptNewlyLanded(null, older, PROMPT)).toBe(true)
+    expect(nonDeliveryProven({ before: older, after: older, prompt: PROMPT, idle: true })).toBe(true)
+  })
+
+  it('a brief that opens like an earlier one on the pane is typed in, not recorded as delivered', async () => {
+    let fallbacks = 0
+    const service = new DispatchService(
+      deps({
+        promptAgent: async () => 'failed',
+        capture: () => '> Run the F2 simulation and report the totals.\n⏺ done\n> ',
+        agentStatus: () => 'idle',
+        reattachFallback: async () => {
+          fallbacks += 1
+          return true
+        }
+      })
+    )
+    await dispatchAndSettle(service)
+    expect(fallbacks).toBe(1)
+    expect(service.get('dsp-1')).toMatchObject({ state: 'running', via: 'pty-fallback', confirmed: false })
+  })
+
   it('does NOT confirm a prompt the TUI collapsed into a paste placeholder', () => {
     // The honest limit of reading a screen: a long brief shows as
     // "[Pasted text #1 +40 lines]" and no prefix of it is on the pane. That
@@ -360,10 +392,14 @@ describe('F2 — a stalled report is confirmed, never retried blind', () => {
     // non-done outcome — including 'failed' — so neither route re-sends.
     for (const outcome of ['submitted', 'failed'] as const) {
       let fallbacks = 0
+      let sent = false
       const service = new DispatchService(
         deps({
-          promptAgent: async () => outcome,
-          capture: () => `⏺ thinking for 11 minutes\n> ${PROMPT}\n`,
+          promptAgent: async () => {
+            sent = true
+            return outcome
+          },
+          capture: () => (sent ? `⏺ thinking for 11 minutes\n> ${PROMPT}\n` : '> '),
           reattachFallback: async () => {
             fallbacks += 1
             return true
@@ -410,11 +446,15 @@ describe('F2 — a stalled report is confirmed, never retried blind', () => {
     // before a /compact is stale history. Mixing them up refuses a perfectly
     // serviceable agent forever.
     let fallbacks = 0
+    let sent = false
     const service = new DispatchService(
       deps({
-        promptAgent: async () => 'submitted',
+        promptAgent: async () => {
+          sent = true
+          return 'submitted'
+        },
         capture: () => '⏵⏵ 12% context used\n> ',
-        captureDeep: () => `…scrollback…\n> ${PROMPT}\n⏺ 100% context used (an hour ago)\n`,
+        captureDeep: () => `…scrollback…\n${sent ? `> ${PROMPT}\n` : ''}⏺ 100% context used (an hour ago)\n`,
         reattachFallback: async () => {
           fallbacks += 1
           return true
@@ -1178,7 +1218,7 @@ describe('the reattach fallback never re-enters the multiplexer', () => {
     const wiring = readFileSync(path.join(__dirname, '..', 'src', 'main', 'index.ts'), 'utf8')
       .replace(/\/\*[\s\S]*?\*\//g, '')
       .replace(/^\s*\/\/.*$/gm, '')
-    const fallback = /reattachFallback: async[\s\S]*?\n  \}/.exec(wiring)?.[0] ?? ''
+    const fallback = /reattachFallback: reattachDelivery[\s\S]*?\n  \}\)/.exec(wiring)?.[0] ?? ''
     expect(fallback).toContain('pasteAndSubmit')
     expect(fallback).not.toContain('askTerminal')
     expect(wiring).not.toContain("import { askTerminal }")

@@ -78,8 +78,15 @@ describe('the dispatch engine lights the cable', () => {
     // Native `done` and a landed-after-stall both move the record to running;
     // the signal is the transition, not the branch.
     const moments: Moment[] = []
+    let sent = false
     const service = new DispatchService(
-      deps(moments, { promptAgent: async () => 'submitted', captureDeep: () => `> ${PROMPT}\nworking` })
+      deps(moments, {
+        promptAgent: async () => {
+          sent = true
+          return 'submitted'
+        },
+        captureDeep: () => (sent ? `> ${PROMPT}\nworking` : '> ')
+      })
     )
     await dispatched(service, { text: PROMPT, origin: 'orch' })
     expect(moments.filter((m) => m.kind === 'ask')).toHaveLength(1)

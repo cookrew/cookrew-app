@@ -247,6 +247,8 @@ type Store struct {
 	winFullMine bool
 	// bareDraw: the artifact being drawn is in true full screen, edge to edge (no rounding).
 	bareDraw bool
+	// sheetNoCorner: the artifact's sheet draws no ↗ over its page (its menu has it).
+	sheetNoCorner bool
 	// pageAt is what the place drawing an artifact under its small head offers (art_full.go).
 	pageAt pageKeys
 	// pr is the global prompt (prompt_state.go).

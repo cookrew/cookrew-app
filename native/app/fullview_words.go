@@ -5,6 +5,7 @@ import (
 	"math/big"
 	"strconv"
 	"strings"
+	"sync"
 	"unicode"
 )
 
@@ -426,8 +427,42 @@ func pictureKindOf(path string) string {
 	return ""
 }
 
+// imagePathsKept is how many prompts' paths stay read.
+const imagePathsKept = 512
+
+// imagePathsRead are the paths of the prompts read so far: a transcript in view asked for
+// each turn's again on every frame, and reading one walks its prompt rune by rune.
+var imagePathsRead struct {
+	sync.Mutex
+	of map[string][]string
+}
+
 // imagePathsIn is the absolute image paths a prompt names, once each, in order (backslash escapes keep a space in one).
+// The list is shared with later calls: it is not the caller's to change.
 func imagePathsIn(text string) []string {
+	if !strings.Contains(text, "/") {
+		return []string{} // a path starts with one
+	}
+	m := &imagePathsRead
+	m.Lock()
+	out, ok := m.of[text]
+	m.Unlock()
+	if ok {
+		return out
+	}
+	out = readImagePaths(text)
+	out = out[:len(out):len(out)]
+	m.Lock()
+	if m.of == nil || len(m.of) >= imagePathsKept {
+		m.of = map[string][]string{}
+	}
+	m.of[text] = out
+	m.Unlock()
+	return out
+}
+
+// readImagePaths reads the paths out of the prompt (imagePathsIn keeps them).
+func readImagePaths(text string) []string {
 	rs := []rune(text)
 	seen := map[string]bool{}
 	out := []string{}

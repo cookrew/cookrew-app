@@ -110,10 +110,11 @@ func (s *Store) closeItem() {
 	s.stop = StopAgents
 }
 
-// itemMoreRows is the open artifact's own block of the ⋯ menu, as the agent's
-// (p2_full_more.go · fullMoreRows): its name as the group head, Back (Esc) and Remove.
+// itemMoreRows is the open artifact's own block of the menu, as the agent's (p2_full_more.go ·
+// fullMoreRows): its name as the group head, each holder, a page's way to a real browser, Back
+// (Esc) and Remove. Its faces at the head's top right open it, as the bar's ⋯ does.
 func (s *Store) itemMoreRows(c *ui.Context, k Ink) {
-	_, things, _ := s.itemDeck()
+	_, things, byID := s.itemDeck()
 	t, ok := things[s.item]
 	if !ok {
 		return
@@ -128,6 +129,23 @@ func (s *Store) itemMoreRows(c *ui.Context, k Ink) {
 				s.moreLabel(c, k, label)
 			})
 			tapButton(r, k.Ink, 0, false, press)
+		}
+		for _, o := range t.owners {
+			if a, ok := byID[o]; ok {
+				row("agent", "Open "+a.Name, func() {
+					s.moreOpen = false
+					s.openFull(a.ID)
+				})
+			}
+		}
+		if t.Kind == "browser" {
+			card := itemBrowserCard(t, s.itemCard(id))
+			if plan := s.externalPlanFor(&card, activeBrowserTab(card).URL); plan.act != extOff {
+				row("external", "Open in your browser", func() {
+					s.moreOpen = false
+					s.runExternal(plan, &card)
+				})
+			}
 		}
 		row("collapse", "Back", func() {
 			s.moreOpen = false

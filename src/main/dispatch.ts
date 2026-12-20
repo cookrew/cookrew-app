@@ -707,6 +707,31 @@ export function promptLanded(paneText: string | null, prompt: string): boolean {
   return normalize(paneText).includes(needle)
 }
 
+/** How many times the prompt's landing key shows in a pane's text. */
+function landingCount(paneText: string | null, prompt: string): number {
+  const needle = dispatchPromptKey(prompt)
+  if (!paneText || needle.length === 0) return 0
+  return normalize(paneText).split(needle).length - 1
+}
+
+/**
+ * Did the prompt arrive BETWEEN two looks at the pane?
+ *
+ * A pane keeps what it has shown. A brief whose first LANDING_MATCH_CHARS
+ * characters open an earlier prompt still on it ("… seq 1 15 …", then
+ * "… seq 1 120 …"; a room member's name in front of every sentence makes the
+ * match common) was read as landed off that OLDER echo: the record went
+ * running and confirmed in 12 ms, nothing was typed, and no turn ever answered
+ * it (found on a cloud sandbox, 2026-12-20). So the question a delivery leg
+ * asks is whether the key shows MORE often after the submission than before
+ * it. With no look from before there is nothing to compare, and presence
+ * alone answers, as it always did.
+ */
+export function promptNewlyLanded(before: string | null, after: string | null, prompt: string): boolean {
+  if (before === null) return promptLanded(after, prompt)
+  return landingCount(after, prompt) > landingCount(before, prompt)
+}
+
 /** What the pane looked like either side of one submission attempt. */
 export interface DeliveryEvidence {
   /** Capture taken immediately before the prompt went out. */
@@ -730,13 +755,13 @@ export interface DeliveryEvidence {
  * screen to begin with. Re-sending on the absence of proof is how a brief gets
  * submitted twice into a live agent.
  *
- * So a re-send needs all three of: the prompt is not on screen, the pane has
+ * So a re-send needs all three of: the prompt did not come onto the screen, the pane has
  * not moved since the submission (an agent that produced output did something),
  * and the lifecycle feed does not say the agent is busy. Any signal missing or
  * unreadable means NO re-send — the honest answer is `confirmed: false`.
  */
 export function nonDeliveryProven(evidence: DeliveryEvidence): boolean {
-  if (promptLanded(evidence.after, evidence.prompt)) return false
+  if (promptNewlyLanded(evidence.before, evidence.after, evidence.prompt)) return false
   // No view of the pane at all: nothing is proven, so nothing is re-sent.
   if (evidence.after === null || evidence.before === null) return false
   if (evidence.idle === false) return false
@@ -1942,7 +1967,7 @@ export class DispatchService {
     }
 
     const after = await this.deepCapture(sessionName)
-    if (promptLanded(after, prompt)) {
+    if (promptNewlyLanded(before, after, prompt)) {
       // F2: the prompt IS in the pane and herdr simply could not watch it
       // arrive. Stop here. Re-sending would queue a duplicate in a live
       // agent's input box — measured, on a dispatch that had worked.

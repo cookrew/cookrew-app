@@ -379,6 +379,7 @@ import { fileIntentStore, INTENT_FILE } from './route/share-intents'
 import { fileAuditLog, SHARE_AUDIT_FILE } from './route/share-audit'
 import { createMagpieRemote } from './magpie-remote/setup'
 import { HeldPrompts, heldForTrust, spawnAfterTrust } from './trust-respawn'
+import { reattachDelivery } from './dispatch-reattach'
 import { createSandboxHost } from './sandbox-host/host'
 import { readHugePages } from './sandbox-host/huge-pages'
 import { createCookrewCloud } from './cloud/setup'
@@ -6209,19 +6210,17 @@ const dispatchService = new DispatchService({
   // first, so reaching for it here would hand the same prompt back to herdr —
   // a second identical submission on the exact outcome that means "herdr could
   // not deliver this". pasteAndSubmit cannot reach herdr by construction.
-  reattachFallback: async (agentId, prompt, stillValid) => {
-    const session = ptys.get(agentId)
-    if (!session) return false
+  // A terminal nothing holds is attached for the delivery (dispatch-reattach.ts).
+  reattachFallback: reattachDelivery<PtySession>({
+    session: (agentId) => ptys.get(agentId),
+    wake: (agentId) => wakeAgent(agentId),
     // stillValid is checked before EVERY write: a dispatch cancelled during
     // the paste delay never emits its CR (Sol r6 P0-2).
-    const outcome = await pasteAndSubmit(
-      session,
-      prompt,
-      (data) => session.writeFromDispatch(data),
-      stillValid
-    )
-    return outcome === 'submitted'
-  }
+    type: async (session, prompt, stillValid) =>
+      (await pasteAndSubmit(session, prompt, (data) => session.writeFromDispatch(data), stillValid)) === 'submitted',
+    // No viewer came with it: it stays while its turn runs, then lingers out like any other.
+    attachedHere: (agentId) => lazyTerminals.reconsider(agentId)
+  })
 })
 
 /** PATH for the distiller: the daemon's own, then where harness installers put their binaries. */

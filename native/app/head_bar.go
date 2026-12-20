@@ -122,11 +122,16 @@ func (s *Store) pinTool(c *ui.Context, k Ink, id, title string) barTool {
 	}}
 }
 
-// itemTools is an artifact's view actions: its pin, its true full screen (the page or the note
-// alone, edge to edge: art_full.go; its glyph not the card's ⤢, which gives the card the whole
-// stage), and ⋯.
+// itemTools is an artifact's view actions: a page's New tab, its pin, and its true full screen
+// (the page or the note alone, edge to edge: art_full.go; its glyph not the card's ⤢, which gives
+// the card the whole stage). No ⋯ (owner 12-20): the holders' faces open the menu (item.go).
 func (s *Store) itemTools(c *ui.Context, k Ink, t thing, card Card) []barTool {
-	return []barTool{s.pinTool(c, k, t.ID, t.Title), keyTool(c, k, s.fullKeyFor(card)), s.moreTool(c, k, "item-more", t.Title)}
+	var tools []barTool
+	if t.Kind == "browser" {
+		tools = append(tools, keyTool(c, k, cardKey{id: "browser-New tab", label: "New tab", glyph: keyGlyph("plus"),
+			do: func() { s.patchBrowser(card.ID, addTabPatch(card, newTabID())) }}))
+	}
+	return append(tools, s.pinTool(c, k, t.ID, t.Title), keyTool(c, k, s.fullKeyFor(card)))
 }
 
 // fullCardItemHead is an artifact's head on the card: the agent's (g), so both heads are one

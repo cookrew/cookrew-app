@@ -23,9 +23,13 @@ func itemBrowserCard(t thing, card *Card) Card {
 	return Card{ID: t.ID, Kind: "browser", Name: t.Title}
 }
 
-// itemAddrExtra is what the + (and the pill) take after the address, from the name's room.
-func itemAddrExtra(card Card) float64 {
-	extra := itemAddrGap + itemRoundBtn
+// itemAddrExtra is what the + (and the pill) take after the address, from the name's room; plus:
+// the + stands there (a phone's head; a desk's has it in the toolbar, head_bar.go · itemTools).
+func itemAddrExtra(card Card, plus bool) float64 {
+	extra := 0.0
+	if plus {
+		extra = itemAddrGap + itemRoundBtn
+	}
 	if len(browserTabs(card)) > 1 {
 		extra += itemAddrGap + itemPillW
 	}
@@ -55,14 +59,14 @@ func itemRound(c *ui.Context, k Ink, glyph, key, label string, click func()) ui.
 // itemBrowserWho is the head's name column for a page: its name over its address (a press edits it),
 // then the + and the pill; editing, the field stands in the column's place. x, y is the column's
 // corner, rule the head's height, nameW the room the address and its buttons share.
-func (s *Store) itemBrowserWho(c *ui.Context, k Ink, t thing, card Card, g p6ItemHead, faceFont string, titleInk ui.Color, nameW float64) {
+func (s *Store) itemBrowserWho(c *ui.Context, k Ink, t thing, card Card, g p6ItemHead, faceFont string, titleInk ui.Color, nameW float64, plus bool) {
 	f := func(v float64) float32 { return float32(v) }
 	b := s.chromeFor(card)
 	if b.editing {
 		At(s.browserAddressField(c, k, card).Size(f(max(80, nameW)), 26), g.who[0], (g.rule-26)/2)
 		return
 	}
-	extra := itemAddrExtra(card)
+	extra := itemAddrExtra(card, plus)
 	wordsW := f(max(0, nameW-extra))
 	address := itemAddress(t, card)
 	At(ui.Row(c).Gap(f(itemAddrGap)).AlignItems(ui.Center).Children(func() {
@@ -71,7 +75,9 @@ func (s *Store) itemBrowserWho(c *ui.Context, k Ink, t thing, card Card, g p6Ite
 			ui.Text(c, address).Font(Mono).FontSize(f(g.line)).LetterSpacing(f(g.line * 0.06)).LineHeight(1.2).TextColor(k.Muted).SingleLine().MaxWidth(wordsW)
 		}).Key("browser-idplate").Label("Address: "+activeBrowserTab(card).URL).Tooltip("Edit the address").
 			OnClick(func() { s.browserEditAddress(card) }), k.Ink, 0)
-		itemRound(c, k, "plus", "browser-New tab", "New tab", func() { s.patchBrowser(card.ID, addTabPatch(card, newTabID())) })
+		if plus {
+			itemRound(c, k, "plus", "browser-New tab", "New tab", func() { s.patchBrowser(card.ID, addTabPatch(card, newTabID())) })
+		}
 		if len(browserTabs(card)) > 1 {
 			s.browserTabsPill(c, k, card).Height(f(itemRoundBtn)).Radius(k.R(itemRoundBtn / 2))
 		}
