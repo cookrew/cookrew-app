@@ -138,6 +138,15 @@ jobs:
             script: dist:win
             artifact: cookrew-windows
     runs-on: ${{ matrix.os }}
+    # TAGS QUEUE FOR THE MAC RUNNER. GitHub's macOS runners are scarce: 2026-12-20 four tags
+    # in half an hour each waited for one, the older three building what the newest already
+    # held. In one group without cancel-in-progress, one tag's Mac build runs, the newest
+    # waits, and a tag pushed in between is cancelled while it waits: its run goes red and
+    # leaves a draft, the next tag carries its commits (every tag merges dev). Windows,
+    # dispatches and pull requests keep a group of their own, so nothing else waits.
+    concurrency:
+      group: ${{ startsWith(github.ref, 'refs/tags/') && matrix.os == 'macos-latest' && 'release-mac' || format('release-build-{0}-{1}', github.run_id, matrix.os) }}
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
 
