@@ -165,3 +165,27 @@ func TestRoomMemberMadeAgentFirstPromptIsTheirs(t *testing.T) {
 		}
 	}
 }
+
+// A MEMBER-MADE AGENT'S FULL VIEW (L452, 0.8.218): not the room's own card, so its turns carry no
+// room facts; a member's prompt still reads under its speaker, the "who: " gone from its words.
+func TestRoomFullViewOfAMemberMadeAgent(t *testing.T) {
+	made := FleetAgent{ID: "made", Name: "Credit Check", Harness: "claude", MadeBy: "qa-b-27b918"}
+	wss := []FleetWorkspace{{ID: "w", Agents: []FleetAgent{made}}}
+	member := &Store{open: "w", Machines: []Machine{{Local: true, Snapshot: &FleetSnapshot{Workspaces: wss}}}}
+	member.member = &roomMember{owner: "qa-a-27b918", me: func() string { return "qa-b-27b918" }}
+	type drawn struct{ words, tag, who string }
+	var got []drawn
+	ok := member.roomTurnSaid(&made, "qa-b-27b918: 用 Bash 工具前台运行 sleep 90", nil, p7RowRoom{}, func(w, tag, who string) { got = append(got, drawn{w, tag, who}) })
+	if !ok || len(got) != 1 || got[0] != (drawn{"用 Bash 工具前台运行 sleep 90", "@qa-b-27b918", "qa-b-27b918"}) {
+		t.Fatalf("drew %+v (%v)", got, ok)
+	}
+	// The owner's bare words stay the one bubble the caller draws.
+	if member.roomTurnSaid(&made, "只回复 CREDIT-218", nil, p7RowRoom{}, func(string, string, string) {}) {
+		t.Fatal("the owner's bare prompt was split")
+	}
+	// At home nothing is split on a name.
+	home := &Store{}
+	if home.roomTurnSaid(&made, "qa-b-27b918: words", nil, p7RowRoom{}, func(string, string, string) {}) {
+		t.Fatal("a home prompt was split on a name")
+	}
+}
