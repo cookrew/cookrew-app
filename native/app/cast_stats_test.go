@@ -2,12 +2,14 @@ package app
 
 import (
 	"bytes"
+	"context"
 	"image"
 	"image/jpeg"
 	"os"
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -153,4 +155,39 @@ func TestCastStatsLineNamesTheDirectLink(t *testing.T) {
 	if got := castStatsLine(struct{}{}); got != "port" {
 		t.Errorf("a local line is %q", got)
 	}
+}
+
+// movingLine is a remote line whose session's line can change.
+type movingLine struct{ via atomic.Value }
+
+func (*movingLine) Remote() bool  { return true }
+func (m *movingLine) Via() string { return m.via.Load().(string) }
+
+// A view is opened again once its session has moved to the other kind of line and stayed; a flap is not followed.
+func TestCastViewFollowsItsLine(t *testing.T) {
+	line := &movingLine{}
+	line.via.Store("")
+	var reopened atomic.Int32
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan struct{})
+	go func() {
+		followCastLine(ctx, line, 20*time.Millisecond, func() { reopened.Add(1) })
+		close(done)
+	}()
+	time.Sleep(100 * time.Millisecond)
+	if reopened.Load() != 0 {
+		t.Fatal("reopened on the same line")
+	}
+	line.via.Store("192.168.1.20")
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the move was not followed")
+	}
+	if reopened.Load() != 1 {
+		t.Fatalf("reopened %d times", reopened.Load())
+	}
+	// A local line is never followed.
+	followCastLine(ctx, struct{}{}, time.Millisecond, func() { t.Error("a local line was reopened") })
 }

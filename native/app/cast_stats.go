@@ -1,9 +1,11 @@
 package app
 
 import (
+	"context"
 	"math"
 	"sort"
 	"sync"
+	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/rtcplane"
 )
@@ -204,4 +206,37 @@ func msgBytes(m map[string]any) int {
 		return len(s) * 3 / 4
 	}
 	return 0
+}
+
+// castLineLook is how often a view looks at which line carries it.
+const castLineLook = time.Second
+
+// followCastLine calls reopen once when the view's session has moved between
+// the relay and a direct line, and stayed there for two looks: the Mac chooses
+// a view's rate when it opens (browser-cast.ts · relayed), so a view opened
+// before the move would keep the other line's. A view on this Mac's own port
+// never moves.
+func followCastLine(ctx context.Context, line any, every time.Duration, reopen func()) {
+	was := castStatsLine(line)
+	if was == "port" {
+		return
+	}
+	tick := time.NewTicker(every)
+	defer tick.Stop()
+	for moved := 0; ; {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+			if (castStatsLine(line) == "relay") == (was == "relay") {
+				moved = 0
+				continue
+			}
+			if moved++; moved < 2 {
+				continue
+			}
+			reopen()
+			return
+		}
+	}
 }
