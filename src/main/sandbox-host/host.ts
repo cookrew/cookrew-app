@@ -1,6 +1,6 @@
 import type { AccountResult } from '../../shared/account-v2'
 import { SANDBOX_CAPACITY, SANDBOX_LIFETIME_MS as CLOUD_LIFETIME_MS } from '../../shared/cloud'
-import { CLOUD_BOOT_TEMPLATE_VERSION, SANDBOX_NAME_MAX, SANDBOX_TASK_MAX, type SandboxAnswer, type SandboxBootFile, type SandboxBootState, type SandboxRow } from '../../shared/sandbox'
+import { CLOUD_BOOT_TEMPLATE_VERSION, SANDBOX_NAME_MAX, SANDBOX_WORKSPACE_DIR, SANDBOX_TASK_MAX, type SandboxAnswer, type SandboxBootFile, type SandboxBootState, type SandboxRow } from '../../shared/sandbox'
 import type { E2bConnection } from './e2b-env'
 import type { SandboxLedger } from './ledger'
 import type { SandboxHandle, SandboxListing, SandboxSdk } from './sdk'
@@ -36,7 +36,7 @@ export const SANDBOX_LIFETIME_MS = CLOUD_LIFETIME_MS
 /** One cap for every microVM this host runs, own sandboxes and orders together. */
 export const SANDBOX_CAP = SANDBOX_CAPACITY
 export const SANDBOX_METADATA = { cookrew: 'device' } as const
-const DEFAULT_DIR = '/home/user/work/main'
+const DEFAULT_DIR = SANDBOX_WORKSPACE_DIR
 const DEFAULT_AGENT = { preset: 'Claude Code', name: 'Claude' } as const
 /** The workspace an order's sandbox opens. */
 export const ORDER_WORKSPACE = 'main'

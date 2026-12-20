@@ -20,7 +20,9 @@ describe('a real launch', () => {
   // What it decides is tested for real in first-run-seed.test.ts; this holds the wiring.
   it('has one way to seed a Conductor, told the first run and the panes’ PATH', () => {
     expect(body('seedConductorIfEmpty')).toMatch(/seedConductor\(\{ store, stage: \(\) => firstRunStore\.read\(\), searchPath: paneSearchPath \}, workspaceId\)/)
-    expect(source).toMatch(/openWorkspace\(store, \{ name, dir, stay: options\.stay === true, seed: seedConductorIfEmpty \}\)/)
+    // `seed: false` only for a sandbox boot's workspace, whose one agent the boot makes (sandbox-boot.ts · agentStep).
+    expect(source).toMatch(/openWorkspace\(store, \{ name, dir, stay: options\.stay === true, seed: options\.seed === false \? \(\) => undefined : seedConductorIfEmpty \}\)/)
+    expect(source).toMatch(/if \(sandboxBootDir === null\) seedConductorIfEmpty\(\)/)
     expect(source).not.toMatch(/name: 'Conductor'/)
   })
 

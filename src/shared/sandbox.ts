@@ -15,6 +15,8 @@ export const SANDBOX_BOOT_DIR = '/home/user/.cookrew-boot'
 export const BOOT_JOIN_CODE = 'join-code'
 export const BOOT_FILE = 'boot.json'
 export const BOOT_STATE = 'state.json'
+/** The folder a sandbox's workspace opens in, as hosts write it (sandbox-host/host.ts). Never the home folder. */
+export const SANDBOX_WORKSPACE_DIR = '/home/user/work/main'
 /**
  * The template's version, one number on one line, written by
  * sandbox/template/build.mjs. A host runs a Cookrew Cloud order only in a

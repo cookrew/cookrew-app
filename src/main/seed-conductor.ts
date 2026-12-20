@@ -5,6 +5,9 @@ import { folderFailure, toolSeen } from './launch-check'
 import { DEFAULT_ORCH_PRESET } from './presets'
 import type { WorkspaceStore } from './store'
 
+/** The orch this app puts on a workspace: here, and as a sandbox's one agent when its boot names none (sandbox-boot.ts). */
+export const CONDUCTOR = { name: 'Conductor', preset: DEFAULT_ORCH_PRESET.name } as const
+
 export interface SeedDeps {
   store: Pick<WorkspaceStore, 'workspaceState' | 'addNodeToWorkspace'>
   stage: () => FirstRunStage
@@ -29,8 +32,8 @@ export function seedConductor({ store, stage, searchPath }: SeedDeps, workspaceI
   store.addNodeToWorkspace(workspaceId, {
     kind: 'terminal',
     id: randomUUID(),
-    name: 'Conductor',
-    preset: DEFAULT_ORCH_PRESET.name,
+    name: CONDUCTOR.name,
+    preset: CONDUCTOR.preset,
     command: DEFAULT_ORCH_PRESET.command,
     cwd: state.dir,
     orch: true,

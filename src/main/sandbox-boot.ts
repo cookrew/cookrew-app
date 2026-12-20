@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, rmSync } from 'node:fs'
 import path from 'node:path'
 import type { LiveValues } from '../shared/launch-settings'
-import { BOOT_FILE, BOOT_JOIN_CODE, BOOT_STATE, parseBootFile, parseBootState, type SandboxBootFile, type SandboxBootState, type SandboxStep } from '../shared/sandbox'
+import { BOOT_FILE, BOOT_JOIN_CODE, BOOT_STATE, SANDBOX_WORKSPACE_DIR, parseBootFile, parseBootState, type SandboxBootFile, type SandboxBootState, type SandboxStep } from '../shared/sandbox'
 import { MODELS_PROVIDER_ID, OFFICIAL_MODELS, type HostedMark } from '../shared/cloud'
 import { writeFileAtomic } from './atomic-file'
 
@@ -14,8 +14,8 @@ import { writeFileAtomic } from './atomic-file'
  *   2. Magpie and Magpie remote on (live launch values)
  *   3. use the host's Magpie (magpieRemote.connect), retried for ~2 min: its door
  *      may not answer at once; then the model, once the catalog shows it
- *   4. the workspace, in its folder (made, or found by name)
- *   5. the agent, unless one of that name is there already
+ *   4. the workspace, in its folder: the store's seed already (sandboxSeedOf), found by name
+ *   5. its one agent (the boot's, else the default orch), unless it is there already
  *
  * A COOKREW CLOUD SANDBOX (boot.json `cloud`, shared/cloud.ts) is hosted by a
  * provider of ANOTHER account: step 3 never asks the host's Magpie. Magpie is
@@ -79,14 +79,13 @@ export interface SandboxBootDeps {
   /** The UI's own path: the folder is checked and trusted for Claude (index.ts · createWorkspace). */
   createWorkspace(name: string, dir: string): { id: string }
   focus(workspaceId: string): void
-  /**
-   * Make the seed workspace the boot's own: renamed, `dir` its one (trusted)
-   * folder, the cards this app put on it at start kept. False, nothing changed,
-   * when it cannot be taken.
-   */
-  adoptSeed?(workspaceId: string, name: string, dir: string): boolean
+  /** The workspace menu's rename: the seed, born before the join, under the account's name once it shows. */
+  renameWorkspace?(workspaceId: string, name: string): void
   cards(workspaceId: string): readonly { id: string; name: string }[]
-  createCard(input: { preset: string; name: string; cwd: string; prompt?: string }): { id: string }
+  /** `orch`: the workspace's one agent leads it, as the desktop's seeded Conductor does. */
+  createCard(input: { preset: string; name: string; cwd: string; prompt?: string; orch?: boolean }): { id: string }
+  /** The agent a boot that names none puts on its workspace (the desktop's default orch, seed-conductor.ts); absent, none. */
+  defaultAgent?(): { preset: string; name: string } | null
   /**
    * Start a card's agent now. A saved card starts when someone views it, and a
    * sandbox has no viewer: its Conductor never ran, and @Conductor went unanswered.
@@ -244,38 +243,54 @@ export function workspaceNameFor(boot: SandboxBootFile, username: string | null)
   return user ? `${user}'s workspace` : boot.workspace.name
 }
 
+/**
+ * THE SANDBOX'S FIRST WORKSPACE, BORN RIGHT (owner 2026-12-20: "no strange
+ * clean-a-folder step when a sandbox is made"). The store seeds its first
+ * workspace before the boot runs (store.ts · migrateOrSeed); on a sandbox it is
+ * seeded HERE: the boot's name and the boot's folder, its one folder. Nothing
+ * is taken over, renamed into place, added or removed afterwards, and the home
+ * folder (which Claude is never trusted in unasked) is no workspace's.
+ *
+ * The template writes boot.json before it starts this app (sandbox/template/
+ * start.sh), so it is there to read. Unreadable: the boot fails on it anyway,
+ * and the seed is still the template's workspace folder, never home.
+ */
+export function sandboxSeedOf(files: Pick<BootDir, 'readBoot'>): { name: string; dir: string } {
+  const boot = parseBootFile(files.readBoot())
+  if (boot === null || !path.posix.isAbsolute(boot.workspace.dir)) return { name: 'Workspace', dir: SANDBOX_WORKSPACE_DIR }
+  return { name: boot.workspace.name, dir: boot.workspace.dir }
+}
+
 function workspaceStep(deps: SandboxBootDeps, boot: SandboxBootFile): string {
   deps.files.mkdirp(boot.workspace.dir)
   const name = workspaceNameFor(boot, deps.username?.() ?? null)
-  const found = deps.workspaces().find((w) => w.name === name || w.name === boot.workspace.name)
+  // ONE WORKSPACE ON A NEW SANDBOX (owner 2026-12-02, 12-18, 12-20): the seed is
+  // the boot's own already (sandboxSeedOf). Born before the join, it carries the
+  // boot file's name: the account's ("anvztor's workspace") is given it now.
+  const found = deps.workspaces().find((w) => w.name === name) ?? deps.workspaces().find((w) => w.name === boot.workspace.name)
   if (found) {
+    if (found.name !== name) deps.renameWorkspace?.(found.id, name)
     deps.focus(found.id)
     return found.id
-  }
-  // ONE WORKSPACE ON A NEW SANDBOX (owner 2026-12-02). A Cookrew that starts on
-  // an empty home has already seeded "My Workspace" (store.ts · migrateOrSeed)
-  // by the time the boot runs; making a second beside it left the sandbox
-  // with two, one empty. The boot's workspace IS that seed: it takes it over,
-  // its name and folder, and the agent lands there. 12-18: the seed is never
-  // empty by then (Conductor, TODO, the pinned apps are put on it at start),
-  // so it is taken with them, prompt or none.
-  const seed = deps.workspaces()
-  if (seed.length === 1 && deps.adoptSeed) {
-    const taken = deps.adoptSeed(seed[0].id, name, boot.workspace.dir)
-    if (taken) {
-      deps.focus(seed[0].id)
-      return seed[0].id
-    }
   }
   return deps.createWorkspace(name, boot.workspace.dir).id
 }
 
+/**
+ * ONE AGENT (owner 2026-12-20: "no need for two agents on a new sandbox"). The
+ * boot's agent, or, when it names none, the desktop's default orch: either way
+ * in the workspace's own folder, which its card trusts at spawn (claude-card-
+ * prep.ts · prepare), and leading the workspace. A rerun finds it by name; a
+ * boot with no agent of its own keeps whatever card is there already.
+ */
 function agentStep(deps: SandboxBootDeps, boot: SandboxBootFile, workspaceId: string): string | null {
-  const agent = boot.agent
+  const cards = deps.cards(workspaceId)
+  const agent = boot.agent ?? deps.defaultAgent?.() ?? null
   if (!agent) return null
-  const found = deps.cards(workspaceId).find((card) => card.name === agent.name)
+  const found = cards.find((card) => card.name === agent.name) ?? (boot.agent ? undefined : cards[0])
   if (found) return found.id
-  return deps.createCard({ preset: agent.preset, name: agent.name, cwd: boot.workspace.dir, ...(agent.firstTask ? { prompt: agent.firstTask } : {}) }).id
+  const firstTask = boot.agent?.firstTask
+  return deps.createCard({ preset: agent.preset, name: agent.name, cwd: boot.workspace.dir, orch: true, ...(firstTask ? { prompt: firstTask } : {}) }).id
 }
 
 /** Run the boot once. Never throws: what went wrong is in state.json and in the answer. */
