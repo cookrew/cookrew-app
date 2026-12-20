@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/url"
 
+	"github.com/cookrew/cookrew-app/native/core/onetime"
 	"github.com/cookrew/cookrew-app/native/core/source"
 	"github.com/egoist/mygo/ui"
 )
@@ -87,7 +88,9 @@ type NativeCard struct {
 	// Cookies is where the card's logins come from and go back to.
 	Cookies source.CardCookies
 	// Navigated: the page went somewhere of itself (a link the person
-	// clicked); the card follows, and Chrome with it. UI thread.
+	// clicked); the card follows, and Chrome with it — except to an address
+	// spent when loaded (a sign-in's return, core/onetime), which Chrome
+	// loading too would take from the person. UI thread.
 	Navigated func(url string)
 }
 
@@ -155,7 +158,7 @@ func (s *Store) nativeFor(v *castView) func(c *ui.Context, k Ink, w, h float32) 
 func (s *Store) nativeCardOf(id string, tab CardTab, cookies source.CardCookies) NativeCard {
 	tabID := tab.ID
 	return NativeCard{ID: id, URL: tab.URL, Cookies: cookies, Navigated: func(to string) {
-		if now := s.itemCard(id); now != nil && nativeURL(to) {
+		if now := s.itemCard(id); now != nil && nativeURL(to) && !onetime.Address(to) {
 			s.patchBrowser(id, navigatePatch(*now, tabID, to))
 		}
 	}}

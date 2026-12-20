@@ -380,3 +380,23 @@ func TestPhoneBubbleRevealsAndFoldsItsLess(t *testing.T) {
 		t.Fatalf("a finger on Show less did not fold the reply: %q", tt.Texts())
 	}
 }
+
+// A STOPPED TURN KEEPS ITS PROMPT IN THE FEED (QA 0.8.207): Esc or a room's Stop ends the turn with
+// no reply, so no reply bubble carries its prompt; the block still shows what was asked.
+func TestChatStoppedTurnKeepsItsPrompt(t *testing.T) {
+	a := FleetAgent{ID: "t-1", Name: "Claude", Phase: "idle"}
+	s := &Store{}
+	s.slips.hist = map[string]*slipHist{a.ID: {at: "-", records: []source.TurnRecord{
+		{Prompt: "earlier", Reply: "done earlier", StartedAt: 1, EndedAt: 2, UUID: "u1", Final: true},
+		{Prompt: "say PONG-STOP", StartedAt: 3, EndedAt: 4, UUID: "u2", Final: true, Outcome: "interrupted"},
+	}}}
+	got := s.chatCurrentPrompts(a, "done", TurnView{}, nil)
+	if len(got) != 1 || got[0].text != "say PONG-STOP" {
+		t.Fatalf("the stopped turn's prompt: %+v", got)
+	}
+	// An answered turn is carried by its reply bubble, not drawn again here.
+	s.slips.hist[a.ID].records = s.slips.hist[a.ID].records[:1]
+	if got := s.chatCurrentPrompts(a, "done", TurnView{}, nil); len(got) != 0 {
+		t.Fatalf("an answered turn's prompt drawn again: %+v", got)
+	}
+}

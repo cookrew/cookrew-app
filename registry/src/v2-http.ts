@@ -131,7 +131,8 @@ export interface V2Identity {
   /** Which provider identities open which account. */
   links: V2Links
   /** Third-party sign-in. An empty `providers` is the off state. */
-  oauth: { providers: ReadonlyMap<ProviderId, OAuthProvider>; flows: OAuthFlows }
+  /** `log`: why a provider trip did not finish (v2-oauth-routes.ts · tripNote); operational lines only. */
+  oauth: { providers: ReadonlyMap<ProviderId, OAuthProvider>; flows: OAuthFlows; log: (message: string) => void }
   /**
    * The canonical public origin, when the deployment knows it. WebAuthn
    * compares an assertion's origin and rpId against a string; null means
@@ -329,7 +330,8 @@ export function createV2(base: string, options: V2Options = {}): V2Identity {
     links: new V2Links(accounts, options.now),
     oauth: {
       providers: createProviders(options.oauth, { now: options.now }),
-      flows: new OAuthFlows(options.now)
+      flows: new OAuthFlows(options.now),
+      log: options.log ?? (() => undefined)
     },
     origin: options.origin ?? null,
     secondStep: options.secondStep ?? 'required',

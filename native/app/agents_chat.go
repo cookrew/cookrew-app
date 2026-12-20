@@ -1019,10 +1019,17 @@ func (s *Store) chatCurrentPrompts(a FleetAgent, status string, turn TurnView, r
 		}
 		return current
 	}
-	if len(records) > 0 && turnRecordOpen(records[len(records)-1]) {
+	if len(records) > 0 && (turnRecordOpen(records[len(records)-1]) || stoppedBeforeReply(records[len(records)-1])) {
 		return s.chatReplyPrompt(a, records[len(records)-1].Prompt, records[len(records)-1].StartedAt)
 	}
 	return nil
+}
+
+// stoppedBeforeReply is a turn that ended with no reply (stopped by Esc or a room's Stop, or failed):
+// no reply bubble carries its prompt, so the round keeps it, or the block would stand empty (QA
+// 0.8.207: a stopped block lost its prompt bubble).
+func stoppedBeforeReply(r source.TurnRecord) bool {
+	return r.Final && strings.TrimSpace(r.Reply) == "" && realPrompt(r.Prompt)
 }
 
 // chatFoot is the room the chat page leaves under it for the composer and the bar.

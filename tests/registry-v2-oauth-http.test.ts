@@ -34,11 +34,14 @@ let server: Server
 let origin: string
 let fake: FakeOAuth
 let v2: V2Identity
+/** The registry's operational log lines, for the trip notes. */
+let lines: string[] = []
 
 async function boot(configured = true): Promise<void> {
   dir = mkdtempSync(path.join(tmpdir(), 'v2-oauth-'))
   fake = await fakeOAuth()
-  v2 = createV2(dir, { secondStep: 'legacy', freshWindowMs: 0, 
+  lines = []
+  v2 = createV2(dir, { secondStep: 'legacy', freshWindowMs: 0, log: (line) => void lines.push(line),
     limits: { accountsPerMinute: 1000, sessionsPerMinute: 1000, oauthPerMinute: 1000 },
     ...(configured ? { oauth: fake.config() } : {})
   })
@@ -348,6 +351,26 @@ describe('configured', () => {
     expect((await fetch(callback, { redirect: 'manual' })).status).toBe(400)
     const forged = await fetch(`${origin}/v2/oauth/github/callback?code=x&state=${'a'.repeat(43)}`, { redirect: 'manual' })
     expect(forged.status).toBe(400)
+  })
+
+  it('says in the log why a trip did not finish: the provider and a reason, never the code or the state', async () => {
+    const { state, challenge } = pkce()
+    const started = await call('POST', '/v2/oauth/github/start', { state, challenge, back: { scheme: true } })
+    const consent = await fetch(String(started.body.authorizeUrl), { redirect: 'manual' })
+    const back = new URL(consent.headers.get('location') ?? '')
+    const providerState = back.searchParams.get('state') ?? ''
+    // The token endpoint refuses the code: its own error code is the reason.
+    back.searchParams.set('code', 'not-the-code-it-gave')
+    expect((await fetch(back, { redirect: 'manual' })).status).toBe(200)
+    // Spent now, and forged: one line for both, a minute's quiet after it.
+    await fetch(back, { redirect: 'manual' })
+    await fetch(`${origin}/v2/oauth/github/callback?code=x&state=${'a'.repeat(43)}`, { redirect: 'manual' })
+    const notes = lines.filter((line) => line.startsWith('oauth: '))
+    expect(notes).toEqual([
+      'oauth: github sign-in did not finish: token: bad_verification_code',
+      'oauth: github sign-in did not finish: no live trip for its state (spent, expired or unknown)'
+    ])
+    for (const secret of ['not-the-code-it-gave', providerState, state, challenge]) expect(notes.join('\n')).not.toContain(secret)
   })
 
   it('the return page is uncached, referrer-free and script-free, and offers the loopback fallback', async () => {
