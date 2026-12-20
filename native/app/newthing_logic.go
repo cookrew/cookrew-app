@@ -36,6 +36,29 @@ type sandboxOrder struct {
 	State    string  `json:"state"`
 	DeviceID *string `json:"deviceId"`
 	Error    *string `json:"error"`
+	// The server it was ordered from and what it was asked first: a failed order's Try again sends both again.
+	Provider struct {
+		DeviceID string `json:"deviceId"`
+	} `json:"provider"`
+	FirstTask *string `json:"firstTask"`
+	// When the server ends it (ms since the epoch), and everything in it with it; 0 when unknown.
+	EndsAt float64 `json:"endsAt"`
+}
+
+// sandboxLeft is how long a sandbox has before its server ends it, in a few
+// words ("23h left", "40m left"); "" when its end is unknown.
+func sandboxLeft(endsAt, now float64) string {
+	if endsAt <= 0 {
+		return ""
+	}
+	left := endsAt - now
+	switch {
+	case left <= 0:
+		return "ending now"
+	case left < 60*60_000:
+		return fmt.Sprintf("%dm left", max(1, int(left/60_000)))
+	}
+	return fmt.Sprintf("%dh left", int(left/(60*60_000)))
 }
 
 const firstTaskMax = 2000 // shared/cloud-sandboxes.ts · FIRST_TASK_MAX

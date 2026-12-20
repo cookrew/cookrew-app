@@ -23,9 +23,9 @@ func (s *Store) pendingTile(c *ui.Context, k Ink, p *sandboxPanel, o sandboxOrde
 		if e := shownSentence(o.Error); e != "" {
 			ui.Text(c, "“"+e+"”").Font(Mono).FontSize(em(0.72)).TextColor(k.Ink).TextAlign(ui.Center).Wrap()
 		}
-		button := func(label string, disabled bool, click func()) {
+		button := func(key, label string, disabled bool, click func()) {
 			b := ui.Box(c).Padding(em(0.25), em(0.6)).Border(K.L(1), k.Ink).Radius(k.R(K.L(5))).Justify(ui.Center).
-				Key("dc-order-act-" + id).Label(label).Children(func() {
+				Key(key).Label(label).Children(func() {
 				ui.Text(c, label).Font(Mono).FontSize(em(1)).TextColor(k.Ink).NoWrap()
 			})
 			if disabled {
@@ -35,11 +35,17 @@ func (s *Store) pendingTile(c *ui.Context, k Ink, p *sandboxPanel, o sandboxOrde
 			}
 		}
 		if o.State == "failed" {
-			button("Dismiss", false, func() { s.dismissOrder(p, id) })
+			// Try again and Dismiss side by side, as on the dock's row (agents_dock.go · dockOrderAct).
+			ui.Row(c).Gap(em(0.4)).Children(func() {
+				if o.Provider.DeviceID != "" {
+					button("dc-order-retry-"+id, sandboxWords("retry"), p.busy != "", func() { s.retrySandbox(p, o) })
+				}
+				button("dc-order-act-"+id, sandboxWords("dismiss"), false, func() { s.dismissOrder(p, id) })
+			})
 			return
 		}
 		label, removing := sandboxRemoveWords(p, o)
-		button(label, p.busy != "" || removing || o.State == "ending", func() { s.endSandbox(p, id) })
+		button("dc-order-act-"+id, label, p.busy != "" || removing || o.State == "ending", func() { s.endSandbox(p, id) })
 	})
 }
 

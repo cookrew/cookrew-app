@@ -245,6 +245,21 @@ func (s *Store) orderSandbox(p *sandboxPanel, provider, task string, made func()
 	})
 }
 
+// retrySandbox orders a failed sandbox again, from the same server with the same
+// first task, in one press; once the new order is in, the failed row goes (its
+// Dismiss, kept). A refusal stays on the sandboxes' line and the failed row stays.
+func (s *Store) retrySandbox(p *sandboxPanel, o sandboxOrder) {
+	if o.State != "failed" || o.Provider.DeviceID == "" {
+		return
+	}
+	task := ""
+	if o.FirstTask != nil {
+		task = *o.FirstTask
+	}
+	failed := o.ID
+	s.orderSandbox(p, o.Provider.DeviceID, task, func() { s.dismissOrder(p, failed) })
+}
+
 func (s *Store) endSandbox(p *sandboxPanel, id string) {
 	name := "Cloud sandbox"
 	for _, o := range p.orders {

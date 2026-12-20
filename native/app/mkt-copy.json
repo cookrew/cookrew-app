@@ -164,6 +164,8 @@
   "task": "First task (optional)",
   "remove": "Remove",
   "removing": "Removing…",
+  "retry": "Try again",
+  "dismiss": "Dismiss",
   "slowEnd": "Sending the sandbox its stop is taking a while; it will end without you.",
   "says": "It says:",
   "limit": "You already have a cloud sandbox. Remove it first.",

@@ -66,6 +66,9 @@ export const SANDBOX_ORDER_WORDS = {
   task: 'First task (optional)',
   remove: 'Remove',
   removing: 'Removing…',
+  /** A failed order's own button: the same server and first task, ordered again. */
+  retry: 'Try again',
+  dismiss: 'Dismiss',
   ended: (name: string): string => `${name} ended.`,
   alreadyEnded: (name: string): string => `${name} had already ended.`,
   slowEnd: 'Sending the sandbox its stop is taking a while; it will end without you.',
