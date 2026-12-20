@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -8,6 +8,8 @@ import type { FetchLike } from '../registry/src/ops-gateway'
 import { DEVICE_NAME, JWK, PASSWORD, makeOpsWorld, type OpsWorld } from './support/registry-ops-world'
 
 const PROVIDER_DEVICE = '083132a8-5727-843e-b353-bd2d00f018c6'
+// Each world boots twice and hashes passwords: slow beside other files.
+vi.setConfig({ testTimeout: 30_000 })
 
 let world: OpsWorld | null = null
 afterEach(async () => {
@@ -102,6 +104,33 @@ const SPEND = {
   historySince: '2026-12-19'
 }
 
+describe('the ops routes cannot be told apart from no route (review L1)', () => {
+  it('answers each other caller exactly as at an unknown path, on /v2/ops/* and /ops', async () => {
+    world = await makeOpsWorld({ owner: 'drej' }, ['drej', 'mallory'])
+    const w = world
+    const consoleToken = w.v2.tokens.mintSession('drej', randomUUID(), undefined, undefined, 'console').token
+    const answer = async (route: string, init: RequestInit): Promise<[number, string]> => {
+      const r = await fetch(`${w.origin}${route}`, init)
+      return [r.status, await r.text()]
+    }
+    const callers: RequestInit[] = [
+      {},
+      { headers: { authorization: `Bearer ${w.tokens.mallory}` } },
+      { headers: { cookie: `__Host-cr_session=${w.tokens.mallory}` } },
+      { headers: { authorization: `Bearer ${consoleToken}` } },
+      { headers: { cookie: `__Host-cr_session=${consoleToken}` } },
+      // A write from another site, with the owner's own cookie: the router's bad_origin, as for any /v2 path.
+      { method: 'POST', headers: { origin: 'https://evil.example', cookie: `__Host-cr_session=${w.tokens.drej}`, 'content-type': 'application/json' }, body: '{}' }
+    ]
+    for (const init of callers) {
+      expect(await answer('/v2/ops/users', init)).toEqual(await answer('/v2/zzz', init))
+      expect(await answer('/v2/ops/summary', init)).toEqual(await answer('/v2/zzz', init))
+      expect(await answer('/ops', init)).toEqual(await answer('/zzz-no-page', init))
+    }
+    expect((await answer('/v2/ops/users', callers[5]))[0]).toBe(403)
+  })
+})
+
 describe('GET /ops (the operator page)', () => {
   let asked: { url: string; auth: string }[] = []
   const fetcher: FetchLike = async (url, init) => {
@@ -139,9 +168,9 @@ describe('GET /ops (the operator page)', () => {
     expect(openOpsAudit(w.dir).recent(1)[0]).toMatchObject({ by: 'drej', route: '/ops' })
   })
 
-  it('answers anyone else, and the operator with a bearer, the ordinary 404', async () => {
+  it('answers anyone else, and the operator with a bearer, as an unknown page', async () => {
     const w = await open()
-    const ordinary = await (await fetch(`${w.origin}/v2/nothing-here`)).json()
+    const ordinary = await (await fetch(`${w.origin}/zzz-no-page`)).json()
     const mallory = await w.signUp('mallory')
     for (const init of [{}, cookie(mallory), { headers: { authorization: `Bearer ${w.tokens.drej}` } }]) {
       const answer = await fetch(`${w.origin}/ops`, init)

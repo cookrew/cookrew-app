@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { OpsAudit } from './ops-audit'
 import type { FetchLike } from './ops-gateway'
 import { opsSummary, opsUsers, readPaging, type OpsSources } from './ops-view'
-import { refuse, signedIn, v2Json, type Signed, type V2Identity } from './v2-http'
+import { signedIn, v2Json, type Signed, type V2Identity } from './v2-http'
 
 /**
  * GET /v2/ops/users?page=&limit=   registered users, newest first, paged
@@ -11,8 +11,9 @@ import { refuse, signedIn, v2Json, type Signed, type V2Identity } from './v2-htt
  * THE OPERATOR, AND NOBODY ELSE. The registry has no site-wide owner role, so
  * the account allowed is named at boot (`--ops-owner`, else the funnel's owner),
  * as /v1/funnel and /v1/usage are. None named: the routes do not exist. Anyone
- * else, signed in or not, gets the ordinary 404 every unknown /v2 path gets, so
- * nobody learns the panel is there by asking. Read-only (ops-view.ts says what
+ * else, signed in or not, is not answered here at all: the /v2 router answers
+ * them as it answers any unknown path (a 404, or a 403 for a foreign write), so
+ * nobody learns the panel is there by asking (security review L1). Read-only (ops-view.ts says what
  * is never in an answer).
  */
 
@@ -62,10 +63,7 @@ export function createOpsRoute(mount: OpsMount, v2: V2Identity | undefined): Ops
       const path = url.pathname
       if (path !== OPS_USERS_ROUTE && path !== OPS_SUMMARY_ROUTE) return false
       const caller = request.method === 'GET' ? opsCaller(request, v2, mount.owner) : null
-      if (caller === null) {
-        refuse(response, 404, 'not_found')
-        return true
-      }
+      if (caller === null) return false
       const sources = opsSources(v2)
       const by = caller.account.username
       if (path === OPS_SUMMARY_ROUTE) {

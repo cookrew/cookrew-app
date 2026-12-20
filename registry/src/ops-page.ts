@@ -12,7 +12,8 @@ import { refuse, type V2Identity } from './v2-http'
  * it, and the session cookie lives here. Signed in as the ops owner: a summary
  * strip and one users table, joined with every user's model spend, which the
  * registry asks the gateway for server-side with an ops pass (ops-gateway.ts).
- * Anyone else: the auth host's ordinary 404. Each view is an audit line.
+ * Anyone else is not answered here: the auth host answers them as any unknown
+ * path (security review L1). Each view is an audit line.
  *
  * The page carries no script and loads nothing: its CSP says so.
  */
@@ -73,10 +74,7 @@ export function createOpsPage(mount: OpsPageMount, v2: V2Identity | undefined): 
       // The session cookie only, as every page on the auth host: a bearer is an app's, not a browser's.
       const cookieOnly = request.headers.authorization === undefined
       const caller = request.method === 'GET' && cookieOnly ? opsCaller(request, v2, mount.owner) : null
-      if (caller === null) {
-        refuse(response, 404, 'not_found')
-        return true
-      }
+      if (caller === null) return false
       void serve(mount, v2, caller.account.username, response, url).catch(() => {
         if (!response.headersSent) refuse(response, 500, 'server_error')
         else response.destroy()

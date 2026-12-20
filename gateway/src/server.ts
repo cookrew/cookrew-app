@@ -8,7 +8,7 @@ import type { RateLimiter } from './rate-limit'
 import { surfaceOf, type Surface } from './refusal'
 import { sendJson, sendRefusal } from './respond'
 import { routeOf, type Route } from './routes'
-import { answerOps, isOpsPath, type OpsDeps } from './ops'
+import { answerOps, isOpsPath, opsOperator, type OpsDeps } from './ops'
 
 /**
  * THE GATEWAY'S DOOR. /healthz to anyone; everything else behind a model
@@ -66,8 +66,11 @@ async function handle(deps: GatewayDeps, req: IncomingMessage, res: ServerRespon
     res.end(req.method === 'HEAD' ? undefined : 'ok')
     return { status: 200 }
   }
-  // An ops pass is no model pass: its route checks its own, and refuses as every route does.
-  if (deps.ops !== undefined && isOpsPath(url.pathname)) return answerOps(deps.ops, req, res)
+  // An ops pass is no model pass: its route checks its own; anyone else goes on to the ordinary door below.
+  if (deps.ops !== undefined && isOpsPath(url.pathname)) {
+    const who = await opsOperator(deps.ops, req)
+    if (who !== null) return answerOps(deps.ops, who, req, res)
+  }
   const surface: Surface = surfaceOf(url.pathname)
   const claims = await deps.auth.check(req.headers)
   if (claims === null) return { status: sendRefusal(res, surface, 'unauthenticated'), code: 'unauthenticated' }
