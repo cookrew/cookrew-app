@@ -59,6 +59,8 @@ type roundPrompt struct {
 	at   float64
 	from string
 	name string
+	// who is the person who said it, a room's user id ("" when not known: the viewer's own at home).
+	who string
 }
 
 // senderLine is a prompt's signature, as cookrew ask and recruit sign it (shared/ask-sender.ts).

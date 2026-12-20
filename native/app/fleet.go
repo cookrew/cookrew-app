@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"sort"
+	"time"
 )
 
 // The zoom view's data: one FleetSnapshot per machine (src/shared/fleet.ts),
@@ -188,6 +189,8 @@ type Machine struct {
 	Caption string `json:"-"`
 	// sandboxDevice: the registry marks it a sandbox device (AccountMachine.Sandbox): its card may offer SHARE (p6_rooms_devices.go).
 	sandboxDevice bool
+	// lastSeen is when the registry last heard from it (ms, AccountMachine.LastSeenAt); 0 unknown.
+	lastSeen float64
 	// NoReading: its gauges were asked for and nothing readable came (gauge-row.tsx · null).
 	NoReading bool `json:"-"`
 	// GaugesWaiting: online, its gauges asked for and not answered yet (gauge-row.tsx · undefined).
@@ -199,6 +202,7 @@ type AccountMachine struct {
 	ID         string          `json:"id"`
 	Name       string          `json:"name"`
 	Online     bool            `json:"online"`
+	LastSeenAt *float64        `json:"lastSeenAt"`
 	SignedIn   *bool           `json:"signedIn"`
 	Profile    *MachineProfile `json:"profile"`
 	Current    bool            `json:"current"`
@@ -233,6 +237,9 @@ func (m *Machine) nameOf() string {
 func (m *Machine) Says() string {
 	if m.Said != "" {
 		return m.Said
+	}
+	if m.notResponding() {
+		return notRespondingWords(m.lastSeen, time.Now())
 	}
 	name := m.nameOf()
 	if !m.Online && m.SignedIn != nil && !*m.SignedIn {
@@ -288,4 +295,24 @@ func ByStatus(agents []FleetAgent) []FleetAgent {
 	out := append([]FleetAgent(nil), agents...)
 	sort.SliceStable(out, func(i, j int) bool { return statusRank[InkStatus(out[i].Phase)] < statusRank[InkStatus(out[j].Phase)] })
 	return out
+}
+
+// notResponding: another account sandbox the registry has not heard from. Its order may still
+// say ready (nothing tells the registry a sandbox died, owner 12-20 L455): it is not a working
+// sandbox, is not entered, and its Remove stays one press away.
+func (m *Machine) notResponding() bool {
+	return m.sandboxDevice && !m.Local && !m.Online
+}
+
+// notRespondingWords is a dead sandbox's line: since when it was last heard from.
+func notRespondingWords(lastSeen float64, now time.Time) string {
+	if lastSeen <= 0 {
+		return "Not responding. Remove it and start a new one."
+	}
+	at := time.UnixMilli(int64(lastSeen)).In(now.Location())
+	when := at.Format("15:04")
+	if y, d := at.YearDay(), now.YearDay(); at.Year() != now.Year() || y != d {
+		when = at.Format("Jan 2 15:04")
+	}
+	return "Not responding since " + when + ". Remove it and start a new one."
 }
