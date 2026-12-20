@@ -12,10 +12,14 @@ on:
 
 # dev is pushed every few minutes and a run takes longer: one dev run at a
 # time, finished, then the newest push waiting (older waiting ones are
-# dropped). Cancelling the running one instead would finish none. Every other
-# run is a group of its own, so main's release runs never wait or cancel.
+# dropped). Cancelling the running one instead would finish none. main is the
+# same since 2026-12-20: a release merges into it every ten minutes on a busy
+# day, nine of its runs stood in line for the macOS runners at once, and the
+# releases' own Mac builds waited behind them. Nothing reads a main run's
+# result to publish (release.yml verifies the tag itself). Every other run
+# (a pull request, a dispatch) is a group of its own.
 concurrency:
-  group: ${{ github.ref == 'refs/heads/dev' && 'ci-dev' || format('ci-{0}', github.run_id) }}
+  group: ${{ github.ref == 'refs/heads/dev' && 'ci-dev' || github.ref == 'refs/heads/main' && 'ci-main' || format('ci-{0}', github.run_id) }}
   cancel-in-progress: false
 
 jobs:
