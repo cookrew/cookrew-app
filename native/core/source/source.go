@@ -150,6 +150,8 @@ func (o *Owner) Dispatch(channel string, args []any) {
 		kind = ChatEventChanged // room.go
 	case "browser:step-frame":
 		kind = BrowserStepFrame
+	case "browser:handoffs":
+		kind = HandoffsChanged
 	default:
 		k, ok := watchKind(channel)
 		if !ok {

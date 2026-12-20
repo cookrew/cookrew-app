@@ -443,7 +443,7 @@ func m17RemoteItemLabel(e m17RemoteItem) string {
 	if e.Kind == "browser" {
 		kind = "Browser"
 	}
-	return kind + ": " + e.Title + ", in " + e.WorkspaceName + ", on " + e.MachineName + ", new"
+	return kind + ": " + e.Title + ", in " + e.WorkspaceName + ", on " + e.MachineName + ", changed"
 }
 
 // m17RemoteMarks is a remote face's two marks (BarRemote.tsx · Marks;

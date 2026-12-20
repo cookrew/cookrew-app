@@ -3857,6 +3857,10 @@ const browserHandoffs = createHandoffBook({
       .catch((error) => console.error('[cookrew] handoff: sign-ins not shared:', error))
   }
 })
+// The owner's own window reads the list as the stream's devices do (mobile-api.ts · send("handoffs")).
+handoffBus.on('change', () => {
+  if (mainWindow && !mainWindow.webContents.isDestroyed()) mainWindow.webContents.send('browser:handoffs', browserHandoffs.open())
+})
 const OWN_CHANGES: ReadonlySet<string> = new Set(['note.created', 'note.updated', 'browser.created', 'browser.navigated'])
 function settleByOwner(e: { type: string; entityId: string; actor: string; timestamp: number; details?: string }): void {
   if (e.actor === 'user' && OWN_CHANGES.has(e.type)) return settleItemNotes(e.entityId)
@@ -12034,6 +12038,11 @@ function registerIpc(handlers: RestoreHandlers): void {
   // The desktop's web view and the card's Chrome (what the console and agents see) share the owner's
   // sign-ins through the jar (signin-share.ts): a web view loads with what the jar adds, and what it
   // sets goes into the jar and on to the owner's other running cards.
+  // The cards agents handed to the person, and the person handing one back (browser-handoff.ts).
+  ipcMain.handle('browser:handoffs', ownerOnly(() => browserHandoffs.open()))
+  ipcMain.handle('browser:handback', ownerOnly((cardId: unknown, outcome: unknown) => ({
+    ok: typeof cardId === 'string' && (outcome === 'done' || outcome === 'declined') && browserHandoffs.finish(cardId, outcome, 'desktop')
+  })))
   ipcMain.handle('browser:native-cookies', ownerOnly(async (browserId: unknown) => {
     const answer = await cookiesForNative(nativeCookieDeps, browserId)
     if (!('cookies' in answer) || typeof browserId !== 'string') return answer

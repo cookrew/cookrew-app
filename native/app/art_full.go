@@ -107,6 +107,13 @@ func (s *Store) browserBare(c *ui.Context, k Ink, t thing, card Card, w, h float
 	active := activeBrowserTab(card)
 	v := s.castFor(t.ID, active.ID)
 	if v.device == nil {
+		// Handed to the person: the strip keeps its room over the page here too (handoff_asks.go).
+		if top := s.handoffStrip(c, k, card, w, 0); top > 0 {
+			At(ui.Box(c).Size(w, h-top).Children(func() {
+				v.viewWith(c, k, t.Title+"'s page", w, h-top, func() { s.exitFullKey(c, k) })
+			}), 0, float64(top))
+			return
+		}
 		v.viewWith(c, k, t.Title+"'s page", w, h, func() { s.exitFullKey(c, k) })
 		return
 	}

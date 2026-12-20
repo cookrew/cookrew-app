@@ -105,7 +105,7 @@ func TestLooseOneBarOnTheChatPage(t *testing.T) {
 	}
 	box, _ := tt.Find("Message the agents")
 	d := s.dockPending()
-	arts, ok := tt.Find(dockCountLabel("Artifacts", len(d.items)+len(d.ritems), "new"))
+	arts, ok := tt.Find(dockArtifactsLabel(d))
 	if !ok || arts.Y < box.Y-10 || arts.Y > box.Y+box.H || arts.X > box.X {
 		t.Fatalf("the artifacts icon is not at the head of the box: icon %+v (%v) box %+v", arts, ok, box)
 	}

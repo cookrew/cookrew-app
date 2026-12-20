@@ -78,18 +78,19 @@ func (s *Store) setPhonePage(id string, on bool) {
 // HandoffsChanged). A card whose handoff has just opened goes back to the
 // Mac's page; one that stays handed over keeps whatever the person chose since.
 func (s *Store) applyHandoffs(payload json.RawMessage) {
-	var list []struct {
-		CardID string `json:"cardId"`
-	}
+	var list []handoff
 	if json.Unmarshal(payload, &list) != nil {
 		return
 	}
 	now := make(map[string]bool, len(list))
+	kept := make([]handoff, 0, len(list))
 	for _, h := range list {
-		if h.CardID != "" {
+		if h.CardID != "" && !now[h.CardID] {
 			now[h.CardID] = true
+			kept = append(kept, h)
 		}
 	}
+	s.handoffs = kept
 	for id := range now {
 		if !s.handedOver[id] && s.phonePages[id] {
 			s.setPhonePage(id, false)

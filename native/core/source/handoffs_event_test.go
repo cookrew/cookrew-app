@@ -50,3 +50,47 @@ func TestStreamCarriesTheHandoffs(t *testing.T) {
 		}
 	}
 }
+
+// The desktop's own window hears the list on browser:handoffs, as a phone's stream does.
+func TestOwnerHearsTheHandoffs(t *testing.T) {
+	o := NewOwner()
+	got := make(chan int, 1)
+	o.listeners = append(o.listeners, func(c Change) {
+		if c.Kind == HandoffsChanged {
+			var list []struct{ CardID string }
+			json.Unmarshal(c.Payload, &list)
+			got <- len(list)
+		}
+	})
+	o.Dispatch("browser:handoffs", []any{[]any{map[string]any{"cardId": "c1", "reason": "Sign in"}}})
+	select {
+	case n := <-got:
+		if n != 1 {
+			t.Fatalf("%d handoffs, want 1", n)
+		}
+	default:
+		t.Fatal("browser:handoffs did not reach the app")
+	}
+}
+
+// A phone hands a card back on the machine's owner route, with the outcome.
+func TestRemoteHandsACardBack(t *testing.T) {
+	asked := make(chan string, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct{ Outcome string }
+		json.NewDecoder(r.Body).Decode(&body)
+		asked <- r.Method + " " + r.URL.Path + " " + body.Outcome
+		fmt.Fprint(w, `{"ok":true}`)
+	}))
+	defer server.Close()
+	client := api.NewConsole(nil)
+	client.Enter(api.Scope{Base: server.URL + "/api/m/test"})
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	if err := (&Remote{API: client}).HandBack(ctx, "c 1", "done"); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-asked; !strings.HasSuffix(got, "/api/browser/c%201/handback done") && !strings.HasSuffix(got, "/api/browser/c 1/handback done") {
+		t.Fatalf("asked %q", got)
+	}
+}
