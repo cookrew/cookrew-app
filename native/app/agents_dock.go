@@ -140,21 +140,24 @@ func (s *Store) agentsDockView(c *ui.Context, k Ink, w, h float64) {
 	} else {
 		steadyGap(c)
 	}
-	H := min(s.dockRows(), h-2*dockInset)
+	// It ends above the composer: under it, its last rows could not be reached (owner 12-20, phone).
+	floor := h - max(dockInset, float64(chatFoot(w)))
+	H := min(s.dockRows(), floor-dockInset)
 	if d.room != nil {
 		// Its head, a row a place (one of them open with its fields), and a little room after.
 		places := 1
 		if s.teams.device != nil {
 			places += len(s.deviceFormOf().sources)
 		}
-		H = min(70+86*float64(places)+200, h-2*dockInset)
+		H = min(70+86*float64(places)+200, floor-dockInset)
 	}
-	top := max(dockInset, (h-H)/2)
+	top := max(dockInset, min((h-H)/2, floor-H))
 	if p6Narrow(w) {
 		// A phone's dock hangs from the bar whose title opened it (owner 12-18).
 		top = 6
-		H = min(H, h-top-dockInset)
+		H = min(H, floor-top)
 	}
+	H = max(H, 0)
 	panel := ui.Box(c.Key("agents-dock")).Absolute().Left(dockInset).Top(float32(top)).Size(float32(W), float32(H)).
 		Background(k.GlassCard()).Radius(k.R(16)).InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 8, 28, 0, k.shadow(k.Shadow)).
 		ZIndex(z).Clip().Label("Machines and workspaces")

@@ -199,6 +199,27 @@ func TestAgentsDockOnAPhone(t *testing.T) {
 	}
 }
 
+// On a short phone the opened dock ends above the composer and scrolls inside, so its
+// last rows are never under the box (owner 12-20, S24 screenshot).
+func TestAgentsDockEndsAboveTheComposer(t *testing.T) {
+	withDock(t)
+	const w, h = 390, 420
+	r, cancel := newDockRig(t, newM17Fake(t), w, h)
+	defer cancel()
+	s, tt := r.s, r.tt
+	if err := tt.Click(s.machineName()); err != nil {
+		t.Fatal(err)
+	}
+	r.settle()
+	panel, ok := tt.Access("Machines and workspaces")
+	if !ok {
+		t.Fatal("the dock did not open")
+	}
+	if bottom, limit := panel.Bounds.Y+panel.Bounds.H, float32(h)-chatFoot(w); bottom > limit+0.5 {
+		t.Fatalf("the dock ends at %.0f, under the composer (which starts at %.0f)", bottom, limit)
+	}
+}
+
 // Put away, the dock comes back under the pointer and stays out while the
 // pointer is on it (owner 12-09, video: hidden, it never came back: the dock
 // that came out had no hover of its own yet and went at once).
