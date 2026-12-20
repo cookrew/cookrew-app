@@ -32,7 +32,8 @@ prune() {
   local list=$SHIP/running.json
   rm -f "$list"
   as_user cp "$HERE/template-running.mjs" "$TPL/template-running.mjs"
-  if ! as_user bash -c "cd '$TPL' && set -a && . /home/$RUN_AS/.e2b-embed/env.sh && set +a && node template-running.mjs >'$list' 2>>'$SHIP/prune-follow.log'"; then
+  # The list and the log are this script's files (root's): the redirections stay outside the user's shell.
+  if ! as_user bash -c "cd '$TPL' && set -a && . /home/$RUN_AS/.e2b-embed/env.sh && set +a && node template-running.mjs" >"$list" 2>>"$SHIP/prune-follow.log"; then
     rm -f "$list"
     say "prune skipped: the running sandboxes could not be listed"
     return 0
