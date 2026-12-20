@@ -94,9 +94,13 @@ if (process.env.COOKREW_DAEMON_RUNTIME === 'electron') {
   if (existsSync(path.join(contents, 'Resources', 'app.asar'))) fail('no app.asar beside Resources/app (one app, not two)')
   // The page its LAN server hands a phone (scripts/lan-page-build.mjs); the React renderer is gone.
   const lanPage = path.join(root, 'out', 'lan-page')
-  const lanWasm = existsSync(path.join(lanPage, 'assets', 'wasm')) ? readdirSync(path.join(lanPage, 'assets', 'wasm')).filter((f) => f.endsWith('.wasm')) : []
-  if (!existsSync(path.join(lanPage, 'index.html')) || lanWasm.length === 0) fail('Resources/app holds out/lan-page (index.html and its wasm parts)')
-  else pass(`Resources/app holds out/lan-page (${lanWasm.length} wasm parts)`)
+  // Its wasm parts ship brotli-packed only (console-wasm.mjs · lan); a raw part is 8 MB of download for nothing.
+  const wasmFiles = existsSync(path.join(lanPage, 'assets', 'wasm')) ? readdirSync(path.join(lanPage, 'assets', 'wasm')) : []
+  const lanWasm = wasmFiles.filter((f) => f.endsWith('.wasm.br'))
+  const rawWasm = wasmFiles.filter((f) => f.endsWith('.wasm'))
+  if (!existsSync(path.join(lanPage, 'index.html')) || lanWasm.length === 0) fail('Resources/app holds out/lan-page (index.html and its brotli-packed wasm parts)')
+  else if (rawWasm.length > 0) fail(`out/lan-page ships ${rawWasm.length} raw wasm part(s) beside the packed ones`)
+  else pass(`Resources/app holds out/lan-page (${lanWasm.length} brotli-packed wasm parts)`)
   if (existsSync(path.join(root, 'out', 'renderer'))) fail('no out/renderer in the bundle (the React renderer is gone)')
   try {
     execFileSync(runtime, ['-e', `require(${JSON.stringify(path.join(root, 'node_modules', 'node-pty'))})`], asked)
