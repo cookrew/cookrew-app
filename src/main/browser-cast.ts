@@ -14,6 +14,7 @@ import type { BrowserInstance } from './browser-instance'
 import { MAC_VIEWER, type ViewerWho } from '../shared/remote-access'
 import { CastViewer, type OutboundFrame, type ViewerSink } from './cast-viewer'
 import { RELAY_MARKER } from './canvas-bridge'
+import { DIRECT_LINE_MARKER } from './seal-proof'
 import { CAST_ACK_POST_MARKER } from './cast-viewer'
 import type { CastEncoderHost } from './cast-encoder'
 import {
@@ -166,9 +167,11 @@ export function createBrowserCast(deps: BrowserCastDeps): BrowserCast {
     const who = desktopAuthorized ? MAC_VIEWER : deps.who?.(url.searchParams.get('token'))
     // The relay's bridge marks the socket it dials (socket-bridge.ts); a page's
     // WebSocket cannot set the header, and setting it only lowers one's own scale.
-    const relayed = req.headers[RELAY_MARKER] === '1'
+    const bridged = req.headers[RELAY_MARKER] === '1'
+    // A bridged viewer whose sealed session rides the direct link (socket-bridge.ts) gets the LAN's rate.
+    const relayed = bridged && req.headers[DIRECT_LINE_MARKER] !== '1'
     // The RTC bridge is marked as a relay too, but acknowledges over the channel.
-    const ackPosts = relayed && req.headers[CAST_ACK_POST_MARKER] === '1'
+    const ackPosts = bridged && req.headers[CAST_ACK_POST_MARKER] === '1'
     const client = new ClientConn(socket, () => clients.delete(client), browserId, who, { relayed, ackPosts }, deps.encoder)
     clients.add(client)
     if (socket.destroyed) {

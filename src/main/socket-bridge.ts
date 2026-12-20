@@ -30,6 +30,7 @@ import { randomUUID } from 'node:crypto'
 import type http from 'node:http'
 import { startSse } from './mobile-http'
 import { RELAY_MARKER } from './canvas-bridge'
+import { DIRECT_LINE_MARKER } from './seal-proof'
 import { CAST_ACK_POST_MARKER } from './cast-viewer'
 import {
   BridgeSession,
@@ -87,6 +88,8 @@ export interface SocketBridgeOpenOptions {
   readonly v?: number
   /** This request came down the plain relay line (seal-proof.ts · cameOverRelayLine): no layout stream on it. */
   readonly plainLine?: boolean
+  /** Its sealed session rides the direct link (seal-proof.ts · sealedDirectOf): the socket dialled is told, for its rate. */
+  readonly direct?: boolean
 }
 
 /** A card's layout stream: it travels sealed or direct, never on the plain relay line (layout/layout-route.ts). */
@@ -148,7 +151,14 @@ export const createSocketBridge = (deps: SocketBridgeDeps = {}): SocketBridge =>
     waiting[0]?.end()
   }
 
-  const openResumable = (path: string, response: http.ServerResponse, credential: string | null | undefined): boolean => {
+  /** What the socket dialled is told about its viewer: bridged, acknowledged by POSTs, and whether on the direct link. */
+  const dialHeaders = (direct: boolean): Record<string, string> => ({
+    [RELAY_MARKER]: '1',
+    [CAST_ACK_POST_MARKER]: '1',
+    ...(direct ? { [DIRECT_LINE_MARKER]: '1' } : {})
+  })
+
+  const openResumable = (path: string, response: http.ServerResponse, credential: string | null | undefined, direct: boolean): boolean => {
     const session = new BridgeSession(
       credential ?? '',
       now,
@@ -165,7 +175,7 @@ export const createSocketBridge = (deps: SocketBridgeDeps = {}): SocketBridge =>
       (deps.dial ?? dialLoopbackSocket)({
         port: deps.port ?? 8639,
         path: withCredential(path, credential),
-        headers: { [RELAY_MARKER]: '1', [CAST_ACK_POST_MARKER]: '1' },
+        headers: dialHeaders(direct),
         onOpen: () => session.opened(),
         onMessage: (text) => session.fromSocket(text),
         onClose: () => session.end()
@@ -184,7 +194,7 @@ export const createSocketBridge = (deps: SocketBridgeDeps = {}): SocketBridge =>
     if (options.plainLine === true && isLayoutPath(path)) return false
     makeRoom()
     if (size() >= max) return false
-    if (options.v === 2) return openResumable(path, response, credential)
+    if (options.v === 2) return openResumable(path, response, credential, options.direct === true)
     const send = startSse(response)
     const id = randomUUID()
     let paused = false
@@ -216,7 +226,7 @@ export const createSocketBridge = (deps: SocketBridgeDeps = {}): SocketBridge =>
     const upstream: LoopbackSocket = (deps.dial ?? dialLoopbackSocket)({
       port: deps.port ?? 8639,
       path: withCredential(path, credential),
-      headers: { [RELAY_MARKER]: '1', [CAST_ACK_POST_MARKER]: '1' },
+      headers: dialHeaders(options.direct === true),
       onOpen: () => send('id', { id }),
       onMessage: (text) => {
         if (isBrowserFrame(text)) {

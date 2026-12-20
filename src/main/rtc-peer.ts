@@ -34,6 +34,7 @@ import { decodeFrame, encodeFrame } from '../shared/relay-frame'
 import { createRtcOutbox, type RtcOutbox } from './rtc-outbox'
 import { isBrowserFrame } from './socket-bridge'
 import { makeRtcBind, type RtcBind, type RtcBindSigner } from '../shared/rtc-bind'
+import { DIRECT_LINE_MARKER } from './seal-proof'
 import { ATTACH_UPLOAD_MAX, isAttachUpload } from './attachments'
 import type { RtcTurnServers } from './rtc-turn'
 import { releaseTurnAllocations } from './rtc-turn-release'
@@ -413,17 +414,23 @@ export const createRtcHost = (deps: RtcHostDeps): RtcHost => {
    * caller's id and name are its headers, so a phone's copy is dropped. The
    * pairing token is still the one credential, checked as on any request.
    */
-  const dial: BridgeDialer = (() => {
+  const dialOn = (() => {
     const inner = deps.dial ?? loopbackDialer(8639)
-    const vouched = new Set([RELAY_DEVICE_HEADER, RELAY_DEVICE_NAME_HEADER])
-    return (input, ...rest) =>
-      inner(
-        {
-          ...input,
-          headers: Object.fromEntries(Object.entries(input.headers).filter(([key]) => !vouched.has(key.toLowerCase())))
-        },
-        ...rest
-      )
+    const vouched = new Set([RELAY_DEVICE_HEADER, RELAY_DEVICE_NAME_HEADER, DIRECT_LINE_MARKER])
+    // `direct`: this link is no TURN relay now, said on every request so the sealed session it
+    // carries knows its line (seal-proof.ts · DIRECT_LINE_MARKER). The phone's copy is dropped too.
+    return (direct: () => boolean): BridgeDialer =>
+      (input, ...rest) =>
+        inner(
+          {
+            ...input,
+            headers: {
+              ...Object.fromEntries(Object.entries(input.headers).filter(([key]) => !vouched.has(key.toLowerCase()))),
+              ...(direct() ? { [DIRECT_LINE_MARKER]: '1' } : {})
+            }
+          },
+          ...rest
+        )
   })()
 
   /** A bridge on a data channel: frames in, loopback requests out, frames back. */
@@ -433,7 +440,8 @@ export const createRtcHost = (deps: RtcHostDeps): RtcHost => {
     // the link's own frames (ready, pong) ride a lane of their own.
     const link = createCanvasBridge({
       send: (line, frame) => outbox.send(channel, 'id' in frame ? `x${frame.id}` : 'link', line),
-      dial,
+      // Unnamed yet or on the node's TURN: not said to be direct.
+      dial: dialOn(() => !(life.name() ?? turnVia('')).startsWith(turnVia(''))),
       chunk: RTC_CHUNK,
       bodyMaxFor: rtcBodyMaxFor,
       bodyBudget: RTC_BODY_BUDGET

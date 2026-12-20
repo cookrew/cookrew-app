@@ -55,6 +55,19 @@ export function sealedV2Of(request: Pick<http.IncomingMessage, 'headers'>): bool
 }
 
 /**
+ * WHAT SAYS A SEALED SESSION RIDES THE DIRECT WEBRTC LINK NOW, not the relay. The link's own
+ * dialer adds it to what a link that is no TURN relay carries (rtc-peer.ts); the terminus keeps
+ * it per session, from the session's latest long read, and sets it on that session's inner
+ * requests (canvas-seal-terminus.ts). It chooses the live view's rate and nothing else
+ * (browser-cast.ts): believed outside only off the relay line, inside only beside the seal's proof.
+ */
+export const DIRECT_LINE_MARKER = 'x-cookrew-direct-line'
+
+export function sealedDirectOf(request: Pick<http.IncomingMessage, 'headers'>): boolean {
+  return request.headers[DIRECT_LINE_MARKER] === '1' && carriesSealProof(request)
+}
+
+/**
  * WHAT SAYS A REQUEST CAME DOWN THE RELAY LINE, in the clear: the canvas relay's
  * own dialer adds it (index.ts), and nothing else does. The direct WebRTC link
  * and the sealed session's inner requests carry the relay marker too, so the
