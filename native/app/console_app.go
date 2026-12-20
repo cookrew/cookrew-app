@@ -363,7 +363,7 @@ func (a *ConsoleApp) enter(id string) {
 func (a *ConsoleApp) phoneRooms() *phoneRooms {
 	return newPhoneRooms(phoneRoomsDeps{
 		Registry: func(ctx context.Context, method, path string, body any) (int, json.RawMessage) {
-			token := a.C.Session.Fresh(ctx)
+			token := a.C.Session.Usable(ctx)
 			if token == "" {
 				return 401, nil
 			}

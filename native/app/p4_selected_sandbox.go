@@ -117,7 +117,7 @@ type p4Selection struct {
 
 // p4ReadSelection is SelectedSandbox.tsx · readSelection.
 func p4ReadSelection(ctx context.Context, c *console.Console, deviceID string) p4Selection {
-	token := c.Session.Fresh(ctx)
+	token := c.Session.Usable(ctx)
 	if token == "" {
 		return p4Selection{Kind: "offline"}
 	}
