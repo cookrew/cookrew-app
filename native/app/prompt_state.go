@@ -22,6 +22,9 @@ type promptBox struct {
 	fullOpened string
 	// narrow is a phone's width (global-prompt.css · max-width 700): the pill one row, the tray floating.
 	narrow bool
+	// overLead is what the pill takes left of the box on a phone, as this frame lays it out: the
+	// agent's own menu over the box reaches over it, so its options are not cut to the box's width.
+	overLead float32
 	// termKeys is the tray keys' one gesture (p8_term_keys.go).
 	termKeys termKeyRow
 	// tipSince is when the pointer came to rest on the folded face; tipGone, a press took its tip.

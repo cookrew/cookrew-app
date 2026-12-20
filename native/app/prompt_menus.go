@@ -64,7 +64,10 @@ func (s *Store) waitBox(c *ui.Context, k Ink, to, name string, row whoRow, v *wa
 	}
 	// .wc-box sits 10 over the prompt's top (bottom: calc(100% + 10px)); this column's foot is 8,
 	// and the box's own content runs a pixel tall (MyGo's line boxes), so it starts 3 down.
-	box := ui.Column(c.Key("wait-box")).Width(float32(min(520, pw))).AlignSelf(ui.Start).Margin(0, 0, 3, 0).Padding(8, 9, 6, 9).Gap(6).Radius(k.R(12)).Background(k.Card).
+	// On a phone the box is the row less the pill (prompt_box.go): the menu takes the pill's width too,
+	// as wide as the bar, where at the box's width every option wrapped to three or four lines.
+	lead := s.pr.overLead
+	box := ui.Column(c.Key("wait-box")).Width(min(520, float32(pw)+lead)).AlignSelf(ui.Start).Margin(0, 0, 3, -lead).Padding(8, 9, 6, 9).Gap(6).Radius(k.R(12)).Background(k.Card).
 		InsetShadow(0, 0, 0, 1.5, k.Wait).Shadow(0, 10, 28, 0, k.shadow(k.Shadow)).Label(ch.Question).Transition(waitBoxIn)
 	if k.sorbet != nil {
 		box.Radius(k.R(22)).Padding(12).Gap(9)

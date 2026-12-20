@@ -109,6 +109,7 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) ui.Element {
 	// One bar (full_active.go · oneBarOn): the pill of agents | artifacts stands at the box's left
 	// on the chat page and in full view alike, in every look (gulp_pill.go); the box keeps the rest of the row.
 	icons := s.oneBarOn()
+	p.overLead = 0
 	if icons {
 		gap := float64(pillGap)
 		if narrow {
@@ -117,6 +118,9 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) ui.Element {
 		s.gulp.pillX = float32(x)
 		s.promptPill(c, k, x, footY, focused)
 		x, pw = x+pillW+gap, pw-pillW-gap
+		if narrow {
+			p.overLead = float32(pillW + gap)
+		}
 		s.gulp.words = p.inRef.Bounds(c)
 	} else {
 		steadyGap(c)
