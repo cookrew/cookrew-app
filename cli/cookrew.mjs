@@ -107,6 +107,47 @@ const socketPath =
   readSocketPointer() ??
   guessedSocket()
 
+/**
+ * How long a call waits for an app that is away for a moment: while it
+ * restarts or updates, its socket is gone (ENOENT) or left unserved
+ * (ECONNREFUSED). Nothing has been sent yet, so trying again cannot send twice.
+ */
+const APP_WAIT_MS = (() => {
+  const raw = Number(process.env.COOKREW_CLI_WAIT_MS)
+  return Number.isFinite(raw) && raw >= 0 ? raw : 30_000
+})()
+const APP_AWAY = new Set(['ENOENT', 'ECONNREFUSED'])
+
+function connectOnce(target) {
+  return new Promise((resolve, reject) => {
+    const socket = net.createConnection(target)
+    socket.once('connect', () => {
+      socket.off('error', reject)
+      resolve(socket)
+    })
+    socket.once('error', reject)
+  })
+}
+
+/** A connected socket to the app, waiting out a restart (it comes back at the same path). */
+async function connectApp() {
+  const giveUpAt = Date.now() + APP_WAIT_MS
+  let told = false
+  for (;;) {
+    try {
+      return await connectOnce(socketPath)
+    } catch (error) {
+      const windowsFile = process.platform === 'win32' && !isNamedPipe(socketPath)
+      if (windowsFile || !APP_AWAY.has(error.code) || Date.now() >= giveUpAt) unreachable(error)
+      if (!told) {
+        process.stderr.write(`cookrew: the Cookrew app is not answering (${error.code}); waiting up to ${Math.round(APP_WAIT_MS / 1000)} s for it to come back…\n`)
+        told = true
+      }
+      await new Promise((resolve) => setTimeout(resolve, 500))
+    }
+  }
+}
+
 // Everything after `--` is the exec command and never a flag or an arg.
 const argvAll = process.argv.slice(2)
 const dashDash = argvAll.indexOf('--')
@@ -362,8 +403,8 @@ function readAsked(ask) {
   return readLine(ask.prompt, ask.kind === 'hidden')
 }
 
-function openConversation(session) {
-  const socket = net.createConnection(socketPath)
+async function openConversation(session) {
+  const socket = await connectApp()
   const waiting = new Map()
   let buffer = ''
   socket.on('data', (chunk) => {
@@ -439,7 +480,7 @@ async function converse() {
   }
   const tty = process.stdin.isTTY === true && process.stdout.isTTY === true
   if (tty) startKeyboard()
-  const line = openConversation(ancestorSessionId())
+  const line = await openConversation(ancestorSessionId())
   let response = await line.send('open', {
     args,
     flags: {
@@ -505,12 +546,9 @@ const request = {
 // `cookrew mobile` also renders a QR code locally for the returned URL.
 const wantQr = cmd === 'mobile'
 
-const socket = net.createConnection(socketPath)
+const socket = await connectApp()
 let buffer = ''
-
-socket.on('connect', () => {
-  socket.write(JSON.stringify(request) + '\n')
-})
+socket.write(JSON.stringify(request) + '\n')
 
 socket.on('data', (chunk) => {
   buffer += chunk.toString('utf8')
