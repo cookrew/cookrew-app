@@ -4250,7 +4250,9 @@ function startSandboxBoot(): void {
       if (lazyTerminals.acquire(cardId)) lazyTerminals.release(cardId)
     },
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms).unref?.()),
-    now: () => Date.now()
+    now: () => Date.now(),
+    // The boot's first step time counts from this process's start (state.json `took.start`).
+    startedAt: Date.now() - process.uptime() * 1000
   }).then((outcome) => {
     if (outcome.step === 'ready') console.error('[cookrew] sandbox boot: ready')
   })

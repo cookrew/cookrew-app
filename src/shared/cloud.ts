@@ -50,6 +50,25 @@ export const SANDBOX_LIFETIME_MS = 24 * 60 * 60 * 1000
 export const SANDBOX_CAPACITY = 4
 
 /**
+ * HOW LONG A TAKEN ORDER MAY TAKE TO BE READY, from the order taken (state
+ * starting) to its agent started (state.json `ready`, after the boot's agentStep).
+ * The provider fails it then (provider-host.ts · SETUP_FOR_MS), and the registry
+ * a little after, should the provider not say so (registry · sweep).
+ *
+ * THE RULE (owner 2026-12-20: by the median of real opens): max(median × 3, p95 × 1.5).
+ * THE DATA: the live registry's cloud-sandboxes.json read 2026-12-20 18:3x, 19 orders.
+ *   · order → ready, the two ready orders (updatedAt − createdAt): 6.8 s, 6.5 s, so
+ *     join → ready about 6.5 s (ready − codeAt: 6.7 s, 6.4 s).
+ *   · order → its microVM up (codeAt − createdAt), 17 orders: 0.1 s ×14, 0.4, 0.7, 26.1 s.
+ *   · each order's open, estimated as microVM up + 6.55 s: median 6.65 s, p95 32.65 s
+ *     (the 26.1 s cold start). max(6.65 × 3, 32.65 × 1.5) = max(19.95, 48.98) ≈ 50 s.
+ * Was 15 minutes. Orders now keep readyAt and their boot's step times (registry ·
+ * StoredOrder); scripts/sandbox-open-times.mjs reads them and answers the rule again.
+ * A boot that cannot make this is a boot to make faster, not a reason to raise it.
+ */
+export const SANDBOX_SETUP_FOR_MS = 50_000
+
+/**
  * A model pass lives a day (security review 2026-11-29): the app renews it once
  * less than a quarter of its life is left (six hours). Short, so a revoked jti
  * need be kept only until its own exp, and the revocation list is bounded by

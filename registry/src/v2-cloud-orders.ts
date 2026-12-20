@@ -1,7 +1,8 @@
 import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
-import { USER_SANDBOXES_AT_ONCE, type OrderState, type SandboxOrder } from '../../src/shared/cloud'
+import { SANDBOX_SETUP_FOR_MS, USER_SANDBOXES_AT_ONCE, type OrderState, type SandboxOrder } from '../../src/shared/cloud'
+import type { BootTook } from '../../src/shared/sandbox'
 import { writeAtomically } from './v2-cloud-file'
 
 /**
@@ -67,7 +68,23 @@ export interface StoredOrder extends SandboxOrder {
   readonly endingAt?: number
   /** When its join code was minted: one per order. */
   readonly codeAt?: number
+  /**
+   * WHEN IT MOVED, kept for good (2026-12-20): updatedAt is overwritten by every
+   * later move, so an ended order no longer said how long it took to open. Taken
+   * (starting), joined, ready; and the boot's own step times, as its provider sent
+   * them with ready (shared/sandbox.ts · BootTook). Counted by
+   * scripts/sandbox-open-times.mjs; no reader of an order sees them.
+   */
+  readonly startedAt?: number
+  readonly joinedAt?: number
+  readonly readyAt?: number
+  readonly boot?: BootTook
 }
+
+/** A taken order its provider never said ready or failed: failed by the registry this long after it was taken. */
+export const SETUP_LATE_MS = SANDBOX_SETUP_FOR_MS + 30_000
+/** What it says. */
+export const SETUP_LATE = 'The sandbox did not finish setting up in time; try again.'
 
 export type OrderActor = 'provider' | 'user' | 'registry'
 
@@ -253,7 +270,7 @@ export class CloudOrders {
   }
 
   /** One move by one hand. `error` is kept only on a failure, already cleaned. */
-  move(id: string, to: OrderState, actor: OrderActor, error: string | null = null): Out<'not_found' | 'bad_move'> {
+  move(id: string, to: OrderState, actor: OrderActor, error: string | null = null, boot: BootTook | null = null): Out<'not_found' | 'bad_move'> {
     const order = this.get(id)
     if (order === null) return { ok: false, reason: 'not_found' }
     if (!mayMove(order.state, to, actor)) return { ok: false, reason: 'bad_move' }
@@ -262,6 +279,8 @@ export class CloudOrders {
       ...order,
       state: to,
       updatedAt: at,
+      ...(to === 'starting' ? { startedAt: at } : {}),
+      ...(to === 'ready' ? { readyAt: at, ...(boot ? { boot } : {}) } : {}),
       ...(to === 'ending' ? { endingAt: at } : {}),
       ...(to === 'failed' ? { error: error ?? order.error } : {})
     })
@@ -272,7 +291,8 @@ export class CloudOrders {
     const order = this.get(id)
     if (order === null) return { ok: false, reason: 'not_found' }
     if (order.deviceId !== null || !mayMove(order.state, 'joined', 'registry')) return { ok: false, reason: 'bad_move' }
-    return this.write({ ...order, state: 'joined', deviceId, updatedAt: this.now() })
+    const at = this.now()
+    return this.write({ ...order, state: 'joined', deviceId, updatedAt: at, joinedAt: at })
   }
 
   /** Its join code is minted: only in starting, and only once. */
@@ -293,6 +313,13 @@ export class CloudOrders {
     const at = this.now()
     for (const order of this.orders) {
       if (order.state === 'queued' && at - order.createdAt >= QUEUED_WAIT_MS) this.move(order.id, 'failed', 'registry', NO_SLOT)
+      // A PROVIDER THAT NEVER SAYS (2026-12-20, order UJbDmbRE: joined at 17:34:39, its sandbox gone a
+      // minute later, its provider out of calls and silent): the order sat joined for good, holding its
+      // user's one sandbox and a slot. Failed here once its provider had its own deadline and a margin.
+      // Its device is revoked as any failed order's; its microVM goes at the provider's next reconcile.
+      if ((order.state === 'starting' || order.state === 'joined') && at - (order.startedAt ?? order.createdAt) >= SETUP_LATE_MS) {
+        this.move(order.id, 'failed', 'registry', SETUP_LATE)
+      }
     }
     for (const order of this.orders) {
       if (order.state !== 'ending' && isLiveState(order.state) && at >= order.endsAt) this.move(order.id, 'ending', 'registry')

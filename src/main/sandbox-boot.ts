@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, rmSync } from 'node:fs'
 import path from 'node:path'
 import type { LiveValues } from '../shared/launch-settings'
-import { BOOT_FILE, BOOT_JOIN_CODE, BOOT_STATE, SANDBOX_WORKSPACE_DIR, parseBootFile, parseBootState, type SandboxBootFile, type SandboxBootState, type SandboxStep } from '../shared/sandbox'
+import { BOOT_FILE, BOOT_JOIN_CODE, BOOT_STATE, SANDBOX_WORKSPACE_DIR, parseBootFile, parseBootState, type BootTook, type SandboxBootFile, type SandboxBootState, type SandboxStep } from '../shared/sandbox'
 import { MODELS_PROVIDER_ID, OFFICIAL_MODELS, type HostedMark } from '../shared/cloud'
 import { writeFileAtomic } from './atomic-file'
 
@@ -38,6 +38,18 @@ const CONNECT_MOST_MS = 20_000
 /** How long the catalog is watched for the model the host named. */
 const MODEL_FOR_MS = 60_000
 const MODEL_EVERY_MS = 3_000
+/**
+ * A CLOUD ORDER'S BOOT FITS ITS DEADLINE (shared/cloud.ts · SANDBOX_SETUP_FOR_MS,
+ * 50 s from the order taken, a cold microVM up to ~26 s of it). Its official
+ * models are asked for at most this long, so a registry that does not answer is
+ * said in the sandbox's own words before the deadline speaks; the model is
+ * watched for at most CLOUD_MODEL_FOR_MS, a second apart (the two ready orders
+ * of 2026-12-20 booted whole in ~6.5 s). Self-hosted sandboxes keep the minutes
+ * above: no order's deadline is theirs.
+ */
+export const OFFICIAL_FOR_MS = 15_000
+const CLOUD_MODEL_FOR_MS = 8_000
+const CLOUD_MODEL_EVERY_MS = 1_000
 
 export type JoinAnswer = { ok: true } | { ok: false; why: string }
 export type ConnectResult = { readonly ok: true; readonly providerId: string } | { readonly ok: false; readonly why: string }
@@ -93,6 +105,8 @@ export interface SandboxBootDeps {
   wake?(cardId: string): void
   sleep(ms: number): Promise<void>
   now(): number
+  /** When this app's process started: the boot's `took.start` counts from it; absent, none is written. */
+  readonly startedAt?: number
 }
 
 export type BootOutcome = { step: SandboxStep; error?: string }
@@ -192,7 +206,7 @@ async function officialStep(deps: SandboxBootDeps, cloud: NonNullable<SandboxBoo
   const marked = deps.hostedMark
   if (!marked) throw new BootFailure(BOOT_WORDS.notHosted)
   if (!ask) throw new BootFailure('This sandbox’s Cookrew cannot use Cookrew Cloud models. Update the template.')
-  const until = deps.now() + CONNECT_FOR_MS
+  const until = deps.now() + OFFICIAL_FOR_MS
   let wait = CONNECT_FIRST_MS
   let why = 'it did not answer.'
   for (;;) {
@@ -225,14 +239,15 @@ async function connectStep(deps: SandboxBootDeps, boot: SandboxBootFile): Promis
 }
 
 /** The model, once the catalog shows it. Not there in time: new cards stay as they are, and the boot goes on. */
-async function modelStep(deps: SandboxBootDeps, model: string | null, providerId: string, preset: string): Promise<void> {
-  const until = deps.now() + MODEL_FOR_MS
+async function modelStep(deps: SandboxBootDeps, model: string | null, providerId: string, preset: string, cloud = false): Promise<void> {
+  const every = cloud ? CLOUD_MODEL_EVERY_MS : MODEL_EVERY_MS
+  const until = deps.now() + (cloud ? CLOUD_MODEL_FOR_MS : MODEL_FOR_MS)
   for (;;) {
     const catalog = await deps.models().catch((): readonly string[] => [])
     const named = model === null ? hostModelFor(preset, providerId, catalog) : catalogModel(model, providerId, catalog)
     if (named !== null) return deps.setDefaultModel(named)
-    if (deps.now() + MODEL_EVERY_MS > until) break
-    await deps.sleep(MODEL_EVERY_MS)
+    if (deps.now() + every > until) break
+    await deps.sleep(every)
   }
   console.error(`[cookrew] sandbox boot: ${model === null ? 'no model of the host' : `the model ${model}`} showed in the catalog; new cards keep their own`)
 }
@@ -326,21 +341,35 @@ export async function runSandboxBoot(deps: SandboxBootDeps): Promise<BootOutcome
     mark('failed', { error: 'The sandbox’s boot file is missing or unreadable.' })
     return { step: 'failed', error: 'The sandbox’s boot file is missing or unreadable.' }
   }
+  // Each step's time, written with the step (state.json `took`): what makes an open slow is read by step.
+  const took: Record<string, number> = {}
+  let stepAt = deps.now()
+  if (deps.startedAt !== undefined) took.start = Math.max(0, stepAt - deps.startedAt)
+  const timed = (step: string): { took: BootTook } => {
+    const at = deps.now()
+    took[step] = at - stepAt
+    stepAt = at
+    return { took: { ...took } as BootTook }
+  }
   try {
-    mark('joined', { deviceId: await joinStep(deps, boot) })
+    const deviceId = await joinStep(deps, boot)
+    mark('joined', { deviceId, ...timed('join') })
     liveStep(deps, boot.cloud !== undefined)
     if (boot.cloud) {
       // Hosted by another account: its Magpie is not this sandbox's to use; Cookrew Cloud's models are.
-      await modelStep(deps, await officialStep(deps, boot.cloud), MODELS_PROVIDER_ID, boot.agent?.preset ?? '')
+      await modelStep(deps, await officialStep(deps, boot.cloud), MODELS_PROVIDER_ID, boot.agent?.preset ?? '', true)
     } else {
       const providerId = await connectStep(deps, boot)
       // The host's choice, or one of its own picked here: an agent card with no model is not routed at all.
       if (boot.model || boot.agent) await modelStep(deps, boot.model || null, providerId, boot.agent?.preset ?? '')
     }
-    mark('magpie')
-    mark('workspace', { workspaceId: workspaceStep(deps, boot) })
+    mark('magpie', timed('models'))
+    const workspaceId = workspaceStep(deps, boot)
+    mark('workspace', { workspaceId, ...timed('workspace') })
     const cardId = agentStep(deps, boot, progress.workspaceId ?? '')
-    if (cardId !== null) mark('agent', { cardId })
+    const agentTook = timed('agent')
+    if (cardId !== null) mark('agent', { cardId, ...agentTook })
+    else progress = { ...progress, ...agentTook }
     wakeAll(deps, progress.workspaceId)
     mark('ready')
     return { step: 'ready' }

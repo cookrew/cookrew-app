@@ -6,6 +6,7 @@ import { refusedAsSandbox } from './v2-sandbox'
 import { isProviderDevice, modelsOffered, offerView, offersOf, readOffer } from './v2-cloud'
 import { ORDERS_LISTED_MAX, orderView } from './v2-cloud-orders'
 import { MODELS_ORIGIN, MODELS_PROVIDER_ID, OFFICIAL_MODELS, USER_DAILY_CREDIT, shownSentence, type ModelKeys } from '../../src/shared/cloud'
+import { parseBootTook } from '../../src/shared/sandbox'
 
 /**
  * COOKREW CLOUD — THE ROUTES (src/shared/cloud.ts, "registry routes").
@@ -291,7 +292,9 @@ function moveOrder(ctx: V2Context, id: string, body: Record<string, unknown>): v
     return
   }
   const error = (state as ProviderState) === 'failed' ? shownSentence(body.error) : null
-  const out = v2.cloud.orders.move(id, state as ProviderState, 'provider', error)
+  // A ready move may carry the boot's step times: numbers only, each checked (parseBootTook), kept for counting.
+  const boot = (state as ProviderState) === 'ready' ? parseBootTook(body.boot) : null
+  const out = v2.cloud.orders.move(id, state as ProviderState, 'provider', error, boot)
   if (!out.ok) {
     refuse(response, out.reason === 'bad_move' ? 409 : 404, out.reason)
     return

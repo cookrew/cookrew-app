@@ -106,7 +106,14 @@ describe('runSandboxBoot', () => {
       'card Claude Code Claude /home/user/work/main Say hello'
     ])
     expect(w.states.map((s) => s.step)).toEqual(['joined', 'magpie', 'workspace', 'agent', 'ready'])
-    expect(w.states[w.states.length - 1]).toEqual({ step: 'ready', deviceId: 'dev-sandbox', workspaceId: 'ws-new', cardId: 'card-1', at: 1_000 })
+    expect(w.states[w.states.length - 1]).toEqual({
+      step: 'ready',
+      deviceId: 'dev-sandbox',
+      workspaceId: 'ws-new',
+      cardId: 'card-1',
+      at: 1_000,
+      took: { join: 0, models: 0, workspace: 0, agent: 0 }
+    })
   })
 
   // Owner 2026-12-02/12-18/12-20: ONE workspace, born right. The store seeded

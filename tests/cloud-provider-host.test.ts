@@ -148,10 +148,11 @@ describe('a queued order', () => {
     reg.calls.length = 0
     expect(await p.round()).toBe('ok')
     expect(reg.calls).toEqual(['GET /v2/provider/orders?wait=1'])
-    box.setState('isb-1', { step: 'ready', deviceId: 'dev-ann', at: 5 })
+    // Its boot's step times go with the ready, for the registry to count.
+    box.setState('isb-1', { step: 'ready', deviceId: 'dev-ann', at: 5, took: { join: 2400, models: 1800 } })
     reg.calls.length = 0
     await p.round()
-    expect(reg.calls).toEqual(['GET /v2/provider/orders?wait=1', 'POST /v2/provider/orders/ord-1/state {"state":"ready"}'])
+    expect(reg.calls).toEqual(['GET /v2/provider/orders?wait=1', 'POST /v2/provider/orders/ord-1/state {"state":"ready","boot":{"join":2400,"models":1800}}'])
     expect(reg.orders.get('ord-1')?.state).toBe('ready')
   })
 
@@ -190,13 +191,15 @@ describe('a queued order', () => {
     const { p, reg, box, clock } = provider()
     reg.add('ord-1')
     await p.round()
+    // Two silences that together pass SILENT_FOR_MS, still inside the setup deadline (50 s).
+    const half = (SILENT_FOR_MS + SETUP_FOR_MS) / 4
     box.boxes[0].dead = true
     await p.round()
-    clock.at += SILENT_FOR_MS
+    clock.at += half
     box.boxes[0].dead = false
     await p.round()
     box.boxes[0].dead = true
-    clock.at += SILENT_FOR_MS
+    clock.at += half
     await p.round()
     expect(reg.orders.get('ord-1')).toMatchObject({ state: 'starting' })
     expect(box.boxes[0].killed).toBe(false)

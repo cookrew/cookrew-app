@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { forgetGrantRests } from '../registry/src/v2-device-grant'
-import { CLOUD_ORDERS_FILE, CloudOrders, ENDED_KEEP_MS, ENDING_GRACE_MS, QUEUED_WAIT_MS } from '../registry/src/v2-cloud-orders'
+import { CLOUD_ORDERS_FILE, CloudOrders, ENDED_KEEP_MS, ENDING_GRACE_MS, QUEUED_WAIT_MS, SETUP_LATE, SETUP_LATE_MS } from '../registry/src/v2-cloud-orders'
 import { OFFICIAL_PROVIDER_ACCOUNT, SANDBOX_LIFETIME_MS, type SandboxOrder } from '../src/shared/cloud'
 import { PASSWORD, bearer, bodyOf, cloudWorld, device, errorOf, fullOffer, type CloudWorld, type Signed } from './registry-v2-cloud-world'
 
@@ -314,5 +314,48 @@ describe('kept across a restart, and bounded', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
+  })
+})
+
+describe('a taken order its provider never settles (2026-12-20, order UJbDmbRE)', () => {
+  async function joinedIn(world: CloudWorld, provider: Signed): Promise<{ user: Signed; placed: SandboxOrder; vm: Signed }> {
+    const user = await world.host()
+    const placed = await bodyOf<SandboxOrder>(await world.call('POST', '/v2/me/cloud-sandboxes', { provider: provider.deviceId }, bearer(user.token)))
+    expect((await world.call('POST', `/v2/provider/orders/${placed.id}/state`, { state: 'starting' }, bearer(provider.token))).status).toBe(200)
+    const code = await bodyOf<{ code: string }>(await world.call('POST', `/v2/provider/orders/${placed.id}/join-code`, {}, bearer(provider.token)))
+    const vm = await world.joined(user, code.code)
+    return { user, placed, vm }
+  }
+
+  it('is failed by the registry once its provider’s deadline and the margin are past, its device revoked and its user free to order', async () => {
+    const { world, provider } = await up()
+    const { user, placed, vm } = await joinedIn(world, provider)
+    const taken = world.v2.cloud.orders.get(placed.id)?.startedAt ?? 0
+    expect(world.v2.cloud.orders.get(placed.id)?.joinedAt).toBeGreaterThanOrEqual(taken)
+    world.clock.now = taken + SETUP_LATE_MS - 1
+    world.v2.cloud.sweep()
+    expect(stateOf(world, placed.id)).toBe('joined')
+    world.clock.now = taken + SETUP_LATE_MS
+    world.v2.cloud.sweep()
+    expect(stateOf(world, placed.id)).toBe('failed')
+    expect(world.v2.cloud.orders.get(placed.id)?.error).toBe(SETUP_LATE)
+    expect(hasDevice(world, user, vm.deviceId)).toBe(false)
+    expect((await world.call('POST', '/v2/me/cloud-sandboxes', { provider: provider.deviceId }, bearer(user.token))).status).toBe(201)
+  })
+
+  it('a ready order keeps when it was taken, joined and ready, and its boot’s step times, checked', async () => {
+    const { world, provider } = await up()
+    const { placed } = await joinedIn(world, provider)
+    world.clock.now += 6_500
+    const boot = { start: 900, join: 2_400, models: 1_800, workspace: 40, agent: 300, extra: 5, bad: -1 }
+    expect((await world.call('POST', `/v2/provider/orders/${placed.id}/state`, { state: 'ready', boot: { ...boot, agent: 'x', workspace: 1e12 } }, bearer(provider.token))).status).toBe(200)
+    const held = world.v2.cloud.orders.get(placed.id)
+    expect(held?.readyAt).toBe(world.clock.now)
+    expect((held?.readyAt ?? 0) - (held?.startedAt ?? 0)).toBeGreaterThanOrEqual(6_500)
+    expect(held?.boot).toEqual({ start: 900, join: 2_400, models: 1_800 })
+    // A ready order is the provider's to settle: the setup deadline no longer applies.
+    world.clock.now += SETUP_LATE_MS
+    world.v2.cloud.sweep()
+    expect(stateOf(world, placed.id)).toBe('ready')
   })
 })
