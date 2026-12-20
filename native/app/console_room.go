@@ -90,7 +90,7 @@ func (a *ConsoleApp) openRoom(room p4RoomView) {
 func (a *ConsoleApp) standRoom(r *consoleRoom, g *console.GuestRelay, client *api.Client) {
 	st := &Store{SchemeAuto: true, Native: a.Native, PickToSend: a.PickToSend, PhoneEar: a.PhoneEar, stop: StopAgents}
 	st.PathRelayed, st.PathMachines, st.PathDesktop = true, true, "@"+r.room.Account+"’s sandbox"
-	st.member = &roomMember{owner: r.room.Account, say: func(words string, done func(string)) {
+	st.member = &roomMember{owner: r.room.Account, reads: newMemberReads(a.keptStore(), r.room.Account, r.room.DeviceID), say: func(words string, done func(string)) {
 		go func() {
 			ctx, cancel := context.WithTimeout(a.ctx, 30*time.Second)
 			defer cancel()
@@ -101,6 +101,14 @@ func (a *ConsoleApp) standRoom(r *consoleRoom, g *console.GuestRelay, client *ap
 	ctx, cancel := context.WithCancel(a.ctx)
 	r.st, r.stop, r.state = st, cancel, "open"
 	st.Run(ctx, &source.Remote{API: client, RoomLoose: true}, a.update)
+}
+
+// keptStore is where this page or phone keeps its own things (localStorage, the app's file); nil in tests.
+func (a *ConsoleApp) keptStore() keptKV {
+	if a.C == nil {
+		return nil
+	}
+	return a.C.Kept
 }
 
 // roomSay posts a line in the room (an ask of its agent with @agent); "" when said, else the room's word for why not.

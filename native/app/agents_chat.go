@@ -153,7 +153,10 @@ func (s *Store) chatWantsOwner(a FleetAgent) bool {
 
 func (s *Store) chatReadCurrent(a FleetAgent) bool {
 	at, ok := s.chatReadAt[a.ID]
-	return ok && at.phase == s.slipSince(a) && at.since == chatPhaseSince(a)
+	if ok && at.phase == s.slipSince(a) && at.since == chatPhaseSince(a) {
+		return true
+	}
+	return s.member != nil && s.memberReadCurrent(a)
 }
 
 func (s *Store) chatUnread(a FleetAgent) bool {
@@ -164,7 +167,7 @@ func (s *Store) chatUnread(a FleetAgent) bool {
 		// A fresh install has no in-memory acknowledgements. Use the Mac's
 		// persisted mark once the reply it describes is in the ledger.
 		reply := s.latestChatReply(a)
-		return reply == nil || reply.SeenAt == nil
+		return reply == nil || !s.turnSeen(a, *reply)
 	}
 	if s.slipUnreadOffline(a) {
 		return true
@@ -172,7 +175,7 @@ func (s *Store) chatUnread(a FleetAgent) bool {
 	// A block that stood in the timeline stays until its last reply is read.
 	if s.chatShown[a.ID] {
 		reply := s.latestChatReply(a)
-		return reply != nil && reply.SeenAt == nil
+		return reply != nil && !s.turnSeen(a, *reply)
 	}
 	return false
 }
@@ -242,6 +245,11 @@ const (
 
 func (s *Store) chatMarkRead(a FleetAgent) {
 	if !s.chatUnread(a) {
+		return
+	}
+	// A room member's read is their own: kept on their device, never written to the sandbox.
+	if s.member != nil {
+		s.memberMarkRead(a)
 		return
 	}
 	book, ok := s.src.(source.HitlBook)

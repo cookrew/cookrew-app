@@ -170,7 +170,7 @@ func (s *Store) slipUnreadOffline(a FleetAgent) bool {
 	recs := s.slipTurns(a)
 	for i := len(recs) - 1; i >= 0; i-- {
 		if strings.TrimSpace(recs[i].Reply) != "" {
-			return recs[i].SeenAt == nil
+			return !s.turnSeen(a, recs[i])
 		}
 	}
 	act, ok := s.Activity[a.ID]
