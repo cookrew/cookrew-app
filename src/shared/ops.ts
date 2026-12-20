@@ -13,6 +13,8 @@
  * scope, other claims), nor the other way round.
  */
 
+import { createHash } from 'node:crypto'
+
 export const OPS_PASS_SCOPE = 'ops'
 export const OPS_PASS_AUDIENCE = 'cookrew-models-ops'
 export const OPS_PASS_TTL_MS = 2 * 60 * 1000
@@ -37,14 +39,26 @@ export const OPS_HISTORY_DAYS = 30
 export interface OpsDaySpend {
   /** The upstream's calendar day (its reset clock), YYYY-MM-DD. */
   readonly day: string
-  /** Credits per username that day. */
+  /** Credits per username that day (today), or per opsUserKey (history). */
   readonly users: Readonly<Record<string, number>>
   readonly global: number
 }
 
+/**
+ * WHAT HISTORY IS KEPT UNDER (security review L3): not the username, its
+ * digest — exactly the registry's digest of a deleted name (v2-accounts.ts ·
+ * retiredDigest), which the registry already keeps for good so the name stays
+ * taken. A deleted user's past spend therefore says nothing the registry does
+ * not already hold, and no name is in the history file. The registry joins a
+ * live account by computing the same digest.
+ */
+export const opsUserKey = (username: string): string =>
+  createHash('sha256').update(`cookrew-retired:${username.trim().toLowerCase()}`).digest('hex')
+
 export interface OpsUsage {
+  /** Keyed by username: the ledger's own day. */
   readonly today: OpsDaySpend
-  /** Up to OPS_HISTORY_DAYS days before today, newest first. Only days the gateway has kept. */
+  /** Up to OPS_HISTORY_DAYS days before today, newest first, keyed by opsUserKey. Only days the gateway has kept. */
   readonly history: readonly OpsDaySpend[]
   readonly userDailyCredit: number
   readonly globalDailyCredit: number

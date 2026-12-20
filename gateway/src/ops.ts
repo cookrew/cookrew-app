@@ -5,7 +5,7 @@ import { OPS_HISTORY_DAYS, OPS_USAGE_PATH, type OpsDaySpend, type OpsUsage } fro
 import { passesIn } from './auth'
 import type { KeyRing } from './keys'
 import type { Ledger } from './ledger'
-import type { LedgerHistory } from './ledger-history'
+import { byKey, type LedgerHistory } from './ledger-history'
 import type { Log } from './log'
 import { verifyOpsPass } from './pass'
 import { sendJson, sendRefusal } from './respond'
@@ -51,7 +51,10 @@ async function operator(deps: OpsDeps, req: IncomingMessage, now: number): Promi
 
 /** Today from the books, then the books' other days, then the history, one entry a day, newest first. */
 export function opsUsage(deps: Pick<OpsDeps, 'ledger' | 'history' | 'userDailyCredit' | 'globalDailyCredit'>): OpsUsage {
-  const { today, kept } = deps.ledger.report()
+  const report = deps.ledger.report()
+  const { today } = report
+  // The books' other days (yesterday) go out keyed as history is: no name for a past day leaves the gateway.
+  const kept = report.kept.map((day) => ({ ...day, users: byKey(day.users) }))
   const older = (deps.history?.before(today.day) ?? []).filter((d) => !kept.some((k) => k.day === d.day))
   const history: OpsDaySpend[] = [...kept, ...older].sort((a, b) => (a.day < b.day ? 1 : -1)).slice(0, OPS_HISTORY_DAYS)
   const since = [deps.history?.since() ?? null, ...kept.map((k) => k.day)].filter((d): d is string => d !== null).sort()[0] ?? null

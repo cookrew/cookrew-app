@@ -5,6 +5,7 @@ import path from 'node:path'
 import { openLedger } from '../src/ledger'
 import { openLedgerHistory } from '../src/ledger-history'
 import { opsUsage } from '../src/ops'
+import { opsUserKey } from '../../src/shared/ops'
 import { silentLog } from '../src/log'
 import { NOW, signClaims } from './support/pass-kit'
 import { ask, chat, makeWorld, PRICE, type World } from './support/world'
@@ -100,14 +101,19 @@ describe('ledger history', () => {
       if (ask.ok) ledger.settle(ask.id, 5)
       const usage = opsUsage({ ledger, history, userDailyCredit: 1e9, globalDailyCredit: 1e10 })
       expect(usage.today).toEqual({ day: '2026-12-05', users: { bob: 5 }, global: 5 })
-      expect(usage.history.map((d) => [d.day, d.users.ada])).toEqual([
+      const ada = opsUserKey('ada')
+      expect(usage.history.map((d) => [d.day, d.users[ada]])).toEqual([
         ['2026-12-04', 103],
         ['2026-12-03', 102],
         ['2026-12-02', 101],
         ['2026-12-01', 100]
       ])
       expect(usage.historySince).toBe('2026-12-01')
-      expect(JSON.parse(readFileSync(path.join(dir, 'state', 'ledger-history.json'), 'utf8')).days['2026-12-01']).toEqual({ users: { ada: 100 }, global: 100 })
+      // Kept by the deleted-name digest, never by name (review L3).
+      const file = readFileSync(path.join(dir, 'state', 'ledger-history.json'), 'utf8')
+      expect(JSON.parse(file).days['2026-12-01']).toEqual({ users: { [ada]: 100 }, global: 100 })
+      expect(file).not.toContain('ada')
+      expect(JSON.stringify(usage.history)).not.toContain('"ada"')
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }

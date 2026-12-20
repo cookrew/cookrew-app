@@ -1,4 +1,4 @@
-import type { OpsUsage } from '../../src/shared/ops'
+import { opsUserKey, type OpsUsage } from '../../src/shared/ops'
 import type { OpsAuditEntry } from './ops-audit'
 import type { OpsSummary, OpsUser } from './ops-view'
 import { esc } from './site-shell'
@@ -43,7 +43,8 @@ const pct = (part: number, whole: number): string => (whole <= 0 ? '—' : `${Ma
 export function rowsOf(users: readonly OpsUser[], usage: OpsUsage | null): OpsRow[] {
   return users.map((user) => {
     const today = usage?.today.users[user.username] ?? 0
-    const past = (usage?.history ?? []).reduce((total, day) => total + (day.users[user.username] ?? 0), 0)
+    const key = opsUserKey(user.username)
+    const past = (usage?.history ?? []).reduce((total, day) => total + (day.users[key] ?? 0), 0)
     return { ...user, todayCredits: today, credits30: today + past }
   })
 }
