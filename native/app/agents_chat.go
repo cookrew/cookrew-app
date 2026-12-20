@@ -969,11 +969,19 @@ func (s *Store) chatWords(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent
 		}
 	})
 	if status == "working" {
+		said := ""
 		if turn.Latest != nil && turn.Latest.Tone == "working" {
-			if said := strings.TrimSpace(turn.Latest.Text); said != "" && said != "Working…" {
-				ui.Text(c, said).FontSize(13.5).TextColor(k.InkSoft).Wrap().MaxLines(3)
+			if t := strings.TrimSpace(turn.Latest.Text); t != "Working…" {
+				said = t
 			}
 		}
+		// The line keeps its place while the agent works, said or not: it came and went every few
+		// seconds ("Beaming_ (50s · 96 tokens)"), and Reply and Stop under it jumped ~23 px, so a
+		// press aimed at Stop landed on the feed (QA 0.8.218: a member's Stop "did nothing").
+		if said == "" {
+			said = " "
+		}
+		ui.Text(c.Key("chat-working-"+a.ID), said).FontSize(13.5).TextColor(k.InkSoft).Wrap().MaxLines(3)
 		if n := len(turn.Tools); n > 0 {
 			chatCaption(c, k, "›_ "+turn.Tools[n-1], k.Muted)
 		}
