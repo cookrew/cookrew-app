@@ -67,6 +67,8 @@ type FleetSnapshot struct {
 		Name       string         `json:"name"`
 		AppVersion *string        `json:"appVersion"`
 		Profile    MachineProfile `json:"profile"`
+		// Credit is today's model credit, said only by a machine that spends it (dock_credit.go).
+		Credit *MachineCredit `json:"credit,omitempty"`
 	} `json:"machine"`
 	FocusedWorkspaceID *string          `json:"focusedWorkspaceId"`
 	Workspaces         []FleetWorkspace `json:"workspaces"`

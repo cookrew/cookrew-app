@@ -307,6 +307,11 @@ func (s *Store) dockMachine(c *ui.Context, k Ink, m *Machine, wide, read bool, f
 		words := dockGaugeWords(m)
 		if !read {
 			words = m.Says()
+		} else if credit, tone := creditWords(creditOf(m)); credit != "" {
+			ui.Text(c, credit).Font(Mono).FontSize(9.5).TextColor(creditInk(k, tone)).SingleLine().Shrink(0)
+			if tone == "hot" {
+				words = "" // out of credit: the line says that, whole
+			}
 		}
 		ui.Text(c, words).Font(Mono).FontSize(9.5).TextColor(k.Muted).SingleLine().Shrink(1).MinWidth(0)
 		s.dockMachineActs(c, k, m, focus)
