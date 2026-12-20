@@ -15,6 +15,11 @@ import (
 const (
 	accountEvery = 60 * time.Second
 	remoteEvery  = 15 * time.Second
+	// A machine just made (a sandbox order gone ready) is looked for at once and
+	// then this often, until it is read or arriveFor has passed: it does not wait
+	// for the next minute's list.
+	arriveEvery = 1500 * time.Millisecond
+	arriveFor   = 45 * time.Second
 )
 
 type accountAnswer struct {
@@ -37,17 +42,40 @@ func (s *Store) runAccount(ctx context.Context) {
 		list = a.Machines
 		s.update(func() { s.applyAccount(list) })
 	}
+	readOne := func(m AccountMachine) bool {
+		c, cancel := context.WithTimeout(ctx, 10*time.Second)
+		fleet, ferr := s.src.FleetOf(c, m.ID)
+		gauges, _ := s.src.GaugesOf(c, m.ID)
+		cancel()
+		id := m.ID
+		s.update(func() { s.applyRemote(id, fleet, ferr == nil, gauges) })
+		return ferr == nil && len(fleet) > 0 && string(fleet) != "null"
+	}
 	readRemote := func() {
 		for _, m := range list {
-			if m.Current || !m.Online {
-				continue
+			if !m.Current && m.Online {
+				readOne(m)
 			}
-			c, cancel := context.WithTimeout(ctx, 10*time.Second)
-			fleet, ferr := s.src.FleetOf(c, m.ID)
-			gauges, _ := s.src.GaugesOf(c, m.ID)
-			cancel()
-			id := m.ID
-			s.update(func() { s.applyRemote(id, fleet, ferr == nil, gauges) })
+		}
+	}
+	// arrive reads the list and the new machine until it answers (arriveEvery, arriveFor).
+	arrive := func(id string) {
+		until := time.Now().Add(arriveFor)
+		for {
+			readList()
+			for _, m := range list {
+				if m.ID == id && !m.Current && m.Online && readOne(m) {
+					return
+				}
+			}
+			if time.Now().After(until) {
+				return
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(arriveEvery):
+			}
 		}
 	}
 	readList()
@@ -63,6 +91,8 @@ func (s *Store) runAccount(ctx context.Context) {
 			readList()
 		case <-remoteTick.C:
 			readRemote()
+		case id := <-s.accountArrive:
+			arrive(id)
 		}
 	}
 }
@@ -134,5 +164,22 @@ func (s *Store) applyRemote(id string, fleet json.RawMessage, ok bool, gauges js
 				m.Gauges = &g
 			}
 		}
+	}
+}
+
+// machineArriving asks runAccount to look for a machine just made now, not at the
+// next minute's list (a sandbox order gone ready: its device is not on the page yet).
+func (s *Store) machineArriving(id string) {
+	if s.accountArrive == nil || id == "" {
+		return
+	}
+	for i := range s.Machines {
+		if s.Machines[i].ID == id && s.Machines[i].Snapshot != nil {
+			return
+		}
+	}
+	select {
+	case s.accountArrive <- id:
+	default: // one already asked; its look reads the list again
 	}
 }

@@ -434,6 +434,8 @@ type Store struct {
 	replica p2Replica
 	// fleetGap: this machine's feed missed a delta and was asked to start over; deltas wait for its snapshot.
 	fleetGap bool
+	// accountArrive: a machine just made, for runAccount to look for now (machineArriving).
+	accountArrive chan string
 }
 
 type Updater func(fn func())
@@ -446,6 +448,7 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 		// A room member's app reads the room's canvas and nothing of the sandbox's account,
 		// first run, watches or window picker (shared/room-guest-routes.ts · MEMBER_VIEW_ROUTES).
 		s.refreshAccount()
+		s.accountArrive = make(chan string, 1)
 		go s.runAccount(ctx)
 		go s.runFirstRun(ctx)
 		go s.loadWatches(ctx)

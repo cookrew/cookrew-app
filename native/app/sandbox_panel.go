@@ -15,6 +15,7 @@ import (
 
 const (
 	sandboxRefresh     = 3 * time.Second
+	sandboxStarting    = time.Second // an order on its way to ready is read every second
 	sandboxSlowRefresh = 30 * time.Second
 	endingSlow         = 5 * time.Minute
 	noticeFor          = 10 * time.Second
@@ -68,6 +69,10 @@ func cloudAnswer(raw json.RawMessage, err error, value any) (why string) {
 
 func moving(o sandboxOrder) bool {
 	return o.State == "queued" || o.State == "starting" || o.State == "joined" || o.State == "ending"
+}
+
+func starting(o sandboxOrder) bool {
+	return o.State == "queued" || o.State == "starting" || o.State == "joined"
 }
 
 func (s *Store) sandboxes() (*sandboxPanel, source.CloudSandboxes) {
@@ -138,6 +143,12 @@ func (s *Store) setOrders(p *sandboxPanel, answered []sandboxOrder) {
 		}
 	}
 	p.orders = orders
+	for _, o := range orders {
+		// Ready: its device is looked for at once, not at the next minute's machine list.
+		if o.State == "ready" && o.DeviceID != nil {
+			s.machineArriving(*o.DeviceID)
+		}
+	}
 	if notice != "" {
 		s.sandboxSay(p, notice)
 	}
@@ -165,6 +176,9 @@ func (s *Store) scheduleSandboxes(p *sandboxPanel) {
 		return
 	}
 	wait := sandboxRefresh
+	if slices.ContainsFunc(p.orders, starting) {
+		wait = sandboxStarting
+	}
 	if p.slow != "" {
 		wait = sandboxSlowRefresh
 	}
