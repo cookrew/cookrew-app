@@ -29,6 +29,7 @@ func (s *Store) viewSized(c *ui.Context, ww, wh float32) {
 	s.p2ReplicaBoot()
 	s.m17LookPass() // replies and changes looked at, snoozes' ends (m17_hitl_bar.go)
 	s.railPipUpdate(c.Now())
+	s.railPipWake(c) // a frame each refresh only while a picture rises or flies
 	RegisterFonts()
 	k := mobileInk(InkOf(s.pageSkin(), s.night(c)), ww)
 	setFaceLook(k) // every face this frame wears the skin's face look (skin_poi.go · faceLook)

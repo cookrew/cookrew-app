@@ -229,6 +229,46 @@ func (s *Store) railPipUpdate(now time.Time) {
 	s.railPip.items = out
 }
 
+// railPipDue is what the pictures need of the frames to come: one each refresh while a
+// picture rises or flies, else one when the next of them changes phase (wait; 0 with
+// nothing due). A picture at rest moves nothing, and asks for nothing until then.
+func railPipDue(items []*railPipItem, now time.Time) (moving bool, wait time.Duration) {
+	var next time.Time
+	for _, it := range items {
+		var at time.Time
+		switch {
+		case it.phase == railPipRising, it.phase == railPipLeaving && it.seen:
+			moving = true
+			continue
+		case it.phase == railPipLeaving:
+			at = it.land.Add(railPipLeave) // never drawn: nothing flies, it is let go then
+		case now.Sub(it.first) < railPipMinDwell:
+			at = it.first.Add(railPipMinDwell)
+		default:
+			at = it.acted.Add(railPipQuiet + time.Millisecond)
+		}
+		if next.IsZero() || at.Before(next) {
+			next = at
+		}
+	}
+	if moving || next.IsZero() {
+		return moving, 0
+	}
+	return false, max(next.Sub(now), time.Millisecond)
+}
+
+// railPipWake asks for those frames (after railPipUpdate, once a frame). Before, every
+// frame with a picture up asked for the next: a crew that kept writing to one card kept
+// the whole page building, a core's worth.
+func (s *Store) railPipWake(c *ui.Context) {
+	switch moving, wait := railPipDue(s.railPip.items, c.Now()); {
+	case moving:
+		c.Invalidate()
+	case wait > 0:
+		c.After(wait)
+	}
+}
+
 // railPipView draws the live pictures inside the panel's box, its bottom right corner,
 // newest in front. A leaving picture is not drawn here: it flies over the whole
 // stage, out of the panel, to the bar (railPipFlights).
@@ -271,7 +311,6 @@ func (s *Store) railPipView(c *ui.Context, k Ink, box railBox, w, h float32) {
 		it.sx, it.sy, it.sw, it.sh, it.seen = box.x+x, box.y+y, cw, ch, true
 		s.railPipCard(c, k, it, x, y, cw, ch, alpha)
 	}
-	c.Invalidate()
 }
 
 // railPipFlights draws the leaving pictures over the stage (after the bar, above it):
@@ -297,9 +336,6 @@ func (s *Store) railPipFlights(c *ui.Context, k Ink) {
 		ui.Box(c).Absolute().Left(0).Top(0).Size(1, 1).ZIndex(90).PassThrough().Children(func() {
 			s.railPipCard(c, k, it, x, y, w, h, 1-0.15*e)
 		})
-	}
-	if len(s.railPip.items) > 0 {
-		c.Invalidate()
 	}
 }
 
