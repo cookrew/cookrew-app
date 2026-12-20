@@ -2,11 +2,14 @@ package app
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"math"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/cookrew/cookrew-app/native/core/api"
 	"github.com/cookrew/cookrew-app/native/core/source"
 	"github.com/egoist/mygo/ui"
 )
@@ -142,6 +145,41 @@ func (s *Store) looseTakes(to string, plan sendPlan, text string, item *promptAr
 	return false
 }
 
+// memberLoose is a room member's send on the chat page: the room's Active board as the owner has
+// it (owner 12-20: 「我在active视图发的消息，其他被邀请用户收不到」). Words with no @ wait in the
+// sandbox's pile under the member's user id, and an @ while words wait takes them in. False: the
+// member's send goes on as before (an @ with nothing waiting, words for the box's own agent).
+func (s *Store) memberLoose(to string, rows []whoRow) bool {
+	if to != "" || !s.looseOn() || s.pr.newPick {
+		return false
+	}
+	text := *s.promptDraft(to)
+	arts, item := s.promptArtifacts(), s.attachedItem(to)
+	plan := planSend(text, to, s.full, mentionIn(text, to, rows))
+	return s.looseTakes(to, plan, text, item, arts, rows)
+}
+
+// looseMayDrop: the room's owner (or anyone at home) takes any waiting word back; a room member only their own.
+func (s *Store) looseMayDrop(w source.LooseWord) bool {
+	return s.loose.taking == "" && (s.member == nil || (w.Who != "" && w.Who == s.looseWho()))
+}
+
+// looseRefusal says why words did not go: for a room member, the room's own sentence for its
+// refusal (agent_owner_only while the owner's collaboration is off, room_ended, …).
+func (s *Store) looseRefusal(head string, err error) string {
+	var he *api.HTTPError
+	if s.member == nil || !errors.As(err, &he) {
+		return head + err.Error()
+	}
+	var said struct {
+		Error string `json:"error"`
+	}
+	if json.Unmarshal([]byte(he.Body), &said) != nil || said.Error == "" {
+		return head + err.Error()
+	}
+	return p7ChatErrorSentence(said.Error, s.member.owner)
+}
+
 // looseWho is who this box speaks as: the signed-in account's user id (its name when it has
 // no id), "" signed out. Every word in the pile, and every line an agent takes, carries it.
 func (s *Store) looseWho() string {
@@ -182,7 +220,7 @@ func (s *Store) looseNext() {
 		s.loose.adding = false
 		if err != nil {
 			next.back()
-			s.promptError("Not said: " + err.Error())
+			s.promptError(s.looseRefusal("Not said: ", err))
 		} else if s.loose.ws == next.ws {
 			s.loose.gen++
 			s.loose.words = append(s.loose.words, w)
@@ -243,7 +281,7 @@ func (s *Store) looseTakeNow(id, words, who string, back func()) {
 		defer s.looseNext()
 		if err != nil {
 			back()
-			s.promptError("Not sent: " + err.Error())
+			s.promptError(s.looseRefusal("Not sent: ", err))
 			return
 		}
 		s.markSent(id, words)
@@ -316,7 +354,7 @@ func (s *Store) looseFeed(c *ui.Context, k Ink, width float32) {
 			c.AnimationFrame()
 		}
 		for _, w := range s.loose.words {
-			s.looseBubble(c, k, w, width, s.loose.taking == "").Transition(slipIn)
+			s.looseBubble(c, k, w, width, s.looseMayDrop(w)).Transition(slipIn)
 		}
 		if len(s.loose.words) > 0 && !(k.sorbet != nil && s.pr.trayUp) {
 			line := "Waiting for an @ · the next agent you @ takes these in"

@@ -290,3 +290,35 @@ func TestLooseWordsOnAPhone(t *testing.T) {
 	}
 	shot(t, tt, "loose-phone.png")
 }
+
+// A ROOM MEMBER SHARES THE ACTIVE BOARD (owner 12-20: 「我在active视图发的消息，其他被邀请用户收不到」):
+// the owner's waiting words stand in the member's feed, the member's own no-@ words join them, and
+// only the member's own carry the × to take back.
+func TestRoomMemberSharesTheActiveBoard(t *testing.T) {
+	s, src, tt, pump, cancel := looseStore(t)
+	defer cancel()
+	s.account.status.Username = "tutu365"
+	asked := 0
+	s.member = &roomMember{owner: "anvztor", say: func(string, func(string)) { asked++ }}
+	src.LooseAdd(context.Background(), "", "你们在干嘛", "anvztor")
+	pump("the owner's word", func() bool {
+		s.looseRefresh(s.openWorkspace().ID, true) // a read already on its way would have missed it
+		return len(s.loose.words) == 1
+	})
+
+	*s.promptDraft("") = "我也看看"
+	s.promptSubmit("", s.promptRows())
+	pump("the member's word waiting", func() bool { return len(s.loose.words) == 2 })
+	if asked != 0 || s.loose.words[1].Who != "tutu365" {
+		t.Fatalf("a member's no-@ words went to the room's chat (%d) or lost their speaker: %+v", asked, s.loose.words)
+	}
+	if s.looseMayDrop(s.loose.words[0]) || !s.looseMayDrop(s.loose.words[1]) {
+		t.Fatal("a member may take back the owner's word, or not their own")
+	}
+	tt.Frame()
+	tt.Frame()
+	if texts := strings.Join(tt.Texts(), "\n"); !strings.Contains(texts, "anvztor · ") || !strings.Contains(texts, "tutu365 · ") {
+		t.Fatalf("the board does not show both speakers: %q", tt.Texts())
+	}
+	shot(t, tt, "loose-member.png")
+}

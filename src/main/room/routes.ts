@@ -5,6 +5,8 @@ import { isGuestPath, isMemberViewRoute } from '../../shared/room-guest-routes'
 import { handleCardRoute, isCardPath } from './card-routes'
 import type { GuestGate } from './guest-gate'
 import type { RoomCards } from './room-cards'
+import type { LooseDoor } from '../loose-words'
+import { isLooseRead, looseOp, looseRead, looseWrite, type RoomLoose } from './room-loose'
 import { MEMBERS_DEADLINE_MS, type MemberStanding, type RoomMembers } from './room-members'
 import type { RoomService } from './room-service'
 
@@ -48,6 +50,8 @@ export interface RoomDoor {
    * Absent: a member reads the room's chat and cards only.
    */
   readonly workspaceId?: () => string | null
+  /** The sandbox's Active-board pile (main/loose-words.ts), shared by the room (room-loose.ts); absent: none. */
+  readonly loose?: () => LooseDoor | null
 }
 
 /**
@@ -76,6 +80,8 @@ export interface RoomRouteDeps {
   /** Who asked; `fresh` asks the member list again unless it was read in the last 2 s (a change is about to be made). */
   readonly caller: (options?: { readonly fresh?: boolean }) => Promise<RoomCallerAnswer>
   readonly now?: () => number
+  /** The room's Active-board words (room-loose.ts); absent or null: their reads and writes are 404. */
+  readonly loose?: RoomLoose | null
 }
 
 /** A body holding one message: far under this. */
@@ -139,7 +145,7 @@ export async function handleGuestRequest(
     return standing === 'in' ? { role: 'guest', username: identity.username, exp: identity.exp } : null
   }
   if (isMemberViewRoute(request.method ?? 'GET', `${url.pathname.slice(1)}${url.search}`)) return memberViewOf(response, door, await caller(), deps.now)
-  await handleRoomRoutes(request, response, url, { room: door?.service ?? null, cards: door?.cards ?? null, caller, ...(deps.now ? { now: deps.now } : {}) })
+  await handleRoomRoutes(request, response, url, { room: door?.service ?? null, cards: door?.cards ?? null, caller, loose: roomLooseOf(door), ...(deps.now ? { now: deps.now } : {}) })
   return true
 }
 
@@ -289,22 +295,41 @@ export async function handleRoomRoutes(request: http.IncomingMessage, response: 
       respondJson(response, refused.status, refused.body)
       return true
     }
-    return post(request, response, room, caller, now)
+    return post(request, response, room, caller, now, deps.loose)
   }
   if (route === 'info') respondJson(response, 200, await room.info())
+  else if (route === 'messages' && isLooseRead(url)) looseRead(response, deps.loose)
   else if (route === 'messages') respondJson(response, 200, { messages: room.messages(afterOf(url), limitOf(url)) })
   else if (route === 'diff') respondJson(response, 200, await room.diff())
   else stream(request, response, url, room, caller, now)
   return true
 }
 
-async function post(request: http.IncomingMessage, response: http.ServerResponse, room: RoomService, caller: RoomCaller, now: () => number): Promise<boolean> {
+/** The room's pile and the workspace it is for, when the door keeps both. */
+function roomLooseOf(door: RoomDoor | null): RoomLoose | null {
+  const pile = door?.loose?.() ?? null
+  return pile && door?.workspaceId ? { door: pile, workspaceId: door.workspaceId } : null
+}
+
+async function post(
+  request: http.IncomingMessage,
+  response: http.ServerResponse,
+  room: RoomService,
+  caller: RoomCaller,
+  now: () => number,
+  loose?: RoomLoose | null
+): Promise<boolean> {
   const author: RoomAuthor = { username: caller.username, role: caller.role }
   let body: unknown
   try {
     body = await readJson<unknown>(request, BODY_MAX)
   } catch {
     respondJson(response, 400, { error: 'The message could not be read.' })
+    return true
+  }
+  // Words for the Active board, not the chat (room-loose.ts): said as the caller, never as the body says.
+  if (looseOp(body) !== null) {
+    await looseWrite(response, room, caller, body as Record<string, unknown>, loose)
     return true
   }
   // The text and nothing else: an `author` in the body is not read at all.
