@@ -149,6 +149,7 @@ func (s *Store) window(c *ui.Context, k Ink, ww, wh float32) {
 			if s.closing != "" {
 				s.confirmClose(c, k, ww, wh)
 			}
+			s.sandboxRemoveSheets(c, k, ww, wh)
 			s.teamSheetsView(c, k, ww, wh)
 			s.m13View(c, k, ww, wh)
 			if s.board != nil {

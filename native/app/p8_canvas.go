@@ -45,7 +45,7 @@ func (s *Store) pendingTile(c *ui.Context, k Ink, p *sandboxPanel, o sandboxOrde
 			return
 		}
 		label, removing := sandboxRemoveWords(p, o)
-		button("dc-order-act-"+id, label, p.busy != "" || removing || o.State == "ending", func() { s.endSandbox(p, id) })
+		button("dc-order-act-"+id, label, p.busy != "" || removing || o.State == "ending", func() { s.askRemoveSandbox(p, id) })
 	})
 }
 

@@ -38,6 +38,8 @@ type sandboxPanel struct {
 	endedByMe     map[string]string
 	endingSince   map[string]time.Time
 	watching      bool
+	// confirm is the Remove the sheet asks about (sandbox_remove_confirm.go); nil when none.
+	confirm *sandboxConfirm
 }
 
 // cloudAnswer reads {ok, value} | {ok:false, why} | {ok:false, reason} (desktopSandboxes · answer, answerOf).

@@ -635,7 +635,7 @@ func (s *Store) dockOrderActOf(p *sandboxPanel, o sandboxOrder) (label, key stri
 		return sandboxWords("dismiss"), "dock-dismiss-" + id, false, func() { s.dismissOrder(p, id) }
 	}
 	label, removing := sandboxRemoveWords(p, o)
-	return label, "dock-remove-" + id, p.busy != "" || removing || o.State == "ending", func() { s.endSandbox(p, id) }
+	return label, "dock-remove-" + id, p.busy != "" || removing || o.State == "ending", func() { s.askRemoveSandbox(p, id) }
 }
 
 // dockFocus is the sandbox the foot's Share and Remove act on: the current sandbox,
