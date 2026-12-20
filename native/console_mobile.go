@@ -80,8 +80,50 @@ func consoleShell() *app.ConsoleApp {
 	shell.PickToSend = pickPhotos
 	// The mic hears on the phone itself (the system's recognizer); its words go as typed ones do.
 	shell.PhoneEar = speech.New()
+	// The phone's own notifications (app/phone_notes.go): a tap opens the agent it told of.
+	notes := newMobileNotes()
+	shell.PhoneNotes = notes
+	mygo.App.OnNotificationClick(shell.PhoneNoteClicked)
 	return shell
 }
+
+// mobileNotes is the phone's notification centre through MyGo; in front follows the app's activity.
+type mobileNotes struct {
+	front atomic.Bool
+	mu    sync.Mutex
+	shown map[string]*mygo.Notification
+}
+
+func newMobileNotes() *mobileNotes {
+	n := &mobileNotes{shown: map[string]*mygo.Notification{}}
+	n.front.Store(true)
+	mygo.App.OnDidBecomeActive(func() { n.front.Store(true) })
+	mygo.App.OnDidResignActive(func() { n.front.Store(false) })
+	return n
+}
+
+func (n *mobileNotes) Show(id, title, body string) error {
+	note := mygo.NewNotification(mygo.NotificationOptions{ID: id, Title: title, Body: body})
+	if err := note.Show(); err != nil {
+		return err
+	}
+	n.mu.Lock()
+	n.shown[id] = note
+	n.mu.Unlock()
+	return nil
+}
+
+func (n *mobileNotes) Close(id string) {
+	n.mu.Lock()
+	note := n.shown[id]
+	delete(n.shown, id)
+	n.mu.Unlock()
+	if note != nil {
+		note.Close()
+	}
+}
+
+func (n *mobileNotes) InFront() bool { return n.front.Load() }
 
 // dataFile is a file in the app's data folder (created on first use).
 func dataFile(name string) string {
