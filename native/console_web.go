@@ -66,6 +66,7 @@ func consoleShell() *app.ConsoleApp {
 		UserAgent: win.Get("navigator").Get("userAgent").String(),
 		Navigate:  func(u string) { loc.Call("assign", u) },
 		Passkey:   webPasskey(), Router: router,
+		Direct: console.RTCDirect,
 	})
 	// Another tab renewed, signed out, or signed in: this one follows (console-session.ts · reread).
 	win.Call("addEventListener", "storage", js.FuncOf(func(_ js.Value, a []js.Value) any {

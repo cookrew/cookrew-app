@@ -97,8 +97,13 @@ type Relay struct {
 	// Device is this console's own device key: a sandbox of the account is dialled sealed with it
 	// (device mode, machine-road.ts), no code held and nothing paired. Nil: never.
 	Device func(ctx context.Context) (Device, error)
+	// Direct opens a machine's direct line (direct.go). Nil: every session stays on the relay.
+	Direct DirectDial
+	// DirectEvery shortens the waits between looks for a direct line in tests.
+	DirectEvery time.Duration
 
 	mu        sync.Mutex
+	directs   map[string]DirectLine
 	links     map[string]*sealLink
 	fails     map[string]int
 	sandboxes map[string]bool
@@ -249,7 +254,7 @@ func (r *Relay) sealed(ctx context.Context, machine string) (*seal2.Link, error)
 	r.mu.Unlock()
 	carrier := seal2.Carrier{
 		URL:        func(p string) string { return r.Base(machine) + p },
-		Do:         func(req *http.Request) (*http.Response, error) { return r.plain(req) },
+		Do:         func(req *http.Request) (*http.Response, error) { return r.carry(machine, req) },
 		RetryEvery: r.RetryEvery,
 	}
 	shake, cancel := context.WithTimeout(context.Background(), 20*time.Second)
@@ -263,6 +268,7 @@ func (r *Relay) sealed(ctx context.Context, machine string) (*seal2.Link, error)
 		_ = r.Kept.Set(pinKey(machine), "2")
 		entry.link = seal2.RunLink(carrier, started, nil)
 		delete(r.fails, machine)
+		go r.seekDirect(machine, entry.link)
 	} else {
 		r.fails[machine]++
 		entry.failedAt = time.Now()

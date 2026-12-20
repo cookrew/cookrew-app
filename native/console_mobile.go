@@ -59,6 +59,8 @@ func consoleShell() *app.ConsoleApp {
 		// The sign-in is COLLECTED by this app (signin-ux 12-08): the phone's browser answers
 		// the request and is told to go back; the app, which holds the verifier, takes the session.
 		AppBack: true,
+		// On the same network as the machine the session leaves the relay (console · direct.go).
+		Direct: console.RTCDirect,
 	})
 	traceConsole(c)
 	collect := collector(c)

@@ -5,10 +5,13 @@
 // devices level makes (/api/fleet, /api/fleet/gauges).
 //
 // node fake-mac.mjs '<config json>'  → prints {"port":N} once listening.
-// config: { code: b64u 32 bytes, machineId, grant, fleet, gauges, sealedOnly?, device? }
+// config: { code: b64u 32 bytes, machineId, grant, fleet, gauges, sealedOnly?, device?, rtc? }
 // device: true makes it a sandbox in device mode too (seal-device.ts · relayVouches): its own
 // Ed25519 key (its id printed as "deviceId"), any device the relay names let in, its "http"
 // streams going in with a token of their own (sandbox-owner-seal.ts).
+// rtc: true gives it the REAL end of a direct link too (rtc-peer.ts on werift, answering on
+// loopback): POST /api/rtc/offer inside the sealed session, the binding signed with a key of its
+// own whose id is printed as "rtcDevice", and the link's requests dialled to this Mac's own door.
 // GET /__log answers what the machine was asked: [{path, sealed, auth}].
 // POST /api/artifacts/file answers the size and sha256 of the body it was sent.
 import { build } from 'esbuild'
@@ -29,10 +32,42 @@ const { outputFiles: [out] } = await build({
 const v = await import(`data:text/javascript;base64,${Buffer.from(out.contents).toString('base64')}`)
 
 const config = JSON.parse(process.argv[2] ?? '{}')
+
+// The direct link's end, bundled only when asked (werift is large). Its requests go to `port` with
+// the bridge's marker, as main's go to 8639, so the sealed terminus takes the session's from it.
+async function rtcEnd(port) {
+  const { createRequire } = await import('node:module')
+  const { generateKeyPairSync, sign } = await import('node:crypto')
+  const source = `
+export { createRtcHost } from './src/main/rtc-peer.ts'
+export { deviceIdOfKey } from './src/shared/rtc-bind.ts'
+export { readRtcOfferBody } from './src/shared/rtc-offer-body.ts'
+`
+  const { outputFiles: [built] } = await build({
+    absWorkingDir: repo, stdin: { contents: source, resolveDir: repo, loader: 'ts' }, bundle: true, format: 'esm',
+    platform: 'node', write: false, logLevel: 'error', external: ['electron'],
+    banner: { js: 'const require = globalThis.__fakeMacRequire;' },
+  })
+  globalThis.__fakeMacRequire = createRequire(repo)
+  const r = await import(`data:text/javascript;base64,${Buffer.from(built.contents).toString('base64')}`)
+  const { privateKey, publicKey } = generateKeyPairSync('ed25519')
+  const jwk = { kty: 'OKP', crv: 'Ed25519', x: publicKey.export({ format: 'jwk' }).x }
+  const id = await r.deviceIdOfKey(jwk)
+  const host = r.createRtcHost({
+    hosts: () => ['127.0.0.1'],
+    deviceId: () => id,
+    signer: () => ({ jwk, sign: (message) => sign(null, Buffer.from(message, 'utf8'), privateKey).toString('base64url') }),
+    dial: v.loopbackDialer(port, '127.0.0.1'),
+    log: (line) => process.stderr.write(`mac rtc: ${line}\n`),
+  })
+  return { host, device: id, read: r.readRtcOfferBody }
+}
 const code = Buffer.from(config.code, 'base64url')
 const log = []
 const tokens = new Set()
 const challenges = new Map()
+/** The direct link's host, once the door it dials is listening (config.rtc). */
+let rtc = null
 
 const json = (res, status, body) => {
   res.writeHead(status, { 'content-type': 'application/json' })
@@ -97,6 +132,20 @@ const machine = async (req, res, sealed) => {
     log.push({ path: url.pathname, seat: url.searchParams.get('seat'), body })
     if (config.refuseTerminals) return json(res, 400, { error: config.refuseTerminals })
     return json(res, 200, { id: `t-${log.length}` })
+  }
+  // The knock for a direct link (mobile-api.ts · /api/rtc/offer): only from inside a sealed session.
+  if (url.pathname === '/api/rtc/offer' && req.method === 'POST' && rtc) {
+    if (!sealed) return json(res, 403, { error: 'sealed session required' })
+    const offer = rtc.read(await readJson(req))
+    if (offer === null) return json(res, 400, { error: 'sdp is required' })
+    try {
+      const sdp = await rtc.host.answer(offer.sdp, { turn: offer.turn, stun: offer.stun === true })
+      if (sdp === null) return json(res, 503, { error: 'no direct link offered' })
+      const bind = rtc.host.bind(offer.sdp, sdp)
+      return json(res, 200, bind === null ? { sdp } : { sdp, bind })
+    } catch {
+      return json(res, 400, { error: 'offer not accepted' })
+    }
   }
   // A file going up (mobile-api.ts · /api/artifacts/file): what arrived, by size and hash.
   if (url.pathname === '/api/artifacts/file' && req.method === 'POST') {
@@ -178,6 +227,11 @@ const outer = http.createServer((req, res) => {
   void machine(req, res, false)
 })
 await new Promise((resolve) => outer.listen(0, '127.0.0.1', resolve))
-process.stdout.write(JSON.stringify({ port: outer.address().port, ...(device ? { deviceId: device.deviceId } : {}) }) + '\n')
+if (config.rtc) rtc = await rtcEnd(outer.address().port)
+process.stdout.write(JSON.stringify({
+  port: outer.address().port,
+  ...(device ? { deviceId: device.deviceId } : {}),
+  ...(rtc ? { rtcDevice: rtc.device } : {}),
+}) + '\n')
 process.stdin.on('end', () => process.exit(0))
 process.stdin.resume()

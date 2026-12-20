@@ -1,0 +1,228 @@
+package console
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/cookrew/cookrew-app/native/core/seal2"
+)
+
+// A MACHINE'S DIRECT LINE (the React console's path/rtc-adopt.ts, plane-switch.ts).
+//
+// The sealed session to a machine is carried by the relay: every record crosses
+// it, twice for a press and the picture after it. The Mac also answers a
+// WebRTC knock sent through that same session (mobile-api.ts · /api/rtc/offer,
+// rtc-peer.ts), and the data channel that opens then carries the relay's own
+// requests straight between the two (LAN, tailnet, or through the NATs). The
+// session is not its line (seal2 · Rehome): once a direct line is up the
+// session's records go over it, and when it ends they go through the relay
+// again, with nothing asked twice or lost. The relay stays the way in, the way
+// back, and the only way for a machine that offers no direct line.
+//
+// The knock is the plain one (shared/rtc-offer-body.ts · {sdp}): the Mac
+// answers on its LAN and tailnet addresses and allocates nothing, so the line
+// opens where the two share a network. Off it, both ends would need the relay
+// node's STUN (the old console's relay-node-book.ts), which this console does
+// not read yet: there the session stays on the relay.
+
+// DirectLine is one open direct line to a machine (core/rtcplane · Bridge).
+type DirectLine interface {
+	// Do sends a request whose URL path is the machine's own path.
+	Do(*http.Request) (*http.Response, error)
+	// Done closes when the line has ended, however it ended.
+	Done() <-chan struct{}
+	// Via names what the line runs on, as the Mac said it (a LAN address, direct:stun, turn:<node>).
+	Via() string
+	Close()
+}
+
+// DirectKnock sends one offer to the machine through its sealed session: the
+// body of POST /api/rtc/offer in, the status and the answer's body out.
+type DirectKnock func(ctx context.Context, body []byte) (status int, answer []byte, err error)
+
+// DirectDial opens a direct line to a machine, knocking with knock.
+type DirectDial func(ctx context.Context, machine string, knock DirectKnock) (DirectLine, error)
+
+// How a direct line is looked for (the old console's race-loop.ts, in short):
+// at once when the session opens, then again after waits that grow while
+// nothing opens.
+const (
+	directDialTimeout = 20 * time.Second
+	directFirstWait   = 30 * time.Second
+	directLongestWait = 10 * time.Minute
+	directAfterEnd    = 2 * time.Second
+	directKnockMax    = 256 * 1024
+)
+
+// directWait is how long to wait after so many rounds in a row found no line.
+func directWait(misses int) time.Duration {
+	wait := directFirstWait
+	for i := 1; i < misses && wait < directLongestWait; i++ {
+		wait *= 2
+	}
+	return min(wait, directLongestWait)
+}
+
+// directLine is the machine's open direct line, or nil.
+func (r *Relay) directLine(machine string) DirectLine {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.directs[machine]
+}
+
+// DirectVia names the direct line a machine's session runs on; "" on the relay.
+func (r *Relay) DirectVia(machine string) string {
+	if line := r.directLine(machine); line != nil {
+		return line.Via()
+	}
+	return ""
+}
+
+func (r *Relay) setDirect(machine string, line DirectLine) {
+	r.mu.Lock()
+	if r.directs == nil {
+		r.directs = map[string]DirectLine{}
+	}
+	r.directs[machine] = line
+	r.mu.Unlock()
+}
+
+// dropDirect lets a machine's line go, if it is still that one.
+func (r *Relay) dropDirect(machine string, line DirectLine) {
+	r.mu.Lock()
+	if r.directs[machine] == line {
+		delete(r.directs, machine)
+	}
+	r.mu.Unlock()
+	line.Close()
+}
+
+// carry sends one of a sealed session's own requests: over the machine's
+// direct line while it has one, through the relay otherwise. A line that fails
+// a request is let go, and that request goes through the relay.
+func (r *Relay) carry(machine string, req *http.Request) (*http.Response, error) {
+	line := r.directLine(machine)
+	if line == nil {
+		return r.plain(req)
+	}
+	_, route, ok := r.machineOf(req.URL.String())
+	if !ok {
+		return r.plain(req)
+	}
+	out := req.Clone(req.Context())
+	u := *req.URL
+	u.Path, u.RawPath = "/"+route, ""
+	if at := strings.IndexByte(route, '?'); at >= 0 {
+		u.Path, u.RawQuery = "/"+route[:at], route[at+1:]
+	}
+	out.URL = &u
+	res, err := line.Do(out)
+	if err == nil {
+		return res, nil
+	}
+	if req.Context().Err() != nil {
+		return nil, err // the asker went away: not the line's doing
+	}
+	r.dropDirect(machine, line)
+	if req.GetBody != nil {
+		body, berr := req.GetBody()
+		if berr != nil {
+			return nil, err
+		}
+		req.Body = body
+	} else if req.Body != nil && req.Body != http.NoBody {
+		return nil, err // its body is spent: the session sends it again by itself
+	}
+	return r.plain(req)
+}
+
+// knockThrough is the knock of a machine: the offer posted through its sealed session.
+func (r *Relay) knockThrough(machine string) DirectKnock {
+	return func(ctx context.Context, body []byte) (int, []byte, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, r.Base(machine)+"/api/rtc/offer", bytes.NewReader(body))
+		if err != nil {
+			return 0, nil, err
+		}
+		req.Header.Set("content-type", "application/json")
+		res, err := r.RoundTrip(req)
+		if err != nil {
+			return 0, nil, err
+		}
+		defer res.Body.Close()
+		answer, err := io.ReadAll(io.LimitReader(res.Body, directKnockMax+1))
+		if err != nil {
+			return 0, nil, err
+		}
+		if len(answer) > directKnockMax {
+			return 0, nil, errors.New("the machine's answer is too long")
+		}
+		return res.StatusCode, answer, nil
+	}
+}
+
+// seekDirect looks for a direct line for as long as the session lives: one
+// line at a time, the session moved onto it when it opens and back when it ends.
+func (r *Relay) seekDirect(machine string, link *seal2.Link) {
+	dial := r.Direct
+	if dial == nil {
+		return
+	}
+	wait := r.DirectEvery
+	sleep := func(d time.Duration) bool {
+		if wait > 0 {
+			d = wait
+		}
+		t := time.NewTimer(d)
+		defer t.Stop()
+		select {
+		case <-t.C:
+			return !link.Conn.Closed()
+		case <-link.Done():
+			return false
+		}
+	}
+	// Every knock ends with the session.
+	alive, ended := context.WithCancel(context.Background())
+	defer ended()
+	go func() {
+		select {
+		case <-link.Done():
+			ended()
+		case <-alive.Done():
+		}
+	}()
+	misses := 0
+	for !link.Conn.Closed() {
+		ctx, cancel := context.WithTimeout(alive, directDialTimeout)
+		line, err := dial(ctx, machine, r.knockThrough(machine))
+		cancel()
+		if err != nil || line == nil {
+			misses++
+			if !sleep(directWait(misses)) {
+				return
+			}
+			continue
+		}
+		misses = 0
+		if link.Conn.Closed() {
+			line.Close()
+			return
+		}
+		r.setDirect(machine, line)
+		link.Rehome()
+		select {
+		case <-line.Done():
+		case <-link.Done():
+		}
+		r.dropDirect(machine, line)
+		link.Rehome() // what was being read on it is asked again, through the relay
+		if !sleep(directAfterEnd) {
+			return
+		}
+	}
+}
