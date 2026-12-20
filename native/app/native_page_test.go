@@ -182,6 +182,28 @@ func TestALinkThePersonFollowsBecomesTheCardsPage(t *testing.T) {
 	}
 }
 
+// A sign-in's return is spent by whichever engine loads it first: Chrome must
+// not load it too (owner 2026-12-20: Google and GitHub bounced back in a second).
+func TestASignInReturnIsNotFollowedByChrome(t *testing.T) {
+	native := &fakeNative{ready: true}
+	s, v := nativeStore(t, "https://auth.cookrew.dev/?request=r1", native)
+	ui.Render(func(c *ui.Context) { v.pageView(c, InkOf(s.Skin, false), "page", 600, 400) }, 600, 400, 1)
+	native.shown[0].Navigated("https://auth.cookrew.dev/v2/oauth/github/callback?code=abc&state=xyz")
+	native.shown[0].Navigated("https://auth.cookrew.dev/?request=r1&continue=1")
+	if card := s.itemCard("c1"); card.URL != "https://auth.cookrew.dev/?request=r1" {
+		t.Fatalf("the card followed a one-time address: %s", card.URL)
+	}
+	time.Sleep(200 * time.Millisecond)
+	if p := s.src.(*cookieSource).patches(); len(p) != 0 {
+		t.Fatalf("Chrome was told to load a one-time address: %+v", p)
+	}
+	// The next ordinary address is followed as before.
+	native.shown[0].Navigated("https://auth.cookrew.dev/account")
+	if card := s.itemCard("c1"); card.URL != "https://auth.cookrew.dev/account" {
+		t.Fatalf("the card did not catch up: %s", card.URL)
+	}
+}
+
 func TestACursorOnANamedRowFollowsTheRowTheWebViewLaysOut(t *testing.T) {
 	held := withSignal(nil, sig("q", "fill", 900, 200, map[string]any{
 		"label": "L5 · Fix the login", "own": true,
