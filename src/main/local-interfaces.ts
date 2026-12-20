@@ -16,21 +16,33 @@ import { isTailnetAddress } from './tailscale'
 import { publishedAddresses, type LocalInterface } from '../shared/interface-kind'
 
 /**
+ * How long one read is reused. Every request asks (the Host gate reads the
+ * addresses live), and each ask walked every interface of the Mac: 3% of the
+ * main thread's busy time, measured 2026-12-20. A second is far inside the
+ * ten the network watch takes to notice a change, so the answer is as live
+ * as before for anything that acts on it.
+ */
+export const INTERFACES_KEPT_MS = 1_000
+let kept: { readonly at: number; readonly found: readonly LocalInterface[] } | null = null
+
+/**
  * Every non-internal IPv4 interface, with the name and mask still attached.
  *
  * IPv4 only, as before: the phone reaches this Mac over v4 on a LAN, and the
  * one v6 address that matters — the tailnet's — arrives from Tailscale's own
  * status rather than from here.
  */
-export function localInterfaces(): LocalInterface[] {
+export function localInterfaces(now: number = Date.now(), read: () => ReturnType<typeof networkInterfaces> = networkInterfaces): LocalInterface[] {
+  if (kept !== null && now >= kept.at && now - kept.at < INTERFACES_KEPT_MS) return [...kept.found]
   const found: LocalInterface[] = []
-  for (const [name, list] of Object.entries(networkInterfaces())) {
+  for (const [name, list] of Object.entries(read())) {
     for (const net of list ?? []) {
       if (net.family !== 'IPv4' || net.internal) continue
       found.push({ name, address: net.address, netmask: net.netmask })
     }
   }
-  return found
+  kept = { at: now, found }
+  return [...found]
 }
 
 /**
