@@ -5,7 +5,7 @@
 import type { EventEmitter } from 'node:events'
 import type { AgentTuning } from '../../shared/agent-tuning'
 import type { GitInfo, TerminalNodeData } from '../../shared/model'
-import type { Harness, MachineDisplay, MachineProfile } from '../../shared/fleet'
+import type { Harness, MachineCredit, MachineDisplay, MachineProfile } from '../../shared/fleet'
 import type { MonitorInfo } from '../../shared/monitors'
 import { runningCount, type SubagentInfo } from '../../shared/subagents'
 import type { BoardSources } from '../board-index'
@@ -34,8 +34,10 @@ export interface FleetRuntime {
     profile: () => MachineProfile
     /** Its display in points, read each time (zoom draws the screen at its proportions); absent off Electron. */
     display?: () => MachineDisplay | null
+    /** Today's model credit, read each time; absent or null where the machine spends none. */
+    credit?: () => MachineCredit | null
   }
-  /** Subscribe to the profile probe's answer (it lands once, shortly after start). */
+  /** Subscribe to the profile probe's answer (it lands once, shortly after start), and to the credit moving. */
   onProfile?: (listener: () => void) => () => void
   scrub?: Scrub
   observe?: (ms: number) => void
@@ -100,7 +102,14 @@ export function levelsSourcesFrom(runtime: FleetRuntime): FleetSources {
     machine: () => {
       const profile = runtime.machine.profile()
       const display = runtime.machine.display?.() ?? null
-      return { name: runtime.machine.name() ?? profile.label ?? 'This desktop', appVersion: runtime.machine.appVersion, profile, ...(display ? { display } : {}) }
+      const credit = runtime.machine.credit?.() ?? null
+      return {
+        name: runtime.machine.name() ?? profile.label ?? 'This desktop',
+        appVersion: runtime.machine.appVersion,
+        profile,
+        ...(display ? { display } : {}),
+        ...(credit ? { credit } : {})
+      }
     },
     onChange: (listener) => {
       for (const signal of STORE_SIGNALS) store.on(signal, listener)

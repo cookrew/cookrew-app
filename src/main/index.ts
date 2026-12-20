@@ -387,6 +387,8 @@ import { readE2bConnection } from './sandbox-host/e2b-env'
 import { loadE2bSdk } from './sandbox-host/sdk'
 import { fileLedger, SANDBOX_LEDGER_FILE } from './sandbox-host/ledger'
 import { fsBootDir, runSandboxBoot, SANDBOX_BOOT_VAR, sandboxSeedOf } from './sandbox-boot'
+import { createMachineCredit } from './fleet/machine-credit'
+import { fleetMachineChanged } from './fleet/mount'
 import { createShareSender } from './sandbox-share/sender'
 import { createShareSink } from './sandbox-share/sink'
 import { createShareUploads } from './sandbox-share/uploads'
@@ -2164,6 +2166,12 @@ const cookrewCloud = createCookrewCloud({
     trusted: () => machineTrust.state() === 'trusted',
     sandboxCapable: () => sandboxHost.available()
   }
+})
+/** Today's Cookrew Cloud credit on a sandbox's own fleet line (fleet/machine-credit.ts): the sandbox asks, with its own pass. */
+const machineCredit = createMachineCredit({
+  on: () => sandboxBootDir !== null && cookrewCloud.models.status().on,
+  usage: () => cookrewCloud.models.usage(),
+  changed: fleetMachineChanged
 })
 /**
  * A WORKSPACE SHARED INTO A SANDBOX DEVICE, AND ITS CHANGES BACK (sandbox-share/).
@@ -9357,6 +9365,7 @@ app.whenReady().then(async () => {
   void magpieRemote.start()
   // Cookrew Cloud: the model pass renewed a day before it ends; provider host mode where this is the official server.
   cookrewCloud.start()
+  if (sandboxBootDir !== null) machineCredit.start()
   // Dock icon must be set at runtime in dev; packaged builds also bundle
   // resources/icon.icns via the packager config when one is added.
   if (process.platform === 'darwin' && app.dock) {
@@ -10000,6 +10009,7 @@ app.whenReady().then(async () => {
 
   startMobileServer({
     appVersion: () => app.getVersion(),
+    credit: () => machineCredit.read(),
     sandboxes: () => sandboxHost,
     // Inside a sandbox device: a workspace shared in, and its patch back (sandbox-share/routes.ts).
     shares: () => shareSink,

@@ -225,12 +225,23 @@ export interface FleetWorkspace {
   slots?: Record<string, string>
 }
 
+/**
+ * Today's Cookrew Cloud model credit as the machine itself reads it (main/fleet/machine-credit.ts):
+ * upstream credits used and given for the day, and `paused` when everyone's allowance is out.
+ */
+export interface MachineCredit {
+  used: number
+  daily: number
+  paused: boolean
+}
+
 export interface FleetSnapshot {
   v: typeof FLEET_VERSION
   /** Monotonic per desktop process; each event carries the rev it produces. */
   rev: number
   at: number
-  machine: { name: string; appVersion: string | null; profile: MachineProfile; display?: MachineDisplay | null }
+  /** `credit`: only a machine that spends Cookrew Cloud credit says one (a cloud sandbox). */
+  machine: { name: string; appVersion: string | null; profile: MachineProfile; display?: MachineDisplay | null; credit?: MachineCredit | null }
   focusedWorkspaceId: string | null
   workspaces: FleetWorkspace[]
 }

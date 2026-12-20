@@ -5,7 +5,7 @@
 import type { EventEmitter } from 'node:events'
 import type { AgentTuning } from '../../shared/agent-tuning'
 import type { GitInfo } from '../../shared/model'
-import type { MachineDisplay, MachineProfile } from '../../shared/fleet'
+import type { MachineCredit, MachineDisplay, MachineProfile } from '../../shared/fleet'
 import type { BoardSources } from '../board-index'
 import { machineProfile, provisionalProfile } from '../machine-profile'
 import { createScrubber } from '../scrub'
@@ -35,6 +35,11 @@ let profile: MachineProfile = provisionalProfile()
 const profileListeners = new Set<() => void>()
 let probing = false
 
+/** A machine fact that is read each build moved (today's credit): every fleet service builds again. */
+export function fleetMachineChanged(): void {
+  for (const listener of profileListeners) listener()
+}
+
 function startProbe(): void {
   if (probing) return
   probing = true
@@ -50,6 +55,8 @@ export interface FleetMountOptions {
   tokens: () => readonly (string | null | undefined)[]
   /** The desktop's display (machine-display.ts); absent, the feed sends none. */
   display?: () => MachineDisplay | null
+  /** Today's model credit (fleet/machine-credit.ts); absent, the feed says none. */
+  credit?: () => MachineCredit | null
 }
 
 export function fleetServiceFor(deps: FleetMountDeps, options: FleetMountOptions): FleetService | null {
@@ -71,7 +78,8 @@ export function fleetServiceFor(deps: FleetMountDeps, options: FleetMountOptions
         name: () => deps.identity?.account()?.name ?? null,
         appVersion: options.appVersion(),
         profile: () => profile,
-        display: options.display
+        display: options.display,
+        credit: options.credit
       },
       onProfile: (listener) => {
         profileListeners.add(listener)
