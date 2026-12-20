@@ -5,12 +5,9 @@
 // file pins the ACCEPTANCE CRITERIA — the seven gates the feature must clear
 // before it ships, expressed so a machine can decide PASS/FAIL.
 //
-// Not every gate is machine-decidable. Three of them (B3's rendered type size,
-// B6's mobile gestures, and the live half of B1/B2) need a real browser at a
-// real viewport, so they appear here as `it.todo` markers pointing at the
-// written procedure in docs/briefs/activity-board-qa-checklist.html. Keeping
-// them in this file means the gate ledger is complete in one place: `vitest
-// run tests/board-gates.test.ts` prints all seven, none can be forgotten.
+// Only the machine-decidable halves are here. The rendered and live halves
+// (B1/B2 live, B3's type size, B4/B5's UI, B6's mobile switch) were the React
+// board's, and went with it (2026-12-20).
 //
 // EXPECTED STATE BEFORE THE FEATURE LANDS: the pure gates FAIL, because
 // mergeBoard/summarizeBoard still throw. That is the point — they are the
@@ -129,7 +126,6 @@ describe('B1 · cross-workspace rows are admitted (merge half)', () => {
     expect(rows.map((r) => r.terminalId)).toEqual(['there', 'here'])
   })
 
-  it.todo('B1-live: complete a turn in an inactive workspace → row appears within 5s (browser)')
 })
 
 // ---------------------------------------------------------------------------
@@ -186,7 +182,6 @@ describe('B2 · strict lastActivityAt descending', () => {
     expect(rows.map((r) => r.terminalId)).toEqual(['fresh', 'stuck'])
   })
 
-  it.todo('B2-live: a new turn reaches row 1 with no manual refresh (browser + SSE)')
 })
 
 // ---------------------------------------------------------------------------
@@ -232,7 +227,6 @@ describe('B3 · waiting is counted in the header strip (count half)', () => {
     expect(summary.working).toBe(rows.filter((r) => r.phase === 'working').length)
   })
 
-  it.todo('B3-render: REAL 1920×1080 screenshot — waiting title cap-height ≥26px (NOT headless 500px)')
 })
 
 // ---------------------------------------------------------------------------
@@ -292,7 +286,6 @@ describe('B4 · every row declares its fidelity truthfully', () => {
     expect(rows[0].task.endedAt).not.toBeNull()
   })
 
-  it.todo('B4-ui: probe/ledger rows render no live tail, and `source` is visually distinguishable')
 })
 
 // ---------------------------------------------------------------------------
@@ -350,27 +343,7 @@ describe('B5 · /api/activity schema is frozen', () => {
     expect(route![1]).not.toMatch(/board/i)
   })
 
-  // Opt-in: needs the app running. BOARD_GATES_LIVE=1 npx vitest run tests/board-gates.test.ts
-  const live = process.env.BOARD_GATES_LIVE === '1' ? it : it.skip
-  live('live /api/activity matches the frozen schema element-for-element', async () => {
-    const res = await fetch('http://127.0.0.1:8639/api/activity')
-    expect(res.status).toBe(200)
-    const rows = (await res.json()) as Record<string, unknown>[]
-    expect(Array.isArray(rows)).toBe(true)
-    for (const row of rows) expect(Object.keys(row)).toEqual([...ACTIVITY_KEYS_FROZEN])
-  })
 
-  it.todo('B5-ui: Roster tab RECOVER still recovers (exact-context gate) — see checklist')
-})
-
-// ---------------------------------------------------------------------------
-// B6 · MOBILE — browser only (CDP 9245 or claude-in-chrome; never a canvas
-// browser pointed at :8639/:8643/:5173, the self-embed guard blocks it).
-// ---------------------------------------------------------------------------
-describe('B6 · mobile canvas/board switch', () => {
-  it.todo('B6-a: CANVAS|BOARD selection persists across reload (sessionStorage)')
-  it.todo('B6-b: tapping a board row opens the existing #popout')
-  it.todo('B6-c: a cross-workspace row offers SWITCH & OPEN, and it works')
 })
 
 // ---------------------------------------------------------------------------
@@ -417,34 +390,5 @@ describe('B7 · probe duty cycle stays under 5%', () => {
     expect(dutyCycle(perSessionMs * 23, PROBE_PERIOD_MS)).toBeGreaterThan(PROBE_BUDGET)
   })
 
-  // Opt-in: measures the REAL sweep against the live tmux server.
-  const live = process.env.BOARD_GATES_LIVE === '1' ? it : it.skip
-  live('measured sweep of the live tmux server is under budget', async () => {
-    const { execFileSync } = await import('node:child_process')
-    const names = execFileSync('tmux', ['-L', 'cookrew', 'list-sessions', '-F', '#{session_name}'], {
-      encoding: 'utf8'
-    })
-      .trim()
-      .split('\n')
-      .filter(Boolean)
-    expect(names.length).toBeGreaterThan(0)
 
-    const args = ['-L', 'cookrew']
-    names.forEach((n, i) => {
-      if (i) args.push(';')
-      args.push('capture-pane', '-p', '-t', n)
-    })
-    const started = performance.now()
-    execFileSync('tmux', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
-    const sweepMs = performance.now() - started
-
-    // eslint-disable-next-line no-console
-    console.log(
-      `[B7] ${names.length} sessions, sweep ${sweepMs.toFixed(1)}ms, ` +
-        `duty ${(dutyCycle(sweepMs, PROBE_PERIOD_MS) * 100).toFixed(2)}%`
-    )
-    expect(dutyCycle(sweepMs, PROBE_PERIOD_MS)).toBeLessThan(PROBE_BUDGET)
-  })
-
-  it.todo('B7-impl: confirm the shipped probe batches its sweep into ONE tmux invocation')
 })

@@ -2,8 +2,7 @@
 // sentence the app shows may name one: the words say what is true and what to
 // do on the machine in front of them. The launch line stays for operators, in
 // comments and logs.
-import { readFileSync, readdirSync } from 'node:fs'
-import path from 'node:path'
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { V3_COPY } from '../src/shared/account-copy'
 import { TRANSLATE_FAILURE_TEXT } from '../src/shared/translate'
@@ -12,15 +11,6 @@ import { linuxScreenRefusal } from '../src/main/linux-screen'
 import { discover } from '../src/main/route/discovery'
 
 const ENV_NAME = /\b(COOKREW|MAGPIE|ALMA|VPHONE|XDG|CLAUDE_CODE)_[A-Z_]+/
-
-const tsxUnder = (dir: string): string[] =>
-  readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const full = path.join(dir, entry.name)
-    if (entry.isDirectory()) return tsxUnder(full)
-    return entry.name.endsWith('.tsx') ? [full] : []
-  })
-
-const isComment = (line: string): boolean => /^\s*(\*|\/\/|\/\*|\{\/\*)/.test(line)
 
 describe('no sentence names an environment variable', () => {
 
