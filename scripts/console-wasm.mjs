@@ -47,22 +47,32 @@ const digest = (bytes) => createHash('sha256').update(bytes).digest('hex')
 const shards = []
 const shardSize = 8 * 1024 * 1024 // Pages allows at most 25 MiB in a single file.
 mkdirSync(join(output, 'assets/wasm'), { recursive: true })
+function assetName(name, ext, bytes) {
+  return `/assets/${name}.${digest(bytes)}.${ext}`
+}
 function writeAsset(name, ext, bytes) {
-  const file = `/assets/${name}.${digest(bytes)}.${ext}`
+  const file = assetName(name, ext, bytes)
   writeFileSync(join(output, file), bytes)
   return file
 }
 for (let offset = 0; offset < wasm.length; offset += shardSize) {
   const part = wasm.subarray(offset, offset + shardSize)
-  const file = writeAsset('wasm/cookrew', 'wasm', part)
-  shards.push(file)
-  // The Mac's server sends this beside the part (mobile-server.ts · servePageAsset): compressing
-  // 40 MB there would stall the daemon on a phone's first load.
   if (lan) {
+    // The app ships only the brotli copy, under the part's own name + .br (mobile-server.ts ·
+    // servePageAsset sends it as is, or unpacks it for a reader that takes no brotli): the raw
+    // parts were 40 MB of every download. Compressing at request time would stall the daemon.
+    const file = assetName('wasm/cookrew', 'wasm', part)
     writeFileSync(join(output, `${file}.br`), brotliCompressSync(part, {
-      params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 9, [zlibConstants.BROTLI_PARAM_SIZE_HINT]: part.length }
+      params: {
+        [zlibConstants.BROTLI_PARAM_QUALITY]: 11,
+        [zlibConstants.BROTLI_PARAM_LGWIN]: 24,
+        [zlibConstants.BROTLI_PARAM_SIZE_HINT]: part.length
+      }
     }))
+    shards.push(file)
+    continue
   }
+  shards.push(writeAsset('wasm/cookrew', 'wasm', part))
 }
 const runtime = writeAsset('wasm_exec', 'js', readFileSync(join(input, 'wasm_exec.js')))
 // The replica stage's bundle: not on the first load. The page names it in
