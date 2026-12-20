@@ -90,7 +90,7 @@ function service(guests: readonly string[], asked: { prompt: string; asker: Room
     },
     diff: async () => ({ text: '', truncated: false }),
     stateKnown: async () => ({ state: 'open' as const }),
-    collab: { state: async () => ({ consent: true, hosted: 'verified', on: true, since: 1, by: 'anvztor' }), set: async () => ({ ok: false, status: 404, error: 'x' }) }
+    collab: { state: async () => ({ consent: true, hosted: 'verified', on: true, byDefault: false, since: 1, by: 'anvztor' }), set: async () => ({ ok: false, status: 404, error: 'x' }) }
   })
   return room
 }

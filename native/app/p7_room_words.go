@@ -18,26 +18,27 @@ import (
 // p7RoomCopy is ROOM_CHAT_COPY.
 var p7RoomCopy = struct {
 	Ended, Offline, NoRoom, Busy, BadText, Full, Failed, Hint, CanDo, CannotDo, Unchecked, MemberHint string
-	CollabTitle, CollabOff, CollabOn, CollabConfirm, CollabNotHosted, CollabRevoke                    string
+	CollabTitle, CollabOff, CollabOn, CollabDefault, CollabConfirm, CollabNotHosted, CollabRevoke     string
 	BrowserYours, NotGranted, BadAddress, GrantsTitle, GrantsNone, InviteSoon                         string
 	CollabWarning                                                                                     []string
 	Removed, MemberLede, MemberLedeCollab, AgentOwnerOnly, BrowserViewOnly                            func(string) string
 }{
-	Ended:       "This sandbox has ended.",
-	Offline:     "The sandbox is offline.",
-	NoRoom:      "This sandbox has no room.",
-	Busy:        "Too many messages. Wait a minute.",
-	BadText:     "That message cannot be sent: it is empty or too long.",
-	Full:        "This room is full (20).",
-	Failed:      "That did not work. Try again.",
-	Hint:        "Message the room…  @agent asks the agent",
-	CanDo:       "They can: chat in the room, read and write its notes, and watch its browsers; use a browser you let them use.",
-	CannotDo:    "They cannot ask the agent (only you do), see your terminal or LIVE, or reach your other machines or your account. They read what the agent answers you here, and it can read every file in this sandbox: ask it only what they may see.",
-	Unchecked:   "The sandbox cannot check this room with cookrew.dev just now. Try again in a moment.",
-	MemberHint:  "Message the room…",
-	CollabTitle: "Room collaboration",
-	CollabOff:   "Off: only you ask the agent; members chat.",
-	CollabOn:    "On: every member can @agent on this card.",
+	Ended:         "This sandbox has ended.",
+	Offline:       "The sandbox is offline.",
+	NoRoom:        "This sandbox has no room.",
+	Busy:          "Too many messages. Wait a minute.",
+	BadText:       "That message cannot be sent: it is empty or too long.",
+	Full:          "This room is full (20).",
+	Failed:        "That did not work. Try again.",
+	Hint:          "Message the room…  @agent asks the agent",
+	CanDo:         "They can: chat in the room, read and write its notes, and watch its browsers; use a browser you let them use.",
+	CannotDo:      "They cannot ask the agent (only you do), see your terminal or LIVE, or reach your other machines or your account. They read what the agent answers you here, and it can read every file in this sandbox: ask it only what they may see.",
+	Unchecked:     "The sandbox cannot check this room with cookrew.dev just now. Try again in a moment.",
+	MemberHint:    "Message the room…",
+	CollabTitle:   "Room collaboration",
+	CollabOff:     "Off: only you ask the agent; members chat.",
+	CollabOn:      "On: every member can @agent on this card.",
+	CollabDefault: "A cloud sandbox starts with this on: members prompt its agents with this sandbox’s files, its signed-in sessions and your Cookrew Cloud credit.",
 	CollabWarning: []string{
 		"Members can make the agent run any command this sandbox allows, read its files and any credentials on it, use the sessions it is signed in to, and spend its Cookrew Cloud credit.",
 		"This card's history, and everything after, is shown to the room's members.",

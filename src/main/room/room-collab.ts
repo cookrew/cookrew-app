@@ -14,7 +14,12 @@ import { ROOM_COLLAB_ACK } from '../../shared/room-chat'
  * ON ONLY WHEN BOTH SAY SO, read fresh each time:
  *   consent  the owner's own switch, kept here (`collab.json`), written only
  *            through the owner's pairing (routes.ts), with the warning's
- *            version acknowledged; missing or unreadable is OFF;
+ *            version acknowledged. A switch the owner turned off, or a file
+ *            that cannot be read, is OFF. A switch the owner NEVER set (no
+ *            file) is the sandbox's default: ON for a Cookrew Cloud sandbox
+ *            (owner 2026-12-20: sharing a cloud sandbox lets members prompt
+ *            its agents; the share sheet says so and turns it off), OFF
+ *            anywhere else;
  *   hosted   the REGISTRY's row for this device says it is a Cookrew Cloud
  *            hosted sandbox whose room is this owner's and open (index.ts ·
  *            hostedOf). The sandbox's own word (its boot file) is necessary,
@@ -38,6 +43,8 @@ export interface RoomCollabState {
   readonly hosted: HostedVerdict
   /** Consent AND verified hosted: the only state in which a member's `@agent` runs. */
   readonly on: boolean
+  /** The consent is the sandbox's default: the owner never set the switch. */
+  readonly byDefault: boolean
   readonly since: number | null
   readonly by: string | null
 }
@@ -54,6 +61,8 @@ export interface RoomCollabDeps {
   readonly file: string
   /** The registry's verdict on this device (never the sandbox's own); throws or hangs: unknown. */
   readonly hosted: (signal: AbortSignal) => Promise<HostedVerdict>
+  /** What a switch the owner never set says (room-host.ts: on for a Cookrew Cloud sandbox). Absent: off. */
+  readonly defaultOn?: boolean
   readonly now?: () => number
 }
 
@@ -64,9 +73,17 @@ interface Kept {
   readonly ack: string
 }
 
-const readConsent = (file: string): Kept | null => {
+/** The switch as kept: the owner's on, `'never'` when there is no file at all, null for off or anything unreadable. */
+const readConsent = (file: string): Kept | 'never' | null => {
+  let text: string
   try {
-    const raw: unknown = JSON.parse(readFileSync(file, 'utf8'))
+    text = readFileSync(file, 'utf8')
+  } catch (error) {
+    // Only "no such file" is "never set": a file that is there and cannot be read is off.
+    return (error as NodeJS.ErrnoException).code === 'ENOENT' ? 'never' : null
+  }
+  try {
+    const raw: unknown = JSON.parse(text)
     if (typeof raw !== 'object' || raw === null) return null
     const kept = raw as Record<string, unknown>
     // Only exactly what an owner's switch writes counts as on.
@@ -109,9 +126,12 @@ export function createRoomCollab(deps: RoomCollabDeps): RoomCollab {
   /** Turned off in this process: off whatever the file still says (a write that failed cannot leave it on). */
   let revoked = false
   const state = async (): Promise<RoomCollabState> => {
-    const kept = revoked ? null : readConsent(deps.file)
+    const read = revoked ? null : readConsent(deps.file)
+    const byDefault = read === 'never' && deps.defaultOn === true
+    const kept = read === 'never' ? null : read
+    const consent = kept !== null || byDefault
     const hosted = await hostedNow(deps.hosted)
-    return { consent: kept !== null, hosted, on: kept !== null && hosted === 'verified', since: kept?.at ?? null, by: kept?.by ?? null }
+    return { consent, hosted, on: consent && hosted === 'verified', byDefault, since: kept?.at ?? null, by: kept?.by ?? null }
   }
   return {
     state,
