@@ -277,27 +277,6 @@ func jsNumber(n float64) string {
 	return strconv.FormatFloat(n, 'f', -1, 64)
 }
 
-// deviceLabel is HeaderRoute.tsx's: "drej-mbp.local" → "drej-mbp" (the .local is mDNS plumbing).
-func deviceLabel(name *string) string {
-	if name == nil {
-		return "This desktop"
-	}
-	n := *name
-	if len(n) >= 6 && strings.EqualFold(n[len(n)-6:], ".local") && isASCII(n[len(n)-6:]) {
-		return n[:len(n)-6]
-	}
-	return n
-}
-
-func isASCII(s string) bool {
-	for i := 0; i < len(s); i++ {
-		if s[i] >= 0x80 {
-			return false
-		}
-	}
-	return true
-}
-
 // foldLights is fold-light.ts: the crew's light, in the order the row steps through.
 var foldLights = []string{"hover", "every", "terrain"}
 var foldLightNames = map[string]string{"hover": "Hover only", "every": "Every agent", "terrain": "Terrain"}

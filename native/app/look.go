@@ -209,12 +209,6 @@ func loadAvatars() {
 	}
 }
 
-// splitKey reads an avatars.json key: harness/status/role.
-func splitKey(key string) (harness, status string) {
-	parts := strings.Split(key, "/")
-	return parts[0], parts[1]
-}
-
 // FaceOf is agent id's avatar: its harness in a status (idle, working,
 // waiting, done, failed, offline), orch with the orchestrator's groove,
 // inked with the agent's own seed at the weight its size takes

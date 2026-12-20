@@ -93,18 +93,6 @@ type sheetBodyOut struct {
 	Sources []useSource         `json:"sources,omitempty"`
 }
 
-// MarshalJSON says text wherever the kind has one, empty or not, as SheetBody does.
-func (b sheetBodyOut) MarshalJSON() ([]byte, error) {
-	type plain sheetBodyOut
-	if b.Kind != "failed" && b.Kind != "note" {
-		return json.Marshal(plain(b))
-	}
-	return json.Marshal(struct {
-		Kind string `json:"kind"`
-		Text string `json:"text"`
-	}{b.Kind, b.Text})
-}
-
 var nothingOn = map[string]string{
 	"windows": "No windows are open on this screen",
 	"screens": "No displays were found",
@@ -226,15 +214,4 @@ func remoteLayout(vw, vh, fw, fh, barHeight float64) remoteLayoutOut {
 
 func (r fitRect) contains(x, y float64) bool {
 	return x >= r.Left && x < r.Left+r.Width && y >= r.Top && y < r.Top+r.Height
-}
-
-// hitArea is remote-layout.ts · hitArea: the band wins over a picture under it.
-func hitArea(l remoteLayoutOut, picture fitRect, x, y float64) string {
-	if l.Band != nil && l.Band.Rect.contains(x, y) {
-		return "bar"
-	}
-	if picture.contains(x, y) {
-		return "picture"
-	}
-	return "margin"
 }

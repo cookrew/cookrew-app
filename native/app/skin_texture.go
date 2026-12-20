@@ -156,26 +156,3 @@ func skinFacets() skinLayer {
 		Repeat: "no-repeat",
 	}
 }
-
-// skinLayered is skin-look.ts · layered: the layers as the four background
-// properties, the overview's grain under them all when grain is on.
-func skinLayered(layers []skinLayer, grain bool) [4]string {
-	all := layers
-	if grain {
-		all = append(append([]skinLayer(nil), layers...), skinLayer{Image: "radial-gradient(var(--zv-grain) 1px, transparent 1px)", Size: "3px 3px", Repeat: "repeat"})
-	}
-	or := func(v, d string) string {
-		if v == "" {
-			return d
-		}
-		return v
-	}
-	var img, size, pos, rep []string
-	for _, l := range all {
-		img = append(img, l.Image)
-		size = append(size, or(l.Size, "auto"))
-		pos = append(pos, or(l.Position, "0 0"))
-		rep = append(rep, or(l.Repeat, "repeat"))
-	}
-	return [4]string{strings.Join(img, ",\n    "), strings.Join(size, ", "), strings.Join(pos, ", "), strings.Join(rep, ", ")}
-}

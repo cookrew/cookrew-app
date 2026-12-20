@@ -19,16 +19,6 @@ func (s *Store) p2ToggleAttach(agent, item string) {
 	st.open, st.openFor = item, agent
 }
 
-// p2Minimize folds the page or note away from wherever it shows: the split under a
-// transcript, or its own sheet.
-func (s *Store) p2Minimize() {
-	if s.item == "" && s.deep.arts.open != "" {
-		s.deep.arts.open, s.deep.arts.openFor = "", ""
-		return
-	}
-	s.openItem("")
-}
-
 // p2Attached is the artifact shown under a's transcript, while it is still a's.
 func (s *Store) p2Attached(a *FleetAgent) *thing {
 	st := &s.deep.arts

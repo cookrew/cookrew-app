@@ -78,34 +78,6 @@ func jsParseHex(s string) float64 {
 	return n
 }
 
-func skinHex(c skinRGB) string {
-	var b strings.Builder
-	b.WriteByte('#')
-	for _, v := range c {
-		v = jsRound(math.Min(255, math.Max(0, v)))
-		s := "NaN"
-		if !math.IsNaN(v) {
-			s = strconv.FormatInt(int64(v), 16)
-		}
-		if len(s) < 2 {
-			s = "0" + s
-		}
-		b.WriteString(s)
-	}
-	return b.String()
-}
-
-// skinMix is a toward b by t (0 is a, 1 is b).
-func skinMix(a, b string, t float64) string {
-	x, y := skinParse(a), skinParse(b)
-	var out skinRGB
-	for i := range out {
-		// float64(...) rounds the product on its own, as JS does: no fused multiply-add.
-		out[i] = x[i] + float64((y[i]-x[i])*t)
-	}
-	return skinHex(out)
-}
-
 // skinNum is +n.toFixed(digits), as a template literal writes it.
 func skinNum(x float64, digits int) string {
 	v, _ := strconv.ParseFloat(jsToFixed(x, digits), 64)
@@ -137,21 +109,6 @@ func skinContrast(a, b string) float64 {
 		x, y = y, x
 	}
 	return (x + 0.05) / (y + 0.05)
-}
-
-// skinLegible is color, pushed away from ground until it reads as small text on it.
-func skinLegible(color, ground string, least float64) string {
-	away := "#ffffff"
-	if skinLuminance(ground) > 0.4 {
-		away = "#000000"
-	}
-	for t := 0.0; t <= 1; t += 0.05 {
-		next := skinMix(color, away, t)
-		if skinContrast(next, ground) >= least {
-			return next
-		}
-	}
-	return away
 }
 
 // skinOnFill is the palette's darker or lighter end, whichever reads better on fill.

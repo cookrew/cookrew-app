@@ -377,9 +377,6 @@ func m17SendRefusal(status int, body json.RawMessage, machine string) *string {
 	return str(machine + " did not take that. Try again.")
 }
 
-// m17Answered is remote-machine.ts · answered.
-func m17Answered(status int) bool { return status != 0 && status < 500 }
-
 // m17CardCall is remote-machine.ts · CardCall.
 type m17CardCall struct {
 	Route string
@@ -445,13 +442,6 @@ func m17StopCall(cardID string) m17CardCall {
 	return m17CardCall{Route: "api/watch/card/" + encodeURIComponent(cardID) + "/stop"}
 }
 
-// m17TrustCall and m17LaunchCheckRoute are remote-machine.ts' trustCall and launchCheckRoute.
-func m17TrustCall(cardID string) m17CardCall {
-	return m17CardCall{Route: m17TerminalRoute(cardID, "trust"), Body: map[string]any{}, HasBody: true}
-}
-
-func m17LaunchCheckRoute(id string) string { return m17TerminalRoute(id, "launch-check") }
-
 var m17LaunchKinds = []string{"folder-missing", "folder-not-directory", "folder-untrusted", "command-missing", "exited", "served-context-lost", "resume-route-unavailable"}
 
 // m17LaunchFailureOfBody is remote-machine.ts · launchFailureOf: {failure} → its block, or nil.
@@ -503,20 +493,6 @@ func m17LaunchFailureOf(raw json.RawMessage) *LaunchFailure {
 		return nil
 	}
 	return m17LaunchFailureOfBody(json.RawMessage(`{"failure":` + string(raw) + `}`))
-}
-
-// m17BadgeOf is bar-reach.ts · badgeOf: a workspace's icon, else its initial.
-func m17BadgeOf(raw any) string {
-	ws, _ := rmObj(raw)
-	if ic, ok := rmText(ws["icon"], 1e9); ok && jsTrim(ic) != "" {
-		return ic
-	}
-	name, _ := rmText(ws["name"], 1e9)
-	name = jsTrim(name)
-	if name == "" {
-		return "?"
-	}
-	return jsUpperCase(string([]rune(name)[0]))
 }
 
 // m17MachineMark is remote-hitl.ts · machineMark: its first letter, upper.

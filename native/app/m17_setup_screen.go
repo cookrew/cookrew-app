@@ -46,16 +46,6 @@ func m17ShrunkFontSize(screenW, screenH, boxW, boxH, current, base float64, whol
 	return math.Min(current, m17FitFontSize(screenW, screenH, boxW, boxH, current, base, whole))
 }
 
-// m17CursorScrollTop is screen-fit.ts · cursorScrollTop: how far a prompting
-// pane scrolls so the cursor's row is in it.
-func m17CursorScrollTop(cursorRow, rows, screenHeight, boxHeight, padding float64) float64 {
-	if rows <= 0 || screenHeight <= 0 {
-		return 0
-	}
-	foot := ((cursorRow+1)*screenHeight)/rows + padding
-	return math.Max(0, foot-boxHeight)
-}
-
 // m17SetupPane is the line's terminal: its own screen, fitted to the box
 // it stands in, its own keys.
 func (s *Store) m17SetupPane(c *ui.Context, k Ink, terminalID string, w, h float32, prompting bool) ui.Element {

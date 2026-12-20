@@ -4,7 +4,6 @@ import (
 	"regexp"
 	"sort"
 	"strings"
-	"unicode/utf16"
 
 	"github.com/cookrew/cookrew-app/native/core/source"
 )
@@ -23,30 +22,6 @@ var (
 	p7RoomNewline = regexp.MustCompile(`\r\n|\r|\n`)
 	p7RoomControl = regexp.MustCompile("[\u0000-\u001f\u007f-\u009f]")
 )
-
-// p7RoomPromptLine is roomPromptLine: one member's line as a room prompt carries it,
-// "name: words", the group chat's own shape (room_chat.go · chatLinesOf reads it back).
-func p7RoomPromptLine(username, text string) string {
-	flat := jsTrim(p7RoomControl.ReplaceAllString(p7RoomNewline.ReplaceAllString(text, " / "), ""))
-	if u := utf16.Encode([]rune(flat)); len(u) > p7RoomPromptLineMax {
-		flat = string(utf16.Decode(u[:p7RoomPromptLineMax])) + "…"
-	}
-	return username + ": " + jsTrim(flat)
-}
-
-// p7MemberMaySee is memberMaySee: the agent, the browsers and the notes; never a terminal.
-func p7MemberMaySee(kind string) bool { return kind == "agent" || kind == "browser" || kind == "note" }
-
-// p7MemberCardKind is memberCardKind: the room's agent is a member's `agent`, any other terminal stays one.
-func p7MemberCardKind(kind, id, roomCardID string) string {
-	if kind == "terminal" {
-		if roomCardID != "" && id == roomCardID {
-			return "agent"
-		}
-		return "terminal"
-	}
-	return kind
-}
 
 // p7TimelineTurn is TimelineTurn: Room is its `room` mark, the room message ids its prompt carried.
 type p7TimelineTurn struct {
@@ -164,27 +139,6 @@ type p7TimelineEntry struct {
 	At       float64             `json:"at"`
 	Facts    *p7TurnRoomFacts    `json:"facts,omitempty"`
 	Message  *source.RoomMessage `json:"message,omitempty"`
-}
-
-// p7TimelineEntries is timelineEntries: the timeline as one list, oldest first.
-func p7TimelineEntries(turns []p7TimelineTurn, tl p7RoomTimelineOf) []p7TimelineEntry {
-	entries := []p7TimelineEntry{}
-	line := func(m source.RoomMessage) {
-		entries = append(entries, p7TimelineEntry{Kind: "line", At: m.At, Message: &m})
-	}
-	for _, m := range tl.Before {
-		line(m)
-	}
-	for _, turn := range p7OrderedTurns(turns) {
-		if f, ok := tl.Turns[turn.Identity]; ok {
-			id := turn.Identity
-			entries = append(entries, p7TimelineEntry{Kind: "turn", Identity: &id, At: turn.StartedAt, Facts: &f})
-		}
-		for _, m := range tl.After[turn.Identity] {
-			line(m)
-		}
-	}
-	return entries
 }
 
 // p7RoomNames is roomNames: the owner first, then everyone who spoke in the room, once; never the agent.

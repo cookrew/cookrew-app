@@ -115,16 +115,6 @@ const (
 	tipMargin = 8.0
 )
 
-// tipPlace is where the folded face's tip stands: above it, its right edge on the face's.
-func tipPlace(fl, ft, fw, fh, tw, th, vw, vh float64) (left, top float64, side string) {
-	right := fl + fw
-	left = max(tipMargin, min(right-tw, vw-tipMargin-tw))
-	if above := ft - tipGap - th; above >= tipMargin {
-		return left, above, "above"
-	}
-	return left, ft + fh + tipGap, "below"
-}
-
 // LaunchTune is a new agent's model and effort; "" leaves the knob to the harness.
 type LaunchTune struct {
 	Model  string `json:"model,omitempty"`

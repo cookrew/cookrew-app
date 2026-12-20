@@ -67,26 +67,6 @@ func transcriptIdentitySpace(identities []int, blocks []TraceBlock) []int {
 	return out
 }
 
-// activeIdentityForOffsets is the last identity whose top is at or above scrollTop (binary search).
-func activeIdentityForOffsets(ids []int, offsetOf func(int) (float64, bool), scrollTop float64) (int, bool) {
-	lo, hi := 0, len(ids)-1
-	active, found := 0, false
-	for lo <= hi {
-		mid := (lo + hi) / 2
-		top, ok := offsetOf(ids[mid])
-		if !ok {
-			return active, found
-		}
-		if top <= scrollTop {
-			active, found = ids[mid], true
-			lo = mid + 1
-		} else {
-			hi = mid - 1
-		}
-	}
-	return active, found
-}
-
 // mergeTrace takes a page in: incoming wins on a shared ordinal; ascending.
 func mergeTrace(loaded, incoming []TraceBlock) []TraceBlock {
 	by := map[int]TraceBlock{}
@@ -142,29 +122,6 @@ func pruneToTotal(blocks []TraceBlock, total int) []TraceBlock {
 	return out
 }
 
-// withLiveTail puts the open turn over the row already showing it (and never adds a row).
-func withLiveTail(loaded []TraceBlock, tail *TraceBlock) []TraceBlock {
-	if tail == nil {
-		return loaded
-	}
-	for i := range loaded {
-		if loaded[i].ID == tail.ID {
-			out := append([]TraceBlock(nil), loaded...)
-			out[i] = *tail
-			return out
-		}
-	}
-	return loaded
-}
-
-func identityAtFraction(ids []int, f float64) (int, bool) {
-	if len(ids) == 0 {
-		return 0, false
-	}
-	f = math.Max(0, math.Min(1, f))
-	return ids[int(jsRound(f*float64(len(ids)-1)))], true
-}
-
 // fractionOfIdentity is an ordinal's place in the space, 0 the oldest; 1 for none (live).
 func fractionOfIdentity(ids []int, id int, has bool) float64 {
 	if !has || len(ids) <= 1 {
@@ -194,10 +151,6 @@ func refineEstimate(prev float64, measured []float64) float64 {
 }
 
 func isAtBottom(top, height, client float64) bool { return height-(top+client) <= 24 }
-
-func shouldStick(pinned bool, top, height, client float64) bool {
-	return pinned && !isAtBottom(top, height, client)
-}
 
 // anchorFor is the identity a window CONTAINING identity starts after ("" = from the oldest).
 func anchorFor(index []StreamCheckpoint, identity string, limit int) (string, bool) {

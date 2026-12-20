@@ -386,20 +386,5 @@ func (f CrewFold) Faces() []FoldFace {
 	return FoldFaces(f.peak, up)
 }
 
-// FoldTone is how a face is drawn in the paper: toward white (lit) or black
-// (turned away), by share percent; a face lying flat is the paper itself.
-func FoldTone(f FoldFace) (white bool, share int) {
-	tone := math.Max(-1, math.Min(1, (f.Light-FoldFlatLight)*2.4))
-	if tone >= 0 {
-		return true, int(jsRound(tone * 55))
-	}
-	return false, int(jsRound(-tone * 35))
-}
-
-// FoldRim is the middle of a face's far edge: its gradient runs from the peak to it.
-func FoldRim(f FoldFace) Pos {
-	return Pos{(f.Pts[1].X + f.Pts[2].X) / 2, (f.Pts[1].Y + f.Pts[2].Y) / 2}
-}
-
 // FoldStops are the face's gradient alphas along peak → rim (offsets 0, .6, 1).
 var FoldStops = [3]struct{ At, Alpha float64 }{{0, 0.9}, {0.6, 0.55}, {1, 0.1}}

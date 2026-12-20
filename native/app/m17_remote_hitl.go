@@ -147,7 +147,6 @@ func (e m17RemoteAgent) m17Rank() int {
 	}
 	return 1
 }
-func (e m17RemoteAgent) m17At() float64 { return e.At }
 
 // m17RemoteItems is remote-hitl.ts · remoteItemsOf: what agents changed on the
 // other machines since you looked there, newest first.

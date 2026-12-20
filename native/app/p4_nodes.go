@@ -337,26 +337,6 @@ var p4Nudge float32 = -2
 
 var _ = fmt.Sprintf
 
-// p4ExternalOpenMode is shared/external-url.ts · externalOpenMode: what the
-// "open in browser" affordance is on this surface — a button through the
-// desktop's opener (disabled rather than gone on a page that cannot be handed
-// over, so the header does not reflow on first navigation), a real anchor on a
-// phone (a genuine gesture is what lets OS deep links fire), or nothing.
-func p4ExternalOpenMode(canBridge bool, url string) string {
-	if canBridge {
-		if m17CanonicalExternalURL(url) != "" {
-			return "bridge"
-		}
-		return "disabled"
-	}
-	// A phone's anchor is a WEB page only: a file: path names a file on a
-	// machine it is not sitting at (external-url.ts · isWebUrl).
-	if href := m17CanonicalExternalURL(url); strings.HasPrefix(href, "http://") || strings.HasPrefix(href, "https://") {
-		return "anchor"
-	}
-	return "hidden"
-}
-
 // p4ExternalButton is nodes/OpenExternal.tsx on the desktop: the card's
 // "open in your browser", 22×18 as the ✕ beside it (card-close), muted, in the
 // bridge's mode.
