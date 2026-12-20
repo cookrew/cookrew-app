@@ -38,7 +38,8 @@ import { remoteSousHost } from "./sous-remote-config";
 import type { AgentRegistry } from "./agent-registry";
 import type { RenameOutcome } from "../shared/rename-plan";
 import type { TraceReader } from "./trace";
-import { artifactView } from "./artifact-view";
+import { ARTIFACT_MAX_BYTES, artifactRef, tooLarge } from "./artifact-view";
+import { serveArtifactFile } from "./artifact-serve";
 import { fileRoots, isRefusal, listFolder, readShared } from "./file-server";
 import { parseSharedRoots, sharedRoots } from "../shared/shared-roots";
 import {
@@ -1078,31 +1079,34 @@ export async function handleMobileApi(
   }
 
   // AN ARTIFACT, FOR THIS DEVICE TO DRAW ITSELF (main/artifact-view.ts). A note
-  // travels as markdown; a file card as its bytes, once, with an ETag to cache
-  // by. Looking at what an agent made must not need the screen streamed here.
+  // travels as markdown; a file card as its bytes, piped from disk with its
+  // sha256 as the ETag: a 304 when the device holds them, a 206 for the rest of
+  // a fetch that was cut. Looking at what an agent made must not need the
+  // screen streamed here.
   const artifactMatch = p.match(/^\/api\/artifact\/([^/]+)$/);
   if (method === "GET" && artifactMatch) {
     if (!canRead) {
       respondJson(response, 401, { error: "Unauthorized — pairing required." });
       return true;
     }
-    const view = artifactView(scopedState(), decodeURIComponent(artifactMatch[1]));
-    if (view === null) {
+    const ref = artifactRef(scopedState(), decodeURIComponent(artifactMatch[1]));
+    if (ref === null) {
       respondJson(response, 404, { error: "No such card." });
       return true;
     }
-    if (view.kind === "file") {
-      response.writeHead(200, {
-        "content-type": view.mime,
-        "content-length": view.bytes.length,
-        "cache-control": "private, max-age=300",
-        etag: `"${view.hash}"`,
-        "x-cookrew-artifact": encodeURIComponent(view.name)
-      });
-      response.end(view.bytes);
+    if (ref.kind === "file") {
+      // A device that takes the bytes as they come (?stream=1, or a Range) is
+      // not capped: nothing stands in memory here (artifact-serve.ts). One that
+      // reads the answer whole keeps the cap it was built against.
+      const streamed = url.searchParams.get("stream") === "1" || request.headers.range !== undefined;
+      if (!streamed && ref.size > ARTIFACT_MAX_BYTES) {
+        respondJson(response, 200, tooLarge(ref.name));
+        return true;
+      }
+      await serveArtifactFile(request, response, ref);
       return true;
     }
-    respondJson(response, 200, view);
+    respondJson(response, 200, ref);
     return true;
   }
 

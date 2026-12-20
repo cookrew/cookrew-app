@@ -38,6 +38,24 @@ export type ArtifactView =
   | { readonly kind: 'link'; readonly name: string; readonly url: string }
   | { readonly kind: 'unavailable'; readonly name: string; readonly why: string }
 
+/**
+ * A file artifact as WHERE IT IS, not its bytes (artifact-serve.ts streams
+ * them): the checked real path, its size and its change time, and — for a file
+ * artifact of the store — the sha256 its folder is named by, which is its hash
+ * without reading a byte.
+ */
+export interface ArtifactFileRef {
+  readonly kind: 'file'
+  readonly name: string
+  readonly mime: string
+  readonly path: string
+  readonly size: number
+  readonly mtimeMs: number
+  readonly stored: string | null
+}
+
+export type ArtifactRef = Exclude<ArtifactView, { kind: 'file' }> | ArtifactFileRef
+
 const MIME: Readonly<Record<string, string>> = {
   '.html': 'text/html; charset=utf-8',
   '.htm': 'text/html; charset=utf-8',
@@ -116,24 +134,36 @@ const inside = (root: string, file: string): boolean => file === root || file.st
 export interface ArtifactDeps {
   readonly read?: (file: string) => Buffer
   readonly realpath?: (file: string) => string
-  readonly stat?: (file: string) => { readonly size: number; readonly isFile: () => boolean }
+  readonly stat?: (file: string) => { readonly size: number; readonly mtimeMs?: number; readonly isFile: () => boolean }
   readonly maxBytes?: number
   /** The file store's directory (fileStoreDir); a test points it elsewhere. */
   readonly fileStore?: string
 }
 
+/** The sha256 a store path is filed under (<store>/<sha256>/<name>), or null when the file is not the store's. */
+function storedHashOf(store: string | null, real: string, realpath: (file: string) => string): string | null {
+  if (store === null) return null
+  let root: string
+  try {
+    root = realpath(store)
+  } catch {
+    return null
+  }
+  if (!inside(root, real)) return null
+  const folder = path.relative(root, real).split(path.sep)[0] ?? ''
+  return /^[0-9a-f]{64}$/.test(folder) ? folder : null
+}
+
 /**
- * The artifact a card id names in this workspace, or null when there is no such
- * card. Everything the device is asked to render is decided here, on the
- * computer that holds the file.
+ * The artifact a card id names in this workspace, with a file named rather
+ * than read; null when there is no such card. Everything the device is asked
+ * to render is decided here, on the computer that holds the file.
  */
-export function artifactView(state: WorkspaceState, id: string, deps: ArtifactDeps = {}): ArtifactView | null {
+export function artifactRef(state: WorkspaceState, id: string, deps: ArtifactDeps = {}): ArtifactRef | null {
   const node = state.nodes.find((candidate) => candidate.id === id)
   if (node === undefined) return null
-  const read = deps.read ?? ((file: string) => readFileSync(file))
   const realpath = deps.realpath ?? ((file: string) => realpathSync(file))
   const stat = deps.stat ?? ((file: string) => statSync(file))
-  const maxBytes = deps.maxBytes ?? ARTIFACT_MAX_BYTES
 
   if (node.kind === 'note') {
     const bytes = Buffer.byteLength(node.content, 'utf8')
@@ -173,15 +203,42 @@ export function artifactView(state: WorkspaceState, id: string, deps: ArtifactDe
     return { kind: 'unavailable', name: nameOf(node), why: 'That file cannot be read right now.' }
   }
   if (!facts.isFile()) return { kind: 'unavailable', name: nameOf(node), why: 'That is not a file.' }
-  if (facts.size > maxBytes) {
-    return { kind: 'unavailable', name: nameOf(node), why: `That file is larger than ${Math.round(maxBytes / 1024 / 1024)} MB, so it is not sent to this device.` }
+  return {
+    kind: 'file',
+    name: nameOf(node),
+    mime: mimeOf(real),
+    path: real,
+    size: facts.size,
+    mtimeMs: facts.mtimeMs ?? 0,
+    stored: storedHashOf(store, real, realpath)
   }
+}
+
+/**
+ * The same with a file's bytes read whole and hashed: what a device that asks
+ * for the artifact in one piece gets. Capped, because that piece stands in
+ * memory at both ends; a device that takes it as a stream is not capped here
+ * (artifact-serve.ts).
+ */
+export function artifactView(state: WorkspaceState, id: string, deps: ArtifactDeps = {}): ArtifactView | null {
+  const ref = artifactRef(state, id, deps)
+  if (ref === null || ref.kind !== 'file') return ref
+  const read = deps.read ?? ((file: string) => readFileSync(file))
+  const maxBytes = deps.maxBytes ?? ARTIFACT_MAX_BYTES
+  if (ref.size > maxBytes) return tooLarge(ref.name, maxBytes)
   let bytes: Buffer
   try {
-    bytes = read(real)
+    bytes = read(ref.path)
   } catch {
-    return { kind: 'unavailable', name: nameOf(node), why: 'That file cannot be read right now.' }
+    return { kind: 'unavailable', name: ref.name, why: 'That file cannot be read right now.' }
   }
   const hash = createHash('sha256').update(bytes).digest('hex')
-  return { kind: 'file', name: nameOf(node), mime: mimeOf(real), hash, bytes }
+  return { kind: 'file', name: ref.name, mime: ref.mime, hash, bytes }
 }
+
+/** The refusal of a file over the one-piece cap, in the card's words. */
+export const tooLarge = (name: string, maxBytes: number = ARTIFACT_MAX_BYTES): Extract<ArtifactView, { kind: 'unavailable' }> => ({
+  kind: 'unavailable',
+  name,
+  why: `That file is larger than ${Math.round(maxBytes / 1024 / 1024)} MB, so it is not sent to this device.`
+})
