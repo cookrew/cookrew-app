@@ -14,11 +14,21 @@
  * writes elsewhere (the unit test builds into a temp folder).
  */
 import { build } from 'esbuild'
+import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const shim = path.join(root, 'src/main/daemon/electron-shim.ts')
+/** What the daemon loads from node_modules at run time: package.json's dependencies must be exactly these. */
+export const DAEMON_EXTERNAL = ['node-pty']
+// What ships in node_modules is package.json's dependencies (electron-builder): exactly what stays
+// external here, or a package either ships whole for nothing or is missing at run time.
+const shipped = Object.keys(JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).dependencies ?? {}).sort()
+if (shipped.join() !== [...DAEMON_EXTERNAL].sort().join()) {
+  console.error(`cookrewd build: package.json dependencies (${shipped.join(', ')}) must be exactly the daemon's externals (${DAEMON_EXTERNAL.join(', ')})`)
+  process.exit(1)
+}
 const outdir = process.env.COOKREWD_OUTDIR ?? path.join(root, 'out/daemon')
 
 /** Resolves `electron` to the shim before esbuild decides what is external. */
@@ -40,7 +50,10 @@ try {
     platform: 'node',
     format: 'esm',
     target: 'node20',
-    packages: 'external',
+    // Every dependency is bundled except the native one (node-pty: a .node addon and its spawn-helper
+    // are files on disk). The package ships no other node_modules: copying whole packages was 25 MB
+    // of every download (viem alone 7 MB, of which the daemon uses one signer).
+    external: DAEMON_EXTERNAL,
     plugins: [electronShim],
     sourcemap: 'linked',
     logLevel: 'warning',
