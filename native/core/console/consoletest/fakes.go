@@ -101,6 +101,46 @@ func StartSandbox(t *testing.T, config map[string]any) (base, deviceID string) {
 	return fmt.Sprintf("http://127.0.0.1:%d", said.Port), said.DeviceID
 }
 
+// StartRTCMac runs a fake Mac that also has the real end of a direct link (fake-mac.mjs with
+// rtc: true). It answers its base URL and the id its answers are bound to.
+func StartRTCMac(t *testing.T, config map[string]any) (base, deviceID string) {
+	t.Helper()
+	with := map[string]any{"rtc": true}
+	for k, v := range config {
+		with[k] = v
+	}
+	raw, _ := json.Marshal(with)
+	cmd := exec.Command("node", fakeMacScript(), string(raw))
+	in, _ := cmd.StdinPipe()
+	out, _ := cmd.StdoutPipe()
+	cmd.Stderr = LogWriter{T: t}
+	if err := cmd.Start(); err != nil {
+		t.Skipf("node: %v", err)
+	}
+	t.Cleanup(func() {
+		in.Close()
+		done := make(chan struct{})
+		go func() { cmd.Wait(); close(done) }()
+		select {
+		case <-done:
+		case <-time.After(3 * time.Second):
+			cmd.Process.Kill()
+		}
+	})
+	line, err := bufio.NewReader(out).ReadString('\n')
+	if err != nil {
+		t.Fatalf("fake mac: %v", err)
+	}
+	var said struct {
+		Port      int
+		RTCDevice string `json:"rtcDevice"`
+	}
+	if json.Unmarshal([]byte(line), &said) != nil || said.Port == 0 || said.RTCDevice == "" {
+		t.Fatalf("fake mac said %q", line)
+	}
+	return fmt.Sprintf("http://127.0.0.1:%d", said.Port), said.RTCDevice
+}
+
 // LogWriter logs a process's output into the test.
 type LogWriter struct{ T *testing.T }
 
