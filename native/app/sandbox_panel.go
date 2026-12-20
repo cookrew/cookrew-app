@@ -84,7 +84,7 @@ func (s *Store) sandboxes() (*sandboxPanel, source.CloudSandboxes) {
 		return nil, nil
 	}
 	if s.teams.sandboxes == nil {
-		s.teams.sandboxes = &sandboxPanel{endedByMe: map[string]string{}, endingSince: map[string]time.Time{}}
+		s.teams.sandboxes = &sandboxPanel{endedByMe: map[string]string{}, endingSince: map[string]time.Time{}, dismissed: s.keptDismissed()}
 	}
 	return s.teams.sandboxes, src
 }
@@ -143,6 +143,7 @@ func (s *Store) setOrders(p *sandboxPanel, answered []sandboxOrder) {
 		}
 	}
 	p.orders = orders
+	s.pruneDismissed(p, answered)
 	for _, o := range orders {
 		// Ready: its device is looked for at once, not at the next minute's machine list.
 		if o.State == "ready" && o.DeviceID != nil {

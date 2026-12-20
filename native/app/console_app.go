@@ -122,6 +122,7 @@ func (a *ConsoleApp) Run(ctx context.Context, update Updater) {
 	// The Devices level's own store: its sandbox panel reads and acts through the console's session.
 	a.devices.ctx, a.devices.update = ctx, update
 	a.devices.Clouds = a.C.Sandboxes()
+	a.devices.Kept = a.C.Kept // a failed sandbox's Dismiss lasts (sandbox_dismiss.go)
 	repaint := func() { update(func() { a.sync() }) }
 	a.C.Session.Subscribe(repaint)
 	a.C.Gate.Subscribe(repaint)
@@ -315,6 +316,7 @@ func (a *ConsoleApp) enter(id string) {
 	st.PathRelayed, st.PathMachines = true, true
 	// Its ＋ Room orders cloud sandboxes for this account, as the Devices level did (the phone opens into a machine).
 	st.Clouds = a.C.Sandboxes()
+	st.Kept = a.C.Kept // a failed sandbox's Dismiss lasts past this store (sandbox_dismiss.go)
 	// Its Share sheet and rooms: the owner's own sandboxes', over the phone's own lines (phone_rooms.go).
 	st.Rooms = a.phoneRooms()
 	a.wirePhone(st, id)

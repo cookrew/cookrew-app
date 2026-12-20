@@ -53,6 +53,8 @@ func main() {
 	// The app's own files (window-state.json, shell-prefs.json): prefsDir says where.
 	if dir, err := prefsDir(); err == nil {
 		mygo.App.SetPath(mygo.PathUserData, dir)
+		// What lasts past a run, as a dismissed failed sandbox (app/sandbox_dismiss.go).
+		store.Kept = &fileKV{file: filepath.Join(dir, "kept.json")}
 	}
 	shell := consoleShell()
 	mygo.App.WhenReady(func() {

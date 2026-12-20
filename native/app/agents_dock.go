@@ -575,7 +575,7 @@ func (s *Store) dockOrders(c *ui.Context, k Ink, wide bool) {
 func (s *Store) dockOrderAct(c *ui.Context, k Ink, p *sandboxPanel, o sandboxOrder) {
 	id := o.ID
 	if o.State == "failed" {
-		dockSmallButton(c, k, "Dismiss", "dock-dismiss-"+id, false, func() { p.dismissed = append(p.dismissed, id) })
+		dockSmallButton(c, k, "Dismiss", "dock-dismiss-"+id, false, func() { s.dismissOrder(p, id) })
 		return
 	}
 	label, removing := sandboxRemoveWords(p, o)
