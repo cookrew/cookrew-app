@@ -58,6 +58,35 @@ func TestASessionRidesTheMacsRealDirectLink(t *testing.T) {
 	}
 
 	ask()
+	asked := func() (onRelay, onLink int) {
+		t.Helper()
+		res, err := http.Get(mac + "/__log")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		var rows []struct {
+			Path           string
+			Sealed, Direct bool
+		}
+		if err := json.NewDecoder(res.Body).Decode(&rows); err != nil {
+			t.Fatal(err)
+		}
+		for _, row := range rows {
+			if row.Path != "/api/pair" || !row.Sealed {
+				continue
+			}
+			if row.Direct {
+				onLink++
+			} else {
+				onRelay++
+			}
+		}
+		return onRelay, onLink
+	}
+	if onRelay, onLink := asked(); onRelay != 1 || onLink != 0 {
+		t.Fatalf("before the link the Mac was asked %d times on the relay, %d on a link", onRelay, onLink)
+	}
 	waitFor(t, "the direct link", func() bool { return relay.DirectVia(id) != "" })
 	if via := relay.DirectVia(id); rtcplane.Classify(via) != rtcplane.LAN {
 		t.Fatalf("the link is via %q", via)
@@ -89,7 +118,11 @@ func TestASessionRidesTheMacsRealDirectLink(t *testing.T) {
 	if after := sealRoutes(reg); after != before {
 		t.Fatalf("on the direct link the relay still carried %d of the session's requests", after-before)
 	}
-	if relay.DirectVia(id) == "" {
-		t.Fatal("the link was let go")
+	if relay.DirectVia(id) == "" || relay.ViaOf(relay.Base(id)+"/api/pair") != relay.DirectVia(id) || relay.ViaOf("https://elsewhere.example/") != "" {
+		t.Fatalf("the link was let go, or is not named by address: %q", relay.ViaOf(relay.Base(id)+"/api/pair"))
+	}
+	// The Mac's terminus told the machine inside which line each of them rode: what chooses the live view's rate.
+	if onRelay, onLink := asked(); onLink < 12 || onRelay > 2 {
+		t.Fatalf("the Mac was asked %d times on the relay, %d on the link", onRelay, onLink)
 	}
 }

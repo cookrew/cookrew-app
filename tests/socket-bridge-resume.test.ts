@@ -8,6 +8,9 @@ import {
   createSocketBridge
 } from '../src/main/socket-bridge'
 import type { LoopbackSocket, LoopbackSocketDeps } from '../src/main/ws-client'
+import { RELAY_MARKER } from '../src/main/canvas-bridge'
+import { CAST_ACK_POST_MARKER } from '../src/main/cast-viewer'
+import { DIRECT_LINE_MARKER } from '../src/main/seal-proof'
 
 /** A response whose writes are read back as server-sent events. */
 function fakeResponse(): { response: http.ServerResponse; events: () => { event: string; data: string }[]; close: () => void } {
@@ -55,6 +58,27 @@ function harness(over: { now?: () => number } = {}) {
 
 const frame = (seq: number, data = `pic${seq}`): string => JSON.stringify({ t: 'frame', seq, data, meta: { revision: 1 } })
 const tick = (ms = 0): Promise<void> => new Promise((r) => setTimeout(r, ms))
+
+describe('the socket dialled is told its viewer\'s line', () => {
+  const dialled = (options: { v?: number; direct?: boolean }): Record<string, string> => {
+    let headers: Record<string, string> = {}
+    const bridge = createSocketBridge({
+      dial: (d) => {
+        headers = { ...d.headers }
+        return { send: () => undefined, close: () => undefined, pause: () => undefined, resume: () => undefined } as LoopbackSocket
+      }
+    })
+    expect(bridge.open('/api/browser/b1/stream', fakeResponse().response, 'tok', options)).toBe(true)
+    return headers
+  }
+
+  it('bridged and on the relay by default, on the direct link when the sealed session rides it', () => {
+    for (const v of [1, 2]) {
+      expect(dialled({ v })).toEqual({ [RELAY_MARKER]: '1', [CAST_ACK_POST_MARKER]: '1' })
+      expect(dialled({ v, direct: true })).toEqual({ [RELAY_MARKER]: '1', [CAST_ACK_POST_MARKER]: '1', [DIRECT_LINE_MARKER]: '1' })
+    }
+  })
+})
 
 describe('a bridged socket outlives the line it came down', () => {
   it('says it can resume, and keeps the Chrome viewer through a dropped stream', () => {

@@ -5,7 +5,7 @@ import type http from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
 import { loopbackDialer } from '../src/main/canvas-bridge'
-import { carriesSealProof, SEALED_V2_HEADER, sealedV2Of, sealProofHeaders } from '../src/main/seal-proof'
+import { carriesSealProof, DIRECT_LINE_MARKER, SEALED_V2_HEADER, sealedDirectOf, sealedV2Of, sealProofHeaders } from '../src/main/seal-proof'
 import { SEALED_MARKER } from '../src/shared/remote-unlock'
 
 const asRequest = (headers: IncomingHttpHeaders): http.IncomingMessage => ({ headers }) as http.IncomingMessage
@@ -24,6 +24,12 @@ describe('the proof', () => {
     expect(sealedV2Of(asRequest({ [SEALED_V2_HEADER]: '1' }))).toBe(false)
     expect(sealedV2Of(asRequest({ ...sealProofHeaders() }))).toBe(false)
     expect(sealedV2Of(asRequest({ ...sealProofHeaders(), [SEALED_V2_HEADER]: 'yes' }))).toBe(false)
+  })
+
+  it('says a session rides the direct link only beside the proof', () => {
+    expect(sealedDirectOf(asRequest({ ...sealProofHeaders(), [DIRECT_LINE_MARKER]: '1' }))).toBe(true)
+    expect(sealedDirectOf(asRequest({ [DIRECT_LINE_MARKER]: '1' }))).toBe(false)
+    expect(sealedDirectOf(asRequest({ ...sealProofHeaders() }))).toBe(false)
   })
 })
 

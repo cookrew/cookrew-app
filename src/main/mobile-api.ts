@@ -88,7 +88,7 @@ import { ownerSubmit } from "./ask";
 import { fromTheMacsOwnPage, handleUseSourceRoutes, isUseSourceRoute } from "./use-source-routes";
 import { handleUnlockGrantRoutes, isUnlockGrantRoute } from "./unlock-grant-routes";
 import type { UnlockGrantDoor } from "./unlock-grant";
-import { cameOverRelayLine, carriesSealProof, sealedPeerOf, sealedV2Of } from "./seal-proof";
+import { cameOverRelayLine, carriesSealProof, sealedDirectOf, sealedPeerOf, sealedV2Of } from "./seal-proof";
 import { layoutLineRefused } from "./layout/layout-line";
 import { DOOR_MARKER } from "../shared/remote-unlock";
 import { UNLOCK_GRANT_EVENT } from "../shared/unlock-grant";
@@ -1318,7 +1318,7 @@ export async function handleMobileApi(
       return true;
     }
     const v = Number(url.searchParams.get("v") ?? 1);
-    if (!deps.socketBridge.open(target, response, presentedToken(request, url), { v, plainLine }))
+    if (!deps.socketBridge.open(target, response, presentedToken(request, url), { v, plainLine, direct: sealedDirectOf(request) }))
       respondJson(response, bridgeablePath(target) ? 503 : 400, { error: "that socket cannot be bridged now" });
     return true;
   }

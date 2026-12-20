@@ -12,7 +12,8 @@
 // rtc: true gives it the REAL end of a direct link too (rtc-peer.ts on werift, answering on
 // loopback): POST /api/rtc/offer inside the sealed session, the binding signed with a key of its
 // own whose id is printed as "rtcDevice", and the link's requests dialled to this Mac's own door.
-// GET /__log answers what the machine was asked: [{path, sealed, auth}].
+// GET /__log answers what the machine was asked: [{path, sealed, auth, direct}] (direct: the terminus
+// said the request's session rides the direct link, seal-proof.ts · DIRECT_LINE_MARKER).
 // POST /api/artifacts/file answers the size and sha256 of the body it was sent.
 import { build } from 'esbuild'
 import http from 'node:http'
@@ -85,7 +86,7 @@ const readJson = (req) => new Promise((resolve) => {
 const machine = async (req, res, sealed) => {
   const url = new URL(req.url, 'http://mac.invalid')
   const auth = req.headers.authorization ?? ''
-  log.push({ path: url.pathname, sealed, auth: auth !== '', session: req.headers['x-cookrew-session'] !== undefined })
+  log.push({ path: url.pathname, sealed, auth: auth !== '', session: req.headers['x-cookrew-session'] !== undefined, direct: req.headers['x-cookrew-direct-line'] === '1' })
   if (url.pathname === '/api/pair' && req.method === 'GET') return json(res, 200, { offered: true, desktopId: config.machineId, platform: 'darwin' })
   if (url.pathname === '/api/pair/begin' && req.method === 'POST') {
     const body = await readJson(req)

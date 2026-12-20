@@ -13,7 +13,7 @@ import { ABORT } from '../shared/seal2/spec'
 import type { Seal2Stream } from '../shared/seal2/stream'
 import { openSeal2Live } from './seal2-live'
 import { proveSuccessor } from '../shared/seal2/successor'
-import { cameOverRelayLine, RELAY_LINE_MARKER, SEALED_PEER_HEADER, SEALED_V2_HEADER } from './seal-proof'
+import { cameOverRelayLine, DIRECT_LINE_MARKER, RELAY_LINE_MARKER, SEALED_PEER_HEADER, SEALED_V2_HEADER } from './seal-proof'
 import { RELAY_SESSION_HEADER } from '../shared/machine-relay'
 import { sealBodyLimits, sealBudget, serveHttpStream } from './seal2-serve-http'
 
@@ -69,6 +69,8 @@ export interface SealOuter {
   readonly deviceName?: string
   /** It came down the relay line itself (seal-proof.ts · cameOverRelayLine), so `device` is the relay's word. */
   readonly line?: boolean
+  /** This request rode the direct WebRTC link (seal-proof.ts · DIRECT_LINE_MARKER); read on a session's long read only. */
+  readonly direct?: boolean
 }
 
 /** Who is at the other end of a v2 session, as the handshake proved it. */
@@ -163,14 +165,16 @@ export async function routeSeal(request: http.IncomingMessage, response: http.Se
   await terminus.handle(request, response, {
     device: stringOf(headers[RELAY_DEVICE_HEADER]),
     deviceName: stringOf(headers[RELAY_DEVICE_NAME_HEADER]),
-    ...(cameOverRelayLine(request) ? { line: true } : {})
+    ...(cameOverRelayLine(request) ? { line: true } : {}),
+    // The link's dialer says it; whatever the relay line carried in that header is not its word.
+    ...(headers[DIRECT_LINE_MARKER] === '1' && !cameOverRelayLine(request) ? { direct: true } : {})
   })
 }
 
 /** Hop by hop, and everything only the bridge may say. The dialer writes host and the marker itself. */
 const NOT_FROM_INSIDE = new Set([
   'host', 'connection', 'keep-alive', 'proxy-connection', 'proxy-authorization', 'transfer-encoding', 'te', 'trailer', 'upgrade', 'content-length', 'expect',
-  'x-real-ip', RELAY_MARKER, RELAY_DEVICE_HEADER, RELAY_DEVICE_NAME_HEADER, DOOR_MARKER, RELAY_LINE_MARKER, SEALED_PEER_HEADER, SEALED_V2_HEADER,
+  'x-real-ip', RELAY_MARKER, RELAY_DEVICE_HEADER, RELAY_DEVICE_NAME_HEADER, DOOR_MARKER, RELAY_LINE_MARKER, DIRECT_LINE_MARKER, SEALED_PEER_HEADER, SEALED_V2_HEADER,
   // The account's session is the relay's: a machine never holds it.
   RELAY_SESSION_HEADER
 ])
@@ -178,8 +182,9 @@ const NOT_FROM_INSIDE = new Set([
 /**
  * `sealedPeer`: the device a device-mode handshake proved (seal-proof.ts · SEALED_PEER_HEADER); none in code mode.
  * `v2`: the request came out of a cookrew-seal/2 session (seal-proof.ts · SEALED_V2_HEADER); never on v1.
+ * `direct`: the session's records ride the direct link now (seal-proof.ts · DIRECT_LINE_MARKER).
  */
-export function innerHeaders(asked: Readonly<Record<string, string>>, outer: SealOuter, sealedPeer?: string, v2 = false): Record<string, string> {
+export function innerHeaders(asked: Readonly<Record<string, string>>, outer: SealOuter, sealedPeer?: string, v2 = false, direct = false): Record<string, string> {
   const kept = Object.entries(asked)
     .map(([name, value]): [string, string] => [name.toLowerCase(), value])
     .filter(([name]) => !NOT_FROM_INSIDE.has(name) && !name.startsWith('x-forwarded-'))
@@ -188,7 +193,8 @@ export function innerHeaders(asked: Readonly<Record<string, string>>, outer: Sea
     ...(outer.device === undefined ? {} : { [RELAY_DEVICE_HEADER]: outer.device }),
     ...(outer.deviceName === undefined ? {} : { [RELAY_DEVICE_NAME_HEADER]: outer.deviceName }),
     ...(sealedPeer === undefined ? {} : { [SEALED_PEER_HEADER]: sealedPeer }),
-    ...(v2 ? { [SEALED_V2_HEADER]: '1' } : {})
+    ...(v2 ? { [SEALED_V2_HEADER]: '1' } : {}),
+    ...(direct ? { [DIRECT_LINE_MARKER]: '1' } : {})
   }
 }
 
@@ -622,7 +628,10 @@ export function createSealTerminus(deps: SealTerminusDeps): SealTerminus {
     reply(response, 200, { session: accepted.session.id, accept: accepted.accept })
   }
 
-  const streamHandler = (peer: SealPeer, said: SealOuter): ((stream: Seal2Stream) => void) => {
+  /** The sessions whose long read is on the direct link now (seal-proof.ts · DIRECT_LINE_MARKER). */
+  const onDirect = new Set<string>()
+
+  const streamHandler = (peer: SealPeer, said: SealOuter, direct: () => boolean): ((stream: Seal2Stream) => void) => {
     // One budget per session: what its attachments may have arriving at once (seal2-serve-http.ts · SealBudget).
     const budget = sealBudget()
     return (stream: Seal2Stream): void => {
@@ -639,7 +648,7 @@ export function createSealTerminus(deps: SealTerminusDeps): SealTerminus {
         const sealedPeer = peer.mode === 'device' ? peer.deviceId : undefined
         const credential = sealedPeer === undefined ? null : (deps.deviceCredential?.(sealedPeer) ?? null)
         const headersFor = (asked: Readonly<Record<string, string>>): Record<string, string> => {
-          const inner = innerHeaders(asked, outer, sealedPeer, true)
+          const inner = innerHeaders(asked, outer, sealedPeer, true, direct())
           return credential === null ? inner : { ...inner, authorization: `Bearer ${credential}` }
         }
         return serveHttpStream(stream, { dial: deps.dial, headersFor, log, budget })
@@ -667,13 +676,14 @@ export function createSealTerminus(deps: SealTerminusDeps): SealTerminus {
     const onClosed = (): void => {
       sessions.delete(id)
       sessionPeers.delete(id)
+      onDirect.delete(id)
     }
     if (entry.v === 1) {
       const { accepted, outer } = entry
       sessions.set(id, openSession({ sealed: accepted.session, confirm: accepted.confirm, outer, dial: deps.dial, now, log, socketBacklog, onClosed }))
       return
     }
-    const live = openSeal2Live({ session: entry.accepted.session, serve: streamHandler(entry.peer, entry.outer), now, log, onClosed, socketBacklog })
+    const live = openSeal2Live({ session: entry.accepted.session, serve: streamHandler(entry.peer, entry.outer, () => onDirect.has(id)), now, log, onClosed, socketBacklog })
     sessions.set(id, { ...live, confirm: entry.accepted.confirm })
     if (entry.peer.mode === 'device') sessionPeers.set(id, entry.peer.deviceId)
     try {
@@ -722,10 +732,14 @@ export function createSealTerminus(deps: SealTerminusDeps): SealTerminus {
     if (verb === 'version') return reply(response, 200, { versions: [2, 1] })
     if (verb === 'hello') return hello(request, response, outer)
     if (verb === 'finish') return finish(request, response)
-    const live = sessions.get(url.searchParams.get('s') ?? '')
+    const id = url.searchParams.get('s') ?? ''
+    const live = sessions.get(id)
     if (!live) return reply(response, 404, { error: 'no such session' })
     if (verb === 'up') return up(request, response, live)
     const from = Number(url.searchParams.get('from') ?? '0')
+    // Where the long read is asked is where the session's records go: the direct link, or the relay again.
+    if (outer.direct === true) onDirect.add(id)
+    else onDirect.delete(id)
     live.listen(response, Number.isSafeInteger(from) && from >= 0 ? from : 0)
   }
 

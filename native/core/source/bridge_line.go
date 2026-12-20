@@ -242,6 +242,23 @@ type CastRemote interface {
 // Remote says this line goes through the relay.
 func (b *bridgeLine) Remote() bool { return true }
 
+// Via names the direct line this line's requests ride now, as its transport
+// says it (console · Relay.ViaOf); "" through the relay.
+func (b *bridgeLine) Via() string {
+	if b.api == nil || b.api.HTTP == nil {
+		return ""
+	}
+	teller, ok := b.api.HTTP.Transport.(interface{ ViaOf(string) string })
+	if !ok {
+		return ""
+	}
+	u, err := b.api.URL("/")
+	if err != nil {
+		return ""
+	}
+	return teller.ViaOf(u)
+}
+
 func (b *bridgeLine) deliver(text string) {
 	if b.state != bridgeOpen || b.h.OnMessage == nil {
 		return

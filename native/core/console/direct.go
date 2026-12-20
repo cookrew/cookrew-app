@@ -83,6 +83,16 @@ func (r *Relay) DirectVia(machine string) string {
 	return ""
 }
 
+// ViaOf is DirectVia for the machine a relay address reaches; "" for any other address.
+func (r *Relay) ViaOf(u string) string {
+	prefix := strings.TrimRight(r.APIOrigin, "/") + RelayPrefix + "/"
+	if !strings.HasPrefix(u, prefix) {
+		return ""
+	}
+	machine, _, _ := strings.Cut(u[len(prefix):], "/")
+	return r.DirectVia(strings.ToLower(machine))
+}
+
 func (r *Relay) setDirect(machine string, line DirectLine) {
 	r.mu.Lock()
 	if r.directs == nil {
