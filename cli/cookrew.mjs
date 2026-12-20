@@ -102,7 +102,7 @@ function guessedSocket() {
   return path.join(!mine(own) && mine(shared) ? shared : own, 'cookrew.sock')
 }
 
-const socketPath =
+let socketPath =
   process.env.COOKREW_SOCKET ??
   readSocketPointer() ??
   guessedSocket()
@@ -129,7 +129,12 @@ function connectOnce(target) {
   })
 }
 
-/** A connected socket to the app, waiting out a restart (it comes back at the same path). */
+/**
+ * A connected socket to the app, waiting out a restart. A pane's socket can be
+ * gone for good: an app launched with another TMPDIR published its socket
+ * elsewhere. The pointer the app writes (~/.cookrew/socket) names where it is
+ * now, so a socket that is not there gives way to it.
+ */
 async function connectApp() {
   const giveUpAt = Date.now() + APP_WAIT_MS
   let told = false
@@ -138,6 +143,11 @@ async function connectApp() {
       return await connectOnce(socketPath)
     } catch (error) {
       const windowsFile = process.platform === 'win32' && !isNamedPipe(socketPath)
+      const moved = error.code === 'ENOENT' && !windowsFile ? readSocketPointer() : null
+      if (moved && moved !== socketPath) {
+        socketPath = moved
+        continue
+      }
       if (windowsFile || !APP_AWAY.has(error.code) || Date.now() >= giveUpAt) unreachable(error)
       if (!told) {
         process.stderr.write(`cookrew: the Cookrew app is not answering (${error.code}); waiting up to ${Math.round(APP_WAIT_MS / 1000)} s for it to come back…\n`)

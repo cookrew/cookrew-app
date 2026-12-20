@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process'
 import net from 'node:net'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -139,7 +139,7 @@ describe('the CLI with no app to reach', () => {
     const run = spawnSync(process.execPath, [CLI, 'list'], {
       encoding: 'utf8',
       timeout: 15_000,
-      env: { ...process.env, COOKREW_SOCKET: testSocketPath(scratch(), 'nobody.sock'), COOKREW_TERMINAL_ID: '', COOKREW_CLI_WAIT_MS: '0' }
+      env: { ...process.env, COOKREW_SOCKET: testSocketPath(scratch(), 'nobody.sock'), COOKREW_TERMINAL_ID: '', COOKREW_CLI_WAIT_MS: '0', HOME: scratch() }
     })
     expect(run.status).toBe(1)
     expect(run.stderr).toMatch(/Cannot reach the Cookrew app \(\w+\)\. Is it running\?/)
@@ -148,7 +148,7 @@ describe('the CLI with no app to reach', () => {
   it('waits out an app that is restarting, and sends once it is back', { timeout: 15_000 }, async () => {
     const socketPath = testSocketPath(scratch(), 'later.sock')
     const child = spawn(process.execPath, [CLI, 'list'], {
-      env: { ...process.env, COOKREW_SOCKET: socketPath, COOKREW_TERMINAL_ID: '', COOKREW_CLI_WAIT_MS: '10000' }
+      env: { ...process.env, COOKREW_SOCKET: socketPath, COOKREW_TERMINAL_ID: '', COOKREW_CLI_WAIT_MS: '10000', HOME: scratch() }
     })
     let stdout = ''
     let stderr = ''
@@ -171,13 +171,33 @@ describe('the CLI with no app to reach', () => {
     expect(requests).toHaveLength(1)
   })
 
+  it('follows the app to where it published its socket when the pane\'s is gone', { skip: process.platform === 'win32' }, async () => {
+    const home = scratch()
+    const live = path.join(scratch(), 'cookrew.sock')
+    mkdirSync(path.join(home, '.cookrew'))
+    writeFileSync(path.join(home, '.cookrew', 'socket'), live + '\n')
+    const server = net.createServer((socket) => {
+      socket.on('data', () => socket.write(JSON.stringify({ id: 'x', ok: true, output: 'moved' }) + '\n'))
+    })
+    await new Promise<void>((resolve) => server.listen(live, resolve))
+    const child = spawn(process.execPath, [CLI, 'list'], {
+      env: { ...process.env, COOKREW_SOCKET: path.join(scratch(), 'gone.sock'), COOKREW_TERMINAL_ID: '', COOKREW_CLI_WAIT_MS: '0', HOME: home }
+    })
+    let stdout = ''
+    child.stdout.on('data', (chunk) => (stdout += chunk))
+    const code = await new Promise((resolve) => child.on('exit', resolve))
+    server.close()
+    expect(code).toBe(0)
+    expect(stdout.trim()).toBe('moved')
+  })
+
   // Windows, on any host: the CLI reads process.platform when it fails, so it is
   // faked for the CLI's process alone.
   const onWindows = (socket: string): ReturnType<typeof spawnSync> =>
     spawnSync(process.execPath, ['--import', "data:text/javascript,Object.defineProperty(process,'platform',{value:'win32'})", CLI, 'list'], {
       encoding: 'utf8',
       timeout: 15_000,
-      env: { ...process.env, COOKREW_SOCKET: socket, COOKREW_TERMINAL_ID: '', COOKREW_CLI_WAIT_MS: '0' }
+      env: { ...process.env, COOKREW_SOCKET: socket, COOKREW_TERMINAL_ID: '', COOKREW_CLI_WAIT_MS: '0', HOME: scratch() }
     })
 
   it('on Windows: the native app\'s pipe asks whether the app is running', () => {

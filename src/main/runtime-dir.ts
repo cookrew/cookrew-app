@@ -1,4 +1,4 @@
-import { lstatSync } from 'node:fs'
+import { lstatSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 
 /**
@@ -37,4 +37,32 @@ export function ownerOf(dir: string): number | null {
   } catch {
     return null
   }
+}
+
+/**
+ * The runtime dir the app published last time (~/.cookrew/socket names its
+ * socket), when it is still there and still this user's. The temp dir comes
+ * from TMPDIR, and that is whoever launched the app's (an agent's shell points
+ * it at its own scratch dir): a launch with another TMPDIR moved the socket
+ * out from under every running pane, and each `cookrew` there failed with
+ * ENOENT. Keeping the published dir keeps their baked path valid. A test run
+ * with its own HOME has its own pointer, so it stays apart as before.
+ */
+export function publishedRuntimeDir(
+  pointer: string,
+  { platform, uid, ownerOf: owner, read = (file) => readFileSync(file, 'utf8') }: Omit<RuntimeDirFacts, 'tmp'> & { read?: (file: string) => string }
+): string | null {
+  if (platform === 'win32') return null
+  let socket: string
+  try {
+    socket = read(pointer).trim()
+  } catch {
+    return null
+  }
+  if (!path.isAbsolute(socket) || path.basename(socket) !== 'cookrew.sock') return null
+  const dir = path.dirname(socket)
+  if (!path.basename(dir).startsWith('cookrew-runtime')) return null
+  const holder = owner(dir)
+  if (holder === null || (uid !== null && holder !== uid)) return null
+  return dir
 }
