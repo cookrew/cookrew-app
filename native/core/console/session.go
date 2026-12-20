@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"log"
 	"strings"
 	"sync"
 	"time"
@@ -388,6 +389,9 @@ func (s *Session) renewOnce(ctx context.Context) string {
 	}
 	device, err := s.d.Device(ctx)
 	if err != nil {
+		// Said once a renewal, without any key material: this browser could not load its device key,
+		// so no renewal was even asked (12-20, a member's rooms went unread while this failed).
+		log.Printf("console: session renewal: this browser's device key could not be read: %v", err)
 		return ""
 	}
 	if device.Payload().ID != was.DeviceID {
