@@ -1082,6 +1082,16 @@ describe('the member’s live stream', () => {
     expect(MEMBER_STREAM_EVENTS.has('event')).toBe(false)
   })
 
+  it('carries the heartbeat startSse writes, so a quiet room is not taken for a dead stream', async () => {
+    const { memberStreamOnly } = await import('../src/main/mobile-server')
+    const { SSE_HEARTBEAT_FRAME } = await import('../src/main/mobile-http')
+    const written: string[] = []
+    const response = { write: (chunk: string) => (written.push(chunk), true) } as unknown as http.ServerResponse
+    memberStreamOnly(response)
+    response.write(SSE_HEARTBEAT_FRAME)
+    expect(written).toEqual([SSE_HEARTBEAT_FRAME])
+  })
+
   it('a member’s activity is the room’s cards alone', async () => {
     const r = room({ canvas: true })
     ;(r.deps as unknown as { turns: { list: () => unknown[] } }).turns.list = () => [{ terminalId: 't-agent' }, { terminalId: 't-other' }]

@@ -1216,7 +1216,9 @@ export const MEMBER_STREAM_EVENTS: ReadonlySet<string> = new Set([
   'subagents-all',
   'monitors',
   'monitors-all',
-  'ui'
+  'ui',
+  // startSse's heartbeat (SSE_HEARTBEAT_FRAME): without it a quiet room reads as a dead stream (api.StreamIdle).
+  'hb'
 ])
 
 /** The member's stream: every `event:` frame not on MEMBER_STREAM_EVENTS is not written. */
