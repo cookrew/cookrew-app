@@ -75,10 +75,14 @@ func grab(r shell.Rect, maxSide int) (shot, error) {
 	return toShot(raw, maxSide)
 }
 
-// ScreenRecording says whether this app may record the screen: one pixel is
+// ScreenRecording says whether this app may record the screen. On a Mac it is
+// read without asking (screen_grant_darwin_cgo.go); elsewhere one pixel is
 // asked for, which the system refuses without the grant. The daemon never
 // records, but remote control is offered or refused on the answer.
 func (n *nShell) ScreenRecording() bool {
+	if granted, known := screenGrantRead(); known {
+		return granted
+	}
 	if _, err := grab(shell.Rect{X: 0, Y: 0, W: 1, H: 1}, 1); err != nil {
 		return false
 	}
