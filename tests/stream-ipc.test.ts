@@ -89,7 +89,7 @@ function deps(options: {
         if (at < 0) return { blocks: [], total: all.length, missing: [], unknownAfter: true }
         return { blocks: all.slice(at + 1, at + 1 + limit), total: all.length, missing: [] }
       }
-      return { blocks: all.slice(0, limit), total: all.length, missing: [] }
+      return { blocks: request.newest === true ? all.slice(-limit) : all.slice(0, limit), total: all.length, missing: [] }
     },
     async tailState(): Promise<StreamTailState> {
       return {
@@ -121,6 +121,31 @@ describe('open — the whole first paint, bounded', () => {
     expect(open?.index).toHaveLength(STREAM_OPEN_ROWS)
     expect(open?.index[0].ordinal).toBe(151)
     expect(open?.index[STREAM_OPEN_ROWS - 1].ordinal).toBe(250)
+  })
+
+  it('returns a bounded window with the opening, or lets the client page on failure', async () => {
+    const d = deps({ blocks: many(250) })
+    const open = await streamOpen('t1', d, true)
+    expect(open?.window?.blocks.map((row) => row.ordinal)).toEqual(
+      Array.from({ length: 20 }, (_, i) => 231 + i)
+    )
+    expect(open?.window?.total).toBe(250)
+    const failed = await streamOpen('t1', {
+      ...d,
+      stream: { ...d.stream, blocks: async () => { throw new Error('unreadable') } }
+    }, true)
+    expect(failed?.window).toBeUndefined()
+    expect(failed?.tail?.block?.ordinal).toBe(250)
+  })
+
+  it('lets a cold full window arrive separately from the rail and tail', async () => {
+    const d = deps({ blocks: many(3) })
+    const open = await streamOpen('t1', {
+      ...d,
+      stream: { ...d.stream, blocks: () => new Promise(() => {}) }
+    }, true)
+    expect(open?.window).toBeUndefined()
+    expect(open?.tail?.block?.ordinal).toBe(3)
   })
 
   it('hands back a backwards cursor only when there IS more behind it', async () => {

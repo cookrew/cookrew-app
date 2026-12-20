@@ -36,6 +36,15 @@ func (o *Owner) StreamOpen(ctx context.Context, id string) (json.RawMessage, err
 	return o.invoke(ctx, "stream:open", id)
 }
 
+// TranscriptOpening is an optional opening that also asks for the newest full page.
+type TranscriptOpening interface {
+	StreamOpenWithWindow(context.Context, string) (json.RawMessage, error)
+}
+
+func (o *Owner) StreamOpenWithWindow(ctx context.Context, id string) (json.RawMessage, error) {
+	return o.invoke(ctx, "stream:open", id, true)
+}
+
 func (o *Owner) StreamBlocks(ctx context.Context, id string, c Cursor) (json.RawMessage, error) {
 	return o.invoke(ctx, "stream:blocks", id, c)
 }
@@ -75,6 +84,10 @@ func streamPath(id, leaf string) string {
 
 func (r *Remote) StreamOpen(ctx context.Context, id string) (json.RawMessage, error) {
 	return r.get(ctx, streamPath(id, "/open"))
+}
+
+func (r *Remote) StreamOpenWithWindow(ctx context.Context, id string) (json.RawMessage, error) {
+	return r.get(ctx, streamPath(id, "/open?window=1"))
 }
 
 // StreamBlocks always sends a limit: GET /stream without one is the pane's mirror (stream-http.ts · query).

@@ -26,6 +26,12 @@ anybody's is in it.
    takes (registry/src/site-frames.ts: the hero, agents, devices, hitlDesk, crewPhone, hitlPhone), with their narrower
    twins, and writes their sizes into registry/src/site-frame-sizes.ts.
 
+The remaining site stills come from `TestSiteShoot`. First capture `release-notes.html` with headless Chromium at
+1080×690 and 390×690 to `release-notes.png` and `release-notes-phone.png` in the capture directory. The app receives
+those demo pages through its browser-frame path. Run `FILM_SHOOT=<capture dir> go test ./app -run '^TestSiteShoot$' -count=1` from `native`, then
+`node scripts/site-film/panels.mjs <capture dir>` from the repository root to export day and night variants and update
+`registry/src/site-frame-sizes.ts`.
+
 The clock: the music is 120 BPM, so a beat is half a second and every cut in film.src.html sits on that grid (the mark
 closes on second 8, the answer on 36, the last chord on 55). Moving a beat of the script means moving it in both
 film_shoot_test.go and film.src.html.

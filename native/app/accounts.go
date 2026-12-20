@@ -40,7 +40,7 @@ func (s *Store) runAccount(ctx context.Context) {
 			return // signed out, offline or refused: the devices show this machine alone
 		}
 		list = a.Machines
-		s.update(func() { s.applyAccount(list) })
+		s.update(func() { s.applyAccount(a.Machines) })
 	}
 	readOne := func(m AccountMachine) bool {
 		c, cancel := context.WithTimeout(ctx, 10*time.Second)
@@ -51,10 +51,12 @@ func (s *Store) runAccount(ctx context.Context) {
 			gaugesRead <- g
 		}()
 		fleet, ferr := s.src.FleetOf(c, m.ID)
+		s.update(func() { s.applyRemote(m.ID, fleet, ferr == nil, nil) })
 		gauges := <-gaugesRead
 		cancel()
-		id := m.ID
-		s.update(func() { s.applyRemote(id, fleet, ferr == nil, gauges) })
+		if len(gauges) > 0 {
+			s.update(func() { s.applyRemote(m.ID, nil, false, gauges) })
+		}
 		return ferr == nil && len(fleet) > 0 && string(fleet) != "null"
 	}
 	readRemote := func() {

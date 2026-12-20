@@ -50,14 +50,14 @@ export const ZH_COMPARE = [
   { question: '手机上能用吗？', chat: '能', singleAgent: '不能', cookrew: '控制台在任何浏览器里：机器、agent、对话记录' }
 ]
 
-/** Feature pages: the words only; frames, clip and related links are the English entry's. */
+/** Feature pages: the words only; frames and related links are the English entry's. */
 export const ZH_FEATURES: Readonly<Record<string, { title: string; short: string; definition: string; pts: string[]; faq: { q: string; a: string }[] }>> = {
   canvas: {
-    title: 'AI agent 的空间画布：终端、便签和浏览器',
-    short: '每个 agent 都是一个真实终端里运行的真实 agent。从你的机器点进一个团队，再点进一个 agent 的卡片，直到它完整的对话记录，然后再点回来。',
+    title: '一个工作空间，跟进智能体对话、便签和浏览器',
+    short: '在同一个对话页跟进团队，点开单个智能体查看完整记录，也能打开它用过的便签和网页。',
     definition:
-      'Cookrew 画布是一个靠点击行走的缩放视图：你的机器、一台机器的工作空间、一个工作空间里由墨线连起来的团队、一个 agent 的卡片，以及它完整的对话记录。每个 agent 都是一个带名字、角色和回合追踪的实时终端；便签存放规格和交接；浏览器卡片是 agent 可以操控的真实 Chromium 标签页；连线说明谁把工作交给谁。',
-    pts: ['带名字、角色和实时回合追踪的 agent 终端', '用于规格、评审和交接的便签', 'agent 可以操控的已连接浏览器卡片', '连线说明谁把工作交给谁、谁评审谁'],
+      '智能体页面汇集团队成员、回复和产出物。点开一个智能体查看完整记录，或从产出物列表打开便签和浏览器。智能体有问题时，直接在 Cookrew 里回答，它就能继续干活。',
+    pts: ['在一个对话页跟进整个团队', '点开智能体查看完整记录', '从产出物列表打开便签和浏览器', '在 Cookrew 里直接回答智能体的问题'],
     faq: [
       { q: '卡片上的终端是真实终端吗？', a: '是的。每张卡片都是由 tmux 或 herdr 托管的 PTY，运行 harness 自己的 CLI。你看到的就是 agent 看到的。' },
       { q: 'agent 能使用浏览器卡片吗？', a: '能。浏览器卡片是通过 DevTools 协议驱动的 Chromium 页面；agent 可以用 cookrew browser 命令导航、点击、填写和读取。' }
@@ -68,7 +68,7 @@ export const ZH_FEATURES: Readonly<Record<string, { title: string; short: string
     short: 'Claude Code、Codex、OpenCode、Pi 和普通 shell 作为预设提供。每个都可以用自己的登录运行，或经你自己的 Magpie 网关运行。',
     definition:
       'harness 是 Cookrew 知道如何托管、观察和派活的 agent CLI。Claude Code、Codex、OpenCode 和 Pi 作为预设提供；每个都在 Cookrew 的注册表里声明自己的能力，所以无论谁来回答，编排用的都是同一套命令行。',
-    pts: ['选一个预设，点一下画布，队友启动，卡片打开', '所有 harness 共用一套 CLI；编排者不在乎谁来回答', '回合追踪直接来自 harness 本身，报告思考中、等待中、已回复，不靠抓屏', '每个 harness 可经你自己的 Magpie 网关路由，也可以用它自己的登录直接运行'],
+    pts: ['在输入框里输入 @，选一个预设就能启动队友', '所有 harness 共用一套 CLI；编排者不在乎谁来回答', '回合追踪直接来自 harness 本身，报告思考中、等待中、已回复，不靠抓屏', '每个 harness 可经你自己的 Magpie 网关路由，也可以用它自己的登录直接运行'],
     faq: [{ q: '能添加 Cookrew 没有提供的 harness 吗？', a: 'harness 是注册表里的一条记录，声明它如何启动、如何识别回合、能做什么。新增 harness 在那里完成，无需改动调用方。' }]
   },
   checkpoints: {
@@ -82,12 +82,12 @@ export const ZH_FEATURES: Readonly<Record<string, { title: string; short: string
     ]
   },
   board: {
-    title: '跨机器、跨工作空间，一眼看清每个 agent 的状态',
-    short: '退到你的机器这一层，每个工作空间显示它有几个 agent；进入其中一个，每个 agent 的状态写在它的名字下面。',
+    title: '跨机器、跨工作空间，一眼看清智能体的状态',
+    short: '查看谁在工作、谁已回复、谁在等你。用看板搜索找回之前的任务。',
     definition:
-      'Cookrew 的机群视图是缩放的最顶层：每台机器及其工作空间、每个工作空间里有几个 agent；进入工作空间后，每个 agent 的状态——工作中、已完成、休息中、离线或在等你——写在它的名字下面。红色只留给正在等你的 agent。',
-    pts: ['机器、工作空间、团队：每一层点一下', '每个 agent 显示工作中、已完成、休息中、离线或等待中', '红色只留给正在等你的 agent', '命令框把所有等你处理的事集中在一个列表里'],
-    faq: [{ q: '机群视图会显示离线的 agent 吗？', a: '会。没有实时窗格的 agent 在名字下显示为离线；它的历史依然在。' }]
+      '智能体页面显示当前工作空间的团队。通过切换面板可以换机器或工作空间，打开看板搜索可以查找智能体、提示词、便签和浏览器页面。',
+    pts: ['通过切换面板换机器或工作空间', '在对话旁看到智能体的状态', '用看板搜索找智能体、提示词和产出物', '从输入条打开智能体列表，看谁在等你'],
+    faq: [{ q: '可以跳到之前的提示词吗？', a: '可以。搜索看板，打开匹配的回合，就能跳到它在智能体对话记录中的位置。' }]
   },
   cli: {
     title: '用一条命令行编排编程 agent',
@@ -107,10 +107,10 @@ export const ZH_FEATURES: Readonly<Record<string, { title: string; short: string
   },
   workspaces: {
     title: '工作空间与保存的团队：一个项目，一个团队',
-    short: '切换工作空间就切换了整个团队和整张画布。从保存的模板创建一个工作空间，整个团队立即就位。',
+    short: '从切换面板打开另一支团队及其历史。用「＋ Room」在当前机器上新建工作空间。',
     definition:
-      'Cookrew 工作空间是一个项目目录，有它自己的画布、团队和历史。保存的团队是由节点、连线和回合历史组成的模板；cookrew workspace create --team 会立即把保存的阵容投入一个新目录开始工作。',
-    pts: ['一个工作空间就是一个项目目录，有自己的画布、团队和历史', 'workspace create --team 让保存的阵容立即开工', '每台机器的每个工作空间都列在控制台里'],
+      'Cookrew 工作空间是一个项目目录，有自己的团队、对话和产出物。保存的团队是由节点、连线和回合历史组成的模板；cookrew workspace create --team 会立即把保存的阵容投入一个新目录开始工作。',
+    pts: ['一个工作空间就是一个项目目录，有自己的团队、对话和产出物', 'workspace create --team 让保存的阵容立即开工', '每台机器的每个工作空间都列在控制台里'],
     faq: [{ q: '保存的团队里有什么？', a: '它的卡片、卡片之间的连线以及它们的回合历史，都在一个文件里。保存团队从不改动原会话。' }]
   },
   marketplace: {

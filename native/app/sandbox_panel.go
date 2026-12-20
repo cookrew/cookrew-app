@@ -148,11 +148,22 @@ func (s *Store) setOrders(p *sandboxPanel, answered []sandboxOrder) {
 			delete(p.endedByMe, id)
 		}
 	}
+	previous := p.orders
 	p.orders = orders
 	s.pruneDismissed(p, answered)
 	for _, o := range orders {
-		// Ready: its device is looked for at once, not at the next minute's machine list.
-		if o.State == "ready" && o.DeviceID != nil {
+		if o.DeviceID == nil {
+			continue
+		}
+		// Prime the desktop guest entry while the sandbox starts. Unlike
+		// ready-machine discovery, it never occupies runAccount's retry loop.
+		joined := o.State == "joined" && !slices.ContainsFunc(previous, func(prior sandboxOrder) bool {
+			return prior.ID == o.ID && prior.State == "joined" && prior.DeviceID != nil && *prior.DeviceID == *o.DeviceID
+		})
+		if joined {
+			s.warmSandboxGuest(*o.DeviceID)
+		}
+		if o.State == "ready" {
 			s.machineArriving(*o.DeviceID)
 		}
 	}
@@ -252,6 +263,7 @@ func (s *Store) orderSandbox(p *sandboxPanel, provider, task string, made func()
 	ahead := sandboxOrder{ID: aheadOrderID, State: "starting"}
 	ahead.Provider.DeviceID = provider
 	p.orders = append([]sandboxOrder{ahead}, slices.DeleteFunc(slices.Clone(p.orders), isAheadOrder)...)
+	mark := s.focusMark()
 	made()
 	s.sandboxAct(p, "order", "", func(ctx context.Context, src source.CloudSandboxes) (json.RawMessage, error) {
 		return src.SandboxOrder(ctx, provider, task)
@@ -265,7 +277,7 @@ func (s *Store) orderSandbox(p *sandboxPanel, provider, task string, made func()
 			}
 			return
 		}
-		s.awaitSandbox(p, order)
+		s.awaitSandbox(p, order, mark)
 	})
 }
 

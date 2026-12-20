@@ -6,7 +6,7 @@ import { FLOW_EN, FLOW_ZH } from '../registry/src/site-flow'
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { DEMO, PHONE_MEDIA } from '../registry/src/site-frames'
-import { CANVAS_CLIP, HERO_FILM } from '../registry/src/site-motion'
+import { HERO_FILM } from '../registry/src/site-motion'
 
 /**
  * THE FRONT PAGE, "LET YOUR TOKENS FLOW" (owner 2026-11-18). It says what Cookrew does, with no status label, legend,
@@ -186,14 +186,14 @@ describe('the pictures say what they are (2026-11-17)', () => {
     for (const [name, body] of site()) if (name.startsWith('zh/') && typeof body === 'string') expect(body, name).not.toContain('助手')
   })
 
-  it('the clip is on the canvas page, an illustration on demo data, and not on the front page', () => {
-    const canvas = pages().get('features/canvas.html') ?? ''
-    expect(canvas).toContain(`/site/${CANVAS_CLIP.file}"`)
-    expect(canvas).toMatch(/<figure class="shot clip illustration" data-source="illustration"><video class="v-day"[^>]*poster="/)
-    expect(canvas).toContain(CANVAS_CLIP.file.replace(/\.mp4$/, '-night.mp4'))
-    expect(home()).not.toContain(CANVAS_CLIP.file)
-    expect(CANVAS_CLIP.caption).toMatch(/demo data/)
-    expect(CANVAS_CLIP.caption).not.toMatch(/record/i)
+  it('uses current screenshots on the workspace feature page', () => {
+    for (const name of ['features/canvas.html', 'zh/features/canvas.html']) {
+      const body = pages().get(name) ?? ''
+      for (const key of ['hitlDesk', 'browserCard', 'artifacts'] as const) {
+        expect(body, name).toContain(DEMO[key].file)
+      }
+      expect(body, name).not.toContain('demo-canvas')
+    }
   })
 
   it('every figure keeps what it is in its markup, wears no box or caption (owner 2026-11-18), and none claims to be recorded', () => {
@@ -210,9 +210,8 @@ describe('the pictures say what they are (2026-11-17)', () => {
     expect(seen).toBeGreaterThan(5)
   })
 
-  it('a November picture has its night twin, shown at night or when the reader picks night', () => {
-    // Routing and the BOARD have none (the night palette drew a chip in each unreadable), and the six cut from the film's takes are day only.
-    const dayOnly = ['routing', 'board', 'hero', 'agents', 'devices', 'hitlDesk', 'crewPhone', 'hitlPhone']
+  it('shows the night screenshot when the site is in night mode', () => {
+    const dayOnly = ['hero', 'agents', 'devices', 'hitlDesk', 'crewPhone', 'hitlPhone']
     for (const [key, frame] of Object.entries(DEMO)) expect(frame.night, key)[dayOnly.includes(key) ? 'toBeUndefined' : 'toBeDefined']()
     const body = home()
     expect(body).toContain('<picture class="v-day">')
@@ -237,18 +236,25 @@ describe('the pictures say what they are (2026-11-17)', () => {
     }
   })
 
-  it('a figure whose desktop framing is too wide for a phone carries its own phone framing', () => {
-    const body = home()
-    for (const key of ['hero', 'routing', 'ops'] as const) {
-      expect(DEMO[key].phone, key).toBeDefined()
-      expect(body).toContain(`<source media="${PHONE_MEDIA}" srcset="`)
-      expect(body).toContain(DEMO[key].file.replace(/\.jpg$/, '-phone.jpg'))
+  it('uses dedicated phone images on the home and feature pages', () => {
+    const views = [
+      ['index.html', ['hero', 'routing', 'browserCard', 'workspaces']],
+      ['features/canvas.html', ['browserCard', 'artifacts']],
+      ['features/board.html', ['board']]
+    ] as const
+    for (const prefix of ['', 'zh/']) {
+      for (const [page, keys] of views) {
+        const body = pages().get(`${prefix}${page}`) ?? ''
+        for (const key of keys) {
+          const frame = DEMO[key]
+          for (const variant of frame.night ? [frame, frame.night] : [frame]) {
+            expect(variant.phone, variant.file).toBeDefined()
+            const file = variant.file.replace(/\.jpg$/, '-phone.jpg')
+            expect(body).toContain(`<source media="${PHONE_MEDIA}" srcset="${SITE_FRAMES}${file}"`)
+          }
+        }
+      }
     }
-    // The clip is not shown on a phone (no still in its place under a caption about twenty seconds).
-    const canvas = pages().get('features/canvas.html') ?? ''
-    expect(canvas).not.toContain('demo-canvas-still')
-    expect(canvas).toContain(`media="not all and ${PHONE_MEDIA}"`)
-    expect(SITE_STYLE).toMatch(/@media \(max-width:640px\)\{[^}]*\.feature-shots figure\.clip\{display:none\}/)
   })
 
   it('the front page shows the draft’s ten pictures, each in its chapter, by day and by night', () => {
@@ -262,21 +268,24 @@ describe('the pictures say what they are (2026-11-17)', () => {
       expect(at, `${section} ${key}`).toContain(`/site/${DEMO[key].file} ${DEMO[key].width}w`)
       if (DEMO[key].night) expect(at, `${section} ${key} night`).toContain(DEMO[key].night!.file)
     }
-    expect(body).not.toContain(DEMO.watch.file)
   })
 
   it('every picture the pages name is a file in the repository, at the size the pages say, with its twins', () => {
     const dir = path.join(__dirname, '..', 'registry', 'assets', 'site')
-    for (const frame of Object.values(DEMO)) {
-      expect(existsSync(path.join(dir, frame.file)), frame.file).toBe(true)
-      for (const w of frame.twins) expect(existsSync(path.join(dir, frame.file.replace(/\.jpg$/, `-${w}.jpg`))), `${frame.file} ${w}`).toBe(true)
-      if (frame.phone) expect(existsSync(path.join(dir, frame.file.replace(/\.jpg$/, '-phone.jpg'))), frame.file).toBe(true)
+    const frames = Object.values(DEMO).flatMap((frame) => frame.night ? [frame, frame.night] : [frame])
+    for (const frame of frames) {
+      for (const w of frame.twins) {
+        const file = frame.file.replace(/\.jpg$/, `-${w}.jpg`)
+        expect(jpegSize(path.join(dir, file))[0], file).toBe(w)
+      }
+      if (frame.phone) {
+        const file = frame.file.replace(/\.jpg$/, '-phone.jpg')
+        expect(jpegSize(path.join(dir, file)), file).toEqual([frame.phone.width, frame.phone.height])
+      }
       expect(jpegSize(path.join(dir, frame.file)), frame.file).toEqual([frame.width, frame.height])
       // Wide enough to be sharp where it is drawn: no crop is shipped narrower than the 1170 a phone screen at ×3 asks.
       expect(frame.width, frame.file).toBeGreaterThanOrEqual(1170)
     }
-    expect(existsSync(path.join(dir, CANVAS_CLIP.file))).toBe(true)
-    expect(existsSync(path.join(dir, CANVAS_CLIP.poster))).toBe(true)
   })
 })
 

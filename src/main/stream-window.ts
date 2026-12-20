@@ -79,7 +79,7 @@ export function windowRows(
     // asked for the page before block 3 must never be handed block 4.
     return { rows: servable.slice(Math.max(0, at - limit), at) }
   }
-  return { rows: servable.slice(0, limit) }
+  return { rows: request.newest === true ? servable.slice(-limit) : servable.slice(0, limit) }
 }
 
 /** The transcript a row is read from NOW: its newest occurrence, else the

@@ -32,6 +32,7 @@ import {
 } from '../shared/stream-turns'
 import { indexPageLimit, pageByIdentity, type IndexPage } from '../shared/stream-paging'
 import type { StreamService } from './stream-service'
+import { openingWindowWithinBudget, streamOpeningWindow } from './stream-opening-window'
 import type { CheckpointsResult } from './stream-marks'
 import type { TranscriptSource } from './transcript-source'
 import type { TurnRecord } from '../shared/turn'
@@ -162,10 +163,17 @@ export async function serveStreamOpen(
   const service = deps.stream as StreamService
   // Rows and tail together, as stream-ipc's streamOpen reads them: one
   // materialisation between them, and no reason for one to wait on the other.
+  let history: Promise<TurnRecord[]> | undefined
+  const readHistory = () => history ??= deps.turnHistory?.(terminalId) ?? Promise.resolve([])
+  const openingDeps = { ...deps, turnHistory: readHistory }
+  const reading = url.searchParams.get('window') === '1'
+    ? streamOpeningWindow(terminalId, source, service, readHistory)
+    : undefined
   const [{ rows, result }, tail] = await Promise.all([
-    rowsOf(terminalId, source, deps),
-    tailFrame(terminalId, source, deps, service)
+    rowsOf(terminalId, source, openingDeps),
+    tailFrame(terminalId, source, openingDeps, service)
   ])
+  const window = await openingWindowWithinBudget(reading)
   const page = pageByIdentity(rows, { limit: indexPageLimit(url.searchParams.get('limit')) })
   respondJson(response, 200, {
     index: page.rows,
@@ -173,6 +181,7 @@ export async function serveStreamOpen(
     backwardsCursor: page.backwardsCursor,
     total: page.total,
     tail,
+    ...(window === undefined ? {} : { window }),
     ...evidence(result, source)
   })
 }

@@ -27,6 +27,7 @@ import {
   type StreamMarkFields
 } from '../shared/stream-turns'
 import type { StreamBlock } from './stream'
+import { openingWindowWithinBudget, streamOpeningWindow, type StreamOpeningWindow } from './stream-opening-window'
 import type { StreamService } from './stream-service'
 import type { TurnRecord } from '../shared/turn'
 import type { TranscriptSource } from './transcript-source'
@@ -48,6 +49,7 @@ export interface StreamOpenAnswer {
   index: StreamIndexRow[]
   tail: { block: StreamBlock | null; final: boolean; ordinal: number | null; total: number } | null
   backwardsCursor: string | null
+  window?: StreamOpeningWindow
   source: TranscriptSource
   anomalies: Record<string, number>
   rolledBack: { fromOrdinal: number; at: number }[]
@@ -104,7 +106,8 @@ async function allRows(
 /** The whole first paint in one call: newest rows, the tail, the cursors. */
 export async function streamOpen(
   terminalId: string,
-  deps: StreamIpcDeps
+  deps: StreamIpcDeps,
+  includeWindow = false
 ): Promise<StreamOpenAnswer | null> {
   const source = deps.stream.sourceOf(terminalId)
   if (source === null) return null
@@ -112,15 +115,22 @@ export async function streamOpen(
   // through the service's coalescer, and the tail's own reads (the chain, the
   // finality window) have nothing to wait for in the rows — so serialising
   // them was a round trip of disk latency added to every open for no answer.
+  // Door and scrape streams use the same history snapshot for all projections.
+  let history: Promise<TurnRecord[]> | undefined
+  const readHistory = () => history ??= deps.turnHistory(terminalId)
+  const openingDeps = { ...deps, turnHistory: readHistory }
+  const reading = includeWindow ? streamOpeningWindow(terminalId, source, deps.stream, readHistory) : undefined
   const [{ rows, anomalies }, tail] = await Promise.all([
-    allRows(terminalId, source, deps),
-    streamTail(terminalId, deps)
+    allRows(terminalId, source, openingDeps),
+    streamTail(terminalId, openingDeps)
   ])
+  const window = await openingWindowWithinBudget(reading)
   const from = Math.max(0, rows.length - STREAM_OPEN_ROWS)
   const page = rows.slice(from)
   return {
     index: page,
     tail,
+    ...(window === undefined ? {} : { window }),
     // A cursor ONLY when there is genuinely more behind this page. Handing
     // back a cursor at the stream's oldest would leave the rail paging
     // forever against an answer that never grows.

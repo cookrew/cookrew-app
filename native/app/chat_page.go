@@ -77,6 +77,7 @@ type streamTail struct {
 type streamOpen struct {
 	Index           []StreamCheckpoint `json:"index"`
 	Tail            *streamTail        `json:"tail"`
+	Window          *blockPage         `json:"window"`
 	BackwardsCursor *string            `json:"backwardsCursor"`
 	RolledBack      []RollbackNote     `json:"rolledBack"`
 }
@@ -152,11 +153,7 @@ func (m *chatModel) reopen(cancel context.CancelFunc) {
 // history window fills in above it while the current turn is already readable.
 func (s *Store) readChat(ctx context.Context, m *chatModel) {
 	src, id := s.src, m.id
-	raw, err := src.StreamOpen(ctx, id)
-	var open streamOpen
-	if err == nil {
-		err = json.Unmarshal(raw, &open)
-	}
+	open, err := openChatStream(ctx, src, id)
 	if err == nil && ctx.Err() == nil {
 		s.readChatWindow(ctx, m, open)
 	} else if err != nil {
@@ -178,7 +175,31 @@ func (s *Store) readChat(ctx context.Context, m *chatModel) {
 	})
 }
 
+// Retry a legacy opening if combining responses failed (for example, a
+// host's transport rejected an unusually large bundled reply).
+func openChatStream(ctx context.Context, src source.Transcripts, id string) (streamOpen, error) {
+	decode := func(raw json.RawMessage, err error) (open streamOpen, _ error) {
+		if err != nil {
+			return open, err
+		}
+		err = json.Unmarshal(raw, &open)
+		return open, err
+	}
+	if opening, ok := src.(source.TranscriptOpening); ok {
+		open, err := decode(opening.StreamOpenWithWindow(ctx, id))
+		if err == nil || ctx.Err() != nil {
+			return open, err
+		}
+	}
+	return decode(src.StreamOpen(ctx, id))
+}
+
 func (s *Store) readChatWindow(ctx context.Context, m *chatModel, open streamOpen) {
+	if open.Window != nil {
+		s.applyChatWindow(ctx, m, open, *open.Window, false)
+		return
+	}
+	// Older hosts send only the rail and the tail in their opening answer.
 	hasTail := open.Tail != nil && open.Tail.Block != nil
 	if hasTail {
 		s.update(func() {
@@ -203,12 +224,16 @@ func (s *Store) readChatWindow(ctx context.Context, m *chatModel, open streamOpe
 		s.chatLoadError(ctx, m, err)
 		return
 	}
+	s.applyChatWindow(ctx, m, open, page, hasTail)
+}
+
+func (s *Store) applyChatWindow(ctx context.Context, m *chatModel, open streamOpen, page blockPage, opened bool) {
 	s.update(func() {
 		if ctx.Err() != nil {
 			return
 		}
 		m.shedSeed()
-		if !hasTail {
+		if !opened {
 			m.takeOpen(open)
 		}
 		m.ingest(page)

@@ -94,8 +94,9 @@ function service(options: Fixture): StreamService {
         rolledBack: options.rollbacks ?? []
       }
     },
-    async blocks() {
-      return { blocks: all, total: all.length, missing: [] }
+    async blocks(_terminalId, request) {
+      const blocks = request?.newest === true ? all.slice(-(request.limit ?? 20)) : all
+      return { blocks, total: all.length, missing: [] }
     },
     async tailState(): Promise<StreamTailState> {
       return {
@@ -165,6 +166,16 @@ describe('/stream/open and the paged /stream/index', () => {
     expect(answer.body.rolledBack).toEqual([])
     expect(answer.body.missing).toEqual([])
     expect(answer.body.orphanMarks).toEqual([])
+  })
+
+  it('includes the newest full window only when requested', async () => {
+    const port = await start({ stream: service({ count: 250, marksDir }) })
+    const { body } = await get(port, '/api/terminal/t1/stream/open?window=1')
+    expect(body.window.total).toBe(250)
+    expect(body.window.blocks).toHaveLength(20)
+    expect(body.window.blocks[0]).toMatchObject({ id: 'u231', prompt: 'ask 231' })
+    expect(body.window.blocks[19].ordinal).toBe(body.tail.ordinal)
+    expect((await get(port, '/api/terminal/t1/stream/open')).body.window).toBeUndefined()
   })
 
   it('/stream/open then backwardsCursor walks the whole rail, once each', async () => {

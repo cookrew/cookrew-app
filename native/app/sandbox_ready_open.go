@@ -1,7 +1,9 @@
 package app
 
 import (
+	"context"
 	"fmt"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -34,16 +36,32 @@ func (s *Store) focusMark() string {
 	if o.p6.guest != nil {
 		guest = o.p6.guest.id
 	}
-	return fmt.Sprintf("%s|%s|%s|%s", guest, o.open, o.card, o.item)
+	return fmt.Sprintf("%s|%v|%s|%s|%s|%s", guest, o.stop, o.open, o.card, o.item, o.full)
 }
 
 // awaitSandbox keeps the order just placed, to be opened when it is ready.
-func (s *Store) awaitSandbox(p *sandboxPanel, order *sandboxOrder) {
+// warmSandboxGuest prompts the guest door to prepare for a newly joined
+// device. No visit is opened and no account discovery is held on this probe.
+func (s *Store) warmSandboxGuest(id string) {
+	o := s.dockOwner()
+	door, ok := o.src.(guestDoor)
+	if !ok || id == "" || o.ctx == nil || o.OpenMachine != nil {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(o.ctx, 5*time.Second)
+		defer cancel()
+		_, _ = door.GuestBoot(ctx, id) // best effort; ready entry still uses its usual retry
+	}()
+}
+
+func (s *Store) awaitSandbox(p *sandboxPanel, order *sandboxOrder, mark string) {
 	if order == nil || order.ID == "" {
 		return
 	}
-	p.awaiting = &sandboxAwait{orderID: order.ID, mark: s.focusMark()}
+	p.awaiting = &sandboxAwait{orderID: order.ID, mark: mark}
 	p.ready = nil
+	s.sandboxArrived(p) // the order response may already include its ready state
 }
 
 // sandboxArrived acts once on the awaited order: ready opens it (or notes it), over clears the wait.

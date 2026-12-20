@@ -234,6 +234,12 @@ type arrivingSource struct {
 	lists atomic.Int32
 }
 
+// Gauges can still be in flight when the sandbox's fleet is ready to show.
+func (a *arrivingSource) GaugesOf(ctx context.Context, _ string) (json.RawMessage, error) {
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
 func (a *arrivingSource) AccountMachines(context.Context) (json.RawMessage, error) {
 	if a.lists.Add(1) < 3 {
 		return json.RawMessage(`{"ok":true,"machines":[{"id":"demo-studio","name":"Studio Mac","online":true,"current":true,"workspaces":[]}]}`), nil

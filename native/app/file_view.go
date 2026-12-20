@@ -82,8 +82,8 @@ func (f *fileFetch) part() float32 {
 // fileProgressBar is a running fetch's bar, width wide.
 func fileProgressBar(c *ui.Context, k Ink, f *fileFetch, width float32) {
 	c.After(fileProgressEvery)
-	ui.Box(c).Size(width, 4).Radius(2).Background(k.Rule).Clip().Label("Fetched " + f.progressWords()).Children(func() {
-		ui.Box(c).Size(width*f.part(), 4).Radius(2).Background(k.Ink)
+	ui.Box(c).Size(width, 4).Radius(k.R(2)).Background(k.Rule).Clip().Label("Fetched " + f.progressWords()).Children(func() {
+		ui.Box(c).Size(width*f.part(), 4).Radius(k.R(2)).Background(k.Ink)
 	})
 }
 

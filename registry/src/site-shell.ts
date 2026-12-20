@@ -488,21 +488,18 @@ figure.shot .v-night{display:none}
 .theme label{font:600 9.5px var(--font-pixel);letter-spacing:.08em;text-transform:uppercase;padding:6px 9px;cursor:pointer;color:var(--ink-soft)}
 .theme input:checked+label{background:var(--ink);color:var(--cream)}
 .theme input:focus-visible+label{outline:2px solid var(--accent);outline-offset:1px}
-figure.shot img,figure.shot video{display:block;width:100%;height:auto}
-figure.shot video{aspect-ratio:1024/640;background:var(--phos-bg)}
+figure.shot img{display:block;width:100%;height:auto}
 figure.shot figcaption{font-size:13px;color:var(--muted);padding:9px 12px;background:var(--cream-hi);border-top:1px solid var(--hair);display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 figure.shot .rec{font:8.5px var(--font-pixel);letter-spacing:.08em;text-transform:uppercase;background:var(--hp);color:var(--on-seal);border:1px solid var(--line);padding:2px 6px}
 figure.shot.missing{min-height:220px;display:grid;place-items:center;color:var(--phos-dim);font:18px var(--font-screen)}
 figure.shot.illustration,figure.shot.composite{background:var(--cream-md)}
 /* How it looks: wider than the text column on a large screen (up to 1392 px; the crops are 2880 wide), phone screens
-   side by side; the clip at most its own 1024 px. */
+   side by side. */
 .feature-shots{display:grid;gap:22px;margin-inline:calc(50% - min(696px, 50vw - 24px))}
 .feature-shots.pair{grid-template-columns:repeat(2,minmax(0,420px));justify-content:center}
-.feature-shots figure.clip{max-width:1024px;width:100%;justify-self:center}
 .feature-shots figure.narrow{max-width:var(--max);width:100%;justify-self:center}
 /* A phone takes each figure's own framing (<picture> source, site-frames.ts PHONE_MEDIA), edge to edge. */
 @media (max-width:640px){
-.feature-shots figure.clip{display:none}
 .feature-shots.pair{grid-template-columns:minmax(0,1fr)}
 figure.shot:not(.narrow){margin-inline:calc(50% - 50vw);border-left:0;border-right:0}
 figure.shot figcaption{padding:8px 16px;font-size:12.5px;gap:4px 10px}

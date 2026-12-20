@@ -369,8 +369,8 @@ ${code([f.models.comments[0], ['$', 'magpie group add review \\\n    models=clau
 </div></section>`
   const field = `<section class="tf-ch" id="field"><div class="wrap">
 ${chapterHead(f.field.k, f.field.h2, f.field.lede)}
-<div class="tf-shots tf-two"><div class="tf-capped">${shot('ops', '(max-width: 900px) 100vw, 700px')}<p class="tf-cap">${esc(f.field.opsCaption)}</p></div>
-<div class="tf-stack">${shot('browserCard', '(max-width: 900px) 100vw, 440px')}${shot('workspaces', '(max-width: 900px) 100vw, 440px')}</div></div>
+<div class="tf-shots tf-two"><div class="tf-stack">${shot('browserCard', '(max-width: 900px) 100vw, 700px')}${shot('workspaces', '(max-width: 900px) 100vw, 700px')}</div>
+<div class="tf-capped">${shot('ops', '(max-width: 900px) 100vw, 440px')}<p class="tf-cap">${esc(f.field.opsCaption)}</p></div></div>
 </div></section>`
   const start = `<section class="tf-start" id="start"><div class="wrap">
 <div class="tf-head"><p class="tf-k">${esc(f.start.k)}</p><h2>${clauses(f.start.h2)}</h2></div>

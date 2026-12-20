@@ -135,7 +135,7 @@ describe('placeholders', () => {
   })
 
   it('stay readable in dark mode: amber takes a fixed dark ink, not the theme ink', () => {
-    expect(SITE_STYLE).toMatch(/mark\.ph\{[^}]*color:#1d1a16/)
+    expect(SITE_STYLE).toMatch(/mark\.ph\{[^}]*color:#1b1b1d\b/i)
   })
 
   it('no bracketed word is left unmarked', () => {
