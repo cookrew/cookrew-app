@@ -5,14 +5,28 @@ import { cookrewHome } from './cookrew-home'
 // Where Sous lives and what it runs. Shared by every Sous caller so a machine
 // with a non-default Ollama is configured once, not once per feature.
 //
-//   COOKREW_SOUS=0            disable entirely
+//   COOKREW_SOUS=0            disable entirely (=1 keeps it on in a sandbox)
 //   COOKREW_SOUS_URL          Ollama base URL (default http://127.0.0.1:11434)
 //   COOKREW_SOUS_MODEL        model name       (default qwen2.5:1.5b)
 //   COOKREW_SOUS_TRANSLATE_MODEL  model for translation (default: the above)
 
 export const SOUS_BASE_URL = process.env.COOKREW_SOUS_URL ?? 'http://127.0.0.1:11434'
 export const SOUS_MODEL = process.env.COOKREW_SOUS_MODEL ?? 'qwen2.5:1.5b'
-export const SOUS_DISABLED = process.env.COOKREW_SOUS === '0'
+
+/**
+ * OFF IN A SANDBOX (walked 2026-12-20). The default address is a local Ollama,
+ * and a sandbox's template has none: 5 requests of 5 were refused and the
+ * breaker tripped three times in 40 minutes. A sandbox boot (COOKREW_SANDBOX_BOOT)
+ * therefore runs without Sous, and titles, names and dictation keep their
+ * rule-based forms, unless it is pointed somewhere on purpose: COOKREW_SOUS_URL
+ * names a server, or COOKREW_SOUS=1 says it is there.
+ */
+export function sousDisabled(env: Record<string, string | undefined> = process.env): boolean {
+  if (env.COOKREW_SOUS === '0') return true
+  if (env.COOKREW_SOUS === '1' || env.COOKREW_SOUS_URL) return false
+  return Boolean(env.COOKREW_SANDBOX_BOOT)
+}
+export const SOUS_DISABLED = sousDisabled()
 
 /**
  * The model used for TRANSLATION, which defaults to the titling model.

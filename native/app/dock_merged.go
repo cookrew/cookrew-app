@@ -28,6 +28,8 @@ const (
 
 // dockPendingData is what wants the owner, in the inbox's one order (p6_bar.go · p6Bar).
 type dockPendingData struct {
+	// asks are the cards an agent handed to the person (handoff_asks.go): they lead the artifacts.
+	asks    []handoff
 	faces   []p6Face
 	items   []m17Artifact
 	ritems  []m17RemoteItem
@@ -37,8 +39,9 @@ type dockPendingData struct {
 func (s *Store) dockPending() dockPendingData {
 	s.m17.ensure()
 	d := dockPendingData{
+		asks:   s.handoffs,
 		faces:  s.m17HeldFaces(s.p6AgentFaces()),
-		items:  s.m17HeldItems(s.m17ArtifactInbox()),
+		items:  dockWithoutAsked(s.m17HeldItems(s.m17ArtifactInbox()), s.handedOver),
 		ritems: s.p7HeldRemoteItems(s.m17RemoteItems()),
 	}
 	for _, f := range d.faces {
@@ -126,8 +129,8 @@ func (s *Store) dockCapsule(c *ui.Context, k Ink, d dockPendingData) {
 func (s *Store) dockIcons(c *ui.Context, k Ink, d dockPendingData) {
 	s.dockAgentsIcon(c, k, d)
 	ui.Box(c).Size(1, 22).Background(k.Hair2).IgnoreInput(true)
-	n := len(d.items) + len(d.ritems)
-	arts := s.dockIcon(c, k, "artifacts", "notes", n, false, dockCountLabel("Artifacts", n, "new"))
+	n := len(d.asks) + len(d.items) + len(d.ritems)
+	arts := s.dockIcon(c, k, "artifacts", "notes", n, len(d.asks) > 0, dockArtifactsLabel(d))
 	arts.Draw(func(_ *ui.Painter, r ui.Rect) {
 		// Where a finished picture flies to (rail_pip.go), and where another machine's card stands.
 		s.railPip.barX, s.railPip.barY, s.railPip.barW, s.railPip.barH, s.railPip.haveBar = float64(r.X), float64(r.Y-s.headH()), float64(r.W), float64(r.H), true
@@ -274,12 +277,15 @@ func (s *Store) dockPendingList(c *ui.Context, k Ink, d dockPendingData, stageH 
 		}
 		list.Label(map[bool]string{true: "Artifacts waiting", false: "Agents waiting"}[which == "artifacts"]).Children(func() {
 			if which == "artifacts" {
-				s.dockPendingHead(c, k, "artifacts", StopArtifacts, itoa(len(d.items)+len(d.ritems))+" new")
+				s.dockPendingHead(c, k, "artifacts", StopArtifacts, dockArtifactWords(len(d.asks), len(d.items)+len(d.ritems)))
 				if s.p6.pendingNew == "artifacts" {
 					s.dockPendingMakers(c, k, "artifacts")
 					return
 				}
-				s.dockPendingRows(c, k, len(d.items)+len(d.ritems), "Nothing new since you looked", func() {
+				s.dockPendingRows(c, k, len(d.asks)+len(d.items)+len(d.ritems), "Nothing new since you looked", func() {
+					for _, h := range d.asks {
+						s.dockAskRow(c, k, h)
+					}
 					for _, a := range d.items {
 						s.dockItemRow(c, k, a)
 					}
@@ -527,7 +533,7 @@ func (s *Store) dockEnterAgent(f p6Face) {
 
 func (s *Store) dockItemRow(c *ui.Context, k Ink, a m17Artifact) {
 	kind := map[bool]string{true: "Browser", false: "Note"}[a.Kind == "browser"]
-	label := kind + ": " + a.Title + ", " + a.WorkspaceName + ", new"
+	label := kind + ": " + a.Title + ", " + a.WorkspaceName + ", changed"
 	s.dockRow(c, k, "dock-item-"+a.ID, label, a.Title, kind+" · "+a.WorkspaceName, "", false, func() {
 		ui.Box(c).Size(36, 24).Radius(k.R(4)).Clip().Children(func() { p6ItemPage(c, k, a.ID, a.Kind) })
 	}, func() {

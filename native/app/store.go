@@ -131,6 +131,8 @@ type Store struct {
 	// now (phone_page_choice.go). Both by card id.
 	phonePages map[string]bool
 	handedOver map[string]bool
+	// handoffs: those cards as the machine lists them, oldest first (handoff_asks.go).
+	handoffs []handoff
 	// KeptSkin is the skin a browser page kept (cookrew.theme), worn until the machine says its
 	// own; KeepSkin keeps the machine's (p8_page_skin.go).
 	KeptSkin string
@@ -470,6 +472,7 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 	}
 	go s.runFaceClock(ctx)
 	go s.runShell(ctx)
+	go s.readHandoffs(ctx)
 	go src.Follow(ctx, func(c source.Change) {
 		if c.Kind == source.FleetChanged {
 			// Decode the fleet before handing it to the UI, which only folds and draws it.

@@ -162,6 +162,15 @@ describe('release.yml', () => {
     expect(publishes).toContain('scripts/release-gate.mjs assets "$GITHUB_REF_NAME" --linux')
   })
 
+  // 2026-12-20: four tags in half an hour each waited for a Mac runner, three of them superseded.
+  it('tags queue for the Mac runner: one builds, the newest waits, nothing else shares the group', () => {
+    const { group, 'cancel-in-progress': cancel } = jobs.build.concurrency ?? {}
+    expect(cancel).toBe(false)
+    expect(group).toContain("startsWith(github.ref, 'refs/tags/') && matrix.os == 'macos-latest' && 'release-mac'")
+    // Every other build (Windows, a dispatch, a pull request) is alone in its group.
+    expect(group).toContain("format('release-build-{0}-{1}', github.run_id, matrix.os)")
+  })
+
   it('Latest only moves forward: publishes run one at a time, and a slow older tag does not take Latest', () => {
     expect(jobs.publish.concurrency).toEqual({ group: 'release-publish', 'cancel-in-progress': false })
     const script = runs(jobs.publish)

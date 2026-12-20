@@ -191,6 +191,7 @@ func (s *Store) browserPage(c *ui.Context, k Ink, t thing, card Card, w, h float
 func (s *Store) browserPageUnder(c *ui.Context, k Ink, t thing, card Card, w, h, top float32) {
 	b := s.chromeFor(card)
 	tabs, active := browserTabs(card), activeBrowserTab(card)
+	top += s.handoffStrip(c, k, card, w, top)
 	if b.tabsOpen && len(tabs) > 1 {
 		// styles.css · .browser-tabstrip: 5 8 on the second paper, a rule under it; a tab is 22 tall in a
 		// 1.5px line (one row on the pixel here), 3 round, 3 4 3 9 in — the open one amber-soft in amber-deep.

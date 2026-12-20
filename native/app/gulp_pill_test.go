@@ -18,7 +18,7 @@ func TestGulpPillStandsLeftOfTheBox(t *testing.T) {
 		agentsLabel += ", " + itoa(d.waiting) + " waiting"
 	}
 	agents, okA := tt.Find(agentsLabel)
-	arts, okB := tt.Find(dockCountLabel("Artifacts", len(d.items)+len(d.ritems), "new"))
+	arts, okB := tt.Find(dockArtifactsLabel(d))
 	box, okC := tt.Find("Message the agents")
 	if !okA || !okB || !okC {
 		t.Fatalf("missing: agents %v artifacts %v box %v · %q", okA, okB, okC, tt.Texts())
