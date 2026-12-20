@@ -45,7 +45,9 @@ export const SETUP_FOR_MS = 15 * 60_000
 /** A microVM lives a little past its order's end, so ending can kill it rather than E2B. */
 const END_GRACE_MS = 10 * 60_000
 const WAIT_IDLE_S = 25
-const WAIT_WATCHING_S = 5
+/** An order on its way to ready: the sandbox's own ready is looked for about every second, not every 6 s. */
+const WAIT_WATCHING_S = 1
+const ROUND_GAP_WATCHING_MS = 250
 const NOT_ELIGIBLE_MS = 60_000
 const BACKOFF_FIRST_MS = 5_000
 const BACKOFF_MOST_MS = 60_000
@@ -252,7 +254,7 @@ export function createProviderHost(deps: ProviderHostDeps): ProviderHost {
       const done = await round().catch((): 'failed' => 'failed')
       if (done === 'ok') {
         backoff = BACKOFF_FIRST_MS
-        await deps.sleep(1_000)
+        await deps.sleep(watching ? ROUND_GAP_WATCHING_MS : 1_000)
       } else if (done === 'refused') {
         offeredAt = Number.NEGATIVE_INFINITY
         await deps.sleep(OFFER_EVERY_MS)
