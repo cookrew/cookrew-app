@@ -5740,6 +5740,24 @@ const waker = new AgentWaker<PtySession>({
  * Bring back an agent that is not running, resolving with its session once it
  * takes input. Undefined when the id is no terminal card or it would not start.
  */
+/**
+ * A ROOM'S HANDOVER, TYPED AS A PERSON'S WORDS ARE (QA 0.8.210/212, logs of a live sandbox): on a
+ * sandbox an idle agent's dispatch went by herdr, which answered "done" in milliseconds with nothing
+ * typed; the dispatch then stood "running" and held every later @ of the room's members behind it.
+ * The owner's own words, typed, always arrived. So a sandbox's loose take wakes the agent and pastes
+ * the words with Enter (the same primitive the dispatch's typed fallback uses, which delivered every
+ * take before): a busy agent takes them when it gets to them, as it does a person's. A dispatch
+ * stays where the owner has words in the agent's box (they would mix) and on personal machines.
+ */
+async function typedHandover(terminalId: string, text: string): Promise<{ status: number; body: unknown }> {
+  const session = (await wakeAgent(terminalId).catch(() => undefined)) ?? ptys.get(terminalId)
+  if (!session) return { status: 503, body: { error: 'unreachable' } }
+  const outcome = await pasteAndSubmit(session, text)
+  return outcome === 'submitted'
+    ? { status: 202, body: { dispatchId: `typed-${randomUUID()}`, queued: false } }
+    : { status: 409, body: { error: 'The words could not be typed just now' } }
+}
+
 function wakeAgent(id: string): Promise<PtySession | undefined> {
   // Every caller types a whole message: it goes in after the keys held during the wake.
   return waker.wakeSettled(id)
@@ -11325,7 +11343,11 @@ function registerIpc(handlers: RestoreHandlers): void {
     wake: async (terminalId) => {
       await wakeAgent(terminalId)
     },
-    dispatch: (terminalId, text, mayRun) => dispatchService.dispatch(terminalId, { text, queue: true, ...(mayRun ? { mayRun } : {}) })
+    // A sandbox's handover is typed as a person's words are (typedHandover); elsewhere it is a dispatch.
+    dispatch: (terminalId, text, mayRun) =>
+      process.env[SANDBOX_BOOT_VAR] && !turns.ownerComposing(terminalId)
+        ? typedHandover(terminalId, text)
+        : dispatchService.dispatch(terminalId, { text, queue: true, ...(mayRun ? { mayRun } : {}) })
   })
   looseWordsDoor = loose
   ipcMain.handle('loose:list', (_e, workspaceId?: unknown) => loose.list(workspaceId))
