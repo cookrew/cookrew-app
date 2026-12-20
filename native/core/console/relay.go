@@ -109,6 +109,7 @@ type Relay struct {
 
 	mu        sync.Mutex
 	directs   map[string]DirectLine
+	rtcNodes  map[string]bool
 	links     map[string]*sealLink
 	fails     map[string]int
 	sandboxes map[string]bool
@@ -123,14 +124,18 @@ const deviceRoad = "device"
 
 // Learn takes the account listing as read: which of its machines are sandboxes (machine-road.ts · learn).
 func (r *Relay) Learn(rows []AccountMachine) {
-	next := map[string]bool{}
+	next, nodes := map[string]bool{}, map[string]bool{}
 	for _, row := range rows {
 		if row.Sandbox != nil {
 			next[strings.ToLower(row.ID)] = true
 		}
+		if row.RTCNode {
+			nodes[strings.ToLower(row.ID)] = true
+		}
 	}
 	r.mu.Lock()
 	r.sandboxes = next
+	r.rtcNodes = nodes
 	r.mu.Unlock()
 }
 

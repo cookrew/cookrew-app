@@ -3,6 +3,7 @@ package console
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -25,11 +26,15 @@ import (
 // again, with nothing asked twice or lost. The relay stays the way in, the way
 // back, and the only way for a machine that offers no direct line.
 //
-// The knock is the plain one (shared/rtc-offer-body.ts · {sdp}): the Mac
-// answers on its LAN and tailnet addresses and allocates nothing, so the line
-// opens where the two share a network. Off it, both ends would need the relay
-// node's STUN (the old console's relay-node-book.ts), which this console does
-// not read yet: there the session stays on the relay.
+// THE STAGES (shared/rtc-offer-body.ts, the old console's rtc-stun.ts). A plain
+// knock ({sdp}) is answered on the Mac's LAN and tailnet addresses: the line
+// opens where the two share a network. For a machine the registry lists at the
+// one relay node the Mac takes STUN and TURN from (rtc-trusted-node.ts), the
+// knock is public: this end asks that node's STUN server for its own public
+// address and tells the Mac `stun: true`, so the line may open across the
+// internet with no relay in the middle; when that is answered and never
+// opens, one more knock says `turn: true` and the Mac may offer its relay
+// candidate at the node. Binding STUN answers anyone: no credential is asked.
 
 // DirectLine is one open direct line to a machine (core/rtcplane · Bridge).
 type DirectLine interface {
@@ -46,18 +51,54 @@ type DirectLine interface {
 // body of POST /api/rtc/offer in, the status and the answer's body out.
 type DirectKnock func(ctx context.Context, body []byte) (status int, answer []byte, err error)
 
-// DirectDial opens a direct line to a machine, knocking with knock.
-type DirectDial func(ctx context.Context, machine string, knock DirectKnock) (DirectLine, error)
+// DirectDial opens a direct line to a machine, knocking with knock. public: the
+// machine is listed at the relay node, so the public stages are tried too.
+type DirectDial func(ctx context.Context, machine string, public bool, knock DirectKnock) (DirectLine, error)
+
+// The one relay node the direct link takes STUN and TURN from, as the Mac holds
+// it (rtc-trusted-node.ts): its id and exact origin in the registry's listing,
+// and its STUN server.
+const (
+	rtcNodeID     = "hkg-1"
+	rtcNodeOrigin = "https://relay-hkg.cookrew.dev"
+	rtcNodeSTUN   = "stun:relay-hkg.cookrew.dev:3478"
+)
+
+// listsRTCNode says whether a listing row's `nodes` names exactly that node.
+func listsRTCNode(raw json.RawMessage) bool {
+	var nodes []struct {
+		ID     string `json:"id"`
+		Origin string `json:"origin"`
+	}
+	if json.Unmarshal(raw, &nodes) != nil {
+		return false
+	}
+	for _, node := range nodes {
+		if node.ID == rtcNodeID && node.Origin == rtcNodeOrigin {
+			return true
+		}
+	}
+	return false
+}
+
+// publicDirect says whether the machine's knocks take the public stages.
+func (r *Relay) publicDirect(machine string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.rtcNodes[strings.ToLower(machine)]
+}
 
 // How a direct line is looked for (the old console's race-loop.ts, in short):
 // at once when the session opens, then again after waits that grow while
 // nothing opens.
 const (
 	directDialTimeout = 20 * time.Second
-	directFirstWait   = 30 * time.Second
-	directLongestWait = 10 * time.Minute
-	directAfterEnd    = 2 * time.Second
-	directKnockMax    = 256 * 1024
+	// A public dial may knock twice (stun, then turn), each waiting for its candidates and its link.
+	directPublicDialTimeout = 45 * time.Second
+	directFirstWait         = 30 * time.Second
+	directLongestWait       = 10 * time.Minute
+	directAfterEnd          = 2 * time.Second
+	directKnockMax          = 256 * 1024
 	// How often the device's network is looked at (Relay.Network): on another
 	// network a line is looked for at once, and an open one is let go and dialled again.
 	directNetworkEvery = 3 * time.Second
@@ -182,13 +223,13 @@ func (r *Relay) knockThrough(machine string) DirectKnock {
 // safeDial is dial, with a panic inside it (a browser that lacks a call the
 // link needs, a platform's network refusing to be read) taken as no line: the
 // session stays on the relay instead of the app ending.
-func safeDial(ctx context.Context, dial DirectDial, machine string, knock DirectKnock) (line DirectLine, err error) {
+func safeDial(ctx context.Context, dial DirectDial, machine string, public bool, knock DirectKnock) (line DirectLine, err error) {
 	defer func() {
 		if said := recover(); said != nil {
 			line, err = nil, fmt.Errorf("console: the direct line's dial panicked: %v", said)
 		}
 	}()
-	return dial(ctx, machine, knock)
+	return dial(ctx, machine, public, knock)
 }
 
 // seekDirect looks for a direct line for as long as the session lives: one
@@ -263,8 +304,12 @@ func (r *Relay) seekDirect(machine string, link *seal2.Link) {
 	}()
 	misses := 0
 	for !link.Conn.Closed() {
-		ctx, cancel := context.WithTimeout(alive, directDialTimeout)
-		line, err := safeDial(ctx, dial, machine, r.knockThrough(machine))
+		public, within := r.publicDirect(machine), directDialTimeout
+		if public {
+			within = directPublicDialTimeout
+		}
+		ctx, cancel := context.WithTimeout(alive, within)
+		line, err := safeDial(ctx, dial, machine, public, r.knockThrough(machine))
 		cancel()
 		if err != nil || line == nil {
 			misses++

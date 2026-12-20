@@ -71,6 +71,9 @@ type AccountMachine struct {
 	Workspaces []NamedID       `json:"workspaces"`
 	Current    bool            `json:"current"`
 	Sandbox    *SandboxMark    `json:"sandbox,omitempty"`
+	// RTCNode: the registry lists the one relay node the direct link takes STUN and TURN from
+	// for this machine (direct.go · rtcNode). The console's own; not part of the listing's shape.
+	RTCNode bool `json:"-"`
 }
 
 // NamedID is a workspace by id and name.
@@ -197,6 +200,7 @@ func ParseAccountMachines(raw json.RawMessage, currentID string) []AccountMachin
 			}
 		}
 		a.Sandbox = parseSandboxMark(m["sandbox"])
+		a.RTCNode = listsRTCNode(m["nodes"])
 		out = append(out, a)
 	}
 	return out
