@@ -1,8 +1,10 @@
 package seal2
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"io"
 	"regexp"
 	"sort"
 	"strings"
@@ -75,6 +77,19 @@ type Response struct {
 
 // Fetch sends one HTTP request as a stream of the session (http.ts · sealedFetch).
 func (c *Conn) Fetch(ctx context.Context, method, path string, headers map[string]string, body []byte) (*Response, error) {
+	if len(body) == 0 {
+		return c.FetchFrom(ctx, method, path, headers, nil)
+	}
+	return c.FetchFrom(ctx, method, path, headers, bytes.NewReader(body))
+}
+
+// bodyPiece is how much of a request body is read at a time: one record's worth.
+const bodyPiece = DataMax
+
+// FetchFrom is Fetch with the body read as it is sent. The stream's credit paces
+// the reads, so a file goes up whole and never stands in memory: a body cut at a
+// fixed size would arrive as a shorter file with nothing to say so.
+func (c *Conn) FetchFrom(ctx context.Context, method, path string, headers map[string]string, body io.Reader) (*Response, error) {
 	fields, err := RequestFields(method, path, headers)
 	if err != nil {
 		return nil, err
@@ -89,10 +104,23 @@ func (c *Conn) Fetch(ctx context.Context, method, path string, headers map[strin
 		stop()
 	}()
 	go func() {
-		if len(body) > 0 {
-			if _, err := s.Write(body); err != nil {
-				s.Abort(AbortCancel, "the request body failed")
-				return
+		if body != nil {
+			buf := make([]byte, bodyPiece)
+			for {
+				n, err := body.Read(buf)
+				if n > 0 {
+					if _, werr := s.Write(buf[:n]); werr != nil {
+						// The far end answered (or refused) before the body ended: its answer stands.
+						return
+					}
+				}
+				if err == io.EOF {
+					break
+				}
+				if err != nil {
+					s.Abort(AbortCancel, "the request body failed")
+					return
+				}
 			}
 		}
 		_ = s.CloseWrite()

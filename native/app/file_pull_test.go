@@ -1,0 +1,210 @@
+package app
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/cookrew/cookrew-app/native/core/source"
+)
+
+// streamedFiles is a phone's source whose machine streams file artifacts: each
+// ask answers at most cut bytes (0: all of them) and then the line drops.
+type streamedFiles struct {
+	*phoneFiles
+	byID   map[string][]byte
+	cut    int
+	refuse error
+	asks   []int64
+}
+
+type cutBody struct {
+	r    io.Reader
+	drop bool
+}
+
+func (b *cutBody) Read(p []byte) (int, error) {
+	n, err := b.r.Read(p)
+	if err == io.EOF && b.drop {
+		return n, errors.New("the line dropped")
+	}
+	return n, err
+}
+func (b *cutBody) Close() error { return nil }
+
+func (s *streamedFiles) PullFile(_ context.Context, id, _ string, from int64) (io.ReadCloser, bool, error) {
+	s.asks = append(s.asks, from)
+	if s.refuse != nil {
+		return nil, false, s.refuse
+	}
+	rest := s.byID[id][from:]
+	if s.cut > 0 && len(rest) > s.cut {
+		return &cutBody{r: bytes.NewReader(rest[:s.cut]), drop: true}, from > 0, nil
+	}
+	return &cutBody{r: bytes.NewReader(rest)}, from > 0, nil
+}
+
+func noPullPause(t *testing.T) {
+	t.Helper()
+	was := pullPause
+	pullPause = func(int) time.Duration { return 0 }
+	t.Cleanup(func() { pullPause = was })
+}
+
+func patterned(n int) []byte {
+	b := make([]byte, n)
+	for i := range b {
+		b[i] = byte(i*7 + i>>8)
+	}
+	return b
+}
+
+// A fetch whose line drops is taken up from the byte it stopped at, lands whole
+// in the cache, and says how far it is on the way.
+func TestAFileIsPulledToTheCacheAndPickedUpWhereTheLineDropped(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	noPullPause(t)
+	data := patterned(1000)
+	src := &streamedFiles{byID: map[string][]byte{"f1": data}, cut: 300}
+	var seen []int64
+	p := filePull{src: src, id: "f1", ws: "w", name: "model.gguf", hash: hashOf(data), size: int64(len(data)),
+		progress: func(done int64) { seen = append(seen, done) }}
+	got, err := p.run(context.Background())
+	if err != nil || got.path == "" || !fileHolds(got.path, data) {
+		t.Fatalf("run = %+v, %v", got, err)
+	}
+	if want := []int64{0, 300, 600, 900}; len(src.asks) != len(want) || src.asks[1] != 300 || src.asks[3] != 900 {
+		t.Fatalf("asked from %v, want %v", src.asks, want)
+	}
+	if len(seen) == 0 || seen[len(seen)-1] != 1000 {
+		t.Fatalf("progress %v", seen)
+	}
+	if _, err := os.Stat(got.path + ".part"); !os.IsNotExist(err) {
+		t.Fatal("the part file was left")
+	}
+	// Kept: asked again, the machine is not.
+	src.asks = nil
+	if again, err := p.run(context.Background()); err != nil || again.path != got.path || len(src.asks) != 0 {
+		t.Fatalf("again = %+v, %v, asks %v", again, err, src.asks)
+	}
+}
+
+// What an earlier run left in the part file is carried on from.
+func TestAPartFileOfAnEarlierRunIsCarriedOnFrom(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	data := patterned(500)
+	at, _ := fetchedPath(hashOf(data), "a.bin")
+	if _, err := keepFetched(hashOf(data), "a.bin.part", data[:200]); err != nil {
+		t.Fatal(err)
+	}
+	src := &streamedFiles{byID: map[string][]byte{"f1": data}}
+	got, err := filePull{src: src, id: "f1", name: "a.bin", hash: hashOf(data), size: 500}.run(context.Background())
+	if err != nil || got.path != at || !fileHolds(at, data) || len(src.asks) != 1 || src.asks[0] != 200 {
+		t.Fatalf("run = %+v, %v, asks %v", got, err, src.asks)
+	}
+}
+
+// A machine that streams no file is asked at its FTP door; bytes that are not the card's are refused.
+func TestAMachineThatStreamsNoFileIsAskedAtItsDoor(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	data := patterned(64)
+	door := &phoneFiles{files: map[string][]byte{"/w/a.bin": data}}
+	src := &streamedFiles{phoneFiles: door, refuse: source.ErrNotStreamed}
+	got, err := filePull{src: src, id: "f1", ws: "w", name: "a.bin", hash: hashOf(data), size: 64}.run(context.Background())
+	if err != nil || !fileHolds(got.path, data) || len(src.asks) != 1 || len(door.fetched) != 1 {
+		t.Fatalf("run = %+v, %v, asks %v door %v", got, err, src.asks, door.fetched)
+	}
+	other := patterned(64)
+	other[3] ^= 1
+	_, err = filePull{src: &streamedFiles{byID: map[string][]byte{"f2": other}}, id: "f2", name: "b.bin", hash: hashOf(data), size: 64}.run(context.Background())
+	if !errors.Is(err, errWrongBytes) {
+		t.Fatalf("other bytes = %v", err)
+	}
+	if at, _ := fetchedPath(hashOf(data), "b.bin"); fileHolds(at, other) {
+		t.Fatal("bytes of another file were kept")
+	}
+	if _, err := (filePull{src: struct{}{}, id: "f3", name: "c.bin", hash: "00", size: 1}).run(context.Background()); !errors.Is(err, errNoFetch) {
+		t.Fatalf("no way = %v", err)
+	}
+}
+
+// A build with no disk holds the bytes, up to its cap.
+func TestABuildWithNoDiskHoldsTheBytes(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	noPullPause(t)
+	pullInMemory = true
+	t.Cleanup(func() { pullInMemory = false })
+	data := patterned(700)
+	src := &streamedFiles{byID: map[string][]byte{"f1": data}, cut: 256}
+	got, err := filePull{src: src, id: "f1", name: "a.bin", hash: hashOf(data), size: 700}.run(context.Background())
+	if err != nil || got.path != "" || !bytes.Equal(got.data, data) {
+		t.Fatalf("run = path %q %d bytes, %v", got.path, len(got.data), err)
+	}
+	if at, _ := fetchedPath(hashOf(data), "a.bin"); fileHolds(at, data) {
+		t.Fatal("a build with no disk wrote to it")
+	}
+	if _, err := (filePull{src: src, id: "f1", name: "a.bin", hash: "00", size: pullHeldMax + 1}).run(context.Background()); !errors.Is(err, errTooBigToHold) {
+		t.Fatalf("past the cap = %v", err)
+	}
+}
+
+// The face of a file of another machine: Get it fetches it over the stream and
+// hands it to the system; from then on it is here.
+func TestGetItFetchesTheFileAndHandsItToTheSystem(t *testing.T) {
+	apk := patterned(4096)
+	s, _, door, updates := phoneFileStore(t, "app-release.apk", apk, apk)
+	src := &streamedFiles{phoneFiles: door, byID: map[string][]byte{"f1": apk}}
+	s.src = src
+	handed := make(chan string, 1)
+	was := handFile
+	handFile = func(here pulled, name string) { handed <- here.path + "|" + name }
+	t.Cleanup(func() { handFile = was })
+	var card *Card
+	for i := range s.Workspace.Nodes {
+		if s.Workspace.Nodes[i].ID == "f1" {
+			card = &s.Workspace.Nodes[i]
+		}
+	}
+	if got := s.fetchedFile(card); got.phase != "" {
+		t.Fatalf("nothing is here yet: %+v", got.phase)
+	}
+	s.getFile(card)
+	if got := s.fileFetches[card.File.Hash]; got.phase != "loading" || !got.hand {
+		t.Fatalf("after Get it: %q hand %v", got.phase, got.hand)
+	}
+	(<-updates)()
+	got := s.fileFetches[card.File.Hash]
+	at, _ := fetchedPath(hashOf(apk), "app-release.apk")
+	if got.phase != "ready" || got.path != at || !fileHolds(at, apk) || got.progressWords() != "4.0 KB of 4.0 KB" {
+		t.Fatalf("fetched: %q %q %q", got.phase, got.path, got.progressWords())
+	}
+	select {
+	case h := <-handed:
+		if h != at+"|app-release.apk" {
+			t.Fatalf("handed %q", h)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("the fetched file was not handed to the system")
+	}
+	if len(door.fetched) != 0 {
+		t.Fatalf("the door was asked: %v", door.fetched)
+	}
+}
+
+func TestTheFaceSaysWhatAFileIs(t *testing.T) {
+	for name, want := range map[string]string{"app-release.apk": "App · APK", "q3.PDF": "Document · PDF", "a.tar.gz": "Archive · GZ",
+		"clip.mov": "Video · MOV", "README": "File", "m.gguf": "File · GGUF", "shot.png": "Image · PNG"} {
+		if got := fileKindWords(name); got != want {
+			t.Errorf("fileKindWords(%q) = %q, want %q", name, got, want)
+		}
+	}
+	for name, want := range map[string]bool{"setup.exe": true, "run.SH": true, "a.pdf": false, "x.apk": false, "tool.command": true} {
+		if runsWhenOpened(name) != want {
+			t.Errorf("runsWhenOpened(%q) != %v", name, want)
+		}
+	}
+}

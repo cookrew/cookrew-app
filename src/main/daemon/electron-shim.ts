@@ -370,6 +370,11 @@ export function setShellAsk(fn: ShellAsk | null): void {
     // And whether it can ask for a finger, before the lock screen first reads
     // the account's status (canPromptTouchID is synchronous to main).
     refreshTouchId()
+    // And the two grants remote control stands on, before a card first reads
+    // them: an unanswered cache read as "not granted" told a Mac that records
+    // fine to restart.
+    void refreshScreenGrant()
+    void refreshAxGrant()
   }
 }
 
@@ -1117,6 +1122,50 @@ let touchIdAsking = false
 /** The sheet waits for a person (shell_touchid.go · touchIDLimit, 90 s); the ask a little longer. */
 const TOUCH_ID_ASK_MS = 100_000
 
+/** One ask of the screen grant in flight at a time; resolves when the cache holds its answer (or the app gave none). */
+let screenGrantAsk: Promise<void> | null = null
+function refreshScreenGrant(): Promise<void> {
+  if (!launch.nativeShell) return Promise.resolve()
+  if (screenGrantAsk !== null) return screenGrantAsk
+  grantAsking = true
+  const asking = askShell('$shell:grant', [{ name: 'screen' }])
+    .then((answer) => {
+      const status = (answer as { status?: unknown } | null)?.status
+      grantStatus = typeof status === 'string' ? status : 'unknown'
+      grantAt = Date.now()
+    })
+    .catch(() => undefined)
+    .finally(() => {
+      grantAsking = false
+      if (screenGrantAsk === asking) screenGrantAsk = null
+    })
+  screenGrantAsk = asking
+  return asking
+}
+
+/** The same for Accessibility's status read (never the prompt). */
+let axGrantAsk: Promise<void> | null = null
+function refreshAxGrant(): Promise<void> {
+  if (!launch.nativeShell) return Promise.resolve()
+  if (axGrantAsk !== null) return axGrantAsk
+  axAsking = true
+  const asking = askShell('$shell:grant', [{ name: 'accessibility' }])
+    .then((answer) => {
+      axStatus = (answer as { status?: unknown } | null)?.status === 'granted'
+      axAt = Date.now()
+    })
+    .catch(() => undefined)
+    .finally(() => {
+      axAsking = false
+      if (axGrantAsk === asking) axGrantAsk = null
+    })
+  axGrantAsk = asking
+  return asking
+}
+
+/** How long a caller waits on the app for the grants before going on with what the cache holds. */
+const GRANT_SETTLE_MS = 2_500
+
 function refreshTouchId(): void {
   if (!launch.nativeShell || touchIdAsking) return
   touchIdAsking = true
@@ -1141,20 +1190,32 @@ export const systemPreferences = loud('systemPreferences', {
     if (media !== 'screen' || !launch.nativeShell) return 'unknown'
     // Synchronous to main's code, so it is a cache the app fills as it answers.
     if (grantStatus !== null && Date.now() - grantAt < GRANT_TTL_MS) return grantStatus
-    if (!grantAsking) {
-      grantAsking = true
-      void askShell('$shell:grant', [{ name: 'screen' }])
-        .then((answer) => {
-          const status = (answer as { status?: unknown } | null)?.status
-          grantStatus = typeof status === 'string' ? status : 'unknown'
-          grantAt = Date.now()
-        })
-        .catch(() => undefined)
-        .finally(() => {
-          grantAsking = false
-        })
-    }
+    if (!grantAsking) void refreshScreenGrant()
     return grantStatus ?? 'unknown'
+  },
+  /**
+   * BOTH GRANTS, ASKED OF THE APP AND ANSWERED (not Electron's: main reaches it
+   * by name where it exists). The two reads above are synchronous, so they
+   * hand back what the cache held: nothing before the first answer, and the
+   * OLD answer for one read after a switch in System Settings. The remote desk
+   * decides "restart to finish" by comparing the screen grant with a fresh
+   * process's, so a cold or stale cache read as that state on a Mac with
+   * nothing to restart for. A decision waits here first; a mute app costs it
+   * GRANT_SETTLE_MS and then it goes on with what is held.
+   */
+  settleGrants: async (): Promise<void> => {
+    if (!launch.nativeShell) return
+    const now = Date.now()
+    const asks: Array<Promise<void>> = []
+    if (grantStatus === null || now - grantAt >= GRANT_TTL_MS) asks.push(refreshScreenGrant())
+    if (axStatus === null || now - axAt >= GRANT_TTL_MS) asks.push(refreshAxGrant())
+    if (asks.length === 0) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const giveUp = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, GRANT_SETTLE_MS)
+    })
+    await Promise.race([Promise.all(asks).then(() => undefined), giveUp])
+    if (timer !== undefined) clearTimeout(timer)
   },
   /**
    * Accessibility, asked of the app that needs it (core/shell · Accessibility,
@@ -1181,18 +1242,7 @@ export const systemPreferences = loud('systemPreferences', {
       return axStatus ?? false
     }
     if (axStatus !== null && Date.now() - axAt < GRANT_TTL_MS) return axStatus
-    if (!axAsking) {
-      axAsking = true
-      void askShell('$shell:grant', [{ name: 'accessibility' }])
-        .then((answer) => {
-          axStatus = (answer as { status?: unknown } | null)?.status === 'granted'
-          axAt = Date.now()
-        })
-        .catch(() => undefined)
-        .finally(() => {
-          axAsking = false
-        })
-    }
+    if (!axAsking) void refreshAxGrant()
     return axStatus ?? false
   },
   /**

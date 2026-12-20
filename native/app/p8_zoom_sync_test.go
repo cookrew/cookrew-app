@@ -10,10 +10,18 @@ import (
 
 // ConsoleMachine's zoom sync on the walked console: an address inside a machine
 // puts the view on its level; the view writes its address as it moves, without
-// entering the machine again; its devices stop is the way out.
+// entering the machine again; leaving it is the way out (no Devices level, owner
+// 2026-12-19: the card under the bar, Open <machine>).
 func TestConsoleZoomSync(t *testing.T) {
 	d := p8Load(t)
 	p := p8Console(t, d, "open")
+	out := func() {
+		t.Helper()
+		p.app.C.Runtime.Leave()
+		p.until(t, "the card", func() bool { return p.app.machine == nil && p.tt.HasText("Open Studio") })
+	}
+	// The walk went into Studio by itself; the addresses below are each entered from outside.
+	out()
 	enter := func(route console.Route) *Store {
 		t.Helper()
 		p.app.C.Router.Go(route)
@@ -57,12 +65,11 @@ func TestConsoleZoomSync(t *testing.T) {
 		return r.Kind == "machine" && r.Machine == d.Studio && r.Workspace == ""
 	})
 
-	// Its devices stop is the way out: the account's machines.
-	st.goStop(StopDevices)
-	p.until(t, "back on Devices", func() bool {
-		v, _ := p.app.C.Runtime.State()
-		return v.Kind == "devices" && p.app.machine == nil && p.app.C.Router.Get().Kind == "devices"
-	})
+	// Leaving is the way out: the card, the address off the machine.
+	out()
+	if r := p.app.C.Router.Get(); r.Kind == "machine" {
+		t.Fatalf("the address stayed in the machine: %+v", r)
+	}
 
 	// Back in at an agent: its card on the crew.
 	st = enter(console.Route{Kind: "machine", Machine: d.Studio, Workspace: "w1", Agent: "a7", Side: "agents"})
@@ -73,8 +80,8 @@ func TestConsoleZoomSync(t *testing.T) {
 
 // ConsoleMachine · consoleLanding on the walked console: a notification pressed
 // while Studio is drawn goes to its workspace (switched to) and that agent or
-// artifact in full, at once; pressed from the Devices level, Studio is entered
-// at the address and lands there on its way in.
+// artifact in full, at once; pressed from outside (the card, no Devices level
+// since 2026-12-19), Studio is entered at the address and lands there on its way in.
 func TestConsoleLanding(t *testing.T) {
 	d := p8Load(t)
 	p := p8Console(t, d, "open")
@@ -82,8 +89,10 @@ func TestConsoleLanding(t *testing.T) {
 		v, _ := p.app.C.Runtime.State()
 		return v.Kind == "machine" && p.app.machine != nil
 	}
+	p.app.C.Runtime.Leave()
+	p.until(t, "the card", func() bool { return p.app.machine == nil && p.tt.HasText("Open Studio") })
 
-	// From the Devices level: entered at the address, an agent in full.
+	// From outside: entered at the address, an agent in full.
 	p.app.land(console.Route{Kind: "machine", Machine: d.Studio, Workspace: "w1", Agent: "a7", Side: "agents", Full: true})
 	p.until(t, "the machine", inside)
 	st := p.app.machine
@@ -102,14 +111,16 @@ func TestConsoleLanding(t *testing.T) {
 	p.until(t, "the switch asked", func() bool { return st.List.ActiveID == "w2" || st.Err != "" || !st.pending })
 }
 
-// console-main.tsx · applyTheme(storedTheme()) with skin-sync.ts: the Devices page wears the kept
-// skin; a machine entered says its own, and the page takes it and keeps it for the next load.
+// console-main.tsx · applyTheme(storedTheme()) with skin-sync.ts: the card outside a machine wears
+// the kept skin; a machine entered says its own, and the page takes it and keeps it for the next load.
 func TestConsoleWearsTheKeptSkin(t *testing.T) {
 	d := p8Load(t)
 	p := p8Console(t, d, "open")
+	p.app.C.Runtime.Leave()
+	p.until(t, "the card", func() bool { return p.app.machine == nil && p.tt.HasText("Open Studio") })
 	paperAt := func() ui.Color {
 		p.tt.Frame()
-		r, g, b, _ := p.tt.Image().At(40, 620).RGBA() // bare page, left of the machines
+		r, g, b, _ := p.tt.Image().At(40, 620).RGBA() // bare page, left of the card
 		return ui.RGB(uint8(r>>8), uint8(g>>8), uint8(b>>8))
 	}
 	near := func(a, b ui.Color) bool {

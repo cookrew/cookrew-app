@@ -91,6 +91,12 @@ export interface RemoteDeskDeps {
   windowsInput?(): string | null
   /** This process's own answer, which macOS fixes at launch. */
   screenAccess(): string
+  /**
+   * Where the two grants above are a cache of another process's answer (the
+   * native shell: electron-shim · settleGrants), waits until they are that
+   * answer. Absent where they are read from the system directly.
+   */
+  grantsSettled?(): Promise<void>
   accessibility(): boolean
   session(): Promise<RemoteSession>
   settings: { read(): RemoteSettings; write(next: RemoteSettings): void }
@@ -300,7 +306,8 @@ export function createRemoteDesk(deps: RemoteDeskDeps): RemoteDesk {
     if (!shareable) return stateOf('unsupported')
     const refusal = linux ? deps.linuxRefusal() : null
     if (refusal) return stateOf('unsupported', { detail: refusal })
-    const session = await deps.session()
+    // A cold or stale grant against a fresh session reads as "restart to finish" on a Mac that needs none.
+    const [session] = await Promise.all([deps.session(), deps.grantsSettled?.().catch(() => undefined)])
     const missing = permission(session, afterFailure)
     if (session.locked) return stateOf('locked', { then: missing })
     if (missing) return stateOf(missing)

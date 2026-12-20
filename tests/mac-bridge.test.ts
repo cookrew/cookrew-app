@@ -14,7 +14,7 @@ import { describe, expect, it } from 'vitest'
 import { execFileSync, spawn } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { MAC_INPUT_SCRIPT, MacInput, macKeyCode, readMacListedApp } from '../src/main/mac-bridge'
+import { MAC_INPUT_SCRIPT, MacInput, MacLister, macKeyCode, readMacListedApp } from '../src/main/mac-bridge'
 
 describe.skipIf(process.platform !== 'darwin' || process.env.COOKREW_MAC_INPUT_TEST !== '1')('MacInput (dry)', () => {
   it('answers each operation in order, and refuses a malformed one without losing step', async () => {
@@ -24,6 +24,10 @@ describe.skipIf(process.platform !== 'darwin' || process.env.COOKREW_MAC_INPUT_T
       await hand.send({ op: 'click', x: 10, y: 10 })
       await hand.send({ op: 'drag', x1: 10, y1: 10, x2: 40, y2: 40, ms: 60 })
       await hand.send({ op: 'scroll', x: 10, y: 10, dx: 0, dy: 120 })
+      await hand.send({ op: 'down', x: 10, y: 10 })
+      await hand.send({ op: 'move', x: 30, y: 30 })
+      await hand.send({ op: 'up', x: 40, y: 40 })
+      await hand.send({ op: 'move', x: 30, y: 30 })
       await hand.send({ op: 'key', code: 36 })
       await hand.send({ op: 'type', text: 'hé 你好' })
       await expect(hand.send({ op: 'click', x: Number.NaN, y: 1 })).rejects.toThrow(/refused/)
@@ -191,5 +195,62 @@ describe.skipIf(process.platform !== 'darwin')('readMacListedApp', () => {
     const source = readFileSync('src/main/mac-bridge.ts', 'utf8')
     expect(source).toContain('responsibility_get_responsible_for_pid')
     expect(source).not.toContain('responsibility_get_pid_responsible_for_pid')
+  })
+})
+
+// The window list is asked of a helper that stays: one list a line, in order.
+describe('the list helper that stays', () => {
+  const helper = (): { child: ChildProcessWithoutNullStreams; asked: () => number; ended: () => boolean; say: (line: string) => void } => {
+    let asked = 0
+    let ended = false
+    const stdin = Object.assign(new EventEmitter(), { write: () => ((asked += 1), true), end: () => void (ended = true) })
+    const stdout = Object.assign(new EventEmitter(), { setEncoding: () => undefined })
+    const child = Object.assign(new EventEmitter(), { stdin, stdout, stderr: new EventEmitter(), exitCode: null, killed: false, kill: () => true, unref: () => undefined })
+    return { child: child as unknown as ChildProcessWithoutNullStreams, asked: () => asked, ended: () => ended, say: (line) => void stdout.emit('data', `${line}\n`) }
+  }
+  const one = { displays: [{ index: 1, id: 1, x: 0, y: 0, width: 1728, height: 1117 }], windows: [] }
+
+  it('answers each ask with the next line, from one helper', async () => {
+    const helpers = [helper()]
+    let made = 0
+    const lister = new MacLister(() => helpers[made++].child)
+    const first = lister.list()
+    const second = lister.list()
+    helpers[0].say(JSON.stringify(one))
+    helpers[0].say(JSON.stringify({ ...one, windows: [{ id: 7, pid: 1, app: 'Safari', title: '', x: 0, y: 0, width: 100, height: 100 }] }))
+    expect((await first).windows).toHaveLength(0)
+    expect((await second).windows).toHaveLength(1)
+    expect(made).toBe(1)
+    expect(helpers[0].asked()).toBe(2)
+    lister.close()
+    expect(helpers[0].ended()).toBe(true)
+  })
+
+  it('a helper whose displays changed is let go, and the next ask starts another', async () => {
+    const helpers = [helper(), helper()]
+    let made = 0
+    const lister = new MacLister(() => helpers[made++].child)
+    const first = lister.list()
+    const behind = lister.list()
+    helpers[0].say('stale')
+    await expect(first).rejects.toThrow(/displays changed/)
+    await expect(behind).rejects.toThrow(/leaving/)
+    expect(helpers[0].ended()).toBe(true)
+    const next = lister.list()
+    helpers[1].say(JSON.stringify(one))
+    expect((await next).displays).toHaveLength(1)
+    expect(made).toBe(2)
+    lister.close()
+  })
+
+  it('a helper that stops, or says nothing in time, fails what waits on it', async () => {
+    const helpers = [helper(), helper()]
+    let made = 0
+    const lister = new MacLister(() => helpers[made++].child)
+    const first = lister.list()
+    helpers[0].child.emit('exit', 1)
+    await expect(first).rejects.toThrow(/stopped/)
+    await expect(lister.list(20)).rejects.toThrow(/in time/)
+    lister.close()
   })
 })

@@ -258,9 +258,15 @@ func (s *Store) deviceFormOf() deviceForm {
 		}
 		switch {
 		case selected == "cloud" && offer != nil:
+			// The sheet closes with the press and the sandbox's Starting row stands (sandbox_panel.go);
+			// a refusal brings the sheet back as it was, the reason on the sandboxes' line.
 			s.orderSandbox(p, offer.DeviceID, d.task, func() {
 				if s.teams.device == d {
 					s.teams.device = nil
+				}
+			}, func() {
+				if s.teams.device == nil {
+					s.teams.device = d
 				}
 			})
 		case f.isPair && f.pairsHere:

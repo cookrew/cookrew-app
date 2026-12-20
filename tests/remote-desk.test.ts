@@ -136,6 +136,24 @@ describe('state', () => {
     expect((await r.desk.state('here')).id).toBe('needs-restart')
   })
 
+  it('waits for the grants to be answered before deciding: a cold cache is no restart waiting', async () => {
+    // The native shell's grant is a cache: unanswered at the first read, and the
+    // old answer for one read after the switch in System Settings.
+    const settled = vi.fn(async () => {
+      r.access.screen = 'granted'
+    })
+    const r = rig({ grantsSettled: settled }, { grant: true })
+    r.access.screen = 'unknown'
+    expect((await r.desk.state('here')).id).toBe('ready')
+    expect(settled).toHaveBeenCalledTimes(1)
+  })
+
+  it('a settle that fails decides on what is held', async () => {
+    const r = rig({ grantsSettled: async () => { throw new Error('the app is gone') } }, { grant: false })
+    r.access.screen = 'denied'
+    expect((await r.desk.state('here')).id).toBe('needs-screen-recording')
+  })
+
   it('an unreadable fresh answer does not claim a grant', async () => {
     const r = rig({}, { grant: null })
     r.access.screen = 'denied'

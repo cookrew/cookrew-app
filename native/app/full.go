@@ -157,16 +157,24 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 						s.stateWordSized(c, head, a, status, g.state)
 					}
 				})
-				s.agentTuneLine(c, k, a.ID, s.agentMeta(k, a.ID, a.Harness), s.openPrompt)
+				s.agentTuneLine(c, k, a.ID, s.agentMeta(k, a.ID, a.Harness), s.openPrompt).AlignSelf(ui.Start)
 				return
 			}
 			name(whoW)
-			if !activityBelowTools {
-				s.stateWordSized(c, head, a, status, g.state)
+			if g.phone {
+				if !activityBelowTools {
+					s.stateWordSized(c, head, a, status, g.state)
+				}
+				return
 			}
-			if !g.phone {
+			// The state word and the harness · model · effort line share a row: the head holds
+			// two lines, and only the line's own words take a press (the rest of the band drags the deck).
+			ui.Row(c).AlignSelf(ui.Start).MaxWidth(whoW).AlignItems(ui.Center).Gap(8).Children(func() {
+				if !activityBelowTools {
+					s.stateWordSized(c, head, a, status, g.state)
+				}
 				s.agentTuneLine(c, k, a.ID, s.agentTuneWords(a.ID, a.Harness), s.openPrompt)
-			}
+			})
 		}), float64(g.whoX), float64(g.whoY))
 		if activityBelowTools {
 			At(ui.Column(c).Width(f(sw-88)).Clip().Children(func() {

@@ -207,6 +207,50 @@ describe('ScreenDevice', () => {
     ])
   })
 
+  it('a live drag: the press goes through the doors, moves and the release are placed in its region with no window list read', async () => {
+    let lists = 0
+    const { device, ops } = bed('window://Simulator/iPhone', {
+      list: async () => {
+        lists += 1
+        return screens
+      }
+    })
+    await device.open()
+    const before = lists
+    await device.pointer({ method: 'input.down', params: { x: 10, y: 10 } })
+    expect(lists).toBe(before + 1)
+    await device.pointer({ method: 'input.move', params: { x: 60, y: 40 } })
+    await device.pointer({ method: 'input.move', params: { x: 5000, y: -40 } })
+    await device.pointer({ method: 'input.up', params: { x: 200, y: 430 } })
+    expect(lists).toBe(before + 1)
+    expect(ops).toEqual([
+      { op: 'down', x: 110, y: 60 },
+      { op: 'move', x: 160, y: 90 },
+      { op: 'move', x: 499, y: 50 },
+      { op: 'up', x: 300, y: 480 }
+    ])
+    // Nothing is held now: a move or a release with no press does nothing.
+    await device.pointer({ method: 'input.move', params: { x: 1, y: 1 } })
+    await device.pointer({ method: 'input.up', params: { x: 1, y: 1 } })
+    expect(ops).toHaveLength(4)
+  })
+
+  it('a live drag never leaves the button down: control taken away or the card closed lets go where the pointer was', async () => {
+    let refusal: string | null = null
+    const { device, ops } = bed('screen://main', { remote: gate({ inputRefusal: () => refusal }) })
+    await device.open()
+    await device.pointer({ method: 'input.down', params: { x: 10, y: 10 } })
+    await device.pointer({ method: 'input.move', params: { x: 50, y: 50 } })
+    refusal = INPUT_OFF
+    await device.pointer({ method: 'input.move', params: { x: 90, y: 90 } })
+    expect(ops.slice(-2)).toEqual([{ op: 'move', x: 50, y: 50 }, { op: 'up', x: 50, y: 50 }])
+    await expect(device.pointer({ method: 'input.down', params: { x: 10, y: 10 } })).rejects.toThrow(INPUT_OFF)
+    refusal = null
+    await device.pointer({ method: 'input.down', params: { x: 20, y: 20 } })
+    await device.close()
+    expect(ops.slice(-2)).toEqual([{ op: 'down', x: 20, y: 20 }, { op: 'up', x: 20, y: 20 }])
+  })
+
   it('looks the window up again once its lookup is a second old, so a moved window is clicked where it is now', async () => {
     let x = 100
     const { device, ops, tick } = bed('window://Simulator/iPhone', {

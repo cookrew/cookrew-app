@@ -29,8 +29,8 @@ func TestP4SelectedSandboxParity(t *testing.T) {
 	reg.Rooms = rooms
 	p := p8ConsoleWith(t, d, reg, console.Route{Kind: "devices", SelectedSandbox: id})
 	p.until(t, "the selected sandbox", func() bool { return p.tt.HasText("Clear sandbox selection") && p.tt.HasText("main") })
-	// The box's rect in the reference, at its frame: the shadow of .cd-notice is not in it.
-	box := image.Rect(20, 65, 1160, 127)
+	// The notice's rect at its frame, in the console's 560-wide column (27230284a): the shadow of .cd-notice is not in it.
+	box := image.Rect(330, 65, 850, 127)
 	p.tt.Frame()
 	got := p.tt.Image()
 	out := filepath.Join("..", "parity", "out")

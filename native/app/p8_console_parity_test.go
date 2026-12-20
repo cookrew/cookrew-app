@@ -14,12 +14,12 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// P8's parity: the console's own pages (ConsoleShell, ConsoleDevicesView,
-// ConsoleDeviceCanvas, ConsolePushItem, NewerBuild) against the renderer. The
-// references are parity/ref/p8-<scene>.png, shot by parity/ref-p8.mjs from
-// parity/ref-fixture/console.html on console-scenes.json — the data handed
-// here to the fake registry and Mac (consoletest), walked to each scene the
-// way TestConsoleFlow walks it.
+// P8's parity: the console's own pages outside a machine (sign-in, the gate, the
+// card, its notice, NewerBuild, the account's menu, New device) on the data of
+// console-scenes.json handed to the fake registry and Mac (consoletest), walked
+// to each scene the way TestConsoleFlow walks it. The references,
+// parity/ref/p8-<scene>.png, were the renderer's; the pages that changed since
+// (no Devices level, 2026-12-19) are the native render's own.
 //
 //	go test ./app -run P8Parity -v
 
@@ -51,7 +51,8 @@ func p8Load(t *testing.T) p8Data {
 }
 
 // p8Console walks a fresh console to the scene's level: signed out, signed in
-// before the gate, or past it with Studio read.
+// before the gate, or past it and into Studio, which the console goes into by
+// itself (no Devices level, owner 2026-12-19).
 func p8Console(t *testing.T, d p8Data, level string, more ...func(*consoletest.Registry)) *consolePage {
 	t.Helper()
 	code := make([]byte, 32)
@@ -77,7 +78,7 @@ func p8Console(t *testing.T, d p8Data, level string, more ...func(*consoletest.R
 	p.until(t, "the trip to the auth host", func() bool { return strings.HasPrefix(p.went1(), reg.AuthOrigin+"/authorize") })
 	p = loadConsole(t, reg, kept, pending, keys, backTo(reg, p.went1()))
 	p.until(t, "the gate", func() bool {
-		return p.tt.HasText("Prove it’s you once to see inside your machines. It lasts twelve hours on this browser.") && p.tt.HasText("Update Cookrew on Old box.")
+		return p.tt.HasText("Prove it’s you once to see inside your machines. It lasts twelve hours on this browser.")
 	})
 	if level == "gate" {
 		return p
@@ -85,9 +86,9 @@ func p8Console(t *testing.T, d p8Data, level string, more ...func(*consoletest.R
 	p.click(t, "Use the account password")
 	p.until(t, "the grant trip", func() bool { return p.went1() != "" })
 	p = loadConsole(t, reg, kept, pending, keys, backTo(reg, p.went1()))
-	p.until(t, "Studio read", func() bool {
-		ms := p.app.C.Devices.Get().Machines
-		return len(ms) == 2 && ms[0].Standing == "live" && p.tt.HasText("2 WORKSPACES")
+	p.until(t, "into Studio", func() bool {
+		v, _ := p.app.C.Runtime.State()
+		return len(p.app.C.Devices.Get().Machines) == 2 && v.Kind == "machine" && v.Machine == d.Studio && p.app.machine != nil
 	})
 	return p
 }
@@ -128,7 +129,7 @@ func p8Shot(t *testing.T, name string, view func(*ui.Context), parts map[string]
 	}
 }
 
-// The top bar's band, the same on every Devices scene.
+// The top bar's band, the same on every page outside a machine.
 var p8Bar = image.Rect(0, 0, 1180, 49)
 
 func TestP8ParitySignIn(t *testing.T) {
@@ -147,46 +148,47 @@ func TestP8ParitySignIn(t *testing.T) {
 func TestP8ParityGate(t *testing.T) {
 	d := p8Load(t)
 	p := p8Console(t, d, "gate")
-	p8Shot(t, "gate", p.app.View, map[string]image.Rectangle{"bar": p8Bar, "gate": image.Rect(14, 59, 1166, 178)})
+	// No Devices level (owner 2026-12-19): the gate is one card under the bar of the mark and the avatar.
+	p8Shot(t, "gate", p.app.View, map[string]image.Rectangle{"bar": p8Bar, "gate": image.Rect(330, 65, 850, 204)})
 }
 
-func TestP8ParityDevices(t *testing.T) {
+// p8Out leaves the machine the walk went into: the card under the bar, Open <machine>
+// and New device — what stands while no machine is gone into.
+func p8Out(t *testing.T, p *consolePage) {
+	t.Helper()
+	p.app.C.Runtime.Leave()
+	p.until(t, "the card", func() bool { return p.app.machine == nil && p.tt.HasText("Open Studio") })
+}
+
+// TestP8ParityCard: outside a machine, the card; a notice over it; a newer build
+// out there (the watch's answer, over any page); the account's menu.
+func TestP8ParityCard(t *testing.T) {
 	d := p8Load(t)
 	p := p8Console(t, d, "open")
-	// ConsoleDeviceCanvas's own pieces, each by itself: the dashed new-device tile and the door top left.
-	p8Shot(t, "devices", p.app.View, map[string]image.Rectangle{"bar": p8Bar,
-		"new-tile": image.Rect(820, 224, 1132, 428), "door": image.Rect(8, 58, 130, 96)})
+	p8Out(t, p)
+	p8Shot(t, "card", p.app.View, map[string]image.Rectangle{"bar": p8Bar})
 
-	devices := func(view console.View, notice string) func(*ui.Context) {
-		return func(c *ui.Context) {
-			RegisterFonts()
-			p.app.devicesPage(c, InkOf("", c.Theme().Dark), view, notice)
-		}
-	}
-	// A notice over the canvas, and a machine being opened (the runtime's words; their own scenes).
-	p8Shot(t, "notice", devices(console.View{Kind: "devices"}, d.Notice), map[string]image.Rectangle{"notice": image.Rect(14, 59, 1166, 134)})
-	p8Shot(t, "entering", devices(console.View{Kind: "entering", Machine: d.Studio}, ""), map[string]image.Rectangle{"opening": image.Rect(505, 615, 675, 671)})
+	p8Shot(t, "notice", func(c *ui.Context) {
+		RegisterFonts()
+		p.app.devicesPage(c, InkOf("", c.Theme().Dark), console.View{Kind: "devices"}, d.Notice)
+	}, nil)
 
-	// A newer build out there (the watch's answer).
 	p.app.newer.newer = true
-	p8Shot(t, "newer", p.app.View, map[string]image.Rectangle{"newer": image.Rect(445, 4, 735, 66)})
+	p8Shot(t, "newer", p.app.View, nil)
 	p.app.newer.newer = false
 
-	// The account's menu, its notifications blocked by this browser (the page's env; the registry's rows).
-	p.click(t, "Account @"+d.Username)
-	p.until(t, "the browsers told", func() bool { return len(p.app.push.rows) == 2 })
-	p.app.push.status, p.app.push.line = "blocked", ""
-	p8Shot(t, "menu", p.app.View, map[string]image.Rectangle{"menu": image.Rect(950, 38, 1176, 390)})
+	p.click(t, "Account @"+d.Username+" and menu")
+	// The account's rows, the browsers it tells (the registry's two) read before the shot.
+	p.until(t, "the menu", func() bool { return p.app.devices.moreOpen && p.tt.HasText("Safari on iPhone · since 2026-11-06") })
+	p8Shot(t, "menu", p.app.View, nil)
 }
 
-// TestP8ParityClouds: ConsoleDeviceCanvas's sandboxes — an order on its way as
-// a tile of the row, and the New device sheet with Cookrew Cloud offering one.
+// TestP8ParityClouds: the New device sheet from the card, Cookrew Cloud offering a
+// sandbox. (An order on its way was a tile of the Devices canvas; it is the dock's now.)
 func TestP8ParityClouds(t *testing.T) {
 	d := p8Load(t)
 	p := p8Console(t, d, "open", func(reg *consoletest.Registry) { reg.Providers, reg.Orders = d.Providers, d.Orders })
-	p.until(t, "the order's tile", func() bool { return p.tt.HasText("Sandbox one") })
-	p8Shot(t, "pending", p.app.View, map[string]image.Rectangle{"tile": image.Rect(616, 255, 852, 412)})
-
+	p8Out(t, p)
 	p.app.devices.openNewDevice()
 	p.until(t, "Cookrew Cloud's offer", func() bool { return p.tt.HasText("START CLOUD SANDBOX") || p.tt.HasText("Start cloud sandbox") })
 	p8Shot(t, "sheet", p.app.View, map[string]image.Rectangle{"sheet": image.Rect(356, 180, 824, 580)})

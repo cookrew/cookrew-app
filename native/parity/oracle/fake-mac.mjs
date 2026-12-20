@@ -10,6 +10,7 @@
 // Ed25519 key (its id printed as "deviceId"), any device the relay names let in, its "http"
 // streams going in with a token of their own (sandbox-owner-seal.ts).
 // GET /__log answers what the machine was asked: [{path, sealed, auth}].
+// POST /api/artifacts/file answers the size and sha256 of the body it was sent.
 import { build } from 'esbuild'
 import http from 'node:http'
 import { fileURLToPath } from 'node:url'
@@ -96,6 +97,17 @@ const machine = async (req, res, sealed) => {
     log.push({ path: url.pathname, seat: url.searchParams.get('seat'), body })
     if (config.refuseTerminals) return json(res, 400, { error: config.refuseTerminals })
     return json(res, 200, { id: `t-${log.length}` })
+  }
+  // A file going up (mobile-api.ts · /api/artifacts/file): what arrived, by size and hash.
+  if (url.pathname === '/api/artifacts/file' && req.method === 'POST') {
+    const { createHash } = await import('node:crypto')
+    const hash = createHash('sha256')
+    let size = 0
+    for await (const chunk of req) {
+      size += chunk.length
+      hash.update(chunk)
+    }
+    return json(res, 200, { size, hash: hash.digest('hex') })
   }
   return json(res, 404, { error: 'not found' })
 }

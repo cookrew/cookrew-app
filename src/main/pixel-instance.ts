@@ -8,7 +8,7 @@ import { BrowserViewportCoordinator, type BrowserViewportState } from './browser
 import type { FrameMeta, HeadlessPageState, HeadlessStopResult } from './headless-chrome'
 import type { AxElementRef } from './mac-ax'
 import type { FieldReport } from './page-fields'
-import { VphoneGestureMapper, type Gesture, type ScreenPoints } from './vphone-input'
+import { VphoneGestureMapper, isPointerCall, type Gesture, type PointerCall, type ScreenPoints } from './vphone-input'
 
 /**
  * A SCREEN THE AGENT USES, AS A BROWSER INSTANCE (computer, phone, hardware).
@@ -219,6 +219,11 @@ export interface PixelDevice {
   capture(want?: CaptureWant): Promise<PixelFrame>
   /** One gesture in points. `subject`: the window it was aimed at. Absent: the screen is watched, never driven. */
   perform?: (gesture: Gesture, subject?: number) => Promise<void>
+  /**
+   * A pointer held down, moved and let go as the viewer does it. Absent: a
+   * drag is one swipe, sent after its release.
+   */
+  pointer?: (call: PointerCall) => Promise<void>
   /** Why input is refused, when it is (computer input is off unless the owner turned it on). */
   inputRefusal?: () => string | null
   navigate?: (url: string) => Promise<void>
@@ -276,6 +281,9 @@ const FALLBACK_POINTS: ScreenPoints = { width: 800, height: 600 }
 const sameRemote = (a: RemoteState | undefined, b: RemoteState | undefined): boolean =>
   a?.id === b?.id && a?.then === b?.then && a?.detail === b?.detail && a?.waiting === b?.waiting && a?.until === b?.until
 
+/** A live drag with no move and no release for this long is let go. */
+export const DRAG_QUIET_MS = 10_000
+
 const isCopyChord = (gesture: Gesture): boolean =>
   gesture.method === 'input.key' && gesture.params.mods === 'cmd' && (gesture.params.name === 'c' || gesture.params.name === 'x')
 
@@ -292,6 +300,9 @@ export class PixelInstance {
   private readonly scheduleFn: (fn: () => void, ms: number) => () => void
   private readonly viewportCoordinator: BrowserViewportCoordinator
   private mapper: VphoneGestureMapper
+  /** The newest move of a live drag still waiting its turn in the input queue. */
+  private waitingMove: { latest: PointerCall } | null = null
+  private dragRelease: ReturnType<typeof setTimeout> | null = null
   private points: ScreenPoints = FALLBACK_POINTS
   private cancel: (() => void) | null = null
   private closed = false
@@ -350,7 +361,7 @@ export class PixelInstance {
 
   private mapperFor(points: ScreenPoints): VphoneGestureMapper {
     const computer = this.opts.device.target.use === 'computer'
-    return new VphoneGestureMapper(this.now, points, { wheelAsScroll: computer, chords: computer })
+    return new VphoneGestureMapper(this.now, points, { wheelAsScroll: computer, chords: computer, liveDrag: this.opts.device.pointer !== undefined })
   }
 
   private inputAllowed(): boolean {
@@ -474,6 +485,8 @@ export class PixelInstance {
     if (!(points.width > 0 && points.height > 0)) return
     if (points.width === this.points.width && points.height === this.points.height) return
     this.points = { width: Math.round(points.width), height: Math.round(points.height) }
+    // A drag in flight ends with the screen it was on.
+    this.point(this.mapper.cancel())
     this.mapper = this.mapperFor(this.points)
     this.viewportCoordinator.setDefault({ ...this.points, mobile: this.mobile })
   }
@@ -592,11 +605,70 @@ export class PixelInstance {
     // The last gate, so every route is behind it: a viewer holding control, on
     // a screen that is live. A caller with no name for its viewer gets nothing.
     if (remote && (who === undefined || !remote.mayDrive(who) || this.statusNow.state !== 'live')) return
-    const gestures = this.mapper.map({ method, params } as CdpInputCommand)
-    if (gestures.length === 0) return
+    const calls = this.mapper.mapLive({ method, params } as CdpInputCommand)
+    if (calls.length === 0) return
     // Asked again per gesture: a queue can outlast the grant that filled it.
-    this.perform(gestures, false, remote && who ? () => remote.mayDrive(who) : undefined)
+    const stillAllowed = remote && who ? () => remote.mayDrive(who) : undefined
+    const pointers = calls.filter(isPointerCall)
+    if (pointers.length > 0) this.point(pointers, stillAllowed)
+    const gestures = calls.filter((call): call is Gesture => !isPointerCall(call))
+    if (gestures.length === 0) return
+    this.perform(gestures, false, stillAllowed)
     if (gestures.some(isCopyChord)) this.readCopyLater()
+  }
+
+  /**
+   * A live drag's pointer, in the same queue as every gesture so nothing
+   * overtakes anything. Moves are not a backlog: one that has not been handed
+   * to the device yet is replaced by the next, so the pointer is where the
+   * viewer's is, however slow the hand. A release is never refused.
+   */
+  private point(calls: readonly PointerCall[], stillAllowed?: () => boolean): void {
+    const device = this.opts.device
+    if (!device.pointer || calls.length === 0) return
+    this.lastInputAt = this.now()
+    const hand = (take: () => PointerCall): void => {
+      this.inputQueue = this.inputQueue
+        .then(() => {
+          const call = take()
+          return call.method !== 'input.up' && stillAllowed && !stillAllowed() ? undefined : device.pointer?.(call)
+        })
+        .then(
+          () => undefined,
+          () => undefined
+        )
+    }
+    for (const call of calls) {
+      if (call.method !== 'input.move') {
+        this.waitingMove = null
+        hand(() => call)
+      } else if (this.waitingMove) {
+        this.waitingMove.latest = call
+      } else {
+        const waiting = { latest: call }
+        this.waitingMove = waiting
+        hand(() => {
+          if (this.waitingMove === waiting) this.waitingMove = null
+          return waiting.latest
+        })
+      }
+    }
+    this.schedule(PIXEL_FAST_POLL_MS)
+    const queued = this.inputQueue
+    const pace = device.pace
+    if (pace) void queued.then(() => this.lookAfterInput(queued, pace))
+    this.armDragRelease()
+  }
+
+  /** A drag whose viewer went quiet (it left, its line dropped) lets go: no button stays held for good. */
+  private armDragRelease(): void {
+    if (this.dragRelease) clearTimeout(this.dragRelease)
+    this.dragRelease = null
+    if (this.closed || !this.mapper.dragging) return
+    this.dragRelease = setTimeout(() => {
+      this.dragRelease = null
+      if (!this.closed) this.point(this.mapper.cancel())
+    }, DRAG_QUIET_MS)
   }
 
   /** The chord went to the machine; what it copied is in the machine's clipboard a moment later. */
@@ -991,6 +1063,8 @@ export class PixelInstance {
   async stop(): Promise<HeadlessStopResult> {
     if (this.closed) return { pid: null, forced: false }
     this.closed = true
+    if (this.dragRelease) clearTimeout(this.dragRelease)
+    this.dragRelease = null
     this.cancel?.()
     this.cancel = null
     this.restCancel?.()
