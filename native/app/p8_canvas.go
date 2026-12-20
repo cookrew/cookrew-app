@@ -35,7 +35,7 @@ func (s *Store) pendingTile(c *ui.Context, k Ink, p *sandboxPanel, o sandboxOrde
 			}
 		}
 		if o.State == "failed" {
-			button("Dismiss", false, func() { p.dismissed = append(p.dismissed, id) })
+			button("Dismiss", false, func() { s.dismissOrder(p, id) })
 			return
 		}
 		label, removing := sandboxRemoveWords(p, o)
