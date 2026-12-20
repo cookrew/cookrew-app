@@ -444,6 +444,7 @@ type Store struct {
 	ctx      context.Context
 	src      source.Source
 	update   Updater
+	heard    activityBatch // activity off the stream, waiting to be folded (activity_batch.go)
 	pending  bool
 	stateRev uint64
 	listRev  uint64
@@ -496,6 +497,10 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 					}
 				})
 			}
+			return
+		}
+		if c.Kind == source.ActivityChanged {
+			s.hearActivity(ctx, update, c.Payload) // folded in batches (activity_batch.go)
 			return
 		}
 		update(func() {
@@ -564,13 +569,6 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 				s.applyCardRoutePush(c.Payload)
 			case source.CableSignalChanged:
 				s.heardCableSignal(c.Payload)
-			case source.ActivityChanged:
-				var a Activity
-				if json.Unmarshal(c.Payload, &a) == nil && a.TerminalID != "" && !s.aheadReport(a) {
-					s.slipHeardActivity(a)
-					s.putActivity(a)
-					s.heardActivity(a)
-				}
 			case source.ListenChanged:
 				s.onListen(c.Payload)
 			case source.SubagentsChanged, source.MonitorsChanged:
