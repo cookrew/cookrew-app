@@ -512,43 +512,53 @@ func (s *Store) pagerPip(c *ui.Context, k Ink, crew []FleetAgent, deck []deckCar
 		pw = 30
 	}
 	// deck.css · cr-deck-lap / cr-deck-blink: the working arc turns, the waiting dot blinks.
+	// What moves is painted at the frame's own time and asks for the next paint itself
+	// (m15_face_paint.go): the page is not built again for a pip.
 	turn, op := pipMotion(st, on, reduced, now)
-	if turn != 0 || op != 1 {
-		s.m15.faceDrawn.Store(true) // the face clock draws the next frame (m15_face.go)
-	}
+	moving := !on && !reduced && (st == "working" || st == "waiting")
+	still := float32(1)
 	if st == "offline" && !on {
-		op = 0.4 // .cr-deck-pip.agent.offline::before
+		still = 0.4 // .cr-deck-pip.agent.offline::before
 	}
 	pipPress(ui.Box(c).Size(pw, 24).Key("pip-"+a.ID).Label(a.Name).OnClick(func() { s.goDeck(deck, i) }), k).Children(func() {
 		dx, dw := (pw-8)/2, float32(8)
 		if on {
 			dx, dw = 5, 20
 		}
-		dot := ui.Box(c).Absolute().Left(dx).Top(8).Size(dw, 8).Opacity(float32(op)).PassThrough()
-		if turn != 0 {
-			dot.TransformOrigin(0.5, 0.5).Rotate(float32(turn))
-		}
 		// POI: the pip is the avatar's state light, a square in its colour (skin_poi.go · poiLight).
 		poiLit := k.machineBar() && (st == "working" || st == "waiting" || st == "failed" || st == "done" || st == "monitoring")
-		dot.Draw(func(p *ui.Painter, d ui.Rect) {
-			switch {
-			case on:
-				p.Fill(d, k.Ink, k.RF(4)) // .cr-deck-pip.agent.on::before: a pill in ink, whatever its state
-			case poiLit:
-				p.Fill(d, k.ledColor(st), 0)
-			case st == "waiting" || st == "failed":
-				p.Fill(d, k.Wait, k.RF(4))
-			case st == "done":
-				p.Fill(d, k.Seal, k.RF(4))
-			case st == "monitoring":
-				p.Stroke(d, k.Watch, k.RF(4), 1.5) // .cr-deck-pip.agent.monitoring: the watch's teal ring
-			case st == "working":
-				p.FillConicGradient(d, ui.ConicGradient{Stops: []ui.GradientStop{{Color: k.Wait, At: 0}, {Color: k.Wait, At: 1.0 / 3}, {Color: ui.Transparent, At: 1.0 / 3}, {Color: ui.Transparent, At: 1}}}, 4)
-				p.Stroke(d, k.Card, k.RF(4), 4) // inset 0 0 0 4px card (MyGo strokes inside the rect, as box-shadow inset does)
-				p.Stroke(d, k.Muted, k.RF(4), 1.5)
-			default:
-				p.Stroke(d, k.Muted, k.RF(4), 1.5)
+		ui.Box(c).Absolute().Left(dx).Top(8).Size(dw, 8).Opacity(still).PassThrough().Draw(func(p *ui.Painter, d ui.Rect) {
+			turn, op := turn, op
+			if moving {
+				turn, op = pipMotion(st, on, reduced, s.faceTime(p))
+				p.After(m15FaceEvery)
 			}
+			lit := float32(op)
+			dot := func() {
+				switch {
+				case on:
+					p.Fill(d, k.Ink, k.RF(4)) // .cr-deck-pip.agent.on::before: a pill in ink, whatever its state
+				case poiLit:
+					p.Fill(d, k.ledColor(st).Alpha(lit), 0)
+				case st == "waiting" || st == "failed":
+					p.Fill(d, k.Wait.Alpha(lit), k.RF(4))
+				case st == "done":
+					p.Fill(d, k.Seal, k.RF(4))
+				case st == "monitoring":
+					p.Stroke(d, k.Watch, k.RF(4), 1.5) // .cr-deck-pip.agent.monitoring: the watch's teal ring
+				case st == "working":
+					p.FillConicGradient(d, ui.ConicGradient{Stops: []ui.GradientStop{{Color: k.Wait, At: 0}, {Color: k.Wait, At: 1.0 / 3}, {Color: ui.Transparent, At: 1.0 / 3}, {Color: ui.Transparent, At: 1}}}, 4)
+					p.Stroke(d, k.Card, k.RF(4), 4) // inset 0 0 0 4px card (MyGo strokes inside the rect, as box-shadow inset does)
+					p.Stroke(d, k.Muted, k.RF(4), 1.5)
+				default:
+					p.Stroke(d, k.Muted, k.RF(4), 1.5)
+				}
+			}
+			if turn != 0 {
+				p.Transform(ui.Rotation(float32(turn)), d.X+d.W/2, d.Y+d.H/2, dot)
+				return
+			}
+			dot()
 		})
 	})
 }

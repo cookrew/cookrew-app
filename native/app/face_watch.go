@@ -123,12 +123,16 @@ func (s *Store) faceMarks(c *ui.Context, k Ink, id, given string, size float32, 
 		}
 		states = append(states, x.State)
 	}
-	if (parked || watching) && !reduced {
-		// They move on their own: the face clock draws the next frame (m15_face.go).
-		s.m15.faceDrawn.Store(true)
-	}
 	_, square := squareFaces()
+	// They move on their own, painted at each frame's time (m15_face_paint.go). POI's are still:
+	// its watch is the corner light, which the face clock draws (faceStatus).
+	moving := (parked || watching) && !reduced && !square
 	ui.Box(c).Absolute().Left(0).Top(0).Size(size, size).PassThrough().Key("face-marks").Draw(func(p *ui.Painter, r ui.Rect) {
+		now := now
+		if moving {
+			now = s.faceTime(p)
+			p.After(m15FaceEvery)
+		}
 		if square {
 			// POI: no arcs. The subagents are small squares along the card's foot, left to right;
 			// the watch is the corner light (faceStatus).
