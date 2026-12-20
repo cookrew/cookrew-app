@@ -190,6 +190,21 @@ describe('runSandboxBoot', () => {
     expect(w.states).toHaveLength(1)
   })
 
+  // Walked 2026-12-20: the app was restarted inside a ready sandbox, and every agent stayed offline.
+  it('a restart after ready starts the workspace’s agents again', async () => {
+    const w = world({
+      signedIn: true,
+      prior: { step: 'ready', deviceId: 'dev-sandbox', workspaceId: 'ws-1', cardId: 'conductor', at: 1 },
+      cards: [{ id: 'conductor', name: 'Conductor' }, { id: 'card-7', name: 'Game Agents' }]
+    })
+    const woke: string[] = []
+    w.deps.wake = (id) => void woke.push(id)
+    expect(await runSandboxBoot(w.deps)).toEqual({ step: 'ready' })
+    expect(woke).toEqual(['conductor', 'card-7'])
+    expect(w.calls).toEqual([])
+    expect(w.states).toHaveLength(1)
+  })
+
   it('a restart midway takes each step again without making a second of anything', async () => {
     const w = world({
       signedIn: true,
