@@ -38,6 +38,7 @@ func (s *Store) openBoard() {
 		return
 	}
 	s.moreOpen = false
+	s.p6.pending = "" // the capsule's list, as ⋯ closes it (more_menu.go · openMore)
 	b := &boardPanel{}
 	s.board = b
 	if s.ctx == nil {
