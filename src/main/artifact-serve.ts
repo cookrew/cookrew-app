@@ -115,7 +115,8 @@ export async function serveArtifactFile(request: IncomingMessage, response: Serv
     return
   }
   // A range of other bytes is no use: If-Range that names another file gets this one whole.
-  const ifRange = request.headers['if-range']
+  const said = request.headers['if-range']
+  const ifRange = typeof said === 'string' ? said : undefined
   const range = ifRange !== undefined && ifRange.trim() !== etag ? null : parseRange(request.headers.range, ref.size)
   if (range === 'unsatisfiable') {
     response.writeHead(416, { ...common, 'content-range': `bytes */${ref.size}` })
