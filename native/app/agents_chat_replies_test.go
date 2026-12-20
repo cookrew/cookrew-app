@@ -425,3 +425,31 @@ func TestChatWordsTakenIntoARunningTurnKeepTheirBubble(t *testing.T) {
 		t.Fatalf("the reply's prompts %q", said)
 	}
 }
+
+// A WORKING BLOCK'S ACTS DO NOT JUMP (QA 0.8.218): its status line came and went every few seconds
+// and moved Reply and Stop ~23 px, so presses missed. The line keeps its place, said or not.
+func TestChatWorkingLineKeepsItsPlace(t *testing.T) {
+	a := FleetAgent{ID: "t-1", Name: "Credit Check", Phase: "thinking"}
+	s := &Store{}
+	k := InkOf("", false)
+	markAt := func(turn TurnView) float32 {
+		tt := ui.NewTester(func(c *ui.Context) {
+			RegisterFonts()
+			ui.Column(c).Width(600).Children(func() {
+				s.chatWords(c, k, nil, a, "working", turn, 600)
+				ui.Text(c, "MARK").Key("mark")
+			})
+		}, 700, 400)
+		tt.Frame()
+		r, ok := tt.Find("MARK")
+		if !ok {
+			t.Fatalf("no mark: %q", tt.Texts())
+		}
+		return r.Y
+	}
+	quiet := markAt(TurnView{})
+	said := markAt(TurnView{Latest: &Latest{Text: "Beaming_ (50s · 96 tokens)", Tone: "working"}})
+	if quiet != said {
+		t.Fatalf("the acts under a working block move: %v without the line, %v with it", quiet, said)
+	}
+}

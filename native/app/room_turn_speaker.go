@@ -5,17 +5,24 @@ package app
 // room mark and its facts would say the owner. Its lines name their speakers: each is drawn under
 // its own, the words without the name.
 
-// roomTurnSaid draws a shared card's turn prompt as its messages, each with its tag: the room's
+// roomTurnSaid draws a room card's turn prompt as its messages, each with its tag: the room's
 // lines it carried (p4RoomSaid), else the speakers its own lines name. False when neither applies
 // (the caller draws one bubble under the turn's tag).
+//
+// A card that is not the room's own (an agent a member made, L452 on 0.8.218) has no facts: its lines
+// that name a speaker are drawn the same way, the rest untagged.
 func (s *Store) roomTurnSaid(a *FleetAgent, prompt string, translated *string, room p7RowRoom, draw func(words, tag, username string)) bool {
-	if room.Facts == nil {
-		return false
+	fallback := ""
+	if room.Facts != nil {
+		if p4RoomSaid(prompt, translated, room.Facts, room.Names, draw) {
+			return true
+		}
+		if room.Facts.FromRoom {
+			return false
+		}
+		fallback = room.Facts.Tag
 	}
-	if p4RoomSaid(prompt, translated, room.Facts, room.Names, draw) {
-		return true
-	}
-	if translated != nil || room.Facts.FromRoom {
+	if translated != nil {
 		return false
 	}
 	lines := s.promptSpeakerLines(a.ID, prompt, room.Names)
@@ -23,7 +30,7 @@ func (s *Store) roomTurnSaid(a *FleetAgent, prompt string, translated *string, r
 		return false
 	}
 	for _, l := range lines {
-		tag := room.Facts.Tag
+		tag := fallback
 		if l.who != "" {
 			tag = "@" + l.who
 		}
