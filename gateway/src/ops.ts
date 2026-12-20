@@ -1,0 +1,75 @@
+import { appendFileSync } from 'node:fs'
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import { CREDITS_PER_CNY } from '../../src/shared/cloud'
+import { OPS_HISTORY_DAYS, OPS_USAGE_PATH, type OpsDaySpend, type OpsUsage } from '../../src/shared/ops'
+import { passesIn } from './auth'
+import type { KeyRing } from './keys'
+import type { Ledger } from './ledger'
+import type { LedgerHistory } from './ledger-history'
+import type { Log } from './log'
+import { verifyOpsPass } from './pass'
+import { sendJson, sendRefusal } from './respond'
+
+/**
+ * GET /cookrew/ops/usage — every user's credits today and for the last 30
+ * days, for the operator (src/shared/ops.ts says how the gateway knows it is
+ * the operator). Anything else, a missing pass, someone else's or no operator
+ * named, reads as every unauthenticated call does: 401, the same body.
+ *
+ * Each answered read appends one line to ops-audit.log in the state dir (when,
+ * which operator, which route); nothing of the answer. Append-only.
+ */
+
+export interface OpsDeps {
+  readonly owner: string
+  readonly ring: KeyRing
+  readonly ledger: Ledger
+  readonly history: LedgerHistory | null
+  readonly userDailyCredit: number
+  readonly globalDailyCredit: number
+  readonly auditFile: string
+  readonly log: Log
+  readonly now?: () => number
+}
+
+export const isOpsPath = (pathname: string): boolean => pathname === OPS_USAGE_PATH
+
+async function operator(deps: OpsDeps, req: IncomingMessage, now: number): Promise<string | null> {
+  if (deps.owner === '') return null
+  const passes = passesIn(req.headers)
+  if (passes.length !== 1) return null
+  const keys = (await deps.ring.current()) ?? null
+  if (keys === null) return null
+  const verdict = verifyOpsPass(passes[0], keys, now)
+  return verdict.ok && verdict.claims.sub === deps.owner ? verdict.claims.sub : null
+}
+
+/** Today from the books, then the books' other days, then the history, one entry a day, newest first. */
+export function opsUsage(deps: Pick<OpsDeps, 'ledger' | 'history' | 'userDailyCredit' | 'globalDailyCredit'>): OpsUsage {
+  const { today, kept } = deps.ledger.report()
+  const older = (deps.history?.before(today.day) ?? []).filter((d) => !kept.some((k) => k.day === d.day))
+  const history: OpsDaySpend[] = [...kept, ...older].sort((a, b) => (a.day < b.day ? 1 : -1)).slice(0, OPS_HISTORY_DAYS)
+  const since = [deps.history?.since() ?? null, ...kept.map((k) => k.day)].filter((d): d is string => d !== null).sort()[0] ?? null
+  return {
+    today,
+    history,
+    userDailyCredit: deps.userDailyCredit,
+    globalDailyCredit: deps.globalDailyCredit,
+    creditsPerCny: CREDITS_PER_CNY,
+    historySince: since
+  }
+}
+
+export async function answerOps(deps: OpsDeps, req: IncomingMessage, res: ServerResponse): Promise<{ status: number; user?: string; code?: string }> {
+  const now = (deps.now ?? Date.now)()
+  const who = await operator(deps, req, now)
+  if (who === null) return { status: sendRefusal(res, 'plain', 'unauthenticated'), code: 'unauthenticated' }
+  if (req.method !== 'GET') return { status: sendRefusal(res, 'plain', 'method_not_allowed', { headers: { allow: 'GET' } }), user: who, code: 'method_not_allowed' }
+  try {
+    appendFileSync(deps.auditFile, `${JSON.stringify({ at: now, by: who, route: OPS_USAGE_PATH })}\n`, { mode: 0o600 })
+  } catch {
+    deps.log({ ev: 'ops_audit_write_failed' })
+  }
+  sendJson(res, 200, opsUsage(deps), { 'cache-control': 'private, no-store' })
+  return { status: 200, user: who }
+}

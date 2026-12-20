@@ -1,5 +1,6 @@
 import { verify, type KeyObject } from 'node:crypto'
 import { MODEL_PASS_TTL_MS, type ModelPassClaims } from '../../src/shared/cloud'
+import { OPS_PASS_AUDIENCE, OPS_PASS_SCOPE, OPS_PASS_TTL_MS, type OpsPassClaims } from '../../src/shared/ops'
 
 /**
  * A MODEL PASS (src/shared/cloud.ts · ModelPassClaims): the registry's
@@ -85,4 +86,26 @@ export function verifyModelPass(token: unknown, keys: PassKeys, now: number): Pa
   // A removed device or deleted account has its live pass's jti put on this same list by the registry.
   if (keys.revoked.has(claims.jti)) return refuse('revoked')
   return { ok: true, claims }
+}
+
+const OPS_CLAIMS = new Set(['scope', 'aud', 'sub', 'jti', 'iat', 'exp', 'kid'])
+
+/**
+ * AN OPS PASS (src/shared/ops.ts): the same token and key as a model pass, its
+ * own seven claims, scope and audience, and at most OPS_PASS_TTL_MS of life.
+ * Whose it is (the operator this gateway names) is the route's question.
+ */
+export function verifyOpsPass(token: unknown, keys: PassKeys, now: number): { readonly ok: true; readonly claims: OpsPassClaims } | { readonly ok: false } {
+  const read = partsOf(token)
+  if (read === null || typeof read.raw.kid !== 'string') return { ok: false }
+  const key = keys.keys.get(read.raw.kid)
+  if (key === undefined || !signedBy(read.body, read.signature, key)) return { ok: false }
+  const raw = read.raw
+  if (Object.keys(raw).length !== OPS_CLAIMS.size || Object.keys(raw).some((name) => !OPS_CLAIMS.has(name))) return { ok: false }
+  const { scope, aud, sub, jti, iat, exp, kid } = raw
+  if (scope !== OPS_PASS_SCOPE || aud !== OPS_PASS_AUDIENCE || typeof sub !== 'string' || !USERNAME.test(sub) || !isId(jti)) return { ok: false }
+  if (!isSeconds(iat) || !isSeconds(exp) || exp <= iat || exp - iat > OPS_PASS_TTL_MS / 1000) return { ok: false }
+  if (iat > Math.floor(now / 1000) + PASS_SKEW_S || exp * 1000 <= now) return { ok: false }
+  if (keys.revoked.has(jti)) return { ok: false }
+  return { ok: true, claims: { scope: OPS_PASS_SCOPE, aud: OPS_PASS_AUDIENCE, sub, jti, iat, exp, kid: kid as string } }
 }

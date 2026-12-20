@@ -7,6 +7,7 @@ import { createCrossCheck } from './cross-check'
 import { openKeyStore } from './key-store'
 import { createKeyRing } from './keys'
 import { openLedger } from './ledger'
+import { openLedgerHistory } from './ledger-history'
 import type { Log } from './log'
 import { createOpenApi, fileAccessToken } from './openapi'
 import { createRateLimiter } from './rate-limit'
@@ -34,13 +35,15 @@ export interface RunningGateway {
 }
 
 export async function startGateway(config: GatewayConfig, log: Log): Promise<RunningGateway> {
+  const history = openLedgerHistory(path.join(config.stateDir, 'ledger-history.json'), log)
   const ledger = openLedger({
     file: path.join(config.stateDir, 'ledger.json'),
     userCap: config.userDailyCredit,
     globalCap: config.globalDailyCredit,
     utcOffsetHours: config.resetUtcOffsetHours,
     resetHour: config.resetHour,
-    log
+    log,
+    history
   })
   const api = createOpenApi({ base: config.upstream, token: fileAccessToken(config.accessTokenFile) })
   const ring = createKeyRing({
@@ -82,7 +85,17 @@ export async function startGateway(config: GatewayConfig, log: Log): Promise<Run
     subKeys,
     upstream: createUpstream({ base: config.upstream, idleMs: config.upstreamIdleSeconds * 1000, totalMs: config.upstreamTotalSeconds * 1000 }),
     bodyMaxBytes: config.bodyMaxBytes,
-    log
+    log,
+    ops: {
+      owner: config.opsOwner,
+      ring,
+      ledger,
+      history,
+      userDailyCredit: config.userDailyCredit,
+      globalDailyCredit: config.globalDailyCredit,
+      auditFile: path.join(config.stateDir, 'ops-audit.log'),
+      log
+    }
   })
 
   let retry: NodeJS.Timeout | null = null
