@@ -82,7 +82,8 @@ describe('the bridge channel', () => {
         headers: {
           authorization: 'Bearer pairing',
           'x-cookrew-device': 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
-          'x-cookrew-device-name': 'Not this phone'
+          'x-cookrew-device-name': 'Not this phone',
+          'x-cookrew-direct-line': 'the phone says so'
         }
       })
     )
@@ -95,7 +96,8 @@ describe('the bridge channel', () => {
     expect(dialed[0].body).toBe('hello')
     // The token still travels; what the registry alone may vouch for does not.
     expect(dialed[0].headers.authorization).toBe('Bearer pairing')
-    expect(Object.keys(dialed[0].headers).filter((k) => k.startsWith('x-cookrew-'))).toEqual([])
+    // The link's own word that it is no relay (seal-proof.ts · DIRECT_LINE_MARKER), never the phone's copy of it.
+    expect(Object.fromEntries(Object.entries(dialed[0].headers).filter(([k]) => k.startsWith('x-cookrew-')))).toEqual({ 'x-cookrew-direct-line': '1' })
 
     const head = link.frames.find((f) => f.t === 'head')
     expect(head).toMatchObject({ t: 'head', id: 'r1', status: 200 })

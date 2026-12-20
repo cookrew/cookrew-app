@@ -16,6 +16,7 @@ import (
 
 	"github.com/cookrew/cookrew-app/native/app"
 	"github.com/cookrew/cookrew-app/native/core/console"
+	"github.com/cookrew/cookrew-app/native/core/rtcplane"
 	"github.com/cookrew/cookrew-app/native/speech"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/imagepicker"
@@ -60,7 +61,8 @@ func consoleShell() *app.ConsoleApp {
 		// the request and is told to go back; the app, which holds the verifier, takes the session.
 		AppBack: true,
 		// On the same network as the machine the session leaves the relay (console · direct.go).
-		Direct: console.RTCDirect,
+		Direct:  console.RTCDirect,
+		Network: rtcplane.LocalNetwork,
 	})
 	traceConsole(c)
 	collect := collector(c)

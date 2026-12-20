@@ -183,3 +183,80 @@ func TestDirectWaitGrowsToTenMinutes(t *testing.T) {
 		t.Fatalf("waits %v %v %v", directWait(1), directWait(2), directWait(20))
 	}
 }
+
+// On another network the search does not wait out its long pause: a line is
+// dialled at once, and an open line is let go and dialled again.
+func TestADirectLineFollowsTheNetwork(t *testing.T) {
+	code := make([]byte, 32)
+	for i := range code {
+		code[i] = byte(7 + i)
+	}
+	mac := consoletest.StartMac(t, map[string]any{"code": base64.RawURLEncoding.EncodeToString(code), "machineId": macID, "grant": "g",
+		"fleet": map[string]any{}, "gauges": map[string]any{}})
+	reg := consoletest.NewRegistry(t)
+	reg.Macs[macID] = mac
+	reg.Mu.Lock()
+	reg.Sessions["s"] = consoletest.SessionRow{Username: "drej", DeviceID: "d", Exp: time.Now().Add(time.Hour).UnixMilli()}
+	reg.Mu.Unlock()
+	kept := &MemKV{}
+	_ = kept.Set(CodeKey(macID), base64.RawURLEncoding.EncodeToString(code))
+
+	var network atomic.Value
+	network.Store("")
+	var mu sync.Mutex
+	var lines []*fakeDirect
+	var dials atomic.Int32
+	// The real waits (30 s after a miss), the network looked at every 20 ms.
+	relay := &Relay{APIOrigin: reg.URL(), Session: func() string { return "s" }, Kept: kept, RetryEvery: 100 * time.Millisecond, directLook: 20 * time.Millisecond,
+		Network: func() string { return network.Load().(string) }}
+	relay.Direct = func(ctx context.Context, machine string, knock DirectKnock) (DirectLine, error) {
+		dials.Add(1)
+		if network.Load().(string) == "" {
+			return nil, io.ErrUnexpectedEOF // on a radio: nothing opens
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		line := &fakeDirect{mac: mac, done: make(chan struct{})}
+		lines = append(lines, line)
+		return line, nil
+	}
+	t.Cleanup(relay.Forget)
+	req, _ := http.NewRequest(http.MethodGet, relay.Base(macID)+"/api/pair", nil)
+	res, err := relay.RoundTrip(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+
+	waitFor(t, "the first look", func() bool { return dials.Load() == 1 })
+	time.Sleep(300 * time.Millisecond)
+	if dials.Load() != 1 || relay.DirectVia(macID) != "" {
+		t.Fatalf("on the same network it looked %d times", dials.Load())
+	}
+	network.Store("192.168.1.7")
+	waitFor(t, "a line on the new network", func() bool { return relay.DirectVia(macID) != "" })
+	mu.Lock()
+	first := lines[0]
+	mu.Unlock()
+	network.Store("10.0.0.9")
+	waitFor(t, "the old line let go and a new one dialled", func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		select {
+		case <-first.Done():
+			return len(lines) == 2 && relay.DirectVia(macID) != ""
+		default:
+			return false
+		}
+	})
+}
+
+// A dial that panics is no line, not the end of the app.
+func TestADialThatPanicsIsNoLine(t *testing.T) {
+	line, err := safeDial(context.Background(), func(context.Context, string, DirectKnock) (DirectLine, error) {
+		panic("syscall/js: call of Value.Call on undefined")
+	}, macID, nil)
+	if line != nil || err == nil || !strings.Contains(err.Error(), "undefined") {
+		t.Fatalf("line %v, err %v", line, err)
+	}
+}

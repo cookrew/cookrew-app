@@ -230,6 +230,14 @@ func (s *Store) openCast(id, tab string, prev *castView) *castView {
 	})
 	v.out.Store(&castOut{v.line})
 	go v.reportStats(ctx, time.Duration(castStatsEvery)*time.Millisecond)
+	go followCastLine(ctx, v.line, castLineLook, func() {
+		s.update(func() {
+			if s.cast == v && !v.ended {
+				v.cancel()
+				s.openCast(v.id, v.tab, v).attempt = v.attempt // a move is no failed dial
+			}
+		})
+	})
 	go func() {
 		c, stop := context.WithTimeout(ctx, 10*time.Second)
 		defer stop()
