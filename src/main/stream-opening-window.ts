@@ -41,7 +41,7 @@ export async function openingWindowWithinBudget(
   try {
     return await Promise.race([
       reading,
-      new Promise<undefined>((resolve) => { timer = setTimeout(resolve, OPEN_WINDOW_GRACE_MS) })
+      new Promise<undefined>((resolve) => { timer = setTimeout(() => resolve(undefined), OPEN_WINDOW_GRACE_MS) })
     ])
   } finally {
     clearTimeout(timer)
