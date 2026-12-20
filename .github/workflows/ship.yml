@@ -12,6 +12,12 @@
 # macOS runner and get replaced there unpublished (37 numbers, 0.8.50–0.8.191).
 # A release that only lost the macOS runner is run again under its own number.
 #
+# AND ONLY WHEN dev PASSES ITS TESTS. `plan` names the dev commit, `verify` runs
+# typecheck and the suite on it (the checks release.yml runs before it builds),
+# and `cut` takes the number after. A red dev takes none: this run goes red, and
+# the next push looks again. 0.8.196 and 0.8.197 were cut before this and
+# published nothing.
+#
 # One run at a time, the newest waiting: each looks at dev afresh, so a dropped
 # waiting run loses nothing.
 name: Ship
@@ -35,7 +41,58 @@ permissions:
   actions: write
 
 jobs:
+  # Is there anything to cut, and from which commit? Takes no number. Also where a
+  # release that lost its macOS runner is run again.
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      go: ${{ steps.plan.outputs.go }}
+      sha: ${{ steps.plan.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: dev
+          fetch-depth: 0
+
+      - id: plan
+        run: node scripts/ship-cut.mjs plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  verify:
+    needs: plan
+    if: needs.plan.outputs.go == 'true'
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [typecheck, 1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: ./.github/actions/restore-installed-deps
+        id: deps
+
+      - if: steps.deps.outputs.cache-hit != 'true'
+        run: npm ci
+
+      - if: matrix.task == 'typecheck'
+        run: npm run typecheck
+
+      - if: matrix.task != 'typecheck'
+        run: npm test -- --shard=${{ matrix.task }}/6
+
   cut:
+    needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

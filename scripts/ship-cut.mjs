@@ -13,6 +13,13 @@
 // 0.8.50 and 0.8.191 were tagged and never published. Here a number is taken
 // only when its build can start; what lands on dev meanwhile goes into the next.
 //
+// NO NUMBER FOR A BUILD THAT CANNOT PASS. The first two versions cut here
+// (0.8.196, 0.8.197) were tagged on a dev whose tests were red and published
+// nothing. So the job runs in two halves around the suite: `plan` says whether
+// there is anything to cut and from which commit, ship.yml runs typecheck and
+// the tests on that commit, and only then does the cut take a number. It is the
+// suite release.yml runs before it builds, moved ahead of the tag.
+//
 // A TAG IS NEVER MOVED OR DELETED: every clone's `git fetch --tags` refuses a
 // tag that changed. So a build that fails keeps its number; a release that only
 // lost the macOS runner is run again under the same number instead.
@@ -141,6 +148,26 @@ function cut(version, bump) {
   git('push', '--quiet', 'origin', `v${version}`)
 }
 
+/** `plan`: what the cut would do, for the workflow: `go` and the dev commit its tests run on. Takes no number. */
+async function planOnly() {
+  const out = (line) => process.env.GITHUB_OUTPUT && appendFileSync(process.env.GITHUB_OUTPUT, `${line}\n`)
+  for (let round = 0; round < 3; round += 1) {
+    const now = facts()
+    const plan = decide(now)
+    say(`ship: ${plan.act} — ${plan.why}`)
+    if (plan.act === 'hold') {
+      await sleep(HAND_CUT_GRACE_MS - now.tipAgeMs + 5_000)
+      continue
+    }
+    if (plan.act === 'rerun' && !process.env.SHIP_DRY) gh('run', 'rerun', String(now.last.databaseId), '--failed')
+    const go = plan.act === 'cut' || plan.act === 'adopt'
+    out(`go=${go}`)
+    if (go) out(`sha=${git('rev-parse', 'origin/dev')}`)
+    return
+  }
+  out('go=false')
+}
+
 async function main() {
   for (let round = 0; round < 4; round += 1) {
     const now = facts()
@@ -179,4 +206,4 @@ async function main() {
   process.exitCode = 1
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) await main()
+if (process.argv[1] === fileURLToPath(import.meta.url)) await (process.argv[2] === 'plan' ? planOnly() : main())
