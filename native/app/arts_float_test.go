@@ -90,19 +90,11 @@ func TestArtifactFloatsAndSnaps(t *testing.T) {
 	}
 	pump("the × dock", func() bool { tt.Advance(50e6); tt.Frame(); return fl.cards["rr-note"] == nil })
 
-	// ⤢ opens it in full.
+	// Owner 12-20: a float's head is its pin and ×, no ⤢.
 	pullOut()
-	if err := tt.Click("Open release-checklist in full"); err != nil {
-		t.Fatal(err)
+	if _, ok := tt.Find("Open release-checklist in full"); ok {
+		t.Error("the float's head still has ⤢")
 	}
-	tt.Frame()
-	if s.item != "rr-note" {
-		t.Fatalf("⤢ did not open the note in full (item %q)", s.item)
-	}
-	s.openItem("")
-	s.openFull("rr-planner")
-	pump("the transcript again", func() bool { tt.Frame(); return s.chat != nil && s.chat.loaded })
-	tt.Frame()
 
 	// Leaving the agent's full view puts every float back.
 	pullOut()

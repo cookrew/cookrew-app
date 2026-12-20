@@ -578,7 +578,7 @@ func filmDesk(t *testing.T) {
 	d.press("Open artifact: release-checklist")
 	d.mark("artifact")
 	d.until(28.6)
-	d.press("Close release-checklist")
+	d.press("Back to agents")
 	d.until(28.9)
 	d.point("Got it")
 	d.until(29.3)

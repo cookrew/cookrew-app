@@ -48,10 +48,11 @@ func (s *Store) p2AttachPanel(c *ui.Context, k Ink, a *FleetAgent, t *thing, w, 
 	ph := h - cut
 	ui.Box(c).Absolute().Left(0).Top(cut).Size(w, ph).Background(k.Card).Key("attach-" + t.ID).Children(func() {
 		card := s.itemCard(t.ID)
-		// Its small head carries the card's keys: open it in full, full screen, fold it away (art_full.go).
+		// Its small head carries the card's keys: pin, full screen, fold it away (art_full.go).
 		agent, item := a.ID, t.ID
-		s.pageAt = pageKeys{open: true, away: func() { s.p2ToggleAttach(agent, item) }}
-		defer func() { s.pageAt = pageKeys{} }()
+		s.pageAt = pageKeys{away: func() { s.p2ToggleAttach(agent, item) }}
+		s.sheetNoCorner = true // no ↗ over the page either (owner 12-20: pin, full screen, close only)
+		defer func() { s.pageAt, s.sheetNoCorner = pageKeys{}, false }()
 		if t.Kind == "note" {
 			s.noteBody(c, k, *t, card, w, ph)
 			// .attach-note-head: the note's glyph and its name, 600 12px in the sheet's serif.

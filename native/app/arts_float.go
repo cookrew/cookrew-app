@@ -220,7 +220,7 @@ func (s *Store) artFloat(c *ui.Context, k Ink, a *FleetAgent, t thing, f *artFlo
 	})
 }
 
-// artFloatHead is the float's head: what it is, ⤢, its pin and ×; a press on the rest of it moves the float.
+// artFloatHead is the float's head: what it is, its pin and × (owner 12-20: no ⤢); a press on the rest of it moves the float.
 func (s *Store) artFloatHead(c *ui.Context, k Ink, t thing, f *artFloat) {
 	fl := &s.deep.arts.fl
 	id := t.ID
@@ -242,11 +242,7 @@ func (s *Store) artFloatHead(c *ui.Context, k Ink, t thing, f *artFloat) {
 	head.Children(func() {
 		k.CrGlyph(c, t.Kind, k.InkSoft, 12)
 		ui.Text(c, t.Title).Font(Mono).FontSize(11).LineHeight(1).TextColor(k.Ink).SingleLine().Grow(1).Shrink(1).MinWidth(0).PassThrough()
-		// The card's round keys (full_card.go), as every place an artifact shows: ⤢ opens it in full.
-		cardKeyEl(c, k, cardKey{id: "float-⤢-" + id, label: "Open " + t.Title + " in full", glyph: keyGlyph("expand"), do: func() {
-			fl.remove(id)
-			s.openItem(id)
-		}})
+		// The card's round keys (full_card.go): its pin and ×, nothing else (owner 12-20).
 		// Pinned into the Agents view's rail, or taken out of it (pin.go).
 		s.pinButton(c, k, "float-pin-"+id, id, t.Title).Size(fullKeyD, fullKeyD).Radius(k.R(fullKeyD / 2))
 		cardKeyEl(c, k, cardKey{id: "float-×-" + id, label: "Dock " + t.Title, glyph: keyWord("×", 17), do: func() { f.docking = true }})

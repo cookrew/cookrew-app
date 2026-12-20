@@ -13,7 +13,7 @@ import (
 // A page in full (BrowserLayer.tsx · BrowserHost, AttachPanel.tsx ·
 // BrowserSlot): the title row — the page's own title over its host, which a
 // click turns into the address field — the tabs pill above one tab, and the
-// card's round keys (New tab, then the place's: art_full.go · placeKeys); the
+// card's round keys (the place's: art_full.go · placeKeys); the
 // tab strip; and under them the live page (cast.go).
 // In the item sheet the sheet's own head carries the address, New tab and Full
 // screen (owner, 2026-12-10: one row, not two), so the page starts at its strip.
@@ -144,9 +144,8 @@ func (s *Store) browserPage(c *ui.Context, k Ink, t thing, card Card, w, h float
 		headH = 39 // the plate gives way to a 22 field: 8 + 22 + 8 and the row's 1 (measured)
 	}
 	// The small head's keys are the card's (owner 12-20: one look for every place an artifact
-	// shows): New tab, then the place's own (art_full.go · placeKeys), round in one pill.
-	keys := append([]cardKey{{id: "browser-New tab", label: "New tab", glyph: keyGlyph("plus"),
-		do: func() { s.patchBrowser(card.ID, addTabPatch(card, newTabID())) }}}, s.placeKeys(t, card)...)
+	// shows): the place's own (art_full.go · placeKeys), round in one pill; no New tab (owner 12-20).
+	keys := s.placeKeys(t, card)
 	pillW := float32(cardKeysW(len(keys)))
 	// .popout-header: 52.4 tall on the second paper, a hairline under it; the dot (8, a 1.5 ring)
 	// 12 in, the plate 8 + its own 2 after it, the keys' pill 8 after the plate, 12 from the right.
@@ -182,7 +181,7 @@ func (s *Store) browserPage(c *ui.Context, k Ink, t thing, card Card, w, h float
 		if len(tabs) > 1 {
 			s.browserTabsPill(c, k, card).Height(fullKeyD + 4).Radius(k.R(999)).Background(k.Card)
 		}
-		keysPill(c, k, "browser-keys", keys)
+		s.keysPill(c, k, "browser-keys", t, keys)
 	})
 	s.browserPageUnder(c, k, t, card, w, h, headH)
 }

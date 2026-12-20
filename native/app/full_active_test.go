@@ -177,31 +177,23 @@ func TestItemInActiveColumn(t *testing.T) {
 	if !s.shelfShown(chatShelfItem{t: it.FleetAttachment}) {
 		t.Error("the open artifact's Shelf row is not marked")
 	}
-	for _, label := range []string{"Back to agents", "Expand", "Close " + it.Title} {
+	// Owner 12-20: back, pin, full screen, remove, and nothing else.
+	for _, label := range []string{"Back to agents", "Pin " + it.Title, "Full screen", "Remove " + it.Title} {
 		if _, ok := tt.Find(label); !ok {
 			t.Errorf("the head has no %q key", label)
 		}
 	}
-	col, ok := tt.Find("Close " + it.Title)
+	for _, gone := range []string{"Expand", "Close " + it.Title} {
+		if _, ok := tt.Find(gone); ok {
+			t.Errorf("the head still has %q", gone)
+		}
+	}
+	col, ok := tt.Find("Remove " + it.Title)
 	if side, sok := tt.Find("Open artifact: " + it.Title); ok && sok && col.X <= side.X+side.W {
 		t.Errorf("the head's × at x %v stands over the Shelf (its right %v)", col.X, side.X+side.W)
 	}
 
-	if err := tt.Click("Expand"); err != nil {
-		t.Fatal(err)
-	}
-	settle()
-	if !s.fullMax || s.itemInActive() || s.item != it.ID {
-		t.Fatalf("full screen: max = %v inActive = %v item = %q", s.fullMax, s.itemInActive(), s.item)
-	}
-	if err := tt.Click("Back into the Active column"); err != nil {
-		t.Fatal(err)
-	}
-	settle()
-	if !s.itemInActive() {
-		t.Fatal("the artifact did not come back into the Active column")
-	}
-	if err := tt.Click("Close " + it.Title); err != nil {
+	if err := tt.Click("Back to agents"); err != nil {
 		t.Fatal(err)
 	}
 	settle()

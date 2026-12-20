@@ -60,7 +60,7 @@ func TestArtifactTrueFullScreen(t *testing.T) {
 	s.p2ToggleAttach("rr-checker", "rr-browser")
 	poll("the page under Checker's transcript", func() bool { _, ok := tt.Find("Release notes's page"); return ok })
 	shelfShot(tt, "art-panel.png")
-	for _, label := range []string{"New tab", "Open Release notes in full", "Full screen", "Close Release notes"} {
+	for _, label := range []string{"Pin Release notes", "Full screen", "Close Release notes"} {
 		if _, ok := tt.Find(label); !ok {
 			t.Errorf("the panel's head has no %q key", label)
 		}
@@ -107,15 +107,12 @@ func TestArtifactTrueFullScreen(t *testing.T) {
 		t.Error("leaving the window's full screen left the page in full screen")
 	}
 
-	// Open in full: the panel folds and the artifact stands in full.
-	if err := tt.Click("Open Release notes in full"); err != nil {
-		t.Fatal(err)
+	// Owner 12-20: no New tab, no ⤢ on the panel.
+	for _, gone := range []string{"New tab", "Open Release notes in full"} {
+		if _, ok := tt.Find(gone); ok {
+			t.Errorf("the panel still shows %q", gone)
+		}
 	}
-	poll("the artifact in full", func() bool { return s.item == "rr-browser" })
-	if s.deep.arts.open != "" {
-		t.Error("the panel stayed open under the transcript")
-	}
-	shelfShot(tt, "art-sheet.png")
 }
 
 // A note goes full screen from its sheet's head too: the note alone, read in a column, over the window.

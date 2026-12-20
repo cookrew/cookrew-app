@@ -115,23 +115,33 @@ func (s *Store) moreTool(c *ui.Context, k Ink, id, name string) barTool {
 	return keyTool(c, k, cardKey{id: id, label: "More for " + name, glyph: keyGlyph("more"), do: s.openMore})
 }
 
-// pinTool is an artifact's pin, round in the actions pill.
-func (s *Store) pinTool(c *ui.Context, k Ink, id, title string) barTool {
-	return barTool{w: fullKeyD, draw: func() {
-		s.pinButton(c, k, "item-pin-"+id, id, title).Size(fullKeyD, fullKeyD).Radius(k.R(fullKeyD / 2))
-	}}
+// itemHeadKeys is an artifact's head on a desk, all of it (owner 12-20: back, pin, full screen,
+// remove, and nothing else):
+// back leaves the view, the pin pins it, full screen is the true one (art_full.go), and × removes
+// the artifact after the confirm (confirm.go). The pin is drawn in its place by itemHeadPill.
+func (s *Store) itemHeadKeys(t thing, card Card) []cardKey {
+	id := t.ID
+	return []cardKey{
+		backKey("item-back", s.fullBackWord(), func() { s.openItem("") }),
+		{id: "item-pin-" + id}, // the pin's place (pinButton draws it)
+		s.fullKeyFor(card),
+		{id: "item-remove", label: "Remove " + t.Title, glyph: keyWord("×", 17), do: func() { s.closing, s.closeErr = id, "" }},
+	}
 }
 
-// itemTools is an artifact's view actions: a page's New tab, its pin, and its true full screen
-// (the page or the note alone, edge to edge: art_full.go; its glyph not the card's ⤢, which gives
-// the card the whole stage). No ⋯ (owner 12-20): the holders' faces open the menu (item.go).
-func (s *Store) itemTools(c *ui.Context, k Ink, t thing, card Card) []barTool {
-	var tools []barTool
-	if t.Kind == "browser" {
-		tools = append(tools, keyTool(c, k, cardKey{id: "browser-New tab", label: "New tab", glyph: keyGlyph("plus"),
-			do: func() { s.patchBrowser(card.ID, addTabPatch(card, newTabID())) }}))
-	}
-	return append(tools, s.pinTool(c, k, t.ID, t.Title), keyTool(c, k, s.fullKeyFor(card)))
+// itemHeadPill draws the artifact's keys in one pill at the head's right, centred on cy.
+func (s *Store) itemHeadPill(c *ui.Context, k Ink, t thing, keys []cardKey, sw, cy float64) {
+	x := sw - cardKeysW(len(keys)) - fullKeysIn
+	At(ui.Row(c.Key("full-toolbar")).Height(fullKeyD+4).Padding(2).Gap(2).AlignItems(ui.Center).Radius(k.R(999)).
+		Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Children(func() {
+		for _, key := range keys {
+			if key.glyph == nil {
+				s.pinButton(c, k, key.id, t.ID, t.Title).Size(fullKeyD, fullKeyD).Radius(k.R(fullKeyD / 2))
+				continue
+			}
+			cardKeyEl(c, k, key)
+		}
+	}), x, cy-float64(fullKeyD+4)/2)
 }
 
 // fullCardItemHead is an artifact's head on the card: the agent's (g), so both heads are one

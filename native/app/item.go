@@ -40,7 +40,8 @@ func (s *Store) openItem(id string) {
 	}
 	s.openedFull(fullPlace{item: id})
 	s.shutFull()
-	s.full, s.item, s.card = "", id, ""
+	// An artifact has no ⤢ on a desk (owner 12-20: four keys only): it stands in the Active column.
+	s.full, s.item, s.card, s.fullMax = "", id, "", false
 	s.stop = StopArtifacts
 }
 
@@ -100,19 +101,13 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 	}
 	sw, sh := w-2*insetX, h-insetY-foot
 	const pinSpace = pinSize + 4
-	// On a desk with the merged dock the head carries the card's keys, back and close, in the
-	// pill the agent's sheet has (full_card.go): × closes the view, removing it is the ⋯ menu's.
-	// The pin and the rest stand left of the pill, as they stood left of the ×.
+	// On a desk with the merged dock the head carries four keys and nothing else (owner 12-20:
+	// back, pin, full screen, remove), in one pill at its right (head_bar.go · itemHeadKeys).
 	keys := dockMergedOn && !phone
 	if keys {
 		g = fullCardItemHead(deskFullGeo) // the agent's head: one height, one face, one toolbar row
 	}
 	right := g.del[0]
-	headKeys := []cardKey{backKey("item-back", s.fullBackWord(), func() { s.openItem("") })}
-	if m := s.maxKey(); m != nil {
-		headKeys = append(headKeys, *m) // ⤢ as the agent's: the Active column or the whole stage
-	}
-	headKeys = append(headKeys, closeKey("item-close", t.Title, s.closeItem))
 	// A page's head is its browser's too (item_browser_head.go): Full screen takes a round
 	// place beside the pin, and the address's + (and the tabs' pill) come out of the name's room.
 	browser := t.Kind == "browser"
@@ -123,18 +118,18 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 	}
 	pinX, ownerX := sw-right-pinSpace, sw-g.owner[0]-pinSpace-fullSpace
 	textW := sw - g.who[0] - 120 - fullSpace
-	var tools []barTool
+	var deskKeys []cardKey
+	faces, more := 0, 0
 	if keys {
-		// One toolbar at the right (head_bar.go): the pin, a page's full screen and ⋯, then the
-		// window's keys; the holders' faces stand just left of it.
-		tools = s.itemTools(c, k, t, page)
-		right = headBarW(tools, len(headKeys))
-		ownerX = sw - right - barGap - 26
-		textW = ownerX + 26 - g.who[0] - 8
-	}
-	faces, more := itemHeadFaces(len(t.owners), ownerX-g.who[0]-4-addrExtra)
-	if slots := faces + min(more, 1); slots > 0 {
-		textW = min(textW, ownerX-float64(slots-1)*itemFaceStep-g.who[0]-4)
+		// The four keys only: no holders' faces, no New tab, no tabs' pill, no expand (owner 12-20).
+		deskKeys = s.itemHeadKeys(t, page)
+		right = cardKeysW(len(deskKeys)) + fullKeysIn
+		textW = sw - right - barGap - g.who[0]
+	} else {
+		faces, more = itemHeadFaces(len(t.owners), ownerX-g.who[0]-4-addrExtra)
+		if slots := faces + min(more, 1); slots > 0 {
+			textW = min(textW, ownerX-float64(slots-1)*itemFaceStep-g.who[0]-4)
+		}
 	}
 	f := func(v float64) float32 { return float32(v) }
 
@@ -163,23 +158,13 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 				ui.Text(c, Caps("note")).Font(Mono).FontSize(f(g.line)).LetterSpacing(f(g.line * 0.1)).LineHeight(1.2).TextColor(head.Muted).SingleLine().Width(f(max(0, textW)))
 			}), g.who[0], g.who[1]) // .zv-fv-who sits at 10; MyGo sets the serif and mono 3 lower in their line boxes
 		}
-		// On a desk the holders' faces are the head's menu (owner 12-20: no ⋯ on an artifact; the
-		// avatar at the top right opens the same menu), which opens each holder and the rest.
-		press := func(id string) func() {
-			if keys {
-				return s.toggleMore
-			}
-			return func() { s.openFull(id) }
-		}
+		// The holders' faces (a phone's head; a desk's has none): a press opens that agent.
 		for i, o := range t.owners[:faces] {
 			a := byID[o]
 			face := ui.Box(c).Size(26, 26).Radius(k.R(13)).Children(func() {
 				s.inkFace(c, FaceOf(a.ID, a.Harness, InkStatus(a.Phase), a.Orch, "mini"), 26, InkStatus(a.Phase))
 			}).Label("Used by " + a.Name)
-			if keys {
-				face.Tooltip("Used by " + a.Name + " · menu")
-			}
-			At(tapButton(face, k.Ink, k.R(13), false, press(a.ID)), ownerX-float64(i)*itemFaceStep, g.owner[1])
+			At(tapButton(face, k.Ink, k.R(13), false, func() { s.openFull(a.ID) }), ownerX-float64(i)*itemFaceStep, g.owner[1])
 		}
 		if more > 0 {
 			// The rest as a count, where the next face would stand.
@@ -188,14 +173,10 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 			if poi {
 				plate = head.Card
 			}
-			count := ui.Box(c.Key("item-owners-more")).Size(26, 26).Radius(k.R(13)).Background(plate).Border(1, head.Hair2).
+			At(ui.Box(c.Key("item-owners-more")).Size(26, 26).Radius(k.R(13)).Background(plate).Border(1, head.Hair2).
 				AlignItems(ui.Center).Justify(ui.Center).Label(label).Tooltip(label).Children(func() {
 				ui.Text(c, fmt.Sprintf("+%d", more)).Font(Mono).FontSize(10).FontWeight(600).TextColor(head.InkSoft).NoWrap()
-			})
-			if keys {
-				tapButton(count, k.Ink, k.R(13), false, s.toggleMore)
-			}
-			At(count, ownerX-float64(faces)*itemFaceStep, g.owner[1])
+			}), ownerX-float64(faces)*itemFaceStep, g.owner[1])
 		}
 		if !keys {
 			At(s.pinButton(c, head, "item-pin-"+t.ID, t.ID, t.Title).Background(head.GlassCard()).Border(1, head.Hair2).Radius(k.R(pinSize/2)), pinX, g.del[1])
@@ -211,7 +192,7 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 		// No "open in a real browser" here: BrowserLayer.tsx hands that to the mobile frame's
 		// actions and the canvas card's corner (BrowserNode), never this sheet's head.
 		if keys {
-			headBar(c, head, tools, headKeys, sw, g.del[1]+11) // the card's toolbar (head_bar.go)
+			s.itemHeadPill(c, head, t, deskKeys, sw, g.del[1]+11) // the four keys (head_bar.go)
 		} else {
 			// A phone's head keeps the ×, as the agent's sheet's (full.go · fullDelKey).
 			del := ui.Box(c).Size(22, 22).Radius(k.R(closeRadius)).Background(head.Card).Border(1, head.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
@@ -413,7 +394,7 @@ func (s *Store) noteBodyIn(c *ui.Context, k Ink, t thing, card *Card, w, h float
 		if !keyed || card == nil {
 			return
 		}
-		keysPill(c, k, "note-keys", s.placeKeys(t, *card))
+		s.keysPill(c, k, "note-keys", t, s.placeKeys(t, *card))
 	})
 	ui.Box(c).Absolute().Left(0).Top(31).Size(w, 1).Background(k.Hair2)
 	if editing {
