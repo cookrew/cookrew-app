@@ -236,20 +236,6 @@ func avatarTitle(username string, requests int) string {
 	return fmt.Sprintf("@%s — %d request%s waiting", username, requests, s)
 }
 
-func addDeviceSentence(kind string) string {
-	if kind == "mac" {
-		return v3("d12.add-a-mac", nil)
-	}
-	return cp("ACCOUNT_COPY.ADD_A_PHONE")
-}
-
-func codeExpirySentence(expiresAt, now int64) string {
-	if expiresAt <= now {
-		return "That code has expired. Make another."
-	}
-	return "Good until " + time.UnixMilli(expiresAt).Format("15:04") + "."
-}
-
 var dotLocal = regexp.MustCompile(`(?i)\.local$`)
 
 func deviceName(raw string) string {

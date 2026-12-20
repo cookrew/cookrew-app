@@ -251,18 +251,6 @@ export const admitMessage = (
   nonce: string
 ): string => `${ADMIT_CONTEXT} ${deviceId} ${origin} ${issuedAtMs} ${nonce}`
 
-/** The body `POST /api/admit` takes from a phone on the LAN. */
-export interface AdmitBody {
-  readonly deviceId: string
-  /** What the Devices sheet calls it. Optional; cut to a safe name on write. */
-  readonly name?: string
-  /** The phone's Ed25519 public key. Never stored: only its thumbprint is. */
-  readonly jwk: Record<string, unknown>
-  readonly nonce: string
-  readonly issuedAtMs: number
-  readonly sig: string
-}
-
 export type AdmissionReading =
   | { readonly ok: true; readonly deviceId: string; readonly name?: string }
   | { readonly ok: false; readonly status: 400 | 401 | 421; readonly error: string }

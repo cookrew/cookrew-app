@@ -1,7 +1,6 @@
 package app
 
 import (
-	"fmt"
 	"math"
 	"slices"
 )
@@ -121,11 +120,6 @@ type wallScreen struct {
 	Shade          float64
 	Mirror, Picked bool
 	Live           bool
-}
-
-// transformCSS is the screen's transform as the renderer writes it.
-func (s wallScreen) transformCSS() string {
-	return fmt.Sprintf("translateX(%spx) translateZ(%spx) rotateY(%sdeg) scale(%s)", jsNumber(s.X), jsNumber(s.Z), jsNumber(s.Rotate), jsNumber(s.Scale))
 }
 
 type wallViewModel struct {

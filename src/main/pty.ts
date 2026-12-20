@@ -19,7 +19,7 @@ import { HerdrStatusFeed, setStatusFeed, statusFeed } from './herdr-agent-status
 import { DirectMultiplexer } from './direct-multiplexer'
 import { panePath } from './pane-path'
 import { loginShell } from './login-shell'
-import { ownerOf, runtimeDirFor } from './runtime-dir'
+import { ownerOf, publishedRuntimeDir, runtimeDirFor } from './runtime-dir'
 import { planHost } from './host-claim'
 import { confirmHerdrClaim, herdrSessionDir, processClaimDeps, releaseHerdrClaim, type ClaimDeps, type ClaimVerdict } from './herdr-session-claim'
 import { reapOrphansOn } from './orphan-reap'
@@ -1424,7 +1424,9 @@ export class PtyManager {
     // Fixed (pid-independent) so a tmux session's baked-in COOKREW_SOCKET /
     // COOKREW_CLI paths stay valid across app restarts — the whole point of
     // persisting terminals in tmux.
-    this.runtimeDir = runtimeDirFor({ tmp: tmpdir(), platform: process.platform, uid: process.getuid?.() ?? null, ownerOf })
+    // TMPDIR is the launcher's, so the dir published last time wins (publishedRuntimeDir).
+    const facts = { platform: process.platform, uid: process.getuid?.() ?? null, ownerOf }
+    this.runtimeDir = publishedRuntimeDir(path.join(COOKREW_HOME, 'socket'), facts) ?? runtimeDirFor({ tmp: tmpdir(), ...facts })
     mkdirSync(this.runtimeDir, { recursive: true, mode: 0o700 })
     // Windows under the native app: a named pipe (cli-transport.ts · cliPipeName).
     this.socketPath = windowsPanesOn() ? cliPipeName(this.runtimeDir) : path.join(this.runtimeDir, 'cookrew.sock')

@@ -146,7 +146,6 @@ describe('the scrub on its surfaces (item 2)', () => {
     expect(main).toContain('}).map((row) => scrubInboxRow(row, scrub))')
     expect(main).toContain('handle: async (input) => scrubSousResult(await sous.handle(input), scrub)')
     expect(main.split('sous: sousDoor,').length - 1).toBe(2)
-    expect(main).toContain("sousDoor.handle({")
     expect(main).not.toMatch(/\n\s+sous\.handle\(\{/)
     expect(main).toContain('recruitPatch(scrub(brief))')
     expect(main).toContain('tokens: () => [activePairingTokenValue(), routeService.gatewayKey(), sousGatewayKey()]')

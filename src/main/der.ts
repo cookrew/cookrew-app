@@ -53,14 +53,6 @@ export const integer = (value: number): Buffer => {
 
 export const utf8String = (text: string): Buffer => tlv(0x0c, Buffer.from(text, 'utf8'))
 
-/**
- * PrintableString. Kept for the one place a CSR may want it — and refusing
- * anything outside the printable set rather than writing a lie about the tag,
- * because a reader that trusts the tag would then read bytes it cannot.
- */
-const PRINTABLE = /^[A-Za-z0-9 '()+,\-./:=?]*$/
-export const printableString = (text: string): Buffer | null =>
-  PRINTABLE.test(text) ? tlv(0x13, Buffer.from(text, 'latin1')) : null
 
 /** OCTET STRING, which is how an extension carries its own DER. */
 export const octetString = (content: Buffer): Buffer => tlv(0x04, content)

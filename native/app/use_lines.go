@@ -14,16 +14,6 @@ type uline struct {
 	Act  string // a button's action id
 }
 
-func lineTexts(ls []uline) []string {
-	out := make([]string, 0, len(ls))
-	for _, l := range ls {
-		if t := strings.TrimSpace(l.Text); t != "" {
-			out = append(out, t)
-		}
-	}
-	return out
-}
-
 // barLines is RemoteBarView: the row (with its long and short labels, both,
 // as the markup carries them) or the pill.
 type barProps struct {
@@ -128,14 +118,6 @@ func confirmLines(c remoteConfirm) []uline {
 	return []uline{{c.Title, "title", ""}, {c.Sentence, "body", ""}, {c.Yes, "primary", "yes"}, {"Cancel", "button", "no"}}
 }
 
-func hostBannerLines(w *hostWordsOut) []uline {
-	ls := []uline{{w.Line, "title", ""}}
-	if w.Awake != nil {
-		ls = append(ls, uline{*w.Awake, "note", ""})
-	}
-	return append(ls, uline{"Stop", "button", "stop"})
-}
-
 func goneLines(err string) []uline {
 	ls := []uline{{"Show the screen", "button", "show-the-screen"}, {"Pick another window", "button", "pick-another"}}
 	if err != "" {
@@ -191,53 +173,6 @@ func jsFirstUpper(s string) string {
 var jsUpperSpecial = map[rune]string{
 	'ß': "SS", 'ŉ': "ʼN", 'ǰ': "J̌", 'ΐ': "Ϊ́", 'ΰ': "Ϋ́", 'և': "ԵՒ",
 	'ﬀ': "FF", 'ﬁ': "FI", 'ﬂ': "FL", 'ﬃ': "FFI", 'ﬄ': "FFL", 'ﬅ': "ST", 'ﬆ': "ST",
-}
-
-func sourceSheetLines(p sourceSheetProps) []uline {
-	ls := []uline{{sourceHeading(p), "title", ""}, {"↻", "button", "refresh"}, {"✕", "button", "close"}}
-	sub := "Opens as a card in this workspace’s artifacts."
-	if p.Replacing {
-		sub = "This card will show what you pick."
-	}
-	ls = append(ls, uline{sub, "note", ""})
-	for _, t := range sourceTabs {
-		if t[0] == "phone" && !p.PhoneScreen {
-			continue
-		}
-		role := "button"
-		if t[0] == p.Tab {
-			role = "primary"
-		}
-		ls = append(ls, uline{t[1], role, "tab:" + t[0]})
-	}
-	if p.Error != "" {
-		ls = append(ls, uline{p.Error, "error", ""})
-	}
-	if p.Tab == "phone" {
-		ls = append(ls, uline{"Choose a window to fit to your phone. Other windows are not shared in this mode.", "note", ""})
-	}
-	body := sheetBody(p.Load, p.Tab)
-	switch body.Kind {
-	case "loading":
-		ls = append(ls, uline{"Looking at this machine’s screen…", "note", ""})
-	case "failed":
-		ls = append(ls, uline{body.Text, "body", ""}, uline{"Try again", "button", "refresh"})
-	case "remote":
-		ls = append(ls, panelLines(remoteView(body.State, p.Where, p.Now, p.Reach), p.ActNote)...)
-	case "note":
-		ls = append(ls, uline{body.Text, "note", ""})
-	case "grid":
-		for _, s := range body.Sources {
-			if s.Thumb == nil {
-				ls = append(ls, uline{jsFirstUpper(s.Title), "noshot", ""})
-			}
-			ls = append(ls, uline{s.Title, "tile", "pick:" + s.ID})
-			if s.App != nil && *s.App != s.Title {
-				ls = append(ls, uline{*s.App, "note", ""})
-			}
-		}
-	}
-	return ls
 }
 
 // ---- the unlock sheet (UnlockSheet.tsx · UnlockSheetView)

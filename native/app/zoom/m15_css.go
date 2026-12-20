@@ -30,14 +30,6 @@ func M15InkWatch(ms float64) float64 {
 	return M15Keyframes(ms, 2000, []M15Frame{{0.5, 0.35}}, M15CSSEaseInOut, 1, false)
 }
 
-// The waiting dot's halo (zoom.css · zv-halo: 2.4s ease-out; 0% scale 1 at
-// 0.45, 70% and on scale 2.6 at 0): its scale and opacity.
-func M15Halo(ms float64) (scale, opacity float64) {
-	scale = M15Keyframes(ms, 2400, []M15Frame{{0, 1}, {0.7, 2.6}, {1, 2.6}}, M15CSSEaseOut, 1, false)
-	opacity = M15Keyframes(ms, 2400, []M15Frame{{0, 0.45}, {0.7, 0}, {1, 0}}, M15CSSEaseOut, 1, false)
-	return
-}
-
 // M15CardInMS is how long the card's arrival runs.
 const M15CardInMS = 150
 
@@ -54,9 +46,4 @@ const (
 // M15WallMove is how far a screen's move is, ms into it.
 func M15WallMove(ms float64) float64 {
 	return M15WallBezier.At(math.Max(0, math.Min(1, ms/M15WallMoveMS)))
-}
-
-// M15WallFade is how far a screen's fade is, ms into it.
-func M15WallFade(ms float64) float64 {
-	return M15CSSEase.At(math.Max(0, math.Min(1, ms/M15WallFadeMS)))
 }

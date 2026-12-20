@@ -267,8 +267,6 @@ export function normaliseUsername(raw: string): string {
   return raw.trim().replace(/^@+/, '')
 }
 
-/** `acct-` is the door-side namespace for registry callers; never a username. */
-const RESERVED = /^acct-/
 
 export function isValidUsername(raw: string): boolean {
   return usernameProblem(raw) === 'ok'
@@ -499,20 +497,6 @@ export interface PairingHandout {
   desktopName: string
   /** Present only on the console link: a machine with no account has no device id. */
   deviceId?: string
-}
-
-/**
- * A phone this Mac has admitted, as the Devices tab sees it.
- *
- * Deliberately NOT an AccountDevice: those are the account's devices, known to
- * cookrew.dev and revocable there. This is a local fact — "I open for this
- * phone" — and forgetting one here does not revoke it at the registry.
- */
-export interface AdmittedPhone {
-  deviceId: string
-  name?: string
-  admittedAt: number
-  lastSeenAt: number
 }
 
 export type SignInAgainReason = 'registry-moved'

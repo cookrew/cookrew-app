@@ -1,5 +1,4 @@
 import { V3_COPY, fillCopy } from './account-copy'
-import type { ServedPaymentRail } from './served-payment-rails'
 
 /**
  * MARKETPLACE COPY — Velvet's deck (docs/design/marketplace-copy-deck.html),
@@ -48,8 +47,6 @@ export const MKT_DENIED = {
   'mkt.denied.unknown.noremedy.action': 'TRY AGAIN'
 } as const
 
-export type MktDeniedId = keyof typeof MKT_DENIED
-
 /**
  * Which unknown-denial sheet to render. The presence of a remedy is the whole
  * decision: with one there is somewhere to send the buyer, and without one the
@@ -84,38 +81,6 @@ export function unknownDenialCopy(remedy: string | undefined): {
  *  between the two tables runs one way. Existing imports keep working. */
 export { fillCopy }
 
-/**
- * How a key id is shown to a person. Full ed25519 key ids are 43 base64url
- * characters — unreadable, and worse, unCOMPARABLE: a buyer asked to tell two
- * 43-character strings apart will not. Eight characters of key material is
- * enough to match against the transparency log by eye, and the ellipsis says
- * plainly that this is not the whole thing.
- */
-const SHORT_KEY_CHARS = 8
-
-export function shortKeyId(keyId: string): string {
-  const colon = keyId.indexOf(':')
-  if (colon === -1) return keyId
-  const prefix = keyId.slice(0, colon + 1)
-  const material = keyId.slice(colon + 1)
-  if (material.length <= SHORT_KEY_CHARS) return keyId
-  return `${prefix}${material.slice(0, SHORT_KEY_CHARS)}…`
-}
-
-/**
- * R8, THE VERSION LABEL RULE (deck section 7): v1–v9 render LABELLED, 10 and
- * above render as a bare number. The rail draws 100+ as a flag with the exact
- * version in its fan row, which is an affordance rather than a spelling — so
- * copy renders the exact number either way.
- *
- * "No string may truncate or round a version", because a wrong version is worse
- * than an absent one. Every marketplace surface reads this one function, or the
- * dock and a shared link end up disagreeing about what the same preset is
- * called.
- */
-export function versionLabel(version: number): string {
-  return version <= 9 ? `v${version}` : String(version)
-}
 
 /**
  * OPEN QUESTION FOR VELVET, deliberately not resolved here. Section 7's R8 rule
@@ -523,12 +488,9 @@ export const MKT_EXPORT = {
     "A public record of every publish. It shows if a past entry was changed; it can't prove an author is honest."
 } as const
 
-export type MktAuthId = keyof typeof MKT_AUTH
-export type MktPayId = keyof typeof MKT_PAY
 export type MktInstallPriceId = keyof typeof MKT_INSTALL_PRICE
 export type MktDeniedReasonId = keyof typeof MKT_DENIED_REASONS
 export type MktBlockedId = keyof typeof MKT_BLOCKED
-export type MktExportId = keyof typeof MKT_EXPORT
 
 /** Pricing as a buyer reads it, for the buy sheet and the install page alike. */
 export interface PriceLike {
@@ -659,8 +621,6 @@ export const MKT_SAVE = {
   'mkt.save.done': 'Saved to your account, private. Nothing was published.',
   'mkt.save.error': "Couldn't save that — nothing was stored and nothing was published."
 } as const
-
-export type MktSaveId = keyof typeof MKT_SAVE
 
 /** Account vocabulary — the public door. */
 const ACCOUNT_WORDS = /\baccount\b|\bsign(ed|ing)? in\b|\bsign in\b/i
@@ -921,21 +881,6 @@ export const MKT_SVC = {
   'mkt.svc.unavailable': '{templateName} is not taking calls right now.'
 } as const
 
-/** Human labels for structured rail identifiers; prose stays in this module. */
-export function servedPaymentRailLabel(rail: ServedPaymentRail): string {
-  return rail === 'x402'
-    ? MKT_SERVE['mkt.serve.rail.x402']
-    : MKT_SERVE['mkt.serve.rail.stripe']
-}
-
-export function servedPaymentRailsLabel(rails: readonly ServedPaymentRail[]): string {
-  return rails.map(servedPaymentRailLabel).join(' · ')
-}
-
-export type MktTemplateId = keyof typeof MKT_TEMPLATE
-export type MktServeId = keyof typeof MKT_SERVE
-export type MktSessionsId = keyof typeof MKT_SESSIONS
-export type MktSvcId = keyof typeof MKT_SVC
 
 /**
  * R30's confinement, as a function a test can hold: "session" is owner-side
@@ -1117,10 +1062,7 @@ export const MKT_REMOTE_WAKING = {
   'mkt.remote.waking.timeout': "{agent} didn't wake up in time. Try again."
 } as const
 
-export type MktRemoteRailId = keyof typeof MKT_REMOTE_RAIL
-export type MktRemoteRevokedId = keyof typeof MKT_REMOTE_REVOKED
 export type MktRemoteRefusedId = keyof typeof MKT_REMOTE_REFUSED
-export type MktRemoteWakingId = keyof typeof MKT_REMOTE_WAKING
 
 /** Which of the four buckets a wire answer falls in. The merge IS the privacy. */
 export type RemoteRefusal = 'busy' | 'identity' | 'cannot' | 'unreachable'
@@ -1212,8 +1154,6 @@ export const MKT_GATE = {
   'mkt.gate.error.why':
     'Something failed on the way — try again in a moment. Nothing was installed or charged.'
 } as const
-
-export type MktGateId = keyof typeof MKT_GATE
 
 /** Every group, so a renderer can resolve any id without knowing its family. */
 export const MKT_ALL = {

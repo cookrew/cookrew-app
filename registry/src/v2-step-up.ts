@@ -267,18 +267,6 @@ export async function stepUpHeld(
 }
 
 /**
- * THE GATE, ON AN ACCOUNT WITH NO PASSWORD. Answers whether to carry on.
- *
- * A rescue code or a factor is a way past every other step-up, so on an account
- * whose only proof is its provider, a bearer must not be able to mint one. A
- * password account is left exactly as it was: its clients send nothing here.
- */
-export async function heldIfPasswordless(ctx: V2Context, signed: Signed, act: StepUpAct): Promise<boolean> {
-  if (signed.account.passwordless !== true) return true
-  return (await readAndStepUp(ctx, signed, act)).ok
-}
-
-/**
  * THE SENSITIVE ACTS (auth UX 2026-11-09): a verification within the last five
  * minutes, or a proof now. Adding a factor used to ask only a passwordless
  * account; it asks every account now, since a factor is a way back in.

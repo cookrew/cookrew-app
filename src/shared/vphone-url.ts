@@ -12,8 +12,6 @@
  * start with a dot: `vphone://../x` is not a machine.
  */
 
-export const VPHONE_SCHEME = 'vphone:'
-
 const MACHINE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
 const BUNDLE = /^[A-Za-z0-9][A-Za-z0-9.-]{0,200}$/
 

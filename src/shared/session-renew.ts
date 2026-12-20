@@ -68,7 +68,3 @@ export function expiryWarningDue(
   return session.exp - now <= within
 }
 
-/** The day the doors go down, for the sentence. Local, because a person reads it. */
-export function expiryDay(session: RenewableSession, format: (at: number) => string): string {
-  return format(session.exp)
-}

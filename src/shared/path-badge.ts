@@ -17,14 +17,6 @@
 
 import { addressFromTrustedName } from './reach-names'
 
-/**
- * A browser permission, in the four states local-network.ts reads.
- *
- * Spelled here rather than imported so this module stays shared code with no
- * renderer dependency; the two are pinned to each other by the badge tests.
- */
-export type LocalNetworkPermission = 'unsupported' | 'granted' | 'denied' | 'prompt'
-
 export type PathState = 'LAN' | 'TAILNET' | 'STUN' | 'TURN' | 'RELAY' | 'OFFLINE' | 'PROBING'
 
 /**
@@ -33,10 +25,6 @@ export type PathState = 'LAN' | 'TAILNET' | 'STUN' | 'TURN' | 'RELAY' | 'OFFLINE
  */
 export type PlaneWord = 'LAN' | 'TAILNET' | 'STUN' | 'TURN' | 'RELAY'
 
-const PLANE_WORDS: Readonly<Record<string, PlaneWord>> = { lan: 'LAN', tailnet: 'TAILNET', stun: 'STUN', turn: 'TURN' }
-
-/** The one mapping from a data plane's kind (renderer/data-plane.ts) to its word. */
-export const planeWordOf = (kind: string): PlaneWord => (Object.hasOwn(PLANE_WORDS, kind) ? PLANE_WORDS[kind] : 'RELAY')
 
 /** What the companion's transport knows about itself. */
 export type PathLink = 'live' | 'reconnecting' | 'failed'
@@ -123,8 +111,6 @@ export type PathBadgeView = {
  * offers nothing rather than a guess at a site.
  */
 export const DEFAULT_REGISTRY_ORIGIN = 'https://api.cookrew.dev'
-/** Where a browser pairs with a machine by the code its New device → A phone shows (console/ConsolePairPage.tsx). */
-export const DEFAULT_CONSOLE_ORIGIN = 'https://console.cookrew.dev'
 
 const PATH_SENTENCES: Record<PathState, string> = {
   LAN: 'Direct over this Wi-Fi.',

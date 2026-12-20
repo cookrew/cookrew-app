@@ -114,16 +114,6 @@ export interface AuthEnrolment {
   providers: readonly ProviderId[]
 }
 
-/**
- * What the spending client gets back for a `passkey` request: the passkey, as
- * /v2/me/factors lists it. The web never sees this; /auth/complete writes it
- * and lands on `/me?passkey=added`.
- */
-export interface AuthPasskeyAdded {
-  status: 'passkey'
-  passkey: { id: string; name: string; addedAt: number }
-}
-
 export const isAuthIntent = (value: unknown): value is AuthIntent =>
   typeof value === 'string' && (AUTH_INTENTS as readonly string[]).includes(value)
 

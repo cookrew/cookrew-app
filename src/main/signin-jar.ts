@@ -71,11 +71,6 @@ export function takeFromJar(have: readonly unknown[], jar: readonly VaultCookie[
   return jar.filter((cookie) => !isExpired(cookie, nowMs) && !held.has(cookieKey(cookie)))
 }
 
-/** Two jars as one (another Mac's and this one's): newest wins means the incoming side wins per cookie. */
-export function mergeJars(mine: readonly VaultCookie[], theirs: readonly VaultCookie[], nowMs: number): VaultCookie[] {
-  return giveToJar(mine, theirs, nowMs)
-}
-
 /** Whether the set of sign-ins differs (a sign-in or out), and whether anything differs: hashes only. */
 export function jarFingerprint(cookies: readonly VaultCookie[]): { ids: string; full: string } {
   const ids = cookies.map(cookieKey).sort()

@@ -19,7 +19,3 @@
  */
 export type ServeTransport = 'lan' | 'tailnet' | 'public' | 'relay'
 
-/** Can a link on this transport be opened by someone not on the owner's network? */
-export function reachesOutsiders(transport: ServeTransport): boolean {
-  return transport === 'public' || transport === 'relay'
-}

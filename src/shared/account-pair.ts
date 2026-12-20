@@ -34,9 +34,6 @@ export const ACCOUNT_PAIR_CONTEXT = 'cookrew-pair/2'
 /** How long the challenge a machine hands out stays good. */
 export const ACCOUNT_PAIR_CHALLENGE_MS = 120_000
 
-/** A grant this close to its end is fetched again rather than spent. */
-export const GRANT_MARGIN_MS = 60_000
-
 export const PAIR_PATHS = {
   offer: '/api/pair',
   begin: '/api/pair/begin',
@@ -80,20 +77,6 @@ export interface PairChallenge {
   readonly nonce: string
   readonly desktopId: string
   readonly expiresAt: number
-}
-
-export interface PairDevice {
-  readonly deviceId: string
-  readonly jwk: Record<string, unknown>
-  readonly name?: string
-}
-
-/** POST /api/pair. `sig` is the device key's signature over the transcript. */
-export interface PairFinish {
-  readonly challengeId: string
-  readonly device: PairDevice
-  readonly grant: string
-  readonly sig: string
 }
 
 export type PairOutcome = 'admitted' | 'regrant' | 'resting' | 'refused' | 'unavailable'

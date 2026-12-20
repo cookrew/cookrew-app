@@ -225,7 +225,6 @@ export async function sessionChain(
 
 /** Why the most recent walk stopped, when it stopped at an inferred join. */
 let lastRefusals: JoinRefusal[] = []
-export const walkRefusals = (): readonly JoinRefusal[] => lastRefusals
 
 /** True when this directory holds a transcript for `sessionId`. */
 export function hasTranscript(

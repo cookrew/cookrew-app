@@ -15,5 +15,5 @@
   },
   // src/shared is read by browser code too (the registry's pages, note-site): checked with the
   // DOM's types and no Node's. The React renderer that used to be here is gone (2026-12-20).
-  "include": ["src/shared/**/*", "src/preload/index.d.ts"]
+  "include": ["src/shared/**/*"]
 }

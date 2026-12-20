@@ -55,27 +55,6 @@ func sandboxRemoveWords(p *sandboxPanel, o sandboxOrder) (string, bool) {
 	return sandboxWords("remove"), false
 }
 
-// sandboxRemove is SandboxOrderAction under a machine's name (device-tiles.css · .zv-machine-label .cr-sandbox-remove).
-func (s *Store) sandboxRemove(c *ui.Context, k Ink, p *sandboxPanel, o sandboxOrder, K cam) ui.Element {
-	label, removing := sandboxRemoveWords(p, o)
-	id := o.ID
-	L := K.L
-	if s.p6.phoneCaption && K.S < 14.0/18 {
-		// Readable on a phone, as the caption over it is (machineCaption · phoneCaption).
-		L = func(v float64) float32 { return float32(v * 14.0 / 18) }
-	}
-	b := ui.Box(c).Padding(L(2), L(8)).Background(k.Card).Border(L(1), k.Hair2).Radius(k.R(L(5))).Justify(ui.Center).
-		Key("dc-remove-" + id).Label(label).Children(func() {
-		ui.Text(c, label).Font(Mono).FontSize(L(11)).TextColor(k.InkSoft).NoWrap()
-	})
-	if p.busy != "" || removing || o.State == "ending" {
-		b.Opacity(0.55).Disabled(true)
-	} else {
-		tapFeel(b.OnClick(func() { s.endSandbox(p, id) }), k.Ink, k.R(L(5)))
-	}
-	return b
-}
-
 // sandboxLine is SandboxPanelLine (device-tiles.css · .zv-sandbox-problem): a refusal first, then a
 // slow end, then what a Remove did; over the canvas, 16 down, centred.
 func (s *Store) sandboxLine(c *ui.Context, k Ink, p *sandboxPanel) {

@@ -264,5 +264,3 @@ export function parseModelUsage(raw: unknown): ModelUsage | null {
   return { usedCredit: o.usedCredit, dailyCredit: o.dailyCredit, paused: o.paused }
 }
 
-/** Credits as money a person reads: "¥1.20". */
-export const creditsAsCny = (credits: number): string => `¥${(credits / CREDITS_PER_CNY).toFixed(2)}`

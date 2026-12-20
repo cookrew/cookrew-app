@@ -124,24 +124,6 @@ func (at *M15Motion) SetHover(id string) {
 	}
 }
 
-// M15FullKind is who owns the full view at the value the eye has reached:
-// "agent", "item" or "". Enter late and leave early (hysteresis), so a
-// zoom resting near the edge does not mount and unmount the real view.
-func M15FullKind(dir M15Dir, v float64, was string) string {
-	kind := "agent"
-	enter, stay := v > 2.85, v > 2.4
-	if dir == M15Items {
-		kind, enter, stay = "item", v > 0.85, v > 0.4
-	}
-	if was != "" && was != kind {
-		return ""
-	}
-	if enter || (was == kind && stay) {
-		return kind
-	}
-	return ""
-}
-
 // M15GhostMS is how long a cut's snapshot takes to fade (use-zoom-motion.ts · ghost.animate).
 const M15GhostMS = 220
 

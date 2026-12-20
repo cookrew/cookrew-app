@@ -34,30 +34,3 @@ func p1SettleStep(drag float64, flick, at, count int) int {
 func p1SheetPose(offset, width float64) (x float64, shown bool) {
 	return offset*width + offset*p1DeckGap, math.Abs(offset) <= 1.05
 }
-
-// p1PagerWindow is pagerWindow: [from, to) of the agents the pager shows.
-func p1PagerWindow(count, current, max int) (from, to int) {
-	if count <= max {
-		return 0, count
-	}
-	from = int(math.Max(0, math.Min(float64(count-max), float64(current-max/2))))
-	return from, from + max
-}
-
-// p1PagerEdge is pagerEdge: 2 at a cut edge, 1 next to it, 0 elsewhere.
-func p1PagerEdge(i, from, to, count int) int {
-	d := math.Inf(1)
-	if from > 0 {
-		d = float64(i - from)
-	}
-	if to < count {
-		d = math.Min(d, float64(to-1-i))
-	}
-	switch d {
-	case 0:
-		return 2
-	case 1:
-		return 1
-	}
-	return 0
-}

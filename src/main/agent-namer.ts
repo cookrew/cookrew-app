@@ -25,8 +25,6 @@ import { buildNamePrompt, buildNameSystem, sanitizeAgentName } from '../shared/a
  */
 export const NAME_BUDGET_MS = 30_000
 
-export type AgentNamer = (prompt: string) => Promise<string | null>
-
 interface OllamaGenerateResponse {
   response?: string
 }

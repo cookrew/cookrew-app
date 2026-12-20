@@ -11,10 +11,6 @@ const read = (file: string): string => readFileSync(file, 'utf8')
 describe('the zoom fleet bridge', () => {
 
   it('reaches main over its own channels on the desktop', () => {
-    const preload = read('src/preload/index.ts')
-    for (const channel of ['zoom-fleet:event', 'zoom-fleet:subscribe', 'zoom-fleet:unsubscribe', 'zoom-fleet:machines']) {
-      expect(preload, channel).toContain(`'${channel}'`)
-    }
     const main = read('src/main/index.ts')
     expect(main).toMatch(/registerZoomFleetIpc\(ipcMain\.handle\.bind\(ipcMain\)/)
     expect(main).toMatch(/service: localFleetService/)

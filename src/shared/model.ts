@@ -2,8 +2,6 @@
 
 import type { SessionRole } from './role'
 
-export type NodeKind = 'terminal' | 'note' | 'browser'
-
 export interface CanvasPosition {
   x: number
   y: number

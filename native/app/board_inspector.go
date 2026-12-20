@@ -82,13 +82,3 @@ func detailRead[T any](s *Store, p *detailPanel, load func(context.Context) (T, 
 		})
 	}()
 }
-
-func detailScroll(c *ui.Context, render func()) {
-	_, h := c.Size()
-	ui.Scroll(c).FillWidth().MaxHeight(max(80, h-135)).Children(func() { ui.Column(c).FillWidth().Gap(6).Children(render) })
-}
-
-func detailText(c *ui.Context, k Ink, title, text string) {
-	ui.Text(c, title).Font(Mono).FontSize(11).TextColor(k.Muted)
-	ui.Text(c, text).Font(k.face()).FontSize(14).TextColor(k.Ink).FillWidth()
-}

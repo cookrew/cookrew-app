@@ -33,17 +33,6 @@ import type { AgentExportStore, AgentExport } from './agent-export'
 import type { CallIdentity } from './call-inflight'
 import type { Visibility } from '../shared/gate'
 
-/** What a grant decision records beyond the grant itself. */
-export interface GrantProvenance {
-  /** Epoch ms the owner made the decision. M3 expires seats against this. */
-  at: number
-  /**
-   * Free-form origin of the decision, for the audit line only — never
-   * consulted by the gate. 'owner-ipc' today; M3 adds registry-vouched.
-   */
-  via: string
-}
-
 export interface GrantResult {
   ok: boolean
   /** Machine-readable, and distinct at THIS boundary — see the note below. */

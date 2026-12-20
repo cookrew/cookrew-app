@@ -186,3 +186,10 @@ export async function writeCardSignin(
 export function writeStorageScript(storage: PageStorage): string {
   return `(() => { if (location.origin !== ${JSON.stringify(storage.origin)}) return -1; const items = ${JSON.stringify(storage.items)}; let n = 0; for (const [k, v] of items) { try { localStorage.setItem(k, v); n++ } catch {} } return n })()`
 }
+
+/** Whether storage writes a key the page had none of (before: READ_STORAGE_SCRIPT's answer, read just before). */
+export function addsKeys(before: unknown, storage: PageStorage): boolean {
+  const items = (before as { items?: unknown } | null)?.items
+  const had = new Set(Array.isArray(items) ? items.map((item) => (Array.isArray(item) ? item[0] : undefined)) : [])
+  return storage.items.some(([key]) => !had.has(key))
+}

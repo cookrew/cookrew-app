@@ -18,8 +18,7 @@
 // as {choice, score, confidence, noul}; `confidence` is derived from
 // per-option probabilities when the provider gives none.
 
-import { randomUUID } from 'node:crypto'
-import { words, titleOf, type Alternate, type DecideCandidate, type DecisionDraft, type Harness, type RoutingFacts } from '../shared/sous-decide'
+import { words, type Alternate, type DecideCandidate, type DecisionDraft, type Harness, type RoutingFacts } from '../shared/sous-decide'
 import { questionBack } from '../shared/sous-decide'
 import type { Exposure } from '../shared/sous-exposure'
 import type { SousBreaker } from './sous-breaker'
@@ -387,10 +386,3 @@ export function createJevDecider(deps: JevDeps & { recent?: () => readonly strin
   }
 }
 
-/** The one line the ledger keeps about a decision, for the next sentence's `recent`. */
-export function recentLine(sentence: string, draft: DecisionDraft, agoMs: number): string {
-  const who = draft.kind === 'ask' ? `ask ${draft.target.name}` : draft.kind === 'recruit' ? `new ${draft.harness} card` : 'question'
-  return `${Math.round(agoMs / 60_000)}m ago: ${titleOf(sentence)} → ${who}`
-}
-
-export const newToken = (): string => randomUUID()

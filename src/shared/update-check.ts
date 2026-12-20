@@ -10,9 +10,6 @@
 export const RELEASES_API = 'https://api.github.com/repos/cookrew/cookrew-app/releases/latest'
 const RELEASE_PAGES = 'https://github.com/cookrew/cookrew-app/releases/'
 
-const WHAT_GITHUB_SEES = 'GitHub sees your IP address, and nothing about your work is sent.'
-export const UPDATE_ROW_NOTE = `Every 6 hours, asks GitHub for the latest version. ${WHAT_GITHUB_SEES}`
-export const UPDATE_AUTO_NOTE = `Every 6 hours, asks GitHub for the latest version and downloads it. ${WHAT_GITHUB_SEES}`
 
 export interface UpdateRelease {
   readonly version: string

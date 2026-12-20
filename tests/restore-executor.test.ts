@@ -106,10 +106,7 @@ describe('registerRestoreIpc (M10: restore IPC block lives beside the executor)'
       registered.set(channel, listener as (event: unknown, ...args: unknown[]) => unknown)
     }, handlers)
 
-    expect([...registered.keys()].sort()).toEqual([
-      'agent:restore-checkpoint',
-      'agent:undo-restore'
-    ])
+    expect([...registered.keys()].sort()).toEqual(['agent:restore-checkpoint'])
     await registered.get('agent:restore-checkpoint')!(null, 't1', 3)
     expect(handlers.restoreCheckpoint).toHaveBeenCalledWith('t1', 3, undefined)
     // A targeted rewind carries the segment the index is counted in.
@@ -119,8 +116,6 @@ describe('registerRestoreIpc (M10: restore IPC block lives beside the executor)'
       2,
       'aa000000-0000-4000-8000-000000000006'
     )
-    await registered.get('agent:undo-restore')!(null, 't1')
-    expect(handlers.undoRestore).toHaveBeenCalledWith('t1')
   })
 })
 

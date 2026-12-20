@@ -21,24 +21,3 @@ export type DoorTranscriptState =
   | { kind: 'unavailable' }
   | { kind: 'unreachable'; status: number }
 
-/** The one line a card shows next to its rail for each state; null = say nothing. */
-export function doorStateSentence(state: DoorTranscriptState | null, slug: string): string | null {
-  if (state === null) return null
-  switch (state.kind) {
-    case 'starting':
-    case 'ok':
-      return null
-    case 'no-session':
-      return 'No session open at this door yet — the first prompt opens one.'
-    case 'ended':
-      return 'This session has ended at the door. What is here stays readable; nothing new will arrive.'
-    case 'signed-out':
-      return `The door at @${slug} no longer accepts this sign-in.`
-    case 'not-serving':
-      return `Nobody is serving @${slug} right now.`
-    case 'unavailable':
-      return 'The transcript is not available at the door right now — it usually is again shortly.'
-    case 'unreachable':
-      return 'The transcript could not be read just now. The last good copy is shown.'
-  }
-}

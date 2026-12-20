@@ -122,8 +122,21 @@ export function sessionPrompts(lines: string[]): string[] {
     .map((r) => r.message?.content as string)
 }
 
-function matchKey(prompt: string): string {
+/** What a prompt is compared by (scoreSessionMatch): a few dozen characters, so a file's keys can be kept. */
+export function promptMatchKey(prompt: string): string {
   return prompt.trim().replace(/\s+/g, ' ').toLowerCase().slice(0, MATCH_KEY_CHARS)
+}
+
+/** The prompt of one session-file line, or null when the line is not a real user prompt. */
+export function linePrompt(line: string): string | null {
+  const record = parseRecord(line)
+  return record !== null && isPromptRecord(record) ? (record.message?.content as string) : null
+}
+
+/** scoreSessionMatch over keys already made (promptMatchKey). */
+export function scoreMatchKeys(keys: ReadonlySet<string>, turns: TurnRecord[]): number {
+  const sample = turns.slice(-MATCH_SAMPLE_TURNS)
+  return sample.filter((t) => keys.has(promptMatchKey(t.prompt))).length
 }
 
 /**
@@ -132,9 +145,7 @@ function matchKey(prompt: string): string {
  * live origin session from a stale sibling fork that shares the same prefix.
  */
 export function scoreSessionMatch(prompts: string[], turns: TurnRecord[]): number {
-  const keys = new Set(prompts.map(matchKey))
-  const sample = turns.slice(-MATCH_SAMPLE_TURNS)
-  return sample.filter((t) => keys.has(matchKey(t.prompt))).length
+  return scoreMatchKeys(new Set(prompts.map(promptMatchKey)), turns)
 }
 
 /**

@@ -164,17 +164,6 @@ func whoStep(keys []string, active string, delta int) string {
 	return keys[(at+delta+len(keys))%len(keys)]
 }
 
-// revealAt is the least scroll that shows [start, start+size) in a view `view` long.
-func revealAt(scroll, view, start, size float64) float64 {
-	if start < scroll {
-		return start
-	}
-	if start+size > scroll+view {
-		return start + size - view
-	}
-	return scroll
-}
-
 // latestUser is, of an item's owners, the one with the latest activity.
 func latestUser(owners []string, rows []whoRow) string {
 	best, at := "", 0.0

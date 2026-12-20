@@ -1,5 +1,4 @@
 import { createPublicKey, verify } from 'node:crypto'
-import { registryOrigin } from './registry-origin'
 
 /**
  * A v2 CALL TOKEN AT THE DOOR — the identity-v2 sign-in, verified offline.
@@ -118,16 +117,6 @@ export const V2_AUDIENCE =
   /^@[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?\/[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/
 /** How long fetched material is trusted before it is asked for again. */
 export const V2_KEY_TTL_MS = 60 * 60 * 1000
-
-/**
- * The registry this door verifies against. Overridable for a test deployment.
- *
- * One reading, in registry-origin.ts: a door that trusted a different registry
- * from the one the account signs in at would refuse every honest caller.
- */
-export function v2RegistryOrigin(): string {
-  return registryOrigin()
-}
 
 function isEd25519Jwk(value: unknown): value is Record<string, unknown> {
   if (typeof value !== 'object' || value === null) return false

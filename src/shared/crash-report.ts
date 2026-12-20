@@ -53,8 +53,6 @@ export const CRASH_DIR = 'crash-reports'
 
 /** A report's attachment may hold this much text; more is cut from the front (the end is what failed). */
 export const ATTACHMENT_MAX = 64 * 1024
-/** Lines of the daemon's log a report carries. */
-export const LOG_TAIL_LINES = 200
 
 export const isCrashKind = (value: unknown): value is CrashKind => (CRASH_KINDS as readonly unknown[]).includes(value)
 

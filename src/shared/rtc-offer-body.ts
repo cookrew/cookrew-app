@@ -20,21 +20,12 @@
 /** The largest offer SDP taken; the console's answer limit is the same (path/rtc-trust.ts). */
 export const RTC_OFFER_SDP_MAX = 64_000
 
-export interface RtcOfferBody {
-  readonly sdp: string
-  readonly turn?: true
-  readonly stun?: true
-}
-
 /** What the Mac read: `stun` is present only when it is the stage asked for. */
 export interface RtcOfferRead {
   readonly sdp: string
   readonly turn: boolean
   readonly stun?: true
 }
-
-export const rtcOfferBody = (sdp: string, turn: boolean, stun = false): RtcOfferBody =>
-  turn ? { sdp, turn: true } : stun ? { sdp, stun: true } : { sdp }
 
 export function readRtcOfferBody(body: unknown): RtcOfferRead | null {
   if (typeof body !== 'object' || body === null || Array.isArray(body)) return null

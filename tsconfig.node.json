@@ -18,5 +18,5 @@
   // tests/ still has a .tsx file or two.
   // The same automatic JSX runtime the app build and vitest use, so a component
   // is typechecked exactly as it is compiled.
-  "include": ["src/main/**/*", "src/preload/**/*", "src/shared/**/*", "electron.vite.config.ts", "tests/**/*", "registry/**/*", "relay/**/*", "gateway/**/*"]
+  "include": ["src/main/**/*", "src/shared/**/*", "electron.vite.config.ts", "tests/**/*", "registry/**/*", "relay/**/*", "gateway/**/*"]
 }

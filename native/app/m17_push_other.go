@@ -14,8 +14,7 @@ type m17PushEnvState struct {
 	endpoint      string
 }
 
-func m17PushEnvNow() m17PushEnvState      { return m17PushEnvState{permission: "denied"} }
-func m17PushSubscriptionEndpoint() string { return "" }
+func m17PushEnvNow() m17PushEnvState { return m17PushEnvState{permission: "denied"} }
 func m17PushSubscribe([]byte) (string, map[string]string, error) {
 	return "", nil, errPushNoBrowser
 }

@@ -38,9 +38,6 @@ const signInStep = (os: string | null | undefined): string => (os === 'darwin' |
 /** Under a machine's name. */
 export const signedOutWords = (name: string, os: string | null | undefined): string => `${name} is signed out. ${signInStep(os)}.`
 
-/** The whole sentence, with what follows the step. */
-export const signedOutThen = (name: string, os: string | null | undefined, then: string): string => `${name} is signed out. ${signInStep(os)}, ${then}`
-
 /** The home registry's hosts: its API's own name, and the name the sentences already say. */
 const HOME_REGISTRY = new Set(['api.cookrew.dev', 'cookrew.dev'])
 const REGISTRY_FLAG = '--cookrew-registry='

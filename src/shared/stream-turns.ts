@@ -143,11 +143,6 @@ export function traceTitleOf(promptHead: string): string {
   return head(promptHead, TRACE_INDEX_TITLE_CHARS)
 }
 
-/** A /trace/index entry from a stream index entry. */
-export function traceIndexEntryOf(entry: StreamIndexEntry): TraceIndexEntry {
-  return { index: entry.ordinal, id: entry.identity, title: traceTitleOf(entry.promptHead) }
-}
-
 /** The same entry from a full block — the adapter's path, where the prompt
  *  is already in hand and the head is derived rather than carried. */
 export function traceIndexEntryOfBlock(block: TraceBlock & StreamBlockExtras): TraceIndexEntry {

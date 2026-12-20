@@ -190,13 +190,3 @@ export class HarnessScan {
   }
 }
 
-/** One scan, uncached — for callers that want a plain function (tests). */
-export function harnessRows(deps: HarnessScanDeps & { claudeKeychain?: () => boolean }): HarnessRow[] {
-  const scan = new HarnessScan({ ...deps, keychain: async () => deps.claudeKeychain?.() ?? false })
-  const rows = scan.rows()
-  if (deps.claudeKeychain?.()) {
-    const keychain = new Set(HARNESS_FACTS.filter((h) => h.keychainSignIn).map((h) => h.id))
-    return rows.map((r) => (keychain.has(r.id) && !r.signedIn ? { ...r, signedIn: true } : r))
-  }
-  return rows
-}

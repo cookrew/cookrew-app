@@ -93,9 +93,6 @@ export interface ServedCallersRow {
   callers: readonly SeatedCaller[]
 }
 
-/** How many avatars fit before the row becomes "+N". */
-export const CALLER_AVATAR_LIMIT = 3
-
 /**
  * THE 403, in the owner's voice.
  *
@@ -115,25 +112,3 @@ export function seatSentence(seat: SeatFace): string {
     : `granted by @${seat.by ?? 'the owner'} ${when}`
 }
 
-/** D7's hover: who, on what, and how they got in. */
-export function callerSentence(caller: SeatedCaller): string {
-  const how =
-    caller.source === 'bought'
-      ? 'bought a seat'
-      : caller.source === 'granted'
-        ? 'granted by you'
-        : 'signed in'
-  return `@${caller.username} · ${caller.deviceKind} · ${how}`
-}
-
-/** Clicking an avatar offers this, and it says what END actually destroys. */
-export function endSessionSentence(caller: SeatedCaller): string {
-  return `End @${caller.username}'s session? Their crew and its sandbox go with it. The seat stays.`
-}
-
-/** The SERVING row's summary line: "paid $1 · 3 seats taken". */
-export function servingSummary(row: ServingSeatsRow): string {
-  const price = row.access === 'paid' ? `paid $${row.priceUsd ?? '0'}` : 'free'
-  const taken = row.seats.length
-  return `${price} · ${taken} ${taken === 1 ? 'seat' : 'seats'} taken`
-}

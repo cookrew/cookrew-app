@@ -469,7 +469,3 @@ export function accountCopy(
   return fillCopy(V3_COPY[id], vars)
 }
 
-/** A handle, as the sentences write it: exactly one @. */
-export function handleLabel(handle: string): string {
-  return handle.startsWith('@') ? handle.slice(1) : handle
-}

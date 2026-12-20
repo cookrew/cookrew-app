@@ -4,7 +4,7 @@ import path from 'node:path'
 
 /**
  * IPC channel names are strings, so nothing in the type system stops two
- * handlers claiming one channel or a preload method invoking the wrong one.
+ * handlers claiming one channel or a caller invoking one main never registered.
  * Both happened: `preset:list` was registered twice — Electron THROWS on the
  * second registration, and because the block has no try/catch it took every
  * handler after it with it — while the preload aliased two different methods
@@ -14,10 +14,13 @@ import path from 'node:path'
  * in agreement between two files and only shows when Electron boots. These
  * checks read the source instead, so the same class of mistake fails in
  * `npm test` rather than at runtime on someone's canvas.
+ *
+ * The React preload is gone (2026-12-20): main's handlers are now called by the
+ * MyGo app over the owner link (native/core/ownerlink, native/core/source), so
+ * that is the caller side checked here.
  */
 
 const root = path.join(__dirname, '..')
-const preloadSrc = readFileSync(path.join(root, 'src/preload/index.ts'), 'utf8')
 
 const matchAll = (src: string, re: RegExp): string[] =>
   [...src.matchAll(re)].map((m) => m[1])
@@ -66,7 +69,20 @@ const handled = (): string[] =>
     ...declaredTables(src)
   ])
 
-const invoked = (): string[] => matchAll(preloadSrc, /ipcRenderer\.invoke\(\s*['"]([^'"]+)['"]/g)
+/** Go sources (tests excluded) that may call main over the owner link. */
+function goSources(): string[] {
+  const dir = path.join(root, 'native')
+  return (readdirSync(dir, { recursive: true }) as string[])
+    .filter((f) => f.endsWith('.go') && !f.endsWith('_test.go'))
+    .map((f) => readFileSync(path.join(dir, f), 'utf8'))
+}
+
+/**
+ * Channels the Go side invokes by a literal name: `invoke(ctx, "x", …)` / `Invoke(ctx, "x")`.
+ * A built name (`"route:share-"+action`) is not a literal and is left out.
+ */
+const invoked = (): string[] =>
+  goSources().flatMap((src) => matchAll(src, /\b[iI]nvoke\(\s*ctx,\s*"([a-z][\w-]*:[\w:.-]+)"\s*[,)]/g))
 
 describe('ipcMain channels are registered exactly once', () => {
   it('has no duplicate handler registration', () => {
@@ -85,7 +101,7 @@ describe('ipcMain channels are registered exactly once', () => {
   })
 })
 
-describe('every preload invoke has a main handler', () => {
+describe('every owner-link invoke from the Go app has a main handler', () => {
   it('names no channel that main does not register', () => {
     const registered = new Set(handled())
     const orphans = [...new Set(invoked())].filter((c) => !registered.has(c))
@@ -100,18 +116,5 @@ describe('every preload invoke has a main handler', () => {
 describe('the harness preset list keeps its own channel', () => {
   it('keeps preset:list for harness presets only', () => {
     expect(handled().filter((c) => c === 'preset:list')).toHaveLength(1)
-  })
-
-  // The installed-marketplace namespace (preset:installed:*) was removed with
-  // the lane it served — the store it read had no way to install anything and
-  // the three chips on it were a QA fixture on disk. What this now guards is
-  // that nothing reintroduces a SECOND meaning for preset:list: the aliasing
-  // bug it was written for made one method return the other list's rows.
-  it('never points two preload methods at preset:list', () => {
-    const listChannels = matchAll(
-      preloadSrc,
-      /(\w+):\s*\(\)\s*=>\s*ipcRenderer\.invoke\(\s*['"]preset:list['"]/g
-    )
-    expect(listChannels).toHaveLength(1)
   })
 })

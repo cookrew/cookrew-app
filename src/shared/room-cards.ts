@@ -300,5 +300,3 @@ export function parseMemberGrants(raw: unknown): MemberGrants | null {
   return creator === null || grantees === null ? null : { cardId: raw.cardId, creator, grantees }
 }
 
-/** The picture as an address an <img> can show. */
-export const thumbSrc = (thumb: MemberThumb): string => `data:${thumb.type};base64,${thumb.data}`

@@ -11,15 +11,6 @@ export type PaymentConfigReason = 'invalid-pay-to' | 'invalid-stripe-key' | 'wri
 
 export type PaymentConfigResult = { ok: true } | { ok: false; reason: PaymentConfigReason }
 
-export type PaymentConfigReply =
-  | { ok: true; status: ServedPaymentStatus }
-  | { ok: false; reason: PaymentConfigReason }
-
-export const EMPTY_SERVED_PAYMENT_STATUS: ServedPaymentStatus = Object.freeze({
-  x402: Object.freeze({ ready: false }),
-  stripe: Object.freeze({ ready: false })
-})
-
 export function isPayToAddress(value: string): boolean {
   return /^0x[0-9a-fA-F]{40}$/.test(value.trim())
 }

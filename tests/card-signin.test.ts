@@ -4,7 +4,7 @@ import type net from 'node:net'
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { handleMobileApi, type MobileApiDeps } from '../src/main/mobile-api'
-import { cookieGoesTo, pageHost, readCardSignin, siteCookies, siteOf, liveStorage, STORAGE_ITEM_MAX, storageFor, writeCardSignin, writeStorageScript, type CardSigninDeps } from '../src/main/card-signin'
+import { addsKeys, cookieGoesTo, pageHost, readCardSignin, siteCookies, siteOf, liveStorage, STORAGE_ITEM_MAX, storageFor, writeCardSignin, writeStorageScript, type CardSigninDeps } from '../src/main/card-signin'
 import { relayLineHeaders } from '../src/main/seal-proof'
 import type { VaultCookie } from '../src/main/card-cookie-shape'
 
@@ -176,5 +176,18 @@ describe('the phone’s face of a web card', () => {
     // The cookies come from the Mac's owner-only route, which hands only the card's site (card-signin.ts · siteCookies).
     expect(readFileSync('native/core/source/card_cookies.go', 'utf8')).toContain('"/api/browser/" + url.PathEscape(id) + "/signin"')
     expect(JSON.parse(readFileSync('native/mygo.json', 'utf8'))).toMatchObject({ identifier: 'dev.cookrew.native' })
+  })
+})
+
+describe('addsKeys: a sign-in arriving in the card\'s Chrome reloads its page', () => {
+  const tg = { origin: 'https://web.telegram.org', items: [['dc2_auth_key', 'k'], ['user_auth', '{"id":1}']] as const }
+
+  it('is true when a key the page lacked arrives (Telegram\'s user_auth)', () => {
+    expect(addsKeys({ origin: tg.origin, items: [['dc2_auth_key', 'old']] }, tg)).toBe(true)
+    expect(addsKeys({ origin: tg.origin, items: [] }, tg)).toBe(true)
+  })
+
+  it('is false when only values change, so a page is not reloaded on every push', () => {
+    expect(addsKeys({ origin: tg.origin, items: [['dc2_auth_key', 'old'], ['user_auth', '{}'], ['other', 'x']] }, tg)).toBe(false)
   })
 })
