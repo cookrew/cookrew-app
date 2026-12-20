@@ -26,7 +26,6 @@ type cardControls struct {
 	names  map[string]*nameEdit // by nameKey: one field per place a name is drawn
 	// nameClick is the last click on any name (name_edit.go · nameClickOrDouble).
 	nameClick nameClick
-	pages     map[string]*turnPaging
 	vault     *vaultState
 }
 

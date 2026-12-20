@@ -15,9 +15,6 @@ const (
 	petNarrowPX, petSnapPX                    = 900.0, 90.0
 	petPhonePX, petStripPX                    = 700.0, 44.0
 	petStripFace, petStripStep                = 28.0, 16.0
-	petStripOwn                               = 14 + 6 + 6 + 28.0
-	petStripShared                            = 186 + petStripStep
-	petRowGapPX                               = 8.0
 )
 
 // stripPage is one page of the strip's row: the next size faces, how many are behind, and whether it is the last.
@@ -30,11 +27,6 @@ func stripPage(total, size, page int) (start, end, rest int, last bool) {
 }
 
 // ── pet-morph.ts ──
-
-const (
-	petMorphMS          = 280
-	petMorphContentFrom = 0.55
-)
 
 // ── the item's face (ItemPets.tsx · itemFaceOf, stage-select.ts) ──
 
