@@ -26,7 +26,7 @@ import { AUTH_REQUEST_HEADER, SIGNED_IN_INTENTS } from '../../src/shared/auth-si
  * suffix, never a forwarded header.
  */
 
-const ASSETS = new Set(['auth-kit.js', 'auth-enrol.js', 'auth-step.js', 'auth-grant.js', 'auth.js', 'inter.woff2', 'jetbrains-mono.woff2'])
+const ASSETS = new Set(['auth-kit.js', 'auth-enrol.js', 'auth-step.js', 'auth-grant.js', 'auth.js', 'nunito.woff2', 'jetbrains-mono.woff2'])
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
 
 /** The ladder's routes a page may reach, by method. A link request reaches only the provider trip. */

@@ -25,7 +25,7 @@ export const GITHUB_REPO = 'https://github.com/cookrew/cookrew-app'
 
 /** The one-sentence entity definition. Meta description, JSON-LD, llms.txt, the hero. */
 export const DEFINITION =
-  'Cookrew is an open-source workspace for people and AI agents to make ideas real, on desktop and mobile.'
+  'Cookrew is an open-source workspace for people and AI agents: write an idea in one box, @ an agent, and it takes it on. Claude Code, Codex, OpenCode and Pi run on your own machines; you follow and answer them from the desktop app, any browser or your phone.'
 
 export const HEADLINE = 'Jot it down. Agents take it on.'
 

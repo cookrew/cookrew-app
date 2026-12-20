@@ -55,8 +55,10 @@ export function heroFilm(): string {
 }
 
 export const HERO_FILM_STYLE =
-  '.tf-film{width:min(92vw,960px);aspect-ratio:16/9;margin:44px auto 0;border:1px solid var(--hair);border-radius:16px;box-shadow:var(--lift);background:var(--phos-bg);overflow:hidden}' +
-  '.tf-film video{display:block;width:100%;height:100%;object-fit:cover;background:var(--phos-bg)}' +
+  // The film is a hero card: it rests on a lilac card turned a little behind it (DESIGN.md · the tilt).
+  '.tf-film{position:relative;isolation:isolate;width:min(92vw,960px);aspect-ratio:16/9;margin:56px auto 0}' +
+  ".tf-film::before{content:'';position:absolute;inset:0;z-index:-1;border-radius:26px;background:linear-gradient(135deg,var(--lilac-a),var(--lilac-b));transform:rotate(-2deg) translateY(5px)}" +
+  '.tf-film video{display:block;width:100%;height:100%;object-fit:cover;border-radius:22px;background:var(--cream-md)}' +
   '.tf-film .f-still{display:none}' +
   '@media (prefers-reduced-motion:reduce){.tf-film .f-auto{display:none}.tf-film .f-still{display:block}}'
 

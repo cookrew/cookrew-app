@@ -33,15 +33,15 @@ function served(name: string): { status: number; headers: Record<string, string>
 
 describe('a bundled asset', () => {
   it('a font is stored as base64 and served as the original bytes', () => {
-    expect(ASSETS['inter.woff2'].encoding).toBe('base64')
-    const original = readFileSync(path.join(__dirname, '..', 'registry', 'assets', 'fonts', 'inter.woff2'))
-    const answer = served('inter.woff2')
+    expect(ASSETS['nunito.woff2'].encoding).toBe('base64')
+    const original = readFileSync(path.join(__dirname, '..', 'registry', 'assets', 'fonts', 'nunito.woff2'))
+    const answer = served('nunito.woff2')
     expect(answer.status).toBe(200)
     expect(answer.headers['content-type']).toBe('font/woff2')
     expect(answer.headers['content-length']).toBe(String(original.byteLength))
     expect(answer.body.equals(original)).toBe(true)
     // Twice, from the decoded copy.
-    expect(served('inter.woff2').body.equals(original)).toBe(true)
+    expect(served('nunito.woff2').body.equals(original)).toBe(true)
   })
 
   it('leaves the site scripts as text, their comments cut', () => {

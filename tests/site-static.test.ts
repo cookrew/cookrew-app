@@ -31,7 +31,7 @@ const input = (over: Partial<StaticSiteInput> = {}): StaticSiteInput => ({
   commits: null,
   console: 'https://console.cookrew.dev',
   auth: 'https://auth.cookrew.dev',
-  fonts: { 'inter.woff2': new Uint8Array([1, 2, 3]), 'jetbrains-mono.woff2': new Uint8Array([4]) },
+  fonts: { 'nunito.woff2': new Uint8Array([1, 2, 3]), 'jetbrains-mono.woff2': new Uint8Array([4]) },
   ...over
 })
 
@@ -48,7 +48,7 @@ describe('the files', () => {
 
   it('are the home page, a page per feature, the crawl files, the fonts and the host’s two rule files', () => {
     const names = [...files.keys()]
-    expect(names).toEqual(expect.arrayContaining(['index.html', '404.html', 'robots.txt', 'sitemap.xml', 'llms.txt', 'favicon.svg', 'site.webmanifest', '_redirects', '_headers', 'assets/inter.woff2', 'assets/jetbrains-mono.woff2']))
+    expect(names).toEqual(expect.arrayContaining(['index.html', '404.html', 'robots.txt', 'sitemap.xml', 'llms.txt', 'favicon.svg', 'site.webmanifest', '_redirects', '_headers', 'assets/nunito.woff2', 'assets/jetbrains-mono.woff2']))
     // A FLAT FILE PER PAGE (`features/canvas.html`, never `features/canvas/index.html`): the
     // host serves a flat file at the address without a slash, which is the address the
     // page calls canonical, and sends a directory's index to the address WITH one.
@@ -92,8 +92,8 @@ describe('the files', () => {
   it('carry the fonts their pages name and no other; a named font that was not handed in stops the build', () => {
     const more = buildStaticSite(input({ fonts: { ...input().fonts, 'unused.woff2': new Uint8Array([9]) } }))
     expect(more.has('assets/unused.woff2')).toBe(false)
-    expect(more.get('assets/inter.woff2')).toEqual(new Uint8Array([1, 2, 3]))
-    expect(() => buildStaticSite(input({ fonts: { 'inter.woff2': new Uint8Array([1]) } }))).toThrow(/jetbrains-mono\.woff2/)
+    expect(more.get('assets/nunito.woff2')).toEqual(new Uint8Array([1, 2, 3]))
+    expect(() => buildStaticSite(input({ fonts: { 'nunito.woff2': new Uint8Array([1]) } }))).toThrow(/jetbrains-mono\.woff2/)
   })
 
   it('hold no page that runs a script, posts a form or frames anything, but the apps under /app', () => {

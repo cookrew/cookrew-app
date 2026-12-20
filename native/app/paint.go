@@ -16,9 +16,6 @@ import (
 //go:embed icons.json
 var iconData []byte
 
-//go:embed brand/co-mark.svg
-var markData []byte
-
 var (
 	iconsOnce sync.Once
 	icons     map[string]*ui.SVG

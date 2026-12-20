@@ -25,7 +25,7 @@ const block = (text: string): string =>
 
 function section(id: string, title: string, body: string): string {
   return `<section class="card" id="${id}" style="display:flex;flex-direction:column;gap:12px">
-<h2 style="margin:0;font:600 22px/1.2 var(--font-serif)">${title}</h2>
+<h2 style="margin:0;font:800 22px/1.2 var(--font-display)">${title}</h2>
 ${body}
 </section>`
 }
