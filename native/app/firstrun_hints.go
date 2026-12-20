@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"regexp"
-	"strings"
 	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/source"
@@ -20,25 +19,7 @@ const hintSettle = 2500 * time.Millisecond
 // turnFailed is shared/turn-failure.ts · turnFailure: a refusal ends a turn the way a reply does.
 var turnFailedRe = regexp.MustCompile(`^[\s■•⏺●✗×!*⎿-]*(?:API Error(?::|\s*\(\d{3})|stream error:|unexpected status \d{3}\b|Error:\s+[45]\d\d\b)`)
 
-func turnFailed(a Activity) bool {
-	text := ""
-	if a.Reply != nil {
-		text = *a.Reply
-	} else {
-		for i := len(a.Lines) - 1; i >= 0; i-- {
-			if strings.TrimSpace(a.Lines[i]) != "" {
-				text = a.Lines[i]
-				break
-			}
-		}
-	}
-	for _, line := range strings.Split(text, "\n") {
-		if strings.TrimSpace(line) != "" {
-			return turnFailedRe.MatchString(strings.TrimSpace(line))
-		}
-	}
-	return false
-}
+func turnFailed(a Activity) bool { return m17TurnFailure(a.Reply, a.Lines) != nil }
 
 func working(phase string) bool { return phase == "thinking" || phase == "waiting" }
 

@@ -187,6 +187,11 @@ func (s *Store) chatAnswerBubble(c *ui.Context, k Ink, a FleetAgent, r chatReply
 				}
 			})
 		})
+		// The turn ended on the credit refusal: said under the words, where a fold cannot hide it (credit_refusal.go).
+		if notice := creditNotice(r.text); notice != "" {
+			ui.Text(c.Key(chatBubbleKeyed("credit", id)), notice).Font(Mono).FontSize(10.5).LineHeight(1.39).TextColor(k.Wait).
+				Wrap().MaxWidth(width).Padding(0, padX).Label(notice)
+		}
 	})
 }
 
