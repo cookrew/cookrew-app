@@ -78,6 +78,25 @@ const APT = [
   'xdotool', 'x11-utils'
 ]
 
+/**
+ * A CHROME FOR BROWSER CARDS (2026-12-20). Pages are run by a headless Chrome the
+ * app finds at /usr/bin/google-chrome (src/main/headless-chrome.ts · findChrome); the
+ * template had none, so in every sandbox `cookrew browser …` answered nothing: an
+ * agent there spent 142 of 148 tool calls finding that out, and the day's model
+ * credit with them. Google's stable build, with CJK fonts for the pages it draws.
+ * The last line fails the build when the binary is not where the app looks.
+ */
+const CHROME_DEB = 'https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb'
+export const CHROME_PATH = '/usr/bin/google-chrome'
+const CHROME_INSTALL = [
+  `curl -fsSL -o /tmp/chrome.deb ${CHROME_DEB}`,
+  'apt-get update',
+  'DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends /tmp/chrome.deb fonts-noto-cjk',
+  'rm -f /tmp/chrome.deb',
+  'rm -rf /var/lib/apt/lists/*',
+  `test -x ${CHROME_PATH}`
+]
+
 const tar = (from, to, excludes, members = ['.']) =>
   execFileSync('tar', ['-czf', to, ...excludes.flatMap((e) => ['--exclude', e]), '-C', from, ...members], { stdio: 'inherit' })
 
@@ -128,6 +147,8 @@ export function deviceTemplate(ctx) {
     .setUser('user')
     .setEnvs({ DISPLAY: ':99', PATH: '/opt/node/bin:/usr/local/bin:/usr/bin:/bin' })
     .setWorkdir('/home/user')
+    // Chrome after every layer there already was: adding it rebuilt none of them.
+    .runCmd(CHROME_INSTALL, { user: 'root' })
     // COOKREW, LAST, as root (the sandbox's own user stays the default).
     .copy('cookrew.tgz', '/opt/', { user: 'root' })
     .runCmd(
