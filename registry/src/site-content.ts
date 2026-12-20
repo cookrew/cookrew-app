@@ -109,8 +109,6 @@ export interface FeatureSpec {
   pts: string[]
   /** Pictures from site-frames.ts DEMO: the current UI on demo data. Empty: no picture shows this yet, and none stands in. */
   frames: DemoKey[]
-  /** The twenty-second clip on demo data (site-motion.ts CANVAS_CLIP), above the stills. */
-  clip?: true
   faq: Faq[]
   related: string[]
 }
@@ -118,13 +116,12 @@ export interface FeatureSpec {
 export const FEATURES: FeatureSpec[] = [
   {
     slug: 'canvas',
-    title: 'A spatial canvas for AI agents: terminals, notes and browsers',
-    short: 'Every agent is a real terminal running a real agent. Click in from your machines to a crew, to one agent’s card, to its whole transcript — and click out again.',
+    title: 'One workspace for agent conversations, notes and browsers',
+    short: 'Follow the crew in one conversation view, open an agent’s full transcript, and read the notes and pages it used.',
     definition:
-      'The Cookrew canvas is a zoom you walk by clicking: your machines, a machine’s workspaces, one workspace’s crew tied by ink cables, one agent’s card, and its whole transcript. Each agent is a live terminal with a name, a role and a turn tracker; sticky notes hold specs and handovers; browser cards are real Chromium tabs an agent can drive; and the cables say who hands work to whom.',
-    pts: ['Agent terminals with a name, a role and a live turn tracker', 'Sticky notes for specs, reviews and handovers', 'Connected browser cards that agents can drive', 'Wires say who hands work to whom, and who reviews whom'],
-    frames: ['hitlDesk', 'artifacts'],
-    clip: true,
+      'The Agents page brings together your crew, their replies and their artifacts. Open an agent to see its full transcript, or open a note or browser from the shelf. If an agent asks a question, you can answer it in Cookrew and get the work moving again.',
+    pts: ['One conversation view for the whole crew', 'Full transcripts for individual agents', 'Notes and browsers on the artifact shelf', 'Questions you can answer right in Cookrew'],
+    frames: ['hitlDesk', 'browserCard', 'artifacts'],
     faq: [
       { q: 'Is the terminal on a card a real terminal?', a: 'Yes. Each card is a PTY hosted by tmux or herdr, running the harness’s own CLI. What you see is what the agent sees.' },
       { q: 'Can an agent use a browser card?', a: 'Yes. Browser cards are Chromium pages driven over the DevTools protocol; an agent can navigate, click, fill and read them with the cookrew browser commands.' }
@@ -137,8 +134,8 @@ export const FEATURES: FeatureSpec[] = [
     short: 'Claude Code, Codex, OpenCode, Pi and a plain shell ship as presets. Each runs on its own login, or through your own Magpie gateway.',
     definition:
       'A harness is an agent CLI Cookrew knows how to host, watch and dispatch to. Claude Code, Codex, OpenCode and Pi ship as presets; each declares its capabilities in Cookrew’s registry, so orchestration is the same command line whatever answers.',
-    pts: ['Pick a preset, click the canvas, the teammate boots and its card opens', 'One CLI for every harness; the orchestrator does not care which one answers', 'The turn tracker reports thinking, waiting and replied from the harness itself, no scraping', 'Route each harness through your own Magpie gateway, or run it directly on its own login'],
-    frames: ['board'],
+    pts: ['Type @ in the message box and pick a preset to start a teammate', 'One CLI for every harness; the orchestrator does not care which one answers', 'The turn tracker reports thinking, waiting and replied from the harness itself, no scraping', 'Route each harness through your own Magpie gateway, or run it directly on its own login'],
+    frames: ['agents'],
     faq: [
       { q: 'Can I add a harness Cookrew does not ship?', a: 'A harness is a registry entry that declares how it starts, how its turns are detected and what it can do. New ones are added there without touching call sites.' }
     ],
@@ -160,12 +157,12 @@ export const FEATURES: FeatureSpec[] = [
   {
     slug: 'board',
     title: 'Every agent’s state at a glance, across machines and workspaces',
-    short: 'Step out to your machines and every workspace shows how many agents it holds; step into one and each agent wears its state under its name.',
+    short: 'See which agents are working, which have replied, and which need your answer. Search the Board to find earlier work.',
     definition:
-      'Cookrew’s fleet view is the top of the zoom: every machine with its workspaces and how many agents each one holds, and inside a workspace every agent with its state — working, done, resting, offline or waiting on you — under its name. Red is kept for the agent that is waiting on you.',
-    pts: ['Machines, then workspaces, then a crew: one click each', 'Each agent shows working, done, resting, offline or waiting', 'Red is kept for the agent waiting on you', 'The command box gathers what is waiting on you in one list'],
-    frames: ['devices'],
-    faq: [{ q: 'Does the fleet view show offline agents?', a: 'Yes. An agent with no live pane shows as offline under its name; its history is still there.' }],
+      'The Agents page shows the crew in the current workspace. The dock lets you switch machines or workspaces. Open Board search to find an agent, a prompt, a note or a browser page from the workspace.',
+    pts: ['Switch machines and workspaces from the dock', 'See agent status beside the conversation', 'Find agents, prompts and artifacts in Board search', 'Open the agents list from the message bar to see who needs you'],
+    frames: ['devices', 'board'],
+    faq: [{ q: 'Can I jump to an earlier prompt?', a: 'Yes. Search the Board and open a matching turn to jump to it in the agent’s transcript.' }],
     related: ['checkpoints', 'workspaces']
   },
   {
@@ -193,11 +190,11 @@ export const FEATURES: FeatureSpec[] = [
   {
     slug: 'workspaces',
     title: 'Workspaces and saved teams: one project, one crew',
-    short: 'Switching a workspace switches the whole team and the whole canvas. Create one from a saved template and a full crew is on duty at once.',
+    short: 'Switch workspaces from the dock to open a different crew and its history. Use ＋ Room to create a workspace on the machine you’re using.',
     definition:
-      'A Cookrew workspace is a project directory with its own canvas, team and history. A saved team is a template of nodes, wires and turn histories; cookrew workspace create --team puts a saved formation to work in a new directory immediately.',
-    pts: ['A workspace is a project directory with its own canvas, crew and history', 'workspace create --team puts a saved formation to work immediately', 'Every workspace of every machine is listed in the console'],
-    frames: ['browserCard', 'docsCrew'],
+      'A Cookrew workspace is a project directory with its own crew, conversations and artifacts. A saved team is a template of nodes, wires and turn histories; cookrew workspace create --team puts a saved formation to work in a new directory immediately.',
+    pts: ['A workspace is a project directory with its own crew, conversations and artifacts', 'workspace create --team puts a saved formation to work immediately', 'Every workspace of every machine is listed in the console'],
+    frames: ['workspaces', 'docsCrew'],
     faq: [{ q: 'What is in a saved team?', a: 'Its cards, the wires between them and their turn histories, in one file. Saving a team never touches the original session.' }],
     related: ['cli', 'marketplace']
   },

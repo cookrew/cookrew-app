@@ -1,5 +1,4 @@
 import { DEMO, figure } from './site-frames'
-import { clipFigure } from './site-motion'
 import { esc, page, type Page } from './site-shell'
 import { compare, definition, features, GITHUB_REPO, listedFeatures, type FeatureSpec } from './site-content'
 import { local, tr } from './site-lang'
@@ -29,7 +28,7 @@ export function featurePage(slug: string): Page | null {
   const unlisted = !listed.some((x) => x.slug === f.slug)
   // The current UI on demo data, labelled; a feature no picture shows yet has none, and nothing stands in.
   const portraits = f.frames.length > 0 && f.frames.every((key) => DEMO[key].height > DEMO[key].width)
-  const visual = (f.clip ? clipFigure() : '') + f.frames.map((key) => figure(DEMO[key], { sizes: portraits ? '(max-width: 640px) 100vw, 420px' : '(max-width: 1440px) 96vw, 1392px' })).join('')
+  const visual = f.frames.map((key) => figure(DEMO[key], { sizes: portraits ? '(max-width: 640px) 100vw, 420px' : '(max-width: 1440px) 96vw, 1392px' })).join('')
 
   return page(
     {
