@@ -134,6 +134,27 @@ type CardStorageSave interface {
 	SaveCardStorage(ctx context.Context, browserID string, storage PageStorage) error
 }
 
+// SaveCardStorage hands the desktop web view's localStorage of the card's
+// origin to the card's Chrome, the one agents drive (12-20: Telegram signed in
+// on the desktop card stayed on its sign-in page for the agents). The desktop
+// gives no CardStorage the other way: its web view keeps its own storage, and
+// a seed would write the Chrome's older keys over a signed-in page's.
+func (o *Owner) SaveCardStorage(ctx context.Context, id string, storage PageStorage) error {
+	if storage.Items == nil {
+		storage.Items = [][2]string{}
+	}
+	data, err := o.Link.Invoke(ctx, "browser:native-storage-save", id, storage)
+	if err != nil {
+		return err
+	}
+	if m, ok := data.(map[string]any); ok {
+		if reason, ok := m["reason"].(string); ok && reason != "" {
+			return errors.New(reason)
+		}
+	}
+	return nil
+}
+
 func (r *Remote) SaveCardStorage(ctx context.Context, id string, storage PageStorage) error {
 	if storage.Items == nil {
 		storage.Items = [][2]string{}

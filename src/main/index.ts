@@ -439,7 +439,7 @@ import { createJarKeyStore, syncJar, type JarApi, type JarRemote } from './signi
 import { createHandoffBook } from './browser-handoff'
 import { createGuideBook } from './guide-book'
 import { cookiesForNative, cookiesFromNative, type NativeCookieDeps } from './native-card-cookies'
-import { liveStorage, READ_STORAGE_SCRIPT, writeStorageScript, type CardSigninDeps } from './card-signin'
+import { addsKeys, liveStorage, READ_STORAGE_SCRIPT, writeCardSignin, writeStorageScript, type CardSigninDeps } from './card-signin'
 import { NativePages } from './native-page-driver'
 import { HeadlessBrowserCommandEngine, withActiveUrl } from './headless-browser-command'
 import { browserForCaller, keptBrowsers } from './browser-reach'
@@ -8593,8 +8593,11 @@ const cardSigninDeps: CardSigninDeps = {
   // The phone's sign-in kept in localStorage, back into the card's page (on its origin only).
   writeStorage: async (cardId, storage) => {
     const live = browserManager.peek(cardId) ?? (await browserManager.get(cardId))
-    if (!live || (await liveStorage(() => live.evaluate(READ_STORAGE_SCRIPT), storage.origin)) === null) return 0
+    const before = live ? await liveStorage(() => live.evaluate(READ_STORAGE_SCRIPT), storage.origin) : null
+    if (!live || before === null) return 0
     const n = await live.evaluate(writeStorageScript(storage))
+    // A sign-in arrives as keys the page lacked (Telegram's user_auth): a page that read its storage at load shows it only once reloaded.
+    if (typeof n === 'number' && n > 0 && addsKeys(before, storage)) void live.evaluate('setTimeout(() => location.reload(), 0)').catch(() => undefined)
     return typeof n === 'number' && n > 0 ? n : 0
   }
 }
@@ -12430,6 +12433,12 @@ function registerIpc(handlers: RestoreHandlers): void {
       if ((signinShare.give(browserId, cookies) ?? 0) > 0) void signinShare.reach(browserId).catch(() => 0)
     }
     return saved
+  }))
+  // The desktop web view's localStorage of the card's origin into the card's Chrome, the one agents drive
+  // (12-20: Telegram signed in on the desktop card, on its sign-in page for the agents). Owner only.
+  ipcMain.handle('browser:native-storage-save', ownerOnly(async (browserId: unknown, storage: unknown) => {
+    if (typeof browserId !== 'string' || !nativeCookieDeps.isCard(browserId)) return { reason: 'not_a_card' }
+    return writeCardSignin(cardSigninDeps, browserId, [], storage)
   }))
   // Which cards the desktop's web views hold, and what they answered an agent (native-page-driver.ts). Owner only.
   ipcMain.handle('browser:native-held', ownerOnly((cards: unknown) => nativePages.hold(cards)))
