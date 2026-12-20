@@ -77,32 +77,6 @@ func runAway(t *testing.T) (*Store, *ui.Tester, *m17SwitchFake, func(), func()) 
 	return s, tt, fake, pump, cancel
 }
 
-func assertAtAwayAgent(t *testing.T, s *Store, fake *m17SwitchFake, agent string) {
-	t.Helper()
-	switched := false
-	for _, call := range fake.seen() {
-		if call == "switch "+awayWS {
-			switched = true
-		}
-	}
-	if !switched {
-		t.Fatalf("no switch to %s: %q", awayWS, fake.seen())
-	}
-	if ws := s.openWorkspace(); ws == nil || ws.ID != awayWS {
-		t.Fatalf("the agents level still draws %+v, want %s", ws, awayWS)
-	}
-	if s.stop != StopAgents || s.full != agent {
-		t.Fatalf("not at %s in full: stop=%v full=%q", agent, s.stop, s.full)
-	}
-	if a, _ := s.fullAgent(); a == nil || a.ID != agent {
-		t.Fatalf("the full view finds no %s: %+v", agent, a)
-	}
-	// Its canvas is the loaded one: the stage opens its terminal, not "not in this workspace".
-	if !s.p6Local(agent) {
-		t.Fatalf("the loaded canvas has no %s: the stage says it is elsewhere", agent)
-	}
-}
-
 func TestM17AwayArtifactOpenGoesToItsWorkspace(t *testing.T) {
 	s, _, fake, pump, cancel := runAway(t)
 	defer cancel()

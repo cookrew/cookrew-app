@@ -32,12 +32,6 @@ func (s *savingSource) SaveAttachment(ctx context.Context, name string, b []byte
 	return s.promptSource.SaveAttachment(ctx, name, b)
 }
 
-func (s *savingSource) savedBytes(name string) []byte {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.saved[name]
-}
-
 // phoneDropFile is a copy the phone's host made of a dropped file, as transfer data.
 func phoneDropFile(t *testing.T, name string, b []byte) transfer.Data {
 	t.Helper()

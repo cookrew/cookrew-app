@@ -2,32 +2,12 @@ package app
 
 import (
 	"testing"
-	"time"
 
 	"github.com/egoist/mygo/ui"
 )
 
 // THE ROLES RAIL (role_rail.go): a role shows its prompt AND its skills, and is
 // given to a face by a drag or by GIVE TO…, after an undo window.
-
-func shortUndo(t *testing.T) {
-	was := roleUndoFor
-	roleUndoFor = 60 * time.Millisecond
-	t.Cleanup(func() { roleUndoFor = was })
-}
-
-func (r *cardsRig) faceRect(id string) ui.Rect {
-	r.t.Helper()
-	label := ""
-	for _, a := range r.s.openWorkspace().Agents {
-		if a.ID == id {
-			label = a.Name + ", " + StatusWord(InkStatus(a.Phase))
-		}
-	}
-	r.pump("the face", func() bool { _, ok := r.tt.Find(label); return ok })
-	at, _ := r.tt.Find(label)
-	return at
-}
 
 func TestRoleRailShowsPromptAndSkills(t *testing.T) {
 	r := newCardsRig(t)

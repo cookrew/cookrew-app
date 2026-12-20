@@ -2,8 +2,6 @@ package app
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -153,26 +151,6 @@ func TestFullOnAPhoneTakesTheScreen(t *testing.T) {
 	settle()
 	if s.full != a.ID || s.fullInActive() {
 		t.Fatalf("phone: full = %q inActive = %v", s.full, s.fullInActive())
-	}
-}
-
-// TestFullInActiveFrames writes the Active column's full view for a person to look at:
-// COOKREW_DOCK_FRAMES=<dir> go test ./app -run FullInActiveFrames.
-func TestFullInActiveFrames(t *testing.T) {
-	dir := os.Getenv("COOKREW_DOCK_FRAMES")
-	if dir == "" {
-		t.Skip("set COOKREW_DOCK_FRAMES to a folder to write the frames")
-	}
-	for _, skin := range []string{"ink", "glass"} {
-		s, tt, settle := chatFullWorld(t, 1280)
-		s.Skin = skin
-		a, _ := chatTwoAgents(t, s)
-		s.chatPick(a, true)
-		settle()
-		writePNG(t, filepath.Join(dir, "full-"+skin+"-0-active.png"), tt.Image())
-		s.fullMax = true
-		settle()
-		writePNG(t, filepath.Join(dir, "full-"+skin+"-1-max.png"), tt.Image())
 	}
 }
 
