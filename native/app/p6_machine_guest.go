@@ -116,6 +116,8 @@ func (s *Store) openGuest(g *p6Guest, door guestDoor, key string) {
 	st := &Store{dockHost: s}
 	st.p6.guestIn = true
 	st.PathRelayed, st.PathMachines, st.PathDesktop = true, true, g.name
+	// The fleet this window already read of that machine: its crew stands at once (runAccount).
+	st.firstFleet = s.remoteSnapshotCopy(g.id)
 	client := api.NewConsole(func() string { return key })
 	client.HTTP = &http.Client{Transport: p6GuestWatch{door.GuestDoor(), func(why string) {
 		s.update(func() { s.guestLeft(g, why) })
@@ -125,6 +127,24 @@ func (s *Store) openGuest(g *p6Guest, door guestDoor, key string) {
 	g.st, g.stop, g.state = st, cancel, "open"
 	s.p4WireGuest(g, st)
 	st.Run(ctx, &source.Remote{API: client}, s.update)
+}
+
+// remoteSnapshotCopy is another machine's fleet as runAccount last read it, copied (a guest's
+// store folds its feed into it); nil when it was never read.
+func (s *Store) remoteSnapshotCopy(id string) *FleetSnapshot {
+	for i := range s.Machines {
+		m := &s.Machines[i]
+		if m.Local || m.ID != id || m.Snapshot == nil {
+			continue
+		}
+		raw, err := json.Marshal(m.Snapshot)
+		var out FleetSnapshot
+		if err != nil || json.Unmarshal(raw, &out) != nil {
+			return nil
+		}
+		return &out
+	}
+	return nil
 }
 
 // p6GuestWatch is GuestMachine's watch on the machine's answers: that machine no

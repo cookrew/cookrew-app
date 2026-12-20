@@ -443,12 +443,19 @@ type Store struct {
 	// firstCanvas, set before Run, is a canvas already read for this store (a room's probe):
 	// Run shows it and the first load does not ask for it again.
 	firstCanvas json.RawMessage
+	// firstFleet, set before Run, is that machine's fleet as another store last read it
+	// (a guest entered from the desktop): drawn at once, until the feed's own snapshot lands.
+	firstFleet *FleetSnapshot
 }
 
 type Updater func(fn func())
 
 func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 	s.ctx, s.src, s.update = ctx, src, update
+	if seed := s.firstFleet; seed != nil {
+		s.firstFleet = nil
+		s.applyFleet(FleetEvent{Type: "snapshot", Snapshot: seed})
+	}
 	keepRevivable(src)
 	s.replica.on, s.replica.boot, s.replica.local, s.replica.fixture = p2ReplicaFlag()
 	if s.member == nil {
