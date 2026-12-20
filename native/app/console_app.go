@@ -171,6 +171,9 @@ func (a *ConsoleApp) sync() {
 func (a *ConsoleApp) machineOf(m console.ConsoleMachine) Machine {
 	row := m.Row
 	out := Machine{ID: row.ID, Name: row.Name, Online: row.Online, SignedIn: row.SignedIn, sandboxDevice: row.Sandbox != nil}
+	if row.LastSeenAt != nil {
+		out.lastSeen = *row.LastSeenAt
+	}
 	if row.Profile != nil {
 		out.OS = row.Profile.OS
 	}

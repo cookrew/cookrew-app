@@ -300,6 +300,8 @@ func (s *Store) dockMachine(c *ui.Context, k Ink, m *Machine, wide, read bool, f
 			fleetTag(c, k, "you are here") // reached from a phone or the console: not this device
 		case m.Local:
 			fleetTag(c, k, "this device")
+		case m.notResponding():
+			fleetTag(c, k, "not responding")
 		case m.sandboxDevice:
 			fleetTag(c, k, "recommended")
 		}
@@ -665,8 +667,8 @@ func dockOrderFor(p *sandboxPanel, deviceID string) *sandboxOrder {
 // reached from a phone or the console (its sheet's room calls are the phone's own, Store.Rooms); a
 // sandbox's own app shares nothing of itself.
 func (s *Store) dockSharesHere(m *Machine) bool {
-	if m == nil || (m.Local && !s.PathRelayed) {
-		return false
+	if m == nil || (m.Local && !s.PathRelayed) || m.notResponding() {
+		return false // nothing to share in a sandbox that is not responding
 	}
 	own := p7RoomsOwn(s.p7Devices.rows, m.ID)
 	return (own != nil && own.State == "open") || (own == nil && m.sandboxDevice)

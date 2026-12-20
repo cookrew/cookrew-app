@@ -143,6 +143,10 @@ func (s *Store) applyAccount(list []AccountMachine) {
 		}
 		m.Listed = a.Workspaces
 		m.sandboxDevice = a.Sandbox != nil
+		m.lastSeen = 0
+		if a.LastSeenAt != nil {
+			m.lastSeen = *a.LastSeenAt
+		}
 		if !a.Online {
 			m.Snapshot, m.Gauges, m.Reading = nil, nil, false
 		}
