@@ -38,6 +38,11 @@ const (
 	nativeMeasureTick = 150 * time.Millisecond
 	nativeSaveAfter   = 1500 * time.Millisecond
 	nativeUserNavFor  = 10 * time.Second
+	// nativeCookieSets is how many cookies are being set in a view's session at
+	// once. One at a time, each waited for on the UI thread, a card's 150 took
+	// 1 s (6 s in a web engine just started) before its page began to load;
+	// together they take 40 ms (measured 12-20).
+	nativeCookieSets = 16
 )
 
 // nativeEnabled: on a Mac by default (WKWebView, the engine this step was
@@ -300,6 +305,10 @@ func (n *nativeSet) Targets(card string, labels []string) (map[string]app.Native
 // make makes the card's web view in host, its session holding the card's
 // Chrome's cookies, and loads url. Off the UI thread.
 func (n *nativeSet) make(p *nativePage, host nativeHost, url, html string) {
+	// The card's Chrome is asked for its cookies while the view is being made.
+	asked := make(chan []source.CardCookie, 1)
+	go func() { asked <- n.cardCookies(p) }()
+	began := time.Now()
 	view, err := n.newView(p, host)
 	if err != nil {
 		log.Printf("cookrew: no web view for card %s: %v", p.card, err)
@@ -313,7 +322,11 @@ func (n *nativeSet) make(p *nativePage, host nativeHost, url, html string) {
 	if r, ok := view.(macReacher); ok {
 		r.ReachMac(p.cardCookies())
 	}
-	n.pull(p, view)
+	made := time.Now()
+	list := <-asked
+	n.put(p, view, list)
+	log.Printf("cookrew: card %s web view made in %d ms, its %d cookies in after %d ms more", p.card,
+		made.Sub(began).Milliseconds(), len(list), time.Since(made).Milliseconds())
 	view.Listen(viewHooks{
 		ready: func() { n.update(func() { p.ready = true; n.syncHeld(p) }) },
 		willGo: func(user bool) {
@@ -377,15 +390,30 @@ func (n *nativeSet) navigated(p *nativePage, url string) {
 
 // pull puts the card's Chrome's cookies in the view's session (off the UI thread).
 func (n *nativeSet) pull(p *nativePage, view nativeView) {
+	if view != nil {
+		n.put(p, view, n.cardCookies(p))
+	}
+}
+
+// cardCookies is what the card's Chrome holds now; nil when it cannot be asked.
+func (n *nativeSet) cardCookies(p *nativePage) []source.CardCookie {
 	cookies := p.cardCookies()
-	if cookies == nil || view == nil {
-		return
+	if cookies == nil {
+		return nil
 	}
 	ctx, cancel := context.WithTimeout(n.ctx, 5*time.Second)
 	defer cancel()
 	list, err := cookies.CardCookies(ctx, p.card)
 	if err != nil {
 		log.Printf("cookrew: card %s cookies for its web view: %v", p.card, err)
+		return nil
+	}
+	return list
+}
+
+// put sets list, the card's Chrome's cookies, in the view's session (off the UI thread).
+func (n *nativeSet) put(p *nativePage, view nativeView, list []source.CardCookie) {
+	if len(list) == 0 {
 		return
 	}
 	// Set with no lock held: each one runs on the UI thread (MyGo's cookie
@@ -696,6 +724,37 @@ func (v *mygoView) Eval(ctx context.Context, js string) (any, error) {
 func (v *mygoView) SetCookie(c source.CardCookie) error {
 	return v.session.Cookies.Set(toMygoCookie(c))
 }
+
+// SetCookies sets the cookies several at once (cookieBatch) and answers those it set.
+func (v *mygoView) SetCookies(list []source.CardCookie) []source.CardCookie {
+	return setTogether(list, nativeCookieSets, v.SetCookie)
+}
+
+// setTogether sets each of list with set, at most together at once, and
+// answers those set, in list's order.
+func setTogether(list []source.CardCookie, together int, set func(source.CardCookie) error) []source.CardCookie {
+	ok := make([]bool, len(list))
+	room := make(chan struct{}, max(together, 1))
+	var wg sync.WaitGroup
+	for i, c := range list {
+		wg.Add(1)
+		room <- struct{}{}
+		go func() {
+			defer wg.Done()
+			ok[i] = set(c) == nil
+			<-room
+		}()
+	}
+	wg.Wait()
+	out := make([]source.CardCookie, 0, len(list))
+	for i, c := range list {
+		if ok[i] {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
 func (v *mygoView) Cookies() ([]source.CardCookie, error) {
 	list, err := v.session.Cookies.List(mygo.CookieFilter{})
 	out := make([]source.CardCookie, 0, len(list))
