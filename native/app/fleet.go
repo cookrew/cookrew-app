@@ -29,6 +29,8 @@ type FleetAgent struct {
 	// PhaseSince is when it came to its phase, on that machine's clock (shared/fleet.ts).
 	PhaseSince  *float64          `json:"phaseSince"`
 	Attachments []FleetAttachment `json:"attachments"`
+	// MadeBy is the room member who made it (shared/fleet.ts · madeBy); "" for the owner's own.
+	MadeBy string `json:"madeBy,omitempty"`
 }
 
 type FleetCounts struct {

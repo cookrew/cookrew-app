@@ -258,12 +258,12 @@ func (s *Store) chatSideAgent(c *ui.Context, k Ink, a FleetAgent) {
 	side.Children(func() {
 		s.chatFace(c, k, a, status, size, open)
 		if k.sorbet != nil {
-			sorbetAgentName(c, k, a.Name, s.agentMeta(k, a.ID, a.Harness))
+			sorbetAgentName(c, k, a.Name, joinMeta(s.agentMeta(k, a.ID, a.Harness), madeByWords(a)))
 			ui.Text(c, word).Font(k.Face).FontSize(12).TextColor(col).SingleLine().MaxWidth(100)
 		} else {
 			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Children(func() {
 				ui.Text(c, a.Name).Font(k.face()).FontSize(13).TextColor(k.Ink).SingleLine()
-				ui.Text(c, word).Font(Mono).FontSize(9.5).TextColor(col).SingleLine()
+				ui.Text(c, joinMeta(word, madeByWords(a))).Font(Mono).FontSize(9.5).TextColor(col).SingleLine()
 			})
 		}
 		if n := len(a.Attachments); n > 0 {

@@ -349,6 +349,10 @@ func (s *Store) slipHead(c *ui.Context, k Ink, a FleetAgent, word string, col ui
 		if ago := slipAgo(s.slipSince(a)); ago != "" {
 			ui.Text(c, ago).Font(k.metaFace()).FontSize(11).TextColor(k.Muted).NoWrap()
 		}
+		// A room member's agent says whose it is (member_make.go).
+		if by := madeByWords(a); by != "" {
+			ui.Text(c, by).Font(k.metaFace()).FontSize(11).TextColor(k.SealText).SingleLine().Shrink(1)
+		}
 	})
 	s.agentTuneLine(c, k, a.ID, s.agentTuneWords(a.ID, a.Harness), func() { s.chatPick(a, true) })
 	return said

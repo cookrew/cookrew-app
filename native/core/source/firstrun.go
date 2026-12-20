@@ -141,6 +141,12 @@ func (r *Remote) SetupLineNow(ctx context.Context, id, runID string) (*SetupNow,
 
 func (r *Remote) CreateTerminal(ctx context.Context, opts map[string]any) (json.RawMessage, error) {
 	var out json.RawMessage
+	if r.RoomLoose {
+		// A room member makes their agent through the room's message route (main/room/room-make.ts): the
+		// door says who made it, and the room places and names it.
+		err := r.API.Do(ctx, http.MethodPost, roomLoosePath, roomMakeBody(opts), &out)
+		return out, err
+	}
 	r.mu.Lock()
 	path := seated("/api/terminals", r.seat)
 	r.mu.Unlock()
@@ -155,4 +161,17 @@ func (r *Remote) AddNode(ctx context.Context, node map[string]any) (json.RawMess
 	r.mu.Unlock()
 	err := r.API.Do(ctx, http.MethodPost, path, node, &out)
 	return out, err
+}
+
+// roomMakeBody is a box's new-agent options as a room make: the harness, its tune, the words, and
+// whether the Active board's waiting words go in with them.
+func roomMakeBody(opts map[string]any) map[string]any {
+	body := map[string]any{"make": "agent", "preset": opts["preset"], "text": opts["prompt"]}
+	if tune, ok := opts["tune"]; ok {
+		body["tune"] = tune
+	}
+	if _, ok := opts["loose"]; ok {
+		body["loose"] = true
+	}
+	return body
 }

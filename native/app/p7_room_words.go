@@ -91,6 +91,10 @@ func p7ChatErrorSentence(err, owner string) string {
 		return c.Full
 	case "agent_owner_only":
 		return c.AgentOwnerOnly(owner)
+	case "agents_full":
+		return roomAgentsFull
+	case "unknown_harness":
+		return roomHarnessRefused
 	case "unchecked":
 		return c.Unchecked
 	case "not_granted":
