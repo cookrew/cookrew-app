@@ -107,7 +107,7 @@ func (a *ConsoleApp) openSharedRoom(row source.RoomRow) {
 func (a *ConsoleApp) standRoom(r *consoleRoom, g *console.GuestRelay, client *api.Client) {
 	st := &Store{SchemeAuto: true, Native: a.Native, PickToSend: a.PickToSend, PhoneEar: a.PhoneEar, stop: StopAgents}
 	st.PathRelayed, st.PathMachines, st.PathDesktop = true, true, "@"+r.room.Account+"’s sandbox"
-	st.member = &roomMember{owner: r.room.Account, reads: newMemberReads(a.keptStore(), r.room.Account, r.room.DeviceID), say: func(words string, done func(string)) {
+	st.member = &roomMember{owner: r.room.Account, reads: newMemberReads(a.keptStore(), r.room.Account, r.room.DeviceID), me: a.signedInAs, say: func(words string, done func(string)) {
 		go func() {
 			ctx, cancel := context.WithTimeout(a.ctx, 30*time.Second)
 			defer cancel()
@@ -129,6 +129,17 @@ func (a *ConsoleApp) keptStore() keptKV {
 		return nil
 	}
 	return a.C.Kept
+}
+
+// signedInAs is the console's signed-in user id ("" signed out, or in tests).
+func (a *ConsoleApp) signedInAs() string {
+	if a.C == nil {
+		return ""
+	}
+	if who := a.C.Session.Get(); who.Status == console.StatusIn {
+		return who.Username
+	}
+	return ""
 }
 
 // roomSay posts a line in the room (an ask of its agent with @agent); "" when said, else the room's word for why not.

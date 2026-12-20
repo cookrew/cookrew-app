@@ -44,10 +44,10 @@ func (s *Store) p2LogTurn(c *ui.Context, k Ink, a *FleetAgent, b TraceBlock, w f
 		} else {
 			words := p4TranscriptPrompt(b.Prompt, tPrompt, room.Facts, room.Names)
 			// A room turn: each line it carried under its own tag (owner 12-16), the one that asked last.
-			if !(room.Facts != nil && p4RoomSaid(b.Prompt, tPrompt, room.Facts, room.Names, func(words, tag, username string) {
+			if !s.roomTurnSaid(a, b.Prompt, tPrompt, room, func(words, tag, username string) {
 				p4RoomTag(c, k, tag, username)
 				prompt(words)
-			})) {
+			}) {
 				if room.Facts != nil {
 					p4RoomTag(c, k, room.Facts.Tag, "")
 				}

@@ -192,6 +192,11 @@ func (s *Store) looseRefusal(head string, err error) string {
 // looseWho is who this box speaks as: the signed-in account's user id (its name when it has
 // no id), "" signed out. Every word in the pile, and every line an agent takes, carries it.
 func (s *Store) looseWho() string {
+	if s.member != nil && s.member.me != nil {
+		if me := s.member.me(); me != "" {
+			return me
+		}
+	}
 	if st := s.account.status; st.Username != "" {
 		return st.Username
 	} else if st.DisplayName != "" {
@@ -550,9 +555,10 @@ func (s *Store) looseLines(id, text string) []looseLine {
 }
 
 // roomPromptLines is a prompt of "who: words" lines split on the room's people (a room's ask of its
-// agent, shared/room.ts · roomPromptLine); nil at home, or when its first line names nobody.
-func (s *Store) roomPromptLines(text string) []looseLine {
-	people := s.roomPeople()
+// agent, shared/room.ts · roomPromptLine); nil at home, or when its first line names nobody. names
+// are more of the room's people (a shared card's, from its room's messages).
+func (s *Store) roomPromptLines(text string, names ...string) []looseLine {
+	people := append(s.roomPeople(), names...)
 	if len(people) == 0 {
 		return nil
 	}
