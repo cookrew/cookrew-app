@@ -26,7 +26,19 @@ flock -n 8 || exit 0
 
 say() { echo "$(date -u +%FT%TZ) $*" >>"$LOG"; }
 as_user() { sudo -u "$RUN_AS" -H env PATH="/home/$RUN_AS/.local/node/bin:/usr/local/bin:/usr/bin:/bin" "$@"; }
-prune() { [ -f "$SHIP/e2b-prune.py" ] && python3 "$SHIP/e2b-prune.py" --apply >"$SHIP/prune-follow.log" 2>&1 || true; }
+# Old builds go, never one a running sandbox booted from (template-prune.py): the sandboxes are
+# listed first, and a list that cannot be had means nothing is removed. Every prune stays in the log.
+prune() {
+  local list=$SHIP/running.json
+  rm -f "$list"
+  as_user cp "$HERE/template-running.mjs" "$TPL/template-running.mjs"
+  if ! as_user bash -c "cd '$TPL' && set -a && . /home/$RUN_AS/.e2b-embed/env.sh && set +a && node template-running.mjs >'$list' 2>>'$SHIP/prune-follow.log'"; then
+    rm -f "$list"
+    say "prune skipped: the running sandboxes could not be listed"
+    return 0
+  fi
+  { echo "== $(date -u +%FT%TZ) $*"; python3 -I "$HERE/template-prune.py" --running "$list" --apply 2>&1 || true; } >>"$SHIP/prune-follow.log"
+}
 
 latest=$(curl -fsS --max-time 20 -H 'accept: application/vnd.github+json' "https://api.github.com/repos/$REPO/releases/latest") || exit 0
 read -r V URL DIGEST < <(python3 -I -c '
@@ -49,7 +61,7 @@ fail() { say "FAILED $V: $*"; echo "$V" >"$SHIP/follow.failed"; exit 1; }
 trap 'fail "line $LINENO"' ERR
 
 say "template $have -> $V"
-prune
+prune "before $V"
 free=$(df --output=avail -BG / | tail -1 | tr -dc 0-9)
 [ "$free" -ge "$MIN_FREE_GB" ] || fail "only ${free}G free, ${MIN_FREE_GB}G needed"
 
@@ -85,6 +97,6 @@ as_user bash -c "echo '$V' >'$SHIP/template.version'"
 rm -f "$SHIP/follow.failed"
 # Keep this archive and the one before it.
 ls -t "$SHIP"/Cookrew-*-linux-x64.tar.gz 2>/dev/null | tail -n +3 | xargs -r rm -f
-prune
+prune "after $V"
 trap - ERR
 say "template $V is live ($(df --output=avail -BG / | tail -1 | tr -dc 0-9)G free)"

@@ -253,7 +253,8 @@ func p5InviteView(c *ui.Context, k Ink, state p5InviteState, signedIn, signing b
 		return ui.Text(c, line).Font(k.face()).FontSize(size).FixedLineHeight(height).TextColor(color).Wrap()
 	}
 	mark := func() {
-		ui.Column(c).Width(col).Height(37.4).Children(func() {
+		// The row is the lockup's own height (176 × 330/1051): a fixed 37.4 left it 18 over the lead.
+		ui.Column(c).Width(col).Height(176.0 * 330 / 1051).Children(func() {
 			brandHorizontal(c, 176)
 		})
 	}
@@ -378,9 +379,12 @@ func p5InviteView(c *ui.Context, k Ink, state p5InviteState, signedIn, signing b
 					line = p5InviteEndedW
 				}
 				lead(line)
+				// A dead link always has a way on: your machines, or the console's sign-in.
+				way := "Sign in"
 				if signedIn {
-					ways(12, func() { cdQuiet(c, k, "Your machines", false, machines) })
+					way = "Your machines"
 				}
+				ways(12, func() { cdQuiet(c, k, way, false, machines) })
 			}
 		})
 	})

@@ -34,6 +34,9 @@ func TestW3KeyTable(t *testing.T) {
 		"darwin":  {"⌘W", "⌘Q", "⌘V", "⌃⌘F"},
 		"windows": {"Ctrl+Shift+W", "Alt+F4", "Ctrl+V", "F11"},
 		"linux":   {"Ctrl+Shift+W", "Alt+F4", "Ctrl+V", "F11"},
+		// A browser keeps Ctrl+Shift+W / ⌘⇧W (closes its window), ⌘Q and F11 for itself.
+		"web":    {"", "", "Ctrl+V", ""},
+		"webmac": {"", "", "⌘V", ""},
 	}
 	for goos, want := range labels {
 		for k := Shortcut(0); k < shortcutCount; k++ {
@@ -218,5 +221,19 @@ func TestW3TestsPressThePlatformsKeys(t *testing.T) {
 	}
 	if len(bad) > 0 {
 		t.Errorf("ui.Super pressed for the platform's ⌘ (press ui.Cmd, or say \"⌘ itself\" on the line):\n%s", strings.Join(bad, "\n"))
+	}
+}
+
+// In a browser the Retire row shows no key and the window registers none: the
+// browser closes its own window on Ctrl+Shift+W (⌘⇧W) before the page hears it.
+func TestW3WebKeysLeaveTheBrowsersOwn(t *testing.T) {
+	for _, goos := range []string{"web", "webmac"} {
+		if _, _, ok := ShortcutCloseTopmost.keys(goos); ok {
+			t.Errorf("%s: Close registers a key the browser keeps", goos)
+		}
+		mods, key, ok := ShortcutPastePicture.keys(goos)
+		if !ok || mods != ui.Ctrl || key != ui.KeyV {
+			t.Errorf("%s: paste hears %v+%v (ok %v), want Ctrl+V (MyGo reads a Mac's ⌘ as Ctrl)", goos, mods, key, ok)
+		}
 	}
 }

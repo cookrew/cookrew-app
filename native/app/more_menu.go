@@ -48,6 +48,9 @@ func (s *Store) isRemote() bool {
 // openMore opens the menu and reads what its rows say that is not pushed.
 func (s *Store) openMore() {
 	s.moreOpen = true
+	// The capsule's list closes: its veil covers the stage, not the bar ⋯ is pressed in,
+	// and two lists open at once read as one over the other.
+	s.p6.pending = ""
 	if _, ok := s.src.(source.Routing); ok && (s.routing == nil || !s.routing.read) {
 		s.readRoute()
 	}
