@@ -24,6 +24,9 @@ func TestNameFromPromptMatchesRenderer(t *testing.T) {
 		}
 		qs = append(qs, strings.Join(p, []string{" ", "", ", "}[r.IntN(3)]))
 	}
+	// The Chinese reading's own cases (agent-name.ts, owner 12-15).
+	qs = append(qs, "修复一下手机端拖拽卡顿", "帮我现在看一下登录页的跳转吧", "这个", "现在", "修一下", "看看为什么手机上键盘会遮住输入框",
+		"帮我把设置页的深色模式做完", "整合一下今天的版本和发布说明以及所有渠道的更新日志", "请你，帮我。修复登录页面的问题", "@Reviewer 怎么部署")
 	var in bytes.Buffer
 	for _, q := range qs {
 		b, _ := json.Marshal(q)
