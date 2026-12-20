@@ -337,6 +337,41 @@ func TestP7RoomStorePage(t *testing.T) {
 	p7Pump(t, nu, "none", func() bool { n.p7RoomPass(); return n.roomLook("here:0", "").Kind == "none" })
 }
 
+// p7SlowRoomPage answers api/room only once the first messages page was asked for: a read that
+// waits for the room's info before asking for its messages never finishes.
+type p7SlowRoomPage struct {
+	*p7PageFake
+	asked chan struct{}
+	once  sync.Once
+}
+
+func (p *p7SlowRoomPage) RoomCall(ctx context.Context, method, path string, body any) (int, json.RawMessage) {
+	if path == "/api/room" {
+		select {
+		case <-p.asked:
+		case <-ctx.Done():
+			return 0, nil
+		}
+	} else {
+		p.once.Do(func() { close(p.asked) })
+	}
+	return p.p7PageFake.RoomCall(ctx, method, path, body)
+}
+
+// The page's room and its first messages are asked at once: one sandbox round trip, not two.
+func TestP7RoomPageReadAsksInfoAndMessagesTogether(t *testing.T) {
+	page := &p7SlowRoomPage{asked: make(chan struct{}), p7PageFake: &p7PageFake{
+		room:  `{"owner":"drej","members":[],"workspace":"Ops","cardId":"scout-1","agent":{"name":"Scout"}}`,
+		pages: map[int64][]source.RoomMessage{0: {p7Msg(1, "mira", "hi")}},
+	}}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	read := p7RoomPageRead(ctx, page, 0)
+	if !read.OK || len(read.Value.Messages) != 1 {
+		t.Fatalf("read: %+v", read)
+	}
+}
+
 // The fake's state as the test may read it: a write from the sheet's goroutines
 // (RoomInvitesNew, ChatCollab, …) is always behind the same mutex.
 func (f *p7RoomFake) mintedCount() int {

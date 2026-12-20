@@ -182,6 +182,18 @@ func p7RoomPageRead(ctx context.Context, page source.RoomPage, from int64) sourc
 		json.Unmarshal(body, &b)
 		return source.ChatAnswer[source.ChatRoomRead]{Error: p7ChatErrorOf(status, b)}
 	}
+	// The first page of messages does not depend on the room's info: both go at once,
+	// one sandbox round trip instead of two (the page's own room, through the relay).
+	after := max(from, 0)
+	type answer struct {
+		status int
+		body   json.RawMessage
+	}
+	first := make(chan answer, 1)
+	go func() {
+		status, body := page.RoomCall(ctx, "GET", source.RoomMessagesPath(after), nil)
+		first <- answer{status, body}
+	}()
 	status, body := page.RoomCall(ctx, "GET", "/api/room", nil)
 	if status != 200 {
 		return fail(status, body)
@@ -193,9 +205,15 @@ func p7RoomPageRead(ctx context.Context, page source.RoomPage, from int64) sourc
 		return source.ChatAnswer[source.ChatRoomRead]{Error: "no_room"}
 	}
 	messages := []source.RoomMessage{}
-	after := max(from, 0)
-	for range p7RoomPages {
-		status, body := page.RoomCall(ctx, "GET", source.RoomMessagesPath(after), nil)
+	for i := range p7RoomPages {
+		var status int
+		var body json.RawMessage
+		if i == 0 {
+			got := <-first
+			status, body = got.status, got.body
+		} else {
+			status, body = page.RoomCall(ctx, "GET", source.RoomMessagesPath(after), nil)
+		}
 		if status != 200 {
 			return fail(status, body)
 		}

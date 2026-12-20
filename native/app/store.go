@@ -436,6 +436,9 @@ type Store struct {
 	fleetGap bool
 	// accountArrive: a machine just made, for runAccount to look for now (machineArriving).
 	accountArrive chan string
+	// firstCanvas, set before Run, is a canvas already read for this store (a room's probe):
+	// Run shows it and the first load does not ask for it again.
+	firstCanvas json.RawMessage
 }
 
 type Updater func(fn func())
@@ -557,10 +560,16 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 			}
 		})
 	})
+	// A canvas already read for this store (a room's probe) is shown now and not asked for again.
+	needCanvas := true
+	if seed := s.firstCanvas; seed != nil {
+		s.firstCanvas = nil
+		needCanvas = !s.applyWorkspace(seed)
+	}
 	stateRev, listRev := s.stateRev, s.listRev
 	go func() {
 		// The workspace and its list, read until they land (first_load.go).
-		s.firstLoad(ctx, src, update, stateRev, listRev)
+		s.firstLoadOf(ctx, src, update, stateRev, listRev, needCanvas)
 		load, cancel := context.WithTimeout(ctx, 15*time.Second)
 		defer cancel()
 		if g, err := src.Gauges(load); err == nil && len(g) > 0 && string(g) != "null" {

@@ -134,12 +134,23 @@ export function createRoomChat(deps: RoomChatDeps): RoomChat {
   let wasMember = new Set<string>()
   let checkedAt = 0
 
-  const roomsNow = async (fresh = false): Promise<readonly RoomView[] | null> => {
-    if (!fresh && held !== null && now() - held.at < ROOMS_FRESH_MS) return held.rooms
+  /** The registry read in flight: a Room opening asks it from its read and its watch at once, and both share one. */
+  let asking: Promise<readonly RoomView[] | null> | null = null
+  const askRooms = async (): Promise<readonly RoomView[] | null> => {
     const read = await deps.rooms().catch(() => null)
     if (read === null || !read.ok) return held?.rooms ?? null
     held = { at: now(), rooms: read.value }
     return read.value
+  }
+  const roomsNow = (fresh = false): Promise<readonly RoomView[] | null> => {
+    if (!fresh && held !== null && now() - held.at < ROOMS_FRESH_MS) return Promise.resolve(held.rooms)
+    if (asking === null) {
+      const pending = askRooms().finally(() => {
+        if (asking === pending) asking = null
+      })
+      asking = pending
+    }
+    return asking
   }
 
   /** Whose room this sandbox has, and this account's place in it; null when it has none this account is in. */
@@ -288,7 +299,10 @@ export function createRoomChat(deps: RoomChatDeps): RoomChat {
       if (device === null) return { ok: false, error: 'no_room' }
       const place = await placeOf(device)
       if (place === null) return { ok: false, error: wasMember.has(device) ? 'removed' : 'no_room' }
-      const info = await call(place, 'GET', 'api/room')
+      // The messages do not depend on the info: both leave at once, one sandbox round trip instead of two.
+      const asking = call(place, 'GET', 'api/room')
+      const reading = messagesAfter(place, afterOf(after) ?? 0).catch((): ChatAnswer<RoomMessage[]> => ({ ok: false, error: 'failed' }))
+      const info = await asking
       if (info.status !== 200) return { ok: false, error: chatErrorOf(info.status, info.body) }
       const parsed: ChatRoomNow | null = chatRoomOf(info.body, { role: place.role, roomId: place.room.id, deviceId: device })
       if (parsed === null) return { ok: false, error: 'failed' }
@@ -297,7 +311,7 @@ export function createRoomChat(deps: RoomChatDeps): RoomChat {
       const listed = rowOf(place.room, deps.self() ?? '')[0]?.members ?? parsed.members
       // The registry ends a room with its sandbox; the sandbox may not have heard yet.
       const room: ChatRoomNow = { ...parsed, members: listed, ...(place.room.state === 'ended' ? { state: 'ended' as const } : {}) }
-      const messages = await messagesAfter(place, afterOf(after) ?? 0)
+      const messages = await reading
       return { ok: true, value: { room, messages: messages.ok ? messages.value : [] } }
     },
     post: (deviceId, text) => say(deviceId, text, false),

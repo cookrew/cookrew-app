@@ -130,6 +130,10 @@ func TestP6MemberRoomIsTheOwnersApp(t *testing.T) {
 	if !strings.Contains(desk.seen(), "GET mira-sandbox /api/workspace") {
 		t.Fatalf("the room's workspace was not read through its door:\n%s", desk.seen())
 	}
+	// The probe's canvas is the app's first: the sandbox is asked for it once, not twice.
+	if n := strings.Count(desk.seen()+"\n", "GET mira-sandbox /api/workspace\n"); n != 1 {
+		t.Fatalf("the room's canvas was read %d times:\n%s", n, desk.seen())
+	}
 	if in := s.p7Inside; in == nil || in.device != "@mira’s sandbox" {
 		t.Fatalf("title line %+v", in)
 	}

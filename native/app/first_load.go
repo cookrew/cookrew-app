@@ -52,9 +52,17 @@ func notAnsweringYet(err error) bool {
 // firstLoad reads the canvas and workspace list independently. Either one may
 // be slow or retry while the other is already usable.
 func (s *Store) firstLoad(ctx context.Context, src source.Source, update Updater, stateRev, listRev uint64) {
+	s.firstLoadOf(ctx, src, update, stateRev, listRev, true)
+}
+
+// firstLoadOf is firstLoad; needCanvas false when the store was handed its canvas already.
+func (s *Store) firstLoadOf(ctx context.Context, src source.Source, update Updater, stateRev, listRev uint64, needCanvas bool) {
 	var reads sync.WaitGroup
 	listShown := "" // read and written only on the UI thread
 	reads.Go(func() {
+		if !needCanvas {
+			return
+		}
 		retryFirstRead(ctx, update, src.Workspace, func(raw json.RawMessage, err error) readOutcome {
 			if s.stateRev != stateRev || s.pending {
 				return readDone

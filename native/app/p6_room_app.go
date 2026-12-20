@@ -98,12 +98,16 @@ func (s *Store) p6RoomProbe(row *source.RoomRow) {
 	s.p6.roomApp = a
 	room := *row
 	client := roomClient(door, room.Owner, room.DeviceID)
-	later(s, 20*time.Second, func(ctx context.Context) (struct{}, error) {
-		var canvas struct {
+	later(s, 20*time.Second, func(ctx context.Context) (json.RawMessage, error) {
+		var canvas json.RawMessage
+		if err := client.Get(ctx, "/api/workspace", &canvas); err != nil {
+			return nil, err
+		}
+		var shape struct {
 			Nodes []json.RawMessage `json:"nodes"`
 		}
-		return struct{}{}, client.Get(ctx, "/api/workspace", &canvas)
-	}, func(_ struct{}, err error) {
+		return canvas, json.Unmarshal(canvas, &shape)
+	}, func(canvas json.RawMessage, err error) {
 		if s.p6.roomApp != a || a.state != "probing" {
 			return
 		}
@@ -111,18 +115,20 @@ func (s *Store) p6RoomProbe(row *source.RoomRow) {
 			a.state, a.at = "refused", time.Now()
 			return
 		}
-		s.p6RoomAppOpen(a, &room, door)
+		s.p6RoomAppOpen(a, &room, door, canvas)
 	})
 }
 
-// p6RoomAppOpen stands the member's app up for a room whose canvas answered.
-func (s *Store) p6RoomAppOpen(a *p6RoomApp, row *source.RoomRow, door roomDoorSource) {
+// p6RoomAppOpen stands the member's app up for a room whose canvas answered. That
+// answer is its first canvas: the app does not ask the sandbox for it a second time.
+func (s *Store) p6RoomAppOpen(a *p6RoomApp, row *source.RoomRow, door roomDoorSource, canvas json.RawMessage) {
 	deviceID, owner := row.DeviceID, row.Owner
 	// It opens on the room's crew, as a room is entered for its agent (its workspaces stop holds the one).
 	st := &Store{dockHost: s, stop: StopAgents}
 	st.p6.guestIn = true
 	st.PathRelayed, st.PathMachines, st.PathDesktop = true, true, "@"+owner+"’s sandbox"
 	st.member = &roomMember{owner: owner, say: func(words string, done func(string)) { s.p6RoomSay(deviceID, words, done) }}
+	st.firstCanvas = canvas
 	ctx, cancel := context.WithCancel(s.ctx)
 	a.state, a.st, a.stop = "open", st, cancel
 	st.Run(ctx, &source.Remote{API: roomClient(door, owner, deviceID)}, s.update)
