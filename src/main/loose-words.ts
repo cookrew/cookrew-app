@@ -177,14 +177,15 @@ export interface LooseDoorDeps {
   /** The workspace an agent stands in, or null when there is no such agent. */
   agentWorkspace: (terminalId: string) => string | null
   wake: (terminalId: string) => Promise<void>
-  dispatch: (terminalId: string, text: string) => Promise<{ status: number; body: unknown }>
+  /** mayRun: checked again before a queued handover goes in (a room member's, room-loose.ts). */
+  dispatch: (terminalId: string, text: string, mayRun?: () => Promise<string | null>) => Promise<{ status: number; body: unknown }>
 }
 
 export interface LooseDoor {
   list(workspaceId: unknown): { loose: LooseWord[]; taken: LooseTake[] }
   add(workspaceId: unknown, text: unknown, who?: unknown): LooseWord
   drop(workspaceId: unknown, id: unknown): void
-  take(terminalId: unknown, words: unknown, who?: unknown): Promise<{ take: LooseTake; dispatchId: string; queued: boolean }>
+  take(terminalId: unknown, words: unknown, who?: unknown, mayRun?: () => Promise<string | null>): Promise<{ take: LooseTake; dispatchId: string; queued: boolean }>
   /**
    * A new agent made from the chat page's box takes the waiting words too (owner 12-18:
    * 「new agent没把prompt消息收进来」): its first prompt is them, then its own words. Null when
@@ -212,7 +213,7 @@ export function looseDoor(words: LooseWords, deps: LooseDoorDeps): LooseDoor {
     drop: (workspaceId, id) => {
       if (typeof id === 'number') words.drop(room(workspaceId), id)
     },
-    take: async (terminalId, said, who) => {
+    take: async (terminalId, said, who, mayRun) => {
       if (typeof terminalId !== 'string' || typeof said !== 'string') throw new Error('Say something to the agent')
       const workspaceId = deps.agentWorkspace(terminalId)
       if (!workspaceId) throw new Error('No such agent')
@@ -222,7 +223,7 @@ export function looseDoor(words: LooseWords, deps: LooseDoorDeps): LooseDoor {
       } catch (error) {
         console.warn('[cookrew] loose words: wake before the @ failed:', error)
       }
-      const result = await deps.dispatch(terminalId, prompt)
+      const result = await deps.dispatch(terminalId, prompt, mayRun)
       const body = result.body as { dispatchId?: string; error?: string; queued?: boolean }
       if (result.status !== 202 || !body.dispatchId) {
         words.giveBack(workspaceId, take)

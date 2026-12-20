@@ -131,7 +131,10 @@ func (s *Store) looseTakes(to string, plan sendPlan, text string, item *promptAr
 		s.looseAdd(ws.ID, plan.Words, back)
 		return true
 	case "mention":
-		if len(s.loose.words)+len(s.loose.sending) == 0 && !s.loose.adding || s.liveMenu(plan.ID) != nil {
+		// A room member's @Name always goes this way, waiting words or none: it prompts THAT agent
+		// through the room's door, which checks the owner's collaboration (owner 12-20, L444).
+		nothingWaits := len(s.loose.words)+len(s.loose.sending) == 0 && !s.loose.adding
+		if nothingWaits && s.member == nil || s.liveMenu(plan.ID) != nil {
 			return false
 		}
 		out, _ := saidAs(withItemRef(plan.Words, item, arts), plan.ID, arts, rows)
@@ -145,7 +148,7 @@ func (s *Store) looseTakes(to string, plan sendPlan, text string, item *promptAr
 	return false
 }
 
-// memberLoose is a room member's send on the chat page: the room's Active board as the owner has
+// memberLoose is a room member's send on the chat page (an @Name prompts that agent, L444): the room's Active board as the owner has
 // it (owner 12-20: 「我在active视图发的消息，其他被邀请用户收不到」). Words with no @ wait in the
 // sandbox's pile under the member's user id, and an @ while words wait takes them in. False: the
 // member's send goes on as before (an @ with nothing waiting, words for the box's own agent).
@@ -287,7 +290,11 @@ func (s *Store) looseTakeNow(id, words, who string, back func()) {
 		s.markSent(id, words)
 		s.looseSwallowInto(id, shownWords(words))
 		s.loose.taken = append(s.loose.taken, take)
-		s.leaveToast(s.agentName(id, s.promptRows()), "received "+ideaCount(max(0, len(take.Texts)-1))+" as a prompt")
+		if len(take.Texts) <= 1 {
+			s.leaveToast(s.agentName(id, s.promptRows()), shownWords(words)) // an @ with nothing waiting (a room member's)
+		} else {
+			s.leaveToast(s.agentName(id, s.promptRows()), "received "+ideaCount(len(take.Texts)-1)+" as a prompt")
+		}
 	})
 }
 

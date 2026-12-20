@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cookrew/cookrew-app/native/core/api"
 	"github.com/cookrew/cookrew-app/native/core/source"
 	"github.com/egoist/mygo/ui"
 )
@@ -321,4 +322,23 @@ func TestRoomMemberSharesTheActiveBoard(t *testing.T) {
 		t.Fatalf("the board does not show both speakers: %q", tt.Texts())
 	}
 	shot(t, tt, "loose-member.png")
+}
+
+// A MEMBER'S @NAME PROMPTS THAT AGENT (L444), waiting words or none: it goes through the room's
+// door (the take), never the room's one agent, and the room's refusal comes back as its sentence.
+func TestRoomMemberAtNamePromptsThatAgent(t *testing.T) {
+	s, src, _, pump, cancel := looseStore(t)
+	defer cancel()
+	s.account.status.Username = "tutu365"
+	asked := 0
+	s.member = &roomMember{owner: "anvztor", say: func(string, func(string)) { asked++ }}
+	*s.promptDraft("") = "@Reviewer 帮我跑一下测试"
+	s.promptSubmit("", s.promptRows())
+	pump("the take", func() bool { return src.taken() == 1 })
+	if asked != 0 || src.takes[0][1] != "帮我跑一下测试" || src.takes[0][0] == "" {
+		t.Fatalf("a member's @Name went to the room's agent (%d) or not as said: %v", asked, src.takes)
+	}
+	if got := s.looseRefusal("Not sent: ", &api.HTTPError{Status: 403, Body: `{"error":"agent_owner_only"}`}); got != "Only @anvztor can ask the agent in this room." {
+		t.Fatalf("collaboration off says %q", got)
+	}
 }

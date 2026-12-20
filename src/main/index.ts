@@ -11304,7 +11304,7 @@ function registerIpc(handlers: RestoreHandlers): void {
     wake: async (terminalId) => {
       await wakeAgent(terminalId)
     },
-    dispatch: (terminalId, text) => dispatchService.dispatch(terminalId, { text, queue: true })
+    dispatch: (terminalId, text, mayRun) => dispatchService.dispatch(terminalId, { text, queue: true, ...(mayRun ? { mayRun } : {}) })
   })
   looseWordsDoor = loose
   ipcMain.handle('loose:list', (_e, workspaceId?: unknown) => loose.list(workspaceId))
