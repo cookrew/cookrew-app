@@ -419,9 +419,7 @@ func (s *Store) looseBubble(c *ui.Context, k Ink, w source.LooseWord, width floa
 			})
 		})
 		if k.sorbet != nil && strings.TrimSpace(w.Who) != "" {
-			ui.Box(c).Size(26, 26).Radius(k.R(13)).Background(k.sorbet.black).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-				ui.Text(c, consoleInitials(w.Who)).Font(sorbetHeavy).FontSize(sorbetBadge).TextColor(k.sorbet.white).NoWrap()
-			})
+			personBadge(c, k, w.Who)
 		} else {
 			s.slipFace(c, k, nil, 24)
 		}
@@ -466,41 +464,135 @@ func ideaCount(n int) string {
 // loosePrompts is a round's prompt as the bubbles it was: one a message when it is a handover of
 // loose words (its lines are what was taken, the @'s last); else one bubble, as slipPrompt reads it.
 func (s *Store) loosePrompts(a FleetAgent, p roundPrompt) []roundPrompt {
-	if parts := s.looseParts(a.ID, p.text); parts != nil {
-		out := make([]roundPrompt, len(parts))
-		for i, t := range parts {
-			out[i] = roundPrompt{text: t, at: p.at, part: i + 1}
-		}
-		return out
+	if lines := s.looseLines(a.ID, p.text); lines != nil {
+		return speakerPrompts(lines, p.at)
 	}
-	return []roundPrompt{s.slipPrompt(a, p)}
+	sp := s.slipPrompt(a, p)
+	if sp.from == "" && sp.name == "" {
+		// A room's ask of its agent: "who: words" a line, on the room's people (room_lines.go).
+		if lines := s.roomPromptLines(sp.text); lines != nil {
+			return speakerPrompts(lines, p.at)
+		}
+	}
+	return []roundPrompt{sp}
 }
 
-// looseParts is the messages a prompt was made of, when it was a handover to this agent (nil else).
+// looseLine is one message of a handover: its words, and who said them ("" when nobody was known).
+type looseLine struct{ text, who string }
+
+// speakerPrompts is a handover's messages as prompt bubbles: one message is a prompt of its own,
+// more are the parts of one.
+func speakerPrompts(lines []looseLine, at float64) []roundPrompt {
+	if len(lines) == 1 {
+		return []roundPrompt{{text: lines[0].text, at: at, who: lines[0].who}}
+	}
+	out := make([]roundPrompt, len(lines))
+	for i, l := range lines {
+		out[i] = roundPrompt{text: l.text, at: at, part: i + 1, who: l.who}
+	}
+	return out
+}
+
+// looseParts is the messages a prompt was made of, each as the agent read it ("who: words"),
+// when it was a handover of more than one to this agent (nil else).
 func (s *Store) looseParts(id, text string) []string {
+	lines := s.looseLines(id, text)
+	if len(lines) < 2 {
+		return nil
+	}
+	out := make([]string, len(lines))
+	for i, l := range lines {
+		out[i] = l.text
+		if l.who != "" {
+			out[i] = l.who + ": " + l.text
+		}
+	}
+	return out
+}
+
+// looseLines is the messages a prompt was made of, when it was a handover to this agent: each its
+// words and its speaker. A handover of one counts (a room member's @ with nothing waiting). nil else.
+func (s *Store) looseLines(id, text string) []looseLine {
 	norm := func(t string) string { return strings.TrimSpace(strings.ReplaceAll(t, "\r\n", "\n")) }
 	got := norm(text)
-	if !strings.Contains(got, "\n") {
+	if got == "" {
 		return nil
 	}
 	for i := len(s.loose.taken) - 1; i >= 0; i-- {
 		t := s.loose.taken[i]
-		if t.TerminalID != id || len(t.Texts) < 2 {
+		if t.TerminalID != id || len(t.Texts) == 0 {
 			continue
 		}
 		// Each message as the agent read it, "who: words" (main/loose-words.ts · takenPrompt).
-		parts := make([]string, 0, len(t.Texts))
-		for i := range t.Texts {
-			if norm(t.Texts[i]) == "" {
+		said := make([]string, 0, len(t.Texts))
+		lines := make([]looseLine, 0, len(t.Texts))
+		for j := range t.Texts {
+			words := norm(t.Texts[j])
+			if words == "" {
 				continue
 			}
-			if x := norm(t.Line(i)); x != "" {
-				parts = append(parts, x)
+			said = append(said, norm(t.Line(j)))
+			who := ""
+			if j < len(t.Who) {
+				who = t.Who[j]
 			}
+			lines = append(lines, looseLine{text: words, who: who})
 		}
-		if strings.Join(parts, "\n") == got {
-			return parts
+		if strings.Join(said, "\n") == got {
+			return lines
 		}
 	}
 	return nil
+}
+
+// roomPromptLines is a prompt of "who: words" lines split on the room's people (a room's ask of its
+// agent, shared/room.ts · roomPromptLine); nil at home, or when its first line names nobody.
+func (s *Store) roomPromptLines(text string) []looseLine {
+	people := s.roomPeople()
+	if len(people) == 0 {
+		return nil
+	}
+	split := chatLinesMin(strings.TrimSpace(text), people, 1)
+	if split == nil {
+		return nil
+	}
+	out := make([]looseLine, len(split))
+	for i, l := range split {
+		out[i] = looseLine{text: strings.TrimSpace(l.text), who: l.name}
+	}
+	return out
+}
+
+// roomPeople is who may have said a prompt in this room: its owner, this viewer, and everyone the
+// pile and the agents' makers name. nil at home, where every prompt is the one person's.
+func (s *Store) roomPeople() []string {
+	seen := map[string]bool{}
+	var out []string
+	add := func(n string) {
+		if n = strings.TrimSpace(n); n != "" && !seen[n] {
+			seen[n] = true
+			out = append(out, n)
+		}
+	}
+	for _, w := range s.loose.words {
+		add(w.Who)
+	}
+	for _, t := range s.loose.taken {
+		for _, w := range t.Who {
+			add(w)
+		}
+	}
+	if ws := s.openWorkspace(); ws != nil {
+		for _, a := range ws.Agents {
+			add(a.MadeBy)
+		}
+	}
+	if s.member == nil && len(out) == 0 {
+		return nil
+	}
+	if s.member != nil {
+		add(s.member.owner)
+	}
+	add(s.looseWho())
+	return out
 }

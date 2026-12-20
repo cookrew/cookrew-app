@@ -263,7 +263,7 @@ func TestLooseWordsCarryTheirSpeaker(t *testing.T) {
 	}
 	// The prompt the Mac sends (main/loose-words.ts · takenPrompt) splits back into the three bubbles.
 	ps := s.loosePrompts(reviewer, roundPrompt{text: "anvztor: 帮我处理一下这个issue\ndrej: 最后导出报告\ndrej: 看一下", at: 3})
-	if len(ps) != 3 || ps[0].text != "anvztor: 帮我处理一下这个issue" || ps[2].text != "drej: 看一下" {
+	if len(ps) != 3 || ps[0].text != "帮我处理一下这个issue" || ps[0].who != "anvztor" || ps[2].text != "看一下" || ps[2].who != "drej" {
 		t.Fatalf("bubbles %+v", ps)
 	}
 }

@@ -231,10 +231,13 @@ func (s *Store) chatFoldedWords(c *ui.Context, k Ink, id chatBubbleKey, state ch
 // +N lines" inside it until a press on it opens it.
 func (s *Store) chatPromptBubble(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent, p roundPrompt, maxW float32, queued bool) {
 	const padX, padY = 11, 6
+	from, person := s.promptSpeaker(ws, p)
 	name := "You"
-	from := senderAgent(ws, p)
-	if from != nil {
+	switch {
+	case from != nil:
 		name = from.Name
+	case person != "":
+		name = person
 	}
 	id := chatBubbleKey{kind: chatPromptBubble, turn: p.part, at: p.at, text: p.text}
 	state := s.chatBubble(c, a.ID, id)
@@ -246,7 +249,7 @@ func (s *Store) chatPromptBubble(c *ui.Context, k Ink, ws *FleetWorkspace, a Fle
 	}
 	// On a phone the owner's own words need no name and no face: one person holds it, as in any
 	// messenger (owner 12-17 L260: every prompt carried "You" and a Y). Another agent's prompt keeps both.
-	mine := from == nil && s.stageW > 0 && s.stageW <= p6NarrowW
+	mine := from == nil && person == "" && s.stageW > 0 && s.stageW <= p6NarrowW
 	row.Children(func() {
 		ui.Column(c).AlignItems(ui.End).Gap(2).Children(func() {
 			if k.sorbet != nil && p.part == 1 {
@@ -254,6 +257,9 @@ func (s *Store) chatPromptBubble(c *ui.Context, k Ink, ws *FleetWorkspace, a Fle
 					brandSymbol(c, 17)
 					ui.Text(c, "Prompt for @"+a.Name).Font(sorbetHeavy).FontSize(sorbetMeta).TextColor(k.Ink).SingleLine().Shrink(1)
 				})
+				if person != "" {
+					ui.Text(c, name).Font(Mono).FontSize(10.5).TextColor(k.Muted).NoWrap()
+				}
 			} else if mine {
 				steadyGap(c)
 			} else {
@@ -298,10 +304,43 @@ func (s *Store) chatPromptBubble(c *ui.Context, k Ink, ws *FleetWorkspace, a Fle
 				})
 			})
 		})
-		if mine {
+		switch {
+		case mine:
 			steadyGap(c)
-		} else {
+		case person != "":
+			personBadge(c, k, person)
+		default:
 			s.slipFace(c, k, from, 24)
 		}
+	})
+}
+
+// promptSpeaker is who a prompt bubble is from: the agent that sent it, else the person ("" for
+// the viewer's own words). In a room a prompt nobody signed is the owner's, typed at the agent
+// (a member's words reach it as a handover or a room line, each naming its speaker).
+func (s *Store) promptSpeaker(ws *FleetWorkspace, p roundPrompt) (*FleetAgent, string) {
+	if from := senderAgent(ws, p); from != nil {
+		return from, ""
+	}
+	person := p.who
+	if person == "" && s.member != nil {
+		person = s.member.owner
+	}
+	if person == s.looseWho() {
+		person = ""
+	}
+	return nil, person
+}
+
+// personBadge is a person's face beside their words: their initials in a round (as a waiting word's).
+func personBadge(c *ui.Context, k Ink, who string) {
+	if k.sorbet != nil {
+		ui.Box(c).Size(26, 26).Radius(k.R(13)).Background(k.sorbet.black).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			ui.Text(c, consoleInitials(who)).Font(sorbetHeavy).FontSize(sorbetBadge).TextColor(k.sorbet.white).NoWrap()
+		})
+		return
+	}
+	ui.Box(c).Size(24, 24).Radius(k.FaceR(12)).Background(k.SealFill).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		ui.Text(c, consoleInitials(who)).Font(Mono).FontSize(9.5).FontWeight(700).TextColor(k.OnSeal).NoWrap()
 	})
 }
