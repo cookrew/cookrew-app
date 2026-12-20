@@ -14,6 +14,7 @@ export const VERBS = ['claim', 'release', 'edit', 'done', 'sub', 'assign', 'foll
 /** How many artifacts a line keeps (the newest). */
 export const MAX_ARTIFACTS = 6
 const MAX_TEXT = 160
+/** How many unfinished lines a board holds. Finished lines stay on the sheet and do not count. */
 const MAX_LINES = 500
 const MAX_LOG = 80
 
@@ -69,7 +70,7 @@ function add(doc, who, rest, via) {
   if (auto) {
     return { patch: { lines: withLine(doc.lines, auto.id, { text, via: null, localOnly: true, by: who }) }, result: ok(`${who} took over ${auto.id}`, auto.id) }
   }
-  if (doc.lines.length >= MAX_LINES) return { result: no(409, 'this board is full') }
+  if (doc.lines.filter((l) => l.status !== 'done').length >= MAX_LINES) return { result: no(409, 'this board is full: 500 lines are not done') }
   const coordinator = kindOf(doc, who) === 'coordinator'
   const { line, next } = newLine(doc, { text, lane: coordinator ? laneOf(doc, who) : 'work', claim: who, status: 'doing', by: who, via })
   return { patch: { lines: [...doc.lines, line], next }, result: ok(`${who} added and holds ${line.id}`, line.id) }

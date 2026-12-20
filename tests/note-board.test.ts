@@ -53,6 +53,28 @@ describe('an executor', () => {
   })
 })
 
+describe('a board with a long past', () => {
+  it('takes a new line while fewer than 500 are unfinished, however many are done', () => {
+    let doc = emptyDoc()
+    for (let n = 1; n <= 500; n++) {
+      doc = applyOp(doc, { input: 'new', value: `Remy: task ${n}` }, T).doc
+      doc = applyOp(doc, { input: `L${n}`, value: 'Remy: done ok' }, T).doc
+    }
+    expect(doc.lines.length).toBe(500)
+    const next = applyOp(doc, { input: 'new', value: 'Remy: one more' }, T)
+    expect(next.result).toMatchObject({ ok: true, line: 'L501' })
+    expect(next.doc.lines.length).toBe(501)
+  })
+
+  it('is full at 500 unfinished lines', () => {
+    let doc = emptyDoc()
+    for (let n = 1; n <= 500; n++) doc = applyOp(doc, { input: 'new', value: `Agent ${n}: task` }, T).doc
+    const refused = applyOp(doc, { input: 'new', value: 'Late: one more' }, T).result
+    expect([refused.ok, refused.code]).toEqual([false, 409])
+    expect(refused.msg).toContain('full')
+  })
+})
+
 describe('an orchestrator', () => {
   const split = (): [string, string][] => [
     ['join', 'Atlas: orchestrator'],
