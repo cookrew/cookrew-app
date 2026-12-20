@@ -156,23 +156,19 @@ func (s *Store) fullKeyFor(card Card) cardKey {
 }
 
 // pageKeys is what a place showing an artifact under its own small head offers beside the page's:
-// the panel under a transcript opens it in full and folds away; a float has its own head for both.
+// the panel under a transcript folds away; a float has its own head for its pin and ×.
 type pageKeys struct {
-	open bool   // ⤢ opens the artifact in full
 	away func() // × folds the place away; nil where the place has its own
 }
 
-// placeKeys is the round keys of an artifact's small head (the panel under a transcript, a float):
-// [⤢ Open in full] [⛶ Full screen] [× Close], the card's own keys in the card's own look.
+// placeKeys is the round keys of an artifact's small head (the panel under a transcript, a float),
+// the desk head's four less back (owner 12-20: back, pin, full screen, close, nothing else):
+// [📌 Pin] [⛶ Full screen] [× Close] on the panel, [⛶ Full screen] alone under a float's own head.
 func (s *Store) placeKeys(t thing, card Card) []cardKey {
 	pk := s.pageAt
 	var keys []cardKey
-	if pk.open {
-		id := t.ID
-		keys = append(keys, cardKey{id: "page-open-" + id, label: "Open " + t.Title + " in full", glyph: keyGlyph("expand"), do: func() {
-			s.deep.arts.open, s.deep.arts.openFor = "", ""
-			s.openItem(id)
-		}})
+	if pk.away != nil {
+		keys = append(keys, cardKey{id: "page-pin-" + t.ID}) // the pin's place (pinButton draws it)
 	}
 	keys = append(keys, s.fullKeyFor(card))
 	if pk.away != nil {
@@ -181,11 +177,15 @@ func (s *Store) placeKeys(t thing, card Card) []cardKey {
 	return keys
 }
 
-// keysPill draws keys in one pill where it stands in a row.
-func keysPill(c *ui.Context, k Ink, key string, keys []cardKey) ui.Element {
+// keysPill draws keys in one pill where it stands in a row; a key with no glyph is t's pin.
+func (s *Store) keysPill(c *ui.Context, k Ink, key string, t thing, keys []cardKey) ui.Element {
 	return ui.Row(c.Key(key)).Height(fullKeyD+4).Padding(2).Gap(2).AlignItems(ui.Center).Radius(k.R(999)).
 		Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Shrink(0).Children(func() {
 		for _, key := range keys {
+			if key.glyph == nil {
+				s.pinButton(c, k, key.id, t.ID, t.Title).Size(fullKeyD, fullKeyD).Radius(k.R(fullKeyD / 2))
+				continue
+			}
 			cardKeyEl(c, k, key)
 		}
 	})

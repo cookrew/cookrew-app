@@ -30,7 +30,7 @@ func itemAddrExtra(card Card, plus bool) float64 {
 	if plus {
 		extra = itemAddrGap + itemRoundBtn
 	}
-	if len(browserTabs(card)) > 1 {
+	if plus && len(browserTabs(card)) > 1 {
 		extra += itemAddrGap + itemPillW
 	}
 	return extra
@@ -78,7 +78,7 @@ func (s *Store) itemBrowserWho(c *ui.Context, k Ink, t thing, card Card, g p6Ite
 		if plus {
 			itemRound(c, k, "plus", "browser-New tab", "New tab", func() { s.patchBrowser(card.ID, addTabPatch(card, newTabID())) })
 		}
-		if len(browserTabs(card)) > 1 {
+		if plus && len(browserTabs(card)) > 1 { // a desk's head has no tabs' pill: the strip shows the tabs
 			s.browserTabsPill(c, k, card).Height(f(itemRoundBtn)).Radius(k.R(itemRoundBtn / 2))
 		}
 	}), g.who[0], g.who[1])

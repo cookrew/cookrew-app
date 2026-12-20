@@ -40,48 +40,30 @@ func TestHeadToolbarIsOneRowOnBothCards(t *testing.T) {
 	s.openItem("rr-browser")
 	settle()
 	shelfShot(tt, "head-artifact.png")
-	itemClose, ok := tt.Find("Close Release notes")
-	if !ok {
-		t.Fatalf("no close key on the page's head: %q", tt.Texts())
-	}
-	if itemClose != agentClose {
-		t.Fatalf("the window keys moved between the cards: agent %v, artifact %v", agentClose, itemClose)
-	}
-	for _, label := range []string{"New tab", "Pin Release notes", "Full screen", "Expand"} {
-		if !onRow(tt, label, itemClose.Y) {
-			t.Fatalf("no %q on the page's toolbar row (y %v)", label, itemClose.Y)
+	// Owner 12-20: the artifact's head is four keys on the agent's toolbar row, in this order:
+	// back, pin, full screen, remove; and nothing else.
+	order := []string{"Back to " + s.fullBackWord(), "Pin Release notes", "Full screen", "Remove Release notes"}
+	var x float32 = -1
+	for _, label := range order {
+		var r ui.Rect
+		ok := false
+		for _, n := range tt.AccessAll() { // the Shelf names its pins too: the one on the toolbar's row
+			if n.Name == label && n.Bounds.Y == agentClose.Y {
+				r, ok = n.Bounds, true
+			}
 		}
+		if !ok || r.X <= x {
+			t.Fatalf("%q not on the toolbar row after the key before it: %v %v (row y %v)", label, r, ok, agentClose.Y)
+		}
+		x = r.X
 	}
-	// Owner 12-20: no ⋯ on an artifact, no ↗ over its page; the holder's face at the top right
-	// opens the menu, which opens the holder, the page in a real browser, and removes it.
-	for _, gone := range []string{"More for Release notes", "Open in your browser"} {
+	if remove, _ := tt.Find("Remove Release notes"); remove.X != agentClose.X {
+		t.Errorf("the artifact's × is not where the agent's stands: %v vs %v", remove, agentClose)
+	}
+	for _, gone := range []string{"New tab", "Expand", "Close Release notes", "More for Release notes", "Open in your browser", "Used by Checker", "2 tabs"} {
 		if _, ok := tt.Find(gone); ok {
 			t.Errorf("the artifact still shows %q", gone)
 		}
-	}
-	face, ok := tt.Find("Used by Checker")
-	if !ok || face.X+face.W > itemClose.X || face.Y > itemClose.Y+itemClose.H {
-		t.Fatalf("no holder's face at the head's top right: %v %v", face, ok)
-	}
-	if err := tt.Click("Used by Checker"); err != nil {
-		t.Fatal(err)
-	}
-	settle()
-	if !s.moreOpen {
-		t.Fatal("the holder's face opened no menu")
-	}
-	shelfShot(tt, "head-artifact-menu.png")
-	for _, row := range []string{"Open Checker", "Open in your browser", "Remove artifact"} {
-		if _, ok := tt.Find(row); !ok {
-			t.Errorf("the menu has no %q", row)
-		}
-	}
-	if err := tt.Click("Open Checker"); err != nil {
-		t.Fatal(err)
-	}
-	settle()
-	if s.full != "rr-checker" || s.moreOpen {
-		t.Fatalf("Open Checker: full %q, menu open %v", s.full, s.moreOpen)
 	}
 }
 

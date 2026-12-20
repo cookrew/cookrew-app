@@ -2,10 +2,9 @@ package app
 
 import "testing"
 
-// The owner's 12-15 ask: an artifact in full and an agent in full are one card. On a desk
-// with the merged dock the artifact's head carries the agent's keys, back and close, in the
-// same pill; × closes the view and removes nothing; removing is the ⋯ menu's, as retiring is.
-func TestArtifactAndAgentShareTheCardsKeys(t *testing.T) {
+// An artifact in full and an agent in full are one card (owner 12-15); on a desk the artifact's
+// head is four keys (owner 12-20): back leaves the view, × removes the artifact after the confirm.
+func TestArtifactHeadIsFourKeys(t *testing.T) {
 	s, tt, settle := mergedDockWorld(t, 1180)
 
 	s.openItem("rr-note")
@@ -13,36 +12,31 @@ func TestArtifactAndAgentShareTheCardsKeys(t *testing.T) {
 	if _, ok := tt.Find("Back to artifacts"); ok {
 		t.Fatal("the artifact still has its own floating back pill")
 	}
-	if _, ok := tt.Find("Remove release-checklist"); ok {
-		t.Fatal("the artifact's head still deletes with its ×")
+	if !findPrefix(tt, "Back to ") {
+		t.Fatal("no back key on the artifact's head")
 	}
-	for _, label := range []string{"Close release-checklist"} {
+	for _, label := range []string{"Pin release-checklist", "Full screen", "Remove release-checklist"} {
 		if _, ok := tt.Find(label); !ok {
 			t.Fatalf("no %q key on the artifact's head", label)
 		}
 	}
-	if !findPrefix(tt, "Back to ") {
-		t.Fatal("no back key on the artifact's head")
+	for _, gone := range []string{"Close release-checklist", "Expand", "More for release-checklist", "Used by Planner"} {
+		if _, ok := tt.Find(gone); ok {
+			t.Errorf("the artifact's head still has %q", gone)
+		}
 	}
 
-	// ⋯ holds Remove artifact, as it holds Retire agent.
-	s.moreOpen = true
-	settle()
-	if _, ok := tt.Find("Remove artifact"); !ok {
-		t.Fatal("the ⋯ menu offers no Remove for the artifact in full")
-	}
-	s.moreOpen = false
-	settle()
-
-	if err := tt.Click("Close release-checklist"); err != nil {
+	if err := tt.Click("Remove release-checklist"); err != nil {
 		t.Fatal(err)
 	}
 	settle()
-	if s.item != "" || s.closing != "" || s.stop != StopAgents {
-		t.Fatalf("× must close the view and remove nothing: item %q, closing %q, stop %v", s.item, s.closing, s.stop)
+	if s.closing != "rr-note" {
+		t.Fatalf("× did not ask to remove the note: closing %q", s.closing)
 	}
+	s.closing = ""
+	settle()
 
-	// The agent's sheet has the same pill, the same keys.
+	// The agent's sheet keeps its own keys.
 	a := s.openWorkspace().Agents[0]
 	s.openFull(a.ID)
 	settle()
