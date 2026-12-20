@@ -23,6 +23,7 @@ type cardsSource struct {
 	calls    []string
 	tuneRead int
 	tuneErr  bool              // the tune cannot be read (a refusal, as a room's member gets)
+	noteErr  bool              // a note's save is refused
 	refuse   map[string]string // a rename's refusal, by name asked
 	secrets  map[string]source.SecretListing
 	note     string // the note's body, as node:update left it
@@ -187,6 +188,9 @@ func (c *cardsSource) SecretPut(_ context.Context, name, value string, served bo
 
 func (c *cardsSource) UpdateNode(_ context.Context, id string, patch map[string]any) error {
 	c.log("update %s", id)
+	if c.noteErr {
+		return errors.New("Not found (404)")
+	}
 	c.cmu.Lock()
 	if s, ok := patch["content"].(string); ok {
 		c.note = s

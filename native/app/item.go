@@ -366,6 +366,7 @@ type p6ItemHead struct {
 type noteEdit struct {
 	id    string
 	draft string
+	typed string // the editor's words as they stood when it was closed: a refused save opens it on them again
 	busy  bool
 }
 
@@ -407,6 +408,7 @@ func (s *Store) noteBodyIn(c *ui.Context, k Ink, t thing, card *Card, w, h float
 		area := imeTextAreaBase(c.Key("note-edit-"+t.ID), &e.draft).Label("Note text").Font(Mono).FontSize(13).LineHeight(1.5).
 			TextColor(k.Ink).CaretColor(k.Ink).Absolute().Left(14).Top(40).Size(w-28, h-50).AutoFocus()
 		if c.Shortcut(0, ui.KeyEscape) {
+			e.typed = e.draft
 			if len(secretSlotsOf(content)) > 0 {
 				// A secret note's editor holds its words; its slots stay lines of their own (withWords).
 				if e.draft == withoutSlotLines(content) {
@@ -458,7 +460,7 @@ func (s *Store) saveNote(e *noteEdit, was string) {
 		return
 	}
 	e.busy = true
-	id, words := e.id, e.draft
+	id, words, typed := e.id, e.draft, e.typed
 	// The canvas shows the words at once; the daemon's state follows.
 	if card := s.itemCard(id); card != nil {
 		card.Content = words
@@ -468,7 +470,21 @@ func (s *Store) saveNote(e *noteEdit, was string) {
 		ctx, cancel := context.WithTimeout(s.ctx, 15*time.Second)
 		defer cancel()
 		if err := nodes.UpdateNode(ctx, id, map[string]any{"content": words}); err != nil {
-			s.update(func() { s.Err = "Could not save the note: " + err.Error() })
+			s.update(func() { s.noteNotSaved(id, was, words, typed, err) })
 		}
 	}()
+}
+
+// noteNotSaved is a save the machine refused: the card goes back to the words
+// it holds, and the editor opens again on what was typed, so nothing typed is
+// lost to the next read of the machine. A person who has moved on to another
+// card, or is typing in the note again, is left where they are.
+func (s *Store) noteNotSaved(id, was, words, typed string, err error) {
+	s.Err = "Could not save the note: " + err.Error()
+	if card := s.itemCard(id); card != nil && card.Content == words {
+		card.Content = was
+	}
+	if s.item == id && s.noteEdit == nil {
+		s.noteEdit = &noteEdit{id: id, draft: typed}
+	}
 }
