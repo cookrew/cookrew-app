@@ -23,8 +23,11 @@ export interface ReattachDeps<S> {
   attachedHere?(agentId: string): void
 }
 
-export function reattachDelivery<S>(deps: ReattachDeps<S>): (agentId: string, prompt: string, stillValid: () => boolean) => Promise<boolean> {
-  return async (agentId, prompt, stillValid) => {
+/** Without `stillValid` the delivery is always still wanted. */
+const ALWAYS = (): boolean => true
+
+export function reattachDelivery<S>(deps: ReattachDeps<S>): (agentId: string, prompt: string, stillValid?: () => boolean) => Promise<boolean> {
+  return async (agentId, prompt, stillValid = ALWAYS) => {
     const held = deps.session(agentId)
     if (held !== undefined) return deps.type(held, prompt, stillValid)
     // A delivery cancelled before the attach starts none.
