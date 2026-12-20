@@ -1,4 +1,5 @@
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
+import net from 'node:net'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -138,10 +139,36 @@ describe('the CLI with no app to reach', () => {
     const run = spawnSync(process.execPath, [CLI, 'list'], {
       encoding: 'utf8',
       timeout: 15_000,
-      env: { ...process.env, COOKREW_SOCKET: testSocketPath(scratch(), 'nobody.sock'), COOKREW_TERMINAL_ID: '' }
+      env: { ...process.env, COOKREW_SOCKET: testSocketPath(scratch(), 'nobody.sock'), COOKREW_TERMINAL_ID: '', COOKREW_CLI_WAIT_MS: '0' }
     })
     expect(run.status).toBe(1)
     expect(run.stderr).toMatch(/Cannot reach the Cookrew app \(\w+\)\. Is it running\?/)
+  })
+
+  it('waits out an app that is restarting, and sends once it is back', { timeout: 15_000 }, async () => {
+    const socketPath = testSocketPath(scratch(), 'later.sock')
+    const child = spawn(process.execPath, [CLI, 'list'], {
+      env: { ...process.env, COOKREW_SOCKET: socketPath, COOKREW_TERMINAL_ID: '', COOKREW_CLI_WAIT_MS: '10000' }
+    })
+    let stdout = ''
+    let stderr = ''
+    child.stdout.on('data', (chunk) => (stdout += chunk))
+    child.stderr.on('data', (chunk) => (stderr += chunk))
+    await new Promise((resolve) => setTimeout(resolve, 1200))
+    const requests: string[] = []
+    const server = net.createServer((socket) => {
+      socket.on('data', (chunk) => {
+        requests.push(chunk.toString('utf8'))
+        socket.write(JSON.stringify({ id: 'x', ok: true, output: 'back' }) + '\n')
+      })
+    })
+    await new Promise<void>((resolve) => server.listen(socketPath, resolve))
+    const code = await new Promise((resolve) => child.on('exit', resolve))
+    server.close()
+    expect(code).toBe(0)
+    expect(stdout.trim()).toBe('back')
+    expect(stderr).toMatch(/not answering \(ENOENT\); waiting/)
+    expect(requests).toHaveLength(1)
   })
 
   // Windows, on any host: the CLI reads process.platform when it fails, so it is
@@ -150,7 +177,7 @@ describe('the CLI with no app to reach', () => {
     spawnSync(process.execPath, ['--import', "data:text/javascript,Object.defineProperty(process,'platform',{value:'win32'})", CLI, 'list'], {
       encoding: 'utf8',
       timeout: 15_000,
-      env: { ...process.env, COOKREW_SOCKET: socket, COOKREW_TERMINAL_ID: '' }
+      env: { ...process.env, COOKREW_SOCKET: socket, COOKREW_TERMINAL_ID: '', COOKREW_CLI_WAIT_MS: '0' }
     })
 
   it('on Windows: the native app\'s pipe asks whether the app is running', () => {

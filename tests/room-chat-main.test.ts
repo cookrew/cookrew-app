@@ -112,6 +112,43 @@ describe('whose room, and which line', () => {
   })
 })
 
+describe('opening a Room costs one sandbox round trip', () => {
+  it('asks the room’s info and its messages at once', async () => {
+    let messagesAsked: () => void = () => undefined
+    const asked = new Promise<void>((resolve) => (messagesAsked = resolve))
+    // api/room answers only once the messages were asked: a read that waits for the info first never ends.
+    const owner = vi.fn(async (_d: string, method: 'GET' | 'POST', route: string) => {
+      if (route === 'api/room') await asked
+      else messagesAsked()
+      return routed(method, route)
+    })
+    const { chat } = chatAs('anvztor', [view()], guestOf(routed), owner)
+    const read = await chat.room('sand1')
+    expect(read.ok && read.value.messages.map((one) => one.id)).toEqual([1])
+  })
+
+  it('a read and a watch opened together share one registry read', async () => {
+    let answer: (value: { ok: true; value: RoomView[] }) => void = () => undefined
+    const rooms = vi.fn(() => new Promise<{ ok: true; value: RoomView[] }>((resolve) => (answer = resolve)))
+    const chat = createRoomChat({
+      rooms,
+      share: async () => ({ ok: false, error: 'x' }),
+      leave: async () => ({ ok: true, value: true }),
+      self: () => 'anvztor',
+      ownerCall: async (_d, method, route) => routed(method, route),
+      guest: guestOf(routed),
+      push: () => undefined,
+      sleep: () => new Promise(() => undefined)
+    })
+    const reading = chat.room('sand1')
+    const watching = chat.watch('sand1', 0)
+    answer({ ok: true, value: [view()] })
+    expect((await reading).ok).toBe(true)
+    expect(await watching).toBe(true)
+    expect(rooms).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('words into the room', () => {
   it('a line without @agent is a post; with @agent it is an ask — and neither path takes the other’s words', async () => {
     const { chat, guest } = chatAs('mira', [view()])

@@ -4332,7 +4332,23 @@ function startSandboxBoot(): void {
     // this app's own (Conductor, TODO, pinned apps): nobody reaches a sandbox
     // before its boot, so they stay where they are (sandbox-seed.ts).
     adoptSeed: (workspaceId, name, dir) =>
-      takeSeedOver({ store, addDir: addWorkspaceDir, setPrimary: setPrimaryDir, removeDir: removeWorkspaceDir }, workspaceId, name, dir),
+      takeSeedOver(
+        {
+          store,
+          addDir: addWorkspaceDir,
+          setPrimary: setPrimaryDir,
+          removeDir: removeWorkspaceDir,
+          // Not started yet (a sandbox has no viewer before its boot): its folder is only a field.
+          moveCard: (cardId, to) => {
+            if (ptys.get(cardId)) return false
+            store.updateNodeUnsafe(cardId, { cwd: to })
+            return true
+          }
+        },
+        workspaceId,
+        name,
+        dir
+      ),
     cards: (workspaceId) => store.workspaceState(workspaceId).nodes.flatMap((node) => (node.kind === 'terminal' ? [{ id: node.id, name: node.name }] : [])),
     createCard: (card) => createTerminal({ preset: card.preset, name: card.name, cwd: card.cwd, ...(card.prompt ? { prompt: card.prompt } : {}) }),
     // Viewed once: its session starts and keeps running after the mirror lingers out.
