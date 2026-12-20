@@ -87,6 +87,11 @@ export interface SandboxBootDeps {
   adoptSeed?(workspaceId: string, name: string, dir: string): boolean
   cards(workspaceId: string): readonly { id: string; name: string }[]
   createCard(input: { preset: string; name: string; cwd: string; prompt?: string }): { id: string }
+  /**
+   * Start a card's agent now. A saved card starts when someone views it, and a
+   * sandbox has no viewer: its Conductor never ran, and @Conductor went unanswered.
+   */
+  wake?(cardId: string): void
   sleep(ms: number): Promise<void>
   now(): number
 }
@@ -307,6 +312,7 @@ export async function runSandboxBoot(deps: SandboxBootDeps): Promise<BootOutcome
     mark('workspace', { workspaceId: workspaceStep(deps, boot) })
     const cardId = agentStep(deps, boot, progress.workspaceId ?? '')
     if (cardId !== null) mark('agent', { cardId })
+    for (const card of deps.cards(progress.workspaceId ?? '')) deps.wake?.(card.id)
     mark('ready')
     return { step: 'ready' }
   } catch (error) {

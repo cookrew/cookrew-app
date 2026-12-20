@@ -24,10 +24,20 @@ type guestDesk struct {
 	srv   *httptest.Server
 	mu    sync.Mutex
 	asked []string
+	// keyAfter: the key is held only from this boot on (main's key round landing late).
+	keyAfter, boots int
 }
 
-func (g *guestDesk) GuestBoot(context.Context, string) (string, error) { return g.key, nil }
-func (g *guestDesk) GuestDoor() http.RoundTripper                      { return guestRewrite{g} }
+func (g *guestDesk) GuestBoot(context.Context, string) (string, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.boots++
+	if g.boots <= g.keyAfter {
+		return "", nil
+	}
+	return g.key, nil
+}
+func (g *guestDesk) GuestDoor() http.RoundTripper { return guestRewrite{g} }
 
 // guestRewrite carries a call on the guest's door to the fake machine: the
 // relay's path form on the guest's origin, as main's door reads it.
@@ -192,8 +202,35 @@ func TestP6GuestOpensTheMachinesApp(t *testing.T) {
 	}
 }
 
-// No key held for it yet: the window leaves it and says why (machine-guest-words.ts · no-key).
+// shortKeyWait makes the press's wait for a key test-sized.
+func shortKeyWait(t *testing.T) {
+	wait, every := guestKeyWait, guestKeyEvery
+	guestKeyWait, guestKeyEvery = 300*time.Millisecond, 20*time.Millisecond
+	t.Cleanup(func() { guestKeyWait, guestKeyEvery = wait, every })
+}
+
+// A sandbox just Ready has no key here until main's round lands: the press waits
+// for it, opening, and goes in, with no "can't be opened yet" (owner 12-20).
+func TestP6GuestWaitsForItsKey(t *testing.T) {
+	shortKeyWait(t)
+	s, desk, view, wait, other := guestFlow(t, "K-late", nil)
+	desk.keyAfter = 3
+	s.enterMachine(other.ID)
+	wait("the machine's app", func() bool { return s.p6.guest != nil && s.p6.guest.state == "open" })
+	if s.p6.left != "" || view.HasText("can’t be opened yet") {
+		t.Fatalf("left with %q", s.p6.left)
+	}
+	desk.mu.Lock()
+	boots := desk.boots
+	desk.mu.Unlock()
+	if boots != 4 {
+		t.Fatalf("asked for the key %d times, want 4", boots)
+	}
+}
+
+// No key held for it, however long it waits: the window leaves it and says why (machine-guest-words.ts · no-key).
 func TestP6GuestWithNoKey(t *testing.T) {
+	shortKeyWait(t)
 	s, _, view, wait, other := guestFlow(t, "", nil)
 	s.enterMachine(other.ID)
 	wait("the leave", func() bool { return s.p6.guest == nil })

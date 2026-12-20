@@ -187,6 +187,20 @@ describe('runSandboxBoot', () => {
     expect(w.states[w.states.length - 1]).toMatchObject({ step: 'ready', workspaceId: 'ws-1', cardId: 'card-7' })
   })
 
+  // 12-20: a saved card starts only when viewed; a sandbox has no viewer, so its Conductor never ran.
+  it('starts every agent on the workspace, the Conductor with the boot agent', async () => {
+    const w = world({
+      signedIn: true,
+      live: { magpie: true, magpieRemote: true },
+      workspaces: [{ id: 'ws-1', name: 'Sandbox 2' }],
+      cards: [{ id: 'conductor', name: 'Conductor' }, { id: 'card-7', name: 'Claude' }]
+    })
+    const woke: string[] = []
+    w.deps.wake = (id) => void woke.push(id)
+    expect(await runSandboxBoot(w.deps)).toEqual({ step: 'ready' })
+    expect(woke).toEqual(['conductor', 'card-7'])
+  })
+
   it('a refused join is a sentence in state.json, and the code is gone all the same', async () => {
     const w = world({ join: { ok: false, why: 'That code was already used.' } })
     const outcome = await runSandboxBoot(w.deps)
