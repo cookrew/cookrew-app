@@ -191,6 +191,8 @@ export interface StreamBlocksRequest {
    * stream grows. `after` wins if both are given.
    */
   before?: string
+  /** With neither cursor, take the newest page for a transcript opening. */
+  newest?: boolean
   limit?: number
 }
 
@@ -526,7 +528,8 @@ export function createStreamReader(deps: StreamReaderDeps): StreamReader {
         // asked for the page before block 3 must never be handed block 4.
         return { blocks: window(Math.max(0, at - limit), at), total, missing }
       }
-      return { blocks: window(0, limit), total, missing }
+      const start = request.newest === true ? Math.max(0, total - limit) : 0
+      return { blocks: window(start, start + limit), total, missing }
     },
 
     async tail(terminalId, options = {}) {

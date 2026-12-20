@@ -131,6 +131,10 @@ describe('windowRows — the paging rule, over index rows', () => {
     expect(windowRows(rows, { limit: 2 }, 20).rows.map((r) => r.ordinal)).toEqual([1, 2])
   })
 
+  it('takes the newest readable blocks when opening a transcript', () => {
+    expect(windowRows(rows, { newest: true, limit: 3 }, 20).rows.map((r) => r.ordinal)).toEqual([2, 4, 5])
+  })
+
   it('pages forward from `after` and backward from `before`, short at the ends', () => {
     expect(windowRows(rows, { after: 'id-1', limit: 2 }, 20).rows.map((r) => r.ordinal)).toEqual([2, 4])
     expect(windowRows(rows, { before: 'id-2', limit: 5 }, 20).rows.map((r) => r.ordinal)).toEqual([1])

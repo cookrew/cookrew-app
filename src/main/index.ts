@@ -11377,7 +11377,9 @@ function registerIpc(handlers: RestoreHandlers): void {
   // trace:latest-watch already says "this card's record changed", and the
   // bridge transport rides it to re-read the tail and the marks. One watcher,
   // not two.
-  ipcMain.handle('stream:open', (_e, terminalId: string) => streamOpen(terminalId, streamIpcDeps))
+  ipcMain.handle('stream:open', (_e, terminalId: string, includeWindow?: unknown) =>
+    streamOpen(terminalId, streamIpcDeps, includeWindow === true)
+  )
   ipcMain.handle('stream:index', (_e, terminalId: string, request?: unknown) =>
     streamIndex(terminalId, (request ?? {}) as StreamCursorRequest, streamIpcDeps)
   )
