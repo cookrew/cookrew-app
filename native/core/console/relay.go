@@ -363,8 +363,6 @@ func (r *Relay) plain(req *http.Request) (*http.Response, error) {
 	return r.transport().RoundTrip(out)
 }
 
-const sealedBodyMax = 8 << 20
-
 func (r *Relay) sendSealed(req *http.Request, link *seal2.Link, path string) (*http.Response, error) {
 	headers := map[string]string{}
 	for k, v := range req.Header {
@@ -374,14 +372,14 @@ func (r *Relay) sendSealed(req *http.Request, link *seal2.Link, path string) (*h
 	}
 	// The relay's session is the relay's: the machine never gets it, sealed or not.
 	delete(headers, RelaySessionHeader)
-	var body []byte
+	// The body goes up as it is read (seal2 · FetchFrom): it was read whole up to
+	// 8 MB and no further, so a 40 MB file arrived as its first 8 MB, kept as an
+	// artifact of that shorter hash. The machine's own cap answers a body too big.
+	var body io.Reader
 	if req.Body != nil && req.Method != http.MethodGet && req.Method != http.MethodHead {
-		var err error
-		if body, err = io.ReadAll(io.LimitReader(req.Body, sealedBodyMax)); err != nil {
-			return nil, err
-		}
+		body = req.Body
 	}
-	res, err := link.Conn.Fetch(req.Context(), req.Method, path, headers, body)
+	res, err := link.Conn.FetchFrom(req.Context(), req.Method, path, headers, body)
 	if err != nil {
 		return nil, err
 	}
