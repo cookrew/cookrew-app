@@ -115,3 +115,39 @@ func TestRoomMemberLooseWordsOverTheRoomRoute(t *testing.T) {
 		}
 	}
 }
+
+// A ROOM MEMBER ANSWERS A MENU AND STOPS A TURN THROUGH THE ROOM'S ROUTE (L446), never /api/terminal.
+func TestRoomMemberMenuAndStopOverTheRoomRoute(t *testing.T) {
+	var calls []string
+	var bodies []map[string]any
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls = append(calls, r.Method+" "+r.URL.RequestURI())
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		bodies = append(bodies, body)
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+	defer server.Close()
+	client := api.NewConsole(nil)
+	client.Enter(api.Scope{Base: server.URL})
+	remote := &Remote{API: client, RoomLoose: true}
+	ctx := context.Background()
+	res, err := remote.AnswerMenu(ctx, "t-a", MenuAnswer{Menu: "m-1", Act: map[string]any{"kind": "row", "index": 0}, Label: "Yes"})
+	if err != nil || !res.OK {
+		t.Fatalf("menu %+v, %v", res, err)
+	}
+	if err := remote.RoomStop(ctx, "t-a"); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range calls {
+		if c != "POST /api/room/messages" {
+			t.Fatalf("calls %v", calls)
+		}
+	}
+	if bodies[0]["loose"] != "menu" || bodies[0]["terminalId"] != "t-a" || bodies[0]["label"] != "Yes" || bodies[1]["loose"] != "stop" {
+		t.Fatalf("bodies %v", bodies)
+	}
+	if err := (&Remote{API: client}).RoomStop(ctx, "t-a"); err == nil {
+		t.Fatal("an owner's source sent a room stop")
+	}
+}

@@ -342,3 +342,32 @@ func TestRoomMemberAtNamePromptsThatAgent(t *testing.T) {
 		t.Fatalf("collaboration off says %q", got)
 	}
 }
+
+// A MEMBER STOPS A RUNNING AGENT FROM THE FEED, AND THE FEED SAYS WHO ANSWERED (L446).
+func TestRoomMemberStopAndWhoAnswered(t *testing.T) {
+	s, _, tt, _, cancel := looseStore(t)
+	defer cancel()
+	if _, ok := tt.Access("Stop Reviewer"); ok {
+		t.Fatal("the owner's feed grew a Stop")
+	}
+	s.member = &roomMember{owner: "anvztor", say: func(string, func(string)) {}}
+	var reviewer FleetAgent
+	for _, a := range s.openWorkspace().Agents {
+		if a.Name == "Reviewer" {
+			reviewer = a
+		}
+	}
+	s.loose.acts = []source.LooseAct{{TerminalID: reviewer.ID, At: float64(time.Now().UnixMilli()), Who: "tutu365", Act: "answered", Words: "Yes"}}
+	tt.Frame()
+	tt.Frame()
+	if _, ok := tt.Access("Stop Reviewer"); !ok {
+		t.Fatalf("no Stop on the member's running agent: %q", tt.Texts())
+	}
+	if !tt.HasText("tutu365 answered “Yes”") {
+		t.Fatalf("the feed does not say who answered: %q", tt.Texts())
+	}
+	if got := menuActLabel(&WaitChoice{Options: []WaitOption{{Label: "Yes"}, {Label: "No"}}}, map[string]any{"kind": "row", "index": 1}); got != "No" {
+		t.Fatalf("label %q", got)
+	}
+	shot(t, tt, "member-stop-acts.png")
+}

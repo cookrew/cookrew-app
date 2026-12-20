@@ -40,10 +40,25 @@ export interface LooseTake {
   who?: string[]
 }
 
+/**
+ * Who answered an agent's question, or stopped its turn, in a room (L446): the feed says it
+ * under that agent, since more than one person may act on the same agent. A sandbox only.
+ */
+export interface LooseAct {
+  terminalId: string
+  at: number
+  who: string
+  /** answered | stopped */
+  act: string
+  /** The answer as its giver saw it (the row's words), short; "" when not known. */
+  words?: string
+}
+
 interface Book {
   next: number
   loose: LooseWord[]
   taken: LooseTake[]
+  acts?: LooseAct[]
 }
 
 const WORKSPACE = /^[A-Za-z0-9_-]{1,80}$/
@@ -51,6 +66,8 @@ const TEXT_MAX = 20_000
 const LOOSE_MAX = 100
 const TAKEN_KEPT = 200
 const WHO_MAX = 80
+const ACTS_KEPT = 50
+const ACT_WORDS_MAX = 120
 /** The speaker of every word on a personal computer: nobody named, so its lines are the words alone. */
 export const PERSONAL_SPEAKER = ''
 
@@ -103,7 +120,8 @@ export class LooseWords {
       book = {
         next: typeof raw.next === 'number' ? raw.next : 1,
         loose: Array.isArray(raw.loose) ? raw.loose.filter((w) => typeof w?.text === 'string') : [],
-        taken: Array.isArray(raw.taken) ? raw.taken.filter((t) => Array.isArray(t?.texts)) : []
+        taken: Array.isArray(raw.taken) ? raw.taken.filter((t) => Array.isArray(t?.texts)) : [],
+        acts: Array.isArray(raw.acts) ? raw.acts.filter((a) => typeof a?.terminalId === 'string' && typeof a?.who === 'string') : []
       }
     } catch {
       // No file yet, or a torn one: start empty.
@@ -118,9 +136,20 @@ export class LooseWords {
     writeFileAtomic(this.file(workspaceId), JSON.stringify(book))
   }
 
-  list(workspaceId: string): { loose: LooseWord[]; taken: LooseTake[] } {
+  list(workspaceId: string): { loose: LooseWord[]; taken: LooseTake[]; acts: LooseAct[] } {
     const book = this.book(workspaceId)
-    return { loose: [...book.loose], taken: [...book.taken] }
+    return { loose: [...book.loose], taken: [...book.taken], acts: [...(book.acts ?? [])] }
+  }
+
+  /** Who acted on an agent (answered its question, stopped its turn): kept only where people share. */
+  note(workspaceId: string, terminalId: string, who: unknown, act: 'answered' | 'stopped', words?: unknown): LooseAct | null {
+    const said = cleanWho(who)
+    if (!this.shared || !said) return null
+    const shown = typeof words === 'string' ? words.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, ACT_WORDS_MAX) : ''
+    const book = this.book(workspaceId)
+    const one: LooseAct = { terminalId, at: this.now(), who: said, act, ...(shown ? { words: shown } : {}) }
+    this.save(workspaceId, { ...book, acts: [...(book.acts ?? []), one].slice(-ACTS_KEPT) })
+    return one
   }
 
   add(workspaceId: string, text: string, who?: unknown): LooseWord {
@@ -164,6 +193,7 @@ export class LooseWords {
       return { id: book.next + i, at: take.at, text, ...(who ? { who } : {}) }
     })
     this.save(workspaceId, {
+      ...book,
       next: book.next + back.length,
       loose: [...back, ...book.loose],
       taken: book.taken.filter((t) => t !== take && !(t.at === take.at && t.terminalId === take.terminalId))
@@ -182,7 +212,7 @@ export interface LooseDoorDeps {
 }
 
 export interface LooseDoor {
-  list(workspaceId: unknown): { loose: LooseWord[]; taken: LooseTake[] }
+  list(workspaceId: unknown): { loose: LooseWord[]; taken: LooseTake[]; acts: LooseAct[] }
   add(workspaceId: unknown, text: unknown, who?: unknown): LooseWord
   drop(workspaceId: unknown, id: unknown): void
   take(terminalId: unknown, words: unknown, who?: unknown, mayRun?: () => Promise<string | null>): Promise<{ take: LooseTake; dispatchId: string; queued: boolean }>
@@ -194,6 +224,8 @@ export interface LooseDoor {
   takeNew(terminalId: string, words: string, who?: unknown): { prompt: string; giveBack: () => void } | null
   /** The workspace an agent stands in, or null (a room checks an @ stays in its own). */
   workspaceOf(terminalId: string): string | null
+  /** Who answered or stopped an agent, in its workspace's record (a sandbox only, LooseWords.note). */
+  note(terminalId: string, who: unknown, act: 'answered' | 'stopped', words?: unknown): void
 }
 
 /**
@@ -237,6 +269,10 @@ export function looseDoor(words: LooseWords, deps: LooseDoorDeps): LooseDoor {
       const { prompt, take } = words.take(workspaceId, terminalId, said, who)
       return { prompt, giveBack: () => words.giveBack(workspaceId, take) }
     },
-    workspaceOf: (terminalId) => deps.agentWorkspace(terminalId)
+    workspaceOf: (terminalId) => deps.agentWorkspace(terminalId),
+    note: (terminalId, who, act, shown) => {
+      const workspaceId = deps.agentWorkspace(terminalId)
+      if (workspaceId) words.note(workspaceId, terminalId, who, act, shown)
+    }
   }
 }

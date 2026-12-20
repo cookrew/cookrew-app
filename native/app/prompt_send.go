@@ -226,12 +226,26 @@ func (s *Store) answerMenu(id string, menu *WaitChoice, act map[string]any, onRe
 	if !ok {
 		return
 	}
-	answer := source.MenuAnswer{Menu: choiceID(menu), Brief: briefID(menu.About), Act: act}
+	answer := source.MenuAnswer{Menu: choiceID(menu), Brief: briefID(menu.About), Act: act, Label: menuActLabel(menu, act)}
 	go func() {
 		ctx, cancel := context.WithTimeout(s.ctx, 10*time.Second)
 		defer cancel()
 		res, err := pr.AnswerMenu(ctx, id, answer)
 		if err == nil && res.OK {
+			if s.member != nil {
+				s.update(func() { s.loose.at = time.Time{} }) // read who answered soon (room_turn_acts.go)
+			}
+			return
+		}
+		if err != nil && s.member != nil {
+			// A room member refused by the room: its own sentence (collaboration off names the owner).
+			s.update(func() {
+				delete(s.pr.answers, id)
+				s.promptError(s.looseRefusal("Not answered: ", err))
+				if onRefused != nil {
+					onRefused()
+				}
+			})
 			return
 		}
 		reason := "refused"

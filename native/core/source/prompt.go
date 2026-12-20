@@ -54,6 +54,8 @@ type MenuAnswer struct {
 	Menu  string         `json:"menu"`
 	Brief string         `json:"brief,omitempty"`
 	Act   map[string]any `json:"act"`
+	// Label is the answer as its giver saw it (the row's words): a sandbox's feed says who answered what.
+	Label string `json:"label,omitempty"`
 }
 
 // MenuResult is the answer's fate: ok, or moved / refused.
@@ -152,6 +154,12 @@ func (r *Remote) ListPresets(ctx context.Context) ([]Preset, error) {
 
 func (r *Remote) AnswerMenu(ctx context.Context, id string, answer MenuAnswer) (MenuResult, error) {
 	var out MenuResult
+	if r.RoomLoose {
+		// A room member answers through the room's door (main/room/room-loose.ts · turnAct).
+		body := map[string]any{"loose": "menu", "terminalId": id, "answer": answer, "label": answer.Label}
+		err := r.API.Do(ctx, http.MethodPost, roomLoosePath, body, &out)
+		return out, err
+	}
 	err := r.API.Do(ctx, http.MethodPost, r.seatedPath("/api/terminal/"+url.PathEscape(id)+"/menu"), answer, &out)
 	return out, err
 }

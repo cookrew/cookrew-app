@@ -1,6 +1,7 @@
 import type http from 'node:http'
 import { respondJson } from '../mobile-http'
 import type { LooseDoor } from '../loose-words'
+import { answerMenuRequest, parseMenuRequest } from '../menu-answer'
 import type { RoomService } from './room-service'
 
 /**
@@ -15,6 +16,9 @@ import type { RoomService } from './room-service'
  *   POST /api/room/messages {loose:'drop', id}            { ok }            a member: their own words only
  *   POST /api/room/messages {loose:'take', terminalId, text}                an @ takes the pile in
  *
+ *   POST /api/room/messages {loose:'menu', terminalId, answer, label}   an agent's question answered (L446)
+ *   POST /api/room/messages {loose:'stop', terminalId}                  a running turn stopped (L446)
+ *
  * Who said it is the door's answer (the caller's user id), never the body's. A member's take asks an
  * agent, so it stands under the same switch as a member's @agent (room-collab.ts), and only an agent
  * of the room's own workspace takes it.
@@ -24,6 +28,8 @@ import type { RoomService } from './room-service'
 export interface RoomLoose {
   readonly door: LooseDoor
   readonly workspaceId: () => string | null
+  /** A running turn stopped (the Esc a person's Stop is); absent: stop is refused. */
+  readonly stop?: (terminalId: string) => Promise<boolean>
 }
 
 type LooseCaller = { readonly role: 'owner' | 'guest'; readonly username: string }
@@ -59,6 +65,8 @@ interface LooseBody {
   readonly text?: unknown
   readonly id?: unknown
   readonly terminalId?: unknown
+  readonly answer?: unknown
+  readonly label?: unknown
 }
 
 /** POST /api/room/messages with a `loose` op: a word added, taken back, or taken in by an @. */
@@ -74,6 +82,10 @@ export async function looseWrite(
   try {
     if (body.loose === 'drop') {
       dropWord(response, loose.door, workspace, caller, body.id)
+      return
+    }
+    if (body.loose === 'menu' || body.loose === 'stop') {
+      await turnAct(response, room, loose, workspace, caller, body)
       return
     }
     if (body.loose !== 'add' && body.loose !== 'take') {
@@ -139,4 +151,44 @@ async function mayTake(
     return false
   }
   return true
+}
+
+/**
+ * AN AGENT'S QUESTION ANSWERED, OR ITS TURN STOPPED, BY WHOEVER IS IN THE ROOM (L446). A member's
+ * act is checked as an @ is, at the moment it is applied: the owner's collaboration, the member's
+ * standing, the room's state (room-service.ts · mayRunAs). It reaches only an agent of the room's
+ * workspace, as an answer to its menu (menu-answer.ts: checked against its screen) or the one Esc
+ * a Stop is; never other keys. The feed says who did it (LooseWords.note).
+ */
+async function turnAct(response: http.ServerResponse, room: RoomService, loose: RoomLoose, workspace: string, caller: LooseCaller, body: LooseBody): Promise<void> {
+  const terminalId = body.terminalId
+  if (typeof terminalId !== 'string' || loose.door.workspaceOf(terminalId) !== workspace) {
+    respondJson(response, 404, { error: 'No such agent' })
+    return
+  }
+  const request = body.loose === 'menu' ? parseMenuRequest(body.answer) : null
+  if (body.loose === 'menu' && request === null) {
+    respondJson(response, 400, { error: 'Not a menu answer' })
+    return
+  }
+  if (caller.role === 'guest') {
+    const verdict = await room.mayRunAs({ username: caller.username, role: 'guest' })
+    if (!verdict.ok) {
+      respondJson(response, 403, { error: verdict.why === 'collaboration_off' ? 'agent_owner_only' : verdict.why })
+      return
+    }
+  }
+  if (!room.admitPost({ username: caller.username, role: caller.role })) {
+    respondJson(response, 429, { error: 'Too many messages. Wait a minute.' })
+    return
+  }
+  if (request !== null) {
+    const answered = await answerMenuRequest(terminalId, request)
+    if (answered.ok) loose.door.note(terminalId, caller.username, 'answered', body.label)
+    respondJson(response, 200, answered)
+    return
+  }
+  const stopped = loose.stop ? await loose.stop(terminalId) : false
+  if (stopped) loose.door.note(terminalId, caller.username, 'stopped')
+  respondJson(response, stopped ? 200 : 409, stopped ? { ok: true } : { error: 'not_stopped' })
 }

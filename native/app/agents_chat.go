@@ -847,6 +847,7 @@ func (s *Store) chatBlock(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent
 			s.chatWatchPanel(c, k, a, inner, head, caption, captionOK)
 			s.chatAttachments(c, k, artifacts, true)
 			s.chatActionRow(c, k, a, read, reply)
+			s.chatActLine(c, k, a, inner) // who answered or stopped it, in a sandbox (room_turn_acts.go)
 		})
 	})
 	return row

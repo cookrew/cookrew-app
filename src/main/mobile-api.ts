@@ -413,6 +413,8 @@ export interface MobileApiDeps {
   inboxDismiss?: (id: string) => boolean;
   /** Loose words (loose-words.ts): the chat page's pile, the phone's as the desktop's. Null until made. */
   loose?: () => LooseDoor | null;
+  /** An agent's menu answered through this API: a sandbox's feed says who (room-loose.ts · L446). */
+  menuAnswered?: (terminalId: string, label: unknown) => void;
   /** Late decision revisions (`sous:decision-updated`) for the phone's box, as SSE `sous` frames. */
   sousBus?: EventEmitter;
   /**
@@ -2359,12 +2361,15 @@ export async function handleMobileApi(
   // card with no mirror takes one too (menu-answer.ts).
   const menuMatch = p.match(/^\/api\/terminal\/([^/]+)\/menu$/);
   if (menuMatch && method === "POST") {
-    const parsed = parseMenuRequest(await readJson<unknown>(request));
+    const body = await readJson<unknown>(request);
+    const parsed = parseMenuRequest(body);
     if (!parsed) {
       respondJson(response, 400, { error: "Not a menu answer" });
       return true;
     }
-    respondJson(response, 200, await answerMenuRequest(menuMatch[1], parsed));
+    const answered = await answerMenuRequest(menuMatch[1], parsed);
+    if (answered.ok) deps.menuAnswered?.(menuMatch[1], (body as { label?: unknown }).label);
+    respondJson(response, 200, answered);
     return true;
   }
 

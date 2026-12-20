@@ -40,10 +40,20 @@ func (t LooseTake) Line(i int) string {
 	return t.Texts[i]
 }
 
-// LoosePile is a workspace's waiting words and its recent handovers.
+// LooseAct is who answered an agent's question or stopped its turn, in a sandbox (L446).
+type LooseAct struct {
+	TerminalID string  `json:"terminalId"`
+	At         float64 `json:"at"`
+	Who        string  `json:"who"`
+	Act        string  `json:"act"` // answered | stopped
+	Words      string  `json:"words,omitempty"`
+}
+
+// LoosePile is a workspace's waiting words, its recent handovers, and who acted on its agents.
 type LoosePile struct {
 	Loose []LooseWord `json:"loose"`
 	Taken []LooseTake `json:"taken"`
+	Acts  []LooseAct  `json:"acts,omitempty"`
 }
 
 // LooseBook is what the chat page asks of its machine about loose words.
@@ -103,6 +113,16 @@ func (o *Owner) LooseTake(ctx context.Context, terminalID, words, who string) (L
 }
 
 // ---- a phone, through the Mac's API (main/loose-route.ts)
+
+// RoomStop is a room member's Stop on a running turn: the one Esc, through the room's door,
+// checked there as an @ is (main/room/room-loose.ts · turnAct).
+func (r *Remote) RoomStop(ctx context.Context, terminalID string) error {
+	if !r.RoomLoose {
+		return errors.New("not a room member's source")
+	}
+	_, err := r.call(ctx, http.MethodPost, roomLoosePath, map[string]string{"loose": "stop", "terminalId": terminalID})
+	return err
+}
 
 // roomLoosePath: a room member reaches the sandbox's pile through the room's message route
 // (main/room/room-loose.ts), which the guest route table already opens; the room's door says
