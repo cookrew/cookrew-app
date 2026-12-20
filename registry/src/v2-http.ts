@@ -235,6 +235,8 @@ export interface V2Options {
   relay?: RelayPassOptions
   /** Cookrew Cloud: which accounts are providers (--providers), its limits, its clock. */
   cloud?: CloudOptions
+  /** More names no sign-up may claim, beside the providers': the operator's (ops-routes.ts), so a missing account is never there for the taking. */
+  reserved?: readonly string[]
 }
 
 /**
@@ -248,7 +250,7 @@ export function createV2(base: string, options: V2Options = {}): V2Identity {
   // A push subscription lives as long as the sign-in that filed it: it goes when that ends (v2-push-live.ts).
   // Every provider this registry names is reserved: no sign-up may claim one (v2-cloud.ts).
   const providers = providerNames(options.cloud)
-  const accounts = new V2Accounts(base, options.now, (account) => pushSubscriptions.prune(account), providers)
+  const accounts = new V2Accounts(base, options.now, (account) => pushSubscriptions.prune(account), [...providers, ...(options.reserved ?? [])])
   const events = new V2Events(options.now)
   // Rooms are made after the cloud (a room reads its order's end), and the cloud may settle an order while it starts.
   let rooms: Rooms | null = null

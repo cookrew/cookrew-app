@@ -279,6 +279,9 @@ if (!Number.isInteger(OFFICIAL_CAPACITY) || OFFICIAL_CAPACITY < 0 || OFFICIAL_CA
   console.error(`refusing to start: --official-capacity ${flag('official-capacity', '')} is not a whole number from 0 to 64`)
   process.exit(1)
 }
+// The operator of the ops panel (ops-routes.ts): the funnel's owner unless named apart. Reserved below, and
+// the panel mounts only if this account already exists.
+const OPS_OWNER = flag('ops-owner', process.env.OPS_OWNER ?? flag('funnel-owner', process.env.FUNNEL_OWNER ?? ''))
 const v2 = createV2(DATA, {
   origin: resolved.config.origin,
   // Operational lines only (a seat cap reached, an auth request opened): never
@@ -296,8 +299,10 @@ const v2 = createV2(DATA, {
   // Phone push (HITL phase 4): the key is the data directory's own unless the environment names one.
   ...(vapid === undefined ? {} : { push: vapid }),
   ...(relayNodes.nodes === null ? {} : { relay: { nodes: relayNodes.nodes } }),
-  cloud: { providers: PROVIDERS, providerDevices: PROVIDER_DEVICES.devices, officialCapacity: OFFICIAL_CAPACITY }
+  cloud: { providers: PROVIDERS, providerDevices: PROVIDER_DEVICES.devices, officialCapacity: OFFICIAL_CAPACITY },
+  ...(OPS_OWNER === '' ? {} : { reserved: [OPS_OWNER] })
 })
+if (OPS_OWNER !== '' && v2.accounts.get(OPS_OWNER) === null) console.error(`ops panel off: --ops-owner names no account (${OPS_OWNER.length} characters)`)
 
 /**
  * REACH v2.1 — DNS AND ACME, ASSEMBLED ONLY IF ASKED FOR.
@@ -442,7 +447,7 @@ createRegistry({
   },
   // The operator's panel (ops-routes.ts): users, sandboxes, model spend. The funnel's owner unless named apart.
   ops: {
-    owner: flag('ops-owner', process.env.OPS_OWNER ?? flag('funnel-owner', process.env.FUNNEL_OWNER ?? '')),
+    owner: OPS_OWNER,
     audit: openOpsAudit(DATA, (message) => console.error(message)),
     // Where every user's model spend is read from (src/shared/ops.ts); 'off' for none.
     modelsOrigin: ((origin) => (origin === 'off' ? null : origin))(flag('ops-models-origin', process.env.OPS_MODELS_ORIGIN ?? MODELS_ORIGIN))

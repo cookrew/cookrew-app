@@ -13,8 +13,10 @@ import { sendJson, sendRefusal } from './respond'
 /**
  * GET /cookrew/ops/usage — every user's credits today and for the last 30
  * days, for the operator (src/shared/ops.ts says how the gateway knows it is
- * the operator). Anything else, a missing pass, someone else's or no operator
- * named, reads as every unauthenticated call does: 401, the same body.
+ * the operator). For anyone else the route is not here: the request goes on to
+ * the ordinary door (server.ts), which answers it as any other path (a 401
+ * with no pass, a 404 with a model pass), so the route cannot be told apart
+ * from no route (security review L1).
  *
  * Each answered read appends one line to ops-audit.log in the state dir (when,
  * which operator, which route); nothing of the answer. Append-only.
@@ -63,10 +65,11 @@ export function opsUsage(deps: Pick<OpsDeps, 'ledger' | 'history' | 'userDailyCr
   }
 }
 
-export async function answerOps(deps: OpsDeps, req: IncomingMessage, res: ServerResponse): Promise<{ status: number; user?: string; code?: string }> {
+/** The operator's username when this request carries a good ops pass for them, else null. */
+export const opsOperator = (deps: OpsDeps, req: IncomingMessage): Promise<string | null> => operator(deps, req, (deps.now ?? Date.now)())
+
+export function answerOps(deps: OpsDeps, who: string, req: IncomingMessage, res: ServerResponse): { status: number; user?: string; code?: string } {
   const now = (deps.now ?? Date.now)()
-  const who = await operator(deps, req, now)
-  if (who === null) return { status: sendRefusal(res, 'plain', 'unauthenticated'), code: 'unauthenticated' }
   if (req.method !== 'GET') return { status: sendRefusal(res, 'plain', 'method_not_allowed', { headers: { allow: 'GET' } }), user: who, code: 'method_not_allowed' }
   try {
     appendFileSync(deps.auditFile, `${JSON.stringify({ at: now, by: who, route: OPS_USAGE_PATH })}\n`, { mode: 0o600 })

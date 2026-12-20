@@ -52,11 +52,15 @@ describe('GET /cookrew/ops/usage', () => {
     expect(JSON.parse(audit[0])).toEqual({ at: NOW, by: 'drej', route: '/cookrew/ops/usage' })
   })
 
-  it('refuses, as any unauthenticated call, a model pass, another account, a long or expired pass, and no operator', async () => {
+  it('is not there for anyone but the operator: each caller is answered as at a path that does not exist (review L1)', async () => {
     world = await makeWorld({ opsOwner: 'drej' })
     const w = world
-    const plain = await ask(w.origin, '/cookrew/ops/usage')
-    expect(plain.status).toBe(401)
+    const same = async (headers: Record<string, string>): Promise<void> => {
+      const ops = await ask(w.origin, '/cookrew/ops/usage', { headers })
+      const none = await ask(w.origin, '/cookrew/nothing-here', { headers })
+      expect([ops.status, ops.text]).toEqual([none.status, none.text])
+    }
+    await same({})
     for (const pass of [
       w.signer.mint({ sub: 'drej' }),
       opsPass(w, { sub: 'mallory' }),
@@ -65,15 +69,18 @@ describe('GET /cookrew/ops/usage', () => {
       opsPass(w, { scope: 'models' }),
       opsPass(w, { dev: 'x' })
     ]) {
-      const refused = await ask(w.origin, '/cookrew/ops/usage', { headers: bearer(pass) })
-      expect(refused.status).toBe(401)
-      expect(refused.text).toBe(plain.text)
+      await same(bearer(pass))
     }
+    // A model pass reaches the ordinary door: the route reads as unknown (404), not as a refusal of its own.
+    expect((await ask(w.origin, '/cookrew/ops/usage', { headers: bearer(w.signer.mint()) })).status).toBe(404)
     // An ops pass opens no model call.
     expect((await ask(w.origin, '/v1/chat/completions', { headers: bearer(opsPass(w)), body: chat() })).status).toBe(401)
     await w.close()
     world = await makeWorld({ opsOwner: '' })
-    expect((await ask(world.origin, '/cookrew/ops/usage', { headers: bearer(opsPass(world)) })).status).toBe(401)
+    const nobody = world
+    const ops = await ask(nobody.origin, '/cookrew/ops/usage', { headers: bearer(opsPass(nobody)) })
+    const none = await ask(nobody.origin, '/cookrew/nothing-here', { headers: bearer(opsPass(nobody)) })
+    expect([ops.status, ops.text]).toEqual([none.status, none.text])
   })
 })
 
