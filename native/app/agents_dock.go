@@ -302,6 +302,8 @@ func (s *Store) dockMachine(c *ui.Context, k Ink, m *Machine, wide, read bool, f
 			fleetTag(c, k, "this device")
 		case m.notResponding():
 			fleetTag(c, k, "not responding")
+		case s.sandboxReadyFor(m):
+			fleetTag(c, k, "ready · open") // the one it was ordered for, ready while the person was elsewhere
 		case m.sandboxDevice:
 			fleetTag(c, k, "recommended")
 		}
