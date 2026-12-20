@@ -5,15 +5,15 @@ import { fileURLToPath } from 'node:url'
 
 /**
  * THE GATEWAY STANDS ON ITS OWN. Everything gateway/src/ runs is the
- * gateway's own or one of two pure shared files: the contract
- * (src/shared/cloud.ts) and the RFC 7638 thumbprint. Never the app, the
+ * gateway's own or one of three pure shared files: the contracts
+ * (src/shared/cloud.ts, src/shared/ops.ts) and the RFC 7638 thumbprint. Never the app, the
  * registry or the relay, and no npm package: only node's own modules, so the
  * bundle is one file that needs node and nothing else.
  */
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url))
 const GATEWAY_SRC = path.join(ROOT, 'gateway/src')
-const SHARED = ['src/shared/cloud.ts', 'src/shared/jwk-thumbprint.ts'].map((file) => path.join(ROOT, file))
+const SHARED = ['src/shared/cloud.ts', 'src/shared/ops.ts', 'src/shared/jwk-thumbprint.ts'].map((file) => path.join(ROOT, file))
 
 const specifiersOf = (source: string): string[] => [
   ...new Set(
@@ -59,7 +59,7 @@ function reach(): { files: Set<string>; bare: string[]; unresolved: string[] } {
 describe('the gateway’s boundary', () => {
   const found = reach()
 
-  it('reaches only its own files and the two pure shared ones', () => {
+  it('reaches only its own files and the three pure shared ones', () => {
     const outside = [...found.files].filter((file) => !file.startsWith(GATEWAY_SRC + path.sep) && !SHARED.includes(file))
     expect(outside).toEqual([])
     expect(found.unresolved).toEqual([])
