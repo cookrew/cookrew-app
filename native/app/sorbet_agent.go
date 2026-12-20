@@ -82,6 +82,10 @@ func agentMetaWords(harness string, t *AgentTuning) string {
 // agentTuneLine is agentMeta's line for an agent whose model and effort can be changed: a press
 // aims the box at it and opens its tune (card_tune.go) over the box, as the tray's chip does.
 func (s *Store) agentTuneLine(c *ui.Context, k Ink, id, meta string, pick func()) ui.Element {
+	// Known to have no tune here (cards.go · cardTuning.none): the words alone, no ▾ and no press.
+	if t := s.cards.tuning[id]; t != nil && t.none {
+		return agentMetaLine(c, k, meta).Key("agent-tune-" + id)
+	}
 	return tapFeel(ui.Row(c.Key("agent-tune-"+id)).Gap(3).AlignItems(ui.Center).Shrink(1).MinWidth(0).
 		Label("Model and effort: "+meta).Tooltip("Change the model and effort").OnClick(func() {
 		pick()

@@ -426,8 +426,8 @@ func (s *Store) promptNotes(c *ui.Context, k Ink) {
 	} else {
 		steadyGap(c)
 	}
-	if p.failed != "" && time.Since(p.failAt) < waitFailed {
-		note(p.failed, k.Wait, "prompt-failed")
+	if failed := s.failedNow(); failed != "" {
+		note(failed, k.Wait, "prompt-failed")
 	} else {
 		steadyGap(c)
 	}

@@ -189,9 +189,9 @@ func nativeLoading(c *ui.Context, k Ink, w, h float32) {
 	ui.Box(c).Size(w, h).Radius(k.R(10)).Background(p6PhosBg).Clip().Children(func() {
 		ui.Column(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).AlignItems(ui.Center).Justify(ui.Center).Gap(8).Children(func() {
 			ui.Box(c).Size(28, 28).Opacity(0.7).Children(func() {
-				At(k.CrGlyph(c, "browser", k.Muted, 14), 0, 5)
+				At(k.CrGlyph(c, "browser", p6PhosInk, 14), 0, 5)
 			})
-			ui.Text(c, Caps(p6StatusText["connecting"])).Font(Mono).FontSize(10).LetterSpacing(1).TextColor(k.InkSoft).NoWrap()
+			ui.Text(c, Caps(p6StatusText["loading"])).Font(Mono).FontSize(10).LetterSpacing(1).TextColor(p6PhosInk).NoWrap()
 		})
 	})
 }

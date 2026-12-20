@@ -208,3 +208,20 @@ func TestTheFaceSaysWhatAFileIs(t *testing.T) {
 		}
 	}
 }
+
+// An empty page is fetched once: a card that shows nothing has still been given its page.
+func TestAnEmptyPageIsFetchedOnce(t *testing.T) {
+	s, _, src, updates := phoneFileStore(t, "blank.html", nil, nil)
+	drawFile(s)
+	(<-updates)()
+	drawFile(s)
+	drawFile(s)
+	select {
+	case <-updates:
+		t.Fatal("the empty page was fetched again")
+	case <-time.After(50 * time.Millisecond):
+	}
+	if len(src.fetched) != 1 {
+		t.Fatalf("fetched %v, want once", src.fetched)
+	}
+}

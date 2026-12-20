@@ -32,9 +32,11 @@ type FileArtifacts interface {
 	KeepFile(ctx context.Context, workspaceID, path string) (FileArtifact, error)
 }
 
-// MaxSentFile is the most a device sends as a file artifact over its line
-// (src/shared/attachment-limit.ts · MAX_ATTACHMENT_BYTES); bigger files go by FTP.
-const MaxSentFile = 100 << 20
+// MaxSentFile is the most a device sends as a file artifact over its line: what
+// the machine takes of one upload on the sealed line (src/main/attachments.ts ·
+// SEALED_ATTACH_MAX). A bigger file was sent for minutes and refused at the
+// end; it is refused before a byte goes. Bigger files go by FTP.
+const MaxSentFile = 32 << 20
 
 // ErrFileTooBig is a file over MaxSentFile.
 var ErrFileTooBig = errors.New("this file is too big to send from here; move it with FTP")

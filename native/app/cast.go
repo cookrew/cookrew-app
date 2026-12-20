@@ -5,6 +5,7 @@ import (
 	"image"
 	"math"
 	"runtime"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -34,6 +35,7 @@ type castView struct {
 	attempt int
 	open    bool
 	ended   bool
+	screen  bool          // the card is a screen or a window, not a page: its words name no browser
 	src     source.Source // the source this cast was opened on: a new one is a new cast
 	// keep hears each new frame's picture: the keyframe the pinned rail's operating
 	// picture shows (rail_pip.go · railPipKeep). Nil for a cast of no store.
@@ -126,10 +128,10 @@ func (s *Store) openCast(id, tab string, prev *castView) *castView {
 	if !ok || s.noCast {
 		// A bridge with no stream to give (the demo's, browser-stream.ts · the
 		// demo client): the frame stands on its unavailable surface.
-		return &castView{id: id, tab: tab, ended: true}
+		return &castView{id: id, tab: tab, ended: true, screen: isScreenCard(s.itemCard(id))}
 	}
 	ctx, cancel := context.WithCancel(s.ctx)
-	v := &castView{id: id, tab: tab, cancel: cancel, src: s.src, meter: newCastMeter(nowMs())}
+	v := &castView{id: id, tab: tab, cancel: cancel, src: s.src, meter: newCastMeter(nowMs()), screen: isScreenCard(s.itemCard(id))}
 	v.overlay = func(c *ui.Context, fx, fy, fw, fh float32) { s.drawCursors(c, id, fx, fy, fw, fh) }
 	v.native = s.nativeFor(v)
 	v.keep = s.railPipKeep
@@ -568,9 +570,9 @@ func (v *castView) pageView(c *ui.Context, k Ink, label string, w, h float32) {
 			// No picture yet: the browser's mark and what the line is doing (.browser-frame-loading).
 			ui.Column(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).AlignItems(ui.Center).Justify(ui.Center).Gap(8).Children(func() {
 				ui.Box(c).Size(28, 28).Opacity(0.7).Children(func() {
-					At(k.CrGlyph(c, "browser", k.Muted, 14), 0, 5)
+					At(k.CrGlyph(c, "browser", p6PhosInk, 14), 0, 5)
 				})
-				ui.Text(c, Caps(p6StatusText[state])).Font(Mono).FontSize(10).LetterSpacing(1).TextColor(k.InkSoft).NoWrap()
+				ui.Text(c, Caps(p6StatusWords(state, v.screen))).Font(Mono).FontSize(10).LetterSpacing(1).TextColor(p6PhosInk).NoWrap()
 			})
 		}
 		// The live dot keeps the corner to itself (.browser-frame-live).
@@ -657,9 +659,11 @@ func (v *castView) pageView(c *ui.Context, k Ink, label string, w, h float32) {
 }
 
 // The frame's own surface (styles.css · .browser-frame: var(--phos-bg)) and
-// its live dot (.browser-frame-live: var(--hp)).
+// its live dot (.browser-frame-live: var(--hp)). The plate is dark in every
+// skin, so its words and mark are one light ink of its own, never the skin's.
 var (
 	p6PhosBg  = ui.RGB(0x14, 0x11, 0x0a)
+	p6PhosInk = ui.RGB(0x9a, 0x94, 0x88)
 	p6LiveDot = ui.RGB(0x6b, 0xbe, 0x58)
 )
 
@@ -671,6 +675,32 @@ var p6StatusText = map[string]string{
 	"stalled":     "live browser view stalled",
 	"fallback":    "browser preview",
 	"unavailable": "live browser view unavailable",
+}
+
+// p6StatusWords is the frame's line for a state: a screen or a window is no
+// browser, so its line leaves the word out ("live view unavailable").
+func p6StatusWords(state string, screen bool) string {
+	words := p6StatusText[state]
+	if screen {
+		return strings.Replace(words, "browser ", "", 1)
+	}
+	return words
+}
+
+// isScreenCard is a card whose page is a use and no web page: a screen, a
+// window, a phone or a camera (shared/use-url.ts · UseKind). The page is the
+// card's active tab: a tab of a web card may name a screen.
+func isScreenCard(card *Card) bool {
+	if card == nil {
+		return false
+	}
+	address := activeBrowserTab(*card).URL
+	for _, scheme := range []string{"screen://", "window://", "adb://", "vphone://", "cam://"} {
+		if strings.HasPrefix(address, scheme) {
+			return true
+		}
+	}
+	return false
 }
 
 // p6Surface is the frame's state (browser-stream.ts · streamSurfaceState, the
