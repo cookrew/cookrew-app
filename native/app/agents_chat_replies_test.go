@@ -400,3 +400,28 @@ func TestChatStoppedTurnKeepsItsPrompt(t *testing.T) {
 		t.Fatalf("an answered turn's prompt drawn again: %+v", got)
 	}
 }
+
+// WORDS TAKEN INTO A RUNNING TURN KEEP THEIR BUBBLE (QA 0.8.215 DURING-BASH): the reply stands under
+// the turn's own prompt AND the member's words typed into it, each under its speaker.
+func TestChatWordsTakenIntoARunningTurnKeepTheirBubble(t *testing.T) {
+	a := FleetAgent{ID: "t-1", Name: "Claude", Phase: "replied"}
+	s := &Store{}
+	s.slips.hist = map[string]*slipHist{a.ID: {at: "-", records: []source.TurnRecord{
+		{Prompt: "用 bash 跑 seq 1 120", Reply: "DURING-BASH", StartedAt: 100, EndedAt: 200, UUID: "u1", Final: true},
+	}}}
+	s.loose.taken = []source.LooseTake{
+		{TerminalID: a.ID, At: 50, Texts: []string{"earlier, its own turn"}, Who: []string{"qa-b"}},
+		{TerminalID: a.ID, At: 150, Texts: []string{"只回复 DURING-BASH"}, Who: []string{"qa-b"}},
+	}
+	replies := s.chatReplies(a, TurnView{})
+	if len(replies) != 1 {
+		t.Fatalf("replies %+v", replies)
+	}
+	var said []string
+	for _, p := range replies[0].prompts {
+		said = append(said, p.who+"|"+p.text)
+	}
+	if len(said) != 2 || said[0] != "|用 bash 跑 seq 1 120" || said[1] != "qa-b|只回复 DURING-BASH" {
+		t.Fatalf("the reply's prompts %q", said)
+	}
+}
