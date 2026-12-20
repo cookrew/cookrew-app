@@ -29,7 +29,10 @@ npx vitest run tests/<name>.test.ts
 cd native && go test ./app -run '<TestName>'
 ```
 
-CI runs the whole suite, the typecheck and the native tests on every push to `dev`.
+CI selects checks on `dev` based on the changed files. To confirm that native tests
+passed, check the `native` job's result. The release workflow runs typecheck and the
+JavaScript test suite alongside the build.
+
 A bug fix should come with a test that would have caught it.
 
 ## Commits
