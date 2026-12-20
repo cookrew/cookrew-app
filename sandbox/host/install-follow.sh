@@ -17,6 +17,8 @@ here=$(cd "$(dirname "$0")" && pwd)
 install -d -m 755 "$DIR"
 install -m 755 "$here/template-follow.sh" "$DIR/template-follow.sh"
 install -m 644 "$here/template-probe.mjs" "$DIR/template-probe.mjs"
+install -m 644 "$here/template-running.mjs" "$DIR/template-running.mjs"
+install -m 755 "$here/template-prune.py" "$DIR/template-prune.py"
 cat >"$UNIT.service" <<UNIT
 [Unit]
 Description=Cookrew sandbox template follows the latest release
