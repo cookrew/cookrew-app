@@ -87,8 +87,12 @@ func TestPhoneRoomsOwnersSandbox(t *testing.T) {
 		t.Fatalf("share: %+v", shared)
 	}
 	rows, _ := p.ChatRooms(ctx)
-	if !rows.OK || len(rows.Value) != 1 || len(rows.Value[0].Members) != 2 || rows.Value[0].Members[1].Username != "mira" {
+	if !rows.OK || len(rows.Value) != 2 || rows.Value[0].Role != "owner" || len(rows.Value[0].Members) != 2 || rows.Value[0].Members[1].Username != "mira" {
 		t.Fatalf("rows after share: %+v", rows)
+	}
+	// A room another account shared with this one is a member's row: the Room panel's Shared with you.
+	if theirs := p7RoomsShared(rows.Value); len(theirs) != 1 || theirs[0].DeviceID != "sbx-9" || theirs[0].Owner != "mira" {
+		t.Fatalf("shared with you: %+v", theirs)
 	}
 	if c, _ := p.ChatCollab(ctx, "sbx-1", nil, ""); !c.OK || !c.Value.Consent {
 		t.Fatalf("collab: %+v", c)

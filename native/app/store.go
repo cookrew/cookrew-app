@@ -196,6 +196,11 @@ type Store struct {
 	daemonWords   string
 	// OpenMachine goes into another machine of the account (the console's router; machine-opener.ts).
 	OpenMachine func(id string)
+	// OpenRoom opens a room shared with this account as its member (the console's own member
+	// view, console_room.go); nil: the desktop's (p7MemberPlaceOpen). The Room panel's Shared with you.
+	OpenRoom func(room source.RoomRow)
+	// LeaveRoom: this store is a member's room the console opened from the Room panel; it goes back.
+	LeaveRoom func()
 	// OpenMachineAt goes into another machine at one of its workspaces (the phone app's dock).
 	OpenMachineAt func(id, workspace string)
 	// MoreMachines are the account's machines the phone app's console knows and this

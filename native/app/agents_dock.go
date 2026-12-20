@@ -96,6 +96,12 @@ func (s *Store) dockRows() float64 {
 			h += float64(len(m.Snapshot.Workspaces)) * dockRow
 		}
 	}
+	if n := len(s.dockShared()); n > 0 {
+		h += dockHead + float64(n)*dockRow
+	}
+	if s.LeaveRoom != nil {
+		h += dockHead
+	}
 	return h
 }
 
@@ -229,6 +235,7 @@ func (s *Store) dockEdge(c *ui.Context, k Ink, h float64, z int, phone bool) boo
 // dockTable is every machine: its line, then its workspaces' rows; what cannot be read folds to its line.
 // The sandboxes come first, recommended (dock_recommend.go), then the own devices.
 func (s *Store) dockTable(c *ui.Context, k Ink, wide bool) {
+	s.dockBackRow(c, k, wide)
 	if s.dockWantsSandbox() {
 		s.dockRecommendRow(c, k, wide)
 	}
@@ -241,6 +248,7 @@ func (s *Store) dockTable(c *ui.Context, k Ink, wide bool) {
 	for _, m := range devices {
 		s.dockMachineRows(c, k, m, wide, focus)
 	}
+	s.dockSharedRows(c, k, wide) // rooms others shared with this account (dock_shared.go)
 }
 
 // dockMachineRows is a machine's line, then its workspaces' rows when it can be read.

@@ -312,7 +312,8 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 		} else {
 			steadyGap(c)
 		}
-		s.p7RoomsShow(s.stop == StopDevices && !s.p6.guestIn)
+		// Read while the devices stop shows, or the Room panel is open (its Shared with you, dock_shared.go).
+		s.p7RoomsShow((s.stop == StopDevices || s.adock.open) && !s.p6.guestIn)
 		s.p6RoomShelf(c, k, w)
 		s.p6MemberRoomView(c, k, w, h)
 	})

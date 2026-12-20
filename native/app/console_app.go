@@ -323,6 +323,8 @@ func (a *ConsoleApp) enter(id string) {
 	st.MachineID = id  // its connect code and unlock key, kept beside the relay's (unlock_kept.go)
 	// Its Share sheet and rooms: the owner's own sandboxes', over the phone's own lines (phone_rooms.go).
 	st.Rooms = a.phoneRooms()
+	// A room shared with this account opens as its member's view, over this machine (console_room.go).
+	st.OpenRoom = a.openSharedRoom
 	a.wirePhone(st, id)
 	for _, m := range a.C.Devices.Get().Machines {
 		if row := a.machineOf(m); row.ID == id {
@@ -461,8 +463,8 @@ func (a *ConsoleApp) View(c *ui.Context) {
 		return
 	}
 	view, notice := a.C.Runtime.State()
-	// An invited member's room stands over the Devices level it was opened from.
-	if view.Kind != "devices" {
+	// An invited member's room stands over the Devices level, or the machine whose Room panel opened it.
+	if view.Kind != "devices" && view.Kind != "machine" {
 		a.leaveRoom()
 	} else if a.roomView(c) {
 		a.m17NewerCheck()
