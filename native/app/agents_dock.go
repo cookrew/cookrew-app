@@ -315,6 +315,10 @@ func (s *Store) dockMachine(c *ui.Context, k Ink, m *Machine, wide, read bool, f
 				words = "" // out of credit: the line says that, whole
 			}
 		}
+		// A cloud sandbox ends on its server's clock, and its work with it: how long it has, always in sight.
+		if left := s.dockSandboxLeft(m); left != "" {
+			words = strings.TrimPrefix(words+" · "+left, " · ")
+		}
 		ui.Text(c, words).Font(Mono).FontSize(9.5).TextColor(k.Muted).SingleLine().Shrink(1).MinWidth(0)
 		s.dockMachineActs(c, k, m, focus)
 	})
