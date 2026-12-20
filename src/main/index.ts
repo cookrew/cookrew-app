@@ -499,7 +499,6 @@ import { sessionsRootOf } from './owner-secrets'
 import { makeEntryTerminalLookup, rmSandbox } from './session-instantiator-mount'
 import { ACCOUNT_SUB_PREFIX, ServedCallers } from './served-callers'
 import { serviceGrants } from './service-grants-store'
-import { requestHarnessCompletion, servedGrantPreflight } from './served-grant-preflight'
 import { servedSessionProvisioner } from './served-onboarding'
 import {
   gateCaller,
@@ -1199,24 +1198,6 @@ routeService.on('card-route', (row) => {
   if (mainWindow && !mainWindow.webContents.isDestroyed()) mainWindow.webContents.send('card-route', row)
   routeBus.emit('card-route', row)
 })
-const grantPreflight = servedGrantPreflight({
-  grants,
-  orch: {
-    commandOf(templateId) {
-      const snapshot = teams.load(templateId)
-      if (!snapshot) return null
-      const orch = orchAgentOf(snapshot)
-      if (orch === null) return null
-      const node = snapshot.nodes.find(
-        (candidate) =>
-          candidate.kind === 'terminal' && candidate.orch === true && candidate.name === orch
-      )
-      return node?.kind === 'terminal' ? node.command : null
-    }
-  },
-  request: requestHarnessCompletion
-})
-
 const serving: Serving = wireServing({
   base: sessionsBase,
   teams,
@@ -1276,7 +1257,6 @@ const serving: Serving = wireServing({
   // harness. The provisioner seeds only non-secret Claude state; credentials
   // still arrive exclusively through the grant.
   provision: servedSessionProvisioner(grants),
-  grantPreflight,
   liveWorkspaceId: (slug) => store.bySlug(slug)?.id ?? null,
   // Serving survives a restart — an owner stops serving by saying stop.
   persist: servedTemplateFile(sessionsBase)

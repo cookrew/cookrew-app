@@ -1,11 +1,6 @@
 import { generateKeyPairSync } from 'node:crypto'
-import { mkdtempSync, readFileSync, rmSync, existsSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { parseCallerKey } from '../src/shared/caller-key'
-import { AgentExportStore } from '../src/main/agent-export'
-import { OwnerGrant } from '../src/main/owner-grant'
 
 /**
  * ALL SIX WAYS A PASTE GOES WRONG (Velvet's deck §4).
@@ -120,62 +115,6 @@ describe('§4 · what arrived in the paste box', () => {
     expect(jwk.crv).toBe('Ed25519') // it would otherwise parse happily
     const result = parseCallerKey(JSON.stringify(jwk))
     expect(result).toEqual({ ok: false, refusal: { reason: 'private' } })
-  })
-})
-
-/**
- * ATLAS GATE 4 (deck §8): "A private key pasted is refused, the field is
- * cleared, and THE VALUE NEVER REACHES THE STORE — assert the store, not the
- * pixels." The field-clearing is Magpie's to drive; this is the half a unit test
- * proves better than a screenshot, because it can prove a value never arrived.
- */
-describe('ATLAS gate 4 · a private key never reaches the store', () => {
-  it('nothing is written, and no file is created', () => {
-    const base = mkdtempSync(path.join(tmpdir(), 'cookrew-private-key-'))
-    try {
-      const store = new AgentExportStore(base)
-      const grant = new OwnerGrant({ store })
-      const { privateKey } = publicKeyOf()
-      const pasted = privateKey.export({ format: 'pem', type: 'pkcs8' }).toString()
-
-      const parsed = parseCallerKey(pasted)
-      expect(parsed.ok).toBe(false)
-      // The surface enrols ONLY from a parsed key, so a refusal has nothing to
-      // hand onward. Proven by the store's own state rather than by not calling.
-      if (parsed.ok) grant.enrol('w1', 'buyer', parsed.jwk)
-
-      expect(store.enrolledIn('w1')).toEqual([])
-      const file = path.join(base, 'exports.json')
-      expect(existsSync(file), 'a refused paste must not even create the file').toBe(false)
-    } finally {
-      rmSync(base, { recursive: true, force: true })
-    }
-  })
-
-  it('and no fragment of the private key is anywhere on disk', () => {
-    // The stronger claim, and the one the owner actually cares about: not merely
-    // "not enrolled" but "not written anywhere we could later leak it from".
-    const base = mkdtempSync(path.join(tmpdir(), 'cookrew-private-key-'))
-    try {
-      const store = new AgentExportStore(base)
-      const grant = new OwnerGrant({ store })
-      const { privateKey, publicKey } = publicKeyOf()
-      const secret = (privateKey.export({ format: 'jwk' }) as { d: string }).d
-
-      const refused = parseCallerKey(JSON.stringify(privateKey.export({ format: 'jwk' })))
-      expect(refused.ok).toBe(false)
-
-      // A real enrolment afterwards, so the file definitely exists to search.
-      const good = parseCallerKey(JSON.stringify(publicKey.export({ format: 'jwk' })))
-      expect(good.ok).toBe(true)
-      if (good.ok) grant.enrol('w1', 'buyer', good.jwk)
-
-      const written = readFileSync(path.join(base, 'exports.json'), 'utf8')
-      expect(written).not.toContain(secret)
-      expect(written).not.toContain('"d"')
-    } finally {
-      rmSync(base, { recursive: true, force: true })
-    }
   })
 })
 

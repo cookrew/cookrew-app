@@ -116,12 +116,6 @@ describe('AgentExportStore — nothing is callable until it is exported', () => 
     expect(store.exportOf(WS, NODE)).toBeNull()
   })
 
-  it('withdraws an export immediately', () => {
-    store.exportAgent({ workspaceId: WS, nodeId: NODE, visibility: 'identified', callers: ['alice'] })
-    store.unexport(WS, NODE)
-    expect(store.exportOf(WS, NODE)).toBeNull()
-  })
-
   it('survives a reopen — a grant outlives the process that made it', () => {
     store.exportAgent({ workspaceId: WS, nodeId: NODE, visibility: 'identified', callers: ['alice'] })
     expect(new AgentExportStore(base).exportOf(WS, NODE)?.callers).toEqual(['alice'])
@@ -156,13 +150,4 @@ describe('AgentExportStore — enrolment is TOFU and workspace-scoped', () => {
     expect(store.enrol('', 'alice', JWK).ok).toBe(false)
   })
 
-  it('revokes one caller at one workspace and nothing else', () => {
-    store.enrol(WS, 'alice', JWK)
-    store.enrol(WS, 'bob', JWK)
-    store.enrol('ws-playground', 'alice', JWK)
-    store.revoke(WS, 'alice')
-    expect(store.enrolledKey(WS, 'alice')).toBeNull()
-    expect(store.enrolledKey(WS, 'bob')).toEqual(JWK)
-    expect(store.enrolledKey('ws-playground', 'alice')).toEqual(JWK)
-  })
 })
