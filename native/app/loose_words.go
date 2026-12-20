@@ -32,13 +32,15 @@ import (
 
 // loosePile is the waiting words as this window last read them, and the ones being taken.
 type loosePile struct {
-	ws      string
-	words   []source.LooseWord
-	taken   []source.LooseTake
-	acts    []source.LooseAct // who answered or stopped an agent, in a sandbox (room_turn_acts.go)
-	at      time.Time
-	busy    bool
-	swallow []looseSwallow
+	ws    string
+	words []source.LooseWord
+	taken []source.LooseTake
+	acts  []source.LooseAct // who answered or stopped an agent, in a sandbox (room_turn_acts.go)
+	// stopping: the agent whose member Stop is on its way (room_turn_acts.go); its button waits.
+	stopping string
+	at       time.Time
+	busy     bool
+	swallow  []looseSwallow
 	// sending: words on their way to the pile, one at a time so they keep the order said.
 	sending []looseSend
 	adding  bool

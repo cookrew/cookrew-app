@@ -366,6 +366,14 @@ func TestRoomMemberStopAndWhoAnswered(t *testing.T) {
 	if !tt.HasText("tutu365 answered “Yes”") {
 		t.Fatalf("the feed does not say who answered: %q", tt.Texts())
 	}
+	// A Stop on its way says so, and its button takes no second press.
+	s.loose.stopping = reviewer.ID
+	tt.Frame()
+	tt.Frame()
+	if _, ok := tt.Access("Stopping Reviewer"); !ok {
+		t.Fatalf("no Stopping… while the Stop is on its way: %q", tt.Texts())
+	}
+	s.loose.stopping = ""
 	if got := menuActLabel(&WaitChoice{Options: []WaitOption{{Label: "Yes"}, {Label: "No"}}}, map[string]any{"kind": "row", "index": 1}); got != "No" {
 		t.Fatalf("label %q", got)
 	}
