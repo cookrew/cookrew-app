@@ -29,11 +29,17 @@ type cardControls struct {
 	vault     *vaultState
 }
 
+// tuneUnread is said over the box when a press asked for a tune this device cannot read.
+const tuneUnread = "its model and effort can't be read from here"
+
 type cardTuning struct {
 	state *AgentTuningState
 	phase string // the phase it was read at: a new one reads again
 	read  bool
 	error string
+	// none: the last read answered with no tune at all (refused, or a device with no way to read
+	// it, as a room's member): the agent's line is then words only, not a press that opens nothing.
+	none bool
 	// chase is the short, finite re-read after a turn (ACK_CHASE_MS); its generation drops stale timers.
 	chase int
 }
@@ -148,10 +154,14 @@ func (s *Store) readTuning(id string) {
 		}
 		var st *AgentTuningState
 		if err != nil || json.Unmarshal(raw, &st) != nil {
-			t.state = nil
-			return
+			st = nil
 		}
-		t.state = st
+		t.state, t.none = st, st == nil
+		// A press on the agent's line that asked for this tune is answered: its menu has nothing to draw.
+		if t.none && s.cards.tune.id == id {
+			s.cards.tune = tuneMenu{}
+			s.sayFailed(tuneUnread)
+		}
 	})
 }
 

@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -21,6 +22,7 @@ type cardsSource struct {
 	cmu      sync.Mutex
 	calls    []string
 	tuneRead int
+	tuneErr  bool              // the tune cannot be read (a refusal, as a room's member gets)
 	refuse   map[string]string // a rename's refusal, by name asked
 	secrets  map[string]source.SecretListing
 	note     string // the note's body, as node:update left it
@@ -68,7 +70,11 @@ func (c *cardsSource) ListTuning(context.Context) (json.RawMessage, error) {
 func (c *cardsSource) TerminalTuning(_ context.Context, id string) (json.RawMessage, error) {
 	c.cmu.Lock()
 	c.tuneRead++
+	gone := c.tuneErr
 	c.cmu.Unlock()
+	if gone {
+		return nil, errors.New("Not found (404)")
+	}
 	if id != "rr-planner" {
 		return json.RawMessage(`{"harness":"codex","knobs":[],"tuning":{"model":"gpt-6-astra","effort":"high","at":100},"asks":[],"caveat":null,"records":["model","effort"]}`), nil
 	}
