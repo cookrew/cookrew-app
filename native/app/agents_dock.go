@@ -80,6 +80,9 @@ func (s *Store) dockZ() int {
 // dockRows is how tall the dock's content is, for its place at the middle.
 func (s *Store) dockRows() float64 {
 	h := 2*6 + dockFoot
+	if s.dockWantsSandbox() {
+		h += dockHead
+	}
 	if p, _ := s.sandboxes(); p != nil {
 		_, pending, _ := s.deviceExtras()
 		h += float64(len(pending)) * dockRow
@@ -221,18 +224,31 @@ func (s *Store) dockEdge(c *ui.Context, k Ink, h float64, z int, phone bool) boo
 }
 
 // dockTable is every machine: its line, then its workspaces' rows; what cannot be read folds to its line.
+// The sandboxes come first, recommended (dock_recommend.go), then the own devices.
 func (s *Store) dockTable(c *ui.Context, k Ink, wide bool) {
-	for _, m := range s.dockMachines() {
-		read := m.Snapshot != nil && m.Says() == ""
-		s.dockMachine(c, k, m, wide, read)
-		if !read {
-			continue
-		}
-		for j := range m.Snapshot.Workspaces {
-			s.dockWorkspace(c, k, m, &m.Snapshot.Workspaces[j], wide)
-		}
+	if s.dockWantsSandbox() {
+		s.dockRecommendRow(c, k, wide)
+	}
+	sandboxes, devices := dockSandboxesFirst(s.dockMachines())
+	for _, m := range sandboxes {
+		s.dockMachineRows(c, k, m, wide)
 	}
 	s.dockOrders(c, k, wide)
+	for _, m := range devices {
+		s.dockMachineRows(c, k, m, wide)
+	}
+}
+
+// dockMachineRows is a machine's line, then its workspaces' rows when it can be read.
+func (s *Store) dockMachineRows(c *ui.Context, k Ink, m *Machine, wide bool) {
+	read := m.Snapshot != nil && m.Says() == ""
+	s.dockMachine(c, k, m, wide, read)
+	if !read {
+		return
+	}
+	for j := range m.Snapshot.Workspaces {
+		s.dockWorkspace(c, k, m, &m.Snapshot.Workspaces[j], wide)
+	}
 }
 
 // dockMachine is a machine's line: its light, and opened, its name and what it
@@ -272,6 +288,8 @@ func (s *Store) dockMachine(c *ui.Context, k Ink, m *Machine, wide, read bool) {
 			fleetTag(c, k, "you are here") // reached from a phone or the console: not this device
 		case m.Local:
 			fleetTag(c, k, "this device")
+		case m.sandboxDevice:
+			fleetTag(c, k, "recommended")
 		}
 		ui.Box(c).Grow(1).Height(1)
 		words := dockGaugeWords(m)
