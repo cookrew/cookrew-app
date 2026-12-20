@@ -1,5 +1,5 @@
 import path from 'node:path'
-import { app, BrowserWindow, ipcMain, nativeImage, screen, shell, type IpcMainEvent, type NativeImage } from 'electron'
+import { app, BrowserWindow, nativeImage, screen, shell, type NativeImage } from 'electron'
 import { GUIDE, GUIDE_SIZE, guideHtml, guidePlace, type GuidePane } from './settings-guide'
 
 /**
@@ -56,24 +56,7 @@ export function createSettingsGuide(deps: SettingsGuideDeps): SettingsGuide {
     icon = image.isEmpty() ? nativeImage.createEmpty() : image
     return icon
   }
-  const fromPanel = (event: IpcMainEvent): boolean => win !== null && !win.isDestroyed() && event.sender === win.webContents
 
-  ipcMain.on('guide:drag', (event) => {
-    if (!fromPanel(event)) return
-    void iconOf().then((image) => {
-      try {
-        event.sender.startDrag({ file: bundlePath(), icon: image.isEmpty() ? image : image.resize({ width: 64, height: 64 }) })
-      } catch (error) {
-        console.error('The guide could not start a drag:', error)
-      }
-    })
-  })
-  ipcMain.on('guide:close', (event) => {
-    if (fromPanel(event)) close()
-  })
-  ipcMain.on('guide:test', (event) => {
-    if (fromPanel(event)) deps.test()
-  })
 
   const show = async (pane: GuidePane): Promise<void> => {
     const image = await iconOf()

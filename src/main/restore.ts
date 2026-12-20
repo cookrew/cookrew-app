@@ -125,7 +125,6 @@ export function registerRestoreIpc(handle: IpcHandleFn, handlers: RestoreHandler
       targetSessionId as string | undefined
     )
   )
-  handle('agent:undo-restore', (_e, id) => handlers.undoRestore(id as string))
 }
 
 async function restoreCheckpoint(

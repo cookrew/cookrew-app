@@ -294,11 +294,10 @@ export function createSetupLines(deps: SetupLineDeps): SetupLines {
 }
 
 /** A table so tests/ipc-channels.test.ts can read what is registered. */
-export const SETUP_LINE_CHANNELS = ['setup-line:start', 'setup-line:now', 'setup-line:current'] as const
+export const SETUP_LINE_CHANNELS = ['setup-line:start', 'setup-line:now'] as const
 
 export function registerSetupLineIpc(ipc: Pick<IpcMain, 'handle'>, lines: SetupLines): void {
-  const [start, read, current] = SETUP_LINE_CHANNELS
+  const [start, read] = SETUP_LINE_CHANNELS
   ipc.handle(start, (_e, input: unknown) => lines.start(input))
   ipc.handle(read, (_e, terminalId: unknown, runId: unknown) => (typeof terminalId === 'string' && typeof runId === 'string' ? lines.now(terminalId, runId) : { state: 'none' }))
-  ipc.handle(current, (_e, terminalId: unknown) => (typeof terminalId === 'string' ? lines.current(terminalId) : null))
 }
