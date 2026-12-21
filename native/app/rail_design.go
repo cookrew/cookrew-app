@@ -174,7 +174,7 @@ func (s *Store) railDesignFill(c *ui.Context, k Ink, card *Card, t thing, front 
 		return
 	}
 	if front && card.Kind == "browser" {
-		v := s.castFor(card.ID, activeBrowserTab(*card).ID)
+		v := s.railCastFor(card.ID, activeBrowserTab(*card).ID)
 		v.viewWith(c, k, t.Title+"'s page", w, h, func() {})
 		return
 	}

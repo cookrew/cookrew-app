@@ -97,20 +97,45 @@ func (s *Store) castOf(id string) *castView { return s.castFor(id, "") }
 // attaches to the page now in front. One stream for the card kept painting the
 // tab left behind.
 func (s *Store) castFor(id, tab string) *castView {
+	if s.railCast != nil && s.railCast.id == id {
+		closeCastAt(&s.railCast)
+	}
+	return s.castForAt(&s.cast, id, tab)
+}
+
+// railCastFor is a pinned card's stream: the stage's own when the stage shows
+// the same page, else the rail's.
+func (s *Store) railCastFor(id, tab string) *castView {
 	if s.cast != nil && s.cast.id == id && s.cast.tab == tab && s.cast.src == s.src {
+		closeCastAt(&s.railCast)
 		return s.cast
 	}
-	// The picture it had stays up until the new line paints (openCast · prev):
-	// tapping a thumb to make it live must not blank the rail (QA F3, 12-06).
-	prev := s.cast
-	s.closeCast()
-	return s.openCast(id, tab, prev)
+	return s.castForAt(&s.railCast, id, tab)
+}
+
+// The stage and the pinned rail each hold one cast. They cannot take turns
+// replacing the other surface's stream on every draw.
+func (s *Store) castForAt(slot **castView, id, tab string) *castView {
+	prev := *slot
+	if prev != nil && prev.id == id && prev.tab == tab && prev.src == s.src {
+		return prev
+	}
+	closeCastAt(slot)
+	// Keep the old picture while switching tabs of this card, not another card.
+	if prev != nil && (prev.id != id || prev.src != s.src) {
+		prev = nil
+	}
+	return s.openCastAt(slot, id, tab, prev)
 }
 
 // openCast dials a card's stream. prev is the line this one replaces after it
 // dropped: its picture stays up until the new line paints (useBrowserStream.ts ·
 // keepFrameRef), and its attempts count on.
 func (s *Store) openCast(id, tab string, prev *castView) *castView {
+	return s.openCastAt(&s.cast, id, tab, prev)
+}
+
+func (s *Store) openCastAt(slot **castView, id, tab string, prev *castView) *castView {
 	// A file artifact has no page to stream: its face stands where the page would (file_face.go).
 	if card := s.itemCard(id); isFileCard(card) {
 		v := &castView{id: id, tab: tab, ended: true, src: s.src}
@@ -121,7 +146,7 @@ func (s *Store) openCast(id, tab string, prev *castView) *castView {
 			}
 			return false
 		}
-		s.cast = v
+		*slot = v
 		return v
 	}
 	casts, ok := s.src.(source.Casts)
@@ -143,7 +168,7 @@ func (s *Store) openCast(id, tab string, prev *castView) *castView {
 			v.still = prev.frame // the last picture, not live: no input is bound to it
 		}
 	}
-	s.cast = v
+	*slot = v
 	// Every s.update builds the whole view again (mygo's Window.Update), so what
 	// the view does not draw stays off it (passOver).
 	v.retake = func(m map[string]any) {
@@ -168,7 +193,7 @@ func (s *Store) openCast(id, tab string, prev *castView) *castView {
 			}
 		}
 		s.update(func() {
-			if s.cast == v {
+			if *slot == v {
 				v.take(m, img, iw, ih)
 			}
 		})
@@ -176,7 +201,7 @@ func (s *Store) openCast(id, tab string, prev *castView) *castView {
 	v.line = casts.OpenCast(id, source.CastHandlers{
 		OnOpen: func() {
 			s.update(func() {
-				if s.cast == v {
+				if *slot == v {
 					v.open = true
 					v.offer(true)
 					// A line across the relay takes H.264 where this system decodes it (cast-video.ts).
@@ -208,7 +233,7 @@ func (s *Store) openCast(id, tab string, prev *castView) *castView {
 				cv.close()
 			}
 			s.update(func() {
-				if s.cast != v {
+				if *slot != v {
 					return
 				}
 				v.open, v.ended = false, true
@@ -220,9 +245,9 @@ func (s *Store) openCast(id, tab string, prev *castView) *castView {
 						return
 					}
 					s.update(func() {
-						if s.cast == v && v.ended {
+						if *slot == v && v.ended {
 							v.cancel()
-							s.openCast(v.id, v.tab, v)
+							s.openCastAt(slot, v.id, v.tab, v)
 						}
 					})
 				})
@@ -233,9 +258,9 @@ func (s *Store) openCast(id, tab string, prev *castView) *castView {
 	go v.reportStats(ctx, time.Duration(castStatsEvery)*time.Millisecond)
 	go followCastLine(ctx, v.line, castLineLook, func() {
 		s.update(func() {
-			if s.cast == v && !v.ended {
+			if *slot == v && !v.ended {
 				v.cancel()
-				s.openCast(v.id, v.tab, v).attempt = v.attempt // a move is no failed dial
+				s.openCastAt(slot, v.id, v.tab, v).attempt = v.attempt // a move is no failed dial
 			}
 		})
 	})
@@ -249,7 +274,7 @@ func (s *Store) openCast(id, tab string, prev *castView) *castView {
 		img, err := ui.DecodeImage(jpeg)
 		if err == nil {
 			s.update(func() {
-				if s.cast == v {
+				if *slot == v {
 					v.still = img
 				}
 			})
@@ -263,23 +288,24 @@ func castRedial(attempt int) time.Duration {
 	return time.Duration(min(10_000, 1000<<max(0, min(attempt, 4)))) * time.Millisecond
 }
 
-func (s *Store) closeCast() {
-	if s.cast == nil {
+func (s *Store) closeCast() { closeCastAt(&s.cast) }
+
+// closeCastAt ends the cast a slot holds: the stage's or the pinned rail's.
+func closeCastAt(slot **castView) {
+	v := *slot
+	if v == nil {
 		return
 	}
-	if s.railCast == s.cast {
-		s.railCast = nil
+	*slot = nil
+	if v.cancel != nil {
+		v.cancel()
 	}
-	if s.cast.cancel != nil {
-		s.cast.cancel()
+	if v.line != nil {
+		v.line.Close()
 	}
-	if s.cast.line != nil {
-		s.cast.line.Close()
-	}
-	if cv := s.cast.video.Swap(nil); cv != nil {
+	if cv := v.video.Swap(nil); cv != nil {
 		cv.close() // the decoder holds the system's memory, not Go's
 	}
-	s.cast = nil
 }
 
 func num(m map[string]any, key string) (float64, bool) {

@@ -319,9 +319,9 @@ type Store struct {
 	// there instead of on the stop behind the sheet (full_back.go).
 	trail []fullStep
 	cast  *castView
-	// railCast is the cast the Agents view's rail owns (todo_rail.go): leaving
-	// the view keeps only this one warm, and lets it go only when its card is
-	// no longer pinned. A full view's stream is nobody else's to close.
+	// railCast is the pinned rail's own stream (todo_rail.go), apart from the
+	// stage's: two different pages shown at once must not close each other's
+	// line on every draw. It stays warm while its card is pinned.
 	railCast *castView
 	// rail is the rail's fold, width and sheet, by workspace (rail_fold.go).
 	rail      railState

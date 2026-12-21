@@ -39,8 +39,8 @@ func (s *Store) setPinned(id string, on bool) {
 	if !on {
 		// The page was warm for the rail: unpinning ends its stream at once,
 		// wherever the app stands (todo_rail.go · closeCastUnlessPinned).
-		if s.cast != nil && s.cast == s.railCast && s.cast.id == id {
-			s.closeCast()
+		if s.railCast != nil && s.railCast.id == id {
+			closeCastAt(&s.railCast)
 		}
 		if st.railFront == id {
 			st.railFront = ""
