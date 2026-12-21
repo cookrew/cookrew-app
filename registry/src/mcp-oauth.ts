@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { rename, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import {
@@ -11,6 +12,7 @@ import {
   type McpAccessClaims,
   type McpScope
 } from '../../src/shared/mcp-access'
+import { callerAddress, Limiter } from './v2-limiter'
 
 /**
  * THE AUTHORIZATION SERVER FOR PEOPLE'S MCP ENDPOINTS (design docs/artifact-mcp-design-2026-12-22
@@ -45,6 +47,8 @@ export interface McpOAuthDeps {
   readonly signedIn: (request: IncomingMessage) => string | null
   readonly now?: () => number
   readonly token?: (bytes: number) => string
+  /** Proxies whose X-Forwarded-For is read for a caller's address (v2-limiter.ts · callerAddress). */
+  readonly trustedProxies?: readonly string[]
 }
 
 export interface McpClient {
@@ -52,6 +56,10 @@ export interface McpClient {
   readonly client_name: string
   readonly redirect_uris: readonly string[]
   readonly created: number
+  /** When it was last given a code; a client never given one is let go after a day (UNUSED_MS). */
+  readonly usedAt?: number
+  /** The people who allowed it: only to them does an error go back to its redirect. */
+  readonly allowedBy?: readonly string[]
 }
 
 interface PendingConsent {
@@ -77,6 +85,10 @@ interface Code {
 }
 
 const CODE_MS = 10 * 60 * 1000
+/** A registration never used for a code is forgotten after this. */
+const UNUSED_MS = 24 * 60 * 60 * 1000
+/** Registrations one address may make in an hour. */
+const REGISTER_PER_HOUR = 10
 const CONSENT_MS = 10 * 60 * 1000
 const CLIENTS_MOST = 10_000
 const NAME_MAX = 80
@@ -123,12 +135,41 @@ export function createMcpOAuth(deps: McpOAuthDeps) {
     }
   }
   let clients = readClients()
+  const registrations = new Limiter(REGISTER_PER_HOUR, 60 * 60 * 1000, now)
+  // ONE WRITE AT A TIME, OFF THE REQUEST: a change asks for a write; changes made while one is
+  // under way are written by one more after it, never by a write per change.
+  let writing = false
+  let again = false
   const saveClients = (): void => {
-    mkdirSync(path.dirname(deps.file), { recursive: true })
-    const tmp = `${deps.file}.${process.pid}.tmp`
-    writeFileSync(tmp, JSON.stringify(clients), { mode: 0o600 })
-    renameSync(tmp, deps.file)
+    if (writing) {
+      again = true
+      return
+    }
+    writing = true
+    again = false
+    const snapshot = JSON.stringify(clients)
+    setImmediate(() => {
+      const tmp = `${deps.file}.${process.pid}.tmp`
+      mkdirSync(path.dirname(deps.file), { recursive: true })
+      writeFile(tmp, snapshot, { mode: 0o600 })
+        .then(() => rename(tmp, deps.file))
+        .catch((error: unknown) => console.error('mcp oauth: clients not saved:', error))
+        .finally(() => {
+          writing = false
+          if (again) saveClients()
+        })
+    })
   }
+  /** Registrations never used for a code within a day are let go. */
+  const forgetUnused = (): void => {
+    const cutoff = now() - UNUSED_MS
+    const kept = Object.fromEntries(Object.entries(clients).filter(([, c]) => c.usedAt !== undefined || c.created >= cutoff))
+    if (Object.keys(kept).length !== Object.keys(clients).length) {
+      clients = kept
+      saveClients()
+    }
+  }
+  forgetUnused()
   const sweep = (): void => {
     const at = now()
     for (const [key, one] of consents) if (one.expires <= at) consents.delete(key)
@@ -147,7 +188,9 @@ export function createMcpOAuth(deps: McpOAuthDeps) {
     scopes_supported: [...MCP_SCOPES]
   })
 
-  function register(body: unknown): { status: 201; body: McpClient & Record<string, unknown> } | Refusal {
+  function register(body: unknown, address = 'unknown'): { status: 201; body: McpClient & Record<string, unknown> } | Refusal {
+    if (!registrations.take(address)) return refusal(429, 'slow_down', 'Too many registrations from here; try again later')
+    forgetUnused()
     const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>
     const uris = b.redirect_uris
     if (!Array.isArray(uris) || uris.length === 0 || uris.length > URIS_MOST || !uris.every(redirectAllowed)) {
@@ -174,7 +217,11 @@ export function createMcpOAuth(deps: McpOAuthDeps) {
     if (!client) return refusal(400, 'invalid_client', 'This client is not registered')
     if (!client.redirect_uris.includes(redirect)) return refusal(400, 'invalid_request', 'redirect_uri is not one this client registered')
     const state = query.get('state')
-    const back = (error: string, description: string): { redirect: string } => ({ redirect: withQuery(redirect, { error, error_description: description, ...(state ? { state } : {}) }) })
+    // AN ERROR GOES BACK ONLY TO A CLIENT THIS PERSON ALLOWED: anyone can register a redirect, and an
+    // error sent to it unasked would make this page a way to send people anywhere.
+    const allowed = client.allowedBy?.includes(username) === true
+    const back = (error: string, description: string): { redirect: string } | Refusal =>
+      allowed ? { redirect: withQuery(redirect, { error, error_description: description, ...(state ? { state } : {}) }) } : refusal(400, error, description)
     if (query.get('response_type') !== 'code') return back('unsupported_response_type', 'response_type must be code')
     if (query.get('code_challenge_method') !== 'S256' || !CHALLENGE.test(query.get('code_challenge') ?? '')) return back('invalid_request', 'PKCE with S256 is required')
     const resource = query.get('resource')
@@ -193,6 +240,12 @@ export function createMcpOAuth(deps: McpOAuthDeps) {
     const consent = consents.get(ticket)
     if (!consent || consent.username !== username) return refusal(400, 'invalid_request', 'This consent has expired; start again from the client')
     consents.delete(ticket)
+    const held = clients[consent.client.client_id]
+    if (!held) return refusal(400, 'invalid_client', 'This client is no longer registered')
+    if (allow) {
+      clients = { ...clients, [held.client_id]: { ...held, usedAt: now(), allowedBy: [...new Set([...(held.allowedBy ?? []), username])] } }
+      saveClients()
+    }
     const state: Record<string, string> = consent.state ? { state: consent.state } : {}
     if (!allow) return { redirect: withQuery(consent.redirect, { error: 'access_denied', ...state }) }
     const code = token(32)
@@ -236,7 +289,7 @@ export function createMcpOAuth(deps: McpOAuthDeps) {
       } catch {
         parsed = null
       }
-      const out = register(parsed)
+      const out = register(parsed, callerAddress(request.headers, request.socket.remoteAddress, deps.trustedProxies ?? []))
       return 'error' in out ? json(response, out.status, { error: out.error, error_description: out.description }) : json(response, out.status, out.body)
     }
     if (route === '/oauth/token' && method === 'POST') {

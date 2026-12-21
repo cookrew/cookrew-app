@@ -1373,6 +1373,14 @@ describe('an artifact handed to a member (room-artifacts.ts), through the door',
     expect((await r.send('POST', back, r.asGuest('POST', back), { outcome: 'done' })).status).toBe(401)
   })
 
+  it('reads nothing once the room has ended', async () => {
+    const { r } = await handed()
+    const ended = room({ canvas: true, state: 'ended', artifacts: r.door.artifacts?.() ?? undefined })
+    for (const route of ['/api/room/handoffs', '/api/room/artifacts/b-art']) {
+      expect((await ended.send('GET', route, ended.asGuest('GET', route))).status).toBe(409)
+    }
+  })
+
   it('is carried by the relays, which hold a guest to the same table', () => {
     for (const route of ['api/room/handoffs', 'api/room/artifacts/b-art', 'api/room/artifacts/b-art/file?stream=1']) expect(relayLetsThrough('GET', route)).toBe(true)
     expect(relayLetsThrough('POST', 'api/room/handoffs/b-art/handback')).toBe(true)

@@ -105,6 +105,13 @@ export function createRoomArtifacts(deps: RoomArtifactDeps): RoomArtifacts {
       const record = deps.book.get(threadId.split('.')[0] ?? '')
       if (!record?.meta.cardId || !inRoom(record.meta.cardId)) return notFound
       const said0 = fields(body)
+      // Resolving or reopening a thread is its author's, or the owner's: a member may say what they think in
+      // anyone's thread, but not close one somebody else opened.
+      if (what === 'status' && caller.role !== 'owner') {
+        const thread = deps.book.threads(record.meta.id).find((t) => t.id === threadId)
+        if (!thread) return notFound
+        if (thread.posts[0]?.author !== caller.username) return { status: 403, body: { error: 'Only who opened this thread, or the room\'s owner, resolves it.' } }
+      }
       try {
         return what === 'posts'
           ? { status: 200, body: deps.desk.reply(threadId, said0.body, caller.username) }
@@ -139,6 +146,9 @@ export async function handleArtifactRoute(
     respondJson(response, a.status, a.body)
     return true
   }
+  // Only while the room is open, reads too: a read on the state the registry gave in the last 30 s, a change on a fresh one.
+  const refused = await stateRefusal(deps.room, caller.role, changes ? { refresh: true } : undefined)
+  if (refused !== null) return answer(refused)
   const id = hit.cardId ?? ''
   if (hit.name === 'handoffs') return answer({ status: 200, body: artifacts.handoffs(caller) })
   if (hit.name === 'artifact') return answer(artifacts.detail(id))
@@ -150,8 +160,6 @@ export async function handleArtifactRoute(
     await serveArtifactFile(request, response, { ...ref, mime: 'application/octet-stream' })
     return true
   }
-  const refused = await stateRefusal(deps.room, caller.role, { refresh: true })
-  if (refused !== null) return answer(refused)
   let body: unknown
   try {
     body = await readJson<unknown>(request, BODY_MAX)

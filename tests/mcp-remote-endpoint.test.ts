@@ -13,7 +13,7 @@ import { handleMcpEdge, type McpEdgeDeps } from '../registry/src/mcp-edge'
 import { MCP_EDGE_CALLER } from '../registry/src/v2-canvas-relay'
 import { createArtifactBook } from '../src/main/artifact-book'
 import { createArtifactHandoffs } from '../src/main/artifact-handoffs'
-import { createConnectionWorkspaces, handleRemoteMcp, toolsFor, type RemoteMcpDeps } from '../src/main/artifact-mcp-remote'
+import { createConnectionWorkspaces, createRemoteQuota, handleRemoteMcp, REMOTE_LIMITS, toolsFor, type RemoteMcpDeps } from '../src/main/artifact-mcp-remote'
 import type { ArtifactHost } from '../src/main/artifact-tools'
 import { registryClaimsFor, registrySignatureHolds } from '../src/main/registry-token'
 import { mcpResourceFor, readMcpClaims, type McpAccessClaims } from '../src/shared/mcp-access'
@@ -80,12 +80,17 @@ describe('the authorization server', () => {
     if (!('body' in client)) throw new Error('not registered')
     const base = { client_id: client.body.client_id, redirect_uri: REDIRECT, response_type: 'code', code_challenge: CHALLENGE, code_challenge_method: 'S256', resource: RESOURCE }
     expect(as.authorize(new URLSearchParams({ ...base, redirect_uri: `${REDIRECT}x` }), 'anna')).toMatchObject({ error: 'invalid_request' })
-    const plain = as.authorize(new URLSearchParams({ ...base, code_challenge_method: 'plain' }), 'anna')
-    expect('redirect' in plain && new URL(plain.redirect).searchParams.get('error')).toBe('invalid_request')
-    const other = as.authorize(new URLSearchParams({ ...base, resource: mcpResourceFor(API, 'ben') }), 'anna')
-    expect('redirect' in other && new URL(other.redirect).searchParams.get('error')).toBe('invalid_target')
-    const scope = as.authorize(new URLSearchParams({ ...base, scope: 'admin' }), 'anna')
-    expect('redirect' in scope && new URL(scope.redirect).searchParams.get('error')).toBe('invalid_scope')
+    // Not yet allowed by this person: every error is said on this site, never sent to the client's redirect.
+    expect(as.authorize(new URLSearchParams({ ...base, code_challenge_method: 'plain' }), 'anna')).toMatchObject({ status: 400, error: 'invalid_request' })
+    expect(as.authorize(new URLSearchParams({ ...base, resource: mcpResourceFor(API, 'ben') }), 'anna')).toMatchObject({ status: 400, error: 'invalid_target' })
+    expect(as.authorize(new URLSearchParams({ ...base, scope: 'admin' }), 'anna')).toMatchObject({ status: 400, error: 'invalid_scope' })
+    // Once allowed, an error goes back to the client, as OAuth says.
+    const asked = as.authorize(new URLSearchParams(base), 'anna')
+    if (!('ticket' in asked)) throw new Error('no consent')
+    as.decide(asked.ticket, 'anna', true)
+    const later = as.authorize(new URLSearchParams({ ...base, scope: 'admin' }), 'anna')
+    expect('redirect' in later && new URL(later.redirect).searchParams.get('error')).toBe('invalid_scope')
+    expect(as.authorize(new URLSearchParams({ ...base, scope: 'admin' }), 'ben')).toMatchObject({ status: 400 })
   })
 
   it('mints a token for that one resource, once per code, and only with the right verifier', () => {
@@ -109,6 +114,22 @@ describe('the authorization server', () => {
     expect(readMcpClaims(token, { aud: mcpResourceFor(API, 'ben'), sub: 'ben', now: clock })).toBeNull()
     // A door's `call` check refuses it, signed by the same key or not.
     expect(registryClaimsFor(token, RESOURCE, clock)).toBeNull()
+  })
+
+  it('limits registrations per address, forgets unused ones after a day, and writes the file off the request', async () => {
+    const as = server()
+    for (let i = 0; i < 10; i++) expect(as.register({ redirect_uris: [REDIRECT] }, '10.0.0.1')).toMatchObject({ status: 201 })
+    expect(as.register({ redirect_uris: [REDIRECT] }, '10.0.0.1')).toMatchObject({ status: 429, error: 'slow_down' })
+    const other = as.register({ redirect_uris: [REDIRECT] }, '10.0.0.2')
+    if (!('body' in other)) throw new Error('refused')
+    await new Promise((r) => setTimeout(r, 50))
+    expect(Object.keys(JSON.parse(readFileSync(path.join(dir, 'clients.json'), 'utf8')))).toHaveLength(11)
+    clock += 25 * 60 * 60 * 1000
+    expect(as.register({ redirect_uris: [REDIRECT] }, '10.0.0.3')).toMatchObject({ status: 201 })
+    const gone = as.authorize(new URLSearchParams({ client_id: other.body.client_id, redirect_uri: REDIRECT }), 'anna')
+    expect(gone).toMatchObject({ error: 'invalid_client' })
+    await new Promise((r) => setTimeout(r, 50))
+    expect(Object.keys(JSON.parse(readFileSync(path.join(dir, 'clients.json'), 'utf8')))).toHaveLength(1)
   })
 
   it('denies with access_denied when the person says no', () => {
@@ -237,5 +258,30 @@ describe('the endpoint on the person\'s computer', () => {
     expect((await call(second, 'artifact_read', { artifact_id: id })).structuredContent).toMatchObject({ error: 'not_found' })
     expect((await call(second, 'handoff_wait', { handoff_id: handed.structuredContent.handoff_id })).structuredContent).toMatchObject({ error: 'not_found' })
     expect((await call(second, 'artifact_list', {})).structuredContent).toEqual({ artifacts: [] })
+  })
+})
+
+describe('a remote connection\'s limits and reads', () => {
+  it('stops a connection past its hour\'s publishes, bytes or handoffs, and lets it go on the next hour', () => {
+    const q = createRemoteQuota(() => clock)
+    for (let i = 0; i < REMOTE_LIMITS.publishes; i++) expect(q.take('c1', 'artifact_publish', 10)).toBeNull()
+    expect(q.take('c1', 'artifact_publish', 10)).toMatch(/30 times/)
+    expect(q.take('c2', 'artifact_publish', REMOTE_LIMITS.bytes + 1)).toMatch(/32 MB/)
+    for (let i = 0; i < REMOTE_LIMITS.handoffs; i++) expect(q.take('c3', 'handoff', 0)).toBeNull()
+    expect(q.take('c3', 'handoff', 0)).toMatch(/wait for them/)
+    expect(q.take('c3', 'feedback_list', 0)).toBeNull()
+    clock += REMOTE_LIMITS.windowMs
+    expect(q.take('c1', 'artifact_publish', 10)).toBeNull()
+  })
+
+  it('never tells a remote client a path on the person\'s computer', async () => {
+    const { runArtifactTool } = await import('../src/main/artifact-tools')
+    const book = createArtifactBook({ dir: path.join(dir, 'a2'), fileStore: path.join(dir, 'f2') })
+    const host: ArtifactHost = { book, readable: () => '', show: () => ({ cardId: 'c', cardName: 'x' }), person: () => 'anna', machine: () => 'Mac' }
+    const caller = { id: 'mcp:abcdefgh1', name: 'Acme', workspaceId: 'ws', workspaceName: 'Handoffs', harness: 'remote', via: 'remote' as const }
+    const made = await book.publish({ title: 'Chart', kind: 'file', name: 'chart.png', bytes: Buffer.from('png'), by: 'Acme', byId: caller.id, workspaceId: 'ws' })
+    const read = await runArtifactTool(host, caller, 'artifact_read', { artifact_id: made.meta.id }, { readFile: (f) => readFileSync(f), now: () => clock })
+    expect(read).not.toHaveProperty('path')
+    expect(JSON.stringify(read)).not.toContain(dir)
   })
 })

@@ -279,13 +279,29 @@ func fetchedPath(hash, name string) (string, error) {
 	return filepath.Join(dir, "cookrew-files", filepath.Base(hash), filepath.Base(name)), nil
 }
 
+// pageNetworkOff is the policy a fetched page runs under (owner 12-22, decision 4: an artifact's
+// script may run, with the network off): it reaches nothing, posts nothing and frames nothing.
+const pageNetworkOff = `<meta http-equiv="Content-Security-Policy" content="connect-src 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'">`
+
+// withNetworkOff puts pageNetworkOff in the page's head: after its doctype, so the page keeps its mode.
+func withNetworkOff(page string) string {
+	lower := strings.ToLower(strings.TrimLeft(page, " \t\r\n\ufeff"))
+	if strings.HasPrefix(lower, "<!doctype") {
+		trimmed := strings.TrimLeft(page, " \t\r\n\ufeff")
+		if end := strings.IndexByte(trimmed, '>'); end >= 0 {
+			return trimmed[:end+1] + pageNetworkOff + trimmed[end+1:]
+		}
+	}
+	return pageNetworkOff + page
+}
+
 // filePage is a file as a page the web view loads whole: a page as it is, a
 // picture or text set in one.
 func filePage(kind, name string, data []byte) string {
 	const head = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">`
 	switch kind {
 	case "html":
-		return string(data)
+		return withNetworkOff(string(data))
 	case "image":
 		mt := mime.TypeByExtension(strings.ToLower(filepath.Ext(name)))
 		if mt == "" {
