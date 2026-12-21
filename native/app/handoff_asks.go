@@ -197,7 +197,7 @@ func (s *Store) handoffStrip(c *ui.Context, k Ink, card Card, w, top float32) fl
 			ui.Text(c, words).Font(Sans).FontSize(12.5).FontWeight(600).TextColor(k.OnWait).SingleLine().Grow(1).Shrink(1).MinWidth(0)
 			keys()
 		})
-		return tall
+		return tall + s.phonePageHandoffChoice(c, k, card, w, top+tall)
 	}
 	// A phone's width: the words on their own lines, the keys under them.
 	const tall = 80
@@ -206,5 +206,5 @@ func (s *Store) handoffStrip(c *ui.Context, k Ink, card Card, w, top float32) fl
 		ui.Text(c, words).Font(Sans).FontSize(12.5).FontWeight(600).TextColor(k.OnWait).MaxLines(2).Width(w - 22)
 		ui.Row(c).Gap(8).Justify(ui.End).Width(w - 22).Children(keys)
 	})
-	return tall
+	return tall + s.phonePageHandoffChoice(c, k, card, w, top+tall)
 }
