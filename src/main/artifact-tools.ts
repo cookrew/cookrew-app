@@ -33,6 +33,8 @@ export interface ArtifactCaller {
   readonly workspaceId: string
   readonly workspaceName: string
   readonly harness: string | null
+  /** 'remote': an outside harness through the person's MCP endpoint (artifact-mcp-remote.ts). Default: an agent here. */
+  readonly via?: 'local' | 'remote'
 }
 
 export interface ArtifactHost {
@@ -175,7 +177,9 @@ export function nameFor(title: string, kind: ArtifactKind): string {
 /** An artifact the caller may see: its own workspace's. Another's reads as not there. */
 function mine(host: ArtifactHost, caller: ArtifactCaller, id: unknown): ArtifactRecord {
   const record = typeof id === 'string' ? host.book.get(id) : null
-  if (!record || record.meta.workspaceId !== caller.workspaceId) {
+  // A remote connection sees what it published, not the rest of the workspace it was bound to.
+  const theirs = caller.via !== 'remote' || record?.meta.createdById === caller.id
+  if (!record || record.meta.workspaceId !== caller.workspaceId || !theirs) {
     throw new ArtifactError('not_found', `No artifact ${JSON.stringify(id)} in your workspace.`)
   }
   return record
@@ -268,7 +272,7 @@ function read(host: ArtifactHost, caller: ArtifactCaller, input: Record<string, 
 
 function list(host: ArtifactHost, caller: ArtifactCaller): Record<string, unknown> {
   return {
-    artifacts: host.book.list(caller.workspaceId).map((r) => {
+    artifacts: host.book.list(caller.workspaceId).filter((r) => caller.via !== 'remote' || r.meta.createdById === caller.id).map((r) => {
       const threads = host.book.threads(r.meta.id)
       return {
         artifact_id: r.meta.id,
@@ -380,7 +384,7 @@ async function recipientOf(host: ArtifactHost, raw: string | undefined): Promise
 async function handoffWait(host: ArtifactHost, caller: ArtifactCaller, input: Record<string, unknown>, signal?: AbortSignal): Promise<Record<string, unknown>> {
   const book = handoffsOf(host)
   const held = typeof input.handoff_id === 'string' ? book.get(input.handoff_id) : null
-  if (!held || held.workspaceId !== caller.workspaceId) throw new ArtifactError('not_found', `No handoff ${JSON.stringify(input.handoff_id)} in your workspace.`)
+  if (!held || held.workspaceId !== caller.workspaceId || (caller.via === 'remote' && held.agentId !== caller.id)) throw new ArtifactError('not_found', `No handoff ${JSON.stringify(input.handoff_id)} in your workspace.`)
   return handoffView(host, await book.wait(held.id, signal))
 }
 
@@ -404,7 +408,7 @@ export async function runArtifactTool(
       return {
         person: host.person(),
         machine: host.machine(),
-        caller: { agent: caller.name, agent_id: caller.id, harness: caller.harness, via: 'local' },
+        caller: { agent: caller.name, agent_id: caller.id, harness: caller.harness, via: caller.via ?? 'local' },
         workspace: { id: caller.workspaceId, name: caller.workspaceName }
       }
     case 'artifact_publish':

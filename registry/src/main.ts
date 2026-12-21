@@ -471,6 +471,7 @@ createRegistry({
   ...(names === undefined ? {} : { names }),
   // A desktop's last-seen time survives a restart (v2-line-seen.ts).
   lineSeenFile: path.join(DATA, 'canvas-line-seen.json'),
+  mcpClientsFile: path.join(DATA, 'mcp-clients.json'),
   authorize: makeAuthorize(store, identity, pricing)
   // --dev answers on loopback alone: its stand-in settles anything and /v1/dev
   // forgets every credential, and the origin check above only covers the name.
