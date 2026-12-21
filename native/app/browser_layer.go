@@ -191,6 +191,7 @@ func (s *Store) browserPageUnder(c *ui.Context, k Ink, t thing, card Card, w, h,
 	b := s.chromeFor(card)
 	tabs, active := browserTabs(card), activeBrowserTab(card)
 	top += s.handoffStrip(c, k, card, w, top)
+	top += s.artifactBar(c, k, card, w, top)
 	if b.tabsOpen && len(tabs) > 1 {
 		// styles.css · .browser-tabstrip: 5 8 on the second paper, a rule under it; a tab is 22 tall in a
 		// 1.5px line (one row on the pixel here), 3 round, 3 4 3 9 in — the open one amber-soft in amber-deep.
@@ -217,6 +218,14 @@ func (s *Store) browserPageUnder(c *ui.Context, k Ink, t thing, card Card, w, h,
 	}
 	v := s.castFor(t.ID, active.ID) // the open tab's own stream (BrowserTabView · key)
 	if v.device == nil {
+		// An artifact's feedback panel takes its room from the page (artifact_desk.go).
+		if pw := s.deskPanelWidth(card, w); pw > 0 {
+			s.deskPanel(c, k, card, w-pw, top, pw, h-top)
+			w -= pw
+		}
+		if w <= 0 {
+			return
+		}
 		At(ui.Box(c).Size(w, h-top).Children(func() {
 			v.viewWith(c, k, t.Title+"'s page", w, h-top, func() {
 				s.phonePageButton(c, k, &card, active.URL)
