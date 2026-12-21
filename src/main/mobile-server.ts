@@ -1650,6 +1650,7 @@ export async function handle(
     await handleRoomRoutes(request, response, url, {
       room: deps.room?.()?.service ?? null,
       cards: deps.room?.()?.cards ?? null,
+      artifacts: deps.room?.()?.artifacts?.() ?? null,
       caller: async () => {
         const username = deps.identity?.account()?.username
         return username && authed.pairingToken && authed.companionGate(presentedToken(request, url)) ? { role: 'owner', username } : null

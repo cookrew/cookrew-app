@@ -43,6 +43,11 @@ export interface ArtifactHost {
   readable(caller: ArtifactCaller, file: string): string
   /** Shows a version on the artifact's card, making the card when there is none. */
   show(caller: ArtifactCaller, record: ArtifactRecord, version: ArtifactVersion, file: string): { cardId: string; cardName: string }
+  /**
+   * Who else an artifact may be handed to: a room's members by user id, on a sandbox that holds a
+   * room; null on any other machine, where only its owner is asked.
+   */
+  recipients?(): Promise<readonly string[] | null>
   /** The person this machine is (the account's name, or "owner"). */
   person(): string
   machine(): string
@@ -130,6 +135,7 @@ export const ARTIFACT_TOOLS: readonly ToolDef[] = [
     inputSchema: obj({
       artifact_id: str('The artifact, from artifact_publish.'),
       ask: str('One line: what the person should look at or decide.'),
+      to: str('In a room: the member (their user id) to hand it to. Default: the room\'s or the machine\'s owner.'),
       timeout_seconds: { type: 'integer', minimum: 30, maximum: 3600, description: 'How long the handoff stays open. Default 900, at most 3600.' },
       wait: { type: 'boolean', description: 'Wait for the person in this call (default true). False answers at once with state pending.' }
     }, ['artifact_id', 'ask'])
@@ -320,6 +326,7 @@ function handoffView(host: ArtifactHost, h: ArtifactHandoff): Record<string, unk
     artifact_id: h.artifactId,
     version: h.version,
     ask: h.reason,
+    ...(h.to ? { to: h.to } : {}),
     deadline: h.expiresAt,
     new_threads: fresh,
     hint: HANDOFF_HINT[h.state]
@@ -336,6 +343,7 @@ async function handoff(host: ArtifactHost, caller: ArtifactCaller, input: Record
   const record = mine(host, caller, input.artifact_id)
   const reason = typeof input.ask === 'string' ? input.ask.replace(/\s+/g, ' ').trim().slice(0, 120) : ''
   if (reason === '') throw new ArtifactError('invalid', 'Say in ask what the person should look at, in one line.')
+  const to = await recipientOf(host, optString(input, 'to'))
   const head = record.versions[record.versions.length - 1]
   const file = head ? host.book.versionPath(record.meta.id, head.n) : null
   if (!head || !file) throw new ArtifactError('invalid', 'That artifact has no version yet.')
@@ -346,6 +354,7 @@ async function handoff(host: ArtifactHost, caller: ArtifactCaller, input: Record
     opened = book.open({
       artifactId: record.meta.id, version: head.n, cardId: card.cardId, cardName: card.cardName,
       workspaceId: caller.workspaceId, agentId: caller.id, agentName: caller.name, reason,
+      ...(to ? { to } : {}),
       timeoutMs: handoffDeadlineMs(optInt(input, 'timeout_seconds'))
     })
   } catch (error) {
@@ -356,6 +365,16 @@ async function handoff(host: ArtifactHost, caller: ArtifactCaller, input: Record
   }
   const settled = input.wait === false ? opened : await book.wait(opened.id, signal)
   return handoffView(host, settled)
+}
+
+/** The member a handoff goes to: undefined for the owner; refused unless they are in this machine's room. */
+async function recipientOf(host: ArtifactHost, raw: string | undefined): Promise<string | undefined> {
+  const said = raw?.trim().replace(/^@/, '')
+  if (!said || said === host.person()) return undefined
+  const members = host.recipients ? await host.recipients() : null
+  if (members === null) throw new ArtifactError('refused', 'Only the owner of this machine can be handed artifacts here: there is no room on it.')
+  if (!members.includes(said)) throw new ArtifactError('not_found', `${said} is not a member of this room.`, { members: [...members] })
+  return said
 }
 
 async function handoffWait(host: ArtifactHost, caller: ArtifactCaller, input: Record<string, unknown>, signal?: AbortSignal): Promise<Record<string, unknown>> {

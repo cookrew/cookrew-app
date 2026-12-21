@@ -24,10 +24,19 @@ func (o *Owner) HandBack(ctx context.Context, cardID, outcome string) error {
 	return err
 }
 
+// A room member's app asks the room's door for the artifacts handed to that member
+// (src/main/room/room-artifacts.ts); the owner's devices ask the machine.
 func (r *Remote) Handoffs(ctx context.Context) (json.RawMessage, error) {
+	if r.RoomLoose {
+		return r.get(ctx, "/api/room/handoffs")
+	}
 	return r.get(ctx, "/api/browser/handoffs")
 }
 
 func (r *Remote) HandBack(ctx context.Context, cardID, outcome string) error {
-	return r.API.Do(ctx, http.MethodPost, "/api/browser/"+url.PathEscape(cardID)+"/handback", map[string]any{"outcome": outcome}, nil)
+	path := "/api/browser/" + url.PathEscape(cardID) + "/handback"
+	if r.RoomLoose {
+		path = "/api/room/handoffs/" + url.PathEscape(cardID) + "/handback"
+	}
+	return r.API.Do(ctx, http.MethodPost, path, map[string]any{"outcome": outcome}, nil)
 }

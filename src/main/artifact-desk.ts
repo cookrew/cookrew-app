@@ -47,9 +47,10 @@ export interface DeskDetail {
 
 export interface ArtifactDesk {
   detail(cardId: string): DeskDetail | null
-  comment(cardId: string, input: { version?: unknown; anchor?: unknown; body?: unknown }): Thread
-  reply(threadId: string, body: unknown): Thread
-  resolve(threadId: string, resolve: boolean): Thread
+  /** `author`: who wrote it, as the door knows them (a room member); absent: this machine's person. */
+  comment(cardId: string, input: { version?: unknown; anchor?: unknown; body?: unknown }, author?: string): Thread
+  reply(threadId: string, body: unknown, author?: string): Thread
+  resolve(threadId: string, resolve: boolean, author?: string): Thread
   view(cardId: string, version: unknown): DeskDetail
   askRead(cardId: string, by: string): Promise<{ how: 'handed-back' | 'asked' }>
 }
@@ -97,24 +98,24 @@ export function createArtifactDesk(deps: DeskDeps): ArtifactDesk {
       const record = deps.book.byCard(cardId)
       return record ? detailOf(record) : null
     },
-    comment(cardId, input) {
+    comment(cardId, input, author) {
       const record = byCard(cardId)
       const body = readBody(input.body)
       if (body === null) throw new ArtifactError('invalid', 'Write something to comment.')
       const anchor = readAnchor(input.anchor)
       if (anchor === null) throw new ArtifactError('invalid', 'That is not a place in the artifact.')
       const version = typeof input.version === 'number' && Number.isInteger(input.version) ? input.version : record.versions.length
-      return deps.book.openThread(record.meta.id, { version, anchor, body, author: deps.person(), authorKind: 'person' })
+      return deps.book.openThread(record.meta.id, { version, anchor, body, author: author ?? deps.person(), authorKind: 'person' })
     },
-    reply(threadId, raw) {
+    reply(threadId, raw, author) {
       threadArtifact(threadId)
       const body = readBody(raw)
       if (body === null) throw new ArtifactError('invalid', 'Write something to reply.')
-      return deps.book.reply(threadId, { body, author: deps.person(), authorKind: 'person' }).thread
+      return deps.book.reply(threadId, { body, author: author ?? deps.person(), authorKind: 'person' }).thread
     },
-    resolve(threadId, resolve) {
+    resolve(threadId, resolve, author) {
       threadArtifact(threadId)
-      return deps.book.setStatus(threadId, resolve ? 'resolve' : 'reopen', deps.person())
+      return deps.book.setStatus(threadId, resolve ? 'resolve' : 'reopen', author ?? deps.person())
     },
     view(cardId, version) {
       const record = byCard(cardId)

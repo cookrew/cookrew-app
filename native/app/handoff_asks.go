@@ -38,10 +38,15 @@ const (
 )
 
 // readHandoffs asks the machine for its open handoffs once: a desktop hears
-// only changes after it (the stream of a phone starts with the list).
+// only changes after it (the stream of a phone starts with the list). A room
+// member's app has no such stream: it asks the room's door again every while.
 func (s *Store) readHandoffs(ctx context.Context) {
 	src, ok := s.src.(source.Handoffs)
-	if !ok || s.member != nil || s.update == nil {
+	if !ok || s.update == nil {
+		return
+	}
+	if s.member != nil {
+		s.pollMemberHandoffs(ctx, src)
 		return
 	}
 	for try := 0; try < handoffReadTries && ctx.Err() == nil; try++ {
@@ -60,6 +65,29 @@ func (s *Store) readHandoffs(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 		case <-time.After(500 * time.Millisecond):
+		}
+	}
+}
+
+// memberHandoffEvery is how often a room member's app asks for the artifacts handed to them.
+const memberHandoffEvery = 10 * time.Second
+
+// pollMemberHandoffs keeps a room member's list of what was handed to them, until the room's app closes.
+func (s *Store) pollMemberHandoffs(ctx context.Context, src source.Handoffs) {
+	for ctx.Err() == nil {
+		c, cancel := context.WithTimeout(ctx, 10*time.Second)
+		raw, err := src.Handoffs(c)
+		cancel()
+		if err == nil {
+			s.update(func() {
+				if ctx.Err() == nil {
+					s.applyHandoffs(raw)
+				}
+			})
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(memberHandoffEvery):
 		}
 	}
 }

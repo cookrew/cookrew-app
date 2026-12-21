@@ -31,6 +31,8 @@ export interface ArtifactHostDeps {
   readonly person: () => string
   readonly machine: () => string
   readonly harnessOf: (command: string) => string | null
+  /** A room's members by user id, on a sandbox holding one; null elsewhere (artifact-tools.ts · recipients). */
+  readonly recipients?: () => Promise<readonly string[] | null>
 }
 
 export interface LocalArtifactHost extends ArtifactHost {
@@ -51,6 +53,7 @@ export function createArtifactHost(deps: ArtifactHostDeps): LocalArtifactHost {
   const host: LocalArtifactHost = {
     book,
     ...(deps.handoffs ? { handoffs: deps.handoffs } : {}),
+    ...(deps.recipients ? { recipients: deps.recipients } : {}),
     person: deps.person,
     machine: deps.machine,
 

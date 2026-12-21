@@ -40,6 +40,8 @@ export interface ArtifactHandoff {
   readonly agentId: string
   readonly agentName: string
   readonly reason: string
+  /** A room member it was handed to, by the user id the room's door knows them by; absent: the machine's owner. */
+  readonly to?: string
   readonly startedAt: number
   readonly expiresAt: number
   readonly state: ArtifactHandoffState
@@ -68,6 +70,7 @@ export interface OpenInput {
   readonly agentId: string
   readonly agentName: string
   readonly reason: string
+  readonly to?: string
   readonly timeoutMs?: number
 }
 
@@ -83,7 +86,7 @@ export interface ArtifactHandoffs {
   cardGone(cardId: string): void
   pending(): ArtifactHandoff[]
   /** The open ones as the HITL box lists browser handoffs (shared/browser-handoff.ts), with the artifact's facts. */
-  listed(): Array<BrowserHandoff & { readonly artifactId: string; readonly version: number }>
+  listed(): Array<BrowserHandoff & { readonly artifactId: string; readonly version: number; readonly to?: string }>
 }
 
 export class HandoffBusyError extends Error {
@@ -176,6 +179,7 @@ export function createArtifactHandoffs(deps: ArtifactHandoffsDeps): ArtifactHand
         agentId: input.agentId,
         agentName: input.agentName,
         reason: input.reason,
+        ...(input.to ? { to: input.to } : {}),
         startedAt,
         expiresAt: startedAt + Math.min(ARTIFACT_HANDOFF_MAX_MS, input.timeoutMs ?? ARTIFACT_HANDOFF_DEFAULT_MS),
         state: 'pending'
@@ -229,7 +233,8 @@ export function createArtifactHandoffs(deps: ArtifactHandoffsDeps): ArtifactHand
       startedAt: h.startedAt,
       expiresAt: h.expiresAt,
       artifactId: h.artifactId,
-      version: h.version
+      version: h.version,
+      ...(h.to ? { to: h.to } : {})
     }))
   }
 }

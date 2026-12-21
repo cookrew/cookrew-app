@@ -60,7 +60,7 @@ func (s *Store) phoneDeskHead(c *ui.Context, k Ink, card Card, det *deskDetail) 
 	ui.Row(c).Height(44).Shrink(0).Padding(0, 4, 0, 12).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, "Feedback · v"+strconv.Itoa(card.Artifact.Version)).Font(Sans).FontSize(13).FontWeight(700).
 			TextColor(k.Ink).SingleLine().Grow(1).Shrink(1).MinWidth(0)
-		if s.handoffOf(card.ID) == nil && det.Handoff == nil {
+		if s.handoffOf(card.ID) == nil && det.Handoff == nil && s.member == nil {
 			phoneDeskKey(c, k, "artifact-ask-"+card.ID, "Ask agent to read", func() { s.deskAskRead(card, det.Agent) })
 		}
 		phoneDeskKey(c, k, "artifact-hide-"+card.ID, "Close feedback", func() { s.artDesk.open[card.ID] = false })

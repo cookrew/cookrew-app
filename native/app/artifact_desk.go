@@ -124,9 +124,9 @@ func (d *deskState) init() {
 	d.sending = map[string]bool{}
 }
 
-// deskSrc is the machine's desk, for the owner's own app only (a room member has none).
+// deskSrc is the machine's desk: the owner's, or a room member's through the room's door.
 func (s *Store) deskSrc() source.ArtifactDesk {
-	if s.member != nil || s.update == nil {
+	if s.update == nil {
 		return nil
 	}
 	src, _ := s.src.(source.ArtifactDesk)
@@ -365,7 +365,7 @@ func (s *Store) artifactBar(c *ui.Context, k Ink, card Card, w, top float32) flo
 			feedback = "Hide feedback"
 		}
 		deskKey(c, k, "artifact-feedback-"+card.ID, feedback, "The comments on this version", false, func() { d.open[card.ID] = !d.open[card.ID] })
-		if det.Handoff == nil {
+		if det.Handoff == nil && s.member == nil {
 			deskKey(c, k, "artifact-ask-"+card.ID, "Ask "+agent+" to read", agent+" reads your feedback when you ask; comments alone never start it", true, func() { s.deskAskRead(card, agent) })
 		}
 	})
