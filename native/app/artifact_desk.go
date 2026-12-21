@@ -162,6 +162,11 @@ func (s *Store) deskDetailFor(card Card) *deskDetail {
 				var got deskDetail
 				if err == nil && json.Unmarshal(raw, &got) == nil && got.ArtifactID != "" {
 					d.detail[id] = &got
+					// The first time a card with comments is read, the panel opens with them (as a
+					// review sidebar does); Hide feedback closes it for the rest of the session.
+					if _, said := d.open[id]; !said && len(got.Threads) > 0 {
+						d.open[id] = true
+					}
 				}
 			})
 		}()
