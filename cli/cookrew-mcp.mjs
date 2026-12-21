@@ -86,18 +86,23 @@ async function listTools(ctx) {
   return JSON.parse(answer.output)
 }
 
-/** A wait the app's restart cut: asked again, which waits on the same open handoff (it is kept on disk). */
+/**
+ * A wait the app's restart cut: asked again, which waits on the same open handoff (it is kept on
+ * disk). An app shutting down can still take a connection and drop it, and an update takes about
+ * 20 s, so it is asked again for as long as RESTART_MS, not a number of times.
+ */
 const WAITS = new Set(['handoff', 'handoff_wait'])
-const RESTART_TRIES = 3
+const RESTART_MS = 120_000
 
 async function askSurviving(ctx, name, input) {
-  for (let attempt = 1; ; attempt += 1) {
+  const giveUpAt = Date.now() + RESTART_MS
+  for (;;) {
     try {
       return await askApp(ctx, 'artifact', [name, JSON.stringify(input)])
     } catch (error) {
-      const restarted = error instanceof Error && error.message.startsWith('The Cookrew app went away')
-      if (!restarted || !WAITS.has(name) || attempt >= RESTART_TRIES) throw error
-      await new Promise((resolve) => setTimeout(resolve, 1000))
+      const cut = error instanceof Error && (error.message.startsWith('The Cookrew app went away') || error.message.startsWith('Cannot reach'))
+      if (!cut || !WAITS.has(name) || Date.now() >= giveUpAt) throw error
+      await new Promise((resolve) => setTimeout(resolve, 2000))
     }
   }
 }
