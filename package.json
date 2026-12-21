@@ -23,6 +23,7 @@
     "postinstall": "install-electron && electron-rebuild -f -w node-pty; node scripts/ensure-node-pty.mjs; node scripts/build-cr-listen.mjs; node scripts/build-cr-disclaim.mjs; node scripts/build-cr-phone-window.mjs",
     "test": "vitest run",
     "test:perf": "vitest run -c vitest.perf.config.ts",
+    "e2e:remote-desktop": "vite-node scripts/remote-desktop-e2e.ts --",
     "perf:eval": "node scripts/perf-eval.mjs",
     "perf:install": "node scripts/perf-eval-install.mjs",
     "daily:run": "node scripts/copilot-daily.mjs",
