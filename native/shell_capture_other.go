@@ -1,4 +1,4 @@
-//go:build !js && !windows
+//go:build !js && !windows && (!linux || android)
 
 package main
 
@@ -13,8 +13,8 @@ import (
 	"github.com/cookrew/cookrew-app/native/core/shell"
 )
 
-// THE SCREENS' PICTURES, AS screencapture TAKES THEM (a Mac). Windows has its
-// own (shell_capture_windows.go); the rest of the app's screens are shared
+// THE SCREENS' PICTURES, AS screencapture TAKES THEM (a Mac). Windows and Linux have their
+// own (shell_capture_windows.go, shell_capture_linux.go); the rest of the app's screens are shared
 // (shell_screen.go).
 
 // Frames captures every display, each fitted to maxSide (its long side).
