@@ -558,12 +558,24 @@ const wantQr = cmd === 'mobile'
 
 const socket = await connectApp()
 let buffer = ''
+let answered = false
 socket.write(JSON.stringify(request) + '\n')
+
+// The app went away with the call unanswered (it restarted, updated or quit). Without this the
+// process ended 0 and silent: a handoff cut by a restart read as handed back (2026-12-22).
+socket.on('close', () => {
+  if (answered) return
+  if (cmd === 'browser' && args[0] === 'handoff') {
+    fail('The handoff ended: the Cookrew app restarted or quit while the card waited. It was not handed back. Run this again.', 5)
+  }
+  fail('The Cookrew app went away before it answered (it restarted or quit). Run this again.')
+})
 
 socket.on('data', (chunk) => {
   buffer += chunk.toString('utf8')
   const newline = buffer.indexOf('\n')
   if (newline === -1) return
+  answered = true
   const line = buffer.slice(0, newline)
   let response
   try {
