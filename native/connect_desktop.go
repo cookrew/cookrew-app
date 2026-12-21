@@ -36,10 +36,13 @@ import (
 //	npm run daemon:build                 # out/daemon/index.js
 //	go tool mygo dev                     # from native/
 var (
-	repoFlag = flag.String("repo", "", "Cookrew repository root (default: the parent of this module)")
-	baseFlag = flag.String("sandbox", "", "the isolated daemon's folder (default: /tmp/cookrew-native)")
-	portFlag = flag.Int("port", 18649, "the isolated daemon's phone port")
+	repoFlag          = flag.String("repo", "", "Cookrew repository root (default: the parent of this module)")
+	baseFlag          = flag.String("sandbox", "", "the isolated daemon's folder (default: /tmp/cookrew-native)")
+	portFlag          = flag.Int("port", 18649, "the isolated daemon's phone port")
+	phoneViewportFlag = flag.Bool("sandbox-phone", false, "run the isolated window at a phone viewport")
 )
+
+func sandboxPhoneViewport() bool { return *baseFlag != "" && *phoneViewportFlag }
 
 func connect(ctx context.Context) (source.Source, func(), error) {
 	parseFlags()

@@ -218,15 +218,9 @@ func (s *Store) browserPageUnder(c *ui.Context, k Ink, t thing, card Card, w, h,
 	}
 	v := s.castFor(t.ID, active.ID) // the open tab's own stream (BrowserTabView · key)
 	if v.device == nil {
-		// An artifact's feedback panel takes its room from the page (artifact_desk.go): beside it on
-		// a wide page, under it on a narrow one, so the page stays in view while it is commented on.
-		if pw := s.deskPanelWidth(card, w); pw > 0 && pw < w {
-			s.deskPanel(c, k, card, w-pw, top, pw, h-top)
-			w -= pw
-		} else if pw > 0 {
-			ph := deskPanelUnderH(h - top)
-			s.deskPanel(c, k, card, 0, h-ph, w, ph)
-			h -= ph
+		w, h = s.artifactFeedbackRoom(c, k, card, w, h, top)
+		if h <= top {
+			return
 		}
 		At(ui.Box(c).Size(w, h-top).Children(func() {
 			v.viewWith(c, k, t.Title+"'s page", w, h-top, func() {

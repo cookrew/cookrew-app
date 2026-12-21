@@ -101,20 +101,21 @@ func (s *Store) browserFullView(c *ui.Context, k Ink, ww, wh float32) {
 	})
 }
 
-// browserBare is the page alone, edge to edge: no address, no tabs, the frame's own keys and the
-// way out in its corner (over the page, where a system web view still shows them).
+// browserBare shows the page edge to edge, with its review controls when it is an artifact.
+// The frame's own keys and way out stay over the page.
 func (s *Store) browserBare(c *ui.Context, k Ink, t thing, card Card, w, h float32) {
 	active := activeBrowserTab(card)
 	v := s.castFor(t.ID, active.ID)
 	if v.device == nil {
-		// Handed to the person: the strip keeps its room over the page here too (handoff_asks.go).
-		if top := s.handoffStrip(c, k, card, w, 0); top > 0 {
+		// Keep the review controls when an artifact takes the whole window.
+		top := s.handoffStrip(c, k, card, w, 0)
+		top += s.artifactBar(c, k, card, w, top)
+		w, h = s.artifactFeedbackRoom(c, k, card, w, h, top)
+		if h > top {
 			At(ui.Box(c).Size(w, h-top).Children(func() {
 				v.viewWith(c, k, t.Title+"'s page", w, h-top, func() { s.exitFullKey(c, k) })
 			}), 0, float64(top))
-			return
 		}
-		v.viewWith(c, k, t.Title+"'s page", w, h, func() { s.exitFullKey(c, k) })
 		return
 	}
 	// A screen card: the remote desk over its frame (use_overlay.go); End session leaves the card.

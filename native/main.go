@@ -81,6 +81,10 @@ func main() {
 				StateKey: "main", Content: content, Hidden: shellHidden(),
 				Transparent: clear, BackgroundColor: l.Background, Vibrancy: mygo.VibrancyNone,
 			}
+			if sandboxPhoneViewport() {
+				o.Width, o.Height, o.MinWidth, o.MinHeight = 390, 844, 390, 460
+				o.StateKey = "sandbox-phone"
+			}
 			// The bar is the window's title bar (win_window_*.go): no title line above it.
 			windowShape(&o)
 			w := mygo.NewWindow(o)

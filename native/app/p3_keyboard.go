@@ -286,6 +286,10 @@ func p3FieldInput(el ui.Element, mode string) ui.Element {
 // the device's keyboard types into, and RemoteKeyBar at the window's foot.
 func (s *Store) p3KeyLayer(c *ui.Context, k Ink, ww, wh float32) {
 	v := s.cast
+	if v != nil && s.artDesk.open[v.id] && deskPhone(c) {
+		steadyGap(c)
+		return // the feedback sheet owns the phone's keyboard while it is open
+	}
 	now := nowMs()
 	if v != nil {
 		if left := v.settleKeys(now); left > 0 {

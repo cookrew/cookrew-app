@@ -88,6 +88,7 @@ type deskState struct {
 	quote    map[string]*deskSelection
 	replyTo  map[string]string
 	said     map[string]string
+	sending  map[string]bool
 }
 
 const (
@@ -120,6 +121,7 @@ func (d *deskState) init() {
 	d.quote = map[string]*deskSelection{}
 	d.replyTo = map[string]string{}
 	d.said = map[string]string{}
+	d.sending = map[string]bool{}
 }
 
 // deskSrc is the machine's desk, for the owner's own app only (a room member has none).
@@ -139,7 +141,7 @@ func (s *Store) deskCtx() context.Context {
 }
 
 // deskDetailFor is the card's feedback as last read, read again when it is stale (UI thread).
-func (s *Store) deskDetailFor(card Card) *deskDetail {
+func (s *Store) deskDetailFor(card Card, phone bool) *deskDetail {
 	d := &s.artDesk
 	d.init()
 	src := s.deskSrc()
@@ -164,7 +166,7 @@ func (s *Store) deskDetailFor(card Card) *deskDetail {
 					d.detail[id] = &got
 					// The first time a card with comments is read, the panel opens with them (as a
 					// review sidebar does); Hide feedback closes it for the rest of the session.
-					if _, said := d.open[id]; !said && len(got.Threads) > 0 {
+					if _, said := d.open[id]; !phone && !said && len(got.Threads) > 0 {
 						d.open[id] = true
 					}
 				}
@@ -175,7 +177,7 @@ func (s *Store) deskDetailFor(card Card) *deskDetail {
 }
 
 // deskDo runs one of the desk's calls off the UI thread, then says what happened and reads the card again.
-func (s *Store) deskDo(cardID string, call func(context.Context, source.ArtifactDesk) (json.RawMessage, error), done func(raw json.RawMessage) string) {
+func (s *Store) deskDo(cardID string, call func(context.Context, source.ArtifactDesk) (json.RawMessage, error), done func(raw json.RawMessage, err error) string) {
 	src := s.deskSrc()
 	if src == nil {
 		return
@@ -187,10 +189,10 @@ func (s *Store) deskDo(cardID string, call func(context.Context, source.Artifact
 		raw, err := call(c, src)
 		cancel()
 		s.update(func() {
-			if err != nil {
+			if done != nil {
+				d.said[cardID] = done(raw, err)
+			} else if err != nil {
 				d.said[cardID] = err.Error()
-			} else if done != nil {
-				d.said[cardID] = done(raw)
 			}
 			d.loadedAt[cardID] = time.Time{} // read again at the next frame
 		})
@@ -230,33 +232,45 @@ func (s *Store) deskComment(card Card) {
 func (s *Store) deskSend(card Card, shown int) {
 	d := &s.artDesk
 	draft := d.draft[card.ID]
-	if draft == nil || strings.TrimSpace(*draft) == "" {
+	if draft == nil || strings.TrimSpace(*draft) == "" || d.sending[card.ID] || s.deskSrc() == nil {
 		return
 	}
-	body := *draft
-	*draft = ""
-	if thread := d.replyTo[card.ID]; thread != "" {
-		d.replyTo[card.ID] = ""
-		s.deskDo(card.ID, func(c context.Context, src source.ArtifactDesk) (json.RawMessage, error) {
-			return src.DeskReply(c, thread, body)
-		}, func(json.RawMessage) string { return "Replied." })
-		return
-	}
+	id, body := card.ID, *draft
+	thread, quote := d.replyTo[id], d.quote[id]
 	input := map[string]any{"version": shown, "body": body}
-	if q := d.quote[card.ID]; q != nil {
-		input["anchor"] = map[string]any{"kind": "text", "quote": q.Quote, "prefix": q.Prefix, "suffix": q.Suffix}
+	if quote != nil {
+		input["anchor"] = map[string]any{"kind": "text", "quote": quote.Quote, "prefix": quote.Prefix, "suffix": quote.Suffix}
 	}
-	d.quote[card.ID] = nil
-	s.deskDo(card.ID, func(c context.Context, src source.ArtifactDesk) (json.RawMessage, error) {
-		return src.DeskComment(c, card.ID, input)
-	}, func(json.RawMessage) string { return "Comment saved. It reaches the agent when you ask it to read." })
+	d.sending[id] = true
+	d.said[id] = ""
+	s.deskDo(id, func(c context.Context, src source.ArtifactDesk) (json.RawMessage, error) {
+		if thread != "" {
+			return src.DeskReply(c, thread, body)
+		}
+		return src.DeskComment(c, id, input)
+	}, func(_ json.RawMessage, err error) string {
+		d.sending[id] = false
+		if err != nil {
+			return err.Error()
+		}
+		if *draft == body {
+			*draft = ""
+			if d.replyTo[id] == thread && d.quote[id] == quote {
+				d.replyTo[id], d.quote[id] = "", nil
+			}
+		}
+		return "Feedback saved."
+	})
 }
 
 // deskAskRead asks the agent to read the feedback (a waiting handoff is handed back).
 func (s *Store) deskAskRead(card Card, agent string) {
 	s.deskDo(card.ID, func(c context.Context, src source.ArtifactDesk) (json.RawMessage, error) {
 		return src.DeskAskRead(c, card.ID)
-	}, func(raw json.RawMessage) string {
+	}, func(raw json.RawMessage, err error) string {
+		if err != nil {
+			return err.Error()
+		}
 		var said struct {
 			How string `json:"how"`
 		}
@@ -312,9 +326,13 @@ func (s *Store) artifactBar(c *ui.Context, k Ink, card Card, w, top float32) flo
 	if card.Artifact == nil {
 		return 0
 	}
-	det := s.deskDetailFor(card)
+	phone := deskPhone(c)
+	det := s.deskDetailFor(card, phone)
 	if det == nil {
 		return 0
+	}
+	if phone {
+		return s.phoneArtifactBar(c, k, card, det, w, top)
 	}
 	d := &s.artDesk
 	shown := card.Artifact.Version
@@ -372,7 +390,7 @@ func (s *Store) deskPanelWidth(card Card, w float32) float32 {
 }
 
 // deskPanel is the shown version's threads and the box that writes to them, at x, pw×ph.
-func (s *Store) deskPanel(c *ui.Context, k Ink, card Card, x, top, pw, ph float32) {
+func (s *Store) deskPanel(c *ui.Context, k Ink, card Card, x, top, pw, ph float32, phone bool) {
 	d := &s.artDesk
 	det := d.detail[card.ID]
 	if det == nil || card.Artifact == nil {
@@ -384,19 +402,29 @@ func (s *Store) deskPanel(c *ui.Context, k Ink, card Card, x, top, pw, ph float3
 	}
 	draft := d.draft[card.ID]
 	inner := pw - 24
-	At(ui.Column(c.Key("artifact-panel-"+card.ID)).Size(pw, ph).Background(k.Paper2).BorderWidth(0, 0, 0, 1).BorderColor(k.Hair).Children(func() {
-		ui.Row(c).Height(36).Padding(0, 12).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "Feedback · v"+strconv.Itoa(shown)).Font(Sans).FontSize(12.5).FontWeight(700).TextColor(k.Ink).Grow(1)
-			for _, v := range det.Versions {
-				if v.N != shown && v.Open > 0 {
-					n := v.N
-					tapButton(ui.Box(c.Key("artifact-panel-v-"+strconv.Itoa(n))).Padding(2, 6).Label("Version "+strconv.Itoa(n)).Children(func() {
-						ui.Text(c, "v"+strconv.Itoa(n)+": "+strconv.Itoa(v.Open)).Font(Mono).FontSize(10.5).TextColor(k.Wait)
-					}), k.Ink, k.R(6), false, func() { s.deskShow(card, n) })
+	panel := ui.Column(c.Key("artifact-panel-"+card.ID)).Size(pw, ph).Background(k.Paper2)
+	if phone {
+		panel.Radius(k.R(14)).Border(1, k.Hair).Clip()
+	} else {
+		panel.BorderWidth(0, 0, 0, 1).BorderColor(k.Hair)
+	}
+	At(panel.Children(func() {
+		if phone {
+			s.phoneDeskHead(c, k, card, det)
+		} else {
+			ui.Row(c).Height(36).Shrink(0).Padding(0, 12).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, "Feedback · v"+strconv.Itoa(shown)).Font(Sans).FontSize(12.5).FontWeight(700).TextColor(k.Ink).Grow(1)
+				for _, v := range det.Versions {
+					if v.N != shown && v.Open > 0 {
+						n := v.N
+						tapButton(ui.Box(c.Key("artifact-panel-v-"+strconv.Itoa(n))).Padding(2, 6).Label("Version "+strconv.Itoa(n)).Children(func() {
+							ui.Text(c, "v"+strconv.Itoa(n)+": "+strconv.Itoa(v.Open)).Font(Mono).FontSize(10.5).TextColor(k.Wait)
+						}), k.Ink, k.R(6), false, func() { s.deskShow(card, n) })
+					}
 				}
-			}
-		})
-		ui.Scroll(c).Width(pw).Grow(1).Label("Threads").Children(func() {
+			})
+		}
+		ui.Scroll(c).Width(pw).Grow(1).MinHeight(0).Label("Threads").Children(func() {
 			ui.Column(c).Width(pw).Padding(0, 12, 12, 12).Gap(8).Children(func() {
 				some := false
 				for _, t := range det.Threads {
@@ -407,12 +435,12 @@ func (s *Store) deskPanel(c *ui.Context, k Ink, card Card, x, top, pw, ph float3
 					s.deskThreadRow(c, k, card, t, inner)
 				}
 				if !some {
-					ui.Text(c, "No comments on this version yet. Select text in the page and press Comment, or write below about the whole artifact.").
-						Font(Sans).FontSize(12).TextColor(k.Muted).Width(inner)
+					ui.Text(c, "No comments on this version yet.").Font(Sans).FontSize(12).TextColor(k.Muted).Width(inner)
 				}
 			})
 		})
-		ui.Column(c).Width(pw).Padding(8, 12, 12, 12).Gap(6).BorderWidth(1, 0, 0, 0).BorderColor(k.Hair).Children(func() {
+		// Keep this keyed field mounted while the height changes. Only the threads scroll.
+		ui.Column(c.Key("artifact-composer-"+card.ID)).Width(pw).Shrink(0).Padding(8, 12, 12, 12).Gap(6).BorderWidth(1, 0, 0, 0).BorderColor(k.Hair).Children(func() {
 			if reply := d.replyTo[card.ID]; reply != "" {
 				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, "Replying in a thread").Font(Sans).FontSize(11).TextColor(k.Muted).Grow(1)
@@ -430,10 +458,19 @@ func (s *Store) deskPanel(c *ui.Context, k Ink, card Card, x, top, pw, ph float3
 			}
 			imeTextAreaBase(c.Key("artifact-draft-"+card.ID), draft).Width(inner).Height(64).Padding(6, 8).Radius(k.R(8)).
 				Background(k.Card).Border(1, k.Rule).Font(Sans).FontSize(12.5).TextColor(k.Ink).CaretColor(k.Ink).
-				Placeholder("Write a comment…").PlaceholderColor(k.Muted).Label("Comment")
-			ui.Row(c).Gap(6).Children(func() {
+				Placeholder("Write a comment…").PlaceholderColor(k.Muted).Label("Write a comment")
+			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+				if phone {
+					ui.Text(c, d.said[card.ID]).Font(Sans).FontSize(11.5).TextColor(k.InkSoft).Grow(1).Shrink(1).MinWidth(0).MaxLines(2)
+					label := "Send"
+					if d.sending[card.ID] {
+						label = "Saving…"
+					}
+					phoneDeskKey(c, k, "artifact-send-"+card.ID, label, func() { s.deskSend(card, shown) })
+					return
+				}
 				ui.Box(c).Grow(1)
-				deskKey(c, k, "artifact-send-"+card.ID, "Send", "Save the comment (the agent reads it when you ask)", true, func() { s.deskSend(card, shown) })
+				deskKey(c, k, "artifact-send-"+card.ID, "Send", "Save the feedback", true, func() { s.deskSend(card, shown) })
 			})
 		})
 	}), float64(x), float64(top))

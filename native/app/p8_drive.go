@@ -115,6 +115,12 @@ func (s *Store) Drive(line string) string {
 			return "item <id>"
 		}
 		s.openItem(strings.TrimSpace(arg))
+	case "feedback":
+		card := s.itemCard(s.item)
+		if card == nil || card.Artifact == nil || s.deskSrc() == nil {
+			return "open an artifact with item <id> first"
+		}
+		s.openPhoneDesk(card.ID)
 	case "screen":
 		if s.term == nil || s.term.Scr == nil {
 			return "no terminal open"
