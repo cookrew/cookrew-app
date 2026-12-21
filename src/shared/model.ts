@@ -270,6 +270,11 @@ export interface BrowserNodeData {
    * hash. Its tab is that file's file:// address; no engine loads it as a page.
    */
   file?: FileFacts
+  /**
+   * An artifact with versions (main/artifact-book.ts): this card shows version
+   * `version` of artifact `id`, the newest. Absent on a card no agent published.
+   */
+  artifact?: { readonly id: string; readonly version: number }
   position: CanvasPosition
   size: CanvasSize
 }

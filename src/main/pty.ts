@@ -445,6 +445,8 @@ const CLI_NAMES = ['cookrew', 'crew'] as const
 const HOST_SCRIPT = 'cookrew-acp.mjs'
 const HOST_LIB = 'host'
 const HOST_NAME = 'cookrew-acp'
+/** The person as an MCP server (cli/cookrew-mcp.mjs), which `cookrew mcp` imports from beside the CLI. */
+const MCP_SCRIPT = 'cookrew-mcp.mjs'
 
 /**
  * One PTY per terminal node. A headless xterm mirrors the screen so the
@@ -1512,6 +1514,10 @@ export class PtyManager {
     }
     const script = path.join(this.runtimeDir, 'cookrew.mjs')
     copyFileSync(cliSource, script)
+    // `cookrew mcp` loads its server from beside the CLI (cli/cookrew-mcp.mjs).
+    const mcpSource = path.join(path.dirname(cliSource), MCP_SCRIPT)
+    if (existsSync(mcpSource)) copyFileSync(mcpSource, path.join(this.runtimeDir, MCP_SCRIPT))
+    else console.error(`The MCP server is missing beside the CLI: ${mcpSource}`)
     // `crew` is the short name (owner, 2026-11-01): the same CLI, fewer keys.
     // Briefs and docs keep spelling `cookrew`, so one grep still finds them.
     for (const name of CLI_NAMES) {
