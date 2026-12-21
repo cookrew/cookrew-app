@@ -27,6 +27,8 @@ import (
 type CardArtifact struct {
 	ID      string `json:"id"`
 	Version int    `json:"version"`
+	// From is "remote" or "member" for an artifact that is not this machine's own agents' (src/shared/model.ts).
+	From string `json:"from,omitempty"`
 }
 
 type deskPost struct {

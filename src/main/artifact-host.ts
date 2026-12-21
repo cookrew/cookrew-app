@@ -36,12 +36,19 @@ export interface ArtifactHostDeps {
 }
 
 export interface LocalArtifactHost extends ArtifactHost {
-  callerOf(me: TerminalNodeData, actor: EventActor | null): ArtifactCaller & { readonly actor: EventActor | null; readonly cwd: string }
+  callerOf(me: TerminalNodeData, actor: EventActor | null): ArtifactCaller & { readonly actor: EventActor | null; readonly cwd: string; readonly madeBy: string | null }
   /** One tool call from the CLI socket: the answer, or the error as the tool's answer. */
   run(input: { me: TerminalNodeData; actor: EventActor | null; tool: string; input: Record<string, unknown>; signal?: AbortSignal }): Promise<{ isError: boolean; result: Record<string, unknown> }>
 }
 
-type LocalCaller = ArtifactCaller & { readonly actor?: EventActor | null; readonly cwd?: string }
+type LocalCaller = ArtifactCaller & { readonly actor?: EventActor | null; readonly cwd?: string; readonly madeBy?: string | null }
+
+/** Where a version came from, kept once foreign: a version from elsewhere makes the whole artifact so. */
+export function artifactFrom(caller: { readonly via?: 'local' | 'remote'; readonly madeBy?: string | null }, held?: 'remote' | 'member'): 'remote' | 'member' | undefined {
+  if (held) return held
+  if (caller.via === 'remote') return 'remote'
+  return caller.madeBy ? 'member' : undefined
+}
 
 const inside = (root: string, file: string): boolean => file === root || file.startsWith(`${root}${path.sep}`)
 
@@ -60,7 +67,7 @@ export function createArtifactHost(deps: ArtifactHostDeps): LocalArtifactHost {
     callerOf(me, actor) {
       const workspaceId = store.ownerOf(me.id) ?? store.focusedId
       const workspaceName = store.list().workspaces.find((w) => w.id === workspaceId)?.name ?? workspaceId
-      return { id: me.id, name: me.name, workspaceId, workspaceName, harness: deps.harnessOf(me.command), actor, cwd: me.cwd }
+      return { id: me.id, name: me.name, workspaceId, workspaceName, harness: deps.harnessOf(me.command), actor, cwd: me.cwd, madeBy: me.madeBy ?? null }
     },
 
     readable(caller: LocalCaller, file) {
@@ -93,8 +100,10 @@ export function createArtifactHost(deps: ArtifactHostDeps): LocalArtifactHost {
     show(caller: LocalCaller, record, version, file) {
       const url = pathToFileURL(file).href
       const facts: FileFacts = { name: version.name, size: version.size, hash: version.sha256, mime: version.mime }
-      const artifact = { id: record.meta.id, version: version.n }
       const held = record.meta.cardId ? store.nodeAcrossWorkspaces(record.meta.cardId) : undefined
+      const was = held?.node.kind === 'browser' ? held.node.artifact?.from : undefined
+      const from = artifactFrom(caller, was)
+      const artifact = { id: record.meta.id, version: version.n, ...(from ? { from } : {}) }
       if (held && held.workspaceId === record.meta.workspaceId && held.node.kind === 'browser') {
         const node = held.node
         const active = activeBrowserTab(node)
