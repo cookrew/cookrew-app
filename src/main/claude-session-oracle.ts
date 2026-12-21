@@ -158,6 +158,14 @@ export const ORACLE_SWEEP_MS = 30_000
  */
 export const ORACLE_COLD_BUDGET_MS = 150
 
+/**
+ * Whether the sweep checks a card: one with a mirror attached here, or one
+ * whose pane the multiplexer still holds (asked only when there is no mirror).
+ */
+export function oracleSweepCovers(hasMirror: boolean, paneAlive: () => boolean): boolean {
+  return hasMirror || paneAlive()
+}
+
 /** Whether this sweep may make another cold lookup: always the first, then while time is left. */
 export function mayLookUpCold(made: number, spentMs: number, budgetMs = ORACLE_COLD_BUDGET_MS): boolean {
   return made === 0 || spentMs < budgetMs
