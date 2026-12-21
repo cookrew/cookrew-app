@@ -138,6 +138,7 @@ func (s *Store) openCast(id, tab string, prev *castView) *castView {
 	if prev != nil {
 		v.attempt = prev.attempt + 1
 		v.still = prev.still
+		v.err = prev.err // the reason stays up while the line is dialled again
 		if prev.frame != nil {
 			v.still = prev.frame // the last picture, not live: no input is bound to it
 		}
@@ -403,6 +404,7 @@ func (v *castView) take(m map[string]any, img ui.ImageSource, iw, ih float32) {
 	}
 	if m["t"] == "frame" && img != nil {
 		v.frameAt = nowMs()
+		v.err = ""
 	}
 }
 
@@ -581,6 +583,10 @@ func (v *castView) pageView(c *ui.Context, k Ink, label string, w, h float32) {
 					At(k.CrGlyph(c, "browser", p6PhosInk, 14), 0, 5)
 				})
 				ui.Text(c, Caps(p6StatusWords(state, v.screen))).Font(Mono).FontSize(10).LetterSpacing(1).TextColor(p6PhosInk).NoWrap()
+				// The host said why it has no picture (cast-viewer.ts · fail): said, not left at "loading".
+				if v.err != "" {
+					ui.Text(c, v.err).Font(Mono).FontSize(11).LineHeight(1.4).TextColor(p6PhosInk).Wrap().TextAlign(ui.Center).MaxWidth(max(w-48, 120))
+				}
 			})
 		}
 		// The live dot keeps the corner to itself (.browser-frame-live).
