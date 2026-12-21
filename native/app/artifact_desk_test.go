@@ -58,3 +58,15 @@ func TestAQuoteIsClipped(t *testing.T) {
 		t.Fatalf("clip = %q", got)
 	}
 }
+
+func TestOnANarrowPageThePanelTakesTheLowerPart(t *testing.T) {
+	if got := deskPanelUnderH(800); got != 360 {
+		t.Fatalf("tall page: %v, want 360", got)
+	}
+	if got := deskPanelUnderH(500); got != 250 {
+		t.Fatalf("half of 500: %v", got)
+	}
+	if got := deskPanelUnderH(120); got != 120 {
+		t.Fatalf("a page shorter than the least: %v, want all of it", got)
+	}
+}

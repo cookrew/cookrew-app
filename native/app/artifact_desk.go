@@ -354,8 +354,13 @@ func (s *Store) artifactBar(c *ui.Context, k Ink, card Card, w, top float32) flo
 	return deskBarH
 }
 
+// deskPanelUnderH is the panel's height under a narrow page of height h: about half, at most 360.
+func deskPanelUnderH(h float32) float32 {
+	return min(max(h*0.5, 180), 360, h)
+}
+
 // deskPanelWidth is the room the feedback panel takes from the page: none while it is closed,
-// its column on a wide page, and the whole width on a narrow one.
+// its column on a wide page, and the whole width on a narrow one (where it goes under the page).
 func (s *Store) deskPanelWidth(card Card, w float32) float32 {
 	if card.Artifact == nil || !s.artDesk.open[card.ID] || s.artDesk.detail[card.ID] == nil {
 		return 0
