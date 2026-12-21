@@ -19,6 +19,13 @@ import { handleGuestRequest, handleRoomRoutes, type RoomDoor } from '../src/main
 import { verifyV2GuestPass } from '../src/main/v2-call-token'
 import { ROOM_RATE_PER_MIN } from '../src/shared/room'
 import { isGuestRoute } from '../src/shared/room-guest-routes'
+import { isGuestRoute as relayLetsThrough } from '../relay/src/canvas-policy'
+import { createRoomArtifacts, type RoomArtifacts } from '../src/main/room/room-artifacts'
+import { createArtifactBook } from '../src/main/artifact-book'
+import { createArtifactDesk } from '../src/main/artifact-desk'
+import { createArtifactHandoffs } from '../src/main/artifact-handoffs'
+import { runArtifactTool } from '../src/main/artifact-tools'
+import { readFileSync } from 'node:fs'
 import { LooseWords, looseDoor } from '../src/main/loose-words'
 import { setMenuAnswerer } from '../src/main/menu-answer'
 import { ROOM_AGENTS_MOST, type RoomMakeAsk, type RoomMaker } from '../src/main/room/room-make'
@@ -84,7 +91,7 @@ function exchange(method: string, url: string, headers: Record<string, string>, 
 
 type StateUnknown = 'missing' | 'unreachable'
 
-function room(options: { guests?: string[]; ask?: (prompt: string) => Promise<string>; hosted?: HostedVerdict; state?: 'open' | 'ended'; stateUnknown?: StateUnknown; verify?: 'unreachable'; canvas?: boolean; loose?: boolean; make?: boolean } = {}) {
+function room(options: { guests?: string[]; ask?: (prompt: string) => Promise<string>; hosted?: HostedVerdict; state?: 'open' | 'ended'; stateUnknown?: StateUnknown; verify?: 'unreachable'; canvas?: boolean; loose?: boolean; make?: boolean; artifacts?: RoomArtifacts } = {}) {
   let guests: readonly string[] = options.guests ?? [GUEST]
   let registryDown = false
   let state: 'open' | 'ended' = options.state ?? 'open'
@@ -171,7 +178,8 @@ function room(options: { guests?: string[]; ask?: (prompt: string) => Promise<st
     harnesses: () => ['Claude Code', 'Codex'],
     make: (ask) => (made.push(ask), live++, { id: `t-made-${made.length}`, name: 'Made' })
   }
-  const door: RoomDoor = options.make ? { ...loosed, make: () => maker } : loosed
+  const made0: RoomDoor = options.make ? { ...loosed, make: () => maker } : loosed
+  const door: RoomDoor = options.artifacts ? { ...made0, artifacts: () => options.artifacts ?? null } : made0
   const deps = {
     multiInstance: () => false,
     store: options.canvas
@@ -1317,5 +1325,57 @@ describe('a member makes an agent for themselves (owner 2026-12-20)', () => {
   it('is 404 on a room that makes no agents', async () => {
     const r = room({ canvas: true })
     expect((await say(r, { make: 'agent', preset: 'Codex', text: 'hi' })).status).toBe(404)
+  })
+})
+
+describe('an artifact handed to a member (room-artifacts.ts), through the door', () => {
+  async function handed() {
+    const dir = mkdtempSync(path.join(tmpdir(), 'room-routes-artifacts-'))
+    const book = createArtifactBook({ dir: path.join(dir, 'a'), fileStore: path.join(dir, 'f') })
+    const handoffs = createArtifactHandoffs({ file: path.join(dir, 'h.json'), opened: () => {}, closed: () => {} })
+    const desk = createArtifactDesk({ book, handoffs, person: () => OWNER, showVersion: () => {}, tellAgent: async () => true, agentNamed: () => null })
+    const host = {
+      book, handoffs, readable: (_c: unknown, f: string) => f,
+      show: (_c: unknown, record: { meta: { id: string; title: string } }) => (book.setCard(record.meta.id, 'b-art'), { cardId: 'b-art', cardName: record.meta.title }),
+      recipients: async () => [OWNER, GUEST], person: () => OWNER, machine: () => 'Lab'
+    }
+    const agent = { id: 't-agent', name: 'Claude', workspaceId: 'w-main', workspaceName: 'main', harness: 'claude' }
+    const run = (tool: string, input: Record<string, unknown>) => runArtifactTool(host, agent, tool, input, { readFile: (f) => readFileSync(f), now: Date.now })
+    const one = await run('artifact_publish', { title: 'Quote', content: '<p>Price 10</p>' })
+    const id = one.artifact_id as string
+    await run('handoff', { artifact_id: id, ask: 'Check the price', to: GUEST, wait: false })
+    const artifacts = createRoomArtifacts({
+      book, desk, handoffs, workspaceId: () => 'w-main',
+      fileOf: () => ({ kind: 'file', name: 'quote.html', mime: 'text/html; charset=utf-8', path: book.versionPath(id, 1)!, size: 15, mtimeMs: 0, stored: null })
+    })
+    return { r: room({ canvas: true, artifacts }), id, run, handoffs }
+  }
+
+  it('reaches the member it was handed to, who comments and hands it back, and the agent reads it', async () => {
+    const { r, id, run, handoffs } = await handed()
+    const list = await r.send('GET', '/api/room/handoffs', r.asGuest('GET', '/api/room/handoffs'))
+    expect(list.status).toBe(200)
+    expect(JSON.parse(list.body)).toEqual([expect.objectContaining({ cardId: 'b-art', to: GUEST, reason: 'Check the price' })])
+    const path0 = '/api/room/artifacts/b-art/threads'
+    expect((await r.send('POST', path0, r.asGuest('POST', path0), { body: 'Twelve, not ten' })).status).toBe(200)
+    const back = '/api/room/handoffs/b-art/handback'
+    expect(JSON.parse((await r.send('POST', back, r.asGuest('POST', back), { outcome: 'done' })).body)).toEqual({ ok: true })
+    expect(handoffs.pending()).toEqual([])
+    const read = await run('feedback_list', { artifact_id: id })
+    expect((read.threads as Array<{ posts: Array<{ author: string; body: string }> }>)[0].posts[0]).toMatchObject({ author: GUEST, body: 'Twelve, not ten' })
+  })
+
+  it('refuses a member taken off the list, and the owner\'s own acts', async () => {
+    const { r } = await handed()
+    expect((await r.send('POST', '/api/room/artifacts/b-art/view', r.asGuest('POST', '/api/room/artifacts/b-art/view'), { version: 1 })).status).toBe(403)
+    r.setGuests([])
+    const back = '/api/room/handoffs/b-art/handback'
+    expect((await r.send('POST', back, r.asGuest('POST', back), { outcome: 'done' })).status).toBe(401)
+  })
+
+  it('is carried by the relays, which hold a guest to the same table', () => {
+    for (const route of ['api/room/handoffs', 'api/room/artifacts/b-art', 'api/room/artifacts/b-art/file?stream=1']) expect(relayLetsThrough('GET', route)).toBe(true)
+    expect(relayLetsThrough('POST', 'api/room/handoffs/b-art/handback')).toBe(true)
+    expect(relayLetsThrough('POST', 'api/artifacts/card/b-art/ask')).toBe(false)
   })
 })

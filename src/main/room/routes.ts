@@ -3,6 +3,7 @@ import { bearerToken, readJson, respondJson, startSse } from '../mobile-http'
 import { GUEST_HINT_HEADER, GUEST_PROOF_HEADER, isRoomPath, mentionsAgent, ROOM_PAGE_MAX, type RoomAuthor, type RoomMessage } from '../../shared/room'
 import { isGuestPath, isMemberViewRoute } from '../../shared/room-guest-routes'
 import { handleCardRoute, isCardPath } from './card-routes'
+import { handleArtifactRoute, type RoomArtifacts } from './room-artifacts'
 import type { GuestGate } from './guest-gate'
 import type { RoomCards } from './room-cards'
 import type { LooseDoor } from '../loose-words'
@@ -55,6 +56,8 @@ export interface RoomDoor {
   readonly loose?: () => LooseDoor | null
   /** A member's agent made in the room's workspace (room-make.ts); absent: none. */
   readonly make?: () => RoomMaker | null
+  /** Artifacts the room's agents handed to people (room-artifacts.ts); absent: none. */
+  readonly artifacts?: () => RoomArtifacts | null
   /** A running turn of the room's workspace stopped (room-loose.ts · stop): the Esc a person's Stop is. */
   readonly stop?: (terminalId: string) => Promise<boolean>
 }
@@ -89,6 +92,8 @@ export interface RoomRouteDeps {
   readonly loose?: RoomLoose | null
   /** The room's agent maker (room-make.ts); absent or null: a make is 404. */
   readonly make?: RoomMaker | null
+  /** The room's handed artifacts (room-artifacts.ts); absent or null: their routes are 404. */
+  readonly artifacts?: RoomArtifacts | null
 }
 
 /** A body holding one message: far under this. */
@@ -152,7 +157,7 @@ export async function handleGuestRequest(
     return standing === 'in' ? { role: 'guest', username: identity.username, exp: identity.exp } : null
   }
   if (isMemberViewRoute(request.method ?? 'GET', `${url.pathname.slice(1)}${url.search}`)) return memberViewOf(response, door, await caller(), deps.now)
-  await handleRoomRoutes(request, response, url, { room: door?.service ?? null, cards: door?.cards ?? null, caller, loose: roomLooseOf(door), make: door?.make?.() ?? null, ...(deps.now ? { now: deps.now } : {}) })
+  await handleRoomRoutes(request, response, url, { room: door?.service ?? null, cards: door?.cards ?? null, caller, loose: roomLooseOf(door), make: door?.make?.() ?? null, artifacts: door?.artifacts?.() ?? null, ...(deps.now ? { now: deps.now } : {}) })
   return true
 }
 
@@ -276,6 +281,7 @@ export async function handleRoomRoutes(request: http.IncomingMessage, response: 
     return true
   }
   if (isCardPath(url.pathname)) return handleCardRoute(request, response, url, { room, cards: deps.cards ?? null, caller: deps.caller })
+  if (await handleArtifactRoute(request, response, url, { room, artifacts: deps.artifacts ?? null, caller: deps.caller })) return true
   const route = ROUTES[url.pathname]
   if (route === undefined) {
     respondJson(response, 404, { error: 'Not found' })

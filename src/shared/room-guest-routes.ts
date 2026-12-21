@@ -51,6 +51,13 @@ export type GuestRouteName =
   | 'note-new'
   | 'browse'
   | 'view'
+  | 'handoffs'
+  | 'handback'
+  | 'artifact'
+  | 'artifact-file'
+  | 'artifact-comment'
+  | 'thread-post'
+  | 'thread-status'
 
 export interface GuestRoute {
   readonly name: GuestRouteName
@@ -61,6 +68,8 @@ export interface GuestRoute {
 
 /** A card id as a machine mints it (randomUUID, or a plain slug). */
 const CARD = '([A-Za-z0-9_-]{1,128})'
+/** A feedback thread's id (shared/artifact-book.ts): its artifact's id, a dot, its own. */
+const THREAD = '(a_[A-Za-z0-9]{6,32}\\.t[A-Za-z0-9]{4,16})'
 /** `?after=12&limit=50`: plain words only, and only where a page is read. */
 const QUERY = '(?:\\?[A-Za-z0-9_=&-]{0,200})?'
 
@@ -78,7 +87,16 @@ const ROOM_ROUTES: readonly GuestRoute[] = [
   { name: 'note-write', method: 'POST', pattern: new RegExp(`^api/room/cards/${CARD}/note$`) },
   { name: 'note-new', method: 'POST', pattern: /^api\/room\/cards$/ },
   // A browser card operated: one action in the body (shared/room-cards.ts · MemberBrowse). Creator or grantee only.
-  { name: 'browse', method: 'POST', pattern: new RegExp(`^api/room/cards/${CARD}/browse$`) }
+  { name: 'browse', method: 'POST', pattern: new RegExp(`^api/room/cards/${CARD}/browse$`) },
+  // Artifacts an agent of the room handed to people (main/room/room-artifacts.ts): the ones handed to the
+  // caller, handing one back, an artifact's versions and threads, its bytes, a comment, a reply, a resolve.
+  { name: 'handoffs', method: 'GET', pattern: /^api\/room\/handoffs$/ },
+  { name: 'handback', method: 'POST', pattern: new RegExp(`^api/room/handoffs/${CARD}/handback$`) },
+  { name: 'artifact', method: 'GET', pattern: new RegExp(`^api/room/artifacts/${CARD}$`) },
+  { name: 'artifact-file', method: 'GET', pattern: new RegExp(`^api/room/artifacts/${CARD}/file(?:\\?stream=1)?$`) },
+  { name: 'artifact-comment', method: 'POST', pattern: new RegExp(`^api/room/artifacts/${CARD}/threads$`) },
+  { name: 'thread-post', method: 'POST', pattern: new RegExp(`^api/room/artifacts/threads/${THREAD}/posts$`) },
+  { name: 'thread-status', method: 'POST', pattern: new RegExp(`^api/room/artifacts/threads/${THREAD}/status$`) }
 ]
 
 /**

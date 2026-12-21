@@ -443,6 +443,8 @@ import { createArtifactBook } from './artifact-book'
 import { createArtifactHost } from './artifact-host'
 import { createArtifactHandoffs } from './artifact-handoffs'
 import { createArtifactDesk } from './artifact-desk'
+import { createRoomArtifacts, type RoomArtifacts } from './room/room-artifacts'
+import { artifactRef } from './artifact-view'
 import { ArtifactError } from './artifact-book'
 import { ARTIFACT_TOOLS } from './artifact-tools'
 import { createGuideBook } from './guide-book'
@@ -3903,6 +3905,7 @@ const artifactHandoffs = createArtifactHandoffs({
   opened: (handoff) => {
     handoffEvents.opened(handoff)
     handoffBus.emit('change')
+    if (!forOwner(handoff)) return
     tellOwner({
       kind: 'artifact', itemId: handoff.cardId, itemKind: 'browser', made: false, title: handoff.cardName,
       workspaceId: handoff.workspaceId,
@@ -3917,7 +3920,9 @@ const artifactHandoffs = createArtifactHandoffs({
   }
 })
 /** Every card handed to the person, browser and artifact: the HITL box's "needs you", and what the updater waits on. */
-const handedOver = (): BrowserHandoff[] => [...browserHandoffs.open(), ...artifactHandoffs.listed()]
+/** An artifact handed to a room member by name is theirs to answer (room/room-artifacts.ts), not the owner's. */
+const forOwner = (h: { readonly to?: string }): boolean => h.to === undefined || h.to === accounts.account()?.username
+const handedOver = (): BrowserHandoff[] => [...browserHandoffs.open(), ...artifactHandoffs.listed().filter(forOwner)]
 const handBack = (cardId: string, outcome: 'done' | 'declined', by: string): boolean =>
   browserHandoffs.finish(cardId, outcome, by) || artifactHandoffs.finish(cardId, outcome, by)
 const artifactHost = createArtifactHost({
@@ -3927,6 +3932,11 @@ const artifactHost = createArtifactHost({
   withCreator: (node) => withCreator(node),
   person: () => accounts.account()?.username ?? 'owner',
   machine: () => (artifactMachine ??= localDeviceName()),
+  // A room's members, by user id, on a sandbox that holds one (room/room-members.ts); none elsewhere.
+  recipients: async () => {
+    const door = sandboxRoom()
+    return door ? (await door.service.members.members()).map((one) => one.username) : null
+  },
   harnessOf: (command) => harnessFor(command)?.id ?? null
 })
 /** The person's side of an artifact: its versions and threads in the full view, and "Ask to read" (artifact-desk.ts). */
@@ -4383,6 +4393,7 @@ function startSandboxBoot(): void {
  * other computer there is none and every room route is 404.
  */
 let sandboxRoomMade: { readonly door: RoomDoor | null } | null = null
+let roomArtifactsMade: RoomArtifacts | null = null
 function sandboxRoom(): RoomDoor | null {
   if (sandboxRoomMade !== null) return sandboxRoomMade.door
   const door = createRoomHost({
@@ -4462,6 +4473,16 @@ function sandboxRoom(): RoomDoor | null {
         ...door,
         loose: () => looseWordsDoor,
         make: () => roomMakerOf(door),
+        // Artifacts the room's agents hand to its members (room/room-artifacts.ts), in the room's workspace only.
+        artifacts: () => (roomArtifactsMade ??= createRoomArtifacts({
+          book: artifactBook, desk: artifactDesk, handoffs: artifactHandoffs,
+          workspaceId: () => door.workspaceId?.() ?? null,
+          fileOf: (cardId) => {
+            const ws = store.ownerOf(cardId)
+            const ref = ws === undefined ? null : artifactRef(store.workspaceState(ws), cardId)
+            return ref?.kind === 'file' ? ref : null
+          }
+        })),
         // A Stop from the room's feed (room/room-loose.ts): the one Esc, as the owner's keyboard sends it.
         stop: async (terminalId) => {
           const session = ptys.get(terminalId)

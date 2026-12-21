@@ -17,12 +17,14 @@ type Facts = {
   agentName: string
   artifactId?: string
   version?: number
+  /** A room member it was handed to by name. */
+  to?: string
 }
 
 function factsOf(handoff: Handoff): Facts {
   const common = { handoffId: handoff.id, agentId: handoff.agentId, agentName: handoff.agentName }
   return 'artifactId' in handoff
-    ? { ...common, kind: 'artifact', artifactId: handoff.artifactId, version: handoff.version }
+    ? { ...common, kind: 'artifact', artifactId: handoff.artifactId, version: handoff.version, ...(handoff.to ? { to: handoff.to } : {}) }
     : { ...common, kind: 'browser' }
 }
 
