@@ -1,24 +1,14 @@
 import type { AccountRefusal } from '../shared/account-v2'
 import type { SealedRequest, SealedResponse } from '../shared/seal2/http'
+import { ABORT } from '../shared/seal2/spec'
+import { Seal2StreamError } from '../shared/seal2/stream'
+import { MACHINE_KEY_REFUSED } from './machine-device-http'
+import { SealPeerRelayError } from './seal-peers'
 
 /**
- * THE ROAD TO ANOTHER MACHINE OF THE ACCOUNT (owner 2026-12-18: a sandbox is a hosted
- * service, so nothing to it goes in the clear, and nothing is paired).
- *
- * Every Cookrew answers nothing sent in the clear down the relay (seal-marks.ts, owner
- * 2026-12-08), so the machine-key lane (machine-keys.ts: api/pair, then Bearer reads)
- * never reaches a sandbox. A SANDBOX is reached through the sealed session instead
- * (seal-peers.ts, device mode): the sandbox lets its account's computers in on the
- * handshake alone (sandbox-owner-seal.ts) and sets their credential itself. So here:
- *
- *   keys     a sandbox "holds" a placeholder key, so the fleet read, the room, a share
- *            and entering it run exactly as they do for a keyed machine, and no
- *            pairing is ever asked of it;
- *   relayed  a sandbox's call goes sealed, the placeholder left out; any other
- *            machine's goes down the relay as before.
- *
- * Which machines are sandboxes is the account listing's word (/v2/me/desktops rows'
- * `sandbox` mark), learned each time main reads it.
+ * Pairing and calls to another machine of the account both use a sealed session.
+ * A sandbox sets its own credential inside the session, so the account listing's
+ * sandbox mark supplies a placeholder at the caller and skips pairing.
  */
 
 /** The key a sandbox is said to be held with: never sent, the sandbox sets the credential inside its seal. */
@@ -27,8 +17,8 @@ export const SEALED_ROAD_KEY = 'sealed-road'
 export type RoadAnswer = { ok: true; response: Response } | { ok: false; reason: AccountRefusal }
 
 export interface MachineRoadDeps {
-  /** Down the relay, in the clear (account-v2.ts · relayed). */
-  plain(machineId: string, route: string, init: RequestInit): Promise<RoadAnswer>
+  /** The local account can expire while a peer session is still open. */
+  accountRefusal?(): 'no_account' | 'session-expired' | null
   /** Through the sealed session to that machine (seal-peers.ts · fetch). Throws when there is no way. */
   sealed(machineId: string, request: SealedRequest): Promise<SealedResponse>
   log?(line: string): void
@@ -67,14 +57,15 @@ export function createMachineRoad(deps: MachineRoadDeps): MachineRoad {
   const sealed = (machineId: string): boolean => sandboxes.has(machineId.toLowerCase())
 
   const viaSeal = async (machineId: string, route: string, init: RequestInit): Promise<RoadAnswer> => {
+    const refusal = deps.accountRefusal?.()
+    if (refusal) return { ok: false, reason: refusal }
     try {
-      const headers = headersOf(init.headers)
-      // The placeholder, or anything else: the sandbox sets this device's own credential inside the seal.
-      delete headers.authorization
+      const sandbox = sealed(machineId)
+      const requestHeaders = Object.fromEntries(Object.entries(headersOf(init.headers)).filter(([name]) => name !== 'accept-encoding' && (!sandbox || name !== 'authorization')))
       const answer = await deps.sealed(machineId, {
         method: (init.method ?? 'GET').toUpperCase(),
         path: `/${route.replace(/^\/+/, '')}`,
-        headers,
+        headers: requestHeaders,
         body: bodyOf(init.body),
         ...(init.signal ? { signal: init.signal } : {})
       })
@@ -82,6 +73,10 @@ export function createMachineRoad(deps: MachineRoadDeps): MachineRoad {
       if (body === null) void answer.body.cancel().catch(() => undefined)
       return { ok: true, response: new Response(body, { status: answer.status, headers: answer.headers }) }
     } catch (error) {
+      if (error instanceof SealPeerRelayError) return { ok: false, reason: error.reason }
+      if (error instanceof Seal2StreamError && error.remote && error.code === ABORT.refused && error.reason === MACHINE_KEY_REFUSED) {
+        return { ok: true, response: new Response(null, { status: 401 }) }
+      }
       deps.log?.(`machine road: ${machineId.slice(0, 8)} not reached sealed: ${error instanceof Error ? error.message : 'unknown'}`)
       return { ok: false, reason: 'offline' }
     }
@@ -93,6 +88,6 @@ export function createMachineRoad(deps: MachineRoadDeps): MachineRoad {
     },
     sealed,
     keys: (store) => ({ ...store, token: (machineId: string) => (sealed(machineId) ? SEALED_ROAD_KEY : store.token(machineId)) }),
-    relayed: (machineId, route, init = {}) => (sealed(machineId) ? viaSeal(machineId, route, init) : deps.plain(machineId, route, init))
+    relayed: (machineId, route, init = {}) => viaSeal(machineId.toLowerCase(), route, init)
   }
 }

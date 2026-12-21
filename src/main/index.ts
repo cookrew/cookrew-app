@@ -197,13 +197,15 @@ import { createSealTerminus } from './canvas-seal-terminus'
 import { relayLineHeaders, sealProofHeaders } from './seal-proof'
 import { createSealMarks } from './seal-marks'
 import { createSealDevice } from './seal-device'
-import { createSealPeers } from './seal-peers'
+import { createSealPeers, SealPeerRelayError } from './seal-peers'
+import { RELAY_UNAUTHENTICATED } from '../shared/machine-relay'
 import { createSealPinStore } from './seal-pins'
 import { answerPeer, blockedDesktopHoldings as blockedHoldingsOf, createBlockedLanes, forgetBlocked } from './seal-blocked'
 import { createSealWatchKeys } from './seal-watch-keys'
 import { forgetWatchSeal, watchDeviceHttp, watchSealHost } from './seal-watch-gate'
 import { createSandboxOwnerSeal } from './sandbox-owner-seal'
 import { createMachineRoad } from './machine-road'
+import { machineDeviceHttp } from './machine-device-http'
 import { deviceWords, keyWords } from '../shared/seal2/handshake'
 import { sealedSwitchMemory } from './remote-switch-memory'
 import { singleConfirm } from './remote-switch-confirm'
@@ -1647,9 +1649,12 @@ const blockedLanes = createBlockedLanes({
   marks: createSealMarks(path.join(cookrewHome(), 'seal-marks.json')),
   forgotten: refusedMachines
 })
-/** A sandbox is reached sealed and never paired; any other machine as before (machine-road.ts). */
+/** A sandbox is reached sealed without pairing; other machines pair inside the seal. */
 const machineRoad = createMachineRoad({
-  plain: (machineId, route, init) => accounts.relayed(machineId, route, init),
+  accountRefusal: () => {
+    if (accounts.account() === null) return 'no_account'
+    return accounts.sessionLive() ? null : 'session-expired'
+  },
   sealed: (machineId, request) => sealPeers.fetch(machineId, request),
   log: (line) => console.error(`[cookrew] ${line}`)
 })
@@ -1713,8 +1718,11 @@ const machineTrust = createMachineTrust({
 })
 machineTrustLearn = () => machineTrust.learn()
 
-async function collectMachineKeys(): Promise<void> {
-  await enterMachines({
+let collectingMachineKeys: Promise<void> | null = null
+
+function collectMachineKeys(): Promise<void> {
+  // The fleet and the guest can ask at once. A second begin would replace the first challenge.
+  collectingMachineKeys ??= enterMachines({
     self: () => {
       const account = accounts.account()
       return account ? { deviceId: account.deviceId, name: account.name, jwk: account.publicKeyJwk } : null
@@ -1739,7 +1747,12 @@ async function collectMachineKeys(): Promise<void> {
       return answer.status === 201 ? (answer.grant ?? null) : null
     },
     relay: async (desktopId, route, body) => {
-      const sent = await machineRoad.relayed(desktopId, route, { method: 'POST', body: JSON.stringify(body) })
+      const sent = await machineRoad.relayed(desktopId, route, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(10_000)
+      })
       if (!sent.ok) return null
       return { status: sent.response.status, body: await sent.response.json().catch(() => null) }
     },
@@ -1750,7 +1763,8 @@ async function collectMachineKeys(): Promise<void> {
     },
     store: machineKeys,
     log: (line) => console.error(`[cookrew] ${line}`)
-  })
+  }).then(() => undefined).finally(() => { collectingMachineKeys = null })
+  return collectingMachineKeys
 }
 
 /** Another machine's own answer, read with the key this machine holds for it. */
@@ -2029,7 +2043,11 @@ const sealPeers = createSealPeers({
   verify: sealDevice.device.verify,
   relayed: async (deviceId, route, init) => {
     const sent = await accounts.relayed(deviceId, route, init)
-    if (!sent.ok) throw new Error(`No way to that machine: ${sent.reason}`)
+    if (!sent.ok) throw new SealPeerRelayError(sent.reason)
+    if (sent.response.status === 401 && /^\/?~seal\/(hello|finish)$/.test(route)) {
+      const body = (await sent.response.clone().json().catch(() => null)) as { error?: unknown } | null
+      if (body?.error === RELAY_UNAUTHENTICATED) throw new SealPeerRelayError('session-expired')
+    }
     return sent.response
   },
   pins: sealPins,
@@ -2042,8 +2060,8 @@ const sealPeers = createSealPeers({
 // A blocked desktop is refused in the clear on the relay line too, whatever its marks (seal-blocked.ts).
 const sealMarks = blockedLanes.marks
 // SEALED IS THE ONLY WAY IN OVER THE RELAY (owner 2026-12-08): a Mac answers nothing sent in the clear
-// through the relay, only sealed sessions (and the pair door and a watch's claim, seal-marks.ts ·
-// passesSealedOnly). There is no switch: a Mac that once had it off is turned sealed at start.
+// through the relay, only sealed sessions and the pairing claims listed in
+// seal-marks.ts. A Mac that once had it off is turned sealed at start.
 if (!sealMarks.sealedOnly()) {
   try {
     sealMarks.setSealedOnly(true)
@@ -2230,17 +2248,19 @@ const ftpDoor = createFtpDoor({
 
 const sandboxOwnerSeal = createSandboxOwnerSeal({
   inSandbox: IN_SANDBOX,
-  admits: (deviceId) => sealDevice.device.admits(deviceId),
+  admits: (deviceId) => sealWatchKeys.keyOf(deviceId) === null && sealDevice.device.admits(deviceId),
   admitted: admittedDevices,
   log: (line) => console.error(`[cookrew] ${line}`)
 })
+const watchHttp = watchDeviceHttp(sealWatchKeys, watchSealedRouteAllowed)
+const machineHttpDeps = { admits: sealDevice.device.admits, forgotten: blockedLanes.door.refusedMachine, admitted: admittedDevices }
 const sealTerminus = createSealTerminus({
   codeFor: (id) => connectCodes.codeFor(id),
   replacedKeyFor: (id) => connectCodes.replacedKeyFor(id),
   currentCodeId: async () => connectCodes.currentId(),
   device: sealDevice.device,
   // A phone or console on v2 sends everything sealed from now on; its plain requests on the relay line are refused.
-  // Desktops are not marked: their own machine calls still go in the clear until they move onto sealPeers.
+  // Desktops use sealPeers for machine calls. First contact still offers the words for comparison.
   onSealed: ({ peer, outer }) => {
     if (peer.mode === 'code' && outer.device !== undefined) sealMarks.mark(outer.device)
     if (peer.mode !== 'device') return
@@ -2250,8 +2270,11 @@ const sealTerminus = createSealTerminus({
     // Another desktop met for the first time: its words wait for the owner on both screens (seal-pins.ts).
     sealPins.contact(peer.deviceId)
   },
-  // Owner ruling 2026-11-19: no route for a desktop peer by default. A confirmed watch reaches its own routes.
-  deviceHttp: (deviceId, method, route) => watchDeviceHttp(sealWatchKeys, watchSealedRouteAllowed)(deviceId, method, route) || sandboxOwnerSeal.http(deviceId),
+  deviceHttp: (deviceId, method, route, headers) => {
+    if (sealWatchKeys.keyOf(deviceId) !== null) return watchHttp(deviceId, method, route)
+    if (sandboxOwnerSeal.http(deviceId)) return true
+    return machineDeviceHttp(machineHttpDeps, deviceId, method, route, headers)
+  },
   deviceCredential: (deviceId) => sandboxOwnerSeal.credential(deviceId),
   kinds: { [MAGPIE_REMOTE_KIND]: magpieRemote.serve, [FTP_SEAL_KIND]: ftpDoor.tunnel },
   dial: loopbackDialer(MOBILE_PORT, undefined, sealProofHeaders()),
@@ -2533,6 +2556,7 @@ const v2CallTokens = RELAY_ORIGIN
         machineKeys.forget(revoked)
         forgetRemoteAnswers(revoked)
         for (const device of admittedDevices.prune(revoked)) {
+          if (device.via === 'machine') sealTerminus.endPeer(device.deviceId, 'device revoked')
           remoteDesk.forgetDevice(`device:${device.deviceId}`)
           try {
             rememberedUnlocks.forgetWho(`device:${device.deviceId}`)
@@ -10809,7 +10833,10 @@ function registerIpc(handlers: RestoreHandlers): void {
       forget: (deviceId) => {
         // A machine of the account would come back with its pass: forgotten here, it stays out.
         const row = admittedDevices.list().find((device) => device.deviceId === deviceId)
-        if (row?.via === 'machine') refusedMachines.add(deviceId)
+        if (row?.via === 'machine') {
+          refusedMachines.add(deviceId)
+          sealTerminus.endPeer(deviceId, 'device forgotten')
+        }
         // So would a trusted phone, whatever pass it last came in on: out until it joins again with a new phone's code.
         const keptOut = refusalOnForget(row, Date.now())
         if (keptOut !== null) refusedPhones.add(deviceId, keptOut)

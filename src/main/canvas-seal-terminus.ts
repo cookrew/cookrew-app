@@ -16,6 +16,7 @@ import { proveSuccessor } from '../shared/seal2/successor'
 import { cameOverRelayLine, DIRECT_LINE_MARKER, RELAY_LINE_MARKER, SEALED_PEER_HEADER, SEALED_V2_HEADER } from './seal-proof'
 import { RELAY_SESSION_HEADER } from '../shared/machine-relay'
 import { sealBodyLimits, sealBudget, serveHttpStream } from './seal2-serve-http'
+import { MACHINE_KEY_REFUSED } from './machine-device-http'
 
 /**
  * THE MAC'S END OF THE SEALED SESSION (shared/canvas-seal.ts).
@@ -118,7 +119,7 @@ export interface SealTerminusDeps {
    * Absent, or false for a route: refused. A phone or the console on the connect code is not this: its
    * "http" streams go to the companion as before, where the pairing token is what is asked for.
    */
-  deviceHttp?(deviceId: string, method: string, path: string): boolean
+  deviceHttp?(deviceId: string, method: string, path: string, headers: Readonly<Record<string, string>>): boolean | 'unauthorized'
   /**
    * The credential a device-mode peer's "http" streams are let in with, set on each inner request in place of
    * whatever it carried (a sandbox's own computers of the account: no pairing, sandbox-owner-seal.ts). Absent,
@@ -638,20 +639,26 @@ export function createSealTerminus(deps: SealTerminusDeps): SealTerminus {
       // In device mode the handshake proved who dialled: that, not the relay's word, names the device inside.
       const outer: SealOuter = peer.mode === 'device' ? { ...said, device: peer.deviceId } : said
       if (stream.kind === HTTP_KIND) {
-        if (peer.mode === 'device') {
-          const asked = readRequest(stream.fields)
-          // Judged on the path as the companion will read it: no dot segment, nothing encoded that could become one.
-          const plainPath = asked !== null && !/(^|\/)\.{1,2}(\/|\?|$)|%2e|%2f|%5c/i.test(asked.path.split('?')[0])
-          const allowed = asked !== null && plainPath && deps.deviceHttp?.(peer.deviceId, asked.method, asked.path) === true
-          if (!allowed) return stream.abort(ABORT.refused, 'not a route for this device')
-        }
         const sealedPeer = peer.mode === 'device' ? peer.deviceId : undefined
-        const credential = sealedPeer === undefined ? null : (deps.deviceCredential?.(sealedPeer) ?? null)
-        const headersFor = (asked: Readonly<Record<string, string>>): Record<string, string> => {
-          const inner = innerHeaders(asked, outer, sealedPeer, true, direct())
-          return credential === null ? inner : { ...inner, authorization: `Bearer ${credential}` }
+        const headersFor = (headers: Readonly<Record<string, string>>): Record<string, string> => innerHeaders(headers, outer, sealedPeer, true, direct())
+        if (sealedPeer === undefined) return serveHttpStream(stream, { dial: deps.dial, headersFor, log, budget })
+
+        const asked = readRequest(stream.fields)
+        // Judged on the path as the companion will read it: no dot segment, nothing encoded that could become one.
+        if (asked === null || /(^|\/)\.{1,2}(\/|\?|$)|%2e|%2f|%5c/i.test(asked.path.split('?')[0])) {
+          return stream.abort(ABORT.refused, 'not a route for this device')
         }
-        return serveHttpStream(stream, { dial: deps.dial, headersFor, log, budget })
+        const inner = headersFor(asked.headers)
+        const decision = deps.deviceHttp?.(sealedPeer, asked.method, asked.path, inner)
+        if (decision === 'unauthorized') return stream.abort(ABORT.refused, MACHINE_KEY_REFUSED)
+        if (decision !== true) return stream.abort(ABORT.refused, 'not a route for this device')
+        const credential = deps.deviceCredential?.(sealedPeer) ?? null
+        return serveHttpStream(stream, {
+          dial: deps.dial,
+          headersFor: () => (credential === null ? inner : { ...inner, authorization: `Bearer ${credential}` }),
+          log,
+          budget
+        })
       }
       // Own entries only: a kind named for something every object has ("constructor") is no handler.
       const kinds = deps.kinds ?? {}
