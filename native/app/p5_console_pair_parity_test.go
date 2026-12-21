@@ -2,10 +2,12 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"image"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/console"
 	"github.com/cookrew/cookrew-app/native/core/console/consoletest"
@@ -39,12 +41,8 @@ func TestP5ConsolePairPageParity(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			t.Cleanup(cancel)
 			app := loadPairPage(t, ctx, reg, c.in)
-			// Boot runs off the thread and settles the session; the page is drawn once
-			// while it does, then the session is set for good and the frame taken.
+			// Draw once to settle the page before taking the frame.
 			ui.Render(app.PairView, 1180, 760, 1)
-			if c.in {
-				app.C.Session.Joined("tok", 1e15, "fixture", "dev")
-			}
 			app.p5Pair = p5PairPage{code: c.code, stage: c.stage}
 			if c.stage != nil && c.stage.waitUntil > 0 {
 				c.stage.waitUntil = 1e15
@@ -63,7 +61,7 @@ func loadPairPage(t *testing.T, ctx context.Context, reg *consoletest.Registry, 
 	kept := &console.MemKV{}
 	if signedIn {
 		// A session this browser already holds, as the console keeps it (console-session.ts).
-		kept.Set(console.SessionKey, `{"token":"tok","exp":1e15,"username":"fixture","deviceId":"dev"}`)
+		kept.Set(console.SessionKey, fmt.Sprintf(`{"token":"tok","exp":%d,"username":"fixture","deviceId":"dev"}`, time.Now().Add(time.Hour).UnixMilli()))
 	}
 	c := console.New(console.Platform{
 		Config: console.Config{APIOrigin: reg.URL(), AuthOrigin: reg.AuthOrigin},
@@ -73,9 +71,46 @@ func loadPairPage(t *testing.T, ctx context.Context, reg *consoletest.Registry, 
 		Router:    console.NewMemRouter(console.DevicesRoute), RetryEvery: 100000000000,
 	})
 	a := NewConsoleApp(c)
-	a.Run(ctx, func(func()) {})
 	a.Pairing = true
+	booted := make(chan struct{}, 1)
+	a.Run(ctx, func(func()) {
+		select {
+		case booted <- struct{}{}:
+		default:
+		}
+	})
+	select {
+	case <-booted:
+	case <-time.After(20 * time.Second * testSlow):
+		t.Fatal("pair page session did not boot")
+	}
 	return a
+}
+
+func TestP5PairPageFixtureBootsOnlySession(t *testing.T) {
+	for _, signedIn := range []bool{false, true} {
+		t.Run(fmt.Sprint(signedIn), func(t *testing.T) {
+			reg := consoletest.NewRegistry(t)
+			ctx, cancel := context.WithCancel(context.Background())
+			t.Cleanup(cancel)
+			a := loadPairPage(t, ctx, reg, signedIn)
+			want := console.StatusOut
+			if signedIn {
+				want = console.StatusIn
+			}
+			if who := a.C.Session.Get(); who.Status != want || (signedIn && who.Username != "fixture") {
+				t.Fatalf("session = %+v, want %s", who, want)
+			}
+			if view, _ := a.C.Runtime.State(); view.Kind != "starting" {
+				t.Fatalf("pair page booted the devices runtime: %s", view.Kind)
+			}
+			tt := ui.NewTester(a.PairView, 1180, 760)
+			tt.Frame()
+			if _, found := tt.Find(p5PageAs("fixture")); found != signedIn {
+				t.Fatalf("signed-in identity visible = %v, want %v", found, signedIn)
+			}
+		})
+	}
 }
 
 // compareShot holds the crop to the budget against parity/ref/p8-<name>.png
