@@ -133,8 +133,16 @@ export async function sweepBlocked(ids: readonly string[], forget: (deviceId: st
  * After Seal took the owner's answer (seal-blocked.ts · answerPeer, its `accepted`): NOT THE SAME reaches
  * Magpie too. Returns Seal's answer unchanged.
  */
-export function afterPeerAnswer(deviceId: unknown, answer: unknown, accepted: boolean, blocked: (deviceId: string) => Promise<unknown>): boolean {
+export function afterPeerAnswer(
+  deviceId: unknown,
+  answer: unknown,
+  accepted: boolean,
+  blocked: (deviceId: string) => Promise<unknown>,
+  compared?: (deviceId: string) => Promise<unknown>
+): boolean {
   if (accepted && answer === 'not-same' && typeof deviceId === 'string') void blocked(deviceId).catch(() => undefined)
+  // Same words: a computer that waited for them is connected by itself now (auto-connect.ts).
+  if (accepted && answer === 'same' && typeof deviceId === 'string') void compared?.(deviceId).catch(() => undefined)
   return accepted
 }
 

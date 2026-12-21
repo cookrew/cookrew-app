@@ -60,7 +60,8 @@ export const LAUNCH_DEFAULTS: LaunchValues = {
   multiInstance: true,
   multiplexer: DEFAULT_MULTIPLEXER,
   magpie: true,
-  magpieRemote: false
+  // On (L548): the account's computers use each other's Magpie by themselves (magpie-remote/auto-connect.ts).
+  magpieRemote: true
 }
 
 export const LAUNCH_ENV: Readonly<Record<LaunchKey, string>> = {

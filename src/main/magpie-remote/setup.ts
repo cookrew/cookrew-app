@@ -13,9 +13,11 @@ import type { Fields } from '../../shared/seal2/frames'
 import type { Seal2Stream } from '../../shared/seal2/stream'
 import { BOUND_KEYS_FILE, createBoundKeys, fileStorage, type BoundKeys } from './bound-keys'
 import { BLOCKED_REVOKES_FILE, filePendingRevokes, forgetBlockedDesktop, type BlockedResult } from './blocked'
+import { createAutoConnect, DECLINED_FILE, fileDeclined } from './auto-connect'
 import { createMagpieForwarder } from './forward'
 import { connectRemote, createRemotesStore, disconnectRemote, perComputer, REMOTES_FILE, resumeRemotes, unackedPeers, type ConnectAnswer, type ConnectDeps } from './remotes'
 import { createMagpieServe } from './serve'
+import { remoteSwitchedOn } from './switches'
 import { ackKeyOver, askKeyOver, magpieProviders, returnKeyOver } from './wire'
 
 /**
@@ -33,8 +35,8 @@ export interface MagpieRemoteDeps {
   shareKeys(): ShareKeys | null
   gatewayPort(): number | null
   openStream(peer: string, kind: string, fields: Fields): Promise<Seal2Stream>
-  /** The account's desktops (registry), or null when they cannot be had. */
-  desktops(): Promise<{ id: string; name: string; online: boolean; os: GuideOs | null; arch: string | null }[] | null>
+  /** The account's desktops (registry), or null when they cannot be had; a throw's message says why. */
+  desktops(): Promise<{ id: string; name: string; online: boolean; os: GuideOs | null; arch: string | null; sandbox?: boolean }[] | null>
   /** This desktop's account device id, or null when signed out. */
   selfId(): string | null
   readonly sealer: SecretSealer | null
@@ -46,6 +48,13 @@ export interface MagpieRemoteDeps {
    * throw refuses. Required: there is no default.
    */
   seatGate(): Promise<boolean>
+  /**
+   * May this desktop be connected without a press (auto-connect.ts): not blocked, and its six words
+   * compared where the policy asks for that (seal-pins.ts · allows). Absent: none is connected by itself.
+   */
+  allowed?(peer: string): boolean
+  /** A computer was connected by itself: the routing catalog is read again (catalog-refresh.ts). */
+  connected?(): void
   /** Is this loopback connection's far end this user's magpie (caller.ts)? */
   callerIsMagpie(clientPort: number): Promise<boolean>
   /** The forwarder's port; tests pass 0. */
@@ -81,6 +90,8 @@ export interface MagpieRemote {
   list(): Promise<MagpieRemoteList>
   connect(peer: unknown, name: unknown): Promise<ConnectAnswer>
   disconnect(peer: unknown): Promise<{ ok: true } | { ok: false; why: string }>
+  /** Connect the account's other online desktops now, as start and the minute's poll do (auto-connect.ts). */
+  autoConnect(reason: string): Promise<void>
 }
 
 /** How long the gate's answer is kept for forwarded requests. */
@@ -215,6 +226,37 @@ export function createMagpieRemote(deps: MagpieRemoteDeps): MagpieRemote {
     myName
   }
 
+  /** The computers the owner stopped using by hand: never connected again by themselves (L548). */
+  const declined = fileDeclined(path.join(deps.base, DECLINED_FILE))
+  const connectHere = (peer: unknown, name: unknown): Promise<ConnectAnswer> =>
+    lane('connect', async () => {
+      // A gate that failed at start may pass now: the forwarder is opened here then, not reported as taken.
+      await ensureForwarder()
+      return connectRemote(peer, name, connectDeps)
+    })
+  const heldHere = (peer: string): boolean => {
+    try {
+      return remotes.list().some((r) => r.peer === peer)
+    } catch {
+      // Unreadable: nothing is asked for that could take a second key.
+      return true
+    }
+  }
+  const auto = createAutoConnect({
+    switchedOn: () => remoteSwitchedOn(() => deps.switches()),
+    selfId: () => deps.selfId(),
+    desktops: () => deps.desktops(),
+    held: heldHere,
+    allowed: (peer) => deps.allowed?.(peer) ?? false,
+    declined,
+    connect: async (peer, name) => {
+      const answer = await connectHere(peer, name)
+      if (answer.ok) deps.connected?.()
+      return answer
+    },
+    log: (line) => deps.log(line)
+  })
+
   return {
     serve,
     unbind: (id) => serve.unbind(id),
@@ -250,6 +292,7 @@ export function createMagpieRemote(deps: MagpieRemoteDeps): MagpieRemote {
     switchesChanged: () => {
       serve.switchesChanged()
       forwarder.switchesChanged()
+      if (!stopped && remoteSwitchedOn(() => deps.switches())) void auto.nudge('switched on')
     },
     boundKeys,
     // One port, always the same: Magpie's providers name it, so taking another would send them elsewhere.
@@ -257,6 +300,7 @@ export function createMagpieRemote(deps: MagpieRemoteDeps): MagpieRemote {
       stopped = false
       await ensureForwarder()
       await resume()
+      if (!stopped) auto.start()
       // Still waiting (the other computer offline, the relay down): said again every few minutes, until heard.
       if (resumeTimer === null && !stopped) {
         resumeTimer = setInterval(() => {
@@ -267,6 +311,7 @@ export function createMagpieRemote(deps: MagpieRemoteDeps): MagpieRemote {
     },
     stop: () => {
       stopped = true
+      auto.stop()
       if (resumeTimer !== null) clearInterval(resumeTimer)
       resumeTimer = null
       return forwarder.close()
@@ -274,7 +319,11 @@ export function createMagpieRemote(deps: MagpieRemoteDeps): MagpieRemote {
     port: () => forwarder.port(),
     list: async () => {
       const self = deps.selfId()
-      const desktops = (await deps.desktops().catch(() => null)) ?? null
+      let unread: string | null = null
+      const desktops = await deps.desktops().catch((error: unknown) => {
+        unread = error instanceof Error && error.message !== '' ? error.message : null
+        return null
+      })
       let connected: ReturnType<typeof remotes.list> = []
       let problem: string | null = null
       try {
@@ -287,23 +336,29 @@ export function createMagpieRemote(deps: MagpieRemoteDeps): MagpieRemote {
         forwarder: forwarder.port(),
         sealed: remotes.sealed(),
         problem,
+        desktopsWhy: desktops === null ? (unread ?? 'Your account’s computers could not be read. Try again.') : null,
         desktops: (desktops ?? [])
           .filter((d) => d.id !== self)
           .map((d) => {
             const c = connected.find((r) => r.peer === d.id)
             // Kept but not yet acknowledged: it carries nothing, so it is not shown as connected (Connect says it again).
-            return { id: d.id, name: d.name, online: d.online, providerId: c === undefined || c.acked === false ? null : c.providerId, os: d.os, arch: d.arch }
+            const providerId = c === undefined || c.acked === false ? null : c.providerId
+            return { id: d.id, name: d.name, online: d.online, providerId, os: d.os, arch: d.arch, note: providerId === null ? auto.note(d.id) : null }
           }),
         desktopsKnown: desktops !== null
       }
     },
     // One lane for every computer: two computers of one name must not both take one provider id.
-    connect: (peer, name) =>
-      lane('connect', async () => {
-        // A gate that failed at start may pass now: the forwarder is opened here then, not reported as taken.
-        await ensureForwarder()
-        return connectRemote(peer, name, connectDeps)
-      }),
-    disconnect: (peer) => lane('connect', () => disconnectRemote(peer, { store: remotes, returnKey, removeProvider: (id) => providers.remove(id) }))
+    // A press says the owner wants it: a computer they stopped using is connected by itself again.
+    connect: (peer, name) => {
+      if (typeof peer === 'string') declined.remove(peer)
+      return connectHere(peer, name)
+    },
+    // Stopped by hand: remembered first, so no pass connects it again while it is taken down.
+    disconnect: (peer) => {
+      if (typeof peer === 'string' && /^[A-Za-z0-9_-]{8,128}$/.test(peer)) declined.add(peer)
+      return lane('connect', () => disconnectRemote(peer, { store: remotes, returnKey, removeProvider: (id) => providers.remove(id) }))
+    },
+    autoConnect: (reason) => auto.nudge(reason)
   }
 }

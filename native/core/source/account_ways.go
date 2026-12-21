@@ -73,12 +73,29 @@ type ModelDesktop struct {
 	ID, Name, OS, Arch string
 	Online             bool
 	ProviderID         *string
+	// Note says why it is not connected by itself yet (magpie-remote/auto-connect.ts), "" for nothing.
+	Note string
 }
 
 type ModelDesktops struct {
 	SignedIn, Sealed bool
 	Forwarder        *int
 	Desktops         []ModelDesktop
+	// DesktopsKnown is false when the account's desktops could not be read; nil from an older main.
+	DesktopsKnown *bool
+	// DesktopsWhy says why, in words for the owner.
+	DesktopsWhy *string
+}
+
+// Unread is why the account's desktops could not be read, "" when they were.
+func (m *ModelDesktops) Unread() string {
+	if m == nil || m.DesktopsKnown == nil || *m.DesktopsKnown {
+		return ""
+	}
+	if m.DesktopsWhy != nil && *m.DesktopsWhy != "" {
+		return *m.DesktopsWhy
+	}
+	return "Your account’s computers could not be read. Try again."
 }
 
 type MagpiePage struct {

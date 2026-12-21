@@ -26,6 +26,8 @@ export interface GuideDesktop {
   readonly providerId: string | null
   readonly os: GuideOs | null
   readonly arch: string | null
+  /** Why it is not connected by itself yet (magpie-remote/auto-connect.ts), or null. */
+  readonly note?: string | null
 }
 
 export interface HarnessLine {
@@ -109,7 +111,7 @@ export const DEVICES_COPY = {
   MODEL_ABOVE: 'On that computer, use Connect an AI account above.',
   MODEL_ROUTING: 'On that computer, open Routing and connect an AI account.',
   STEP_USE: '4 · Use it from the others',
-  STEP_USE_DOES: 'On each other computer, press Use its Magpie. It asks that computer for a key of its own, with a daily cap; nobody copies a key.',
+  STEP_USE_DOES: 'Each other computer that is online connects by itself while Magpie remote is on, with a key of its own and a daily cap; nobody copies a key. One you stop using stays stopped until you press Use its Magpie.',
   USE: 'Use its Magpie',
   USING: (providerId: string): string => `In use · models as ${providerId}/…`,
   CONNECTING: 'Connecting…',

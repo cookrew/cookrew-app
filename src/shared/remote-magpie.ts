@@ -89,6 +89,8 @@ export interface MagpieRemoteList {
   readonly problem: string | null
   /** False when the account's desktops could not be had: the list is empty for that reason. */
   readonly desktopsKnown: boolean
+  /** Why the account's desktops could not be had (desktopsKnown false), in words for the owner. */
+  readonly desktopsWhy?: string | null
   readonly desktops: readonly GuideDesktop[]
 }
 

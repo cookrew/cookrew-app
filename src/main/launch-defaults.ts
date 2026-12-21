@@ -96,7 +96,7 @@ export function launchValues(env: Env): LaunchValues {
     multiInstance: multiInstanceDefault(env),
     multiplexer: multiplexerPreference(env),
     magpie: readSwitch(env.COOKREW_MAGPIE) !== false,
-    magpieRemote: readSwitch(env.COOKREW_MAGPIE_REMOTE) === true
+    magpieRemote: readSwitch(env.COOKREW_MAGPIE_REMOTE) !== false
   }
 }
 
