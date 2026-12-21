@@ -147,3 +147,60 @@ func TestP3PhoneBuildGetsTheKeyboardWithoutACoarsePointer(t *testing.T) {
 		t.Fatal("the hidden field did not take the focus")
 	}
 }
+
+// The keyboard changes the view's height, so the page is offered a new size and
+// is between two sizes for a moment. The keyboard stays up through it (taking
+// its field away dropped it, which changed the height again: it rose and fell
+// without end, 2026-12-22), what is typed meanwhile goes once the page is
+// there, and a page an agent holds still lets it go.
+func TestP3KeyboardStaysWhileThePageChangesSize(t *testing.T) {
+	s := p3Store(t, StopWorkspaces)
+	line := &p3RecLine{}
+	v := p3BarCast(t, 1180, 700, true)
+	v.device, v.line, v.hasRev, v.revision, v.frameRev, v.id = nil, line, true, 3, 3, "rr-browser"
+	s.cast = v
+	view := func(c *ui.Context) {
+		RegisterFonts()
+		k := InkOf("ink", false)
+		ui.Box(c).Size(1180, 760).Children(func() {
+			v.viewWith(c, k, "the page", 1180, 700, nil)
+			s.useLayers(c, k, 1180, 760)
+		})
+	}
+	tt := ui.NewTester(view, 1180, 760)
+	tt.SetPreferences(ui.Preferences{Pointer: ui.PointerCoarse})
+	tt.Frame()
+	tt.Frame()
+	tt.Click("Show keyboard")
+	tt.Frame()
+	tt.Frame()
+	line.take()
+	// The page takes its new size: the viewport is a revision ahead of the picture.
+	v.revision, v.moving = 4, true
+	tt.Frame()
+	tt.Frame()
+	if !v.kbd.open || !tt.HasText("Typing into the page") {
+		t.Fatalf("the keyboard fell while the page changed size: open %v, %q", v.kbd.open, tt.Texts())
+	}
+	if active, _ := tt.TextInputActive(); !active {
+		t.Fatal("the hidden field lost the focus while the page changed size")
+	}
+	tt.Type("a")
+	tt.Frame()
+	tt.Frame()
+	if got := line.take(); len(got) != 0 {
+		t.Fatalf("a key went to a page between two sizes: %v", got)
+	}
+	v.moving, v.frameRev = false, 4
+	tt.Frame()
+	tt.Frame()
+	if got := line.take(); len(got) != 1 || got[0]["key"] != "a" || got[0]["revision"] != 4 {
+		t.Fatalf("what was typed meanwhile did not go once the page was there: %v", got)
+	}
+	v.agentHeld = true
+	tt.Frame()
+	tt.Frame()
+	if tt.HasText("Typing into the page") {
+		t.Fatal("the keyboard stayed over a page an agent holds")
+	}
+}

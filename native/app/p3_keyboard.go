@@ -182,6 +182,17 @@ func p3CanType(v *castView) bool {
 	return v.canDrive() && (v.device == nil || v.device.Input)
 }
 
+// p3KeepsKeys is whether an open keyboard stays up while the page cannot take
+// a key this moment: its viewport is changing, or its picture is a revision
+// behind. The keyboard changes the view's height, the view offers the page that
+// height, and the page is between two sizes for a moment; taking the hidden
+// field away then dropped the keyboard, which changed the height again, and so
+// on without end (owner 2026-12-22: "键盘不停唤起落下"). Only a page an agent
+// holds, or a screen that takes no input, lets the keyboard go.
+func p3KeepsKeys(v *castView) bool {
+	return v.open && !v.agentHeld && (v.device == nil || v.device.Input)
+}
+
 // p3FrameButton is .browser-frame-btn: 30 square, 6 round, translucent ink,
 // a light edge; .on in the green; disabled dimmed and dead.
 func p3FrameButton(c *ui.Context, k Ink, key, label, glyph string, on, disabled bool, click func()) {
@@ -281,11 +292,12 @@ func (s *Store) p3KeyLayer(c *ui.Context, k Ink, ww, wh float32) {
 			c.After(time.Duration(left) * time.Millisecond)
 		}
 	}
-	if v == nil || !v.kbd.open || !p3KeysOn(c, v) || !p3CanType(v) {
+	if v == nil || !v.kbd.open || !p3KeysOn(c, v) || !p3KeepsKeys(v) {
 		steadyGap(c)
 		return
 	}
-	if v.kbd.field != p3KbdPad {
+	// What is typed while the page is between two sizes waits in the field and goes once it can.
+	if p3CanType(v) && v.kbd.field != p3KbdPad {
 		for _, in := range p3InputsOf(p3KbdPad, v.kbd.field) {
 			v.p3Forward(in, now)
 		}
