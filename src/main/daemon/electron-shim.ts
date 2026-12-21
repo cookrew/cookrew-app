@@ -24,6 +24,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
 import { PendingPort, PortHub, RelayedPort } from './owner-ports'
 import { bundledResources } from './isolation'
+import { openDesktop } from './desktop-open'
 /** The bundle's Resources when this daemon runs from inside Cookrew.app (the MyGo app's), else null. */
 const packagedResources = bundledResources(fileURLToPath(import.meta.url))
 // Electron sets it in node mode too; held here in case a runtime does not.
@@ -1028,29 +1029,21 @@ export const safeStorage = loud('safeStorage', {
   }
 })
 
-/** `open`, settling as Electron's shell does: rejected when it fails. */
-const openWith = (args: string[]): Promise<void> =>
-  new Promise((resolve, reject) => {
-    const child = spawn('/usr/bin/open', args, { stdio: 'ignore' })
-    child.on('error', reject)
-    child.on('exit', (code) => (code === 0 ? resolve() : reject(new Error(`open exited ${code}`))))
-  })
-
 /** Windows: the app opens it (`$shell:open`, answered once the system has), rejected as Electron's shell rejects. */
 const openByApp = (op: 'external' | 'path' | 'reveal', target: string): Promise<void> =>
   askShell('$shell:open', [{ op, target }]).then(() => undefined)
 
 export const shell = loud('shell', {
-  openExternal: (url: string): Promise<void> => (throughTheApp() ? openByApp('external', url) : openWith([url])),
+  openExternal: (url: string): Promise<void> => (throughTheApp() ? openByApp('external', url) : openDesktop(process.platform, 'external', url)),
   /** Electron answers an error string, empty on success. */
   openPath: (target: string): Promise<string> =>
-    (throughTheApp() ? openByApp('path', target) : openWith([target])).then(() => '', (error: Error) => error.message),
+    (throughTheApp() ? openByApp('path', target) : openDesktop(process.platform, 'path', target)).then(() => '', (error: Error) => error.message),
   showItemInFolder: (target: string): void => {
     if (throughTheApp()) {
       openByApp('reveal', target).catch((error) => console.error('[cookrewd] showing the item failed:', error))
       return
     }
-    openWith(['-R', target]).catch((error) => console.error('[cookrewd] open -R failed:', error))
+    openDesktop(process.platform, 'reveal', target).catch((error) => console.error('[cookrewd] could not reveal the item:', error))
   }
 })
 
