@@ -258,10 +258,7 @@ func (s *Store) railBody(c *ui.Context, k Ink, d railCellDraw, w, h float32) {
 		return
 	case d.front:
 		active := activeBrowserTab(*card)
-		v := s.castFor(card.ID, active.ID)
-		if s.cast == v {
-			s.railCast = v
-		}
+		v := s.railCastFor(card.ID, active.ID)
 		v.viewWith(c, k, t.Title+"'s page", w, h, func() {
 			s.phonePageButton(c, k, card, active.URL)
 			s.m17ExternalButton(c, k, card, active.URL)
@@ -358,15 +355,13 @@ func (s *Store) openRailArtifacts() {
 // no longer pinned in the open workspace (an unpin, a removed card, another
 // workspace, or a page the other cast took over).
 func (s *Store) closeCastUnlessPinned() {
-	if s.cast == nil || s.railCast != s.cast {
-		// A stream the rail does not own (a card's full view) is not the rail's
-		// to close: WorkspaceChanged runs on every workspace event.
+	if s.railCast == nil {
 		return
 	}
 	for _, card := range s.pinnedCards() {
-		if s.cast.id == card.ID {
+		if s.railCast.id == card.ID {
 			return
 		}
 	}
-	s.closeCast()
+	closeCastAt(&s.railCast)
 }
