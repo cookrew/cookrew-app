@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { bootLaunchSettings, createLaunchSettings } from '../src/main/launch-settings'
+import { bootLaunchSettings, createLaunchSettings, readLaunchChoices } from '../src/main/launch-settings'
 import { launchValues } from '../src/main/launch-defaults'
 import { LAUNCH_DEFAULTS, LIVE_KEYS, parseLaunchChoices } from '../src/shared/launch-settings'
 
@@ -21,14 +21,15 @@ const settings = (env: Record<string, string> = {}) => createLaunchSettings({ fi
 describe('the Magpie switches', () => {
   it('default to Magpie on and Magpie remote off', () => {
     expect(LAUNCH_DEFAULTS.magpie).toBe(true)
-    expect(LAUNCH_DEFAULTS.magpieRemote).toBe(false)
-    expect(settings().live()).toEqual({ magpie: true, magpieRemote: false })
+    expect(LAUNCH_DEFAULTS.magpieRemote).toBe(true)
+    expect(settings().live()).toEqual({ magpie: true, magpieRemote: true })
     expect(LIVE_KEYS).toEqual(['magpie', 'magpieRemote'])
   })
 
   it('read COOKREW_MAGPIE and COOKREW_MAGPIE_REMOTE', () => {
     expect(launchValues({ COOKREW_MAGPIE: '0', COOKREW_MAGPIE_REMOTE: '1' })).toMatchObject({ magpie: false, magpieRemote: true })
-    expect(launchValues({})).toMatchObject({ magpie: true, magpieRemote: false })
+    expect(launchValues({})).toMatchObject({ magpie: true, magpieRemote: true })
+    expect(launchValues({ COOKREW_MAGPIE_REMOTE: '0' })).toMatchObject({ magpieRemote: false })
   })
 
   it('parse only booleans from a hand-edited file', () => {
@@ -39,12 +40,13 @@ describe('the Magpie switches', () => {
     const s = settings()
     const heard: unknown[] = []
     s.onLive((values) => heard.push(values))
-    const answer = s.setLive({ magpieRemote: true })
+    const answer = s.setLive({ magpieRemote: false })
     expect(answer.ok).toBe(true)
-    expect(s.live()).toEqual({ magpie: true, magpieRemote: true })
+    expect(s.live()).toEqual({ magpie: true, magpieRemote: false })
     expect(s.status().restart).toBe(false)
-    expect(s.status().running.magpieRemote).toBe(true)
-    expect(heard).toEqual([{ magpie: true, magpieRemote: true }])
+    expect(s.status().running.magpieRemote).toBe(false)
+    expect(heard).toEqual([{ magpie: true, magpieRemote: false }])
+    expect(readLaunchChoices(file)).toEqual({ magpieRemote: false })
   })
 
   it('keep every other saved choice, and store only what differs from the default', () => {

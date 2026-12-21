@@ -22,7 +22,7 @@ const at = (values = LAUNCH_DEFAULTS, over: object = {}) => ({ values, running: 
 
 describe('the defaults', () => {
   it('are the launch line the owner runs', () => {
-    expect(LAUNCH_DEFAULTS).toEqual({ registry: 'https://api.cookrew.dev', interactiveBrowser: true, multiInstance: true, multiplexer: 'herdr', magpie: true, magpieRemote: false })
+    expect(LAUNCH_DEFAULTS).toEqual({ registry: 'https://api.cookrew.dev', interactiveBrowser: true, multiInstance: true, multiplexer: 'herdr', magpie: true, magpieRemote: true })
   })
 
   it('apply with no file and no variables, and nothing is pinned', () => {
@@ -183,8 +183,10 @@ describe('saving', () => {
   it('still lets a save that names a live switch set it', () => {
     const live = settings()
     live.setLive({ magpieRemote: true })
-    expect(live.save({ magpieRemote: false }).ok).toBe(true)
     expect(readLaunchChoices(file)).toEqual({})
+    // Off is no longer the default: the owner's off is kept in the file, and a later start keeps it.
+    expect(live.save({ magpieRemote: false }).ok).toBe(true)
+    expect(readLaunchChoices(file)).toEqual({ magpieRemote: false })
   })
 
   it('says so when it cannot write', () => {

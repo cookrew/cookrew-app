@@ -422,7 +422,10 @@ func (s *Store) devicesGuide(c *ui.Context, k Ink, w float32, modelHint string) 
 						})
 					}
 					item(func() { named("This computer", true, "") })
-					if len(peers) == 0 {
+					// Not read is not none: the reason, never "no other computer" (L548).
+					if why := list.Unread(); why != "" && signedIn {
+						item(func() { routeBad(c, why, iw-18) })
+					} else if len(peers) == 0 {
 						item(func() { small("No other computer on this account yet.", k.Muted) })
 					}
 					for _, d := range peers {
@@ -483,7 +486,7 @@ func (s *Store) devicesGuide(c *ui.Context, k Ink, w float32, modelHint string) 
 			if !g.remoteOn() {
 				block = "Turn on Magpie and Magpie remote in Launch settings, here and on the computer that has the model."
 			}
-			step("4 · Use it from the others", "On each other computer, press Use its Magpie. It asks that computer for a key of its own, with a daily cap; nobody copies a key.", used, block, func() {
+			step("4 · Use it from the others", "Each other computer that is online connects by itself while Magpie remote is on, with a key of its own and a daily cap; nobody copies a key. One you stop using stays stopped until you press Use its Magpie.", used, block, func() {
 				for _, d := range peers {
 					// .cr-devices-use: the computer on the left, its press on the right.
 					ui.Row(c).Width(iw).MinHeight(24).AlignItems(ui.Center).Children(func() {
@@ -501,6 +504,8 @@ func (s *Store) devicesGuide(c *ui.Context, k Ink, w float32, modelHint string) 
 					})
 					if problem := g.problems[d.ID]; problem != "" {
 						routeBad(c, problem, iw)
+					} else if d.ProviderID == nil && d.Note != "" && g.remoteOn() {
+						small(d.Note, k.Muted)
 					}
 				}
 				if list != nil && list.Forwarder == nil {

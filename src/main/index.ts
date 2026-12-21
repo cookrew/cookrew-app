@@ -380,6 +380,7 @@ import { magpieBinary, magpieRunner, ShareKeys } from './route/share-keys'
 import { fileIntentStore, INTENT_FILE } from './route/share-intents'
 import { fileAuditLog, SHARE_AUDIT_FILE } from './route/share-audit'
 import { createMagpieRemote } from './magpie-remote/setup'
+import { desktopsUnreadWords } from './magpie-remote/auto-connect'
 import { HeldPrompts, heldForTrust, spawnAfterTrust } from './trust-respawn'
 import { reattachDelivery } from './dispatch-reattach'
 import { createSandboxHost } from './sandbox-host/host'
@@ -2109,11 +2110,17 @@ const magpieRemote = createMagpieRemote({
   openStream: (peer, kind, fields) => sealPeers.openStream(peer, kind, fields),
   desktops: async () => {
     const answer = await accounts.authed<unknown>('/v2/me/desktops')
-    if (!answer.ok) return null
+    // The reason goes to the Your computers list, never "no other computer" (magpie-remote/auto-connect.ts).
+    if (!answer.ok) throw new Error(desktopsUnreadWords(answer.reason))
     learnDesktops(answer.value)
-    return (parseAccountMachines(answer.value, accounts.account()?.deviceId ?? null) ?? []).map((m) => ({ id: m.id, name: m.name, online: m.online, os: m.profile?.os ?? null, arch: m.profile?.arch ?? null }))
+    const machines = parseAccountMachines(answer.value, accounts.account()?.deviceId ?? null)
+    if (machines === null) throw new Error('cookrew.dev answered with a list this app could not read.')
+    return machines.map((m) => ({ id: m.id, name: m.name, online: m.online, os: m.profile?.os ?? null, arch: m.profile?.arch ?? null, sandbox: m.sandbox !== undefined }))
   },
   selfId: () => accounts.account()?.deviceId ?? null,
+  // Only desktops the owner may dial: never a blocked one, and under the "pinned" policy only once its six words were compared.
+  allowed: (peer) => sealPins.allows(peer),
+  connected: () => void remoteCatalogRefresh.changed(),
   sealer: electronSealer(safeStorage),
   magpieBin: () => magpieBinary(defaultDiscoveryEnv()),
   env: () => defaultDiscoveryEnv(),
@@ -11896,7 +11903,8 @@ function registerIpc(handlers: RestoreHandlers): void {
           ...blockedDesktopHoldings,
           refuseMachine: (id) => refusedMachines.add(id)
         }),
-        (id) => magpieRemote.blocked(id)
+        (id) => magpieRemote.blocked(id),
+        () => magpieRemote.autoConnect('words compared')
       )
     )
   )
