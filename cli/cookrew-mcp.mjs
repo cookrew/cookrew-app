@@ -86,11 +86,27 @@ async function listTools(ctx) {
   return JSON.parse(answer.output)
 }
 
+/** A wait the app's restart cut: asked again, which waits on the same open handoff (it is kept on disk). */
+const WAITS = new Set(['handoff', 'handoff_wait'])
+const RESTART_TRIES = 3
+
+async function askSurviving(ctx, name, input) {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await askApp(ctx, 'artifact', [name, JSON.stringify(input)])
+    } catch (error) {
+      const restarted = error instanceof Error && error.message.startsWith('The Cookrew app went away')
+      if (!restarted || !WAITS.has(name) || attempt >= RESTART_TRIES) throw error
+      await new Promise((resolve) => setTimeout(resolve, 1000))
+    }
+  }
+}
+
 async function callTool(ctx, params) {
   const name = typeof params?.name === 'string' ? params.name : ''
   const input = params?.arguments && typeof params.arguments === 'object' ? params.arguments : {}
   try {
-    const answer = await askApp(ctx, 'artifact', [name, JSON.stringify(input)])
+    const answer = await askSurviving(ctx, name, input)
     if (!answer.ok) return textResult({ error: 'refused', message: answer.error ?? 'The Cookrew app refused.' }, true)
     const { isError, result } = JSON.parse(answer.output)
     return textResult(result, Boolean(isError))

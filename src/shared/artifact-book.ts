@@ -28,6 +28,8 @@ export interface ArtifactMeta {
   readonly cardId: string | null
   /** Who published the first version: an agent's name. */
   readonly createdBy: string
+  /** That agent's card id: who "Ask to read" asks. Absent on an artifact of a test or an older book. */
+  readonly createdById?: string
   readonly createdAt: number
 }
 

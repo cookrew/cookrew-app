@@ -51,6 +51,8 @@ export interface PublishInput {
   readonly bytes?: Buffer
   readonly sourcePath?: string
   readonly by: string
+  /** The publishing agent's card id. */
+  readonly byId?: string
   readonly workspaceId: string
   readonly baseVersion?: number
   readonly note?: string
@@ -239,7 +241,7 @@ export function createArtifactBook(deps: ArtifactBookDeps): ArtifactBook {
     const at = now()
     const meta: ArtifactMeta = record
       ? { ...record.meta, title: input.title }
-      : { id: `a_${token(10)}`, title: input.title, kind: input.kind, workspaceId: input.workspaceId, cardId: null, createdBy: input.by, createdAt: at }
+      : { id: `a_${token(10)}`, title: input.title, kind: input.kind, workspaceId: input.workspaceId, cardId: null, createdBy: input.by, ...(input.byId ? { createdById: input.byId } : {}), createdAt: at }
     const version: ArtifactVersion = {
       n: head + 1,
       sha256: stored.facts.hash,

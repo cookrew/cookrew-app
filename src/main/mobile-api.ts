@@ -1,4 +1,6 @@
 import type { BrowserHandoff, HandBack } from "../shared/browser-handoff";
+import type { ArtifactDesk } from "./artifact-desk";
+import { ArtifactError } from "./artifact-book";
 import { readCardSignin, writeCardSignin, type CardSigninDeps } from "./card-signin";
 import type { Guide } from "../shared/guide";
 import { forwardLoopback, loopbackPortAllowed, readLoopbackRequest, LOOPBACK_BODY_MAX } from "./loopback-forward";
@@ -381,6 +383,8 @@ export interface MobileApiDeps {
    * The owner's alone: they name cards and end an agent's wait.
    */
   handoffs?: { list: () => BrowserHandoff[]; finish: (cardId: string, outcome: HandBack, by: string) => boolean; bus: EventEmitter };
+  /** The person's side of an artifact (artifact-desk.ts): its threads and "Ask to read". The owner's devices only. */
+  artifactDesk?: ArtifactDesk;
   /** A card's real page on the owner's phone, signed in (card-signin.ts): owner only, never the plain relay line. */
   cardSignin?: CardSigninDeps;
   /** Guides an agent raised into the HITL box (guide-book.ts): the owner's, like handoffs. */
@@ -2268,6 +2272,34 @@ export async function handleMobileApi(
     try { cardId = decodeURIComponent(handbackMatch[1]); } catch { respondJson(response, 400, { error: "bad card" }); return true; }
     respondJson(response, 200, { ok: deps.handoffs.finish(cardId, outcome, fromAnotherDevice(request) ? "phone" : "console") });
     return true;
+  }
+  // AN ARTIFACT'S FEEDBACK, BY ITS CARD (artifact-desk.ts): the owner's devices read and write
+  // threads, show a version, and ask the agent to read. A refusal is { error } in the view's words.
+  const deskCard = p.match(/^\/api\/artifacts\/card\/([^/]+)(?:\/(threads|view|ask))?$/);
+  const deskThread = p.match(/^\/api\/artifacts\/threads\/([^/]+)\/(posts|status)$/);
+  if (deps.artifactDesk && (deskCard || deskThread)) {
+    if (!ownerPairing) return respondJson(response, 403, { error: "owner-only" }), true;
+    const desk = deps.artifactDesk;
+    let id: string;
+    try { id = decodeURIComponent((deskCard ?? deskThread)![1]); } catch { respondJson(response, 400, { error: "bad id" }); return true; }
+    const by = fromAnotherDevice(request) ? "phone" : "console";
+    try {
+      if (deskCard && method === "GET" && !deskCard[2]) {
+        const detail = desk.detail(id);
+        return respondJson(response, detail ? 200 : 404, detail ?? { error: "That card shows no artifact." }), true;
+      }
+      if (method !== "POST") return respondJson(response, 405, { error: "method" }), true;
+      const body = (await readJson<Record<string, unknown>>(request).catch(() => null)) ?? {};
+      if (deskCard?.[2] === "threads") return respondJson(response, 200, desk.comment(id, body)), true;
+      if (deskCard?.[2] === "view") return respondJson(response, 200, desk.view(id, body.version)), true;
+      if (deskCard?.[2] === "ask") return respondJson(response, 200, await desk.askRead(id, by)), true;
+      if (deskThread?.[2] === "posts") return respondJson(response, 200, desk.reply(id, body.body)), true;
+      if (deskThread?.[2] === "status") return respondJson(response, 200, desk.resolve(id, body.resolve === true)), true;
+      return respondJson(response, 404, { error: "not found" }), true;
+    } catch (error) {
+      if (error instanceof ArtifactError) return respondJson(response, error.code === "not_found" ? 404 : 400, { error: error.message }), true;
+      throw error;
+    }
   }
   // GUIDES: an agent's walk-through, walked in the HITL box (guide-book.ts).
   if (deps.guides && p === "/api/guides" && method === "GET") {

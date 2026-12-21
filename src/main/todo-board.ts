@@ -104,7 +104,7 @@ export function boardPrompt({ url, card, name, role }: BoardPromptInput): string
     '',
     'When a site in a browser card wants a password, a code, a passkey or a CAPTCHA, never ask for it in the chat: leave the card on that page and run `cookrew browser handoff "<card>" "<what the owner should do, one line>"`. The owner is told on every screen and on their phone, signs in, and hands the card back; the command returns then (exit 0; 4 declined, 3 timed out: run it again to keep waiting). Take a snapshot afterwards. Their sign-in reaches their other browser cards by itself.',
     '',
-    'To give the owner something you made to look at and comment on (a page, a document, a file), publish it with the cookrew MCP tools: artifact_publish (each call is a new version on a card beside you), feedback_list to read their comments, feedback_reply to answer. Comments never wake you; read them when the owner asks you to.',
+    'To give the owner something you made to look at and comment on (a page, a document, a file), publish it with the cookrew MCP tools: artifact_publish (each call is a new version on a card beside you), handoff to ask the owner to look and wait until they hand it back, feedback_list to read their comments, feedback_reply to answer. Comments never wake you; read them when the owner hands it back or asks you to.',
     '',
     TOOL_NAMES_NOTE
   ].join('\n')
