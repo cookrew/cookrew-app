@@ -336,6 +336,7 @@ import { SubagentSweep, type SweepCard } from './subagent-sweep'
 import { HarnessSubagents, type ChildHarness, type ChildStream } from './harness-subagents'
 import {
   liveSessionOfPane,
+  mayLookUpCold,
   oracleVerdict,
   ORACLE_BOOT_DELAYS_MS,
   ORACLE_SWEEP_MS,
@@ -5798,16 +5799,24 @@ function wakeAgent(id: string): Promise<PtySession | undefined> {
 }
 
 const oracleSweep = setInterval(() => {
-  // A cold pane-pid lookup is a synchronous herdr child process, so at most
-  // ONE per tick: a fleet that all boots at once warms up over a few sweeps
-  // instead of stalling the main thread for the whole fleet in one go.
+  // A cold pane-pid lookup is a synchronous herdr child process, so a tick
+  // spends a bounded TIME on them (mayLookUpCold): a fleet that all boots at
+  // once warms up over a few sweeps instead of stalling the main thread for
+  // the whole fleet in one go, and not over half an hour either.
   let coldLookups = 0
+  const sweepStart = Date.now()
+  const mayLookUp = (id: string): boolean => {
+    if (panePids.isWarm(id)) return true
+    if (!mayLookUpCold(coldLookups, Date.now() - sweepStart)) return false
+    coldLookups++
+    return true
+  }
   for (const node of store.terminalsAcross()) {
     if (!ptys.get(node.id)) continue
     const harness = harnessFor(node.command)
     if (!harness || !node[harness.sessionField]) continue
     const follow = supportFor(SWEEP_FOLLOW, harness.id)
-    if (follow?.(node.id, () => panePids.isWarm(node.id) || coldLookups++ === 0)) continue
+    if (follow?.(node.id, () => mayLookUp(node.id))) continue
   }
   // Then retract phases herdr no longer stands behind — the silences it
   // never sends as events (feed down, a retraction to unknown, a pane that

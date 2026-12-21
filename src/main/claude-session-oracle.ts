@@ -149,5 +149,18 @@ export function processAlive(pid: number): boolean {
 
 /** How often every live Claude card is checked against its process. */
 export const ORACLE_SWEEP_MS = 30_000
+
+/**
+ * How long one sweep may spend on cold pane-pid lookups. A lookup is a
+ * synchronous herdr call of about 10–20 ms (measured 2026-12-21). One per
+ * tick, the old budget, warmed 56 live cards in about half an hour after a
+ * restart, so a card on the wrong session waited that long to be put right.
+ */
+export const ORACLE_COLD_BUDGET_MS = 150
+
+/** Whether this sweep may make another cold lookup: always the first, then while time is left. */
+export function mayLookUpCold(made: number, spentMs: number, budgetMs = ORACLE_COLD_BUDGET_MS): boolean {
+  return made === 0 || spentMs < budgetMs
+}
 /** Spawn-time retries: the record appears once claude has booted. */
 export const ORACLE_BOOT_DELAYS_MS = [3_000, 8_000, 20_000]
