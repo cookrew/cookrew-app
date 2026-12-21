@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // cookrew — CLI bridge into the Cookrew app over its Unix socket (on Windows,
 // under the native app, a named pipe: src/main/cli-transport.ts).
-// Verbs: list, ask, check, note, browser,
+// Verbs: list, ask, check, note, browser, artifact, mcp,
 // connect, recruit, dismiss, preset, notify, login, logout, whoami, remote, help.
 import net from 'node:net'
 import path from 'node:path'
@@ -226,6 +226,18 @@ function ancestorSessionId() {
     // Identity repair is a nicety; never let it break a command.
   }
   return null
+}
+
+// `cookrew mcp`: this person as an MCP server over stdio (cookrew-mcp.mjs, beside this
+// file wherever it is installed). It runs until its client closes stdin.
+if (cmd === 'mcp') {
+  const { serveMcp } = await import(new URL('./cookrew-mcp.mjs', import.meta.url).href)
+  await serveMcp({
+    socketPath: () => process.env.COOKREW_SOCKET ?? readSocketPointer() ?? guessedSocket(),
+    terminalId,
+    sessionId: ancestorSessionId(),
+    version: '1'
+  })
 }
 
 // `preset list` / `note read` style subcommands stay in args; flags are

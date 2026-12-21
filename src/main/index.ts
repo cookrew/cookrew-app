@@ -436,6 +436,10 @@ import { createJarStore } from './signin-jar'
 import { createSigninShare } from './signin-share'
 import { createJarKeyStore, syncJar, type JarApi, type JarRemote } from './signin-jar-sync'
 import { createHandoffBook } from './browser-handoff'
+import { withCookrewMcp } from './route/cookrew-mcp'
+import { createArtifactBook } from './artifact-book'
+import { createArtifactHost } from './artifact-host'
+import { ARTIFACT_TOOLS } from './artifact-tools'
 import { createGuideBook } from './guide-book'
 import { cookiesForNative, cookiesFromNative, type NativeCookieDeps } from './native-card-cookies'
 import { addsKeys, liveStorage, READ_STORAGE_SCRIPT, writeCardSignin, writeStorageScript, type CardSigninDeps } from './card-signin'
@@ -3882,6 +3886,17 @@ const guideBook = createGuideBook({
     }
   }
 })
+/** Artifacts with versions and feedback, handed to the person by agents (artifact-tools.ts, `cookrew mcp`). */
+const artifactBook = createArtifactBook({ dir: path.join(cookrewHome(), 'artifacts'), fileStore: fileStoreDir() })
+let artifactMachine: string | null = null
+const artifactHost = createArtifactHost({
+  store,
+  book: artifactBook,
+  withCreator: (node) => withCreator(node),
+  person: () => accounts.account()?.username ?? 'owner',
+  machine: () => (artifactMachine ??= localDeviceName()),
+  harnessOf: (command) => harnessFor(command)?.id ?? null
+})
 const browserHandoffs = createHandoffBook({
   newId: () => randomUUID(),
   opened: (handoff) => {
@@ -4878,7 +4893,13 @@ function spawnTracked(t: {
   // session: a stranger's seat must not run on the owner's key.
   // A codex thread born on another provider never gets the endpoint: it would end the resume.
   const access = !served && route?.effective === 'direct' ? accessStore.launchFor(harness?.id, route.codexResumeProvider) : null
-  const spawnRoute = route && !served ? { env: { ...route.env, ...access?.env }, args: [...route.args, ...(access?.args ?? []), ...mcpArgs] } : null
+  const routeArgs = route && !served ? [...route.args, ...(access?.args ?? []), ...mcpArgs] : []
+  // Cookrew's own MCP server, the person as tools (route/cookrew-mcp.ts): routed or not,
+  // last on the line. Never a served session's: a stranger's seat hands nothing to the owner.
+  const lineArgs = cardNode?.kind === 'terminal' && !served
+    ? withCookrewMcp(harness?.id, routeArgs, path.join(ptys.runtimeDir, process.platform === 'win32' ? 'cookrew.cmd' : 'cookrew'))
+    : routeArgs
+  const spawnRoute = !served && (route || lineArgs.length > 0) ? { env: { ...route?.env, ...access?.env }, args: lineArgs } : null
   // A routed card runs the route's model: a launch pick's model gives way to it.
   // A direct claude card's alias is spelled for the gateway its own settings name (claude-model-route.ts).
   // Per-harness launch arguments (harness-launch.ts): Codex inline, agy's session settings,
@@ -9944,6 +9965,7 @@ app.whenReady().then(async () => {
     store,
     ptys,
     guide: (input) => ({ id: guideBook.begin(input).id }),
+    artifacts: { tools: () => ARTIFACT_TOOLS, run: (input) => artifactHost.run(input) },
     browserHandoff: ({ me, card, reason, timeoutMs, signal }) => browserHandoffs.begin({
       cardId: card.node.id, cardName: card.node.name, workspaceId: card.workspaceId,
       agentId: me.id, agentName: me.name, reason, timeoutMs, signal

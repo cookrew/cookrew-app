@@ -66,6 +66,7 @@ import type { TurnTracker } from './turn-tracker'
 import type { DispatchService } from './dispatch'
 import { staleBooleanFlagError } from './cli-flags'
 import { HANDOFF_EXIT, handoffTimeoutMs, type HandoffClose } from './browser-handoff'
+import type { ToolDef } from './artifact-tools'
 import type { TrustOutcome } from './claude-trust'
 import type { LaunchFailure } from '../shared/launch-failure'
 import { cmdRemote, type RemoteCliDeps } from './remote-cli'
@@ -83,6 +84,15 @@ export interface SocketServerDeps {
     timeoutMs: number
     signal: AbortSignal
   }) => Promise<HandoffClose>
+  /**
+   * The person as an MCP server (artifact-tools.ts): `cookrew artifact <tool> '<json>'`,
+   * which `cookrew mcp` speaks for an agent. Absent: no artifacts.
+   */
+  artifacts?: {
+    tools: () => readonly ToolDef[]
+    run: (input: { me: TerminalNodeData; actor: EventActor | null; tool: string; input: Record<string, unknown>; signal: AbortSignal }) =>
+      Promise<{ isError: boolean; result: Record<string, unknown> }>
+  }
   /** A walk-through raised into the person's HITL box (guide-book.ts); absent: no guides. */
   guide?: (input: { agentId: string; agentName: string; workspaceId: string; title: string; steps: readonly string[] }) => { id: string }
   /** In-memory path reports, injected for tests; the process store otherwise. */
@@ -418,7 +428,8 @@ async function handleLine(
   const { request, secret } = takeSecret(sent)
   try {
     // A handoff waits for a person: never retried, and the agent leaving (its CLI closing) ends it.
-    const handoff = request.cmd === 'browser' && request.args[0] === 'handoff' ? cmdBrowserHandoff(request, deps, socket) : null
+    const handoff = request.cmd === 'browser' && request.args[0] === 'handoff' ? cmdBrowserHandoff(request, deps, socket)
+      : request.cmd === 'artifact' ? cmdArtifact(request, deps, socket) : null
     const output = await (handoff ?? answerAccountVerb(request, secret, socket, login) ??
       retryTransient(() => dispatch(request, deps)))
     respond(socket, { id: request.id, ok: true, output })
@@ -1066,6 +1077,41 @@ function cmdBrowserCast(deps: SocketServerDeps, me: TerminalNodeData, name: stri
   return on
     ? `${found.node.name} now opens on the Mac's browser (this Mac's real Chrome) on the phone.`
     : `${found.node.name} opens in the phone's browser again.`
+}
+
+/**
+ * `cookrew artifact <tool> ['<json input>']` (artifact-tools.ts): one tool call as
+ * this pane's agent; `cookrew artifact tools` lists them. The answer is JSON,
+ * `{ isError, result }`, for `cookrew mcp` to hand on. Never retried: a publish
+ * or a handoff must not happen twice, and the agent leaving ends a wait.
+ */
+async function cmdArtifact(request: CliRequest, deps: SocketServerDeps, socket: net.Socket): Promise<string> {
+  if (!deps.artifacts) throw new Error('This Cookrew keeps no artifacts yet.')
+  const [tool, raw] = request.args
+  if (!tool) throw new Error("Usage: cookrew artifact <tool> ['<json input>'] (cookrew artifact tools lists them)")
+  if (tool === 'tools') return JSON.stringify(deps.artifacts.tools())
+  const me = self(request, deps)
+  if (deps.isServed(me.id)) throw new Error('Artifacts are handed to the owner of this machine; an agent of a served workspace cannot.')
+  let input: unknown = {}
+  if (raw !== undefined && raw.trim() !== '') {
+    try {
+      input = JSON.parse(raw)
+    } catch {
+      throw new Error('The input is not JSON.')
+    }
+  }
+  if (input === null || typeof input !== 'object' || Array.isArray(input)) throw new Error('The input must be a JSON object.')
+  const controller = new AbortController()
+  const leave = (): void => controller.abort()
+  socket.once('close', leave)
+  try {
+    const answer = await deps.artifacts.run({
+      me, actor: agentActorOf(request, me), tool, input: input as Record<string, unknown>, signal: controller.signal
+    })
+    return JSON.stringify(answer)
+  } finally {
+    socket.removeListener('close', leave)
+  }
 }
 
 /**
@@ -2737,6 +2783,9 @@ Usage (\`crew\` is the short name: \`crew list\` = \`cookrew list\`):
   cookrew ftp connect <machine>                 A loopback FTP address for another machine of the account, sealed
   cookrew ftp send <file> <machine> [<folder>]  Send a file (a path, or a file artifact's name) there: it is a file artifact there
   cookrew ftp get <machine> <path>              Fetch a file from there into this workspace's artifacts
+  cookrew artifact tools                        The artifact tools (JSON): what \`cookrew mcp\` serves an agent
+  cookrew artifact <tool> '<json>'              Call one: artifact_publish, artifact_read, feedback_list, …
+  cookrew mcp                                   This person as an MCP server over stdio (Cookrew adds it to its agents)
   cookrew workspace list                        List workspaces (* = active)
   cookrew workspace create "Name" --dir PATH [--team "Template"]   (Orch) New workspace (optionally from a saved team template) + switch
   cookrew team list                             List saved team templates (name, agents, saved date)
