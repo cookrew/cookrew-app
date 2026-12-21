@@ -1353,7 +1353,9 @@ const accounts = new Accounts({
   // controls. The scheme is asked rather than assumed, because a development
   // copy shares its bundle id with every other Electron on the machine.
   openBrowser: (url) => shell.openExternal(url),
-  schemeHandled: () => app.isPackaged || app.isDefaultProtocolClient(DEEP_LINK_SCHEME),
+  // A Linux archive can be launched without installing its .desktop file.
+  // Prefer the current daemon's loopback callback rather than starting another copy.
+  schemeHandled: () => process.platform !== 'linux' && (app.isPackaged || app.isDefaultProtocolClient(DEEP_LINK_SCHEME)),
   // THE ACCOUNT CHANGED WITHOUT A CLICK ON THIS MAC. A password changed on the
   // web ends this session; nothing local would ever notice. Pushing the status
   // is what turns that into a password prompt the owner can actually answer.
