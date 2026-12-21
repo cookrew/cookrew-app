@@ -23,7 +23,9 @@ import (
 // a code, a CAPTCHA) goes back to A the moment the handoff opens, and its
 // phone web view goes (its logins handed back first): a second browser on the
 // same pending sign-in is how a 2FA was lost before (efe5fbc26). The person
-// can still open B on it by hand, for a passkey.
+// can explicitly pick B in the handoff strip before signing in, for a passkey
+// or if the Mac's page cannot load. Repeated handoff updates keep that choice;
+// the phone's navigations are never replayed in Chrome (cardFollows=false).
 //
 // What 624d250df took out (12-10 "desktop-session-only") is not this: that cast
 // was view-only until Take control, and the Mac refused every cookie of the
@@ -129,6 +131,29 @@ func (s *Store) phonePageButton(c *ui.Context, k Ink, card *Card, url string) {
 	tapFeel(b.Key("browser-phone-page").Label(label).Tooltip(tip).Children(func() {
 		ui.Text(c, label).Font(Sans).FontSize(12).FontWeight(600).TextColor(ui.RGB(255, 255, 255)).NoWrap()
 	}).OnClick(func() { s.setPhonePage(id, !on) }), k.Ink, k.R(6))
+}
+
+// phonePageHandoffChoice lives above the page, so a verification screen or an
+// unloaded web view cannot cover it. Never switch browsers based on page content.
+func (s *Store) phonePageHandoffChoice(c *ui.Context, k Ink, card Card, w, top float32) float32 {
+	if card.Artifact != nil || !s.phonePageShows(&card, activeBrowserTab(card).URL) {
+		return 0
+	}
+	id, on := card.ID, s.phonePages[card.ID]
+	label, note, tip := "Use phone browser", "Verification not loading?", "Switch before signing in. Then finish verification in the phone browser."
+	if on {
+		label, note, tip = phonePageBack, "Finish signing in on this phone.", "Switch back to the Mac's page. You may have to start signing in again."
+	}
+	const tall = 44
+	ui.Row(c.Key("handoff-phone-browser-"+id)).Absolute().Left(0).Top(top).Size(w, tall).
+		Padding(0, 10, 0, 12).Gap(8).AlignItems(ui.Center).Background(k.WaitFill).Children(func() {
+		ui.Text(c, note).Font(Sans).FontSize(12).TextColor(k.OnWait).MaxLines(2).Grow(1).Shrink(1).MinWidth(0)
+		tapFeel(ui.Row(c.Key("handoff-phone-choice")).Height(34).Padding(0, 11).Radius(k.R(14)).AlignItems(ui.Center).
+			Border(1, k.OnWait.Alpha(0.55)).Label(label).Tooltip(tip).Children(func() {
+			ui.Text(c, label).Font(Sans).FontSize(12).FontWeight(600).TextColor(k.OnWait).NoWrap()
+		}).OnClick(func() { s.setPhonePage(id, !on) }), k.OnWait, k.R(14))
+	})
+	return tall
 }
 
 // phonePageHandNoteOn says, over a handed-over card on the Mac's page, where the login goes.

@@ -113,6 +113,43 @@ func TestAHandoffTakesThePhoneToTheMacsPage(t *testing.T) {
 	}
 }
 
+func TestPhoneHandoffOffersAnExplicitBrowserBeforeSignIn(t *testing.T) {
+	s, v, native := phoneStore(t, "https://github.com/login")
+	open := json.RawMessage(`[{"cardId":"c1","reason":"Sign in","agentName":"Agent"}]`)
+	s.applyHandoffs(open)
+	view := func(c *ui.Context) {
+		RegisterFonts()
+		k := InkOf(s.Skin, false)
+		card := *s.itemCard("c1")
+		top := s.handoffStrip(c, k, card, 320, 0)
+		At(ui.Box(c).Size(320, 400-top).Children(func() {
+			v.viewWith(c, k, "page", 320, 400-top, nil)
+		}), 0, float64(top))
+	}
+	tt := ui.NewTester(view, 320, 400)
+	tt.Frame()
+	if s.phonePages["c1"] || len(native.shown) != 0 {
+		t.Fatal("a handoff opened another browser without asking")
+	}
+	must(t, tt.Click("Use phone browser"))
+	s.applyHandoffs(open)
+	tt.Frame()
+	if !s.phonePages["c1"] || len(native.shown) == 0 || s.handoffOf("c1") == nil {
+		t.Fatal("choosing the phone browser did not keep the same handoff open there")
+	}
+	if !tt.HasText("Finish signing in on this phone.") {
+		t.Fatalf("the handoff does not say which browser to finish in: %q", tt.Texts())
+	}
+	if _, ok := tt.Find("Done, hand back to Agent"); !ok {
+		t.Fatal("the phone's browser covered the handoff controls")
+	}
+	must(t, tt.Click("Mac's page"))
+	tt.Frame()
+	if s.phonePages["c1"] || len(native.letGo) != 1 || s.handoffOf("c1") == nil {
+		t.Fatal("returning to the Mac's page did not leave the phone view and keep the handoff")
+	}
+}
+
 // The way between the two is a button on the page's frame, worded so the two
 // can be told apart; a page the phone's browser cannot open has none, nor does a castOnly card.
 func TestThePhonesBrowserIsAButtonOnTheFrame(t *testing.T) {
