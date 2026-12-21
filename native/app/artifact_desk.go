@@ -86,6 +86,8 @@ type deskState struct {
 	open     map[string]bool
 	draft    map[string]*string
 	quote    map[string]*deskSelection
+	mark     map[string]*deskMark // a box drawn on the page (artifact_mark.go)
+	marking  map[string]bool
 	replyTo  map[string]string
 	said     map[string]string
 	sending  map[string]bool
@@ -119,6 +121,8 @@ func (d *deskState) init() {
 	d.open = map[string]bool{}
 	d.draft = map[string]*string{}
 	d.quote = map[string]*deskSelection{}
+	d.mark = map[string]*deskMark{}
+	d.marking = map[string]bool{}
 	d.replyTo = map[string]string{}
 	d.said = map[string]string{}
 	d.sending = map[string]bool{}
@@ -236,9 +240,11 @@ func (s *Store) deskSend(card Card, shown int) {
 		return
 	}
 	id, body := card.ID, *draft
-	thread, quote := d.replyTo[id], d.quote[id]
+	thread, quote, mark := d.replyTo[id], d.quote[id], d.mark[id]
 	input := map[string]any{"version": shown, "body": body}
-	if quote != nil {
+	if mark != nil {
+		input["anchor"] = markAnchor(mark, body)
+	} else if quote != nil {
 		input["anchor"] = map[string]any{"kind": "text", "quote": quote.Quote, "prefix": quote.Prefix, "suffix": quote.Suffix}
 	}
 	d.sending[id] = true
@@ -257,6 +263,9 @@ func (s *Store) deskSend(card Card, shown int) {
 			*draft = ""
 			if d.replyTo[id] == thread && d.quote[id] == quote {
 				d.replyTo[id], d.quote[id] = "", nil
+			}
+			if mark != nil && d.mark[id] == mark {
+				s.deskMarkClear(card)
 			}
 		}
 		return "Feedback saved."
@@ -360,6 +369,9 @@ func (s *Store) artifactBar(c *ui.Context, k Ink, card Card, w, top float32) flo
 			ui.Box(c).Grow(1)
 		}
 		deskKey(c, k, "artifact-comment-"+card.ID, "Comment", "Comment on the selected text, or on the whole artifact", false, func() { s.deskComment(card) })
+		if s.Native != nil && !d.marking[card.ID] {
+			deskKey(c, k, "artifact-mark-"+card.ID, "Mark", "Drag a box over part of the page and comment on it", false, func() { s.deskMarkStart(card) })
+		}
 		feedback := "Feedback"
 		if d.open[card.ID] {
 			feedback = "Hide feedback"
@@ -447,6 +459,17 @@ func (s *Store) deskPanel(c *ui.Context, k Ink, card Card, x, top, pw, ph float3
 					tapButton(ui.Box(c.Key("artifact-reply-cancel")).Padding(2, 6).Label("Cancel reply").Children(func() {
 						ui.Text(c, "×").Font(Sans).FontSize(13).TextColor(k.Muted)
 					}), k.Ink, k.R(6), false, func() { d.replyTo[card.ID] = "" })
+				})
+			} else if m := d.mark[card.ID]; m != nil {
+				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+					words := "Marked area"
+					if m.UnderText != "" {
+						words += ": “" + clip(m.UnderText, deskQuoteMax) + "”"
+					}
+					ui.Text(c, words).Font(Sans).FontSize(11.5).TextColor(k.InkSoft).MaxLines(2).Grow(1).Shrink(1).MinWidth(0)
+					tapButton(ui.Box(c.Key("artifact-mark-clear")).Padding(2, 6).Label("Clear the marked area").Children(func() {
+						ui.Text(c, "×").Font(Sans).FontSize(13).TextColor(k.Muted)
+					}), k.Ink, k.R(6), false, func() { s.deskMarkClear(card) })
 				})
 			} else if q := d.quote[card.ID]; q != nil {
 				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
