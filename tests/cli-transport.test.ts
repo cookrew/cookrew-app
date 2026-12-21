@@ -216,3 +216,32 @@ describe('the CLI with no app to reach', () => {
     expect(String(run.stderr)).not.toMatch(/Is it running/)
   })
 })
+
+describe('an app that goes away with the call unanswered', () => {
+  const cut = async (argv: string[]): Promise<{ code: number | null; stderr: string }> => {
+    const socketPath = testSocketPath(scratch(), 'cut.sock')
+    // Takes the request and hangs up without a word, as an app restarting does.
+    const server = net.createServer((socket) => socket.once('data', () => socket.destroy()))
+    await new Promise<void>((resolve) => server.listen(socketPath, resolve))
+    const child = spawn(process.execPath, [CLI, ...argv], {
+      env: { ...process.env, COOKREW_SOCKET: socketPath, COOKREW_TERMINAL_ID: 't1', COOKREW_CLI_WAIT_MS: '0', HOME: scratch() }
+    })
+    let stderr = ''
+    child.stderr.on('data', (chunk) => (stderr += chunk))
+    const code = await new Promise<number | null>((resolve) => child.on('exit', resolve))
+    server.close()
+    return { code, stderr }
+  }
+
+  it('ends a handoff as cancelled (5), never as handed back (2026-12-22: an update restart read as done)', async () => {
+    const run = await cut(['browser', 'handoff', 'Card', 'Sign in'])
+    expect(run.code).toBe(5)
+    expect(run.stderr).toMatch(/was not handed back/)
+  })
+
+  it('fails any other call instead of ending silent and 0', async () => {
+    const run = await cut(['list'])
+    expect(run.code).toBe(1)
+    expect(run.stderr).toMatch(/went away before it answered/)
+  })
+})
