@@ -60,6 +60,8 @@ type Card struct {
 	CastOnly bool `json:"castOnly,omitempty"`
 	// File: this browser card IS one file, kept in the machine's store (file_face.go).
 	File *CardFile `json:"file,omitempty"`
+	// Artifact: the card shows a version of an artifact an agent published (artifact_desk.go).
+	Artifact *CardArtifact `json:"artifact,omitempty"`
 	// A line into a session at someone else's app, and the checkpoint a fork came from (M10, cards.go).
 	ServedSession json.RawMessage `json:"servedSession,omitempty"`
 	ForkOf        *CardForkOf     `json:"forkOf,omitempty"`
@@ -133,6 +135,8 @@ type Store struct {
 	handedOver map[string]bool
 	// handoffs: those cards as the machine lists them, oldest first (handoff_asks.go).
 	handoffs []handoff
+	// desk: each artifact card's feedback view (artifact_desk.go).
+	artDesk deskState
 	// KeptSkin is the skin a browser page kept (cookrew.theme), worn until the machine says its
 	// own; KeepSkin keeps the machine's (p8_page_skin.go).
 	KeptSkin string

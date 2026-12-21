@@ -57,12 +57,14 @@ func (n *nativeSet) Held() []app.NativeHold {
 // Run is off the UI thread.
 func (n *nativeSet) Run(ctx context.Context, card string, op app.NativeOp) (any, error) {
 	// A preview only looks: it must not make the page's next navigation count as the agent's.
-	view, err := n.agentView(ctx, card, op.Op != "preview")
+	// A preview, and a read for the person (the page's selection), only look: neither makes the
+	// page's next navigation count as the agent's.
+	view, err := n.agentView(ctx, card, op.Op != "preview" && op.Op != "read")
 	if err != nil {
 		return nil, err
 	}
 	switch op.Op {
-	case "eval":
+	case "eval", "read":
 		return view.Eval(ctx, op.Expr)
 	case "click":
 		if placed, err := view.Press(op.X, op.Y); err != nil || !placed {

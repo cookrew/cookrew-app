@@ -175,14 +175,19 @@ func (s *Store) handoffStrip(c *ui.Context, k Ink, card Card, w, top float32) fl
 	}
 	id, agent := h.CardID, h.AgentName
 	words := agent + " needs you · " + h.Reason
+	// An artifact handed over comes back for its agent to read the feedback (artifact_desk.go).
+	back, backTip := "Done, hand back", "You did it: "+agent+" carries on"
+	if card.Artifact != nil {
+		back, backTip = "Hand back to read", agent+" reads your comments and goes on"
+	}
 	keys := func() {
 		tapFeel(ui.Row(c.Key("handoff-decline")).Height(28).Padding(0, 11).Radius(k.R(14)).AlignItems(ui.Center).
 			Border(1, k.OnWait.Alpha(0.55)).Label("Decline").Tooltip("Tell "+agent+" you will not do this").Children(func() {
 			ui.Text(c, "Decline").Font(Sans).FontSize(12).FontWeight(600).TextColor(k.OnWait).NoWrap()
 		}).OnClick(func() { s.handBack(id, handBackDecline) }), k.OnWait, k.R(14))
 		tapFeel(ui.Row(c.Key("handoff-done")).Height(28).Padding(0, 12).Radius(k.R(14)).AlignItems(ui.Center).
-			Background(k.OnWait).Label("Done, hand back to "+agent).Tooltip("You did it: "+agent+" carries on").Children(func() {
-			ui.Text(c, "Done, hand back").Font(Sans).FontSize(12).FontWeight(700).TextColor(k.WaitFill).NoWrap()
+			Background(k.OnWait).Label(back+" to "+agent).Tooltip(backTip).Children(func() {
+			ui.Text(c, back).Font(Sans).FontSize(12).FontWeight(700).TextColor(k.WaitFill).NoWrap()
 		}).OnClick(func() { s.handBack(id, handBackDone) }), k.WaitFill, k.R(14))
 	}
 	if w >= handoffStripWide {
