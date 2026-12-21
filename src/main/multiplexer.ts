@@ -321,6 +321,11 @@ export interface Multiplexer {
    */
   scrollStateStale?(name: string): ScrollState
   panePid(name: string): number | null
+  /**
+   * The agent's pid when it is not the pane's own process (an agent the pane's
+   * shell started rather than exec'd). Optional: without it, panePid is it.
+   */
+  paneAgentPid?(name: string): number | null
   paneLaunch(name: string): PaneLaunch | null
 
   /** Scroll the pane to the most recent occurrence of `text`. */

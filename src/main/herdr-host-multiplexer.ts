@@ -209,6 +209,23 @@ export function toScrollState(pane: HerdrPane | null): ScrollState {
   }
 }
 
+const positivePid = (value: unknown): number | null =>
+  typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : null
+
+/**
+ * The agent's pid from herdr's `pane process-info`: the foreground process
+ * group's leader, else the shell, else the first foreground process.
+ */
+export function agentPidOf(info: unknown): number | null {
+  if (!info || typeof info !== 'object') return null
+  const facts = info as { foreground_process_group_id?: unknown; shell_pid?: unknown; foreground_processes?: { pid?: unknown }[] }
+  return (
+    positivePid(facts.foreground_process_group_id) ??
+    positivePid(facts.shell_pid) ??
+    positivePid(facts.foreground_processes?.[0]?.pid)
+  )
+}
+
 /** Discard the terminal's pending input; a no-op without a tty or without perl. */
 const FLUSH_TYPEAHEAD = `perl -MPOSIX -e 'tcflush(0, TCIFLUSH)' 2>/dev/null`
 
@@ -1922,14 +1939,17 @@ export class HerdrHostMultiplexer implements Multiplexer {
    * stray shell that belongs to no terminal node — visible in herdr, owned by
    * nobody, and skipped by the reaper because it has no Cookrew label.
    *
-   * Adoption is safe ONLY because this is Cookrew's own isolated server: an
-   * unlabelled pane here cannot be a pane the user is working in. Note the
-   * adopted pane keeps the SERVER's env rather than this spec's, so the boot
-   * command exports what the agent needs instead of relying on the split.
+   * Adoption is safe ONLY for a pane nothing runs in. The server is shared:
+   * Alma opens its own agent chats here, unlabelled, and on 2026-12-21 two
+   * recruits took over two of them (a working Claude and a finished one), so
+   * each card wore another agent's pane and showed none of its history. A
+   * pane herdr already knows an agent in is never adopted. Note the adopted
+   * pane keeps the SERVER's env rather than this spec's, so the boot command
+   * exports what the agent needs instead of relying on the split.
    */
   private adoptOrCreate(spec: AttachSpec): { pane: HerdrPane | null; origin: PaneOrigin } {
     const panes = this.panes()
-    const idle = panes.find((pane) => !pane.label)
+    const idle = panes.find((pane) => !pane.label && !pane.agent)
     if (idle) return { pane: idle, origin: 'adopted' }
 
     // An isolated herdr session starts with NO panes at all, and `pane split`
@@ -2247,6 +2267,24 @@ export class HerdrHostMultiplexer implements Multiplexer {
         | undefined
       const pid = info?.shell_pid ?? info?.foreground_processes?.[0]?.pid
       return typeof pid === 'number' ? pid : null
+    } catch {
+      return null
+    }
+  }
+
+  /**
+   * The pid of the AGENT in the pane: the leader of the pane's foreground
+   * process group. In a pane Cookrew booted that is the shell itself (the boot
+   * script `exec`s the agent); in a pane whose shell STARTED the agent (an
+   * Alma chat a card was put on) it is the agent, a child of the shell, which
+   * the shell pid never names. Falls back to panePid.
+   */
+  paneAgentPid(name: string): number | null {
+    const pane = this.paneFor(name)
+    if (!pane) return null
+    try {
+      const result = parseEnvelope(this.herdr(['pane', 'process-info', '--pane', pane.pane_id]))
+      return agentPidOf(result?.process_info)
     } catch {
       return null
     }

@@ -5172,7 +5172,7 @@ function pollPidHeldBind(harness: HarnessEntry, resolveByPid: (pid: number | nul
         const hit = store.nodeAcrossWorkspaces(t.id)
         if (!hit || hit.node.kind !== 'terminal') return
         if ((hit.node as TerminalNodeData)[field]) return
-        const ref = resolveByPid(ptys.shellPid(t.id))
+        const ref = resolveByPid(ptys.agentPid(t.id))
         if (!ref) return next() // not open yet
         // 1:1 authoritative: a session already owned by another node is never
         // reassignable (defense-in-depth; lsof already makes this 1:1).
@@ -5396,7 +5396,7 @@ const claimedReported = new Map<string, string>()
 // shellPid, not panePid: the direct backend has no multiplexer to ask, and its
 // pane's process IS the pty child. panePid answered null there, so no
 // pid-held card (codex, opencode, agy) ever bound on the direct backend.
-const panePids = new PanePidCache((terminalId) => ptys.shellPid(terminalId))
+const panePids = new PanePidCache((terminalId) => ptys.agentPid(terminalId))
 
 /**
  * Bindings a card has recently walked away from (rebind-damper.ts). A move
