@@ -5,6 +5,7 @@ import { sealedFetch, type SealedRequest, type SealedResponse } from '../shared/
 import { runSeal2Link, Seal2RefusedError, shakeHandsOverHttp, type Seal2Link } from '../shared/seal2/http-link'
 import type { Seal2Stream } from '../shared/seal2/stream'
 import type { SealPinStore } from './seal-pins'
+import type { AccountRefusal } from '../shared/account-v2'
 
 /**
  * openStream(peer, kind): THIS DESKTOP TO ANOTHER OF THE SAME ACCOUNT, SEALED.
@@ -53,6 +54,30 @@ export interface SealPeers {
 
 export class SealPeerRefusedError extends Error {}
 
+export class SealPeerRelayError extends Error {
+  constructor(readonly reason: AccountRefusal) {
+    super(`No way to that machine: ${reason}`)
+  }
+}
+
+const HANDSHAKE_MS = 15_000
+
+/** Stop this caller waiting without cancelling a shared dial. */
+async function waitForConnection<T>(connection: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  if (signal === undefined) return connection
+  signal.throwIfAborted()
+  let stop: () => void = () => undefined
+  const aborted = new Promise<never>((_, reject) => {
+    stop = () => reject(signal.reason)
+    signal.addEventListener('abort', stop, { once: true })
+  })
+  try {
+    return await Promise.race([connection, aborted])
+  } finally {
+    signal.removeEventListener('abort', stop)
+  }
+}
+
 export function createSealPeers(deps: SealPeersDeps): SealPeers {
   const links = new Map<string, Promise<Seal2Link>>()
   const log = deps.log ?? ((): void => undefined)
@@ -67,7 +92,12 @@ export function createSealPeers(deps: SealPeersDeps): SealPeers {
       retryMs: deps.retryMs
     }
     const started = await startDeviceHandshake({ self, to: peer, verify: deps.verify })
-    const done = await shakeHandsOverHttp(http, started, async (said) => new Seal2RefusedError('device', `The other machine refused: ${typeof said?.error === 'string' ? said.error : 'no reason'}.`))
+    const deadline = AbortSignal.timeout(HANDSHAKE_MS)
+    const handshake = { ...http, fetchFn: ((input, init) => http.fetchFn(input, { ...init, signal: deadline })) as typeof fetch }
+    const done = await waitForConnection(
+      shakeHandsOverHttp(handshake, started, async (said) => new Seal2RefusedError('device', `The other machine refused: ${typeof said?.error === 'string' ? said.error : 'no reason'}.`)),
+      deadline
+    )
     deps.onContact?.(peer)
     return runSeal2Link(http, done.session, {
       onClose: (why) => {
@@ -99,7 +129,12 @@ export function createSealPeers(deps: SealPeersDeps): SealPeers {
 
   return {
     openStream: async (peer, kind, fields = {}) => (await connectionTo(peer)).openStream(kind, fields),
-    fetch: async (peer, request) => sealedFetch(await connectionTo(peer), request),
+    fetch: async (peer, request) => {
+      request.signal?.throwIfAborted()
+      const connection = await waitForConnection(connectionTo(peer), request.signal)
+      request.signal?.throwIfAborted()
+      return sealedFetch(connection, request)
+    },
     words: async (peer) => {
       const self = deps.self()
       if (self === null) throw new SealPeerRefusedError('This desktop is not signed in to an account.')

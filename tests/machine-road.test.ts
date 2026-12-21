@@ -9,14 +9,10 @@ const answer = (status: number, text: string, headers: Record<string, string> = 
   ({ status, headers, body: new Response(text).body as ReadableStream<Uint8Array>, stream: {} as SealedResponse['stream'] }) as SealedResponse
 
 function roadWith(sealedAnswer: (request: SealedRequest) => SealedResponse | Promise<SealedResponse>) {
-  const sent: { sealed: SealedRequest[]; plain: string[] } = { sealed: [], plain: [] }
+  const sent: SealedRequest[] = []
   const road = createMachineRoad({
-    plain: async (id, route) => {
-      sent.plain.push(`${id} ${route}`)
-      return { ok: true, response: new Response('plain') }
-    },
     sealed: async (_id, request) => {
-      sent.sealed.push(request)
+      sent.push(request)
       return sealedAnswer(request)
     }
   })
@@ -32,16 +28,22 @@ describe('the road to another machine of the account', () => {
     if (!got.ok) return
     expect(await got.response.json()).toEqual({ ok: true })
     expect(got.response.headers.get('content-type')).toBe('application/json')
-    expect(sent.sealed[0]).toMatchObject({ method: 'POST', path: '/api/fleet', headers: { accept: 'application/json' }, body: '{}' })
-    expect(sent.sealed[0].headers).not.toHaveProperty('authorization')
-    expect(sent.plain).toEqual([])
+    expect(sent[0]).toMatchObject({ method: 'POST', path: '/api/fleet', headers: { accept: 'application/json' }, body: '{}' })
+    expect(sent[0].headers).not.toHaveProperty('authorization')
   })
 
-  it('takes any other machine down the relay as before', async () => {
+  it('carries the ordinary machine key inside the seal', async () => {
     const { road, sent } = roadWith(() => answer(200, ''))
-    await road.relayed(MAC, 'api/fleet')
-    expect(sent.plain).toEqual([`${MAC} api/fleet`])
-    expect(sent.sealed).toEqual([])
+    await road.relayed(MAC, 'api/fleet', { headers: { authorization: 'Bearer test-key', 'accept-encoding': 'gzip' } })
+    expect(sent).toEqual([{ method: 'GET', path: '/api/fleet', headers: { authorization: 'Bearer test-key' }, body: null }])
+  })
+
+  it('keeps signed-out answers distinct from a device failing to respond', async () => {
+    const road = createMachineRoad({
+      accountRefusal: () => 'session-expired',
+      sealed: async () => { throw new Error('A signed-out device must not open a seal') }
+    })
+    expect(await road.relayed(MAC, 'api/fleet')).toEqual({ ok: false, reason: 'session-expired' })
   })
 
   it('gives a sandbox the placeholder key, so it is never paired', () => {

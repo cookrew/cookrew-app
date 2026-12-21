@@ -5,10 +5,11 @@ package app
 import (
 	"bytes"
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
+	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -23,6 +24,7 @@ import (
 	"github.com/cookrew/cookrew-app/native/core/api"
 	"github.com/cookrew/cookrew-app/native/core/console/consoletest"
 	"github.com/cookrew/cookrew-app/native/core/daemon"
+	"github.com/cookrew/cookrew-app/native/core/seal2"
 	"github.com/cookrew/cookrew-app/native/core/source"
 	"github.com/egoist/mygo/ui"
 )
@@ -82,13 +84,34 @@ func writeJSONFile(t *testing.T, file string, v any) {
 	}
 }
 
+func guestAccount(t *testing.T, registry, name, session string, exp int64) (string, map[string]any) {
+	t.Helper()
+	public, private, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b64 := base64.RawURLEncoding.EncodeToString
+	jwk := map[string]string{"kty": "OKP", "crv": "Ed25519", "x": b64(public)}
+	id, err := seal2.DeviceIDOf(jwk)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id, map[string]any{
+		"username": "drej", "deviceId": id, "kind": "desktop", "name": name,
+		"privateKeyJwk": map[string]string{"kty": jwk["kty"], "crv": jwk["crv"], "x": jwk["x"], "d": b64(private.Seed())},
+		"publicKeyJwk":  jwk, "registry": registry,
+		"session": map[string]any{"token": session, "exp": exp}, "unlock": nil, "fromTerminal": true,
+		"lockAfterMs": 0, "claimedAt": time.Now().UnixMilli(), "workspacesReachable": false,
+	}
+}
+
 // TestRealCookrewdGuestMachine: another machine of the account opened inside
 // this window, end to end. Two isolated cookrewds: the FAR machine, whose
 // phone API is the machine the relay reaches, and this desktop's, signed in
 // to a local cookrew.dev (consoletest: its registry and relay) and holding the
 // far machine's key. The desktop's window asks main's guest door over the owner
-// link (machine-guest:boot, machine-guest:fetch), main carries each call down
-// the relay with the account's session (account-v2.ts · relayed), and the
+// link (machine-guest:boot, machine-guest:fetch), main carries each call sealed
+// over the account relay, and the
 // guest's app draws the far machine's workspace.
 //
 //	npm run daemon:build && COOKREW_NATIVE_E2E=1 go test ./app -run RealCookrewdGuest -v
@@ -103,27 +126,49 @@ func TestRealCookrewdGuestMachine(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 120*testSlow*time.Second)
 	defer cancel()
 
-	// THE FAR MACHINE: a workspace of its own, and its phone API answering.
 	const farPort = 18675
-	far, farBase := guestDaemon(t, repo, farPort, nil, nil)
+	reg := consoletest.NewRegistry(t)
+	exp := time.Now().Add(7 * 24 * time.Hour).UnixMilli()
+	farID, farAccount := guestAccount(t, reg.URL(), "Far Box", "guest-e2e-far", exp)
+	nearID, nearAccount := guestAccount(t, reg.URL(), "Guest E2E Mac", "guest-e2e-near", exp)
+	reg.Mu.Lock()
+	reg.Macs[farID] = "http://127.0.0.1:" + strconv.Itoa(farPort)
+	reg.Sessions["guest-e2e-far"] = consoletest.SessionRow{Username: "drej", DeviceID: farID, Exp: exp}
+	reg.Sessions["guest-e2e-near"] = consoletest.SessionRow{Username: "drej", DeviceID: nearID, Exp: exp}
+	reg.Desktops = []map[string]any{{"id": farID, "name": "Far Box", "online": true}, {"id": nearID, "name": "Guest E2E Mac", "online": true}}
+	reg.Mu.Unlock()
+
+	secret := make([]byte, 24)
+	if _, err := rand.Read(secret); err != nil {
+		t.Fatal(err)
+	}
+	key := base64.RawURLEncoding.EncodeToString(secret)
+	digest := sha256.Sum256([]byte(key))
+	at := time.Now().UnixMilli()
+	env := []string{"COOKREW_REGISTRY=" + reg.URL()}
+	far, farBase := guestDaemon(t, repo, farPort, env, func(home string) {
+		writeJSONFile(t, filepath.Join(home, ".cookrew", "account.json"), farAccount)
+		writeJSONFile(t, filepath.Join(home, ".cookrew", "admitted-devices.json"), map[string]any{"devices": []map[string]any{{
+			"deviceId": nearID, "via": "machine", "admittedAt": at, "lastSeenAt": at, "tokenHash": hex.EncodeToString(digest[:]),
+		}}})
+	})
 	dir := filepath.Join(farBase, "far-shelf")
 	os.Mkdir(dir, 0o700)
 	if _, err := far.Link.Invoke(ctx, "workspace:create", "Far Shelf", dir); err != nil {
 		t.Fatal(err)
 	}
-	raw, err := os.ReadFile(filepath.Join(farBase, "home", ".cookrew", "pairing-token"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	key := string(bytes.TrimSpace(raw))
-	probe := api.NewConsole(func() string { return key })
-	probe.Enter(api.Scope{Base: "http://127.0.0.1:" + strconv.Itoa(farPort)})
+	// Wait for the far daemon's companion listener, which starts after the owner link.
 	for {
-		p, stop := context.WithTimeout(ctx, 2*time.Second)
-		_, err := probe.Bytes(p, "/api/workspaces")
+		probe, stop := context.WithTimeout(ctx, 2*time.Second)
+		req, err := http.NewRequestWithContext(probe, http.MethodGet, "http://127.0.0.1:"+strconv.Itoa(farPort)+"/api/workspaces", nil)
+		if err != nil {
+			stop()
+			t.Fatal(err)
+		}
+		res, err := http.DefaultClient.Do(req)
 		stop()
-		var refused *api.HTTPError
-		if err == nil || errors.As(err, &refused) {
+		if err == nil {
+			res.Body.Close()
 			break
 		}
 		if ctx.Err() != nil {
@@ -132,29 +177,8 @@ func TestRealCookrewdGuestMachine(t *testing.T) {
 		time.Sleep(200 * time.Millisecond)
 	}
 
-	// THE ACCOUNT: a local cookrew.dev, its relay reaching the far machine, and this desktop's session.
-	const farID = "7a1c2e3d-4b5f-4c6a-8d7e-9f0a1b2c3d4e"
-	reg := consoletest.NewRegistry(t)
-	session := "guest-e2e-session"
-	exp := time.Now().Add(7 * 24 * time.Hour).UnixMilli()
-	reg.Mu.Lock()
-	reg.Macs[farID] = "http://127.0.0.1:" + strconv.Itoa(farPort)
-	reg.Sessions[session] = consoletest.SessionRow{Username: "drej", DeviceID: "dev-guest-e2e", Exp: exp}
-	reg.Mu.Unlock()
-
-	// THIS DESKTOP: signed in (account.json, a session the registry knows, no lock to ask),
-	// and holding the far machine's key (machine-keys.json), as main keeps both.
-	priv, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	b64 := func(b []byte) string { return base64.RawURLEncoding.EncodeToString(b) }
-	pub := map[string]string{"kty": "EC", "crv": "P-256", "x": b64(priv.X.FillBytes(make([]byte, 32))), "y": b64(priv.Y.FillBytes(make([]byte, 32)))}
-	private := map[string]string{"kty": "EC", "crv": "P-256", "x": pub["x"], "y": pub["y"], "d": b64(priv.D.FillBytes(make([]byte, 32)))}
-	near, _ := guestDaemon(t, repo, 18679, []string{"COOKREW_REGISTRY=" + reg.URL()}, func(home string) {
-		writeJSONFile(t, filepath.Join(home, ".cookrew", "account.json"), map[string]any{
-			"username": "drej", "deviceId": "dev-guest-e2e", "kind": "desktop", "name": "Guest E2E Mac",
-			"privateKeyJwk": private, "publicKeyJwk": pub, "registry": reg.URL(),
-			"session": map[string]any{"token": session, "exp": exp}, "unlock": nil, "fromTerminal": true,
-			"lockAfterMs": 0, "claimedAt": time.Now().UnixMilli(), "workspacesReachable": false,
-		})
+	near, _ := guestDaemon(t, repo, 18679, env, func(home string) {
+		writeJSONFile(t, filepath.Join(home, ".cookrew", "account.json"), nearAccount)
 		writeJSONFile(t, filepath.Join(home, ".cookrew", "machine-keys.json"), map[string]any{
 			farID: map[string]any{"name": "Far Box", "token": key, "at": time.Now().UnixMilli()},
 		})
@@ -190,8 +214,8 @@ func TestRealCookrewdGuestMachine(t *testing.T) {
 	relayed := strings.Join(reg.Relayed, " ")
 	reg.Mu.Unlock()
 	t.Logf("the far machine's workspaces through the door: %v; the relay carried: %s", names, relayed)
-	if !strings.Contains(relayed, "api/workspaces") {
-		t.Fatalf("the call did not go down the relay: %q", relayed)
+	if !strings.Contains(relayed, "~seal/hello") || !strings.Contains(relayed, "~seal/up") || strings.Contains(relayed, "api/workspaces") {
+		t.Fatalf("the workspace call did not stay inside the seal: %q", relayed)
 	}
 	// Another machine on the same door is refused there, not carried.
 	other := api.NewConsole(func() string { return key })
