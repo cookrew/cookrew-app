@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { readFileSync, realpathSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { activeBrowserTab, type BrowserNodeData, type BrowserTab, type FileFacts, type TerminalNodeData } from '../shared/model'
+import { activeBrowserTab, browserTabs, type BrowserNodeData, type BrowserTab, type FileFacts, type TerminalNodeData } from '../shared/model'
 import { ArtifactError, type ArtifactBook } from './artifact-book'
 import { runArtifactTool, toolError, type ArtifactCaller, type ArtifactHost } from './artifact-tools'
 import type { EventActor } from './event-log'
@@ -92,7 +92,7 @@ export function createArtifactHost(deps: ArtifactHostDeps): LocalArtifactHost {
       if (held && held.workspaceId === record.meta.workspaceId && held.node.kind === 'browser') {
         const node = held.node
         const active = activeBrowserTab(node)
-        const tabs = node.tabs.map((tab) => (tab.id === active?.id ? { ...tab, url, title: record.meta.title } : tab))
+        const tabs = browserTabs(node).map((tab) => (tab.id === active?.id ? { ...tab, url, title: record.meta.title } : tab))
         const same = node.artifact?.version === version.n && node.url === url
         asActor(caller.actor, () => {
           store.updateNodeAcrossWorkspacesUnsafe(node.id, { name: record.meta.title, url, tabs, file: facts, artifact })
