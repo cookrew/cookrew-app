@@ -61,6 +61,14 @@ describe('publish and read', () => {
     expect((read1.versions as unknown[]).length).toBe(2)
   })
 
+  it('leaves the card alone when a key said again answers an older version', async () => {
+    const one = await run(atlas, 'artifact_publish', { title: 'Doc', content: '<p>1</p>', idempotency_key: 'k1' })
+    await run(atlas, 'artifact_publish', { artifact_id: one.artifact_id, content: '<p>2</p>' })
+    const again = await run(atlas, 'artifact_publish', { title: 'Doc', content: '<p>1</p>', idempotency_key: 'k1' })
+    expect(again).toMatchObject({ version: 1, created: false })
+    expect(shown.map((s) => s.version)).toEqual([1, 2])
+  })
+
   it('takes markdown when the content does not start with a tag', async () => {
     const one = await run(atlas, 'artifact_publish', { title: 'Plan', content: '# Plan' })
     expect(book.get(one.artifact_id as string)!.versions[0].name).toBe('plan.md')

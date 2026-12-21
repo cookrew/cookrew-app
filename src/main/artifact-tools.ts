@@ -223,7 +223,11 @@ async function publish(host: ArtifactHost, caller: ArtifactCaller, input: Record
     published = await host.book.publish({ ...common, kind, name: nameFor(title, kind), bytes: Buffer.from(text, 'utf8') })
   }
   const current = host.book.get(published.meta.id) ?? { meta: published.meta, versions: [published.version] }
-  const card = host.show(caller, current, published.version, published.path)
+  // A key said again answers the version it made then; the card keeps showing what it shows.
+  const head = published.version.n === current.versions.length
+  const card = published.created || head
+    ? host.show(caller, current, published.version, published.path)
+    : { cardId: current.meta.cardId ?? '', cardName: current.meta.title }
   return {
     artifact_id: published.meta.id,
     version: published.version.n,
