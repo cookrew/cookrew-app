@@ -12,6 +12,9 @@ import { createCanvasRoutes } from './v2-canvas-routes'
 import type { DesktopPresence } from './v2-fleet'
 import { isSandbox } from './v2-accounts'
 
+/** The caller the MCP edge hands the relay for one exchange (mcp-edge.ts). A symbol: no request can carry it. */
+export const MCP_EDGE_CALLER: unique symbol = Symbol('cookrew.mcp-edge-caller')
+
 /**
  * THE OWNER'S OWN CANVAS RELAY, AS THE REGISTRY MOUNTS IT.
  *
@@ -137,6 +140,10 @@ export function sessionGate(v2: V2Identity): CanvasGate {
      * (that is the caller's credential at the machine, and crosses unread).
      */
     caller: (request) => {
+      // A person's MCP endpoint, admitted by its own token at the edge (mcp-edge.ts): set in this
+      // process on the request object, never read from anything the caller sent.
+      const edge = (request as IncomingMessage & { [MCP_EDGE_CALLER]?: RelayCaller })[MCP_EDGE_CALLER]
+      if (edge !== undefined) return edge
       const session = request.headers[RELAY_SESSION_HEADER]
       if (typeof session !== 'string' || session === '') return null
       // The relay path is the console's as much as an app's: its kind of session is taken here.

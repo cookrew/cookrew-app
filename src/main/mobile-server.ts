@@ -217,6 +217,8 @@ export interface MobileServerDeps {
   handoffs?: MobileApiDeps['handoffs']
   /** An artifact's feedback for the owner's devices (artifact-desk.ts), handed on to mobile-api.ts whole. */
   artifactDesk?: MobileApiDeps['artifactDesk']
+  /** This person's MCP endpoint for outside harnesses (artifact-mcp-remote.ts): POST /api/mcp, admitted by its own token. */
+  remoteMcp?: (request: http.IncomingMessage, response: http.ServerResponse) => Promise<void>
   /** A card's real page on the owner's phone (card-signin.ts), handed on to mobile-api.ts whole. */
   cardSignin?: MobileApiDeps['cardSignin']
   /** Guides (guide-book.ts), handed on to mobile-api.ts whole. */
@@ -1351,6 +1353,10 @@ export async function handle(
   // `x-cookrew-device` headers are taken off the request whatever they say, so
   // only the bridge can name a phone here. See relay-device.ts.
   const bridgeDevice = takeRelayDevice(request)
+
+  // A PERSON'S MCP ENDPOINT (artifact-mcp-remote.ts): its own registry-signed token admits it, checked there, and
+  // it answers that route alone; no pairing token, guest pass or session is read for it.
+  if (url.pathname === '/api/mcp' && deps.remoteMcp) return deps.remoteMcp(request, response)
 
   // A GUEST PASS IS ANSWERED HERE AND NOWHERE ELSE (main/room/routes.ts): a room route for an admitted
   // guest, a 403 for every other route, before any of them (and the sealed-only refusal, which a guest

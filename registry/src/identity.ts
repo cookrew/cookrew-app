@@ -1,3 +1,4 @@
+import type { McpAccessClaims } from '../../src/shared/mcp-access'
 import {
   createHash,
   createPrivateKey,
@@ -442,6 +443,27 @@ export class IdentityService {
     writeFileSync(this.signingKeyFile, JSON.stringify(pair.privateKey.export({ format: 'jwk' })))
     this.signingKey = pair
     return pair
+  }
+
+  /**
+   * A person's MCP access token (mcp-oauth.ts), signed with the key every token of this registry is.
+   * Its typ and scope ('mcp') are ones verifyToken never accepts, so it opens nothing else here, and
+   * a door's `call` check (scope 'call') refuses it too.
+   */
+  signMcpAccess(claims: McpAccessClaims): string {
+    const body = b64url(Buffer.from(JSON.stringify(claims), 'utf8'))
+    return `${body}.${b64url(sign(null, Buffer.from(body, 'utf8'), this.keys().privateKey))}`
+  }
+
+  /** Does this registry's key sign this token? (The claims are the caller's to read: mcp-access.ts.) */
+  signedHere(token: string): boolean {
+    const [body, signature, extra] = token.split('.')
+    if (!body || !signature || extra !== undefined) return false
+    try {
+      return verify(null, Buffer.from(body, 'utf8'), this.keys().publicKey, fromB64url(signature))
+    } catch {
+      return false
+    }
   }
 
   private mint(sub: string, scope: TokenScope, aud?: string): string {

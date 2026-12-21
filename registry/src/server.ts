@@ -1,3 +1,5 @@
+import { createMcpOAuth, isMcpOAuthPath } from './mcp-oauth'
+import { handleMcpEdge, type McpEdgeDeps } from './mcp-edge'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { PRESET_VERSION_HEADER, type PresetManifest } from '../../src/shared/preset-manifest'
 import { RegistryStore, isAddress } from './store'
@@ -135,6 +137,8 @@ export interface RegistryDeps {
   names?: NamesFeature
   /** Where the canvas relay keeps when each desktop's line was last seen; absent = memory only. */
   lineSeenFile?: string
+  /** Where people's MCP endpoints keep their registered clients (mcp-oauth.ts); absent: no MCP endpoints. */
+  mcpClientsFile?: string
   /** The onboarding funnel's daily sums (funnel-routes.ts). Absent → /v1/funnel does not exist. */
   funnel?: FunnelMount
   /** The core flows' daily counts (usage-routes.ts). Absent → /v1/usage does not exist. */
@@ -390,6 +394,30 @@ export function createRegistry(deps: RegistryDeps): Server {
   const apiHost = apiHostOf(deps.v2)
   const notes = deps.noteHost && deps.v2 ? createNoteHost(deps.v2, deps.noteHost.origin, deps.noteHost.directory) : null
   const jars = deps.signinJars && deps.v2 ? createSigninJars(deps.v2, deps.signinJars.directory) : null
+  // People's MCP endpoints (B7): the authorization server on the auth host, the resource edge on the API host.
+  const v2For = deps.v2
+  const identityFor = deps.identity
+  const mcpOAuth = v2For && v2For.auth && v2For.apiOrigin && identityFor && deps.mcpClientsFile
+    ? createMcpOAuth({
+        issuer: v2For.auth.origin,
+        apiOrigin: v2For.apiOrigin,
+        file: deps.mcpClientsFile,
+        sign: (claims) => identityFor.signMcpAccess(claims),
+        signedIn: (request) => signedIn(request, v2For)?.account.username ?? null
+      })
+    : null
+  const mcpEdge: McpEdgeDeps | null = mcpOAuth && v2For?.auth && v2For.apiOrigin && identityFor && canvas
+    ? {
+        apiOrigin: v2For.apiOrigin,
+        issuer: v2For.auth.origin,
+        signedHere: (token) => identityFor.signedHere(token),
+        machineOf: (handle) => {
+          const desk = v2For.accounts.get(handle)?.devices.find((d) => d.kind === 'desktop' && d.machine === true && !isSandbox(d) && canvas.live(handle, d.id))
+          return desk ? { id: desk.id, name: desk.name } : null
+        },
+        relay: (request, response, parts, url) => canvas.handle(request, response, parts, url)
+      }
+    : null
 
   const server = createServer({ requestTimeout: 0, headersTimeout: 60_000 }, (request, response) => {
     try {
@@ -460,6 +488,13 @@ export function createRegistry(deps: RegistryDeps): Server {
     if (notes?.handlePage(request, response, url)) return
     // The operator's page (ops-page.ts): on the auth host, where the session cookie is; on the one host when nothing is split.
     if (opsPage && (authHost !== null ? host === authHost : apiHost === null) && opsPage.handle(request, response, url)) return
+    if (authHost !== null && deps.v2 && host === authHost && mcpOAuth && isMcpOAuthPath(url.pathname)) {
+      void mcpOAuth.handle(request, response, url).catch((error: unknown) => {
+        console.error('mcp oauth:', error)
+        if (!response.headersSent) json(response, 500, { error: 'server_error' })
+      })
+      return
+    }
     if (authHost !== null && deps.v2 && host === authHost) {
       const v2 = deps.v2
       handleAuthHost(v2, request, response, url, (p) => v2Context(request, response, p) as V2Context)
@@ -507,6 +542,9 @@ export function createRegistry(deps: RegistryDeps): Server {
     }
     if (notes?.handleApi(request, response, url)) return
     if (jars?.handleApi(request, response, url)) return
+
+    // ── A PERSON'S MCP ENDPOINT (mcp-edge.ts): its metadata, and the exchange to their computer ──
+    if (mcpEdge && handleMcpEdge(request, response, url, mcpEdge)) return
 
     // ── THE RELAY, first ──────────────────────────────────────────────────
     //

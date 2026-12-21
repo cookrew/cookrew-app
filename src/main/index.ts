@@ -443,6 +443,9 @@ import { createArtifactBook } from './artifact-book'
 import { createArtifactHost } from './artifact-host'
 import { createArtifactHandoffs } from './artifact-handoffs'
 import { createArtifactDesk } from './artifact-desk'
+import { createConnectionWorkspaces, handleRemoteMcp, type RemoteMcpDeps } from './artifact-mcp-remote'
+import { mcpResourceFor } from '../shared/mcp-access'
+import { REGISTRY_KEY_TTL_MS, registrySignatureHolds } from './registry-token'
 import { createRoomArtifacts, type RoomArtifacts } from './room/room-artifacts'
 import { artifactRef } from './artifact-view'
 import { ArtifactError } from './artifact-book'
@@ -3960,6 +3963,47 @@ const artifactDesk = createArtifactDesk({
     return named.length === 1 ? named[0].id : null
   }
 })
+/**
+ * THIS PERSON'S MCP ENDPOINT FOR OUTSIDE HARNESSES (artifact-mcp-remote.ts, B7): reached through the registry's
+ * edge and the relay at POST /api/mcp, its token checked here against the registry's key.
+ */
+let remoteMcpKey: { jwk: Record<string, unknown>; at: number } | null = null
+async function registrySigned(token: string): Promise<boolean> {
+  const fresh = async (): Promise<Record<string, unknown> | null> => {
+    const jwk = await registryKeyOverHttp(registryOrigin()).fetch().catch(() => null)
+    if (jwk !== null) remoteMcpKey = { jwk, at: Date.now() }
+    return jwk
+  }
+  const held = remoteMcpKey !== null && Date.now() - remoteMcpKey.at < REGISTRY_KEY_TTL_MS ? remoteMcpKey.jwk : await fresh()
+  if (held === null) return false
+  if (registrySignatureHolds(token, held)) return true
+  // A key the registry rotated: asked again, at most once a minute.
+  if (remoteMcpKey !== null && Date.now() - remoteMcpKey.at < 60_000) return false
+  const again = await fresh()
+  return again !== null && registrySignatureHolds(token, again)
+}
+const remoteMcpDeps: RemoteMcpDeps = {
+  host: artifactHost,
+  person: () => accounts.account()?.username ?? null,
+  resource: (handle) => mcpResourceFor(registryOrigin(), handle),
+  signed: registrySigned,
+  readFile: (file) => readFileSync(file),
+  workspaceFor: createConnectionWorkspaces({
+    file: path.join(cookrewHome(), 'artifacts', 'remote-connections.json'),
+    find: (id) => {
+      const meta = store.list().workspaces.find((w) => w.id === id)
+      return meta ? { id: meta.id, name: meta.name } : null
+    },
+    handoffs: () => {
+      const held = store.metaByName('Handoffs')
+      if (held) return { id: held.id, name: held.name }
+      const dir = path.join(cookrewHome(), 'handoffs')
+      mkdirSync(dir, { recursive: true })
+      const made = store.createWorkspace('Handoffs', dir, '📥')
+      return { id: made.id, name: made.name }
+    }
+  })
+}
 const browserHandoffs = createHandoffBook({
   newId: () => randomUUID(),
   opened: (handoff) => {
@@ -10336,6 +10380,7 @@ app.whenReady().then(async () => {
     hitl: hitlApi,
     handoffs: { list: handedOver, finish: handBack, bus: handoffBus },
     artifactDesk,
+    remoteMcp: (request, response) => handleRemoteMcp(request, response, remoteMcpDeps),
     cardSignin: cardSigninDeps,
     guides: { list: () => guideBook.list(), next: (id) => guideBook.next(id), done: (id) => guideBook.finish(id), bus: guideBus },
     agents,
