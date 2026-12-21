@@ -436,6 +436,7 @@ import { createJarStore } from './signin-jar'
 import { createSigninShare } from './signin-share'
 import { createJarKeyStore, syncJar, type JarApi, type JarRemote } from './signin-jar-sync'
 import { createHandoffBook } from './browser-handoff'
+import { createHandoffEvents } from './handoff-events'
 import type { BrowserHandoff } from '../shared/browser-handoff'
 import { withCookrewMcp } from './route/cookrew-mcp'
 import { createArtifactBook } from './artifact-book'
@@ -3872,6 +3873,9 @@ function settleItemNotes(itemId: string): void {
  * back done gives its sign-ins to the owner's other cards and Macs.
  */
 const handoffBus = new EventEmitter()
+const handoffWorkspaceName = (id: string): string => store.list().workspaces.find((w) => w.id === id)?.name ?? id
+const handoffEvents = createHandoffEvents({ log: events, workspaceName: handoffWorkspaceName })
+handoffEvents.recoverBrowser()
 /**
  * GUIDES (guide-book.ts): a walk-through an agent raises into the person's HITL box —
  * one step at a time, the agent's cursor on the control (owner 12-08, the Kumomado
@@ -3897,15 +3901,17 @@ let artifactMachine: string | null = null
 const artifactHandoffs = createArtifactHandoffs({
   file: path.join(cookrewHome(), 'artifacts', 'handoffs.json'),
   opened: (handoff) => {
+    handoffEvents.opened(handoff)
     handoffBus.emit('change')
     tellOwner({
       kind: 'artifact', itemId: handoff.cardId, itemKind: 'browser', made: false, title: handoff.cardName,
       workspaceId: handoff.workspaceId,
-      workspaceName: store.list().workspaces.find((w) => w.id === handoff.workspaceId)?.name ?? handoff.workspaceId,
+      workspaceName: handoffWorkspaceName(handoff.workspaceId),
       asks: { agent: handoff.agentName, reason: handoff.reason }
     })
   },
   closed: (handoff) => {
+    handoffEvents.artifactClosed(handoff)
     handoffBus.emit('change')
     settleItemNotes(handoff.cardId)
   }
@@ -3947,15 +3953,17 @@ const artifactDesk = createArtifactDesk({
 const browserHandoffs = createHandoffBook({
   newId: () => randomUUID(),
   opened: (handoff) => {
+    handoffEvents.opened(handoff)
     handoffBus.emit('change')
     tellOwner({
       kind: 'artifact', itemId: handoff.cardId, itemKind: 'browser', made: false, title: handoff.cardName,
       workspaceId: handoff.workspaceId,
-      workspaceName: store.list().workspaces.find((w) => w.id === handoff.workspaceId)?.name ?? handoff.workspaceId,
+      workspaceName: handoffWorkspaceName(handoff.workspaceId),
       asks: { agent: handoff.agentName, reason: handoff.reason }
     })
   },
-  closed: ({ handoff, outcome }) => {
+  closed: ({ handoff, outcome, by }) => {
+    handoffEvents.browserClosed(handoff, outcome, by)
     handoffBus.emit('change')
     settleItemNotes(handoff.cardId)
     if (outcome !== 'done') return
@@ -3997,8 +4005,20 @@ events.on('event', (e) => mainWindow?.webContents.send('event:new', e))
 events.on('event', (e) => {
   try {
     const gone = artifactEndOf(e)
-    if (gone && 'item' in gone) settleItemNotes(gone.item)
-    if (gone && 'workspace' in gone) notifier.settleWorkspace(gone.workspace)
+    if (gone && 'item' in gone) {
+      if (e.type === 'browser.closed') {
+        browserHandoffs.cardGone(gone.item)
+        artifactHandoffs.cardGone(gone.item)
+      }
+      settleItemNotes(gone.item)
+    }
+    if (gone && 'workspace' in gone) {
+      for (const handoff of handedOver().filter((h) => h.workspaceId === gone.workspace)) {
+        browserHandoffs.cardGone(handoff.cardId)
+        artifactHandoffs.cardGone(handoff.cardId)
+      }
+      notifier.settleWorkspace(gone.workspace)
+    }
     settleByOwner(e)
     const made = artifactMomentOf(e)
     if (made) tellOwner(made)
@@ -10691,6 +10711,7 @@ app.on('before-quit', (event) => {
   // (Sol r11) — then interrupt commissioned work and retire the lease
   // generations, firing the abort seam into everything still in flight.
   beginShutdown()
+  browserHandoffs.shutdown()
   dispatchService.interruptAll('app quit')
   // Panes stay alive across a quit, but no herdr CLI child may survive it:
   // retire every lease generation (fires the abort seam into active asks and
