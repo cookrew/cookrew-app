@@ -436,9 +436,13 @@ import { createJarStore } from './signin-jar'
 import { createSigninShare } from './signin-share'
 import { createJarKeyStore, syncJar, type JarApi, type JarRemote } from './signin-jar-sync'
 import { createHandoffBook } from './browser-handoff'
+import type { BrowserHandoff } from '../shared/browser-handoff'
 import { withCookrewMcp } from './route/cookrew-mcp'
 import { createArtifactBook } from './artifact-book'
 import { createArtifactHost } from './artifact-host'
+import { createArtifactHandoffs } from './artifact-handoffs'
+import { createArtifactDesk } from './artifact-desk'
+import { ArtifactError } from './artifact-book'
 import { ARTIFACT_TOOLS } from './artifact-tools'
 import { createGuideBook } from './guide-book'
 import { cookiesForNative, cookiesFromNative, type NativeCookieDeps } from './native-card-cookies'
@@ -3889,13 +3893,56 @@ const guideBook = createGuideBook({
 /** Artifacts with versions and feedback, handed to the person by agents (artifact-tools.ts, `cookrew mcp`). */
 const artifactBook = createArtifactBook({ dir: path.join(cookrewHome(), 'artifacts'), fileStore: fileStoreDir() })
 let artifactMachine: string | null = null
+/** Artifacts handed to the person (artifact-handoffs.ts): kept on disk, in the same HITL list as browser handoffs. */
+const artifactHandoffs = createArtifactHandoffs({
+  file: path.join(cookrewHome(), 'artifacts', 'handoffs.json'),
+  opened: (handoff) => {
+    handoffBus.emit('change')
+    tellOwner({
+      kind: 'artifact', itemId: handoff.cardId, itemKind: 'browser', made: false, title: handoff.cardName,
+      workspaceId: handoff.workspaceId,
+      workspaceName: store.list().workspaces.find((w) => w.id === handoff.workspaceId)?.name ?? handoff.workspaceId,
+      asks: { agent: handoff.agentName, reason: handoff.reason }
+    })
+  },
+  closed: (handoff) => {
+    handoffBus.emit('change')
+    settleItemNotes(handoff.cardId)
+  }
+})
+/** Every card handed to the person, browser and artifact: the HITL box's "needs you", and what the updater waits on. */
+const handedOver = (): BrowserHandoff[] => [...browserHandoffs.open(), ...artifactHandoffs.listed()]
+const handBack = (cardId: string, outcome: 'done' | 'declined', by: string): boolean =>
+  browserHandoffs.finish(cardId, outcome, by) || artifactHandoffs.finish(cardId, outcome, by)
 const artifactHost = createArtifactHost({
   store,
   book: artifactBook,
+  handoffs: artifactHandoffs,
   withCreator: (node) => withCreator(node),
   person: () => accounts.account()?.username ?? 'owner',
   machine: () => (artifactMachine ??= localDeviceName()),
   harnessOf: (command) => harnessFor(command)?.id ?? null
+})
+/** The person's side of an artifact: its versions and threads in the full view, and "Ask to read" (artifact-desk.ts). */
+const artifactDesk = createArtifactDesk({
+  book: artifactBook,
+  handoffs: artifactHandoffs,
+  person: () => accounts.account()?.username ?? 'owner',
+  showVersion: (record, n) => {
+    const version = record.versions[n - 1]
+    const file = artifactBook.versionPath(record.meta.id, n)
+    if (!version || !file) return
+    const person = accounts.account()?.username ?? 'owner'
+    artifactHost.show({ id: '', name: person, workspaceId: record.meta.workspaceId, workspaceName: '', harness: null }, record, version, file)
+  },
+  tellAgent: async (agentId, text) => {
+    const answer = await dispatchService.dispatch(agentId, { text, queue: true })
+    return answer.status < 300
+  },
+  agentNamed: (workspaceId, name) => {
+    const named = store.workspaceState(workspaceId).nodes.filter((n) => n.kind === 'terminal' && n.name === name)
+    return named.length === 1 ? named[0].id : null
+  }
 })
 const browserHandoffs = createHandoffBook({
   newId: () => randomUUID(),
@@ -3922,7 +3969,7 @@ const browserHandoffs = createHandoffBook({
 })
 // The owner's own window reads the list as the stream's devices do (mobile-api.ts · send("handoffs")).
 handoffBus.on('change', () => {
-  if (mainWindow && !mainWindow.webContents.isDestroyed()) mainWindow.webContents.send('browser:handoffs', browserHandoffs.open())
+  if (mainWindow && !mainWindow.webContents.isDestroyed()) mainWindow.webContents.send('browser:handoffs', handedOver())
 })
 const OWN_CHANGES: ReadonlySet<string> = new Set(['note.created', 'note.updated', 'browser.created', 'browser.navigated'])
 function settleByOwner(e: { type: string; entityId: string; actor: string; timestamp: number; details?: string }): void {
@@ -10246,7 +10293,8 @@ app.whenReady().then(async () => {
     },
     events,
     hitl: hitlApi,
-    handoffs: { list: () => browserHandoffs.open(), finish: (cardId, outcome, by) => browserHandoffs.finish(cardId, outcome, by), bus: handoffBus },
+    handoffs: { list: handedOver, finish: handBack, bus: handoffBus },
+    artifactDesk,
     cardSignin: cardSigninDeps,
     guides: { list: () => guideBook.list(), next: (id) => guideBook.next(id), done: (id) => guideBook.finish(id), bus: guideBus },
     agents,
@@ -12204,9 +12252,26 @@ function registerIpc(handlers: RestoreHandlers): void {
   // sign-ins through the jar (signin-share.ts): a web view loads with what the jar adds, and what it
   // sets goes into the jar and on to the owner's other running cards.
   // The cards agents handed to the person, and the person handing one back (browser-handoff.ts).
-  ipcMain.handle('browser:handoffs', ownerOnly(() => browserHandoffs.open()))
+  ipcMain.handle('browser:handoffs', ownerOnly(() => handedOver()))
+  // The person's side of an artifact (artifact-desk.ts): a refusal is { error }, said in the view.
+  const deskCall = <A extends unknown[]>(fn: (...args: A) => unknown) => ownerOnly(async (...args: A) => {
+    try {
+      return { ok: true, value: await fn(...args) }
+    } catch (error) {
+      if (error instanceof ArtifactError) return { ok: false, error: error.message }
+      throw error
+    }
+  })
+  const deskId = (value: unknown): string => (typeof value === 'string' ? value : '')
+  ipcMain.handle('artifact:detail', deskCall((cardId: unknown) => artifactDesk.detail(deskId(cardId))))
+  ipcMain.handle('artifact:comment', deskCall((cardId: unknown, input: unknown) =>
+    artifactDesk.comment(deskId(cardId), input && typeof input === 'object' ? input as Record<string, unknown> : {})))
+  ipcMain.handle('artifact:reply', deskCall((threadId: unknown, body: unknown) => artifactDesk.reply(deskId(threadId), body)))
+  ipcMain.handle('artifact:resolve', deskCall((threadId: unknown, resolve: unknown) => artifactDesk.resolve(deskId(threadId), resolve === true)))
+  ipcMain.handle('artifact:view', deskCall((cardId: unknown, version: unknown) => artifactDesk.view(deskId(cardId), version)))
+  ipcMain.handle('artifact:ask-read', deskCall((cardId: unknown) => artifactDesk.askRead(deskId(cardId), 'desktop')))
   ipcMain.handle('browser:handback', ownerOnly((cardId: unknown, outcome: unknown) => ({
-    ok: typeof cardId === 'string' && (outcome === 'done' || outcome === 'declined') && browserHandoffs.finish(cardId, outcome, 'desktop')
+    ok: typeof cardId === 'string' && (outcome === 'done' || outcome === 'declined') && handBack(cardId, outcome, 'desktop')
   })))
   ipcMain.handle('browser:native-cookies', ownerOnly(async (browserId: unknown) => {
     const answer = await cookiesForNative(nativeCookieDeps, browserId)

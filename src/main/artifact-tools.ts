@@ -10,6 +10,7 @@ import {
   type Thread
 } from '../shared/artifact-book'
 import { ArtifactError, type ArtifactBook, type ArtifactRecord } from './artifact-book'
+import { HandoffBusyError, handoffDeadlineMs, type ArtifactHandoff, type ArtifactHandoffs } from './artifact-handoffs'
 
 /**
  * THE PERSON AS AN MCP SERVER (design docs/artifact-mcp-design-2026-12-22): the
@@ -36,6 +37,8 @@ export interface ArtifactCaller {
 
 export interface ArtifactHost {
   readonly book: ArtifactBook
+  /** Artifacts handed to the person (artifact-handoffs.ts); absent: no handoff tools. */
+  readonly handoffs?: ArtifactHandoffs
   /** A file on this disk the caller may publish, as its real path; throws when it may not. */
   readable(caller: ArtifactCaller, file: string): string
   /** Shows a version on the artifact's card, making the card when there is none. */
@@ -115,6 +118,26 @@ export const ARTIFACT_TOOLS: readonly ToolDef[] = [
       resolve: { type: 'boolean', description: 'Mark the thread resolved.' },
       idempotency_key: str('Sent again with the same key, the reply is not posted twice.')
     }, ['thread_id', 'body'])
+  },
+  {
+    name: 'handoff',
+    description:
+      'Hand an artifact to the person and wait for them: it shows as "needs you" on every screen they use, and they look, ' +
+      'comment, and hand it back (or decline). Answers state returned, declined, timeout, or pending. ' +
+      'Returned means they want you to read their feedback: call feedback_list. ' +
+      'The handoff stays open until timeout_seconds even if this call is cut off or the app restarts: call handoff_wait to keep waiting. ' +
+      'Asking again for the same artifact while yours is open waits on the open one.',
+    inputSchema: obj({
+      artifact_id: str('The artifact, from artifact_publish.'),
+      ask: str('One line: what the person should look at or decide.'),
+      timeout_seconds: { type: 'integer', minimum: 30, maximum: 3600, description: 'How long the handoff stays open. Default 900, at most 3600.' },
+      wait: { type: 'boolean', description: 'Wait for the person in this call (default true). False answers at once with state pending.' }
+    }, ['artifact_id', 'ask'])
+  },
+  {
+    name: 'handoff_wait',
+    description: 'Keep waiting on an open handoff (after a call was cut off, or after wait false). Answers as handoff does.',
+    inputSchema: obj({ handoff_id: str('The handoff, from handoff.') }, ['handoff_id'])
   }
 ]
 
@@ -180,6 +203,7 @@ async function publish(host: ArtifactHost, caller: ArtifactCaller, input: Record
   const common = {
     title,
     by: caller.name,
+    byId: caller.id,
     workspaceId: caller.workspaceId,
     ...(artifactId ? { artifactId } : {}),
     ...(optInt(input, 'base_version') !== undefined ? { baseVersion: optInt(input, 'base_version') } : {}),
@@ -199,7 +223,11 @@ async function publish(host: ArtifactHost, caller: ArtifactCaller, input: Record
     published = await host.book.publish({ ...common, kind, name: nameFor(title, kind), bytes: Buffer.from(text, 'utf8') })
   }
   const current = host.book.get(published.meta.id) ?? { meta: published.meta, versions: [published.version] }
-  const card = host.show(caller, current, published.version, published.path)
+  // A key said again answers the version it made then; the card keeps showing what it shows.
+  const head = published.version.n === current.versions.length
+  const card = published.created || head
+    ? host.show(caller, current, published.version, published.path)
+    : { cardId: current.meta.cardId ?? '', cardName: current.meta.title }
   return {
     artifact_id: published.meta.id,
     version: published.version.n,
@@ -275,9 +303,73 @@ function reply(host: ArtifactHost, caller: ArtifactCaller, input: Record<string,
   return { post_id: post.id, thread_id: threadId, thread_status: thread?.status ?? 'open' }
 }
 
+const HANDOFF_HINT: Readonly<Record<ArtifactHandoff['state'], string>> = {
+  pending: 'Still with the person. Call handoff_wait to keep waiting.',
+  returned: 'The person handed it back: read their feedback with feedback_list.',
+  declined: 'The person declined.',
+  timeout: 'Nobody answered before the deadline. Call handoff again to keep asking; feedback written meanwhile is kept.',
+  cancelled: 'The handoff ended: its card was closed.'
+}
+
+function handoffView(host: ArtifactHost, h: ArtifactHandoff): Record<string, unknown> {
+  const fresh = host.book.threads(h.artifactId).filter((t) => t.status === 'open' && t.changedAt > h.startedAt).length
+  return {
+    handoff_id: h.id,
+    state: h.state,
+    ...(h.by && h.state !== 'pending' ? { by: h.by } : {}),
+    artifact_id: h.artifactId,
+    version: h.version,
+    ask: h.reason,
+    deadline: h.expiresAt,
+    new_threads: fresh,
+    hint: HANDOFF_HINT[h.state]
+  }
+}
+
+const handoffsOf = (host: ArtifactHost): ArtifactHandoffs => {
+  if (!host.handoffs) throw new ArtifactError('refused', 'This Cookrew cannot hand artifacts to the person yet.')
+  return host.handoffs
+}
+
+async function handoff(host: ArtifactHost, caller: ArtifactCaller, input: Record<string, unknown>, signal?: AbortSignal): Promise<Record<string, unknown>> {
+  const book = handoffsOf(host)
+  const record = mine(host, caller, input.artifact_id)
+  const reason = typeof input.ask === 'string' ? input.ask.replace(/\s+/g, ' ').trim().slice(0, 120) : ''
+  if (reason === '') throw new ArtifactError('invalid', 'Say in ask what the person should look at, in one line.')
+  const head = record.versions[record.versions.length - 1]
+  const file = head ? host.book.versionPath(record.meta.id, head.n) : null
+  if (!head || !file) throw new ArtifactError('invalid', 'That artifact has no version yet.')
+  // The card the person opens: the newest version's, made again if it was closed.
+  const card = host.show(caller, record, head, file)
+  let opened: ArtifactHandoff
+  try {
+    opened = book.open({
+      artifactId: record.meta.id, version: head.n, cardId: card.cardId, cardName: card.cardName,
+      workspaceId: caller.workspaceId, agentId: caller.id, agentName: caller.name, reason,
+      timeoutMs: handoffDeadlineMs(optInt(input, 'timeout_seconds'))
+    })
+  } catch (error) {
+    if (error instanceof HandoffBusyError) {
+      throw new ArtifactError('busy', error.message, { held_by: error.holder.agentName, ask: error.holder.reason })
+    }
+    throw error
+  }
+  const settled = input.wait === false ? opened : await book.wait(opened.id, signal)
+  return handoffView(host, settled)
+}
+
+async function handoffWait(host: ArtifactHost, caller: ArtifactCaller, input: Record<string, unknown>, signal?: AbortSignal): Promise<Record<string, unknown>> {
+  const book = handoffsOf(host)
+  const held = typeof input.handoff_id === 'string' ? book.get(input.handoff_id) : null
+  if (!held || held.workspaceId !== caller.workspaceId) throw new ArtifactError('not_found', `No handoff ${JSON.stringify(input.handoff_id)} in your workspace.`)
+  return handoffView(host, await book.wait(held.id, signal))
+}
+
 export interface RunDeps {
   readonly readFile: (file: string) => Buffer
   readonly now: () => number
+  /** The caller left (its CLI closed): a wait ends. */
+  readonly signal?: AbortSignal
 }
 
 /** One tool call, as the caller: its answer, or an ArtifactError the shim turns into a tool error. */
@@ -306,6 +398,10 @@ export async function runArtifactTool(
       return feedback(host, caller, input, deps.now())
     case 'feedback_reply':
       return reply(host, caller, input)
+    case 'handoff':
+      return handoff(host, caller, input, deps.signal)
+    case 'handoff_wait':
+      return handoffWait(host, caller, input, deps.signal)
     default:
       throw new ArtifactError('invalid', `No tool named ${JSON.stringify(name)}.`)
   }

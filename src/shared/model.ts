@@ -272,7 +272,8 @@ export interface BrowserNodeData {
   file?: FileFacts
   /**
    * An artifact with versions (main/artifact-book.ts): this card shows version
-   * `version` of artifact `id`, the newest. Absent on a card no agent published.
+   * `version` of artifact `id` (the newest, unless the person went back to an
+   * older one to read it). Absent on a card no agent published.
    */
   artifact?: { readonly id: string; readonly version: number }
   position: CanvasPosition

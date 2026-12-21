@@ -4,6 +4,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { activeBrowserTab, browserTabs, type BrowserNodeData, type BrowserTab, type FileFacts, type TerminalNodeData } from '../shared/model'
 import { ArtifactError, type ArtifactBook } from './artifact-book'
+import type { ArtifactHandoffs } from './artifact-handoffs'
 import { runArtifactTool, toolError, type ArtifactCaller, type ArtifactHost } from './artifact-tools'
 import type { EventActor } from './event-log'
 import type { WorkspaceStore } from './store'
@@ -25,6 +26,7 @@ export const PUBLISH_FILE_MAX = 1024 * 1024 * 1024
 export interface ArtifactHostDeps {
   readonly store: WorkspaceStore
   readonly book: ArtifactBook
+  readonly handoffs?: ArtifactHandoffs
   readonly withCreator: (node: BrowserNodeData) => BrowserNodeData
   readonly person: () => string
   readonly machine: () => string
@@ -34,7 +36,7 @@ export interface ArtifactHostDeps {
 export interface LocalArtifactHost extends ArtifactHost {
   callerOf(me: TerminalNodeData, actor: EventActor | null): ArtifactCaller & { readonly actor: EventActor | null; readonly cwd: string }
   /** One tool call from the CLI socket: the answer, or the error as the tool's answer. */
-  run(input: { me: TerminalNodeData; actor: EventActor | null; tool: string; input: Record<string, unknown> }): Promise<{ isError: boolean; result: Record<string, unknown> }>
+  run(input: { me: TerminalNodeData; actor: EventActor | null; tool: string; input: Record<string, unknown>; signal?: AbortSignal }): Promise<{ isError: boolean; result: Record<string, unknown> }>
 }
 
 type LocalCaller = ArtifactCaller & { readonly actor?: EventActor | null; readonly cwd?: string }
@@ -48,6 +50,7 @@ export function createArtifactHost(deps: ArtifactHostDeps): LocalArtifactHost {
 
   const host: LocalArtifactHost = {
     book,
+    ...(deps.handoffs ? { handoffs: deps.handoffs } : {}),
     person: deps.person,
     machine: deps.machine,
 
@@ -128,10 +131,10 @@ export function createArtifactHost(deps: ArtifactHostDeps): LocalArtifactHost {
       return { cardId: added.id, cardName: added.name }
     },
 
-    async run({ me, actor, tool, input }) {
+    async run({ me, actor, tool, input, signal }) {
       try {
         const caller = host.callerOf(me, actor)
-        const result = await runArtifactTool(host, caller, tool, input, { readFile: (f) => readFileSync(f), now: Date.now })
+        const result = await runArtifactTool(host, caller, tool, input, { readFile: (f) => readFileSync(f), now: Date.now, ...(signal ? { signal } : {}) })
         return { isError: false, result }
       } catch (error) {
         if (!(error instanceof ArtifactError)) console.error('[cookrew] artifact tool failed:', error)

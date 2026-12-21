@@ -215,6 +215,8 @@ export interface MobileServerDeps {
   hitl?: { cutoff: () => number; book: () => { cutoff: number; rows: BookRow[] }; mark: (marks: HitlMark[]) => number }
   /** Browser handoffs (browser-handoff.ts), handed on to mobile-api.ts whole. */
   handoffs?: MobileApiDeps['handoffs']
+  /** An artifact's feedback for the owner's devices (artifact-desk.ts), handed on to mobile-api.ts whole. */
+  artifactDesk?: MobileApiDeps['artifactDesk']
   /** A card's real page on the owner's phone (card-signin.ts), handed on to mobile-api.ts whole. */
   cardSignin?: MobileApiDeps['cardSignin']
   /** Guides (guide-book.ts), handed on to mobile-api.ts whole. */
