@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   HerdrHostMultiplexer,
   agentKind,
+  agentPidOf,
   bootCommand,
   envArgs,
   herdrServerSpawnSpec,
@@ -300,6 +301,17 @@ describe('ensureSession — idempotence IS the persistence guarantee', () => {
       const runner = fakeRunner({ 'pane list': PANE_LIST([{ pane_id: 'w2:p1', label: null, workspace_id: 'w2' }]), ...LIVE })
       new HerdrHostMultiplexer({ session: 'cookrewtest', configPath: '/c', runner }).ensureSession({ ...SPEC, card: CARD })
       expect(runner.calls.some((c) => c.args[0] === 'tab' && c.args[1] === 'create')).toBe(false)
+    })
+
+    it('never adopts an unlabelled pane an agent runs in (an Alma chat), 2026-12-21', () => {
+      const runner = fakeRunner({
+        'pane list': PANE_LIST([{ pane_id: 'w2:p262', label: null, agent: 'claude', agent_status: 'working', workspace_id: 'w2' }]),
+        'tab create': JSON.stringify({ result: { tab: { tab_id: 'w2:t9' }, root_pane: { pane_id: 'w2:p9', tab_id: 'w2:t9' } } }),
+        ...LIVE
+      })
+      new HerdrHostMultiplexer({ session: 'cookrewtest', configPath: '/c', runner }).ensureSession({ ...SPEC, card: CARD })
+      const renames = runner.calls.filter((c) => c.args[0] === 'pane' && c.args[1] === 'rename').map((c) => c.args[2])
+      expect(renames).toEqual(['w2:p9'])
     })
   })
 
@@ -785,6 +797,25 @@ describe('panePid', () => {
 
   it('is null for an unknown session rather than a wrong pid', () => {
     expect(mux({ 'pane list': PANE_LIST([]) }).panePid('cookrew_gone')).toBeNull()
+  })
+})
+
+describe('paneAgentPid', () => {
+  it('names the agent a pane\'s shell started, not the shell (measured on an Alma chat, 2026-12-21)', () => {
+    const runner = fakeRunner({
+      'pane list': PANE_LIST([{ pane_id: 'w2:p262', label: 'cookrew_abc' }]),
+      'pane process-info': JSON.stringify({
+        result: { process_info: { shell_pid: 48788, foreground_process_group_id: 48852, foreground_processes: [{ pid: 48882 }, { pid: 48852 }] } }
+      })
+    })
+    expect(new HerdrHostMultiplexer({ session: 'cookrewtest', configPath: '/c', runner }).paneAgentPid('cookrew_abc')).toBe(48852)
+  })
+
+  it('agentPidOf falls back to the shell, then the first foreground process', () => {
+    expect(agentPidOf({ shell_pid: 4242, foreground_processes: [{ pid: 99 }] })).toBe(4242)
+    expect(agentPidOf({ foreground_processes: [{ pid: 99 }] })).toBe(99)
+    expect(agentPidOf({ foreground_process_group_id: 0, shell_pid: 7 })).toBe(7)
+    expect(agentPidOf(null)).toBeNull()
   })
 })
 

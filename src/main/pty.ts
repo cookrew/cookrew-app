@@ -1621,6 +1621,17 @@ export class PtyManager {
   }
 
   /**
+   * The AGENT's process: the shell's pid, except in a pane whose shell started
+   * the agent as a child (herdr's paneAgentPid). What session binding joins on.
+   */
+  agentPid(terminalId: string): number | null {
+    const session = this.sessions.get(terminalId)
+    if (session && !session.usesTmux) return session.pid
+    const name = sessionNameFor(terminalId)
+    return activeMux?.paneAgentPid?.(name) ?? this.panePid(terminalId)
+  }
+
+  /**
    * How the LIVE pane was actually launched: the command tmux ran and when it
    * ran it. Both survive restarts, because `new-session -A` reattaches the
    * existing session and silently ignores the command we would pass today —
