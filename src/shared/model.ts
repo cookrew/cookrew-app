@@ -275,7 +275,16 @@ export interface BrowserNodeData {
    * `version` of artifact `id` (the newest, unless the person went back to an
    * older one to read it). Absent on a card no agent published.
    */
-  artifact?: { readonly id: string; readonly version: number }
+  artifact?: {
+    readonly id: string
+    readonly version: number
+    /**
+     * Who it came from when not this machine's own agents: an outside harness through the person's MCP
+     * endpoint ('remote'), or an agent a room member made ('member'). Kept once set. Its page runs with the
+     * network off wherever it is shown (native/app/file_view.go · withNetworkOff).
+     */
+    readonly from?: 'remote' | 'member'
+  }
   position: CanvasPosition
   size: CanvasSize
 }

@@ -103,7 +103,18 @@ func (s *Store) fileView(c *ui.Context, k Ink, card *Card, w, h float32) {
 			return
 		}
 		u := url.URL{Scheme: "file", Path: local}
-		if !s.Native.Show(c, NativeCard{ID: card.ID, URL: u.String()}, w, h, k.R(10), s.nativeHeld, over) {
+		nc := NativeCard{ID: card.ID, URL: u.String()}
+		// A page someone else sent (an outside harness, a room member's agent) runs with the network off here
+		// too: given whole, under the policy, never opened from disk where it could reach out.
+		if foreignPage(card, kind) {
+			page, err := foreignPages.of(f.Hash, func() (string, error) { return foreignPageOf(local, f.Name, os.ReadFile) })
+			if err != nil {
+				s.fileFace(c, k, card, w, h)
+				return
+			}
+			nc = NativeCard{ID: card.ID, URL: "about:blank#" + f.Hash, HTML: page}
+		}
+		if !s.Native.Show(c, nc, w, h, k.R(10), s.nativeHeld, over) {
 			nativeLoading(c, k, w, h)
 		}
 		return
@@ -277,6 +288,44 @@ func fetchedPath(hash, name string) (string, error) {
 		dir = os.TempDir()
 	}
 	return filepath.Join(dir, "cookrew-files", filepath.Base(hash), filepath.Base(name)), nil
+}
+
+// foreignPage is whether a file card's page came from someone else: an artifact marked from an outside
+// harness or a room member, shown as a page (html). The owner's own agents' pages open from disk as before.
+func foreignPage(card *Card, kind string) bool {
+	return kind == "html" && card.Artifact != nil && card.Artifact.From != ""
+}
+
+// pageCache keeps the few foreign pages last shown, by their bytes' hash (UI thread only): a view is built
+// every frame, and a page is read from disk once.
+type pageCache struct{ held map[string]string }
+
+const pageCacheMost = 8
+
+var foreignPages pageCache
+
+func (c *pageCache) of(hash string, build func() (string, error)) (string, error) {
+	if page, ok := c.held[hash]; ok {
+		return page, nil
+	}
+	page, err := build()
+	if err != nil {
+		return "", err
+	}
+	if c.held == nil || len(c.held) >= pageCacheMost {
+		c.held = map[string]string{}
+	}
+	c.held[hash] = page
+	return page, nil
+}
+
+// foreignPageOf is a foreign page read from this disk, with the network off.
+func foreignPageOf(path, name string, read func(string) ([]byte, error)) (string, error) {
+	data, err := read(path)
+	if err != nil {
+		return "", err
+	}
+	return filePage("html", name, data), nil
 }
 
 // pageNetworkOff is the policy a fetched page runs under (owner 12-22, decision 4: an artifact's

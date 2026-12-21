@@ -188,3 +188,23 @@ func TestAFetchedPageRunsWithTheNetworkOff(t *testing.T) {
 		t.Fatalf("policy missing: %q", got)
 	}
 }
+
+func TestAPageFromSomeoneElseOpensWithTheNetworkOffAndOursFromDisk(t *testing.T) {
+	ours := &Card{ID: "c1", Artifact: &CardArtifact{ID: "a_1", Version: 1}}
+	theirs := &Card{ID: "c2", Artifact: &CardArtifact{ID: "a_2", Version: 1, From: "remote"}}
+	if foreignPage(ours, "html") || !foreignPage(theirs, "html") || foreignPage(theirs, "image") || foreignPage(&Card{ID: "c3"}, "html") {
+		t.Fatal("foreign pages misread")
+	}
+	reads := 0
+	read := func(string) ([]byte, error) { reads++; return []byte("<!doctype html><p>quote</p>"), nil }
+	var cache pageCache
+	for i := 0; i < 3; i++ {
+		page, err := cache.of("h1", func() (string, error) { return foreignPageOf("/x/quote.html", "quote.html", read) })
+		if err != nil || !strings.Contains(page, pageNetworkOff) || !strings.Contains(page, "<p>quote</p>") {
+			t.Fatalf("page %q err %v", page, err)
+		}
+	}
+	if reads != 1 {
+		t.Fatalf("read the file %d times, want once", reads)
+	}
+}
