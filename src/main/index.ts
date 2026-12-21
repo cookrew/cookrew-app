@@ -337,6 +337,7 @@ import { HarnessSubagents, type ChildHarness, type ChildStream } from './harness
 import {
   liveSessionOfPane,
   mayLookUpCold,
+  oracleSweepCovers,
   oracleVerdict,
   ORACLE_BOOT_DELAYS_MS,
   ORACLE_SWEEP_MS,
@@ -5812,7 +5813,10 @@ const oracleSweep = setInterval(() => {
     return true
   }
   for (const node of store.terminalsAcross()) {
-    if (!ptys.get(node.id)) continue
+    // A pane herdr still holds counts even with no mirror attached here: the
+    // app attaches lazily, so after a restart most live cards have none, and a
+    // card bound to the wrong session was never put right (2026-12-21).
+    if (!oracleSweepCovers(ptys.get(node.id) !== undefined, () => paneAlive(node.id))) continue
     const harness = harnessFor(node.command)
     if (!harness || !node[harness.sessionField]) continue
     const follow = supportFor(SWEEP_FOLLOW, harness.id)
