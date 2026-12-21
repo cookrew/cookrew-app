@@ -34,7 +34,7 @@ export type Handoff = BrowserHandoff
 export interface HandoffClose {
   readonly handoff: Handoff
   readonly outcome: HandoffOutcome
-  /** Who closed it: a person's device, or 'agent' / 'clock' / 'card'. */
+  /** Who closed it: a person's device, or 'agent' / 'clock' / 'card' / 'shutdown'. */
   readonly by: string
 }
 
@@ -55,6 +55,8 @@ export interface HandoffBook {
   finish(cardId: string, outcome: 'done' | 'declined', by: string): boolean
   /** The card is gone: its handoff ends, cancelled. */
   cardGone(cardId: string): void
+  /** The app is quitting: no new waits and no in-memory waits carried over. */
+  shutdown(): void
   open(): Handoff[]
   forCard(cardId: string): Handoff | null
 }
@@ -76,6 +78,7 @@ export function createHandoffBook(deps: HandoffBookDeps): HandoffBook {
   const setTimer = deps.setTimer ?? ((fn, ms) => { const t = setTimeout(fn, ms); t.unref?.(); return { cancel: () => clearTimeout(t) } })
   const live = new Map<string, { handoff: Handoff; settle: (close: HandoffClose) => void }>()
 
+  let stopping = false
   const close = (cardId: string, outcome: HandoffOutcome, by: string): boolean => {
     const entry = live.get(cardId)
     if (!entry) return false
@@ -88,6 +91,7 @@ export function createHandoffBook(deps: HandoffBookDeps): HandoffBook {
 
   return {
     begin(input) {
+      if (stopping) return Promise.reject(Object.assign(new Error('Cookrew is shutting down.'), { exitCode: HANDOFF_EXIT.cancelled }))
       const reason = handoffReason(input.reason)
       if (!reason) return Promise.reject(new Error('Say what the person should do: cookrew browser handoff "<card>" "Sign in to GitHub"'))
       const held = live.get(input.cardId)
@@ -116,6 +120,10 @@ export function createHandoffBook(deps: HandoffBookDeps): HandoffBook {
     },
     finish: (cardId, outcome, by) => close(cardId, outcome, by),
     cardGone: (cardId) => void close(cardId, 'cancelled', 'card'),
+    shutdown() {
+      stopping = true
+      for (const cardId of live.keys()) close(cardId, 'cancelled', 'shutdown')
+    },
     open: () => [...live.values()].map((entry) => entry.handoff).sort((a, b) => a.startedAt - b.startedAt),
     forCard: (cardId) => live.get(cardId)?.handoff ?? null
   }
