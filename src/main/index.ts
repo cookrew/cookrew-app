@@ -443,7 +443,7 @@ import { createArtifactBook } from './artifact-book'
 import { createArtifactHost } from './artifact-host'
 import { createArtifactHandoffs } from './artifact-handoffs'
 import { createArtifactDesk } from './artifact-desk'
-import { createConnectionWorkspaces, handleRemoteMcp, type RemoteMcpDeps } from './artifact-mcp-remote'
+import { createConnectionWorkspaces, createRemoteQuota, handleRemoteMcp, type RemoteMcpDeps } from './artifact-mcp-remote'
 import { mcpResourceFor } from '../shared/mcp-access'
 import { REGISTRY_KEY_TTL_MS, registrySignatureHolds } from './registry-token'
 import { createRoomArtifacts, type RoomArtifacts } from './room/room-artifacts'
@@ -3968,10 +3968,14 @@ const artifactDesk = createArtifactDesk({
  * edge and the relay at POST /api/mcp, its token checked here against the registry's key.
  */
 let remoteMcpKey: { jwk: Record<string, unknown>; at: number } | null = null
+/** When the registry last failed to give its key: asked again only a minute after (this listens on every interface). */
+let remoteMcpKeyFailedAt = Number.NEGATIVE_INFINITY
 async function registrySigned(token: string): Promise<boolean> {
   const fresh = async (): Promise<Record<string, unknown> | null> => {
+    if (Date.now() - remoteMcpKeyFailedAt < 60_000) return null
     const jwk = await registryKeyOverHttp(registryOrigin()).fetch().catch(() => null)
     if (jwk !== null) remoteMcpKey = { jwk, at: Date.now() }
+    else remoteMcpKeyFailedAt = Date.now()
     return jwk
   }
   const held = remoteMcpKey !== null && Date.now() - remoteMcpKey.at < REGISTRY_KEY_TTL_MS ? remoteMcpKey.jwk : await fresh()
@@ -3988,6 +3992,7 @@ const remoteMcpDeps: RemoteMcpDeps = {
   resource: (handle) => mcpResourceFor(registryOrigin(), handle),
   signed: registrySigned,
   readFile: (file) => readFileSync(file),
+  quota: createRemoteQuota(),
   workspaceFor: createConnectionWorkspaces({
     file: path.join(cookrewHome(), 'artifacts', 'remote-connections.json'),
     find: (id) => {

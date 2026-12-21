@@ -266,7 +266,8 @@ function read(host: ArtifactHost, caller: ArtifactCaller, input: Record<string, 
     head: record.versions.length,
     versions: record.versions.map(versionView),
     version: n,
-    ...(textual && file ? { content: readFile(file).toString('utf8') } : { path: file })
+    // A file on this computer's disk is named to an agent here; a remote client gets neither the path nor the bytes.
+    ...(textual && file ? { content: readFile(file).toString('utf8') } : caller.via === 'remote' ? { content: null, note: 'Not text: open it on the person\'s computer.' } : { path: file })
   }
 }
 

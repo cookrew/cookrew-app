@@ -93,7 +93,10 @@ describe('the room routes', () => {
     const read = await runArtifactTool(host, agent, 'feedback_list', { artifact_id: id }, deps)
     const posts = (read.threads as Array<{ posts: Array<{ author: string; body: string }> }>)[0].posts
     expect(posts.map((p) => [p.author, p.body])).toEqual([['mira', 'Ten is too low'], ['ben', 'Make it 12']])
+    // A thread is resolved by who opened it, or the owner; not by another member.
+    expect(room.thread(thread.id, 'status', { resolve: true }, ben).status).toBe(403)
     expect(room.thread(thread.id, 'status', { resolve: true }, mira)).toMatchObject({ status: 200, body: { status: 'resolved' } })
+    expect(room.thread(thread.id, 'status', { resolve: false }, owner)).toMatchObject({ status: 200, body: { status: 'open' } })
   })
 
   it('reads an artifact without the sandbox path, and nothing outside the room', async () => {
@@ -132,7 +135,7 @@ describe('the bytes route', () => {
       desk: createArtifactDesk({ book, handoffs, person: () => 'anna', showVersion: () => {}, tellAgent: async () => true, agentNamed: () => null }),
       fileOf: () => ({ kind: 'file', name: 'quote.html', mime: 'text/html; charset=utf-8', path: file, size: readFileSync(file).length, mtimeMs: 0, stored: null })
     })
-    const service = { seen: () => {} } as unknown as RoomService
+    const service = { seen: () => {}, stateKnown: async () => ({ state: 'open' }) } as unknown as RoomService
     const server = http.createServer((request, response) => {
       void handleArtifactRoute(request, response, new URL(request.url ?? '/', 'http://x'), { room: service, artifacts: bytesRoom, caller: async () => mira })
     })

@@ -403,7 +403,8 @@ export function createRegistry(deps: RegistryDeps): Server {
         apiOrigin: v2For.apiOrigin,
         file: deps.mcpClientsFile,
         sign: (claims) => identityFor.signMcpAccess(claims),
-        signedIn: (request) => signedIn(request, v2For)?.account.username ?? null
+        signedIn: (request) => signedIn(request, v2For)?.account.username ?? null,
+        trustedProxies: v2For.trustedProxies
       })
     : null
   const mcpEdge: McpEdgeDeps | null = mcpOAuth && v2For?.auth && v2For.apiOrigin && identityFor && canvas

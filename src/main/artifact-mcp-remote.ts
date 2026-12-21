@@ -36,6 +36,35 @@ export const TOOL_SCOPE: Readonly<Record<string, McpScope | null>> = {
 
 const VERSIONS = ['2025-06-18', '2025-03-26']
 export const WAIT_MS = 20_000
+/** What one connection may do in an hour: a client cannot fill the disk or the person's "needs you". */
+export const REMOTE_LIMITS = { publishes: 30, bytes: 32 * 1024 * 1024, handoffs: 20, windowMs: 60 * 60 * 1000 } as const
+
+export interface RemoteQuota {
+  /** Counts the call against the connection; the refusal's words when it is over a limit, else null. */
+  take(cid: string, tool: string, bytes: number): string | null
+}
+
+/** Per connection, a fixed hour from its first counted call; in memory (a restart forgets it). */
+export function createRemoteQuota(now: () => number = Date.now): RemoteQuota {
+  const used = new Map<string, { from: number; publishes: number; bytes: number; handoffs: number }>()
+  return {
+    take(cid, tool, bytes) {
+      if (tool !== 'artifact_publish' && tool !== 'handoff') return null
+      const at = now()
+      for (const [key, one] of used) if (at - one.from >= REMOTE_LIMITS.windowMs) used.delete(key)
+      const mine = used.get(cid) ?? { from: at, publishes: 0, bytes: 0, handoffs: 0 }
+      if (tool === 'handoff') {
+        if (mine.handoffs >= REMOTE_LIMITS.handoffs) return `This connection asked the person ${REMOTE_LIMITS.handoffs} times this hour; wait for them.`
+        used.set(cid, { ...mine, handoffs: mine.handoffs + 1 })
+        return null
+      }
+      if (mine.publishes >= REMOTE_LIMITS.publishes) return `This connection published ${REMOTE_LIMITS.publishes} times this hour; publish again later.`
+      if (mine.bytes + bytes > REMOTE_LIMITS.bytes) return 'This connection published 32 MB this hour; publish again later.'
+      used.set(cid, { ...mine, publishes: mine.publishes + 1, bytes: mine.bytes + bytes })
+      return null
+    }
+  }
+}
 const BODY_MAX = 4 * 1024 * 1024
 
 export interface RemoteMcpDeps {
@@ -51,6 +80,8 @@ export interface RemoteMcpDeps {
   readonly workspaceFor: (cid: string, client: string) => { readonly id: string; readonly name: string }
   readonly readFile: (file: string) => Buffer
   readonly now?: () => number
+  /** Hourly limits per connection; absent: none (a test). */
+  readonly quota?: RemoteQuota
 }
 
 type Rpc = { readonly jsonrpc?: unknown; readonly id?: unknown; readonly method?: unknown; readonly params?: unknown }
@@ -104,6 +135,9 @@ export async function callRemote(deps: RemoteMcpDeps, claims: McpAccessClaims, n
     return { isError: true, result: { error: 'refused', message: `This connection was not given ${needs}.` } }
   }
   if (typeof input.path === 'string') return { isError: true, result: { error: 'refused', message: 'A remote client publishes content, never a path on this computer.' } }
+  const bytes = typeof input.content === 'string' ? Buffer.byteLength(input.content, 'utf8') : 0
+  const over = deps.quota?.take(claims.cid, name, bytes) ?? null
+  if (over !== null) return { isError: true, result: { error: 'busy', message: over } }
   const ws = deps.workspaceFor(claims.cid, claims.client)
   const caller: ArtifactCaller = { id: `mcp:${claims.cid}`, name: claims.client, workspaceId: ws.id, workspaceName: ws.name, harness: 'remote', via: 'remote' }
   try {

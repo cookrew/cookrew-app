@@ -178,3 +178,13 @@ func fileHolds(at string, want []byte) bool {
 	got, err := os.ReadFile(at)
 	return err == nil && string(got) == string(want)
 }
+
+func TestAFetchedPageRunsWithTheNetworkOff(t *testing.T) {
+	got := filePage("html", "a.html", []byte("<!doctype html><title>x</title><p>hi"))
+	if !strings.HasPrefix(got, "<!doctype html>"+pageNetworkOff) {
+		t.Fatalf("policy not after the doctype: %q", got)
+	}
+	if got := filePage("html", "a.html", []byte("<p>hi")); !strings.HasPrefix(got, pageNetworkOff) {
+		t.Fatalf("policy missing: %q", got)
+	}
+}
