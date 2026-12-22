@@ -179,21 +179,51 @@ func fileHolds(at string, want []byte) bool {
 	return err == nil && string(got) == string(want)
 }
 
-func TestAFetchedPageRunsWithTheNetworkOff(t *testing.T) {
-	got := filePage("html", "a.html", []byte("<!doctype html><title>x</title><p>hi"))
+func TestASealedPageHasTheNetworkOffInItsHead(t *testing.T) {
+	got := withNetworkOff("<!doctype html><title>x</title><p>hi")
 	if !strings.HasPrefix(got, "<!doctype html>"+pageNetworkOff) {
 		t.Fatalf("policy not after the doctype: %q", got)
 	}
-	if got := filePage("html", "a.html", []byte("<p>hi")); !strings.HasPrefix(got, pageNetworkOff) {
+	if got := withNetworkOff("<p>hi"); !strings.HasPrefix(got, pageNetworkOff) {
 		t.Fatalf("policy missing: %q", got)
+	}
+	for _, want := range []string{"default-src 'none'", "form-action 'none'", "base-uri 'none'", "img-src data: blob:"} {
+		if !strings.Contains(pageNetworkOff, want) {
+			t.Fatalf("policy lacks %q", want)
+		}
+	}
+}
+
+// A page fetched to a phone for a card someone else sent is given sealed; the owner's own as it is.
+func TestAPhoneSealsAForeignPageAndNotTheOwnersOwn(t *testing.T) {
+	page := []byte("<!doctype html><p>quote</p>")
+	s, native, _, updates := phoneFileStore(t, "quote.html", page, page)
+	for i := range s.Workspace.Nodes {
+		if s.Workspace.Nodes[i].File != nil {
+			s.Workspace.Nodes[i].Artifact = &CardArtifact{ID: "a_1", Version: 1, From: "remote"}
+		}
+	}
+	drawFile(s)
+	(<-updates)()
+	drawFile(s)
+	if len(native.shown) == 0 {
+		t.Fatal("nothing shown")
+	}
+	last := native.shown[len(native.shown)-1]
+	if !last.Sealed || !strings.Contains(last.HTML, pageNetworkOff) || !strings.Contains(last.HTML, "<p>quote</p>") {
+		t.Fatalf("a foreign page was not sealed: %+v", last)
 	}
 }
 
 func TestAPageFromSomeoneElseOpensWithTheNetworkOffAndOursFromDisk(t *testing.T) {
 	ours := &Card{ID: "c1", Artifact: &CardArtifact{ID: "a_1", Version: 1}}
 	theirs := &Card{ID: "c2", Artifact: &CardArtifact{ID: "a_2", Version: 1, From: "remote"}}
-	if foreignPage(ours, "html") || !foreignPage(theirs, "html") || foreignPage(theirs, "image") || foreignPage(&Card{ID: "c3"}, "html") {
+	if foreignPage(ours, "html", false) || !foreignPage(theirs, "html", false) || foreignPage(theirs, "image", false) || foreignPage(&Card{ID: "c3"}, "html", false) {
 		t.Fatal("foreign pages misread")
+	}
+	// In a room member's app every page is the room's, none the member's own.
+	if !foreignPage(ours, "html", true) || !foreignPage(&Card{ID: "c3"}, "html", true) {
+		t.Fatal("a member's pages were not sealed")
 	}
 	reads := 0
 	read := func(string) ([]byte, error) { reads++; return []byte("<!doctype html><p>quote</p>"), nil }
