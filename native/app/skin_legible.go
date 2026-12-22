@@ -1,6 +1,10 @@
 package app
 
-import "github.com/egoist/mygo/ui"
+import (
+	"math"
+
+	"github.com/egoist/mygo/ui"
+)
 
 // Words that name their own color keep it off the ground's: a hue picked for paper is too
 // deep to read at night, and a pastel stays light in both schemes.
@@ -50,4 +54,29 @@ func (k Ink) sheetEdge() ui.Color {
 		return k.sorbet.black
 	}
 	return k.Gold
+}
+
+// onHue is what is written on an agent's own color: the card's paper by day, and at night
+// black or white, whichever the hue is further from.
+func (k Ink) onHue(hue ui.Color) ui.Color {
+	if !k.Dark {
+		return k.Card
+	}
+	// 0.179 is the luminance black and white stand equally far from (WCAG).
+	if hueLuminance(hue) > 0.179 {
+		return ui.RGB(0, 0, 0)
+	}
+	return ui.RGB(255, 255, 255)
+}
+
+// hueLuminance is a color's WCAG relative luminance.
+func hueLuminance(c ui.Color) float64 {
+	lin := func(v uint8) float64 {
+		s := float64(v) / 255
+		if s <= 0.04045 {
+			return s / 12.92
+		}
+		return math.Pow((s+0.055)/1.055, 2.4)
+	}
+	return 0.2126*lin(c.R) + 0.7152*lin(c.G) + 0.0722*lin(c.B)
 }
