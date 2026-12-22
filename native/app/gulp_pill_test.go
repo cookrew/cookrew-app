@@ -13,7 +13,11 @@ func TestGulpPillStandsLeftOfTheBox(t *testing.T) {
 	s, _, tt, _, cancel := looseStore(t)
 	defer cancel()
 	d := s.dockPending()
-	agents, okA := tt.Find(dockAgentsLabel(d))
+	agentsLabel := dockCountLabel("Agents", len(d.faces), "want you")
+	if d.waiting > 0 {
+		agentsLabel += ", " + itoa(d.waiting) + " waiting"
+	}
+	agents, okA := tt.Find(agentsLabel)
 	arts, okB := tt.Find(dockArtifactsLabel(d))
 	box, okC := tt.Find("Message the agents")
 	if !okA || !okB || !okC {

@@ -120,11 +120,10 @@ func (s *Store) heroNext(feed []FleetAgent, shown string) {
 
 // sorbetHero is the Active card naming one agent: its face, its name, what it is doing and
 // which of the active agents it is. A press moves on to the next.
-// elsewhere is what the capsule counts outside this workspace (dock_watch.go).
-func (s *Store) sorbetHero(c *ui.Context, k Ink, width float32, compact bool, feed []FleetAgent, hitl []FleetAgent, elsewhere int) {
+func (s *Store) sorbetHero(c *ui.Context, k Ink, width float32, compact bool, feed []FleetAgent, hitl []FleetAgent) {
 	a, at, ok := s.heroShown(feed)
 	if !ok {
-		sorbetActive(c, k, width, compact, 0, hitl, elsewhere)
+		sorbetActive(c, k, width, compact, 0, hitl)
 		return
 	}
 	total := len(heroAgents(feed))
@@ -151,7 +150,6 @@ func (s *Store) sorbetHero(c *ui.Context, k Ink, width float32, compact bool, fe
 			ui.Row(c).AlignItems(ui.Center).Gap(7).Children(func() {
 				ui.Text(c, word).Font(k.Face).FontSize(sorbetMeta).FontWeight(700).TextColor(t.black).SingleLine().Shrink(1)
 				heroPlace(c, k, at+1, total)
-				heroElsewhere(c, k, elsewhere)
 			})
 		})
 		if art > 55 {
