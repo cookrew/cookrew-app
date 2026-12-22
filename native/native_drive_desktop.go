@@ -34,12 +34,14 @@ const nativeUnseenKeep = 20 * time.Second
 
 var errNoView = errors.New("no web view of this card is loaded here")
 
-// nativeHeld is a card's loaded view: the card's address it is on, and when it
-// was last visible.
+// nativeHeld is a card's loaded view: the card's address it is on, when it was
+// last visible, and whether its page storage went to Chrome since then.
 type nativeHeld struct {
 	url    string
+	page   *nativePage
 	view   nativeView
 	seenAt time.Time
+	handed bool
 }
 
 // syncHeld keeps held in step with p (UI thread): a card is held while its
@@ -50,9 +52,9 @@ func (n *nativeSet) syncHeld(p *nativePage) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	if !p.dropped && p.view != nil && p.ready && p.placed && n.pages[p.card] == p {
-		h := nativeHeld{url: p.want, view: p.view, seenAt: time.Now()}
+		h := nativeHeld{url: p.want, page: p, view: p.view, seenAt: time.Now()}
 		if was, ok := n.held[p.card]; ok && was.view == p.view {
-			h.seenAt = was.seenAt
+			h.seenAt, h.handed = was.seenAt, was.handed
 		}
 		n.held[p.card] = h
 	} else if n.pages[p.card] == nil || n.pages[p.card] == p {
@@ -90,13 +92,23 @@ func (n *nativeSet) seenLately(card string, h nativeHeld) bool {
 	if !known {
 		return true
 	}
-	if !seen {
-		return time.Since(h.seenAt) < nativeUnseenKeep
-	}
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	if now, ok := n.held[card]; ok && now.view == h.view {
-		now.seenAt = time.Now()
+	now, ok := n.held[card]
+	ok = ok && now.view == h.view
+	if !seen {
+		if ok && !now.handed {
+			// The card's Chrome is about to be the agents' page: what the person
+			// signed in to here goes there first. A sign-in that loads no page (a
+			// QR code scanned, Telegram 12-22) was never sent by saveSoon.
+			now.handed = true
+			n.held[card] = now
+			go n.pushStorage(now.page, now.view)
+		}
+		return time.Since(h.seenAt) < nativeUnseenKeep
+	}
+	if ok {
+		now.seenAt, now.handed = time.Now(), false
 		n.held[card] = now
 	}
 	return true

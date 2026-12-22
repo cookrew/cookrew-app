@@ -4,7 +4,7 @@ import type net from 'node:net'
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { handleMobileApi, type MobileApiDeps } from '../src/main/mobile-api'
-import { addsKeys, cookieGoesTo, pageHost, readCardSignin, siteCookies, siteOf, liveStorage, STORAGE_ITEM_MAX, storageFor, writeCardSignin, writeStorageScript, type CardSigninDeps } from '../src/main/card-signin'
+import { addsKeys, bringsMore, cookieGoesTo, pageHost, readCardSignin, siteCookies, siteOf, liveStorage, STORAGE_ITEM_MAX, storageFor, writeCardSignin, writeStorageScript, type CardSigninDeps } from '../src/main/card-signin'
 import { relayLineHeaders } from '../src/main/seal-proof'
 import type { VaultCookie } from '../src/main/card-cookie-shape'
 
@@ -176,6 +176,22 @@ describe('the phone’s face of a web card', () => {
     // The cookies come from the Mac's owner-only route, which hands only the card's site (card-signin.ts · siteCookies).
     expect(readFileSync('native/core/source/card_cookies.go', 'utf8')).toContain('"/api/browser/" + url.PathEscape(id) + "/signin"')
     expect(JSON.parse(readFileSync('native/mygo.json', 'utf8'))).toMatchObject({ identifier: 'dev.cookrew.native' })
+  })
+})
+
+describe('bringsMore: whether the desktop view holds a sign-in its Chrome lacks', () => {
+  const page = (...keys: string[]) => ({ origin: 'https://web.telegram.org', items: keys.map((k) => [k, 'v'] as const) })
+  const signedIn = page('account1', 'dc1_auth_key', 'dc2_auth_key', 'dc4_auth_key', 'dc5_auth_key', 'user_auth')
+  const qrPage = page('account1', 'dc2_auth_key', 'dc3_auth_key')
+
+  it('takes a sign-in into a Chrome on its sign-in page', () => {
+    expect(bringsMore(qrPage, signedIn)).toBe(true)
+    expect(bringsMore(page(), signedIn)).toBe(true)
+  })
+
+  it('keeps a signed-in Chrome from a view that is signed out or holds an older session', () => {
+    expect(bringsMore(signedIn, qrPage)).toBe(false)
+    expect(bringsMore(signedIn, signedIn)).toBe(false)
   })
 })
 
