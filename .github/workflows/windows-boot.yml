@@ -1,0 +1,104 @@
+name: Windows boot
+
+# DOES THE WINDOWS APP OPEN FOR A PERSON? A runner is elevated, and people are not: every
+# release from 0.8.0 to 0.8.255 opened on "Cookrew stopped" on an ordinary account, since
+# its daemon's lock was a symbolic link, and every check here was green. This installs the
+# app and starts it with an ordinary account's rights (no links, no Developer Mode), drives
+# a terminal round trip, kills it, and starts it again over the lock it left.
+#
+# Beside the release, on its tag: it reports and holds nothing.
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+    branches: ['wip/winboot/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-boot
+  cancel-in-progress: true
+
+jobs:
+  boot:
+    name: Installed, on an ordinary account
+    runs-on: windows-2022
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: native/go.mod
+          cache-dependency-path: native/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build the installer
+        run: npm run dist:win -- --x64 --publish never
+      - name: Install it, start it twice, picture it
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = Join-Path $env:RUNNER_TEMP 'boot'
+          New-Item -ItemType Directory -Force $out | Out-Null
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          function Shoot([string]$file) {
+            $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $bmp.Save($file, [System.Drawing.Imaging.ImageFormat]::Png)
+            $g.Dispose(); $bmp.Dispose()
+          }
+          $setup = Get-ChildItem release -Filter 'Cookrew-*-windows-preview-x64.exe' | Select-Object -First 1
+          Start-Process $setup.FullName -ArgumentList '/S', '/currentuser' -Wait
+          $root = Join-Path $env:LOCALAPPDATA 'Programs\cookrew'
+          reg add 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock' /v AllowDevelopmentWithoutDevLicense /t REG_DWORD /d 0 /f | Out-Null
+          $env:COOKREW_TEST_HOOKS = $out
+          foreach ($n in 1, 2) {
+            # runas' "basic user": an ordinary account's rights, on this same desktop.
+            [IO.File]::WriteAllText("$out\run$n.cmd", "@echo off`r`nwhoami /priv > `"$out\rights.txt`"`r`n`"$root\Cookrew.exe`" --remote-debugging-port=9339 > `"$out\app$n.stdout.txt`" 2> `"$out\app$n.stderr.txt`"`r`n")
+            runas /trustlevel:0x20000 "cmd /c $out\run$n.cmd"
+            $state = $null
+            for ($i = 0; $i -lt 60; $i++) {
+              Start-Sleep -Seconds 1
+              try { $state = Invoke-RestMethod -TimeoutSec 3 http://127.0.0.1:9339/debug/state } catch { continue }
+              if ($state.ui -eq 'ok' -and $state.screen -in @('first-run', 'app', 'error')) { break }
+            }
+            Start-Sleep -Seconds 5
+            $daemon = try { (Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 http://127.0.0.1:8639/).StatusCode } catch { $_.Exception.Message }
+            $lock = Get-Content -Raw "$env:APPDATA\Cookrew\SingletonLock" -ErrorAction SilentlyContinue
+            "start ${n}: $($state | ConvertTo-Json -Compress); :8639 $daemon; lock '$lock', cookrewd $((Get-Process cookrewd -ErrorAction SilentlyContinue).Id)" | Tee-Object -Append "$out\facts.txt"
+            Shoot "$out\start$n.png"
+            Get-Content "$out\app$n.stderr.txt" -Tail 40
+            if ((Get-Content -Raw "$out\rights.txt") -match 'SeCreateSymbolicLinkPrivilege') { throw 'this account may make links: not an ordinary one' }
+            if ($state.screen -notin @('first-run', 'app') -or $daemon -ne 200) { throw "start ${n}: the app did not open" }
+            if ($n -eq 1) {
+              $app = Get-Process Cookrew | Select-Object -First 1
+              [IO.File]::WriteAllText("$out\drive.txt", "away`nshell Boot round trip`nsleep 8`ntype Write-Output ('pty-' + (40+2))`nenter`nwait pty-42`n")
+              [System.Threading.EventWaitHandle]::OpenExisting("Local\cookrew-drive-$($app.Id)").Set() | Out-Null
+              for ($i = 0; $i -lt 90 -and -not (Test-Path "$out\drive.log"); $i++) { Start-Sleep -Seconds 1 }
+              Shoot "$out\terminal.png"
+              $log = if (Test-Path "$out\drive.log") { Get-Content -Raw "$out\drive.log" } else { '(no drive.log)' }
+              $log | Tee-Object -Append "$out\facts.txt"
+              if ($log -notmatch "wait pty-42`tseen") { throw 'no terminal round trip' }
+              # A crash: its job ends the daemon, which leaves its lock behind.
+              Stop-Process -Name Cookrew -Force
+              Start-Sleep -Seconds 5
+              if (-not (Test-Path "$env:APPDATA\Cookrew\SingletonLock")) { throw 'no lock was left: the second start proves nothing' }
+            }
+          }
+          Stop-Process -Name Cookrew -Force
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-boot
+          path: |
+            ${{ runner.temp }}/boot
+            release/*-windows-preview-x64.exe
+          if-no-files-found: ignore
+          retention-days: 7

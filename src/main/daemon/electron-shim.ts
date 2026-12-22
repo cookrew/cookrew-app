@@ -25,6 +25,7 @@ import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
 import { PendingPort, PortHub, RelayedPort } from './owner-ports'
 import { bundledResources } from './isolation'
 import { openDesktop } from './desktop-open'
+import { dropWindowsLock, takeWindowsLock, windowsImageOf } from './windows-lock'
 /** The bundle's Resources when this daemon runs from inside Cookrew.app (the MyGo app's), else null. */
 const packagedResources = bundledResources(fileURLToPath(import.meta.url))
 // Electron sets it in node mode too; held here in case a runtime does not.
@@ -145,7 +146,8 @@ const processAlive = (pid: number): boolean => {
 /**
  * Electron's (Chromium's) single-instance lock: `<userData>/SingletonLock`, a
  * symlink to `<host>-<pid>`. Read and written the same way, so a daemon and an
- * Electron app on one userData refuse each other, as two apps do.
+ * Electron app on one userData refuse each other, as two apps do. Windows has a
+ * file instead (windows-lock.ts): a person's account there may make no links.
  */
 export function takeSingletonLock(userData: string, pid = process.pid, host = hostname()): boolean {
   const lock = path.join(userData, 'SingletonLock')
@@ -260,7 +262,12 @@ class DaemonApp extends EventEmitter {
     return Intl.DateTimeFormat().resolvedOptions().locale
   }
   requestSingleInstanceLock(): boolean {
-    return takeSingletonLock(pathFor('userData'))
+    const userData = pathFor('userData')
+    if (process.platform !== 'win32') return takeSingletonLock(userData)
+    const { pid } = process
+    if (!takeWindowsLock(userData, { pid, alive: processAlive, imageOf: windowsImageOf, image: path.basename(process.execPath) })) return false
+    process.once('exit', () => dropWindowsLock(userData, pid))
+    return true
   }
   /**
    * Under the native shell cookrew:// is the app's: its bundle declares the scheme
