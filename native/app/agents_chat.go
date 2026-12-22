@@ -601,7 +601,7 @@ func (s *Store) chatFeed(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatSta
 		_, height := innerSize(c)
 		if k.sorbet != nil {
 			compact := height <= 580 || s.pr.trayUp
-			s.sorbetHero(c, k, width, compact, lanes.feed, lanes.hitl, s.agentsElsewhere())
+			s.sorbetHero(c, k, width, compact, lanes.feed, lanes.hitl)
 		} else {
 			s.chatFeedHeader(c, k, ws, lanes, arts)
 		}
@@ -764,12 +764,7 @@ func (s *Store) chatFeedHeader(c *ui.Context, k Ink, ws *FleetWorkspace, lanes c
 			active[a.ID] = true
 		}
 		chatCaption(c, k, fmt.Sprintf("%d ACTIVE", len(active)), k.Muted)
-		words := chatHitlWords(lanes.hitl)
-		if n := s.agentsElsewhere(); n > 0 {
-			// The capsule counts them too: the head says where they are (dock_watch.go).
-			words = strings.TrimPrefix(words+" · "+Caps(elsewhereWords(n)), " · ")
-		}
-		if words != "" {
+		if words := chatHitlWords(lanes.hitl); words != "" {
 			ui.Spacer(c)
 			chatCaption(c, k, words, k.Wait)
 		}

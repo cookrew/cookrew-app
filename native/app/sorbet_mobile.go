@@ -19,19 +19,11 @@ var sorbetArt = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" 
 <circle cx="49" cy="15" r="4" fill="#FFFDF9"/><circle cx="147" cy="71" r="3" fill="#FFFDF9"/>
 </svg>`))
 
-func sorbetActive(c *ui.Context, k Ink, width float32, compact bool, count int, hitl []FleetAgent, elsewhere int) {
+func sorbetActive(c *ui.Context, k Ink, width float32, compact bool, count int, hitl []FleetAgent) {
 	t := k.sorbet
 	detail := strings.ToLower(chatHitlWords(hitl))
 	if strings.HasPrefix(detail, "1 need you") {
 		detail = strings.Replace(detail, "1 need you", "1 needs you", 1)
-	}
-	switch {
-	case elsewhere > 0 && detail != "":
-		detail += " · " + elsewhereWords(elsewhere)
-	case elsewhere == 1:
-		detail = "1 elsewhere wants you"
-	case elsewhere > 1:
-		detail = elsewhereWords(elsewhere) + " want you"
 	}
 	if detail == "" {
 		detail = "All caught up"
