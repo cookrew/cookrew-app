@@ -12,6 +12,7 @@ import (
 	"image"
 	"image/jpeg"
 	_ "image/png"
+	"maps"
 	"time"
 
 	"github.com/cookrew/cookrew-app/native/app"
@@ -27,7 +28,19 @@ import (
 // laid out on screen, or a Mac before 14): the daemon clicks through the page.
 const nativeUnplaced = "unplaced"
 
+// nativeUnseenKeep is how long a view no longer visible still holds its card:
+// a look at another app does not move an agent off a page it is filling in.
+const nativeUnseenKeep = 20 * time.Second
+
 var errNoView = errors.New("no web view of this card is loaded here")
+
+// nativeHeld is a card's loaded view: the card's address it is on, and when it
+// was last visible.
+type nativeHeld struct {
+	url    string
+	view   nativeView
+	seenAt time.Time
+}
 
 // syncHeld keeps held in step with p (UI thread): a card is held while its
 // view is loaded and is the card's, at the address it is on. A view no frame
@@ -37,21 +50,56 @@ func (n *nativeSet) syncHeld(p *nativePage) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	if !p.dropped && p.view != nil && p.ready && p.placed && n.pages[p.card] == p {
-		n.held[p.card] = p.want
+		h := nativeHeld{url: p.want, view: p.view, seenAt: time.Now()}
+		if was, ok := n.held[p.card]; ok && was.view == p.view {
+			h.seenAt = was.seenAt
+		}
+		n.held[p.card] = h
 	} else if n.pages[p.card] == nil || n.pages[p.card] == p {
 		delete(n.held, p.card)
 	}
 }
 
-// Held is any goroutine's.
+// Held is any goroutine's but the UI thread's (Seen waits for that one).
+//
+// A loaded view holds its card only while it is visible. Off screen, covered or
+// behind the lock screen, WebKit makes its page hidden: no animation frame runs,
+// and a page that draws in them (Telegram) shows an agent nothing new. The
+// card's Chrome is never hidden, so the agents' steps go there meanwhile.
 func (n *nativeSet) Held() []app.NativeHold {
 	n.mu.Lock()
-	defer n.mu.Unlock()
-	out := make([]app.NativeHold, 0, len(n.held))
-	for card, url := range n.held {
-		out = append(out, app.NativeHold{Card: card, URL: url})
+	loaded := maps.Clone(n.held)
+	n.mu.Unlock()
+	out := make([]app.NativeHold, 0, len(loaded))
+	for card, h := range loaded {
+		if n.seenLately(card, h) {
+			out = append(out, app.NativeHold{Card: card, URL: h.url})
+		}
 	}
 	return out
+}
+
+// seenLately asks h's view whether it is visible, and notes when it is. n.mu is
+// not held over the question: the UI thread, which answers it, takes n.mu too.
+func (n *nativeSet) seenLately(card string, h nativeHeld) bool {
+	v, ok := h.view.(seenView)
+	if !ok {
+		return true
+	}
+	seen, known := v.Seen()
+	if !known {
+		return true
+	}
+	if !seen {
+		return time.Since(h.seenAt) < nativeUnseenKeep
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if now, ok := n.held[card]; ok && now.view == h.view {
+		now.seenAt = time.Now()
+		n.held[card] = now
+	}
+	return true
 }
 
 // Run is off the UI thread.
@@ -156,4 +204,5 @@ func mygoStoreID(session string) string {
 }
 
 func (v *mygoView) Press(x, y float64) (bool, error) { return webclick.Press(v.storeID, x, y) }
+func (v *mygoView) Seen() (seen, known bool)         { return webclick.Seen(v.storeID) }
 func (v *mygoView) Capture() ([]byte, error)         { return v.view.CapturePage() }

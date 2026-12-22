@@ -36,6 +36,35 @@ static WKWebView *webclick_find(NSView *view, NSString *storeID) {
 	return nil;
 }
 
+// webclick_seen answers 1 when that web view's page counts as visible, 0 when
+// it does not, -1 on an older macOS. It asks what WebKit itself asks for the
+// page's visibilityState: in a window on screen, that window not wholly covered
+// (another window, the lock screen, a display asleep), no hidden view above it.
+static int webclick_seen(const char *store) {
+	if (@available(macOS 14.0, *)) {
+	} else {
+		return -1;
+	}
+	NSString *storeID = [[NSString stringWithUTF8String:store] lowercaseString];
+	__block int seen = 0;
+	void (^look)(void) = ^{
+		for (NSWindow *window in [NSApp windows]) {
+			WKWebView *web = webclick_find(window.contentView, storeID);
+			if (web != nil) {
+				seen = window.isVisible && (window.occlusionState & NSWindowOcclusionStateVisible) != 0 &&
+					!web.isHiddenOrHasHiddenAncestor;
+				return;
+			}
+		}
+	};
+	if ([NSThread isMainThread]) {
+		look();
+	} else {
+		dispatch_sync(dispatch_get_main_queue(), look);
+	}
+	return seen;
+}
+
 // webclick_press answers 1 when it pressed, 0 when no such view is laid out
 // on screen (none, hidden, or the point outside it), -1 on an older macOS.
 static int webclick_press(const char *store, double x, double y) {
@@ -96,6 +125,16 @@ import (
 
 // ErrUnsupported: this Mac's WebKit cannot name a web view's data store (before macOS 14).
 var ErrUnsupported = errors.New("webclick: needs macOS 14 or later")
+
+// Seen is whether the page of the web view whose data store is storeID is
+// visible to WebKit; known is false where that cannot be asked (before macOS
+// 14). Not on the main thread: it waits for it.
+func Seen(storeID string) (seen, known bool) {
+	cs := C.CString(storeID)
+	defer C.free(unsafe.Pointer(cs))
+	answer := C.webclick_seen(cs)
+	return answer == 1, answer >= 0
+}
 
 // Press clicks x,y (the page's viewport, CSS pixels) in the web view whose
 // data store is storeID. placed is false when that view is not laid out on

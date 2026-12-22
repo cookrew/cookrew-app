@@ -11,6 +11,7 @@ import (
 	"image/jpeg"
 	"image/png"
 	"testing"
+	"time"
 
 	"github.com/cookrew/cookrew-app/native/app"
 )
@@ -78,6 +79,45 @@ func TestACardIsHeldWhileItsViewIsLoadedAtTheCardsAddress(t *testing.T) {
 	r.switchTo(&fakeHost{name: "B", q: r.q})
 	r.show()
 	r.q.drainUntil(t, "the old views let go", func() bool { return len(r.set.Held()) == 0 })
+}
+
+// Owner 12-22: the TG card had been on screen, then the Mac was locked. Its
+// view's page was hidden and stood still, yet agents were still sent to it.
+func TestAViewOutOfSightGivesItsCardBackToChrome(t *testing.T) {
+	r, v := shownCard(t)
+	see := func(seen bool) {
+		v.mu.Lock()
+		v.unseen = !seen
+		v.mu.Unlock()
+	}
+	unseenFor := func(d time.Duration) {
+		r.set.mu.Lock()
+		h := r.set.held["c1"]
+		h.seenAt = time.Now().Add(-d)
+		r.set.held["c1"] = h
+		r.set.mu.Unlock()
+	}
+	unseenFor(time.Hour)
+	if len(r.set.Held()) != 1 {
+		t.Fatal("a visible view does not hold its card")
+	}
+	see(false)
+	if len(r.set.Held()) != 1 {
+		t.Fatal("a glance at another app took an agent off the page it was filling in")
+	}
+	unseenFor(nativeUnseenKeep)
+	if h := r.set.Held(); len(h) != 0 {
+		t.Fatalf("a view out of sight still holds its card: %+v", h)
+	}
+	// Its page going somewhere, still out of sight, is not being seen.
+	r.set.syncHeld(r.set.pages["c1"])
+	if h := r.set.Held(); len(h) != 0 {
+		t.Fatalf("held again with nobody seeing it: %+v", h)
+	}
+	see(true)
+	if len(r.set.Held()) != 1 {
+		t.Fatal("back on screen, the view does not hold its card")
+	}
 }
 
 func TestAnAgentsStepsRunInTheWebView(t *testing.T) {

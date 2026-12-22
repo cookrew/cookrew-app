@@ -13,3 +13,6 @@ var ErrUnsupported = errors.New("webclick: not on this platform yet")
 
 // Press presses nothing here: placed is false, so the page script clicks.
 func Press(storeID string, x, y float64) (placed bool, err error) { return false, nil }
+
+// Seen cannot be asked here.
+func Seen(storeID string) (seen, known bool) { return false, false }
