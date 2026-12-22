@@ -1,0 +1,135 @@
+// NEEDS YOU AFTER A FINISHED TURN (owner, 2026-12-22, from a phone: "这是你自己的状态更新不及时吗").
+// An agent asked one question mid-turn, was answered, worked on and finished with a plain reply.
+// The second its file closed the turn, the card said NEEDS YOU, and the owner's next message was
+// taken as a menu answer. herdr's detector stands down while Claude's hooks hold the pane; at the
+// turn's release it fell back on the question it last saw, `blocked`. Claude's file had closed the
+// turn and nothing on the screen asked anything: that `blocked` is stale.
+import { EventEmitter } from 'node:events'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { TurnRecord } from '../src/shared/turn'
+
+const herdr = new Map<string, string>()
+vi.mock('../src/main/herdr-agent-status', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../src/main/herdr-agent-status')>()
+  return { ...real, agentStatus: (name: string) => herdr.get(name) ?? null }
+})
+
+const { TurnTracker } = await import('../src/main/turn-tracker')
+type PtySession = import('../src/main/pty').PtySession
+
+const CLAUDE = 'claude --permission-mode bypassPermissions'
+const PROMPT = 'monitoring的AI数量和左下角胶囊里面数量不一致'
+const REPLY = 'I pushed the fix to dev and CI is building it.'
+const RULE = '─'.repeat(40)
+const FOOT = '  ⏵⏵ bypass permissions on (shift+tab to cycle)'
+const HEAD = '╭ Claude Code ╮'
+const SPINNER = '✽ Harmonizing… (22s · ↓ 1.3k tokens · esc to interrupt)'
+const MENU = [
+  '────────────────────────────────────────',
+  ' ☐ 胶囊口径',
+  '胶囊该怎么数？',
+  '❯ 1. 只数本工作区 (Recommended)',
+  '  2. 胶囊=卡片的活跃数',
+  '  3. 保持跨工作区，标清来源',
+  '  4. Type something.',
+  '────────────────────────────────────────',
+  '  5. Chat about this',
+  '',
+  'Enter to select · ↑/↓ to navigate · Esc to cancel'
+].join('\n')
+
+class Session extends EventEmitter {
+  full = HEAD
+  screen = `${RULE}\n❯ \n${RULE}`
+  lastOut = Date.now()
+  constructor(public command: string, public terminalId = 't1', public sessionName = `cookrew_${terminalId}`) {
+    super()
+  }
+  fullText(): string {
+    return this.full
+  }
+  viewportText(): string {
+    return this.screen
+  }
+  idleFor(): number {
+    return Date.now() - this.lastOut
+  }
+  type(bytes: string): void {
+    this.emit('input', bytes)
+  }
+  paint(screen: string, chunk: string): void {
+    this.screen = screen
+    this.full = `${this.full}\n${chunk}`
+    this.lastOut = Date.now()
+    this.emit('data', chunk)
+  }
+}
+
+const record = (over: Partial<TurnRecord> = {}): TurnRecord => ({ index: 1, prompt: 'an older prompt', reply: 'an older reply', startedAt: 1, endedAt: 2, uuid: 'u1', final: true, seenAt: 3, ...over })
+
+function card(): { turns: InstanceType<typeof TurnTracker>; s: Session } {
+  const turns = new TurnTracker(async () => null)
+  const s = new Session(CLAUDE)
+  turns.track(s as unknown as PtySession, true)
+  turns.setHistorySource('t1', 'file')
+  turns.replaceHistory('t1', [record()])
+  return { turns, s }
+}
+
+/** The prompt, a question asked and answered, more work, and a plain reply the file closes. */
+function askAnswerFinish(turns: InstanceType<typeof TurnTracker>, s: Session): void {
+  const askedAt = Date.now()
+  s.type(`${PROMPT}\r`)
+  s.paint(`❯ ${PROMPT}\n${SPINNER}\n${RULE}\n❯ \n${RULE}\n${FOOT}`, `❯ ${PROMPT}\n${SPINNER}`)
+  herdr.set(s.sessionName, 'working')
+  vi.advanceTimersByTime(20_000)
+  // The question: herdr's detector reads it as blocked, and so does the tracker.
+  s.paint(`❯ ${PROMPT}\n${MENU}`, MENU)
+  herdr.set(s.sessionName, 'blocked')
+  vi.advanceTimersByTime(3_000)
+  expect(turns.phaseOf('t1')).toBe('waiting')
+  // Answered: the hooks hold the pane again, and the work goes on.
+  const work = Array.from({ length: 14 }, (_, i) => `⏺ Bash(go test ./app -run Case${i})\n  ⎿  ok  app ${i}.2s`).join('\n')
+  s.paint(`❯ ${PROMPT}\n${work}\n${SPINNER}\n${RULE}\n❯ \n${RULE}\n${FOOT}`, `${work}\n${SPINNER}`)
+  herdr.set(s.sessionName, 'working')
+  vi.advanceTimersByTime(20_000)
+  expect(turns.phaseOf('t1')).toBe('thinking')
+  // The reply, the file closing the turn, and herdr back on the question it last saw.
+  s.paint(`❯ ${PROMPT}\n⏺ ${REPLY}\n\n✻ Worked for 9m 51s\n\n${RULE}\n❯ \n${RULE}\n${FOOT}`, `⏺ ${REPLY}\n\n✻ Worked for 9m 51s`)
+  turns.replaceHistory('t1', [record(), record({ index: 2, uuid: 'u2', prompt: PROMPT, reply: REPLY, startedAt: askedAt, endedAt: Date.now(), seenAt: undefined })])
+  herdr.set(s.sessionName, 'blocked')
+}
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  herdr.clear()
+})
+afterEach(() => vi.useRealTimers())
+
+describe("herdr's blocked after the file closed the turn", () => {
+  it('ends the turn replied, not waiting', () => {
+    const { turns, s } = card()
+    askAnswerFinish(turns, s)
+    vi.advanceTimersByTime(10_000)
+    expect(turns.phaseOf('t1')).toBe('replied')
+  })
+
+  it('does not reopen a replied turn as waiting when herdr says blocked again', () => {
+    const { turns, s } = card()
+    askAnswerFinish(turns, s)
+    vi.advanceTimersByTime(10_000)
+    turns.observeBackendPhase('t1', 'thinking')
+    turns.observeBackendPhase('t1', 'waiting')
+    expect(turns.phaseOf('t1')).toBe('replied')
+  })
+
+  it('still waits when a question is on the screen after a closed turn', () => {
+    const { turns, s } = card()
+    askAnswerFinish(turns, s)
+    vi.advanceTimersByTime(10_000)
+    s.paint(`❯ ${PROMPT}\n⏺ ${REPLY}\n${MENU}`, MENU)
+    turns.observeBackendPhase('t1', 'thinking')
+    turns.observeBackendPhase('t1', 'waiting')
+    expect(turns.phaseOf('t1')).toBe('waiting')
+  })
+})

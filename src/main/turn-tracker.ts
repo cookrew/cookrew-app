@@ -2456,6 +2456,23 @@ export class TurnTracker extends EventEmitter {
   }
 
   /**
+   * herdr's `blocked` over a turn the agent's own file has closed, with no menu or question on
+   * the screen, is a stale word (owner 12-22: an agent that asked one question in its turn came
+   * back NEEDS YOU the second the turn ended, and the owner's next message was then taken as a
+   * menu answer). herdr's detector stands down while the hooks hold the pane, so at the turn's
+   * release it can fall back on the question it last saw. A question still open never leaves a
+   * final record: its turn has no closing reply on file.
+   */
+  private blockedIsStale(t: TrackedTerminal): boolean {
+    const id = t.session.terminalId
+    if (!t.agent || !this.fileBacked.has(id)) return false
+    const tail = this.histories.get(id)?.at(-1)
+    if (tail === undefined || tail.final !== true || tail.endedAt < t.turnStartedAt) return false
+    const screen = t.session.viewportText()
+    return !detectLiveWork(screen) && !menuHeldOnScreen(screen) && !detectAttention(cleanTurnLines(screen))
+  }
+
+  /**
    * A tracked agent at rest whose multiplexer says it is blocked on the human.
    *
    * The screen alone never finds this: "waiting" is decided by poll(), which
@@ -2469,6 +2486,7 @@ export class TurnTracker extends EventEmitter {
    */
   private healBlocked(t: TrackedTerminal): void {
     if (!t.agent || (t.phase !== 'idle' && t.phase !== 'replied')) return
+    if (this.blockedIsStale(t)) return
     this.resumeThinking(t)
     this.raiseWait(t)
   }
@@ -3711,7 +3729,7 @@ export class TurnTracker extends EventEmitter {
     // Blocked is read off the approval or question box itself, so it needs no
     // quiet to be believed: waiting at once — unless a spinner is live, which
     // is the answer already running while herdr's blocked goes stale.
-    if (reported === 'blocked' && this.blockedOnScreen(t)) {
+    if (reported === 'blocked' && this.blockedOnScreen(t) && !this.blockedIsStale(t)) {
       this.raiseWait(t)
       return
     }
@@ -3763,7 +3781,7 @@ export class TurnTracker extends EventEmitter {
     const lines = cleanTurnLines(delta).filter((l) => !this.isPromptEcho(l, t.prompt))
     // The host took the words and has not begun them: quiet is the queue, not the reply.
     if (this.hostQueuedPrompt(t)) return
-    if (reported === 'blocked' || detectAttention(lines) || menuHeldOnScreen(t.session.viewportText())) {
+    if ((reported === 'blocked' && !this.blockedIsStale(t)) || detectAttention(lines) || menuHeldOnScreen(t.session.viewportText())) {
       // Blocked on the human — keep the poll alive; handleData resumes
       // 'thinking' when output flows again.
       this.raiseWait(t)
