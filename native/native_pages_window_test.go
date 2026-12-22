@@ -89,6 +89,7 @@ type fakeView struct {
 	shown     int
 	presses   [][2]float64
 	unplaced  bool
+	unseen    bool // off screen, covered or behind the lock screen
 	png       []byte
 	evals     []string
 }
@@ -140,6 +141,7 @@ func (v *fakeView) Press(x, y float64) (bool, error) {
 	v.presses = append(v.presses, [2]float64{x, y})
 	return !v.unplaced, nil
 }
+func (v *fakeView) Seen() (bool, bool)       { v.mu.Lock(); defer v.mu.Unlock(); return !v.unseen, true }
 func (v *fakeView) Capture() ([]byte, error) { return v.png, nil }
 func (v *fakeView) Gone() bool               { v.mu.Lock(); defer v.mu.Unlock(); return v.gone }
 func (v *fakeView) timesShown() int          { v.mu.Lock(); defer v.mu.Unlock(); return v.shown }

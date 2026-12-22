@@ -104,6 +104,10 @@ type nativeView interface {
 	Capture() ([]byte, error)
 }
 
+// seenView is a view that can tell whether its page counts as visible to its
+// engine (a Mac's); known is false where that cannot be asked.
+type seenView interface{ Seen() (seen, known bool) }
+
 // cookieBatch is a view whose cookies are set many at once (a phone's store,
 // one call to its system per site); it answers those it set.
 type cookieBatch interface {
@@ -129,7 +133,7 @@ type viewHooks struct {
 }
 
 func newNativeSet(ctx context.Context, current func() nativeHost) *nativeSet {
-	n := &nativeSet{ctx: ctx, current: current, keep: nativeKeep, follows: true, pages: map[string]*nativePage{}, asks: map[string]*nativeMeasure{}, held: map[string]string{}, stills: map[string]nativeStill{}}
+	n := &nativeSet{ctx: ctx, current: current, keep: nativeKeep, follows: true, pages: map[string]*nativePage{}, asks: map[string]*nativeMeasure{}, held: map[string]nativeHeld{}, stills: map[string]nativeStill{}}
 	go n.measureLoop()
 	return n
 }
@@ -145,7 +149,7 @@ type nativeSet struct {
 
 	mu   sync.Mutex
 	asks map[string]*nativeMeasure // where the rows are, by card (measureLoop)
-	held map[string]string         // card → the card's address its loaded view is on (native_drive.go)
+	held map[string]nativeHeld     // the cards whose view is loaded, by card (native_drive_desktop.go)
 }
 
 type nativePage struct {
