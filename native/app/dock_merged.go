@@ -34,6 +34,10 @@ type dockPendingData struct {
 	items   []m17Artifact
 	ritems  []m17RemoteItem
 	waiting int
+	// elsewhere is how many faces are another workspace's or machine's; watching is the open
+	// workspace's agents at work on a monitor, a shell or subagents (dock_watch.go).
+	elsewhere int
+	watching  []FleetAgent
 }
 
 func (s *Store) dockPending() dockPendingData {
@@ -49,6 +53,8 @@ func (s *Store) dockPending() dockPendingData {
 			d.waiting++
 		}
 	}
+	d.elsewhere = dockElsewhere(d.faces)
+	d.watching = s.dockWatching()
 	return d
 }
 
@@ -145,10 +151,7 @@ func (s *Store) dockIcons(c *ui.Context, k Ink, d dockPendingData) {
 // dockAgentsIcon is the agents half: the agent glyph, or the face of the agent in full, or of the
 // one the pill is swallowing words for, popping as they land (gulp_pill.go).
 func (s *Store) dockAgentsIcon(c *ui.Context, k Ink, d dockPendingData) {
-	agentsLabel := dockCountLabel("Agents", len(d.faces), "want you")
-	if d.waiting > 0 {
-		agentsLabel += ", " + itoa(d.waiting) + " waiting"
-	}
+	agentsLabel := dockAgentsLabel(d)
 	icon := func(fg ui.Color) { k.Glyph(c, "agent", fg, 17).IgnoreInput(true) }
 	if a := s.gulpAgent(); a != nil {
 		icon = func(ui.Color) { s.barAgentFace(c, a, dockIconD-6) }
@@ -163,7 +166,8 @@ func (s *Store) dockAgentsIcon(c *ui.Context, k Ink, d dockPendingData) {
 		agentsLabel += " · " + a.Name + " in view"
 		icon = func(ui.Color) { s.barAgentFace(c, a, dockIconD-6) }
 	}
-	el := s.dockIconWith(c, k, "agents", icon, len(d.faces), d.waiting > 0, agentsLabel).
+	far := len(d.faces) > 0 && d.elsewhere == len(d.faces)
+	el := s.dockIconWith(c, k, "agents", icon, len(d.faces), d.waiting > 0, far, agentsLabel).
 		Draw(func(_ *ui.Painter, r ui.Rect) {
 			s.p6.agentsIcon = rect{float64(r.X), float64(r.Y - s.headH()), float64(r.W), float64(r.H)}
 		})
@@ -197,12 +201,12 @@ func (s *Store) barAgentFace(c *ui.Context, a *FleetAgent, d float32) {
 // dockIcon is one of the capsule's two icons: a round button, lit while its list is open,
 // its count in a coin at its top right (the wait's red when someone waits on the owner).
 func (s *Store) dockIcon(c *ui.Context, k Ink, which, glyph string, n int, hot bool, label string) ui.Element {
-	return s.dockIconWith(c, k, which, func(fg ui.Color) { k.Glyph(c, glyph, fg, 17).IgnoreInput(true) }, n, hot, label)
+	return s.dockIconWith(c, k, which, func(fg ui.Color) { k.Glyph(c, glyph, fg, 17).IgnoreInput(true) }, n, hot, false, label)
 }
 
 // dockIconWith is dockIcon round any picture: the agent in full's face is not filled when lit,
-// only ringed, so it stays a face.
-func (s *Store) dockIconWith(c *ui.Context, k Ink, which string, pic func(fg ui.Color), n int, hot bool, label string) ui.Element {
+// only ringed, so it stays a face. far draws the coin hollow: all it counts is elsewhere.
+func (s *Store) dockIconWith(c *ui.Context, k Ink, which string, pic func(fg ui.Color), n int, hot, far bool, label string) ui.Element {
 	press := func() {
 		if s.p6.pending == which {
 			s.p6.pending = ""
@@ -238,7 +242,12 @@ func (s *Store) dockIconWith(c *ui.Context, k Ink, which string, pic func(fg ui.
 			if n > 99 {
 				words = "99+"
 			}
-			ui.Box(c).Absolute().Right(-4).Top(-3).Height(16).MinWidth(16).Padding(0, 4).Radius(k.R(8)).Background(coinBG).
+			coin := ui.Box(c).Absolute().Right(-4).Top(-3).Height(16).MinWidth(16).Padding(0, 4).Radius(k.R(8))
+			if far && !hot {
+				coinBG, coinFG = ring, k.Muted
+				coin.Border(1.2, k.Muted)
+			}
+			coin.Background(coinBG).
 				Shadow(0, 0, 0, 1.5, k.shadow(ring)).AlignItems(ui.Center).Justify(ui.Center).IgnoreInput(true).Children(func() {
 				ui.Text(c, words).Font(k.metaFace()).FontSize(9.5).FontWeight(700).LineHeight(1).TextColor(coinFG).NoWrap()
 			})
@@ -295,17 +304,13 @@ func (s *Store) dockPendingList(c *ui.Context, k Ink, d dockPendingData, stageH 
 				})
 				return
 			}
-			words := itoa(d.waiting) + " need you"
-			if r := len(d.faces) - d.waiting; r > 0 {
-				words += " · " + itoa(r) + " replied"
-			}
-			s.dockPendingHead(c, k, "agents", StopAgents, words)
+			s.dockPendingHead(c, k, "agents", StopAgents, dockAgentWords(d))
 			if s.p6.pendingNew == "agents" {
 				s.dockPendingMakers(c, k, "agents")
 				return
 			}
 			cur := s.barAgent()
-			n := len(d.faces)
+			n := len(d.faces) + len(d.watching)
 			if cur != nil {
 				n++
 			}
@@ -320,6 +325,12 @@ func (s *Store) dockPendingList(c *ui.Context, k Ink, d dockPendingData, stageH 
 						continue
 					}
 					s.dockAgentRow(c, k, f)
+				}
+				for _, a := range d.watching {
+					if cur != nil && a.ID == cur.ID {
+						continue
+					}
+					s.dockWatchRow(c, k, a)
 				}
 			})
 		})
