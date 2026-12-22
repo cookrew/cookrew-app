@@ -80,3 +80,35 @@ func TestCodeAndPrimaryButtonsReadInBothSchemes(t *testing.T) {
 		}
 	}
 }
+
+// An item's initial on its tint, for every tint a thing can take, on every skin drawn dark.
+func TestAnItemsInitialReadsOnItsTintInTheDark(t *testing.T) {
+	looks := map[string]Ink{"default": defaultLook(t, true)}
+	for id := range skins {
+		if k := InkOf(id, true); k.Dark {
+			looks[id] = k
+		}
+	}
+	for name, k := range looks {
+		seen := map[ui.Color]bool{}
+		for i := 0; len(seen) < len(tints) && i < 1000; i++ {
+			id := itoa(i)
+			if seen[tintOf(id)] {
+				continue
+			}
+			seen[tintOf(id)] = true
+			if r := contrastOf(k.onTint(id), k.tintFill(id)); r < 4.5 {
+				t.Errorf("%s: %.1f:1 (%v on %v)", name, r, k.onTint(id), k.tintFill(id))
+			}
+		}
+	}
+}
+
+func TestAnAgentsNameReadsOnItsColorInTheDark(t *testing.T) {
+	k := defaultLook(t, true)
+	for hue := 0; hue < 360; hue++ {
+		if r := contrastOf(k.onHue(cursorInk(hue)), cursorInk(hue)); r < 4.5 {
+			t.Errorf("hue %d: %.1f:1", hue, r)
+		}
+	}
+}

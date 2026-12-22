@@ -200,6 +200,9 @@ func (k Ink) tintFill(id string) ui.Color {
 	if k.machineBar() {
 		return k.Card.Mix(t, 0.28)
 	}
+	if k.Dark {
+		return t.Mix(ui.RGB(0, 0, 0), 0.25) // deep enough for the night's light ink
+	}
 	return t
 }
 
@@ -207,6 +210,9 @@ func (k Ink) tintFill(id string) ui.Color {
 func (k Ink) onTint(id string) ui.Color {
 	if k.machineBar() {
 		return tintOf(id).Mix(k.Ink, 0.55)
+	}
+	if k.Dark {
+		return k.Ink // the night's card is as dark as the tint
 	}
 	return k.Card
 }
