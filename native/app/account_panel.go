@@ -16,7 +16,7 @@ func acctBtn(c *ui.Context, k Ink, label, tone string, disabled bool, do func())
 	case "primary":
 		bg, fg = k.Gold, k.OnGold
 	case "revoke":
-		fg = routeRose
+		fg = k.legible(routeRose)
 	}
 	b := ui.Box(c).Padding(5, 10).Background(bg).Border(2, k.Rule).Shadow(2, 2, 0, 0, k.shadow(k.Rule)).Label(label).Children(func() {
 		ui.Text(c, Caps(label)).Font(Mono).FontSize(8.5).LetterSpacing(0.7).TextColor(fg).NoWrap()
@@ -33,16 +33,16 @@ func accountHint(c *ui.Context, k Ink, message, tone string, w float32) {
 	color := k.Muted
 	switch tone {
 	case "good":
-		color = routeOK
+		color = k.legible(routeOK)
 	case "bad":
-		color = routeRose
+		color = k.legible(routeRose)
 	}
 	ui.Text(c, message).Font(Sans).FontSize(11.5).LineHeight(1.4).TextColor(color).Wrap().Width(w)
 }
 
 func accountAlert(c *ui.Context, k Ink, message string, w float32) {
 	if message != "" {
-		ui.Text(c, message).Font(Sans).FontSize(12).LineHeight(1.4).TextColor(routeRose).Wrap().Width(w)
+		ui.Text(c, message).Font(Sans).FontSize(12).LineHeight(1.4).TextColor(k.legible(routeRose)).Wrap().Width(w)
 	}
 }
 
@@ -133,7 +133,7 @@ func accountSheetFrame(c *ui.Context, k Ink, w, h, width float32, title string, 
 	inner := pw - 34
 	ui.Box(c).Absolute().Left(0).Top(0).Size(w, h).ZIndex(113).Background(ui.RGB(45, 42, 32).Alpha(.32)).
 		AlignItems(ui.Center).Justify(ui.Center).OnClick(closeIt).Children(func() {
-		ui.Column(c).Width(pw).Background(k.Card).Border(2, k.Rule).Shadow(6, 6, 0, 0, k.shadow(k.Gold)).OnClick(func() {}).Label(title).Children(func() {
+		ui.Column(c).Width(pw).Background(k.Card).Border(2, k.Rule).Shadow(6, 6, 0, 0, k.shadow(k.sheetEdge())).OnClick(func() {}).Label(title).Children(func() {
 			ui.Row(c).FillWidth().Padding(14, 15, 6, 15).AlignItems(ui.Center).Gap(10).Children(func() {
 				head()
 				ui.Spacer(c)

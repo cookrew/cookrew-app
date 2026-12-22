@@ -172,7 +172,7 @@ func (l *launchSheet) foot(c *ui.Context, k Ink, s *Store, w float32) {
 	ui.Row(c).Width(w).Margin(10, 0, 0, 0).Padding(8, 10).Gap(8).Background(k.Paper2).Border(1.5, k.Rule).AlignItems(ui.Center).Children(func() {
 		switch {
 		case l.err != "":
-			ui.Text(c, l.err).Font(Sans).FontSize(12).TextColor(routeRose).Wrap().Grow(1)
+			ui.Text(c, l.err).Font(Sans).FontSize(12).TextColor(k.legible(routeRose)).Wrap().Grow(1)
 		case n > 0:
 			word := "changes"
 			if n == 1 {

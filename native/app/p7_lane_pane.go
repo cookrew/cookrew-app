@@ -98,7 +98,7 @@ func p7LaneFact(c *ui.Context, k Ink, text, tone string) {
 	case "warn":
 		fg, edge = k.Ink, k.SealText
 	case "bad":
-		fg, edge = ui.RGB(0x8a, 0x2a, 0x1a), ui.RGB(0xb0, 0x4a, 0x36)
+		fg, edge = k.legible(ui.RGB(0x8a, 0x2a, 0x1a)), ui.RGB(0xb0, 0x4a, 0x36)
 	}
 	ui.Box(c).Height(17).Padding(0, 7).Radius(k.R(3)).InsetShadow(0, 0, 0, 1, edge).Justify(ui.Center).Shrink(0).Children(func() {
 		ui.Text(c, text).Font(Mono).FontSize(10).TextColor(fg).NoWrap().Padding(0, 0, 2, 0) // the mono 1px low here

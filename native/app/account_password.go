@@ -176,9 +176,9 @@ func (s *Store) newPasswordView(c *ui.Context, k Ink, w float32, sec *securityCa
 			// .cr-acct-tag: 62 across, the verdict in it once there is one.
 			ui.Box(c).MinWidth(62).AlignItems(ui.Center).Children(func() {
 				if n.next != "" {
-					tone := routeRose
+					tone := k.legible(routeRose)
 					if strong {
-						tone = routeOK
+						tone = k.legible(routeOK)
 					}
 					ui.Text(c, Caps(passwordStrength(n.next))).Font(Mono).FontSize(8.5).LetterSpacing(.51).TextColor(tone).NoWrap()
 				}

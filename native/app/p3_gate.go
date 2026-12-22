@@ -60,7 +60,7 @@ func gkChip(c *ui.Context, k Ink, label string, sel bool, click func()) ui.Eleme
 		tapButton(ch, k.Ink, k.R(4), false, click)
 	}
 	return ch.Children(func() {
-		ui.Text(c, Caps(label)).Font(Mono).FontSize(8.5).LetterSpacing(.51).TextColor(k.Ink).NoWrap()
+		ui.Text(c, Caps(label)).Font(Mono).FontSize(8.5).LetterSpacing(.51).TextColor(k.inkOn(sel)).NoWrap()
 	})
 }
 
@@ -71,9 +71,9 @@ func gkBand(c *ui.Context, k Ink, variant string, b bandCopy, w float32) {
 	case "402", "403-credit", "403-seat":
 		bg, glyph = k.GoldSoft, k.Seal
 	case "403":
-		bg, glyph = ui.Hex("#f1e4e4"), k.Wait
+		bg, glyph = k.tinted(ui.Hex("#f1e4e4"), routeRose), k.Wait
 	case "open":
-		bg, glyph = ui.Hex("#e7f0e2"), k.Moss
+		bg, glyph = k.tinted(ui.Hex("#e7f0e2"), routeOK), k.Moss
 	}
 	ui.Row(c).FillWidth().Gap(9).Padding(11, 12).AlignItems(ui.Center).Background(bg).BorderWidth(0, 0, 1.5, 0).BorderColor(k.Rule).
 		Key("band-" + variant + b.Said).Children(func() {
@@ -121,7 +121,7 @@ func gkBtn(c *ui.Context, k Ink, label string, primary, disabled bool, click fun
 	}
 	tapButton(b, k.Ink, k.R(6), disabled, click)
 	return b.Children(func() {
-		ui.Text(c, Caps(label)).Font(Mono).FontSize(size).LetterSpacing(gap).TextColor(k.Ink).NoWrap()
+		ui.Text(c, Caps(label)).Font(Mono).FontSize(size).LetterSpacing(gap).TextColor(k.inkOn(primary)).NoWrap()
 	})
 }
 
@@ -139,7 +139,7 @@ func gkFine(c *ui.Context, k Ink, text string) {
 func gkFault(c *ui.Context, k Ink, f payFault, w float32) {
 	bg, edge := k.GoldSoft, k.Rule
 	if f.Voice == "accuse" {
-		bg, edge = ui.Hex("#f1e4e4"), k.Wait
+		bg, edge = k.tinted(ui.Hex("#f1e4e4"), routeRose), k.Wait
 	}
 	ui.Column(c).FillWidth().Margin(8, 12, 8, 12).Padding(8, 10).Background(bg).Border(1.5, edge).Role(ui.RoleStatus).Children(func() {
 		ui.Text(c, f.Title).Font(Mono).FontSize(11.5).FontWeight(700).TextColor(k.Ink).Wrap().Width(w - 20)

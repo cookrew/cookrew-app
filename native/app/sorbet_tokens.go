@@ -67,7 +67,7 @@ func mobileInk(k Ink, width float32) Ink {
 	t := &sorbetPalette{
 		peachA: tint("#F7B48C", "#C98459"), peachB: tint("#F2A070", "#B26A41"),
 		butterA: tint("#FFEDB0", "#C9A64F"), butterB: tint("#FFD27C", "#B0862F"),
-		lilacA: tint("#E6D3FC", "#8F74C4"), lilacB: tint("#D2B3F6", "#7557AE"),
+		lilacA: tint("#E6D3FC", "#A38AD6"), lilacB: tint("#D2B3F6", "#7557AE"),
 		pinkA: tint("#FBC4DA", "#C27A99"), pinkB: tint("#F7A6C6", "#A85D80"),
 		mintA: tint("#CDEBD8", "#6FA98A"), mintB: tint("#A9DBC0", "#4F8A6C"),
 		black: ParseColor("#1B1B1D"), white: ParseColor("#FFFFFF"), shadow: ParseColor("#6B4A2A").Alpha(.14),
@@ -79,12 +79,19 @@ func mobileInk(k Ink, width float32) Ink {
 	k.Hair = tint("#EADFCF", "#3D352D")
 	k.Hair2, k.Rule = k.Hair, k.Hair
 	k.Ink, k.InkSoft = tint("#1B1B1D", "#FBF3E8"), tint("#2E2B28", "#EBE2D6")
-	k.Muted, k.Dim = tint("#756D64", "#A99E91"), tint("#A69C90", "#766C61")
-	k.Gold, k.OnGold, k.GoldSoft = t.black, t.white, k.Paper2
-	k.Seal, k.SealFill, k.SealText, k.OnSeal = k.Ink, t.black, k.Ink, t.white
+	k.Muted, k.Dim = tint("#756D64", "#A99E91"), tint("#A69C90", "#91877A")
+	// A filled thing is the scheme's ink, lettered in the other end: black under white by day,
+	// cream under black at night. Black at night was the ground's own color (owner 12-22).
+	fill, onFill := t.black, t.white
+	if k.Dark {
+		fill, onFill = k.Ink, t.black
+	}
+	k.Gold, k.OnGold, k.GoldSoft = fill, onFill, k.Paper2
+	k.Seal, k.SealFill, k.SealText, k.OnSeal = k.Ink, fill, k.Ink, onFill
 	k.Wait, k.Watch, k.Moss = k.Ink, k.InkSoft, k.InkSoft
-	k.WaitFill, k.OnWait, k.BadgeFill, k.OnBadge = t.black, t.white, t.black, t.white
-	k.Note, k.NoteText, k.Violet, k.VioletSoft = t.butterA, k.Ink, ParseColor("#8B63D9"), t.lilacA
+	k.WaitFill, k.OnWait, k.BadgeFill, k.OnBadge = fill, onFill, fill, onFill
+	k.Note, k.NoteText = t.butterA, t.black
+	k.Violet, k.VioletSoft = tint("#8B63D9", "#B79BF0"), tint("#E6D3FC", "#7557AE")
 	k.Shadow, k.ShadowSm = t.shadow, t.shadow
 	k.Grain, k.Wash = ui.Transparent, ui.Transparent
 	return k

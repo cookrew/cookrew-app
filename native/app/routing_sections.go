@@ -218,7 +218,7 @@ func routeAccount(c *ui.Context, k Ink, q RouteQuota, now float64, w float32) {
 		})
 		switch {
 		case q.Error != nil:
-			routeBad(c, *q.Error, w)
+			routeBad(c, k, *q.Error, w)
 		case q.Kind == "local":
 			ui.Text(c, "local · free").Font(Sans).FontSize(11).TextColor(k.Muted)
 		case q.Kind == "balance":
@@ -250,7 +250,7 @@ func routeAccount(c *ui.Context, k Ink, q RouteQuota, now float64, w float32) {
 					})
 					lc := k.Ink
 					if v.Hot {
-						lc = routeRose
+						lc = k.legible(routeRose)
 					}
 					ui.Text(c, v.Left).Font(Mono).FontSize(11).TextColor(lc).SingleLine().Width(120)
 					ui.Text(c, v.Resets).Font(Mono).FontSize(11).TextColor(k.Muted).SingleLine().Width(110).TextAlign(ui.End)
@@ -342,20 +342,20 @@ func (s *Store) routeRisks(c *ui.Context, k Ink, st *RouteState, w float32) {
 	for _, id := range tunnels {
 		line := "magpie provider rm " + id
 		ui.Row(c).Width(w).Gap(8).AlignItems(ui.Center).Children(func() {
-			routeBad(c, "Remote "+id+" reaches this machine through a local tunnel.", w-200)
+			routeBad(c, k, "Remote "+id+" reaches this machine through a local tunnel.", w-200)
 			routeBtn(c, k, "Remove "+id, false, false, func() { s.runSetupLine(line) })
 		})
 	}
 	for _, id := range managed {
-		routeBad(c, "Remote "+id+" is managed by Cookrew.", w)
+		routeBad(c, k, "Remote "+id+" is managed by Cookrew.", w)
 	}
 	for _, row := range st.PlainRemotes {
-		routeBad(c, "Remote "+row.ID+" ("+row.Host+") is reached without encryption.", w)
+		routeBad(c, k, "Remote "+row.ID+" ("+row.Host+") is reached without encryption.", w)
 	}
 	if rr := st.RemoteRisks; rr != nil {
 		for _, t := range []string{rr.Plain, rr.Loopback} {
 			if t != "" {
-				routeBad(c, t, w)
+				routeBad(c, k, t, w)
 			}
 		}
 	}

@@ -349,7 +349,11 @@ func (s *Store) wallGlass(c *ui.Context, k Ink, wall *workspaceWall, sc wallScre
 		switch {
 		case sc.New:
 			ui.Column(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "+").Font(Mono).FontSize(26).FontWeight(700).LineHeight(1).TextColor(k.Gold)
+				gold := k.Gold
+				if k.sorbet != nil {
+					gold = k.sorbet.white // the wall is dark in both schemes, and this look's gold is black by day
+				}
+				ui.Text(c, "+").Font(Mono).FontSize(26).FontWeight(700).LineHeight(1).TextColor(gold)
 				blank("NEW WORKSPACE")
 			})
 		case shot != nil:

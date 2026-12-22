@@ -129,8 +129,8 @@ func (s *Store) forkNodeRow(c *ui.Context, k Ink, f *teamFork, n *Card, inner fl
 					if choice.Mode == "role" && role != "" {
 						RoleAvatar(c, k, role, 14)
 					}
-					ui.Text(c, Caps(modeChipLabel(choice, role))).Font(Mono).FontSize(8.5).LetterSpacing(.51).TextColor(k.Ink).SingleLine()
-					k.CrGlyph(c, map[bool]string{true: "caret-down", false: "caret-right"}[open], k.Ink, 10)
+					ui.Text(c, Caps(modeChipLabel(choice, role))).Font(Mono).FontSize(8.5).LetterSpacing(.51).TextColor(k.inkOn(choice.Mode == "role")).SingleLine()
+					k.CrGlyph(c, map[bool]string{true: "caret-down", false: "caret-right"}[open], k.inkOn(choice.Mode == "role"), 10)
 				})
 				if len(f.forkDirs) > 1 {
 					cwd := n.Cwd

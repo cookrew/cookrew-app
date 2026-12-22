@@ -50,7 +50,7 @@ func p1KindInk(k Ink, t string) ui.Color {
 	case "create":
 		return k.Moss
 	case "remove":
-		return routeRose
+		return k.legible(routeRose)
 	case "fork":
 		return k.Violet
 	case "switch":

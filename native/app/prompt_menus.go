@@ -195,6 +195,10 @@ func waitRowLook(c *ui.Context, k Ink, L func(float64) float32, v *waitView, i i
 	ch, o := v.choice, v.choice.Options[i]
 	filled := v.sent == i
 	mark := o.Key
+	ink, muted := k.inkOn(filled || o.Role == "submit"), k.Muted
+	if k.sorbet != nil && (filled || o.Role == "submit") {
+		muted = k.OnGold.Alpha(0.75)
+	}
 	switch {
 	case filled:
 		mark = "✓"
@@ -221,9 +225,9 @@ func waitRowLook(c *ui.Context, k Ink, L func(float64) float32, v *waitView, i i
 			var label ui.Element
 			if big {
 				// At a card's scale the lines fall on fractional pixels: set each where Chrome does.
-				label = p4GridLines(c, o.Label, ui.Span{Font: Sans, Size: size, Color: k.Ink}, size*1.3, 0)
+				label = p4GridLines(c, o.Label, ui.Span{Font: Sans, Size: size, Color: ink}, size*1.3, 0)
 			} else {
-				label = ui.Text(c, o.Label).Font(Sans).FontSize(size).LineHeight(1.3).TextColor(k.Ink)
+				label = ui.Text(c, o.Label).Font(Sans).FontSize(size).LineHeight(1.3).TextColor(ink)
 				if k.sorbet != nil {
 					label.Font(k.Face).FontWeight(600)
 				}
@@ -232,7 +236,7 @@ func waitRowLook(c *ui.Context, k Ink, L func(float64) float32, v *waitView, i i
 				label = p1BodyLift(label, size, size*1.3) // Inter at 11.5 in a bar card: Chrome's row, by rule
 			}
 			if o.Detail != nil {
-				ui.Text(c, *o.Detail).Font(Sans).FontSize(L(10)).TextColor(k.Muted)
+				ui.Text(c, *o.Detail).Font(Sans).FontSize(L(10)).TextColor(muted)
 			}
 		})
 		if o.Checked != nil {

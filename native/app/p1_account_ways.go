@@ -168,7 +168,7 @@ func (s *Store) magpieSwitches(c *ui.Context, k Ink, w float32, installed bool) 
 		}
 		ui.Text(c, "Applies at once: the next agent and this screen follow it.").Font(Mono).FontSize(11.5).LineHeight(1.45).TextColor(k.Muted).Wrap().Width(w)
 		if g.liveProblem != "" {
-			routeBad(c, g.liveProblem, w)
+			routeBad(c, k, g.liveProblem, w)
 		}
 	})
 }

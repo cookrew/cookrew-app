@@ -17,6 +17,9 @@ const (
 
 // glowOf is transcript-paper.css's --phos-glow: a deep amber on paper.
 func glowOf(k Ink) ui.Color {
+	if k.Dark && k.sorbet != nil {
+		return k.sorbet.butterA // its Gold is the ink: code and links keep an amber of their own
+	}
 	if k.Dark {
 		return k.Gold
 	}

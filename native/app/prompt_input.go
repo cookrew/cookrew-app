@@ -255,6 +255,9 @@ func (s *Store) trayButton(c *ui.Context, k Ink, phone bool) func(icon, label, t
 		if ring || phone {
 			bg, fg = k.Card, k.InkSoft
 		}
+		if k.sorbet != nil && icon == "speak" && s.pr.voice.on {
+			bg, fg = k.Gold, k.OnGold
+		}
 		b := ui.Box(c).Size(d, d).Margin(m).Shrink(0).Radius(k.R(d / 2)).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			if icon == "Esc" {
 				ui.Text(c, "Esc").Font(Mono).FontSize(11).FontWeight(600).TextColor(fg)
@@ -346,6 +349,9 @@ func (s *Store) promptTrayMore(c *ui.Context, k Ink, shown, phone bool) {
 		d, m, bg, fg = 28, 2, k.Card, k.InkSoft
 	} else if phone {
 		d, m = 28, 2
+	}
+	if k.sorbet != nil && p.voice.on && !shown {
+		fg = k.OnGold // on the gold it is filled with below
 	}
 	more := ui.Box(c).Size(d, d).Margin(m).Shrink(0).Radius(k.R(d / 2)).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 		k.Glyph(c, "more-tools", fg, 13)

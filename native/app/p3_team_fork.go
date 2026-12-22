@@ -56,8 +56,8 @@ func p3ForkButton(c *ui.Context, k Ink, label, icon string, primary, disabled bo
 	tapFeel(ui.Row(c).Height(20).Padding(0, 8).Gap(6).AlignItems(ui.Center).Radius(k.R(5)).Background(bg).Border(1, border).
 		Label(label).Disabled(disabled).OnClick(click), k.Ink, k.R(5)).Children(func() {
 		if icon != "" {
-			k.CrGlyph(c, icon, k.Ink, 12)
+			k.CrGlyph(c, icon, k.inkOn(primary), 12)
 		}
-		ui.Text(c, label).Font(Mono).FontSize(8.5).LetterSpacing(.68).TextColor(k.Ink).NoWrap()
+		ui.Text(c, label).Font(Mono).FontSize(8.5).LetterSpacing(.68).TextColor(k.inkOn(primary)).NoWrap()
 	})
 }

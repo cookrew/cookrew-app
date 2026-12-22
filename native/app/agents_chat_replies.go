@@ -286,6 +286,7 @@ func (s *Store) chatPromptBubble(c *ui.Context, k Ink, ws *FleetWorkspace, a Fle
 				}
 			}
 			bubble.Children(func() {
+				k := k.onPastel()
 				// The words never shape wider than the bubble's inside (owner 12-18 L302: a folded
 				// prompt ran past the bubble's right edge on the S24 and the press clip cut it).
 				inside := max(1, maxW-2*padX)
@@ -337,8 +338,8 @@ func (s *Store) promptSpeaker(ws *FleetWorkspace, p roundPrompt) (*FleetAgent, s
 // personBadge is a person's face beside their words: their initials in a round (as a waiting word's).
 func personBadge(c *ui.Context, k Ink, who string) {
 	if k.sorbet != nil {
-		ui.Box(c).Size(26, 26).Radius(k.R(13)).Background(k.sorbet.black).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			ui.Text(c, consoleInitials(who)).Font(sorbetHeavy).FontSize(sorbetBadge).TextColor(k.sorbet.white).NoWrap()
+		ui.Box(c).Size(26, 26).Radius(k.R(13)).Background(k.SealFill).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			ui.Text(c, consoleInitials(who)).Font(sorbetHeavy).FontSize(sorbetBadge).TextColor(k.OnSeal).NoWrap()
 		})
 		return
 	}

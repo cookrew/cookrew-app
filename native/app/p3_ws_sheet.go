@@ -32,7 +32,7 @@ func p3WsSay(c *ui.Context, k Ink, text, tone string, inner float32) {
 	case "quiet":
 		col, alpha = k.InkSoft, .7
 	case "refused":
-		col = ui.Hex("#b3261e")
+		col = k.legible(p1Danger)
 	}
 	ui.Text(c, text).Font(Sans).FontSize(12).LineHeight(1.4).TextColor(col).Opacity(alpha).Wrap().Width(inner)
 }

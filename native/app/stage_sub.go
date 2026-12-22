@@ -189,7 +189,7 @@ func (s *Store) subagentSheet(c *ui.Context, k Ink, parent *FleetAgent, card dec
 				case "running":
 					col = k.Wait
 				case "failed":
-					col = ui.Hex("#b3392f")
+					col = k.legible(ui.Hex("#b3392f"))
 				}
 				small := func(t string, col ui.Color) {
 					ui.Text(c, Caps(t)).Font(Mono).FontSize(10.5).LetterSpacing(1.05).TextColor(col).NoWrap()

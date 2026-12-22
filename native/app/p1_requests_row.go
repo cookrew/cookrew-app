@@ -64,7 +64,7 @@ func (s *Store) requestRow(c *ui.Context, k Ink, w float32, row requestRow) {
 				if p.rowNote[0] == id {
 					// .cr-acct-rownote: a refused answer belongs to its row.
 					ui.Box(c).Width(inner).Margin(6, 0, 0, 0).Padding(6, 9).Border(1, routeRose).Background(ui.RGB(220, 38, 38).Alpha(.06)).Children(func() {
-						ui.Text(c, p.rowNote[1]).Font(Mono).FontSize(11).TextColor(routeRose).Wrap().Width(inner - 18)
+						ui.Text(c, p.rowNote[1]).Font(Mono).FontSize(11).TextColor(k.legible(routeRose)).Wrap().Width(inner - 18)
 					})
 				}
 			})
