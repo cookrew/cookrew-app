@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/cookrew/cookrew-app/native/app"
@@ -118,8 +119,9 @@ type macReacher interface{ ReachMac(src source.CardCookies) }
 type sharedStore interface{ SharedStore() }
 
 type viewHooks struct {
-	ready    func()
-	willGo   func(userInitiated bool)
+	ready func()
+	// willGo hears a navigation the page starts itself; false refuses it.
+	willGo   func(userInitiated bool) bool
 	went     func(url string)
 	loaded   func()
 	procGone func()
@@ -160,6 +162,8 @@ type nativePage struct {
 	userNav time.Time // when the person last started a navigation in it
 	dropped bool
 	failed  string // why its page could not load; "" while it loads or loaded (native_always.go)
+	// sealed: its page may not navigate of itself (app.NativeCard.Sealed); read on the web view's thread.
+	sealed atomic.Bool
 	// A sheet over the stage (native_always.go · frozen): since when, and a picture being taken.
 	frozenSince time.Time
 	capturing   bool
@@ -222,6 +226,7 @@ func (n *nativeSet) Show(c *ui.Context, card app.NativeCard, w, h, radius float3
 		n.pages[card.ID] = p
 	}
 	p.setCookies(card.Cookies)
+	p.sealed.Store(card.Sealed)
 	p.follow, p.shownAt = card.Navigated, time.Now()
 	if p.view == nil {
 		if !p.making {
@@ -329,10 +334,14 @@ func (n *nativeSet) make(p *nativePage, host nativeHost, url, html string) {
 		made.Sub(began).Milliseconds(), len(list), time.Since(made).Milliseconds())
 	view.Listen(viewHooks{
 		ready: func() { n.update(func() { p.ready = true; n.syncHeld(p) }) },
-		willGo: func(user bool) {
+		willGo: func(user bool) bool {
+			if p.sealed.Load() {
+				return false
+			}
 			if user {
 				n.update(func() { p.userNav = time.Now() })
 			}
+			return true
 		},
 		went:   func(to string) { n.update(func() { p.failed = ""; n.navigated(p, to) }) },
 		failed: func(reason string) { n.update(func() { p.failed = reason }) },
@@ -691,6 +700,19 @@ func (h mygoHost) NewView(card string) (nativeView, error) {
 	return &mygoView{view: view, session: session, storeID: mygoStoreID(name)}, nil
 }
 
+// NewSealedView is NewView with preload run at the start of every frame (sealedHost).
+func (h mygoHost) NewSealedView(card, preload string) (nativeView, error) {
+	name := "cookrew-card-" + card
+	session := mygo.NewSession(name)
+	view, err := h.w.NewWebView(mygo.WebViewOptions{
+		Page: mygo.PageOptions{Session: session, Untrusted: true, PreloadScript: preload, PreloadAllFrames: true},
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &mygoView{view: view, session: session, storeID: mygoStoreID(name)}, nil
+}
+
 type mygoView struct {
 	view    *mygo.WebView
 	session *mygo.Session
@@ -768,7 +790,11 @@ func (v *mygoView) Gone() bool { return v.view.IsDestroyed() }
 func (v *mygoView) Listen(h viewHooks) {
 	page := v.view.Page()
 	page.OnDOMReady(h.ready)
-	page.OnWillNavigate(func(e *mygo.NavigateEvent) { h.willGo(e.UserInitiated) })
+	page.OnWillNavigate(func(e *mygo.NavigateEvent) {
+		if !h.willGo(e.UserInitiated) {
+			e.PreventDefault()
+		}
+	})
 	page.OnDidNavigate(h.went)
 	page.OnDidFinishLoad(h.loaded)
 	page.OnRenderProcessGone(func(string) { h.procGone() })

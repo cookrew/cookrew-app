@@ -58,6 +58,17 @@ type fileFetch struct {
 	size  int64
 	done  atomic.Int64 // bytes here so far, written by the fetch as they land
 	hand  bool         // asked for by a press: handed to the system when it is here
+	// sealedPage is page with the network off (withNetworkOff), made the first time a foreign card shows it.
+	sealedPage string
+	sealedMade bool
+}
+
+// sealed is the page with the network off, made once (UI thread).
+func (f *fileFetch) sealed() string {
+	if !f.sealedMade {
+		f.sealedPage, f.sealedMade = withNetworkOff(f.page), true
+	}
+	return f.sealedPage
 }
 
 // fileProgressEvery is how often a card draws a running fetch's progress.
@@ -106,13 +117,13 @@ func (s *Store) fileView(c *ui.Context, k Ink, card *Card, w, h float32) {
 		nc := NativeCard{ID: card.ID, URL: u.String()}
 		// A page someone else sent (an outside harness, a room member's agent) runs with the network off here
 		// too: given whole, under the policy, never opened from disk where it could reach out.
-		if foreignPage(card, kind) {
+		if foreignPage(card, kind, s.member != nil) {
 			page, err := foreignPages.of(f.Hash, func() (string, error) { return foreignPageOf(local, f.Name, os.ReadFile) })
 			if err != nil {
 				s.fileFace(c, k, card, w, h)
 				return
 			}
-			nc = NativeCard{ID: card.ID, URL: "about:blank#" + f.Hash, HTML: page}
+			nc = NativeCard{ID: card.ID, URL: "about:blank#" + f.Hash, HTML: page, Sealed: true}
 		}
 		if !s.Native.Show(c, nc, w, h, k.R(10), s.nativeHeld, over) {
 			nativeLoading(c, k, w, h)
@@ -124,6 +135,9 @@ func (s *Store) fileView(c *ui.Context, k Ink, card *Card, w, h float32) {
 	case "ready":
 		// Its name is its hash: the same bytes are never loaded twice into one view.
 		nc := NativeCard{ID: card.ID, URL: "about:blank#" + f.Hash, HTML: got.page}
+		if foreignPage(card, kind, s.member != nil) {
+			nc.HTML, nc.URL, nc.Sealed = got.sealed(), "about:blank#sealed-"+f.Hash, true
+		}
 		if !s.Native.Show(c, nc, w, h, k.R(10), s.nativeHeld, over) {
 			nativeLoading(c, k, w, h)
 		}
@@ -290,10 +304,12 @@ func fetchedPath(hash, name string) (string, error) {
 	return filepath.Join(dir, "cookrew-files", filepath.Base(hash), filepath.Base(name)), nil
 }
 
-// foreignPage is whether a file card's page came from someone else: an artifact marked from an outside
-// harness or a room member, shown as a page (html). The owner's own agents' pages open from disk as before.
-func foreignPage(card *Card, kind string) bool {
-	return kind == "html" && card.Artifact != nil && card.Artifact.From != ""
+// foreignPage is whether a file card's page came from someone else, and so runs sealed (network off, no
+// navigation of its own): an artifact marked from an outside harness or a room member's agent, or any page
+// a room member's app shows (all of it is the room's, none the member's own). The owner's own agents'
+// pages, on the owner's desk and the owner's phone alike, open as they always did.
+func foreignPage(card *Card, kind string, member bool) bool {
+	return kind == "html" && (member || card.Artifact != nil && card.Artifact.From != "")
 }
 
 // pageCache keeps the few foreign pages last shown, by their bytes' hash (UI thread only): a view is built
@@ -325,12 +341,39 @@ func foreignPageOf(path, name string, read func(string) ([]byte, error)) (string
 	if err != nil {
 		return "", err
 	}
-	return filePage("html", name, data), nil
+	return withNetworkOff(filePage("html", name, data)), nil
 }
 
 // pageNetworkOff is the policy a fetched page runs under (owner 12-22, decision 4: an artifact's
 // script may run, with the network off): it reaches nothing, posts nothing and frames nothing.
-const pageNetworkOff = `<meta http-equiv="Content-Security-Policy" content="connect-src 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'">`
+//
+// Everything is refused by default-src; the page's own inline script and style run, and pictures, fonts
+// and sound come only from data: or blob: (made in the page itself). A meta policy cannot stop the page
+// leaving: that is the web view's (NativeCard.Sealed refuses every navigation of such a page).
+const pageNetworkOff = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; ` +
+	`script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data: blob:; ` +
+	`media-src data: blob:; form-action 'none'; base-uri 'none'">` + pageNoPeers
+
+// pageNoPeers takes WebRTC from a sealed page, which no content policy reaches (a STUN request leaves
+// over UDP whatever the policy says; WebKit ignores CSP's webrtc directive): the peer-connection
+// constructors are made undefined, for good, in the page and in every frame it reaches through an
+// element. It runs before anything of the page's own. NoPeersScript is the same as a web view's
+// preload for every frame (native_seed.go · sealedHost), which also reaches a frame the page opens by
+// index or with srcdoc.
+const NoPeersScript = `(()=>{const N=['RTCPeerConnection','webkitRTCPeerConnection','RTCDataChannel',` +
+	`'RTCRtpTransceiver','RTCRtpSender','RTCRtpReceiver','RTCIceTransport','RTCDtlsTransport','RTCSctpTransport'];` +
+	`const seal=w=>{try{if(w&&!w.__crSealed){for(const n of N)if(n in w)Object.defineProperty(w,n,{value:undefined,writable:false,configurable:false});` +
+	`Object.defineProperty(w,'__crSealed',{value:true});guard(w)}}catch(e){}return w};` +
+	`const guard=w=>{for(const C of [w.HTMLIFrameElement,w.HTMLFrameElement,w.HTMLObjectElement,w.HTMLEmbedElement]){if(!C)continue;` +
+	`for(const k of ['contentWindow','contentDocument']){const d=Object.getOwnPropertyDescriptor(C.prototype,k);if(!d||!d.get)continue;` +
+	`Object.defineProperty(C.prototype,k,{configurable:false,get(){const v=d.get.call(this);if(v)seal(k==='contentWindow'?v:v.defaultView);return v}})}}};` +
+	`seal(window)})()`
+
+const pageNoPeers = `<script>` + NoPeersScript + `</script>`
+
+// NetworkOffPage is page as a sealed card shows it, with the network off (withNetworkOff): for the window
+// probe that loads it in a real web view (sealprobe_test.go).
+func NetworkOffPage(page string) string { return withNetworkOff(page) }
 
 // withNetworkOff puts pageNetworkOff in the page's head: after its doctype, so the page keeps its mode.
 func withNetworkOff(page string) string {
@@ -350,7 +393,7 @@ func filePage(kind, name string, data []byte) string {
 	const head = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">`
 	switch kind {
 	case "html":
-		return withNetworkOff(string(data))
+		return string(data)
 	case "image":
 		mt := mime.TypeByExtension(strings.ToLower(filepath.Ext(name)))
 		if mt == "" {

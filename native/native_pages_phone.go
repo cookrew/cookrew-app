@@ -102,6 +102,17 @@ func (h phoneHost) NewSeededView(_, preload string) (nativeView, error) {
 	return &phoneView{mygoView: &mygoView{view: view}}, nil
 }
 
+// NewSealedView is a view whose every frame runs preload at its start (sealedHost).
+func (h phoneHost) NewSealedView(_, preload string) (nativeView, error) {
+	view, err := h.w.NewWebView(mygo.WebViewOptions{
+		Page: mygo.PageOptions{Untrusted: true, DevTools: pageDevTools(mygo.App.Version()), PreloadScript: preload, PreloadAllFrames: true},
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &phoneView{mygoView: &mygoView{view: view}}, nil
+}
+
 // phoneView is a card's web view on a phone: MyGo's, its cookies the default store's.
 type phoneView struct {
 	*mygoView

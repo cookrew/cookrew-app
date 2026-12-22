@@ -85,6 +85,10 @@ type NativeCard struct {
 	// HTML, when set, is the page itself, loaded as is (a file artifact a
 	// phone fetched, file_view.go): URL is then only its name, which a change of reloads it.
 	HTML string
+	// Sealed: the page stays where it was loaded. Every navigation it starts itself (a link, location=,
+	// a meta refresh) is refused, so a page someone else sent cannot leave to tell anyone what it holds
+	// (file_view.go · foreignPage). Loading another card's page is not its own navigation.
+	Sealed bool
 	// Cookies is where the card's logins come from and go back to.
 	Cookies source.CardCookies
 	// Navigated: the page went somewhere of itself (a link the person

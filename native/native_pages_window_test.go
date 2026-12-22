@@ -442,3 +442,26 @@ func TestSettingACardsCookiesNeverFreezesTheUIThread(t *testing.T) {
 		t.Fatal("the UI thread froze while the card's cookies were set")
 	}
 }
+
+// A sealed page (a page someone else sent) navigates nowhere of itself; an ordinary card's page does.
+func TestASealedPageIsRefusedEveryNavigationOfItsOwn(t *testing.T) {
+	r, a := newWindowRig(t)
+	draw := func(sealed bool) {
+		ui.Render(func(c *ui.Context) {
+			r.set.Show(c, app.NativeCard{ID: "c1", URL: "about:blank#h1", HTML: "<p>x</p>", Sealed: sealed}, 400, 300, 8, false, func() {})
+		}, 400, 300, 1)
+	}
+	draw(true)
+	r.q.drainUntil(t, "the view made", func() bool { p := r.set.pages["c1"]; return p != nil && p.view != nil })
+	v := a.made()[0]
+	v.mu.Lock()
+	h := v.hooks
+	v.mu.Unlock()
+	if h.willGo(true) || h.willGo(false) {
+		t.Fatal("a sealed page was let navigate")
+	}
+	draw(false)
+	if !h.willGo(true) {
+		t.Fatal("an ordinary page was refused a navigation")
+	}
+}

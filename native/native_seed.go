@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"github.com/cookrew/cookrew-app/native/app"
 	"log"
 	"time"
 
@@ -47,7 +48,16 @@ func seedScript(st *source.PageStorage) string {
 
 // newView makes the card's web view in host, seeded with its page's storage
 // where host can and the card's line gives it (off the UI thread).
+// sealedHost is a window whose web views can run a script at the start of every frame, the page's and
+// its iframes' alike: a sealed page's view (app.NativeCard.Sealed), where it takes WebRTC away.
+type sealedHost interface {
+	NewSealedView(card, preload string) (nativeView, error)
+}
+
 func (n *nativeSet) newView(p *nativePage, host nativeHost) (nativeView, error) {
+	if sealed, ok := host.(sealedHost); ok && p.sealed.Load() {
+		return sealed.NewSealedView(p.card, app.NoPeersScript)
+	}
 	if seeded, ok := host.(seededHost); ok {
 		if script := n.seedFor(p); script != "" {
 			return seeded.NewSeededView(p.card, script)
