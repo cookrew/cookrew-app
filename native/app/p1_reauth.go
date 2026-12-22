@@ -137,7 +137,7 @@ func p1SmBtn(c *ui.Context, k Ink, label string, primary, disabled bool, do func
 		bg, line = k.Gold, ui.Transparent
 	}
 	b := ui.Row(c).Height(20).Padding(0, 8).Radius(k.R(5)).Background(bg).Border(1, line).AlignItems(ui.Center).Label(label).Children(func() {
-		ui.Text(c, Caps(label)).Font(Mono).FontSize(8.5).LetterSpacing(.68).TextColor(k.Ink).NoWrap()
+		ui.Text(c, Caps(label)).Font(Mono).FontSize(8.5).LetterSpacing(.68).TextColor(k.inkOn(primary)).NoWrap()
 	})
 	if disabled {
 		b.Opacity(.35) // .cr-btn:disabled

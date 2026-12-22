@@ -234,10 +234,10 @@ func (s *Store) magpieSheetSwitches(c *ui.Context, k Ink, l *launchSheet, w floa
 		})
 	}, settingsRow)
 	if g.pageProblem != "" {
-		routeBad(c, g.pageProblem, w)
+		routeBad(c, k, g.pageProblem, w)
 	}
 	if g.liveProblem != "" {
-		routeBad(c, g.liveProblem, w)
+		routeBad(c, k, g.liveProblem, w)
 	}
 }
 

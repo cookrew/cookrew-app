@@ -69,7 +69,7 @@ func boardTick(c *ui.Context, k Ink, on bool) {
 	// align-self: center in the row; the ink's 1px rule.
 	ui.Box(c).Size(16, 16).Background(bg).InsetShadow(0, 0, 0, 1, k.Rule).AlignSelf(ui.Center).Shrink(0).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 		if on {
-			ui.Text(c, "✓").Font(Mono).FontSize(9).TextColor(k.Ink)
+			ui.Text(c, "✓").Font(Mono).FontSize(9).TextColor(k.primaryInk())
 		}
 	})
 }

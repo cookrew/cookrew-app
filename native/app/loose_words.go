@@ -420,6 +420,7 @@ func (s *Store) looseBubble(c *ui.Context, k Ink, w source.LooseWord, width floa
 				bubble.InsetShadow(0, 0, 0, 1, k.Hair2)
 			}
 			bubble.Children(func() {
+				k := k.onPastel()
 				text := ui.Text(c, w.Text).FontSize(chatBubbleFontSize).TextColor(k.Ink).Wrap().MaxLines(12).Shrink(1)
 				if k.sorbet != nil {
 					text.FontSize(sorbetBody).LineHeight(1.35).TextColor(k.sorbet.black)

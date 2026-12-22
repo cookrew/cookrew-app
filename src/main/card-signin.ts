@@ -187,6 +187,21 @@ export function writeStorageScript(storage: PageStorage): string {
   return `(() => { if (location.origin !== ${JSON.stringify(storage.origin)}) return -1; const items = ${JSON.stringify(storage.items)}; let n = 0; for (const [k, v] of items) { try { localStorage.setItem(k, v); n++ } catch {} } return n })()`
 }
 
+/**
+ * Whether the desktop web view's storage holds a sign-in the card's Chrome lacks: it brings more
+ * keys than the page has that it does not. Its session can be the older of the two (12-22: a view
+ * opened after a day wrote a dead Telegram session into Chrome) or signed out, and its storage must
+ * not then replace a sign-in made in Chrome since. A phone's view is seeded from Chrome: never older.
+ */
+export function bringsMore(before: unknown, storage: PageStorage): boolean {
+  const items = (before as { items?: unknown } | null)?.items
+  const had = new Set<unknown>(Array.isArray(items) ? items.map((item) => (Array.isArray(item) ? item[0] : undefined)) : [])
+  const brought = new Set<unknown>(storage.items.map(([key]) => key))
+  const added = [...brought].filter((key) => !had.has(key)).length
+  const lost = [...had].filter((key) => !brought.has(key)).length
+  return added > lost
+}
+
 /** Whether storage writes a key the page had none of (before: READ_STORAGE_SCRIPT's answer, read just before). */
 export function addsKeys(before: unknown, storage: PageStorage): boolean {
   const items = (before as { items?: unknown } | null)?.items

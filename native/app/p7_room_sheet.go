@@ -453,7 +453,7 @@ func p7RoomSay(c *ui.Context, k Ink, text, tone string, inner float32) {
 	case "quiet":
 		col, alpha = k.InkSoft, .7
 	case "refused":
-		col = ui.Hex("#b3261e")
+		col = k.legible(p1Danger)
 	}
 	p1BodyLift(ui.Text(c, text).Font(Sans).FontSize(12).FixedLineHeight(p7BodyLine).TextColor(col).Opacity(alpha).Width(inner), 12, p7BodyLine)
 }

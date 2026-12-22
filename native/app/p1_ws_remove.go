@@ -67,7 +67,7 @@ func (s *Store) workspaceRemoveSheet(c *ui.Context, k Ink, w, h float32) {
 				}
 			}
 			if r.problem != "" {
-				line(r.problem, p1Danger, inner)
+				line(r.problem, k.legible(p1Danger), inner)
 			}
 			ui.Row(c).Width(inner).Height(26).Gap(6).Children(func() {
 				off := r.busy || r.plan == nil

@@ -452,7 +452,7 @@ import { ArtifactError } from './artifact-book'
 import { ARTIFACT_TOOLS } from './artifact-tools'
 import { createGuideBook } from './guide-book'
 import { cookiesForNative, cookiesFromNative, type NativeCookieDeps } from './native-card-cookies'
-import { addsKeys, liveStorage, READ_STORAGE_SCRIPT, writeCardSignin, writeStorageScript, type CardSigninDeps } from './card-signin'
+import { addsKeys, bringsMore, liveStorage, READ_STORAGE_SCRIPT, writeCardSignin, writeStorageScript, type CardSigninDeps, type PageStorage } from './card-signin'
 import { NativePages } from './native-page-driver'
 import { HeadlessBrowserCommandEngine, withActiveUrl } from './headless-browser-command'
 import { browserForCaller, keptBrowsers } from './browser-reach'
@@ -8739,6 +8739,17 @@ async function runJarSync(): Promise<void> {
 }
 scheduleJarSync(30_000)
 // Kumomado's sync_once on this Mac: every minute, what changed in a running card reaches the others.
+/** Write a web view's localStorage into the card's page (on its origin only), when takes says so of what the page has. */
+async function writeCardStorage(cardId: string, storage: PageStorage, takes: (before: unknown) => boolean): Promise<number> {
+  const live = browserManager.peek(cardId) ?? (await browserManager.get(cardId))
+  const before = live ? await liveStorage(() => live.evaluate(READ_STORAGE_SCRIPT), storage.origin) : null
+  if (!live || before === null || !takes(before)) return 0
+  const n = await live.evaluate(writeStorageScript(storage))
+  // A sign-in arrives as keys the page lacked (Telegram's user_auth): a page that read its storage at load shows it only once reloaded.
+  if (typeof n === 'number' && n > 0 && addsKeys(before, storage)) void live.evaluate('setTimeout(() => location.reload(), 0)').catch(() => undefined)
+  return typeof n === 'number' && n > 0 ? n : 0
+}
+
 /**
  * A card's real page on the owner's phone, signed in (card-signin.ts, native/native_pages_phone.go): one site's
  * cookies out, and the phone's sign-in back into the card, the jar and the owner's other cards.
@@ -8765,15 +8776,7 @@ const cardSigninDeps: CardSigninDeps = {
     return live ? liveStorage(() => live.evaluate(READ_STORAGE_SCRIPT), origin) : null
   },
   // The phone's sign-in kept in localStorage, back into the card's page (on its origin only).
-  writeStorage: async (cardId, storage) => {
-    const live = browserManager.peek(cardId) ?? (await browserManager.get(cardId))
-    const before = live ? await liveStorage(() => live.evaluate(READ_STORAGE_SCRIPT), storage.origin) : null
-    if (!live || before === null) return 0
-    const n = await live.evaluate(writeStorageScript(storage))
-    // A sign-in arrives as keys the page lacked (Telegram's user_auth): a page that read its storage at load shows it only once reloaded.
-    if (typeof n === 'number' && n > 0 && addsKeys(before, storage)) void live.evaluate('setTimeout(() => location.reload(), 0)').catch(() => undefined)
-    return typeof n === 'number' && n > 0 ? n : 0
-  }
+  writeStorage: (cardId, storage) => writeCardStorage(cardId, storage, () => true)
 }
 setInterval(() => void signinShare.sweep().catch((error) => console.error('[cookrew] sign-in jar: sweep failed:', error)), 60_000).unref()
 
@@ -12381,7 +12384,11 @@ function registerIpc(handlers: RestoreHandlers): void {
   // (12-20: Telegram signed in on the desktop card, on its sign-in page for the agents). Owner only.
   ipcMain.handle('browser:native-storage-save', ownerOnly(async (browserId: unknown, storage: unknown) => {
     if (typeof browserId !== 'string' || !nativeCookieDeps.isCard(browserId)) return { reason: 'not_a_card' }
-    return writeCardSignin(cardSigninDeps, browserId, [], storage)
+    const wrote = await writeCardSignin(
+      { ...cardSigninDeps, writeStorage: (cardId, given) => writeCardStorage(cardId, given, (before) => bringsMore(before, given)) },
+      browserId, [], storage)
+    // Not taken: said, so the app offers it again the next time the card leaves the screen.
+    return 'stored' in wrote && wrote.stored === 0 ? { reason: 'not_taken' } : wrote
   }))
   // Which cards the desktop's web views hold, and what they answered an agent (native-page-driver.ts). Owner only.
   ipcMain.handle('browser:native-held', ownerOnly((cards: unknown) => nativePages.hold(cards)))

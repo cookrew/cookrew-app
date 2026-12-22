@@ -144,11 +144,11 @@ func (s *Store) eventToastCard(c *ui.Context, k Ink, t *eventToast, showWs bool,
 			fg, bg := k.InkSoft, k.Paper2
 			switch kindFor(t.typ) {
 			case "create":
-				fg, bg = k.Moss, ui.RGB(0xee, 0xf7, 0xea)
+				fg, bg = k.Moss, k.tinted(ui.RGB(0xee, 0xf7, 0xea), routeOK)
 			case "remove":
-				fg, bg = k.Wait, ui.RGB(0xfb, 0xec, 0xec)
+				fg, bg = k.Wait, k.tinted(ui.RGB(0xfb, 0xec, 0xec), routeRose)
 			case "fork":
-				fg, bg = k.Violet, ui.RGB(0xf2, 0xef, 0xf8)
+				fg, bg = k.Violet, k.tinted(ui.RGB(0xf2, 0xef, 0xf8), k.Violet)
 			case "switch":
 				fg, bg = k.Gold, k.GoldSoft
 			}

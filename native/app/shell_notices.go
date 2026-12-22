@@ -179,7 +179,7 @@ func noticeButton(c *ui.Context, k Ink, label string, primary, disabled bool, cl
 		bg, border = k.Gold, k.Rule
 	}
 	b := ui.Box(c).Height(23).Padding(0, 9).Background(bg).InsetShadow(0, 0, 0, 1, border).Justify(ui.Center).Label(label).Children(func() {
-		ui.Text(c, label).Font(Mono).FontSize(10).FontWeight(700).LetterSpacing(0.4).TextColor(k.Ink).NoWrap()
+		ui.Text(c, label).Font(Mono).FontSize(10).FontWeight(700).LetterSpacing(0.4).TextColor(k.inkOn(primary)).NoWrap()
 	})
 	tapButton(b, k.Ink, 0, disabled, click)
 }

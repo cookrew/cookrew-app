@@ -162,9 +162,9 @@ func fieldRowNoLabel(c *ui.Context, k Ink, view fieldView, w float32, input func
 func toneInk(k Ink, tone string) ui.Color {
 	switch tone {
 	case "good":
-		return routeOK
+		return k.legible(routeOK)
 	case "bad":
-		return routeRose
+		return k.legible(routeRose)
 	}
 	return k.Muted
 }

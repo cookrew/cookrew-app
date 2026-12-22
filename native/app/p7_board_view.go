@@ -100,7 +100,7 @@ func p7Button(c *ui.Context, k Ink, label string, primary, disabled bool, click 
 	}
 	b := ui.Box(c).Height(20).Padding(0, 9).Radius(k.R(5)).Background(bg).InsetShadow(0, 0, 0, 1, edge).AlignItems(ui.Center).Justify(ui.Center).
 		Shrink(0).Label(label).Children(func() {
-		ui.Text(c, Caps(label)).Font(Mono).FontSize(8.5).LetterSpacing(.68).TextColor(k.Ink).NoWrap()
+		ui.Text(c, Caps(label)).Font(Mono).FontSize(8.5).LetterSpacing(.68).TextColor(k.inkOn(primary)).NoWrap()
 	})
 	return tapButton(b, k.Ink, k.R(5), disabled, click)
 }

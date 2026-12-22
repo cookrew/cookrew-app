@@ -283,6 +283,9 @@ func (s *Store) translationStrip(c *ui.Context, k Ink, agent string, w float32, 
 	fg := phos
 	if t.err != "" {
 		fg = k.GoldSoft
+		if k.sorbet != nil {
+			fg = k.Ink // its GoldSoft is a paper, not a color to write in
+		}
 	}
 	var say string
 	switch {

@@ -120,6 +120,40 @@ func TestAViewOutOfSightGivesItsCardBackToChrome(t *testing.T) {
 	}
 }
 
+// Owner 12-22: a QR code scanned in the TG card signed its view in with no page
+// load, so its Chrome never got the sign-in; the Mac locked, and agents were
+// sent to a Chrome on the sign-in page.
+func TestASignInWithNoPageLoadReachesChromeBeforeTheCardDoes(t *testing.T) {
+	r, v := shownCard(t)
+	mac := &storageSaver{chrome: r.chrome}
+	view := &storageView{fakeView: v, answer: `{"origin":"https://example.com","items":[["user_auth","scanned"]]}`}
+	p := r.set.pages["c1"]
+	p.setCookies(mac)
+	p.view = view
+	r.set.syncHeld(p)
+	r.set.Held()
+	if mac.count() != 0 {
+		t.Fatal("sent while the view is in sight")
+	}
+	unsee := func(unseen bool) { v.mu.Lock(); v.unseen = unseen; v.mu.Unlock() }
+	unsee(true)
+	if len(r.set.Held()) != 1 {
+		t.Fatal("the card went to Chrome before its sign-in could")
+	}
+	r.q.drainUntil(t, "the sign-in sent", func() bool { return mac.count() == 1 })
+	view.answer = `{"origin":"https://example.com","items":[["user_auth","again"]]}`
+	r.set.Held()
+	time.Sleep(20 * time.Millisecond)
+	if mac.count() != 1 {
+		t.Fatal("sent more than once while out of sight")
+	}
+	unsee(false)
+	r.set.Held()
+	unsee(true)
+	r.set.Held()
+	r.q.drainUntil(t, "sent again the next time it leaves", func() bool { return mac.count() == 2 })
+}
+
 func TestAnAgentsStepsRunInTheWebView(t *testing.T) {
 	r, v := shownCard(t)
 	if got, err := r.run(t, "c1", app.NativeOp{Op: "eval", Expr: "document.title"}); err != nil || got != "evaluated" {

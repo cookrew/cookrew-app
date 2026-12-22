@@ -63,8 +63,8 @@ func changesBody(c *ui.Context, k Ink, r shareReview, inner, h float32) {
 			for _, f := range r.Files {
 				ui.Row(c).FillWidth().Height(14).Gap(8).Key("file-" + f.Path).Children(func() {
 					ui.Text(c, f.Path).Font(Mono).FontSize(11).LineHeight(1.25).TextColor(k.Ink).Wrap().Grow(1).MinWidth(0).Width(inner - 96)
-					ui.Text(c, shareCount(f.Adds, "+")).Font(Mono).FontSize(11).LineHeight(1.25).TextColor(ui.Hex("#2e7d32"))
-					ui.Text(c, shareCount(f.Dels, "−")).Font(Mono).FontSize(11).LineHeight(1.25).TextColor(ui.Hex("#b3261e"))
+					ui.Text(c, shareCount(f.Adds, "+")).Font(Mono).FontSize(11).LineHeight(1.25).TextColor(k.legible(ui.Hex("#2e7d32")))
+					ui.Text(c, shareCount(f.Dels, "−")).Font(Mono).FontSize(11).LineHeight(1.25).TextColor(k.legible(p1Danger))
 				})
 			}
 		})

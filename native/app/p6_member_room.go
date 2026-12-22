@@ -225,7 +225,7 @@ func (s *Store) p6MemberRoomView(c *ui.Context, k Ink, w, h float64) {
 		})
 		if sentence != "" {
 			ui.Box(c).Absolute().Left(0).Top(fh-box-say).Size(half-1, say).Padding(4, 14).Children(func() {
-				p1BodyLift(ui.Text(c, p7ChatErrorSentence(sentence, owner)).Font(Sans).FontSize(12).FixedLineHeight(16).TextColor(ui.Hex("#b3261e")).NoWrap(), 12, 16)
+				p1BodyLift(ui.Text(c, p7ChatErrorSentence(sentence, owner)).Font(Sans).FontSize(12).FixedLineHeight(16).TextColor(k.legible(p1Danger)).NoWrap(), 12, 16)
 			})
 		} else {
 			steadyGap(c)
@@ -488,7 +488,7 @@ func (s *Store) p6BrowserCard(c *ui.Context, k Ink, deviceID, owner string, card
 	}
 	p1BodyLift(ui.Text(c, who).Font(Sans).FontSize(12).FixedLineHeight(16.8).TextColor(k.InkSoft), 12, 16.8)
 	if said := m.browseSaid[card.ID]; said != "" {
-		p1BodyLift(ui.Text(c, p7ChatErrorSentence(said, owner)).Font(Sans).FontSize(12).FixedLineHeight(16.8).TextColor(ui.Hex("#b3261e")), 12, 16.8)
+		p1BodyLift(ui.Text(c, p7ChatErrorSentence(said, owner)).Font(Sans).FontSize(12).FixedLineHeight(16.8).TextColor(k.legible(p1Danger)), 12, 16.8)
 	}
 }
 
@@ -570,6 +570,6 @@ func (s *Store) p6NoteCard(c *ui.Context, k Ink, deviceID, owner string, card so
 		})
 	}
 	if n.said != "" {
-		p1BodyLift(ui.Text(c, p7ChatErrorSentence(n.said, owner)).Font(Sans).FontSize(12).FixedLineHeight(16.8).TextColor(ui.Hex("#b3261e")), 12, 16.8)
+		p1BodyLift(ui.Text(c, p7ChatErrorSentence(n.said, owner)).Font(Sans).FontSize(12).FixedLineHeight(16.8).TextColor(k.legible(p1Danger)), 12, 16.8)
 	}
 }
