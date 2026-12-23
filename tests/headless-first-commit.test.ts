@@ -57,7 +57,7 @@ async function coldPage(cardUrl: string): Promise<{ states: Array<{ url: string;
     activeTabId: tab.id
   })
   const states: Array<{ url: string; title: string }> = []
-  instance.onPageState = (_tabId, state) => states.push({ ...state })
+  instance.onPageState = (_tabId, state) => void states.push({ ...state })
   // Chrome's /json at launch: the target already names the card's address,
   // the document is still the initial about:blank.
   const target = { id: 'target-1', type: 'page', url: cardUrl, webSocketDebuggerUrl: 'ws://127.0.0.1:1/devtools/page/target-1' }
