@@ -672,7 +672,8 @@ export class HeadlessInstance {
       tabId: tab.id,
       targetId: target.id,
       cdp,
-      url: target.url || tab.url,
+      // A blank target is one on its way to the tab's address (watchesFirst): the blank is not the card's.
+      url: target.url && target.url !== BLANK_BROWSER_PAGE ? target.url : tab.url,
       title: tab.title,
       closing: false,
       screencasting: false,

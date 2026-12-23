@@ -173,6 +173,12 @@ func (r *Remote) Unlock(ctx context.Context, sealed string) (json.RawMessage, er
 	return doorAnswer(r.call(ctx, "POST", useSourcesPath+"/unlock", map[string]any{"sealed": sealed}))
 }
 
+// UnlockForget gives back the id of a password this device remembered as a box: the Mac
+// then takes that box no more (unlock-remembered.ts · drop). Inside the sealed session only.
+func (r *Remote) UnlockForget(ctx context.Context, id string) (json.RawMessage, error) {
+	return doorAnswer(r.call(ctx, "POST", useSourcesPath+"/unlock/forget", map[string]any{"id": id}))
+}
+
 // doorAnswer is answer, keeping the Mac's own {ok:false,error} when it refused with a status.
 func doorAnswer(v json.RawMessage, err error) (json.RawMessage, error) {
 	var he *api.HTTPError

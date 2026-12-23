@@ -52,6 +52,8 @@ type unlockVault struct {
 	boxes  map[string]rememberedBox
 	// save keeps a pin past this run (unlock_kept.go); nil keeps it only in memory.
 	save func(machine, key string)
+	// saveBox keeps a remembered box past this run, nil once it is dropped; nil keeps it only in memory.
+	saveBox func(machine string, b *rememberedBox)
 }
 
 func newUnlockVault() *unlockVault {
@@ -111,24 +113,36 @@ func (v *unlockVault) repin(machine, key string) {
 	v.pins[machine] = key
 	v.mu.Unlock()
 	v.kept(machine, key)
+	v.keptBox(machine, nil)
+}
+
+func (v *unlockVault) keptBox(machine string, b *rememberedBox) {
+	if v.saveBox != nil {
+		v.saveBox(machine, b)
+	}
 }
 
 func (v *unlockVault) keepBox(machine string, b rememberedBox) {
 	v.mu.Lock()
 	v.boxes[machine] = b
 	v.mu.Unlock()
+	v.keptBox(machine, &b)
 }
 
 // boxFor answers the box kept under this code; one kept under another code is dropped.
 func (v *unlockVault) boxFor(machine, code string) *rememberedBox {
 	v.mu.Lock()
-	defer v.mu.Unlock()
 	b, ok := v.boxes[machine]
-	if !ok {
-		return nil
-	}
-	if b.Code != code {
+	other := ok && b.Code != code
+	if other {
 		delete(v.boxes, machine)
+	}
+	v.mu.Unlock()
+	switch {
+	case !ok:
+		return nil
+	case other:
+		v.keptBox(machine, nil)
 		return nil
 	}
 	return &b
@@ -136,9 +150,12 @@ func (v *unlockVault) boxFor(machine, code string) *rememberedBox {
 
 func (v *unlockVault) dropBox(machine string) string {
 	v.mu.Lock()
-	defer v.mu.Unlock()
-	b := v.boxes[machine]
+	b, ok := v.boxes[machine]
 	delete(v.boxes, machine)
+	v.mu.Unlock()
+	if ok {
+		v.keptBox(machine, nil)
+	}
 	return b.ID
 }
 
@@ -150,6 +167,20 @@ type unlockDeps struct {
 	machine       string
 	codeID        string // "" when no connect code's id is known
 	plainRemember bool
+	// paired: the door is inside the session the Mac's connect code seals. Only the Mac
+	// that was paired can answer there, so the key it hands over needs no second check.
+	paired bool
+}
+
+// trustOf is the vault's word on a key. A key first seen inside the paired session is
+// pinned as it comes; one that differs from the pin is "changed" on every road.
+func (d unlockDeps) trustOf(key string) string {
+	trust := d.vault.trust(d.machine, key)
+	if trust == "new" && d.paired {
+		d.vault.pin(d.machine, key)
+		return "same"
+	}
+	return trust
 }
 
 func (d unlockDeps) boxRoad() string {
@@ -194,7 +225,7 @@ func prepareUnlock(ctx context.Context, d unlockDeps) (unlockPrepared, error) {
 		}
 		return unlockPrepared{Kind: "error", Message: opened.Error}, nil
 	}
-	trust := d.vault.trust(d.machine, opened.Key)
+	trust := d.trustOf(opened.Key)
 	_, hasPassword := d.keptPassword()
 	saved := trust == "same" && (d.keptBox(opened.Remember) != nil || hasPassword)
 	return unlockPrepared{Kind: "ready", Key: opened.Key, Trust: trust, Saved: saved, Rememberable: d.boxRoad() != "" && opened.Remember == 1}, nil
@@ -222,7 +253,7 @@ func runUnlock(ctx context.Context, d unlockDeps, shownKey string, password *str
 		}
 		return unlockResult{Kind: "error", Message: opened.Error}, nil
 	}
-	trust := d.vault.trust(d.machine, opened.Key)
+	trust := d.trustOf(opened.Key)
 	if trust == "changed" || opened.Key != shownKey {
 		return unlockResult{Kind: "changed", Key: opened.Key}, nil
 	}

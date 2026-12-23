@@ -4,7 +4,9 @@ package main
 
 import (
 	"slices"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/cookrew/cookrew-app/native/app"
 	"github.com/cookrew/cookrew-app/native/core/onetime"
@@ -139,4 +141,50 @@ func TestHandOverGivesChromeTheViewsSignIn(t *testing.T) {
 	if r.chrome.savedCount() != 1 {
 		t.Fatalf("Chrome was given cookies %d times", r.chrome.savedCount())
 	}
+}
+
+// 2026-12-23: the board's card was sent to about:blank and on to its address at
+// once; the two loads ran side by side, the blank one landed last, and as an
+// agent had just acted there the blank page became the card's address.
+func TestTheLastAddressWinsWhenACardMovesTwice(t *testing.T) {
+	const board = "http://127.0.0.1:52134/d/crew"
+	r := newFollowRig(t, "http://127.0.0.1:49944/d/crew")
+	slow := &slowJar{fakeView: r.view, hold: make(chan struct{}), asked: make(chan struct{}, 8)}
+	r.set.pages["c1"].view = slow
+	r.card = "about:blank"
+	r.draw()
+	<-slow.asked // the first load is reading the view's cookies
+	r.card = board
+	r.draw()
+	close(slow.hold)
+	r.q.drainUntil(t, "the card's address loads", func() bool { return slices.Contains(r.loads(), board) })
+	time.Sleep(50 * time.Millisecond)
+	if got := r.loads(); got[len(got)-1] != board || slices.Contains(got, "about:blank") {
+		t.Fatalf("loaded %v, want only %s after the first", got, board)
+	}
+}
+
+func TestABlankPageOfTheViewIsNeverTheCardsAddress(t *testing.T) {
+	const board = "http://127.0.0.1:52134/d/crew"
+	r := newFollowRig(t, board)
+	r.hooks().willGo(true)
+	r.hooks().went("about:blank")
+	r.hooks().went(board + "#L3")
+	r.q.drainUntil(t, "the next page is followed", func() bool { return len(r.events) > 0 })
+	if r.events[0] != board+"#L3" {
+		t.Fatalf("the card went to %v", r.events)
+	}
+}
+
+// slowJar's first cookie read waits on hold.
+type slowJar struct {
+	*fakeView
+	once  sync.Once
+	hold  chan struct{}
+	asked chan struct{}
+}
+
+func (v *slowJar) Cookies() ([]source.CardCookie, error) {
+	v.once.Do(func() { v.asked <- struct{}{}; <-v.hold })
+	return v.fakeView.Cookies()
 }

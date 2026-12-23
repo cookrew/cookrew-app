@@ -158,11 +158,13 @@ type nativePage struct {
 	host    nativeHost // the window its view is (being) made in
 	view    nativeView
 	making  bool
-	ready   bool      // its first page's DOM is in: it may show
-	placed  bool      // a frame has laid its view out at a size: made, it is 0×0 until then
-	want    string    // the address its page is on, or on its way to
-	asked   string    // the card's own address as last seen here: only a change of it moves the view
-	shownAt time.Time // the last frame that showed it
+	ready   bool         // its first page's DOM is in: it may show
+	placed  bool         // a frame has laid its view out at a size: made, it is 0×0 until then
+	want    string       // the address its page is on, or on its way to
+	loads   atomic.Int64 // how many addresses it was sent to (load)
+	loading sync.Mutex   // held while the latest is given to the view
+	asked   string       // the card's own address as last seen here: only a change of it moves the view
+	shownAt time.Time    // the last frame that showed it
 	cookies source.CardCookies
 	follow  func(string) bool
 	userNav time.Time // when the person last started a navigation in it
@@ -251,7 +253,7 @@ func (n *nativeSet) Show(c *ui.Context, card app.NativeCard, w, h, radius float3
 		p.asked = card.URL
 		if elsewhere {
 			p.want, p.failed = card.URL, ""
-			go n.load(p, card.URL, card.HTML)
+			go n.load(p, p.loads.Add(1), card.URL, card.HTML)
 		}
 		n.syncHeld(p)
 	}
@@ -377,12 +379,18 @@ func (n *nativeSet) make(p *nativePage, host nativeHost, url, html string) {
 
 // load takes the card's Chrome's logins and loads url (or html) in its web view.
 // The view's own go to Chrome first: the daemon then knows which of the two are the person's.
-func (n *nativeSet) load(p *nativePage, url, html string) {
+// Loads run off the UI thread: only the latest asked for (its turn) reaches the view.
+func (n *nativeSet) load(p *nativePage, turn int64, url, html string) {
 	view := p.view
 	if view != nil {
 		n.pushCookies(p, view)
 	}
 	n.pull(p, view)
+	p.loading.Lock()
+	defer p.loading.Unlock()
+	if view == nil || p.loads.Load() != turn {
+		return
+	}
 	if err := loadPage(view, url, html); err != nil {
 		log.Printf("cookrew: card %s web view could not load: %v", p.card, err)
 	}
@@ -401,7 +409,8 @@ func loadPage(view nativeView, url, html string) error {
 // it, the card follows, and its Chrome with it; a redirect or the page's own
 // script going elsewhere is the web view's alone.
 func (n *nativeSet) navigated(p *nativePage, url string) {
-	if !n.follows || p.dropped || url == p.want || time.Since(p.userNav) > nativeUserNavFor {
+	// A blank page is where a view is between two addresses, never where someone took it.
+	if !n.follows || p.dropped || url == p.want || url == "about:blank" || time.Since(p.userNav) > nativeUserNavFor {
 		return
 	}
 	p.want = url
