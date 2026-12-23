@@ -2,7 +2,8 @@ import type { SealRecord } from '../canvas-seal'
 import { createInbox, encodeRecord, type InboxAnswer } from '../canvas-seal-wire'
 import { decodeFrame2, encodeFrame2, isStreamKind, type Fields, type Frame2 } from './frames'
 import type { Seal2Session } from './records'
-import { ABORT, ACK_DELAY_MS, HARD_LIMIT, HIGH_WATER, MAX_STREAMS, PING_MS, SILENT_MS, STREAM_WINDOW } from './spec'
+import { ABORT, ACK_DELAY_MS, HARD_LIMIT, HIGH_WATER, MAX_STREAMS, PING_MS, QUIET_AFTER_MS, QUIET_GAP_MS, QUIET_PING_MS, SILENT_MS,
+  STREAM_WINDOW } from './spec'
 import { createStream, Seal2StreamError, type Seal2Stream, type StreamControl } from './stream'
 
 export { Seal2StreamError, type Seal2Stream } from './stream'
@@ -128,6 +129,14 @@ export function createSeal2Connection(options: Seal2ConnectionOptions): Seal2Con
   let roomWaiters: Array<() => void> = []
   let lastHeard = now()
   let lastPing = now()
+  /** When this end last sent what asks for an ack, a request or answer frame last went either way, and two did close together. */
+  let lastSent = now()
+  let lastData = 0
+  let lastBusy = now()
+  const carried = (at: number): void => {
+    if (at - lastData < QUIET_GAP_MS) lastBusy = at
+    lastData = at
+  }
   let ackTimer: ReturnType<typeof setTimeout> | null = null
   let closed = false
   let leaving = false
@@ -174,6 +183,8 @@ export function createSeal2Connection(options: Seal2ConnectionOptions): Seal2Con
     if (closed) return
     const plain = encodeFrame2(frame)
     const urgent = !CONTROL_KINDS.has(frame.kind)
+    if (frame.kind !== 'ack') lastSent = now()
+    if (urgent) carried(now())
     queued += plain.length
     if (retained + queued > limits.hardLimit) return close('the far end fell too far behind')
     tail = tail.then(() => put(plain, urgent)).catch((error: unknown) => close(`sealing failed: ${String(error)}`))
@@ -271,6 +282,7 @@ export function createSeal2Connection(options: Seal2ConnectionOptions): Seal2Con
   const heard = (frame: Frame2): void => {
     // A frame in the same batch as the fault that ended the session is not acted on.
     if (closed) return
+    if (!CONTROL_KINDS.has(frame.kind)) carried(now())
     if (frame.kind === 'open') return opened(frame)
     if (frame.kind === 'ack') return acknowledged(frame.next)
     if (frame.kind === 'ping') return
@@ -356,7 +368,7 @@ export function createSeal2Connection(options: Seal2ConnectionOptions): Seal2Con
       if (at - lastHeard > limits.silentMs) return close('the far end went silent')
       for (const control of [...streams.values()]) if (control.stalled(at, limits.stallMs)) control.stream.abort(ABORT.timeout, 'nobody read the answer')
       releaseRoom()
-      if (at - lastPing < limits.pingMs) return
+      if (at - lastBusy > QUIET_AFTER_MS ? at - Math.max(lastPing, lastSent) < Math.max(QUIET_PING_MS, limits.pingMs) : at - lastPing < limits.pingMs) return
       lastPing = at
       send({ kind: 'ping', stream: 0 })
     },

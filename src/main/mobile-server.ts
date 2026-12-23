@@ -215,6 +215,8 @@ export interface MobileServerDeps {
   hitl?: { cutoff: () => number; book: () => { cutoff: number; rows: BookRow[] }; mark: (marks: HitlMark[]) => number }
   /** Browser handoffs (browser-handoff.ts), handed on to mobile-api.ts whole. */
   handoffs?: MobileApiDeps['handoffs']
+  /** The phone app's line of notifications (note-line.ts), handed on to mobile-api.ts whole. */
+  noteLine?: MobileApiDeps['noteLine']
   /** An artifact's feedback for the owner's devices (artifact-desk.ts), handed on to mobile-api.ts whole. */
   artifactDesk?: MobileApiDeps['artifactDesk']
   /** This person's MCP endpoint for outside harnesses (artifact-mcp-remote.ts): POST /api/mcp, admitted by its own token. */

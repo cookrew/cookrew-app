@@ -123,12 +123,13 @@ const RANK: Readonly<Record<MomentNote['kind'], number>> = { waiting: 0, reply: 
 /** Another machine's card, never another's: the renderer's key for it too (zoom/remote-hitl.ts · remoteKey). */
 export const farId = (machineId: string, id: string): string => `remote:${machineId}:${id}`
 const idOf = (m: MomentNote): string => (m.kind === 'artifact' ? m.itemId : m.agentId)
-const keyOf = (m: MomentNote): string => `${m.kind === 'artifact' ? ITEM : AGENT}${m.machine ? farId(m.machine.id, idOf(m)) : idOf(m)}`
+/** A moment's own key: one notification per agent, per artifact (the phone app's line uses the same, note-line.ts). */
+export const noteKeyOf = (m: MomentNote): string => `${m.kind === 'artifact' ? ITEM : AGENT}${m.machine ? farId(m.machine.id, idOf(m)) : idOf(m)}`
 const targetOf = (m: MomentNote): NoteTarget => ({ id: idOf(m), workspaceId: m.workspaceId, ...(m.machine ? { machineId: m.machine.id } : {}) })
 const without = <V>(map: ReadonlyMap<string, V>, key: string): ReadonlyMap<string, V> => (map.has(key) ? new Map([...map].filter(([k]) => k !== key)) : map)
 const counted = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`
 
-function titleOf(m: MomentNote): string {
+export function noteTitleOf(m: MomentNote): string {
   if (m.kind !== 'artifact') return m.kind === 'waiting' ? `${m.name} needs you` : `${m.name} replied`
   if (m.asks) return `${m.asks.agent} needs you: ${m.asks.reason}`
   const name = m.title.trim()
@@ -196,7 +197,7 @@ export function createNotifier(deps: NotifierDeps): {
       // Another machine's inbox already leaves its served workspaces out; this one's ids say nothing of them.
       if (!deps.enabled() || deps.focused() || (!m.machine && deps.served(m.workspaceId))) return
       const now = deps.now()
-      const key = keyOf(m)
+      const key = noteKeyOf(m)
       // An artifact changed again under its standing notification: the same news, said once.
       const asking = m.kind === 'artifact' && m.asks !== undefined
       const standing = m.kind === 'artifact' && !asking && open.has(key)
@@ -206,7 +207,7 @@ export function createNotifier(deps: NotifierDeps): {
       if (folded.size === 0 && recent.size <= BURST_SIZE) {
         return show({
           key,
-          title: titleOf(m),
+          title: noteTitleOf(m),
           body: asking ? `Open ${m.kind === 'artifact' ? m.title : ''} in ${m.workspaceName}, and close it when done` : m.machine ? `in ${m.workspaceName} on ${m.machine.name}` : `in ${m.workspaceName}`,
           agentId: m.kind === 'artifact' ? null : m.agentId,
           itemId: m.kind === 'artifact' ? m.itemId : null,

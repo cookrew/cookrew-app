@@ -42,6 +42,8 @@ type Conn struct {
 	goodbye       string
 	lastHeard     time.Time
 	lastPing      time.Time
+	lastData      time.Time // a request or answer frame, either way
+	lastBusy      time.Time // two of them close together
 	recvMu        sync.Mutex
 	openMu        sync.Mutex
 }
@@ -65,7 +67,7 @@ type ConnOptions struct {
 // NewConn starts a connection on a finished handshake's session.
 func NewConn(o ConnOptions) *Conn {
 	c := &Conn{session: o.Session, out: o.Send, onStream: o.OnStream, onClose: o.OnClose, backlog: o.Backlog,
-		streams: map[uint32]*Stream{}, lastHeard: time.Now(), lastPing: time.Now()}
+		streams: map[uint32]*Stream{}, lastHeard: time.Now(), lastPing: time.Now(), lastBusy: time.Now()}
 	if c.backlog == nil {
 		c.backlog = func() int { return 0 }
 	}
@@ -115,6 +117,9 @@ func (c *Conn) send(f Frame) {
 	c.sendMu.Lock()
 	c.mu.Lock()
 	closed := c.closed
+	if urgent {
+		c.carried(time.Now())
+	}
 	c.mu.Unlock()
 	if closed {
 		c.sendMu.Unlock()
@@ -295,6 +300,11 @@ func (c *Conn) heard(f Frame) {
 		return
 	}
 	switch f.Kind {
+	case KindAck, KindCredit, KindPing, KindGoaway:
+	default:
+		c.carried(time.Now())
+	}
+	switch f.Kind {
 	case KindOpen:
 		c.mu.Unlock()
 		c.opened(f)
@@ -367,6 +377,23 @@ func (c *Conn) opened(f Frame) {
 	c.onStream(s)
 }
 
+// carried notes a request or answer frame, under mu.
+func (c *Conn) carried(at time.Time) {
+	if at.Sub(c.lastData) < QuietGapMs*time.Millisecond {
+		c.lastBusy = at
+	}
+	c.lastData = at
+}
+
+// pingDue says whether to ping now, under mu.
+func (c *Conn) pingDue(now time.Time) bool {
+	if now.Sub(c.lastBusy) <= QuietAfterMs*time.Millisecond {
+		return now.Sub(c.lastPing) >= PingMs*time.Millisecond
+	}
+	// What was heard was acked, which says this end is alive as well as a ping does.
+	return now.Sub(c.lastPing) >= QuietPingMs*time.Millisecond && now.Sub(c.lastHeard) >= QuietPingMs*time.Millisecond
+}
+
 // Tick is the clock: silence ends the session; a ping goes out every PingMs.
 func (c *Conn) Tick(now time.Time) {
 	c.mu.Lock()
@@ -379,7 +406,7 @@ func (c *Conn) Tick(now time.Time) {
 		c.Close("the far end went silent")
 		return
 	}
-	ping := now.Sub(c.lastPing) >= PingMs*time.Millisecond
+	ping := c.pingDue(now)
 	if ping {
 		c.lastPing = now
 	}

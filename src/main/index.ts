@@ -255,6 +255,7 @@ import { installProcessGuards } from './process-guards'
 import { createSessionDrain, SESSION_DRAIN_TICK_MS } from './session-drain'
 import { createWaitingLatch } from './waiting-latch'
 import { openSettingsPage, type GuidePane } from './settings-guide'
+import { createNoteLine, type NoteLine } from './note-line'
 import { createNotifier, type AgentMoment, type MomentNote, type ShownNote } from './notifier'
 import { artifactEndOf, artifactMomentOf, createMomentTracker, remoteMomentOf } from './hitl-moments'
 import { createHitlCutoff, readHitlBook, recordHitlMarks } from './hitl-marks'
@@ -3694,16 +3695,16 @@ function agentMoment(terminalId: string, kind: AgentMoment['kind']): AgentMoment
  * reply read. Nothing here may throw into the tracker's emit.
  */
 const moments = createMomentTracker()
-function noteMoments(activity: { terminalId: string; phase: TurnPhase; waitSeq?: number; dispatchId?: string | null }): void {
+function noteMoments(activity: Pick<TerminalActivity, 'terminalId' | 'phase' | 'waitSeq' | 'dispatchId' | 'reply' | 'waitChoice'>): void {
   try {
     const waiting = noteWaiting(activity.terminalId, activity.phase, activity.waitSeq)
-    if (waiting) tellOwner(waiting)
+    if (waiting) tellOwner(waiting, activity.waitChoice?.question)
     const dispatched = Boolean(activity.dispatchId) || turns.hasArmedDispatch(activity.terminalId)
     const moment = moments.observe(activity.terminalId, activity.phase, dispatched)
     if (moment === 'settled') settleAgentNotes(activity.terminalId)
     if (moment === 'reply') {
       const reply = agentMoment(activity.terminalId, 'reply')
-      if (reply) tellOwner(reply)
+      if (reply) tellOwner(reply, activity.reply)
     }
   } catch (error) {
     console.error('A notification moment failed:', error)
@@ -3840,11 +3841,14 @@ const NOTIFY_GUIDE_DELAY_MS = 4000
 const NOTE_CLICK_GRACE_MS = 1000
 /** A phone's burst ends after this long with nothing to say. */
 const PHONE_QUIET_MS = 5 * 60_000
+/** The phone app's own line (note-line.ts): every moment as it is, unfolded; the phone groups them itself. */
+const noteLine: NoteLine = createNoteLine({ served: (workspaceId) => isServedWorkspace(workspaceId), now: Date.now })
 let phoneToldAt = Number.NEGATIVE_INFINITY
 let phoneArtifactAt = Number.NEGATIVE_INFINITY
 /** One moment to every surface that tells the owner: this desktop, and the account's phones. */
-function tellOwner(moment: MomentNote): void {
+function tellOwner(moment: MomentNote, words?: string | null): void {
   notifier.notify(moment)
+  noteLine.tell(moment, words)
   const now = Date.now()
   if (moment.kind === 'artifact') {
     if (now - phoneArtifactAt > PHONE_QUIET_MS) phoneArtifacts.clear()
@@ -3866,11 +3870,13 @@ function settleAgentNotes(agentId: string): void {
   notifier.settle(agentId)
   phoneNotifier.settle(agentId)
   phonePush.cleared(`agent:${agentId}`)
+  noteLine.settle(`agent:${agentId}`)
 }
 function settleItemNotes(itemId: string): void {
   notifier.settleItem(itemId)
   phoneArtifacts.settleItem(itemId)
   phonePush.cleared(`item:${itemId}`)
+  noteLine.settle(`item:${itemId}`)
 }
 /**
  * BROWSERS HANDED TO THE PERSON (browser-handoff.ts): told on every screen as an
@@ -4099,8 +4105,10 @@ events.on('event', (e) => {
         artifactHandoffs.cardGone(handoff.cardId)
       }
       notifier.settleWorkspace(gone.workspace)
+      noteLine.settleWorkspace(gone.workspace)
     }
     settleByOwner(e)
+    if (e.type === 'terminal.dismissed' || e.type === 'terminal.killed') noteLine.settle(`agent:${e.entityId}`)
     const made = artifactMomentOf(e)
     if (made) tellOwner(made)
   } catch (error) {
@@ -10407,6 +10415,7 @@ app.whenReady().then(async () => {
     events,
     hitl: hitlApi,
     handoffs: { list: handedOver, finish: handBack, bus: handoffBus },
+    noteLine,
     artifactDesk,
     remoteMcp: (request, response) => handleRemoteMcp(request, response, remoteMcpDeps),
     cardSignin: cardSigninDeps,

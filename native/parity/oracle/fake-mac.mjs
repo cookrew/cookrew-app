@@ -14,6 +14,8 @@
 // own whose id is printed as "rtcDevice", and the link's requests dialled to this Mac's own door.
 // GET /__log answers what the machine was asked: [{path, sealed, auth, direct}] (direct: the terminus
 // said the request's session rides the direct link, seal-proof.ts · DIRECT_LINE_MARKER).
+// GET /api/notes/stream is the REAL line of notifications (note-line.ts); the test tells it with
+// POST /__note {agentId, name, words} and ends one with POST /__settle {tag}.
 // POST /api/artifacts/file answers the size and sha256 of the body it was sent.
 import { build } from 'esbuild'
 import http from 'node:http'
@@ -25,6 +27,8 @@ export { loopbackDialer } from './src/main/canvas-bridge.ts'
 export { pairTranscript } from './src/shared/account-pair.ts'
 export { deviceIdOf, isConsoleKey } from './src/shared/seal2/handshake.ts'
 export { relayLineHeaders } from './src/main/seal-proof.ts'
+export { createNoteLine } from './src/main/note-line.ts'
+export { handleNoteLine, NOTES_PATH } from './src/main/note-line-routes.ts'
 `
 const { outputFiles: [out] } = await build({
   absWorkingDir: repo, stdin: { contents: entry, resolveDir: repo, loader: 'ts' }, bundle: true, format: 'esm',
@@ -64,6 +68,7 @@ export { readRtcOfferBody } from './src/shared/rtc-offer-body.ts'
   return { host, device: id, read: r.readRtcOfferBody }
 }
 const code = Buffer.from(config.code, 'base64url')
+const notes = v.createNoteLine({ served: () => false, now: Date.now })
 const log = []
 const tokens = new Set()
 const challenges = new Map()
@@ -117,6 +122,7 @@ const machine = async (req, res, sealed) => {
     if (!tokens.has(auth.replace(/^Bearer /, ''))) return json(res, 401, { error: 'unauthorized' })
     return json(res, 200, url.pathname === '/api/fleet' ? config.fleet : config.gauges)
   }
+  if (url.pathname === v.NOTES_PATH) return v.handleNoteLine(req, res, { line: notes, owner: tokens.has(auth.replace(/^Bearer /, '')) })
   // The account's face (mobile-api.ts · /api/account): set by the test when it draws the avatar.
   if (url.pathname === '/api/account' && req.method === 'GET' && config.account) {
     if (!tokens.has(auth.replace(/^Bearer /, ''))) return json(res, 401, { error: 'unauthorized' })
@@ -217,9 +223,15 @@ const terminus = v.createSealTerminus({
   log: (line) => process.stderr.write(`mac: ${line}\n`),
 })
 
-const outer = http.createServer((req, res) => {
+const outer = http.createServer(async (req, res) => {
   const path = new URL(req.url, 'http://mac.invalid').pathname
   if (path === '/__log') return json(res, 200, log)
+  if (path === '/__note' || path === '/__settle') {
+    const said = await readJson(req)
+    if (path === '/__settle') notes.settle(said.tag)
+    else notes.tell({ kind: said.kind ?? 'reply', agentId: said.agentId, name: said.name, workspaceId: 'w1', workspaceName: 'Cookrew' }, said.words)
+    return json(res, 200, notes.standing())
+  }
   if (path.startsWith('/~seal/')) {
     // The relay line's own word (seal-proof.ts): the test's relay says "x-test-line: 1" in its place.
     if (req.headers['x-test-line'] === '1') Object.assign(req.headers, v.relayLineHeaders())

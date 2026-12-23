@@ -58,6 +58,10 @@ func (phoneUpdater) Install(ctx context.Context, r app.PhoneRelease, path string
 	return appupdate.Install(ctx, path, r.Version, alone)
 }
 
+func (phoneUpdater) InstallQuietly(ctx context.Context, r app.PhoneRelease, path string) error {
+	return appupdate.InstallQuietly(ctx, path, r.Version)
+}
+
 func (phoneUpdater) Cancel(ctx context.Context) error { return appupdate.Cancel(ctx) }
 
 func (phoneUpdater) Metered() bool { return mygo.Network.Status().Metered }

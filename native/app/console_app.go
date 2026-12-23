@@ -88,6 +88,9 @@ type ConsoleApp struct {
 	// PhoneUpdater is the phone app's own version and installer (phone_update.go); nil in a browser.
 	PhoneUpdater PhoneUpdater
 	upd          phoneUpdate
+	// PhoneLive keeps the phone app running out of sight (phone_live.go); nil where the system does not.
+	PhoneLive PhoneLive
+	live      phoneLiveState
 
 	// wrote is the address the view last wrote (followZoom): written once per change.
 	wrote console.Route
@@ -141,12 +144,15 @@ func (a *ConsoleApp) Run(ctx context.Context, update Updater) {
 	}()
 	go a.followGauges(ctx)
 	go a.followPhoneUpdate(ctx)
+	go a.followPhoneLive(ctx)
+	a.phoneNotesTapLine() // a tap that started the app
 	// A notification pressed: where it goes (console-wiring.ts · land).
 	a.watchLanding()
 }
 
 // sync lays what the console knows over the Devices level's canvas.
 func (a *ConsoleApp) sync() {
+	a.liveSync()
 	view, _ := a.C.Runtime.State()
 	onDevices := view.Kind == "devices" || view.Kind == "entering"
 	if onDevices && a.unwatch == nil {
@@ -358,6 +364,10 @@ func (a *ConsoleApp) enter(id string) {
 	// Before the app's first frame: the view starts on the level the address names (ConsoleMachine.tsx).
 	a.applyRoute(id, a.C.Router.Get())
 	a.wrote = console.Route{}
+	if a.phoneNotesOn() {
+		a.liveStart()
+	}
+	a.liveAskOnce()
 }
 
 // phoneRooms is the owner's room calls on the phone: the registry with this session, each

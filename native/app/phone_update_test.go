@@ -57,6 +57,10 @@ func (f *fakePhoneUpdater) Install(_ context.Context, _ PhoneRelease, _ string, 
 	f.note("now")
 	return errors.New("Canceled")
 }
+func (f *fakePhoneUpdater) InstallQuietly(context.Context, PhoneRelease, string) error {
+	f.note("quietly")
+	return errors.New("Status4")
+}
 func (f *fakePhoneUpdater) Cancel(context.Context) error {
 	f.note("cancel")
 	return nil

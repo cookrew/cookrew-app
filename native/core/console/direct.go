@@ -304,6 +304,9 @@ func (r *Relay) seekDirect(machine string, link *seal2.Link) {
 	}()
 	misses := 0
 	for !link.Conn.Closed() {
+		if r.rest.wait(alive) != nil {
+			return
+		}
 		public, within := r.publicDirect(machine), directDialTimeout
 		if public {
 			within = directPublicDialTimeout
@@ -328,6 +331,8 @@ func (r *Relay) seekDirect(machine string, link *seal2.Link) {
 		stop := make(chan struct{})
 		elsewhere := false
 		select {
+		case <-r.rest.asleep():
+			elsewhere = true // let go of at rest, and looked for at once on waking
 		case <-line.Done():
 		case <-link.Done():
 		case <-moved(network(), stop):

@@ -157,6 +157,9 @@ func (a *ConsoleApp) phoneNotesLook(st *Store) {
 	}
 	show, closing, told := phoneNotesStep(p.told, p.shown, now, first, a.PhoneNotes.InFront())
 	p.told = told
+	if a.liveTells() {
+		show = nil // the machine's own line tells of it (phone_live.go)
+	}
 	for _, id := range closing {
 		a.PhoneNotes.Close(id)
 		delete(p.shown, id)
@@ -176,10 +179,20 @@ func (a *ConsoleApp) PhoneNoteClicked(id string) {
 	}
 	a.update(func() {
 		a.notes.click, a.notes.clickT = id, time.Now()
+		a.phoneNotesTapLine()
 		if a.machine != nil {
 			a.phoneNotesLook(a.machine)
 		}
 	})
+}
+
+// phoneNotesTapLine is a tap on a line's notification: it says where it goes by itself.
+func (a *ConsoleApp) phoneNotesTapLine() {
+	if route, ok := liveNoteRoute(a.notes.click); ok {
+		a.notes.click = ""
+		a.liveFront() // the tap brings the app up: what it opens is not to wait
+		a.land(route)
+	}
 }
 
 func (a *ConsoleApp) phoneNotesTap(st *Store, now []phoneNote) {
@@ -214,6 +227,7 @@ func (a *ConsoleApp) phoneNotesPress(action string) {
 			a.PhoneNotes.Close(id)
 		}
 		a.notes.shown, a.notes.store = nil, nil
+		a.liveStop()
 		a.push.status, a.push.line = "off", ""
 		return
 	}
@@ -222,11 +236,18 @@ func (a *ConsoleApp) phoneNotesPress(action string) {
 		err := a.PhoneNotes.Show(phoneNotesOnID, "Notifications are on", "This phone is told when an agent needs you or replies.")
 		a.update(func() {
 			if err != nil {
+				if a.live.asked { // asked by the app itself, and the person said no: not asked again
+					_ = a.C.Kept.Set(phoneNotesKept, "off")
+				}
 				a.push.status, a.push.line = "off", "Allow Cookrew’s notifications in the phone’s Settings, then turn them on here."
 				return
 			}
 			_ = a.C.Kept.Set(phoneNotesKept, "on")
-			a.push.status, a.push.line = "on", phoneNotesOnLine
+			a.push.status, a.push.line = "on", a.phoneNotesLine()
+			a.liveStart()
+			if a.PhoneLive != nil {
+				go func() { _ = a.PhoneLive.AskUnrestricted(a.ctx) }()
+			}
 			// What already waits is in the capsule: the book starts now.
 			a.notes.store = nil
 			if a.machine != nil {
@@ -239,10 +260,18 @@ func (a *ConsoleApp) phoneNotesPress(action string) {
 
 const phoneNotesOnLine = "This phone is told when an agent needs you or replies, while Cookrew is out of sight."
 
+// phoneNotesLine says when this phone is told.
+func (a *ConsoleApp) phoneNotesLine() string {
+	if a.PhoneLive != nil {
+		return phoneLiveOnLine
+	}
+	return phoneNotesOnLine
+}
+
 // phoneNotesStatus is the menu's state on the phone: the app's own switch, no registry.
 func (a *ConsoleApp) phoneNotesStatus() {
 	if a.phoneNotesOn() {
-		a.push.status, a.push.line = "on", phoneNotesOnLine
+		a.push.status, a.push.line = "on", a.phoneNotesLine()
 		return
 	}
 	a.push.status, a.push.line = "off", ""

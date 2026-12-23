@@ -1,5 +1,7 @@
 import type { BrowserHandoff, HandBack } from "../shared/browser-handoff";
 import type { ArtifactDesk } from "./artifact-desk";
+import type { NoteLine } from "./note-line";
+import { handleNoteLine, NOTES_PATH } from "./note-line-routes";
 import { ArtifactError } from "./artifact-book";
 import { readCardSignin, writeCardSignin, type CardSigninDeps } from "./card-signin";
 import type { Guide } from "../shared/guide";
@@ -383,6 +385,8 @@ export interface MobileApiDeps {
    * The owner's alone: they name cards and end an agent's wait.
    */
   handoffs?: { list: () => BrowserHandoff[]; finish: (cardId: string, outcome: HandBack, by: string) => boolean; bus: EventEmitter };
+  /** The phone app's line of notifications (note-line.ts): the owner's devices only. */
+  noteLine?: NoteLine;
   /** The person's side of an artifact (artifact-desk.ts): its threads and "Ask to read". The owner's devices only. */
   artifactDesk?: ArtifactDesk;
   /** A card's real page on the owner's phone, signed in (card-signin.ts): owner only, never the plain relay line. */
@@ -2257,6 +2261,10 @@ export async function handleMobileApi(
   if (method === "GET" && p === "/api/browser/handoffs" && deps.handoffs) {
     if (!ownerPairing) return respondJson(response, 403, { error: "owner-only" }), true;
     respondJson(response, 200, deps.handoffs.list());
+    return true;
+  }
+  if (method === "GET" && p === NOTES_PATH) {
+    handleNoteLine(request, response, { line: deps.noteLine, owner: ownerPairing });
     return true;
   }
   const handbackMatch = p.match(/^\/api\/browser\/([^/]+)\/handback$/);
