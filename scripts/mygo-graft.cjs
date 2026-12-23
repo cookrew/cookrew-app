@@ -39,7 +39,7 @@ const RUNTIME = 'cookrewd'
 const MACOS_FLOOR = '12.0'
 
 /** electron-builder's Arch to MyGo's -platform. */
-const PLATFORMS = { arm64: 'darwin/arm64', x64: 'darwin/amd64', universal: 'darwin/universal' }
+const PLATFORMS = { arm64: 'darwin/arm64', x64: 'darwin/amd64' }
 
 const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { stdio: ['ignore', 'inherit', 'inherit'], ...opts })
 const plist = (file, args) => run('/usr/bin/plutil', [...args, file])
@@ -222,7 +222,7 @@ exports.graftMyGo = async function graftMyGo(context) {
   const identifier = context.packager.appInfo.id
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'cookrew-mygo-'))
   // The daemon's runtime: a plain node unless the fallback asks for Electron's.
-  const node = process.env.COOKREW_DAEMON_RUNTIME === 'electron' ? null : require('./node-runtime.cjs').daemonNode(arch)
+  const node = process.env.COOKREW_DAEMON_RUNTIME === 'electron' ? null : require('./node-runtime.cjs').nodeFor(arch)
   try {
     graft(app, buildMyGo(platform, version, identifier, out), version, identifier, node, arch)
   } finally {
