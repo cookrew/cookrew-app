@@ -24,7 +24,7 @@ const { graftLinux, mygoFiles } = require('../scripts/mygo-graft-linux.cjs') as 
   graftLinux: (appOutDir: string, mygo: { dir: string; files: string[] }, node: string) => void
   mygoFiles: (dir: string) => string[]
 }
-const runtime = require('../scripts/node-runtime.cjs') as { SHA256: Record<string, string>; nodeFor: (arch: string, platform?: string) => string }
+const runtime = require('../scripts/node-runtime.cjs') as { SHA256: Record<string, string>; OWN_SHA256: Record<string, string>; nodeFor: (arch: string, platform?: string) => string }
 
 /** An ELF header for x86-64 (0x3e) or AArch64 (0xb7), then what follows. */
 const elf = (machine: number, rest = ''): Buffer => {
@@ -209,8 +209,9 @@ describe('check-mygo-linux', () => {
 })
 
 describe('node-runtime: the Linux node', () => {
-  it('pins nodejs.org\'s sha256 for both Linux arches, beside the Mac\'s', () => {
-    for (const id of ['arm64', 'x64', 'linux-x64', 'linux-arm64']) expect(runtime.SHA256[id]).toMatch(/^[0-9a-f]{64}$/)
+  it('pins our own build for the Macs and Linux x64, and nodejs.org\'s for Linux arm64', () => {
+    for (const id of ['arm64', 'x64', 'linux-x64']) expect(runtime.OWN_SHA256[id]).toMatch(/^[0-9a-f]{64}$/)
+    expect(runtime.SHA256['linux-arm64']).toMatch(/^[0-9a-f]{64}$/)
     expect(() => runtime.nodeFor('x64', 'win32')).toThrow(/no pinned Node for win32-x64/)
   })
 })

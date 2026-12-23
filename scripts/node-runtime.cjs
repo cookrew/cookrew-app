@@ -7,10 +7,14 @@
 // module, node-pty, is N-API: the same pty.node loads in Electron and in Node.
 //
 // The version is Electron's own Node (42.x carries 24.19.0), so the daemon's
-// JavaScript meets the engine it was always tested on. Fetched once from
-// nodejs.org, checked against the pinned SHA-256 below (the published
-// SHASUMS256.txt for that release), cached, then `strip -x` (local symbols only:
-// the napi_* exports node-pty binds to stay) — 121 MB → 97 MB.
+// JavaScript meets the engine it was always tested on. Fetched once, checked
+// against the pinned SHA-256 below, cached, then `strip -x` (local symbols only:
+// the napi_* exports node-pty binds to stay).
+//
+// THE MACS' AND LINUX x64's ARE OUR OWN BUILD of nodejs.org's source
+// (.github/workflows/node-runtime.yml): the same version with English and Chinese
+// ICU only, 10 MB less of a download. The rest are nodejs.org's own files;
+// Windows' stays theirs because it carries their signature.
 
 const { execFileSync } = require('node:child_process')
 const crypto = require('node:crypto')
@@ -20,12 +24,19 @@ const path = require('node:path')
 
 const NODE_VERSION = '24.19.0'
 
-/** nodejs.org's SHASUMS256.txt for v24.19.0: the darwin tarballs, and linux for the Linux build. */
+/** What our own build is called: its release is node-runtime-v<version>-<flavor>. */
+const FLAVOR = 'icu-en-zh'
+
+/** Our own build's tarballs (SHASUMS256.txt on that release). */
+const OWN_SHA256 = {
+  arm64: '3b01dea2116688fd0cccf093785fe08e9d629aaa6ad2b13a68ea7cea07f54aa3',
+  x64: 'c0a21679ba231a256292944bd693d33565bc4b33998f5f3b045e128b0ed34f35',
+  'linux-x64': '79ddc4b6998dd9dc8c06a40d8c9fc38154a8342a2a91af9e0e286ab2428d4b08'
+}
+
+/** nodejs.org's SHASUMS256.txt for v24.19.0. */
 const SHA256 = {
-  arm64: '3f1cf157479c1480352083105e13faf9d008ede98e7e157746b6df940d197b94',
-  x64: 'd35e95230f46f6f0751df497c56622c6735e05d5e1fb1630996a005b9d328fe4',
   'linux-arm64': '01443c1e1a29e531ccad5a46fefa6df490d2189c49f7955904aecdbb0fe86fdc',
-  'linux-x64': '14b342e71204f811bde6153be8e04b62aef63c236fef92b55f9c83154b409647',
   'win-x64': '57f71ab3652e797d84acddc79c81cc9ff1c6ddb2a1974cdb83f00fee9bff4c73',
   'win-arm64': '8502f4a50b458d4cc38ed8f2001556c2cd239d464920f74017926ccb1e1c157f'
 }
@@ -51,21 +62,26 @@ const sha256 = (file) => crypto.createHash('sha256').update(fs.readFileSync(file
 
 /**
  * The checked, stripped node for one arch ('arm64' | 'x64') of one system ('darwin' |
- * 'linux'), downloading it the first time. The Mac's keeps its cache folder by arch
- * alone, as it always has; Linux's is linux-<arch>.
+ * 'linux'), downloading it the first time. Each build has a cache
+ * folder of its own.
  */
 function nodeFor(arch, platform = 'darwin') {
   const id = platform === 'darwin' ? arch : `${platform}-${arch}`
-  const want = SHA256[id]
+  const own = OWN_SHA256[id]
+  const want = own ?? SHA256[id]
   if (!want) throw new Error(`no pinned Node for ${platform}-${arch}`)
-  const dir = path.join(cacheDir(), id)
+  const from = own
+    ? `https://github.com/cookrew/cookrew-app/releases/download/node-runtime-v${NODE_VERSION}-${FLAVOR}`
+    : `https://nodejs.org/dist/v${NODE_VERSION}`
+  // Kept apart: a cache may still hold nodejs.org's build of the same version.
+  const dir = path.join(cacheDir(), own ? `${id}-${FLAVOR}` : id)
   const bin = path.join(dir, 'node')
   if (fs.existsSync(bin)) return bin
   fs.mkdirSync(dir, { recursive: true })
   const name = `node-v${NODE_VERSION}-${platform}-${arch}`
   const tarball = path.join(dir, `${name}.tar.xz`)
   if (!fs.existsSync(tarball) || sha256(tarball) !== want) {
-    execFileSync('/usr/bin/curl', ['-sfL', '--retry', '3', '-o', tarball, `https://nodejs.org/dist/v${NODE_VERSION}/${name}.tar.xz`], { stdio: 'inherit' })
+    execFileSync('/usr/bin/curl', ['-sfL', '--retry', '3', '-o', tarball, `${from}/${name}.tar.xz`], { stdio: 'inherit' })
   }
   const got = sha256(tarball)
   if (got !== want) {
@@ -128,4 +144,4 @@ function windowsNode(arch) {
   return { exe, license }
 }
 
-module.exports = { NODE_VERSION, SHA256, NODE_EXE_SHA256, nodeFor, windowsNode }
+module.exports = { NODE_VERSION, SHA256, OWN_SHA256, NODE_EXE_SHA256, nodeFor, windowsNode }
