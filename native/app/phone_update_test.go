@@ -57,6 +57,10 @@ func (f *fakePhoneUpdater) Install(_ context.Context, _ PhoneRelease, _ string, 
 	f.note("now")
 	return errors.New("Canceled")
 }
+func (f *fakePhoneUpdater) Cancel(context.Context) error {
+	f.note("cancel")
+	return nil
+}
 func (f *fakePhoneUpdater) Metered() bool { return f.metered }
 
 func phoneUpdateRig(t *testing.T, f *fakePhoneUpdater) (a *ConsoleApp, on func(func()), wait func(what string, ok func() bool)) {
@@ -90,7 +94,7 @@ func phoneUpdateRig(t *testing.T, f *fakePhoneUpdater) (a *ConsoleApp, on func(f
 // On Wi-Fi the release is downloaded and handed to Android to install alone, once.
 func TestPhoneUpdateGoesInByItself(t *testing.T) {
 	f := &fakePhoneUpdater{newer: true, can: PhoneInstall{Installs: true, Allowed: true, Alone: true}}
-	a, _, wait := phoneUpdateRig(t, f)
+	a, on, wait := phoneUpdateRig(t, f)
 	a.PhoneUpdateWake()
 	wait("handed to Android", func() bool { return f.said() == "fetch alone" })
 	a.PhoneUpdateWake()
@@ -98,6 +102,9 @@ func TestPhoneUpdateGoesInByItself(t *testing.T) {
 	if f.said() != "fetch alone" {
 		t.Fatalf("again: %q", f.said())
 	}
+	// The switch off takes it back.
+	on(a.phoneUpdateToggle)
+	wait("taken back", func() bool { return f.said() == "fetch alone cancel" })
 }
 
 // Mobile data, or the switch off: nothing is downloaded until the row is pressed.

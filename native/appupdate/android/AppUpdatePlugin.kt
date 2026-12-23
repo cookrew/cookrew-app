@@ -29,6 +29,10 @@ class AppUpdatePlugin : MyGoPlugin {
             "state" -> reply.success(state())
             "allow" -> allow(reply)
             "install" -> install(File(args.optString("path")), args.optString("version"), args.optBoolean("alone"), reply)
+            "cancel" -> {
+                dropSessions()
+                reply.success(null)
+            }
             else -> reply.failure(PluginFailure("NoMethod", method))
         }
     }
@@ -70,8 +74,7 @@ class AppUpdatePlugin : MyGoPlugin {
             var id = -1
             try {
                 // One session at a time: an older one, or the one waiting to install alone, goes.
-                kept.edit().clear().apply()
-                for (s in installer.mySessions) runCatching { installer.abandonSession(s.sessionId) }
+                dropSessions()
                 val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
                 params.setAppPackageName(ctx.packageName)
                 params.setSize(apk.length())
@@ -103,6 +106,12 @@ class AppUpdatePlugin : MyGoPlugin {
                 main.post { reply.failure(PluginFailure("Failed", e.toString())) }
             }
         }.start()
+    }
+
+    private fun dropSessions() {
+        kept.edit().clear().apply()
+        val installer = ctx.packageManager.packageInstaller
+        for (s in installer.mySessions) runCatching { installer.abandonSession(s.sessionId) }
     }
 
     // Whether Android already waits to install this version alone. The wait ends with a restart of the phone.

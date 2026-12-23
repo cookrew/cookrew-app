@@ -45,6 +45,8 @@ type PhoneUpdater interface {
 	// Install puts path in: now, which ends the app, or alone, when the app is next not in use.
 	// Now, it returns only when nothing was installed.
 	Install(ctx context.Context, r PhoneRelease, path string, alone bool) error
+	// Cancel takes back what was handed over to install alone.
+	Cancel(ctx context.Context) error
 	Metered() bool
 }
 
@@ -247,6 +249,15 @@ func (a *ConsoleApp) phoneUpdateToggle() {
 		next = "on"
 	}
 	_ = a.C.Kept.Set(phoneUpdateKept, next)
+	if next == "off" && a.upd.scheduled != "" {
+		a.upd.scheduled = ""
+		in := a.PhoneUpdater
+		go func() {
+			if err := in.Cancel(a.ctx); err != nil {
+				log.Printf("[cookrew] could not take the update back from Android: %v", err)
+			}
+		}()
+	}
 	a.phoneUpdateTake(false)
 }
 

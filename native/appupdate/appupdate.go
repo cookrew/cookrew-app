@@ -41,6 +41,12 @@ func Install(ctx context.Context, path, version string, alone bool) error {
 	return err
 }
 
+// Cancel takes back what Android waits to install alone.
+func Cancel(ctx context.Context) error {
+	_, err := call(ctx, "cancel", nil)
+	return err
+}
+
 func call(ctx context.Context, method string, args any) (State, error) {
 	p := mygo.Native(pluginID)
 	if !p.Available() {

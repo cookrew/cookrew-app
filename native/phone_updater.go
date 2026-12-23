@@ -58,6 +58,8 @@ func (phoneUpdater) Install(ctx context.Context, r app.PhoneRelease, path string
 	return appupdate.Install(ctx, path, r.Version, alone)
 }
 
+func (phoneUpdater) Cancel(ctx context.Context) error { return appupdate.Cancel(ctx) }
+
 func (phoneUpdater) Metered() bool { return mygo.Network.Status().Metered }
 
 // apkFolder keeps the downloaded release, the newest alone.
