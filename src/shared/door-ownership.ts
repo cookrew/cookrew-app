@@ -5,7 +5,7 @@ import { accountCopy } from './account-copy'
  *
  * Two Macs of one account, cloned from the same repo, save the same team and
  * derive the same slug. Until now the second one simply never opened: the hub
- * refuses a duplicate name (`name-taken`, relay-hub.ts) because a takeover is
+ * refuses a duplicate name (`name-taken`, relay/src/hub.ts) because a takeover is
  * how somebody who learns a name steals the traffic meant for it. That refusal
  * is RIGHT and stays — what was missing is that nobody was told. The door did
  * not appear, no sentence said why, and the owner was left with a team that
@@ -36,7 +36,7 @@ import { accountCopy } from './account-copy'
 
 /**
  * A team slug, as a door name carries it — the second half of `@handle/team`.
- * Exactly the shape relay-hub.ts accepts, so a name that passes here cannot be
+ * Exactly the shape relay/src/hub.ts accepts, so a name that passes here cannot be
  * refused as `bad-name` later.
  */
 const TEAM_SLUG = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/

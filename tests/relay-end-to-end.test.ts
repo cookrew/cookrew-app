@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { RelayHub, type HubSocket } from '../registry/src/relay-hub'
+import { RelayHub, type HubSocket } from '../relay/src/hub'
 import { attachDoorToRelay, type RelayResponse, type RelaySocket } from '../src/main/relay-client'
 import { decodeFrame, encodeFrame, type RelayFrame } from '../src/shared/relay-frame'
 

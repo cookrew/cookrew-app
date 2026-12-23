@@ -1,7 +1,7 @@
 // Package ownerlink is the owner's end of the line to cookrewd: one JSON
 // object per line over a socket the daemon reads as file descriptor 3.
 //
-// It mirrors src/main/daemon/owner-link.ts and owner-client.ts. Frames:
+// It mirrors src/main/daemon/owner-link.ts. Frames:
 //
 //	owner → daemon  {"t":"invoke","id":N,"channel":C,"args":[…]}
 //	                {"t":"send","channel":C,"args":[…]}
