@@ -109,7 +109,7 @@ func (s *Store) takeUpdate() {
 	}()
 }
 
-// askRestartToUpdate puts the restart's question up (index.ts · update:restart's dialog).
+// askRestartToUpdate puts the restart's question up.
 func (s *Store) askRestartToUpdate() {
 	if s.shell.upd.held != "" {
 		s.shell.upd.confirm = true
