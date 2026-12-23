@@ -171,6 +171,9 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) ui.Element {
 		if p.who {
 			s.whoPicker(c, k, to, rows, harness, pw)
 		}
+		// Both reach over the pill at the box's left on a phone, as the agent's menu does.
+		s.forwardBar(c, k, float32(pw), p.overLead)
+		s.promptQuote(c, k, to, float32(pw), p.overLead)
 	})
 
 	// prompt/global-prompt.css · .cr-prompt: a 1.5px inset ring, the seal's while the words have the focus,

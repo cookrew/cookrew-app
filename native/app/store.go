@@ -371,8 +371,13 @@ type Store struct {
 	// finger (chat_actions.go).
 	chatClearing map[string]chatCleared
 	chatSwipe    map[string]*ui.Point
-	chatScroll   ui.ScrollState
-	chatTail     string
+	// sayHold is the sentence a finger holds, its menu open; quotes are the sentences each agent's
+	// box answers next (say_hold.go).
+	sayHold    *sayHold
+	quotes     map[string]string
+	forward    *sayForward // the batch being picked to go to another workspace (say_forward.go)
+	chatScroll ui.ScrollState
+	chatTail   string
 	// chatSeen is each feed agent's chatAt when the reader last stood at the foot; while they
 	// read older messages, a changed or new agent enters chatNewIds and the feed offers a way down.
 	chatSeen   map[string]float64

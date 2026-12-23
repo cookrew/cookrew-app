@@ -240,11 +240,14 @@ func chatSwipeUnder(c *ui.Context, k Ink, id, glyph, word string, bg, fg ui.Colo
 
 // The few strokes a block's acts are drawn with, 16 units square, in the icon set's own line.
 var chatGlyphPaths = map[string]string{
-	"reply":  `<path d="M6.2 3.6 L2.6 7.2 L6.2 10.8"/><path d="M2.9 7.2 H9.2 Q13.4 7.2 13.4 11.4 V12.6"/>`,
-	"check":  `<path d="M3 8.6 L6.4 12 L13 4.6"/>`,
-	"fold":   `<path d="M4 6 L8 10 L12 6"/>`,
-	"unfold": `<path d="M4 10 L8 6 L12 10"/>`,
-	"stop":   `<rect x="4" y="4" width="8" height="8" rx="1.5"/>`,
+	"reply":   `<path d="M6.2 3.6 L2.6 7.2 L6.2 10.8"/><path d="M2.9 7.2 H9.2 Q13.4 7.2 13.4 11.4 V12.6"/>`,
+	"check":   `<path d="M3 8.6 L6.4 12 L13 4.6"/>`,
+	"fold":    `<path d="M4 6 L8 10 L12 6"/>`,
+	"unfold":  `<path d="M4 10 L8 6 L12 10"/>`,
+	"copy":    `<rect x="5.6" y="5.6" width="8" height="8" rx="1.8"/><path d="M10.4 3.2 V3 Q10.4 2.4 9.6 2.4 H4 Q2.4 2.4 2.4 4 V9.6 Q2.4 10.4 3.2 10.4"/>`,
+	"copyall": `<path d="M2.6 4 H13.4 M2.6 8 H13.4 M2.6 12 H9"/>`,
+	"forward": `<path d="M9.8 3.6 L13.4 7.2 L9.8 10.8"/><path d="M13.1 7.2 H6.8 Q2.6 7.2 2.6 11.4 V12.6"/>`,
+	"stop":    `<rect x="4" y="4" width="8" height="8" rx="1.5"/>`,
 }
 
 var (

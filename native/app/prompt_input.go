@@ -126,6 +126,10 @@ func (s *Store) promptInput(c *ui.Context, k Ink, to, name string, row whoRow, m
 				p.bufSet = false
 				return true
 			}
+			if tk.Text() == "" && *d == "" && s.quotes[to] != "" {
+				delete(s.quotes, to)
+				return true
+			}
 			if tk.Text() == "" && to != "" && *d == "" {
 				s.letGo(to)
 				return true
