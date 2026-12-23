@@ -34,6 +34,10 @@ const (
 	HardLimit    = 32 * 1024 * 1024
 	PingMs       = 20_000
 	SilentMs     = 90_000
+	// A quiet session pings less (spec.ts · QUIET_PING_MS): a phone out of sight.
+	QuietAfterMs = 60_000
+	QuietGapMs   = 30_000
+	QuietPingMs  = 45_000
 	AckDelayMs   = 20
 
 	FieldsMaxBytes = 64 * 1024

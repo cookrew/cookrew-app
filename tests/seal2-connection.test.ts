@@ -283,6 +283,36 @@ describe('what a carrier can do', () => {
 })
 
 describe('the session', () => {
+  it('pings every 20 s while it is busy, and a quiet one that beats now and then not at all', async () => {
+    let at = 1_000_000
+    let far: Seal2Stream | null = null
+    const { a, b, toA } = await pair({ now: () => at }, { now: () => at, onStream: (stream) => ((far = stream), stream.respond(200, {})) })
+    const stream = a.openStream('echo', {})
+    await stream.head
+    const line = far as unknown as Seal2Stream
+    // A run of `ms` in ticks of 5 s, the far end writing every `everyMs`: how many records it sent beyond those.
+    const pings = async (ms: number, everyMs: number): Promise<number> => {
+      const before = toA.sent.length
+      let writes = 0
+      const writer = line.writable.getWriter()
+      for (let gone = 5_000; gone <= ms; gone += 5_000) {
+        at += 5_000
+        if (gone % everyMs === 0) {
+          await writer.write(text('beat'))
+          writes++
+        }
+        b.tick(at) // this end alone: its pings are all it sends of itself
+        await new Promise((resolve) => setTimeout(resolve, 5))
+      }
+      writer.releaseLock()
+      expect(b.closed).toBe(false)
+      return toA.sent.length - before - writes
+    }
+    expect(await pings(60_000, 10_000)).toBeGreaterThanOrEqual(2)
+    await pings(120_000, 40_000)
+    expect(await pings(200_000, 40_000)).toBe(0)
+  })
+
   it('GOAWAY lets open streams finish, refuses new ones, then ends cleanly', async () => {
     const ended: Array<{ why: string; clean: boolean }> = []
     let far: Seal2Stream | null = null

@@ -12,10 +12,11 @@ import type { NoteLine } from './note-line'
  *   event: beat      1                                       every BEAT_MS
  *
  * The beat is slow on purpose: each one wakes a sleeping phone's radio. The relay drops a stream
- * silent for 120 s, so two fit in that.
+ * silent for 120 s, so two fit in that; and it stands in for the sealed session's own ping, which a
+ * quiet session sends only after 45 s of nothing (seal2/spec.ts · QUIET_PING_MS).
  */
 export const NOTES_PATH = '/api/notes/stream'
-export const BEAT_MS = 50_000
+export const BEAT_MS = 40_000
 
 export function handleNoteLine(
   request: http.IncomingMessage,

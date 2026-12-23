@@ -15,7 +15,7 @@ import (
 const Path = "/api/notes/stream"
 
 const (
-	// Stale is a line that said nothing for this long: two of its 50 s beats, and some.
+	// Stale is a line that said nothing for this long: three of its 40 s beats, and some.
 	Stale      = 130 * time.Second
 	firstWait  = 2 * time.Second
 	knownWait  = 2 * time.Minute  // the longest wait for a machine that has answered

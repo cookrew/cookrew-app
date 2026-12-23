@@ -107,7 +107,7 @@
  *   reader takes bytes, so a slow reader holds back only its own stream. DATA
  *   past the credit aborts the stream (code FLOW). The session as a whole is
  *   held back by unacknowledged bytes (HIGH_WATER) and ended past HARD_LIMIT.
- *   LIVENESS: each end sends PING every PING_MS; ACK, PING and every other
+ *   LIVENESS: each end sends PING every PING_MS (a quiet session less, QUIET_PING_MS); ACK, PING and every other
  *   frame are what say the far end is alive.
  *   ACKS: every frame but ACK asks for one. Acks are what let a sender forget
  *   a record it keeps for resending; a resend is the same bytes, never a new
@@ -144,6 +144,15 @@ export const HIGH_WATER = 8 * 1024 * 1024
 export const HARD_LIMIT = 32 * 1024 * 1024
 export const PING_MS = 20_000
 export const SILENT_MS = 90_000
+/**
+ * A QUIET SESSION PINGS LESS: a phone out of sight holds one stream that says little (note-line.ts),
+ * and each ping wakes its radio. With no two request or answer frames within QUIET_GAP_MS of each
+ * other for QUIET_AFTER_MS, an end pings only once it has sent nothing for QUIET_PING_MS, half of what
+ * the far end waits.
+ */
+export const QUIET_AFTER_MS = 60_000
+export const QUIET_GAP_MS = 30_000
+export const QUIET_PING_MS = 45_000
 /** How long an ack may wait to ride with others. */
 export const ACK_DELAY_MS = 20
 
