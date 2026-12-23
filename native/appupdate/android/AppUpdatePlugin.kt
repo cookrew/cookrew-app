@@ -16,8 +16,9 @@ import java.io.File
 
 // The app's own update on Android (native/appupdate), through PackageInstaller. state says what the
 // phone allows; allow opens its "Install unknown apps" page; install writes the APK to a session and
-// commits it: now (the app is replaced, so an answer is a failure), or alone, when Android finds the
-// app is not in use (Android 14, for an app that is its own installer).
+// commits it: now (the app is replaced, so an answer is a failure), or alone, once Android finds the
+// app has not been in use for a while, most often as the phone lies idle (Android 14, for an app that
+// is its own installer).
 class AppUpdatePlugin : MyGoPlugin {
     private val main = Handler(Looper.getMainLooper())
     private val ctx: Context get() = PluginHost.context
@@ -83,16 +84,17 @@ class AppUpdatePlugin : MyGoPlugin {
                         apk.inputStream().use { it.copyTo(out, 1 shl 16) }
                         session.fsync(out)
                     }
-                    val result = listen(id, alone, reply)
-                    if (alone && Build.VERSION.SDK_INT >= 34) {
-                        val notInUse = PackageInstaller.InstallConstraints.Builder()
-                            .setAppNotForegroundRequired().setAppNotInteractingRequired().setAppNotTopVisibleRequired().build()
-                        installer.commitSessionAfterInstallConstraintsAreMet(id, result, notInUse, WAIT_MS)
-                    } else {
-                        session.commit(result)
-                    }
+                    if (!alone) session.commit(listen(id, reply))
                 }
-                if (alone) {
+                if (alone && Build.VERSION.SDK_INT >= 34) {
+                    // Android's own commitSessionAfterInstallConstraintsAreMet commits from a receiver of
+                    // this process: gone with it, and held while it is frozen until the person opens the
+                    // app. AppUpdateReceiver is the manifest's, and wakes when the wait is over.
+                    val notInUse = PackageInstaller.InstallConstraints.Builder()
+                        .setAppNotForegroundRequired().setAppNotInteractingRequired().setAppNotTopVisibleRequired().build()
+                    installer.waitForInstallConstraints(
+                        listOf(ctx.packageName), notInUse, AppUpdateReceiver.sender(ctx, AppUpdateReceiver.READY, id), WAIT_MS
+                    )
                     kept.edit().putInt("session", id).putString("version", version).putInt("boot", boot()).apply()
                     main.post { reply.success(null) }
                 }
@@ -112,8 +114,8 @@ class AppUpdatePlugin : MyGoPlugin {
 
     private fun boot() = Settings.Global.getInt(ctx.contentResolver, Settings.Global.BOOT_COUNT, 0)
 
-    // What the session comes to. A question of the system's is shown for a press; alone, none is asked.
-    private fun listen(id: Int, alone: Boolean, reply: PluginReply): android.content.IntentSender {
+    // What a press comes to. A question of the system's is shown.
+    private fun listen(id: Int, reply: PluginReply): android.content.IntentSender {
         val action = ctx.packageName + ".APP_UPDATE." + id
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(c: Context, i: Intent) {
@@ -121,14 +123,14 @@ class AppUpdatePlugin : MyGoPlugin {
                 if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
                     @Suppress("DEPRECATION")
                     val ask = i.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
-                    if (!alone && ask != null) {
+                    if (ask != null) {
                         val from = PluginHost.activity
                         if (from != null) from.startActivity(ask) else ctx.startActivity(ask.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     }
                     return
                 }
                 runCatching { ctx.unregisterReceiver(this) }
-                if (!alone && status != PackageInstaller.STATUS_SUCCESS) {
+                if (status != PackageInstaller.STATUS_SUCCESS) {
                     reply.failure(PluginFailure("Status$status", i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: ""))
                 }
             }

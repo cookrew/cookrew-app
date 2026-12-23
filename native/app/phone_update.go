@@ -14,7 +14,8 @@ import (
 // through its daemon (update_install.go); a phone has none, so the app asks GitHub itself, downloads
 // the release's APK on a network that is not metered, and hands it to Android. The first time a
 // person presses Update and allows Cookrew to install; from then on Android puts each release in by
-// itself while the app is not in use (Android 14 and later), and the press stays for sooner. An
+// itself once the app has not been in use for a while, most often as the phone lies idle (Android 14
+// and later), and the press stays for sooner. An
 // iPhone lets no app install itself: there the version is shown, and a newer one is told.
 
 // PhoneRelease is the newest release as the phone takes it. URL is "" while it has no build for this phone.
@@ -300,7 +301,7 @@ func phoneUpdateRow(u phoneUpdate, auto bool) (row moreRow, ok bool) {
 		case !u.can.Allowed:
 			row.note = "The first time, Android asks you to let Cookrew install its updates."
 		case u.can.Alone && auto:
-			row.note = "Android installs it when you are not using Cookrew. Press to update now."
+			row.note = "Android installs it while the phone is idle. Press to update now."
 		}
 	}
 	if u.line != "" && u.installing == 0 && !u.fetching {

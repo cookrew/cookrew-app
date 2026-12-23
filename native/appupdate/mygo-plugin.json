@@ -4,7 +4,8 @@
     "android": {
       "sources": ["android/*.kt"],
       "class": "AppUpdatePlugin",
-      "permissions": ["REQUEST_INSTALL_PACKAGES", "UPDATE_PACKAGES_WITHOUT_USER_ACTION"]
+      "permissions": ["REQUEST_INSTALL_PACKAGES", "UPDATE_PACKAGES_WITHOUT_USER_ACTION"],
+      "application": ["<receiver android:name=\"dev.mygo.AppUpdateReceiver\" android:exported=\"false\" />"]
     }
   }
 }
