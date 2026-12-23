@@ -49,3 +49,24 @@ func TestRemoteUnlockDoor(t *testing.T) {
 		t.Fatalf("calls %v", got)
 	}
 }
+
+// A remembered password's id goes back to the Mac over its own route.
+func TestRemoteUnlockForget(t *testing.T) {
+	var path string
+	var body map[string]any
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path = r.Method + " " + r.URL.Path
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		_, _ = w.Write([]byte(`{"ok":true,"forgotten":true}`))
+	}))
+	defer server.Close()
+	client := api.NewConsole(nil)
+	client.Enter(api.Scope{Base: server.URL})
+	said, err := (&Remote{API: client}).UnlockForget(context.Background(), "id-1")
+	if err != nil || string(said) != `{"ok":true,"forgotten":true}` {
+		t.Fatalf("said %s %v", said, err)
+	}
+	if path != "POST /api/use/sources/unlock/forget" || body["id"] != "id-1" {
+		t.Fatalf("asked %s %v", path, body)
+	}
+}

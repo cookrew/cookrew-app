@@ -83,6 +83,10 @@ func TokenKey(machineID string) string { return TokenPrefix + strings.ToLower(ma
 func CodeKey(machineID string) string  { return CodePrefix + strings.ToLower(machineID) }
 func pinKey(machineID string) string   { return CodeKey(machineID) + ":seal2" }
 
+// SealPinKey is where the relay notes that a machine was reached inside a session its connect
+// code sealed. Once it is there the relay sends that machine nothing outside one (sealed).
+func SealPinKey(machineID string) string { return pinKey(machineID) }
+
 // Relay reaches the account's machines.
 type Relay struct {
 	APIOrigin string

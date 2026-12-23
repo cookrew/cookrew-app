@@ -27,7 +27,17 @@ type grantApprover interface {
 	GrantDecide(ctx context.Context, id string, allow bool) (json.RawMessage, error)
 }
 
-type directDoor struct{ src unlockDoorSource }
+// unlockForgetter is a door that takes a remembered box's id back.
+type unlockForgetter interface {
+	UnlockForget(ctx context.Context, id string) (json.RawMessage, error)
+}
+
+// directDoor asks the Mac's door over src. paired: src is the session the Mac's
+// connect code seals, where the Mac can keep a remembered password's id.
+type directDoor struct {
+	src    unlockDoorSource
+	paired bool
+}
 
 func (d directDoor) Begin(ctx context.Context) (unlockBegin, error) {
 	var b unlockBegin
@@ -47,8 +57,22 @@ func (d directDoor) Send(ctx context.Context, sealed string) (unlockAnswer, erro
 	return a, err
 }
 
-func (directDoor) SealedV2() bool                               { return false }
-func (directDoor) Forget(context.Context, string) (bool, error) { return false, nil }
+func (d directDoor) SealedV2() bool { return d.paired }
+
+func (d directDoor) Forget(ctx context.Context, id string) (bool, error) {
+	f, ok := d.src.(unlockForgetter)
+	if !d.paired || !ok {
+		return false, nil
+	}
+	var said struct {
+		OK bool `json:"ok"`
+	}
+	raw, err := f.UnlockForget(ctx, id)
+	if err == nil {
+		err = json.Unmarshal(raw, &said)
+	}
+	return said.OK, err
+}
 
 type shownKey struct {
 	key, trust          string
@@ -93,15 +117,19 @@ func (s *Store) unlockWay(u *unlockSheetState) {
 	switch {
 	case door && s.useWhere() == "here":
 		u.way, u.ownPage = "ready", true
-		u.deps = &unlockDeps{door: directDoor{src}, vault: s.useVault(), plainRemember: true}
+		u.deps = &unlockDeps{door: directDoor{src: src}, vault: s.useVault(), plainRemember: true}
 		s.prepareUnlock(u)
 	case s.heldCode() == "":
 		u.way = "needs-code"
 	case door:
 		// Away with the Mac's connect code: the relay carries this sealed, and the Mac
-		// answers nothing else. The password is never kept here.
+		// answers nothing else. Once the relay sends this Mac nothing outside that session
+		// (pairedCode), pairing is where the Mac was checked: its key is taken as it comes,
+		// with no words to compare, and Remember keeps a box only the Mac opens
+		// (unlock_kept.go). The password is never kept here.
 		u.way, u.ownPage = "ready", false
-		u.deps = &unlockDeps{door: directDoor{src}, vault: s.useVault()}
+		code := s.pairedCode()
+		u.deps = &unlockDeps{door: directDoor{src: src, paired: code != ""}, vault: s.useVault(), codeID: codeLabel(code), paired: code != ""}
 		s.prepareUnlock(u)
 	default:
 		u.way, u.failed = "failed", unlockNeedsSeal
