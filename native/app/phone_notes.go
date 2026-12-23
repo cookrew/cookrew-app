@@ -190,6 +190,7 @@ func (a *ConsoleApp) PhoneNoteClicked(id string) {
 func (a *ConsoleApp) phoneNotesTapLine() {
 	if route, ok := liveNoteRoute(a.notes.click); ok {
 		a.notes.click = ""
+		a.liveFront() // the tap brings the app up: what it opens is not to wait
 		a.land(route)
 	}
 }
