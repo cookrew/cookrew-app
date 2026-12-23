@@ -23,6 +23,7 @@ const { execFileSync } = require('node:child_process')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
+const { pruneNodePty } = require('./prune-node-pty.cjs')
 
 const ROOT = path.resolve(__dirname, '..')
 const NATIVE = path.join(ROOT, 'native')
@@ -71,14 +72,6 @@ function buildMyGoWindows(platform, version, identifier, outDir) {
   return { dir, files: mygoFiles(dir) }
 }
 
-/** What no Windows daemon loads: node-pty's other systems' prebuilds and electron-rebuild's bin/ copy. */
-function pruneApp(app, arch) {
-  const pty = path.join(app, 'node_modules', 'node-pty')
-  fs.rmSync(path.join(pty, 'bin'), { recursive: true, force: true })
-  const prebuilds = path.join(pty, 'prebuilds')
-  if (fs.existsSync(prebuilds)) for (const dir of fs.readdirSync(prebuilds)) if (dir !== `win32-${arch}`) fs.rmSync(path.join(prebuilds, dir), { recursive: true, force: true })
-}
-
 /**
  * Grafts the MyGo build (mygo: { dir, files }) and node ({ exe, license }) into the packed
  * folder dir, for arch, at version: everything electron-builder put beside resources\ is
@@ -99,7 +92,7 @@ function graftWindows(dir, mygo, node, arch, version) {
   for (const name of mygo.files) fs.cpSync(path.join(mygo.dir, name), path.join(dir, name), { recursive: true })
   fs.copyFileSync(node.exe, path.join(dir, RUNTIME))
   fs.copyFileSync(node.license, path.join(dir, NODE_LICENSE))
-  pruneApp(path.join(resources, 'app'), arch)
+  pruneNodePty(path.join(resources, 'app'), `win32-${arch}`)
 }
 
 /** afterPack's Windows step (after-pack-fuses.cjs): nothing unless COOKREW_MYGO_WINDOWS=1. */

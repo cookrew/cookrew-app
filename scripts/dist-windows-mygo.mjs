@@ -15,7 +15,7 @@
  *                            keys that still name this install (resources/nsis/mygo-uninstall.nsh)
  *
  * There is no Electron Windows app any more (it loaded the React renderer, gone 2026-12-20).
- * Runs `npm run daemon:build` and `electron-vite build` first, as the Electron build did.
+ * Runs `npm run daemon:build` and `npm run lan:build` first.
  */
 import { spawnSync } from 'node:child_process'
 import path from 'node:path'
@@ -31,7 +31,6 @@ const step = (cmd, args, env = process.env) => {
 step('npm', ['run', 'daemon:build'])
 // The page its LAN server hands a phone (out/lan-page, mobile-server.ts).
 step('npm', ['run', 'lan:build'])
-step('npx', ['electron-vite', 'build'])
 step('npx', ['electron-builder', '--win', '-c.win.asar=false', '-c.nsis.include=resources/nsis/mygo-uninstall.nsh', ...process.argv.slice(2)], {
   ...process.env,
   COOKREW_MYGO_WINDOWS: '1'

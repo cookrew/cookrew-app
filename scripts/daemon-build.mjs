@@ -3,8 +3,8 @@
  * cookrewd's build (D0 of the move off Electron): src/main bundled with
  * `electron` aliased to src/main/daemon/electron-shim.ts, entered through
  * src/main/daemon/entry.ts (which refuses to boot unless isolated), written to
- * out/daemon/index.js: the same depth as out/main/index.js, so the code's
- * relative paths (../renderer, ../../resources, ../../cli) still land.
+ * out/daemon/index.js, where the code's relative paths (../lan-page, ../../resources,
+ * ../../cli) land.
  *
  *   node scripts/daemon-build.mjs            build
  *   npm run daemon:smoke                     build and run it, isolated
@@ -54,6 +54,11 @@ try {
     // are files on disk). The package ships no other node_modules: copying whole packages was 25 MB
     // of every download (viem alone 7 MB, of which the daemon uses one signer).
     external: DAEMON_EXTERNAL,
+    // Whitespace and syntax only: 9.3 MB becomes 6. The names stay, so a stack in a crash report
+    // or a CPU profile still says which function; lineLimit keeps its line numbers useful.
+    minifyWhitespace: true,
+    minifySyntax: true,
+    lineLimit: 160,
     plugins: [electronShim],
     sourcemap: 'linked',
     logLevel: 'warning',

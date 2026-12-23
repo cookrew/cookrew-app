@@ -45,6 +45,13 @@ beforeEach(() => {
 })
 afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
+/** Every file under dir, by its path in it. */
+const filesIn = (dir: string): string[] =>
+  (readdirSync(dir, { recursive: true, withFileTypes: true }))
+    .filter((e) => e.isFile())
+    .map((e) => path.relative(dir, path.join(e.parentPath, e.name)).split(path.sep).join('/'))
+    .sort()
+
 /** What electron-builder packs for --win with asar off. */
 function packed(version = '0.8.0'): string {
   const out = path.join(dir, 'win-unpacked')
@@ -58,6 +65,12 @@ function packed(version = '0.8.0'): string {
   put(path.join(pty, 'prebuilds', 'darwin-arm64', 'pty.node'), 'mac')
   put(path.join(pty, 'prebuilds', 'win32-x64', 'pty.node'), pe(X64))
   put(path.join(pty, 'prebuilds', 'win32-arm64', 'pty.node'), pe(ARM64))
+  for (const f of ['conpty.node', 'winpty.dll', 'winpty-agent.exe']) put(path.join(pty, 'build', 'Release', f), pe(X64))
+  put(path.join(pty, 'prebuilds', 'win32-x64', 'conpty', 'conpty.dll'), pe(X64))
+  // What npm's package and a rebuild leave beside what the loader reads.
+  for (const f of ['src/unixTerminal.ts', 'deps/winpty/README.md', 'third_party/conpty/OpenConsole.exe', 'lib/unixTerminal.test.js', 'build/Release/conpty.iobj', 'build/Makefile']) put(path.join(pty, f), 'not loaded')
+  for (const f of ['package.json', 'LICENSE', 'lib/index.js', 'lib/worker/conoutSocketWorker.js']) put(path.join(pty, f), 'kept')
+  put(path.join(out, 'resources', 'app', 'node_modules', 'node-addon-api', 'napi.h'), 'a header')
   put(path.join(out, 'resources', 'cli', 'cookrew.cmd'), '@echo off')
   return out
 }
@@ -87,9 +100,18 @@ describe('mygo-graft-windows: the folder', () => {
     expect(isGoBinary(readFileSync(path.join(out, 'Cookrew.exe')))).toBe(true)
     expect(readFileSync(path.join(out, 'cookrewd.exe'), 'latin1')).toContain('node')
     expect(existsSync(path.join(out, 'resources', 'cli', 'cookrew.cmd'))).toBe(true)
+    expect(filesIn(path.join(out, 'resources', 'app', 'node_modules'))).toEqual(
+      ['LICENSE', 'build/Release/conpty.node', 'build/Release/pty.node', 'build/Release/winpty-agent.exe', 'build/Release/winpty.dll', 'lib/index.js', 'lib/worker/conoutSocketWorker.js', 'package.json'].map((f) => `node-pty/${f}`)
+    )
+  })
+
+  it('without a build of node-pty, keeps this system\'s prebuild and no debug symbols', () => {
+    const out = packed()
     const pty = path.join(out, 'resources', 'app', 'node_modules', 'node-pty')
-    expect(existsSync(path.join(pty, 'bin'))).toBe(false)
-    expect(readdirSync(path.join(pty, 'prebuilds'))).toEqual(['win32-x64'])
+    rmSync(path.join(pty, 'build'), { recursive: true })
+    put(path.join(pty, 'prebuilds', 'win32-x64', 'pty.pdb'), 'symbols')
+    graftWindows(out, mygoBuild(), node(), 'x64', '0.8.0')
+    expect(filesIn(path.join(pty, 'prebuilds'))).toEqual(['win32-x64/conpty/conpty.dll', 'win32-x64/pty.node'])
   })
 
   it('refuses an asar pack, a folder of another version, and a second graft', () => {

@@ -3,7 +3,7 @@
  * THE LINUX MYGO BUILD: the release's Linux asset and what a sandbox template installs
  * at /opt/cookrew (sandbox/template/build.mjs).
  *
- *   npm run dist:linux                    (daemon:build, electron-vite build, then this)
+ *   npm run dist:linux                    (daemon:build, lan:build, then this)
  *   node scripts/dist-linux-mygo.mjs [--arch x64|arm64] [electron-builder args…]
  *
  * On a Linux machine of that arch only: node-pty in node_modules is built where `npm ci`

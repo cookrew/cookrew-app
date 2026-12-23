@@ -247,22 +247,17 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
 
       # cookrewd's bundle is what the app.asar runs (out/daemon; the hook refuses an asar
-      # without it). Its own step, like Bundle, so nothing here holds a secret.
+      # without it). Its own step, so nothing here holds a secret.
       - name: Build cookrewd
         if: steps.signing.outputs.sign == 'true'
         run: npm run daemon:build
 
       # The page the Mac's LAN server hands a phone (out/lan-page: the wasm app's web
       # build, scripts/lan-page-build.mjs). check-mygo-bundle refuses a bundle without it.
-      # Its own step, with no secrets, like the two around it.
+      # Its own step, with no secrets, like the one before it.
       - name: Build the Mac's LAN page
         if: steps.signing.outputs.sign == 'true'
         run: npm run lan:build
-
-      # Its own step, so the build tool and its plugins run with no secrets.
-      - name: Bundle
-        if: steps.signing.outputs.sign == 'true'
-        run: npx electron-vite build
 
       # The only step that holds signing material. Kept apart from the plain
       # build because electron-builder acts on these variables wherever it sees

@@ -5,6 +5,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync
 import { join, resolve } from 'node:path'
 import { brotliCompressSync, constants as zlibConstants } from 'node:zlib'
 import { fileURLToPath } from 'node:url'
+import { transformSync } from 'esbuild'
 import { consoleHeaders, relayOriginsFrom, withIntegrity } from './console-host-files.mjs'
 import { consoleWorkerSource } from './console-sw.mjs'
 import { consoleNoteConnect } from './console-note-connect.mjs'
@@ -78,7 +79,9 @@ const runtime = writeAsset('wasm_exec', 'js', readFileSync(join(input, 'wasm_exe
 // The replica stage's bundle: not on the first load. The page names it in
 // <meta name="cookrew-replica"> and the Go view adds its <script> the first time
 // a browser card shows (native/app/p2_replica_js.go · p2ReplicaLoad); no JS eval.
-const replicaBytes = readFileSync(join(root, 'native/app/p2_replica_stage.js'))
+// Minified here, whitespace and syntax (0.81 MB → 0.51): the checked-in file stays readable. Its
+// global (P2ReplicaBundle) and every name stay.
+const replicaBytes = Buffer.from(transformSync(readFileSync(join(root, 'native/app/p2_replica_stage.js'), 'utf8'), { minifyWhitespace: true, minifySyntax: true, legalComments: 'none' }).code)
 const replica = writeAsset('replica', 'js', replicaBytes)
 // Pinned like the page's own scripts (withIntegrity): the Go view sets it on the <script> it adds.
 const replicaIntegrity = `sha384-${createHash('sha384').update(replicaBytes).digest('base64')}`

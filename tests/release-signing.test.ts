@@ -340,10 +340,12 @@ describe('release.yml', () => {
   // A build tool, its plugins and a native rebuild are code from npm. None of
   // them needs a certificate, so none of them runs beside one.
   it('bundles in a step of its own, so only electron-builder sees the secrets', () => {
-    const bundle = steps.findIndex((step) => step.run?.trim() === 'npx electron-vite build')
-    expect(bundle).toBeGreaterThan(-1)
-    expect(bundle).toBeLessThan(steps.indexOf(signedStep))
-    expect(usesSecret(steps[bundle])).toBe(false)
+    for (const command of ['npm run daemon:build', 'npm run lan:build']) {
+      const build = steps.findIndex((step) => step.run?.trim() === command)
+      expect(build).toBeGreaterThan(-1)
+      expect(build).toBeLessThan(steps.indexOf(signedStep))
+      expect(usesSecret(steps[build])).toBe(false)
+    }
     expect(signedStep.run).not.toContain('npm run')
     expect(signedStep.run).toContain('npx electron-builder --mac')
     expect(signedStep.run).toContain('-c.npmRebuild=false')
