@@ -336,7 +336,7 @@ func (s *Store) slipHead(c *ui.Context, k Ink, a FleetAgent, word string, col ui
 			}
 		}
 		at := s.chatAtOf(a)
-		if at := chatWhen(at, at); at != "" {
+		if at := chatWhen(at); at != "" {
 			chatTimeText(c, k, at) // when it was said (chat_times.go)
 		}
 		// A room member's agent says whose it is (member_make.go).

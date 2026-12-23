@@ -157,14 +157,14 @@ func (s *Store) chatReplyBubbles(c *ui.Context, k Ink, ws *FleetWorkspace, a Fle
 		for _, p := range r.prompts {
 			s.chatPromptBubble(c, k, ws, a, p, width*0.8, false)
 		}
-		s.chatAnswerBubble(c, k, a, r, i, len(replies), replies[len(replies)-1].at, width, padX)
+		s.chatAnswerBubble(c, k, a, r, i, len(replies), width, padX)
 	}
 	prompts()
 }
 
 // chatAnswerBubble is one reply: its words, folded at four lines with "Show all · +N lines"
 // inside it until a press on it opens them.
-func (s *Store) chatAnswerBubble(c *ui.Context, k Ink, a FleetAgent, r chatReply, i, n int, newest float64, width, padX float32) {
+func (s *Store) chatAnswerBubble(c *ui.Context, k Ink, a FleetAgent, r chatReply, i, n int, width, padX float32) {
 	id := chatBubbleKey{kind: chatAnswerBubble, turn: r.turn, at: r.at, text: r.text}
 	state := s.chatBubble(c, a.ID, id)
 	more := s.chatBubbleMore(c, chatAnswerBubble, r.text, width-2*padX)
@@ -198,7 +198,7 @@ func (s *Store) chatAnswerBubble(c *ui.Context, k Ink, a FleetAgent, r chatReply
 		if state.open {
 			said = chatSpan(r.from, r.at)
 		} else if i < n-1 {
-			said = chatWhen(r.at, newest)
+			said = chatWhen(r.at)
 		}
 		if said != "" {
 			chatTimeText(c, k, said).Key(chatBubbleKeyed("time", id)).Padding(0, padX)
