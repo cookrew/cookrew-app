@@ -19,7 +19,7 @@ import (
 
 // PhoneRelease is the newest release as the phone takes it. URL is "" while it has no build for this phone.
 type PhoneRelease struct {
-	Version, URL, SHA256 string
+	Version, URL, SHA512 string
 	Size                 int64
 }
 
@@ -319,10 +319,10 @@ func (a *ConsoleApp) phoneUpdateMenu(c *ui.Context, k Ink, s *Store) {
 	if !a.upd.can.Installs {
 		return
 	}
-	row := moreRow{label: "Automatic updates off", note: "Looks for a new version, and downloads it when you press. " + whatGitHubSees, enabled: true, tall: true}
+	row := moreRow{label: "Automatic updates off", note: "Asks GitHub every 6 hours, and downloads when you press.", enabled: true, tall: true}
 	if auto {
 		row.label, row.on = "Automatic updates on", true
-		row.note = "Every 6 hours, asks GitHub for the latest version and downloads it on Wi-Fi. " + whatGitHubSees
+		row.note = "Asks GitHub every 6 hours, and downloads on Wi-Fi."
 	}
 	s.moreTall(c, k, "arrow-up", row, a.phoneUpdateToggle)
 }

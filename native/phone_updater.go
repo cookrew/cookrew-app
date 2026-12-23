@@ -34,7 +34,7 @@ func (phoneUpdater) Can(ctx context.Context) app.PhoneInstall {
 }
 
 func (p phoneUpdater) Latest(ctx context.Context) (app.PhoneRelease, bool, error) {
-	r, err := update.LatestAPK(ctx, p.client, update.LatestRelease)
+	r, err := update.LatestAPK(ctx, p.client, update.LatestAndroid)
 	if err != nil {
 		return app.PhoneRelease{}, false, err
 	}

@@ -17,7 +17,7 @@ import java.io.File
 // The app's own update on Android (native/appupdate), through PackageInstaller. state says what the
 // phone allows; allow opens its "Install unknown apps" page; install writes the APK to a session and
 // commits it: now (the app is replaced, so an answer is a failure), or alone, when Android finds the
-// app is not in use (Android 14's gentle update, for an app that is its own installer).
+// app is not in use (Android 14, for an app that is its own installer).
 class AppUpdatePlugin : MyGoPlugin {
     private val main = Handler(Looper.getMainLooper())
     private val ctx: Context get() = PluginHost.context
@@ -85,9 +85,9 @@ class AppUpdatePlugin : MyGoPlugin {
                     }
                     val result = listen(id, alone, reply)
                     if (alone && Build.VERSION.SDK_INT >= 34) {
-                        installer.commitSessionAfterInstallConstraintsAreMet(
-                            id, result, PackageInstaller.InstallConstraints.GENTLE_UPDATE, WAIT_MS
-                        )
+                        val notInUse = PackageInstaller.InstallConstraints.Builder()
+                            .setAppNotForegroundRequired().setAppNotInteractingRequired().setAppNotTopVisibleRequired().build()
+                        installer.commitSessionAfterInstallConstraintsAreMet(id, result, notInUse, WAIT_MS)
                     } else {
                         session.commit(result)
                     }

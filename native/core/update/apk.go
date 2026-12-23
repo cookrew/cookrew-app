@@ -2,9 +2,8 @@ package update
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
+	"crypto/sha512"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
@@ -17,67 +16,64 @@ import (
 )
 
 // THE PHONE APP'S RELEASES. An Android phone has no daemon to ask GitHub for
-// it, so the app asks itself: the latest release, its APK (mobile.yml attaches
-// Cookrew-<version>-android.apk), and the sha256 GitHub publishes for it. The
-// system then holds the APK to the installed app's signing key.
+// it, so the app asks itself, for the feed mobile.yml attaches beside the APK:
+// latest-android.yml, in the shape of the desktops' feeds. It is a download,
+// not GitHub's API, which answers a network's 61st question in an hour with
+// 403 (a VPN's exit is one network). The system then holds the APK to the
+// installed app's signing key.
 
-// LatestRelease is GitHub's answer for the newest published release.
-const LatestRelease = "https://api.github.com/repos/cookrew/cookrew-app/releases/latest"
+// LatestAndroid is the newest release's feed for Android; GitHub sends it on to that release's own.
+const LatestAndroid = "https://github.com/cookrew/cookrew-app/releases/latest/download/latest-android.yml"
 
 // APK is a release as a phone takes it. URL is "" while the release has no APK
 // yet (the release is published before its APK is attached).
 type APK struct {
 	Version string
 	URL     string
-	SHA256  string
+	SHA512  string
 	Size    int64
 }
 
 var (
 	plainVersion = regexp.MustCompile(`^\d+\.\d+\.\d+$`)
-	sha256Digest = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+	releaseInURL = regexp.MustCompile(`/releases/download/v(\d+\.\d+\.\d+)/`)
 )
 
-// LatestAPK asks api (LatestRelease) for the newest release and its APK.
-func LatestAPK(ctx context.Context, client *http.Client, api string) (APK, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, api, nil)
+// LatestAPK asks feed (LatestAndroid) for the newest release and its APK.
+func LatestAPK(ctx context.Context, client *http.Client, feed string) (APK, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, feed, nil)
 	if err != nil {
 		return APK{}, err
 	}
-	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("User-Agent", "Cookrew")
 	res, err := client.Do(req)
 	if err != nil {
 		return APK{}, err
 	}
 	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
-		return APK{}, fmt.Errorf("update: the release answered %d", res.StatusCode)
-	}
-	var said struct {
-		Tag    string `json:"tag_name"`
-		Assets []struct {
-			Name   string `json:"name"`
-			URL    string `json:"browser_download_url"`
-			Digest string `json:"digest"`
-			Size   int64  `json:"size"`
-		} `json:"assets"`
-	}
-	if err := json.NewDecoder(io.LimitReader(res.Body, 4<<20)).Decode(&said); err != nil {
-		return APK{}, fmt.Errorf("update: unreadable release: %w", err)
-	}
-	out := APK{Version: strings.TrimPrefix(said.Tag, "v")}
-	if !plainVersion.MatchString(out.Version) {
-		return APK{}, fmt.Errorf("update: %q is no version", said.Tag)
-	}
-	for _, a := range said.Assets {
-		if a.Name != "Cookrew-"+out.Version+"-android.apk" || !sha256Digest.MatchString(a.Digest) ||
-			!strings.HasPrefix(a.URL, Releases) || a.Size <= 0 || a.Size > MaxArchive {
-			continue
+	if res.StatusCode == http.StatusNotFound {
+		// The release is out and its APK is not: where GitHub sent the question says which.
+		if m := releaseInURL.FindStringSubmatch(res.Request.URL.Path); m != nil {
+			return APK{Version: m[1]}, nil
 		}
-		out.URL, out.SHA256, out.Size = a.URL, strings.TrimPrefix(a.Digest, "sha256:"), a.Size
 	}
-	return out, nil
+	if res.StatusCode != http.StatusOK {
+		return APK{}, fmt.Errorf("update: the feed answered %d", res.StatusCode)
+	}
+	f, err := ParseFeed(res.Body)
+	if err != nil {
+		return APK{}, err
+	}
+	name := "Cookrew-" + f.Version + "-android.apk"
+	if !plainVersion.MatchString(f.Version) {
+		return APK{}, fmt.Errorf("update: %q is no version", f.Version)
+	}
+	for _, a := range f.Files {
+		if sum, err := base64.StdEncoding.DecodeString(a.SHA512); a.URL == name && err == nil && len(sum) == sha512.Size && a.Size > 0 && a.Size <= MaxArchive {
+			return APK{Version: f.Version, URL: Releases + "v" + f.Version + "/" + name, SHA512: a.SHA512, Size: a.Size}, nil
+		}
+	}
+	return APK{}, errors.New("update: the feed names no APK")
 }
 
 // Newer says whether release is a later version than running. A dev build
@@ -99,11 +95,11 @@ func Newer(release, running string) bool {
 }
 
 // FetchAPK downloads apk into dir and answers its file, checked against its
-// sha256. One already there is used as it is; a download cut short (a phone
+// sha512. One already there is used as it is; a download cut short (a phone
 // freezes an app it no longer shows) goes on where it stopped. Any other
 // version's file in dir is removed. progress gets the bytes held so far.
 func FetchAPK(ctx context.Context, client *http.Client, apk APK, dir string, progress func(int64)) (string, error) {
-	if apk.URL == "" || apk.SHA256 == "" || !plainVersion.MatchString(apk.Version) {
+	if apk.URL == "" || apk.SHA512 == "" || !plainVersion.MatchString(apk.Version) {
 		return "", errors.New("update: the release has no APK")
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -125,11 +121,11 @@ func FetchAPK(ctx context.Context, client *http.Client, apk APK, dir string, pro
 	if err := fetchRest(ctx, client, apk, part, progress); err != nil {
 		return "", err
 	}
-	sum, err := fileSHA256(part)
+	sum, err := apkSHA512(part)
 	if err != nil {
 		return "", err
 	}
-	if sum != apk.SHA256 {
+	if sum != apk.SHA512 {
 		_ = os.Remove(part)
 		return "", errors.New("update: the download is not the release's APK")
 	}
@@ -138,11 +134,11 @@ func FetchAPK(ctx context.Context, client *http.Client, apk APK, dir string, pro
 
 // HeldAPK is apk's file in dir, downloaded before and still the release's; "" when there is none.
 func HeldAPK(apk APK, dir string) string {
-	if apk.SHA256 == "" || !plainVersion.MatchString(apk.Version) {
+	if apk.SHA512 == "" || !plainVersion.MatchString(apk.Version) {
 		return ""
 	}
 	path := filepath.Join(dir, "Cookrew-"+apk.Version+".apk")
-	if sum, err := fileSHA256(path); err != nil || sum != apk.SHA256 {
+	if sum, err := apkSHA512(path); err != nil || sum != apk.SHA512 {
 		return ""
 	}
 	return path
@@ -216,15 +212,15 @@ func (c *countingWriter) Write(p []byte) (int, error) {
 	return n, err
 }
 
-func fileSHA256(path string) (string, error) {
+func apkSHA512(path string) (string, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return "", err
 	}
 	defer f.Close()
-	h := sha256.New()
+	h := sha512.New()
 	if _, err := io.Copy(h, f); err != nil {
 		return "", err
 	}
-	return hex.EncodeToString(h.Sum(nil)), nil
+	return base64.StdEncoding.EncodeToString(h.Sum(nil)), nil
 }

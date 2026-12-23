@@ -3,8 +3,8 @@ package update
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
+	"crypto/sha512"
+	"encoding/base64"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -30,30 +30,45 @@ func TestNewer(t *testing.T) {
 }
 
 func TestLatestAPK(t *testing.T) {
-	digest := "sha256:" + hex.EncodeToString(make([]byte, 32))
-	body := ""
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, body) }))
-	defer srv.Close()
-	asset := func(url, digest string) string {
-		return fmt.Sprintf(`{"tag_name":"v1.2.3","assets":[{"name":"Cookrew-1.2.3-android.apk","size":9,"digest":%q,"browser_download_url":%q}]}`, digest, url)
+	sum := base64.StdEncoding.EncodeToString(make([]byte, 64))
+	feed := func(name, sum string) string {
+		return "version: 1.2.3\nfiles:\n  - url: " + name + "\n    sha512: " + sum + "\n    size: 9\n"
 	}
-	body = asset(Releases+"v1.2.3/a.apk", digest)
-	got, err := LatestAPK(context.Background(), srv.Client(), srv.URL)
-	if err != nil || got.Version != "1.2.3" || got.URL == "" || got.Size != 9 || len(got.SHA256) != 64 {
+	body := ""
+	mux := http.NewServeMux()
+	mux.HandleFunc("/latest", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/releases/download/v1.2.3/latest-android.yml", http.StatusFound)
+	})
+	mux.HandleFunc("/releases/download/", func(w http.ResponseWriter, r *http.Request) {
+		if body == "" {
+			http.NotFound(w, r)
+			return
+		}
+		fmt.Fprint(w, body)
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	ask := func() (APK, error) { return LatestAPK(context.Background(), srv.Client(), srv.URL+"/latest") }
+	// The release is out, its APK is not.
+	if got, err := ask(); err != nil || got != (APK{Version: "1.2.3"}) {
 		t.Fatalf("%+v %v", got, err)
 	}
-	// No APK yet, one with no digest, one from elsewhere: a version with nothing to download.
-	for _, b := range []string{`{"tag_name":"v1.2.3","assets":[]}`, asset(Releases+"v1.2.3/a.apk", ""), asset("https://example.com/a.apk", digest)} {
+	body = feed("Cookrew-1.2.3-android.apk", sum)
+	want := APK{Version: "1.2.3", URL: Releases + "v1.2.3/Cookrew-1.2.3-android.apk", SHA512: sum, Size: 9}
+	if got, err := ask(); err != nil || got != want {
+		t.Fatalf("%+v %v", got, err)
+	}
+	for _, b := range []string{feed("https://example.com/a.apk", sum), feed("Cookrew-1.2.3-android.apk", "short"), "<html>"} {
 		body = b
-		if got, err := LatestAPK(context.Background(), srv.Client(), srv.URL); err != nil || got.Version != "1.2.3" || got.URL != "" {
-			t.Fatalf("%s: %+v %v", b, got, err)
+		if got, err := ask(); err == nil {
+			t.Fatalf("took %q: %+v", b, got)
 		}
 	}
 }
 
 func TestFetchAPKGoesOnWhereItStopped(t *testing.T) {
 	data := bytes.Repeat([]byte("cookrew "), 4096)
-	sum := sha256.Sum256(data)
+	sum := sha512.Sum512(data)
 	var ranges []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ranges = append(ranges, r.Header.Get("Range"))
@@ -63,7 +78,7 @@ func TestFetchAPKGoesOnWhereItStopped(t *testing.T) {
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "Cookrew-1.2.2.apk"), []byte("old"), 0o600)
 	os.WriteFile(filepath.Join(dir, "Cookrew-1.2.3.apk.part"), data[:1000], 0o600)
-	apk := APK{Version: "1.2.3", URL: srv.URL, SHA256: hex.EncodeToString(sum[:]), Size: int64(len(data))}
+	apk := APK{Version: "1.2.3", URL: srv.URL, SHA512: base64.StdEncoding.EncodeToString(sum[:]), Size: int64(len(data))}
 	var last int64
 	path, err := FetchAPK(context.Background(), srv.Client(), apk, dir, func(n int64) { last = n })
 	if err != nil || last != apk.Size {
@@ -88,7 +103,7 @@ func TestFetchAPKRefusesOtherBytes(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("evil")) }))
 	defer srv.Close()
 	dir := t.TempDir()
-	apk := APK{Version: "1.2.3", URL: srv.URL, SHA256: hex.EncodeToString(make([]byte, 32)), Size: 4}
+	apk := APK{Version: "1.2.3", URL: srv.URL, SHA512: base64.StdEncoding.EncodeToString(make([]byte, 64)), Size: 4}
 	if _, err := FetchAPK(context.Background(), srv.Client(), apk, dir, nil); err == nil {
 		t.Fatal("took bytes that are not the release's")
 	}

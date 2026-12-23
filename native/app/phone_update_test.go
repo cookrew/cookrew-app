@@ -69,7 +69,7 @@ func phoneUpdateRig(t *testing.T, f *fakePhoneUpdater) (a *ConsoleApp, on func(f
 		defer mu.Unlock()
 		fn()
 	}
-	f.latest = PhoneRelease{Version: "1.2.3", URL: "https://x/a.apk", SHA256: "s", Size: 111_000_000}
+	f.latest = PhoneRelease{Version: "1.2.3", URL: "https://x/a.apk", SHA512: "s", Size: 111_000_000}
 	a = &ConsoleApp{C: &console.Console{Kept: &console.MemKV{}}, PhoneUpdater: f, ctx: ctx, update: on}
 	wait = func(what string, ok func() bool) {
 		t.Helper()
