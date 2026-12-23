@@ -64,8 +64,8 @@ export interface BrowserInstance {
   clickAt?(x: number, y: number): Promise<void>
   /** Someone acts in the page (an agent's click or words): where it goes next is the card's. Absent where the address is the device's. */
   acted?(): void
-  /** The page is not at the card's address: a site sent it away. */
-  strayed?(): boolean
+  /** When someone last acted in it; 0 for never. */
+  readonly lastActAt?: number
   navigate(url: string): Promise<void>
   pageInfo(): Promise<HeadlessPageState & { viewport: string }>
 

@@ -73,6 +73,10 @@ export function isExpired(cookie: VaultCookie, nowMs: number): boolean {
 /** The Storage.setCookies param that makes this same cookie again. */
 export function cookieParamFor(cookie: VaultCookie): HeadlessCookie {
   const hostOnly = !cookie.domain.startsWith('.')
+  // WebKit says None for a cookie whose site said nothing, Secure or not. Chrome
+  // drops a None that is not Secure, and answers as if it had taken it: the
+  // sign-ins of the desktop's web view never reached the card's Chrome (12-23).
+  const sameSite = cookie.sameSite === 'None' && !cookie.secure ? undefined : cookie.sameSite
   const where = hostOnly
     ? { url: `${cookie.secure ? 'https' : 'http'}://${cookie.domain}${cookie.path}` }
     : { domain: cookie.domain }
@@ -84,7 +88,7 @@ export function cookieParamFor(cookie: VaultCookie): HeadlessCookie {
     ...(cookie.expires !== undefined ? { expires: cookie.expires } : {}),
     httpOnly: cookie.httpOnly,
     secure: cookie.secure,
-    ...(cookie.sameSite ? { sameSite: cookie.sameSite } : {}),
+    ...(sameSite ? { sameSite } : {}),
     ...(cookie.partitionKey ? { partitionKey: cookie.partitionKey } : {})
   }
 }

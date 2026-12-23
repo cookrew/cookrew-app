@@ -48,9 +48,12 @@ describe('NativePages', () => {
     expect(pages.driverFor('c1', url)).toBeNull()
     pages.stayInView('c1', 'https://www.a.test/', true)
     expect(pages.driverFor('c1', url)?.navigate).toBeDefined()
+    // The card was sent on in its Chrome while nobody saw the view: the view is still where the sign-in is.
+    expect(pages.driverFor('c1', 'https://dash.a.test/domains')).not.toBeNull()
     // Another site on the same card is another sign-in.
     pages.hold([{ card: 'c1', url: 'https://b.test/', unseen: true }])
     expect(pages.driverFor('c1', 'https://b.test/')).toBeNull()
+    expect(pages.driverFor('c1', url)).toBeNull()
     pages.hold([{ card: 'c1', url, unseen: true }])
     pages.stayInView('c1', url, false)
     expect(pages.driverFor('c1', url)).toBeNull()

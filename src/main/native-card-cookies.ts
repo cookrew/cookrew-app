@@ -68,3 +68,43 @@ export async function cookiesFromNative(deps: NativeCookieDeps, browserId: unkno
   const result = deps.vault.save(browserId, [...kept.values()])
   return 'saved' in result ? { saved: cookies.length } : { reason: result.refused }
 }
+
+/**
+ * WHOSE LOGINS A CARD'S WEB VIEW LOADS WITH. It takes its Chrome's at every
+ * load, and a Chrome the site turned away holds a signed-out visit's cookie of
+ * the same name: the person's sign-in was replaced by it (2026-12-23). The side
+ * someone acted in last is right: a view that has given its logins keeps them
+ * until someone acts in the Chrome.
+ */
+export class ViewLogins {
+  private readonly given = new Map<string, { readonly at: number; readonly cookies: ReadonlyMap<string, VaultCookie> }>()
+
+  constructor(private readonly deps: {
+    /** When someone last acted in the card's Chrome; 0 for never. */
+    readonly actedAt: (card: string) => number
+    /** Whether a web view of the card is loaded: it holds its own logins already. */
+    readonly viewLoaded: (card: string) => boolean
+    readonly now?: () => number
+  }) {}
+
+  gave(card: string, cookies: readonly unknown[]): void {
+    const kept = new Map(this.leading(card))
+    for (const cookie of cookies.map(vaultCookieFrom)) if (cookie) kept.set(cookieKey(cookie), cookie)
+    this.given.set(card, { at: (this.deps.now ?? Date.now)(), cookies: kept })
+  }
+
+  /** What the card's web view is given to load with, of what its Chrome holds; null when it keeps what it has. */
+  forView(card: string, chrome: readonly VaultCookie[]): VaultCookie[] | null {
+    const own = this.leading(card)
+    if (own.size === 0) return [...chrome]
+    if (this.deps.viewLoaded(card)) return null
+    return [...chrome.filter((cookie) => !own.has(cookieKey(cookie))), ...own.values()]
+  }
+
+  private leading(card: string): ReadonlyMap<string, VaultCookie> {
+    const given = this.given.get(card)
+    if (given && this.deps.actedAt(card) <= given.at) return given.cookies
+    this.given.delete(card)
+    return new Map()
+  }
+}

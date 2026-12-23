@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { cookiesForNative, cookiesFromNative, type NativeCookieDeps } from '../src/main/native-card-cookies'
-import type { VaultCookie } from '../src/main/card-cookie-shape'
+import { cookiesForNative, cookiesFromNative, ViewLogins, type NativeCookieDeps } from '../src/main/native-card-cookies'
+import { cookieParamFor, type VaultCookie } from '../src/main/card-cookie-shape'
 
 const NOW = Date.UTC(2026, 11, 7)
 const session = { name: 'sid', value: 'live', domain: 'example.com', path: '/', httpOnly: true, secure: true, session: true, expires: -1, sameSite: 'Lax', size: 7 }
@@ -79,5 +79,44 @@ describe('cookies the web view set', () => {
     expect(await cookiesFromNative(deps(), 'card-1', new Array(5001).fill({}))).toEqual({ reason: 'bad_cookies' })
     expect(await cookiesFromNative(deps(), 'nope', [])).toEqual({ reason: 'not_a_card' })
     expect(await cookiesFromNative(deps(), 'card-1', [{ name: 'x' }])).toEqual({ saved: 0 })
+  })
+})
+
+// Read from WebKit 2026-12-23: a cookie whose site named no SameSite comes as None, Secure or not.
+describe("WebKit's None", () => {
+  const cookie = { name: 'sid', value: 'v', domain: 'example.com', path: '/', httpOnly: true, sameSite: 'None' as const }
+  it('is not said to Chrome for a cookie that is not Secure: Chrome would drop it without a word', () => {
+    expect(cookieParamFor({ ...cookie, secure: false })).not.toHaveProperty('sameSite')
+    expect(cookieParamFor({ ...cookie, secure: true })).toHaveProperty('sameSite', 'None')
+  })
+})
+
+describe('whose logins the web view loads with', () => {
+  const cookie = (name: string, value: string): VaultCookie => ({ name, value, domain: 'dash.test', path: '/', httpOnly: true, secure: true })
+  const values = (list: VaultCookie[] | null) => list?.map((c) => `${c.name}=${c.value}`).sort() ?? null
+  function rig() {
+    const at = { now: 100, acted: 0, loaded: true }
+    return { at, logins: new ViewLogins({ actedAt: () => at.acted, viewLoaded: () => at.loaded, now: () => at.now }) }
+  }
+  const turnedAway = [cookie('sid', 'anonymous'), cookie('theme', 'dark')]
+
+  it("the Chrome's, before the view has given any", () => {
+    expect(values(rig().logins.forView('c', turnedAway))).toEqual(['sid=anonymous', 'theme=dark'])
+    expect(rig().logins.forView('c', [])).toEqual([])
+  })
+
+  it('its own, once it gave them: a signed-out visit in the Chrome does not replace the sign-in', () => {
+    const { at, logins } = rig()
+    logins.gave('c', [cookie('sid', 'signed-in')])
+    expect(logins.forView('c', turnedAway)).toBeNull()
+    at.loaded = false
+    expect(values(logins.forView('c', turnedAway))).toEqual(['sid=signed-in', 'theme=dark'])
+  })
+
+  it("the Chrome's again, once someone acted there", () => {
+    const { at, logins } = rig()
+    logins.gave('c', [cookie('sid', 'signed-in')])
+    at.acted = 200
+    expect(values(logins.forView('c', [cookie('sid', 'signed-in-here')]))).toEqual(['sid=signed-in-here'])
   })
 })
