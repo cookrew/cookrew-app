@@ -72,6 +72,17 @@ func holdReply(t *testing.T, tt *ui.Tester) {
 const heldSentence = "The phone build is still red because of a missing icon."
 
 // Owner 12-23: 手机上点按体验优化，复制，长按回复某句.
+// The default look holds a sentence too, on its own mark (say-sorbet.png).
+func TestHeldSentenceReadsInSorbet(t *testing.T) {
+	sorbetOn(t)
+	s, _, tt, _, _ := phoneWithReply(t)
+	holdReply(t, tt)
+	shot(t, tt, "say-sorbet.png")
+	if s.sayHold == nil || s.sayHold.said != heldSentence {
+		t.Fatalf("held %+v", s.sayHold)
+	}
+}
+
 func TestHoldASentenceCopiesIt(t *testing.T) {
 	s, _, tt, _, _ := phoneWithReply(t)
 	holdReply(t, tt)
