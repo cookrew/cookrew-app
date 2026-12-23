@@ -85,6 +85,9 @@ type ConsoleApp struct {
 	// PhoneNotes is the phone app's own notification centre (phone_notes.go); nil in a browser.
 	PhoneNotes PhoneNotes
 	notes      phoneNotesState
+	// PhoneUpdater is the phone app's own version and installer (phone_update.go); nil in a browser.
+	PhoneUpdater PhoneUpdater
+	upd          phoneUpdate
 
 	// wrote is the address the view last wrote (followZoom): written once per change.
 	wrote console.Route
@@ -137,6 +140,7 @@ func (a *ConsoleApp) Run(ctx context.Context, update Updater) {
 		repaint()
 	}()
 	go a.followGauges(ctx)
+	go a.followPhoneUpdate(ctx)
 	// A notification pressed: where it goes (console-wiring.ts · land).
 	a.watchLanding()
 }

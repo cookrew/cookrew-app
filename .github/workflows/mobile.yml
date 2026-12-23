@@ -77,6 +77,12 @@ jobs:
           for apk in native/build/android/*.apk; do
             cp "$apk" "Cookrew-${GITHUB_REF_NAME#v}-android.apk"
           done
+          # The phone app's update feed (native/core/update/apk.go), in the shape of latest-mac.yml.
+          v="${GITHUB_REF_NAME#v}"; name="Cookrew-$v-android.apk"
+          sum="$(openssl dgst -sha512 -binary "$name" | base64 -w0)"
+          printf 'version: %s\nfiles:\n  - url: %s\n    sha512: %s\n    size: %s\npath: %s\nsha512: %s\n' \
+            "$v" "$name" "$sum" "$(stat -c %s "$name")" "$name" "$sum" > latest-android.yml
+          cat latest-android.yml
           # The release is made by release.yml, which waits for Mac runners and its checks: the
           # APK is ready long before (v0.8.25, v0.8.26: "release not found"). It waits for it.
           for i in $(seq 1 150); do
@@ -84,3 +90,5 @@ jobs:
             echo "waiting for release $GITHUB_REF_NAME ($i)"; sleep 60
           done
           gh release upload "$GITHUB_REF_NAME" Cookrew-*-android.apk --clobber
+          # The feed last: it names an APK that is there.
+          gh release upload "$GITHUB_REF_NAME" latest-android.yml --clobber

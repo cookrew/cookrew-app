@@ -88,6 +88,9 @@ func consoleShell() *app.ConsoleApp {
 	notes := newMobileNotes()
 	shell.PhoneNotes = notes
 	mygo.App.OnNotificationClick(shell.PhoneNoteClicked)
+	// The app's own version and its updates (app/phone_update.go), looked for again on coming back.
+	shell.PhoneUpdater = newPhoneUpdater()
+	mygo.App.OnDidBecomeActive(shell.PhoneUpdateWake)
 	return shell
 }
 
