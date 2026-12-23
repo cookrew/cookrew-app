@@ -405,7 +405,7 @@ func (s *Store) looseBubble(c *ui.Context, k Ink, w source.LooseWord, width floa
 	row := ui.Row(c.Key(key)).Gap(6).AlignItems(ui.End).Justify(ui.End)
 	row.Children(func() {
 		ui.Column(c).AlignItems(ui.End).Gap(2).Shrink(1).MinWidth(0).Children(func() {
-			ui.Text(c, looseSpeaker(w.Who)+" · "+time.UnixMilli(int64(w.At)).Format("15:04")).Font(k.metaFace()).FontSize(12).TextColor(k.Muted).SingleLine().MaxWidth(width * .78)
+			ui.Text(c, looseSpeaker(w.Who)+" · "+chatStamp(chatTime(float64(w.At)))).Font(k.metaFace()).FontSize(12).TextColor(k.Muted).SingleLine().MaxWidth(width * .78)
 			bubble := ui.Row(c).MaxWidth(max(1, width*0.78)).Padding(6, 11).Gap(8).Radius(k.R(14)).Background(k.Paper2).
 				AlignItems(ui.Center)
 			if droppable {

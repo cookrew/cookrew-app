@@ -18,23 +18,24 @@ func TestChatTimesReadAsAnIMsDo(t *testing.T) {
 	ms := func(y int, m time.Month, d, h, min int) float64 {
 		return float64(time.Date(y, m, d, h, min, 0, 0, zone).UnixMilli())
 	}
-	today := ms(2026, 12, 23, 14, 0)
 	for _, x := range []struct{ got, want string }{
-		{chatWhen(0, today), ""},
-		{chatWhen(ms(2026, 12, 23, 14, 30), today), "now"},
-		{chatWhen(ms(2026, 12, 23, 14, 27), today), "3m"},
-		{chatWhen(ms(2026, 12, 23, 9, 5), today), "09:05"},
-		{chatWhen(ms(2026, 12, 22, 23, 59), today), "Dec 22 23:59"},
-		{chatWhen(ms(2025, 12, 23, 14, 0), ms(2025, 12, 23, 8, 0)), "14:00"},
+		{chatWhen(0), ""},
+		{chatWhen(ms(2026, 12, 23, 14, 30)), "now"},
+		{chatWhen(ms(2026, 12, 23, 14, 27)), "3m"},
+		{chatWhen(ms(2026, 12, 23, 9, 5)), "09:05"},
+		{chatWhen(ms(2026, 12, 22, 23, 59)), "Dec 22 23:59"},
+		{chatWhen(ms(2025, 12, 23, 14, 0)), "Dec 23, 2025 14:00"},
 		{chatDayLine(0, ms(2026, 12, 23, 9, 0)), ""},
-		{chatDayLine(0, ms(2026, 12, 22, 9, 0)), "Yesterday"},
+		{chatDayLine(0, ms(2026, 12, 22, 9, 0)), "Yesterday, Dec 22"},
 		{chatDayLine(ms(2026, 12, 22, 9, 0), ms(2026, 12, 22, 23, 0)), ""},
 		{chatDayLine(ms(2026, 12, 22, 23, 0), ms(2026, 12, 23, 0, 5)), "Today"},
 		{chatDayLine(ms(2026, 12, 20, 9, 0), ms(2026, 12, 21, 9, 0)), "Mon, Dec 21"},
 		{chatSpan(ms(2026, 12, 23, 14, 2), ms(2026, 12, 23, 14, 5)), "14:02 – 14:05 · 3 min"},
 		{chatSpan(ms(2026, 12, 22, 23, 50), ms(2026, 12, 23, 1, 0)), "Dec 22 23:50 – Dec 23 01:00 · 1h 10m"},
-		{chatSpan(0, ms(2026, 12, 22, 9, 0)), "Yesterday 09:00"},
-		{chatTurnLine(0, ms(2026, 12, 22, 9, 0)), "Yesterday 09:00"},
+		{chatSpan(0, ms(2026, 12, 22, 9, 0)), "Dec 22 09:00"},
+		{chatSpan(ms(2026, 12, 22, 9, 0), ms(2026, 12, 22, 9, 5)), "Dec 22 09:00 – 09:05 · 5 min"},
+		{chatTurnLine(0, ms(2026, 12, 22, 9, 0)), "Dec 22 09:00"},
+		{chatTurnLine(ms(2026, 12, 22, 9, 0), ms(2026, 12, 22, 9, 30)), "Dec 22 09:30"},
 		{chatTurnLine(ms(2026, 12, 23, 9, 0), ms(2026, 12, 23, 9, 3)), ""},
 		{chatTurnLine(ms(2026, 12, 23, 9, 0), ms(2026, 12, 23, 9, 30)), "09:30"},
 		{chatTurnLine(ms(2026, 12, 22, 23, 59), ms(2026, 12, 23, 0, 1)), "Today 00:01"},
@@ -92,7 +93,7 @@ func TestTheFeedSaysWhenEachWasSaid(t *testing.T) {
 	if dir := os.Getenv("PHONE_SHOT"); dir != "" {
 		writePNG(t, filepath.Join(dir, "feed-times.png"), tt.Image())
 	}
-	for _, want := range []string{"Yesterday", "Today", "10:00", "3m", "10:30", "The phone page renders too."} {
+	for _, want := range []string{noon.AddDate(0, 0, -1).Format("Yesterday, Jan 2"), "Today", noon.Add(-26 * time.Hour).Format("Jan 2 15:04"), "3m", "10:30", "The phone page renders too."} {
 		if !tt.HasText(want) {
 			t.Errorf("no %q in %q", want, tt.Texts())
 		}
