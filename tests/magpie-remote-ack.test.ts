@@ -124,6 +124,16 @@ const ask = (send: Awaited<ReturnType<typeof connect>>) => send(MAGPIE_KEY_PATH,
 const ack = (send: Awaited<ReturnType<typeof connect>>, key = FRESH, id = FRESH_ID) => send(MAGPIE_KEY_ACK_PATH, { authorization: `Bearer ${key}` }, JSON.stringify({ id }))
 const model = (send: Awaited<ReturnType<typeof connect>>, key = FRESH) => send('/v1/messages', { 'x-api-key': key }, '{"model":"claude/claude-opus-5-5"}')
 
+describe('a computer with no Magpie of its own', () => {
+  it('says so by name when asked for a key, and makes none', async () => {
+    const b = makeB({ magpieHere: () => false, listKeys: async () => Promise.reject(new Error('none')) })
+    const answer = await ask(await connect(b))
+    expect(answer.status).toBe(409)
+    expect(answer.json).toMatchObject({ ok: false, why: expect.stringContaining('Magpie is not installed on Solis-Core.') })
+    expect(b.keys.list()).toEqual([])
+  })
+})
+
 describe('a key B gives is pending until A acknowledges it', () => {
   it('binds the key as pending and serves no model request with it: an old A that never acknowledges is shut out', async () => {
     const b = makeB()

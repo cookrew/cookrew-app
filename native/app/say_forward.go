@@ -111,7 +111,7 @@ func (s *Store) forwardTo(ws FleetWorkspace) {
 			return
 		}
 		s.forward = nil
-		s.leaveToast(ws.Name, messageCount(went)+" waiting for an @ there")
+		s.leaveToast(ws.Name, messageCount(went)+" on its board")
 	})
 }
 
@@ -123,21 +123,23 @@ func messageCount(n int) string {
 }
 
 // forwardMark makes a message part of the open batch's picking: a tap puts it in or out, and one in
-// it wears a ring and a check.
+// it wears a ring.
 func (s *Store) forwardMark(k Ink, host ui.Element, it forwardItem) {
 	f := s.forward
 	if f == nil {
 		return
 	}
 	host.OnClick(func() { s.forwardToggle(it) })
-	in := f.at(it.key) >= 0
+	in, round := f.at(it.key) >= 0, k.RF(12)
+	if k.sorbet != nil {
+		round = k.RF(sorbetPanelR)
+	}
 	host.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		if !in {
-			p.Stroke(r, k.Hair2, k.RF(10), 1)
+			p.Stroke(r, k.Hair2, round, 1)
 			return
 		}
-		p.Fill(r, k.Gold.Alpha(0.12), k.RF(10))
-		p.Stroke(r, k.Gold, k.RF(10), 2)
+		p.Stroke(r, k.Gold, round, 2)
 	})
 }
 

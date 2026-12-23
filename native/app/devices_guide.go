@@ -312,11 +312,13 @@ func (s *Store) cloudModelsRow(c *ui.Context, k Ink, w float32) {
 func modelInstallLines(d source.ModelDesktop) []accountLine {
 	switch d.OS {
 	case "win32":
-		return []accountLine{{"Claude Code", ""}, {"Codex", ""}}
+		return []accountLine{{"Magpie", ""}, {"Claude Code", ""}, {"Codex", ""}}
 	case "darwin", "linux":
 	default:
 		return nil
 	}
+	// Magpie first: without it a computer can neither use another's models nor give its own.
+	magpie := accountLine{"Magpie", magpieInstallLine}
 	claude := accountLine{"Claude Code", "curl -fsSL https://claude.ai/install.sh | bash"}
 	codex := accountLine{name: "Codex"}
 	cpu := map[string]string{"x64": "x86_64", "arm64": "aarch64"}[d.Arch]
@@ -325,8 +327,11 @@ func modelInstallLines(d source.ModelDesktop) []accountLine {
 		name := "codex-" + cpu + "-" + os
 		codex.line = fmt.Sprintf("mkdir -p ~/.local/bin && curl -fsSL https://github.com/openai/codex/releases/latest/download/%s.tar.gz | tar -xz -C ~/.local/bin && mv ~/.local/bin/%s ~/.local/bin/codex", name, name)
 	}
-	return []accountLine{claude, codex}
+	return []accountLine{magpie, claude, codex}
 }
+
+// magpieInstallLine is main/route/setup.ts · INSTALL_LINE, for another computer of the account.
+const magpieInstallLine = "curl -fsSL https://usemagpie.ai/install.sh | sh"
 
 // devicesGuide can be mounted in another settings surface using the same store.
 // devicesGuide is DevicesGuide.tsx (devices-guide.css): Your computers' four
@@ -439,7 +444,7 @@ func (s *Store) devicesGuide(c *ui.Context, k Ink, w float32, modelHint string) 
 				// The account sheet's Devices tab, where a computer is added (requestAccountSheet('devices')).
 				routeBtn(c, k, label, false, false, func() { s.openAccountTab(tabDevices) }).Width(iw)
 			})
-			step("2 · Put an agent on each", "Run one of these on that computer, in any terminal. Nothing in them is a key.", false, "", func() {
+			step("2 · Put an agent on each", "Run Magpie’s line and one agent’s on that computer, in any terminal. Magpie carries the model between your computers. Nothing in them is a key.", false, "", func() {
 				for _, d := range peers {
 					// .cr-devices-agents: 4 more above, its lines 2 apart.
 					ui.Column(c).Width(iw).Margin(4, 0, 0, 0).Gap(2).Children(func() {
@@ -481,6 +486,15 @@ func (s *Store) devicesGuide(c *ui.Context, k Ink, w float32, modelHint string) 
 					small("Model availability is hidden on this device.", k.Muted)
 				}
 				small(modelHint, k.Muted)
+				if st != nil && st.Status == "absent" && st.Setup.InstallLine != "" {
+					// Signed in to Claude Code alone, this computer has nothing the others can use.
+					small("To share a model from this computer, or use another’s here, it needs Magpie.", k.Ink)
+					label, line := "Install Magpie", st.Setup.InstallLine
+					if running := s.runningLabel(line); running != "" {
+						label = running
+					}
+					routeBtn(c, k, label, false, s.setupRun != nil && s.setupRun.running, func() { s.runSetupLine(line) }).Label("Install Magpie to share")
+				}
 			})
 			block = ""
 			if !g.remoteOn() {

@@ -6,7 +6,7 @@ import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { connectRemote, createRemotesStore, disconnectRemote, perComputer, providerIdFor, resumeRemotes, type ConnectDeps } from '../src/main/magpie-remote/remotes'
+import { connectRemote, createRemotesStore, disconnectRemote, NO_MAGPIE_HERE, perComputer, providerIdFor, resumeRemotes, type ConnectDeps } from '../src/main/magpie-remote/remotes'
 import type { SecretSealer } from '../src/main/secrets-store'
 
 const PEER = 'deviceB0000000000000000000000002'
@@ -57,6 +57,7 @@ function deps(over: Partial<ConnectDeps> = {}): ConnectDeps & { returned: string
   const returned: string[] = []
   const added: [string, string][] = []
   return {
+    magpieHere: () => true,
     switches: () => ({ magpie: true, magpieRemote: true }),
     store: createRemotesStore(path.join(dir, 'magpie-remotes.json'), sealer),
     askKey: async () => ({ ok: true, key: KEY, id: 'id1' }),
@@ -96,6 +97,8 @@ describe('connecting to another computer’s Magpie', () => {
       expect(await connectRemote(PEER, 'Solis', deps({ askKey, switches }))).toMatchObject({ ok: false })
     }
     expect(await connectRemote(PEER, 'Solis', deps({ askKey, forwarderPort: () => null }))).toMatchObject({ ok: false })
+    // No Magpie here: a key would only be given back, and three a day is all there are.
+    expect(await connectRemote(PEER, 'Solis', deps({ askKey, magpieHere: () => false }))).toEqual({ ok: false, why: NO_MAGPIE_HERE })
     expect(askKey).not.toHaveBeenCalled()
   })
 

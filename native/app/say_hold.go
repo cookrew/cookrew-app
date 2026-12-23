@@ -65,11 +65,24 @@ func (s *Store) holdSaid(c *ui.Context, k Ink, host ui.Element, id, who, key, al
 		return // the message changed under the menu
 	}
 	rects := layout.SelectionRects(ui.TextInputRange{Start: h.from, End: h.to})
+	mark := sayMark(k)
 	p.el.Draw(func(pt *ui.Painter, r ui.Rect) {
 		for _, m := range rects {
-			pt.Fill(ui.Rect{X: r.X + p.left + m.X - 1, Y: r.Y + p.top + m.Y, W: m.W + 2, H: m.H}, k.Gold.Alpha(0.28), k.RF(3))
+			pt.Fill(ui.Rect{X: r.X + p.left + m.X - 1, Y: r.Y + p.top + m.Y, W: m.W + 2, H: m.H}, mark, k.RF(3))
 		}
 	})
+}
+
+// sayMark is what a held sentence is marked in: a highlighter's, under the words. Sorbet's Gold is
+// its ink, which greyed them.
+func sayMark(k Ink) ui.Color {
+	switch {
+	case k.sorbet == nil:
+		return k.Gold.Alpha(0.28)
+	case k.Dark:
+		return k.sorbet.butterA.Alpha(0.4)
+	}
+	return k.sorbet.butterA
 }
 
 // sayHeld opens the menu on the sentence at x, y in the window: in the piece there, else the nearest.

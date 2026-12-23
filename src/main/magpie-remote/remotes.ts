@@ -188,7 +188,12 @@ export interface ProviderEntry {
   readonly urls: readonly string[]
 }
 
+/** Said here, before any key is asked for, while this computer has no Magpie to use another's with. */
+export const NO_MAGPIE_HERE = 'Magpie is not installed on this computer. Press INSTALL in Routing; this connects by itself within a minute after.'
+
 export interface ConnectDeps {
+  /** Is Magpie on this computer? Without it a key could be asked for and only given back, using up the day's keys (serve.ts · KEYS_PER_DAY). */
+  magpieHere(): boolean
   switches(): LiveValues | null
   readonly store: RemotesStore
   /** Ask the desktop for this computer's key over the seal. */
@@ -228,6 +233,7 @@ type Placed = { readonly ok: true; readonly place: Place } | { readonly ok: fals
 /** Both switches, the gate, the forwarder and Magpie's providers: where this computer's provider goes. */
 async function placeFor(peer: string, peerName: string, known: readonly RemoteMagpie[], deps: ConnectDeps): Promise<Placed> {
   if (!remoteSwitchedOn(() => deps.switches())) return { ok: false, why: 'Turn on Magpie and Magpie remote in Launch settings first.' }
+  if (!deps.magpieHere()) return { ok: false, why: NO_MAGPIE_HERE }
   if (!(await deps.seatGate().catch(() => false))) {
     // Connecting also asks: a provider is never pointed at the forwarder while the gate is shut.
     return { ok: false, why: 'A served session still runs under an older sandbox. Restart it, then connect again.' }

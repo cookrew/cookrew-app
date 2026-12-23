@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { writeFileAtomic } from '../atomic-file'
-import type { ConnectAnswer } from './remotes'
+import { NO_MAGPIE_HERE, type ConnectAnswer } from './remotes'
 
 /**
  * THE ACCOUNT'S COMPUTERS USE EACH OTHER'S MAGPIE WITHOUT A PRESS (L548). While Magpie remote is on,
@@ -78,6 +78,8 @@ export interface AutoDesktop {
 
 export interface AutoConnectDeps {
   switchedOn(): boolean
+  /** Is Magpie on this computer? Until it is, nothing is asked of any other; the next pass after it is connects. */
+  magpieHere(): boolean
   selfId(): string | null
   desktops(): Promise<readonly AutoDesktop[] | null>
   /** Already connected here, or kept and waiting for its acknowledgement (resumed elsewhere). */
@@ -129,7 +131,7 @@ export function createAutoConnect(deps: AutoConnectDeps): AutoConnect {
 
   const pass = async (reason: string): Promise<void> => {
     const self = deps.selfId()
-    if (self === null || !deps.switchedOn()) return
+    if (self === null || !deps.switchedOn() || !deps.magpieHere()) return
     const desktops = await deps.desktops().catch(() => null)
     if (desktops === null) return
     words.clear()
@@ -193,6 +195,7 @@ export function createAutoConnect(deps: AutoConnectDeps): AutoConnect {
     },
     note: (peer) => {
       if (deps.declined.has(peer)) return DECLINED_NOTE
+      if (!deps.magpieHere()) return NO_MAGPIE_HERE
       if (words.has(peer)) return WORDS_NOTE
       return waits.get(peer)?.why ?? null
     }
