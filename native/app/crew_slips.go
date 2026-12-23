@@ -307,23 +307,6 @@ func (s *Store) slipRole(id string) (string, bool) {
 	return "", false
 }
 
-// slipAgo is a short age that fits the slip's round end: now, 4m, 5h, 9d.
-func slipAgo(ms float64) string {
-	if ms <= 0 {
-		return ""
-	}
-	m := int(time.Since(time.UnixMilli(int64(ms))).Minutes())
-	switch {
-	case m < 1:
-		return "now"
-	case m < 60:
-		return fmt.Sprintf("%dm", m)
-	case m < 48*60:
-		return fmt.Sprintf("%dh", m/60)
-	}
-	return fmt.Sprintf("%dd", m/(24*60))
-}
-
 var slipIn = ui.ElementTransition{Duration: 260 * time.Millisecond, Ease: ui.CubicBezier(0.2, 0.8, 0.2, 1), Colors: true,
 	Enter: &ui.Motion{Y: -8, Opacity: 0}}
 
@@ -352,8 +335,9 @@ func (s *Store) slipHead(c *ui.Context, k Ink, a FleetAgent, word string, col ui
 				said.Background(k.sorbet.butterA).TextColor(k.sorbet.black)
 			}
 		}
-		if ago := slipAgo(s.slipSince(a)); ago != "" {
-			ui.Text(c, ago).Font(k.metaFace()).FontSize(11).TextColor(k.Muted).NoWrap()
+		at := s.chatAtOf(a)
+		if at := chatWhen(at, at); at != "" {
+			chatTimeText(c, k, at) // when it was said (chat_times.go)
 		}
 		// A room member's agent says whose it is (member_make.go).
 		if by := madeByWords(a); by != "" {

@@ -165,6 +165,13 @@ func TestChatParity(t *testing.T) {
 			t.Fatal("the transcript did not load")
 		}
 	}
+	// The reference is from before turns said when they were (chat_times.go): these say nothing.
+	for i := range s.chat.blocks {
+		s.chat.blocks[i].StartedAt, s.chat.blocks[i].EndedAt = 0, 0
+	}
+	for i := range s.chat.index {
+		s.chat.index[i].StartedAt, s.chat.index[i].EndedAt = 0, 0
+	}
 	ui.Render(s.View, 1180, 760, 1)
 	got := ui.Render(s.View, 1180, 760, 1)
 	writePNG(t, "../parity/out/chat.png", got)

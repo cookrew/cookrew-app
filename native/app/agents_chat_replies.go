@@ -13,6 +13,7 @@ import (
 type chatReply struct {
 	text    string
 	at      float64
+	from    float64 // when its turn began
 	turn    int
 	prompts []roundPrompt
 }
@@ -94,7 +95,7 @@ func (s *Store) chatReplies(a FleetAgent, turn TurnView) []chatReply {
 			prompts = append(pending, prompts...)
 			pending = nil
 		}
-		replies = append(replies, chatReply{text: reply, at: r.EndedAt, turn: r.Index, prompts: prompts})
+		replies = append(replies, chatReply{text: reply, at: r.EndedAt, from: r.StartedAt, turn: r.Index, prompts: prompts})
 	}
 	if !live && (a.Phase == "replied" || len(history) == 0) {
 		if reported, ok := s.chatReportedReply(a, act, turn, history); ok {
@@ -156,14 +157,14 @@ func (s *Store) chatReplyBubbles(c *ui.Context, k Ink, ws *FleetWorkspace, a Fle
 		for _, p := range r.prompts {
 			s.chatPromptBubble(c, k, ws, a, p, width*0.8, false)
 		}
-		s.chatAnswerBubble(c, k, a, r, i, len(replies), width, padX)
+		s.chatAnswerBubble(c, k, a, r, i, len(replies), replies[len(replies)-1].at, width, padX)
 	}
 	prompts()
 }
 
 // chatAnswerBubble is one reply: its words, folded at four lines with "Show all · +N lines"
 // inside it until a press on it opens them.
-func (s *Store) chatAnswerBubble(c *ui.Context, k Ink, a FleetAgent, r chatReply, i, n int, width, padX float32) {
+func (s *Store) chatAnswerBubble(c *ui.Context, k Ink, a FleetAgent, r chatReply, i, n int, newest float64, width, padX float32) {
 	id := chatBubbleKey{kind: chatAnswerBubble, turn: r.turn, at: r.at, text: r.text}
 	state := s.chatBubble(c, a.ID, id)
 	more := s.chatBubbleMore(c, chatAnswerBubble, r.text, width-2*padX)
@@ -192,6 +193,16 @@ func (s *Store) chatAnswerBubble(c *ui.Context, k Ink, a FleetAgent, r chatReply
 		})
 		s.holdSaid(c, k, bubble, a.ID, a.Name, chatSaidKey(id), r.text, true,
 			chatSaidPiece(c, chatAnswerBubble, text, r.text, max(1, width-2*padX)))
+		// Opened, its turn's own span; an earlier reply of the block, when it came (the newest is at the name).
+		said := ""
+		if state.open {
+			said = chatSpan(r.from, r.at)
+		} else if i < n-1 {
+			said = chatWhen(r.at, newest)
+		}
+		if said != "" {
+			chatTimeText(c, k, said).Key(chatBubbleKeyed("time", id)).Padding(0, padX)
+		}
 		// The turn ended on the credit refusal: said under the words, where a fold cannot hide it (credit_refusal.go).
 		if notice := creditNotice(r.text); notice != "" {
 			ui.Text(c.Key(chatBubbleKeyed("credit", id)), notice).Font(Mono).FontSize(10.5).LineHeight(1.39).TextColor(k.Wait).
