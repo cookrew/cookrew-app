@@ -9,6 +9,7 @@ import {
   detectAttention,
   detectLiveWork,
   extractPromptEcho,
+  sentPromptOnScreen,
   feedPromptBuffer,
   isCommandPrompt,
   isLiveStatus,
@@ -256,6 +257,25 @@ describe('extractPromptEcho', () => {
   it('returns null when no echo is present', () => {
     expect(extractPromptEcho(['⏺ some reply', '✻ Brewed for 4m 15s'])).toBe(null)
     expect(extractPromptEcho([])).toBe(null)
+  })
+})
+
+// Lines of a real Claude screen (2026-12-23).
+describe('sentPromptOnScreen', () => {
+  const rule = '─'.repeat(100)
+  const box = (...words: string[]): string[] => [rule, ...words, rule, '  ⏵⏵ bypass permissions on (shift+tab to cycle)']
+  const sent = ['❯ 现在的消息是否不带时间 ？要不要带？', '  ⎿  Queued · ctrl+enter to send now', '· Razzmatazzing… (1h 8m 14s · ↓ 123.5k tokens)']
+
+  it('reads the sent prompt, not what stands in the input box', () => {
+    for (const words of ['❯\u00a0Press up to edit queued messages', '❯\u00a0a draft', '❯ a draft', '❯\u00a0']) {
+      expect(sentPromptOnScreen([...sent, ...box(words)].join('\n'))).toBe('现在的消息是否不带时间 ？要不要带？')
+    }
+  })
+  it('a draft of several lines is all box, a quoted line in it too', () => {
+    expect(sentPromptOnScreen(box('❯\u00a0one', '  > two', '  three').join('\n'))).toBe(null)
+  })
+  it('a rule in a reply does not hide the prompts after it', () => {
+    expect(sentPromptOnScreen(['⏺ above', rule, 'below', '❯ next one', ...box('❯\u00a0')].join('\n'))).toBe('next one')
   })
 })
 

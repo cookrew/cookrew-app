@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AWAIT_FILE_GRACE_MS, TurnTracker } from '../src/main/turn-tracker'
 import { TurnStore } from '../src/main/turn-store'
 import { RECOVERED_PROMPT_LABEL } from '../src/shared/turn'
+import { defaultProducerLease, ownerHolder } from '../src/main/producer-lease'
 import type { PtySession } from '../src/main/pty'
 
 /** Minimal PtySession stand-in: emits input/data, serves controllable text. */
@@ -206,6 +207,8 @@ describe('TurnTracker self-healing', () => {
   it('recovers a first-turn prompt from the input buffer when no screen echo exists (Codex)', () => {
     const { tracker, session } = makeTracker()
     // The ask pastes the prompt; the submitting Enter has not arrived yet.
+    const holder = ownerHolder()
+    expect(defaultProducerLease().acquire('term-1', holder)).toBeTruthy()
     session.emit('input', '\x1b[200~Reply with exactly: CODEX-QA-ALPHA\x1b[201~')
     // Codex boot output is no turn: none runs before the Enter.
     session.full = 'OpenAI Codex v0.144.6\n⏺ booting'
@@ -216,6 +219,23 @@ describe('TurnTracker self-healing', () => {
     const activity = tracker.list()[0]
     expect(activity.phase).toBe('thinking')
     expect(activity.prompt).toBe('Reply with exactly: CODEX-QA-ALPHA')
+    defaultProducerLease().release('term-1', holder)
+    tracker.disposeAll()
+  })
+
+  // Owner, 2026-12-23: after an update's restart, the first words of the next
+  // prompt stood in a working agent's chat beside the prompt itself.
+  it('a draft in the box of a working agent just picked up is no prompt', () => {
+    const { tracker, session } = makeTracker()
+    const rule = '─'.repeat(60)
+    const spinner = '· Razzmatazzing… (1h 8m 14s · ↓ 123.5k tokens)'
+    const screen = (box: string): string => [spinner, rule, `❯\u00a0${box}`, rule, '  ⏵⏵ bypass permissions on'].join('\n')
+    session.emit('input', '现在的消息')
+    session.full = screen('现在的消息')
+    session.emit('data', spinner)
+    expect(tracker.list()[0]).toMatchObject({ phase: 'thinking', prompt: null, pendingInput: '现在的消息' })
+    session.emit('input', '带时间吗\r')
+    expect(tracker.list()[0].prompt).toBe('现在的消息带时间吗')
     tracker.disposeAll()
   })
 

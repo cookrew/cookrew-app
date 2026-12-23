@@ -45,8 +45,8 @@ import {
   uiCommandOpen,
   detectTurnEnded,
   lastStatusLine,
-  extractPromptEcho,
   feedPromptBuffer,
+  sentPromptOnScreen,
   type LineFeedKey,
   type PromptFeed,
   isLiveStatus,
@@ -3652,19 +3652,22 @@ export class TurnTracker extends EventEmitter {
       // "[Pasted text #1 …]" or a truncated echo of it, neither of which can
       // prove prompt identity at closure). Then the TUI's own echo, recovered
       // from the screen (typed before this tracker existed — reattach). Then
-      // the still-buffered input: a fresh Codex terminal whose ask pasted the
-      // prompt (Enter not yet submitted) has no "> prompt" echo on its boot
-      // screen, so recover the prompt we actually captured instead of
-      // labelling the first turn '(recovered turn)'.
-      const delivered = this.takeDeliveredPrompt(t.session.terminalId)
+      // the still-buffered input of a submission on its way (its lease is held
+      // from the paste to the Enter): a fresh Codex terminal has no "> prompt"
+      // echo on its boot screen, so recover the prompt we actually captured
+      // instead of labelling the first turn '(recovered turn)'. Words in the
+      // box that nobody is submitting are the owner's draft, never a prompt.
+      const id = t.session.terminalId
+      const sending = this.lease.holderOf(id) !== null ? t.promptBuffer.trim() : ''
+      const delivered = this.takeDeliveredPrompt(id)
       t.prompt =
         delivered ??
-        extractPromptEcho(cleanTurnLines(t.snapshot)) ??
-        (t.promptBuffer.trim() || null)
+        sentPromptOnScreen(t.snapshot) ??
+        (sending || null)
       // Boot-noise until proven otherwise: only mark input-seen if something
       // real fed this turn — a delivered dispatch prompt, or input the ask
       // had already buffered when this phantom opened.
-      t.sawInputThisTurn = delivered !== null || t.promptBuffer.trim().length > 0
+      t.sawInputThisTurn = delivered !== null || sending.length > 0
     }
     // A prompt that starts a round settles the reply before it (hosted turns
     // and a prompt sent while the card shows its last answer).
