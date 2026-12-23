@@ -17,6 +17,8 @@
   },
   "android": {
     "minSdk": 26,
+    "abis": ["arm64-v8a", "armeabi-v7a"],
+    "compressNativeLibs": true,
     "cleartextHosts": [
       "127.0.0.1",
       "localhost"
