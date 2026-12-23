@@ -114,4 +114,22 @@ describe('a browser card on a cold start (D-P2-2)', () => {
     await settle()
     expect(states.at(-1)?.url).toBe('https://example.test/typed')
   })
+
+  // 2026-12-23: with page bodies kept, Chrome starts on about:blank and is sent to
+  // the card's address after. The blank page reached the card in between, and the
+  // desktop's web view was taken to it.
+  it('does not write the blank page Chrome is started on, whatever title the card has', async () => {
+    const { HeadlessInstance } = await import('../src/main/headless-chrome')
+    const tab = { id: 'tab-1', url: 'https://example.test/app', title: 'TODO' }
+    const instance = new HeadlessInstance({ executablePath: '/none', profileDir: '/none', width: 720, height: 560, tabs: [tab], activeTabId: tab.id })
+    const urls: string[] = []
+    instance.onPageState = (_tabId, state) => void urls.push(state.url)
+    const inner = instance as unknown as { connectPage(tab: unknown, target: unknown): Promise<unknown>; navigatePage(page: unknown, url: string, wait: boolean): Promise<void> }
+    const page = await inner.connectPage(tab, { id: 'target-1', type: 'page', url: 'about:blank', webSocketDebuggerUrl: 'ws://127.0.0.1:1/x' })
+    await settle()
+    expect(urls).not.toContain('about:blank')
+    await inner.navigatePage(page, tab.url, false)
+    expect((FakeCdp.last as FakeCdp).location).toBe(tab.url)
+    expect(urls).not.toContain('about:blank')
+  })
 })
