@@ -298,6 +298,16 @@ describe('the machine switch', () => {
     expect(r.desk.controlFacts().switchOn).toBe(true)
   })
 
+  it('off pressed before the key came stays off in this run, even when the mark could not be removed', () => {
+    const memory = { held: true, keyed: false, read: () => memory.keyed && memory.held, write: () => { throw new Error('read-only disk') } }
+    const r = rig({ switchMemory: memory })
+    r.desk.restoreSwitch()
+    expect(r.desk.setSwitch(false)).toMatchObject({ ok: false })
+    memory.keyed = true
+    r.desk.restoreSwitch()
+    expect(r.desk.controlFacts().switchOn).toBe(false)
+  })
+
   it('pressing off always clears what is kept, even when it already reads off', () => {
     const memory = remembering(true)
     const r = rig({ switchMemory: memory })

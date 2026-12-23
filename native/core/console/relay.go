@@ -87,6 +87,18 @@ func pinKey(machineID string) string   { return CodeKey(machineID) + ":seal2" }
 // code sealed. Once it is there the relay sends that machine nothing outside one (sealed).
 func SealPinKey(machineID string) string { return pinKey(machineID) }
 
+type codeSealedKey struct{}
+
+// CodeSealed marks a context whose requests may only leave inside the session the machine's
+// connect code seals: with no code held, or no such session to be had, they fail and nothing
+// is sent. What answers them is then the machine that was paired, and nobody on the way.
+func CodeSealed(ctx context.Context) context.Context {
+	return context.WithValue(ctx, codeSealedKey{}, true)
+}
+
+// ErrNotCodeSealed is what a CodeSealed request gets when it could not go that way.
+var ErrNotCodeSealed = errors.New("This Mac could not be reached inside its sealed session. Try again.")
+
 // Relay reaches the account's machines.
 type Relay struct {
 	APIOrigin string
@@ -214,10 +226,17 @@ func (r *Relay) send(req *http.Request) (*http.Response, error) {
 	if !ok {
 		return http.DefaultTransport.RoundTrip(req)
 	}
+	must := req.Context().Value(codeSealedKey{}) != nil
+	if code, held := r.Kept.Get(CodeKey(machine)); must && (!held || !codeShape.MatchString(code)) {
+		return nil, ErrNotCodeSealed
+	}
 	if link, err := r.sealed(req.Context(), machine); err != nil {
 		return nil, err
 	} else if link != nil {
 		return r.sendSealed(req, link, "/"+route)
+	}
+	if must {
+		return nil, ErrNotCodeSealed
 	}
 	out := req.Clone(req.Context())
 	u, _ := req.URL.Parse(strings.TrimRight(r.APIOrigin, "/") + RelayPrefix)

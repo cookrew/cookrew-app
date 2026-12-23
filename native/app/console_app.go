@@ -74,6 +74,9 @@ type ConsoleApp struct {
 	stopIn  context.CancelFunc
 	// Fullscreen is the page's full screen for the machine's menu (fullscreen.ts); nil where there is none.
 	Fullscreen PageFullscreen
+	// run holds what lasts this run of the app and is never written anywhere (Store.RunKept).
+	run *console.MemKV
+
 	// unwatch ends the Devices level's reads when it leaves the screen (ConsoleDevicesView · devices.watch()).
 	unwatch func()
 	busy    bool
@@ -170,10 +173,15 @@ func (a *ConsoleApp) sync() {
 	}
 	a.devices.Machines = out
 	// Who is signed in: the sandbox panel asks nothing for nobody (NewDeviceSheet · options.username).
-	if who := a.C.Session.Get(); who.Status == console.StatusIn {
+	who := a.C.Session.Get()
+	if who.Status == console.StatusIn {
 		a.devices.account.status.Username = who.Username
 	} else {
 		a.devices.account.status.Username = ""
+	}
+	// Signed out: what this run held for the account's machines goes with their keys and codes.
+	if who.Status == console.StatusOut {
+		a.run = nil
 	}
 }
 
@@ -334,6 +342,7 @@ func (a *ConsoleApp) enter(id string) {
 	st.Clouds = a.C.Sandboxes()
 	st.Kept = a.C.Kept // a failed sandbox's Dismiss lasts past this store (sandbox_dismiss.go)
 	st.MachineID = id  // its connect code and unlock key, kept beside the relay's (unlock_kept.go)
+	st.RunKept = a.runKept()
 	// Its Share sheet and rooms: the owner's own sandboxes', over the phone's own lines (phone_rooms.go).
 	st.Rooms = a.phoneRooms()
 	// A room shared with this account opens as its member's view, over this machine (console_room.go).

@@ -185,6 +185,8 @@ type unlockSheetProps struct {
 	Words                     []string
 	Saved, Busy               bool
 	Error                     string
+	// RememberRun: what is remembered lasts until the app is closed (a paired device's box).
+	RememberRun bool
 }
 
 func unlockSheetLines(p unlockSheetProps) []uline {
@@ -232,11 +234,16 @@ func unlockSheetLines(p unlockSheetProps) []uline {
 			add("First time from this device. When you are next at the Mac, check these words match its ⋯ menu:", "body", "")
 			add(strings.Join(p.Words, " "), "words", "")
 		}
-		if p.Saved {
+		if p.Saved && p.RememberRun {
+			add("This device remembers the password until Cookrew is closed.", "body", "")
+		} else if p.Saved {
 			add("This device remembers the password.", "body", "")
 		} else {
 			add("", "field:password", "")
-			if p.CanRemember {
+			switch {
+			case p.CanRemember && p.RememberRun:
+				add("Remember until Cookrew is closed. Anyone who can open Cookrew on this device can unlock this Mac until then.", "check", "remember")
+			case p.CanRemember:
 				add("Remember on this device. Anyone who can open Cookrew on it can then unlock this Mac.", "check", "remember")
 			}
 		}

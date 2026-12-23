@@ -90,8 +90,19 @@ func (d pairedDoor) Forget(_ context.Context, id string) (bool, error) {
 
 // pairedDeps is what the unlock sheet holds away from the Mac, on a device that keeps things.
 func pairedDeps(t *testing.T, mac *pairedMac, kept *console.MemKV, code string) unlockDeps {
-	s := &Store{Kept: kept, MachineID: "mac-1"}
+	s := &Store{Kept: kept, RunKept: runOf(kept), MachineID: "mac-1"}
 	return unlockDeps{door: pairedDoor{t, mac}, vault: s.useVault(), codeID: codeLabel(code), paired: true}
+}
+
+// runOf is the app's memory for this run, one per lasting storage in these tests: entering
+// the machine again makes a new store over the same two.
+var runs = map[*console.MemKV]*console.MemKV{}
+
+func runOf(kept *console.MemKV) *console.MemKV {
+	if runs[kept] == nil {
+		runs[kept] = &console.MemKV{}
+	}
+	return runs[kept]
 }
 
 const pairedCode = "Q29va3Jld0Nvbm5lY3RDb2RlRm9yVGhpc0Jyb3dzZXI"
@@ -137,9 +148,10 @@ func TestUnpairedUnlockStillSaysFirstTime(t *testing.T) {
 	}
 }
 
-// Remember, on a paired device: the Mac issues an id, the device keeps a box only the Mac
-// opens, and the next unlock, after the app started again, types nothing.
-func TestPairedRememberOutlastsARestart(t *testing.T) {
+// Remember, on a paired device: the Mac issues an id, the device holds a box only the Mac
+// opens, and the next unlock, after the machine was left and entered again, types nothing.
+// The box is in memory alone: lasting storage never sees it, and a new run starts without it.
+func TestPairedRememberLastsTheRun(t *testing.T) {
 	mac, kept := newPairedMac(), &console.MemKV{}
 	ctx := context.Background()
 	deps := pairedDeps(t, mac, kept, pairedCode)
@@ -154,9 +166,14 @@ func TestPairedRememberOutlastsARestart(t *testing.T) {
 	if mac.sent[0]["m"] != float64(1) || mac.sent[0]["p"] != mac.password {
 		t.Fatalf("typed message %v", mac.sent[0])
 	}
-	raw, _ := kept.Get(unlockBoxKey("mac-1"))
+	raw, _ := runOf(kept).Get(unlockBoxKey("mac-1"))
 	if raw == "" || strings.Contains(raw, mac.password) || strings.Contains(raw, pairedCode) {
-		t.Fatalf("kept %q", raw)
+		t.Fatalf("held %q", raw)
+	}
+	for _, k := range kept.Keys() {
+		if v, _ := kept.Get(k); k == unlockBoxKey("mac-1") || strings.Contains(v, raw) {
+			t.Fatalf("the box reached lasting storage under %q", k)
+		}
 	}
 
 	next := pairedDeps(t, mac, kept, pairedCode)
@@ -177,6 +194,50 @@ func TestPairedRememberOutlastsARestart(t *testing.T) {
 	if _, typed := last["p"]; typed || last["b"] == nil || last["c"] != "ch-1" {
 		t.Fatalf("remembered message %v", last)
 	}
+
+	// The app started again: the same lasting storage, nothing in memory. The key is still
+	// known, the password is asked for.
+	fresh := &Store{Kept: kept, RunKept: &console.MemKV{}, MachineID: "mac-1"}
+	started := unlockDeps{door: pairedDoor{t, mac}, vault: fresh.useVault(), codeID: codeLabel(pairedCode), paired: true}
+	if p, _ = prepareUnlock(ctx, started); p.Saved || p.Trust != "same" {
+		t.Fatalf("after a new start %+v", p)
+	}
+}
+
+// A box an earlier build left in lasting storage is wiped, and is not used.
+func TestPairedRememberWipesAStoredBox(t *testing.T) {
+	mac, kept := newPairedMac(), &console.MemKV{}
+	kept.Set(unlockBoxKey("mac-1"), `{"Box":"b","ID":"id-1","Code":"`+codeLabel(pairedCode)+`"}`)
+	p, _ := prepareUnlock(context.Background(), pairedDeps(t, mac, kept, pairedCode))
+	if p.Saved {
+		t.Fatal("a box from lasting storage is offered")
+	}
+	if raw, _ := kept.Get(unlockBoxKey("mac-1")); raw != "" {
+		t.Fatalf("the stored box was left: %q", raw)
+	}
+}
+
+// The sheet says how long a paired device remembers: until the app is closed.
+func TestPairedRememberSaysHowLong(t *testing.T) {
+	has := func(p unlockSheetProps, text string) bool {
+		for _, l := range unlockSheetLines(p) {
+			if l.Text == text {
+				return true
+			}
+		}
+		return false
+	}
+	run := "Remember until Cookrew is closed. Anyone who can open Cookrew on this device can unlock this Mac until then."
+	device := "Remember on this device. Anyone who can open Cookrew on it can then unlock this Mac."
+	if p := (unlockSheetProps{Trust: "same", CanRemember: true, RememberRun: true}); !has(p, run) || has(p, device) {
+		t.Fatal("a paired device's Remember does not say until when")
+	}
+	if p := (unlockSheetProps{Trust: "same", CanRemember: true}); !has(p, device) || has(p, run) {
+		t.Fatal("the Mac's own page lost its sentence")
+	}
+	if !has(unlockSheetProps{Trust: "same", Saved: true, RememberRun: true}, "This device remembers the password until Cookrew is closed.") {
+		t.Fatal("a held box is not said")
+	}
 }
 
 // The Mac takes a box back on its own (its pairing rotated, this device's admission ended):
@@ -196,7 +257,7 @@ func TestPairedRememberTheMacTookBack(t *testing.T) {
 	if r.Kind != "error" || !strings.Contains(r.Message, "no longer takes") {
 		t.Fatalf("result %+v", r)
 	}
-	if raw, _ := kept.Get(unlockBoxKey("mac-1")); raw != "" {
+	if raw, _ := runOf(kept).Get(unlockBoxKey("mac-1")); raw != "" {
 		t.Fatalf("a refused box was kept: %q", raw)
 	}
 	if p, _ = prepareUnlock(ctx, pairedDeps(t, mac, kept, pairedCode)); p.Saved {
@@ -218,7 +279,7 @@ func TestPairedRememberForgetAndAnotherCode(t *testing.T) {
 	if p, _ = prepareUnlock(ctx, other); p.Saved {
 		t.Fatal("a box from another pairing is offered")
 	}
-	if raw, _ := kept.Get(unlockBoxKey("mac-1")); raw != "" {
+	if raw, _ := runOf(kept).Get(unlockBoxKey("mac-1")); raw != "" {
 		t.Fatalf("a box from another pairing was kept: %q", raw)
 	}
 
@@ -226,7 +287,7 @@ func TestPairedRememberForgetAndAnotherCode(t *testing.T) {
 	if !forgetRemembered(ctx, other) || len(mac.forgot) != 1 || len(mac.live) != 1 {
 		t.Fatalf("forgot %v live %v", mac.forgot, mac.live)
 	}
-	if raw, _ := kept.Get(unlockBoxKey("mac-1")); raw != "" {
+	if raw, _ := runOf(kept).Get(unlockBoxKey("mac-1")); raw != "" {
 		t.Fatalf("a forgotten box was kept: %q", raw)
 	}
 }

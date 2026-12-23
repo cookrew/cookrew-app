@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/cookrew/cookrew-app/native/core/console"
 	"github.com/cookrew/cookrew-app/native/core/source"
 )
 
@@ -39,9 +40,18 @@ type directDoor struct {
 	paired bool
 }
 
+// road is the context a door's asks go with: a paired door's leave only inside the
+// session the connect code seals (console.CodeSealed), or not at all.
+func (d directDoor) road(ctx context.Context) context.Context {
+	if d.paired {
+		return console.CodeSealed(ctx)
+	}
+	return ctx
+}
+
 func (d directDoor) Begin(ctx context.Context) (unlockBegin, error) {
 	var b unlockBegin
-	raw, err := d.src.UnlockBegin(ctx)
+	raw, err := d.src.UnlockBegin(d.road(ctx))
 	if err == nil {
 		err = json.Unmarshal(raw, &b)
 	}
@@ -50,7 +60,7 @@ func (d directDoor) Begin(ctx context.Context) (unlockBegin, error) {
 
 func (d directDoor) Send(ctx context.Context, sealed string) (unlockAnswer, error) {
 	var a unlockAnswer
-	raw, err := d.src.Unlock(ctx, sealed)
+	raw, err := d.src.Unlock(d.road(ctx), sealed)
 	if err == nil {
 		err = json.Unmarshal(raw, &a)
 	}
@@ -67,7 +77,7 @@ func (d directDoor) Forget(ctx context.Context, id string) (bool, error) {
 	var said struct {
 		OK bool `json:"ok"`
 	}
-	raw, err := f.UnlockForget(ctx, id)
+	raw, err := f.UnlockForget(d.road(ctx), id)
 	if err == nil {
 		err = json.Unmarshal(raw, &said)
 	}
@@ -125,8 +135,8 @@ func (s *Store) unlockWay(u *unlockSheetState) {
 		// Away with the Mac's connect code: the relay carries this sealed, and the Mac
 		// answers nothing else. Once the relay sends this Mac nothing outside that session
 		// (pairedCode), pairing is where the Mac was checked: its key is taken as it comes,
-		// with no words to compare, and Remember keeps a box only the Mac opens
-		// (unlock_kept.go). The password is never kept here.
+		// with no words to compare, and Remember keeps a box only the Mac opens, for as
+		// long as the app runs (unlock_kept.go). The password is never kept here.
 		u.way, u.ownPage = "ready", false
 		code := s.pairedCode()
 		u.deps = &unlockDeps{door: directDoor{src: src, paired: code != ""}, vault: s.useVault(), codeID: codeLabel(code), paired: code != ""}
@@ -253,6 +263,7 @@ func (u *unlockSheetState) props(setUp bool) unlockSheetProps {
 	if u.shown != nil {
 		p.Trust, p.Words, p.Saved = u.shown.trust, u.shown.words, u.shown.saved
 		p.CanRemember = rememberOffered(u.ownPage, u.shown.rememberable)
+		p.RememberRun = !u.ownPage && u.shown.rememberable
 	} else {
 		p.CanRemember = u.ownPage
 	}

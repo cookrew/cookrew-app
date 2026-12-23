@@ -258,6 +258,8 @@ export function createRemoteDesk(deps: RemoteDeskDeps): RemoteDesk {
   const agents = new Map<string, AgentRow>()
   let settings = readSettings()
   let switchOn = false
+  /** Someone pressed the switch, or wrong passwords closed the door, in this run: what was kept before no longer speaks. */
+  let switchDecided = false
   let awake = false
   let cancelWatch: (() => void) | null = null
   let told: RemoteStateId | null = null
@@ -509,6 +511,7 @@ export function createRemoteDesk(deps: RemoteDeskDeps): RemoteDesk {
     },
     setSwitch(on, how = word('at the Mac')) {
       // First: nothing below may stand between pressing off and what is kept going.
+      switchDecided = true
       let saved = true
       try {
         deps.switchMemory?.write(on)
@@ -531,7 +534,8 @@ export function createRemoteDesk(deps: RemoteDeskDeps): RemoteDesk {
       return refuse(on ? 'Remote control is on, but it could not be saved: it turns off at the next restart.' : 'Remote control is off, but it could not be saved: it may come back at the next restart.')
     },
     restoreSwitch() {
-      if (!drivable() || switchOn) return
+      // Asked again until the app's key is here: a press in between is the newer word, even one that could not be saved.
+      if (!drivable() || switchOn || switchDecided) return
       let held = false
       try {
         held = deps.switchMemory?.read() ?? false
@@ -546,6 +550,7 @@ export function createRemoteDesk(deps: RemoteDeskDeps): RemoteDesk {
       syncHost()
     },
     forgetSwitch() {
+      switchDecided = true
       try {
         deps.switchMemory?.write(false)
       } catch {
