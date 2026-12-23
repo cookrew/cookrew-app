@@ -834,11 +834,13 @@ export class HeadlessInstance {
     if (!page.strayed) page.sentTo = page.url
   }
 
+  lastActAt = 0
+
   /** Someone acts in the page on screen: from here it is the card's page, wherever it had gone on its own. */
   acted(): void {
     const page = this.pages.get(this.activeTabId)
     if (!page) return
-    page.actedAt = Date.now()
+    page.actedAt = this.lastActAt = Date.now()
     if (page.strayed) this.report(page)
   }
 

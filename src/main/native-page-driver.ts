@@ -124,7 +124,8 @@ export class NativePages {
   /** Whether the desktop's web view holds the card, on the card's address url now. */
   isHeld(card: string, url: string): boolean {
     const hold = this.live(card)
-    return hold !== null && hold.url === url && this.acts(card, hold)
+    // With the sign-in in the view only, the view is the card for an agent, though its Chrome was sent on.
+    return hold !== null && this.acts(card, hold) && (hold.url === url || this.staysInView(card, url))
   }
 
   /** Whether the desktop has a web view of the card loaded, in sight or not, wherever it is. */
@@ -149,6 +150,7 @@ export class NativePages {
     return site !== undefined && site === siteAt(url)
   }
 
+  /** Whether agents act in the view that holds the card: in sight, or the only one signed in. */
   private acts(card: string, hold: Hold): boolean {
     return !hold.unseen || this.staysInView(card, hold.url)
   }

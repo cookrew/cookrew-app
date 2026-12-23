@@ -376,8 +376,12 @@ func (n *nativeSet) make(p *nativePage, host nativeHost, url, html string) {
 }
 
 // load takes the card's Chrome's logins and loads url (or html) in its web view.
+// The view's own go to Chrome first: the daemon then knows which of the two are the person's.
 func (n *nativeSet) load(p *nativePage, url, html string) {
 	view := p.view
+	if view != nil {
+		n.pushCookies(p, view)
+	}
 	n.pull(p, view)
 	if err := loadPage(view, url, html); err != nil {
 		log.Printf("cookrew: card %s web view could not load: %v", p.card, err)

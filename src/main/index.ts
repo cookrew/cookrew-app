@@ -450,7 +450,7 @@ import { artifactRef } from './artifact-view'
 import { ArtifactError } from './artifact-book'
 import { ARTIFACT_TOOLS } from './artifact-tools'
 import { createGuideBook } from './guide-book'
-import { cookiesForNative, cookiesFromNative, type NativeCookieDeps } from './native-card-cookies'
+import { cookiesForNative, cookiesFromNative, ViewLogins, type NativeCookieDeps } from './native-card-cookies'
 import { addsKeys, bringsMore, liveStorage, READ_STORAGE_SCRIPT, writeCardSignin, writeStorageScript, type CardSigninDeps, type PageStorage } from './card-signin'
 import { NativePages } from './native-page-driver'
 import { checkHandback, type HandbackSignin } from './handback-signin'
@@ -12354,6 +12354,10 @@ function registerIpc(handlers: RestoreHandlers): void {
     vault: cardCookieVault,
     isCard: (browserId) => store.nodeAcrossWorkspaces(browserId)?.node.kind === 'browser' && streamsCard(browserId)
   }
+  const viewLogins = new ViewLogins({
+    actedAt: (card) => browserManager.peek(card)?.lastActAt ?? 0,
+    viewLoaded: (card) => nativePages.isLoaded(card)
+  })
   // The desktop's web view and the card's Chrome (what the console and agents see) share the owner's
   // sign-ins through the jar (signin-share.ts): a web view loads with what the jar adds, and what it
   // sets goes into the jar and on to the owner's other running cards.
@@ -12380,15 +12384,15 @@ function registerIpc(handlers: RestoreHandlers): void {
     ok: typeof cardId === 'string' && (outcome === 'done' || outcome === 'declined') && handBack(cardId, outcome, 'desktop')
   })))
   ipcMain.handle('browser:native-cookies', ownerOnly(async (browserId: unknown) => {
-    // A Chrome the site turned away holds a signed-out visit's cookies: they must not replace the view's.
-    if (typeof browserId === 'string' && browserManager.peek(browserId)?.strayed?.()) return { cookies: [] }
     const answer = await cookiesForNative(nativeCookieDeps, browserId)
     if (!('cookies' in answer) || typeof browserId !== 'string') return answer
-    return { cookies: [...answer.cookies, ...signinShare.lacking(browserId, answer.cookies)] }
+    const own = viewLogins.forView(browserId, answer.cookies)
+    return { cookies: own === null ? [] : [...own, ...signinShare.lacking(browserId, own)] }
   }))
   ipcMain.handle('browser:native-cookies-save', ownerOnly(async (browserId: unknown, cookies: unknown) => {
     const saved = await cookiesFromNative(nativeCookieDeps, browserId, cookies)
     if ('saved' in saved && saved.saved > 0 && typeof browserId === 'string' && Array.isArray(cookies)) {
+      viewLogins.gave(browserId, cookies)
       if ((signinShare.give(browserId, cookies) ?? 0) > 0) void signinShare.reach(browserId).catch(() => 0)
     }
     return saved

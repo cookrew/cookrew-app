@@ -988,6 +988,31 @@ const RULE_LINE_RE = /^\s*[─━]{10,}\s*$/
 /** A submitted prompt's echo starts at column 0; an indented one is reply text. */
 const ECHO_AT_START_RE = /^[>❯]\s+(\S.*)$/
 
+/** Claude's own mark for its input box: a no-break space after the prompt, where a sent prompt's echo has a plain one. */
+const COMPOSER_MARK_RE = /^\s*[>❯]\u00a0/
+
+/**
+ * The newest SENT prompt a screen shows (extractPromptEcho). The input box
+ * draws its words like an echo, but they are a draft or the TUI's own hint
+ * ("Press up to edit queued messages"): the box, from the rule above it to the
+ * rule below, is left out. A draft read here stood in the chat as a prompt
+ * nobody sent (owner, 2026-12-23: an agent at work, picked up again after a
+ * restart while its next prompt was being written).
+ */
+export function sentPromptOnScreen(screen: string): string | null {
+  const lines = stripTermNoise(screen).split('\n')
+  const opensBox = (i: number): boolean =>
+    COMPOSER_MARK_RE.test(lines[i]) || (/^\s*[>❯](?:\s|$)/.test(lines[i]) && i > 0 && RULE_LINE_RE.test(lines[i - 1]))
+  const kept: string[] = []
+  let inBox = false
+  for (let i = 0; i < lines.length; i += 1) {
+    if (RULE_LINE_RE.test(lines[i])) inBox = false
+    else if (opensBox(i)) inBox = true
+    if (!inBox) kept.push(lines[i])
+  }
+  return extractPromptEcho(cleanTurnLines(kept.join('\n')))
+}
+
 /**
  * Is the agent showing its own UI for a slash command right now — the
  * `/model` picker, or the screen it leaves behind once closed? True when the

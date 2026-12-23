@@ -72,7 +72,7 @@ describe.skipIf(!enabled)('HeadlessInstance real Chromium', () => {
       activeTabId: 'tab-a'
     })
     const states: string[] = []
-    instance.onPageState = (_tab, state) => states.push(state.url)
+    instance.onPageState = (_tab, state) => void states.push(state.url)
     try {
       await instance.start()
       await waitFor(async () => (await instance.evaluate('document.title')) === 'SLOW-COLD')
