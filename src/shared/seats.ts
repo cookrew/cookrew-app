@@ -104,11 +104,3 @@ export function noSeatSentence(username: string, owner: string): string {
   return `You are @${username}. No seat here yet. Buy one, or ask @${owner}.`
 }
 
-/** The seat row's own line, for the tab and for a hover. */
-export function seatSentence(seat: SeatFace): string {
-  const when = new Date(seat.createdAt).toLocaleDateString()
-  return seat.source === 'bought'
-    ? `bought a seat ${when}`
-    : `granted by @${seat.by ?? 'the owner'} ${when}`
-}
-

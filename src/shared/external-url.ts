@@ -20,10 +20,6 @@ export function canonicalWebUrl(url: string): string | null {
   }
 }
 
-export function isWebUrl(url: string): boolean {
-  return canonicalWebUrl(url) !== null
-}
-
 /**
  * File types a browser RENDERS. The allowlist is the whole safety argument for
  * letting file: through: shell.openExternal hands the path to the OS default
@@ -74,21 +70,3 @@ export function canonicalExternalUrl(url: string): string | null {
   }
 }
 
-export type ExternalOpenMode = 'hidden' | 'disabled' | 'bridge' | 'anchor'
-
-/**
- * Which control the "open in browser" affordance renders as. Bridge present
- * (Electron desktop) → a button through shell.openExternal, DISABLED rather
- * than absent for non-web URLs (about:blank on a fresh tab) so the header
- * does not reflow on first navigation. No bridge (phone companion / demo
- * tab) → a genuine anchor — a real user-gesture https navigation is what iOS
- * Universal Links / Android App Links require — and there is no disabled
- * anchor, so a non-web URL hides it.
- */
-export function externalOpenMode(canBridge: boolean, url: string): ExternalOpenMode {
-  // The desktop can also open a local document (see canonicalExternalUrl); the
-  // phone cannot — a file: path names a file on a machine it is not sitting at,
-  // so the anchor stays web-only rather than offering a link that goes nowhere.
-  if (canBridge) return canonicalExternalUrl(url) !== null ? 'bridge' : 'disabled'
-  return isWebUrl(url) ? 'anchor' : 'hidden'
-}

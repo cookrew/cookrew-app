@@ -13,30 +13,6 @@
 
 export type Slots = Readonly<Record<string, string>>
 
-/**
- * The places the laid-out crew becomes: each agent at the place its slot names
- * when both are here, the rest at their own, and an agent whose own place a
- * swap has taken (its partner gone) at a place left free. One agent a place.
- */
-export function withSlots<P>(at: Readonly<Record<string, P>>, slots: Slots): Record<string, P> {
-  const ids = Object.keys(at)
-  const place = new Map<string, string>()
-  const used = new Set<string>()
-  for (const [id, slot] of Object.entries(slots)) {
-    if (!at[id] || !at[slot] || used.has(slot) || place.has(id)) continue
-    place.set(id, slot)
-    used.add(slot)
-  }
-  for (const id of ids) {
-    if (place.has(id) || used.has(id)) continue
-    place.set(id, id)
-    used.add(id)
-  }
-  const free = ids.filter((id) => !used.has(id))
-  for (const id of ids) if (!place.has(id)) place.set(id, free.shift() ?? id)
-  return Object.fromEntries(ids.map((id) => [id, at[place.get(id) ?? id]]))
-}
-
 /** Swaps where two agents stand, from wherever they stand now. */
 export function swapped(slots: Slots, a: string, b: string): Record<string, string> {
   const next: Record<string, string> = { ...slots }

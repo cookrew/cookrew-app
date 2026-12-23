@@ -68,30 +68,6 @@ export interface DoorHolder {
 }
 
 /**
- * WHO ELSE HOLDS THIS NAME — null when nobody does, or when this Mac does.
- *
- * `mine` is excluded rather than compared against, because a Mac re-saving a
- * team it already serves is the ordinary case and must not be asked to take
- * over from itself. The first holder wins the sentence when the list somehow
- * carries two: the rule below keeps that from happening, and a screen that
- * named both would be describing a bug rather than a choice.
- */
-export function doorHeldElsewhere(
-  desktops: readonly DoorDesktop[],
-  team: string,
-  mine: string | null
-): DoorHolder | null {
-  for (const desktop of desktops) {
-    if (desktop.deviceId === mine) continue
-    const claim = (desktop.doors ?? []).find((door) => door.team === team)
-    if (claim !== undefined) {
-      return { deviceId: desktop.deviceId, name: desktop.name, since: claim.since }
-    }
-  }
-  return null
-}
-
-/**
  * THE ONE-HOLDER RULE, for one desktop at a time. Null means "unchanged", so
  * a caller can keep the object it already has rather than rebuilding it.
  *

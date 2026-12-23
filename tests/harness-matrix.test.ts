@@ -11,7 +11,7 @@ import { HARNESS_CARDS, HARNESS_IDS, HARNESS_NAMES, harnessOfCommand, harnessOfP
 import { agentKind, herdrAgentKind } from '../src/main/herdr-host-multiplexer'
 import { isUnsupported, supportedIds, unsupported, type PerHarness } from '../src/shared/harness-support'
 import { copiedSessionBindings, HARNESS_BY_ID, HARNESSES, harnessFor, SESSION_FIELDS, withoutSessionFlags } from '../src/main/harness'
-import { featureMatrix, lacksBecause, OPTIONAL_FEATURES } from '../src/main/harness-features'
+import { lacksBecause, OPTIONAL_FEATURES } from '../src/main/harness-features'
 import { HARNESS_INPUT } from '../src/main/harness-input'
 import { EXACT_RESTORE, SESSION_ON_DISK } from '../src/main/recover-gate'
 import { SHARED_MCP_ARGS } from '../src/main/route/shared-mcp'
@@ -86,22 +86,6 @@ describe('G8 · every feature table declares every harness', () => {
 })
 
 describe('G9 · the support matrix changes only on purpose', () => {
-  // Pinned: turning a feature on or off for a harness is a decision, made
-  // here, with the implementation that backs it in the same change.
-  it('optional features', () => {
-    expect(featureMatrix()).toEqual({
-      firstBootPrep: ['claude'],
-      sessionCwdRepair: ['claude'],
-      idleSleep: ['claude'],
-      heldSessionFork: ['claude'],
-      nativeFork: ['claude'],
-      restore: ['claude'],
-      sessionLineage: ['claude'],
-      routeDial: ['claude', 'codex', 'opencode', 'pi', 'agy', 'dsh', 'alma'],
-      routeEffortChoices: ['claude']
-    })
-  })
-
   it('per-process plumbing', () => {
     const ids = (table: PerHarness<unknown>): string[] => supportedIds(table)
     expect(ids(SHARED_MCP_ARGS)).toEqual(['claude', 'codex', 'dsh'])

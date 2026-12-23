@@ -359,12 +359,6 @@ function upsert(
   }
 }
 
-/** Every file that can serve an exchange, oldest first — the first is where
- *  it happened, the last is where it is read from now. */
-export function filesHolding(row: ProjectedCheckpoint): string[] {
-  return row.occurrences.map((one) => one.file)
-}
-
 /**
  * Flag every checkpoint at or after `fromOrdinal` as rolled back.
  *

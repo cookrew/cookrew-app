@@ -53,27 +53,3 @@ export function isVideoKeyAsk(raw: unknown): boolean {
   return typeof raw === 'object' && raw !== null && (raw as Record<string, unknown>).t === VIDEO_KEY_TYPE
 }
 
-/** One H.264 chunk as the phone reads it. */
-export interface VideoChunkMessage {
-  readonly seq: number
-  readonly n: number
-  readonly key: boolean
-  readonly codec: string
-  /** The picture's size in frame pixels: what it is drawn at and what input maps against. */
-  readonly w: number
-  readonly h: number
-  /** The chunk, base64. */
-  readonly data: string
-}
-
-const positiveInt = (value: unknown): value is number =>
-  typeof value === 'number' && Number.isInteger(value) && value > 0 && value < Number.MAX_SAFE_INTEGER
-
-/** A chunk's own fields, or null when it is not one (its frame meta is read like a JPEG frame's). */
-export function readVideoChunk(obj: Record<string, unknown>): VideoChunkMessage | null {
-  if (obj.t !== VIDEO_FRAME_TYPE) return null
-  const { seq, n, w, h, data, codec } = obj
-  if (!positiveInt(seq) || !positiveInt(n) || !positiveInt(w) || !positiveInt(h)) return null
-  if (typeof data !== 'string' || data.length === 0 || typeof codec !== 'string' || !/^avc1\.[0-9a-f]{6}$/i.test(codec)) return null
-  return { seq, n, key: obj.key === true, codec, w, h, data }
-}

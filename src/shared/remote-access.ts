@@ -238,8 +238,6 @@ const CHECK: RemoteAction = { id: 'check-again', label: 'Check again' }
  */
 export type UnlockReach = 'ready' | 'unpaired'
 
-export const UNLOCK_NOT_SET_UP = 'This browser cannot unlock this Mac yet if it locks.'
-
 export const SET_UP_UNLOCK: RemoteAction = { id: 'set-up-unlock', label: 'Set up unlock' }
 
 const settingsJump = (id: RemoteActionId, where: RemoteWhere): RemoteAction => ({
@@ -347,36 +345,3 @@ export function remoteView(state: RemoteState, where: RemoteWhere, now: number =
   }
 }
 
-const IDS: readonly RemoteStateId[] = ['ready', 'locked', 'needs-screen-recording', 'needs-restart', 'needs-accessibility', 'display-asleep', 'unreachable', 'window-closed', 'unsupported', 'stopped']
-
-const text = (value: unknown, max: number): string | null => (typeof value === 'string' && value.length <= max ? value : null)
-const time = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null)
-
-/** A state off the wire: the viewer draws buttons from it, so it is read, never trusted as shaped. */
-export function parseRemoteState(raw: unknown): RemoteState | null {
-  if (typeof raw !== 'object' || raw === null) return null
-  const s = raw as Record<string, unknown>
-  const build = s.build as Record<string, unknown> | null | undefined
-  if (!IDS.includes(s.id as RemoteStateId) || (s.platform !== 'darwin' && s.platform !== 'linux' && s.platform !== 'win32') || typeof build !== 'object' || build === null) return null
-  const settingsName = text(build.settingsName, 64)
-  if (settingsName === null) return null
-  if (build.restart !== 'self' && build.restart !== 'by-hand') return null
-  if (build.agents !== 'keep' && build.agents !== 'keep-not-served' && build.agents !== 'stop') return null
-  return {
-    id: s.id as RemoteStateId,
-    platform: s.platform,
-    build: { settingsName, startedFrom: text(build.startedFrom, 64), sourceBuild: build.sourceBuild === true, restart: build.restart, agents: build.agents },
-    then: IDS.includes(s.then as RemoteStateId) ? (s.then as RemoteStateId) : null,
-    detail: text(s.detail, 400),
-    lastSeenAt: time(s.lastSeenAt),
-    until: time(s.until),
-    waiting: s.waiting === true
-  }
-}
-
-export function parseCardControl(raw: unknown): CardControl | null {
-  if (typeof raw !== 'object' || raw === null) return null
-  const c = raw as Record<string, unknown>
-  const machine: RemotePlatform = c.machine === 'linux' || c.machine === 'win32' ? c.machine : 'darwin'
-  return { switchOn: c.switchOn === true, until: time(c.until), heldBy: text(c.heldBy, 120), awake: c.awake === true, machine }
-}

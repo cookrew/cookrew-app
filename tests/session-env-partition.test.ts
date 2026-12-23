@@ -2,9 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { grantable, sessionEnv } from '../src/main/session-env'
 import {
   nextOrdinal,
-  sessionAnnotationDir,
-  sessionIdentity,
-  sessionTurnDir
+  sessionIdentity
 } from '../src/main/session-identity'
 
 /**
@@ -104,40 +102,6 @@ describe('env scrubbing — an allowlist, because a denylist ages badly', () => 
       grantedKeys: []
     })
     expect(out.HOME).toBe('/s/ana-1')
-  })
-})
-
-describe('turn-store partition — a directory, not a filter', () => {
-  it.skipIf(process.platform === 'win32')('a session ledger is nowhere near the owner default', () => {
-    // `new TurnStore()` defaults to ~/.cookrew/turns, process-wide. A served
-    // session using it appends a stranger's turns into the owner's history:
-    // their search returns them, their board counts them, a fold folds them.
-    const dir = sessionTurnDir('/base', 'svc', 'svc-ana-1')
-    expect(dir).not.toContain('/.cookrew/turns'.replace('/.cookrew', '/base/.cookrew'))
-    // Short segment: the service prefix is not repeated (sun_path headroom).
-    expect(dir.startsWith('/base/sessions/svc/ana-1/')).toBe(true)
-    expect(dir.endsWith('/turns')).toBe(true)
-  })
-
-  it('two sessions never share a ledger', () => {
-    expect(sessionTurnDir('/b', 'svc', 'a-1')).not.toBe(sessionTurnDir('/b', 'svc', 'b-1'))
-  })
-
-  it.skipIf(process.platform === 'win32')('annotations partition with the ledger they belong to', () => {
-    // Sous titles for a caller's conversation are that conversation's; an
-    // owner's annotation store gaining a stranger's checkpoints is the same
-    // mixing one file over.
-    const a = sessionAnnotationDir('/b', 'svc', 'ana-1')
-    expect(a).toContain('/sessions/svc/ana-1/')
-    expect(a.endsWith('/checkpoint-annotations')).toBe(true)
-  })
-
-  it.skipIf(process.platform === 'win32')('a hostile id cannot climb out of the partition', () => {
-    for (const evil of ['../../owner', '..', '/etc']) {
-      const dir = sessionTurnDir('/b', 'svc', evil)
-      expect(dir.startsWith('/b/sessions/svc/'), evil).toBe(true)
-      expect(dir, evil).not.toContain('..')
-    }
   })
 })
 

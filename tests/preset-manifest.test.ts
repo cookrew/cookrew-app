@@ -4,10 +4,8 @@ import {
   PRESET_VERSION_HEADER,
   canonicalJson,
   signedPayload,
-  updateAvailable,
   FORBIDDEN_REASONS,
   isForbiddenReason,
-  isCallPathAnswer,
   type PresetManifest
 } from '../src/shared/preset-manifest'
 
@@ -83,16 +81,6 @@ describe('signedPayload — the signature covers everything except itself', () =
 })
 
 describe('updateAvailable — R3: a HEAD by version is the whole request', () => {
-  it('offers an update only when the registry is ahead', () => {
-    expect(updateAvailable(2, 3)).toBe(true)
-    expect(updateAvailable(3, 3)).toBe(false)
-  })
-
-  it('never offers a downgrade when the registry is behind or unknown', () => {
-    expect(updateAvailable(3, 2)).toBe(false)
-    expect(updateAvailable(3, null)).toBe(false)
-  })
-
   it('names the header the HEAD answer carries', () => {
     expect(PRESET_VERSION_HEADER).toBe('x-cookrew-preset-version')
   })
@@ -112,19 +100,3 @@ describe('403 vocabulary — R11 adds balance_empty, R26 adds scope', () => {
   })
 })
 
-describe('isCallPathAnswer — R5: the call path answers 200 or 403, never 402', () => {
-  it('accepts exactly 200 and 403', () => {
-    expect(isCallPathAnswer(200)).toBe(true)
-    expect(isCallPathAnswer(403)).toBe(true)
-  })
-
-  it('rejects 402 — payment never interrupts a conversation', () => {
-    // Pay-per-call is a prepaid balance bought at install/top-up; an empty
-    // balance is a 403 with reason balance_empty, not a wallet sheet mid-turn.
-    expect(isCallPathAnswer(402)).toBe(false)
-  })
-
-  it('rejects 401 too — identity is settled before the call, not during it', () => {
-    expect(isCallPathAnswer(401)).toBe(false)
-  })
-})

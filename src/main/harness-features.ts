@@ -7,7 +7,7 @@
 // it (tests/harness-matrix.test.ts pins which harness implements which).
 
 import type { HarnessId } from '../shared/harness-catalog'
-import { isUnsupported, supportedIds, unsupported, unsupportedReason, type PerHarness } from '../shared/harness-support'
+import { isUnsupported, unsupported, unsupportedReason, type PerHarness } from '../shared/harness-support'
 import { ROUTE_SUPPORT } from '../shared/harness-route'
 import { harnessFor } from './harness'
 
@@ -77,9 +77,3 @@ export function lacksBecause(feature: OptionalFeature, id: HarnessId): string | 
   return unsupportedReason(OPTIONAL_FEATURES[feature], id)
 }
 
-/** feature → the harnesses that have it, in catalog order (the matrix test, docs). */
-export function featureMatrix(): Record<OptionalFeature, HarnessId[]> {
-  return Object.fromEntries(
-    (Object.keys(OPTIONAL_FEATURES) as OptionalFeature[]).map((feature) => [feature, supportedIds(OPTIONAL_FEATURES[feature])])
-  ) as Record<OptionalFeature, HarnessId[]>
-}

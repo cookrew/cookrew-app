@@ -7,7 +7,7 @@
 // model. Each offer names its harness, which decides how the flags are spelled.
 
 import { describe, expect, it } from 'vitest'
-import { cleanLaunchTune, effortOffer, launchCommand, launchOffer, launchTuneLabel, withoutRoutedPick, type LaunchOffer } from '../src/shared/launch-tune'
+import { cleanLaunchTune, effortOffer, launchCommand, launchOffer, withoutRoutedPick, type LaunchOffer } from '../src/shared/launch-tune'
 
 const CLAUDE = 'claude --permission-mode bypassPermissions'
 
@@ -23,7 +23,6 @@ const PI: LaunchOffer = {
   effort: ['off'],
   effortFor: { 'ifunk/k3': ['off', 'minimal', 'low', 'medium', 'high'] }
 }
-const OPENCODE: LaunchOffer = { harness: 'opencode', model: ['gemini/gemini-2.5-pro', 'openai/gpt-5.2-codex'], effort: [] }
 
 describe('who is offered a pick without asking main', () => {
   it('offers claude its aliases and effort levels', () => {
@@ -117,14 +116,6 @@ describe('the launch command', () => {
     expect(launchCommand(CLAUDE, { model: 'gpt-9' })).toBe(CLAUDE)
     expect(launchCommand('codex', { model: 'opus' })).toBe('codex')
     expect(launchCommand('codex', { model: 'opus' }, null)).toBe('codex')
-  })
-})
-
-describe('the chip reads the pick', () => {
-  it('says model · effort, either alone, or nothing', () => {
-    expect(launchTuneLabel({ model: 'opus', effort: 'high' })).toBe('opus · high')
-    expect(launchTuneLabel({ effort: 'high' })).toBe('high')
-    expect(launchTuneLabel({})).toBeNull()
   })
 })
 

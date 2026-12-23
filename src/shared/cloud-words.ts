@@ -1,5 +1,3 @@
-import type { OrderState } from './cloud'
-
 /** What main answers the owner's window about Cookrew Cloud: a value, or a sentence for a person. */
 export type CloudAnswer<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly why: string }
 
@@ -40,18 +38,6 @@ export const MODELS_WORDS = {
   revokeLater: 'Turned off here, but cookrew.dev could not be told yet. It is told again later; the pass ends by itself within a day.',
   switched: 'This computer’s account changed while Cookrew Cloud was turning on. Try again.'
 } as const
-
-/** What an order's state means to the person who ordered it. */
-export const ORDER_STATE_WORDS: Record<OrderState, string> = {
-  queued: 'Waiting for a slot',
-  starting: 'Starting',
-  // Joined already: what is left is its models, workspace and agent (sandbox-boot.ts).
-  joined: 'Setting up its agent',
-  ready: 'Ready',
-  failed: 'Failed',
-  ending: 'Ending',
-  ended: 'Ended'
-}
 
 export const SANDBOX_ORDER_WORDS = {
   head: 'Cloud sandboxes',

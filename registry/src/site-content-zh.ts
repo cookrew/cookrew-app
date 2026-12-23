@@ -1,5 +1,3 @@
-import { LEGAL_PUBLISHED } from './site-legal-entity'
-
 /**
  * 中文版的文字（owner 2026-11-18）。与 site-content.ts 一一对应：同样的事实、同样的状态标签，只换语言。
  * 英文是原文；这里改动一处事实，那边也要改。
@@ -13,32 +11,6 @@ export const ZH_CHECKPOINT_DEFINITION =
 
 export const ZH_MARKET_DEFINITION =
   'Cookrew 市场列出的是“提供服务的团队”：AI agent 团队始终留在作者自己的机器上。调用者用 cookrew.dev 账号登录，若团队收费则一次性购买席位，然后得到一个属于自己的沙箱会话。中继只转发它读不懂的加密字节；钱直接从调用者付给作者，cookrew.dev 不抽成。'
-
-export const ZH_FAQ = [
-  { q: 'Cookrew 是什么？', a: ZH_DEFINITION },
-  { q: 'Cookrew 免费、开源吗？', a: '是的。Cookrew 采用 MIT 许可，在 https://github.com/cookrew/cookrew-app 公开开发。桌面应用免费。' },
-  {
-    q: 'Cookrew 能运行哪些 AI 编程 agent？',
-    a: 'Claude Code、Codex、OpenCode 和 Pi 作为预设随应用提供，另有一个普通 shell。每个 harness 在 Cookrew 的注册表里声明自己的能力，因此新增 harness 不需要改变编排方式。它们可以任意组合在一个团队里。'
-  },
-  {
-    q: '能让 Claude Code 和 Codex 一起工作吗？',
-    a: '可以。在窗口底部的输入框里，或用 cookrew recruit --preset 把两个都启动起来，用 cookrew connect 连接，再让其中一个做编排者（orch）。两者都响应同一套 CLI，所以 Claude Code 编排者可以把任务派给 Codex 审查者，并把它的回复当作检查点读取。'
-  },
-  {
-    q: '我需要自己的 API key 吗？',
-    a: '模型由你自己带来；Cookrew 本身不提供模型。默认情况下，每张卡片直接运行它的 harness，用这个 harness 自己的登录或 key，和在终端里一模一样。在同一台机器上安装 Magpie（usemagpie.ai），并在 Routing 面板里选一个默认模型后，新的 Claude Code、Codex、OpenCode 和 Pi 卡片就会改走 Magpie，使用你在那里配置的订阅、API key 或本地模型。无论哪种方式，服务商的 key 都不会进入 Cookrew。'
-  },
-  {
-    q: '我的代码会被发送到 cookrew.dev 吗？',
-    a: `cookrew.dev 不存储你的代码。保存团队只会在你的机器上写一个文件。只有当你把团队或预设发布到 cookrew.dev，或通过中继从控制台打开时，你的画布才会离开本机。控制台能用局域网或 Tailscale 时就用它们；经过中继时，流量在传输中加密，不是端到端加密${LEGAL_PUBLISHED ? '（见 https://cookrew.dev/privacy）' : ''}。`
-  },
-  {
-    q: '能在浏览器或手机上访问我的 agent 吗？',
-    a: '可以。登录控制台，你账号下的每台机器都在那里，连同它们的工作空间、agent 和对话记录，任何浏览器、手机都可以。能用局域网或 Tailscale 时就用它们，不能时走中继；经过中继时流量在传输中加密，不是端到端加密。'
-  },
-  { q: '什么是检查点？', a: ZH_CHECKPOINT_DEFINITION }
-]
 
 export const ZH_COMPARE = [
   { question: '同时有几个 agent 在工作？', chat: '一个智能体', singleAgent: '每个终端一个 CLI agent', cookrew: '一个团队在同一张画布上，彼此连接' },
@@ -124,27 +96,5 @@ export const ZH_FEATURES: Readonly<Record<string, { title: string; short: string
     ]
   }
 }
-
-export const ZH_START_HOWTO = [
-  {
-    name: '放一个 agent，让它编排你的工作流',
-    text: '安装 Cookrew，在窗口底部的输入框里写下你想做的事：没有指定对象时，它会启动一个新 agent——Claude Code、Codex、OpenCode 或 Pi——并根据你写的内容给它命名。把这个 agent 设为编排者（orch）。它会用和你相同的 CLI 招募队友、放置便签、打开浏览器；你在轨道上阅读回复。',
-    detail: [
-      'cookrew orch "Forge" —— 一个 agent 是入口，其余是它的团队',
-      '对它说：“招募一个用 Codex 的审查者，放一张写规格的便签，开一个文档浏览器”——它会运行 cookrew recruit、connect、note create、browser create',
-      '每个回合都作为检查点落在卡片的轨道上；cookrew status 会告诉你思考中、等待中还是已回复'
-    ]
-  },
-  {
-    name: '保存团队，用它开始下一个项目',
-    text: '选中卡片，保存团队：节点、连线和回合历史存进一个文件，原会话不受影响。用它创建下一个工作空间，整个团队立即就位。',
-    detail: ['cookrew team save "MY CREW"', 'cookrew workspace create "Next project" --team "MY CREW"', '在控制台里、在你账号下的任何机器上跟进新团队']
-  }
-]
-
-export const ZH_START_FAQ = [
-  { q: '安装 Cookrew 前需要准备什么？', a: '一台 Apple Silicon 的 Mac 或一台 Windows 电脑；如果从源码构建需要 Node 20+；用于托管终端的 tmux 或 herdr；以及你想运行的 agent CLI（Claude Code、Codex、OpenCode、Pi）和它们各自的登录。' },
-  { q: '使用 Cookrew 需要账号吗？', a: '不需要。应用完全在你的机器上运行。只有想从控制台访问你的机器时，才需要一个 cookrew.dev 账号。' }
-]
 
 

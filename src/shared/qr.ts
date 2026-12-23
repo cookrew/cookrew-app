@@ -534,10 +534,3 @@ export const qrMatrix = (text: string, level: QrLevel = 'M'): boolean[][] | null
   return chosen
 }
 
-/** An SVG path covering every dark module, for a one-element QR in the DOM. */
-export const qrPath = (modules: boolean[][]): string =>
-  modules
-    .flatMap((row, r) =>
-      row.map((dark, c) => (dark ? `M${c} ${r}h1v1h-1z` : '')).filter((d) => d.length > 0)
-    )
-    .join('')

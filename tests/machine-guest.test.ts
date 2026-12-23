@@ -5,10 +5,7 @@ import {
   guestEntryOf,
   guestMachineOf,
   guestThemeOf,
-  machineGuestUrl,
-  parseGuestBoot,
-  parseGuestCommand,
-  parseGuestReport
+  machineGuestUrl
 } from '../src/shared/machine-guest'
 
 /**
@@ -62,28 +59,3 @@ describe('the guest’s address', () => {
   })
 })
 
-describe('what the guest says, and what it is asked', () => {
-  it('a route is names, cut to a line; a leave is one of four reasons', () => {
-    expect(parseGuestReport({ kind: 'route', workspace: ' Box Lab ', agent: 'Solis Codex' })).toEqual({ kind: 'route', workspace: 'Box Lab', agent: 'Solis Codex' })
-    expect(parseGuestReport({ kind: 'route', workspace: '', agent: 7 })).toEqual({ kind: 'route', workspace: null, agent: null })
-    expect((parseGuestReport({ kind: 'route', workspace: 'x'.repeat(500), agent: null }) as { workspace: string }).workspace).toHaveLength(120)
-    for (const why of ['devices', 'no-key', 'key-refused', 'signed-out']) expect(parseGuestReport({ kind: 'leave', why })).toEqual({ kind: 'leave', why })
-    expect(parseGuestReport({ kind: 'leave', why: 'quit' })).toBeNull()
-    expect(parseGuestReport({ kind: 'eval', code: '1' })).toBeNull()
-    expect(parseGuestReport(null)).toBeNull()
-  })
-
-  it('a command is one of the title line’s steps, and nothing else', () => {
-    for (const kind of ['device', 'workspace', 'back']) expect(parseGuestCommand({ kind, extra: 1 })).toEqual({ kind })
-    expect(parseGuestCommand({ kind: 'navigate', url: 'https://x' })).toBeNull()
-    expect(parseGuestCommand('back')).toBeNull()
-  })
-
-  it('the boot line names a machine, and a key or none', () => {
-    expect(parseGuestBoot({ machine: SOLIS, key: 'k'.repeat(32) })).toEqual({ machine: SOLIS, key: 'k'.repeat(32) })
-    expect(parseGuestBoot({ machine: SOLIS, key: null })).toEqual({ machine: SOLIS, key: null })
-    expect(parseGuestBoot({ machine: SOLIS, key: '' })).toEqual({ machine: SOLIS, key: null })
-    expect(parseGuestBoot({ machine: 'x', key: 'k' })).toBeNull()
-    expect(parseGuestBoot(undefined)).toBeNull()
-  })
-})

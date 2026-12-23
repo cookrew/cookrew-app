@@ -32,9 +32,3 @@ export function signPrompt(sender: string, text: string): string {
   return `[from: ${signable(sender)}] ${text}`
 }
 
-/** Who signed text, and text without the signature line (from: null when unsigned). */
-export function senderOf(text: string): { from: string | null; text: string } {
-  const m = SENDER_LINE.exec(text)
-  if (!m) return { from: null, text }
-  return { from: m[1].trim(), text: text.slice(m[0].length) }
-}

@@ -41,11 +41,6 @@ function readSubOrigin(
   return { ok: true, origin }
 }
 
-/** The serialised auth origin, or a sentence saying why it cannot be one. */
-export function readAuthOrigin(raw: string | undefined, productOrigin: string): { ok: true; origin: string | null } | { ok: false; reason: string } {
-  return readSubOrigin('AUTH_ORIGIN', 'https://auth.cookrew.dev', raw, productOrigin)
-}
-
 export function readNoteOrigin(raw: string | undefined, productOrigin: string): { ok: true; origin: string | null } | { ok: false; reason: string } {
   return readSubOrigin('NOTE_ORIGIN', 'https://note.cookrew.dev', raw, productOrigin)
 }

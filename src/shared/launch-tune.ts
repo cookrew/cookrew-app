@@ -191,8 +191,3 @@ export function withoutRoutedPick(command: string, harness: string | null | unde
   }, command)
 }
 
-/** The chip's words: `opus · high`, `opus`, or null when nothing is picked. */
-export function launchTuneLabel(tune: LaunchTune): string | null {
-  const parts = LAUNCH_KNOBS.flatMap((knob) => (tune[knob] ? [tune[knob]] : []))
-  return parts.length > 0 ? parts.join(' · ') : null
-}

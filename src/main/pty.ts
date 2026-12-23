@@ -12,7 +12,7 @@ import { clipToCells, cutAtScreen, dropReprintedMessages, dropReprints } from '.
 import { sanitizeAgentEnv } from './multiplexer'
 import { paneEnv } from './pane-env'
 import type { AttachSpec, Multiplexer, PaneCardInfo } from './multiplexer'
-import { TmuxMultiplexer, sessionNameFor as tmuxSessionNameFor, TMUX_LABEL as TMUX_LABEL_CONST } from './tmux-multiplexer'
+import { TmuxMultiplexer, sessionNameFor as tmuxSessionNameFor } from './tmux-multiplexer'
 import { HerdrHostMultiplexer, HERDR_SESSION } from './herdr-host-multiplexer'
 import { HERDR_CONF } from './herdr-conf'
 import { HerdrStatusFeed, setStatusFeed, statusFeed } from './herdr-agent-status'
@@ -50,17 +50,6 @@ import {
 const { Terminal: HeadlessTerminal } = xtermHeadless as unknown as {
   Terminal: typeof HeadlessTerminalType
 }
-
-/**
- * Cookrew runs every terminal inside its own tmux server (socket label "cookrew",
- * isolated from the user's tmux). A tmux session per terminal means the
- * process survives Cookrew restarts and workspace switches: reopening does
- * `new-session -A` which reattaches the live session with its scrollback and
- * running agent intact. Only an explicit close (⌘W / dismiss) kills it.
- */
-// Re-exported so existing importers keep their path; the tmux specifics now
-// live in tmux-multiplexer.ts behind the Multiplexer interface.
-export const TMUX_LABEL = TMUX_LABEL_CONST
 
 /** Stable per-user dir; the socket pointer lives here for the PATH-installed CLI. */
 const COOKREW_HOME = cookrewHome()

@@ -13,7 +13,6 @@ import { DoorStore } from '../registry/src/doors'
 import { StarStore } from '../registry/src/stars'
 import { createV2, type V2Identity } from '../registry/src/v2-routes'
 import { deviceIdOf, type DeviceJwk } from '../registry/src/auth-device-transaction'
-import { readAuthOrigin } from '../registry/src/auth-origin'
 import { fakeOAuth, type FakeOAuth } from './support/fake-oauth'
 import { getAssertion, GET_FLAGS_VERIFIED, makeCredential, p256 as passkeyPair } from './support/webauthn'
 
@@ -836,16 +835,3 @@ describe('cookrew login', () => {
   })
 })
 
-describe('AUTH_ORIGIN', () => {
-  it('must be a subdomain origin of the product, https or a loopback name', () => {
-    expect(readAuthOrigin(undefined, 'https://cookrew.dev')).toEqual({ ok: true, origin: null })
-    expect(readAuthOrigin('https://auth.cookrew.dev', 'https://cookrew.dev')).toEqual({ ok: true, origin: 'https://auth.cookrew.dev' })
-    expect(readAuthOrigin('https://auth.cookrew.dev/', 'https://cookrew.dev')).toEqual({ ok: true, origin: 'https://auth.cookrew.dev' })
-    expect(readAuthOrigin('http://auth.localhost:8797', 'http://localhost:8797').ok).toBe(true)
-    expect(readAuthOrigin('http://auth.cookrew.dev', 'https://cookrew.dev').ok).toBe(false)
-    expect(readAuthOrigin('https://auth.cookrew.dev/x', 'https://cookrew.dev').ok).toBe(false)
-    expect(readAuthOrigin('https://cookrew.dev', 'https://cookrew.dev').ok).toBe(false)
-    expect(readAuthOrigin('https://auth.evil.dev', 'https://cookrew.dev').ok).toBe(false)
-    expect(readAuthOrigin('https://user:pw@auth.cookrew.dev', 'https://cookrew.dev').ok).toBe(false)
-  })
-})

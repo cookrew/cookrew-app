@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import {
   DOORS_MAX,
   dayLabel,
-  doorHeldElsewhere,
   doorHeldSentence,
   doorHolderOf,
   doorMovedSentence,
@@ -26,32 +25,6 @@ const desktops = [
   { deviceId: 'mac-2', name: 'Mac Studio', doors: [{ team: 'beta', since: 2_000 }] },
   { deviceId: 'mac-3', name: 'Mac mini' }
 ]
-
-describe('who holds a door', () => {
-  it('names the OTHER Mac, with the day it took it', () => {
-    expect(doorHeldElsewhere(desktops, 'alpha', 'mac-2')).toEqual({
-      deviceId: 'mac-1',
-      name: 'MacBook Pro',
-      since: 1_000
-    })
-  })
-
-  it('says nobody when the asking Mac is the holder', () => {
-    // A Mac re-saving a team it already serves must not be asked to take the
-    // door over from itself — which would be a sentence about a stranger,
-    // naming the machine the person is sitting at.
-    expect(doorHeldElsewhere(desktops, 'alpha', 'mac-1')).toBeNull()
-  })
-
-  it('says nobody for a free name, and for a desktop that has never claimed one', () => {
-    expect(doorHeldElsewhere(desktops, 'gamma', 'mac-2')).toBeNull()
-    expect(doorHeldElsewhere([desktops[2]], 'alpha', null)).toBeNull()
-  })
-
-  it('answers about this account only — a Mac with no account has no conflict', () => {
-    expect(doorHeldElsewhere([], 'alpha', null)).toBeNull()
-  })
-})
 
 describe('moving a door', () => {
   const at = 9_000

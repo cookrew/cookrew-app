@@ -77,13 +77,6 @@ export interface AnsweredRow {
 /** Rows keep seven days, then move to the Devices tab's history (D11). */
 export const KEEP_ANSWERED_MS = 7 * 24 * 60 * 60 * 1000
 
-/**
- * The two digits the asking device shows and this one must type (R3, V3-09).
- * 10–99: no leading zero, so there is one shape to read and one to compare.
- */
-export const MATCH_SHAPE = /^[1-9][0-9]$/
-export const isMatchComplete = (value: string): boolean => MATCH_SHAPE.test(value.trim())
-
 // ── the furniture the table does not own ───────────────────────────────────
 
 export const REQUEST_COPY = {
@@ -307,24 +300,6 @@ export const badgeCount = (pending: readonly QueueRow[]): number => pending.leng
 export function rowNotice(row: QueueRow, username: string): string {
   const view = pendingRowView(row, { username, now: row.at })
   return view.lead
-}
-
-/**
- * A wrong number, said with the registry's own sentence and the count it sent.
- *
- * The sentence comes from the wire rather than from here on purpose: the
- * registry is the thing that knows WHY it refused, and a second wording
- * invented on this side is how the app and the site end up disagreeing about
- * the same refusal in front of the same person.
- */
-export function badMatchNote(triesLeft: number, message?: string): string {
-  const rope =
-    triesLeft <= 0
-      ? REQUEST_COPY.TRIES_NONE
-      : triesLeft === 1
-        ? REQUEST_COPY.TRIES_ONE
-        : REQUEST_COPY.TRIES_LEFT.replace('{n}', String(triesLeft))
-  return message === undefined || message.length === 0 ? rope : `${message} ${rope}`
 }
 
 /** The queue's footer — what each button in it actually does. */

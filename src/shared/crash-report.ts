@@ -51,12 +51,7 @@ export interface CrashReportFile {
 
 export const CRASH_DIR = 'crash-reports'
 
-/** A report's attachment may hold this much text; more is cut from the front (the end is what failed). */
-export const ATTACHMENT_MAX = 64 * 1024
-
 export const isCrashKind = (value: unknown): value is CrashKind => (CRASH_KINDS as readonly unknown[]).includes(value)
 
 export const isEventId = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{32}$/.test(value)
 
-/** The end of `text`, at most ATTACHMENT_MAX characters. */
-export const tailOf = (text: string): string => (text.length > ATTACHMENT_MAX ? text.slice(text.length - ATTACHMENT_MAX) : text)

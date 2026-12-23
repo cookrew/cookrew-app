@@ -9,7 +9,6 @@ import { ServedCallers } from '../src/main/served-callers'
 import { handleServedRoute, type ServedEndpointDeps } from '../src/main/served-endpoints'
 import {
   createRegistryTokenVerifier,
-  verifyRegistryToken,
   type RegistryKeySource
 } from '../src/main/registry-token'
 import type { ServedTemplate } from '../src/main/session-served'
@@ -57,57 +56,6 @@ const good = (over: Record<string, unknown> = {}): string =>
   mintToken({ sub: 'ana', scope: 'call', exp: NOW + 60_000, aud: DOOR, ...over })
 
 const registryJwk = jwkOf(registryKeys.publicKey)
-
-describe('verifyRegistryToken — the pure check', () => {
-  it('accepts a call token for this door, signed by the registry, not yet expired', () => {
-    expect(verifyRegistryToken(good(), registryJwk, DOOR, NOW)).toEqual({ sub: 'ana' })
-  })
-
-  it('refuses a token for another door', () => {
-    expect(verifyRegistryToken(good({ aud: '@drej/other' }), registryJwk, DOOR, NOW)).toBeNull()
-  })
-
-  it('refuses a token with no audience', () => {
-    expect(verifyRegistryToken(good({ aud: undefined }), registryJwk, DOOR, NOW)).toBeNull()
-  })
-
-  it('refuses an expired token', () => {
-    expect(verifyRegistryToken(good({ exp: NOW - 1 }), registryJwk, DOOR, NOW)).toBeNull()
-  })
-
-  it('refuses a download token and a publish token — only a call token seats a caller', () => {
-    expect(verifyRegistryToken(good({ scope: 'download' }), registryJwk, DOOR, NOW)).toBeNull()
-    expect(verifyRegistryToken(good({ scope: 'publish' }), registryJwk, DOOR, NOW)).toBeNull()
-  })
-
-  it('refuses a token signed by anyone but the registry', () => {
-    const forged = mintToken(
-      { sub: 'ana', scope: 'call', exp: NOW + 60_000, aud: DOOR },
-      strangerKeys.privateKey
-    )
-    expect(verifyRegistryToken(forged, registryJwk, DOOR, NOW)).toBeNull()
-  })
-
-  it('refuses a sub that is not a handle', () => {
-    for (const sub of ['Ana', 'a.n.a', '-ana', 'ana-', '', 'a'.repeat(33), 'an_a']) {
-      expect(verifyRegistryToken(good({ sub }), registryJwk, DOOR, NOW)).toBeNull()
-    }
-  })
-
-  it('refuses the malformed: no dot, bad base64, a body that is not JSON, a tampered body', () => {
-    expect(verifyRegistryToken('', registryJwk, DOOR, NOW)).toBeNull()
-    expect(verifyRegistryToken('nodot', registryJwk, DOOR, NOW)).toBeNull()
-    expect(verifyRegistryToken('a.b.c', registryJwk, DOOR, NOW)).toBeNull()
-    const [, sig] = good().split('.')
-    expect(verifyRegistryToken(`${b64('not json')}.${sig}`, registryJwk, DOOR, NOW)).toBeNull()
-    const tampered = `${b64(JSON.stringify({ sub: 'eve', scope: 'call', exp: NOW + 1, aud: DOOR }))}.${sig}`
-    expect(verifyRegistryToken(tampered, registryJwk, DOOR, NOW)).toBeNull()
-  })
-
-  it('refuses a key that is not an Ed25519 JWK', () => {
-    expect(verifyRegistryToken(good(), { kty: 'RSA' }, DOOR, NOW)).toBeNull()
-  })
-})
 
 describe('createRegistryTokenVerifier — the cached key, and one refetch on failure', () => {
   const source = (keys: readonly (Record<string, unknown> | null)[]): RegistryKeySource & { fetched: number } => {

@@ -65,9 +65,6 @@ export const isServedPane = (me: TerminalNodeData): boolean =>
 export const SECRET_USAGE =
   'usage: cookrew secret exec <name> -- <command…> | cookrew secret read <name> | cookrew secret list'
 
-/** `COOKREW_SECRET_STRIPE_KEY` for `stripe-key`: the env name exec hands the command. */
-export const secretEnvName = (name: string): string => `COOKREW_SECRET_${name.toUpperCase().replace(/-/g, '_')}`
-
 export const cmdSecret = (request: CliRequest, deps: SecretCliDeps): string => {
   const [sub, name] = request.args
   // `exec` is a read whose value never touches the pane: the CLI client puts

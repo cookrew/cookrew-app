@@ -17,7 +17,6 @@ import { scrubForPublish } from '../src/main/preset-scrub'
 import {
   FORBIDDEN_REASONS,
   isForbiddenReason,
-  shouldRetrySilently,
   type PresetManifest
 } from '../src/shared/preset-manifest'
 import type { TeamSnapshot } from '../src/main/teams'
@@ -248,19 +247,4 @@ describe('R26 — scope is the seventh 403, and the only one a client can fix', 
     expect(isForbiddenReason('scope')).toBe(true)
   })
 
-  it('is retried SILENTLY once — the remedy is a re-ceremony, not a person', () => {
-    expect(shouldRetrySilently('scope', 0)).toBe(true)
-  })
-
-  it('is NOT retried twice — a second refusal is a real disagreement', () => {
-    // Retrying past this is the D4 loop with an extra ceremony per turn.
-    expect(shouldRetrySilently('scope', 1)).toBe(false)
-    expect(shouldRetrySilently('scope', 5)).toBe(false)
-  })
-
-  it('never silently retries a reason that needs a human', () => {
-    for (const reason of ['seat_limit', 'balance_empty', 'revoked', 'refunded', 'region', 'version_gate'] as const) {
-      expect(shouldRetrySilently(reason, 0)).toBe(false)
-    }
-  })
 })

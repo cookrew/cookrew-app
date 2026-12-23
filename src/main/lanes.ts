@@ -82,12 +82,6 @@ export function lanePlan(repoRoot: string, name: string): LanePlan {
   return { slug, path: path.join(repoRoot, LANE_DIR, slug), branch: `${LANE_BRANCH_PREFIX}${slug}` }
 }
 
-/** True when `dir` is a lane path of `repoRoot` (by shape, not by asking git). */
-export function isLanePath(repoRoot: string, dir: string): boolean {
-  const rel = path.relative(path.join(repoRoot, LANE_DIR), dir)
-  return rel.length > 0 && !rel.startsWith('..') && !path.isAbsolute(rel) && !rel.includes(path.sep)
-}
-
 /** The `git worktree list --porcelain` blocks, as records. Pure. */
 export function parseWorktreeList(porcelain: string): { path: string; head: string; branch: string | null }[] {
   return porcelain

@@ -88,10 +88,6 @@ export function isEffortLevel(value: string): value is EffortLevel {
   return (EFFORT_LEVELS as readonly string[]).includes(value)
 }
 
-export function isModelAlias(value: string): value is ModelAlias {
-  return (MODEL_ALIASES as readonly string[]).includes(value)
-}
-
 /** The values a knob will accept. Anything else never reaches a PTY. */
 export function tuneValues(knob: TuneKnob): readonly string[] {
   if (knob === 'route') return ROUTE_DIRECT_ONLY
@@ -315,11 +311,6 @@ export function dialReading(
     if (qualified !== undefined) return qualified
   }
   return modelAliasOf(tuning.model)
-}
-
-/** The exact line typed into the pane. Callers must check tuneValueOk first. */
-export function tuneLine(knob: TuneKnob, value: string): string {
-  return `/${knob} ${value}`
 }
 
 /**

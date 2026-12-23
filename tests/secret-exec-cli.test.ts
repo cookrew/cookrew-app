@@ -8,7 +8,6 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { testSocketPath } from './support/ipc-path'
-import { secretEnvName } from '../src/main/secret-cli'
 
 const VALUE = 'sk_live_51Hx9QxEXECONLY0000'
 const CLI = path.resolve('cli/cookrew.mjs')
@@ -49,10 +48,6 @@ describe('cookrew secret exec', () => {
     await new Promise<void>((resolve) => server.listen(socketPath, resolve))
     return { socketPath, seen }
   }
-
-  it('names the env variable from the slot name', () => {
-    expect(secretEnvName('stripe-key')).toBe('COOKREW_SECRET_STRIPE_KEY')
-  })
 
   it('runs the command with the value in its env only, and prints only the command\'s output', async () => {
     const { socketPath, seen } = await fakeApp(() => ({ ok: true, output: VALUE }))

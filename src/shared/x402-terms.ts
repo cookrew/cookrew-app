@@ -138,18 +138,6 @@ export function x402TermsPrice(terms: X402Terms): string {
  */
 const KEY_VERSION = 'x402-terms/1'
 
-/**
- * The two things a key says that a pay step PRINTS: the amount, as the same
- * decimal `x402TermsPrice` gives, and the network. Null for anything that is
- * not a key this module wrote.
- */
-export function x402KeySays(key: unknown): { price: string; network: string } | null {
-  if (typeof key !== 'string') return null
-  const parts = key.split('|')
-  if (parts.length !== 9 || parts[0] !== KEY_VERSION || !AMOUNT.test(parts[3])) return null
-  return { price: decimalOf(parts[3]), network: parts[1] }
-}
-
 export function x402TermsKey(terms: X402Terms): string {
   return [
     KEY_VERSION,

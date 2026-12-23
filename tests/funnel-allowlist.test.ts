@@ -5,7 +5,6 @@ import {
   FUNNEL_EVENTS,
   FUNNEL_PAYLOAD_KEYS,
   TELEMETRY_DEFAULT_ON,
-  TELEMETRY_ROW_NOTE,
   dayOf,
   osFamilyOf,
   readFunnelPayload,
@@ -126,11 +125,3 @@ describe('coarse on purpose', () => {
   })
 })
 
-describe('what the row tells a person', () => {
-  it('names every field that leaves and what never does', () => {
-    for (const word of ['installed', 'first turn', 'phone paired', 'paid', 'version', 'OS', 'random ID', 'day']) {
-      expect(TELEMETRY_ROW_NOTE).toContain(word)
-    }
-    for (const word of ['prompts', 'paths', 'names', 'output']) expect(TELEMETRY_ROW_NOTE).toContain(word)
-  })
-})

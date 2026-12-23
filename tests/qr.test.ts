@@ -6,9 +6,7 @@ import {
   qrCapacity,
   qrDataCodewords,
   qrMatrix,
-  qrPath,
-  qrVersionFor,
-  type QrLevel
+  qrVersionFor
 } from '../src/shared/qr'
 import { QR_FIXTURES } from './support/qr-fixtures'
 import { QR_SWEEP } from './support/qr-sweep'
@@ -104,20 +102,6 @@ describe('qr geometry', () => {
 
   it('keeps the always-dark module', () => {
     expect(modules[modules.length - 8][8]).toBe(true)
-  })
-})
-
-describe('qr as an svg path', () => {
-  it('draws one unit square per dark module and nothing per light one', () => {
-    const path = qrPath([
-      [true, false],
-      [false, true]
-    ])
-    expect(path).toBe('M0 0h1v1h-1zM1 1h1v1h-1z')
-  })
-
-  it('is empty for an all-light matrix', () => {
-    expect(qrPath([[false, false]])).toBe('')
   })
 })
 

@@ -24,23 +24,6 @@
  * always claim any identity. Nothing here is load-bearing against an attacker.
  */
 
-/** A claude session id is a uuid; anything looser would let a stray flag win. */
-const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
-const SESSION_FLAG = new RegExp(`--(?:session-id|resume)[= ](${UUID})\\b`, 'i')
-
-/**
- * The claude session named by a command line, or null.
- *
- * `--resume` and `--session-id` are the same fact spelled differently: one
- * continues a session, the other opens it, and both mean "this process IS that
- * session". Matching only a full uuid is deliberate — a partial id would
- * resolve to nothing and a loose token could resolve to the wrong thing.
- */
-export function sessionIdFromCommandLine(commandLine: string): string | null {
-  const match = SESSION_FLAG.exec(commandLine)
-  return match ? match[1].toLowerCase() : null
-}
-
 /** Just enough of a terminal node to answer the identity question. */
 export interface IdentityTerminal {
   id: string

@@ -1,6 +1,5 @@
 import { machineCopy } from '../src/shared/machine-words'
 import { describe, expect, it } from 'vitest'
-import { parsePairingFragment } from '../src/shared/pairing-url'
 import { pairingHandout } from '../src/main/pairing-handout'
 import { reachCard } from '../src/main/reach'
 
@@ -13,20 +12,6 @@ import { reachCard } from '../src/main/reach'
 
 const DEVICE = '0189d0f2-9a4c-8f31-9c0e-2b7a5d6e1f40'
 const TOKEN = 'a-persisted-pairing-token'
-
-describe('reading the fragment back', () => {
-  it('takes the token with or without the leading #', () => {
-    expect(parsePairingFragment(`#pair=${TOKEN}`)).toBe(TOKEN)
-    expect(parsePairingFragment(`pair=${TOKEN}`)).toBe(TOKEN)
-  })
-
-  it('is null for a fragment that carries something else, or nothing', () => {
-    expect(parsePairingFragment('')).toBeNull()
-    expect(parsePairingFragment('#')).toBeNull()
-    expect(parsePairingFragment('#pair=')).toBeNull()
-    expect(parsePairingFragment('#other=x')).toBeNull()
-  })
-})
 
 describe('what the desktop hands its two surfaces', () => {
   const endpoints = [

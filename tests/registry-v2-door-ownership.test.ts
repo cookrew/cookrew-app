@@ -12,7 +12,6 @@ import { IdentityService } from '../registry/src/identity'
 import { DoorStore } from '../registry/src/doors'
 import { StarStore } from '../registry/src/stars'
 import { createV2 } from '../registry/src/v2-routes'
-import { doorHeldElsewhere } from '../src/shared/door-ownership'
 
 /**
  * ONE NAME, ONE HOLDER — at the registry (V3-18 · A3).
@@ -166,20 +165,6 @@ describe('a desktop files the doors it holds', () => {
     expect(holder?.doors).toHaveLength(1)
     expect(holder?.doors[0].team).toBe('alpha')
     expect(holder?.doors[0].since).toBeGreaterThan(0)
-  })
-
-  it('is what the save sheet asks, and it names the other Mac', async () => {
-    const owner = await twoMacs()
-    await fileDesktop(owner.first, ['alpha'])
-    await fileDesktop(owner.second, [])
-    const seen = await me(owner.second)
-    // The registry's body and the client's rule, joined exactly as the sheet
-    // joins them.
-    expect(doorHeldElsewhere(seen.desktops, 'alpha', owner.second.deviceId)).toMatchObject({
-      deviceId: owner.first.deviceId,
-      name: 'MacBook Pro'
-    })
-    expect(doorHeldElsewhere(seen.desktops, 'alpha', owner.first.deviceId)).toBeNull()
   })
 
   it('answers an empty list rather than nothing, for a desktop that holds none', async () => {

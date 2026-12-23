@@ -59,22 +59,6 @@ export const FIX_LABELS = {
   SIGN_IN: 'Sign in'
 } as const
 
-/** Real work, safe in any folder: two read it, one writes one new file. */
-export const EXAMPLE_TASKS = [
-  'Explain what is in this folder',
-  'Find broken or outdated files here',
-  'Write a short README for this folder'
-] as const
-
-/** The name an example's agent wears: the rule reads "Explain what is in this folder" as "Folder". */
-const EXAMPLE_NAMES: Readonly<Record<string, string>> = {
-  [EXAMPLE_TASKS[0]]: 'Folder Tour',
-  [EXAMPLE_TASKS[1]]: 'File Check',
-  [EXAMPLE_TASKS[2]]: 'Readme Writer'
-}
-
-export const exampleName = (task: string): string | null => EXAMPLE_NAMES[task.trim()] ?? null
-
 export const ENDPOINT_COPY = {
   HEAD: 'No Claude or Codex account?',
   ANTHROPIC: 'Anthropic API, runs on Pi or Claude Code',
@@ -103,21 +87,5 @@ export const ENDPOINT_COPY = {
   MOVED: 'Agents already running were on the old address, and can no longer read the key. Close them and start new ones.',
   KEY_NEW_ADDRESS: (host: string): string => `A new address needs its key pasted again. The saved key is only sent to ${host}.`,
   FAILED: 'That could not be saved. Try again.'
-} as const
-
-/** A turn the model service refused. The sentence comes first; its own words stay behind details. */
-export const REFUSED_COPY = {
-  request: 'The model service refused this request.',
-  key: 'The model service refused the key.',
-  limit: 'The model service says it has had too many requests. Try again in a moment.',
-  service: 'The model service had a problem on its side. Try again in a moment.',
-  reach: 'The model service could not be reached.',
-  DETAILS: 'What it said',
-  SIMPLE_WHY: 'Simple mode may fix this, because more services accept it. For every Claude Code agent on this endpoint, it leaves out hooks, MCP servers and CLAUDE.md.',
-  SIMPLE_GO: 'Use simple mode',
-  SIMPLE_WORKING: 'Restarting…',
-  SIMPLE_DONE: 'Simple mode is on and this agent has restarted. Send your task again.',
-  SIMPLE_SAVED: 'Simple mode is on for every Claude Code agent on this endpoint. This one picks it up when it next starts.',
-  SIMPLE_FAILED: 'That could not be changed. Try again.'
 } as const
 

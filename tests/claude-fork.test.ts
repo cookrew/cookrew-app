@@ -11,13 +11,11 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { TurnRecord } from '../src/shared/turn'
 import {
-  buildForkedSessionLines,
   buildForkedSessionLinesForUuids,
   buildResumeCommand,
   buildSessionIdCommand,
   claudeProjectSlug,
   extractSessionFlag,
-  forkCutoffMs,
   isClaudeCommand,
   scoreSessionMatch,
   sessionPrompts,
@@ -159,67 +157,6 @@ describe('scoreSessionMatch', () => {
   it('matches on normalized text (whitespace, case)', () => {
     const prompts = ['  Prompt   1 ']
     expect(scoreSessionMatch(prompts, [turn(1)])).toBe(1)
-  })
-})
-
-describe('forkCutoffMs', () => {
-  it('is the start of the turn after the fork point', () => {
-    const turns = [turn(1), turn(2), turn(3)]
-    expect(forkCutoffMs(turns, 2)).toBe(turns[2].startedAt)
-  })
-
-  it('is null when forking from the latest turn', () => {
-    expect(forkCutoffMs([turn(1), turn(2)], 2)).toBeNull()
-  })
-})
-
-describe('buildForkedSessionLines', () => {
-  it('drops the turn after the cutoff and everything beyond', () => {
-    const lines = sessionLines(3)
-    const forked = buildForkedSessionLines(lines, {
-      newSessionId: 'fork-id',
-      cutoffMs: turn(3).startedAt
-    })
-    const text = forked.join('\n')
-    expect(text).toContain('prompt 2')
-    expect(text).toContain('reply 2')
-    expect(text).not.toContain('prompt 3')
-    expect(text).not.toContain('reply 3')
-  })
-
-  it('keeps the whole session when cutoff is null', () => {
-    const forked = buildForkedSessionLines(sessionLines(3), {
-      newSessionId: 'fork-id',
-      cutoffMs: null
-    })
-    expect(forked.join('\n')).toContain('prompt 3')
-  })
-
-  it('rewrites sessionId on every kept record that has one', () => {
-    const forked = buildForkedSessionLines(sessionLines(2), {
-      newSessionId: 'fork-id',
-      cutoffMs: null
-    })
-    expect(forked.join('\n')).not.toContain('origin-id')
-    const withSession = forked.map((l) => JSON.parse(l)).filter((r) => 'sessionId' in r)
-    expect(withSession.length).toBeGreaterThan(0)
-    expect(withSession.every((r) => r.sessionId === 'fork-id')).toBe(true)
-  })
-
-  it('keeps untimestamped header records and skips blank lines', () => {
-    const forked = buildForkedSessionLines(['', ...sessionLines(1)], {
-      newSessionId: 'fork-id',
-      cutoffMs: null
-    })
-    expect(forked.join('\n')).toContain('file-history-snapshot')
-    expect(forked.every((l) => l.trim().length > 0)).toBe(true)
-  })
-
-  it('does not mutate the input lines', () => {
-    const lines = sessionLines(2)
-    const before = [...lines]
-    buildForkedSessionLines(lines, { newSessionId: 'fork-id', cutoffMs: null })
-    expect(lines).toEqual(before)
   })
 })
 

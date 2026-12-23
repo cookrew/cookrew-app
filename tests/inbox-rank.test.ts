@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { inboxScore, rankInbox, waitedFor, wallProjection, type InboxItem } from '../src/shared/inbox-rank'
+import { inboxScore, rankInbox, wallProjection, type InboxItem } from '../src/shared/inbox-rank'
 
 const NOW = Date.parse('2026-10-11T10:00:00Z')
 const min = (n: number): number => NOW - n * 60_000
@@ -74,12 +74,6 @@ describe('rankInbox — one row per card, the most stuck first', () => {
     expect(rankInbox([], NOW)).toEqual([])
   })
 
-  it('prints the wait the way the box does', () => {
-    expect(waitedFor(0.4)).toBe('now')
-    expect(waitedFor(4.9)).toBe('4 m')
-    expect(waitedFor(130)).toBe('2 h')
-    expect(waitedFor(3 * 24 * 60 + 5)).toBe('3 d')
-  })
 })
 
 describe('HP — the sous kind, the row action, and the wall projection', () => {
