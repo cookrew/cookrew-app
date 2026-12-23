@@ -292,7 +292,7 @@ export class PixelInstance {
   readonly statusListeners = new Set<(status: UseStatus) => void>()
   readonly copyListeners = new Set<(text: string) => void>()
   onExit: () => void = () => undefined
-  onPageState: (tabId: string, state: HeadlessPageState) => void = () => undefined
+  onPageState: (tabId: string, state: HeadlessPageState) => boolean | void = () => undefined
   onTabOpened: (tab: BrowserTab) => void = () => undefined
   onTabClosed: (tabId: string) => void = () => undefined
 

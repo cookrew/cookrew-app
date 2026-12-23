@@ -14,6 +14,10 @@
  *                                        screen may still be on an address the
  *                                        card has left (its Chrome navigated):
  *                                        it holds the card only at that url.
+ *                                        {unseen: true}: out of sight for a while,
+ *                                        its page may stand still, so agents act
+ *                                        in the Chrome, unless the person's sign-in
+ *                                        did not reach it (stayInView)
  *   browser:native-run     daemon → app  {id, card, op}: eval an expression, a
  *                                        trusted click at a viewport point, or
  *                                        a capture of what the view shows
@@ -28,10 +32,14 @@
  */
 
 import { randomUUID } from 'node:crypto'
+import { pageHost, siteOf } from './card-signin'
 
 export const NATIVE_HELD_TTL_MS = 8_000
 export const NATIVE_RUN_TIMEOUT_MS = 15_000
 export const NATIVE_HELD_MAX = 64
+/** The app says its holds every half second: a card that just went to another address is waited for this long. */
+export const NATIVE_SETTLE_MS = 1_500
+const NATIVE_LOAD_MS = 10_000
 
 export type NativeOp =
   | { readonly op: 'eval'; readonly expr: string }
@@ -50,6 +58,8 @@ export interface NativePageDriver {
   /** What the web view shows, as base64 JPEG, and its viewport in points. */
   capture(): Promise<{ jpeg: string; width: number; height: number }>
   preview(): Promise<string | null>
+  /** Takes the view itself there: only on a card whose Chrome is not signed in (stayInView). */
+  navigate?(url: string): Promise<void>
 }
 
 /** The view is loaded but not laid out on screen: no point to press, so the page script clicks instead. */
@@ -75,11 +85,24 @@ export interface NativePagesDeps {
   readonly newId?: () => string
 }
 
+interface Hold {
+  readonly url: string
+  readonly unseen: boolean
+  readonly until: number
+}
+
+const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+const siteAt = (url: string): string | null => {
+  const host = pageHost(url)
+  return host === null ? null : siteOf(host)
+}
 const isString = (v: unknown): v is string => typeof v === 'string'
 
 export class NativePages {
   /** card → the address its web view is on, and until when that is believed. */
-  private held = new Map<string, { readonly url: string; readonly until: number }>()
+  private held = new Map<string, Hold>()
+  /** card → the site its Chrome is not signed in to, and its web view is. */
+  private readonly viewOnly = new Map<string, string>()
   private readonly pending = new Map<string, Pending>()
 
   constructor(private readonly deps: NativePagesDeps) {}
@@ -91,17 +114,61 @@ export class NativePages {
   /** browser:native-held: the cards the desktop holds now, replacing what it said before. */
   hold(holds: unknown): boolean {
     if (!Array.isArray(holds) || holds.length > NATIVE_HELD_MAX) return false
-    const entries = holds as { card?: unknown; url?: unknown }[]
+    const entries = holds as { card?: unknown; url?: unknown; unseen?: unknown }[]
     if (!entries.every((h) => h !== null && typeof h === 'object' && isString(h.card) && isString(h.url))) return false
     const until = this.now() + NATIVE_HELD_TTL_MS
-    this.held = new Map(entries.map((h) => [h.card as string, { url: h.url as string, until }]))
+    this.held = new Map(entries.map((h) => [h.card as string, { url: h.url as string, unseen: h.unseen === true, until }]))
     return true
   }
 
   /** Whether the desktop's web view holds the card, on the card's address url now. */
   isHeld(card: string, url: string): boolean {
+    const hold = this.live(card)
+    return hold !== null && hold.url === url && this.acts(card, hold)
+  }
+
+  /** Whether the desktop has a web view of the card loaded, in sight or not, wherever it is. */
+  isLoaded(card: string): boolean {
+    return this.live(card) !== null
+  }
+
+  /** The person's sign-in is in the web view only (or no longer): agents act there while it is loaded, seen or not. */
+  stayInView(card: string, url: string, on: boolean): void {
+    const site = siteAt(url)
+    if (on && site !== null) this.viewOnly.set(card, site)
+    else this.viewOnly.delete(card)
+  }
+
+  private live(card: string): Hold | null {
     const hold = this.held.get(card)
-    return hold !== undefined && hold.until > this.now() && hold.url === url
+    return hold !== undefined && hold.until > this.now() ? hold : null
+  }
+
+  private staysInView(card: string, url: string): boolean {
+    const site = this.viewOnly.get(card)
+    return site !== undefined && site === siteAt(url)
+  }
+
+  private acts(card: string, hold: Hold): boolean {
+    return !hold.unseen || this.staysInView(card, hold.url)
+  }
+
+  /**
+   * driverFor, once the app has said where its view is: between a card's new
+   * address and the app's next word an agent's step went to the Chrome.
+   */
+  async settledDriver(card: string, address: () => string, ms = NATIVE_SETTLE_MS): Promise<NativePageDriver | null> {
+    for (let waited = 0; ; waited += 50) {
+      const driver = this.driverFor(card, address())
+      const hold = this.live(card)
+      if (driver || hold === null || !this.acts(card, hold) || waited >= ms) return driver
+      await pause(50)
+    }
+  }
+
+  /** The card's web view to look at, wherever it is and whoever sees it. */
+  loadedPage(card: string): Pick<NativePageDriver, 'evaluate'> | null {
+    return this.isLoaded(card) ? { evaluate: (expr) => this.run(card, { op: 'eval', expr }) } : null
   }
 
   /** The card's web view as an engine, while the desktop holds it at url; null: its Chrome is the engine. */
@@ -130,7 +197,18 @@ export class NativePages {
       preview: async () => {
         const jpeg = await run({ op: 'preview' })
         return isString(jpeg) ? jpeg : null
-      }
+      },
+      ...(this.staysInView(card, url) ? { navigate: (to: string) => this.goTo(card, to) } : {})
+    }
+  }
+
+  /** The view goes to an address, and its page is in (or has had its time). */
+  private async goTo(card: string, to: string): Promise<void> {
+    await this.run(card, { op: 'eval', expr: `(() => { window.__cookrewLeft = true; location.assign(${JSON.stringify(to)}) })()` })
+    for (let waited = 0; waited < NATIVE_LOAD_MS; waited += 150) {
+      await pause(150)
+      const there = await this.run(card, { op: 'eval', expr: 'window.__cookrewLeft !== true && document.readyState === "complete"' }).catch(() => false)
+      if (there === true) return
     }
   }
 

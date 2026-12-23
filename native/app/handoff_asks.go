@@ -122,7 +122,11 @@ func (s *Store) handBack(id, outcome string) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	signedIn, _ := s.Native.(NativeHandOver)
 	go func() {
+		if signedIn != nil && outcome == handBackDone {
+			signedIn.HandOver(ctx, id)
+		}
 		c, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
 		if err := src.HandBack(c, id, outcome); err != nil && ctx.Err() == nil {

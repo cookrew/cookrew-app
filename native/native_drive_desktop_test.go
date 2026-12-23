@@ -90,6 +90,14 @@ func TestAViewOutOfSightGivesItsCardBackToChrome(t *testing.T) {
 		v.unseen = !seen
 		v.mu.Unlock()
 	}
+	// held is whether the view holds its card for the agents' steps: loaded, and in sight.
+	held := func() bool {
+		h := r.set.Held()
+		if len(h) != 1 {
+			t.Fatalf("a loaded view was not said: %+v", h)
+		}
+		return !h[0].Unseen
+	}
 	unseenFor := func(d time.Duration) {
 		r.set.mu.Lock()
 		h := r.set.held["c1"]
@@ -98,24 +106,24 @@ func TestAViewOutOfSightGivesItsCardBackToChrome(t *testing.T) {
 		r.set.mu.Unlock()
 	}
 	unseenFor(time.Hour)
-	if len(r.set.Held()) != 1 {
+	if !held() {
 		t.Fatal("a visible view does not hold its card")
 	}
 	see(false)
-	if len(r.set.Held()) != 1 {
+	if !held() {
 		t.Fatal("a glance at another app took an agent off the page it was filling in")
 	}
 	unseenFor(nativeUnseenKeep)
-	if h := r.set.Held(); len(h) != 0 {
-		t.Fatalf("a view out of sight still holds its card: %+v", h)
+	if held() {
+		t.Fatal("a view out of sight still holds its card")
 	}
 	// Its page going somewhere, still out of sight, is not being seen.
 	r.set.syncHeld(r.set.pages["c1"])
-	if h := r.set.Held(); len(h) != 0 {
-		t.Fatalf("held again with nobody seeing it: %+v", h)
+	if held() {
+		t.Fatal("held again with nobody seeing it")
 	}
 	see(true)
-	if len(r.set.Held()) != 1 {
+	if !held() {
 		t.Fatal("back on screen, the view does not hold its card")
 	}
 }
@@ -182,7 +190,7 @@ func TestAnAgentsStepsRunInTheWebView(t *testing.T) {
 func TestWhereAnAgentsStepTakesThePageTheCardFollows(t *testing.T) {
 	r, v := shownCard(t)
 	followed := ""
-	r.set.pages["c1"].follow = func(url string) { followed = url }
+	r.set.pages["c1"].follow = func(url string) bool { followed = url; return true }
 	r.run(t, "c1", app.NativeOp{Op: "eval", Expr: "form.requestSubmit()"})
 	v.mu.Lock()
 	h := v.hooks

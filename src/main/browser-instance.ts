@@ -27,7 +27,8 @@ export interface BrowserInstance {
   /** Text the page copied (page-copy.ts). Absent where nothing copies — a phone's screen. */
   readonly copyListeners?: Set<(text: string) => void>
   onExit: () => void
-  onPageState: (tabId: string, state: HeadlessPageState) => void
+  /** Where the page is now; false when the card keeps its own address (chrome-page-state.ts). */
+  onPageState: (tabId: string, state: HeadlessPageState) => boolean | void
   onTabOpened: (tab: BrowserTab) => void
   onTabClosed: (tabId: string) => void
 
@@ -61,6 +62,10 @@ export interface BrowserInstance {
    * trusted press: 2026-11-28). Absent where the device has no page of its own.
    */
   clickAt?(x: number, y: number): Promise<void>
+  /** Someone acts in the page (an agent's click or words): where it goes next is the card's. Absent where the address is the device's. */
+  acted?(): void
+  /** The page is not at the card's address: a site sent it away. */
+  strayed?(): boolean
   navigate(url: string): Promise<void>
   pageInfo(): Promise<HeadlessPageState & { viewport: string }>
 

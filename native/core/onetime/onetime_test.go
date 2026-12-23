@@ -14,6 +14,16 @@ func TestAddress(t *testing.T) {
 		// Cookrew's own continue step after the provider.
 		"https://auth.cookrew.dev/?request=zqf4nZ&continue=1",
 		"https://auth.cookrew.localhost/?request=r1&continue=1",
+		// A provider's answer passed on as a signed token (Cloudflare, owner 2026-12-23), under any name.
+		"https://dash.example.com/login/google?oidcJwt=eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxIn0.c2ln",
+		"https://app.example/welcome?t=eyJhbGciOiJIUzI1NiJ9.eyJuIjoxfQ.c2ln",
+		"https://app.example/start#jwt=eyJhbGciOiJIUzI1NiJ9.eyJuIjoxfQ.c2ln",
+		// Other sign-ins' returns: CAS, SAML's artifact, an e-mailed link, a code with no state.
+		"https://app.example/cas/validate?ticket=ST-1856339",
+		"https://app.example/saml/acs?SAMLart=AAQAAMh48",
+		"https://app.example/auth/magic-link?token=9f8e7d",
+		"https://app.example/users/sign_in?login_token=9f8e7d",
+		"https://app.example/oauth/callback?code=4f0a",
 	}
 	for _, raw := range spent {
 		if !Address(raw) {
@@ -30,6 +40,16 @@ func TestAddress(t *testing.T) {
 		"https://example.com/search?code=1234",
 		"https://example.com/?continue=1&request=2",
 		"https://docs.example/page#state",
+		// Sign-in pages that hand nothing over, and a kicked-out visit's.
+		"https://dash.example.com/login?redirect_uri=%2F%3Fto%3D%2F%3Aaccount%2Fdomains%2Fregister",
+		"https://dash.example.com/login?oidc_error=login.oidc.error.generic",
+		"https://dash.example.com/?to=/:account/domains/register",
+		"https://app.example/login?csrf_token=abc",
+		"https://app.example/login?token=",
+		// The same words where nothing is about signing in.
+		"https://jobs.example/issues?ticket=1234",
+		"https://shop.example/items?token=blue",
+		"https://blog.example/author/jane?code=1",
 		"file:///Users/me/report.html",
 		"about:blank",
 		"::not a url",

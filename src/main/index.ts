@@ -362,7 +362,7 @@ import { browserThumbKeep } from './browser-thumb-keep'
 import { machineCopy, registryArgument } from '../shared/machine-words'
 import { commandRunsInMain, mainDrawsCard } from './browser-owner'
 import { REFUSAL_FOR_A_PERSON } from './host-claim'
-import { findChrome } from './headless-chrome'
+import { findChrome, type HeadlessPageState } from './headless-chrome'
 import { interactiveBrowserDefault, noBrowserEngineWords, relayOrigin, widenedPath } from './launch-defaults'
 import { createLaunchSettings, launchSettingsPath } from './launch-settings'
 import { createSkinStore, skinPath } from './skin-store'
@@ -453,6 +453,8 @@ import { createGuideBook } from './guide-book'
 import { cookiesForNative, cookiesFromNative, type NativeCookieDeps } from './native-card-cookies'
 import { addsKeys, bringsMore, liveStorage, READ_STORAGE_SCRIPT, writeCardSignin, writeStorageScript, type CardSigninDeps, type PageStorage } from './card-signin'
 import { NativePages } from './native-page-driver'
+import { checkHandback, type HandbackSignin } from './handback-signin'
+import { pageStatePatch } from './chrome-page-state'
 import { HeadlessBrowserCommandEngine, withActiveUrl } from './headless-browser-command'
 import { browserForCaller, keptBrowsers } from './browser-reach'
 import { reapOrphanBrowserProfiles, removeBrowserProfile } from './browser-profile-store'
@@ -4008,6 +4010,25 @@ const remoteMcpDeps: RemoteMcpDeps = {
     }
   })
 }
+/** One look per card handed back, for its agent's answer and for sharing its sign-ins (handback-signin.ts). */
+const handbackLooks = new Map<string, Promise<HandbackSignin | null>>()
+function handbackSignin(cardId: string): Promise<HandbackSignin | null> {
+  const running = handbackLooks.get(cardId)
+  if (running) return running
+  const addressOf = (card: string): string | null => {
+    const node = activeBrowserNode(card)
+    return node ? activeBrowserTab(node).url : null
+  }
+  const look = checkHandback({ view: (card) => nativePages.loadedPage(card), chrome: (card) => browserManager.get(card), addressOf }, cardId)
+    .then((signin) => {
+      const url = addressOf(cardId)
+      if (signin && url !== null) nativePages.stayInView(cardId, url, signin.reached !== 'reached')
+      return signin
+    })
+    .finally(() => handbackLooks.delete(cardId))
+  handbackLooks.set(cardId, look)
+  return look
+}
 const browserHandoffs = createHandoffBook({
   newId: () => randomUUID(),
   opened: (handoff) => {
@@ -4025,7 +4046,9 @@ const browserHandoffs = createHandoffBook({
     handoffBus.emit('change')
     settleItemNotes(handoff.cardId)
     if (outcome !== 'done') return
-    void signinShare.spreadFrom(handoff.cardId)
+    void handbackSignin(handoff.cardId)
+      // A Chrome the site turned away holds a signed-out visit's cookies: nothing to share.
+      .then((signin) => (signin?.reached === 'missing' ? { given: 0, reached: 0 } : signinShare.spreadFrom(handoff.cardId)))
       .then(({ given, reached }) => {
         if (given > 0) console.error(`[cookrew] handoff: ${handoff.cardName} handed back; ${reached} other cards took its sign-ins`)
         scheduleJarSync(2_000)
@@ -8621,25 +8644,18 @@ function activeBrowserNode(browserId: string): BrowserNodeData | null {
 function recordHeadlessPageState(
   browserId: string,
   tabId: string,
-  state: { url: string; title: string }
-): void {
+  state: HeadlessPageState
+): boolean {
   const node = activeBrowserNode(browserId)
-  if (!node) return
-  const tabs = browserTabs(node)
-  const tab = tabs.find((candidate) => candidate.id === tabId)
+  if (!node) return true
   // Chrome's private failure document is an implementation detail, not the
   // address the user or agent requested. Persisting it makes a later sync try
   // to navigate to chrome-error:// explicitly.
-  if (isChromiumErrorPage(state.url)) return
-  if (!tab || (tab.url === state.url && tab.title === state.title)) return
-  const nextTabs = tabs.map((candidate) =>
-    candidate.id === tabId ? { ...candidate, url: state.url, title: state.title } : candidate
-  )
-  const active = activeBrowserTab(node).id === tabId
-  store.updateNodeUnsafe(browserId, {
-    tabs: nextTabs,
-    ...(active ? { url: state.url } : {})
-  })
+  if (isChromiumErrorPage(state.url)) return true
+  const patch = pageStatePatch(node, tabId, state, nativePages.isLoaded(browserId))
+  if (patch === 'left') return false
+  if (patch !== 'same') store.updateNodeUnsafe(browserId, patch)
+  return true
 }
 
 /** Adopt a real target=_blank/window.open page into the browser-node tab model. */
@@ -9192,7 +9208,11 @@ const nativePages = new NativePages({ send: (request) => mainWindow?.webContents
 
 const headlessBrowserCommands = new HeadlessBrowserCommandEngine({
   store,
-  nativePage: (card, url) => nativePages.driverFor(card, url),
+  nativePage: (card, url) =>
+    nativePages.settledDriver(card, () => {
+      const node = activeBrowserNode(card)
+      return node ? activeBrowserTab(node).url : url
+    }),
   manager: browserManager,
   // A card an agent asked for is its own in the activity log (socket-server.ts · agentActorOf).
   addNode: (node, workspaceId, actor) => (actor ? store.withOpContext({ actor }, () => addNode(node, workspaceId)) : addNode(node, workspaceId)),
@@ -10105,6 +10125,7 @@ app.whenReady().then(async () => {
     ptys,
     guide: (input) => ({ id: guideBook.begin(input).id }),
     artifacts: { tools: () => ARTIFACT_TOOLS, run: (input) => artifactHost.run(input) },
+    handbackSignin,
     browserHandoff: ({ me, card, reason, timeoutMs, signal }) => browserHandoffs.begin({
       cardId: card.node.id, cardName: card.node.name, workspaceId: card.workspaceId,
       agentId: me.id, agentName: me.name, reason, timeoutMs, signal
@@ -12359,6 +12380,8 @@ function registerIpc(handlers: RestoreHandlers): void {
     ok: typeof cardId === 'string' && (outcome === 'done' || outcome === 'declined') && handBack(cardId, outcome, 'desktop')
   })))
   ipcMain.handle('browser:native-cookies', ownerOnly(async (browserId: unknown) => {
+    // A Chrome the site turned away holds a signed-out visit's cookies: they must not replace the view's.
+    if (typeof browserId === 'string' && browserManager.peek(browserId)?.strayed?.()) return { cookies: [] }
     const answer = await cookiesForNative(nativeCookieDeps, browserId)
     if (!('cookies' in answer) || typeof browserId !== 'string') return answer
     return { cookies: [...answer.cookies, ...signinShare.lacking(browserId, answer.cookies)] }

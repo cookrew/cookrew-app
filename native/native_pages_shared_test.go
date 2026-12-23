@@ -124,7 +124,7 @@ func TestAPhonesCardDoesNotFollowThePersonsSteps(t *testing.T) {
 		set := newNativeSet(t.Context(), func() nativeHost { return nil })
 		set.follows = tc.follows
 		followed := 0
-		p := &nativePage{card: "c1", want: "https://github.com/login", userNav: time.Now(), follow: func(string) { followed++ }}
+		p := &nativePage{card: "c1", want: "https://github.com/login", userNav: time.Now(), follow: func(string) bool { followed++; return true }}
 		set.navigated(p, "https://github.com/sessions/two-factor/mobile?auto=true")
 		if followed != tc.want {
 			t.Fatalf("follows=%v: the card's Chrome followed %d times, want %d", tc.follows, followed, tc.want)
