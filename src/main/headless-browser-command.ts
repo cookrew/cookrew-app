@@ -48,7 +48,7 @@ export interface HeadlessBrowserCommandDeps {
    * The card's page in the desktop's own web view, while the desktop holds it
    * (native-page-driver.ts): the page verbs act there instead of in its Chrome.
    */
-  nativePage?: (card: string, url: string) => NativePageDriver | null
+  nativePage?: (card: string, url: string) => NativePageDriver | null | Promise<NativePageDriver | null>
   /**
    * `cookrew browser sources`: this machine's screens and windows as card
    * addresses, for the caller's workspace (use-source-service.ts · list, behind
@@ -67,6 +67,9 @@ interface PageDriver {
 
 /** The verbs that act on the page itself, and so act in the desktop's web view while it holds the card. */
 const NATIVE_VERBS = new Set(['snapshot', 'info', 'click', 'fill', 'type', 'key', 'text', 'html', 'evaluate', 'scroll', 'screenshot', 'tap'])
+
+/** The verbs with which an agent acts in a page: where a Chrome's page goes after one is the card's (headless-chrome.ts · acted). */
+const ACTING_VERBS = new Set(['click', 'fill', 'type', 'key'])
 
 export interface BrowserStepFrame {
   readonly card: string
@@ -240,9 +243,11 @@ export class HeadlessBrowserCommandEngine {
     // THE DESKTOP'S WEB VIEW HOLDS THE CARD: the owner watches that page, so
     // the agent's hand is there, and the card's Chrome is left alone (one
     // engine at a time: a form is never submitted twice).
-    const native = NATIVE_VERBS.has(sub) ? (this.deps.nativePage?.(node.id, activeBrowserTab(node).url) ?? null) : null
     const params = rest.slice(1)
-    if (native) {
+    // A card whose Chrome is not signed in as the person is: its web view goes there itself.
+    const webAddress = sub === 'navigate' && /^https?:\/\//i.test(params[0] ?? '')
+    const native = NATIVE_VERBS.has(sub) || webAddress ? ((await this.deps.nativePage?.(node.id, activeBrowserTab(node).url)) ?? null) : null
+    if (native && (sub !== 'navigate' || native.navigate)) {
       return this.withPreview(node, () => native.preview(), (emit) => this.runNative(sub, params, node, terminalId, native, browserName, emit))
     }
 
@@ -270,6 +275,7 @@ export class HeadlessBrowserCommandEngine {
       })
     }
     await this.signalOnPage(instance, node.id, agent, sub, params, emit)
+    if (ACTING_VERBS.has(sub)) instance.acted?.()
     return this.onPage(sub, params, instance, browserName)
   }
 

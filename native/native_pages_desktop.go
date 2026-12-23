@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/cookrew/cookrew-app/native/app"
+	"github.com/cookrew/cookrew-app/native/core/onetime"
 	"github.com/cookrew/cookrew-app/native/core/source"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -159,10 +160,11 @@ type nativePage struct {
 	making  bool
 	ready   bool      // its first page's DOM is in: it may show
 	placed  bool      // a frame has laid its view out at a size: made, it is 0×0 until then
-	want    string    // the card's URL it last loaded or followed
+	want    string    // the address its page is on, or on its way to
+	asked   string    // the card's own address as last seen here: only a change of it moves the view
 	shownAt time.Time // the last frame that showed it
 	cookies source.CardCookies
-	follow  func(string)
+	follow  func(string) bool
 	userNav time.Time // when the person last started a navigation in it
 	dropped bool
 	failed  string // why its page could not load; "" while it loads or loaded (native_always.go)
@@ -234,19 +236,24 @@ func (n *nativeSet) Show(c *ui.Context, card app.NativeCard, w, h, radius float3
 	p.follow, p.shownAt = card.Navigated, time.Now()
 	if p.view == nil {
 		if !p.making {
-			p.making, p.want, p.host = true, card.URL, host
+			p.making, p.want, p.asked, p.host = true, card.URL, card.URL, host
 			n.keepAtMost(n.keep)
 			go n.make(p, host, card.URL, card.HTML)
 		}
 		// Its view is being made: the card's last picture of it, else the app's loading sheet (never the cast).
 		return n.drawStill(c, card.ID, w, h, radius, over)
 	}
-	if card.URL != p.want {
+	if card.URL != p.asked {
 		// The card went elsewhere (the agent, the address bar, a tab): its
-		// Chrome's logins first, then the page.
-		p.want, p.failed = card.URL, ""
+		// Chrome's logins first, then the page. A view that is not at the
+		// card's address by its own steps (a sign-in's one-time return) stays.
+		elsewhere := card.URL != p.want
+		p.asked = card.URL
+		if elsewhere {
+			p.want, p.failed = card.URL, ""
+			go n.load(p, card.URL, card.HTML)
+		}
 		n.syncHeld(p)
-		go n.load(p, card.URL, card.HTML)
 	}
 	if n.frozenOut(p, frozen) {
 		return n.drawStill(c, card.ID, w, h, radius, over)
@@ -393,12 +400,34 @@ func (n *nativeSet) navigated(p *nativePage, url string) {
 	if !n.follows || p.dropped || url == p.want || time.Since(p.userNav) > nativeUserNavFor {
 		return
 	}
-	p.userNav = time.Time{}
 	p.want = url
-	n.syncHeld(p)
-	if p.follow != nil {
-		p.follow(url)
+	if onetime.Address(url) {
+		// Not the card's: the page it leads to is, as the same step of the person's.
+		p.userNav = time.Now()
+		return
 	}
+	p.userNav = time.Time{}
+	view := p.view
+	if view == nil {
+		n.takeCard(p, url)
+		return
+	}
+	// What the person just signed in with goes to Chrome before Chrome is sent
+	// to the page that needs it, or the site turns it away to its sign-in page.
+	go func() {
+		n.pushCookies(p, view)
+		n.update(func() { n.takeCard(p, url) })
+	}()
+}
+
+// takeCard makes url, where p's page is, the card's address (UI thread);
+// nothing when the page is on its way elsewhere by now.
+func (n *nativeSet) takeCard(p *nativePage, url string) {
+	if p.want != url || p.follow == nil || !p.follow(url) {
+		return
+	}
+	p.asked = url
+	n.syncHeld(p)
 }
 
 // pull puts the card's Chrome's cookies in the view's session (off the UI thread).
@@ -468,11 +497,43 @@ func (n *nativeSet) push(p *nativePage, view nativeView) {
 	if view == nil || cookies == nil {
 		return
 	}
+	n.pushCookies(p, view)
+	// And its localStorage, where the card's line takes it (a phone's: the Mac's /signin).
+	n.pushStorage(p, view)
+}
+
+// pushCookies is push's cookies alone.
+func (n *nativeSet) pushCookies(p *nativePage, view nativeView) {
 	if list, err := view.Cookies(); err == nil {
 		n.pushList(p, list)
 	}
-	// And its localStorage, where the card's line takes it (a phone's: the Mac's /signin).
-	n.pushStorage(p, view)
+}
+
+// HandOver is app.NativeHandOver: the card's logins go to its Chrome now.
+func (n *nativeSet) HandOver(ctx context.Context, card string) {
+	type loaded struct {
+		page *nativePage
+		view nativeView
+	}
+	found := make(chan loaded, 1)
+	if n.current() == nil {
+		return
+	}
+	n.update(func() {
+		p := n.pages[card]
+		if p == nil || p.dropped || p.view == nil {
+			found <- loaded{}
+			return
+		}
+		found <- loaded{p, p.view}
+	})
+	select {
+	case l := <-found:
+		if l.view != nil {
+			n.push(l.page, l.view)
+		}
+	case <-ctx.Done():
+	}
 }
 
 // pushList sends what of list changed since the last sync.

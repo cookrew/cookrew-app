@@ -52,7 +52,7 @@ func (n *nativeSet) syncHeld(p *nativePage) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	if !p.dropped && p.view != nil && p.ready && p.placed && n.pages[p.card] == p {
-		h := nativeHeld{url: p.want, page: p, view: p.view, seenAt: time.Now()}
+		h := nativeHeld{url: p.asked, page: p, view: p.view, seenAt: time.Now()}
 		if was, ok := n.held[p.card]; ok && was.view == p.view {
 			h.seenAt, h.handed = was.seenAt, was.handed
 		}
@@ -67,16 +67,15 @@ func (n *nativeSet) syncHeld(p *nativePage) {
 // A loaded view holds its card only while it is visible. Off screen, covered or
 // behind the lock screen, WebKit makes its page hidden: no animation frame runs,
 // and a page that draws in them (Telegram) shows an agent nothing new. The
-// card's Chrome is never hidden, so the agents' steps go there meanwhile.
+// card's Chrome is never hidden, so the agents' steps go there meanwhile: such
+// a view is said as unseen, and the daemon decides (native-page-driver.ts).
 func (n *nativeSet) Held() []app.NativeHold {
 	n.mu.Lock()
 	loaded := maps.Clone(n.held)
 	n.mu.Unlock()
 	out := make([]app.NativeHold, 0, len(loaded))
 	for card, h := range loaded {
-		if n.seenLately(card, h) {
-			out = append(out, app.NativeHold{Card: card, URL: h.url})
-		}
+		out = append(out, app.NativeHold{Card: card, URL: h.url, Unseen: !n.seenLately(card, h)})
 	}
 	return out
 }

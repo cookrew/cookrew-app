@@ -61,7 +61,7 @@ interface Points {
 export class VphoneInstance {
   readonly frameListeners = new Set<(jpegBase64: string, meta: FrameMeta) => void>()
   onExit: () => void = () => undefined
-  onPageState: (tabId: string, state: HeadlessPageState) => void = () => undefined
+  onPageState: (tabId: string, state: HeadlessPageState) => boolean | void = () => undefined
   onTabOpened: (tab: BrowserTab) => void = () => undefined
   onTabClosed: (tabId: string) => void = () => undefined
 

@@ -60,7 +60,7 @@ export interface HeadlessBrowserManagerDeps {
   resolveNode: (browserId: string) => BrowserNodeData | null
   /** Clock for "last used" (liveIds); Date.now by default. */
   now?: () => number
-  onPageState: (browserId: string, tabId: string, state: HeadlessPageState) => void
+  onPageState: (browserId: string, tabId: string, state: HeadlessPageState) => boolean | void
   onTabOpened: (browserId: string, tab: BrowserTab) => void
   onTabClosed: (browserId: string, tabId: string) => void
   deleteProfile?: (browserId: string) => void | Promise<void>

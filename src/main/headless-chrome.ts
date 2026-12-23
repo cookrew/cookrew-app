@@ -293,7 +293,16 @@ export interface FrameMeta {
 export interface HeadlessPageState {
   url: string
   title: string
+  /** Chrome went there of its own accord (a redirect, a script): nobody acted in it, and the card did not send it. */
+  own?: boolean
+  /** The card's address was already not where Chrome is (chrome-page-state.ts · 'left'). */
+  strayed?: boolean
 }
+
+/** How long after someone acts in a page its next address is still their doing (native_pages_desktop.go · nativeUserNavFor). */
+export const ACT_LEADS_MS = 10_000
+/** The input that acts; a pointer passing over the page or a wheel does not. */
+const ACTING_INPUT = new Set(['mousePressed', 'keyDown', 'rawKeyDown', 'char', 'touchStart'])
 
 export interface HeadlessStopResult {
   pid: number | null
@@ -320,6 +329,12 @@ interface PageBinding extends HeadlessPageState {
    * (D-P2-2: a cold start wrote about:blank over every browser card).
    */
   committed: boolean
+  /** The card's address, as far as this page knows: where it was sent, or what the card took from it. */
+  sentTo: string
+  /** Chrome is elsewhere, and the card kept its address. */
+  strayed: boolean
+  /** When someone last acted in the page. */
+  actedAt: number
   /** The quality and size the running screencast was started with (ensureScreencast). */
   castKey?: string
   /** The card's own reference to the page's strict fetcher (keepPageBodies), let go with the page. */
@@ -436,7 +451,7 @@ export class HeadlessInstance {
   /** Told when another tab becomes the one on screen (replica/replica-hub.ts follows it). */
   private readonly activeTabListeners = new Set<() => void>()
   onExit: () => void = () => undefined
-  onPageState: (tabId: string, state: HeadlessPageState) => void = () => undefined
+  onPageState: (tabId: string, state: HeadlessPageState) => boolean | void = () => undefined
   onTabOpened: (tab: BrowserTab) => void = () => undefined
   onTabClosed: (tabId: string) => void = () => undefined
 
@@ -661,7 +676,10 @@ export class HeadlessInstance {
       title: tab.title,
       closing: false,
       screencasting: false,
-      committed: false
+      committed: false,
+      sentTo: tab.url,
+      strayed: false,
+      actedAt: 0
     }
     cdp.onClose = () => {
       if (this.closed || page.closing) return
@@ -772,6 +790,8 @@ export class HeadlessInstance {
         title: ''
       }
       const page = await this.connectPage(tab, await this.targetById(info.targetId))
+      // Opened by a step someone took in another tab: where it goes first is theirs too.
+      page.actedAt = Date.now()
       await this.refreshPageState(page)
       this.onTabOpened({ id: tab.id, url: page.url, title: page.title })
     } catch {
@@ -798,7 +818,33 @@ export class HeadlessInstance {
     if (url === page.url && title === page.title) return
     page.url = url
     page.title = title
-    this.onPageState(page.tabId, { url, title })
+    this.report(page)
+  }
+
+  /** Tell the card where the page is; it says whether that is its address now. */
+  private report(page: PageBinding): void {
+    const own = page.url !== page.sentTo && Date.now() - page.actedAt > ACT_LEADS_MS
+    const took = this.onPageState(page.tabId, {
+      url: page.url,
+      title: page.title,
+      ...(own ? { own } : {}),
+      ...(page.strayed ? { strayed: true } : {})
+    })
+    page.strayed = took === false
+    if (!page.strayed) page.sentTo = page.url
+  }
+
+  /** Someone acts in the page on screen: from here it is the card's page, wherever it had gone on its own. */
+  acted(): void {
+    const page = this.pages.get(this.activeTabId)
+    if (!page) return
+    page.actedAt = Date.now()
+    if (page.strayed) this.report(page)
+  }
+
+  /** The page on screen is not at the card's address: a site sent it away. */
+  strayed(): boolean {
+    return this.pages.get(this.activeTabId)?.strayed === true
   }
 
   /** Reconcile the process's real page targets with the browser-node tab model. */
@@ -822,7 +868,8 @@ export class HeadlessInstance {
       const page = this.pages.get(tab.id)
       if (!page) {
         await this.createPage(tab)
-      } else if (tab.url && tab.url !== page.url) {
+      } else if (tab.url && tab.url !== page.url && !(page.strayed && tab.url === page.sentTo)) {
+        // Sent there already and turned away: sending it again at every command would only repeat that.
         await this.navigatePage(page, tab.url, false)
       }
     }
@@ -1013,6 +1060,7 @@ export class HeadlessInstance {
   async paste(text: string): Promise<void> {
     const page = this.pages.get(this.activeTabId)
     if (!page) return
+    this.acted()
     const answer = (await page.cdp
       .send('Runtime.evaluate', {
         expression: `typeof window.${PASTE_FUNCTION} === 'function' && window.${PASTE_FUNCTION}(${JSON.stringify(text)})`,
@@ -1032,6 +1080,7 @@ export class HeadlessInstance {
   async clickAt(x: number, y: number): Promise<void> {
     const page = this.pages.get(this.activeTabId)
     if (!page) return
+    this.acted()
     const at = { x, y, button: 'left' as const, clickCount: 1 }
     await page.cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }).catch(() => undefined)
     await page.cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...at }).catch(() => undefined)
@@ -1230,7 +1279,7 @@ export class HeadlessInstance {
         if (url !== page.url || title !== page.title) {
           page.url = url
           page.title = title
-          this.onPageState(page.tabId, { url, title })
+          this.report(page)
         }
       }
     } catch {
@@ -1288,6 +1337,9 @@ export class HeadlessInstance {
       onLoad = resolve
       page.cdp.on('Page.loadEventFired', onLoad)
     })
+    // From here what the page left behind still says of itself is not the card's.
+    page.sentTo = url
+    page.actedAt = 0
     const result = (await page.cdp.send('Page.navigate', { url })) as { errorText?: string }
     if (result.errorText) {
       page.cdp.off('Page.loadEventFired', onLoad)
@@ -1296,7 +1348,7 @@ export class HeadlessInstance {
     page.url = url
     // Asked for by name: whatever it is, about:blank too, it is the card's now.
     page.committed = true
-    this.onPageState(page.tabId, { url, title: page.title })
+    this.report(page)
     if (waitForLoad) {
       await Promise.race([loaded, sleep(NAVIGATION_TIMEOUT_MS)])
     }
@@ -1393,6 +1445,7 @@ export class HeadlessInstance {
   dispatchInput(method: CdpInputCommand['method'], params: CdpInputCommand['params']): Promise<void> {
     const page = this.pages.get(this.activeTabId)
     if (!page) return Promise.resolve()
+    if (method === 'Input.insertText' || ACTING_INPUT.has(String((params as { type?: unknown }).type))) this.acted()
     return page.cdp.send(method, params).then(() => undefined, () => undefined)
   }
 

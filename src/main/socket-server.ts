@@ -65,6 +65,7 @@ import type { Surface as SousSurface } from '../shared/sous-intent'
 import type { TurnTracker } from './turn-tracker'
 import type { DispatchService } from './dispatch'
 import { staleBooleanFlagError } from './cli-flags'
+import { handbackWords, type HandbackSignin } from './handback-signin'
 import { HANDOFF_EXIT, handoffTimeoutMs, type HandoffClose } from './browser-handoff'
 import type { ToolDef } from './artifact-tools'
 import type { TrustOutcome } from './claude-trust'
@@ -77,6 +78,8 @@ import { summarizePathReports } from './path-report-summary'
 
 export interface SocketServerDeps {
   /** A browser handed to the person until they hand it back (browser-handoff.ts); absent: no handoffs. */
+  /** Whether what the person signed in with reached the card's Chrome (handback-signin.ts); null when there is nothing to compare. */
+  handbackSignin?: (cardId: string) => Promise<HandbackSignin | null>
   browserHandoff?: (input: {
     me: TerminalNodeData
     card: { node: BrowserNodeData; workspaceId: string }
@@ -1136,7 +1139,10 @@ async function cmdBrowserHandoff(request: CliRequest, deps: SocketServerDeps, so
     const close = await deps.browserHandoff({
       me, card, reason: words.join(' '), timeoutMs: handoffTimeoutMs(typeof timeout === 'string' ? timeout : undefined), signal: controller.signal
     })
-    if (close.outcome === 'done') return `Handed back (${close.by}): ${close.handoff.reason}. Take a snapshot and check it worked.`
+    if (close.outcome === 'done') {
+      const signin = await deps.handbackSignin?.(close.handoff.cardId).catch(() => null)
+      return `Handed back (${close.by}): ${close.handoff.reason}. ${handbackWords(signin ?? null)}`
+    }
     const said = close.outcome === 'timeout' ? 'Nobody handed it back in time; run it again to keep waiting.'
       : close.outcome === 'declined' ? 'The person declined.'
         : 'The handoff ended (the card went, or the wait was cancelled).'

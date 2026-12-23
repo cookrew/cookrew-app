@@ -40,6 +40,34 @@ describe('NativePages', () => {
     expect(pages.driverFor('c1', 'https://a/next')).toBeNull()
   })
 
+  it('a view out of sight leaves the steps to Chrome, unless the sign-in is in the view only', () => {
+    const { pages } = rig()
+    const url = 'https://dash.a.test/home'
+    pages.hold([{ card: 'c1', url, unseen: true }])
+    expect(pages.isLoaded('c1')).toBe(true)
+    expect(pages.driverFor('c1', url)).toBeNull()
+    pages.stayInView('c1', 'https://www.a.test/', true)
+    expect(pages.driverFor('c1', url)?.navigate).toBeDefined()
+    // Another site on the same card is another sign-in.
+    pages.hold([{ card: 'c1', url: 'https://b.test/', unseen: true }])
+    expect(pages.driverFor('c1', 'https://b.test/')).toBeNull()
+    pages.hold([{ card: 'c1', url, unseen: true }])
+    pages.stayInView('c1', url, false)
+    expect(pages.driverFor('c1', url)).toBeNull()
+  })
+
+  it('waits for the view that is on its way to the new address, and not for one out of sight', async () => {
+    const { pages } = rig()
+    pages.hold([{ card: 'c1', url: 'https://a/' }])
+    setTimeout(() => pages.hold([{ card: 'c1', url: 'https://a/next' }]), 60)
+    expect(await pages.settledDriver('c1', () => 'https://a/next')).not.toBeNull()
+    expect(await pages.settledDriver('c1', () => 'https://a/other', 60)).toBeNull()
+    pages.hold([{ card: 'c1', url: 'https://a/', unseen: true }])
+    const began = Date.now()
+    expect(await pages.settledDriver('c1', () => 'https://a/next')).toBeNull()
+    expect(Date.now() - began).toBeLessThan(40)
+  })
+
   it('refuses a hold that is not a short list of card ids', () => {
     const { pages } = rig()
     expect(pages.hold('c1')).toBe(false)
@@ -201,6 +229,17 @@ describe('the command engine with a card the desktop holds', () => {
     await engine.run(['navigate', 'Shared', 'https://example.test/next'], terminal.id)
     expect(chrome.navigate).toHaveBeenCalledWith('https://example.test/next')
     expect(sent).toHaveLength(0)
+  })
+
+  it('navigates in the web view itself while the sign-in is only there', async () => {
+    const url = 'http://127.0.0.1:9/home'
+    store.updateNode(card.id, { url, tabs: [{ id: 't', url, title: '' }], activeTabId: 't' } as Partial<BrowserNodeData>)
+    pages.hold([{ card: card.id, url, unseen: true }])
+    pages.stayInView(card.id, url, true)
+    app = () => ({ ok: true, value: true })
+    await expect(engine.run(['navigate', 'Shared', 'http://127.0.0.1:9/next'], terminal.id)).resolves.toBe('Navigated to http://127.0.0.1:9/next')
+    expect(sent.some((r) => r.op === 'eval' && r.expr.includes('location.assign("http://127.0.0.1:9/next")'))).toBe(true)
+    expect(chrome.navigate).not.toHaveBeenCalled()
   })
 
   it('acts in the Chrome while the web view is still on an address the card has left', async () => {
