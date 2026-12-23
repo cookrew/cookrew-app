@@ -209,9 +209,9 @@ describe('check-mygo-linux', () => {
 })
 
 describe('node-runtime: the Linux node', () => {
-  it('pins our own build for Apple silicon and Linux x64, and nodejs.org\'s for the others', () => {
-    for (const id of ['arm64', 'linux-x64']) expect(runtime.OWN_SHA256[id]).toMatch(/^[0-9a-f]{64}$/)
-    for (const id of ['x64', 'linux-arm64']) expect(runtime.SHA256[id]).toMatch(/^[0-9a-f]{64}$/)
+  it('pins our own build for the Macs and Linux x64, and nodejs.org\'s for Linux arm64', () => {
+    for (const id of ['arm64', 'x64', 'linux-x64']) expect(runtime.OWN_SHA256[id]).toMatch(/^[0-9a-f]{64}$/)
+    expect(runtime.SHA256['linux-arm64']).toMatch(/^[0-9a-f]{64}$/)
     expect(() => runtime.nodeFor('x64', 'win32')).toThrow(/no pinned Node for win32-x64/)
   })
 })
