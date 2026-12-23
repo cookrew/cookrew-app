@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, rmSync, chmodSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, chmodSync } from 'node:fs'
 import path from 'node:path'
 import { writeFileAtomic } from './atomic-file'
 import type { SecretSealer } from './secrets-store'
@@ -19,6 +19,10 @@ import type { SecretSealer } from './secrets-store'
  * Reading it opens the keychain on the main thread, as secrets.migrate() already does at
  * boot. With the app's own binary that asks nothing. After a build changes the binary,
  * macOS can prompt, and on a locked Mac nobody answers until someone is there.
+ *
+ * Under the native app the key is the app's, and it reaches this process some time
+ * after launch (electron-shim.ts · refreshSecretsKey). Until then a kept mark cannot
+ * be opened, which is `waiting`, not off: remote-switch-restore.ts reads it again.
  */
 
 const ON = 'cookrew-remote-switch-on/1'
@@ -26,6 +30,8 @@ const ON = 'cookrew-remote-switch-on/1'
 export interface SwitchMemory {
   read(): boolean
   write(on: boolean): void
+  /** A mark is kept, and the key that opens it is not here yet: read() says off, and means "not known yet". */
+  waiting(): boolean
 }
 
 export function sealedSwitchMemory(file: string, sealer: SecretSealer): SwitchMemory {
@@ -38,6 +44,7 @@ export function sealedSwitchMemory(file: string, sealer: SecretSealer): SwitchMe
         return false
       }
     },
+    waiting: () => existsSync(file) && !sealer.available(),
     write(on) {
       if (!on) return rmSync(file, { force: true })
       if (!sealer.available()) throw new Error('There is no key to keep the switch under.')

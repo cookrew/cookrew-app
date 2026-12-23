@@ -188,7 +188,7 @@ export interface RemoteDesk {
   endControl(card: string, who: ViewerWho): void
   /** `how`: where it was pressed, for the event log; the Mac's own window when absent. */
   setSwitch(on: boolean, how?: string): RemoteAnswer
-  /** Once, after the app is ready: its key is not there before. */
+  /** On when the kept mark opens; asked again until the app's key is here (remote-switch-restore.ts). */
   restoreSwitch(): void
   /** The next launch starts off, whatever this run is doing. */
   forgetSwitch(): void

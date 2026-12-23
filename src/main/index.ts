@@ -208,6 +208,7 @@ import { createMachineRoad } from './machine-road'
 import { machineDeviceHttp } from './machine-device-http'
 import { deviceWords, keyWords } from '../shared/seal2/handshake'
 import { sealedSwitchMemory } from './remote-switch-memory'
+import { restoreSwitchWhenKeyed } from './remote-switch-restore'
 import { singleConfirm } from './remote-switch-confirm'
 import { createConnectCodes } from './connect-code'
 import { IdleLock } from './lock'
@@ -8906,6 +8907,8 @@ const phoneScreen = process.platform === 'darwin' && existsSync(phoneWindowHelpe
     })
   : null
 
+/** Remote control, kept on across a restart: a mark only the app's key opens (remote-switch-memory.ts). */
+const switchMemory = sealedSwitchMemory(path.join(cookrewHome(), 'remote-switch'), electronSealer(safeStorage))
 const remoteDesk = createRemoteDesk({
   phoneScreen: {
     session: phoneScreen,
@@ -8950,7 +8953,7 @@ const remoteDesk = createRemoteDesk({
       stayUpId = null
     }
   },
-  switchMemory: sealedSwitchMemory(path.join(cookrewHome(), 'remote-switch'), electronSealer(safeStorage)),
+  switchMemory,
   host: (view) => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('use:remote-host', view)
     remoteTray.show(view)
@@ -11911,11 +11914,17 @@ function registerIpc(handlers: RestoreHandlers): void {
     if (on) unlockDoor.reopen()
     return remoteDesk.setSwitch(on)
   }))
-  try {
-    remoteDesk.restoreSwitch()
-  } catch (error) {
-    console.error('[cookrew] remote control could not be restored', error)
-  }
+  // Read again until the app's key is here: the one read at boot comes before it (remote-switch-restore.ts).
+  restoreSwitchWhenKeyed({
+    restore: () => {
+      try {
+        remoteDesk.restoreSwitch()
+      } catch (error) {
+        console.error('[cookrew] remote control could not be restored', error)
+      }
+    },
+    waiting: () => switchMemory.waiting()
+  })
   ipcMain.handle('use:remote-stop', ownerOnly(() => {
     remoteDesk.stopAll()
     return { ok: true }
