@@ -163,12 +163,6 @@ func Markdown(c *ui.Context, k Ink, src string, w float32) {
 	markdownIn(c, k, src, w, k.face(), k.bodyFace(), mdLine, false)
 }
 
-// SerifMarkdown is Markdown for a page that keeps the app's serif whatever the
-// skin (an artifact's markdown, on its white page): paragraphs and headings in
-// the serif, list items in the sans. A chat's words go through Markdown.
-// PhoneMarkdown is Markdown at a phone's transcript sizes (phone-type.css).
-func PhoneMarkdown(c *ui.Context, k Ink, src string, w float32) { phoneMarkdownSeen(c, k, src, w, nil) }
-
 // phoneMarkdownSeen is PhoneMarkdown telling seen each run of words it draws.
 func phoneMarkdownSeen(c *ui.Context, k Ink, src string, w float32, seen func(saidPiece)) {
 	t := phoneType

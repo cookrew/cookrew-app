@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-// ONE listener for a second launch. There were two (oneInstance and attachDesk,
+// ONE listener for a second launch. There were two (oneInstance and the window's,
 // the same body), so every second launch reached main twice — on the Mac each
 // launch that does not go through Launch Services (the executable run again,
 // `open -n`), on Windows every click on the app's icon while it runs, and every

@@ -14,7 +14,8 @@ import (
 // The replica stage's bundle (p2_replica_stage.js, ~0.8 MB) is not in the
 // module: the console page names it in <meta name="cookrew-replica"> and it is
 // fetched the first time a browser card shows (p2ReplicaLoad), so the first
-// load does not carry it.
+// load does not carry it. It was bundled from the React renderer's replica code,
+// which is gone: that file is the source now.
 
 //go:embed p2_replica_fixture.json
 var p2ReplicaFixture string

@@ -49,9 +49,6 @@ func skinSwatchOf(id string, night bool) skinSwatch {
 	return skinSwatch{Paper: p.Paper, Card: p.Card, Ink: p.Ink, Muted: p.Mute, Accent: accent, OnAccent: skinOnFill(accent, p), Display: skinLooks[id].Display}
 }
 
-// skinToken is one declaration, in the order sumiTokens writes them.
-type skinToken struct{ Name, Value string }
-
 // skinTextureOf is the texture a skin lays on the ground, by day or at night
 // (none for ink and root: their sheets keep only the grain).
 func skinTextureOf(id string, night bool) []skinLayer {

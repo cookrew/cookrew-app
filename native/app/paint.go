@@ -18,7 +18,6 @@ var iconData []byte
 
 var (
 	iconsOnce sync.Once
-	icons     map[string]*ui.SVG
 )
 
 // Glyph is the icon in this theme's hand: a square VI gives every glyph the same
@@ -133,20 +132,6 @@ func Grain(w, h int, scale float32, paper, grain ui.Color) *ui.Bitmap {
 // zoom.css · .zv-wash: a sheet of --zv-wash under a workspace's crew or its
 // artifacts, as large as the level's box, fading out over 96 of its 1352×692
 // px at every edge (two masks, intersected). One bitmap per size and colour.
-
-type washKey struct {
-	w, h   int
-	fx, fy float32
-	c      color.NRGBA
-}
-
-var washCache = map[washKey]*ui.Bitmap{}
-
-// washMax is the longest side a wash is made at. The artifacts stop's ground is
-// as tall as its whole grid: at the box's own device pixels a few hundred
-// artifacts in a big window made a texture past Metal's 16384, and Metal aborts
-// the app on one. A soft fade loses nothing made smaller and stretched over the box.
-const washMax = 2048
 
 // ── small helpers ───────────────────────────────────────────────────────
 

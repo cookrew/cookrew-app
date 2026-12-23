@@ -299,11 +299,6 @@ func modeChipLabel(c terminalChoice, role string) string {
 
 // ── the graph thumb (TeamGraphThumb.tsx) ──
 
-type thumbDot struct {
-	Item source.TeamGraphItem
-	X, Y float64
-}
-
 // ── import-shelves.ts ──
 
 type heldSeat struct {

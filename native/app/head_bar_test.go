@@ -6,16 +6,6 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// onRow is whether some element named label stands on the row at y (the Shelf names its pins too).
-func onRow(tt *ui.Tester, label string, y float32) bool {
-	for _, n := range tt.AccessAll() {
-		if n.Name == label && n.Bounds.Y == y {
-			return true
-		}
-	}
-	return false
-}
-
 // Owner 12-16 「按钮还是有点分散」: both full views' heads carry one toolbar at the right — the
 // view's actions in one pill, the window's keys in the other — on the same row, in the same
 // place, so going from an agent to an artifact moves nothing.

@@ -23,8 +23,8 @@ type p6RoomSource struct {
 	ended bool
 	// The fake answers on its own goroutines: everything it records is behind this (a test reads it).
 	mu sync.Mutex
-	// said, browsed: the lines and member actions it was sent.
-	said, browsed []string
+	// said: the lines it was sent.
+	said []string
 }
 
 type p6RoomsFixture struct {
@@ -124,8 +124,6 @@ func (r *p6RoomSource) ChatCardCall(_ context.Context, channel string, args ...a
 	}
 	return json.Marshal(map[string]any{"ok": false, "error": "failed"})
 }
-
-var _ source.RoomChat = (*p6RoomSource)(nil)
 
 // p6RoomStore is the desk with the rooms of p6-rooms.json: on its devices stop, or in @mira's room.
 func p6RoomStore(t *testing.T, ended, open bool) (*Store, *p6RoomSource, func()) {

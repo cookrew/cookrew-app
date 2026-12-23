@@ -289,7 +289,6 @@ type Store struct {
 	open     string // the workspace the crew and the artifacts are of ("" = the one in front)
 	focus    string // the agent the keys stand on
 	crewCols int    // the crew's columns the owner picked (0 = the default)
-	fleetRev int
 	// Activity is each terminal's turn, by terminal id (the card's words).
 	Activity map[string]Activity
 	// card is the agent whose card is open on the crew ("" = none).
@@ -398,7 +397,6 @@ type Store struct {
 	// chatNew is the head whose + is open under it: "" none, "bench" (a harness to make an
 	// agent on) or "shelf" (an artifact kind) — chat_side_new.go.
 	chatNew string
-	dbgPlan string
 	// chatRowH is each message row's measured height; only the rows in sight are built (agents_chat.go).
 	chatRowH map[string]float32
 	// loose is the chat page's words waiting for an @ (loose_words.go).

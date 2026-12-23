@@ -21,7 +21,6 @@ type p5InviteFake struct {
 	accept  console.Answer
 	calls   []string
 	headers []map[string]string
-	handed  string
 }
 
 func (f *p5InviteFake) call(_ context.Context, method, path string, body any, headers map[string]string) console.Answer {

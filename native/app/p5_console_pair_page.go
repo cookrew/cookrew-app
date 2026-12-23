@@ -40,10 +40,9 @@ type p5PairStage struct {
 
 // p5PairPage is the page's state on the ConsoleApp.
 type p5PairPage struct {
-	code   string
-	stage  *p5PairStage
-	busy   bool
-	busyAt time.Time
+	code  string
+	stage *p5PairStage
+	busy  bool
 	// wait is how long a rate refusal still holds, drawn ticking (useSecondsLeft).
 	wait int
 }

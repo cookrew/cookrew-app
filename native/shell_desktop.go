@@ -191,14 +191,6 @@ func relaunch(bundle string) {
 	}
 }
 
-// attachDesk is the desktop shell's listeners, once the window exists: the
-// window's focus, notification clicks, cookrew:// links, power, a second
-// launch, and a daemon that went (main's own listeners in the Electron app).
-func attachDesk(w *mygo.Window, store *app.Store) {
-	attachDeskGlobal(store)
-	attachDeskWindow(w, store)
-}
-
 // attachDeskWindow binds one window: its shell, menu, daemon watch and focus. A window rebuilt
 // for the other kind of skin (POI opaque, Glass clear) takes this again; the globals below run once.
 func attachDeskWindow(w *mygo.Window, store *app.Store) {

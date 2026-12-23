@@ -168,28 +168,6 @@ func (s *Store) nativeCardOf(id string, tab CardTab, cookies source.CardCookies)
 	}}
 }
 
-// showNative draws nc's page w×h in its web view, the agents' cursors over it.
-// frozen: a sheet over the stage gets a picture, not a live view.
-func (s *Store) showNative(c *ui.Context, k Ink, nc NativeCard, w, h float32, frozen bool) bool {
-	id := nc.ID
-	return s.Native.Show(c, nc, w, h, k.R(10), frozen, func() { s.drawNativeCursors(c, id, w, h) })
-}
-
-// railNative draws a pinned browser in a web view of its own: every pinned
-// page live at once on a Mac. False where it cannot (no web view here, a page
-// the web view does not show): the rail shows its thumb.
-func (s *Store) railNative(c *ui.Context, k Ink, card *Card, w, h float32) bool {
-	cookies, ok := s.src.(source.CardCookies)
-	if s.Native == nil || !ok || card.Kind != "browser" {
-		return false
-	}
-	tab := activeBrowserTab(*card)
-	if !s.nativeWanted(card) || !s.nativeShows(tab.URL) {
-		return false
-	}
-	return s.showNative(c, k, s.nativeCardOf(card.ID, tab, cookies), w, h, s.nativeHeld)
-}
-
 // nativeLoading is a card's page before its web view draws one frame: the
 // browser's mark, as the cast's own waiting sheet (cast.go · no picture yet).
 func nativeLoading(c *ui.Context, k Ink, w, h float32) {

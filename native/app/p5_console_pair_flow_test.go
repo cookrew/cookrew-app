@@ -20,9 +20,6 @@ type p5PairRegistry struct {
 
 	armed, claim, reveal, result console.Answer
 	posts                        []string
-	machineID                    string
-	box                          json.RawMessage
-	phoneKey                     []byte
 }
 
 type p5PairHTTP struct{ r *p5PairRegistry }
@@ -139,7 +136,6 @@ type p5SealingMachine struct {
 	phone   []byte
 	nonce   []byte
 	secret  []byte
-	box     json.RawMessage
 }
 
 func (m *p5SealingMachine) Get(ctx context.Context, p string) console.Answer {

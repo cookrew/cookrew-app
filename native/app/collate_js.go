@@ -29,12 +29,6 @@ func jsCompare(c js.Value, a, b string) int {
 	return 0
 }
 
-// localeCompareBase is a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }).
-func localeCompareBase(a, b string) int {
-	base, _ := collators()
-	return jsCompare(base, a, b)
-}
-
 // localeCompare is a.localeCompare(b).
 func localeCompare(a, b string) int {
 	_, full := collators()

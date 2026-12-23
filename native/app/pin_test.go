@@ -99,53 +99,6 @@ func checkRenderedPin(t *testing.T, tt *ui.Tester, s *Store, src *deepSource, pu
 	return first
 }
 
-func TestRailGridLaysOut(t *testing.T) {
-	s, _, _, cancel := deepStore(t)
-	defer cancel()
-	pinCard(t, s, "rr-screen")
-	pinCard(t, s, "rr-browser")
-	pinCard(t, s, "rr-note")
-	cards := s.railCards()
-	if len(cards) != 3 {
-		t.Fatalf("pinned %d of 3 (notes are pinned too): %v", len(cards), cards)
-	}
-	cols := railCols(len(cards), 560, deskRail.gutter())
-	if cols != 2 {
-		t.Fatalf("a 560 rail takes %d columns", cols)
-	}
-	cells := railGrid(cards, cols, 560, 900)
-	want := []railCell{
-		{x: 0, y: 0, w: 280, h: 450, col: 0, row: 0},
-		{x: 280, y: 0, w: 280, h: 450, col: 1, row: 0},
-		{x: 0, y: 450, w: 280, h: 450, col: 0, row: 1},
-	}
-	for i, c := range cells {
-		w := want[i]
-		if c.card != cards[i] || c.x != w.x || c.y != w.y || c.w != w.w || c.h != w.h || c.col != w.col || c.row != w.row {
-			t.Errorf("cell %d is %+v, want %+v of %s", i, c, w, cards[i].ID)
-		}
-	}
-	if got := railCols(3, 2*(deskRail.gutter()+railBodyMinW)-1, deskRail.gutter()); got != 1 {
-		t.Errorf("a narrow rail takes %d columns", got)
-	}
-	if got := railCols(1, 900, deskRail.gutter()); got != 1 {
-		t.Errorf("one card takes %d columns", got)
-	}
-	if one := railGrid(cards[:1], 1, 560, 900); len(one) != 1 || one[0].w != 560 || one[0].h != 900 {
-		t.Errorf("one card: %+v", one)
-	}
-	// The front browser is the one tapped live, else the first in the rail's order.
-	if got := railFrontID(cards, ""); got != "rr-browser" {
-		t.Errorf("the first browser in order is %q", got)
-	}
-	if got := railFrontID(cards, "rr-screen"); got != "rr-screen" {
-		t.Errorf("the tapped browser is not the front: %q", got)
-	}
-	if got := railFrontID(cards, "rr-note"); got != "rr-browser" {
-		t.Errorf("a note took the cast: %q", got)
-	}
-}
-
 // A pin the Mac refuses is taken back, and the artifacts say why.
 func TestRefusedPinIsTakenBack(t *testing.T) {
 	s, src, pump, cancel := deepStore(t)

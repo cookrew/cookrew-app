@@ -17,9 +17,7 @@ type p7BoardState struct {
 	filter    p7Filter
 	filterFor string // the workspace the filter opened on: a switch resets it
 	set       bool
-	hot       bool   // the facet row in full: a chip has focus
-	kind      string // the kind a search shows; "" is all
-	showQuiet bool
+	kind      string    // the kind a search shows; "" is all
 	refocus   bool      // '/' while the box has lost its focus: give it back (BoardSearch.tsx · isBoardKey)
 	save      *teamSave // TeamSaveBar, under the edit bar
 }

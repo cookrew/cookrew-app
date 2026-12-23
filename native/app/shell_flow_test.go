@@ -22,7 +22,6 @@ type shellFake struct {
 	calls     []string
 	telemetry source.TelemetryStatus
 	takeBack  bool
-	switched  []string
 }
 
 func (f *shellFake) note(s string) {

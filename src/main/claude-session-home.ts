@@ -36,6 +36,12 @@ const HEAD_BYTES = 64 * 1024
 const found = new Map<string, ClaudeSessionHome>()
 const missedAt = new Map<string, number>()
 
+/** Drop every cached answer (tests; a projects dir that moved). */
+export function forgetClaudeSessionHomes(): void {
+  found.clear()
+  missedAt.clear()
+}
+
 export function findClaudeSessionHome(
   sessionId: string,
   options: { projectsDir?: string; now?: () => number } = {}

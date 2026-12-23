@@ -263,18 +263,6 @@ func (r *cardsRig) see(want ...string) {
 	}
 }
 
-// notCalled: no call starting with prefix was made.
-func (r *cardsRig) notCalled(prefix string) {
-	r.t.Helper()
-	r.src.cmu.Lock()
-	defer r.src.cmu.Unlock()
-	for _, c := range r.src.calls {
-		if strings.HasPrefix(c, prefix) {
-			r.t.Fatalf("unexpected call %q", c)
-		}
-	}
-}
-
 func (r *cardsRig) called(call string) {
 	r.t.Helper()
 	r.pump("call “"+call+"”", func() bool { return r.src.has(call) })

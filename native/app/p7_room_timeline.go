@@ -1,7 +1,6 @@
 package app
 
 import (
-	"regexp"
 	"sort"
 	"strings"
 
@@ -12,16 +11,6 @@ import (
 // its friends, shared/room.ts · roomPromptLine, room-chat/room-rows.ts ·
 // roomRowsOf), checked against the TypeScript (p7_room_oracle_test.go). The
 // transcript (P4) asks p7RoomRowsOf for each row's room lines and facts.
-
-// A room's ask carries the people's lines and nothing else (owner 2026-12-16): no head
-// names it the room's. A turn is the room's by its `room` mark (the room message ids
-// its prompt carried), never by its text.
-const p7RoomPromptLineMax = 2000
-
-var (
-	p7RoomNewline = regexp.MustCompile(`\r\n|\r|\n`)
-	p7RoomControl = regexp.MustCompile("[\u0000-\u001f\u007f-\u009f]")
-)
 
 // p7TimelineTurn is TimelineTurn: Room is its `room` mark, the room message ids its prompt carried.
 type p7TimelineTurn struct {
@@ -130,15 +119,6 @@ func p7RoomTimeline(turns []p7TimelineTurn, messages []source.RoomMessage, owner
 		}
 	}
 	return out
-}
-
-// p7TimelineEntry is TimelineEntry: a turn (Facts set) or a line (Message set).
-type p7TimelineEntry struct {
-	Kind     string              `json:"kind"`
-	Identity *int                `json:"identity,omitempty"`
-	At       float64             `json:"at"`
-	Facts    *p7TurnRoomFacts    `json:"facts,omitempty"`
-	Message  *source.RoomMessage `json:"message,omitempty"`
 }
 
 // p7RoomNames is roomNames: the owner first, then everyone who spoke in the room, once; never the agent.

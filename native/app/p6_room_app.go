@@ -177,15 +177,6 @@ func (s *Store) p6RoomSay(deviceID, words string, done func(said string)) {
 	})
 }
 
-// memberAsk is the words a member's box sends: an ask of the room's agent, as
-// the owner's box speaks to it. Words that already name @agent go as they are.
-func memberAsk(words string) string {
-	if p7MentionsAgent(words) {
-		return words
-	}
-	return "@agent " + words
-}
-
 // memberAskAbout is memberAsk with the sentence the words answer: whether they name the agent is
 // read from the words alone, not from the quote.
 func memberAskAbout(words, said string) string {

@@ -26,8 +26,6 @@ func TestRoleRailShowsPromptAndSkills(t *testing.T) {
 	}
 }
 
-var sessionRoleFixture = sessionRole("qa-lead", "QA Lead", true)
-
 // THE ROLE DETAIL IS A GLASS SHEET (Test Line, 0.7.16 review): on Glass the role
 // detail wore a solid card, no corner marks, and a 1px ink spine down its left —
 // k.Ink is light on a dark skin. It is a glass sheet now, marked at its corners,

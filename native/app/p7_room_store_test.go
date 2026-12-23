@@ -31,7 +31,6 @@ type p7RoomFake struct {
 	grants   []string
 	minted   int
 	revoked  []string
-	page     map[string]json.RawMessage // api/room paths → body; missing → 404
 }
 
 func (f *p7RoomFake) ChatRooms(context.Context) (source.ChatAnswer[[]source.RoomRow], error) {

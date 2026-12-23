@@ -98,18 +98,6 @@ const deckArrowOff = 0.35
 // pipPress gives a pager's pip the press language: the veil round its dot, the width of its slot.
 func pipPress(pip ui.Element, k Ink) ui.Element { return tapFeel(pip, k.Ink, k.R(12)) }
 
-// closeItem leaves the artifact in full for the Agents page, whatever the trail says:
-// the artifact's ×, as the agent's (closeFull).
-func (s *Store) closeItem() {
-	s.trail = nil
-	s.closeCast()
-	s.noteEdit = nil
-	s.browser.full = false
-	s.shutFull()
-	s.full, s.item, s.card, s.fullMax = "", "", "", false
-	s.stop = StopAgents
-}
-
 // itemMoreRows is the open artifact's own block of the menu, as the agent's (p2_full_more.go ·
 // fullMoreRows): its name as the group head, each holder, a page's way to a real browser, Back
 // (Esc) and Remove. Its faces at the head's top right open it, as the bar's ⋯ does.

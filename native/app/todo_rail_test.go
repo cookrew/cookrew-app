@@ -17,39 +17,6 @@ func pinCard(t *testing.T, s *Store, id string) {
 	t.Fatalf("no card %s", id)
 }
 
-func TestPinnedRailControlsAcceptKeyboardInShortSection(t *testing.T) {
-	s, _, _, cancel := deepStore(t)
-	defer cancel()
-	pinCard(t, s, "rr-note")
-	const width, height = 520, 45
-	tt := ui.NewTester(func(c *ui.Context) {
-		s.todoRail(c, InkOf("ink", false), 0, width, height)
-	}, width, height)
-	tt.Frame()
-
-	const expand, unpin = "Open release-checklist in full", "Unpin release-checklist"
-	for _, action := range []string{expand, unpin} {
-		button, ok := tt.AccessByRole(ui.RoleButton, action)
-		if !ok || !button.Focusable || button.Bounds.H < 24 {
-			t.Fatalf("%q lacks a full-sized focusable button: %+v", action, button)
-		}
-		tt.Key(0, ui.KeyTab)
-		if !tt.Focused(action) {
-			t.Fatalf("Tab did not focus %q", action)
-		}
-	}
-	tt.Key(ui.Shift, ui.KeyTab)
-	tt.Key(0, ui.KeyEnter)
-	if s.item != "rr-note" {
-		t.Fatalf("Enter opened %q", s.item)
-	}
-	tt.Key(0, ui.KeyTab)
-	tt.Key(0, ui.KeySpace)
-	if s.itemCard("rr-note").Pinned {
-		t.Fatal("Space did not unpin the note")
-	}
-}
-
 func railTarget(t *testing.T, tt *ui.Tester, label string) ui.Rect {
 	t.Helper()
 	r, ok := tt.Find(label)
@@ -59,7 +26,7 @@ func railTarget(t *testing.T, tt *ui.Tester, label string) ui.Rect {
 	return r
 }
 
-func TestPinnedCardsAndTheirCells(t *testing.T) {
+func TestPinnedCards(t *testing.T) {
 	s, _, _, cancel := deepStore(t)
 	defer cancel()
 	if got := s.pinnedCards(); len(got) != 0 {
@@ -71,21 +38,4 @@ func TestPinnedCardsAndTheirCells(t *testing.T) {
 	if len(got) != 2 || got[0].ID != "rr-browser" || got[1].ID != "rr-screen" {
 		t.Fatalf("pinned %v", got)
 	}
-	cells := railGrid(got, 2, 500, 800)
-	if len(cells) != 2 || cells[1].card.ID != "rr-screen" || cells[1].x != 250 || cells[1].y != 0 || cells[1].h != 800 {
-		t.Fatalf("cells %+v", cells)
-	}
-	if railGrid(nil, 2, 500, 800) != nil {
-		t.Fatal("cells with nothing pinned")
-	}
-}
-
-// railUp: the rail's head stands (its unpin), whatever is pinned.
-func railUp(tt *ui.Tester) bool {
-	for _, s := range tt.Texts() {
-		if len(s) > 6 && s[:6] == "Unpin " {
-			return true
-		}
-	}
-	return false
 }

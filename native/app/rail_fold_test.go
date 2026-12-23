@@ -11,8 +11,6 @@ import (
 // note-qa round 1 (2026-12-06): the pinned rail takes no space until asked, a
 // phone sees the pinned page, and the artifact surfaces keep their pins honest.
 
-const railStripLabel = "Open the pinned Release notes"
-
 // railButton is a visible, focusable button's measured box, by its accessible name.
 func railButton(t *testing.T, tt *ui.Tester, name string) ui.Rect {
 	t.Helper()
@@ -31,20 +29,6 @@ func clickCentre(tt *ui.Tester, r ui.Rect) {
 
 func overlaps(a, b ui.Rect) bool {
 	return a.X < b.X+b.W && b.X < a.X+a.W && a.Y < b.Y+b.H && b.Y < a.Y+a.H
-}
-
-// crewRight is the crew's names' rightmost edge on screen.
-func crewRight(t *testing.T, tt *ui.Tester) float32 {
-	t.Helper()
-	right := float32(0)
-	for _, name := range []string{"Planner", "Reviewer", "Checker", "Notes"} {
-		r, ok := tt.Find(name)
-		if !ok {
-			t.Fatalf("%s left the crew: %q", name, tt.Texts())
-		}
-		right = max(right, r.X+r.W)
-	}
-	return right
 }
 
 // The artifacts page is gone (owner 12-15): a phone's pin no longer sits on a thumbnail,

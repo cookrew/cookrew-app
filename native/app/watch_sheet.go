@@ -37,7 +37,6 @@ type watchPair struct {
 	busy      bool
 	err       string
 	over      bool
-	sealing   bool // the six words' poll is running
 }
 
 func (s *Store) watchSource() (source.Watch, bool) {
