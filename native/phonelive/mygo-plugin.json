@@ -1,0 +1,21 @@
+{
+  "mobile": {
+    "id": "phonelive",
+    "android": {
+      "sources": ["android/*.kt"],
+      "class": "PhoneLivePlugin",
+      "permissions": [
+        "FOREGROUND_SERVICE",
+        "FOREGROUND_SERVICE_REMOTE_MESSAGING",
+        "RECEIVE_BOOT_COMPLETED",
+        "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
+        "WAKE_LOCK",
+        "VIBRATE"
+      ],
+      "application": [
+        "<service android:name=\"dev.mygo.PhoneLiveService\" android:exported=\"false\" android:foregroundServiceType=\"remoteMessaging\" />",
+        "<receiver android:name=\"dev.mygo.PhoneLiveReceiver\" android:exported=\"false\"><intent-filter><action android:name=\"android.intent.action.BOOT_COMPLETED\" /><action android:name=\"android.intent.action.MY_PACKAGE_REPLACED\" /></intent-filter></receiver>"
+      ]
+    }
+  }
+}

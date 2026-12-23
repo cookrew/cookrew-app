@@ -16,7 +16,8 @@ import java.io.File
 
 // The app's own update on Android (native/appupdate), through PackageInstaller. state says what the
 // phone allows; allow opens its "Install unknown apps" page; install writes the APK to a session and
-// commits it: now (the app is replaced, so an answer is a failure), or alone, once Android finds the
+// commits it: now (the app is replaced, so an answer is a failure), quietly (now, but never with a
+// question: an app that lives out of sight, PhoneLive, which starts itself again), or alone, once Android finds the
 // app has not been in use for a while, most often as the phone lies idle (Android 14, for an app that
 // is its own installer).
 class AppUpdatePlugin : MyGoPlugin {
@@ -28,7 +29,7 @@ class AppUpdatePlugin : MyGoPlugin {
         when (method) {
             "state" -> reply.success(state())
             "allow" -> allow(reply)
-            "install" -> install(File(args.optString("path")), args.optString("version"), args.optBoolean("alone"), reply)
+            "install" -> install(File(args.optString("path")), args.optString("version"), args.optBoolean("alone"), args.optBoolean("quiet"), reply)
             "cancel" -> {
                 dropSessions()
                 reply.success(null)
@@ -60,7 +61,7 @@ class AppUpdatePlugin : MyGoPlugin {
         }
     }
 
-    private fun install(apk: File, version: String, alone: Boolean, reply: PluginReply) {
+    private fun install(apk: File, version: String, alone: Boolean, quiet: Boolean, reply: PluginReply) {
         if (alone && Build.VERSION.SDK_INT < 34) {
             reply.failure(PluginFailure("Unsupported", "Android 14 installs an update alone"))
             return
@@ -87,7 +88,7 @@ class AppUpdatePlugin : MyGoPlugin {
                         apk.inputStream().use { it.copyTo(out, 1 shl 16) }
                         session.fsync(out)
                     }
-                    if (!alone) session.commit(listen(id, reply))
+                    if (!alone) session.commit(listen(id, quiet, reply))
                 }
                 if (alone && Build.VERSION.SDK_INT >= 34) {
                     // Android's own commitSessionAfterInstallConstraintsAreMet commits from a receiver of
@@ -123,13 +124,13 @@ class AppUpdatePlugin : MyGoPlugin {
 
     private fun boot() = Settings.Global.getInt(ctx.contentResolver, Settings.Global.BOOT_COUNT, 0)
 
-    // What a press comes to. A question of the system's is shown.
-    private fun listen(id: Int, reply: PluginReply): android.content.IntentSender {
+    // What a press comes to. A question of the system's is shown; to an app out of sight (quiet) it is a no.
+    private fun listen(id: Int, quiet: Boolean, reply: PluginReply): android.content.IntentSender {
         val action = ctx.packageName + ".APP_UPDATE." + id
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(c: Context, i: Intent) {
                 val status = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
-                if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+                if (status == PackageInstaller.STATUS_PENDING_USER_ACTION && !quiet) {
                     @Suppress("DEPRECATION")
                     val ask = i.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
                     if (ask != null) {
@@ -140,6 +141,7 @@ class AppUpdatePlugin : MyGoPlugin {
                 }
                 runCatching { ctx.unregisterReceiver(this) }
                 if (status != PackageInstaller.STATUS_SUCCESS) {
+                    if (quiet) runCatching { ctx.packageManager.packageInstaller.abandonSession(id) }
                     reply.failure(PluginFailure("Status$status", i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: ""))
                 }
             }

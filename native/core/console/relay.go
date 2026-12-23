@@ -107,6 +107,8 @@ type Relay struct {
 	// directLook shortens how often the network is looked at, in tests.
 	directLook time.Duration
 
+	rest restState
+
 	mu        sync.Mutex
 	directs   map[string]DirectLine
 	rtcNodes  map[string]bool
@@ -194,8 +196,16 @@ func (r *Relay) machineOf(u string) (machine, route string, ok bool) {
 	return machine, route, ok && RelayPathFromHeaders(machine, route) != ""
 }
 
-// RoundTrip sends one request to a machine the way it must leave the page.
+// RoundTrip sends one request to a machine, once the relay is awake (rest.go).
 func (r *Relay) RoundTrip(req *http.Request) (*http.Response, error) {
+	if _, _, ok := r.machineOf(req.URL.String()); !ok {
+		return http.DefaultTransport.RoundTrip(req)
+	}
+	return r.rested(req)
+}
+
+// send sends one request to a machine the way it must leave the page.
+func (r *Relay) send(req *http.Request) (*http.Response, error) {
 	machine, route, ok := r.machineOf(req.URL.String())
 	if !ok {
 		return http.DefaultTransport.RoundTrip(req)

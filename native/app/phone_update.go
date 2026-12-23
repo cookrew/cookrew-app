@@ -45,6 +45,9 @@ type PhoneUpdater interface {
 	// Install puts path in: now, which ends the app, or alone, when the app is next not in use.
 	// Now, it returns only when nothing was installed.
 	Install(ctx context.Context, r PhoneRelease, path string, alone bool) error
+	// InstallQuietly puts path in now, asking nothing: the app ends, and its service starts the new
+	// one. It returns only when nothing was installed.
+	InstallQuietly(ctx context.Context, r PhoneRelease, path string) error
 	// Cancel takes back what was handed over to install alone.
 	Cancel(ctx context.Context) error
 	Metered() bool
@@ -55,6 +58,10 @@ const (
 	phoneUpdateEvery     = 6 * time.Hour
 	phoneUpdateMenuEvery = 10 * time.Minute
 	phoneUpdateTick      = 30 * time.Minute
+	// phoneUpdateLive is how old the last look may be for an app that lives out of sight, and
+	// phoneUpdateAway how long it must be out of sight before it puts a release in.
+	phoneUpdateLive = time.Hour
+	phoneUpdateAway = time.Minute
 )
 
 // phoneUpdate is what the app knows of its update, on the UI thread.
@@ -71,6 +78,7 @@ type phoneUpdate struct {
 	held       string // found's file
 	scheduled  string // the version Android was handed to install alone
 	installing int    // the press being installed; 0 for none
+	quiet      string // the version the app tried to put in by itself, out of sight
 	presses    int
 }
 
@@ -98,7 +106,11 @@ func (a *ConsoleApp) PhoneUpdateWake() {
 		metered := a.PhoneUpdater.Metered()
 		a.update(func() {
 			a.upd.metered = metered
-			a.phoneUpdateLook(phoneUpdateEvery)
+			age := phoneUpdateEvery
+			if a.live.on {
+				age = phoneUpdateLive
+			}
+			a.phoneUpdateLook(age)
 			a.phoneUpdateTake(false)
 		})
 	}()
@@ -112,10 +124,10 @@ func (a *ConsoleApp) phoneUpdateAuto() bool {
 // phoneUpdateLook asks for the newest release, unless the last look is younger than age. On the UI thread.
 func (a *ConsoleApp) phoneUpdateLook(age time.Duration) {
 	u := &a.upd
-	if a.PhoneUpdater == nil || a.ctx == nil || u.checking || u.fetching || u.installing != 0 || time.Since(u.tried) < age {
+	if a.PhoneUpdater == nil || a.ctx == nil || u.checking || u.fetching || u.installing != 0 || liveWall().Sub(u.tried) < age {
 		return
 	}
-	u.checking, u.tried = true, time.Now()
+	u.checking, u.tried = true, liveWall()
 	in := a.PhoneUpdater
 	go func() {
 		ctx, cancel := context.WithTimeout(a.ctx, 30*time.Second)
@@ -190,12 +202,34 @@ func (a *ConsoleApp) phoneUpdateSchedule() {
 	if u.found == nil || u.held == "" || !u.can.Alone || !a.phoneUpdateAuto() || u.scheduled == u.found.Version || u.installing != 0 {
 		return
 	}
+	if a.live.on {
+		// An app that is always running is never "not in use" to Android: it puts the release in itself.
+		a.phoneUpdateQuietly()
+		return
+	}
 	in, r, path := a.PhoneUpdater, *u.found, u.held
 	u.scheduled = r.Version
 	go func() {
 		if err := in.Install(a.ctx, r, path, true); err != nil {
 			log.Printf("[cookrew] Android will not install the update alone: %v", err)
 			a.update(func() { a.upd.can.Alone = false })
+		}
+	}()
+}
+
+// phoneUpdateQuietly puts the held release in while the app lives out of sight and nobody looks at
+// it, once a version. The service starts the new one, and its lines tell what came meanwhile.
+func (a *ConsoleApp) phoneUpdateQuietly() {
+	u := &a.upd
+	if a.PhoneUpdater == nil || !a.live.on || !a.live.away || liveWall().Sub(a.live.awayAt) < phoneUpdateAway ||
+		u.found == nil || u.held == "" || !u.can.Alone || !a.phoneUpdateAuto() || u.installing != 0 || u.quiet == u.found.Version {
+		return
+	}
+	in, r, path := a.PhoneUpdater, *u.found, u.held
+	u.quiet = r.Version
+	go func() {
+		if err := in.InstallQuietly(a.ctx, r, path); err != nil {
+			log.Printf("[cookrew] the update did not go in by itself: %v", err)
 		}
 	}()
 }
@@ -312,7 +346,7 @@ func phoneUpdateRow(u phoneUpdate, auto bool) (row moreRow, ok bool) {
 		case !u.can.Allowed:
 			row.note = "The first time, Android asks you to let Cookrew install its updates."
 		case u.can.Alone && auto:
-			row.note = "Android installs it while the phone is idle. Press to update now."
+			row.note = "It goes in by itself while you are not using Cookrew. Press to update now."
 		}
 	}
 	if u.line != "" && u.installing == 0 && !u.fetching {
@@ -331,10 +365,10 @@ func (a *ConsoleApp) phoneUpdateMenu(c *ui.Context, k Ink, s *Store) {
 	if !a.upd.can.Installs {
 		return
 	}
-	row := moreRow{label: "Automatic updates off", note: "Asks GitHub every 6 hours, and downloads when you press.", enabled: true, tall: true}
+	row := moreRow{label: "Automatic updates off", note: "Looks for a new version, and downloads when you press.", enabled: true, tall: true}
 	if auto {
 		row.label, row.on = "Automatic updates on", true
-		row.note = "Asks GitHub every 6 hours, and downloads on Wi-Fi."
+		row.note = "Downloads on Wi-Fi, and goes in while you are not using Cookrew."
 	}
 	s.moreTall(c, k, "arrow-up", row, a.phoneUpdateToggle)
 }

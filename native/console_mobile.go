@@ -91,6 +91,12 @@ func consoleShell() *app.ConsoleApp {
 	// The app's own version and its updates (app/phone_update.go), looked for again on coming back.
 	shell.PhoneUpdater = newPhoneUpdater()
 	mygo.App.OnDidBecomeActive(shell.PhoneUpdateWake)
+	// Android keeps the app running out of sight (app/phone_live.go); an iPhone does not.
+	if live := newPhoneLive(notes); live != nil {
+		shell.PhoneLive = live
+		mygo.App.OnDidBecomeActive(shell.PhoneFront)
+		mygo.App.OnDidResignActive(shell.PhoneAway)
+	}
 	return shell
 }
 

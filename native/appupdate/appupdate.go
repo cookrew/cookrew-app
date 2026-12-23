@@ -41,6 +41,13 @@ func Install(ctx context.Context, path, version string, alone bool) error {
 	return err
 }
 
+// InstallQuietly puts the APK at path in now, asking the person nothing: when Android would ask, it is
+// not installed. The app ends as it is replaced, and an answer means it was not.
+func InstallQuietly(ctx context.Context, path, version string) error {
+	_, err := call(ctx, "install", map[string]any{"path": path, "version": version, "quiet": true})
+	return err
+}
+
 // Cancel takes back what Android waits to install alone.
 func Cancel(ctx context.Context) error {
 	_, err := call(ctx, "cancel", nil)
