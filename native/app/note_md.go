@@ -55,7 +55,7 @@ func noteInlineText(c *ui.Context, k Ink, nodes []MdInline, face string, size fl
 	if !hasLink(nodes) {
 		return ui.RichText(c, noteSpans(k, nodes, face, size, weight)...)
 	}
-	return ui.RichText(c).Children(func() { mdInlineIn(c, k, mdType{size, deskType.code}, nodes, face, weight, false, k.Ink) })
+	return ui.RichText(c).Children(func() { mdInlineIn(c, k, mdType{size: size, code: deskType.code}, nodes, face, weight, false, k.Ink) })
 }
 
 // NoteMarkdown draws a note's full view in the skin's face: .zv-fullview

@@ -125,10 +125,10 @@ func lookText(c *ui.Context, g fullGeo, word string) ui.Element {
 }
 
 // chatMarkdown is an agent's words in the chat, at a phone's sizes on a phone.
-func (s *Store) chatMarkdown(c *ui.Context, k Ink, src string, w float32) {
+func (s *Store) chatMarkdown(c *ui.Context, k Ink, src string, w float32, seen func(saidPiece)) {
 	if g := s.geo(); g.phone {
 		// Lifted as the fold's line is: MyGo sets these faces a pixel lower than Chrome.
-		ui.Column(c).MaxWidth(w).Translate(0, g.foldLift).Children(func() { PhoneMarkdown(c, k, src, w) })
+		ui.Column(c).MaxWidth(w).Translate(0, g.foldLift).Children(func() { phoneMarkdownSeen(c, k, src, w, seen) })
 		return
 	}
 	Markdown(c, k, src, w)

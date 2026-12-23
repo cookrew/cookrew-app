@@ -177,9 +177,10 @@ func (s *Store) chatAnswerBubble(c *ui.Context, k Ink, a FleetAgent, r chatReply
 		if state.overflow {
 			tapFeel(bubble.Label(fmt.Sprintf("Reply %d of %d from %s", i+1, n, a.Name)).OnClick(state.toggle), k.Ink, k.R(10))
 		}
+		var text ui.Element
 		bubble.Children(func() {
 			s.chatFoldedWords(c, k, id, state, more, k.Card, func() {
-				text := ui.Text(c.Key(chatBubbleKeyed("text", id)), r.text).FontSize(chatBubbleFontSize).
+				text = ui.Text(c.Key(chatBubbleKeyed("text", id)), r.text).FontSize(chatBubbleFontSize).
 					LineHeight(chatAnswerLineH).TextColor(k.Ink).Wrap().Shrink(0).MaxWidth(max(1, width-2*padX))
 				if k.sorbet != nil {
 					text.Font(k.Face).FontSize(sorbetBody)
@@ -189,6 +190,8 @@ func (s *Store) chatAnswerBubble(c *ui.Context, k Ink, a FleetAgent, r chatReply
 				}
 			})
 		})
+		s.holdSaid(c, k, bubble, a.ID, a.Name, chatSaidKey(id), r.text, true,
+			chatSaidPiece(c, chatAnswerBubble, text, r.text, max(1, width-2*padX)))
 		// The turn ended on the credit refusal: said under the words, where a fold cannot hide it (credit_refusal.go).
 		if notice := creditNotice(r.text); notice != "" {
 			ui.Text(c.Key(chatBubbleKeyed("credit", id)), notice).Font(Mono).FontSize(10.5).LineHeight(1.39).TextColor(k.Wait).
@@ -285,6 +288,7 @@ func (s *Store) chatPromptBubble(c *ui.Context, k Ink, ws *FleetWorkspace, a Fle
 					fill = k.sorbet.butterA
 				}
 			}
+			var text ui.Element
 			bubble.Children(func() {
 				k := k.onPastel()
 				// The words never shape wider than the bubble's inside (owner 12-18 L302: a folded
@@ -295,7 +299,7 @@ func (s *Store) chatPromptBubble(c *ui.Context, k Ink, ws *FleetWorkspace, a Fle
 						if queued {
 							ui.Text(c, "QUEUED").Font(Mono).FontSize(9.5).LetterSpacing(0.8).TextColor(k.Muted).NoWrap()
 						}
-						text := ui.Text(c.Key(chatBubbleKeyed("text", id)), p.text).FontSize(chatBubbleFontSize).
+						text = ui.Text(c.Key(chatBubbleKeyed("text", id)), p.text).FontSize(chatBubbleFontSize).
 							TextColor(k.Ink).Wrap().MaxLines(12).Shrink(1).MinWidth(0).MaxWidth(inside)
 						if k.sorbet != nil {
 							text.Font(k.Face).FontSize(sorbetBody).LineHeight(chatAnswerLineH).TextColor(k.sorbet.black)
@@ -306,6 +310,14 @@ func (s *Store) chatPromptBubble(c *ui.Context, k Ink, ws *FleetWorkspace, a Fle
 					})
 				})
 			})
+			if !queued {
+				said := name
+				if from == nil && person == "" {
+					said = "" // the person's own words
+				}
+				s.holdSaid(c, k, bubble, a.ID, said, chatSaidKey(id), p.text, true,
+					chatSaidPiece(c, chatPromptBubble, text, p.text, max(1, maxW-2*padX)))
+			}
 		})
 		switch {
 		case mine:

@@ -70,7 +70,9 @@ func (s *Store) promptSubmit(to string, rows []whoRow) {
 				return
 			}
 			*d = ""
+			out, unquote := s.takeQuote(to, out)
 			s.answerMenu(to, menu, map[string]any{"kind": "words", "text": out}, func() {
+				unquote()
 				if *s.draftOf(to) == "" {
 					*s.draftOf(to) = plan.Words
 				}
@@ -85,11 +87,18 @@ func (s *Store) promptSubmit(to string, rows []whoRow) {
 			return
 		}
 		*d = ""
+		out, unquote := s.takeQuote(to, out) // the sentence they answer goes ahead of them (say_hold.go)
 		// The words are on the agent's line already, typed as they were written (live_line.go):
 		// only what is left goes, then Enter on its own.
 		s.markSent(to, out)
 		s.aheadStart(to, out)
-		s.submitLine(to, out, s.unsent(to, text))
+		unsent := s.unsent(to, text)
+		s.submitLine(to, out, func(err error) {
+			if err != nil {
+				s.update(unquote)
+			}
+			unsent(err)
+		})
 		s.leaveToast(s.agentName(to, rows), shownWords(plan.Words))
 	case "new":
 		if !p.busy {

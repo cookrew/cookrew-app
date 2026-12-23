@@ -258,7 +258,9 @@ func (s *Store) unsentLine(id string) {
 func lateSent(known liveLine, pending string) bool {
 	// A picture's path on the line came with the send (the words, then the words and the path).
 	words := jsTrim(shownWords(pending))
-	return known.sent != "" && words != "" && strings.HasPrefix(known.sent, words)
+	// A reply's quote goes ahead of the words only with the send: the words alone were on the line before it.
+	return known.sent != "" && words != "" &&
+		(strings.HasPrefix(known.sent, words) || strings.HasPrefix(saidQuote.ReplaceAllString(known.sent, ""), words))
 }
 
 // observeLine takes the tracker's reading of the agent's line: words typed there (in LIVE, on

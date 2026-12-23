@@ -24,6 +24,7 @@ type looseSource struct {
 	pile  source.LoosePile
 	next  int64
 	takes [][2]string
+	added [][2]string // workspace, words: every add
 }
 
 func (l *looseSource) LooseList(context.Context, string) (source.LoosePile, error) {
@@ -32,10 +33,11 @@ func (l *looseSource) LooseList(context.Context, string) (source.LoosePile, erro
 	return source.LoosePile{Loose: append([]source.LooseWord(nil), l.pile.Loose...), Taken: append([]source.LooseTake(nil), l.pile.Taken...)}, nil
 }
 
-func (l *looseSource) LooseAdd(_ context.Context, _ string, text, who string) (source.LooseWord, error) {
+func (l *looseSource) LooseAdd(_ context.Context, ws string, text, who string) (source.LooseWord, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.next++
+	l.added = append(l.added, [2]string{ws, text})
 	w := source.LooseWord{ID: l.next, At: float64(time.Now().UnixMilli()), Text: text, Who: who}
 	l.pile.Loose = append(l.pile.Loose, w)
 	return w, nil

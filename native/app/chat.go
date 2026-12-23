@@ -146,6 +146,15 @@ func (s *Store) chatTurnRoom(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, 
 					// A translated body is marked in the margin (styles.css · [data-translated]).
 					t.Padding(8, 12, 8, 18).BorderWidth(0, 0, 0, 2).BorderColor(k.SealText)
 				}
+				if g.phone {
+					left := float32(12)
+					if marked {
+						left = 18 + 2
+					}
+					s.holdSaid(c, k, t, a.ID, "", "prompt-"+b.ID+"-"+words, words, false, saidPiece{el: t, left: left, top: 8, shape: func() (*ui.TextLayout, string) {
+						return ui.ShapeText(words, ui.Font{Family: k.bodyFace(), Size: g.promptSize, LineHeight: 1.45}, g.chatPromptMax(w)-left-12), words
+					}})
+				}
 			})
 		}
 		// A handover of loose words is its messages, one bubble each (loose_words.go).
@@ -220,7 +229,10 @@ func (s *Store) agentLeg(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, key 
 			})
 		}
 		// .ctx-chat-bubble: 9px 12px; the fold's line and the answer 8 + 6 apart.
-		ui.Column(c).MaxWidth(bubbleMax).Padding(9, 12).Gap(14).Background(k.Paper).Border(1, k.Hair2).Radius(k.R(4), k.R(16), k.R(16), k.R(16)).Children(func() {
+		var pieces []saidPiece
+		seen := func(p saidPiece) { pieces = append(pieces, p) }
+		bubble := ui.Column(c).MaxWidth(bubbleMax).Padding(9, 12).Gap(14).Background(k.Paper).Border(1, k.Hair2).Radius(k.R(4), k.R(16), k.R(16), k.R(16))
+		bubble.Children(func() {
 			if len(fold.Steps) > 0 {
 				// .ctx-process-toggle: 2px 8px 2px 4px, 11px/1.4, the ▸ 1.2em wide, what it does now 8 on.
 				tapFeel(ui.Row(c).Padding(2, 8, 2, 4).Radius(k.R(6)).Gap(8).AlignItems(ui.Start).Children(func() {
@@ -245,15 +257,18 @@ func (s *Store) agentLeg(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, key 
 			}
 			if fold.Answer != "" && translated {
 				ui.Box(c).Padding(0, 0, 0, 8).BorderWidth(0, 0, 0, 2).BorderColor(k.SealText).Children(func() {
-					s.chatMarkdown(c, k, fold.Answer, bubbleMax-34)
+					s.chatMarkdown(c, k, fold.Answer, bubbleMax-34, seen)
 				})
 			} else if fold.Answer != "" {
-				s.chatMarkdown(c, k, fold.Answer, bubbleMax-24)
+				s.chatMarkdown(c, k, fold.Answer, bubbleMax-24, seen)
 			}
 			if len(fold.After) > 0 {
 				ui.Text(c, "▸ "+ChatFoldLabel(countKind(fold.After, "thought"), countKind(fold.After, "tool"))).Font(Mono).FontSize(11).LetterSpacing(0.22).TextColor(k.Muted)
 			}
 		})
+		if len(pieces) > 0 {
+			s.holdSaid(c, k, bubble, a.ID, a.Name, "leg-"+key, fold.Answer, false, pieces...)
+		}
 	})
 }
 

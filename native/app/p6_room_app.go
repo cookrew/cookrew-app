@@ -186,6 +186,15 @@ func memberAsk(words string) string {
 	return "@agent " + words
 }
 
+// memberAskAbout is memberAsk with the sentence the words answer: whether they name the agent is
+// read from the words alone, not from the quote.
+func memberAskAbout(words, said string) string {
+	if p7MentionsAgent(words) {
+		return said
+	}
+	return "@agent " + said
+}
+
 // memberSubmit is Enter or Send in a member's app: the box's words to the
 // room's agent through the room, never typed into its terminal. Refused, the
 // words come back into the box with the room's sentence for why.
@@ -198,11 +207,13 @@ func (s *Store) memberSubmit(to string, rows []whoRow) {
 	}
 	*d = ""
 	owner := s.member.owner
-	s.member.say(memberAsk(words), func(said string) {
+	said, unquote := s.takeQuote(to, words)
+	s.member.say(memberAskAbout(words, said), func(said string) {
 		if said == "" {
 			s.chatReadOnSend(to, words) // a reply reads what it answers, for this member alone
 			return
 		}
+		unquote()
 		if *s.promptDraft(to) == "" {
 			*s.promptDraft(to) = text
 		}

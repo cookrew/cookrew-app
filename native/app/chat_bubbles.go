@@ -85,15 +85,11 @@ func (s *Store) chatTakeReveal(id chatBubbleKey) bool {
 // content width: what "Show all · +N lines" counts. The shaping is kept: a feed re-shapes only a
 // text it has not seen.
 func (s *Store) chatBubbleMore(c *ui.Context, kind chatBubbleKind, text string, width float32) int {
-	lines, lineH := chatAnswerLines, float32(chatAnswerLineH)
+	lines := chatAnswerLines
 	if kind == chatPromptBubble {
-		lines, lineH = chatPromptLines, chatPromptLineH
+		lines = chatPromptLines
 	}
-	font := ui.Font{Family: c.Theme().Font, Size: chatBubbleFontSize, LineHeight: lineH}
-	if font.Family == sorbetFace {
-		font.Size = sorbetBody
-		font.LineHeight = chatAnswerLineH
-	}
+	font := chatBubbleFont(c, kind)
 	key := chatBubbleShape{text: text, width: width, font: font}
 	n, ok := s.chatBubbleFit[key]
 	if !ok {
@@ -104,6 +100,29 @@ func (s *Store) chatBubbleMore(c *ui.Context, kind chatBubbleKind, text string, 
 		s.chatBubbleFit[key] = n
 	}
 	return max(0, n-lines)
+}
+
+// chatBubbleFont is the font a feed bubble's words are set in.
+func chatBubbleFont(c *ui.Context, kind chatBubbleKind) ui.Font {
+	font := ui.Font{Family: c.Theme().Font, Size: chatBubbleFontSize, LineHeight: chatAnswerLineH}
+	if kind == chatPromptBubble {
+		font.LineHeight = chatPromptLineH
+	}
+	if font.Family == sorbetFace {
+		font.Size = sorbetBody
+		font.LineHeight = chatAnswerLineH
+	}
+	return font
+}
+
+// chatSaidKey names a feed bubble among its agent's held and forwarded messages.
+func chatSaidKey(id chatBubbleKey) string { return fmt.Sprintf("say#%v", id) }
+
+// chatSaidPiece is a feed bubble's words, drawn as el, for a finger to hold (say_hold.go).
+func chatSaidPiece(c *ui.Context, kind chatBubbleKind, el ui.Element, text string, width float32) saidPiece {
+	return saidPiece{el: el, shape: func() (*ui.TextLayout, string) {
+		return ui.ShapeText(text, chatBubbleFont(c, kind), width), text
+	}}
 }
 
 // chatBubbleShape is one shaping: a text, the width it wraps at and the font it is set in.
