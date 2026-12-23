@@ -10,7 +10,7 @@ import (
 )
 
 // The desktop startup must keep its app-wide hooks: cookrew:// links and the four power
-// events. They were once split out of attachDesk and left uncalled; this counts them.
+// events. They were once left uncalled; this counts them.
 func TestDeskStartupRegistersLinksAndPower(t *testing.T) {
 	oldMenu, oldNotify, oldLinks := setMenuHook, notifyHook, linksHook
 	oldOpen, oldSus, oldRes, oldLock, oldUnlock := openURLHook, suspendHook, resumeHook, lockScreenHook, unlockHook

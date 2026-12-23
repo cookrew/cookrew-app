@@ -7,10 +7,8 @@ import (
 	"github.com/egoist/mygo"
 )
 
-// attachDesk: a browser page has no tray, notifications or links; its machine tells it what changed.
-func attachDesk(*mygo.Window, *app.Store) {}
-
-// attachDeskWindow and attachDeskGlobal: a page has no desktop shell to bind.
+// attachDeskWindow and attachDeskGlobal: a page has no window, tray,
+// notifications or links to bind; its machine tells it what changed.
 func attachDeskWindow(*mygo.Window, *app.Store) {}
 func attachDeskGlobal(*app.Store)               {}
 

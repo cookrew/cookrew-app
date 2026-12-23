@@ -45,23 +45,6 @@ export interface FieldFacts {
 
 const usable = (value: string): boolean => value !== '' && value.length <= 1024 && value.split(DOT).join('') !== ''
 
-/** One value out of a text, and any run of 4+ leading characters of it. */
-export function scrubValue(text: string, value: string): string {
-  if (value.length < LAYOUT_SCRUB_MIN) return text
-  const head = value.slice(0, LAYOUT_SCRUB_MIN)
-  let out = ''
-  let from = 0
-  let at = text.indexOf(head)
-  while (at >= 0) {
-    let length = LAYOUT_SCRUB_MIN
-    while (at + length < text.length && length < value.length && text.charAt(at + length) === value.charAt(length)) length += 1
-    out += text.slice(from, at) + DOT.repeat(length)
-    from = at + length
-    at = text.indexOf(head, from)
-  }
-  return out + text.slice(from)
-}
-
 /** A text for echo matching: lowercased, whitespace removed, and where each kept character was. */
 export interface EchoText {
   readonly text: string

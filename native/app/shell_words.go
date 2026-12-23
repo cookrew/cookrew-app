@@ -277,8 +277,6 @@ func jsNumber(n float64) string {
 	return strconv.FormatFloat(n, 'f', -1, 64)
 }
 
-// foldLights is fold-light.ts: the crew's light, in the order the row steps through.
-var foldLights = []string{"hover", "every", "terrain"}
 var foldLightNames = map[string]string{"hover": "Hover only", "every": "Every agent", "terrain": "Terrain"}
 
 // skinNames is shared/skins.ts · SKINS (skinInfo falls back to the first, Paper).

@@ -29,9 +29,6 @@ const (
 	hitlOwner = "user"
 )
 
-// hitlBookTypes is HITL_BOOK_TYPES: the rows the book is folded from.
-var hitlBookTypes = []string{hitlRead, hitlSnoozed}
-
 // hitlOwnChanges are the owner's changes of a card that count as a look.
 var hitlOwnChanges = map[string]bool{"note.created": true, "note.updated": true, "browser.created": true, "browser.navigated": true}
 

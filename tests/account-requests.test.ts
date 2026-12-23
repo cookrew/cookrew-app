@@ -7,7 +7,6 @@ import {
   answeredRowView,
   badgeCount,
   eventNotice,
-  isMatchComplete,
   keptAnswered,
   pendingRowView,
   queueEmpty,
@@ -165,14 +164,6 @@ describe('initials', () => {
     expect(rowInitials('')).toBe('??')
     expect(rowInitials('  ')).toBe('??')
     expect(rowInitials('X')).toBe('X')
-  })
-})
-
-describe('the number', () => {
-  it('is two digits with no leading zero, as the asking device shows it', () => {
-    expect(isMatchComplete('42')).toBe(true)
-    expect(isMatchComplete(' 42 ')).toBe(true)
-    for (const bad of ['4', '420', '07', '', 'ab', '4a']) expect(isMatchComplete(bad), bad).toBe(false)
   })
 })
 

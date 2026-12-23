@@ -65,14 +65,6 @@ func (p *promptSource) AddNode(context.Context, map[string]any) (json.RawMessage
 	return json.RawMessage(`{}`), nil
 }
 
-// snapshot reads what was recorded, under the lock.
-func (p *promptSource) snapshot() (answers []source.MenuAnswer, spoken []string, made []map[string]any, ear []string) {
-	p.pmu.Lock()
-	defer p.pmu.Unlock()
-	return append([]source.MenuAnswer(nil), p.answers...), append([]string(nil), p.spoken...),
-		append([]map[string]any(nil), p.made...), append([]string(nil), p.ear...)
-}
-
 func (a *accountSource) typedNow() string {
 	a.mu.Lock()
 	defer a.mu.Unlock()

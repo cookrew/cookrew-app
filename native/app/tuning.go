@@ -36,7 +36,6 @@ type AgentTuningState struct {
 }
 
 var (
-	tuneKnobs    = []string{"model", "effort", "route"}
 	effortLevels = []string{"low", "medium", "high", "xhigh", "max"}
 	modelAliases = []string{"fable", "opus", "sonnet", "haiku"}
 )

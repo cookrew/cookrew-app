@@ -29,11 +29,11 @@ directories:
   buildResources: resources
 
 # out/ is what the builds emit: out/daemon (the app's daemon, every dependency but node-pty
-# bundled in: scripts/daemon-build.mjs), out/lan-page, out/preload. out/main is the Electron
-# shell's, which no package runs any more; sourcemaps and type declarations nothing reads.
+# bundled in: scripts/daemon-build.mjs) and out/lan-page. Not the console's or the site's
+# builds, which a checkout may hold too; nor sourcemaps and type declarations, which nothing reads.
 files:
-  - out/**/*
-  - '!out/main/**'
+  - out/daemon/**/*
+  - out/lan-page/**/*
   - '!**/*.map'
   - '!**/*.{d.ts,d.mts,d.cts}'
   - package.json
@@ -42,11 +42,6 @@ files:
   - note-site/theme-skins.css
   - note-site/five.html
   - note-site/swarm.html
-
-# The packaged package.json names the daemon: out/main is not in the package. Nothing at run time
-# reads `main` (the MyGo app starts out/daemon/index.js, native/core/daemon · Bundle).
-extraMetadata:
-  main: out/daemon/index.js
 
 asarUnpack:
   # node-pty is native and must be a real file on disk to be spawnable.

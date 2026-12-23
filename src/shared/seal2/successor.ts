@@ -1,5 +1,4 @@
-import { connectCodeId, replacedKeyOf } from '../canvas-seal'
-import { fromB64u, toB64u, utf8 } from './bytes'
+import { toB64u, utf8 } from './bytes'
 
 /**
  * "THIS IS MY NEW CODE", SAID WITH THE OLD ONE.
@@ -25,10 +24,3 @@ export async function proveSuccessor(replacedKey: Uint8Array, oldId: string, new
   return toB64u(new Uint8Array(await crypto.subtle.sign('HMAC', await hmacKey(replacedKey, 'sign'), message(oldId, newId, helloE) as BufferSource)))
 }
 
-/** The page's side: true only when `proof` says `next` is the code that replaced `old`, in answer to the hello with key `helloE`. */
-export async function checkSuccessor(old: Uint8Array, next: Uint8Array, proof: unknown, helloE: string): Promise<boolean> {
-  const raw = fromB64u(proof)
-  if (raw === null || raw.length !== 32) return false
-  const [oldId, newId] = [await connectCodeId(old), await connectCodeId(next)]
-  return crypto.subtle.verify('HMAC', await hmacKey(await replacedKeyOf(old), 'verify'), raw, message(oldId, newId, helloE) as BufferSource)
-}

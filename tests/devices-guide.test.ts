@@ -2,7 +2,7 @@
 // an agent on each computer, chosen by that computer's own system, and the four
 // steps of the guide in order.
 import { describe, expect, it } from 'vitest'
-import { guideSteps, harnessLines } from '../src/shared/devices-guide'
+import { harnessLines } from '../src/shared/devices-guide'
 import { setupLineAllowed } from '../src/shared/route-lines'
 
 describe('harnessLines', () => {
@@ -23,29 +23,3 @@ describe('harnessLines', () => {
   })
 })
 
-describe('guideSteps', () => {
-  const desktops = [
-    { id: 'aaaaaaaaaaaa', name: 'Solis-Core', online: true, providerId: null, os: 'linux' as const, arch: 'x64' },
-    { id: 'bbbbbbbbbbbb', name: 'Laptop', online: false, providerId: 'laptop', os: 'darwin' as const, arch: 'arm64' }
-  ]
-
-  it('starts at signing in when this computer has no account', () => {
-    expect(guideSteps({ signedIn: false, desktops: [], modelHere: false, switches: { magpie: true, magpieRemote: true } })[0]).toMatchObject({ id: 'computers', done: false })
-  })
-
-  it('marks a step done only on what it can see', () => {
-    const steps = guideSteps({ signedIn: true, desktops, modelHere: false, switches: { magpie: true, magpieRemote: true } })
-    expect(steps.map((s) => [s.id, s.done])).toEqual([
-      ['computers', true],
-      ['agents', false],
-      ['model', true],
-      ['use', true]
-    ])
-  })
-
-  it('says the model step is done here when this computer has a model, and use waits on both switches', () => {
-    const steps = guideSteps({ signedIn: true, desktops: [], modelHere: true, switches: { magpie: true, magpieRemote: false } })
-    expect(steps.find((s) => s.id === 'model')?.done).toBe(true)
-    expect(steps.find((s) => s.id === 'use')).toMatchObject({ done: false, blocked: expect.stringContaining('Magpie remote') })
-  })
-})

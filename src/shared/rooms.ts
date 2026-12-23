@@ -47,20 +47,6 @@ export interface RoomView {
   readonly lastMessageAt: number
 }
 
-/** The room's own answer on the sandbox (GET api/room): the same facts, plus what only it knows. */
-export interface RoomHere {
-  readonly id: string
-  readonly workspace: string
-  readonly owner: string
-  readonly state: RoomState
-  readonly members: readonly RoomMember[]
-  /** Members seen in the last 60 s, by username (the sandbox's own observation, never client-supplied). */
-  readonly present: readonly string[]
-  /** Who the agent is working for right now; null when idle. */
-  readonly workingFor: string | null
-  readonly agent: { readonly name: string; readonly status: string }
-}
-
 /* ── registry routes (errors are { error, message } as everywhere in /v2) ───
 
 USER, ANY SIGNED-IN DEVICE (console sessions included, through its allow-list):

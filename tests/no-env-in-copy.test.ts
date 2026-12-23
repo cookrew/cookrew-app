@@ -5,7 +5,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { V3_COPY } from '../src/shared/account-copy'
-import { TRANSLATE_FAILURE_TEXT } from '../src/shared/translate'
 import { REFUSAL_FOR_A_PERSON } from '../src/main/host-claim'
 import { linuxScreenRefusal } from '../src/main/linux-screen'
 import { discover } from '../src/main/route/discovery'
@@ -16,10 +15,6 @@ describe('no sentence names an environment variable', () => {
 
   it('in the account copy', () => {
     expect(Object.values(V3_COPY).filter((text) => ENV_NAME.test(text))).toEqual([])
-  })
-
-  it('in a translation failure', () => {
-    expect(Object.values(TRANSLATE_FAILURE_TEXT).filter((text) => ENV_NAME.test(text))).toEqual([])
   })
 
   it('in the dialog of a refused launch', () => {

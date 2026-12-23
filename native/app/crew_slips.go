@@ -324,10 +324,6 @@ func slipAgo(ms float64) string {
 	return fmt.Sprintf("%dd", m/(24*60))
 }
 
-// chatFlashIn shows where a message found from the HITL box stands: it lights, then settles.
-var chatFlashIn = ui.ElementTransition{Duration: 420 * time.Millisecond, Ease: ui.CubicBezier(0.2, 0.8, 0.2, 1), Colors: true,
-	Enter: &ui.Motion{Scale: 0.98, Opacity: 0.6}}
-
 var slipIn = ui.ElementTransition{Duration: 260 * time.Millisecond, Ease: ui.CubicBezier(0.2, 0.8, 0.2, 1), Colors: true,
 	Enter: &ui.Motion{Y: -8, Opacity: 0}}
 

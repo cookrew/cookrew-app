@@ -102,23 +102,3 @@ export type PairAnswer =
       readonly retryAfterMs?: number
     }
 
-/** What cookrew.dev answers for a grant. */
-export interface DeviceGrant {
-  readonly grant: string
-  readonly exp: number
-  readonly deviceId: string
-}
-
-/** GRANT_PATHS.options: how this account can prove itself for a grant. */
-export interface GrantOptions {
-  readonly methods: { readonly password: boolean; readonly passkey: boolean }
-  /** A provider-only account with no passkey: it sets an account password first. */
-  readonly needsPassword: boolean
-  readonly passkey: {
-    readonly challenge: string
-    readonly rpId: string
-    readonly timeout: number
-    readonly userVerification: 'required'
-    readonly allowCredentials: readonly { readonly type: 'public-key'; readonly id: string }[]
-  } | null
-}

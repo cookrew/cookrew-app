@@ -118,14 +118,3 @@ export async function sealGrantCode(macPrivate: CryptoKey, phoneKey: string, dig
   return b64u(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: ZERO_IV, tagLength: 128 }, key, encoder.encode(code)))
 }
 
-/** The device's side. Null for anything the Mac of this record did not seal. */
-export async function openGrantCode(phonePrivate: CryptoKey, macKey: string, digest: Uint8Array<ArrayBuffer>, sealed: string): Promise<string | null> {
-  try {
-    const box = bytesOf(sealed)
-    if (box === null) return null
-    const key = await codeKey(phonePrivate, macKey, digest, 'decrypt')
-    return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: ZERO_IV, tagLength: 128 }, key, box))
-  } catch {
-    return null
-  }
-}

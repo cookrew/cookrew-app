@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { senderOf, signPrompt } from '../src/shared/ask-sender'
+import { signPrompt } from '../src/shared/ask-sender'
 
 // An agent-to-agent prompt opens with its sender (herdr#2180's convention, made
 // unforgettable by Cookrew delivering it): the receiver and every reader of the
@@ -9,13 +9,6 @@ describe('ask sender line', () => {
     const signed = signPrompt('Webview Dev', 'Is the passkey walk green?')
     expect(signed).toBe('[from: Webview Dev] Is the passkey walk green?')
     expect(signPrompt('Someone Else', signed)).toBe(signed)
-  })
-
-  it('reads the sender back and gives the prompt without it', () => {
-    expect(senderOf('[from: Apps Games] Build the mic\nand the speaker')).toEqual({ from: 'Apps Games', text: 'Build the mic\nand the speaker' })
-    expect(senderOf('[from: Apps Games]\nBuild the mic')).toEqual({ from: 'Apps Games', text: 'Build the mic' })
-    expect(senderOf('Build the mic')).toEqual({ from: null, text: 'Build the mic' })
-    expect(senderOf('see [from: x] later').from).toBeNull()
   })
 
   it('keeps a name to one line without a closing bracket', () => {

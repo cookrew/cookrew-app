@@ -12,17 +12,17 @@ import (
 )
 
 type boardPanel struct {
-	query, searched, message, opening, recovering, filter, facet string
-	agents                                                       []source.RosterAgent
-	hits                                                         map[string]source.BoardTurn
-	cancel, cancelSearch                                         context.CancelFunc
-	loading, searching, inactive                                 bool
-	strays                                                       []source.StrayPane
-	ending                                                       string
-	scroll                                                       ui.ScrollState
-	pick                                                         boardPick // RosterPanel's selection mode (board_select.go)
-	p7                                                           p7BoardState
-	clock                                                        map[string]boardMoment // when each agent last did something (board_order.go)
+	query, searched, message, opening, recovering string
+	agents                                        []source.RosterAgent
+	hits                                          map[string]source.BoardTurn
+	cancel, cancelSearch                          context.CancelFunc
+	loading, searching                            bool
+	strays                                        []source.StrayPane
+	ending                                        string
+	scroll                                        ui.ScrollState
+	pick                                          boardPick // RosterPanel's selection mode (board_select.go)
+	p7                                            p7BoardState
+	clock                                         map[string]boardMoment // when each agent last did something (board_order.go)
 }
 
 type boardRow struct {

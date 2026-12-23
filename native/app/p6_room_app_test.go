@@ -234,14 +234,6 @@ func TestP6MemberRoomRefusedAsk(t *testing.T) {
 	}
 }
 
-func TestP6MemberAskNamesTheAgentOnce(t *testing.T) {
-	for in, want := range map[string]string{"hello": "@agent hello", "@agent hello": "@agent hello", "please @Agent look": "please @Agent look"} {
-		if got := memberAsk(in); got != want {
-			t.Fatalf("memberAsk(%q) = %q, want %q", in, got, want)
-		}
-	}
-}
-
 // p6RoomShot writes one frame as a PNG.
 func p6RoomShot(t *testing.T, file string, img image.Image) {
 	t.Helper()

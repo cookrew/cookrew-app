@@ -88,19 +88,6 @@ function nodeFor(arch, platform = 'darwin') {
   return bin
 }
 
-/** The node for electron-builder's arch name; a universal build gets both, joined. */
-function daemonNode(arch) {
-  if (arch === 'arm64' || arch === 'x64') return nodeFor(arch)
-  if (arch !== 'universal') throw new Error(`no daemon Node for ${arch}`)
-  const out = path.join(cacheDir(), 'universal', 'node')
-  if (!fs.existsSync(out)) {
-    fs.mkdirSync(path.dirname(out), { recursive: true })
-    execFileSync('/usr/bin/lipo', ['-create', nodeFor('arm64'), nodeFor('x64'), '-output', out])
-    execFileSync('/usr/bin/codesign', ['--force', '--sign', '-', out], { stdio: 'ignore' })
-  }
-  return out
-}
-
 /**
  * node.exe for one Windows arch ('x64' | 'arm64') and Node's LICENSE (it ships beside it),
  * checked against the pinned zip and node.exe itself, and cached. The zip is opened with
@@ -141,4 +128,4 @@ function windowsNode(arch) {
   return { exe, license }
 }
 
-module.exports = { NODE_VERSION, SHA256, NODE_EXE_SHA256, daemonNode, nodeFor, windowsNode }
+module.exports = { NODE_VERSION, SHA256, NODE_EXE_SHA256, nodeFor, windowsNode }

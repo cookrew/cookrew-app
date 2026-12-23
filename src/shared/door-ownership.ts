@@ -5,7 +5,7 @@ import { accountCopy } from './account-copy'
  *
  * Two Macs of one account, cloned from the same repo, save the same team and
  * derive the same slug. Until now the second one simply never opened: the hub
- * refuses a duplicate name (`name-taken`, relay-hub.ts) because a takeover is
+ * refuses a duplicate name (`name-taken`, relay/src/hub.ts) because a takeover is
  * how somebody who learns a name steals the traffic meant for it. That refusal
  * is RIGHT and stays — what was missing is that nobody was told. The door did
  * not appear, no sentence said why, and the owner was left with a team that
@@ -36,7 +36,7 @@ import { accountCopy } from './account-copy'
 
 /**
  * A team slug, as a door name carries it — the second half of `@handle/team`.
- * Exactly the shape relay-hub.ts accepts, so a name that passes here cannot be
+ * Exactly the shape relay/src/hub.ts accepts, so a name that passes here cannot be
  * refused as `bad-name` later.
  */
 const TEAM_SLUG = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/
@@ -65,30 +65,6 @@ export interface DoorHolder {
   deviceId: string
   name: string
   since: number
-}
-
-/**
- * WHO ELSE HOLDS THIS NAME — null when nobody does, or when this Mac does.
- *
- * `mine` is excluded rather than compared against, because a Mac re-saving a
- * team it already serves is the ordinary case and must not be asked to take
- * over from itself. The first holder wins the sentence when the list somehow
- * carries two: the rule below keeps that from happening, and a screen that
- * named both would be describing a bug rather than a choice.
- */
-export function doorHeldElsewhere(
-  desktops: readonly DoorDesktop[],
-  team: string,
-  mine: string | null
-): DoorHolder | null {
-  for (const desktop of desktops) {
-    if (desktop.deviceId === mine) continue
-    const claim = (desktop.doors ?? []).find((door) => door.team === team)
-    if (claim !== undefined) {
-      return { deviceId: desktop.deviceId, name: desktop.name, since: claim.since }
-    }
-  }
-  return null
 }
 
 /**

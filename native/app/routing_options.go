@@ -219,8 +219,6 @@ type shareDevices struct {
 	seq, done uint64
 }
 
-const shareUnavailable = "Sharing needs Magpie on this computer."
-
 func (r *shareDevices) fail(text string) {
 	if !slices.Contains(r.problems, text) {
 		r.problems = append(r.problems, text)

@@ -2,7 +2,7 @@ import { LEGAL_PUBLISHED } from './site-legal-entity'
 import type { DemoKey } from './site-frames'
 import { currentLang } from './site-lang'
 import { FLOW_EN } from './site-flow'
-import { ZH_COMPARE, ZH_DEFINITION, ZH_FAQ, ZH_FEATURES, ZH_START_FAQ, ZH_START_HOWTO } from './site-content-zh'
+import { ZH_COMPARE, ZH_DEFINITION, ZH_FEATURES } from './site-content-zh'
 
 /**
  * THE WORDS — every sentence cookrew.dev says about itself, in one place.
@@ -26,11 +26,6 @@ export const GITHUB_REPO = 'https://github.com/cookrew/cookrew-app'
 /** The one-sentence entity definition. Meta description, JSON-LD, llms.txt, the hero. */
 export const DEFINITION =
   'Cookrew is an open-source workspace for people and AI agents: write an idea in one box, @ an agent, and it takes it on. Claude Code, Codex, OpenCode and Pi run on your own machines; you follow and answer them from the desktop app, any browser or your phone.'
-
-export const HEADLINE = 'Jot it down. Agents take it on.'
-
-/** The line under the headline (owner 2026-11-18: "One account", not "one sign-in"). */
-export const HEADLINE_SUB = 'One account. Across devices, across agents, across models.'
 
 export const MARKET_DEFINITION =
   'The Cookrew marketplace lists served teams: teams of AI agents that stay on their author’s machine. A caller signs in with a cookrew.dev account, buys a seat once if the team is priced, and gets a sandboxed session of their own. The relay carries encrypted bytes it cannot read; money goes directly from caller to author and cookrew.dev takes no cut.'
@@ -221,33 +216,6 @@ export const FEATURES: FeatureSpec[] = [
  */
 export const LISTED_FEATURES: readonly FeatureSpec[] = FEATURES.filter((f) => f.slug !== 'marketplace')
 
-/** The two steps on /start. Orchestration is the orch's work; a person places one agent and asks. */
-export const START_HOWTO: { name: string; text: string; detail: string[] }[] = [
-  {
-    name: 'Place an agent, and let it orchestrate your workflow',
-    text: 'Install Cookrew and type what you want done into the prompt box at the foot of the window: with nobody targeted it starts a new agent — Claude Code, Codex, OpenCode or Pi — and names it from what you wrote. Make that agent the orch. It recruits teammates, drops notes and opens browsers with the same CLI you have; you read the replies on the rail.',
-    detail: [
-      'cookrew orch "Forge" — one agent is the door; the rest is its crew',
-      'Ask it: "recruit a reviewer on Codex, a note with the spec, a browser on the docs" — it runs cookrew recruit, connect, note create, browser create',
-      'Every turn lands on the card’s rail as a checkpoint; cookrew status says thinking, waiting or replied'
-    ]
-  },
-  {
-    name: 'Save the team, and start the next project with it',
-    text: 'Select the cards and save the team: nodes, wires and turn histories in one file, the original session untouched. Create your next workspace from it and the whole crew is on duty at once.',
-    detail: [
-      'cookrew team save "MY CREW"',
-      'cookrew workspace create "Next project" --team "MY CREW"',
-      'Follow the new crew from the console, on any machine of your account'
-    ]
-  }
-]
-
-export const START_FAQ: Faq[] = [
-  { q: 'What do I need before installing Cookrew?', a: 'A Mac with Apple Silicon or a Windows PC, Node 20+ if you build from source, tmux or herdr to host terminals, and the agent CLIs you want to run (Claude Code, Codex, OpenCode, Pi) with their own logins.' },
-  { q: 'Do I need an account to use Cookrew?', a: 'No. The app runs entirely on your machine. A cookrew.dev account is needed only to reach your machines from the console.' }
-]
-
 /** Everything a crawler or a model needs, as plain text: /llms.txt. */
 export function llmsText(): string {
   return llmsBody()
@@ -294,10 +262,7 @@ function llmsBody(): string {
  */
 const zh = (): boolean => currentLang() === 'zh'
 export const definition = (): string => (zh() ? ZH_DEFINITION : DEFINITION)
-export const faq = (): readonly Faq[] => (zh() ? ZH_FAQ : FAQ)
 export const compare = (): readonly CompareRow[] => (zh() ? ZH_COMPARE : COMPARE)
-export const startHowto = (): readonly { name: string; text: string; detail: readonly string[] }[] => (zh() ? ZH_START_HOWTO : START_HOWTO)
-export const startFaq = (): readonly Faq[] => (zh() ? ZH_START_FAQ : START_FAQ)
 const featureIn = (f: FeatureSpec): FeatureSpec => (zh() && ZH_FEATURES[f.slug] ? { ...f, ...ZH_FEATURES[f.slug] } : f)
 export const features = (): readonly FeatureSpec[] => FEATURES.map(featureIn)
 export const listedFeatures = (): readonly FeatureSpec[] => LISTED_FEATURES.map(featureIn)

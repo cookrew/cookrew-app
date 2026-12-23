@@ -63,9 +63,6 @@ type WinChrome struct {
 	// border and its system menus follow it (the dark title bar).
 	Dark func(dark bool)
 
-	// textFocus is whether the focus takes text, as of the last frame: a lone
-	// F10 must not open the menu over a terminal or a field (W4's rule).
-	textFocus      atomic.Bool
 	full           atomic.Bool
 	told, toldDark bool
 }

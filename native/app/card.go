@@ -60,17 +60,6 @@ func stateColor(k Ink, status string) (ui.Color, int) {
 	return k.InkSoft, 500
 }
 
-// cardPhoneMargin is zoom-camera.ts · PHONE_MARGIN: what a phone keeps clear at each side.
-const cardPhoneMargin = 12.0
-
-// cardScaleFor is the card's scale on a stage vw wide: the desk's 1.4, or on a phone what
-// keeps the card and the × over its corner on screen (zoom-camera.ts · cardScaleIn). Owner
-// 12-09, S24 (384 wide): at 1.4 the card and its × were 391 and the × ran off the edge.
-func cardScaleFor(vw float64) float64 {
-	fit := (vw - 2*cardPhoneMargin) / (cardW + cardOverRight/cardS)
-	return math.Min(cardS, fit)
-}
-
 // agentCardAt draws a's card with its top left corner at (x, y); host is
 // where it stands, for its name's field (name_edit.go · nameAt…). It returns the card.
 func (s *Store) agentCardAt(c *ui.Context, k Ink, host string, a FleetAgent, x, y float64) ui.Element {

@@ -34,12 +34,11 @@ func shellKind(name string) (Kind, bool) {
 	return "", false
 }
 
-// UpdateCheck is update:status, update:set, update:restart and shell:openExternal (UpdateRow.tsx).
+// UpdateCheck is update:status, update:set and shell:openExternal (UpdateRow.tsx).
 type UpdateCheck interface {
 	// UpdateStatus is the raw status, or null on a build with no check (parseUpdateStatus reads it).
 	UpdateStatus(context.Context) (json.RawMessage, error)
 	SetUpdateCheck(context.Context, bool) error
-	RestartToUpdate(context.Context) error
 	OpenExternal(context.Context, string) error
 }
 
@@ -103,11 +102,6 @@ func (o *Owner) UpdateStatus(ctx context.Context) (json.RawMessage, error) {
 
 func (o *Owner) SetUpdateCheck(ctx context.Context, on bool) error {
 	_, err := o.Link.Invoke(ctx, "update:set", on)
-	return err
-}
-
-func (o *Owner) RestartToUpdate(ctx context.Context) error {
-	_, err := o.Link.Invoke(ctx, "update:restart")
 	return err
 }
 

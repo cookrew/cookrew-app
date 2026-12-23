@@ -22,7 +22,6 @@ type shellFake struct {
 	calls     []string
 	telemetry source.TelemetryStatus
 	takeBack  bool
-	switched  []string
 }
 
 func (f *shellFake) note(s string) {
@@ -48,7 +47,6 @@ func (f *shellFake) SetUpdateCheck(_ context.Context, on bool) error {
 	f.note("update:set " + map[bool]string{true: "on", false: "off"}[on])
 	return nil
 }
-func (f *shellFake) RestartToUpdate(context.Context) error { f.note("update:restart"); return nil }
 func (f *shellFake) OpenExternal(_ context.Context, url string) error {
 	f.note("open " + url)
 	return nil

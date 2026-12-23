@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync, mkdirSync, existsSync } from 'node:
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { PinStore, isTerminalId } from '../src/main/pin-store'
-import { pinAnchors, type VersionPinRecord } from '../src/shared/version-pin'
+import { type VersionPinRecord } from '../src/shared/version-pin'
 
 const ID = 'db9b45d0-1793-4ca3-904a-696374e6446a'
 const OTHER = '60582384-8d5e-4bf1-83a3-ecfb656ed8e6'
@@ -108,18 +108,3 @@ describe('PinStore — a bad file degrades to no pins, never to wrong ones', () 
   })
 })
 
-describe('PinStore — what it hands the rail is directly renderable', () => {
-  it('feeds pinAnchors, which places only pins whose checkpoint is drawn', () => {
-    store.add(ID, pin(1, 2))
-    store.add(ID, pin(2, 99)) // a checkpoint this ledger does not have
-    const rows = [{ index: 1 }, { index: 2 }, { index: 3 }, { index: 4 }]
-    expect(pinAnchors(store.list(ID), rows)).toEqual([{ version: 1, frac: 0.25 }])
-  })
-
-  it('an install pinned before the first turn draws nothing yet', () => {
-    // planPresetImport pins a fresh install at atIndex 0 — no drawn row, so
-    // the rail correctly shows nothing until the buyer's session has one.
-    store.add(ID, pin(1, 0))
-    expect(pinAnchors(store.list(ID), [{ index: 1 }, { index: 2 }])).toEqual([])
-  })
-})

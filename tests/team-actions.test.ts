@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { CanvasNode, Connection, TeamMeta, WorkspaceState } from '../src/shared/model'
-import { saveClash, scopeToSelection, selectionSummary } from '../src/shared/team-actions'
+import type { CanvasNode, Connection, WorkspaceState } from '../src/shared/model'
+import { scopeToSelection } from '../src/shared/team-actions'
 import { fileSlug } from '../src/shared/slug'
 
 function terminal(id: string): CanvasNode {
@@ -59,49 +59,12 @@ describe('scopeToSelection — what a scoped template contains', () => {
   })
 })
 
-describe('selectionSummary — the bar label', () => {
-  const state = ws(
-    [terminal('t1'), terminal('t2'), note('n1')],
-    [cable('c12', 't1', 't2'), cable('c1n', 't1', 'n1')]
-  )
-
-  it('counts selected nodes, terminals, and fully-inside cables', () => {
-    expect(selectionSummary(state, ['t1', 't2'])).toEqual({ nodes: 2, terminals: 2, cables: 1 })
-    expect(selectionSummary(state, ['t1', 't2', 'n1'])).toEqual({
-      nodes: 3,
-      terminals: 2,
-      cables: 2
-    })
-    expect(selectionSummary(state, ['n1'])).toEqual({ nodes: 1, terminals: 0, cables: 0 })
-  })
-
-  it('ignores ids that are not on the canvas (stale selections)', () => {
-    expect(selectionSummary(state, ['t1', 'ghost'])).toEqual({ nodes: 1, terminals: 1, cables: 0 })
-  })
-})
-
-function team(name: string): TeamMeta {
-  return { name, savedAt: 1, nodeCount: 1, terminalCount: 1 }
-}
-
 /**
  * The overwrite guard behind SAVE TEMPLATE. Team files are keyed by
  * fileSlug(name), so the guard must collide exactly where the backend's
  * writeFileSync would — same-slug different-spelling names included.
  */
 describe('saveClash', () => {
-  it('matches the shared slug, not the literal name', () => {
-    const teams = [team('kitchen copy')]
-    expect(saveClash(teams, 'Kitchen Copy', 'ws')?.name).toBe('kitchen copy')
-    expect(saveClash(teams, 'kitchen-copy', 'ws')?.name).toBe('kitchen copy')
-    expect(saveClash(teams, 'kitchen', 'ws')).toBeNull()
-  })
-
-  it('empty input falls back to the workspace name — the likeliest collision', () => {
-    expect(saveClash([team('GOAT Team')], '  ', 'GOAT Team')?.name).toBe('GOAT Team')
-    expect(saveClash([team('other')], '', 'GOAT Team')).toBeNull()
-  })
-
   it('fileSlug matches the backend roleSlug behavior', () => {
     expect(fileSlug('  Kitchen  Copy! ')).toBe('kitchen-copy')
     expect(fileSlug('***')).toBe('role')

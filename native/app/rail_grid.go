@@ -1,13 +1,9 @@
 package app
 
 import (
-	"math"
 	"net/url"
-	"slices"
 	"strings"
 	"sync"
-
-	"github.com/egoist/mygo/ui"
 )
 
 // THE RAIL AS A GRID (owner 2026-12-07): every pinned card shows at once, in
@@ -20,71 +16,6 @@ import (
 //
 // This file is the grid's arithmetic, kept pure: which column a cell is in,
 // its box, the slot a pointer drops on, and the order after a move.
-
-const (
-	// railBodyMinW is the narrowest a cell's page goes before the grid takes one column.
-	railBodyMinW = 120
-	// railCellMinH is the shortest a cell is laid out at before the grid squeezes.
-	railCellMinH = 96
-	// railFootH is the foot row's height on a desk; a phone's is a thumb's.
-	railFootH = 32
-	// railNativeMax is how many pinned pages show in web views at once: the
-	// desktop keeps six (native_pages_desktop.go · nativeKeep), one left for a full view.
-	railNativeMax = 5
-)
-
-// railCell is one pinned card's box in the grid, in the grid's own coordinates.
-type railCell struct {
-	card       *Card
-	x, y, w, h float32
-	col, row   int
-}
-
-// railCols is the grid's columns for n cards in a rail w wide whose cells keep a gutter wide.
-func railCols(n int, w, gutter float32) int {
-	if n <= 1 || w < 2*(gutter+railBodyMinW) {
-		return 1
-	}
-	return 2
-}
-
-// railRows is how many rows n cards take in cols columns.
-func railRows(n, cols int) int {
-	if n <= 0 || cols <= 0 {
-		return 0
-	}
-	return (n + cols - 1) / cols
-}
-
-// railGrid lays cards out in cols columns of equal cells filling w×h, row by
-// row in their order. Rows share the height evenly: a rail too short for
-// railCellMinH a row squeezes them rather than scrolling.
-func railGrid(cards []*Card, cols int, w, h float32) []railCell {
-	rows := railRows(len(cards), cols)
-	if rows == 0 {
-		return nil
-	}
-	cw, ch := w/float32(cols), h/float32(rows)
-	out := make([]railCell, 0, len(cards))
-	for i, c := range cards {
-		col, row := i%cols, i/cols
-		out = append(out, railCell{card: c, x: cw * float32(col), y: ch * float32(row), w: cw, h: ch, col: col, row: row})
-	}
-	return out
-}
-
-// railSlotAt is the slot a point of the grid falls on (of n cards in cols
-// columns, w×h): its column and row, clamped into the grid, the last card's
-// slot at most.
-func railSlotAt(x, y float32, n, cols int, w, h float32) int {
-	rows := railRows(n, cols)
-	if rows == 0 {
-		return 0
-	}
-	col := clampInt(int(math.Floor(float64(x/(w/float32(cols))))), 0, cols-1)
-	row := clampInt(int(math.Floor(float64(y/(h/float32(rows))))), 0, rows-1)
-	return min(row*cols+col, n-1)
-}
 
 func clampInt(v, lo, hi int) int { return max(lo, min(hi, v)) }
 
@@ -110,18 +41,6 @@ func railOrdered(cards []*Card, order []string) []*Card {
 		}
 	}
 	return out
-}
-
-// railMoved is ids with id moved to slot (clamped into the list); a new
-// slice, nil when id is not in it.
-func railMoved(ids []string, id string, slot int) []string {
-	from := slices.Index(ids, id)
-	if from < 0 {
-		return nil
-	}
-	rest := slices.Delete(slices.Clone(ids), from, from+1)
-	slot = clampInt(slot, 0, len(rest))
-	return slices.Insert(rest, slot, id)
 }
 
 func cardIDs(cards []*Card) []string {
@@ -233,42 +152,4 @@ func railFrontID(cards []*Card, tapped string) string {
 		}
 	}
 	return first
-}
-
-// moveRailCard moves a pinned card to slot in the open workspace's rail and
-// keeps the order in the prefs file.
-func (s *Store) moveRailCard(id string, slot int) {
-	ws := s.railWorkspace()
-	next := railMoved(cardIDs(s.railCards()), id, slot)
-	if ws == "" || next == nil {
-		return
-	}
-	p := s.railPrefOf(ws)
-	p.Order = next
-	s.setRailPref(ws, p)
-}
-
-// railMove is a cell's grip being dragged: the card, the grip's top left in
-// the grid as it was pressed, and the slot the pointer is over now.
-type railMove struct {
-	ws, id string
-	ox, oy float32
-	slot   int
-}
-
-// railKeySlot is the slot an arrow key on a grip moves the card at slot to:
-// left and right one slot, up and down one row (railMoved clamps it); false
-// for another key.
-func railKeySlot(slot, cols int, key ui.Key) (int, bool) {
-	switch key {
-	case ui.KeyLeft:
-		return slot - 1, true
-	case ui.KeyRight:
-		return slot + 1, true
-	case ui.KeyUp:
-		return slot - cols, true
-	case ui.KeyDown:
-		return slot + cols, true
-	}
-	return slot, false
 }

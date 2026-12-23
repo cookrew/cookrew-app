@@ -23,17 +23,6 @@ export function shellQuotePath(filePath: string): string {
   }).join('')
 }
 
-/**
- * One bracketed-paste chunk carrying the escaped path(s) plus a trailing
- * space, matching how native terminals insert dropped files. Bracketed
- * paste keeps agent TUIs from treating the text as keystrokes (same
- * convention as the fork preamble injection).
- */
-export function buildAttachmentPaste(paths: string[]): string {
-  if (paths.length === 0) return ''
-  return `\x1b[200~${paths.map(shellQuotePath).join(' ')} \x1b[201~`
-}
-
 const MAX_NAME_LENGTH = 80
 
 /**

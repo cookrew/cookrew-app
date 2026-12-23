@@ -15,7 +15,7 @@ import { MemoryPaymentNonces, type Terms } from '../registry/src/terms'
 import { encodePaymentProof } from '../registry/src/payment'
 import { buildManifest, signManifest } from '../src/main/preset-publish'
 import { scrubForPublish } from '../src/main/preset-scrub'
-import { isCallPathAnswer, DRAWDOWN_CONTRACT, FORBIDDEN_REASONS } from '../src/shared/preset-manifest'
+import { FORBIDDEN_REASONS } from '../src/shared/preset-manifest'
 import type { PresetPricing } from '../src/shared/preset-manifest'
 import type { TeamSnapshot } from '../src/main/teams'
 import type { CanvasNode } from '../src/shared/model'
@@ -360,29 +360,10 @@ describe('prepaid balance — both units, and never a payment demand', () => {
 })
 
 describe('R5 — a live call answers 200 or 403, and never a wallet', () => {
-  it('excludes 402 from the call path by construction', () => {
-    // The invariant, asserted rather than described. 402 mid-conversation is
-    // the wallet sheet over a terminal card that R5 forbids.
-    expect(isCallPathAnswer(200)).toBe(true)
-    expect(isCallPathAnswer(403)).toBe(true)
-    expect(isCallPathAnswer(402)).toBe(false)
-    for (const code of [401, 404, 409, 413, 500]) expect(isCallPathAnswer(code)).toBe(false)
-  })
-
   it('names the dry meter as a 403 reason, not a payment answer', () => {
     // R11: balance_empty is a first-class 403, never a seat_limit variant and
     // never the unknown fallback — and never a 402.
     expect(FORBIDDEN_REASONS).toContain('balance_empty')
-  })
-
-  it('keeps R12s ordering, which is what makes the copy true', () => {
-    // Drawdown per turn at ACCEPT, never interrupting a running turn, so
-    // balance_empty can only surface BETWEEN turns — that is what makes
-    // "its last answer completed" true by construction rather than by wording.
-    expect(DRAWDOWN_CONTRACT).toMatchObject({
-      unit: 'turn', chargedAt: 'accept',
-      interruptsRunningTurn: false, surfacesBetweenTurnsOnly: true
-    })
   })
 
   it('serves no route that could answer 402 mid-conversation', async () => {

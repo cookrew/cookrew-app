@@ -127,13 +127,6 @@ export function parseTailscaleStatus(raw: string): TailnetIdentity | null {
   }
 }
 
-export interface TailnetProbe {
-  /** Run the CLI and return stdout. */
-  run: (cli: string) => string
-  /** Existence test for a CLI path. */
-  exists: (cli: string) => boolean
-}
-
 /** Async counterpart used by Electron's main process. */
 export interface AsyncTailnetProbe {
   /** Run the CLI without holding the caller's event loop. */
@@ -165,24 +158,6 @@ function defaultAsyncProbe(): AsyncTailnetProbe {
 function tailnetCliCandidates(): string[] {
   const override = process.env.COOKREW_TAILSCALE_CLI
   return [...new Set(override ? [override, ...CLI_CANDIDATES] : CLI_CANDIDATES)]
-}
-
-/**
- * The tailnet identity of this machine, or null when Tailscale is absent,
- * stopped, or unreadable. Never throws — no tailnet is the ordinary case and
- * must degrade to "LAN only", not to a failed startup.
- */
-export function readTailnet(probe: TailnetProbe): TailnetIdentity | null {
-  for (const cli of tailnetCliCandidates()) {
-    if (!probe.exists(cli)) continue
-    try {
-      return parseTailscaleStatus(probe.run(cli))
-    } catch {
-      // Installed but unhappy (daemon down, permissions) — try the next path
-      // and otherwise fall through to "no tailnet".
-    }
-  }
-  return null
 }
 
 /**

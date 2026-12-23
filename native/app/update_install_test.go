@@ -10,7 +10,7 @@ import (
 
 // The native shell's installer behind the ⋯ menu's update rows (update_install.go):
 // a signed bundle downloads the found release, offers the restart, asks first,
-// installs and quits; the daemon's update:restart (Electron's) is never used.
+// installs and quits; the daemon is never asked to.
 
 type fakeInstaller struct {
 	mu        sync.Mutex

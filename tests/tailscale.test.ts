@@ -3,7 +3,6 @@ import {
   isTailnetAddress,
   isTailnetHost,
   parseTailscaleStatus,
-  readTailnet,
   readTailnetAsync
 } from '../src/main/tailscale'
 
@@ -116,27 +115,6 @@ describe('parseTailscaleStatus', () => {
       Self: { TailscaleIPs: ['100.101.102.103', '192.168.2.13'] }
     })
     expect(parseTailscaleStatus(raw)?.ips).toEqual(['100.101.102.103'])
-  })
-})
-
-describe('readTailnet', () => {
-  it('returns the identity when the CLI answers', () => {
-    const tailnet = readTailnet({ run: () => STATUS, exists: () => true })
-    expect(tailnet?.magicDnsName).toBe('workbench.example-tailnet.ts.net')
-  })
-
-  it('returns null when Tailscale is not installed — this is the common case', () => {
-    expect(readTailnet({ run: () => STATUS, exists: () => false })).toBeNull()
-  })
-
-  it('returns null when the CLI throws instead of crashing the app', () => {
-    const tailnet = readTailnet({
-      run: () => {
-        throw new Error('tailscaled not running')
-      },
-      exists: () => true
-    })
-    expect(tailnet).toBeNull()
   })
 })
 

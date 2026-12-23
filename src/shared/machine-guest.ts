@@ -43,11 +43,6 @@ export const MACHINE_GUEST_PARTITION = 'cookrew-machine'
  */
 export const MACHINE_GUEST_PAGE = '/'
 
-/** Guest → window, over the webview's own channel (ipcRenderer.sendToHost). */
-export const GUEST_REPORT_CHANNEL = 'machine-guest'
-/** Window → guest (webview.send). */
-export const GUEST_COMMAND_CHANNEL = 'machine-guest:command'
-
 export type GuestSide = 'agents' | 'items'
 
 /** Where the guest opens: that machine's workspaces, a workspace's agents or artifacts, an agent, an artifact. */
@@ -114,48 +109,9 @@ export function guestMachineOf(url: string): string | null {
   return id !== null && isMachineId(id) ? id : null
 }
 
-/** Why a guest let go of its machine. */
-export type GuestLeave = 'devices' | 'no-key' | 'key-refused' | 'signed-out'
-const LEAVES: readonly GuestLeave[] = ['devices', 'no-key', 'key-refused', 'signed-out']
-
-/** What the guest says to the window. `route` names, never ids: it is drawn on the title line as it stands. */
-export type GuestReport =
-  | { readonly kind: 'route'; readonly workspace: string | null; readonly agent: string | null }
-  | { readonly kind: 'leave'; readonly why: GuestLeave }
-  /** The owner pressed SHARE on the machine's room card: the window, which holds the account, opens the sheet (Room UX v5). */
-  | { readonly kind: 'share' }
-
-/** What the window asks of the guest: its title line's steps, and Esc / ⌘W from outside it. */
-export type GuestCommand = { readonly kind: 'device' } | { readonly kind: 'workspace' } | { readonly kind: 'back' }
-const COMMANDS: readonly GuestCommand['kind'][] = ['device', 'workspace', 'back']
-
-/** A name to draw, cut to a title line's length; null for nothing usable. */
-const name = (value: unknown): string | null => (typeof value === 'string' && value.trim() !== '' ? value.trim().slice(0, 120) : null)
-
-export function parseGuestReport(value: unknown): GuestReport | null {
-  if (typeof value !== 'object' || value === null) return null
-  const said = value as { kind?: unknown; workspace?: unknown; agent?: unknown; why?: unknown }
-  if (said.kind === 'route') return { kind: 'route', workspace: name(said.workspace), agent: name(said.agent) }
-  if (said.kind === 'leave' && LEAVES.includes(said.why as GuestLeave)) return { kind: 'leave', why: said.why as GuestLeave }
-  if (said.kind === 'share') return { kind: 'share' }
-  return null
-}
-
-export function parseGuestCommand(value: unknown): GuestCommand | null {
-  if (typeof value !== 'object' || value === null) return null
-  const kind = (value as { kind?: unknown }).kind
-  return COMMANDS.includes(kind as GuestCommand['kind']) ? { kind: kind as GuestCommand['kind'] } : null
-}
-
 /** What main hands the guest in its page: the machine, and the key this desktop holds for it (null: none yet). */
 export interface GuestBoot {
   readonly machine: string
   readonly key: string | null
 }
 
-export function parseGuestBoot(value: unknown): GuestBoot | null {
-  if (typeof value !== 'object' || value === null) return null
-  const said = value as { machine?: unknown; key?: unknown }
-  if (!isMachineId(said.machine)) return null
-  return { machine: said.machine, key: typeof said.key === 'string' && said.key !== '' ? said.key : null }
-}

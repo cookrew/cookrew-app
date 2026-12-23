@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
   TRANSLATE_CHUNK_CHARS,
-  TRANSLATE_FAILURE_TEXT,
   TRANSLATE_LANGUAGES,
   buildTranslatePrompt,
   buildTranslateSystem,
@@ -142,17 +141,6 @@ describe('sanitizeTranslation', () => {
     expect(sanitizeTranslation('')).toBeNull()
     expect(sanitizeTranslation('   \n  ')).toBeNull()
     expect(sanitizeTranslation('Here is the translation:\n')).toBeNull()
-  })
-})
-
-describe('failure reasons', () => {
-  it('every reason has reader-facing text that says the transcript is unchanged', () => {
-    for (const [reason, text] of Object.entries(TRANSLATE_FAILURE_TEXT)) {
-      expect(text.length).toBeGreaterThan(10)
-      // Never phrase our own failure as the agent's: the transcript is fine.
-      expect(text.toLowerCase()).not.toContain('transcript is corrupt')
-      expect(reason.length).toBeGreaterThan(0)
-    }
   })
 })
 

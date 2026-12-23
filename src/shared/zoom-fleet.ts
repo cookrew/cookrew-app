@@ -139,19 +139,6 @@ function parseRow(raw: unknown, currentId: string | null): AccountMachine | null
   }
 }
 
-/** The name of the machine that made a sandbox device, from the same list; null for a device that is no sandbox. */
-export function sandboxHostOf(machine: Pick<AccountMachine, 'sandbox'>, machines: readonly Pick<AccountMachine, 'id' | 'name'>[]): string | null {
-  // Hosted by another account: no machine of this one made it (sandboxCloudOf names who did).
-  if (!machine.sandbox || machine.sandbox.hostedBy) return null
-  const by = machine.sandbox.by.toLowerCase()
-  return machines.find((m) => m.id.toLowerCase() === by)?.name ?? 'another computer'
-}
-
-/** The account that hosts a Cookrew Cloud sandbox device; null for any other device. */
-export function sandboxCloudOf(machine: Pick<AccountMachine, 'sandbox'>): string | null {
-  return machine.sandbox?.hostedBy?.account ?? null
-}
-
 const sandboxOf = (raw: unknown): { sandbox?: SandboxMark } => {
   const mark = parseSandboxMark(raw)
   return mark ? { sandbox: mark } : {}

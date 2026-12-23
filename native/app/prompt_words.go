@@ -110,11 +110,6 @@ var jsSpaces = regexp.MustCompile(`[` + jsSpace + `]+`)
 // sentLine is the words as the toast reads them: one line; "" for none.
 func sentLine(words string) string { return jsTrim(jsSpaces.ReplaceAllString(words, " ")) }
 
-const (
-	tipGap    = 12.0
-	tipMargin = 8.0
-)
-
 // LaunchTune is a new agent's model and effort; "" leaves the knob to the harness.
 type LaunchTune struct {
 	Model  string `json:"model,omitempty"`

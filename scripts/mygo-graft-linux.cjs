@@ -23,6 +23,7 @@ const { execFileSync } = require('node:child_process')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
+const { pruneNodePty } = require('./prune-node-pty.cjs')
 
 const ROOT = path.resolve(__dirname, '..')
 const NATIVE = path.join(ROOT, 'native')
@@ -68,21 +69,10 @@ function mygoFiles(dir) {
 }
 
 /**
- * What no Linux daemon loads, out of resources/app: node-pty's other systems' prebuilds
- * and the copy electron-rebuild left under bin/ (its loader reads build/Release first).
- */
-function pruneApp(app) {
-  const pty = path.join(app, 'node_modules', 'node-pty')
-  fs.rmSync(path.join(pty, 'bin'), { recursive: true, force: true })
-  const prebuilds = path.join(pty, 'prebuilds')
-  if (fs.existsSync(prebuilds)) for (const dir of fs.readdirSync(prebuilds)) if (!dir.startsWith('linux-')) fs.rmSync(path.join(prebuilds, dir), { recursive: true, force: true })
-}
-
-/**
  * Grafts the MyGo build (mygo: { dir, files }) and node into the packed folder at
  * appOutDir: everything electron-builder put beside resources/ is Electron's and goes.
  */
-function graftLinux(appOutDir, mygo, node) {
+function graftLinux(appOutDir, mygo, node, arch = 'x64') {
   const resources = path.join(appOutDir, 'resources')
   const entry = path.join(resources, 'app', 'out', 'daemon', 'index.js')
   if (!fs.existsSync(entry)) {
@@ -99,7 +89,7 @@ function graftLinux(appOutDir, mygo, node) {
   fs.chmodSync(path.join(appOutDir, EXECUTABLE), 0o755)
   fs.copyFileSync(node, path.join(appOutDir, RUNTIME))
   fs.chmodSync(path.join(appOutDir, RUNTIME), 0o755)
-  pruneApp(path.join(resources, 'app'))
+  pruneNodePty(path.join(resources, 'app'), `linux-${arch}`)
 }
 
 /** afterPack's Linux MyGo step (after-pack-fuses.cjs runs it with COOKREW_MYGO=1). */
@@ -117,7 +107,7 @@ async function graftMyGoLinux(context) {
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'cookrew-mygo-linux-'))
   const node = require('./node-runtime.cjs').nodeFor(arch, 'linux')
   try {
-    graftLinux(context.appOutDir, buildMyGoLinux(platform, version, identifier, out), node)
+    graftLinux(context.appOutDir, buildMyGoLinux(platform, version, identifier, out), node, arch)
   } finally {
     fs.rmSync(out, { recursive: true, force: true })
   }

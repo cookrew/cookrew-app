@@ -8,8 +8,14 @@
 #
 # Run once per Node version, by pushing a branch node-runtime/<anything>. The
 # binaries go to a prerelease, never "latest", whose tarballs node-runtime.cjs
-# pins by SHA-256 exactly as it pins nodejs.org's. Linux keeps nodejs.org's
-# Node: a build on a current runner would raise the glibc floor it ships at.
+# pins by SHA-256 exactly as it pins nodejs.org's. Linux is built in the
+# manylinux_2_28 container: the glibc floor nodejs.org's own Linux build has.
+# Windows keeps nodejs.org's node.exe, which carries their signature.
+#
+# THE BREAK RULES STAY. Node's own small-icu filter (tools/icu/icu_small.json)
+# drops all of ICU's brkitr data, and Intl.Segmenter then takes the process down
+# (segfault, 2026-12-20). The daemon segments graphemes (shared/workspace-door.ts),
+# so the filter is changed to keep it.
 name: Node runtime
 
 on:
@@ -26,9 +32,37 @@ env:
   # nodejs.org's SHASUMS256.txt for node-v24.19.0.tar.xz.
   NODE_SOURCE_SHA256: f6d95e10a0431ee1067fc6aabe9f762908b4716dd35324e1ddb4b1466b76659f
   RELEASE_TAG: node-runtime-v24.19.0-icu-en-zh
+  # Amaro strips types from .ts files Node is asked to run; the daemon is one bundled .js.
+  CONFIGURE: --with-intl=small-icu --with-icu-locales=en,zh --without-npm --without-corepack --without-amaro
+  KEEP_BREAK_RULES: |
+    import json
+    p = 'tools/icu/icu_small.json'
+    c = json.load(open(p))
+    for tree in ('brkitr', 'brkfiles', 'brkdict'):
+        assert c['trees'][tree] == 'none', tree
+        c['trees'][tree] = 'leavealone'
+    c['remove'].remove('brkitr/root.res')
+    json.dump(c, open(p, 'w'), indent=2)
+  # What the daemon uses, one process per check: a missing table can crash, not throw.
+  CHECKS: |
+    assert.strictEqual(process.versions.node, process.env.NODE_VERSION)
+    assert.deepStrictEqual(Intl.Collator.supportedLocalesOf(["zh", "en"]), ["zh", "en"])
+    assert.deepStrictEqual(["张", "李", "王"].sort(new Intl.Collator("zh").compare), ["李", "王", "张"])
+    assert.strictEqual(new Date(0).toLocaleDateString("zh-CN", { weekday: "long", timeZone: "UTC" }), "星期四")
+    assert.strictEqual(new Date(0).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" }), "Thursday")
+    assert.strictEqual((1234.5).toLocaleString("en-US"), "1,234.5")
+    assert.strictEqual([...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment("👩‍💻a")].length, 2)
+    assert.strictEqual([...new Intl.Segmenter("zh", { granularity: "word" }).segment("你好世界")].length, 2)
+    assert.strictEqual([...new Intl.Segmenter("fr", { granularity: "sentence" }).segment("Oui. Non.")].length, 2)
+    assert.ok(new Date(0).toLocaleString("fr-FR").length > 0 && "é".localeCompare("f", "fr") < 0)
+    assert.strictEqual("é".normalize("NFD").length, 2)
+    assert.strictEqual(new TextDecoder("utf-16le").decode(Uint8Array.of(0x60, 0x4f)), "你")
+    assert.strictEqual(new URL("https://例子.测试/").hostname, "xn--fsqu00a.xn--0zwm56d")
+    assert.ok(typeof require("node:crypto").createECDH === "function" && typeof require("node:sqlite").DatabaseSync === "function")
+    assert.ok(require("node:tls").rootCertificates.length > 50 && require("node:inspector").url() === undefined)
 
 jobs:
-  build:
+  mac:
     strategy:
       fail-fast: false
       matrix:
@@ -44,11 +78,17 @@ jobs:
           echo "$NODE_SOURCE_SHA256  node.tar.xz" | shasum -a 256 -c
           tar -xJf node.tar.xz
 
+      - name: Keep the break rules
+        working-directory: node-v${{ env.NODE_VERSION }}
+        run: |
+          python3 -c "$KEEP_BREAK_RULES"
+          cat tools/icu/icu_small.json
+
       - name: Build
         working-directory: node-v${{ env.NODE_VERSION }}
         run: |
           uname -m
-          ./configure --with-intl=small-icu --with-icu-locales=en,zh --without-npm --without-corepack
+          ./configure $CONFIGURE
           make -j"$(sysctl -n hw.ncpu)"
 
       # The job fails rather than publish a Node that lost what the daemon uses.
@@ -57,18 +97,10 @@ jobs:
         run: |
           node=out/Release/node
           $node --version
-          $node -e '
-            const assert = require("node:assert")
-            assert.strictEqual(process.versions.node, process.env.NODE_VERSION)
-            assert.deepStrictEqual(Intl.Collator.supportedLocalesOf(["zh", "en"]), ["zh", "en"])
-            assert.deepStrictEqual(["张", "李", "王"].sort(new Intl.Collator("zh").compare), ["李", "王", "张"])
-            assert.strictEqual(new Date(0).toLocaleDateString("zh-CN", { weekday: "long", timeZone: "UTC" }), "星期四")
-            assert.strictEqual(new Date(0).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" }), "Thursday")
-            assert.strictEqual([...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment("👩‍💻a")].length, 2)
-            assert.strictEqual("é".normalize("NFD").length, 2)
-            assert.ok(typeof require("node:crypto").createECDH === "function")
-            console.log("checks ok", process.arch, process.versions.icu)
-          '
+          printf '%s\n' "$CHECKS" | while IFS= read -r check; do
+            [ -n "$check" ] || continue
+            $node -e "const assert = require('node:assert'); $check" < /dev/null || { echo "::error::$check"; exit 1; }
+          done
           minos=$(otool -l "$node" | awk '/LC_BUILD_VERSION/{f=1} f && /minos/{print $2; exit}')
           echo "minos $minos"
           # The bundle's floor (electron-builder.yml · minimumSystemVersion).
@@ -89,8 +121,58 @@ jobs:
           name: node-darwin-${{ matrix.arch }}
           path: node-v${{ env.NODE_VERSION }}-darwin-${{ matrix.arch }}.tar.xz
 
+  linux:
+    runs-on: ubuntu-latest
+    container: quay.io/pypa/manylinux_2_28_x86_64
+    timeout-minutes: 340
+    steps:
+      - name: Source, checked against nodejs.org's sum
+        run: |
+          curl -sfL --retry 3 -o node.tar.xz "https://nodejs.org/dist/v$NODE_VERSION/node-v$NODE_VERSION.tar.xz"
+          echo "$NODE_SOURCE_SHA256  node.tar.xz" | sha256sum -c
+          tar -xJf node.tar.xz
+
+      - name: Build
+        working-directory: node-v${{ env.NODE_VERSION }}
+        run: |
+          export PATH="/opt/python/cp312-cp312/bin:$PATH"
+          gcc --version | head -1
+          python3 -c "$KEEP_BREAK_RULES"
+          python3 configure.py $CONFIGURE
+          make -j"$(nproc)" PYTHON=python3
+
+      - name: Check
+        working-directory: node-v${{ env.NODE_VERSION }}
+        run: |
+          node=out/Release/node
+          $node --version
+          printf '%s\n' "$CHECKS" | while IFS= read -r check; do
+            [ -n "$check" ] || continue
+            $node -e "const assert = require('node:assert'); $check" < /dev/null || { echo "::error::$check"; exit 1; }
+          done
+          # nodejs.org's floors for this version: glibc 2.28, GLIBCXX_3.4.25.
+          top() { objdump -T "$node" | grep -oE "$1[0-9.]+" | sed "s/$1//" | sort -V | tail -1; }
+          echo "glibc $(top GLIBC_) libstdc++ $(top GLIBCXX_)"
+          [ "$(printf '%s\n2.28\n' "$(top GLIBC_)" | sort -V | tail -1)" = 2.28 ]
+          [ "$(printf '%s\n3.4.25\n' "$(top GLIBCXX_)" | sort -V | tail -1)" = 3.4.25 ]
+
+      - name: Pack
+        run: |
+          name="node-v$NODE_VERSION-linux-x64"
+          mkdir -p "$name/bin"
+          cp "node-v$NODE_VERSION/out/Release/node" "$name/bin/node"
+          cp "node-v$NODE_VERSION/LICENSE" "$name/LICENSE"
+          tar -cJf "$name.tar.xz" "$name"
+          sha256sum "$name.tar.xz"
+          ls -l "$name/bin/node" "$name.tar.xz"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: node-linux-x64
+          path: node-v${{ env.NODE_VERSION }}-linux-x64.tar.xz
+
   publish:
-    needs: build
+    needs: [mac, linux]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -109,5 +191,5 @@ jobs:
             gh release create "$RELEASE_TAG" node-v*.tar.xz SHASUMS256.txt -R "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" --prerelease --latest=false \
               --title "Node $NODE_VERSION (ICU: en, zh) for the daemon" \
-              --notes "Built by .github/workflows/node-runtime.yml from nodejs.org's source (sha256 $NODE_SOURCE_SHA256), --with-intl=small-icu --with-icu-locales=en,zh. Pinned by scripts/node-runtime.cjs. Not an app release."
+              --notes "Built by .github/workflows/node-runtime.yml from nodejs.org's source (sha256 $NODE_SOURCE_SHA256), $CONFIGURE, with ICU's break rules kept. Pinned by scripts/node-runtime.cjs. Not an app release."
           fi

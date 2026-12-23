@@ -142,7 +142,7 @@ export function createRelayHttp(deps: {
   /**
    * WHICH DOORS ARE REALLY THERE — the downlink each name is held by, and when
    * that name last PROVED both its halves by answering a ping on its uplink.
-   * The rule and its scar tissue live in relay-link.ts, because the owner's
+   * The rule and its scar tissue live in relay/src/link.ts, because the owner's
    * own canvas is held open the same way.
    */
   const live: LinkPulse = new LinkPulse({

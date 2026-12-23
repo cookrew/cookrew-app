@@ -199,9 +199,6 @@ export interface AccountStatus {
  */
 export type UsernameCheck = 'free' | 'taken' | 'retired' | 'invalid' | 'reserved' | 'unknown'
 
-/** The password meter's three words. */
-export type PasswordStrength = 'weak' | 'ok' | 'strong'
-
 /**
  * Fifteen minutes, on by default (ruling 2026-09-06).
  *
@@ -210,22 +207,6 @@ export type PasswordStrength = 'weak' | 'ok' | 'strong'
  * is a card that promises fifteen while the timer waits twenty.
  */
 export const DEFAULT_LOCK_AFTER_MS = 900_000
-
-/**
- * What the idle-lock delay may be set to.
- *
- * A CLOSED LIST, not a number field: the setting is a security posture, and
- * "how many minutes" typed free-hand invites both a 0 that silently means off
- * and a 600 nobody meant. Off is one of the choices, spelled, so turning it off
- * is a thing you PICK rather than a value you clear.
- */
-export const LOCK_CHOICES = [
-  { ms: 60_000, label: '1 min' },
-  { ms: 300_000, label: '5 min' },
-  { ms: DEFAULT_LOCK_AFTER_MS, label: '15 min' },
-  { ms: 1_800_000, label: '30 min' },
-  { ms: 0, label: 'off' },
-] as const
 
 /** The floor. Twelve, stated once, read by the field and by the claim. */
 export const MIN_PASSWORD = 12
@@ -270,27 +251,6 @@ export function normaliseUsername(raw: string): string {
 
 export function isValidUsername(raw: string): boolean {
   return usernameProblem(raw) === 'ok'
-}
-
-/** How many of lower / upper / digit / other the password draws on. */
-function classesIn(password: string): number {
-  const classes = [/[a-z]/, /[A-Z]/, /[0-9]/, /[^a-zA-Z0-9]/]
-  return classes.filter((re) => re.test(password)).length
-}
-
-/**
- * The meter, with no dictionary behind it.
- *
- * Length first, because length is what a person can act on: "use twelve" is
- * advice; "raise your entropy" is not. Three character classes reaches STRONG
- * at the floor so a deliberately mixed twelve is not talked down to, and a
- * long sentence reaches it on length alone — which is the advice the sheet
- * actually gives ("a sentence works").
- */
-export function passwordStrength(password: string): PasswordStrength {
-  if (password.length < MIN_PASSWORD) return 'weak'
-  if (password.length >= 16 || classesIn(password) >= 3) return 'strong'
-  return 'ok'
 }
 
 /** Why an account operation refused, in the vocabulary the registry uses. */

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import {
   blocksResume,
   holderOf,
-  isSessionHeldError,
   liveSessionHolders,
   planHeldSessionFork,
   type LiveSessionFs,
@@ -218,19 +217,3 @@ describe('blocksResume', () => {
   })
 })
 
-describe('isSessionHeldError', () => {
-  it('recognises claude\u2019s own refusal, verbatim', () => {
-    expect(
-      isSessionHeldError(
-        `Error: Session ${FORGE} is currently running as a background agent (bg). ` +
-          'Use `claude agents` to find and attach to it, or add --fork-session to branch off a copy.'
-      )
-    ).toBe(true)
-    expect(isSessionHeldError('Session x is currently running as a terminal')).toBe(true)
-  })
-
-  it('does not fire on ordinary output', () => {
-    expect(isSessionHeldError('running as expected')).toBe(false)
-    expect(isSessionHeldError('')).toBe(false)
-  })
-})

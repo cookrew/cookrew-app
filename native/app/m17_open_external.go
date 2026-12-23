@@ -2,7 +2,6 @@ package app
 
 import (
 	"net/url"
-	"regexp"
 	"strconv"
 	"strings"
 
@@ -20,8 +19,6 @@ var m17RenderableFile = map[string]bool{
 	"txt": true, "md": true, "log": true, "csv": true, "json": true, "xml": true, "yaml": true, "yml": true,
 	"png": true, "jpg": true, "jpeg": true, "gif": true, "webp": true, "svg": true, "avif": true, "bmp": true, "ico": true,
 }
-
-var m17SchemeRe = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9+.\-]*:`)
 
 // m17CanonicalExternalURL is external-url.ts · canonicalExternalUrl: the href
 // to hand over, or "" when nothing may be.

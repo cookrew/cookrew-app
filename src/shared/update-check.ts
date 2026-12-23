@@ -1,29 +1,24 @@
 /**
  * THE UPDATE CHECK'S WORDS AND RULES.
  *
- * A build that can install itself downloads a found release in the background
- * and offers a restart. One that cannot, an unsigned Mac build above all, gets a
- * row that opens the release page. Nothing ever restarts on its own, and a
- * failed download falls back to the page. Main does the work (main/update-check.ts).
+ * Main looks (main/update-check.ts) and says what it found; its row opens the
+ * release page. A native shell that can install releases downloads the found one
+ * and offers a restart over it (native/app/update_install.go).
  */
 
 export const RELEASES_API = 'https://api.github.com/repos/cookrew/cookrew-app/releases/latest'
 const RELEASE_PAGES = 'https://github.com/cookrew/cookrew-app/releases/'
-
 
 export interface UpdateRelease {
   readonly version: string
   readonly url: string
 }
 
-/** How the found release reaches this machine. */
-export type UpdateInstall = 'page' | 'downloading' | 'ready'
-
 export interface UpdateStatus {
   readonly on: boolean
-  /** This build can install its own updates. */
-  readonly auto: boolean
-  readonly install: UpdateInstall
+  /** Main installs nothing: the native shell fills these two in for the row it draws. */
+  readonly auto: false
+  readonly install: 'page'
   /** A release newer than this build, while the check is on. */
   readonly available: UpdateRelease | null
 }
@@ -53,10 +48,3 @@ export function readRelease(raw: unknown): UpdateRelease | null {
   return parseUpdateRelease({ version: r.tag_name.replace(/^v/, ''), url: r.html_url })
 }
 
-/** A status off the bridge: the menu draws from it, so it is read, never trusted as shaped. */
-export function parseUpdateStatus(raw: unknown): UpdateStatus | null {
-  const s = raw as { on?: unknown; auto?: unknown; install?: unknown; available?: unknown } | null
-  if (typeof s?.on !== 'boolean') return null
-  const install = s.install === 'downloading' || s.install === 'ready' ? s.install : 'page'
-  return { on: s.on, auto: s.auto === true, install, available: parseUpdateRelease(s.available) }
-}

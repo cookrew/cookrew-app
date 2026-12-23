@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { mkdirSync, renameSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { confinedSpawn, safeSegment, seatbeltProfile, serviceRoot, sessionSegment } from './session-sandbox'
+import { safeSegment, seatbeltProfile, serviceRoot, sessionSegment } from './session-sandbox'
 import { grantable, sessionEnv } from './session-env'
 import { ownerSecretPaths, sessionsRootOf } from './owner-secrets'
 
@@ -35,12 +35,6 @@ import { ownerSecretPaths, sessionsRootOf } from './owner-secrets'
  * would pour the owner's environment back through the hole this just closed.
  */
 
-/** A terminal's spawn as the pty layer would run it, before confinement. */
-export interface RawSpawn {
-  file: string
-  args: readonly string[]
-}
-
 /** Everything the served transform needs about the session it spawns into. */
 export interface ServedSpawnContext {
   /** The sessions root base (`~/.cookrew`). Sibling sessions live under it. */
@@ -58,15 +52,6 @@ export interface ServedSpawnContext {
   gatewayPorts?: readonly number[]
   /** Loopback ports the owner lent this service (service-grants.ts); every other one is denied. */
   loopbackPorts?: readonly number[]
-}
-
-/** A confined spawn: the wrapped command, the scrubbed env, and the profile it uses. */
-export interface ServedSpawn {
-  file: string
-  args: string[]
-  env: Record<string, string>
-  /** Where the Seatbelt profile was written. */
-  profilePath: string
 }
 
 /** The env + written profile a served spawn needs, without wrapping a command. */
@@ -194,12 +179,3 @@ export function servedConfinement(
   return { env, profilePath, profileDigest: profileDigest(profile) }
 }
 
-export function servedSpawn(
-  raw: RawSpawn,
-  ctx: ServedSpawnContext,
-  writeProfile: ProfileWriter = defaultWriter
-): ServedSpawn {
-  const { env, profilePath } = servedConfinement(ctx, writeProfile)
-  const wrapped = confinedSpawn(profilePath, raw.file, raw.args)
-  return { file: wrapped.file, args: wrapped.args, env, profilePath }
-}

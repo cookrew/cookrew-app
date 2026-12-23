@@ -1,35 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  sessionIdFromCommandLine,
   resolveCallerTerminalId
 } from '../src/shared/caller-identity'
-
-describe('sessionIdFromCommandLine — reading a claude session out of an argv', () => {
-  it('finds a --session-id', () => {
-    expect(
-      sessionIdFromCommandLine('claude.exe --session-id 413c8c39-60cf-4d5a-8fb2-961f1445bfee')
-    ).toBe('413c8c39-60cf-4d5a-8fb2-961f1445bfee')
-  })
-
-  it('finds a --resume, which is the same fact spelled differently', () => {
-    expect(
-      sessionIdFromCommandLine(
-        'claude --permission-mode bypassPermissions --resume ca205777-aabe-4984-84f0-041a19fe8d02'
-      )
-    ).toBe('ca205777-aabe-4984-84f0-041a19fe8d02')
-  })
-
-  it('answers null when the argv carries no session', () => {
-    expect(sessionIdFromCommandLine('zsh -l')).toBeNull()
-    expect(sessionIdFromCommandLine('')).toBeNull()
-  })
-
-  it('refuses anything that is not a uuid, rather than guessing', () => {
-    // A loose match here would let an unrelated flag value become an identity.
-    expect(sessionIdFromCommandLine('claude --session-id not-a-uuid')).toBeNull()
-    expect(sessionIdFromCommandLine('claude --session-id 413c8c39')).toBeNull()
-  })
-})
 
 const NODES = [
   { id: 'node-cookrew', claudeSessionId: '413c8c39-60cf-4d5a-8fb2-961f1445bfee' },

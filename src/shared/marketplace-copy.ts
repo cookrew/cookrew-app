@@ -541,34 +541,6 @@ export function denialCopy(
   return { title: at('title'), body: at('body'), action: at('action') }
 }
 
-/**
- * `denialCopy` for a caller that may not hold every fact a sentence names.
- *
- * A served door sends a reason and nothing else — no date, no seat counts, no
- * version range — and `fillCopy` throws on a brace nobody filled, which in a
- * sheet is a refusal that paints nothing at all. Here each part is filled on
- * its own, and a part missing its facts falls back to the plain statement of
- * what did not happen. The ACTION keeps its own label whenever it can: a
- * button must go on saying what it does even when the sentence above it had
- * to be the general one.
- */
-export function denialCopyLenient(
-  reason: string,
-  remedy: string | undefined,
-  vars: Readonly<Record<string, string | number>> = {}
-): { title: string; body: string; action: string } {
-  if (!(`mkt.denied.${reason}.title` in MKT_DENIED_REASONS)) return unknownDenialCopy(remedy)
-  const plain = unknownDenialCopy(undefined)
-  const part = (suffix: 'title' | 'body' | 'action'): string => {
-    try {
-      return fillCopy(MKT_DENIED_REASONS[`mkt.denied.${reason}.${suffix}` as MktDeniedReasonId], vars)
-    } catch {
-      return plain[suffix]
-    }
-  }
-  return { title: part('title'), body: part('body'), action: part('action') }
-}
-
 /** A verification refusal, resolved from the token the installer returned. */
 export function blockedCopy(
   reason: string,

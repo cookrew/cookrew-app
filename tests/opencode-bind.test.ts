@@ -4,7 +4,6 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   OPENCODE_SPAWN_WINDOW_MS,
-  isOpenCodeCommand,
   mintOpencodeSessionId,
   opencodeSessionExists,
   opencodeSessionFileExists,
@@ -20,14 +19,6 @@ function session(base: string, proj: string, id: string, directory: string, crea
   mkdirSync(dir, { recursive: true })
   writeFileSync(path.join(dir, `${id}.json`), JSON.stringify({ id, directory, projectID: proj, title: 't', time: { created, updated: created } }))
 }
-
-describe('isOpenCodeCommand', () => {
-  it('matches opencode only', () => {
-    expect(isOpenCodeCommand('opencode')).toBe(true)
-    expect(isOpenCodeCommand('  opencode --model x')).toBe(true)
-    expect(isOpenCodeCommand('codex')).toBe(false)
-  })
-})
 
 describe('resolveOpencodeSession (binder)', () => {
   it('binds the newest cwd-matching session in the spawn window', () => {

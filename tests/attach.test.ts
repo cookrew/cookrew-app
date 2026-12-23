@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import {
-  buildAttachmentPaste,
   sanitizeAttachmentName,
   shellQuotePath
 } from '../src/shared/attach'
@@ -22,22 +21,6 @@ describe('shellQuotePath', () => {
     expect(shellQuotePath('/tmp/a\x1b[31mred')).toBe('/tmp/a\\[31mred')
     expect(shellQuotePath('/tmp/line\nbreak\rname')).toBe('/tmp/linebreakname')
     expect(shellQuotePath('/tmp/del\x7fchar')).toBe('/tmp/delchar')
-  })
-})
-
-describe('buildAttachmentPaste', () => {
-  it('wraps quoted paths in a single bracketed paste with a trailing space', () => {
-    expect(buildAttachmentPaste(['/tmp/a.txt'])).toBe('\x1b[200~/tmp/a.txt \x1b[201~')
-  })
-
-  it('joins multiple paths with spaces', () => {
-    expect(buildAttachmentPaste(['/tmp/a.txt', '/tmp/b c.png'])).toBe(
-      '\x1b[200~/tmp/a.txt /tmp/b\\ c.png \x1b[201~'
-    )
-  })
-
-  it('returns an empty string for no paths', () => {
-    expect(buildAttachmentPaste([])).toBe('')
   })
 })
 

@@ -6,9 +6,7 @@ import {
   lastSeenWords,
   LINUX_NO_XDOTOOL,
   WINDOWS_NO_HAND,
-  parseCardControl,
   XDOTOOL_INSTALL,
-  parseRemoteState,
   remoteView,
   restartConfirm,
   type RemoteBuild,
@@ -237,23 +235,10 @@ describe('a build listed under what started it', () => {
     expect(read('needs-screen-recording', packaged)).not.toContain('started')
   })
 
-  it('survives the wire, and a bad value is dropped rather than drawn', () => {
-    const state = { id: 'needs-screen-recording', platform: 'darwin', build: fromTerminal, then: null, detail: null, lastSeenAt: null, until: null, waiting: false }
-    expect(parseRemoteState(state)?.build.startedFrom).toBe('iTerm')
-    expect(parseRemoteState({ ...state, build: { ...fromTerminal, startedFrom: 7 } })?.build.startedFrom).toBeNull()
-  })
 })
 
 describe('a PC under the MyGo app', () => {
   const pc = (id: RemoteStateId, more: Partial<RemoteState> = {}): RemoteState => state(id, { platform: 'win32', ...more })
-
-  it('is read off the wire, and a platform nobody shares from still is not', () => {
-    const wire = { ...pc('ready') }
-    expect(parseRemoteState(wire)?.platform).toBe('win32')
-    expect(parseRemoteState({ ...wire, platform: 'freebsd' })).toBeNull()
-    expect(parseCardControl({ switchOn: true, machine: 'win32' })?.machine).toBe('win32')
-    expect(parseCardControl({ switchOn: true, machine: 'freebsd' })?.machine).toBe('darwin')
-  })
 
   it('says PC, needs someone there to unlock it, and has no Settings page for its hand', () => {
     expect(remoteView(pc('ready'), 'away').sentence).toBe('The screen of this PC can be shared.')

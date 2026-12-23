@@ -4,7 +4,6 @@
 import { describe, expect, it } from 'vitest'
 import { LayoutDocument, type CaptureOutcome } from '../src/main/layout/layout-capture'
 import { LayoutImages } from '../src/main/layout/layout-images'
-import { scrubValue } from '../src/main/layout/layout-secrets'
 import { fakeSnapshot, input, page, text, type FakeNode } from './support/layout-snapshot-fixture'
 
 const SENTINEL = 'Zq9-SENTINEL-pw-41'
@@ -154,11 +153,6 @@ describe('echoes', () => {
     expect(said).not.toContain(SENTINEL)
     expect(said).not.toContain(SENTINEL.slice(0, 6))
     expect(said).toContain('you typed')
-  })
-
-  it('scrubValue keeps short values to their own field (under 4 characters is not searched)', () => {
-    expect(scrubValue('abc abcdef', 'abc')).toBe('abc abcdef')
-    expect(scrubValue('xx abcdzz', 'abcdef')).toBe('xx ••••zz')
   })
 
   it('a hidden field value is not an echo: the page own words are kept', () => {

@@ -1,4 +1,3 @@
-import type { LiveValues } from './launch-settings'
 import { codexInstallLine } from './route-lines'
 
 /**
@@ -54,68 +53,3 @@ export function harnessLines(os: GuideOs | null, arch: string | null): HarnessLi
   ]
 }
 
-export type GuideStepId = 'computers' | 'agents' | 'model' | 'use'
-
-export interface GuideStep {
-  readonly id: GuideStepId
-  readonly done: boolean | null
-  /** What stands in the way, when something does. */
-  readonly blocked: string | null
-}
-
-export interface GuideFacts {
-  readonly signedIn: boolean
-  /** The account's OTHER desktops. */
-  readonly desktops: readonly GuideDesktop[]
-  /** This computer's Magpie has a model to route to. */
-  readonly modelHere: boolean | null
-  readonly switches: LiveValues | null
-}
-
-export function guideSteps(facts: GuideFacts): GuideStep[] {
-  const remoteOn = facts.switches?.magpie === true && facts.switches.magpieRemote === true
-  const used = facts.desktops.some((d) => d.providerId !== null)
-  return [
-    { id: 'computers', done: facts.signedIn && facts.desktops.length > 0, blocked: facts.signedIn ? null : DEVICES_COPY.SIGN_IN_FIRST },
-    // An agent on another computer cannot be seen from here: this step is never marked done for it.
-    { id: 'agents', done: false, blocked: null },
-    { id: 'model', done: used ? true : facts.modelHere, blocked: null },
-    { id: 'use', done: used, blocked: remoteOn ? null : DEVICES_COPY.SWITCHES_FIRST }
-  ]
-}
-
-export const DEVICES_COPY = {
-  HEAD: 'Your computers',
-  LEDE: 'Log into a model on one computer. Every other computer of yours uses it, through an encrypted link only your computers can read.',
-  SIGN_IN_FIRST: 'Sign in first: your computers find each other through your account.',
-  SWITCHES_FIRST: 'Turn on Magpie and Magpie remote in Launch settings, here and on the computer that has the model.',
-  STEP_COMPUTERS: '1 · Add your computers',
-  STEP_COMPUTERS_DOES: 'Sign in to the same account on each one. Add a computer gives a one-time code to type on the new one.',
-  ADD: 'Add a computer',
-  SIGN_IN: 'Sign in',
-  THIS: 'This computer',
-  NONE: 'No other computer on this account yet.',
-  ONLINE: 'online',
-  OFFLINE: 'offline',
-  STEP_AGENTS: '2 · Put an agent on each',
-  STEP_AGENTS_DOES: 'Run one of these on that computer, in any terminal. Nothing in them is a key.',
-  NO_LINE: 'Install it by hand on this system.',
-  COPY: 'Copy',
-  COPIED: 'Copied',
-  RUN_HERE: 'Run here',
-  SET_UP: 'Set up, step by step',
-  ADD_MORE: 'Another computer joins with a one-time code.',
-  NOT_IN_USE: 'Its Magpie is not in use here.',
-  STEP_MODEL: '3 · Log into a model on one computer',
-  STEP_MODEL_DOES: 'Pick one computer, usually the one that is always on, and connect an AI account there. The others do not need one.',
-  MODEL_ABOVE: 'On that computer, use Connect an AI account above.',
-  MODEL_ROUTING: 'On that computer, open Routing and connect an AI account.',
-  STEP_USE: '4 · Use it from the others',
-  STEP_USE_DOES: 'Each other computer that is online connects by itself while Magpie remote is on, with a key of its own and a daily cap; nobody copies a key. One you stop using stays stopped until you press Use its Magpie.',
-  USE: 'Use its Magpie',
-  USING: (providerId: string): string => `In use · models as ${providerId}/…`,
-  CONNECTING: 'Connecting…',
-  STOP: 'Stop using',
-  NOT_SEALED: 'This computer has no keychain, so the key from the other computer is kept in a file only you can read, not encrypted.',
-  NO_FORWARDER: 'Another program holds port 3428 on this computer, so other computers’ Magpies cannot be used until it is free.'
-} as const

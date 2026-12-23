@@ -9,14 +9,6 @@ import (
 // its face (pet-morph.ts) and where the stage ends (stage-floor.ts): the
 // geometry, as numbers. Checked against the renderer: pet_oracle_test.go.
 
-const (
-	petInsetTop, petInsetSide, petInsetBottom = 78.0, 14.0, 12.0
-	petLaneWide, petLaneNarrow                = 56.0, 0.0
-	petNarrowPX, petSnapPX                    = 900.0, 90.0
-	petPhonePX, petStripPX                    = 700.0, 44.0
-	petStripFace, petStripStep                = 28.0, 16.0
-)
-
 // stripPage is one page of the strip's row: the next size faces, how many are behind, and whether it is the last.
 func stripPage(total, size, page int) (start, end, rest int, last bool) {
 	per := max(1, size)

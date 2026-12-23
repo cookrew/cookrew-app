@@ -96,18 +96,6 @@ export function registryClaimsFor(token: string, aud: string, now: number): Regi
   return { sub: claims.sub, scope: 'call', exp: claims.exp, aud: claims.aud }
 }
 
-/** The pure check: signature under `jwk`, then the claims, for `aud`, at `now`. */
-export function verifyRegistryToken(
-  token: string,
-  jwk: Record<string, unknown>,
-  aud: string,
-  now: number
-): { sub: string } | null {
-  if (!registrySignatureHolds(token, jwk)) return null
-  const claims = registryClaimsFor(token, aud, now)
-  return claims === null ? null : { sub: claims.sub }
-}
-
 /**
  * The verifier a door holds: one cached key, refreshed after an hour, and
  * refetched ONCE when a signature fails — a registry that rotated its key

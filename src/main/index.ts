@@ -299,7 +299,7 @@ import {
 } from './agent-tuning'
 import type { AgentTuning, TuneKnob } from '../shared/agent-tuning'
 import { relaunchInPlace, type RelaunchDeps } from './agent-relaunch'
-import { MAC_VIEWER, restartConfirm, type RemoteBuild, type ViewerWho } from '../shared/remote-access'
+import { MAC_VIEWER, type RemoteBuild, type ViewerWho } from '../shared/remote-access'
 import { parseUseUrl } from '../shared/use-url'
 import { listMacScreens, macKeystrokes, readMacListedApp, readMacSession } from './mac-bridge'
 import { linuxScreenRefusal } from './linux-screen'
@@ -309,13 +309,12 @@ import { shellFrameEncoderFor } from './shell-image'
 import { shellStreamerFor } from './shell-stream'
 import { shellFocusReaderFor } from './shell-focus'
 import { createRemoteDesk, remoteGate } from './remote-desk'
-import { createUpdateCheck } from './update-check'
+import { createUpdateCheck, shellInstallsUpdates } from './update-check'
 import { createUnlockDoor, loadUnlockKey, unlockMissesFile } from './remote-unlock'
 import { admissionEpoch, createRememberedUnlocks } from './unlock-remembered'
 import { createUnlockGrantDoor } from './unlock-grant'
 import type { SealKeyPair } from '../shared/relay-seal'
 import { fingerprintOfDigest } from '../shared/key-fingerprint'
-import { electronUpdateInstaller, shellInstallsUpdates } from './update-install'
 import type { UpdateStatus } from '../shared/update-check'
 import { commandRun, createSessionReader, linuxSession, remoteBuild, remoteSettingsFile } from './remote-probe'
 import { createRemoteTray } from './remote-tray'
@@ -11670,16 +11669,14 @@ function registerIpc(handlers: RestoreHandlers): void {
   ipcMain.handle('telemetry:status', () => telemetryStatus())
   ipcMain.handle('telemetry:set', (_e, on: unknown) => (typeof on === 'boolean' ? setTelemetryOn(on) : telemetryStatus()))
   // And the update check's (UpdateRow.tsx). Packaged only, so a source build answers null and shows no row.
-  // Under the native shell the shell installs (shellInstallsUpdates): main looks, with no installer.
-  const shellUpdates = shellInstallsUpdates(app)
-  const updateCheck = app.isPackaged || shellUpdates
+  // It only looks: the native shell installs (native/core/update).
+  const updateCheck = app.isPackaged || shellInstallsUpdates(app)
     ? createUpdateCheck({
         version: app.getVersion(),
         file: path.join(cookrewHome(), 'update-check.json'),
         // Electron's own stack, not Node's: it honours the system proxy.
         fetch: (url, init) => net.fetch(url, init),
-        publish: publishUpdateStatus,
-        installer: shellUpdates ? undefined : electronUpdateInstaller()
+        publish: publishUpdateStatus
       })
     : null
   const launchSettings = createLaunchSettings({ file: launchSettingsPath(), boot: launchBoot, signedIn: () => accounts.account() !== null })
@@ -11739,13 +11736,6 @@ function registerIpc(handlers: RestoreHandlers): void {
     const status = updateCheck.setOn(on)
     publishUpdateStatus(status)
     return status
-  })
-  // A restart ends the app, so the owner reads what it does to agents first.
-  ipcMain.handle('update:restart', async (event) => {
-    if (updateCheck === null || !ownerFrame(event) || !mainWindow) return false
-    const { title, sentence, yes } = restartConfirm(currentBuild(), 'here')
-    const { response } = await dialog.showMessageBox(mainWindow, { type: 'question', message: title, detail: sentence, buttons: [yes, 'Later'], defaultId: 0, cancelId: 1 })
-    return response === 0 && updateCheck.restart()
   })
   updateCheck?.start()
   // THE ZOOM NAVIGATOR'S DEVICES (zoom-fleet.ts): this desktop's fleet feed,

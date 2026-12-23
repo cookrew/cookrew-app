@@ -52,6 +52,13 @@ beforeEach(() => {
 })
 afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
+/** Every file under dir, by its path in it. */
+const filesIn = (dir: string): string[] =>
+  (readdirSync(dir, { recursive: true, withFileTypes: true }))
+    .filter((e) => e.isFile())
+    .map((e) => path.relative(dir, path.join(e.parentPath, e.name)).split(path.sep).join('/'))
+    .sort()
+
 /** What electron-builder packs for `--linux dir` with asar off. */
 function packed(): string {
   const out = path.join(dir, 'linux-unpacked')
@@ -64,6 +71,10 @@ function packed(): string {
   put(path.join(pty, 'bin', 'linux-x64-130', 'node-pty.node'), 'electron-rebuild copy')
   put(path.join(pty, 'prebuilds', 'darwin-arm64', 'pty.node'), 'mac')
   put(path.join(pty, 'prebuilds', 'win32-x64', 'pty.node'), 'windows')
+  // What npm's package and a rebuild leave beside what the loader reads.
+  for (const f of ['src/unixTerminal.ts', 'deps/winpty/README.md', 'third_party/conpty/OpenConsole.exe', 'lib/unixTerminal.test.js', 'build/Release/conpty.iobj', 'build/Makefile']) put(path.join(pty, f), 'not loaded')
+  for (const f of ['package.json', 'LICENSE', 'lib/index.js', 'lib/worker/conoutSocketWorker.js']) put(path.join(pty, f), 'kept')
+  put(path.join(out, 'resources', 'app', 'node_modules', 'node-addon-api', 'napi.h'), 'a header')
   put(path.join(out, 'resources', 'cli', 'cookrew'), '#!/bin/sh')
   put(path.join(out, 'resources', 'orch-line.mjs'), '')
   return out
@@ -99,11 +110,10 @@ describe.skipIf(!HAS_POSIX_MODES)('mygo-graft-linux: the folder', () => {
     // What the daemon reads at process.resourcesPath stays where it was.
     expect(existsSync(path.join(out, 'resources', 'cli', 'cookrew'))).toBe(true)
     expect(existsSync(path.join(out, 'resources', 'orch-line.mjs'))).toBe(true)
-    // node-pty: only this system's.
-    const pty = path.join(out, 'resources', 'app', 'node_modules', 'node-pty')
-    expect(existsSync(path.join(pty, 'bin'))).toBe(false)
-    expect(readdirSync(path.join(pty, 'prebuilds'))).toEqual([])
-    expect(existsSync(path.join(pty, 'build', 'Release', 'pty.node'))).toBe(true)
+    // node-pty: its loader, and one copy of this system's native file.
+    expect(filesIn(path.join(out, 'resources', 'app', 'node_modules'))).toEqual(
+      ['LICENSE', 'build/Release/pty.node', 'lib/index.js', 'lib/worker/conoutSocketWorker.js', 'package.json'].map((f) => `node-pty/${f}`)
+    )
   })
 
   it('refuses an asar pack: a plain node reads none', () => {

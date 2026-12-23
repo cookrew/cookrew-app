@@ -208,7 +208,3 @@ export function planHeldSessionFork(
   return { command: `${command} --fork-session --session-id ${forkedTo}`, forkedTo }
 }
 
-/** Claude's own refusal, as it appears in a pane. */
-export function isSessionHeldError(output: string): boolean {
-  return /is currently running as a (background agent|terminal)/i.test(output)
-}

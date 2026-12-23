@@ -6,7 +6,7 @@ import { forkClaudeSession } from '../src/main/claude-fork'
 import { rekeyPinsByUuid } from '../src/main/pin-rekey'
 import { parseClaudeTrace, traceIndexOf } from '../src/shared/trace-blocks'
 import type { TurnRecord } from '../src/shared/turn'
-import { cutVersionPin, pinAnchors, type VersionPinRecord } from '../src/shared/version-pin'
+import { cutVersionPin, type VersionPinRecord } from '../src/shared/version-pin'
 
 // THE BUG CLASS. A compact rotates the session file, and the durable turn
 // ledger deliberately CONTINUES its numbering across the rotation (the owner's
@@ -135,42 +135,11 @@ describe('trace index carries the block identity to the renderer', () => {
 // and tests/stream-reducer.test.ts (the folding).
 
 describe('version pins anchor by checkpoint uuid', () => {
-  const rows = [
-    { index: 1, id: 'u101' },
-    { index: 2, id: 'u102' },
-    { index: 3, id: 'u103' }
-  ]
-
   it('cutVersionPin stores the uuid it was cut at', () => {
     const pin = cutVersionPin([], { atIndex: 5, atUuid: 'u103', scrollLine: 0, cutAt: 1 })
     expect(pin.atUuid).toBe('u103')
   })
 
-  it('a pin whose ledger index lies on another session anchors by uuid', () => {
-    // Cut at ledger T5 == u103 == rail row T3. Index lookup would miss (no
-    // row 5) or, worse, land on a row that is a different turn.
-    const pin: VersionPinRecord = { version: 1, atIndex: 5, atUuid: 'u103', scrollLine: 0, cutAt: 1 }
-    const anchors = pinAnchors([pin], rows)
-    expect(anchors).toHaveLength(1)
-    expect(anchors[0].frac).toBeCloseTo(2 / 3)
-  })
-
-  it('uuid wins over a colliding index', () => {
-    // atIndex 2 exists among the rows but names a DIFFERENT turn than the
-    // pin's uuid. The uuid is the identity; the index is a stale label.
-    const pin: VersionPinRecord = { version: 1, atIndex: 2, atUuid: 'u103', scrollLine: 0, cutAt: 1 }
-    expect(pinAnchors([pin], rows)[0].frac).toBeCloseTo(2 / 3)
-  })
-
-  it('a legacy pin with no uuid keeps its index anchoring', () => {
-    const pin: VersionPinRecord = { version: 1, atIndex: 2, scrollLine: 0, cutAt: 1 }
-    expect(pinAnchors([pin], rows)[0].frac).toBeCloseTo(1 / 3)
-  })
-
-  it('a uuid absent from the drawn rows is omitted, never guessed', () => {
-    const pin: VersionPinRecord = { version: 1, atIndex: 1, atUuid: 'u001', scrollLine: 0, cutAt: 1 }
-    expect(pinAnchors([pin], rows)).toHaveLength(0)
-  })
 })
 
 describe('rekeyPinsByUuid — the re-key refuseRenumber has been demanding', () => {

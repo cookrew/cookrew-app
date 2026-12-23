@@ -1,6 +1,6 @@
 import { DEMO, figure } from './site-frames'
 import { esc, page, type Page } from './site-shell'
-import { compare, definition, features, GITHUB_REPO, listedFeatures, type FeatureSpec } from './site-content'
+import { definition, features, GITHUB_REPO, listedFeatures, type FeatureSpec } from './site-content'
 import { local, tr } from './site-lang'
 import { breadcrumbs, faqPage, organization, webPage } from './site-seo'
 
@@ -68,17 +68,3 @@ ${visual ? `<section><div class="wrap">
   )
 }
 
-export function compareTable(): string {
-  return `<table class="cmp"><caption>${tr('Chat tab, single agent CLI, or Cookrew — what each can do (2026-11)', '聊天标签页、单个 agent CLI 还是 Cookrew——各自能做什么（2026-11）')}</caption><thead><tr><th></th><th>${tr('A chat tab', '聊天标签页')}</th><th>${tr('One CLI agent', '单个 CLI agent')}</th><th>Cookrew</th></tr></thead><tbody>${compare().map(
-    (r) => `<tr><th scope="row">${esc(r.question)}</th><td>${esc(r.chat)}</td><td>${esc(r.singleAgent)}</td><td><b>${esc(r.cookrew)}</b></td></tr>`
-  ).join('')}</tbody></table>`
-}
-
-/**
- * Every listed feature as a card: its title and one line. No picture: the
- * front page's figures are each shown once, in the pillars, and a feature's
- * own page carries its pictures.
- */
-export function featuresGrid(): string {
-  return `<div class="grid">${listedFeatures().map((f) => `<div class="card"><h3><a href="${local(`/features/${f.slug}`)}">${esc(f.title)}</a></h3><p>${esc(f.short)}</p></div>`).join('')}</div>`
-}

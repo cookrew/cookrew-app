@@ -317,9 +317,7 @@ func (s *Store) pressUpdate(press string, st *UpdateStatus) {
 		// The shell's installer holds it: its own question, then its own swap (update_install.go).
 		if s.Updater != nil && s.shell.upd.auto {
 			s.askRestartToUpdate()
-			break
 		}
-		s.act(func(ctx context.Context) { u.RestartToUpdate(ctx) })
 	}
 	s.moreOpen = false
 }

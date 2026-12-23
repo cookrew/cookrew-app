@@ -260,8 +260,8 @@ export function runGates(tree, { build = false } = {}) {
     })
     const first = vitestRun({ tree, sandboxed, scratch, files: [] })
     const again = [1, 2].reduce((left) => retryFailed({ tree, sandboxed, scratch, failures: left }), first.failures)
-    const built = !build || sandboxed('npx', ['electron-vite', 'build']).ok
-    return { failures: [...types, ...again, ...(built ? [] : ['electron-vite build failed'])], active: first.active }
+    const built = !build || sandboxed('npm', ['run', 'build']).ok
+    return { failures: [...types, ...again, ...(built ? [] : ['the daemon build failed'])], active: first.active }
   } finally {
     rmSync(scratch, { recursive: true, force: true })
   }

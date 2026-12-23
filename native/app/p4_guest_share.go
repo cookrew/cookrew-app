@@ -33,23 +33,6 @@ func (s *Store) p4ReportShare() {
 	}
 }
 
-// p4GuestSharing is the machine whose room's sheet is up over the guest: its
-// id, or "" (none asked, or the visit it was asked in is over).
-func (s *Store) p4GuestSharing() string {
-	g := s.p4Guest.sharing
-	if g == nil || s.p6.guest != g {
-		s.p4Guest.sharing = nil
-		return ""
-	}
-	return g.id
-}
-
-// p4GuestShareDone closes the sheet (RoomShareSheet's onClose).
-func (s *Store) p4GuestShareDone() {
-	s.p4Guest.sharing = nil
-	s.p7RoomSheetClose()
-}
-
 // p4GuestSheetOwner is the guest whose sheet the window's modal is, for the
 // sheet to name its machine: "" when the sheet was opened from a device's card.
 func (s *Store) p4GuestSheetOwner() string {

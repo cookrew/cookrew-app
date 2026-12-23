@@ -17,7 +17,7 @@ var p7Now = func() int64 { return time.Now().UnixMilli() }
 
 // p7Filter is agent-facets.ts · AgentFilter: OR within a facet, AND across.
 type p7Filter struct {
-	presets, roles, workspaceIDs, states []string
+	workspaceIDs []string
 }
 
 // p7DefaultFilter is defaultFilter: the board opens on the loaded workspace.
@@ -40,18 +40,6 @@ func p7NormalizePreset(preset string) string {
 		return v
 	}
 	return preset
-}
-
-// p7FacetItem is one chip: what it reads, how many, and (a workspace) its id.
-type p7FacetItem struct {
-	value, id string
-	count     int
-}
-
-// p7FacetGroup is one facet's chips and the filter field it toggles.
-type p7FacetGroup struct {
-	field *[]string
-	items []p7FacetItem
 }
 
 // p7Row is agent-rows.ts · AgentRow, over the board's own row.

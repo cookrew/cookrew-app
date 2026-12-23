@@ -25,8 +25,6 @@ const (
 	railDesignTop = 46.0
 	// The design's top bar (agents-pip-demo · .rh): its own strip, mono caps, a hairline under it.
 	railDesignHeadH = 30.0
-	// The hover controls' column at an artifact's left (the design's ⤢ / pin / grip).
-	railDesignCtlW = 26.0
 )
 
 // railDesignOverlay draws the design's panel OVER the Agents view (owner 12-09:

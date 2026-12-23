@@ -119,16 +119,6 @@ export function piLaunchOffer(options: LaunchOfferOptions = {}): LaunchOffer | n
   return { harness: 'pi', model: models.map((m) => m.ref), effort, effortFor: effortOverrides(levelsOf, effort) }
 }
 
-export function opencodeLaunchOffer(options: LaunchOfferOptions = {}): LaunchOffer | null {
-  const configHome = process.env.XDG_CONFIG_HOME ?? path.join(homedir(), '.config')
-  const config = readJson(options.opencodeConfig ?? path.join(configHome, 'opencode', 'opencode.json'))
-  const providers = isRecord(config) && isRecord(config.provider) ? config.provider : {}
-  const model = Object.entries(providers).flatMap(([provider, value]) =>
-    isRecord(value) && isRecord(value.models) ? Object.keys(value.models).map((id) => `${provider}/${id}`) : []
-  )
-  return model.length > 0 ? { harness: 'opencode', model, effort: [] } : null
-}
-
 /** The pick a new agent of this launch command can take, or null (a shell, a team, an unknown harness). */
 export function launchOfferFor(command: string, options: LaunchOfferOptions = {}): LaunchOffer | null {
   const harness = harnessFor(command)

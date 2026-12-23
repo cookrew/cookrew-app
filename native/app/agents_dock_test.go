@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -364,21 +363,6 @@ func TestAgentsDockMakesARoom(t *testing.T) {
 	r.settle()
 	if s.adock.room != nil || s.teams.device != nil {
 		t.Fatalf("back did not leave the room page")
-	}
-}
-
-// crowdDockWorkspaces gives this machine eight workspaces, as the owner's Mac has.
-func crowdDockWorkspaces(src *m17Fake) {
-	snap := src.fx.Machines[0].Snapshot
-	base := snap.Workspaces[0]
-	for i, n := range []string{"Cookrew Dev", "GOAT Team", "Playground", "Baymax Home", "Portfolio", "Dots Crafts"} {
-		ws := base
-		ws.ID, ws.Name = fmt.Sprintf("crowd-ws-%d", i), n
-		ws.Agents = append([]FleetAgent(nil), base.Agents[:1+i%len(base.Agents)]...)
-		for j := range ws.Agents {
-			ws.Agents[j].ID = fmt.Sprintf("%s-%d", ws.ID, j)
-		}
-		snap.Workspaces = append(snap.Workspaces, ws)
 	}
 }
 

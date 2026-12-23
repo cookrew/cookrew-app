@@ -78,8 +78,6 @@ type ConsoleApp struct {
 	unwatch func()
 	busy    bool
 	line    string
-	// canvasTop is where the Devices level's canvas starts, as last laid out (under the head, the notice and the gate).
-	canvasTop float64
 	// newer is the console page's build watch (m17_newer.go): a newer build out there.
 	newer m17Newer
 	// push is the account menu's notifications (m17_push.go).

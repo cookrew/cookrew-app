@@ -120,14 +120,6 @@ export function rankInbox(items: readonly InboxItem[], now: number): InboxRow[] 
   return rows.sort((a, b) => b.score - a.score || a.since - b.since || a.nodeName.localeCompare(b.nodeName))
 }
 
-/** "4 m", "2 h", "3 d" — the wait as the box prints it. */
-export function waitedFor(waitMinutes: number): string {
-  if (waitMinutes < 1) return 'now'
-  if (waitMinutes < 60) return `${Math.floor(waitMinutes)} m`
-  if (waitMinutes < 60 * 24) return `${Math.floor(waitMinutes / 60)} h`
-  return `${Math.floor(waitMinutes / (60 * 24))} d`
-}
-
 /** The WALL's view of a row (read-only scope): kind, card, waited-for — no reasons, no question, no brief, no proposal. */
 export interface WallInboxRow {
   nodeId: string

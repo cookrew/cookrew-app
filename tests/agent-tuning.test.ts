@@ -22,7 +22,6 @@ import {
   isTuneKnob,
   liveAsk,
   modelAliasOf,
-  tuneLine,
   tuneRailView,
   tuneValueOk,
   tuningTag,
@@ -87,10 +86,6 @@ describe('what a dial offers', () => {
     expect(tuneValueOk('effort', 'ludicrous')).toBe(false)
   })
 
-  it('spells the line the way the harness reads it', () => {
-    expect(tuneLine('model', 'opus')).toBe('/model opus')
-    expect(tuneLine('effort', 'xhigh')).toBe('/effort xhigh')
-  })
 })
 
 describe('reading a recorded model back', () => {

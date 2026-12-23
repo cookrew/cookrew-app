@@ -80,7 +80,3 @@ func (s *Store) teamToastView(c *ui.Context, k Ink, w, h float32) {
 // ── TeamGraphThumb.tsx: a team's shape as dots — dark square an agent,
 // amber circle a note, framed square a browser — cables dashed between.
 // A tap names an element and lights its cables. ──
-
-type graphThumb struct{ hot string }
-
-var thumbs = map[string]*graphThumb{}

@@ -12,8 +12,6 @@
  * own page), and the rule for an origin worth sending anybody to.
  */
 
-/** The fragment key. Read here and, on the companion, nowhere else. */
-export const PAIR_FRAGMENT = 'pair'
 export const CODE_FRAGMENT = 'code'
 
 /**
@@ -41,16 +39,3 @@ export const originOf = (raw: string): string | null => {
   }
 }
 
-/**
- * The token out of a fragment, or null.
- *
- * The inverse belongs beside the assembly so the two cannot drift: the
- * companion reads what this writes, and a test that round-trips them is the
- * only place the pair is checked together.
- */
-export const parsePairingFragment = (hash: string): string | null => {
-  const raw = hash.startsWith('#') ? hash.slice(1) : hash
-  if (raw.length === 0) return null
-  const found = new URLSearchParams(raw).get(PAIR_FRAGMENT)
-  return found ? found : null
-}

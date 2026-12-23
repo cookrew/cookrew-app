@@ -4,23 +4,23 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
-	"github.com/cookrew/cookrew-app/native/core/console/consoletest"
 	"net/http"
 	"net/url"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/cookrew/cookrew-app/native/core/console/consoletest"
 )
 
 const macID = "1f2e3d4c-5b6a-8798-a9b0-c1d2e3f40516"
 
 type page struct {
-	c        *Console
-	router   *MemRouter
-	mu       sync.Mutex
-	went     []string
-	scope    []string
-	navigate func(string)
+	c      *Console
+	router *MemRouter
+	mu     sync.Mutex
+	went   []string
+	scope  []string
 }
 
 func (p *page) lastNavigation() string {

@@ -87,42 +87,6 @@ export function signedPayload(manifest: PresetManifest): string {
 export const PRESET_VERSION_HEADER = 'x-cookrew-preset-version'
 
 /**
- * R3: the update check is a manifest HEAD by version and nothing more. Only a
- * strictly newer registry version is an update — never a downgrade, and an
- * unreadable answer is "no update" rather than a guess, because a false update
- * badge costs the buyer a re-import of the version they already have.
- */
-export function updateAvailable(installed: number, head: number | null): boolean {
-  if (head === null || !Number.isInteger(head) || !Number.isInteger(installed)) return false
-  return head > installed
-}
-
-/**
- * R24 — SHEETS ARE RAISED BY USER INTENT, NEVER BY A POLL.
- *
- * The dock-open update check is not something the user asked for; it happens
- * because they opened a dock. So its failures are BADGE STATE and nothing more.
- * A HEAD that meets an expired token answers 401 — and that must stay silent:
- * no sheet, no error, no badge. Raising a passkey prompt because a background
- * check tripped would mean opening the dock could demand a fingerprint, which
- * is the whole failure mode this ruling exists to prevent.
- *
- * `silent` therefore covers every non-200: an expired credential, a refusal, an
- * unreachable registry. The buyer keeps the version they have, which still
- * works, and finds out about a newer one the next time a check succeeds.
- */
-export type UpdateCheckOutcome = 'update' | 'current' | 'silent'
-
-export function updateCheckOutcome(
-  status: number,
-  headVersion: number | null,
-  installed: number
-): UpdateCheckOutcome {
-  if (status !== 200) return 'silent'
-  return updateAvailable(installed, headVersion) ? 'update' : 'current'
-}
-
-/**
  * The 403 vocabulary (§2) plus R11's `balance_empty`. 403 is the one answer the
  * client never loops on — it is not self-recoverable — so every member needs a
  * remedy the UI can link instead of a retry.
@@ -150,66 +114,7 @@ export const FORBIDDEN_REASONS = [
 
 export type ForbiddenReason = (typeof FORBIDDEN_REASONS)[number]
 
-export interface ForbiddenBody {
-  reason: ForbiddenReason
-  /** Where the buyer goes to fix it — author page, seat purchase, top-up. */
-  remedy?: string
-}
-
 export function isForbiddenReason(value: string): value is ForbiddenReason {
   return (FORBIDDEN_REASONS as readonly string[]).includes(value)
 }
 
-/**
- * R26 — a scope denial is retried SILENTLY, once.
- *
- * The client asked for the wrong capability, and it can fix that without the
- * user: re-run the ceremony for the scope the request actually needs. Showing a
- * sheet first would ask a person to resolve a mistake the program already knows
- * how to correct.
- *
- * Once, though, and only for `scope`. A second scope 403 after a fresh
- * ceremony means the server disagrees about what this identity may do, which is
- * a real refusal and must surface — retrying past that is how a client ends up
- * in the loop D4 exists to prevent, just with an extra ceremony each turn.
- */
-export function shouldRetrySilently(reason: ForbiddenReason, attempt: number): boolean {
-  return reason === 'scope' && attempt === 0
-}
-
-/**
- * R5: the CALL path answers 200 or 403 only. Payment never interrupts a
- * conversation — pay-per-call is a prepaid balance bought at install or top-up,
- * so an exhausted balance arrives as 403 `balance_empty` with a top-up remedy,
- * not as a wallet sheet mid-turn. 401 is excluded for the same reason: identity
- * is settled before the call, not during it. The download path keeps the full
- * 200/401/402/403 machine; this guard is only for the call path.
- */
-export function isCallPathAnswer(status: number): boolean {
-  return status === 200 || status === 403
-}
-
-/**
- * R12 — METERED DRAWDOWN, recorded here because this is the module that will
- * enforce it. NOT YET IMPLEMENTED: the call path itself does not exist, so
- * there is nothing to charge against. Written down now so the shape cannot
- * drift before then.
- *
- * The rule: drawdown is per-TURN and charged at turn ACCEPT — the moment the
- * gate takes the turn, before any work — and the gate never interrupts a turn
- * once running. A balance is therefore checked exactly once per turn, at the
- * boundary, so `balance_empty` can only ever surface BETWEEN turns.
- *
- * That ordering is what makes "your last answer completed" true by
- * construction rather than by copy: an accepted turn is already paid for, so
- * there is no state in which the gate stops a turn halfway and leaves a partial
- * answer to apologise for. Charging at completion, or re-checking mid-turn,
- * would both create exactly that state — which is why this is a contract and
- * not a wording choice.
- */
-export const DRAWDOWN_CONTRACT = {
-  unit: 'turn',
-  chargedAt: 'accept',
-  interruptsRunningTurn: false,
-  surfacesBetweenTurnsOnly: true
-} as const

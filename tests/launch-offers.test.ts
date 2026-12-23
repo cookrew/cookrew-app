@@ -8,7 +8,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { codexLaunchOffer, launchOfferFor, opencodeLaunchOffer, piLaunchOffer, withLaunchOffers } from '../src/main/launch-offers'
+import { codexLaunchOffer, launchOfferFor, piLaunchOffer, withLaunchOffers } from '../src/main/launch-offers'
 import { launchCommand } from '../src/shared/launch-tune'
 
 const dir = (): string => mkdtempSync(path.join(tmpdir(), 'launch-offers-'))
@@ -95,25 +95,6 @@ describe('pi', () => {
 
   it('offers nothing without a catalog', () => {
     expect(piLaunchOffer({ piAgentDir: dir() })).toBeNull()
-  })
-})
-
-describe('opencode', () => {
-  it("lists the configured providers' models, and no effort (opencode has no flag for it)", () => {
-    const config = path.join(dir(), 'opencode.json')
-    writeFileSync(
-      config,
-      JSON.stringify({ provider: { gemini: { models: { 'gemini-2.5-pro': { name: 'Gemini' } } }, openai: { models: { 'gpt-5.2-codex': {} } } } })
-    )
-    const offer = opencodeLaunchOffer({ opencodeConfig: config })
-    expect(offer).toEqual({ harness: 'opencode', model: ['gemini/gemini-2.5-pro', 'openai/gpt-5.2-codex'], effort: [] })
-  })
-
-  it('offers nothing without configured models', () => {
-    const config = path.join(dir(), 'opencode.json')
-    writeFileSync(config, JSON.stringify({ plugin: [] }))
-    expect(opencodeLaunchOffer({ opencodeConfig: config })).toBeNull()
-    expect(opencodeLaunchOffer({ opencodeConfig: path.join(dir(), 'missing.json') })).toBeNull()
   })
 })
 

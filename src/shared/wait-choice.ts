@@ -588,12 +588,6 @@ export function choiceKeys(choice: WaitChoice, index: number): string | null {
   return rowKeys(choice, index)?.join('') ?? null
 }
 
-/** A tick or a move to the words row: the menu stays up, showing what changed. */
-export const staysOpen = (option: WaitOption | undefined): boolean => option?.role === 'toggle' || option?.role === 'type'
-
-/** The row the box's words would go to, if the menu has one. */
-export const hasWordsRow = (choice: WaitChoice | null): boolean => choice?.options.some((o) => o.role === 'type') ?? false
-
 /**
  * The row a key pressed with the box empty answers: its digit, or a lower-case
  * y / n (a capital starts a sentence: "No, use pnpm" is words, not an answer).

@@ -11,13 +11,6 @@ import { HARNESS_CARDS } from './harness-catalog'
 import type { TurnRecord } from './turn'
 import { CheckpointAssigner, checkpointIdentity, type CheckpointStep } from './session-turns'
 
-/**
- * Slack subtracted from the cutoff when matching session records against
- * scraped turn times: Cookrew stamps startedAt when Enter hits the PTY,
- * Claude writes the user record moments later — both on the same clock.
- */
-const CUTOFF_SLACK_MS = 2000
-
 /** Normalized-prompt length used when matching scraped turns to records. */
 const MATCH_KEY_CHARS = 48
 
@@ -109,11 +102,6 @@ function isPromptRecord(record: SessionRecord): boolean {
   )
 }
 
-function recordTimeMs(record: SessionRecord): number {
-  const parsed = record.timestamp === undefined ? NaN : Date.parse(record.timestamp)
-  return Number.isNaN(parsed) ? Number.NEGATIVE_INFINITY : parsed
-}
-
 /** Real user prompts in a session file, in order. */
 export function sessionPrompts(lines: string[]): string[] {
   return lines
@@ -146,51 +134,6 @@ export function scoreMatchKeys(keys: ReadonlySet<string>, turns: TurnRecord[]): 
  */
 export function scoreSessionMatch(prompts: string[], turns: TurnRecord[]): number {
   return scoreMatchKeys(new Set(prompts.map(promptMatchKey)), turns)
-}
-
-/**
- * Everything before the turn AFTER the fork point belongs to the fork:
- * cutoff is that next turn's start time, or null (keep whole session) when
- * forking from the latest turn.
- */
-export function forkCutoffMs(turns: TurnRecord[], turnIndex: number): number | null {
-  const next = turns.find((t) => t.index > turnIndex)
-  return next ? next.startedAt : null
-}
-
-export interface ForkedLinesOptions {
-  newSessionId: string
-  /** Epoch ms; records from the first user prompt at/after this are dropped. */
-  cutoffMs: number | null
-}
-
-/**
- * Build the forked session's lines from the origin's: stop at the first real
- * user prompt at/after the cutoff (that prompt starts a turn the fork must
- * not have), and stamp every kept record with the new session id. The input
- * lines are never modified.
- */
-export function buildForkedSessionLines(lines: string[], options: ForkedLinesOptions): string[] {
-  const kept: string[] = []
-  for (const line of lines) {
-    if (line.trim().length === 0) continue
-    const record = parseRecord(line)
-    if (record === null) {
-      kept.push(line)
-      continue
-    }
-    const pastCutoff =
-      options.cutoffMs !== null &&
-      isPromptRecord(record) &&
-      recordTimeMs(record) >= options.cutoffMs - CUTOFF_SLACK_MS
-    if (pastCutoff) break
-    kept.push(
-      typeof record.sessionId === 'string'
-        ? JSON.stringify({ ...record, sessionId: options.newSessionId })
-        : line
-    )
-  }
-  return kept
 }
 
 export interface ExactForkOptions {

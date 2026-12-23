@@ -188,15 +188,6 @@ export interface AuthRequestCreated {
   intervalMs?: number
 }
 
-/** A finished sign-in, as the client that holds the verifier receives it. */
-export interface AuthSignedIn {
-  token: string
-  exp: number
-  deviceId: string
-  username: string
-  hasPassword: boolean
-}
-
 /**
  * WHAT THE PAGE DOES WHEN THE PERSON IS THROUGH.
  *

@@ -10,7 +10,7 @@
 
 import { existsSync, mkdirSync } from 'node:fs'
 import path from 'node:path'
-import { readConfigObject, updateConfigObject, type ConfigObject, type ConfigRead } from './claude-config-file'
+import { updateConfigObject, type ConfigObject, type ConfigRead } from './claude-config-file'
 
 export type TrustOutcome = 'trusted' | 'already-trusted' | 'skipped-unreadable' | 'failed'
 
@@ -47,11 +47,6 @@ export function trustOf(read: ConfigRead, dir: string): 'trusted' | 'untrusted' 
     if (projects[at]?.hasTrustDialogAccepted === true) return 'trusted'
     if (path.dirname(at) === at) return 'untrusted'
   }
-}
-
-/** trustOf, reading the file now. */
-export function directoryTrust(dir: string, claudeJson: string): 'trusted' | 'untrusted' | 'unreadable' {
-  return trustOf(readConfigObject(claudeJson), dir)
 }
 
 /** Is exactly this folder's own entry trusted (no walk)? What prepare writes. */

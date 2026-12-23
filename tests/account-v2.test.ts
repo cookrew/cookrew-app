@@ -26,7 +26,7 @@ import {
   type AccountFile,
   type FetchLike,
 } from '../src/main/account-v2'
-import { isValidUsername, normaliseUsername, passwordStrength } from '../src/shared/account-v2'
+import { isValidUsername, normaliseUsername } from '../src/shared/account-v2'
 
 const PASSWORD = 'correct-horse-battery'
 const ORIGIN = 'https://registry.test'
@@ -101,13 +101,6 @@ describe('the name and password rules, shared by the field and the claim', () =>
     expect(isValidUsername('')).toBe(false)
   })
 
-  it('meters the password on length first, then on classes', () => {
-    expect(passwordStrength('short')).toBe('weak')
-    expect(passwordStrength('abcdefghijk')).toBe('weak') // eleven
-    expect(passwordStrength('abcdefghijkl')).toBe('ok') // twelve, one class
-    expect(passwordStrength('abcdefghijklmnop')).toBe('strong') // sixteen
-    expect(passwordStrength('abcDEF123456')).toBe('strong') // three classes at the floor
-  })
 })
 
 describe('a reserved prefix is refused HERE, and named', () => {

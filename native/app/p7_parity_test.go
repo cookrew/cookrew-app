@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/cookrew/cookrew-app/native/core/source"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -56,25 +55,4 @@ func p7Shot(t *testing.T, name string, s *Store, crop image.Rectangle, budget, o
 		t.Errorf("%s drifted from the renderer: mean %.2f (budget %.2f), off %.1f%% (budget %.1f%%); see parity/out/p7-%s-diff.png",
 			name, mean, budget, off*100, offBudget*100, name)
 	}
-}
-
-// The popover: from under the header to its foot (BoardSearch.tsx · DROP_PX).
-var p7Pop = image.Rect(608, 55, 1168, 603)
-
-// The box on the bar, open (BoardSearch.tsx · .cr-board-search.open).
-var p7Box = image.Rect(800, 6, 1130, 42)
-
-// p7DeskTeams is the reference desk with a team bridge: the edit bar's acts are live.
-type p7DeskTeams struct {
-	parityDeskSource
-	source.Teams
-}
-
-// p7Selecting is the board in SELECT with Planner ticked (ref-p7-shots.mjs · select).
-func p7Selecting(t *testing.T) *Store {
-	s := p7Board(t)
-	s.src = p7DeskTeams{}
-	s.board.pick.editing = true
-	s.board.pick.toggle("rr-planner")
-	return s
 }

@@ -20,13 +20,6 @@ var (
 	byFull = collate.New(language.Und)
 )
 
-// localeCompareBase is a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }).
-func localeCompareBase(a, b string) int {
-	collateMu.Lock()
-	defer collateMu.Unlock()
-	return byBase.CompareString(a, b)
-}
-
 // localeCompare is a.localeCompare(b).
 func localeCompare(a, b string) int {
 	collateMu.Lock()

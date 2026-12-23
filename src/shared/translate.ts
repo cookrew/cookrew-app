@@ -306,22 +306,3 @@ export type TranslateResult =
   | { ok: true; text: string; language: string }
   | { ok: false; failure: TranslateFailure }
 
-export const TRANSLATE_FAILURE_TEXT: Record<TranslateFailure, string> = {
-  disabled: 'Sous is switched off for this launch, so nothing was translated.',
-  unreachable: 'Sous could not be reached — is Ollama running on this machine?',
-  'model-missing': 'Sous is running but the translation model is not pulled.',
-  timeout: 'Sous did not finish in time; the transcript is unchanged.',
-  'too-long': 'This checkpoint is too long to translate in one go.',
-  unauthorized: 'The translation service rejected the key in ~/.cookrew/sous.json.',
-  'rate-limited': 'The translation service is rate-limiting; try again shortly.',
-  // A SERVER THAT ANSWERS IS A SERVER THAT IS REACHABLE. Every non-specific
-  // error status used to be reported as "could not be reached", which sent
-  // people to check whether Ollama was running while it was running and
-  // answering — most often mid model-load, which is the one moment it errors.
-  'server-error': 'Sous answered with an error — the model may still be loading. Try again shortly.',
-  // Not a statement about Sous at all: the request never got that far. Said
-  // separately because "is Ollama running?" is a wrong and expensive question
-  // when the truth is that this view could not make the call.
-  'request-failed': 'This view could not make the translation request.',
-  'unusable-output': 'Sous replied with something that was not a translation.'
-}

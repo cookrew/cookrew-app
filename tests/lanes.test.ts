@@ -6,7 +6,6 @@ import { describe, expect, it } from 'vitest'
 import {
   LANE_DIR,
   closeLane,
-  isLanePath,
   landLane,
   lanePlan,
   listLanes,
@@ -95,13 +94,6 @@ describe('where a lane lives', () => {
     const plan = lanePlan('/r', 'Fix The Wall!')
     expect(plan.path).toBe(path.join('/r', LANE_DIR, 'fix-the-wall'))
     expect(plan.branch).toBe('cookrew/fix-the-wall')
-  })
-
-  it('recognises a lane path by shape and nothing else', () => {
-    expect(isLanePath('/r', '/r/.claude/worktrees/x')).toBe(true)
-    expect(isLanePath('/r', '/r/.claude/worktrees/x/src')).toBe(false)
-    expect(isLanePath('/r', '/r')).toBe(false)
-    expect(isLanePath('/r', '/elsewhere/.claude/worktrees/x')).toBe(false)
   })
 
   it('reads status paths whether or not the runner trimmed the first line', () => {

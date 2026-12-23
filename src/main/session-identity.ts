@@ -1,5 +1,4 @@
-import path from 'node:path'
-import { safeSegment, serviceRoot, sessionSegment } from './session-sandbox'
+import { safeSegment } from './session-sandbox'
 
 /**
  * WHO A SESSION IS, AND WHERE ITS LEDGER LIVES.
@@ -64,49 +63,3 @@ export function nextOrdinal(usedOrdinals: readonly number[]): number {
   return highest + 1
 }
 
-/**
- * WHERE A SESSION'S TURN LEDGER LIVES — the partition.
- *
- * `new TurnStore()` defaults to ~/.cookrew/turns, process-wide. A served
- * session using it would append a stranger's turns into the owner's history:
- * the owner's search would return them, their activity board would count them,
- * and a fold over the owner's ledger would be folding somebody else's
- * conversation.
- *
- * That is the ledger-write-choke family made cross-tenant. The lane's own
- * lesson was that a store which quietly serves a partial view as the whole
- * truth is the dangerous shape; a store that quietly accepts another tenant's
- * writes is the same defect pointed outward, and it is worse because the
- * mixing cannot be undone by re-deriving — the records are interleaved and both
- * tenants' are real.
- *
- * So the partition is a DIRECTORY, not a filter. A filter is a thing callers
- * can forget to apply and reviewers have to check at every call site; a
- * separate root cannot be forgotten because there is nothing to forget — the
- * session's TurnStore is constructed over its own directory and has no path to
- * the owner's.
- */
-export function sessionTurnDir(base: string, serviceId: string, sessionId: string): string {
-  return path.join(serviceRoot(base, serviceId), sessionSegment(serviceId, sessionId), '.cookrew', 'turns')
-}
-
-/**
- * The annotation sidecar for the same session.
- *
- * Beside the ledger and inside the sandbox for the same reason: Sous titles for
- * a caller's conversation are that conversation's, and an owner's annotation
- * store that silently gained a stranger's checkpoints would be the same mixing
- * one file over.
- */
-export function sessionAnnotationDir(
-  base: string,
-  serviceId: string,
-  sessionId: string
-): string {
-  return path.join(
-    serviceRoot(base, serviceId),
-    sessionSegment(serviceId, sessionId),
-    '.cookrew',
-    'checkpoint-annotations'
-  )
-}

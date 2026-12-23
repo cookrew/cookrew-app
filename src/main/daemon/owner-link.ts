@@ -151,7 +151,7 @@ export interface OwnerLink {
  * Splits a byte stream into lines, looking for a newline only in what is new
  * (linear in the input). A line over MAX_LINE bytes is not kept: its bytes are
  * skipped up to its newline and it is reported, and the link goes on (the
- * owner's client refuses to send one in the first place; owner-client.ts).
+ * owner's client refuses to send one in the first place; native/core/ownerlink).
  */
 class LineReader {
   private parts: Buffer[] = []

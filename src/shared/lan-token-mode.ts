@@ -55,17 +55,3 @@
  */
 export const COMPANION_BOOTSTRAPS = false
 
-/**
- * WHY THE HEDGED SENTENCE IS PESSIMISTIC RATHER THAN OPTIMISTIC.
- *
- * A phone admitted under the retired v2 ceremony holds a per-device token, so
- * revoking it DOES end its access on this Wi-Fi — for that phone the hedged
- * sentence promises less than the system does. That is the direction to be
- * wrong in here. A sentence that says "it may still work, and here is what
- * ends it" sends the owner to do something more protective; a sentence that
- * says "it is cut off" when it is not sends them to do nothing at all. Every
- * phone paired since reach v2.1 holds the root, which is all of them, so the
- * hedge describes the world as shipped and the action it names is sufficient
- * in both worlds.
- */
-export const lanRevokeEnds = (): boolean => COMPANION_BOOTSTRAPS

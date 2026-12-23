@@ -11,7 +11,6 @@ import { RegistryStore } from '../registry/src/store'
 import { TransparencyLog } from '../registry/src/log'
 import { buildManifest, signManifest } from '../src/main/preset-publish'
 import { scrubForPublish } from '../src/main/preset-scrub'
-import { updateCheckOutcome } from '../src/shared/preset-manifest'
 import type { TeamSnapshot } from '../src/main/teams'
 import type { CanvasNode } from '../src/shared/model'
 
@@ -327,24 +326,6 @@ describe('authorize — the 401 path and D4', () => {
     } finally {
       s.close()
     }
-  })
-})
-
-describe('R24 — a dock-open check never raises a sheet', () => {
-  it('is silent on 401, which is what an expired token answers', () => {
-    // Opening a dock must never demand a fingerprint. The badge simply does
-    // not appear, and the buyer keeps the version they have.
-    expect(updateCheckOutcome(401, null, 2)).toBe('silent')
-  })
-
-  it('is silent on any refusal or unreachable registry', () => {
-    for (const status of [403, 404, 500, 0]) expect(updateCheckOutcome(status, 3, 2)).toBe('silent')
-  })
-
-  it('badges only a successful check that is genuinely ahead', () => {
-    expect(updateCheckOutcome(200, 3, 2)).toBe('update')
-    expect(updateCheckOutcome(200, 2, 2)).toBe('current')
-    expect(updateCheckOutcome(200, 1, 2)).toBe('current')
   })
 })
 
