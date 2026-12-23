@@ -28,6 +28,10 @@ type ConsoleAccount struct {
 	Pair        func()
 	// Push draws the notifications' rows (the console's PushMenuItem).
 	Push func(c *ui.Context, k Ink, s *Store)
+	// Version draws the phone app's own version and its update (phone_update.go); nil in a browser.
+	Version func(c *ui.Context, k Ink, s *Store)
+	// Newer says a newer phone app is out: the avatar's dot.
+	Newer func() bool
 	// Opened is the menu opening: what it shows is read again.
 	Opened func()
 }
@@ -123,7 +127,7 @@ func (a *ConsoleApp) phoneOpening(c *ui.Context, k Ink, words string) {
 
 // phoneAccount is the account as the machine's bar wears it.
 func (a *ConsoleApp) phoneAccount() *ConsoleAccount {
-	return &ConsoleAccount{
+	acct := &ConsoleAccount{
 		Username:    func() string { return a.C.Session.Get().Username },
 		AccountPage: func() { a.C.Visit(a.C.Config.AccountPage()) },
 		SignOut:     func() { go a.C.Runtime.SignOut(a.ctx) },
@@ -132,8 +136,13 @@ func (a *ConsoleApp) phoneAccount() *ConsoleAccount {
 		Opened: func() {
 			a.push.open = false
 			a.m17PushOpening()
+			a.phoneUpdateLook(phoneUpdateMenuEvery)
 		},
 	}
+	if a.PhoneUpdater != nil {
+		acct.Version, acct.Newer = a.phoneUpdateMenu, a.phoneUpdateOut
+	}
+	return acct
 }
 
 // phoneMoreMachines are the account's machines but the one in scope, for its dock.
@@ -216,6 +225,9 @@ func (s *Store) consoleAccountRows(c *ui.Context, k Ink) {
 	s.moreItem(c, k, "lock", "Account & security", false, true, shut(acct.AccountPage), nil)
 	s.moreItem(c, k, "mobile", "Pair this device", false, true, shut(acct.Pair), nil)
 	acct.Push(c, k, s)
+	if acct.Version != nil {
+		acct.Version(c, k, s)
+	}
 	s.moreItem(c, k, "arrow-right", "Sign out", false, true, shut(acct.SignOut), nil)
 	ui.Box(c).FillWidth().Height(1).Background(k.Rule).Margin(4, 0, 4, 0)
 }

@@ -343,7 +343,9 @@ func (s *Store) moreButtonLabel() string {
 
 // moreUpdateDot is .cr-more-btn.update::after: a found release, on the button.
 func (s *Store) moreUpdateDot(c *ui.Context, k Ink) {
-	if u := s.shell.update; u != nil && u.Available != nil {
+	// The phone app's own update (phone_update.go) is told on its avatar the same way.
+	phone := s.ConsoleAccount != nil && s.ConsoleAccount.Newer != nil && s.ConsoleAccount.Newer()
+	if u := s.shell.update; phone || (u != nil && u.Available != nil) {
 		ui.Box(c).Absolute().Top(3).Right(3).Size(7, 7).Radius(k.R(3.5)).Background(k.Wait)
 	}
 }
