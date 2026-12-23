@@ -13,15 +13,19 @@ import (
 // the Mac's unlock key as it was checked (its pin). Without them the phone
 // asked to set up unlock again every time it started.
 //
-// A remembered password is kept as a box: sealed to the Mac's unlock key, so
-// this device cannot open it, with an id the Mac issued to this device and
-// takes back on its own (unlock-remembered.ts). The password itself is never
-// kept here.
+// A remembered password is a box: sealed to the Mac's unlock key, so this
+// device cannot open it, with an id the Mac issued to this device and takes
+// back on its own (unlock-remembered.ts). The password itself is never kept
+// here. The box is held in memory for as long as the app runs (RunKept) and
+// never written to lasting storage: whoever copied that storage would hold,
+// beside the machine's key and connect code, the one thing they lack to open
+// a locked Mac. The React console kept it under a key the browser would not
+// give out; nothing here has such a key on every platform.
 
 // unlockPinKey is where the Mac's checked unlock key is kept, beside its connect code.
 func unlockPinKey(machine string) string { return console.CodeKey(machine) + ":unlock" }
 
-// unlockBoxKey is where a remembered password's box is kept, beside the pin.
+// unlockBoxKey is where a remembered password's box is held for this run (RunKept).
 func unlockBoxKey(machine string) string { return console.CodeKey(machine) + ":unlock-box" }
 
 // codeLabel names a connect code without holding it: a box is used only under the code it was kept under.
@@ -78,7 +82,18 @@ func (s *Store) keepCode(code string) {
 	s.Kept.Set(console.CodeKey(s.MachineID), code)
 }
 
-// keptVault is a vault whose pin and remembered box last in Kept; plain memory where nothing is kept.
+// runKept is the console app's memory for this run: one for every machine it enters.
+func (a *ConsoleApp) runKept() keptKV {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.run == nil {
+		a.run = &console.MemKV{}
+	}
+	return a.run
+}
+
+// keptVault is a vault whose pin lasts in Kept and whose remembered box lasts this run (RunKept);
+// plain memory where nothing is kept.
 func (s *Store) keptVault() *unlockVault {
 	v := newUnlockVault()
 	if s.Kept == nil || s.MachineID == "" {
@@ -94,7 +109,15 @@ func (s *Store) keptVault() *unlockVault {
 		}
 	}
 	boxKey := unlockBoxKey(s.MachineID)
-	if raw, ok := kept.Get(boxKey); ok && raw != "" {
+	// 0.8.271 wrote the box to lasting storage: wiped where it is found, and never read.
+	if left, ok := kept.Get(boxKey); ok && left != "" {
+		kept.Set(boxKey, "")
+	}
+	run := s.RunKept
+	if run == nil {
+		return v
+	}
+	if raw, ok := run.Get(boxKey); ok && raw != "" {
 		var b rememberedBox
 		if json.Unmarshal([]byte(raw), &b) == nil && b.Box != "" && b.ID != "" && b.Code != "" {
 			v.boxes[""] = b
@@ -109,7 +132,7 @@ func (s *Store) keptVault() *unlockVault {
 			raw, _ := json.Marshal(b)
 			text = string(raw)
 		}
-		kept.Set(boxKey, text)
+		run.Set(boxKey, text)
 	}
 	return v
 }
