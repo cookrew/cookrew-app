@@ -672,8 +672,16 @@ func (s *Store) chatFeed(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatSta
 				at := min(float64(s.chatScroll.Y), max(0, float64(s.chatScroll.MaxY)))
 				top := at - 200
 				bottom := at + s.chatViewH + 200
-				y := 0.0
+				y, last := 0.0, 0.0
 				for _, a := range lanes.feed {
+					// A line where the day changes; a block's own order may run a little back.
+					if said := s.chatAtOf(a); said > last {
+						if day := chatDayLine(last, said); day != "" {
+							line := chatTimeRule(c, k, "chat-day-"+day, day)
+							y += float64(max(line.Bounds().H, 20)) + 10
+						}
+						last = said
+					}
 					h := float64(s.chatRowH[a.ID])
 					if h > 0 && (y+h < top || y > bottom) {
 						ui.Box(c).Height(float32(h)) // in sight: a placeholder keeps the flow

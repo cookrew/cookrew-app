@@ -366,6 +366,18 @@ func (m *chatModel) loadedAt(ordinal int) *TraceBlock {
 	return nil
 }
 
+// turnTimes is when a turn began and ended, held or only named by the index; 0 for not known.
+func (m *chatModel) turnTimes(ordinal int) (from, to float64) {
+	if b := m.loadedAt(ordinal); b != nil {
+		return b.StartedAt, b.EndedAt
+	}
+	i := sort.Search(len(m.index), func(i int) bool { return m.index[i].Ordinal >= ordinal })
+	if i < len(m.index) && m.index[i].Ordinal == ordinal {
+		return m.index[i].StartedAt, m.index[i].EndedAt
+	}
+	return 0, 0
+}
+
 func (m *chatModel) identityOf(ordinal int) string {
 	for _, r := range m.index {
 		if r.Ordinal == ordinal {
@@ -606,8 +618,13 @@ func (s *Store) chatRows(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, w fl
 	if len(m.blocks) > 0 {
 		newest = m.blocks[len(m.blocks)-1].Ordinal
 	}
+	before := 0.0 // when the turn above ended
 	for _, id := range sp {
 		id := id
+		above := before
+		if from, to := m.turnTimes(id); from > 0 {
+			before = max(from, to)
+		}
 		rec := func(p *ui.Painter, r ui.Rect) {
 			m.mu.Lock()
 			if m.seen != nil {
@@ -623,8 +640,12 @@ func (s *Store) chatRows(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, w fl
 		blk := *b
 		f := id != newest || m.final
 		blk.Final = &f
-		row := ui.Box(c).Width(w+2*pad).Padding(0, pad).Key("turn-" + itoa(id)).Draw(rec).Children(func() {
+		row := ui.Column(c).Width(w+2*pad).Padding(0, pad).Key("turn-" + itoa(id)).Draw(rec).Children(func() {
+			if line := chatTurnLine(above, blk.StartedAt); line != "" {
+				chatTimeRule(c, k, "turn-at", line).Padding(12, 0, 0, 0)
+			}
 			s.chatTurnRoom(c, k, a, m, blk, w, id == sp[len(sp)-1], rooms[id])
+			s.chatTurnEnd(c, k, blk)
 		})
 		m.measureChat(id, row)
 	}
