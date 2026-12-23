@@ -146,6 +146,17 @@ describe('ownerSubmit — classification and delivery', () => {
     expect(owned).toEqual([])
   })
 
+  it("keys that end in a new line of an agent's draft are typed, never sent", async () => {
+    const lease = new ProducerLease()
+    const { session, writes, owned } = fakeSession('os-lf')
+    await expect(ownerSubmit(session, 'one\n', { lease, keyboard: true, lineFeed: 'newline' })).resolves.toEqual({
+      ok: true,
+      submitted: false
+    })
+    expect(writes).toEqual(['one\n'])
+    expect(owned).toEqual([])
+  })
+
   it("a refused guarded write surfaces the refusal — never a silent drop", async () => {
     const lease = new ProducerLease()
     const { session } = fakeSession('os-4', {

@@ -75,6 +75,40 @@ describe('TurnTracker paste handling', () => {
   })
 })
 
+// Owner, 2026-12-23: a draft of several lines, edited in the app's prompt box
+// while the agent worked, stood in the chat as a prompt for every edit. The box
+// types the draft onto the agent's line, its line breaks as LF, and an edit
+// takes back what follows it and types that again.
+describe('TurnTracker drafts of several lines', () => {
+  it('an edit of a draft is no prompt; the Enter sends it once, whole', () => {
+    const { tracker, session } = makeTracker()
+    session.emit('input', 'first task\r')
+    const prompts: Array<string | null> = []
+    tracker.on('activity', (a: { prompt: string | null }) => prompts.push(a.prompt))
+
+    const tail = '，长按@\n2. 整理'
+    session.emit('input', `1. 留言${tail}`)
+    for (const word of ['聊天', '留言聊天']) {
+      session.emit('input', `${'\x7f'.repeat(tail.length)}${word}${tail}`)
+      expect(tracker.list()[0].prompt).toBe('first task')
+    }
+    const draft = `1. 留言聊天留言聊天${tail}`
+    expect(tracker.list()[0].pendingInput).toBe(draft)
+
+    session.emit('input', '\r')
+    expect(tracker.list()[0].prompt).toBe(draft)
+    expect(new Set(prompts.filter((p) => p !== 'first task'))).toEqual(new Set([draft]))
+    tracker.disposeAll()
+  })
+
+  it('a draft of several lines leaves a resting agent at rest', () => {
+    const { tracker, session } = makeTracker()
+    session.emit('input', 'one\ntwo')
+    expect(phaseOf(tracker)).toBe('idle')
+    tracker.disposeAll()
+  })
+})
+
 describe('TurnTracker self-healing', () => {
   afterEach(() => {
     vi.useRealTimers()

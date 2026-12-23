@@ -589,6 +589,15 @@ export interface PromptFeed {
   held: string
 }
 
+/**
+ * What a typed LF does. A shell runs its line on one; an agent's input box
+ * reads it as Ctrl+J, a new line (Claude, Codex, OpenCode, Pi), and only a CR
+ * submits. The app's prompt box types a draft's line breaks as LF, so read as
+ * Enter each edit of a draft of several lines became a prompt nobody sent
+ * (owner, 2026-12-23).
+ */
+export type LineFeedKey = 'enter' | 'newline'
+
 /** Bracketed-paste markers, matched BEFORE the CSI strip would eat them. */
 const PASTE_OPEN = '\x1b[200~'
 const PASTE_CLOSE = '\x1b[201~'
@@ -624,8 +633,9 @@ function appendPastedText(buffer: string, segment: string): string {
  * Keystrokes outside a paste: Enter submits, backspace edits, ctrl-c/u clears.
  * Shift+Enter arrives as ESC+CR (the TUI insert-newline binding) and appends a
  * literal newline — one REAL Enter = one submit = one checkpoint (1:1 spec).
+ * A bare LF is what `lineFeed` says it is (LineFeedKey).
  */
-function feedTypedSegment(buffer: string, segment: string): { line: string; submitted: string[] } {
+function feedTypedSegment(buffer: string, segment: string, lineFeed: LineFeedKey): { line: string; submitted: string[] } {
   const submitted: string[] = []
   let line = buffer
   const plain = stripTermNoise(segment).replace(STRING_SEQ_RE, '').replace(CSI_RE, '')
@@ -634,6 +644,8 @@ function feedTypedSegment(buffer: string, segment: string): { line: string; subm
     if (char === '\x1b' && (plain[i + 1] === '\r' || plain[i + 1] === '\n')) {
       line = line.length < MAX_PROMPT_BUFFER ? line + '\n' : line
       i += 1
+    } else if (char === '\n' && lineFeed === 'newline') {
+      line = line.length < MAX_PROMPT_BUFFER ? line + '\n' : line
     } else if (char === '\r' || char === '\n') {
       submitted.push(line.trim())
       line = ''
@@ -660,6 +672,7 @@ export function feedPromptBuffer(
   data: string,
   inPaste = false,
   held = '',
+  lineFeed: LineFeedKey = 'enter',
 ): PromptFeed {
   const submitted: string[] = []
   let line = buffer
@@ -677,7 +690,7 @@ export function feedPromptBuffer(
     if (pasting) {
       line = appendPastedText(line, segment)
     } else {
-      const fed = feedTypedSegment(line, segment)
+      const fed = feedTypedSegment(line, segment, lineFeed)
       line = fed.line
       submitted.push(...fed.submitted)
     }

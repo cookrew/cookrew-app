@@ -47,6 +47,7 @@ import {
   lastStatusLine,
   extractPromptEcho,
   feedPromptBuffer,
+  type LineFeedKey,
   type PromptFeed,
   isLiveStatus,
   latestTailLines,
@@ -102,6 +103,8 @@ const HEAL_SCAN_MS = 1000
  * live owner text.
  */
 const LONE_ESC_PAIR_MS = 100
+/** A new line typed into the box: Shift+Enter (ESC CR), or the LF an agent reads as Ctrl+J. */
+const SOFT_NEWLINE_RE = /\x1b\r|\n/
 /**
  * After a menu answer, herdr's "blocked" lags the menu closing by a few
  * hundred ms, and the answer's spinner is not up yet: inside this window
@@ -463,6 +466,9 @@ interface DerivedActivity {
   glance: TerminalActivity['glance']
   tailLines: TerminalActivity['tailLines']
 }
+
+/** An agent's box takes a typed LF for a new line; a shell runs its line on one. */
+const lineFeedOf = (t: { agent: boolean }): LineFeedKey => (t.agent ? 'newline' : 'enter')
 
 interface TrackedTerminal {
   session: PtySession
@@ -2725,7 +2731,7 @@ export class TurnTracker extends EventEmitter {
     const prevBuffer = t.promptBuffer
     const prevInPaste = t.inPaste
     const prevHeld = this.liveHeld(t)
-    const fed = feedPromptBuffer(t.promptBuffer, data, t.inPaste, prevHeld)
+    const fed = feedPromptBuffer(t.promptBuffer, data, t.inPaste, prevHeld, lineFeedOf(t))
     // A held menu stands in the box's place: a digit answers it and leaves
     // nothing behind, or the agent reads as "composing" and refuses every ask.
     const intoMenu = t.phase === 'waiting' && menuHeldOnScreen(t.session.viewportText())
@@ -2930,7 +2936,7 @@ export class TurnTracker extends EventEmitter {
     // A lone held ESC is not opaque by itself; what it pairs with is, so the
     // chunk checks read it together with the held carry.
     const seen = prev.held + data
-    const chunkOpaque = /\x1b[\r\n]/.test(seen) || seen.includes('\x1b[200~')
+    const chunkOpaque = SOFT_NEWLINE_RE.test(seen) || seen.includes('\x1b[200~')
     const prevHeldMarker = prev.held.length > 0 && prev.held !== '\x1b'
     const prevOpaque =
       t.unprovenBox || prev.buffer.includes('\n') || prev.inPaste || prevHeldMarker
@@ -2999,7 +3005,7 @@ export class TurnTracker extends EventEmitter {
     if (prev.inPaste || prevHeldMarker || prev.buffer.includes('\n')) return false
     const seen = prev.held + data
     if (seen.includes('\x03')) return false
-    if (/\x1b[\r\n]/.test(seen)) return false
+    if (SOFT_NEWLINE_RE.test(seen)) return false
     if (seen.includes('\x1b[200~') || seen.includes('\x1b[201~')) return false
     return true
   }
@@ -3037,7 +3043,7 @@ export class TurnTracker extends EventEmitter {
     if (this.lease.holderOf(terminalId) !== null) return 'refused'
     const t = this.tracked.get(terminalId)
     const feeds = t
-      ? this.heldReadings(t).map((held) => feedPromptBuffer(t.promptBuffer, data, t.inPaste, held))
+      ? this.heldReadings(t).map((held) => feedPromptBuffer(t.promptBuffer, data, t.inPaste, held, lineFeedOf(t)))
       : [feedPromptBuffer('', data)]
     if (this.lease.isContaminated(terminalId)) {
       // ANY submit — an empty menu Enter included — sends whatever the box

@@ -68,6 +68,12 @@ describe('feedPromptBuffer', () => {
     expect(feedPromptBuffer('fix', '\x1bP1$r0m\x1b\\ it').buffer).toBe('fix it')
   })
 
+  it('an LF is Enter in a shell and a new line in an agent\'s box', () => {
+    expect(feedPromptBuffer('ls', '\n')).toMatchObject({ buffer: '', submitted: ['ls'] })
+    expect(feedPromptBuffer('one', '\ntwo', false, '', 'newline')).toMatchObject({ buffer: 'one\ntwo', submitted: [] })
+    expect(feedPromptBuffer('one\ntwo', '\r', false, '', 'newline')).toMatchObject({ buffer: '', submitted: ['one\ntwo'] })
+  })
+
   it('submits on Enter and resets the buffer', () => {
     const fed = feedPromptBuffer('fix the bug', '\r')
     expect(fed.submitted).toEqual(['fix the bug'])
