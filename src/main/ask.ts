@@ -1,5 +1,5 @@
 import { paneInputs, SEALED_REFUSAL } from './pane-input'
-import { feedPromptBuffer } from '../shared/turn'
+import { feedPromptBuffer, type LineFeedKey } from '../shared/turn'
 import { multiplexer, type PtySession } from './pty'
 import type { Multiplexer } from './multiplexer'
 import { inputFor } from './harness-input'
@@ -577,6 +577,8 @@ export interface OwnerSubmitOptions {
    * cannot answer a hidden prompt, and it marks the pane as driven.
    */
   keyboard?: boolean
+  /** What an LF in these bytes does; 'newline' for keys typed into an agent's input box. */
+  lineFeed?: LineFeedKey
   /**
    * The owning ask's cancellation scope (Sol r11 P1): consulted before each
    * delivery write, so a shutdown/retirement abort inside the paste delay
@@ -627,7 +629,7 @@ export async function ownerSubmit(
     ? (phase: string): void => console.error(`[owner-submit] terminal=${terminalId} phase=${phase}`)
     : undefined
   trace?.('classify:start')
-  if (feedPromptBuffer('', bytes).submitted.length === 0) {
+  if (feedPromptBuffer('', bytes, false, '', options.lineFeed).submitted.length === 0) {
     trace?.('classify:non-submitting')
     // Not submit-capable. The guard still arbitrates (it refuses ALL untagged
     // bytes while any producer holds the window); a void-returning legacy

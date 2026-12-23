@@ -2479,7 +2479,7 @@ export async function handleMobileApi(
           const agent = node?.kind === "terminal" && node.command.trim().length > 0;
           const keys = agent ? blockAsPaste(data) : data;
           if (deps.holdInput?.(terminalId, keys) === true) return { ok: true, submitted: false };
-          return session ? ownerSubmit(session, keys, { keyboard: true }) : null;
+          return session ? ownerSubmit(session, keys, { keyboard: true, lineFeed: agent ? "newline" : "enter" }) : null;
         };
         const verdict =
           typeof body.id === "string" && BATCH_ID.test(body.id)
