@@ -56,6 +56,8 @@ export interface MagpieServeDeps {
   /** Magpie's gateway on loopback, or null while it is not online. */
   gatewayPort(): number | null
   readonly keys: BoundKeys
+  /** Is Magpie on this computer? Absent: taken as yes. No: an ask for a key is told so, by name. */
+  magpieHere?(): boolean
   /** Magpie's key list (`gateway-key list`), fresh. */
   listKeys(): Promise<KeyRow[]>
   /** Make a key for this device on this Magpie (share-keys.ts), with both switches asked again before it is handed over. */
@@ -285,6 +287,7 @@ export function createMagpieServe(deps: MagpieServeDeps): MagpieServe {
       name = ''
     }
     if (name.trim() === '') return answerJson(stream, 400, { ok: false, why: 'Say which computer is asking.' } satisfies MagpieKeyAnswer)
+    if (deps.magpieHere?.() === false) return answerJson(stream, 409, { ok: false, why: `Magpie is not installed on ${deps.name()}. Install it there, in Routing; this connects by itself after.` } satisfies MagpieKeyAnswer)
     let mine: readonly BoundKey[]
     let recent: number
     try {

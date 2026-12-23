@@ -34,7 +34,7 @@ const (
 
 var (
 	p5PairWhere = map[string]string{
-		"computer": "On the new computer, open Cookrew, choose Join with a code, and type it.",
+		"computer": "On the new computer, open Cookrew, press the round ? at the top right, then “Have a code from another device?”, and type it.",
 		"phone":    "On the phone, open console.cookrew.dev/pair and type it.",
 		"watch":    "On the watch, open Cookrew and type it.",
 	}

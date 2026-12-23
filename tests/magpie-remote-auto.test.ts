@@ -18,7 +18,7 @@ import {
   type AutoDesktop
 } from '../src/main/magpie-remote/auto-connect'
 import { afterPeerAnswer } from '../src/main/magpie-remote/blocked'
-import type { ConnectAnswer } from '../src/main/magpie-remote/remotes'
+import { NO_MAGPIE_HERE, type ConnectAnswer } from '../src/main/magpie-remote/remotes'
 
 const SELF = 'deviceA0000000000000000000000001'
 const B = 'deviceB0000000000000000000000002'
@@ -31,9 +31,10 @@ beforeEach(() => {
 afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
 function harness(over: Partial<AutoConnectDeps> = {}, rows: AutoDesktop[] = [{ id: B, name: 'Solis', online: true }]) {
-  const state = { rows, on: true, held: new Set<string>(), allowed: new Set<string>([B, C]), at: 0, asked: [] as string[], answer: { ok: true, providerId: 'solis' } as ConnectAnswer }
+  const state = { rows, on: true, magpie: true, held: new Set<string>(), allowed: new Set<string>([B, C]), at: 0, asked: [] as string[], answer: { ok: true, providerId: 'solis' } as ConnectAnswer }
   const auto = createAutoConnect({
     switchedOn: () => state.on,
+    magpieHere: () => state.magpie,
     selfId: () => SELF,
     desktops: async () => state.rows,
     held: (peer) => state.held.has(peer),
@@ -80,6 +81,21 @@ describe('connecting the account’s computers by themselves', () => {
     state.on = true
     await auto.nudge('switched on')
     expect(state.asked).toEqual([B])
+  })
+
+  it('asks nothing while this computer has no Magpie, says so, and connects on the first pass after it is installed', async () => {
+    const { auto, state } = harness()
+    state.magpie = false
+    for (let minute = 0; minute < 60; minute++) {
+      state.at = minute * 60_000
+      await auto.nudge('poll')
+    }
+    expect(state.asked).toEqual([])
+    expect(auto.note(B)).toBe(NO_MAGPIE_HERE)
+    state.magpie = true
+    await auto.nudge('poll')
+    expect(state.asked).toEqual([B])
+    expect(auto.note(B)).toBeNull()
   })
 
   it('never dials a computer whose words wait; says so, and connects it once they are compared', async () => {
@@ -216,12 +232,11 @@ describe('the Your computers list through createMagpieRemote', () => {
     await remote.disconnect(B)
     await remote.autoConnect('poll')
     expect((await remote.list()).desktops[0].note).toBe(DECLINED_NOTE)
-    // Pressed again: no longer stopped; it fails here (no Magpie in the test), and that is what the row says.
+    // Pressed again: no longer stopped; there is no Magpie in the test, and that is what the row says.
     await remote.connect(B, 'Solis')
     await remote.autoConnect('poll')
     const note = (await remote.list()).desktops[0].note
-    expect(note).not.toBe(DECLINED_NOTE)
-    expect(note).toBeTruthy()
+    expect(note).toBe(NO_MAGPIE_HERE)
     await remote.stop()
   })
 })

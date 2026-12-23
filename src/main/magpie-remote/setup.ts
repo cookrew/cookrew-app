@@ -123,6 +123,7 @@ export function createMagpieRemote(deps: MagpieRemoteDeps): MagpieRemote {
     switches: () => deps.switches(),
     gatewayPort: () => deps.gatewayPort(),
     keys: boundKeys,
+    magpieHere: () => deps.magpieBin() !== null,
     listKeys: async () => {
       const keys = deps.shareKeys()
       if (keys === null) throw new Error('Magpie is not installed here.')
@@ -212,6 +213,7 @@ export function createMagpieRemote(deps: MagpieRemoteDeps): MagpieRemote {
   /** Keys of blocked desktops still to revoke (blocked.ts): ids only. */
   const pendingRevokes = filePendingRevokes(path.join(deps.base, BLOCKED_REVOKES_FILE))
   const connectDeps: ConnectDeps = {
+    magpieHere: () => deps.magpieBin() !== null,
     switches: () => deps.switches(),
     store: remotes,
     askKey,
@@ -244,6 +246,7 @@ export function createMagpieRemote(deps: MagpieRemoteDeps): MagpieRemote {
   }
   const auto = createAutoConnect({
     switchedOn: () => remoteSwitchedOn(() => deps.switches()),
+    magpieHere: () => deps.magpieBin() !== null,
     selfId: () => deps.selfId(),
     desktops: () => deps.desktops(),
     held: heldHere,

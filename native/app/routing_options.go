@@ -183,6 +183,9 @@ func (s *Store) sheetDevicesView(c *ui.Context, k Ink, l *launchSheet, w float32
 				}
 				if problem := g.problems[m.ID]; problem != "" {
 					routeBad(c, k, problem, w-24)
+				} else if i >= 0 && !m.Current && m.Online && peers[i].ProviderID == nil && peers[i].Note != "" && g.remoteOn() {
+					// Why it is not connected by itself yet (magpie-remote/auto-connect.ts).
+					ui.Text(c, peers[i].Note).Font(Sans).FontSize(11.5).LineHeight(1.39).TextColor(k.Ink).Wrap().Width(w - 27)
 				}
 			})
 		}
