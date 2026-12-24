@@ -269,7 +269,11 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 			if s.chatPageOn() {
 				// Over the chat page it ends where the page does, above the composer (owner 12-10:
 				// the pinned artifacts were gone from the preview); the feed leaves it its width.
-				s.railDesignOverlay(c, k, w, h-float64(chatFoot(w)))
+				railFoot := float64(chatFoot(w))
+				if s.needStripShown() {
+					railFoot += needStripH + 8 // the line of cards that need the person runs under it, as wide as the box
+				}
+				s.railDesignOverlay(c, k, w, h-railFoot)
 				s.chatTourView(c, k, w, h)
 			} else {
 				s.railDesignOverlay(c, k, w, h)

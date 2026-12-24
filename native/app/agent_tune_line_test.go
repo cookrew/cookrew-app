@@ -107,7 +107,7 @@ func TestLongPressAnAgentAtsIt(t *testing.T) {
 	s, tt, cancel := slipsStore(t)
 	defer cancel()
 	s.shell.chatTour = "done"
-	tt.SetSize(390, 844)
+	tt.SetSize(390, 1100) // tall enough for a name under the last turn's card to stand in view
 	atRest(t, s, tt)
 	s.chatScroll.Y = 1 << 20
 	settle(tt)
