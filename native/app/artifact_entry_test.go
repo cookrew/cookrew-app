@@ -78,35 +78,41 @@ func TestAPageIsACardUnderItsTurn(t *testing.T) {
 	}
 }
 
-// The capsule's artifacts list holds every artifact of the workspace: one that nobody touched
-// is a press away too, not a page further (owner 12-24).
-func TestTheArtifactsListHoldsEveryArtifact(t *testing.T) {
+// The capsule's artifacts list holds only what needs the person or changed: one nobody touched
+// stays on the Shelf, an ALL away (owner 12-25).
+func TestTheArtifactsListLeavesOutTheUntouched(t *testing.T) {
 	for _, w := range []int{1180, 390} {
 		t.Run(itoa(w), func(t *testing.T) {
 			s, tt, settle := mergedDockWorld(t, w)
-			d := s.dockPending()
-			rest := s.dockRestItems(d)
-			if len(rest) == 0 {
-				t.Fatal("the fixture's untouched artifacts are not in the list")
-			}
-			for _, it := range rest {
-				for _, a := range d.items {
-					if a.ID == it.t.ID {
-						t.Fatalf("%q stands twice in the list", it.t.Title)
-					}
+			named := func() map[string]int {
+				out := make(map[string]int)
+				for _, n := range tt.AccessAll() {
+					out[n.Name]++
 				}
+				return out
 			}
+			listed := make(map[string]bool)
+			for _, a := range s.dockPending().items {
+				listed[a.ID] = true
+			}
+			before := named()
 			s.p6.pending = "artifacts"
 			settle()
 			handoffShot(t, tt, "artifacts-list-"+itoa(w))
-			first := rest[0].t
-			kind := map[bool]string{true: "Browser", false: "Note"}[first.Kind == "browser"]
-			if err := tt.Click(kind + ": " + first.Title); err != nil {
-				t.Fatal(err)
+			after := named()
+			ws, untouched := s.openWorkspace(), 0
+			for _, it := range s.shelfOf(ws, s.chatStations(ws)) {
+				if listed[it.t.ID] {
+					continue
+				}
+				untouched++
+				row := map[bool]string{true: "Browser", false: "Note"}[it.t.Kind == "browser"] + ": " + it.t.Title
+				if after[row] > before[row] {
+					t.Errorf("%q is in the list and nobody touched it", row)
+				}
 			}
-			settle()
-			if s.item != first.ID || s.p6.pending != "" {
-				t.Fatalf("the row opened %q with the list %q", s.item, s.p6.pending)
+			if untouched == 0 {
+				t.Fatal("the fixture has no untouched artifact")
 			}
 		})
 	}
