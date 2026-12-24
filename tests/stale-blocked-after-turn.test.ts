@@ -4,6 +4,7 @@
 // taken as a menu answer. herdr's detector stands down while Claude's hooks hold the pane; at the
 // turn's release it fell back on the question it last saw, `blocked`. Claude's file had closed the
 // turn and nothing on the screen asked anything: that `blocked` is stale.
+// See postmortem/2026-12-22-needs-you-after-a-finished-turn.md.
 import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TurnRecord } from '../src/shared/turn'

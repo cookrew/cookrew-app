@@ -7,6 +7,7 @@ name: Windows boot
 # a terminal round trip, kills it, and starts it again over the lock it left.
 #
 # Beside the release, on its tag: it reports and holds nothing.
+# See postmortem/2026-12-22-windows-app-opens-on-cookrew-stopped.md.
 
 on:
   workflow_dispatch:

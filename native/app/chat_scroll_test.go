@@ -63,6 +63,8 @@ func TestTranscriptFootHoldsStillWhilePinned(t *testing.T) {
 	}
 }
 
+// See postmortem/2026-12-04-chat-cannot-be-scrolled-off-its-end.md.
+//
 // The reader scrolls up from the foot of a transcript as a touchpad does — a
 // few DIPs a frame — and as a wheel's notch glides: the view goes up and stays
 // there. The foot's pin used to take back every move that ended within 24 of the

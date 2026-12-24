@@ -80,6 +80,7 @@ describe('TurnTracker paste handling', () => {
 // while the agent worked, stood in the chat as a prompt for every edit. The box
 // types the draft onto the agent's line, its line breaks as LF, and an edit
 // takes back what follows it and types that again.
+// See postmortem/2026-12-23-unsent-drafts-shown-as-sent-messages.md.
 describe('TurnTracker drafts of several lines', () => {
   it('an edit of a draft is no prompt; the Enter sends it once, whole', () => {
     const { tracker, session } = makeTracker()

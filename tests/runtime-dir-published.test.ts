@@ -1,3 +1,4 @@
+// See postmortem/2026-12-20-agents-cannot-reach-the-app-after-an-update.md.
 import { describe, expect, it } from 'vitest'
 import { publishedRuntimeDir } from '../src/main/runtime-dir'
 

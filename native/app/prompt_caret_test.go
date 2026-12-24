@@ -104,6 +104,8 @@ func TestPhoneKeyboardKeepsTheFeedEnd(t *testing.T) {
 	shot(t, tt, "phone-keyboard.png")
 }
 
+// See postmortem/2026-12-04-chat-cannot-be-scrolled-off-its-end.md.
+//
 // THE KEYBOARD, OFF THE END (owner 12-19 L357: 「手机键盘popout需要把对话对应顶起」): a reader a little
 // above the feed's end keeps what stood at its foot there as the keyboard and the tray come up;
 // the turns move up by what they took.
