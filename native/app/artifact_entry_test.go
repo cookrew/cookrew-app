@@ -3,13 +3,11 @@ package app
 import (
 	"encoding/json"
 	"testing"
+
+	"github.com/egoist/mygo/ui"
 )
 
-func needWorld(t *testing.T, w int, cards ...handoff) (*Store, interface {
-	Click(string) error
-	HasText(string) bool
-	Texts() []string
-}, func()) {
+func needWorld(t *testing.T, w int, cards ...handoff) (*Store, *ui.Tester, func()) {
 	t.Helper()
 	s, tt, settle := mergedDockWorld(t, w)
 	front := s.frontWorkspace()
@@ -77,5 +75,39 @@ func TestAPageIsACardUnderItsTurn(t *testing.T) {
 	}
 	if got := s.chatArtifactLead(items[:1]); got != -1 {
 		t.Fatalf("a turn of notes has a card: %d", got)
+	}
+}
+
+// The capsule's artifacts list holds every artifact of the workspace: one that nobody touched
+// is a press away too, not a page further (owner 12-24).
+func TestTheArtifactsListHoldsEveryArtifact(t *testing.T) {
+	for _, w := range []int{1180, 390} {
+		t.Run(itoa(w), func(t *testing.T) {
+			s, tt, settle := mergedDockWorld(t, w)
+			d := s.dockPending()
+			rest := s.dockRestItems(d)
+			if len(rest) == 0 {
+				t.Fatal("the fixture's untouched artifacts are not in the list")
+			}
+			for _, it := range rest {
+				for _, a := range d.items {
+					if a.ID == it.t.ID {
+						t.Fatalf("%q stands twice in the list", it.t.Title)
+					}
+				}
+			}
+			s.p6.pending = "artifacts"
+			settle()
+			handoffShot(t, tt, "artifacts-list-"+itoa(w))
+			first := rest[0].t
+			kind := map[bool]string{true: "Browser", false: "Note"}[first.Kind == "browser"]
+			if err := tt.Click(kind + ": " + first.Title); err != nil {
+				t.Fatal(err)
+			}
+			settle()
+			if s.item != first.ID || s.p6.pending != "" {
+				t.Fatalf("the row opened %q with the list %q", s.item, s.p6.pending)
+			}
+		})
 	}
 }
