@@ -2425,6 +2425,11 @@ export class TurnTracker extends EventEmitter {
     return this.tracked.get(terminalId)?.phase
   }
 
+  /** When the turn on this terminal's screen began, by the tracker's clock; 0 with none. */
+  turnBegan(terminalId: string): number {
+    return this.tracked.get(terminalId)?.turnStartedAt ?? 0
+  }
+
   /** The multiplexer's guess for a mirrorless terminal, asked for by name. */
   backendPhaseFor(terminalId: string): TurnPhase | undefined {
     return this.tracked.has(terminalId) ? undefined : this.backendPhase.get(terminalId)?.phase

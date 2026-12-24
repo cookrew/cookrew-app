@@ -338,6 +338,7 @@ import { agentVersionProbe, buildAgentPage } from './agents-page'
 import { supportFor, unsupported, type PerHarness } from '../shared/harness-support'
 import { canRestoreExact as exactGate, isRefOwned, sessionOnDisk } from './recover-gate'
 import { blocksResume, holderOf, liveSessionHolders, planHeldSessionFork } from './claude-live-session'
+import { createTurnStopper } from './stop-turn'
 import { SubagentReader, subagentFileOf } from './subagents'
 import { parseSubagentStreamId } from '../shared/subagents'
 import { SubagentSweep, type SweepCard } from './subagent-sweep'
@@ -3579,6 +3580,26 @@ const paneRows = async (terminalId: string): Promise<string | null> => {
   return mux?.capture(name) ?? null
 }
 
+/** The pane as it stands: its mirror, every byte received parsed, else what the multiplexer reads. */
+const paneNow = async (terminalId: string): Promise<string | null> => (await ptys.get(terminalId)?.settledViewport()) ?? paneRows(terminalId)
+
+/** A Stop, checked (stop-turn.ts): the room's, and another machine's or a watch's on a card here. */
+const stopTurn = createTurnStopper({
+  running: (id) => {
+    const phase = turns.phaseOf(id) ?? turns.backendPhaseFor(id)
+    return phase === 'thinking' || phase === 'waiting'
+  },
+  // Running with no mirror (after a restart) it gets one, as an answer to its menu does; asleep it stays asleep.
+  ready: async (id) => ptys.get(id) !== undefined || (turns.runningWithoutMirror().includes(id) && (await wakeAgent(id)) !== undefined),
+  screen: paneNow,
+  press: async (id) => {
+    const session = ptys.get(id)
+    return session !== undefined && (await ownerSubmit(session, '\u001b', { keyboard: true })).ok
+  },
+  lastTurn: (id) => turns.history(id).at(-1),
+  turnBegan: (id) => turns.turnBegan(id)
+})
+
 /** Rows a permission box may run to on a narrow pane: a long command, wrapped at a phone's 43 columns. */
 const BOX_HISTORY_ROWS = 600
 
@@ -4544,11 +4565,8 @@ function sandboxRoom(): RoomDoor | null {
             return ref?.kind === 'file' ? ref : null
           }
         })),
-        // A Stop from the room's feed (room/room-loose.ts): the one Esc, as the owner's keyboard sends it.
-        stop: async (terminalId) => {
-          const session = ptys.get(terminalId)
-          return session ? (await ownerSubmit(session, '\u001b', { keyboard: true })).ok : false
-        }
+        // A Stop from the room's feed (room/room-loose.ts).
+        stop: stopTurn
       }
     : null
   sandboxRoomMade = { door: shared }
@@ -12122,11 +12140,7 @@ function registerIpc(handlers: RestoreHandlers): void {
         [...agents.list()].filter((entry) => entry.active && entry.command.trim().length > 0).sort((a, b) => b.spawnedAt - a.spawnedAt)[0]?.preset ?? 'Claude Code',
       screen: (id) => ptys.get(id)?.viewportText() ?? null,
       createTerminal,
-      stop: async (terminalId) => {
-        const session = ptys.get(terminalId)
-        if (!session) return false
-        return (await ownerSubmit(session, '\u001b', { keyboard: true })).ok
-      },
+      stop: stopTurn,
       workspaces: () => store.list().workspaces.map((w) => ({ id: w.id, name: w.name })),
       accountKind: () => (accounts.account() === null ? 'none' : accounts.isPasswordless() ? 'passwordless' : 'password'),
       invite: (current, here) => mintWatchInvite({ accounts, lock: ownerLock }, current, here)

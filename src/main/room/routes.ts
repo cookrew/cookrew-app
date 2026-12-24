@@ -7,6 +7,7 @@ import { handleArtifactRoute, type RoomArtifacts } from './room-artifacts'
 import type { GuestGate } from './guest-gate'
 import type { RoomCards } from './room-cards'
 import type { LooseDoor } from '../loose-words'
+import type { StopAnswer } from '../stop-turn'
 import { isLooseRead, looseOp, looseRead, looseWrite, type RoomLoose } from './room-loose'
 import { isMakeOp, makeWrite, type RoomMaker } from './room-make'
 import { MEMBERS_DEADLINE_MS, type MemberStanding, type RoomMembers } from './room-members'
@@ -59,7 +60,7 @@ export interface RoomDoor {
   /** Artifacts the room's agents handed to people (room-artifacts.ts); absent: none. */
   readonly artifacts?: () => RoomArtifacts | null
   /** A running turn of the room's workspace stopped (room-loose.ts · stop): the Esc a person's Stop is. */
-  readonly stop?: (terminalId: string) => Promise<boolean>
+  readonly stop?: (terminalId: string) => Promise<StopAnswer>
 }
 
 /**

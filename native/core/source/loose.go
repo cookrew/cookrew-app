@@ -125,14 +125,22 @@ func takeAnswer(raw []byte) (LooseTake, error) {
 
 // ---- a phone, through the Mac's API (main/loose-route.ts)
 
-// RoomStop is a room member's Stop on a running turn: the one Esc, through the room's door,
-// checked there as an @ is (main/room/room-loose.ts · turnAct).
-func (r *Remote) RoomStop(ctx context.Context, terminalID string) error {
+// RoomStop is a room member's Stop on a running turn, through the room's door, checked there as an
+// @ is (main/room/room-loose.ts · turnAct). Sure is false when the keys went in and the machine
+// could not tell whether the turn stopped (main/stop-turn.ts · unknown).
+func (r *Remote) RoomStop(ctx context.Context, terminalID string) (sure bool, err error) {
 	if !r.RoomLoose {
-		return errors.New("not a room member's source")
+		return false, errors.New("not a room member's source")
 	}
-	_, err := r.call(ctx, http.MethodPost, roomLoosePath, map[string]string{"loose": "stop", "terminalId": terminalID})
-	return err
+	raw, err := r.call(ctx, http.MethodPost, roomLoosePath, map[string]string{"loose": "stop", "terminalId": terminalID})
+	if err != nil {
+		return false, err
+	}
+	var said struct {
+		Stop string `json:"stop"`
+	}
+	_ = json.Unmarshal(raw, &said) // a sandbox from before the answer says only ok
+	return said.Stop != "unknown", nil
 }
 
 // roomLoosePath: a room member reaches the sandbox's pile through the room's message route

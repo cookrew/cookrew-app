@@ -12,9 +12,9 @@ import (
 
 // A ROOM MEMBER ANSWERS AN AGENT'S QUESTION AND STOPS ITS TURN, AND THE FEED SAYS WHO (L446, owner
 // 12-20: 「一群人在同一个沙箱里面控制不同的agents聊天，大家可以共同观察、自己回复」). A member's menu
-// answer goes through the room's door (source.Remote.AnswerMenu with RoomLoose); its Stop is the
-// one Esc, also through the door (RoomStop); both are checked there as an @ is. A member types no
-// other key into a terminal (typeKeysThen). Under an agent's block the feed names the last person
+// answer goes through the room's door (source.Remote.AnswerMenu with RoomLoose); its Stop also
+// goes through the door (RoomStop), which looks whether it stopped (main/stop-turn.ts); both are
+// checked there as an @ is. A member types no other key into a terminal (typeKeysThen). Under an agent's block the feed names the last person
 // who answered or stopped it, from the sandbox's record (source.LoosePile.Acts).
 
 // chatActFor is how long the feed keeps saying who acted on an agent.
@@ -37,10 +37,13 @@ func (s *Store) memberStopButton(c *ui.Context, k Ink, a FleetAgent) {
 	chatActionButton(c, k, "chat-stop-"+a.ID, "stop", "Stop", false, func() { s.memberStop(a) }).Label("Stop " + a.Name)
 }
 
+// roomStillRunning is a Stop the agent did not take (main/stop-turn.ts · still_running).
+const roomStillRunning = "Still running: it did not take the stop. Press Stop again."
+
 // memberStop sends the room's Stop for a's running turn; a refusal says the room's sentence.
 // roomStopper is a source that can send a room's Stop (source.Remote with RoomLoose).
 type roomStopper interface {
-	RoomStop(ctx context.Context, terminalID string) error
+	RoomStop(ctx context.Context, terminalID string) (sure bool, err error)
 }
 
 func (s *Store) memberStop(a FleetAgent) {
@@ -53,15 +56,19 @@ func (s *Store) memberStop(a FleetAgent) {
 		return // one Stop at a time
 	}
 	s.loose.stopping = id
-	cardCall(s, func(ctx context.Context) (struct{}, error) {
-		return struct{}{}, remote.RoomStop(ctx, id)
-	}, func(_ struct{}, err error) {
+	cardCall(s, func(ctx context.Context) (bool, error) {
+		return remote.RoomStop(ctx, id)
+	}, func(sure bool, err error) {
 		s.loose.stopping = ""
 		if err != nil {
 			s.promptError(s.looseRefusal("Not stopped: ", err))
 			return
 		}
 		s.loose.at = time.Time{} // the record of who stopped it, read soon
+		if !sure {
+			s.leaveToast(a.Name, "stop sent · could not see whether it stopped")
+			return
+		}
 		s.leaveToast(a.Name, "stopped")
 	})
 }

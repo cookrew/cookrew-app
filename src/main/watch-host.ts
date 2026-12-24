@@ -6,6 +6,7 @@ import { menuHeldOnScreen } from '../shared/wait-choice'
 import type { CanvasNode, Connection } from '../shared/model'
 import type { BrowserInstance } from './browser-instance'
 import type { MobileEndpoint } from './mobile-endpoints'
+import type { StopAnswer } from './stop-turn'
 import { watchBases } from './watch-bases'
 import { pageSettler, type WatchAccountKind, type WatchHost, type WatchInvite } from './watch-routes'
 import type { WatchPairing } from './watch-pairing'
@@ -29,7 +30,7 @@ export interface WatchHostDeps {
   /** The harness a new agent gets: the one last used on this Mac. */
   readonly lastPreset: () => string
   readonly createTerminal: (opts: { name: string; preset: string; position: { x: number; y: number }; prompt: string; autoName: boolean }) => { id: string }
-  readonly stop: (terminalId: string) => Promise<boolean>
+  readonly stop: (terminalId: string) => Promise<StopAnswer>
   /** What the terminal shows now; null when nothing is attached. */
   readonly screen: (terminalId: string) => string | null
   readonly workspaces: () => readonly { readonly id: string; readonly name: string }[]

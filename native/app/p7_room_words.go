@@ -98,6 +98,8 @@ func p7ChatErrorSentence(err, owner string) string {
 		return roomHarnessRefused
 	case "unchecked":
 		return c.Unchecked
+	case "still_running":
+		return roomStillRunning
 	case "not_granted":
 		return c.NotGranted
 	case "bad_address":

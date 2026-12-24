@@ -2,6 +2,7 @@ import type http from 'node:http'
 import { respondJson } from '../mobile-http'
 import type { LooseDoor } from '../loose-words'
 import { answerMenuRequest, parseMenuRequest } from '../menu-answer'
+import type { StopAnswer } from '../stop-turn'
 import type { RoomService } from './room-service'
 
 /**
@@ -28,8 +29,8 @@ import type { RoomService } from './room-service'
 export interface RoomLoose {
   readonly door: LooseDoor
   readonly workspaceId: () => string | null
-  /** A running turn stopped (the Esc a person's Stop is); absent: stop is refused. */
-  readonly stop?: (terminalId: string) => Promise<boolean>
+  /** Stop a running turn, and what became of it (stop-turn.ts); absent: stop is refused. */
+  readonly stop?: (terminalId: string) => Promise<StopAnswer>
 }
 
 type LooseCaller = { readonly role: 'owner' | 'guest'; readonly username: string }
@@ -188,7 +189,9 @@ async function turnAct(response: http.ServerResponse, room: RoomService, loose: 
     respondJson(response, 200, answered)
     return
   }
-  const stopped = loose.stop ? await loose.stop(terminalId) : false
-  if (stopped) loose.door.note(terminalId, caller.username, 'stopped')
-  respondJson(response, stopped ? 200 : 409, stopped ? { ok: true } : { error: 'not_stopped' })
+  const stop: StopAnswer = loose.stop ? await loose.stop(terminalId) : 'not_running'
+  // The feed says who stopped it only when it stopped (stop-turn.ts).
+  if (stop === 'stopped') loose.door.note(terminalId, caller.username, 'stopped')
+  if (stop === 'stopped' || stop === 'unknown') respondJson(response, 200, { ok: true, stop })
+  else respondJson(response, 409, { error: stop === 'still_running' ? 'still_running' : 'not_stopped' })
 }

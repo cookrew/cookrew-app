@@ -136,7 +136,7 @@ func TestRoomMemberMenuAndStopOverTheRoomRoute(t *testing.T) {
 	if err != nil || !res.OK {
 		t.Fatalf("menu %+v, %v", res, err)
 	}
-	if err := remote.RoomStop(ctx, "t-a"); err != nil {
+	if _, err := remote.RoomStop(ctx, "t-a"); err != nil {
 		t.Fatal(err)
 	}
 	for _, c := range calls {
@@ -147,7 +147,7 @@ func TestRoomMemberMenuAndStopOverTheRoomRoute(t *testing.T) {
 	if bodies[0]["loose"] != "menu" || bodies[0]["terminalId"] != "t-a" || bodies[0]["label"] != "Yes" || bodies[1]["loose"] != "stop" {
 		t.Fatalf("bodies %v", bodies)
 	}
-	if err := (&Remote{API: client}).RoomStop(ctx, "t-a"); err == nil {
+	if _, err := (&Remote{API: client}).RoomStop(ctx, "t-a"); err == nil {
 		t.Fatal("an owner's source sent a room stop")
 	}
 }
