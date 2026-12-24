@@ -10281,6 +10281,12 @@ app.whenReady().then(async () => {
       agentNotices.withdraw(askerId, reportKey(dispatchId))
       dispatchService.reportTold(dispatchId)
     },
+    // Nobody to tell in the end: the owner sees it instead.
+    tellAgent: (cardId, key, text) => {
+      if (store.nodeAcrossWorkspaces(cardId)?.node.kind !== 'terminal' || isServedWorkspace(store.ownerOf(cardId))) return false
+      agentNotices.post({ to: cardId, key: `tell:${key}`, text, undelivered: () => showNotification(text.split('\n')[0].slice(0, 200)) })
+      return true
+    },
     // `cookrew recruit --prompt`: the brief waits for the harness and needs
     // evidence it landed before the command says "delivered".
     recruitWitness,

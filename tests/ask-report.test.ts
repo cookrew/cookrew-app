@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AgentNotices, NOTICES_PER_HOUR, NOTICE_GATHER_MS, NOTICE_RETRY_MS, NOTICE_TRIES, type NoticeSent } from '../src/main/agent-notice'
 import { REPORT_REPLY_MAX, lineOf, reportText } from '../src/main/ask-report'
 import { persistedRecord, type DispatchRecord } from '../src/main/dispatch'
+import { cmdTell } from '../src/main/socket-server'
 
 const record = (more: Partial<DispatchRecord> = {}): DispatchRecord => ({
   id: 'abcdef12-0000', agentId: 'b', agentName: 'Remy', workspaceId: 'w', state: 'done', via: 'herdr', createdAt: 1, updatedAt: 2, ...more
@@ -113,5 +114,20 @@ describe('a message from Cookrew to an agent', () => {
     answer = 'sent'
     await pass(NOTICE_RETRY_MS)
     expect(sent).toEqual(['one'])
+  })
+})
+
+describe('cookrew tell', () => {
+  const request = (more: object = {}) => ({ id: '1', cmd: 'tell', args: ['card-1', 'a new red'], flags: { key: 'run-9' }, terminalId: null, ...more }) as unknown as Parameters<typeof cmdTell>[0]
+  it('posts a job’s words to a card by id, and says when there is none', () => {
+    const tellAgent = vi.fn((id: string) => id === 'card-1')
+    expect(cmdTell(request(), { tellAgent })).toContain('Posted')
+    expect(tellAgent).toHaveBeenCalledWith('card-1', 'run-9', 'a new red')
+    expect(() => cmdTell(request({ args: ['Remy', 'x'] }), { tellAgent })).toThrow('nothing was sent')
+  })
+
+  it('is not for an agent in a pane, and needs a key', () => {
+    expect(() => cmdTell(request({ terminalId: 't1' }), {})).toThrow('cookrew ask')
+    expect(() => cmdTell(request({ flags: {} }), {})).toThrow('Usage')
   })
 })

@@ -228,6 +228,8 @@ export interface SocketServerDeps {
    */
   browserAnyWorkspace?: (args: string[], terminalId: string) => boolean
   notify: (message: string) => void
+  /** Posts what a job of this machine has to say to an agent (agent-notice.ts); false when there is no such card. */
+  tellAgent?: (cardId: string, key: string, text: string) => boolean
   /** Debug helper: capture the app window to a PNG, returns the file path. */
   captureWindow: () => Promise<string>
   /** Debug helper: inject real input events into the app window. */
@@ -542,6 +544,8 @@ async function dispatch(sent: CliRequest, deps: SocketServerDeps): Promise<strin
       return cmdFork(request, deps)
     case 'preset':
       return cmdPreset()
+    case 'tell':
+      return cmdTell(request, deps)
     case 'notify':
       requireOrch(request, deps)
       deps.notify(args.join(' '))
@@ -2707,6 +2711,24 @@ export async function cmdRole(request: CliRequest, deps: SocketServerDeps): Prom
   }
 }
 
+const TELL_MAX = 4000
+
+/**
+ * `cookrew tell <card id> --key <key> "text"`: a job of this machine (a CI watch) has something
+ * to say to one agent. By card id only, since a name may have changed; gathered, held while the
+ * agent works, capped and never doubled by key (agent-notice.ts). It speaks as Cookrew, so an
+ * agent in a pane, which has its own name, uses `cookrew ask`.
+ */
+export function cmdTell(request: CliRequest, deps: Pick<SocketServerDeps, 'tellAgent'>): string {
+  const [cardId, text] = request.args
+  const key = request.flags.key
+  if (request.terminalId) throw new Error('cookrew tell is for a job outside any pane; an agent uses cookrew ask.')
+  if (!cardId || !text?.trim() || typeof key !== 'string' || !key) throw new Error('Usage: cookrew tell <card id> --key <key> "text"')
+  if (!deps.tellAgent) throw new Error('This Cookrew cannot tell an agent anything yet.')
+  if (!deps.tellAgent(cardId, key, text.trim().slice(0, TELL_MAX))) throw new Error(`No agent has the card id ${cardId}; nothing was sent.`)
+  return 'Posted: it goes in once the agent is at rest.'
+}
+
 function cmdPreset(): string {
   return [
     'Available agent presets (use as `--preset "Name"` for `cookrew recruit`):',
@@ -2732,6 +2754,7 @@ Usage (\`crew\` is the short name: \`crew list\` = \`cookrew list\`):
     brief with \`backticks\`, $(…), $VARS, !      runs nothing inside a QUOTED heredoc. Prefer it for any brief
   EOF                                           with code in it (--no-wait may sit anywhere)
   cookrew dispatch <dispatchId>                 What became of THAT dispatch (id-correlated)
+  cookrew tell <card id> --key <key> "text"     For a job outside any pane: one message to that agent, once it is at rest
   cookrew status ["Agent"]                      Busy/idle from the TURN TRACKER, not herdr:
                                                 thinking | waiting (blocked on you) | replied
                                                 (turn ENDED, needs a fresh dispatch) | idle
