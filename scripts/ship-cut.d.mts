@@ -23,6 +23,7 @@ export interface ShipPlan {
   version?: string
 }
 export const RERUNS_MOST: number
+export const SHIPS: readonly string[]
 export const HAND_CUT_GRACE_MS: number
 export function newestTag(tags: readonly string[]): string | null
 export function nextVersion(tags: readonly string[]): string

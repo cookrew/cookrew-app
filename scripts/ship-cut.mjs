@@ -45,6 +45,14 @@ export function nextVersion(tags) {
   return `${p[0]}.${p[1]}.${p[2] + 1}`
 }
 
+/**
+ * What a release is made of, as git's pathspec: everything but the papers no
+ * build carries. Words alone on dev cut no release; they go out with the next
+ * change that ships. Any other Markdown counts: a folder that is not named here
+ * may be packed one day.
+ */
+export const SHIPS = ['.', ':(exclude,glob)*.md', ':(exclude)docs', ':(exclude)postmortem', ':(exclude,glob).github/**/*.md']
+
 const ACTIVE = new Set(['queued', 'in_progress', 'pending', 'waiting', 'requested'])
 
 /** The release run of a version tag that has not finished, or null. Previews (branches) do not count. */
@@ -70,7 +78,7 @@ export const HAND_CUT_GRACE_MS = 3 * 60 * 1000
  * What to do now.
  *   wait   a release is building; its end starts this again
  *   rerun  the newest tag's release lost only its macOS runner: the same number again
- *   idle   dev holds nothing the newest tag does not
+ *   idle   dev holds nothing that ships and the newest tag does not
  *   hold   dev already names a version past the newest tag and the bump is fresh
  *   adopt  the same, but nobody tagged it: tag that version as it stands
  *   cut    bump dev to `version`, merge, tag
@@ -79,7 +87,7 @@ export function decide({ building, lastStarved, tags, unreleased, devVersion, ti
   if (building !== null) return { act: 'wait', why: `${building.headBranch} is building` }
   const newest = newestTag(tags)
   if (lastStarved) return { act: 'rerun', why: `${newest} lost only its macOS runner` }
-  if (unreleased === 0) return { act: 'idle', why: `dev holds nothing past ${newest}` }
+  if (unreleased === 0) return { act: 'idle', why: `dev holds nothing that ships past ${newest}` }
   const ahead = partsOf(`v${devVersion}`)
   if (ahead !== null && cmp(ahead, partsOf(newest)) > 0) {
     if (tipAgeMs < HAND_CUT_GRACE_MS) return { act: 'hold', why: `dev already says ${devVersion}, ${Math.round(tipAgeMs / 1000)} s ago` }
@@ -122,7 +130,7 @@ function facts() {
     lastStarved: last !== null && starved(last, jobs),
     last,
     tags,
-    unreleased: Number(git('rev-list', '--count', `${shipped}..origin/dev`)),
+    unreleased: Number(git('rev-list', '--count', `${shipped}..origin/dev`, '--', ...SHIPS)),
     devVersion: JSON.parse(git('show', 'origin/dev:package.json')).version,
     tipAgeMs: Date.now() - Number(git('log', '-1', '--format=%ct', 'origin/dev')) * 1000
   }
