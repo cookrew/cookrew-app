@@ -81,9 +81,10 @@ export function createRoomArtifacts(deps: RoomArtifactDeps): RoomArtifacts {
     handoffs: (caller) => deps.handoffs.listed().filter((h) => mine(h, caller)),
     handBack(cardId, outcome, caller) {
       if (outcome !== 'done' && outcome !== 'declined') return { status: 400, body: { error: 'outcome is done or declined' } }
-      const held = deps.handoffs.pending().find((h) => h.cardId === cardId)
-      if (!held || !mine(held, caller)) return notFound
-      return { status: 200, body: { ok: deps.handoffs.finish(cardId, outcome, caller.username) } }
+      // One card may be handed to several people at once: each hands back their own.
+      const theirs = (h: { readonly to?: string }): boolean => mine(h, caller)
+      if (!deps.handoffs.pending().some((h) => h.cardId === cardId && theirs(h))) return notFound
+      return { status: 200, body: { ok: deps.handoffs.finish(cardId, outcome, caller.username, theirs) } }
     },
     detail(cardId) {
       const detail = inRoom(cardId) ? deps.desk.detail(cardId) : null
