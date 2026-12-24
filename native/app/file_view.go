@@ -117,7 +117,9 @@ func (s *Store) fileView(c *ui.Context, k Ink, card *Card, w, h float32) {
 		nc := NativeCard{ID: card.ID, URL: u.String()}
 		// A page someone else sent (an outside harness, a room member's agent) runs with the network off here
 		// too: given whole, under the policy, never opened from disk where it could reach out.
-		if foreignPage(card, kind, s.member != nil) {
+		if to := ticketOf(card, kind, func() string { return fileHead(local) }); to != "" {
+			nc = NativeCard{ID: card.ID, URL: to}
+		} else if foreignPage(card, kind, s.member != nil) {
 			page, err := foreignPages.of(f.Hash, func() (string, error) { return foreignPageOf(local, f.Name, os.ReadFile) })
 			if err != nil {
 				s.fileFace(c, k, card, w, h)
@@ -135,7 +137,9 @@ func (s *Store) fileView(c *ui.Context, k Ink, card *Card, w, h float32) {
 	case "ready":
 		// Its name is its hash: the same bytes are never loaded twice into one view.
 		nc := NativeCard{ID: card.ID, URL: "about:blank#" + f.Hash, HTML: got.page}
-		if foreignPage(card, kind, s.member != nil) {
+		if to := ticketOf(card, kind, func() string { return got.page }); to != "" {
+			nc = NativeCard{ID: card.ID, URL: to}
+		} else if foreignPage(card, kind, s.member != nil) {
 			nc.HTML, nc.URL, nc.Sealed = got.sealed(), "about:blank#sealed-"+f.Hash, true
 		}
 		if !s.Native.Show(c, nc, w, h, k.R(10), s.nativeHeld, over) {

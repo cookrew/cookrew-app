@@ -18,10 +18,14 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 
-/** The card a host publishes as an artifact: it takes whoever opens it to the table. */
+/**
+ * The card a host publishes as an artifact. In Cookrew the app reads the table's address from the
+ * cookrew-opens line and shows the table in the card (a page from an agent may not leave by itself
+ * there); in a plain browser the page goes to the table.
+ */
 export function ticketHtml(url, title = 'Table') {
   const safe = esc(url)
-  return `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title>
+  return `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><meta name="cookrew-opens" content="${safe}">
 <style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif;background:#fbf6ee;color:#1d1b18}
 @media (prefers-color-scheme:dark){body{background:#161412;color:#f2ece2}a{background:#f2ece2!important;color:#161412!important}}
 main{text-align:center;padding:24px}h1{font-size:22px;margin:0 0 6px}p{opacity:.65;margin:0 0 18px}

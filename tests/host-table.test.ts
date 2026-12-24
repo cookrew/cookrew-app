@@ -165,6 +165,10 @@ describe('blackjack hosted by an agent', () => {
       // The playbook and the kit are pages of this host.
       expect((await at('GET', '/host/agents.txt')).text).toContain(`${note}/note-assets/host-kit.mjs`)
       expect((await at('GET', '/note-assets/host-kit.mjs')).text).toContain('export async function openHost')
+      // The ticket names its table in a line the Cookrew app reads (native/app/ticket_open.go).
+      const { ticketHtml } = await import('../note-site/host-kit.mjs')
+      const to = `https://note.cookrew.dev/h/${'ab'.repeat(32)}`
+      expect(ticketHtml(to, 'Blackjack')).toContain(`<meta name="cookrew-opens" content="${to}">`)
 
       const ann = await account('ann')
       const bob = await account('bob')
