@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { describe, expect, it } from 'vitest'
-import { FULL_NATIVE } from '../scripts/ci-scope.mjs'
+import { NATIVE } from '../scripts/ci-scope.mjs'
 
 const yaml = createRequire(import.meta.url)('js-yaml') as { load(text: string): unknown }
 type Step = { name?: string; run?: string; if?: string; uses?: string; with?: Record<string, unknown> }
@@ -11,31 +11,26 @@ type Job = { name: string; 'runs-on': string; strategy: { matrix: { include: unk
 const { native } = (yaml.load(readFileSync('.github/workflows/ci.yml', 'utf8')) as { jobs: Record<string, Job> }).jobs
 // The matrix comes from scripts/ci-scope.mjs; ci.yml spells the full set out
 // only as the fallback when scope gave no answer, and the two must agree.
-const entries = FULL_NATIVE as Entry[]
+const entries = NATIVE as Entry[]
 const fallback = JSON.parse(/\|\| '(\[.*\])'\) \}\}$/.exec(String(native.strategy.matrix.include))?.[1] ?? 'null') as Entry[]
 
 describe('ci.yml native', () => {
-  it("falls back to the full native set, exactly ci-scope's", () => {
-    expect(fallback).toEqual(FULL_NATIVE)
+  it("falls back to exactly ci-scope's native job", () => {
+    expect(fallback).toEqual(NATIVE)
   })
 
-  it('runs every shard of the plain and the -race run', () => {
-    for (const mode of ['test', 'race']) {
-      const mine = entries.filter((e) => e.mode === mode)
-      expect(mine.length).toBeGreaterThan(0)
-      expect(mine.map((e) => e.shard).sort()).toEqual(Array.from({ length: mine[0].of }, (_, i) => i + 1))
-      expect(new Set(mine.map((e) => e.of)).size).toBe(1)
-    }
+  it('runs every shard of the plain suite', () => {
+    expect(entries.map((e) => e.shard).sort()).toEqual(Array.from({ length: entries[0].of }, (_, i) => i + 1))
+    expect(new Set(entries.map((e) => e.of)).size).toBe(1)
   })
 
-  it('runs what the gate ran: vet, wasm vet, every package, native/app plain and -race', () => {
+  it('runs vet, wasm vet, every package and native/app', () => {
     const runs = native.steps.map((s) => s.run ?? '').join('\n')
     expect(runs).toContain('go vet ./...')
     expect(runs).toContain('GOOS=js GOARCH=wasm go vet ./...')
     expect(runs).toContain("grep -v '/native/app$'")
     const app = native.steps.find((s) => s.name === 'native/app') as Step
     expect(app.run).toContain('--shard ${{ matrix.shard }}/${{ matrix.of }}')
-    expect(app.run).toContain("${{ matrix.mode == 'race' && '--race' || '' }}")
     expect(app.run).toContain('--retry-failed')
   })
 
@@ -49,5 +44,27 @@ describe('ci.yml native', () => {
   it('runs on Node 24, which the oracle tests need', () => {
     const node = native.steps.find((s) => s.uses?.startsWith('actions/setup-node')) as Step
     expect(node.with?.['node-version']).toBe(24)
+  })
+})
+
+// Once a night, not on every release: it holds a Mac for half an hour.
+describe('native-race.yml', () => {
+  const flow = yaml.load(readFileSync('.github/workflows/native-race.yml', 'utf8')) as { on: Record<string, unknown>; jobs: Record<string, { if?: string; needs?: string; steps: Step[] }> }
+  const action = yaml.load(readFileSync('.github/actions/native-race/action.yml', 'utf8')) as { runs: { steps: Step[] } }
+
+  it('runs on a schedule and by hand, never on a push', () => {
+    expect(Object.keys(flow.on).sort()).toEqual(['schedule', 'workflow_dispatch'])
+  })
+
+  it('races every package and native/app', () => {
+    const runs = action.runs.steps.map((s) => s.run ?? '').join('\n')
+    expect(runs).toMatch(/go test .*-race .*grep -v '\/native\/app\$'/)
+    expect(runs).toContain('--pkg ./app --race')
+  })
+
+  it('asks once more when no Mac took the job, and only then', () => {
+    expect(flow.jobs.again.needs).toBe('race')
+    expect(flow.jobs.again.if).toContain("needs.race.result == 'cancelled'")
+    expect(flow.jobs.again.steps).toEqual(flow.jobs.race.steps)
   })
 })

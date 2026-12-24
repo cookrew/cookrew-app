@@ -25,7 +25,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # HOW MUCH TO RUN: everything (every OS and shard, native -race) for main, a PR
+  # HOW MUCH TO RUN: everything (every OS and shard) for main, a PR
   # into main and a dispatch; the tests of what changed for the rest
   # (scripts/ci-scope.mjs, owner 12-05). Nothing for the version bump Ship pushes
   # to dev: main's merge of it, the same tree, gets everything.
@@ -220,7 +220,8 @@ jobs:
   # THE NATIVE APP (native/, the MyGo UI since 0.7.0). Until now only the
   # publish gate ran these, serially on the owner's Mac before each release:
   # vet + wasm vet, go test (4.4 min; native/app 260 s on one core) and, before
-  # the tag, go test -race (21-44 min). Here they run on every push.
+  # the tag, go test -race (21-44 min). Here the plain suite runs on every push
+  # that touches it, and -race once a night (native-race.yml).
   #
   # macOS, the gate's own platform: mygo lays text out with CoreText there and
   # Pango on Linux, and the layout and parity tests were written against the
@@ -228,22 +229,19 @@ jobs:
   # limit; flip `os` below once one Linux run has shown the suite green there.
   # native/app is ~500 tests that plain go test runs one at a time: it runs as
   # one compiled test binary split across processes
-  # (scripts/native-test-shards.mjs), and the -race run across two jobs as
-  # well.
+  # (scripts/native-test-shards.mjs).
   native:
     needs: scope
     if: ${{ !cancelled() && needs.scope.result != 'skipped' && needs.scope.outputs.native-matrix != '[]' }}
     name: native (${{ matrix.mode }}, ${{ matrix.shard }}/${{ matrix.of }})
     runs-on: ${{ matrix.os }}
-    # -race is one job now (ci-scope.mjs · FULL_NATIVE): ~26 min where each half took 13.
-    timeout-minutes: ${{ matrix.mode == 'race' && 70 || 45 }}
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        # scripts/ci-scope.mjs: test + one -race job for full CI, the plain
-        # suite alone for a related run that touched native/ or src/. With no
-        # answer from scope (it failed): the full set.
-        include: ${{ fromJSON(needs.scope.outputs.native-matrix || '[{"os":"macos-latest","mode":"test","shard":1,"of":1},{"os":"macos-latest","mode":"race","shard":1,"of":1}]') }}
+        # scripts/ci-scope.mjs: for full CI, and for a related run that touched
+        # native/ or src/. With no answer from scope (it failed): run it.
+        include: ${{ fromJSON(needs.scope.outputs.native-matrix || '[{"os":"macos-latest","mode":"test","shard":1,"of":1}]') }}
     steps:
       - uses: actions/checkout@v4
 
@@ -264,7 +262,6 @@ jobs:
       - run: npm ci --ignore-scripts
 
       - name: gofmt, go vet, WebAssembly vet
-        if: matrix.mode == 'test'
         working-directory: native
         run: |
           bad=$(gofmt -l . | grep -v '^parity/' || true)
@@ -272,19 +269,19 @@ jobs:
           go vet ./...
           GOOS=js GOARCH=wasm go vet ./...
 
-      # Every package but native/app, whole, on the first job of each mode.
+      # Every package but native/app, whole, on the first shard.
       - name: go test, every package but native/app
         if: matrix.shard == 1
         working-directory: native
         run: |
           # shellcheck disable=SC2046 # one word per package
-          go test -count=1 -timeout 20m ${{ matrix.mode == 'race' && '-race' || '' }} $(go list ./... | grep -v '/native/app$')
+          go test -count=1 -timeout 20m $(go list ./... | grep -v '/native/app$')
 
       # A failed test runs once more, alone: the gate's rule, only a second
       # failure counts. A panic, timeout or build error fails at once.
       - name: native/app
         run: >-
-          node scripts/native-test-shards.mjs --pkg ./app ${{ matrix.mode == 'race' && '--race' || '' }}
+          node scripts/native-test-shards.mjs --pkg ./app
           --shard ${{ matrix.shard }}/${{ matrix.of }} --procs 3 --retry-failed
           --weights native/app/test-times.json --times native-times.json
 

@@ -1,0 +1,35 @@
+name: Native race
+
+# The native suite under Go's race detector, once a night: it holds a Mac for
+# about 25 minutes, too long for every release's commit, where half of its runs
+# never got one. It reports; nothing waits for it.
+on:
+  schedule:
+    - cron: '37 18 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: native-race
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  race:
+    runs-on: macos-latest
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/native-race
+
+  # GitHub gives a job up when no Mac takes it within 15 minutes: cancelled, with
+  # no step run. That is no result, so it is asked for once more.
+  again:
+    needs: race
+    if: ${{ !cancelled() && needs.race.result == 'cancelled' }}
+    runs-on: macos-latest
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/native-race
