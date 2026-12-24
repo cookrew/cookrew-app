@@ -73,10 +73,12 @@ export async function openHost({ origin, file, title = 'Table', signal }) {
     /** Waits until a signed-in person has opened the table; null when `waitMs` passes first. */
     async opened({ waitMs = 15 * 60 * 1000, everyMs = 2000 } = {}) {
       const until = Date.now() + waitMs
-      while (!state.table) {
+      // The host says which table this key has: a kept one that is gone there is forgotten, not written to.
+      for (;;) {
         if (signal?.aborted) return null
-        const found = await fetch(`${base}/api/host/${print}`, { signal }).then((r) => r.json()).catch(() => ({}))
-        if (found.table) { state.table = found.table; keep(); break }
+        const found = await fetch(`${base}/api/host/${print}`, { signal }).then((r) => (r.ok ? r.json() : null)).catch(() => null)
+        if (found && (found.table ?? null) !== state.table) { state.table = found.table ?? null; state.after = 0; keep() }
+        if (found?.table) break
         if (Date.now() >= until) return null
         await sleep(everyMs)
       }
