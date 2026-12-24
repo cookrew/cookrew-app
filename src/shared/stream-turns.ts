@@ -185,7 +185,8 @@ export function traceBlockOf(block: TraceBlock & StreamBlockExtras): TraceBlock 
     startedAt: block.startedAt,
     endedAt: block.endedAt,
     ...(block.final !== undefined ? { final: block.final } : {}),
-    ...(block.outcome !== undefined ? { outcome: block.outcome } : {})
+    ...(block.outcome !== undefined ? { outcome: block.outcome } : {}),
+    ...(block.failure !== undefined ? { failure: block.failure } : {})
   }
 }
 
@@ -217,7 +218,8 @@ export function turnRecordOfStreamBlock(
     ...(mark?.seenAt !== undefined ? { seenAt: mark.seenAt } : {}),
     ...(mark?.anchor !== undefined ? { scrollLine: mark.anchor } : {}),
     ...(final ? { final: true } : {}),
-    ...(final && block.outcome !== undefined ? { outcome: block.outcome } : {})
+    ...(final && block.outcome !== undefined ? { outcome: block.outcome } : {}),
+    ...(final && block.failure !== undefined ? { failure: block.failure } : {})
   }
 }
 
@@ -248,7 +250,8 @@ export function blockOfRecord(record: TurnRecord): TraceBlock & StreamBlockExtra
     ...(record.final !== undefined ? { final: record.final } : {}),
     ...(record.outcome === 'failed' || record.outcome === 'interrupted'
       ? { outcome: record.outcome }
-      : {})
+      : {}),
+    ...(record.failure !== undefined ? { failure: record.failure } : {})
   }
 }
 

@@ -278,7 +278,7 @@ func (s *Store) activityOf(a FleetAgent) *Activity {
 	if a.Task == nil && a.Reply == nil {
 		return nil
 	}
-	act := &Activity{TerminalID: a.ID, Agent: true, Phase: a.Phase, Prompt: a.Task, Reply: a.Reply}
+	act := &Activity{TerminalID: a.ID, Agent: true, Phase: a.Phase, Prompt: a.Task, Reply: a.Reply, Failure: a.Failure}
 	if a.Status != nil {
 		act.Glance = &Glance{Status: a.Status}
 	}

@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"github.com/cookrew/cookrew-app/native/core/console"
+	"github.com/cookrew/cookrew-app/native/core/source"
 	"sort"
 	"time"
 )
@@ -36,8 +37,10 @@ type FleetAgent struct {
 	Said   string `json:"said,omitempty"`
 	SaidBy string `json:"saidBy,omitempty"`
 	// Turns is how many it has completed (shared/fleet.ts · turns).
-	Turns       int               `json:"turns"`
-	Attachments []FleetAttachment `json:"attachments"`
+	Turns int `json:"turns"`
+	// Failure is why its last turn failed, while it rests on it (shared/fleet.ts · failure).
+	Failure     *source.TurnFailure `json:"failure,omitempty"`
+	Attachments []FleetAttachment   `json:"attachments"`
 	// MadeBy is the room member who made it (shared/fleet.ts · madeBy); "" for the owner's own.
 	MadeBy string `json:"madeBy,omitempty"`
 }

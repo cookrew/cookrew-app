@@ -37,6 +37,12 @@ type RenameOutcome struct {
 	Error   string `json:"error"`
 }
 
+// TurnFailure is shared/claude-failure.ts · TurnFailure.
+type TurnFailure struct {
+	Kind     string  `json:"kind"` // too-long signed-out refused limit busy service connection unknown
+	ResetsAt float64 `json:"resetsAt,omitempty"`
+}
+
 // TurnRecord is one checkpoint (shared/turn.ts).
 type TurnRecord struct {
 	Index     int     `json:"index"`
@@ -50,6 +56,8 @@ type TurnRecord struct {
 	// Outcome is how a final turn ended when it did not end well (shared/turn.ts · outcome):
 	// "interrupted" (stopped: Esc, a room's Stop), "failed"; "" for done.
 	Outcome string `json:"outcome,omitempty"`
+	// Failure is why it failed, when the harness's own record says (shared/claude-failure.ts).
+	Failure *TurnFailure `json:"failure,omitempty"`
 	// SeenAt is when its reply was read (shared/turn.ts · seenAt); unset while unread.
 	SeenAt *float64 `json:"seenAt,omitempty"`
 }

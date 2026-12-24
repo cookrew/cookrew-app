@@ -16,6 +16,7 @@ type chatReply struct {
 	from    float64 // when its turn began
 	turn    int
 	prompts []roundPrompt
+	failure *source.TurnFailure // why it failed; nil for a turn that did not
 }
 
 // chatReplyMost bounds how far back the unread replies are read: a ledger never read (an
@@ -95,7 +96,7 @@ func (s *Store) chatReplies(a FleetAgent, turn TurnView) []chatReply {
 			prompts = append(pending, prompts...)
 			pending = nil
 		}
-		replies = append(replies, chatReply{text: reply, at: r.EndedAt, from: r.StartedAt, turn: r.Index, prompts: prompts})
+		replies = append(replies, chatReply{text: reply, at: r.EndedAt, from: r.StartedAt, turn: r.Index, prompts: prompts, failure: failureOfRecord(r)})
 	}
 	if !live && (a.Phase == "replied" || len(history) == 0) {
 		if reported, ok := s.chatReportedReply(a, act, turn, history); ok {
@@ -146,7 +147,11 @@ func (s *Store) chatReportedReply(a FleetAgent, act *Activity, turn TurnView, re
 			return chatReply{}, false
 		}
 	}
-	return chatReply{text: text, prompts: s.chatReplyPrompt(a, prompt, started)}, true
+	reply := chatReply{text: text, prompts: s.chatReplyPrompt(a, prompt, started)}
+	if act != nil {
+		reply.failure = failureOfActivity(*act)
+	}
+	return reply, true
 }
 
 // Every unread reply stands under the prompts that produced it, each bubble folding and
@@ -203,8 +208,8 @@ func (s *Store) chatAnswerBubble(c *ui.Context, k Ink, a FleetAgent, r chatReply
 		if said != "" {
 			chatTimeText(c, k, said).Key(chatBubbleKeyed("time", id)).Padding(0, padX)
 		}
-		// The turn ended on the credit refusal: said under the words, where a fold cannot hide it (credit_refusal.go).
-		if notice := creditNotice(r.text); notice != "" {
+		// Why the turn failed: said under the words, where a fold cannot hide it (turn_failure.go).
+		if notice := replyNotice(r); notice != "" {
 			ui.Text(c.Key(chatBubbleKeyed("credit", id)), notice).Font(Mono).FontSize(10.5).LineHeight(1.39).TextColor(k.Wait).
 				Wrap().MaxWidth(width).Padding(0, padX).Label(notice)
 		}

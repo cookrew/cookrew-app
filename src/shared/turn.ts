@@ -6,6 +6,7 @@
 // output quiescence ends it. These helpers are pure so they can be unit
 // tested without a PTY.
 
+import type { TurnFailure } from './claude-failure'
 import type { WaitChoice } from './wait-choice'
 
 /**
@@ -116,6 +117,8 @@ export interface TerminalActivity {
   turnStartedAt: number | null
   /** Start of the exchange that supplied a completed reply, when known. */
   replyStartedAt?: number
+  /** Why the agent's last turn failed, while it rests on it (TurnRecord.failure). */
+  failure?: TurnFailure
   /**
    * The dispatch whose answer the CURRENT armed stamp awaits, when work
    * arrived over the API — the card wears it so a running dispatch is
@@ -185,6 +188,8 @@ export interface TurnRecord {
    * Quiet is still non-terminal; only positive native evidence lands here.
    */
   outcome?: 'done' | 'failed' | 'interrupted'
+  /** Why a failed turn failed, when the harness's own record says (claude-failure.ts). Only beside outcome 'failed'. */
+  failure?: TurnFailure
   /**
    * WHAT REACHED THE AGENT INSIDE THIS TURN, PROVED (shared/turn-inputs.ts).
    * `single`: its session lines show it is one prompt's own exchange, closed

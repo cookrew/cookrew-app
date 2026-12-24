@@ -4028,6 +4028,13 @@ export class TurnTracker extends EventEmitter {
     if (activity) this.emit('activity', activity)
   }
 
+  /** Why the last turn failed, on an agent at rest on it. */
+  private failureAtRest(terminalId: string, phase: TurnPhase): Pick<TerminalActivity, 'failure'> {
+    if (phase !== 'replied' && phase !== 'idle') return {}
+    const failure = this.histories.get(terminalId)?.at(-1)?.failure
+    return failure === undefined ? {} : { failure }
+  }
+
   private activityOf(terminalId: string): TerminalActivity | null {
     const t = this.tracked.get(terminalId)
     if (!t) return null
@@ -4119,6 +4126,7 @@ export class TurnTracker extends EventEmitter {
       turnCount: this.historyCount(terminalId),
       turnStartedAt: inTurn ? t.turnStartedAt : null,
       ...(t.phase === 'replied' && t.replyStartedAt > 0 ? { replyStartedAt: t.replyStartedAt } : {}),
+      ...this.failureAtRest(terminalId, t.phase),
       turnStartLine: inTurn ? t.turnStartLine : null,
       // ONE combined tmux round-trip for both fields (optional-called; fakes
       // may not implement it). Deliberately NOT gated off during a turn: the

@@ -7,6 +7,7 @@
 // phase and for agents without a session file. Reconciling against the file
 // also handles truncation — after /rewind the rewound turns disappear.
 
+import { endedOnModelError, modelFailureOf, type ModelErrorEntry } from './claude-failure'
 import { createTurnInputsProof, type TurnInputs } from './turn-inputs'
 import type { TurnRecord } from './turn'
 
@@ -136,11 +137,9 @@ export function commandRecordText(entry: PromptEntryLike): string | null {
     .join('\n')
 }
 
-interface SessionEntry extends PromptEntryLike {
+interface SessionEntry extends PromptEntryLike, Omit<ModelErrorEntry, 'message' | 'type'> {
   timestamp?: string
   message?: { content?: unknown; stop_reason?: string | null }
-  /** Claude's own mark on a record it wrote because the model service failed it. */
-  isApiErrorMessage?: boolean
   /** An `attachment` record's body: `queued_command` hands words to a running turn (claude-queue.ts). */
   attachment?: { type?: string; prompt?: unknown; commandMode?: string; origin?: { kind?: string } }
 }
@@ -189,19 +188,6 @@ function stoppedByOwner(entry: PromptEntryLike): boolean {
   const content = entry.message?.content
   const words = Array.isArray(content) ? (content as ContentBlock[]).find((b) => b?.type === 'text')?.text : content
   return typeof words === 'string' && words.startsWith(INTERRUPTED)
-}
-
-/**
- * Claude's own record that the model service failed the turn and Claude gave
- * up on it. One whose stop_reason is `tool_use` is a cut it goes on from by
- * itself (measured over 30 days of sessions, 2.1.275 to 2.1.353: all 8 of
- * those went on, none of the 43 with `stop_sequence` did).
- *
- * CLAUDE ONLY. Pi's error is read in trace-blocks.ts; a Codex turn that ends
- * on an error is not told from a finished one anywhere yet.
- */
-function endedOnModelError(entry: SessionEntry): boolean {
-  return entry.type === 'assistant' && entry.isApiErrorMessage === true && entry.message?.stop_reason !== 'tool_use'
 }
 
 /**
@@ -487,7 +473,7 @@ export function createSessionTurnAccumulator(): SessionTurnAccumulator {
         // Same submission — collapse: adopt the continuation prompt/identity,
         // keep the accumulated reply and timestamps. A resend REOPENS the
         // exchange, so any finality the superseded sibling earned is dropped.
-        const { final: _reopened, outcome: _outcome, ...kept } = last
+        const { final: _reopened, outcome: _outcome, failure: _failure, ...kept } = last
         turns[turns.length - 1] = {
           ...kept,
           prompt: step.id.prompt,
@@ -533,12 +519,12 @@ export function createSessionTurnAccumulator(): SessionTurnAccumulator {
       if (failed && current.final === true && current.outcome === undefined && current.reply.trim().length > 0) return
       const reply = assistantText(entry)
       const closed = entry.message?.stop_reason === 'end_turn'
-      const { final: _open, outcome: _outcome, ...rest } = current
+      const { final: _open, outcome: _outcome, failure: _failure, ...rest } = current
       turns[turns.length - 1] = {
         ...rest,
         endedAt,
         reply: reply !== null ? reply.slice(0, MAX_REPLY_CHARS) : current.reply,
-        ...(failed ? { final: true, outcome: 'failed' as const } : closed ? { final: true } : {})
+        ...(failed ? { final: true, outcome: 'failed' as const, failure: modelFailureOf(entry) } : closed ? { final: true } : {})
       }
       return
     }

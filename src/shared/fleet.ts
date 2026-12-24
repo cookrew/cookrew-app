@@ -1,3 +1,4 @@
+import type { TurnFailure } from './claude-failure'
 import type { HarnessId } from './harness-catalog'
 /**
  * WHAT A DESKTOP SAYS ABOUT ITSELF, and what the registry says about a desktop.
@@ -171,6 +172,8 @@ export interface FleetAgent {
   task: string | null
   /** First line of the latest reply, or the live glance message while thinking. Scrubbed. */
   reply: string | null
+  /** Why its last turn failed, while it rests on it (TurnRecord.failure); absent otherwise. */
+  failure?: TurnFailure
   /**
    * Live status verb while thinking ('Cerebrating…'), never a counter, so the
    * wire changes only with the verb: views draw the elapsed time from phaseSince.
