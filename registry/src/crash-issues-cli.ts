@@ -4,6 +4,7 @@ import path from 'node:path'
 import { createCrashIssues, crashIssuesFile, type CrashIssueEvent } from './crash-issues'
 import { compareVersions, isPipelineVersion, isoOf, issueMarkerIn, versionIn } from './crash-issue-summary'
 import { checkFilePrivacy, type FilePrivacy } from '../../src/main/file-privacy'
+import { ciTellPass, emptyCiBook, readCiBook, type CiTellDeps } from './ci-tell'
 import { COPILOT_DEFAULTS, ciWants, emptyBook, readBook, startTasks, taskText, type CopilotSettings, type CopilotWant } from './copilot-tasks'
 
 /**
@@ -35,6 +36,8 @@ export interface CliSettings {
    * as the account active in <home>/gh (gh's config dir). None: off.
    */
   readonly copilot?: CopilotSettings
+  /** Tell the agent whose change turned these branches' CI red (ci-tell.ts). None: off. */
+  readonly ci?: { readonly branches: readonly string[] }
 }
 
 export interface CliDeps {
@@ -48,6 +51,8 @@ export interface CliDeps {
   readonly now: () => number
   /** How a person runs this tool, for the messages it sends (`node …/crash-issues.mjs`). */
   readonly self?: string
+  /** GitHub's API read whole, logs too, with a token (scripts/ci-new-red.mjs · gh), and whose commit it is (ci-pushers.ts). */
+  readonly ci?: { readonly api: (path: string, options: { log?: boolean; token: string }) => string; readonly who: CiTellDeps['who'] }
 }
 
 /** A crash issue the version manager has not heard of yet. */
@@ -74,6 +79,7 @@ const READ_TOKEN_FILE = 'glitchtip-read.token'
 const WRITE_TOKEN_FILE = 'glitchtip-write.token'
 const NOTICES_FILE = 'notices.json'
 const COPILOT_FILE = 'copilot.json'
+const CI_FILE = 'ci-red.json'
 const GITHUB_API = 'https://api.github.com'
 const CALL_TIMEOUT_MS = 20_000
 /** A dry run's stand-in for the number GitHub would give a new issue. */
@@ -148,11 +154,18 @@ export function loadSettings(home: string): CliSettings {
     if (!/^[A-Za-z0-9._-]{1,100}\.ya?ml$/.test(workflow)) throw new CliError(`${file}: copilot.workflow is a workflow file name`)
     copilot = { perDay: count('perDay'), perMonth: count('perMonth'), base, branches, workflow }
   }
+  let ci: CliSettings['ci']
+  if (raw.ci !== undefined) {
+    const branches = obj(raw.ci).branches === undefined ? COPILOT_DEFAULTS.branches : list(obj(raw.ci).branches).map(str)
+    if (branches.some((b) => !/^[A-Za-z0-9._/-]{1,100}$/.test(b))) throw new CliError(`${file}: ci.branches are branch names`)
+    ci = { branches }
+  }
   return {
     glitchtip: { origin, org, project },
     github: { repo, ...(account === '' ? {} : { account }) },
     ...(as === '' || to === '' ? {} : { notify: { as, to } }),
-    ...(copilot === undefined ? {} : { copilot })
+    ...(copilot === undefined ? {} : { copilot }),
+    ...(ci === undefined ? {} : { ci })
   }
 }
 
@@ -344,6 +357,8 @@ const tell = async (s: CliSettings, deps: CliDeps, events: readonly CrashIssueEv
   }
   // The owner typing in that card refuses every message alike: the rest wait for the next sweep.
   let refused = false
+  // The card is gone for good: the person is told once in its place, and nothing waits for it.
+  const orphaned: Notice[] = []
   const left = await deliverNotices(pending, async (n) => {
     if (refused) return false
     const r = await deps.run('cookrew', ['--as', notify.as, 'ask', notify.to, '--no-wait', noticeText(n, self)])
@@ -351,11 +366,55 @@ const tell = async (s: CliSettings, deps: CliDeps, events: readonly CrashIssueEv
       deps.out(`told ${notify.to} of #${n.number}`)
       return true
     }
+    if (/not found in any workspace/i.test(r.stderr)) {
+      orphaned.push(n)
+      return true
+    }
     deps.err(`could not tell ${notify.to} of #${n.number} (exit ${r.code}: ${firstLine(r.stderr) || firstLine(r.stdout)}): next sweep`)
     if (/composing/i.test(r.stderr)) refused = true
     return false
   })
+  if (orphaned.length > 0) {
+    const names = orphaned.map((n) => `#${n.number}`).join(' ')
+    deps.out(`${notify.to} is no agent any more: ${names} told to the person`)
+    await notePerson(deps, `${orphaned.length} crash ${orphaned.length === 1 ? 'issue waits' : 'issues wait'} on GitHub (${names}); the agent they were told to is gone`)
+  }
   writeNotices(deps.home, left)
+}
+
+const notePerson = async (deps: CliDeps, text: string): Promise<void> => {
+  const r = await deps.run('cookrew', ['notify', text])
+  if (r.code !== 0) deps.err(`could not notify: ${firstLine(r.stderr) || firstLine(r.stdout)}`)
+}
+
+/** After the sweep: a test that went red goes back to the agent whose change it came with. Never fails the sweep. */
+const ciPass = async (s: CliSettings, branches: readonly string[], deps: CliDeps, ghTok: string, dryRun: boolean): Promise<void> => {
+  const reads = deps.ci
+  if (reads === undefined) return
+  const file = path.join(deps.home, CI_FILE)
+  try {
+    const book = await ciTellPass(s.github.repo, branches, existsSync(file) ? readCiBook(readFileSync(file, 'utf8')) : emptyCiBook(), {
+      api: (where, options) => reads.api(where, { ...options, token: ghTok }),
+      who: reads.who,
+      tell: async (card, key, text) => {
+        if (dryRun) {
+          deps.out(`[dry-run] would tell ${card}:\n${text}`)
+          return true
+        }
+        const r = await deps.run('cookrew', ['tell', card, '--key', key, text])
+        if (r.code !== 0) deps.err(`cookrew tell: exit ${r.code} (${firstLine(r.stderr) || firstLine(r.stdout)})`)
+        return r.code === 0
+      },
+      note: async (text) => (dryRun ? deps.out(`[dry-run] would notify: ${text}`) : notePerson(deps, text)),
+      now: deps.now,
+      say: deps.out
+    })
+    if (dryRun) return
+    writeFileSync(`${file}.tmp`, `${JSON.stringify(book)}\n`, { mode: 0o600 })
+    renameSync(`${file}.tmp`, file)
+  } catch (error) {
+    deps.err(`[ci] could not read the runs: ${error instanceof Error ? firstLine(error.message) : String(error)} (next sweep)`)
+  }
 }
 
 /**
@@ -445,6 +504,7 @@ const sweepCommand = async (s: CliSettings, deps: CliDeps, dryRun: boolean): Pro
     await bridge.sweep()
     await tell(s, deps, events, dryRun)
     if (s.copilot !== undefined) await copilotPass(s, s.copilot, deps, ghTok, events, scratch === null ? deps.fetch : dryFetch(deps), dryRun)
+    if (s.ci !== undefined) await ciPass(s, s.ci.branches, deps, ghTok, dryRun)
     return bridge.failures() > 0 ? 1 : 0
   } finally {
     if (scratch !== null) rmSync(scratch, { recursive: true, force: true })

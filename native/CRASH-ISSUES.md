@@ -194,6 +194,23 @@ or when a task can't start, it waits in `copilot.json` and goes first next sweep
 "copilot": { "perDay": 5, "perMonth": 300, "base": "dev", "branches": ["dev", "main"], "workflow": "ci.yml" }
 ```
 
+### A red CI goes back to the agent whose change it came with
+
+With `"ci": { "branches": ["dev", "main"] }` in `config.json`, each sweep also reads the finished
+`ci.yml` runs of those branches, and with `main` the nightly race run (`registry/src/ci-tell.ts`; which reds are new is
+`scripts/ci-new-red.mjs`, which runs by itself too: `node scripts/ci-new-red.mjs --branch dev`):
+
+- a test that was green and is red is told once, to the one agent whose commit it came with
+  (`cookrew tell <card id>`): the test, the run and that agent's commits since it was green;
+- whose commit it is comes from the session transcripts on this Mac (`registry/src/ci-pushers.ts`);
+  nothing of them leaves it. When no one agent is left, the person gets one desktop notification;
+- it is told again only when that agent has pushed since and the test failed again, three times at
+  most. "Not mine" and no push ends it. A red older than a day is left alone;
+- a test ends being red only when a run shows it passing: `dev` runs the tests of what changed.
+
+What is known is in `ci-red.json` in the bridge's folder; delete it and the next sweep learns what is
+red to begin with, and tells nobody of that.
+
 ## Deploying GlitchTip: plan C (the existing EKS cluster, chosen and drafted), plan A (solis) and plan B (its own machine)
 
 ### What it is either way

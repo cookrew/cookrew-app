@@ -21,7 +21,9 @@ export function platformOf(job) {
   const os = /\((ubuntu|macos|windows)/.exec(job)?.[1]
   if (os) return os
   if (job === 'related') return 'ubuntu'
-  return job.startsWith('native') || job === 'race' || job === 'again' ? 'native' : job
+  // native-race.yml's two jobs are one try each at the same run.
+  if (job === 'race' || job === 'again') return 'race'
+  return job.startsWith('native') ? 'native' : job
 }
 
 const plain = (log) => log.replace(/\x1b\[[0-9;]*m/g, '').split('\n').map((line) => line.replace(/^\uFEFF?\d{4}-\d\d-\d\dT[\d:.]+Z ?/, '').trimEnd())
@@ -98,7 +100,8 @@ export const emptyBook = () => ({ red: {}, green: {} })
 /**
  * The book after one more run, oldest first: `red` holds every standing red with
  * the last run that had its test green, `green` the last sha each unit was green
- * at. Answers what is new in this run.
+ * at, `last` the newest run read and `judged` the newest with a result. Answers
+ * what is new in this run.
  */
 export function foldRun(book, run) {
   const red = { ...book.red }
@@ -112,35 +115,39 @@ export function foldRun(book, run) {
     }
     for (const one of p.failed.values()) {
       const id = `${platform} ${one.key}`
-      if (red[id]) continue
+      const failing = { run: run.id, sha: run.sha, url: run.url }
+      if (red[id]) {
+        red[id] = { ...red[id], failing }
+        continue
+      }
       const unit = `${platform} ${one.unit}`
       const after = green[unit] ?? null
-      red[id] = { id, platform, key: one.key, unit: one.unit, file: one.file, after, sha: run.sha, at: run.at, url: run.url, seen: after === null || after.run !== book.last ? 'first seen' : 'new' }
+      red[id] = { id, platform, key: one.key, unit: one.unit, file: one.file, after, sha: run.sha, at: run.at, failing, seen: after === null || after.run !== book.judged ? 'first seen' : 'new' }
       fresh.push(red[id])
     }
     // A unit with a red in it was still green for its other tests: the range of the next red starts here.
     for (const unit of p.ran) green[`${platform} ${unit}`] = { sha: run.sha, run: run.id }
     if (p.whole) for (const unit of Object.keys(green)) if (unit.startsWith(`${platform} `)) green[unit] = { sha: run.sha, run: run.id }
   }
-  return { book: { red, green, last: run.id }, fresh }
+  return { book: { red, green, last: run.id, judged: run.id }, fresh }
 }
 
 // ── GitHub ──────────────────────────────────────────────────────────────
 
-/** One read of GitHub's API; a dropped connection is tried again, a refusal is not. */
-function gh(path, options = {}) {
+/** One read of GitHub's API; a dropped connection is tried again, a refusal is not. `token`: not gh's own account. */
+export function gh(path, options = {}) {
   for (let tries = 1; ; tries += 1) {
     try {
-      return execFileSync('gh', ['api', ...(options.log ? ['--allow-escape-sequences'] : []), path], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] })
+      return execFileSync('gh', ['api', ...(options.log ? ['--allow-escape-sequences'] : []), path], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'], ...(options.token ? { env: { ...process.env, GH_TOKEN: options.token } } : {}) })
     } catch (error) {
       if (tries >= 4 || /HTTP 4\d\d/.test(String(error.stderr))) throw error
     }
   }
 }
 
-/** Finished push runs of a branch after run `after`, oldest first; stops before one still going. */
-export function finishedRuns(repo, branch, count, after = 0, api = gh) {
-  const raw = JSON.parse(api(`repos/${repo}/actions/workflows/ci.yml/runs?branch=${encodeURIComponent(branch)}&event=push&per_page=${count}`)).workflow_runs
+/** Finished runs of a branch after run `after`, oldest first; stops before one still going. CI's pushes, or another workflow's. */
+export function finishedRuns(repo, branch, count, after = 0, api = gh, { workflow = 'ci.yml', event = 'push' } = {}) {
+  const raw = JSON.parse(api(`repos/${repo}/actions/workflows/${workflow}/runs?branch=${encodeURIComponent(branch)}&event=${event}&per_page=${count}`)).workflow_runs
   const rows = raw.map((r) => ({ id: r.id, sha: r.head_sha, at: r.created_at, url: r.html_url, status: r.status, conclusion: r.conclusion })).filter((r) => r.id > after).sort((a, b) => a.id - b.id)
   const going = rows.findIndex((r) => r.status !== 'completed')
   return (going < 0 ? rows : rows.slice(0, going)).filter((r) => r.conclusion !== 'skipped')

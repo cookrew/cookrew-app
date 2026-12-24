@@ -107,5 +107,5 @@ it('reads runs in order and stops before one that is still going', () => {
 })
 
 it('knows a job’s system by its name', () => {
-  expect(['related', 'check (windows-2022, 1/3)', 'native (test, 1/1)', 'race'].map(platformOf)).toEqual(['ubuntu', 'windows', 'native', 'native'])
+  expect(['related', 'check (windows-2022, 1/3)', 'native (test, 1/1)', 'race'].map(platformOf)).toEqual(['ubuntu', 'windows', 'native', 'race'])
 })
