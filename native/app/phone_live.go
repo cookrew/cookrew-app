@@ -15,7 +15,7 @@ import (
 // THE PHONE APP LIVES OUT OF SIGHT, AS AN IM DOES (owner 2026-12-23). On Android a service keeps the
 // app running once notifications are on, over a restart of the phone and an update of the app. Out
 // of sight it holds one quiet line to each of the account's machines (core/noteline): a reply or a
-// question is in the phone's notifications as it happens, one read elsewhere leaves them, and the
+// question is in the phone's notifications as it happens (in the app too: owner 2026-12-24), one read elsewhere leaves them, and the
 // canvas catches up behind it, so what is tapped is already there. All else it asks of a machine
 // waits for the app to be looked at (console · Relay.Rest). Its own updates go in then too
 // (phone_update.go). An iPhone suspends an app out of sight and has none of this; there, and with a
@@ -47,8 +47,9 @@ type LiveNote struct {
 	Title string `json:"title"`
 	Text  string `json:"text"`
 	Place string `json:"place"`
-	Quiet bool   `json:"quiet"`
-	At    int64  `json:"at"`
+	// Artifact: an agent made or changed it; else an agent's own.
+	Artifact bool  `json:"artifact"`
+	At       int64 `json:"at"`
 }
 
 const (
@@ -62,7 +63,9 @@ const (
 	liveCatchEvery   = time.Minute
 	liveCatchMetered = 15 * time.Minute
 	liveMachinesMax  = 8
-	phoneLiveOnLine  = "This phone is told at once when an agent needs you or replies, with Cookrew closed too."
+	// liveArrival is how long after the app comes up a line opening tells nothing.
+	liveArrival     = 15 * time.Second
+	phoneLiveOnLine = "This phone is told at once when an agent needs you or replies, and of each new artifact, with Cookrew closed too."
 )
 
 type machineLine struct {
@@ -78,9 +81,11 @@ type phoneLiveState struct {
 	lines  map[string]*machineLine
 	away   bool      // out of sight
 	awayAt time.Time // since when, on the wall's clock
-	turn   int       // one more each time it leaves or comes back: an older wait's end is nothing
-	caught time.Time // the canvas's last catching up
-	asked  bool      // the first asking was made in this run
+	// frontAt is when it last came back; the app's start until then.
+	frontAt time.Time
+	turn    int       // one more each time it leaves or comes back: an older wait's end is nothing
+	caught  time.Time // the canvas's last catching up
+	asked   bool      // the first asking was made in this run
 }
 
 func liveWall() time.Time { return time.Now().Round(0) }
@@ -90,6 +95,7 @@ func (a *ConsoleApp) followPhoneLive(ctx context.Context) {
 	if a.PhoneLive == nil {
 		return
 	}
+	a.update(func() { a.live.frontAt = liveWall() })
 	a.PhoneLive.OnBeat(func(anew bool) { a.update(func() { a.liveBeat(anew) }) })
 	showing := a.PhoneLive.Showing(ctx)
 	a.update(func() {
@@ -231,13 +237,13 @@ func (a *ConsoleApp) liveKeep(id string, l *machineLine, book noteline.Book) {
 // liveStand is a line opening: what was missed is told now.
 func (a *ConsoleApp) liveStand(id string, l *machineLine, s noteline.Standing) {
 	book, show, again, over := l.book.Stand(s)
-	if !a.live.away {
-		book = book.Looked()
-	}
-	a.liveKeep(id, l, book)
-	if !a.live.away {
+	// Just come to the app, the capsule is what says what was missed; a line that only dropped while
+	// the app is up tells it as ever.
+	if !a.live.away && liveWall().Sub(a.live.frontAt) < liveArrival {
+		a.liveKeep(id, l, book.Looked())
 		return
 	}
+	a.liveKeep(id, l, book)
 	a.liveTake(id, over)
 	a.livePost(id, again, true)
 	a.livePost(id, show, false)
@@ -251,10 +257,6 @@ func (a *ConsoleApp) liveHear(id string, l *machineLine, n noteline.Note) {
 	if !news {
 		return
 	}
-	if !a.live.away {
-		a.liveKeep(id, l, book.Looked()) // on the screen it is seen there
-		return
-	}
 	a.liveKeep(id, l, book)
 	a.livePost(id, []noteline.Note{n}, false)
 	a.liveCatchUp()
@@ -266,7 +268,7 @@ func (a *ConsoleApp) livePost(machine string, notes []noteline.Note, again bool)
 	}
 	go func() {
 		for _, n := range notes {
-			note := LiveNote{Key: liveNoteKey(machine, n.Tag), ID: liveNoteKey(machine, n.Tag) + "|" + n.WorkspaceID, Title: n.Title, Text: n.Text, Place: n.Place, Quiet: n.Quiet, At: n.At}
+			note := LiveNote{Key: liveNoteKey(machine, n.Tag), ID: liveNoteKey(machine, n.Tag) + "|" + n.WorkspaceID, Title: n.Title, Text: n.Text, Place: n.Place, Artifact: n.ItemID != "", At: n.At}
 			if err := a.PhoneLive.Post(a.ctx, note, again); err != nil {
 				log.Printf("[cookrew] a notification was not shown: %v", err)
 			}
@@ -360,7 +362,7 @@ func (a *ConsoleApp) liveFront() {
 	if !a.live.away {
 		return
 	}
-	a.live.away = false
+	a.live.away, a.live.frontAt = false, liveWall()
 	a.live.turn++
 	a.C.Relay.Rest(false)
 	a.upd.quiet = "" // the next time out of sight may try again

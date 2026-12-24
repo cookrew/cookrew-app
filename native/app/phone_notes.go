@@ -7,9 +7,10 @@ import (
 
 // THE PHONE APP'S OWN NOTIFICATIONS (owner 12-20: the native app said "This browser cannot show
 // Cookrew's notifications"). A browser's push needs a service worker; the app has none, so it tells
-// the phone itself, from what the capsule's agents list already reads: an agent that needs you, a
-// reply not yet read. The words are the desk's (notifier.ts · titleOf). Shown only while the app is
-// out of sight; taken down when it comes back to the front, or when the agent no longer wants you.
+// the phone itself, from what the capsule's two lists already read: an agent that needs you, a reply
+// not yet read, an artifact an agent made or changed. The words are the desk's (notifier.ts ·
+// noteTitleOf). Each is told as it enters, the app in front or not (owner 2026-12-24); all are taken
+// down when the app comes to the front, and each when it leaves the capsule.
 
 // PhoneNotes is a phone's notification centre (console_mobile.go hands MyGo's in); nil elsewhere.
 type PhoneNotes interface {
@@ -28,19 +29,21 @@ const (
 	phoneClickWait = 30 * time.Second
 )
 
-// phoneNote is one agent that wants the owner, as a notification says it.
+// phoneNote is one entry of the capsule, as a notification says it.
 type phoneNote struct {
-	ID    string // "agent:<id>", another machine's "agent:<machine>/<id>"
+	ID    string // "agent:<id>" or "item:<id>", another machine's "agent:<machine>/<id>"
 	Stamp string // its phase and since: a new one is news again
 	Title string
 	Body  string
 	face  p6Face
+	open  func(st *Store) // an artifact's press; nil for an agent's
 }
 
 // phoneNotesState is what the app has told and still shows.
 type phoneNotesState struct {
 	store  *Store            // the machine store the book is of
-	told   map[string]string // id → stamp, every agent that wanted you at the last look
+	told   map[string]string // id → stamp, every entry of the capsule at the last look
+	front  bool              // the app was in front at the last look
 	shown  map[string]bool   // ids standing in the phone's notification centre
 	queued bool
 	click  string    // a tapped notification's id, until its agent is read
@@ -82,14 +85,40 @@ func phoneNotesOf(faces []p6Face) []phoneNote {
 	return out
 }
 
+// phoneItemNotes is the capsule's artifacts as notifications. One changed again while it is there is
+// the same news; one handed to the person says who asks.
+func phoneItemNotes(d dockPendingData) []phoneNote {
+	out := make([]phoneNote, 0, len(d.asks)+len(d.items)+len(d.ritems))
+	for _, h := range d.asks {
+		out = append(out, phoneNote{ID: "item:" + h.CardID, Stamp: "asks " + h.Reason, Title: h.AgentName + " needs you: " + h.Reason,
+			Body: "Open " + h.CardName, open: func(st *Store) { st.openHandoff(h) }})
+	}
+	word := func(kind, title string) string {
+		return map[bool]string{true: "Browser", false: "Note"}[kind == "browser"] + " changed: " + title
+	}
+	for _, e := range d.items {
+		out = append(out, phoneNote{ID: "item:" + e.ID, Stamp: "in", Title: word(e.Kind, e.Title), Body: "in " + e.WorkspaceName, open: func(st *Store) {
+			front := st.frontWorkspace()
+			st.m17BarGoTo("item", e.ID, front == nil || e.WorkspaceID != front.ID)
+			st.m17Seen(e.ID, e.At)
+		}})
+	}
+	for _, e := range d.ritems {
+		out = append(out, phoneNote{ID: "item:" + e.MachineID + "/" + e.ID, Stamp: "in", Title: word(e.Kind, e.Title), Body: "in " + e.WorkspaceName + " on " + e.MachineName, open: func(st *Store) {
+			st.m17BarOpenRemote("item", m17RemoteFaceKey(e.MachineID, e.ID), e.MachineID, e.ID, st.p6.itemsIcon, true, e.At)
+		}})
+	}
+	return out
+}
+
 // phoneNotesStep is one look: what to show (new, or news again) and what to take down. The first
-// look of a book tells nothing (what already waited is in the capsule); in front, nothing is shown
-// and every standing one comes down.
-func phoneNotesStep(told map[string]string, shown map[string]bool, now []phoneNote, first, inFront bool) (show []phoneNote, close []string, nextTold map[string]string) {
+// look of a book tells nothing (what already waited is in the capsule), nor does the one as the app
+// comes to the front, which takes every standing one down.
+func phoneNotesStep(told map[string]string, shown map[string]bool, now []phoneNote, first, arrived bool) (show []phoneNote, close []string, nextTold map[string]string) {
 	nextTold = make(map[string]string, len(now))
 	for _, n := range now {
 		nextTold[n.ID] = n.Stamp
-		if first || inFront {
+		if first || arrived {
 			continue
 		}
 		if was, ok := told[n.ID]; !ok || was != n.Stamp {
@@ -97,7 +126,7 @@ func phoneNotesStep(told map[string]string, shown map[string]bool, now []phoneNo
 		}
 	}
 	for id := range shown {
-		if _, still := nextTold[id]; inFront || !still {
+		if _, still := nextTold[id]; arrived || !still {
 			close = append(close, id)
 		}
 	}
@@ -143,7 +172,8 @@ func (a *ConsoleApp) phoneNotesSoon(st *Store) {
 // phoneNotesLook compares the capsule's agents with the last look, on the UI thread.
 func (a *ConsoleApp) phoneNotesLook(st *Store) {
 	p := &a.notes
-	now := phoneNotesOf(st.dockPending().faces)
+	d := st.dockPending()
+	now := append(phoneNotesOf(d.faces), phoneItemNotes(d)...)
 	a.phoneNotesTap(st, now)
 	if !a.phoneNotesOn() {
 		return
@@ -155,7 +185,9 @@ func (a *ConsoleApp) phoneNotesLook(st *Store) {
 	if p.shown == nil {
 		p.shown = map[string]bool{}
 	}
-	show, closing, told := phoneNotesStep(p.told, p.shown, now, first, a.PhoneNotes.InFront())
+	front := a.PhoneNotes.InFront()
+	show, closing, told := phoneNotesStep(p.told, p.shown, now, first, front && !p.front)
+	p.front = front
 	p.told = told
 	if a.liveTells() {
 		show = nil // the machine's own line tells of it (phone_live.go)
@@ -209,7 +241,9 @@ func (a *ConsoleApp) phoneNotesTap(st *Store, now []phoneNote) {
 			continue
 		}
 		p.click = ""
-		if n.face.remote != nil {
+		if n.open != nil {
+			n.open(st)
+		} else if n.face.remote != nil {
 			st.m17TapRemoteAgent(n.face)
 		} else {
 			st.dockEnterAgent(n.face)
@@ -233,7 +267,7 @@ func (a *ConsoleApp) phoneNotesPress(action string) {
 	}
 	a.push.status = "busy"
 	go func() {
-		err := a.PhoneNotes.Show(phoneNotesOnID, "Notifications are on", "This phone is told when an agent needs you or replies.")
+		err := a.PhoneNotes.Show(phoneNotesOnID, "Notifications are on", "This phone is told when an agent needs you or replies, and of each new artifact.")
 		a.update(func() {
 			if err != nil {
 				if a.live.asked { // asked by the app itself, and the person said no: not asked again
@@ -258,7 +292,7 @@ func (a *ConsoleApp) phoneNotesPress(action string) {
 	}()
 }
 
-const phoneNotesOnLine = "This phone is told when an agent needs you or replies, while Cookrew is out of sight."
+const phoneNotesOnLine = "This phone is told when an agent needs you or replies, and of each new artifact."
 
 // phoneNotesLine says when this phone is told.
 func (a *ConsoleApp) phoneNotesLine() string {

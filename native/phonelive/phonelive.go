@@ -34,7 +34,7 @@ func Read(ctx context.Context) (State, error) {
 func Start(ctx context.Context) error { return call(ctx, "start", nil, nil) }
 func Stop(ctx context.Context) error  { return call(ctx, "stop", nil, nil) }
 
-// Post shows a notification (an object with key, id, title, text, place, quiet, at) in place of a
+// Post shows a notification (an object with key, id, title, text, place, artifact, at) in place of a
 // standing one of its key. Again puts back one that was shown before, without a sound, unless it stands.
 func Post(ctx context.Context, note any, again bool) error {
 	raw, err := json.Marshal(note)

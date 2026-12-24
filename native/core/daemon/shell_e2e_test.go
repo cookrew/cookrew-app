@@ -125,7 +125,13 @@ func TestRealCookrewdShell(t *testing.T) {
 	owner := source.NewOwner()
 	native := &e2eNative{}
 	b := &shell.Bridge{Native: native}
+	opened := make(chan map[string]any, 4) // what a pressed notification opens
 	opts.OnEvent = func(ch string, args []any) {
+		if ch == "hitl:open" && len(args) > 0 {
+			if to, ok := args[0].(map[string]any); ok {
+				opened <- to
+			}
+		}
 		if !b.Event(ch, args) {
 			owner.Dispatch(ch, args)
 		}
@@ -158,16 +164,14 @@ func TestRealCookrewdShell(t *testing.T) {
 		}
 	}
 	moment := map[string]any{"kind": "waiting", "id": "agent-1", "name": "Planner", "machineId": "m-1", "machineName": "Studio", "workspaceId": "w-1", "workspaceName": "Release 中文"}
-	// The window has the focus: the notifier stays quiet.
+	// Told with the window in front too (owner 2026-12-24).
 	d.Link.Send("notify:remote", moment)
-	time.Sleep(time.Second)
-	if notes, _ := native.snapshot(); len(notes) != 0 {
-		t.Fatalf("told while focused: %+v", notes)
-	}
+	until("the notification in front", func() bool { notes, _ := native.snapshot(); return len(notes) == 1 })
 	b.Focused(false)
 	d.Link.Send("notify:remote", map[string]any{"kind": "waiting", "id": "agent-2", "name": "Reviewer", "machineId": "m-1", "machineName": "Studio", "workspaceId": "w-1", "workspaceName": "Release 中文"})
-	until("the notification", func() bool { notes, _ := native.snapshot(); return len(notes) == 1 })
+	until("the notification", func() bool { notes, _ := native.snapshot(); return len(notes) == 2 })
 	notes, _ := native.snapshot()
+	notes = notes[1:]
 	if !strings.Contains(notes[0].Title+" "+notes[0].Body, "Reviewer") || notes[0].ID == "" {
 		t.Fatalf("note %+v", notes[0])
 	}
@@ -176,6 +180,14 @@ func TestRealCookrewdShell(t *testing.T) {
 	native.mu.Unlock()
 	click()
 	until("the click's focus", func() bool { _, f := native.snapshot(); return f >= 1 })
+	select {
+	case to := <-opened:
+		if to["kind"] != "agent" || to["id"] != "agent-2" || to["machineId"] != "m-1" || to["workspaceId"] != "w-1" {
+			t.Fatalf("the click opens %+v", to)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the click opens nothing")
+	}
 	_, before := native.snapshot()
 	b.SecondInstance([]string{"/Applications/Cookrew.app/Contents/MacOS/Cookrew"})
 	until("a second launch's focus", func() bool { _, f := native.snapshot(); return f > before })

@@ -10,39 +10,38 @@ import type { ArtifactMoment, MomentNote } from './notifier'
  * waiting to `replied`, unread; the log's `turn.completed` is not used here,
  * because only a mirrored agent writes one.
  *
- * A turn another agent asked for (a dispatch: the activity names it, or the
- * tracker holds it armed at any point of the turn) is that agent's answer, not
- * the owner's news. Settled is the end of what was said: a wait answered (the
- * phase left `waiting`) or a reply read (`replied` to `idle`), wherever it was
- * answered or read. The first sight of an agent is never a moment: a boot, a
- * reconnect or a new workspace says nothing.
+ * EVERY FINISHED REPLY IS ONE (owner, 2026-12-24), a turn another agent asked
+ * for too: it stands unread in the capsule like any other. A turn can fall quiet
+ * before its session file closes it (turn-tracker.ts · restOf: working, `idle`,
+ * then `replied`), so a rest after work still owes its reply. Settled is the end
+ * of what was said: a wait answered, or a reply read or gone on from (`replied`
+ * to `idle`, or to work again), wherever that was. The first sight of an agent is
+ * never a moment, nor a reply no work was seen before: a boot, a reconnect or a
+ * new workspace says nothing.
  */
 export type Moment = 'reply' | 'settled'
 
 interface Seen {
   readonly phase: TurnPhase
-  /** The turn in hand was asked for by a dispatch. */
-  readonly dispatched: boolean
+  /** Work was seen, and no reply since. */
+  readonly owed: boolean
 }
 
 const WORKING: ReadonlySet<TurnPhase> = new Set(['thinking', 'waiting'])
 
 export function createMomentTracker(): {
-  observe: (terminalId: string, phase: TurnPhase, dispatched: boolean) => Moment | null
+  observe: (terminalId: string, phase: TurnPhase) => Moment | null
   forget: (terminalId: string) => void
 } {
   let seen: ReadonlyMap<string, Seen> = new Map()
-  const keep = (id: string, next: Seen): void => {
-    seen = new Map([...seen, [id, next]])
-  }
   return {
-    observe(terminalId, phase, dispatched) {
+    observe(terminalId, phase) {
       const before = seen.get(terminalId)
-      const asked = WORKING.has(phase) ? (before?.dispatched ?? false) || dispatched : false
-      keep(terminalId, { phase, dispatched: asked })
+      const owed = WORKING.has(phase) || (phase !== 'replied' && (before?.owed ?? false))
+      if (before?.phase !== phase || before.owed !== owed) seen = new Map([...seen, [terminalId, { phase, owed }]])
       if (!before || before.phase === phase) return null
-      if (phase === 'replied' && WORKING.has(before.phase)) return before.dispatched || dispatched ? null : 'reply'
-      if (before.phase === 'waiting' || (before.phase === 'replied' && phase === 'idle')) return 'settled'
+      if (phase === 'replied') return before.owed ? 'reply' : null
+      if (before.phase === 'waiting' || before.phase === 'replied') return 'settled'
       return null
     },
     forget(terminalId) {
@@ -91,7 +90,7 @@ export function artifactEndOf(row: LogRow): { item: string } | { workspace: stri
 
 /**
  * A CARD OF ANOTHER MACHINE THAT NEEDS THE OWNER, as the window read it off
- * that machine (renderer: zoom/remote-notes.ts) and said it over IPC. Checked
+ * that machine (native/app/remote_notices.go) and said it over IPC. Checked
  * here word by word: what a window sends is not trusted to be a moment.
  */
 const WORDS_MAX = 200

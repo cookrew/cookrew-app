@@ -51,7 +51,10 @@ func (s *Store) runAccount(ctx context.Context) {
 			gaugesRead <- g
 		}()
 		fleet, ferr := s.src.FleetOf(c, m.ID)
-		s.update(func() { s.applyRemote(m.ID, fleet, ferr == nil, nil) })
+		s.update(func() {
+			s.applyRemote(m.ID, fleet, ferr == nil, nil)
+			s.remoteNoticesLook()
+		})
 		gauges := <-gaugesRead
 		cancel()
 		if len(gauges) > 0 {

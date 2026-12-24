@@ -264,8 +264,10 @@ type Store struct {
 	wall      *workspaceWall
 	moreOpen  bool
 	skinSheet bool // the skin picker (skin_sheet.go)
-	board     *boardPanel
-	inspector *detailPanel
+	// remoteTold is what the other machines' capsule entries told this desktop (remote_notices.go).
+	remoteTold remoteNotices
+	board      *boardPanel
+	inspector  *detailPanel
 	// first is the first run (firstrun.go); nil until main says its stage.
 	first  *firstRun
 	hints  *firstHints
@@ -497,6 +499,7 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 		s.refreshAccount()
 		s.accountArrive = make(chan string, 1)
 		go s.runAccount(ctx)
+		go s.runRemoteNotices(ctx)
 		go s.runFirstRun(ctx)
 		go s.loadWatches(ctx)
 		s.startUse()
@@ -542,6 +545,8 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 				json.Unmarshal(c.Payload, &s.Link)
 			case source.ChatEventChanged:
 				s.p7RoomPushed(c.Payload)
+			case source.NoteOpened:
+				s.openFromNote(c.Payload)
 			case source.NativeRunAsked:
 				s.runNative(c.Payload)
 			case source.SkinChanged:
