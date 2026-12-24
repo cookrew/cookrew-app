@@ -174,6 +174,8 @@ export interface FleetAgent {
   reply: string | null
   /** Why its last turn failed, while it rests on it (TurnRecord.failure); absent otherwise. */
   failure?: TurnFailure
+  /** Beside a failure: when its own schedule wakes it again (epoch ms; 0 for a schedule with no known moment). Absent: nothing will. */
+  goesOnAt?: number
   /**
    * Live status verb while thinking ('Cerebrating…'), never a counter, so the
    * wire changes only with the verb: views draw the elapsed time from phaseSince.

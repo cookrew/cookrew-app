@@ -103,3 +103,41 @@ func (s *Store) m17Why(id, raw string) (key, words string) {
 	}
 	return failureKey(f, raw), failureWords(f, raw)
 }
+
+// tryAgainKeys are the failures a second try can cure by itself: not a limit, a sign-in, a refused
+// request or a conversation that is full.
+var tryAgainKeys = map[string]bool{"service": true, "reach": true, "limit": true}
+
+// tryAgainWords is what Try again says to the agent.
+const tryAgainWords = "Continue"
+
+// chatCanTryAgain reports whether a's block offers Try again: its last turn failed on the service's
+// side, and nothing will wake the agent by itself (its own schedule, a monitor, a subagent). Never
+// over words waiting on its line, which the Enter would send along, and not for a room member,
+// whose words go through the room.
+func (s *Store) chatCanTryAgain(a FleetAgent) bool {
+	if s.member != nil || a.Failure == nil || a.Phase != "replied" && a.Phase != "idle" {
+		return false
+	}
+	if _, sending := s.sent[a.ID]; sending || runningCount(s.subsOf(a.ID)) > 0 || len(s.monsOf(a.ID)) > 0 {
+		return false
+	}
+	if a.GoesOnAt != nil && (*a.GoesOnAt == 0 || chatTime(*a.GoesOnAt).After(chatClock())) {
+		return false
+	}
+	act := s.activityOf(a)
+	if act == nil || act.PendingInput != nil && jsTrim(*act.PendingInput) != "" {
+		return false
+	}
+	line := turnFailureLine(*act)
+	return line != "" && tryAgainKeys[failureKey(a.Failure, line)]
+}
+
+// chatTryAgain asks the agent to go on, as its person would.
+func (s *Store) chatTryAgain(a FleetAgent) {
+	if !s.chatCanTryAgain(a) {
+		return
+	}
+	s.sendWords(a.ID, tryAgainWords, func() {})
+	s.leaveToast(a.Name, tryAgainWords)
+}

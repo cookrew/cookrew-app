@@ -65,3 +65,54 @@ func TestReplyNotice(t *testing.T) {
 		t.Errorf("a stopped turn says %q", got)
 	}
 }
+
+// Try again stands on a turn the service failed, sends Continue once, and is not offered when the
+// agent will go on by itself or another try cannot help.
+func TestTryAgain(t *testing.T) {
+	sorbetOn(t)
+	s, _, tt, _, cancel := looseStore(t)
+	defer cancel()
+	id := chatAgentNamed(t, s, "Checker").ID
+	fail := func(f *source.TurnFailure, goesOn *float64, line string) FleetAgent {
+		for i := range s.openWorkspace().Agents {
+			a := &s.openWorkspace().Agents[i]
+			if a.ID == id {
+				a.Phase, a.Failure, a.GoesOnAt = "replied", f, goesOn
+			}
+		}
+		s.Activity[id] = Activity{TerminalID: id, Agent: true, Phase: "replied", Reply: &line, Failure: f, ReplyStartedAt: float64(time.Now().UnixMilli())}
+		tt.Frame()
+		tt.Frame()
+		return *s.slipAgent(id)
+	}
+	soon, none := float64(time.Now().Add(time.Hour).UnixMilli()), 0.0
+	for _, tc := range []struct {
+		name   string
+		kind   string
+		goesOn *float64
+		want   bool
+	}{
+		{"the service", "service", nil, true},
+		{"the line", "connection", nil, true},
+		{"its own wake-up is coming", "service", &soon, false},
+		{"its schedule goes on", "service", &none, false},
+		{"a full conversation", "too-long", nil, false},
+		{"a usage limit", "limit", nil, false},
+		{"signed out", "signed-out", nil, false},
+	} {
+		if got := s.chatCanTryAgain(fail(&source.TurnFailure{Kind: tc.kind}, tc.goesOn, "API Error: made up")); got != tc.want {
+			t.Errorf("%s: offered %v, want %v", tc.name, got, tc.want)
+		}
+	}
+	a := fail(&source.TurnFailure{Kind: "service"}, nil, "API Error: made up")
+	shot(t, tt, "failed-block.png")
+	if err := tt.Click("Try again: " + a.Name); err != nil {
+		t.Fatalf("no Try again: %v\n%q", err, tt.Texts())
+	}
+	if sent, ok := s.sent[id]; !ok || sent.text != tryAgainWords {
+		t.Fatalf("sent %+v", s.sent[id])
+	}
+	if s.chatCanTryAgain(*s.slipAgent(id)) {
+		t.Error("offered again while the first goes")
+	}
+}

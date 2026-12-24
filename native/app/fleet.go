@@ -39,8 +39,10 @@ type FleetAgent struct {
 	// Turns is how many it has completed (shared/fleet.ts · turns).
 	Turns int `json:"turns"`
 	// Failure is why its last turn failed, while it rests on it (shared/fleet.ts · failure).
-	Failure     *source.TurnFailure `json:"failure,omitempty"`
-	Attachments []FleetAttachment   `json:"attachments"`
+	Failure *source.TurnFailure `json:"failure,omitempty"`
+	// GoesOnAt, beside a failure, is when its own schedule wakes it (shared/fleet.ts · goesOnAt); nil when nothing will.
+	GoesOnAt    *float64          `json:"goesOnAt,omitempty"`
+	Attachments []FleetAttachment `json:"attachments"`
 	// MadeBy is the room member who made it (shared/fleet.ts · madeBy); "" for the owner's own.
 	MadeBy string `json:"madeBy,omitempty"`
 }

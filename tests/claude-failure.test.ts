@@ -41,6 +41,14 @@ describe('every reader of the transcript tells it alike', () => {
     expect(parseClaudeTrace(failed)[0]).toMatchObject({ outcome: 'failed', failure: { kind: 'too-long' } })
     expect(claudeLastSaid(failed.join('\n'))).toMatchObject({ failure: { kind: 'too-long' } })
   })
+  it('the last message says when its own schedule goes on', () => {
+    const wake = (s: number, input: object): string =>
+      JSON.stringify({ type: 'assistant', timestamp: at(s), message: { stop_reason: 'tool_use', content: [{ type: 'tool_use', id: `w${s}`, name: 'ScheduleWakeup', input }] } })
+    const read = (...lines: string[]) => claudeLastSaid([user('go', 0), ...lines, error(20, full)].join('\n'), Date.parse(at(21)))
+    expect(read(wake(1, { delaySeconds: 600 }))?.goesOnAt).toBe(Date.parse(at(601)))
+    expect(read(wake(1, { delaySeconds: 10 }))).not.toHaveProperty('goesOnAt')
+    expect(read(wake(1, { delaySeconds: 600 }), wake(2, { stop: true }))).not.toHaveProperty('goesOnAt')
+  })
   it('a turn that went on failed no more', () => {
     const on = [...failed, said('Back.', 9, 'end_turn')]
     expect(parseSessionTurns(on)[0].failure).toBeUndefined()

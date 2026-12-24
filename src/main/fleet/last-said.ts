@@ -12,6 +12,7 @@ import { endedOnModelError, modelFailureOf, type ModelErrorEntry, type TurnFailu
 import type { AgentPhase } from '../../shared/fleet'
 import type { TerminalNodeData } from '../../shared/model'
 import { isClaudeCommand } from '../../shared/claude-fork'
+import { loopStateOf } from '../agent-sleep-evidence'
 import { claudeWatchFile } from '../claude-fork'
 import type { StreamService } from '../stream-service'
 import { readFileTail } from '../stream-finality'
@@ -26,6 +27,8 @@ export interface LastSaid {
   readonly prompt?: true
   /** Why the turn failed, when this is the harness's record of a model error it gave up on (claude-failure.ts). */
   readonly failure?: TurnFailure
+  /** After a failure: when the agent's own schedule wakes it again, 0 for a schedule with no known moment; absent when nothing will. */
+  readonly goesOnAt?: number
 }
 
 /** How long a running turn's words may lag. */
@@ -52,7 +55,7 @@ const textOf = (content: unknown): string => {
 }
 
 /** The newest message in a piece of a Claude transcript: the agent's own words, or a person's or an agent's prompt. */
-export function claudeLastSaid(chunk: string): LastSaid | null {
+export function claudeLastSaid(chunk: string, now: number = Date.now()): LastSaid | null {
   const rows = chunk.split('\n')
   // A model error is the last message, unless the turn's answer had finished before it (session-turns.ts reads it so).
   let failed: LastSaid | null = null
@@ -73,7 +76,9 @@ export function claudeLastSaid(chunk: string): LastSaid | null {
     if (row.type === 'assistant' && firstRealLine(text) !== '') {
       if (failed !== null && row.message?.stop_reason !== 'end_turn') return failed
       if (!endedOnModelError(row)) return { at, text: text.slice(0, TEXT_MAX) }
-      failed = { at, text: text.slice(0, TEXT_MAX), failure: modelFailureOf(row) }
+      const loop = loopStateOf(rows, now)
+      const goesOnAt = loop.wakeAt !== null && loop.wakeAt > at ? loop.wakeAt : loop.cronArmed ? 0 : undefined
+      failed = { at, text: text.slice(0, TEXT_MAX), failure: modelFailureOf(row), ...(goesOnAt !== undefined ? { goesOnAt } : {}) }
       continue
     }
     if (failed !== null && row.type === 'user' && promptLine(text) !== '') return failed
