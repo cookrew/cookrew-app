@@ -92,11 +92,14 @@ async function boot(): Promise<Up> {
   return {
     origin: loopbackOnly(`http://127.0.0.1:${(server.address() as AddressInfo).port}`),
     v2, doors, stars, identity, payouts, pulse,
-    close: () =>
-      new Promise((resolve) => {
+    close: async () => {
+      await new Promise<void>((resolve) => {
         server.closeAllConnections()
         server.close(() => resolve())
       })
+      // A delete writes the pulse off its request: that write must not land in a folder being removed.
+      await pulse.flush()
+    }
   }
 }
 

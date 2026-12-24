@@ -138,27 +138,31 @@ export function createMcpOAuth(deps: McpOAuthDeps) {
   const registrations = new Limiter(REGISTER_PER_HOUR, 60 * 60 * 1000, now)
   // ONE WRITE AT A TIME, OFF THE REQUEST: a change asks for a write; changes made while one is
   // under way are written by one more after it, never by a write per change.
-  let writing = false
+  let writing: Promise<void> | null = null
   let again = false
   const saveClients = (): void => {
     if (writing) {
       again = true
       return
     }
-    writing = true
     again = false
     const snapshot = JSON.stringify(clients)
-    setImmediate(() => {
-      const tmp = `${deps.file}.${process.pid}.tmp`
-      mkdirSync(path.dirname(deps.file), { recursive: true })
-      writeFile(tmp, snapshot, { mode: 0o600 })
-        .then(() => rename(tmp, deps.file))
-        .catch((error: unknown) => console.error('mcp oauth: clients not saved:', error))
-        .finally(() => {
-          writing = false
-          if (again) saveClients()
-        })
-    })
+    writing = new Promise<void>((resolve) => setImmediate(resolve))
+      .then(async () => {
+        const tmp = `${deps.file}.${process.pid}.tmp`
+        mkdirSync(path.dirname(deps.file), { recursive: true })
+        await writeFile(tmp, snapshot, { mode: 0o600 })
+        await rename(tmp, deps.file)
+      })
+      .catch((error: unknown) => console.error('mcp oauth: clients not saved:', error))
+      .finally(() => {
+        writing = null
+        if (again) saveClients()
+      })
+  }
+  /** Resolves once every change so far is on disk. */
+  const saved = async (): Promise<void> => {
+    while (writing !== null) await writing
   }
   /** Registrations never used for a code within a day are let go. */
   const forgetUnused = (): void => {
@@ -315,7 +319,7 @@ export function createMcpOAuth(deps: McpOAuthDeps) {
     return 'error' in out ? page(response, out.status, messagePage(out.description)) : redirectTo(response, out.redirect)
   }
 
-  return { metadata, register, authorize, decide, exchange, handle }
+  return { metadata, register, authorize, decide, exchange, handle, saved }
 }
 
 function withQuery(base: string, params: Record<string, string>): string {
