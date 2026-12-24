@@ -73,7 +73,8 @@ import type {
 import { lightenCanvas } from "../shared/wire-canvas";
 import { machineCopy } from "../shared/machine-words";
 import { SEAT_GONE, type WorkspaceCheck, type WorkspaceRemovePlan } from "../shared/workspace-door";
-import { readBytes, readJson, respondJson, startSse, pairingAuthorized, presentedToken } from "./mobile-http";
+import { readBytes, readJson, respondJson, respondJsonAnswer, startSse, pairingAuthorized, presentedToken } from "./mobile-http";
+import { canvasAnswer } from "./canvas-json";
 import { cardCheckpoint, handleWatchClaim, handleWatchHello, handleWatchRekey, handleWatchRoutes, watchRouteAllowed, watchTokenAccepted, watchTokenAcceptedOn, watchWriteRefusal } from "./watch-routes";
 import { handlePhoneInviteRoute } from "./phone-invite";
 import { handlePhonePairRoutes, phonePairHost } from "./phone-pairing";
@@ -657,31 +658,6 @@ const ATTACH_BODY_LIMIT = 30_000_000;
 const ATTACH_RAW_LIMIT = MAX_ATTACHMENT_BYTES;
 
 /**
- * Enrich a workspace state with git info for the phone: every terminal node
- * gains `git` (its cwd's GitInfo) and the payload gains `dirsGit` (per
- * workspace dir). All dirs are looked up once through the cache, so the
- * added round-trips are coalesced and cheap.
- */
-export async function enrichStateWithGit(
-  state: WorkspaceState,
-  gitInfo: (dir: string) => Promise<GitInfo>,
-): Promise<WorkspaceState & { dirsGit: Record<string, GitInfo> }> {
-  const dirs = new Set<string>(state.dirs);
-  for (const n of state.nodes) if (n.kind === "terminal") dirs.add(n.cwd);
-  const entries = await Promise.all(
-    [...dirs].map(async (dir) => [dir, await gitInfo(dir)] as const),
-  );
-  const byDir = new Map(entries);
-  const nodes = state.nodes.map((n) =>
-    n.kind === "terminal" ? { ...n, git: byDir.get(n.cwd) ?? null } : n,
-  );
-  const dirsGit = Object.fromEntries(
-    state.dirs.map((d) => [d, byDir.get(d) as GitInfo] as const),
-  );
-  return { ...state, nodes, dirsGit };
-}
-
-/**
  * HTTP/SSE analogue of the renderer's IPC bridge, consumed by the desktop
  * renderer bundle running in a phone browser (remote-api.ts). Returns true
  * when the request was handled.
@@ -1122,11 +1098,8 @@ export async function handleMobileApi(
   if (method === "GET" && p === "/api/workspace") {
     // Embed git per terminal (node.git) and per workspace dir (dirsGit) so
     // phone cards show branch/dirty without a round-trip (Fresco GitChip).
-    respondJson(
-      response,
-      200,
-      await enrichStateWithGit(scopedState(), ops.gitInfo),
-    );
+    // The bytes are kept with the canvas (canvas-json.ts): an unchanged one is not made again.
+    respondJsonAnswer(response, await canvasAnswer(scopedState(), ops.gitInfo));
     return true;
   }
   // The main process reading its own event loop. Behind the /api GET gate

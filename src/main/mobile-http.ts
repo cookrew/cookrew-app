@@ -1,7 +1,8 @@
 import type http from 'node:http'
 import { timingSafeEqual, createHash } from 'node:crypto'
 import { createGzip, constants as zlibConstants } from 'node:zlib'
-import { acceptsGzip, etagParamOf, sendBody, validatorOf } from './http-compress'
+import type { JsonAnswer } from './canvas-json'
+import { acceptsGzip, etagParamOf, sendBody, sendTagged, validatorOf } from './http-compress'
 
 /** Small HTTP helpers shared by the mobile server's route modules. */
 
@@ -15,11 +16,27 @@ function acceptEncodingOf(response: http.ServerResponse): string | string[] | un
   return response.req?.headers['accept-encoding']
 }
 
+/** An answer to a page that keeps its own tag (`?etag=`) is not for the browser to keep as well. */
+const jsonHeaders = (response: http.ServerResponse): Record<string, string> => ({
+  'content-type': 'application/json',
+  ...(etagParamOf(response.req) !== null ? { 'cache-control': 'no-store' } : {})
+})
+
 export function respondJson(
   response: http.ServerResponse,
   status: number,
   body: unknown
 ): void {
+  respondJsonText(response, status, JSON.stringify(body ?? null))
+}
+
+/** Bytes made earlier, under their own hash: a client that holds them pays, and costs, nothing. */
+export function respondJsonAnswer(response: http.ServerResponse, { body, tag }: JsonAnswer): void {
+  sendTagged(response, jsonHeaders(response), body, acceptEncodingOf(response), tag, validatorOf(response.req))
+}
+
+/** `respondJson` for a body that is JSON already. */
+export function respondJsonText(response: http.ServerResponse, status: number, json: string): void {
   // No access-control-allow-origin (C2): the phone UI is served same-origin
   // by this very server, so CORS is unneeded — and a wildcard let any web
   // page in any browser read transcripts and drive mutating routes.
@@ -31,9 +48,8 @@ export function respondJson(
   sendBody(
     response,
     status,
-    // An answer to a page that keeps its own tag (`?etag=`) is not for the browser to keep as well.
-    { 'content-type': 'application/json', ...(etagParamOf(response.req) !== null ? { 'cache-control': 'no-store' } : {}) },
-    Buffer.from(JSON.stringify(body ?? null)),
+    jsonHeaders(response),
+    Buffer.from(json),
     acceptEncodingOf(response),
     // The client's revalidation, when it sent one: the same canvas it last
     // saw is a 304, not another 750 KB.

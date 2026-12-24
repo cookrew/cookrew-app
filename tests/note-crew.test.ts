@@ -49,7 +49,7 @@ describe('the crew the sheet shows', () => {
     expect(off).toMatchObject({ state: 'offline', tail: null, ask: null })
   })
 
-  it("the Note host carries the crew in the sheet's state, and pushes it to an open page when it changed", async () => {
+  it("the Note host carries the crew in the sheet's state, and pushes the crew alone, not the sheet, when only it changed", async () => {
     let crew: NoteAgent[] = [{ name: 'Atlas', state: 'working', harness: 'Claude Code', role: null, orch: false, workspace: 'Team', turns: 1, since: 1, tail: null, ask: null }]
     const server = createLocalNoteServer({ data: mkdtempSync(path.join(tmpdir(), 'note-crew-')), agents: (doc) => (doc === 'team' ? crew : []) })
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
@@ -59,26 +59,32 @@ describe('the crew the sheet shows', () => {
       expect((await (await fetch(`${at}/api/d/team`)).json()).agents).toEqual(crew)
       const res = await fetch(`${at}/api/d/team/stream`, { signal: abort.signal })
       const reader = res.body!.getReader()
-      const frames: { agents: NoteAgent[] }[] = []
+      type Frame = { event: string; state: { agents: NoteAgent[]; lines?: unknown[] } }
       let buf = ''
-      const next = async (): Promise<{ agents: NoteAgent[] }> => {
+      const next = async (): Promise<Frame> => {
         for (;;) {
           const i = buf.indexOf('\n\n')
           if (i >= 0) {
             const block = buf.slice(0, i)
             buf = buf.slice(i + 2)
-            if (!block.startsWith('data: ')) continue // the skin event, not a state frame
-            const frame = JSON.parse(block.slice(6))
-            frames.push(frame)
-            return frame
+            const event = /^event: (.*)$/m.exec(block)?.[1] ?? 'message'
+            const data = /^data: (.*)$/m.exec(block)?.[1]
+            if (event === 'skin' || data === undefined) continue
+            return { event, state: JSON.parse(data) }
           }
           const { value } = await reader.read()
           buf += new TextDecoder().decode(value)
         }
       }
-      expect((await next()).agents[0].state).toBe('working')
+      const first = await next()
+      expect(first).toMatchObject({ event: 'message', state: { lines: [], agents: [{ state: 'working' }] } })
       crew = [{ ...crew[0], state: 'waiting', ask: 'Approve?' }]
-      expect((await next()).agents[0]).toMatchObject({ state: 'waiting', ask: 'Approve?' })
+      let told = await next()
+      while (told.state.agents[0].state === 'working') told = await next()
+      expect(told).toEqual({ event: 'crew', state: { agents: crew } })
+      // An op on the sheet still sends the whole of it, crew and all.
+      await fetch(`${at}/api/d/team/op`, { method: 'POST', body: JSON.stringify({ input: 'new', value: 'Ann: a line' }) })
+      expect(await next()).toMatchObject({ event: 'message', state: { rev: 1, agents: crew } })
     } finally {
       abort.abort()
       server.close()

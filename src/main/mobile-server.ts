@@ -50,9 +50,10 @@ import {
 } from './ask-delivery'
 import { ASK_HTTP_STATUS, ASK_REMEDY } from '../shared/ask-outcome'
 import { ensureCert, missingHosts, sansOf } from './cert'
-import { enrichStateWithGit, handleMobileApi, MobileApiDeps, MobileOps, type ServeOps } from './mobile-api'
+import { liteStateJson } from './canvas-json'
+import { handleMobileApi, MobileApiDeps, MobileOps, type ServeOps } from './mobile-api'
 import type { LoopHealthSnapshot } from './loop-health'
-import { holdSocketsOpen, presentedToken, readJson, respondJson } from './mobile-http'
+import { holdSocketsOpen, presentedToken, readJson, respondJson, respondJsonText } from './mobile-http'
 import { companionAccepted } from './companion-gate'
 import { createPackedReader } from './packed-asset'
 import { COMPANION_BOOTSTRAPS } from '../shared/lan-token-mode'
@@ -1772,18 +1773,11 @@ export async function handle(
     )
     // Git-enriched like /api/workspace (same coalescing cache), so the lite
     // client's git chips light up too — terminals carry node.git.
-    const enriched = await enrichStateWithGit(scopedState(), deps.ops.gitInfo)
-    respondJson(response, 200, {
-      workspace: enriched.name,
-      // The full canvas — the mobile client mirrors the desktop layout, so
-      // every node ships with its position/size, not just terminals.
-      nodes: enriched.nodes.map((node) =>
-        node.kind === 'terminal' ? { ...node, running: deps.ptys.get(node.id) !== undefined } : node
-      ),
-      dirsGit: enriched.dirsGit,
-      activities,
-      voiceEnabled: deps.voice.enabled
-    })
+    // The full canvas — the mobile client mirrors the desktop layout, so
+    // every node ships with its position/size, not just terminals.
+    const running = (id: string): boolean => deps.ptys.get(id) !== undefined
+    const json = await liteStateJson(scopedState(), deps.ops.gitInfo, running, { activities, voiceEnabled: deps.voice.enabled })
+    respondJsonText(response, 200, json)
     return
   }
 

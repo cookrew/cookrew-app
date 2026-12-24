@@ -290,6 +290,7 @@ import { BoardTurns, type BoardArtifact } from './board-turns'
 import { agyLastConversation } from './agy-bind'
 import { devinNewerLock } from './devin-bind'
 import { hostedNewerTranscript } from './hosted-bind'
+import { probeHeld } from './pid-held-probe'
 import { piAdoptableSession, piLaunchBinding, resolvePiSessionByPane } from './pi-bind'
 import {
   applyTuning,
@@ -322,7 +323,7 @@ import type { UpdateStatus } from '../shared/update-check'
 import { commandRun, createSessionReader, linuxSession, remoteBuild, remoteSettingsFile } from './remote-probe'
 import { createRemoteTray } from './remote-tray'
 import { claudeSettingsGateway, launchPick, newAgentPlan, withGatewayModel } from './claude-model-route'
-import { harnessFor, namedLaunch, settlesFromFile, type Harness as HarnessEntry, type SessionField } from './harness'
+import { harnessFor, namedLaunch, settlesFromFile, type Harness as HarnessEntry, type PidHeldBind, type SessionField } from './harness'
 import { harnessHas } from './harness-features'
 import { inputFor } from './harness-input'
 import { HARNESS_CARDS, HARNESS_IDS, HARNESS_NAMES, isHarnessId } from '../shared/harness-catalog'
@@ -5327,17 +5328,23 @@ function bindAfterSpawn(harness: HarnessEntry, t: SpawnSubject, servedCtx: Serve
  * first turn), so poll on a schedule, then keep a slow retry tail until it
  * binds (BIND_RETRY_TAIL_MS, MEDIUM-3 — the lazy re-bind, not a single shot).
  */
-function pollPidHeldBind(harness: HarnessEntry, resolveByPid: (pid: number | null) => string | null, t: SpawnSubject): void {
+function pollPidHeldBind(harness: HarnessEntry, resolveByPid: PidHeldBind['resolveByPid'], t: SpawnSubject): void {
   const field = harness.sessionField
   const attempt = (delays: number[]): void => {
     const delay = delays.length === 0 ? BIND_RETRY_TAIL_MS : delays[0]
     const next = (): void => attempt(delays.length === 0 ? [] : delays.slice(1))
-    setTimeout(() => {
+    const unbound = (): boolean => {
+      const node = store.nodeAcrossWorkspaces(t.id)?.node
+      return node?.kind === 'terminal' && !(node as TerminalNodeData)[field]
+    }
+    setTimeout(async () => {
       try {
-        const hit = store.nodeAcrossWorkspaces(t.id)
-        if (!hit || hit.node.kind !== 'terminal') return
-        if ((hit.node as TerminalNodeData)[field]) return
-        const ref = resolveByPid(ptys.agentPid(t.id))
+        if (!unbound()) return
+        const pid = ptys.agentPid(t.id)
+        const probe = await probeHeld(pid)
+        // The card may have closed, or been bound, while the processes were read.
+        if (!unbound()) return
+        const ref = resolveByPid(pid, probe)
         if (!ref) return next() // not open yet
         // 1:1 authoritative: a session already owned by another node is never
         // reassignable (defense-in-depth; lsof already makes this 1:1).
@@ -5455,7 +5462,7 @@ const FOLLOW_BOUND_SESSION: PerHarness<(terminalId: string) => void> = {
 }
 
 function followHeldSoon(terminalId: string): void {
-  for (const delay of [8000, 45000]) setTimeout(() => followHeldSession(terminalId), delay).unref()
+  for (const delay of [8000, 45000]) setTimeout(() => void followHeldSession(terminalId), delay).unref()
 }
 
 /**
@@ -5476,10 +5483,10 @@ const SWEEP_FOLLOW: PerHarness<(terminalId: string, mayLookUp: () => boolean) =>
   },
   opencode: unsupported('one session file per pane: nothing moves it'),
   pi: unsupported('one session file per exclusive dir: nothing moves it'),
-  agy: (terminalId) => (followHeldSession(terminalId, true), true),
-  devin: (terminalId) => (followHeldSession(terminalId, true), true),
-  dsh: (terminalId) => (followHeldSession(terminalId, true), true),
-  alma: (terminalId) => (followHeldSession(terminalId, true), true)
+  agy: (terminalId) => (void followHeldSession(terminalId, true), true),
+  devin: (terminalId) => (void followHeldSession(terminalId, true), true),
+  dsh: (terminalId) => (void followHeldSession(terminalId, true), true),
+  alma: (terminalId) => (void followHeldSession(terminalId, true), true)
 }
 
 /**
@@ -5502,13 +5509,18 @@ const MOVED_HINT: PerHarness<(node: TerminalNodeData, bound: string) => boolean>
   alma: (_node, bound) => hostedNewerTranscript('alma', bound)
 }
 
+/** Cards whose processes are being read right now: one read each. */
+const followingHeld = new Set<string>()
+
 /**
  * The harness moved this card to another session (/clear, /new, /resume):
  * its process now holds that session's file. Follow it, never onto a session
  * another card owns. `hinted`: look the process up only when the harness's
  * MOVED_HINT says it may have moved. Pid-held harnesses only.
  */
-function followHeldSession(terminalId: string, hinted = false): void {
+async function followHeldSession(terminalId: string, hinted = false): Promise<void> {
+  if (followingHeld.has(terminalId)) return
+  followingHeld.add(terminalId)
   try {
     const hit = store.nodeAcrossWorkspaces(terminalId)
     if (!hit || hit.node.kind !== 'terminal') return
@@ -5520,7 +5532,12 @@ function followHeldSession(terminalId: string, hinted = false): void {
     if (typeof bound !== 'string' || harness.resumeKey(bound) === null) return
     const hint = supportFor(MOVED_HINT, harness.id)
     if (hinted && (!hint || !hint(node, bound))) return
-    const held = harness.bind.resolveByPid(panePids.pidOf(terminalId))
+    const pid = panePids.pidOf(terminalId)
+    const probe = await probeHeld(pid)
+    // Closed, relaunched or bound anew while the processes were read: the next sweep asks again.
+    const now = store.nodeAcrossWorkspaces(terminalId)?.node
+    if (now?.kind !== 'terminal' || now.command !== node.command || (now as TerminalNodeData)[field] !== bound) return
+    const held = harness.bind.resolveByPid(pid, probe)
     if (held === null || held === bound || harness.resumeKey(held) === null) return
     if (isRefOwned(store.terminalsAcross(), terminalId, field, held)) return
     store.updateNodeAcrossWorkspacesUnsafe(terminalId, { [field]: held } as Partial<TerminalNodeData>)
@@ -5535,6 +5552,8 @@ function followHeldSession(terminalId: string, hinted = false): void {
     )
   } catch (error) {
     console.error(`Session follow failed for ${terminalId}:`, error)
+  } finally {
+    followingHeld.delete(terminalId)
   }
 }
 
