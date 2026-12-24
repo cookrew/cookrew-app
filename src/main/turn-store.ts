@@ -45,6 +45,7 @@ import { mergeAnnotation, type TurnRecord } from '../shared/turn'
 import { AnnotationStore } from './turn-annotations'
 import { readMarks } from './marks'
 import { checkpointIdentity } from '../shared/session-turns'
+import { ledgerWrites, ledgersWrittenSince, noteLedgerWrite } from './ledger-writes'
 
 /**
  * How many terminals' ledgers load() keeps parsed in its LRU (see `hot`).
@@ -86,6 +87,18 @@ function isTurnRecord(value: unknown): value is TurnRecord {
   )
 }
 
+/**
+ * How often the app walks every ledger file whoever wrote it. This process's
+ * own writes are seen at once (ledger-writes.ts); this bounds how late a repair
+ * tool's is. Same reasoning, same number as the dials' TUNING_REFRESH_MS.
+ */
+export const LEDGER_RECHECK_MS = 30_000
+
+export interface TurnStoreOptions {
+  /** Trust the last whole walk for this long; 0 (the default) stats every file on every loadAll. */
+  recheckMs?: number
+}
+
 /** A parsed ledger plus the stat it was taken at. */
 interface CachedLedger {
   records: TurnRecord[]
@@ -106,6 +119,11 @@ export class TurnStore {
 
   /** Whole-ledger cache for loadAll(), UNBOUNDED and stat-validated per call. */
   private all = new Map<string, CachedLedger>()
+
+  /** The last loadAll answer, the writes it had seen, and when every file was last looked at. */
+  private walked: { answer: Map<string, TurnRecord[]>; writes: number; at: number } | null = null
+
+  private readonly recheckMs: number
 
   /**
    * The ledger file as it stood when this store last read it —
@@ -144,8 +162,10 @@ export class TurnStore {
      *  over the SAME two directories rather than re-deriving them. */
     readonly dir = path.join(cookrewHome(), 'turns'),
     annotationsDir = path.resolve(dir, '..', 'checkpoint-annotations'),
-    marksDir = path.resolve(dir, '..', 'marks')
+    marksDir = path.resolve(dir, '..', 'marks'),
+    options: TurnStoreOptions = {}
   ) {
+    this.recheckMs = options.recheckMs ?? 0
     this.annotationsDir = annotationsDir
     this.marksDir = marksDir
     this.annotations = new AnnotationStore(annotationsDir)
@@ -358,10 +378,51 @@ export class TurnStore {
    * STAT-VALIDATED PER ENTRY rather than write-through. The old cache was
    * kept warm by this store's own flush, which was sound while this process
    * was the only writer; it is not any more (scrape-history.ts), so each
-   * entry is re-read exactly when its file has moved. 258 stats is under a
-   * millisecond and cannot be wrong.
+   * entry is re-read exactly when its file has moved.
+   *
+   * NOT ON EVERY CALL, in the app (recheckMs): "258 stats is under a
+   * millisecond" was measured on an idle disk cache; on the owner's Mac the walk
+   * is 4.7 ms, and the fleet feed asks for it several times a second for as long
+   * as a phone or another desktop watches. A call re-reads the agents this
+   * process wrote since the last one, and every file each recheckMs.
+   *
+   * READ ONLY: callers share the answer. The SAME Map comes back while nothing
+   * moved, a new one when something did, so a caller may compare by identity.
    */
   loadAll(): Map<string, TurnRecord[]> {
+    const held = this.walked
+    const now = performance.now()
+    if (held !== null && this.recheckMs > 0 && now - held.at < this.recheckMs) {
+      const seen = ledgerWrites()
+      if (seen === held.writes) return held.answer
+      const answer = this.withRewritten(held.answer, ledgersWrittenSince(held.writes))
+      this.walked = { answer, writes: seen, at: held.at }
+      return answer
+    }
+    const seen = ledgerWrites()
+    const answer = this.walkAll()
+    this.walked = { answer, writes: seen, at: now }
+    return answer
+  }
+
+  /** The held answer with these agents read again; the same Map when none of them moved. */
+  private withRewritten(held: Map<string, TurnRecord[]>, ids: readonly string[]): Map<string, TurnRecord[]> {
+    const moved = ids.flatMap((id) => {
+      const file = this.fileFor(id)
+      const records = this.forAll(id, existsSync(file), file)
+      const before = held.get(id)
+      return records === before || (records.length === 0 && before === undefined) ? [] : [{ id, records }]
+    })
+    if (moved.length === 0) return held
+    const answer = new Map(held)
+    for (const { id, records } of moved) {
+      if (records.length > 0) answer.set(id, records)
+      else answer.delete(id)
+    }
+    return answer
+  }
+
+  private walkAll(): Map<string, TurnRecord[]> {
     const answer = new Map<string, TurnRecord[]>()
     try {
       if (!existsSync(this.dir)) return answer
@@ -419,6 +480,8 @@ export class TurnStore {
       }
     } catch (error) {
       console.error('Failed to remove turn history:', error)
+    } finally {
+      noteLedgerWrite(this.safeId(terminalId))
     }
   }
 

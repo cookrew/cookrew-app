@@ -102,7 +102,17 @@ export interface WorkspaceStoreOptions {
    * workspace is born with that name and that one folder: nothing to take over.
    */
   seed?: { readonly name: string; readonly dir: string }
+  /**
+   * How long a parked workspace's parse is trusted before its file is looked at
+   * again, in ms. This process's own writes drop the parse at once whatever this
+   * says; it only bounds how late ANOTHER process's write is seen. 0 (the
+   * default) looks at the file on every read.
+   */
+  parkedRecheckMs?: number
 }
+
+/** What the app runs with: another Cookrew on this data dir is rare, and seen within this. */
+export const PARKED_RECHECK_MS = 1_000
 
 /** A workspace the process is holding in memory. */
 interface HydratedSession {
@@ -155,9 +165,12 @@ export class WorkspaceStore extends EventEmitter {
 
   private readonly multiInstance: boolean
 
+  private readonly parkedRecheckMs: number
+
   constructor(private baseDir = DATA_DIR, options: WorkspaceStoreOptions = {}) {
     super()
     this.multiInstance = options.multiInstance ?? MULTI_INSTANCE_DEFAULT
+    this.parkedRecheckMs = options.parkedRecheckMs ?? 0
     this.freshInstall = !existsSync(registryFile(this.baseDir)) && !existsSync(legacyWorkspaceFile(this.baseDir))
     // Turns the context hooks on NOW. The first enterWith of a process turns them
     // on mid-flight, and work already waiting at that moment inherited that seat.
@@ -193,6 +206,7 @@ export class WorkspaceStore extends EventEmitter {
       saveTimer: null
     }
     this.hydrated.set(id, session)
+    this.across = null
     return session
   }
 
@@ -228,6 +242,7 @@ export class WorkspaceStore extends EventEmitter {
     if (!session) return
     this.flushSession(id, session)
     this.hydrated.delete(id)
+    this.across = null
   }
 
   /**
@@ -579,6 +594,7 @@ export class WorkspaceStore extends EventEmitter {
       if (doomed.saveTimer) clearTimeout(doomed.saveTimer)
       this.hydrated.delete(id)
     }
+    this.forgetParked(id)
     const removedMeta = this.registry.workspaces.find((w) => w.id === id)
     this.registry = {
       ...this.registry,
@@ -667,6 +683,7 @@ export class WorkspaceStore extends EventEmitter {
   private mutateIn(workspaceId: string, next: WorkspaceState): void {
     const session = this.hydrate(workspaceId)
     session.state = next
+    this.across = null
     // 'change' stays FOCUSED-ONLY: the desktop renderer and every unslugged
     // consumer are built on it meaning "the canvas on screen changed", and
     // widening it would push background workspaces at them.
@@ -935,7 +952,23 @@ export class WorkspaceStore extends EventEmitter {
    * by anyone (this process or another instance) invalidates it; a hit costs
    * one statSync instead of a read plus a parse.
    */
-  private parked = new Map<string, { stamp: string; state: WorkspaceState }>()
+  private parked = new Map<string, { stamp: string; state: WorkspaceState; checkedAt: number }>()
+
+  /**
+   * Every node of every workspace by id, for nodeAcrossWorkspaces. The sweeps
+   * ask it about every agent the registry ever knew (1,475 on the owner's Mac,
+   * 224 of them on a canvas), and each miss used to stat every parked file and
+   * walk every node: 49 ms of main thread per sweep, every 2.5 s.
+   *
+   * Null = a canvas moved since it was built. `until` = when the parked files
+   * are due another look (performance.now()).
+   */
+  private across: {
+    registry: Registry
+    until: number
+    states: ReadonlyMap<string, WorkspaceState>
+    nodes: ReadonlyMap<string, WorkspaceNodeHit>
+  } | null = null
 
   /**
    * Forget a parked parse. saveWorkspaceState writes in place, so the inode
@@ -946,6 +979,7 @@ export class WorkspaceStore extends EventEmitter {
    */
   private forgetParked(id: string): void {
     this.parked.delete(id)
+    this.across = null
   }
 
   /**
@@ -961,6 +995,8 @@ export class WorkspaceStore extends EventEmitter {
   private stateOf(id: string): WorkspaceState {
     const live = this.hydrated.get(id)
     if (live) return live.state
+    const held = this.parked.get(id)
+    if (held && this.parkedRecheckMs > 0 && performance.now() - held.checkedAt < this.parkedRecheckMs) return held.state
     const file = workspaceFile(this.baseDir, id)
     let stamp: string | null = null
     try {
@@ -971,13 +1007,15 @@ export class WorkspaceStore extends EventEmitter {
       // before — loadWorkspaceState owns that story and its default.
     }
     if (stamp !== null) {
-      const hit = this.parked.get(id)
-      if (hit && hit.stamp === stamp) return hit.state
+      if (held && held.stamp === stamp) {
+        this.parked.set(id, { ...held, checkedAt: performance.now() })
+        return held.state
+      }
     }
     const state = this.namedByRegistry(id, loadWorkspaceState(this.baseDir, id))
     if (stamp !== null) {
       this.parked.delete(id) // re-insert last: Map order is the LRU order
-      this.parked.set(id, { stamp, state })
+      this.parked.set(id, { stamp, state, checkedAt: performance.now() })
       while (this.parked.size > PARKED_STATE_CAP) {
         const oldest = this.parked.keys().next()
         if (oldest.done === true) break
@@ -1095,11 +1133,22 @@ export class WorkspaceStore extends EventEmitter {
 
   /** Node lookup across EVERY workspace, not just the active canvas. */
   nodeAcrossWorkspaces(id: string): WorkspaceNodeHit | undefined {
-    for (const meta of this.metasActiveFirst()) {
-      const node = this.stateOf(meta.id).nodes.find((n) => n.id === id)
-      if (node) return { node, workspaceId: meta.id }
-    }
-    return undefined
+    const hit = this.nodesAcross().get(id)
+    return hit === undefined ? undefined : { ...hit }
+  }
+
+  /** The index behind it, rebuilt only when a canvas, the registry or a parked file moved. */
+  private nodesAcross(): ReadonlyMap<string, WorkspaceNodeHit> {
+    const held = this.across
+    if (held !== null && held.registry === this.registry && performance.now() < held.until) return held.nodes
+    const metas = this.metasActiveFirst()
+    const states = new Map(metas.map((meta) => [meta.id, this.stateOf(meta.id)]))
+    const same =
+      held !== null && held.registry === this.registry && [...states].every(([id, state]) => held.states.get(id) === state)
+    const nodes = same ? held.nodes : indexNodes(metas, states)
+    // With no recheck window every lookup looks at the files again, as it always did.
+    this.across = { registry: this.registry, until: performance.now() + this.parkedRecheckMs, states, nodes }
+    return nodes
   }
 
   /**
@@ -1713,6 +1762,18 @@ function loadWorkspaceStateStrict(base: string, id: string): WorkspaceState {
  */
 const onDisk = new Map<string, string>()
 const digest = (text: string): string => createHash('sha1').update(text).digest('base64url')
+
+/** First hit wins, in the order the metas come: the resident canvases, then the parked ones. */
+function indexNodes(
+  metas: readonly WorkspaceMeta[],
+  states: ReadonlyMap<string, WorkspaceState>
+): ReadonlyMap<string, WorkspaceNodeHit> {
+  const nodes = new Map<string, WorkspaceNodeHit>()
+  for (const { id } of metas) {
+    for (const node of states.get(id)?.nodes ?? []) if (!nodes.has(node.id)) nodes.set(node.id, { node, workspaceId: id })
+  }
+  return nodes
+}
 
 function saveWorkspaceState(base: string, id: string, state: WorkspaceState): void {
   try {

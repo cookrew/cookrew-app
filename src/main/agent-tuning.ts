@@ -308,6 +308,28 @@ export class TuningCache {
   }
 }
 
+/** What the whole-fleet read needs of a registry entry. */
+export type TuningEntry = Pick<TuningSubject, 'id' | 'command' | 'cwd' | 'sessionRef'>
+
+/**
+ * The dials of every agent with a card, on whichever canvas. The registry never
+ * forgets an agent (1,475 on the owner's Mac, 224 with a card), and a dial is
+ * only ever drawn on a card, so the rest are not read.
+ */
+export function fleetTuning(
+  entries: readonly TuningEntry[],
+  cache: TuningCache,
+  hasCard: (terminalId: string) => boolean
+): Record<string, AgentTuning> {
+  const rows: Record<string, AgentTuning> = {}
+  for (const { id, command, cwd, sessionRef } of entries) {
+    if (!hasCard(id)) continue
+    const tuning = cache.of({ id, command, cwd, sessionRef })
+    if (tuning !== null) rows[id] = tuning
+  }
+  return rows
+}
+
 /**
  * Fresh fields over what was already known.
  *

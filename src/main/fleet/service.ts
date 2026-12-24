@@ -19,7 +19,8 @@ import type { TerminalActivity, TurnRecord } from '../../shared/turn'
 import type { Harness, FleetEvent, FleetSnapshot, WorkspaceTrait } from '../../shared/fleet'
 import { scrubShapes, type Scrub } from '../scrub'
 import { buildFleet, type PhaseMemory } from './build'
-import { diffFleet, stampRevs } from './diff'
+import { diffFleet, sameJson, stampRevs } from './diff'
+import { RowMemo } from './row-memo'
 
 /** Coalescing window for stream pushes. Well inside the 1 s promise, wide enough to batch a turn's chatter. */
 export const FLEET_PUSH_MS = 400
@@ -58,10 +59,10 @@ export interface FleetSources {
 
 export interface FleetCurrent {
   snapshot: FleetSnapshot
-  /** The serialized snapshot, built once per change. */
-  body: Buffer
+  /** The serialized snapshot, made once per change, when first asked for. */
+  readonly body: Buffer
   /** Content hash of `body`. */
-  etag: string
+  readonly etag: string
 }
 
 export interface FleetStats {
@@ -86,13 +87,37 @@ export interface FleetService {
   close: () => void
 }
 
+/**
+ * The body and its tag are for a GET. A stream sends deltas, so most snapshots
+ * are never asked for theirs: they are made on the first ask, and kept.
+ */
+function currentOf(snapshot: FleetSnapshot): FleetCurrent {
+  let made: { body: Buffer; etag: string } | null = null
+  const make = (): { body: Buffer; etag: string } => {
+    if (made === null) {
+      const body = Buffer.from(JSON.stringify(snapshot))
+      made = { body, etag: createHash('sha1').update(body).digest('base64url') }
+    }
+    return made
+  }
+  return {
+    snapshot,
+    get body() {
+      return make().body
+    },
+    get etag() {
+      return make().etag
+    }
+  }
+}
+
 export function createFleetService(sources: FleetSources, pushMs: number = FLEET_PUSH_MS): FleetService {
   const now = sources.now ?? (() => Date.now())
   const scrub = sources.scrub ?? scrubShapes
   const streams = new Set<(event: FleetEvent) => void>()
   let memory = new Map<string, PhaseMemory>()
   let latest: FleetCurrent | null = null
-  let content: string | null = null
+  const rows = new RowMemo()
   let dirty = true
   let timer: ReturnType<typeof setTimeout> | null = null
   let unlisten: (() => void) | null = null
@@ -127,18 +152,26 @@ export function createFleetService(sources: FleetSources, pushMs: number = FLEET
       now: now(),
       scrub,
       traits: sources.traits,
-      stateful: sources.stateful
+      stateful: sources.stateful,
+      rows
     })
     memory = built.memory
     const machine = sources.machine()
-    const nextContent = JSON.stringify({ machine, focusedWorkspaceId, workspaces: built.workspaces })
     dirty = false
     stats.builds += 1
-    if (latest !== null && nextContent === content) {
+    const before = latest?.snapshot
+    // Rows that did not move are the SAME objects (row-memo.ts), so an unchanged
+    // fleet is told by a couple of hundred pointer compares, not by its JSON.
+    if (
+      latest !== null &&
+      before !== undefined &&
+      before.focusedWorkspaceId === focusedWorkspaceId &&
+      sameJson(before.workspaces, built.workspaces) &&
+      sameJson(before.machine, machine)
+    ) {
       finishBuild(started)
       return latest
     }
-    const before = latest?.snapshot
     const deltas = before ? diffFleet(before, { focusedWorkspaceId, workspaces: built.workspaces }) : []
     const rev = before ? before.rev : 0
     const resync = before !== undefined && (deltas.length === 0 || deltas.length > FLEET_MAX_DELTAS)
@@ -151,9 +184,7 @@ export function createFleetService(sources: FleetSources, pushMs: number = FLEET
       focusedWorkspaceId,
       workspaces: built.workspaces
     }
-    const body = Buffer.from(JSON.stringify(snapshot))
-    latest = { snapshot, body, etag: createHash('sha1').update(body).digest('base64url') }
-    content = nextContent
+    latest = currentOf(snapshot)
     if (before) {
       stats.changes += 1
       broadcast(resync ? [{ type: 'snapshot', snapshot }] : stampRevs(rev, deltas))

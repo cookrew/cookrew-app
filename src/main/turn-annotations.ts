@@ -102,6 +102,7 @@ import {
 import path from 'node:path'
 import { hasAnnotation, type TurnAnnotation, type TurnRecord } from '../shared/turn'
 import { splitAnnotation } from '../shared/turn'
+import { noteLedgerWrite } from './ledger-writes'
 
 /** Snapshot map body: checkpoint index (as a JSON key) → annotation. */
 type AnnotationFile = Record<string, TurnAnnotation>
@@ -713,6 +714,8 @@ export class AnnotationStore {
     } catch (error) {
       console.error('Failed to append checkpoint annotation ops:', error)
       return false
+    } finally {
+      noteLedgerWrite(safeId)
     }
   }
 
@@ -806,6 +809,8 @@ export class AnnotationStore {
       if (renameLanded(error)) this.resyncEpoch(safeId)
       console.error('Failed to save checkpoint annotations:', error)
       return false
+    } finally {
+      noteLedgerWrite(safeId)
     }
   }
 
@@ -822,6 +827,8 @@ export class AnnotationStore {
       }
     } catch (error) {
       console.error('Failed to remove checkpoint annotations:', error)
+    } finally {
+      noteLedgerWrite(safeId)
     }
   }
 }
