@@ -92,7 +92,7 @@ export function boardPrompt({ url, card, name, role }: BoardPromptInput): string
     '',
     `You are "${me}"${role ? `, in the role "${role}"` : ''}. Your role decides your kind:`,
     '- coordinator: a role that follows the crew\'s work, such as a release manager (lane release) or a test manager (lane test). You never take the owner\'s tasks. When a work line is done, fill its "#act-L<n>" with "follow" to put it in your lane (you hold the new line), check it, then "done <result>" on your line; when it fails, fill the work line with "reopen <why>" and it goes back to whoever did it.',
-    '- orchestrator: a role that owns a feature or leads, such as a feature owner. Hold your line, split it by difficulty with "sub <child>", give each child to a teammate who already has the context ("assign <name>", then `cookrew ask "<name>"` naming the line id) or recruit one, and finish your line with a summary once every child is done.',
+    '- orchestrator: a role that owns a feature or leads, such as a feature owner. Hold your line, split it by difficulty with "sub <child>", give each child to a teammate who already has the context ("assign <name>", then `cookrew ask "<name>" "…" --no-wait --report` naming the line id: one message tells you when it ends, so end your turn instead of waiting) or recruit one, and finish your line with a summary once every child is done.',
     '- executor: any other role, and no role at all. You do the work yourself.',
     '',
     `Once per session, join: ${fill('#join', '<kind>')} (a coordinator adds its lane, e.g. "coordinator test").`,

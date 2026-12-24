@@ -5,7 +5,7 @@
 // handed work back to someone who had already let it go. Now the message is
 // accepted at once, waits in order, and goes out the moment the slot frees.
 import { afterEach, describe, expect, it } from 'vitest'
-import { DispatchService, type DispatchDeps } from '../src/main/dispatch'
+import { DispatchService, type DispatchDeps, type DispatchRecord } from '../src/main/dispatch'
 import { ProducerLease } from '../src/main/producer-lease'
 
 const NOW = 1_700_000_000_000
@@ -181,5 +181,41 @@ describe('a queued message whose turn check could not be made', () => {
     expect(asked).toBeGreaterThanOrEqual(2)
     expect(prompted).toEqual(['first', 'member words'])
     void t0
+  })
+})
+
+describe('an ask whose asker wants to be told', () => {
+  it('owes one report when it ends, says so in the row, and none once told', async () => {
+    const owed: DispatchRecord[] = []
+    const rows: DispatchRecord[] = []
+    const { service, finish } = harness({ owedReport: (r) => owed.push(r), persist: (r) => rows.push(r) > 0 })
+    const id = String((await service.dispatch('agent-1', { text: 'do L738', origin: 'asker', report: true })).body.dispatchId)
+    const plain = await service.dispatch('agent-1', { text: 'no report', origin: 'asker', queue: true })
+    await finish(0, id)
+    expect(owed.map((r) => [r.id, r.state, r.origin, r.line, r.reply])).toEqual([[id, 'done', 'asker', 'L738', 'ok']])
+    expect(service.lookup(id).body).not.toHaveProperty('origin')
+    expect(service.owedReports().map((r) => r.id)).toEqual([id])
+    service.reportTold(id)
+    expect(service.owedReports()).toEqual([])
+    expect(rows.at(-1)).toMatchObject({ id, state: 'done', report: 'told' })
+    await finish(1, String(plain.body.dispatchId))
+    expect(owed).toHaveLength(1)
+  })
+
+  it('still knows whom to tell after a restart, and that the end is unknown', async () => {
+    const open = { id: 'd1', agentId: 'agent-1', agentName: 'Remy', workspaceId: 'ws-1', state: 'running', via: 'herdr', createdAt: NOW, updatedAt: NOW, origin: 'asker', report: 'owed' } as DispatchRecord
+    const { service } = harness({ loadRecords: () => [open] })
+    expect(service.owedReports()).toMatchObject([{ id: 'd1', state: 'interrupted', origin: 'asker', error: 'interrupted: the app restarted while this dispatch was open' }])
+  })
+
+  it('is told when a message that waited in line never went out', async () => {
+    let now = NOW
+    const owed: DispatchRecord[] = []
+    const { service } = harness({ owedReport: (r) => owed.push(r), now: () => now })
+    await service.dispatch('agent-1', { text: 'first', queue: true })
+    await service.dispatch('agent-1', { text: 'second', origin: 'asker', report: true, queue: true })
+    now += 2 * 60 * 60_000
+    await service.drainQueued()
+    expect(owed).toMatchObject([{ state: 'failed', origin: 'asker', agentName: 'Version Man', error: 'waited more than an hour for the agent to be free' }])
   })
 })
