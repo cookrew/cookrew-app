@@ -12,6 +12,7 @@ import { Limiter } from './v2-limiter'
 import { isHosted } from './hosted-scope'
 import { createAppsHost, type AppKind, type TableActor } from './apps-host'
 import { galleryPage } from '../../note-site/apps.mjs'
+import { hostPlaybook } from '../../note-site/host-rules.mjs'
 
 const randomId = (): string => randomBytes(32).toString('base64url')
 const opaque = /^[A-Za-z0-9_-]{43}$/
@@ -179,7 +180,9 @@ export function createNoteHost(v2: V2Identity, origin: string, directory: string
         respond(response, 'text/html; charset=utf-8', ASSETS['note-page.html'].body.replace('<body>', `<body data-cloud="true" data-console="${v2.consoleOrigin ?? ''}">`))
       } else if (method === 'GET' && /^\/d\/[a-z0-9][a-z0-9-]{0,63}\/agents\.txt$/.test(route)) {
         respond(response, 'text/plain; charset=utf-8', agentRules({ doc: route.split('/')[2], url: `${origin}${route.slice(0, -11)}`, api: null, card: 'TODO', state: emptyDoc() as unknown as Record<string, unknown> }))
-      } else if (method === 'GET' && /^\/note-assets\/(board|rules|local|five|five-rules|swarm|swarm-rules)\.mjs$/.test(route)) {
+      } else if (method === 'GET' && route === '/host/agents.txt') {
+        respond(response, 'text/plain; charset=utf-8', hostPlaybook({ origin }))
+      } else if (method === 'GET' && /^\/note-assets\/(board|rules|local|five|five-rules|swarm|swarm-rules|host-kit|host-blackjack)\.mjs$/.test(route)) {
         const asset = ASSETS[`note-${route.split('/').at(-1)}`]
         respond(response, asset.type, asset.body)
       } else responseJson(response, 404, { error: 'not_found' })

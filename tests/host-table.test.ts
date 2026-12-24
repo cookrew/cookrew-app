@@ -128,3 +128,96 @@ describe('a hosted table', () => {
     }
   })
 })
+
+/**
+ * THE HOST'S KIT AND ITS TEMPLATE (note-site/host-kit.mjs, host-blackjack.mjs): an agent's script
+ * hosts blackjack on the Note host with no account; two people play a round against the dealer.
+ */
+describe('blackjack hosted by an agent', () => {
+  it('is opened from its ticket, deals hands only their owners see, and settles the round', async () => {
+    const { mkdtempSync, readFileSync, rmSync } = await import('node:fs')
+    const { tmpdir } = await import('node:os')
+    const path = await import('node:path')
+    const { hostBlackjack, BET, STAKE } = await import('../note-site/host-blackjack.mjs')
+    const site = await bootAuthSite({ split: true, notes: true })
+    const note = site.P.replace('localhost', 'note.localhost')
+    const dir = mkdtempSync(path.join(tmpdir(), 'host-kit-'))
+    const stop = new AbortController()
+    const at = (method: string, route: string, body?: unknown, headers: Record<string, string> = {}) => new Client(site).call(note, method, route, body, headers)
+    const account = async (username: string) => {
+      const made = await new Client(site).api('POST', '/v2/accounts', { username, password: PASSWORD, device: desktopDevice().payload })
+      return { authorization: `Bearer ${(made.body.session as { token: string }).token}` }
+    }
+    const until = async <T>(what: string, read: () => Promise<T | null | undefined | false>): Promise<T> => {
+      for (let i = 0; i < 200; i += 1) {
+        const got = await read()
+        if (got) return got
+        await new Promise((resolve) => setTimeout(resolve, 25))
+      }
+      throw new Error(`never: ${what}`)
+    }
+    try {
+      const lines: string[] = []
+      const hosting = hostBlackjack({ origin: note, file: path.join(dir, 'table.json'), ticket: path.join(dir, 'ticket.html'), signal: stop.signal, log: (line) => lines.push(line) })
+      const ticket = await until('the ticket', async () => lines.find((line) => line.startsWith('ticket '))?.slice(7))
+      expect(readFileSync(path.join(dir, 'ticket.html'), 'utf8')).toContain(ticket)
+      const print = ticket.split('/h/')[1]
+      // The playbook and the kit are pages of this host.
+      expect((await at('GET', '/host/agents.txt')).text).toContain(`${note}/note-assets/host-kit.mjs`)
+      expect((await at('GET', '/note-assets/host-kit.mjs')).text).toContain('export async function openHost')
+      // The ticket names its table in a line the Cookrew app reads (native/app/ticket_open.go).
+      const { ticketHtml } = await import('../note-site/host-kit.mjs')
+      const to = `https://note.cookrew.dev/h/${'ab'.repeat(32)}`
+      expect(ticketHtml(to, 'Blackjack')).toContain(`<meta name="cookrew-opens" content="${to}">`)
+
+      const ann = await account('ann')
+      const bob = await account('bob')
+      const id = String((await at('POST', '/api/tables', { app: 'host', host: print }, ann)).body.id)
+      const api = `/api/g/${id}`
+      const pub = async (): Promise<Record<string, unknown>> => ((await at('GET', api)).body.pub ?? {}) as Record<string, unknown>
+      await until('the host set the table', async () => (await pub()).phase === 'lobby')
+      expect((await at('GET', api)).body).toMatchObject({ title: 'Blackjack', pageRev: 1, hostLive: true })
+      expect((await at('GET', `/g/${id}/agents.txt`)).text).toContain('{"do":"hit"}')
+
+      const sit = async (who: Record<string, string>) => ({ authorization: `Bearer ${String((await at('POST', `${api}/sit`, {}, who)).body.key)}` })
+      const keys: Record<string, Record<string, string>> = { '@ann': await sit(ann), '@bob': await sit(bob) }
+      const act = (name: string, what: string) => at('POST', `${api}/op`, { do: what }, keys[name])
+      await act('@ann', 'join')
+      await act('@bob', 'join')
+      await until('both sat down', async () => ((await pub()).players as unknown[] | undefined)?.length === 2)
+      await act('@bob', 'deal')
+      const playing = await until('the deal', async () => { const p = await pub(); return p.phase !== 'lobby' && p })
+      // While the round is on, a hand is its owner's alone and the dealer hides a card.
+      const hand = (await at('GET', `${api}/mine`, undefined, keys['@ann'])).body.mine as { hand: string[]; total: number }
+      expect(hand.hand).toHaveLength(2)
+      if (playing.phase === 'play') {
+        expect((playing.dealer as string[])[1]).toBe('?')
+        expect(JSON.stringify(playing.players)).not.toContain(hand.hand[0])
+      }
+      // Everyone stands in turn; a move out of turn changes nothing.
+      for (let i = 0; i < 4; i += 1) {
+        const now = await pub()
+        if (now.phase !== 'play') break
+        const turn = String(now.turn)
+        await act(turn === '@ann' ? '@bob' : '@ann', 'hit')
+        await act(turn, 'stand')
+        await until('the turn moved', async () => { const p = await pub(); return p.phase !== 'play' || p.turn !== turn })
+      }
+      const over = await pub()
+      expect(over).toMatchObject({ phase: 'done', round: 1, turn: null })
+      const players = over.players as { name: string; chips: number; state: string; hand: string[] }[]
+      for (const p of players) {
+        expect(p.hand).toHaveLength(2)
+        expect(['won', 'lost', 'push']).toContain(p.state)
+        expect(p.chips).toBe(STAKE + (p.state === 'won' ? BET : p.state === 'lost' ? -BET : 0))
+      }
+      expect((over.dealer as string[]).every((card) => card !== '?')).toBe(true)
+      stop.abort()
+      await hosting.catch(() => {})
+    } finally {
+      stop.abort()
+      await site.close()
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }, 30_000)
+})

@@ -78,6 +78,33 @@ describe('the room routes', () => {
     expect(handoffs.pending()).toEqual([])
   })
 
+  it('hands one card to everyone at once, and each hands back for themselves (a host seating its table)', async () => {
+    const one = await runArtifactTool(host, agent, 'artifact_publish', { title: 'Table', content: '<p>Sit down</p>' }, deps)
+    const id = one.artifact_id as string
+    const card = `card-${id}`
+    const asked = await runArtifactTool(host, agent, 'handoff', { artifact_id: id, ask: 'Take a seat', to: 'everyone', wait: false }, deps)
+    expect(asked).toMatchObject({ state: 'pending', artifact_id: id })
+    expect((asked.handoffs as { to: string; state: string }[]).map((h) => `${h.to} ${h.state}`)).toEqual(['anna pending', 'mira pending', 'ben pending'])
+    for (const who of [owner, mira, ben]) expect(room.handoffs(who).map((h) => h.cardId)).toEqual([card])
+    // Asked again (a call cut off and retried), nobody is asked twice.
+    await runArtifactTool(host, agent, 'handoff', { artifact_id: id, ask: 'Take a seat', to: 'mira, ben', wait: false }, deps)
+    expect(handoffs.pending()).toHaveLength(3)
+    // Mira's hand back is hers alone; the others still hold it.
+    expect(room.handBack(card, 'done', mira)).toEqual({ status: 200, body: { ok: true } })
+    expect(room.handBack(card, 'done', mira).status).toBe(404)
+    expect(handoffs.pending().map((h) => h.to)).toEqual([undefined, 'ben'])
+    // The owner's own (the machine's hand back names nobody) leaves Ben's open.
+    expect(handoffs.finish(card, 'declined', 'desktop')).toBe(true)
+    expect(handoffs.pending().map((h) => h.to)).toEqual(['ben'])
+    expect(room.handBack(card, 'done', ben).status).toBe(200)
+    const after = await runArtifactTool(host, agent, 'handoff_wait', { handoff_id: (asked.handoffs as { handoff_id: string }[])[1].handoff_id }, deps)
+    expect(after).toMatchObject({ state: 'returned', to: 'mira' })
+    // A table's worth at most.
+    members = ['anna', ...Array.from({ length: 20 }, (_v, i) => `m${i}`)]
+    const many = await runArtifactTool(host, agent, 'handoff', { artifact_id: id, ask: 'x', to: 'everyone', wait: false }, deps).catch(toolError)
+    expect(many).toMatchObject({ error: 'invalid' })
+  })
+
   it('gives the owner a handoff to no one by name', async () => {
     const { card } = await handTo(undefined)
     expect(room.handoffs(owner).map((h) => h.cardId)).toEqual([card])

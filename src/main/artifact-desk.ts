@@ -83,7 +83,8 @@ export function createArtifactDesk(deps: DeskDeps): ArtifactDesk {
         open: threads.filter((t) => t.version === v.n && t.status === 'open').length
       })),
       threads,
-      handoff: deps.handoffs.pending().find((h) => h.artifactId === record.meta.id) ?? null
+      // Handed to several people at once, the one shown here is the owner's, else the first.
+      handoff: ((open) => open.find((h) => h.to === undefined) ?? open[0] ?? null)(deps.handoffs.pending().filter((h) => h.artifactId === record.meta.id))
     }
   }
   const threadArtifact = (threadId: string): ArtifactRecord => {

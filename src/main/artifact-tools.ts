@@ -137,7 +137,11 @@ export const ARTIFACT_TOOLS: readonly ToolDef[] = [
     inputSchema: obj({
       artifact_id: str('The artifact, from artifact_publish.'),
       ask: str('One line: what the person should look at or decide.'),
-      to: str('In a room: the member (their user id) to hand it to. Default: the room\'s or the machine\'s owner.'),
+      to: str(
+        'In a room: the member (their user id) to hand it to. Several at once: user ids separated by commas, or "everyone" ' +
+        'for the owner and every member; each sees it as "needs you" and hands back for themselves, and the answer lists them ' +
+        'under handoffs. Default: the room\'s or the machine\'s owner.'
+      ),
       timeout_seconds: { type: 'integer', minimum: 30, maximum: 3600, description: 'How long the handoff stays open. Default 900, at most 3600.' },
       wait: { type: 'boolean', description: 'Wait for the person in this call (default true). False answers at once with state pending.' }
     }, ['artifact_id', 'ask'])
@@ -348,29 +352,65 @@ async function handoff(host: ArtifactHost, caller: ArtifactCaller, input: Record
   const record = mine(host, caller, input.artifact_id)
   const reason = typeof input.ask === 'string' ? input.ask.replace(/\s+/g, ' ').trim().slice(0, 120) : ''
   if (reason === '') throw new ArtifactError('invalid', 'Say in ask what the person should look at, in one line.')
-  const to = await recipientOf(host, optString(input, 'to'))
+  const people = await recipientsOf(host, optString(input, 'to'))
   const head = record.versions[record.versions.length - 1]
   const file = head ? host.book.versionPath(record.meta.id, head.n) : null
   if (!head || !file) throw new ArtifactError('invalid', 'That artifact has no version yet.')
   // The card the person opens: the newest version's, made again if it was closed.
   const card = host.show(caller, record, head, file)
-  let opened: ArtifactHandoff
+  let opened: ArtifactHandoff[]
   try {
-    opened = book.open({
+    opened = people.map((to) => book.open({
       artifactId: record.meta.id, version: head.n, cardId: card.cardId, cardName: card.cardName,
       workspaceId: caller.workspaceId, agentId: caller.id, agentName: caller.name, reason,
       ...(to ? { to } : {}),
       timeoutMs: handoffDeadlineMs(optInt(input, 'timeout_seconds'))
-    })
+    }))
   } catch (error) {
     if (error instanceof HandoffBusyError) {
       throw new ArtifactError('busy', error.message, { held_by: error.holder.agentName, ask: error.holder.reason })
     }
     throw error
   }
-  const settled = input.wait === false ? opened : await book.wait(opened.id, signal)
-  return handoffView(host, settled)
+  const settled = input.wait === false ? opened : await Promise.all(opened.map((one) => book.wait(one.id, signal)))
+  if (settled.length === 1) return handoffView(host, settled[0])
+  return handoffsView(host, settled)
 }
+
+/** One card handed to several people: how it stands as a whole, and each of them. */
+function handoffsView(host: ArtifactHost, all: readonly ArtifactHandoff[]): Record<string, unknown> {
+  const count = (state: ArtifactHandoff['state']): number => all.filter((h) => h.state === state).length
+  // Pending while anyone still holds it; then returned if anyone handed it back, else how the first one ended.
+  const state = count('pending') > 0 ? 'pending' : count('returned') > 0 ? 'returned' : all[0].state
+  return {
+    ...handoffView(host, all[0]),
+    handoff_id: undefined,
+    to: undefined,
+    by: undefined,
+    state,
+    hint: count('pending') > 0 ? 'Still with some of them. Call handoff_wait with one handoff_id from handoffs to wait for that person.' : HANDOFF_HINT[state],
+    handoffs: all.map((h) => ({ handoff_id: h.id, to: h.to ?? host.person(), state: h.state }))
+  }
+}
+
+/** Who a handoff goes to, each once: one person, several by commas, or everyone in the room. */
+async function recipientsOf(host: ArtifactHost, raw: string | undefined): Promise<(string | undefined)[]> {
+  const said = (raw ?? '').split(',').map((one) => one.trim()).filter((one) => one !== '')
+  if (said.length <= 1 && said[0]?.toLowerCase() !== 'everyone') return [await recipientOf(host, said[0])]
+  const members = host.recipients ? await host.recipients() : null
+  if (members === null) throw new ArtifactError('refused', 'Only the owner of this machine can be handed artifacts here: there is no room on it.')
+  const names = said.some((one) => one.toLowerCase() === 'everyone') ? [host.person(), ...members] : said
+  const people: (string | undefined)[] = []
+  for (const name of names) {
+    const to = await recipientOf(host, name)
+    if (!people.includes(to)) people.push(to)
+  }
+  if (people.length > HANDOFF_PEOPLE_MOST) throw new ArtifactError('invalid', `A card is handed to ${HANDOFF_PEOPLE_MOST} people at most at once.`)
+  return people
+}
+
+/** People one card is handed to at once, at most: a table's worth. */
+const HANDOFF_PEOPLE_MOST = 16
 
 /** The member a handoff goes to: undefined for the owner; refused unless they are in this machine's room. */
 async function recipientOf(host: ArtifactHost, raw: string | undefined): Promise<string | undefined> {

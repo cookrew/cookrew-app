@@ -17,9 +17,10 @@ import { writeFileAtomic } from './atomic-file'
  * not hold it for long. Past it the agent asks again and the feedback written
  * meanwhile is still there.
  *
- * One open handoff per artifact. The same agent asking again for the same
- * artifact gets the open one (so a call retried after a restart does not ask
- * twice); another agent is refused until it closes.
+ * One open handoff per artifact AND PERSON (owner 2026-12-25: a host hands one card to every
+ * player at once). The same agent asking again for the same artifact and person gets the
+ * open one (so a call retried after a restart does not ask twice); another agent is refused
+ * until every one on that artifact closes.
  */
 
 export const ARTIFACT_HANDOFF_DEFAULT_MS = 15 * 60 * 1000
@@ -80,8 +81,11 @@ export interface ArtifactHandoffs {
   /** Resolves when it closes, or when `signal` aborts (then as it stands). */
   wait(id: string, signal?: AbortSignal): Promise<ArtifactHandoff>
   get(id: string): ArtifactHandoff | null
-  /** The person hands the card back. False when nothing was open on it. */
-  finish(cardId: string, outcome: 'done' | 'declined', by: string): boolean
+  /**
+   * A person hands the card back: the one open on it that is `theirs` (default: the one handed to
+   * the machine's owner, which names nobody). False when none of theirs was open on it.
+   */
+  finish(cardId: string, outcome: 'done' | 'declined', by: string, theirs?: (handoff: ArtifactHandoff) => boolean): boolean
   /** The card or the artifact is gone: its handoff ends. */
   cardGone(cardId: string): void
   pending(): ArtifactHandoff[]
@@ -165,9 +169,11 @@ export function createArtifactHandoffs(deps: ArtifactHandoffsDeps): ArtifactHand
 
   return {
     open(input) {
-      const held = pending().find((h) => h.artifactId === input.artifactId)
-      if (held && held.agentId === input.agentId) return held
-      if (held) throw new HandoffBusyError(held)
+      const open = pending().filter((h) => h.artifactId === input.artifactId)
+      const other = open.find((h) => h.agentId !== input.agentId)
+      if (other) throw new HandoffBusyError(other)
+      const held = open.find((h) => h.to === input.to)
+      if (held) return held
       const startedAt = now()
       const handoff: ArtifactHandoff = {
         id: newId(),
@@ -214,8 +220,8 @@ export function createArtifactHandoffs(deps: ArtifactHandoffsDeps): ArtifactHand
       })
     },
     get: (id) => all.find((h) => h.id === id) ?? null,
-    finish(cardId, outcome, by) {
-      const held = pending().find((h) => h.cardId === cardId)
+    finish(cardId, outcome, by, theirs = (h) => h.to === undefined) {
+      const held = pending().find((h) => h.cardId === cardId && theirs(h))
       return held ? close(held.id, outcome === 'done' ? 'returned' : 'declined', by) !== null : false
     },
     cardGone(cardId) {
