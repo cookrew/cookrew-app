@@ -11,12 +11,15 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 interface Seen { terminalId: string; cmd: string; args: string[] }
 
 let dir: string
+/** The app's socket: a file, or on Windows a named pipe, as in src/main/cli-transport.ts. */
+let socketAt: string
 let server: net.Server
 let seen: Seen[]
 let child: ChildProcessWithoutNullStreams | null = null
 
 beforeEach(async () => {
   dir = mkdtempSync(path.join(tmpdir(), 'mcp-shim-'))
+  socketAt = process.platform === 'win32' ? `\\\\.\\pipe\\${path.basename(dir)}` : path.join(dir, 's.sock')
   seen = []
   server = net.createServer((socket) => {
     let buffer = ''
@@ -34,7 +37,7 @@ beforeEach(async () => {
       socket.end(JSON.stringify({ id: request.id, ok: true, output }) + '\n')
     })
   })
-  await new Promise<void>((resolve) => server.listen(path.join(dir, 's.sock'), resolve))
+  await new Promise<void>((resolve) => server.listen(socketAt, resolve))
 })
 
 afterEach(async () => {
@@ -46,7 +49,7 @@ afterEach(async () => {
 
 function start(): { send: (m: unknown) => void; next: () => Promise<Record<string, unknown>> } {
   child = spawn(process.execPath, [path.join(__dirname, '..', 'cli', 'cookrew.mjs'), 'mcp'], {
-    env: { ...process.env, COOKREW_SOCKET: path.join(dir, 's.sock'), COOKREW_TERMINAL_ID: 'term-7', COOKREW_CLI_WAIT_MS: '0' }
+    env: { ...process.env, COOKREW_SOCKET: socketAt, COOKREW_TERMINAL_ID: 'term-7', COOKREW_CLI_WAIT_MS: '0' }
   })
   const lines: string[] = []
   const waiting: Array<(line: string) => void> = []

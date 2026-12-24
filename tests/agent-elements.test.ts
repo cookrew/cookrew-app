@@ -473,7 +473,7 @@ describe('cookrew browser … by element', () => {
     const { ctx } = card(instance, 'adb://default')
     await expect(runUseCommand('fill', ['e1', 'x'], instance, ctx)).rejects.toThrow(/use screenshot and tap X Y/)
     // Its snapshot is the screenshot it always was.
-    expect(await runUseCommand('snapshot', [], instance, ctx)).toMatch(/^\/.*\.jpg\nscreen:/)
+    expect(await runUseCommand('snapshot', [], instance, ctx)).toMatch(/^(\/|[A-Z]:\\).*\.jpg\nscreen:/)
   })
 
   it('menu and action are writes on the card, like click', () => {

@@ -433,7 +433,10 @@ describe('a new sandbox, on the store', () => {
   // The boot's folder sits under the sandbox's home, as /home/user/work/main does.
   const inHome = (home: string): SandboxBootFile => ({ ...BOOT, workspace: { name: 'Sandbox 2', dir: path.join(home, 'work', 'main') } })
 
-  it('the boot’s agent: one workspace, one folder, one card in it, trusted, leading', async () => {
+  // A sandbox is Linux: its boot file names absolute POSIX folders, and a Windows temp folder is none.
+  const onSandbox = it.skipIf(process.platform === 'win32')
+
+  onSandbox('the boot’s agent: one workspace, one folder, one card in it, trusted, leading', async () => {
     const s = await sandbox(inHome)
     const work = path.join(s.home, 'work', 'main')
     const before = s.look()
@@ -462,7 +465,7 @@ describe('a new sandbox, on the store', () => {
     expect(again.terminals.map((t) => t.id)).toEqual(after.terminals.map((t) => t.id))
   })
 
-  it('no agent named: one default agent, in the workspace folder, not home', async () => {
+  onSandbox('no agent named: one default agent, in the workspace folder, not home', async () => {
     const s = await sandbox((home) => {
       const { agent: _agent, ...bare } = inHome(home)
       return bare
