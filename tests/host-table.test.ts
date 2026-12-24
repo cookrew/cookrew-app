@@ -134,6 +134,25 @@ describe('a hosted table', () => {
  * hosts blackjack on the Note host with no account; two people play a round against the dealer.
  */
 describe('blackjack hosted by an agent', () => {
+  it('never deals one card twice in a round', async () => {
+    const { createBlackjack } = await import('../note-site/host-blackjack.mjs')
+    for (let seed = 1; seed <= 40; seed += 1) {
+      let state = seed
+      const random = () => { state = (state * 1103515245 + 12345) % 2147483648; return state / 2147483648 }
+      const game = createBlackjack({ random })
+      for (const name of ['@ann', '@bob', 'Claude']) game.handle(name, 'join')
+      game.handle('@ann', 'deal')
+      for (let step = 0; step < 40 && game.view().pub.phase === 'play'; step += 1) {
+        const turn = String(game.view().pub.turn)
+        game.handle(turn, game.view().priv[turn].total < 15 ? 'hit' : 'stand')
+      }
+      const over = game.view().pub
+      expect(over.phase).toBe('done')
+      const dealt = [...over.dealer, ...over.players.flatMap((p: { hand?: string[] }) => p.hand ?? [])]
+      expect(new Set(dealt).size, `seed ${seed}: ${dealt.join(' ')}`).toBe(dealt.length)
+    }
+  })
+
   it('is opened from its ticket, deals hands only their owners see, and settles the round', async () => {
     const { mkdtempSync, readFileSync, rmSync } = await import('node:fs')
     const { tmpdir } = await import('node:os')
@@ -165,6 +184,8 @@ describe('blackjack hosted by an agent', () => {
       // The playbook and the kit are pages of this host.
       expect((await at('GET', '/host/agents.txt')).text).toContain(`${note}/note-assets/host-kit.mjs`)
       expect((await at('GET', '/note-assets/host-kit.mjs')).text).toContain('export async function openHost')
+      // A person who signed in from the gate comes back to it (the root page finishes the sign-in).
+      expect((await at('GET', '/')).text).toContain('|\\/h\\/[0-9a-f]{64})$/.test(back)')
       // The ticket names its table in a line the Cookrew app reads (native/app/ticket_open.go).
       const { ticketHtml } = await import('../note-site/host-kit.mjs')
       const to = `https://note.cookrew.dev/h/${'ab'.repeat(32)}`

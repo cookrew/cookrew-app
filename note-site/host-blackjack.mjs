@@ -80,7 +80,9 @@ export function createBlackjack({ random = Math.random } = {}) {
       if (game.phase === 'play' || !player(name)) return
       game = { ...game, deck: shuffled(random), phase: 'play', round: game.round + 1, dealer: [] }
       for (const p of game.players) patch(p.name, { hand: [draw(), draw()], state: 'playing' })
-      game = { ...game, dealer: [draw(), draw()] }
+      // Drawn first: a spread written before the draws would put the old deck back, cards and all.
+      const dealer = [draw(), draw()]
+      game = { ...game, dealer }
       for (const p of game.players) if (total(p.hand) === 21) patch(p.name, { state: 'stand' })
       said(`Round ${game.round} dealt by ${name}.`)
       next(now)
@@ -143,7 +145,7 @@ export const PAGE = `<style>
 .row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.who{min-width:96px;font-weight:700}.turn .who::before{content:"▶ "}
 .cd{min-width:34px;height:46px;padding:0 5px;border-radius:7px;background:#fff;color:#111;font-weight:700;display:inline-flex;align-items:center;justify-content:center}
 .cd.r{color:#c2372c}.cd.b{background:#34507f;color:#34507f}small{opacity:.75}.sp{flex:1}
-#keys{display:flex;gap:10px;position:sticky;bottom:0;padding-top:6px}button{flex:1;font:inherit;font-weight:700;border:0;border-radius:12px;padding:12px;background:#fff;color:#124a33}
+#keys{display:flex;gap:10px;position:sticky;bottom:0;margin:0 -14px -14px;padding:10px 14px;background:#124a33}button{flex:1;font:inherit;font-weight:700;border:0;border-radius:12px;padding:12px;background:#fff;color:#124a33}
 button:disabled{opacity:.4}#log{font-size:13px;opacity:.8;white-space:pre-line}.me{background:rgba(255,255,255,.12);border-radius:12px;padding:8px}
 </style>
 <div class="row"><b id="head"></b><span class="sp"></span><small id="state"></small></div>
