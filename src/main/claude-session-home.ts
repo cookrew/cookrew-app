@@ -32,7 +32,10 @@ export interface ClaudeSessionHome {
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const MISS_RETRY_MS = 5_000
 const HEAD_BYTES = 64 * 1024
-/** A dir that moved this lately is read again whatever its mtime says: a coarse clock can give two changes one time. */
+/**
+ * A dir read this soon after it moved is read again whatever its mtime says: a coarse clock can
+ * give a change made after that reading the mtime the reading saw.
+ */
 const DIR_SETTLED_MS = 2_000
 
 const found = new Map<string, ClaudeSessionHome>()
@@ -104,7 +107,7 @@ function listingOf(base: string, now: number): Listing | null {
       const dir = path.join(base, name)
       const mtimeMs = mtimeOf(dir)
       const before = held?.dirs.get(name)
-      if (before !== undefined && before.mtimeMs === mtimeMs && now - mtimeMs > DIR_SETTLED_MS) return [[name, before] as const]
+      if (held !== undefined && before !== undefined && before.mtimeMs === mtimeMs && held.at - mtimeMs > DIR_SETTLED_MS) return [[name, before] as const]
       try {
         const ids = readdirSync(dir).flatMap((file) => (file.endsWith('.jsonl') ? [file.slice(0, -'.jsonl'.length)] : []))
         return [[name, { mtimeMs, ids: new Set(ids) }] as const]
