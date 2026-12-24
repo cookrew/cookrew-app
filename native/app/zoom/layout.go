@@ -1,7 +1,6 @@
 // Package zoom is the zoom view's geometry, ported from
 // src/renderer/src/zoom/zoom-layout.ts (and the pieces of agents-group.tsx
-// and zoom-camera.ts it needs). Pure: the TS is the oracle
-// (layout_oracle_test.go runs both on the same cases and wants equal answers).
+// and zoom-camera.ts it needed). Pure.
 //
 // Scene units are around the workspace's centre; a camera (S, Ox, Oy) maps a
 // scene point p to the screen at (Ox + p.X*S, Oy + p.Y*S).

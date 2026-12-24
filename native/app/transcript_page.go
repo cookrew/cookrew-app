@@ -9,8 +9,7 @@ import (
 // The transcript's pages and the rail's rows, as pure arithmetic
 // (TranscriptView.tsx, transcript.ts, stream/stream-reducer.ts · anchorFor,
 // stream/stream-rows.ts). The view lays itself out in ORDINALS — a block's
-// place in the whole chain — and fetches every window by an identity. Each
-// function here is checked against the TS (fullview_oracle_test.go).
+// place in the whole chain — and fetches every window by an identity.
 
 // StreamCheckpoint is one rail row as /stream/open and /stream/index answer it.
 type StreamCheckpoint struct {

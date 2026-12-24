@@ -11,8 +11,9 @@ import (
 
 // A waiting agent's menu, mirrored over the prompt (prompt/WaitChoices.tsx,
 // prompt/wait-answer.ts, shared/wait-choice.ts): the rules for its keys, its
-// rows' names, its footer and the answer's life. Checked against the TS
-// (prompt_oracle_test.go).
+// rows' names, its footer and the answer's life. What an answer names and what
+// a row sends are held to the daemon's by one table, tests/fixtures/
+// wait-answer-cases.json (prompt_wait_cases_test.go).
 
 type WaitOption struct {
 	Key     string  `json:"key"`

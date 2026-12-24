@@ -269,7 +269,7 @@ func (m *Machine) Says() string {
 	return "Not answering yet."
 }
 
-// Fixture is parity/oracle/fleet.mjs's answer: the demo cast.
+// Fixture is the demo cast, as the React renderer once answered it.
 type Fixture struct {
 	Machines []Machine       `json:"machines"`
 	Canvas   json.RawMessage `json:"canvas"`

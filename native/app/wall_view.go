@@ -329,7 +329,7 @@ func (s *Store) wallScreenView(c *ui.Context, k Ink, wall *workspaceWall, sc wal
 }
 
 // easeLanding is the landing's own motion: the screen's move on the stylesheet's
-// curve, cubic-bezier(.22,.72,.24,1) (parity/oracle/motion-css.mjs pins it).
+// curve, cubic-bezier(.22,.72,.24,1).
 func easeLanding(t float64) float64 { return zoom.M15WallMove(t * zoom.M15WallMoveMS) }
 
 // wallGlass is what a screen carries: its picture, the live one's shape, or a sentence.

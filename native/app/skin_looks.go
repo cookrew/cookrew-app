@@ -2,7 +2,7 @@ package app
 
 // THE SKINS (shared/skins.ts) and the thirteen drawn ones' looks
 // (skins/skin-look.ts · LOOKS): bowel's palettes, each skin's face, its glow
-// and its texture. Checked against the renderer: skin_look_oracle_test.go.
+// and its texture.
 
 // skinInfo is shared/skins.ts · SkinInfo.
 type skinInfo struct {

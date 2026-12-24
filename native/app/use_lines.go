@@ -5,8 +5,7 @@ import (
 	"unicode/utf16"
 )
 
-// What each use/ view says, in order, as lines: the view draws them and
-// use_oracle_test.go holds them against the renderer's own markup.
+// What each use/ view says, in order, as lines: the view draws them.
 
 type uline struct {
 	Text string

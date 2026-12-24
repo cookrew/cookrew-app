@@ -5,8 +5,7 @@ import (
 )
 
 // WHICH AGENTS RIDE ON TOP OF EVERY PAGE, AND WHERE (pets/pet-pick.ts): the
-// troop's order and geometry, pure. Checked against the renderer:
-// pet_oracle_test.go (parity/oracle/pets.mjs).
+// troop's order and geometry, pure.
 
 // localeCompare, localeCompareBase and localeCompareShare live in
 // collate_native.go (x/text) and collate_js.go (the browser's Intl.Collator).

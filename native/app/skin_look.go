@@ -8,8 +8,7 @@ import (
 
 // HOW EACH SKIN IS DRAWN (skins/skin-look.ts): a palette, the tokens derived
 // from it, a face for what is named, and a texture on the ground. This file is
-// the colour arithmetic and the textures, ported line for line and checked
-// against the renderer (parity/oracle/skin-look.mjs, skin_look_oracle_test.go).
+// the colour arithmetic and the textures, ported line for line.
 // The palettes are in skin_looks.go; the tokens and the swatch in skin_tokens.go.
 
 // skinLayer is one CSS background layer: an image and where it lies. An empty

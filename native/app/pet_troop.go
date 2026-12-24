@@ -11,7 +11,7 @@ package app
 // The renderer mounts its troops only off the stage (App.tsx · view !==
 // 'stage'), and the stage is its only view: today no troop is on screen. So
 // the MyGo window does not draw one either; petTroopView is the troop for
-// whoever mounts it (pet_troop_test.go draws it on the demo cast).
+// whoever mounts it.
 
 // petControls is what a card's content may do to its frame (CardControls).
 type petControls struct {

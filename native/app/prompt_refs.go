@@ -10,8 +10,7 @@ import (
 // mentionTarget, prompt-words.ts · withItemRef): "#Name" is a note or a
 // browser of the workspace, sent as the command that reaches it; "@Name" a
 // teammate, sent as `cookrew ask`; a draft that starts "@Name" goes to that
-// agent. JavaScript's offsets are UTF-16 units: so are these. Checked against
-// the TS (prompt_oracle_test.go).
+// agent. JavaScript's offsets are UTF-16 units: so are these.
 
 type nameRef struct {
 	start, end int // UTF-16 offsets

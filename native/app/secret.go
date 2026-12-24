@@ -11,7 +11,8 @@ import (
 // THE SEALED SLOT, AS TEXT (shared/secret-slot.ts) and its copy
 // (nodes/SecretSlot.tsx · SECRET_SLOT_COPY, sealedWhen). A note line that is
 // exactly `🔒 <name>` is a slot: the name of a secret sealed into the store,
-// never its value. Pure; equal to the TS on random input (cards_oracle_test.go).
+// never its value. Pure. shared/secret-slot.ts still runs in the daemon; no
+// test compares the two.
 
 var secretNameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
 

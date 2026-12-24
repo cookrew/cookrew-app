@@ -9,8 +9,7 @@ import (
 // Spoken replies and dictation, in words (shared/speakable.ts,
 // prompt/dictation.ts): a reply's markdown as the sentences a voice reads, in
 // chunks that start small, and the words the ear heard put into a draft.
-// JavaScript strings count UTF-16 units: so do these. Checked against the TS
-// (prompt_oracle_test.go).
+// JavaScript strings count UTF-16 units: so do these.
 
 const (
 	speakMax     = 1500

@@ -38,9 +38,8 @@ import (
 // the text inside it (a panel whose box sits high) wants the pixel on the box —
 // not on the line height, and not in p1TextLift.
 //
-// Oracle: parity/oracle/p1-baseline.mjs shoots Chrome's rows for
-// parity/p1-baseline-cases.json; p1_baseline_oracle_test.go scans that picture
-// beside MyGo's, row by row.
+// Measured on Chrome's rows for parity/p1-baseline-cases.json, scanned beside
+// MyGo's, row by row (12-01; what shot them is gone).
 
 // p1ChromeMetrics is the ascent and descent Chrome lays Inter at, size DIPs
 // tall: the font's hhea metrics rounded to whole pixels, as Blink does.

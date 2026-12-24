@@ -15,6 +15,8 @@ import (
 // and the owner's own change of a note or a browser is a look too. Every
 // surface folds the same rows. `at` is the reason's own time on that machine's
 // clock: an artifact's change, an agent's phaseSince. Pure: the clock is given.
+// The daemon's half is held to the same table, tests/fixtures/hitl-book-cases.json
+// (m17_hitl_cases_test.go).
 
 const (
 	hitlRead    = "hitl.read"

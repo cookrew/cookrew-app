@@ -11,8 +11,9 @@ import (
 	"time"
 )
 
-// The shell's words (M16), each the renderer's own; shell_oracle_test.go asks
-// the TypeScript (parity/oracle/shell.mjs) and fails on any difference.
+// The shell's words (M16), each the renderer's own. event-log.ts,
+// update-check.ts and funnel-events.ts still run in the daemon; no test
+// compares the two.
 //
 //	event-log.ts            eventMeta, eventDetail, groupedLine, kindFor, coalesceIndex
 //	update-check.ts         parseUpdateStatus, the two notes; UpdateRow.tsx's rows
@@ -37,7 +38,7 @@ type EventMeta struct {
 //go:embed event-meta.json
 var eventMetaJSON []byte
 
-// eventMetas is event-log.ts's META, read out of the TypeScript (shell.mjs · metaTable).
+// eventMetas is event-log.ts's META, read once out of the TypeScript.
 var eventMetas = func() map[string]EventMeta {
 	var m map[string]EventMeta
 	if err := json.Unmarshal(eventMetaJSON, &m); err != nil {

@@ -6,8 +6,7 @@ import (
 )
 
 // The transcript's markdown: src/renderer/src/markdown.ts, ported to the
-// node (markdown_oracle_test.go asks the TS on random documents). Its
-// delimiters are ASCII, so it reads bytes where the TS reads UTF-16 units;
+// node. Its delimiters are ASCII, so it reads bytes where the TS read UTF-16 units;
 // its \s and . are JavaScript's, spelled out for RE2.
 
 type MdInline struct {

@@ -18,7 +18,7 @@ const (
 	m17SetupSmall = 6.0  // screen-fit.ts · SMALLEST
 	m17SetupStep  = 0.5  // screen-fit.ts · STEP
 	// m17SetupScreen is the screen's palette in term-themes.json: SetupScreen.tsx ·
-	// PHOSPHOR over xterm's defaults (parity/oracle/term-themes.mjs), not the skin
+	// PHOSPHOR over xterm's defaults (terminal-theme.ts), not the skin
 	// of that name.
 	m17SetupScreen = "setup"
 	// .cr-routing-screen's padding: 6px 0 6px 8px.

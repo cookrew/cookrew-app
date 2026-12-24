@@ -9,8 +9,8 @@ import (
 // What the prompt carries besides words (shared/attach.ts,
 // shared/prompt-images.ts, prompt/draft-pictures.ts, clipboard-image.ts):
 // a file goes in as its escaped path; a picture is drawn, its path kept at
-// the end of the draft, out of the box's words. Checked against the TS
-// (prompt_oracle_test.go).
+// the end of the draft, out of the box's words. The shared/ ones still run in
+// the daemon; no test compares the two.
 
 var shellSafe = regexp.MustCompile(`^[A-Za-z0-9_\-./+:@,%=]$`)
 

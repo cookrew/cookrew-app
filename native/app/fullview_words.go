@@ -13,8 +13,8 @@ import (
 // (stage/deck-words.ts), a translation's pieces and its echo check
 // (shared/translate.ts, shared/translate-check.ts), a prompt's pictures
 // (shared/prompt-images.ts), and a secret's name and a new card's name and
-// spot (shared/secret-slot.ts, zoom/make-card.ts). Checked against the TS
-// (fullview_oracle_test.go).
+// spot (shared/secret-slot.ts, zoom/make-card.ts). The shared/ ones still
+// run in the daemon; no test compares the two.
 
 // isJSSpace is JavaScript's \s: white space and line terminators.
 func isJSSpace(r rune) bool {

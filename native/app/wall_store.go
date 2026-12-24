@@ -6,8 +6,7 @@ import (
 )
 
 // The screen wall's numbers: renderer/src/workspace-wall-store.ts, every
-// offset, depth, angle and shade the wall draws, and no pixels. Equal to the
-// TS on random walls (shell_oracle_test.go).
+// offset, depth, angle and shade the wall draws, and no pixels.
 
 // WallTier is how far apart the screens sit at one width band.
 type WallTier struct {

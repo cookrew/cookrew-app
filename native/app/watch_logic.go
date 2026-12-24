@@ -23,9 +23,6 @@ import (
 //	sandbox-share/share-client.ts    sandboxDevicesOf, SHARE_COPY, refusalOf
 //	sandbox-share/SandboxChangesPanel.tsx  count, applyWords
 //	sandbox-share/SandboxShareSheet.tsx    the start's options
-//
-// watch_oracle_test.go runs every one of them against the TypeScript
-// (parity/oracle/watch.mjs) on random input with İ, CJK and emoji.
 
 // watchCodeView is WatchCode: six digits as the Mac mints them.
 type watchCodeView struct {
@@ -201,7 +198,7 @@ type sandboxDevice struct {
 }
 
 // emojiOrder is the pictographs past U+1F000 in ICU's order (localeCompare),
-// written by parity/oracle/watch.mjs --write.
+// written once by node.
 //
 //go:embed emoji-order.json
 var emojiOrderJSON []byte
