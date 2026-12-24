@@ -79,6 +79,15 @@ func p2Store(t *testing.T) (*Store, func()) {
 	return s, settle
 }
 
+// p2RefStore is p2Store for a frame compared with a reference: those pictures are from before a
+// turn said when it was (chat_times.go), so its transcript carries no times, as in TestChatParity.
+func p2RefStore(t *testing.T) (*Store, func()) {
+	t.Helper()
+	s, settle := p2Store(t)
+	s.src.(p2DeskSource).untimed = true
+	return s, settle
+}
+
 // p2Unown takes an item off every agent that holds it and leaves it loose in its workspace: its
 // cables cut on the canvas (whose users the box reads) and in the fleet (the thumbs' owners).
 func p2Unown(s *Store, id string) {
@@ -163,27 +172,27 @@ func p2Draw(t *testing.T, s *Store, settle func(), name string, crop image.Recta
 	writePNG(t, filepath.Join(out, name+"-diff.png"), diff)
 	t.Logf("%-9s %v mean |Δ| %.2f / 255, %.1f%% of pixels off by more than 32", name, crop, m, o*100)
 	if m > mean || o > off {
-		t.Errorf("%s drifted from the renderer: mean %.2f (budget %.2f), off %.1f%% (budget %.1f%%); see parity/out/%s-diff.png",
+		t.Errorf("%s is not the picture it was: mean %.2f (budget %.2f), off %.1f%% (budget %.1f%%); see parity/out/%s-diff.png",
 			name, m, mean, o*100, off*100, name)
 	}
 }
 
 func TestP2Parity(t *testing.T) {
 	t.Run("attach", func(t *testing.T) {
-		s, settle := p2Store(t)
+		s, settle := p2RefStore(t)
 		s.openFull("rr-planner")
 		s.p2ToggleAttach("rr-planner", "rr-note") // its thumb pressed (AgentArtifacts → attachView.toggle)
 		p2Draw(t, s, settle, "attach", image.Rect(21, 129, 1159, 653), 4.5, 0.06)
 	})
 	t.Run("sent", func(t *testing.T) {
-		s, settle := p2Store(t)
+		s, settle := p2RefStore(t)
 		s.openFull("rr-reviewer")
 		// What a send leaves (prompt_state.go · the toast): the words over the box for their moment.
 		s.pr.toast = &sentToast{"Reviewer", "ship it", time.Now()}
 		p2Draw(t, s, settle, "sent", image.Rect(510, 655, 670, 697), 4.5, 0.06) // the toast and its lift
 	})
 	t.Run("wait", func(t *testing.T) {
-		s, settle := p2Store(t)
+		s, settle := p2RefStore(t)
 		s.openFull("rr-planner")
 		p2Draw(t, s, settle, "wait", image.Rect(110, 495, 630, 700), 4.5, 0.06)
 	})
@@ -191,12 +200,12 @@ func TestP2Parity(t *testing.T) {
 		// The column's compact cards (owner 2026-12-04, docs/media-cards-2026-12-04.html P3: glyph and name over
 		// the thumb, pulled out to float) are ahead of the renderer: back on once its artifacts column draws the same.
 		t.Skip("the native column's compact cards are ahead of the renderer (media-cards P3)")
-		s, settle := p2Store(t)
+		s, settle := p2RefStore(t)
 		s.openFull("rr-checker")
 		p2Draw(t, s, settle, "arts", image.Rect(958, 129, 1159, 653), 4.5, 0.06)
 	})
 	t.Run("who", func(t *testing.T) {
-		s, settle := p2Store(t)
+		s, settle := p2RefStore(t)
 		s.openFull("rr-reviewer")
 		// The reference's bridge lists the demo's harnesses (demo-api.ts · listPresets).
 		s.pr.presetsAsked, s.pr.presets = true, p2Presets
@@ -204,7 +213,7 @@ func TestP2Parity(t *testing.T) {
 		p2Draw(t, s, settle, "who", image.Rect(110, 252, 410, 692), 4.5, 0.06)
 	})
 	t.Run("wholog", func(t *testing.T) {
-		s, settle := p2Store(t)
+		s, settle := p2RefStore(t)
 		s.openFull("rr-reviewer")
 		// The newer harnesses, whose rows wear their vendors' marks (HarnessGlyph; ref-p2.mjs · patches).
 		s.pr.presetsAsked, s.pr.presets = true, p2LogoPresets
@@ -216,7 +225,7 @@ func TestP2Parity(t *testing.T) {
 		}
 	})
 	t.Run("itemref", func(t *testing.T) {
-		s, settle := p2Store(t)
+		s, settle := p2RefStore(t)
 		// Nobody has used the note (ref-p2.mjs · patches.itemref cuts its cable to Planner).
 		p2Unown(s, "rr-note")
 		s.openItem("rr-note")
@@ -230,7 +239,7 @@ func TestP2Parity(t *testing.T) {
 		// The renderer's item sheet still draws its title over a second address row, so the
 		// head differs by design: back on once ItemView/BrowserLayer draw that one row.
 		t.Skip("the native sheet's one-row browser head is ahead of the renderer (owner 12-10)")
-		s, settle := p2Store(t)
+		s, settle := p2RefStore(t)
 		s.noCast = true // the reference's demo bridge has no stream to give
 		s.closeCast()
 		// Release notes holds a second tab (ref-p2.mjs · patches.btabs); its strip is open from the start.
@@ -246,7 +255,7 @@ func TestP2Parity(t *testing.T) {
 		// The renderer's item sheet still draws its title over a second address row, so the
 		// head differs by design: back on once ItemView/BrowserLayer draw that one row.
 		t.Skip("the native sheet's one-row browser head is ahead of the renderer (owner 12-10)")
-		s, settle := p2Store(t)
+		s, settle := p2RefStore(t)
 		s.noCast = true
 		s.closeCast()
 		s.openItem("rr-browser")
@@ -258,7 +267,7 @@ func TestP2Parity(t *testing.T) {
 		p2Draw(t, s, settle, "baddr", image.Rect(15, 123, 1165, 161), 4.5, 0.06) // the head; the page under it is the iframe's
 	})
 	t.Run("fullmore", func(t *testing.T) {
-		s, settle := p2Store(t)
+		s, settle := p2RefStore(t)
 		s.openFull("rr-reviewer")
 		s.shell.demo = true // the reference page runs on the demo bridge: its chip in the status row
 		s.openMore()
@@ -272,13 +281,13 @@ func TestP2Parity(t *testing.T) {
 		p2Draw(t, s, settle, "fullmore", image.Rect(909, 44, 1164, 304), 4.5, 0.06)
 	})
 	t.Run("live", func(t *testing.T) {
-		s, settle := p2Store(t)
+		s, settle := p2RefStore(t)
 		s.openFull("rr-reviewer")
 		s.look = LookLive
 		p2Draw(t, s, settle, "live", image.Rect(21, 129, 1159, 653), 4.5, 0.06)
 	})
 	t.Run("served", func(t *testing.T) {
-		s, settle := p2Store(t)
+		s, settle := p2RefStore(t)
 		// Reviewer is a session bought at admission (ref-p2.mjs · patches.served).
 		s.itemCard("rr-reviewer").ServedSession = json.RawMessage(`{"slug":"release-crew","openedAt":1795638240000,"paid":{"price":"2.00","asset":"USDC"}}`)
 		s.openFull("rr-reviewer")
@@ -286,13 +295,13 @@ func TestP2Parity(t *testing.T) {
 		p2Crop(t, "served", image.Rect(21, 157, 1159, 653), "body", 4.5, 0.06)
 	})
 	t.Run("empty", func(t *testing.T) {
-		s, settle := p2Store(t)
+		s, settle := p2RefStore(t)
 		s.openFull("rr-notes") // no conversation yet (TerminalOverlay · chat-empty)
 		p2Draw(t, s, settle, "empty", image.Rect(21, 129, 1159, 653), 4.5, 0.06)
 		p2Crop(t, "empty", image.Rect(480, 360, 700, 420), "words", 4.5, 0.06)
 	})
 	t.Run("trfail", func(t *testing.T) {
-		s, settle := p2Store(t)
+		s, settle := p2RefStore(t)
 		s.openFull("rr-reviewer")
 		// A translation asked of a bridge with no translator (demo-api.ts · translateCheckpoint: disabled).
 		tr := s.trOf("rr-reviewer")
@@ -300,7 +309,7 @@ func TestP2Parity(t *testing.T) {
 		p2Draw(t, s, settle, "trfail", image.Rect(21, 129, 1159, 161), 4.5, 0.06)
 	})
 	t.Run("clip", func(t *testing.T) {
-		s, settle := p2Store(t)
+		s, settle := p2RefStore(t)
 		s.openFull("rr-reviewer")
 		s.look = LookLive
 		// The tray's PASTE with nothing on the clipboard (ref-p2.mjs · clip).
@@ -309,7 +318,7 @@ func TestP2Parity(t *testing.T) {
 		p2Crop(t, "clip", image.Rect(21, 129, 1159, 152), "note", 4.5, 0.06)
 	})
 	t.Run("drop", func(t *testing.T) {
-		s, settle := p2Store(t)
+		s, settle := p2RefStore(t)
 		s.openFull("rr-reviewer")
 		s.deep.dropHeld = true // a file held over the body (ref-p2.mjs · drop)
 		p2Draw(t, s, settle, "drop", image.Rect(21, 129, 1159, 653), 4.5, 0.06)
@@ -322,7 +331,7 @@ func TestP2Parity(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		s, settle := p2Store(t)
+		s, settle := p2RefStore(t)
 		s.src = p4LaunchSource{s.src.(p2DeskSource), raw}
 		ws := s.frontWorkspace()
 		for i := range ws.Agents {
@@ -336,13 +345,13 @@ func TestP2Parity(t *testing.T) {
 		p2Draw(t, s, settle, "failure", image.Rect(21, 129, 959, 653), 4.5, 0.06)
 	})
 	t.Run("tune", func(t *testing.T) {
-		s, settle := p2Store(t)
+		s, settle := p2RefStore(t)
 		s.openPrompt()
 		s.pr.tuneOpen = true
 		p2Draw(t, s, settle, "tune", image.Rect(280, 245, 465, 750), 4.5, 0.06)
 	})
 	t.Run("log", func(t *testing.T) {
-		s, settle := p2Store(t)
+		s, settle := p2RefStore(t)
 		s.openFull("rr-reviewer")
 		s.look = LookLog
 		p2Draw(t, s, settle, "log", image.Rect(14, 63, 1166, 656), 4.5, 0.06)
@@ -350,7 +359,7 @@ func TestP2Parity(t *testing.T) {
 		p2Crop(t, "log", image.Rect(500, 662, 680, 692), "pager", 4.5, 0.06)
 	})
 	t.Run("newagent", func(t *testing.T) {
-		s, settle := p2Store(t)
+		s, settle := p2RefStore(t)
 		s.openPrompt()
 		p2Draw(t, s, settle, "newagent", image.Rect(100, 695, 1080, 755), 4.5, 0.06)
 	})

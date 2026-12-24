@@ -29,12 +29,13 @@ func TestP1ParityCheckpointTag(t *testing.T) {
 		settle()
 	}
 	m := s.chatOf("rr-reviewer")
-	// The reader scrolled so T1's turn starts at the top of the view.
+	// The reader scrolled so T1's turn starts at the top of the view: where T0 ends. T1's own place
+	// is known only once it is painted, and from the top a tall T0 leaves it under the view.
 	m.scroll.Y = 0
 	view.Frame()
 	settle()
 	m.mu.Lock()
-	t1 := m.seen[1].Y - m.viewR.Y
+	t1 := m.seen[0].Y + m.seen[0].H - m.viewR.Y
 	m.mu.Unlock()
 	m.scroll.Y = t1
 	for i := 0; i < 3; i++ {
@@ -70,7 +71,7 @@ func TestP1ParityCheckpointTag(t *testing.T) {
 	writePNG(t, filepath.Join(out, "p1-ckpttag-diff.png"), diff)
 	t.Logf("%-20s %v mean |Δ| %.2f, %.1f%% off", "ckpttag", crop, mean, off*100)
 	if mean > 4.5 || off > 0.06 {
-		t.Errorf("ckpttag drifted from the renderer: mean %.2f (budget 4.50), off %.1f%% (budget 6.0%%)", mean, off*100)
+		t.Errorf("ckpttag is not the picture it was: mean %.2f (budget 4.50), off %.1f%% (budget 6.0%%)", mean, off*100)
 	}
 }
 
