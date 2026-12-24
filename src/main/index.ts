@@ -8987,6 +8987,8 @@ const unlockDoor = createUnlockDoor({
   wake: async () => {
     await commandRun('/usr/bin/caffeinate', ['-u', '-t', '2']).catch(() => undefined)
   },
+  // Held past the unlock until the viewer's picture arrives: the display would sleep, and lock the Mac again (remote-unlock.ts).
+  awake: (ms) => remoteDesk.holdAwake(ms),
   typable: (password) => macKeystrokes(password).every((key) => key.code >= 0),
   type: (password) => useInstances.typeAtLock(password),
   record: (outcome, who) => store.recordEvent('remote.unlock', 'machine', 'this Mac', `${who.name}: ${outcome}`),
