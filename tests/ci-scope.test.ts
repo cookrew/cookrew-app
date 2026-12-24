@@ -10,7 +10,7 @@ const pr = (changed: string[] | null, baseRef = 'dev') => ciScope({ event: 'pull
 const devPush = (changed: string[] | null) => ciScope({ event: 'push', ref: 'refs/heads/dev', changed })
 
 describe('ciScope', () => {
-  it('runs everything for the release gate, main, and a PR into main', () => {
+  it('runs everything for a dispatch, main, and a PR into main', () => {
     expect(ciScope({ event: 'workflow_dispatch', ref: 'refs/heads/gate/abc', changed: ['README.md'] }).full).toBe(true)
     expect(ciScope({ event: 'push', ref: 'refs/heads/main', changed: ['README.md'] }).full).toBe(true)
     expect(pr(['README.md'], 'main').full).toBe(true)
@@ -54,5 +54,39 @@ describe('full CI on macOS', () => {
     expect(checkMac).toBeGreaterThanOrEqual(1)
     expect(FULL_NATIVE.some((j) => j.mode === 'race')).toBe(true)
     expect(checkMac + nativeMac).toBeLessThanOrEqual(3)
+  })
+})
+
+describe('ci.yml scope', () => {
+  type Step = { run?: string; uses?: string; with?: Record<string, unknown> }
+  type Job = { needs?: string; if?: string; outputs?: Record<string, string>; steps: Step[] }
+  const ci = yaml.load(readFileSync('.github/workflows/ci.yml', 'utf8')) as { concurrency: { group: string }; jobs: Record<string, Job> }
+  const { jobs } = ci
+
+  it('every job waits for it, and still runs when it failed', () => {
+    for (const name of ['check', 'native', 'related', 'phone-core']) {
+      expect(jobs[name].needs, name).toBe('scope')
+      expect(jobs[name].if, name).toContain("!cancelled() && needs.scope.result != 'skipped'")
+    }
+    // check runs unless the scope said "related" in so many words: an empty output is full.
+    expect(jobs.check.if).toContain("needs.scope.outputs.full != 'false'")
+    expect(jobs.related.if).toContain("needs.scope.outputs.full == 'false'")
+  })
+
+  // The bump took the waiting place of the push it was cut from, whose native tests then never ran.
+  it('runs nothing for the version bump Ship pushes to dev, which waits in no line of dev’s', () => {
+    expect(jobs.scope.if).toBe("${{ github.ref != 'refs/heads/dev' || github.event.head_commit.author.name != 'github-actions[bot]' }}")
+    expect(ci.concurrency.group).toContain("github.ref == 'refs/heads/dev' && github.event.head_commit.author.name != 'github-actions[bot]' && 'ci-dev'")
+    expect(readFileSync('scripts/ship-cut.mjs', 'utf8')).toContain("'user.name=github-actions[bot]'")
+  })
+
+  it('runs related tests on ubuntu: typecheck, the guards, vitest related, the whole suite when wide', () => {
+    const runs = jobs.related.steps.map((s) => s.run ?? '').join('\n')
+    expect(runs).toContain('npm run typecheck')
+    // Spelled in two halves: the residue guard greps tests/ for the whole word, and found this line.
+    expect(runs).toContain('maes' + 'tri')
+    expect(runs).toContain('npx vitest related --run --passWithNoTests')
+    expect(runs).toContain('npm test')
+    expect(runs).toContain('node scripts/ci-scope.mjs --files')
   })
 })

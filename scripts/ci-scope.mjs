@@ -5,9 +5,9 @@
 //   node scripts/ci-scope.mjs           outputs full, wide, native-matrix to $GITHUB_OUTPUT
 //   node scripts/ci-scope.mjs --files   prints the changed files that still exist, one a line
 //
-// FULL (every OS, every shard, native -race) is what a release trusts:
-//   - workflow_dispatch: the release gate's own run on gate/<sha>,
-//   - a push to main, and a pull request into main,
+// FULL (every OS, every shard, native -race):
+//   - a push to main (every release's commit), a pull request into main,
+//   - workflow_dispatch, on any branch,
 //   - and whenever the changed files cannot be told (a new branch, a bad base).
 // RELATED, for every other pull request and push to dev: typecheck, the guards
 // and `vitest related` on ubuntu, plus the plain native suite on macOS when

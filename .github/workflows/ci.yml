@@ -17,24 +17,22 @@ on:
 # day, nine of its runs stood in line for the macOS runners at once, and the
 # releases' own Mac builds waited behind them. Nothing reads a main run's
 # result to publish (release.yml verifies the tag itself). Every other run
-# (a pull request, a dispatch) is a group of its own.
+# (a pull request, a dispatch) is a group of its own, and so is Ship's version
+# bump on dev: it tests nothing, and in dev's group it would take the waiting
+# place of the push it was cut from.
 concurrency:
-  group: ${{ github.ref == 'refs/heads/dev' && 'ci-dev' || github.ref == 'refs/heads/main' && 'ci-main' || format('ci-{0}', github.run_id) }}
+  group: ${{ github.ref == 'refs/heads/dev' && github.event.head_commit.author.name != 'github-actions[bot]' && 'ci-dev' || github.ref == 'refs/heads/main' && 'ci-main' || format('ci-{0}', github.run_id) }}
   cancel-in-progress: false
 
 jobs:
-  # A RELEASE'S OWN COMMITS (dev's version bump, main's merge of it) carry code
-  # CI already passed on the commit before the bump. Their tests are skipped:
-  # run again, they took up to twelve macOS jobs against the plan's five, and
-  # the release's own Mac build waited behind them. scripts/release-trust.mjs
-  # decides; any doubt (another change, no green run before) tests as always.
-  trust:
+  # HOW MUCH TO RUN: everything (every OS and shard, native -race) for main, a PR
+  # into main and a dispatch; the tests of what changed for the rest
+  # (scripts/ci-scope.mjs, owner 12-05). Nothing for the version bump Ship pushes
+  # to dev: main's merge of it, the same tree, gets everything.
+  scope:
+    if: ${{ github.ref != 'refs/heads/dev' || github.event.head_commit.author.name != 'github-actions[bot]' }}
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      actions: read
     outputs:
-      tested: ${{ steps.trust.outputs.trusted }}
       full: ${{ steps.scope.outputs.full }}
       wide: ${{ steps.scope.outputs.wide }}
       native-matrix: ${{ steps.scope.outputs.native-matrix }}
@@ -43,14 +41,6 @@ jobs:
         with:
           fetch-depth: 0
 
-      - id: trust
-        run: node scripts/release-trust.mjs "$GITHUB_SHA"
-        env:
-          GH_TOKEN: ${{ github.token }}
-
-      # Full CI (every OS and shard, native -race) for the release gate's own
-      # run, main, and PRs into main; the tests of what changed for the rest
-      # (scripts/ci-scope.mjs, owner 12-05).
       - id: scope
         run: node scripts/ci-scope.mjs
 
@@ -58,10 +48,10 @@ jobs:
   # 12-05: a PR runs lint and related tests, not the whole suite). One ubuntu
   # job: typecheck, the guards, and vitest related over the changed files;
   # the whole web suite when what every test runs under changed (ci-scope's
-  # WIDE). Full CI runs on the release gate's own run before anything ships.
+  # WIDE). Full CI runs on main, on every release's commit.
   related:
-    needs: trust
-    if: ${{ !cancelled() && needs.trust.outputs.tested != 'true' && needs.trust.outputs.full == 'false' }}
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.result != 'skipped' && needs.scope.outputs.full == 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -100,7 +90,7 @@ jobs:
 
       - name: The tests of what changed
         env:
-          WIDE: ${{ needs.trust.outputs.wide }}
+          WIDE: ${{ needs.scope.outputs.wide }}
         run: |
           if [ "$WIDE" = true ]; then
             echo "a change every test runs under: the whole web suite"
@@ -113,10 +103,10 @@ jobs:
           npx vitest related --run --passWithNoTests $(cat "$RUNNER_TEMP/changed.txt")
 
   check:
-    needs: trust
-    # Full CI only. Runs unless trusted, and also when the trust job itself
-    # failed (its outputs are then empty: not 'false').
-    if: ${{ !cancelled() && needs.trust.outputs.tested != 'true' && needs.trust.outputs.full != 'false' }}
+    needs: scope
+    # Full CI only, and also when the scope job itself failed (its outputs are
+    # then empty: not 'false').
+    if: ${{ !cancelled() && needs.scope.result != 'skipped' && needs.scope.outputs.full != 'false' }}
     strategy:
       fail-fast: false
       matrix:
@@ -152,7 +142,7 @@ jobs:
           - os: macos-latest
             shard: 1
             of: 1
-    # copilot-daily-lib's releaseBar and ci-verdict read this name's prefix.
+    # copilot-daily-lib's releaseBar reads this name's prefix.
     name: check (${{ matrix.os }}, ${{ matrix.shard }}/${{ matrix.of }})
     runs-on: ${{ matrix.os }}
     # Windows was exploratory while the node-pty rebuild was unproven. It
@@ -230,8 +220,7 @@ jobs:
   # THE NATIVE APP (native/, the MyGo UI since 0.7.0). Until now only the
   # publish gate ran these, serially on the owner's Mac before each release:
   # vet + wasm vet, go test (4.4 min; native/app 260 s on one core) and, before
-  # the tag, go test -race (21-44 min). Here they run on every push, and the
-  # gate trusts a green run on the same commit (scripts/ci-verdict.mjs).
+  # the tag, go test -race (21-44 min). Here they run on every push.
   #
   # macOS, the gate's own platform: mygo lays text out with CoreText there and
   # Pango on Linux, and the layout and parity tests were written against the
@@ -240,10 +229,10 @@ jobs:
   # native/app is ~500 tests that plain go test runs one at a time: it runs as
   # one compiled test binary split across processes
   # (scripts/native-test-shards.mjs), and the -race run across two jobs as
-  # well. The job names are what ci-verdict.mjs reads.
+  # well.
   native:
-    needs: trust
-    if: ${{ !cancelled() && needs.trust.outputs.tested != 'true' && needs.trust.outputs.native-matrix != '[]' }}
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.result != 'skipped' && needs.scope.outputs.native-matrix != '[]' }}
     name: native (${{ matrix.mode }}, ${{ matrix.shard }}/${{ matrix.of }})
     runs-on: ${{ matrix.os }}
     # -race is one job now (ci-scope.mjs · FULL_NATIVE): ~26 min where each half took 13.
@@ -253,8 +242,8 @@ jobs:
       matrix:
         # scripts/ci-scope.mjs: test + one -race job for full CI, the plain
         # suite alone for a related run that touched native/ or src/. With no
-        # answer from trust (it failed): the full set.
-        include: ${{ fromJSON(needs.trust.outputs.native-matrix || '[{"os":"macos-latest","mode":"test","shard":1,"of":1},{"os":"macos-latest","mode":"race","shard":1,"of":1}]') }}
+        # answer from scope (it failed): the full set.
+        include: ${{ fromJSON(needs.scope.outputs.native-matrix || '[{"os":"macos-latest","mode":"test","shard":1,"of":1},{"os":"macos-latest","mode":"race","shard":1,"of":1}]') }}
     steps:
       - uses: actions/checkout@v4
 
@@ -308,47 +297,12 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # On a trusted merge into main check does not run, so it does not save the
-  # installed trees release.yml restores: this job does, and only that. A hit
-  # (the usual case: the lockfile and runner image unchanged) ends in seconds.
-  deps-cache:
-    needs: trust
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.trust.outputs.tested == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-2022]
-    name: deps-cache (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-
-      - uses: ./.github/actions/restore-installed-deps
-        id: deps
-
-      - if: steps.deps.outputs.cache-hit != 'true'
-        run: npm ci
-
-      - name: Check the fresh install before saving
-        if: steps.deps.outputs.cache-hit != 'true'
-        run: node scripts/check-installed-deps.mjs
-
-      # The name is what scripts/wait-main-deps-cache.mjs waits for.
-      - name: Save installed dependencies
-        uses: actions/cache/save@v4
-        if: steps.deps.outputs.restored != 'true'
-        with:
-          path: node_modules
-          key: ${{ steps.deps.outputs.key }}
-
   # The native phone client's core (phone/core, pure Go). It reads the same
   # contract fixtures `npm test` pins to the TypeScript (tests/fixtures/phone-contract),
   # so a wire change on either side turns one of the two jobs red.
   phone-core:
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.result != 'skipped' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
