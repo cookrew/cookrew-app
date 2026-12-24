@@ -76,7 +76,7 @@ export function createNoteHost(v2: V2Identity, origin: string, directory: string
     return signed ? { username: signed.account.username, via: 'cookie' } : null
   }
   const appPage = (app: AppKind, table: string | null): string =>
-    ASSETS[app === 'swarm' ? 'swarm-page.html' : 'five-page.html'].body.replace('<body>', `<body data-hosted="true" data-console="${v2.consoleOrigin ?? ''}" data-table="${table ?? ''}">`)
+    ASSETS[app === 'swarm' ? 'swarm-page.html' : app === 'host' ? 'host-page.html' : 'five-page.html'].body.replace('<body>', `<body data-hosted="true" data-console="${v2.consoleOrigin ?? ''}" data-table="${table ?? ''}">`)
   const recordRequest = async (request: IncomingMessage, response: ServerResponse, pathname: string, browser: boolean): Promise<void> => {
     const method = request.method ?? 'GET'
     const allowedOrigin = browser ? origin : null

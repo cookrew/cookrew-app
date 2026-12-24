@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto'
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import path from 'node:path'
@@ -6,6 +6,10 @@ import { applyMove, emptyGame, nextHands, splitCommand, type Game } from '../../
 import { fiveRules } from '../../note-site/five-rules.mjs'
 import { applySwarm, emptySwarm, swarmView, type Swarm } from '../../note-site/swarm.mjs'
 import { swarmRules } from '../../note-site/swarm-rules.mjs'
+import {
+  emptyHost, hostEnqueue, hostLeft, hostMine, hostPage, hostPageHtml, hostRead, hostRules, hostSay, hostView,
+  HOST_HASH, HOST_KEY, HOST_PAGE_MAX, type HostGame
+} from './host-table'
 import { json, readJsonBody } from './http'
 import { Limiter } from './v2-limiter'
 
@@ -28,6 +32,11 @@ import { Limiter } from './v2-limiter'
  *                       as a Bearer token over plain HTTP; it acts under the
  *                       seat's name. The registry keeps only its hash.
  *
+ * A HOSTED table (`host`, owner 2026-12-25) has no rules here: an agent holding its HOST KEY
+ * (`ckh_…`) is its server (host-table.ts). A signed-in person opens it for the key's
+ * fingerprint, a person sits down for a key of their own (`sit`: the browser session lasts
+ * fifteen minutes, a game longer), and the host seats its agent players itself.
+ *
  * Kept small on purpose: a table is one JSON file, every table is in memory,
  * a table nobody touched for thirty days is deleted (never the arena). A swarm
  * takes hundreds of commands a second: its frames go out at most five a second
@@ -36,8 +45,8 @@ import { Limiter } from './v2-limiter'
 
 export interface TableActor { username: string; via: 'cookie' | 'bearer' }
 type Identify = (request: IncomingMessage) => TableActor | null
-export type AppKind = 'five' | 'swarm'
-type State = Game | Swarm
+export type AppKind = 'five' | 'swarm' | 'host'
+type State = Game | Swarm | HostGame
 type Op = { input: string; value: string }
 
 interface Seat { name: string; account: string; hash: string; createdAt: number; usedAt: number | null }
@@ -84,8 +93,31 @@ const ENGINES: Record<AppKind, Engine> = {
     rules: (table, url, api, state, now) => swarmRules({ table, url, api, card: 'Swarm', state: state as Swarm, hosted: true, now }),
     names: (state) => Object.keys((state as Swarm).agents),
     seatsPerTable: 5000, seatsPerAccount: 200, streamsPerTable: 1000, batchMs: 200
+  },
+  host: {
+    empty: () => emptyHost('', ''),
+    // The one command a table itself sends an engine: a name is gone for good.
+    apply: (state, op, now) => ({
+      state: op.input === 'leave' ? hostLeft(state as HostGame, op.value.replace(/: leave$/, ''), now) : state,
+      result: { ok: true, code: 200, msg: '' }
+    }),
+    view: (state, now) => hostView(state as HostGame, now),
+    rules: (table, url, api, state) => hostRules({ table, url, api, game: state as HostGame }),
+    names: () => [],
+    seatsPerTable: 64, seatsPerAccount: 64, streamsPerTable: 200, batchMs: 0
   }
 }
+
+/** The shell page of a hosted table frames the host's page and nothing else; it alone talks to the table. */
+const HOST_SHELL_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+/**
+ * The host's page is an agent's words run as code, so it runs with nothing: `sandbox` gives it an
+ * origin of its own (no cookie, no storage of this host), and with no connect-src it reaches no
+ * network at all. It hears the view from the shell and sends actions to it (host-table.ts).
+ */
+const HOST_PAGE_CSP = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data:; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
+/** How long the host's read of its inbox may wait for an action, in seconds. */
+const HOST_WAIT_MAX = 25
 
 /** The arena's id: a table id in form, so every route and limit is the same for it. */
 export const ARENA_ID = 'swarmarena00'
@@ -101,14 +133,20 @@ const headers = { 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollo
 const hashOf = (key: string): string => createHash('sha256').update(key).digest('hex')
 const tableId = (): string => Array.from(randomBytes(12), (b) => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('')
 
+/** Keys one person may hold at a hosted table: one for each screen they play from. */
+const SIT_KEYS = 4
+/** Who sits at the table, each name once (a person holds a key for each screen). */
+const seatNames = (table: Table): { name: string; account: string }[] =>
+  [...new Map(table.seats.map(({ name, account }) => [name, { name, account }])).values()]
+
 /** What anyone with the link may read: the game, who sits where (Five), never a key. */
 export function publicTable(table: Table, now = Date.now()): Record<string, unknown> {
   const engine = ENGINES[table.app]
   return {
     ...engine.view(table.game, now),
-    table: { id: table.id, app: table.app, owner: table.owner, createdAt: table.createdAt, accounts: table.app === 'five' ? table.accounts : table.accounts.length },
+    table: { id: table.id, app: table.app, owner: table.owner, createdAt: table.createdAt, accounts: table.app !== 'swarm' ? table.accounts : table.accounts.length },
     // A swarm may hold thousands of seats: it says how many, not who.
-    ...(table.app === 'five' ? { seats: table.seats.map(({ name, account }) => ({ name, account })) } : { seats: table.seats.length })
+    ...(table.app !== 'swarm' ? { seats: seatNames(table) } : { seats: table.seats.length })
   }
 }
 
@@ -117,6 +155,10 @@ export function createAppsHost(options: { origin: string; directory: string; now
   const now = options.now ?? Date.now
   const tables = new Map<string, Table>()
   const byKey = new Map<string, { table: string; name: string }>()
+  /** A hosted table by its host key's fingerprint. */
+  const byHost = new Map<string, string>()
+  /** The host's read waiting for an action, one a table: what answers it. */
+  const waiting = new Map<string, () => void>()
   const streams = new Map<string, Set<ServerResponse>>()
   const timers = new Map<string, NodeJS.Timeout>()
   const acting = new Limiter(120)
@@ -130,6 +172,7 @@ export function createAppsHost(options: { origin: string; directory: string; now
       const table = JSON.parse(readFileSync(path.join(directory, file), 'utf8')) as Table
       tables.set(table.id, { ...table, app: table.app ?? 'five' })
       for (const seat of table.seats) byKey.set(seat.hash, { table: table.id, name: seat.name })
+      if (table.app === 'host') byHost.set((table.game as HostGame).hostHash, table.id)
     } catch { /* An unreadable table is left for the operator. */ }
   }
 
@@ -153,6 +196,8 @@ export function createAppsHost(options: { origin: string; directory: string; now
     const table = tables.get(id)
     if (!table) return
     for (const seat of table.seats) byKey.delete(seat.hash)
+    if (table.app === 'host') byHost.delete((table.game as HostGame).hostHash)
+    waiting.get(id)?.()
     tables.delete(id)
     for (const res of streams.get(id) ?? []) res.end()
     const file = path.join(directory, `${id}.json`)
@@ -193,17 +238,25 @@ export function createAppsHost(options: { origin: string; directory: string; now
     if (!body.ok) return send(response, 400, { error: body.reason })
     const app = (body.value.app ?? 'five') as AppKind
     if (!Object.hasOwn(ENGINES, app)) return send(response, 400, { error: 'unknown_app' })
+    // A hosted table is opened for its host key's fingerprint; opened already, that table is the answer.
+    const hostHash = app === 'host' ? String(body.value.host ?? '') : ''
+    if (app === 'host' && !HOST_HASH.test(hostHash)) return send(response, 400, { error: 'bad_host' })
+    const opened = app === 'host' ? byHost.get(hostHash) : undefined
+    if (opened !== undefined) return send(response, 200, { id: opened, app, url: `${origin}/g/${opened}`, rules: `${origin}/g/${opened}/agents.txt` })
     const mine = [...tables.values()].filter((t) => t.owner === actor.username).length
     if (mine >= TABLES_PER_ACCOUNT || tables.size >= TABLES_MAX) return send(response, 409, { error: 'table_limit' })
     const at = now()
-    const table: Table = { id: tableId(), app, owner: actor.username, createdAt: at, touchedAt: at, accounts: [actor.username], seats: [], game: ENGINES[app].empty(at) }
+    const game = app === 'host' ? emptyHost(hostHash, body.value.title) : ENGINES[app].empty(at)
+    const table: Table = { id: tableId(), app, owner: actor.username, createdAt: at, touchedAt: at, accounts: [actor.username], seats: [], game }
     tables.set(table.id, table)
+    if (app === 'host') byHost.set(hostHash, table.id)
     writeNow(table)
     return send(response, 201, { id: table.id, app, url: `${origin}/g/${table.id}`, rules: `${origin}/g/${table.id}/agents.txt` })
   }
 
-  async function makeSeat(request: IncomingMessage, response: ServerResponse, table: Table, actor: TableActor): Promise<void> {
-    if (!making.take(actor.username)) return send(response, 429, { error: 'rate_limited' })
+  /** A seat for an agent, under `account`: the signed-in person's, or the table's owner when its host seats a player. */
+  async function makeSeat(request: IncomingMessage, response: ServerResponse, table: Table, account: string): Promise<void> {
+    if (!making.take(account)) return send(response, 429, { error: 'rate_limited' })
     const engine = ENGINES[table.app]
     const body = await readJsonBody(request, 1024)
     const name = body.ok && typeof body.value.name === 'string' ? body.value.name.trim() : ''
@@ -211,13 +264,13 @@ export function createAppsHost(options: { origin: string; directory: string; now
     if (table.seats.some((s) => s.name === name) || engine.names(table.game).includes(name)) {
       return send(response, 409, { error: 'name_taken', msg: `${name} is taken at this table.` })
     }
-    if (table.seats.length >= engine.seatsPerTable || table.seats.filter((s) => s.account === actor.username).length >= engine.seatsPerAccount) {
+    if (table.seats.length >= engine.seatsPerTable || table.seats.filter((s) => s.account === account).length >= engine.seatsPerAccount) {
       return send(response, 409, { error: 'seat_limit' })
     }
     const key = `cks_${randomBytes(32).toString('base64url')}`
-    const seat: Seat = { name, account: actor.username, hash: hashOf(key), createdAt: now(), usedAt: null }
+    const seat: Seat = { name, account, hash: hashOf(key), createdAt: now(), usedAt: null }
     table.seats = [...table.seats, seat]
-    join(table, actor.username)
+    join(table, account)
     table.touchedAt = now()
     byKey.set(seat.hash, { table: table.id, name })
     save(table)
@@ -246,6 +299,7 @@ export function createAppsHost(options: { origin: string; directory: string; now
     if (!name) return send(response, 401, { ok: false, code: 401, msg: 'act with a seat key (Authorization: Bearer cks_…) or signed in to Cookrew' })
     if (!acting.take(`${table.id}|${name}`)) return send(response, 429, { ok: false, code: 429, msg: 'too many commands; at most 120 a minute' })
     const body = await readJsonBody(request, 4 * 1024)
+    if (table.app === 'host') return hostAct(response, table, name, actor, body.ok ? body.value : null)
     if (!body.ok) return send(response, 400, { ok: false, code: 400, msg: 'body must be JSON {input, value}' })
     const input = String(body.value.input ?? '')
     const words = String(body.value.value ?? '')
@@ -267,6 +321,106 @@ export function createAppsHost(options: { origin: string; directory: string; now
     save(table)
     publish(table)
     return send(response, result.ok ? 200 : result.code, { ...result, as: name })
+  }
+
+  // ── A hosted table (host-table.ts) ──────────────────────────────────────────────────────────
+
+  const isHost = (request: IncomingMessage, table: Table): boolean => {
+    const key = /^Bearer (\S+)$/.exec(request.headers.authorization ?? '')?.[1] ?? ''
+    if (table.app !== 'host' || !HOST_KEY.test(key)) return false
+    return timingSafeEqual(Buffer.from(hashOf(key), 'hex'), Buffer.from((table.game as HostGame).hostHash, 'hex'))
+  }
+  const changed = (table: Table, game: HostGame): void => {
+    table.game = game
+    table.touchedAt = now()
+    save(table)
+  }
+
+  /** A player's action: stamped with who sent it, queued for the host, and the host's waiting read answered. */
+  function hostAct(response: ServerResponse, table: Table, name: string, actor: TableActor | null, body: Record<string, unknown> | null): void {
+    if (body === null || !Object.hasOwn(body, 'do')) return send(response, 400, { ok: false, code: 400, msg: 'body must be JSON {"do": …}' })
+    const game = table.game as HostGame
+    const queued = hostEnqueue(game, name, body.do, now())
+    if (!queued.ok) return send(response, queued.code, { ok: false, code: queued.code, msg: queued.error })
+    if (actor) join(table, actor.username)
+    const seat = table.seats.find((s) => s.name === name)
+    if (seat) seat.usedAt = now()
+    changed(table, queued.game)
+    waiting.get(table.id)?.()
+    return send(response, 200, { ok: true, n: game.next, as: name })
+  }
+
+  /** A person sits down: a key of their own for this table, acting as @handle for as long as the table stands. */
+  function sit(response: ServerResponse, table: Table, actor: TableActor): void {
+    if (table.app !== 'host') return send(response, 404, { error: 'not_found' })
+    if (!making.take(actor.username)) return send(response, 429, { error: 'rate_limited' })
+    const name = `@${actor.username}`
+    // A person plays from several screens (a phone, a desk): a key for each, the oldest let go past SIT_KEYS.
+    const held = table.seats.filter((s) => s.name === name)
+    if (held.length === 0 && seatNames(table).length >= ENGINES.host.seatsPerTable) return send(response, 409, { error: 'seat_limit' })
+    const old = held.length >= SIT_KEYS ? held[0] : undefined
+    if (old) byKey.delete(old.hash)
+    const key = `cks_${randomBytes(32).toString('base64url')}`
+    const seat: Seat = { name, account: actor.username, hash: hashOf(key), createdAt: now(), usedAt: null }
+    table.seats = [...table.seats.filter((s) => s !== old), seat]
+    join(table, actor.username)
+    table.touchedAt = now()
+    byKey.set(seat.hash, { table: table.id, name })
+    save(table)
+    publish(table)
+    return send(response, 201, { name, key, table: table.id })
+  }
+
+  /** What the caller alone sees: by its seat key, or signed in. */
+  function mine(request: IncomingMessage, response: ServerResponse, table: Table, identify: Identify): void {
+    if (table.app !== 'host') return send(response, 404, { error: 'not_found' })
+    const seat = seatOf(request)
+    if (seat && seat.table !== table.id) return send(response, 403, { error: 'other_table' })
+    const actor = seat ? null : identify(request)
+    const name = seat?.name ?? (actor ? `@${actor.username}` : null)
+    if (!name) return send(response, 401, { error: 'unauthenticated' })
+    const game = table.game as HostGame
+    return send(response, 200, { as: name, mine: hostMine(game, name), rev: game.rev })
+  }
+
+  /** The host's own calls: its inbox (which may wait), what it says is seen, its page, a seat for an agent player. */
+  async function hostCall(request: IncomingMessage, response: ServerResponse, table: Table, url: URL, what: string | undefined): Promise<void> {
+    if (!isHost(request, table)) return send(response, 401, { error: 'not_the_host' })
+    const method = request.method ?? 'GET'
+    const game = table.game as HostGame
+    if (method === 'GET' && what === 'inbox') {
+      const after = Math.max(0, Math.floor(Number(url.searchParams.get('after') ?? 0)) || 0)
+      const wait = Math.min(HOST_WAIT_MAX, Math.max(0, Number(url.searchParams.get('wait') ?? 0) || 0))
+      const wasLive = hostView(game, now()).hostLive
+      changed(table, hostRead(game, after, now()))
+      if (!wasLive) publish(table)
+      const answer = (): void => {
+        const at = table.game as HostGame
+        if (!response.headersSent) send(response, 200, { actions: at.inbox, next: at.next, rev: at.rev, seats: seatNames(table) })
+      }
+      if ((table.game as HostGame).inbox.length > 0 || wait === 0) return answer()
+      waiting.get(table.id)?.() // a second read takes the place of the first
+      const timer = setTimeout(() => done(), wait * 1000)
+      const done = (): void => {
+        clearTimeout(timer)
+        if (waiting.get(table.id) === done) waiting.delete(table.id)
+        answer()
+      }
+      waiting.set(table.id, done)
+      response.on('close', () => { clearTimeout(timer); if (waiting.get(table.id) === done) waiting.delete(table.id) })
+      return
+    }
+    if (method === 'PUT' && (what === 'view' || what === 'page')) {
+      const body = await readJsonBody(request, what === 'page' ? HOST_PAGE_MAX * 2 : 512 * 1024)
+      if (!body.ok) return send(response, body.reason === 'too_large' ? 413 : 400, { error: body.reason })
+      const said = what === 'page' ? hostPage(game, body.value.html, now()) : hostSay(game, body.value, now())
+      if (!said.ok) return send(response, said.code, { error: said.error })
+      changed(table, said.game)
+      publish(table)
+      return send(response, 200, { ok: true, rev: said.game.rev, pageRev: said.game.pageRev })
+    }
+    if (method === 'POST' && what === 'seats') return makeSeat(request, response, table, table.owner)
+    return send(response, 405, { error: 'method_not_allowed' })
   }
 
   function stream(response: ServerResponse, table: Table): void {
@@ -296,9 +450,20 @@ export function createAppsHost(options: { origin: string; directory: string; now
       const mine = [...tables.values()].filter((t) => t.accounts.includes(actor.username))
       return send(response, 200, { username: actor.username, tables: mine.map((t) => ({ id: t.id, app: t.app, owner: t.owner, touchedAt: t.touchedAt })) })
     }
-    const [, , , id, action, rawName] = url.pathname.split('/')
+    const [, , scope, id, action, rawName] = url.pathname.split('/')
+    if (scope === 'host') {
+      // Which table a host key's fingerprint opened, if any: the agent learns its table, the opening page where to go.
+      const opened = HOST_HASH.test(id ?? '') ? byHost.get(id) : undefined
+      return send(response, 200, opened ? { table: opened, url: `${origin}/g/${opened}`, api: `${origin}/api/g/${opened}` } : { table: null })
+    }
     const table = TABLE_ID.test(id ?? '') ? tables.get(id) : undefined
     if (!table) return send(response, 404, { error: 'not_found' })
+    if (action === 'host') return hostCall(request, response, table, url, rawName)
+    if (method === 'GET' && action === 'mine') return mine(request, response, table, identify)
+    if (method === 'POST' && action === 'sit') {
+      const actor = actorOf(request, identify)
+      return actor ? sit(response, table, actor) : send(response, 401, { error: 'unauthenticated' })
+    }
     if (method === 'GET' && action === undefined) return send(response, 200, publicTable(table, now()))
     if (method === 'GET' && action === 'stream') return stream(response, table)
     if (method === 'POST' && action === 'op') return act(request, response, table, identify)
@@ -308,7 +473,7 @@ export function createAppsHost(options: { origin: string; directory: string; now
       if (method === 'GET' && rawName === undefined) {
         return send(response, 200, { seats: table.seats.filter((s) => s.account === actor.username).map(({ name, createdAt, usedAt }) => ({ name, createdAt, usedAt })) })
       }
-      if (method === 'POST' && rawName === undefined) return makeSeat(request, response, table, actor)
+      if (method === 'POST' && rawName === undefined) return makeSeat(request, response, table, actor.username)
       if (method === 'DELETE' && rawName !== undefined) {
         let name: string
         try { name = decodeURIComponent(rawName) } catch { return send(response, 400, { error: 'bad_name' }) }
@@ -323,6 +488,7 @@ export function createAppsHost(options: { origin: string; directory: string; now
       clearInterval(expire)
       for (const timer of timers.values()) clearTimeout(timer)
       timers.clear()
+      for (const answer of [...waiting.values()]) answer()
       for (const table of tables.values()) writeNow(table)
     },
     /** An account is deleted: its tables go, and its seats and its own play leave every other table. */
@@ -342,13 +508,29 @@ export function createAppsHost(options: { origin: string; directory: string; now
     /** A table's page, its rules, or its API on the Note host; false when the address is none of them. */
     handle(request: IncomingMessage, response: ServerResponse, url: URL, identify: Identify, page: (app: AppKind, table: string | null) => string): boolean {
       const route = url.pathname
-      if (route === '/api/tables' || /^\/api\/g\/[^/]+(?:\/(?:stream|op|seats)(?:\/[^/]+)?)?$/.test(route)) {
+      if (route === '/api/tables' || /^\/api\/host\/[a-f0-9]{64}$/.test(route) || /^\/api\/g\/[^/]+(?:\/(?:stream|op|seats|sit|mine|host)(?:\/[^/]+)?)?$/.test(route)) {
         void api(request, response, url, identify).catch(() => { if (!response.headersSent) send(response, 500, { error: 'tables_unavailable' }) })
         return true
       }
       if (request.method !== 'GET') return false
       if (route === '/swarm' || route === '/swarm/agents.txt') {
         url = new URL(`/g/${ARENA_ID}${route.endsWith('.txt') ? '/agents.txt' : ''}`, origin)
+      }
+      // A hosted table's opening page: where its host key's fingerprint leads before anyone opened it.
+      const opening = /^\/h\/([a-f0-9]{64})$/.exec(route)
+      if (opening) {
+        const opened = byHost.get(opening[1])
+        if (opened) response.writeHead(302, { ...headers, location: `/g/${opened}` }).end()
+        else response.writeHead(200, { ...headers, 'content-type': 'text/html; charset=utf-8', 'content-security-policy': HOST_SHELL_CSP }).end(page('host', null))
+        return true
+      }
+      const framed = /^\/g\/([a-z0-9]{12})\/page$/.exec(route)
+      if (framed) {
+        const table = tables.get(framed[1])
+        if (table?.app !== 'host') return (send(response, 404, { error: 'not_found' }), true)
+        response.writeHead(200, { ...headers, 'content-type': 'text/html; charset=utf-8', 'content-security-policy': HOST_PAGE_CSP })
+        response.end(hostPageHtml(table.game as HostGame))
+        return true
       }
       const m = /^\/g\/([a-z0-9]{12})(\/agents\.txt)?$/.exec(url.pathname)
       if (!m) return false
@@ -359,7 +541,7 @@ export function createAppsHost(options: { origin: string; directory: string; now
         response.end(ENGINES[table.app].rules(table.id, `${origin}/g/${table.id}`, `${origin}/api/g/${table.id}`, table.game, now()))
         return true
       }
-      response.writeHead(table ? 200 : 404, { ...headers, 'content-type': 'text/html; charset=utf-8' })
+      response.writeHead(table ? 200 : 404, { ...headers, 'content-type': 'text/html; charset=utf-8', ...(table?.app === 'host' ? { 'content-security-policy': HOST_SHELL_CSP } : {}) })
       response.end(page(table?.app ?? 'five', table ? table.id : null))
       return true
     }
