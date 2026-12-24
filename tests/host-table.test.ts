@@ -146,9 +146,9 @@ describe('blackjack hosted by an agent', () => {
         const turn = String(game.view().pub.turn)
         game.handle(turn, game.view().priv[turn].total < 15 ? 'hit' : 'stand')
       }
-      const over = game.view().pub
+      const over = game.view().pub as { phase: string; dealer: string[]; players: { hand?: string[] }[] }
       expect(over.phase).toBe('done')
-      const dealt = [...over.dealer, ...over.players.flatMap((p: { hand?: string[] }) => p.hand ?? [])]
+      const dealt = [...over.dealer, ...over.players.flatMap((p) => p.hand ?? [])]
       expect(new Set(dealt).size, `seed ${seed}: ${dealt.join(' ')}`).toBe(dealt.length)
     }
   })
