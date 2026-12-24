@@ -57,6 +57,20 @@ export function createArtifactHost(deps: ArtifactHostDeps): LocalArtifactHost {
 
   const asActor = <T>(actor: EventActor | null | undefined, fn: () => T): T => (actor ? store.withOpContext({ actor }, fn) : fn())
 
+  /**
+   * A line from the agent to its artifact, whichever canvas is in front: the card is the agent's in
+   * the chat page only while wired to it. A new version wires it too, so a card published while its
+   * line could not be made, or by another agent, is the publisher's from then on.
+   */
+  const wire = (agentId: string, cardId: string): void => {
+    try {
+      if (!store.nodeAcrossWorkspaces(agentId)) return
+      store.connectAcross(agentId, cardId)
+    } catch {
+      // A missing line is no reason to fail the publish.
+    }
+  }
+
   const host: LocalArtifactHost = {
     book,
     ...(deps.handoffs ? { handoffs: deps.handoffs } : {}),
@@ -113,6 +127,7 @@ export function createArtifactHost(deps: ArtifactHostDeps): LocalArtifactHost {
           store.updateNodeAcrossWorkspacesUnsafe(node.id, { name: record.meta.title, url, tabs, file: facts, artifact })
           if (!same) store.recordEventIn(record.meta.workspaceId, 'browser.navigated', node.id, record.meta.title, `v${version.n}`)
         })
+        wire(caller.id, node.id)
         return { cardId: node.id, cardName: record.meta.title }
       }
       const anchor = store.nodeAcrossWorkspaces(caller.id)?.node
@@ -131,14 +146,7 @@ export function createArtifactHost(deps: ArtifactHostDeps): LocalArtifactHost {
         size: { width: 720, height: 560 }
       }
       const added = asActor(caller.actor, () => store.addNodeToWorkspace(record.meta.workspaceId, deps.withCreator(node)))
-      // A line from the agent to its artifact, on the canvas in front only (connect draws there).
-      if (anchor && store.focusedId === record.meta.workspaceId) {
-        try {
-          store.connect(caller.id, added.id)
-        } catch {
-          // A missing line is no reason to fail the publish.
-        }
-      }
+      wire(caller.id, added.id)
       book.setCard(record.meta.id, added.id)
       return { cardId: added.id, cardName: added.name }
     },
