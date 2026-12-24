@@ -26,8 +26,6 @@ export interface LineNote {
   readonly workspaceId: string
   readonly agentId: string | null
   readonly itemId: string | null
-  /** Told without a sound: an artifact made or changed, which asks nothing. */
-  readonly quiet: boolean
   /** Epoch ms on this machine, each later than the one before it. */
   readonly at: number
 }
@@ -91,9 +89,8 @@ export function createNoteLine(deps: { served: (workspaceId: string) => boolean;
       if (moment.machine || deps.served(moment.workspaceId)) return
       const tag = noteKeyOf(moment)
       const artifact = moment.kind === 'artifact'
-      const quiet = artifact && moment.asks === undefined
-      // An artifact changed again under its standing note is the same news.
-      if (quiet && notes.has(tag)) return
+      // An artifact changed again while it is in the capsule is the same news (notifier.ts).
+      if (artifact && moment.asks === undefined && notes.has(tag)) return
       last = Math.max(deps.now(), last + 1)
       const note: LineNote = {
         tag,
@@ -103,7 +100,6 @@ export function createNoteLine(deps: { served: (workspaceId: string) => boolean;
         workspaceId: moment.workspaceId,
         agentId: artifact ? null : moment.agentId,
         itemId: artifact ? moment.itemId : null,
-        quiet,
         at: last
       }
       notes = new Map([...[...notes].filter(([held]) => held !== tag), [tag, note] as const].slice(-STANDING_MAX))

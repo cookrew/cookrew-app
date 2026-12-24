@@ -55,6 +55,7 @@ type m17RemoteAgent struct {
 	// Since is its phaseSince on that machine's clock (nil: unknown; never held, no buttons).
 	Since *float64
 	Line  *string
+	Turns int
 }
 
 type m17RemoteItem struct {
@@ -107,7 +108,7 @@ func (s *Store) m17RemoteAgents() []m17RemoteAgent {
 					m17RemotePlace: m17RemotePlace{MachineID: m.ID, MachineName: m.nameOf(), MachineOS: os, WorkspaceID: ws.ID, WorkspaceName: ws.Name, WorkspaceIcon: ws.Icon},
 					AgentID:        a.ID, Name: a.Name, Harness: a.Harness, Orch: a.Orch,
 					Why: map[bool]string{true: "waiting", false: "reply"}[a.Phase == "waiting"],
-					At:  m.Snapshot.At, Line: a.Reply,
+					At:  m.Snapshot.At, Line: a.Reply, Turns: a.Turns,
 				}
 				if a.PhaseSince != nil {
 					since := *a.PhaseSince
@@ -313,7 +314,7 @@ func (s *Store) m17RemoteRead(machineID string) {
 		if !changed {
 			return
 		}
-		s.update(func() {})
+		s.update(s.remoteNoticesLook) // the frame, and this desktop's notifications (remote_notices.go)
 	}()
 }
 
@@ -333,7 +334,7 @@ func m17RemoteCutoffOf(a source.MachineAnswer) (*float64, bool) {
 	return body.Cutoff, false
 }
 
-// m17RemotePump asks every other machine that is read, while the bar is up.
+// m17RemotePump (and remote_notices.go, out of sight) asks every other machine that is read, while the bar is up.
 func (s *Store) m17RemotePump() {
 	if !s.m17BarVisible() {
 		return

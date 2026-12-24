@@ -13,7 +13,6 @@ type Note struct {
 	WorkspaceID string `json:"workspaceId"`
 	AgentID     string `json:"agentId"`
 	ItemID      string `json:"itemId"`
-	Quiet       bool   `json:"quiet"`
 	At          int64  `json:"at"`
 }
 

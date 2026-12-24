@@ -88,7 +88,10 @@ internal object PhoneLive {
 /** The app's notifications. */
 internal object PhoneLiveNotes {
     private const val AGENTS = "cookrew.agents"
-    private const val ARTIFACTS = "cookrew.artifacts"
+    // Artifacts pop since 2026-12-24. Android keeps a channel at the importance it was made with, so
+    // the quiet one they had until then is now for what is only put back.
+    private const val ARTIFACTS = "cookrew.artifacts.told"
+    private const val PUT_BACK = "cookrew.artifacts"
     private const val LINE = "cookrew.line"
     const val LINE_ID = 7
     private const val NOTE_ID = 8
@@ -101,8 +104,12 @@ internal object PhoneLiveNotes {
                 description = "An agent needs you, or replied"
                 enableVibration(true)
             },
-            NotificationChannel(ARTIFACTS, "Artifacts", NotificationManager.IMPORTANCE_LOW).apply {
+            NotificationChannel(ARTIFACTS, "Artifacts", NotificationManager.IMPORTANCE_HIGH).apply {
                 description = "An agent made or changed one"
+                enableVibration(true)
+            },
+            NotificationChannel(PUT_BACK, "Still unread", NotificationManager.IMPORTANCE_LOW).apply {
+                description = "Put back after Cookrew updated or started again"
             },
             NotificationChannel(LINE, "Connection", NotificationManager.IMPORTANCE_MIN).apply {
                 description = "Keeps this phone connected to your machines"
@@ -141,9 +148,9 @@ internal object PhoneLiveNotes {
         val title = n.optString("title")
         val place = n.optString("place")
         val text = n.optString("text").ifEmpty { "in $place" }
-        val quiet = n.optBoolean("quiet")
+        val channel = if (again) PUT_BACK else if (n.optBoolean("artifact")) ARTIFACTS else AGENTS
         val at = n.optLong("at", System.currentTimeMillis())
-        fun base() = Notification.Builder(c, if (quiet || again) ARTIFACTS else AGENTS)
+        fun base() = Notification.Builder(c, channel)
             .setSmallIcon(mark(c))
             .setContentTitle(title)
             .setWhen(at)

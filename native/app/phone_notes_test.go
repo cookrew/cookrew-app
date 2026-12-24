@@ -62,10 +62,25 @@ func TestPhoneNotesStepTellsOnlyNewsOutOfSight(t *testing.T) {
 		t.Fatalf("closed %v, want agent:a1", closing)
 	}
 
-	// In front nothing is shown, even news, and every standing one comes down.
+	// Coming to the front shows nothing, even news, and every standing one comes down.
 	news := phoneNotesOf([]p6Face{phoneFace("a2", "Pi", "replied", 9), phoneFace("a3", "Amp", "waiting", 3)})
 	show, closing, _ = phoneNotesStep(told, map[string]bool{"agent:a2": true}, news, false, true)
 	if len(show) != 0 || len(closing) != 1 || closing[0] != "agent:a2" {
-		t.Fatalf("in front showed %v closed %v", show, closing)
+		t.Fatalf("arriving showed %v closed %v", show, closing)
+	}
+}
+
+func TestPhoneIsToldOfEachArtifactOnce(t *testing.T) {
+	d := dockPendingData{items: []m17Artifact{{ID: "i1", Kind: "note", Title: "Plan", WorkspaceName: "Site", At: 5}}}
+	show, _, told := phoneNotesStep(map[string]string{}, nil, phoneItemNotes(d), false, false)
+	if len(show) != 1 || show[0].Title != "Note changed: Plan" || show[0].Body != "in Site" {
+		t.Fatalf("showed %+v", show)
+	}
+	d.items[0].At = 9
+	if show, _, _ = phoneNotesStep(told, nil, phoneItemNotes(d), false, false); len(show) != 0 {
+		t.Fatalf("the same row was told again: %+v", show)
+	}
+	if _, closing, _ := phoneNotesStep(told, map[string]bool{"item:i1": true}, nil, false, false); len(closing) != 1 {
+		t.Fatalf("closed %v", closing)
 	}
 }

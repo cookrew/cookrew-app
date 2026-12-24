@@ -20,7 +20,7 @@ describe('the phone app\'s line of notifications', () => {
     l.settle('agent:a1')
     l.settle('item:none')
     expect(heard).toHaveLength(2)
-    expect(heard[0]).toMatchObject({ kind: 'note', note: { tag: 'agent:a1', title: 'Atlas replied', place: 'Site', text: 'Done The page is live at cookrew.', quiet: false } })
+    expect(heard[0]).toMatchObject({ kind: 'note', note: { tag: 'agent:a1', title: 'Atlas replied', place: 'Site', text: 'Done The page is live at cookrew.' } })
     expect(heard[1]).toEqual({ kind: 'clear', tag: 'agent:a1' })
     expect(l.standing()).toEqual([])
     // A phone may still show it from before this app started again.
@@ -36,13 +36,13 @@ describe('the phone app\'s line of notifications', () => {
     expect(l.standing().map((n) => [n.agentId, n.text, n.at])).toEqual([['a2', 'two', 1001], ['a1', 'three', 1002]])
   })
 
-  it('tells an artifact once and quietly, unless an agent asks for it', () => {
+  it('tells an artifact once while it is in the capsule, unless an agent asks for it', () => {
     const l = line()
     l.tell(note('i1'))
     l.tell(note('i1'))
-    expect(l.standing()).toMatchObject([{ tag: 'item:i1', quiet: true, at: 1000 }])
+    expect(l.standing()).toMatchObject([{ tag: 'item:i1', at: 1000 }])
     l.tell(note('i1', { agent: 'Atlas', reason: 'sign in' }))
-    expect(l.standing()).toMatchObject([{ title: 'Atlas needs you: sign in', quiet: false }])
+    expect(l.standing()).toMatchObject([{ title: 'Atlas needs you: sign in' }])
   })
 
   it('leaves out a served workspace and another machine, takes a workspace down whole, and holds no more than its most', () => {

@@ -3696,12 +3696,11 @@ function agentMoment(terminalId: string, kind: AgentMoment['kind']): AgentMoment
  * reply read. Nothing here may throw into the tracker's emit.
  */
 const moments = createMomentTracker()
-function noteMoments(activity: Pick<TerminalActivity, 'terminalId' | 'phase' | 'waitSeq' | 'dispatchId' | 'reply' | 'waitChoice'>): void {
+function noteMoments(activity: Pick<TerminalActivity, 'terminalId' | 'phase' | 'waitSeq' | 'reply' | 'waitChoice'>): void {
   try {
     const waiting = noteWaiting(activity.terminalId, activity.phase, activity.waitSeq)
     if (waiting) tellOwner(waiting, activity.waitChoice?.question)
-    const dispatched = Boolean(activity.dispatchId) || turns.hasArmedDispatch(activity.terminalId)
-    const moment = moments.observe(activity.terminalId, activity.phase, dispatched)
+    const moment = moments.observe(activity.terminalId, activity.phase)
     if (moment === 'settled') settleAgentNotes(activity.terminalId)
     if (moment === 'reply') {
       const reply = agentMoment(activity.terminalId, 'reply')
@@ -3727,16 +3726,13 @@ syncBackendPhases()
 // the log's live stream broadcasts to the renderer (mobile gets the same
 // stream over the /api/events SSE, subscribed in mobile-api).
 store.on('op', (e) => events.append(e))
-// What needs the owner, as a system notification while the window is not in
-// front (notifier.ts): what the bar's inbox holds, an agent waiting, an unread
+// What enters the capsule, as a system notification (notifier.ts): an agent waiting, an unread
 // reply, an artifact an agent made or changed. Silent: the chime rings.
 let notifyOn: boolean | null = null
 const notifyEnabled = (): boolean => (notifyOn ??= readNotifyPref(app.getPath('userData')))
 /**
- * A click opens what a tap on that face in the bar would (renderer:
- * zoom/note-open.ts); the burst's opens the bar's first face that still needs
- * the owner, asked now: one whose every agent was answered since only brings
- * the window up. The answer is read before the notifications are taken down.
+ * A click opens what a press on its row in the capsule does (native/app/note_open.go);
+ * one answered since only brings the window up.
  */
 function openFromNote(note: ShownNote): void {
   if (!mainWindow || mainWindow.isDestroyed()) return
@@ -3771,18 +3767,14 @@ const notifier = createNotifier({
     shown.show()
     return shown
   },
-  focused: () => mainWindow?.isFocused() ?? false,
   enabled: () => notifyEnabled() && Notification.isSupported(),
-  served: (workspaceId) => isServedWorkspace(workspaceId),
-  now: Date.now
+  served: (workspaceId) => isServedWorkspace(workspaceId)
 })
 
 /**
  * THE ACCOUNT'S PHONES (phone-push.ts): the same moments (an artifact's too, owner 2026-11-29), encrypted here
  * and forwarded by the registry. The owner ruled (11-16) the phone buzzes even
- * while the desk is in use, so focus never quiets it; a burst folds as on the
- * desktop, and a quiet spell starts the count again. A desktop signed out of
- * an account has no phone to tell.
+ * while the desk is in use. A desktop signed out of an account has no phone to tell.
  */
 const phonePush = createPhonePush({
   subscriptions: async () => {
@@ -3809,55 +3801,32 @@ function isPushKeys(value: unknown): value is PushSubscriptionKeys {
   const v = value as Partial<PushSubscriptionKeys> | null
   return typeof v?.id === 'string' && typeof v.p256dh === 'string' && typeof v.auth === 'string'
 }
-/**
- * Two lines to a phone, each folding and going quiet by itself: the agents'
- * (a wait, a reply) and the artifacts' (owner, 2026-11-29). Kept apart so an
- * agent turning out pages never folds a wait into a count, nor keeps the
- * agents' burst from ending; each burst has its own tag on the phone.
- */
-const phoneLine = (burstTag: string): ReturnType<typeof createNotifier> =>
-  createNotifier({
-    show: (note) => {
-      const machineId = accounts.account()?.deviceId
-      if (machineId) {
-        const tag = note.key === 'burst' ? burstTag : note.key
-        void phonePush.send(
-          { v: 1, title: note.title, body: note.body, tag, machineId, workspaceId: note.workspaceId, agentId: note.agentId, ...(note.itemId ? { itemId: note.itemId } : {}) },
-          note.urgent ? 'high' : 'normal'
-        )
-      }
-      // A push cannot be taken back from a phone; its tag replaces it there.
-      return { close: () => undefined }
-    },
-    focused: () => false,
-    enabled: () => accounts.account() !== null,
-    served: (workspaceId) => isServedWorkspace(workspaceId),
-    now: Date.now
-  })
-const phoneNotifier = phoneLine('burst')
-const phoneArtifacts = phoneLine('burst-items')
+/** The account's browsers (console), told as this desktop is: the capsule's entries, each once (notifier.ts). */
+const phoneNotifier = createNotifier({
+  show: (note) => {
+    const machineId = accounts.account()?.deviceId
+    if (machineId) {
+      void phonePush.send(
+        { v: 1, title: note.title, body: note.body, tag: note.key, machineId, workspaceId: note.workspaceId, agentId: note.agentId, ...(note.itemId ? { itemId: note.itemId } : {}) },
+        note.urgent ? 'high' : 'normal'
+      )
+    }
+    // A push cannot be taken back from a phone; its tag replaces it there.
+    return { close: () => undefined }
+  },
+  enabled: () => accounts.account() !== null,
+  served: (workspaceId) => isServedWorkspace(workspaceId)
+})
 /** A first launch settles before the notifications page is put in front of it. */
 const NOTIFY_GUIDE_DELAY_MS = 4000
 /** How long after the window takes focus its notifications stand, so the click that brought it is heard. */
 const NOTE_CLICK_GRACE_MS = 1000
-/** A phone's burst ends after this long with nothing to say. */
-const PHONE_QUIET_MS = 5 * 60_000
 /** The phone app's own line (note-line.ts): every moment as it is, unfolded; the phone groups them itself. */
 const noteLine: NoteLine = createNoteLine({ served: (workspaceId) => isServedWorkspace(workspaceId), now: Date.now })
-let phoneToldAt = Number.NEGATIVE_INFINITY
-let phoneArtifactAt = Number.NEGATIVE_INFINITY
 /** One moment to every surface that tells the owner: this desktop, and the account's phones. */
 function tellOwner(moment: MomentNote, words?: string | null): void {
   notifier.notify(moment)
   noteLine.tell(moment, words)
-  const now = Date.now()
-  if (moment.kind === 'artifact') {
-    if (now - phoneArtifactAt > PHONE_QUIET_MS) phoneArtifacts.clear()
-    phoneArtifactAt = now
-    return phoneArtifacts.notify(moment)
-  }
-  if (now - phoneToldAt > PHONE_QUIET_MS) phoneNotifier.clear()
-  phoneToldAt = now
   phoneNotifier.notify(moment)
 }
 /**
@@ -3875,7 +3844,7 @@ function settleAgentNotes(agentId: string): void {
 }
 function settleItemNotes(itemId: string): void {
   notifier.settleItem(itemId)
-  phoneArtifacts.settleItem(itemId)
+  phoneNotifier.settleItem(itemId)
   phonePush.cleared(`item:${itemId}`)
   noteLine.settle(`item:${itemId}`)
 }
@@ -4106,6 +4075,7 @@ events.on('event', (e) => {
         artifactHandoffs.cardGone(handoff.cardId)
       }
       notifier.settleWorkspace(gone.workspace)
+      phoneNotifier.settleWorkspace(gone.workspace)
       noteLine.settleWorkspace(gone.workspace)
     }
     settleByOwner(e)
@@ -11676,7 +11646,7 @@ function registerIpc(handlers: RestoreHandlers): void {
     else if (process.platform === 'darwin') void settingsGuide.open('notifications')
     return on
   })
-  // The account's other machines' cards, as the window's bar reads them (renderer: zoom/remote-notes.ts):
+  // The account's other machines' cards, as the window's bar reads them (native/app/remote_notices.go):
   // this desktop's notifications only, since each machine tells the phones of its own.
   ipcMain.on('notify:remote', (event, raw: unknown) => {
     if (!ownerFrame(event)) return

@@ -1,43 +1,36 @@
 /**
- * DESKTOP NOTIFICATIONS FOR WHAT NEEDS YOU (owner, 2026-11-16: "三端通知",
- * notify on "等你 + 回复"; plan docs/hitl-cross-workspace-2026-11-15 · v6.2
- * phase 3). THEY ARE THE BAR'S INBOX, SAID WHILE YOU ARE AWAY (owner,
- * 2026-11-28): what the bar's two groups hold (zoom/BarGroups.tsx) is what is
- * told, and a click opens what a tap on its face in the bar would.
+ * A SYSTEM NOTIFICATION FOR EVERYTHING THAT ENTERS THE CAPSULE (owner,
+ * 2026-12-24: each time an agent finishes a reply into it, and each artifact
+ * that comes into it). The capsule's two lists are what is told, one
+ * notification an entry, and a click opens what a press on its row does.
  *
  *   waiting   an agent waits on you          "Atlas needs you"
  *   reply     it replied, and it is unread    "Atlas replied"
  *   artifact  an agent made or changed it     "New note: Plan"
  *
  * index.ts decides the moments (waiting-latch.ts, hitl-moments.ts); this
- * decides what is shown. Quiet while the window has focus (the HITL bar and the
- * chime are there) and for a served (customer's) workspace. Names only, never
- * a reply, a prompt or a note's words. One notification per agent, the newest;
- * it comes down once the wait is answered or the reply read (settle), wherever
- * that was. One per artifact: changed again while its notification stands, it
- * is the same news (the bar holds one face for it too), so an agent driving a
- * page does not raise a banner per step. Past BURST_SIZE of them in a minute,
- * one notification says how many, and it keeps counting until the window takes
- * focus; an artifact joining it is counted without raising the banner again
- * (an agent opening ten pages is one banner, not ten). Silent: the chime is
- * the sound.
+ * decides what is shown. EVERY one is shown, the window in front or not, and
+ * never folded into a count: the system groups an app's own. Not for a served
+ * (customer's) workspace. Names only, never a reply, a prompt or a note's
+ * words. One notification per agent, its newest; it comes down once the wait is
+ * answered or the reply read (settle), wherever that was.
  *
- * THE ACCOUNT'S OTHER MACHINES (owner, 2026-11-28): what the bar holds of them
- * (renderer: zoom/remote-notes.ts) is told the same way, "in GOAT Team on Mac
- * mini", keyed by machine so two machines' cards never share a notification;
- * its click enters that machine at the card. Each machine tells the phones of
- * its own, so these are this desktop's only (index.ts).
+ * AN ARTIFACT ENTERS ONCE: changed again while it is still in the capsule it is
+ * the same row there, so it is the same news here (an agent driving a page is
+ * one notification, not one a step). Looked at, put off or gone, it has left
+ * (settleItem), and its next change enters again. An agent asking the person to
+ * act in it (a handoff) is told each time.
  *
- * A CLICK (`target`): the agent or the artifact, in its workspace, asked for
- * when the click lands. The burst's is the bar's first face: a waiting agent
- * before a reply before an artifact, the newest of each, of those still
- * unanswered then; with all of them answered, it only brings the window up.
+ * THE ACCOUNT'S OTHER MACHINES (owner, 2026-11-28): what the capsule holds of
+ * them (native/app/remote_notices.go) is told the same way, "in GOAT Team on Mac
+ * mini", keyed by machine so two machines' cards never share a notification.
+ * Each machine tells the phones of its own, so these are this desktop's only.
  *
  * Pure: the shell (index.ts) supplies Electron's Notification and the facts.
  */
 
-export const BURST_SIZE = 3
-export const BURST_WINDOW_MS = 60_000
+/** The most entries remembered: past it the oldest are forgotten, and would only be told again. */
+export const TOLD_MAX = 500
 
 /** Another machine of the account, when the moment is one of its cards'. */
 export interface MomentMachine {
@@ -74,8 +67,9 @@ export interface ArtifactMoment {
 
 export type MomentNote = AgentMoment | ArtifactMoment
 
-/** What a click opens: the card, in its workspace (renderer: zoom/note-open.ts). */
+/** What a click opens: the card, in its workspace (native/app/note_open.go). */
 export interface NoteTarget {
+  readonly kind: 'agent' | 'item'
   readonly id: string
   readonly workspaceId: string
   /** Another machine's card: the click enters that machine. */
@@ -83,16 +77,16 @@ export interface NoteTarget {
 }
 
 export interface ShownNote {
-  /** One per agent (`agent:<id>`) or artifact (`item:<id>`), or the burst's own. */
+  /** One per agent (`agent:<id>`) or artifact (`item:<id>`). */
   readonly key: string
   readonly title: string
   readonly body: string
-  /** A phone's address for it (phone-push.ts): the agent and its workspace; null for the burst. */
+  /** A phone's address for it (phone-push.ts): the agent and its workspace; null for an artifact. */
   readonly agentId: string | null
   /** An artifact's: a phone opens its workspace's artifacts. */
   readonly itemId: string | null
   readonly workspaceId: string | null
-  /** A wait, or a burst that holds one: a phone push is sent high urgency (phone-push.ts). */
+  /** A wait, or a card handed over: a phone push is sent high urgency (phone-push.ts). */
   readonly urgent: boolean
 }
 
@@ -102,32 +96,21 @@ export interface NoteHandle {
 
 export interface NotifierDeps {
   show: (note: ShownNote) => NoteHandle
-  focused: () => boolean
   enabled: () => boolean
   served: (workspaceId: string) => boolean
-  now: () => number
 }
 
-/** What was told and still needs you: where its click goes, and its place in the bar's order. */
-interface Told {
-  readonly target: NoteTarget
-  /** Waiting 0, a reply 1, an artifact 2: the bar's order of urgency. */
-  readonly rank: number
-  readonly at: number
-}
-
-const BURST_KEY = 'burst'
 const AGENT = 'agent:'
 const ITEM = 'item:'
-const RANK: Readonly<Record<MomentNote['kind'], number>> = { waiting: 0, reply: 1, artifact: 2 }
-/** Another machine's card, never another's: the renderer's key for it too (zoom/remote-hitl.ts · remoteKey). */
+/** Another machine's card, never another's: the native app's key for it too (m17RemoteFaceKey). */
 export const farId = (machineId: string, id: string): string => `remote:${machineId}:${id}`
 const idOf = (m: MomentNote): string => (m.kind === 'artifact' ? m.itemId : m.agentId)
 /** A moment's own key: one notification per agent, per artifact (the phone app's line uses the same, note-line.ts). */
 export const noteKeyOf = (m: MomentNote): string => `${m.kind === 'artifact' ? ITEM : AGENT}${m.machine ? farId(m.machine.id, idOf(m)) : idOf(m)}`
-const targetOf = (m: MomentNote): NoteTarget => ({ id: idOf(m), workspaceId: m.workspaceId, ...(m.machine ? { machineId: m.machine.id } : {}) })
+const targetOf = (m: MomentNote): NoteTarget => ({
+  kind: m.kind === 'artifact' ? 'item' : 'agent', id: idOf(m), workspaceId: m.workspaceId, ...(m.machine ? { machineId: m.machine.id } : {})
+})
 const without = <V>(map: ReadonlyMap<string, V>, key: string): ReadonlyMap<string, V> => (map.has(key) ? new Map([...map].filter(([k]) => k !== key)) : map)
-const counted = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`
 
 export function noteTitleOf(m: MomentNote): string {
   if (m.kind !== 'artifact') return m.kind === 'waiting' ? `${m.name} needs you` : `${m.name} replied`
@@ -137,35 +120,29 @@ export function noteTitleOf(m: MomentNote): string {
   return name ? `${words}: ${name}` : words
 }
 
-/** The burst's words: what it counts, agents, artifacts or both. */
-function burstTitle(keys: ReadonlySet<string>): string {
-  const agents = [...keys].filter((key) => key.startsWith(AGENT)).length
-  const items = keys.size - agents
-  if (items === 0) return `${agents} agents need you`
-  if (agents === 0) return `${counted(items, 'artifact')} ${items === 1 ? 'is' : 'are'} new`
-  return `${counted(agents, 'agent')} and ${counted(items, 'artifact')} need you`
+function bodyOf(m: MomentNote): string {
+  if (m.kind === 'artifact' && m.asks) return `Open ${m.title} in ${m.workspaceName}, and close it when done`
+  return m.machine ? `in ${m.workspaceName} on ${m.machine.name}` : `in ${m.workspaceName}`
 }
 
-export function createNotifier(deps: NotifierDeps): {
+export interface Notifier {
   notify: (moment: MomentNote) => void
   /** That agent's wait was answered, or its reply read: its notification comes down. Another machine's by its `farId`. */
   settle: (agentId: string) => void
-  /** That artifact is gone (deleted, closed): so is its notification. */
+  /** That artifact left the capsule (looked at, put off, gone): so does its notification. */
   settleItem: (itemId: string) => void
   /** That workspace is gone, and every card in it: so are their notifications. */
   settleWorkspace: (workspaceId: string) => void
-  /** What a click on that notification opens now; null when nothing it told still needs you. */
+  /** What a click on that notification opens now; null when what it told is over. */
   target: (key: string) => NoteTarget | null
-  /** Take every notification down (the window took focus: the bar holds them). */
+  /** Take every notification down (the window took focus: the capsule holds them). What is in the capsule is still in it. */
   clear: () => void
-} {
+}
+
+export function createNotifier(deps: NotifierDeps): Notifier {
   let open: ReadonlyMap<string, NoteHandle> = new Map()
-  /** key → when it was last notified, for the burst count. */
-  let recent: ReadonlyMap<string, number> = new Map()
-  /** The keys the burst's notification counts, until the window takes focus. */
-  let folded: ReadonlySet<string> = new Set()
-  /** What was told and is not settled, until the window takes focus. */
-  let told: ReadonlyMap<string, Told> = new Map()
+  /** What was told and is not settled: what is in the capsule. */
+  let told: ReadonlyMap<string, NoteTarget> = new Map()
 
   const close = (key: string): void => {
     const handle = open.get(key)
@@ -177,16 +154,6 @@ export function createNotifier(deps: NotifierDeps): {
       // Already gone from the notification centre.
     }
   }
-  const show = (note: ShownNote): void => {
-    close(note.key)
-    try {
-      open = new Map([...open, [note.key, deps.show(note)]])
-    } catch (error) {
-      console.error('A notification could not be shown:', error)
-    }
-  }
-  /** The bar's first face of what still needs you: the most urgent, the newest of it. */
-  const first = (): NoteTarget | null => [...told.values()].sort((a, b) => a.rank - b.rank || b.at - a.at)[0]?.target ?? null
   const settled = (key: string): void => {
     close(key)
     told = without(told, key)
@@ -195,54 +162,35 @@ export function createNotifier(deps: NotifierDeps): {
   return {
     notify(m) {
       // Another machine's inbox already leaves its served workspaces out; this one's ids say nothing of them.
-      if (!deps.enabled() || deps.focused() || (!m.machine && deps.served(m.workspaceId))) return
-      const now = deps.now()
+      if (!deps.enabled() || (!m.machine && deps.served(m.workspaceId))) return
       const key = noteKeyOf(m)
-      // An artifact changed again under its standing notification: the same news, said once.
       const asking = m.kind === 'artifact' && m.asks !== undefined
-      const standing = m.kind === 'artifact' && !asking && open.has(key)
-      told = new Map([...told, [key, { target: targetOf(m), rank: asking ? RANK.waiting : RANK[m.kind], at: now }]])
-      if (standing) return
-      recent = new Map([...[...recent].filter(([, at]) => now - at < BURST_WINDOW_MS), [key, now]])
-      if (folded.size === 0 && recent.size <= BURST_SIZE) {
-        return show({
+      if (m.kind === 'artifact' && !asking && told.has(key)) return
+      told = new Map([...without(told, key), [key, targetOf(m)] as const].slice(-TOLD_MAX))
+      close(key)
+      try {
+        const shown = deps.show({
           key,
           title: noteTitleOf(m),
-          body: asking ? `Open ${m.kind === 'artifact' ? m.title : ''} in ${m.workspaceName}, and close it when done` : m.machine ? `in ${m.workspaceName} on ${m.machine.name}` : `in ${m.workspaceName}`,
+          body: bodyOf(m),
           agentId: m.kind === 'artifact' ? null : m.agentId,
           itemId: m.kind === 'artifact' ? m.itemId : null,
           workspaceId: m.workspaceId,
           urgent: m.kind === 'waiting' || asking
         })
+        open = new Map([...open, [key, shown]])
+      } catch (error) {
+        console.error('A notification could not be shown:', error)
       }
-      // A burst: the single ones come down, and one counts them until the window takes focus.
-      const count = new Set([...folded, ...recent.keys()])
-      for (const standingKey of [...open.keys()]) if (standingKey !== BURST_KEY) close(standingKey)
-      if (count.size === folded.size && open.has(BURST_KEY)) return
-      folded = count
-      // An artifact joining a burst that stands is counted, and said with the next agent's.
-      if (m.kind === 'artifact' && !asking && open.has(BURST_KEY)) return
-      // Urgent as its most urgent: a burst of replies and artifacts alone is no wait.
-      const urgent = [...count].some((counted) => told.get(counted)?.rank === RANK.waiting)
-      show({ key: BURST_KEY, title: burstTitle(count), body: 'Open Cookrew to see them in the bar', agentId: null, itemId: null, workspaceId: null, urgent })
     },
-    settle(agentId) {
-      settled(`${AGENT}${agentId}`)
-    },
-    settleItem(itemId) {
-      settled(`${ITEM}${itemId}`)
-    },
+    settle: (agentId) => settled(`${AGENT}${agentId}`),
+    settleItem: (itemId) => settled(`${ITEM}${itemId}`),
     settleWorkspace(workspaceId) {
-      for (const [key, was] of [...told]) if (was.target.workspaceId === workspaceId) settled(key)
+      for (const [key, target] of [...told]) if (target.workspaceId === workspaceId) settled(key)
     },
-    target(key) {
-      return key === BURST_KEY ? first() : (told.get(key)?.target ?? null)
-    },
+    target: (key) => told.get(key) ?? null,
     clear() {
       for (const key of [...open.keys()]) close(key)
-      recent = new Map()
-      folded = new Set()
-      told = new Map()
     }
   }
 }

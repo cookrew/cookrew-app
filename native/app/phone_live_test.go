@@ -71,14 +71,31 @@ func liveRig(t *testing.T) (*ConsoleApp, *fakeLive, *machineLine, func(func()), 
 	return a, f, l, on, await
 }
 
-func TestOutOfSightANoteIsShownAndTheCanvasCatchesUp(t *testing.T) {
+func TestANoteIsShownInTheAppTooButNotAsItComesUp(t *testing.T) {
 	a, f, l, on, await := liveRig(t)
+	missed := noteline.Standing{Boot: "x", Notes: []noteline.Note{{Tag: "agent:a", Title: "Atlas replied", At: 5}}}
 	on(func() {
-		a.liveHear(liveMachine, l, noteline.Note{Tag: "agent:a", Title: "Atlas replied", At: 5})
+		l.book = noteline.Book{Boot: "x", At: 1}
+		a.live.frontAt = liveWall()
+		a.liveStand(liveMachine, l, missed)
 	})
-	if f.said() != "" || len(l.book.Shown) != 0 || l.book.At != 5 {
-		t.Fatalf("on the screen it told %q, book %+v", f.said(), l.book)
+	if f.said() != "" || l.book.At != 5 || len(l.book.Shown) != 0 {
+		t.Fatalf("coming up it told %q, book %+v", f.said(), l.book)
 	}
+	on(func() {
+		a.liveHear(liveMachine, l, noteline.Note{Tag: "agent:b", Title: "Pi replied", Text: "Done.", At: 6})
+	})
+	await("post Pi replied: Done.")
+	on(func() {
+		a.live.frontAt = liveWall().Add(-time.Hour)
+		missed.Notes = append(missed.Notes, noteline.Note{Tag: "item:i", Title: "New note: Plan", ItemID: "i", At: 9})
+		a.liveStand(liveMachine, l, missed)
+	})
+	await("post New note: Plan")
+}
+
+func TestOutOfSightANoteIsShownAndTheCanvasCatchesUp(t *testing.T) {
+	a, _, l, on, await := liveRig(t)
 	on(func() {
 		a.liveAway()
 		a.liveRest()
