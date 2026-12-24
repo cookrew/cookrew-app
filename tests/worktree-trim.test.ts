@@ -5,7 +5,8 @@ import { mainTreesOf, trimRepoWorktrees, type TrimGit } from '../src/main/worktr
 const DAY = 24 * 60 * 60 * 1000
 const NOW = 100 * DAY
 const MAIN = '/repo'
-const wt = (name: string): string => `/repo/.claude/worktrees/${name}`
+/** As the module holds a path: in this system's own form (lanes.ts · gitPath). */
+const wt = (name: string): string => path.normalize(`/repo/.claude/worktrees/${name}`)
 
 interface Tree {
   head: string
