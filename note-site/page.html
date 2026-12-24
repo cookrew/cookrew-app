@@ -513,6 +513,23 @@ function heldBy(name, agentState = null) {
   const last = (state.log ?? []).find((e) => e.by === name && e.ok && mine.some((l) => l.id === e.line))
   return mine.find((l) => l.id === last?.line) ?? mine.reduce((a, b) => (Number(b.id.slice(1)) > Number(a.id.slice(1)) ? b : a))
 }
+/** Sets an element's HTML when it differs from what this page last set there. */
+const drawnHtml = new Map()
+function put(id, html) {
+  if (drawnHtml.get(id) === html) return
+  drawnHtml.set(id, html)
+  $(id).innerHTML = html
+}
+/** Draws an element's children from their HTML, one element each: only those that differ are replaced. */
+const drawnParts = new Map()
+function putEach(id, parts) {
+  const el = $(id)
+  const was = drawnParts.get(id)
+  drawnParts.set(id, parts)
+  if (!was || was.length !== parts.length || el.children.length !== parts.length) { el.innerHTML = parts.join(''); return }
+  const kids = [...el.children]
+  parts.forEach((html, i) => { if (html !== was[i]) kids[i].outerHTML = html })
+}
 function crewNow() {
   return Array.isArray(state?.agents) ? state.agents : []
 }
@@ -522,13 +539,13 @@ function renderCrew() {
   $('bench').classList.toggle('with-crew', crew.length > 0)
   const order = (a) => STATES.findIndex((x) => x.id === a.state)
   const here = crew.filter((a) => a.state !== 'offline').sort((a, b) => order(a) - order(b))
-  $('presence').innerHTML = here.slice(0, 7).map((a) => `<span class="pz${a.state === 'waiting' ? ' waiting' : ''}${a.state === 'replied' ? ' review' : ''}${a.state === 'idle' ? ' rest' : ''}" style="--c:${colorOf(a.name)}" data-tip="${esc(`${a.name} · ${stateOf(a.state).label}${heldBy(a.name) ? ` · ${heldBy(a.name).id}` : ''}`)}">${esc(initialOf(a.name))}</span>`).join('') +
-    (here.length > 7 ? `<span class="pmore">+${here.length - 7}</span>` : '')
+  put('presence', here.slice(0, 7).map((a) => `<span class="pz${a.state === 'waiting' ? ' waiting' : ''}${a.state === 'replied' ? ' review' : ''}${a.state === 'idle' ? ' rest' : ''}" style="--c:${colorOf(a.name)}" data-tip="${esc(`${a.name} · ${stateOf(a.state).label}${heldBy(a.name) ? ` · ${heldBy(a.name).id}` : ''}`)}">${esc(initialOf(a.name))}</span>`).join('') +
+    (here.length > 7 ? `<span class="pmore">+${here.length - 7}</span>` : ''))
   if (!crew.length) return
   const harnesses = [...new Set(crew.map((a) => a.harness))].sort()
   const facet = (f, v, label, n) => `<button type="button" class="facet${crewFilter[f] === v ? ' on' : ''}" data-f="${f}" data-v="${esc(v)}">${esc(label)} ${n}</button>`
-  $('facets').innerHTML = STATES.filter((x) => crew.some((a) => a.state === x.id)).map((x) => facet('state', x.id, x.label, crew.filter((a) => a.state === x.id).length)).join('') +
-    harnesses.map((h) => facet('harness', h, h, crew.filter((a) => a.harness === h).length)).join('')
+  put('facets', STATES.filter((x) => crew.some((a) => a.state === x.id)).map((x) => facet('state', x.id, x.label, crew.filter((a) => a.state === x.id).length)).join('') +
+    harnesses.map((h) => facet('harness', h, h, crew.filter((a) => a.harness === h).length)).join(''))
   const runningOnly = narrowCrew.matches && !crewAll && !crewFilter.state
   const shown = crew.filter((a) => (!crewFilter.state || a.state === crewFilter.state) && (!crewFilter.harness || a.harness === crewFilter.harness) && (!runningOnly || RUNNING.has(a.state)))
   const all = $('crew-all')
@@ -537,10 +554,10 @@ function renderCrew() {
   $('crew-count').textContent = shown.length === crew.length ? `${crew.length} agents`
     : shown.length === 0 ? `no matches · ${crew.length} agents on this sheet`
     : `${shown.length} of ${crew.length} agents`
-  $('crew-list').innerHTML = STATES.map((x) => {
+  putEach('crew-list', STATES.flatMap((x) => {
     const group = shown.filter((a) => a.state === x.id)
-    if (!group.length) return ''
-    return `<div class="cgrp" style="--k:${x.k}"><span class="dot"></span>${x.label}<span class="n">${group.length}</span></div>` + group.map((a) => {
+    if (!group.length) return []
+    return [`<div class="cgrp" style="--k:${x.k}"><span class="dot"></span>${x.label}<span class="n">${group.length}</span></div>`, ...group.map((a) => {
       const held = heldBy(a.name)
       return `<div class="ag s-${a.state}${hotAgent === a.name ? ' hot' : ''}" data-agent="${esc(a.name)}" style="--k:${x.k};--c:${colorOf(a.name)}">
         <span class="face" aria-hidden="true">${esc(initialOf(a.name))}</span>
@@ -551,8 +568,8 @@ function renderCrew() {
           ${a.ask ? `<div class="ask">⚑ ${esc(a.ask)}</div>` : a.tail ? `<div class="tail" title="${esc(a.tail)}">${esc(a.tail)}</div>` : ''}
         </div>
       </div>`
-    }).join('')
-  }).join('')
+    })]
+  }))
 }
 /** Where each agent's cursor is now: on the line it holds while it runs, or on the line it just acted on. */
 function cursorsNow() {
@@ -575,6 +592,10 @@ function cursorsNow() {
   }
   return out
 }
+/** Sets an attribute when it is not that already. */
+function keep(el, name, value) {
+  if (el.getAttribute(name) !== value) el.setAttribute(name, value)
+}
 function placeCursors() {
   const layer = $('cursors')
   if (!state || !crewNow().length) { layer.innerHTML = ''; return }
@@ -582,26 +603,29 @@ function placeCursors() {
   const want = cursorsNow()
   for (const el of [...layer.children]) if (!want.has(el.dataset.n)) el.remove()
   const onLine = new Map()
-  for (const [name, c] of want) {
+  // Every place is read before any cursor is written: a read after a write lays the sheet out again.
+  const places = [...want].map(([name, c]) => {
     const row = $(c.line)
     const input = $(`act-${c.line}`)
+    const shown = row && input && row.getClientRects().length > 0
+    return { name, c, r: shown ? row.getBoundingClientRect() : null, i: shown ? input.getBoundingClientRect() : null }
+  })
+  for (const { name, c, r, i } of places) {
     let ln = [...layer.querySelectorAll('.ln')].find((el) => el.dataset.n === name)
     let cr = [...layer.querySelectorAll('.cr')].find((el) => el.dataset.n === name)
-    if (!row || !input || !row.getClientRects().length) { ln?.remove(); cr?.remove(); continue }
+    if (!r) { ln?.remove(); cr?.remove(); continue }
     if (!ln) { ln = Object.assign(document.createElement('div'), { className: 'ln' }); ln.dataset.n = name; layer.append(ln) }
     if (!cr) { cr = Object.assign(document.createElement('div'), { className: 'cr', innerHTML: '<span class="flag"></span>' }); cr.dataset.n = name; layer.append(cr) }
     const k = onLine.get(c.line) ?? 0
     onLine.set(c.line, k + 1)
-    const r = row.getBoundingClientRect()
-    const i = input.getBoundingClientRect()
     const color = colorOf(name)
-    ln.style.cssText = `--c:${color};left:${r.left - base.left + 2}px;top:${r.top - base.top + 1}px;width:${r.width - 4}px;height:${r.height - 2}px`
-    cr.style.cssText = `--c:${color};left:${i.left - base.left + k * 12}px;top:${i.top - base.top}px;height:${i.height}px`
-    cr.querySelector('.flag').textContent = c.flag
+    keep(ln, 'style', `--c:${color};left:${r.left - base.left + 2}px;top:${r.top - base.top + 1}px;width:${r.width - 4}px;height:${r.height - 2}px${k ? ';opacity:0' : ''}`)
+    keep(cr, 'style', `--c:${color};left:${i.left - base.left + k * 12}px;top:${i.top - base.top}px;height:${i.height}px`)
+    const flag = cr.querySelector('.flag')
+    if (flag.textContent !== c.flag) flag.textContent = c.flag
     // Working: a steady caret. Needs you and for review: it blinks, waiting for the person.
-    cr.className = `cr${c.state === 'waiting' ? ' waiting idle' : c.state === 'replied' ? ' review idle' : ' live'}${hotAgent === name ? ' hot' : ''}`
-    ln.className = `ln${hotAgent === name ? ' hot' : ''}`
-    if (k) ln.style.opacity = '0'
+    keep(cr, 'class', `cr${c.state === 'waiting' ? ' waiting idle' : c.state === 'replied' ? ' review idle' : ' live'}${hotAgent === name ? ' hot' : ''}`)
+    keep(ln, 'class', `ln${hotAgent === name ? ' hot' : ''}`)
   }
   layer.classList.toggle('dim', Boolean(hotAgent && want.has(hotAgent)))
 }
@@ -656,6 +680,15 @@ new ResizeObserver(() => placeCursors()).observe($('sheet'))
 addEventListener('resize', placeCursors)
 // A cursor that acted comes back to its line; "3m" ages.
 setInterval(() => { if (state && crewNow().length) { placeCursors(); renderCrew() } }, 2000)
+// The rows' "3m" ages too, with no redraw of the sheet.
+setInterval(() => {
+  if (!state) return
+  for (const row of $('board').querySelectorAll('.row[data-line]')) {
+    const when = row.querySelector('.c-when')
+    const said = whenOf(row.dataset.line)
+    if (when && when.textContent !== said) when.textContent = said
+  }
+}, 30_000)
 
 function flashLast() {
   const e = state.last
@@ -688,6 +721,21 @@ document.addEventListener('change', async (ev) => {
   if (state) render()
 })
 
+/**
+ * What the rows are drawn from: the sheet's revision (every op makes a new one), and who the crew
+ * is. A crew that only moved on (its state, its latest output) draws the crew and its cursors, not
+ * every row: running agents change every read, and redrawing the sheet for each took a core.
+ */
+const sheetKey = (s) => JSON.stringify([s.rev, s.agentIds ?? null, (s.agents ?? []).map((a) => a.name)])
+function take(next) {
+  const same = state !== null && sheetKey(state) === sheetKey(next)
+  state = next
+  if (!lastSeen && state.last) lastSeen = state.last.at
+  if (!same) return render()
+  renderCrew()
+  placeCursors()
+}
+
 function connect() {
   const es = new EventSource(`${api}/stream`)
   // Over the phone's line the stream comes one answer at a time and reopens every couple of
@@ -698,11 +746,9 @@ function connect() {
   es.addEventListener('skin', (m) => {
     try { const skin = JSON.parse(m.data); if (typeof skin === 'string') document.documentElement.dataset.skin = skin } catch {}
   })
-  es.onmessage = (m) => {
-    state = JSON.parse(m.data)
-    if (!lastSeen && state.last) lastSeen = state.last.at
-    render()
-  }
+  es.onmessage = (m) => take(JSON.parse(m.data))
+  // Only the crew changed (server.mjs · crewView): the sheet's rows stay as they are.
+  es.addEventListener('crew', (m) => { if (state) take({ ...state, ...JSON.parse(m.data) }) })
   es.onerror = () => {
     clearTimeout(shut)
     shut = setTimeout(() => { $('live').textContent = 'Local · reconnecting'; $('live').className = 'live' }, 5000)

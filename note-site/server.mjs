@@ -38,7 +38,9 @@ const AGENTS_EVERY_MS = 1500
  * sheet shows it beside the lines: each agent's state, harness, role, turns,
  * latest output and what it waits on (the desktop daemon reads them from its
  * cards; the board's own roster is only who joined). Read again every
- * AGENTS_EVERY_MS while a page is open, and pushed when it changed.
+ * AGENTS_EVERY_MS while a page is open, and pushed when it changed, on its own
+ * (`event: crew`): a running agent's latest output changes every read, and the
+ * whole sheet with it was 12 MB a minute and a redraw of every row each time.
  */
 export function createLocalNoteServer({ data, assets = here, browserOnly = false, agentIds, agents, saveCloud }) {
 const DATA = data
@@ -130,9 +132,12 @@ function save(slug, doc) {
 }
 
 function view(slug, doc) {
-  const out = agentIds ? { ...doc, agentIds: agentIds(slug) } : { ...doc }
-  if (agents) out.agents = crewOf(slug)
-  return out
+  return { ...doc, ...crewView(slug) }
+}
+
+/** What the machine adds to a sheet: its crew, and the ids their colours come from. */
+function crewView(slug) {
+  return { ...(agentIds ? { agentIds: agentIds(slug) } : {}), ...(agents ? { agents: crewOf(slug) } : {}) }
 }
 
 function crewOf(slug) {
@@ -144,23 +149,26 @@ function crewOf(slug) {
   }
 }
 
-// A document's page is told when its crew changed, with no op on the sheet.
+// A document's page is told when its crew changed, with no op on the sheet: the crew alone.
 const crewSaid = new Map()
 if (agents) {
   setInterval(() => {
     for (const key of streams.keys()) {
       if (key.includes('/')) continue // a game's table, not a sheet
-      const said = JSON.stringify(crewOf(key))
+      const said = JSON.stringify(crewView(key))
       if (crewSaid.get(key) === said) continue
       crewSaid.set(key, said)
-      publish(key, view(key, load(key)))
+      pushFrame(key, `event: crew\ndata: ${said}\n\n`)
     }
     for (const key of crewSaid.keys()) if (!streams.has(key)) crewSaid.delete(key)
   }, AGENTS_EVERY_MS).unref()
 }
 
 function publish(key, state) {
-  const frame = `data: ${JSON.stringify(state)}\n\n`
+  pushFrame(key, `data: ${JSON.stringify(state)}\n\n`)
+}
+
+function pushFrame(key, frame) {
   for (const res of streams.get(key) ?? []) res.write(frame)
 }
 
