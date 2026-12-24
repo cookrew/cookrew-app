@@ -1,0 +1,832 @@
+{
+ "limits": {
+  "snoozeMs": 1800000,
+  "marksMax": 200
+ },
+ "marks": [
+  {
+   "name": "an artifact looked at",
+   "raw": {
+    "kind": "read",
+    "what": "item",
+    "id": "note-1",
+    "at": 1796031256498
+   },
+   "row": {
+    "type": "hitl.read",
+    "details": "{\"what\":\"item\",\"at\":1796031256498}",
+    "entityId": "note-1"
+   }
+  },
+  {
+   "name": "a wait dismissed",
+   "raw": {
+    "kind": "read",
+    "what": "wait",
+    "id": "a:1",
+    "at": 0.5
+   },
+   "row": {
+    "type": "hitl.read",
+    "details": "{\"what\":\"wait\",\"at\":0.5}",
+    "entityId": "a:1"
+   }
+  },
+  {
+   "name": "an agent put off",
+   "raw": {
+    "kind": "snooze",
+    "what": "agent",
+    "id": "a_2",
+    "at": 7,
+    "until": 1796031256498
+   },
+   "row": {
+    "type": "hitl.snoozed",
+    "details": "{\"what\":\"agent\",\"at\":7,\"until\":1796031256498}",
+    "entityId": "a_2"
+   }
+  },
+  {
+   "name": "an artifact put off",
+   "raw": {
+    "kind": "snooze",
+    "what": "item",
+    "id": "n.3",
+    "at": 0,
+    "until": 1
+   },
+   "row": {
+    "type": "hitl.snoozed",
+    "details": "{\"what\":\"item\",\"at\":0,\"until\":1}",
+    "entityId": "n.3"
+   }
+  },
+  {
+   "name": "a time that is not one",
+   "raw": {
+    "kind": "read",
+    "what": "item",
+    "id": "n",
+    "at": -1
+   },
+   "row": null
+  },
+  {
+   "name": "a time in words",
+   "raw": {
+    "kind": "read",
+    "what": "item",
+    "id": "n",
+    "at": "5"
+   },
+   "row": null
+  },
+  {
+   "name": "put off until it began",
+   "raw": {
+    "kind": "snooze",
+    "what": "agent",
+    "id": "a",
+    "at": 5,
+    "until": 5
+   },
+   "row": null
+  },
+  {
+   "name": "put off with no end",
+   "raw": {
+    "kind": "snooze",
+    "what": "agent",
+    "id": "a",
+    "at": 5
+   },
+   "row": null
+  },
+  {
+   "name": "an agent cannot be looked at",
+   "raw": {
+    "kind": "read",
+    "what": "agent",
+    "id": "a",
+    "at": 5
+   },
+   "row": null
+  },
+  {
+   "name": "a wait cannot be put off",
+   "raw": {
+    "kind": "snooze",
+    "what": "wait",
+    "id": "a",
+    "at": 5,
+    "until": 9
+   },
+   "row": null
+  },
+  {
+   "name": "an id with a space",
+   "raw": {
+    "kind": "read",
+    "what": "item",
+    "id": "a b",
+    "at": 5
+   },
+   "row": null
+  },
+  {
+   "name": "no id",
+   "raw": {
+    "kind": "read",
+    "what": "item",
+    "id": "",
+    "at": 5
+   },
+   "row": null
+  },
+  {
+   "name": "an id of 201",
+   "raw": {
+    "kind": "read",
+    "what": "item",
+    "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "at": 5
+   },
+   "row": null
+  }
+ ],
+ "cases": [
+  {
+   "name": "nothing said",
+   "rows": [],
+   "now": 100,
+   "cutoff": 0,
+   "compact": [],
+   "asked": [
+    {
+     "what": "item",
+     "id": "n",
+     "at": 0,
+     "held": false
+    },
+    {
+     "what": "item",
+     "id": "n",
+     "at": 5,
+     "held": false
+    },
+    {
+     "what": "waiting",
+     "id": "a",
+     "at": 5,
+     "held": false
+    },
+    {
+     "what": "reply",
+     "id": "a",
+     "at": 5,
+     "held": false
+    }
+   ],
+   "nextSnoozeEnd": null
+  },
+  {
+   "name": "a look clears that change and older ones",
+   "rows": [
+    {
+     "type": "hitl.read",
+     "details": "{\"what\":\"item\",\"at\":10}",
+     "entityId": "n",
+     "actor": "user",
+     "timestamp": 11
+    }
+   ],
+   "now": 100,
+   "cutoff": 0,
+   "compact": [
+    {
+     "type": "hitl.read",
+     "details": "{\"what\":\"item\",\"at\":10}",
+     "entityId": "n",
+     "actor": "user",
+     "timestamp": 10
+    }
+   ],
+   "asked": [
+    {
+     "what": "item",
+     "id": "n",
+     "at": 9,
+     "held": true
+    },
+    {
+     "what": "item",
+     "id": "n",
+     "at": 10,
+     "held": true
+    },
+    {
+     "what": "item",
+     "id": "n",
+     "at": 11,
+     "held": false
+    },
+    {
+     "what": "item",
+     "id": "other",
+     "at": 10,
+     "held": false
+    }
+   ],
+   "nextSnoozeEnd": null
+  },
+  {
+   "name": "an older look after a newer one takes nothing back",
+   "rows": [
+    {
+     "type": "hitl.read",
+     "details": "{\"what\":\"item\",\"at\":10}",
+     "entityId": "n",
+     "actor": "user",
+     "timestamp": 50
+    },
+    {
+     "type": "hitl.read",
+     "details": "{\"what\":\"item\",\"at\":4}",
+     "entityId": "n",
+     "actor": "user",
+     "timestamp": 60
+    }
+   ],
+   "now": 100,
+   "cutoff": 0,
+   "compact": [
+    {
+     "type": "hitl.read",
+     "details": "{\"what\":\"item\",\"at\":10}",
+     "entityId": "n",
+     "actor": "user",
+     "timestamp": 10
+    }
+   ],
+   "asked": [
+    {
+     "what": "item",
+     "id": "n",
+     "at": 4,
+     "held": true
+    },
+    {
+     "what": "item",
+     "id": "n",
+     "at": 10,
+     "held": true
+    },
+    {
+     "what": "item",
+     "id": "n",
+     "at": 11,
+     "held": false
+    }
+   ],
+   "nextSnoozeEnd": null
+  },
+  {
+   "name": "a dismissed wait is that wait only, never a reply",
+   "rows": [
+    {
+     "type": "hitl.read",
+     "details": "{\"what\":\"wait\",\"at\":10}",
+     "entityId": "a",
+     "actor": "user",
+     "timestamp": 11
+    }
+   ],
+   "now": 100,
+   "cutoff": 0,
+   "compact": [
+    {
+     "type": "hitl.read",
+     "details": "{\"what\":\"wait\",\"at\":10}",
+     "entityId": "a",
+     "actor": "user",
+     "timestamp": 10
+    }
+   ],
+   "asked": [
+    {
+     "what": "waiting",
+     "id": "a",
+     "at": 10,
+     "held": true
+    },
+    {
+     "what": "waiting",
+     "id": "a",
+     "at": 11,
+     "held": false
+    },
+    {
+     "what": "waiting",
+     "id": "a",
+     "at": null,
+     "held": false
+    },
+    {
+     "what": "reply",
+     "id": "a",
+     "at": 10,
+     "held": false
+    }
+   ],
+   "nextSnoozeEnd": null
+  },
+  {
+   "name": "put off holds both phases until its end",
+   "rows": [
+    {
+     "type": "hitl.snoozed",
+     "details": "{\"what\":\"agent\",\"at\":10,\"until\":60}",
+     "entityId": "a",
+     "actor": "user",
+     "timestamp": 11
+    }
+   ],
+   "now": 59,
+   "cutoff": 0,
+   "compact": [
+    {
+     "type": "hitl.snoozed",
+     "details": "{\"what\":\"agent\",\"at\":10,\"until\":60}",
+     "entityId": "a",
+     "actor": "user",
+     "timestamp": 10
+    }
+   ],
+   "asked": [
+    {
+     "what": "waiting",
+     "id": "a",
+     "at": 10,
+     "held": true
+    },
+    {
+     "what": "waiting",
+     "id": "a",
+     "at": 11,
+     "held": false
+    },
+    {
+     "what": "reply",
+     "id": "a",
+     "at": 9,
+     "held": true
+    },
+    {
+     "what": "reply",
+     "id": "a",
+     "at": 10,
+     "held": true
+    },
+    {
+     "what": "reply",
+     "id": "a",
+     "at": 11,
+     "held": false
+    },
+    {
+     "what": "reply",
+     "id": "a",
+     "at": null,
+     "held": false
+    }
+   ],
+   "nextSnoozeEnd": 60
+  },
+  {
+   "name": "put off is over at its end",
+   "rows": [
+    {
+     "type": "hitl.snoozed",
+     "details": "{\"what\":\"agent\",\"at\":10,\"until\":60}",
+     "entityId": "a",
+     "actor": "user",
+     "timestamp": 11
+    }
+   ],
+   "now": 60,
+   "cutoff": 0,
+   "compact": [],
+   "asked": [
+    {
+     "what": "reply",
+     "id": "a",
+     "at": 10,
+     "held": false
+    }
+   ],
+   "nextSnoozeEnd": null
+  },
+  {
+   "name": "the later word on one face counts, a shorter one too",
+   "rows": [
+    {
+     "type": "hitl.snoozed",
+     "details": "{\"what\":\"item\",\"at\":10,\"until\":90}",
+     "entityId": "n",
+     "actor": "user",
+     "timestamp": 20
+    },
+    {
+     "type": "hitl.snoozed",
+     "details": "{\"what\":\"item\",\"at\":10,\"until\":40}",
+     "entityId": "n",
+     "actor": "user",
+     "timestamp": 30
+    }
+   ],
+   "now": 50,
+   "cutoff": 0,
+   "compact": [],
+   "asked": [
+    {
+     "what": "item",
+     "id": "n",
+     "at": 10,
+     "held": false
+    }
+   ],
+   "nextSnoozeEnd": null
+  },
+  {
+   "name": "an agent and an artifact of one id are two faces",
+   "rows": [
+    {
+     "type": "hitl.snoozed",
+     "details": "{\"what\":\"agent\",\"at\":10,\"until\":90}",
+     "entityId": "x:1",
+     "actor": "user",
+     "timestamp": 11
+    },
+    {
+     "type": "hitl.read",
+     "details": "{\"what\":\"item\",\"at\":3}",
+     "entityId": "x:1",
+     "actor": "user",
+     "timestamp": 4
+    }
+   ],
+   "now": 50,
+   "cutoff": 0,
+   "compact": [
+    {
+     "type": "hitl.read",
+     "details": "{\"what\":\"item\",\"at\":3}",
+     "entityId": "x:1",
+     "actor": "user",
+     "timestamp": 3
+    },
+    {
+     "type": "hitl.snoozed",
+     "details": "{\"what\":\"agent\",\"at\":10,\"until\":90}",
+     "entityId": "x:1",
+     "actor": "user",
+     "timestamp": 10
+    }
+   ],
+   "asked": [
+    {
+     "what": "reply",
+     "id": "x:1",
+     "at": 10,
+     "held": true
+    },
+    {
+     "what": "item",
+     "id": "x:1",
+     "at": 3,
+     "held": true
+    },
+    {
+     "what": "item",
+     "id": "x:1",
+     "at": 10,
+     "held": false
+    }
+   ],
+   "nextSnoozeEnd": 90
+  },
+  {
+   "name": "the owner's own change is a look; an agent's is news",
+   "rows": [
+    {
+     "type": "note.updated",
+     "entityId": "n",
+     "actor": "user",
+     "timestamp": 20
+    },
+    {
+     "type": "browser.navigated",
+     "entityId": "b",
+     "actor": "agent",
+     "timestamp": 20
+    },
+    {
+     "type": "note.deleted",
+     "entityId": "d",
+     "actor": "user",
+     "timestamp": 20
+    }
+   ],
+   "now": 100,
+   "cutoff": 0,
+   "compact": [
+    {
+     "type": "hitl.read",
+     "details": "{\"what\":\"item\",\"at\":20}",
+     "entityId": "n",
+     "actor": "user",
+     "timestamp": 20
+    }
+   ],
+   "asked": [
+    {
+     "what": "item",
+     "id": "n",
+     "at": 20,
+     "held": true
+    },
+    {
+     "what": "item",
+     "id": "n",
+     "at": 21,
+     "held": false
+    },
+    {
+     "what": "item",
+     "id": "b",
+     "at": 20,
+     "held": false
+    },
+    {
+     "what": "item",
+     "id": "d",
+     "at": 20,
+     "held": false
+    }
+   ],
+   "nextSnoozeEnd": null
+  },
+  {
+   "name": "rows out of order are read by their time",
+   "rows": [
+    {
+     "type": "hitl.snoozed",
+     "details": "{\"what\":\"item\",\"at\":10,\"until\":40}",
+     "entityId": "n",
+     "actor": "user",
+     "timestamp": 30
+    },
+    {
+     "type": "hitl.snoozed",
+     "details": "{\"what\":\"item\",\"at\":10,\"until\":90}",
+     "entityId": "n",
+     "actor": "user",
+     "timestamp": 20
+    }
+   ],
+   "now": 50,
+   "cutoff": 0,
+   "compact": [],
+   "asked": [
+    {
+     "what": "item",
+     "id": "n",
+     "at": 10,
+     "held": false
+    }
+   ],
+   "nextSnoozeEnd": null
+  },
+  {
+   "name": "rows that say nothing",
+   "rows": [
+    {
+     "type": "hitl.read",
+     "entityId": "n",
+     "actor": "user",
+     "timestamp": 1
+    },
+    {
+     "type": "hitl.read",
+     "entityId": "n",
+     "actor": "user",
+     "timestamp": 2,
+     "details": "not json"
+    },
+    {
+     "type": "hitl.read",
+     "entityId": "n",
+     "actor": "user",
+     "timestamp": 3,
+     "details": "[1,2]"
+    },
+    {
+     "type": "hitl.read",
+     "entityId": "n",
+     "actor": "user",
+     "timestamp": 4,
+     "details": "null"
+    },
+    {
+     "type": "hitl.read",
+     "entityId": "n",
+     "actor": "user",
+     "timestamp": 5,
+     "details": "{\"what\":\"item\",\"at\":5} more"
+    },
+    {
+     "type": "hitl.read",
+     "entityId": "n",
+     "actor": "user",
+     "timestamp": 6,
+     "details": "{\"what\":\"item\",\"at\":1e400}"
+    },
+    {
+     "type": "hitl.snoozed",
+     "entityId": "n",
+     "actor": "user",
+     "timestamp": 7,
+     "details": "{\"what\":\"item\",\"at\":5}"
+    },
+    {
+     "type": "hitl.read",
+     "entityId": "bad id",
+     "actor": "user",
+     "timestamp": 8,
+     "details": "{\"what\":\"item\",\"at\":5}"
+    }
+   ],
+   "now": 100,
+   "cutoff": 0,
+   "compact": [],
+   "asked": [
+    {
+     "what": "item",
+     "id": "n",
+     "at": 0,
+     "held": false
+    },
+    {
+     "what": "item",
+     "id": "n",
+     "at": 5,
+     "held": false
+    }
+   ],
+   "nextSnoozeEnd": null
+  },
+  {
+   "name": "a row's own id and kind win over its details",
+   "rows": [
+    {
+     "type": "hitl.read",
+     "entityId": "n",
+     "actor": "user",
+     "timestamp": 1,
+     "details": "{\"what\":\"item\",\"at\":5,\"id\":\"other\",\"kind\":\"snooze\"}"
+    }
+   ],
+   "now": 100,
+   "cutoff": 0,
+   "compact": [
+    {
+     "type": "hitl.read",
+     "details": "{\"what\":\"item\",\"at\":5}",
+     "entityId": "n",
+     "actor": "user",
+     "timestamp": 5
+    }
+   ],
+   "asked": [
+    {
+     "what": "item",
+     "id": "n",
+     "at": 5,
+     "held": true
+    },
+    {
+     "what": "item",
+     "id": "other",
+     "at": 5,
+     "held": false
+    }
+   ],
+   "nextSnoozeEnd": null
+  },
+  {
+   "name": "the compacted answer leaves out what no longer matters",
+   "rows": [
+    {
+     "type": "hitl.read",
+     "details": "{\"what\":\"item\",\"at\":10}",
+     "entityId": "old",
+     "actor": "user",
+     "timestamp": 11
+    },
+    {
+     "type": "hitl.read",
+     "details": "{\"what\":\"item\",\"at\":30}",
+     "entityId": "new",
+     "actor": "user",
+     "timestamp": 31
+    },
+    {
+     "type": "hitl.snoozed",
+     "details": "{\"what\":\"agent\",\"at\":5,\"until\":50}",
+     "entityId": "done",
+     "actor": "user",
+     "timestamp": 6
+    },
+    {
+     "type": "hitl.snoozed",
+     "details": "{\"what\":\"agent\",\"at\":5,\"until\":500}",
+     "entityId": "on",
+     "actor": "user",
+     "timestamp": 6
+    },
+    {
+     "type": "hitl.read",
+     "details": "{\"what\":\"wait\",\"at\":7}",
+     "entityId": "a",
+     "actor": "user",
+     "timestamp": 8
+    }
+   ],
+   "now": 100,
+   "cutoff": 20,
+   "compact": [
+    {
+     "type": "hitl.read",
+     "details": "{\"what\":\"item\",\"at\":30}",
+     "entityId": "new",
+     "actor": "user",
+     "timestamp": 30
+    },
+    {
+     "type": "hitl.read",
+     "details": "{\"what\":\"wait\",\"at\":7}",
+     "entityId": "a",
+     "actor": "user",
+     "timestamp": 7
+    },
+    {
+     "type": "hitl.snoozed",
+     "details": "{\"what\":\"agent\",\"at\":5,\"until\":500}",
+     "entityId": "on",
+     "actor": "user",
+     "timestamp": 5
+    }
+   ],
+   "asked": [
+    {
+     "what": "item",
+     "id": "new",
+     "at": 30,
+     "held": true
+    },
+    {
+     "what": "item",
+     "id": "new",
+     "at": 31,
+     "held": false
+    },
+    {
+     "what": "reply",
+     "id": "done",
+     "at": 5,
+     "held": false
+    },
+    {
+     "what": "reply",
+     "id": "on",
+     "at": 5,
+     "held": true
+    },
+    {
+     "what": "waiting",
+     "id": "a",
+     "at": 7,
+     "held": true
+    },
+    {
+     "what": "waiting",
+     "id": "a",
+     "at": 8,
+     "held": false
+    }
+   ],
+   "nextSnoozeEnd": 500
+  }
+ ]
+}
