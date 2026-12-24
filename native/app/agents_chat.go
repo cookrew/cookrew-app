@@ -502,6 +502,9 @@ func (s *Store) stopAgentsChat(c *ui.Context, k Ink, ws *FleetWorkspace, w, h fl
 	arts := chatArtifacts(ws, lanes)
 	width := f32(max(1, w-s.crewLeft))
 	foot := chatFoot(w) + f32(s.pr.grow) // the box's words run to lines: the feed ends over them
+	if s.needStripShown() {
+		foot += needStripH + 8 // the line of cards that need the person stands over the box (artifact_entry.go)
+	}
 	if s.pr.trayUp {
 		// A phone's tray (model, effort, speak) stands over the box while it has the focus: the
 		// feed ends over the tray too, never under its see-through chips (owner 12-19).
@@ -853,7 +856,7 @@ func (s *Store) chatBlock(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent
 			head := s.slipHead(c, k, a, word, toneColor(k, tone, col), weight, turn)
 			caption, captionOK := s.chatWords(c, k, ws, a, status, turn, inner)
 			s.chatWatchPanel(c, k, a, inner, head, caption, captionOK)
-			s.chatAttachments(c, k, artifacts, true)
+			s.chatAttachments(c, k, artifacts, true, inner)
 			s.chatActionRow(c, k, a, read, reply)
 			s.chatActLine(c, k, a, inner) // who answered or stopped it, in a sandbox (room_turn_acts.go)
 		})

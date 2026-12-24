@@ -174,6 +174,12 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) ui.Element {
 		// Both reach over the pill at the box's left on a phone, as the agent's menu does.
 		s.forwardBar(c, k, float32(pw), p.overLead)
 		s.promptQuote(c, k, to, float32(pw), p.overLead)
+		// The cards that need the person, nearest the box: there whatever the feed shows (artifact_entry.go).
+		if s.needStripShown() && !sug.shown() {
+			s.needStrip(c, k, float32(pw), p.overLead)
+		} else {
+			steadyGap(c)
+		}
 	})
 
 	// prompt/global-prompt.css · .cr-prompt: a 1.5px inset ring, the seal's while the words have the focus,
