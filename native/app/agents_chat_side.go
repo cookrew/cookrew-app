@@ -71,8 +71,8 @@ func chatShelf(ws *FleetWorkspace, lanes chatStations) []chatShelfItem {
 
 // shelfOrdered is the Shelf's order (owner 12-10): the pinned artifacts on top, in the
 // pinned panel's order, then those of the agent in full (mine, owner 12-15), then the rest;
-// within each, by their last change (at, 0 unknown), newest first. One with no known change
-// keeps its place after those that have one. A mine artifact names the agent in full (by).
+// within each, by when they were last changed or looked at (at, 0 unknown; owner 12-25), newest first. One with
+// no known time keeps its place after those that have one. A mine artifact names the agent in full (by).
 func shelfOrdered(items []chatShelfItem, pinned []string, mine map[string]bool, by string, at func(id string) float64) []chatShelfItem {
 	rank := make(map[string]int, len(pinned))
 	for i, id := range pinned {
@@ -105,10 +105,9 @@ func shelfOrdered(items []chatShelfItem, pinned []string, mine map[string]bool, 
 }
 
 // shelfOf is the room's Shelf as drawn: pinned first, then the agent in full's, then the
-// rest, newest change first (shelfOrdered).
+// rest, last changed or looked at first (shelfOrdered, shelf_recent.go).
 func (s *Store) shelfOf(ws *FleetWorkspace, lanes chatStations) []chatShelfItem {
 	pinned := cardIDs(railOrdered(s.pinnedCards(), s.railPrefOf(s.railWorkspace()).Order))
-	changed := s.m17art().entries
 	var mine map[string]bool
 	by := ""
 	if a := agentIn(ws, s.full); a != nil {
@@ -117,7 +116,7 @@ func (s *Store) shelfOf(ws *FleetWorkspace, lanes chatStations) []chatShelfItem 
 			mine[t.ID] = true
 		}
 	}
-	return shelfOrdered(chatShelf(ws, lanes), pinned, mine, by, func(id string) float64 { return changed[id].At })
+	return shelfOrdered(chatShelf(ws, lanes), pinned, mine, by, s.touchedAt)
 }
 
 // shelfAgentErr is why the agent in full's artifact could not be made, given or pinned: said
@@ -134,6 +133,7 @@ func (s *Store) shelfAgentErr(c *ui.Context, k Ink, w float32) {
 // folds there (p2_attach.go, as its thumb once did); any other opens in full.
 func (s *Store) shelfPress(it chatShelfItem) {
 	if it.mine && s.full != "" {
+		s.itemViewed(it.t.ID)
 		s.p2ToggleAttach(s.full, it.t.ID)
 		return
 	}
@@ -153,17 +153,7 @@ func (s *Store) shelfShown(it chatShelfItem) bool {
 // chatSide draws Bench & Shelf, width w and height h, with its two drag lines.
 func (s *Store) chatSide(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatStations, w, h float32) {
 	shelf := s.shelfOf(ws, lanes)
-	// Every agent once: one waiting also stands in the timeline, and must not be listed twice.
-	var all []FleetAgent
-	seen := map[string]bool{}
-	for _, group := range [][]FleetAgent{lanes.waiting, lanes.feed, lanes.bench} {
-		for _, a := range group {
-			if !seen[a.ID] {
-				seen[a.ID] = true
-				all = append(all, a)
-			}
-		}
-	}
+	all := s.benchOf(lanes)
 	const line = 7
 	top := max(60, min(h-line-60, (h-line)*s.chatSideSplit()))
 	side := ui.Box(c.Key("chat-side")).Size(w, h).Background(k.Paper)
@@ -188,7 +178,7 @@ func (s *Store) chatSide(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatSta
 					})
 					return
 				}
-				s.chatSideAgent(c, k, all[i-1])
+				s.chatSideAgent(c, k, ws, all[i-1])
 			}).Width(w).Height(top).Padding(10, 10, 8, 11).Gap(6)
 			// The line between the two: dragged, it moves their share of the height.
 			split := ui.Box(c.Key("chat-side-split")).Width(w).Height(line).Cursor(ui.CursorResizeNS).
@@ -257,38 +247,6 @@ func (s *Store) benchStatus(a FleetAgent) string {
 		return "done"
 	}
 	return "idle"
-}
-
-// chatSideAgent is one agent of the room: face, name, what it is doing; a press anywhere on
-// it opens it in full (owner 12-10: no separate open button).
-func (s *Store) chatSideAgent(c *ui.Context, k Ink, a FleetAgent) {
-	status := s.benchStatus(a)
-	word, tone := s.shownWord(a.ID, status, StatusWord(status))
-	col, _ := stateColor(k, status)
-	col = toneColor(k, tone, col)
-	open := func() { s.chatFull(a) }
-	size, h := float32(26), float32(40)
-	if k.sorbet != nil {
-		size, h = sorbetAgentFace, 58
-	}
-	side := tapFeel(ui.Row(c.Key("chat-side-"+a.ID)).FillWidth().MinHeight(h).AlignItems(ui.Center).Gap(7).
-		Label("Open "+a.Name+", "+word).OnClick(open), k.Ink, 0)
-	s.agentHold(side, a.ID, a.Name)
-	side.Children(func() {
-		s.chatFace(c, k, a, status, size, open)
-		if k.sorbet != nil {
-			sorbetAgentName(c, k, a.Name, joinMeta(s.agentMeta(k, a.ID, a.Harness), madeByWords(a)))
-			ui.Text(c, word).Font(k.Face).FontSize(12).TextColor(col).SingleLine().MaxWidth(100)
-		} else {
-			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Children(func() {
-				ui.Text(c, a.Name).Font(k.face()).FontSize(13).TextColor(k.Ink).SingleLine()
-				ui.Text(c, joinMeta(word, madeByWords(a))).Font(Mono).FontSize(9.5).TextColor(col).SingleLine()
-			})
-		}
-		if n := len(a.Attachments); n > 0 {
-			ui.Text(c, fmt.Sprintf("📎%d", n)).Font(Mono).FontSize(10).TextColor(k.Muted).NoWrap().Shrink(0)
-		}
-	})
 }
 
 // chatSideArtifact is one artifact: its coin, its title, who it is wired to; a press opens it (shelfPress).

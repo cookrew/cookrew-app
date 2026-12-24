@@ -31,7 +31,7 @@ func (s *Store) openItem(id string) {
 		return
 	}
 	// A full view opened is a look: news of it is read, whatever path opened it.
-	s.m17ItemNews(id)
+	s.itemViewed(id)
 	s.closeCast()
 	s.noteEdit = nil
 	s.browser.full = false

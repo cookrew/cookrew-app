@@ -152,6 +152,11 @@ export interface FleetAgent {
   phase: AgentPhase
   phaseSource: PhaseSource
   phaseSince: number | null
+  /**
+   * When its last message was said: the turn in hand's prompt, else its last turn's end. Unlike
+   * phaseSince it is known for a resting or probed agent too. Absent when it never said anything.
+   */
+  saidAt?: number
   /** The room member who made it (TerminalNodeData.madeBy); absent for the owner's own agents. */
   madeBy?: string
   /**

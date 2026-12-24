@@ -53,6 +53,8 @@ type m17Artifacts struct {
 	cutoff  *float64
 	version uint64
 	dirty   bool
+	// touched is when each card was last changed, by anyone, or looked at (shelf_recent.go).
+	touched map[string]float64
 }
 
 var (
@@ -350,11 +352,16 @@ func (s *Store) m17ArtifactsBoot(src source.EventQuery, round int) {
 	// and its book folded there (old dismissed waits included, past the boot's window).
 	machineCutoff, hasCutoff := s.m17MachineCutoff()
 	bookRows := s.m17MachineBook()
+	// When each card was last touched, further back than the changes above: the Shelf's order only,
+	// never the capsule's news. A machine that does not know the question leaves those above.
+	touches, _ := ask(map[string]any{"types": strings4(touchTypes), "latestPerEntity": true, "limit": touchLimit})
 	s.update(func() {
 		a := s.m17art()
 		if !a.alive {
 			return
 		}
+		s.touchFold(changes)
+		s.touchFold(touches)
 		rows := append(changes, ends...)
 		s.m17Fold(rows)
 		s.m17FoldBook(rows)
@@ -472,6 +479,7 @@ func (s *Store) m17Event(raw json.RawMessage) {
 				a.liveFirst = e.Timestamp
 			}
 		}
+		s.touchFold([]m17LogEvent{e})
 		s.m17Fold([]m17LogEvent{e})
 		s.m17FoldBook([]m17LogEvent{e})
 	})

@@ -75,6 +75,18 @@ export function phaseOfSilence(phase: AgentPhase, stateful: boolean, previous: A
   return 'offline'
 }
 
+/** When the agent's last message was said: the turn in hand's prompt, else its last turn's end; null when none. */
+export function saidAtOf(
+  verdict: AgentPhaseVerdict,
+  activity: TerminalActivity | undefined,
+  history: readonly TurnRecord[]
+): number | null {
+  const ended = history.length > 0 ? (history[history.length - 1].endedAt ?? null) : null
+  const inTurn = verdict.source === 'live' && (verdict.phase === 'thinking' || verdict.phase === 'waiting')
+  const began = inTurn ? (activity?.turnStartedAt ?? null) : null
+  return began === null ? ended : Math.max(began, ended ?? 0)
+}
+
 /**
  * When the phase began, as far as this verdict can say. Live: the turn's start
  * while thinking/waiting, else the last turn's end. Ledger: the last turn's

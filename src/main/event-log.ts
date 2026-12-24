@@ -66,6 +66,11 @@ export interface EventQuery {
    * NaN and +Infinity are no cap.
    */
   limitPerType?: number
+  /**
+   * Only the newest matching row of each entity (when each card was last touched), whatever its
+   * type; `limit` then caps the entities, the newest kept. `limitPerType` does not apply.
+   */
+  latestPerEntity?: boolean
 }
 
 interface EventLogOptions {
@@ -256,6 +261,19 @@ function newestPerType(sources: readonly Source[], query: EventQuery, perType: n
   return collected.reverse()
 }
 
+/** The newest match of each entity, oldest first, at most `limit` of them. */
+function newestPerEntity(sources: readonly Source[], query: EventQuery, limit: number): CookrewEvent[] {
+  const newest = new Map<string, CookrewEvent>()
+  for (let s = sources.length - 1; s >= 0 && newest.size < limit; s -= 1) {
+    const source = sources[s]
+    for (let i = lengthOf(source) - 1; i >= 0 && newest.size < limit; i -= 1) {
+      const event = eventAt(source, i)
+      if (event && !newest.has(event.entityId) && matches(event, query)) newest.set(event.entityId, event)
+    }
+  }
+  return [...newest.values()].reverse()
+}
+
 /**
  * Emits 'event' with each appended CookrewEvent (renderer + mobile SSE
  * broadcast hook) in append order, before the batched write lands.
@@ -391,6 +409,7 @@ export class EventLog extends EventEmitter {
     // -Infinity included, trims exactly as the old tail slice did.
     const { limit, limitPerType } = query
     const capped = limit !== undefined && !Number.isNaN(limit) && limit !== Infinity
+    if (query.latestPerEntity === true) return newestPerEntity(sources, query, capped ? limit : Infinity)
     // As `limit` reads it: NaN and +Infinity are no cap; zero or less is
     // nothing; a fraction rounds down — never an unbounded read by accident.
     if (limitPerType !== undefined && !Number.isNaN(limitPerType) && limitPerType !== Infinity) {

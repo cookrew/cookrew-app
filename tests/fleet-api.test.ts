@@ -140,6 +140,9 @@ describe('GET /api/fleet', () => {
     expect(basil.attachments).toEqual([{ id: 'n1', kind: 'note', title: 'Team plan', shared: true, owner: false }])
 
     expect(beta.agents[0]).toMatchObject({ id: 'g1', harness: 'codex', phase: 'thinking', phaseSource: 'probe', phaseSince: null })
+    // When each last spoke (the Bench's order): said for a resting one, absent for one that never did.
+    expect(basil.saidAt).toBe(basil.phaseSince)
+    expect('saidAt' in beta.agents[0]).toBe(false)
   })
 
   it('sends an ETag and answers 304 for an unchanged fleet, building once', async () => {

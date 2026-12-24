@@ -182,7 +182,14 @@ func TestFingerSwipesAGotItAndAReply(t *testing.T) {
 				words = w
 			}
 		}
-		r, ok := tt.Find(words)
+		// The feed's bubble: the Bench's row says the same words at the left.
+		var r ui.Rect
+		ok := false
+		for _, n := range tt.AccessAll() {
+			if n.Name == words && n.Bounds.X > s.chatSideWidth(1180) {
+				r, ok = n.Bounds, true
+			}
+		}
 		if words == "" || !ok {
 			t.Fatalf("no reply to swipe: %q", tt.Texts())
 		}

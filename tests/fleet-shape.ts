@@ -72,6 +72,7 @@ const agent = object({
   phase: oneOf('idle', 'thinking', 'waiting', 'replied', 'offline'),
   phaseSource: oneOf('live', 'probe', 'ledger'),
   phaseSince: nullable(num),
+  'saidAt?': num,
   task: nullable(textLine),
   reply: nullable(textLine),
   'status?': nullable(textLine),

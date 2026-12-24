@@ -3236,6 +3236,8 @@ export function parseEventQuery(params: URLSearchParams): EventQuery {
     limit: num("limit"),
     // The newest N of each listed type (the HITL bar's boot read): a positive count, else none.
     limitPerType: positiveCount(num("limitPerType")),
+    // One row a card, its newest (the Shelf's order).
+    ...(params.get("latestPerEntity") === "true" ? { latestPerEntity: true } : {}),
   };
 }
 
