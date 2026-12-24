@@ -1,11 +1,13 @@
 // The panes' processes read off the main thread: one ps and one lsof, and the
 // same answer the resolvers used to wait for.
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { harnessFor } from '../src/main/harness'
 import { childrenFromPs, filesFromLsof, probeHeld } from '../src/main/pid-held-probe'
 
 const PS = ['  10     1', ' 20    10', '  21    10', ' 30    20', '  99     1', ''].join('\n')
-const ROLLOUT = '/Users/u/.codex/sessions/2026/12/25/rollout-2026-12-25T01-00-00-0b6b1f1e-0000-4000-8000-000000000001.jsonl'
+// With this platform's separator: the codex resolver looks for its own `sessions` folder by it.
+const ROLLOUT = path.join(path.sep, 'u', '.codex', 'sessions', '2026', '12', '25', 'rollout-2026-12-25T01-00-00-0b6b1f1e-0000-4000-8000-000000000001.jsonl')
 const LSOF = ['p10', 'fcwd', 'n/work', 'p20', 'f3', `n${ROLLOUT}`, 'f4', `n${ROLLOUT}`, 'p30', 'n/dev/null', ''].join('\n')
 
 describe('the held-files probe', () => {
