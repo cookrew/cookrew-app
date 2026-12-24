@@ -57,6 +57,7 @@ const FILES = [
   ['swarm-page.html', '../../note-site/swarm.html', 'text/html; charset=utf-8'],
   ['note-swarm.mjs', '../../note-site/swarm.mjs', 'text/javascript; charset=utf-8'],
   ['note-swarm-rules.mjs', '../../note-site/swarm-rules.mjs', 'text/javascript; charset=utf-8'],
+  ['host-page.html', '../../note-site/host.html', 'text/html; charset=utf-8'],
 ]
 
 // TEXT TRAVELS GZIPPED, inflated once when the registry loads (unzip below): the

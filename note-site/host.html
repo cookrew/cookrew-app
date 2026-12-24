@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>Table · Cookrew</title>
+<style>
+:root{--bg:#fbf6ee;--card:#fffdf8;--ink:#1d1b18;--mute:#7a7268;--hair:#e4dacb;--acc:#c2372c;--key:#1d1b18;--keyink:#fbf6ee}
+@media (prefers-color-scheme:dark){:root{--bg:#161412;--card:#1f1c19;--ink:#f2ece2;--mute:#a39a8d;--hair:#3a342d;--acc:#ef6b5e;--key:#f2ece2;--keyink:#161412}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif;display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:10px;padding:8px 12px;padding-top:max(8px,env(safe-area-inset-top));border-bottom:1px solid var(--hair);background:var(--card);min-height:46px}
+header b{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:16px}
+.chip{font-size:12px;border:1px solid var(--hair);border-radius:999px;padding:2px 9px;color:var(--mute);white-space:nowrap}
+.chip.warn{color:var(--acc);border-color:var(--acc)}
+button{font:inherit;font-weight:700;border:0;border-radius:999px;padding:7px 16px;background:var(--key);color:var(--keyink);cursor:pointer}
+button.ghost{background:none;color:var(--ink);border:1px solid var(--hair);font-weight:600;padding:4px 12px;font-size:13px}
+button:disabled{opacity:.5;cursor:default}
+main{flex:1;min-height:0;display:flex}
+iframe{flex:1;border:0;width:100%;height:100%;background:var(--bg)}
+.gate{margin:auto;max-width:420px;padding:28px 22px;text-align:center}
+.gate h1{font-size:22px;margin:0 0 8px}
+.gate p{color:var(--mute);margin:0 0 18px}
+.gate small{display:block;margin-top:14px;color:var(--mute)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <b id="title">Table</b>
+  <span class="chip warn" id="away" hidden>host away</span>
+  <span class="chip" id="closed" hidden>closed</span>
+  <span class="chip" id="who" hidden></span>
+  <button class="ghost" id="signin" type="button" hidden>Sign in</button>
+</header>
+<main>
+  <div class="gate" id="gate" hidden>
+    <h1 id="gate-title"></h1>
+    <p id="gate-words"></p>
+    <button id="gate-key" type="button"></button>
+    <small id="gate-note"></small>
+  </div>
+  <iframe id="page" title="The table" hidden></iframe>
+</main>
+<script>
+// THE SHELL OF A HOSTED TABLE (registry/src/host-table.ts). The game's own page is an agent's
+// words: it runs in the frame with no network and no storage. This page is the only one that
+// talks to the table: it signs the person in, sits them down for a key of their own, sends the
+// frame every view (what everyone sees and what this person alone sees) and passes on the one
+// thing the frame may ask for: an action.
+const $ = (id) => document.getElementById(id)
+const consoleOrigin = document.body.dataset.console || ''
+const opening = /^\/h\/([a-f0-9]{64})$/.exec(location.pathname)?.[1] ?? null
+let table = document.body.dataset.table || null
+let me = null
+let key = null
+let view = null
+let mine = null
+let pageRev = -1
+let ready = false
+
+const keyName = () => `cookrew.host.${table}`
+const call = async (method, url, body, bearer) => {
+  const headers = {}
+  if (body !== undefined) headers['content-type'] = 'application/json'
+  if (bearer) headers.authorization = `Bearer ${bearer}`
+  try {
+    const response = await fetch(url, { method, redirect: 'error', headers, body: body === undefined ? undefined : JSON.stringify(body) })
+    return { status: response.status, body: await response.json().catch(() => ({})) }
+  } catch { return { status: 0, body: {} } }
+}
+const encode = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+/** Sign in through the Cookrew console, as the other pages of this host do: it comes back here. */
+async function signIn() {
+  const verifier = encode(crypto.getRandomValues(new Uint8Array(32)))
+  const challenge = encode(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)))
+  sessionStorage.setItem('cookrew.note.handoff', JSON.stringify({ verifier, back: location.pathname }))
+  location.assign(`${consoleOrigin}/note-connect.html#${challenge}`)
+}
+
+function gate(title, words, keyWords, act, note) {
+  $('page').hidden = true
+  $('gate').hidden = false
+  $('gate-title').textContent = title
+  $('gate-words').textContent = words
+  $('gate-key').hidden = !keyWords
+  $('gate-key').textContent = keyWords || ''
+  $('gate-key').onclick = act || null
+  $('gate-note').textContent = note || ''
+}
+
+function send() {
+  if (!ready || !view) return
+  $('page').contentWindow.postMessage({ cookrew: 'view', view: { me: key ? `@${me}` : null, title: view.title, pub: view.pub, mine, seats: view.seats ?? [], rev: view.rev, closed: view.closed, hostLive: view.hostLive } }, '*')
+}
+
+async function readMine() {
+  if (!key) { mine = null; return }
+  const out = await call('GET', `/api/g/${table}/mine`, undefined, key)
+  if (out.status === 200) mine = out.body.mine
+  else if (out.status === 401 || out.status === 403) { key = null; mine = null; try { localStorage.removeItem(keyName()) } catch {} ; await sit() }
+}
+
+async function show(next) {
+  const grew = !view || next.rev !== view.rev
+  view = next
+  document.title = `${view.title} · Cookrew`
+  $('title').textContent = view.title
+  $('away').hidden = view.hostLive || view.closed
+  $('closed').hidden = !view.closed
+  if (view.pageRev !== pageRev) {
+    pageRev = view.pageRev
+    ready = false
+    $('page').src = `/g/${table}/page?v=${pageRev}`
+  }
+  if (grew) await readMine()
+  send()
+}
+
+/** A key of this person's own for this table: the browser session lasts fifteen minutes, a game longer. */
+async function sit() {
+  if (!me || key) return
+  const out = await call('POST', `/api/g/${table}/sit`, {})
+  if (out.status !== 201) return
+  key = out.body.key
+  try { localStorage.setItem(keyName(), key) } catch {}
+}
+
+addEventListener('message', async (event) => {
+  if (event.source !== $('page').contentWindow || !event.data) return
+  if (event.data.cookrew === 'ready') { ready = true; send(); return }
+  if (event.data.cookrew !== 'act') return
+  if (!key) { if (!me) signIn(); return }
+  const out = await call('POST', `/api/g/${table}/op`, { do: event.data.do }, key)
+  if (out.status === 401 || out.status === 403) { key = null; await sit() }
+})
+
+function connect() {
+  const es = new EventSource(`/api/g/${table}/stream`)
+  es.onmessage = (event) => { try { show(JSON.parse(event.data)) } catch {} }
+  // A host that stops is only seen to be away by asking: no frame comes when nothing happens.
+  setInterval(async () => { const out = await call('GET', `/api/g/${table}`); if (out.status === 200) show(out.body) }, 30000)
+}
+
+async function start() {
+  const session = await call('GET', '/api/note-session')
+  me = session.status === 200 ? session.body.username : null
+  $('who').hidden = !me
+  $('who').textContent = me ? `@${me}` : ''
+  $('signin').hidden = Boolean(me)
+  $('signin').onclick = signIn
+  if (!table && opening) {
+    const found = await call('GET', `/api/host/${opening}`)
+    if (found.body.table) return location.replace(`/g/${found.body.table}`)
+    if (!me) return gate('A table is waiting to open', 'The host is ready. Sign in with your Cookrew account to open the table and take a seat.', 'Sign in with Cookrew', signIn)
+    return gate('Open the table?', 'The host is ready. The table opens under your account; everyone you play with joins by the same card.', 'Open the table', async () => {
+      $('gate-key').disabled = true
+      const made = await call('POST', '/api/tables', { app: 'host', host: opening })
+      if (made.body.id) return location.replace(`/g/${made.body.id}`)
+      $('gate-key').disabled = false
+      $('gate-note').textContent = `Could not open the table (${made.body.error ?? made.status}).`
+    })
+  }
+  if (!table) return gate('No table here', 'This address is not a table. Open the card your host sent again.', '', null)
+  const first = await call('GET', `/api/g/${table}`)
+  if (first.status !== 200) return gate('No table here', 'This table is gone. Ask the host for a new one.', '', null)
+  try { key = localStorage.getItem(keyName()) } catch {}
+  await sit()
+  $('gate').hidden = true
+  $('page').hidden = false
+  $('page').addEventListener('load', () => { /* the frame says "ready" itself once its own code runs */ })
+  await show(first.body)
+  connect()
+}
+start()
+</script>
+</body>
+</html>
