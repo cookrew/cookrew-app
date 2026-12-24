@@ -68,8 +68,8 @@ require (
 // phones (internal/mobile drop.go, the hosts' SurfaceDrop), ui.Tester.DropData and SIGTERM ending a
 // phone app at once (signal_unix.go; was killed at the grace and reported as a crash), and a browser's finger
 // pointer events as touches (internal/web surface.go, upstream 0.11's), and what stays on screen drawn again as the clip
-// around it goes (internal/scene damage.go). Drop once upstream has them.
-replace github.com/egoist/mygo => github.com/anvztor/mygo v0.10.1-0.20261224221236-10b17e006d9f
+// around it goes (internal/scene damage.go), which also merges far-apart changes by the least waste. Drop once upstream has them.
+replace github.com/egoist/mygo => github.com/anvztor/mygo v0.10.1-0.20261224221414-22363f7914f7
 
 // pion lists the network interfaces through anet, whose Android file reaches
 // into package net by //go:linkname: Go 1.23+ will not link that. This copy is
