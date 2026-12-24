@@ -502,6 +502,9 @@ func (s *Store) stopAgentsChat(c *ui.Context, k Ink, ws *FleetWorkspace, w, h fl
 	arts := chatArtifacts(ws, lanes)
 	width := f32(max(1, w-s.crewLeft))
 	foot := chatFoot(w) + f32(s.pr.grow) // the box's words run to lines: the feed ends over them
+	if s.needStripShown() {
+		foot += needStripH + 8 // the line of cards that need the person stands over the box (artifact_entry.go)
+	}
 	if s.pr.trayUp {
 		// A phone's tray (model, effort, speak) stands over the box while it has the focus: the
 		// feed ends over the tray too, never under its see-through chips (owner 12-19).
@@ -562,6 +565,17 @@ func (s *Store) stopAgentsChat(c *ui.Context, k Ink, ws *FleetWorkspace, w, h fl
 		ui.Row(c).Width(rowW).FillHeight().MinHeight(0).AlignItems(ui.Stretch).Children(func() {
 			s.chatSide(c, k, ws, lanes, benchW, rowH)
 			if s.full != "" || s.item != "" {
+				if feedW, ok := s.itemSideSplit(activeW); ok {
+					// Room for both (owner 12-24): the chat keeps the left, the artifact stands at its right.
+					// Each in a box of its own width: both grow, and would share the row in halves.
+					ui.Row(c.Key("side-chat")).Width(feedW).FillHeight().MinHeight(0).Clip().Children(func() {
+						s.chatFeed(c, k, ws, lanes, arts, feedW, false)
+					})
+					ui.Row(c.Key("side-item")).Width(activeW - feedW).FillHeight().MinHeight(0).Clip().Children(func() {
+						s.chatFullColumn(c, k, activeW-feedW, rowH)
+					})
+					return
+				}
 				// An agent or an artifact in full stands in the Active column (full_active.go).
 				s.chatFullColumn(c, k, activeW, rowH)
 				return
@@ -853,7 +867,7 @@ func (s *Store) chatBlock(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent
 			head := s.slipHead(c, k, a, word, toneColor(k, tone, col), weight, turn)
 			caption, captionOK := s.chatWords(c, k, ws, a, status, turn, inner)
 			s.chatWatchPanel(c, k, a, inner, head, caption, captionOK)
-			s.chatAttachments(c, k, artifacts, true)
+			s.chatAttachments(c, k, artifacts, true, inner)
 			s.chatActionRow(c, k, a, read, reply)
 			s.chatActLine(c, k, a, inner) // who answered or stopped it, in a sandbox (room_turn_acts.go)
 		})

@@ -79,10 +79,8 @@ func (s *Store) openMediaCard(a *FleetAgent, p string) {
 	addr := mediaAddress(p)
 	for _, t := range s.artsOf(a) {
 		if n := s.itemCard(t.ID); n != nil && n.Kind == "browser" && n.URL == addr {
-			// A tap floats it over the transcript first; its ⤢ opens it in full (arts_float.go).
-			if !s.floatArt(a.ID, t.ID) {
-				s.openItem(t.ID)
-			}
+			// It opens as any artifact does (owner 12-24: no floats): beside the chat on a wide desk.
+			s.openItem(t.ID)
 			return
 		}
 	}
@@ -109,7 +107,7 @@ func (s *Store) openMadeCard() {
 		return
 	}
 	if time.Since(st.openingAt) > mediaOpenWait {
-		st.opening, st.openingAgent, st.openingFull = "", "", false
+		st.opening, st.openingAgent = "", ""
 		return
 	}
 	if id := st.openingAgent; id != "" {
@@ -120,11 +118,9 @@ func (s *Store) openMadeCard() {
 		}
 	} else if _, things, _ := s.itemDeck(); things != nil {
 		if _, ok := things[st.opening]; ok {
-			id, full := st.opening, st.openingFull
-			st.opening, st.openingFull = "", false
-			if full || !s.floatArt(s.full, id) {
-				s.openItem(id)
-			}
+			id := st.opening
+			st.opening = ""
+			s.openItem(id)
 			return
 		}
 	}

@@ -49,9 +49,19 @@ func chatArtifacts(ws *FleetWorkspace, lanes chatStations) stationArtifacts {
 	return out
 }
 
-func (s *Store) chatAttachments(c *ui.Context, k Ink, items []FleetAttachment, wrap bool) {
+// chatAttachments is what a turn holds, w across: its first page as a card (artifact_entry.go), the rest as chips.
+func (s *Store) chatAttachments(c *ui.Context, k Ink, items []FleetAttachment, wrap bool, w float32) {
 	if len(items) == 0 {
 		return
+	}
+	if lead := s.chatArtifactLead(items); lead >= 0 {
+		s.chatArtifactCard(c, k, items[lead], w)
+		rest := make([]FleetAttachment, 0, len(items)-1)
+		rest = append(rest, items[:lead]...)
+		items = append(rest, items[lead+1:]...)
+		if len(items) == 0 {
+			return
+		}
 	}
 	row := ui.Row(c).Gap(5)
 	if wrap {
@@ -61,7 +71,7 @@ func (s *Store) chatAttachments(c *ui.Context, k Ink, items []FleetAttachment, w
 		for _, t := range items {
 			tapFeel(ui.Row(c.Key("chat-artifact-"+t.ID)).Gap(5).AlignItems(ui.Center).Padding(4, 7).
 				Radius(k.R(8)).InsetShadow(0, 0, 0, 1, k.Hair2).Background(k.Card).
-				Label("Open artifact: "+t.Title).OnClick(func() { s.openItem(t.ID) }), k.Ink, k.R(8)).Children(func() {
+				Label("Open artifact: "+t.Title).OnClick(func() { s.openArtifactHere(t.ID) }), k.Ink, k.R(8)).Children(func() {
 				s.coin(c, k, t, 16)
 				ui.Text(c, t.Title).Font(k.face()).FontSize(12).TextColor(k.Ink).SingleLine().MaxWidth(150)
 			})

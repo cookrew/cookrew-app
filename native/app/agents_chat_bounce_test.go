@@ -24,7 +24,8 @@ func chatBounceStore(t *testing.T, h int) (*Store, *ui.Tester, float32, float32,
 
 // Owner 12-10: the talk exactly fills the feed, nothing scrolls, and scrolling still moves it a little and lets go.
 func TestChatFeedBouncesWhenItFits(t *testing.T) {
-	s, tt, x, y, cancel := chatBounceStore(t, 760)
+	// Tall enough for the fixture's talk with its pages as cards (artifact_entry.go).
+	s, tt, x, y, cancel := chatBounceStore(t, 960)
 	defer cancel()
 	if s.chatScroll.MaxY >= 0.5 {
 		t.Fatalf("the feed should fit at this height: MaxY %v", s.chatScroll.MaxY)

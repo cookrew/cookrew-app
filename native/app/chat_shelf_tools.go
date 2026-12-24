@@ -139,7 +139,7 @@ func (s *Store) addRoomNode(makers source.Makers, node map[string]any, what stri
 			st.making, st.roomErr = "", msg
 			if msg == "" && id != "" {
 				// Made: its own view opens once the workspace has it (media_open.go · openMadeCard).
-				st.opening, st.openingAt, st.openingFull, st.openingAgent = id, time.Now(), true, ""
+				st.opening, st.openingAt, st.openingAgent = id, time.Now(), ""
 			}
 		})
 	}()

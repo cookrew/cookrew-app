@@ -29,8 +29,6 @@ type artsState struct {
 	// transcript's height while it shows (P2).
 	open, openFor string
 	cut           float32
-	// fl is the cards floating over the transcript (arts_float.go).
-	fl artFloats
 	// railFront is the pinned browser tapped live in the Agents view's rail (pin.go · railSections), "" for the first.
 	railFront string
 	// pinErr is why the Mac refused pinErrFor's pin, for its own full view to say (item.go).
@@ -38,10 +36,7 @@ type artsState struct {
 	// opening is a browser card made for a file (media_open.go), opened once the workspace has it.
 	opening   string
 	openingAt time.Time
-	// openingFull: the card waited on opens in full, never floated over a transcript (a Shelf +
-	// made it, owner 12-16: 「点击创建后打开对应视图」). openingAgent is an agent a Bench + made,
-	// opened in full once the fleet has it.
-	openingFull bool
+	// openingAgent is an agent a Bench + made, opened in full once the fleet has it.
 	// openingPoll: a wake-up is on its way to look for the card again (media_open.go · openMadeCard).
 	openingPoll  bool
 	openingAgent string

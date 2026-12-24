@@ -256,6 +256,8 @@ type Store struct {
 	bareDraw bool
 	// sheetNoCorner: the artifact's sheet draws no ↗ over its page (its menu has it).
 	sheetNoCorner bool
+	// itemPull: how far a phone's artifact sheet's grabber is pulled down (phone_motion.go · itemGrabber).
+	itemPull ui.Point
 	// pageAt is what the place drawing an artifact under its small head offers (art_full.go).
 	pageAt pageKeys
 	// pr is the global prompt (prompt_state.go).

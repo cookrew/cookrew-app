@@ -104,7 +104,6 @@ func (s *Store) shutFull() {
 	}
 	s.letGoChat() // its transcript stays kept: opening it again shows it at once
 	s.deep.watchOn = false
-	s.deep.arts.fl.clear()
 }
 
 // fullBackWord is where leaving the standing full view goes, in a word for its ‹:

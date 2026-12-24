@@ -99,6 +99,10 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 		insetX, insetY, foot = 8, 8, 100 // under a bar that stands 51 with the page in full (p6_header_phone.go)
 		g = p6ItemHead{face: [2]float64{10, 8}, who: [2]float64{57, 9}, title: 13, line: 10, owner: [2]float64{62, 14}, del: [2]float64{30, 6}, rule: 53}
 	}
+	grab := phone && dockMergedOn // a phone's sheet has its grabber over it (owner 12-24)
+	if grab {
+		insetY = itemGrabRoom
+	}
 	sw, sh := w-2*insetX, h-insetY-foot
 	const pinSpace = pinSize + 4
 	// With the merged dock the head carries four keys and nothing else (owner 12-20: back, pin,
@@ -225,6 +229,9 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 			}
 		}), 0, g.rule+1+band)
 	}), insetX, insetY).Key("item-sheet")
+	if grab {
+		At(s.itemGrabber(c, k, w), (w-72)/2, 0)
+	}
 
 	// On a phone the way back is the header's (zoom.css · max-width 700: the full view's
 	// controls are hidden), and the pager has no arrows (deck.css · .cr-deck-arrow).

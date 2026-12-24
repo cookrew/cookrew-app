@@ -81,18 +81,15 @@ func TestTurnMediaOpensInABrowser(t *testing.T) {
 	if s.deep.arts.opening != made["id"] {
 		t.Fatalf("not waiting for the card: %q", s.deep.arts.opening)
 	}
-	// ... and floated over the transcript once the update carrying it comes, as the fleet's would (a tap
-	// floats first; ⤢ enlarges: docs/media-cards-2026-12-04.html).
+	// ... and opened as an artifact once the update carrying it comes, as the fleet's would (owner
+	// 12-24: no floats).
 	ws := s.openWorkspace()
 	for i := range ws.Agents {
 		if ws.Agents[i].ID == "rr-reviewer" {
 			ws.Agents[i].Attachments = append(ws.Agents[i].Attachments, FleetAttachment{ID: made["id"].(string), Kind: "browser", Title: "My Rec.mov"})
 		}
 	}
-	pump("the card floated", func() bool { tt.Frame(); return s.deep.arts.fl.cards[made["id"].(string)] != nil })
-	if s.item != "" {
-		t.Errorf("the card opened in full (%q) instead of floating", s.item)
-	}
+	pump("the card opened", func() bool { tt.Frame(); return s.item == made["id"].(string) })
 	if s.deep.arts.opening != "" {
 		t.Errorf("still waiting after it opened: %q", s.deep.arts.opening)
 	}
@@ -103,9 +100,6 @@ func TestTurnMediaOpensInABrowser(t *testing.T) {
 	src.mu.Unlock()
 	s.openFull("")
 	s.openFull("rr-reviewer")
-	if len(s.deep.arts.fl.cards) != 0 {
-		t.Fatal("the float outlived its full view")
-	}
 	pump("the transcript again", func() bool { tt.Frame(); return s.chat != nil && s.chat.loaded })
 	tt.Frame()
 	if err := tt.Click("My Rec.mov"); err != nil {
@@ -115,8 +109,8 @@ func TestTurnMediaOpensInABrowser(t *testing.T) {
 	src.mu.Lock()
 	again := len(src.added)
 	src.mu.Unlock()
-	if again != before || s.deep.arts.fl.cards[made["id"].(string)] == nil {
-		t.Errorf("a second tap made %d more cards and floated %v, want the same card %v", again-before, s.deep.arts.fl.order, made["id"])
+	if again != before || s.item != made["id"].(string) {
+		t.Errorf("a second tap made %d more cards and opened %q, want the same card %v", again-before, s.item, made["id"])
 	}
 	// A PDF opens on its own address: Chrome's own viewer shows it.
 	s.openFull("")

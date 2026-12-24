@@ -24,7 +24,7 @@ func (s *Store) openFull(id string) {
 		return
 	}
 	s.openedFull(fullPlace{agent: id})
-	s.shutFull() // the terminal, the transcript and the floats: the full view being left (arts_float.go)
+	s.shutFull() // the terminal and the transcript: the full view being left
 	s.full, s.item, s.card = id, "", ""
 	s.stop, s.focus = StopAgents, id
 }
@@ -278,10 +278,6 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 			}
 			pane.Children(func() { t.Scr.View(c.Key("term-"+a.ID), a.Name+"'s terminal") })
 		}), 7, bodyY)
-		// A float brought to the sheet's right edge docks away (arts_float.go).
-		s.deep.arts.fl.geo = artGeo{bx: 7, by: f(bodyY), bw: bw, bh: bh, colX: f(sw - 1)}
-		// The cards floating over the transcript (arts_float.go): a file opened for the agent.
-		s.artFloats(c, k, a)
 		s.monitorsPanel(c, k, a, f(sw), activityBelowTools)
 	}), g.inset, g.inset).Key("full-sheet")
 }

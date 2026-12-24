@@ -277,20 +277,39 @@ func (s *Store) dockPendingList(c *ui.Context, k Ink, d dockPendingData, stageH 
 		}
 		list.Label(map[bool]string{true: "Artifacts waiting", false: "Agents waiting"}[which == "artifacts"]).Children(func() {
 			if which == "artifacts" {
-				s.dockPendingHead(c, k, "artifacts", StopArtifacts, dockArtifactWords(len(d.asks), len(d.items)+len(d.ritems)))
+				rest := s.dockRestItems(d)
+				words := dockArtifactWords(len(d.asks), len(d.items)+len(d.ritems))
+				if len(d.asks)+len(d.items)+len(d.ritems) == 0 && len(rest) > 0 {
+					words = itoa(len(rest)) + " here" // nothing wants the person: the list says what it holds
+				}
+				s.dockPendingHead(c, k, "artifacts", StopArtifacts, words)
 				if s.p6.pendingNew == "artifacts" {
 					s.dockPendingMakers(c, k, "artifacts")
 					return
 				}
-				s.dockPendingRows(c, k, len(d.asks)+len(d.items)+len(d.ritems), "Nothing new since you looked", func() {
+				// Every artifact of the workspace is in the list (owner 12-24): what needs the person,
+				// what changed, then the rest, so none is a page further away (dock_rest.go).
+				s.dockPendingRows(c, k, len(d.asks)+len(d.items)+len(d.ritems)+len(rest), "No artifacts here yet", func() {
+					if len(rest) > 0 && len(d.asks) > 0 {
+						dockSection(c, k, "NEEDS YOU")
+					}
 					for _, h := range d.asks {
 						s.dockAskRow(c, k, h)
+					}
+					if len(rest) > 0 && len(d.items)+len(d.ritems) > 0 {
+						dockSection(c, k, "CHANGED")
 					}
 					for _, a := range d.items {
 						s.dockItemRow(c, k, a)
 					}
 					for _, e := range d.ritems {
 						s.dockRemoteItemRow(c, k, e)
+					}
+					if len(rest) > 0 && len(d.asks)+len(d.items)+len(d.ritems) > 0 {
+						dockSection(c, k, "RECENT")
+					}
+					for _, it := range rest {
+						s.dockRestRow(c, k, it)
 					}
 				})
 				return

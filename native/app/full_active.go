@@ -71,6 +71,25 @@ func (s *Store) chatFullColumn(c *ui.Context, k Ink, w, h float32) {
 	})
 }
 
+// The Side (owner 12-24: 「聊天在左、artifact 在右」): an Active column wide enough for both keeps
+// the chat at the left and stands the artifact at its right, so one is read while the other is
+// used. A narrower column is the artifact's alone, as before.
+const (
+	sideFeedMinW = 380 // the chat's least width beside an artifact
+	sideItemMinW = 520 // the artifact's least width beside the chat
+	sideFeedPart = 0.4 // the chat's share of the column
+)
+
+// itemSideSplit is the chat's width when the artifact in full stands beside it in a column
+// activeW across; false when the column is the artifact's alone.
+func (s *Store) itemSideSplit(activeW float32) (float32, bool) {
+	if s.item == "" || s.full != "" || !s.itemInActive() || activeW < sideFeedMinW+sideItemMinW {
+		return 0, false
+	}
+	feed := max(sideFeedMinW, float32(int(activeW*sideFeedPart)))
+	return min(feed, activeW-sideItemMinW), true
+}
+
 // fullColFoot is the room under the sheet in the Active column: the pager only (the box is the dock's).
 const fullColFoot = 40.0
 
