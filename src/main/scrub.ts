@@ -43,6 +43,13 @@ export interface Scrub {
   (text: string): string
   /** Drop the value table; the next string rebuilds it. */
   invalidate(): void
+  /**
+   * Which value table a string would meet right now: a number that moves when
+   * the values do. Whoever keeps a scrubbed string keeps this with it, and
+   * scrubs again when it moved, so a value sealed a moment ago is still hidden
+   * on the next read. Never the values themselves.
+   */
+  version(): number
 }
 
 /** The shortest value matched by content. */
@@ -91,6 +98,8 @@ export const createScrubber = (deps: ScrubDeps = {}): Scrub => {
   const now = deps.now ?? ((): number => Date.now())
   const ttl = deps.ttlMs ?? SNAPSHOT_TTL_MS
   let table: { values: RegExp | null; at: number } | null = null
+  let source: string | null = null
+  let version = 0
 
   const build = (): RegExp | null =>
     compile([
@@ -100,7 +109,12 @@ export const createScrubber = (deps: ScrubDeps = {}): Scrub => {
     ])
   const current = (): RegExp | null => {
     const at = now()
-    if (table === null || at - table.at > ttl) table = { values: build(), at }
+    if (table === null || at - table.at > ttl) {
+      table = { values: build(), at }
+      const built = table.values?.source ?? null
+      if (built !== source) version += 1
+      source = built
+    }
     return table.values
   }
   const invalidate = (): void => {
@@ -117,6 +131,10 @@ export const createScrubber = (deps: ScrubDeps = {}): Scrub => {
     return out
   }) as Scrub
   scrub.invalidate = invalidate
+  scrub.version = () => {
+    current()
+    return version
+  }
   return scrub
 }
 

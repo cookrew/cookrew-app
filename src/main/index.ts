@@ -11,7 +11,7 @@ import { homedir } from 'node:os'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { createHash, randomUUID } from 'node:crypto'
 import { parseSharedRoots } from '../shared/shared-roots'
-import { WorkspaceStore } from './store'
+import { PARKED_RECHECK_MS, WorkspaceStore } from './store'
 import { PtyManager, multiplexer, paneSizes, sessionNameFor } from './pty'
 import { runsAsDaemon, setWindowsPanes } from './windows-panes'
 import { buildInbox, type InboxNode } from './inbox'
@@ -46,7 +46,7 @@ import { createMenuAnswerer, parseMenuRequest, setMenuAnswerer } from './menu-an
 import { waitChoiceOfScreen, type WaitChoice } from '../shared/wait-choice'
 import { aboutOfScreen, wholeBrief } from '../shared/wait-about'
 import { createBackendPhaseGate } from './backend-phase-gate'
-import { TurnStore } from './turn-store'
+import { LEDGER_RECHECK_MS, TurnStore } from './turn-store'
 import {
   DispatchService,
   appendDispatchRecord,
@@ -293,6 +293,7 @@ import { hostedNewerTranscript } from './hosted-bind'
 import { piAdoptableSession, piLaunchBinding, resolvePiSessionByPane } from './pi-bind'
 import {
   applyTuning,
+  fleetTuning,
   subjectOf,
   TuneAsks,
   TuningCache,
@@ -648,7 +649,10 @@ startCrashReports({ appVersion: app.getVersion(), breadcrumbs: crashTrail.breadc
  * (sandbox-boot.ts · sandboxSeedOf), and its one agent is the boot's to make.
  */
 const sandboxBootDir = ((dir) => (typeof dir === 'string' && path.isAbsolute(dir) ? dir : null))(process.env[SANDBOX_BOOT_VAR])
-const store = bootStep(() => new WorkspaceStore(undefined, sandboxBootDir ? { seed: sandboxSeedOf(fsBootDir(sandboxBootDir)) } : {}), bootFailed)
+const store = bootStep(() => new WorkspaceStore(undefined, {
+  parkedRecheckMs: PARKED_RECHECK_MS,
+  ...(sandboxBootDir ? { seed: sandboxSeedOf(fsBootDir(sandboxBootDir)) } : {})
+}), bootFailed)
 /** Version pins per terminal (§10) — what the rail's third marker class draws. */
 const pinStore = new PinStore()
 
@@ -697,7 +701,7 @@ statusFeed()?.on('status', ({ sessionName }: StatusObservation) => boots.ready(s
 // Held rather than inlined: both the Activity Board and checkpoint search read
 // the WHOLE ledger (turnStore.loadAll()) to span workspaces the tracker cannot
 // see. A second TurnStore would be a second cache serving stale turns.
-const turnStore = new TurnStore()
+const turnStore = new TurnStore(undefined, undefined, undefined, { recheckMs: LEDGER_RECHECK_MS })
 // Read-only SCOPE token, persisted 0600 (~/.cookrew/wall-token). Authorizes
 // GETs on the same routes as the pairing token — not a separate interface.
 const wallToken = loadOrCreateReadOnlyToken()
@@ -7567,24 +7571,14 @@ function tuneDeps(): TuneDeps {
 }
 
 /**
- * EVERY agent the fleet knows, not only the open workspace: the roster spans
+ * EVERY agent with a card, not only the open workspace's: the roster spans
  * workspaces that are not loaded, and a card there wears the same tag. The
  * durable registry holds exactly what a readout needs (command, cwd, session
  * ref), so nothing has to be resident to be readable. Ids with nothing
  * recorded are ABSENT rather than null — a card with no reading draws no tag.
  */
 function tuningFleet(): Record<string, AgentTuning> {
-  const rows: Record<string, AgentTuning> = {}
-  for (const entry of agents.list()) {
-    const tuning = tuningCache.of({
-      id: entry.id,
-      command: entry.command,
-      cwd: entry.cwd,
-      sessionRef: entry.sessionRef
-    })
-    if (tuning !== null) rows[entry.id] = tuning
-  }
-  return rows
+  return fleetTuning(agents.list(), tuningCache, (id) => store.nodeAcrossWorkspaces(id) !== undefined)
 }
 
 /**

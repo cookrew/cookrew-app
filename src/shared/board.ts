@@ -282,6 +282,30 @@ function displayRecord(history: readonly TurnRecord[]): TurnRecord | undefined {
   return history.length > 0 ? history[history.length - 1] : undefined
 }
 
+interface DisplayedTurn {
+  length: number
+  last: TurnRecord | undefined
+  record: TurnRecord | undefined
+  summary: string
+}
+
+/**
+ * What a history displays, kept with the history: the board is asked for all of
+ * them on every read, and a few move. The length and the last record are
+ * checked too, for a caller that adds to the array it handed in.
+ */
+const displayed = new WeakMap<readonly TurnRecord[], DisplayedTurn>()
+
+function displayedTurn(history: readonly TurnRecord[]): DisplayedTurn {
+  const last = history[history.length - 1]
+  const held = displayed.get(history)
+  if (held !== undefined && held.length === history.length && held.last === last) return held
+  const record = displayRecord(history)
+  const made = { length: history.length, last, record, summary: taskSummary(record?.prompt ?? '') }
+  displayed.set(history, made)
+  return made
+}
+
 /**
  * Merge the three layers into the ordered board.
  *
@@ -335,8 +359,7 @@ export function mergeBoard(input: MergeBoardInput): BoardRow[] {
     // block, a system-reminder). Rendering that as a task title puts raw XML on
     // the wall display, so strip it and fall back to the most recent turn that
     // still reads as a task. Sous `title` keeps its priority untouched.
-    const display = displayRecord(history)
-    const ledgerSummary = taskSummary(display?.prompt ?? '')
+    const { record: display, summary: ledgerSummary } = displayedTurn(history)
     const task = inFlight
       ? {
           title: activity.title ?? display?.title ?? null,

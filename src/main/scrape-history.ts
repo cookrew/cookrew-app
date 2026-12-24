@@ -46,6 +46,7 @@ import { homedir } from 'node:os'
 import path from 'node:path'
 import { cookrewHome } from './cookrew-home'
 import { splitAnnotation, type TurnRecord } from '../shared/turn'
+import { noteLedgerWrite } from './ledger-writes'
 import { AnnotationStore, writeFileAtomic } from './turn-annotations'
 import { PRIVATE_DIR_MODE, PRIVATE_FILE_MODE } from './atomic-file'
 import { TurnStore } from './turn-store'
@@ -145,6 +146,8 @@ export class ScrapeHistoryStore {
       const detail = error instanceof Error ? error.message : String(error)
       console.error(`Failed to persist scraped history for ${terminalId}:`, error)
       return { ok: false, detail }
+    } finally {
+      noteLedgerWrite(this.safeId(terminalId))
     }
   }
 

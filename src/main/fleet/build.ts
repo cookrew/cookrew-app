@@ -26,6 +26,8 @@ import { slotsAmong } from '../../shared/crew-slots'
 import { scrubShapes, type Scrub } from '../scrub'
 import { hostOf, line, noteTitle, replyLine, statusVerb, taskLine } from './lines'
 import { phaseOfSilence, phaseSinceOf, phaseVerdict } from './phase'
+import { sameJson } from './diff'
+import { RowMemo, type CanvasShape } from './row-memo'
 
 /** What the builder remembers about an agent between builds: when its phase began. */
 export interface PhaseMemory {
@@ -54,6 +56,8 @@ export interface FleetInput {
   traits?: (meta: WorkspaceMeta) => readonly WorkspaceTrait[]
   /** Cards holding live state (a monitor or shell watching, a subagent running), read once per build. */
   stateful?: () => ReadonlySet<string>
+  /** The rows earlier builds made (row-memo.ts). Absent = every row is made anew. */
+  rows?: RowMemo
 }
 
 export interface FleetBuild {
@@ -110,6 +114,9 @@ function attachmentRow(node: NoteNodeData | BrowserNodeData, wired: readonly str
   }
 }
 
+/** One object, so an agent with no turns has the same history on every build. */
+const NO_HISTORY: readonly TurnRecord[] = []
+
 /** Prompts newest first: the in-flight one, then the ledger's — lazily, the walk stops early. */
 function* promptsOf(inFlight: string | null, history: readonly TurnRecord[]): Generator<string | null> {
   if (inFlight !== null) yield inFlight
@@ -121,11 +128,12 @@ function agentRow(
   attachments: FleetAttachment[],
   input: FleetInput,
   scrub: Scrub,
+  rows: RowMemo,
   memory: Map<string, PhaseMemory>,
   stateful: ReadonlySet<string>
 ): FleetAgent {
   const activity = input.live.get(node.id)
-  const history = input.ledger.get(node.id) ?? []
+  const history = input.ledger.get(node.id) ?? NO_HISTORY
   const last = history.length > 0 ? history[history.length - 1] : undefined
   const spoken = phaseVerdict(activity, input.probe.get(node.id), history)
   const remembered = input.memory.get(node.id)
@@ -146,33 +154,30 @@ function agentRow(
 
   const live = verdict.source === 'live' ? activity : undefined
   const inFlight = live !== undefined && (verdict.phase === 'thinking' || verdict.phase === 'waiting')
-  const task = taskLine(
-    {
-      title: inFlight ? live.title : last?.title,
-      brief: node.brief,
-      prompts: promptsOf(inFlight ? live.prompt : null, history)
-    },
-    scrub
-  )
-  const reply = inFlight
-    ? (replyLine(live.glance?.message, scrub) ?? (verdict.phase === 'waiting' ? replyLine(last?.reply, scrub) : null))
-    : replyLine(live?.reply ?? last?.reply, scrub)
-  return {
+  const title = inFlight ? live.title : last?.title
+  const prompt = inFlight ? live.prompt : null
+  const message = inFlight ? live.glance?.message : (live?.reply ?? last?.reply)
+  const status = live && verdict.phase === 'thinking' ? live.glance?.status : null
+  const model = modelName(input.tuning(node.id)?.model)
+  const turns = Math.max(history.length, activity?.turnCount ?? 0)
+  // EVERY input the row below reads, so the row may be kept: add to one, add to both.
+  const key = [node, attachments, history, verdict.phase, verdict.source, since, title, prompt, message, status, model, turns]
+  return rows.agent(node, key, () => ({
     id: node.id,
     name: line(node.name, scrub) ?? node.id,
     harness: input.harnessOf(node),
-    model: modelName(input.tuning(node.id)?.model),
+    model,
     orch: node.orch === true,
     phase: verdict.phase,
     phaseSource: verdict.source,
     phaseSince: since,
-    task,
-    reply,
-    status: live && verdict.phase === 'thinking' ? statusVerb(live.glance?.status, scrub) : null,
-    turns: Math.max(history.length, activity?.turnCount ?? 0),
+    task: taskLine({ title, brief: node.brief, prompts: promptsOf(prompt, history) }, scrub),
+    reply: replyLine(message, scrub) ?? (inFlight && verdict.phase === 'waiting' ? replyLine(last?.reply, scrub) : null),
+    status: statusVerb(status, scrub),
+    turns,
     attachments,
     ...(node.madeBy ? { madeBy: node.madeBy } : {})
-  }
+  }))
 }
 
 /** Closed-list words only, at most TRAITS_MAX; a lookup that throws is no traits, not a failed build. */
@@ -184,14 +189,8 @@ function traitsFor(input: FleetInput, meta: WorkspaceMeta): WorkspaceTrait[] {
   }
 }
 
-function workspaceRow(
-  meta: WorkspaceMeta,
-  state: WorkspaceState,
-  input: FleetInput,
-  scrub: Scrub,
-  memory: Map<string, PhaseMemory>,
-  stateful: ReadonlySet<string>
-): FleetWorkspace {
+/** What the canvas alone decides, worked out once per version of it (row-memo.ts). */
+function canvasShape(state: WorkspaceState, scrub: Scrub, before: CanvasShape | undefined): CanvasShape {
   const wiring = wiringOf(state)
   const byId = new Map(state.nodes.map((node) => [node.id, node]))
   const rowOf = new Map<string, FleetAttachment>()
@@ -205,39 +204,60 @@ function workspaceRow(
     return row
   }
   const terminals = state.nodes.filter((node): node is TerminalNodeData => node.kind === 'terminal')
-  const agents = terminals.map((node) => {
-    const own = (wiring.attachmentsOf.get(node.id) ?? []).flatMap((id) => {
-      const row = attachment(id)
-      return row ? [{ ...row, owner: (wiring.terminalsOf.get(id) ?? [])[0] === node.id }] : []
+  const attachmentsOf = new Map(
+    terminals.map((node) => {
+      const own = (wiring.attachmentsOf.get(node.id) ?? []).flatMap((id) => {
+        const row = attachment(id)
+        return row ? [{ ...row, owner: (wiring.terminalsOf.get(id) ?? [])[0] === node.id }] : []
+      })
+      const held = before?.attachmentsOf.get(node.id)
+      return [node.id, held && sameJson(held, own) ? held : own]
     })
-    return agentRow(node, own, input, scrub, memory, stateful)
-  })
-  const loose = state.nodes.flatMap((node) => (isAttachment(node) && !wiring.terminalsOf.has(node.id) ? [attachment(node.id)!] : []))
-  const traits = traitsFor(input, meta)
+  )
   // Nodes are kept in creation order: the last browser is the newest.
   const newestNode = state.nodes.findLast((node) => node.kind === 'browser')
-  const newest = newestNode ? attachment(newestNode.id) : null
-  // Only the swaps of agents still here (a gone one leaves its partner at its own place).
-  const slots = slotsAmong(state.crewSlots ?? {}, new Set(terminals.map((node) => node.id)))
   return {
+    terminals,
+    attachmentsOf,
+    loose: state.nodes.flatMap((node) => (isAttachment(node) && !wiring.terminalsOf.has(node.id) ? [attachment(node.id)!] : [])),
+    newest: newestNode ? attachment(newestNode.id) : null,
+    // Only the swaps of agents still here (a gone one leaves its partner at its own place).
+    slots: slotsAmong(state.crewSlots ?? {}, new Set(terminals.map((node) => node.id))),
+    notes: state.nodes.filter((node) => node.kind === 'note').length,
+    browsers: state.nodes.filter((node) => node.kind === 'browser').length
+  }
+}
+
+function workspaceRow(
+  meta: WorkspaceMeta,
+  state: WorkspaceState,
+  input: FleetInput,
+  scrub: Scrub,
+  rows: RowMemo,
+  memory: Map<string, PhaseMemory>,
+  stateful: ReadonlySet<string>
+): FleetWorkspace {
+  const shape = rows.shape(meta.id, state, (before) => canvasShape(state, scrub, before))
+  const agents = shape.terminals.map((node) =>
+    agentRow(node, shape.attachmentsOf.get(node.id) ?? [], input, scrub, rows, memory, stateful)
+  )
+  const traits = traitsFor(input, meta)
+  const focused = meta.id === input.focusedWorkspaceId
+  return rows.workspace(meta, [meta, shape, focused, traits.join('\n')], agents, () => ({
     id: meta.id,
     name: line(meta.name, scrub) ?? meta.id,
     icon: meta.icon || null,
     // Only when there are some, so a desktop without them sends what it always did.
     ...(traits.length > 0 ? { traits } : {}),
-    state: meta.id === input.focusedWorkspaceId ? 'focused' : 'background',
+    state: focused ? 'focused' : 'background',
     // A customer's: another machine's bar must not hold it (phase 6, zoom/remote-hitl.ts).
     ...(meta.served === true ? { served: true as const } : {}),
     agents,
-    loose,
-    ...(newest ? { newest } : {}),
-    ...(Object.keys(slots).length > 0 ? { slots } : {}),
-    counts: {
-      agents: terminals.length,
-      notes: state.nodes.filter((node) => node.kind === 'note').length,
-      browsers: state.nodes.filter((node) => node.kind === 'browser').length
-    }
-  }
+    loose: shape.loose,
+    ...(shape.newest ? { newest: shape.newest } : {}),
+    ...(Object.keys(shape.slots).length > 0 ? { slots: shape.slots } : {}),
+    counts: { agents: shape.terminals.length, notes: shape.notes, browsers: shape.browsers }
+  }))
 }
 
 /** Read once per build. A provider that throws is no state, not a failed build. */
@@ -254,6 +274,9 @@ export function buildFleet(input: FleetInput): FleetBuild {
   const scrub = input.scrub ?? scrubShapes
   const memory = new Map<string, PhaseMemory>()
   const stateful = statefulOf(input)
-  const workspaces = input.workspaces.map(({ meta, state }) => workspaceRow(meta, state, input, scrub, memory, stateful))
+  const rows = input.rows ?? new RowMemo()
+  rows.open(scrub.version())
+  const workspaces = input.workspaces.map(({ meta, state }) => workspaceRow(meta, state, input, scrub, rows, memory, stateful))
+  rows.keepOnly(memory, new Set(input.workspaces.map(({ meta }) => meta.id)))
   return { workspaces, memory }
 }
