@@ -534,10 +534,11 @@ func (s *Store) stopAgentsChat(c *ui.Context, k Ink, ws *FleetWorkspace, w, h fl
 					ui.Scroll(c.Key("chat-sheet-" + s.chatSheet)).FillWidth().FillHeight().Children(func() {
 						ui.Column(c).FillWidth().Padding(8, 10).Gap(6).Children(func() {
 							if s.chatSheet == "bench" {
-								s.chatSideHead(c, k, width-21, "bench", benchTitle(lanes.bench))
+								all := s.benchOf(lanes)
+								s.chatSideHead(c, k, width-21, "bench", benchTitle(all))
 								s.chatNewAgentRows(c, k, width-21)
-								for _, a := range lanes.bench {
-									s.chatSideAgent(c, k, a)
+								for _, a := range all {
+									s.chatSideAgent(c, k, ws, a)
 								}
 								return
 							}
@@ -545,7 +546,7 @@ func (s *Store) stopAgentsChat(c *ui.Context, k Ink, ws *FleetWorkspace, w, h fl
 							s.chatNewArtifactRows(c, k, width-21)     // the kinds the room's makers make
 							s.shelfSecret(c, k, width-21)             // its box, under the row it came from
 							s.shelfAgentErr(c, k, width-21)           // the agent in full's failure
-							for _, it := range s.shelfOf(ws, lanes) { // pinned first, as on the desk
+							for _, it := range s.shelfOf(ws, lanes) { // in the desk's order
 								s.chatSideArtifact(c, k, ws, it, width-21)
 							}
 						})

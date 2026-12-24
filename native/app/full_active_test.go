@@ -315,7 +315,8 @@ func TestNoBoxUnderAnArtifact(t *testing.T) {
 }
 
 // Plan B (owner 12-18, L279): in an agent's full view the capsule's agents icon wears that agent's
-// face, and its list opens with that agent first, marked; on the chat page it is the agents icon again.
+// face; its list holds only who wants the person (owner 12-25), so the agent in full has no row of its
+// own there; on the chat page it is the agents icon again.
 func TestCapsuleWearsTheAgentInFull(t *testing.T) {
 	for _, w := range []int{390, 1280} {
 		s, tt, settle := chatFullWorld(t, w)
@@ -341,20 +342,11 @@ func TestCapsuleWearsTheAgentInFull(t *testing.T) {
 			t.Fatal(err)
 		}
 		settle()
-		cur, ok := tt.Find(a.Name + ", in view")
-		if !ok {
-			t.Fatalf("w %d: the list has no row for the agent in view: %q", w, tt.Texts())
+		if _, ok := tt.Find("Agents waiting"); !ok {
+			t.Fatalf("w %d: the capsule's list did not open: %q", w, tt.Texts())
 		}
-		for _, r := range tt.AccessAll() {
-			if strings.HasPrefix(r.Name, a.Name+", ") && r.Name != a.Name+", in view" {
-				t.Errorf("w %d: %s is in the list twice (%q)", w, a.Name, r.Name)
-			}
-		}
-		head, _ := tt.Find("Agents waiting")
-		for _, r := range tt.AccessAll() {
-			if b := r.Bounds; b.Y > head.Y && b.Y < cur.Y && strings.Contains(r.Name, ", ") && b.H > 30 {
-				t.Errorf("w %d: %q stands above the agent in view", w, r.Name)
-			}
+		if _, ok := tt.Find(a.Name + ", in view"); ok {
+			t.Errorf("w %d: the list holds %s only because it is in view", w, a.Name)
 		}
 		shelfShot(tt, fmt.Sprintf("capsule-wears-agent-%d.png", w))
 		s.p6.pending = ""

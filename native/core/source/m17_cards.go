@@ -141,6 +141,9 @@ func (r *Remote) QueryEvents(ctx context.Context, query map[string]any) ([]json.
 	if types, ok := query["types"].([]string); ok && len(types) > 0 {
 		params.Set("types", strings.Join(types, ","))
 	}
+	if one, _ := query["latestPerEntity"].(bool); one {
+		params.Set("latestPerEntity", "true")
+	}
 	var out struct {
 		Events []json.RawMessage `json:"events"`
 	}

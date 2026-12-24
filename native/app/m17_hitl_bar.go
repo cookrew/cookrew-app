@@ -230,16 +230,6 @@ func (s *Store) m17FaceIndex(key string) int {
 	return 0
 }
 
-// m17ItemNews marks an artifact read when it is news (openItem: a full view opened is a look).
-func (s *Store) m17ItemNews(id string) {
-	for _, e := range s.m17ArtifactInbox() {
-		if e.ID == id {
-			s.m17Seen(id, e.At)
-			return
-		}
-	}
-}
-
 // m17InView is page-in-view.ts · pageInView: the window shown and in front.
 func (s *Store) m17InView() bool { return !s.m17.blurred && m17PageVisible() }
 

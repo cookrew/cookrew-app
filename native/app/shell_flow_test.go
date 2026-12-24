@@ -24,6 +24,9 @@ type shellFake struct {
 	takeBack  bool
 }
 
+// BrowserStill: a card in the feed asks for its picture; there is none, and no source under this double.
+func (f *shellFake) BrowserStill(context.Context, string) ([]byte, error) { return nil, nil }
+
 func (f *shellFake) note(s string) {
 	f.mu.Lock()
 	f.calls = append(f.calls, s)

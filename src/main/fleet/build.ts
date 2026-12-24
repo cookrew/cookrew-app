@@ -25,7 +25,7 @@ import { TRAITS_MAX, isWorkspaceTrait } from '../../shared/fleet'
 import { slotsAmong } from '../../shared/crew-slots'
 import { scrubShapes, type Scrub } from '../scrub'
 import { hostOf, line, noteTitle, replyLine, statusVerb, taskLine } from './lines'
-import { phaseOfSilence, phaseSinceOf, phaseVerdict } from './phase'
+import { phaseOfSilence, phaseSinceOf, phaseVerdict, saidAtOf } from './phase'
 import { sameJson } from './diff'
 import { RowMemo, type CanvasShape } from './row-memo'
 
@@ -152,6 +152,8 @@ function agentRow(
     : (phaseSinceOf(verdict, activity, history) ?? fresh)
   memory.set(node.id, { phase: verdict.phase, source: verdict.source, since })
 
+  const said = saidAtOf(verdict, activity, history)
+
   const live = verdict.source === 'live' ? activity : undefined
   const inFlight = live !== undefined && (verdict.phase === 'thinking' || verdict.phase === 'waiting')
   const title = inFlight ? live.title : last?.title
@@ -161,7 +163,7 @@ function agentRow(
   const model = modelName(input.tuning(node.id)?.model)
   const turns = Math.max(history.length, activity?.turnCount ?? 0)
   // EVERY input the row below reads, so the row may be kept: add to one, add to both.
-  const key = [node, attachments, history, verdict.phase, verdict.source, since, title, prompt, message, status, model, turns]
+  const key = [node, attachments, history, verdict.phase, verdict.source, since, said, title, prompt, message, status, model, turns]
   return rows.agent(node, key, () => ({
     id: node.id,
     name: line(node.name, scrub) ?? node.id,
@@ -171,6 +173,7 @@ function agentRow(
     phase: verdict.phase,
     phaseSource: verdict.source,
     phaseSince: since,
+    ...(said !== null ? { saidAt: said } : {}),
     task: taskLine({ title, brief: node.brief, prompts: promptsOf(prompt, history) }, scrub),
     reply: replyLine(message, scrub) ?? (inFlight && verdict.phase === 'waiting' ? replyLine(last?.reply, scrub) : null),
     status: statusVerb(status, scrub),

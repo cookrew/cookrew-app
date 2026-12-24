@@ -30,6 +30,8 @@ type FleetAgent struct {
 	Status  *string `json:"status"`
 	// PhaseSince is when it came to its phase, on that machine's clock (shared/fleet.ts).
 	PhaseSince *float64 `json:"phaseSince"`
+	// SaidAt is when its last message was said (shared/fleet.ts · saidAt); nil when it never spoke, or from an older machine.
+	SaidAt *float64 `json:"saidAt,omitempty"`
 	// Turns is how many it has completed (shared/fleet.ts · turns).
 	Turns       int               `json:"turns"`
 	Attachments []FleetAttachment `json:"attachments"`

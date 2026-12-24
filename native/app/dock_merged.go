@@ -159,7 +159,7 @@ func (s *Store) dockAgentsIcon(c *ui.Context, k Ink, d dockPendingData) {
 		icon = func(ui.Color) { newHarnessRing(c, k, h, dockIconD-6) }
 	} else if a := s.barAgent(); a != nil {
 		// Plan B (owner 12-18, L279): the agent in full is the capsule's agents icon — the chip and
-		// the icon were one thing in two places. Its list opens with that agent first.
+		// the icon were one thing in two places.
 		agentsLabel += " · " + a.Name + " in view"
 		icon = func(ui.Color) { s.barAgentFace(c, a, dockIconD-6) }
 	}
@@ -304,21 +304,10 @@ func (s *Store) dockPendingList(c *ui.Context, k Ink, d dockPendingData, stageH 
 				s.dockPendingMakers(c, k, "agents")
 				return
 			}
-			cur := s.barAgent()
-			n := len(d.faces)
-			if cur != nil {
-				n++
-			}
-			s.dockPendingRows(c, k, n, "No agent wants you", func() {
-				if cur != nil {
-					s.dockCurrentRow(c, k, cur)
-				} else {
-					steadyGap(c)
-				}
+			// Only who wants the person (owner 12-25: 胶囊里的只显示需要人关注的信息，不显示全量); every
+			// agent is on the Bench (ALL ›).
+			s.dockPendingRows(c, k, len(d.faces), "No agent wants you", func() {
 				for _, f := range d.faces {
-					if cur != nil && f.remote == nil && f.a.ID == cur.ID {
-						continue
-					}
 					s.dockAgentRow(c, k, f)
 				}
 			})
@@ -488,18 +477,6 @@ func (s *Store) dockAgentRow(c *ui.Context, k Ink, f p6Face) {
 		}, waiting)
 	}, func() { s.dockEnterAgent(face) })
 	s.agentHold(row, f.a.ID, f.a.Name)
-}
-
-// dockCurrentRow is the agent in full, first in the agents list and marked: a press only closes
-// the list, for that is where the box's words already go (plan B, L279).
-func (s *Store) dockCurrentRow(c *ui.Context, k Ink, a *FleetAgent) {
-	sub := "in view · " + InkStatus(a.Phase)
-	ui.Box(c.Key("dock-current")).FillWidth().Background(k.Paper2).Children(func() {
-		row := s.dockRow(c, k, "dock-face-cur-"+a.ID, a.Name+", in view", a.Name, sub, s.agentMeta(k, a.ID, a.Harness), false, func() {
-			s.dockFacePlate(c, k, func(d float32) { s.barAgentFace(c, a, d) }, false)
-		}, func() {})
-		s.agentHold(row, a.ID, a.Name)
-	})
 }
 
 // dockFacePlate is a row's face: a 30 coin, the wait's dot at its top right.
