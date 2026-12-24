@@ -17,7 +17,7 @@ import { homedir } from 'node:os'
 import { mkdirSync, readFileSync, renameSync, writeFileSync, existsSync, watchFile } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { applyOp, emptyDoc } from './board.mjs'
+import { applyOp, emptyDoc, renameAgent } from './board.mjs'
 import { agentRules } from './rules.mjs'
 import { snapshotOf, readSnapshot } from './local.mjs'
 import { applyMove, emptyGame } from './five.mjs'
@@ -140,6 +140,12 @@ function crewView(slug) {
   return { ...(agentIds ? { agentIds: agentIds(slug) } : {}), ...(agents ? { agents: crewOf(slug) } : {}) }
 }
 
+/** The names the workspace's agents wear now, for the board's rules; null when this server does not know them. */
+function crewNames(slug) {
+  const names = agentIds ? Object.keys(agentIds(slug)) : []
+  return names.length ? () => names : null
+}
+
 function crewOf(slug) {
   try {
     const list = agents(slug)
@@ -170,6 +176,17 @@ function publish(key, state) {
 
 function pushFrame(key, frame) {
   for (const res of streams.get(key) ?? []) res.write(frame)
+}
+
+/** An agent of the workspace has a new name: the daemon says so itself, there is no route for it. */
+function renamed(slug, was, name) {
+  if (!SLUG.test(slug)) return
+  const doc = load(slug)
+  const next = renameAgent(doc, was, name)
+  if (next === doc) return
+  save(slug, next)
+  docs.set(slug, next)
+  broadcast(slug, next)
 }
 
 function broadcast(slug, doc) {
@@ -316,7 +333,7 @@ async function handle(req, res) {
     } catch {
       return send(res, 400, { ok: false, msg: 'body must be JSON {input, value}' })
     }
-    const { doc: next, result } = applyOp(load(doc), input, Date.now())
+    const { doc: next, result } = applyOp(load(doc), input, Date.now(), crewNames(doc))
     save(doc, next)
     docs.set(doc, next)
     broadcast(doc, next)
@@ -325,7 +342,7 @@ async function handle(req, res) {
   return send(res, 405, { ok: false, msg: 'method not allowed' })
 }
 
-return createServer((req, res) => {
+const server = createServer((req, res) => {
   if (!/^(?:127\.0\.0\.1|\[::1\]|localhost)(?::\d+)?$/.test(req.headers.host ?? '') ||
     (req.headers.origin !== undefined && req.headers.origin !== `http://${req.headers.host}`)) {
     return send(res, 403, { ok: false, msg: 'local board only' })
@@ -339,4 +356,5 @@ return createServer((req, res) => {
     else res.end()
   })
 })
+return Object.assign(server, { renameAgent: renamed })
 }

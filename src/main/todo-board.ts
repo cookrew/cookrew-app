@@ -57,7 +57,7 @@ export function boardUrl(base: string, slug: string | undefined, workspaceId: st
 
 /** A name as the board's "Name: command" grammar reads it: no colon, one line, at most 32 characters. */
 export function boardName(name: string): string {
-  return name.replace(/[:：\s]+/g, ' ').trim().slice(0, 32) || 'Agent'
+  return name.replace(/[:：\s]+/g, ' ').trim().slice(0, 32).trimEnd() || 'Agent'
 }
 
 export interface BoardPromptInput {

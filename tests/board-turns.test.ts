@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BoardTurns, CLAIM_DELAY_MS, SETTLE_MS, boardLine, turnStep, type BoardLineView } from '../src/main/board-turns'
-import { applyOp, emptyDoc } from '../note-site/board.mjs'
+import { applyOp, emptyDoc, renameAgent } from '../note-site/board.mjs'
 import type { TerminalActivity, TurnPhase } from '../src/shared/turn'
 
 describe('a phase change, for the board', () => {
@@ -39,6 +39,9 @@ function fakeBoard() {
     },
     seed(input: string, value: string) {
       doc = applyOp(doc, { input, value }, 1).doc
+    },
+    rename(was: string, name: string) {
+      doc = renameAgent(doc, was, name)
     },
     post: vi.fn(async (_url: string, op: { input: string; value: string; via: 'cookrew' }) => {
       posts.push(`${op.input} ${op.value}`)
@@ -100,6 +103,17 @@ describe('Cookrew keeps a line per turn', () => {
     await settle()
     expect(board.doc.lines).toHaveLength(1)
     expect(board.doc.lines[0]).toMatchObject({ text: 'Sort the board by activity', status: 'review', result: 'Sorted.', via: null })
+  })
+
+  it('follows a rename in the middle of a turn: the line it moved to closes under the new name', async () => {
+    turns.onActivity(act('thinking'))
+    await settle(CLAIM_DELAY_MS)
+    board.rename('Remy', 'Board Sorter')
+    turns.renamed('t1', 'Board Sorter')
+    turns.onActivity(act('replied', { reply: 'Sorted.' }))
+    await settle()
+    expect(board.doc.lines).toHaveLength(1)
+    expect(board.doc.lines[0]).toMatchObject({ claim: 'Board Sorter', status: 'review', result: 'Sorted.' })
   })
 
   it('leaves a short turn off the board', async () => {

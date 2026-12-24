@@ -46,6 +46,30 @@ function record(doc, by, result, now, patch = {}, via = null) {
   }
 }
 
+/** A name as the board's grammar holds it (src/main/todo-board.ts · boardName). */
+const asName = (name) => String(name).replace(/[:：\s]+/g, ' ').trim().slice(0, 32).trimEnd()
+
+/**
+ * An agent's new name, everywhere the sheet keeps it: the lines it holds, the lines it
+ * finished (reopen gives those back to it) and its kind. The same document when it is on none.
+ */
+export function renameAgent(doc, was, name) {
+  const from = asName(was)
+  const to = asName(name)
+  if (!from || !to || from === to) return doc
+  const onLines = doc.lines.some((l) => l.claim === from || l.doneBy === from)
+  if (!onLines && !Object.hasOwn(doc.roster, from)) return doc
+  const { [from]: kind, ...others } = doc.roster
+  return {
+    ...doc,
+    rev: doc.rev + 1,
+    roster: kind ? { ...others, [to]: kind } : doc.roster,
+    lines: doc.lines.map((l) => (l.claim === from || l.doneBy === from
+      ? { ...l, claim: l.claim === from ? to : l.claim, doneBy: l.doneBy === from ? to : l.doneBy }
+      : l))
+  }
+}
+
 const withLine = (lines, id, change) => lines.map((l) => (l.id === id ? { ...l, ...change } : l))
 
 function newLine(doc, fields) {
@@ -85,7 +109,7 @@ function claimRefusal(doc, who, line) {
   return null
 }
 
-function lineOp(doc, who, id, rest) {
+function lineOp(doc, who, id, rest, crew) {
   const line = doc.lines.find((l) => l.id === id)
   if (!line) return { result: no(404, `no line ${id}`) }
   const [verbWord, ...words] = rest.split(/\s+/)
@@ -167,10 +191,13 @@ function lineOp(doc, who, id, rest) {
     case 'assign': {
       if (!parent || parent.claim !== who || kind !== 'orchestrator') return { result: no(403, 'only the orchestrator holding the parent assigns its children', id) }
       if (!arg) return { result: no(400, 'assign takes a name', id) }
-      if (kindOf(doc, arg) === 'coordinator') return { result: no(403, `${arg} is a coordinator and takes no work lines`, id) }
+      const name = asName(arg)
+      if (kindOf(doc, name) === 'coordinator') return { result: no(403, `${name} is a coordinator and takes no work lines`, id) }
       if (line.status === 'done') return { result: no(409, `${id} is done`, id) }
-      if (line.claim && line.claim !== arg) return { result: no(409, `${id} is held by ${line.claim}`, id) }
-      return { patch: { lines: withLine(doc.lines, id, { claim: arg, status: 'doing', note: `assigned by ${who}` }) }, result: ok(`${who} gave ${id} to ${arg}`, id) }
+      if (line.claim && line.claim !== name) return { result: no(409, `${id} is held by ${line.claim}`, id) }
+      // A name nobody wears (an agent renamed since, or gone) would hold the line for good.
+      if (crew && !crew().includes(name)) return { result: no(404, `no agent here is called ${name}; it may have been renamed (cookrew list)`, id) }
+      return { patch: { lines: withLine(doc.lines, id, { claim: name, status: 'doing', note: `assigned by ${who}` }) }, result: ok(`${who} gave ${id} to ${name}`, id) }
     }
     case 'follow': {
       if (kind !== 'coordinator') return { result: no(403, 'only a coordinator follows work into its lane', id) }
@@ -210,8 +237,11 @@ function lineOp(doc, who, id, rest) {
   }
 }
 
-/** One command, from an input on the page or the HTTP API: {input: 'join' | 'new' | 'L<n>', value: 'Name: …'}. */
-export function applyOp(doc, op, now) {
+/**
+ * One command, from an input on the page or the HTTP API: {input: 'join' | 'new' | 'L<n>', value: 'Name: …'}.
+ * `crew()`, when the machine knows it, is the names its agents wear now.
+ */
+export function applyOp(doc, op, now, crew = null) {
   const input = typeof op?.input === 'string' ? op.input : ''
   const parsed = splitCommand(typeof op?.value === 'string' ? op.value : '')
   if (!parsed) return { doc: record(doc, '?', no(400, 'write "Name: command"'), now), result: no(400, 'write "Name: command"') }
@@ -221,7 +251,7 @@ export function applyOp(doc, op, now) {
   const step =
     input === 'join' ? join(doc, name, rest)
     : input === 'new' ? add(doc, name, rest, via)
-    : /^L\d{1,5}$/.test(input) ? lineOp(doc, name, input, rest)
+    : /^L\d{1,5}$/.test(input) ? lineOp(doc, name, input, rest, crew)
     : { result: no(400, 'input must be join, new or a line id') }
   // What the agent made in its turn (src/main/board-turns.ts), shown in the line's result.
   const made = via === 'cookrew' && step.result.ok && step.result.line ? artifactsOf(op?.artifacts) : []
