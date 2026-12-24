@@ -153,10 +153,14 @@ export interface FleetAgent {
   phaseSource: PhaseSource
   phaseSince: number | null
   /**
-   * When its last message was said: the turn in hand's prompt, else its last turn's end. Unlike
+   * When its last message was said: the transcript's (last-said.ts), or the turn in hand's prompt. Unlike
    * phaseSince it is known for a resting or probed agent too. Absent when it never said anything.
    */
   saidAt?: number
+  /** That message's first line, read from the agent's own transcript. Scrubbed, ≤ FLEET_LINE_MAX. Absent when not known. */
+  said?: string
+  /** 'prompt' when it was said to the agent, which has not answered yet; absent when the agent said it. */
+  saidBy?: 'prompt'
   /** The room member who made it (TerminalNodeData.madeBy); absent for the owner's own agents. */
   madeBy?: string
   /**

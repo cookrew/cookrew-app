@@ -32,6 +32,9 @@ type FleetAgent struct {
 	PhaseSince *float64 `json:"phaseSince"`
 	// SaidAt is when its last message was said (shared/fleet.ts · saidAt); nil when it never spoke, or from an older machine.
 	SaidAt *float64 `json:"saidAt,omitempty"`
+	// Said is that message's first line, SaidBy "prompt" when it was said to the agent and not answered yet.
+	Said   string `json:"said,omitempty"`
+	SaidBy string `json:"saidBy,omitempty"`
 	// Turns is how many it has completed (shared/fleet.ts · turns).
 	Turns       int               `json:"turns"`
 	Attachments []FleetAttachment `json:"attachments"`
