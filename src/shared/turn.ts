@@ -162,7 +162,8 @@ export interface TurnRecord {
   /**
    * The parser has POSITIVE evidence this exchange is over: a next user
    * message exists past it, or the harness wrote an explicit end-of-turn
-   * marker (Claude: stop_reason "end_turn"). Absent/false = the turn may
+   * marker (Claude: stop_reason "end_turn", or its record of a stop or of a
+   * model error). Absent/false = the turn may
    * still be running — an assistant text block followed by a tool call
    * looks exactly like a finished reply until the tool result lands.
    * Billing-grade consumers (dispatch completion) must require true;
@@ -179,9 +180,8 @@ export interface TurnRecord {
    * absent-on-a-final-record means done, which keeps every historical ledger
    * row (none of which carry the field) reading as the success it was, and
    * matches the tracker's absent-final-is-done treatment. Claude's own
-   * "[Request interrupted by user…]" line → 'interrupted'. It writes no
-   * end_turn on an errored turn, so that shape is a tail that stays open until
-   * the next-user boundary closes it (as done — no failure evidence to report).
+   * "[Request interrupted by user…]" line → 'interrupted', and its record of a
+   * model error it gave up on (`isApiErrorMessage`) → 'failed'.
    * Quiet is still non-terminal; only positive native evidence lands here.
    */
   outcome?: 'done' | 'failed' | 'interrupted'

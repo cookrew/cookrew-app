@@ -692,7 +692,7 @@ export interface CompletedTurn {
    * carries one. Absent = 'done' — the field arrives in a parallel parser
    * lane and every consumer must tolerate its absence. The dispatch listener
    * maps it to the record's terminal state (done → done, failed → failed
-   * with reason 'agent aborted/errored', interrupted → interrupted).
+   * with reason 'its turn ended on a model error', interrupted → interrupted).
    */
   outcome?: 'done' | 'failed' | 'interrupted'
 }

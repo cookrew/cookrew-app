@@ -1202,6 +1202,9 @@ function idempotencyScope(consumer: string | undefined, idempotencyKey: string):
  */
 const STALE_DISPATCH_MS = DISPATCH_TIMEOUT_MS
 
+/** What an asker is told of a turn the model service failed: how it ended, never that the work is lost (it may go on). */
+const MODEL_ERROR_END = 'its turn ended on a model error'
+
 export class DispatchService {
   private readonly records = new Map<string, DispatchRecord>()
   /** agentId → the dispatch currently holding that agent's slot. */
@@ -2188,7 +2191,7 @@ export class DispatchService {
     if (outcome === 'failed') {
       this.update(
         dispatchId,
-        { state: 'failed', ...identity, error: 'agent aborted/errored', ...reply },
+        { state: 'failed', ...identity, error: MODEL_ERROR_END, ...reply },
         'parser'
       )
       return

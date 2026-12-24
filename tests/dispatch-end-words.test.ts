@@ -15,8 +15,8 @@ describe('a dispatch that ended without completing', () => {
     expect(error.message).not.toContain('unverifiable')
   })
   it('an agent that errored names its turn and its error', () => {
-    const error = dispatchEndError({ state: 'failed', agentName: 'A', turnIndex: 3, error: 'agent aborted/errored' }, 'id')
-    expect(error.message).toContain('A: failed · turn 3 · agent aborted/errored')
+    const error = dispatchEndError({ state: 'failed', agentName: 'A', turnIndex: 3, error: 'its turn ended on a model error' }, 'id')
+    expect(error.message).toContain('A: failed · turn 3 · its turn ended on a model error')
     expect(error.message).toContain('the turn is over')
   })
   it('no turn behind it: nobody saw the end, so the caution stands, with the real reason', () => {

@@ -1021,7 +1021,7 @@ describe('sweep — nothing holds an agent’s slot forever', () => {
     expect(service.get('dsp-1')).toMatchObject({
       state: 'failed',
       turnIndex: 4,
-      error: 'agent aborted/errored'
+      error: 'its turn ended on a model error'
     })
   })
 
