@@ -108,7 +108,7 @@ func (s *Store) patchBrowser(id string, patch map[string]any) {
 	}()
 }
 
-// browserBody is the page with its own head (the panel under a transcript, a float);
+// browserBody is the page with its own head (the panel under a transcript);
 // in full screen the place keeps its room and the window has the page.
 func (s *Store) browserBody(c *ui.Context, k Ink, t thing, card *Card, w, h float32) {
 	s.browserBodyIn(c, k, t, card, w, h, false)

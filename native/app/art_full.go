@@ -71,7 +71,7 @@ func (s *Store) artFullOf(c *ui.Context, k Ink, t thing, card *Card, w, h float3
 func (s *Store) goFull(card Card) { s.chromeFor(card).full = true }
 
 // browserFullView is the artifact in true full screen over the whole window, from whichever place
-// shows it: its own sheet, the panel under an agent's transcript, or a float. One that no place shows
+// shows it: its own sheet or the panel under an agent's transcript. One that no place shows
 // any more — its sheet or its agent's page closed — ends, as the renderer's embed goes with its view.
 func (s *Store) browserFullView(c *ui.Context, k Ink, ww, wh float32) {
 	b := &s.browser
@@ -157,14 +157,14 @@ func (s *Store) fullKeyFor(card Card) cardKey {
 }
 
 // pageKeys is what a place showing an artifact under its own small head offers beside the page's:
-// the panel under a transcript folds away; a float has its own head for its pin and ×.
+// the panel under a transcript folds away.
 type pageKeys struct {
 	away func() // × folds the place away; nil where the place has its own
 }
 
-// placeKeys is the round keys of an artifact's small head (the panel under a transcript, a float),
+// placeKeys is the round keys of an artifact's small head (the panel under a transcript),
 // the desk head's four less back (owner 12-20: back, pin, full screen, close, nothing else):
-// [📌 Pin] [⛶ Full screen] [× Close] on the panel, [⛶ Full screen] alone under a float's own head.
+// [📌 Pin] [⛶ Full screen] [× Close].
 func (s *Store) placeKeys(t thing, card Card) []cardKey {
 	pk := s.pageAt
 	var keys []cardKey

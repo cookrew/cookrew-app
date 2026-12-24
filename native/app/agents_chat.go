@@ -565,6 +565,17 @@ func (s *Store) stopAgentsChat(c *ui.Context, k Ink, ws *FleetWorkspace, w, h fl
 		ui.Row(c).Width(rowW).FillHeight().MinHeight(0).AlignItems(ui.Stretch).Children(func() {
 			s.chatSide(c, k, ws, lanes, benchW, rowH)
 			if s.full != "" || s.item != "" {
+				if feedW, ok := s.itemSideSplit(activeW); ok {
+					// Room for both (owner 12-24): the chat keeps the left, the artifact stands at its right.
+					// Each in a box of its own width: both grow, and would share the row in halves.
+					ui.Row(c.Key("side-chat")).Width(feedW).FillHeight().MinHeight(0).Clip().Children(func() {
+						s.chatFeed(c, k, ws, lanes, arts, feedW, false)
+					})
+					ui.Row(c.Key("side-item")).Width(activeW - feedW).FillHeight().MinHeight(0).Clip().Children(func() {
+						s.chatFullColumn(c, k, activeW-feedW, rowH)
+					})
+					return
+				}
 				// An agent or an artifact in full stands in the Active column (full_active.go).
 				s.chatFullColumn(c, k, activeW, rowH)
 				return
