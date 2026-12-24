@@ -35,6 +35,7 @@ import {
   stripHostedSessionFlags,
   validHostedSessionId
 } from './hosted-bind'
+import type { HeldProbe } from './pid-held-probe'
 import {
   devinResumeCommand,
   devinSessionOfFile,
@@ -180,6 +181,12 @@ export interface GoldenCloneCapability {
   clone(goldenFile: string, instanceSessionDir: string): Promise<{ sessionRef: string }>
 }
 
+export interface PidHeldBind {
+  kind: 'pid-held'
+  /** `probe`: the processes as already read off the main thread (pid-held-probe.ts); absent, the resolver reads them itself and waits. */
+  resolveByPid: (pid: number | null, probe?: HeldProbe | null) => string | null
+}
+
 /**
  * How a terminal is bound to its session — deterministically, never by an
  * mtime guess (contract rule 3). spawnTracked dispatches on this, not on the
@@ -201,7 +208,7 @@ export interface GoldenCloneCapability {
 export type BindStrategy =
   | { kind: 'minted' }
   | { kind: 'named'; mint: () => string }
-  | { kind: 'pid-held'; resolveByPid: (pid: number | null) => string | null }
+  | PidHeldBind
   | { kind: 'exclusive-dir' }
 
 export interface Harness {
@@ -321,7 +328,7 @@ const CODEX: Harness = {
   id: 'codex',
   matches: HARNESS_CARDS.codex.matches,
   // The rollout the codex process holds open is its session.
-  bind: { kind: 'pid-held', resolveByPid: (pid) => resolveCodexRolloutByPid(pid) },
+  bind: { kind: 'pid-held', resolveByPid: (pid, probe) => resolveCodexRolloutByPid(pid, probe?.files) },
   // Stored ref is the rollout FILE path; the resume key is its session uuid.
   sessionField: 'codexSessionRef',
   resumeKey: (ref) => sessionIdFromRolloutPath(ref) ?? (UUID_RE.test(ref) ? ref : null),
@@ -408,7 +415,7 @@ const AGY: Harness = {
   id: 'agy',
   matches: HARNESS_CARDS.agy.matches,
   // The conversation the agy process holds a presence lock on (agy-bind.ts).
-  bind: { kind: 'pid-held', resolveByPid: (pid) => resolveAgyConversationByPid(pid) },
+  bind: { kind: 'pid-held', resolveByPid: (pid, probe) => resolveAgyConversationByPid(pid, probe?.files) },
   sessionField: 'agySessionId',
   // The id can arrive from persisted or mobile-originated node data and
   // reaches a shell line: only agy's closed UUID alphabet passes.
@@ -438,7 +445,7 @@ const DEVIN: Harness = {
   id: 'devin',
   matches: HARNESS_CARDS.devin.matches,
   // The session whose lock the Devin worker under the pane holds (devin-bind.ts).
-  bind: { kind: 'pid-held', resolveByPid: (pid) => resolveDevinSessionByPid(pid) },
+  bind: { kind: 'pid-held', resolveByPid: (pid, probe) => resolveDevinSessionByPid(pid, probe?.files, probe?.children) },
   sessionField: 'devinSessionId',
   // Persisted and mobile-originated values reach a shell line: Devin's slug alphabet only.
   resumeKey: (ref) => (validDevinSessionId(ref) ? ref : null),
@@ -472,7 +479,7 @@ function hostedHarness(id: HarnessId, sessionField: 'dshSessionId' | 'almaThread
   return {
     id,
     matches: HARNESS_CARDS[id].matches,
-    bind: { kind: 'pid-held', resolveByPid: (pid) => resolveHostedSessionByPid(id, pid) },
+    bind: { kind: 'pid-held', resolveByPid: (pid, probe) => resolveHostedSessionByPid(id, pid, probe?.files, probe?.children) },
     sessionField,
     // Persisted and mobile-originated values reach a shell line: the host's id alphabet only.
     resumeKey: (ref) => (validHostedSessionId(ref) ? ref : null),
