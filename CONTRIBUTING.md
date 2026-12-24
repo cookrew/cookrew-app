@@ -30,8 +30,8 @@ cd native && go test ./app -run '<TestName>'
 ```
 
 CI selects checks on `dev` based on the changed files. To confirm that native tests
-passed, check the `native` job's result. The release workflow runs typecheck and the
-JavaScript test suite alongside the build.
+passed, check the `native` job's result. Each release's commit also goes to `main`, where
+CI runs every test on every system beside the release.
 
 A bug fix should come with a test that would have caught it.
 

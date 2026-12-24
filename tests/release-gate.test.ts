@@ -108,13 +108,15 @@ describe('release.yml', () => {
 
   // Owner 2026-12-07: tests never hold a release; a failure is fixed in the next version. Until 2026-12-20
   // the builds waited for the suite, and a red test cost a version number that was tagged and never published.
-  it('the tests run beside the release and report: no job waits for them', () => {
-    expect(jobs.tests.if).toContain("startsWith(github.ref, 'refs/tags/')")
-    expect(runs(jobs.tests)).toContain('npm test')
-    expect(runs(jobs.tests)).toContain('npm run typecheck')
-    expect(runs(jobs.verify)).not.toContain('npm test')
-    expect(runs(jobs.verify)).not.toContain('npm run typecheck')
-    for (const [name, job] of Object.entries(jobs)) expect([job.needs ?? []].flat(), name).not.toContain('tests')
+  it('runs no test: main’s push of the same commit does, and reports', () => {
+    for (const [name, job] of Object.entries(jobs)) {
+      expect(runs(job), name).not.toContain('npm test')
+      expect(runs(job), name).not.toContain('npm run typecheck')
+    }
+    const ci = yaml.load(readFileSync('.github/workflows/ci.yml', 'utf8')) as { on: { push: { branches: string[] } }; jobs: Record<string, Job> }
+    expect(ci.on.push.branches).toContain('main')
+    expect(runs(ci.jobs.check)).toContain('npm test')
+    expect(runs(ci.jobs.check)).toContain('npm run typecheck')
   })
 
   it('a tag is refused before anything else unless it merges dev into main, with the history to tell', () => {

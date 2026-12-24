@@ -13,9 +13,8 @@
 // 0.8.50 and 0.8.191 were tagged and never published. Here a number is taken
 // only when its build can start; what lands on dev meanwhile goes into the next.
 //
-// TESTS DO NOT HOLD THE CUT. They run beside the release and report
-// (release.yml · tests); a red shard turns that run red and the release still
-// goes out. So `starved` below does not count them among what failed.
+// TESTS DO NOT HOLD THE CUT. They run on main's push of the same commit and
+// report there (ci.yml).
 //
 // A TAG IS NEVER MOVED OR DELETED: every clone's `git fetch --tags` refuses a
 // tag that changed. So a build that fails keeps its number; a release that only
@@ -60,8 +59,7 @@ export const RERUNS_MOST = 3
  */
 export function starved(run, jobs) {
   if (run.status !== 'completed' || run.conclusion !== 'failure' || (run.attempt ?? 1) > RERUNS_MOST) return false
-  // The tests report beside the release (release.yml · tests): theirs is not the release's failure.
-  const bad = jobs.filter((job) => job.conclusion !== 'success' && job.conclusion !== 'skipped' && !job.name.startsWith('tests ('))
+  const bad = jobs.filter((job) => job.conclusion !== 'success' && job.conclusion !== 'skipped')
   return bad.length > 0 && bad.every((job) => job.name.startsWith('build (macos') && job.conclusion === 'cancelled' && (job.steps ?? []).length === 0)
 }
 
@@ -146,7 +144,7 @@ function cut(version, bump) {
   git('push', '--quiet', 'origin', `v${version}`)
 }
 
-/** `plan`: what the cut would do, for the workflow: `go` and the dev commit its tests run on. Takes no number. */
+/** `plan`: what the cut would do, for the workflow: `go` and the dev commit it would cut. Takes no number. */
 async function planOnly() {
   const out = (line) => process.env.GITHUB_OUTPUT && appendFileSync(process.env.GITHUB_OUTPUT, `${line}\n`)
   for (let round = 0; round < 3; round += 1) {

@@ -67,10 +67,6 @@ describe('a release that lost only its macOS runner', () => {
     expect(decide({ ...quiet, lastStarved: true }).act).toBe('rerun')
   })
 
-  it('is still one when the tests beside it were red: they are not the release', () => {
-    expect(starved(failed, [mac, ...rest, { name: 'tests (4)', conclusion: 'failure', steps: [{}] }])).toBe(true)
-  })
-
   it('is not one whose build or checks failed, one a person cancelled, or one already tried enough', () => {
     expect(starved(failed, [mac, { name: 'verify', conclusion: 'failure', steps: [{}] }])).toBe(false)
     expect(starved(failed, [{ ...mac, steps: [{}, {}] }])).toBe(false)
