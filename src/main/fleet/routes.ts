@@ -81,7 +81,7 @@ function answerSnapshot(request: http.IncomingMessage, response: http.ServerResp
   }
   // Content-addressed: the compressed copy is kept under the hash, so a
   // dozen phones reloading one unchanged fleet compress it once.
-  sendBody(response, 200, headers, body, request.headers['accept-encoding'], { cacheKey: `fleet:${etag}` })
+  sendBody(response, 200, headers, body, request.headers['accept-encoding'], { cacheKey: `fleet:${etag}`, changing: true })
 }
 
 /**

@@ -213,6 +213,23 @@ describe('sendBody with brotli', () => {
     )
     expect(elapsedMs).toBeLessThan(5)
   })
+
+  it('keeps an asset packed while a changing body goes through its versions', () => {
+    const js = { 'content-type': 'text/javascript' }
+    const asset = { cacheKey: '/assets/index-feedface.js' }
+    sendBody(stubResponse().response, 200, js, BIG_JS, 'br', asset)
+    for (let version = 0; version < 40; version += 1) {
+      const { response, captured } = stubResponse()
+      const body = Buffer.from(JSON.stringify({ version, rows: 'agent '.repeat(400) }))
+      sendBody(response, 200, { 'content-type': 'application/json', etag: `"v${version}"` }, body, 'br', { cacheKey: `fleet:v${version}`, changing: true })
+      expect(captured.headers.etag).toBe(`"v${version}"`)
+      expect(brotliDecompressSync(Buffer.concat(captured.chunks)).equals(body)).toBe(true)
+    }
+    // Other bytes under the asset's name: the copy kept from before answers, so it was not packed again.
+    const { response, captured } = stubResponse()
+    sendBody(response, 200, js, Buffer.from('x'.repeat(5000)), 'br', asset)
+    expect(brotliDecompressSync(Buffer.concat(captured.chunks)).equals(BIG_JS)).toBe(true)
+  })
 })
 
 /**
