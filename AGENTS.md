@@ -13,7 +13,7 @@ Search the reports for what was **seen**, not for the file you suspect:
 
 ```bash
 grep -ril "<a word of the symptom>" postmortem/
-head -qn1 postmortem/2*.md        # every report, one line each
+grep -hm1 '^# ' postmortem/2*.md  # every report, one line each
 ```
 
 A bug that looks fixed already often comes back by another path. The report says which

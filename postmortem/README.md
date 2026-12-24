@@ -7,7 +7,7 @@ person or agent who meets the same thing.
 
 ```bash
 grep -ril "<a word of the symptom>" postmortem/
-head -qn1 postmortem/2*.md        # every report, one line each
+grep -hm1 '^# ' postmortem/2*.md  # every report, one line each
 ```
 
 There is no index and there are no numbers. Several agents write here at once: they would
