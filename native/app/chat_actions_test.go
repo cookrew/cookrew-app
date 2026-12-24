@@ -26,7 +26,7 @@ func gotItStore(t *testing.T) (*Store, *ui.Tester, FleetAgent, chan string, func
 	s.shell.chatTour = "done"
 	reads := make(chan string, 4)
 	s.src = &chatReadSource{deepSource: deep, reads: reads}
-	tt := ui.NewTester(s.View, 1180, 760)
+	tt := ui.NewTester(s.View, 1180, 960) // the last turn's keys stand in view under its card
 	atRest(t, s, tt)
 	a := chatAgentNamed(t, s, "Checker")
 	if !s.chatUnread(a) || !tt.HasText("Got it") || !tt.HasText("Reply") {
