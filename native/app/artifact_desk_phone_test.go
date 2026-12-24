@@ -26,8 +26,8 @@ func TestPhoneArtifactFeedbackKeepsComposerFocusedWhenPageResizes(t *testing.T) 
 		w, h := c.Size()
 		k := InkOf("", false)
 		ui.Box(c).Size(w, h).Children(func() {
-			top := s.artifactBar(c, k, card, w, 0)
-			s.artifactFeedbackRoom(c, k, card, w, h, top)
+			h -= s.artifactFoot(c, k, card, w, h)
+			s.artifactFeedbackRoom(c, k, card, w, h, 0)
 		})
 	}, 390, 700)
 	if err := tt.Click("Feedback · 1"); err != nil {

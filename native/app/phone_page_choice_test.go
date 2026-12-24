@@ -121,9 +121,10 @@ func TestPhoneHandoffOffersAnExplicitBrowserBeforeSignIn(t *testing.T) {
 		RegisterFonts()
 		k := InkOf(s.Skin, false)
 		card := *s.itemCard("c1")
-		top := s.handoffStrip(c, k, card, 320, 0)
-		At(ui.Box(c).Size(320, 400-top).Children(func() {
-			v.viewWith(c, k, "page", 320, 400-top, nil)
+		h := 400 - s.artifactFoot(c, k, card, 320, 400)
+		top := s.phonePageHandoffChoice(c, k, card, 320, 0)
+		At(ui.Box(c).Size(320, h-top).Children(func() {
+			v.viewWith(c, k, "page", 320, h-top, nil)
 		}), 0, float64(top))
 	}
 	tt := ui.NewTester(view, 320, 400)

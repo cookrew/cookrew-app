@@ -6,36 +6,9 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-const phoneDeskBarH = 44
-
 func deskPhone(c *ui.Context) bool {
 	w, _ := innerSize(c)
 	return phoneOS || w <= p6NarrowW
-}
-
-func (s *Store) phoneArtifactBar(c *ui.Context, k Ink, card Card, det *deskDetail, w, top float32) float32 {
-	shown := card.Artifact.Version
-	ui.Row(c.Key("artifact-phone-bar-"+card.ID)).Absolute().Left(0).Top(top).Size(w, phoneDeskBarH).
-		Padding(0, 8).Gap(4).AlignItems(ui.Center).Background(k.Paper2).Children(func() {
-		s.phoneDeskVersion(c, k, card, "‹", "Older version", shown-1, shown <= 1)
-		ui.Text(c, "v"+strconv.Itoa(shown)+" of "+strconv.Itoa(det.Head)).Font(Mono).FontSize(11).TextColor(k.Ink).NoWrap()
-		s.phoneDeskVersion(c, k, card, "›", "Newer version", shown+1, shown >= det.Head)
-		ui.Box(c).Grow(1).MinWidth(0)
-		if !s.artDesk.open[card.ID] {
-			label := "Feedback"
-			if n := deskOpenOn(det, shown); n > 0 {
-				label += " · " + strconv.Itoa(n)
-			}
-			phoneDeskKey(c, k, "artifact-feedback-"+card.ID, label, func() { s.openPhoneDesk(card.ID) })
-		}
-	})
-	return phoneDeskBarH
-}
-
-func (s *Store) phoneDeskVersion(c *ui.Context, k Ink, card Card, glyph, label string, n int, disabled bool) {
-	key := ui.Box(c.Key(label+"-"+card.ID)).Size(36, 44).Shrink(0).AlignItems(ui.Center).Justify(ui.Center).
-		KeepFocus().Label(label).Children(func() { ui.Text(c, glyph).Font(Sans).FontSize(18).TextColor(k.InkSoft) })
-	tapButton(key, k.Ink, k.R(12), disabled, func() { s.deskShow(card, n) })
 }
 
 func (s *Store) openPhoneDesk(id string) {
