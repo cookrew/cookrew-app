@@ -8,8 +8,8 @@ import (
 )
 
 // The one model list (shared/model-pick.ts) and the RTE dial's lines
-// (shared/route-view.ts · routeDialLines, routeDialInput, shortRoute). Pure;
-// equal to the TS on random input (tuning_oracle_test.go).
+// (shared/route-view.ts · routeDialLines, routeDialInput, shortRoute). Pure.
+// Both TS files still run in the daemon; no test compares the two.
 
 const directPrefix = "direct:"
 

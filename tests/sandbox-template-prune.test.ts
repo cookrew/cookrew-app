@@ -61,7 +61,8 @@ function host(extra: { vms?: number } = {}) {
   return { dir, running, run, left }
 }
 
-describe.skipIf(!python)('sandbox/host/template-prune.py', () => {
+// The script runs on the sandbox host, a Linux machine: it counts disk blocks, which Windows does not.
+describe.skipIf(!python || process.platform === 'win32')('sandbox/host/template-prune.py', () => {
   it('keeps the build a running sandbox booted from, and what its header names; the unused old one goes', () => {
     const h = host()
     const done = h.run('--running', h.running, '--apply')

@@ -1,7 +1,7 @@
 github.com/ProtonMail/go-crypto v1.4.1 h1:9RfcZHqEQUvP8RzecWEUafnZVtEvrBVL9BiF67IQOfM=
 github.com/ProtonMail/go-crypto v1.4.1/go.mod h1:e1OaTyu5SYVrO9gKOEhTc+5UcXtTUa+P3uLudwcgPqo=
-github.com/anvztor/mygo v0.10.1-0.20261223072305-fa1f3a012c69 h1:12aDM9F49aWdgwk7avFCftfSvzgps4JbO39hYpyU/Lk=
-github.com/anvztor/mygo v0.10.1-0.20261223072305-fa1f3a012c69/go.mod h1:Hw9sxdSQ4tHuehHw5Q6alR1qTS8kgv3oSFxEejg+7qo=
+github.com/anvztor/mygo v0.10.1-0.20261224221414-22363f7914f7 h1:g6wZnRDIUunWIv9sC9wv5H5hyvtHp+bx27oeT88v03A=
+github.com/anvztor/mygo v0.10.1-0.20261224221414-22363f7914f7/go.mod h1:Hw9sxdSQ4tHuehHw5Q6alR1qTS8kgv3oSFxEejg+7qo=
 github.com/charmbracelet/colorprofile v0.4.2 h1:BdSNuMjRbotnxHSfxy+PCSa4xAmz7szw70ktAtWRYrY=
 github.com/charmbracelet/colorprofile v0.4.2/go.mod h1:0rTi81QpwDElInthtrQ6Ni7cG0sDtwAd4C4le060fT8=
 github.com/charmbracelet/ultraviolet v0.0.0-20260303162955-0b88c25f3fff h1:uY7A6hTokHPJBHfq7rj9Y/wm+IAjOghZTxKfVW6QLvw=

@@ -6,9 +6,9 @@ import (
 	"unicode/utf16"
 )
 
-// A turn as the chat look reads it: src/renderer/src/chat-fold.ts, ported
-// (chatfold_oracle_test.go). A tool call's and a thought's `at` are offsets
-// into the reply in UTF-16 units, as the TS's strings count them.
+// A turn as the chat look reads it: src/renderer/src/chat-fold.ts, ported. A
+// tool call's and a thought's `at` are offsets into the reply in UTF-16 units,
+// as the TS's strings counted them.
 
 type ToolCall struct {
 	Tool   string   `json:"tool"`

@@ -11,8 +11,8 @@ import (
 
 // The room's words and pure rules (shared/room-chat.ts, shared/room.ts ·
 // parseRoomMessage/mentionsAgent, shared/rooms.ts · typedMembers,
-// shared/room-invite-time.ts · timeUntil), checked against the TypeScript
-// (p7_room_oracle_test.go, parity/oracle/p7-room.mjs). Shared by the owner's
+// shared/room-invite-time.ts · timeUntil). room.ts, room-chat.ts and rooms.ts
+// still run in the daemon; no test compares the two. Shared by the owner's
 // side (P7) and a member's (P6): call these, do not copy them.
 
 // p7RoomCopy is ROOM_CHAT_COPY.
@@ -98,6 +98,8 @@ func p7ChatErrorSentence(err, owner string) string {
 		return roomHarnessRefused
 	case "unchecked":
 		return c.Unchecked
+	case "still_running":
+		return roomStillRunning
 	case "not_granted":
 		return c.NotGranted
 	case "bad_address":

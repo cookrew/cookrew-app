@@ -3,8 +3,7 @@ package zoom
 import "math"
 
 // THE RENDERER'S CSS MOTION, AS NUMBERS (zoom.css, workspace-wall.css). Each
-// is what the stylesheet says; parity/oracle/motion-css.mjs reads the same
-// rules out of the stylesheets and has Chrome answer what they show at a time.
+// is what the stylesheet said, read out of Chrome at given times.
 
 // An avatar waiting blinks its red ring and its glyph (zoom.css · ink-blink:
 // 1.2s ease-in-out infinite, 50% at 0.2).

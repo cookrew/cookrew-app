@@ -13,8 +13,7 @@ import (
 
 // Deterministic role avatars (nodes/RoleAvatar.tsx): a saved role's name
 // hashes to a mirror-symmetric 7×7 pixel creature on the agent coins' 2.4px
-// grid, stamped on an ink-rimmed violet disc. Same name, same creature;
-// roleGrid equals the TS on random names (cards_oracle_test.go).
+// grid, stamped on an ink-rimmed violet disc. Same name, same creature.
 
 const (
 	roleCell = 2.4
@@ -91,7 +90,7 @@ func RoleAvatar(c *ui.Context, k Ink, name string, size float32) ui.Element {
 	})
 }
 
-// ── the CrIcon set (icons.tsx), as parity/oracle/cr-icons.mjs renders it ──
+// ── the CrIcon set (icons.tsx, rendered into cr-icons.json) ──
 
 //go:embed cr-icons.json
 var crIconData []byte

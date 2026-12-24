@@ -17,6 +17,7 @@ import { sanitizeInput, sanitizePaste } from '../shared/cast-input'
 import { closingMessage } from '../shared/trace-blocks'
 import type { BoardSnapshot } from './board-index'
 import type { BrowserInstance } from './browser-instance'
+import { STILL_RUNNING, type StopAnswer } from './stop-turn'
 import type { StreamService } from './stream-service'
 import { machineCopy } from '../shared/machine-words'
 import { readJson, respondJson } from './mobile-http'
@@ -88,8 +89,8 @@ export interface WatchHost {
   note(noteId: string): { name: string; content: string } | null
   /** Make a new agent from the words, as the prompt box does; its id. */
   makeAgent(words: string): Promise<string>
-  /** The Esc byte to a terminal; false when nothing is running there. */
-  stop(terminalId: string): Promise<boolean>
+  /** Stop a running turn, and what became of it (stop-turn.ts). */
+  stop(terminalId: string): Promise<StopAnswer>
   /** An agent, not a bare shell: words typed into a shell are commands. */
   speaksTo(terminalId: string): boolean
   /** A menu is on its screen, read or not: words and Enter would pick the cursor row. */
@@ -664,8 +665,10 @@ export async function handleWatchRoutes(ctx: WatchRequest): Promise<boolean> {
 
   const stop = path.match(/^\/api\/watch\/card\/([^/]+)\/stop$/)
   if (stop && method === 'POST') {
-    const stopped = await current.stop(decodeURIComponent(stop[1]))
-    respondJson(response, stopped ? 200 : 404, stopped ? { ok: true } : { error: 'Terminal not running' })
+    const answer = await current.stop(decodeURIComponent(stop[1]))
+    if (answer === 'not_running') respondJson(response, 404, { error: 'Terminal not running' })
+    else if (answer === 'still_running') respondJson(response, 409, { error: STILL_RUNNING })
+    else respondJson(response, 200, { ok: true, stop: answer })
     return true
   }
 

@@ -427,14 +427,14 @@ describe('consumer dispatch needs native file finality (Sol r3 P0-5)', () => {
 // ---------------------------------------------------------------------------
 
 describe('completeTurn maps the parser outcome (Sol r3 P1-7, P1-8)', () => {
-  it('outcome failed → state failed with reason "agent aborted/errored"', async () => {
+  it('outcome failed → state failed with reason "its turn ended on a model error"', async () => {
     const service = new DispatchService(deps())
     await dispatchAndSettle(service)
     service.completeTurn('dsp-1', { turnIndex: 4, outcome: 'failed', reply: 'partial output' })
     expect(service.get('dsp-1')).toMatchObject({
       state: 'failed',
       turnIndex: 4,
-      error: 'agent aborted/errored'
+      error: 'its turn ended on a model error'
     })
   })
 

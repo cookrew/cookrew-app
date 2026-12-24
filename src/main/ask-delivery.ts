@@ -25,7 +25,7 @@ import { paneInputs } from './pane-input'
 import { ASK_EXIT, ASK_REMEDY, classifyDelivery, type AskOutcome } from '../shared/ask-outcome'
 import { promptLanded } from './dispatch'
 import { multiplexer, sessionNameFor } from './pty'
-import { awaitTranscriptReply } from './ask-transcript-reply'
+import { awaitTranscriptReply, stillWorkingLine } from './ask-transcript-reply'
 import type { TurnRecord } from '../shared/turn'
 
 /** Long enough for a resubmitted turn to register with the tracker. */
@@ -212,7 +212,9 @@ export async function deliverAndConfirm(input: {
   if (report.outcome === 'dropped' && busyBefore) throw midTurnDelivery(input.agentName)
   if (report.outcome !== 'completed') throw new DeliveryError(report.outcome, input.agentName)
   const own = input.history ? await awaitTranscriptReply(input.history, input.prompt, sentAt) : null
-  return { outcome: report.outcome, reply: own ?? screen, submitRetries: report.submitRetries }
+  const working = own === null && input.history ? stillWorkingLine(input.history(), input.prompt, sentAt, input.agentName, Date.now()) : null
+  const reply = own ?? (working === null ? screen : `${working}\n\n${screen}`)
+  return { outcome: report.outcome, reply, submitRetries: report.submitRetries }
 }
 
 /**

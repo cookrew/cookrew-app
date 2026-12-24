@@ -120,11 +120,17 @@ func (s *Store) chatReadOnSend(id, text string) {
 // chatActionRow is a block's ↩ Reply and ✓ Got it, Reply first. A running agent offers Reply
 // alone, outlined: its turn is not over, so a word to it is a nudge, not the next thing to do.
 func (s *Store) chatActionRow(c *ui.Context, k Ink, a FleetAgent, read, reply bool) {
-	if !read && !reply {
+	again := s.chatCanTryAgain(a)
+	if !read && !reply && !again {
 		return
 	}
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		chatActionButton(c, k, "chat-reply-"+a.ID, "reply", "Reply", read, func() { s.chatPick(a, true) })
+		if again {
+			chatActionButton(c, k, "chat-again-"+a.ID, "again", "Try again", true, func() { s.chatTryAgain(a) }).Label("Try again: " + a.Name)
+		}
+		if read || reply {
+			chatActionButton(c, k, "chat-reply-"+a.ID, "reply", "Reply", read && !again, func() { s.chatPick(a, true) })
+		}
 		if read {
 			chatActionButton(c, k, "chat-got-it-"+a.ID, "check", "Got it", false, func() { s.chatGotIt(a) })
 		}
@@ -247,6 +253,7 @@ var chatGlyphPaths = map[string]string{
 	"copy":    `<rect x="5.6" y="5.6" width="8" height="8" rx="1.8"/><path d="M10.4 3.2 V3 Q10.4 2.4 9.6 2.4 H4 Q2.4 2.4 2.4 4 V9.6 Q2.4 10.4 3.2 10.4"/>`,
 	"copyall": `<path d="M2.6 4 H13.4 M2.6 8 H13.4 M2.6 12 H9"/>`,
 	"forward": `<path d="M9.8 3.6 L13.4 7.2 L9.8 10.8"/><path d="M13.1 7.2 H6.8 Q2.6 7.2 2.6 11.4 V12.6"/>`,
+	"again":   `<path d="M12.6 8a4.6 4.6 0 1 1-1.4-3.3"/><path d="M12.8 2.6v2.6h-2.6"/>`,
 	"stop":    `<rect x="4" y="4" width="8" height="8" rx="1.5"/>`,
 }
 

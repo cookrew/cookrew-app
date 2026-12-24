@@ -39,14 +39,21 @@ beforeEach(() => {
   jwk = keys.publicKey.export({ format: 'jwk' }) as Record<string, unknown>
   clock = 1_800_000_000_000
 })
-afterEach(() => rmSync(dir, { recursive: true, force: true }))
+const servers: ReturnType<typeof createMcpOAuth>[] = []
+afterEach(async () => {
+  // A registration is written off its request: a write still on its way would land in the folder being removed.
+  await Promise.all(servers.splice(0).map((one) => one.saved()))
+  rmSync(dir, { recursive: true, force: true })
+})
 
 let n = 0
 function server(signedIn: string | null = 'anna') {
-  return createMcpOAuth({
+  const made = createMcpOAuth({
     issuer: ISSUER, apiOrigin: API, file: path.join(dir, 'clients.json'), sign: signClaims,
     signedIn: () => signedIn, now: () => clock, token: (bytes) => `t${++n}`.padEnd(Math.min(bytes, 30), 'x')
   })
+  servers.push(made)
+  return made
 }
 
 /** A client registered, consented to by anna, and its code exchanged: the access token. */
@@ -122,13 +129,13 @@ describe('the authorization server', () => {
     expect(as.register({ redirect_uris: [REDIRECT] }, '10.0.0.1')).toMatchObject({ status: 429, error: 'slow_down' })
     const other = as.register({ redirect_uris: [REDIRECT] }, '10.0.0.2')
     if (!('body' in other)) throw new Error('refused')
-    await new Promise((r) => setTimeout(r, 50))
+    await as.saved()
     expect(Object.keys(JSON.parse(readFileSync(path.join(dir, 'clients.json'), 'utf8')))).toHaveLength(11)
     clock += 25 * 60 * 60 * 1000
     expect(as.register({ redirect_uris: [REDIRECT] }, '10.0.0.3')).toMatchObject({ status: 201 })
     const gone = as.authorize(new URLSearchParams({ client_id: other.body.client_id, redirect_uri: REDIRECT }), 'anna')
     expect(gone).toMatchObject({ error: 'invalid_client' })
-    await new Promise((r) => setTimeout(r, 50))
+    await as.saved()
     expect(Object.keys(JSON.parse(readFileSync(path.join(dir, 'clients.json'), 'utf8')))).toHaveLength(1)
   })
 

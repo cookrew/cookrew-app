@@ -1,3 +1,4 @@
+// See postmortem/2026-12-25-work-held-by-a-name-nobody-wears.md.
 import { mkdtempSync } from 'node:fs'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'

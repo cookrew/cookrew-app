@@ -11,7 +11,7 @@ import (
 // The global prompt's small rules (prompt/send-plan.ts, prompt-words.ts,
 // extras-pref.ts, SentToast.tsx, face-tip.ts, launch-pref.ts,
 // NewAgentTune.tsx, shared/launch-tune.ts, shared/new-agent-pick.ts).
-// Checked against the TS (prompt_oracle_test.go).
+// The shared/ ones still run in the daemon; no test compares the two.
 
 // sendPlanKind is what Enter (or Send) does with the box's words.
 type sendPlan struct {

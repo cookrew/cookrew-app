@@ -462,6 +462,30 @@ describe('empty finals and parser outcomes (Sol r3 P1-7, P1-8)', () => {
   })
 })
 
+describe("ownTurnMoving: is this brief's own turn open and moving", () => {
+  const MIN = 60_000
+  const waits = (yes: boolean) => (): boolean => yes
+  it('an open turn with a recent line moves; a quiet one only while the agent waits on something', () => {
+    const { tracker } = fixture()
+    const at = Date.now() - 30 * MIN
+    tracker.replaceHistory('term-1', [record({ final: undefined, startedAt: at + 5, endedAt: Date.now() - MIN })])
+    expect(tracker.ownTurnMoving('term-1', 'do the task', at, waits(false))).toBe(true)
+    tracker.replaceHistory('term-1', [record({ final: undefined, startedAt: at + 5, endedAt: Date.now() - 20 * MIN })])
+    expect(tracker.ownTurnMoving('term-1', 'do the task', at, waits(false))).toBe(false)
+    expect(tracker.ownTurnMoving('term-1', 'do the task', at, waits(true))).toBe(true)
+    tracker.disposeAll()
+  })
+  it('a finished turn, or another turn on the same agent, does not', () => {
+    const { tracker } = fixture()
+    const at = Date.now() - 12 * MIN
+    tracker.replaceHistory('term-1', [record({ final: true, startedAt: at + 5, endedAt: Date.now() })])
+    expect(tracker.ownTurnMoving('term-1', 'do the task', at, waits(true))).toBe(false)
+    tracker.replaceHistory('term-1', [record({ final: undefined, prompt: 'something else', startedAt: at + 5, endedAt: Date.now() })])
+    expect(tracker.ownTurnMoving('term-1', 'do the task', at, waits(true))).toBe(false)
+    tracker.disposeAll()
+  })
+})
+
 describe('hasFinalAnswer — the sweep-side finality probe (Sol r3 P0-6, payload per r4 P0-3)', () => {
   it('returns the matching record PAYLOAD — identity and outcome, not a bare yes', () => {
     const { tracker } = fixture()

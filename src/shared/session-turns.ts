@@ -7,6 +7,7 @@
 // phase and for agents without a session file. Reconciling against the file
 // also handles truncation — after /rewind the rewound turns disappear.
 
+import { endedOnModelError, modelFailureOf, type ModelErrorEntry } from './claude-failure'
 import { createTurnInputsProof, type TurnInputs } from './turn-inputs'
 import type { TurnRecord } from './turn'
 
@@ -136,7 +137,7 @@ export function commandRecordText(entry: PromptEntryLike): string | null {
     .join('\n')
 }
 
-interface SessionEntry extends PromptEntryLike {
+interface SessionEntry extends PromptEntryLike, Omit<ModelErrorEntry, 'message' | 'type'> {
   timestamp?: string
   message?: { content?: unknown; stop_reason?: string | null }
   /** An `attachment` record's body: `queued_command` hands words to a running turn (claude-queue.ts). */
@@ -472,7 +473,7 @@ export function createSessionTurnAccumulator(): SessionTurnAccumulator {
         // Same submission — collapse: adopt the continuation prompt/identity,
         // keep the accumulated reply and timestamps. A resend REOPENS the
         // exchange, so any finality the superseded sibling earned is dropped.
-        const { final: _reopened, outcome: _outcome, ...kept } = last
+        const { final: _reopened, outcome: _outcome, failure: _failure, ...kept } = last
         turns[turns.length - 1] = {
           ...kept,
           prompt: step.id.prompt,
@@ -507,22 +508,23 @@ export function createSessionTurnAccumulator(): SessionTurnAccumulator {
       // nonempty reply text is NOT completion evidence (the same record keeps
       // extending with later tool/result entries).
       //
-      // FAILURE outcomes (Sol r3 P1): an ERRORED Claude turn writes no marker
-      // — the tail simply never gets its end_turn — so it stays open until
-      // the next-user boundary closes it (finality with outcome absent, i.e.
-      // done: fabricating failure from silence would violate
-      // quiet-is-non-terminal). An INTERRUPTED one does write its own: see
-      // stoppedByOwner below. More from the agent after that reopens the turn.
-      // Codex (`turn_aborted`) and pi ('aborted'/'error'/'length') write
-      // native failure markers; theirs are classified in trace-blocks.ts.
+      // FAILURE outcomes: a turn the model service failed ends on Claude's own
+      // record of it (endedOnModelError), an INTERRUPTED one on another (see
+      // stoppedByOwner below). More from the agent after either reopens the
+      // turn. Codex (`turn_aborted`) and pi ('aborted'/'error'/'length') have
+      // markers of their own, classified in trace-blocks.ts.
+      const failed = endedOnModelError(entry)
+      // An error after a finished answer (seen in the same instant as its
+      // end_turn) takes nothing back: the answer stands.
+      if (failed && current.final === true && current.outcome === undefined && current.reply.trim().length > 0) return
       const reply = assistantText(entry)
       const closed = entry.message?.stop_reason === 'end_turn'
-      const { final: _open, outcome: _outcome, ...rest } = current
+      const { final: _open, outcome: _outcome, failure: _failure, ...rest } = current
       turns[turns.length - 1] = {
         ...rest,
         endedAt,
         reply: reply !== null ? reply.slice(0, MAX_REPLY_CHARS) : current.reply,
-        ...(closed ? { final: true } : {})
+        ...(failed ? { final: true, outcome: 'failed' as const, failure: modelFailureOf(entry) } : closed ? { final: true } : {})
       }
       return
     }

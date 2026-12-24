@@ -716,12 +716,11 @@ func (r *syncingReplySource) ReplySeen(_ context.Context, _ string, rec source.T
 // the dock used to send TurnSeen after the navigation hook returned.
 func TestChatHITLAvatarOnlyNavigates(t *testing.T) {
 	noUndo(t)
-	s, deep, pump, cancel := deepStore(t)
+	reads := make(chan string, 4)
+	s, _, pump, cancel := deepStoreAs(t, func(deep *deepSource) source.Source { return &chatReadSource{deepSource: deep, reads: reads} })
 	defer cancel()
 	pump("the activities", func() bool { return len(s.Activity) > 0 })
 	s.shell.chatTour = "done"
-	reads := make(chan string, 4)
-	s.src = &chatReadSource{deepSource: deep, reads: reads}
 	tt := ui.NewTester(s.View, 1180, 760)
 	atRest(t, s, tt)
 	a := chatAgentNamed(t, s, "Checker")

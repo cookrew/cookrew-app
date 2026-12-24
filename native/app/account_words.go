@@ -12,8 +12,8 @@ import (
 
 // The account's sentence builders, ported one for one from account-store.ts,
 // provider-store.ts, SeatsTab.tsx, shared/seats.ts, shared/account-v2.ts and
-// shared/account-requests.ts. account_copy_oracle_test.go runs each against
-// its TypeScript original.
+// shared/account-requests.ts. The shared/ ones still run in the daemon; no
+// test compares the two.
 
 var placeholder = regexp.MustCompile(`\{(\w+)\}`)
 

@@ -180,6 +180,9 @@ function absorbedAnswers(record: TurnRecord, prompt: string, since: number): boo
   return record.absorbed?.some((taken) => taken.at >= since && promptAnswersDispatch(taken.words, prompt)) === true
 }
 
+/** How long an open turn's file may stay quiet and still count as moving: Claude writes nothing during a foreground command, and allows one ten minutes. */
+const OWN_TURN_QUIET_MS = 15 * 60_000
+
 /** The record answers the dispatch armed at `cutoff`: it opened with its brief since then, or took it in mid-turn. */
 function answersDispatch(record: TurnRecord, prompt: string, cutoff: number): boolean {
   return (record.startedAt >= cutoff && promptAnswersDispatch(record.prompt, prompt)) || absorbedAnswers(record, prompt, cutoff)
@@ -692,7 +695,7 @@ export interface CompletedTurn {
    * carries one. Absent = 'done' — the field arrives in a parallel parser
    * lane and every consumer must tolerate its absence. The dispatch listener
    * maps it to the record's terminal state (done → done, failed → failed
-   * with reason 'agent aborted/errored', interrupted → interrupted).
+   * with reason 'its turn ended on a model error', interrupted → interrupted).
    */
   outcome?: 'done' | 'failed' | 'interrupted'
 }
@@ -2036,6 +2039,19 @@ export class TurnTracker extends EventEmitter {
   }
 
   /**
+   * Is the turn answering (prompt, armedAt) open and still moving? Its last
+   * line is under OWN_TURN_QUIET_MS old, or `waits` says the agent holds a
+   * running subagent or monitor. Asked of THIS brief's own turn, never of the
+   * agent's newest: a brief that never landed is not kept alive by other work.
+   */
+  ownTurnMoving(terminalId: string, prompt: string, armedAt: number, waits: () => boolean): boolean {
+    const cutoff = armedAt - DISPATCH_ARM_SLACK_MS
+    const own = this.liveHistory(terminalId).findLast((record) => answersDispatch(record, prompt, cutoff))
+    if (own === undefined || own.final === true) return false
+    return Date.now() - own.endedAt < OWN_TURN_QUIET_MS || waits()
+  }
+
+  /**
    * Match (and expire) a scrape-emitted latency observation against the
    * durable record that closes a dispatch (Sol r4 P1). Identity, in order of
    * strength: the record uuid a reconcile stamped onto the observation, else
@@ -2407,6 +2423,11 @@ export class TurnTracker extends EventEmitter {
     // falls to zero, which is the leaked-flag failure a revert already paid
     // for once. Cards get the hint through list(); the drain must not.
     return this.tracked.get(terminalId)?.phase
+  }
+
+  /** When the turn on this terminal's screen began, by the tracker's clock; 0 with none. */
+  turnBegan(terminalId: string): number {
+    return this.tracked.get(terminalId)?.turnStartedAt ?? 0
   }
 
   /** The multiplexer's guess for a mirrorless terminal, asked for by name. */
@@ -4012,6 +4033,13 @@ export class TurnTracker extends EventEmitter {
     if (activity) this.emit('activity', activity)
   }
 
+  /** Why the last turn failed, on an agent at rest on it. */
+  private failureAtRest(terminalId: string, phase: TurnPhase): Pick<TerminalActivity, 'failure'> {
+    if (phase !== 'replied' && phase !== 'idle') return {}
+    const failure = this.histories.get(terminalId)?.at(-1)?.failure
+    return failure === undefined ? {} : { failure }
+  }
+
   private activityOf(terminalId: string): TerminalActivity | null {
     const t = this.tracked.get(terminalId)
     if (!t) return null
@@ -4103,6 +4131,7 @@ export class TurnTracker extends EventEmitter {
       turnCount: this.historyCount(terminalId),
       turnStartedAt: inTurn ? t.turnStartedAt : null,
       ...(t.phase === 'replied' && t.replyStartedAt > 0 ? { replyStartedAt: t.replyStartedAt } : {}),
+      ...this.failureAtRest(terminalId, t.phase),
       turnStartLine: inTurn ? t.turnStartLine : null,
       // ONE combined tmux round-trip for both fields (optional-called; fakes
       // may not implement it). Deliberately NOT gated off during a turn: the

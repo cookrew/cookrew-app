@@ -11,8 +11,7 @@ import (
 // M17 · zoom/remote-machine.ts: another machine's compact cards (its watch's
 // cards route) read as this machine's own views, and the calls a card makes
 // there. Nothing trusts the other machine's shape: a card it cannot use is
-// left out, an answer that is not one is nil. Checked against the TS
-// (m17_oracle_test.go).
+// left out, an answer that is not one is nil.
 
 type RemoteItem struct {
 	ID      string `json:"id"`

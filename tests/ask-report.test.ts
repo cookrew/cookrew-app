@@ -1,0 +1,133 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { AgentNotices, NOTICES_PER_HOUR, NOTICE_GATHER_MS, NOTICE_RETRY_MS, NOTICE_TRIES, type NoticeSent } from '../src/main/agent-notice'
+import { REPORT_REPLY_MAX, lineOf, reportText } from '../src/main/ask-report'
+import { persistedRecord, type DispatchRecord } from '../src/main/dispatch'
+import { cmdTell } from '../src/main/socket-server'
+
+const record = (more: Partial<DispatchRecord> = {}): DispatchRecord => ({
+  id: 'abcdef12-0000', agentId: 'b', agentName: 'Remy', workspaceId: 'w', state: 'done', via: 'herdr', createdAt: 1, updatedAt: 2, ...more
+})
+
+describe('what an asker is told', () => {
+  it('names the agent, the line and how it ended, with the start of the reply', () => {
+    const text = reportText(record({ line: 'L738', reply: `Sorted.${'x'.repeat(2000)}` }), 'Board Sorter')
+    expect(text).toContain('Board Sorter, L738 (dispatch abcdef12) has answered')
+    expect(text).toContain('Sorted.')
+    expect(text).toContain('cookrew check "Board Sorter"')
+    expect(text.length).toBeLessThan(REPORT_REPLY_MAX + 200)
+  })
+
+  it('says a failure is one, and an interruption is unknown, never lost', () => {
+    expect(reportText(record({ state: 'failed', error: 'context-full' }), 'Remy')).toContain('failed: context-full')
+    const cut = reportText(record({ state: 'interrupted', error: 'interrupted: the app restarted while this dispatch was open' }), 'Remy')
+    expect(cut).toContain('is unknown')
+    expect(cut).toContain('Look before you ask again')
+  })
+
+  it('finds the board line a brief names', () => {
+    expect(lineOf('work on L738 (do not add another)')).toBe('L738')
+    expect(lineOf('[from: Atlas] see XL738, fix/L738-x, HTML5')).toBeNull()
+  })
+
+  it('keeps the asker with the row only when a report is wanted', () => {
+    expect(persistedRecord(record({ origin: 'a' }))).not.toHaveProperty('origin')
+    expect(persistedRecord(record({ origin: 'a', report: 'owed', line: 'L1', reply: 'x' }))).toMatchObject({ origin: 'a', report: 'owed', line: 'L1', hasReply: true })
+  })
+})
+
+describe('a message from Cookrew to an agent', () => {
+  let sent: string[]
+  let rest: boolean
+  let there: boolean
+  let answer: NoticeSent
+  let notices: AgentNotices
+  beforeEach(() => {
+    vi.useFakeTimers()
+    sent = []
+    rest = true
+    there = true
+    answer = 'sent'
+    notices = new AgentNotices({
+      exists: () => there,
+      atRest: () => rest,
+      send: async (_id, text) => {
+        if (answer === 'sent') sent.push(text)
+        return answer
+      },
+      setTimer: (fn, ms) => setTimeout(fn, ms),
+      now: () => Date.now()
+    })
+  })
+  afterEach(() => vi.useRealTimers())
+  const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms)
+
+  it('gathers what comes close together into one, a key once', async () => {
+    const delivered = vi.fn()
+    notices.post({ to: 'a', key: '1', text: 'one', delivered })
+    notices.post({ to: 'a', key: '2', text: 'two', delivered })
+    notices.post({ to: 'a', key: '1', text: 'one again', delivered })
+    await pass(NOTICE_GATHER_MS)
+    expect(sent).toEqual(['two\n\none again'])
+    expect(delivered).toHaveBeenCalledTimes(2)
+  })
+
+  it('waits for the end of a turn, and forgets what the agent found out meanwhile', async () => {
+    rest = false
+    notices.post({ to: 'a', key: '1', text: 'one' })
+    notices.post({ to: 'a', key: '2', text: 'two' })
+    await pass(10 * 60_000)
+    expect(sent).toEqual([])
+    notices.withdraw('a', '1')
+    rest = true
+    await pass(NOTICE_RETRY_MS)
+    expect(sent).toEqual(['two'])
+  })
+
+  it('sends an agent only so many an hour; the rest go when the hour allows', async () => {
+    for (let n = 0; n < NOTICES_PER_HOUR + 3; n++) {
+      notices.post({ to: 'a', key: `${n}`, text: `${n}` })
+      await pass(NOTICE_GATHER_MS)
+    }
+    expect(sent).toHaveLength(NOTICES_PER_HOUR)
+    await pass(60 * 60_000)
+    expect(sent).toHaveLength(NOTICES_PER_HOUR + 1)
+    expect(sent.at(-1)).toBe('12\n\n13\n\n14')
+  })
+
+  it('tells the sender when the agent is gone or cannot be reached, and stops', async () => {
+    const undelivered = vi.fn()
+    answer = 'failed'
+    notices.post({ to: 'a', key: '1', text: 'one', undelivered })
+    await pass(NOTICE_GATHER_MS + NOTICE_TRIES * NOTICE_RETRY_MS)
+    expect(undelivered).toHaveBeenCalledTimes(1)
+    there = false
+    notices.post({ to: 'a', key: '2', text: 'two', undelivered })
+    await pass(NOTICE_GATHER_MS)
+    expect(undelivered).toHaveBeenCalledTimes(2)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('keeps a message the agent cannot take just now, for as long as that lasts', async () => {
+    answer = 'later'
+    notices.post({ to: 'a', key: '1', text: 'one' })
+    await pass(NOTICE_GATHER_MS + 20 * NOTICE_RETRY_MS)
+    answer = 'sent'
+    await pass(NOTICE_RETRY_MS)
+    expect(sent).toEqual(['one'])
+  })
+})
+
+describe('cookrew tell', () => {
+  const request = (more: object = {}) => ({ id: '1', cmd: 'tell', args: ['card-1', 'a new red'], flags: { key: 'run-9' }, terminalId: null, ...more }) as unknown as Parameters<typeof cmdTell>[0]
+  it('posts a job’s words to a card by id, and says when there is none', () => {
+    const tellAgent = vi.fn((id: string) => id === 'card-1')
+    expect(cmdTell(request(), { tellAgent })).toContain('Posted')
+    expect(tellAgent).toHaveBeenCalledWith('card-1', 'run-9', 'a new red')
+    expect(() => cmdTell(request({ args: ['Remy', 'x'] }), { tellAgent })).toThrow('nothing was sent')
+  })
+
+  it('is not for an agent in a pane, and needs a key', () => {
+    expect(() => cmdTell(request({ terminalId: 't1' }), {})).toThrow('cookrew ask')
+    expect(() => cmdTell(request({ flags: {} }), {})).toThrow('Usage')
+  })
+})

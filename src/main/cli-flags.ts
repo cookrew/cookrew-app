@@ -19,6 +19,7 @@ export const BOOLEAN_CLI_FLAGS: ReadonlySet<string> = new Set([
   'help',
   'new',
   'no-wait',
+  'report',
   'rotate'
 ])
 

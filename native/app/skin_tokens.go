@@ -1,9 +1,8 @@
 package app
 
 // skin-look.ts · paletteOf, skinSwatch and sumiTokens. The views read the
-// tokens from tokens.json (parity/oracle/skins.mjs); these are the same
-// arithmetic, so the oracle can check the port value by value and the sheet
-// can draw each skin's swatch.
+// tokens from tokens.json; these are the same arithmetic, so the sheet can
+// draw each skin's swatch.
 
 func isDrawnSkin(id string) bool {
 	_, ok := skinLooks[id]

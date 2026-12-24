@@ -1021,7 +1021,7 @@ describe('sweep — nothing holds an agent’s slot forever', () => {
     expect(service.get('dsp-1')).toMatchObject({
       state: 'failed',
       turnIndex: 4,
-      error: 'agent aborted/errored'
+      error: 'its turn ended on a model error'
     })
   })
 
@@ -1032,6 +1032,24 @@ describe('sweep — nothing holds an agent’s slot forever', () => {
     expect(service.sweep()).toEqual(['dsp-1'])
     expect(service.get('dsp-1')?.state).toBe('interrupted')
     expect(service.get('dsp-1')?.error).toMatch(/no outcome within/i)
+  })
+
+  it('spares a dispatch whose own turn still moves, whatever the status feed says', async () => {
+    let moving = true
+    const asked: unknown[] = []
+    const { service, tick } = aging({
+      agentStatus: () => 'idle',
+      ownTurnMoving: (...args) => {
+        asked.push(args)
+        return moving
+      }
+    })
+    await dispatchAndSettle(service)
+    tick(TEN_MINUTES + 1)
+    expect(service.sweep()).toEqual([])
+    expect(asked).toEqual([['agent-1', PROMPT, START]])
+    moving = false
+    expect(service.sweep()).toEqual(['dsp-1'])
   })
 
   it('the working spare stands when hasFinalAnswer is not wired', async () => {

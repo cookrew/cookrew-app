@@ -10,9 +10,9 @@ import (
 
 // THE GATE WALK (shared/gate-walk.ts) and its words (gate-sheet-copy.ts,
 // shared/marketplace-copy.ts). The sheet draws gateWalk(scene) and nothing
-// else; every sentence is read from mkt-copy.json, which
-// parity/oracle/teams.mjs --write cuts from the TypeScript tables, and
-// teams_oracle_test.go checks against them.
+// else; every sentence is read from mkt-copy.json, cut once from the TypeScript
+// tables. Nothing writes it again: change a sentence in it, and in
+// shared/marketplace-copy.ts where the daemon says it too.
 
 //go:embed mkt-copy.json
 var mktCopyData []byte
@@ -305,5 +305,5 @@ func mktN(key string, n int) string {
 }
 
 // tsw marks words copied from a component's own file (a path under
-// src/renderer/src); mkt_copy_test.go finds each one there.
+// src/renderer/src, gone since).
 func tsw(file, text string) string { _ = file; return text }

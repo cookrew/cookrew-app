@@ -13,7 +13,7 @@ import (
 // browser card reads it (address-bar.ts, BrowserLayer.tsx · shortUrl): its
 // href, host and pathname. The WHATWG URL Standard's basic parser for the
 // special schemes and for opaque ones, without a base; ok is false where
-// `new URL` throws. Checked against Node's URL (url_whatwg_oracle_test.go).
+// `new URL` throws. Checked against Node's URL (browser_tabs_oracle_test.go).
 type webURL struct {
 	scheme   string
 	hostname string

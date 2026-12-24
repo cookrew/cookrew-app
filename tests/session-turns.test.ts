@@ -187,6 +187,31 @@ describe('parseSessionTurns', () => {
     })
   })
 
+  // The record Claude writes when it gives up on a model error, its text made up here.
+  describe('a turn the model service failed', () => {
+    const failed = (at: string, stop: string): string =>
+      JSON.stringify({ ...JSON.parse(assistant([text('API Error: made up')], at, stop)), isApiErrorMessage: true, error: 'server_error' })
+    it('is over, and says how', () => {
+      const [turn] = parseSessionTurns([user('go', T('00:00')), assistant([text('working on it')], T('00:01'), 'tool_use'), failed(T('00:02'), 'stop_sequence')])
+      expect(turn).toMatchObject({ final: true, outcome: 'failed', reply: 'API Error: made up' })
+    })
+    it('a cut Claude goes on from by itself stays open', () => {
+      const [turn] = parseSessionTurns([user('go', T('00:00')), failed(T('00:01'), 'tool_use')])
+      expect(turn.final).toBeUndefined()
+      expect(turn.outcome).toBeUndefined()
+    })
+    it('takes nothing back from an answer already finished', () => {
+      const [turn] = parseSessionTurns([user('go', T('00:00')), assistant([text('Done.')], T('00:01'), 'end_turn'), failed(T('00:01'), 'stop_sequence')])
+      expect(turn).toMatchObject({ final: true, reply: 'Done.' })
+      expect(turn.outcome).toBeUndefined()
+    })
+    it('more from the agent reopens it', () => {
+      const [turn] = parseSessionTurns([user('go', T('00:00')), failed(T('00:01'), 'stop_sequence'), assistant([text('back')], T('00:09'), 'tool_use')])
+      expect(turn.final).toBeUndefined()
+      expect(turn.outcome).toBeUndefined()
+    })
+  })
+
   it('keeps the LAST assistant text as the reply', () => {
     const turns = parseSessionTurns([
       user('do it', T('00:00')),

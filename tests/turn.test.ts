@@ -266,6 +266,7 @@ describe('sentPromptOnScreen', () => {
   const box = (...words: string[]): string[] => [rule, ...words, rule, '  ⏵⏵ bypass permissions on (shift+tab to cycle)']
   const sent = ['❯ 现在的消息是否不带时间 ？要不要带？', '  ⎿  Queued · ctrl+enter to send now', '· Razzmatazzing… (1h 8m 14s · ↓ 123.5k tokens)']
 
+  // See postmortem/2026-12-23-unsent-drafts-shown-as-sent-messages.md.
   it('reads the sent prompt, not what stands in the input box', () => {
     for (const words of ['❯\u00a0Press up to edit queued messages', '❯\u00a0a draft', '❯ a draft', '❯\u00a0']) {
       expect(sentPromptOnScreen([...sent, ...box(words)].join('\n'))).toBe('现在的消息是否不带时间 ？要不要带？')

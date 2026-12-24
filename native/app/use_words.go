@@ -11,8 +11,8 @@ import (
 )
 
 // Where a machine's screen stands, and what to do next (shared/remote-access.ts),
-// in the words of shared/machine-words.ts. Checked against the renderer's own
-// by parity/oracle/use.mjs (use_oracle_test.go).
+// in the words of shared/machine-words.ts. Both still run in the daemon; no
+// test compares the two.
 
 // machineWord is machine-words.ts · machineWord.
 func machineWord(platform string) string {

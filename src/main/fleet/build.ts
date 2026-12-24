@@ -163,6 +163,7 @@ function agentRow(
   memory.set(node.id, { phase: verdict.phase, source: verdict.source, since })
 
   const words = input.lastSaid?.get(node.id)
+  const failure = verdict.phase === 'thinking' || verdict.phase === 'waiting' ? undefined : words?.failure
   const said = saidAtOf(verdict, activity, history, words?.at)
 
   const live = verdict.source === 'live' ? activity : undefined
@@ -174,7 +175,7 @@ function agentRow(
   const model = modelName(input.tuning(node.id)?.model)
   const turns = Math.max(history.length, activity?.turnCount ?? 0)
   // EVERY input the row below reads, so the row may be kept: add to one, add to both.
-  const key = [node, attachments, history, verdict.phase, verdict.source, since, said, words, title, prompt, message, status, model, turns]
+  const key = [node, attachments, history, verdict.phase, verdict.source, since, said, words, title, prompt, message, failure, status, model, turns]
   return rows.agent(node, key, () => ({
     id: node.id,
     name: line(node.name, scrub) ?? node.id,
@@ -188,6 +189,8 @@ function agentRow(
     ...(words ? saidRow(words, scrub) : {}),
     task: taskLine({ title, brief: node.brief, prompts: promptsOf(prompt, history) }, scrub),
     reply: replyLine(message, scrub) ?? (inFlight && verdict.phase === 'waiting' ? replyLine(last?.reply, scrub) : null),
+    ...(failure !== undefined ? { failure } : {}),
+    ...(failure !== undefined && words?.goesOnAt !== undefined ? { goesOnAt: words.goesOnAt } : {}),
     status: statusVerb(status, scrub),
     turns,
     attachments,

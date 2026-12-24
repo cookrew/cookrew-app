@@ -32,6 +32,7 @@ type accountSource struct {
 	patches  []map[string]any
 	updated  []string
 	nodeErr  error // what UpdateNode answers, after recording the patch
+	untimed  bool  // its turns do not say when they were
 }
 
 func (a *accountSource) Input(_ context.Context, id, data string) error {
@@ -165,6 +166,15 @@ func (a *accountSource) transcript(id string) ([]json.RawMessage, bool) {
 	var f transcriptFile
 	json.Unmarshal(raw, &f)
 	t := f.Terminals[id]
+	if a.untimed {
+		for i, b := range t.Blocks {
+			var fields map[string]json.RawMessage
+			json.Unmarshal(b, &fields)
+			delete(fields, "startedAt")
+			delete(fields, "endedAt")
+			t.Blocks[i], _ = json.Marshal(fields)
+		}
+	}
 	return t.Blocks, t.Final
 }
 

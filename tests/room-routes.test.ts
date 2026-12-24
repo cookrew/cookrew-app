@@ -1,4 +1,5 @@
 import type http from 'node:http'
+import type { StopAnswer } from '../src/main/stop-turn'
 import { EventEmitter } from 'node:events'
 import { PassThrough, Readable } from 'node:stream'
 import { describe, expect, it, vi } from 'vitest'
@@ -166,8 +167,8 @@ function room(options: { guests?: string[]; ask?: (prompt: string) => Promise<st
     dispatch: dispatched
   })
   const viewDoor: RoomDoor = options.canvas ? { service, gate, cards, workspaceId: () => (roomCard === null ? null : ownerOf(roomCard) ?? null) } : { service, gate, cards }
-  // A Stop from the room's feed: the Esc the app would send (index.ts), recorded here.
-  const stopped = vi.fn(async (_terminalId: string) => true)
+  // A Stop from the room's feed: what the app found became of it (stop-turn.ts).
+  const stopped = vi.fn(async (_terminalId: string): Promise<StopAnswer> => 'stopped')
   const loosed: RoomDoor = options.loose ? { ...viewDoor, loose: () => pile, stop: stopped } : viewDoor
   // A member's make (room-make.ts): what was asked is recorded; `live` stands for the sandbox's running agents.
   const made: RoomMakeAsk[] = []
@@ -1228,7 +1229,14 @@ describe('the room shares the sandbox’s Active board (owner 2026-12-20)', () =
     expect((await say(r, { loose: 'menu', terminalId: 't-agent', answer: { menu: 'm-1', act: { kind: 'keys', seq: 'rm -rf' } } })).status).toBe(400)
     expect(json(await say(r, menu))).toEqual({ ok: true })
     expect(answered).toHaveBeenCalledWith('t-agent', { menu: 'm-1', act: { kind: 'row', index: 0 } })
-    expect((await say(r, { loose: 'stop', terminalId: 't-agent' })).status).toBe(200)
+    // Only a turn that stopped is told to the room.
+    r.stopped.mockResolvedValueOnce('still_running')
+    const refused = await say(r, { loose: 'stop', terminalId: 't-agent' })
+    expect([refused.status, json(refused)]).toEqual([409, { error: 'still_running' }])
+    r.stopped.mockResolvedValueOnce('unknown')
+    expect(json(await say(r, { loose: 'stop', terminalId: 't-agent' }))).toEqual({ ok: true, stop: 'unknown' })
+    expect(r.pile.list('w-main').acts.map((a) => a.act)).toEqual(['answered'])
+    expect(json(await say(r, { loose: 'stop', terminalId: 't-agent' }))).toEqual({ ok: true, stop: 'stopped' })
     expect(r.stopped).toHaveBeenCalledWith('t-agent')
     // Said as the member, never as the body says.
     expect(r.pile.list('w-main').acts.map((a) => `${a.who} ${a.act} ${a.words ?? ''}`.trim())).toEqual([`${GUEST} answered Yes`, `${GUEST} stopped`])

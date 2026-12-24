@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"github.com/cookrew/cookrew-app/native/core/console"
+	"github.com/cookrew/cookrew-app/native/core/source"
 	"sort"
 	"time"
 )
@@ -36,7 +37,11 @@ type FleetAgent struct {
 	Said   string `json:"said,omitempty"`
 	SaidBy string `json:"saidBy,omitempty"`
 	// Turns is how many it has completed (shared/fleet.ts · turns).
-	Turns       int               `json:"turns"`
+	Turns int `json:"turns"`
+	// Failure is why its last turn failed, while it rests on it (shared/fleet.ts · failure).
+	Failure *source.TurnFailure `json:"failure,omitempty"`
+	// GoesOnAt, beside a failure, is when its own schedule wakes it (shared/fleet.ts · goesOnAt); nil when nothing will.
+	GoesOnAt    *float64          `json:"goesOnAt,omitempty"`
 	Attachments []FleetAttachment `json:"attachments"`
 	// MadeBy is the room member who made it (shared/fleet.ts · madeBy); "" for the owner's own.
 	MadeBy string `json:"madeBy,omitempty"`
@@ -269,7 +274,7 @@ func (m *Machine) Says() string {
 	return "Not answering yet."
 }
 
-// Fixture is parity/oracle/fleet.mjs's answer: the demo cast.
+// Fixture is the demo cast, as the React renderer once answered it.
 type Fixture struct {
 	Machines []Machine       `json:"machines"`
 	Canvas   json.RawMessage `json:"canvas"`

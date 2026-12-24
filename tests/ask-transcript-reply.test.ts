@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { deliverAndConfirm, type DeliveryDeps } from '../src/main/ask-delivery'
-import { promptMatches, transcriptReply } from '../src/main/ask-transcript-reply'
+import { promptMatches, stillWorkingLine, transcriptReply } from '../src/main/ask-transcript-reply'
 import type { TurnRecord } from '../src/shared/turn'
 
 // Live 2026-12-18: a blocking `cookrew ask` to a Telegram liaison ran seven
@@ -65,6 +65,25 @@ describe('deliverAndConfirm answers from the transcript, the screen only as fall
       history: () => [turn({ startedAt: since, endedAt: since + 10 })]
     })
     expect(result.reply).toBe('posted as #204540')
+  })
+
+  it('says so when the turn is still open: the screen is not an answer', async () => {
+    let turns = 4
+    const since = Date.now()
+    const result = await deliverAndConfirm({
+      terminalId: 't1',
+      agentName: 'Builder',
+      prompt: SENT,
+      deliver: async () => {
+        turns += 1
+        return 'half a screen'
+      },
+      observe: observe(() => turns),
+      history: () => [turn({ startedAt: since, endedAt: since + 10, final: undefined, reply: '' })]
+    })
+    expect(result.reply.split('\n')[0]).toBe('(Builder is still working: this is not its answer, only its screen so far)')
+    expect(result.reply).toContain('half a screen')
+    expect(stillWorkingLine([turn({ final: undefined })], SENT, 1_000, 'Builder', 1_000 + 11 * 60_000)).toContain('after 11 min')
   })
 
   it('keeps the screen diff when the agent has no transcript turn', async () => {

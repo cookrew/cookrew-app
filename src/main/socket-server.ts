@@ -140,6 +140,8 @@ export interface SocketServerDeps {
    * silently falling back to a blocking ask the caller did not ask for.
    */
   dispatch?: DispatchService
+  /** An asker that wanted a report (`ask --report`) looked for itself after the end: nothing more to tell it. */
+  reportHeard?: (askerId: string, dispatchId: string) => void
   /**
    * The conductor's view of a card `cookrew recruit --prompt` just made
    * (recruit-delivery.ts): the brief waits for the harness's input prompt and
@@ -226,6 +228,8 @@ export interface SocketServerDeps {
    */
   browserAnyWorkspace?: (args: string[], terminalId: string) => boolean
   notify: (message: string) => void
+  /** Posts what a job of this machine has to say to an agent (agent-notice.ts); false when there is no such card. */
+  tellAgent?: (cardId: string, key: string, text: string) => boolean
   /** Debug helper: capture the app window to a PNG, returns the file path. */
   captureWindow: () => Promise<string>
   /** Debug helper: inject real input events into the app window. */
@@ -540,6 +544,8 @@ async function dispatch(sent: CliRequest, deps: SocketServerDeps): Promise<strin
       return cmdFork(request, deps)
     case 'preset':
       return cmdPreset()
+    case 'tell':
+      return cmdTell(request, deps)
     case 'notify':
       requireOrch(request, deps)
       deps.notify(args.join(' '))
@@ -1476,6 +1482,9 @@ function cmdListAll(deps: SocketServerDeps): string {
   return lines.join('\n')
 }
 
+/** What an asker that wants a report is told to do meanwhile. */
+const REPORT_TOLD = 'you get a message when it ends; no need to wait or look'
+
 export async function cmdAsk(request: CliRequest, deps: SocketServerDeps): Promise<string> {
   const [name, prompt] = request.args
   if (!name) throw new Error(`Usage: cookrew ask "Agent Name" "prompt" | cookrew ask "Agent" - <<'EOF' (brief on stdin) | cookrew ask "Agent" --raw "bytes"`)
@@ -1540,20 +1549,22 @@ export async function cmdAsk(request: CliRequest, deps: SocketServerDeps): Promi
   // connect, which is how an all-quiet gets declared over agents that never
   // started. A dispatch id did not exist when the previous turn ended, so it
   // cannot match it. Correct by construction rather than by careful timing.
+  const report = Boolean(request.flags.report)
+  if (report && !request.flags['no-wait']) throw new Error('--report goes with --no-wait: an ask that waits gets its answer here.')
   if (request.flags['no-wait']) {
     if (!deps.dispatch) throw new Error('--no-wait needs the dispatch engine, which is not wired')
     // queue: a busy agent (answering another dispatch, or the owner typing in its
     // box) gets the message as soon as it is free, instead of a `busy` the sender
     // must loop on (owner 12-07: "消息要照发").
-    const result = await deps.dispatch.dispatch(target.id, { text: signPrompt(me.name, prompt), origin: me.id, queue: true })
+    const result = await deps.dispatch.dispatch(target.id, { text: signPrompt(me.name, prompt), origin: me.id, queue: true, ...(report ? { report } : {}) })
     const body = result.body as { dispatchId?: string; error?: string; queued?: boolean; position?: number }
     if (result.status !== 202 || !body.dispatchId) {
       throw new Error(body.error ?? `dispatch refused (${result.status})`)
     }
     if (body.queued === true) {
-      return `${body.dispatchId}\n(queued — ${target.name} is busy; it gets this as soon as it is free (#${body.position ?? 1} in line). Do not resend. Await: cookrew dispatch ${body.dispatchId})`
+      return `${body.dispatchId}\n(queued — ${target.name} is busy; it gets this as soon as it is free (#${body.position ?? 1} in line). Do not resend. ${report ? REPORT_TOLD : `Await: cookrew dispatch ${body.dispatchId}`})`
     }
-    return `${body.dispatchId}\n(started — await it with: cookrew dispatch ${body.dispatchId})`
+    return `${body.dispatchId}\n(started — ${report ? REPORT_TOLD : `await it with: cookrew dispatch ${body.dispatchId}`})`
   }
 
   // Same verified path the phone uses — the order lives in deliverAndConfirm.
@@ -1660,6 +1671,7 @@ function cmdDispatch(request: CliRequest, deps: SocketServerDeps): string {
   if (result.status !== 200) {
     throw new Error((result.body as { error?: string }).error ?? 'no such dispatch')
   }
+  if (['done', 'failed', 'interrupted'].includes(String((result.body as { state?: unknown }).state))) heardByAsker(dispatchId, request, deps)
   const record = result.body as {
     state: string
     agentName?: string
@@ -1675,6 +1687,17 @@ function cmdDispatch(request: CliRequest, deps: SocketServerDeps): string {
   if (record.hasReply) lines.push('reply recorded')
   if (record.error) lines.push(record.error)
   return lines.join(' · ')
+}
+
+/** The asker has just read how it ended: the message it asked for would only say so again. */
+function heardByAsker(dispatchId: string, request: CliRequest, deps: SocketServerDeps): void {
+  const record = deps.dispatch?.get(dispatchId)
+  if (record?.report !== 'owed' || record.origin === undefined || !request.terminalId) return
+  try {
+    if (self(request, deps).id === record.origin) deps.reportHeard?.(record.origin, dispatchId)
+  } catch {
+    // A caller nobody knows heard nothing on the asker's behalf.
+  }
 }
 
 function cmdCheck(request: CliRequest, deps: SocketServerDeps): string {
@@ -2688,6 +2711,24 @@ export async function cmdRole(request: CliRequest, deps: SocketServerDeps): Prom
   }
 }
 
+const TELL_MAX = 4000
+
+/**
+ * `cookrew tell <card id> --key <key> "text"`: a job of this machine (a CI watch) has something
+ * to say to one agent. By card id only, since a name may have changed; gathered, held while the
+ * agent works, capped and never doubled by key (agent-notice.ts). It speaks as Cookrew, so an
+ * agent in a pane, which has its own name, uses `cookrew ask`.
+ */
+export function cmdTell(request: CliRequest, deps: Pick<SocketServerDeps, 'tellAgent'>): string {
+  const [cardId, text] = request.args
+  const key = request.flags.key
+  if (request.terminalId) throw new Error('cookrew tell is for a job outside any pane; an agent uses cookrew ask.')
+  if (!cardId || !text?.trim() || typeof key !== 'string' || !key) throw new Error('Usage: cookrew tell <card id> --key <key> "text"')
+  if (!deps.tellAgent) throw new Error('This Cookrew cannot tell an agent anything yet.')
+  if (!deps.tellAgent(cardId, key, text.trim().slice(0, TELL_MAX))) throw new Error(`No agent has the card id ${cardId}; nothing was sent.`)
+  return 'Posted: it goes in once the agent is at rest.'
+}
+
 function cmdPreset(): string {
   return [
     'Available agent presets (use as `--preset "Name"` for `cookrew recruit`):',
@@ -2698,7 +2739,7 @@ function cmdPreset(): string {
 export const HELP_TEXT = `Cookrew — an open-source spatial workspace for AI agents.
 
 Usage (\`crew\` is the short name: \`crew list\` = \`cookrew list\`):
-  (flags go anywhere; --new --no-wait --all --canvas --help --rotate --disabled never take a value)
+  (flags go anywhere; --new --no-wait --report --all --canvas --help --rotate --disabled never take a value)
   cookrew list                                  List connected agents, notes, and browsers
   cookrew list --workspace [<name>]             Every card in your workspace (or the one named)
   cookrew ask "Agent" "prompt"                  Send a prompt to any agent in your workspace, wait for the reply
@@ -2707,10 +2748,13 @@ Usage (\`crew\` is the short name: \`crew list\` = \`cookrew list\`):
   cookrew ask "Agent" --raw "bytes"             Send raw input (\\n or \\r Enter, \\t Tab, \\e ESC, \\xNN byte)
   cookrew check "Agent"                         Read the agent's current terminal output
   cookrew ask "Agent" "prompt" --no-wait        Dispatch without blocking; prints a dispatchId
+      --report                                  and one message to you when it ends, with the start of the reply: end
+                                                your turn meanwhile, do not poll (needs --no-wait)
   cookrew ask "Agent" - <<'EOF'                 A lone - reads the brief from stdin, byte for byte: the shell
     brief with \`backticks\`, $(…), $VARS, !      runs nothing inside a QUOTED heredoc. Prefer it for any brief
   EOF                                           with code in it (--no-wait may sit anywhere)
   cookrew dispatch <dispatchId>                 What became of THAT dispatch (id-correlated)
+  cookrew tell <card id> --key <key> "text"     For a job outside any pane: one message to that agent, once it is at rest
   cookrew status ["Agent"]                      Busy/idle from the TURN TRACKER, not herdr:
                                                 thinking | waiting (blocked on you) | replied
                                                 (turn ENDED, needs a fresh dispatch) | idle

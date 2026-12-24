@@ -4,7 +4,6 @@ import "math"
 
 // stage/deck.ts's pure half (P1): which way a released drag settles, where a
 // card stands for its offset, and which agents the pager shows.
-// Oracle: parity/oracle/p1-deck.mjs.
 
 const (
 	p1DeckGap      = 16.0 // DECK_GAP: px between a card and its neighbour

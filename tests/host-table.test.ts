@@ -1,3 +1,4 @@
+import { lookup } from 'node:dns/promises'
 import { createHash, randomBytes } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { bootAuthSite, Client, desktopDevice, PASSWORD } from './support/auth-site-harness'
@@ -133,6 +134,9 @@ describe('a hosted table', () => {
  * THE HOST'S KIT AND ITS TEMPLATE (note-site/host-kit.mjs, host-blackjack.mjs): an agent's script
  * hosts blackjack on the Note host with no account; two people play a round against the dealer.
  */
+// The kit asks by name, and Windows knows localhost but no name under it.
+const named = await lookup('note.localhost').then(() => true, () => false)
+
 describe('blackjack hosted by an agent', () => {
   it('never deals one card twice in a round', async () => {
     const { createBlackjack } = await import('../note-site/host-blackjack.mjs')
@@ -153,7 +157,7 @@ describe('blackjack hosted by an agent', () => {
     }
   })
 
-  it('is opened from its ticket, deals hands only their owners see, and settles the round', async () => {
+  it.skipIf(!named)('is opened from its ticket, deals hands only their owners see, and settles the round', async () => {
     const { mkdtempSync, readFileSync, rmSync } = await import('node:fs')
     const { tmpdir } = await import('node:os')
     const path = await import('node:path')

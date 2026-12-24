@@ -6,6 +6,7 @@
 // output quiescence ends it. These helpers are pure so they can be unit
 // tested without a PTY.
 
+import type { TurnFailure } from './claude-failure'
 import type { WaitChoice } from './wait-choice'
 
 /**
@@ -116,6 +117,8 @@ export interface TerminalActivity {
   turnStartedAt: number | null
   /** Start of the exchange that supplied a completed reply, when known. */
   replyStartedAt?: number
+  /** Why the agent's last turn failed, while it rests on it (TurnRecord.failure). */
+  failure?: TurnFailure
   /**
    * The dispatch whose answer the CURRENT armed stamp awaits, when work
    * arrived over the API — the card wears it so a running dispatch is
@@ -162,7 +165,8 @@ export interface TurnRecord {
   /**
    * The parser has POSITIVE evidence this exchange is over: a next user
    * message exists past it, or the harness wrote an explicit end-of-turn
-   * marker (Claude: stop_reason "end_turn"). Absent/false = the turn may
+   * marker (Claude: stop_reason "end_turn", or its record of a stop or of a
+   * model error). Absent/false = the turn may
    * still be running — an assistant text block followed by a tool call
    * looks exactly like a finished reply until the tool result lands.
    * Billing-grade consumers (dispatch completion) must require true;
@@ -179,12 +183,13 @@ export interface TurnRecord {
    * absent-on-a-final-record means done, which keeps every historical ledger
    * row (none of which carry the field) reading as the success it was, and
    * matches the tracker's absent-final-is-done treatment. Claude's own
-   * "[Request interrupted by user…]" line → 'interrupted'. It writes no
-   * end_turn on an errored turn, so that shape is a tail that stays open until
-   * the next-user boundary closes it (as done — no failure evidence to report).
+   * "[Request interrupted by user…]" line → 'interrupted', and its record of a
+   * model error it gave up on (`isApiErrorMessage`) → 'failed'.
    * Quiet is still non-terminal; only positive native evidence lands here.
    */
   outcome?: 'done' | 'failed' | 'interrupted'
+  /** Why a failed turn failed, when the harness's own record says (claude-failure.ts). Only beside outcome 'failed'. */
+  failure?: TurnFailure
   /**
    * WHAT REACHED THE AGENT INSIDE THIS TURN, PROVED (shared/turn-inputs.ts).
    * `single`: its session lines show it is one prompt's own exchange, closed

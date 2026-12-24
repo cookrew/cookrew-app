@@ -10,8 +10,8 @@ import (
 // The brush an agent's status is written with: src/renderer/src/zoom/
 // ink-marks.ts, ported for the marks a face's status draws (the shell's
 // prompt, the working and waiting rings, done's tick, offline's z). The path
-// strings are the TS's to the character (ink_oracle_test.go), so a face can
-// be re-inked for any agent's seed and any size's weight.
+// strings are the TS's to the character, so a face can be re-inked for any
+// agent's seed and any size's weight.
 
 type pt struct{ x, y, p float64 }
 

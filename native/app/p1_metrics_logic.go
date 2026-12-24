@@ -8,7 +8,8 @@ import (
 )
 
 // event-log.ts's panel half (P1): METRIC_ORDER, latencyRows over shared/stats.ts
-// · latencyStats, and formatDuration. Oracle: parity/oracle/p1-metrics.mjs.
+// · latencyStats, and formatDuration. shared/stats.ts still runs in the daemon; no
+// test compares the two.
 
 // p1MetricOrder is METRIC_ORDER: the buckets in display order.
 var p1MetricOrder = []struct{ Key, Label string }{

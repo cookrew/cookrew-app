@@ -25,22 +25,14 @@ export const EXIT_SOFTWARE = 70
 
 export async function runUp(config: RelayConfig, version: string, io: UpIo, turn: RelayTurn | null = null): Promise<number> {
   const server = createRelayServer({ config, version, log: io.log, turn: turn?.desk ?? null })
-  let bound: RelayAddresses
-  try {
-    bound = await server.start()
-  } catch (error) {
-    io.err(`cookrew-relay: ${error instanceof Error ? error.message : String(error)}`)
-    await server.stop()
-    return EXIT_SOFTWARE
-  }
-  io.log(`cookrew-relay ${version} up as ${config.node.id} (${config.publicOrigin})`)
-  io.log(`listening ${JSON.stringify(bound)}`)
-  turn?.supervisor.start()
-
+  // Heard before anything says it is up: whoever reads "listening" and stops the relay at once
+  // is answered with a clean stop, not with the process killed under its lines.
+  let up = false
   let offs: readonly (() => void)[] = []
-  const signal = await new Promise<RelaySignal>((resolve) => {
+  const stopped = new Promise<RelaySignal>((resolve) => {
     offs = [
       io.onSignal('SIGHUP', () => {
+        if (!up) return
         server.reloadTls()
         turn?.supervisor.reload()
       }),
@@ -48,6 +40,21 @@ export async function runUp(config: RelayConfig, version: string, io: UpIo, turn
       io.onSignal('SIGINT', () => resolve('SIGINT'))
     ]
   })
+  let bound: RelayAddresses
+  try {
+    bound = await server.start()
+  } catch (error) {
+    io.err(`cookrew-relay: ${error instanceof Error ? error.message : String(error)}`)
+    await server.stop()
+    offs.forEach((off) => off())
+    return EXIT_SOFTWARE
+  }
+  io.log(`cookrew-relay ${version} up as ${config.node.id} (${config.publicOrigin})`)
+  io.log(`listening ${JSON.stringify(bound)}`)
+  turn?.supervisor.start()
+  up = true
+
+  const signal = await stopped
   io.log(`${signal}: stopping — waiting up to ${config.limits.shutdownGraceMs} ms for exchanges in flight`)
   await Promise.all([server.stop(), turn?.supervisor.stop()])
   offs.forEach((off) => off())

@@ -21,8 +21,7 @@ import (
 //	auth-gate.ts       REAUTH_COPY, machineSentence, reauthMessage, tokenFromInput, connectCodeFromInput
 //	ReauthAccountEntry.tsx refusalLine
 //
-// account_security_oracle_test.go runs every one of them against the
-// TypeScript (parity/oracle/security.mjs), with random non-ASCII input.
+// Of these only account-v2.ts still runs, in the daemon; no test compares the two.
 
 func init() {
 	for k, v := range map[string]string{

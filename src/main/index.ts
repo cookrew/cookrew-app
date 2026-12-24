@@ -55,7 +55,8 @@ import {
   defaultDispatchRegistry,
   readDispatchRecords,
   readDispatchTombstones,
-  turnDetails
+  turnDetails,
+  type DispatchRecord
 } from './dispatch'
 import { HerdrHostMultiplexer, HERDR_SESSION } from './herdr-host-multiplexer'
 import { refuseSelfHostedLaunch } from './self-host-guard'
@@ -281,6 +282,9 @@ import {
 import { isCodexCommand, resolveCodexRolloutByPid, validCodexSessionRef } from './codex-bind'
 import { codexRolloutToFollow } from './codex-lineage'
 import { harnessLaunchLine } from './harness-launch'
+import { AgentNotices } from './agent-notice'
+import { reportText } from './ask-report'
+import { signPrompt } from '../shared/ask-sender'
 import { asBoardSpeaker, speakerNote } from './board-speaker'
 import { boardApi, boardBase, boardLines, boardName, boardPrompt, boardUrl, ensureBoardCard, postBoardOp, repointBoardCards } from './todo-board'
 import { AppCardSeeds, ensureAppCards } from './app-cards'
@@ -334,6 +338,7 @@ import { agentVersionProbe, buildAgentPage } from './agents-page'
 import { supportFor, unsupported, type PerHarness } from '../shared/harness-support'
 import { canRestoreExact as exactGate, isRefOwned, sessionOnDisk } from './recover-gate'
 import { blocksResume, holderOf, liveSessionHolders, planHeldSessionFork } from './claude-live-session'
+import { createTurnStopper } from './stop-turn'
 import { SubagentReader, subagentFileOf } from './subagents'
 import { parseSubagentStreamId } from '../shared/subagents'
 import { SubagentSweep, type SweepCard } from './subagent-sweep'
@@ -400,6 +405,7 @@ import { fileLedger, SANDBOX_LEDGER_FILE } from './sandbox-host/ledger'
 import { fsBootDir, runSandboxBoot, SANDBOX_BOOT_VAR, sandboxSeedOf } from './sandbox-boot'
 import { createMachineCredit } from './fleet/machine-credit'
 import { fleetMachineChanged } from './fleet/mount'
+import { statefulCards } from './fleet/sources'
 import { createShareSender } from './sandbox-share/sender'
 import { createShareSink } from './sandbox-share/sink'
 import { createShareUploads } from './sandbox-share/uploads'
@@ -3574,6 +3580,26 @@ const paneRows = async (terminalId: string): Promise<string | null> => {
   return mux?.capture(name) ?? null
 }
 
+/** The pane as it stands: its mirror, every byte received parsed, else what the multiplexer reads. */
+const paneNow = async (terminalId: string): Promise<string | null> => (await ptys.get(terminalId)?.settledViewport()) ?? paneRows(terminalId)
+
+/** A Stop, checked (stop-turn.ts): the room's, and another machine's or a watch's on a card here. */
+const stopTurn = createTurnStopper({
+  running: (id) => {
+    const phase = turns.phaseOf(id) ?? turns.backendPhaseFor(id)
+    return phase === 'thinking' || phase === 'waiting'
+  },
+  // Running with no mirror (after a restart) it gets one, as an answer to its menu does; asleep it stays asleep.
+  ready: async (id) => ptys.get(id) !== undefined || (turns.runningWithoutMirror().includes(id) && (await wakeAgent(id)) !== undefined),
+  screen: paneNow,
+  press: async (id) => {
+    const session = ptys.get(id)
+    return session !== undefined && (await ownerSubmit(session, '\u001b', { keyboard: true })).ok
+  },
+  lastTurn: (id) => turns.history(id).at(-1),
+  turnBegan: (id) => turns.turnBegan(id)
+})
+
 /** Rows a permission box may run to on a narrow pane: a long command, wrapped at a phone's 43 columns. */
 const BOX_HISTORY_ROWS = 600
 
@@ -4539,11 +4565,8 @@ function sandboxRoom(): RoomDoor | null {
             return ref?.kind === 'file' ? ref : null
           }
         })),
-        // A Stop from the room's feed (room/room-loose.ts): the one Esc, as the owner's keyboard sends it.
-        stop: async (terminalId) => {
-          const session = ptys.get(terminalId)
-          return session ? (await ownerSubmit(session, '\u001b', { keyboard: true })).ok : false
-        }
+        // A Stop from the room's feed (room/room-loose.ts).
+        stop: stopTurn
       }
     : null
   sandboxRoomMade = { door: shared }
@@ -6262,6 +6285,60 @@ function watchSessionTurns(
 const DISPATCH_CAPTURE_LINES = 2000
 
 /**
+ * MESSAGES COOKREW SENDS AN AGENT BY ITSELF (agent-notice.ts): the end of an ask it wanted
+ * reported; anything else that must reach a card posts here too. They go in as a dispatch
+ * without an asker, so none is ever reported back.
+ */
+const agentNotices = new AgentNotices({
+  exists: (id) => store.nodeAcrossWorkspaces(id)?.node.kind === 'terminal',
+  atRest: (id) => {
+    const phase = turns.phaseOf(id) ?? noteActivity.get(id)?.phase
+    return phase !== 'thinking' && phase !== 'waiting' && !dispatchService.hasOpenDispatch(id)
+  },
+  send: async (id, text) => {
+    const { status, body } = await dispatchService.dispatch(id, { text: signPrompt('Cookrew', text) })
+    // Busy, or the person is typing in its box: not now.
+    if (status === 409) return 'later'
+    if (status !== 202) return 'failed'
+    // The delivery leg may run as long as the turn: a refusal shows at once, in a second or two.
+    const dispatchId = String(body.dispatchId)
+    await Promise.race([dispatchService.settled(dispatchId), new Promise((resolve) => setTimeout(resolve, NOTICE_LANDS_MS).unref())])
+    return dispatchService.get(dispatchId)?.state === 'failed' ? 'failed' : 'sent'
+  },
+  setTimer: (fn, ms) => setTimeout(fn, ms).unref(),
+  now: () => Date.now(),
+  log: (message) => console.error(message)
+})
+const NOTICE_LANDS_MS = 15_000
+const OWED_REPORTS_AFTER_MS = 60_000
+/** An ask that ended while nobody could be told is still news for this long after a restart. */
+const REPORT_FRESH_MS = 24 * 60 * 60_000
+const reportKey = (dispatchId: string): string => `ask:${dispatchId}`
+let askReportsOpen = false
+
+/** `ask --report`: its asker is told how it ended, once. Before the app is ready the row keeps the debt. */
+function askEnded(record: DispatchRecord): void {
+  if (!askReportsOpen || record.origin === undefined) return
+  const told = (): void => dispatchService.reportTold(record.id)
+  agentNotices.post({
+    to: record.origin,
+    key: reportKey(record.id),
+    text: reportText(record, store.nodeAcrossWorkspaces(record.agentId)?.node.name ?? record.agentName),
+    delivered: told,
+    undelivered: told
+  })
+}
+
+/** What ended while the app was going down or away. */
+function tellOwedReports(): void {
+  askReportsOpen = true
+  for (const record of dispatchService.owedReports()) {
+    if (Date.now() - record.updatedAt > REPORT_FRESH_MS) dispatchService.reportTold(record.id)
+    else askEnded(record)
+  }
+}
+
+/**
  * The attach-free dispatch engine (v4 §3, on v5 tracking). Every dep is a
  * narrow function so the engine never learns what a PtySession is — the whole
  * point of the route is that the target has no terminal open on it.
@@ -6395,12 +6472,18 @@ const dispatchService = new DispatchService({
       }
     })
   },
+  owedReport: (record) => askEnded(record),
   // The cable between the asking agent and this one lights at delivery and
   // at the answer; only CLI-minted dispatches carry the asker.
   signal: (moment) => void cableSignals.emit(moment),
   // The sweep must not spare a stuck-working agent whose durable final
   // answer already exists — status may hold, never outrank the row.
   hasFinalAnswer: (agentId, prompt, armedAt) => turns.hasFinalAnswer(agentId, prompt, armedAt),
+  // An agent herdr calls idle while its own file still moves, or while it waits on a subagent or monitor.
+  ownTurnMoving: (agentId, prompt, armedAt) =>
+    turns.ownTurnMoving(agentId, prompt, armedAt, () =>
+      statefulCards(subagentSweep.snapshot(), subagentSweep.monitorsSnapshot(), Date.now()).has(agentId)
+    ),
   // The input box belongs to a composing owner: admission refuses and both
   // delivery legs stand down rather than pasting under their typing.
   ownerComposing: (agentId) => turns.ownerComposing(agentId),
@@ -10147,6 +10230,8 @@ app.whenReady().then(async () => {
   )
   ipcMain.handle('listen:stop', () => listener.stop())
 
+  // Once the panes are back and their turns are known, or a working agent would read as at rest.
+  setTimeout(tellOwedReports, OWED_REPORTS_AFTER_MS).unref()
   cliSocket = startSocketServer({
     store,
     ptys,
@@ -10192,6 +10277,16 @@ app.whenReady().then(async () => {
     // route uses, so a CLI-minted dispatch and an API-minted one are one
     // record with one lifecycle.
     dispatch: dispatchService,
+    reportHeard: (askerId, dispatchId) => {
+      agentNotices.withdraw(askerId, reportKey(dispatchId))
+      dispatchService.reportTold(dispatchId)
+    },
+    // Nobody to tell in the end: the owner sees it instead.
+    tellAgent: (cardId, key, text) => {
+      if (store.nodeAcrossWorkspaces(cardId)?.node.kind !== 'terminal' || isServedWorkspace(store.ownerOf(cardId))) return false
+      agentNotices.post({ to: cardId, key: `tell:${key}`, text, undelivered: () => showNotification(text.split('\n')[0].slice(0, 200)) })
+      return true
+    },
     // `cookrew recruit --prompt`: the brief waits for the harness and needs
     // evidence it landed before the command says "delivered".
     recruitWitness,
@@ -12051,11 +12146,7 @@ function registerIpc(handlers: RestoreHandlers): void {
         [...agents.list()].filter((entry) => entry.active && entry.command.trim().length > 0).sort((a, b) => b.spawnedAt - a.spawnedAt)[0]?.preset ?? 'Claude Code',
       screen: (id) => ptys.get(id)?.viewportText() ?? null,
       createTerminal,
-      stop: async (terminalId) => {
-        const session = ptys.get(terminalId)
-        if (!session) return false
-        return (await ownerSubmit(session, '\u001b', { keyboard: true })).ok
-      },
+      stop: stopTurn,
       workspaces: () => store.list().workspaces.map((w) => ({ id: w.id, name: w.name })),
       accountKind: () => (accounts.account() === null ? 'none' : accounts.isPasswordless() ? 'passwordless' : 'password'),
       invite: (current, here) => mintWatchInvite({ accounts, lock: ownerLock }, current, here)

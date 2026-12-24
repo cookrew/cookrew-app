@@ -7,7 +7,7 @@ import (
 
 // THE TROOPS ATTACH TO THE FULL VIEW (pets/pet-dock.ts), the card grows out of
 // its face (pet-morph.ts) and where the stage ends (stage-floor.ts): the
-// geometry, as numbers. Checked against the renderer: pet_oracle_test.go.
+// geometry, as numbers.
 
 // stripPage is one page of the strip's row: the next size faces, how many are behind, and whether it is the last.
 func stripPage(total, size, page int) (start, end, rest int, last bool) {

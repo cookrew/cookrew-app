@@ -14,10 +14,11 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// The look is generated from the current renderer, never copied by hand:
+// The look was generated from the React renderer, which is gone: these files
+// are the source now, and are changed by hand.
 //
-//	node parity/oracle/skins.mjs --write     tokens.json (skin-look.ts, ink-theme.css)
-//	node parity/oracle/avatars.mjs           avatars.json (InkAvatar.tsx, CSS resolved)
+//	tokens.json      skin-look.ts, ink-theme.css
+//	avatars.json     InkAvatar.tsx, CSS resolved
 
 //go:embed tokens.json
 var tokenData []byte

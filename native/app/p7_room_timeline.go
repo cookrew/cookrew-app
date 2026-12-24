@@ -9,8 +9,8 @@ import (
 
 // A SHARED CARD'S CHAT AS ONE TIMELINE (shared/room-chat.ts · roomTimeline and
 // its friends, shared/room.ts · roomPromptLine, room-chat/room-rows.ts ·
-// roomRowsOf), checked against the TypeScript (p7_room_oracle_test.go). The
-// transcript (P4) asks p7RoomRowsOf for each row's room lines and facts.
+// roomRowsOf). The shared/ ones still run in the daemon; no test compares the
+// two. The transcript (P4) asks p7RoomRowsOf for each row's room lines and facts.
 
 // p7TimelineTurn is TimelineTurn: Room is its `room` mark, the room message ids its prompt carried.
 type p7TimelineTurn struct {

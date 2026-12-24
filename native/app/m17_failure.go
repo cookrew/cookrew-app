@@ -105,6 +105,9 @@ var m17RefusedCopy = map[string]string{
 	"reach":          "The model service could not be reached.",
 	"credit":         creditUsedUp,
 	"credit-all":     creditAllGiven,
+	"too-long":       failureTooLong,
+	"signed-out":     failureSignedOut,
+	"usage":          failureUsage,
 	"DETAILS":        "What it said",
 	"SIMPLE_WHY":     "Simple mode may fix this, because more services accept it. For every Claude Code agent on this endpoint, it leaves out hooks, MCP servers and CLAUDE.md.",
 	"SIMPLE_GO":      "Use simple mode",
@@ -244,10 +247,7 @@ func (s *Store) m17Refused(a FleetAgent) string {
 	if act == nil || (act.Phase != "replied" && act.Phase != "idle") {
 		return ""
 	}
-	if f := m17TurnFailure(act.Reply, act.Lines); f != nil {
-		return *f
-	}
-	return ""
+	return turnFailureLine(*act)
 }
 
 // m17SimpleFix settles: a fix that is not working ends when the next turn starts (simple-fix.ts).
@@ -369,10 +369,10 @@ func m17FailureGo(c *ui.Context, k Ink, L func(float64) float32, label string) u
 
 // m17RefusedView is TurnRefusedView.
 func (s *Store) m17RefusedView(c *ui.Context, k Ink, L func(float64) float32, w float32, id, raw string, offer bool, state string) {
-	kind := m17RefusalKind(raw)
+	kind, words := s.m17Why(id, raw)
 	fixable := m17Fixable(offer, kind, state)
-	ui.Column(c).Width(w).Gap(L(2)).Key("ag-refused").Label(m17RefusedCopy[kind]).Children(func() {
-		ui.Text(c, m17RefusedCopy[kind]).Font(Mono).FontSize(L(11.5)).FontWeight(600).LineHeight(1.39).TextColor(k.Ink).Wrap().MaxLines(3)
+	ui.Column(c).Width(w).Gap(L(2)).Key("ag-refused").Label(words).Children(func() {
+		ui.Text(c, words).Font(Mono).FontSize(L(11.5)).FontWeight(600).LineHeight(1.39).TextColor(k.Ink).Wrap().MaxLines(3)
 		if fixable {
 			label := m17RefusedCopy["SIMPLE_GO"]
 			if state == "working" {

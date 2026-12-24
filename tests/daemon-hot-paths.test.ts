@@ -2,7 +2,7 @@
 // of these caches is only worth having if a change is never missed: what this
 // process writes is seen on the very next read, what another process writes is
 // seen within the stated window, and a kept row says what a fresh one would.
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, utimesSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -222,7 +222,7 @@ describe('finding where claude filed a session', () => {
     const dir = path.join(projects, '-work-a')
     mkdirSync(dir, { recursive: true })
     const id = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
-    let now = 10_000_000_000_000
+    let now = Date.now()
     const find = (n: number) => findClaudeSessionHome(id(n), { projectsDir: projects, now: () => now })
     writeFileSync(path.join(dir, `${id(1)}.jsonl`), '{}\n')
     expect(find(1)?.file).toBe(path.join(dir, `${id(1)}.jsonl`))
@@ -230,6 +230,23 @@ describe('finding where claude filed a session', () => {
     writeFileSync(path.join(dir, `${id(2)}.jsonl`), '{}\n')
     now += 5_001 // a miss is asked again after MISS_RETRY_MS
     expect(find(2)?.file).toBe(path.join(dir, `${id(2)}.jsonl`))
+  })
+
+  it('finds a file filed in the same tick as the look before it, which the dir\'s mtime does not show', () => {
+    forgetClaudeSessionHomes()
+    const projects = path.join(temp('hot-tick'), 'projects')
+    const dir = path.join(projects, '-work-a')
+    mkdirSync(dir, { recursive: true })
+    const id = '00000000-0000-4000-8000-000000000003'
+    const tick = new Date()
+    let now = tick.getTime()
+    const find = () => findClaudeSessionHome(id, { projectsDir: projects, now: () => now })
+    utimesSync(dir, tick, tick)
+    expect(find()).toBeNull()
+    writeFileSync(path.join(dir, `${id}.jsonl`), '{}\n')
+    utimesSync(dir, tick, tick) // a clock of 16 ms, as on Windows: both changes have one time
+    now += 5_001
+    expect(find()?.file).toBe(path.join(dir, `${id}.jsonl`))
   })
 })
 

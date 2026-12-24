@@ -10,7 +10,6 @@ import (
 
 // Who the words go to (prompt/WhoPicker.tsx, prompt/who-keys.ts,
 // prompt/item-user.ts): the filter, the order ↑ ↓ move through, and the rows.
-// Checked against the TS (prompt_oracle_test.go).
 
 // jsLower is String.prototype.toLowerCase: İ keeps its dot, a word's last Σ is ς.
 func jsLower(s string) string {

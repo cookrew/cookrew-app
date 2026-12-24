@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"regexp"
 	"strings"
+
+	"github.com/cookrew/cookrew-app/native/core/source"
 )
 
 // An agent's turn, as its card reads it: src/shared/turn.ts · TerminalActivity
@@ -36,6 +38,8 @@ type Activity struct {
 	TurnStartedAt *float64 `json:"turnStartedAt,omitempty"`
 	// ReplyStartedAt identifies the turn that supplied a completed reply.
 	ReplyStartedAt float64 `json:"replyStartedAt,omitempty"`
+	// Failure is why the agent's last turn failed, while it rests on it; nil otherwise, and from an older machine.
+	Failure *source.TurnFailure `json:"failure,omitempty"`
 	// The rest of the wire (waitChoice, updatedAt…) is kept as it came, for mergeActivity.
 	Rest map[string]json.RawMessage `json:"-"`
 }
@@ -203,6 +207,9 @@ func MergeActivity(known *Activity, in Activity) Activity {
 	out := *known
 	out.Mirrorless = true
 	out.Phase = in.Phase
+	if working(in.Phase) {
+		out.Failure = nil // the turn it was of is over
+	}
 	if in.PaneRead {
 		out.PaneRead = true
 		out.Lines = in.Lines

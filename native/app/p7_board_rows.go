@@ -80,7 +80,7 @@ func p7PhaseOf(a *Activity, active bool, view *TurnView) string {
 		}
 		return "done"
 	}
-	if (a.Phase == "replied" || a.Phase == "idle") && m17TurnFailure(a.Reply, a.Lines) != nil {
+	if (a.Phase == "replied" || a.Phase == "idle") && turnFailed(*a) {
 		return "failed"
 	}
 	switch a.Phase {

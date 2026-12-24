@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cookrew/cookrew-app/native/core/source"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -21,11 +22,10 @@ func noUndo(t *testing.T) {
 // are told on the channel.
 func gotItStore(t *testing.T) (*Store, *ui.Tester, FleetAgent, chan string, func(string, func() bool), func()) {
 	t.Helper()
-	s, deep, pump, cancel := deepStore(t)
+	reads := make(chan string, 4)
+	s, _, pump, cancel := deepStoreAs(t, func(deep *deepSource) source.Source { return &chatReadSource{deepSource: deep, reads: reads} })
 	pump("the activities", func() bool { return len(s.Activity) > 0 })
 	s.shell.chatTour = "done"
-	reads := make(chan string, 4)
-	s.src = &chatReadSource{deepSource: deep, reads: reads}
 	tt := ui.NewTester(s.View, 1180, 960) // the last turn's keys stand in view under its card
 	atRest(t, s, tt)
 	a := chatAgentNamed(t, s, "Checker")

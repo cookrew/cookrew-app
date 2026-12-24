@@ -11,9 +11,8 @@ package app
 //	DELETE         shared/account-delete.ts
 //	DOING          renderer/src/account/problem.ts
 //
-// account_copy_oracle_test.go reads the same tables out of the TypeScript and
-// fails on any key whose words differ. Words that live inline in a component
-// go through lit(file, text), and the same test finds each one in its file.
+// The words of shared/ have a TS half the daemon still says; no test compares
+// the two. Words that lived inline in a component go through lit(file, text).
 var accountCopyTable = map[string]string{
 	"ACCOUNT_COPY.NO_ACCOUNT":            "Sign in — or create an account. Serve teams and reach this Mac from anywhere. Everything here works without one.",
 	"ACCOUNT_COPY.PASSWORD_RULE":         "At least 12 characters. It unlocks Cookrew on this Mac and claims your name on another device. It goes only to cookrew.dev.",

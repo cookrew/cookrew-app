@@ -62,7 +62,7 @@ describe('install.sh', () => {
 
   it('is plain ASCII sh that parses, and refuses an odd repository name', () => {
     expect(/^[\x09\x0a\x20-\x7e]*$/.test(script)).toBe(true)
-    execFileSync('/bin/sh', ['-n'], { input: script })
+    if (existsSync('/bin/sh')) execFileSync('/bin/sh', ['-n'], { input: script }) // none on Windows, where the script never runs
     expect(script).toContain(`FLOOR="${INSTALL_MACOS_FLOOR}"`)
     expect(() => installScript('a/b; rm -rf ~')).toThrow()
   })

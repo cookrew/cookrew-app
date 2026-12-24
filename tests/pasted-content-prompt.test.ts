@@ -5,6 +5,7 @@
 // sender waited ten minutes and read "interrupted: no outcome", and every other
 // sender got `busy` meanwhile. 12-07: 186 of 516 asks in 48 h ended that way; 75
 // of 83 checked were delivered and answered, matching once unwrapped.
+// See postmortem/2026-12-07-asks-reported-lost-but-answered.md.
 import { describe, expect, it } from 'vitest'
 import { promptAnswersDispatch } from '../src/main/dispatch'
 import { promptText, unwrapPastedContent } from '../src/shared/session-turns'

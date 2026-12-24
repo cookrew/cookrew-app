@@ -436,9 +436,9 @@ type stoppingSource struct {
 	stops *int32
 }
 
-func (s stoppingSource) RoomStop(context.Context, string) error {
+func (s stoppingSource) RoomStop(context.Context, string) (bool, error) {
 	atomic.AddInt32(s.stops, 1)
-	return nil
+	return true, nil
 }
 
 // A MEMBER'S STOP PRESS SENDS THE STOP (QA 0.8.218: three presses, no request), with the box focused
@@ -456,4 +456,11 @@ func TestRoomMemberStopPressSendsTheStop(t *testing.T) {
 		t.Fatalf("no Stop to press: %v\n%q", err, tt.Texts())
 	}
 	pump("the Stop sent", func() bool { return atomic.LoadInt32(&stops) == 1 })
+}
+
+// A Stop the agent did not take says so, and never that it stopped.
+func TestRoomStopStillRunningIsSaid(t *testing.T) {
+	if got := p7ChatErrorSentence("still_running", "anvztor"); got != roomStillRunning {
+		t.Fatalf("said %q", got)
+	}
 }

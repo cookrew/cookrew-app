@@ -154,7 +154,8 @@ describe('ledger history (review L3)', () => {
       // The key: 0600, 32 bytes hex, and never in the history file.
       const key = readFileSync(path.join(state, OPS_HISTORY_KEY_FILE), 'utf8').trim()
       expect(key).toMatch(/^[0-9a-f]{64}$/)
-      expect(statSync(path.join(state, OPS_HISTORY_KEY_FILE)).mode & 0o777).toBe(0o600)
+      // Windows keeps no mode bits; the gateway runs on Linux.
+      if (process.platform !== 'win32') expect(statSync(path.join(state, OPS_HISTORY_KEY_FILE)).mode & 0o777).toBe(0o600)
       expect(file).not.toContain(key)
     })
   })

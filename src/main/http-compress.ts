@@ -239,6 +239,12 @@ export interface SendOptions {
    */
   cacheKey?: string
   /**
+   * With `cacheKey`: one version of a body that keeps changing (the fleet). Its
+   * compressed copy is kept among the dynamic ones, at their quality, so its
+   * versions do not push the page's assets out of theirs.
+   */
+  changing?: boolean
+  /**
    * The request's If-None-Match. A body whose tag it names is answered 304
    * with no bytes at all — the cheapest answer there is, and the companion's
    * fetch sends the header on its own once it has seen the ETag.
@@ -316,7 +322,7 @@ export function sendBody(
     return
   }
   const out = options.cacheKey
-    ? packCached(options.cacheKey, body, encoding)
+    ? (options.changing ? packDynamic : packCached)(options.cacheKey, body, encoding)
     : tag !== null
       ? packDynamic(tag, body, encoding)
       : pack(body, encoding, 'dynamic')

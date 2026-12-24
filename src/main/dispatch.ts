@@ -23,6 +23,7 @@
 // double-submits into a live agent's input box, so every retry here is
 // preceded by reading the transcript. Never blind.
 
+import { lineOf } from './ask-report'
 import { paneInputs } from './pane-input'
 import { createHash, randomUUID } from 'node:crypto'
 import {
@@ -158,8 +159,14 @@ export interface DispatchRecord {
    * canvas can light the cable between the two (cable-signal.ts) at delivery
    * and at the answer; it is not a settlement fact, so it is neither
    * persisted nor projected over HTTP. Absent for the owner's own dispatches.
+   * The one exception is an ask that wants a report: its asker is kept with the
+   * row, or a restart would lose whom to tell.
    */
   origin?: string
+  /** `ask --report`: the asker is owed a message when this ends ('owed'), and has had it ('told'). */
+  report?: 'owed' | 'told'
+  /** The board line the brief named, for that message (ask-report.ts · lineOf). */
+  line?: string
   /**
    * Did that turn produce a reply? Survives the restart the text does not, so
    * a rehydrated record can still say "there is an answer, ask the turn ledger"
@@ -195,6 +202,8 @@ export interface DispatchInput {
    * from a body. Kept in memory on the record (see DispatchRecord.origin).
    */
   origin?: string
+  /** `ask --no-wait --report`: tell `origin` once when this ends (ask-report.ts). */
+  report?: boolean
   /**
    * Authenticated caller identity, injected by the route — never accepted
    * from the HTTP body. Scopes the idempotency key so one tenant's retry can
@@ -442,6 +451,13 @@ export interface DispatchDeps {
    */
   hasFinalAnswer?: (agentId: string, prompt: string, armedAt: number) => FinalTurnAnswer | null
   /**
+   * The turn answering (prompt, armedAt) is open in the agent's own file and
+   * still moving (TurnTracker.ownTurnMoving). It spares a stale dispatch the
+   * status feed calls idle: herdr misread 5 working agents so in nine days,
+   * and their askers were told the work was cut off.
+   */
+  ownTurnMoving?: (agentId: string, prompt: string, armedAt: number) => boolean
+  /**
    * Has the observer a native-file acceptance was predicated on actually
    * MATERIALIZED (Sol r3 P1-17)? A watchSpec is a path-shaped promise, not a
    * proven observer — a permanently wrong session ref computes a filename
@@ -473,6 +489,8 @@ export interface DispatchDeps {
    * owner's own asks have no cable. Fire-and-forget like `announce`.
    */
   signal?: (moment: { from: string; to: string; kind: 'ask' | 'answer' }) => void
+  /** A dispatch whose asker wants to be told has ended (DispatchRecord.report). */
+  owedReport?: (record: DispatchRecord) => void
   /**
    * Append the record to the durable registry. MUST report failure — return
    * false (or throw) — never swallow it: the accept path refuses work it
@@ -798,6 +816,13 @@ export function turnDetails(dispatchId: string | undefined): string | undefined 
 
 // ---- durable registry (~/.cookrew/dispatches.jsonl, append-only) ----
 
+/** What a record keeps of an ask that wants a report. */
+function reportOf(input: DispatchInput, prompt: string): Pick<DispatchRecord, 'report' | 'line'> {
+  if (!input.report || input.origin === undefined) return {}
+  const line = lineOf(prompt)
+  return { report: 'owed', ...(line ? { line } : {}) }
+}
+
 export function defaultDispatchRegistry(): string {
   return path.join(cookrewHome(), 'dispatches.jsonl')
 }
@@ -820,7 +845,7 @@ export function persistedRecord(record: DispatchRecord): DispatchRecord {
   // ledgerFault is a statement ABOUT the ledger, not a fact for it — a row
   // carrying it would be a durable copy of "this could not be made durable".
   const { reply, ledgerFault, origin, ...row } = record
-  return { ...row, ...(reply !== undefined || row.hasReply ? { hasReply: true } : {}) }
+  return { ...row, ...(row.report !== undefined && origin !== undefined ? { origin } : {}), ...(reply !== undefined || row.hasReply ? { hasReply: true } : {}) }
 }
 
 /**
@@ -1202,6 +1227,9 @@ function idempotencyScope(consumer: string | undefined, idempotencyKey: string):
  */
 const STALE_DISPATCH_MS = DISPATCH_TIMEOUT_MS
 
+/** What an asker is told of a turn the model service failed: how it ended, never that the work is lost (it may go on). */
+const MODEL_ERROR_END = 'its turn ended on a model error'
+
 export class DispatchService {
   private readonly records = new Map<string, DispatchRecord>()
   /** agentId → the dispatch currently holding that agent's slot. */
@@ -1375,7 +1403,7 @@ export class DispatchService {
     if (requester !== 'owner' && record.consumer !== requester) {
       return { status: 404, body: { error: 'no such dispatch' } }
     }
-    const { reply, origin, ...projection } = record
+    const { reply, origin, report, line, ...projection } = record
     return {
       status: 200,
       // `hasReply` outlives the text: after a restart the reply is gone from
@@ -1488,6 +1516,12 @@ export class DispatchService {
   private endQueued(message: QueuedMessage, agentId: string, error: string): void {
     this.queuedEnds.set(message.id, { agentId, ...(message.input.consumer !== undefined ? { consumer: message.input.consumer } : {}), error })
     if (this.queuedEnds.size > 500) this.queuedEnds.delete(this.queuedEnds.keys().next().value as string)
+    // It never became a record, and its asker is owed the word all the same.
+    const agent = this.deps.resolveAgent(agentId)
+    this.owe({
+      id: message.id, agentId, agentName: agent?.name ?? agentId, workspaceId: agent?.workspaceId ?? '', state: 'failed', via: null,
+      createdAt: message.at, updatedAt: this.now(), error, origin: message.input.origin, ...reportOf(message.input, message.input.text ?? '')
+    })
   }
 
   /** A queued (or never-admitted) id, as GET /api/dispatches/:id shows it; null when it is not one. */
@@ -1633,6 +1667,7 @@ export class DispatchService {
       ...(key !== undefined ? { idempotencyKey: key } : {}),
       ...(input.consumer !== undefined ? { consumer: input.consumer } : {}),
       ...(input.origin !== undefined ? { origin: input.origin } : {}),
+      ...reportOf(input, prompt),
       ...(promptHash !== undefined ? { promptHash } : {})
     }
     this.reserved.set(agentId, record.id)
@@ -2188,7 +2223,7 @@ export class DispatchService {
     if (outcome === 'failed') {
       this.update(
         dispatchId,
-        { state: 'failed', ...identity, error: 'agent aborted/errored', ...reply },
+        { state: 'failed', ...identity, error: MODEL_ERROR_END, ...reply },
         'parser'
       )
       return
@@ -2327,9 +2362,10 @@ export class DispatchService {
         continue
       }
       // No durable terminal record: a WORKING agent is spared, however old
-      // the row — positive evidence the turn is still alive. Everything else
-      // is genuinely abandoned and gets the honest timeout interrupt.
+      // the row — positive evidence the turn is still alive, from the status
+      // feed or from the agent's own file. Everything else is genuinely abandoned and gets the honest timeout interrupt.
       if (this.idleSignal(this.deps.sessionNameFor(record.agentId)) === false) continue
+      if (meta !== undefined && this.deps.ownTurnMoving?.(record.agentId, meta.prompt, meta.armedAt) === true) continue
       abandoned.push(record)
     }
     const stamped = this.interruptEach(
@@ -2504,6 +2540,7 @@ export class DispatchService {
     } catch {
       // Observability must never fail the settlement.
     }
+    this.owe(record)
     this.cancelDelivery(record.id)
     if (this.reserved.get(record.agentId) === record.id) this.reserved.delete(record.agentId)
     // The slot is free: the next waiting message goes out now, not on the clock.
@@ -2512,6 +2549,27 @@ export class DispatchService {
     this.deps.clearDispatch?.(record.agentId, record.id)
     this.deps.endWork(record.agentId)
     this.prune()
+  }
+
+  /** The end of a dispatch its asker wants to hear of. */
+  private owe(record: DispatchRecord): void {
+    if (record.report !== 'owed' || record.origin === undefined) return
+    try {
+      this.deps.owedReport?.(record)
+    } catch (error) {
+      console.error('A dispatch report failed:', error)
+    }
+  }
+
+  /** Ended dispatches whose asker was never told: a restart came between. */
+  owedReports(): DispatchRecord[] {
+    return [...this.records.values()].filter((record) => record.report === 'owed' && TERMINAL_STATES.has(record.state))
+  }
+
+  /** The asker has been told, or found out by itself. */
+  reportTold(dispatchId: string): void {
+    const record = this.records.get(dispatchId)
+    if (record?.report === 'owed') this.write({ ...record, report: 'told' })
   }
 
   /**

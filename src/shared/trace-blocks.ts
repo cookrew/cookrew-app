@@ -16,6 +16,7 @@ import {
   type SessionTurnAccumulator,
   type StreamingTurnParser
 } from './session-turns'
+import { endedOnModelError, modelFailureOf, type ModelErrorEntry, type TurnFailure } from './claude-failure'
 import type { TurnRecord } from './turn'
 import type { TraceImage } from './prompt-images'
 import { deliveredWords, queueAfter, queuedWords, type ClaudeAttachment } from './claude-queue'
@@ -102,11 +103,13 @@ export interface TraceBlock {
    * 'interrupted', 'error'/'length' → 'failed'. Always paired with
    * `final: true` — an abort/error IS positive evidence the turn ended,
    * just not well. Successful finality leaves it absent (absent-on-final
-   * means done, see TurnRecord.outcome). Claude's markers are read by
-   * session-turns.ts (end_turn, its interruption line), not here, so Claude
-   * blocks never carry it.
+   * means done, see TurnRecord.outcome). Claude's finality is read by
+   * session-turns.ts, not here: a Claude block carries only 'failed', from
+   * the model error its last record is, and never `final`.
    */
   outcome?: 'failed' | 'interrupted'
+  /** Why it failed, when the harness's own record says (claude-failure.ts). */
+  failure?: TurnFailure
 }
 
 /**
@@ -162,7 +165,7 @@ function parseLine(line: string): Record<string, unknown> | null {
 
 // ---- Claude session trace ----
 
-interface ClaudeEntry {
+interface ClaudeEntry extends Omit<ModelErrorEntry, 'message' | 'type'> {
   type?: string
   subtype?: string
   isMeta?: boolean
@@ -171,7 +174,7 @@ interface ClaudeEntry {
   uuid?: string
   parentUuid?: string
   timestamp?: string
-  message?: { content?: unknown }
+  message?: { content?: unknown; stop_reason?: string | null }
   compactMetadata?: { preTokens?: number; postTokens?: number }
   /** A `queue-operation` record's move and its words (claude-queue.ts). */
   operation?: string
@@ -347,6 +350,8 @@ export function createClaudeTraceAccumulator(): ClaudeTraceAccumulator {
   let lead: readonly TraceAddedPrompt[] = []
   // The command line the next output record belongs to: only the record right after it.
   let lastCommand: TraceAddedPrompt | null = null
+  // The open block's last message closed its turn: an error after it takes nothing back.
+  let answered = false
   let at = -1
   return {
     feed(lines: string[]): void {
@@ -404,6 +409,7 @@ export function createClaudeTraceAccumulator(): ClaudeTraceAccumulator {
             endedAt: startedAt
           }
           lead = []
+          answered = false
           pendingCalls.clear()
           blocks.push(current)
           blockLines.push(at)
@@ -457,6 +463,16 @@ export function createClaudeTraceAccumulator(): ClaudeTraceAccumulator {
           continue
         }
         if (entry.type !== 'assistant' || !Array.isArray(content)) continue
+        const failed = endedOnModelError(entry)
+        if (!failed || !answered) {
+          delete current.outcome
+          delete current.failure
+          if (failed) {
+            current.outcome = 'failed'
+            current.failure = modelFailureOf(entry)
+          }
+          answered = entry.message?.stop_reason === 'end_turn'
+        }
         const texts: string[] = []
         const block = current
         for (const raw of content as ClaudeContentBlock[]) {
@@ -1299,7 +1315,8 @@ function turnRecordOf(block: TraceBlock, tail: boolean): TurnRecord {
     startedAt: block.startedAt,
     endedAt: block.endedAt,
     ...(final ? { final: true } : {}),
-    ...(final && block.outcome !== undefined ? { outcome: block.outcome } : {})
+    ...(final && block.outcome !== undefined ? { outcome: block.outcome } : {}),
+    ...(final && block.failure !== undefined ? { failure: block.failure } : {})
   }
 }
 

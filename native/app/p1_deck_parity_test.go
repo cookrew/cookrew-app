@@ -14,7 +14,7 @@ import (
 // the card moves with the finger and Checker's preview (DeckPreview) slides in
 // beside it (ref-p5.mjs deckdrag).
 func TestP1ParityDeckDrag(t *testing.T) {
-	s, settle := p2Store(t)
+	s, settle := p2RefStore(t)
 	s.openFull("rr-reviewer")
 	view := ui.NewTester(s.View, 1180, 760)
 	for i := 0; i < 4; i++ {
@@ -54,7 +54,7 @@ func TestP1ParityDeckDrag(t *testing.T) {
 	writePNG(t, filepath.Join(out, "p5-deckdrag-diff.png"), diff)
 	t.Logf("%-10s %v mean |Δ| %.2f, %.1f%% off", "deckdrag", crop, mean, off*100)
 	if mean > 4.5 || off > 0.06 {
-		t.Errorf("deckdrag drifted from the renderer: mean %.2f (budget 4.50), off %.1f%% (budget 6.0%%)", mean, off*100)
+		t.Errorf("deckdrag is not the picture it was: mean %.2f (budget 4.50), off %.1f%% (budget 6.0%%)", mean, off*100)
 	}
 }
 

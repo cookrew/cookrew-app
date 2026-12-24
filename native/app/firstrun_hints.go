@@ -19,7 +19,7 @@ const hintSettle = 2500 * time.Millisecond
 // turnFailed is shared/turn-failure.ts · turnFailure: a refusal ends a turn the way a reply does.
 var turnFailedRe = regexp.MustCompile(`^[\s■•⏺●✗×!*⎿-]*(?:API Error(?::|\s*\(\d{3})|stream error:|unexpected status \d{3}\b|Error:\s+[45]\d\d\b)`)
 
-func turnFailed(a Activity) bool { return m17TurnFailure(a.Reply, a.Lines) != nil }
+func turnFailed(a Activity) bool { return turnFailureLine(a) != "" }
 
 func working(phase string) bool { return phase == "thinking" || phase == "waiting" }
 

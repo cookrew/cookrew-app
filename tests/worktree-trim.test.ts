@@ -1,3 +1,4 @@
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { mainTreesOf, trimRepoWorktrees, type TrimGit } from '../src/main/worktree-trim'
 
@@ -61,7 +62,7 @@ describe('trimRepoWorktrees — only what can be rebuilt, only where the work is
   it('removes node_modules of a merged, clean, idle worktree and nothing else', async () => {
     const { deps, removed } = world({ done: { head: 'a', merged: true, status: '', touched: old } })
     const result = await trimRepoWorktrees(MAIN, NOW, deps)
-    expect(removed).toEqual([`${wt('done')}/node_modules`])
+    expect(removed).toEqual([path.join(wt('done'), 'node_modules')])
     expect(result.trimmed).toEqual([wt('done')])
   })
 
@@ -83,7 +84,7 @@ describe('trimRepoWorktrees — only what can be rebuilt, only where the work is
       partial: { head: 'p', merged: false, cherry: '- aaa\n+ ccc', status: '', touched: old }
     })
     await trimRepoWorktrees(MAIN, NOW, deps)
-    expect(removed).toEqual([`${wt('rebased')}/node_modules`])
+    expect(removed).toEqual([path.join(wt('rebased'), 'node_modules')])
   })
 
   it('keeps a worktree a running process works in', async () => {
@@ -136,6 +137,6 @@ describe('mainTreesOf', () => {
         throw new Error('not a repo')
       }
     }
-    expect(await mainTreesOf(git, ['/repo', '/repo/.claude/worktrees/a', '/tmp', '/bare'])).toEqual(['/repo'])
+    expect(await mainTreesOf(git, ['/repo', '/repo/.claude/worktrees/a', '/tmp', '/bare'])).toEqual([path.normalize('/repo')])
   })
 })

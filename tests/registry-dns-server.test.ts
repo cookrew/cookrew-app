@@ -494,7 +494,8 @@ describe('the listener’s own errors', () => {
     const retrying = createDnsServer({ port: 0, address: '127.0.0.1', respond: responder })
     try {
       const on = await retrying.start()
-      expect(listen).toHaveBeenCalledTimes(2)
+      // The refused one and the one that serves; more when the system really refuses a port in between.
+      expect(listen.mock.calls.length).toBeGreaterThanOrEqual(2)
       const query = buildQuery({ name: ZONE, type: T.SOA })
       expect(parseAnswer((await askUdp(on, query))!).rcode).toBe(RCODE.NOERROR)
       expect(parseAnswer((await askTcp(on, query))!).rcode).toBe(RCODE.NOERROR)

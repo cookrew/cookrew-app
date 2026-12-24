@@ -7,8 +7,8 @@ import (
 )
 
 // An agent's dials (shared/agent-tuning.ts) and the one tune button's words
-// (zoom-bar.ts · cleanModelName, modelSwitchKind, tuneSummary). Pure; equal
-// to the TS on random input (tuning_oracle_test.go, parity/oracle/tuning.mjs).
+// (zoom-bar.ts · cleanModelName, modelSwitchKind, tuneSummary). Pure.
+// shared/agent-tuning.ts still runs in the daemon; no test compares the two.
 
 // AgentTuning is what the harness recorded on its last reply, verbatim.
 type AgentTuning struct {

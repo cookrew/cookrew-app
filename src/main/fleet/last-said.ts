@@ -8,9 +8,11 @@
 // after the pane has gone quiet), and now and then while its turn runs.
 
 import { stat } from 'node:fs/promises'
+import { endedOnModelError, modelFailureOf, type ModelErrorEntry, type TurnFailure } from '../../shared/claude-failure'
 import type { AgentPhase } from '../../shared/fleet'
 import type { TerminalNodeData } from '../../shared/model'
 import { isClaudeCommand } from '../../shared/claude-fork'
+import { loopStateOf } from '../agent-sleep-evidence'
 import { claudeWatchFile } from '../claude-fork'
 import type { StreamService } from '../stream-service'
 import { readFileTail } from '../stream-finality'
@@ -23,6 +25,10 @@ export interface LastSaid {
   readonly text: string
   /** A prompt nothing was said to yet; absent for the agent's own words. */
   readonly prompt?: true
+  /** Why the turn failed, when this is the harness's record of a model error it gave up on (claude-failure.ts). */
+  readonly failure?: TurnFailure
+  /** After a failure: when the agent's own schedule wakes it again, 0 for a schedule with no known moment; absent when nothing will. */
+  readonly goesOnAt?: number
 }
 
 /** How long a running turn's words may lag. */
@@ -34,13 +40,12 @@ const WINDOWS = [256 * 1024, 2 * 1024 * 1024, 8 * 1024 * 1024] as const
 /** Kept per message: a line is cut far shorter. */
 const TEXT_MAX = 2_000
 
-interface TranscriptRow {
-  type?: string
+interface TranscriptRow extends ModelErrorEntry {
   isMeta?: boolean
   isSidechain?: boolean
   isCompactSummary?: boolean
   timestamp?: string
-  message?: { content?: unknown }
+  message?: { content?: unknown; stop_reason?: string | null }
 }
 
 const textOf = (content: unknown): string => {
@@ -50,8 +55,10 @@ const textOf = (content: unknown): string => {
 }
 
 /** The newest message in a piece of a Claude transcript: the agent's own words, or a person's or an agent's prompt. */
-export function claudeLastSaid(chunk: string): LastSaid | null {
+export function claudeLastSaid(chunk: string, now: number = Date.now()): LastSaid | null {
   const rows = chunk.split('\n')
+  // A model error is the last message, unless the turn's answer had finished before it (session-turns.ts reads it so).
+  let failed: LastSaid | null = null
   for (let i = rows.length - 1; i >= 0; i -= 1) {
     // Only these two kinds carry a message; the check spares parsing the large tool rows between them.
     if (!rows[i].includes('"text"') && !rows[i].includes('"type":"user"')) continue
@@ -66,11 +73,19 @@ export function claudeLastSaid(chunk: string): LastSaid | null {
     const at = Date.parse(row.timestamp ?? '')
     const text = textOf(row.message?.content)
     if (!Number.isFinite(at) || text === 'No response requested.') continue
-    if (row.type === 'assistant' && firstRealLine(text) !== '') return { at, text: text.slice(0, TEXT_MAX) }
+    if (row.type === 'assistant' && firstRealLine(text) !== '') {
+      if (failed !== null && row.message?.stop_reason !== 'end_turn') return failed
+      if (!endedOnModelError(row)) return { at, text: text.slice(0, TEXT_MAX) }
+      const loop = loopStateOf(rows, now)
+      const goesOnAt = loop.wakeAt !== null && loop.wakeAt > at ? loop.wakeAt : loop.cronArmed ? 0 : undefined
+      failed = { at, text: text.slice(0, TEXT_MAX), failure: modelFailureOf(row), ...(goesOnAt !== undefined ? { goesOnAt } : {}) }
+      continue
+    }
+    if (failed !== null && row.type === 'user' && promptLine(text) !== '') return failed
     // A background notice, a slash command and an interrupt are no one's message (lines.ts · promptLine).
     if (row.type === 'user' && promptLine(text) !== '') return { at, text: text.slice(0, TEXT_MAX), prompt: true }
   }
-  return null
+  return failed
 }
 
 /** The transcript's last message, or null when it has none. */
