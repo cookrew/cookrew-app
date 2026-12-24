@@ -96,7 +96,6 @@ type deskState struct {
 }
 
 const (
-	deskBarH      = 36
 	deskPanelW    = 320
 	deskPanelMinW = 700
 	deskStale     = 8 * time.Second
@@ -329,61 +328,6 @@ func deskKey(c *ui.Context, k Ink, key, label, tip string, strong bool, do func(
 		Background(bg).InsetShadow(0, 0, 0, 1, k.Hair2).Label(label).Tooltip(tip).Children(func() {
 		ui.Text(c, label).Font(Sans).FontSize(12).FontWeight(600).TextColor(fg).NoWrap()
 	}), k.Ink, k.R(13), false, do)
-}
-
-// artifactBar is the bar over an artifact card's page; it answers the room it took (0: not an
-// artifact, or not this person's to comment on).
-func (s *Store) artifactBar(c *ui.Context, k Ink, card Card, w, top float32) float32 {
-	if card.Artifact == nil {
-		return 0
-	}
-	phone := deskPhone(c)
-	det := s.deskDetailFor(card, phone)
-	if det == nil {
-		return 0
-	}
-	if phone {
-		return s.phoneArtifactBar(c, k, card, det, w, top)
-	}
-	d := &s.artDesk
-	shown := card.Artifact.Version
-	agent := det.Agent
-	open := deskOpenOn(det, shown)
-	ui.Row(c.Key("artifact-bar-"+card.ID)).Absolute().Left(0).Top(top).Size(w, deskBarH).Padding(0, 10).Gap(8).AlignItems(ui.Center).
-		Background(k.Paper2).BorderWidth(0, 0, 1, 0).BorderColor(k.Hair).Children(func() {
-		tapButton(ui.Box(c.Key("artifact-older-"+card.ID)).Size(22, 22).AlignItems(ui.Center).Justify(ui.Center).Label("Older version").Children(func() {
-			ui.Text(c, "‹").Font(Sans).FontSize(15).TextColor(k.InkSoft)
-		}), k.Ink, k.R(11), shown <= 1, func() { s.deskShow(card, shown-1) })
-		words := "v" + strconv.Itoa(shown) + " of " + strconv.Itoa(det.Head)
-		col := k.Ink
-		if shown < det.Head {
-			words += " · older, read only"
-			col = k.Wait
-		}
-		ui.Text(c, words).Font(Mono).FontSize(11.5).FontWeight(600).TextColor(col).NoWrap()
-		tapButton(ui.Box(c.Key("artifact-newer-"+card.ID)).Size(22, 22).AlignItems(ui.Center).Justify(ui.Center).Label("Newer version").Children(func() {
-			ui.Text(c, "›").Font(Sans).FontSize(15).TextColor(k.InkSoft)
-		}), k.Ink, k.R(11), shown >= det.Head, func() { s.deskShow(card, shown+1) })
-		ui.Text(c, strconv.Itoa(open)+" open").Font(Sans).FontSize(11.5).TextColor(k.Muted).NoWrap()
-		if said := d.said[card.ID]; said != "" {
-			ui.Text(c, said).Font(Sans).FontSize(11.5).TextColor(k.Muted).SingleLine().Grow(1).Shrink(1).MinWidth(0)
-		} else {
-			ui.Box(c).Grow(1)
-		}
-		deskKey(c, k, "artifact-comment-"+card.ID, "Comment", "Comment on the selected text, or on the whole artifact", false, func() { s.deskComment(card) })
-		if s.Native != nil && !d.marking[card.ID] {
-			deskKey(c, k, "artifact-mark-"+card.ID, "Mark", "Drag a box over part of the page and comment on it", false, func() { s.deskMarkStart(card) })
-		}
-		feedback := "Feedback"
-		if d.open[card.ID] {
-			feedback = "Hide feedback"
-		}
-		deskKey(c, k, "artifact-feedback-"+card.ID, feedback, "The comments on this version", false, func() { d.open[card.ID] = !d.open[card.ID] })
-		if det.Handoff == nil && s.member == nil {
-			deskKey(c, k, "artifact-ask-"+card.ID, "Ask "+agent+" to read", agent+" reads your feedback when you ask; comments alone never start it", true, func() { s.deskAskRead(card, agent) })
-		}
-	})
-	return deskBarH
 }
 
 // deskPanelUnderH is the panel's height under a narrow page of height h: about half, at most 360.

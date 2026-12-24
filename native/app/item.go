@@ -101,11 +101,14 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 	}
 	sw, sh := w-2*insetX, h-insetY-foot
 	const pinSpace = pinSize + 4
-	// On a desk with the merged dock the head carries four keys and nothing else (owner 12-20:
-	// back, pin, full screen, remove), in one pill at its right (head_bar.go · itemHeadKeys).
-	keys := dockMergedOn && !phone
-	if keys {
+	// With the merged dock the head carries four keys and nothing else (owner 12-20: back, pin,
+	// full screen, remove), in one pill at its right (head_bar.go · itemHeadKeys); a phone's head
+	// is the same four (owner 12-24: one look for an artifact, whatever the screen).
+	keys := dockMergedOn
+	pillY := g.rule / 2 // a phone's head: the pill in the middle of its height
+	if keys && !phone {
 		g = fullCardItemHead(deskFullGeo) // the agent's head: one height, one face, one toolbar row
+		pillY = g.del[1] + 11
 	}
 	right := g.del[0]
 	// A page's head is its browser's too (item_browser_head.go): Full screen takes a round
@@ -192,7 +195,7 @@ func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 		// No "open in a real browser" here: BrowserLayer.tsx hands that to the mobile frame's
 		// actions and the canvas card's corner (BrowserNode), never this sheet's head.
 		if keys {
-			s.itemHeadPill(c, head, t, deskKeys, sw, g.del[1]+11) // the four keys (head_bar.go)
+			s.itemHeadPill(c, head, t, deskKeys, sw, pillY) // the four keys (head_bar.go)
 		} else {
 			// A phone's head keeps the ×, as the agent's sheet's (full.go · fullDelKey).
 			del := ui.Box(c).Size(22, 22).Radius(k.R(closeRadius)).Background(head.Card).Border(1, head.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {

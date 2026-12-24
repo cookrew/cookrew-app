@@ -108,8 +108,8 @@ func (s *Store) browserBare(c *ui.Context, k Ink, t thing, card Card, w, h float
 	v := s.castFor(t.ID, active.ID)
 	if v.device == nil {
 		// Keep the review controls when an artifact takes the whole window.
-		top := s.handoffStrip(c, k, card, w, 0)
-		top += s.artifactBar(c, k, card, w, top)
+		h -= s.artifactFoot(c, k, card, w, h)
+		top := float32(0)
 		w, h = s.artifactFeedbackRoom(c, k, card, w, h, top)
 		if h > top {
 			At(ui.Box(c).Size(w, h-top).Children(func() {
