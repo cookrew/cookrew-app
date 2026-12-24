@@ -72,3 +72,16 @@ export async function awaitTranscriptReply(
     await new Promise((resolve) => setTimeout(resolve, stepMs))
   }
 }
+
+/**
+ * The first line of what a caller gets when the wait is over and the turn is
+ * not: a pane quiet long enough (or a caller out of time) reads as the end of
+ * a turn, and the screen came back as if it were the answer. Null unless our
+ * prompt's own turn stands open in the agent's transcript.
+ */
+export function stillWorkingLine(history: readonly TurnRecord[], sent: string, since: number, agentName: string, now: number): string | null {
+  const own = history.findLast((turn) => turn.startedAt >= since - 5_000 && promptMatches(turn.prompt, sent))
+  if (own === undefined || own.uuid === undefined || own.final === true) return null
+  const minutes = Math.floor((now - since) / 60_000)
+  return `(${agentName} is still working${minutes > 0 ? ` after ${minutes} min` : ''}: this is not its answer, only its screen so far)`
+}

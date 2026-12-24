@@ -400,6 +400,7 @@ import { fileLedger, SANDBOX_LEDGER_FILE } from './sandbox-host/ledger'
 import { fsBootDir, runSandboxBoot, SANDBOX_BOOT_VAR, sandboxSeedOf } from './sandbox-boot'
 import { createMachineCredit } from './fleet/machine-credit'
 import { fleetMachineChanged } from './fleet/mount'
+import { statefulCards } from './fleet/sources'
 import { createShareSender } from './sandbox-share/sender'
 import { createShareSink } from './sandbox-share/sink'
 import { createShareUploads } from './sandbox-share/uploads'
@@ -6401,6 +6402,11 @@ const dispatchService = new DispatchService({
   // The sweep must not spare a stuck-working agent whose durable final
   // answer already exists — status may hold, never outrank the row.
   hasFinalAnswer: (agentId, prompt, armedAt) => turns.hasFinalAnswer(agentId, prompt, armedAt),
+  // An agent herdr calls idle while its own file still moves, or while it waits on a subagent or monitor.
+  ownTurnMoving: (agentId, prompt, armedAt) =>
+    turns.ownTurnMoving(agentId, prompt, armedAt, () =>
+      statefulCards(subagentSweep.snapshot(), subagentSweep.monitorsSnapshot(), Date.now()).has(agentId)
+    ),
   // The input box belongs to a composing owner: admission refuses and both
   // delivery legs stand down rather than pasting under their typing.
   ownerComposing: (agentId) => turns.ownerComposing(agentId),

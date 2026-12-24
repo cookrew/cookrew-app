@@ -180,6 +180,9 @@ function absorbedAnswers(record: TurnRecord, prompt: string, since: number): boo
   return record.absorbed?.some((taken) => taken.at >= since && promptAnswersDispatch(taken.words, prompt)) === true
 }
 
+/** How long an open turn's file may stay quiet and still count as moving: Claude writes nothing during a foreground command, and allows one ten minutes. */
+const OWN_TURN_QUIET_MS = 15 * 60_000
+
 /** The record answers the dispatch armed at `cutoff`: it opened with its brief since then, or took it in mid-turn. */
 function answersDispatch(record: TurnRecord, prompt: string, cutoff: number): boolean {
   return (record.startedAt >= cutoff && promptAnswersDispatch(record.prompt, prompt)) || absorbedAnswers(record, prompt, cutoff)
@@ -2033,6 +2036,19 @@ export class TurnTracker extends EventEmitter {
       }
     }
     return null
+  }
+
+  /**
+   * Is the turn answering (prompt, armedAt) open and still moving? Its last
+   * line is under OWN_TURN_QUIET_MS old, or `waits` says the agent holds a
+   * running subagent or monitor. Asked of THIS brief's own turn, never of the
+   * agent's newest: a brief that never landed is not kept alive by other work.
+   */
+  ownTurnMoving(terminalId: string, prompt: string, armedAt: number, waits: () => boolean): boolean {
+    const cutoff = armedAt - DISPATCH_ARM_SLACK_MS
+    const own = this.liveHistory(terminalId).findLast((record) => answersDispatch(record, prompt, cutoff))
+    if (own === undefined || own.final === true) return false
+    return Date.now() - own.endedAt < OWN_TURN_QUIET_MS || waits()
   }
 
   /**

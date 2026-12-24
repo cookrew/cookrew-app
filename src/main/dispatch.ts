@@ -442,6 +442,13 @@ export interface DispatchDeps {
    */
   hasFinalAnswer?: (agentId: string, prompt: string, armedAt: number) => FinalTurnAnswer | null
   /**
+   * The turn answering (prompt, armedAt) is open in the agent's own file and
+   * still moving (TurnTracker.ownTurnMoving). It spares a stale dispatch the
+   * status feed calls idle: herdr misread 5 working agents so in nine days,
+   * and their askers were told the work was cut off.
+   */
+  ownTurnMoving?: (agentId: string, prompt: string, armedAt: number) => boolean
+  /**
    * Has the observer a native-file acceptance was predicated on actually
    * MATERIALIZED (Sol r3 P1-17)? A watchSpec is a path-shaped promise, not a
    * proven observer — a permanently wrong session ref computes a filename
@@ -2330,9 +2337,10 @@ export class DispatchService {
         continue
       }
       // No durable terminal record: a WORKING agent is spared, however old
-      // the row — positive evidence the turn is still alive. Everything else
-      // is genuinely abandoned and gets the honest timeout interrupt.
+      // the row — positive evidence the turn is still alive, from the status
+      // feed or from the agent's own file. Everything else is genuinely abandoned and gets the honest timeout interrupt.
       if (this.idleSignal(this.deps.sessionNameFor(record.agentId)) === false) continue
+      if (meta !== undefined && this.deps.ownTurnMoving?.(record.agentId, meta.prompt, meta.armedAt) === true) continue
       abandoned.push(record)
     }
     const stamped = this.interruptEach(
