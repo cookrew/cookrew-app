@@ -212,6 +212,8 @@ export interface RemoteDesk {
   wake(who: ViewerWho): Promise<RemoteAnswer>
   /** Why this viewer may not type a password at the lock screen; null when it may. */
   unlockRefusal(who: ViewerWho): string | null
+  /** Keeps the display awake for this long from now with nobody watching yet: an unlock from away, until its viewer arrives. */
+  holdAwake(ms: number): void
   /** The lock or the display just changed. */
   sessionChanged(): void
 }
@@ -261,6 +263,14 @@ export function createRemoteDesk(deps: RemoteDeskDeps): RemoteDesk {
   /** Someone pressed the switch, or wrong passwords closed the door, in this run: what was kept before no longer speaks. */
   let switchDecided = false
   let awake = false
+  /** Until when the display is held with nobody watching (holdAwake), and what ends the wait for it. */
+  let awakeUntil = 0
+  let awakeLapse: (() => void) | null = null
+  const dropAwakeHold = (): void => {
+    awakeUntil = 0
+    awakeLapse?.()
+    awakeLapse = null
+  }
   let cancelWatch: (() => void) | null = null
   let told: RemoteStateId | null = null
   /** When this run started waiting: the first minutes look often (READY_WATCH_FAST_MS). */
@@ -376,7 +386,7 @@ export function createRemoteDesk(deps: RemoteDeskDeps): RemoteDesk {
   }
 
   const syncHost = (): void => {
-    const watched = [...viewers.values()].some((viewer) => !viewer.who.here)
+    const watched = [...viewers.values()].some((viewer) => !viewer.who.here) || now() < awakeUntil
     if (watched !== awake) {
       awake = watched
       if (watched) deps.keepAwake.start()
@@ -523,6 +533,7 @@ export function createRemoteDesk(deps: RemoteDeskDeps): RemoteDesk {
         if (on) deps.stayUp?.start()
         else deps.stayUp?.stop()
         if (!on) {
+          dropAwakeHold()
           endAllGrants(word('remote control was turned off at the Mac'))
           void phoneSession?.end()
         }
@@ -625,6 +636,7 @@ export function createRemoteDesk(deps: RemoteDeskDeps): RemoteDesk {
     },
     hostView,
     stopAll() {
+      dropAwakeHold()
       void phoneSession?.end()
       remember({ holdUntil: now() + STOP_HOLD_MS })
       schedule(() => deps.refreshCards(), STOP_HOLD_MS)
@@ -653,6 +665,19 @@ export function createRemoteDesk(deps: RemoteDeskDeps): RemoteDesk {
       deps.record('remote.restart', MACHINE, word('this Mac'), who.name)
       deps.relaunch()
       return { ok: true }
+    },
+    holdAwake(ms) {
+      // Off, or stopped at the Mac: nothing from away holds its display.
+      if (!switchOn || held() || !(ms > 0)) return
+      const until = now() + ms
+      if (until <= awakeUntil) return
+      awakeLapse?.()
+      awakeUntil = until
+      awakeLapse = schedule(() => {
+        dropAwakeHold()
+        syncHost()
+      }, ms)
+      syncHost()
     },
     unlockRefusal(who) {
       if (!mac) return 'Only a Mac can be unlocked from here.'

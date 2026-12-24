@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { expectMode } from './support/file-mode'
-import { createUnlockDoor, loadUnlockKey, UNLOCK_ATTEMPTS, UNLOCK_CHALLENGE_MS, UNLOCK_MISSES_MAX, UNLOCK_REST_MS, type UnlockDoorDeps } from '../src/main/remote-unlock'
+import { createUnlockDoor, loadUnlockKey, UNLOCK_ATTEMPTS, UNLOCK_BRIDGE_MS, UNLOCK_CHALLENGE_MS, UNLOCK_MISSES_MAX, UNLOCK_REST_MS, UNLOCK_TRY_AWAKE_MS, type UnlockDoorDeps } from '../src/main/remote-unlock'
 import { generateSealKeyPair, packBody } from '../src/shared/relay-seal'
 import { UNLOCK_INFO } from '../src/shared/remote-unlock'
 import type { ViewerWho } from '../src/shared/remote-access'
@@ -288,5 +288,40 @@ describe('loadUnlockKey', () => {
     expect(loadUnlockKey(file)).toEqual(first)
     expectMode(file, 0o600)
     expect(readFileSync(file, 'utf8')).toContain(first.publicKey)
+  })
+})
+
+describe('the display around an unlock', () => {
+  it('is held while the password is typed, and past an unlock that worked for the viewer to arrive', async () => {
+    const holds: number[] = []
+    const order: string[] = []
+    const { send, mac } = bed({
+      awake: (ms) => { holds.push(ms); order.push('hold') },
+      type: async (password) => { order.push('type'); if (password === PASSWORD) mac.locked = false }
+    })
+    expect(await send(phone, PASSWORD)).toMatchObject({ ok: true, outcome: 'unlocked' })
+    expect(holds).toEqual([UNLOCK_TRY_AWAKE_MS, UNLOCK_BRIDGE_MS])
+    expect(order).toEqual(['hold', 'type', 'hold'])
+  })
+
+  it('a wrong password gets the short hold only', async () => {
+    const holds: number[] = []
+    const { send } = bed({ awake: (ms) => void holds.push(ms) })
+    expect(await send(phone, 'nope')).toMatchObject({ ok: false, outcome: 'wrong' })
+    expect(holds).toEqual([UNLOCK_TRY_AWAKE_MS])
+  })
+
+  it('nothing is held for a viewer who may not unlock', async () => {
+    const holds: number[] = []
+    let refuse = false
+    const { door, seal } = bed({ awake: (ms) => void holds.push(ms), refusal: () => (refuse ? 'stopped at the Mac' : null), wake: async () => { refuse = true } })
+    const opened = await door.begin(phone)
+    if (!opened.ok) throw new Error('no begin')
+    expect((await door.unlock(phone, seal(opened.challenge, PASSWORD))).ok).toBe(false)
+    expect(holds).toEqual([])
+  })
+
+  it('the app wires the hold to the desk', () => {
+    expect(readFileSync('src/main/index.ts', 'utf8')).toContain('awake: (ms) => remoteDesk.holdAwake(ms)')
   })
 })

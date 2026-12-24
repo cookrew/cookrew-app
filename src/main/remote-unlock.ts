@@ -29,6 +29,17 @@ export const UNLOCK_REST_MS = 60_000
 export const UNLOCK_CHALLENGE_MS = 60_000
 /** Past this many, a rest is not enough: the door stays shut until someone at the Mac reopens it. */
 export const UNLOCK_MISSES_MAX = 9
+/**
+ * THE DISPLAY, AROUND AN UNLOCK. Waking it for the password is a two-second word to the
+ * system; with nobody at the keyboard it goes dark again seconds later, and a Mac that locks
+ * when its display sleeps is then locked again before the picture reaches whoever unlocked it
+ * (seen 12-24: unlocked, dark five seconds on, a second password). So the display is held
+ * while a try is under way, and after one that worked until the viewer has had time to
+ * arrive, whose own hold then stands (remote-desk.ts · syncHost). Nobody arriving, it lapses,
+ * the display sleeps by the Mac's own rules, and the Mac locks as it is set to.
+ */
+export const UNLOCK_TRY_AWAKE_MS = 30_000
+export const UNLOCK_BRIDGE_MS = 120_000
 const SETTLE_LOOKS = 15
 const SETTLE_STEP_MS = 400
 
@@ -43,6 +54,8 @@ export interface UnlockDoorDeps {
   /** The running count of wrong passwords: a restart must not forgive them. */
   misses?: { read(): number; write(count: number): void }
   wake(): Promise<void>
+  /** Keeps the display from sleeping for this long from now (remote-desk.ts · holdAwake). Absent: not held. */
+  awake?(ms: number): void
   /** Every character has a key. Absent: assumed. */
   typable?(password: string): boolean
   /** Types at the lock screen and presses Return. */
@@ -182,8 +195,10 @@ export function createUnlockDoor(deps: UnlockDoorDeps): UnlockDoor {
       // Waking takes seconds, and Stop can land in them.
       const refusal = deps.refusal(who)
       if (refusal !== null) return { ok: false, error: refusal }
+      deps.awake?.(UNLOCK_TRY_AWAKE_MS)
       await deps.type(password)
       if (!(await opensUp())) return missed(who)
+      deps.awake?.(UNLOCK_BRIDGE_MS)
       misses = 0
       missesInAll = 0
       keepMisses()
