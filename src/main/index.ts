@@ -281,6 +281,7 @@ import {
 import { isCodexCommand, resolveCodexRolloutByPid, validCodexSessionRef } from './codex-bind'
 import { codexRolloutToFollow } from './codex-lineage'
 import { harnessLaunchLine } from './harness-launch'
+import { asBoardSpeaker, speakerNote } from './board-speaker'
 import { boardApi, boardBase, boardLines, boardName, boardPrompt, boardUrl, ensureBoardCard, postBoardOp, repointBoardCards } from './todo-board'
 import { AppCardSeeds, ensureAppCards } from './app-cards'
 import { BOARD_HOLDS_EVERY_MS, BoardHolds } from './board-holds'
@@ -7067,6 +7068,7 @@ function updateNode(id: string, patch: Partial<CanvasNode>, by?: string): Canvas
   const updated = store.updateNode(id, patch)
   if (existing && updated && 'name' in patch && updated.name !== existing.name) {
     recordRename(updated, existing.name, by)
+    if (updated.kind === 'terminal') renameOnBoard(updated, existing.name)
   }
   // A rename is metadata: syncing would START a cold card's browser just to
   // relabel it, and `cookrew rename` reaches every card of a workspace.
@@ -7091,6 +7093,23 @@ function updateNode(id: string, patch: Partial<CanvasNode>, by?: string): Canvas
     }
   }
   return updated
+}
+
+/** Every agent's turn on the TODO board; set once the app is ready. */
+let boardTurnsNow: BoardTurns | null = null
+
+/** The workspace's sheet follows an agent's new name, unless another card still wears the old one there. */
+function renameOnBoard(node: CanvasNode, was: string): void {
+  const workspaceId = store.ownerOf(node.id)
+  if (!localNoteServer || !workspaceId || isServedWorkspace(workspaceId)) return
+  try {
+    const shared = store.workspaceState(workspaceId).nodes
+      .some((other) => other.kind === 'terminal' && other.id !== node.id && boardName(other.name) === boardName(was))
+    if (!shared) localNoteServer.renameAgent(boardUrl('', store.slugOf(workspaceId), workspaceId).slice('/d/'.length), was, node.name)
+  } catch (error) {
+    console.error('[cookrew] todo board: a rename did not reach it:', error)
+  }
+  boardTurnsNow?.renamed(node.id, node.name)
 }
 
 /** The audit line of a rename: who, from what, to what (event log + SSE). */
@@ -9352,7 +9371,19 @@ function browserCommandInMain(args: string[], terminalId: string): boolean {
 }
 
 function browserCommand(args: string[], terminalId: string, actor?: EventActor): Promise<string> {
-  return browserCommandInMain(args, terminalId) ? headlessBrowserCommands.run(args, terminalId, actor) : noBrowserEngine()
+  if (!browserCommandInMain(args, terminalId)) return noBrowserEngine()
+  const me = onBoardCard(args, terminalId) ? store.nodeAcrossWorkspaces(terminalId)?.node.name : undefined
+  const said = me === undefined ? args : asBoardSpeaker(args, me)
+  const ran = headlessBrowserCommands.run(said, terminalId, actor)
+  return me !== undefined && said[3] !== args[3] ? ran.then((out) => `${out}. ${speakerNote(me)}`) : ran
+}
+
+/** An agent of the owner's filling a card that shows this machine's TODO board (board-speaker.ts). */
+function onBoardCard(args: readonly string[], terminalId: string): boolean {
+  if (args[0] !== 'fill' || !args[1] || !localNoteOrigin || !isAgentTerminal(terminalId)) return false
+  if (ptys.isServed(terminalId) || isServedWorkspace(store.ownerOf(terminalId))) return false
+  const card = browserForCaller(store, terminalId, args[1], false)?.node
+  return card !== undefined && activeBrowserTab(card).url.startsWith(`${localNoteOrigin}/d/`)
 }
 
 function createWindow(): void {
@@ -11468,7 +11499,7 @@ function registerIpc(handlers: RestoreHandlers): void {
 
   // The TODO board kept from every card's turns, whatever its harness
   // (board-turns.ts). Off while no board address is set: cardOf says null.
-  const boardTurns = new BoardTurns({
+  const boardTurns = boardTurnsNow = new BoardTurns({
     cardOf: (id) => {
       // The machine's own board first, as the board prompt does (boardPromptFor): with only
       // boardBase() a local board was never reached, and no line was ever marked or closed.

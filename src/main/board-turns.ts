@@ -180,6 +180,12 @@ export class BoardTurns {
     }
   }
 
+  /** The card has a new name, and the board already moved its lines to it: the turn in flight goes on under it. */
+  renamed(terminalId: string, name: string): void {
+    const turn = this.turns.get(terminalId)
+    if (turn) turn.name = boardName(name)
+  }
+
   /** A card that went away: its turn ends with nothing more said. */
   forget(terminalId: string): void {
     this.phases.delete(terminalId)

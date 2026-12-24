@@ -36,4 +36,5 @@ export const MAX_ARTIFACTS: number
 export function artifactsOf(value: unknown): Artifact[]
 export function emptyDoc(): Doc
 export function splitCommand(value: string): { name: string; rest: string } | null
-export function applyOp(doc: Doc, op: { input: string; value: string; via?: 'cookrew'; artifacts?: unknown }, now: number): { doc: Doc; result: Result }
+export function renameAgent(doc: Doc, was: string, name: string): Doc
+export function applyOp(doc: Doc, op: { input: string; value: string; via?: 'cookrew'; artifacts?: unknown }, now: number, crew?: (() => readonly string[]) | null): { doc: Doc; result: Result }
