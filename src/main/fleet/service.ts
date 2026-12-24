@@ -19,6 +19,7 @@ import type { TerminalActivity, TurnRecord } from '../../shared/turn'
 import type { Harness, FleetEvent, FleetSnapshot, WorkspaceTrait } from '../../shared/fleet'
 import { scrubShapes, type Scrub } from '../scrub'
 import { buildFleet, type PhaseMemory } from './build'
+import type { LastSaidBook } from './last-said'
 import { diffFleet, sameJson, stampRevs } from './diff'
 import { RowMemo } from './row-memo'
 
@@ -55,6 +56,8 @@ export interface FleetSources {
   traits?: (meta: WorkspaceMeta) => readonly WorkspaceTrait[]
   /** Cards holding live state (a monitor or shell watching, a subagent running); absent = none known. */
   stateful?: () => ReadonlySet<string>
+  /** Each card's last message (last-said.ts); a build hands it the agents it saw. */
+  lastSaid?: LastSaidBook
 }
 
 export interface FleetCurrent {
@@ -140,8 +143,9 @@ export function createFleetService(sources: FleetSources, pushMs: number = FLEET
     const started = performance.now()
     const focusedWorkspaceId = sources.focusedId()
     const tuning = sources.tuning()
+    const workspaces = sources.workspaces().map((meta) => ({ meta, state: sources.workspaceState(meta.id) }))
     const built = buildFleet({
-      workspaces: sources.workspaces().map((meta) => ({ meta, state: sources.workspaceState(meta.id) })),
+      workspaces,
       focusedWorkspaceId,
       live: new Map(sources.live().map((activity) => [activity.terminalId, activity])),
       probe: sources.probe(),
@@ -153,9 +157,18 @@ export function createFleetService(sources: FleetSources, pushMs: number = FLEET
       scrub,
       traits: sources.traits,
       stateful: sources.stateful,
+      lastSaid: sources.lastSaid?.held(),
       rows
     })
     memory = built.memory
+    sources.lastSaid?.see(
+      workspaces.flatMap(({ state }) =>
+        state.nodes.flatMap((node) => {
+          const phase = node.kind === 'terminal' ? memory.get(node.id)?.phase : undefined
+          return node.kind === 'terminal' && phase !== undefined ? [{ node, phase }] : []
+        })
+      )
+    )
     const machine = sources.machine()
     dirty = false
     stats.builds += 1
@@ -261,6 +274,7 @@ export function createFleetService(sources: FleetSources, pushMs: number = FLEET
       unlisten = null
       releaseProbe?.()
       releaseProbe = null
+      sources.lastSaid?.close()
       streams.clear()
     }
   }

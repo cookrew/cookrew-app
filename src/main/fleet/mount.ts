@@ -10,6 +10,8 @@ import type { BoardSources } from '../board-index'
 import { machineProfile, provisionalProfile } from '../machine-profile'
 import { createScrubber } from '../scrub'
 import type { WorkspaceStore } from '../store'
+import type { StreamService } from '../stream-service'
+import { createLastSaidBook, lastSaidReader } from './last-said'
 import { runAtIdle } from './prewarm'
 import { createFleetService, type FleetService } from './service'
 import { levelsSourcesFrom, type FleetRuntime } from './sources'
@@ -24,6 +26,8 @@ export interface FleetMountDeps {
   /** Each card's subagents and monitors: a card holding either never reads offline (phase.ts · phaseOfSilence). */
   subagents?: FleetRuntime['subagents']
   monitors?: FleetRuntime['monitors']
+  /** The one transcript reader: a card's last message where it is not Claude's file (last-said.ts). */
+  stream?: Pick<StreamService, 'tailState'>
   /** A prebuilt service (tests); otherwise one is made from the fields above. */
   fleet?: FleetService
 }
@@ -74,6 +78,7 @@ export function fleetServiceFor(deps: FleetMountDeps, options: FleetMountOptions
       tuningBus: deps.tuningBus,
       subagents: deps.subagents,
       monitors: deps.monitors,
+      lastSaid: createLastSaidBook(lastSaidReader(deps.stream)),
       machine: {
         name: () => deps.identity?.account()?.name ?? null,
         appVersion: options.appVersion(),

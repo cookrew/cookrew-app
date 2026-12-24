@@ -70,6 +70,30 @@ func TestBenchLineIsTheLastMessage(t *testing.T) {
 	}
 }
 
+// The transcript's last message, as the machine sends it, is what a row says: at rest over the
+// board's older reply, in a turn until its screen speaks; a prompt names who sent it.
+func TestBenchLineReadsTheTranscript(t *testing.T) {
+	ws := &FleetWorkspace{ID: "w", Agents: []FleetAgent{{ID: "lead", Name: "Lead"}}}
+	old, began, before, after := "Days old", 500.0, 400.0, 600.0
+	turn := map[string]Activity{"a": {Phase: "thinking", Prompt: ptr("the new ask"), TurnStartedAt: &began}}
+	for name, tc := range map[string]struct {
+		a    FleetAgent
+		act  map[string]Activity
+		want string
+	}{
+		"at rest":                {FleetAgent{Phase: "idle", Reply: &old, Said: "**Done**, pushed.", SaidAt: &after}, nil, "Done, pushed."},
+		"an unanswered ask":      {FleetAgent{Phase: "thinking", Said: "[from: Lead] look at it", SaidBy: "prompt", SaidAt: &after}, nil, "Lead: look at it"},
+		"asked, not read since":  {FleetAgent{Phase: "thinking", Said: "the last answer", SaidAt: &before}, turn, "You: the new ask"},
+		"spoke within this turn": {FleetAgent{Phase: "thinking", Said: "Looking at it", SaidAt: &after}, turn, "Looking at it"},
+		"an older machine":       {FleetAgent{Phase: "idle", Reply: &old}, nil, "Days old"},
+	} {
+		tc.a.ID = "a"
+		if got := (&Store{Activity: tc.act}).benchLine(ws, tc.a); got != tc.want {
+			t.Errorf("%s: %q, want %q", name, got, tc.want)
+		}
+	}
+}
+
 // Drawn, desk and phone: every agent has a row, newest on top, with its last message and its time.
 func TestBenchDrawsLastMessageAndTime(t *testing.T) {
 	for _, look := range []struct {

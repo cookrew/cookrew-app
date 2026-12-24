@@ -8,7 +8,7 @@
 // creation order (the canvas's node order) and never re-sorted by status.
 
 import { activeBrowserTab, browserTabs } from '../../shared/model'
-import type { BoardPhase } from '../../shared/board'
+import { stripSystemWrappers, type BoardPhase } from '../../shared/board'
 import type { AgentTuning } from '../../shared/agent-tuning'
 import type { BrowserNodeData, CanvasNode, GitInfo, NoteNodeData, TerminalNodeData, WorkspaceMeta, WorkspaceState } from '../../shared/model'
 import type { TerminalActivity, TurnRecord } from '../../shared/turn'
@@ -24,6 +24,7 @@ import type {
 import { TRAITS_MAX, isWorkspaceTrait } from '../../shared/fleet'
 import { slotsAmong } from '../../shared/crew-slots'
 import { scrubShapes, type Scrub } from '../scrub'
+import type { LastSaid } from './last-said'
 import { hostOf, line, noteTitle, replyLine, statusVerb, taskLine } from './lines'
 import { phaseOfSilence, phaseSinceOf, phaseVerdict, saidAtOf } from './phase'
 import { sameJson } from './diff'
@@ -56,6 +57,8 @@ export interface FleetInput {
   traits?: (meta: WorkspaceMeta) => readonly WorkspaceTrait[]
   /** Cards holding live state (a monitor or shell watching, a subagent running), read once per build. */
   stateful?: () => ReadonlySet<string>
+  /** Each card's last message, off its transcript (last-said.ts); absent = none known. */
+  lastSaid?: ReadonlyMap<string, LastSaid>
   /** The rows earlier builds made (row-memo.ts). Absent = every row is made anew. */
   rows?: RowMemo
 }
@@ -123,6 +126,13 @@ function* promptsOf(inFlight: string | null, history: readonly TurnRecord[]): Ge
   for (let i = history.length - 1; i >= 0; i -= 1) yield history[i].prompt
 }
 
+/** The last message as the row carries it: a prompt on one line (its sender signs its start), a reply's first real line. */
+function saidRow(words: LastSaid, scrub: Scrub): Pick<FleetAgent, 'said' | 'saidBy'> {
+  const said = words.prompt ? line(stripSystemWrappers(words.text), scrub) : replyLine(words.text, scrub)
+  if (said === null) return {}
+  return words.prompt ? { said, saidBy: 'prompt' } : { said }
+}
+
 function agentRow(
   node: TerminalNodeData,
   attachments: FleetAttachment[],
@@ -152,7 +162,8 @@ function agentRow(
     : (phaseSinceOf(verdict, activity, history) ?? fresh)
   memory.set(node.id, { phase: verdict.phase, source: verdict.source, since })
 
-  const said = saidAtOf(verdict, activity, history)
+  const words = input.lastSaid?.get(node.id)
+  const said = saidAtOf(verdict, activity, history, words?.at)
 
   const live = verdict.source === 'live' ? activity : undefined
   const inFlight = live !== undefined && (verdict.phase === 'thinking' || verdict.phase === 'waiting')
@@ -163,7 +174,7 @@ function agentRow(
   const model = modelName(input.tuning(node.id)?.model)
   const turns = Math.max(history.length, activity?.turnCount ?? 0)
   // EVERY input the row below reads, so the row may be kept: add to one, add to both.
-  const key = [node, attachments, history, verdict.phase, verdict.source, since, said, title, prompt, message, status, model, turns]
+  const key = [node, attachments, history, verdict.phase, verdict.source, since, said, words, title, prompt, message, status, model, turns]
   return rows.agent(node, key, () => ({
     id: node.id,
     name: line(node.name, scrub) ?? node.id,
@@ -174,6 +185,7 @@ function agentRow(
     phaseSource: verdict.source,
     phaseSince: since,
     ...(said !== null ? { saidAt: said } : {}),
+    ...(words ? saidRow(words, scrub) : {}),
     task: taskLine({ title, brief: node.brief, prompts: promptsOf(prompt, history) }, scrub),
     reply: replyLine(message, scrub) ?? (inFlight && verdict.phase === 'waiting' ? replyLine(last?.reply, scrub) : null),
     status: statusVerb(status, scrub),

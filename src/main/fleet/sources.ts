@@ -12,6 +12,7 @@ import type { BoardSources } from '../board-index'
 import { harnessFor } from '../harness'
 import type { Scrub } from '../scrub'
 import type { WorkspaceStore } from '../store'
+import type { LastSaidBook } from './last-said'
 import type { FleetSources } from './service'
 import { createTraitLookup } from './traits'
 
@@ -47,6 +48,8 @@ export interface FleetRuntime {
   /** Each card's subagents and monitors (background shells included), with the buses that say when they change. */
   subagents?: { list: () => Record<string, readonly SubagentInfo[]>; bus: EventEmitter }
   monitors?: { list: () => Record<string, readonly MonitorInfo[]>; bus: EventEmitter }
+  /** Each card's last message, off its transcript (last-said.ts). */
+  lastSaid?: LastSaidBook
 }
 
 /** A monitor or shell still watching: not ended, inside its timeout plus a minute's grace (monitors.ts · monitorLive). */
@@ -123,6 +126,7 @@ export function levelsSourcesFrom(runtime: FleetRuntime): FleetSources {
       runtime.subagents?.bus.on('subagents', listener)
       runtime.monitors?.bus.on('monitors', listener)
       const offProbe = board.probeOnChange?.(listener) ?? null
+      const offSaid = runtime.lastSaid?.onChange(listener) ?? null
       const offProfile = runtime.onProfile?.(listener) ?? null
       return () => {
         for (const signal of STORE_SIGNALS) store.off(signal, listener)
@@ -132,12 +136,14 @@ export function levelsSourcesFrom(runtime: FleetRuntime): FleetSources {
         runtime.monitors?.bus.off('monitors', listener)
         offProbe?.()
         offProfile?.()
+        offSaid?.()
       }
     },
     holdProbe: board.probeSubscribe,
     scrub: runtime.scrub,
     observe: runtime.observe,
     traits: runtime.traits ?? createTraitLookup(),
+    lastSaid: runtime.lastSaid,
     stateful: () => statefulCards(runtime.subagents?.list() ?? {}, runtime.monitors?.list() ?? {}, clock())
   }
 }

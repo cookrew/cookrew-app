@@ -45,25 +45,33 @@ func (s *Store) benchOf(lanes chatStations) []FleetAgent {
 	return all
 }
 
-// benchLine is an agent's last message on one line: what it last said, or, while it has said nothing
-// in the turn in hand, the prompt with who sent it. "" when neither is known.
+// benchLine is an agent's last message on one line: the words of its transcript's last message (the
+// fleet's said), a live turn's own words and prompt being ahead of it. "" when nothing is known.
 func (s *Store) benchLine(ws *FleetWorkspace, a FleetAgent) string {
 	reply := ""
 	if a.Reply != nil {
 		reply = oneLine(plainText(*a.Reply))
 	}
-	act, ok := s.Activity[a.ID]
-	// Asked and silent so far: the fleet may still carry the reply before the prompt.
-	silent := ok && a.Phase == "thinking" && (act.Glance == nil || act.Glance.Message == nil)
-	if reply != "" && !silent {
-		return reply
-	}
-	if ok && act.Prompt != nil && realPrompt(*act.Prompt) {
-		if line := s.benchPrompt(ws, a, *act.Prompt); line != "" {
-			return line
+	said := oneLine(plainText(a.Said))
+	if act, ok := s.Activity[a.ID]; ok && a.Phase == "thinking" {
+		if act.Glance != nil && act.Glance.Message != nil && reply != "" {
+			return reply // the words on its screen now
+		}
+		// Asked, and the transcript not read since: the prompt is the newest message.
+		unread := a.SaidAt == nil || act.TurnStartedAt == nil || *a.SaidAt <= *act.TurnStartedAt
+		if act.Prompt != nil && realPrompt(*act.Prompt) && (said == "" || a.SaidBy == "prompt" || unread) {
+			if line := s.benchPrompt(ws, a, *act.Prompt); line != "" {
+				return line
+			}
 		}
 	}
-	return reply
+	switch {
+	case said == "":
+		return reply // an older machine, or a harness whose transcript is not read
+	case a.SaidBy == "prompt":
+		return s.benchPrompt(ws, a, said)
+	}
+	return said
 }
 
 // benchPrompt is a prompt's last message with who said it: "You: …", an agent's or a member's name.

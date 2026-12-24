@@ -73,6 +73,8 @@ const agent = object({
   phaseSource: oneOf('live', 'probe', 'ledger'),
   phaseSince: nullable(num),
   'saidAt?': num,
+  'said?': textLine,
+  'saidBy?': oneOf('prompt'),
   task: nullable(textLine),
   reply: nullable(textLine),
   'status?': nullable(textLine),
