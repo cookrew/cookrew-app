@@ -389,6 +389,13 @@ type Store struct {
 	forward    *sayForward // the batch being picked to go to another workspace (say_forward.go)
 	chatScroll ui.ScrollState
 	chatTail   string
+	// chatFootAt is where the feed's end was when the reader last stood on it (chatFootGrew), -1 away
+	// from it; chatLetFoot is a bubble or a panel the person just opened or folded: its growth is not to be run after.
+	chatFootAt  float32
+	chatLetFoot bool
+	// chatJumped is a block brought into sight (slipJump), which may stand near the end: the feed
+	// stays by it until something new is said, or the reader goes to the end.
+	chatJumped bool
 	// chatSeen is each feed agent's chatAt when the reader last stood at the foot; while they
 	// read older messages, a changed or new agent enters chatNewIds and the feed offers a way down.
 	chatSeen   map[string]float64
@@ -413,6 +420,8 @@ type Store struct {
 	shellFresh string
 	// chatRowH is each message row's measured height; only the rows in sight are built (agents_chat.go).
 	chatRowH map[string]float32
+	// chatRowNew are the rows built but not measured yet.
+	chatRowNew map[string]bool
 	// loose is the chat page's words waiting for an @ (loose_words.go).
 	loose loosePile
 	// gulp is the pill at the box's left and the words it is swallowing (gulp_pill.go).

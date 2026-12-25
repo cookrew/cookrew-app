@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -93,5 +94,28 @@ func TestChatFeedFlingBouncesOnce(t *testing.T) {
 	settle(tt)
 	if b.raw <= 0 {
 		t.Fatalf("a new scroll after the fling should pull: raw %v", b.raw)
+	}
+}
+
+// A touchpad's small steps up leave the feed's foot, though blocks grow as it reads: following the
+// end is for a reader who stands on it (postmortem/2026-12-04-chat-cannot-be-scrolled-off-its-end.md).
+func TestChatFeedSmallStepsLeaveTheFoot(t *testing.T) {
+	s, tt, x, y, cancel := chatBounceStore(t, 420)
+	defer cancel()
+	sc := &s.chatScroll
+	foot := sc.Y
+	for i := range 30 {
+		if i == 10 {
+			a := chatAgentNamed(t, s, "Reviewer")
+			act := s.Activity[a.ID]
+			act.TerminalID, act.Phase, act.WaitChoice = a.ID, "waiting", json.RawMessage(askedMenu)
+			s.putActivity(act)
+		}
+		tt.Scroll(x, y, 0, -3)
+		tt.Frame()
+	}
+	settle(tt)
+	if sc.Y > foot-80 {
+		t.Fatalf("30 steps of 3 up from the foot: Y %v, was %v, the end is %v", sc.Y, foot, sc.MaxY)
 	}
 }

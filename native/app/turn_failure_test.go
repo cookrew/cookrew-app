@@ -72,6 +72,7 @@ func TestTryAgain(t *testing.T) {
 	sorbetOn(t)
 	s, _, tt, _, cancel := looseStore(t)
 	defer cancel()
+	tt.SetSize(1180, 1040) // its block stands over the waiting one, whose question is in the feed (chat_question.go)
 	id := chatAgentNamed(t, s, "Checker").ID
 	fail := func(f *source.TurnFailure, goesOn *float64, line string) FleetAgent {
 		for i := range s.openWorkspace().Agents {
