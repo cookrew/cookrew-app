@@ -8,7 +8,8 @@
 #
 # Run once per Node version, by pushing a branch node-runtime/<anything>. The
 # binaries go to a prerelease, never "latest", whose tarballs node-runtime.cjs
-# pins by SHA-256 exactly as it pins nodejs.org's. Linux is built in the
+# pins by SHA-256 exactly as it pins nodejs.org's. One target alone is built by
+# hand (workflow_dispatch · only): one machine, not three. Linux is built in the
 # manylinux_2_28 container: the glibc floor nodejs.org's own Linux build has.
 # Windows keeps nodejs.org's node.exe, which carries their signature.
 #
@@ -16,6 +17,16 @@
 # drops all of ICU's brkitr data, and Intl.Segmenter then takes the process down
 # (segfault, 2026-12-20). The daemon segments graphemes (shared/workspace-door.ts),
 # so the filter is changed to keep it.
+#
+# THE MACS BUILD ON macos-15, NOT ON THE LATEST IMAGE. V8 specializes std::hash for
+# every type its own hash takes (deps/v8/src/base/hashing.h). Xcode 16's libc++ has a
+# full specialization for int, which wins; Xcode 26's has none, so std::hash<int> is
+# V8's in V8's files and the library's in Node's, and the linker keeps one copy of each
+# function of std::unordered_set<int>: inserted with one hash, erased with the other.
+# The arm64 build of 2026-12-23 was such a one: a worker thread closed every descriptor
+# it had opened once more when it ended, whoever held the number by then
+# (postmortem/2026-12-25-daemon-killed-half-a-minute-after-its-first-start.md). The
+# probe before the build and the worker line of CHECKS fail the job on such a toolchain.
 name: Node runtime
 
 on:
@@ -23,6 +34,10 @@ on:
     branches: ['node-runtime/**']
     paths: ['.github/workflows/node-runtime.yml']
   workflow_dispatch:
+    inputs:
+      only:
+        description: 'One target alone: darwin-arm64, darwin-x64 or linux-x64. Empty builds all three.'
+        default: ''
 
 permissions:
   contents: write
@@ -31,7 +46,7 @@ env:
   NODE_VERSION: 24.19.0
   # nodejs.org's SHASUMS256.txt for node-v24.19.0.tar.xz.
   NODE_SOURCE_SHA256: f6d95e10a0431ee1067fc6aabe9f762908b4716dd35324e1ddb4b1466b76659f
-  RELEASE_TAG: node-runtime-v24.19.0-icu-en-zh
+  RELEASE_TAG: node-runtime-v24.19.0-icu-en-zh-2
   # Amaro strips types from .ts files Node is asked to run; the daemon is one bundled .js.
   CONFIGURE: --with-intl=small-icu --with-icu-locales=en,zh --without-npm --without-corepack --without-amaro
   KEEP_BREAK_RULES: |
@@ -60,15 +75,31 @@ env:
     assert.strictEqual(new URL("https://例子.测试/").hostname, "xn--fsqu00a.xn--0zwm56d")
     assert.ok(typeof require("node:crypto").createECDH === "function" && typeof require("node:sqlite").DatabaseSync === "function")
     assert.ok(require("node:tls").rootCertificates.length > 50 && require("node:inspector").url() === undefined)
+    new (require("node:worker_threads").Worker)("process.on('warning', (w) => { throw w }); const fs = require('node:fs'); fs.closeSync(fs.openSync(process.execPath))", { eval: true }).on("error", (e) => { console.error(e); process.exit(1) })
+  # Exits 0 where the library's own hash for int stands against a specialization like V8's.
+  HASH_PROBE: |
+    #include <cstddef>
+    #include <functional>
+    namespace engine {
+    template <typename T>
+    struct hash {
+      std::size_t operator()(const T&) const { return 42; }
+    };
+    }  // namespace engine
+    namespace std {
+    template <typename T>
+      requires requires { typename engine::hash<T>; }
+    struct hash<T> : engine::hash<T> {};
+    }  // namespace std
+    int main() { return std::hash<int>()(7) == 7 ? 0 : 1; }
 
 jobs:
   mac:
+    if: ${{ inputs.only != 'linux-x64' }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { os: macos-latest, arch: arm64 }
-          - { os: macos-15-intel, arch: x64 }
+        include: ${{ fromJSON(inputs.only == 'darwin-arm64' && '[{"os":"macos-15","arch":"arm64"}]' || inputs.only == 'darwin-x64' && '[{"os":"macos-15-intel","arch":"x64"}]' || '[{"os":"macos-15","arch":"arm64"},{"os":"macos-15-intel","arch":"x64"}]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 300
     steps:
@@ -83,6 +114,13 @@ jobs:
         run: |
           python3 -c "$KEEP_BREAK_RULES"
           cat tools/icu/icu_small.json
+
+      - name: The library's own hash for int
+        run: |
+          printf '%s\n' "$HASH_PROBE" > probe.cc
+          c++ --version
+          c++ -std=c++20 -o probe probe.cc
+          ./probe
 
       - name: Build
         working-directory: node-v${{ env.NODE_VERSION }}
@@ -122,6 +160,7 @@ jobs:
           path: node-v${{ env.NODE_VERSION }}-darwin-${{ matrix.arch }}.tar.xz
 
   linux:
+    if: ${{ inputs.only == '' || inputs.only == 'linux-x64' }}
     runs-on: ubuntu-latest
     container: quay.io/pypa/manylinux_2_28_x86_64
     timeout-minutes: 340
@@ -173,6 +212,10 @@ jobs:
 
   publish:
     needs: [mac, linux]
+    # A target left out is skipped, which is not a failure. With nothing built there is
+    # nothing to publish: a job no machine took in fifteen minutes is given up, and this
+    # one ran after it all the same.
+    if: ${{ !cancelled() && contains(needs.*.result, 'success') && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -184,10 +227,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd dist
-          sha256sum node-v*.tar.xz | tee SHASUMS256.txt
+          sha256sum node-v*.tar.xz | tee built.txt
           if gh release view "$RELEASE_TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            # The sums of the tarballs that are there and were not built this time stay.
+            gh release download "$RELEASE_TAG" -p SHASUMS256.txt -O there.txt -R "$GITHUB_REPOSITORY" || : > there.txt
+            awk 'NR == FNR { built[$2]; next } !($2 in built)' built.txt there.txt > SHASUMS256.txt
+            cat built.txt >> SHASUMS256.txt
+            cat SHASUMS256.txt
             gh release upload "$RELEASE_TAG" node-v*.tar.xz SHASUMS256.txt --clobber -R "$GITHUB_REPOSITORY"
           else
+            cp built.txt SHASUMS256.txt
             gh release create "$RELEASE_TAG" node-v*.tar.xz SHASUMS256.txt -R "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" --prerelease --latest=false \
               --title "Node $NODE_VERSION (ICU: en, zh) for the daemon" \
