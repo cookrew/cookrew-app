@@ -1,4 +1,5 @@
 import type { McpAccessClaims } from '../../src/shared/mcp-access'
+import type { AppAccessClaims } from '../../src/shared/app-access'
 import {
   createHash,
   createPrivateKey,
@@ -451,6 +452,16 @@ export class IdentityService {
    * a door's `call` check (scope 'call') refuses it too.
    */
   signMcpAccess(claims: McpAccessClaims): string {
+    const body = b64url(Buffer.from(JSON.stringify(claims), 'utf8'))
+    return `${body}.${b64url(sign(null, Buffer.from(body, 'utf8'), this.keys().privateKey))}`
+  }
+
+  /**
+   * An app's access token (registry/src/apps-auth.ts), in the same `${body}.${signature}` form.
+   * Its typ and scope ('app') are ones verifyToken never accepts, and a person's MCP endpoint
+   * reads another typ (mcp-access.ts), so it opens nothing but its own app's resource.
+   */
+  signAppAccess(claims: AppAccessClaims): string {
     const body = b64url(Buffer.from(JSON.stringify(claims), 'utf8'))
     return `${body}.${b64url(sign(null, Buffer.from(body, 'utf8'), this.keys().privateKey))}`
   }

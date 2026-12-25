@@ -1,5 +1,7 @@
 import { createMcpOAuth, isMcpOAuthPath } from './mcp-oauth'
 import { handleMcpEdge, type McpEdgeDeps } from './mcp-edge'
+import { createAppsAuth, isAppsAuthPath } from './apps-auth'
+import { handleAppsEdge, type AppsEdgeDeps } from './apps-edge'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { PRESET_VERSION_HEADER, type PresetManifest } from '../../src/shared/preset-manifest'
 import { RegistryStore, isAddress } from './store'
@@ -420,6 +422,36 @@ export function createRegistry(deps: RegistryDeps): Server {
       }
     : null
 
+  // The apps of cookrew.dev/apps (shared/app-access.ts): signing in on the auth host, each app's resource on the API host.
+  const appsAuth = v2For && v2For.auth && v2For.apiOrigin && v2For.origin && identityFor
+    ? createAppsAuth({
+        issuer: v2For.auth.origin,
+        site: v2For.origin.replace(/\/+$/, ''),
+        apiOrigin: v2For.apiOrigin,
+        console: v2For.consoleOrigin,
+        sign: (claims) => identityFor.signAppAccess(claims),
+        signedIn: (request) => {
+          const signed = signedIn(request, v2For)
+          return signed === null ? null : { username: signed.account.username, session: signed.claims.jti }
+        }
+      })
+    : null
+  const appsEdge: AppsEdgeDeps | null = appsAuth && v2For?.apiOrigin && v2For.origin && identityFor && canvas
+    ? {
+        apiOrigin: v2For.apiOrigin,
+        site: v2For.origin.replace(/\/+$/, ''),
+        signedHere: (token) => identityFor.signedHere(token),
+        sessionLive: (handle, session) => v2For.accounts.isLiveSession(handle, session),
+        machinesOf: (handle) => {
+          const seen = canvas.presence(handle)
+          return (v2For.accounts.get(handle)?.devices ?? [])
+            .filter((d) => d.kind === 'desktop' && d.machine === true && !isSandbox(d))
+            .map((d) => ({ id: d.id, name: d.name, online: canvas.live(handle, d.id), lastSeenAt: seen.get(d.id)?.lastSeenAt ?? null }))
+        },
+        relay: (request, response, parts, url) => canvas.handle(request, response, parts, url)
+      }
+    : null
+
   const server = createServer({ requestTimeout: 0, headersTimeout: 60_000 }, (request, response) => {
     try {
       route(request, response)
@@ -496,6 +528,13 @@ export function createRegistry(deps: RegistryDeps): Server {
       })
       return
     }
+    if (authHost !== null && deps.v2 && host === authHost && appsAuth && isAppsAuthPath(url.pathname)) {
+      void appsAuth.handle(request, response, url).catch((error: unknown) => {
+        console.error('apps auth:', error)
+        if (!response.headersSent) json(response, 500, { error: 'server_error' })
+      })
+      return
+    }
     if (authHost !== null && deps.v2 && host === authHost) {
       const v2 = deps.v2
       handleAuthHost(v2, request, response, url, (p) => v2Context(request, response, p) as V2Context)
@@ -546,6 +585,9 @@ export function createRegistry(deps: RegistryDeps): Server {
 
     // ── A PERSON'S MCP ENDPOINT (mcp-edge.ts): its metadata, and the exchange to their computer ──
     if (mcpEdge && handleMcpEdge(request, response, url, mcpEdge)) return
+
+    // ── AN APP'S RESOURCE (apps-edge.ts): the person's computers, and the exchange to one of them ──
+    if (appsEdge && handleAppsEdge(request, response, url, appsEdge)) return
 
     // ── THE RELAY, first ──────────────────────────────────────────────────
     //
