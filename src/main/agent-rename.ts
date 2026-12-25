@@ -1,7 +1,7 @@
 /**
  * RENAMING A CARD, THE ONE PATH (owner, 2026-11-04). The owner's hands (the
- * zoom card, the full view's head, the phone's bar: IPC `node:rename` and
- * POST /api/nodes/:id/rename), `cookrew rename`, the voice, and Sous naming a
+ * zoom card, the full view's head, the phone's bar: POST /api/nodes/:id/rename,
+ * which every door asks), `cookrew rename`, the voice, and Sous naming a
  * new agent from its prompt all rename through renameCardIn, so they agree on
  * what a name may be (shared/rename-plan.ts · planRename) and a clash is
  * answered in the same words wherever it was typed.

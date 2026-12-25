@@ -144,7 +144,7 @@ type CloudModelUsage struct {
 }
 
 // MagpieSwitches is a machine's two Magpie switches, Use Magpie and Use another computer's
-// Magpie (launch-settings:live; /api/machine/launch/live): Launch settings shows them.
+// Magpie (/api/machine/launch/live): Launch settings shows them.
 type MagpieSwitches interface {
 	MagpieLive(context.Context) (*MagpieLive, error)
 	SetMagpieLive(context.Context, string, bool) error

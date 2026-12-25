@@ -165,7 +165,7 @@ func (s *Store) readTuning(id string) {
 	})
 }
 
-// turnDial types a dial's pick into the card (terminal:tune), then chases the acknowledgment.
+// turnDial types a dial's pick into the card (source.Tuning), then chases the acknowledgment.
 func (s *Store) turnDial(id, knob, value string) {
 	src, ok := s.src.(source.Tuning)
 	if !ok {
@@ -222,7 +222,7 @@ func (s *Store) routeOf(id string, want bool) *cardRoute {
 	return r
 }
 
-// pickRoute sets a card's route (terminal:route-set): a refusal is a sentence, not a throw.
+// pickRoute sets a card's route (source.CardRoutes): a refusal is a sentence, not a throw.
 func (s *Store) pickRoute(id, route string) {
 	src, ok := s.src.(source.CardRoutes)
 	if !ok {

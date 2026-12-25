@@ -1,7 +1,6 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
-import { handOffCheckout } from '../src/main/serve-gate'
 import { CHECKOUT_MAX_LIFE_SECONDS, CHECKOUT_TTL_SECONDS, isStripeCheckoutUrl } from '../src/shared/stripe-checkout'
 import { GOOD, HOSTILE } from './support/checkout-urls'
 
@@ -9,11 +8,16 @@ import { GOOD, HOSTILE } from './support/checkout-urls'
  * THE ONE PAGE A CARD PAYMENT MAY OPEN.
  *
  * The Checkout URL comes from the DOOR — the author's app, which the caller
- * has no reason to trust — and the app opens it: in the real browser on the
- * desktop (`shell.openExternal`), in a new tab on the phone (`window.open`).
- * `openExternal` will launch whatever handles the scheme it is given, so an
- * unchecked URL is a door choosing what runs on the buyer's machine. The rule
- * is Stripe's hosted Checkout, over https, and nothing that merely looks like it.
+ * has no reason to trust — and the app opens it where the person is: the
+ * machine's own window, a phone and the console alike
+ * (native/app/import_gate.go · openCardPage). The system launches whatever
+ * handles the scheme it is given, so an unchecked URL is a door choosing what
+ * runs on the buyer's machine. The rule is Stripe's hosted Checkout, over
+ * https, and nothing that merely looks like it. This machine answers the
+ * address and opens nothing itself: the rule is held where the address is
+ * made (stripe-rail.ts), where it is passed on (served-pay-route.ts), and
+ * where it is opened (the app's own test reads the same list of addresses,
+ * tests/fixtures/checkout-urls.json).
  */
 
 describe('isStripeCheckoutUrl', () => {
@@ -36,53 +40,19 @@ describe('the session’s life is one number, shared', () => {
   })
 })
 
-describe('handOffCheckout — the desktop’s opener', () => {
-  const ok = (url: unknown) => ({ ok: true as const, session: 'cs_test_1', url: url as string })
-
-  it('opens Stripe’s page and hands the checkout back unchanged', async () => {
-    const open = vi.fn(async () => undefined)
-    const checkout = ok(GOOD)
-    expect(await handOffCheckout(checkout, open)).toBe(checkout)
-    expect(open).toHaveBeenCalledWith(GOOD)
-  })
-
-  it('opens NOTHING for any other address, and says card payment is unavailable', async () => {
-    const open = vi.fn(async () => undefined)
-    for (const url of HOSTILE) {
-      const answer = await handOffCheckout(ok(url), open)
-      expect(answer, String(url)).toMatchObject({ ok: false, reason: 'unavailable' })
-      expect(JSON.stringify(answer), String(url)).not.toContain('evil.example')
-    }
-    expect(open).not.toHaveBeenCalled()
-  })
-
-  it('opens the CANONICAL form of the address, not the string the door wrote', async () => {
-    // What is checked and what is opened must be one thing: the parsed URL,
-    // written back out. The door's own spelling is never handed to the OS.
-    const open = vi.fn(async () => undefined)
-    await handOffCheckout(ok('HTTPS://CHECKOUT.STRIPE.COM/c/pay/cs_test_1'), open)
-    await handOffCheckout(ok('https://checkout.stripe.com:443/c/../c/pay/cs_test_2'), open)
-    expect(open.mock.calls).toEqual([
-      ['https://checkout.stripe.com/c/pay/cs_test_1'],
-      ['https://checkout.stripe.com/c/pay/cs_test_2']
-    ])
-  })
-
-  it('passes a refusal through without opening anything', async () => {
-    const open = vi.fn(async () => undefined)
-    const refused = { ok: false as const, reason: 'not-signed-in' as const }
-    expect(await handOffCheckout(refused, open)).toBe(refused)
-    expect(open).not.toHaveBeenCalled()
-  })
-})
-
 describe('the wiring, as source', () => {
   const src = (file: string): string => readFileSync(path.join(__dirname, '..', 'src', file), 'utf8')
 
-  it('the desktop opens a checkout only through the checked opener', () => {
+  it('this machine opens no checkout page itself: the app does, where the person is', () => {
+    // While the window asked a channel of its own, main opened the page for it. The channel
+    // stayed registered after the window stopped asking it, and a test of that line stayed
+    // green while the page of a payment started at the window was opened by nobody.
     const main = src('main/index.ts')
-    expect(main).toContain('handOffCheckout(await serveOps.checkout(link), (url) => shell.openExternal(url))')
-    expect(main).not.toMatch(/openExternal\(checkout\.url\)/)
+    expect(main).not.toMatch(/serve:checkout/)
+    expect(main).not.toMatch(/openExternal\([^)]*checkout/i)
+    const app = readFileSync(path.join(__dirname, '..', 'native', 'app', 'import_gate.go'), 'utf8')
+    expect(app).toMatch(/page, stripes := stripeCheckoutPage\(r\.URL\)/)
+    expect(app).toMatch(/externalOpener\(page\)/)
   })
 
   it('a change of person at this Mac drops the door transcripts that hold the last person’s Bearer', () => {

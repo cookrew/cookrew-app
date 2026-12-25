@@ -88,7 +88,7 @@ func (v *vaultState) sealedNames() []string {
 	return out
 }
 
-// sealRow puts one row's value into the store (secret:put).
+// sealRow puts one row's value into the store (PUT /api/secrets/:name).
 func (s *Store) sealRow(v *vaultState, name string, r *vaultRow) {
 	src, ok := s.src.(source.Secrets)
 	if r.busy || r.value == "" {

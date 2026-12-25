@@ -7,7 +7,7 @@ import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { native } from './support/native-path'
 import { expectMode } from './support/file-mode'
-import { accessHandlers, ACCESS_CHANNELS, registerAccessIpc } from '../src/main/access-ipc'
+import { accessHandlers } from '../src/main/access-ipc'
 import { AccessStore, accessLaunch, fileKey, paneKeyName, probeEndpoint } from '../src/main/agent-access'
 import { ownerSecretPaths } from '../src/main/owner-secrets'
 import { macKeychain } from '../src/main/pane-keychain'
@@ -637,12 +637,6 @@ describe('whether simple mode is the fix for a card (N3)', () => {
 })
 
 describe('the bridge', () => {
-  it('registers exactly the channel table', () => {
-    const registered: string[] = []
-    registerAccessIpc({ handle: (channel: string) => void registered.push(channel) }, { store: storeIn(), probe: async () => ({ ok: true }) })
-    expect(registered).toEqual([...ACCESS_CHANNELS])
-  })
-
   it('saves only what the endpoint accepted', async () => {
     const store = storeIn()
     const handlers = accessHandlers({ store, probe: async () => ({ ok: false, field: 'key', why: 'refused' }) })

@@ -6,7 +6,7 @@ import (
 	"net/url"
 )
 
-// Nodes changes a canvas card (node:update; POST /api/nodes/:id).
+// Nodes changes a canvas card (POST /api/nodes/:id).
 type Nodes interface {
 	UpdateNode(ctx context.Context, id string, patch map[string]any) error
 }

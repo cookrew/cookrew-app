@@ -8,8 +8,6 @@
  *                            phone cannot drift apart
  *   zoom-fleet:machines      the account's desktops (shared/zoom-fleet.ts),
  *                            from the registry under this Mac's session
- *   zoom-fleet:gauges        this desktop's machine gauges, or null; the one
- *                            watch the phone's route reads (machine-gauges.ts)
  *
  * A hold is refcounted per sender, and released without a word when the page
  * reloads, the renderer crashes or the webContents ends (the board hold's
@@ -22,7 +20,6 @@ import type { AccountRefusal, AccountResult } from '../shared/account-v2'
 import type { FleetEvent } from '../shared/fleet'
 import { parseAccountMachines, type AccountMachines, type AccountMachinesRefusal } from '../shared/zoom-fleet'
 import { navigationEndsHold, type NavigationDetails } from './board-hold'
-import { sharedGaugeWatch } from './machine-gauges'
 import { remoteMachineCall, type RemoteMachineAnswer, type RemoteMachineCall } from '../shared/remote-machine-calls'
 import type { FleetService } from './fleet/service'
 
@@ -271,13 +268,5 @@ export function registerZoomFleetIpc(handle: Handle, deps: ZoomFleetIpcDeps): Fl
   handle('zoom-fleet:fleet-of', (_event, machineId) => readMachine(deps, machineId, 'api/fleet'))
   handle('zoom-fleet:gauges-of', (_event, machineId) => readMachine(deps, machineId, 'api/fleet/gauges'))
 
-  handle('zoom-fleet:gauges', () =>
-    sharedGaugeWatch()
-      .read()
-      .catch((error: unknown) => {
-        console.error('The machine gauges could not be read:', error)
-        return null
-      })
-  )
   return holds
 }

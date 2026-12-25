@@ -24,7 +24,7 @@ type HitlBook interface {
 	// HitlMarks writes the owner's marks (≤ 200, shared/hitl-book.ts · HitlMark).
 	HitlMarks(ctx context.Context, marks []map[string]any) error
 	// ReadHitlBook is the machine's book as one answer, {cutoff, rows}
-	// (hitl:book; GET /api/hitl/book): rows every surface folds (compactBook).
+	// (GET /api/hitl/book): rows every surface folds (compactBook).
 	ReadHitlBook(ctx context.Context) (json.RawMessage, error)
 }
 

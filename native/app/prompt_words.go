@@ -151,7 +151,7 @@ var claudeOffer = source.LaunchOffer{Harness: "claude", Model: modelAliases, Eff
 
 var leadingClaude = regexp.MustCompile(`^[` + jsSpace + `]*claude([` + jsSpace + `]|$)`)
 
-// launchOfferOf is a preset's offer: what preset:list said, or claude's read off its command.
+// launchOfferOf is a preset's offer: what /api/presets said, or claude's read off its command.
 func launchOfferOf(p source.Preset) *source.LaunchOffer {
 	if p.HasLaunch {
 		return p.Launch

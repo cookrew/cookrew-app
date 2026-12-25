@@ -1,17 +1,13 @@
-import type { IpcMain } from 'electron'
 import { checkEndpoint, simpleModeHelps, type AccessSimpleAnswer, type AccessState, type EndpointField, type EndpointInput } from '../shared/agent-access'
 import { ENDPOINT_COPY } from '../shared/first-run-copy'
 import { endpointSource, type AccessStore, type ProbeAnswer } from './agent-access'
 
 /**
- * The endpoint form's channels, and what its routes ask (owner-routes.ts: the owner inside a
- * sealed session, or at the machine itself). The key crosses once, into the secrets store,
- * and is never sent back. An edit leaves the field empty to keep it, and only for the address
- * it was given for.
+ * The endpoint form: what its routes ask (owner-routes.ts: the owner inside a sealed session,
+ * or at the machine itself), the machine's own window among them through its own door. The
+ * key crosses once, into the secrets store, and is never sent back. An edit leaves the field
+ * empty to keep it, and only for the address it was given for.
  */
-
-/** A table so tests/ipc-channels.test.ts can read what is registered. */
-export const ACCESS_CHANNELS = ['access:state', 'access:save', 'access:clear', 'access:simple', 'access:simple-offer'] as const
 
 export interface AccessIpcDeps {
   store: AccessStore
@@ -90,18 +86,4 @@ export function accessHandlers({ store, probe, onChange, respawn, cardOf }: Acce
       return card?.direct === true && simpleModeHelps(card.preset, store.state().active)
     }
   }
-}
-
-export function registerAccessIpc(
-  ipc: Pick<IpcMain, 'handle'>,
-  deps: AccessIpcDeps,
-  /** The same handlers the owner's routes ask (owner-routes.ts), where they are made first. */
-  handlers: ReturnType<typeof accessHandlers> = accessHandlers(deps)
-): void {
-  const [state, save, clear, simple, simpleOffer] = ACCESS_CHANNELS
-  ipc.handle(state, () => handlers.state())
-  ipc.handle(save, (_e, input: unknown) => handlers.save(input))
-  ipc.handle(clear, () => handlers.clear())
-  ipc.handle(simple, (_e, input: unknown) => handlers.simple(input))
-  ipc.handle(simpleOffer, (_e, terminalId: unknown) => handlers.simpleOffer(terminalId))
 }

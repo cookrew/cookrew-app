@@ -43,7 +43,7 @@ import { TurnTracker, type CompletedTurn } from './turn-tracker'
 import { LooseWords, firstPromptOf, looseDoor, type LooseDoor } from './loose-words'
 
 import { blockAsPaste, createPacedInput } from './enter-pacing'
-import { createMenuAnswerer, parseMenuRequest, setMenuAnswerer } from './menu-answer'
+import { createMenuAnswerer, setMenuAnswerer } from './menu-answer'
 import { waitChoiceOfScreen, type WaitChoice } from '../shared/wait-choice'
 import { aboutOfScreen, wholeBrief } from '../shared/wait-about'
 import { createBackendPhaseGate } from './backend-phase-gate'
@@ -93,9 +93,6 @@ import { loadOrCreatePairingToken } from './pairing-token'
 import { searchHeads, searchTurns } from '../shared/turn-search'
 import { streamHeads } from './stream-heads'
 import { sousBreakerState, sousReadiness, summarizeTurn } from './sous'
-import { translateBody } from './sous-translate'
-import { remoteSousHost } from './sous-remote-config'
-import { TRANSLATE_MAX_CHARS } from '../shared/translate'
 import { startSocketServer, type SocketServerHandle, type SousDoor } from './socket-server'
 import { RoutineScheduler } from './routines'
 import { VoiceEngine } from './voice'
@@ -268,7 +265,7 @@ import { createNoteLine, type NoteLine } from './note-line'
 import { createNotifier, type AgentMoment, type MomentNote, type ShownNote } from './notifier'
 import { artifactEndOf, artifactMomentOf, createMomentTracker, remoteMomentOf } from './hitl-moments'
 import { createHitlCutoff, readHitlBook, recordHitlMarks } from './hitl-marks'
-import { markOfRow, parseHitlMarks, type HitlMark } from '../shared/hitl-book'
+import { markOfRow, type HitlMark } from '../shared/hitl-book'
 import { readNotifyGuided, readNotifyPref, writeNotifyGuided, writeNotifyPref } from './notify-pref'
 import { createPhonePush, type PushSubscriptionKeys } from './phone-push'
 import { LazyTerminalAttachments } from './lazy-terminal'
@@ -391,7 +388,7 @@ import { noCastEncoder, shellCastEncoderFor } from './cast-encoder'
 import { createBrowserCastIpc } from './browser-cast-ipc'
 import { WatchPairing } from './watch-pairing'
 import { createWatchHost } from './watch-host'
-import { inviteWatch, setWatchHost, watchSealedRouteAllowed } from './watch-routes'
+import { setWatchHost, watchSealedRouteAllowed } from './watch-routes'
 import { BrowserThumbCache } from './browser-thumb-cache'
 import { createTileWake } from './browser-tile-wake'
 import { browserThumbKeep } from './browser-thumb-keep'
@@ -407,8 +404,8 @@ import { forgetCardWindow } from './use-window-memory'
 import { addPaneDirs, installerDirs, panePath } from './pane-path'
 import { bootStep, diskRefusal, paintFailure } from './boot-failure'
 import { EXIT_REFUSED } from './daemon/exit-refused'
-import { accessHandlers, registerAccessIpc } from './access-ipc'
-import { registerShareIpc, shareHandlers } from './share-ipc'
+import { accessHandlers } from './access-ipc'
+import { shareHandlers } from './share-ipc'
 import type { OwnerOps } from './owner-routes'
 import { registerRoomInviteIpc } from './room-invites-ipc'
 import { MagpieWeb, MAGPIE_WEB_FILE } from './route/magpie-web'
@@ -463,7 +460,7 @@ import { createFtpDoor } from './ftp/ftp-door'
 import { FTP_SEAL_KIND } from './ftp/ftp-tunnel'
 import { AccessStore, probeEndpoint } from './agent-access'
 import { macKeychain } from './pane-keychain'
-import { createSetupLines, registerSetupLineIpc, shellHoldsTerminal } from './setup-line'
+import { createSetupLines, shellHoldsTerminal } from './setup-line'
 import { SETUP_CARD_NAME, SETUP_CARD_PRESET } from '../shared/setup-line'
 import { FirstTasks } from './first-task'
 import { registerFirstRunIpc } from './first-run-ipc'
@@ -487,7 +484,6 @@ import { mcpResourceFor } from '../shared/mcp-access'
 import { REGISTRY_KEY_TTL_MS, registrySignatureHolds } from './registry-token'
 import { createRoomArtifacts, type RoomArtifacts } from './room/room-artifacts'
 import { artifactRef } from './artifact-view'
-import { ArtifactError } from './artifact-book'
 import { ARTIFACT_TOOLS } from './artifact-tools'
 import { createGuideBook } from './guide-book'
 import { cookiesForNative, cookiesFromNative, ViewLogins, type NativeCookieDeps } from './native-card-cookies'
@@ -584,7 +580,7 @@ import {
   type ServeTarget
 } from './import-session'
 import { signInToDoor } from './served-admission'
-import { createServeGate, handOffCheckout } from './serve-gate'
+import { createServeGate } from './serve-gate'
 import { PendingCheckouts } from './pending-checkout'
 import { doorBearer, type DoorBearerPort } from './door-bearer'
 import { expiryWarningDue } from '../shared/session-renew'
@@ -629,7 +625,7 @@ import { uiCommandOpen } from '../shared/turn'
 import type { TerminalActivity } from '../shared/turn'
 import { defaultAttachmentsDir, saveAttachment } from './attachments'
 import { fileStoreDir, isFileCard, keepAsCard, storeBytes, storeFile, type KeptFileArtifact, type StoredFile } from './file-artifacts'
-import { createPromptImageReader, imageRefOf } from './prompt-image'
+import { createPromptImageReader } from './prompt-image'
 import { adoptPictures } from './picture-adopt'
 import { servedSessionKey } from './storage-gc-served'
 import { sweepStorageInWorker } from './storage-gc-worker'
@@ -924,9 +920,10 @@ const callConversations = new CallConversationStore()
 /**
  * THE SEALED SLOTS (R4): ~/.cookrew/secrets/, one 0600 file of ciphertext per
  * name, the key in the keychain under this app's ACL (secrets-seal.ts). The
- * value goes in from the note slot (IPC `secret:put`, or the phone's owner-
- * token PUT) and comes out through `cookrew secret read` in an owner pane,
- * and through nothing else — not an event, not workspace state, not a log.
+ * value goes in from the note slot (PUT /api/secrets/:name: the window through
+ * its own door, a phone with the owner's token) and comes out through
+ * `cookrew secret read` in an owner pane, and through nothing else — not an
+ * event, not workspace state, not a log.
  */
 const secrets = createSecretsStore({
   sealer: electronSealer(safeStorage),
@@ -7673,7 +7670,7 @@ const renameDeps: RenameDeps = {
  * Rename a card (agent-rename.ts · renameCardIn): checked against its
  * workspace's other cards; a note's new name is pinned against its content,
  * a chosen agent name against Sous. Shared by `cookrew rename`, the voice,
- * and the owner's hands (renameByHand: IPC node:rename, the phone's route).
+ * and the owner's hands (renameByHand: the route every door asks).
  */
 function renameCard(id: string, wanted: string, onClash: 'refuse' | 'suffix', by?: string): RenameOutcome {
   // A name refused on a clash is one somebody chose (`cookrew rename`, the voice): it is pinned.
@@ -9048,10 +9045,10 @@ interface RoleSaveInput {
 }
 
 /**
- * The pre-v2 save (role:save, /api/role/save, `cookrew role save`): a role
+ * The pre-v2 save (/api/role/save, `cookrew role save`): a role
  * written by hand from a prompt, scanned like a distilled one and refused on
  * a secret. Checkpoint provenance and session copies are retired: a role is
- * distilled from the agent's record now (role:distill).
+ * distilled from the agent's record now (/api/role/distill).
  */
 function roleSaveTracked(input: RoleSaveInput): ListedRole {
   const saved = roleService.saveWritten(input)
@@ -10663,27 +10660,7 @@ app.whenReady().then(async () => {
   // Spoken replies in the free local voice (local-voice.ts): the box asks per
   // chunk. Not installed, and the box uses the browser's voice.
   const replyVoice = createLocalVoice()
-  // Asked as a turn starts: the answer, and a warm voice by the time the reply lands.
-  ipcMain.handle('speak:available', () => {
-    replyVoice.warm()
-    return replyVoice.available()
-  })
-  // Each chunk carries an id so a stopped reading can cancel it upstream.
-  const speaking = new Map<string, AbortController>()
-  ipcMain.handle('speak:audio', async (_e, id: unknown, text: unknown, lang: unknown) => {
-    const key = typeof id === 'string' && id.length <= 64 ? id : null
-    const controller = new AbortController()
-    if (key) speaking.set(key, controller)
-    try {
-      return await replyVoice.speak(text as string, controller.signal, lang === 'en' ? 'en' : 'zh')
-    } finally {
-      if (key) speaking.delete(key)
-    }
-  })
   app.on('before-quit', () => replyVoice.stop())
-  ipcMain.on('speak:cancel', (_e, id: unknown) => {
-    if (typeof id === 'string') speaking.get(id)?.abort()
-  })
   ipcMain.handle('listen:start', () =>
     listener.start((event) => mainWindow?.webContents.send('listen:event', event))
   )
@@ -11644,14 +11621,13 @@ function registerIpc(handlers: RestoreHandlers): void {
       return op(...args)
     }
 
-  // Sharing this computer's Magpie with the owner's other devices (route/share-keys.ts):
-  // a key is minted on the owner's gateway, so only the owner's top frame may ask.
+  // Sharing this computer's Magpie with the owner's other devices (route/share-keys.ts): a key
+  // is minted on the owner's gateway, so only the owner's routes ask (owner-routes.ts).
   const routeShare = shareHandlers({
     enabled: () => launchLive?.() ?? null,
     makeKeys: shareKeysNow,
     tailnet: () => tailnetView.known()
   })
-  registerShareIpc((channel, handler) => ipcMain.handle(channel, ownerOnly(handler)), {}, routeShare)
   // Another computer's Magpie over the seal (magpie-remote/setup.ts): owner's window only.
   ipcMain.handle('magpie-remote:list', ownerOnly(() => magpieRemote.list()))
   ipcMain.handle('magpie-remote:connect', ownerOnly((peer: unknown, name: unknown) => remoteCatalogRefresh.after(() => magpieRemote.connect(peer, name))))
@@ -11672,10 +11648,6 @@ function registerIpc(handlers: RestoreHandlers): void {
     review: (workspaceId, deviceId) => shareSender.review(workspaceId, deviceId),
     apply: (workspaceId, deviceId, reviewId) => shareSender.apply(workspaceId, deviceId, reviewId)
   }
-  ipcMain.handle('share:start', ownerOnly((workspaceId: unknown, deviceId: unknown, options: unknown) => sandboxShare.start(workspaceId, deviceId, options)))
-  ipcMain.handle('share:list', ownerOnly((workspaceId: unknown) => sandboxShare.list(workspaceId)))
-  ipcMain.handle('share:patch', ownerOnly((workspaceId: unknown, deviceId: unknown) => sandboxShare.review(workspaceId, deviceId)))
-  ipcMain.handle('share:apply', ownerOnly((workspaceId: unknown, deviceId: unknown, reviewId: unknown) => sandboxShare.apply(workspaceId, deviceId, reviewId)))
   // A shared card's room (room/room-chat.ts): its messages, a line, an ask, a watch, its members, leaving it.
   registerRoomChatIpc((channel, handler) => ipcMain.handle(channel, ownerOnly((...args: unknown[]) => handler(...args))), roomChat)
   registerRoomCardsIpc((channel, handler) => ipcMain.handle(channel, ownerOnly((...args: unknown[]) => handler(...args))), createRoomCardsClient(roomChat))
@@ -11806,44 +11778,6 @@ function registerIpc(handlers: RestoreHandlers): void {
     )
   )
 
-  /**
-   * Translate a checkpoint body with Sous. The renderer holds the text already
-   * (it rendered it), so it sends the text rather than a checkpoint id — this
-   * handler never reads a session file and cannot translate a checkpoint the
-   * caller is not already looking at.
-   *
-   * Never throws at the boundary: a rejected invoke gives the renderer an
-   * Error whose message it would have to parse to say anything useful. The
-   * failure reasons are a closed set, so they come back as data.
-   */
-  // Which Sous is configured — the renderer says "sent to <host>" with it, so
-  // "this text left the machine" is on screen rather than in a config file.
-  ipcMain.handle('sous:host', () => remoteSousHost())
-  ipcMain.handle('sous:translate', async (_e, text: unknown, language: unknown) => {
-    if (typeof text !== 'string' || typeof language !== 'string') {
-      return { ok: false, failure: 'unusable-output' }
-    }
-    if (text.length > TRANSLATE_MAX_CHARS) return { ok: false, failure: 'too-long' }
-    try {
-      return await translateBody(text, language)
-    } catch (error) {
-      console.error('sous:translate failed:', error)
-      return { ok: false, failure: 'unreachable' }
-    }
-  })
-
-  // ---- the author journey (Door A), reachable at last -------------------
-  //
-  ipcMain.handle('workspace:list', () => store.list())
-  ipcMain.handle('workspace:create', (_e, name: string, dir: string, team?: string) =>
-    team ? createWorkspaceFromTeam(name, dir, team) : createWorkspace(name, dir)
-  )
-  ipcMain.handle('workspace:check', (_e, name: string, dir: string) => workspaceCheck(store, name, dir))
-  // Import a template as a session: one workspace, one orch terminal over HTTP.
-  ipcMain.handle('template:import', (_e, team: string, position?: { x: number; y: number }) =>
-    importTemplateAsSession(team, position)
-  )
-
   const doors: OwnerOps['doors'] = {
     /** The doors this Mac lost to another of the account's, still unanswered. */
     moved: () => doorsMovedHere,
@@ -11870,12 +11804,6 @@ function registerIpc(handlers: RestoreHandlers): void {
       return { ok: true as const }
     }
   }
-  ipcMain.handle('serving:moved', () => doors.moved())
-  ipcMain.handle('serving:take-back', (_e, slug: unknown) => doors.takeBack(slug))
-  ipcMain.handle('serving:moved-clear', (_e, slug: unknown) => doors.clearMoved(slug))
-  ipcMain.handle('serving:list', () => servingList())
-  /** The owner's Sessions table: who is on, on which version. */
-  ipcMain.handle('serving:sessions', () => servingSessions())
   /**
    * D7: who is at each served door, for the avatars on the door's card.
    *
@@ -11885,74 +11813,6 @@ function registerIpc(handlers: RestoreHandlers): void {
    * strangers is exactly the kind the account IPC's guard exists for.
    */
   ipcMain.handle('serving:callers', ownerOnly(() => servedCallerRows()))
-
-  // ---- import a served team (caller side): one address, one orch card ----
-  ipcMain.handle('serve:inspect', (_e, link: string) => serveOps.inspect(link))
-
-  /**
-   * BROWSE AN OWNER — what one account is serving.
-   *
-   * The import sheet takes a team's address, which assumes the person already
-   * has one. An owner hands out their own name at least as often, and until
-   * now that was a dead end: you could read their page in a browser and then
-   * had to copy a second address out of it by hand.
-   *
-   * Free and commits nothing, like inspect: it reads a directory, and the door
-   * still decides everything when you actually knock.
-   */
-  ipcMain.handle('serve:browse', (_e, link: string) => serveOps.browse(link))
-
-  /**
-   * THE GATE, asked. Sign in as the account the card will use, then open the
-   * line once to hear what the door wants. Free doors answer `open` and the
-   * import proceeds; a paid one answers `pay` with the terms it quoted, which
-   * is what the gate sheet paints.
-   *
-   * The Bearer never leaves the main process — the renderer drives the sheet,
-   * it does not hold the credential.
-   */
-  // BUY is the exact word or it is not said: an import is never quietly a purchase.
-  ipcMain.handle('serve:gate', (_e, link: string, intent?: unknown) =>
-    serveOps.gate(link, intent === 'buy' ? 'buy' : undefined)
-  )
-
-  /**
-   * Start a card payment: the door mints a hosted Checkout session and we open
-   * it in the user's REAL browser. It cannot be paid inside the app — an
-   * embedded page has no wallet and no autofill — and a hosted page is where
-   * Stripe wants the card, so the hand-off is the honest move.
-   */
-  ipcMain.handle('serve:checkout', async (_e, link: string) =>
-    // The desktop opens the hosted page in the user's REAL browser itself; a
-    // phone opens the URL it is handed, in its own. Only Stripe's Checkout is
-    // ever opened — the address is a door's word (serve-gate.ts handOffCheckout).
-    handOffCheckout(await serveOps.checkout(link), (url) => shell.openExternal(url))
-  )
-
-  /**
-   * Present a payment and be admitted. For a card that is the Checkout session
-   * id; for x402 it is a transfer authorization signed HERE, by the wallet the
-   * owner of this device provisioned — the key never reaches the renderer.
-   *
-   * On success the session is open at the author's app, so the card placed
-   * next opens its line into it and never meets the money.
-   */
-  ipcMain.handle(
-    'serve:settle',
-    (_e, link: string, rail: 'x402' | 'stripe', session?: string, shown?: unknown) =>
-      // `shown` is what the sheet displayed for the wallet rail: text, or not said.
-      serveOps.settle(link, rail, session, typeof shown === 'string' ? shown : undefined)
-  )
-  /**
-   * Place the imported team's interface: ONE orch card on the caller's own
-   * canvas, running the line script. The card is the door — the team behind it
-   * runs in the session workspace the author's app mints for this caller.
-   */
-  ipcMain.handle(
-    'serve:import',
-    (_e, link: string, position?: { x: number; y: number }, paid?: { price: string; asset: string; rail: 'x402' | 'stripe' }) =>
-      serveOps.import(link, position, paid)
-  )
 
   /**
    * THE SCREEN WALL'S PICTURES.
@@ -11969,61 +11829,8 @@ function registerIpc(handlers: RestoreHandlers): void {
     if (!id) return false
     return workspaceShots.capture(id, rect)
   })
-  ipcMain.handle('workspace:shots', () => currentWorkspaceShots())
-  /** Whether the terminals' herdr server predates this macOS login (terminal-session.ts). */
-  ipcMain.handle('terminals:session', () => staleTerminals.check())
-  /** The notice's RESTART TERMINALS: a herdr server in this login now, mid-turn agents or not. */
-  ipcMain.handle('terminals:restart', () => staleTerminals.restartNow())
-
-  ipcMain.handle('workspace:switch', (_e, id: string) => {
-    switchWorkspace(id)
-    return store.list()
-  })
-  ipcMain.handle('workspace:rename', (_e, id: string, name: string) => {
-    renameWorkspace(id, name)
-    return store.list()
-  })
-  ipcMain.handle('workspace:brief', (_e, id: string, brief: unknown) => {
-    store.setWorkspaceBrief(id, brief)
-    return store.list()
-  })
-  ipcMain.handle('workspace:icon', (_e, id: string, icon: unknown) => {
-    store.setWorkspaceIcon(id, icon)
-    return store.list()
-  })
-  // Workspace v2: remove + multi-directory + per-terminal cwd + git.
-  ipcMain.handle('workspace:removePlan', (_e, id: string) => workspaceRemovePlan(id))
-  ipcMain.handle('workspace:remove', (_e, id: string, options?: { worktree?: boolean }) =>
-    removeWorkspaceWith(id, options)
-  )
-  ipcMain.handle('workspace:dir:add', (_e, id: string, dir: string) => addWorkspaceDir(id, dir))
-  ipcMain.handle('workspace:dir:remove', (_e, id: string, dir: string) =>
-    removeWorkspaceDir(id, dir)
-  )
-  ipcMain.handle('workspace:dir:setPrimary', (_e, id: string, dir: string) =>
-    setPrimaryDir(id, dir)
-  )
-  ipcMain.handle('terminal:setCwd', (_e, nodeId: string, dir: string) => setTerminalCwd(nodeId, dir))
-  // THE DIALS (agent-tuning) — the zoomed card's left rail. Reading and
-  // turning share one deps object so the rail can never show a value the
-  // record did not state: the readout comes off the harness's own session
-  // file, and turning a dial is one line typed through the ordinary input
-  // gate, not a privileged side channel.
-  ipcMain.handle('terminal:tuning', (_e, terminalId: string) =>
-    tuningStateOf(tuneDeps(), terminalId)
-  )
-  ipcMain.handle('terminal:tune', (_e, terminalId: string, knob: TuneKnob, value: string) =>
-    applyTuning(tuneDeps(), terminalId, knob, value)
-  )
-  // EVERY agent the fleet knows, not only the open workspace: the roster spans
-  // workspaces that are not loaded, and a card there wears the same tag. The
-  // durable registry holds exactly what a readout needs (command, cwd, session
-  // ref), so nothing has to be resident to be readable.
-  ipcMain.handle('tuning:list', () => tuningFleet())
   ipcMain.handle('subagents:list', () => subagentSweep.snapshot())
   ipcMain.handle('monitors:list', () => subagentSweep.monitorsSnapshot())
-  // The route (route program): read on demand, pushed on change (routeService).
-  ipcMain.handle('route:state', () => routeService.refresh())
   // The Agents page (shared/agents-page.ts): the scan's rows, a cached version each, the dock line.
   const agentVersions = agentVersionProbe()
   const agentsPage = (): ReturnType<typeof buildAgentPage> =>
@@ -12032,7 +11839,6 @@ function registerIpc(handlers: RestoreHandlers): void {
       presets: PRESETS,
       version: agentVersions
     })
-  ipcMain.handle('agents:page', () => agentsPage())
   // Magpie's own page for an agent (`magpie <agent>` — its model and effort live there).
   ipcMain.handle('agents:open-magpie', async (_event, id: unknown) => {
     const agent = isHarnessId(id) ? MAGPIE_AGENT[id] : null
@@ -12048,27 +11854,6 @@ function registerIpc(handlers: RestoreHandlers): void {
       }
     })
   })
-  ipcMain.handle('route:set-default', (_e, model: string | null) => routeService.setDefault(model))
-  ipcMain.handle('route:set-shared-mcp', (_e, on: boolean) => routeService.setSharedMcp(on === true))
-  ipcMain.handle('terminal:route', (_e, terminalId: string) => routeService.cardState(terminalId))
-  ipcMain.handle('terminal:route-set', (_e, terminalId: string, route: string) =>
-    routeService.setCardRoute(terminalId, route)
-  )
-  ipcMain.handle('git:info', (_e, dir: string) => gitCache.info(dir))
-  // Lanes: worktree per agent, landing as a product action (lanes.ts).
-  // The sealed slots (R4): the zoom editor's SEAL button and its listing.
-  // The value crosses IPC once, into the store, and is never sent back.
-  ipcMain.handle('secret:put', (_e, name: string, value: string, served?: boolean) =>
-    desktopSecrets.put(name, value, { served: served === true })
-  )
-  ipcMain.handle('secret:list', () => secrets.list())
-  ipcMain.handle('lane:list', (_e, dir: string) => laneList(dir))
-  ipcMain.handle('lane:open', (_e, nodeId: string, name: string) => laneOpen(nodeId, name))
-  ipcMain.handle('lane:land', (_e, nodeId: string, opts?: { close?: boolean; gate?: string[] | null }) =>
-    laneLand(nodeId, opts ?? {})
-  )
-  ipcMain.handle('lane:close', (_e, nodeId: string, force?: boolean) => laneClose(nodeId, force ?? false))
-  ipcMain.handle('lane:auto', (_e, nodeId: string, on: boolean) => laneAuto(nodeId, on))
   registerFirstRunIpc(ipcMain, {
     store: firstRunStore,
     tasks: firstTasks,
@@ -12103,8 +11888,6 @@ function registerIpc(handlers: RestoreHandlers): void {
     }
   }
   const access = accessHandlers(accessDeps)
-  registerAccessIpc(ipcMain, accessDeps, access)
-  registerSetupLineIpc(ipcMain, setupLines)
 
   // "Open in browser" from a browser card/popout. Validated HERE, not only in
   // the renderer: shell.openExternal on a non-web scheme launches whatever
@@ -12213,7 +11996,6 @@ function registerIpc(handlers: RestoreHandlers): void {
       }
     }
   )
-  ipcMain.handle('activity:list', () => turns.list())
 
   // LOOSE WORDS (loose-words.ts): words said on the Agents chat page with no @
   // wait at the feed's foot; the next @ takes them into that agent's prompt,
@@ -12236,22 +12018,11 @@ function registerIpc(handlers: RestoreHandlers): void {
         : dispatchService.dispatch(terminalId, { text, queue: true, ...(mayRun ? { mayRun } : {}) })
   })
   looseWordsDoor = loose
-  ipcMain.handle('loose:list', (_e, workspaceId?: unknown) => loose.list(workspaceId))
-  ipcMain.handle('loose:add', (_e, workspaceId: unknown, text: unknown, who?: unknown) => loose.add(workspaceId, text, who))
-  ipcMain.handle('loose:drop', (_e, workspaceId: unknown, id: unknown) => loose.drop(workspaceId, id))
-  ipcMain.handle('loose:take', (_e, terminalId: unknown, words: unknown, who?: unknown) => loose.take(terminalId, words, who))
 
   // Acknowledge-on-view: the renderer reports "user is viewing this
   // terminal's result" (overlay mount / phone popout) — fire-and-forget.
   ipcMain.on('turn:seen', (_e, terminalId: string) => turns.seen(terminalId))
 
-  // Turn history + fork-from-turn for the canvas cards.
-  ipcMain.handle('turn:history', (_e, terminalId: string) => turnHistoryFor(terminalId))
-  // Checkpoint search: scan the whole ledger AND every agent's stream heads in
-  // MAIN, and return matches with a capped snippet. Turn bodies never cross the
-  // wire. The ledger alone is frozen history (one-stream T4 stopped writing it
-  // for file/door cards), so heads carry every turn since — see turn-search.ts.
-  ipcMain.handle('turn:search', (_e, query: string, limit?: number) => searchAllTurns(query, limit ?? 50))
   ipcMain.handle('trace:lineage', (_e, terminalId: string) => lineageSegmentsFor(terminalId))
   // T4 push: a card subscribes while it shows a checkpoint; the file watch then
   // nudges it (`trace:latest-changed`) on every append, no poll wait.
@@ -12287,16 +12058,6 @@ function registerIpc(handlers: RestoreHandlers): void {
     streamBlocks(terminalId, (request ?? {}) as StreamCursorRequest, streamIpcDeps)
   )
   ipcMain.handle('stream:tail', (_e, terminalId: string) => streamTail(terminalId, streamIpcDeps))
-  // Observability event log: filtered history + counts + agent roster.
-  ipcMain.handle('events:query', (_e, query) => events.query(query ?? {}))
-  ipcMain.handle('agents:list', () => agents.list())
-  ipcMain.handle('hitl:cutoff', () => hitlApi.cutoff())
-  ipcMain.handle('hitl:book', () => hitlApi.book())
-  ipcMain.handle('hitl:marks', (_e, body: unknown) => {
-    const marks = parseHitlMarks(body)
-    if (!marks) throw new Error('Marks are a list of read or snooze marks')
-    return hitlApi.mark(marks)
-  })
   const notifications: OwnerOps['notifications'] = {
     get: () => notifyEnabled(),
     set: (on, here) => {
@@ -12309,11 +12070,6 @@ function registerIpc(handlers: RestoreHandlers): void {
       return on
     }
   }
-  ipcMain.handle('notify:get', () => notifications.get())
-  ipcMain.handle('notify:set', (_e, on: unknown) => {
-    if (typeof on !== 'boolean') throw new Error('Notifications are on or off')
-    return notifications.set(on, true)
-  })
   // The account's other machines' cards, as the window's bar reads them (native/app/remote_notices.go):
   // this desktop's notifications only, since each machine tells the phones of its own.
   ipcMain.on('notify:remote', (event, raw: unknown) => {
@@ -12327,21 +12083,7 @@ function registerIpc(handlers: RestoreHandlers): void {
     if (kind === 'item') notifier.settleItem(key)
     else notifier.settle(key)
   })
-  ipcMain.handle('agents:launch-check', (_e, id: string) => checkLaunch(id))
-  ipcMain.handle('agents:trust-folder', (_e, id: unknown) => {
-    if (typeof id !== 'string') throw new Error('An agent id is needed')
-    const { outcome, failure } = trustCardFolder(id)
-    return { outcome, failure }
-  })
-  ipcMain.handle('strays:list', () => listStrayPanes())
-  ipcMain.handle('strays:end', (_e, session: string) => endStrayPane(session))
-  // A desktop board panel that stays open: hold the probe, push on change,
-  // release on the last unsubscribe, the page going, or the renderer going
-  // (src/main/board-hold.ts owns the rules and has the units).
-  // The ⋯ row's two questions (TelemetryRow.tsx).
-  ipcMain.handle('telemetry:status', () => telemetryStatus())
-  ipcMain.handle('telemetry:set', (_e, on: unknown) => (typeof on === 'boolean' ? setTelemetryOn(on) : telemetryStatus()))
-  // And the update check's (UpdateRow.tsx). Packaged only, so a source build answers null and shows no row.
+  // The ⋯ row of the update check (UpdateRow.tsx). Packaged only, so a source build answers null and shows no row.
   // It only looks: the native shell installs (native/core/update).
   const updateCheck = app.isPackaged || shellInstallsUpdates(app)
     ? createUpdateCheck({
@@ -12363,8 +12105,6 @@ function registerIpc(handlers: RestoreHandlers): void {
     if (mainWindow && !mainWindow.webContents.isDestroyed()) mainWindow.webContents.send('launch-live', values)
     if (!values.magpie) magpieWeb.stop()
   })
-  ipcMain.handle('launch-settings:live', (event) => (ownerFrame(event) ? launchSettings.live() : null))
-  ipcMain.handle('launch-settings:set-live', (event, input: unknown) => (ownerFrame(event) ? launchSettings.setLive(input) : { ok: false, reason: 'not-owner' }))
   // Magpie's settings page in a card: main signs that card's own browser session in, and the
   // renderer gets the bare address only (magpie-card-open.ts). Only the owner's window may ask.
   const magpieSession: MagpieSheetDeps = {
@@ -12397,8 +12137,6 @@ function registerIpc(handlers: RestoreHandlers): void {
       newId: () => randomUUID()
     })
   })
-  ipcMain.handle('launch-settings:status', (event) => (ownerFrame(event) ? launchSettings.status() : null))
-  ipcMain.handle('launch-settings:save', (event, input: unknown) => (ownerFrame(event) ? launchSettings.save(input) : { ok: false, reason: 'not-owner' }))
   // Every piece stands: the owner's routes answer from here on (owner-routes.ts).
   ownerOps = {
     notifications,
@@ -12415,9 +12153,6 @@ function registerIpc(handlers: RestoreHandlers): void {
     access,
     routeShare
   }
-  // The account's skin: any window reads it, the app's own page picks it.
-  ipcMain.handle('skin:get', () => skins.get())
-  ipcMain.handle('skin:set', (event, input: unknown) => (ownerFrame(event) ? skins.choose(input) : null))
   ipcMain.handle('update:status', () => updateCheck?.status() ?? null)
   ipcMain.handle('update:set', (event, on: unknown) => {
     if (updateCheck === null) return null
@@ -12528,12 +12263,8 @@ function registerIpc(handlers: RestoreHandlers): void {
     return standing === 'unknown' ? null : { trusted: standing === 'trusted' }
   }))
   ipcMain.handle('zoom-fleet:trust-prove', ownerOnly(() => proveThisMachine()))
-  ipcMain.handle('agent:recover', (_e, id: string) => recoverAgent(id))
   // Endpoint restore channels live alongside the executor (M10).
   registerRestoreIpc(ipcMain.handle.bind(ipcMain), handlers)
-  ipcMain.handle('terminal:fork', (_e, sourceId: string, turnIndex?: number) =>
-    forkTerminal(sourceId, turnIndex)
-  )
 
   ipcMain.handle('workspace:get', () => store.focusedState)
   // A card's live view, straight from main: the owner window's top frame
@@ -12550,14 +12281,6 @@ function registerIpc(handlers: RestoreHandlers): void {
     event.sender.postMessage('browser-stream:port', { nonce }, [port2])
   })
 
-  ipcMain.handle('node:add', (_e, node: CanvasNode) => addNode(node))
-  ipcMain.handle('node:update', (_e, id: string, patch: Partial<CanvasNode>) =>
-    updateNode(id, patch)
-  )
-  // The owner's rename by hand (zoom card, full view head): the same path as
-  // `cookrew rename`, so a clash is answered in the same words, and pinned.
-  ipcMain.handle('node:rename', (_e, id: unknown, name: unknown) => renameByHand(renameDeps, id, name))
-  ipcMain.handle('node:remove', (_e, id: string) => removeNode(id))
   // The window picker, for the window on this desktop: the workspace it shows.
   ipcMain.handle('use:sources', async () => {
     const answer = await useSources.list(store.focusedId, MAC_VIEWER)
@@ -12607,60 +12330,12 @@ function registerIpc(handlers: RestoreHandlers): void {
   }))
   ipcMain.handle('use:remote-host', ownerOnly(() => remoteDesk.hostView()))
 
-  // connectAcross, not connect: it VALIDATES both ids exist (in any workspace)
-  // and mirrors a legitimate cross-workspace edge. store.connect writes an edge
-  // for any pair of strings, which is how a renderer caller could leave one
-  // pointing at a node the active workspace does not hold.
-  ipcMain.handle('node:connect', (_e, aId: string, bId: string) => store.connectAcross(aId, bId))
-
-  // Harness presets PLUS saved templates: a template is a terminal preset, so
-  // placing it imports the crew as one orch terminal. Templates last, so a
-  // built-in always wins a name clash (and createTerminal checks them last too).
-  // Each harness preset carries what a new agent of it can start on (the
-  // prompt box's tune chip, read off the harness's own catalog).
-  ipcMain.handle('preset:list', () => listPresets())
-
-  ipcMain.handle('terminal:create', (_e, opts: CreateTerminalOpts) => createTerminal(opts))
-
-  // Team fork / team save / roles (contract in note team-fork-roles-spec-v1).
-  ipcMain.handle('team:fork', (_e, spec: TeamForkSpec) => teamFork(spec))
-  ipcMain.handle('team:save', (_e, name?: string, nodeIds?: string[]) =>
-    teamSaveTracked(name, nodeIds)
-  )
-  ipcMain.handle('team:list', () => teams.list())
-  ipcMain.handle('role:save', (_e, input: RoleSaveInput) =>
-    roleSaveTracked(input)
-  )
-  ipcMain.handle('role:list', () => roles.list())
-  ipcMain.handle('role:delete', (_e, name: string) => roles.delete(name))
-  // Saved roles v2 (role-service.ts): make one from an agent's record, review,
-  // save; show it (prompt AND skills); give it to a session; take it back.
-  ipcMain.handle('role:distill', (_e, terminalId: string) => roleService.distill(terminalId))
-  ipcMain.handle('role:save-draft', (_e, draft: unknown) => roleSaveDraftTracked(draft))
-  ipcMain.handle('role:show', (_e, nameOrId: string) => roleService.show(nameOrId))
-  ipcMain.handle('role:give', (_e, input: { role: string; terminalId: string }) => roleService.give(input.role, input.terminalId))
-  ipcMain.handle('role:take-back', (_e, terminalId: string) => roleService.takeBack(terminalId))
-
-
-  // 📎 attach: save raw bytes (a pasted clipboard image) and return its path.
-  // Same store + 20MB cap + name sanitize as phone uploads.
-  ipcMain.handle('attach:save', (_e, name: string, bytes: Uint8Array) =>
-    saveAttachment(defaultAttachmentsDir(), name, Buffer.from(bytes))
-  )
   // A file dropped on the desktop's artifacts becomes a file artifact (file-artifacts.ts): the
   // owner's own app names a file on this disk, and the store keeps a copy of it by hash.
-  // Send a file artifact to another machine of the account, and the machines it could go to (ftp/ftp-door.ts).
-  ipcMain.handle('ftp:machines', () => ftpDoor.machines())
-  ipcMain.handle('ftp:send', (_e, cardId: unknown, machineId: unknown) => sendFileCard(cardId, machineId))
   ipcMain.handle('artifact:file', async (_e, source: unknown, workspaceId: unknown) => {
     if (typeof source !== 'string' || !path.isAbsolute(source)) throw new Error('A file artifact needs a file on this disk.')
     const ws = typeof workspaceId === 'string' && workspaceId !== '' ? workspaceId : null
     return keepFileArtifact(ws, await storeFile(fileStoreDir(), source))
-  })
-  // A prompt's picture, as a view scrolls to it: the owner's own renderer reads any picture a prompt names.
-  ipcMain.handle('image:read', async (_e, raw: unknown) => {
-    const ref = imageRefOf(raw)
-    return ref ? promptImages.read(ref, { trusted: true }) : null
   })
 
   // Terminal stream bridging renderer xterm <-> PTY
@@ -12740,21 +12415,6 @@ function registerIpc(handlers: RestoreHandlers): void {
       return true
     })
   )
-  ipcMain.handle(
-    'watch:code',
-    ownerOnly(() => ({ ...watchPairing.mintCode(), bases: watchHost.bases(), claims: watchPairing.claims }))
-  )
-  ipcMain.handle(
-    'watch:state',
-    ownerOnly(() => ({
-      paired: watchPairing.paired,
-      deviceId: watchPairing.accountDeviceId,
-      pending: watchPairing.pending(),
-      account: watchHost.accountKind(),
-      sealed: true,
-      claims: watchPairing.claims
-    }))
-  )
   // Another desktop of the account whose words the owner asked to compare: the six words both screens show (seal-pins.ts).
   ipcMain.handle(
     'seal:peers-waiting',
@@ -12797,10 +12457,6 @@ function registerIpc(handlers: RestoreHandlers): void {
         () => magpieRemote.autoConnect('words compared')
       )
     )
-  )
-  ipcMain.handle(
-    'watch:invite',
-    ownerOnly((current: unknown) => inviteWatch(watchHost, typeof current === 'string' ? current : '', true))
   )
   // ⋯ → Phone app: a phone's join code for the QR, minted on this Mac (a provider's trip may open here).
   const invitePhone = (current: string, here: boolean) => mintPhoneInvite({ accounts, lock: ownerLock }, current, here)
@@ -12876,15 +12532,6 @@ function registerIpc(handlers: RestoreHandlers): void {
     if (!profile?.ok) return false
     return profile.value.devices.some((device) => device.id === deviceId && (device.kind === 'browser' || device.kind === 'phone'))
   }
-  ipcMain.handle(
-    'watch:forget',
-    ownerOnly(() => watchPairing.unpair())
-  )
-  ipcMain.handle('turn:stop', (_e, terminalId: unknown) => (typeof terminalId === 'string' ? stopTurn(terminalId) : 'not_running'))
-  ipcMain.handle('menu:answer', (_e, terminalId: string, body: unknown) => {
-    const request = parseMenuRequest(body)
-    return request ? answerMenu(terminalId, request) : { ok: false, reason: 'refused' }
-  })
   const typeInto = createPacedInput((terminalId, typed) => {
     const data = isAgentTerminal(terminalId) ? blockAsPaste(typed) : typed
     // Keys for an offline agent wake it; they wait for it, then go in in order.
@@ -12975,28 +12622,6 @@ function registerIpc(handlers: RestoreHandlers): void {
   // The desktop's web view and the card's Chrome (what the console and agents see) share the owner's
   // sign-ins through the jar (signin-share.ts): a web view loads with what the jar adds, and what it
   // sets goes into the jar and on to the owner's other running cards.
-  // The cards agents handed to the person, and the person handing one back (browser-handoff.ts).
-  ipcMain.handle('browser:handoffs', ownerOnly(() => handedOver()))
-  // The person's side of an artifact (artifact-desk.ts): a refusal is { error }, said in the view.
-  const deskCall = <A extends unknown[]>(fn: (...args: A) => unknown) => ownerOnly(async (...args: A) => {
-    try {
-      return { ok: true, value: await fn(...args) }
-    } catch (error) {
-      if (error instanceof ArtifactError) return { ok: false, error: error.message }
-      throw error
-    }
-  })
-  const deskId = (value: unknown): string => (typeof value === 'string' ? value : '')
-  ipcMain.handle('artifact:detail', deskCall((cardId: unknown) => artifactDesk.detail(deskId(cardId))))
-  ipcMain.handle('artifact:comment', deskCall((cardId: unknown, input: unknown) =>
-    artifactDesk.comment(deskId(cardId), input && typeof input === 'object' ? input as Record<string, unknown> : {})))
-  ipcMain.handle('artifact:reply', deskCall((threadId: unknown, body: unknown) => artifactDesk.reply(deskId(threadId), body)))
-  ipcMain.handle('artifact:resolve', deskCall((threadId: unknown, resolve: unknown) => artifactDesk.resolve(deskId(threadId), resolve === true)))
-  ipcMain.handle('artifact:view', deskCall((cardId: unknown, version: unknown) => artifactDesk.view(deskId(cardId), version)))
-  ipcMain.handle('artifact:ask-read', deskCall((cardId: unknown) => artifactDesk.askRead(deskId(cardId), 'desktop')))
-  ipcMain.handle('browser:handback', ownerOnly((cardId: unknown, outcome: unknown) => ({
-    ok: typeof cardId === 'string' && (outcome === 'done' || outcome === 'declined') && handBack(cardId, outcome, 'desktop')
-  })))
   ipcMain.handle('browser:native-cookies', ownerOnly(async (browserId: unknown) => {
     const answer = await cookiesForNative(nativeCookieDeps, browserId)
     if (!('cookies' in answer) || typeof browserId !== 'string') return answer

@@ -9,7 +9,7 @@ import (
 
 // TeamForkPicker.tsx's doings: what it reads when it opens (saved teams,
 // roles, which teams are taking calls), a terminal's checkpoints when its row
-// opens (TeamTurnChooser.tsx), and the fork itself (team:fork).
+// opens (TeamTurnChooser.tsx), and the fork itself (POST /api/team/fork).
 
 // openTeamFork opens the picker on the focused workspace; seed is the ids that
 // arrive ticked (none: the whole workspace).

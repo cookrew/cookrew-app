@@ -13,10 +13,10 @@ import (
 )
 
 // The global prompt's own roads (M09): the presets a new agent can take
-// (preset:list; /api/presets), an answer to a waiting agent's menu
-// (menu:answer; POST /api/terminal/:id/menu), a reply read in the Mac's
-// local voice (speak:available, speak:audio, speak:cancel; POST /api/speak),
-// a file saved for the prompt (attach:save; POST /api/attachments) and the
+// (/api/presets), an answer to a waiting agent's menu
+// (POST /api/terminal/:id/menu), a reply read in the Mac's
+// local voice (/api/speak),
+// a file saved for the prompt (POST /api/attachments) and the
 // Mac's ear (listen:available, listen:start, listen:stop; listen:event).
 
 // ListenChanged carries one of the Mac's ear's events: {kind: partial|final|error, text, alternates, message}.

@@ -64,7 +64,7 @@ func (s *Store) readRoute() {
 	}()
 }
 
-// applyRoute takes a whole RouteState (route:state, its answers, the route event).
+// applyRoute takes a whole RouteState (/api/route, its answers, the route event).
 func (s *Store) applyRoute(raw json.RawMessage) {
 	if s.routing == nil {
 		s.routing = &routing{}

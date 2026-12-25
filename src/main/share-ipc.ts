@@ -10,20 +10,17 @@ import { remoteSwitchedOn } from './magpie-remote/switches'
 import type { Tailnet } from './route/tailnet'
 
 /**
- * The owner-only channels behind "Share with my devices", and what their route asks
- * (owner-routes.ts). Registered through index.ts's ownerOnly wrapper: a page the app merely
- * renders must not be able to mint a key on the owner's gateway. Away from the machine the
- * owner reaches them inside a sealed session and by no other road (owner 2026-12-26: open
- * them, with what the native phone app may do), so a key is read by the owner's own device
- * and never by a relay.
+ * What stands behind "Share with my devices": what its routes ask (owner-routes.ts), and
+ * nothing else does. The machine's own window asks them through its own door; away from the
+ * machine the owner reaches them inside a sealed session and by no other road (owner
+ * 2026-12-26: open them, with what the native phone app may do), so a key is read by the
+ * owner's own device and never by a relay.
  *
  * A key is made only while both Magpie switches read on, asked at the press and
  * again before the key is handed over (share-keys.ts · permitted). Revoking,
  * resolving and clearing a left-behind key work whatever the switches say:
  * cutting a device off must never wait on a switch.
  */
-
-export const SHARE_CHANNELS = ['route:share-list', 'route:share-issue', 'route:share-revoke', 'route:share-resolve', 'route:share-clear', 'route:share-done'] as const
 
 export interface ShareIpcDeps {
   env?: DiscoveryEnv
@@ -88,19 +85,4 @@ export function shareHandlers(deps: ShareIpcDeps = {}): {
     clear: (name) => guarded((k) => k.clear(name)),
     done: (id) => guarded((k) => k.done(id))
   }
-}
-
-export function registerShareIpc(
-  register: (channel: string, handler: (...args: unknown[]) => unknown) => void,
-  deps: ShareIpcDeps = {},
-  /** The same handlers the owner's routes ask (owner-routes.ts), where they are made first. */
-  handlers: ReturnType<typeof shareHandlers> = shareHandlers(deps)
-): void {
-  const [list, issue, revoke, resolve, clear, done] = SHARE_CHANNELS
-  register(list, () => handlers.list())
-  register(issue, (input) => handlers.issue(input))
-  register(revoke, (id) => handlers.revoke(id))
-  register(resolve, (name) => handlers.resolve(name))
-  register(clear, (name) => handlers.clear(name))
-  register(done, (id) => handlers.done(id))
 }

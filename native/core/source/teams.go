@@ -11,9 +11,7 @@ import (
 
 // Teams: saved team templates, roles, forking and saving a team, the doors
 // this Mac serves (TeamForkPicker.tsx, TeamSaveBar.tsx, ImportServedSheet.tsx).
-// The desktop asks its daemon (team:*, role:list, serving:*, template:import);
-// the console asks the machine over /api (remote-api.ts), where the serving
-// side is the desktop's own and answers empty.
+// Every door asks the machine's API for them (mobile-api.ts).
 type Teams interface {
 	TeamList(ctx context.Context) ([]TeamMeta, error)
 	RoleList(ctx context.Context) ([]AgentRole, error)

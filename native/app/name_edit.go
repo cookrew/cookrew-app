@@ -13,7 +13,7 @@ import (
 // RENAME BY HAND (zoom/NameEdit.tsx, name-edit.ts, name-edit.css): a card's
 // name, wherever it is drawn, becomes a field in place on a double-click;
 // Enter or blur saves, Esc cancels. The save is cookrewd's one rename path
-// (node:rename): a clash is answered in the words `cookrew rename` uses.
+// (POST /api/nodes/:id/rename): a clash is answered in the words `cookrew rename` uses.
 
 const (
 	doubleMs = 300 * time.Millisecond

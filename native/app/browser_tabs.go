@@ -120,7 +120,7 @@ func tabLabel(tab CardTab) string {
 	return shortURL(tab.URL)
 }
 
-// ── the tab edits (BrowserHost): each is the node:update patch it makes ──
+// ── the tab edits (BrowserHost): each is the patch of the card it makes ──
 
 func selectTabPatch(tab CardTab) map[string]any {
 	return map[string]any{"activeTabId": tab.ID, "url": tab.URL}

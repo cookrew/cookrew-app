@@ -100,15 +100,16 @@ function owner(pipe) {
 
 /**
  * The owner link end to end: an owner-only handler answers the owner (it
- * answers null to anyone else), typing over the link comes back as the owner
+ * refuses anyone else), typing over the link comes back as the owner
  * window's pty events, and a shell the daemon spawned holds no unix socket
- * (so no copy of the owner's pipe).
+ * (so no copy of the owner's pipe). The window's own machine is asked through
+ * its own door (main/owner-door.ts), which stands once this handler answers.
  */
 async function ownerChecks(link, terminalId, call, seenOverHttp) {
-  const status = await link.invoke('launch-settings:status')
-  if (status === null || typeof status !== 'object') return fail(`launch-settings:status answered the owner ${JSON.stringify(status)} (owner check did not hold)`)
-  const list = await link.invoke('workspace:list')
-  if (!Array.isArray(list?.workspaces) || list.workspaces.length === 0) return fail(`workspace:list over the owner link: ${JSON.stringify(list)}`)
+  const door = await link.invoke('machine-own:ready')
+  if (door !== true) return fail(`machine-own:ready answered the owner ${JSON.stringify(door)} (owner check did not hold)`)
+  const canvas = await link.invoke('workspace:get')
+  if (!Array.isArray(canvas?.nodes)) return fail(`workspace:get over the owner link: ${JSON.stringify(canvas)}`)
   await link.invoke('pty:attach', [terminalId])
   link.send('pty:input', [terminalId, 'echo owner-$((6*7))\r'])
   const typed = await waitFor(

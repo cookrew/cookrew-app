@@ -10,11 +10,9 @@ import (
 	"github.com/cookrew/cookrew-app/native/core/api"
 )
 
-// An agent card's controls (M10): its dials (terminal:tuning, terminal:tune),
-// its route (terminal:route, terminal:route-set; card-route), its name
-// (node:rename), its checkpoints (turn:history, terminal:fork, role:save),
-// its directory (terminal:setCwd) and the sealed slots (secret:list,
-// secret:put). The console asks the same over /api (remote-api.ts).
+// An agent card's controls (M10): its dials, its route, its name, its checkpoints and
+// their fork, its directory and the sealed slots. Each is a route of the machine's API
+// (mobile-api.ts), asked by every door: the machine's own window, a phone and the console.
 
 const (
 	// CardRouteChanged is one card's route moving (card-route; SSE card-route): {terminalId, ...CardRouteState}.
@@ -23,13 +21,13 @@ const (
 	TuningChanged Kind = "tuning"
 )
 
-// TuneAnswer is terminal:tune's answer: ok, or the reason it was refused.
+// TuneAnswer is a dial turned: ok, or the reason it was refused.
 type TuneAnswer struct {
 	OK     bool   `json:"ok"`
 	Reason string `json:"reason"`
 }
 
-// RenameOutcome is node:rename's answer (shared/rename-plan.ts).
+// RenameOutcome is a rename by hand's answer (shared/rename-plan.ts).
 type RenameOutcome struct {
 	OK      bool   `json:"ok"`
 	Name    string `json:"name"`
@@ -69,7 +67,7 @@ type SecretListing struct {
 	UpdatedAt float64 `json:"updatedAt"`
 }
 
-// RoleSave is role:save's input (api.ts · saveRole).
+// RoleSave is what POST /api/role/save takes (api.ts · saveRole).
 type RoleSave struct {
 	NodeID     string `json:"nodeId"`
 	Name       string `json:"name"`
@@ -77,7 +75,7 @@ type RoleSave struct {
 }
 
 type Tuning interface {
-	// ListTuning is every card's recorded dials, by terminal id (tuning:list; /api/tuning).
+	// ListTuning is every card's recorded dials, by terminal id (/api/tuning).
 	ListTuning(ctx context.Context) (json.RawMessage, error)
 	TerminalTuning(ctx context.Context, id string) (json.RawMessage, error)
 	TuneTerminal(ctx context.Context, id, knob, value string) (TuneAnswer, error)

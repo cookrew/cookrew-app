@@ -13,9 +13,9 @@ import (
 
 // The deep end of an agent's full view (TerminalOverlay.tsx, stage/): the
 // rail's index paged backwards (stream:index; /stream/index), a checkpoint
-// translated by Sous (sous:translate; POST /api/translate), a prompt's
-// pictures (image:read; /api/image), a new note or browser wired to its agent
-// (node:connect; POST /api/connections), and what an agent waits on — its
+// translated by Sous (POST /api/translate), a prompt's
+// pictures (/api/image), a new note or browser wired to its agent
+// (POST /api/connections), and what an agent waits on — its
 // subagents and its monitors (subagents:list, monitors:list and their
 // events; /api/events' subagents and monitors).
 
@@ -47,7 +47,7 @@ type Pictures interface {
 	ReadImage(ctx context.Context, ref ImageRef) (mime string, data []byte, err error)
 }
 
-// Wiring gives a card to an agent (node:connect; POST /api/connections).
+// Wiring gives a card to an agent (POST /api/connections).
 type Wiring interface {
 	ConnectNodes(ctx context.Context, a, b string) error
 }

@@ -13,7 +13,7 @@ import (
 
 // Voice in the box (use-spoken-replies.ts, reply-voice.ts, use-dictation.ts):
 // 🔊 reads the box's agent's replies aloud in the Mac's local voice
-// (speak:audio, chunk by chunk); the mic opens the Mac's ear (listen:start)
+// (POST /api/speak, chunk by chunk); the mic opens the Mac's ear (listen:start)
 // and the words it hears land in the draft of the agent they were meant for.
 
 type promptVoice struct {

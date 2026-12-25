@@ -7,10 +7,8 @@ import (
 )
 
 // SAVED ROLES v2 (src/shared/role.ts, src/main/role-service.ts): a role is a
-// distilled, scrubbed prompt plus skills and a kind. The desktop asks its
-// daemon over the owner link (role:list, role:show, role:distill,
-// role:save-draft, role:give, role:take-back); the console asks the same over
-// /api/roles and /api/role/<verb> (mobile-api.ts).
+// distilled, scrubbed prompt plus skills and a kind. Every door asks /api/roles and
+// /api/role/<verb> (mobile-api.ts): show, distill, save-draft, give, take-back.
 
 // RoleSkill is one skill: its SKILL.md name, when to use it, and its body.
 type RoleSkill struct {
@@ -65,13 +63,13 @@ type RoleDetail struct {
 	Skills []RoleSkill `json:"skills"`
 }
 
-// RoleDistilled is role:distill's answer: a draft and what would stop its save.
+// RoleDistilled is a role distilled: a draft and what would stop its save.
 type RoleDistilled struct {
 	Draft    RoleDraft     `json:"draft"`
 	Findings []RoleFinding `json:"findings"`
 }
 
-// RoleSaved is role:save-draft's answer: the role, or why it was refused.
+// RoleSaved is a draft saved: the role, or why it was refused.
 type RoleSaved struct {
 	OK       bool          `json:"ok"`
 	Role     *SavedRole    `json:"role,omitempty"`
