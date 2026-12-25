@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { CHMOD_CANNOT_LOCK } from './support/file-mode'
-import { blockStands, cleanTail, commandWord, exitFailure, launchBlock } from '../src/main/launch-check'
+import { attachFailure, blockStands, cleanTail, commandWord, exitFailure, launchBlock, terminalLimit } from '../src/main/launch-check'
 
 describe('commandWord', () => {
   it('the program a command line starts', () => {
@@ -224,5 +224,35 @@ describe('where a cut agent lands', () => {
     const { resolveTargetDir } = await import('../src/main/teams')
     expect(resolveTargetDir('/a', undefined, ['/b', '/a'])).toBe('/a')
     expect(resolveTargetDir('/a', undefined, ['/b', '/c'])).toBe('/b')
+  })
+})
+
+// herdr's own words, from an isolated 0.9.5 whose openpty answered ENXIO (macOS) after its first pane.
+describe('a terminal that could not be made', () => {
+  const refused = (message: string): Error =>
+    new Error(`Command failed: herdr pane split --direction right --cwd /w --env API_KEY=made-up\n{"error":{"code":"pane_split_failed","message":${JSON.stringify(message)}},"id":"cli:pane:split"}\n`)
+
+  it('says the computer has none left, and what to do, on macOS and Linux', () => {
+    for (const os of ['Os { code: 6, kind: Uncategorized, message: "Device not configured" }', 'Os { code: 28, kind: StorageFull, message: "No space left on device" }']) {
+      expect(attachFailure('Atlas', refused(`failed to openpty: ${os}`), () => 511)).toMatchObject({
+        kind: 'exited',
+        blocked: false,
+        why: 'Atlas could not be started: this computer has no terminal left (all 511 are in use).',
+        fix: 'Remove agents you no longer need or close terminal windows, then send again.'
+      })
+    }
+    expect(attachFailure('Atlas', refused('failed to openpty: Os { code: 6, kind: Uncategorized, message: "" }'), () => null).why).toBe('Atlas could not be started: this computer has no terminal left.')
+  })
+
+  it("says any other refusal in herdr's words, never the command line and the environment in it", () => {
+    expect(attachFailure('Atlas', refused('pane not found')).why).toBe('Atlas could not be started: pane not found.')
+    expect(attachFailure('Atlas', new Error('Command failed: herdr tab create --env API_KEY=made-up\n')).why).toBe('Atlas could not be started: its terminal could not be made.')
+    expect(attachFailure('Atlas', new Error("herdr did not answer 'tab create' within 20 s")).why).toBe("Atlas could not be started: herdr did not answer 'tab create' within 20 s.")
+  })
+
+  it('knows how many this computer allows, where it says', () => {
+    const limit = terminalLimit()
+    if (process.platform === 'darwin' || process.platform === 'linux') expect(limit).toBeGreaterThan(0)
+    else expect(limit).toBeNull()
   })
 })

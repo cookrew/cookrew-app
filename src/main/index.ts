@@ -604,7 +604,7 @@ import { rekeyPinsByUuid } from './pin-rekey'
 import { cutVersionPin } from '../shared/version-pin'
 import { TeamClipboard } from './team-clip'
 import { TerminalCloser, type CloseOutcome, type Survivor } from './terminal-close'
-import { blockStands, cleanTail, commandWord, exitFailure, launchBlock } from './launch-check'
+import { attachFailure, blockStands, cleanTail, commandWord, exitFailure, launchBlock } from './launch-check'
 import { takePaneExit } from './pane-exit'
 import { PaneFollower } from './pane-follow'
 import type { LaunchFailure } from '../shared/launch-failure'
@@ -4874,17 +4874,7 @@ function failureOfExit(terminalId: string, session: PtySession, exitCode: number
 function failureOfAttach(terminalId: string, error: unknown): LaunchFailure {
   const node = store.nodeAcrossWorkspaces(terminalId)?.node
   const block = node?.kind === 'terminal' ? bootBlockOf(node) : null
-  if (block) return block
-  const said = error instanceof Error ? error.message : String(error)
-  return {
-    kind: 'exited',
-    why: `${node?.name ?? 'It'} could not be started: ${said}.`,
-    fix: 'Send again to start it.',
-    blocked: false,
-    exitCode: null,
-    lastLines: [],
-    at: Date.now()
-  }
+  return block ?? attachFailure(node?.name ?? 'It', error)
 }
 
 /** recordSpawn runs again for a REUSED session; the death is to be read once. */

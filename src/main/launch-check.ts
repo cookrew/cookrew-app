@@ -10,7 +10,8 @@
 // refused is a new bug. So anything this cannot read for certain, shell syntax
 // above all, is left to run and report for itself.
 
-import { accessSync, constants, statSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { accessSync, constants, readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
 import type { LaunchFailure } from '../shared/launch-failure'
 import { isBroadFolder } from './claude-trust'
@@ -221,6 +222,60 @@ export function exitFailure(facts: ExitFacts): LaunchFailure | null {
       : `${facts.name} stopped${howItEnded(facts)}.`,
     fix: 'Its last lines are below. Send again to start it again.'
   })
+}
+
+/** herdr's words when the computer gives it no pseudo-terminal: ENXIO on macOS, ENOSPC on Linux. */
+const NO_TERMINAL = /failed to openpty: Os \{ code: (6|28),/
+
+/**
+ * What a failed boot said, without the command that said it: a child's error
+ * begins with its whole command line, and a pane's carries the agent's
+ * environment. herdr answers with an envelope; its message is the reason.
+ */
+function bootWords(error: unknown): string {
+  const text = error instanceof Error ? error.message : String(error)
+  const envelope = text.split('\n').find((line) => line.startsWith('{"error":'))
+  if (envelope !== undefined) {
+    try {
+      const said = (JSON.parse(envelope) as { error?: { message?: unknown } }).error?.message
+      if (typeof said === 'string' && said.length > 0) return said
+    } catch {
+      // Not an envelope after all: said as any other text is.
+    }
+  }
+  if (!text.startsWith('Command failed:')) return text
+  return text.split('\n').slice(1).map((line) => line.trim()).filter((line) => line.length > 0).at(-1) ?? 'its terminal could not be made'
+}
+
+/** How many terminals this computer allows at once; null where it does not say. */
+export function terminalLimit(): number | null {
+  try {
+    const said =
+      process.platform === 'darwin'
+        ? execFileSync('/usr/sbin/sysctl', ['-n', 'kern.tty.ptmx_max'], { encoding: 'utf8', timeout: 1000, stdio: ['ignore', 'pipe', 'ignore'] })
+        : process.platform === 'linux'
+          ? readFileSync('/proc/sys/kernel/pty/max', 'utf8')
+          : ''
+    const limit = Number.parseInt(said, 10)
+    return limit > 0 ? limit : null
+  } catch {
+    return null
+  }
+}
+
+/** A card whose terminal could not be brought up at all. Another try can work: nothing here blocks one. */
+export function attachFailure(name: string, error: unknown, limit: () => number | null = terminalLimit): LaunchFailure {
+  const said = bootWords(error)
+  if (NO_TERMINAL.test(said)) {
+    const all = limit()
+    return failure({
+      kind: 'exited',
+      blocked: false,
+      why: `${name} could not be started: this computer has no terminal left${all === null ? '' : ` (all ${all} are in use)`}.`,
+      fix: 'Remove agents you no longer need or close terminal windows, then send again.'
+    })
+  }
+  return failure({ kind: 'exited', blocked: false, why: `${name} could not be started: ${said.replace(/\.$/, '')}.`, fix: 'Send again to start it.' })
 }
 
 /** The last lines of raw pane output, as a person would read them. */
