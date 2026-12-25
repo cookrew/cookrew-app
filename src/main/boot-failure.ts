@@ -18,6 +18,22 @@ export function failureReason(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
+/**
+ * WHAT COOKREWD SAYS WHEN ITS OWN FOLDERS CANNOT BE USED, or null for a fault of
+ * any other kind. The daemon has no window to paint in, and thrown on, this was
+ * an exit 1: "Cookrew stopped … exit status 1", with no report either, since the
+ * report goes into the same folder (Windows, 12-25). Said, it is a refusal
+ * (daemon/exit-refused.ts), and the app's window shows these words.
+ */
+export function diskRefusal(error: unknown, home?: string): string | null {
+  const { code, path: at } = (typeof error === 'object' && error !== null ? error : {}) as { code?: unknown; path?: unknown }
+  if (typeof code !== 'string' || typeof at !== 'string') return null
+  // The state folder itself, not the file in it that failed first: that is what a person can act on.
+  const path = home && at.startsWith(home) ? home : at
+  if (code === 'EACCES' || code === 'EPERM') return `${failureReason({ code, path })} Rename it, or give your account full control of it, then open Cookrew again. (${code})`
+  return `Cookrew could not use ${path} (${code}). Check that its folder and its disk are there and can be written to, then open Cookrew again.`
+}
+
 export function failureHtml(error: unknown): string {
   return `<!doctype html><meta charset="utf-8"><title>Cookrew could not start</title>
 <body style="margin:0;display:grid;place-items:center;height:100vh;background:#f4efe4;color:#1d1a16;font:14px/1.5 ui-monospace,Menlo,monospace">

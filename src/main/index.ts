@@ -381,7 +381,8 @@ import { createSkinStore, skinPath } from './skin-store'
 import { accountSkinFrom, type SkinId } from '../shared/skins'
 import { forgetCardWindow } from './use-window-memory'
 import { addPaneDirs, installerDirs, panePath } from './pane-path'
-import { bootStep, paintFailure } from './boot-failure'
+import { bootStep, diskRefusal, paintFailure } from './boot-failure'
+import { EXIT_REFUSED } from './daemon/exit-refused'
 import { registerAccessIpc } from './access-ipc'
 import { registerShareIpc } from './share-ipc'
 import { registerRoomInviteIpc } from './room-invites-ipc'
@@ -634,7 +635,14 @@ if (app.isPackaged) {
 }
 
 /** A boot step failed: say why in a window, if the app can still draw one. */
-const bootFailed = (error: unknown): void => paintFailure(() => app.whenReady(), () => new BrowserWindow({ width: 640, height: 420 }), error)
+const bootFailed = (error: unknown): void => {
+  const refusal = runsAsDaemon(app) ? diskRefusal(error, cookrewHome()) : null
+  if (refusal !== null) {
+    console.error(refusal)
+    app.exit(EXIT_REFUSED)
+  }
+  paintFailure(() => app.whenReady(), () => new BrowserWindow({ width: 640, height: 420 }), error)
+}
 
 // The durable lineage, installed BEFORE the store can patch a node: every
 // session id ever bound to a card gets a copy outside workspace.json, so the
@@ -9647,8 +9655,9 @@ function createWindow(): void {
 registerMachineGuestScheme()
 
 if (!app.requestSingleInstanceLock()) {
-  console.error('Another Cookrew instance is already running — exiting.')
-  app.exit(1)
+  // A refusal, not a crash: the window says these words, and no report is asked for.
+  console.error('Another Cookrew is already running on this computer. Use the one that is open, or end cookrewd in Task Manager (Activity Monitor on a Mac) and open Cookrew again.')
+  app.exit(EXIT_REFUSED)
 } else {
   // Holding the lock, before `ready`: nothing has these caches open yet, and no
   // pane has been spawned that would name a gate not on disk.

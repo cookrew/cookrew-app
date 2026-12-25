@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { native } from './support/native-path'
-import { failureReason, failureHtml, bootStep } from '../src/main/boot-failure'
+import { diskRefusal, failureReason, failureHtml, bootStep } from '../src/main/boot-failure'
 import { spawn } from 'node:child_process'
 import { lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import net from 'node:net'
@@ -124,5 +124,26 @@ describe('a tool for an agent to run', () => {
 
   it('has nothing to look for in a shell', () => {
     expect(launchBlock({ ...check, command: '', path: '/nowhere' })).toBeNull()
+  })
+})
+
+describe('what cookrewd says when its own folder cannot be used (Windows, 12-25: "exit status 1" and nothing else)', () => {
+  const fault = (code: string, at?: string): Error => Object.assign(new Error(`${code}: mkdir`), { code, ...(at ? { path: at } : {}) })
+
+  it('names the folder, the fault and the way out', () => {
+    const said = diskRefusal(fault('EPERM', 'C:\\Users\\me\\.cookrew\\workspaces\\w1'))
+    expect(said).toContain('C:\\Users\\me\\.cookrew\\workspaces\\w1')
+    expect(said).toContain('EPERM')
+    const root = diskRefusal(fault('EPERM', 'C:\\Users\\me\\.cookrew\\workspaces\\w1'), 'C:\\Users\\me\\.cookrew')
+    expect(root).toContain('permission to use C:\\Users\\me\\.cookrew. ')
+    expect(root).not.toMatch(/remove|delete/i)
+    expect(said).toContain('open Cookrew again')
+    expect(diskRefusal(fault('ENOENT', 'E:\\gone\\.cookrew'))).toContain('E:\\gone\\.cookrew (ENOENT)')
+  })
+
+  it('leaves every other fault a crash, with its report', () => {
+    expect(diskRefusal(new TypeError('x is not a function'))).toBeNull()
+    expect(diskRefusal(fault('ECONNREFUSED'))).toBeNull()
+    expect(diskRefusal(null)).toBeNull()
   })
 })
