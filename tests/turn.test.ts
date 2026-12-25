@@ -425,6 +425,14 @@ describe('cleanTurnLines', () => {
 })
 
 describe('detectAttention', () => {
+  it("passes over Claude's notice that it goes on by itself, and nothing that only reads like it", () => {
+    expect(detectAttention(['  ⚠ Usage limit reached · limit resets 10:34pm', '    Continuing automatically at 10:34pm · esc to cancel'])).toBe(false)
+    expect(detectAttention(['    Continuing automatically at 10:34pm ·', '    esc to cancel'])).toBe(false)
+    expect(detectAttention(['    Continuing shortly · esc to cancel'])).toBe(false)
+    expect(detectAttention(['Bash: ./retry.sh  # continuing automatically', 'Enter to confirm · Esc to cancel'])).toBe(true)
+    expect(detectAttention(['    Continuing automatically at 10:34pm ·', 'Enter to confirm · Esc to cancel'])).toBe(true)
+    expect(detectAttention(['Continuing automatically if you say yes · esc to cancel'])).toBe(true)
+  })
   it('takes a row for a menu\'s only at the whole word, and never a line of the closing reply', () => {
     expect(detectAttention(['1. Notes are kept.', '3. Nothing is held.'])).toBe(false)
     expect(detectAttention(["  2. Yes, and don't ask again"])).toBe(true)
