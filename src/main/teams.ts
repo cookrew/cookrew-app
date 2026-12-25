@@ -21,6 +21,7 @@ import {
   rmSync,
   writeFileSync
 } from 'node:fs'
+import { readFileLines } from './file-lines'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import { cookrewHome } from './cookrew-home'
@@ -303,7 +304,7 @@ export class TeamStore {
     if (!fileName) return null
     try {
       const file = path.join(this.sessionsDirFor(snapshot.name), fileName)
-      return existsSync(file) ? readFileSync(file, 'utf8').split('\n') : null
+      return existsSync(file) ? readFileLines(file) : null
     } catch (error) {
       console.error('Team session snapshot read failed:', error)
       return null
