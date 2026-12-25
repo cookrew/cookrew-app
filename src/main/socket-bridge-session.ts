@@ -49,6 +49,15 @@ export const SOCKET_BRIDGE_MIN_FRAME_MS = 66
 /** A receipt this late was lost: the frame stops counting against the credit. */
 export const SOCKET_BRIDGE_CREDIT_TIMEOUT_MS = 2500
 export const SOCKET_BRIDGE_BEAT_MS = 1000
+/**
+ * A viewer sent pictures for this long that never said one was painted is deaf (a client that lost
+ * track of its own line, 2026-12-25): its session ends. Left alone it was sent a whole picture every
+ * SOCKET_BRIDGE_CREDIT_TIMEOUT_MS for as long as its stream stayed open, and a few of those on one
+ * sealed session starved every other call to this machine. A live client dials again.
+ */
+export const SOCKET_BRIDGE_DEAF_MS = 30_000
+/** Pictures sent with no receipt before the silence counts: a still screen sends none, and says nothing either way. */
+const DEAF_FRAMES = 4
 /** Past this many bytes queued for the phone, stop reading the socket until the stream drains. */
 export const SOCKET_BRIDGE_HIGH = 2 * 1024 * 1024
 /** Control messages kept for a phone that comes back. */
@@ -135,13 +144,18 @@ export class BridgeSession {
   private frameTimer: ReturnType<typeof setTimeout> | null = null
   private nextUp = 1
   private readonly waitingUp = new Map<number, readonly string[]>()
+  /** When a receipt last came (or the listener did), and the pictures sent since. */
+  private heardAt: number
+  private unheard = 0
 
   constructor(
     private readonly credential: string,
     private readonly now: () => number,
     private readonly onEnd: (id: string) => void,
     private readonly onDetach: () => void
-  ) {}
+  ) {
+    this.heardAt = now()
+  }
 
   /** The socket on the Mac's side, once dialled. */
   bind(upstream: LoopbackSocket): void {
@@ -155,6 +169,8 @@ export class BridgeSession {
     const listener: Listener = { response, send, beat }
     this.dropListener()
     this.listener = listener
+    this.heardAt = this.now()
+    this.unheard = 0
     this.detachedAt = null
     this.clearRelease()
     response.on('close', () => {
@@ -323,6 +339,7 @@ export class BridgeSession {
     this.inFlight = this.inFlight.filter((frame) => now - frame.at < SOCKET_BRIDGE_CREDIT_TIMEOUT_MS)
     // That late means queueing, or a line this slow should be sent less.
     if (this.inFlight.length < unreceipted) this.credit = Math.max(SOCKET_BRIDGE_CREDIT, this.credit - 1)
+    if (this.unheard >= DEAF_FRAMES && now - this.heardAt >= SOCKET_BRIDGE_DEAF_MS) return this.end()
     const bytes = this.inFlight.reduce((sum, frame) => sum + frame.bytes, 0)
     if (this.inFlight.length >= Math.floor(this.credit) || bytes >= SOCKET_BRIDGE_CREDIT_BYTES) {
       this.frameTimer = setTimeout(() => this.pump(), SOCKET_BRIDGE_CREDIT_TIMEOUT_MS)
@@ -338,6 +355,7 @@ export class BridgeSession {
     this.lastRevision = held.revision
     this.lastSentAt = now
     this.inFlight = [...this.inFlight, { seq: held.seq, bytes: held.text.length, at: now }]
+    this.unheard += 1
     listener.send('f', held.text)
   }
 
@@ -345,6 +363,8 @@ export class BridgeSession {
     // Cumulative, so order does not matter, and the Mac's pacing waits on nothing else.
     if (typeof up.v === 'number') this.upstream?.send(JSON.stringify({ t: 'vack', n: up.v }))
     if (typeof up.a === 'number') {
+      this.heardAt = this.now()
+      this.unheard = 0
       const painted = up.a
       for (const frame of this.inFlight) if (frame.seq <= painted) this.learn(this.now() - frame.at)
       this.inFlight = this.inFlight.filter((frame) => frame.seq > painted)
