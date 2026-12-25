@@ -137,6 +137,16 @@ func (s *Store) openCastAt(slot **castView, id, tab string, prev *castView) *cas
 		*slot = v
 		return v
 	}
+	// A card of another machine's screen streams nothing here: its face is the way in (machine_screen.go).
+	if machine, far, ok := machineScreenCard(s.itemCard(id)); ok {
+		v := &castView{id: id, tab: tab, ended: true, src: s.src, screen: true}
+		v.native = func(c *ui.Context, k Ink, w, h float32) bool {
+			s.machineScreenFace(c, k, machine, far, w, h)
+			return true
+		}
+		*slot = v
+		return v
+	}
 	casts, ok := s.src.(source.Casts)
 	if !ok || s.noCast {
 		// A bridge with no stream to give (the demo's, browser-stream.ts · the

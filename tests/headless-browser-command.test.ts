@@ -4,7 +4,7 @@ import path from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BrowserNodeData, TerminalNodeData } from '../src/shared/model'
 import { WorkspaceStore } from '../src/main/store'
-import { HeadlessBrowserCommandEngine } from '../src/main/headless-browser-command'
+import { HeadlessBrowserCommandEngine, machineCardWords } from '../src/main/headless-browser-command'
 import type { HeadlessBrowserManager } from '../src/main/headless-browser-manager'
 import type { HeadlessInstance } from '../src/main/headless-chrome'
 
@@ -75,6 +75,19 @@ describe('HeadlessBrowserCommandEngine', () => {
     expect(output).toMatch(/not connected/i)
     expect(store.nodeByName('Ghost', 'browser')).toBeDefined()
     expect(store.focusedState.connections).toHaveLength(0)
+  })
+
+  it('makes a card of another computer’s screen for a person, and tells an agent that reaches for it what to do', async () => {
+    const address = 'screen://main?machine=8ecc50fd-9068-8ef8-a3b8-a8c76fdea6f9'
+    await expect(engine.run(['create', address, 'Far'], terminal().id)).resolves.toMatch(/Far/)
+    const calls = vi.mocked(manager.syncNode).mock.calls.length
+    for (const verb of ['screenshot', 'tap', 'status', 'key']) {
+      await expect(engine.run([verb, 'Far', '1', '1'], terminal().id)).rejects.toThrow(machineCardWords('Far'))
+    }
+    // No device is asked for: nothing of that screen comes through this machine.
+    expect(vi.mocked(manager.syncNode).mock.calls).toHaveLength(calls)
+    // Pointed at a page instead, it is an ordinary card again.
+    await expect(engine.run(['navigate', 'Far', 'https://example.test/'], terminal().id)).resolves.toBeDefined()
   })
 
   it('places a created browser beside its caller and connects the two', async () => {

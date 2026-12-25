@@ -17,8 +17,8 @@ import { parseVphoneUrl } from './vphone-url'
  *   window://Safari               the frontmost Safari window   computer
  *   window://Simulator/iPhone 17  a window whose title contains computer
  *   window://Safari?id=48213      that one window, and no other computer
- *   screen://main?machine=<id>    that display of another       computer
- *                                 machine of the account
+ *   screen://main?machine=<id>    that display of another       a way in: the app
+ *                                 machine of the account        opens it there
  *   adb://emulator-5554           an Android device over adb    phone
  *   adb://default                 the only attached device      phone
  *   vphone://myphone              a vphone-cli virtual iPhone   phone

@@ -156,6 +156,7 @@ describe('servedUseRefusal', () => {
   const urls = (name: string) => cards[name] ?? []
   it('refuses a served caller every way onto a use, and nothing else', () => {
     expect(servedUseRefusal(['create', 'screen://main', 'D'], urls)).toBe(SERVED_USE_REFUSED)
+    expect(servedUseRefusal(['create', 'screen://main?machine=8ecc50fd-9068-8ef8', 'D'], urls)).toBe(SERVED_USE_REFUSED)
     expect(servedUseRefusal(['create', 'https://x.test', 'Phone'], urls)).toBe(SERVED_USE_REFUSED)
     expect(servedUseRefusal(['navigate', 'Web', 'cam://0'], urls)).toBe(SERVED_USE_REFUSED)
     expect(servedUseRefusal(['tab-new', 'Web', 'window://1Password'], urls)).toBe(SERVED_USE_REFUSED)

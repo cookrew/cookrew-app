@@ -36,7 +36,11 @@ type p6Guest struct {
 	st       *Store // the machine's app, once open
 	stop     context.CancelFunc
 	chatJump *m17RemoteAgent // pending destination from the HITL workspace confirmation
-	auto     bool            // entered by the launch's return (desk_last_place.go): leaves without a word
+	// screenJump: the screen to open once its app stands (machine_screen.go), "" for none.
+	screenJump string
+	// backTo: this window's card that was the way in, opened again on the way out (its Hand back is there).
+	backTo string
+	auto   bool // entered by the launch's return (desk_last_place.go): leaves without a word
 }
 
 // guestDoor is a source that reaches main's guest door (the desktop's, over the owner link).
@@ -232,16 +236,30 @@ func (s *Store) guestCommand(g *p6Guest, kind string) {
 
 // leaveGuest lets go of the visit's app.
 func (s *Store) leaveGuest() {
-	if g := s.p6.guest; g != nil && g.stop != nil {
-		g.stop()
+	back := ""
+	if g := s.p6.guest; g != nil {
+		back, g.backTo = g.backTo, ""
+		if g.stop != nil {
+			g.stop()
+		}
 	}
 	s.p6.guest, s.p7Inside, s.p7GuestCommand = nil, nil, nil
+	if back != "" && s.itemCard(back) != nil {
+		s.openItem(back)
+	}
 }
 
 // leaveMachine is remotePlace.leave: this window's own devices stop takes over.
 func (s *Store) leaveMachine() {
+	back := ""
+	if g := s.p6.guest; g != nil {
+		back, g.backTo = g.backTo, ""
+	}
 	s.leaveGuest()
 	s.goStop(StopDevices)
+	if back != "" && s.itemCard(back) != nil {
+		s.openItem(back) // out of a machine entered from a card: back at the card
+	}
 }
 
 // p6GuestCrumbs is what the guest reports of where it stands (reportGuestRoute):
@@ -283,6 +301,10 @@ func (s *Store) p6GuestView(c *ui.Context, k Ink, w, h float64) {
 				g.chatJump = nil
 				st.chatOpenWorkspace(ws.ID, a.ID)
 			}
+		}
+		if far := g.screenJump; far != "" && st.Workspace != nil && !st.pending {
+			g.screenJump = ""
+			st.openScreenSource(far)
 		}
 		ui.Box(c).Absolute().Left(0).Top(0).Size(fw, fh).ZIndex(46).Clip().OnClick(func() {}).
 			Label(g.name + ", another machine of your account").Children(func() { st.viewSized(c, fw, fh) })

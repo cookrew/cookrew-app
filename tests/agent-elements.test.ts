@@ -502,6 +502,8 @@ describe('cookrew browser sources', () => {
 
   it('a machine that cannot share says why', () => {
     expect(sourcesText(emptySourceList('unavailable', 'Screen Recording is off'))).toBe('No sources: Screen Recording is off')
+    // The account's other computers are listed whatever this one's own screen says: a card of one is a way in there.
+    expect(sourcesText(emptySourceList('unavailable', 'locked'), [{ id: 'ABCDEF12-0000', name: 'Linux box' }])).toContain('  screen://main?machine=abcdef12-0000 Linux box')
   })
 
   it('always runs in main, whatever engine the pages have', () => {
