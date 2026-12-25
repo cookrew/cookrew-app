@@ -8,9 +8,9 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// A page in full on the fixture: New tab, the strip and its pill, a tab
-// picked and closed, an address typed, full screen and Esc out of it, and a
-// finger's tap and swipe reaching the page as touches.
+// A page's card on the fixture: a second tab and its strip, a tab picked and
+// closed, an address typed, full screen and Esc out of it, and a finger's tap
+// and swipe reaching the page as touches.
 func TestBrowserChromeAndTouch(t *testing.T) {
 	src := &accountSource{fx: loadFixture(t)}
 	ctx, cancel := context.WithTimeout(context.Background(), testSlow*10*time.Second)
@@ -73,17 +73,18 @@ func TestBrowserChromeAndTouch(t *testing.T) {
 	poll("the page", func() bool { return s.cast != nil && s.cast.frame != nil })
 	first := activeBrowserTab(*s.itemCard(id))
 
-	// New tab: the card shows it at once, the Mac is told, the strip appears.
-	must(tt.Click("New tab"))
+	// A second tab, as an agent's page opens one (the head has no New tab: owner 12-20): the
+	// card shows it at once, and the strip stands with it. One tab has no strip.
+	if _, ok := tt.Find("Close tab"); ok {
+		t.Fatalf("a strip for one tab: %q", tt.Texts())
+	}
+	if _, ok := tt.Find("New tab"); ok {
+		t.Fatalf("the head still offers New tab: %q", tt.Texts())
+	}
+	blank := CardTab{ID: "tab-blank", URL: "about:blank"}
+	s.patchBrowser(id, map[string]any{"tabs": append(browserTabs(*s.itemCard(id)), blank), "activeTabId": blank.ID, "url": blank.URL})
 	poll("the new tab", patched(1))
-	p := lastPatch()
-	if tabs := p["tabs"].([]CardTab); len(tabs) != 2 || tabs[1].URL != "about:blank" || p["activeTabId"] != tabs[1].ID {
-		t.Fatalf("new tab patch %v", p)
-	}
-	poll("the strip", func() bool { _, ok := tt.Find("2 tabs"); return ok && tt.HasText("blank") })
-	if _, ok := tt.Find("Close tab"); !ok {
-		t.Fatalf("no strip: %q", tt.Texts())
-	}
+	poll("the strip", func() bool { _, ok := tt.Find("Close tab"); return ok && tt.HasText("blank") })
 
 	// An address typed is resolved before the tab goes there.
 	must(tt.Click("Address: about:blank"))
@@ -92,28 +93,26 @@ func TestBrowserChromeAndTouch(t *testing.T) {
 	tt.Type("Example.com/docs")
 	tt.Key(0, ui.KeyEnter)
 	poll("the navigation", patched(2))
-	if p = lastPatch(); p["url"] != "https://example.com/docs" {
+	p := lastPatch()
+	if p["url"] != "https://example.com/docs" {
 		t.Fatalf("navigate patch %v", p)
 	}
 	poll("the title row", func() bool { return tt.HasText("example.com/docs") && !s.browser.editing })
 
-	// The first tab again, then the pill folds the strip.
+	// The first tab again, then one of the two closed: the strip goes with it.
 	must(tt.Click(first.URL))
 	poll("the switch", patched(3))
 	if p = lastPatch(); p["activeTabId"] != first.ID {
 		t.Fatalf("select patch %v", p)
 	}
-	must(tt.Click("2 tabs"))
-	tt.Frame()
-	if _, ok := tt.Find("Close tab"); ok {
-		t.Fatal("the strip did not fold")
-	}
-	must(tt.Click("2 tabs"))
-	tt.Frame()
 	must(tt.Click("Close tab"))
 	poll("the close", patched(4))
 	if p = lastPatch(); len(p["tabs"].([]CardTab)) != 1 {
 		t.Fatalf("close patch %v", p)
+	}
+	tt.Frame()
+	if _, ok := tt.Find("Close tab"); ok {
+		t.Fatalf("one tab kept its strip: %q", tt.Texts())
 	}
 
 	// Full screen covers the window; Esc leaves it and stays on the page.

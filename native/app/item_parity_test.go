@@ -76,8 +76,9 @@ func TestItemParity(t *testing.T) {
 				}
 			}
 			// The page's own chrome, measured on its own: a frame-wide mean dilutes it (it read 7.4
-			// while the frame read 2.6). Since 12-10 it is one row (the sheet's head carries the address,
-			// New tab and Full screen: item_browser_head.go), so d-item-browser.png is this app's picture.
+			// while the frame read 2.6). It is the artifact card's head (artifact_card.go: the name over
+			// the address, and the toolbar's pin, back, full screen and remove), so this band of
+			// d-item-browser.png is this app's picture, retaken 12-25.
 			if tc.name == "item-browser" {
 				band := image.Rect(14, 63, 1166, 175)
 				type sub interface {

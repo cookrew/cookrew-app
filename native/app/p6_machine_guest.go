@@ -115,6 +115,8 @@ func (s *Store) bootGuest(g *p6Guest, door guestDoor, ok bool, until time.Time) 
 // the machine's key, a Remote source on it, and a Store with no title line.
 func (s *Store) openGuest(g *p6Guest, door guestDoor, key string) {
 	st := &Store{dockHost: s}
+	st.pane.scope = g.id           // its panes are kept in this window's prefs, under the machine (artifact_pane.go)
+	st.Native = s.awayNative(g.id) // its file artifacts show their page in this window's web views (native_away.go)
 	st.p6.guestIn = true
 	st.PathRelayed, st.PathMachines, st.PathDesktop = true, true, g.name
 	// The fleet this window already read of that machine: its crew stands at once (runAccount).
@@ -219,12 +221,7 @@ func (s *Store) guestCommand(g *p6Guest, kind string) {
 		st.goStop(StopAgents)
 	case "back":
 		switch {
-		case st.full != "":
-			st.openFull("")
-		case st.item != "":
-			st.openItem("")
-		case st.card != "":
-			st.card, st.focus = "", ""
+		case st.stepBack():
 		case st.stop == StopAgents || st.stop == StopArtifacts:
 			st.goStop(StopWorkspaces)
 		default:

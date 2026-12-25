@@ -131,6 +131,8 @@ func (s *Store) p6RoomAppOpen(a *p6RoomApp, row *source.RoomRow, door roomDoorSo
 	deviceID, owner := row.DeviceID, row.Owner
 	// It opens on the room's crew, as a room is entered for its agent (its workspaces stop holds the one).
 	st := &Store{dockHost: s, stop: StopAgents}
+	st.pane.scope = deviceID           // its panes are kept in this window's prefs, under the sandbox (artifact_pane.go)
+	st.Native = s.awayNative(deviceID) // its file artifacts show their page here, sealed (native_away.go)
 	st.p6.guestIn = true
 	st.PathRelayed, st.PathMachines, st.PathDesktop = true, true, "@"+owner+"’s sandbox"
 	st.member = &roomMember{owner: owner, say: func(words string, done func(string)) { s.p6RoomSay(deviceID, words, done) },
@@ -226,12 +228,7 @@ func (s *Store) p6RoomCommand(st *Store, kind string) {
 		st.goStop(StopAgents)
 	case "back":
 		switch {
-		case st.full != "":
-			st.openFull("")
-		case st.item != "":
-			st.openItem("")
-		case st.card != "":
-			st.card, st.focus = "", ""
+		case st.stepBack():
 		case st.stop == StopArtifacts:
 			st.goStop(StopAgents)
 		default:
@@ -253,7 +250,7 @@ func (s *Store) p6RoomAppView(c *ui.Context, row *source.RoomRow, w, h float64) 
 		steadyGap(c)
 		return true
 	}
-	if !s.p7RoomUI.Open && st.full == "" && st.item == "" && st.card == "" && c.Shortcut(0, ui.KeyEscape) {
+	if !s.p7RoomUI.Open && st.full == "" && st.item == "" && st.card == "" && !st.browser.full && c.Shortcut(0, ui.KeyEscape) {
 		s.p6LeaveRoom()
 		steadyGap(c)
 		return true

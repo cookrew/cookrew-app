@@ -8,8 +8,8 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// An artifact in full: the note reads and saves, the page draws its frame and
-// takes clicks bound to it, the pager steps, and back is the artifacts.
+// An artifact's card: the note reads and saves, the page draws its frame and
+// takes clicks bound to it, the pager steps, and back is the Agents page.
 func TestItemFullView(t *testing.T) {
 	src := &accountSource{fx: loadFixture(t)}
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
@@ -87,7 +87,7 @@ func TestItemFullView(t *testing.T) {
 	if !offer || !down {
 		t.Fatalf("sent %v", sent)
 	}
-	must(tt.Click("Back to artifacts"))
+	must(tt.Click("Back to agents"))
 	if s.item != "" || s.cast != nil {
 		t.Fatalf("back: item %q", s.item)
 	}

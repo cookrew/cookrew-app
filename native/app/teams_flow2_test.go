@@ -111,10 +111,8 @@ func TestNewDeviceOrdersSandbox(t *testing.T) {
 
 func TestFilesAndArtifact(t *testing.T) {
 	s, src, tt, settle := runTeams(t)
-	// Files sits beside OPEN HERE on an artifact (zoom/BarCards.tsx): open the note, then Files.
-	s.openItem("rr-note")
-	settle()
-	click(t, tt, settle, "Files", "Home")
+	// Files is the menu's (more_menu.go): the computer's shared folders, from any page.
+	click(t, tt, settle, "More", "Files…", "Home")
 	if !tt.HasText("notes.md") || !tt.HasText("Folder") || !tt.HasText("Unavailable") || !tt.HasText("Only part of this folder is shown.") {
 		t.Fatalf("folder: %q", tt.Texts())
 	}

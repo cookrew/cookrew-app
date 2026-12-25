@@ -75,7 +75,7 @@ func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
 			return
 		}
 		if s.promptShown() {
-			s.railPip.haveBar, s.p6.pending = false, ""
+			s.p6.pending = ""
 			s.globalPrompt(c, k, float64(stageW), float64(stageH), float64(stageH)-dockH-dockBottom).
 				Transition(dockMotion(c, 6))
 			return
@@ -89,9 +89,6 @@ func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
 	shown := s.promptShown() || s.agentsChatOn()
 	barBottom := float32(dockBottom)
 	if shown {
-		// No bar on show: a finished picture flies to its own foot (rail_pip.go). The bar's
-		// paint sets this again once it is back, so it is only cleared here.
-		s.railPip.haveBar = false
 		s.globalPrompt(c, k, float64(stageW), float64(stageH), float64(stageH)-dockH-dockBottom).
 			Transition(dockMotion(c, 6))
 		if !s.agentsChatOn() {
@@ -133,7 +130,7 @@ func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
 		return
 	}
 	// Stage pages can add or remove siblings while the pointer is down.
-	row := ui.Row(c.Key("stage-dock")).Absolute().Bottom(barBottom).Left(float32(s.roleRailShown)).Right(float32(s.railShown)).Justify(ui.Center).Transition(navMotion).
+	row := ui.Row(c.Key("stage-dock")).Absolute().Bottom(barBottom).Left(float32(s.roleRailShown)).Right(0).Justify(ui.Center).Transition(navMotion).
 		Draw(func(_ *ui.Painter, r ui.Rect) { s.p6.rowX, s.p6.rowW = r.X, r.W }).Children(func() {
 		barBG, barInk := k.Card, k.Hair2
 		if k.darkStrip() {
@@ -143,8 +140,6 @@ func (s *Store) dock(c *ui.Context, k Ink, stageW, stageH float32) {
 			InsetShadow(0, 0, 0, 1, barInk)
 		navigate := func(_ *ui.Painter, r ui.Rect) {
 			s.p6.navX = s.p6.rowX + (s.p6.rowW-r.W)/2
-			// Where a finished picture flies to (rail_pip.go): the bar's artifacts group.
-			s.railPip.barX, s.railPip.barY, s.railPip.barW, s.railPip.barH, s.railPip.haveBar = float64(r.X), float64(r.Y-s.headH()), float64(r.W), float64(r.H), true
 		}
 		if k.darkStrip() {
 			// The frame's strip on POI; on Glass the dock is one of the theme's glass layers.
@@ -312,10 +307,6 @@ func (s *Store) m17ArtifactFaces(c *ui.Context, k Ink, shown []m17Artifact, remo
 						el.Shadow(0, 1, 4, 0, k.shadow(ui.RGBA(0, 0, 0, 0.18))) // a note's clip takes its shadow (p6ItemPage)
 					}
 					tapFeel(el.OnClick(func() { s.m17TapItem(a) }), k.Ink, k.R(4))
-					if s.railPipHolds(a.ID) {
-						// Its picture is still up or flying here: the face shows as it lands (rail_pip.go).
-						el.Opacity(0)
-					}
 					el.Draw(func(_ *ui.Painter, r ui.Rect) {
 						s.m17.face[a.ID] = rect{float64(r.X), float64(r.Y - s.headH()), float64(r.W), float64(r.H)}
 						s.m17.faceSeen[a.ID] = true

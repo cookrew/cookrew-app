@@ -117,14 +117,3 @@ func TestTheArtifactsListLeavesOutTheUntouched(t *testing.T) {
 		})
 	}
 }
-
-// The pinned artifacts' rail ends over the line of cards that need the person: the line is as
-// wide as the box and ran under the rail's foot (0.8.278, seen in the release package).
-func TestThePinnedRailEndsOverTheLine(t *testing.T) {
-	s, _, _ := needWorld(t, 1180)
-	plain := s.rail.pd.stageH
-	s, _, _ = needWorld(t, 1180, handoff{CardID: "rr-browser", CardName: "Release notes", AgentName: "Planner", Reason: "Sign in to GitHub"})
-	if got, want := s.rail.pd.stageH, plain-needStripH-8; got != want {
-		t.Fatalf("the rail's room is %v high with a card waiting, want %v (%v with none)", got, want, plain)
-	}
-}

@@ -588,7 +588,6 @@ func (s *Store) applyUseSignal(raw json.RawMessage, now time.Time) {
 		}
 	}
 	s.use.cursors[sig.Card] = list
-	s.railPipActed(sig, list, now)
 	// The dim and the leave happen with no event: ask for a frame at each.
 	s.wakeAfter(cursorDimAfter + 20*time.Millisecond)
 	s.wakeAfter(cursorLeaveAfter + 20*time.Millisecond)

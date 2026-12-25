@@ -16,7 +16,7 @@ import (
 // stopWord is the stop the box's words are read at (prompt-words.ts · wordsStop).
 func (s *Store) stopWord() string {
 	switch {
-	case s.item != "":
+	case s.promptItem() != "":
 		return "item"
 	case s.stop == StopDevices:
 		return "devices"

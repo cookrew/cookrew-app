@@ -7,7 +7,6 @@ import (
 	"math/rand/v2"
 	"os/exec"
 	"reflect"
-	"strings"
 	"testing"
 )
 
@@ -31,9 +30,8 @@ func typedAddress(r *rand.Rand) string {
 }
 
 type tabsCase struct {
-	Op   string         `json:"op"`
-	Text string         `json:"text"`
-	Tab  map[string]any `json:"tab,omitempty"`
+	Op   string `json:"op"`
+	Text string `json:"text"`
 }
 
 func TestBrowserAddressMatchesRenderer(t *testing.T) {
@@ -44,22 +42,14 @@ func TestBrowserAddressMatchesRenderer(t *testing.T) {
 	var cases []tabsCase
 	for i := 0; i < 1800; i++ {
 		text := typedAddress(r)
-		switch i % 3 {
-		case 0:
+		if i%2 == 0 {
 			cases = append(cases, tabsCase{Op: "resolve", Text: text})
-		case 1:
-			if got, ok := resolveAddress(text); ok && r.IntN(2) == 0 {
-				text = got // what the bar stores, read back
-			}
-			cases = append(cases, tabsCase{Op: "url", Text: text})
-		default:
-			addr := text
-			if got, ok := resolveAddress(text); ok && r.IntN(3) > 0 {
-				addr = got
-			}
-			title := []string{"", "", "  ", "Example Domain", "example.com", "GitHub", " Spaced "}[r.IntN(7)]
-			cases = append(cases, tabsCase{Op: "title", Tab: map[string]any{"id": "t", "url": addr, "title": title}})
+			continue
 		}
+		if got, ok := resolveAddress(text); ok && r.IntN(2) == 0 {
+			text = got // what the bar stores, read back
+		}
+		cases = append(cases, tabsCase{Op: "url", Text: text})
 	}
 	var in bytes.Buffer
 	for _, c := range cases {
@@ -91,18 +81,11 @@ func TestBrowserAddressMatchesRenderer(t *testing.T) {
 			if u, ok := parseWebURL(c.Text); ok {
 				got = map[string]any{"href": u.href(), "host": u.host(), "pathname": u.path}
 			}
-		default:
-			tab := CardTab{ID: "t", URL: c.Tab["url"].(string), Title: c.Tab["title"].(string)}
-			var sub any
-			if s := pageSubhead(tab); s != "" {
-				sub = s
-			}
-			got = []any{pageHeading(tab), sub}
 		}
 		if !reflect.DeepEqual(got, want) {
 			fails++
 			if fails <= 15 {
-				t.Errorf("%s %q: got %v want %v", c.Op, c.Text+strings.TrimSpace(func() string { b, _ := json.Marshal(c.Tab); return string(b) }()), got, want)
+				t.Errorf("%s %q: got %v want %v", c.Op, c.Text, got, want)
 			}
 		}
 	}
@@ -122,13 +105,10 @@ func TestBrowserTabEdits(t *testing.T) {
 	if closeTabPatch(card, "b-tab-0") != nil {
 		t.Fatal("the last tab closed")
 	}
-	p := addTabPatch(card, "n1")
-	if tabs := p["tabs"].([]CardTab); len(tabs) != 2 || tabs[1].URL != "about:blank" || p["activeTabId"] != "n1" || p["url"] != "about:blank" {
-		t.Fatalf("add %v", p)
-	}
-	card.Tabs, card.ActiveTabID, card.URL = p["tabs"].([]CardTab), "n1", "about:blank"
+	// A second tab, as an agent's page opens one.
+	card.Tabs, card.ActiveTabID, card.URL = append(browserTabs(card), CardTab{ID: "n1", URL: "about:blank"}), "n1", "about:blank"
 	// Closing the showing tab shows the one in its place, or the last.
-	p = closeTabPatch(card, "n1")
+	p := closeTabPatch(card, "n1")
 	if p["activeTabId"] != "b-tab-0" || p["url"] != "https://a.com/" || len(p["tabs"].([]CardTab)) != 1 {
 		t.Fatalf("close active %v", p)
 	}

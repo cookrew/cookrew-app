@@ -98,6 +98,10 @@ type NativeCard struct {
 	// a meta refresh) is refused, so a page someone else sent cannot leave to tell anyone what it holds
 	// (file_view.go · foreignPage). Loading another card's page is not its own navigation.
 	Sealed bool
+	// Away: the page is a file of another machine entered in this window, its bytes fetched here
+	// (native_away.go). It is no card of this machine: its daemon is never told the view holds a
+	// card, so no agent's step is sent to it.
+	Away bool
 	// Cookies is where the card's logins come from and go back to.
 	Cookies source.CardCookies
 	// Navigated: the page went somewhere of itself (a link the person
@@ -151,7 +155,7 @@ func (s *Store) nativeFor(v *castView) func(c *ui.Context, k Ink, w, h float32) 
 			return false
 		}
 		nc := s.nativeCardOf(card.ID, tab, cookies)
-		frozen := s.nativeHeld // a sheet over the stage: never the cast, a picture of the view (native_held.go)
+		frozen := s.pagesHeld() // a sheet over the stage: never the cast, a picture of the view (native_held.go)
 		radius := k.R(10)
 		if s.bareDraw {
 			radius = 0 // true full screen: edge to edge (art_full.go)

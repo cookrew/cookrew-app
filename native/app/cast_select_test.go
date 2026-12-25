@@ -311,7 +311,7 @@ func TestCastDragSelectsInFullScreen(t *testing.T) {
 	checkDrag(t, "full screen", r.drag("Release notes's page"), from, r.s.cast.revision)
 }
 
-func TestCastDragSelectsUnderAnAgentsTranscript(t *testing.T) {
+func TestCastDragSelectsInACardOpenedFromAnAgent(t *testing.T) {
 	r := newCastDragRig(t)
 	r.poll("the fleet", func() bool {
 		if ws := r.s.openWorkspace(); ws != nil {
@@ -324,9 +324,9 @@ func TestCastDragSelectsUnderAnAgentsTranscript(t *testing.T) {
 		return false
 	})
 	r.s.openFull("rr-checker")
-	r.s.p2ToggleAttach("rr-checker", "rr-browser")
-	r.poll("the page under the transcript", func() bool { _, ok := r.tt.Find("Release notes's page"); return ok })
+	r.s.openItem("rr-browser")
+	r.poll("the page in its card", func() bool { _, ok := r.tt.Find("Release notes's page"); return ok })
 	r.live()
 	from := r.s.cast.revision
-	checkDrag(t, "agent panel", r.drag("Release notes's page"), from, r.s.cast.revision)
+	checkDrag(t, "agent's card", r.drag("Release notes's page"), from, r.s.cast.revision)
 }

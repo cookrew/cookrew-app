@@ -154,9 +154,9 @@ func TestFullOnAPhoneTakesTheScreen(t *testing.T) {
 	}
 }
 
-// Owner 12-16 (「把cookrew artifacts做成统一的活动视图」): an artifact in full stands in the Active
-// column as an agent does — the bench and the Shelf beside it, back, full screen and close in
-// its head, its ⤢ for the whole stage — and its Shelf row says it is the one open.
+// Owner 12-16 (artifacts in the one Active view): an artifact's card stands on the Agents
+// page as an agent's does — the bench and the Shelf beside it, back, full screen and remove in
+// its head — and its Shelf row says it is the one open.
 func TestItemInActiveColumn(t *testing.T) {
 	s, tt, settle := chatFullWorld(t, 1280)
 	ids, things, _ := s.itemDeck()
@@ -279,11 +279,17 @@ func TestOneBarInPhoneFullView(t *testing.T) {
 	}
 }
 
-// No box under an artifact in full (owner 12-17, L267: 输入框在artifact视图下还存在，该退役): the chat
-// page's box, always open there, does not follow an artifact in, on a phone's pushed page, in a
-// desk's Active column or over the whole stage; back on the chat page it is there again.
+// No box under an artifact that stands over the conversation (owner 12-17, L267: the box under
+// an artifact's view retires): the chat page's box, always open there, does not follow an
+// artifact onto a phone's sheet or into a narrow desk's column; back on the chat page it is
+// there again. Where the card stands BESIDE the conversation (owner 12-25) the conversation is
+// still there to be spoken to, and its box stays.
 func TestNoBoxUnderAnArtifact(t *testing.T) {
-	for _, w := range []int{390, 1280} {
+	for _, tc := range []struct {
+		w      int
+		beside bool
+	}{{390, false}, {1000, false}, {1280, true}} {
+		w := tc.w
 		s, tt, settle := chatFullWorld(t, w)
 		ids, _, _ := s.itemDeck()
 		if len(ids) == 0 {
@@ -295,16 +301,11 @@ func TestNoBoxUnderAnArtifact(t *testing.T) {
 		s.openItem(ids[0])
 		settle()
 		shelfShot(tt, fmt.Sprintf("no-box-artifact-%d.png", w))
-		if _, ok := tt.Find("Send"); ok {
-			t.Errorf("w %d: the box stands under the artifact", w)
+		if s.itemBeside() != tc.beside {
+			t.Fatalf("w %d: the card stands beside the conversation: %v, want %v", w, s.itemBeside(), tc.beside)
 		}
-		if w > p6NarrowW {
-			s.fullMax = true
-			settle()
-			if _, ok := tt.Find("Send"); ok {
-				t.Errorf("w %d: the box stands under the artifact over the whole stage", w)
-			}
-			s.fullMax = false
+		if _, box := tt.Find("Send"); box != tc.beside {
+			t.Errorf("w %d: the box stands: %v (the card beside the conversation: %v)", w, box, tc.beside)
 		}
 		s.openItem("")
 		settle()

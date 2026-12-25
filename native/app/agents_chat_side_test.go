@@ -11,7 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// The Shelf (owner 12-10): pinned artifacts on top in the pinned panel's order,
+// The Shelf (owner 12-10): pinned artifacts on top in the person's order,
 // then the rest by their last change, newest first; unknown changes last, in place.
 func TestShelfOrderedPinnedThenNewest(t *testing.T) {
 	item := func(id string) chatShelfItem { return chatShelfItem{t: FleetAttachment{ID: id}} }
@@ -213,7 +213,7 @@ func shelfShot(tt *ui.Tester, name string) {
 }
 
 // Drawn beside an agent in full: its artifacts stand after the pinned and before the others',
-// and a press on one opens it under its transcript (the column's thumb did), a second folds it.
+// and a press on one opens its card beside the agent, which stays in full.
 func TestShelfPutsTheFullAgentsFirst(t *testing.T) {
 	s, tt, settle := chatFullWorld(t, 1280)
 	ws := s.openWorkspace()
@@ -261,13 +261,12 @@ func TestShelfPutsTheFullAgentsFirst(t *testing.T) {
 	shelfShot(tt, "shelf-full.png")
 	tt.ClickAt(r.X+20, r.Y+r.H/2)
 	settle()
-	if st := s.deep.arts; st.open != own.t.ID || st.openFor != full.ID {
-		t.Fatalf("the press opened %q for %q, want %q under %s", st.open, st.openFor, own.t.ID, full.ID)
+	// Its own artifact opens as a card, and the agent stays in full: the two are apart (owner 12-25).
+	if s.item != own.t.ID || s.full != full.ID {
+		t.Fatalf("the press left item %q and agent %q, want %q beside %s", s.item, s.full, own.t.ID, full.ID)
+	}
+	if !s.shelfShown(own) {
+		t.Fatal("the Shelf does not ring the row whose card stands")
 	}
 	shelfShot(tt, "shelf-full-open.png")
-	tt.ClickAt(r.X+20, r.Y+r.H/2)
-	settle()
-	if s.deep.arts.open != "" {
-		t.Fatalf("a second press left %q open", s.deep.arts.open)
-	}
 }

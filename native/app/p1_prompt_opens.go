@@ -49,7 +49,7 @@ func (s *Store) p1NothingOver() bool {
 func (s *Store) p1NothingElseOver() bool { return s.full == "" && s.p1Clear() }
 
 // p1Clear is p1NothingElseOver but for an agent in full.
-func (s *Store) p1Clear() bool { return s.item == "" && s.p1ClearUnder() }
+func (s *Store) p1Clear() bool { return !s.itemAlone() && s.p1ClearUnder() }
 
 // p1ClearUnder is p1Clear but for an artifact in full: nothing stands over the view.
 func (s *Store) p1ClearUnder() bool {

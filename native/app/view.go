@@ -28,8 +28,6 @@ func (s *Store) viewSized(c *ui.Context, ww, wh float32) {
 	s.p2ReplicaPass() // a card's copy no frame drew goes, and a link's card opens (p2_replica.go)
 	s.p2ReplicaBoot()
 	s.m17LookPass() // replies and changes looked at, snoozes' ends (m17_hitl_bar.go)
-	s.railPipUpdate(c.Now())
-	s.railPipWake(c) // a frame each refresh only while a picture rises or flies
 	RegisterFonts()
 	k := mobileInk(InkOf(s.pageSkin(), s.night(c)), ww)
 	setFaceLook(k) // every face this frame wears the skin's face look (skin_poi.go · faceLook)
@@ -78,6 +76,7 @@ func (s *Store) viewSized(c *ui.Context, ww, wh float32) {
 	s.akKeys(c)
 	s.phoneBack(c)
 	s.pressPassDone()
+	s.castSweep() // a page no card showed this frame is not streamed (artifact_pane.go)
 }
 
 // window is everything the error boundary holds.
@@ -201,14 +200,14 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 	ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Children(func() {
 		reduced := c.Preferences().ReduceMotion
 		moving := s.m15Move(w, h, reduced)
-		// On a desk the Agents page stands round an agent in full (full_active.go).
+		// On a desk the Agents page stands round an agent in full and an artifact's card
+		// (full_active.go, artifact_pane.go).
 		s.stageW = w
-		if s.full == "" && s.item == "" {
-			s.fullMax = false
+		if s.full == "" || s.item != "" {
+			s.fullMax = false // the whole stage is an agent's alone
 		}
-		inActive := s.inActive()
-		// The rail this frame draws (todo_rail.go): the dock and the tools make room for it.
-		s.railShown, s.roleRailShown = 0, 0
+		s.pane.shown = s.paneShownID()
+		s.roleRailShown = 0
 		s.m17.barKeeps = s.m17.barKeeps[:0]
 		switch {
 		case len(s.Machines) == 0 || s.localMachine() == nil || s.localMachine().Snapshot == nil:
@@ -217,18 +216,16 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 				msg = s.Err
 			}
 			ui.Text(c, msg).Font(Mono).FontSize(12).Italic().TextColor(k.Muted).Attach(ui.AnchorCenter, ui.AnchorCenter)
-		case s.item != "" && !inActive:
-			if dockMergedOn {
-				phoneSheet(c, "phone-item", w, h, func() { s.stageItem(c, k, w, h) }) // a sheet from the foot on a phone (phone_motion.go)
-			} else {
-				phonePage(c, "phone-item", w, h, func() { s.stageItem(c, k, w, h) }) // pushed on a phone (phone_motion.go)
-			}
+		case s.item != "" && !s.itemInActive():
+			// A phone: the artifact's card is the whole stage's, a sheet from its foot
+			// (phone_motion.go). The agent in full stays under it, and shows again as it closes.
+			phoneSheet(c, "phone-item", w, h, func() { s.stageItem(c, k, w, h) })
 			if s.item != "" {
 				s.promptCorner(c, k, w, h)
 				return
 			}
 			s.stopAgents(c, k, w, h)
-		case s.full != "" && !inActive:
+		case s.full != "" && !s.fullInActive():
 			phonePage(c, "phone-full", w, h, func() { s.stageFull(c, k, w, h) }) // pushed on a phone (phone_motion.go)
 			if s.full != "" {
 				return
@@ -239,16 +236,13 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 		case s.stop == StopAgents || s.stop == StopArtifacts:
 			// The artifacts page is gone (owner 12-15): the Shelf says what it said, and its
 			// bar group is still the door. StopArtifacts stays as an item's backdrop.
-			// Two panels on the Agents stop: the roles rail at the left (role_rail.go)
-			// and the pinned artifacts at the right (todo_rail.go, rail_fold.go). The
-			// crew keeps the whole w-rail.reserve and only its fit narrows past the
-			// left rail (stop_crew.go · crewLeft) — no box wraps it, so its faces take
-			// presses as before. Neither rail waits for the walk: one frame of it would
-			// re-lay the crew under a press in flight.
+			// The roles rail at the left of the Agents stop (role_rail.go): the crew keeps
+			// the whole width and only its fit narrows past it (stop_crew.go · crewLeft) —
+			// no box wraps it, so its faces take presses as before. It does not wait for the
+			// walk: one frame of it would re-lay the crew under a press in flight. The
+			// pinned artifact is a card of the page itself (owner 12-25, artifact_pane.go).
 			lw := s.agentsStageLeft(w)
 			s.m15Under(c, k, w, h)
-			// THE PAGE TAKES THE WHOLE VIEW; THE PINNED ARTIFACTS FLOAT ABOVE IT (owner 12-09:
-			// 「重构直接做到agents view图层之上，不再占据右侧边栏」).
 			s.crewLeft, s.crewTop = lw, 0
 			s.m15Page(c, StopAgents, w, h, func() { s.stopAgents(c, k, w, h) })
 			s.crewLeft, s.crewTop = 0, 0
@@ -267,18 +261,10 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 				steadyGap(c)
 			}
 			if s.chatPageOn() {
-				// Over the chat page it ends where the page does, above the composer (owner 12-10:
-				// the pinned artifacts were gone from the preview); the feed leaves it its width.
-				railFoot := float64(chatFoot(w))
-				if s.needStripShown() {
-					railFoot += needStripH + 8 // the line of cards that need the person runs under it, as wide as the box
-				}
-				s.railDesignOverlay(c, k, w, h-railFoot)
 				s.chatTourView(c, k, w, h)
 			} else {
-				s.railDesignOverlay(c, k, w, h)
+				steadyGap(c)
 			}
-			s.railShown = 0
 			s.roleRailShown = lw
 		default:
 			s.m15Under(c, k, w, h)
@@ -314,10 +300,8 @@ func (s *Store) stage(c *ui.Context, k Ink, w, h float64) {
 		}
 		s.m17TrustRowView(c, k, w)
 		// Between the rails: the roles rail at the left took the box's left end (12-07).
-		s.dock(c, k, float32(w-s.railShown-s.roleRailShown), float32(h))
+		s.dock(c, k, float32(w-s.roleRailShown), float32(h))
 		s.m17BarCardView(c, k, w, h)
-		// The operating pictures that finished, flying to the bar's artifacts (rail_pip.go).
-		s.railPipFlights(c, k)
 		s.m17RemoteCardView(c, k, w, h)
 		s.dvCardView(c, k, w, h)
 		s.accountNudgeView(c, k, float32(w))
@@ -410,7 +394,7 @@ func (s *Store) viewToolsBar(c *ui.Context, k Ink, seg func(labels []string, on 
 	// A phone stands it 16 from the right.
 	ww, _ := c.Size()
 	narrow := p6Narrow(float64(ww))
-	right := float32(12) + float32(s.railShown)
+	right := float32(12)
 	if narrow {
 		right = 16
 	}
@@ -448,8 +432,6 @@ func (s *Store) phoneBack(c *ui.Context) {
 	}
 	var back func()
 	switch {
-	case s.rail.sheet != "":
-		back = func() { s.rail.sheet = "" }
 	case s.adock.open:
 		back = func() { s.adock.open, s.adock.hot = false, false }
 	case s.item != "" && s.artDesk.open[s.item]:

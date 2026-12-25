@@ -67,9 +67,6 @@ func (s *Store) chatBody(c *ui.Context, k Ink, a *FleetAgent, w, h float32) {
 			// The status floats over the record's foot and takes no room; the record
 			// leaves 40 for it at its end (transcript-paper.css · .look-records > .ctx-transcript).
 			view := h - strip
-			if cut := s.deep.arts.cut; cut > 0 && cut < h {
-				view = cut - strip // an artifact holds the rest (AttachPanel, under it)
-			}
 			s.applyTurnJump(m)
 			s.settleChat(c, m, view)
 			pad := s.geo().chatPad // .ctx-transcript: 16 in, 8 on a phone (full_phone.go)
@@ -98,7 +95,7 @@ func (s *Store) chatBody(c *ui.Context, k Ink, a *FleetAgent, w, h float32) {
 		if strip > 0 {
 			s.translationStrip(c, k, a.ID, w, true)
 		}
-		if status && s.deep.arts.cut == 0 {
+		if status {
 			s.chatStatus(c, k, a, act, phase, w, h-statusH)
 		}
 	})

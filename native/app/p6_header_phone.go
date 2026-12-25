@@ -132,7 +132,7 @@ func (s *Store) p6PhoneFullRoute(c *ui.Context, k Ink) bool {
 	count, what, back, label := len(ws.Agents), "agent", func() { s.openFull("") }, "Back to "+backWord
 	if s.item != "" {
 		items, _ := itemsOf(ws, s.canvasOrder(ws))
-		count, what, back, label = len(items), "artifact", func() { s.openItem("") }, "Back to "+backWord
+		count, what, back, label = len(items), "artifact", func() { s.openItem("") }, "Back to "+s.itemBackWord()
 	}
 	if count != 1 {
 		what += "s"

@@ -135,7 +135,10 @@ func (s *Store) p6MemberRoomView(c *ui.Context, k Ink, w, h float64) {
 		steadyGap(c)
 		return
 	}
-	if !s.p7RoomUI.Open && c.Shortcut(0, ui.KeyEscape) {
+	// Esc leaves the room. Where the room's own app stands it has Esc first (p6RoomAppView): what is
+	// open in it closes before the room is left, as on this machine and on another of the account.
+	// Taken here first, Esc in a sandbox left the room from an artifact's full screen (owner 12-25).
+	if a := s.p6.roomApp; (a == nil || a.st == nil) && !s.p7RoomUI.Open && c.Shortcut(0, ui.KeyEscape) {
 		s.p6LeaveRoom()
 		steadyGap(c)
 		return

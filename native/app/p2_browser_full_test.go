@@ -288,6 +288,6 @@ func TestP2BrowserFullViewWorks(t *testing.T) {
 		t.Fatal("Esc left the page too")
 	}
 	poll("the page again, live", func() bool { return s.cast.canDrive() && s.cast.w == s.cast.asked.cols })
-	must(tt.Click("Back to artifacts"))
-	poll("the artifacts again", func() bool { return s.item == "" })
+	must(tt.Click("Back to agents"))
+	poll("the Agents page again", func() bool { return s.item == "" })
 }

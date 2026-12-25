@@ -2,18 +2,17 @@ package app
 
 import "github.com/egoist/mygo/ui"
 
-// TRUE FULL SCREEN (owner 12-20: full screen and whole stage overlapped; one of them, and a true,
-// borderless full screen). An artifact has two ways to grow, each with one meaning everywhere:
+// TRUE FULL SCREEN (owner 12-20: one borderless full screen; 12-25: the card and full screen are
+// the two forms an artifact's real page has). The card's ⛶ shows the page or the note alone, edge
+// to edge: no head, no frame, no rounding, and the Mac window goes full screen with it. Esc, or
+// the corner's key, leaves it; so does leaving the window's own full screen.
 //
-//   - ⤢ Expand (the window keys, agent and artifact alike): the card takes the whole stage, its head
-//     and frame kept, and ⤡ puts it back in the Active column;
-//   - ⛶ Full screen (the artifact's own actions, and the panel under a transcript): the page or the
-//     note alone, edge to edge, no head, no frame, no rounding; the Mac window goes full screen with
-//     it. Esc, or the corner's key, leaves it; so does leaving the window's own full screen.
-//
-// It replaced the page's old full screen, which laid the page over the window under its own head.
-// The flag is the browser chrome's (browserChrome.full), claimed each frame by the place showing the
-// card (browserBodyIn, noteBodyIn) and drawn here, after the stage.
+// The flag is the browser chrome's (browserChrome.full), claimed each frame by the card showing
+// the artifact (browserBody, noteBody) and drawn here, after the stage. It is drawn by the
+// WINDOW's store whichever store the card is in: a machine entered in this window (another
+// machine of the account, a sandbox, a room) hands its full screen up, so it covers the whole
+// window and takes the Mac window with it exactly as this Mac's own artifact does. Before, such
+// a store drew it inside its own box, under the window's bar and beside its dock.
 
 // WindowFull is the window's own full screen, where the shell has one (a desk's window); nil on a
 // phone and in the web console, where the artifact fills the window alone.
@@ -24,7 +23,7 @@ type WindowFull struct {
 }
 
 // WindowFullChanged is the window entering or leaving its own full screen. Leaving it while an
-// artifact's full screen took it there leaves that too.
+// artifact's full screen took it there leaves that too, in whichever store the artifact is.
 func (s *Store) WindowFullChanged(on bool) {
 	if s.WinFull == nil {
 		return
@@ -33,18 +32,33 @@ func (s *Store) WindowFullChanged(on bool) {
 	if !on && s.winFullMine {
 		s.winFullMine = false
 		s.browser.full = false
+		for _, st := range s.nestedStores() {
+			st.browser.full = false
+		}
 	}
 }
 
-// syncWindowFull keeps the window's full screen with the artifact's: it takes the window there when
-// an artifact goes full screen, and gives it back when that ends however it ended (Esc, ⌘W, the card
-// gone, another card shown). A window already full screen is left as it was.
-func (s *Store) syncWindowFull() {
+// nestedStores is the stores of the machines entered in this window: another machine's, a room's.
+func (s *Store) nestedStores() []*Store {
+	var out []*Store
+	if g := s.p6.guest; g != nil && g.st != nil {
+		out = append(out, g.st)
+	}
+	if a := s.p6.roomApp; a != nil && a.st != nil {
+		out = append(out, a.st)
+	}
+	return out
+}
+
+// syncWindowFull keeps the window's full screen with the artifact's (on): it takes the window
+// there when an artifact goes full screen, and gives it back when that ends however it ended
+// (Esc, ⌘W, the card gone, another card shown). A window already full screen is left as it was.
+func (s *Store) syncWindowFull(on bool) {
 	wf := s.WinFull
 	if wf == nil || wf.Set == nil {
 		return
 	}
-	switch on := s.browser.full; {
+	switch {
 	case on && !s.winFullMine && !wf.now:
 		s.winFullMine = true
 		wf.Set(true)
@@ -54,7 +68,7 @@ func (s *Store) syncWindowFull() {
 	}
 }
 
-// artFullOf is whether card is the one in true full screen: the place showing it claims it there
+// artFullOf is whether card is the one in true full screen: the card showing it claims it there
 // (keeping its room) and draws a quiet stand-in instead.
 func (s *Store) artFullOf(c *ui.Context, k Ink, t thing, card *Card, w, h float32) bool {
 	if card == nil || !s.browser.full || s.browser.id != card.ID {
@@ -70,9 +84,9 @@ func (s *Store) artFullOf(c *ui.Context, k Ink, t thing, card *Card, w, h float3
 // goFull puts the card in true full screen.
 func (s *Store) goFull(card Card) { s.chromeFor(card).full = true }
 
-// browserFullView is the artifact in true full screen over the whole window, from whichever place
-// shows it: its own sheet or the panel under an agent's transcript. One that no place shows
-// any more — its sheet or its agent's page closed — ends, as the renderer's embed goes with its view.
+// browserFullView is the artifact in true full screen, drawn after the stage. One that no card
+// shows any more (its card closed, its workspace left) ends. A store nested in another's window
+// hands the drawing up to the window's store, which lays it over the whole window, ww by wh.
 func (s *Store) browserFullView(c *ui.Context, k Ink, ww, wh float32) {
 	b := &s.browser
 	host := b.host
@@ -80,14 +94,41 @@ func (s *Store) browserFullView(c *ui.Context, k Ink, ww, wh float32) {
 	if b.full && (host == nil || host.card.ID != b.id) {
 		b.full = false
 	}
-	s.syncWindowFull()
-	if !b.full {
+	if owner := s.dockHost; owner != nil {
+		owner.fullOver = nil
+		if b.full {
+			owner.fullOver = func(ww, wh float32) { s.fullScreenDraw(c, k, *host, ww, wh) }
+		}
 		return
 	}
+	over := s.fullOver
+	s.fullOver = nil
+	s.syncWindowFull(b.full || over != nil)
+	switch {
+	case b.full:
+		s.fullScreenDraw(c, k, *host, ww, wh)
+	case over != nil:
+		over(ww, wh)
+	}
+	s.syncWindowFull(b.full || over != nil && s.nestedFull())
+}
+
+// nestedFull is whether a machine entered in this window still has an artifact in full screen.
+func (s *Store) nestedFull() bool {
+	for _, st := range s.nestedStores() {
+		if st.browser.full {
+			return true
+		}
+	}
+	return false
+}
+
+// fullScreenDraw lays this store's artifact over a window ww by wh: the page or the note alone.
+func (s *Store) fullScreenDraw(c *ui.Context, k Ink, host browserHost, ww, wh float32) {
+	b := &s.browser
 	// Esc leaves full screen first; it must not also leave the page.
 	if c.Shortcut(0, ui.KeyEscape) {
 		b.full = false
-		s.syncWindowFull()
 		return
 	}
 	s.bareDraw = true
@@ -151,43 +192,7 @@ func (s *Store) exitFullKey(c *ui.Context, k Ink) ui.Element {
 	return tapButton(el, k.Ink, k.R(999), false, func() { s.browser.full = false })
 }
 
-// fullKeyFor is a place's ⛶: the artifact alone, edge to edge.
+// fullKeyFor is the card's ⛶: the artifact alone, edge to edge.
 func (s *Store) fullKeyFor(card Card) cardKey {
 	return cardKey{id: "browser-Full screen", label: "Full screen", glyph: keyGlyph("fullscreen"), do: func() { s.goFull(card) }}
-}
-
-// pageKeys is what a place showing an artifact under its own small head offers beside the page's:
-// the panel under a transcript folds away.
-type pageKeys struct {
-	away func() // × folds the place away; nil where the place has its own
-}
-
-// placeKeys is the round keys of an artifact's small head (the panel under a transcript),
-// the desk head's four less back (owner 12-20: back, pin, full screen, close, nothing else):
-// [📌 Pin] [⛶ Full screen] [× Close].
-func (s *Store) placeKeys(t thing, card Card) []cardKey {
-	pk := s.pageAt
-	var keys []cardKey
-	if pk.away != nil {
-		keys = append(keys, cardKey{id: "page-pin-" + t.ID}) // the pin's place (pinButton draws it)
-	}
-	keys = append(keys, s.fullKeyFor(card))
-	if pk.away != nil {
-		keys = append(keys, closeKey("page-close-"+t.ID, t.Title, pk.away))
-	}
-	return keys
-}
-
-// keysPill draws keys in one pill where it stands in a row; a key with no glyph is t's pin.
-func (s *Store) keysPill(c *ui.Context, k Ink, key string, t thing, keys []cardKey) ui.Element {
-	return ui.Row(c.Key(key)).Height(fullKeyD+4).Padding(2).Gap(2).AlignItems(ui.Center).Radius(k.R(999)).
-		Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Shrink(0).Children(func() {
-		for _, key := range keys {
-			if key.glyph == nil {
-				s.pinButton(c, k, key.id, t.ID, t.Title).Size(fullKeyD, fullKeyD).Radius(k.R(fullKeyD / 2))
-				continue
-			}
-			cardKeyEl(c, k, key)
-		}
-	})
 }

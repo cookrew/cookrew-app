@@ -14,18 +14,22 @@ import (
 // prompt at the foot, its words for this agent.
 
 // openFull shows agent id in full; "" leaves it for the place it was opened from
-// (full_back.go), or for the crew when the trail knows nothing of it.
+// (full_back.go), or for the crew when the trail knows nothing of it. An artifact's card beside
+// the conversation stays; one standing over it gives way, or the agent asked for would not show.
 func (s *Store) openFull(id string) {
-	if s.full == id {
-		return
-	}
 	if id == "" {
 		s.leaveFull()
 		return
 	}
-	s.openedFull(fullPlace{agent: id})
+	if s.itemAlone() {
+		s.closeItem()
+	}
+	if s.full == id {
+		return
+	}
+	s.openedFull(id)
 	s.shutFull() // the terminal and the transcript: the full view being left
-	s.full, s.item, s.card = id, "", ""
+	s.full, s.card = id, ""
 	s.stop, s.focus = StopAgents, id
 }
 
@@ -111,210 +115,221 @@ func (s *Store) stageFull(c *ui.Context, k Ink, w, h float64) {
 	s.fullWhere(c, k, crew, w, h, g.inset+sh)
 }
 
-// agentSheet is the agent's own sheet: its head, its body and its artifacts.
+// agentCard is the agent's kind of card (card_window.go): its face, its name and state and the
+// toolbar on the window's head; its transcript or its own terminal as the body.
+type agentCard struct {
+	cardBase
+	a      *FleetAgent
+	status string
+}
+
+// agentSheet is the agent's own sheet, the window both kinds of card stand on.
 func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, sw, sh float64) {
 	g := s.geo()
 	if k.sorbet != nil && g.phone {
 		g.face, g.faceX, g.faceY, g.whoX, g.whoY, g.title = 36, 9, 7, 52, 6, 16
 	}
+	s.cardSheet(c, k, agentCard{cardBase{s, c, k}, a, status}, g, g.inset, g.inset, sw, sh)
+}
+
+func (ac agentCard) window(sw, sh float64, g fullGeo) cardWindow {
+	s, c, k, a := ac.s, ac.c, ac.k, ac.a
 	f := func(v float64) float32 { return float32(v) }
-	// The sheet: the card both full views stand on (full_card.go).
-	sheet, look := s.fullCard(c, k, sw, sh)
+	// On narrow desk sheets the activity word needs the space below the tools; a phone's
+	// head keeps it under the name, cut at the tools (full-views.css @media 700 · .zv-fv-who small).
+	activityBelowTools := !g.phone && sw < 520 && len(s.monsOf(a.ID)) > 0
+	return cardWindow{
+		key: "full-sheet", g: g, headBand: 65,
+		head: func(look fullCardLook) { ac.head(look, sw, g, activityBelowTools) },
+		body: func(look fullCardLook, top float64) { ac.body(look, sw, sh, g, top) },
+		over: func(fullCardLook) { s.monitorsPanel(c, k, a, f(sw), activityBelowTools) },
+	}
+}
+
+// head is the agent's head: face, name and state, the tools, and the ×.
+func (ac agentCard) head(look fullCardLook, sw float64, g fullGeo, activityBelowTools bool) {
+	s, c, k, a, status := ac.s, ac.c, ac.k, ac.a, ac.status
+	f := func(v float64) float32 { return float32(v) }
+	head, faceFont, titleInk := k, look.faceFont, look.titleInk
+	// Under the head, the grip a drag pages the deck by (use-deck-swipe.ts · MOUSE_FROM .zv-fv-head).
+	s.p1DeckGrip(c, a.ID, f(sw), g.rule)
+	// Keyed as it is made: its drop state is read before the children are (prompt_give.go).
+	face := At(g.faceBox(c, k, "full-face-"+a.ID).Children(func() {
+		s.agentFace(c, k, a.ID, a.Harness, status, a.Orch, g.face, weightFor(g.face))
+	}), float64(g.faceX), float64(g.faceY))
+	if s.agentTakesDrops(face, a.ID, a.Name) {
+		face.Border(2, k.Gold)
+	}
+	s.agentHold(face, a.ID, a.Name)
+	toolsX := s.fullTools(c, head, a, sw)
+	whoW := g.headWhoWidth(f(sw), toolsX)
+	// Its field or refusal over the head's foot and the body under it.
+	who := ui.Column(c).Gap(g.whoGap)
+	if g.phone {
+		who.Width(whoW).Clip()
+	}
+	if s.nameOpen(a.ID, nameAtFull) {
+		who.ZIndex(5)
+	}
+	At(who.Children(func() {
+		// The head's name renames in place (NameHost · menu: ⋯ → Rename lands here too).
+		name := func(w float32) {
+			s.nameHostWith(c, head, nameAtFull, a.ID, a.Name, nameLook{faceFont, g.title, 600, titleInk, whoW}, nil, func(shown string) ui.Element {
+				t := ui.Text(c, shown).Font(faceFont).FontSize(g.title).FontWeight(600).LetterSpacing(g.title / 100).LineHeight(1.15).TextColor(titleInk).SingleLine()
+				if k.sorbet != nil {
+					return t.Font(sorbetHeavy).MaxWidth(w)
+				}
+				return t.Width(w)
+			})
+		}
+		if k.sorbet != nil {
+			ui.Row(c).AlignItems(ui.Center).Gap(7).Children(func() {
+				name(max(1, whoW-70))
+				if !activityBelowTools && !s.recordless(a) {
+					s.stateWordSized(c, head, a, status, g.state)
+				}
+			})
+			if s.recordless(a) {
+				ui.Box(c).MaxWidth(whoW).Children(func() { s.stateWordSized(c, head, a, status, g.state) }) // its folder, on the line an agent's model has
+			}
+			if !s.recordless(a) { // a shell runs no model
+				s.agentTuneLine(c, k, a.ID, s.agentMeta(k, a.ID, a.Harness), s.openPrompt).AlignSelf(ui.Start)
+			}
+			return
+		}
+		name(whoW)
+		if g.phone {
+			if !activityBelowTools {
+				s.stateWordSized(c, head, a, status, g.state)
+			}
+			return
+		}
+		// The state word and the harness · model · effort line share a row: the head holds
+		// two lines, and only the line's own words take a press (the rest of the band drags the deck).
+		ui.Row(c).AlignSelf(ui.Start).MaxWidth(whoW).AlignItems(ui.Center).Gap(8).Children(func() {
+			if !activityBelowTools {
+				s.stateWordSized(c, head, a, status, g.state)
+			}
+			if !s.recordless(a) {
+				s.agentTuneLine(c, k, a.ID, s.agentTuneWords(a.ID, a.Harness), s.openPrompt)
+			}
+		})
+	}), float64(g.whoX), float64(g.whoY))
+	if activityBelowTools {
+		At(ui.Column(c).Width(f(sw-88)).Clip().Children(func() {
+			s.stateWord(c, head, a, status)
+		}), 73, 49)
+	}
+	if !s.fullKeysShown() {
+		s.fullDelKey(c, head, a, sw, g, look.bodyRadius) // a desk's head has its toolbar (fullTools · head_bar.go)
+	}
+}
+
+// body is the agent's body: the transcript (chat, log) or the agent's own terminal (live).
+func (ac agentCard) body(cardLook fullCardLook, sw, sh float64, g fullGeo, top float64) {
+	s, c, k, a := ac.s, ac.c, ac.k, ac.a
+	f := func(v float64) float32 { return float32(v) }
 	skin := s.pageSkin()
 	_, _, _, glassMark := glassOf(k)
-	gl, poi := glassMark != nil, look.poi
-	head, faceFont, titleInk, bodyRadius := k, look.faceFont, look.titleInk, look.bodyRadius
-	At(sheet.Children(func() {
-		if poi {
-			poiHead(c, k, f(sw), 65)
-		}
-		// Under the head, the grip a drag pages the deck by (use-deck-swipe.ts · MOUSE_FROM .zv-fv-head).
-		s.p1DeckGrip(c, a.ID, f(sw), g.rule)
-		// Its head: face, name and state, the tools, and the ×.
-		// Keyed as it is made: its drop state is read before the children are (prompt_give.go).
-		face := At(g.faceBox(c, k, "full-face-"+a.ID).Children(func() {
-			s.agentFace(c, k, a.ID, a.Harness, status, a.Orch, g.face, weightFor(g.face))
-		}), float64(g.faceX), float64(g.faceY))
-		if s.agentTakesDrops(face, a.ID, a.Name) {
-			face.Border(2, k.Gold)
-		}
-		s.agentHold(face, a.ID, a.Name)
-		// On narrow desk sheets the activity word needs the space below the tools; a phone's
-		// head keeps it under the name, cut at the tools (full-views.css @media 700 · .zv-fv-who small).
-		activityBelowTools := !g.phone && sw < 520 && len(s.monsOf(a.ID)) > 0
-		toolsX := s.fullTools(c, head, a, sw)
-		whoW := g.headWhoWidth(f(sw), toolsX)
-		// Its field or refusal over the head's foot and the body under it.
-		who := ui.Column(c).Gap(g.whoGap)
-		if g.phone {
-			who.Width(whoW).Clip()
-		}
-		if s.nameOpen(a.ID, nameAtFull) {
-			who.ZIndex(5)
-		}
-		At(who.Children(func() {
-			// The head's name renames in place (NameHost · menu: ⋯ → Rename lands here too).
-			name := func(w float32) {
-				s.nameHostWith(c, head, nameAtFull, a.ID, a.Name, nameLook{faceFont, g.title, 600, titleInk, whoW}, nil, func(shown string) ui.Element {
-					t := ui.Text(c, shown).Font(faceFont).FontSize(g.title).FontWeight(600).LetterSpacing(g.title / 100).LineHeight(1.15).TextColor(titleInk).SingleLine()
-					if k.sorbet != nil {
-						return t.Font(sorbetHeavy).MaxWidth(w)
-					}
-					return t.Width(w)
-				})
-			}
-			if k.sorbet != nil {
-				ui.Row(c).AlignItems(ui.Center).Gap(7).Children(func() {
-					name(max(1, whoW-70))
-					if !activityBelowTools && !s.recordless(a) {
-						s.stateWordSized(c, head, a, status, g.state)
-					}
-				})
-				if s.recordless(a) {
-					ui.Box(c).MaxWidth(whoW).Children(func() { s.stateWordSized(c, head, a, status, g.state) }) // its folder, on the line an agent's model has
-				}
-				if !s.recordless(a) { // a shell runs no model
-					s.agentTuneLine(c, k, a.ID, s.agentMeta(k, a.ID, a.Harness), s.openPrompt).AlignSelf(ui.Start)
-				}
-				return
-			}
-			name(whoW)
-			if g.phone {
-				if !activityBelowTools {
-					s.stateWordSized(c, head, a, status, g.state)
-				}
-				return
-			}
-			// The state word and the harness · model · effort line share a row: the head holds
-			// two lines, and only the line's own words take a press (the rest of the band drags the deck).
-			ui.Row(c).AlignSelf(ui.Start).MaxWidth(whoW).AlignItems(ui.Center).Gap(8).Children(func() {
-				if !activityBelowTools {
-					s.stateWordSized(c, head, a, status, g.state)
-				}
-				if !s.recordless(a) {
-					s.agentTuneLine(c, k, a.ID, s.agentTuneWords(a.ID, a.Harness), s.openPrompt)
-				}
-			})
-		}), float64(g.whoX), float64(g.whoY))
-		if activityBelowTools {
-			At(ui.Column(c).Width(f(sw-88)).Clip().Children(func() {
-				s.stateWord(c, head, a, status)
-			}), 73, 49)
-		}
-		if !s.fullKeysShown() {
-			s.fullDelKey(c, head, a, sw, g, bodyRadius) // a desk's head has its toolbar (fullTools · head_bar.go)
-		}
-
-		// full-views.css · .zv-fv-head's border-bottom: a hairline at the head's foot (y 65 of the sheet, 50 on a phone).
-		if !poi {
-			At(ui.Box(c).Size(f(sw), 1).Background(k.Hair).PassThrough(), 0, float64(g.rule))
-		}
-
-		// Its body: the transcript (chat, log) or the agent's own terminal (live).
-		look := s.lookOf(a)
-		// The body takes the sheet's width: the agent's artifacts stand in the Shelf, its own
-		// first after the pinned (owner 12-15), not in a column of the sheet.
-		bw, bh := f(sw-14), f(sh)-g.rule-1-g.bodyFoot
-		// A served session's line over the body (p2_served.go): the body starts under it.
-		bodyY := float64(g.rule) + 1
-		if sv := s.p2ServedOf(a.ID); sv != nil {
-			At(s.p2ServedLine(c, k, sv, bw), 7, bodyY)
-			bodyY += p2ServedH
-			bh -= p2ServedH
-		}
-		open := s.p2Attached(a)
-		s.deep.arts.cut = 0
-		if open != nil {
-			s.deep.arts.cut = p2Cut(bh)
-		}
-		// Files dragged over the body show the drop hint over all of it, and a drop attaches them
-		// (p2_drop_hint.go). dropHeld stands in for a drag held over it (the Tester only drops).
-		body := ui.Box(c).Size(bw, bh).Radius(k.R(bodyRadius)).Clip()
-		served := s.p2ServedOf(a.ID) != nil
-		over := body.FileDragOver() || s.deep.dropHeld
-		if files := body.DroppedFiles(); files != nil && !served {
-			s.fullDropped(a.ID, files)
-		}
-		At(body.Children(func() {
-			// Last over the body, whichever look returns first; held in place while it is away.
-			defer func() {
-				if over {
-					s.p2DropHint(c, k, bw, bh, served)
-				} else {
-					steadyGap(c)
-				}
-			}()
-			// Why it cannot start, over whichever look (p2_failure.go); held in place while it is away.
-			defer func() {
-				if f := s.p2FailureOf(a); f != nil {
-					s.p2FailureCard(c, k, a, f, bw)
-				} else {
-					steadyGap(c)
-				}
-			}()
-			if !s.p6Local(a.ID) {
-				if s.term != nil {
-					s.term.Close()
-					s.term = nil
-				}
-				p6StageWait(c, k, p6NotHere, bw, bh)
-				return
-			}
-			defer s.p2AttachPanel(c, k, a, open, bw, bh)
-			if look != LookLive {
-				if s.term != nil {
-					s.term.Close()
-					s.term = nil
-				}
-				s.chatBody(c, k, a, bw, bh)
-				return
-			}
-			t := s.termOf(a, k)
-			if t.Err != nil {
-				ui.Text(c, "The terminal cannot start here: "+t.Err.Error()).Font(Mono).FontSize(12).TextColor(k.Muted).Wrap().Padding(16)
-				return
-			}
-			gh := bh
-			if open != nil {
-				gh = s.deep.arts.cut
-			}
-			// The pane holds the terminal: .popout-terminal's card round the grid and the theme's ground
-			// under the cells, painted by the box under the (transparent) terminal (p2_term_ground.go).
-			// On glass the pane paints no ground: the terminal's words sit on the sheet's glass.
-			pane := ui.Box(c).Size(bw, gh).Clip()
-			around := k.Card
-			if poi {
-				around = TermTheme(skin, k.Dark).Background
-				pane = pane.Background(around)
-			}
-			if g, ok := t.Scr.(p2Grounded); ok && !gl {
-				pane.Draw(func(p *ui.Painter, r ui.Rect) { g.Ground(p, r, around) })
-			}
-			pane.Children(func() {
-				view := t.Scr.View(c.Key("term-"+a.ID), a.Name+"'s terminal")
-				if s.shellAlone() && t.takesKeys(s.fullMax) || t.wantKeys {
-					t.wantKeys = false
-					view.Focus() // opened to be typed in
-					c.Invalidate()
-				}
-				t.hasKeys = view.Focused()
-			})
-			if s.recordless(a) && t.shellEnded(a.Phase) {
-				At(s.shellEndedLine(c, k, a, bw), 0, 0) // over the ended pane's empty screen, where its prompt was
+	gl, poi, bodyRadius := glassMark != nil, cardLook.poi, cardLook.bodyRadius
+	look := s.lookOf(a)
+	// The body takes the sheet's width: the agent's artifacts stand in the Shelf, its own
+	// first after the pinned (owner 12-15), and open as artifact cards beside it (owner 12-25).
+	bw, bh := f(sw-14), f(sh)-g.rule-1-g.bodyFoot
+	// A served session's line over the body (p2_served.go): the body starts under it.
+	bodyY := top
+	if sv := s.p2ServedOf(a.ID); sv != nil {
+		At(s.p2ServedLine(c, k, sv, bw), 7, bodyY)
+		bodyY += p2ServedH
+		bh -= p2ServedH
+	}
+	// Files dragged over the body show the drop hint over all of it, and a drop attaches them
+	// (p2_drop_hint.go). dropHeld stands in for a drag held over it (the Tester only drops).
+	body := ui.Box(c).Size(bw, bh).Radius(k.R(bodyRadius)).Clip()
+	served := s.p2ServedOf(a.ID) != nil
+	over := body.FileDragOver() || s.deep.dropHeld
+	if files := body.DroppedFiles(); files != nil && !served {
+		s.fullDropped(a.ID, files)
+	}
+	At(body.Children(func() {
+		// Last over the body, whichever look returns first; held in place while it is away.
+		defer func() {
+			if over {
+				s.p2DropHint(c, k, bw, bh, served)
 			} else {
 				steadyGap(c)
 			}
-		}), 7, bodyY)
-		// The paste key's note, in the live look (p2_clip_note.go): over the body's top, which stays as it
-		// is. It used to push the body down for its 1.6 s: the pane took another size and back, and the
-		// terminal, built anew under it, lost the keyboard and what was selected.
-		if note := s.p2ClipOf(a.ID); note != "" && look == LookLive {
-			At(s.p2ClipLine(c, k, note, bw).Radius(k.R(12)), 7, bodyY)
+		}()
+		// Why it cannot start, over whichever look (p2_failure.go); held in place while it is away.
+		defer func() {
+			if f := s.p2FailureOf(a); f != nil {
+				s.p2FailureCard(c, k, a, f, bw)
+			} else {
+				steadyGap(c)
+			}
+		}()
+		if !s.p6Local(a.ID) {
+			if s.term != nil {
+				s.term.Close()
+				s.term = nil
+			}
+			p6StageWait(c, k, p6NotHere, bw, bh)
+			return
+		}
+		if look != LookLive {
+			if s.term != nil {
+				s.term.Close()
+				s.term = nil
+			}
+			s.chatBody(c, k, a, bw, bh)
+			return
+		}
+		t := s.termOf(a, k)
+		if t.Err != nil {
+			ui.Text(c, "The terminal cannot start here: "+t.Err.Error()).Font(Mono).FontSize(12).TextColor(k.Muted).Wrap().Padding(16)
+			return
+		}
+		// The pane holds the terminal: .popout-terminal's card round the grid and the theme's ground
+		// under the cells, painted by the box under the (transparent) terminal (p2_term_ground.go).
+		// On glass the pane paints no ground: the terminal's words sit on the sheet's glass.
+		pane := ui.Box(c).Size(bw, bh).Clip()
+		around := k.Card
+		if poi {
+			around = TermTheme(skin, k.Dark).Background
+			pane = pane.Background(around)
+		}
+		if g, ok := t.Scr.(p2Grounded); ok && !gl {
+			pane.Draw(func(p *ui.Painter, r ui.Rect) { g.Ground(p, r, around) })
+		}
+		pane.Children(func() {
+			view := t.Scr.View(c.Key("term-"+a.ID), a.Name+"'s terminal")
+			if s.shellAlone() && t.takesKeys(s.fullMax) || t.wantKeys {
+				t.wantKeys = false
+				view.Focus() // opened to be typed in
+				c.Invalidate()
+			}
+			t.hasKeys = view.Focused()
+		})
+		if s.recordless(a) && t.shellEnded(a.Phase) {
+			At(s.shellEndedLine(c, k, a, bw), 0, 0) // over the ended pane's empty screen, where its prompt was
 		} else {
 			steadyGap(c)
 		}
-		s.monitorsPanel(c, k, a, f(sw), activityBelowTools)
-	}), g.inset, g.inset).Key("full-sheet")
+	}), 7, bodyY)
+	// The paste key's note, in the live look (p2_clip_note.go): over the body's top, which stays as it
+	// is. It used to push the body down for its 1.6 s: the pane took another size and back, and the
+	// terminal, built anew under it, lost the keyboard and what was selected.
+	if note := s.p2ClipOf(a.ID); note != "" && look == LookLive {
+		At(s.p2ClipLine(c, k, note, bw).Radius(k.R(12)), 7, bodyY)
+	} else {
+		steadyGap(c)
+	}
+}
+
+// p2Grounded is a screen that draws its grid's ground itself (the desktop's, p2_term_ground.go): the
+// body paints it under the terminal. The browser's cell grid paints its own.
+type p2Grounded interface {
+	Ground(p *ui.Painter, r ui.Rect, around ui.Color)
 }
 
 // fullDelKey is the head's × that retires the agent (a phone's head, and the renderer's).

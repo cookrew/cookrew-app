@@ -98,16 +98,17 @@ const deckArrowOff = 0.35
 // pipPress gives a pager's pip the press language: the veil round its dot, the width of its slot.
 func pipPress(pip ui.Element, k Ink) ui.Element { return tapFeel(pip, k.Ink, k.R(12)) }
 
-// itemMoreRows is the open artifact's own block of the menu, as the agent's (p2_full_more.go ·
-// fullMoreRows): its name as the group head, each holder, a page's way to a real browser, Back
-// (Esc) and Remove. Its faces at the head's top right open it, as the bar's ⋯ does.
+// itemMoreRows is the standing artifact card's own block of the menu, as the agent's
+// (p2_full_more.go · fullMoreRows): its name as the group head, each holder, a page's way to a
+// real browser, what its head's first key does (Back, or Hide on the pane's own pinned card:
+// artifact_card.go · toolbar) and Remove. The head keeps four keys (owner 12-20), so the rest is here.
 func (s *Store) itemMoreRows(c *ui.Context, k Ink) {
 	_, things, byID := s.itemDeck()
-	t, ok := things[s.item]
+	t, ok := things[s.paneShownID()]
 	if !ok {
 		return
 	}
-	id := t.ID
+	id, docked := t.ID, s.item == ""
 	ui.Column(c).FillWidth().Children(func() {
 		ui.Text(c, strings.ToUpper(t.Title)).Font(Mono).FontSize(8).LineHeight(1.25).LetterSpacing(0.8).TextColor(k.Muted).
 			Padding(8, 8, 3, 8).SingleLine().FillWidth()
@@ -135,10 +136,17 @@ func (s *Store) itemMoreRows(c *ui.Context, k Ink) {
 				})
 			}
 		}
-		row("collapse", "Back", func() {
-			s.moreOpen = false
-			s.openItem("")
-		})
+		if docked {
+			row("collapse", "Hide", func() {
+				s.moreOpen = false
+				s.foldPane(true)
+			})
+		} else {
+			row("collapse", "Back", func() {
+				s.moreOpen = false
+				s.openItem("")
+			})
+		}
 		// The confirm first (confirm.go), then the artifact goes: the sheet's × only closes the view.
 		row("close", "Remove artifact", func() {
 			s.moreOpen = false

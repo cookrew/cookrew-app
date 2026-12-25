@@ -65,7 +65,7 @@ func (s *Store) shelfSwipeRow(c *ui.Context, k Ink, ws *FleetWorkspace, it chatS
 				Snap:   ui.Nearest(ui.Point{}, ui.Point{X: -shelfPinReveal}),
 			})
 		if s.shelfShown(it) {
-			row.Radius(k.R(8)).InsetShadow(0, 0, 0, 1.5, k.Seal) // open under the transcript beside it
+			row.Radius(k.R(8)).InsetShadow(0, 0, 0, 1.5, k.Seal) // its card stands
 		}
 		if row.Dragging() {
 			s.shelfSwipeClose(id)

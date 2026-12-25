@@ -20,7 +20,7 @@ func (s *Store) agentsChatEnabled() bool { return true }
 
 // The Agents page (owner 12-15: the old crew canvas and its slips are gone).
 func (s *Store) agentsChatOn() bool {
-	return s.stop == StopAgents && s.full == "" && s.item == "" && s.openWorkspace() != nil
+	return s.stop == StopAgents && s.full == "" && !s.itemAlone() && s.openWorkspace() != nil
 }
 
 type chatStations struct {
@@ -560,31 +560,44 @@ func (s *Store) stopAgentsChat(c *ui.Context, k Ink, ws *FleetWorkspace, w, h fl
 			s.chatFeed(c, k, ws, lanes, arts, width, true)
 			return
 		}
-		// Bound the row itself. Otherwise the Active column's Grow takes back the
-		// space subtracted from its width and centres the card under the rail.
-		rowW := max(1, width-f32(s.railDesignReserve(w)))
-		benchW := min(s.chatSideWidth(width), max(chatSideMinW, rowW-chatActiveMinW))
-		activeW := max(1, rowW-benchW)
+		// Bench & Shelf, the conversation (the chat, or the agent in full), and an artifact's card
+		// beside it where there is room for both (artifact_pane.go). With no room the card the
+		// person opened takes the conversation's column, and closing it shows the conversation again.
+		benchW := s.benchWidth(width)
+		activeW := max(1, width-benchW)
 		rowH := max(1, f32(h)-foot)
-		ui.Row(c).Width(rowW).FillHeight().MinHeight(0).AlignItems(ui.Stretch).Children(func() {
+		pane := s.paneLayoutIn(activeW)
+		ui.Row(c).Width(width).FillHeight().MinHeight(0).AlignItems(ui.Stretch).Children(func() {
 			s.chatSide(c, k, ws, lanes, benchW, rowH)
-			if s.full != "" || s.item != "" {
-				if feedW, ok := s.itemSideSplit(activeW); ok {
-					// Room for both (owner 12-24): the chat keeps the left, the artifact stands at its right.
-					// Each in a box of its own width: both grow, and would share the row in halves.
-					ui.Row(c.Key("side-chat")).Width(feedW).FillHeight().MinHeight(0).Clip().Children(func() {
-						s.chatFeed(c, k, ws, lanes, arts, feedW, false)
-					})
-					ui.Row(c.Key("side-item")).Width(activeW - feedW).FillHeight().MinHeight(0).Clip().Children(func() {
-						s.chatFullColumn(c, k, activeW-feedW, rowH)
-					})
-					return
-				}
-				// An agent or an artifact in full stands in the Active column (full_active.go).
-				s.chatFullColumn(c, k, activeW, rowH)
+			if pane.id != "" && pane.w == 0 {
+				s.artifactColumn(c, k, pane.id, activeW, rowH, false)
 				return
 			}
-			s.chatFeed(c, k, ws, lanes, arts, activeW, false)
+			convW := activeW - pane.w
+			if pane.tab {
+				convW -= paneTabW
+			}
+			// Each in a box of its own width: both grow, and would share the row in halves.
+			ui.Row(c.Key("side-chat")).Width(convW).FillHeight().MinHeight(0).Clip().Children(func() {
+				if s.full != "" {
+					s.chatFullColumn(c, k, convW, rowH) // an agent in full stands in the column (full_active.go)
+					return
+				}
+				s.chatFeed(c, k, ws, lanes, arts, convW, false)
+			})
+			if pane.tab {
+				s.paneTab(c, k) // the hidden pinned card's way back
+				return
+			}
+			if pane.id == "" {
+				return
+			}
+			side := ui.Row(c.Key("side-item")).Width(pane.w).FillHeight().MinHeight(0)
+			s.chatTourMark("pinned", side)
+			side.Children(func() {
+				s.artifactColumn(c, k, pane.id, pane.w, rowH, pane.docked)
+				s.paneLine(c, k, activeW, pane.w, rowH)
+			})
 		})
 	})
 	c.After(30 * time.Second)
