@@ -284,7 +284,7 @@ import { isCodexCommand, resolveCodexRolloutByPid, validCodexSessionRef } from '
 import { codexRolloutToFollow } from './codex-lineage'
 import { harnessLaunchLine } from './harness-launch'
 import { AgentNotices, noticeSent } from './agent-notice'
-import { reportText } from './ask-report'
+import { reportMissed, reportText } from './ask-report'
 import { takeUpAsks } from './ask-takeup'
 import { signPrompt } from '../shared/ask-sender'
 import { asBoardSpeaker, speakerNote } from './board-speaker'
@@ -6296,9 +6296,10 @@ const DISPATCH_CAPTURE_LINES = 2000
  */
 const agentNotices = new AgentNotices({
   exists: (id) => store.nodeAcrossWorkspaces(id)?.node.kind === 'terminal',
-  atRest: (id) => {
+  restOf: (id) => {
     const phase = turns.phaseOf(id) ?? noteActivity.get(id)?.phase
-    return phase !== 'thinking' && phase !== 'waiting' && !dispatchService.hasOpenDispatch(id)
+    if (phase === 'waiting') return 'asking'
+    return phase === 'thinking' || dispatchService.hasOpenDispatch(id) ? 'working' : 'rest'
   },
   send: async (id, text) => {
     const { status, body } = await dispatchService.dispatch(id, { text: signPrompt('Cookrew', text) })
@@ -6324,13 +6325,20 @@ const reportKey = (dispatchId: string): string => `ask:${dispatchId}`
 /** `ask --report`: its asker is told how it ended, once. The row keeps the debt until it was. */
 function askEnded(record: DispatchRecord): void {
   if (record.origin === undefined) return
+  const origin = record.origin
   const told = (): void => dispatchService.reportTold(record.id)
+  const name = store.nodeAcrossWorkspaces(record.agentId)?.node.name ?? record.agentName
   agentNotices.post({
-    to: record.origin,
+    to: origin,
     key: reportKey(record.id),
-    text: reportText(record, store.nodeAcrossWorkspaces(record.agentId)?.node.name ?? record.agentName),
+    text: reportText(record, name),
     delivered: told,
-    undelivered: told
+    undelivered: (why) => {
+      told()
+      // An asker that was removed wants nothing more; any other's report is the person's now.
+      const asker = store.nodeAcrossWorkspaces(origin)?.node.name
+      if (why !== 'gone' && asker !== undefined) showNotification(reportMissed(record, name, asker))
+    }
   })
 }
 

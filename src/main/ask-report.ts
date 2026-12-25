@@ -18,6 +18,12 @@ export function lineOf(prompt: string): string | null {
 
 type Ended = Pick<DispatchRecord, 'id' | 'state' | 'line' | 'reply' | 'error'>
 
+/** The same for the person, when its asker could not be told. */
+export function reportMissed(record: Ended, name: string, asker: string): string {
+  const how = record.state === 'done' ? 'has answered' : record.state === 'failed' ? 'failed its ask' : 'ended, how is unknown'
+  return `${asker} could not be told that ${name}${record.line ? ` (${record.line})` : ''} ${how}`
+}
+
 /** One ended ask, in the words its asker reads. `name` is what the agent is called now. */
 export function reportText(record: Ended, name: string): string {
   const which = `${name}${record.line ? `, ${record.line}` : ''} (dispatch ${record.id.slice(0, 8)})`
