@@ -40,6 +40,7 @@ type Shared interface {
 	Roster
 	Serve
 	SkinPicker
+	Stopping
 	Strays
 	Teams
 	TerminalSessions

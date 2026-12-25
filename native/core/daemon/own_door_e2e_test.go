@@ -278,6 +278,15 @@ func TestRealCookrewdSharedOperations(t *testing.T) {
 		errB = owner.CloseLane(ctx, a)
 		same("closing a lane a card does not have", nil, nil, errA, errB)
 	}
+	// A Stop where no turn runs: a shell at rest, and a card that is not there.
+	for _, id := range []string{a, "no-such-card"} {
+		want, errA := viaChannel[source.StopAnswer](t, ctx, owner, "turn:stop", id)
+		got, errB := owner.StopTurn(ctx, id)
+		same("a Stop on "+id, want, got, errA, errB)
+		if got != source.NotRunning {
+			t.Errorf("a Stop on %s through the door said %q, want %q", id, got, source.NotRunning)
+		}
+	}
 	// The dials.
 	{
 		want, errA := raw("tuning:list")
