@@ -1159,6 +1159,7 @@ describe('feedSpans: a session file reaches the parser a span at a time', () => 
     expect(out.at).toBe(bytes.length)
   })
 
+  // See postmortem/2026-12-25-daemon-takes-gigabytes-after-a-restart.md
   it(
     'feeds a transcript longer than any string Node can hold',
     () => {

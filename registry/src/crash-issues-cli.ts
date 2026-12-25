@@ -376,17 +376,19 @@ const tell = async (s: CliSettings, deps: CliDeps, events: readonly CrashIssueEv
   })
   if (orphaned.length > 0) {
     const names = orphaned.map((n) => `#${n.number}`).join(' ')
-    deps.out(`${notify.to} is no agent any more: ${names} told to the person`)
-    await notePerson(deps, `${orphaned.length} crash ${orphaned.length === 1 ? 'issue waits' : 'issues wait'} on GitHub (${names}); the agent they were told to is gone`)
+    deps.out(`${notify.to} is no agent any more: ${names} go to the person`)
+    // Not shown: nobody has heard of them, so they wait.
+    if (!(await notePerson(deps, `${orphaned.length} crash ${orphaned.length === 1 ? 'issue waits' : 'issues wait'} on GitHub (${names}); the agent they were told to is gone`))) left.push(...orphaned)
   }
   writeNotices(deps.home, left)
 }
 
-/** One desktop notification, from the system: `cookrew notify` is the Orch's alone, and this job has no pane. */
-const notePerson = async (deps: CliDeps, text: string): Promise<void> => {
+/** One desktop notification, from the system: `cookrew notify` is the Orch's alone, and this job has no pane. false: not shown. */
+const notePerson = async (deps: CliDeps, text: string): Promise<boolean> => {
   const script = ['on run argv', 'display notification (item 1 of argv) with title "Cookrew"', 'end run']
   const r = await deps.run('osascript', [...script.flatMap((line) => ['-e', line]), text])
   if (r.code !== 0) deps.err(`could not notify: ${firstLine(r.stderr) || firstLine(r.stdout)}`)
+  return r.code === 0
 }
 
 /** After the sweep: a test that went red goes back to the agent whose change it came with. Never fails the sweep. */
@@ -395,7 +397,7 @@ const ciPass = async (s: CliSettings, branches: readonly string[], deps: CliDeps
   if (reads === undefined) return
   const file = path.join(deps.home, CI_FILE)
   try {
-    const book = await ciTellPass(s.github.repo, branches, existsSync(file) ? readCiBook(readFileSync(file, 'utf8')) : emptyCiBook(), {
+    await ciTellPass(s.github.repo, branches, existsSync(file) ? readCiBook(readFileSync(file, 'utf8')) : emptyCiBook(), {
       api: (where, options) => reads.api(where, { ...options, token: ghTok }),
       who: reads.who,
       tell: async (card, key, text) => {
@@ -407,13 +409,19 @@ const ciPass = async (s: CliSettings, branches: readonly string[], deps: CliDeps
         if (r.code !== 0) deps.err(`cookrew tell: exit ${r.code} (${firstLine(r.stderr) || firstLine(r.stdout)})`)
         return r.code === 0
       },
-      note: async (text) => (dryRun ? deps.out(`[dry-run] would notify: ${text}`) : notePerson(deps, text)),
+      note: async (text) => {
+        if (!dryRun) return notePerson(deps, text)
+        deps.out(`[dry-run] would notify: ${text}`)
+        return true
+      },
+      save: (book) => {
+        if (dryRun) return
+        writeFileSync(`${file}.tmp`, `${JSON.stringify(book)}\n`, { mode: 0o600 })
+        renameSync(`${file}.tmp`, file)
+      },
       now: deps.now,
       say: deps.out
     })
-    if (dryRun) return
-    writeFileSync(`${file}.tmp`, `${JSON.stringify(book)}\n`, { mode: 0o600 })
-    renameSync(`${file}.tmp`, file)
   } catch (error) {
     deps.err(`[ci] could not read the runs: ${error instanceof Error ? firstLine(error.message) : String(error)} (next sweep)`)
   }

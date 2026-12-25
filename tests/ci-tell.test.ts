@@ -1,6 +1,6 @@
 // A NEW RED GOES BACK TO ONE AGENT, ONCE; NOBODY IS GUESSED.
 import { describe, expect, it } from 'vitest'
-import { bears, ciTellPass, emptyCiBook, importsOf, type CiTellBook, type CiTellDeps } from '../registry/src/ci-tell'
+import { bears, ciTellPass, emptyCiBook, importsOf, readCiBook, type CiTellBook, type CiTellDeps } from '../registry/src/ci-tell'
 import { cardsBySession, commitsWith, sessionOf } from '../registry/src/ci-pushers'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -11,7 +11,7 @@ const NOW = Date.parse('2026-12-25T00:00:00Z')
 /** A repository on GitHub, as far as the pass reads it: linear commits, dev runs of one test file. */
 class Hub {
   commits: { sha: string; subject: string; files: string[]; bot?: boolean; merge?: boolean; patch?: string }[] = [{ sha: 'c0', subject: 'start', files: [] }]
-  runs: { id: number; sha: string; red: boolean; at: string }[] = []
+  runs: { id: number; sha: string; red: boolean; at: string; branch: string; job: string }[] = []
   /** What a red run's log says. */
   redLog = ' ❯ tests/a.test.ts (2 tests | 1 failed) 1ms\n FAIL  tests/a.test.ts > works'
   source = "import { x } from '../src/main/store'"
@@ -19,6 +19,10 @@ class Hub {
   notes: string[] = []
   nights: unknown[] = []
   tellWorks = true
+  noteWorks = true
+  /** Branches GitHub does not answer for. */
+  down: string[] = []
+  /** The book as it was last saved: what the next sweep starts from. */
   owners: Record<string, string | null> = {}
   book: CiTellBook = emptyCiBook()
 
@@ -28,13 +32,13 @@ class Hub {
     this.owners[subject] = owner
     return sha
   }
-  run(red: boolean, at = '2026-12-24T23:50:00Z'): void {
-    this.runs.push({ id: this.runs.length + 1, sha: this.commits.at(-1)!.sha, red, at })
+  run(red: boolean, at = '2026-12-24T23:50:00Z', { branch = 'dev', job = 'related', sha = this.commits.at(-1)!.sha } = {}): void {
+    this.runs.push({ id: this.runs.length + 1, sha, red, at, branch, job })
   }
   api = (where: string): string => {
-    const compare = /compare\/(c\d+)\.\.\.(c\d+)$/.exec(where)
+    const compare = /compare\/(c\d+)\.\.\.(c\d+|dev)$/.exec(where)
     if (compare) {
-      const index = (sha: string): number => this.commits.findIndex((c) => c.sha === sha)
+      const index = (sha: string): number => sha === 'dev' ? this.commits.length - 1 : this.commits.findIndex((c) => c.sha === sha)
       const between = this.commits.slice(index(compare[1]) + 1, index(compare[2]) + 1)
       return JSON.stringify({ total_commits: between.length, commits: between.map((c) => ({ sha: c.sha, parents: c.merge ? [1, 2] : [1], commit: { message: c.subject, author: { name: c.bot ? 'github-actions[bot]' : 'dev' }, committer: { date: '2026-12-24T23:40:00Z' } } })) })
     }
@@ -42,11 +46,13 @@ class Hub {
     if (commit) return JSON.stringify({ files: this.commits.find((c) => c.sha === commit[1])!.files.map((filename) => ({ filename, patch: this.commits.find((c) => c.sha === commit[1])!.patch })) })
     if (where.includes('/contents/')) return JSON.stringify({ content: Buffer.from(this.source).toString('base64') })
     const jobs = /runs\/(\d+)\/jobs/.exec(where)
-    if (jobs) return JSON.stringify({ jobs: [{ id: Number(jobs[1]), name: 'related', conclusion: this.runs[Number(jobs[1]) - 1].red ? 'failure' : 'success', steps: [{ name: 'Run npm run typecheck', conclusion: this.runs[Number(jobs[1]) - 1].red && this.redLog.includes('error TS') ? 'failure' : 'success' }, { name: 'The tests', conclusion: this.runs[Number(jobs[1]) - 1].red ? 'failure' : 'success' }] }] })
+    if (jobs) return JSON.stringify({ jobs: [{ id: Number(jobs[1]), name: this.runs[Number(jobs[1]) - 1].job, conclusion: this.runs[Number(jobs[1]) - 1].red ? 'failure' : 'success', steps: [{ name: 'Run npm run typecheck', conclusion: this.runs[Number(jobs[1]) - 1].red && this.redLog.includes('error TS') ? 'failure' : 'success' }, { name: 'The tests', conclusion: this.runs[Number(jobs[1]) - 1].red ? 'failure' : 'success' }] }] })
     const logs = /jobs\/(\d+)\/logs/.exec(where)
     if (logs) return this.runs[Number(logs[1]) - 1].red ? this.redLog : ' ✓ tests/a.test.ts (2 tests) 1ms'
     if (where.includes('native-race.yml')) return JSON.stringify({ workflow_runs: this.nights })
-    return JSON.stringify({ workflow_runs: this.runs.map((r) => ({ id: r.id, head_sha: r.sha, created_at: r.at, html_url: `https://ci/${r.id}`, status: 'completed', conclusion: r.red ? 'failure' : 'success' })) })
+    const branch = /branch=([^&]+)/.exec(where)![1]
+    if (this.down.includes(branch)) throw new Error('connection reset')
+    return JSON.stringify({ workflow_runs: this.runs.filter((r) => r.branch === branch).map((r) => ({ id: r.id, head_sha: r.sha, created_at: r.at, html_url: `https://ci/${r.id}`, status: 'completed', conclusion: r.red ? 'failure' : 'success' })) })
   }
   async sweep(branches = ['dev']): Promise<void> {
     const deps: CiTellDeps = {
@@ -56,11 +62,15 @@ class Hub {
         if (this.tellWorks) this.told.push({ card, key, text })
         return this.tellWorks
       },
-      note: async (text) => void this.notes.push(text),
+      note: async (text) => {
+        if (this.noteWorks) this.notes.push(text)
+        return this.noteWorks
+      },
+      save: (book) => void (this.book = JSON.parse(JSON.stringify(book)) as CiTellBook),
       now: () => NOW,
       say: () => undefined
     }
-    this.book = await ciTellPass('o/r', branches, this.book, deps)
+    await ciTellPass('o/r', branches, this.book, deps)
   }
 }
 const started = async (): Promise<Hub> => {
@@ -145,7 +155,7 @@ describe('ciTellPass', () => {
       await hub.sweep()
     }
     expect(hub.told.map((t) => t.card)).toEqual(['card-a', 'card-a', 'card-a'])
-    expect(hub.told[1].text).toContain('still red on dev after your last push')
+    expect(hub.told[1].text).toContain('still red on dev, after your last push that touches it')
   })
 
   it('leaves a red older than a day alone, and one that went green is told when it is back', async () => {
@@ -160,6 +170,110 @@ describe('ciTellPass', () => {
     hub.run(true)
     await hub.sweep()
     expect(hub.told).toHaveLength(1)
+  })
+
+  // 12-25: dev's type error was told to its author, and again when the next release took it to main.
+  it('one red is told once, whichever branch and system shows it next', async () => {
+    const hub = await started()
+    hub.run(false, undefined, { branch: 'main', job: 'check (windows-2022, 2/3)' })
+    await hub.sweep(['main', 'dev'])
+    hub.redLog = "##[error]src/main/index.ts(10371,5): error TS2353: 'gitGlance' does not exist in type 'SocketServerDeps'."
+    hub.push('perf: chips', 'card-a', ['src/main/index.ts'], { patch: '+gitGlance' })
+    hub.run(true)
+    await hub.sweep(['main', 'dev'])
+    hub.run(true, undefined, { branch: 'main', job: 'check (windows-2022, 2/3)' })
+    await hub.sweep(['main', 'dev'])
+    expect(hub.told).toHaveLength(1)
+    expect(hub.told[0].text).toContain('went red on dev')
+  })
+
+  it('a red on main that dev has since shown fixed is told to nobody', async () => {
+    const hub = await started()
+    hub.run(false, undefined, { branch: 'main', job: 'check (ubuntu-latest, 1/3)' })
+    await hub.sweep(['dev', 'main'])
+    const broken = hub.push('fix: store', 'card-a')
+    hub.run(true, undefined, { branch: 'main', job: 'check (ubuntu-latest, 1/3)', sha: broken })
+    hub.push('fix: store, mended', 'card-b', ['src/main/deep.ts'])
+    hub.run(false)
+    await hub.sweep(['dev', 'main'])
+    expect([hub.told, hub.notes]).toEqual([[], []])
+    // dev runs the web suite on Ubuntu alone: a red of Windows' own is not shown fixed by it.
+    const other = await started()
+    other.run(false, undefined, { branch: 'main', job: 'check (windows-2022, 1/3)' })
+    await other.sweep(['dev', 'main'])
+    const sha = other.push('fix: store', 'card-a')
+    other.run(true, undefined, { branch: 'main', job: 'check (windows-2022, 1/3)', sha })
+    other.run(false)
+    await other.sweep(['dev', 'main'])
+    expect(other.told).toHaveLength(1)
+  })
+
+  it('waits for the run of a commit that may have mended it, an hour at most', async () => {
+    const hub = await started()
+    const broken = hub.push('fix: store', 'card-a')
+    hub.run(true, undefined, { sha: broken })
+    hub.push('fix: store, mended', 'card-a')
+    await hub.sweep()
+    expect(hub.told).toEqual([])
+    hub.run(false)
+    await hub.sweep()
+    expect(hub.told).toEqual([])
+    const late = await started()
+    const old = late.push('fix: store', 'card-a')
+    late.run(true, '2026-12-24T22:30:00Z', { sha: old })
+    late.push('fix: store, mended?', 'card-a')
+    await late.sweep()
+    expect(late.told).toHaveLength(1)
+  })
+
+  it('says nothing twice when a later branch cannot be read', async () => {
+    const hub = await started()
+    hub.run(false, undefined, { branch: 'main', job: 'check (ubuntu-latest, 1/3)' })
+    await hub.sweep(['dev', 'main'])
+    hub.push('fix: store', 'card-a')
+    hub.run(true)
+    hub.down = ['main']
+    for (let i = 0; i < 5; i += 1) await hub.sweep(['dev', 'main'])
+    expect(hub.told).toHaveLength(1)
+  })
+
+  it('says so when nothing pushed touches the test, and blames no paper', async () => {
+    const hub = await started()
+    hub.push('feat: fleet', 'card-a', ['src/main/fleet.ts'])
+    hub.run(true)
+    await hub.sweep()
+    expect(hub.told[0].text).toContain('Nothing in it touches the test directly: it may be flaky')
+    expect(hub.told[0].text).not.toContain('likely yours')
+    const words = await started()
+    words.push('docs: words', 'card-a', ['README.md'])
+    words.run(true)
+    await words.sweep()
+    expect(words.told).toEqual([])
+  })
+
+  it('"not mine" ends it: other work by that agent brings no second message', async () => {
+    const hub = await started()
+    hub.push('fix: store', 'card-a')
+    hub.run(true)
+    await hub.sweep()
+    for (const file of ['README.md', 'src/main/fleet.ts', 'native/app/board.go']) {
+      hub.push(`feat: ${file}`, 'card-a', [file])
+      hub.run(true)
+      await hub.sweep()
+    }
+    expect(hub.told).toHaveLength(1)
+  })
+
+  it('a note that could not be shown is tried again', async () => {
+    const hub = await started()
+    hub.push('fix: store', null)
+    hub.run(true)
+    hub.noteWorks = false
+    await hub.sweep()
+    hub.noteWorks = true
+    await hub.sweep()
+    await hub.sweep()
+    expect(hub.notes).toHaveLength(1)
   })
 
   it('reads the nightly race run with main', async () => {
@@ -187,6 +301,12 @@ describe('ciTellPass', () => {
   })
 })
 
+it('reads the first book, which held a red per system, without telling it again', () => {
+  const old = { branches: {}, told: { 'ubuntu tests/a.test.ts > works': { card: 'card-a', times: 1, run: 7, sha: 'x' }, 'windows tests/a.test.ts > works': { card: null, times: 3, run: 8, sha: 'y' } } }
+  expect(readCiBook(JSON.stringify(old)).told).toEqual({ 'tests/a.test.ts > works': { card: 'card-a', times: 1, run: 7, sha: 'x' } })
+  expect(readCiBook('{')).toEqual(emptyCiBook())
+})
+
 it('reads a test file’s imports, and which commits bear on it', () => {
   const imports = importsOf('tests/a.test.ts', "import { x } from '../src/main/store'\nconst y = await import('../note-site/kit.mjs')\nimport z from 'vitest'")
   expect(imports).toEqual(['src/main/store', 'note-site/kit'])
@@ -211,6 +331,14 @@ describe('whose commit it is', () => {
     const read = (file: string): Buffer => Buffer.from(files[file])
     expect(sessionOf('fix(cli): a \\"quoted\\" word', [{ session: 'a', file: 'a' }, { session: 'b', file: 'b' }], read)).toBe('a')
     expect(sessionOf('fix: nobody’s', [{ session: 'a', file: 'a' }], read)).toBeNull()
+  })
+
+  it('a transcript that cannot be read costs itself, not the others', () => {
+    const read = (file: string): Buffer => {
+      if (file === 'huge') throw new RangeError('File size is greater than 2 GiB')
+      return Buffer.from(call('git commit -m "fix: x"'))
+    }
+    expect(sessionOf('fix: x', [{ session: 'huge', file: 'huge' }, { session: 'a', file: 'a' }], read)).toBe('a')
   })
 
   it('of two, the one that pushed it; else nobody', () => {

@@ -69,7 +69,14 @@ export function commitsWith(text: Buffer, subject: string): { committed: boolean
 
 /** The one session that made the commit; null when none did, or it cannot be told which. */
 export function sessionOf(subject: string, transcripts: readonly Transcript[], read = (file: string): Buffer => readFileSync(file)): string | null {
-  const made = transcripts.map((t) => ({ session: t.session, ...commitsWith(read(t.file), subject) })).filter((t) => t.committed)
+  const made = transcripts.flatMap((t) => {
+    try {
+      const found = commitsWith(read(t.file), subject)
+      return found.committed ? [{ session: t.session, ...found }] : []
+    } catch {
+      return [] // gone since it was listed, or larger than can be read: that one file only
+    }
+  })
   if (made.length === 1) return made[0].session
   const pushed = made.filter((t) => t.pushed)
   return pushed.length === 1 ? pushed[0].session : null

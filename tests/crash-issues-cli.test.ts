@@ -44,6 +44,7 @@ class Fake {
   cookrewFails = false
   /** The card it tells has left the workspace. */
   agentGone = false
+  noteFails = false
   git: Record<string, string> = {}
   /** The latest ci.yml push run per branch (GitHub Actions). */
   ciRuns: Record<string, { id: number; conclusion: string }> = {}
@@ -211,7 +212,7 @@ class Fake {
       this.tasks.push(readFileSync(file, 'utf8'))
       return { code: 0, stdout: `https://github.com/${REPO}/pull/${900 + this.tasks.length}\n`, stderr: '' }
     }
-    if (cmd === 'osascript') return { code: 0, stdout: '', stderr: '' }
+    if (cmd === 'osascript') return { code: this.noteFails ? 1 : 0, stdout: '', stderr: '' }
     if (cmd === 'cookrew' && this.agentGone) return { code: 1, stdout: '', stderr: "cookrew: Agent '版本经理' not found in any workspace or among your connections." }
     if (cmd === 'cookrew') {
       return this.cookrewFails
@@ -314,6 +315,17 @@ describe('sweep: GlitchTip into GitHub, and the version manager told', () => {
     expect(notes[0].at(-1)).toContain('#1')
     expect(await cli('sweep')).toBe(0)
     expect(fake.runs.filter((r) => r[0] === 'osascript')).toHaveLength(1)
+  })
+
+  it('and what no note could be shown for still waits', async () => {
+    fake.gtIssue(5)
+    fake.agentGone = true
+    fake.noteFails = true
+    await cli('sweep')
+    expect(noticesOf().map((n) => n.number)).toEqual([1])
+    fake.noteFails = false
+    await cli('sweep')
+    expect(noticesOf()).toEqual([])
   })
 
   it('a notice that could not be delivered (the owner is typing in that card) waits for the next sweep', async () => {
