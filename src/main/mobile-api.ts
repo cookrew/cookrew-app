@@ -2535,29 +2535,44 @@ export async function handleMobileApi(
       // The stream's own name, for a seed meant for this viewer alone.
       const streamId = randomUUID();
       seedStreams.set(streamId, { terminalId, send });
-      send("hello", { ...session.geometry(), stream: streamId });
-      // A faithful ANSI frame, not plain text — see PtySession.replayFrame.
-      send("data", session.replayFrame());
       const onData = (data: string): void => send("data", data);
       // Geometry changed: the server re-serialized at the new size. Applying
       // it verbatim is what keeps this viewer's addressing valid.
       // The NEW size before the new frame, as on attach: another viewer resized
       // the shared pane, and this one must not keep painting at the old size.
       const onReplay = (frame: string): void => {
-        send("hello", { ...session.geometry(), stream: streamId, resized: true });
+        send("hello", { ...viewed.geometry(), stream: streamId, resized: true });
         send("data", frame);
       };
       const onExit = (): void => send("exit", {});
-      session.on("data", onData);
-      session.on("replay", onReplay);
-      session.on("exit", onExit);
+      let viewed = session;
+      const leave = (): void => {
+        viewed.removeListener("data", onData);
+        viewed.removeListener("replay", onReplay);
+        viewed.removeListener("exit", onExit);
+      };
+      const view = (next: typeof session): void => {
+        viewed = next;
+        send("hello", { ...next.geometry(), stream: streamId });
+        // A faithful ANSI frame, not plain text — see PtySession.replayFrame.
+        send("data", next.replayFrame());
+        next.on("data", onData);
+        next.on("replay", onReplay);
+        next.on("exit", onExit);
+      };
+      view(session);
+      // Left with `exit`, a shell starts again at the next key, in a new pane:
+      // this viewer goes on there, as the desktop's does (pty-viewers.ts).
+      const unfollow = ptys.onSpawn(terminalId, (next) => {
+        leave();
+        view(next);
+      });
       // Keepalive is startSse's job — see mobile-http.ts. Writing to the
       // response here would land plaintext inside the gzip stream.
       request.on("close", () => {
         seedStreams.delete(streamId);
-        session.removeListener("data", onData);
-        session.removeListener("replay", onReplay);
-        session.removeListener("exit", onExit);
+        unfollow();
+        leave();
         // Abrupt closes included — unsubscribe is double-call safe.
         deps.unsubscribeTerminal?.(terminalId);
         deps.releaseTerminalView?.(terminalId);

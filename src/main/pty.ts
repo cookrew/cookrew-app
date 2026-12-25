@@ -1374,6 +1374,8 @@ export interface PtyManagerOptions {
 
 export class PtyManager {
   private sessions = new Map<string, PtySession>()
+  /** Hears each new session, by terminal: a viewer of one that ended goes on with the next (onSpawn). */
+  private readonly spawned = new EventEmitter().setMaxListeners(0)
   /**
    * Set when another live Cookrew owns the herdr session: the line to log
    * before exiting. While set, this instance hosts on the inert direct
@@ -1571,6 +1573,7 @@ export class PtyManager {
       this.ownership.release(options.terminalId)
     })
     this.sessions.set(options.terminalId, session)
+    this.spawned.emit(options.terminalId, session)
     session.on('resized', (size: { cols: number; rows: number }) => paneSizes().remember(options.terminalId, size))
     // A pane created after the subscription was made is not covered by it.
     // A workspace switch spawns every terminal synchronously, so collapse that
@@ -1581,6 +1584,12 @@ export class PtyManager {
 
   get(terminalId: string): PtySession | undefined {
     return this.sessions.get(terminalId)
+  }
+
+  /** Runs listener with each session this terminal gets from now on; the answer stops it. */
+  onSpawn(terminalId: string, listener: (session: PtySession) => void): () => void {
+    this.spawned.on(terminalId, listener)
+    return () => void this.spawned.removeListener(terminalId, listener)
   }
 
   /** Was this terminal spawned for a served session — someone else's seat? */

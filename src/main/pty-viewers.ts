@@ -26,6 +26,8 @@ export interface ViewerSender {
 
 export interface PtyViewerDeps<S> {
   session: (terminalId: string) => S | undefined
+  /** Hear each new pane the terminal gets; the answer stops it. */
+  onSpawn: (terminalId: string, listener: (session: S) => void) => () => void
   /** Take a viewer lease on the terminal's mirror, starting it; false when it cannot start. */
   acquire: (terminalId: string) => boolean
   /** The mirror running, with no lease taken. */
@@ -41,6 +43,7 @@ interface Binding<S> {
   readonly onData: (data: string) => void
   readonly onReplay: (frame: string) => void
   readonly onDestroyed: () => void
+  readonly unfollow: () => void
 }
 
 export class PtyViewers<S extends ViewedSession> {
@@ -67,15 +70,6 @@ export class PtyViewers<S extends ViewedSession> {
     this.bind(terminalId, session, sender)
     if (!previous) this.deps.subscribe(terminalId)
     return this.show(terminalId)
-  }
-
-  /** The terminal runs in a new pane: an open view of it goes on there. */
-  follow(terminalId: string, session: S): void {
-    const binding = this.bindings.get(terminalId)
-    if (!binding || binding.session === session) return
-    this.unbind(terminalId)
-    this.bind(terminalId, session, binding.sender)
-    this.show(terminalId)
   }
 
   detach(terminalId: string, sender: ViewerSender): void {
@@ -107,7 +101,14 @@ export class PtyViewers<S extends ViewedSession> {
       },
       onDestroyed: () => {
         if (mine()) this.drop(terminalId)
-      }
+      },
+      // The terminal runs in a new pane: the view goes on there.
+      unfollow: this.deps.onSpawn(terminalId, (next) => {
+        if (!mine() || next === session) return
+        this.unbind(terminalId)
+        this.bind(terminalId, next, sender)
+        this.show(terminalId)
+      })
     }
     this.bindings.set(terminalId, binding)
     session.on('data', binding.onData)
@@ -140,6 +141,7 @@ export class PtyViewers<S extends ViewedSession> {
     binding.session.removeListener('data', binding.onData)
     binding.session.removeListener('replay', binding.onReplay)
     binding.sender.removeListener('destroyed', binding.onDestroyed)
+    binding.unfollow()
     this.bindings.delete(terminalId)
   }
 

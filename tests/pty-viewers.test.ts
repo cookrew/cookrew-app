@@ -30,15 +30,20 @@ class Sender extends EventEmitter {
 
 function setup() {
   let pane: Pane | undefined = new Pane('first')
+  const spawned = new EventEmitter()
   const deps = {
     session: () => pane,
+    onSpawn: (id: string, listener: (next: Pane) => void) => {
+      spawned.on(id, listener)
+      return () => void spawned.removeListener(id, listener)
+    },
     acquire: vi.fn(() => true),
     ensure: vi.fn(() => true),
     release: vi.fn(),
     subscribe: vi.fn(),
     unsubscribe: vi.fn()
   }
-  return { deps, viewers: new PtyViewers<Pane>(deps), pane: () => pane as Pane, put: (next?: Pane) => void (pane = next) }
+  return { deps, viewers: new PtyViewers<Pane>(deps), pane: () => pane as Pane, put: (next?: Pane) => void (pane = next), spawned }
 }
 
 describe('the window’s live views of terminals', () => {
@@ -55,13 +60,13 @@ describe('the window’s live views of terminals', () => {
   })
 
   it('goes on with the new pane once a shell left with exit starts again', () => {
-    const { viewers, pane, put, deps } = setup()
+    const { viewers, pane, put, deps, spawned } = setup()
     const window = new Sender()
     viewers.attach('t', window)
     const old = pane()
     const next = new Pane('second')
     put(next)
-    viewers.follow('t', next)
+    spawned.emit('t', next)
     next.emit('data', 'typed')
     old.emit('data', 'late')
     expect(window.data()).toEqual(['first', 'second', 'typed'])
@@ -71,15 +76,14 @@ describe('the window’s live views of terminals', () => {
     viewers.detach('t', window)
     expect(deps.release).toHaveBeenCalledTimes(1)
     expect(next.listenerCount('data')).toBe(0)
+    expect(spawned.listenerCount('t')).toBe(0)
   })
 
-  it('does nothing for a terminal nobody views, or for the pane already viewed', () => {
-    const { viewers, pane } = setup()
+  it('draws nothing again for the pane already viewed', () => {
+    const { viewers, pane, spawned } = setup()
     const window = new Sender()
-    viewers.follow('t', pane())
-    expect(window.sent).toEqual([])
     viewers.attach('t', window)
-    viewers.follow('t', pane())
+    spawned.emit('t', pane())
     expect(window.data()).toEqual(['first'])
   })
 

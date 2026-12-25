@@ -4744,9 +4744,6 @@ function failureOfExit(terminalId: string, session: PtySession, exitCode: number
   })
 }
 
-/** Points an open live view at a terminal's new pane; set once the window's channels are up. */
-let followViewers: (terminalId: string, session: PtySession) => void = () => {}
-
 /** recordSpawn runs again for a REUSED session; the death is to be read once. */
 const exitWatched = new WeakSet<PtySession>()
 
@@ -4756,8 +4753,6 @@ function recordSpawn(terminalId: string, session: PtySession): void {
   agents.upsert(input)
   if (exitWatched.has(session)) return
   exitWatched.add(session)
-  // A pane that ended and was started again under an open view: the view goes on with the new one.
-  followViewers(terminalId, session)
   session.once('exit', (exitCode: number) => {
     if (session.wasDisposed) return
     const failure = failureOfExit(terminalId, session, exitCode)
@@ -12367,13 +12362,13 @@ function registerIpc(handlers: RestoreHandlers): void {
   // One viewer per terminal, following the terminal across its panes (pty-viewers.ts).
   const viewers = new PtyViewers<PtySession>({
     session: (terminalId) => ptys.get(terminalId),
+    onSpawn: (terminalId, listener) => ptys.onSpawn(terminalId, listener),
     acquire: (terminalId) => lazyTerminals.acquire(terminalId),
     ensure: (terminalId) => lazyTerminals.ensure(terminalId),
     release: (terminalId) => lazyTerminals.release(terminalId),
     subscribe: (terminalId) => sessionSync.subscribe(terminalId),
     unsubscribe: (terminalId) => sessionSync.unsubscribe(terminalId)
   })
-  followViewers = (terminalId, session) => viewers.follow(terminalId, session)
   ipcMain.handle('pty:attach', (event, terminalId: string) => viewers.attach(terminalId, event.sender))
   // The popout detaches on close; without this the forwarder would keep
   // serializing every output chunk to a channel nobody listens on.
