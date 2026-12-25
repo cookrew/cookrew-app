@@ -27,9 +27,9 @@ describe('widenedPath', () => {
     expect(wide.filter((dir) => dir === '/opt/homebrew/bin')).toHaveLength(1)
   })
 
-  it('leaves Windows alone', () => {
+  it('leaves the app’s own PATH alone on Windows; the installers’ folders there are for panes', () => {
     expect(widenedPath({ PATH: 'C:\\Windows' }, 'C:\\Users\\new', 'win32')).toBe('C:\\Windows')
-    expect(installerDirs('C:\\Users\\new', 'win32')).toEqual([])
+    for (const dir of installerDirs('C:\\Users\\new', 'win32')) expect(dir).toMatch(/^C:\\Users\\new\\/)
   })
 
   it('copes with no PATH at all', () => {
