@@ -207,6 +207,15 @@ export function turnRecordOfStreamBlock(
   mark: StreamMarkFields | undefined,
   final: boolean
 ): TurnRecord {
+  return withTurnMarks(bareTurnRecordOf(block, final), mark)
+}
+
+/**
+ * What the transcripts alone say of one block: a TurnRecord with nothing
+ * attached. A mark changes without its transcript, so a record that is kept
+ * (main/kept-turns.ts) is kept bare and takes its marks when it is answered.
+ */
+function bareTurnRecordOf(block: TraceBlock & StreamBlockExtras, final: boolean): TurnRecord {
   return {
     index: block.ordinal,
     prompt: block.prompt,
@@ -214,12 +223,32 @@ export function turnRecordOfStreamBlock(
     uuid: block.id,
     startedAt: block.startedAt,
     endedAt: block.endedAt,
-    ...(mark?.title !== undefined ? { title: mark.title } : {}),
-    ...(mark?.seenAt !== undefined ? { seenAt: mark.seenAt } : {}),
-    ...(mark?.anchor !== undefined ? { scrollLine: mark.anchor } : {}),
     ...(final ? { final: true } : {}),
     ...(final && block.outcome !== undefined ? { outcome: block.outcome } : {}),
     ...(final && block.failure !== undefined ? { failure: block.failure } : {})
+  }
+}
+
+/**
+ * A bare record with what its mark attaches, the fields in the order /turns
+ * has always written them. The ONE place a mark meets a turn record, so a
+ * record answered from the transcripts and one answered from what was kept
+ * cannot differ by a field.
+ */
+export function withTurnMarks(bare: TurnRecord, mark: StreamMarkFields | undefined): TurnRecord {
+  return {
+    index: bare.index,
+    prompt: bare.prompt,
+    reply: bare.reply,
+    ...(bare.uuid !== undefined ? { uuid: bare.uuid } : {}),
+    startedAt: bare.startedAt,
+    endedAt: bare.endedAt,
+    ...(mark?.title !== undefined ? { title: mark.title } : {}),
+    ...(mark?.seenAt !== undefined ? { seenAt: mark.seenAt } : {}),
+    ...(mark?.anchor !== undefined ? { scrollLine: mark.anchor } : {}),
+    ...(bare.final === true ? { final: true } : {}),
+    ...(bare.final === true && bare.outcome !== undefined ? { outcome: bare.outcome } : {}),
+    ...(bare.final === true && bare.failure !== undefined ? { failure: bare.failure } : {})
   }
 }
 
@@ -279,11 +308,13 @@ export function turnRecordsOfStream(
   marks: (identity: string) => StreamMarkFields | undefined,
   options: { total: number; tailFinal: boolean }
 ): TurnRecord[] {
-  return blocks.map((block) =>
-    turnRecordOfStreamBlock(
-      block,
-      marks(block.id),
-      block.ordinal < options.total ? true : options.tailFinal
-    )
-  )
+  return bareTurnRecordsOfStream(blocks, options).map((bare, at) => withTurnMarks(bare, marks(blocks[at].id)))
+}
+
+/** The same window as the transcripts alone give it: turnRecordsOfStream before a mark is attached. */
+export function bareTurnRecordsOfStream(
+  blocks: readonly (TraceBlock & StreamBlockExtras)[],
+  options: { total: number; tailFinal: boolean }
+): TurnRecord[] {
+  return blocks.map((block) => bareTurnRecordOf(block, block.ordinal < options.total ? true : options.tailFinal))
 }
