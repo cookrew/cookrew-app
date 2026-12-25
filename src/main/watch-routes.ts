@@ -284,7 +284,7 @@ export async function handleWatchClaim(
   const deviceId = typeof body.deviceId === 'string' ? body.deviceId.toLowerCase() : null
   const named = deviceId !== null && WATCH_ID.test(deviceId) && isDeviceKey(body.jwk) && (bridgedDeviceId === null || bridgedDeviceId === deviceId)
   const seal = named ? await host.seal?.offer(deviceId, { kty: 'OKP', crv: 'Ed25519', x: (body.jwk as DeviceKey).x }).catch(() => null) : null
-  respondJson(response, 200, { ok: true, token: claim.token, desktop: host.desktopName(), bases: host.bases(), ...(seal ? { seal } : {}) })
+  respondJson(response, 200, { ok: true, token: claim.token, addressKey: host.pairing.addressKey, desktop: host.desktopName(), bases: host.bases(), ...(seal ? { seal } : {}) })
   return true
 }
 
@@ -306,7 +306,7 @@ export function handleWatchRekey(response: http.ServerResponse, method: string, 
     return true
   }
   const token = host.pairing.rekey(presented)
-  respondJson(response, token === null ? 404 : 200, token === null ? { error: 'not found' } : { ok: true, token })
+  respondJson(response, token === null ? 404 : 200, token === null ? { error: 'not found' } : { ok: true, token, addressKey: host.pairing.addressKey })
   return true
 }
 
