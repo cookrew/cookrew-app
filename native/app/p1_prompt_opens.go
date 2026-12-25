@@ -15,6 +15,13 @@ func (s *Store) p1FoldedKeys(c *ui.Context) {
 	if s.promptShown() || c.FocusTakesText() || !clear {
 		return
 	}
+	if s.shellAlone() && s.term != nil {
+		// A shell has no box to open (shell_card.go): Enter goes back to its terminal.
+		if c.Shortcut(0, ui.KeyEnter) {
+			s.term.wantKeys = true
+		}
+		return
+	}
 	if c.Shortcut(0, ui.KeyEnter) && !c.ShortcutRepeated() {
 		s.openPrompt()
 		return

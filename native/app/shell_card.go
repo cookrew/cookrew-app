@@ -19,7 +19,7 @@ import (
 //     ⌘T; it starts in the folder of the agent in full, else the workspace's, and opens at once;
 //   - it is listed on the Shelf, over the artifacts, never on the Bench;
 //   - on a desk its view is the terminal alone, with the keyboard in it from the start: no prompt
-//     box, as under an artifact. A phone keeps the box, whose keys gain Tab and ⌃C;
+//     box, as under an artifact. On a phone too, over a row of keys (shell_keys.go);
 //   - left with `exit`, it says so, and the next key starts a new one in the same view
 //     (src/main/pty-viewers.ts).
 
@@ -48,19 +48,20 @@ func shelfTitle(artifacts, shells int) string {
 	return out
 }
 
-// shellMark is a shell's coin: a prompt in a box, d across.
+// shellMark is a shell's coin: a prompt in the round the other artifacts' coins have (stop_crew.go ·
+// coin), its ring and the size of its sign theirs too, d across.
 func shellMark(c *ui.Context, k Ink, d float32) ui.Element {
-	return ui.Box(c).Size(d, d).Shrink(0).Radius(k.R(d * 0.28)).Background(k.Ink).AlignItems(ui.Center).Justify(ui.Center).IgnoreInput(true).Children(func() {
-		ui.Text(c, "›_").Font(Mono).FontSize(d * 0.5).FontWeight(700).LineHeight(1).TextColor(k.Card).NoWrap()
+	return ui.Box(c).Size(d, d).Shrink(0).Radius(k.FaceR(d/2)).Background(k.Ink).Border(1.5, k.Paper).AlignItems(ui.Center).Justify(ui.Center).IgnoreInput(true).Children(func() {
+		ui.Text(c, "›_").Font(Mono).FontSize(d * 0.42).FontWeight(700).LineHeight(1).TextColor(k.Card).NoWrap()
 	})
 }
 
 // chatSideShell is a shell's row on the Shelf: its mark, its name and the folder it works in.
 func (s *Store) chatSideShell(c *ui.Context, k Ink, a FleetAgent, w float32) {
 	id := a.ID
-	row := ui.Row(c.Key("chat-shell-"+id)).Width(w).MinHeight(40).Padding(0, 6).AlignItems(ui.Center).Gap(7).Label("Open shell: " + a.Name)
+	row := ui.Row(c.Key("chat-shell-" + id)).Width(w).MinHeight(40).AlignItems(ui.Center).Gap(7).Label("Open shell: " + a.Name)
 	if s.full == id {
-		row.Radius(k.R(8)).InsetShadow(0, 0, 0, 1.5, k.Seal)
+		shelfRing(row, k)
 	}
 	tapFeel(row.OnClick(func() { s.openFull(id) }), k.Ink, 0)
 	s.agentHold(row, id, a.Name)

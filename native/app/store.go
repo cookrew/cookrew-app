@@ -404,6 +404,8 @@ type Store struct {
 	// chatNew is the head whose + is open under it: "" none, "bench" (a harness to make an
 	// agent on) or "shelf" (an artifact kind) — chat_side_new.go.
 	chatNew string
+	// shellFresh is a shell just made and opened, whose view takes the keyboard (shell_card.go).
+	shellFresh string
 	// chatRowH is each message row's measured height; only the rows in sight are built (agents_chat.go).
 	chatRowH map[string]float32
 	// loose is the chat page's words waiting for an @ (loose_words.go).

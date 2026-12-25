@@ -2,7 +2,6 @@ package app
 
 import (
 	"math"
-	"slices"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -298,7 +297,7 @@ type termTrayKey struct {
 }
 
 // trayWord is whether a tray key is drawn as its word, not a glyph.
-func trayWord(icon string) bool { return icon == "Esc" || icon == "Tab" || icon == "⌃C" }
+func trayWord(icon string) bool { return icon == "Esc" }
 
 // promptTrayShown is the tray's tools when shown: 📎, 🔊 and, with an agent in the box, its keys.
 func (s *Store) promptTrayShown(c *ui.Context, k Ink, to string, svc ui.Services, tray func(icon, label, tip string, ring bool, do func()) ui.Element) {
@@ -324,16 +323,12 @@ func (s *Store) promptTrayShown(c *ui.Context, k Ink, to string, svc ui.Services
 			ui.Box(c).Size(1, 18).Background(k.Hair2)
 			// The keys land on release, and a held one repeats (p8_term_keys.go · VoiceBar.tsx · TermKeys).
 			keys := []termTrayKey{
-				{"Esc", "Escape", termKey{"\x1b", false}},
-				{"key-left", "Arrow left", termKey{"\x1b[D", true}},
-				{"key-down", "Arrow down", termKey{"\x1b[B", true}},
-				{"key-up", "Arrow up", termKey{"\x1b[A", true}},
-				{"key-right", "Arrow right", termKey{"\x1b[C", true}},
-				{"paste", "Paste from the clipboard", termKey{"", false}},
-			}
-			if s.recordless(&FleetAgent{ID: to}) {
-				// A shell's own: a phone's keyboard has neither.
-				keys = slices.Insert(keys, 1, termTrayKey{"Tab", "Tab, complete", termKey{"\t", false}}, termTrayKey{"⌃C", "Control C, interrupt", termKey{"\x03", false}})
+				{"Esc", "Escape", termKey{seq: "\x1b", repeat: false}},
+				{"key-left", "Arrow left", termKey{seq: "\x1b[D", repeat: true}},
+				{"key-down", "Arrow down", termKey{seq: "\x1b[B", repeat: true}},
+				{"key-up", "Arrow up", termKey{seq: "\x1b[A", repeat: true}},
+				{"key-right", "Arrow right", termKey{seq: "\x1b[C", repeat: true}},
+				{"paste", "Paste from the clipboard", termKey{seq: "", repeat: false}},
 			}
 			for i, k := range keys {
 				tray(k.icon, k.label, k.label, false, nil).HandleInput(s.termKeyInput(to, i, k.key, svc))

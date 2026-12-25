@@ -270,7 +270,7 @@ func (s *Store) chatSideArtifact(c *ui.Context, k Ink, ws *FleetWorkspace, it ch
 	row := ui.Row(c.Key("chat-shelf-" + id)).Width(w).MinHeight(40).AlignItems(ui.Center).Gap(7).Label("Open artifact: " + it.t.Title)
 	hot := row.Hovered()
 	if s.shelfShown(it) {
-		row.Radius(k.R(8)).InsetShadow(0, 0, 0, 1.5, k.Seal) // open under the transcript beside it
+		shelfRing(row, k) // open under the transcript beside it
 	}
 	tapFeel(row.OnClick(func() { s.shelfPress(it) }), k.Ink, 0).Children(func() {
 		s.shelfRowFace(c, k, ws, it, w)
@@ -281,6 +281,13 @@ func (s *Store) chatSideArtifact(c *ui.Context, k Ink, ws *FleetWorkspace, it ch
 		if !it.pinned && !hot && !pin.Focused() {
 			pin.Opacity(0)
 		}
+	})
+}
+
+// shelfRing marks the row that is open: a ring round it, clear of its coin and of the words at its end.
+func shelfRing(row ui.Element, k Ink) {
+	row.Draw(func(p *ui.Painter, r ui.Rect) {
+		p.Stroke(ui.Rect{X: r.X - 5, Y: r.Y, W: r.W + 10, H: r.H}, k.Seal, k.R(8), 1.5)
 	})
 }
 

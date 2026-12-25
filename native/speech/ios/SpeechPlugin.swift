@@ -1,3 +1,4 @@
+import Accelerate // not used here: linked for core/h264dec, whose own cgo flags an iOS build leaves behind
 import AVFoundation
 import Foundation
 import Speech

@@ -102,6 +102,7 @@ func (r *termKeyRow) stop() {
 type termKey struct {
 	seq    string
 	repeat bool
+	press  func() // what a press does in place of sending seq (shell_keys.go)
 }
 
 // driveKey is TermKeys · drive: the gesture's step for the key at index i (its pointer).
@@ -114,7 +115,9 @@ func (s *Store) driveKey(to string, i int, key termKey, ev keyGestureEvent, svc 
 	}
 	menu := s.liveMenu(to) != nil
 	if res.Fire {
-		if key.seq == "" {
+		if key.press != nil {
+			key.press()
+		} else if key.seq == "" {
 			s.pasteKey(svc, to)
 		} else {
 			s.trayKey(to, key.seq)
@@ -136,7 +139,9 @@ func (s *Store) driveKey(to string, i int, key termKey, ev keyGestureEvent, svc 
 					return
 				case <-t.C:
 					s.update(func() {
-						if row.gen == gen {
+						if row.gen == gen && key.press != nil {
+							key.press()
+						} else if row.gen == gen {
 							s.typeKeys(to, seq)
 						}
 					})
