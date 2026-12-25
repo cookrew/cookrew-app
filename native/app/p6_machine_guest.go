@@ -128,7 +128,7 @@ func (s *Store) openGuest(g *p6Guest, door guestDoor, key string) {
 	ctx, cancel := context.WithCancel(s.ctx)
 	g.st, g.stop, g.state = st, cancel, "open"
 	s.p4WireGuest(g, st)
-	st.Run(ctx, &source.Remote{API: client}, s.update)
+	st.Run(ctx, source.GuestMachine(client), s.update)
 }
 
 // remoteSnapshotCopy is another machine's fleet as runAccount last read it, copied (a guest's

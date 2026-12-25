@@ -3,6 +3,9 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
 
 	"github.com/cookrew/cookrew-app/native/core/source"
 )
@@ -50,7 +53,8 @@ type Host struct {
 	PickFolder func() (string, error)
 	// PickToSend picks on this device and reads the picks here (a phone's photos,
 	// a page's file input): the bytes are saved on the machine, whose paths go
-	// into the draft.
+	// into the draft. Where a device has only its dialog, a machine that is not
+	// this device gets the dialog's picks read here the same way (pickToSend).
 	PickToSend func(ctx context.Context) ([]PickedFile, error)
 	// Ear is this device's own recognizer (a phone's); nil where the machine's ear hears.
 	Ear PhoneEar
@@ -160,11 +164,16 @@ func (h *Host) Wire(st *Store, d Door) {
 		// A machine away from this device: named, and reached over a relay.
 		st.MachineID = d.MachineID
 		st.PathRelayed, st.PathMachines, st.PathDesktop = true, true, d.Name
+		if d.Kind == DoorMachine {
+			// The paperclip: this device's picks, read here and saved there. A member's
+			// room takes words only (its door carries no attachment; pickFiles says so).
+			st.PickToSend = h.pickToSend()
+		}
 		if d.Inside != nil {
 			h.wireInside(st, d)
 			return
 		}
-		st.Native, st.PickToSend, st.PhoneEar = h.Native, h.PickToSend, h.Ear
+		st.Native, st.PhoneEar = h.Native, h.Ear
 		if d.Kind == DoorRoom {
 			return // sessionGaps: room-account
 		}
@@ -200,6 +209,53 @@ func (h *Host) wireInside(st *Store, d Door) {
 	}
 	st.pane.scope = scope                  // its panes are kept in the window's prefs, under the machine (artifact_pane.go)
 	st.Native = d.Inside.awayNative(scope) // its file artifacts show their page in the window's web views (native_away.go)
+}
+
+// pickToSend is the paperclip of a machine that is not this device: the device's own
+// reader of its picks where it has one, else its file dialog with the picks read here.
+func (h *Host) pickToSend() func(context.Context) ([]PickedFile, error) {
+	if h.PickToSend != nil {
+		return h.PickToSend
+	}
+	if h.PickFiles != nil {
+		return pickedFromDisk(h.PickFiles)
+	}
+	return nil
+}
+
+// pickedFromDisk reads what this device's file dialog picked, for a machine whose disk is
+// not this device's: the bytes are saved there, as a phone's picks are. A file the machine
+// would not save anyway (maxAttachmentBytes) is refused in the file's words before it is read.
+func pickedFromDisk(pick func() ([]string, error)) func(context.Context) ([]PickedFile, error) {
+	return func(ctx context.Context) ([]PickedFile, error) {
+		paths, err := pick()
+		if err != nil {
+			return nil, err
+		}
+		out := make([]PickedFile, 0, len(paths))
+		for _, path := range paths {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			info, err := os.Stat(path)
+			if err != nil {
+				return nil, err
+			}
+			name := filepath.Base(path)
+			if info.IsDir() {
+				return nil, fmt.Errorf("%s is a folder; only files are attached", name)
+			}
+			if info.Size() > maxAttachmentBytes {
+				return nil, fmt.Errorf("%s is %s; attachments stop at %s", name, megabytes(int(info.Size())), megabytes(maxAttachmentBytes))
+			}
+			data, err := os.ReadFile(path)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, PickedFile{Name: name, Data: data})
+		}
+		return out, nil
+	}
 }
 
 // hostOf is the host a store was wired by; a store made by hand (a test's) has

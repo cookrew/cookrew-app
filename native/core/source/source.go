@@ -275,6 +275,10 @@ type Remote struct {
 	// RoomLoose: a room member's app on the room's sandbox. Its Active-board words go through the
 	// room's message routes, the only ones a member's pass opens (loose.go · roomLoose*).
 	RoomLoose bool
+	// BodyMax is the most one request's body may be on this road, 0 where the road carries what
+	// the machine saves (the desktop's guest door takes GuestBodyMax): an attachment over it is
+	// refused in the file's words before it leaves (AttachLimit).
+	BodyMax int
 
 	mu         sync.Mutex
 	seat       string

@@ -33,6 +33,9 @@ import (
 // errMemberKeys is why a member's key went nowhere: a room's LIVE terminal is the owner's to type into.
 var errMemberKeys = errors.New("the room’s terminal is read-only here: say it in the box instead")
 
+// errMemberFiles is the paperclip in a member's room: the room carries a member's words, no file.
+const errMemberFiles = "A room takes words only: files cannot be attached here."
+
 // roomDoorSource is a source that reaches main's room door (the desktop's, over the owner link).
 type roomDoorSource interface {
 	RoomDoor() http.RoundTripper

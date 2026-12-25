@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"math"
 	"net/http"
 	"net/url"
 
@@ -125,6 +126,15 @@ func (o *Owner) SaveAttachment(ctx context.Context, name string, data []byte) (s
 // AttachLimit is the most bytes SaveAttachment carries: they cross as base64 in one line
 // of the owner link (ownerlink.MaxLine), a little kept for the frame around them.
 func (o *Owner) AttachLimit() int { return (ownerlink.MaxLine - 64*1024) / 4 * 3 }
+
+// AttachLimit is the most bytes SaveAttachment carries on this road: its body's cap less the
+// room a request's head takes, or no cap of the road's own.
+func (r *Remote) AttachLimit() int {
+	if r.BodyMax <= 0 {
+		return math.MaxInt
+	}
+	return r.BodyMax - 64*1024
+}
 
 func (o *Owner) ListenAvailable(ctx context.Context) (bool, error) {
 	v, err := o.Link.Invoke(ctx, "listen:available")

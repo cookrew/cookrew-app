@@ -401,14 +401,21 @@ func (s *Store) pickFiles(to string) {
 	if s.pr.attaching > 0 {
 		return
 	}
+	if s.member != nil {
+		// A member's words go to the room's agent through the room, whose door carries no
+		// file: said at the press, on every device alike, not after a file was picked.
+		s.promptError(errMemberFiles)
+		return
+	}
 	if s.PickFiles == nil && s.PickToSend != nil {
-		// A phone (owner 12-09, S24: the paperclip said the window had no dialog): the
-		// picks are saved on the agents' machine and their paths go into the draft.
+		// A machine that is not this device (a phone's, owner 12-09, S24: the paperclip said
+		// the window had no dialog; a machine entered on the desktop): the picks are read
+		// here, saved on the agents' machine, and their paths there go into the draft.
 		go func() {
 			picked, err := s.PickToSend(s.ctx)
 			s.update(func() {
 				if err != nil {
-					s.promptError("Could not open the photo picker: " + err.Error())
+					s.promptError("Could not attach: " + err.Error())
 					return
 				}
 				if len(picked) == 0 {

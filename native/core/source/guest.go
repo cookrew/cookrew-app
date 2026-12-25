@@ -57,8 +57,8 @@ func (o *Owner) GuestBoot(ctx context.Context, machineID string) (string, error)
 // GuestTransport is the guest's calls through main's door, as an http.RoundTripper.
 type GuestTransport struct{ Owner *Owner }
 
-// guestBodyMax is what the door takes as a request's body.
-const guestBodyMax = 8 << 20
+// GuestBodyMax is what the door takes as a request's body (machine-guest.ts · GUEST_ASK_BODY_MAX).
+const GuestBodyMax = 8 << 20
 
 // ErrGuestCall is the door saying the call failed before an answer (its {t:error}).
 var ErrGuestCall = errors.New("source: the guest's call failed")
@@ -75,12 +75,12 @@ func (o *Owner) doorTrip(req *http.Request, scheme, channel string) (*http.Respo
 	}
 	var body []byte
 	if req.Body != nil {
-		b, err := io.ReadAll(io.LimitReader(req.Body, guestBodyMax+1))
+		b, err := io.ReadAll(io.LimitReader(req.Body, GuestBodyMax+1))
 		req.Body.Close()
 		if err != nil {
 			return nil, err
 		}
-		if len(b) > guestBodyMax {
+		if len(b) > GuestBodyMax {
 			return nil, errors.New("source: the guest's request is too large")
 		}
 		body = b
@@ -234,6 +234,12 @@ func (b *guestBody) Close() error {
 
 // GuestDoor is the guest's door as a transport (the desktop's: main over the owner link).
 func (o *Owner) GuestDoor() http.RoundTripper { return GuestTransport{o} }
+
+// GuestMachine is another machine of the account as a source, on a client that rides the
+// guest's door: made here, so what the door carries at most is said with it.
+func GuestMachine(client *api.Client) *Remote {
+	return &Remote{API: client, BodyMax: GuestBodyMax}
+}
 
 // ANOTHER ACCOUNT'S ROOM, DRAWN IN THIS WINDOW (main/room/room-guest-door.ts;
 // owner 2026-12-10: a member sees the room as the owner's app draws it). The

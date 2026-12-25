@@ -119,11 +119,12 @@ const (
 	gapInside = "inside a window: the window's own store has it"
 	// A member reads another account's room: nothing of this account's is ordered or opened from inside it.
 	gapRoom = "a member's room is another account's"
+	// A member's words go to the room's agent through the room, whose door carries no file (pickFiles says so).
+	gapRoomWords = "a room takes a member's words only"
 	// The Devices level is no machine: it has no page, no prompt box and no terminal of its own.
 	gapDevices = "the Devices level is no machine"
 
 	// NOT YET: differences with no reason but that nobody wired them. Each is a line of work.
-	todoInsidePick  = "TODO: a machine entered on the desktop has no paperclip"
 	todoInsideEar   = "TODO: a machine entered on the desktop has no ear"
 	todoInsideKept  = "TODO: a machine entered on the desktop keeps nothing of it between visits"
 	todoRoomAccount = "TODO: a member's room on the console drops the account's avatar and its rows"
@@ -162,11 +163,11 @@ var sessionGaps = map[string]map[string]string{
 		"Skin": gapSkin, "KeepSkin": gapSkin,
 		"OpenMachine": gapInside, "OpenMachineAt": gapInside, "MoreMachines": gapInside, "OpenRoom": gapInside,
 		"Account": gapInside, "Fullscreen": gapInside, "Clouds": gapInside, "Rooms": gapInside,
-		"PickToSend": todoInsidePick, "Ear": todoInsideEar,
+		"Ear":  todoInsideEar,
 		"Kept": todoInsideKept, "RunKept": todoInsideKept,
 	},
 	"room": {
-		"PickFiles": gapPaths, "PickFolder": gapPaths,
+		"PickFiles": gapPaths, "PickFolder": gapPaths, "PickToSend": gapRoomWords,
 		"Skin": gapSkin, "KeepSkin": gapSkin,
 		"OpenMachineAt": gapRoom, "MoreMachines": gapRoom, "OpenRoom": gapRoom, "Clouds": gapRoom, "Rooms": gapRoom,
 		"OpenMachine": todoRoomAccount, "Account": todoRoomAccount, "Fullscreen": todoRoomAccount,
@@ -177,7 +178,7 @@ var sessionGaps = map[string]map[string]string{
 		"Skin": gapSkin, "KeepSkin": gapSkin,
 		"OpenMachine": gapInside, "OpenMachineAt": gapInside, "MoreMachines": gapInside, "OpenRoom": gapInside,
 		"Account": gapInside, "Fullscreen": gapInside, "Clouds": gapInside, "Rooms": gapInside,
-		"PickToSend": todoInsidePick, "Ear": todoInsideEar,
+		"PickToSend": gapRoomWords, "Ear": todoInsideEar,
 		"Kept": todoRoomKept, "RunKept": todoRoomKept,
 	},
 	"devices": {
