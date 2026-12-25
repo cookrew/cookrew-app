@@ -128,3 +128,56 @@ describe('GET /api/health/profile', () => {
     expect(answer.status).toBe(403)
   })
 })
+
+/**
+ * GET /api/health/heap — what holds the heap, by the function that allocated
+ * it (heap-sites.ts). Behind the read gate, and for this Mac alone.
+ */
+describe('GET /api/health/heap', () => {
+  const cleanup: Array<() => void> = []
+  afterEach(() => {
+    for (const run of cleanup.splice(0)) run()
+  })
+
+  const startApi = async (): Promise<number> => {
+    const deps = { pairingToken: PAIRING, wallToken: WALL } as unknown as MobileApiDeps
+    const server = http.createServer((request, response) => {
+      const url = new URL(request.url ?? '/', `http://${request.headers.host}`)
+      void handleMobileApi(request, response, url, deps).then((handled) => {
+        if (!handled) response.writeHead(404).end()
+      })
+    })
+    cleanup.push(() => server.close())
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    return (server.address() as net.AddressInfo).port
+  }
+
+  const get = async (port: number, headers: Record<string, string>, query = '') => {
+    const response = await fetch(`http://127.0.0.1:${port}/api/health/heap${query}`, { headers })
+    return { status: response.status, body: (await response.json()) as Record<string, unknown> }
+  }
+
+  it('is refused without a token', async () => {
+    expect((await get(await startApi(), {})).status).toBe(401)
+  })
+
+  it('is refused to a phone on the relay bridge', async () => {
+    const answer = await get(await startApi(), { authorization: `Bearer ${PAIRING}`, [RELAY_MARKER]: '1' })
+    expect(answer.status).toBe(403)
+  })
+
+  it('answers this Mac with the sites and their kilobytes, from the first ask on, until told to stop', async () => {
+    const port = await startApi()
+    const paired = { authorization: `Bearer ${PAIRING}` }
+    const first = await get(port, paired)
+    expect(first.status).toBe(200)
+    expect(Array.isArray(first.body.self)).toBe(true)
+    expect(Array.isArray(first.body.total)).toBe(true)
+    const again = await get(port, paired)
+    expect(again.body.sampledForMs).toBeGreaterThanOrEqual(first.body.sampledForMs as number)
+    const stopped = await get(port, paired, '?stop=1')
+    expect(stopped.status).toBe(200)
+    expect(Array.isArray(stopped.body.total)).toBe(true)
+    expect((await get(port, paired, '?stop=1')).body).toEqual({ error: 'no sampling was running' })
+  })
+})

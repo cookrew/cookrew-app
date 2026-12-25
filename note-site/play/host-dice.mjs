@@ -2,7 +2,7 @@
 // 吹牛骰子 (liar's dice), a preset game of cookrew.dev/play, hosted by an agent with the Cookrew
 // host kit: the rules, the AI players and the loop. Its page is dice.page (drawn with three.js).
 //
-//   node host-dice.mjs --origin https://note.cookrew.dev --kit ./host-kit.mjs --file ./table.json --ticket ./ticket.html --result ./result.html
+//   node host-dice.mjs --origin http://127.0.0.1:<port>/t --kit ./host-kit.mjs --file ./table.json --ticket ./ticket.html --result ./result.html
 //
 // Everyone shakes five dice under a cup and sees only their own. In turn, each says how many of
 // one face there are under ALL the cups ("5 个 4"; a 1 counts as any face), always more than the
@@ -219,6 +219,6 @@ export async function hostDice({ origin, kit, file, ticket, result, signal, opti
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const arg = (name) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : undefined }
-  hostDice({ origin: arg('origin') ?? 'https://note.cookrew.dev', kit: pathToFileURL(arg('kit') ?? './host-kit.mjs').href, file: arg('file') ?? './dice-table.json', ticket: arg('ticket'), result: arg('result') })
+  hostDice({ origin: arg('origin') ?? process.env.COOKREW_TABLES ?? (process.stderr.write('give --origin: the address of your Cookrew TODO board without its path, plus /t (http://127.0.0.1:<port>/t)\n'), process.exit(2)), kit: pathToFileURL(arg('kit') ?? './host-kit.mjs').href, file: arg('file') ?? './dice-table.json', ticket: arg('ticket'), result: arg('result') })
     .catch((error) => { process.stderr.write(`${error.message}\n`); process.exit(1) })
 }

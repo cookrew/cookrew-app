@@ -39,3 +39,44 @@ export function staleAgentIds(input: LivenessInput): string[] {
     .filter((e) => e.active && !input.live.has(e.id) && !input.exempt?.has(e.id))
     .map((e) => e.id)
 }
+
+/** What one sweep asks (index.ts wires the registry, the PTYs and the multiplexer). */
+export interface LivenessSweep {
+  /** The registry as it is. Read when the listing is asked for, and again when it has answered. */
+  entries: () => readonly AgentRegistryEntry[]
+  /** Every session the multiplexer holds. REJECTS when the multiplexer could not be read. */
+  sessions: () => Promise<ReadonlySet<string>>
+  /** Whether the app holds a PTY for this agent itself. */
+  attached: (id: string) => boolean
+  sessionNameFor: (id: string) => string
+  exempt?: (entry: AgentRegistryEntry) => boolean
+}
+
+/**
+ * One sweep's stale ids, the listing asked for beside the main thread.
+ *
+ * A LISTING THAT COULD NOT BE READ REJECTS HERE, and nothing is marked: the
+ * blindness rule above. The sweep used to take the multiplexer's lenient
+ * listing, which answers "no sessions" when herdr timed out or answered
+ * nonsense, and every agent the app held no PTY for went offline on it.
+ *
+ * An agent that became active while the listing was on its way is not in it,
+ * so this listing does not judge it; the next sweep does.
+ */
+export async function sweepStaleAgents(sweep: LivenessSweep): Promise<string[]> {
+  const asked = new Set(
+    sweep
+      .entries()
+      .filter((e) => e.active)
+      .map((e) => e.id)
+  )
+  const sessions = await sweep.sessions()
+  const entries = sweep.entries()
+  const live = new Set(
+    entries
+      .filter((e) => !asked.has(e.id) || sweep.attached(e.id) || sessions.has(sweep.sessionNameFor(e.id)))
+      .map((e) => e.id)
+  )
+  const exempt = new Set(entries.filter((e) => sweep.exempt?.(e) === true).map((e) => e.id))
+  return staleAgentIds({ entries, observable: true, live, exempt })
+}

@@ -18,7 +18,10 @@ import { enterApiHost } from '../../registry/src/api-host'
 import { createAppsAuth } from '../../registry/src/apps-auth'
 import { handleAppsEdge, type AppsEdgeDeps } from '../../registry/src/apps-edge'
 import type { V2Identity } from '../../registry/src/v2-http'
+import { appsPolicy, noteApp, tableApp, TABLE_APP_PATH, TABLE_FRAME_PATH, TABLE_FRAME_POLICY } from '../../registry/src/site-static'
 import { createAppBoard, type RemoteBoard } from '../../src/main/app-board-remote'
+import { createAppTables, type AppTables } from '../../src/main/app-table-remote'
+import { isPageType } from '../../relay/src/canvas-policy'
 import { relayedRequest } from '../../src/main/host-gate'
 import { RELAY_MARKER } from '../../src/main/relay-base'
 import { appResourceFor, type AppAccessClaims } from '../../src/shared/app-access'
@@ -40,6 +43,11 @@ export interface StageComputer {
   dispatchAnswer: { status: number; body: Record<string, unknown> }
   readonly note: ReturnType<typeof createLocalNoteServer>
   readonly port: number
+  /**
+   * Opens this computer's doors to the tables an agent hosts on it, and answers where scripts here
+   * reach its own Note server (the host of a table, its agent players). The Note server listens for it.
+   */
+  hostTables(): Promise<string>
 }
 
 export interface Stage {
@@ -106,15 +114,33 @@ export async function startCoboardStage(): Promise<Stage> {
         id: a.id,
         agent: { state: 'idle', harness: 'claude', role: null, orch: false, workspace: w.name, turns: 0, since: null, tail: null, ask: null, ...a.agent } as NoteAgent
       }))]))
+      // The tables an agent hosts on this computer (src/main/app-table-remote.ts), behind its two doors.
+      let tables: AppTables | null = null
       const note = createLocalNoteServer({
         data: path.join(dir, spec.id),
         assets: path.resolve('note-site'),
+        tables: (request, response, url) => tables?.local(request, response, url) ?? false,
         agentIds: (doc) => Object.fromEntries((crew.get(doc) ?? []).map((a) => [a.agent.name, a.id])),
         agents: (doc) => (crew.get(doc) ?? []).map((a) => a.agent)
       })
       const computer: StageComputer = {
         id: spec.id, name: spec.name, online: true, owner: spec.person, person: spec.person, crew, dispatched: [], dispatchAnswer: { status: 202, body: { id: 'd-1' } },
-        boards: spec.workspaces.map((w) => ({ id: w.id, doc: w.doc, name: w.name })), note, port: 0
+        boards: spec.workspaces.map((w) => ({ id: w.id, doc: w.doc, name: w.name })), note, port: 0,
+        hostTables: async () => {
+          const local = `http://127.0.0.1:${note.listening ? (note.address() as { port: number }).port : await listen(note)}`
+          tables ??= createAppTables({
+            person: () => computer.person,
+            resource: () => appResourceFor(api, 'table'),
+            signed: async (token) => signedHere(token),
+            relayed: (request) => relayedRequest(request),
+            directory: path.join(dir, `${spec.id}-tables`),
+            machine: () => computer.id,
+            page: `${site}${TABLE_APP_PATH}`,
+            local: () => local,
+            now: () => stage.now || Date.now()
+          })
+          return local
+        }
       }
       const appBoard = createAppBoard({
         person: () => computer.person,
@@ -134,6 +160,7 @@ export async function startCoboardStage(): Promise<Stage> {
       const server = http.createServer((request, response) => {
         const url = new URL(request.url ?? '/', 'http://computer.local')
         if (url.pathname.startsWith('/api/apps/note/')) return void appBoard(request, response, url)
+        if (url.pathname.startsWith('/api/apps/table/')) return void tables?.web(request, response, url)
         response.writeHead(404).end()
       })
       servers.push(server)
@@ -170,7 +197,10 @@ export async function startCoboardStage(): Promise<Stage> {
           headers: { [RELAY_MARKER]: '1', ...(request.headers.authorization ? { authorization: request.headers.authorization } : {}), ...(sent.length ? { 'content-type': 'application/json' } : {}) },
           ...(sent.length ? { body: sent.toString('utf8') } : {})
         })
-        response.writeHead(answer.status, { 'content-type': answer.headers.get('content-type') ?? 'application/octet-stream', 'cache-control': 'private, no-store' })
+        const type = answer.headers.get('content-type') ?? 'application/octet-stream'
+        // As the relay does (relay/src/canvas.ts): an API's answers are carried, a page is refused.
+        if (isPageType(type)) { response.writeHead(502, { 'content-type': 'application/json' }); return void response.end(JSON.stringify({ error: 'not_an_api' })) }
+        response.writeHead(answer.status, { 'content-type': type, 'cache-control': 'private, no-store' })
         response.end(Buffer.from(await answer.arrayBuffer()))
       })()
       return true
@@ -188,6 +218,16 @@ export async function startCoboardStage(): Promise<Stage> {
     if (module) {
       response.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8' })
       return void response.end(readFileSync(`note-site/${module}.mjs`))
+    }
+    // A hosted table's shell and its frame, under the very policies the site ships them with (site-static.ts).
+    if (url.pathname === TABLE_APP_PATH) {
+      const table = tableApp({ auth, api })
+      response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': appsPolicy(noteApp({ auth, api }).policy, table.script) })
+      return void response.end(table.page)
+    }
+    if (url.pathname === TABLE_FRAME_PATH) {
+      response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': TABLE_FRAME_POLICY })
+      return void response.end(tableApp({ auth, api }).frame)
     }
     if (url.pathname === '/app/note/agents.txt') {
       response.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' })

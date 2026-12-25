@@ -8,9 +8,12 @@ import (
 )
 
 // attachDeskWindow and attachDeskGlobal: a page has no window, tray,
-// notifications or links to bind; its machine tells it what changed.
-func attachDeskWindow(*mygo.Window, *app.Store) {}
-func attachDeskGlobal(*app.Store)               {}
+// notifications or links to bind; its machine tells it what changed. Its full
+// screen is the browser's, which an artifact's full screen takes (app/art_full.go).
+func attachDeskWindow(w *mygo.Window, store *app.Store) {
+	app.PageFullscreenTo(store, func(fn func()) { w.Update(fn) })
+}
+func attachDeskGlobal(*app.Store) {}
 
 // cookrewMenu: a page has no menu bar.
 func cookrewMenu(_, _ func()) *mygo.Menu { return nil }

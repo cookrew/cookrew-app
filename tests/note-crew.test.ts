@@ -19,12 +19,16 @@ const card = (patch: Partial<TerminalNodeData>): TerminalNodeData => ({
 const activity = (patch: Partial<TerminalActivity>): TerminalActivity => ({ terminalId: 't1', agent: true, phase: 'idle', turnCount: 0, glance: null, reply: null, ...patch }) as TerminalActivity
 
 describe('the crew the sheet shows', () => {
-  it('says each agent by state: no live pane is offline, whatever its last phase', () => {
+  it('says each agent by state: only one at rest is offline without a mirror, as after a restart', () => {
     expect(noteState(activity({ phase: 'waiting' }), true)).toBe('waiting')
     expect(noteState(activity({ phase: 'thinking' }), true)).toBe('working')
     expect(noteState(activity({ phase: 'replied' }), true)).toBe('replied')
     expect(noteState(undefined, true)).toBe('idle')
-    expect(noteState(activity({ phase: 'thinking' }), false)).toBe('offline')
+    expect(noteState(activity({ phase: 'thinking' }), false)).toBe('working')
+    expect(noteState(activity({ phase: 'waiting' }), false)).toBe('waiting')
+    expect(noteState(activity({ phase: 'replied' }), false)).toBe('replied')
+    expect(noteState(activity({ phase: 'idle' }), false)).toBe('offline')
+    expect(noteState(undefined, false)).toBe('offline')
   })
 
   it("keeps what the Board's rows carried: harness, ORCH, role, turns, since, latest output, what it waits on", () => {
@@ -45,7 +49,7 @@ describe('the crew the sheet shows', () => {
   it('says one short line, and nothing for an offline pane', () => {
     expect(oneLine('a'.repeat(400))?.length).toBe(NOTE_TEXT_MAX)
     expect(oneLine('  \n ')).toBeNull()
-    const [off] = noteCrew([card({})], { workspace: 'W', activity: () => activity({ phase: 'waiting', glance: { status: 'x', tools: [], message: 'y' } }), live: () => false, since: () => null })
+    const [off] = noteCrew([card({})], { workspace: 'W', activity: () => activity({ phase: 'idle', glance: { status: 'x', tools: [], message: 'y' } }), live: () => false, since: () => null })
     expect(off).toMatchObject({ state: 'offline', tail: null, ask: null })
   })
 

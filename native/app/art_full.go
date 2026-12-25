@@ -14,8 +14,9 @@ import "github.com/egoist/mygo/ui"
 // window and takes the Mac window with it exactly as this Mac's own artifact does. Before, such
 // a store drew it inside its own box, under the window's bar and beside its dock.
 
-// WindowFull is the window's own full screen, where the shell has one (a desk's window); nil on a
-// phone and in the web console, where the artifact fills the window alone.
+// WindowFull is the window's own full screen, where the shell has one: a desk's window, and a
+// browser's page where the browser lets a page take the screen (pageWindowFull). Nil in the
+// phone app, whose window is the whole screen already: there the artifact fills it alone.
 type WindowFull struct {
 	// Set asks the window into full screen, or out of it. It returns at once.
 	Set func(on bool)
@@ -81,8 +82,44 @@ func (s *Store) artFullOf(c *ui.Context, k Ink, t thing, card *Card, w, h float3
 	return true
 }
 
-// goFull puts the card in true full screen.
-func (s *Store) goFull(card Card) { s.chromeFor(card).full = true }
+// goFull puts the card in true full screen. The window is asked now, not a frame later: a
+// browser gives a page its full screen only inside the person's own press.
+func (s *Store) goFull(card Card) {
+	s.chromeFor(card).full = true
+	s.dockOwner().syncWindowFull(true)
+}
+
+// pageWindowFull is a browser page's own full screen (fs) as the window's: an artifact's full
+// screen takes the page there, as a desk's window is taken, and gives it back. Nil where the
+// browser offers none (an iPhone's, a page installed and full screen already) or there is no
+// page (the phone app). A press the browser refuses leaves the artifact over the page alone.
+func pageWindowFull(fs PageFullscreen) *WindowFull {
+	if fs == nil || !fs.Offered() {
+		return nil
+	}
+	return &WindowFull{Set: func(on bool) {
+		if fs.On() != on {
+			fs.Toggle()
+		}
+	}}
+}
+
+// PageFullscreenTo gives s the page's own full screen for its artifacts': a machine's own page
+// in a browser, which is no console (the console wires each machine's store itself). update
+// runs what it is given on the UI thread.
+func PageFullscreenTo(s *Store, update Updater) {
+	fs := consolePageFullscreen()
+	update(func() { s.WinFull = pageWindowFull(fs) })
+	if w, ok := fs.(PageFullWatch); ok {
+		w.Watch(func(on bool) { update(func() { s.WindowFullChanged(on) }) })
+	}
+}
+
+// PageFullWatch is a page's full screen that tells when the page enters or leaves it, however
+// it did: Esc in a browser's full screen leaves it without a key reaching the page.
+type PageFullWatch interface {
+	Watch(changed func(on bool))
+}
 
 // browserFullView is the artifact in true full screen, drawn after the stage. One that no card
 // shows any more (its card closed, its workspace left) ends. A store nested in another's window

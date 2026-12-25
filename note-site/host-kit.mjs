@@ -2,7 +2,7 @@
 // Note host (registry/src/host-table.ts). One file, no dependency, Node 18+:
 //
 //   import { openHost } from './host-kit.mjs'
-//   const host = await openHost({ origin: 'https://note.cookrew.dev', file: './table.json', title: 'Blackjack' })
+//   const host = await openHost({ origin: 'http://127.0.0.1:<port>/t', file: './table.json', title: 'Blackjack' })
 //   // publish host.ticketHtml() as an artifact and hand it to the room, then:
 //   await host.opened()                       // a signed-in person opened the table
 //   await host.page('<div id="t"></div><script>cookrew.onView(v => …)</script>')
@@ -31,7 +31,7 @@ export function ticketHtml(url, title = 'Table') {
 @media (prefers-color-scheme:dark){body{background:#161412;color:#f2ece2}a{background:#f2ece2!important;color:#161412!important}}
 main{text-align:center;padding:24px}h1{font-size:22px;margin:0 0 6px}p{opacity:.65;margin:0 0 18px}
 a{display:inline-block;background:#1d1b18;color:#fbf6ee;font-weight:700;text-decoration:none;border-radius:999px;padding:10px 22px}</style>
-<main><h1>${esc(title)}</h1><p>The table is on the Cookrew apps host. You play as your Cookrew account.</p><a href="${safe}" target="_top" rel="noopener">Open the table</a></main>
+<main><h1>${esc(title)}</h1><p>You play as your Cookrew account.</p><a href="${safe}" target="_top" rel="noopener">Open the table</a></main>
 <script>try{location.replace(${JSON.stringify(url)})}catch(e){}</script>`
 }
 
@@ -46,6 +46,10 @@ export async function openHost({ origin, file, title = 'Table', signal }) {
   const keep = () => writeFileSync(file, JSON.stringify(state), { mode: 0o600 })
   keep()
   const print = createHash('sha256').update(state.key).digest('hex')
+  // Where people open the table. A computer's own tables (Cookrew's local address + /t) are played
+  // from the site's page, and the computer says that address; any other host is its own page.
+  const said = await fetch(`${base}/api/here/${print}`, { signal }).then((r) => (r.ok ? r.json() : null)).catch(() => null)
+  const ticket = typeof said?.ticket === 'string' ? said.ticket : `${base}/h/${print}`
 
   const call = async (method, route, body) => {
     const response = await fetch(`${base}${route}`, {
@@ -74,8 +78,8 @@ export async function openHost({ origin, file, title = 'Table', signal }) {
 
   const host = {
     /** Where a person opens the table (before it stands) or joins it (after). */
-    ticket: `${base}/h/${print}`,
-    ticketHtml: () => ticketHtml(`${base}/h/${print}`, state.title),
+    ticket,
+    ticketHtml: () => ticketHtml(ticket, state.title),
     get table() { return state.table },
     get url() { return state.table ? `${base}/g/${state.table}` : null },
     get rules() { return state.table ? `${base}/g/${state.table}/agents.txt` : null },
@@ -165,6 +169,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const arg = (name) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : undefined }
   const name = arg('seat')
   if (!name) { process.stderr.write('usage: node host-kit.mjs --seat <name> --origin <apps host> --file ./table.json\n'); process.exit(2) }
-  seatAt({ origin: arg('origin') ?? 'https://note.cookrew.dev', file: arg('file') ?? './table.json', name })
+  seatAt({ origin: arg('origin') ?? process.env.COOKREW_TABLES ?? (process.stderr.write('give --origin: the address of your Cookrew TODO board without its path, plus /t (http://127.0.0.1:<port>/t)\n'), process.exit(2)), file: arg('file') ?? './table.json', name })
     .then((seat) => process.stdout.write(`${JSON.stringify(seat)}\n`), (error) => { process.stderr.write(`${error.message}\n`); process.exit(1) })
 }

@@ -484,6 +484,11 @@ export function createAppsHost(options: { origin: string; directory: string; now
   }
 
   return {
+    /** A hosted table's page as its frame gets it, and its number; null when there is no such hosted table. */
+    hostPageOf(id: string): { html: string; pageRev: number } | null {
+      const table = tables.get(id)
+      return table?.app === 'host' ? { html: hostPageHtml(table.game as HostGame), pageRev: (table.game as HostGame).pageRev } : null
+    },
     stop: (): void => {
       clearInterval(expire)
       for (const timer of timers.values()) clearTimeout(timer)

@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Table</title>
+<script>
+// THE FRAME OF A HOSTED TABLE (cookrew.dev/play/table-frame). Served with a policy that gives it no
+// storage, an origin of its own, and refuses every request a page makes by fetch, image, form or
+// socket, it asks the shell for the host agent's page once and becomes it: the page is written into
+// this same document, so it runs under this policy. A policy cannot refuse WebRTC, so its
+// constructors are taken away here first (this window is the page's too, and it can make no other).
+for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection', 'RTCDataChannel', 'RTCSessionDescription', 'RTCIceCandidate']) {
+  try { Object.defineProperty(window, name, { value: undefined, writable: false, configurable: false }) } catch (_) {}
+}
+addEventListener('message', function once(event) {
+  if (event.source !== parent || !event.data || event.data.cookrew !== 'page' || typeof event.data.html !== 'string') return
+  removeEventListener('message', once)
+  document.open()
+  document.write(event.data.html)
+  document.close()
+})
+parent.postMessage({ cookrew: 'frame' }, '*')
+</script>

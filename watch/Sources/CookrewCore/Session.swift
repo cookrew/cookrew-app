@@ -102,6 +102,13 @@ public struct SessionShelf: Codable, Equatable, Sendable {
     entries[at].sealRekeyed = true
   }
 
+  /** This machine said where it is now. The key stays, whatever name it goes by. */
+  public mutating func readdress(_ key: String, bases: [Base]) {
+    guard let at = entries.firstIndex(where: { $0.key == key }) else { return }
+    let was = entries[at]
+    entries[at] = Entry(key: was.key, desktop: was.desktop, bases: bases, seal: was.seal, sealPinned: was.sealPinned, sealRekeyed: was.sealRekeyed)
+  }
+
   /** This machine's relay road went sealed: from now on it is sealed only. */
   public mutating func markSealed(_ key: String) {
     guard let at = entries.firstIndex(where: { $0.key == key }), entries[at].seal != nil else { return }
@@ -160,6 +167,30 @@ public func basesAfterJoin(relay: URL, named: [Base]) -> [Base] {
   let secure = usable.filter { $0.url.hasPrefix("https://") }
   let others = usable.filter { !$0.url.hasPrefix("https://") }
   return secure + others + [Base(kind: "relay", url: relay.absoluteString)]
+}
+
+/**
+ * Every way to a paired Mac once it has said where it is now (HTTPWatchAPI · refreshAddresses): its own list in
+ * place of the direct roads held. The road it answered on stays, and so does a name typed by hand; an address
+ * the Mac no longer has goes, since on the next network it is somebody else's. A pairing with no direct road
+ * (a machine entered with the account's pass) gains none, and the relay stays last.
+ */
+public func basesAfterRefresh(held: [Base], answering: URL, named: [Base]) -> [Base] {
+  let direct = held.filter { $0.kind != "relay" }
+  let usable = named.filter { base in base.kind != "relay" && URL(string: base.url).map(mayCarryToken) ?? false }
+  guard !direct.isEmpty, !usable.isEmpty else { return held }
+  let stays = direct.filter { base in
+    guard !usable.contains(where: { $0.url == base.url }) else { return false }
+    return base.url == answering.absoluteString || (base.kind == "typed" && !isAddress(URL(string: base.url)?.host() ?? ""))
+  }
+  let secure = usable.filter { $0.url.hasPrefix("https://") }
+  let others = usable.filter { !$0.url.hasPrefix("https://") }
+  return secure + others + stays + held.filter { $0.kind == "relay" }
+}
+
+/** Four numbers, or IPv6: an address, not a name. */
+private func isAddress(_ host: String) -> Bool {
+  host.contains(":") || host.split(separator: ".").allSatisfy { Int($0) != nil }
 }
 
 /** What is typed into the address row, as a base URL; a bare IP is the companion's plain port. */
@@ -263,6 +294,18 @@ public struct SessionVault: Sendable {
     shelf.markRekeyed(key)
     write(Data(token.utf8), to: "token:\(key)")
     store(shelf)
+  }
+
+  /** The machine said where it is now, on the road `answering`: kept, and every way to it from now on. */
+  public func readdressed(_ key: String, named: [Base], answering: URL) -> [Base] {
+    var shelf = shelf()
+    guard let entry = shelf.entry(key) else { return [] }
+    let bases = basesAfterRefresh(held: entry.bases, answering: answering, named: named)
+    if bases != entry.bases {
+      shelf.readdress(key, bases: bases)
+      store(shelf)
+    }
+    return bases
   }
 
   /** Kept the moment the first sealed session to this machine opens (WatchSealer's onPinned). */

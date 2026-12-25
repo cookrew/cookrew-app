@@ -179,7 +179,7 @@ import { HARNESS_FACTS } from './route/setup'
 import { AgentExportStore } from './agent-export'
 import { isOwnerPage, isOwnerSender } from './owner-grant'
 import { Accounts, DEFAULT_LOCK_AFTER_MS, registryOrigin, signWithDevice } from './account-v2'
-import { consoleOrigin } from './registry-origin'
+import { consoleOrigin, siteOrigin } from './registry-origin'
 import { createMachineKeyStore, createRefusedMachines, enterMachines } from './machine-keys'
 import { createMachineTrust } from './machine-trust-state'
 import { parseAccountMachines } from '../shared/zoom-fleet'
@@ -301,8 +301,10 @@ import { BOARD_HOLDS_EVERY_MS, BoardHolds } from './board-holds'
 import { createLocalNoteServer } from '../../note-site/server.mjs'
 import { relayedRequest } from './host-gate'
 import { noteCrew } from './note-crew'
+import { carryFile } from './board-carry'
 import { BoardTurns, type BoardArtifact } from './board-turns'
 import { APP_ID as APP_BOARD_ID, createAppBoard } from './app-board-remote'
+import { APP_ID as APP_TABLE_ID, createAppTables, type AppTables } from './app-table-remote'
 import { appResourceFor } from '../shared/app-access'
 import { agyLastConversation } from './agy-bind'
 import { devinNewerLock } from './devin-bind'
@@ -344,6 +346,8 @@ import { harnessFor, namedLaunch, settlesFromFile, type Harness as HarnessEntry,
 import { harnessHas } from './harness-features'
 import { claudeBoxEmpty, inputFor } from './harness-input'
 import { StuckSends } from './stuck-send'
+import { boxTaken, dropOldMark } from './box-free'
+import { createQueueStore } from './dispatch-queue-store'
 import { HARNESS_CARDS, HARNESS_IDS, HARNESS_NAMES, isHarnessId } from '../shared/harness-catalog'
 import { ROUTABLE } from '../shared/harness-route'
 import { MAGPIE_AGENT } from '../shared/agents-page'
@@ -491,7 +495,7 @@ import { HeadlessReaper, reapOrphanChrome } from './orphan-chrome'
 import { keepCachesOutOfIndex } from './cache-noindex'
 import { installTscGate } from './tsc-gate'
 import { pressureOf, readMachineMemory, sleepColdLookups, sleepWindowMs, type PressureLevel } from './machine-pressure'
-import { staleAgentIds } from './agent-reconcile'
+import { sweepStaleAgents } from './agent-reconcile'
 import { IdleSleep, idleSleepMsFrom, type SleepFacts } from './agent-sleep'
 import { PtyViewers } from './pty-viewers'
 import { reasonAwake, sleepReport, writeSleepReport } from './sleep-report'
@@ -534,7 +538,7 @@ import { importedDoors, rememberDoor, resolveDoor } from './relay-doorbook'
 import { SERVED_SESSION_END_PATH } from '../shared/served-transcript'
 import { prepareChoresDir, trustDirectory, type TrustOutcome } from './claude-trust'
 import { ClaudeCardPrep } from './claude-card-prep'
-import { forgetDeadBox } from './dead-box'
+import { forgetBoxOfOldProcess, forgetDeadBox } from './dead-box'
 import { DoorTranscript } from './door-transcript'
 import { DoorWatch } from './door-watch'
 import { doorNameOf, transcriptSourceFor } from './transcript-source'
@@ -602,7 +606,7 @@ import { rekeyPinsByUuid } from './pin-rekey'
 import { cutVersionPin } from '../shared/version-pin'
 import { TeamClipboard } from './team-clip'
 import { TerminalCloser, type CloseOutcome, type Survivor } from './terminal-close'
-import { blockStands, cleanTail, commandWord, exitFailure, launchBlock } from './launch-check'
+import { attachFailure, blockStands, cleanTail, commandWord, exitFailure, launchBlock } from './launch-check'
 import { takePaneExit } from './pane-exit'
 import { PaneFollower } from './pane-follow'
 import type { LaunchFailure } from '../shared/launch-failure'
@@ -809,6 +813,8 @@ const voice = new VoiceEngine()
 const roles = new RoleStore(undefined, { scrubValues: (text) => scrub(text) })
 let localNoteServer: ReturnType<typeof createLocalNoteServer> | null = null
 let localNoteOrigin: string | null = null
+/** The game tables agents host on this computer (app-table-remote.ts); made once the local Note server stands. */
+let appTables: AppTables | null = null
 let appCardSeeds: AppCardSeeds | null = null
 /** Swarm and Five beside the workspace's sheet, pinned once per workspace (app-cards.ts). Never in the way of anything. */
 function pinAppCards(workspaceId: string, sheetUrl: string): void {
@@ -4872,17 +4878,7 @@ function failureOfExit(terminalId: string, session: PtySession, exitCode: number
 function failureOfAttach(terminalId: string, error: unknown): LaunchFailure {
   const node = store.nodeAcrossWorkspaces(terminalId)?.node
   const block = node?.kind === 'terminal' ? bootBlockOf(node) : null
-  if (block) return block
-  const said = error instanceof Error ? error.message : String(error)
-  return {
-    kind: 'exited',
-    why: `${node?.name ?? 'It'} could not be started: ${said}.`,
-    fix: 'Send again to start it.',
-    blocked: false,
-    exitCode: null,
-    lastLines: [],
-    at: Date.now()
-  }
+  return block ?? attachFailure(node?.name ?? 'It', error)
 }
 
 /** recordSpawn runs again for a REUSED session; the death is to be read once. */
@@ -5230,6 +5226,7 @@ function spawnTracked(t: {
     }
   )
   const fresh = !ptys.get(t.id)
+  const spawnedAt = Date.now()
   let session: PtySession
   try {
     session = ptys.spawn(
@@ -5263,6 +5260,13 @@ function spawnTracked(t: {
     // spawn computed never reached it; the card then reads "applies on restart".
     if (route && !served && fresh && !reattached) routeService.recordEffective(t.id, route)
   })
+  if (fresh) {
+    forgetBoxOfOldProcess(defaultProducerLease(), t.id, session, {
+      since: spawnedAt,
+      bootedAt: () => multiplexer()?.lastBootAt?.(sessionNameFor(t.id)) ?? null,
+      typed: () => turns.hasDraft(t.id)
+    })
+  }
   // One producer per conversation: every owner keystroke consults the
   // tracker BEFORE the byte reaches the child; a dispatch in flight is
   // preempted durably or the write is refused (Sol r4 P0-1).
@@ -5842,23 +5846,22 @@ function noteDetachedDeath(id: string): void {
  * card claiming to be a resting agent with a prompt box. Measured 2026-10-31:
  * Beacon had eight such entries, the oldest sixteen weeks old.
  *
- * One multiplexer listing per sweep (a synchronous herdr child), and NOTHING
- * is marked when the multiplexer cannot be seen: blindness is not absence.
+ * One multiplexer listing per sweep, asked for beside the main thread, and
+ * NOTHING is marked when the multiplexer cannot be seen or its listing cannot
+ * be read: blindness is not absence (sweepStaleAgents).
  */
-function reconcileAgentLiveness(): void {
+async function reconcileAgentLiveness(): Promise<void> {
   void refreshLaunchBlocks(store.focusedId)
   try {
     const mux = multiplexer()
     if (!mux?.available()) return
-    const sessions = new Set(mux.listSessions())
-    const entries = agents.list()
-    const live = new Set(
-      entries
-        .filter((e) => ptys.get(e.id) !== undefined || sessions.has(sessionNameFor(e.id)))
-        .map((e) => e.id)
-    )
-    const exempt = new Set(entries.filter((e) => isServedWorkspace(e.workspaceId)).map((e) => e.id))
-    const stale = staleAgentIds({ entries, observable: true, live, exempt })
+    const stale = await sweepStaleAgents({
+      entries: () => agents.list(),
+      sessions: liveNow,
+      attached: (id) => ptys.get(id) !== undefined,
+      sessionNameFor,
+      exempt: (e) => isServedWorkspace(e.workspaceId)
+    })
     for (const id of stale) noteDetachedDeath(id)
     if (stale.length > 0) {
       console.error(`Reconciled ${stale.length} stale agent entr${stale.length === 1 ? 'y' : 'ies'}`)
@@ -5927,6 +5930,34 @@ async function boxReadsEmpty(id: string): Promise<boolean> {
   const screen = await paneScreen(id)
   return screen !== null && claudeBoxEmpty(screen)
 }
+
+/** The mark of a draft that is no longer in this agent's box, dropped (box-free.ts). */
+const dropOldDraftMark = async (id: string): Promise<boolean> => {
+  const lease = defaultProducerLease()
+  const drop = (): Promise<boolean> => dropOldMark(id, {
+    marked: (at) => lease.isOwnerEditing(at),
+    held: (at) => lease.holderOf(at) !== null,
+    draft: (at) => turns.hasDraft(at),
+    screen: paneScreen,
+    gone: (at) => liveNow().then((live) => !live.has(sessionNameFor(at)), () => false),
+    drop: (at) => lease.clearOwnerEditingProven(at)
+  })
+  if (await drop()) return true
+  // A pane kept without its agent shows a shell, no box. The message would wake it anyway, and the
+  // agent's new process is what lets the mark go (dead-box.ts).
+  if (ptys.get(id) || agentStatus(sessionNameFor(id)) !== null) return false
+  if ((await wakeAgent(id)) === undefined) return false
+  return !turns.ownerComposing(id) || (await drop())
+}
+
+/** A person's unsent text in this agent's box (box-free.ts). */
+const personsTextIn = (id: string): Promise<boolean> =>
+  boxTaken(id, {
+    composing: (at) => turns.ownerComposing(at),
+    draft: (at) => turns.hasDraft(at),
+    screen: paneScreen,
+    wordsLeft: (at, screen) => turns.ownerWordsLeft(at, screen)
+  })
 
 /** A person's words whose Enter the agent took for a line break (stuck-send.ts). */
 const stuckSends = new StuckSends({
@@ -6604,6 +6635,7 @@ function openNotices(): void {
     if (Date.now() - record.updatedAt > REPORT_FRESH_MS) dispatchService.reportTold(record.id)
     else askEnded(record)
   }
+  dispatchService.openQueue()
   agentNotices.open()
 }
 
@@ -6644,6 +6676,25 @@ function beginDispatchWork(agentId: string): 'native-file' | 'scrape' | false {
     sessionSync.release(agentId)
   }
   return grade
+}
+
+/** The agents whose file was asked for by turnEndedAway: read by its next look. */
+const awayRead = new Set<string>()
+
+/** A turn the last run of this daemon left open at `since`: its reply when it has ended, null while that is not certain (board-turns.ts). */
+function turnEndedAway(agentId: string, since: number): { reply: string | null } | null {
+  const phase = turns.phaseOf(agentId) ?? turns.backendPhaseFor(agentId)
+  const status = agentStatus(sessionNameFor(agentId))
+  if (phase === 'thinking' || phase === 'waiting' || status === 'working' || status === 'blocked') return null
+  if (!awayRead.has(agentId)) {
+    awayRead.add(agentId)
+    if (watchSessionTurns(agentId, { deferInitial: true })) sessionSync.release(agentId)
+    return null
+  }
+  const last = turns.history(agentId).at(-1)
+  if (last?.final === true && last.endedAt >= since) return { reply: last.reply || null }
+  // Its file does not say. herdr's word for an agent at rest does, and so does a pane that is gone.
+  return status !== null || !paneAlive(agentId) ? { reply: null } : null
 }
 
 /** The live Claude process holding this card's session; undefined for a card that is no Claude's. */
@@ -6779,6 +6830,7 @@ const dispatchService = new DispatchService({
   // delivery legs stand down rather than pasting under their typing.
   ownerComposing: (agentId) => turns.ownerComposing(agentId),
   ownerWordsLeft: (agentId, screen) => turns.ownerWordsLeft(agentId, screen),
+  dropOldDraftMark,
   wake: async (agentId) => (await wakeAgent(agentId)) !== undefined,
   // Observer probation: a native-file acceptance must see its watch actually
   // reconcile; a path that never materializes interrupts at 60s, not 10min.
@@ -6804,6 +6856,7 @@ const dispatchService = new DispatchService({
   // across a commercial lifetime instead of parsing every historical line
   // on every restart forever.
   compactRegistry: () => void compactDispatchRegistry(defaultDispatchRegistry()),
+  queueStore: createQueueStore(),
   // "Cannot say" (absent liveness) must never classify a failure as death —
   // only a positive dead answer routes delivery errors to 'interrupted'.
   backendAlive: () => {
@@ -9967,6 +10020,7 @@ app.whenReady().then(async () => {
       localNoteServer = createLocalNoteServer({
         data: path.join(cookrewHome(), 'todo-boards'),
         assets: path.join(app.getAppPath(), 'note-site'),
+        tables: (request, response, url) => appTables?.local(request, response, url) ?? false,
         agentIds: (doc) => {
           const workspace = store.list().workspaces.find((entry) => boardDoc(entry.slug, entry.id) === doc && !entry.served)
           return workspace ? Object.fromEntries(boardAgentIds(workspace.id)) : {}
@@ -10185,23 +10239,21 @@ app.whenReady().then(async () => {
   // was cut at, so backfill it once per boot. Deferred like the storage sweep
   // above — a maintenance walk over ~/.cookrew must never sit between the
   // user and a window — and quiet unless a file actually changed.
+  // One card after another, the thread let go on the way (paced.ts): each
+  // card's history is read for the first time here, a whole ledger.
   setTimeout(() => {
-    try {
-      for (const terminalId of pinStore.listIds()) {
-        const { pins: rekeyed, changed } = rekeyPinsByUuid(
-          pinStore.list(terminalId),
-          turns.history(terminalId)
-        )
+    const rekeyAll = async (): Promise<void> => {
+      await pacedMap(pinStore.listIds(), (terminalId) => {
+        const { pins: rekeyed, changed } = rekeyPinsByUuid(pinStore.list(terminalId), turns.history(terminalId))
         if (changed > 0) {
           pinStore.replace(terminalId, rekeyed)
           console.error(`pin re-key: ${changed} pin(s) on ${terminalId} gained checkpoint uuids`)
         }
-      }
-    } catch (error) {
-      // A failed re-key leaves legacy pins on their index anchoring — worse
-      // than keyed, never worse than yesterday.
-      console.error('pin re-key failed:', error)
+      })
     }
+    // A failed re-key leaves legacy pins on their index anchoring — worse
+    // than keyed, never worse than yesterday.
+    void rekeyAll().catch((error) => console.error('pin re-key failed:', error))
   }, 30_000)
 
   // Endpoint restore handlers: rewind a live agent to a checkpoint + undo.
@@ -10592,6 +10644,7 @@ app.whenReady().then(async () => {
       Promise.reject(new Error('this app cannot narrow a pipe')),
     spawnTerminal: spawnTracked,
     wakeAgent,
+    boxTaken: personsTextIn,
     dismissTerminal: (id, by = 'orch') => removeNode(id, { actor: by, via: 'dismiss' }),
     closeCard: (id, actor) => removeNode(id, { actor: actor ?? undefined, via: 'close' }),
     trustCardFolder,
@@ -10755,6 +10808,22 @@ app.whenReady().then(async () => {
       })
     : undefined
 
+  // The game tables an agent hosts here (app-table-remote.ts): kept on this computer, played from cookrew.dev/app/table.
+  if (localNoteServer && localNoteOrigin) {
+    const local = localNoteOrigin
+    // A disk that cannot hold the tables costs the tables alone, never the server started below.
+    try { appTables = createAppTables({
+      person: () => accounts.account()?.username ?? null,
+      resource: () => appResourceFor(registryOrigin(), APP_TABLE_ID),
+      signed: registrySigned,
+      relayed: (request) => relayedRequest(request),
+      directory: path.join(cookrewHome(), 'app-tables'),
+      machine: () => accounts.account()?.deviceId ?? null,
+      page: `${siteOrigin()}/app/table`,
+      local: () => local
+    }) } catch (error) { console.error('[tables] not started:', error) }
+  }
+
   startMobileServer({
     appVersion: () => app.getVersion(),
     credit: () => machineCredit.read(),
@@ -10895,6 +10964,7 @@ app.whenReady().then(async () => {
     artifactDesk,
     remoteMcp: (request, response) => handleRemoteMcp(request, response, remoteMcpDeps),
     appBoard,
+    appTables: appTables ? (request, response, url) => appTables!.web(request, response, url) : undefined,
     cardSignin: cardSigninDeps,
     guides: { list: () => guideBook.list(), next: (id) => guideBook.next(id), done: (id) => guideBook.finish(id), bus: guideBus },
     agents,
@@ -11292,6 +11362,7 @@ app.on('before-quit', (event) => {
   // (Sol r11) — then interrupt commissioned work and retire the lease
   // generations, firing the abort seam into everything still in flight.
   beginShutdown()
+  boardTurnsNow?.stop()
   browserHandoffs.shutdown()
   dispatchService.interruptAll('app quit')
   // Panes stay alive across a quit, but no herdr CLI child may survive it:
@@ -11975,7 +12046,9 @@ function registerIpc(handlers: RestoreHandlers): void {
     }),
     setTimer: (fn, ms) => setTimeout(fn, ms),
     clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
-    log: (message) => console.error(message)
+    log: (message) => console.error(message),
+    carry: carryFile(path.join(cookrewHome(), 'board-turns.json')),
+    ended: turnEndedAway
   })
 
   // Turn/summary activity for the canvas cards.

@@ -24,6 +24,14 @@ describe('a dispatch that ended without completing', () => {
     expect(error.message).toContain('no outcome within 10 minutes')
     expect(error.message).toContain(ASK_REMEDY.unverifiable)
   })
+  it("one the person's words kept out: nothing was typed, so it may be sent again", () => {
+    for (const why of ['owner took the input box', 'the pane is at a hidden prompt']) {
+      const error = dispatchEndError({ state: 'interrupted', agentName: 'A', error: `interrupted: ${why}` }, 'id')
+      expect(error.message).toContain(`A: interrupted · ${why} — nothing was typed; send it again`)
+      expect(error.message).not.toContain('do NOT resend')
+      expect(error.exitCode).toBe(ASK_EXIT.dropped)
+    }
+  })
   it('falls back to the id for a record with no name', () => {
     expect(dispatchEndError({ state: 'failed' }, 'abc').message).toContain('abc: failed')
   })

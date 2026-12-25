@@ -6,7 +6,7 @@
 // The message carries no asker of its own, so two agents cannot wake each
 // other in turns.
 
-import type { DispatchRecord } from './dispatch'
+import { neverTyped, type DispatchRecord } from './dispatch'
 
 /** How much of the reply rides along; the rest is on the agent's card. */
 export const REPORT_REPLY_MAX = 600
@@ -20,7 +20,7 @@ type Ended = Pick<DispatchRecord, 'id' | 'state' | 'line' | 'reply' | 'error'>
 
 /** The same for the person, when its asker could not be told. */
 export function reportMissed(record: Ended, name: string, asker: string): string {
-  const how = record.state === 'done' ? 'has answered' : record.state === 'failed' ? 'failed its ask' : 'ended, how is unknown'
+  const how = record.state === 'done' ? 'has answered' : record.state === 'failed' ? 'failed its ask' : neverTyped(record) ? 'never got its ask' : 'ended, how is unknown'
   return `${asker} could not be told that ${name}${record.line ? ` (${record.line})` : ''} ${how}`
 }
 
@@ -38,5 +38,6 @@ export function reportText(record: Ended, name: string): string {
   }
   const why = record.error ? `: ${record.error}` : ''
   if (record.state === 'failed') return `You asked to be told: your ask to ${which} failed${why}. Look before you ask again: ${look}`
+  if (neverTyped(record)) return `You asked to be told: your ask to ${which} was not typed${why}. Send it again if it is still wanted; nothing of it reached the agent.`
   return `You asked to be told: how your ask to ${which} ended is unknown${why}. It may have been done all the same. Look before you ask again: ${look}`
 }

@@ -96,6 +96,7 @@ func (s *Store) KeepShellPrefsAt(path string) {
 func (s *Store) saveShellPrefs() {
 	sh := &s.shell
 	if sh.prefs == "" {
+		s.keepPanes() // a page, the phone app: no prefs file, its panes go where it keeps things (pane_kept.go)
 		return
 	}
 	p := shellPrefs{Sounds: "on", Light: sh.lightNow(), Later: sh.later, Title: sh.titleMode, Rail: s.pane.prefs,

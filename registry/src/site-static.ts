@@ -211,6 +211,42 @@ export function noteApp(hosts: { auth: string; api: string }): { page: string; p
   }
 }
 
+/**
+ * A TABLE AN AGENT HOSTS, ON THE SITE (owner 2026-12-25 「游戏可以发布到cookrew.dev/app 数据由主持人agent
+ * 所在电脑、沙箱管理」). /app/table is the shell: it signs the person in as every app here does
+ * and reaches the computer the table lives on through the API host; its one inline module is
+ * pinned by its hash. /play/table-frame is where the host agent's own page runs: its policy gives
+ * it no storage and an origin of its own, and refuses every request a page makes by fetch, image,
+ * form or socket, so the page of an agent cannot reach the person's sign-in. What a policy cannot
+ * refuse is a connection hint (`<link rel=preconnect>`: an address is learnt, nothing is sent) and
+ * WebRTC, whose constructors the frame takes away itself (note-site/table-frame.html).
+ */
+export const TABLE_APP_PATH = '/app/table'
+export const TABLE_FRAME_PATH = '/play/table-frame'
+export const TABLE_FRAME_POLICY = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data:; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
+export function tableApp(hosts: { auth: string; api: string }): { page: string; script: string; frame: string } {
+  const page = ASSETS['table-page.html'].body.replace('<body>', `<body data-auth="${hosts.auth}" data-api="${hosts.api}" data-frame="${TABLE_FRAME_PATH}">`)
+  const inline = /<script type="module">([\s\S]*?)<\/script>/.exec(page)?.[1]
+  if (inline === undefined) throw new Error('the table page has no inline module to pin')
+  const hash = createHash('sha256').update(inline, 'utf8').digest('base64')
+  return {
+    page,
+    script: `'sha256-${hash}'`,
+    frame: ASSETS['table-frame.html'].body
+  }
+}
+
+/**
+ * ONE POLICY FOR EVERY APP UNDER /app: Note's, with the table's inline module pinned beside Note's
+ * own and this site's frames allowed (the table's, above). One block of `_headers`, as it always
+ * was: a second block matching the same page would be joined to the first, not replace it.
+ */
+export function appsPolicy(notePolicy: string, tableScript: string): string {
+  const withScript = notePolicy.replace(/(script-src 'self' 'sha256-[A-Za-z0-9+/=]+')/, `$1 ${tableScript}`)
+  if (withScript === notePolicy) throw new Error('the Note policy has no script-src to extend')
+  return withScript.replace("; form-action 'none'", "; frame-src 'self'; form-action 'none'")
+}
+
 /** A flat file per page: the host serves `features/canvas.html` at `/features/canvas`. */
 const htmlAt = (path: string): string => (path === '/' ? 'index.html' : `${path.replace(/^\//, '')}.html`)
 
@@ -276,6 +312,10 @@ export function buildStaticSite(input: StaticSiteInput): Map<string, string | Ui
   files.set('app/note.html', note.page)
   files.set('app/note/agents.txt', note.rules)
   for (const [name, body] of Object.entries(note.modules)) files.set(`note-assets/${name}.mjs`, body)
+  // A hosted table at /app/table, and the frame its host's page runs in.
+  const table = tableApp({ auth, api })
+  files.set('app/table.html', table.page)
+  files.set(`${TABLE_FRAME_PATH.slice(1)}.html`, table.frame)
 
   // curl -fsSL https://cookrew.dev/install.sh | sh (site-install.ts)
   files.set('install.sh', installScript(GITHUB_REPO.replace(/^https:\/\/github\.com\//, '')))
@@ -319,10 +359,15 @@ export function buildStaticSite(input: StaticSiteInput): Map<string, string | Ui
       '/install.sh',
       '  Content-Type: text/plain; charset=utf-8',
       '',
-      '# The apps under /app run their own page script, and only that: the site-wide policy is detached and replaced.',
+      '# The apps under /app run their own page script, and only that: the site-wide policy is detached and replaced, and replaced.',
       '/app/*',
       '  ! Content-Security-Policy',
-      `  Content-Security-Policy: ${note.policy}`,
+      `  Content-Security-Policy: ${appsPolicy(note.policy, table.script)}`,
+      '',
+      '# Where the page of a table\'s host agent runs, outside /app so that block never meets this one: no storage, an origin of its own, no request by fetch, image, form or socket.',
+      TABLE_FRAME_PATH,
+      '  ! Content-Security-Policy',
+      `  Content-Security-Policy: ${TABLE_FRAME_POLICY}`,
       ''
     ].join('\n')
   )

@@ -5,25 +5,30 @@ import (
 	"testing"
 )
 
-const ticketTable = "https://note.cookrew.dev/h/" + "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+const ticketTable = "https://cookrew.dev/app/table#0a1b2c3d-1111-4222-8333-444455556666/" + "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
 func ticketPage(to string) string {
 	return `<!doctype html><meta charset="utf-8"><title>Blackjack</title><meta name="cookrew-opens" content="` + to + `"><p>ticket</p>`
 }
 
-func TestATicketNamesOnlyATableOfTheAppsHost(t *testing.T) {
-	for _, to := range []string{ticketTable, "https://note.cookrew.dev/g/abcdef012345"} {
+func TestATicketNamesOnlyATableOfTheSitesTableApp(t *testing.T) {
+	for _, to := range []string{ticketTable, "https://cookrew.dev/app/table#0a1b2c3d-1111-4222-8333-444455556666/abcdef012345"} {
 		if got := ticketOpens(ticketPage(to)); got != to {
 			t.Fatalf("ticket to %q read as %q", to, got)
 		}
 	}
 	for _, to := range []string{
-		"https://example.com/h/" + strings.Repeat("a", 64),
-		"http://note.cookrew.dev/g/abcdef012345",
-		"https://note.cookrew.dev/g/abcdef012345?x=secret",
-		"https://note.cookrew.dev/d/room",
-		"https://note.cookrew.dev.evil.example/g/abcdef012345",
-		"https://note.cookrew.dev/h/" + strings.Repeat("a", 63),
+		"https://example.com/app/table#0a1b2c3d-1111-4222-8333-444455556666/" + strings.Repeat("a", 64),
+		"http://cookrew.dev/app/table#0a1b2c3d-1111-4222-8333-444455556666/abcdef012345",
+		"https://cookrew.dev/app/table?x=secret#0a1b2c3d-1111-4222-8333-444455556666/abcdef012345",
+		"https://cookrew.dev/app/note#0a1b2c3d-1111-4222-8333-444455556666/abcdef012345",
+		"https://cookrew.dev.evil.example/app/table#0a1b2c3d-1111-4222-8333-444455556666/abcdef012345",
+		"https://cookrew.dev/app/table#0a1b2c3d-1111-4222-8333-444455556666/" + strings.Repeat("a", 63),
+		"https://cookrew.dev/app/table#0a1b2c3d-1111-4222-8333-444455556666/abcdef012345&code=x",
+		"https://cookrew.dev/app/table#../abcdef012345",
+		"https://cookrew.dev/app/table#machine-1/abcdef012345",
+		// The apps host's own tables are no longer a ticket's.
+		"https://note.cookrew.dev/g/abcdef012345",
 	} {
 		if got := ticketOpens(ticketPage(to)); got != "" {
 			t.Fatalf("%q was taken as a table: %q", to, got)

@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest'
 const yaml = createRequire(import.meta.url)('js-yaml') as { load(text: string): unknown }
 
 type Step = { id?: string; uses?: string; run?: string; if?: string; with?: Record<string, string> }
-type Job = { needs?: string | string[]; if?: string; steps: Step[] }
+type Job = { needs?: string | string[]; if?: string; 'runs-on'?: string; strategy?: { matrix: { include: { os: string }[] } }; steps: Step[] }
 type Workflow = { jobs: Record<string, Job> }
 const workflow = (name: string) => yaml.load(readFileSync(`.github/workflows/${name}.yml`, 'utf8')) as Workflow
 const { build } = workflow('release').jobs
@@ -18,6 +18,16 @@ const actionPath = './.github/actions/restore-installed-deps'
 it('builds after the tag’s checks and its one draft, and nothing else (release-gate.test.ts)', () => {
   expect(build.needs).toEqual(['verify', 'draft'])
   expect(build.if).toContain("!startsWith(github.ref, 'refs/tags/') && needs.verify.result == 'skipped'")
+})
+
+it('tries the Mac build on arm64 first, and on Intel once GitHub had no arm64 Mac to give', () => {
+  const on = (attempt: number, os: string): string => {
+    const expression = /^\$\{\{ (.*) \}\}$/.exec(build['runs-on'] ?? '')?.[1] ?? ''
+    return new Function('github', 'matrix', `return ${expression}`)({ run_attempt: attempt }, { os }) as string
+  }
+  expect(build.strategy?.matrix.include.map((one) => one.os)).toEqual(['macos-latest', 'windows-2022'])
+  expect([1, 2, 4].map((attempt) => on(attempt, 'macos-latest'))).toEqual(['macos-latest', 'macos-15-intel', 'macos-15-intel'])
+  expect([1, 2].map((attempt) => on(attempt, 'windows-2022'))).toEqual(['windows-2022', 'windows-2022'])
 })
 
 it('restores only exact installed trees, with CI alone saving after a real install on pushes to main', () => {

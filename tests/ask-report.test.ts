@@ -8,6 +8,16 @@ const record = (more: Partial<DispatchRecord> = {}): DispatchRecord => ({
   id: 'abcdef12-0000', agentId: 'b', agentName: 'Remy', workspaceId: 'w', state: 'done', via: 'herdr', createdAt: 1, updatedAt: 2, ...more
 })
 
+describe('the report of an ask that was kept out of the box', () => {
+  const kept = { id: '12345678-0000', state: 'interrupted' as const, error: 'interrupted: owner took the input box' }
+  it('says nothing was typed, and that it may be sent again', () => {
+    expect(reportText(kept, 'Forge')).toContain('was not typed: interrupted: owner took the input box. Send it again')
+    expect(reportText(kept, 'Forge')).not.toContain('may have been done')
+    expect(reportMissed(kept, 'Forge', 'Finch')).toBe('Finch could not be told that Forge never got its ask')
+    expect(reportText({ ...kept, error: 'interrupted: no outcome within 10 minutes' }, 'Forge')).toContain('may have been done')
+  })
+})
+
 describe('what an asker is told', () => {
   it('names the agent, the line and how it ended, with the start of the reply', () => {
     const text = reportText(record({ line: 'L738', reply: `Sorted.${'x'.repeat(2000)}` }), 'Board Sorter')

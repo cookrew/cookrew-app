@@ -2,7 +2,7 @@
 // WHO IS THE UNDERCOVER (谁是卧底), hosted by an agent with the Cookrew host kit. This file is the
 // host agent's own: the rules, the page people see, and the loop. Nothing here is platform code.
 //
-//   node host-undercover.mjs --origin https://note.cookrew.dev --kit ./host-kit.mjs --file ./table.json --ticket ./ticket.html --result ./result.html
+//   node host-undercover.mjs --origin http://127.0.0.1:<port>/t --kit ./host-kit.mjs --file ./table.json --ticket ./ticket.html --result ./result.html
 //
 // Everyone gets a word in private; one player's word is different (the undercover) and nobody is
 // told which they are. Each living player describes their word in one line, then all vote; the
@@ -304,6 +304,6 @@ export async function hostUndercover({ origin, kit, file, ticket, result, signal
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const arg = (name) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : undefined }
-  hostUndercover({ origin: arg('origin') ?? 'https://note.cookrew.dev', kit: pathToFileURL(arg('kit') ?? './host-kit.mjs').href, file: arg('file') ?? './undercover-table.json', ticket: arg('ticket'), result: arg('result') })
+  hostUndercover({ origin: arg('origin') ?? process.env.COOKREW_TABLES ?? (process.stderr.write('give --origin: the address of your Cookrew TODO board without its path, plus /t (http://127.0.0.1:<port>/t)\n'), process.exit(2)), kit: pathToFileURL(arg('kit') ?? './host-kit.mjs').href, file: arg('file') ?? './undercover-table.json', ticket: arg('ticket'), result: arg('result') })
     .catch((error) => { process.stderr.write(`${error.message}\n`); process.exit(1) })
 }

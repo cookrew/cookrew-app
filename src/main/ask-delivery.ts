@@ -23,7 +23,7 @@
 
 import { paneInputs } from './pane-input'
 import { ASK_EXIT, ASK_REMEDY, classifyDelivery, type AskOutcome } from '../shared/ask-outcome'
-import { promptLanded } from './dispatch'
+import { neverTyped, promptLanded } from './dispatch'
 import { multiplexer, sessionNameFor } from './pty'
 import { awaitTranscriptReply, stillWorkingLine } from './ask-transcript-reply'
 import type { TurnRecord } from '../shared/turn'
@@ -108,7 +108,8 @@ export interface EndedDispatch {
  * and always in the record's own words. A turn index means the transcript saw
  * that turn end, so nothing is running and the caution about resending would be
  * false. With none, nobody saw the end: `interrupted` is deliberately not
- * `failed`, the work may well have happened, and the caution stands.
+ * `failed`, the work may well have happened, and the caution stands. Unless it ended
+ * before a byte was typed (the person's words held the box): that one is sent again.
  */
 export function dispatchEndError(record: EndedDispatch, dispatchId: string): DeliveryError {
   const name = record.agentName ?? dispatchId
@@ -117,6 +118,7 @@ export function dispatchEndError(record: EndedDispatch, dispatchId: string): Del
     ...(record.turnIndex !== undefined ? [`turn ${record.turnIndex}`] : []),
     ...(record.error ? [record.error.replace(/^interrupted:\s*/, '')] : [])
   ].join(' · ')
+  if (neverTyped(record)) return new DeliveryError('dropped', name, `${facts} — nothing was typed; send it again, --no-wait waits for the box`)
   const next = record.turnIndex !== undefined ? 'the turn is over; what it did stands, ask again if it is still wanted' : ASK_REMEDY.unverifiable
   return new DeliveryError('unverifiable', name, `${facts} — ${next}`)
 }

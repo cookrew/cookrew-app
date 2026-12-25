@@ -68,6 +68,12 @@ const QUIESCENCE_MS = 2500
  */
 const DONE_SETTLE_MS = 600
 /**
+ * How long a turn the screen shows as finished waits for the agent's file to close it before
+ * its last lines may be read as a question. The file is read every 2 s; the reply in it says
+ * what is only a reply ("4. Yes, done" rang the person 0.4 s before its turn closed, 2026-12-25).
+ */
+const FILE_CLOSE_MS = 8000
+/**
  * How long a herdr 'working' report holds a turn open with NO output at all.
  * Long enough for slow silent tool calls, short enough that a detector stuck
  * at 'working' cannot pin a turn open for the rest of the run.
@@ -498,6 +504,8 @@ interface TrackedTerminal {
   activityCache: { key: string; derived: DerivedActivity } | null
   agent: boolean
   phase: TurnPhase
+  /** Since when the screen shows this turn finished while its file has not closed it. */
+  endSeenAt?: number
   /** The buffer is words the owner sent that never left the box (takeBackSent), nothing typed since. */
   unsent?: boolean
   promptBuffer: string
@@ -3170,6 +3178,12 @@ export class TurnTracker extends EventEmitter {
     return this.lease.holderOf(terminalId)?.kind === 'owner'
   }
 
+  /** Are keys typed here, and not sent, counted as still in the box? An untracked pane has no count. */
+  hasDraft(terminalId: string): boolean {
+    const t = this.tracked.get(terminalId)
+    return t !== undefined && (t.promptBuffer.length > 0 || t.inPaste)
+  }
+
   /**
    * Do the owner's last sent words still stand in the box on this screen? ownerComposing
    * takes the Enter it saw written as the box emptied; this asks the screen whether it was.
@@ -3665,6 +3679,31 @@ export class TurnTracker extends EventEmitter {
   }
 
   /**
+   * Is this turn over on the screen (a new "✻ Worked for 51s", no menu held up, no spinner) and
+   * only its file still to say so? Then what looks like a question is most likely its reply, and
+   * a moment settles it. A question drawn by the agent never stands under such a line.
+   */
+  private closingOnFile(t: TrackedTerminal): boolean {
+    const id = t.session.terminalId
+    const screen = t.session.viewportText()
+    const last = lastStatusLine(screen)
+    const over =
+      t.agent &&
+      (this.fileBacked.has(id) || this.awaitsFile(id)) &&
+      last?.finished === true &&
+      last.text !== t.startStatus &&
+      !detectLiveWork(screen) &&
+      !menuHeldOnScreen(screen) &&
+      this.fileClosedTurn(t, screen) === null
+    if (!over) {
+      t.endSeenAt = undefined
+      return false
+    }
+    t.endSeenAt ??= Date.now()
+    return Date.now() - t.endSeenAt < FILE_CLOSE_MS
+  }
+
+  /**
    * The host's own line for words it has taken but not begun
    * (cli/cookrew-acp.mjs · `  queued: <the prompt's first 60 characters>`).
    * It prints that when words arrive before its session is open or while a
@@ -3853,7 +3892,8 @@ export class TurnTracker extends EventEmitter {
     // Blocked is read off the approval or question box itself, so it needs no
     // quiet to be believed: waiting at once — unless a spinner is live, which
     // is the answer already running while herdr's blocked goes stale.
-    if (reported === 'blocked' && this.blockedOnScreen(t) && !this.blockedIsStale(t)) {
+    const closing = this.closingOnFile(t)
+    if (reported === 'blocked' && !closing && this.blockedOnScreen(t) && !this.blockedIsStale(t)) {
       this.raiseWait(t)
       return
     }
@@ -3905,6 +3945,7 @@ export class TurnTracker extends EventEmitter {
     const lines = cleanTurnLines(delta).filter((l) => !this.isPromptEcho(l, t.prompt))
     // The host took the words and has not begun them: quiet is the queue, not the reply.
     if (this.hostQueuedPrompt(t)) return
+    if (closing && (reported === 'blocked' || detectAttention(lines))) return
     if ((reported === 'blocked' && !this.blockedIsStale(t)) || detectAttention(lines, closed?.reply) || menuHeldOnScreen(t.session.viewportText())) {
       // Blocked on the human — keep the poll alive; handleData resumes
       // 'thinking' when output flows again.

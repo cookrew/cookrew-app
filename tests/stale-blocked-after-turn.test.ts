@@ -175,6 +175,27 @@ describe('a closing reply that reads like a menu', () => {
     expect(turns.phaseOf('t1')).toBe('replied')
   })
 
+  it.each(['done', 'blocked'])('never rings in the moment before the file closes the turn: %s', (word) => {
+    const { turns, s, askedAt } = working()
+    const phases: string[] = []
+    turns.on('activity', (activity) => phases.push(activity.phase))
+    finish(s)
+    herdr.set(s.sessionName, word)
+    vi.advanceTimersByTime(3_500)
+    turns.replaceHistory('t1', [record(), closed(askedAt)])
+    vi.advanceTimersByTime(5_000)
+    expect(turns.phaseOf('t1')).toBe('replied')
+    expect(phases).not.toContain('waiting')
+  })
+
+  it('does not wait for a file that never closes the turn', () => {
+    const { turns, s } = working()
+    finish(s)
+    herdr.set(s.sessionName, 'done')
+    vi.advanceTimersByTime(12_000)
+    expect(turns.phaseOf('t1')).toBe('waiting')
+  })
+
   it('still waits on a question the reply does not hold', () => {
     const { turns, s, askedAt } = working()
     finish(s)

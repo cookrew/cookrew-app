@@ -43,6 +43,23 @@ const fail = (what, why) => {
   failed = 1
 }
 
+/** The archs of a Mach-O file; [] when it is none. */
+function bundleArchs(file) {
+  try {
+    return execFileSync('/usr/bin/lipo', ['-archs', file], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim().split(/\s+/)
+  } catch {
+    return ['?']
+  }
+}
+/** The machine's own chip, whatever this process is translated from. */
+function appleSilicon() {
+  try {
+    return execFileSync('/usr/sbin/sysctl', ['-n', 'hw.optional.arm64'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() === '1'
+  } catch {
+    return false // an Intel Mac does not know the name
+  }
+}
+
 const plistFile = path.join(contents, 'Info.plist')
 const named = execFileSync('/usr/bin/plutil', ['-extract', 'CFBundleExecutable', 'raw', plistFile], { encoding: 'utf8' }).trim()
 const exe = path.join(contents, 'MacOS', named)
@@ -74,12 +91,16 @@ if (process.env.COOKREW_DAEMON_RUNTIME === 'electron') {
   const electron = existsSync(frameworks) ? readdirSync(frameworks).filter((f) => /^Electron|Helper/.test(f)) : []
   if (electron.length) fail('no Electron Framework in the bundle', electron.join(', '))
   else pass('no Electron Framework in the bundle')
+  // An Intel Mac (the release's second try) cannot start an arm64 program; the other way round Rosetta does.
+  const foreign = bundleArchs(runtime).every((arch) => arch === 'arm64') && !appleSilicon()
+  const unrun = (what) => console.log(`  ----  ${what}: NOT RUN, an Intel Mac cannot start it${process.env.GITHUB_ACTIONS ? `\n::warning::${what}: not run on this Intel runner` : ''}`)
   // The runtime, asked: a plain node says no Electron version. Its environment is
   // emptied of what would make it something else.
   // Three minutes: the Intel bundle's node runs under Rosetta on an arm64 runner, and its
   // first start waits for Rosetta to translate 97 MB (0.8.26: ETIMEDOUT at 30 s, then fine).
   const asked = { env: { PATH: '/usr/bin:/bin' }, encoding: 'utf8', timeout: 180000 }
-  try {
+  if (foreign) unrun('Contents/MacOS/cookrewd is node, not Electron')
+  else try {
     const said = JSON.parse(execFileSync(runtime, ['-p', 'JSON.stringify({ node: process.version, electron: process.versions.electron ?? null, modules: process.versions.modules })'], asked))
     if (said.electron !== null) fail('Contents/MacOS/cookrewd is node, not Electron', `it says Electron ${said.electron}`)
     else if (said.node !== `v${NODE_VERSION}`) fail(`Contents/MacOS/cookrewd is node v${NODE_VERSION}`, `it says ${said.node}`)
@@ -102,7 +123,8 @@ if (process.env.COOKREW_DAEMON_RUNTIME === 'electron') {
   else if (rawWasm.length > 0) fail(`out/lan-page ships ${rawWasm.length} raw wasm part(s) beside the packed ones`)
   else pass(`Resources/app holds out/lan-page (${lanWasm.length} brotli-packed wasm parts)`)
   if (existsSync(path.join(root, 'out', 'renderer'))) fail('no out/renderer in the bundle (the React renderer is gone)')
-  try {
+  if (foreign) unrun('cookrewd loads the bundle\'s node-pty')
+  else try {
     execFileSync(runtime, ['-e', `require(${JSON.stringify(path.join(root, 'node_modules', 'node-pty'))})`], asked)
     pass('cookrewd loads the bundle\'s node-pty')
   } catch (error) {

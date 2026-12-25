@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { constants } from 'node:buffer'
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -192,8 +193,10 @@ function jsonlUnder(root: string, limit: number): string[] {
     }
   }
   // Biggest first: the long sessions are the ones that accumulate compacts,
-  // image prompts and sibling collapses.
+  // image prompts and sibling collapses. These tests read a file whole, so one
+  // that no string can hold is left out (a 564 MB session failed them here).
   return found
+    .filter((entry) => entry.size < constants.MAX_STRING_LENGTH)
     .sort((a, b) => b.size - a.size)
     .slice(0, limit)
     .map((entry) => entry.file)

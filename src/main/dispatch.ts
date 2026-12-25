@@ -25,6 +25,7 @@
 
 import { lineOf } from './ask-report'
 import type { OwnTurn } from './ask-takeup'
+import type { KeptMessage, QueueStore } from './dispatch-queue-store'
 import { pastedContents, unwrapPastedContent } from '../shared/session-turns'
 import { paneInputs } from './pane-input'
 import { createHash, randomUUID } from 'node:crypto'
@@ -228,13 +229,17 @@ export interface DispatchInput {
 }
 
 /** Refusals a queued message waits out rather than reports. */
-const WAITABLE = new Set(['busy', 'owner is composing — the input box is theirs'])
+const COMPOSING = 'owner is composing — the input box is theirs'
+const WAITABLE = new Set(['busy', COMPOSING])
 
 /** A queued message older than this fails with a reason instead of waiting on. */
 const QUEUE_MAX_WAIT_MS = 60 * 60 * 1000
 
 /** How often waiting messages retry when nothing frees a slot (an owner's typing ends silently). */
 const QUEUE_RETRY_MS = 2000
+
+/** How often a box whose draft mark stands is read again for the messages waiting behind it. */
+const OLD_MARK_RETRY_MS = 10_000
 
 interface QueuedMessage {
   id: string
@@ -243,6 +248,8 @@ interface QueuedMessage {
   /** Its turn check's last answer (input.mayRun), and whether one is being asked. */
   verdict?: { at: number; why: string | null }
   checking?: boolean
+  /** Brought back from the last run: it waits for openQueue, when the panes are known again. */
+  restored?: boolean
 }
 
 /** A queued message's input as the delivery takes it: its turn check stays with the queue. */
@@ -251,6 +258,10 @@ function plainInput(input: DispatchInput): DispatchInput {
   const { mayRun: _check, ...plain } = input
   return plain
 }
+
+/** Why a message of the last run could not go back into the line. */
+const QUEUE_UNREADABLE = 'Cookrew restarted while it waited, and what was kept of it could not be read'
+const QUEUE_UNCHECKED = 'Cookrew restarted while it waited, and whether it may still go in could not be checked again'
 
 /** A turn check that could not be made (room-service.ts · mayRunAs 'unchecked'): asked again, never an end. */
 const TURN_UNCHECKED = 'unchecked'
@@ -360,6 +371,11 @@ export interface DispatchDeps {
    * counts the Enter. Asked of the last capture before the native submission. Absent = no.
    */
   ownerWordsLeft?: (agentId: string, screen: string) => boolean
+  /**
+   * ownerComposing says yes; is that only the mark of a draft long gone (box-free.ts)? It is
+   * dropped then, and true: ask again. Only a message that queues asks. Absent = never.
+   */
+  dropOldDraftMark?: (agentId: string) => Promise<boolean>
   /**
    * Bring back an agent that is not running — slept by the idle sweep or
    * offline for any other reason (agent-wake.ts) — resolving true once its
@@ -534,6 +550,8 @@ export interface DispatchDeps {
    * memory-only service (tests) with no file to bound.
    */
   compactRegistry?: () => void
+  /** Where messages waiting in line are kept across a restart. Absent: in memory only. */
+  queueStore?: QueueStore
   /**
    * Cheap backend liveness probe. Used ONLY to classify a failed delivery:
    * promptAgent failing while the server is provably gone is `interrupted`
@@ -1160,7 +1178,7 @@ const OWNER_TOOK_THE_BOX = 'interrupted: owner took the input box'
 const AT_A_HIDDEN_PROMPT = 'interrupted: the pane is at a hidden prompt'
 
 /** Ended before a byte of it was typed: the same words may be sent again. Any other interruption may have landed. */
-export const neverTyped = (record: Pick<DispatchRecord, 'state' | 'error'>): boolean =>
+export const neverTyped = (record: { readonly state: string; readonly error?: string }): boolean =>
   record.state === 'interrupted' && (record.error === OWNER_TOOK_THE_BOX || record.error === AT_A_HIDDEN_PROMPT)
 
 const TERMINAL_STATES: ReadonlySet<DispatchState> = new Set(['done', 'failed', 'interrupted'])
@@ -1267,6 +1285,15 @@ export class DispatchService {
   private readonly reserved = new Map<string, string>()
   /** agentId → messages waiting for that agent's slot, oldest first. */
   private readonly waiting = new Map<string, QueuedMessage[]>()
+  /** Messages of the last run that cannot go on: their askers hear so at openQueue. */
+  private lostInRestart: Array<{ message: QueuedMessage; agentId: string; why: string }> = []
+  /** Ended in line, the asker not yet told: kept on disk until then. */
+  private readonly endsOwed = new Set<string>()
+  private queueOpen = false
+  /** The app is going down: what waits stays in line for the next run. */
+  private closing = false
+  /** When a box behind a draft mark was last read for the queue (oldMarkDropped). */
+  private readonly markAsked = new Map<string, number>()
   /** Queued ids that ended before admission (the agent went away, waited too long). */
   private readonly queuedEnds = new Map<string, { agentId: string; consumer?: string; error: string }>()
   private drainRun: Promise<void> | null = null
@@ -1329,6 +1356,7 @@ export class DispatchService {
   constructor(private readonly deps: DispatchDeps) {
     this.lease = deps.lease ?? defaultProducerLease()
     this.hydrate()
+    this.restoreQueue()
   }
 
   /**
@@ -1503,20 +1531,95 @@ export class DispatchService {
     // Behind messages already waiting for this agent: order is kept.
     if (queues && (this.waiting.get(agentId)?.length ?? 0) > 0) return this.enqueue(agentId, input)
     const response = await this.admit(agentId, input)
-    if (queues && response.status === 409 && WAITABLE.has(String(response.body.error))) return this.enqueue(agentId, input)
-    return response
+    if (!queues || response.status !== 409 || !WAITABLE.has(String(response.body.error))) return response
+    // A mark that was only old holds nothing; whatever holds the slot now, the queue waits for.
+    const again = (await this.oldMarkDropped(agentId, response)) ? await this.admit(agentId, input) : response
+    return again.status === 409 && WAITABLE.has(String(again.body.error)) ? this.enqueue(agentId, input) : again
+  }
+
+  /** Was a refusal only an old draft mark, dropped just now? The pane is read at most every OLD_MARK_RETRY_MS. */
+  private async oldMarkDropped(agentId: string, refused: DispatchResponse): Promise<boolean> {
+    if (refused.body.error !== COMPOSING || !this.deps.dropOldDraftMark) return false
+    const asked = this.markAsked.get(agentId)
+    if (asked !== undefined && this.now() - asked < OLD_MARK_RETRY_MS) return false
+    this.markAsked.set(agentId, this.now())
+    try {
+      if (!(await this.deps.dropOldDraftMark(agentId))) return false
+      this.markAsked.delete(agentId)
+      return true
+    } catch (error) {
+      console.error('Reading a box with a draft mark failed:', error)
+      return false
+    }
   }
 
   private enqueue(agentId: string, input: DispatchInput): DispatchResponse {
     const id = (this.deps.newId ?? randomUUID)()
     const line = this.waiting.get(agentId) ?? []
-    line.push({ id, input, at: this.now() })
+    const message: QueuedMessage = { id, input, at: this.now() }
+    line.push(message)
     this.waiting.set(agentId, line)
-    if (this.drainTimer === null) {
-      this.drainTimer = setInterval(() => void this.drainQueued(), QUEUE_RETRY_MS)
-      this.drainTimer.unref?.()
-    }
+    this.keepQueued(message, agentId)
+    this.startQueueClock()
     return { status: 202, body: { dispatchId: id, queued: true, position: line.length } }
+  }
+
+  private startQueueClock(): void {
+    if (this.drainTimer !== null) return
+    this.drainTimer = setInterval(() => void this.drainQueued(), QUEUE_RETRY_MS)
+    this.drainTimer.unref?.()
+  }
+
+  private keepQueued({ id, input, at }: QueuedMessage, agentId: string, ended?: string): void {
+    const { text, brief, report, consumer, origin } = input
+    const words = input.mayRun ? { checked: true } : { ...(text !== undefined ? { text } : {}), ...(brief !== undefined ? { brief } : {}) }
+    this.deps.queueStore?.put({
+      id, agentId, at, ...(origin !== undefined ? { origin } : {}),
+      body: { ...words, ...(report ? { report } : {}), ...(consumer !== undefined ? { consumer } : {}), ...(ended !== undefined ? { ended } : {}) }
+    })
+  }
+
+  /** The first in line leaves it: gone in, or ended. A dispatch's row is in the ledger before this. */
+  private leaveLine(line: QueuedMessage[]): void {
+    const head = line.shift()
+    if (head) this.deps.queueStore?.drop(head.id)
+  }
+
+  /** The line as the last run left it. Nothing goes in, and nobody is told anything, before openQueue. */
+  private restoreQueue(): void {
+    let kept: KeptMessage[] = []
+    try {
+      kept = this.deps.queueStore?.load() ?? []
+    } catch (error) {
+      console.error('Bringing back the waiting messages failed:', error)
+    }
+    for (const { id, agentId, at, origin, body } of kept) {
+      // Its row is in the ledger: it left the line, and the run ended before its file did.
+      if (this.records.has(id)) {
+        this.deps.queueStore?.drop(id)
+        continue
+      }
+      const { text, brief, consumer } = body ?? {}
+      const input: DispatchInput = {
+        ...(text !== undefined ? { text } : {}), ...(brief !== undefined ? { brief } : {}), ...(consumer !== undefined ? { consumer } : {}),
+        // Unread, whether a report was asked for is not known: better told than not.
+        ...(origin !== undefined ? { origin } : {}), ...(body === null || body.report === true ? { report: true } : {}), queue: true
+      }
+      const message: QueuedMessage = { id, input, at, restored: true }
+      const why = body === null ? QUEUE_UNREADABLE : (body.ended ?? (body.checked === true ? QUEUE_UNCHECKED : null))
+      if (why !== null) this.lostInRestart.push({ message, agentId, why })
+      else this.waiting.set(agentId, [...(this.waiting.get(agentId) ?? []), message])
+    }
+  }
+
+  /** The panes are back and their turns known: what waited for that goes on, in its old order. */
+  openQueue(): void {
+    if (this.queueOpen) return
+    this.queueOpen = true
+    for (const { message, agentId, why } of this.lostInRestart.splice(0)) this.endQueued(message, agentId, why)
+    if (this.waiting.size === 0) return
+    this.startQueueClock()
+    void this.drainQueued()
   }
 
   /**
@@ -1525,13 +1628,15 @@ export class DispatchService {
    * second caller awaits the run in progress.
    */
   drainQueued(): Promise<void> {
+    if (this.closing) return Promise.resolve()
     if (this.drainRun !== null) return this.drainRun
     this.drainRun = (async () => {
       for (const [agentId, line] of [...this.waiting]) {
-        while (line.length > 0) {
+        while (line.length > 0 && !this.closing) {
           const head = line[0]
+          if (head.restored && !this.queueOpen) break
           if (this.now() - head.at > QUEUE_MAX_WAIT_MS) {
-            line.shift()
+            this.leaveLine(line)
             this.endQueued(head, agentId, 'waited more than an hour for the agent to be free')
             continue
           }
@@ -1540,13 +1645,14 @@ export class DispatchService {
           const check = this.turnCheck(head)
           if (check === 'asking') break
           if (check !== null) {
-            line.shift()
+            this.leaveLine(line)
             this.endQueued(head, agentId, check)
             continue
           }
           const response = await this.admit(agentId, plainInput(head.input), head.id)
+          if (await this.oldMarkDropped(agentId, response)) continue
           if (response.status === 409 && WAITABLE.has(String(response.body.error))) break
-          line.shift()
+          this.leaveLine(line)
           if (response.status !== 202) {
             this.endQueued(head, agentId, String(response.body.error ?? `refused (${response.status})`))
             continue
@@ -1589,7 +1695,11 @@ export class DispatchService {
   private endQueued(message: QueuedMessage, agentId: string, error: string): void {
     this.queuedEnds.set(message.id, { agentId, ...(message.input.consumer !== undefined ? { consumer: message.input.consumer } : {}), error })
     if (this.queuedEnds.size > 500) this.queuedEnds.delete(this.queuedEnds.keys().next().value as string)
-    // It never became a record, and its asker is owed the word all the same.
+    // It never became a record, and its asker is owed the word all the same, after a restart too.
+    if (message.input.report && message.input.origin !== undefined) {
+      this.endsOwed.add(message.id)
+      this.keepQueued(message, agentId, error)
+    } else this.deps.queueStore?.drop(message.id)
     const agent = this.deps.resolveAgent(agentId)
     this.owe({
       id: message.id, agentId, agentName: agent?.name ?? agentId, workspaceId: agent?.workspaceId ?? '', state: 'failed', via: null,
@@ -1606,7 +1716,8 @@ export class DispatchService {
       const agentName = this.deps.resolveAgent(agentId)?.name
       return { status: 200, body: { id: dispatchId, agentId, ...(agentName !== undefined ? { agentName } : {}), state: 'queued', position: at + 1, createdAt: line[at].at } }
     }
-    const ended = this.queuedEnds.get(dispatchId)
+    const lost = this.lostInRestart.find((one) => one.message.id === dispatchId)
+    const ended = lost ? { agentId: lost.agentId, consumer: lost.message.input.consumer, error: lost.why } : this.queuedEnds.get(dispatchId)
     if (ended === undefined || (requester !== 'owner' && ended.consumer !== requester)) return null
     const agentName = this.deps.resolveAgent(ended.agentId)?.name
     return { status: 200, body: { id: dispatchId, agentId: ended.agentId, ...(agentName !== undefined ? { agentName } : {}), state: 'failed', error: ended.error } }
@@ -1696,7 +1807,7 @@ export class DispatchService {
     // both producers. Refused before anything is recorded; the caller
     // retries once the owner submits or clears.
     if (this.deps.ownerComposing?.(agentId) === true) {
-      return { status: 409, body: { error: 'owner is composing — the input box is theirs' } }
+      return { status: 409, body: { error: COMPOSING } }
     }
 
     // The ONLY backend question admission asks (Sol r3 P1-15): existence. The
@@ -2463,6 +2574,7 @@ export class DispatchService {
    * every other is stamped interrupted, a request with no outcome.
    */
   interruptAll(why: string): string[] {
+    this.closing = true
     const open = this.openDispatchIds()
     const kept = open.filter((id) => {
       const record = this.records.get(id)
@@ -2653,6 +2765,7 @@ export class DispatchService {
 
   /** The asker has been told, or found out by itself. */
   reportTold(dispatchId: string): void {
+    if (this.endsOwed.delete(dispatchId)) this.deps.queueStore?.drop(dispatchId)
     const record = this.records.get(dispatchId)
     if (record?.report === 'owed') this.write({ ...record, report: 'told' })
   }

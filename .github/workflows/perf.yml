@@ -58,3 +58,42 @@ jobs:
           name: perf-${{ matrix.os }}
           path: perf-results/
           if-no-files-found: ignore
+
+  # THE NIGHTS BEFORE. Tonight's numbers, against the median of the last five
+  # successful nights on main, the runner's own speed divided out; a measurement
+  # over 1.5x is named. It reports beside the gates and holds nothing: a night
+  # that fails the gates still says what moved.
+  compare:
+    needs: gates
+    if: always() && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: perf-ubuntu-latest
+          path: current
+
+      - name: Fetch the five nights before
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p base
+          n=0
+          gh run list -R cookrew/cookrew-app -w perf.yml -b main -e schedule -s success -L 8 --json databaseId -q '.[].databaseId' > /tmp/ids.txt
+          while read -r id; do
+            [ "$id" = "$GITHUB_RUN_ID" ] && continue
+            [ "$n" -ge 5 ] && break
+            gh run download "$id" -R cookrew/cookrew-app -n perf-ubuntu-latest -D "base/$id" 2>/dev/null && n=$((n+1)) || true
+          done < /tmp/ids.txt
+
+      - name: What moved against the nights before
+        run: |
+          shopt -s nullglob
+          files=(base/*/ubuntu-latest.jsonl)
+          if [ ${#files[@]} -eq 0 ]; then echo 'perf-compare: no earlier night to compare with yet'; exit 0; fi
+          node scripts/perf-compare.mjs current/ubuntu-latest.jsonl "${files[@]}" | tee -a "$GITHUB_STEP_SUMMARY"

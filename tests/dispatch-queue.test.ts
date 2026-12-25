@@ -106,6 +106,42 @@ describe('a message to a busy agent waits instead of bouncing', () => {
     expect(prompted).toEqual(['hello'])
   })
 
+  // A mark of a draft long gone stood over an empty box: each message waited its hour and failed (2026-12-25).
+  it('does not wait behind a mark that is only old', async () => {
+    let marked = true
+    const { service, prompted } = harness({ lease: new ProducerLease(), ownerComposing: () => marked, dropOldDraftMark: async () => ((marked = false), true) })
+    const sent = await service.dispatch('agent-1', { text: 'hello', queue: true })
+    expect(sent.body.queued).toBeUndefined()
+    await flush()
+    expect(prompted).toEqual(['hello'])
+  })
+
+  it('reads the box again for a waiting message, every ten seconds and not more', async () => {
+    let clock = NOW
+    let marked = true
+    let reads = 0
+    let text = true
+    const { service, prompted } = harness({
+      lease: new ProducerLease(), now: () => clock, ownerComposing: () => marked,
+      dropOldDraftMark: async () => {
+        reads += 1
+        if (!text) marked = false
+        return !text
+      }
+    })
+    expect((await service.dispatch('agent-1', { text: 'hello', queue: true })).body.queued).toBe(true)
+    for (let i = 0; i < 4; i += 1) {
+      clock += 2000
+      await service.drainQueued()
+    }
+    expect([reads, prompted]).toEqual([1, []])
+    text = false
+    clock += 2000
+    await service.drainQueued()
+    await flush()
+    expect([reads, prompted]).toEqual([2, ['hello']])
+  })
+
   it('a queued message that can no longer be delivered says why, instead of vanishing', async () => {
     let exists = true
     const { service, finish } = harness({ resolveAgent: (id) => (exists && id === 'agent-1' ? { name: 'Version Man', workspaceId: 'ws-1' } : null) })

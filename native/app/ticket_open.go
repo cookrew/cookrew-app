@@ -6,18 +6,19 @@ import (
 	"regexp"
 )
 
-// A TICKET is an artifact page that names a table on the Note apps host (note-site/host-kit.mjs ·
-// ticketHtml). A page someone else sent runs sealed and may not leave, not even by a link the person
+// A TICKET is an artifact page that names a table an agent hosts, at the site's table app
+// (cookrew.dev/app/table; note-site/host-kit.mjs · ticketHtml). A page someone else sent runs sealed and may not leave, not even by a link the person
 // presses (file_view.go · foreignPage), so the page never takes anyone there: the app reads the
-// address out of the page's bytes, takes it only when it is a table of the apps host, and shows that
-// table in the card. The table's own page is the registry's, and the host's part of it runs in a
-// frame with no network (registry/src/apps-host.ts).
+// address out of the page's bytes, takes it only when it is the site's table app, and shows that
+// table in the card. The table's own page is the site's, and the host's part of it runs in a
+// frame with no storage and an origin of its own (registry/src/site-static.ts · TABLE_FRAME_POLICY).
 
 // ticketHeadMost is how far into a page the address is looked for.
 const ticketHeadMost = 4096
 
-// ticketTablePattern is a table's address on the apps host: a hosted one, or a game's.
-const ticketTablePattern = `https://note\.cookrew\.dev/(?:h/[0-9a-f]{64}|g/[a-z0-9]{12})`
+// ticketTablePattern is a table's address at the site's table app: the computer it lives on, then
+// its host key's fingerprint or the table (src/main/app-table-remote.ts · ticketAddress).
+const ticketTablePattern = `https://cookrew\.dev/app/table#[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/(?:[0-9a-f]{64}|[a-z0-9]{12})`
 
 var (
 	ticketMeta    = regexp.MustCompile(`<meta name="cookrew-opens" content="(` + ticketTablePattern + `)">`)

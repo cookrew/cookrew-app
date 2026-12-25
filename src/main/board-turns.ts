@@ -15,12 +15,17 @@
 //   used to be left to it, and stayed in progress for days). The person or a
 //   coordinator accepts it or reopens it; the agent's next turn takes it back.
 //
+// A turn that ended while the app was down is closed at the next start: the
+// turns in flight are written down (board-carry.ts), and one that did not go on
+// is looked at until its end is certain (recover).
+//
 // A turn shorter than CLAIM_DELAY_MS leaves nothing. A card known only by
 // detection (no terminal attached) counts too, its ends and waits once they
 // hold SETTLE_MS. Every board call is best effort: a board that is down costs
 // the board its line, never the turn.
 
 import type { TerminalActivity, TurnPhase } from '../shared/turn'
+import type { CarriedTurn, TurnCarry } from './board-carry'
 import { boardName } from './todo-board'
 
 export const CLAIM_DELAY_MS = 20_000
@@ -31,6 +36,11 @@ export const CLAIM_DELAY_MS = 20_000
  */
 export const SETTLE_MS = 8_000
 const MAX_LINE = 120
+/** How often, and how many times, a start looks for the end of a turn the last run left open. */
+export const RECOVER_MS = 30_000
+export const RECOVER_LOOKS = 20
+/** The result of a line whose turn ended with nobody to hear its reply. */
+export const ENDED_AWAY = 'its turn ended while Cookrew was away'
 
 export type TurnStep = 'start' | 'wait' | 'resume' | 'end'
 
@@ -102,6 +112,11 @@ export interface BoardTurnsDeps {
   setTimer(fn: () => void, ms: number): unknown
   clearTimer(handle: unknown): void
   log?(message: string): void
+  /** The turns in flight, kept across a restart; absent, none is. */
+  carry?: TurnCarry
+  /** A turn begun at `since` and never seen to end: its reply once its end is certain, null while it is not. */
+  ended?(terminalId: string, since: number): { readonly reply: string | null } | null
+  now?(): number
 }
 
 interface Turn {
@@ -125,6 +140,8 @@ interface Turn {
   claiming: boolean
   /** The cards wired to the agent when the turn began: the others are what it made. */
   hadCards: ReadonlySet<string>
+  /** As it is written down (board-carry.ts). */
+  carried: CarriedTurn
 }
 
 /** Not a line of an earlier agent that wore the same name ("Agent (5)"). */
@@ -136,10 +153,60 @@ export class BoardTurns {
   private readonly turns = new Map<string, Turn>()
   /** A detected end or wait not yet settled, per card. */
   private readonly unsettled = new Map<string, { step: 'end' | 'wait'; timer: unknown }>()
+  /** Every turn whose lines are not closed yet, as written down, per card. */
+  private readonly open = new Map<string, CarriedTurn>()
+  /** Those the last run left, not heard of in this one. */
+  private readonly left = new Set<string>()
+  private stopped = false
 
-  constructor(private readonly deps: BoardTurnsDeps) {}
+  constructor(private readonly deps: BoardTurnsDeps) {
+    for (const turn of deps.carry?.load() ?? []) {
+      this.open.set(turn.id, turn)
+      this.left.add(turn.id)
+    }
+    if (this.left.size > 0) this.recoverIn(RECOVER_LOOKS)
+  }
+
+  /** The app is going down: what its teardown says of an agent is no end of a turn. */
+  stop(): void {
+    this.stopped = true
+  }
+
+  private recoverIn(looks: number): void {
+    this.deps.setTimer(() => void this.recover(looks), RECOVER_MS)
+  }
+
+  /** Close the lines of the turns the last run left open and that ended while nobody watched. */
+  private async recover(looks: number): Promise<void> {
+    if (this.stopped) return
+    for (const id of [...this.left]) {
+      const carried = this.open.get(id)
+      const card = this.deps.cardOf(id)
+      const end = card && carried ? this.deps.ended?.(id, carried.since) : null
+      if (!card || !carried) {
+        this.left.delete(id)
+        this.close(id, carried)
+      } else if (end) {
+        this.left.delete(id)
+        await this.finish({ ...this.turnOf(id, card, carried), ended: true, reply: end.reply ?? ENDED_AWAY })
+      }
+    }
+    if (this.left.size > 0 && looks > 1) this.recoverIn(looks - 1)
+  }
+
+  private keep(turn: CarriedTurn): void {
+    this.open.set(turn.id, turn)
+    this.deps.carry?.save([...this.open.values()])
+  }
+
+  /** Its lines are closed; a turn begun since keeps its own entry. */
+  private close(id: string, turn: CarriedTurn | undefined): void {
+    if (this.open.get(id) !== turn) return
+    if (this.open.delete(id)) this.deps.carry?.save([...this.open.values()])
+  }
 
   onActivity(a: TerminalActivity): void {
+    if (this.stopped) return
     // Every agent, attached or not: a card nobody opened since launch is known
     // only by what is detected of it (mirrorless), and it is most of a fleet.
     // Its ends and waits settle first (SETTLE_MS); its starts wait CLAIM_DELAY_MS anyway.
@@ -197,19 +264,40 @@ export class BoardTurns {
     const held = this.unsettled.get(terminalId)
     if (held) this.deps.clearTimer(held.timer)
     this.unsettled.delete(terminalId)
-    this.end(terminalId, null)
+    this.left.delete(terminalId)
+    if (this.turns.has(terminalId)) return this.end(terminalId, null)
+    // In no turn, and what it holds (given to it and never begun) is nobody's any more.
+    const card = this.deps.cardOf(terminalId)
+    const carried = this.open.get(terminalId) ?? { id: terminalId, since: 0, had: [] }
+    if (card) void this.finish({ ...this.turnOf(terminalId, card, carried), ended: true })
   }
 
   private start(a: TerminalActivity): void {
     this.end(a.terminalId, null)
     const card = this.deps.cardOf(a.terminalId)
     if (!card) return
-    const turn: Turn = {
+    // Going on across a restart: what it made before it still counts as made in the turn.
+    const had = this.left.delete(a.terminalId) ? this.open.get(a.terminalId)?.had : undefined
+    const carried: CarriedTurn = {
+      id: a.terminalId,
+      since: this.deps.now?.() ?? Date.now(),
+      had: had ?? (this.deps.artifactsOf?.(a.terminalId) ?? []).map((c) => c.id)
+    }
+    this.keep(carried)
+    const turn: Turn = { ...this.turnOf(a.terminalId, card, carried), prompt: a.prompt, title: a.title, waiting: a.phase === 'waiting' }
+    turn.timer = this.deps.setTimer(() => void this.claim(turn), CLAIM_DELAY_MS)
+    this.turns.set(a.terminalId, turn)
+    // Working again with nothing in progress: its newest line up for review comes back to it.
+    void this.takeBack(turn)
+  }
+
+  private turnOf(terminalId: string, card: { readonly url: string; readonly name: string }, carried: CarriedTurn): Turn {
+    return {
       url: card.url,
       name: boardName(card.name),
-      prompt: a.prompt,
-      title: a.title,
-      waiting: a.phase === 'waiting',
+      prompt: null,
+      title: null,
+      waiting: false,
       line: null,
       own: false,
       marked: false,
@@ -217,14 +305,11 @@ export class BoardTurns {
       ended: false,
       reply: null,
       finished: false,
-      terminalId: a.terminalId,
+      terminalId,
       claiming: false,
-      hadCards: new Set((this.deps.artifactsOf?.(a.terminalId) ?? []).map((c) => c.id))
+      hadCards: new Set(carried.had),
+      carried
     }
-    turn.timer = this.deps.setTimer(() => void this.claim(turn), CLAIM_DELAY_MS)
-    this.turns.set(a.terminalId, turn)
-    // Working again with nothing in progress: its newest line up for review comes back to it.
-    void this.takeBack(turn)
   }
 
   /** Its newest line for review back in progress, unless it already works on one (older ones wait for the person). */
@@ -305,6 +390,7 @@ export class BoardTurns {
     try {
       const held = (await this.deps.lines(turn.url)).filter((l) => isHeldBy(l, turn) && (l.status === 'doing' || l.status === 'waiting'))
       for (const line of held) await this.opOn(turn, line.id, result ? `review ${result}` : 'review', made)
+      this.close(turn.terminalId, turn.carried)
     } catch (error) {
       this.say(`board unreachable for ${turn.name}: ${error instanceof Error ? error.message : String(error)}`)
     }

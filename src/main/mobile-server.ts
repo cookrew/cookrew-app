@@ -224,6 +224,8 @@ export interface MobileServerDeps {
   remoteMcp?: (request: http.IncomingMessage, response: http.ServerResponse) => Promise<void>
   /** This computer's sheets for the person's coboard on the web (app-board-remote.ts): /api/apps/note/…, admitted by its own token and the relay's mark. */
   appBoard?: (request: http.IncomingMessage, response: http.ServerResponse, url: URL) => Promise<void>
+  /** The game tables an agent hosts on this computer, for the person's page on the web (app-table-remote.ts): /api/apps/table/…, admitted the same way. */
+  appTables?: (request: http.IncomingMessage, response: http.ServerResponse, url: URL) => Promise<void>
   /** A card's real page on the owner's phone (card-signin.ts), handed on to mobile-api.ts whole. */
   cardSignin?: MobileApiDeps['cardSignin']
   /** Guides (guide-book.ts), handed on to mobile-api.ts whole. */
@@ -1366,6 +1368,7 @@ export async function handle(
   // THE PERSON'S COBOARD ON THE WEB (app-board-remote.ts): admitted the same way, by its own registry-signed
   // token and by having come down the relay, checked there; it answers under that prefix alone.
   if (url.pathname.startsWith('/api/apps/note/') && deps.appBoard) return deps.appBoard(request, response, url)
+  if (url.pathname.startsWith('/api/apps/table/') && deps.appTables) return deps.appTables(request, response, url)
 
   // A GUEST PASS IS ANSWERED HERE AND NOWHERE ELSE (main/room/routes.ts): a room route for an admitted
   // guest, a 403 for every other route, before any of them (and the sealed-only refusal, which a guest

@@ -27,6 +27,10 @@ the pattern for "No" did not end at the word. The check for a question on the sc
 own lines, at the turn's end as well as after it, whatever herdr said. A wait raised that way before
 the session file closed the turn had no way out but new output.
 
+3. **The moment before the file.** The same reply still rang the person 0.4 s before the file closed
+the turn: the screen showed the turn finished, and the reply to compare with was not read yet. The
+card was right again at once, the notification had gone out.
+
 ## Why nothing caught it
 
 1. It needs a question **and** a finished turn, in that order, with hooks on. No test had the
@@ -39,10 +43,11 @@ the session file closed the turn had no way out but new output.
 | --- | --- | --- |
 | `9f98d0f2d` | `blocked` is ignored when the session file has closed the turn and the screen shows no work, menu or question (`blockedIsStale`, `src/main/turn-tracker.ts`) | 0.8.255 |
 | `26f6e73f7` | a line of the closing reply on file is no question; "No" ends at the word; a wait ends when the file closes the turn and nothing else asks | after 0.8.296 |
+| `6cde9dfad` | a turn the screen shows as finished waits up to 8 s for the file to close it before its last lines, or `blocked`, count as a question (`closingOnFile`) | after 0.8.313 |
 
 ## What holds it now
 
-`tests/stale-blocked-after-turn.test.ts`: the stale word, the reply that reads like a menu, and
+`tests/stale-blocked-after-turn.test.ts`: the stale word, the reply that reads like a menu, the moment before the file closes the turn, and
 the real question that must still ring. A harness with no session file has no reply on file to
 compare with: there the second cause can still happen.
 
