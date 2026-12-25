@@ -29,12 +29,19 @@ looks like any other: a name, a task, "in progress".
 | commit | what it does | first version |
 | --- | --- | --- |
 | `4aab3bd94` | a rename moves the lines an agent holds, those it finished and its kind; what an agent writes on the board carries the name its card wears now, whatever name it gave; a task cannot be assigned to a name nobody wears | 0.8.289 |
+| `c12317677` | a line keeps the card id of whoever holds or finished it, and a rename moves only lines with that id | after 0.8.291 |
 
-Lines orphaned before that stay as they were: which agent they belonged to is a guess.
+The first fix had the same fault as what it fixed: it still went by the name. Several agents
+wear one stand-in in turn, and a rename would have given the next of them every line the
+earlier ones left: 33, for a name that ten had worn. It was found in review, on a copy of the
+board.
+
+Lines from before the second fix carry no id and stay as they were: which agent they belonged
+to is a guess.
 
 ## What holds it now
 
-`tests/board-rename.test.ts`, and "follows a rename in the middle of a turn" in
+`tests/board-rename.test.ts` (with an earlier wearer's lines on the sheet), and "follows a rename in the middle of a turn" in
 `tests/board-turns.test.ts`. They hold the board only. A name kept anywhere else is not covered.
 
 ## If you see it again
