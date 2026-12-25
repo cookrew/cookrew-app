@@ -515,6 +515,11 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 	go s.readHandoffs(ctx)
 	go src.Follow(ctx, func(c source.Change) {
 		s.frames.hears(string(c.Kind))
+		if c.Kind == source.BrowserStepFrame {
+			// A step's keyframe: no view shows a still of a page any more (owner 12-25), so
+			// no frame is built for one.
+			return
+		}
 		if c.Kind == source.FleetChanged {
 			// Decode the fleet before handing it to the UI, which only folds and draws it.
 			var event FleetEvent
@@ -609,8 +614,6 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 				s.applyUsePush(c)
 			case source.UseSignalChanged:
 				s.applyUseSignal(c.Payload, time.Now())
-			case source.BrowserStepFrame:
-				// A step's keyframe: no view shows a still of a page any more (owner 12-25).
 			default:
 				s.shellChange(c)
 			}

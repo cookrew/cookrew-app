@@ -248,6 +248,16 @@ func TestStreamChangesOfARunningPageAreFoldedTogether(t *testing.T) {
 		t.Fatalf("the cursor stands at %v, want the last signal's %v", cursors[0].X, want)
 	}
 
+	// A browser step's keyframe is shown by no view: it asks for no fold and no frame.
+	before = folds()
+	for i := 0; i < 5; i++ {
+		src.say <- source.Change{Kind: source.BrowserStepFrame, Payload: json.RawMessage(`{"card":"c1"}`)}
+	}
+	run(streamEvery + 100*time.Millisecond)
+	if n := folds() - before; n != 0 {
+		t.Fatalf("five keyframes were folded %d times, want none", n)
+	}
+
 	// A canvas cannot wait: it is folded at once, after a cursor change that was still waiting.
 	before = folds()
 	src.say <- source.Change{Kind: source.UseSignalChanged, Payload: json.RawMessage(signalJSON("atlas", "click", 700, 160, ""))}
