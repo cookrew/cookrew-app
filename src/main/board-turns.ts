@@ -69,6 +69,8 @@ export function boardLine(text: string | null | undefined, max = MAX_LINE): stri
 export interface BoardLineView {
   readonly id: string
   readonly claim: string | null
+  /** The holder's card id, on lines held since the sheet keeps it. */
+  readonly claimId?: string | null
   readonly status: string
   readonly lane: string
   /** 'cookrew' while the line is still the one Cookrew added; null once the agent took it over. */
@@ -124,6 +126,9 @@ interface Turn {
   /** The cards wired to the agent when the turn began: the others are what it made. */
   hadCards: ReadonlySet<string>
 }
+
+/** Not a line of an earlier agent that wore the same name ("Agent (5)"). */
+const isHeldBy = (line: BoardLineView, turn: Turn): boolean => line.claim === turn.name && (!line.claimId || line.claimId === turn.terminalId)
 
 /** One line per turn, per card, on the workspace's board. */
 export class BoardTurns {
@@ -225,7 +230,7 @@ export class BoardTurns {
   /** Its newest line for review back in progress, unless it already works on one (older ones wait for the person). */
   private async takeBack(turn: Turn): Promise<void> {
     try {
-      const mine = (await this.deps.lines(turn.url)).filter((l) => l.claim === turn.name)
+      const mine = (await this.deps.lines(turn.url)).filter((l) => isHeldBy(l, turn))
       if (mine.some((l) => l.status === 'doing' || l.status === 'waiting')) return
       const newest = mine.filter((l) => l.status === 'review').sort((a, b) => Number(b.id.slice(1)) - Number(a.id.slice(1)))[0]
       if (newest) await this.opOn(turn, newest.id, 'resume')
@@ -240,7 +245,7 @@ export class BoardTurns {
     turn.claiming = true
     try {
       const lines = await this.deps.lines(turn.url)
-      const mine = lines.find((l) => l.claim === turn.name && l.status !== 'done' && l.lane === 'work')
+      const mine = lines.find((l) => isHeldBy(l, turn) && l.status !== 'done' && l.lane === 'work')
       if (mine) {
         turn.line = mine.id
       } else {
@@ -298,7 +303,7 @@ export class BoardTurns {
     const result = boardLine(turn.reply, 100)
     const made = (this.deps.artifactsOf?.(turn.terminalId) ?? []).filter((c) => !turn.hadCards.has(c.id))
     try {
-      const held = (await this.deps.lines(turn.url)).filter((l) => l.claim === turn.name && (l.status === 'doing' || l.status === 'waiting'))
+      const held = (await this.deps.lines(turn.url)).filter((l) => isHeldBy(l, turn) && (l.status === 'doing' || l.status === 'waiting'))
       for (const line of held) await this.opOn(turn, line.id, result ? `review ${result}` : 'review', made)
     } catch (error) {
       this.say(`board unreachable for ${turn.name}: ${error instanceof Error ? error.message : String(error)}`)

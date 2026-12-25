@@ -142,10 +142,10 @@ function crewView(slug) {
   return { ...(agentIds ? { agentIds: agentIds(slug) } : {}), ...(agents ? { agents: crewOf(slug) } : {}) }
 }
 
-/** The names the workspace's agents wear now, for the board's rules; null when this server does not know them. */
-function crewNames(slug) {
-  const names = agentIds ? Object.keys(agentIds(slug)) : []
-  return names.length ? () => names : null
+/** The workspace's agents by the names they wear now, for the board's rules; null when this server does not know them. */
+function crewIds(slug) {
+  const ids = agentIds ? agentIds(slug) : {}
+  return Object.keys(ids).length ? ids : null
 }
 
 function crewOf(slug) {
@@ -181,10 +181,10 @@ function pushFrame(key, frame) {
 }
 
 /** An agent of the workspace has a new name: the daemon says so itself, there is no route for it. */
-function renamed(slug, was, name) {
+function renamed(slug, id, was, name) {
   if (!SLUG.test(slug)) return
   const doc = load(slug)
-  const next = renameAgent(doc, was, name)
+  const next = renameAgent(doc, id, was, name)
   if (next === doc) return
   save(slug, next)
   docs.set(slug, next)
@@ -335,7 +335,7 @@ async function handle(req, res) {
     } catch {
       return send(res, 400, { ok: false, msg: 'body must be JSON {input, value}' })
     }
-    const { doc: next, result } = applyOp(load(doc), input, Date.now(), crewNames(doc))
+    const { doc: next, result } = applyOp(load(doc), input, Date.now(), crewIds(doc))
     save(doc, next)
     docs.set(doc, next)
     broadcast(doc, next)

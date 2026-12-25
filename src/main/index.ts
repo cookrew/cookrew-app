@@ -7181,14 +7181,12 @@ function updateNode(id: string, patch: Partial<CanvasNode>, by?: string): Canvas
 /** Every agent's turn on the TODO board; set once the app is ready. */
 let boardTurnsNow: BoardTurns | null = null
 
-/** The workspace's sheet follows an agent's new name, unless another card still wears the old one there. */
+/** The workspace's sheet follows an agent's new name, on the lines kept under its card's id. */
 function renameOnBoard(node: CanvasNode, was: string): void {
   const workspaceId = store.ownerOf(node.id)
   if (!localNoteServer || !workspaceId || isServedWorkspace(workspaceId)) return
   try {
-    const shared = store.workspaceState(workspaceId).nodes
-      .some((other) => other.kind === 'terminal' && other.id !== node.id && boardName(other.name) === boardName(was))
-    if (!shared) localNoteServer.renameAgent(boardUrl('', store.slugOf(workspaceId), workspaceId).slice('/d/'.length), was, node.name)
+    localNoteServer.renameAgent(boardUrl('', store.slugOf(workspaceId), workspaceId).slice('/d/'.length), node.id, was, node.name)
   } catch (error) {
     console.error('[cookrew] todo board: a rename did not reach it:', error)
   }

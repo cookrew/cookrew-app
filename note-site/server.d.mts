@@ -29,6 +29,6 @@ export function createLocalNoteServer(options: {
   agents?: (doc: string) => NoteAgent[]
   saveCloud?: (snapshot: Snapshot) => Promise<{ status: number; body: { id?: string; url?: string; msg?: string } }>
 }): Server & {
-  /** An agent's new name on a workspace's sheet: its lines and its kind follow. */
-  renameAgent(doc: string, was: string, name: string): void
+  /** An agent's new name on a workspace's sheet: the lines kept under its card id, and its kind, follow. */
+  renameAgent(doc: string, id: string, was: string, name: string): void
 }

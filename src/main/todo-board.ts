@@ -274,11 +274,11 @@ export async function postBoardOp(docUrl: string, op: { input: string; value: st
 }
 
 /** The document's lines, as the board holds them. */
-export async function boardLines(docUrl: string): Promise<{ id: string; claim: string | null; status: string; lane: string }[]> {
+export async function boardLines(docUrl: string): Promise<{ id: string; claim: string | null; claimId?: string | null; status: string; lane: string }[]> {
   const api = boardApi(docUrl)
   if (!api) return []
   const res = await fetch(api, { redirect: 'error', signal: AbortSignal.timeout(BOARD_TIMEOUT_MS) })
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
   const body = (await res.json()) as { lines?: unknown }
-  return Array.isArray(body.lines) ? (body.lines as { id: string; claim: string | null; status: string; lane: string }[]) : []
+  return Array.isArray(body.lines) ? (body.lines as { id: string; claim: string | null; claimId?: string | null; status: string; lane: string }[]) : []
 }

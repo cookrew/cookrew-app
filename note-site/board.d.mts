@@ -7,6 +7,8 @@ export interface Line {
   parent: string | null
   for: string | null
   claim: string | null
+  /** The card id of the agent that holds it, when the machine knew it; what a rename goes by. */
+  claimId?: string | null
   status: 'open' | 'doing' | 'waiting' | 'review' | 'done'
   by: string | null
   /** 'cookrew': added by the app from the agent's turn. */
@@ -14,6 +16,7 @@ export interface Line {
   localOnly?: boolean
   result: string | null
   doneBy: string | null
+  doneById?: string | null
   note: string | null
   /** The cards the agent's turn made, shown in the result (board-turns.ts). */
   artifacts?: Artifact[]
@@ -24,7 +27,7 @@ export interface Doc {
   rev: number
   next: number
   lines: Line[]
-  roster: Record<string, { kind: Kind; lane: string | null }>
+  roster: Record<string, { kind: Kind; lane: string | null; id?: string }>
   log: LogEntry[]
   last: LogEntry | null
 }
@@ -36,5 +39,5 @@ export const MAX_ARTIFACTS: number
 export function artifactsOf(value: unknown): Artifact[]
 export function emptyDoc(): Doc
 export function splitCommand(value: string): { name: string; rest: string } | null
-export function renameAgent(doc: Doc, was: string, name: string): Doc
-export function applyOp(doc: Doc, op: { input: string; value: string; via?: 'cookrew'; artifacts?: unknown }, now: number, crew?: (() => readonly string[]) | null): { doc: Doc; result: Result }
+export function renameAgent(doc: Doc, id: string, was: string, name: string): Doc
+export function applyOp(doc: Doc, op: { input: string; value: string; via?: 'cookrew'; artifacts?: unknown }, now: number, crew?: Readonly<Record<string, string>> | null): { doc: Doc; result: Result }
