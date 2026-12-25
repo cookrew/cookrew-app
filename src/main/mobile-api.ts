@@ -117,6 +117,8 @@ import type { EventEmitter } from "node:events";
 import type { SecretsStore } from "./secrets-store";
 import { isSecretName } from "../shared/secret-slot";
 import { RELAY_MARKER, isLoopbackPeer } from "./relay-base";
+import { fromOwnerDoor } from "./owner-door";
+import { RELAY_BODY_MAX } from "../shared/attachment-limit";
 import { emit } from "./telemetry";
 import { handleLooseRoute } from "./loose-route";
 import type { LooseDoor } from "./loose-words";
@@ -134,6 +136,14 @@ import type { LooseDoor } from "./loose-words";
  *
  * A plain-HTTP request from the LAN is none of these and is refused.
  */
+
+/**
+ * What a write of a card may carry (a note's words, a new agent's first prompt): what every
+ * door carries, the relay's own cap. The default was a megabyte of text while the owner's
+ * window sent the same card by a channel that took any length: a long note saved from the
+ * desktop and was refused, as "Body too large", from a phone.
+ */
+const CANVAS_WRITE_MAX = RELAY_BODY_MAX;
 
 /** Open terminal streams by the id their hello announced (POST …/seed). */
 const seedStreams = new Map<string, { terminalId: string; send: (event: string, data: unknown) => void }>();
@@ -161,6 +171,18 @@ export const fromAnotherDevice = (request: {
   if (peer === undefined) return false;
   return !isLoopbackPeer(peer) || request.headers?.[RELAY_MARKER] === "1";
 };
+
+/**
+ * Where the person who asks is, for what records who did a thing: at this machine's own
+ * window (owner-door.ts: the same routes, asked through the owner link), on another device, or
+ * on a page this machine served. One answer for every route, so an act done from the window
+ * is the window's on the route as it was on its channel.
+ */
+export const askedFrom = (request: {
+  socket?: { remoteAddress?: string } | null;
+  headers?: Record<string, string | string[] | undefined>;
+}): "desktop" | "phone" | "console" =>
+  fromOwnerDoor(request) ? "desktop" : fromAnotherDevice(request as Parameters<typeof fromAnotherDevice>[0]) ? "phone" : "console";
 
 /** A `secret.*` event with its details — the name — withheld. */
 export const redactSecretDetails = <T extends { type: string; details?: string }>(event: T): T => {
@@ -1667,7 +1689,7 @@ export async function handleMobileApi(
   }
 
   if (method === "POST" && p === "/api/nodes") {
-    const node = await readJson<CanvasNode>(request);
+    const node = await readJson<CanvasNode>(request, CANVAS_WRITE_MAX);
     respondJson(response, 200, ops.addNode(node));
     return true;
   }
@@ -1683,7 +1705,7 @@ export async function handleMobileApi(
   }
   const nodeMatch = p.match(/^\/api\/nodes\/([^/]+)$/);
   if (nodeMatch && method === "POST") {
-    const patch = await readJson<Partial<CanvasNode>>(request);
+    const patch = await readJson<Partial<CanvasNode>>(request, CANVAS_WRITE_MAX);
     respondJson(response, 200, ops.updateNode(nodeMatch[1], patch));
     return true;
   }
@@ -1733,7 +1755,7 @@ export async function handleMobileApi(
       prompt?: string;
       autoName?: boolean;
       tune?: unknown;
-    }>(request);
+    }>(request, CANVAS_WRITE_MAX);
     try {
       respondJson(response, 200, ops.createTerminal(opts));
     } catch (error) {
@@ -2270,7 +2292,7 @@ export async function handleMobileApi(
     }
     let cardId: string;
     try { cardId = decodeURIComponent(handbackMatch[1]); } catch { respondJson(response, 400, { error: "bad card" }); return true; }
-    respondJson(response, 200, { ok: deps.handoffs.finish(cardId, outcome, fromAnotherDevice(request) ? "phone" : "console") });
+    respondJson(response, 200, { ok: deps.handoffs.finish(cardId, outcome, askedFrom(request)) });
     return true;
   }
   // AN ARTIFACT'S FEEDBACK, BY ITS CARD (artifact-desk.ts): the owner's devices read and write
@@ -2282,7 +2304,7 @@ export async function handleMobileApi(
     const desk = deps.artifactDesk;
     let id: string;
     try { id = decodeURIComponent((deskCard ?? deskThread)![1]); } catch { respondJson(response, 400, { error: "bad id" }); return true; }
-    const by = fromAnotherDevice(request) ? "phone" : "console";
+    const by = askedFrom(request);
     try {
       if (deskCard && method === "GET" && !deskCard[2]) {
         const detail = desk.detail(id);

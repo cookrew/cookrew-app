@@ -83,14 +83,6 @@ type FileSending interface {
 	SendFile(ctx context.Context, cardID, machineID string) (string, error)
 }
 
-func (o *Owner) FileMachines(ctx context.Context) ([]FtpMachine, error) {
-	return ownerResult[[]FtpMachine](ctx, o, "ftp:machines")
-}
-
-func (o *Owner) SendFile(ctx context.Context, cardID, machineID string) (string, error) {
-	return ownerResult[string](ctx, o, "ftp:send", cardID, machineID)
-}
-
 func (r *Remote) FileMachines(ctx context.Context) ([]FtpMachine, error) {
 	var out struct {
 		Machines []FtpMachine `json:"machines"`

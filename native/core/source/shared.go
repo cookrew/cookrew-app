@@ -19,14 +19,23 @@ package source
 // exists on both and is not here, or on one side only, is there with its reason, or the
 // test fails.
 type Shared interface {
+	ArtifactDesk
 	CardLaunch
 	CardRoutes
+	FileSending
 	GitReader
+	Handoffs
+	HitlBook
 	Lanes
+	LooseBook
+	Makers
+	Nodes
 	Renamer
 	RoleBook
 	Roles
 	Roster
+	Serve
+	SkinPicker
 	Strays
 	Translator
 	Tuning

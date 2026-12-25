@@ -6,6 +6,7 @@ import http from 'node:http'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MachineGauges } from '../src/shared/machine-gauges'
 import { handle, type MobileServerDeps } from '../src/main/mobile-server'
+import { askedFrom } from '../src/main/mobile-api'
 import { createOwnerDoor, OWNER_DOOR_SCHEME } from '../src/main/owner-door'
 import { createAdmittedDeviceStore } from '../src/main/admitted-devices'
 import { tempBase } from './support/idv2'
@@ -135,5 +136,28 @@ describe('the same requests off a listener, on loopback, with no token', () => {
     const at = await listening(machine())
     const answer = await fetch(`${at}/api/fleet/gauges`, { headers: { 'x-cookrew-owner-door': '1', 'x-cookrew-own': '1', host: '127.0.0.1' } })
     expect(answer.status).toBe(401)
+  })
+})
+
+describe('who did a thing, as a route records it', () => {
+  it('through the owner’s door it is the window’s, as its channel said: never a phone’s or a page’s', async () => {
+    let said: string | null = null
+    const server = http.createServer((request, response) => {
+      said = askedFrom(request)
+      response.end('ok')
+    })
+    servers.push(server)
+    await createOwnerDoor(server).handle(new Request(`${AT}/api/browser/c1/handback`, { method: 'POST', body: '{}' }))
+    expect(said).toBe('desktop')
+    // The same route asked off the listener on loopback is a page this machine served.
+    const at = await listening(server)
+    await fetch(`${at}/api/browser/c1/handback`, { method: 'POST', body: '{}' })
+    expect(said).toBe('console')
+  })
+
+  it('another device is a phone, by its address or by the relay’s marker', () => {
+    expect(askedFrom({ socket: { remoteAddress: '192.168.2.77' }, headers: {} })).toBe('phone')
+    expect(askedFrom({ socket: { remoteAddress: '127.0.0.1' }, headers: { 'x-cookrew-relay': '1' } })).toBe('phone')
+    expect(askedFrom({ socket: { remoteAddress: '127.0.0.1' }, headers: {} })).toBe('console')
   })
 })

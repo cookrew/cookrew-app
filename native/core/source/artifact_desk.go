@@ -23,49 +23,6 @@ type ArtifactDesk interface {
 	DeskAskRead(ctx context.Context, cardID string) (json.RawMessage, error)
 }
 
-// desk is one of the desk's IPC calls: { ok, value } or { ok: false, error }.
-func (o *Owner) desk(ctx context.Context, channel string, args ...any) (json.RawMessage, error) {
-	raw, err := o.invoke(ctx, channel, args...)
-	if err != nil {
-		return nil, err
-	}
-	var out struct {
-		OK     bool            `json:"ok"`
-		Value  json.RawMessage `json:"value"`
-		Error  string          `json:"error"`
-		Reason string          `json:"reason"`
-	}
-	if err := json.Unmarshal(raw, &out); err != nil {
-		return nil, err
-	}
-	if !out.OK {
-		if out.Error != "" {
-			return nil, errors.New(out.Error)
-		}
-		return nil, errors.New("refused: " + out.Reason)
-	}
-	return out.Value, nil
-}
-
-func (o *Owner) DeskDetail(ctx context.Context, cardID string) (json.RawMessage, error) {
-	return o.desk(ctx, "artifact:detail", cardID)
-}
-func (o *Owner) DeskComment(ctx context.Context, cardID string, input map[string]any) (json.RawMessage, error) {
-	return o.desk(ctx, "artifact:comment", cardID, input)
-}
-func (o *Owner) DeskReply(ctx context.Context, threadID, body string) (json.RawMessage, error) {
-	return o.desk(ctx, "artifact:reply", threadID, body)
-}
-func (o *Owner) DeskResolve(ctx context.Context, threadID string, resolve bool) (json.RawMessage, error) {
-	return o.desk(ctx, "artifact:resolve", threadID, resolve)
-}
-func (o *Owner) DeskView(ctx context.Context, cardID string, version int) (json.RawMessage, error) {
-	return o.desk(ctx, "artifact:view", cardID, version)
-}
-func (o *Owner) DeskAskRead(ctx context.Context, cardID string) (json.RawMessage, error) {
-	return o.desk(ctx, "artifact:ask-read", cardID)
-}
-
 // deskDo is one of the desk's HTTP calls, a refusal's { error } as the error.
 func (r *Remote) deskDo(ctx context.Context, method, path string, in any) (json.RawMessage, error) {
 	var out json.RawMessage

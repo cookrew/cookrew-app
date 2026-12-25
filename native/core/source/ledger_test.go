@@ -55,18 +55,16 @@ const (
 
 var ledgerBoth = map[string][]string{
 	bothSame: {
-		"Activities", "AddNode", "AnswerMenu", "CheckWorkspace",
-		"CreateTerminal", "DeskAccess", "DeskAskRead", "DeskComment", "DeskDetail", "DeskReply",
-		"DeskResolve", "DeskRestart", "DeskSettings", "DeskView", "FileMachines", "ForkTerminal", "Gauges",
-		"HandBack", "Handoffs", "HitlCutoff", "HitlMarks",
-		"LooseAdd", "LooseDrop", "LooseList", "LooseTake", "MetricEvents", "OpenUseSource", "PickSkin",
-		"ReadHitlBook", "RemoteCardControl", "RemoveNode",
+		"Activities", "AnswerMenu", "CheckWorkspace",
+		"DeskAccess",
+		"DeskRestart", "DeskSettings", "ForkTerminal", "Gauges",
+		"MetricEvents", "OpenUseSource",
+		"RemoteCardControl", "RemoveNode",
 		"RoleList",
-		"RouteSetDefault", "RouteSetSharedMcp", "SaveAttachment", "SendFile", "ServeBrowse",
-		"ServeCheckout", "ServeGate", "ServeImport", "ServeInspect", "ServeSettle",
+		"RouteSetDefault", "RouteSetSharedMcp", "SaveAttachment",
 		"SetWorkspaceIcon", "SetupLineNow", "SetupLineStart", "Skin",
 		"TeamList", "TeamSave", "TemplateImport",
-		"TurnSeen", "UpdateNode", "UseSources", "WatchCode", "WatchInvite",
+		"UseSources", "WatchCode", "WatchInvite",
 		"WorkspaceShots", "WorkspaceTemplates", "Workspaces",
 	},
 	bothDrift: {

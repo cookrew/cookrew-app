@@ -14,13 +14,6 @@ type SkinPicker interface {
 	PickSkin(ctx context.Context, skin string) (held string, err error)
 }
 
-// PickSkin is the desktop's skin:set: the skin held, or null when refused.
-func (o *Owner) PickSkin(ctx context.Context, skin string) (string, error) {
-	v, err := o.Link.Invoke(ctx, "skin:set", skin)
-	held, _ := v.(string)
-	return held, err
-}
-
 // PickSkin is the phone's POST /api/skin {skin}: {skin} back, 400 when it is not one.
 func (r *Remote) PickSkin(ctx context.Context, skin string) (string, error) {
 	var out struct{ Skin string }

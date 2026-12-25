@@ -67,51 +67,6 @@ type LooseBook interface {
 	LooseTake(ctx context.Context, terminalID, words, who string) (LooseTake, error)
 }
 
-var errNoLooseShell = errors.New("no shell")
-
-func (o *Owner) LooseList(ctx context.Context, workspaceID string) (LoosePile, error) {
-	var out LoosePile
-	if o.Link == nil {
-		return out, errNoLooseShell
-	}
-	raw, err := o.invoke(ctx, "loose:list", workspaceID)
-	if err != nil {
-		return out, err
-	}
-	return out, json.Unmarshal(raw, &out)
-}
-
-func (o *Owner) LooseAdd(ctx context.Context, workspaceID, text, who string) (LooseWord, error) {
-	var out LooseWord
-	if o.Link == nil {
-		return out, errNoLooseShell
-	}
-	raw, err := o.invoke(ctx, "loose:add", workspaceID, text, who)
-	if err != nil {
-		return out, err
-	}
-	return out, json.Unmarshal(raw, &out)
-}
-
-func (o *Owner) LooseDrop(ctx context.Context, workspaceID string, id int64) error {
-	if o.Link == nil {
-		return errNoLooseShell
-	}
-	_, err := o.Link.Invoke(ctx, "loose:drop", workspaceID, id)
-	return err
-}
-
-func (o *Owner) LooseTake(ctx context.Context, terminalID, words, who string) (LooseTake, error) {
-	if o.Link == nil {
-		return LooseTake{}, errNoLooseShell
-	}
-	raw, err := o.invoke(ctx, "loose:take", terminalID, words, who)
-	if err != nil {
-		return LooseTake{}, err
-	}
-	return takeAnswer(raw)
-}
-
 // takeAnswer is a take's answer, { take, dispatchId, queued }, with queued on the take.
 func takeAnswer(raw []byte) (LooseTake, error) {
 	var out struct {

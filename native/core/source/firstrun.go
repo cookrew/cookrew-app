@@ -99,14 +99,6 @@ func (o *Owner) SetupLineNow(ctx context.Context, id, runID string) (*SetupNow, 
 	return &out, json.Unmarshal(raw, &out)
 }
 
-func (o *Owner) CreateTerminal(ctx context.Context, opts map[string]any) (json.RawMessage, error) {
-	return o.invoke(ctx, "terminal:create", opts)
-}
-
-func (o *Owner) AddNode(ctx context.Context, node map[string]any) (json.RawMessage, error) {
-	return o.invoke(ctx, "node:add", node)
-}
-
 // The console has no first run: it opens on a machine already set up.
 func (r *Remote) FirstRunRead(context.Context) (string, error)            { return "closed", nil }
 func (r *Remote) FirstRunAdvance(context.Context, string) (string, error) { return "closed", nil }

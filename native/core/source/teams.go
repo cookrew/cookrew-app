@@ -174,38 +174,6 @@ func optional(s string) any {
 	return s
 }
 
-func (o *Owner) ServeInspect(ctx context.Context, link string) (json.RawMessage, error) {
-	return o.invoke(ctx, "serve:inspect", link)
-}
-func (o *Owner) ServeBrowse(ctx context.Context, link string) (json.RawMessage, error) {
-	return o.invoke(ctx, "serve:browse", link)
-}
-func (o *Owner) ServeGate(ctx context.Context, link, intent string) (json.RawMessage, error) {
-	if intent == "" {
-		return o.invoke(ctx, "serve:gate", link)
-	}
-	return o.invoke(ctx, "serve:gate", link, intent)
-}
-func (o *Owner) ServeCheckout(ctx context.Context, link string) (json.RawMessage, error) {
-	return o.invoke(ctx, "serve:checkout", link)
-}
-func (o *Owner) ServeSettle(ctx context.Context, link, rail, session, shown string) (json.RawMessage, error) {
-	args := []any{link, rail}
-	if session != "" || shown != "" {
-		args = append(args, optional(session))
-	}
-	if shown != "" {
-		args = append(args, shown)
-	}
-	return o.invoke(ctx, "serve:settle", args...)
-}
-func (o *Owner) ServeImport(ctx context.Context, link string, paid *Paid) (json.RawMessage, error) {
-	if paid == nil {
-		return o.invoke(ctx, "serve:import", link)
-	}
-	return o.invoke(ctx, "serve:import", link, nil, paid)
-}
-
 func (r *Remote) servePost(ctx context.Context, path string, body map[string]any) (json.RawMessage, error) {
 	var out json.RawMessage
 	err := r.API.Do(ctx, http.MethodPost, path, body, &out)

@@ -505,4 +505,142 @@ func TestRealCookrewdSharedOperations(t *testing.T) {
 		_, errB = owner.RemoveWorkspace(ctx, "no-such-workspace", false)
 		same("removing a workspace that is not there", nil, nil, errA, errB)
 	}
+	// The HITL book and its marks.
+	{
+		want, errA := raw("hitl:book")
+		got, errB := owner.ReadHitlBook(ctx)
+		same("the HITL book", want, got, errA, errB)
+		wantAt, errA := viaChannel[float64](t, ctx, owner, "hitl:cutoff")
+		gotAt, errB := owner.HitlCutoff(ctx)
+		same("the book's cutoff", wantAt, gotAt, errA, errB)
+		_, errA = raw("hitl:marks", map[string]any{"marks": "not a list"})
+		errB = owner.HitlMarks(ctx, []map[string]any{{"not": "a mark"}})
+		if errA == nil || errB == nil || errA.Error() != errB.Error() {
+			t.Errorf("marks that are none: the channel said %v, the door %v", errA, errB)
+		}
+		_, errA = raw("hitl:marks", map[string]any{"marks": []any{}})
+		errB = owner.HitlMarks(ctx, []map[string]any{})
+		same("no marks at all", nil, nil, errA, errB)
+		if err := owner.TurnSeen(ctx, a); err != nil {
+			t.Errorf("a turn seen through the door: %v", err)
+		}
+	}
+	// Cards handed to the person.
+	{
+		want, errA := raw("browser:handoffs")
+		got, errB := owner.Handoffs(ctx)
+		same("the cards handed over", want, got, errA, errB)
+		if err := owner.HandBack(ctx, "no-such-card", "done"); err != nil {
+			t.Errorf("handing back a card that was not handed over: %v", err)
+		}
+	}
+	// Loose words: said through the door, the channel's pile holds them; taken, it is empty.
+	{
+		home, _ := viaChannel[struct {
+			ActiveID string `json:"activeId"`
+		}](t, ctx, owner, "workspace:list")
+		word, err := owner.LooseAdd(ctx, home.ActiveID, "mind the door", "")
+		if err != nil || word.Text != "mind the door" {
+			t.Fatalf("a loose word through the door: %+v %v", word, err)
+		}
+		want, errA := viaChannel[source.LoosePile](t, ctx, owner, "loose:list", home.ActiveID)
+		got, errB := owner.LooseList(ctx, home.ActiveID)
+		same("the loose words", want, got, errA, errB)
+		if len(got.Loose) != 1 {
+			t.Errorf("the pile through the door holds %d words", len(got.Loose))
+		}
+		// A long word is the words' own limit on both roads (20 000 characters), never the road's.
+		long, err := owner.LooseAdd(ctx, home.ActiveID, strings.Repeat("长", 30_000), "")
+		if err != nil || len([]rune(long.Text)) != 20_000 {
+			t.Errorf("a long loose word through the door: %d characters, %v", len([]rune(long.Text)), err)
+		}
+		if err := owner.LooseDrop(ctx, home.ActiveID, long.ID); err != nil {
+			t.Errorf("a loose word dropped through the door: %v", err)
+		}
+		// A prompt longer than the old road's 64 KB goes in whole.
+		big := strings.Repeat("door ", 40_000)
+		take, err := owner.LooseTake(ctx, a, big, "")
+		if err != nil || len(take.Texts) != 2 || take.Texts[0] != "mind the door" || len(take.Texts[1]) != len(strings.TrimSpace(big)) {
+			t.Errorf("a take through the door: %d texts, %v", len(take.Texts), err)
+		}
+		if left, _ := viaChannel[source.LoosePile](t, ctx, owner, "loose:list", home.ActiveID); len(left.Loose) != 0 {
+			t.Errorf("the channel's pile still holds %d words after the take", len(left.Loose))
+		}
+		_, errA = raw("loose:take", "no-such-card", "hello", "")
+		_, errB = owner.LooseTake(ctx, "no-such-card", "hello", "")
+		same("a take for an agent that is not there", nil, nil, errA, errB)
+	}
+	// Files to other machines, the skin, a served team's door, an artifact's desk.
+	{
+		want, errA := viaChannel[[]source.FtpMachine](t, ctx, owner, "ftp:machines")
+		got, errB := owner.FileMachines(ctx)
+		same("the machines a file can go to", want, got, errA, errB)
+
+		if held, err := owner.PickSkin(ctx, "phosphor"); err != nil || held != "phosphor" {
+			t.Errorf("a skin picked through the door: %q %v", held, err)
+		}
+		if skin, _ := viaChannel[string](t, ctx, owner, "skin:get"); skin != "phosphor" {
+			t.Errorf("the channel reads the skin %q", skin)
+		}
+		// Not a skin: refused either way (the channel answers null, the route says so).
+		if held, err := owner.PickSkin(ctx, "no-such-skin"); held != "" || err == nil {
+			t.Errorf("a skin that is none: %q %v", held, err)
+		}
+
+		wantServe, errA := raw("serve:inspect", "not a link")
+		gotServe, errB := owner.ServeInspect(ctx, "not a link")
+		same("a served team's link that is none", wantServe, gotServe, errA, errB)
+
+		// A card that shows no artifact: nothing to read on either road.
+		if raw, err := owner.DeskDetail(ctx, a); err == nil && string(raw) != "null" {
+			t.Errorf("the desk of a card with no artifact: %s", raw)
+		}
+		_, errA = raw("artifact:reply", "a_nosuch00.t0000", "hello")
+		_, errB = owner.DeskReply(ctx, "a_nosuch00.t0000", "hello")
+		if (errA != nil) || errB == nil {
+			// The channel answers {ok:false,error}; the door says the same words as an error.
+			t.Errorf("a reply in a thread that is not there: the channel said %v, the door %v", errA, errB)
+		}
+	}
+	// A card made, a note added and a note's words written through the door.
+	{
+		made, err := owner.CreateTerminal(ctx, map[string]any{"name": "Door three", "preset": "Shell", "command": ""})
+		var card struct{ ID, Name string }
+		if err != nil || json.Unmarshal(made, &card) != nil || card.ID == "" {
+			t.Fatalf("a shell made through the door: %s %v", made, err)
+		}
+		_, errA := raw("terminal:create", map[string]string{"name": "Door four", "preset": "No such preset"})
+		_, errB := owner.CreateTerminal(ctx, map[string]any{"name": "Door four", "preset": "No such preset"})
+		same("a card of a preset that is not there", nil, nil, errA, errB)
+
+		note := map[string]any{"kind": "note", "id": "door-note-1", "name": "Door note", "customName": nil, "content": "", "locked": false,
+			"position": map[string]any{"x": 40, "y": 40}, "size": map[string]any{"width": 320, "height": 240}}
+		if _, err := owner.AddNode(ctx, note); err != nil {
+			t.Fatalf("a note added through the door: %v", err)
+		}
+		// Two megabytes of words: more than the route took before, and what the channel always took.
+		words := strings.Repeat("the door is open. ", 120_000)
+		if err := owner.UpdateNode(ctx, "door-note-1", map[string]any{"content": words}); err != nil {
+			t.Fatalf("a long note written through the door: %v", err)
+		}
+		canvas, err := viaChannel[struct {
+			Nodes []struct{ ID, Kind, Name, Content string } `json:"nodes"`
+		}](t, ctx, owner, "workspace:get")
+		if err != nil {
+			t.Fatal(err)
+		}
+		seen := map[string]bool{}
+		for _, n := range canvas.Nodes {
+			seen[n.ID] = true
+			if n.ID == "door-note-1" && n.Content != words {
+				t.Errorf("the channel reads %d bytes of the note, the door wrote %d", len(n.Content), len(words))
+			}
+		}
+		if !seen[card.ID] || !seen["door-note-1"] {
+			t.Errorf("the channel's canvas lacks what the door made: shell %v, note %v", seen[card.ID], seen["door-note-1"])
+		}
+		_, errA = raw("node:update", "no-such-card", map[string]any{"name": "x"})
+		errB = owner.UpdateNode(ctx, "no-such-card", map[string]any{"name": "x"})
+		same("a card that is not there, written", nil, nil, errA, errB)
+	}
 }
