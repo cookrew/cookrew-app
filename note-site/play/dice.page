@@ -116,7 +116,7 @@ function stage3d(){if(!glOn||!V)return;var p=V.pub||{},ps=p.players||[],names=ps
   if(!names.length)names=['', ' ','  ']
   var sk=names.join('|')+'/'+V.me;if(sk!==seatKey){seatKey=sk;roundKey='';revealKey='';seatsFor(names)}
   ps.forEach(function(x){var s=seats[x.name];if(!s)return
-    write(s.name,x.name+(x.name===V.me?'（你）':''),'#ffffff')
+    write(s.name,x.name===V.me?'你':x.name.length>9?x.name.slice(0,8)+'…':x.name,'#ffffff')
     var shown=rv&&!counted&&x.name===rv.loser?x.lives+1:x.lives
     write(s.life,x.lives==null?'':x.alive||shown>0?hearts(shown,p.lives):'出局','#ff8a7a')
     write(s.say,p.phase==='bid'&&p.bid&&p.bid.by===x.name?p.bid.count+' 个 '+p.bid.face+' 点':rv&&rv.by===x.name?'开！':'',rv?'#ff8a7a':'#ffe08a')

@@ -4,6 +4,8 @@ import (
 	"io"
 	"os"
 	"regexp"
+
+	"github.com/egoist/mygo/ui"
 )
 
 // A TICKET is an artifact page that names a table an agent hosts, at the site's table app
@@ -71,4 +73,44 @@ func fileHead(path string) string {
 	buf := make([]byte, ticketHeadMost)
 	n, _ := io.ReadFull(f, buf)
 	return string(buf[:n])
+}
+
+// ticketFetchMost is the largest page fetched only to learn whether it is a ticket: a ticket is a page of a few lines.
+const ticketFetchMost = 16 << 10
+
+// ticketFace draws a ticket where no page is shown in a card (the console in a browser): the table's
+// name and one press that opens it in a tab of its own. False when the card is no ticket, or its
+// bytes are not here yet: its file face is drawn then, which says how far the fetch is.
+func (s *Store) ticketFace(c *ui.Context, k Ink, card *Card, kind string, w, h float32) bool {
+	f := card.File
+	if card.Artifact == nil || kind != "html" || f == nil || f.Hash == "" || f.Size > ticketFetchMost {
+		return false
+	}
+	to, known := ticketSeen[f.Hash]
+	if !known {
+		head := ""
+		if s.fileHere() {
+			if local := localFileOf(card); local != "" {
+				head = fileHead(local)
+			}
+		} else {
+			got := s.fetchToShow(card)
+			if got.phase != "ready" {
+				return false
+			}
+			head = got.page
+		}
+		to = ticketOf(card, kind, func() string { return head })
+	}
+	if to == "" {
+		return false
+	}
+	ui.Box(c.Key("ticket-face-"+card.ID)).Size(w, h).Radius(k.R(10)).Background(k.Paper2).Clip().Label("Game table " + card.Name).Children(func() {
+		ui.Column(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Padding(16).Gap(10).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			ui.Text(c, card.Name).FontSize(20).FontWeight(700).TextColor(k.Ink).SingleLine().MaxWidth(w - 32).TextAlign(ui.Center)
+			ui.Text(c, "A game table at cookrew.dev. It opens in a new tab; you sit as yourself.").FontSize(13).TextColor(k.Muted).Wrap().MaxWidth(min(w-32, 360)).TextAlign(ui.Center)
+			artifactButton(c, k, "Open the table", func() { externalOpener(to) })
+		})
+	})
+	return true
 }
