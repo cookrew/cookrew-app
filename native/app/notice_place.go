@@ -7,7 +7,7 @@ import "github.com/egoist/mygo/ui"
 // stands there too, once a card is at the stage's right: an artifact's beside the conversation,
 // an agent's in full. The head's keys are how a card is closed, hidden or taken to full screen,
 // and a note over them hid all of them for as long as it stayed. So the column begins under a
-// head that is in its way.
+// head that is in its way, and under the key that shows a hidden card again.
 
 const (
 	noticeTopY  = 60  // the column's own top, under the window's bar
@@ -20,18 +20,23 @@ const (
 func (s *Store) startHeads() { s.shell.heads = s.shell.heads[:0] }
 
 // markHead keeps where a card's head stands in the window: sheet is the card's sheet as it was
-// placed last frame, rule the head's height in it. The window's store keeps it, whichever
-// machine the card's own store reads.
+// placed last frame, rule the head's height in it.
 func (s *Store) markHead(sheet ui.Rect, rule float32) {
-	if sheet.W <= 0 || sheet.H <= 0 {
-		return // the card's first frame: the next one knows its place
+	s.markKeys(ui.Rect{X: sheet.X, Y: sheet.Y, W: sheet.W, H: min(rule, sheet.H)})
+}
+
+// markKeys keeps a place the notes stand under, as it was last frame: a card's head, the key
+// of a hidden card. The window's store keeps it, whichever machine the card's own store reads.
+func (s *Store) markKeys(place ui.Rect) {
+	if place.W <= 0 || place.H <= 0 {
+		return // its first frame: the next one knows its place
 	}
 	owner := s.dockOwner()
-	owner.shell.heads = append(owner.shell.heads, ui.Rect{X: sheet.X, Y: sheet.Y, W: sheet.W, H: rule})
+	owner.shell.heads = append(owner.shell.heads, place)
 }
 
 // noticeTop is where a column width across begins at the top right of a window ww across: its
-// own top, or under the head of a card that stands there.
+// own top, or under the keys of a card that stand there.
 func (s *Store) noticeTop(ww, width float32) float32 {
 	top := float32(noticeTopY)
 	left, right := ww-noticeRight-width, ww-noticeRight

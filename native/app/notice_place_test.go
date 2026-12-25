@@ -72,11 +72,14 @@ func TestAToastStandsUnderACardsHeadOnEverySource(t *testing.T) {
 			t.Fatalf("a docked card: the toast stayed at %v", note.Y)
 		}
 
-		// The card hidden: nothing is in the column's way again.
+		// The card hidden: the key that shows it again is at the window's top right, and stays clear.
 		s.foldPane(true)
 		sw.settle()
-		if note := freshToast(t, sw); note.Y != noticeTopY {
-			t.Fatalf("the card hidden: the toast is at %v, want %v", note.Y, float32(noticeTopY))
+		keys = keysOf(t, tt, "Show Release notes")
+		note = freshToast(t, sw)
+		clearOfKeys(t, "the card hidden", note, keys)
+		if note.Y <= noticeTopY {
+			t.Fatalf("the card hidden: the toast stayed at %v, over the key that shows it", note.Y)
 		}
 
 		// An agent's card in the conversation's place: its head is a card's head too.
