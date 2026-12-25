@@ -322,6 +322,36 @@ describe('frames go at the speed the phone paints them', () => {
     expect(frames(first.events())).toBe(2)
   })
 
+  // See postmortem/2026-12-25-everything-to-another-computer-slow-after-opening-its-screen.md
+  it('lets go of a viewer that is sent pictures and never says one was painted; one that answers stays', () => {
+    let now = 1_000
+    const deaf = harness({ now: () => now })
+    const alive = harness({ now: () => now })
+    for (let seq = 1; seq <= 14; seq += 1) {
+      deaf.up().onMessage(frame(seq))
+      alive.up().onMessage(frame(seq))
+      expect(alive.bridge.post(alive.id, { a: seq }, 'tok')).toBe(true)
+      now += 3_000
+    }
+    expect(deaf.state.closed).toBe(true)
+    expect(deaf.bridge.size()).toBe(0)
+    expect(deaf.first.events().filter((e) => e.event === 'f').length).toBeLessThan(14)
+    expect(alive.state.closed).toBe(false)
+    expect(alive.first.events().filter((e) => e.event === 'f')).toHaveLength(14)
+  })
+
+  it('a still screen is not silence: with no picture to send, nobody is let go', () => {
+    let now = 1_000
+    const still = harness({ now: () => now })
+    still.up().onMessage(frame(1))
+    expect(still.bridge.post(still.id, { a: 1 }, 'tok')).toBe(true)
+    for (let i = 0; i < 40; i += 1) {
+      now += 3_000
+      still.up().onMessage(frame(2 + i, 'pic1'))
+    }
+    expect(still.state.closed).toBe(false)
+  })
+
   it('a lost receipt does not stop the picture for good', async () => {
     let now = 0
     const { first, up } = harness({ now: () => now })
