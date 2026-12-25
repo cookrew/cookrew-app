@@ -1,9 +1,13 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"image"
+	"image/color"
+	"io"
 	"net/http"
+	"runtime"
 	"testing"
 
 	"github.com/cookrew/cookrew-app/native/core/api"
@@ -47,6 +51,22 @@ func servesPhoto(sw *sourceWorld, mime string, body []byte) bool {
 	return ok
 }
 
+// sheetReady runs sw until the sheet up has what it fetched (a loaded machine is slow to decode).
+func sheetReady(t *testing.T, sw *sourceWorld) {
+	t.Helper()
+	for i := 0; i < 50; i++ {
+		sw.settle()
+		a := sw.s.teams.artifact
+		if f := sw.s.teams.files; f != nil {
+			a = f.preview
+		}
+		if a != nil && a.phase != "loading" {
+			return
+		}
+	}
+	t.Fatalf("the sheet still loads: %q", sw.tt.Texts())
+}
+
 // middleOf is the middle of the pixels where only channel ch (0 red, 1 green, 2 blue) is full.
 func middleOf(img *image.RGBA, ch int) (image.Point, int) {
 	var sum image.Point
@@ -79,7 +99,7 @@ func TestArtifactSheetShowsAPhotoUpright(t *testing.T) {
 		for _, road := range photoRoads {
 			sw.s.teams.artifact, sw.s.teams.files = nil, nil
 			road.open(sw.s)
-			sw.settle()
+			sheetReady(t, sw)
 			img := sw.tt.Image()
 			red, r := middleOf(img, 0)
 			green, g := middleOf(img, 1)
@@ -89,6 +109,45 @@ func TestArtifactSheetShowsAPhotoUpright(t *testing.T) {
 			}
 			if blue.X >= red.X || green.Y <= red.Y || green.Y <= blue.Y || red.Y-blue.Y > 4 || blue.Y-red.Y > 4 {
 				t.Fatalf("%s: red %v, blue %v, green %v; want blue and red side by side over green", road.name, red, blue, green)
+			}
+		}
+	})
+}
+
+// goroutineName is the running goroutine's, "goroutine 12".
+func goroutineName() string {
+	b := make([]byte, 64)
+	b = b[:runtime.Stack(b, false)]
+	return string(b[:bytes.IndexByte(b, '[')])
+}
+
+// A picture is decoded beside the window's thread: a 12-megapixel photo takes half a second,
+// and the window stood still for it. The picture here is of a format of the test's own, whose
+// decoder says where it ran.
+func TestArtifactSheetDecodesOffTheWindowsThread(t *testing.T) {
+	const magic = "cookrew-thread-test"
+	ran := make(chan string, 8)
+	image.RegisterFormat("cookrew-thread-test", magic, func(io.Reader) (image.Image, error) {
+		ran <- goroutineName()
+		return image.NewRGBA(image.Rect(0, 0, 4, 4)), nil
+	}, func(io.Reader) (image.Config, error) {
+		return image.Config{ColorModel: color.RGBAModel, Width: 4, Height: 4}, nil
+	})
+	onEverySource(t, 1180, func(t *testing.T, sw *sourceWorld) {
+		if !servesPhoto(sw, "image/png", []byte(magic)) {
+			return // no sheet there: TestArtifactSheetShowsAPhotoUpright says so
+		}
+		for _, road := range photoRoads {
+			sw.s.teams.artifact, sw.s.teams.files = nil, nil
+			road.open(sw.s)
+			sheetReady(t, sw) // what the window's thread is given runs here, on this goroutine
+			select {
+			case on := <-ran:
+				if on == goroutineName() {
+					t.Fatalf("%s: decoded on the window's thread", road.name)
+				}
+			default:
+				t.Fatalf("%s: the picture was not decoded", road.name)
 			}
 		}
 	})

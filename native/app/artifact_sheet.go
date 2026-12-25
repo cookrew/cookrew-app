@@ -58,32 +58,55 @@ func (s *Store) openArtifact(id, name string) {
 	s.teams.files = nil
 	a := &artifactSheet{title: name, phase: "loading"}
 	s.teams.artifact = a
-	later(s, time.Minute, func(ctx context.Context) (*api.Answer, error) { return src.ArtifactView(ctx, id) },
-		func(r *api.Answer, err error) {
-			a.settle(r, err, func(r *api.Answer) artifactPayload { return decodeArtifact(r.Header, r.Body, name) })
-		})
+	later(s, time.Minute, func(ctx context.Context) (sheetRead, error) {
+		r, err := src.ArtifactView(ctx, id)
+		return readSheet(r, err, func(r *api.Answer) artifactPayload { return decodeArtifact(r.Header, r.Body, name) }), nil
+	}, func(read sheetRead, _ error) { a.show(read) })
 }
 
-func (a *artifactSheet) settle(r *api.Answer, err error, decode func(*api.Answer) artifactPayload) {
+// sheetRead is what came for a sheet, ready to draw.
+type sheetRead struct {
+	phase, why string
+	payload    artifactPayload
+	picture    ui.ImageSource
+}
+
+// readSheet reads an answer for a sheet, its picture decoded. It takes no store and is run beside
+// the window's thread: a phone's photo takes half a second to decode, and the window stood still for it.
+func readSheet(r *api.Answer, err error, decode func(*api.Answer) artifactPayload) sheetRead {
 	switch {
 	case err != nil:
-		a.phase, a.why = "failed", fetchFailed
+		return sheetRead{phase: "failed", why: fetchFailed}
 	case r.Err() != nil:
-		a.phase, a.why = "failed", refusalWords(r, fetchFailed)
-	default:
-		a.phase, a.payload = "ready", decode(r)
-		if a.payload.Kind == "note" && a.payload.Title != "" {
-			a.title = a.payload.Title
+		return sheetRead{phase: "failed", why: refusalWords(r, fetchFailed)}
+	}
+	p := decode(r)
+	return sheetRead{phase: "ready", payload: p, picture: sheetPicture(p)}
+}
+
+// sheetPicture is the picture of a payload shown as one; nil for any other, and for one that cannot be read.
+func sheetPicture(p artifactPayload) ui.ImageSource {
+	if showAs(p) != "image" {
+		return nil
+	}
+	if p.Mime == "image/svg+xml" {
+		if svg, err := ui.ParseSVG(p.Bytes); err == nil {
+			return svg
 		}
-		if showAs(a.payload) == "image" {
-			if a.payload.Mime == "image/svg+xml" {
-				if svg, err := ui.ParseSVG(a.payload.Bytes); err == nil {
-					a.picture = svg
-				}
-			} else if pic, err := ui.DecodeBitmap(a.payload.Bytes); err == nil {
-				a.picture = pic // turned as its EXIF says: image.Decode alone leaves a phone's photo on its side
-			}
-		}
+		return nil
+	}
+	// Turned as its EXIF says: image.Decode alone leaves a phone's photo on its side.
+	if pic, err := ui.DecodeBitmap(p.Bytes); err == nil {
+		return pic
+	}
+	return nil
+}
+
+// show puts what was read on the sheet (the window's thread).
+func (a *artifactSheet) show(r sheetRead) {
+	a.phase, a.why, a.payload, a.picture = r.phase, r.why, r.payload, r.picture
+	if r.payload.Kind == "note" && r.payload.Title != "" {
+		a.title = r.payload.Title
 	}
 }
 
