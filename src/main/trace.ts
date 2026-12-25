@@ -32,6 +32,7 @@ import type { SessionTurnParser } from './session-sync'
 import type { TurnRecord } from '../shared/turn'
 import type { WorkspaceStore } from './store'
 import { readLines } from './trace-lines'
+import { edgeAfter, type KeptDocumentsStore } from './kept-documents'
 import {
   BLOCK_MEMO_POLICY,
   TRACE_FILE_MEMO_CAP,
@@ -103,6 +104,12 @@ export interface TraceReaderOptions {
   piAgentDirFor?: (node: TerminalNodeData) => string | undefined
   /** The block cache's budget and caps, for tests: the rest stays as trace-memo.ts has it. */
   blockMemo?: Partial<BlockMemoPolicy>
+  /**
+   * Where what the parser made of a Claude transcript is kept for the next
+   * daemon (kept-documents.ts). Without it every transcript is read from its
+   * first line by the daemon that first asks for it.
+   */
+  keptDocuments?: KeptDocumentsStore
 }
 
 /**
@@ -150,6 +157,10 @@ interface CacheEntry {
   /** The last block's own byte span, computed once per ingest — see
    *  TraceDocument.tailBlockBytes. */
   tailBlockBytes?: number
+  /** The last bytes of the whole lines fed, as they were read: what a kept document is told by. */
+  edge: Buffer
+  /** How far into the file the document kept of it reaches; 0 when none was kept. */
+  keptBytes: number
   /** What this entry holds in the heap: what the budget counts (trace-memo.ts). */
   held: Held
   /** Its standing when the budget is full, given at each ask: the lowest goes first (evictCheapest). */
@@ -471,7 +482,18 @@ export class TraceReader {
       heldBytes += entry.held.bytes
       fileBytes += entry.bytesRead
     }
-    return { files: this.cache.size, heldBytes, fileBytes, ...this.wholeReads.counts(), evictions: this.evictions }
+    const kept = this.options.keptDocuments?.stats()
+    return {
+      files: this.cache.size,
+      heldBytes,
+      fileBytes,
+      ...this.wholeReads.counts(),
+      evictions: this.evictions,
+      keptLoads: kept?.loads ?? 0,
+      keptLoadBytes: kept?.loadBytes ?? 0,
+      keptWrites: kept?.keeps ?? 0,
+      keptWriteBytes: kept?.keepBytes ?? 0
+    }
   }
 
   /**
@@ -730,14 +752,18 @@ export class TraceReader {
         // When a base appears/disappears, the parser is incompatible with the
         // new lineage and the full-file path below must rebuild it from zero.
         const fresh: string[] = []
+        let edge = cached.edge
         const remainder = await readLines(
           file,
           cached.bytesRead,
           info.size - cached.bytesRead,
           cached.remainder,
-          (line) => fresh.push(line)
+          (line) => fresh.push(line),
+          (complete) => {
+            edge = edgeAfter(edge, complete)
+          }
         )
-        return this.ingest(file, kind, fresh, remainder, info.size, cached, lineageKey)
+        return this.ingest(file, kind, fresh, remainder, info.size, { ...cached, edge }, lineageKey)
       }
       // First read or a shrink (/rewind truncation): reload — streamed, so a
       // 90MB session file is never four copies of itself in flight.
@@ -751,17 +777,32 @@ export class TraceReader {
       // read: the same parse, in holds of a chunk, the loop turning at every
       // read. Not for an append: its parser is the cached one, whose blocks
       // others read, and those must not see half of what was appended.
-      this.wholeReads.read(file, info.size)
-      let fed: Fed = { parser: this.parserFor(kind, file), lineCount: 0 }
+      //
+      // NOT FROM ITS FIRST LINE WHEN A DOCUMENT WAS KEPT OF IT (kept-documents.ts):
+      // the parser is made again as it stood at a line of this file, and is fed
+      // the file from there, the same way.
+      const kept = kind === 'claude' ? ((await this.options.keptDocuments?.standing(file, info.size)) ?? null) : null
+      if (kept === null) this.wholeReads.read(file, info.size)
+      let fed: Fed =
+        kept === null
+          ? { parser: this.parserFor(kind, file), lineCount: 0, edge: Buffer.alloc(0), keptBytes: 0 }
+          : {
+              parser: kept.parser,
+              lineCount: kept.lineCount,
+              ...(kept.tailLineBytes !== undefined ? { tailLineBytes: kept.tailLineBytes } : {}),
+              edge: kept.edge,
+              keptBytes: kept.bytes
+            }
+      const from = kept?.bytes ?? 0
       let lines: string[] = []
       const remainder = await readLines(
         file,
-        0,
-        info.size,
+        from,
+        info.size - from,
         Buffer.alloc(0),
         (line) => lines.push(line),
-        () => {
-          fed = feedLines(fed, lines)
+        (complete) => {
+          fed = { ...feedLines(fed, lines), edge: edgeAfter(fed.edge, complete) }
           lines = []
         }
       )
@@ -780,6 +821,10 @@ export class TraceReader {
    * read, or a shrink after a /rewind truncation — a new parser is fed every
    * line, which is the whole-file parse the resumable one is defined against.
    * Either way `fresh` is dropped once this returns: the entry keeps counts.
+   *
+   * A Claude document is written down here for the next daemon, when one is
+   * due (kept-documents.ts): here, because the parser stands at the end of a
+   * line and nothing else has fed it since.
    */
   private ingest(
     file: string,
@@ -787,14 +832,20 @@ export class TraceReader {
     fresh: string[],
     remainder: Buffer,
     bytesRead: number,
-    carry?: Fed,
+    carry: Fed,
     lineageKey = ''
   ): TraceBlock[] {
-    const { parser, lineCount, tailLineBytes } = feedLines(carry ?? { parser: this.parserFor(kind, file), lineCount: 0 }, fresh)
+    const { parser, lineCount, tailLineBytes, edge } = feedLines(carry, fresh)
     const blocks = parser.blocks()
     const claude = isClaudeParser(parser) ? parser : null
     const tailBlockBytes =
       tailLineBytes === undefined ? undefined : tailLineBytes + remainder.length
+    // The whole lines the parser was fed end here; what follows is half a line.
+    const lineEnd = bytesRead - remainder.length
+    // Kept for the kind it is looked for under (readBlocksOf), and of the parser that can be made again.
+    const store = kind === 'claude' ? this.options.keptDocuments : undefined
+    const keeps = store !== undefined && claude !== null && store.due(lineEnd, carry.keptBytes)
+    if (keeps) void store.keep(file, { bytes: lineEnd, ...(tailLineBytes !== undefined ? { tailLineBytes } : {}), edge }, claude.state())
     this.holdBlocks(file, {
       file,
       bytesRead,
@@ -807,7 +858,9 @@ export class TraceReader {
       lineageKey,
       parser,
       ...(tailBlockBytes !== undefined ? { tailBlockBytes } : {}),
-      held: heldAfter(carry?.held, blocks, bytesRead, remainder.length)
+      edge,
+      keptBytes: keeps ? lineEnd : carry.keptBytes,
+      held: heldAfter(carry.held, blocks, bytesRead, remainder.length)
     })
     return blocks
   }
@@ -835,7 +888,7 @@ function isClaudeParser(parser: TraceBlockAccumulator): parser is ClaudeTraceAcc
  * CacheEntry carries the same three). `held` is there only for an append: a
  * parser fed from nothing has its blocks walked once it is done.
  */
-type Fed = Pick<CacheEntry, 'parser' | 'lineCount' | 'tailLineBytes'> & { readonly held?: Held }
+type Fed = Pick<CacheEntry, 'parser' | 'lineCount' | 'tailLineBytes' | 'edge' | 'keptBytes'> & { readonly held?: Held }
 
 /** Feed `fresh` to the parser; the lines fed and the last block's span move on with it (tailLineBytesAfter). */
 function feedLines(fed: Fed, fresh: string[]): Fed {
@@ -846,6 +899,8 @@ function feedLines(fed: Fed, fresh: string[]): Fed {
   return {
     parser: fed.parser,
     lineCount: fed.lineCount + fresh.length,
-    ...(tailLineBytes !== undefined ? { tailLineBytes } : {})
+    ...(tailLineBytes !== undefined ? { tailLineBytes } : {}),
+    edge: fed.edge,
+    keptBytes: fed.keptBytes
   }
 }

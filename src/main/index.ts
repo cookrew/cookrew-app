@@ -507,6 +507,8 @@ import { cronArmedIn, gatherSleepEvidence, paneHolder, quietSince, readProcTable
 import { purgeRegenerableProfileData, reapOrphanPartitions } from './browser-storage-gc'
 
 import { TraceReader, type SessionWatchSpec } from './trace'
+import { createKeptDocuments, keptDocumentsEnabled } from './kept-documents'
+import { defaultStreamStateDir } from './stream-state'
 import { createStreamService } from './stream-service'
 import {
   streamBlocks,
@@ -3336,7 +3338,11 @@ const loopHealth = createLoopHealth({
       traceWholeReadBytes: memo.wholeReadBytes,
       traceRereads: memo.rereads,
       traceRereadBytes: memo.rereadBytes,
-      traceEvictions: memo.evictions
+      traceEvictions: memo.evictions,
+      traceKeptLoads: memo.keptLoads,
+      traceKeptLoadBytes: memo.keptLoadBytes,
+      traceKeptWrites: memo.keptWrites,
+      traceKeptWriteBytes: memo.keptWriteBytes
     }
   },
   // The Sous breaker, so a loaded machine's silent titles are explained.
@@ -3397,7 +3403,9 @@ const traces = new TraceReader(store, {
     const owner = store.ownerOf(node.id)
     const servedCtx = owner ? servedSpawnContexts.get(owner) : undefined
     return servedCtx ? path.join(servedCtx.sandbox, '.pi', 'agent') : undefined
-  }
+  },
+  // What the parser made of a transcript, kept beside the stream's state for the daemon after this one.
+  ...(keptDocumentsEnabled() ? { keptDocuments: createKeptDocuments({ dir: `${defaultStreamStateDir()}-docs` }) } : {})
 })
 
 /**

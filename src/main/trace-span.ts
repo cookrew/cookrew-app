@@ -1,7 +1,9 @@
 // HOW MANY BYTES OF ITS FILE THE LAST BLOCK SPANS (trace.ts, stream-finality.ts).
 //
 // Split from trace.ts: the sums the reader carries beside the parser, and
-// their ceiling.
+// their ceiling. A kept document carries the running sum and the count of
+// lines it runs on (kept-documents.ts): summing or counting another way raises
+// KEPT_DOCUMENTS_VERSION, or a daemon would go on from a sum made the old way.
 
 /**
  * The finality read's ceiling. Past this the answer is "unknown", which reads
