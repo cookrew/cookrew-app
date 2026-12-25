@@ -220,14 +220,16 @@ describe('a registry on one host serves no page', () => {
 })
 
 describe('the bundle carries only what a remaining page loads', () => {
-  it('is the account page’s scripts, the sign-in page’s scripts, the two fonts, the Note host’s sheet and its three modules, Five’s page and its two, Swarm’s page and its two, and the hosted table’s page, kit and template', () => {
+  it('is the account page’s scripts, the sign-in page’s scripts, the two fonts, the Note host’s sheet and its three modules, Five’s page and its two, Swarm’s page and its two, the hosted table’s page, kit and template, and the table app’s shell and frame', () => {
     expect(Object.keys(ASSETS).sort()).toEqual(
       [
         'auth-enrol.js', 'auth-grant.js', 'auth-kit.js', 'auth-step.js', 'auth.js', 'device-id.js', 'factors.js', 'nunito.woff2', 'jetbrains-mono.woff2', 'site.js', 'step-up.js',
         'note-page.html', 'note-board.mjs', 'note-rules.mjs', 'note-local.mjs',
         'five-page.html', 'note-five.mjs', 'note-five-rules.mjs',
         'swarm-page.html', 'note-swarm.mjs', 'note-swarm-rules.mjs',
-        'host-page.html', 'note-host-kit.mjs', 'note-host-blackjack.mjs'
+        'host-page.html', 'note-host-kit.mjs', 'note-host-blackjack.mjs',
+        // The site's game table app (site-static.ts · tableApp): its shell and the frame the host's page runs in.
+        'table-page.html', 'table-frame.html'
       ].sort()
     )
   })
