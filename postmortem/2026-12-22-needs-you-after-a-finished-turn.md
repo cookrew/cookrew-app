@@ -38,7 +38,7 @@ the session file closed the turn had no way out but new output.
 | commit | what it does | first version |
 | --- | --- | --- |
 | `9f98d0f2d` | `blocked` is ignored when the session file has closed the turn and the screen shows no work, menu or question (`blockedIsStale`, `src/main/turn-tracker.ts`) | 0.8.255 |
-| see `git log -S wordsOnly src/shared/turn.ts` | a line of the closing reply on file is no question; "No" ends at the word; a wait ends when the file closes the turn and nothing else asks | after 0.8.296 |
+| `26f6e73f7` | a line of the closing reply on file is no question; "No" ends at the word; a wait ends when the file closes the turn and nothing else asks | after 0.8.296 |
 
 ## What holds it now
 
