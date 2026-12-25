@@ -179,10 +179,27 @@ export function withLocalRows(quotas: readonly RouteQuota[], models: readonly Ro
   return [...quotas, ...extra]
 }
 
+/** What Magpie says when a request to another computer, through Cookrew's forwarder, came to nothing. */
+const FORWARDED = /\/peer\/[A-Za-z0-9_-]+\/v1\/magpie\//
+
+/**
+ * Another computer is one row, in plain words. Magpie asks it twice, for its accounts and for the
+ * key's own limit (`<provider>/~keys`), and tells each failure with the loopback address in it.
+ */
+export function plainRemotes(rows: readonly RouteQuota[]): RouteQuota[] {
+  const providers = new Set(rows.map((q) => q.provider))
+  return rows
+    .filter((q) => !(q.provider.endsWith('/~keys') && q.windows.length === 0 && providers.has(q.provider.slice(0, -'/~keys'.length))))
+    .map((q) => {
+      if (q.error === null || !FORWARDED.test(q.error)) return q
+      return { ...q, error: q.error.includes('answered 404') ? 'Update Cookrew on this computer to see its allowances here.' : 'This computer did not tell its allowances just now.' }
+    })
+}
+
 export function toQuotas(body: unknown): RouteQuota[] {
   const b = asRecord(body)
   const rows = Array.isArray(body) ? body : Array.isArray(b?.quotas) ? (b!.quotas as unknown[]) : Array.isArray(b?.accounts) ? (b!.accounts as unknown[]) : Array.isArray(b?.data) ? (b!.data as unknown[]) : []
-  return rows.map(toQuota).filter((q): q is RouteQuota => q !== null)
+  return plainRemotes(rows.map(toQuota).filter((q): q is RouteQuota => q !== null))
 }
 
 async function getJson(fetchFn: CatalogFetch, url: string, key: string, timeoutMs: number): Promise<unknown> {

@@ -69,6 +69,11 @@ export interface MagpieServeDeps {
    * acknowledge). Idempotent. Absent: no acknowledgement can be recorded, so none is accepted.
    */
   acknowledge?(id: string): Promise<{ ok: true } | { ok: false; why: string }>
+  /**
+   * Is this key held to this computer's own models (own-key.ts)? Asked before every request goes to
+   * Magpie; false refuses. Absent: nothing here came from another computer.
+   */
+  ownOnly?(id: string): Promise<boolean>
   dial(port: number): BridgeDialer
   /** This computer's name, for the refusals the other one shows. */
   name(): string
@@ -427,6 +432,8 @@ export function createMagpieServe(deps: MagpieServeDeps): MagpieServe {
       // The body is in hand: the key is checked now, against a list read from now on, and Magpie gets both at once.
       const bound = await validNow(peer, key).catch(() => null)
       if (bound === null) return refuse(stream, 401, `${deps.name()} no longer accepts this computer’s key. Connect it again.`)
+      // Its own models only: what this computer gets from another one is never passed on.
+      if (deps.ownOnly !== undefined && !(await deps.ownOnly(bound.id).catch(() => false))) return refuse(stream, 503, `${deps.name()} could not hold this computer’s key to its own models. Try again in a minute.`)
       if (!switchedOn()) return refuse(stream, 403, `Magpie remote is switched off on ${deps.name()}.`)
       const port = deps.gatewayPort()
       if (port === null) return refuse(stream, 503, `Magpie is not running on ${deps.name()}.`)

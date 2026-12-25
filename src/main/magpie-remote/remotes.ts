@@ -46,6 +46,8 @@ export interface RemoteMagpie {
   readonly keyId?: string
   /** False until the other computer heard this one keeps the key; absent = from before, read as true. */
   readonly acked?: boolean
+  /** Cookrew hid its models here: it has none of its own (setup.ts · listed). Shown again once it has. */
+  readonly quiet?: boolean
 }
 
 interface StoredRemote extends RemoteMagpie {
@@ -64,6 +66,8 @@ export interface RemotesStore {
   markAcked(peer: string, keyId: string, providerId: string): void
   /** Back to unacknowledged (the forwarder sends nothing with it), to be said and finished again. Throws for another key. */
   markUnacked(peer: string, keyId: string): void
+  /** Its models were hidden here, having none of its own, or are shown again. */
+  markQuiet(peer: string, quiet: boolean): void
   remove(peer: string): void
   /** Are keys sealed with the keychain here? */
   sealed(): boolean
@@ -120,6 +124,7 @@ export function createRemotesStore(file: string, sealer: SecretSealer | null): R
         at: r.at,
         ...(typeof r.keyId === 'string' ? { keyId: r.keyId } : {}),
         ...(typeof r.acked === 'boolean' ? { acked: r.acked } : {}),
+        ...(r.quiet === true ? { quiet: true } : {}),
         ...(typeof r.sealed === 'string' ? { sealed: r.sealed } : {}),
         ...(typeof r.plain === 'string' ? { plain: r.plain } : {})
       }
@@ -137,7 +142,7 @@ export function createRemotesStore(file: string, sealer: SecretSealer | null): R
     return found.plain ?? null
   }
   return {
-    list: () => read().map(({ peer, name, providerId, at, keyId, acked }) => ({ peer, name, providerId, at, ...(keyId === undefined ? {} : { keyId }), ...(acked === undefined ? {} : { acked }) })),
+    list: () => read().map(({ sealed: _sealed, plain: _plain, ...shown }) => shown),
     keyFor: (peer) => {
       const found = read().find((r) => r.peer === peer)
       // Not acknowledged yet: the other computer honours it for nothing, so nothing is sent with it.
@@ -154,6 +159,7 @@ export function createRemotesStore(file: string, sealer: SecretSealer | null): R
       if (!all.some((r) => r.peer === peer && r.keyId === keyId)) throw new Error('That key is no longer kept here.')
       write(all.map((r) => (r.peer === peer && r.keyId === keyId ? { ...r, acked: false } : r)))
     },
+    markQuiet: (peer, quiet) => write(read().map((r) => (r.peer === peer ? { ...r, quiet } : r))),
     markAcked: (peer, keyId, providerId) => {
       const all = read()
       if (!all.some((r) => r.peer === peer && r.keyId === keyId)) throw new Error('That key is no longer kept here.')
@@ -161,7 +167,10 @@ export function createRemotesStore(file: string, sealer: SecretSealer | null): R
     },
     put: (remote, key) => {
       const box: StoredRemote = canSeal() && sealer !== null ? { ...remote, sealed: sealer.seal(key).toString('base64') } : { ...remote, plain: key }
-      write([...read().filter((r) => r.peer !== remote.peer), box])
+      const all = read()
+      // Connected again over the same provider: that its models are hidden here is still so.
+      const quiet = all.some((r) => r.peer === remote.peer && r.quiet === true)
+      write([...all.filter((r) => r.peer !== remote.peer), quiet ? { ...box, quiet: true } : box])
     },
     remove: (peer) => write(read().filter((r) => r.peer !== peer)),
     sealed: canSeal
@@ -186,6 +195,12 @@ export interface ProviderEntry {
   readonly id: string
   readonly preset: string | null
   readonly urls: readonly string[]
+  /** The name Magpie shows for it. */
+  readonly name?: string
+  /** Magpie serves none of its models. */
+  readonly hidden?: boolean
+  /** The most it sits out once out of quota, where one is set. */
+  readonly restCapped?: boolean
 }
 
 /** Said here, before any key is asked for, while this computer has no Magpie to use another's with. */
@@ -202,8 +217,8 @@ export interface ConnectDeps {
   ackKey(peer: string, key: string, id: string): Promise<MagpieKeyAckAnswer>
   /** Give the key back over the seal: the other computer revokes it. */
   returnKey(peer: string): Promise<void>
-  /** `magpie provider add remote-magpie <placeholder> url=<url> id=<id>`: a new provider, never one that is there. */
-  addProvider(providerId: string, url: string): Promise<{ ok: true } | { ok: false; why: string }>
+  /** `magpie provider add remote-magpie <placeholder> url=<url> id=<id> name=<computer>`: a new provider, never one that is there. */
+  addProvider(providerId: string, url: string, name: string): Promise<{ ok: true } | { ok: false; why: string }>
   /** Point a provider THIS store made at the forwarder again. */
   setProvider(providerId: string, url: string): Promise<{ ok: true } | { ok: false; why: string }>
   removeProvider(providerId: string): Promise<void>
@@ -277,7 +292,7 @@ async function finish(peer: string, peerName: string, keyId: string, place: Plac
     if (stillHeld(peer, keyId, deps)) return { ok: false, why: `Could not record here that ${peerName} has the key; Cookrew tries again in a few minutes, or connect again.` }
     return { ok: false, why: `Could not record that ${peerName} has heard about the key.${await giveBack(peer, peerName, deps)}` }
   }
-  const added = place.ours ? await deps.setProvider(place.providerId, place.url) : await deps.addProvider(place.providerId, place.url)
+  const added = place.ours ? await deps.setProvider(place.providerId, place.url) : await deps.addProvider(place.providerId, place.url, peerName)
   if (!added.ok) {
     // Given back FIRST, and dropped here only once the other computer took it: a give-back that fails would
     // otherwise leave it a live key nobody holds (relay verification I1). Not taken: kept, unacknowledged, and

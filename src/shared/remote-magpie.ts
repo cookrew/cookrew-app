@@ -96,14 +96,14 @@ export interface MagpieRemoteList {
 
 /**
  * WHAT ANOTHER COMPUTER MAY ASK THIS ONE'S MAGPIE, over the seal: the model endpoints and
- * the read-only quota view, by exact path and method. Magpie serves far more under /v1/
+ * the read-only quota views (its accounts' and the key's own limit), by exact path and method. Magpie serves far more under /v1/
  * (keys, limits, library, update, join, mcp, native, profiling: 0.1.3935), and Go's router
  * decodes `%6d` in a path, so nothing is matched by prefix and no escaped or dotted path
  * is let through. Asked at both ends (main/magpie-remote/forward.ts and serve.ts).
  */
 export const MAGPIE_REMOTE_ROUTES: Readonly<Record<string, readonly string[]>> = {
   POST: ['/v1/messages', '/v1/messages/count_tokens', '/v1/chat/completions', '/v1/responses', '/v1/completions', '/v1/embeddings'],
-  GET: ['/v1/models', '/v1/magpie/quotas']
+  GET: ['/v1/models', '/v1/magpie/quotas', '/v1/magpie/quotas/cards', '/v1/magpie/limit']
 }
 
 /** A plain query: names, values, `=`, `&` and a few safe marks; never an escape. */
