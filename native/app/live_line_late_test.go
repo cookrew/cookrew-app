@@ -1,0 +1,137 @@
+package app
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// Owner, 2026-12-25: words changed in the middle of the box had older words jump back in. The box
+// types each edit onto the agent's line and reads the line back; a reading of an edit already
+// made over reached the box after its quiet window and was taken for words typed in LIVE.
+
+// lateWorld is lineWorld with the box focused, a reading of the line put in, and the quiet window passed.
+func lateWorld(t *testing.T) (w *promptDropWorld, writes func() []string, put func(string), age func()) {
+	t.Helper()
+	w, writes = lineWorld(t, "rr-checker")
+	put = func(pending string) {
+		var a Activity
+		raw, _ := json.Marshal(map[string]any{"terminalId": "rr-checker", "phase": "replied", "pendingInput": pending})
+		if err := json.Unmarshal(raw, &a); err != nil {
+			t.Fatal(err)
+		}
+		w.s.putActivity(a)
+		w.tt.Frame()
+	}
+	age = func() {
+		l := w.s.lineOf("rr-checker")
+		l.editedAt = time.Now().Add(-2 * lineQuiet)
+		w.s.setLine("rr-checker", l)
+	}
+	if err := w.tt.Click("Prompt Checker"); err != nil {
+		t.Fatal(err)
+	}
+	w.tt.Frame()
+	return w, writes, put, age
+}
+
+// midEdit types "fix the login page", then makes "login" "signup" a key at a time, the caret in the middle.
+func midEdit(w *promptDropWorld) {
+	key := func(k ui.Key) { w.tt.Key(0, k); w.tt.Frame() }
+	w.tt.Type("fix the login page")
+	w.tt.Frame()
+	for range " page" {
+		key(ui.KeyLeft)
+	}
+	for range "login" {
+		key(ui.KeyBackspace)
+	}
+	for _, r := range "signup" {
+		w.tt.Type(string(r))
+		w.tt.Frame()
+	}
+}
+
+func TestLateReadingsOfOlderEditsStayOutOfTheBox(t *testing.T) {
+	w, _, put, age := lateWorld(t)
+	midEdit(w)
+	const want = "fix the signup page"
+	if d := *w.s.draftOf("rr-checker"); d != want {
+		t.Fatalf("the draft after the edit: %q", d)
+	}
+	for _, late := range []string{"fix the login page", "fix the log page", "fix the  page", "fix the sig page", want} {
+		age()
+		put(late)
+		if d := *w.s.draftOf("rr-checker"); d != want || w.s.pr.shown != want {
+			t.Fatalf("a late reading %q put %q in the draft and %q in the box", late, d, w.s.pr.shown)
+		}
+	}
+	// The line was read as it stands: from here a change is LIVE's, even back to words once typed here.
+	age()
+	put("fix the sig page")
+	if d := *w.s.draftOf("rr-checker"); d != "fix the sig page" {
+		t.Fatalf("words changed in LIVE: draft %q", d)
+	}
+}
+
+func TestLateReadingsOfOlderEditsStayOutAfterASend(t *testing.T) {
+	w, writes, put, age := lateWorld(t)
+	midEdit(w)
+	w.tt.Key(0, ui.KeyEnter)
+	w.pump("the Enter", func() bool { w.tt.Frame(); return strings.HasSuffix(strings.Join(writes(), ""), "\r") })
+	for _, late := range []string{"fix the login page", "fix the sig page", "fix the signup page"} {
+		age()
+		put(late)
+		if d := *w.s.draftOf("rr-checker"); d != "" {
+			t.Fatalf("after the send a late reading %q came into the box as %q", late, d)
+		}
+	}
+	age()
+	put("")
+	age()
+	put("typed in LIVE")
+	if d := *w.s.draftOf("rr-checker"); d != "typed in LIVE" {
+		t.Fatalf("words typed in LIVE after the send: draft %q", d)
+	}
+}
+
+// A reading never lands under an input method's composition: the field would drop the preedit.
+func TestAReadingWaitsForTheCompositionToEnd(t *testing.T) {
+	w, _, put, age := lateWorld(t)
+	w.tt.Type("看下")
+	w.tt.Frame()
+	put("看下")
+	w.tt.Compose("deng lu", 7)
+	w.tt.Frame()
+	age()
+	put("看下 from LIVE")
+	w.tt.Frame()
+	if got := w.s.pr.shown; got != "看下" {
+		t.Fatalf("the box changed to %q under the composition", got)
+	}
+	w.tt.Type("登录") // the input method commits
+	w.tt.Frame()
+	if got := *w.s.draftOf("rr-checker"); got != "看下登录" {
+		t.Fatalf("the draft after the commit: %q", got)
+	}
+}
+
+// An edit made in the same frame as a reading arrives is the newer of the two.
+func TestAnEditOutranksAReadingOfTheSameFrame(t *testing.T) {
+	w, _, _, age := lateWorld(t)
+	w.tt.Type("one")
+	w.tt.Frame()
+	age()
+	pending := "one from LIVE"
+	a := w.s.Activity["rr-checker"]
+	a.PendingInput, a.Mirrorless = &pending, false
+	w.s.Activity["rr-checker"] = a
+	*w.s.draftOf("rr-checker") = "one two"
+	w.tt.Frame()
+	if got := *w.s.draftOf("rr-checker"); got != "one two" {
+		t.Fatalf("the edit was lost to the reading: %q", got)
+	}
+}

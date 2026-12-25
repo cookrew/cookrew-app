@@ -122,6 +122,8 @@ type promptBox struct {
 	// The agent whose line the draft was last put on, the draft then, and whether it was asking (live_line.go · followLine).
 	lineTo, lineDraft string
 	lineWaited        bool
+	// composing: an input method's preedit stood in the words as the field was last built.
+	composing         bool
 	focus, whoFocused bool
 
 	attaching int

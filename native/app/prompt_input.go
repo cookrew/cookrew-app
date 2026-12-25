@@ -82,6 +82,7 @@ func (s *Store) promptInput(c *ui.Context, k Ink, to, name string, row whoRow, m
 	if k.sorbet != nil {
 		in.Font(k.Face)
 	}
+	p.composing = in.Composing()
 	s.takeSuggestion(in, rows)
 	s.takeAt(in)
 	s.takeDroppedWords(in, to)

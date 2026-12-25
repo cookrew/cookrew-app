@@ -33,6 +33,10 @@ const (
 	lineMax = 500
 	// lineQuiet is how long after a keystroke here the tracker's reading lags behind ours (QUIET_MS).
 	lineQuiet = 1200 * time.Millisecond
+	// lineOwnMax, lineOwnFor: how many of this box's own edits wait to be read back, and how long
+	// after the last one they are still expected.
+	lineOwnMax = 256
+	lineOwnFor = 30 * time.Second
 	// lineSpareBackspaces: the tracker's reading is trimmed, so what it left off the end is still there.
 	lineSpareBackspaces = 16
 	// codexKillLines: Codex's lines, cleared before a send rebuilds its box (CODEX_CLEAR).
@@ -52,6 +56,29 @@ var lineRebuiltOnSend = map[string]bool{"codex": true}
 type liveLine struct {
 	typed, seen, sent string
 	editedAt          time.Time
+	// own is what the line held after each edit made here, oldest first, not yet read back.
+	own []string
+}
+
+// withOwn is the line with one more edit made here waiting to be read back.
+func (l liveLine) withOwn(text string) liveLine {
+	own := append(slices.Clone(l.own), jsTrim(text))
+	l.own = own[max(0, len(own)-lineOwnMax):]
+	return l
+}
+
+// readOwn: a reading that is an edit made here, however late it comes, is not words typed in LIVE.
+// Readings come in the order the edits were made, so the ones up to it are done with.
+func (l liveLine) readOwn(pending string) (liveLine, bool) {
+	if time.Since(l.editedAt) > lineOwnFor {
+		l.own = nil
+		return l, false
+	}
+	at := slices.Index(l.own, pending)
+	if at >= 0 {
+		l.own = l.own[at+1:]
+	}
+	return l, at >= 0
 }
 
 func overLine(text string) bool { return len(text) > lineMax }
@@ -216,6 +243,9 @@ func (s *Store) typeLine(id, text string, force bool) {
 	}
 	keys := lineKeys(line.typed, want)
 	line.typed, line.editedAt = want, now
+	if keys != "" {
+		line = line.withOwn(want)
+	}
 	s.setLine(id, line)
 	if keys != "" {
 		s.typeKeys(id, keys)
@@ -242,13 +272,16 @@ func (s *Store) submitLine(id, text string, done func(error)) {
 func (s *Store) endLine(id, sent string) {
 	line := s.lineOf(id)
 	line.typed, line.seen, line.sent, line.editedAt = "", "", jsTrim(sent), time.Now()
-	s.setLine(id, line)
+	s.setLine(id, line.withOwn(""))
 }
 
 // unsentLine: an Enter that never went leaves the line as last read, so the next send types the words again.
 func (s *Store) unsentLine(id string) {
 	line := s.lineOf(id)
 	line.typed, line.sent = line.seen, ""
+	if n := len(line.own); n > 0 && line.own[n-1] == "" {
+		line.own = line.own[:n-1] // the empty line the Enter would have left
+	}
 	s.setLine(id, line)
 }
 
@@ -285,12 +318,12 @@ func (s *Store) observeLine(id string, d *string) {
 	if pending == known.seen {
 		return
 	}
-	read := known
+	read, own := known.readOwn(pending)
 	read.seen = pending
 	if !lateSent(known, pending) {
 		read.sent = "" // the Enter was read, or words were typed after it
 	}
-	if time.Since(known.editedAt) < lineQuiet || pending == jsTrim(known.typed) || lateSent(known, pending) {
+	if own || time.Since(known.editedAt) < lineQuiet || pending == jsTrim(known.typed) || lateSent(known, pending) {
 		s.setLine(id, read)
 		return
 	}
@@ -323,7 +356,11 @@ func (s *Store) followLine(to string, d *string, rows []whoRow) {
 		return
 	}
 	before := *d
-	s.observeLine(to, d)
+	// A reading waits while an input method composes in the box (new words under it would drop the
+	// preedit), and behind an edit made this very frame, which is the newer of the two.
+	if edited := to == p.lineTo && *d != p.lineDraft; !edited && !p.composing {
+		s.observeLine(to, d)
+	}
 	if *d != before {
 		p.shown = shownWords(*d)
 		p.lastShown = p.shown

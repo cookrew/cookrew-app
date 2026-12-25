@@ -103,6 +103,11 @@ describe('feedPromptBuffer', () => {
     expect(b.buffer).toBe('')
   })
 
+  it('a backspace takes a whole emoji, not half of it', () => {
+    expect(feedPromptBuffer('ok 👍', '\x7f').buffer).toBe('ok ')
+    expect(feedPromptBuffer('改 👍 完', '\x7f\x7f\x7f好').buffer).toBe('改 好')
+  })
+
   it('handles backspace', () => {
     const fed = feedPromptBuffer('abc', '\x7f\x7fd')
     expect(fed.buffer).toBe('ad')

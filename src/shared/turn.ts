@@ -655,7 +655,8 @@ function feedTypedSegment(buffer: string, segment: string, lineFeed: LineFeedKey
       submitted.push(line.trim())
       line = ''
     } else if (char === '\x7f' || char === '\b') {
-      line = line.slice(0, -1)
+      // One character, as the agent's box deletes it: an emoji is two UTF-16 units.
+      line = line.slice(0, (line.codePointAt(line.length - 2) ?? 0) > 0xffff ? -2 : -1)
     } else if (char === '\x03' || char === '\x15') {
       line = ''
     } else if (char >= ' ' && char !== '\x1b') {
