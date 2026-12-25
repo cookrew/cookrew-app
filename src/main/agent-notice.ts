@@ -13,6 +13,8 @@
 // A message starts a turn nobody typed. Send one only to an agent that asked
 // for it, or whose own work it is about.
 
+import { neverTyped, type DispatchRecord } from './dispatch'
+
 export const NOTICE_GATHER_MS = 8_000
 /** How often an agent that is busy, or was not reached, is looked at again. */
 export const NOTICE_RETRY_MS = 5_000
@@ -36,6 +38,12 @@ export interface AgentNotice {
 
 /** What became of one message: 'later' when the agent could not take it just now. */
 export type NoticeSent = 'sent' | 'later' | 'failed'
+
+/** How the dispatch that carried a message stands, a moment after it went out. */
+export function noticeSent(record: Pick<DispatchRecord, 'state' | 'error'> | undefined): NoticeSent {
+  if (record?.state === 'failed') return 'failed'
+  return record && neverTyped(record) ? 'later' : 'sent'
+}
 
 export interface AgentNoticeDeps {
   /** Is there still such a card? */

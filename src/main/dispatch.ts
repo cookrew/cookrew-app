@@ -1136,6 +1136,13 @@ export function compactDispatchRegistry(
   }
 }
 
+const OWNER_TOOK_THE_BOX = 'interrupted: owner took the input box'
+const AT_A_HIDDEN_PROMPT = 'interrupted: the pane is at a hidden prompt'
+
+/** Ended before a byte of it was typed: the same words may be sent again. Any other interruption may have landed. */
+export const neverTyped = (record: Pick<DispatchRecord, 'state' | 'error'>): boolean =>
+  record.state === 'interrupted' && (record.error === OWNER_TOOK_THE_BOX || record.error === AT_A_HIDDEN_PROMPT)
+
 const TERMINAL_STATES: ReadonlySet<DispatchState> = new Set(['done', 'failed', 'interrupted'])
 
 /**
@@ -1903,7 +1910,7 @@ export class DispatchService {
       this.deps.retractDelivered?.(agentId, prompt, gen)
       this.update(dispatchId, {
         state: 'interrupted',
-        error: 'interrupted: owner took the input box'
+        error: OWNER_TOOK_THE_BOX
       })
       return
     }
@@ -1913,7 +1920,7 @@ export class DispatchService {
     if (!paneInputs.drive(agentId)) {
       this.lease.release(agentId, holder)
       this.deps.retractDelivered?.(agentId, prompt, gen)
-      this.update(dispatchId, { state: 'interrupted', error: 'interrupted: the pane is at a hidden prompt' })
+      this.update(dispatchId, { state: 'interrupted', error: AT_A_HIDDEN_PROMPT })
       return
     }
     let outcome: 'done' | 'submitted' | 'failed'
@@ -2138,7 +2145,7 @@ export class DispatchService {
     if (this.deps.ownerComposing?.(agentId) === true) {
       this.update(dispatchId, {
         state: 'interrupted',
-        error: 'interrupted: owner took the input box'
+        error: OWNER_TOOK_THE_BOX
       })
       return
     }

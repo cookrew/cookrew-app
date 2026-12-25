@@ -282,7 +282,7 @@ import {
 import { isCodexCommand, resolveCodexRolloutByPid, validCodexSessionRef } from './codex-bind'
 import { codexRolloutToFollow } from './codex-lineage'
 import { harnessLaunchLine } from './harness-launch'
-import { AgentNotices } from './agent-notice'
+import { AgentNotices, noticeSent } from './agent-notice'
 import { reportText } from './ask-report'
 import { signPrompt } from '../shared/ask-sender'
 import { asBoardSpeaker, speakerNote } from './board-speaker'
@@ -6303,7 +6303,7 @@ const agentNotices = new AgentNotices({
     // The delivery leg may run as long as the turn: a refusal shows at once, in a second or two.
     const dispatchId = String(body.dispatchId)
     await Promise.race([dispatchService.settled(dispatchId), new Promise((resolve) => setTimeout(resolve, NOTICE_LANDS_MS).unref())])
-    return dispatchService.get(dispatchId)?.state === 'failed' ? 'failed' : 'sent'
+    return noticeSent(dispatchService.get(dispatchId))
   },
   setTimer: (fn, ms) => setTimeout(fn, ms).unref(),
   now: () => Date.now(),

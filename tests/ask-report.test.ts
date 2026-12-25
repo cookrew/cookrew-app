@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { AgentNotices, NOTICES_PER_HOUR, NOTICE_GATHER_MS, NOTICE_RETRY_MS, NOTICE_TRIES, type NoticeSent } from '../src/main/agent-notice'
+import { AgentNotices, NOTICES_PER_HOUR, NOTICE_GATHER_MS, NOTICE_RETRY_MS, NOTICE_TRIES, noticeSent, type NoticeSent } from '../src/main/agent-notice'
 import { REPORT_REPLY_MAX, lineOf, reportText } from '../src/main/ask-report'
 import { persistedRecord, type DispatchRecord } from '../src/main/dispatch'
 import { cmdTell } from '../src/main/socket-server'
@@ -105,6 +105,15 @@ describe('a message from Cookrew to an agent', () => {
     await pass(NOTICE_GATHER_MS)
     expect(undelivered).toHaveBeenCalledTimes(2)
     expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('is not sent while the person took the box or the pane asks for a password: nothing was typed', () => {
+    expect(noticeSent({ state: 'interrupted', error: 'interrupted: owner took the input box' })).toBe('later')
+    expect(noticeSent({ state: 'interrupted', error: 'interrupted: the pane is at a hidden prompt' })).toBe('later')
+    // These came after it was in the pane: sent again it would be there twice.
+    expect(noticeSent({ state: 'interrupted', error: 'preempted by owner input' })).toBe('sent')
+    expect(noticeSent({ state: 'running' })).toBe('sent')
+    expect(noticeSent({ state: 'failed', error: 'context-full' })).toBe('failed')
   })
 
   it('keeps a message the agent cannot take just now, for as long as that lasts', async () => {
