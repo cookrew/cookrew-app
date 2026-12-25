@@ -4,19 +4,19 @@
 // end: 178 files, 3.5 s of the main thread at best and 15 s on a busy machine,
 // in the two minutes where everything else starts too (measured 2026-12-25).
 // What those scans yield is small (830 KB for all of them), so it is kept:
-// one file under the state root, written whole at most every SAVE_AFTER_MS
-// while something changed.
+// one file under the state root, written whole at most once a minute while
+// something changed (kept-file.ts).
 //
 // A kept entry is only as good as the file it was read from. The reader takes
 // one back only when the transcript is the same file (inode), no shorter,
-// read under the same live process, and still holds the same bytes just
-// before the offset (its mark); then it reads what was appended since.
+// read under the same live process, and still holds the same content before
+// the offset (its mark, file-mark.ts); then it reads what was appended since.
 // Anything else is a cold scan, as every restart was.
 
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
-import path from 'node:path'
+import { readFile } from 'node:fs/promises'
 import type { MonitorEnd, MonitorInfo } from '../shared/monitors'
-import { PRIVATE_DIR_MODE, PRIVATE_FILE_MODE } from './atomic-file'
+import { isMark } from './file-mark'
+import { KeptFile } from './kept-file'
 import { asRec, type MainSignals, type Notified, type PendingTask } from './subagents'
 
 /** One main transcript's signals, and what they were read from. */
@@ -26,14 +26,12 @@ export interface KeptMain {
   readonly offset: number
   /** The live process the span was chosen for; null when none was alive. */
   readonly processStartedAt: number | null
-  /** The bytes just before `offset`, in hex; null when no line was read. */
+  /** The mark of the file before `offset` (file-mark.ts); null when no line was read. */
   readonly mark: string | null
   readonly signals: MainSignals
 }
 
 const VERSION = 1
-/** How long after a change the file is written: a restart reads at most this much again. */
-const SAVE_AFTER_MS = 30_000
 /** How long a kept entry nobody took stays in the file: a card gone since the last run. */
 const UNTAKEN_FOR_MS = 10 * 60_000
 
@@ -45,17 +43,10 @@ export interface SignalsStoreOptions {
   readonly schedule?: (fn: () => void, ms: number) => () => void
 }
 
-const scheduleUnref = (fn: () => void, ms: number): (() => void) => {
-  const timer = setTimeout(fn, ms)
-  timer.unref()
-  return () => clearTimeout(timer)
-}
-
 const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 const isCount = (v: unknown): v is number => isNumber(v) && v >= 0
 const isNotified = (v: unknown): v is Notified => v === 'completed' || v === 'failed' || v === 'killed'
 const isEnd = (v: unknown): v is MonitorEnd => v === 'completed' || v === 'stopped' || v === 'failed' || v === 'killed'
-const isMark = (v: unknown): v is string => typeof v === 'string' && /^(?:[0-9a-f]{2}){1,64}$/.test(v)
 
 /** A list of [id, value] pairs as a Map; null when any pair is not one. */
 function pairsOf<T>(value: unknown, read: (v: unknown) => T | null): Map<string, T> | null {
@@ -168,14 +159,15 @@ export function keptMainsText(mains: ReadonlyMap<string, KeptMain>): string {
 export class SignalsStore {
   private loading: Promise<Map<string, KeptMain>> | null = null
   private loadedAt = 0
-  private cancel: (() => void) | null = null
   private current: (() => ReadonlyMap<string, KeptMain>) | null = null
-  private writing: Promise<void> = Promise.resolve()
+  private readonly kept: KeptFile
 
   constructor(
     private readonly file: string,
     private readonly options: SignalsStoreOptions = {}
-  ) {}
+  ) {
+    this.kept = new KeptFile(file, { afterMs: options.saveAfterMs, schedule: options.schedule, what: 'Subagent signals' })
+  }
 
   private now(): number {
     return (this.options.now ?? Date.now)()
@@ -203,33 +195,18 @@ export class SignalsStore {
   /** The reader holds something new: all it holds (`current`) is written after a while. */
   changed(current: () => ReadonlyMap<string, KeptMain>): void {
     this.current = current
-    if (this.cancel !== null) return
-    this.cancel = (this.options.schedule ?? scheduleUnref)(() => {
-      this.cancel = null
-      void this.save()
-    }, this.options.saveAfterMs ?? SAVE_AFTER_MS)
+    this.kept.changed(() => this.text())
   }
 
-  /**
-   * Write what the reader holds now, beside what the last run kept and nobody
-   * has asked for yet. Never rejects: a write that failed is said and tried
-   * again at the next change.
-   */
+  /** What the reader holds now, beside what the last run kept and nobody has asked for yet. */
+  private async text(): Promise<string> {
+    const untaken = await this.load()
+    if (untaken.size > 0 && this.now() - this.loadedAt > (this.options.untakenForMs ?? UNTAKEN_FOR_MS)) untaken.clear()
+    return keptMainsText(new Map<string, KeptMain>([...untaken, ...(this.current?.() ?? [])]))
+  }
+
+  /** Write now. Never rejects: a write that failed is said and tried again at the next change. */
   save(): Promise<void> {
-    this.writing = this.writing.then(async () => {
-      const untaken = await this.load()
-      if (untaken.size > 0 && this.now() - this.loadedAt > (this.options.untakenForMs ?? UNTAKEN_FOR_MS)) untaken.clear()
-      const mains = new Map<string, KeptMain>([...untaken, ...(this.current?.() ?? [])])
-      const tmp = `${this.file}.tmp`
-      try {
-        await mkdir(path.dirname(this.file), { recursive: true, mode: PRIVATE_DIR_MODE })
-        await writeFile(tmp, keptMainsText(mains), { mode: PRIVATE_FILE_MODE })
-        await rename(tmp, this.file)
-      } catch (error) {
-        await rm(tmp, { force: true }).catch(() => undefined)
-        console.error('Subagent signals could not be kept:', error)
-      }
-    })
-    return this.writing
+    return this.kept.save()
   }
 }

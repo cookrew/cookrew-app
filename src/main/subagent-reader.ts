@@ -21,7 +21,8 @@ import { open, readdir, readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
 import type { SubagentInfo } from '../shared/subagents'
 import type { MonitorInfo } from '../shared/monitors'
-import { holdsMark, MAIN_MAX_BYTES, markAfter, readAppended, scanMain, turnOfTheLoop, type Pause } from './subagent-main-scan'
+import { turnOfTheLoop, type Pause } from './paced'
+import { holdsMark, MAIN_MAX_BYTES, readAppended, scanMain } from './subagent-main-scan'
 import type { KeptMain, SignalsStore } from './subagent-signals-store'
 import {
   asRec,
@@ -277,7 +278,7 @@ export class SubagentReader {
         if (!this.mains.has(transcript)) this.mains.set(transcript, held)
         return held.signals
       }
-      this.hold(transcript, { ...held, offset: read.end, mark: markAfter(held.mark, read.mark), signals: read.signals })
+      this.hold(transcript, { ...held, offset: read.end, mark: read.mark, signals: read.signals })
       return read.signals
     }
     const scan = await scanMain(transcript, st.size, processStartedAt, this.pause)

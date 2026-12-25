@@ -168,7 +168,7 @@ describe('the signals file', () => {
           ino: 42,
           offset: 9000,
           processStartedAt: T0,
-          mark: 'aabb0a',
+          mark: 'ab'.repeat(16),
           signals: signalsOf([
             human(T0 + MIN),
             monitorCall(T0 + 2 * MIN, 'toolu_m'),
@@ -302,6 +302,20 @@ describe('a reader that follows another run', () => {
     grow(w.transcript)
     // A cold open of the grown file stops at the last prompt, 800 KB after the monitor.
     expect(await new SubagentReader().monitors(w.transcript, null)).toEqual([])
+    const reader = secondRun(store)
+    expect((await reader.monitors(w.transcript, null)).map((m) => m.id)).toEqual(['mon1'])
+    expect(held(reader).mains.get(w.transcript)?.signals.turnStart).toBe(T0 + 10 * MIN)
+  })
+
+  it('takes back what a run read after the file grew', async () => {
+    const { w, store } = longSession()
+    const kept = new SignalsStore(store, { schedule: () => () => undefined })
+    const first = new SubagentReader({ store: kept })
+    expect((await first.monitors(w.transcript, null)).map((m) => m.id)).toEqual(['mon1'])
+    grow(w.transcript)
+    expect((await first.monitors(w.transcript, null)).map((m) => m.id)).toEqual(['mon1'])
+    await kept.save()
+    // The kept point is the end of the second read: the file is checked there, not where the first read ended.
     const reader = secondRun(store)
     expect((await reader.monitors(w.transcript, null)).map((m) => m.id)).toEqual(['mon1'])
     expect(held(reader).mains.get(w.transcript)?.signals.turnStart).toBe(T0 + 10 * MIN)

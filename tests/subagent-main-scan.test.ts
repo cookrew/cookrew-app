@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { mainSignalsOf, parseLines, timeOf, type MainSignals } from '../src/main/subagents'
-import { holdsMark, MARK_BYTES, markAfter, readAppended, scanMain, type ScanSizes } from '../src/main/subagent-main-scan'
+import { MARK_SPAN_BYTES, markOf } from '../src/main/file-mark'
+import { holdsMark, readAppended, scanMain, type ScanSizes } from '../src/main/subagent-main-scan'
 
 const dir = mkdtempSync(path.join(tmpdir(), 'sms-'))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
@@ -172,8 +173,8 @@ describe('scanMain', () => {
       expect(now, said).not.toBeNull()
       expect(now?.end, said).toBe(before.end)
       expect(plain(now?.signals ?? mainSignalsOf([])), said).toEqual(plain(before.signals))
-      const marked = bytes.subarray(Math.max(0, before.end - MARK_BYTES), before.end)
-      expect(now?.mark, said).toBe(marked.length === 0 ? null : marked.toString('hex'))
+      const marked = bytes.subarray(Math.max(0, before.end - MARK_SPAN_BYTES), before.end)
+      expect(now?.mark, said).toBe(marked.length === 0 ? null : markOf(marked))
       if (size > 2 * sizes.tail) doublings += 1
       if (size > sizes.max) capped += 1
       if (aligned) onALine += 1
@@ -287,9 +288,9 @@ describe('readAppended', () => {
       const now = await readAppended(file, from, to, held, noPause, SMALL)
       expect(now.end, `round ${round}`).toBe(before.end)
       expect(plain(now.signals), `round ${round}`).toEqual(plain(before.signals))
-      // The mark is the end of what was read: up to MARK_BYTES of it, whatever pieces it came in.
-      const marked = bytes.subarray(Math.max(from, before.end - MARK_BYTES), before.end)
-      expect(now.mark ?? '', `round ${round}`).toBe(marked.toString('hex'))
+      // The mark is of the file before where the read stopped, whatever pieces it came in; none when no line was read.
+      const marked = bytes.subarray(Math.max(0, before.end - MARK_SPAN_BYTES), before.end)
+      expect(now.mark, `round ${round}`).toBe(before.end > from ? markOf(marked) : null)
       if (to - from > 2 * SMALL.piece) pieces += 1
     }
     expect(pieces).toBeGreaterThan(100)
@@ -299,17 +300,6 @@ describe('readAppended', () => {
     const held = mainSignalsOf([])
     const now = await readAppended(path.join(dir, 'never-written.jsonl'), 10, 500, held, noPause, SMALL)
     expect(now).toEqual({ signals: held, end: 10, mark: null })
-  })
-})
-
-describe('markAfter', () => {
-  it('is the end of what the file holds before the offset, however little the last read was', () => {
-    const before = 'ab'.repeat(MARK_BYTES)
-    expect(markAfter(before, null)).toBe(before)
-    expect(markAfter(null, '0a')).toBe('0a')
-    expect(markAfter(before, 'cd'.repeat(MARK_BYTES))).toBe('cd'.repeat(MARK_BYTES))
-    expect(markAfter(before, '7d0a')).toBe(`${'ab'.repeat(MARK_BYTES - 2)}7d0a`)
-    expect(markAfter('7b', '7d0a')).toBe('7b7d0a')
   })
 })
 

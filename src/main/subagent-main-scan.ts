@@ -20,6 +20,8 @@
 // not one of a second.
 
 import { open, type FileHandle } from 'node:fs/promises'
+import { markAt } from './file-mark'
+import { turnOfTheLoop, type Pause } from './paced'
 import { isHumanPrompt, mainSignalsOf, mainSignalsOfRecs, NO_SIGNALS, parseLine, timeOf, type MainSignals, type Rec } from './subagents'
 
 /** The first span tried: the file's last half megabyte. */
@@ -32,9 +34,6 @@ const PACE_BYTES = 256 * 1024
 const PACE_RECS = 2000
 /** What was appended is read in pieces of this size; a longer line extends its piece. */
 const APPEND_PIECE_BYTES = 1024 * 1024
-/** How many bytes before the offset say the file is still the one that was read (subagent-signals-store.ts). */
-export const MARK_BYTES = 32
-
 /** The sizes a read goes by. A test reads small files with small ones. */
 export interface ScanSizes {
   /** The first span tried, doubled until it is enough. */
@@ -47,16 +46,11 @@ export interface ScanSizes {
 
 export const SCAN_SIZES: ScanSizes = { tail: MAIN_TAIL_BYTES, max: MAIN_MAX_BYTES, piece: APPEND_PIECE_BYTES }
 
-/** How a long read lets go of the thread. */
-export type Pause = () => Promise<void>
-
-export const turnOfTheLoop: Pause = () => new Promise((resolve) => setImmediate(resolve))
-
 export interface MainRead {
   readonly signals: MainSignals
   /** Where the next read begins: after the last whole line read. */
   readonly end: number
-  /** The bytes just before `end`, in hex; null when no line was read. */
+  /** The mark of the file before `end` (file-mark.ts); null when no line was read. */
   readonly mark: string | null
 }
 
@@ -117,13 +111,6 @@ async function foldPaced(batches: readonly (readonly (Rec | null)[])[], pause: P
     }
   }
   return piece.length > 0 || signals === NO_SIGNALS ? mainSignalsOfRecs(piece, signals) : signals
-}
-
-async function markAt(handle: FileHandle, end: number): Promise<string | null> {
-  const length = Math.min(MARK_BYTES, end)
-  if (length === 0) return null
-  const bytes = await bytesAt(handle, end - length, length)
-  return bytes === null ? null : bytes.toString('hex')
 }
 
 /**
@@ -203,8 +190,6 @@ export async function readAppended(
 ): Promise<MainRead> {
   let signals = before
   let at = from
-  /** The last bytes read, up to MARK_BYTES of them, across pieces. */
-  let marked: Buffer | null = null
   let handle: FileHandle
   try {
     handle = await open(file, 'r')
@@ -224,36 +209,22 @@ export async function readAppended(
         continue
       }
       signals = mainSignalsOf(bytes.toString('utf8', 0, last).split('\n'), signals)
-      const newest = bytes.subarray(Math.max(0, last + 1 - MARK_BYTES), last + 1)
-      marked = marked === null || newest.length === MARK_BYTES ? Buffer.from(newest) : Buffer.concat([marked, newest]).subarray(-MARK_BYTES)
       at += last + 1
       want = sizes.piece
       if (at < to) await pause()
     }
   } catch {
     // What was read stands; the rest is read next time.
-  } finally {
-    await handle.close().catch(() => undefined)
   }
-  return { signals, end: at, mark: marked === null ? null : marked.toString('hex') }
+  // Of where this read stopped; none when it read no line (the one held before it stands).
+  const mark = at > from ? await markAt(handle, at) : null
+  await handle.close().catch(() => undefined)
+  return { signals, end: at, mark }
 }
 
-/**
- * The mark after a read that followed `before`: the read's own when it is
- * whole, else the end of the two together (a read shorter than a mark is all
- * of what was read, so the two are the file's bytes in a row).
- */
-export function markAfter(before: string | null, read: string | null): string | null {
-  if (read === null) return before
-  if (before === null || read.length >= MARK_BYTES * 2) return read
-  return (before + read).slice(-MARK_BYTES * 2)
-}
-
-/** True when the file holds, just before `offset`, the bytes `mark` was taken from. */
+/** True when the file holds, before `offset`, what `mark` was taken from (file-mark.ts). */
 export async function holdsMark(file: string, offset: number, mark: string | null): Promise<boolean> {
   if (mark === null) return offset === 0
-  const length = mark.length / 2
-  if (length > offset) return false
   let handle: FileHandle
   try {
     handle = await open(file, 'r')
@@ -261,10 +232,7 @@ export async function holdsMark(file: string, offset: number, mark: string | nul
     return false
   }
   try {
-    const bytes = await bytesAt(handle, offset - length, length)
-    return bytes !== null && bytes.toString('hex') === mark
-  } catch {
-    return false
+    return (await markAt(handle, offset)) === mark
   } finally {
     await handle.close().catch(() => undefined)
   }
