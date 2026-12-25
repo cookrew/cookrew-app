@@ -128,20 +128,8 @@ func (s *Store) waitBox(c *ui.Context, k Ink, to, name string, row whoRow, v *wa
 		}
 		ui.Scroll(c).MaxHeight(360).Children(func() {
 			ui.Column(c).Gap(6).Children(func() {
-				if a := ch.About; a != nil {
-					if a.Title != nil {
-						ui.Text(c, *a.Title).Font(Mono).FontSize(11).FontWeight(700).TextColor(k.Ink)
-					}
-					for _, n := range a.Notes {
-						ui.Text(c, n).Font(Mono).FontSize(10).TextColor(k.InkSoft)
-					}
-					if a.Partial {
-						ui.Text(c, "↑ top scrolled off").Font(Mono).FontSize(9).TextColor(k.Muted)
-					}
-					if len(a.Body) > 0 {
-						ui.Text(c, strings.Join(a.Body, "\n")).Font(Mono).FontSize(11).TextColor(k.Ink).Padding(6, 8).Radius(k.R(6)).
-							Background(k.Paper2).Label("What the agent asks to do")
-					}
+				if ch.About != nil {
+					waitAbout(c, k, ch.About)
 				}
 				for _, r := range ch.Review {
 					ui.Column(c).Children(func() {
@@ -162,6 +150,23 @@ func (s *Store) waitBox(c *ui.Context, k Ink, to, name string, row whoRow, v *wa
 		})
 	})
 	return gone
+}
+
+// waitAbout is what a permission asks to do: its title, why it asks, and what would run or change.
+func waitAbout(c *ui.Context, k Ink, a *WaitAbout) {
+	if a.Title != nil {
+		ui.Text(c, *a.Title).Font(Mono).FontSize(11).FontWeight(700).TextColor(k.Ink)
+	}
+	for _, n := range a.Notes {
+		ui.Text(c, n).Font(Mono).FontSize(10).TextColor(k.InkSoft)
+	}
+	if a.Partial {
+		ui.Text(c, "↑ top scrolled off").Font(Mono).FontSize(9).TextColor(k.Muted)
+	}
+	if len(a.Body) > 0 {
+		ui.Text(c, strings.Join(a.Body, "\n")).Font(Mono).FontSize(11).TextColor(k.Ink).Padding(6, 8).Radius(k.R(6)).
+			Background(k.Paper2).Label("What the agent asks to do")
+	}
 }
 
 // waitRow is one option (wait-choices.css · .wc-row) on this machine's own

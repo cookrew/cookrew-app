@@ -870,6 +870,7 @@ func TestChatRunningHasNoMarkRead(t *testing.T) {
 		{"working", false, false, true},
 		{"done", true, true, true},
 		{"waiting", true, true, true},
+		{"waiting", false, false, true},
 		{"idle", false, false, false},
 	} {
 		read, reply := chatActions(tc.status, tc.unread)

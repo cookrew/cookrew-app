@@ -112,6 +112,7 @@ type promptBox struct {
 	waitShown *waitShown
 	failed    string
 	failAt    time.Time
+	failedOf  string // whose answer it was, for its block on the chat page
 	waitKey   string // the draft as last seen, for a row's key typed into an empty box
 
 	itemLeftOut string
@@ -407,7 +408,7 @@ func (s *Store) failedNow() string {
 
 // sayFailed leaves a line over the box for waitFailed.
 func (s *Store) sayFailed(line string) {
-	s.pr.failed, s.pr.failAt = line, time.Now()
+	s.pr.failed, s.pr.failAt, s.pr.failedOf = line, time.Now(), ""
 	s.wakeAfter(waitFailed)
 }
 
