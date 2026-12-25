@@ -134,3 +134,55 @@ describe("herdr's blocked after the file closed the turn", () => {
     expect(turns.phaseOf('t1')).toBe('waiting')
   })
 })
+
+// A reply's own numbered line looks like a menu's row: "4. Yes, I installed it". The card asked
+// for the person until somebody wrote to it (2026-12-25).
+describe('a closing reply that reads like a menu', () => {
+  const LISTED = 'Checked, in your order:\n\n1. Notes are kept.\n2. **Allow** lists were left alone.\n3. No build was started here, and nothing on this machine was restarted for it at any time.\n4. Yes, done.'
+  /** As the pane shows it: marked down, indented, and wrapped at its width. */
+  const SHOWN = '⏺ Checked, in your order:\n\n  1. Notes are kept.\n  2. Allow lists were left alone.\n  3. No build was started here, and nothing on this machine\n     was restarted for it at any time.\n  4. Yes, done.'
+  const closed = (startedAt: number): TurnRecord => record({ index: 2, uuid: 'u2', prompt: PROMPT, reply: LISTED, startedAt, endedAt: Date.now(), seenAt: undefined })
+  const finish = (s: Session): void => s.paint(`❯ ${PROMPT}\n${SHOWN}\n\n✻ Worked for 51s\n\n${RULE}\n❯ \n${RULE}\n${FOOT}`, `${SHOWN}\n\n✻ Worked for 51s`)
+  function working(): ReturnType<typeof card> & { askedAt: number } {
+    const made = card()
+    const askedAt = Date.now()
+    made.s.type(`${PROMPT}\r`)
+    made.s.paint(`❯ ${PROMPT}\n${SPINNER}\n${RULE}\n❯ \n${RULE}\n${FOOT}`, `❯ ${PROMPT}\n${SPINNER}`)
+    herdr.set(made.s.sessionName, 'working')
+    vi.advanceTimersByTime(20_000)
+    return { ...made, askedAt }
+  }
+
+  it.each(['done', 'blocked'])('rests replied, whatever herdr says: %s', (word) => {
+    const { turns, s, askedAt } = working()
+    finish(s)
+    turns.replaceHistory('t1', [record(), closed(askedAt)])
+    herdr.set(s.sessionName, word)
+    vi.advanceTimersByTime(10_000)
+    expect(turns.phaseOf('t1')).toBe('replied')
+    turns.observeBackendPhase('t1', 'thinking')
+    turns.observeBackendPhase('t1', 'waiting')
+    expect(turns.phaseOf('t1')).toBe('replied')
+  })
+
+  it('rests replied when the file closes the turn after the screen went quiet', () => {
+    const { turns, s, askedAt } = working()
+    finish(s)
+    herdr.set(s.sessionName, 'done')
+    vi.advanceTimersByTime(10_000)
+    turns.replaceHistory('t1', [record(), closed(askedAt)])
+    vi.advanceTimersByTime(10_000)
+    expect(turns.phaseOf('t1')).toBe('replied')
+  })
+
+  it('still waits on a question the reply does not hold', () => {
+    const { turns, s, askedAt } = working()
+    finish(s)
+    turns.replaceHistory('t1', [record(), closed(askedAt)])
+    vi.advanceTimersByTime(10_000)
+    s.paint(`❯ ${PROMPT}\n${SHOWN}\n\nDo you want to proceed?\n❯ 1. Yes\n  2. No`, 'Do you want to proceed?\n❯ 1. Yes\n  2. No')
+    turns.observeBackendPhase('t1', 'thinking')
+    turns.observeBackendPhase('t1', 'waiting')
+    expect(turns.phaseOf('t1')).toBe('waiting')
+  })
+})

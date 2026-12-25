@@ -772,15 +772,24 @@ const ATTENTION_RES = [
   /do you want|would you like|proceed\?/i,
   /enter to confirm|esc to cancel|press enter/i,
   /\(y\/n\)|\[y\/n\]/i,
-  /^\s*[❯>]?\s*\d+\.\s+(yes|no|allow|deny|approve|reject)/i,
+  /^\s*[❯>]?\s*\d+\.\s+(yes|no|allow|deny|approve|reject)\b/i,
   /allow this|grant access|permission request|needs your approval/i,
   /waiting for (your )?(input|approval|response)/i,
 ]
 
-/** True when the quiet tail looks like a question the agent is blocked on. */
-export function detectAttention(lines: string[]): boolean {
-  const tail = lines.slice(-10)
-  return tail.some((line) => ATTENTION_RES.some((re) => re.test(line)))
+/** Letters and digits alone: a line of a reply as it was written, and as a pane shows it (marked down, indented, wrapped). */
+const wordsOnly = (text: string): string => text.replace(/\]\([^)\s]*\)/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
+
+/**
+ * True when the quiet tail looks like a question the agent is blocked on. `reply` is the closing
+ * reply of a turn the agent's own file has ended: its lines are said, not asked, however much
+ * "4. Yes, done" looks like a menu's row (2026-12-25).
+ */
+export function detectAttention(lines: string[], reply = ''): boolean {
+  const asking = lines.slice(-10).filter((line) => ATTENTION_RES.some((re) => re.test(line)))
+  if (asking.length === 0 || reply === '') return asking.length > 0
+  const said = wordsOnly(reply)
+  return asking.some((line) => !said.includes(wordsOnly(line)))
 }
 
 /** Spinner glyphs used by Claude Code / Codex style TUI status lines. */

@@ -425,6 +425,15 @@ describe('cleanTurnLines', () => {
 })
 
 describe('detectAttention', () => {
+  it('takes a row for a menu\'s only at the whole word, and never a line of the closing reply', () => {
+    expect(detectAttention(['1. Notes are kept.', '3. Nothing is held.'])).toBe(false)
+    expect(detectAttention(["  2. Yes, and don't ask again"])).toBe(true)
+    const reply = 'In order:\n1. **Allow** lists: see [the page](https://example.test/a).\n2. Yes, done and `pushed`.'
+    expect(detectAttention(['  1. Allow lists: see the page.', '  2. Yes, done and pushed.'], reply)).toBe(false)
+    expect(detectAttention(['  2. Yes, done and pushed.', 'Do you want to proceed?'], reply)).toBe(true)
+    expect(detectAttention(['❯ 1. Yes', '  2. No'], reply)).toBe(true)
+  })
+
   it('flags permission prompts and choice menus', () => {
     expect(detectAttention(['Do you want to make this edit?', '❯ 1. Yes', '  2. No'])).toBe(true)
     expect(detectAttention(['Overwrite file? (y/n)'])).toBe(true)
