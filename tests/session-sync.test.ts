@@ -789,6 +789,32 @@ describe('SessionTurnSync incremental observation', () => {
     sync.dispose()
   })
 
+  it('counts what its reads cost: a whole file, what it gained, and a parked file read whole again', async () => {
+    vi.useFakeTimers()
+    const { file, tracker, sync } = fixture()
+    const first = TURN_1.join('\n') + '\n'
+    const second = TURN_2.join('\n') + '\n'
+    writeFileSync(file, first, 'utf8')
+    sync.watch('term-1', file, parseSessionTurns)
+    expect(sync.stats()).toMatchObject({ wholeReads: 1, wholeReadBytes: Buffer.byteLength(first), grownReads: 0 })
+
+    appendFileSync(file, second, 'utf8')
+    await vi.advanceTimersByTimeAsync(200)
+    expect(sync.stats()).toMatchObject({ wholeReads: 1, grownReads: 1, grownBytes: Buffer.byteLength(second) })
+
+    // Parked, and the tracker's history is replaced meanwhile, as a title or a read mark replaces it.
+    sync.suspend('term-1')
+    tracker.replaceHistory('term-1', tracker.history('term-1'), { sessionFile: file })
+    sync.watch('term-1', file, parseSessionTurns)
+    expect(sync.stats()).toMatchObject({
+      wholeReads: 2,
+      wholeReadBytes: Buffer.byteLength(first) + Buffer.byteLength(first + second),
+      parkedWholeReads: 1,
+      parkedWholeBytes: Buffer.byteLength(first + second)
+    })
+    sync.dispose()
+  })
+
   it('property: randomized byte-level appends (mid-line, mid-UTF-8) equal the whole-file parse', async () => {
     vi.useFakeTimers()
     const lines: string[] = []

@@ -222,6 +222,28 @@ interface WatchedFile {
   staleReported: boolean
 }
 
+/** What the reads have cost since this daemon started (GET /api/health · residency). */
+export interface SessionSyncStats {
+  /** Files read from their first byte, and the bytes of them. */
+  readonly wholeReads: number
+  readonly wholeReadBytes: number
+  /** Reads of what a file gained, and their bytes. */
+  readonly grownReads: number
+  readonly grownBytes: number
+  /** Parked files that were watched again and had to be read whole, and how long they were then. */
+  readonly parkedWholeReads: number
+  readonly parkedWholeBytes: number
+}
+
+const NO_READS: SessionSyncStats = {
+  wholeReads: 0,
+  wholeReadBytes: 0,
+  grownReads: 0,
+  grownBytes: 0,
+  parkedWholeReads: 0,
+  parkedWholeBytes: 0
+}
+
 export class SessionTurnSync {
   private watched = new Map<string, WatchedFile>()
   /** Last verified signature survives a workspace-switch unwatch/reattach. */
@@ -231,12 +253,18 @@ export class SessionTurnSync {
   /** Live viewers (reference-counted): a watched terminal may not drain. */
   private subscribers = new Map<string, number>()
   private timer: NodeJS.Timeout | null = null
+  private counts: SessionSyncStats = NO_READS
 
   constructor(
     private turns: TurnTracker,
     private pollMs = DEFAULT_POLL_MS,
     private hooks: SessionTurnSyncHooks = {}
   ) {}
+
+  /** What the reads have cost so far. */
+  stats(): SessionSyncStats {
+    return this.counts
+  }
 
   /**
    * Start reconciling a terminal against its session file (idempotent).
@@ -327,6 +355,11 @@ export class SessionTurnSync {
           if (opts.deferInitial !== true) this.reconcile(terminalId)
           this.ensureTimer()
           return
+        }
+        this.counts = {
+          ...this.counts,
+          parkedWholeReads: this.counts.parkedWholeReads + 1,
+          parkedWholeBytes: this.counts.parkedWholeBytes + stat.size
         }
       } catch {
         // Rotated/missing file: fall through to the ordinary scrape-covered
@@ -732,6 +765,12 @@ export class SessionTurnSync {
         (lines) => acc.feed(lines)
       )
       const carry = fed.carry
+      const readBytes = fed.at - (grown ? watched.size : 0)
+      if (readBytes > 0) {
+        this.counts = grown
+          ? { ...this.counts, grownReads: this.counts.grownReads + 1, grownBytes: this.counts.grownBytes + readBytes }
+          : { ...this.counts, wholeReads: this.counts.wholeReads + 1, wholeReadBytes: this.counts.wholeReadBytes + readBytes }
+      }
       // GROWTH hands downstream the DELTA, not the whole history (Sol r4 P1:
       // an appended turn must cost O(appended) end to end — replaceHistory
       // re-maps, re-dedupes and re-schedules the complete array). Both sides

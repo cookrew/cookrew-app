@@ -3329,6 +3329,8 @@ const loopHealth = createLoopHealth({
   residency: () => {
     // What the trace reader keeps of transcripts, and what its misses cost (trace-memo.ts).
     const memo = traces.memoStats()
+    // What following the session files cost: whole reads, and what was only added (session-sync.ts).
+    const sync = sessionSync.stats()
     // The process's own memory: resident pages, the JavaScript heap in use and reserved, and
     // what lives outside it (buffers).
     const memory = process.memoryUsage()
@@ -3351,7 +3353,13 @@ const loopHealth = createLoopHealth({
       traceKeptLoads: memo.keptLoads,
       traceKeptLoadBytes: memo.keptLoadBytes,
       traceKeptWrites: memo.keptWrites,
-      traceKeptWriteBytes: memo.keptWriteBytes
+      traceKeptWriteBytes: memo.keptWriteBytes,
+      syncWholeReads: sync.wholeReads,
+      syncWholeReadBytes: sync.wholeReadBytes,
+      syncGrownReads: sync.grownReads,
+      syncGrownBytes: sync.grownBytes,
+      syncParkedWholeReads: sync.parkedWholeReads,
+      syncParkedWholeBytes: sync.parkedWholeBytes
     }
   },
   // The Sous breaker, so a loaded machine's silent titles are explained.
