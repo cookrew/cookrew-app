@@ -220,10 +220,11 @@ export function createSocketHerdrRunner(options: HerdrSocketOptions): AsyncCliRu
     new Promise((resolve, reject) => {
       const chunks: Buffer[] = []
       let over = false
-      const socket = connect(path)
       asked += 1
       const line = Buffer.from(`${JSON.stringify({ id: `cookrew:${asked}`, method, params })}\n`)
-      // Before anything else in this turn: herdr's first look at the connection finds the question.
+      const socket = connect(path)
+      // Nothing stands between the two: herdr's first look comes tens of microseconds after the connect, and the
+      // question has to be there (putAtConnect). The line is made before the connection for that reason.
       const sent = put(socket, line)
       const end = (settle: () => void): void => {
         if (over) return
