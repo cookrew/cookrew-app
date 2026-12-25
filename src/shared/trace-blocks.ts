@@ -136,8 +136,23 @@ const THOUGHT_CHARS = 600
 /** Head of what a slash command printed, shown under it in the chat. */
 const COMMAND_OUTPUT_CHARS = 400
 
-const head = (text: string, max: number): string =>
-  text.length > max ? `${text.slice(0, max - 1)}…` : text
+/**
+ * The head of a text, as a string of its own. `text.slice()` alone is a view
+ * into `text`, and with the "…" joined on it is a pair that points at that
+ * view: either keeps the whole of `text` in the heap for as long as the head
+ * is held. A tool result of 200 KB was kept by the 160 characters shown of
+ * it: the blocks of 77 transcripts held 92.6 MB, and 27.6 MB with the heads
+ * copied (measured 2026-12-25). The head is built from its code units,
+ * so that it is a copy whatever the engine makes of a slice, and so that a
+ * cut inside a surrogate pair leaves the half it always left.
+ */
+const head = (text: string, max: number): string => {
+  if (text.length <= max) return text
+  const units = new Array<number>(max)
+  for (let i = 0; i < max - 1; i += 1) units[i] = text.charCodeAt(i)
+  units[max - 1] = 0x2026
+  return String.fromCharCode(...units)
+}
 
 /**
  * The reply's length once a message's texts so far are joined on: messages

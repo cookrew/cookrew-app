@@ -31,6 +31,18 @@ import { HARNESS_BY_ID, harnessFor, type HarnessId, type HarnessWatchOptions, ty
 import type { SessionTurnParser } from './session-sync'
 import type { TurnRecord } from '../shared/turn'
 import type { WorkspaceStore } from './store'
+import { readLines } from './trace-lines'
+import {
+  BLOCK_MEMO_POLICY,
+  TRACE_FILE_MEMO_CAP,
+  WholeReads,
+  evictOverBudget,
+  heldAfter,
+  type BlockMemoPolicy,
+  type Held,
+  type TraceMemoStats
+} from './trace-memo'
+export { evictOverBudget, type MemoEvictionPolicy, type TraceMemoStats } from './trace-memo'
 
 export type TraceSource = TraceKind | null
 
@@ -85,166 +97,15 @@ export interface TraceReaderOptions {
   /** Per-node overrides for confined served Pi sessions. */
   piSessionsRootFor?: (node: TerminalNodeData) => string | undefined
   piAgentDirFor?: (node: TerminalNodeData) => string | undefined
+  /** The block cache's budget and caps, for tests: the rest stays as trace-memo.ts has it. */
+  blockMemo?: Partial<BlockMemoPolicy>
 }
-
-const READ_CHUNK_BYTES = 256 * 1024
-
-/** M8: cap on per-file memoized trace state (block cache + segmentMemo). */
-const TRACE_FILE_MEMO_CAP = 128
-
-/**
- * M8b: byte budget across cached files. A CacheEntry used to retain the
- * LINES of the whole file, so its heap cost scaled with FILE bytes — and
- * session files run to 90MB. Since 2026-10-30 it keeps the parsed blocks and
- * counts only (measured: 64 MB of heap for 1.5 GB of the owner's twelve
- * largest transcripts, 2,102 MB before), so this budget is now generous. A count cap alone let a reader who
- * browsed a dozen heavyweight transcripts pin gigabytes that nothing
- * released: the "application memory" exhaustion. bytesRead is the honest
- * proxy for what an entry retains.
- */
-const TRACE_MEMO_BYTE_BUDGET = 256 * 1024 * 1024
-/**
- * The newest entries always survive the budget. NOTE the honest bound: this
- * floor is unconditional, so worst-case retention is
- * max(TRACE_MEMO_BYTE_BUDGET, keepNewest × largest file) of FILE bytes —
- * and heap is a multiple of that (the lines plus the blocks derived from
- * them). Measured on this machine the eight largest session files are 736MB
- * TOGETHER, so a floor of 8 quietly licensed a gigabyte the budget could not
- * touch. Three is the floor now: the residency pin, not this number, is what
- * keeps a polled file from being evicted underneath the poll.
- * The budget binds in the typical case; the floor exists because evicting a
- * live polled file would turn every rail tick into a full re-read of the
- * biggest file on the machine, the exact O(n²) this cache prevents.
- */
-const TRACE_MEMO_KEEP_NEWEST = 3
-/**
- * The anti-thrash guard. Round-robin polling is precisely anti-LRU: with a
- * polled set over budget, reading f0 evicts f1..fk — the files the SAME
- * tick is about to poll — and every poll becomes a full re-read (measured
- * in review: 20×30MB files, 100 full reads in 5 ticks, zero cache hits).
- * An entry touched within this window is not an eviction candidate; the
- * budget goes soft (an overrun) instead of converting into main-process
- * stalls, and browsed-then-abandoned transcripts still age out.
- *
- * Kept ABOVE the slowest poll that depends on it — PUSH_BACKSTOP_MS in
- * use-latest-checkpoint.ts is 10s, and a pin equal to the poll expires the
- * instant before the poll needs it. Move one, move the other.
- */
-const TRACE_MEMO_MIN_RESIDENCY_MS = 15_000
 
 /**
  * The most latestCheckpoint ever reads from a transcript's end. A turn longer
  * than this keeps the card on the previous finished turn until it ends.
  */
 export const LATEST_TAIL_CAP_BYTES = 4 * 1024 * 1024
-
-export interface MemoEvictionPolicy {
-  maxCount: number
-  maxBytes: number
-  keepNewest: number
-}
-
-/**
- * Evict oldest-first (Map insertion order is the recency order — setters
- * refresh by delete+set) until the map fits both the count cap and the byte
- * budget, but never below keepNewest entries and never past a pinned entry:
- * order IS recency, so a pinned oldest means everything newer is pinned
- * harder — stop and accept the overrun. Pure — unit-tested.
- */
-export function evictOverBudget<V>(
-  map: Map<string, V>,
-  sizeOf: (value: V) => number,
-  policy: MemoEvictionPolicy,
-  pinned?: (value: V) => boolean
-): void {
-  let total = 0
-  for (const value of map.values()) total += sizeOf(value)
-  while (
-    (map.size > policy.maxCount || total > policy.maxBytes) &&
-    map.size > policy.keepNewest
-  ) {
-    const oldest = map.keys().next()
-    if (oldest.done === true) break
-    const value = map.get(oldest.value) as V
-    if (pinned?.(value) === true) break
-    total -= sizeOf(value)
-    map.delete(oldest.value)
-  }
-}
-
-/**
- * Read [start, start+length) and hand over COMPLETE LINES as they arrive,
- * returning the trailing partial line as bytes.
- *
- * The window used to be materialised whole and then split: for a 90MB
- * session file that is the file as chunks, again as one concatenated Buffer,
- * again concatenated with the carry, again as one ~90MB string, and finally
- * as the split array — four copies alive at once. Measured on a 90MB file:
- * a 509MB peak becomes 307MB, and on this machine's 120MB worst case 651MB
- * becomes 362MB, for ONE cold read, several of which run while a canvas warms up. That is
- * the spike that ends in "your system has run out of application memory",
- * and it is spent before a single byte is retained.
- *
- * Chunk-at-a-time costs one 256KB buffer plus the carry, whatever the file's
- * size. The carry stays BYTES so a multibyte character never tears across a
- * chunk boundary — the property the old single toString() got for free (0x0A
- * cannot occur inside a UTF-8 multibyte sequence, so cutting at a newline
- * never cuts a character). The returned remainder is safe to RETAIN: it is a
- * fresh exact-size copy, never a subarray that would pin its 256KB parent
- * inside a long-lived cache entry. A zero-length window returns the seed
- * untouched, which is a no-op by the same no-newline-in-a-remainder invariant.
- */
-async function readLines(
-  file: string,
-  start: number,
-  length: number,
-  seed: Buffer,
-  push: (line: string) => void
-): Promise<Buffer> {
-  const handle = await open(file, 'r')
-  try {
-    // The carry is a LIST, and only the chunk is searched. Concatenating the
-    // accumulated carry per chunk is O(line²): measured, one unbroken 80MB
-    // line cost 3.1GB and 10s — a worse spike than the one this function
-    // exists to remove. Searching the chunk alone is sound because a carry
-    // never contains 0x0A (it is by definition the bytes AFTER a newline),
-    // so the last newline of carry+chunk is always the chunk's own.
-    let carry: Buffer[] = seed.length > 0 ? [seed] : []
-    let carryBytes = seed.length
-    let position = start
-    let remaining = length
-    while (remaining > 0) {
-      const size = Math.min(READ_CHUNK_BYTES, remaining)
-      const buffer = Buffer.alloc(size)
-      const { bytesRead } = await handle.read(buffer, 0, size, position)
-      if (bytesRead === 0) break
-      position += bytesRead
-      remaining -= bytesRead
-      const chunk = buffer.subarray(0, bytesRead)
-      const lastNewline = chunk.lastIndexOf(0x0a)
-      if (lastNewline === -1) {
-        // The whole chunk is carry; holding it pins nothing extra.
-        carry.push(chunk)
-        carryBytes += bytesRead
-        continue
-      }
-      const head = chunk.subarray(0, lastNewline + 1)
-      const complete =
-        carryBytes > 0 ? Buffer.concat([...carry, head], carryBytes + head.length) : head
-      for (const line of complete.toString('utf8').split('\n')) {
-        if (line.length > 0) push(line)
-      }
-      // COPIED, never a subarray: a retained tail that pointed into its
-      // 256KB parent would pin the whole chunk inside a cache entry.
-      const tail = chunk.subarray(lastNewline + 1)
-      carry = tail.length > 0 ? [Buffer.from(tail)] : []
-      carryBytes = tail.length
-    }
-    return Buffer.concat(carry, carryBytes)
-  } finally {
-    await handle.close()
-  }
-}
 
 interface CacheEntry {
   file: string
@@ -285,6 +146,8 @@ interface CacheEntry {
   /** The last block's own byte span, computed once per ingest — see
    *  TraceDocument.tailBlockBytes. */
   tailBlockBytes?: number
+  /** What this entry holds in the heap: what the budget counts (trace-memo.ts). */
+  held: Held
 }
 
 export class TraceReader {
@@ -561,22 +424,36 @@ export class TraceReader {
     })
   }
 
-  /** M8b: the BLOCK cache is additionally byte-budgeted — see
-   *  TRACE_MEMO_BYTE_BUDGET — with the min-residency pin against poll
-   *  round-robins (see TRACE_MEMO_MIN_RESIDENCY_MS). */
-  private static cappedSetSized(map: Map<string, CacheEntry>, key: string, value: CacheEntry): void {
-    if (map.has(key)) map.delete(key) // refresh recency
-    map.set(key, value)
-    evictOverBudget(
-      map,
-      (entry) => entry.bytesRead,
-      {
-        maxCount: TRACE_FILE_MEMO_CAP,
-        maxBytes: TRACE_MEMO_BYTE_BUDGET,
-        keepNewest: TRACE_MEMO_KEEP_NEWEST
-      },
-      (entry) => Date.now() - entry.touchedAt < TRACE_MEMO_MIN_RESIDENCY_MS
+  /** How many entries the budget and the cap let go, and which whole reads were second ones (trace-memo.ts). */
+  private evictions = 0
+  private readonly wholeReads = new WholeReads()
+
+  /**
+   * M8b: the BLOCK cache is budgeted by what its entries HOLD (trace-memo.ts),
+   * with the min-residency pin against poll round-robins
+   * (TRACE_MEMO_MIN_RESIDENCY_MS).
+   */
+  private holdBlocks(key: string, value: CacheEntry): void {
+    const policy = { ...BLOCK_MEMO_POLICY, ...this.options.blockMemo }
+    if (this.cache.has(key)) this.cache.delete(key) // refresh recency
+    this.cache.set(key, value)
+    this.evictions += evictOverBudget(
+      this.cache,
+      (entry) => entry.held.bytes,
+      policy,
+      (entry) => Date.now() - entry.touchedAt < policy.minResidencyMs
     )
+  }
+
+  /** What the block cache holds now, and what its misses cost this run. */
+  memoStats(): TraceMemoStats {
+    let heldBytes = 0
+    let fileBytes = 0
+    for (const entry of this.cache.values()) {
+      heldBytes += entry.held.bytes
+      fileBytes += entry.bytesRead
+    }
+    return { files: this.cache.size, heldBytes, fileBytes, ...this.wholeReads.counts(), evictions: this.evictions }
   }
 
   /**
@@ -846,11 +723,31 @@ export class TraceReader {
       }
       // First read or a shrink (/rewind truncation): reload — streamed, so a
       // 90MB session file is never four copies of itself in flight.
-      const lines: string[] = []
-      const remainder = await readLines(file, 0, info.size, Buffer.alloc(0), (line) =>
-        lines.push(line)
+      //
+      // AND PARSED AS IT STREAMS (perf, 2026-12-25). Every line of the file
+      // was gathered first and the parser fed them in one piece: one hold of
+      // the main thread for the whole transcript (0.8 s in that day's profile
+      // of the live daemon, 1.5 s for a 142 MB file), with every line alive as
+      // a string until it ended. The parsers take lines in any chunking, so a
+      // parser nobody else holds yet is fed each chunk's lines as they are
+      // read: the same parse, in holds of a chunk, the loop turning at every
+      // read. Not for an append: its parser is the cached one, whose blocks
+      // others read, and those must not see half of what was appended.
+      this.wholeReads.read(file, info.size)
+      let fed: Fed = { parser: this.parserFor(kind, file), lineCount: 0 }
+      let lines: string[] = []
+      const remainder = await readLines(
+        file,
+        0,
+        info.size,
+        Buffer.alloc(0),
+        (line) => lines.push(line),
+        () => {
+          fed = feedLines(fed, lines)
+          lines = []
+        }
       )
-      return this.ingest(file, kind, lines, remainder, info.size, undefined, lineageKey)
+      return this.ingest(file, kind, lines, remainder, info.size, fed, lineageKey)
     } catch (error) {
       console.error('Trace read failed:', error)
       return []
@@ -872,31 +769,27 @@ export class TraceReader {
     fresh: string[],
     remainder: Buffer,
     bytesRead: number,
-    carry?: Pick<CacheEntry, 'parser' | 'lineCount' | 'tailLineBytes'>,
+    carry?: Fed,
     lineageKey = ''
   ): TraceBlock[] {
-    const parser = carry?.parser ?? this.parserFor(kind, file)
-    parser.feed(fresh)
+    const { parser, lineCount, tailLineBytes } = feedLines(carry ?? { parser: this.parserFor(kind, file), lineCount: 0 }, fresh)
     const blocks = parser.blocks()
     const claude = isClaudeParser(parser) ? parser : null
-    const before = carry?.lineCount ?? 0
-    const tailLineBytes = claude
-      ? tailLineBytesAfter(claude.blockLines(), before, fresh, carry?.tailLineBytes)
-      : undefined
     const tailBlockBytes =
       tailLineBytes === undefined ? undefined : tailLineBytes + remainder.length
-    TraceReader.cappedSetSized(this.cache, file, {
+    this.holdBlocks(file, {
       file,
       bytesRead,
       touchedAt: Date.now(),
       remainder,
-      lineCount: before + fresh.length,
+      lineCount,
       ...(tailLineBytes !== undefined ? { tailLineBytes } : {}),
       blocks,
       compactMarkers: claude?.markers() ?? [],
       lineageKey,
       parser,
-      ...(tailBlockBytes !== undefined ? { tailBlockBytes } : {})
+      ...(tailBlockBytes !== undefined ? { tailBlockBytes } : {}),
+      held: heldAfter(carry?.held, blocks, bytesRead, remainder.length)
     })
     return blocks
   }
@@ -917,6 +810,26 @@ export class TraceReader {
 /** Only Claude's parser knows compact boundaries and where each block opened. */
 function isClaudeParser(parser: TraceBlockAccumulator): parser is ClaudeTraceAccumulator {
   return typeof (parser as ClaudeTraceAccumulator).blockLines === 'function'
+}
+
+/**
+ * A parser and what it has been fed: what feeding it more goes on from (a
+ * CacheEntry carries the same three). `held` is there only for an append: a
+ * parser fed from nothing has its blocks walked once it is done.
+ */
+type Fed = Pick<CacheEntry, 'parser' | 'lineCount' | 'tailLineBytes'> & { readonly held?: Held }
+
+/** Feed `fresh` to the parser; the lines fed and the last block's span move on with it (tailLineBytesAfter). */
+function feedLines(fed: Fed, fresh: string[]): Fed {
+  fed.parser.feed(fresh)
+  const tailLineBytes = isClaudeParser(fed.parser)
+    ? tailLineBytesAfter(fed.parser.blockLines(), fed.lineCount, fresh, fed.tailLineBytes)
+    : undefined
+  return {
+    parser: fed.parser,
+    lineCount: fed.lineCount + fresh.length,
+    ...(tailLineBytes !== undefined ? { tailLineBytes } : {})
+  }
 }
 
 /**

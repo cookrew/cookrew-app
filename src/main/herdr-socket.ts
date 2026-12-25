@@ -143,6 +143,9 @@ export const SOCKET_DISTRUST_MS = 30_000
 /** Unanswered questions in a row before the socket is distrusted. */
 const SILENCES_BEFORE_DISTRUST = 2
 const PING_MS = 1_000
+/** How many slices a question's bound is counted in, and the shortest of them. */
+const WAIT_SLICES = 10
+const MIN_SLICE_MS = 10
 
 /**
  * An AsyncCliRunner that asks herdr's socket what it can and runs the CLI for
@@ -191,11 +194,27 @@ export function createSocketHerdrRunner(options: HerdrSocketOptions): AsyncCliRu
         settle()
       }
       const onAbort = (): void => end(() => reject(failure(`herdr ${method} aborted`, { killed: true, signal: 'SIGTERM', code: null })))
-      const timer = setTimeout(
-        () => end(() => reject(failure(`herdr ${method} did not answer within ${timeoutMs} ms`, { killed: true, signal: 'SIGKILL', code: null }))),
-        timeoutMs
-      )
-      timer.unref?.()
+      // The bound is counted in slices, not on the clock. A timer runs before
+      // the socket is read in a turn of the loop: after a hold of the thread
+      // longer than the bound, one timer for the whole of it finds the answer
+      // missing while it waits to be read, and the socket is distrusted for a
+      // hold of the daemon's own. (Seen beside holds of 1.4 and 2.9 s in the
+      // first 80 s after a restart, 2026-12-25: 414 of 660 questions went to
+      // a child process.) A slice the thread was held through counts as one
+      // slice, however long the hold.
+      const slice = Math.max(MIN_SLICE_MS, Math.ceil(timeoutMs / WAIT_SLICES))
+      let left = timeoutMs
+      let timer: NodeJS.Timeout | undefined
+      const wait = (): void => {
+        const ms = Math.min(slice, left)
+        timer = setTimeout(() => {
+          left -= ms
+          if (left > 0) wait()
+          else end(() => reject(failure(`herdr ${method} did not answer within ${timeoutMs} ms`, { killed: true, signal: 'SIGKILL', code: null })))
+        }, ms)
+        timer.unref?.()
+      }
+      wait()
       signal?.addEventListener('abort', onAbort, { once: true })
       // A question must never hold the app open.
       socket.unref?.()

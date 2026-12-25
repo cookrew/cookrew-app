@@ -276,10 +276,12 @@ import {
   claudeSessionFile,
   claudeSpawnCommand,
   claudeCwdRepair,
+  keepSessionScans,
   locateClaudeSessionFile,
   realCwd,
   resolveClaudeSessionId
 } from './claude-fork'
+import { pacedMap } from './paced'
 import { isCodexCommand, resolveCodexRolloutByPid, validCodexSessionRef } from './codex-bind'
 import { codexRolloutToFollow } from './codex-lineage'
 import { harnessLaunchLine } from './harness-launch'
@@ -344,7 +346,9 @@ import { supportFor, unsupported, type PerHarness } from '../shared/harness-supp
 import { canRestoreExact as exactGate, isRefOwned, sessionOnDisk } from './recover-gate'
 import { blocksResume, holderOf, liveSessionHolders, planHeldSessionFork, type SessionHolder } from './claude-live-session'
 import { createTurnStopper } from './stop-turn'
-import { SubagentReader, subagentFileOf } from './subagents'
+import { subagentFileOf } from './subagents'
+import { SubagentReader } from './subagent-reader'
+import { SignalsStore } from './subagent-signals-store'
 import { parseSubagentStreamId } from '../shared/subagents'
 import { SubagentSweep, type SweepCard } from './subagent-sweep'
 import { HarnessSubagents, type ChildHarness, type ChildStream } from './harness-subagents'
@@ -3218,7 +3222,22 @@ async function attachServedLine(conductorId: string): Promise<LinePtyView | null
  * of the residency loops can be checked against what is actually held.
  */
 const loopHealth = createLoopHealth({
-  residency: () => ({ store: store.resident().length, registry: sessions.residentCount() }),
+  residency: () => {
+    // What the trace reader keeps of transcripts, and what its misses cost (trace-memo.ts).
+    const memo = traces.memoStats()
+    return {
+      store: store.resident().length,
+      registry: sessions.residentCount(),
+      traceFiles: memo.files,
+      traceHeldBytes: memo.heldBytes,
+      traceFileBytes: memo.fileBytes,
+      traceWholeReads: memo.wholeReads,
+      traceWholeReadBytes: memo.wholeReadBytes,
+      traceRereads: memo.rereads,
+      traceRereadBytes: memo.rereadBytes,
+      traceEvictions: memo.evictions
+    }
+  },
   // The Sous breaker, so a loaded machine's silent titles are explained.
   sous: () => sousBreakerState(),
   probe: () => boardProbe.stats()
@@ -5845,9 +5864,30 @@ function reportSleepSweep(
   writeSleepReport(SLEEP_REPORT_FILE, sleepReport({ at: Date.now(), pressure: machinePressure, windowMs, cards }))
 }
 
+// What was read of each session file (its last continuation marker, its prompt keys) is
+// kept across a restart: the first sweep of a run read 1.3 GB of them again on the main
+// thread. COOKREW_KEEP_SCANS=0 keeps nothing: every restart reads every file again.
+if (process.env.COOKREW_KEEP_SCANS !== '0') keepSessionScans(path.join(cookrewHome(), 'session-scans.json'))
+
+/**
+ * Whether the card's own conversation can be resumed. A session filed under
+ * another directory is resumable too: the spawn moves the card there first
+ * (claudeCwdRepair), so it is not a lost one.
+ */
+function sleepResumable(n: TerminalNodeData): boolean {
+  return (
+    harnessHas('idleSleep', n.command) &&
+    !!n.claudeSessionId &&
+    (canRestoreExact(n) || claudeCwdRepair({ cwd: n.cwd, sessionId: n.claudeSessionId }) !== null)
+  )
+}
+
+let sweepingSleep = false
+
 /** One multiplexer listing per sweep — the same price as the liveness sweep. */
 async function sleepSweep(): Promise<void> {
-  if (IDLE_SLEEP_MS <= 0) return
+  if (IDLE_SLEEP_MS <= 0 || sweepingSleep) return
+  sweepingSleep = true
   void readMachinePressure()
   try {
     const windowMs = sleepWindowMs(machinePressure, IDLE_SLEEP_MS)
@@ -5860,15 +5900,16 @@ async function sleepSweep(): Promise<void> {
     // A pane focused in herdr itself (the owner's own client, Alma on the
     // phone) has a person at it that Cookrew's viewer count cannot see.
     const focused = new Set(inView.focused)
-    const running = store.terminalsAcross().filter((n) => sessions.has(sessionNameFor(n.id)))
+    const inPanes = (): TerminalNodeData[] => store.terminalsAcross().filter((n) => sessions.has(sessionNameFor(n.id)))
+    // Read from the cards' session files, a whole file the first time one is asked
+    // (a restart, a new card): asked between turns of the loop, so that sweep is
+    // many short holds of the thread and not one of seconds. Everything else is
+    // asked after it, at one instant, of the cards there are then.
+    const resumable = new Map(await pacedMap(inPanes(), (n) => [n.id, sleepResumable(n)] as const))
+    const running = inPanes()
     const facts = running.map((n) => ({
       id: n.id,
-      // A session filed under another directory is resumable too: the spawn
-      // moves the card there first (claudeCwdRepair), so it is not a lost one.
-      resumable:
-        harnessHas('idleSleep', n.command) &&
-        !!n.claudeSessionId &&
-        (canRestoreExact(n) || claudeCwdRepair({ cwd: n.cwd, sessionId: n.claudeSessionId }) !== null),
+      resumable: resumable.get(n.id) ?? sleepResumable(n),
       served: n.servedSession != null || ptys.isServed(n.id) || isServedWorkspace(store.ownerOf(n.id)),
       busy: agentBusy(n.id) || focused.has(sessionNameFor(n.id))
     }))
@@ -5877,6 +5918,8 @@ async function sleepSweep(): Promise<void> {
     if (due.length > 0) void confirmSleep(due, windowMs)
   } catch (error) {
     console.error('Idle sleep sweep failed:', error)
+  } finally {
+    sweepingSleep = false
   }
 }
 
@@ -7869,7 +7912,11 @@ function announceTuning(terminalId: string): void {
  * each subagent's transcript as a card after its parent. Polled, change-gated:
  * the renderer and the phone hear a card only when its list moved.
  */
-const subagentReader = new SubagentReader()
+// What each transcript said is kept across a restart, so the next run reads only what was
+// appended. COOKREW_KEEP_SIGNALS=0 keeps nothing: every restart scans every transcript again.
+const subagentReader = new SubagentReader(
+  process.env.COOKREW_KEEP_SIGNALS === '0' ? {} : { store: new SignalsStore(path.join(cookrewHome(), 'subagent-signals.json')) }
+)
 const subagentSweep = new SubagentSweep({
   cards: () =>
     agents.list().flatMap((entry) => {
